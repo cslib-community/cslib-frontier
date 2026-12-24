@@ -388,7 +388,8 @@ opkB` leaked, prior to encrypting `initCiphertext` under `SK`). -/
 
 /-- Classical-leg PQXDH key-indistinguishability experiment executing `S.pqxdhInitiator` on an
 honestly generated and signed prekey bundle and projecting out `initCiphertext` and bundle
-signatures. -/
+signatures; any abort returns `ideal` so a reject-all scheme cannot collapse both worlds to zero
+advantage. -/
 @[expose] noncomputable def pqxdhClassicalInitiatorExperiment (useOPK : Bool) (m₀ : M)
     (A : PQXDHClassicalAdversary G q PK_PQ SK_PQ CT_PQ K) (ideal : Bool) : Experiment := do
   let ikA ← $ᵗ ZMod q
@@ -403,7 +404,7 @@ signatures. -/
   let bundle : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig :=
     ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩
   match ← S.pqxdhInitiator ikA ekA bundle m₀ with
-  | none => return false
+  | none => return ideal
   | some (msg, sk, _) =>
     let key ← if ideal then $ᵗ K else pure sk
     A ⟨ikA, ikB, opkB, bundle.pqpkB, skPQ, msg.ekAPub, bundle.spkBPub, msg.pqct, key⟩
@@ -633,7 +634,8 @@ scalars `(ikA, ekA, ikB, spkB, opkB)` leaked, prior to encrypting `initCiphertex
 
 /-- Post-quantum-leg PQXDH key-indistinguishability experiment executing `S.pqxdhInitiator` on an
 honestly generated and signed prekey bundle and projecting out `initCiphertext` and bundle
-signatures. -/
+signatures; any abort returns `ideal` so a reject-all scheme cannot collapse both worlds to zero
+advantage. -/
 @[expose] noncomputable def pqxdhPQInitiatorExperiment (useOPK : Bool) (m₀ : M)
     (A : PQXDHPQAdversary q PK_PQ CT_PQ K) (ideal : Bool) : Experiment := do
   let ikA ← $ᵗ ZMod q
@@ -648,7 +650,7 @@ signatures. -/
   let bundle : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig :=
     ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩
   match ← S.pqxdhInitiator ikA ekA bundle m₀ with
-  | none => return false
+  | none => return ideal
   | some (msg, sk, _) =>
     let key ← if ideal then $ᵗ K else pure sk
     A ⟨ikA, ekA, ikB, spkB, opkB, bundle.pqpkB, msg.pqct, key⟩
@@ -799,7 +801,8 @@ abbrev PQXDHHybridAdversary (G PK_PQ CT_PQ K : Type) :=
 
 /-- Passive pre-AEAD hybrid PQXDH key-indistinguishability experiment executing `S.pqxdhInitiator`
 on an honestly generated and signed prekey bundle and projecting out `initCiphertext` and bundle
-signatures. -/
+signatures; any abort returns `ideal` so a reject-all scheme cannot collapse both worlds to zero
+advantage. -/
 @[expose] noncomputable def pqxdhHybridInitiatorExperiment (useOPK : Bool) (m₀ : M)
     (A : PQXDHHybridAdversary G PK_PQ CT_PQ K) (ideal : Bool) : Experiment := do
   let ikA ← $ᵗ ZMod q
@@ -814,7 +817,7 @@ signatures. -/
   let bundle : PQXDHPrekeyBundle G PK_PQ PK_Sig Sig :=
     ⟨ikB • S.g, pkSig, spkB • S.g, sigSPK, opkB.map (· • S.g), pkPQ, sigPQPK⟩
   match ← S.pqxdhInitiator ikA ekA bundle m₀ with
-  | none => return false
+  | none => return ideal
   | some (msg, sk, _) =>
     let key ← if ideal then $ᵗ K else pure sk
     A ⟨msg.ikAPub, msg.ekAPub, bundle.ikBPub, bundle.spkBPub, bundle.opkBPub,

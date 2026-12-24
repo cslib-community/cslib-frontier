@@ -45,7 +45,7 @@ Kernel-checked (`decide` / `decide +kernel` / `rfl`, zero `native_decide`) test 
    * End-to-end `pqxdhInitiatorBytes`/`pqxdhResponderBytes` 3-DH and 4-DH agreement (including
      3-DH `hdr.usedOPK = false` agreement when Bob holds an unused `opkBSk`), `usedOPK` mismatch
      rejection, RFC 7748 Section 6.1 low-order Curve25519 torsion rejection across all 4 canonical
-     low-order `u`-coordinates, and 32-byte key-length validation.
+     low-order `u`-coordinates, and 32-byte key and `ssPQ` length validation.
 
 3. **Growing-parameter `schnorrGroups` Noise compiler efficiency & boundary witnesses**:
    * Instantiates `NoiseCompilerFamilyCtx schnorrGroups` (zero `ComputableInPolyTime.of_finite`)
@@ -69,8 +69,9 @@ Kernel-checked (`decide` / `decide +kernel` / `rfl`, zero `native_decide`) test 
      gating, and `ZMod 14` non-zero-`spkB` cofactor-torsion misbinding witnesses.
    * Negative boundary witnesses: fixed-group `ZMod 7` brute-force `IsPPTOn` collapse (paired with
      constant-group `not_schnorrGroups_ddh_const_d23`), constant-KDF hybrid and
-     `*InitiatorExperiment` key-indistinguishability advantage `1 / 2`, and positive distinguishing
-     advantage when `initCiphertext` is exposed alongside `challengeKey`.
+     `*InitiatorExperiment` key-indistinguishability advantage `1 / 2`, reject-all `sig.verify`
+     initiator-experiment advantage `1`, and positive distinguishing advantage when `initCiphertext`
+     is exposed alongside `challengeKey`.
 -/
 
 -- This test module exports no public declarations.
@@ -421,7 +422,7 @@ theorem pqxdhBytes_unused_opk_agreement_witness :
       pqxdhResponderBytes rfc7748BobSk rfc7748BobSk (some rfc7748BobSk) hdr vecSSPQ
         pqxdhDefaultInfo = some sess :=
   pqxdhBytes_honest_agreement_unused_opk (by decide) (by decide) (by decide) (by decide)
-    (some rfc7748BobSk) () () vecSSPQ pqxdhDefaultInfo
+    (some rfc7748BobSk) () () vecSSPQ (by decide) pqxdhDefaultInfo
 
 /-- RFC 7748 Section 6.1 / Signal PQXDH Sections 3.3-3.4 rejection of all 4 canonical low-order
 Curve25519 `u`-coordinates across initiator prekey bundles and responder initial headers. -/
@@ -470,6 +471,27 @@ theorem pqxdhBytes_invalid_key_length_rejection_kernel :
       vecSSPQ pqxdhDefaultInfo).isNone = true ∧
     (pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none ⟨rfc7748AlicePk, longKey, (), false⟩
       vecSSPQ pqxdhDefaultInfo).isNone = true := by
+  decide +kernel
+
+/-- Rejection of empty (`[]`) and non-32-byte `ssPQ` shared secrets in `pqxdhInitiatorBytes` and
+`pqxdhResponderBytes` (preventing empty-`ssPQ` acceptance and 3-DH/4-DH IKM collisions). -/
+theorem pqxdhBytes_invalid_ssPQ_length_rejection_kernel :
+    let shortSS := byteRange 0x40 31
+    let wideSS := byteRange 0x40 64
+    let bundle3 : PQXDHBytePrekeyBundle Unit := ⟨rfc7748BobPk, rfc7748BobPk, none, ()⟩
+    let bundle4 : PQXDHBytePrekeyBundle Unit :=
+      ⟨rfc7748BobPk, rfc7748BobPk, some rfc7748BobPk, ()⟩
+    let hdr3 : PQXDHByteInitialHeader Unit := ⟨rfc7748AlicePk, rfc7748AlicePk, (), false⟩
+    let hdr4 : PQXDHByteInitialHeader Unit := ⟨rfc7748AlicePk, rfc7748AlicePk, (), true⟩
+    pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle3 () [] pqxdhDefaultInfo = none ∧
+    pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle3 () shortSS pqxdhDefaultInfo = none ∧
+    pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle3 () wideSS pqxdhDefaultInfo = none ∧
+    pqxdhInitiatorBytes rfc7748AliceSk rfc7748AliceSk bundle4 () [] pqxdhDefaultInfo = none ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none hdr3 [] pqxdhDefaultInfo = none ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none hdr3 shortSS pqxdhDefaultInfo = none ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk none hdr3 wideSS pqxdhDefaultInfo = none ∧
+    pqxdhResponderBytes rfc7748BobSk rfc7748BobSk (some rfc7748BobSk) hdr4 []
+      pqxdhDefaultInfo = none := by
   decide +kernel
 
 /-! ### 3. Growing-parameter `schnorrGroups` Noise compiler witnesses -/
@@ -1948,6 +1970,50 @@ theorem pqxdh_constKDF_hybridInitiator_adv_pos (useOPK : Bool) :
     (pqxdhSchnorrZeroScheme p).eval_pqxdhHybridInitiatorExperiment_eq (pqxdhSchnorr_sig_correct p),
     (pqxdhSchnorrZeroScheme p).eval_pqxdhHybridInitiatorExperiment_eq (pqxdhSchnorr_sig_correct p)]
   exact lt_of_lt_of_eq (by norm_num) (pqxdh_constKDF_hybridKeyInd_adv_half useOPK).symm
+
+private noncomputable def pqxdhSchnorrRejectSigScheme (p : SchnorrParam) :
+    PQXDHScheme (schnorrGroups.Carrier p.groupParameters) (schnorrGroups.order p.groupParameters)
+      (BitString p.secParam) (BitString p.secParam) (BitString p.secParam) (BitString p.secParam)
+      Unit Unit (Bool × List Bool) Bool (BitString p.secParam) (BitString p.secParam)
+      (schnorrGroups.Carrier p.groupParameters × schnorrGroups.Carrier p.groupParameters)
+      (BitString p.secParam × Bool) :=
+  { pqxdhSchnorrScheme p with
+    sig := { (pqxdhSchnorrScheme p).sig with verify := fun _ _ _ => false } }
+
+/-- Negative boundary witness: a reject-all `sig.verify` scheme achieves exact advantage `1`
+(never `0`) against every adversary in all three `*InitiatorExperiment` games. -/
+theorem pqxdh_rejectSig_initiatorExperiments_adv_eq_one (p : SchnorrParam) (useOPK : Bool) :
+    letI : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+      Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+    let S := pqxdhSchnorrRejectSigScheme p
+    (∀ A, Experiment.advantage
+      (S.pqxdhClassicalInitiatorExperiment useOPK 0 A false)
+      (S.pqxdhClassicalInitiatorExperiment useOPK 0 A true) = 1) ∧
+    (∀ A, Experiment.advantage
+      (S.pqxdhPQInitiatorExperiment useOPK 0 A false)
+      (S.pqxdhPQInitiatorExperiment useOPK 0 A true) = 1) ∧
+    (∀ A, Experiment.advantage
+      (S.pqxdhHybridInitiatorExperiment useOPK 0 A false)
+      (S.pqxdhHybridInitiatorExperiment useOPK 0 A true) = 1) := by
+  let _ : Fintype (schnorrGroups.Carrier p.groupParameters) :=
+    Fintype.ofBijective _ (schnorrGroups.smul_generator_bijective p.groupParameters)
+  have hInit (ikA ekA : ZMod (schnorrGroups.order p.groupParameters)) (b) :
+      (pqxdhSchnorrRejectSigScheme p).pqxdhInitiator ikA ekA b 0 = pure none := by
+    simp only [PQXDHScheme.pqxdhInitiator, PQXDHScheme.pqxdhVerifyBundle,
+      pqxdhSchnorrRejectSigScheme, Bool.and_self, Bool.not_false, ↓reduceIte]
+  have hAdv {e : Bool → Experiment} (he : ∀ b, ProbComp.eval (e b) = PMF.pure b) :
+      Experiment.advantage (e false) (e true) = 1 := by
+    rw [Experiment.advantage, he false, he true, Game.advantage_comm,
+      Game.advantage_pure_true_left, Game.failProbability_eq]
+    simp only [Game.succProbability, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
+      ENNReal.toNNReal_zero, tsub_zero]
+  refine ⟨fun A => hAdv fun b => ?_, fun A => hAdv fun b => ?_, fun A => hAdv fun b => ?_⟩
+  · simp only [PQXDHScheme.pqxdhClassicalInitiatorExperiment, hInit, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
+  · simp only [PQXDHScheme.pqxdhPQInitiatorExperiment, hInit, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
+  · simp only [PQXDHScheme.pqxdhHybridInitiatorExperiment, hInit, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.pure_bind, PMF.bind_const]
 
 private noncomputable def pqxdhExposedCtExp (ideal : Bool) : Experiment := do
   let S := pqxdhSchnorrScheme pqxdhSchnorrP1
