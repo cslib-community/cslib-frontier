@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Crypto.Computational.Encryption.ECB.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
+import CslibFrontier.Crypto.Computational.PseudorandomPermutation.Concrete
 import CslibFrontier.Tactic.PolyTime
 
 /-!
