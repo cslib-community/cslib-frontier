@@ -124,7 +124,8 @@ theorem eq_part_add_ext [AddCommMonoid R] (P : Cube V → R) (k : V) :
     · simp [update_idem, update_self_of_eq h]
     · simp [update_idem, update_self_of_eq h]
 
-theorem holds_update_of_none {c : Cube V} {σ : V → Bool} {k : V} (h : c k = none) (b : Bool) :
+private theorem holds_update_of_none {c : Cube V} {σ : V → Bool} {k : V} (h : c k = none)
+    (b : Bool) :
     Cube.Holds c (update σ k b) ↔ Cube.Holds c σ := by
   unfold Cube.Holds
   refine forall_congr' fun v => ?_
@@ -132,7 +133,8 @@ theorem holds_update_of_none {c : Cube V} {σ : V → Bool} {k : V} (h : c k = n
   · subst hv; simp [h]
   · simp [update_of_ne hv]
 
-theorem holds_update_some {c : Cube V} {σ : V → Bool} {k : V} (h : c k = none) (b b' : Bool) :
+private theorem holds_update_some {c : Cube V} {σ : V → Bool} {k : V} (h : c k = none)
+    (b b' : Bool) :
     Cube.Holds (update c k (some b')) (update σ k b) ↔ b' = b ∧ Cube.Holds c σ := by
   unfold Cube.Holds
   constructor
@@ -200,14 +202,6 @@ theorem card_update_none (c : Cube V) (k : V) (h : c k = none) (b : Bool) :
   · subst hv; simp
   · simp [hv]
 
-theorem card_update_none_le (c : Cube V) (k : V) :
-    card (update c k none) ≤ card c := by
-  unfold card
-  refine Finset.card_le_card fun v hv => ?_
-  by_cases hvk : v = k
-  · subst hvk; simp at hv
-  · simpa [update_of_ne hvk] using hv
-
 theorem card_eq_of_get (c : Cube V) (k : V) (b : Bool) (h : c k = some b) :
     card (update c k none) + 1 = card c := by
   have h1 : update (update c k none) k (some b) = c := by
@@ -230,7 +224,7 @@ theorem poly_update_none (R : Type*) [CommSemiring R] (c : Cube V) (k : V) (h : 
   rw [update_of_ne (Finset.ne_of_mem_erase hv)]
 
 omit [DecidableEq V] in
-theorem eval_poly (R : Type*) [CommSemiring R] (c : Cube V) (σ : V → Bool) :
+private theorem eval_poly (R : Type*) [CommSemiring R] (c : Cube V) (σ : V → Bool) :
     MvPolynomial.eval (Literal.toPolyAssignment R σ) (poly R c) =
       if Holds c σ then 1 else 0 := by
   unfold poly
@@ -301,7 +295,7 @@ theorem sum_ite_some (g : Cube V → M) (k : V) (b : Bool) :
 
 /-- A sum over all cubes is the sum over the cubes leaving `k` free of the values at the cube and
 at its two extensions fixing `k`. -/
-theorem sum_split (g : Cube V → M) (k : V) :
+private theorem sum_split (g : Cube V → M) (k : V) :
     ∑ c, g c = (∑ c, if c k = none then g c else 0) +
       (∑ c, if c k = none then g (update c k (some false)) else 0) +
       ∑ c, if c k = none then g (update c k (some true)) else 0 := by
@@ -312,7 +306,7 @@ theorem sum_split (g : Cube V → M) (k : V) :
   · simp
   · cases b <;> simp
 
-theorem sum_comp_part [Zero R] (G : R → M) (hG : G 0 = 0) (P : Cube V → R) (k : V) :
+private theorem sum_comp_part [Zero R] (G : R → M) (hG : G 0 = 0) (P : Cube V → R) (k : V) :
     ∑ c, G (P c) = ∑ c, G (part P k none c) + ∑ c, G (part P k (some false) c) +
       ∑ c, G (part P k (some true) c) := by
   have e : ∀ o, ∑ c, G (part P k o c) = ∑ c, if c k = none then G (P (update c k o)) else 0 :=
@@ -410,9 +404,9 @@ theorem toPoly_add [CommSemiring R] (P Q : Cube V → R) :
     toPoly (P + Q) = toPoly P + toPoly Q := by
   simp [toPoly, add_mul, Finset.sum_add_distrib]
 
-theorem toPoly_zero [CommSemiring R] : toPoly (0 : Cube V → R) = 0 := by simp [toPoly]
+private theorem toPoly_zero [CommSemiring R] : toPoly (0 : Cube V → R) = 0 := by simp [toPoly]
 
-theorem toPoly_neg [CommRing R] (P : Cube V → R) : toPoly (-P) = -toPoly P := by
+private theorem toPoly_neg [CommRing R] (P : Cube V → R) : toPoly (-P) = -toPoly P := by
   simp [toPoly, Finset.sum_neg_distrib]
 
 theorem toPoly_sub [CommRing R] (P Q : Cube V → R) : toPoly (P - Q) = toPoly P - toPoly Q := by
@@ -430,16 +424,14 @@ theorem val_add [AddCommMonoid R] (P Q : Cube V → R) (σ : V → Bool) :
   simp only [val, Pi.add_apply, ← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun c _ => by split_ifs <;> simp
 
-theorem val_neg [AddCommGroup R] (P : Cube V → R) (σ : V → Bool) : val (-P) σ = -val P σ := by
+private theorem val_neg [AddCommGroup R] (P : Cube V → R) (σ : V → Bool) :
+    val (-P) σ = -val P σ := by
   simp only [val, Pi.neg_apply, ← Finset.sum_neg_distrib]
   exact Finset.sum_congr rfl fun c _ => by split_ifs <;> simp
 
 theorem val_sub [AddCommGroup R] (P Q : Cube V → R) (σ : V → Bool) :
     val (P - Q) σ = val P σ - val Q σ := by
   rw [sub_eq_add_neg, val_add, val_neg, ← sub_eq_add_neg]
-
-theorem val_zero [AddCommMonoid R] (σ : V → Bool) : val (0 : Cube V → R) σ = 0 := by
-  simp [val]
 
 /-- The polynomial of a table evaluates at the valid assignment of `σ` to its value. -/
 theorem eval_toPoly [CommSemiring R] (P : Cube V → R) (σ : V → Bool) :
