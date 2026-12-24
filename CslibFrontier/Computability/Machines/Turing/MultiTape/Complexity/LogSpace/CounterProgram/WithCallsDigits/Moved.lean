@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # Digits at a moved cursor
@@ -99,22 +98,23 @@ the zero digit if the move fails. -/
 
 /-- The hypotheses on the move procedures, with the specification `S`, the place register `pl`,
 the base global registers `Ok`, the cursor read by `get` and written by `set`, the move `mv` of
-cursors, the line `[ℓ, e]`, a bound `K` of the numbers of the line and the tokens, and the budget
-`nM` of a move. At the global registers `write g pl j` the line is in its registers; the up
-procedure ends with the cursor moved by `mv` and one more than the token, or with `0` and the
-global registers unchanged; after a move with token `u`, the back procedure ends with the global
-registers it started from. -/
+cursors, the line `[ℓ, e]`, a bound `K` of the numbers of the line and the tokens, the budget
+`nM` of a move and the places up to `J`. At the global registers `write g pl j` with `j ≤ J` the
+line is in its registers; the up procedure ends with the cursor moved by `mv` and one more than
+the token, or with `0` and the global registers unchanged; after a move with token `u`, the back
+procedure ends with the global registers it started from. -/
 structure MovedHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (a : MovedIdx) (pl : ℕ)
     (Ok : List ℕ → Prop) (get : List ℕ → σ) (set : List ℕ → σ → List ℕ)
-    (mv : σ → Option (ℕ × σ)) (ℓ e K nM : ℕ) : Prop where
-  line {g : List ℕ} (j : ℕ) : Ok g →
+    (mv : σ → Option (ℕ × σ)) (ℓ e K nM J : ℕ) : Prop where
+  line {g : List ℕ} (j : ℕ) : j ≤ J → Ok g →
     (write g pl j).getD a.lr 0 = ℓ ∧ (write g pl j).getD a.er 0 = e
   line_lt : ℓ < K ∧ e < K
-  up {g : List ℕ} (j : ℕ) : Ok g → S.Call P w W G a.up (write g pl j) [ℓ, e] nM fun g' v =>
-    match mv (get g) with
-    | none => g' = write g pl j ∧ v = 0
-    | some (u, z) => g' = write (set g z) pl j ∧ v = u + 1 ∧ u < K
-  back {g : List ℕ} {j u : ℕ} {z : σ} : Ok g → mv (get g) = some (u, z) →
+  up {g : List ℕ} (j : ℕ) : j ≤ J → Ok g →
+    S.Call P w W G a.up (write g pl j) [ℓ, e] nM fun g' v =>
+      match mv (get g) with
+      | none => g' = write g pl j ∧ v = 0
+      | some (u, z) => g' = write (set g z) pl j ∧ v = u + 1 ∧ u < K
+  back {g : List ℕ} {j u : ℕ} {z : σ} : j ≤ J → Ok g → mv (get g) = some (u, z) →
     S.Call P w W G a.back (write (set g z) pl j) [ℓ, e, u] nM fun g' v =>
       g' = write g pl j ∧ v ≤ K
 
@@ -124,23 +124,57 @@ structure MovedHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (a : M
   ∃ g₀ u z, Ok g₀ ∧ mv (get g₀) = some (u, z) ∧ g = set g₀ z
 
 variable {S : Spec} {a : MovedIdx} {pl : ℕ} {Ok : List ℕ → Prop} {get : List ℕ → σ}
-  {set : List ℕ → σ → List ℕ} {mv : σ → Option (ℕ × σ)} {ℓ e K nM : ℕ}
+  {set : List ℕ → σ → List ℕ} {mv : σ → Option (ℕ × σ)} {ℓ e K nM J : ℕ}
 
 /-- The hypotheses hold on fewer base global registers. -/
-theorem MovedHyp.mono {Ok' : List ℕ → Prop} (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM)
-    (hOk : ∀ g, Ok' g → Ok g) : MovedHyp S P w W G a pl Ok' get set mv ℓ e K nM where
-  line j hg := h.line j (hOk _ hg)
+theorem MovedHyp.mono {Ok' : List ℕ → Prop}
+    (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM J) (hOk : ∀ g, Ok' g → Ok g) :
+    MovedHyp S P w W G a pl Ok' get set mv ℓ e K nM J where
+  line j hj hg := h.line j hj (hOk _ hg)
   line_lt := h.line_lt
-  up j hg := h.up j (hOk _ hg)
-  back hg := h.back (hOk _ hg)
+  up j hj hg := h.up j hj (hOk _ hg)
+  back hj hg := h.back hj (hOk _ hg)
+
+/-- The hypotheses hold at fewer places. -/
+theorem MovedHyp.le {J' : ℕ} (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM J)
+    (hJ : J' ≤ J) : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM J' where
+  line j hj hg := h.line j (hj.trans hJ) hg
+  line_lt := h.line_lt
+  up j hj hg := h.up j (hj.trans hJ) hg
+  back hj hg := h.back (hj.trans hJ) hg
+
+/-- The global registers of a digit request fit: the up procedure runs from them. -/
+theorem MovedHyp.width_write_le (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM J)
+    {g : List ℕ} (hg : Ok g) {j : ℕ} (hj : j ≤ J) : width (write g pl j) ≤ G := by
+  obtain ⟨hS, hpre, -, -⟩ := h.up j hj hg
+  obtain ⟨_, hr, -⟩ := hS hpre _ rfl
+  exact hr.fits_start.1
 
 /-- The hypotheses hold for any digit procedure: they do not mention it. -/
-theorem MovedHyp.digit {d : ℕ} (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM) :
-    MovedHyp S P w W G { a with digit := d } pl Ok get set mv ℓ e K nM where
+theorem MovedHyp.digit {d : ℕ} (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM J) :
+    MovedHyp S P w W G { a with digit := d } pl Ok get set mv ℓ e K nM J where
   line := h.line
   line_lt := h.line_lt
   up := h.up
   back := h.back
+
+/-- The hypotheses can hold with base global registers: the move always fails, the up procedure
+is the empty program `skip` on the line `[0, 0]`, and the places are bounded by `J = 0`. -/
+example : MovedHyp (σ := ℕ) ⟨fun _ _ _ => True, fun _ g _ g' v => g' = g ∧ v = 0, fun _ _ _ => 0⟩
+    ⟨[], []⟩ [] (width [0, 0]) (width [0, 0]) ⟨0, 0, 0, 0, 0⟩ 0 (· = [0, 0]) (fun _ => 0)
+    (fun g _ => g) (fun _ => none) 0 0 1 0 0 where
+  line j hj hg := by
+    obtain rfl : j = 0 := by omega
+    subst hg
+    exact ⟨rfl, rfl⟩
+  line_lt := by omega
+  up j hj hg := by
+    obtain rfl : j = 0 := by omega
+    subst hg
+    refine ⟨fun _ x hx => ⟨x, hx ▸ .skip ⟨le_rfl, le_rfl⟩, ?_⟩, trivial, le_rfl, fun _ _ h => h⟩
+    subst hx
+    exact ⟨rfl, rfl⟩
+  back _ _ h := nomatch h
 
 /-- The cost of a waiting frame of `movedBody` and `probeBody`: four registers with values at
 most `K + 12`, plus one. -/
@@ -155,11 +189,6 @@ private theorem width_frame {K : ℕ} {r : List ℕ} (hl : r.length ≤ 4) (h : 
 private theorem runs_load_to {i j n : ℕ} {g r r' : List ℕ} (h₁ : Fits W G (g, r))
     (h₂ : Fits W G (g, r')) (h : write r i (g.getD j 0) = r') :
     P.Runs w W G (.load i j) (g, r) n (g, r') := h ▸ .load h₁ (h ▸ h₂)
-
-/-- An assignment to an explicit end state. -/
-private theorem runs_assign_to {i n : ℕ} {e : Expr} {g r r' : List ℕ} (h₁ : Fits W G (g, r))
-    (h₂ : Fits W G (g, r')) (h : write r i (e.eval r) = r') :
-    P.Runs w W G (.assign i e) (g, r) n (g, r') := h ▸ .assign h₁ (h ▸ h₂)
 
 /-- A call that meets its specification, with the width of its value bounded. -/
 private theorem runs_call_of_call {p m i n V : ℕ} {g r vals : List ℕ} {args : List Expr}
@@ -176,17 +205,18 @@ private theorem runs_call_of_call {p m i n V : ℕ} {g r vals : List ℕ} {args 
 /-- The first three statements of both bodies: load the line and move. If the move fails the
 global registers are unchanged and local register `2` holds `0`; otherwise the cursor is moved and
 local register `2` holds the token plus one. -/
-private theorem runs_load_up (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM)
+private theorem runs_load_up (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM J)
     (hW : 4 * (2 * (encNat (K + 12)).length + 1) ≤ W) {g : List ℕ} (hg : Ok g) {t n : ℕ}
-    (hG : width (write g pl t) ≤ G) (hn : movedCost K + nM ≤ n) :
+    (ht : t ≤ J) (hn : movedCost K + nM ≤ n) :
     ∃ g' v, (∀ s x', P.Runs w W G s (g', [ℓ, e, v]) n x' →
       P.Runs w W G (.seq (.load 0 a.lr) (.seq (.load 1 a.er)
         (.seq (.call 2 a.up [.reg 0, .reg 1]) s))) (write g pl t, []) n x') ∧ width g' ≤ G ∧
       match mv (get g) with
       | none => g' = write g pl t ∧ v = 0
       | some (u, z) => g' = write (set g z) pl t ∧ v = u + 1 ∧ u < K := by
-  obtain ⟨hℓ, he⟩ := h.line t hg
+  obtain ⟨hℓ, he⟩ := h.line t ht hg
   obtain ⟨hℓK, heK⟩ := h.line_lt
+  have hG := h.width_write_le hg ht
   have hcost : movedCost K = 4 * (2 * (encNat (K + 12)).length + 1) + 1 := rfl
   have hf : ∀ r : List ℕ, r.length ≤ 4 → (∀ v ∈ r, v ≤ K + 12) → Fits W G (write g pl t, r) :=
     fun r hl hr => ⟨hG, (width_frame hl hr).trans hW⟩
@@ -199,7 +229,7 @@ private theorem runs_load_up (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K 
   have hw₂ : width [ℓ, e] ≤ 4 * (2 * (encNat (K + 12)).length + 1) :=
     width_frame (by simp) (by bound_entries)
   obtain ⟨g', v, hr, hq⟩ := runs_call_of_call (i := 2) (V := K + 12) (n := n)
-    (args := [.reg 0, .reg 1]) (r := [ℓ, e]) (h.up t hg) rfl (hf _ (by simp) (by bound_entries))
+    (args := [.reg 0, .reg 1]) (r := [ℓ, e]) (h.up t ht hg) rfl (hf _ (by simp) (by bound_entries))
     (by omega) (fun g' v hq => by split at hq <;> omega)
     (fun v hv => by simpa [write] using (width_frame (K := K) (r := [ℓ, e, v]) (by simp)
       (by bound_entries)).trans hW)
@@ -210,11 +240,10 @@ private theorem runs_load_up (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K 
 meet `Turing.CounterProgram.WithCalls.Digits.MovedHyp` and the procedure at `a.digit` answers
 the digits `y` at the global registers after a successful move, then `self` answers the digits
 of `y` after the move `mv` of the cursor, or zero if it fails. -/
-theorem movedBody_digitProc {self J D b : ℕ} {y : List ℕ → ℕ → ℤ}
-    (hb : P.body self = movedBody a) (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM)
+theorem movedBody_digitProc {self D b : ℕ} {y : List ℕ → ℕ → ℤ}
+    (hb : P.body self = movedBody a) (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM J)
     (hd : DigitProc P w W G pl a.digit (MovedOk Ok get set mv) y J D b)
     (hy : ∀ g, MovedOk Ok get set mv g → IsSignedStream (y g))
-    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
     (hW : 4 * (2 * (encNat (K + 12)).length + 1) ≤ W) :
     DigitProc P w W G pl self Ok (fun g j => (mv (get g)).elim 0 fun r => y (set g r.2) j) J D
       (max b nM + movedCost K) := by
@@ -223,16 +252,16 @@ theorem movedBody_digitProc {self J D b : ℕ} {y : List ℕ → ℕ → ℤ}
   obtain ⟨hℓK, heK⟩ := h.line_lt
   set n := D * t + (max b nM + movedCost K)
   have hcost : movedCost K = 4 * (2 * (encNat (K + 12)).length + 1) + 1 := rfl
-  have hGt := hG g hg t ht
+  have hGt := h.width_write_le hg ht
   have hf : ∀ {g'} r, width g' ≤ G → r.length ≤ 4 → (∀ v ∈ r, v ≤ K + 12) → Fits W G (g', r) :=
     fun r hg' hl hr => ⟨hg', (width_frame hl hr).trans hW⟩
-  obtain ⟨g₁, v, hr₁, hG₁, hq₁⟩ := runs_load_up h hW hg hGt (n := n) (by omega)
+  obtain ⟨g₁, v, hr₁, hG₁, hq₁⟩ := runs_load_up h hW hg ht (n := n) (by omega)
   rcases hmv : mv (get g) with _ | ⟨u, z⟩
   · rw [hmv] at hq₁
     obtain ⟨rfl, rfl⟩ := hq₁
     have ha : P.Runs w W G (.assign 0 (.const 6)) (write g pl t, [ℓ, e, 0]) n
         (write g pl t, [6, e, 0]) :=
-      runs_assign_to (hf _ hG₁ (by simp) (by bound_entries))
+      runs_assign_eq (hf _ hG₁ (by simp) (by bound_entries))
         (hf _ hG₁ (by simp) (by bound_entries)) (by simp [write, Expr.eval])
     exact ⟨_, hr₁ _ _ (.ite_lt (by simp [List.getD_cons_succ, List.getD_cons_zero]) ha), rfl,
       by simp [List.getD_cons_zero, code, hmv]⟩
@@ -250,7 +279,7 @@ theorem movedBody_digitProc {self J D b : ℕ} {y : List ℕ → ℕ → ℤ}
     simpa [write] using this
   obtain ⟨g₂, v₂, hr₂, hq₂⟩ := runs_call_of_call (i := 2) (V := K + 12) (n := n)
     (args := [.reg 0, .reg 1, .sub (.reg 2) (.const 1)]) (r := [ℓ, e, u + 1, c])
-    (h.back (j := t) hg hmv)
+    (h.back (j := t) ht hg hmv)
     (by simp [Expr.eval, List.getD_cons_zero, List.getD_cons_succ])
     (hf _ hG₁ (by simp) (by bound_entries))
     (by omega) (fun g' v hq => by have := hq.2; omega)
@@ -260,7 +289,7 @@ theorem movedBody_digitProc {self J D b : ℕ} {y : List ℕ → ℕ → ℤ}
   have ha : P.Runs w W G (.assign 0 (.reg 3)) (write g pl t, write [ℓ, e, u + 1, c] 2 v₂) n
       (write g pl t, [c, e, v₂, c]) :=
     have h₄ := hf (g' := write g pl t) [ℓ, e, v₂, c] hGt (by simp) (by bound_entries)
-    runs_assign_to (by simpa [write] using h₄) (hf _ hGt (by simp) (by bound_entries))
+    runs_assign_eq (by simpa [write] using h₄) (hf _ hGt (by simp) (by bound_entries))
       (by simp [write, Expr.eval, List.getD_cons_succ, List.getD_cons_zero])
   refine ⟨_, hr₁ _ _ (.ite_ge (by simp [List.getD_cons_succ, List.getD_cons_zero])
     (.seq hdig (.seq hr₂ ha))), rfl, by simp [List.getD_cons_zero, c, hmv]⟩
@@ -269,11 +298,10 @@ theorem movedBody_digitProc {self J D b : ℕ} {y : List ℕ → ℕ → ℤ}
 move procedures meet `Turing.CounterProgram.WithCalls.Digits.MovedHyp` and the procedure at
 `a.digit` answers the digits `y` where the move succeeds, then `self` answers the digits of `y`
 where the move succeeds, and zero elsewhere. -/
-theorem probeBody_digitProc {self J D b : ℕ} {y : List ℕ → ℕ → ℤ}
-    (hb : P.body self = probeBody a) (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM)
+theorem probeBody_digitProc {self D b : ℕ} {y : List ℕ → ℕ → ℤ}
+    (hb : P.body self = probeBody a) (h : MovedHyp S P w W G a pl Ok get set mv ℓ e K nM J)
     (hd : DigitProc P w W G pl a.digit (fun g => Ok g ∧ (mv (get g)).isSome) y J D b)
     (hy : ∀ g, Ok g → (mv (get g)).isSome → IsSignedStream (y g))
-    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
     (hW : 4 * (2 * (encNat (K + 12)).length + 1) ≤ W) :
     DigitProc P w W G pl self Ok (fun g j => (mv (get g)).elim 0 fun _ => y g j) J D
       (max b nM + movedCost K) := by
@@ -283,14 +311,15 @@ theorem probeBody_digitProc {self J D b : ℕ} {y : List ℕ → ℕ → ℤ}
   have hcost : movedCost K = 4 * (2 * (encNat (K + 12)).length + 1) + 1 := rfl
   have hf : ∀ {g'} r, width g' ≤ G → r.length ≤ 4 → (∀ v ∈ r, v ≤ K + 12) → Fits W G (g', r) :=
     fun r hg' hl hr => ⟨hg', (width_frame hl hr).trans hW⟩
-  obtain ⟨g₁, v, hr₁, hG₁, hq₁⟩ := runs_load_up h hW hg (hG g hg t ht)
+  have hGt := h.width_write_le hg ht
+  obtain ⟨g₁, v, hr₁, hG₁, hq₁⟩ := runs_load_up h hW hg ht
     (n := D * t + (max b nM + movedCost K)) (by omega)
   rcases hmv : mv (get g) with _ | ⟨u, z⟩
   · rw [hmv] at hq₁
     obtain ⟨rfl, rfl⟩ := hq₁
     have ha : P.Runs w W G (.assign 0 (.const 6)) (write g pl t, [ℓ, e, 0])
         (D * t + (max b nM + movedCost K)) (write g pl t, [6, e, 0]) :=
-      runs_assign_to (hf _ hG₁ (by simp) (by bound_entries))
+      runs_assign_eq (hf _ hG₁ (by simp) (by bound_entries))
         (hf _ hG₁ (by simp) (by bound_entries)) (by simp [write, Expr.eval])
     exact ⟨_, hr₁ _ _ (.ite_lt (by simp [List.getD_cons_succ, List.getD_cons_zero]) ha), rfl,
       by simp [List.getD_cons_zero, code, hmv]⟩
@@ -298,7 +327,7 @@ theorem probeBody_digitProc {self J D b : ℕ} {y : List ℕ → ℕ → ℤ}
   obtain ⟨rfl, rfl, huK⟩ := hq₁
   obtain ⟨g₂, v₂, hr₂, hq₂⟩ := runs_call_of_call (i := 2) (V := K + 12)
     (n := D * t + (max b nM + movedCost K)) (args := [.reg 0, .reg 1, .sub (.reg 2) (.const 1)])
-    (r := [ℓ, e, u + 1]) (h.back (j := t) hg hmv)
+    (r := [ℓ, e, u + 1]) (h.back (j := t) ht hg hmv)
     (by simp [Expr.eval, List.getD_cons_zero, List.getD_cons_succ])
     (hf _ hG₁ (by simp) (by bound_entries))
     (by have := width_frame (K := K) (r := [ℓ, e, u + 1]) (by simp) (by bound_entries); omega)
@@ -309,8 +338,8 @@ theorem probeBody_digitProc {self J D b : ℕ} {y : List ℕ → ℕ → ℤ}
   have hs : (mv (get g)).isSome := by simp [hmv]
   have hc : code (y g t) ≤ K + 12 := (code_le (hy g hg hs t)).trans (by omega)
   have hdig := hd.runs_call (i := 0) (r := [ℓ, e, v₂]) (n := D * t + (max b nM + movedCost K))
-    ⟨hg, hs⟩ ht (hf _ (hG g hg t ht) (by simp) (by bound_entries)).2
-    (by simpa [write] using (hf (g' := write g pl t) [code (y g t), e, v₂] (hG g hg t ht)
+    ⟨hg, hs⟩ ht (hf _ hGt (by simp) (by bound_entries)).2
+    (by simpa [write] using (hf (g' := write g pl t) [code (y g t), e, v₂] hGt
       (by simp) (by bound_entries)).2)
     (by have := width_frame (K := K) (r := [ℓ, e, v₂]) (by simp) (by bound_entries); omega)
   refine ⟨_, hr₁ _ _ (.ite_ge (by simp [List.getD_cons_succ, List.getD_cons_zero])

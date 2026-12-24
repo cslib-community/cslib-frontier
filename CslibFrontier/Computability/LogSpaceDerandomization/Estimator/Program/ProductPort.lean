@@ -55,10 +55,9 @@ is then the move of the line along the lower row (`lowUpBody`, `lowBackBody` in
 public section
 
 namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
-open Matrix
 
 open Cslib.SignedDigitStream Turing Turing.CounterProgram.WithCalls
-  Turing.CounterProgram.WithCalls.Digits Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
+  Turing.CounterProgram.WithCalls.Digits
 
 /-- The numbers of the procedures of the product of a product line: the procedure itself, the
 product of the two operands, the right operand at the moved cursor, the up and back procedures of
@@ -86,16 +85,6 @@ structure ProductPortIdx where
 
 variable {m : ℕ} {P : Turing.CounterProgram.WithCalls} {w : List Bool} {W G : ℕ}
 
-/-- The difference digits of the product approximation of two signed-digit streams with values in
-`[-1, 1]` are signed digits. -/
-private theorem signed_mul {x y : ℕ → ℤ} (hx : IsSignedStream x) (hy : IsSignedStream y)
-    (hvx : |streamVal x| ≤ 1) (hvy : |streamVal y| ≤ 1) :
-    IsSignedStream (diffDigit (mulApprox x y)) := by
-  have h : |streamVal x * streamVal y| ≤ 1 := by
-    rw [abs_mul]
-    exact (mul_le_mul hvx hvy (abs_nonneg _) zero_le_one).trans (by norm_num)
-  exact diffDigit_isSignedStream h (mulApprox_isScaledApprox hx hy)
-
 /-- **The product of a product line as a digit procedure.** Let the program have the bodies of
 the product at the numbers `a`, up and back procedures that meet
 `Turing.CounterProgram.WithCalls.Digits.MovedHyp` with the move `up` of cursors, whose targets
@@ -110,16 +99,16 @@ theorem productPort_digitProc {read : DescriptorRead m} {rL rR : RowCallData m} 
     (hself : P.body a.self = probeBody ⟨a.up, a.back, a.prod, a.lr, a.er⟩)
     (hprod : P.body a.prod = prodBody pl a.left a.mid)
     (hmid : P.body a.mid = movedBody ⟨a.up, a.back, a.right, a.lr, a.er⟩)
-    (hM : MovedHyp S P w W G ⟨a.up, a.back, a.right, a.lr, a.er⟩ pl Ok get set up ℓ e K nM)
+    (hM : MovedHyp S P w W G ⟨a.up, a.back, a.right, a.lr, a.er⟩ pl Ok get set up ℓ e K nM J)
     (hup : ∀ g, Ok g → (up (get g)).map Prod.snd = read.position rL (get g))
     (hget : ∀ g z, get (set g z) = z)
     (hL : DigitProc P w W G pl a.left (fun g => Ok g ∧ (up (get g)).isSome)
       (fun g j => (read.row rL (get g) j).val) J D b)
-    (hR : DigitProc P w W G pl a.right (MovedOk (fun g => Ok g ∧ (up (get g)).isSome) get set up)
+    (hR : DigitProc P w W G pl a.right (MovedOk Ok get set up)
       (fun g j => (read.row rR (get g) j).val) J D b)
-    (hvL : ∀ x, |streamVal fun j => (read.row rL x j).val| ≤ 1)
-    (hvR : ∀ z, |streamVal fun j => (read.row rR z j).val| ≤ 1)
-    (hG : ∀ g, Ok g → ∀ j ≤ J, width (CounterProgram.write g pl j) ≤ G)
+    (hvL : ∀ g, Ok g → |streamVal fun j => (read.row rL (get g) j).val| ≤ 1)
+    (hvR : ∀ g z, Ok g → read.position rL (get g) = some z →
+      |streamVal fun j => (read.row rR z j).val| ≤ 1)
     (hWK : 4 * (2 * (MultiTapeTM.encNat (K + 12)).length + 1) ≤ W)
     (hW : 16 * (2 * B + 1) ≤ W) (hD : 8 ≤ D) (hB : J / 4 + 24 ≤ B) (hJ : J' + 16 ≤ J) :
     DigitProc P w W G pl a.self Ok (fun g j =>
@@ -136,20 +125,23 @@ theorem productPort_digitProc {read : DescriptorRead m} {rL rR : RowCallData m} 
     · simp [IsSignedDigit]
     · exact isSignedStream_val (read.row rR _) j
   have hMv : ∀ g, Ok g ∧ (up (get g)).isSome → |streamVal (xM g)| ≤ 1 := fun g hg => by
-    obtain ⟨-, hs⟩ := hg
+    obtain ⟨hg, hs⟩ := hg
     subst hxM
+    have hpos := hup g hg
     rcases hu : up (get g) with _ | ⟨q, z⟩
     · simp [hu] at hs
-    · simpa [hu, hget] using hvR z
+    · rw [hu, Option.map_some] at hpos
+      simpa [hu, hget] using hvR g z hg hpos.symm
   have hmidp := movedBody_digitProc hmid
-    (hM.mono (Ok' := fun g => Ok g ∧ (up (get g)).isSome) fun _ h => h.1) hR
-    (fun _ _ => isSignedStream_val _) (fun g hg => hG g hg.1) hWK
+    (hM.mono (Ok' := fun g => Ok g ∧ (up (get g)).isSome) fun _ h => h.1)
+    (fun g ⟨g₀, u, z, h₀, hu, hg⟩ => hR g ⟨g₀, u, z, h₀.1, hu, hg⟩)
+    (fun _ _ => isSignedStream_val _) hWK
   have hprodp := prodBody_digitProc (B := B) (J' := J') hprod
     (hL.mono (b' := max b nM + movedCost K) (by omega)) (hxM ▸ hmidp)
-    (fun _ _ => isSignedStream_val _) (fun g _ => hMs g) (fun g _ => hvL _) hMv hD hW hB hJ
-  have hself' := probeBody_digitProc hself (hM.digit (d := a.prod)) hprodp
-    (fun g hg hs => signed_mul (isSignedStream_val _) (hMs g) (hvL _) (hMv g ⟨hg, hs⟩))
-    (fun g hg j hj => hG g hg j (by omega)) hWK
+    (fun _ _ => isSignedStream_val _) (fun g _ => hMs g) (fun g hg => hvL g hg.1) hMv hD hW hB hJ
+  have hself' := probeBody_digitProc hself ((hM.le (by omega : J' ≤ J)).digit (d := a.prod))
+    hprodp (fun g hg hs => isSignedStream_diffDigit_mulApprox (isSignedStream_val _) (hMs g)
+      (hvL g hg) (hMv g ⟨hg, hs⟩)) hWK
   have heq : ∀ g, Ok g → ∀ t,
       ((up (get g)).elim 0 fun _ =>
         diffDigit (mulApprox (fun j => (read.row rL (get g) j).val) (xM g)) t) =
@@ -165,8 +157,8 @@ theorem productPort_digitProc {read : DescriptorRead m} {rL rR : RowCallData m} 
       rw [← hpos, Option.map_some, Option.getD_some, Option.elim_some]
       simp only [NumExpr.digits, Bool.false_eq_true, ↓reduceIte, ofApprox, hxM, hu, hget,
         Option.elim_some]
-      exact (toDig_val (signed_mul (isSignedStream_val _) (isSignedStream_val _) (hvL _)
-        (hvR z) t)).symm
+      exact (toDig_val (isSignedStream_diffDigit_mulApprox (isSignedStream_val _)
+        (isSignedStream_val _) (hvL g hg) (hvR g z hg hpos.symm) t)).symm
   exact fun g hg t ht => ((hself' g hg t ht).mono (by omega)).conseq (fun _ h => h) fun y hy =>
     ⟨hy.1, hy.2.trans (by beta_reduce; rw [heq g hg t])⟩
 
