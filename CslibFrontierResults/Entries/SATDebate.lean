@@ -294,7 +294,18 @@ register_result "sat-debate-notebook-average" where
   theorems := [
     Cslib.GameTheory.Debate.SAT.Recall.notebook_average
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent on the authoring account, \
+    not a human review. Claude Code (Claude Opus 5.6), session \
+    00c17806-915e-4921-848c-f3ea70c8f15e, 2026-12-23, checked commit ae727e55c0 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22020#issuecomment-8040419608) \
+    against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), Sections 2 \
+    and 2.1 (pp. 2-5), Sections 3.4 to 3.6 (pp. 12-16), Section 4 through Section 4.7 \
+    (pp. 16-24), including Lemma 5, its proof and footnote 3 (p. 21), footnote 4 (p. 26), \
+    the acknowledgements and the statement of graph existence (p. 30). After that commit \
+    only the scope sentences the check requested and the docstring of Notebook it suggested \
+    changed."
   scope := "On the right-hand-side-true parity formula of a finite relation, assume that \
     every set of more than r and at most 2r constraints has at least N/100 odd neighbors and \
     that each terminal path has at most N/100 arguments. For any player with perfect recall \
