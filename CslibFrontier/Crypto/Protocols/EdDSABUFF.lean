@@ -23,16 +23,17 @@ Umbrella module re-exporting:
   honest-key CEO/DEO).
 * `CslibFrontier.Crypto.Protocols.EdDSABUFF.Security`: asymptotic uniform strict-PPT EUF-CMA for
   randomized prime-order key-prefixed Schnorr (`eddsaNativeROMScheme`, with nonzero key generation,
-  identity-key rejection, framed hash `encEdDSAHashQuery (R, pk, msg)`, and no `2 ^ width n ≤ q`
-  cap) under `PrimeOrderGroupFamily.DiscreteLog`, completeness (`eddsaNativeROMScheme_correct`,
+  canonical-identity-key rejection `pk != F.encode d 0`, framed hash
+  `encEdDSAHashQuery (R, pk, msg)`, and no `2 ^ width n ≤ q` cap) under
+  `PrimeOrderGroupFamily.DiscreteLog`, completeness (`eddsaNativeROMScheme_correct`,
   `eddsaTypedROMScheme_correct`), algebraic verification bridge from `Taxonomy.verifyStrict` to
-  `ed25519SubgroupROMScheme`, concrete BUFF ROM bounds (`MBS`, `CEO`, `DEO`, `NR`) invoking
-  `eddsaTypedROMScheme.verify` directly, and the missing-`pk`-in-hash plain-Schnorr DEO
+  `(ed25519SubgroupROMScheme _).verify`, concrete BUFF ROM bounds (`MBS`, `CEO`, `DEO`, `NR`)
+  invoking `eddsaTypedROMScheme.verify` directly, and the missing-`pk`-in-hash plain-Schnorr DEO
   counterexample.
 * `CslibFrontier.Crypto.Protocols.EdDSABUFF.Strong`: asymptotic uniform strict-PPT `SUF-CMA`
   security of canonical-encoding randomized prime-order key-prefixed Schnorr
-  (`eddsaStrictNativeROMScheme`, enforcing identity-key rejection, canonical pair framing, and
-  canonical scalar encoding `S < q`, with polynomial-time verifier certificate
+  (`eddsaStrictNativeROMScheme`, enforcing canonical-identity-key rejection, canonical pair framing,
+  and canonical scalar encoding `S < q`, with polynomial-time verifier certificate
   `computableInPolyTime_eddsaStrictVerifyBits` and no `2 ^ width n ≤ q` cap) under
   `PrimeOrderGroupFamily.DiscreteLog` via `schnorrSufForkingAdversary`.
 

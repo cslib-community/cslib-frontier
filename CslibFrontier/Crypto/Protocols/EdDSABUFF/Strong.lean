@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.Security
 public import CslibFrontier.Crypto.Protocols.EdDSABUFF.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.ForkingReduction.ModChallenge
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
@@ -27,8 +29,8 @@ import CslibFrontier.Tactic.SuppCases
 
 This module proves asymptotic uniform strict-PPT strong existential unforgeability under
 chosen-message attack (`ROMSignature.SUFCMA`) for canonical-encoding randomized prime-order
-key-prefixed Schnorr signatures (`eddsaStrictNativeROMScheme`, enforcing identity-key rejection
-`pk ≠ eddsaZeroBits F d`, canonical pair framing, and canonical scalar encoding
+key-prefixed Schnorr signatures (`eddsaStrictNativeROMScheme`, enforcing canonical identity-key
+rejection `pk ≠ F.encode d 0`, canonical pair framing, and canonical scalar encoding
 `z = (ofBits z % q).bits`, the abstract prime-order analogue of RFC 8032's `S < L` check) under
 `PrimeOrderGroupFamily.DiscreteLog`:
 
@@ -39,8 +41,8 @@ theorem sufCma_eddsaStrictNativeROMScheme
       (fun n => eddsaStrictNativeROMScheme F n (description n) (width n))
 ```
 
-1. **Canonical Verification (`eddsaStrictVerifyBits`)**: checks nonzero public key
-   `pk != eddsaZeroBits F d`, canonical framing `sig == encProd encBits encBits (t, z)`, canonical
+1. **Canonical Verification (`eddsaStrictVerifyBits`)**: checks canonical identity-key rejection
+   `pk != F.encode d 0`, canonical framing `sig == encProd encBits encBits (t, z)`, canonical
    scalar representation `z == (ofBits z % F.order d).bits`, and algebraic Schnorr verification
    `F.encodeSchnorrVerify d pk t roOut z` (`computableInPolyTime_eddsaStrictVerifyBits`). Under
    any canonical public key `F.encode d u`, `eddsaStrictVerifyBits_unique` proves that
@@ -61,7 +63,8 @@ theorem sufCma_eddsaStrictNativeROMScheme
    `schnorrStrictNativeROMScheme` (and hence `eddsaStrictNativeROMScheme`) to `F.DiscreteLog`
    (`sufCma_schnorrStrictNativeROMScheme`, `sufCma_eddsaStrictNativeROMScheme`), for any
    polynomial-time challenge width `width` with negligible `1 / 2 ^ width n` (with **no**
-   `2 ^ width n ≤ F.order (description n)` cap, via `fork_isSome_le_of_mod_extract`).
+   `2 ^ width n ≤ F.order (description n)` cap, via
+   `ForkingReduction.succProbability_fork_isSome_le_of_mod_extract`).
 
 ## Scope
 
@@ -89,11 +92,15 @@ respects (full RFC 8032 Ed25519 computational SUF-CMA remains open):
   asymptotic `ROMSignature.SUFCMA` require `F.order (description n)` to grow super-polynomially in
   `n`. On any constant group description `description := fun _ => d₀` (such as fixed Ed25519,
   Ristretto255, P-256, P-384, or BLS12-381 G1), `F.DiscreteLog` is provably `False` (via
-  `F.dlogZeroGuesser`), and concrete fixed-curve computational SUF-CMA awaits a bounded concrete
-  security model. By contrast, `sufCma_schnorrStrictNativeROMScheme` and
-  `sufCma_eddsaStrictNativeROMScheme` impose no `2 ^ width n ≤ q` upper bound on `width n`,
-  accommodating oversized challenge hashes (analogous to 512-bit SHA-512 reduced modulo
-  `ell25519`) over growing prime-order group families.
+  `F.dlogZeroGuesser`), and an `EdDSABUFF` concrete reduction (together with explicit fixed-curve
+  control overhead beyond `CslibFrontier.Crypto.Computational.DiscreteLog.Concrete` and
+  `CslibFrontier.Crypto.Computational.SchnorrSignature.Concrete`) is not yet formalized. Because
+  `PrimeOrderGroupFamily` carries no `isElem` decoder, `eddsaStrictVerifyBits` rejects only the
+  canonical identity encoding `F.encode d 0` (honest-key `SUFCMA` is unaffected because
+  `eddsaKeyGen` always emits canonical `F.encode d (α • g)` with `α ≠ 0`). By contrast,
+  `sufCma_schnorrStrictNativeROMScheme` and `sufCma_eddsaStrictNativeROMScheme` impose no
+  `2 ^ width n ≤ q` upper bound on `width n`, accommodating oversized challenge hashes (analogous
+  to 512-bit SHA-512 reduced modulo `ell25519`) over growing prime-order group families.
 
 ## Main definitions
 
@@ -145,34 +152,32 @@ open scoped ENNReal NNReal
 
 /-! ### 1. Canonical-Scalar Verification and Strict Native ROM Schemes -/
 
-/-- Canonical-scalar, identity-key-rejecting Schnorr/EdDSA verification on encoded signature words:
-checks `pk != eddsaZeroBits F d`, canonical pair framing `sig == encProd encBits encBits (t, z)`,
-canonical scalar representation `z == (ofBits z % F.order d).bits`, and algebraic Schnorr
-verification. -/
+/-- Canonical-scalar, canonical-identity-key-rejecting Schnorr/EdDSA verification on encoded
+signature words: checks `pk != F.encode d 0`, canonical pair framing
+`sig == encProd encBits encBits (t, z)`, canonical scalar representation
+`z == (ofBits z % F.order d).bits`, and algebraic Schnorr verification. -/
 @[expose] def eddsaStrictVerifyBits (F : PrimeOrderGroupFamily) (d : F.Desc)
     (pk _msg sig roOut : List Bool) : Bool :=
   let tz := (Decoder.bits.pair Decoder.bits).decode sig
-  (pk != eddsaZeroBits F d) && (sig == encProd encBits encBits tz) &&
+  (pk != F.encode d 0) && (sig == encProd encBits encBits tz) &&
     (tz.2 == (ofBits tz.2 % F.order d).bits) &&
     F.encodeSchnorrVerify d pk tz.1 roOut tz.2
 
 /-- `eddsaStrictVerifyBits` is computable in plain polynomial time. -/
 theorem computableInPolyTime_eddsaStrictVerifyBits (F : PrimeOrderGroupFamily) :
     ComputableInPolyTime
-      (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
-        eddsaStrictVerifyBits F p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+      (fun (d, pk, msg, sig, roOut) => eddsaStrictVerifyBits F d pk msg sig roOut)
       (encProd F.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
       encBool := by
   have hdec := (Decoder.bits.pair Decoder.bits).computableInPolyTime
   have hofBits : ComputableInPolyTime ofBits encBits encNat := ComputableInPolyTime.bitsToNat
   have hver := F.computableInPolyTime_schnorrSigVerifyBits
-  have heq : (fun p : F.Desc × List Bool × List Bool × List Bool × List Bool =>
-      eddsaStrictVerifyBits F p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) =
-      fun p =>
-        let tz := (Decoder.bits.pair Decoder.bits).decode p.2.2.2.1
-        (p.2.1 != eddsaZeroBits F p.1) && (p.2.2.2.1 == encProd encBits encBits tz) &&
-          (tz.2 == (ofBits tz.2 % F.order p.1).bits) &&
-          F.schnorrSigVerifyBits (p.1, p.2.1, p.2.2.1, tz, p.2.2.2.2) := rfl
+  have heq : (fun (d, pk, msg, sig, roOut) => eddsaStrictVerifyBits F d pk msg sig roOut) =
+      fun (d, pk, msg, sig, roOut) =>
+        let tz := (Decoder.bits.pair Decoder.bits).decode sig
+        (pk != F.encode d 0) && (sig == encProd encBits encBits tz) &&
+          (tz.2 == (ofBits tz.2 % F.order d).bits) &&
+          F.schnorrSigVerifyBits (d, pk, msg, tz, roOut) := rfl
   rw [heq]
   realize_ppt
 
@@ -557,7 +562,7 @@ private def schnorrSufForkFinish (F : PrimeOrderGroupFamily) (d : F.Desc) (pk : 
   let (t, z) := (Decoder.bits.pair Decoder.bits).decode sig
   let pt := encProd encBits encBits (msg, t)
   F.schnorrForkResolve d pk answers pt t z
-    ((pk != eddsaZeroBits F d) && (sig == encProd encBits encBits (t, z)) &&
+    ((pk != F.encode d 0) && (sig == encProd encBits encBits (t, z)) &&
       (z == (ofBits z % F.order d).bits) && !state.log.contains pt) state
 
 private theorem computableInPolyTime_schnorrSufForkFinish (F : PrimeOrderGroupFamily) :
@@ -638,7 +643,7 @@ private def schnorrSufCheck (F : PrimeOrderGroupFamily) (d : F.Desc) (m : ℕ) (
   point msg ts := encProd encBits encBits (msg, ts.1)
   accepts _ ts c z :=
     F.encodeSchnorrVerify d (F.encode d y) ts.1 (List.ofFn c) z &&
-      (F.encode d y != eddsaZeroBits F d) &&
+      (F.encode d y != F.encode d 0) &&
       (ts.2 == encProd encBits encBits (ts.1, z)) && (z == (ofBits z % F.order d).bits)
   fresh msg ts log := !log.contains (encProd encBits encBits (msg, ts.1))
 
@@ -749,7 +754,7 @@ private lemma eval_schnorrSufForkPass (F : PrimeOrderGroupFamily) {m k : ℕ} {C
         have hfin := forkResolve_nativeState (schnorrSufCheck F d m y) (List.ofFn answers) default
           msg (t, sig) z
           (fun ch => F.encodeSchnorrVerify d (F.encode d y) t ch z &&
-            (F.encode d y != eddsaZeroBits F d) &&
+            (F.encode d y != F.encode d 0) &&
             (sig == encProd encBits encBits (t, z)) && (z == (ofBits z % F.order d).bits))
           (!st.log.contains (encProd encBits encBits (msg, t))) st used (fun _ => rfl) rfl
           queries hcount hlt
@@ -845,7 +850,7 @@ private lemma fork_le_discreteLogGame_add_schnorrSuf (F : PrimeOrderGroupFamily)
     ← ENNReal.coe_toNNReal (a := (PMF.map Option.isSome _) true) (PMF.apply_ne_top _ _),
     ← ENNReal.coe_toNNReal (a := (PMF.map (_ ∘ _) _) true) (PMF.apply_ne_top _ _),
     ← ENNReal.coe_add, ENNReal.coe_le_coe]
-  exact succProbability_fork_isSome_le_of_mod_extract (q := F.order d)
+  exact ForkingReduction.succProbability_fork_isSome_le_of_mod_extract (q := F.order d)
     (schnorrSufCoins F machine c e keyC keyD n d (width n) key.2)
     (schnorrSufSigner (width n)) (fun s => schnorrSufCheck F d (width n) s.1)
     (fun s => schnorrSufCheck_rejectsProgrammed F d (width n) s.1)
@@ -862,16 +867,12 @@ private lemma fork_le_discreteLogGame_add_schnorrSuf (F : PrimeOrderGroupFamily)
       supp_cases hs [schnorrSufCoins]
       have ht : out₁.commitment.1 = out₂.commitment.1 :=
         (Prod.mk.inj ((encProd encBits encBits).injective hpt)).2
-      simp only [schnorrSufCheck, Bool.and_eq_true, F.encodeSchnorrVerify_eq_true_iff] at hv hv'
-      have hacc2 := hv'.1.1.1
-      rw [← ht] at hacc2
-      have hsound : (extractNat (F.order d) (ofBits (List.ofFn out₁.challenge))
-          (ofBits out₁.response) (ofBits (List.ofFn out₂.challenge))
-          (ofBits out₂.response) : ZMod (F.order d)) • F.generator d = key.2 := by
-        rw [extractNat_cast hcne, mul_smul, sub_smul,
-          sub_eq_sub_iff_sub_eq_sub.mp (F.encode_injective d (hv.1.1.1.symm.trans hacc2)),
-          ← sub_smul, inv_smul_smul₀ (sub_ne_zero.mpr hcne)]
-      simp [hsound]
+      simp only [schnorrSufCheck, Bool.and_eq_true] at hv hv'
+      have hacc₂ := hv'.1.1.1
+      rw [← ht] at hacc₂
+      simpa only [Function.comp_apply, PrimeOrderGroupFamily.schnorrWordExtract,
+        decide_eq_true_eq] using
+        F.schnorrWordExtract_smul_eq_of_accepts d hcne hv.1.1.1 hacc₂
 
 /-! ### 5. Statistical Sampler Transport and Unique-Responses `(msg, t)`-Freshness Hop -/
 
@@ -1131,7 +1132,7 @@ private lemma sufCma_schnorrStrictIdeal_le_mrGame (F : PrimeOrderGroupFamily) (d
     PMF.bind_map, PMF.bind_map]
   by_cases hpk_ne : key.2 = 0
   · refine Probability.PMF.bind_apply_mono_on_support _ _ fun ⟨⟨msg, sig⟩, pairs, cache⟩ _ => ?_
-    simp only [Function.comp_def, eddsaStrictVerifyBits, hpk_ne, eddsaZeroBits_eq_encode_zero,
+    simp only [Function.comp_def, eddsaStrictVerifyBits, hpk_ne,
       bne_self_eq_false, Bool.false_and, OracleComp.interpret_map, OracleComp.interpret_query,
       StateT.run_map, pmf_norm, PMF.bind_const, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte,
       zero_le]
@@ -1346,30 +1347,19 @@ theorem sufCma_schnorrStrictNativeROMScheme {F : PrimeOrderGroupFamily}
     ROMSignature.SUFCMA (fun n => encBitString (width n))
       (fun n => schnorrStrictNativeROMScheme F n (description n) (width n)) := by
   refine ROMSignature.SUFCMA.of_negligible fun program hprogram => ?_
-  have hgen : ∃ keyC keyD, ∀ n keys,
-      keys ∈ (ProbComp.eval (eddsaKeyGen F n (description n))).support →
-      keys.1.length ≤ keyC * (n + 1) ^ keyD := by
-    obtain ⟨gC, gD, hgLen⟩ := (isPPTOn_eddsaKeyGen F).length_le
-    obtain ⟨c, e, hce⟩ := polynomiallyBounded_iff_le.mp
-      (show PolynomiallyBounded fun n =>
-        gC * (2 * n + 2 + (F.encDesc (description n)).length + 1) ^ gD by fun_prop)
-    refine ⟨c, e, fun n keys hkeys => ?_⟩
-    have h1 := length_le_encProd_left encBits encBits keys
-    have h2 := hgLen (n, description n) keys hkeys
-    have h3 : ((encProd encBits encBits) keys).length ≤
-        gC * (2 * n + 2 + (F.encDesc (description n)).length + 1) ^ gD := by
-      refine h2.trans ?_
+  obtain ⟨gC, gD, hgLen⟩ := (isPPTOn_eddsaKeyGen F).length_le
+  obtain ⟨keyC, keyD, hkeyBound⟩ := polynomiallyBounded_iff_le.mp
+    (show PolynomiallyBounded fun n =>
+        gC * ((encProd encUnary F.encDesc (n, description n)).length + 1) ^ gD by
       simp only [length_encProd, encUnary_apply, List.length_replicate]
-      gcongr
-      omega
-    exact (h1.trans h3).trans (hce n)
-  obtain ⟨keyC, keyD, hgen⟩ := hgen
+      fun_prop)
   obtain ⟨k, Control, hfinite, machine, c, e, _, hgame⟩ :=
     exists_sufCmaGame_savedCoinForger (gen := fun n => eddsaKeyGen F n (description n))
-      hgen hprogram
+      (fun n keys hkeys => (length_le_encProd_left encBits encBits keys).trans
+        ((hgLen (n, description n) keys hkeys).trans (hkeyBound n))) hprogram
   have hadv := isPPTOn_schnorrSufForkingAdversary F machine c e keyC keyD hwidth
   have hbreak := hDL _ hadv
-  have hinvQ := negligible_inv_order_of_discreteLog hDL
+  have hinvQ := hDL.negligible_inv_order
   have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
   have hbound : ∀ n, (Game.succProbability (wordSufCmaGame (encBitString (width n))
       (schnorrStrictNativeROMScheme F n (description n) (width n)) (program n)) : ℝ) ≤

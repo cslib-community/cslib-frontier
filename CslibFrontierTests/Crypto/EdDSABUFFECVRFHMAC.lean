@@ -32,19 +32,20 @@ Ordinary `module` client checks and non-vacuity witnesses covering all three pro
      divergence (`cofactored_accepts_cofactorless_rejects_of_torsion_R`) and missing-`pk`
      plain-Schnorr DEO break (`plainSchnorr_deo_break` concretely over `ZMod 23`).
    - Positive and negative witnesses for `eddsaVerifyBits` and `eddsaStrictVerifyBits` on
-     `primeFields` over `ZMod 23` (valid signature acceptance, identity-key `pk = 0` rejection
-     refuting `zeroKeyForger`, non-canonical `z ≥ q` and trailing-zero bit-string rejection,
-     completeness `eddsaNativeROMScheme_correct` / `eddsaStrictNativeROMScheme_correct`, and
-     `computableInPolyTime_eddsaStrictVerifyBits`).
-   - Typed BUFF alignment (`eddsaTypedROMScheme_correct`, `ed25519SubgroupROMScheme_correct`,
-     `verifyStrict_encode_eq_ed25519Subgroup_verify`, `eddsa_mbs_rom_le`, `eddsa_ceo_rom_le`,
-     `eddsa_deo_rom_le`, `eddsa_nr_rom_le`, and a negative witness showing
-     `eddsaTypedROMScheme.verify` rejects `(pk = 0, σ = (0, 0))` while unguarded Schnorr accepts).
+     `primeFields` over `ZMod 23` (valid signature acceptance, canonical identity-key
+     `primeFields.encode d23 0` rejection, non-canonical `z ≥ q` and trailing-zero bit-string
+     rejection, completeness `eddsaNativeROMScheme_correct` / `eddsaStrictNativeROMScheme_correct`,
+     and `computableInPolyTime_eddsaStrictVerifyBits`).
+   - Typed BUFF alignment (`eddsaTypedROMScheme_verify`, `eddsaTypedROMScheme_correct`,
+     `ed25519SubgroupROMScheme_correct`, `verifyStrict_encode_eq_ed25519Subgroup_verify`,
+     `eddsa_mbs_rom_le`, `eddsa_ceo_rom_le`, `eddsa_deo_rom_le`, `eddsa_nr_rom_le`, and a negative
+     witness showing `eddsaTypedROMScheme.verify` rejects `(pk = 0, σ = (0, 0))` while unguarded
+     Schnorr accepts).
    - Asymptotic uniform strict-PPT `eufCma_eddsaNativeROMScheme` and
      `sufCma_eddsaStrictNativeROMScheme` instantiated with an oversized challenge width
-     `width n = 2 * n + 512` (exceeding the Bertrand-prime group order `2 ^ n < p ≤ 2^(n+1)`),
-     with all non-hardness hypotheses discharged unconditionally and applied to
-     `adaptiveEdDSAForger`.
+     `width n = 2 * n + 512` (so `2 ^ width n` strictly exceeds the Bertrand-prime group order
+     `2 ^ n < p ≤ 2^(n+1)`), with all non-hardness hypotheses discharged unconditionally and
+     applied to `adaptiveEdDSAForger`.
 2. **RFC 9381 ECVRF (`ECVRF`)**:
    - Kernel-checked `ecvrfDecodeProof_mk` round-trip, concrete
      `ecvrf_ed25519_maliciousKey_uniqueness_rom_le`, `cofactor_smul_uniform_eq` on `ZMod 23`,
@@ -150,7 +151,7 @@ example :
     eddsaStrictVerifyBits primeFields d23 ((5 : ℕ).bits) [true]
       (encProd encBits encBits ((2 : ℕ).bits, (17 : ℕ).bits)) ((3 : ℕ).bits) = true := by
   simp only [eddsaStrictVerifyBits, Bool.and_eq_true, bne_iff_ne, beq_iff_eq, Decoder.decode_enc]
-  refine ⟨⟨⟨by rw [eddsaZeroBits_eq_encode_zero]; decide, trivial⟩, by decide⟩, ?_⟩
+  refine ⟨⟨⟨by decide, trivial⟩, by decide⟩, ?_⟩
   let u : primeFields.Carrier d23 := (5 : ZMod 23)
   have hu : ((5 : ℕ).bits) = primeFields.encode d23 u := by decide
   rw [hu, PrimeOrderGroupFamily.encodeSchnorrVerify_eq_true_iff]
@@ -173,11 +174,11 @@ example :
     simp only [eddsaStrictVerifyBits, Decoder.decode_enc]
     simp [hne]
 
--- Negative witness refuting `zeroKeyForger`: both `eddsaVerifyBits` and `eddsaStrictVerifyBits`
--- reject the identity public key `pk = eddsaZeroBits primeFields d23` on `(R = 0, z = [])` for
--- every message and challenge.
+-- Negative witness for canonical identity-key rejection: both `eddsaVerifyBits` and
+-- `eddsaStrictVerifyBits` reject `pk = primeFields.encode d23 0` on `(R = 0, z = [])` for every
+-- message and challenge.
 example (msg c : List Bool) :
-    let zpk := eddsaZeroBits primeFields d23
+    let zpk := primeFields.encode d23 0
     let sig := encProd encBits encBits (zpk, [])
     eddsaVerifyBits primeFields d23 zpk msg sig c = false ∧
       eddsaStrictVerifyBits primeFields d23 zpk msg sig c = false := by
@@ -188,35 +189,46 @@ example :
     (eddsaNativeROMScheme primeFields 1 d23 4).Correct ∧
       (eddsaStrictNativeROMScheme primeFields 1 d23 4).Correct ∧
       ComputableInPolyTime
-        (fun p : primeFields.Desc × List Bool × List Bool × List Bool × List Bool =>
-          eddsaStrictVerifyBits primeFields p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
+        (fun (d, pk, msg, sig, roOut) => eddsaStrictVerifyBits primeFields d pk msg sig roOut)
         (encProd primeFields.encDesc (encProd encBits (encProd encBits (encProd encBits encBits))))
         encBool :=
   ⟨eddsaNativeROMScheme_correct primeFields 1 d23 4,
    eddsaStrictNativeROMScheme_correct primeFields 1 d23 4,
    computableInPolyTime_eddsaStrictVerifyBits primeFields⟩
 
--- Typed scheme completeness on `ZMod 23` and `Ed25519Subgroup`, algebraic bridge to
--- `Taxonomy.verifyStrict`, and negative witness showing `eddsaTypedROMScheme.verify` rejects
--- `(pk = 0, σ = (0, 0))` with probability 1 while unguarded Schnorr accepts for every challenge.
+-- Typed scheme verifier interface, completeness on `ZMod 23` and `Ed25519Subgroup`, algebraic
+-- bridge to `Taxonomy.verifyStrict` via `OracleComp.interpret (m := Id)`, and negative witness
+-- showing `eddsaTypedROMScheme.verify` rejects `(pk = 0, σ = (0, 0))` with probability 1 while
+-- unguarded Schnorr accepts for every challenge.
 example :
-    (eddsaTypedROMScheme (M := Bool) (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)).Correct ∧
+    (∀ (pk : ZMod 23) (m : Bool) (σ : ZMod 23 × ZMod 23),
+        (eddsaTypedROMScheme (M := Bool) (Function.Embedding.refl (ZMod 23))
+          (1 : ZMod 23)).verify pk m σ =
+          (fun c => decide (pk ≠ 0) &&
+            (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)).verify
+              pk σ.1 c σ.2) <$> OracleComp.query (σ.1, pk, m)) ∧
+      (eddsaTypedROMScheme (M := Bool) (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)).Correct ∧
       (ed25519SubgroupROMScheme (M := List Byte)
         (Function.Embedding.refl (ZMod Ed25519.ell25519))).Correct ∧
       (∀ (pk R : Ed25519Subgroup) (S : ZMod Ed25519.ell25519) (msg : List Byte),
+        let sha512ModL :
+            Ed25519Subgroup × Ed25519Subgroup × List Byte → Id (ZMod Ed25519.ell25519) :=
+          fun (R', pk', m') =>
+            (bytesToNatLE (SHA2.sha512Bytes
+              (encodePoint R'.val ++ encodePoint pk'.val ++ m')) :
+              ZMod Ed25519.ell25519)
         verifyStrict (encodePoint pk.val) msg (encodePoint R.val ++ natToBytesLE 32 S.val) =
-          (decide (pk ≠ 0) &&
-            (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod Ed25519.ell25519))
-              ⟨Ed25519.basePoint, AddSubgroup.mem_zmultiples Ed25519.basePoint⟩).verify pk R
-              (bytesToNatLE (SHA2.sha512Bytes (encodePoint R.val ++ encodePoint pk.val ++ msg)))
-              S)) ∧
+          (OracleComp.interpret (m := Id) sha512ModL
+            ((ed25519SubgroupROMScheme (Function.Embedding.refl (ZMod Ed25519.ell25519))).verify
+              pk msg (R, S))).run) ∧
       ((OracleComp.interpret (ROMSignature.oracle (ZMod 23))
           ((eddsaTypedROMScheme (M := Bool) (Function.Embedding.refl (ZMod 23))
             (1 : ZMod 23)).verify 0 false (0, 0))).run []).map Prod.fst = PMF.pure false ∧
       (∀ c : ZMod 23,
         (SigmaProtocol.schnorr (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)).verify
           0 0 c 0 = true) := by
-  refine ⟨eddsaTypedROMScheme_correct _ (by decide), ed25519SubgroupROMScheme_correct _,
+  refine ⟨fun pk m σ => eddsaTypedROMScheme_verify _ _ pk m σ,
+    eddsaTypedROMScheme_correct _ (by decide), ed25519SubgroupROMScheme_correct _,
     verifyStrict_encode_eq_ed25519Subgroup_verify, eddsaTypedROMScheme_verify_zero _ _ _ _ _,
     fun c => SigmaProtocol.schnorr_accepts_iff.mpr (by simp)⟩
 
@@ -281,9 +293,9 @@ private theorem polynomiallyBounded_bertrandPrime :
   rw [Nat.size_eq_bits_len, pow_one]
   omega
 
--- Oversized challenge width `2 * n + 512` strictly exceeds `primeFields.order (bertrandPrime n)`
--- for every `n`, verifying that `eufCma_eddsaNativeROMScheme` and
--- `sufCma_eddsaStrictNativeROMScheme` require no `2 ^ width n ≤ q` upper bound.
+-- Oversized challenge width `2 * n + 512` has `2 ^ (2 * n + 512)` strictly exceeding
+-- `primeFields.order (bertrandPrime n)` for every `n`, verifying that `eufCma_eddsaNativeROMScheme`
+-- and `sufCma_eddsaStrictNativeROMScheme` require no `2 ^ width n ≤ q` upper bound.
 private def oversizedWidth (n : ℕ) : ℕ := 2 * n + 512
 
 private theorem computableInPolyTime_oversizedWidth :
