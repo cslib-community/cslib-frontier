@@ -31,9 +31,13 @@ batched-OT functionality** `batchOTFunctionality (c n).evaluatorLen (BitString (
 matching `Scheme.HasTokenLength n (c n).fn (msgLen n)`.
 
 **Scope and deviations from the cited theorems.**
-* Fixed-length `BitString (msgLen n)` batched OT is satisfiable in `noOracleWorld` (the plain model)
-  jointly at `{0}` and `{1}`; concrete plain-model DDH instantiation is proved separately in
-  `CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/`.
+* Unlike unbounded `List Bool` OT (which is unsatisfiable in the plain model whenever
+  `evaluatorLen ≥ 1`), fixed-length `BitString (msgLen n)` batched OT avoids that obstruction;
+  for non-degenerate `(c n).evaluatorLen ≥ 1` and `msgLen n ≥ 1`, joint `{0}` and `{1}`
+  plain-model semi-honest security rests on computational assumptions (such as DDH and a secure
+  KDF) and is not wired into `Yao.batchOTFamily` here
+  (`CslibFrontier/Crypto/Protocols/MPC/Yao/PlainDDHOT/` proves plain-model DDH+KDF Yao directly
+  over `seqBatchOT`, `kdfMaskedOTProb`, and `ddhOTProbProtocol`).
 * Projective encoding uses the fixed-width word layout `G.encode = projectiveEncode` rather than
   arbitrary per-coordinate token widths, with token length `msgLen n` (`Scheme.HasTokenLength`).
 * The evaluator's input bits are transferred via one batched `batchOTSpec` call rather than
@@ -111,8 +115,7 @@ attribute [local fun_prop] Scheme.encGarbled_fn_polyTime Scheme.encGarbled_encIn
   encBatchOTSenderView_coins_polyTime encBatchOTSenderView_received_polyTime
   encBatchOTReceiverView_coins_polyTime encBatchOTReceiverView_received_polyTime
   encComposedOneSidedGarblerView_mk_polyTime encComposedGarblerView_mk_polyTime
-  encComposedEvaluatorView_mk_polyTime encQuery_mk_polyTime garblerMsgAndOffers_polyTime
-  garblerMsgAndFixedOffers_polyTime
+  encComposedEvaluatorView_mk_polyTime encQuery_mk_polyTime garblerMsgAndFixedOffers_polyTime
   encComposedReductionState_desc_polyTime encComposedReductionState_envState_polyTime
   encComposedReductionState_evaluatorInput_polyTime encComposedReductionState_output_polyTime
   encComposedReductionState_mk_polyTime
@@ -315,11 +318,9 @@ private theorem evalFixedOffers_pt {γ : Type} {enc : γ ↪ List Bool} {g : γ 
     (hx₁ : ComputableInPolyTime x₁ enc encBits) :
     ComputableInPolyTime (fun a => evalFixedOffers (g a) (N a) (glen a) (k a) (L a) (x₁ a)) enc
       (encList encBits) := by
-  have hfix : ComputableInPolyTime
-      (fun (L, w) => List.ofFn (BitString.ofList L w)) (encProd encUnary encBits) encBits := by
-    simp_rw [← BitString.listRow_zero]
-    realize_ppt
-  realize_ppt [evalFixedOffers, projectiveToken]
+  unfold evalFixedOffers
+  simp_rw [← BitString.listRow_zero]
+  realize_ppt [projectiveToken]
 
 private theorem partyEnc_univ_polyTime {γ : Type} {enc : γ ↪ List Bool}
     {T : ℕ → Desc → Fin 2 → Type} (F : PartyEncoding Desc 2 T) (nOf : γ → ℕ) (dOf : γ → Desc)
@@ -358,7 +359,8 @@ private def fullEvalOffers (c : ℕ → Params G) (msgLen : ℕ → ℕ) (n : �
 private def fullView1 (c : ℕ → Params G) (n : ℕ) (x₀ x₁ gC : List Bool)
     (otR : BatchOTReceiverView) : ComposedEvaluatorView :=
   let g := G.gb n (c n).fn gC
-  ⟨x₁, g.fn, (garblerMsgAndOffers g (G.inLen (c n).fn) (c n).garblerLen (c n).evaluatorLen x₀).fst,
+  ⟨x₁, g.fn,
+    (garblerMsgAndFixedOffers g (G.inLen (c n).fn) (c n).garblerLen (c n).evaluatorLen 0 x₀).fst,
     g.decInfo, otR.coins, otR.received⟩
 
 @[local fun_prop]
@@ -610,7 +612,7 @@ private theorem isPPT_vFullSim (b : Bool) (W₂ : WorldFamily (batchOTFamily c m
       (recvOT := recvOT) b n d (mem_univ 1) (xI u1) (garblerMessage G n (c n) (xI u0) gC) otV tc
       tr).symm
     cases b <;> exact (congrArg (ComposedEvaluatorView.mk _ _ · _ _ _)
-      (congrArg Prod.fst (garblerMsgAndOffers_ofFn n (c n) (xI u0) gC))).trans (h1 _ _)
+      (congrArg Prod.fst (garblerMsgAndFixedOffers_ofFn n (c n) 0 (xI u0) gC))).trans (h1 _ _)
 
 private theorem vEmptyUniv_sec (b : Bool) (heff : G.IsEfficient encFn)
     (hc : ComputableInPolyTime c encUnary (encParams encFn))
@@ -1029,10 +1031,7 @@ private theorem isPPTOn_evalOTView (hinLen : ComputableInPolyTime G.inLen encFn 
       (List.range (c p.fst.fst).evaluatorLen).map fun j =>
         List.ofFn (BitString.ofList (msgLen p.fst.fst) (p.snd.snd.getD j []))) E_in
       (encList encBits) := by
-    have hfix : ComputableInPolyTime
-        (fun (L, w) => List.ofFn (BitString.ofList L w)) (encProd encUnary encBits) encBits := by
-      simp_rw [← BitString.listRow_zero]
-      realize_ppt
+    simp_rw [← BitString.listRow_zero]
     realize_ppt [Params.evaluatorLen]
   have hpiIn : ComputableInPolyTime (fun p : EvalOTArg Desc =>
       E_ot.input.encCoalition p.fst.fst p.fst.snd {1}
@@ -1481,10 +1480,10 @@ private theorem vUniversal_sec (b : Bool) (I : Finset (Fin 2))
         _ _ _ _ _ hOT
 
 /-- Modular hybrid-OT composition step towards Theorem 7 of [LindellPinkas2009] (ePrint 2004/175,
-§4.2, p. 15) and Theorem 14 of [BellareHoangRogaway2012] (ePrint 2012/265, §7.1, p. 35): covers
-every static coalition `I` for `composedOneSidedFamily G c msgLen OT` (#6045, #5293), parameterized
-by a fixed-length batched-OT family `OT` and its world `W₂`, assuming
-`ProtocolFamily.SemiHonestSecure` of `batchOTFamily c msgLen OT` against fixed-length
+§4.2, p. 15) and Theorem 14 of [BellareHoangRogaway2012] (ePrint 2012/265, §7.1, p. 35), not those
+plain-model theorems: covers every static coalition `I` for `composedOneSidedFamily G c msgLen OT`
+(#6045, #5293), parameterized by a fixed-length batched-OT family `OT` and its world `W₂`,
+assuming `ProtocolFamily.SemiHonestSecure` of `batchOTFamily c msgLen OT` against fixed-length
 `batchOTFunctionality (c n).evaluatorLen (BitString (msgLen n))` matching `Scheme.HasTokenLength`.
 Deviations: novel `Scheme.PrvSimSecureUniversal` (`∃ S ∀ B`), fixed-width `projectiveEncode`
 layout, batched (not per-bit) OT, deterministic polynomial-time `(c, msgLen)`, uniform strict-PPT
@@ -1501,13 +1500,14 @@ theorem Scheme.PrvSimSecureUniversal.composedOneSidedFamily_semiHonestSecure
     coinsOT recvOT false I hOT
 
 /-- Modular hybrid-OT composition step towards Theorem 7 of [LindellPinkas2009] (ePrint 2004/175,
-§4.2, p. 15) and Theorem 14 of [BellareHoangRogaway2012] (ePrint 2012/265, §7.1, p. 35): two-output
-twin covering every static coalition `I` for `composedFamily G c msgLen OT` (#6045, #5293),
-parameterized by a fixed-length batched-OT family `OT` and its world `W₂`, assuming fixed-length
-`batchOTFunctionality (c n).evaluatorLen (BitString (msgLen n))` matching `Scheme.HasTokenLength`.
-Deviations: novel `Scheme.PrvSimSecureUniversal` (`∃ S ∀ B`), fixed-width `projectiveEncode`
-layout, batched (not per-bit) OT, deterministic polynomial-time `(c, msgLen)`, uniform strict-PPT
-`samp`, and stand-alone uniform strict-PPT environments. -/
+§4.2, p. 15) and Theorem 14 of [BellareHoangRogaway2012] (ePrint 2012/265, §7.1, p. 35), not those
+plain-model theorems: two-output twin covering every static coalition `I` for
+`composedFamily G c msgLen OT` (#6045, #5293), parameterized by a fixed-length batched-OT family
+`OT` and its world `W₂`, assuming fixed-length `batchOTFunctionality (c n).evaluatorLen
+(BitString (msgLen n))` matching `Scheme.HasTokenLength`. Deviations: novel
+`Scheme.PrvSimSecureUniversal` (`∃ S ∀ B`), fixed-width `projectiveEncode` layout, batched (not
+per-bit) OT, deterministic polynomial-time `(c, msgLen)`, uniform strict-PPT `samp`, and
+stand-alone uniform strict-PPT environments. -/
 theorem Scheme.PrvSimSecureUniversal.composedFamily_semiHonestSecure
     (I : Finset (Fin 2))
     (hOT : (batchOTFamily c msgLen OT).SemiHonestSecure W₂
@@ -1560,13 +1560,14 @@ private theorem exists_sim_vEval (b : Bool)
       (hOs _ (isPPT_vEnv c msgLen b {1} heff hc hmsgLen hZ)) hSs⟩
 
 /-- Modular hybrid-OT composition step towards Theorem 14 of [BellareHoangRogaway2012]
-(ePrint 2012/265, §7.1, p. 35): standard-quantifier (`∀ Z ∃ S`) corrupted-evaluator composition for
-`composedOneSidedFamily G c msgLen OT` (#6045, #5293), parameterized by a fixed-length batched-OT
-family `OT` and its world `W₂`, assuming `∃ S_OT ∀ Z` `ProtocolFamily.SemiHonestSecure` of
-`batchOTFamily c msgLen OT` against fixed-length `batchOTFunctionality (c n).evaluatorLen
-(BitString (msgLen n))` matching `Scheme.HasTokenLength`. Deviations: `S_fam` may depend on `Z`,
-fixed-width `projectiveEncode` layout, batched (not per-bit) OT, deterministic polynomial-time
-`(c, msgLen)`, uniform strict-PPT `samp`, and stand-alone uniform strict-PPT environments. -/
+(ePrint 2012/265, §7.1, p. 35), not that plain-model theorem: standard-quantifier (`∀ Z ∃ S`)
+corrupted-evaluator composition for `composedOneSidedFamily G c msgLen OT` (#6045, #5293),
+parameterized by a fixed-length batched-OT family `OT` and its world `W₂`, assuming `∃ S_OT ∀ Z`
+`ProtocolFamily.SemiHonestSecure` of `batchOTFamily c msgLen OT` against fixed-length
+`batchOTFunctionality (c n).evaluatorLen (BitString (msgLen n))` matching `Scheme.HasTokenLength`.
+Deviations: `S_fam` may depend on `Z`, fixed-width `projectiveEncode` layout, batched (not per-bit)
+OT, deterministic polynomial-time `(c, msgLen)`, uniform strict-PPT `samp`, and stand-alone uniform
+strict-PPT environments. -/
 theorem Scheme.PrvSimSecure.exists_sim_composedOneSidedFamily_evaluator
     (Z : Environment (composedOneSidedFamily G c msgLen OT) (fun m => ProbComp.eval (samp m)) {1})
     (hZ : Z.IsPPT (composedOneSidedEncoding G c msgLen encDesc coinsOT recvOT)) :
@@ -1581,13 +1582,14 @@ theorem Scheme.PrvSimSecure.exists_sim_composedOneSidedFamily_evaluator
     coinsOT recvOT hOT false Z hZ
 
 /-- Modular hybrid-OT composition step towards Theorem 14 of [BellareHoangRogaway2012]
-(ePrint 2012/265, §7.1, p. 35): standard-quantifier (`∀ Z ∃ S`) corrupted-evaluator composition for
-two-output `composedFamily G c msgLen OT` (#6045, #5293), parameterized by a fixed-length
-batched-OT family `OT` and its world `W₂`, assuming `∃ S_OT ∀ Z` `ProtocolFamily.SemiHonestSecure`
-of `batchOTFamily c msgLen OT` against fixed-length `batchOTFunctionality (c n).evaluatorLen
-(BitString (msgLen n))` matching `Scheme.HasTokenLength`. Deviations: `S_fam` may depend on `Z`,
-fixed-width `projectiveEncode` layout, batched (not per-bit) OT, deterministic polynomial-time
-`(c, msgLen)`, uniform strict-PPT `samp`, and stand-alone uniform strict-PPT environments. -/
+(ePrint 2012/265, §7.1, p. 35), not that plain-model theorem: standard-quantifier (`∀ Z ∃ S`)
+corrupted-evaluator composition for two-output `composedFamily G c msgLen OT` (#6045, #5293),
+parameterized by a fixed-length batched-OT family `OT` and its world `W₂`, assuming `∃ S_OT ∀ Z`
+`ProtocolFamily.SemiHonestSecure` of `batchOTFamily c msgLen OT` against fixed-length
+`batchOTFunctionality (c n).evaluatorLen (BitString (msgLen n))` matching `Scheme.HasTokenLength`.
+Deviations: `S_fam` may depend on `Z`, fixed-width `projectiveEncode` layout, batched (not per-bit)
+OT, deterministic polynomial-time `(c, msgLen)`, uniform strict-PPT `samp`, and stand-alone uniform
+strict-PPT environments. -/
 theorem Scheme.PrvSimSecure.exists_sim_composedFamily_evaluator
     (Z : Environment (composedFamily G c msgLen OT) (fun m => ProbComp.eval (samp m)) {1})
     (hZ : Z.IsPPT (composedEncoding G c msgLen encDesc coinsOT recvOT)) :

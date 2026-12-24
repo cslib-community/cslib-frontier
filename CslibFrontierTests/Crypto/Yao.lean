@@ -581,7 +581,8 @@ example :
 
 -- Unconditionally `PrvSimSecureUniversal`, projective, correct, efficient constant-output scheme
 -- (`inLen = 1`, `ev = [true]`) witnessing joint satisfiability of the evaluator and all-coalition
--- composition steps at non-degenerate `evaluatorLen = 1` in `batchOTWorld 1 (List Bool)`.
+-- composition steps at non-degenerate `evaluatorLen = 1` in `batchOTWorld 1 (BitString 0)`
+-- (`msgLen = 0`).
 private def constScheme : Scheme Unit where
   inLen _ := 1
   outLen _ := 1
@@ -905,9 +906,8 @@ example
     Yao.isPPTOn_yaoEvaluatorDistinguisher hZone,
     Yao.isPPTOn_yaoBothEvaluatorDistinguisher hZboth,
     Yao.isPPTOn_oneSidedTransferDistinguisher trivialBatchOT S₂ hpeff (.const andParamsConst)
-      andMsgLen_polyTime hZcompOne,
-    Yao.isPPTOn_transferDistinguisher trivialBatchOT S₂ hpeff (.const andParamsConst)
-      andMsgLen_polyTime hZcomp⟩
+      hZcompOne,
+    Yao.isPPTOn_transferDistinguisher trivialBatchOT S₂ hpeff (.const andParamsConst) hZcomp⟩
 
 /-! ### Plain-model fixed-length OT witness and unbounded-length / evaluator boundary witnesses -/
 

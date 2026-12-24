@@ -344,9 +344,9 @@ theorem advantage_idealGame_realGame_kdfDDHProbFamily_evaluator_le_mul
       (msgLen n) (fun r hr => forallChallenge_protocol_evaluator n (c n) (msgLen n) ch.inputs r
         (length_transferQueries_garbler hlabel ch.inputs r hr)) hc'
   have hA := F.advantage_bind_padHiding_le_kdf_bit (fun n => ProbComp.eval (setup n)) H msgLen n
-    (Sm n) hSm S₂ hH (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L) fun d _ _ hc' => hE d hc'
+    (Sm n) (fun d _ => hSm d) S₂ hH (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L) (fun d _ _ => hE d)
   have hB := F.advantage_bind_padTransfer_le_ddh_bit (fun n => ProbComp.eval (setup n)) H n
-    S₂ hS₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L) fun d _ hc' => (hE d hc').1
+    S₂ hS₂ (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L) fun d _ _ hc' => (hE d hc').1
   have hRound (Φ : (d : F.Desc) → _ → Game) :
       (ProbComp.eval (setup n)).bind (fun d =>
         (ProbComp.eval (kdfDDHDrawnTransferEnv F H c Sm S₂ Z L n d)).bind (Φ d)) =

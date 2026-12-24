@@ -160,7 +160,7 @@ every receiver-corrupting game is preserved identically. -/
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
         (maskedOTSchedule (F.Carrier d) (List Bool)))
       (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
-        (MaskedOTCoinsWith (C d)) (maskedOTSchedule (F.Carrier d) (List Bool)))))
+        (TwoPartyFamily (C d) Unit) (maskedOTSchedule (F.Carrier d) (List Bool)))))
     (n : ℕ) (d : F.Desc) :
     ProbComp (Bool ⊕ RoundChallenge (spec₁ := otSpec (List Bool))
       (fun _ => Schedule.compose (fun _ => ddhOTSchedule (F.Carrier d))
@@ -426,8 +426,8 @@ theorem advantage_bind_padHiding_le_kdf_bit (setup : ℕ → PMF F.Desc)
     (Sm : (d : F.Desc) → (J : Finset (Fin 2)) → CoalitionSimulator
       (maskedOTSchedule (F.Carrier d) (List Bool)) (OTIn (List Bool))
       MaskedOTBitCoins (OTOut (List Bool)) J)
-    (hSm : ∀ d, Sm d {1} = maskedOTReceiverSimWith (F.kdfMask H d) (F.kdfPadsOfBits d)
-      (F.kdfPadBitsProb n d) (Cslib.BitString.sampleList (msgLen n)))
+    (hSm : ∀ d ∈ (setup n).support, Sm d {1} = maskedOTReceiverSimWith (F.kdfMask H d)
+      (F.kdfPadsOfBits d) (F.kdfPadBitsProb n d) (Cslib.BitString.sampleList (msgLen n)))
     (S₂ : (n : ℕ) → (d : F.Desc) → (J : Finset (Fin 2)) →
       CoalitionSimulator (ddhOTSchedule (F.Carrier d)) (OTIn (F.Carrier d))
         (TwoPartyFamily DDHOTSenderBitCoins (List Bool)) (OTOut (F.Carrier d)) J)
@@ -482,7 +482,7 @@ theorem advantage_bind_padHiding_le_kdf_bit (setup : ℕ → PMF F.Desc)
     rcases z with b | ⟨op, J, q, g⟩
     · rfl
     · obtain rfl : J = {1} := (hE d hd _ hz).1
-      simp only [Function.comp_apply, Sum.elim_inr, ↓reduceDIte, hSm d, SmP, kdfMaskedOTProb,
+      simp only [Function.comp_apply, Sum.elim_inr, ↓reduceDIte, hSm d hd, SmP, kdfMaskedOTProb,
         kdfPadsProb]
       exact bind_idealJoint_maskedOTWith_receiver_composeDistinguisher (F.kdfMask H d)
         (F.kdfMask H d) (F.kdfPadsOfBits d) (F.kdfPadBitsProb n d)
@@ -509,7 +509,7 @@ theorem advantage_bind_padTransfer_le_ddh_bit (setup : ℕ → PMF F.Desc)
         (maskedOTSchedule (F.Carrier d) (List Bool)))
       (fun _ => Schedule.ComposedCoins (fun _ => TwoPartyFamily DDHOTSenderBitCoins (List Bool))
         MaskedOTBitCoins (maskedOTSchedule (F.Carrier d) (List Bool)))))
-    (hE : ∀ d c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
+    (hE : ∀ d ∈ (setup n).support, ∀ c, Sum.inr c ∈ (ProbComp.eval (E n d)).support →
       c.coalition = ({1} : Finset (Fin 2))) :
     Game.advantage
         ((setup n).bind fun d => (ProbComp.eval (E n d)).bind (Sum.elim PMF.pure fun c =>
@@ -536,12 +536,12 @@ theorem advantage_bind_padTransfer_le_ddh_bit (setup : ℕ → PMF F.Desc)
     (F.castMaskedOTDDHProbRoundEnv E) hE'
   refine le_of_eq_of_le ?_ h
   refine congrArg₂ Game.advantage ?_ ?_ <;>
-    refine PMF.bind_congr_on_support (setup n) _ _ fun d _ => ?_ <;>
+    refine PMF.bind_congr_on_support (setup n) _ _ fun d hd => ?_ <;>
     · rw [castMaskedOTDDHProbRoundEnv, ProbComp.eval_map, PMF.bind_map]
       refine PMF.bind_congr_on_support (ProbComp.eval (E n d)) _ _ fun z hz => ?_
       rcases z with b | ⟨op, J, q, g⟩
       · rfl
-      · obtain rfl : J = {1} := hE d _ hz
+      · obtain rfl : J = {1} := hE d hd _ hz
         simp only [Function.comp_apply, Sum.elim_inr, ↓reduceDIte, kdfMaskedOTProb, kdfPadsProb]
         exact bind_composeRoundEnv_maskedOTWith_receiver_roundGame (F.kdfMask H d) (F.kdfMask H d)
           (F.kdfPadsOfBits d) (F.kdfPadBitsProb n d) noOracleWorld (F.ddhOTProbProtocol n d)

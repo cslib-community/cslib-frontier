@@ -510,15 +510,6 @@ private theorem padBitsFirst_kdfDDHProbCoinsEnc (family : List Bool → List Boo
     padBitsFirst (Yao.kdfDDHProbCoinsEnc (PointPermute.scheme family) F H
       (fun _ => Yao.andGateParams family) n d 0 coins) =
       ((coins.2.1 0 rfl).2.1 0 rfl).1.1 := by
-  have hf0 : ∀ {β : Type} (f : Fin 2 → Option β),
-      (List.finRange 2).filterMap f =
-        match f 0, f 1 with
-        | some a, some b => [a, b]
-        | some a, none => [a]
-        | none, some b => [b]
-        | none, none => [] := fun f => by
-    change List.filterMap f [0, 1] = _
-    cases h0 : f 0 <;> cases h1 : f 1 <;> simp [List.filterMap, h0, h1]
   have hsub : ∀ {Coins₂ : Unit → Fin 2 → Type}
       (enc : (op : Unit) → (s : Fin 2) → Coins₂ op s ↪ List Bool)
       (csub : Schedule.SubCoins Coins₂
@@ -529,12 +520,12 @@ private theorem padBitsFirst_kdfDDHProbCoinsEnc (family : List Bool → List Boo
     change (Schedule.subCoinsWords enc
       [Round.oracle (spec := otSpec (List Bool)) () (Function.Embedding.refl (Fin 2))] csub).headD
         [] = _
-    simp only [Schedule.subCoinsWords, hf0, Function.Embedding.refl_apply,
-      show ¬ ((1 : Fin 2) = 0) by decide, ↓reduceDIte, List.append_nil, List.headD_cons]
+    simp only [Schedule.subCoinsWords, Yao.finRange_two_filterMap_eq, List.append_nil,
+      List.headD_cons]
   simp only [padBitsFirst, Yao.kdfDDHProbCoinsEnc, Schedule.encComposedCoins,
-    Schedule.subCoinsWords, Yao.schedule, hf0, Function.Embedding.coeFn_mk,
-    Function.Embedding.refl_apply, Fin.cases_zero, show ¬ ((1 : Fin 2) = 0) by decide,
-    ↓reduceDIte, List.append_nil, Decoder.decode_enc, List.headD_cons, hsub]
+    Schedule.subCoinsWords, Yao.schedule, Yao.finRange_two_filterMap_eq,
+    Function.Embedding.coeFn_mk, Fin.cases_zero, List.append_nil,
+    Decoder.decode_enc, List.headD_cons, hsub]
   exact congrArg Prod.fst (Decoder.decode_enc (Decoder.pair Decoder.bits Decoder.bits)
     ((coins.2.1 0 rfl).2.1 0 rfl).1)
 
@@ -633,28 +624,11 @@ private noncomputable def zeroPadGarblerSim (family : List Bool → List Bool �
     (F : PrimeOrderGroupFamily) (H : F.Desc × List Bool → List Bool) :
     SimulatorFamily (Yao.kdfDDHProbFamily (PointPermute.scheme family) F H
       (fun _ => Yao.andGateParams family)) {0} :=
-  let Gs := PointPermute.scheme family
   let c := fun _ : ℕ => Yao.andGateParams family
-  Yao.kdfDDHProbSim F H c
-    (fun m I => if h : I = {0} then h.symm ▸ Yao.garblerSim Gs m (c m)
-      else fun x _ => pure (Classical.choose ((Yao.protocol Gs m (c m)).realJoint
-        (batchOTWorld (c m).evaluatorLen (List Bool)) I (fun i =>
-          if hi : i ∈ I then x ⟨i, hi⟩
-          else Fin.cases (motive := fun s => Yao.Input (c m) s)
-            (fun _ => false) (fun _ _ => false) i)).support_nonempty).1)
-    (fun m d J => if h : J = {0} then h.symm ▸ maskedOTSenderSimWith (pure ([], []))
-      else fun x _ => pure (Classical.choose ((F.kdfMaskedOTProb H m d).realJoint
-        (otWorld (F.Carrier d)) J (fun i =>
-          if hi : i ∈ J then x ⟨i, hi⟩
-          else Fin.cases (motive := fun s => OTIn (List Bool) s)
-            ([], []) (fun _ => false) i)).support_nonempty).1)
-    (fun m d J => if h : J = {0} then h.symm ▸ F.ddhOTSenderSimProb m d
-      else fun x _ => pure (Classical.choose ((F.ddhOTProbProtocol m d).realJoint
-        noOracleWorld J (fun i =>
-          if hi : i ∈ J then x ⟨i, hi⟩
-          else Fin.cases (motive := fun s => OTIn (F.Carrier d) s)
-            (F.generator d, F.generator d) (fun _ => false) i)).support_nonempty).1)
-    {0}
+  Yao.kdfDDHProbSim F H c (Yao.Simulators.Internal.garblerT₁ c)
+    (fun m d J => if h : J = {0} then h ▸ maskedOTSenderSimWith (pure ([], []))
+      else Yao.Simulators.Internal.garblerSm F m d J)
+    (Yao.Simulators.Internal.garblerS₂ F) {0}
 
 private theorem mem_support_composeSim_oracle_head {spec₁ spec₂ : MultiOracleSpec}
     {op : spec₁.Op} {rest : Schedule 2 spec₁}

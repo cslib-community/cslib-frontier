@@ -325,12 +325,13 @@ example {Fn : Type} {Gs : Scheme Fn} (F : PrimeOrderGroupFamily) (setup : ℕ �
           (schedule (c n))) i) ×
       ((i : Fin 2) → List Bool) → ProbComp Bool)
     (n N : ℕ) (hN : (schedule (c n)).oracleRounds ≤ N) :=
-  advantage_bind_compose_seqBatchOT_maskedOT_le_sum_roundGame
+  advantage_bind_compose_seqBatchOT_maskedOTWith_le_sum_roundGame
     ((ProbComp.eval (setup n)).map Sum.inr) (c n).evaluatorLen
-    (fun _ : F.Desc => protocol Gs n (c n)) (fun d => F.kdfMask H d) (fun d => F.kdfMask H d)
-    (fun d => F.kdfPadsProb n d) (fun _ => noOracleWorld) (fun d => F.ddhOTProbProtocol n d)
-    (fun d => Sm n d) (fun d => S₂ n d) (fun _ => functionality Gs (c n)) (fun _ => T₁ n)
-    (fun _ => {1}) (x n) (D n) N (fun _ => hN)
+    (fun _ : F.Desc => protocol Gs n (c n)) (C := fun d => F.Carrier d × F.Carrier d)
+    (fun d => F.kdfMask H d) (fun d => F.kdfMask H d) (fun _ => id) (fun d => F.kdfPadsProb n d)
+    (fun _ => noOracleWorld) (fun d => F.ddhOTProbProtocol n d) (fun d => Sm n d)
+    (fun d => S₂ n d) (fun _ => functionality Gs (c n)) (fun _ => T₁ n) (fun _ => {1}) (x n)
+    (D n) N (fun _ => hN)
 
 /-- The real game of the plain-model family unfolds to the setup, the choice of the environment,
 the real joint distribution of the composed protocol with the fair-coin pads, and the guess. -/
