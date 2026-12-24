@@ -14,21 +14,26 @@ public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Probability.BitString.LinearHash
 import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Computational fuzzy extractor tests
 
-Exercise the fuzzy-extractor definitions, the sketch-and-extract construction (Lemma 2.5), and the
-LWE decode-then-extract construction (Construction 4.1) on concrete finite-field parameters.
-Distinguishers are `Experiment` programs. Includes positive instances (zero-error
-sketch-and-extract, a decoder over `ZMod 5` that satisfies `DecoderCorrectWithError` with failure
-probability `1 / 5`, the additive extractor on a uniform source, the LWE security bound for
-Construction 4.1 at concrete dimensions against `LWE.advantage`, a concrete Hamming distance) and a
-separating negative fixture
-(`revealingFuzzyExtractor`) that is perfectly reproducible for every distance threshold `t` yet
-has distinguishing advantage `1 / 2` on a uniform 1-bit source. The asymptotic security step
+Exercise the fuzzy-extractor definitions, the sketch-and-extract construction (Definitions 2.3-2.4
+and Lemma 2.5), and the LWE decode-then-extract construction (Construction 4.1) on concrete
+finite-field parameters. Distinguishers are `Experiment` programs. Includes positive instances
+(zero-error sketch-and-extract, an end-to-end Lemma 2.5 instance on `BitString 4` using binary
+linear hashing with statistical and computational error `1 / 4 < 1 / 2`, a decoder over `ZMod 5`
+that satisfies `DecoderCorrectWithError` with failure probability `1 / 5`, the additive extractor
+on a uniform source, the LWE security bound for Construction 4.1 at concrete dimensions against
+`LWE.advantage`, a concrete Hamming distance) and separating negative fixtures
+(`revealingFuzzyExtractor`, `revealingSecureSketch`, and the unseeded identity map `fun w _ => w`)
+that are perfectly reproducible/recoverable for every distance threshold `t` yet fail security
+(`SecureSketch.Secure`, `IsAverageCaseExtractor`, and `StatisticallySecure`) with advantage `1 / 2`
+on a uniform 1-bit source (and `1 / 4` on a biased `3 / 4` source). The asymptotic security step
 `computationallySecure_lweFuzzyExtractor_of_decisionLWEWithErrors` is applied to the uniform
 source, for which its LWE
 premise holds unconditionally, and to independent-coordinate sources under `DecisionLWE`.
@@ -87,6 +92,72 @@ example (w : Fin 3 → ZMod 2) :
   have h := correctHamming_trivialSketchAndExtract.correctWithError_zero w w
     (by simp [hammingDist_self])
   exact le_antisymm h zero_le
+
+/-- `trivialSecureSketch` outputs a constant sketch `()`, so it preserves every min-entropy bound
+`m` (`SecureSketch.Secure m m`). -/
+theorem secure_trivialSecureSketch (m : ℝ) : trivialSecureSketch.Secure m m := by
+  intro W hW
+  have hjoint : trivialSecureSketch.jointSketch W = W.map fun w => (w, ()) := by
+    simp only [SecureSketch.jointSketch, trivialSecureSketch, ProbComp.eval_pure, PMF.map,
+      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def]
+  rw [hjoint, averageMinEntropy_map_const]
+  exact hW
+
+/-- Positive witness for Definitions 2.3-2.4 and Lemma 2.5 at non-degenerate parameters:
+on `BitString 4`, pairing a constant-sketch `SecureSketch (BitString 4) Unit` with binary linear
+hashing (`BitString.LinearHash.hash` to `BitString 1`) gives a zero-error `t = 0` fuzzy extractor
+that is statistically `(3, 1 / 4)`-secure (`StatisticallySecure`) and concretely
+`ComputationallySecureFor` all `3`-sources with error `1 / 4 < 1 / 2`. Also exercises
+`averageMinEntropy_eq_neg_logb_conditional`. -/
+private example :
+    let ss : SecureSketch (BitString 4) Unit :=
+      { sketch := fun _ => pure (), recover := fun w' _ => pure w' }
+    let ext : BitString 4 → (Fin 1 → BitString 4) → BitString 1 :=
+      fun w x => BitString.LinearHash.hash x w
+    ss.Correct hammingDist 0 ∧
+    ss.Secure 3 3 ∧
+    SecureSketch.IsAverageCaseExtractor ext Unit 3 (1 / 4) ∧
+    (ss.sketchAndExtract ext).CorrectHamming 0 ∧
+    (ss.sketchAndExtract ext).StatisticallySecure 3 (1 / 4) ∧
+    (ss.sketchAndExtract ext).ComputationallySecureFor
+      {W : PMF (BitString 4) | 3 ≤ PMF.minEntropy W} (fun _ => True) (1 / 4) ∧
+    averageMinEntropy (ss.jointSketch (PMF.uniformOfFintype (BitString 4))) =
+      -Real.logb 2 (∑' y : Unit, ((ss.jointSketch (PMF.uniformOfFintype (BitString 4))).map
+        Prod.snd y).toReal *
+        2 ^ (-PMF.minEntropy (PMF.conditionalSnd
+          ((ss.jointSketch (PMF.uniformOfFintype (BitString 4))).map Prod.swap) y))) := by
+  intro ss ext
+  have hcorr : ss.Correct hammingDist 0 := by
+    intro w w' hdis _ _ wHat hwHat
+    simp only [ss, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hwHat
+    rw [hwHat, hammingDist_eq_zero.mp (Nat.eq_zero_of_le_zero hdis)]
+  have hss : ss.Secure 3 3 := by
+    intro W hW
+    have hjoint : ss.jointSketch W = W.map fun w => (w, ()) := by
+      simp only [SecureSketch.jointSketch, ss, ProbComp.eval_pure, PMF.map,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def]
+    rw [hjoint, averageMinEntropy_map_const]
+    exact hW
+  have heps : Real.toNNReal (Real.sqrt (Fintype.card (BitString 1) * (2 : ℝ) ^ (-(3 : ℝ))) / 2) =
+      (1 / 4 : ℝ≥0) := by
+    have hval : Real.sqrt (Fintype.card (BitString 1) * (2 : ℝ) ^ (-(3 : ℝ))) / 2 =
+        (1 / 4 : ℝ) := by
+      have hcard : (Fintype.card (BitString 1) : ℝ) = 2 := by simp
+      have hpow : (2 : ℝ) ^ (-(3 : ℝ)) = 1 / 8 := by norm_num
+      rw [hcard, hpow, show (2 : ℝ) * (1 / 8) = (1 / 2) ^ 2 by norm_num,
+        Real.sqrt_sq (by norm_num)]
+      norm_num
+    rw [hval]
+    ext
+    simp
+  have hext : SecureSketch.IsAverageCaseExtractor ext Unit 3 (1 / 4) := by
+    simpa only [heps] using
+      SecureSketch.isAverageCaseExtractor_of_isTwoUniversal (Sketch := Unit)
+        (BitString.LinearHash.isTwoUniversal 4 1) 3
+  exact ⟨hcorr, hss, hext, hcorr.sketchAndExtract ext,
+    hss.sketchAndExtract_statisticallySecure hext,
+    hss.sketchAndExtract_computationallySecureFor hext (fun _ => True),
+    averageMinEntropy_eq_neg_logb_conditional _⟩
 
 /-! ### Average-case decoder correctness is satisfiable -/
 
@@ -268,6 +339,109 @@ theorem securityAdvantage_revealingFuzzyExtractor :
   norm_num [NNReal.sub_def, Real.toNNReal_div]
   rw [Real.toNNReal_of_nonpos (by norm_num)]
   positivity
+
+/-- Identity-leaking secure sketch on `Bool`: `sketch` outputs `w` in the clear and `recover`
+ignores `w'` and returns the sketch `s = w`. -/
+private def revealingSecureSketch : SecureSketch Bool Bool where
+  sketch w := pure w
+  recover _ s := pure s
+
+/-- Negative witness rejecting the identity-leaking sketch `revealingSecureSketch` under
+Definition 2.3 item 4: it is zero-error correct for every `dis` and `t`, yet fails
+`Secure m mTilde` for every `m ≤ 1` and `0 < mTilde`. -/
+private example :
+    (∀ (dis : Bool → Bool → ℕ) (t : ℕ), revealingSecureSketch.Correct dis t) ∧
+    (∀ {m mTilde : ℝ}, m ≤ 1 → 0 < mTilde → ¬ revealingSecureSketch.Secure m mTilde) := by
+  refine ⟨?_, ?_⟩
+  · intro dis t w w' _ s hs wHat hwHat
+    simp only [revealingSecureSketch, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hs hwHat
+    rw [hwHat, hs]
+  · intro m mTilde hm hmTilde hsec
+    have hW : m ≤ PMF.minEntropy (PMF.uniformOfFintype Bool) := by
+      rw [PMF.minEntropy_uniformOfFintype, Fintype.card_bool, Nat.cast_ofNat,
+        Real.logb_self_eq_one (by norm_num)]
+      exact hm
+    have hjoint : revealingSecureSketch.jointSketch (PMF.uniformOfFintype Bool) =
+        (PMF.uniformOfFintype Bool).map fun w => (w, w) := by
+      simp only [SecureSketch.jointSketch, revealingSecureSketch, ProbComp.eval_pure, PMF.map,
+        PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind, Function.comp_def]
+    have hle := hsec (PMF.uniformOfFintype Bool) hW
+    rw [hjoint, averageMinEntropy_map_diag] at hle
+    linarith
+
+/-- Negative witness rejecting the unseeded identity map `ext w _ := w` under Definition 2.4:
+it fails `IsAverageCaseExtractor` at residual min-entropy `1 / 3` for every `ε < 1 / 4`. -/
+private example {ε : ℝ≥0} (hε : ε < 1 / 4) :
+    ¬ SecureSketch.IsAverageCaseExtractor (fun (w : Bool) (_ : Unit) => w) Bool (1 / 3) ε := by
+  intro hext
+  let W : PMF Bool := (PMF.uniformOfFintype (Fin 4)).map fun i => decide (i ≠ 0)
+  have hWtrue : (W true).toReal = 3 / 4 := by
+    simp only [W, PMF.map_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype,
+      Fin.sum_univ_four]
+    norm_num [ENNReal.toReal_add, ENNReal.toReal_inv, ENNReal.toReal_ofNat, ENNReal.inv_eq_top]
+  have hWfalse : (W false).toReal = 1 / 4 := by
+    simp only [W, PMF.map_apply, PMF.uniformOfFintype_apply, Fintype.card_fin, tsum_fintype,
+      Fin.sum_univ_four]
+    norm_num [ENNReal.toReal_inv, ENNReal.toReal_ofNat]
+  let XY : PMF (Bool × Bool) := W.map fun b => (b, false)
+  have hEnt : (1 / 3 : ℝ) ≤ averageMinEntropy XY := by
+    rw [averageMinEntropy_map_const, PMF.le_minEntropy_iff]
+    have hpow : (3 / 4 : ℝ) ≤ (2 : ℝ) ^ (-(1 / 3 : ℝ)) := by
+      have h3 : ((3 / 4 : ℝ) ^ 3) ≤ ((2 : ℝ) ^ (-(1 / 3 : ℝ))) ^ 3 := by
+        rw [← Real.rpow_natCast ((2 : ℝ) ^ _), ← Real.rpow_mul zero_le_two]
+        norm_num
+      exact le_of_pow_le_pow_left₀ (by norm_num) (by positivity) h3
+    intro b
+    cases b
+    · rw [hWfalse]; linarith
+    · rw [hWtrue]; exact hpow
+  have hadv := Game.advantage_map_le_of_closeTo (hext XY hEnt) Prod.fst
+  have hreal : (SecureSketch.extractorRealLaw (fun (w : Bool) (_ : Unit) => w) XY).map
+      Prod.fst = W := by
+    simp only [SecureSketch.extractorRealLaw, XY, PMF.map, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_const, Function.comp_def,
+      PMF.bind_pure]
+  have hideal : (SecureSketch.extractorIdealLaw (Seed := Unit) (Key := Bool) XY).map Prod.fst =
+      PMF.uniformOfFintype Bool := by
+    simp only [SecureSketch.extractorIdealLaw, PMF.map, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_const, Function.comp_def,
+      PMF.bind_pure]
+  rw [hreal, hideal, ← NNReal.coe_le_coe, Game.coe_advantage, Game.succProbability,
+    Game.succProbability, ENNReal.coe_toNNReal_eq_toReal, ENNReal.coe_toNNReal_eq_toReal,
+    hWtrue, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat,
+    ENNReal.toReal_inv, ENNReal.toReal_ofNat] at hadv
+  have hlt : (ε : ℝ) < 1 / 4 := by exact_mod_cast hε
+  norm_num at hadv
+  linarith
+
+/-- Negative witness rejecting the composed `revealingSecureSketch.sketchAndExtract (fun w _ => w)`
+under `StatisticallySecure`: the distinguisher `fun r p => pure (decide (r = p.sketch))` achieves
+advantage `1 / 2` on the uniform 1-bit source, refuting `StatisticallySecure 1 ε` for `ε < 1 / 2`.
+-/
+private example {ε : ℝ≥0} (hε : ε < 1 / 2) :
+    ¬ (revealingSecureSketch.sketchAndExtract
+      (fun (w : Bool) (_ : Unit) => w)).StatisticallySecure 1 ε := by
+  intro hstat
+  have hcomp := hstat.computationallySecureFor (fun _ => True)
+  have hW : (1 : ℝ) ≤ PMF.minEntropy (PMF.uniformOfFintype Bool) := by
+    rw [PMF.minEntropy_uniformOfFintype, Fintype.card_bool, Nat.cast_ofNat,
+      Real.logb_self_eq_one (by norm_num)]
+  let D : Bool → SketchHelper Bool Unit → Experiment := fun r p => pure (decide (r = p.sketch))
+  have hle := hcomp (PMF.uniformOfFintype Bool) hW D trivial
+  have heq : (revealingSecureSketch.sketchAndExtract
+      (fun (w : Bool) (_ : Unit) => w)).securityAdvantage (PMF.uniformOfFintype Bool) D =
+      revealingFuzzyExtractor.securityAdvantage (PMF.uniformOfFintype Bool) eqBitDistinguisher := by
+    simp only [FuzzyExtractor.securityAdvantage, FuzzyExtractor.realGame_eq_bind,
+      FuzzyExtractor.idealGame_eq_bind, FuzzyExtractor.realDistribution,
+      FuzzyExtractor.idealDistribution, SecureSketch.sketchAndExtract, revealingSecureSketch,
+      revealingFuzzyExtractor, D, eqBitDistinguisher, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
+      PMF.pure_bind, PMF.bind_const]
+    congr 2
+    funext a
+    rw [show PMF.uniformOfFintype Unit = PMF.pure () from PMF.ext fun _ => by simp, PMF.pure_bind]
+  rw [heq, securityAdvantage_revealingFuzzyExtractor] at hle
+  exact (not_le_of_gt hε) hle
 
 /-! ### Reusable fuzzy extractors: shift clamping, common-matrix FMR, and strong attack -/
 
