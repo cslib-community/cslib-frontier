@@ -148,20 +148,21 @@ theorem zpow_le_abs_det_two_error {K : Type*} [Field K] [LinearOrder K] [IsStric
         gcongr
     _ = ((2 : K) ^ b)⁻¹ ^ s * (((2 : K) ^ (b + q)) ^ (s - R) * |(k : K)|) := mul_assoc _ _ _
 
-/-- The bound of `zpow_le_abs_det_two_error` is attained in both of its regimes. With `Z = 0`,
-`R = 0`, `G = 1` and `q = 1` on two rows, `M = 2 • 1` has `|det M| = 2 ^ (1 * 2) = 4`. -/
+/-- The bound of `zpow_le_abs_det_two_error` is attained when `0 < R < s`, where the low-rank
+cancellation matters. With `Z = diag(1, 0)` of rank `R = 1`, `G = diag(0, 1)` and `b = q = 1` on
+two rows, `M = diag(1/2, 2)` has `|det M| = 2 ^ (1 * (2 - 1) - 1 * 1) = 1`. -/
+private example :
+    |(((2 : ℚ) ^ 1)⁻¹ • (!![1, 0; 0, 0] : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ) +
+      (2 : ℚ) ^ 1 • (!![0, 0; 0, 1] : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ)).det| =
+      (2 : ℚ) ^ ((1 : ℤ) * (2 - 1 : ℕ) - 1 * 1) := by
+  simp [det_fin_two]
+
+/-- With `Z = 0`, `R = 0`, `G = 1` and `b = q = 1` on two rows, `M = 2 • 1` attains
+`|det M| = 2 ^ (1 * 2) = 4`. -/
 private example :
     |(((2 : ℚ) ^ 1)⁻¹ • (0 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ) +
       (2 : ℚ) ^ 1 • (1 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ)).det| =
       (2 : ℚ) ^ ((1 : ℤ) * (2 - 0 : ℕ) - 1 * 0) := by
-  simp
-
-/-- With `Z = 1`, `R = 2`, `G = 0` and `b = 1` on two rows, `M = 2⁻¹ • 1` has
-`|det M| = 2 ^ (-(1 * 2)) = 1 / 4`. -/
-private example :
-    |(((2 : ℚ) ^ 1)⁻¹ • (1 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ) +
-      (2 : ℚ) ^ 1 • (0 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ)).det| =
-      (2 : ℚ) ^ ((1 : ℤ) * (2 - 2 : ℕ) - 1 * 2) := by
   simp
 
 end Cslib.ForMathlib.Matrix
