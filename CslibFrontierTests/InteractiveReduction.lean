@@ -144,8 +144,8 @@ theorem efficientAuxHVZK_sendWitness_eqRel {AuxI : ℕ → Type} (encAux : ∀ n
   efficientHVZK_sendWitness_eqRel.efficientAuxHVZK encAux
 
 private theorem admissible_eqRel (setup : ℕ → PMF ℕ) :
-    wordEncoding.HasAdmissibleInputs (fun _ => eqRel) (fun _ => encUnit) setup :=
-  .of_support (fun _ => 0) (.const _) fun _ _ _ => ⟨[], [], (), rfl, le_rfl, le_rfl⟩
+    wordEncoding.HasAdmissibleInputs (fun _ => eqRel) (fun _ => encBits) setup :=
+  .of_support (fun _ => 0) (.const _) fun _ _ _ => ⟨[], [], rfl, le_rfl, le_rfl⟩
 
 /-- `efficientHVZK_sendWitness_eqRel` implies `ComputationalHVZK` for every parameter
 distribution `setup`. -/
@@ -279,7 +279,7 @@ theorem exists_computationalAuxHVZK_paired_nonzero_error
         (fun _ => eqRel) pairedWordEncoding (fun _ => encBits) setup sim := by
       refine hreal.computationalHVZK (ε := fun i => 1 / 2 ^ i.1)
         (fun i => hvzk_noisyEqSim i.1) hppt
-        (.of_support (fun _ => 0) (.const _) fun _ _ _ => ⟨[], [], (), rfl, le_rfl, le_rfl⟩)
+        (.of_support (fun _ => 0) (.const _) fun _ _ _ => ⟨[], [], rfl, le_rfl, le_rfl⟩)
         ⟨fun n => (1 : ℝ≥0) / 2 ^ n, negligible_inv_two_pow_of_le (fun _ => le_rfl),
           fun n i hi => ?_⟩
       change i ∈ ((paramSetup n).map (n, ·)).support at hi
@@ -329,16 +329,16 @@ theorem not_computationalAuxHVZK_sendWitness_setup {I : Type} (encIdx : I ↪ Li
         (fun _ _ _ => True) (idxBoolEncoding encIdx) (fun _ => encBool) setup program := by
   intro h
   let mkAdv (w : Bool) : HVZKAdversary I (fun _ => Unit) (fun _ => Bool) Unit :=
-    { choose := fun _ _ adv => pure (some ((), w, adv), ())
-      guess := fun _ _ _ _ _ τw => pure (τw == encBool true) }
+    { choose := fun _ _ _ => pure (some ((), w), ())
+      guess := fun _ _ _ _ τw => pure (τw == encBool true) }
   have hPPT (w : Bool) : (mkAdv w).IsPPT (idxBoolEncoding encIdx) (fun _ => encBool) encUnit := by
     constructor
     · refine ((show ComputableInPolyTime
-          (fun p : ℕ × I × List Bool => (some (encUnit (), encBool w, p.2.2), ()))
-          (idxBoolEncoding encIdx).encChooserInput (encProd encChosenTriple encUnit) by
+          (fun _ : ℕ × I × List Bool => (some (encUnit (), encBool w), ()))
+          (idxBoolEncoding encIdx).encChooserInput (encChooserOutput encUnit) by
         fun_prop).isPPTOn).congr fun _ => rfl
     · exact (show ComputableInPolyTime
-          (fun q : (ℕ × Unit) × (I × List Bool × List Bool) × List Bool =>
+          (fun q : (ℕ × Unit) × (I × List Bool) × List Bool =>
             q.2.2 == encBool true)
           ((idxBoolEncoding encIdx).encGuessInput encUnit) encBool by
         fun_prop).isPPTOn
@@ -424,10 +424,39 @@ example (program : ℕ × List Bool → ProbComp (List Bool)) :
   filter_upwards [hb.eventually_lt_two_pow] with n hn
   have hnone : n ∉ event n := by
     intro hmem
-    obtain ⟨x, _, _, _, hx, _⟩ := hvalid n n hmem
+    obtain ⟨x, _, _, hx, _⟩ := hvalid n n hmem
     change (List.replicate (2 ^ n) false).length ≤ b n at hx
     exact hn.not_ge (by simpa using hx)
   simp [PMF.toOuterMeasure_pure_apply, hnone]
+
+-- Even a total relation with unit statements has no admissible family when every valid witness
+-- exceeds every polynomial cap under `encW`.
+private def paddedBoolWitEnc (i : ℕ) : Bool ↪ List Bool :=
+  ⟨fun b => b :: List.replicate (2 ^ i) false, fun _ _ h => (List.cons.inj h).1⟩
+
+example (program : ℕ × List Bool → ProbComp (List Bool))
+    (auxProgram : ℕ × List Bool × List Bool → ProbComp (List Bool)) :
+    ¬ Reduction.ComputationalHVZK
+        (fun _ : ℕ => sendWitness fun (_ : Unit) (_ : Bool) => True)
+        (fun _ _ _ => True) natBoolEncoding paddedBoolWitEnc PMF.pure program ∧
+    ¬ Reduction.ComputationalAuxHVZK
+        (fun _ : ℕ => sendWitness fun (_ : Unit) (_ : Bool) => True)
+        (fun _ _ _ => True) natBoolEncoding paddedBoolWitEnc PMF.pure auxProgram := by
+  classical
+  have hnot : ¬ natBoolEncoding.HasAdmissibleInputs (fun _ _ _ => True)
+      paddedBoolWitEnc PMF.pure := by
+    rintro ⟨b, hb, event, hvalid, hmass⟩
+    apply hmass
+    refine negligible_iff_eventually_le_inv_pow.mpr fun k => ?_
+    filter_upwards [hb.eventually_lt_two_pow] with n hn
+    have hnone : n ∉ event n := by
+      intro hmem
+      obtain ⟨_, w, _, _, hw⟩ := hvalid n n hmem
+      change (w :: List.replicate (2 ^ n) false).length ≤ b n at hw
+      simp only [List.length_cons, List.length_replicate] at hw
+      omega
+    simp [PMF.toOuterMeasure_pure_apply, hnone]
+  exact ⟨fun h => hnot h.admissible, fun h => hnot h.admissible⟩
 
 /-- **Failing (`¬ ComputationalAuxHVZK`) boundary witness with an empty supported index (`n = 0`)**:
 when `rel n _ _ := 1 ≤ n` (empty at `n = 0`, total for all `n ≥ 1`) over `setup = PMF.pure`,
@@ -440,18 +469,18 @@ theorem not_computationalAuxHVZK_sendWitness_empty_zero
         (fun n _ _ => 1 ≤ n) natBoolEncoding (fun _ => encBool) PMF.pure program := by
   intro h
   let mkAdv (w : Bool) : HVZKAdversary ℕ (fun _ => Unit) (fun _ => Bool) Unit :=
-    { choose := fun _ i _ => pure (if 1 ≤ i then some ((), w, []) else none, ())
-      guess := fun _ _ _ _ _ τw => pure (τw == encBool true) }
+    { choose := fun _ i _ => pure (if 1 ≤ i then some ((), w) else none, ())
+      guess := fun _ _ _ _ τw => pure (τw == encBool true) }
   have hPPT (w : Bool) : (mkAdv w).IsPPT natBoolEncoding (fun _ => encBool) encUnit := by
     constructor
     · refine ((show ComputableInPolyTime
           (fun p : ℕ × ℕ × List Bool =>
-            (if 1 ≤ p.2.1 then some (encUnit (), encBool w, ([] : List Bool)) else none, ()))
-          natBoolEncoding.encChooserInput (encProd encChosenTriple encUnit) by
+            (if 1 ≤ p.2.1 then some (encUnit (), encBool w) else none, ()))
+          natBoolEncoding.encChooserInput (encChooserOutput encUnit) by
         fun_prop).isPPTOn).congr fun ⟨n, i, adv⟩ => congrArg ProbComp.eval ?_
       by_cases hi : 1 ≤ i <;> simp [mkAdv, hi, natBoolEncoding]
     · exact (show ComputableInPolyTime
-          (fun q : (ℕ × Unit) × (ℕ × List Bool × List Bool) × List Bool =>
+          (fun q : (ℕ × Unit) × (ℕ × List Bool) × List Bool =>
             q.2.2 == encBool true)
           (natBoolEncoding.encGuessInput encUnit) encBool by
         fun_prop).isPPTOn
@@ -492,36 +521,35 @@ private def natListEncoding :
   statement _ := encUnit
   transcript _ := messageEncoding encBits
 
-/-- **Failing (`¬ ComputationalAuxHVZK`) witness against a growing auxiliary-input distinguisher**:
-with auxiliary inputs fixed to `List Bool`, a witness-leaking protocol cannot hide behind a trivial
-`AuxI` and fails against the uniform PPT distinguisher testing `τw == zw` on `n`-bit auxiliary
-words `z = List.replicate n true` (shared with `program` in both games). -/
+/-- **Failing (`¬ ComputationalAuxHVZK`) witness against growing pre-setup advice**:
+with pre-setup auxiliary advice fixed to `List Bool` (`advice n = List.replicate n true`, passed
+directly to `program` in `cauxhvzkSimGame`), a witness-leaking protocol still fails against a
+uniform strict-PPT adversary forwarding `advice n` in its saved state and testing `τw == state`. -/
 theorem not_computationalAuxHVZK_sendWitness_auxDistinguisher
     (program : ℕ × List Bool × List Bool → ProbComp (List Bool)) :
     ¬ Reduction.ComputationalAuxHVZK
         (fun _ : ℕ => sendWitness fun (_ : Unit) (_ : List Bool) => True)
         (fun n _ w => w.length = n) natListEncoding (fun _ => encBits) PMF.pure program := by
   intro h
-  let mkAdv (bit : Bool) : HVZKAdversary ℕ (fun _ => Unit) (fun _ => List Bool) Unit :=
-    { choose := fun _ i _ =>
-        pure (some ((), List.replicate i bit, List.replicate i true), ())
-      guess := fun _ _ _ _ zw τw => pure (τw == zw) }
-  have hPPT (bit : Bool) : (mkAdv bit).IsPPT natListEncoding (fun _ => encBits) encUnit := by
+  let mkAdv (bit : Bool) : HVZKAdversary ℕ (fun _ => Unit) (fun _ => List Bool) (List Bool) :=
+    { choose := fun _ i adv => pure (some ((), List.replicate i bit), adv)
+      guess := fun _ state _ _ τw => pure (τw == state) }
+  have hPPT (bit : Bool) : (mkAdv bit).IsPPT natListEncoding (fun _ => encBits) encBits := by
     constructor
     · refine ((show ComputableInPolyTime
           (fun p : ℕ × ℕ × List Bool =>
-            (some (encUnit (), List.replicate p.2.1 bit, List.replicate p.2.1 true), ()))
-          natListEncoding.encChooserInput (encProd encChosenTriple encUnit) by
+            (some (encUnit (), List.replicate p.2.1 bit), p.2.2))
+          natListEncoding.encChooserInput (encChooserOutput encBits) by
         fun_prop).isPPTOn).congr fun _ => rfl
     · exact (show ComputableInPolyTime
-          (fun q : (ℕ × Unit) × (ℕ × List Bool × List Bool) × List Bool =>
-            q.2.2 == q.2.1.2.2)
-          (natListEncoding.encGuessInput encUnit) encBool by
+          (fun q : (ℕ × List Bool) × (ℕ × List Bool) × List Bool =>
+            q.2.2 == q.1.2)
+          (natListEncoding.encGuessInput encBits) encBool by
         fun_prop).isPPTOn
-  have htrue := h.indistinguishable encUnit (fun _ => 0) (.const 0)
-    (fun _ => []) (fun _ => le_rfl) (mkAdv true) (hPPT true)
-  have hfalse := h.indistinguishable encUnit (fun _ => 0) (.const 0)
-    (fun _ => []) (fun _ => le_rfl) (mkAdv false) (hPPT false)
+  have htrue := h.indistinguishable encBits id .id
+    (fun n => List.replicate n true) (fun _ => by simp) (mkAdv true) (hPPT true)
+  have hfalse := h.indistinguishable encBits id .id
+    (fun n => List.replicate n true) (fun _ => by simp) (mkAdv false) (hPPT false)
   have h0 := ((htrue.add hfalse) 0).eventually (gt_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
   obtain ⟨N, hN⟩ := Filter.eventually_atTop.mp h0
   let n : ℕ := max N 1
@@ -587,7 +615,7 @@ private noncomputable def naorCommitTest {σ : Type} (length : ℕ → ℕ)
   let pk ← BitString.sampleList (length n)
   let (opt, state) ← A.choose n (n, pk) adv
   match opt with
-  | some (_, w, z) => A.guess n state (n, pk) (encUnit ()) z (naorCommit id pk w pad)
+  | some (_, w) => A.guess n state (n, pk) (encUnit ()) (naorCommit id pk w pad)
   | none => pure false
 
 private theorem isPPTOn_naorCommitTest {σ : Type} {length : ℕ → ℕ}
@@ -598,7 +626,7 @@ private theorem isPPTOn_naorCommitTest {σ : Type} {length : ℕ → ℕ}
     IsPPTOn encAdvisedInput encBool (naorCommitTest length A) := by
   let encT0 := encAdvisedInput
   let encT1 := encProd encT0 encBits
-  let encOutC := encProd encChosenTriple encσ
+  let encOutC := encChooserOutput encσ
   let encT2 := encProd encT1 encOutC
   have hpk : IsPPTOn encT0 encBits
       (fun p : (ℕ × List Bool) × List Bool => BitString.sampleList (length p.1.1)) :=
@@ -606,37 +634,37 @@ private theorem isPPTOn_naorCommitTest {σ : Type} {length : ℕ → ℕ}
       (hlen.comp (by fun_prop))
   have hchoose : IsPPTOn encT1 encOutC
       (fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
-        (Prod.map (Option.map fun ⟨x, w, z⟩ => (encUnit x, encBool w, z)) id) <$>
+        (Prod.map (Option.map fun ⟨x, w⟩ => (encUnit x, encBool w)) id) <$>
           A.choose q.1.1.1 (q.1.1.1, q.2) q.1.1.2) :=
     hA.choose.preprocess
       (prepare := fun q : ((ℕ × List Bool) × List Bool) × List Bool =>
         (q.1.1.1, (q.1.1.1, q.2), q.1.1.2))
       (by fun_prop)
   let DecIn : Type := ((((ℕ × List Bool) × List Bool) × List Bool) ×
-    Option (List Bool × List Bool × List Bool) × σ) × (List Bool × List Bool × List Bool)
-  have hguess : IsPPTOn (encProd encT2 (encProd encBits (encProd encBits encBits))) encBool
+    Option (List Bool × List Bool) × σ) × (List Bool × List Bool)
+  have hguess : IsPPTOn (encProd encT2 (encProd encBits encBits)) encBool
       (fun r : DecIn =>
-        A.guess r.1.1.1.1.1 r.1.2.2 (r.1.1.1.1.1, r.1.1.2) r.2.1 r.2.2.2
-          (naorCommit id r.1.1.2 (r.2.2.1 == encBool true) r.1.1.1.2)) :=
+        A.guess r.1.1.1.1.1 r.1.2.2 (r.1.1.1.1.1, r.1.1.2) r.2.1
+          (naorCommit id r.1.1.2 (r.2.2 == encBool true) r.1.1.1.2)) :=
     hA.guess.preprocess
       (prepare := fun r : DecIn =>
-        ((r.1.1.1.1.1, r.1.2.2), ((r.1.1.1.1.1, r.1.1.2), r.2.1, r.2.2.2),
-          naorCommit id r.1.1.2 (r.2.2.1 == encBool true) r.1.1.1.2))
+        ((r.1.1.1.1.1, r.1.2.2), ((r.1.1.1.1.1, r.1.1.2), r.2.1),
+          naorCommit id r.1.1.2 (r.2.2 == encBool true) r.1.1.1.2))
       (by fun_prop)
   have hrun : IsPPTOn encT0 encBool fun p =>
       BitString.sampleList (length p.1.1) >>= fun pk =>
-        ((Prod.map (Option.map fun ⟨x, w, z⟩ => (encUnit x, encBool w, z)) id) <$>
+        ((Prod.map (Option.map fun ⟨x, w⟩ => (encUnit x, encBool w)) id) <$>
           A.choose p.1.1 (p.1.1, pk) p.1.2) >>= fun out =>
-          out.1.elim (pure false) fun triple =>
-            A.guess p.1.1 out.2 (p.1.1, pk) triple.1 triple.2.2
-              (naorCommit id pk (triple.2.1 == encBool true) p.2) :=
+          out.1.elim (pure false) fun pair =>
+            A.guess p.1.1 out.2 (p.1.1, pk) pair.1
+              (naorCommit id pk (pair.2 == encBool true) p.2) :=
     hpk.bind_with (hchoose.bind_with
-      (IsPPTOn.optionElim (encA := encProd encBits (encProd encBits encBits))
+      (IsPPTOn.optionElim (encA := encProd encBits encBits)
         (by fun_prop) (by ppt) hguess))
   refine hrun.congr fun ⟨⟨n, adv⟩, pad⟩ => congrArg ProbComp.eval ?_
   simp only [naorCommitTest, bind_map_left]
   refine bind_congr fun pk => bind_congr fun ⟨opt, state⟩ => ?_
-  rcases opt with _ | ⟨⟨⟩, _ | _, z⟩ <;> rfl
+  rcases opt with _ | ⟨⟨⟩, _ | _⟩ <;> rfl
 
 /-- **Positive computational-only HVZK witness over a randomized `setup`**:
 from any `NonuniformPRG generator length`, `naorCommitReduction generator length` satisfies
@@ -650,8 +678,8 @@ theorem computationalHVZK_naorCommitReduction
       (fun _ _ _ => True) naorCommitEncoding (fun _ => encBool)
       (fun n => (BitString.uniformList (length n)).map (n, ·))
       (fun p => BitString.sampleList (length p.1.1)) where
-  admissible := .of_support (fun _ => 0) (.const 0) fun _ _ _ =>
-    ⟨(), false, (), trivial, le_rfl, le_rfl⟩
+  admissible := .of_support (fun _ => 1) (.const 1) fun _ _ _ =>
+    ⟨(), false, trivial, Nat.zero_le _, le_rfl⟩
   ppt := isPPTOn_sampleList.preprocess
     (prepare := fun p : (ℕ × List Bool) × List Bool => length p.1.1)
     (hG.toPRG.polyTime_length.comp
@@ -662,45 +690,38 @@ theorem computationalHVZK_naorCommitReduction
     have hprg := hG.secure advice (hb.mono (Filter.Eventually.of_forall hadvice)) test
       (isPPTOn_naorCommitTest hG.toPRG.polyTime_length hA)
     refine negligible_of_le hprg fun n => le_of_eq ?_
-    have hreal_eq :
-        Reduction.chvzkRealGame (naorCommitReduction generator length) (fun _ _ _ => True)
-          naorCommitEncoding (fun m => (BitString.uniformList (length m)).map (m, ·)) advice A n =
-        distinguishingGame (generatorEnsemble generator n)
-          (fun pad => test ((n, advice n), pad)) := by
-      dsimp only [Reduction.chvzkRealGame, test, naorCommitTest]
+    have hdist (D : PMF (List Bool)) (conv : ℕ × List Bool → Unit → Bool → PMF (List Bool))
+        (hconv : ∀ pk w, conv (n, pk) () w = D.map (naorCommit id pk w)) :
+        distinguishingGame D (fun pad => test ((n, advice n), pad)) =
+        ((BitString.uniformList (length n)).map (n, ·)).bind fun i =>
+          (ProbComp.eval (A.choose n i (advice n))).bind fun ⟨opt, state⟩ =>
+            opt.elim (PMF.pure false) fun ⟨x, w⟩ =>
+              (conv i x w).bind fun τw =>
+                ProbComp.eval (A.guess n state i (naorCommitEncoding.statement i x) τw) := by
+      dsimp only [test, naorCommitTest]
       rw [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map]
-      simp only [Function.comp_def, ProbComp.eval_bind, BitString.eval_sampleList, ↓reduceIte]
-      rw [PMF.bind_comm (generatorEnsemble generator n)]
+      simp only [Function.comp_def, ProbComp.eval_bind, BitString.eval_sampleList]
+      rw [PMF.bind_comm D]
       refine PMF.bind_congr_on_support _ _ _ fun pk _ => ?_
-      rw [PMF.bind_comm (generatorEnsemble generator n)]
+      rw [PMF.bind_comm D]
       refine PMF.bind_congr_on_support _ _ _ fun ⟨opt, state⟩ _ => ?_
-      rcases opt with _ | ⟨⟨⟩, w, z⟩
+      rcases opt with _ | ⟨⟨⟩, w⟩
       · simp [PMF.bind_const]
-      · dsimp only
-        rw [honestTranscript_naorCommitReduction, PMF.bind_map]
-        rfl
-    have hsim_eq :
-        Reduction.chvzkSimGame (fun _ (_ : Unit) (_ : Bool) => True)
-          naorCommitEncoding (fun m => (BitString.uniformList (length m)).map (m, ·))
-          (fun p => BitString.sampleList (length p.1.1)) advice A n =
-        distinguishingGame (BitString.uniformList (length n))
-          (fun pad => test ((n, advice n), pad)) := by
-      dsimp only [Reduction.chvzkSimGame, test, naorCommitTest]
-      rw [distinguishingGame_eq_bind, PMF.monad_bind_eq_bind, PMF.bind_map]
-      simp only [Function.comp_def, ProbComp.eval_bind, BitString.eval_sampleList, ↓reduceIte]
-      rw [PMF.bind_comm (BitString.uniformList (length n))]
-      refine PMF.bind_congr_on_support _ _ _ fun pk _ => ?_
-      rw [PMF.bind_comm (BitString.uniformList (length n))]
-      refine PMF.bind_congr_on_support _ _ _ fun ⟨opt, state⟩ _ => ?_
-      rcases opt with _ | ⟨⟨⟩, w, z⟩
-      · simp [PMF.bind_const]
-      · dsimp only [naorCommitEncoding]
-        have hbij := uniformList_map_naorCommit_id (length n) pk w
-        simpa only [PMF.bind_map, Function.comp_def] using
-          congrArg (fun μ : PMF (List Bool) =>
-            μ.bind fun τw =>
-              ProbComp.eval (A.guess n state (n, pk) (encUnit ()) z τw)) hbij.symm
+      · simp [hconv pk w, PMF.bind_map, Function.comp_def, naorCommitEncoding]
+    have hreal_eq := hdist (generatorEnsemble generator n)
+      (fun i x w => ((naorCommitReduction generator length i).honestTranscript x w).map
+        (naorCommitEncoding.transcript i))
+      (fun pk w => honestTranscript_naorCommitReduction generator length (n, pk) w)
+    have hsim_eq := hdist (BitString.uniformList (length n))
+      (fun i _ _ => ProbComp.eval (BitString.sampleList (length i.1)))
+      (fun pk w => by rw [BitString.eval_sampleList, uniformList_map_naorCommit_id])
+    dsimp only
     rw [hreal_eq, hsim_eq]
+    congr 1 <;>
+    · dsimp only [Reduction.chvzkRealGame, Reduction.chvzkSimGame]
+      refine PMF.bind_congr_on_support _ _ _ fun i _ =>
+        PMF.bind_congr_on_support _ _ _ fun ⟨opt, state⟩ _ => ?_
+      rcases opt with _ | ⟨x, w⟩ <;> simp
 
 /-- **Unbounded malicious-verifier ZK holds even when sending the discrete-logarithm witness**:
 because `Reduction.UnboundedAuxZK` places no efficiency constraint on `Sim`, `sendWitnessDL` is
