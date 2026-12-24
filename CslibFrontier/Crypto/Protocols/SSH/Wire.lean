@@ -29,9 +29,8 @@ locator not verified against published IETF `sshm-strict-kex` text).
 * `Cslib.Crypto.Protocols.SSH.BinaryPacket`, `BinaryPacket.valid`, `BinaryPacket.encodeHeader`,
   `BinaryPacket.encodeBody`, `BinaryPacket.encode`, `BinaryPacket.encodeValid`,
   `BinaryPacket.decode`, `BinaryPacket.decodeValid`: RFC 4253 Section 6 binary packet framing.
-* `Cslib.Crypto.Protocols.SSH.strictKexClientExt`, `strictKexServerExt`, `strictKexNegotiated`,
-  `negotiatedTransportMode`: Strict KEX extension pseudo-algorithms, mutual negotiation predicate,
-  and negotiated `TransportMode` mapping.
+* `Cslib.Crypto.Protocols.SSH.strictKexClientExt`, `strictKexServerExt`, `strictKexNegotiated`:
+  Strict KEX extension pseudo-algorithms and mutual negotiation predicate.
 * `Cslib.Crypto.Protocols.SSH.TransportMode`, `KexPhase`, `DirectionState`, `seqNext`,
   `stepDirection`, `runDirection`, `postNewKeysSeq`: per-direction SSH transport sequence-number
   state machine in legacy and Strict KEX modes (including rekey `SSH_MSG_NEWKEYS` resets).
@@ -518,20 +517,6 @@ inductive TransportMode where
   | strictKex
   deriving DecidableEq, Repr
 
-/-- Map mutual `SSH_MSG_KEXINIT` algorithm-list negotiation (`strictKexNegotiated`) to the
-resulting `TransportMode`: `.strictKex` iff both peers advertise their Strict KEX pseudo-algorithm,
-otherwise `.legacy`. -/
-def negotiatedTransportMode (clientKexAlgs serverKexAlgs : List String) : TransportMode :=
-  if strictKexNegotiated clientKexAlgs serverKexAlgs then .strictKex else .legacy
-
-/-- `negotiatedTransportMode` yields `.strictKex` iff `strictKexNegotiated` holds. -/
-@[simp]
-theorem negotiatedTransportMode_eq_strictKex_iff (clientKexAlgs serverKexAlgs : List String) :
-    negotiatedTransportMode clientKexAlgs serverKexAlgs = .strictKex ↔
-      strictKexNegotiated clientKexAlgs serverKexAlgs = true := by
-  unfold negotiatedTransportMode
-  cases strictKexNegotiated clientKexAlgs serverKexAlgs <;> simp
-
 /-- Lifecycle phase of a unidirectional SSH transport stream. -/
 inductive KexPhase where
   /-- Initial state before `SSH_MSG_KEXINIT` has been processed. -/
@@ -692,70 +677,31 @@ theorem strictKex_postNewKeys_newKeys_resets_seq (seq : ℕ) :
       some { mode := .strictKex, phase := .postNewKeys, seq := 0 } := by
   simp [stepDirection]
 
-private theorem strictKex_preNewKeys_phase_ne_post {st st' : DirectionState} {cs : List Byte}
-    (hmode : st.mode = .strictKex) (hphase : st.phase ≠ .postNewKeys)
-    (hno : msgNewKeys ∉ cs) (hrun : runDirection st cs = some st') :
-    st'.phase ≠ .postNewKeys := by
-  induction cs generalizing st with
-  | nil =>
-    cases hrun
-    exact hphase
-  | cons c cs ih =>
-    simp only [runDirection, Option.bind_eq_some_iff] at hrun
-    obtain ⟨st₁, hstep, hrest⟩ := hrun
-    have hc : c ≠ msgNewKeys := fun h => hno (h ▸ List.mem_cons_self)
-    have hno' : msgNewKeys ∉ cs := fun h => hno (List.mem_cons_of_mem c h)
-    have hmode₁ : st₁.mode = .strictKex := by
-      have := runDirection_mode (st := st) (cs := [c]) (st' := st₁)
-        (by simp [runDirection, hstep])
-      exact this.trans hmode
-    have hph₁ : st₁.phase ≠ .postNewKeys := by
-      unfold stepDirection at hstep
-      cases hph : st.phase with
-      | postNewKeys => exact absurd hph hphase
-      | preKexInit =>
-        have hneLegacy : (TransportMode.strictKex == TransportMode.legacy) = false := rfl
-        simp only [hph, hmode, hneLegacy, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hstep
-        split_ifs at hstep
-        · cases hstep
-          intro h
-          cases h
-      | inInitialKex =>
-        have hbeq : (c == msgNewKeys) = false := beq_eq_false_iff_ne.mpr hc
-        have hneLegacy : (TransportMode.strictKex == TransportMode.legacy) = false := rfl
-        simp only [hph, hmode, hbeq, hneLegacy, Bool.false_and, Bool.false_eq_true,
-          ↓reduceIte] at hstep
-        split_ifs at hstep
-        · cases hstep
-          intro h
-          cases h
-    exact ih hmode₁ hph₁ hno' hrest
-
-/-- **Strict KEX end-to-end initial-KEX invariant**: for any trace `pre` containing no
-`SSH_MSG_NEWKEYS` followed by `SSH_MSG_NEWKEYS`, if `runDirection (DirectionState.init .strictKex)`
-accepts `pre ++ [msgNewKeys]`, the resulting post-`NEWKEYS` state has `seq = 0` unconditionally. -/
+/-- **Strict KEX end-to-end `SSH_MSG_NEWKEYS` reset invariant**: for any trace `pre` followed by
+`SSH_MSG_NEWKEYS`, if `runDirection (DirectionState.init .strictKex)` accepts
+`pre ++ [msgNewKeys]`, the resulting state is `.postNewKeys` with `seq = 0` unconditionally
+(covering both initial key exchange and subsequent rekeying). -/
 theorem strictKex_run_ending_newKeys_seq_zero {pre : List Byte} {st : DirectionState}
-    (hno : msgNewKeys ∉ pre)
     (hrun : runDirection (DirectionState.init .strictKex) (pre ++ [msgNewKeys]) = some st) :
     st = { mode := .strictKex, phase := .postNewKeys, seq := 0 } := by
   rw [runDirection_append] at hrun
   simp only [Option.bind_eq_some_iff, runDirection] at hrun
-  obtain ⟨st₁, hpre, st₂, hnk, hEq⟩ := hrun
+  obtain ⟨⟨mode₁, phase₁, seq₁⟩, hpre, st₂, hnk, hEq⟩ := hrun
   cases hEq
-  have hmode₁ : st₁.mode = .strictKex := runDirection_mode hpre
-  have hph₁ : st₁.phase ≠ .postNewKeys :=
-    strictKex_preNewKeys_phase_ne_post rfl (by decide) hno hpre
-  have hneLegacy : (TransportMode.strictKex == TransportMode.legacy) = false := rfl
-  unfold stepDirection at hnk
-  cases hph : st₁.phase with
-  | postNewKeys => exact absurd hph hph₁
+  have hmode₁ : mode₁ = .strictKex := runDirection_mode hpre
+  subst hmode₁
+  cases phase₁ with
+  | postNewKeys =>
+    rw [strictKex_postNewKeys_newKeys_resets_seq] at hnk
+    exact (Option.some.inj hnk).symm
   | preKexInit =>
     have hneKex : (msgNewKeys == msgKexInit) = false := rfl
-    simp only [hph, hmode₁, hneKex, hneLegacy, Bool.false_and, Bool.false_eq_true,
+    have hneLegacy : (TransportMode.strictKex == TransportMode.legacy) = false := rfl
+    simp only [stepDirection, hneKex, hneLegacy, Bool.false_and, Bool.false_eq_true,
       ↓reduceIte, reduceCtorEq] at hnk
   | inInitialKex =>
-    simp only [hph, hmode₁, beq_self_eq_true, ↓reduceIte, Option.some.injEq] at hnk
-    rw [← hnk]
+    rw [strictKex_newKeys_resets_seq] at hnk
+    exact (Option.some.inj hnk).symm
 
 /-- In `.postNewKeys` with `seq < 2 ^ 32`, stepping through a non-rekey trace `cs` (containing no
 `SSH_MSG_NEWKEYS` in `.strictKex` mode) leaves phase `.postNewKeys` and advances `seq` by

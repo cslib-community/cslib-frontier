@@ -33,8 +33,8 @@ non-vacuity witnesses for:
 1. RFC 4251 / RFC 4253 binary packet framing (both encrypted-length `valid 8 true` and
    length-separated AEAD `valid 8 false` modes, 16-byte minimum encrypted packet size, checked
    `encodeBody`/`encode`/`encodeValid`/`decode`/`decodeValid` padding-bound enforcement,
-   truncation rejection) and Strict KEX sequence-number state machine (including
-   `negotiatedTransportMode` and rekey `SSH_MSG_NEWKEYS` resets).
+   truncation rejection) and Strict KEX sequence-number state machine (including rekey
+   `SSH_MSG_NEWKEYS` resets).
 2. RFC 10042 (`mlkem768x25519-sha256`) and RFC 9941 (`sntrup761x25519-sha512`) hybrid KEX framing,
    all-zero X25519 rejection, combined shared secret `K = HASH(K_PQ ‖ K_CL)`, 8-field exchange hash
    `H`, and 64-byte key derivation.
@@ -306,24 +306,13 @@ theorem test_strictKexNegotiated_vectors :
     strictKexNegotiated
       ["mlkem768x25519-sha256", strictKexClientExt]
       ["mlkem768x25519-sha256", strictKexServerExt] = true ∧
-    negotiatedTransportMode
-      ["mlkem768x25519-sha256", strictKexClientExt]
-      ["mlkem768x25519-sha256", strictKexServerExt] = .strictKex ∧
     strictKexNegotiated
       ["mlkem768x25519-sha256", strictKexClientExt]
       ["mlkem768x25519-sha256"] = false ∧
-    negotiatedTransportMode
-      ["mlkem768x25519-sha256", strictKexClientExt]
-      ["mlkem768x25519-sha256"] = .legacy ∧
     strictKexNegotiated
       ["mlkem768x25519-sha256"]
-      ["mlkem768x25519-sha256", strictKexServerExt] = false ∧
-    negotiatedTransportMode
-      ["mlkem768x25519-sha256"]
-      ["mlkem768x25519-sha256", strictKexServerExt] = .legacy ∧
-    (∀ c s, negotiatedTransportMode c s = .strictKex ↔ strictKexNegotiated c s = true) :=
-  ⟨by decide, by decide, by decide, by decide, by decide, by decide,
-    negotiatedTransportMode_eq_strictKex_iff⟩
+      ["mlkem768x25519-sha256", strictKexServerExt] = false := by
+  decide
 
 theorem test_strictKex_stateMachine_vectors :
     runDirection (DirectionState.init .strictKex)
@@ -704,6 +693,32 @@ theorem test_terrapin_legacy_sshChaCha_and_strictKex_reject :
   simp only [decryptPostNewKeys, decryptPostNewKeysAux, sshChaChaNonceCipher, postNewKeysSeq,
     Nat.add_zero, Nat.zero_mod, sshChaChaOpen, test_sshChaCha_polyKey_seq0_vector, hv0,
     Bool.false_eq_true, ↓reduceIte, Option.bind_none]
+
+/-- Regression test: `strictKex_run_ending_newKeys_seq_zero` and
+`strictKex_prefixTruncation_yields_fresh_forgery` apply directly to post-rekey traces containing
+prior `SSH_MSG_NEWKEYS` messages (no `msgNewKeys ∉ pre` restriction). -/
+theorem test_strictKex_rekey_seq_zero_and_forgery_extraction :
+    let E : NonceCipher Unit Bool Unit Bool (Fin (2 ^ 32)) :=
+      { encrypt := fun _ m _ _ => m, decrypt := fun _ c _ _ => some c }
+    (∀ (mid : List Byte) (st : DirectionState),
+      runDirection (DirectionState.init .strictKex)
+        (([msgKexInit, msgNewKeys] ++ mid) ++ [msgNewKeys]) = some st →
+        st = { mode := .strictKex, phase := .postNewKeys, seq := 0 }) ∧
+    (∃ c' j,
+      findFirstCiphertextMismatch (encryptPostNewKeys E () 0 [false, true]) [true] =
+        some (c', j) ∧
+      NonceCipher.Forgery.mk c' () (postNewKeysSeq 0 j) ∉
+        honestPostNewKeysRecords E () 0 [false, true] ∧
+      (E.decrypt () c' () (postNewKeysSeq 0 j)).isSome = true) := by
+  refine ⟨fun _ _ => strictKex_run_ending_newKeys_seq_zero, ?_⟩
+  exact strictKex_prefixTruncation_yields_fresh_forgery (fun _ _ _ _ => rfl) ()
+    (preTx := [msgKexInit, msgKexHybridInit, msgNewKeys, msgServiceRequest, msgKexInit,
+      msgKexHybridInit])
+    (preRx := [msgKexInit, msgKexHybridInit, msgNewKeys, msgExtInfo, msgKexInit,
+      msgKexHybridInit])
+    (stTx := { mode := .strictKex, phase := .postNewKeys, seq := 0 })
+    (stRx := { mode := .strictKex, phase := .postNewKeys, seq := 0 })
+    (by decide) (by decide) (by decide) (by decide) rfl (by decide)
 
 /-! ### 4. Joint-satisfiability & non-vacuity witnesses for all reductions and counterexamples -/
 
