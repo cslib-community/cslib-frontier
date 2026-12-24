@@ -8,9 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.LowerMove
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStop
-public import CslibFrontier.Computability.Catalytic.VertexEqualityWithCalls
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsTourVisit
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
@@ -73,8 +70,9 @@ variable {Lg cur node ctx v vis base : ℕ} {X : ℕ → Prop} {f : ℕ → ℕ}
 
 /-- **The layout is determined by the values**: registers outside `X` that keep their values and
 registers in `X` with the values `f'` give the layout with `f'`. -/
-theorem CtxRb.of_getD {f' : ℕ → ℕ} {g g' : List ℕ} {x : ℕ} (h : CtxRb Lg cur node ctx v X f g x)
-    (hl : g'.length = g.length) (hout : ∀ j, ¬ X j → g'.getD j 0 = g.getD j 0)
+private theorem CtxRb.of_getD {f' : ℕ → ℕ} {g g' : List ℕ} {x : ℕ}
+    (h : CtxRb Lg cur node ctx v X f g x) (hl : g'.length = g.length)
+    (hout : ∀ j, ¬ X j → g'.getD j 0 = g.getD j 0)
     (hin : ∀ j, X j → g'.getD j 0 = f' j) (hc : ¬ X cur) (hr : ¬ X ctx) :
     CtxRb Lg cur node ctx v X f' g' x :=
   ⟨⟨hl.trans h.1.1, (hout cur hc).trans h.1.2.1, fun j hj => (hout j hj.2.2.2).trans
@@ -82,7 +80,7 @@ theorem CtxRb.of_getD {f' : ℕ → ℕ} {g g' : List ℕ} {x : ℕ} (h : CtxRb 
 
 variable {s : ℕ} {blk : List ℕ}
 
-theorem visVals_block {j : ℕ} (hvis : vis < base ∨ base + 12 ≤ vis) (hj : base ≤ j)
+private theorem visVals_block {j : ℕ} (hvis : vis < base ∨ base + 12 ≤ vis) (hj : base ≤ j)
     (hj' : j < base + 12) : visVals vis base s blk j = blk.getD (j - base) 0 := by
   rw [visVals, Function.update_of_ne (by omega)]
 
@@ -211,7 +209,7 @@ def candEqBody : Stmt :=
 
 end Body
 
-theorem recNums_drop (rs : List Record) (j : ℕ) :
+private theorem recNums_drop (rs : List Record) (j : ℕ) :
     recNums (rs.drop j) = (recNums rs).drop (3 * j) := by
   induction rs generalizing j with
   | nil => simp [recNums]
@@ -222,9 +220,15 @@ theorem recNums_drop (rs : List Record) (j : ℕ) :
       rw [List.drop_succ_cons, ih, show 3 * (j + 1) = 3 * j + 3 by ring]
       simp [recNums]
 
-theorem recEnc_drop (rs : List Record) (j : ℕ) :
+private theorem recEnc_drop (rs : List Record) (j : ℕ) :
     recEnc (rs.drop j) = Nums.drop (3 * j) (recEnc rs) := by
   rw [recEnc, recEnc, Nums.drop_enc, recNums_drop]
+
+private theorem length_le_recEnc (rs : List Record) : rs.length ≤ recEnc rs := by
+  have h := Nums.length_le_enc (recNums rs)
+  rw [length_recNums] at h
+  rw [recEnc]
+  omega
 
 section Count
 
@@ -234,9 +238,10 @@ variable {P : WithCalls} {w : List Bool} {W G n s : ℕ} {a : DescentIdx}
 number of records and register `7` is cleared. -/
 theorem count_triple (hW : 16 * (2 * s + 1) ≤ W) (hdrop : PrimComputes P a.drop Nums.drop)
     {g r : List ℕ} {rs : List Record} (hg : width g ≤ G) (hr : Small 16 s r)
-    (h7 : r.getD 7 0 = recEnc rs) (hl : rs.length < 2 ^ s) :
+    (h7 : r.getD 7 0 = recEnc rs) :
     P.Triple w W G n (· = (g, r)) (countRecs a) (· = (g, write (write r 7 0) 8 rs.length)) := by
   have hR : recEnc rs < 2 ^ s := h7 ▸ hr.getD_lt 7
+  have hl : rs.length < 2 ^ s := (length_le_recEnc rs).trans_lt hR
   let I : List ℕ × List ℕ → Prop := fun x => ∃ j ≤ rs.length,
     x = (g, write (write r 8 j) 7 (recEnc (rs.drop j)))
   have hsm : ∀ j ≤ rs.length, Small 16 s (write (write r 8 j) 7 (recEnc (rs.drop j))) :=
@@ -283,25 +288,7 @@ theorem count_triple (hW : 16 * (2 * s + 1) ≤ W) (hdrop : PrimComputes P a.dro
 
 end Count
 
-theorem length_le_enc (l : List ℕ) : l.length ≤ Nums.enc l := by
-  induction l with
-  | nil => simp
-  | cons v l ih =>
-    have h : 1 + 4 * Nums.enc l ≤ Nums.cons v (Nums.enc l) := by
-      unfold Nums.cons
-      have := Nat.le_mul_of_pos_left (1 + 4 * Nums.enc l) (Nat.pow_pos (n := Nat.size v)
-        (show 0 < 4 by norm_num))
-      omega
-    simp only [List.length_cons, Nums.enc]
-    omega
-
-theorem length_le_recEnc (rs : List Record) : rs.length ≤ recEnc rs := by
-  have h := length_le_enc (recNums rs)
-  rw [length_recNums] at h
-  rw [recEnc]
-  omega
-
-theorem consAll_drop_le (vs : List ℕ) (E j : ℕ) : consAll (vs.drop j) E ≤ consAll vs E := by
+private theorem consAll_drop_le (vs : List ℕ) (E j : ℕ) : consAll (vs.drop j) E ≤ consAll vs E := by
   induction vs generalizing j with
   | nil => simp
   | cons v vs ih =>
@@ -314,11 +301,18 @@ section Open
 variable {ρ σ : Type} {D : PositionDescent ρ σ} {root : ρ}
   {P : WithCalls} {w : List Bool} {W G n s : ℕ} {a : DescentIdx} {B : ℕ}
 
+private theorem pos_of_pk_lt (hB : 7 ≤ B) {k : Node} (hk : ∀ j, k ≠ .start j)
+    (hpk : D.pk root B k < 2 ^ s) : 0 < s := by
+  have := nc_lt_pk (D := D) (root := root) hB hk
+  refine Nat.pos_of_ne_zero fun h => ?_
+  rw [h, pow_zero] at hpk
+  omega
+
 /-- The code of the candidate of a side: the first half of `u` for side `0`, else the second. -/
 abbrev sideCode (u side : ℕ) : ℕ := if side = 0 then u.unpair.1 else u.unpair.2
 
 /-- Store a walk or chosen node `k` whose numbers are those of `vs` in front of register `7`. -/
-theorem buildNode_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 < s)
+theorem buildNode_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
     (hcons : PrimComputes P a.cons Nums.cons) {vs : List Expr} {g r : List ℕ} {k : Node}
     (hg : width g ≤ G) (hr : Small 16 s r) (hno : ∀ e ∈ vs, No9 e r) (hk : ∀ j, k ≠ .start j)
     (hnc : nc k + 1 = 2) (hidx : idx k = 0) (hfin : ((D.tour root).final k).toNat = 0)
@@ -327,6 +321,7 @@ theorem buildNode_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 < 
     P.Triple w W G n (· = (g, r)) (build a B vs (.reg 7) (.const 2) (.const 0) (.const 0))
       (· = (write g a.node (D.pk root B k), write (write r 9 (Nums.enc k.nums)) 0 1)) := by
   have hE := (enc_le_pk (D := D) (root := root) hB hk).trans_lt hpk
+  have hs := pos_of_pk_lt hB hk hpk
   refine tBuild hW hs hcons hg hr hno (by simp [No9, Expr.eval]) (by simp [No9, Expr.eval])
     (by simp [No9, Expr.eval]) ?_ ?_ hg' ?_
   · intro j _
@@ -338,7 +333,7 @@ theorem buildNode_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 < 
 
 /-- **Storing the node of a candidate**, from the registers with the code `t`, the group `ℓ`, the
 number `o` and the records of the walk node, and counting the records. -/
-private theorem candBuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 < s)
+private theorem candBuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
     (hdrop : PrimComputes P a.drop Nums.drop) (hcons : PrimComputes P a.cons Nums.cons)
     {g : List ℕ} {rs : List Record} {ℓ o t u side p : ℕ} (hg : width g ≤ G)
     (hr : Small 16 s [u, side, p, t, 0, ℓ, o, recEnc rs])
@@ -353,9 +348,9 @@ private theorem candBuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (h
         .seq (.assign 9 (.const 0)) (countRecs a))
       (· = (write g a.node (D.pk root B (candNode rs ℓ t)),
         [1, side, p, t, 0, ℓ, o, 0, rs.length, 0])) := by
-  have hE : Nums.enc (candNode rs ℓ t).nums < 2 ^ s :=
-    (enc_le_pk hB (by unfold candNode; split <;> simp)).trans_lt hpk
-  have hl : rs.length < 2 ^ s := (length_le_recEnc rs).trans_lt (hr.2 _ (by simp))
+  have hk : ∀ j, candNode rs ℓ t ≠ .start j := by unfold candNode; split <;> simp
+  have hE : Nums.enc (candNode rs ℓ t).nums < 2 ^ s := (enc_le_pk hB hk).trans_lt hpk
+  have hs := pos_of_pk_lt hB hk hpk
   set r := [u, side, p, t, 0, ℓ, o, recEnc rs] with hrdef
   have hR : recEnc rs < 2 ^ s := hr.2 _ (by simp [hrdef])
   have hmid : Small 16 s [1, side, p, t, 0, ℓ, o, recEnc rs, 0, Nums.enc (candNode rs ℓ t).nums] :=
@@ -380,7 +375,7 @@ private theorem candBuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (h
     · have hk : candNode rs ℓ t = .chosen rs ℓ (t / 2) := by simp [candNode, ht]
       rw [hk] at hpk hg' ⊢
       refine Triple.ite_of_lt (by simp [hrdef, Expr.eval, ht, List.getD_cons_succ,
-        List.getD_cons_zero]) ((buildNode_triple hB hW hs hcons hg hr
+        List.getD_cons_zero]) ((buildNode_triple hB hW hcons hg hr
         (fun e he => hno e (by simp only [List.mem_cons] at he ⊢; tauto)) (by simp) rfl rfl rfl
         ?_ hpk hg').conseq (fun _ h => h) fun x hx => hx.trans ?_)
       · simp [hrdef, consAll, Node.nums, Nums.enc, recEnc, Expr.eval, List.getD_cons_succ,
@@ -388,7 +383,7 @@ private theorem candBuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (h
       · simp [hrdef, write]
     · have hk : candNode rs ℓ t = .walk rs (ℓ + 1) (t / 2) := by simp [candNode, ht]
       rw [hk] at hpk hg' ⊢
-      refine Triple.ite_of_ge ?_ ((buildNode_triple hB hW hs hcons hg hr
+      refine Triple.ite_of_ge ?_ ((buildNode_triple hB hW hcons hg hr
         (fun e he => hno e (by simp only [List.mem_cons] at he ⊢; tauto)) (by simp) rfl rfl rfl
         ?_ hpk hg').conseq (fun _ h => h) fun x hx => hx.trans ?_)
       · simp only [hrdef, Expr.eval, List.getD_cons_succ, List.getD_cons_zero]
@@ -399,14 +394,14 @@ private theorem candBuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (h
   · refine Triple.assign_seq_of_small hW hg' hmid (i := 9) (e := .const 0) (by omega)
       (Nat.two_pow_pos s) fun hr₁ => ?_
     refine (count_triple hW hdrop hg' hr₁ (rs := rs)
-      (by simp [write, List.getD_cons_succ, List.getD_cons_zero]) hl).conseq (fun _ h => h)
+      (by simp [write, List.getD_cons_succ, List.getD_cons_zero])).conseq (fun _ h => h)
       fun x hx => hx.trans ?_
     simp [write]
 
 /-- **Opening the visit of a candidate** at the walk node `walk rs ℓ o`: the node of the candidate
 of the side is stored, and the local registers hold the side, the phase, the code of the
 candidate, `ℓ`, `o` and the number of records, but no record. -/
-theorem candOpen_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 < s)
+theorem candOpen_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
     (hnth : PrimComputes P a.nth Nums.nth) (hdrop : PrimComputes P a.drop Nums.drop)
     (hcons : PrimComputes P a.cons Nums.cons) {unpair : ℕ}
     (hunpair : PrimComputes P unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
@@ -451,7 +446,7 @@ theorem candOpen_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) (hs : 0 < s
   refine tDrop hW hdrop hg hr₅ (i := 7) (j := 3) (m := 4) (by omega) fun hr₆ => ?_
   refine Triple.assign_seq_of_small hW hg hr₆ (i := 4) (e := .const 0) (by omega)
     (Nat.two_pow_pos s) fun _ => ?_
-  refine (candBuild_triple hB hW hs hdrop hcons hg hr hpk' hg').conseq (fun x hx => hx.trans ?_)
+  refine (candBuild_triple hB hW hdrop hcons hg hr hpk' hg').conseq (fun x hx => hx.trans ?_)
     fun _ h => h
   simp [write, Expr.eval, hunpair, hE, Nums.enc, recEnc, sideCode, List.getD_cons_succ,
     List.getD_cons_zero]

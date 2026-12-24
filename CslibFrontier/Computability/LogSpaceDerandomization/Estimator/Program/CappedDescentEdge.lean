@@ -347,15 +347,16 @@ variable {S : Spec} {Q : WithCalls} {w : List Bool} {W G : ℕ} {a : PreIdx} {Lg
 `Turing.CounterProgram.WithCalls.Tour.EdgeHyp` for the tour of the descent from the root row, with
 cursors below `P`, starts at the ports below `K` (radix `B ≥ K`, `B ≥ 7`, e.g. `max 7 K`),
 and the global registers in the layout that holds the cursor in register `cur`, the packed
-node in register `a.node`, the context `v` in register `ctx` and `0` elsewhere. It asks the step
+node in register `a.node`, the context `v` in register `ctx`, the kept registers `X` with the
+values `f` below `2 ^ u` (`hf`), and `0` elsewhere. It asks the step
 at the legal states `Ls` and the predecessor step at the legal states `Lp`, whose procedures fit
 the budget `nS` (`hn`, `hnP`), and holds at the states `Lc` in both. For the whole tour all three
 are the legal states and `capDescent_need` gives a multiple of the budget of the root row. A
 visit needs the step at all the states that it passes, but the predecessor step only after a
 step, so its regions differ and may have a smaller budget. It remains to give the row
 procedures (`hrow`, `hpr`), the primitives, and the bodies of the step, predecessor and edge
-procedures at their numbers; the widths `W` and `G` are linear in the budget of the root row and
-the digits of the context. -/
+procedures at their numbers; the widths `W` and `G` are linear in the budget of the root row, the
+digits of the context and the bits `u` of the kept registers. -/
 theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
     (hlowV : ∀ R, (low R).Valid tokens (· < P)) (hN : N ≤ tokens)
     (hadm : ∀ x i, admits x i = true → i < compatibleCapacity concreteParams.K 1 0)
