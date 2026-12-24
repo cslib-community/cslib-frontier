@@ -206,9 +206,10 @@ private theorem readBit_blockInput {n t u B : ℕ} {x : List Bool} (hx : x.lengt
     · simp [h3, show a ≠ t + u by omega]
     · by_cases h4 : a = t + u
       · simp [h4]
-      · simp [h3, h4, List.getElem?_eq_none (show [true].length ≤ a - t - n - (u - n) by
+      · have hnone : [true].length ≤ a - t - n - (u - n) := by
           rw [List.length_singleton]
-          omega)]
+          omega
+        simp [h3, h4, List.getElem?_eq_none hnone]
   rw [← hrest]
   simp [List.getElem?_append, hx, h1, h2, show ¬ a - t < n by omega, List.append_assoc]
 
