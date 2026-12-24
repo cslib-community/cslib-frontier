@@ -20,14 +20,14 @@ over the sets `S` of rows taken from `Z`, with the other rows taken from `G`. A 
 `R` rows from `Z` vanishes, because those rows are linearly dependent. Every other term has at least
 `s - R` rows from `G`, so it is divisible by `a ^ (s - R)`.
 
-This is the arithmetic core of the robust cut-rank bound in arithmetic tensor geometry: a matrix
-with entries in `2 ^ (-b) ℤ` plus a matrix with entries in `2 ^ q ℤ` is either singular or has a
-determinant of absolute value at least `2 ^ (q (s - R) - b R)`.
+This is the minor estimate in the proof of the robust cut-rank bound
+[OpenAI2026ArithmeticTensorGeometry, Theorem 2.1]: a matrix with entries in `2 ^ (-b) ℤ` plus a
+matrix with entries in `2 ^ q ℤ` is either singular or has a determinant of absolute value at least
+`2 ^ (q (s - R) - b R)`. Here `s - R` is truncated subtraction of natural numbers. The paper uses
+the bound only for `R ≤ s`, where the truncation does not matter.
 
 ## Main results
 
-* `Cslib.ForMathlib.Matrix.det_add_eq_sum_piecewise`: the determinant of a sum of two matrices is
-  the sum, over sets of rows, of the determinants of the matrices mixing rows of the two summands.
 * `Cslib.ForMathlib.Matrix.pow_dvd_det_add_smul`: for integer matrices `Z` and `G` and an integer
   `a`, if `Z` has rank at most `R` over a field of characteristic zero, then `a ^ (s - R)` divides
   `det (Z + a • G)`.
@@ -47,13 +47,13 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 /-- The determinant of a sum of two matrices is the sum, over all sets `S` of rows, of the
 determinant of the matrix with the rows in `S` taken from the first summand and the other rows
 taken from the second. -/
-theorem det_add_eq_sum_piecewise {R : Type*} [CommRing R] (A B : Matrix ι ι R) :
+private theorem det_add_eq_sum_piecewise {R : Type*} [CommRing R] (A B : Matrix ι ι R) :
     (A + B).det = ∑ S : Finset ι, (Matrix.of (S.piecewise A B)).det :=
   (detRowAlternating (n := ι) (R := R)).toMultilinearMap.map_add_univ A B
 
 /-- If the rows of an integer matrix in a set `S` are rows of `Z`, and `S` has more elements than
 the rank of `Z` over a field of characteristic zero, then the matrix is singular. -/
-theorem det_piecewise_eq_zero_of_rank_lt (K : Type*) [Field K] [CharZero K]
+private theorem det_piecewise_eq_zero_of_rank_lt (K : Type*) [Field K] [CharZero K]
     (Z B : Matrix ι ι ℤ) {S : Finset ι} (hS : (Z.map (Int.cast : ℤ → K)).rank < #S) :
     (Matrix.of (S.piecewise Z B)).det = 0 := by
   by_contra h
@@ -76,7 +76,8 @@ theorem det_piecewise_eq_zero_of_rank_lt (K : Type*) [Field K] [CharZero K]
   omega
 
 /-- Scaling the rows outside `S` by `a` scales the determinant by `a ^ #Sᶜ`. -/
-theorem det_piecewise_smul {R : Type*} [CommRing R] (A B : Matrix ι ι R) (S : Finset ι) (a : R) :
+private theorem det_piecewise_smul {R : Type*} [CommRing R] (A B : Matrix ι ι R) (S : Finset ι)
+    (a : R) :
     (Matrix.of (S.piecewise A (a • B))).det = a ^ #Sᶜ * (Matrix.of (S.piecewise A B)).det := by
   have h : Matrix.of (S.piecewise A (a • B)) =
       diagonal (fun i => if i ∈ S then 1 else a) * Matrix.of (S.piecewise A B) := by
@@ -104,7 +105,8 @@ theorem pow_dvd_det_add_smul (K : Type*) [Field K] [CharZero K] (Z G : Matrix ι
 
 /-- **Two-error minor bound.** Let `M = 2 ^ (-b) • Z + 2 ^ q • G` be a square matrix with `s` rows
 over an ordered field `K`, where `Z` and `G` are integer matrices and `Z` has rank at most `R`. If
-`M` is nonsingular, then `|det M| ≥ 2 ^ (q (s - R) - b R)`. -/
+`M` is nonsingular, then `|det M| ≥ 2 ^ (q (s - R) - b R)`, with `s - R` truncated at zero
+[OpenAI2026ArithmeticTensorGeometry, proof of Theorem 2.1]. -/
 theorem zpow_le_abs_det_two_error {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
     (Z G : Matrix ι ι ℤ) (b q : ℕ) {R : ℕ} (hR : (Z.map (Int.cast : ℤ → K)).rank ≤ R)
     (hdet : (((2 : K) ^ b)⁻¹ • Z.map (Int.cast : ℤ → K) +
@@ -134,7 +136,7 @@ theorem zpow_le_abs_det_two_error {K : Type*} [Field K] [LinearOrder K] [IsStric
   have e2 : (2 : K) ^ (((b : ℤ) + q) * (s - R : ℕ)) = ((2 : K) ^ (b + q)) ^ (s - R) := by
     rw [← pow_mul, ← zpow_natCast]
     push_cast
-    rfl
+    ring_nf
   calc (2 : K) ^ ((q : ℤ) * (s - R : ℕ) - b * R)
       ≤ (2 : K) ^ (-((b : ℤ) * s) + (b + q) * (s - R : ℕ)) := by
         refine zpow_le_zpow_right₀ one_le_two ?_
@@ -145,5 +147,21 @@ theorem zpow_le_abs_det_two_error {K : Type*} [Field K] [LinearOrder K] [IsStric
     _ ≤ ((2 : K) ^ b)⁻¹ ^ s * ((2 : K) ^ (b + q)) ^ (s - R) * |(k : K)| := by
         gcongr
     _ = ((2 : K) ^ b)⁻¹ ^ s * (((2 : K) ^ (b + q)) ^ (s - R) * |(k : K)|) := mul_assoc _ _ _
+
+/-- The bound of `zpow_le_abs_det_two_error` is attained in both of its regimes. With `Z = 0`,
+`R = 0`, `G = 1` and `q = 1` on two rows, `M = 2 • 1` has `|det M| = 2 ^ (1 * 2) = 4`. -/
+private example :
+    |(((2 : ℚ) ^ 1)⁻¹ • (0 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ) +
+      (2 : ℚ) ^ 1 • (1 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ)).det| =
+      (2 : ℚ) ^ ((1 : ℤ) * (2 - 0 : ℕ) - 1 * 0) := by
+  simp
+
+/-- With `Z = 1`, `R = 2`, `G = 0` and `b = 1` on two rows, `M = 2⁻¹ • 1` has
+`|det M| = 2 ^ (-(1 * 2)) = 1 / 4`. -/
+private example :
+    |(((2 : ℚ) ^ 1)⁻¹ • (1 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ) +
+      (2 : ℚ) ^ 1 • (0 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℚ)).det| =
+      (2 : ℚ) ^ ((1 : ℤ) * (2 - 2 : ℕ) - 1 * 2) := by
+  simp
 
 end Cslib.ForMathlib.Matrix
