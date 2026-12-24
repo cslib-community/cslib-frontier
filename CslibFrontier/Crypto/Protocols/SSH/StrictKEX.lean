@@ -62,6 +62,17 @@ printed p. 379).
   `isOraclePPT_strictKexToCIAdversary`) reduces `sshPrefixTruncGame .strictKex` 1-to-1 to
   `NonceCipher.ciGame` (`succProbability_sshPrefixTruncGame_strictKex_le`,
   `sshPrefixTruncSecure_strictKex_of_ciphertextIntegrity`).
+* **Model boundaries (fixed negotiation and single epoch)**:
+  - *Downgrade-free `KEXINIT` negotiation assumed*: `sshPrefixTruncGame` fixes the same
+    `TransportMode` (corresponding to `negotiatedTransportMode clientKexAlgs serverKexAlgs`) for
+    both sender and receiver. Active stripping of `kex-strict-*-v00@openssh.com` from
+    `SSH_MSG_KEXINIT` is outside this game and relies on host-key authentication of the exchange
+    hash `H` covering both `KEXINIT` payloads.
+  - *Single initial-KEX epoch (no rekeying)*: `sshPrefixTruncOracle` and `sshPrefixTruncWins`
+    cover initial key exchange up to the first `SSH_MSG_NEWKEYS` (`msgNewKeys ∉ claim.initRx`)
+    followed by a single post-`NEWKEYS` symmetric-key epoch (`< 2 ^ 32` packets) without
+    subsequent rekeying (rekey `SSH_MSG_NEWKEYS` sequence-number resets are modeled in
+    `Wire.stepDirection`).
 
 ## Main definitions
 
@@ -471,8 +482,10 @@ structure SSHPrefixTruncState where
     else
       false
 
-/-- Word-level adaptive binary-packet prefix-truncation integrity experiment under transport mode
-`mode` (`TransportMode.legacy` or `TransportMode.strictKex`). -/
+/-- Word-level adaptive binary-packet prefix-truncation integrity experiment under a fixed shared
+transport mode `mode` (`TransportMode.legacy` or `TransportMode.strictKex`, assuming downgrade-free
+`KEXINIT` negotiation via `negotiatedTransportMode` and single-epoch post-`NEWKEYS` execution
+without rekeying). -/
 @[expose] def sshPrefixTruncGame (mode : TransportMode)
     (E : NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool))
     (sampleKey : ProbComp (List Bool)) (validMsg : List Bool → Bool) (seqNonce : ℕ → List Bool)
@@ -1182,7 +1195,8 @@ theorem succProbability_sshPrefixTruncGame_strictKex_le
 under standard `NonceCipher.CiphertextIntegrity` ([BonehShoup2023], Section 9.5, Attack Game 9.3,
 printed p. 379), every `NonceCipher.Correct` cipher family with polynomial-time valid injective
 32-bit sequence-number nonces and ciphertext length bound achieves `SSHPrefixTruncSecure .strictKex`
-against all uniform strict oracle-PPT adversaries. -/
+against all uniform strict oracle-PPT adversaries, in the fixed-negotiation (downgrade-free
+`KEXINIT` via exchange-hash authentication) single-epoch (no-rekeying) model. -/
 theorem sshPrefixTruncSecure_strictKex_of_ciphertextIntegrity
     {E : ℕ → NonceCipher (List Bool) (List Bool) (List Bool) (List Bool) (List Bool)}
     {sampleKey : ℕ → ProbComp (List Bool)} {validMsg validNonce : ℕ → List Bool → Bool}
