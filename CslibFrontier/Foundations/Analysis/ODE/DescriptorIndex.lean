@@ -70,11 +70,8 @@ satisfies `‖z t - z₀‖ ≤ M exp (-α t) ‖z 0 - z₀‖` in the Euclidean
 theorem IsStableFromEveryState.mono {M' α' : ℝ} (h : IsStableFromEveryState T M α) (hM : M ≤ M')
     (hα : α' ≤ α) : IsStableFromEveryState T M' α' := by
   obtain ⟨z₀, h₁, h₂, h₃⟩ := h
-  refine ⟨z₀, h₁, h₂, fun z hz t ht => (h₃ z hz t ht).trans
-    (mul_exp_mul_le_mul_exp_mul (norm_nonneg _) ?_ hM hα ht)⟩
-  have h0 := h₃ z hz 0 le_rfl
-  simp only [mul_zero, neg_zero, Real.exp_zero, mul_one] at h0
-  exact (norm_nonneg _).trans (h0.trans (mul_le_mul_of_nonneg_right hM (norm_nonneg _)))
+  exact ⟨z₀, h₁, h₂, fun z hz => le_mul_exp_mul_of_le
+    (f := fun t => ‖WithLp.toLp 2 (z t - z₀)‖) (norm_nonneg _) (h₃ z hz) hM hα⟩
 
 /-- `IsStableFromEveryState.hasIndexLEOne` for a decay with a positive rate. -/
 private theorem IsStableFromEveryState.hasIndexLEOne_of_pos (h : IsStableFromEveryState T M α)

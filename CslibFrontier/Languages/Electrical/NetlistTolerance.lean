@@ -47,7 +47,7 @@ analysis (#7465, milestone 7): an untrusted search proposes `θ`, and the kernel
 * `Cslib.Electrical.Element.value?`, `Cslib.Electrical.Element.withValue`.
 * `Cslib.Electrical.Text.ParsedNetlist.valueOf?`.
 * `Cslib.Electrical.Text.Tolerance`, `Cslib.Electrical.Text.ToleranceDecl`, its `valueOf`,
-  `setterOf`, `admits`, `Admits`, `substitute` and `Declared`.
+  `Setter`, `setterOf`, `admits`, `Admits`, `substitute` and `Declared`.
 
 ## Main results
 
@@ -123,19 +123,25 @@ parameters set anything. -/
     | none => valueOf D θ n
   | _, _, _ => none
 
-/-- The position of the parameter that sets the element named `n`, and its coefficient; `none` if no
-parameter lists `n`. The first parameter that lists `n` counts, as for `valueOf`. -/
-@[expose] def setterOf : ToleranceDecl → List Char → Option (ℕ × ℚ)
+/-- How a declaration sets an element: which parameter does it, and with which coefficient. -/
+structure Setter where
+  /-- The position of the parameter in the declaration. -/
+  index : ℕ
+  /-- The coefficient: the element gets this multiple of the value of the parameter. -/
+  coeff : ℚ
+
+/-- The parameter that sets the element named `n`, and its coefficient; `none` if no parameter lists
+`n`. The first parameter that lists `n` counts, as for `valueOf`. -/
+@[expose] def setterOf : ToleranceDecl → List Char → Option Setter
   | [], _ => none
   | t :: D, n =>
     match t.elems.lookup n with
-    | some k => some (0, k)
-    | none => (setterOf D n).map fun s => (s.1 + 1, s.2)
+    | some k => some ⟨0, k⟩
+    | none => (setterOf D n).map fun s => { s with index := s.index + 1 }
 
 /-- The position of the parameter that sets an element is a position in the declaration. -/
-theorem lt_length_of_setterOf {D : ToleranceDecl} {n : List Char} {s : ℕ × ℚ}
-    (h : D.setterOf n = some s) :
-    s.1 < D.length := by
+theorem lt_length_of_setterOf {D : ToleranceDecl} {n : List Char} {s : Setter}
+    (h : D.setterOf n = some s) : s.index < D.length := by
   induction D generalizing s with
   | nil => simp [setterOf] at h
   | cons t D ih =>
@@ -148,7 +154,7 @@ theorem lt_length_of_setterOf {D : ToleranceDecl} {n : List Char} {s : ℕ × �
 
 /-- The value of an element is its coefficient times the value of the parameter that sets it. -/
 theorem valueOf_eq_bind_setterOf (D : ToleranceDecl) (θ : List ℚ) (n : List Char) :
-    D.valueOf θ n = (D.setterOf n).bind fun s => θ[s.1]?.map (s.2 * ·) := by
+    D.valueOf θ n = (D.setterOf n).bind fun s => θ[s.index]?.map (s.coeff * ·) := by
   induction D generalizing θ with
   | nil => cases θ <;> rfl
   | cons t D ih =>
