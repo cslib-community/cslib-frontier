@@ -596,6 +596,17 @@ private theorem attestForgeOnHost_seal_preserves {M k : ℕ} {eid payload : List
       dsimp only [AttestSlots.setEnclave]
       enc_len
 
+private theorem attestForgeIdle_preserves {M k d : ℕ} {s s' : AttestForgeFull}
+    (hinv : AttestForgeInv M k s)
+    (hlen : (encAttestForgeFull s').length = (encAttestForgeFull s).length)
+    (henc : s'.slots.enclaves = s.slots.enclaves := by rfl)
+    (hpa : s'.slots.pendingAttest = s.slots.pendingAttest := by rfl)
+    (hpv : s'.slots.pendingVerify = s.slots.pendingVerify := by rfl) :
+    AttestForgeInv M (k + 1) s' ∧
+      (encAttestForgeFull s').length ≤ (encAttestForgeFull s).length + d :=
+  ⟨⟨henc ▸ (attestForgeInv_mono hinv (Nat.le_succ k)).enclaves, hpa ▸ hinv.pendingAttest,
+    hpv ▸ hinv.pendingVerify⟩, hlen ▸ Nat.le_add_right _ d⟩
+
 private theorem attestForgeOnHost_preserves {M k : ℕ} {x : AttestInput} {s : AttestForgeFull}
     (hk : k < M) (hq : (attestIOPort.query x).length ≤ M) (hinv : AttestForgeInv M k s) :
     AttestForgeInv M (k + 1) ⟨(s.slots.onHost true (attestForgePub s) x).2, s.pub, s.forge⟩ ∧
@@ -604,14 +615,8 @@ private theorem attestForgeOnHost_preserves {M k : ℕ} {x : AttestInput} {s : A
         (encAttestForgeFull s).length + (128 * M + 128) := by
   cases x with
   | keyGen =>
-    simp only [AttestSlots.onHost]
-    split_ifs
-    · refine ⟨⟨(attestForgeInv_mono hinv (Nat.le_succ k)).enclaves, hinv.pendingAttest,
-        hinv.pendingVerify⟩, ?_⟩
-      rw [length_encAttestForgeFull, length_encAttestForgeFull]
-      dsimp only
-      omega
-    · exact ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
+    dsimp only [AttestSlots.onHost]
+    split_ifs <;> exact attestForgeIdle_preserves hinv (by simp only [length_encAttestForgeFull])
   | install eid prog => exact attestForgeOnHost_install_preserves hq hinv
   | attest eid inp out => exact attestForgeOnHost_attest_preserves hq hinv
   | sealState eid payload => exact attestForgeOnHost_seal_preserves hk hq hinv
@@ -662,19 +667,8 @@ private theorem attestForgeNetWord_preserves (S : WordSignatureScheme)
         (encAttestForgeFull s).length + (128 * M + 4 * limit + 128) := by
   cases nq with
   | tickKeyGen =>
-    supp_cases hres [attestForgeNetWord]
-    have hlen : (encAttestForgeFull (attestForgeTickKeyGen s)).length =
-        (encAttestForgeFull s).length := by
-      dsimp only [attestForgeTickKeyGen]
-      split_ifs
-      · rfl
-      · rw [length_encAttestForgeFull, length_encAttestForgeFull]
-      · rw [length_encAttestForgeFull, length_encAttestForgeFull]
-      · rfl
-    refine ⟨?_, hlen.symm ▸ Nat.le_add_right _ _⟩
-    dsimp only [attestForgeTickKeyGen]
-    split_ifs <;> exact ⟨(attestForgeInv_mono hinv (Nat.le_succ k)).enclaves, hinv.pendingAttest,
-      hinv.pendingVerify⟩
+    supp_cases hres [attestForgeNetWord, attestForgeTickKeyGen]
+    split_ifs <;> exact attestForgeIdle_preserves hinv (by simp only [length_encAttestForgeFull])
   | getSecretKey | listEnclaves =>
     supp_cases hres [attestForgeNetWord]
     exact ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
@@ -696,24 +690,16 @@ private theorem attestForgeNetWord_preserves (S : WordSignatureScheme)
       exact ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
   | tickVerify =>
     supp_cases hres [attestForgeNetWord]
-    rcases hpv : s.slots.pendingVerify with _ | req
+    rcases hpv : s.slots.pendingVerify with _ | ⟨pk, hk', stmt, quote⟩
     · simpa only [attestForgeTickVerify, hpv] using
         ⟨attestForgeInv_mono hinv (Nat.le_succ k), Nat.le_add_right _ _⟩
-    · have hreq := hinv.pendingVerify req hpv
-      have hstq : 2 * (encQuoteClaim req.stmt).length + req.quote.length + 1 ≤ M := by
-        obtain ⟨pk, hk', stmt, quote⟩ := req
-        have hlen : (encVerifyRequest ⟨pk, hk', stmt, quote⟩).length =
-            2 * pk.length + 2 * hk'.length + 2 * (encQuoteClaim stmt).length +
-              quote.length + 3 := by
-          enc_len [encVerifyRequest_apply, encVerifyRequestFields]
-        dsimp only at hreq ⊢
-        omega
+    · have hreq := hinv.pendingVerify _ hpv
       simp only [attestForgeTickVerify, hpv]
       split_ifs <;>
         refine ⟨⟨(attestForgeInv_mono hinv (Nat.le_succ k)).enclaves, hinv.pendingAttest,
           (fun _ h => by cases h)⟩, by
             rw [length_encAttestForgeFull, length_encAttestForgeFull]
-            enc_len⟩
+            enc_len [encVerifyRequest_apply, encVerifyRequestFields] at hreq ⊢⟩
 
 private theorem length_attestIOPort_le_party (q : Fin 2 × AttestInput) :
     (attestIOPort.query q.2).length ≤ (attestPartyPort.query q).length := by
@@ -775,23 +761,19 @@ private theorem attestRoutedForgeWord_preserves (S : WordSignatureScheme)
       res.2.length ≤ (encAttestForgeFull s).length + (128 * M + 4 * limit + 128) := by
   dsimp only [attestRoutedForgeWord] at hres
   rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
-  · split_ifs at hres with hmem
-    · supp_cases hres
-      exact ⟨⟨s, rfl, attestForgeInv_mono hinv (Nat.le_succ k)⟩, Nat.le_add_right _ _⟩
-    · supp_cases hres
-      obtain ⟨hinv', hgro⟩ :=
+  · split_ifs at hres with hmem <;> supp_cases hres
+    · exact ⟨⟨s, rfl, attestForgeInv_mono hinv (Nat.le_succ k)⟩, Nat.le_add_right _ _⟩
+    · obtain ⟨hinv', hgro⟩ :=
         attestForgeOnInput_preserves hk ((length_attestIOPort_le_party _).trans hparty) hinv
       exact ⟨⟨_, rfl, hinv'⟩, hgro.trans (by omega)⟩
   · cases hdec : attestRealNetPort.queryDecoder.decode w with
     | inl q =>
       simp only [hdec] at hres hnet
-      split_ifs at hres with hmem
-      · supp_cases hres
-        obtain ⟨hinv', hgro⟩ :=
+      split_ifs at hres with hmem <;> supp_cases hres
+      · obtain ⟨hinv', hgro⟩ :=
           attestForgeOnInput_preserves hk ((length_attestIOPort_le_realNet q).trans hnet) hinv
         exact ⟨⟨_, rfl, hinv'⟩, hgro.trans (by omega)⟩
-      · supp_cases hres
-        exact ⟨⟨s, rfl, attestForgeInv_mono hinv (Nat.le_succ k)⟩, Nat.le_add_right _ _⟩
+      · exact ⟨⟨s, rfl, attestForgeInv_mono hinv (Nat.le_succ k)⟩, Nat.le_add_right _ _⟩
     | inr nq =>
       supp_cases hres [hdec] with ⟨r, hr, rfl⟩
       obtain ⟨hinv', hgro⟩ := attestForgeNetWord_preserves S H hinv hr

@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.Realize
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAttestation.Ports
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -15,7 +15,7 @@ import CslibFrontier.Tactic.RealizePPT
 set_option linter.privateModule false
 
 /-!
-# Tests for Platform Quote-Signing (`piPlatQuote`, `fplatQuote`, `attestSim`, `platQuote_close`)
+# Tests for Platform Quote-Signing (`piPlatQuote`, `fplatQuote`, `attestSim`)
 
 Positive, negative, and boundary witnesses covering:
 * **Idealized plaintext storage ledger (`sealState`/`unsealState`):** round-trip unsealing,
@@ -472,7 +472,7 @@ example (eid prog inp out : List Bool) (κ : ℕ) (z : List Bool) :
   simp only [attestSign, attestVerify, keyedSig, hpk, hsk, ProbComp.eval_pure, PMF.pure_bind,
     beq_self_eq_true, Bool.true_and, beq_false_of_ne hneSig]
 
-/-! ### Codec round-trips and headline theorem surface checks -/
+/-! ### Codec round-trips and scoped `grind` automation -/
 
 /-- `VerifyRequest`, `AttestInput`, `AttestOutput`, `AttestNetQ`, and `AttestNetR` word codecs
 round-trip cleanly on all new constructors. -/
@@ -495,21 +495,6 @@ example (req : VerifyRequest) :
     decAttestOutput.decode_enc (.params req.pk req.hk),
     decAttestNetQ.decode_enc .tickKeyGen, decAttestNetQ.decode_enc .getSecretKey,
     decAttestNetR.decode_enc (.secretKey (some req.pk))⟩
-
-/-- Headline UC theorem exports (`platQuote_close`, `advantage_piPlatQuote_le_quoteForge`,
-`closeTo_exec_piPlatQuote_of_notMem`, `AttestState.verdict_of_unquoted`) remain type-checked on
-external clients. -/
-example :
-    (∀ S, S.EUFCMA → ∀ H, CollisionResistant H →
-      ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
-        (encProd encBits encBits) encBits →
-      ∀ {Q R : Type} (A : ExecAdversary 2 AttestInput AttestOutput AttestNetQ AttestNetR Q R)
-        (C : Finset (Fin 2)) (Z : Environment 2 AttestInput AttestOutput Q R),
-        (absorbAdversary C A Z).IsPPT attestPartyPort attestRealNetPort →
-        Computational.ProtocolCap attestPartyPort attestNetPort (piPlatQuote S H) A C Z →
-        Computational.Close (exec (piPlatQuote S H) A C Z)
-          (exec fplatQuote.toProtocol (compSim (attestSim S H) A) C Z)) :=
-  fun S hS H hCR hH {_ _} A C Z hZ hcap => platQuote_close S hS H hCR hH A C Z hZ hcap
 
 section
 open scoped Cslib.Crypto.Protocols.UC.Attestation

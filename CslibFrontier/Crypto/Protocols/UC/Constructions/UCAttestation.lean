@@ -520,101 +520,6 @@ private theorem attestJoint_mono (S : WordSignatureScheme) (H : List Bool → Li
       · simp only [hcond] at h
         cases hl.symm.trans h
 
-private theorem attestJoint_inv_register (S : WordSignatureScheme)
-    (H : List Bool → List Bool → List Bool) {keys : AttestKeys} {c : Bool} {ω : AttestJoint}
-    (hc : ω.led.platformCorrupt = c) (hbad : ¬(c = false ∧ ω.latch.isSome))
-    (hgood : AttestGood S H keys ω) :
-    let led' := if ω.led.acceptsParams keys.pk keys.hk then
-      { ω.led with params := some (keys.pk, keys.hk) } else ω.led
-    AttestJInv S H keys c { ω with reg := true, led := led' } ∧
-      ((!ω.reg) = ω.led.acceptsParams keys.pk keys.hk ∨ (c = false ∧ ω.latch.isSome)) := by
-  cases hreg : ω.reg
-  · have hnone : ω.led.params = none := by simpa [hreg] using hgood.params
-    have hacc : ω.led.acceptsParams keys.pk keys.hk = true := by
-      refine AttestState.acceptsParams_iff.2 ⟨hnone, ?_⟩
-      cases hc' : c
-      · right
-        refine Bool.eq_false_iff.2 fun hha => ?_
-        obtain ⟨st, sg, hmem⟩ := hasAcceptedParams_iff.1 hha
-        have hln : ω.latch = none := Option.not_isSome_iff_eq_none.mp fun hl => hbad ⟨hc', hl⟩
-        have hmq := hgood.latched hln st sg hmem
-        rw [hgood.fresh hreg] at hmq
-        exact List.not_mem_nil hmq
-      · exact Or.inl (hc.trans hc')
-    refine ⟨⟨by simp [hacc, hc], Or.inl ?_⟩, Or.inl (by simp [hacc])⟩
-    simp only [hacc, ↓reduceIte]
-    exact ⟨rfl, hgood.pairs, hgood.logged, (fun h => by cases h), hgood.table, hgood.latched⟩
-  · have hsome : ω.led.params = some (keys.pk, keys.hk) := by simpa [hreg] using hgood.params
-    have hacc : ω.led.acceptsParams keys.pk keys.hk = false := by
-      simp [AttestState.acceptsParams, hsome]
-    refine ⟨⟨by simp [hacc, hc], Or.inl ?_⟩, Or.inl (by simp [hacc])⟩
-    simp only [hacc, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨hsome, hgood.pairs, hgood.logged, (fun h => by cases h), hgood.table, hgood.latched⟩
-
-private theorem attestJoint_inv_verify (S : WordSignatureScheme)
-    (H : List Bool → List Bool → List Bool) {keys : AttestKeys} {c : Bool} {ω : AttestJoint}
-    (hc : ω.led.platformCorrupt = c) (hbad : ¬(c = false ∧ ω.latch.isSome))
-    (hgood : AttestGood S H keys ω) (req : VerifyRequest) :
-    let ok := attestVerify S H req.hk req.pk req.stmt req.quote
-    let latch' := if ω.latch.isNone && req.pk == keys.pk && req.hk == keys.hk && ok &&
-      !ω.quoted.contains req.stmt then some (req.stmt, req.quote) else ω.latch
-    let ω' : AttestJoint :=
-      { ω with led := { ω.led with verifyTable := (ω.led.verdict req ok).2 }, latch := latch' }
-    AttestJInv S H keys c ω' ∧ (ok = (ω.led.verdict req ok).1 ∨ (c = false ∧ ω'.latch.isSome)) := by
-  intro ok latch' ω'
-  obtain ⟨hpar0, hpairs, hlog, hfr, htab, hlat⟩ := hgood
-  have hln_of : latch' = none → ω.latch = none := by
-    cases hl : ω.latch <;> simp [latch', hl]
-  have hpk_of (hp : ω.led.params = some (req.pk, req.hk)) :
-      req.pk = keys.pk ∧ req.hk = keys.hk := by
-    have hpar := hpar0
-    cases hr : ω.reg <;> simp only [hr, Bool.false_eq_true, ↓reduceIte] at hpar
-    · exact nomatch hpar.symm.trans hp
-    · exact Prod.mk.inj (Option.some.inj (hp.symm.trans hpar))
-  have tcons (a : Bool) (ha : a = ok) (b : Bool) (r : VerifyRequest)
-      (hm : (b, r) ∈ (a, req) :: ω.led.verifyTable) :
-      b = attestVerify S H r.hk r.pk r.stmt r.quote :=
-    (List.mem_cons.mp hm).elim (fun he => (Prod.mk.inj he).1 ▸ (Prod.mk.inj he).2 ▸ ha) (htab b r)
-  have hlatKeep (a : Bool) (hnew : a = true → req.pk = keys.pk → req.hk = keys.hk →
-      ω.latch = none → req.stmt ∈ ω.quoted) (hl' : latch' = none) (st : QuoteClaim)
-      (sg : List Bool) (hm : (true, { pk := keys.pk, hk := keys.hk, stmt := st, quote := sg }) ∈
-        (a, req) :: ω.led.verifyTable) : st ∈ ω.quoted := by
-    rcases List.mem_cons.mp hm with he | hold
-    · obtain ⟨ha, hreq⟩ := Prod.mk.inj he
-      cases hreq
-      exact hnew ha.symm rfl rfl (hln_of hl')
-    · exact hlat (hln_of hl') st sg hold
-  dsimp only [ω']
-  rcases ω.led.verdict_spec req ok with
-    ⟨hp, hm, he⟩ | ⟨hp, hnc, hno, he⟩ | ⟨_, _, ⟨b, hl, he⟩ | ⟨-, he⟩⟩ <;> rw [he]
-  · obtain ⟨hpk, hhk⟩ := hpk_of hp
-    exact ⟨⟨hc, Or.inl ⟨hpar0, hpairs, hlog, hfr, htab, fun hl' => hlat (hln_of hl')⟩⟩,
-      Or.inl (by simp only [ok, hpk, hhk, hpairs req.stmt req.quote hm])⟩
-  · obtain ⟨hpk, hhk⟩ := hpk_of hp
-    cases hok : attestVerify S H req.hk req.pk req.stmt req.quote
-    · exact ⟨⟨hc, Or.inl ⟨hpar0, hpairs, hlog, hfr, tcons false hok.symm,
-          hlatKeep false (fun h => by cases h)⟩⟩, Or.inl hok⟩
-    · have hcf : c = false := hc.symm.trans hnc
-      have hln : ω.latch = none := Option.not_isSome_iff_eq_none.mp fun h => hbad ⟨hcf, h⟩
-      have hnq : req.stmt ∉ ω.quoted := fun hmem =>
-        Exists.elim (hasQuotedStmt_iff.1 (hlog req.stmt hmem)) hno
-      have hL : latch'.isSome = true := by simp [latch', ok, hln, hpk, hhk, hok, hnq]
-      exact ⟨⟨hc, Or.inr ⟨hcf, hL⟩⟩, Or.inr ⟨hcf, hL⟩⟩
-  · exact ⟨⟨hc, Or.inl ⟨hpar0, hpairs, hlog, hfr, htab, fun hl' => hlat (hln_of hl')⟩⟩,
-      Or.inl (htab b req (mem_of_lookupAttestVerify hl)).symm⟩
-  · by_cases htrig : (ω.latch.isNone && req.pk == keys.pk && req.hk == keys.hk && ok &&
-        !ω.quoted.contains req.stmt) = true
-    · have hL : latch'.isSome = true := by
-        simp only [latch', htrig, ↓reduceIte, Option.isSome_some]
-      cases c
-      · exact ⟨⟨hc, Or.inr ⟨rfl, hL⟩⟩, Or.inl rfl⟩
-      · exact ⟨⟨hc, Or.inl ⟨hpar0, hpairs, hlog, hfr, tcons ok rfl,
-            fun hl' => absurd hL (by simp [show latch' = none from hl'])⟩⟩, Or.inl rfl⟩
-    · refine ⟨⟨hc, Or.inl ⟨hpar0, hpairs, hlog, hfr, tcons ok rfl, hlatKeep ok ?_⟩⟩, Or.inl rfl⟩
-      intro hok hpk hhk hln
-      by_contra hnq
-      exact htrig (by simp [hln, hpk, hhk, hok, hnq])
-
 private theorem attestJoint_inv (S : WordSignatureScheme) (H : List Bool → List Bool → List Bool)
     {κ : ℕ} {keys : AttestKeys} (hkeys : keys ∈ (attestKeyGen S κ).eval.support) (c : Bool)
     (q : AttestResQ) (ω : AttestJoint) (hω : AttestJInv S H keys c ω) :
@@ -626,43 +531,80 @@ private theorem attestJoint_inv (S : WordSignatureScheme) (H : List Bool → Lis
   by_cases hbad : c = false ∧ ω.latch.isSome
   · exact ⟨⟨hmc.trans hc, Or.inr ⟨hbad.1, hml hbad.2⟩⟩, Or.inr ⟨hbad.1, hml hbad.2⟩⟩
   have hgood : AttestGood S H keys ω := hω.resolve_right hbad
-  rcases q with _ | _ | _ | stmt | req <;>
-    simp only [attestJoint] at hx <;>
-    supp_cases hx
+  rcases q with _ | _ | _ | stmt | req <;> supp_cases hx [attestJoint]
   · exact ⟨⟨hc, Or.inl hgood⟩, Or.inl hgood.params.symm⟩
-  · exact attestJoint_inv_register S H hc hbad hgood
+  · have ha : ω.led.acceptsParams keys.pk keys.hk = !ω.reg := by
+      cases hreg : ω.reg <;> simp only [AttestState.acceptsParams, hgood.params, hreg,
+        Bool.false_eq_true, ↓reduceIte, Option.isNone_none, Option.isNone_some, Bool.false_and,
+        Bool.true_and, Bool.not_false, Bool.not_true]
+      cases hct : c <;> simp only [hc, hct, Bool.true_or, Bool.false_or, Bool.not_eq_true']
+      refine Bool.eq_false_iff.mpr fun hacc => ?_
+      obtain ⟨st, sg, hmem⟩ := hasAcceptedParams_iff.mp hacc
+      exact List.not_mem_nil (hgood.fresh hreg ▸ hgood.latched
+        (Option.not_isSome_iff_eq_none.mp fun hl => hbad ⟨hct, hl⟩) st sg hmem)
+    refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp [ha])⟩
+    cases hreg : ω.reg <;> simp only [ha, hreg, Bool.not_false, Bool.not_true,
+      Bool.false_eq_true, ↓reduceIte] <;>
+      exact ⟨by simp [hgood.params, hreg], hgood.pairs, hgood.logged, by simp, hgood.table,
+        hgood.latched⟩
   · exact ⟨⟨hc, Or.inl hgood⟩, Or.inl rfl⟩
   · rename_i sig hsig
-    cases hreg : ω.reg
-    · have hnone : ω.led.params = none := by simpa [hreg] using hgood.params
-      have hacc : ω.led.acceptsQuote stmt sig = false := by
-        simp [AttestState.acceptsQuote, hnone]
-      refine ⟨⟨by simp [hacc, hc], Or.inl ?_⟩, Or.inl (by simp [hacc])⟩
-      have hωeq : ({ ω with reg := false } : AttestJoint) = ω := by
-        rcases ω with ⟨⟨reg, q, l⟩, led⟩
-        dsimp only at hreg
-        subst hreg
-        rfl
-      simpa only [hacc, Bool.false_eq_true, ↓reduceIte, hωeq] using hgood
-    · have hsome : ω.led.params = some (keys.pk, keys.hk) := by simpa [hreg] using hgood.params
-      have hver : attestVerify S H keys.hk keys.pk stmt sig = true :=
-        attestVerify_attestSign S H hkeys stmt hsig
-      have hacc : ω.led.acceptsQuote stmt sig = true :=
-        AttestState.acceptsQuote_iff.2 ⟨keys.pk, keys.hk, hsome, fun hfl =>
-          absurd ((hgood.table false _ (mem_of_lookupAttestVerify hfl)).trans hver)
-            Bool.false_ne_true⟩
-      refine ⟨⟨by simp [hacc, hc], Or.inl ?_⟩, Or.inl (by simp [hacc])⟩
-      simp only [hacc, ↓reduceIte]
-      refine ⟨hsome, fun st sg hm => ?_, fun st hm => ?_, (fun h => by cases h), hgood.table,
-        fun hl st sg hm => List.mem_cons_of_mem _ (hgood.latched hl st sg hm)⟩
-      · rcases List.mem_cons.mp hm with he | hold
-        · exact (Prod.mk.inj he).1 ▸ (Prod.mk.inj he).2 ▸ hver
-        · exact hgood.pairs st sg hold
-      · rcases List.mem_cons.mp hm with rfl | hold
-        · exact hasQuotedStmt_iff.2 ⟨sig, List.mem_cons_self ..⟩
-        · obtain ⟨sg, hsg'⟩ := hasQuotedStmt_iff.1 (hgood.logged st hold)
-          exact hasQuotedStmt_iff.2 ⟨sg, List.mem_cons_of_mem _ hsg'⟩
-  · exact attestJoint_inv_verify S H hc hbad hgood req
+    have hver : attestVerify S H keys.hk keys.pk stmt sig = true :=
+      attestVerify_attestSign S H hkeys stmt hsig
+    have hacc : ω.led.acceptsQuote stmt sig = ω.reg := by
+      cases hreg : ω.reg <;> simp only [AttestState.acceptsQuote, hgood.params, hreg,
+        Bool.false_eq_true, ↓reduceIte]
+      exact bne_iff_ne.mpr fun hl =>
+        by grind [hgood.table _ _ (mem_of_lookupAttestVerify hl)]
+    refine ⟨⟨hmc.trans hc, Or.inl ?_⟩, Or.inl (by simp [hacc])⟩
+    cases hreg : ω.reg <;> simp only [hacc, hreg, Bool.false_eq_true, ↓reduceIte]
+    · exact ⟨by simp [hgood.params, hreg], hgood.pairs, hgood.logged, fun _ => hgood.fresh hreg,
+        hgood.table, hgood.latched⟩
+    · exact ⟨by simp [hgood.params, hreg],
+        fun st sg h => (List.mem_cons.mp h).elim (by grind) (hgood.pairs st sg),
+        fun st h => by
+          simpa [hasQuotedStmt] using (List.mem_cons.mp h).imp Eq.symm (hgood.logged st),
+        by simp, hgood.table,
+        fun hl st sg h => List.mem_cons_of_mem _ (hgood.latched hl st sg h)⟩
+  · let ok := attestVerify S H req.hk req.pk req.stmt req.quote
+    set L := if ω.latch.isNone && req.pk == keys.pk && req.hk == keys.hk && ok &&
+      !ω.quoted.contains req.stmt then some (req.stmt, req.quote) else ω.latch
+    have hL0 : L = none → ω.latch = none ∧
+        (req.pk = keys.pk → req.hk = keys.hk → ok = true → req.stmt ∈ ω.quoted) := fun hLn => by
+      dsimp only [L] at hLn
+      split_ifs at hLn with hcond
+      exact ⟨hLn, fun hpk hhk hv => by_contra fun hnm =>
+        hcond (by simp [hLn, hpk, hhk, hv, hnm])⟩
+    have hpar (hp : ω.led.params = some (req.pk, req.hk)) :
+        req.pk = keys.pk ∧ req.hk = keys.hk := by
+      have h' := hgood.params.symm.trans hp
+      cases hreg : ω.reg <;> simp_all
+    have hT0 (a : Bool) (T) (ha : ok = a)
+        (hT : ∀ b r, (b, r) ∈ T → b = attestVerify S H r.hk r.pk r.stmt r.quote)
+        (hl : L = none → ∀ st sg,
+          (true, { pk := keys.pk, hk := keys.hk, stmt := st, quote := sg }) ∈ T → st ∈ ω.quoted) :
+        AttestJInv S H keys c { ω with led := { ω.led with verifyTable := T }, latch := L } ∧
+          (ok = a ∨ (c = false ∧ L.isSome)) :=
+      ⟨⟨hc, Or.inl ⟨hgood.params, hgood.pairs, hgood.logged, hgood.fresh, hT, hl⟩⟩, Or.inl ha⟩
+    have hcons (a : Bool) (ha : ok = a) : ∀ b r, (b, r) ∈ (a, req) :: ω.led.verifyTable →
+        b = attestVerify S H r.hk r.pk r.stmt r.quote := fun b r h =>
+      (List.mem_cons.mp h).elim (by grind) (hgood.table b r)
+    rcases ω.led.verdict_spec req ok with
+      ⟨h1, h2, e⟩ | ⟨h1, h2, h3, e⟩ | ⟨-, -, ⟨r, h1, e⟩ | ⟨-, e⟩⟩ <;> rw [e]
+    · exact hT0 true _ (by grind [hpar h1, hgood.pairs _ _ h2]) hgood.table
+        fun hLn => hgood.latched (hL0 hLn).1
+    · cases hv : ok
+      · exact hT0 false _ hv (hcons false hv) fun hLn st sg h =>
+          (List.mem_cons.mp h).elim (by grind) (hgood.latched (hL0 hLn).1 st sg)
+      · refine ⟨⟨hc, Or.inr ⟨hc.symm.trans h2, ?_⟩⟩, Or.inr ⟨hc.symm.trans h2, ?_⟩⟩ <;>
+          exact Option.isSome_iff_ne_none.mpr fun hLn =>
+            Exists.elim (hasQuotedStmt_iff.mp
+              (hgood.logged _ ((hL0 hLn).2 (hpar h1).1 (hpar h1).2 hv))) h3
+    · exact hT0 r _ (hgood.table _ _ (mem_of_lookupAttestVerify h1)).symm hgood.table
+        fun hLn => hgood.latched (hL0 hLn).1
+    · exact hT0 _ _ rfl (hcons _ rfl) fun hLn st sg h =>
+        (List.mem_cons.mp h).elim (fun he => by grind [(hL0 hLn).2])
+          (hgood.latched (hL0 hLn).1 st sg)
 
 /-! ### Corrupted-platform (`0 ∈ C`) exact UC equivalence -/
 
@@ -957,7 +899,7 @@ theorem eval_exec_fplatQuote_honest_complete (S : WordSignatureScheme)
 
 /-! ### Checked state-rollback attack witness (`adv = 1` vs `adv = 0`) -/
 
-/-- Finite operation set for the sealed-storage rollback oracle. -/
+/-- Finite operation set for the idealized plaintext storage rollback oracle. -/
 inductive StorageOp : Type
   | install
   | sealState
@@ -967,8 +909,8 @@ inductive StorageOp : Type
 instance : FinEnum StorageOp :=
   FinEnum.ofList [.install, .sealState, .unsealState] (by rintro (_ | _ | _) <;> decide)
 
-/-- Stateful sealed-storage oracle exposing party `0`'s `install`, `sealState`, and `unsealState`
-transitions of `fplatQuoteOnInputWith checkEpoch`. -/
+/-- Stateful idealized plaintext storage oracle exposing party `0`'s `install`, `sealState`, and
+`unsealState` ledger transitions of `fplatQuoteOnInputWith checkEpoch`. -/
 def storageOracle (checkEpoch : Bool) (req : StorageOp × List Bool) :
     StateT AttestState ProbComp (List Bool) := fun s =>
   let inp : AttestInput := match req.1 with
@@ -989,16 +931,16 @@ def storageOracle (checkEpoch : Bool) (req : StorageOp × List Bool) :
     | _ => []
   pure (reply, s')
 
-/-- Adaptive sealed-storage rollback adversary outputting a candidate `(eid, blob)`. -/
+/-- Adaptive idealized plaintext storage rollback adversary outputting a candidate `(eid, blob)`. -/
 abbrev RollbackAdversary :=
   ℕ → List Bool → FunctionOracleComp StorageOp (List Bool × SealedBlob)
 
 /-- Encoding of the rollback adversary output `(eid, blob)`. -/
 abbrev encRollbackOutput : (List Bool × SealedBlob) ↪ List Bool := encProd encBits encSealedBlob
 
-/-- Sealed-storage state-rollback experiment (`checkEpoch = true` for `fplatQuote`, `false` for
-`fplatQuoteNoCounter`): wins iff `unsealState eid blob` accepts a payload strictly different from
-the enclave's current sealed payload. -/
+/-- Idealized plaintext storage state-rollback experiment (`checkEpoch = true` for `fplatQuote`,
+`false` for `fplatQuoteNoCounter`): wins iff `unsealState eid blob` accepts a ledger entry whose
+payload differs from the enclave's current stored payload. -/
 def rollbackGame (checkEpoch : Bool) (adversary : RollbackAdversary) (n : ℕ) :
     ProbComp Bool := do
   let ((eid, blob), finalState) ←
@@ -1060,8 +1002,8 @@ theorem eval_rollbackGame_noCounter (n : ℕ) :
     Bool.or_true, Bool.and_self, ↓reduceIte]
   rfl
 
-/-- Non-monotonic sealed storage (`fplatQuoteNoCounter`) is NOT rollback-secure against oracle-PPT
-adversaries (achieving advantage `1`). -/
+/-- The non-monotonic idealized plaintext storage ledger (`fplatQuoteNoCounter`) is not
+rollback-secure against oracle-PPT adversaries (achieving advantage `1`). -/
 theorem not_rollbackSecure_noCounter :
     ¬ Game.Indistinguishable
         (fun A n => ProbComp.eval (rollbackGame false A n))
