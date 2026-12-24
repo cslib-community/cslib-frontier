@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import Cslib.Computability.Machines.Turing.MultiTape.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible.Basic
 public import Mathlib.Data.Fintype.Option
 public import Mathlib.Data.Fintype.Prod
@@ -304,6 +303,21 @@ def SymCfg.init (q₀ : State) (input : List Symbol) : SymCfg k Symbol State inp
   workTapes _ _ := none
   workTapePos _ := 0
 
+/-- Universal head-movement `MultiTapeNTM` on blank tapes, sharing pinned CSLib's
+`MultiTapeNTM.RunPath` head-position accounting with peeking machines. -/
+def headMoveNTM (k : ℕ) : MultiTapeNTM k Unit Unit where
+  q₀ := ()
+  Tr _ _ _ _ := True
+
+/-- Project a peeking configuration to its work-tape head positions on `headMoveNTM k`. -/
+def SymCfg.toHeadCfg {input : List Symbol} (c : SymCfg k Symbol State input) :
+    Cfg k Unit Unit [] where
+  state := some ()
+  inputPos := 0
+  workTapes _ _ := none
+  workTapePos := c.workTapePos
+  output := []
+
 /-- Single-step configuration relation induced by a peeking transition `t`. -/
 def SymTransition.Step (t : SymTransition k Symbol State) {input : List Symbol}
     (c₁ c₂ : SymCfg k Symbol State input) : Prop :=
@@ -385,38 +399,29 @@ theorem ComputationPath.reachable_at (p : M.ComputationPath input)
   | zero => exact (show p.toRunPath ⟨0, hm⟩ = _ from p.head_eq) ▸ .refl
   | succ m ih => exact (ih (by omega)).tail (p.toRunPath.step ⟨m, by omega⟩)
 
-/-- Universal head-movement `MultiTapeNTM` on blank tapes, sharing pinned CSLib's
-`MultiTapeNTM.RunPath` head-position accounting with peeking machines. -/
-def headMoveNTM (k : ℕ) : MultiTapeNTM k Unit Unit where
-  q₀ := ()
-  Tr _ _ _ _ := True
-
-/-- Project a peeking configuration to its work-tape head positions on `headMoveNTM k`. -/
-def SymCfg.toHeadCfg (c : SymCfg k Symbol State input) : Cfg k Unit Unit [] where
-  state := some ()
-  inputPos := 0
-  workTapes _ _ := none
-  workTapePos := c.workTapePos
-  output := []
+/-- Projecting a peeking step preserves work-tape head moves in `headMoveNTM k`. -/
+theorem step_toHeadCfg {c₁ c₂ : SymCfg k Symbol State input} (h : M.Step c₁ c₂) :
+    (headMoveNTM k).Step c₁.toHeadCfg c₂.toHeadCfg := by
+  obtain ⟨t, _, _, _, _, hwk⟩ := h
+  refine ⟨{ inputTape := 0
+            workTapes := fun i => (none, match t.workMove i with
+              | .stay _ _ => 0 | .right _ _ _ _ => 1 | .left _ _ _ _ => -1)
+            output := none
+            state := some () }, trivial,
+    Cfg.ext rfl (by simp [Action.apply_inputPos, SymCfg.toHeadCfg])
+      (funext fun i => funext fun z => by simp [Action.apply_workTapes, SymCfg.toHeadCfg])
+      (funext fun i => ?_) rfl⟩
+  have hi := hwk i
+  simp only [Action.apply_workTapePos, SymCfg.toHeadCfg]
+  cases hm : t.workMove i <;> rw [hm] at hi <;> simp only [WorkMove.Applies] at hi <;>
+    first | (change _ = _ + (0 : ℤ); omega) | (change _ = _ + (1 : ℤ); omega) |
+      (change _ = _ + (-1 : ℤ); omega)
 
 /-- Step-relation homomorphism projecting peeking steps to `headMoveNTM k` head moves. -/
 def stepToHeadHom (M : PeekingMultiTapeNTM k Symbol State) (input : List Symbol) :
     (M.stepRel input).Hom ((headMoveNTM k).stepRel []) where
   toFun := SymCfg.toHeadCfg
-  map_rel' := fun {c₁ c₂} ⟨t, _, _, _, _, hwk⟩ => by
-    refine ⟨{ inputTape := 0
-              workTapes := fun i => (none, match t.workMove i with
-                | .stay _ _ => 0 | .right _ _ _ _ => 1 | .left _ _ _ _ => -1)
-              output := none
-              state := some () }, trivial,
-      Cfg.ext rfl (by simp [Action.apply_inputPos, SymCfg.toHeadCfg])
-        (funext fun i => funext fun z => by simp [Action.apply_workTapes, SymCfg.toHeadCfg])
-        (funext fun i => ?_) rfl⟩
-    have hi := hwk i
-    simp only [Action.apply_workTapePos, SymCfg.toHeadCfg]
-    cases hm : t.workMove i <;> rw [hm] at hi <;> simp only [WorkMove.Applies] at hi <;>
-      first | (change _ = _ + (0 : ℤ); omega) | (change _ = _ + (1 : ℤ); omega) |
-        (change _ = _ + (-1 : ℤ); omega)
+  map_rel' h := step_toHeadCfg h
 
 namespace RunPath
 
