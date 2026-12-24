@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.LinearAlgebra.Matrix.Rank
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-public import Mathlib.Analysis.SpecialFunctions.Sqrt
+public import Mathlib.Analysis.Real.Sqrt
 
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.TwoErrorMinor
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
@@ -277,5 +277,13 @@ private example {Z G : Matrix (Fin 2) (Fin 2) ℤ} {R : ℕ}
     (by simpa using hY) le_rfl one_pos (by simp) hR
   norm_num at h
   exact_mod_cast h
+
+/-- The hypotheses of the previous example are met by `Z = 1`, `G = 0` and `R = 2`. -/
+private example : ((1 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℝ)) +
+    (2 : ℝ) • (0 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℝ) = 1 ∧
+    ((1 : Matrix (Fin 2) (Fin 2) ℤ).map (Int.cast : ℤ → ℝ)).rank ≤ 2 := by
+  constructor
+  · simp
+  · simp [_root_.Matrix.rank_one]
 
 end Cslib.ForMathlib.Matrix
