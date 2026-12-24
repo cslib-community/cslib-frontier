@@ -15,11 +15,13 @@ import CslibFrontier.Tactic.PolyTime
 Checks for `CslibFrontier/Crypto/Computational/SecondPreimageResistant/Relations.lean` as a
 `module` client with ordinary imports:
 
-* Concrete evaluations of `ignoreHeadBit`, `flipHeadBit`, and `plantEasyBranch`.
+* Concrete evaluations of `ignoreHeadBit`, `flipHeadBit`, and `plantEasyBranch`, plus
+  boundary-length checks (`k = 0, 1, 2`) and a cross-length-collision witness for non-constant `k`.
 * The Section 8.11.1 separation (`not_secondPreimageResistant_ignoreHeadBit_id` and hypothesis-form
-  `OneWayOn.ignoreHeadBit`) and the bit-string Exercise 8.23(c) separation
-  (`secondPreimageResistant_plantEasyBranch_id`, `not_oneWayOn_plantEasyBranch_id`, and the
-  compressing instance `exercise8_23c_compressing`).
+  `OneWayOn.ignoreHeadBit`) and the bit-string Exercise 8.23(c) separations for constant `k`
+  (`secondPreimageResistant_plantEasyBranch_id`, `not_oneWayOn_plantEasyBranch_id`,
+  `exercise8_23c_compressing`) and growing schedules `plantEasyBranchAt`
+  (`exercise8_23c_polyBounded` and `Concrete.lean` witnesses).
 * Necessity of the super-polynomial compression premise in
   `SecondPreimageResistantOn.oneWayOn_of_outputLength`: `id` is `SecondPreimageResistant` and
   length-preserving (`outLen n = n`), yet not one-way on `{0,1}ⁿ` because `2 ^ n / 2 ^ n = 1` is
@@ -247,7 +249,7 @@ private theorem polynomiallyBounded_two_pow_logBranchWidth :
   exact Nat.pow_log_le_self 2 (Nat.succ_ne_zero n)
 
 /-- **Exercise 8.23(c), growing polynomially bounded compression witness**: with
-`k n = Nat.log 2 (n + 1) + 1`, `plantEasyBranchAt k H` compresses `n`-bit inputs to
+`k n = Nat.log 2 (n + 1) + 1`, `plantEasyBranchAt k H` compresses `n`-bit inputs (`n ≥ 2`) to
 `(n - Nat.log 2 (n + 1))`-bit digests (growing poly-bounded ratio `s n = 2 ^ Nat.log 2 (n + 1)`
 with `2 ≤ s n ≤ n + 1` and `s n > (n + 1) / 2` for `n ≥ 1`), preserves `SecondPreimageResistantOn`
 on Definition 8.6's fixed-length domain `{0,1}ⁿ`, and fails `OneWayOn` on `{0,1}ⁿ`. -/
@@ -264,7 +266,6 @@ theorem exercise8_23c_polyBounded {H : List Bool → List Bool}
     hH.plantEasyBranchAt computableInPolyTime_logBranchWidth
       (Filter.Eventually.of_forall fun _ _ hv => by rw [of_decide_eq_true hv]),
     not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded computableInPolyTime_logBranchWidth H
-      (Filter.eventually_ge_atTop 2 |>.mono fun _ => logBranchWidth_le_self)
       polynomiallyBounded_two_pow_logBranchWidth
       (Filter.Eventually.of_forall fun _ _ => decide_eq_true)⟩
   have hle := logBranchWidth_le_self hw
@@ -286,7 +287,6 @@ example :
       fun _ _ _ _ _ h => h).plantEasyBranchAt computableInPolyTime_logBranchWidth
       (Filter.Eventually.of_forall fun _ _ hv => by rw [of_decide_eq_true hv]),
     not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded computableInPolyTime_logBranchWidth id
-      (Filter.eventually_ge_atTop 2 |>.mono fun _ => logBranchWidth_le_self)
       polynomiallyBounded_two_pow_logBranchWidth
       (Filter.Eventually.of_forall fun _ _ => decide_eq_true),
     ⟨by decide, rfl⟩⟩

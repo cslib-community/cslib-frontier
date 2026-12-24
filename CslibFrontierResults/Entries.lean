@@ -8847,12 +8847,12 @@ register_result "second-preimage-resistant-not-one-way" where
     fixed-length domain valid n w = decide (w.length = n), or for any valid when k is constant \
     via SecondPreimageResistantOn.plantEasyBranch), then SecondPreimageResistantOn H′ valid. \
     not_oneWayOn_plantEasyBranchAt and not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded: for \
-    every H, when k n ≤ n eventually and (1/2)^(k n) is non-negligible (in particular whenever \
-    2^(k n) is polynomially bounded, or for any constant k via not_oneWayOn_plantEasyBranch), H′ \
-    is not OneWayOn H′ valid for any valid that eventually contains every n-bit word; \
-    plantEasyBranchAtInverter k, certified strict PPT (isPPT_plantEasyBranchAtInverter), answers \
-    with k n false bits followed by the tail of its challenge and inverts with probability at \
-    least (1/2)^(k n) at every length n ≥ k n. At valid n w = decide (w.length = n) both notions \
+    every H, when (1/2)^(k n) is non-negligible (in particular whenever 2^(k n) is polynomially \
+    bounded, or for any constant k via not_oneWayOn_plantEasyBranch), H′ is not OneWayOn H′ valid \
+    for any valid that eventually contains every n-bit word; plantEasyBranchAtInverter k, \
+    certified strict PPT (isPPT_plantEasyBranchAtInverter), answers with k n false bits followed \
+    by the tail of its challenge and inverts with probability at least (1/2)^(k n) at every \
+    length n ≥ k n. At valid n w = decide (w.length = n) both notions \
     are Definition 8.6 (Section 8.11.1, p. 336) on M = {0,1}^n, with uniform n-bit challenges and \
     uniform strict PPT adversaries given n in unary. The exercise takes M := T × {1, …, 2s} and \
     T′ := T × {0,1}: for k n ≥ 1 and n ≥ k n, when H maps n-bit inputs to (n − k n)-bit digests, \

@@ -23,7 +23,7 @@ import CslibFrontier.Tactic.RealizePPT
 # Concrete security bounds, finite-control transfers, and separations for second-preimage resistance
 
 Provides explicit finite-control (`ControlProfile`) security transfers with asymptotic recovery,
-Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witnesses, and Exercise
+Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ⁽ⁿ⁾` break/sharpness witnesses, and Exercise
 8.23(a) exhaustive compression search over
 `CslibFrontier.Crypto.Computational.SecondPreimageResistant`,
 `SecondPreimageResistant.Relations`, and `SecondPreimageResistant.XorTarget`.
@@ -36,12 +36,12 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
   `xorTargetControlProfile`) bounding work-tape count, control-state cardinality, and halting steps
   for `inverterToSecondPreimage`, `ignoreHeadBitInverter`, `secondPreimageToCollisionFinder`
   (uniformly across `r < 3`), and `xorTargetToSecondPreimage`.
-* **Baselines and negated refutations (`< 1` and `< 2⁻ᵏ` regimes):** Section 3 establishes
-  unconditional `0`-error injective SPR, Exercise 8.23(c) (`plantEasyBranch`) SPR preservation,
-  sharp `< 1` boundaries for non-compressing `id` (`outLen n = n`), `keyDigest` at `N < 3`,
-  `ignoreHeadBit`, Exercise 8.23(c) (`plantEasyBranch`, `< 2⁻ᵏ`), Exercise 8.23(a) exhaustive
-  compression search (`< 1 - 2 ^ d / 2 ^ n`), and Theorem 8.12 (`xorTargetHash`) domain/validity
-  boundaries.
+* **Baselines and negated refutations (`< 1` and `< 2⁻ᵏ⁽ⁿ⁾` regimes):** Section 3 establishes
+  unconditional `0`-error injective SPR, Exercise 8.23(c) (`plantEasyBranchAt` / `plantEasyBranch`)
+  SPR preservation, sharp `< 1` boundaries for non-compressing `id` (`outLen n = n`), `keyDigest`
+  at `N < 3`, `ignoreHeadBit`, Exercise 8.23(c) (`plantEasyBranchAt` / `plantEasyBranch`,
+  `< 2⁻ᵏ⁽ⁿ⁾`), Exercise 8.23(a) exhaustive compression search (`< 1 - 2 ^ d / 2 ^ n`), and
+  Theorem 8.12 (`xorTargetHash`) domain/validity boundaries.
 
 ## Main definitions
 
@@ -79,7 +79,7 @@ Exercise 8.23(c) SPR preservation, `< 1` and `< 2⁻ᵏ` break/sharpness witness
   `Cslib.Crypto.not_succWithin_secondPreimageGameOn_bruteForce_of_lt`,
   `Cslib.Crypto.not_succWithin_targetCollisionGame_xorTargetHash_unrestricted`,
   `Cslib.Crypto.not_succWithin_targetCollisionGame_xorTargetHash_constNil`: concrete `< 1` and
-  `< 2⁻ᵏ` refutations and sharpness witnesses.
+  `< 2⁻ᵏ⁽ⁿ⁾` refutations and sharpness witnesses.
 
 ## References
 
