@@ -73,8 +73,9 @@ canonical `Cslib.Crypto.ddhRealExperiment` / `ddhRandomExperiment` / `ddhAdvanta
      RFC 7664 §3.3 sampling (`passiveCommitRfcLaw`, for `5 ≤ q`) lies within `12 / q`
      (`closeTo_passiveCommitRfcLaw_passiveCommitFullLaw`).
   3. The `IsPPTOn` certificates are fixed-parameter at fixed `(q, sampleWidth, bKck, bPmk, bConfirm,
-     w)`; family-uniform lifting to `PrimeOrderGroupFamily.DDH`, full active online-dictionary
-     modeling of RFC 7664 §4, and SAE-PK / client-privacy reductions remain tracked in `#18402`.
+     w)`; family-uniform lifting to `PrimeOrderGroupFamily.DDH` and full active online-dictionary
+     modeling of RFC 7664 §4 remain tracked in `#18402` (SAE-PK evil-twin / offline recovery and
+     passive client-privacy reductions live in `SAEPKSecurity.lean` and `Privacy.lean`).
 
 ## Main definitions
 
@@ -92,8 +93,10 @@ canonical `Cslib.Crypto.ddhRealExperiment` / `ddhRandomExperiment` / `ddhAdvanta
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saePassiveTranscriptIdealGame`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeOfflineDictRecoveryGame`: passive transcript simulation
   and offline dictionary recovery games.
-* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeConfirmForgeGame`: handshake-free adaptive 1-tag ROM-MAC
-  confirm-tag forgery experiment under an uncompromised uniform `KCK`.
+* `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeConfirmForgeGame`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.saeConfirmRelayForgeGame`: handshake-free adaptive 1-tag
+  ROM-MAC confirm-tag forgery experiment and `saeVerifyConfirm` relay-forgery experiment under an
+  uncompromised uniform `KCK`.
 
 ## Main results
 
@@ -1170,27 +1173,55 @@ theorem sae_confirm_forge_of_uniform_kck_le (inOwn : List Bool) (hbConf : bConfi
         · simp [hne])
       (F (BitString.ofList bConfirm rawOwn)) (hQ _)
 
-private theorem sae_confirm_forge_verify_of_ne_le {q bPmk bKek : ℕ}
+/-- Uniform-`KCK` relay confirm-forgery game for `saeVerifyConfirm`: the adversary observes a
+single RO confirm tag computed on `ctx₂`'s confirm input (`ctx₂`, `msg₂`, `msg₁`) and attempts to
+produce a tag accepted by `saeVerifyConfirm` for `ctx₁`, where `confirmMac` reads directly from
+the post-query lazy RO cache. -/
+noncomputable def saeConfirmRelayForgeGame {q : ℕ} {G : Type*} [AddCommGroup G]
+    [Module (ZMod q) G] (p : DragonflyParams q G) (variant : SAEVariant)
+    (ctx₁ ctx₂ : SAESessionCtx) (sc : ℕ) (msg₁ msg₂ : CommitMsg q G)
+    (F : BitString bConfirm → FunctionOracleComp Unit (BitString bConfirm)) : Game :=
+  (BitString.uniformList w).bind fun rawOwn =>
+  (PMF.uniformOfFintype (BitString bKck)).bind fun kck =>
+  (ProbOracleComp.runWith (roDistHandler w) (F (BitString.ofList bConfirm rawOwn))
+    [(saeConfirmQueryKey kck
+      (bytesToBitsBE (saeConfirmInput p variant ctx₂ sc msg₂ msg₁)), rawOwn)]).bind
+    fun (tag, cache) =>
+  (roDistHandler w ((), saeConfirmQueryKey kck
+    (bytesToBitsBE (saeConfirmInput p variant ctx₁.peerCtx sc msg₂ msg₁))) cache).map
+    fun (_, cache') =>
+      let ks : SAEKeySchedule bKck 0 0 bConfirm :=
+        { kdfSAE := fun _ _ => (fun _ => false, fun _ => false)
+          kdfSAEPK := fun _ _ => (fun _ => false, fun _ => false, fun _ => false)
+          confirmMac := fun k inp =>
+            BitString.ofList bConfirm
+              ((cache'.lookup (saeConfirmQueryKey k (bytesToBitsBE inp))).getD []) }
+      saeVerifyConfirm p ks variant ctx₁ kck sc msg₁ msg₂ tag
+
+private theorem roDistHandler_map_lookup (w : ℕ) (key : List Bool)
+    (cache : List (List Bool × List Bool)) {α : Type*}
+    (f : List Bool × List (List Bool × List Bool) → α) (g : List Bool → α)
+    (hfg : ∀ raw c, c.lookup key = some raw → f (raw, c) = g raw) :
+    (roDistHandler w ((), key) cache).map f =
+      (roDistHandler w ((), key) cache).map fun p => g p.1 := by
+  dsimp only [roDistHandler]
+  cases hlk : cache.lookup key with
+  | some v => simp [Cslib.memoize_of_some _ _ _ v hlk, hfg v cache hlk]
+  | none =>
+    simp only [Cslib.memoize_of_none _ _ _ hlk, pmf_norm, PMF.map, Function.comp_def]
+    exact congrArg _ (funext fun v => congrArg PMF.pure (hfg v ((key, v) :: cache) (by simp)))
+
+private theorem sae_confirm_forge_verify_of_ne_le {q : ℕ}
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
-    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
-    (variant : SAEVariant) (ctx₁ ctx₂ : SAESessionCtx) (sc : ℕ) (msg₁ msg₂ : CommitMsg q G)
+    (p : DragonflyParams q G) (variant : SAEVariant) (ctx₁ ctx₂ : SAESessionCtx) (sc : ℕ)
+    (msg₁ msg₂ : CommitMsg q G)
     (hne : saeConfirmInput p variant ctx₂ sc msg₂ msg₁ ≠
       saeConfirmInput p variant ctx₁.peerCtx sc msg₂ msg₁)
     (hbConf : bConfirm ≤ w)
     (F : BitString bConfirm → FunctionOracleComp Unit (BitString bConfirm))
     {qMax : ℕ} (hQ : ∀ c, (F c).IsQueryBounded qMax) :
     Game.succProbability
-      ((BitString.uniformList w).bind fun rawOwn =>
-       (PMF.uniformOfFintype (BitString bKck)).bind fun kck =>
-       (ProbOracleComp.runWith (roDistHandler w) (F (BitString.ofList bConfirm rawOwn))
-         [(saeConfirmQueryKey kck
-           (bytesToBitsBE (saeConfirmInput p variant ctx₂ sc msg₂ msg₁)), rawOwn)]).bind
-         fun (tag, cache) =>
-       (roDistHandler w ((), saeConfirmQueryKey kck
-         (bytesToBitsBE (saeConfirmInput p variant ctx₁.peerCtx sc msg₂ msg₁))) cache).map
-         fun (rawPeer, _) =>
-           saeVerifyConfirm p { ks with confirmMac := fun _ _ => BitString.ofList bConfirm rawPeer }
-             variant ctx₁ kck sc msg₁ msg₂ tag) ≤
+        (saeConfirmRelayForgeGame (bKck := bKck) (w := w) p variant ctx₁ ctx₂ sc msg₁ msg₂ F) ≤
       (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) + (2 ^ bConfirm : ℝ≥0)⁻¹ := by
   let inOwn := bytesToBitsBE (saeConfirmInput p variant ctx₂ sc msg₂ msg₁)
   let inPeer := bytesToBitsBE (saeConfirmInput p variant ctx₁.peerCtx sc msg₂ msg₁)
@@ -1199,21 +1230,18 @@ private theorem sae_confirm_forge_verify_of_ne_le {q bPmk bKek : ℕ}
     fun c => F c >>= fun tag => pure (inPeer, tag)
   have hQ' : ∀ c, (F' c).IsQueryBounded qMax := fun c => by
     simpa only [F', add_zero] using (hQ c).bind fun tag => .pure (inPeer, tag) 0
-  have heq :
-      ((BitString.uniformList w).bind fun rawOwn =>
-       (PMF.uniformOfFintype (BitString bKck)).bind fun kck =>
-       (ProbOracleComp.runWith (roDistHandler w) (F (BitString.ofList bConfirm rawOwn))
-         [(saeConfirmQueryKey kck inOwn, rawOwn)]).bind fun (tag, cache) =>
-       (roDistHandler w ((), saeConfirmQueryKey kck inPeer) cache).map fun (rawPeer, _) =>
-         saeVerifyConfirm p { ks with confirmMac := fun _ _ => BitString.ofList bConfirm rawPeer }
-           variant ctx₁ kck sc msg₁ msg₂ tag) =
+  have heq : saeConfirmRelayForgeGame (bKck := bKck) (w := w) p variant ctx₁ ctx₂ sc msg₁ msg₂ F =
       saeConfirmForgeGame (bKck := bKck) (w := w) inOwn F' := by
-    simp only [saeConfirmForgeGame, F', ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-      saeVerifyConfirm, saeMakeConfirm, pmf_norm, PMF.map, Function.comp_def]
+    simp only [saeConfirmRelayForgeGame, saeConfirmForgeGame, F', ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_pure, pmf_norm]
     refine congrArg _ (funext fun rawOwn => congrArg _ (funext fun kck =>
-      congrArg _ (funext fun ⟨tag, cache⟩ => congrArg _ (funext fun ⟨rawPeer, _⟩ => ?_))))
-    congr 1
-    exact decide_eq_decide.mpr (by simp [hneBits])
+      congrArg _ (funext fun ⟨tag, cache⟩ => ?_)))
+    exact roDistHandler_map_lookup w (saeConfirmQueryKey kck inPeer) cache _
+      (fun rawPeer => decide (inPeer ≠ inOwn ∧ tag = BitString.ofList bConfirm rawPeer))
+      fun raw c hlk => by
+        dsimp only [inPeer] at hlk
+        simp only [saeVerifyConfirm, saeMakeConfirm, hneBits, ne_eq, not_false_eq_true, true_and]
+        exact decide_eq_decide.mpr (by rw [hlk, Option.getD_some])
   rw [heq]
   exact sae_confirm_forge_of_uniform_kck_le inOwn hbConf F' hQ'
 
@@ -1223,28 +1251,17 @@ uniform-`KCK` ROM-MAC step (not full active SAE security; tracked in `#18402`). 
 for `variant ≠ .sae` and same-role sessions `ctx₁, ctx₂` (`ctx₂.role = ctx₁.role`), forging a tag
 accepted by `saeVerifyConfirm` for `ctx₁` after observing `ctx₂`'s confirm tag succeeds with
 probability at most `qMax / 2 ^ bKck + 1 / 2 ^ bConfirm`. -/
-theorem sae_confirm_forge_saev2_sameRole_le {q bPmk bKek : ℕ} [NeZero q]
+theorem sae_confirm_forge_saev2_sameRole_le {q : ℕ} [NeZero q]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
-    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
-    {variant : SAEVariant} (hv : variant ≠ .sae)
+    (p : DragonflyParams q G) {variant : SAEVariant} (hv : variant ≠ .sae)
     (ctx₁ ctx₂ : SAESessionCtx) (hrole : ctx₂.role = ctx₁.role)
     (sc : ℕ) (msg₁ msg₂ : CommitMsg q G) (hbConf : bConfirm ≤ w)
     (F : BitString bConfirm → FunctionOracleComp Unit (BitString bConfirm))
     {qMax : ℕ} (hQ : ∀ c, (F c).IsQueryBounded qMax) :
     Game.succProbability
-      ((BitString.uniformList w).bind fun rawOwn =>
-       (PMF.uniformOfFintype (BitString bKck)).bind fun kck =>
-       (ProbOracleComp.runWith (roDistHandler w) (F (BitString.ofList bConfirm rawOwn))
-         [(saeConfirmQueryKey kck
-           (bytesToBitsBE (saeConfirmInput p variant ctx₂ sc msg₂ msg₁)), rawOwn)]).bind
-         fun (tag, cache) =>
-       (roDistHandler w ((), saeConfirmQueryKey kck
-         (bytesToBitsBE (saeConfirmInput p variant ctx₁.peerCtx sc msg₂ msg₁))) cache).map
-         fun (rawPeer, _) =>
-           saeVerifyConfirm p { ks with confirmMac := fun _ _ => BitString.ofList bConfirm rawPeer }
-             variant ctx₁ kck sc msg₁ msg₂ tag) ≤
+        (saeConfirmRelayForgeGame (bKck := bKck) (w := w) p variant ctx₁ ctx₂ sc msg₁ msg₂ F) ≤
       (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) + (2 ^ bConfirm : ℝ≥0)⁻¹ :=
-  sae_confirm_forge_verify_of_ne_le p ks variant ctx₁ ctx₂ sc msg₁ msg₂
+  sae_confirm_forge_verify_of_ne_le p variant ctx₁ ctx₂ sc msg₁ msg₂
     (saev2_blocks_sameRole_relay p hv ctx₁ ctx₂ hrole sc msg₁ msg₂) hbConf F hQ
 
 /-- **Cross-SSID `SAEv3` Relay Confirm-Forgery Step (Uniform `KCK`):** an intermediate
@@ -1253,27 +1270,16 @@ uniform-`KCK` ROM-MAC step (not full active SAE security; tracked in `#18402`). 
 for distinct SSIDs `ctx₂.ssid ≠ ctx₁.ssid`, forging a tag accepted by `saeVerifyConfirm` for `ctx₁`
 after observing `ctx₂`'s confirm tag succeeds with probability at most
 `qMax / 2 ^ bKck + 1 / 2 ^ bConfirm`. -/
-theorem sae_confirm_forge_saev3_crossSsid_le {q bPmk bKek : ℕ} [NeZero q]
+theorem sae_confirm_forge_saev3_crossSsid_le {q : ℕ} [NeZero q]
     {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
-    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
-    (ctx₁ ctx₂ : SAESessionCtx) (hssid : ctx₂.ssid ≠ ctx₁.ssid)
+    (p : DragonflyParams q G) (ctx₁ ctx₂ : SAESessionCtx) (hssid : ctx₂.ssid ≠ ctx₁.ssid)
     (sc : ℕ) (msg₁ msg₂ : CommitMsg q G) (hbConf : bConfirm ≤ w)
     (F : BitString bConfirm → FunctionOracleComp Unit (BitString bConfirm))
     {qMax : ℕ} (hQ : ∀ c, (F c).IsQueryBounded qMax) :
     Game.succProbability
-      ((BitString.uniformList w).bind fun rawOwn =>
-       (PMF.uniformOfFintype (BitString bKck)).bind fun kck =>
-       (ProbOracleComp.runWith (roDistHandler w) (F (BitString.ofList bConfirm rawOwn))
-         [(saeConfirmQueryKey kck
-           (bytesToBitsBE (saeConfirmInput p .saev3 ctx₂ sc msg₂ msg₁)), rawOwn)]).bind
-         fun (tag, cache) =>
-       (roDistHandler w ((), saeConfirmQueryKey kck
-         (bytesToBitsBE (saeConfirmInput p .saev3 ctx₁.peerCtx sc msg₂ msg₁))) cache).map
-         fun (rawPeer, _) =>
-           saeVerifyConfirm p { ks with confirmMac := fun _ _ => BitString.ofList bConfirm rawPeer }
-             .saev3 ctx₁ kck sc msg₁ msg₂ tag) ≤
+        (saeConfirmRelayForgeGame (bKck := bKck) (w := w) p .saev3 ctx₁ ctx₂ sc msg₁ msg₂ F) ≤
       (qMax : ℝ≥0) / (2 ^ bKck : ℝ≥0) + (2 ^ bConfirm : ℝ≥0)⁻¹ :=
-  sae_confirm_forge_verify_of_ne_le p ks .saev3 ctx₁ ctx₂ sc msg₁ msg₂
+  sae_confirm_forge_verify_of_ne_le p .saev3 ctx₁ ctx₂ sc msg₁ msg₂
     (saev3_blocks_crossSsid_relay p ctx₁ ctx₂ hssid sc msg₁ msg₂) hbConf F hQ
 
 end ConfirmForgeryStep
@@ -1668,33 +1674,11 @@ private example :
       fun c => pure (inOwn, c)
     let FConst : BitString 4 → FunctionOracleComp Unit (BitString 4) := fun _ => pure kck0
     Game.succProbability (saeConfirmForgeGame (bKck := 4) (w := 8) inOwn FReplay) = 0 ∧
-    Game.succProbability
-      ((BitString.uniformList 8).bind fun rawOwn =>
-       (PMF.uniformOfFintype (BitString 4)).bind fun kck =>
-       (ProbOracleComp.runWith (roDistHandler 8) (FConst (BitString.ofList 4 rawOwn))
-         [(saeConfirmQueryKey kck
-           (bytesToBitsBE (saeConfirmInput paramsZ7 .saev2 ctxSta2 1 msgB msgA)), rawOwn)]).bind
-         fun (tag, cache) =>
-       (roDistHandler 8 ((), saeConfirmQueryKey kck
-         (bytesToBitsBE (saeConfirmInput paramsZ7 .saev2 ctxSta.peerCtx 1 msgB msgA))) cache).map
-         fun (rawPeer, _) =>
-           saeVerifyConfirm paramsZ7
-             { testKeySchedule with confirmMac := fun _ _ => BitString.ofList 4 rawPeer }
-             .saev2 ctxSta kck 1 msgA msgB tag) ≤
+    Game.succProbability (saeConfirmRelayForgeGame (bKck := 4) (w := 8) paramsZ7 .saev2
+        ctxSta ctxSta2 1 msgA msgB FConst) ≤
       (0 : ℝ≥0) / (2 ^ 4 : ℝ≥0) + (2 ^ 4 : ℝ≥0)⁻¹ ∧
-    Game.succProbability
-      ((BitString.uniformList 8).bind fun rawOwn =>
-       (PMF.uniformOfFintype (BitString 4)).bind fun kck =>
-       (ProbOracleComp.runWith (roDistHandler 8) (FConst (BitString.ofList 4 rawOwn))
-         [(saeConfirmQueryKey kck
-           (bytesToBitsBE (saeConfirmInput paramsZ7 .saev3 ctxEvil 1 msgB msgA)), rawOwn)]).bind
-         fun (tag, cache) =>
-       (roDistHandler 8 ((), saeConfirmQueryKey kck
-         (bytesToBitsBE (saeConfirmInput paramsZ7 .saev3 ctxSta.peerCtx 1 msgB msgA))) cache).map
-         fun (rawPeer, _) =>
-           saeVerifyConfirm paramsZ7
-             { testKeySchedule with confirmMac := fun _ _ => BitString.ofList 4 rawPeer }
-             .saev3 ctxSta kck 1 msgA msgB tag) ≤
+    Game.succProbability (saeConfirmRelayForgeGame (bKck := 4) (w := 8) paramsZ7 .saev3
+        ctxSta ctxEvil 1 msgA msgB FConst) ≤
       (0 : ℝ≥0) / (2 ^ 4 : ℝ≥0) + (2 ^ 4 : ℝ≥0)⁻¹ := by
   intro msgA msgB ctxSta2 ctxEvil inOwn kck0 FReplay FConst
   have hrep : saeConfirmForgeGame (bKck := 4) (w := 8) inOwn FReplay = PMF.pure false := by
@@ -1702,11 +1686,47 @@ private example :
       Function.comp_def, ne_eq, not_true_eq_false, false_and, decide_false, PMF.bind_const]
   exact ⟨by simp [hrep, Game.succProbability],
     by simpa only [Nat.cast_zero] using
-      sae_confirm_forge_saev2_sameRole_le (w := 8) paramsZ7 testKeySchedule (variant := .saev2)
+      sae_confirm_forge_saev2_sameRole_le (w := 8) paramsZ7 (variant := .saev2)
         (by decide) ctxSta ctxSta2 rfl 1 msgA msgB (by decide) FConst (fun _ => .pure _ 0),
     by simpa only [Nat.cast_zero] using
-      sae_confirm_forge_saev3_crossSsid_le (w := 8) paramsZ7 testKeySchedule ctxSta ctxEvil
+      sae_confirm_forge_saev3_crossSsid_le (w := 8) paramsZ7 ctxSta ctxEvil
         (by decide) 1 msgA msgB (by decide) FConst (fun _ => .pure _ 0)⟩
+
+/-- Negative witness for `saeConfirmRelayForgeGame`: under standard `.sae`, replaying `ctxSta`'s
+confirm tag wins `saeConfirmRelayForgeGame` with exact probability `1`. -/
+private example :
+    let msgA := commit (1 : ZMod 7) secA
+    let msgB := commit (1 : ZMod 7) secB
+    let ctxSta2 : SAESessionCtx := { ctxSta with ownMac := macAp, peerMac := macSta, role := .sta }
+    Game.succProbability (saeConfirmRelayForgeGame (bKck := 4) (bConfirm := 4) (w := 8) paramsZ7
+        .sae ctxSta ctxSta2 1 msgA msgB pure) = 1 := by
+  intro msgA msgB ctxSta2
+  have hrelay : saeConfirmRelayForgeGame (bKck := 4) (bConfirm := 4) (w := 8) paramsZ7 .sae
+      ctxSta ctxSta2 1 msgA msgB pure = PMF.pure true := by
+    simp only [saeConfirmRelayForgeGame, ProbOracleComp.runWith_pure, pmf_norm]
+    have hstep : ∀ (rawOwn : List Bool) (kck : BitString 4),
+        (roDistHandler 8 ((), saeConfirmQueryKey kck
+          (bytesToBitsBE (saeConfirmInput paramsZ7 .sae ctxSta.peerCtx 1 msgB msgA)))
+          [(saeConfirmQueryKey kck
+            (bytesToBitsBE (saeConfirmInput paramsZ7 .sae ctxSta2 1 msgB msgA)), rawOwn)]).map
+          (fun (_, cache') =>
+            let ks : SAEKeySchedule 4 0 0 4 :=
+              { kdfSAE := fun _ _ => (fun _ => false, fun _ => false)
+                kdfSAEPK := fun _ _ => (fun _ => false, fun _ => false, fun _ => false)
+                confirmMac := fun k inp =>
+                  BitString.ofList 4
+                    ((cache'.lookup (saeConfirmQueryKey k (bytesToBitsBE inp))).getD []) }
+            saeVerifyConfirm paramsZ7 ks .sae ctxSta kck 1 msgA msgB
+              (BitString.ofList 4 rawOwn)) = PMF.pure true := by
+      intro rawOwn kck
+      have hsame : saeConfirmInput paramsZ7 .sae ctxSta.peerCtx 1 msgB msgA =
+          saeConfirmInput paramsZ7 .sae ctxSta2 1 msgB msgA := rfl
+      rw [hsame]
+      dsimp only [roDistHandler]
+      rw [Cslib.memoize_of_some _ _ _ rawOwn (by simp)]
+      simp [saeVerifyConfirm, saeMakeConfirm, hsame]
+    simp only [hstep, PMF.bind_const]
+  simp [hrelay, Game.succProbability]
 
 /-- Negative witness for `saeConfirmForgeGame`: a 1-query `KCK`-guessing attacker succeeds with
 probability at least `1 / 16` (`1 / 2 ^ bKck`) on real `saeConfirmInput` values. -/

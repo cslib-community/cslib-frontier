@@ -68,10 +68,14 @@ prime-order `ZMod q`-module `G`, directly aligned with `CslibFrontier.Crypto.Pro
   derivation modes, non-degeneracy preservation of H2E, and cross-MAC H2E unit-ratio relation.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.deriveSharedGroup_commitFull`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.deriveSharedGroup_commit`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.deriveSharedGroup_commitRfc`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.commitRfc_eq_commit`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.deriveSharedGroup_comm`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.processCommitGroup_reflection_none`,
-  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.processCommitGroup_honest_eq_some`: exact Dragonfly
-  cancellation, honest shared-secret agreement, and reflection abort.
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.processCommitGroup_honest_eq_some`,
+  `Cslib.Crypto.Protocols.PAKE.WPA3SAE.processCommitWire_commitRfc_eq_some`: exact Dragonfly
+  cancellation, honest shared-secret agreement, RFC 7664 §3.3 wire acceptance, and reflection
+  abort.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.commit_reblind_invariant`: algebraic commit malleability
   invariance under `(scalar + δ, element - δ • pwe)`.
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.commitFull_eq_of_publicShare`: exact reparameterization
@@ -254,9 +258,9 @@ structure CommitSecrets (q : ℕ) where
   mask : (ZMod q)ˣ
   deriving DecidableEq
 
-/-- RFC 7664 §3.3 secret-validity predicate on `(rand, mask) : ZMod q × ZMod q`: requires
-`1 < rand < q`, `1 < mask < q`, and `1 < (rand + mask) mod q < q` (expressed in `ZMod q` as
-`rand, mask, rand + mask ∉ {0, 1}`). -/
+/-- RFC 7664 §3.3 secret-validity predicate on `(rand, mask) : ZMod q × ZMod q`: for `q > 0`,
+requires `1 < rand < q`, `1 < mask < q`, and `1 < (rand + mask) mod q < q` (expressed in `ZMod q`
+as `rand, mask, rand + mask ∉ {0, 1}`). -/
 def IsRfcCommitSecrets {q : ℕ} (rand mask : ZMod q) : Prop :=
   rand ≠ 0 ∧ rand ≠ 1 ∧ mask ≠ 0 ∧ mask ≠ 1 ∧ rand + mask ≠ 0 ∧ rand + mask ≠ 1
 
@@ -339,6 +343,12 @@ def commit (pwe : G) (sec : CommitSecrets q) : CommitMsg q G :=
 def commitRfc (pwe : G) (sec : RfcCommitSecrets q) : CommitMsg q G :=
   commitFull pwe sec.rand sec.mask
 
+/-- Exact RFC 7664 §3.3 commit agrees with `commit` on the embedded unit secrets
+`sec.toCommitSecrets`. -/
+@[simp] theorem commitRfc_eq_commit [Fact q.Prime] (pwe : G)
+    (sec : RfcCommitSecrets q) :
+    commitRfc pwe sec = commit pwe sec.toCommitSecrets := rfl
+
 /-- Wire-encoded Dragonfly commit message with canonical scalar `(commit pwe sec).scalar.val`. -/
 def commitWire (p : DragonflyParams q G) (pwe : G) (sec : CommitSecrets q) : WireCommitMsg :=
   let msg := commit pwe sec
@@ -369,6 +379,13 @@ def deriveSharedGroup (pwe : G) (ownRand : ZMod q) (peer : CommitMsg q G) : G :=
 @[simp, scoped grind =] theorem deriveSharedGroup_commit (pwe : G) (secA secB : CommitSecrets q) :
     deriveSharedGroup pwe secA.rand (commit pwe secB) =
       ((secA.rand : ZMod q) * (secB.rand : ZMod q)) • pwe :=
+  deriveSharedGroup_commitFull (q := q) pwe secA.rand secB.rand secB.mask
+
+/-- **Exact Dragonfly cancellation identity (RFC 7664 §3.3 secrets):**
+`deriveSharedGroup pwe secA.rand (commitRfc pwe secB) = (secA.rand * secB.rand) • pwe`. -/
+@[simp] theorem deriveSharedGroup_commitRfc (pwe : G)
+    (secA secB : RfcCommitSecrets q) :
+    deriveSharedGroup pwe secA.rand (commitRfc pwe secB) = (secA.rand * secB.rand) • pwe :=
   deriveSharedGroup_commitFull (q := q) pwe secA.rand secB.rand secB.mask
 
 /-- **Honest Dragonfly shared-secret commutativity (RFC 7664 §3.3):** both peers derive the exact
@@ -481,6 +498,17 @@ theorem processCommitWire_honest_eq_some [NeZero q] [DecidableEq G] (p : Dragonf
       commit pwe secB from rfl,
     processCommitGroup_honest_eq_some pwe secA secB hpwe hne hsca0]
   rfl
+
+/-- Honest wire-level commit processing for RFC 7664 §3.3 valid secrets (`commitRfc`) satisfies
+the `1 < scalar < q` wire guard automatically without an external scalar-range hypothesis. -/
+theorem processCommitWire_commitRfc_eq_some [Fact q.Prime] [DecidableEq G]
+    (p : DragonflyParams q G) (pwe : G) (secA secB : RfcCommitSecrets q) (hpwe : pwe ≠ 0)
+    (hne : commitRfc pwe secB ≠ commitRfc pwe secA) :
+    processCommitWire p pwe secA.toCommitSecrets
+        ⟨(commitRfc pwe secB).scalar.val, p.encode (commitRfc pwe secB).element⟩ =
+      some (p.encodeShared ((secA.rand * secB.rand) • pwe)) :=
+  processCommitWire_honest_eq_some p pwe secA.toCommitSecrets secB.toCommitSecrets hpwe hne
+    secB.scalar_val_gt_one
 
 end CommitAlgebra
 
@@ -726,10 +754,6 @@ theorem closeTo_commitRfcLaw_commitFullLaw [NeZero q] (hq : 5 ≤ q) (pwe : G) :
   rw [hfull]
   exact (hclose.mono hbad).symm.map fun p => commitFull pwe p.1 p.2
 
-private theorem coe_div_add_coe_div (a b c : ℝ≥0) :
-    (((a / c : ℝ≥0) : ℝ≥0∞) + ((b / c : ℝ≥0) : ℝ≥0∞)) = (((a + b) / c : ℝ≥0) : ℝ≥0∞) := by
-  rw [← ENNReal.coe_add, ← add_div]
-
 /-- **RFC 7664 §3.3-to-Full Passive Commit Pair Distance (`≤ 12 / q`):** a two-message passive
 RFC 7664 §3.3 commit transcript (`5 ≤ q`) is within statistical distance `12 / q` of
 `passiveCommitFullLaw q pwe`. -/
@@ -738,7 +762,7 @@ theorem closeTo_passiveCommitRfcLaw_passiveCommitFullLaw [NeZero q] (hq : 5 ≤ 
       (((12 : ℝ≥0) / (q : ℝ≥0) : ℝ≥0)) := by
   have hstep := CloseTo.bind (closeTo_commitRfcLaw_commitFullLaw q hq pwe)
     (fun msgA _ => (closeTo_commitRfcLaw_commitFullLaw q hq pwe).map (msgA, ·))
-  rw [coe_div_add_coe_div, show (6 : ℝ≥0) + 6 = 12 by norm_num] at hstep
+  rw [← ENNReal.coe_add, ← add_div, show (6 : ℝ≥0) + 6 = 12 by norm_num] at hstep
   exact hstep
 
 /-- **Statistical Password Hiding of Exact RFC 7664 §3.3 Passive Dragonfly Commits (`≤ 24 / q`):**
@@ -751,7 +775,7 @@ theorem closeTo_passiveCommitRfcLaw_of_ne_zero [Fact q.Prime] [Fintype G]
   have hc1 := closeTo_passiveCommitRfcLaw_passiveCommitFullLaw q hq pwe₁
   rw [passiveCommitFullLaw_eq_of_ne_zero q hcard h₁ h₂] at hc1
   have htr := hc1.trans (closeTo_passiveCommitRfcLaw_passiveCommitFullLaw q hq pwe₂).symm
-  rw [coe_div_add_coe_div, show (12 : ℝ≥0) + 12 = 24 by norm_num] at htr
+  rw [← ENNReal.coe_add, ← add_div, show (12 : ℝ≥0) + 12 = 24 by norm_num] at htr
   exact htr
 
 end CommitDistributions
@@ -772,27 +796,33 @@ private def testParamsZ5 : DragonflyParams 5 (ZMod 5) where
   deriveMacScalar _ := 1
 
 /-- Positive and negative wire-level validation witnesses at `q = 5`: honest RFC 7664 §3.3 secrets
-`(2, 2)` vs `(3, 4)` succeed, while peer scalars `0`, `1`, and `5` (`= q`) are rejected. -/
+`(2, 2)` vs `(3, 4)` succeed via `commitRfc`, while peer scalars `0`, `1`, `5` (`= q`), and `7`
+(`7 % 5 = 2`, which would pass `processCommitGroup` if reduced mod `5`) are rejected. -/
 private example :
     let secA : RfcCommitSecrets 5 := ⟨2, 2, by decide⟩
     let secB : RfcCommitSecrets 5 := ⟨3, 4, by decide⟩
+    let msgB := commitRfc (1 : ZMod 5) secB
+    deriveSharedGroup (1 : ZMod 5) secA.rand msgB = (1 : ZMod 5) ∧
     processCommitWire testParamsZ5 (1 : ZMod 5) secA.toCommitSecrets
-        (commitWire testParamsZ5 (1 : ZMod 5) secB.toCommitSecrets) =
+        ⟨msgB.scalar.val, testParamsZ5.encode msgB.element⟩ =
       some (testParamsZ5.encodeShared (1 : ZMod 5)) ∧
     processCommitWire testParamsZ5 (1 : ZMod 5) secA.toCommitSecrets
         ⟨0, testParamsZ5.encode (1 : ZMod 5)⟩ = none ∧
     processCommitWire testParamsZ5 (1 : ZMod 5) secA.toCommitSecrets
         ⟨1, testParamsZ5.encode (1 : ZMod 5)⟩ = none ∧
     processCommitWire testParamsZ5 (1 : ZMod 5) secA.toCommitSecrets
-        ⟨5, testParamsZ5.encode (1 : ZMod 5)⟩ = none := by
-  intro secA secB
-  refine ⟨?_, processCommitWire_of_le_one testParamsZ5 1 _ (by decide),
+        ⟨5, testParamsZ5.encode (1 : ZMod 5)⟩ = none ∧
+    processCommitWire testParamsZ5 (1 : ZMod 5) secA.toCommitSecrets
+        ⟨7, testParamsZ5.encode (1 : ZMod 5)⟩ = none := by
+  intro secA secB msgB
+  have hk : ((secA.rand * secB.rand) • (1 : ZMod 5)) = 1 := by decide
+  refine ⟨by simpa only [msgB, deriveSharedGroup_commitRfc] using hk, ?_,
     processCommitWire_of_le_one testParamsZ5 1 _ (by decide),
+    processCommitWire_of_le_one testParamsZ5 1 _ (by decide),
+    processCommitWire_of_ge testParamsZ5 1 _ (by decide),
     processCommitWire_of_ge testParamsZ5 1 _ (by decide)⟩
-  have h := processCommitWire_honest_eq_some testParamsZ5 (1 : ZMod 5) secA.toCommitSecrets
-    secB.toCommitSecrets (by decide) (by decide) secB.scalar_val_gt_one
-  have hk : (((secA.toCommitSecrets.rand : ZMod 5) *
-      (secB.toCommitSecrets.rand : ZMod 5)) • (1 : ZMod 5)) = 1 := by decide
+  have h := processCommitWire_commitRfc_eq_some testParamsZ5 (1 : ZMod 5) secA secB
+    (by decide) (by decide)
   rwa [hk] at h
 
 /-- Negative statistical-distance witness at `q = 5`: `commitRfcLaw 5` has exact distance

@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -48,7 +49,8 @@ the lazy-ROM / DDH framework of `CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Sec
    `saePkCheckFingerprint` (`8 * sec` leading zero bits followed by a target `fpBits`-bit
    fingerprint) in `qMax` RO queries has probability at most `(qMax + 1) / 2 ^ (8 * sec + fpBits)`.
 3. **Standard SAE-PK offline modifier-dictionary vulnerability (`isPPTOn_saePkApConfirm`,
-   `saepk_offline_modifier_test_true`, `saepk_offline_modifier_recovery_ge`,
+   `saePkOfflineModifierRecoverySingleGame`, `saepk_offline_modifier_test_true`,
+   `saepk_offline_modifier_recovery_single_ge`, `saepk_offline_modifier_recovery_ge`,
    `saepk_offline_modifier_recovery_negligible_fail`,
    `saepk_offline_modifier_recovery_expectedFp_ge`):** Because standard SAE-PK sends `K_AP` and
    `KeyAuth` in plaintext in `SAEPKConfirmPayload`, a passive observer with zero online queries
@@ -187,6 +189,10 @@ section SAEPKEvilTwinEncodings
 
 variable {q bConfirm : ℕ} {G : Type}
 
+/-- Framed tuple encoding of `SAEPKBundle`: `modifier`, `kAp`, and `keyAuth`. -/
+enc_structure encSAEPKBundle : SAEPKBundle where
+  modifier : encByteList, kAp : encByteList, keyAuth : encBits
+
 /-- Framed tuple encoding of `SAEPKConfirmPayload bConfirm`: `confirmAP`, `kAp`, `keyAuth`, and
 `encModifier` (with raw big-endian byte lists `encByteList`). -/
 enc_structure encSAEPKConfirmPayload : SAEPKConfirmPayload bConfirm where
@@ -253,6 +259,179 @@ private theorem computableInPolyTime_bitsToBytesBE? :
     ComputableInPolyTime bitsToBytesBE? encBits (encSilentOption encByteList) := by
   rw [show bitsToBytesBE? = decByteList from funext bitsToBytesBE?_eq_decByteList]
   exact ComputableInPolyTime.decByteList
+
+attribute [local fun_prop] computableInPolyTime_bitsToBytesBE?
+
+private def leb128Step (st : Bool × ℕ × List Byte) : Bool × ℕ × List Byte :=
+  if st.1 then st
+  else if st.2.1 < 128 then
+    (true, 0, st.2.2 ++ [byteEquivUInt8.symm (UInt8.ofNat st.2.1)])
+  else
+    (false, st.2.1 / 128, st.2.2 ++ [byteEquivUInt8.symm (UInt8.ofNat (st.2.1 % 128 + 128))])
+
+private theorem leb128Step_iterate_true (k m : ℕ) (acc : List Byte) :
+    leb128Step^[k] (true, m, acc) = (true, m, acc) := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [Function.iterate_succ_apply]
+    simpa [leb128Step] using ih
+
+private theorem byteEquivUInt8_symm_ofNat {k : ℕ} (hk : k < 256) :
+    byteEquivUInt8.symm (UInt8.ofNat k) = ⟨k, hk⟩ := by
+  ext
+  simpa [byteEquivUInt8, UInt8.toNat_ofNat] using Nat.mod_eq_of_lt hk
+
+private theorem leb128Step_iterate_false :
+    ∀ k m acc, m < 128 ^ (k + 1) →
+      leb128Step^[k + 1] (false, m, acc) = (true, 0, acc ++ leb128Encode m)
+  | 0, m, acc, hm => by
+    have hlt : m < 128 := by simpa using hm
+    simp [leb128Step, hlt, byteEquivUInt8_symm_ofNat (by omega : m < 256)]
+  | k + 1, m, acc, hm => by
+    rw [Function.iterate_succ_apply]
+    by_cases hlt : m < 128
+    · simp only [leb128Step, Bool.false_eq_true, ↓reduceIte, hlt, leb128Step_iterate_true,
+        leb128Encode_of_lt hlt, byteEquivUInt8_symm_ofNat (by omega : m < 256)]
+    · have hge : 128 ≤ m := Nat.le_of_not_lt hlt
+      have hdiv : m / 128 < 128 ^ (k + 1) := by
+        have hpow : 128 ^ (k + 2) = 128 ^ (k + 1) * 128 := Nat.pow_succ _ _
+        omega
+      simp only [leb128Step, Bool.false_eq_true, ↓reduceIte, hlt]
+      rw [leb128Step_iterate_false k (m / 128) _ hdiv, leb128Encode_of_ge hge,
+        byteEquivUInt8_symm_ofNat (by omega : m % 128 + 128 < 256), List.append_assoc,
+        List.singleton_append]
+
+/-- Unsigned LEB128 encoding `CPace.leb128Encode` is polynomial-time on binary naturals (`encNat`).
+-/
+theorem computableInPolyTime_leb128Encode :
+    ComputableInPolyTime leb128Encode encNat encByteList := by
+  let encSt := encProd encBool (encProd encNat encByteList)
+  have hbyte : ComputableInPolyTime
+      (fun m : ℕ => byteEquivUInt8.symm (UInt8.ofNat m)) encNat encByte :=
+    ComputableInPolyTime.uint8ToByte.comp (ComputableInPolyTime.uint8_ofNat' (by realize_ppt))
+  have hstep : ComputableInPolyTime leb128Step encSt encSt := by
+    have _ : ComputableInPolyTime (fun st : Bool × ℕ × List Byte =>
+        byteEquivUInt8.symm (UInt8.ofNat st.2.1)) encSt encByte :=
+      hbyte.comp (by realize_ppt)
+    have _ : ComputableInPolyTime (fun st : Bool × ℕ × List Byte =>
+        byteEquivUInt8.symm (UInt8.ofNat (st.2.1 % 128 + 128))) encSt encByte :=
+      hbyte.comp (by realize_ppt)
+    realize_ppt [leb128Step]
+  have hiter := ComputableInPolyTime.iterate_of_bounded_growth
+    (count := fun n : ℕ => n.size + 1) (init := fun n : ℕ => (false, n, ([] : List Byte)))
+    (encIn := encNat) (encState := encSt) (by realize_ppt) (by realize_ppt) hstep (growth := 8)
+    fun st => by
+      dsimp only [encSt, leb128Step]
+      split_ifs with h1 h2
+      · omega
+      · simp only [length_encProd, encBool_apply, List.length_singleton, encNat_apply,
+          length_encByteList, List.length_append, List.length_singleton]
+        have h0 : (0 : ℕ).bits.length ≤ st.2.1.bits.length := by simp
+        omega
+      · simp only [length_encProd, encBool_apply, List.length_singleton, encNat_apply,
+          length_encByteList, List.length_append, List.length_singleton]
+        have hdiv : (st.2.1 / 128).bits.length ≤ st.2.1.bits.length := by
+          rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
+          exact Nat.size_le_size (Nat.div_le_self _ _)
+        omega
+  have hout : ComputableInPolyTime
+      (fun n : ℕ => (leb128Step^[n.size + 1] (false, n, [])).2.2) encNat encByteList := by
+    realize_ppt
+  convert hout using 1
+  funext n
+  have hlt : n < 128 ^ (n.size + 1) := by
+    calc n < 2 ^ n.size := Nat.lt_size_self n
+      _ ≤ 128 ^ n.size := Nat.pow_le_pow_left (by decide) _
+      _ ≤ 128 ^ (n.size + 1) := Nat.pow_le_pow_right (by decide) (Nat.le_succ _)
+  simp only [leb128Step_iterate_false n.size n [] hlt, List.nil_append]
+
+/-- Unsigned LEB128 encoding `CPace.leb128Encode` is polynomial-time on unary naturals
+(`encUnary`). -/
+theorem computableInPolyTime_leb128Encode_unary :
+    ComputableInPolyTime leb128Encode encUnary encByteList :=
+  computableInPolyTime_leb128Encode.comp ComputableInPolyTime.unary_to_binary
+
+attribute [local fun_prop] computableInPolyTime_leb128Encode computableInPolyTime_leb128Encode_unary
+
+/-- Length-prefixed byte framing `CPace.prependLen` is polynomial-time on `encByteList`. -/
+theorem computableInPolyTime_prependLen :
+    ComputableInPolyTime prependLen encByteList encByteList := by
+  have _ : ComputableInPolyTime (fun x : List Byte => x.length) encByteList encUnary :=
+    ComputableInPolyTime.byteList_length' (by realize_ppt)
+  realize_ppt [prependLen]
+
+attribute [local fun_prop] computableInPolyTime_prependLen
+
+/-- Length-value concatenation `CPace.lvCat` is polynomial-time from `encList encByteList` to
+`encByteList`. -/
+theorem computableInPolyTime_lvCat :
+    ComputableInPolyTime lvCat (encList encByteList) encByteList := by
+  have hfold_eq : ∀ (acc : List Byte) (xs : List (List Byte)),
+      xs.foldl (fun a x => a ++ prependLen x) acc = acc ++ lvCat xs := by
+    intro acc xs
+    induction xs generalizing acc with
+    | nil => simp
+    | cons x xs ih => simp [ih, List.append_assoc]
+  have hfold := ComputableInPolyTime.foldlWithInput_of_bounded_growth
+    (encIn := encList encByteList) (encA := encByteList) (encL := encList encByteList)
+    (encB := encByteList) (list := id) (init := fun _ => ([] : List Byte))
+    (step := fun _ a x => a ++ prependLen x) (by realize_ppt)
+    ⟨by realize_ppt, by realize_ppt, inferInstance, inferInstance⟩
+    (growth := fun xs => 2 * (encList encByteList xs).length + 8)
+    ⟨by growth_poly, fun xs acc x hx => by
+      have hmem : (encByteList x).length ≤ (encList encByteList xs).length :=
+        SizedListEncoding.length_elem_le xs x hx
+      have hleb : (leb128Encode x.length).length ≤ x.length + 1 := by
+        rw [leb128Encode_length]
+        exact Nat.add_le_add_right (Nat.log_le_self 128 x.length) 1
+      simp only [length_encByteList, List.length_append, prependLen_length] at hmem ⊢
+      omega⟩
+  convert hfold using 1
+  funext xs
+  simpa using (hfold_eq [] xs).symm
+
+attribute [local fun_prop] computableInPolyTime_lvCat
+
+private theorem computableInPolyTime_saePkSigData_comp {α : Type} [NeZero q]
+    {encIn : α ↪ List Bool} {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+    (p : DragonflyParams q G)
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
+    {apMsg staMsg : α → CommitMsg q G} {modifier kAp apBssid staMac : α → List Byte}
+    (hap : ComputableInPolyTime apMsg encIn (encCommitMsg encZ encG))
+    (hsta : ComputableInPolyTime staMsg encIn (encCommitMsg encZ encG))
+    (hmod : ComputableInPolyTime modifier encIn encByteList)
+    (hkAp : ComputableInPolyTime kAp encIn encByteList)
+    (hbssid : ComputableInPolyTime apBssid encIn encByteList)
+    (hmac : ComputableInPolyTime staMac encIn encByteList) :
+    ComputableInPolyTime
+      (fun a => saePkSigData p (apMsg a) (staMsg a) (modifier a) (kAp a) (apBssid a) (staMac a))
+      encIn encBits := by
+  have _ : ComputableInPolyTime (encodeScalar (q := q)) encZ encByteList :=
+    ComputableInPolyTime.of_finite _
+  realize_ppt [saePkSigData]
+
+private theorem computableInPolyTime_saePkSigData_kAp (p : DragonflyParams q G)
+    (apMsg staMsg : CommitMsg q G) (modifier apBssid staMac : List Byte) :
+    ComputableInPolyTime
+      (fun kAp => saePkSigData p apMsg staMsg modifier kAp apBssid staMac)
+      encByteList encBits := by
+  realize_ppt [saePkSigData]
+
+private theorem computableInPolyTime_saeConfirmInput_comp {α : Type} [NeZero q]
+    {encIn : α ↪ List Bool} {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+    (p : DragonflyParams q G) (variant : SAEVariant) (ctx : SAESessionCtx)
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
+    {sc : α → ℕ} {ownMsg peerMsg : α → CommitMsg q G}
+    (hsc : ComputableInPolyTime sc encIn encNat)
+    (hown : ComputableInPolyTime ownMsg encIn (encCommitMsg encZ encG))
+    (hpeer : ComputableInPolyTime peerMsg encIn (encCommitMsg encZ encG)) :
+    ComputableInPolyTime
+      (fun a => saeConfirmInput p variant ctx (sc a) (ownMsg a) (peerMsg a))
+      encIn encByteList := by
+  have _ : ComputableInPolyTime (encodeScalar (q := q)) encZ encByteList :=
+    ComputableInPolyTime.of_finite _
+  cases variant <;> realize_ppt [saeConfirmInput]
 
 /-- Bit-level full SAE-PK fingerprint digest on byte-aligned inputs: returns `[]` on
 non-byte-aligned bit strings, and `(fpHash bs).take (8 * sec + fpBits)` on `bytesToBitsBE bs`,
@@ -419,70 +598,10 @@ def saePkPlusEvilTwinToSigForger {Param : Type} (p : DragonflyParams q G)
       let forged ← E n d pkAp modifier
       return saePkPlusExtractSig p fam.bundleWrap ctxSTA kek staMsg forged
 
-private theorem isOraclePPT_saePk_sigForger_aux {Param Output : Type}
-    {encParam : Param ↪ List Bool} {encOut : Output ↪ List Bool}
-    (setup : ℕ → ProbComp Param) (provision : ℕ → Param → List Byte → ProbComp (List Byte))
-    (extract : Output → List Bool × List Bool)
-    (E : ℕ → Param → List Bool → List Byte → FunctionOracleComp Unit Output)
-    (hsetup : IsPPTOn encUnary encParam setup)
-    (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
-      (fun x => provision x.1 x.2.1 x.2.2))
-    (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) encOut
-      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2))
-    (hextract : ComputableInPolyTime extract encOut (encProd encBits encBits)) :
-    IsOraclePPT (encProd encBits encBits) (fun n pkAp => do
-      let d ← ProbOracleComp.sample (setup n)
-      match bitsToBytesBE? pkAp with
-      | none => return ([], [])
-      | some kAp =>
-        let modifier ← ProbOracleComp.sample (provision n d kAp)
-        let forged ← E n d pkAp modifier
-        return extract forged) := by
-  have hsetup' : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encParam
-      (fun x => ProbOracleComp.sample (setup x.1)) :=
-    (hsetup.preprocess (ComputableInPolyTime.fst encUnary encBits)).isOraclePPTOn
-  have hprov' : IsOraclePPTOn (Operation := Unit)
-      (encProd (encProd (encProd encUnary encBits) encParam) encByteList) encByteList
-      (fun x => ProbOracleComp.sample (provision x.1.1.1 x.1.2 x.2)) :=
-    (hprov.preprocess (show ComputableInPolyTime
-      (fun x : ((ℕ × List Bool) × Param) × List Byte => (x.1.1.1, x.1.2, x.2))
-      (encProd (encProd (encProd encUnary encBits) encParam) encByteList)
-      (encSAEPKProvisionInput encParam) by fun_prop)).isOraclePPTOn
-  have hE' : IsOraclePPTOn
-      (encProd (encProd (encProd (encProd encUnary encBits) encParam) encByteList) encByteList)
-      (encProd encBits encBits)
-      (fun x => (extract <$> E x.1.1.1.1 x.1.1.2 x.1.1.1.2 x.2)) :=
-    (hE.preprocess (show ComputableInPolyTime
-      (fun x : (((ℕ × List Bool) × Param) × List Byte) × List Byte =>
-        (x.1.1.1.1, x.1.1.2, x.1.1.1.2, x.2))
-      (encProd (encProd (encProd (encProd encUnary encBits) encParam) encByteList) encByteList)
-      (encSAEPKEvilTwinInput encParam) by fun_prop)).map hextract
-  have hsome : IsOraclePPTOn
-      (encProd (encProd (encProd encUnary encBits) encParam) encByteList)
-      (encProd encBits encBits)
-      (fun x => ProbOracleComp.sample (provision x.1.1.1 x.1.2 x.2) >>= fun m =>
-        E x.1.1.1 x.1.2 x.1.1.2 m >>= fun forged => pure (extract forged)) :=
-    (hprov'.bind_with (second := fun x m => extract <$> E x.1.1.1 x.1.2 x.1.1.2 m) hE').of_eq
-      fun _ => by simp only [map_eq_bind_pure_comp, Function.comp_def]
-  have hopt : ComputableInPolyTime
-      (fun x : (ℕ × List Bool) × Param => bitsToBytesBE? x.1.2)
-      (encProd (encProd encUnary encBits) encParam) (encSilentOption encByteList) :=
-    computableInPolyTime_bitsToBytesBE?.comp (by fun_prop)
-  have hbranch := IsOraclePPTOn.optionElim
-    (onSome := fun p kAp => ProbOracleComp.sample (provision p.1.1 p.2 kAp) >>= fun m =>
-      E p.1.1 p.2 p.1.2 m >>= fun forged => pure (extract forged))
-    hopt (ComputableInPolyTime.const ([], [])).isOraclePPTOn hsome
-  exact (hsetup'.bind_with
-    (second := fun x d => (bitsToBytesBE? x.2).elim (pure ([], [])) fun kAp =>
-      ProbOracleComp.sample (provision x.1 d kAp) >>= fun m =>
-        E x.1 d x.2 m >>= fun forged => pure (extract forged))
-    hbranch).of_eq (fun x => by
-    congr 1; funext d
-    cases bitsToBytesBE? x.2 <;> rfl) |>.isOraclePPT
-
-/-- Uniform strict `IsOraclePPT` certificate for `saePkEvilTwinToSigForger`. -/
-theorem isOraclePPT_saePkEvilTwinToSigForger {Param : Type} {encParam : Param ↪ List Bool}
-    {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+/-- Uniform strict `IsOraclePPT` certificate for `saePkEvilTwinToSigForger`, derived from
+component-level polynomial-time `fam.modWrap.unwrap kek` and `p.encode`. -/
+theorem isOraclePPT_saePkEvilTwinToSigForger [NeZero q] {Param : Type}
+    {encParam : Param ↪ List Bool} {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (p : DragonflyParams q G) (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx)
     (kek : BitString bKek) (staMsg : CommitMsg q G)
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
@@ -490,20 +609,22 @@ theorem isOraclePPT_saePkEvilTwinToSigForger {Param : Type} {encParam : Param �
     (hsetup : IsPPTOn encUnary encParam fam.setup)
     (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
+    (hUnwrap : ComputableInPolyTime (fam.modWrap.unwrap kek) encByteList
+      (encSilentOption encByteList))
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam)
       (encSAEPKEvilTwinOutput (bConfirm := bConfirm) encZ encG)
-      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2))
-    (hextract : ComputableInPolyTime (saePkExtractSig (bConfirm := bConfirm) p fam.modWrap ctxSTA
-      kek staMsg) (encSAEPKEvilTwinOutput (bConfirm := bConfirm) encZ encG)
-      (encProd encBits encBits)) :
+      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     IsOraclePPT (encProd encBits encBits)
-      (saePkEvilTwinToSigForger p fam ctxSTA kek staMsg provision E) :=
-  isOraclePPT_saePk_sigForger_aux fam.setup provision
-    (saePkExtractSig p fam.modWrap ctxSTA kek staMsg) E hsetup hprov hE hextract
+      (saePkEvilTwinToSigForger p fam ctxSTA kek staMsg provision E) := by
+  have _ : ComputableInPolyTime (encodeScalar (q := q)) encZ encByteList :=
+    ComputableInPolyTime.of_finite _
+  realize_ppt [saePkEvilTwinToSigForger, saePkExtractSig, saePkSigData]
 
-/-- Uniform strict `IsOraclePPT` certificate for `saePkPlusEvilTwinToSigForger`. -/
-theorem isOraclePPT_saePkPlusEvilTwinToSigForger {Param : Type} {encParam : Param ↪ List Bool}
-    {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+/-- Uniform strict `IsOraclePPT` certificate for `saePkPlusEvilTwinToSigForger`, derived from
+component-level polynomial-time `fam.bundleWrap.unwrap kek` and `p.encode`. -/
+theorem isOraclePPT_saePkPlusEvilTwinToSigForger [NeZero q] {Param : Type}
+    {encParam : Param ↪ List Bool} {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (p : DragonflyParams q G) (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx)
     (kek : BitString bKek) (staMsg : CommitMsg q G)
     (provision : ℕ → Param → List Byte → ProbComp (List Byte))
@@ -511,16 +632,17 @@ theorem isOraclePPT_saePkPlusEvilTwinToSigForger {Param : Type} {encParam : Para
     (hsetup : IsPPTOn encUnary encParam fam.setup)
     (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
+    (hUnwrap : ComputableInPolyTime (fam.bundleWrap.unwrap kek) encByteList
+      (encSilentOption encSAEPKBundle))
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam)
       (encSAEPKPlusEvilTwinOutput (bConfirm := bConfirm) encZ encG)
-      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2))
-    (hextract : ComputableInPolyTime (saePkPlusExtractSig (bConfirm := bConfirm) p fam.bundleWrap
-      ctxSTA kek staMsg) (encSAEPKPlusEvilTwinOutput (bConfirm := bConfirm) encZ encG)
-      (encProd encBits encBits)) :
+      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     IsOraclePPT (encProd encBits encBits)
-      (saePkPlusEvilTwinToSigForger p fam ctxSTA kek staMsg provision E) :=
-  isOraclePPT_saePk_sigForger_aux fam.setup provision
-    (saePkPlusExtractSig p fam.bundleWrap ctxSTA kek staMsg) E hsetup hprov hE hextract
+      (saePkPlusEvilTwinToSigForger p fam ctxSTA kek staMsg provision E) := by
+  have _ : ComputableInPolyTime (encodeScalar (q := q)) encZ encByteList :=
+    ComputableInPolyTime.of_finite _
+  realize_ppt [saePkPlusEvilTwinToSigForger, saePkPlusExtractSig, saePkSigData]
 
 /-- Explicit keyed fingerprint collision finder extracted from an SAE-PK evil-twin attacker. -/
 def saePkEvilTwinToFpCollision {Param : Type} (fam : SAEPKHashFamily Param bKek)
@@ -631,36 +753,6 @@ private theorem eval_interpret_sample_bind {α β State : Type}
     OracleComp.run_interpret_lift, ProbComp.unifFin, OracleComp.interpret_query_eq_self,
     pmf_norm, PMF.map, Function.comp_def]
 
-private theorem computableInPolyTime_saePkFpPost {Param : Type} {encParam : Param ↪ List Bool}
-    (ssid : List Byte)
-    (hframe : ComputableInPolyTime
-      (fun p : List Byte × List Byte => bytesToBitsBE (lvCat [ssid, p.1, p.2]))
-      (encProd encByteList encByteList) encBits) :
-    let encY := encProd (encProd encUnary encParam) (encProd encBits encBits)
-    let encCaller := encProd encY encByteList
-    let encRunOut := encProd (encProd encBits encBits) (encList encBits)
-    ComputableInPolyTime
-      (fun x : (((ℕ × Param) × (List Bool × List Bool)) × List Byte) ×
-          ((List Bool × List Bool) × List (List Bool)) =>
-        if x.2.1.2 == [true] then
-          (bytesToBitsBE (lvCat [ssid, x.1.2, Decoder.byteList.decode x.1.1.2.1]), x.2.1.1)
-        else ([], []))
-      (encProd encCaller encRunOut) (encProd encBits encBits) := by
-  intro encY encCaller encRunOut
-  have hfstC := ComputableInPolyTime.fst encCaller encRunOut
-  have hsndR := ComputableInPolyTime.snd encCaller encRunOut
-  have hpk := (ComputableInPolyTime.fst encBits encBits).comp
-    ((ComputableInPolyTime.snd (encProd encUnary encParam) (encProd encBits encBits)).comp
-      ((ComputableInPolyTime.fst encY encByteList).comp hfstC))
-  have hfr := hframe.comp (((ComputableInPolyTime.snd encY encByteList).comp hfstC).prod
-    (Decoder.byteList.computableInPolyTime.comp hpk))
-  have hpair := (ComputableInPolyTime.fst (encProd encBits encBits) (encList encBits)).comp hsndR
-  have hcond := ComputableInPolyTime.beq
-    ((ComputableInPolyTime.snd encBits encBits).comp hpair) (ComputableInPolyTime.const [true])
-  exact ComputableInPolyTime.ite' hcond
-    (hfr.prod ((ComputableInPolyTime.fst encBits encBits).comp hpair))
-    (ComputableInPolyTime.const ([], []))
-
 private theorem isPPTOn_saePk_fpCollision_aux {Param Output : Type}
     {encParam : Param ↪ List Bool} {encOut : Output ↪ List Bool}
     (fam : SAEPKHashFamily Param bKek) (ssid : List Byte)
@@ -669,16 +761,9 @@ private theorem isPPTOn_saePk_fpCollision_aux {Param Output : Type}
     (E : ℕ → Param → List Bool → List Byte → FunctionOracleComp Unit Output)
     (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
+    (hUnwrap : ComputableInPolyTime unwrap encOut (encSilentOption encSAEPKBundle))
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) encOut
-      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2))
-    (hextract : ComputableInPolyTime
-      (fun pl : Output => match unwrap pl with
-        | some b => (bytesToBitsBE (lvCat [ssid, b.modifier, b.kAp]), [true])
-        | none => ([], []))
-      encOut (encProd encBits encBits))
-    (hframe : ComputableInPolyTime
-      (fun p : List Byte × List Byte => bytesToBitsBE (lvCat [ssid, p.1, p.2]))
-      (encProd encByteList encByteList) encBits) :
+      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits) (fun p : ℕ × Param => do
       let keys ← fam.sigScheme.keyGen p.1
       match bitsToBytesBE? keys.1 with
@@ -693,15 +778,18 @@ private theorem isPPTOn_saePk_fpCollision_aux {Param Output : Type}
           return (bytesToBitsBE (lvCat [ssid, modifier, kAp]),
             bytesToBitsBE (lvCat [ssid, b.modifier, b.kAp]))
         | none => return ([], [])) := by
-  let extractFp (pl : Output) : List Bool × List Bool := match unwrap pl with
-    | some b => (bytesToBitsBE (lvCat [ssid, b.modifier, b.kAp]), [true]) | none => ([], [])
+  let extractFp (pl : Output) : Option (List Bool) :=
+    (unwrap pl).map fun b => bytesToBitsBE (lvCat [ssid, b.modifier, b.kAp])
+  have hextract : ComputableInPolyTime extractFp encOut (encSilentOption encBits) :=
+    hUnwrap.optionMapWithInput (by realize_ppt)
+  have _ := fam.sigScheme.keyGen_ppt
   have _ := fam.sigScheme.sign_ppt
+  have _ := Decoder.byteList.computableInPolyTime
   let encY := encProd (encProd encUnary encParam) (encProd encBits encBits)
   let postFn (c : ((ℕ × Param) × (List Bool × List Bool)) × List Byte)
-      (out : (List Bool × List Bool) × List (List Bool)) : List Bool × List Bool :=
-    if out.1.2 == [true] then
-      (bytesToBitsBE (lvCat [ssid, c.2, Decoder.byteList.decode c.1.2.1]), out.1.1)
-    else ([], [])
+      (out : Option (List Bool) × List (List Bool)) : List Bool × List Bool :=
+    out.1.elim ([], []) fun fp2 =>
+      (bytesToBitsBE (lvCat [ssid, c.2, Decoder.byteList.decode c.1.2.1]), fp2)
   have hrun := (hE.map hextract).run_interpret_preprocess_of_cons_le
     (operationEncoding := encFinEnum Unit)
     (input := encProd encY encByteList)
@@ -709,51 +797,48 @@ private theorem isPPTOn_saePk_fpCollision_aux {Param Output : Type}
       fam.sigScheme.signingOracle c.1.2.2)
     (prepare := fun c => (c.1.1.1, c.1.1.2, c.1.2.1, c.2))
     (initial := fun _ => []) (entryBound := fun _ query => query.length)
-    (by fun_prop) (by realize_ppt [WordSignatureScheme.signingOracle,
+    (by realize_ppt) (by realize_ppt [WordSignatureScheme.signingOracle,
       SignatureScheme.signingOracleOf, SignatureScheme.signingOracleOn])
     (by realize_ppt) (by growth_poly) fun _ request _ _ hresult => by
       simp only [WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
         SignatureScheme.signingOracleOn, ↓reduceIte] at hresult
       supp_cases hresult with ⟨_, _, rfl⟩
       exact Or.inr ⟨request.2, rfl, le_rfl⟩
-  have hf1 := ComputableInPolyTime.fst (encProd encUnary encParam) (encProd encBits encBits)
-  have hpkY := (ComputableInPolyTime.fst encBits encBits).comp
-    (ComputableInPolyTime.snd (encProd encUnary encParam) (encProd encBits encBits))
-  have hprov1 := hprov.preprocess (((ComputableInPolyTime.fst encUnary encParam).comp hf1).prod
-    (((ComputableInPolyTime.snd encUnary encParam).comp hf1).prod
-      (Decoder.byteList.computableInPolyTime.comp hpkY)))
-  let body (y : (ℕ × Param) × (List Bool × List Bool)) (m : List Byte) :=
-    postFn (y, m) <$> (OracleComp.interpret (OracleComp.sumHandler
-      (fun k => StateT.lift (ProbComp.unifFin k)) (fam.sigScheme.signingOracle y.2.2))
-      (extractFp <$> E y.1.1 y.1.2 y.2.1 m)).run []
-  let branchFn (p : ℕ × Param) (keys : List Bool × List Bool) :=
-    if (bitsToBytesBE? keys.1).isSome then
-      (provision p.1 p.2 (Decoder.byteList.decode keys.1)).bind (body (p, keys))
-    else pure ([], [])
-  have hbranch : IsPPTOn encY (encProd encBits encBits) (fun y => branchFn y.1 y.2) :=
-    IsPPTOn.cond (computableInPolyTime_bitsToBytesBE?.comp hpkY).optionIsSome
-      (hprov1.bind_with (second := body)
-        (hrun.map_with (f := postFn) (computableInPolyTime_saePkFpPost ssid hframe)))
-      (ComputableInPolyTime.const ([], [])).isPPTOn
-  exact ((fam.sigScheme.keyGen_ppt.preprocess
-      (ComputableInPolyTime.fst encUnary encParam)).bind_with (second := branchFn) hbranch).congr
-    fun p => by
-      simp only [pmf_norm]
-      refine congrArg _ (funext fun keys => ?_)
-      dsimp only [branchFn, body, postFn]
-      cases hdec : bitsToBytesBE? keys.1 with
-      | none => simp
-      | some kAp =>
-        have hk : Decoder.byteList.decode keys.1 = kAp := by
-          rw [← bytesToBitsBE_of_bitsToBytesBE?_eq_some hdec]
-          exact Decoder.byteList_decode_enc kAp
-        simp only [Option.isSome_some, ↓reduceIte, hk, PFunctor.FreeM.bind_eq_bind, pmf_norm,
-          eval_interpret_map_sumHandler, PMF.map, Function.comp_def]
-        refine congrArg _ (funext fun modifier => congrArg _ (funext fun out => ?_))
-        cases h2 : unwrap out.1 <;> simp [extractFp, h2, pmf_norm]
+  have hpost : ComputableInPolyTime (fun x => postFn x.1 x.2)
+      (encProd (encProd encY encByteList) (encProd (encSilentOption encBits) (encList encBits)))
+      (encProd encBits encBits) := by
+    realize_ppt [postFn]
+  have hrunPost : IsPPTOn (encProd encY encByteList) (encProd encBits encBits)
+      (fun c => postFn c <$> (OracleComp.interpret (OracleComp.sumHandler
+        (fun k => StateT.lift (ProbComp.unifFin k)) (fam.sigScheme.signingOracle c.1.2.2))
+        (extractFp <$> E c.1.1.1 c.1.1.2 c.1.2.1 c.2)).run []) :=
+    hrun.map_with (f := postFn) hpost
+  have hsim : IsPPTOn (encProd encUnary encParam) (encProd encBits encBits) (fun p : ℕ × Param => do
+      let keys ← fam.sigScheme.keyGen p.1
+      if (bitsToBytesBE? keys.1).isSome then
+        let modifier ← provision p.1 p.2 (Decoder.byteList.decode keys.1)
+        postFn ((p, keys), modifier) <$> (OracleComp.interpret (OracleComp.sumHandler
+          (fun k => StateT.lift (ProbComp.unifFin k)) (fam.sigScheme.signingOracle keys.2))
+          (extractFp <$> E p.1 p.2 keys.1 modifier)).run []
+      else return ([], [])) := by
+    realize_ppt
+  refine hsim.congr fun p => ?_
+  simp only [pmf_norm]
+  refine congrArg _ (funext fun keys => ?_)
+  cases hdec : bitsToBytesBE? keys.1 with
+  | none => simp
+  | some kAp =>
+    have hk : Decoder.byteList.decode keys.1 = kAp := by
+      rw [← bytesToBitsBE_of_bitsToBytesBE?_eq_some hdec]
+      exact Decoder.byteList_decode_enc kAp
+    simp only [Option.isSome_some, ↓reduceIte, hk, pmf_norm, eval_interpret_map_sumHandler,
+      PMF.map, Function.comp_def]
+    refine congrArg _ (funext fun modifier => congrArg _ (funext fun out => ?_))
+    cases h2 : unwrap out.1 <;> simp [extractFp, postFn, hk, h2, pmf_norm]
 
 omit [AddCommGroup G] [Module (ZMod q) G] in
-/-- Uniform strict `IsPPTOn` certificate for `saePkEvilTwinToFpCollision`. -/
+/-- Uniform strict `IsPPTOn` certificate for `saePkEvilTwinToFpCollision`, derived from
+component-level polynomial-time `fam.modWrap.unwrap kek`. -/
 theorem isPPTOn_saePkEvilTwinToFpCollision {Param : Type} {encParam : Param ↪ List Bool}
     {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx) (kek : BitString bKek)
@@ -761,33 +846,20 @@ theorem isPPTOn_saePkEvilTwinToFpCollision {Param : Type} {encParam : Param ↪ 
     {E : SAEPKEvilTwinForger Param q bConfirm G}
     (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
+    (hUnwrap : ComputableInPolyTime (fam.modWrap.unwrap kek) encByteList
+      (encSilentOption encByteList))
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKEvilTwinOutput encZ encG)
-      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2))
-    (hextract : ComputableInPolyTime
-      (fun pl : SAEPKEvilTwinOutput q bConfirm G =>
-        match fam.modWrap.unwrap kek pl.payload.encModifier with
-        | some m' => (bytesToBitsBE (lvCat [ctxSTA.ssid, m', pl.payload.kAp]), [true])
-        | none => ([], []))
-      (encSAEPKEvilTwinOutput encZ encG) (encProd encBits encBits))
-    (hframe : ComputableInPolyTime
-      (fun p : List Byte × List Byte => bytesToBitsBE (lvCat [ctxSTA.ssid, p.1, p.2]))
-      (encProd encByteList encByteList) encBits) :
+      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => saePkEvilTwinToFpCollision fam ctxSTA kek provision E p.1 p.2) := by
   let unwrap (pl : SAEPKEvilTwinOutput q bConfirm G) : Option SAEPKBundle :=
     (fam.modWrap.unwrap kek pl.payload.encModifier).map fun m' =>
       ⟨m', pl.payload.kAp, pl.payload.keyAuth⟩
-  have hextract' : ComputableInPolyTime
-      (fun pl : SAEPKEvilTwinOutput q bConfirm G => match unwrap pl with
-        | some b => (bytesToBitsBE (lvCat [ctxSTA.ssid, b.modifier, b.kAp]), [true])
-        | none => ([], []))
-      (encSAEPKEvilTwinOutput encZ encG) (encProd encBits encBits) := by
-    convert hextract using 1
-    funext pl
-    simp only [unwrap]
-    cases fam.modWrap.unwrap kek pl.payload.encModifier <;> rfl
-  refine (isPPTOn_saePk_fpCollision_aux fam ctxSTA.ssid provision unwrap E hprov hE hextract'
-    hframe).congr fun p => ?_
+  have hUnwrap' : ComputableInPolyTime unwrap (encSAEPKEvilTwinOutput encZ encG)
+      (encSilentOption encSAEPKBundle) :=
+    (hUnwrap.comp (by fun_prop)).optionMapWithInput (by fun_prop)
+  refine (isPPTOn_saePk_fpCollision_aux fam ctxSTA.ssid provision unwrap E hprov hUnwrap'
+    hE).congr fun p => ?_
   simp only [saePkEvilTwinToFpCollision, unwrap, pmf_norm]
   refine congrArg _ (funext fun keys => ?_)
   cases bitsToBytesBE? keys.1 with
@@ -799,7 +871,8 @@ theorem isPPTOn_saePkEvilTwinToFpCollision {Param : Type} {encParam : Param ↪ 
     cases fam.modWrap.unwrap kek out.1.payload.encModifier <;> rfl
 
 omit [AddCommGroup G] [Module (ZMod q) G] in
-/-- Uniform strict `IsPPTOn` certificate for `saePkPlusEvilTwinToFpCollision`. -/
+/-- Uniform strict `IsPPTOn` certificate for `saePkPlusEvilTwinToFpCollision`, derived from
+component-level polynomial-time `fam.bundleWrap.unwrap kek`. -/
 theorem isPPTOn_saePkPlusEvilTwinToFpCollision {Param : Type} {encParam : Param ↪ List Bool}
     {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx) (kek : BitString bKek)
@@ -807,70 +880,16 @@ theorem isPPTOn_saePkPlusEvilTwinToFpCollision {Param : Type} {encParam : Param 
     {E : SAEPKPlusEvilTwinForger Param q bConfirm G}
     (hprov : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
+    (hUnwrap : ComputableInPolyTime (fam.bundleWrap.unwrap kek) encByteList
+      (encSilentOption encSAEPKBundle))
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKPlusEvilTwinOutput encZ encG)
-      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2))
-    (hextract : ComputableInPolyTime
-      (fun pl : SAEPKPlusEvilTwinOutput q bConfirm G =>
-        match fam.bundleWrap.unwrap kek pl.payload.encBundle with
-        | some b => (bytesToBitsBE (lvCat [ctxSTA.ssid, b.modifier, b.kAp]), [true])
-        | none => ([], []))
-      (encSAEPKPlusEvilTwinOutput encZ encG) (encProd encBits encBits))
-    (hframe : ComputableInPolyTime
-      (fun p : List Byte × List Byte => bytesToBitsBE (lvCat [ctxSTA.ssid, p.1, p.2]))
-      (encProd encByteList encByteList) encBits) :
+      (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     IsPPTOn (encProd encUnary encParam) (encProd encBits encBits)
       (fun p => saePkPlusEvilTwinToFpCollision fam ctxSTA kek provision E p.1 p.2) :=
   isPPTOn_saePk_fpCollision_aux fam ctxSTA.ssid provision
     (fun pl : SAEPKPlusEvilTwinOutput q bConfirm G =>
       fam.bundleWrap.unwrap kek pl.payload.encBundle)
-    E hprov hE hextract hframe
-
-private theorem eval_saePk_evilTwin_sigForger {Param Output : Type}
-    (fam : SAEPKHashFamily Param bKek)
-    (provision : ℕ → Param → List Byte → ProbComp (List Byte))
-    (extractSig : Output → List Bool × List Bool)
-    (E : ℕ → Param → List Bool → List Byte → FunctionOracleComp Unit Output) (n : ℕ) :
-    let joint : PMF (Param × (List Bool × List Bool) ×
-        Option (List Byte × List Byte × (Output × List (List Bool)))) :=
-      (ProbComp.eval (fam.setup n)).bind fun d =>
-      (ProbComp.eval (fam.sigScheme.keyGen n)).bind fun keys =>
-        match bitsToBytesBE? keys.1 with
-        | none => PMF.pure (d, keys, none)
-        | some kAp =>
-          (ProbComp.eval (provision n d kAp)).bind fun modifier =>
-            (ProbComp.eval ((OracleComp.interpret
-              (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
-                (fam.sigScheme.signingOracle keys.2)) (E n d keys.1 modifier)).run [])).map
-              fun out => (d, keys, some (kAp, modifier, out))
-    ProbComp.eval (fam.sigScheme.eufCmaGame (fun m pkAp => do
-        let d ← ProbOracleComp.sample (fam.setup m)
-        match bitsToBytesBE? pkAp with
-        | none => return ([], [])
-        | some kAp =>
-          let modifier ← ProbOracleComp.sample (provision m d kAp)
-          let forged ← E m d pkAp modifier
-          return extractSig forged) n) =
-      joint.bind fun ⟨_, keys, opt⟩ => PMF.pure (
-        match opt with
-        | none => fam.sigScheme.verify keys.1 [] []
-        | some (_, _, out) =>
-          let (msg, sig) := extractSig out.1
-          !out.2.contains msg && fam.sigScheme.verify keys.1 msg sig) := by
-  intro joint
-  dsimp only [WordSignatureScheme.eufCmaGame, joint]
-  simp only [pmf_norm, eval_interpret_sample_bind]
-  rw [PMF.bind_comm (ProbComp.eval (fam.sigScheme.keyGen n)) (ProbComp.eval (fam.setup n))]
-  refine congrArg _ (funext fun d => congrArg _ (funext fun keys => ?_))
-  cases bitsToBytesBE? keys.1 with
-  | none => simp [OracleComp.interpret_pure, StateT.run_pure, pmf_norm]
-  | some kAp =>
-    simp only [eval_interpret_sample_bind, pmf_norm, PMF.map, Function.comp_def]
-    refine congrArg _ (funext fun modifier => ?_)
-    have hmap := eval_interpret_map_sumHandler (fam.sigScheme.signingOracle keys.2)
-      (E n d keys.1 modifier) extractSig []
-    simp only [map_eq_bind_pure_comp, Function.comp_def] at hmap
-    rw [hmap]
-    simp [pmf_norm, PMF.map, Function.comp_def]
+    E hprov (hUnwrap.comp (by fun_prop)) hE
 
 private theorem saePk_evilTwin_unforgeability_aux {Param Output : Type}
     (p : DragonflyParams q G) (fam : SAEPKHashFamily Param bKek) (ctxSTA : SAESessionCtx)
@@ -938,66 +957,65 @@ private theorem saePk_evilTwin_unforgeability_aux {Param Output : Type}
         (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
         saePkValidFpInput colFinder n) := by
   intro extractSig winGame sigForger colFinder
+  let sm o (b : SAEPKBundle) :=
+    saePkSigData p (getApMsg o) staMsg b.modifier b.kAp ctxSTA.peerMac ctxSTA.ownMac
+  let runE d (k : List Bool × List Bool) m := (OracleComp.interpret (OracleComp.sumHandler
+    (fun j => StateT.lift (ProbComp.unifFin j)) (fam.sigScheme.signingOracle k.2))
+    (E n d k.1 m)).run []
   let joint := (ProbComp.eval (fam.setup n)).bind fun d =>
-    (ProbComp.eval (fam.sigScheme.keyGen n)).bind fun keys => match bitsToBytesBE? keys.1 with
-      | none => PMF.pure (d, keys, none)
-      | some kAp => (ProbComp.eval (provision n d kAp)).bind fun modifier =>
-        (ProbComp.eval ((OracleComp.interpret (OracleComp.sumHandler
-          (fun k => StateT.lift (ProbComp.unifFin k)) (fam.sigScheme.signingOracle keys.2))
-          (E n d keys.1 modifier)).run [])).map fun out => (d, keys, some (kAp, modifier, out))
-  have h1 : ProbComp.eval winGame = joint.bind fun ⟨d, _, opt⟩ => PMF.pure (
-      opt.elim false fun (kAp, modifier, out) => (unwrap out.1).elim false fun b =>
-        !out.2.contains (saePkSigData p (getApMsg out.1) staMsg b.modifier b.kAp ctxSTA.peerMac
-          ctxSTA.ownMac) && checkSta d (saePkExpectedFp (fam.fpHash d) (fam.sec d) (fam.fpBits d)
-          ctxSTA.ssid modifier kAp) out.1) := by
-    simp only [winGame, joint, pmf_norm, PMF.map, Function.comp_def]
-    refine congrArg _ (funext fun d => congrArg _ (funext fun keys => ?_))
-    cases bitsToBytesBE? keys.1 with
-    | none => simp [Option.elim, pmf_norm]
-    | some kAp =>
-      simp only [Option.elim, pmf_norm]
-      exact congrArg _ (funext fun _ => congrArg _ (funext fun out => by
-        cases unwrap out.1 <;> simp [pmf_norm]))
-  have h3 : collisionGameFor (fun m => ProbComp.eval (fam.setup m))
-        (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
-        saePkValidFpInput colFinder n =
-      joint.bind fun ⟨d, _, opt⟩ => PMF.pure (opt.elim false fun (kAp, modifier, out) =>
-        (unwrap out.1).elim false fun b => isCollisionFor
-          (fun d' => saePkFullFpBitHash (fam.fpHash d') (fam.sec d') (fam.fpBits d'))
-          saePkValidFpInput n d (bytesToBitsBE (lvCat [ctxSTA.ssid, modifier, kAp]))
-          (bytesToBitsBE (lvCat [ctxSTA.ssid, b.modifier, b.kAp]))) := by
-    simp only [collisionGameFor, Game.withSetup, collisionExperiment, colFinder, joint, pmf_norm,
-      PMF.map, Function.comp_def]
-    refine congrArg _ (funext fun d => congrArg _ (funext fun keys => ?_))
-    cases bitsToBytesBE? keys.1 with
-    | none => simp [Option.elim, pmf_norm, isCollisionFor_self]
-    | some kAp =>
-      simp only [Option.elim, pmf_norm]
-      exact congrArg _ (funext fun _ => congrArg _ (funext fun out => by
-        cases unwrap out.1 <;> simp [pmf_norm, isCollisionFor_self]))
-  simp only [Experiment.succProbability]
-  rw [h1, eval_saePk_evilTwin_sigForger fam provision extractSig E n, h3]
-  refine Game.succProbability_bind_pure_le_add joint fun ⟨d, keys, opt⟩ hsupp hwin => ?_
-  rcases opt with _ | ⟨kAp, modifier, out⟩
-  · simp [Option.elim] at hwin
-  · cases hunw : unwrap out.1 with
-    | none => simp [Option.elim, hunw] at hwin
-    | some b =>
+    (ProbComp.eval (fam.sigScheme.keyGen n)).bind fun k => (bitsToBytesBE? k.1).elim
+      (PMF.pure (d, k, none)) fun kAp => (ProbComp.eval (provision n d kAp)).bind fun m =>
+        (ProbComp.eval (runE d k m)).map fun out => (d, k, some (kAp, m, out))
+  have hle := Game.succProbability_bind_pure_le_add joint
+    (f := fun ⟨d, _, o⟩ => o.elim false fun ⟨kAp, m, out⟩ => (unwrap out.1).elim false fun b =>
+      !out.2.contains (sm out.1 b) && checkSta d (saePkExpectedFp (fam.fpHash d) (fam.sec d)
+        (fam.fpBits d) ctxSTA.ssid m kAp) out.1)
+    (g₁ := fun ⟨_, k, o⟩ => o.elim (fam.sigScheme.verify k.1 [] []) fun ⟨_, _, out⟩ =>
+      !(out.2.contains (extractSig out.1).1) &&
+        fam.sigScheme.verify k.1 (extractSig out.1).1 (extractSig out.1).2)
+    (g₂ := fun ⟨d, _, o⟩ => o.elim false fun ⟨kAp, m, out⟩ => (unwrap out.1).elim false fun b =>
+      isCollisionFor (fun d' => saePkFullFpBitHash (fam.fpHash d') (fam.sec d') (fam.fpBits d'))
+        saePkValidFpInput n d (bytesToBitsBE (lvCat [ctxSTA.ssid, m, kAp]))
+        (bytesToBitsBE (lvCat [ctxSTA.ssid, b.modifier, b.kAp])))
+    fun ⟨d, keys, opt⟩ hsupp hwin => by
+      rcases opt with _ | ⟨kAp, m, out⟩
+      · simp at hwin
+      rcases hunw : unwrap out.1 with _ | b
+      · simp [hunw] at hwin
       simp only [Option.elim, hunw, Bool.and_eq_true] at hwin
-      simp only [Option.elim, extractSig, hunw]
-      simp only [joint, PMF.mem_support_bind_iff] at hsupp
-      obtain ⟨d', hd', keys', hkeys', hrest⟩ := hsupp
+      dsimp only [joint] at hsupp
+      supp_cases hsupp with ⟨d', hd', keys', hkeys', hrest⟩
       cases hdec : bitsToBytesBE? keys'.1 with
-      | none => simp [hdec] at hrest
+      | none => simp [hdec, Option.elim, Prod.mk.injEq] at hrest
       | some kAp' =>
-        simp only [hdec, PMF.mem_support_bind_iff, PMF.mem_support_map_iff, Prod.mk.injEq,
-          Option.some.injEq] at hrest
-        obtain ⟨mod', hmod', out', _, rfl, rfl, rfl, rfl, rfl⟩ := hrest
-        obtain ⟨hforgedFp, hvf⟩ := hcheck d' out'.1 b _ hunw hwin.2
-        exact saePk_evilTwin_cases fam ctxSTA.ssid mod' keys'.1
-          (saePkSigData p (getApMsg out'.1) staMsg b.modifier b.kAp ctxSTA.peerMac ctxSTA.ownMac)
-          b.keyAuth out'.2 kAp' b.modifier b.kAp n d' hdec hwin.1
-          (hprov n d' hd' keys' hkeys' kAp' hdec mod' hmod') hforgedFp hvf
+        simp only [hdec, Option.elim] at hrest
+        supp_cases hrest with ⟨mod', hmod', out', _, rfl, rfl, rfl, rfl, rfl⟩
+        simpa only [Option.elim, extractSig, hunw] using saePk_evilTwin_cases fam ctxSTA.ssid m
+          keys'.1 (sm out.1 b) b.keyAuth out.2 kAp b.modifier b.kAp n d' hdec hwin.1
+          (hprov n d' hd' keys' hkeys' kAp hdec m hmod') (hcheck d' out.1 b _ hunw hwin.2).1
+          (hcheck d' out.1 b _ hunw hwin.2).2
+  simp only [Experiment.succProbability]
+  convert hle using 3
+  · simp only [winGame, joint, runE, sm, pmf_norm, PMF.map, Function.comp_def]
+    refine congrArg _ (funext fun d => congrArg _ (funext fun k => ?_))
+    cases bitsToBytesBE? k.1 <;> simp only [Option.elim, pmf_norm]
+    exact congrArg _ (funext fun _ => congrArg _ (funext fun out => by
+      cases unwrap out.1 <;> simp [pmf_norm]))
+  · simp only [WordSignatureScheme.eufCmaGame, sigForger, joint, runE, pmf_norm, PMF.map,
+      Function.comp_def, eval_interpret_sample_bind]
+    pmf_swap
+    rename_i d k
+    cases bitsToBytesBE? k.1 with
+    | none => simp [Option.elim, pmf_norm]
+    | some _ =>
+      simp only [Option.elim, eval_interpret_sample_bind, pmf_norm]
+      simp [pmf_norm, PMF.map, Function.comp_def]
+  · simp only [collisionGameFor, Game.withSetup, collisionExperiment, colFinder, joint, runE,
+      pmf_norm, PMF.map, Function.comp_def]
+    refine congrArg _ (funext fun d => congrArg _ (funext fun k => ?_))
+    cases bitsToBytesBE? k.1 <;> simp only [Option.elim, pmf_norm, isCollisionFor_self]
+    exact congrArg _ (funext fun _ => congrArg _ (funext fun out => by
+      cases unwrap out.1 <;> simp [pmf_norm, isCollisionFor_self]))
 
 /-- Concrete pointwise reduction lemma for `saePkEvilTwinGame`: under honest post-keyGen
 proof-of-work provisioning `hprov`, the evil-twin success probability is bounded by the EUF-CMA
@@ -1031,7 +1049,8 @@ theorem succProbability_saePkEvilTwinGame_le {Param : Type} (p : DragonflyParams
       obtain ⟨m', hm', rfl⟩ := hunw
       dsimp only [saePkStaVerify, SAEPKHashFamily.configAt] at hsta
       split_ifs at hsta with h1
-      rw [hm'] at hsta; dsimp only at hsta
+      rw [hm'] at hsta
+      dsimp only at hsta
       split_ifs at hsta with h2
       exact ⟨by simpa using h2, hsta⟩)
     E n
@@ -1096,18 +1115,20 @@ theorem succProbability_saePkPlusEvilTwinGame_le {Param : Type} (p : DragonflyPa
     (fun d forged b fp hunw hsta => by
       dsimp only [saePkPlusStaVerify, SAEPKHashFamily.configAt] at hsta
       split_ifs at hsta with h1
-      rw [hunw] at hsta; dsimp only at hsta
+      rw [hunw] at hsta
+      dsimp only at hsta
       split_ifs at hsta with h2
       exact ⟨by simpa using h2, hsta⟩)
     E n
 
 /-- **Asymptotic Evil-Twin Unforgeability of Standard WPA3 SAE-PK (EUF-CMA + Full-Prefix
 Collision Resistance):** over a keyed setup-parameterized `SAEPKHashFamily` with PPT setup, PPT
-honest proof-of-work modifier provisioning (`SAEPKProvisionValid`), `WordSignatureScheme.EUFCMA`,
-and `CollisionResistantForOn` on byte-aligned full `8 * sec d + fpBits d` fingerprints
-(`saePkFullFpBitHash` / `saePkValidFpInput`), every oracle-PPT adaptive evil-twin adversary `E`
-succeeds in `saePkEvilTwinGame` with negligible probability. -/
-theorem saepk_evilTwin_unforgeable {Param : Type} {encParam : Param ↪ List Bool}
+honest proof-of-work modifier provisioning (`SAEPKProvisionValid`), component-level polynomial-time
+`fam.modWrap.unwrap kek` and `p.encode`, `WordSignatureScheme.EUFCMA`, and `CollisionResistantForOn`
+on byte-aligned full `8 * sec d + fpBits d` fingerprints (`saePkFullFpBitHash` /
+`saePkValidFpInput`), every oracle-PPT adaptive evil-twin adversary `E` succeeds in
+`saePkEvilTwinGame` with negligible probability. -/
+theorem saepk_evilTwin_unforgeable [NeZero q] {Param : Type} {encParam : Param ↪ List Bool}
     {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
     (fam : SAEPKHashFamily Param bKek) (variant : SAEVariant) (ctxSTA : SAESessionCtx)
@@ -1120,37 +1141,29 @@ theorem saepk_evilTwin_unforgeable {Param : Type} {encParam : Param ↪ List Boo
     (hsetup : IsPPTOn encUnary encParam fam.setup)
     (hprovPPT : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
-    (hextractSig : ComputableInPolyTime (saePkExtractSig (bConfirm := bConfirm) p fam.modWrap
-      ctxSTA kek staMsg) (encSAEPKEvilTwinOutput (bConfirm := bConfirm) encZ encG)
-      (encProd encBits encBits))
-    (hextractFp : ComputableInPolyTime
-      (fun pl : SAEPKEvilTwinOutput q bConfirm G =>
-        match fam.modWrap.unwrap kek pl.payload.encModifier with
-        | some m' => (bytesToBitsBE (lvCat [ctxSTA.ssid, m', pl.payload.kAp]), [true])
-        | none => ([], []))
-      (encSAEPKEvilTwinOutput encZ encG) (encProd encBits encBits))
-    (hframe : ComputableInPolyTime
-      (fun x : List Byte × List Byte => bytesToBitsBE (lvCat [ctxSTA.ssid, x.1, x.2]))
-      (encProd encByteList encByteList) encBits)
+    (hUnwrap : ComputableInPolyTime (fam.modWrap.unwrap kek) encByteList
+      (encSilentOption encByteList))
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
     (E : SAEPKEvilTwinForger Param q bConfirm G)
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKEvilTwinOutput encZ encG)
       (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     Negligible (fun n => Experiment.succProbability
       (saePkEvilTwinGame p ks fam variant ctxSTA kck kek staMsg provision E n)) := by
-  have h1 := hEuf.negligible _
-    (isOraclePPT_saePkEvilTwinToSigForger p fam ctxSTA kek staMsg provision hsetup hprovPPT hE
-      hextractSig)
-  have h2 := hCR.negligible _
-    (isPPTOn_saePkEvilTwinToFpCollision fam ctxSTA kek provision hprovPPT hE hextractFp hframe)
-  exact negligible_of_le (h1.add h2) fun n =>
+  have _ := hEuf.negligible _
+    (isOraclePPT_saePkEvilTwinToSigForger p fam ctxSTA kek staMsg provision hsetup hprovPPT hUnwrap
+      hEncodeG hE)
+  have _ := hCR.negligible _
+    (isPPTOn_saePkEvilTwinToFpCollision fam ctxSTA kek provision hprovPPT hUnwrap hE)
+  negligible using fun n =>
     succProbability_saePkEvilTwinGame_le p ks fam variant ctxSTA kck kek staMsg provision
       hprovValid E n
 
 /-- **Asymptotic Evil-Twin Unforgeability of Hardened `SAE-PK+` (EUF-CMA + Full-Prefix Collision
 Resistance):** under the same setup-parameterized `EUFCMA` and full-prefix byte-aligned
-`CollisionResistantForOn` assumptions, every oracle-PPT adaptive evil-twin adversary `E` succeeds
-in `saePkPlusEvilTwinGame` with negligible probability. -/
-theorem saepkPlus_evilTwin_unforgeable {Param : Type} {encParam : Param ↪ List Bool}
+`CollisionResistantForOn` assumptions with component-level polynomial-time
+`fam.bundleWrap.unwrap kek` and `p.encode`, every oracle-PPT adaptive evil-twin adversary `E`
+succeeds in `saePkPlusEvilTwinGame` with negligible probability. -/
+theorem saepkPlus_evilTwin_unforgeable [NeZero q] {Param : Type} {encParam : Param ↪ List Bool}
     {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
     (fam : SAEPKHashFamily Param bKek) (variant : SAEVariant) (ctxSTA : SAESessionCtx)
@@ -1163,29 +1176,20 @@ theorem saepkPlus_evilTwin_unforgeable {Param : Type} {encParam : Param ↪ List
     (hsetup : IsPPTOn encUnary encParam fam.setup)
     (hprovPPT : IsPPTOn (encSAEPKProvisionInput encParam) encByteList
       (fun x => provision x.1 x.2.1 x.2.2))
-    (hextractSig : ComputableInPolyTime (saePkPlusExtractSig (bConfirm := bConfirm) p
-      fam.bundleWrap ctxSTA kek staMsg)
-      (encSAEPKPlusEvilTwinOutput (bConfirm := bConfirm) encZ encG) (encProd encBits encBits))
-    (hextractFp : ComputableInPolyTime
-      (fun pl : SAEPKPlusEvilTwinOutput q bConfirm G =>
-        match fam.bundleWrap.unwrap kek pl.payload.encBundle with
-        | some b => (bytesToBitsBE (lvCat [ctxSTA.ssid, b.modifier, b.kAp]), [true])
-        | none => ([], []))
-      (encSAEPKPlusEvilTwinOutput encZ encG) (encProd encBits encBits))
-    (hframe : ComputableInPolyTime
-      (fun x : List Byte × List Byte => bytesToBitsBE (lvCat [ctxSTA.ssid, x.1, x.2]))
-      (encProd encByteList encByteList) encBits)
+    (hUnwrap : ComputableInPolyTime (fam.bundleWrap.unwrap kek) encByteList
+      (encSilentOption encSAEPKBundle))
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
     (E : SAEPKPlusEvilTwinForger Param q bConfirm G)
     (hE : IsOraclePPTOn (encSAEPKEvilTwinInput encParam) (encSAEPKPlusEvilTwinOutput encZ encG)
       (fun x => E x.1 x.2.1 x.2.2.1 x.2.2.2)) :
     Negligible (fun n => Experiment.succProbability
       (saePkPlusEvilTwinGame p ks fam variant ctxSTA kck kek staMsg provision E n)) := by
-  have h1 := hEuf.negligible _
-    (isOraclePPT_saePkPlusEvilTwinToSigForger p fam ctxSTA kek staMsg provision hsetup hprovPPT hE
-      hextractSig)
-  have h2 := hCR.negligible _
-    (isPPTOn_saePkPlusEvilTwinToFpCollision fam ctxSTA kek provision hprovPPT hE hextractFp hframe)
-  exact negligible_of_le (h1.add h2) fun n =>
+  have _ := hEuf.negligible _
+    (isOraclePPT_saePkPlusEvilTwinToSigForger p fam ctxSTA kek staMsg provision hsetup hprovPPT
+      hUnwrap hEncodeG hE)
+  have _ := hCR.negligible _
+    (isPPTOn_saePkPlusEvilTwinToFpCollision fam ctxSTA kek provision hprovPPT hUnwrap hE)
+  negligible using fun n =>
     succProbability_saePkPlusEvilTwinGame_le p ks fam variant ctxSTA kck kek staMsg provision
       hprovValid E n
 
@@ -1339,26 +1343,44 @@ theorem saepk_offline_modifier_test_true (p : DragonflyParams q G)
 
 /-- Uniform strict `IsPPTOn` efficiency certificate for standard SAE-PK AP Confirm generation
 `saePkApConfirm` across all runtime inputs `(kck, kek, scAP, apMsg, staMsg, modifier, kAp, skAp)`,
-derived from `cfg.sigScheme.sign_ppt` together with polynomial-time `saeMakeConfirm`,
-`saePkSigData`, and `cfg.modWrap.wrap`. -/
-theorem isPPTOn_saePkApConfirm {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
+derived from `cfg.sigScheme.sign_ppt` together with component-level polynomial-time `ks.confirmMac`,
+`p.encode`, and `cfg.modWrap.wrap`. -/
+theorem isPPTOn_saePkApConfirm [NeZero q] {encZ : ZMod q ↪ List Bool} {encG : G ↪ List Bool}
     (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
     (cfg : SAEPKConfig bKek) (variant : SAEVariant) (ctxAP : SAESessionCtx)
-    (hConfirm : ComputableInPolyTime
-      (fun x : SAEPKApConfirmInput q bKck bKek G =>
-        saeMakeConfirm p ks variant ctxAP x.kck x.scAP x.apMsg x.staMsg)
-      (encSAEPKApConfirmInput encZ encG) (encBitString bConfirm))
-    (hSigData : ComputableInPolyTime
-      (fun x : SAEPKApConfirmInput q bKck bKek G =>
-        saePkSigData p x.apMsg x.staMsg x.modifier x.kAp ctxAP.ownMac ctxAP.peerMac)
-      (encSAEPKApConfirmInput encZ encG) encBits)
+    (hConfirmMac : ComputableInPolyTime
+      (fun y : BitString bKck × List Byte => ks.confirmMac y.1 y.2)
+      (encProd (encBitString bKck) encByteList) (encBitString bConfirm))
+    (hEncodeG : ComputableInPolyTime p.encode encG encByteList)
     (hWrap : ComputableInPolyTime
-      (fun x : SAEPKApConfirmInput q bKck bKek G => cfg.modWrap.wrap x.kek x.modifier)
-      (encSAEPKApConfirmInput encZ encG) encByteList) :
+      (fun y : BitString bKek × List Byte => cfg.modWrap.wrap y.1 y.2)
+      (encProd (encBitString bKek) encByteList) encByteList) :
     IsPPTOn (encSAEPKApConfirmInput encZ encG) (encSAEPKConfirmPayload (bConfirm := bConfirm))
       (fun x => saePkApConfirm p ks cfg variant ctxAP x.kck x.kek x.scAP x.apMsg x.staMsg
         x.modifier x.kAp x.skAp) := by
   have _ := cfg.sigScheme.sign_ppt
+  have hConfirm : ComputableInPolyTime
+      (fun x : SAEPKApConfirmInput q bKck bKek G =>
+        saeMakeConfirm p ks variant ctxAP x.kck x.scAP x.apMsg x.staMsg)
+      (encSAEPKApConfirmInput encZ encG) (encBitString bConfirm) :=
+    hConfirmMac.comp ((by fun_prop : ComputableInPolyTime
+      (fun x : SAEPKApConfirmInput q bKck bKek G => x.kck)
+      (encSAEPKApConfirmInput encZ encG) (encBitString bKck)).prod
+      (computableInPolyTime_saeConfirmInput_comp p variant ctxAP hEncodeG
+        (by fun_prop) (by fun_prop) (by fun_prop)))
+  have hSigData : ComputableInPolyTime
+      (fun x : SAEPKApConfirmInput q bKck bKek G =>
+        saePkSigData p x.apMsg x.staMsg x.modifier x.kAp ctxAP.ownMac ctxAP.peerMac)
+      (encSAEPKApConfirmInput encZ encG) encBits :=
+    computableInPolyTime_saePkSigData_comp p hEncodeG (by fun_prop) (by fun_prop)
+      (by fun_prop) (by fun_prop) (ComputableInPolyTime.const ctxAP.ownMac)
+      (ComputableInPolyTime.const ctxAP.peerMac)
+  have hWrap' : ComputableInPolyTime
+      (fun x : SAEPKApConfirmInput q bKck bKek G => cfg.modWrap.wrap x.kek x.modifier)
+      (encSAEPKApConfirmInput encZ encG) encByteList :=
+    hWrap.comp (show ComputableInPolyTime
+      (fun x : SAEPKApConfirmInput q bKck bKek G => (x.kek, x.modifier))
+      (encSAEPKApConfirmInput encZ encG) (encProd (encBitString bKek) encByteList) by fun_prop)
   realize_ppt [saePkApConfirm]
 
 /-- Passive offline modifier-dictionary attacker against standard SAE-PK: scans a finite candidate
@@ -1370,10 +1392,28 @@ def saePkOfflineDictSearch {Dict : Type} (p : DragonflyParams q G) (cfg : SAEPKC
     (payload : SAEPKConfirmPayload bConfirm) : Option Dict :=
   dict.find? fun d => saePkOfflineModifierTest p cfg ctxSTA staMsg apMsg payload (modOf d)
 
+/-- Single-entry passive offline modifier-dictionary recovery game against standard SAE-PK for a
+fixed secret entry `d`: generates fresh AP keys `(pkAp, skAp) ← cfg.sigScheme.keyGen n`, runs
+honest `saePkApConfirm` with `(pw, kck, kek, modOf d)`, hands the plaintext payload to
+`saePkOfflineDictSearch`, and accepts iff it outputs `some d`. -/
+noncomputable def saePkOfflineModifierRecoverySingleGame {Dict : Type} [DecidableEq Dict]
+    (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
+    (cfg : SAEPKConfig bKek) (variant : SAEVariant) (ctxSTA : SAESessionCtx)
+    (pw : List Byte) (kck : BitString bKck) (kek : BitString bKek)
+    (scAP : ℕ) (staMsg apMsg : CommitMsg q G) (modOf : Dict → List Byte) (dict : List Dict)
+    (d : Dict) (n : ℕ) : Game :=
+  (ProbComp.eval (cfg.sigScheme.keyGen n)).bind fun keys =>
+    match bitsToBytesBE? keys.1 with
+    | none => PMF.pure false
+    | some kAp =>
+      (ProbComp.eval (saePkApConfirm p ks cfg variant
+        { ctxSTA with password := pw }.peerCtx kck kek scAP
+        apMsg staMsg (modOf d) kAp keys.2)).map fun payload =>
+          decide (saePkOfflineDictSearch p cfg ctxSTA staMsg apMsg modOf dict payload = some d)
+
 /-- Passive offline modifier-dictionary recovery game against standard SAE-PK: draws a uniform
-entry `d ← U(Dict)` and fresh AP keys `(pkAp, skAp) ← cfg.sigScheme.keyGen n`, runs honest
-`saePkApConfirm` with `d`-indexed `(pwOf d, kckOf d, kekOf d)` and `modOf d`, hands the plaintext
-payload to `saePkOfflineDictSearch`, and accepts iff it outputs `some d`. -/
+entry `d ← U(Dict)` and runs `saePkOfflineModifierRecoverySingleGame` with `d`-indexed
+`(pwOf d, kckOf d, kekOf d)`. -/
 noncomputable def saePkOfflineModifierRecoveryGame {Dict : Type} [Fintype Dict] [Nonempty Dict]
     [DecidableEq Dict] (p : DragonflyParams q G) (ks : SAEKeySchedule bKck bPmk bKek bConfirm)
     (cfg : SAEPKConfig bKek) (variant : SAEVariant) (ctxSTA : SAESessionCtx)
@@ -1381,14 +1421,8 @@ noncomputable def saePkOfflineModifierRecoveryGame {Dict : Type} [Fintype Dict] 
     (scAP : ℕ) (staMsg apMsg : CommitMsg q G) (modOf : Dict → List Byte) (dict : List Dict)
     (n : ℕ) : Game :=
   (PMF.uniformOfFintype Dict).bind fun d =>
-    (ProbComp.eval (cfg.sigScheme.keyGen n)).bind fun keys =>
-      match bitsToBytesBE? keys.1 with
-      | none => PMF.pure false
-      | some kAp =>
-        (ProbComp.eval (saePkApConfirm p ks cfg variant
-          { ctxSTA with password := pwOf d }.peerCtx (kckOf d) (kekOf d) scAP
-          apMsg staMsg (modOf d) kAp keys.2)).map fun payload =>
-            decide (saePkOfflineDictSearch p cfg ctxSTA staMsg apMsg modOf dict payload = some d)
+    saePkOfflineModifierRecoverySingleGame p ks cfg variant ctxSTA (pwOf d) (kckOf d) (kekOf d)
+      scAP staMsg apMsg modOf dict d n
 
 /-- Scans `dict` for the first entry whose `saePkSigData` message verifies under `(pkAp, sig)`,
 returning `(msg', sig)` on a match or `([], [])` if no entry verifies. -/
@@ -1452,10 +1486,7 @@ theorem isQueryBounded_saePkOfflineFalseMatchForger {Dict : Type} (p : Dragonfly
 
 private theorem computableInPolyTime_saePkOfflineFindSig {Dict : Type}
     (p : DragonflyParams q G) (cfg : SAEPKConfig bKek) (ctxSTA : SAESessionCtx)
-    (staMsg apMsg : CommitMsg q G) (modOf : Dict → List Byte)
-    (hSigData : ∀ d' : Dict, ComputableInPolyTime
-      (fun kAp => saePkSigData p apMsg staMsg (modOf d') kAp ctxSTA.peerMac ctxSTA.ownMac)
-      encByteList encBits) :
+    (staMsg apMsg : CommitMsg q G) (modOf : Dict → List Byte) :
     ∀ dict : List Dict,
       ComputableInPolyTime
         (fun x : (List Bool × List Byte) × List Bool =>
@@ -1467,7 +1498,8 @@ private theorem computableInPolyTime_saePkOfflineFindSig {Dict : Type}
         (fun x : (List Bool × List Byte) × List Bool =>
           saePkSigData p apMsg staMsg (modOf d') x.1.2 ctxSTA.peerMac ctxSTA.ownMac)
         (encProd (encProd encBits encByteList) encBits) encBits :=
-      (hSigData d').comp (by fun_prop)
+      (computableInPolyTime_saePkSigData_kAp p apMsg staMsg (modOf d') ctxSTA.peerMac
+        ctxSTA.ownMac).comp (by fun_prop)
     have hcond : ComputableInPolyTime
         (fun x : (List Bool × List Byte) × List Bool =>
           cfg.sigScheme.verify x.1.1
@@ -1475,75 +1507,25 @@ private theorem computableInPolyTime_saePkOfflineFindSig {Dict : Type}
         (encProd (encProd encBits encByteList) encBits) encBool :=
       cfg.sigScheme.computableInPolyTime_verify_comp (by fun_prop) hmsg (by fun_prop)
     exact ComputableInPolyTime.ite' hcond (hmsg.prod (by fun_prop))
-      (computableInPolyTime_saePkOfflineFindSig p cfg ctxSTA staMsg apMsg modOf hSigData tl)
+      (computableInPolyTime_saePkOfflineFindSig p cfg ctxSTA staMsg apMsg modOf tl)
 
-/-- Uniform strict `IsOraclePPT` certificate for `saePkOfflineFalseMatchForger` (assuming
-polynomial-time `saePkSigData` framing for each dictionary entry and a polynomial-time signature
-length bound `sigBound`). -/
+/-- Uniform strict `IsOraclePPT` certificate for `saePkOfflineFalseMatchForger`, assuming only a
+polynomial-time signature length bound `sigBound` (`saePkSigData` framing is unconditionally
+polynomial-time in `kAp`). -/
 theorem isOraclePPT_saePkOfflineFalseMatchForger {Dict : Type} (p : DragonflyParams q G)
     (cfg : SAEPKConfig bKek) (ctxSTA : SAESessionCtx) (staMsg apMsg : CommitMsg q G)
     (modOf : Dict → List Byte) (dict : List Dict) (sigBound : ℕ → ℕ → ℕ) (d : Dict)
     (hsigBound : ComputableInPolyTime (fun x : ℕ × ℕ => sigBound x.1 x.2)
-      (encProd encUnary encUnary) encUnary)
-    (hSigData : ∀ d' : Dict, ComputableInPolyTime
-      (fun kAp => saePkSigData p apMsg staMsg (modOf d') kAp ctxSTA.peerMac ctxSTA.ownMac)
-      encByteList encBits) :
+      (encProd encUnary encUnary) encUnary) :
     IsOraclePPT (encProd encBits encBits)
       (saePkOfflineFalseMatchForger p cfg ctxSTA staMsg apMsg modOf dict sigBound d) := by
-  let encIn : ((ℕ × List Bool) × List Byte) ↪ List Bool :=
-    encProd (encProd encUnary encBits) encByteList
-  have hopt : ComputableInPolyTime (fun x : ℕ × List Bool => bitsToBytesBE? x.2)
+  have _ : ComputableInPolyTime (fun x : ℕ × List Bool => bitsToBytesBE? x.2)
       (encProd encUnary encBits) (encSilentOption encByteList) :=
     computableInPolyTime_bitsToBytesBE?.comp (by fun_prop)
-  have hreq : ComputableInPolyTime
-      (fun x : (ℕ × List Bool) × List Byte =>
-        saePkSigData p apMsg staMsg (modOf d) x.2 ctxSTA.peerMac ctxSTA.ownMac)
-      encIn encBits :=
-    (hSigData d).comp
-      (show ComputableInPolyTime (fun x : (ℕ × List Bool) × List Byte => x.2) encIn encByteList by
-        fun_prop)
-  have hlim : ComputableInPolyTime
-      (fun x : (ℕ × List Bool) × List Byte => sigBound x.1.1
-        (saePkSigData p apMsg staMsg (modOf d) x.2 ctxSTA.peerMac ctxSTA.ownMac).length)
-      encIn encUnary :=
-    hsigBound.comp
-      ((show ComputableInPolyTime (fun x : (ℕ × List Bool) × List Byte => x.1.1)
-        encIn encUnary by fun_prop).prod
-        ((ComputableInPolyTime.length encBool).comp hreq))
-  have hq : IsOraclePPTOn (Operation := Unit) encIn encBits
-      (fun x : (ℕ × List Bool) × List Byte => List.take (sigBound x.1.1
-          (saePkSigData p apMsg staMsg (modOf d) x.2 ctxSTA.peerMac ctxSTA.ownMac).length) <$>
-        ProbOracleComp.query ((),
-          saePkSigData p apMsg staMsg (modOf d) x.2 ctxSTA.peerMac ctxSTA.ownMac)) :=
-    IsOraclePPTOn.query_take () hreq hlim
-  have hfind : ComputableInPolyTime
-      (fun pair : ((ℕ × List Bool) × List Byte) × List Bool =>
-        saePkOfflineFindSig p cfg ctxSTA staMsg apMsg modOf pair.1.2 pair.1.1.2 pair.2 dict)
-      (encProd encIn encBits) (encProd encBits encBits) :=
-    (computableInPolyTime_saePkOfflineFindSig p cfg ctxSTA staMsg apMsg modOf hSigData dict).comp
-      (show ComputableInPolyTime
-        (fun x : ((ℕ × List Bool) × List Byte) × List Bool => ((x.1.1.2, x.1.2), x.2))
-        (encProd encIn encBits) (encProd (encProd encBits encByteList) encBits) by fun_prop)
-  have hsome : IsOraclePPTOn encIn (encProd encBits encBits)
-      (fun x : (ℕ × List Bool) × List Byte =>
-        (List.take (sigBound x.1.1
-            (saePkSigData p apMsg staMsg (modOf d) x.2 ctxSTA.peerMac ctxSTA.ownMac).length) <$>
-          ProbOracleComp.query ((),
-            saePkSigData p apMsg staMsg (modOf d) x.2 ctxSTA.peerMac ctxSTA.ownMac)) >>= fun sig =>
-          pure (saePkOfflineFindSig p cfg ctxSTA staMsg apMsg modOf x.2 x.1.2 sig dict)) :=
-    (hq.map_with (f := fun x sig =>
-      saePkOfflineFindSig p cfg ctxSTA staMsg apMsg modOf x.2 x.1.2 sig dict) hfind).of_eq
-        fun _ => by simp only [map_eq_bind_pure_comp, Function.comp_def]
-  exact (IsOraclePPTOn.optionElim
-    (onSome := fun y kAp =>
-      (List.take (sigBound y.1
-          (saePkSigData p apMsg staMsg (modOf d) kAp ctxSTA.peerMac ctxSTA.ownMac).length) <$>
-        ProbOracleComp.query ((),
-          saePkSigData p apMsg staMsg (modOf d) kAp ctxSTA.peerMac ctxSTA.ownMac)) >>= fun sig =>
-        pure (saePkOfflineFindSig p cfg ctxSTA staMsg apMsg modOf kAp y.2 sig dict))
-    hopt (ComputableInPolyTime.const ([], [])).isOraclePPTOn hsome).of_eq (fun x => by
-      dsimp only [saePkOfflineFalseMatchForger]
-      cases bitsToBytesBE? x.2 <;> rfl) |>.isOraclePPT
+  have _ := computableInPolyTime_saePkSigData_kAp p apMsg staMsg (modOf d) ctxSTA.peerMac
+    ctxSTA.ownMac
+  have _ := computableInPolyTime_saePkOfflineFindSig p cfg ctxSTA staMsg apMsg modOf dict
+  realize_ppt [saePkOfflineFalseMatchForger]
 
 /-- **Fixed-Modifier Offline Recovery Reduction (EUF-CMA):** for a fixed secret entry `d ∈ dict`
 with injective `modOf`, byte-aligned `keyGen`, and signature-length bound `sigBound`, either
@@ -1555,48 +1537,31 @@ theorem saepk_offline_modifier_recovery_single_ge {Dict : Type} [NeZero q]
     (pw : List Byte) (kck : BitString bKck) (kek : BitString bKek) (scAP : ℕ)
     (staMsg apMsg : CommitMsg q G) (modOf : Dict → List Byte) (dict : List Dict)
     (sigBound : ℕ → ℕ → ℕ) (d : Dict) (n : ℕ)
-    (hcover : ∀ x : Dict, x ∈ dict) (hinj : Function.Injective modOf)
+    (hd : d ∈ dict) (hinj : Function.Injective modOf)
     (hbyteAligned : ∀ keys ∈ (ProbComp.eval (cfg.sigScheme.keyGen n)).support,
       (bitsToBytesBE? keys.1).isSome = true)
     (hsigBound : ∀ keys ∈ (ProbComp.eval (cfg.sigScheme.keyGen n)).support, ∀ msg sig,
       sig ∈ (ProbComp.eval (cfg.sigScheme.sign keys.2 msg)).support →
         sig.length ≤ sigBound n msg.length) :
-    (1 : ℝ≥0) ≤ Game.succProbability
-        ((ProbComp.eval (cfg.sigScheme.keyGen n)).bind fun keys =>
-          match bitsToBytesBE? keys.1 with
-          | none => PMF.pure false
-          | some kAp =>
-            (ProbComp.eval (saePkApConfirm p ks cfg variant
-              { ctxSTA with password := pw }.peerCtx kck kek scAP apMsg staMsg
-              (modOf d) kAp keys.2)).map fun payload =>
-                decide (saePkOfflineDictSearch p cfg ctxSTA staMsg apMsg modOf dict payload =
-                  some d)) +
+    (1 : ℝ≥0) ≤ Game.succProbability (saePkOfflineModifierRecoverySingleGame p ks cfg variant
+        ctxSTA pw kck kek scAP staMsg apMsg modOf dict d n) +
       Experiment.succProbability (cfg.sigScheme.eufCmaGame
         (saePkOfflineFalseMatchForger p cfg ctxSTA staMsg apMsg modOf dict sigBound d) n) := by
-  let sm (d' : Dict) (kAp : List Byte) :=
-    saePkSigData p apMsg staMsg (modOf d') kAp ctxSTA.peerMac ctxSTA.ownMac
+  let sm d' kAp := saePkSigData p apMsg staMsg (modOf d') kAp ctxSTA.peerMac ctxSTA.ownMac
   let joint := (ProbComp.eval (cfg.sigScheme.keyGen n)).bind fun keys =>
     (bitsToBytesBE? keys.1).elim (PMF.pure (keys, none)) fun kAp =>
       (ProbComp.eval (cfg.sigScheme.sign keys.2 (sm d kAp))).map fun sig => (keys, some (kAp, sig))
-  let winRec : (List Bool × List Bool) × Option (List Byte × List Bool) → Bool
-    | (keys, some (kAp, sig)) => decide ((dict.find? fun d' =>
-        cfg.sigScheme.verify keys.1 (sm d' kAp) sig) = some d)
-    | (_, none) => false
-  let winEuf : (List Bool × List Bool) × Option (List Byte × List Bool) → Bool
-    | (keys, some (kAp, sig)) =>
+  let winRec : (List Bool × List Bool) × Option (List Byte × List Bool) → Bool := fun ⟨keys, opt⟩ =>
+    opt.elim false fun ⟨kAp, sig⟩ =>
+      decide ((dict.find? fun d' => cfg.sigScheme.verify keys.1 (sm d' kAp) sig) = some d)
+  let winEuf : (List Bool × List Bool) × Option (List Byte × List Bool) → Bool := fun ⟨keys, opt⟩ =>
+    opt.elim (cfg.sigScheme.verify keys.1 [] []) fun ⟨kAp, sig⟩ =>
       let (msg, s) := saePkOfflineFindSig p cfg ctxSTA staMsg apMsg modOf kAp keys.1
         (List.take (sigBound n (sm d kAp).length) sig) dict
       !(msg == sm d kAp) && cfg.sigScheme.verify keys.1 msg s
-    | (keys, none) => cfg.sigScheme.verify keys.1 [] []
-  have hrec : ((ProbComp.eval (cfg.sigScheme.keyGen n)).bind fun keys =>
-      match bitsToBytesBE? keys.1 with
-      | none => PMF.pure false
-      | some kAp => (ProbComp.eval (saePkApConfirm p ks cfg variant
-          { ctxSTA with password := pw }.peerCtx kck kek scAP apMsg staMsg (modOf d) kAp
-          keys.2)).map fun payload =>
-            decide (saePkOfflineDictSearch p cfg ctxSTA staMsg apMsg modOf dict payload = some d)) =
-      joint.bind fun x => PMF.pure (winRec x) := by
-    simp only [joint, pmf_norm, PMF.map, Function.comp_def]
+  have hrec : saePkOfflineModifierRecoverySingleGame p ks cfg variant ctxSTA pw kck kek scAP
+      staMsg apMsg modOf dict d n = joint.bind fun x => PMF.pure (winRec x) := by
+    simp only [saePkOfflineModifierRecoverySingleGame, joint, pmf_norm, PMF.map, Function.comp_def]
     refine congrArg _ (funext fun keys => ?_)
     cases hdec : bitsToBytesBE? keys.1 with
     | none => simp [Option.elim, winRec, pmf_norm]
@@ -1615,32 +1580,31 @@ theorem saepk_offline_modifier_recovery_single_ge {Dict : Type} [NeZero q]
       simp only [Option.elim, bind_map_left, OracleComp.interpret_bind,
         ProbOracleComp.interpret_query, OracleComp.interpret_pure, StateT.run_bind,
         StateT.run_pure, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf]
-      simp only [StateT.run, SignatureScheme.signingOracleOn, ↓reduceIte, winEuf, sm,
+      simp only [StateT.run, SignatureScheme.signingOracleOn, ↓reduceIte, winEuf, Option.elim, sm,
         List.contains_cons, List.contains_nil, Bool.or_false, pmf_norm]
-  simp only [Experiment.succProbability]
+  simp only [Experiment.succProbability, hrec, heuf]
   rw [show (1 : ℝ≥0) = Game.succProbability (joint.bind fun _ => PMF.pure true) by
-      simp [PMF.bind_const, Game.succProbability], hrec, heuf]
+      simp [PMF.bind_const, Game.succProbability]]
   refine Game.succProbability_bind_pure_le_add joint fun ⟨keys, opt⟩ hsupp _ => ?_
-  simp only [joint, PMF.mem_support_bind_iff] at hsupp
-  obtain ⟨keys', hkeys', hrest⟩ := hsupp
+  dsimp only [joint] at hsupp
+  supp_cases hsupp with ⟨keys', hkeys', hrest⟩
   cases hdec : bitsToBytesBE? keys'.1 with
   | none => exact absurd (hbyteAligned keys' hkeys') (by simp [hdec])
   | some kAp' =>
-    simp only [hdec, Option.elim, PMF.mem_support_map_iff, Prod.mk.injEq] at hrest
-    obtain ⟨sig, hsig, rfl, rfl⟩ := hrest
+    simp only [hdec, Option.elim] at hrest
+    supp_cases hrest with ⟨sig, hsig, rfl, rfl⟩
     have htake := List.take_of_length_le (hsigBound keys' hkeys' (sm d kAp') sig hsig)
     have hok := cfg.sigScheme.verify_sign n keys'.1 keys'.2 hkeys' (sm d kAp') sig hsig
     cases hfind : dict.find? (fun d' => cfg.sigScheme.verify keys'.1 (sm d' kAp') sig) with
-    | none => exact absurd hok (by simpa using List.find?_eq_none.mp hfind d (hcover d))
+    | none => exact absurd hok (by simpa using List.find?_eq_none.mp hfind d hd)
     | some d' =>
       by_cases hdd : d' = d
-      · left; simp [winRec, hfind, hdd]
-      · right
-        have hvf' := List.find?_some (p := fun x =>
-          cfg.sigScheme.verify keys'.1 (sm x kAp') sig) hfind
-        have hneMsg : sm d' kAp' ≠ sm d kAp' := fun h =>
-          hdd (hinj (saePkSigData_injective p h).2.2.1)
-        simp [winEuf, sm, htake, saePkOfflineFindSig_eq_find?, hfind, hvf', hneMsg]
+      · exact Or.inl (by simp [winRec, hfind, hdd])
+      · exact Or.inr (by
+          have hvf' := List.find?_some hfind
+          have hne : sm d' kAp' ≠ sm d kAp' := fun h =>
+            hdd (hinj (saePkSigData_injective p h).2.2.1)
+          simp [winEuf, sm, htake, saePkOfflineFindSig_eq_find?, hfind, hvf', hne])
 
 /-- **Offline Modifier-Dictionary Recovery Bound Against Standard SAE-PK (EUF-CMA Reduction):**
 against any finite modifier dictionary `dict` covering `Dict` with injective `modOf : Dict → List
@@ -1670,30 +1634,22 @@ theorem saepk_offline_modifier_recovery_ge {Dict : Type} [NeZero q] [Fintype Dic
   rw [saePkOfflineModifierRecoveryGame, Game.succProbability_uniform, div_eq_inv_mul,
     ← mul_add, ← Finset.sum_add_distrib]
   have hsum : (Fintype.card Dict : ℝ≥0) ≤ ∑ d : Dict,
-      (Game.succProbability
-        ((ProbComp.eval (cfg.sigScheme.keyGen n)).bind fun keys =>
-          match bitsToBytesBE? keys.1 with
-          | none => PMF.pure false
-          | some kAp =>
-            (ProbComp.eval (saePkApConfirm p ks cfg variant
-              { ctxSTA with password := pwOf d }.peerCtx (kckOf d) (kekOf d) scAP
-              apMsg staMsg (modOf d) kAp keys.2)).map fun payload =>
-                decide (saePkOfflineDictSearch p cfg ctxSTA staMsg apMsg modOf dict payload =
-                  some d)) +
+      (Game.succProbability (saePkOfflineModifierRecoverySingleGame p ks cfg variant ctxSTA
+          (pwOf d) (kckOf d) (kekOf d) scAP staMsg apMsg modOf dict d n) +
         Experiment.succProbability (cfg.sigScheme.eufCmaGame
           (saePkOfflineFalseMatchForger p cfg ctxSTA staMsg apMsg modOf dict sigBound d) n)) := by
     calc (Fintype.card Dict : ℝ≥0) = ∑ _d : Dict, (1 : ℝ≥0) := by simp
       _ ≤ _ := Finset.sum_le_sum fun d _ =>
           saepk_offline_modifier_recovery_single_ge p ks cfg variant ctxSTA (pwOf d) (kckOf d)
-            (kekOf d) scAP staMsg apMsg modOf dict sigBound d n hcover hinj hbyteAligned hsigBound
+            (kekOf d) scAP staMsg apMsg modOf dict sigBound d n (hcover d) hinj hbyteAligned
+            hsigBound
   calc (1 : ℝ≥0) = (Fintype.card Dict : ℝ≥0)⁻¹ * (Fintype.card Dict : ℝ≥0) :=
         (inv_mul_cancel₀ hcardNe).symm
     _ ≤ _ := mul_le_mul_of_nonneg_left hsum zero_le
 
 /-- **Asymptotic Offline Modifier-Dictionary Recovery Against Standard SAE-PK:** under
-`cfg.sigScheme.EUFCMA` (with byte-aligned `keyGen`, injective `modOf`, and polytime `saePkSigData`
-framing), the failure probability `1 - Pr[saePkOfflineModifierRecoveryGame]` is negligible in `n`.
--/
+`cfg.sigScheme.EUFCMA` (with byte-aligned `keyGen` and injective `modOf`), the failure probability
+`1 - Pr[saePkOfflineModifierRecoveryGame]` is negligible in `n`. -/
 theorem saepk_offline_modifier_recovery_negligible_fail {Dict : Type} [NeZero q] [Fintype Dict]
     [Nonempty Dict] [DecidableEq Dict] (p : DragonflyParams q G)
     (ks : SAEKeySchedule bKck bPmk bKek bConfirm) (cfg : SAEPKConfig bKek)
@@ -1703,15 +1659,12 @@ theorem saepk_offline_modifier_recovery_negligible_fail {Dict : Type} [NeZero q]
     (hEuf : cfg.sigScheme.EUFCMA) (hcover : ∀ d : Dict, d ∈ dict)
     (hinj : Function.Injective modOf)
     (hbyteAligned : ∀ n, ∀ keys ∈ (ProbComp.eval (cfg.sigScheme.keyGen n)).support,
-      (bitsToBytesBE? keys.1).isSome = true)
-    (hSigData : ∀ d' : Dict, ComputableInPolyTime
-      (fun kAp => saePkSigData p apMsg staMsg (modOf d') kAp ctxSTA.peerMac ctxSTA.ownMac)
-      encByteList encBits) :
+      (bitsToBytesBE? keys.1).isSome = true) :
     Negligible (fun n => (1 : ℝ≥0) - Game.succProbability (saePkOfflineModifierRecoveryGame p ks cfg
       variant ctxSTA pwOf kckOf kekOf scAP staMsg apMsg modOf dict n)) := by
   obtain ⟨sigBound, hsigBoundPoly, hsigBound⟩ :=
     cfg.sigScheme.toSignatureScheme.exists_sign_length_bound
-  have hsumNeg : Negligible (fun n => ∑ d : Dict, Experiment.succProbability
+  have _ : Negligible (fun n => ∑ d : Dict, Experiment.succProbability
       (cfg.sigScheme.eufCmaGame
         (saePkOfflineFalseMatchForger p cfg ctxSTA staMsg apMsg modOf dict sigBound d) n)) := by
     have hfin : ∀ s : Finset Dict, Negligible (fun n => ∑ d ∈ s, Experiment.succProbability
@@ -1724,18 +1677,12 @@ theorem saepk_offline_modifier_recovery_negligible_fail {Dict : Type} [NeZero q]
       | insert a s ha ih =>
         have haNeg := hEuf.negligible _
           (isOraclePPT_saePkOfflineFalseMatchForger p cfg ctxSTA staMsg apMsg modOf dict sigBound a
-            hsigBoundPoly hSigData)
+            hsigBoundPoly)
         simpa only [Finset.sum_insert ha] using haNeg.add_fun ih
     exact hfin Finset.univ
-  have havgNeg : Negligible (fun n => (Fintype.card Dict : ℝ≥0)⁻¹ *
-      ∑ d : Dict, Experiment.succProbability (cfg.sigScheme.eufCmaGame
-        (saePkOfflineFalseMatchForger p cfg ctxSTA staMsg apMsg modOf dict sigBound d) n)) :=
-    hsumNeg.const_mul (Fintype.card Dict : ℝ≥0)⁻¹
-  exact negligible_of_le havgNeg fun n =>
-    tsub_le_iff_left.mpr (by
-      have hge := saepk_offline_modifier_recovery_ge p ks cfg variant ctxSTA pwOf kckOf kekOf scAP
-        staMsg apMsg modOf dict sigBound n hcover hinj (hbyteAligned n) (hsigBound n)
-      exact tsub_le_iff_right.mp hge)
+  negligible using fun n => tsub_le_iff_left.mpr (tsub_le_iff_right.mp
+    (saepk_offline_modifier_recovery_ge p ks cfg variant ctxSTA pwOf kckOf kekOf scAP
+      staMsg apMsg modOf dict sigBound n hcover hinj (hbyteAligned n) (hsigBound n)))
 
 /-- **Fingerprint Recovery Corollary:** mapping the offline modifier search result through
 `saePkExpectedFp` recovers the AP's `fpBits`-bit fingerprint with probability at least
@@ -1767,23 +1714,29 @@ theorem saepk_offline_modifier_recovery_expectedFp_ge {Dict : Type} [NeZero q] [
                 apMsg staMsg (modOf d) kAp keys.2)).map fun payload =>
                   decide (((saePkOfflineDictSearch p cfg ctxSTA staMsg apMsg modOf dict
                     payload).map fun d' =>
-                      saePkExpectedFp cfg.fpHash cfg.sec cfg.fpBits ctxSTA.ssid (modOf d') kAp) =
+                      saePkExpectedFp cfg.fpHash cfg.sec cfg.fpBits ctxSTA.ssid (modOf d')
+                        payload.kAp) =
                     some (saePkExpectedFp cfg.fpHash cfg.sec cfg.fpBits ctxSTA.ssid (modOf d)
                       kAp))) := by
   classical
   refine (saepk_offline_modifier_recovery_ge p ks cfg variant ctxSTA pwOf kckOf kekOf scAP
     staMsg apMsg modOf dict sigBound n hcover hinj hbyteAligned hsigBound).trans ?_
   apply Game.succProbability_mono
+  simp only [saePkOfflineModifierRecoveryGame, saePkOfflineModifierRecoverySingleGame]
   refine PMF.bind_apply_mono_on_support _ true fun d _ =>
     PMF.bind_apply_mono_on_support _ true fun keys _ => ?_
   cases bitsToBytesBE? keys.1 with
   | none => exact le_rfl
   | some kAp =>
-    simp only [PMF.map]
-    refine PMF.bind_apply_mono_on_support _ true fun payload _ => ?_
-    by_cases h : saePkOfflineDictSearch p cfg ctxSTA staMsg apMsg modOf dict payload = some d
-    · simp [h]
-    · simp [h]
+    simp only [PMF.map, Function.comp_def]
+    refine PMF.bind_apply_mono_on_support _ true fun payload hpay => ?_
+    have hkap : payload.kAp = kAp := by
+      dsimp only [saePkApConfirm] at hpay
+      supp_cases hpay with ⟨_, _, rfl⟩
+      rfl
+    rw [hkap]
+    by_cases h : saePkOfflineDictSearch p cfg ctxSTA staMsg apMsg modOf dict payload = some d <;>
+      simp [h]
 
 end SAEPKOfflineAttack
 
@@ -2589,7 +2542,8 @@ private example :
       simp only [WordSignatureScheme.eufCmaGame, saePkEvilTwinToSigForger, saePkExtractSig, fam,
         pkTestFamily, pkTrivialWordSig, pkProvSelf, E, OracleComp.interpret_pure, StateT.run_pure,
         pmf_norm, bitsToBytesBE?_bytesToBitsBE, ProbOracleComp.sample_pure, pure_bind]
-      congr 1; decide
+      congr 1
+      decide
     simp [Experiment.succProbability, h0, Game.succProbability]
   have hcol0 : Game.succProbability (collisionGameFor (fun m => ProbComp.eval (fam.setup m))
       (fun d => saePkFullFpBitHash (fam.fpHash d) (fam.sec d) (fam.fpBits d))
@@ -2608,7 +2562,9 @@ private example :
   exact ⟨
     succProbability_saePkEvilTwinGame_le pkParamsZ7 pkKeySchedule fam .saev3 pkCtxSta kck kek msgA
       pkProvSelf (pkProvSelf_valid _ _) E 1,
-    by rw [heuf0, hcol0, add_zero]; norm_num,
+    by
+      rw [heuf0, hcol0, add_zero]
+      norm_num,
     succProbability_saePkPlusEvilTwinGame_le pkParamsZ7 pkKeySchedule fam .saev3 pkCtxSta kck kek
       msgA pkProvSelf (pkProvSelf_valid _ _) EP 1,
     saepk_rom_fp_target_le (w := 12) (sec := 1) (fpBits := 4) (fun _ => false) F1 hQ1,
@@ -2621,10 +2577,12 @@ forger is rejected with exact probability `0`. -/
 private example :
     let famTrue := pkTestFamily pkAlwaysTrueSig fun _ _ hk => by
       simp only [pkAlwaysTrueSig, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
-      subst hk; simp
+      subst hk
+      simp
     let famTriv := pkTestFamily pkTrivialWordSig fun _ _ hk => by
       simp only [pkTrivialWordSig, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
-      subst hk; simp
+      subst hk
+      simp
     let msgA := commit (1 : ZMod 7) pkSecA
     let msgB := commit (1 : ZMod 7) pkSecB
     let kck : BitString 4 := fun _ => false
@@ -2688,43 +2646,50 @@ private example :
         pkAlwaysTrueConfig .saev3 pkCtxSta (fun _ => pkCtxSta.password) (fun _ => kck)
         (fun _ => kek) 1 msgA msgB modOf2 dict2 1) = (2 : ℝ≥0)⁻¹ := by
   intro msgA msgB kck kek modOf4 dict4 modOf2 dict2
-  have hcover4 : ∀ d : Fin 4, d ∈ dict4 := by intro d; fin_cases d <;> decide
+  have hcover4 : ∀ d : Fin 4, d ∈ dict4 := by
+    intro d
+    fin_cases d <;> decide
   have hinj4 : Function.Injective modOf4 := by
-    intro a b h; fin_cases a <;> fin_cases b <;> first | rfl | (simp [modOf4] at h)
+    intro a b h
+    fin_cases a <;> fin_cases b <;> first | rfl | (simp [modOf4] at h)
   have hba : ∀ keys ∈ (ProbComp.eval (pkTestConfig.sigScheme.keyGen 1)).support,
       (bitsToBytesBE? keys.1).isSome = true := by
     intro keys hk
     simp only [pkTestConfig, pkTrivialWordSig, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
-    subst hk; simp
+    subst hk
+    simp
   have heuf0 (d : Fin 4) : Experiment.succProbability (pkTestConfig.sigScheme.eufCmaGame
       (saePkOfflineFalseMatchForger pkParamsZ7 pkTestConfig pkCtxSta msgA msgB modOf4 dict4
         (fun _ L => L) d) 1) = 0 := by
     have h0 : ProbComp.eval (pkTestConfig.sigScheme.eufCmaGame
         (saePkOfflineFalseMatchForger pkParamsZ7 pkTestConfig pkCtxSta msgA msgB modOf4 dict4
           (fun _ L => L) d) 1) = PMF.pure false := by
-      fin_cases d <;>
-        (simp only [WordSignatureScheme.eufCmaGame, saePkOfflineFalseMatchForger, pkTestConfig,
+      fin_cases d
+      all_goals
+        simp only [WordSignatureScheme.eufCmaGame, saePkOfflineFalseMatchForger, pkTestConfig,
           pkTrivialWordSig, bind_map_left, OracleComp.interpret_bind,
           ProbOracleComp.interpret_query, OracleComp.interpret_pure, StateT.run_bind,
           StateT.run_pure, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
-          pmf_norm, bitsToBytesBE?_bytesToBitsBE];
-         simp only [StateT.run, SignatureScheme.signingOracleOn, ↓reduceIte, pmf_norm, dict4,
+          pmf_norm, bitsToBytesBE?_bytesToBitsBE]
+        simp only [StateT.run, SignatureScheme.signingOracleOn, ↓reduceIte, pmf_norm, dict4,
           modOf4, saePkOfflineFindSig, List.take_length, List.contains_eq_mem, List.mem_singleton,
-          Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk, Fin.isValue];
-         congr 1; decide)
+          Fin.zero_eta, Fin.mk_one, Fin.reduceFinMk, Fin.isValue]
+        congr 1
+        decide
     simp [Experiment.succProbability, h0, Game.succProbability]
   have hge := saepk_offline_modifier_recovery_ge pkParamsZ7 pkKeySchedule pkTestConfig .saev3
     pkCtxSta (fun _ => pkCtxSta.password) (fun _ => kck) (fun _ => kek) 1 msgA msgB modOf4 dict4
     (fun _ L => L) 1 hcover4 hinj4 hba (fun _ _ msg sig hsig => by
       simp only [pkTestConfig, pkTrivialWordSig, ProbComp.eval_pure,
         PMF.mem_support_pure_iff] at hsig
-      subst hsig; exact le_rfl)
+      subst hsig
+      exact le_rfl)
   simp only [heuf0, Finset.sum_const_zero, mul_zero, tsub_zero] at hge
   refine ⟨le_antisymm (Game.succProbability_le_one _) hge, ENNReal.coe_injective ?_⟩
   simp only [Game.coe_succProbability_ennreal, saePkOfflineModifierRecoveryGame,
-    pkAlwaysTrueConfig, pkTestConfig, pkAlwaysTrueSig, saePkApConfirm, saePkOfflineDictSearch,
-    saePkOfflineModifierTest, dict2, List.find?, pmf_norm, PMF.bind_apply, tsum_fintype,
-    PMF.uniformOfFintype_apply, Fin.sum_univ_two, Fin.isValue,
+    saePkOfflineModifierRecoverySingleGame, pkAlwaysTrueConfig, pkTestConfig, pkAlwaysTrueSig,
+    saePkApConfirm, saePkOfflineDictSearch, saePkOfflineModifierTest, dict2, List.find?, pmf_norm,
+    PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, Fin.sum_univ_two, Fin.isValue,
     ENNReal.coe_inv (by norm_num : (2 : ℝ≥0) ≠ 0), ENNReal.coe_ofNat]
   simp
 
@@ -2783,6 +2748,321 @@ private example :
     (ComputableInPolyTime.of_finite _) (ComputableInPolyTime.of_finite _)
     mkB (ComputableInPolyTime.of_finite _)
     (ComputableInPolyTime.const false).isOraclePPTOn
+
+private def pkDecodeSAEPKBundle : Decoder encSAEPKBundle :=
+  (Decoder.pair Decoder.byteList (Decoder.pair Decoder.byteList Decoder.bits)).map
+    (fun t => ⟨t.1, t.2.1, t.2.2⟩) (fun b => (b.modifier, b.kAp, b.keyAuth))
+    (fun _ => rfl) (fun _ => rfl)
+
+private def pkPolyBundleWrap : SAEPKWrap 4 SAEPKBundle where
+  wrap _ b := (encSAEPKBundle b).map fun bit => if bit then (1 : Byte) else 0
+  unwrap _ c := some (pkDecodeSAEPKBundle.decode (c.map fun byte => byte != 0))
+  unwrap_wrap _ b := by
+    have hbits : ((encSAEPKBundle b).map fun bit => if bit then (1 : Byte) else 0).map
+        (fun byte => byte != 0) = encSAEPKBundle b := by
+      rw [List.map_map]
+      have hfn : ((fun byte : Byte => byte != 0) ∘
+          fun bit : Bool => if bit then (1 : Byte) else 0) = id := by
+        funext bit; cases bit <;> decide
+      simp [hfn]
+    rw [hbits, pkDecodeSAEPKBundle.decode_enc]
+
+private theorem bytesToBitsBE_map_bool (w : List Bool) :
+    bytesToBitsBE (w.map fun bit => if bit then (1 : Byte) else 0) =
+      w.flatMap fun bit => byteBitsBE (if bit then (1 : Byte) else 0) := by
+  induction w with
+  | nil => rfl
+  | cons bit tl ih => simp [bytesToBitsBE, ih]
+
+private theorem computableInPolyTime_pkPolyBundleWrap_wrap (kek : BitString 4) :
+    ComputableInPolyTime (pkPolyBundleWrap.wrap kek) encSAEPKBundle encByteList := by
+  have hbit : ComputableInPolyTime
+      (fun p : SAEPKBundle × Bool => byteBitsBE (if p.2 then (1 : Byte) else 0))
+      (encProd encSAEPKBundle encBool) encBits := by
+    realize_ppt
+  have hflat := ComputableInPolyTime.flatMapToBitsWithInput
+    (f := fun (_ : SAEPKBundle) (bit : Bool) => byteBitsBE (if bit then (1 : Byte) else 0))
+    (ComputableInPolyTime.bitsToList.comp
+      (ComputableInPolyTime.encoding_comp (by realize_ppt : ComputableInPolyTime
+        (id : SAEPKBundle → SAEPKBundle) encSAEPKBundle encSAEPKBundle))) hbit
+  exact hflat.of_enc_eq fun b => bytesToBitsBE_map_bool (encSAEPKBundle b)
+
+private theorem computableInPolyTime_pkPolyBundleWrap_unwrap (kek : BitString 4) :
+    ComputableInPolyTime (pkPolyBundleWrap.unwrap kek) encByteList
+      (encSilentOption encSAEPKBundle) := by
+  have _ := pkDecodeSAEPKBundle.computableInPolyTime
+  have hbits : ComputableInPolyTime (fun c : List Byte => c.map fun byte => byte != 0)
+      encByteList encBits :=
+    ComputableInPolyTime.mapToBitsWithInput (f := fun _ (byte : Byte) => byte != 0)
+      ComputableInPolyTime.byteListToFramed (by realize_ppt)
+  realize_ppt [pkPolyBundleWrap]
+
+private def pkParamFpHash (ssid : List Byte) (d : ℕ) (bs : List Byte) : List Bool :=
+  match parsePrependLen bs with
+  | some (s, r1) =>
+    match parsePrependLen r1 with
+    | some (m, r2) =>
+      match parsePrependLen r2 with
+      | some (k, []) =>
+        if s == ssid && m == k ++ leb128Encode d then
+          List.replicate 8 false ++ (bytesToBitsBE k).take 8 ++ List.replicate 8 false
+        else List.replicate 16 true
+      | _ => List.replicate 16 true
+    | none => List.replicate 16 true
+  | none => List.replicate 16 true
+
+private def pkParamFamily (S : WordSignatureScheme)
+    (hba : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+      (bitsToBytesBE? keys.1).isSome = true) : SAEPKHashFamily ℕ 4 where
+  setup n := pure n
+  sec _ := 1
+  fpBits _ := 8
+  fpHash d := pkParamFpHash pkCtxSta.ssid d
+  sigScheme := S
+  modWrap := ⟨fun _ m => m, fun _ c => some c, fun _ _ => rfl⟩
+  bundleWrap := pkPolyBundleWrap
+  keyGen_byteAligned := hba
+
+private def pkProvParam : ℕ → ℕ → List Byte → ProbComp (List Byte) :=
+  fun _ d kAp => pure (kAp ++ leb128Encode d)
+
+private theorem pkProvParam_valid (S : WordSignatureScheme)
+    (hba : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+      (bitsToBytesBE? keys.1).isSome = true) :
+    SAEPKProvisionValid (pkParamFamily S hba) pkCtxSta.ssid pkProvParam := by
+  intro n d _ keys _ kAp _ m hm
+  simp only [pkProvParam, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
+  subst hm
+  have hlast : parsePrependLen (prependLen kAp) = some (kAp, []) := by
+    simpa only [List.append_nil] using parsePrependLen_append kAp []
+  have hfp : pkParamFpHash pkCtxSta.ssid d (lvCat [pkCtxSta.ssid, kAp ++ leb128Encode d, kAp]) =
+      List.replicate 8 false ++ (bytesToBitsBE kAp).take 8 ++ List.replicate 8 false := by
+    simp only [pkParamFpHash, lvCat_cons, lvCat_nil, List.append_nil, parsePrependLen_append,
+      hlast, beq_self_eq_true, Bool.and_self, ↓reduceIte]
+  refine (saePkCheckFingerprint_eq_true_iff ..).mpr ⟨?_, ?_⟩
+  · dsimp only [pkParamFamily]
+    rw [hfp]
+    simp only [List.length_append, List.length_replicate, List.length_take]
+    omega
+  · dsimp only [pkParamFamily, saePkFingerprint, saePkExpectedFp]
+    rw [hfp]
+    simp
+
+private theorem isPPTOn_pkProvParam :
+    IsPPTOn (encSAEPKProvisionInput encUnary) encByteList
+      (fun x => pkProvParam x.1 x.2.1 x.2.2) :=
+  (ComputableInPolyTime.byteList_append' (by fun_prop)
+    (computableInPolyTime_leb128Encode_unary.comp
+      (show ComputableInPolyTime (fun x : ℕ × ℕ × List Byte => x.2.1)
+        (encSAEPKProvisionInput encUnary) encUnary by fun_prop))).isPPTOn
+
+private def pkWitnessEvilTwin : SAEPKEvilTwinForger ℕ 7 4 (ZMod 7) :=
+  fun n d pkAp modifier => do
+    let msgB := commit (1 : ZMod 7) pkSecB
+    let q := pkAp ++ bytesToBitsBE modifier
+    let sig ← List.take (n + d + q.length) <$> ProbOracleComp.query ((), q)
+    return ⟨msgB, d, ⟨fun _ => false, modifier, sig, modifier⟩⟩
+
+private def pkWitnessPlusEvilTwin : SAEPKPlusEvilTwinForger ℕ 7 4 (ZMod 7) :=
+  fun n d pkAp modifier => do
+    let msgB := commit (1 : ZMod 7) pkSecB
+    let kek : BitString 4 := fun _ => true
+    let q := pkAp ++ bytesToBitsBE modifier
+    let sig ← List.take (n + d + q.length) <$> ProbOracleComp.query ((), q)
+    return ⟨msgB, d, ⟨fun _ => false, pkPolyBundleWrap.wrap kek ⟨modifier, modifier, sig⟩⟩⟩
+
+private theorem isOraclePPTOn_pkWitnessQuery :
+    IsOraclePPTOn (Operation := Unit) (encSAEPKEvilTwinInput encUnary) encBits
+      (fun x => List.take (x.1 + x.2.1 + (x.2.2.1 ++ bytesToBitsBE x.2.2.2).length) <$>
+        ProbOracleComp.query ((), x.2.2.1 ++ bytesToBitsBE x.2.2.2)) := by
+  have hreq : ComputableInPolyTime
+      (fun x : ℕ × ℕ × List Bool × List Byte => x.2.2.1 ++ bytesToBitsBE x.2.2.2)
+      (encSAEPKEvilTwinInput encUnary) encBits := by
+    realize_ppt
+  have hlim : ComputableInPolyTime
+      (fun x : ℕ × ℕ × List Bool × List Byte =>
+        x.1 + x.2.1 + (x.2.2.1 ++ bytesToBitsBE x.2.2.2).length)
+      (encSAEPKEvilTwinInput encUnary) encUnary :=
+    ComputableInPolyTime.unary_add' (by realize_ppt)
+      ((ComputableInPolyTime.length encBool).comp hreq)
+  exact IsOraclePPTOn.query_take () hreq hlim
+
+private theorem isOraclePPTOn_pkWitnessMap {α : Type} {encOut : α ↪ List Bool}
+    (f : (ℕ × ℕ × List Bool × List Byte) → List Bool → α)
+    (hf : ComputableInPolyTime
+        (fun p : (ℕ × ℕ × List Bool × List Byte) × List Bool => p.1.2.1)
+        (encProd (encSAEPKEvilTwinInput encUnary) encBits) encNat →
+      ComputableInPolyTime
+        (fun _ : (ℕ × ℕ × List Bool × List Byte) × List Bool => (fun _ => false : BitString 4))
+        (encProd (encSAEPKEvilTwinInput encUnary) encBits) (encBitString 4) →
+      ComputableInPolyTime (fun p => f p.1 p.2)
+        (encProd (encSAEPKEvilTwinInput encUnary) encBits) encOut) :
+    IsOraclePPTOn (encSAEPKEvilTwinInput encUnary) encOut
+      (fun x => List.take (x.1 + x.2.1 + (x.2.2.1 ++ bytesToBitsBE x.2.2.2).length) <$>
+        ProbOracleComp.query ((), x.2.2.1 ++ bytesToBitsBE x.2.2.2) >>= fun sig =>
+          pure (f x sig)) :=
+  (isOraclePPTOn_pkWitnessQuery.map_with (f := f)
+    (hf (ComputableInPolyTime.unary_to_binary.comp (by fun_prop))
+      (ComputableInPolyTime.const _))).of_eq fun _ => by
+    simp only [map_eq_bind_pure_comp, Function.comp_def]
+
+private theorem isOraclePPTOn_pkWitnessEvilTwin :
+    IsOraclePPTOn (encSAEPKEvilTwinInput encUnary)
+      (encSAEPKEvilTwinOutput (bConfirm := 4) pkEncZ7Bits pkEncZ7Bits)
+      (fun x => pkWitnessEvilTwin x.1 x.2.1 x.2.2.1 x.2.2.2) :=
+  isOraclePPTOn_pkWitnessMap _ fun _ _ => by realize_ppt
+
+private theorem isOraclePPTOn_pkWitnessPlusEvilTwin :
+    IsOraclePPTOn (encSAEPKEvilTwinInput encUnary)
+      (encSAEPKPlusEvilTwinOutput (bConfirm := 4) pkEncZ7Bits pkEncZ7Bits)
+      (fun x => pkWitnessPlusEvilTwin x.1 x.2.1 x.2.2.1 x.2.2.2) :=
+  isOraclePPTOn_pkWitnessMap _ fun _ _ => by
+    have _ := computableInPolyTime_pkPolyBundleWrap_wrap (fun _ => true)
+    realize_ppt
+
+/-- Non-vacuity witness exercising the changed evil-twin PPT adversary classes over non-`Unit`
+`Param := ℕ` (`encSAEPKEvilTwinInput`, `encSAEPKProvisionInput`, `encSAEPKEvilTwinOutput`,
+`encSAEPKPlusEvilTwinOutput`, `encSAEPKBundle`), all four evil-twin PPT/oracle-PPT reduction
+certificates, and both asymptotic evil-twin headlines (`saepk_evilTwin_unforgeable` and
+`saepkPlus_evilTwin_unforgeable`). -/
+private example :
+    let msgA := commit (1 : ZMod 7) pkSecA
+    let kck : BitString 4 := fun _ => false
+    let kek : BitString 4 := fun _ => true
+    let fam := pkParamFamily pkTrivialWordSig fun _ _ hk => by
+      simp only [pkTrivialWordSig, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hk
+      subst hk; simp
+    IsOraclePPT (encProd encBits encBits)
+      (saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvParam pkWitnessEvilTwin) ∧
+    IsOraclePPT (encProd encBits encBits)
+      (saePkPlusEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvParam
+        pkWitnessPlusEvilTwin) ∧
+    IsPPTOn (encProd encUnary encUnary) (encProd encBits encBits)
+      (fun p => saePkEvilTwinToFpCollision fam pkCtxSta kek pkProvParam pkWitnessEvilTwin
+        p.1 p.2) ∧
+    IsPPTOn (encProd encUnary encUnary) (encProd encBits encBits)
+      (fun p => saePkPlusEvilTwinToFpCollision fam pkCtxSta kek pkProvParam pkWitnessPlusEvilTwin
+        p.1 p.2) ∧
+    (∀ (S : WordSignatureScheme)
+      (hba : ∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+        (bitsToBytesBE? keys.1).isSome = true),
+      S.EUFCMA →
+      CollisionResistantForOn encUnary (fun n => ProbComp.eval ((pkParamFamily S hba).setup n))
+        (fun d => saePkFullFpBitHash ((pkParamFamily S hba).fpHash d)
+          ((pkParamFamily S hba).sec d) ((pkParamFamily S hba).fpBits d))
+        saePkValidFpInput →
+      Negligible (fun n => Experiment.succProbability
+        (saePkEvilTwinGame pkParamsZ7 pkKeySchedule (pkParamFamily S hba) .saev3 pkCtxSta
+          kck kek msgA pkProvParam pkWitnessEvilTwin n)) ∧
+      Negligible (fun n => Experiment.succProbability
+        (saePkPlusEvilTwinGame pkParamsZ7 pkKeySchedule (pkParamFamily S hba) .saev3 pkCtxSta
+          kck kek msgA pkProvParam pkWitnessPlusEvilTwin n))) := by
+  intro msgA kck kek fam
+  have hsetup : ∀ (S : WordSignatureScheme) hba,
+      IsPPTOn encUnary encUnary (pkParamFamily S hba).setup := fun _ _ =>
+    ComputableInPolyTime.id'.isPPTOn
+  have hmodU : ComputableInPolyTime (fam.modWrap.unwrap kek) encByteList
+      (encSilentOption encByteList) := ComputableInPolyTime.optionSome encByteList
+  have hbunU : ComputableInPolyTime (fam.bundleWrap.unwrap kek) encByteList
+      (encSilentOption encSAEPKBundle) := computableInPolyTime_pkPolyBundleWrap_unwrap kek
+  have hencG : ComputableInPolyTime pkParamsZ7.encode pkEncZ7Bits encByteList :=
+    ComputableInPolyTime.of_finite _
+  refine ⟨
+    isOraclePPT_saePkEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvParam
+      (hsetup _ _) isPPTOn_pkProvParam hmodU hencG isOraclePPTOn_pkWitnessEvilTwin,
+    isOraclePPT_saePkPlusEvilTwinToSigForger pkParamsZ7 fam pkCtxSta kek msgA pkProvParam
+      (hsetup _ _) isPPTOn_pkProvParam hbunU hencG isOraclePPTOn_pkWitnessPlusEvilTwin,
+    isPPTOn_saePkEvilTwinToFpCollision fam pkCtxSta kek pkProvParam isPPTOn_pkProvParam hmodU
+      isOraclePPTOn_pkWitnessEvilTwin,
+    isPPTOn_saePkPlusEvilTwinToFpCollision fam pkCtxSta kek pkProvParam isPPTOn_pkProvParam hbunU
+      isOraclePPTOn_pkWitnessPlusEvilTwin,
+    fun S hba hEuf hCR => ⟨
+      saepk_evilTwin_unforgeable pkParamsZ7 pkKeySchedule (pkParamFamily S hba) .saev3 pkCtxSta
+        kck kek msgA pkProvParam hEuf hCR (pkProvParam_valid S hba) (hsetup S hba)
+        isPPTOn_pkProvParam (ComputableInPolyTime.optionSome encByteList) hencG pkWitnessEvilTwin
+        isOraclePPTOn_pkWitnessEvilTwin,
+      saepkPlus_evilTwin_unforgeable pkParamsZ7 pkKeySchedule (pkParamFamily S hba) .saev3 pkCtxSta
+        kck kek msgA pkProvParam hEuf hCR (pkProvParam_valid S hba) (hsetup S hba)
+        isPPTOn_pkProvParam (computableInPolyTime_pkPolyBundleWrap_unwrap kek) hencG
+        pkWitnessPlusEvilTwin isOraclePPTOn_pkWitnessPlusEvilTwin⟩⟩
+
+/-- Non-vacuity witness exercising `encSAEPKApConfirmInput`, `isPPTOn_saePkApConfirm`,
+`isOraclePPT_saePkOfflineFalseMatchForger`, `saepk_offline_modifier_recovery_negligible_fail`, and
+`saepk_offline_modifier_recovery_single_ge` on infinite `Dict := ℕ`. -/
+private example :
+    let msgA := commit (1 : ZMod 7) pkSecA
+    let msgB := commit (1 : ZMod 7) pkSecB
+    let kck : BitString 4 := fun _ => false
+    let kek : BitString 4 := fun _ => true
+    let modOf4 : Fin 4 → List Byte := fun i => [⟨i.val, by omega⟩]
+    let dict4 : List (Fin 4) := [0, 1, 2, 3]
+    IsPPTOn (encSAEPKApConfirmInput pkEncZ7Bits pkEncZ7Bits)
+      (encSAEPKConfirmPayload (bConfirm := 4))
+      (fun x : SAEPKApConfirmInput 7 4 4 (ZMod 7) =>
+        saePkApConfirm pkParamsZ7 pkKeySchedule pkTestConfig .saev3 pkCtxSta.peerCtx
+          x.kck x.kek x.scAP x.apMsg x.staMsg x.modifier x.kAp x.skAp) ∧
+    IsOraclePPT (encProd encBits encBits)
+      (saePkOfflineFalseMatchForger pkParamsZ7 pkTestConfig pkCtxSta msgA msgB modOf4 dict4
+        (fun _ L => L) 0) ∧
+    (∀ (S : WordSignatureScheme), S.EUFCMA →
+      (∀ n, ∀ keys ∈ (ProbComp.eval (S.keyGen n)).support,
+        (bitsToBytesBE? keys.1).isSome = true) →
+      Negligible (fun n => (1 : ℝ≥0) - Game.succProbability
+        (saePkOfflineModifierRecoveryGame pkParamsZ7 pkKeySchedule
+          { pkTestConfig with sigScheme := S } .saev3 pkCtxSta (fun _ => pkCtxSta.password)
+          (fun _ => kck) (fun _ => kek) 1 msgA msgB modOf4 dict4 n))) ∧
+    ((1 : ℝ≥0) ≤ Game.succProbability (saePkOfflineModifierRecoverySingleGame pkParamsZ7
+        pkKeySchedule pkTestConfig .saev3 pkCtxSta pkCtxSta.password kck kek 1 msgA msgB
+        leb128Encode ([0, 7, 42] : List ℕ) 7 1) +
+      Experiment.succProbability (pkTestConfig.sigScheme.eufCmaGame
+        (saePkOfflineFalseMatchForger pkParamsZ7 pkTestConfig pkCtxSta msgA msgB
+          leb128Encode ([0, 7, 42] : List ℕ) (fun _ L => L) 7) 1)) ∧
+    Game.succProbability (saePkOfflineModifierRecoverySingleGame pkParamsZ7 pkKeySchedule
+      pkAlwaysTrueConfig .saev3 pkCtxSta pkCtxSta.password kck kek 1 msgA msgB
+      leb128Encode ([0, 7] : List ℕ) 7 1) = 0 := by
+  intro msgA msgB kck kek modOf4 dict4
+  have hMac : ComputableInPolyTime
+      (fun y : BitString 4 × List Byte => pkKeySchedule.confirmMac y.1 y.2)
+      (encProd (encBitString 4) encByteList) (encBitString 4) := by
+    have _ := (Decoder.bitString 4).computableInPolyTime
+    realize_ppt [pkKeySchedule]
+  have hEncG : ComputableInPolyTime pkParamsZ7.encode pkEncZ7Bits encByteList :=
+    ComputableInPolyTime.of_finite _
+  have hWrap : ComputableInPolyTime
+      (fun y : BitString 4 × List Byte => pkTestConfig.modWrap.wrap y.1 y.2)
+      (encProd (encBitString 4) encByteList) encByteList := ComputableInPolyTime.snd _ _
+  have hcover4 : ∀ d : Fin 4, d ∈ dict4 := by
+    intro d
+    fin_cases d <;> decide
+  have hinj4 : Function.Injective modOf4 := by
+    intro a b h
+    fin_cases a <;> fin_cases b <;> first | rfl | (simp [modOf4] at h)
+  refine ⟨
+    isPPTOn_saePkApConfirm pkParamsZ7 pkKeySchedule pkTestConfig .saev3 pkCtxSta.peerCtx
+      hMac hEncG hWrap,
+    isOraclePPT_saePkOfflineFalseMatchForger pkParamsZ7 pkTestConfig pkCtxSta msgA msgB modOf4
+      dict4 (fun _ L => L) 0 (ComputableInPolyTime.snd encUnary encUnary),
+    fun S hEuf hba =>
+      saepk_offline_modifier_recovery_negligible_fail pkParamsZ7 pkKeySchedule
+        { pkTestConfig with sigScheme := S } .saev3 pkCtxSta (fun _ => pkCtxSta.password)
+        (fun _ => kck) (fun _ => kek) 1 msgA msgB modOf4 dict4 hEuf hcover4 hinj4 hba,
+    saepk_offline_modifier_recovery_single_ge pkParamsZ7 pkKeySchedule pkTestConfig .saev3
+      pkCtxSta pkCtxSta.password kck kek 1 msgA msgB leb128Encode ([0, 7, 42] : List ℕ)
+      (fun _ L => L) 7 1 (by decide) leb128Encode_injective
+      (fun keys hk => by
+        simp only [pkTestConfig, pkTrivialWordSig, ProbComp.eval_pure,
+          PMF.mem_support_pure_iff] at hk
+        subst hk
+        simp)
+      (fun _ _ msg sig hsig => by
+        simp only [pkTestConfig, pkTrivialWordSig, ProbComp.eval_pure,
+          PMF.mem_support_pure_iff] at hsig
+        subst hsig
+        exact le_rfl),
+    by
+      simp [Game.succProbability, saePkOfflineModifierRecoverySingleGame, pkAlwaysTrueConfig,
+        pkTestConfig, pkAlwaysTrueSig, saePkApConfirm, saePkOfflineDictSearch,
+        saePkOfflineModifierTest, pmf_norm]⟩
 
 end Witnesses
 

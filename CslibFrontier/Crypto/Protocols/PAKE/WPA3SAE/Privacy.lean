@@ -351,8 +351,8 @@ private noncomputable def saeRawIdealGame [Fintype G]
       (A ⟨msgA, msgB, BitString.ofList bConfirm rawCA, BitString.ofList bConfirm rawCB⟩) []).map
       Prod.fst
 
-omit [Module (ZMod q) G] in
-private theorem advantage_uniform_commits_of_ne [Fintype G]
+omit [AddCommGroup G] [Module (ZMod q) G] in
+private theorem advantage_uniform_commits_of_ne [Fintype G] [Nonempty G]
     (hcard : Fintype.card G = q) (f g : CommitMsg q G → CommitMsg q G → Game)
     (h : ∀ msgA msgB, msgA ≠ msgB → f msgA msgB = g msgA msgB) :
     Game.advantage
@@ -1947,20 +1947,33 @@ private example :
 
 /-- Boundary and negative witnesses for `.sae` confirm-input self-collision and omitted plaintext
 802.11 negotiation fields: when `msgA = msgB ∧ scA = scB` in `.sae`, `saeConfirmTags` produces
-identical tags `cA = cB` even on distinct digests; and exposing plaintext `mode` separates
-`privProf₁` from `privProf₂` with exact advantage `1`. -/
+identical tags `cA = cB` even on distinct digests; and extending `saeMacRandRealGame` with
+plaintext `mode` separates `privProf₁` from `privProf₂` with exact advantage `1`. -/
 private example :
     let msg : CommitMsg 7 (ZMod 7) := ⟨2, 3⟩
     let ctx := privProfSae.toCtx privMacSta
     let inA := bytesToBitsBE (saeConfirmInput privParamsZ7 .sae ctx 1 msg msg)
     let inB := bytesToBitsBE (saeConfirmInput privParamsZ7 .sae ctx.peerCtx 1 msg msg)
     let tags := saeConfirmTags 4 inA inB [false, false, false, false] [true, true, true, true]
+    let AMode : PWEMode → SAEMacRandView (Fin 4) 7 4 (ZMod 7) → FunctionOracleComp Unit Bool :=
+      fun m _ => pure (decide (m = .hashToElement))
     tags.1 = tags.2 ∧
-    Game.advantage (PMF.pure (decide (privProf₁.mode = .hashToElement)))
-      (PMF.pure (decide (privProf₂.mode = .hashToElement))) = 1 := by
-  refine ⟨by decide, ?_⟩
-  apply NNReal.eq
-  simp [privProf₁, privProf₂, Game.succProbability]
+    Experiment.advantage
+      (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits privMacBytes
+        privProf₁ (AMode privProf₁.mode))
+      (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits privMacBytes
+        privProf₂ (AMode privProf₂.mode)) = 1 := by
+  intro msg ctx inA inB tags AMode
+  have h1 : ProbComp.eval (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits
+      privMacBytes privProf₁ (AMode privProf₁.mode)) = PMF.pure true := by
+    simp [saeMacRandRealGame, saePassiveTranscriptRealGame, saePassiveKeyRealGame, AMode,
+      privProf₁, pmf_norm, PMF.map, Function.comp_def, PMF.bind_const]
+  have h2 : ProbComp.eval (saeMacRandRealGame (bKck := 4) (w := 8) privParamsZ7 privEncZ7Bits
+      privMacBytes privProf₂ (AMode privProf₂.mode)) = PMF.pure false := by
+    simp [saeMacRandRealGame, saePassiveTranscriptRealGame, saePassiveKeyRealGame, AMode,
+      privProf₂, pmf_norm, PMF.map, Function.comp_def, PMF.bind_const]
+  refine ⟨by decide, NNReal.eq ?_⟩
+  simp [Experiment.advantage, h1, h2, Game.succProbability]
 
 /-- Checked concrete `IsPPTOn` witness on odd prime `ZMod 7` (`sampleWidth = 8`), proving
 non-vacuity of `isPPTOn_saeTailDdhDistinguisher`. -/
