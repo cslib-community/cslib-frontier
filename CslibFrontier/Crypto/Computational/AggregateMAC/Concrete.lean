@@ -11,13 +11,11 @@ public import CslibFrontier.Crypto.Computational.AggregateMAC.Security
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.XorConcrete
 import CslibFrontier.Crypto.Game.Eval
-import CslibFrontier.Crypto.Game.Linear
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Game.ZeroError
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -47,10 +45,13 @@ query-threshold separations:
   and output batch length without bounding Turing-machine runtime or finite-control description
   size. Because `prfRealGame id family` samples an `n`-bit key and `prfMultiRealGame family t`
   samples `t` independent `n`-bit key blocks on `n`-bit inputs and outputs, the `2`-query
-  key-enumeration distinguishers `prfTwoQueryKeyEnumDist` and `prfMultiTwoQueryKeyEnumDist` achieve
-  distinguishing advantage at least `1 - 1 / 2 ^ n` for every `family`, `n`, `0 < t`, and `2 ≤ q`
-  (`advantage_prfTwoQueryKeyEnumDist_ge`, `advantage_prfMultiTwoQueryKeyEnumDist_ge`). Hence for
-  every budget with `2 ≤ r.signQueries + r.batchLength` (and `1 ≤ t` in the multi-key games),
+  key-enumeration distinguishers `Cslib.Crypto.PRF.prfTwoQueryKeyEnumDist` and
+  `Cslib.Crypto.PRF.prfMultiTwoQueryKeyEnumDist` (in
+  `CslibFrontier/Crypto/Computational/PseudorandomFunction/TwoQueryCollapse.lean`) achieve
+  distinguishing advantage at least `1 - 1 / 2 ^ n` for every `family`, `1 ≤ n`, `0 < t`, and
+  `2 ≤ q` (`Cslib.Crypto.PRF.advantage_prfTwoQueryKeyEnumDist_ge`,
+  `Cslib.Crypto.PRF.advantage_prfMultiTwoQueryKeyEnumDist_ge`; at `n = 0`, `1 / 2 ^ 0 = 1`). Hence
+  for every budget with `2 ≤ r.signQueries + r.batchLength` (and `1 ≤ t` in the multi-key games),
   every `ε + 1 / 2 ^ n` or `t * ε + 1 / 2 ^ n` query-only PRF transfer bound is at least `1`
   (trivial; pointwise multi-query reduction bounds live in `Security.lean`). Also, as in
   `Security.lean`, all games here are restricted to fixed-width words, list batches under
@@ -73,9 +74,6 @@ query-threshold separations:
 * `Cslib.Crypto.AggregateMAC.AggMacQueryBudget`: separated signing-query and output-batch budgets.
 * `Cslib.Crypto.AggregateMAC.WithinAggMacQueries`,
   `Cslib.Crypto.AggregateMAC.WithinMultiAggMacQueries`: concrete forgery admissibility predicates.
-* `Cslib.Crypto.AggregateMAC.prfTwoQueryKeyEnumDist`,
-  `Cslib.Crypto.AggregateMAC.prfMultiTwoQueryKeyEnumDist`: `2`-query fixed-`n`-bit-key
-  enumeration distinguishers against `prfRealGame id family` and `prfMultiRealGame family t`.
 * `Cslib.Crypto.AggregateMAC.zeroGuessForger`, `Cslib.Crypto.AggregateMAC.aggXorFamily`,
   `Cslib.Crypto.AggregateMAC.oneQueryXorForger`,
   `Cslib.Crypto.AggregateMAC.oneQueryMultiXorForger`: concrete ideal-tightness witness,
@@ -90,14 +88,6 @@ query-threshold separations:
   `Cslib.Crypto.AggregateMAC.aggMacMultiEufCma_succWithin_multiPrf_oneQuery`,
   `Cslib.Crypto.AggregateMAC.aggMacMultiEufCma_succWithin_oneQuery`: concrete `Game.SuccWithin`
   transfers in the non-trivial `r.signQueries + r.batchLength ≤ 1` regime.
-* `Cslib.Crypto.AggregateMAC.withinQueries_prfTwoQueryKeyEnumDist`,
-  `Cslib.Crypto.AggregateMAC.advantage_prfTwoQueryKeyEnumDist_ge`,
-  `Cslib.Crypto.AggregateMAC.not_prf_indistinguishableWithin_queries_of_lt`,
-  `Cslib.Crypto.AggregateMAC.withinQueries_prfMultiTwoQueryKeyEnumDist`,
-  `Cslib.Crypto.AggregateMAC.advantage_prfMultiTwoQueryKeyEnumDist_ge`,
-  `Cslib.Crypto.AggregateMAC.not_prfMulti_indistinguishableWithin_queries_of_lt`: `2`-query
-  `1 - 1 / 2 ^ n` key-enumeration lower bounds and `Game.WithinQueries` refutations for fixed
-  `n`-bit keys.
 * `Cslib.Crypto.AggregateMAC.succProbability_aggMacEufCmaGame_eq_zero_of_batchLength_zero`,
   `Cslib.Crypto.AggregateMAC.aggMacMultiEufCma_zero_succWithin`,
   `Cslib.Crypto.AggregateMAC.succProbability_prfIdealGame_zeroGuessForger_eq`: zero-batch and
@@ -128,7 +118,7 @@ namespace Cslib.Crypto.AggregateMAC
 
 open Cslib.Probability Turing.MultiTapeTM
 open Cslib.Crypto.Primitives.AggregateMAC
-open scoped ENNReal NNReal
+open scoped NNReal
 
 /-! ### Concrete query-budget records and admissibility predicates -/
 
@@ -185,7 +175,7 @@ theorem isQueryBounded_prfToAggMacMultiDistinguisher_of_within {t n : ℕ} {r : 
       (r.signQueries + r.batchLength) :=
   isQueryBounded_prfToAggMacMultiDistinguisher h.1 h.2
 
-/-! ### Non-trivial `1`-query concrete PRF-to-AggMac transfers and `2`-query collapse -/
+/-! ### Non-trivial `1`-query concrete PRF-to-AggMac transfers -/
 
 /-- **Single-key `1`-query concrete security transfer (`r.signQueries + r.batchLength ≤ 1`):**
 if `family` is `εPRF`-indistinguishable from a random function against `≤ 1`-query distinguishers
@@ -194,8 +184,8 @@ if `family` is `εPRF`-indistinguishable from a random function against `≤ 1`-
 `εPRF n (r.signQueries + r.batchLength) + 1 / 2 ^ n`.
 
 Under `Game.WithinQueries` (unbounded runtime and finite-control description size, `#4088`,
-`#5285`), fixed `n`-bit keys force `1 - 1 / 2 ^ n ≤ εPRF n q` for every `family`, `n`, and `2 ≤ q`
-(`advantage_prfTwoQueryKeyEnumDist_ge`), making
+`#5285`), fixed `n`-bit keys force `1 - 1 / 2 ^ n ≤ εPRF n q` for every `family`, `1 ≤ n`, and
+`2 ≤ q` (`Cslib.Crypto.PRF.advantage_prfTwoQueryKeyEnumDist_ge`), making
 `εPRF n (r.signQueries + r.batchLength) + 1 / 2 ^ n ≥ 1` for all
 `2 ≤ r.signQueries + r.batchLength`. Pointwise multi-query reduction bounds live in
 `succProbability_aggMacEufCmaGame_le` (`Security.lean`). -/
@@ -239,8 +229,8 @@ distinguishers, then every `t`-sender forger within `AggMacQueryBudget` `r` with
 Under `Game.WithinQueries` (`#4088`, `#5285`), for every `0 < t` and
 `2 ≤ r.signQueries + r.batchLength`, `2`-query key enumeration on sender `0`'s `n`-bit key block
 forces `εMulti n (r.signQueries + r.batchLength) + 1 / 2 ^ n ≥ 1`
-(`advantage_prfMultiTwoQueryKeyEnumDist_ge`; `t = 0` already has exact forgery probability `0` via
-`aggMacMultiEufCma_zero_succWithin`). -/
+(`Cslib.Crypto.PRF.advantage_prfMultiTwoQueryKeyEnumDist_ge`; `t = 0` already has exact forgery
+probability `0` via `aggMacMultiEufCma_zero_succWithin`). -/
 theorem aggMacMultiEufCma_succWithin_multiPrf_oneQuery
     {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
@@ -268,8 +258,8 @@ succeeds in `aggMacMultiEufCmaGame` with probability at most
 Under `Game.WithinQueries` (`#4088`, `#5285`), for every `1 ≤ t` and
 `2 ≤ r.signQueries + r.batchLength`, `2`-query key enumeration on `n`-bit keys forces
 `t * εPRF n (r.signQueries + r.batchLength) + 1 / 2 ^ n ≥ 1` (and `≥ 3 / 2 > 1` for `2 ≤ t` and
-`1 ≤ n`; see `advantage_prfTwoQueryKeyEnumDist_ge`). Pointwise multi-query hybrid bounds live in
-`succProbability_aggMacMultiEufCmaGame_le` (`Security.lean`). -/
+`1 ≤ n`; see `Cslib.Crypto.PRF.advantage_prfTwoQueryKeyEnumDist_ge`). Pointwise multi-query hybrid
+bounds live in `succProbability_aggMacMultiEufCmaGame_le` (`Security.lean`). -/
 theorem aggMacMultiEufCma_succWithin_oneQuery {family : List Bool → List Bool → List Bool}
     (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
     (t : ℕ) {εPRF : ℕ → ℕ → ℝ≥0}
@@ -288,216 +278,6 @@ theorem aggMacMultiEufCma_succWithin_oneQuery {family : List Bool → List Bool 
         (Finset.sum_le_sum fun j _ =>
           hPRF n q _ ⟨hq1, isQueryBounded_prfMultiReduction family t j n q D [] hq⟩).trans_eq
         (by simp)
-
-/-- Channel-parametric `2`-query PRF key-enumeration distinguisher querying `0ⁿ` and `1ⁿ` on
-channel `ch` and deciding whether some `n`-bit key produces both observed replies under `family`. -/
-private noncomputable def prfChannelTwoQueryKeyEnumDist {K : Type} (ch : K)
-    (family : List Bool → List Bool → List Bool) :
-    ℕ → List Bool → FunctionOracleComp K Bool :=
-  fun n _ => do
-    let y₀ ← ProbOracleComp.query (ch, List.replicate n false)
-    let y₁ ← ProbOracleComp.query (ch, List.replicate n true)
-    return decide (∃ k : BitString n,
-      family (List.ofFn k) (List.replicate n false) = y₀ ∧
-      family (List.ofFn k) (List.replicate n true) = y₁)
-
-/-- `2`-query single-key PRF key-enumeration distinguisher querying `0ⁿ` and `1ⁿ` and deciding
-whether some `n`-bit key produces both observed replies under `family`. -/
-noncomputable def prfTwoQueryKeyEnumDist
-    (family : List Bool → List Bool → List Bool) : OracleDistinguisher :=
-  prfChannelTwoQueryKeyEnumDist () family
-
-/-- `2`-query `t`-sender multi-key PRF key-enumeration distinguisher querying `0ⁿ` and `1ⁿ` on
-sender channel `⟨0, ht⟩`. -/
-noncomputable def prfMultiTwoQueryKeyEnumDist
-    (family : List Bool → List Bool → List Bool) {t : ℕ} (ht : 0 < t) :
-    MultiKeyDistinguisher t :=
-  prfChannelTwoQueryKeyEnumDist ⟨0, ht⟩ family
-
-private theorem withinQueries_prfChannelTwoQueryKeyEnumDist {K : Type} (ch : K)
-    (family : List Bool → List Bool → List Bool) {n q : ℕ} (hq : 2 ≤ q) :
-    Game.WithinQueries n q (prfChannelTwoQueryKeyEnumDist ch family) :=
-  (((ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-    (ProbOracleComp.IsQueryBounded.query _).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega))
-
-/-- `prfTwoQueryKeyEnumDist family` satisfies `Game.WithinQueries n q` whenever `2 ≤ q`. -/
-theorem withinQueries_prfTwoQueryKeyEnumDist
-    (family : List Bool → List Bool → List Bool) {n q : ℕ} (hq : 2 ≤ q) :
-    Game.WithinQueries n q (prfTwoQueryKeyEnumDist family) :=
-  withinQueries_prfChannelTwoQueryKeyEnumDist () family hq
-
-/-- `prfMultiTwoQueryKeyEnumDist family ht` satisfies `Game.WithinQueries n q` whenever `2 ≤ q`. -/
-theorem withinQueries_prfMultiTwoQueryKeyEnumDist
-    (family : List Bool → List Bool → List Bool) {t : ℕ} (ht : 0 < t) {n q : ℕ} (hq : 2 ≤ q) :
-    Game.WithinQueries n q (prfMultiTwoQueryKeyEnumDist family ht) :=
-  withinQueries_prfChannelTwoQueryKeyEnumDist (⟨0, ht⟩ : Fin t) family hq
-
-private theorem eval_real_prfChannelTwoQueryKeyEnumDist {K : Type} (ch : K)
-    (family : List Bool → List Bool → List Bool) (n : ℕ) (μ : PMF (List Bool))
-    (keyOf : K → List Bool → List Bool)
-    (hlen : ∀ w ∈ μ.support, (keyOf ch w).length = n) :
-    (μ.bind fun w =>
-      ProbComp.eval ((prfChannelTwoQueryKeyEnumDist ch family n []).run fun req =>
-        pure (prfOracle family n (keyOf req.1 w) req.2))) = PMF.pure true := by
-  simp only [prfChannelTwoQueryKeyEnumDist, ProbOracleComp.eval_run, interp_norm, pmf_norm]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun w hw => ?_).trans
-    (PMF.bind_const _ _)
-  have hex : ∃ k : BitString n,
-      family (List.ofFn k) (List.replicate n false) =
-        prfOracle family n (keyOf ch w) (List.replicate n false) ∧
-      family (List.ofFn k) (List.replicate n true) =
-        prfOracle family n (keyOf ch w) (List.replicate n true) :=
-    ⟨BitString.ofList n (keyOf ch w),
-      by simp [prfOracle, BitString.ofFn_ofList (hlen w hw)],
-      by simp [prfOracle, BitString.ofFn_ofList (hlen w hw)]⟩
-  rw [decide_eq_true hex]
-
-private theorem succProbability_prfIdealGame_prfTwoQueryKeyEnumDist_le
-    (family : List Bool → List Bool → List Bool) {n : ℕ} (hn : 1 ≤ n) :
-    Game.succProbability
-        (ProbComp.eval (prfIdealGame id id (prfTwoQueryKeyEnumDist family) n)) ≤
-      (1 : ℝ≥0) / 2 ^ n := by
-  classical
-  rw [Game.succProbability_le_iff_apply_true_le]
-  let q₀ : BitString n := BitString.ofList n (List.replicate n false)
-  let q₁ : BitString n := BitString.ofList n (List.replicate n true)
-  have hne : q₀ ≠ q₁ := fun heq => by
-    have h := congrArg (fun v => (List.ofFn v)[0]?) heq
-    rw [BitString.ofFn_ofList List.length_replicate,
-      BitString.ofFn_ofList List.length_replicate] at h
-    obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
-    simp at h
-  let P : BitString n → BitString n → Bool := fun v₀ v₁ =>
-    decide (∃ k : BitString n,
-      family (List.ofFn k) (List.replicate n false) = List.ofFn v₀ ∧
-      family (List.ofFn k) (List.replicate n true) = List.ofFn v₁)
-  have heval : ProbComp.eval (prfIdealGame id id (prfTwoQueryKeyEnumDist family) n) =
-      (PMF.uniformOfFintype (BitString n × BitString n)).map (fun p => P p.1 p.2) := by
-    calc ProbComp.eval (prfIdealGame id id (prfTwoQueryKeyEnumDist family) n)
-        = (PMF.uniformOfFintype (BitString n → BitString n)).bind (fun table =>
-            ProbComp.eval (pure (P (table q₀) (table q₁)))) := by
-          simp only [prfIdealGame, id_eq, prfTwoQueryKeyEnumDist,
-            prfChannelTwoQueryKeyEnumDist, ProbComp.eval_bind, ProbComp.eval_uniform,
-            ProbOracleComp.eval_run, interp_norm, pmf_norm, randomFunctionOracle,
-            List.length_replicate, ↓reduceIte, ProbComp.eval_pure]
-          rfl
-      _ = (PMF.uniformOfFintype (BitString n)).bind (fun v₀ =>
-            (PMF.uniformOfFintype (BitString n)).map (fun v₁ => P v₀ v₁)) := by
-          simpa only [ProbComp.eval_pure, PMF.map, Function.comp_def] using
-            PRF.eval_ideal_two q₀ q₁ hne (fun v₀ v₁ => pure (P v₀ v₁))
-      _ = (PMF.uniformOfFintype (BitString n × BitString n)).map (fun p => P p.1 p.2) :=
-          Probability.PMF.uniformOfFintype_bind_map P
-  let S : Finset (BitString n × BitString n) :=
-    Finset.univ.image fun k : BitString n =>
-      (BitString.ofList n (family (List.ofFn k) (List.replicate n false)),
-       BitString.ofList n (family (List.ofFn k) (List.replicate n true)))
-  rw [heval, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
-    Probability.PMF.toOuterMeasure_uniformOfFintype]
-  have hsub : (Finset.univ.filter fun p : BitString n × BitString n =>
-      p ∈ (fun p => P p.1 p.2) ⁻¹' {true}) ⊆ S := fun ⟨v₀, v₁⟩ hp => by
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_preimage,
-      Set.mem_singleton_iff, P, decide_eq_true_eq] at hp
-    obtain ⟨k, h₀, h₁⟩ := hp
-    exact Finset.mem_image.mpr ⟨k, Finset.mem_univ k, by
-      rw [h₀, h₁, BitString.ofList_ofFn, BitString.ofList_ofFn]⟩
-  have hcard : ((Finset.univ.filter fun p : BitString n × BitString n =>
-      p ∈ (fun p => P p.1 p.2) ⁻¹' {true}).card : ℝ≥0∞) ≤ (2 : ℝ≥0∞) ^ n := by
-    exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_image_le.trans_eq (by simp))
-  have hne0 : ((2 : ℝ≥0∞) ^ n) ≠ 0 := by positivity
-  have hnet : ((2 : ℝ≥0∞) ^ n) ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
-  calc _ ≤ (2 : ℝ≥0∞) ^ n * (Fintype.card (BitString n × BitString n) : ℝ≥0∞)⁻¹ := by gcongr
-    _ = (((1 : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-        simp only [Fintype.card_prod, BitString.card, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat,
-          ENNReal.mul_inv (Or.inl hne0) (Or.inl hnet), ← mul_assoc,
-          ENNReal.mul_inv_cancel hne0 hnet, one_mul, one_div,
-          ENNReal.coe_inv (pow_ne_zero _ (by norm_num : (2 : ℝ≥0) ≠ 0)),
-          ENNReal.coe_pow, ENNReal.coe_ofNat]
-
-/-- **Single-key `2`-query PRF key-enumeration lower bound:** for every `family` and every `n : ℕ`,
-`prfTwoQueryKeyEnumDist family` achieves distinguishing advantage at least `1 - 1 / 2 ^ n` between
-`prfRealGame id family` (`n`-bit keys) and `prfIdealGame id id`. Consequently, any
-`Game.WithinQueries` PRF bound `εPRF` forces `1 - 1 / 2 ^ n ≤ εPRF n q` and
-`1 ≤ εPRF n q + 1 / 2 ^ n` for all `2 ≤ q`. -/
-theorem advantage_prfTwoQueryKeyEnumDist_ge
-    (family : List Bool → List Bool → List Bool) (n : ℕ) :
-    1 - (1 : ℝ≥0) / 2 ^ n ≤
-      Game.advantage
-        (ProbComp.eval (prfRealGame id family (prfTwoQueryKeyEnumDist family) n))
-        (ProbComp.eval (prfIdealGame id id (prfTwoQueryKeyEnumDist family) n)) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · have hreal : ProbComp.eval (prfRealGame id family (prfTwoQueryKeyEnumDist family) n) =
-        PMF.pure true := by
-      simpa only [prfRealGame, prfTwoQueryKeyEnumDist, id_eq, ProbComp.eval_bind,
-        BitString.eval_sampleList] using
-        eval_real_prfChannelTwoQueryKeyEnumDist () family n (BitString.uniformList n)
-          (fun _ w => w) fun _ hw => BitString.length_of_mem_support_uniformList hw
-    exact Game.tsub_le_advantage_of_le (by simp [hreal, Game.succProbability])
-      (succProbability_prfIdealGame_prfTwoQueryKeyEnumDist_le family hn)
-
-/-- **Single-key `Game.WithinQueries` `2`-query impossibility:** for every `family`, `n`, and
-`2 ≤ q`, no `Game.WithinQueries` PRF bound strictly below `1 - 1 / 2 ^ n` holds for
-`prfRealGame id family` against `prfIdealGame id id`. -/
-theorem not_prf_indistinguishableWithin_queries_of_lt
-    (family : List Bool → List Bool → List Bool) {n q : ℕ} (hq : 2 ≤ q)
-    {εPRF : ℕ → ℕ → ℝ≥0} (hε : εPRF n q < 1 - (1 : ℝ≥0) / 2 ^ n) :
-    ¬ Game.IndistinguishableWithin
-        (fun D m => ProbComp.eval (prfRealGame id family D m))
-        (fun D m => ProbComp.eval (prfIdealGame id id D m))
-        Game.WithinQueries εPRF :=
-  Game.IndistinguishableWithin.not_of_lt n q (prfTwoQueryKeyEnumDist family)
-    (withinQueries_prfTwoQueryKeyEnumDist family hq)
-    (hε.trans_le (advantage_prfTwoQueryKeyEnumDist_ge family n))
-
-/-- **Multi-key `2`-query PRF key-enumeration lower bound:** for every `family`, `0 < t`, and
-`n : ℕ`, `prfMultiTwoQueryKeyEnumDist family ht` achieves distinguishing advantage at least
-`1 - 1 / 2 ^ n` between `prfMultiRealGame family t` (`n`-bit key block per sender) and
-`prfMultiIdealGame t`. Consequently, any `Game.WithinQueries` multi-key PRF bound `εMulti` forces
-`1 - 1 / 2 ^ n ≤ εMulti n q` and `1 ≤ εMulti n q + 1 / 2 ^ n` for all `2 ≤ q`. -/
-theorem advantage_prfMultiTwoQueryKeyEnumDist_ge
-    (family : List Bool → List Bool → List Bool) {t : ℕ} (ht : 0 < t) (n : ℕ) :
-    1 - (1 : ℝ≥0) / 2 ^ n ≤
-      Game.advantage
-        (ProbComp.eval (prfMultiRealGame family t (prfMultiTwoQueryKeyEnumDist family ht) n))
-        (ProbComp.eval (prfMultiIdealGame t (prfMultiTwoQueryKeyEnumDist family ht) n)) := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · simp
-  · have hreal :
-        ProbComp.eval (prfMultiRealGame family t (prfMultiTwoQueryKeyEnumDist family ht) n) =
-          PMF.pure true := by
-      simpa only [prfMultiRealGame, prfMultiTwoQueryKeyEnumDist, ProbComp.eval_bind,
-        BitString.eval_sampleList] using
-        eval_real_prfChannelTwoQueryKeyEnumDist (⟨0, ht⟩ : Fin t) family n
-          (BitString.uniformList (t * n)) (fun i w => keyBlock n i.val w) fun _ hw =>
-            length_keyBlock (BitString.length_of_mem_support_uniformList hw) ht
-    have hideal :
-        ProbComp.eval (prfMultiIdealGame t (prfMultiTwoQueryKeyEnumDist family ht) n) =
-          ProbComp.eval (prfIdealGame id id (prfTwoQueryKeyEnumDist family) n) := by
-      have hmap := Probability.PMF.uniformOfFintype_pi_map_eval
-        (π := fun _ : Fin t => BitString n → BitString n) ⟨0, ht⟩
-      simp only [prfMultiIdealGame, prfIdealGame, id_eq, prfMultiTwoQueryKeyEnumDist,
-        prfTwoQueryKeyEnumDist, prfChannelTwoQueryKeyEnumDist, ProbComp.eval_bind,
-        ProbComp.eval_uniform, ProbOracleComp.eval_run, interp_norm, pmf_norm]
-      rw [← hmap, PMF.bind_map]
-      rfl
-    rw [hideal]
-    exact Game.tsub_le_advantage_of_le (by simp [hreal, Game.succProbability])
-      (succProbability_prfIdealGame_prfTwoQueryKeyEnumDist_le family hn)
-
-/-- **Multi-key `Game.WithinQueries` `2`-query impossibility:** for every `family`, `0 < t`, `n`,
-and `2 ≤ q`, no `Game.WithinQueries` multi-key PRF bound strictly below `1 - 1 / 2 ^ n` holds for
-`prfMultiRealGame family t` against `prfMultiIdealGame t`. -/
-theorem not_prfMulti_indistinguishableWithin_queries_of_lt
-    (family : List Bool → List Bool → List Bool) {t n q : ℕ} (ht : 0 < t) (hq : 2 ≤ q)
-    {εMulti : ℕ → ℕ → ℝ≥0} (hε : εMulti n q < 1 - (1 : ℝ≥0) / 2 ^ n) :
-    ¬ Game.IndistinguishableWithin
-        (fun D m => ProbComp.eval (prfMultiRealGame family t D m))
-        (fun D m => ProbComp.eval (prfMultiIdealGame t D m))
-        Game.WithinQueries εMulti :=
-  Game.IndistinguishableWithin.not_of_lt n q (prfMultiTwoQueryKeyEnumDist family ht)
-    (withinQueries_prfMultiTwoQueryKeyEnumDist family ht hq)
-    (hε.trans_le (advantage_prfMultiTwoQueryKeyEnumDist_ge family ht n))
 
 /-! ### Boundary collapses (`batchLength = 0`, `t = 0`) and ideal `1 / 2 ^ n` tightness -/
 

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.AggregateMAC.Scheme
 public import CslibFrontier.Crypto.Computational.AggregateMAC.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Crypto.Computational.AggregateMAC.Concrete
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.TwoQueryCollapse
 
 /-!
 # Tests for Fixed-Sender Signing-Only XOR Aggregate MAC Security
@@ -413,16 +414,19 @@ private example (family : List Bool → List Bool → List Bool) :
         Game.WithinQueries (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have hsub : (1 : ℝ≥0) - 1 / 2 ^ 4 = 15 / 16 := tsub_eq_of_eq_add (by norm_num)
   refine ⟨fun εPRF hPRF => ?_,
-    not_prf_indistinguishableWithin_queries_of_lt family (n := 4) (q := 2) (by decide)
-      (by rw [hsub]; norm_num),
-    not_prfMulti_indistinguishableWithin_queries_of_lt family (t := 3) (n := 4) (q := 2)
+    PRF.not_prf_indistinguishableWithin_queries_of_lt id family (n := 4) (q := 2)
+      (by decide) (by decide) (by rw [hsub]; norm_num),
+    PRF.not_prfMulti_indistinguishableWithin_queries_of_lt family (t := 3) (n := 4) (q := 2)
       (by decide) (by decide) (by rw [hsub]; norm_num)⟩
-  have h2 : ∀ n, 1 - (1 : ℝ≥0) / 2 ^ n ≤ εPRF n 2 := fun n =>
-    (advantage_prfTwoQueryKeyEnumDist_ge family n).trans
-      (hPRF n 2 _ (withinQueries_prfTwoQueryKeyEnumDist family le_rfl))
+  have h2 : ∀ n, 1 - (1 : ℝ≥0) / 2 ^ n ≤ εPRF n 2 := fun n => by
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · simp
+    · exact (PRF.advantage_prfTwoQueryKeyEnumDist_ge id family hn).trans
+        (hPRF n 2 _ (PRF.withinQueries_prfTwoQueryKeyEnumDist id family le_rfl))
   have h45 : (15 : ℝ≥0) / 16 ≤ εPRF 4 5 := by
-    simpa only [hsub] using (advantage_prfTwoQueryKeyEnumDist_ge family 4).trans
-      (hPRF 4 5 _ (withinQueries_prfTwoQueryKeyEnumDist family (by decide)))
+    simpa only [hsub] using
+      (PRF.advantage_prfTwoQueryKeyEnumDist_ge id family (n := 4) (by decide)).trans
+        (hPRF 4 5 _ (PRF.withinQueries_prfTwoQueryKeyEnumDist id family (by decide)))
   refine ⟨h2, ?_, ?_, by norm_num⟩
   · calc (1 : ℝ≥0) = 15 / 16 + 1 / 16 := by norm_num
       _ ≤ εPRF 4 5 + 1 / 16 := add_le_add h45 le_rfl
