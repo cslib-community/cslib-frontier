@@ -384,16 +384,6 @@ private theorem bonehShawBlock_card_permuteCols {n b : ℕ}
   · rw [mem_bonehShawBlock_permuteCols, Equiv.symm_apply_apply, Equiv.symm_apply_apply]
   · simp
 
-private theorem sum_fin_sub_eq_last_sub_zero {n : ℕ} (f : Fin (n + 1) → ℝ) :
-    ∑ i : Fin n, (f i.succ - f i.castSucc) = f (Fin.last n) - f 0 := by
-  induction n with
-  | zero => simp
-  | succ m ih =>
-    rw [Fin.sum_univ_castSucc]
-    simp only [← Fin.castSucc_succ]
-    rw [ih (fun k => f k.castSucc), Fin.succ_last, Fin.castSucc_zero]
-    ring
-
 /-- **Deterministic completeness of Boneh–Shaw tracing** ([Vadhan2016, §5.3, p. 47]): for every
 `1 ≤ b`, every column permutation `π`, every coalition `S`, and every codeword `w` feasible for
 `C = permuteCodebookCols (bonehShawBaseMatrix n b) π` and `S`, `bonehShawTrace` returns `some i`
@@ -429,7 +419,9 @@ theorem bonehShawTrace_isSome_of_feasible {n b : ℕ} (hb : 1 ≤ b)
       nsmul_eq_mul, mul_one, div_self hb_ne]
   have htelesc : ∑ i : Fin n, (bonehShawBlockAvg C i.succ w - bonehShawBlockAvg C i.castSucc w) =
       1 := by
-    rw [sum_fin_sub_eq_last_sub_zero (fun k => bonehShawBlockAvg C k w), havgn, havg0, sub_zero]
+    rw [Finset.sum_sub_distrib]
+    linarith [Fin.sum_univ_succ (fun k => bonehShawBlockAvg C k w),
+      Fin.sum_univ_castSucc (fun k => bonehShawBlockAvg C k w), havg0, havgn]
   rw [Option.isSome_iff_ne_none]
   intro hnone
   have hall := (bonehShawTrace_eq_none_iff C w).mp hnone
@@ -498,55 +490,50 @@ private theorem coalitionSubmatrix_blockPairPerm {n b : ℕ}
 private theorem bonehShaw_blockAvg_sub_of_blockPairPerm {n b : ℕ} (hb : 1 ≤ b) (i : Fin n)
     (π : Equiv.Perm (Fin ((n + 1) * b))) (w : Fin ((n + 1) * b) → Bool)
     (τ : Equiv.Perm (Bool × Fin b)) :
-    let F : Bool × Fin b → ℝ := fun x => ((w (π (blockPairEquiv i x).val)).toNat : ℝ)
-    let e₀ : Fin b ↪ Bool × Fin b := ⟨fun t => (true, t), fun _ _ h => (Prod.mk.inj h).2⟩
     bonehShawBlockAvg
         (permuteCodebookCols (bonehShawBaseMatrix n b) (π * blockPairPerm i τ)) i.succ w -
       bonehShawBlockAvg
         (permuteCodebookCols (bonehShawBaseMatrix n b) (π * blockPairPerm i τ)) i.castSucc w =
-      2 * ((∑ x ∈ Finset.univ.map (e₀.trans τ.toEmbedding), F x) -
-        (𝔼 x : Bool × Fin b, F x) * b) / b := by
+      2 * ((∑ t : Fin b, ((w (π (blockPairEquiv i (τ (true, t))).val)).toNat : ℝ)) -
+        (𝔼 x : Bool × Fin b, ((w (π (blockPairEquiv i x).val)).toNat : ℝ)) * b) / b := by
   classical
-  intro F e₀
-  have hb_pos : (0 : ℝ) < b := Nat.cast_pos.mpr hb
+  let F : Bool × Fin b → ℝ := fun x => ((w (π (blockPairEquiv i x).val)).toNat : ℝ)
   let C' := permuteCodebookCols (bonehShawBaseMatrix n b) (π * blockPairPerm i τ)
   have hsum_flag (flag : Bool) :
       ∑ j ∈ bonehShawBlock C' (if flag then i.succ else i.castSucc), ((w j).toNat : ℝ) =
         ∑ t : Fin b, F (τ (flag, t)) := by
-    let g : Fin b → Fin ((n + 1) * b) := fun t => π (blockPairEquiv i (τ (flag, t))).val
+    let g (t : Fin b) := π (blockPairEquiv i (τ (flag, t))).val
     have hg_inj : Function.Injective g := fun _ _ h =>
-      (Prod.mk.inj (τ.injective ((blockPairEquiv i).injective
-        (Subtype.ext (π.injective h))))).2
+      (Prod.mk.inj (τ.injective ((blockPairEquiv i).injective (Subtype.ext (π.injective h))))).2
     have hset : Finset.univ.image g =
         bonehShawBlock C' (if flag then i.succ else i.castSucc) := by
-      refine Finset.eq_of_subset_of_card_le (fun j hj => ?_) ?_
-      · obtain ⟨t, _, rfl⟩ := Finset.mem_image.mp hj
-        rw [mem_bonehShawBlock_permuteCols]
-        simp only [Equiv.Perm.mul_def, Equiv.symm_trans_apply, g, Equiv.symm_apply_apply]
-        rw [blockPairPerm_symm, blockPairPerm,
-          Equiv.Perm.ofSubtype_apply_of_mem (p := isBlockPairCol i) _
-            (blockPairEquiv i (τ (flag, t))).property]
-        simp only [Equiv.permCongr_apply, Subtype.coe_eta, Equiv.symm_apply_apply]
-        simp [blockPairEquiv]
-      · rw [bonehShawBlock_card_permuteCols, Finset.card_image_of_injective _ hg_inj,
-          Finset.card_univ, Fintype.card_fin]
+      refine Finset.eq_of_subset_of_card_le (fun j hj => ?_) (by
+        rw [bonehShawBlock_card_permuteCols, Finset.card_image_of_injective _ hg_inj,
+          Finset.card_univ, Fintype.card_fin])
+      obtain ⟨t, _, rfl⟩ := Finset.mem_image.mp hj
+      rw [mem_bonehShawBlock_permuteCols]
+      simp only [Equiv.Perm.mul_def, Equiv.symm_trans_apply, g, Equiv.symm_apply_apply]
+      rw [blockPairPerm_symm, blockPairPerm,
+        Equiv.Perm.ofSubtype_apply_of_mem (p := isBlockPairCol i) _
+          (blockPairEquiv i (τ (flag, t))).property]
+      simp only [Equiv.permCongr_apply, Subtype.coe_eta, Equiv.symm_apply_apply]
+      simp [blockPairEquiv]
     rw [← hset, Finset.sum_image (fun _ _ _ _ h => hg_inj h)]
   have htot : ∑ t : Fin b, F (τ (true, t)) + ∑ t : Fin b, F (τ (false, t)) =
-      ∑ x : Bool × Fin b, F x := by
-    rw [← Fintype.sum_equiv τ (fun x => F (τ x)) F (fun _ => rfl), Fintype.sum_prod_type,
-      Fintype.sum_bool]
-  have htr := hsum_flag true
-  have hfa := hsum_flag false
-  simp only [↓reduceIte, Bool.false_eq_true] at htr hfa
-  change bonehShawBlockAvg C' i.succ w - bonehShawBlockAvg C' i.castSucc w = _
+      2 * ((𝔼 x : Bool × Fin b, F x) * b) := by
+    rw [← Fintype.sum_bool (fun flag => ∑ t : Fin b, F (τ (flag, t))),
+      ← Fintype.sum_prod_type (fun x => F (τ x)),
+      Fintype.sum_equiv τ (fun x => F (τ x)) F (fun _ => rfl),
+      Fintype.expect_eq_sum_div_card, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
+    push_cast
+    field_simp [(Nat.cast_pos (α := ℝ)).mpr hb |>.ne']
   rw [bonehShawBlockAvg, bonehShawBlockAvg, bonehShawBlock_card_permuteCols,
-    bonehShawBlock_card_permuteCols, htr, hfa, Fintype.expect_eq_sum_div_card,
-    Fintype.card_prod, Fintype.card_bool, Fintype.card_fin, Finset.sum_map]
-  have hfalse : ∑ t : Fin b, F (τ (false, t)) =
-      (∑ x : Bool × Fin b, F x) - ∑ t : Fin b, F (τ (true, t)) := by linarith
-  change (∑ t : Fin b, F (τ (true, t))) / b - (∑ t : Fin b, F (τ (false, t))) / b =
-    2 * ((∑ t : Fin b, F (τ (true, t))) - (∑ x : Bool × Fin b, F x) / ↑(2 * b) * b) / b
-  rw [hfalse]; push_cast; field_simp [hb_pos.ne']; ring
+    bonehShawBlock_card_permuteCols,
+    show ∑ j ∈ bonehShawBlock C' i.succ, ((w j).toNat : ℝ) = _ from hsum_flag true,
+    show ∑ j ∈ bonehShawBlock C' i.castSucc, ((w j).toNat : ℝ) = _ from hsum_flag false,
+    ← sub_div]
+  congr 1
+  linarith
 
 /-- Per-user Boneh–Shaw false-jump tail bound: for any user `i ∉ S`, the probability that
 `Avg_{block (i + 1)}[w] - Avg_{block i}[w] ≥ 1 / n` is at most `exp (-b / (2 n²))` (unconditionally,
@@ -560,18 +547,16 @@ theorem bonehShaw_blockAvg_sub_ge_le {n b : ℕ} (hb : 1 ≤ b) (S : Finset (Fin
           bonehShawBlockAvg o.codebook i.castSucc o.codeword}).toReal ≤
       Real.exp (-(b : ℝ) / (2 * (n : ℝ) ^ 2)) := by
   classical
-  have hb_pos : (0 : ℝ) < b := Nat.cast_pos.mpr hb
-  have hnR_pos : (0 : ℝ) < n :=
-    Nat.cast_pos.mpr (Nat.pos_of_ne_zero fun h0 => by subst h0; exact i.elim0)
   have : Nonempty (Bool × Fin b) := ⟨(false, ⟨0, hb⟩)⟩
   let uPerm := Probability.PMF.uniformOfFintype (Equiv.Perm (Fin ((n + 1) * b)))
   let uPair := Probability.PMF.uniformOfFintype (Equiv.Perm (Bool × Fin b))
   let C_of (π : Equiv.Perm (Fin ((n + 1) * b))) := permuteCodebookCols (bonehShawBaseMatrix n b) π
-  let E : Set (FingerprintingOutcome n ((n + 1) * b)) := {o | 1 / (n : ℝ) ≤
+  set E : Set (FingerprintingOutcome n ((n + 1) * b)) := {o | 1 / (n : ℝ) ≤
     bonehShawBlockAvg o.codebook i.succ o.codeword -
       bonehShawBlockAvg o.codebook i.castSucc o.codeword}
-  have hperm_symm : uPerm = uPerm.bind fun π => uPair.map fun τ => π * blockPairPerm i τ := by
-    symm; simp_rw [← PMF.bind_pure_comp]; rw [PMF.bind_comm]
+  have hperm_symm : (uPerm.bind fun π => uPair.map fun τ => π * blockPairPerm i τ) = uPerm := by
+    simp_rw [← PMF.bind_pure_comp]
+    rw [PMF.bind_comm]
     refine (congrArg uPair.bind (funext fun τ => (PMF.bind_pure_comp _ _).trans
       (Probability.PMF.uniformOfFintype_map_equiv (Equiv.mulRight (blockPairPerm i τ))))).trans
       (PMF.bind_const uPair uPerm)
@@ -582,10 +567,9 @@ theorem bonehShaw_blockAvg_sub_ge_le {n b : ℕ} (hb : 1 ≤ b) (S : Finset (Fin
             bonehShawTrace n b (C_of (π * blockPairPerm i τ)) w⟩ := by
     unfold FingerprintingCode.experiment bonehShawCode
     rw [bonehShawGen_eq_map, PMF.bind_map]
-    conv_lhs => rw [show Probability.PMF.uniformOfFintype _ = uPerm from rfl, hperm_symm]
+    conv_lhs => rw [show Probability.PMF.uniformOfFintype _ = uPerm from rfl, ← hperm_symm]
     simp_rw [PMF.bind_bind, PMF.bind_map, Function.comp_def, coalitionSubmatrix_blockPairPerm S hi]
     pmf_swap
-  change (((bonehShawCode n b).experiment S P).toOuterMeasure E).toReal ≤ _
   rw [hexp_eq,
     ← ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top _ _) (by positivity)]
   refine Probability.PMF.toOuterMeasure_bind_le _ _ E fun π =>
@@ -594,28 +578,28 @@ theorem bonehShaw_blockAvg_sub_ge_le {n b : ℕ} (hb : 1 ≤ b) (S : Finset (Fin
     ENNReal.le_ofReal_iff_toReal_le (Probability.PMF.toOuterMeasure_ne_top _ _) (by positivity)]
   let F : Bool × Fin b → ℝ := fun x => ((w (π (blockPairEquiv i x).val)).toNat : ℝ)
   let e₀ : Fin b ↪ Bool × Fin b := ⟨fun t => (true, t), fun _ _ h => (Prod.mk.inj h).2⟩
-  have hble : b ≤ Fintype.card (Bool × Fin b) := by simp; omega
+  have hble : b ≤ Fintype.card (Bool × Fin b) := by simp [Nat.le_mul_of_pos_left]
   have : Nonempty (Fin b ↪ Bool × Fin b) := ⟨e₀⟩
-  have hlaw : uPair.map (fun τ => Finset.univ.map (e₀.trans τ.toEmbedding)) =
-      Probability.PMF.uniformOfFinset ((Finset.univ : Finset (Bool × Fin b)).powersetCard b)
-        (Finset.powersetCard_nonempty.mpr (hble.trans_eq Finset.card_univ.symm)) :=
-    (PMF.map_comp (fun τ : Equiv.Perm (Bool × Fin b) => e₀.trans τ.toEmbedding) uPair
-      (fun e => Finset.univ.map e)).symm.trans <| by
-      rw [Probability.PMF.uniformOfFintype_perm_map_trans e₀,
-        Probability.PMF.uniformOfFintype_embedding_map_image hble]
   refine (congrArg (fun s => (uPair.toOuterMeasure s).toReal) (Set.ext (b :=
-    (fun τ : Equiv.Perm (Bool × Fin b) => Finset.univ.map (e₀.trans τ.toEmbedding)) ⁻¹'
+    ((fun e : Fin b ↪ Bool × Fin b => Finset.univ.map e) ∘
+      fun τ : Equiv.Perm (Bool × Fin b) => e₀.trans τ.toEmbedding) ⁻¹'
       {R | (𝔼 x : Bool × Fin b, F x) * b + b * (1 / (2 * (n : ℝ))) ≤ ∑ x ∈ R, F x})
     fun τ => by
-      simp only [Set.mem_preimage, E, C_of, Set.mem_ofPred_eq,
-        bonehShaw_blockAvg_sub_of_blockPairPerm hb i π w τ, le_div_iff₀ hb_pos]
+      simp only [Set.mem_preimage, Function.comp_apply, E, C_of, Set.mem_ofPred_eq,
+        bonehShaw_blockAvg_sub_of_blockPairPerm hb i π w τ,
+        le_div_iff₀ ((Nat.cast_pos (α := ℝ)).mpr hb), Finset.sum_map, F,
+        Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
+        show ∀ t, e₀ t = (true, t) from fun _ => rfl]
       have hhalf : (b : ℝ) * (1 / (2 * (n : ℝ))) = (1 / (n : ℝ) * (b : ℝ)) / 2 := by ring
-      constructor <;> intro h <;> linarith)).trans_le ?_
-  rw [← PMF.toOuterMeasure_map_apply, hlaw]
+      exact ⟨fun h => by linarith, fun h => by linarith⟩)).trans_le ?_
+  rw [← PMF.toOuterMeasure_map_apply, ← PMF.map_comp,
+    Probability.PMF.uniformOfFintype_perm_map_trans e₀,
+    Probability.PMF.uniformOfFintype_embedding_map_image hble]
   refine (Probability.PMF.hoeffding_without_replacement_add_ge F
     (fun x => by cases hwx : w (π (blockPairEquiv i x).val) <;> simp [F, hwx])
     hble (γ := 1 / (2 * (n : ℝ))) (by positivity)).trans_eq ?_
-  congr 1; field_simp [hnR_pos.ne']
+  congr 1
+  field_simp [Nat.cast_ne_zero.mpr (Fin.pos i).ne']
 
 /-- **[Vadhan2016, Claim 5.19]** (quantitative finite-sample form): for any coalition `S`, any
 randomized pirate `P`, and `1 ≤ b`, the probability that some user `i ∉ S` exhibits a

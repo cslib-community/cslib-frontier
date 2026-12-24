@@ -259,7 +259,8 @@ private theorem mgf_without_replacement_le {V : Type*} [Fintype V] [Nonempty V]
   rw [hfactor]
   refine (pow_le_pow_left₀ (by positivity) h1coord t).trans
     ((Real.one_add_pow_le_exp (le_trans (by positivity) h1coord) t).trans_eq ?_)
-  congr 1; ring
+  congr 1
+  ring
 
 private theorem powersetCard_exp_markov {V : Type*} [Fintype V] [Nonempty V]
     (F : V → ℝ) (hF : ∀ x, F x ∈ Set.Icc (0 : ℝ) 1) {t : ℕ} (ht : t ≤ Fintype.card V)
@@ -392,7 +393,8 @@ private theorem mgf_sub_mean_without_replacement_le {V : Type*} [Fintype V] [Non
   rw [hfactor]
   refine (pow_le_pow_left₀ (Finset.expect_nonneg fun _ _ => by positivity) h1 t).trans_eq ?_
   rw [← Real.exp_natCast_mul]
-  congr 1; ring
+  congr 1
+  ring
 
 /-- Additive Hoeffding upper tail for sampling without replacement from a finite set `V`
 ([Hoeffding1963], Section 2, Theorem 2, eq. (2.6), and Section 6, Theorem 4): for `F : V → [0, 1]`,
@@ -422,11 +424,14 @@ theorem hoeffding_without_replacement_add_ge {V : Type*} [Fintype V] [Nonempty V
     split_ifs with hR
     · rw [Nat.cast_one, ← Real.exp_add]
       exact Real.one_le_exp (by nlinarith [mul_le_mul_of_nonneg_left hR hs0])
-    · rw [Nat.cast_zero]; positivity
+    · rw [Nat.cast_zero]
+      positivity
   refine hmarkov.trans <| (mul_le_mul_of_nonneg_left
     (mgf_sub_mean_without_replacement_le F hF ht s) (Real.exp_pos _).le).trans_eq ?_
   rw [← Real.exp_add]
-  congr 1; simp only [s]; ring
+  congr 1
+  simp only [s]
+  ring
 
 private example :
     let F : Fin 4 → ℝ := fun x => if x.val < 2 then 1 else 0
