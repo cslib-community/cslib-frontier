@@ -253,6 +253,12 @@ example {l : ℝ} {m : ℕ} (h : HasVolumeOrder (absMonomial (fun _ : Fin 2 => 2
 
 /-! ### Poles of the zeta integral on the same cubes -/
 
+example {ι : Type*} [Fintype ι] {a : ι → ℝ} {r : ℝ} {z : ℂ} (hr : 0 < r)
+    (hz : ∀ i, -1 < a i * z.re) :
+    (∫ x in Metric.ball (0 : ι → ℝ) r, (absMonomial a x : ℂ) ^ z) =
+      ∏ i, (2 * (r : ℂ) ^ (1 + (a i : ℂ) * z)) / (1 + (a i : ℂ) * z) := by
+  rw [(integral_absMonomial_cpow hr hz).2, absMonomialZeta_eq]
+
 example : meromorphicOrderAt (absMonomialZeta (fun _ : Fin 2 => 2) 1)
     (-(2 : ℂ)⁻¹) = -2 := by
   rw [meromorphicOrderAt_absMonomialZeta _ one_ne_zero]

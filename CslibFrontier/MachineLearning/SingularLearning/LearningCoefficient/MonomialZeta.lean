@@ -58,6 +58,11 @@ Values at poles use totalized division. -/
 def absMonomialZeta (a : ι → ℝ) (r : ℝ) (z : ℂ) : ℂ :=
   ∏ i, (2 * (r : ℂ) ^ (1 + (a i : ℂ) * z)) / (1 + (a i : ℂ) * z)
 
+/-- Evaluate the monomial zeta function as a product of one-variable factors. -/
+theorem absMonomialZeta_eq (a : ι → ℝ) (r : ℝ) (z : ℂ) :
+    absMonomialZeta a r z =
+      ∏ i, (2 * (r : ℂ) ^ (1 + (a i : ℂ) * z)) / (1 + (a i : ℂ) * z) := by rfl
+
 private theorem integral_abs_cpow (hr : 0 < r) (hz : -1 < z.re) :
     IntegrableOn (fun x : ℝ => (↑|x| : ℂ) ^ z) (ball (0 : ℝ) r) ∧
     (∫ x : ℝ in ball (0 : ℝ) r, (↑|x| : ℂ) ^ z) =
