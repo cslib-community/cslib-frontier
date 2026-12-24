@@ -39,6 +39,7 @@ encoded-state growth lemmas consumed by `HomomorphicCommitment.AndWordState`.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.HCom2WordState.toHCom2State_init`,
+  `Cslib.Crypto.Protocols.UC.toHCom2State_setBank`,
   `Cslib.Crypto.Protocols.UC.HCom2WordState.stepInput_toHCom2State`,
   `Cslib.Crypto.Protocols.UC.HCom2WordState.stepBackdoor_toHCom2State`: exact simulation laws.
 * `Cslib.Crypto.Protocols.UC.computable_hcom2Word_stepInput`,
@@ -116,7 +117,8 @@ dec_structure encHCom2WordState hcom2WordStateDecoder : HCom2WordState where
   funext i
   fin_cases i <;> exact HComWordState.toHComState_init c
 
-private theorem toHCom2State_setBank (s : HCom2WordState) (i : Fin 2) (b : HComWordState) :
+/-- Updating one bank of `HCom2WordState` updates `toHCom2State.bank` at that index. -/
+theorem toHCom2State_setBank (s : HCom2WordState) (i : Fin 2) (b : HComWordState) :
     (s.setBank i b).toHCom2State =
       { bank := Function.update s.toHCom2State.bank i b.toHComState } := by
   dsimp only [HCom2WordState.toHCom2State, HCom2WordState.setBank]

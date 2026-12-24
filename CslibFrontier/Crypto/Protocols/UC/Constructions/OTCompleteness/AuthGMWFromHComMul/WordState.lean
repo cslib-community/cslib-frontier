@@ -869,12 +869,12 @@ theorem authGMW2HybridWord_isPPT {cap : ℕ → ℕ}
 private noncomputable def agmwCompNetBudget (_ : PPTParam 2) (w : List Bool) : ℕ :=
   match agmwCompNetPort.queryDecoder.decode w with
   | .inl nq => 128 * (agmwNetPort.query nq).length + 512
-  | .inr sq => ((hcomMulPartyPort.sum hcomMulBackPort).query sq).length + 1
+  | .inr sq => (hcomMulIdealNetPort.query sq).length + 1
 
 private theorem computable_agmwCompNetBudget :
     ComputableInPolyTime (fun x : PPTParam 2 × List Bool => agmwCompNetBudget x.1 x.2)
       (encProd (encPPTParam 2) encBits) encUnary := by
-  let subQ := hcomMulPartyPort.sum hcomMulBackPort
+  let subQ := hcomMulIdealNetPort
   have hdec := agmwCompNetPort.queryDecoder.computableInPolyTime
   have hlen : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary := by
     realize_ppt
@@ -909,7 +909,7 @@ theorem authGMW2WordProtocol_isPPT {cap : ℕ → ℕ}
     change ComputableInPolyTime (fun κ => 6 * cap κ + 1) encUnary encNat
     realize_ppt
   obtain ⟨d, hd⟩ := fHComMulWord_exists_linear_cert hmulCap
-  let a := (authGMW2HybridWordCert hcap).hybridWrap (nq := hcomMulPartyPort.sum hcomMulBackPort)
+  let a := (authGMW2HybridWordCert hcap).hybridWrap (nq := hcomMulIdealNetPort)
   refine a.isPPT_comp_of_steady d (fun _ _ _ => by
       dsimp only [a, PPTCertificate.hybridWrap, authGMW2HybridWordCert]
       exact le_rfl) agmwCompNetBudget

@@ -1152,15 +1152,6 @@ private theorem oppt_finishVerify {cap : ℕ → ℕ} (hcap : ComputableInPolyTi
       hAck hAck hAck (oppt_finishVerify_challenged hcap C)).of_eq fun x => by
         cases x.1.state.verifier x.2.1 x.2.2 <;> rfl)
 
-private theorem oppt_preprocess_equiv {α β γ δ ρ : Type} {ea : α ↪ List Bool}
-    {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {ed : δ ↪ List Bool} {er : ρ ↪ List Bool}
-    {f : α → β} {g : α → γ} (e : γ ≃ δ)
-    (hf : ComputableInPolyTime f ea eb) (hg : ComputableInPolyTime g ea ec)
-    (he : ∀ x, ed (e x) = ec x)
-    {k : β × δ → FunctionOracleComp Unit ρ} (hk : OPPT (encProd eb ed) er k) :
-    OPPT ea er fun x => k (f x, e (g x)) :=
-  hk.preprocess (hf.prod ((ComputableInPolyTime.of_eq he).comp hg))
-
 private theorem oppt_corruptHCom {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat)
     (C : Finset (Fin 2)) :
     OPPT (encProd encSimCtx hcomPartyPort.query) encOut fun x =>
