@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Primitives.Garbling.OneHot
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Foundations.Data.Nat.Bits
 import Mathlib.Tactic.Abel
 import Mathlib.Data.ZMod.Basic
 
@@ -224,26 +223,6 @@ public section
 
 namespace Cslib.Crypto.Garbling.BinaryToOneHot
 
-private def bitsToIdx {k : ℕ} (j : Fin k → Bool) : ℕ :=
-  Fin.foldr k (fun i acc => Nat.bit (j i) acc) 0
-
-private theorem bitsToIdx_eq_equivFin {k : ℕ} (j : Fin k → Bool) :
-    bitsToIdx j = (BitString.equivFin k j).val := by
-  rw [bitsToIdx, Fin.foldr_eq_finRange_foldr, ← List.foldr_map,
-    show (List.finRange k).map j = List.ofFn j by simp [List.finRange, Function.comp_def],
-    Nat.foldr_bit_ofFn, ← BitString.val_equivFin_eq_sum]
-
-private theorem bitsToIdx_lt {k : ℕ} (j : Fin k → Bool) : bitsToIdx j < 2 ^ k :=
-  bitsToIdx_eq_equivFin j ▸ (BitString.equivFin k j).isLt
-
-private theorem testBit_bitsToIdx {k : ℕ} (j : Fin k → Bool) :
-    (fun r : Fin k => (bitsToIdx j).testBit r.val) = j :=
-  funext fun r => by rw [bitsToIdx_eq_equivFin, BitString.testBit_equivFin]
-
-private theorem foldr_add_ofFn {L : Type} [AddCommGroup L] {N : ℕ} (f : Fin N → L) :
-    (Vector.ofFn f).foldr (· + ·) 0 = ∑ i : Fin N, f i := by
-  rw [← Vector.foldr_toList, Vector.toList_ofFn, ← List.sum_eq_foldr, List.sum_ofFn]
-
 private def doubleVec {L : Type} [AddCommGroup L] {t : ℕ}
     (prev ys : Vector L (2 ^ (t + 1))) : Vector L (2 ^ (t + 2)) :=
   let lo := Vector.ofFn fun i : Fin (2 ^ (t + 1)) => prev[i.val] + ys[i.val]
@@ -251,13 +230,13 @@ private def doubleVec {L : Type} [AddCommGroup L] {t : ℕ}
 
 private theorem getElem_doubleVec {L : Type} [AddCommGroup L] {t : ℕ}
     (prev ys : Vector L (2 ^ (t + 1))) (j : Fin (t + 2) → Bool) :
-    (doubleVec prev ys)[bitsToIdx j]'(bitsToIdx_lt j) =
-      if j (Fin.last (t + 1)) then ys[bitsToIdx (Fin.init j)]'(bitsToIdx_lt _)
-      else prev[bitsToIdx (Fin.init j)]'(bitsToIdx_lt _) +
-        ys[bitsToIdx (Fin.init j)]'(bitsToIdx_lt _) := by
-  have hlt := bitsToIdx_lt (Fin.init j)
+    (doubleVec prev ys)[Nat.ofBits j]'(Nat.ofBits_lt_two_pow j) =
+      if j (Fin.last (t + 1)) then ys[Nat.ofBits (Fin.init j)]'(Nat.ofBits_lt_two_pow _)
+      else prev[Nat.ofBits (Fin.init j)]'(Nat.ofBits_lt_two_pow _) +
+        ys[Nat.ofBits (Fin.init j)]'(Nat.ofBits_lt_two_pow _) := by
+  have hlt := Nat.ofBits_lt_two_pow (Fin.init j)
   have hbits := BitString.val_equivFin_succ j
-  simp only [← bitsToIdx_eq_equivFin] at hbits
+  simp only [BitString.val_equivFin_eq_ofBits] at hbits
   cases hlast : j (Fin.last (t + 1)) <;>
     simp [doubleVec, hlast, hbits, Vector.getElem_append_left, Vector.getElem_append_right, hlt]
 
@@ -266,54 +245,61 @@ private def garbleStepVec {L : Type} [AddCommGroup L] {t : ℕ}
     Vector L (2 ^ (t + 2)) × L :=
   let ys := Vector.ofFn fun i : Fin (2 ^ (t + 1)) =>
     h (fun r => i.val.testBit r.val) prev[i.val]
-  (doubleVec prev ys, b + ys.foldr (· + ·) 0)
+  (doubleVec prev ys, b + ys.sum)
 
 private theorem garbleStepVec_spec {L : Type} [AddCommGroup L] {t : ℕ}
     (h : (Fin (t + 1) → Bool) → L → L) (b : L) (G : (Fin (t + 1) → Bool) → L)
     (prev : Vector L (2 ^ (t + 1)))
-    (hprev : ∀ j : Fin (t + 1) → Bool, prev[bitsToIdx j]'(bitsToIdx_lt j) = G j) :
+    (hprev : ∀ j : Fin (t + 1) → Bool, prev[Nat.ofBits j]'(Nat.ofBits_lt_two_pow j) = G j) :
     let res := garbleStepVec h b prev
-    (∀ j : Fin (t + 2) → Bool, res.1[bitsToIdx j]'(bitsToIdx_lt j) = (garbleStep h b G).1 j) ∧
+    (∀ j : Fin (t + 2) → Bool,
+      res.1[Nat.ofBits j]'(Nat.ofBits_lt_two_pow j) = (garbleStep h b G).1 j) ∧
     res.2 = (garbleStep h b G).2 := by
   dsimp only [garbleStepVec]
   refine ⟨fun j => ?_, ?_⟩
-  · simp only [getElem_doubleVec, Vector.getElem_ofFn, testBit_bitsToIdx, hprev, garbleStep]
-  · rw [foldr_add_ofFn, garbleStep, ← Fintype.sum_equiv (BitString.equivFin (t + 1))
-      (fun j => h j (G j)) _ fun j => by
-        simp only [← bitsToIdx_eq_equivFin, testBit_bitsToIdx, hprev]]
+  · simp only [getElem_doubleVec, Vector.getElem_ofFn, Nat.testBit_ofBits_lt, Fin.isLt, Fin.eta,
+      hprev, garbleStep]
+  · rw [← Vector.sum_toList, Vector.toList_ofFn, List.sum_ofFn, garbleStep,
+      ← Fintype.sum_equiv (BitString.equivFin (t + 1)) (fun j => h j (G j)) _ fun j => by
+        simp only [BitString.val_equivFin_eq_ofBits, Nat.testBit_ofBits_lt, Fin.isLt, Fin.eta,
+          hprev]]
 
 private def evalStepVec {L : Type} [AddCommGroup L] {t : ℕ}
     (h : (Fin (t + 1) → Bool) → L → L) (xIdx : Fin (2 ^ (t + 1))) (a ct : L)
     (prev : Vector L (2 ^ (t + 1))) : Vector L (2 ^ (t + 2)) :=
   let ys0 := Vector.ofFn fun i : Fin (2 ^ (t + 1)) =>
     if i.val = xIdx.val then 0 else h (fun r => i.val.testBit r.val) prev[i.val]
-  doubleVec prev (ys0.set xIdx.val (a + ct + ys0.foldr (· + ·) 0) xIdx.isLt)
+  doubleVec prev (ys0.set xIdx.val (a + ct + ys0.sum) xIdx.isLt)
 
 private theorem evalStepVec_spec {L : Type} [AddCommGroup L] {t : ℕ}
     (h : (Fin (t + 1) → Bool) → L → L) (x : Fin (t + 1) → Bool) (a ct : L)
     (E : (Fin (t + 1) → Bool) → L) (prev : Vector L (2 ^ (t + 1)))
-    (xIdx : Fin (2 ^ (t + 1))) (hxIdx : xIdx.val = bitsToIdx x)
-    (hprev : ∀ j : Fin (t + 1) → Bool, prev[bitsToIdx j]'(bitsToIdx_lt j) = E j)
+    (xIdx : Fin (2 ^ (t + 1))) (hxIdx : xIdx.val = Nat.ofBits x)
+    (hprev : ∀ j : Fin (t + 1) → Bool, prev[Nat.ofBits j]'(Nat.ofBits_lt_two_pow j) = E j)
     (j : Fin (t + 2) → Bool) :
-    (evalStepVec h xIdx a ct prev)[bitsToIdx j]'(bitsToIdx_lt j) = evalStep h x a ct E j := by
+    (evalStepVec h xIdx a ct prev)[Nat.ofBits j]'(Nat.ofBits_lt_two_pow j) =
+      evalStep h x a ct E j := by
   dsimp only [evalStepVec, evalStep]
   set f : Fin (2 ^ (t + 1)) → L := fun i =>
     if i.val = xIdx.val then 0 else h (fun r => i.val.testBit r.val) prev[i.val]
-  have hiff (i : Fin (t + 1) → Bool) : bitsToIdx i = xIdx.val ↔ i = x := by
-    rw [hxIdx, bitsToIdx_eq_equivFin, bitsToIdx_eq_equivFin, Fin.val_inj,
-      (BitString.equivFin (t + 1)).injective.eq_iff]
+  have hiff (i : Fin (t + 1) → Bool) : Nat.ofBits i = xIdx.val ↔ i = x := by
+    rw [hxIdx, ← BitString.val_equivFin_eq_ofBits, ← BitString.val_equivFin_eq_ofBits,
+      Fin.val_inj, (BitString.equivFin (t + 1)).injective.eq_iff]
   have hsum : ∑ i : Fin (2 ^ (t + 1)), f i = ∑ i ∈ Finset.univ.erase x, h i (E i) := by
     rw [← Fintype.sum_equiv (BitString.equivFin (t + 1))
         (fun i => if i = x then (0 : L) else h i (E i)) f fun i => by
-        simp only [f, ← bitsToIdx_eq_equivFin, hiff i, testBit_bitsToIdx, hprev i],
+        simp only [f, BitString.val_equivFin_eq_ofBits, hiff i, Nat.testBit_ofBits_lt, Fin.isLt,
+          Fin.eta, hprev i],
       ← Finset.add_sum_erase _ _ (Finset.mem_univ x), ite_eq_left rfl, zero_add]
     exact Finset.sum_congr rfl fun i hi => ite_eq_right (Finset.ne_of_mem_erase hi)
   rw [getElem_doubleVec, hprev (Fin.init j)]
   by_cases hjeq : Fin.init j = x
-  · simp only [hjeq, ↓reduceIte, ← hxIdx, Vector.getElem_set_self, foldr_add_ofFn, hsum]
-  · have hne : xIdx.val ≠ bitsToIdx (Fin.init j) := fun h' => hjeq ((hiff _).mp h'.symm)
-    simp only [Vector.getElem_set_ne (hi := xIdx.isLt) (hj := bitsToIdx_lt _) hne,
-      Vector.getElem_ofFn, f, ite_eq_right hjeq, ite_eq_right hne.symm, testBit_bitsToIdx, hprev]
+  · simp only [hjeq, ↓reduceIte, ← hxIdx, Vector.getElem_set_self, ← Vector.sum_toList,
+      Vector.toList_ofFn, List.sum_ofFn, hsum]
+  · have hne : xIdx.val ≠ Nat.ofBits (Fin.init j) := fun h' => hjeq ((hiff _).mp h'.symm)
+    simp only [Vector.getElem_set_ne (hi := xIdx.isLt) (hj := Nat.ofBits_lt_two_pow _) hne,
+      Vector.getElem_ofFn, f, ite_eq_right hjeq, ite_eq_right hne.symm, Nat.testBit_ofBits_lt,
+      Fin.isLt, Fin.eta, hprev]
 
 private def garbleLoop {L T : Type} [AddCommGroup L]
     (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) (Δ : L)
@@ -333,11 +319,11 @@ private theorem garbleLoop_spec {L T : Type} [AddCommGroup L]
     ∀ (t : ℕ) (ht : t ≤ n),
       let res := garbleLoop H tw Δ X t ht
       let orig := garble H tw Δ t (fun i : Fin (t + 1) => X ⟨i.val, by omega⟩)
-      (∀ j : Fin (t + 1) → Bool, res.1[bitsToIdx j]'(bitsToIdx_lt j) = orig.1 j) ∧
+      (∀ j : Fin (t + 1) → Bool, res.1[Nat.ofBits j]'(Nat.ofBits_lt_two_pow j) = orig.1 j) ∧
       (∀ i : Fin t, res.2[i.val] = orig.2 i)
   | 0, _ =>
     ⟨fun j => by
-        cases hj : j 0 <;> simp [garbleLoop, garble, bitsToIdx, Fin.foldr_succ, Nat.bit, hj],
+        cases hj : j 0 <;> simp [garbleLoop, garble, Nat.ofBits_succ, hj],
       fun i => i.elim0⟩
   | t + 1, ht =>
     let ⟨ihG, ihCts⟩ := garbleLoop_spec H tw Δ X t (by omega)
@@ -375,47 +361,20 @@ private theorem evalLoop_spec {L T : Type} [AddCommGroup L]
       let res := evalLoop H tw x A ct t ht
       let x_t : Fin (t + 1) → Bool := fun i => x ⟨i.val, by omega⟩
       let orig := evaluate H tw t x_t (fun i => A ⟨i.val, by omega⟩) (fun i => ct ⟨i.val, by omega⟩)
-      (∀ j : Fin (t + 1) → Bool, res.1[bitsToIdx j]'(bitsToIdx_lt j) = orig j) ∧
-      res.2.val = bitsToIdx x_t
+      (∀ j : Fin (t + 1) → Bool, res.1[Nat.ofBits j]'(Nat.ofBits_lt_two_pow j) = orig j) ∧
+      res.2.val = Nat.ofBits x_t
   | 0, _ =>
     ⟨fun j => by
-        cases hj : j 0 <;> simp [evalLoop, evaluate, bitsToIdx, Fin.foldr_succ, Nat.bit, hj],
-      by cases hx : x 0 <;> simp [evalLoop, bitsToIdx, Fin.foldr_succ, Nat.bit, hx]⟩
+        cases hj : j 0 <;> simp [evalLoop, evaluate, Nat.ofBits_succ, hj],
+      by cases hx : x 0 <;> simp [evalLoop, Nat.ofBits_succ, hx]⟩
   | t + 1, ht =>
     let ⟨ihE, ihX⟩ := evalLoop_spec H tw x A ct t (by omega)
     ⟨evalStepVec_spec (hashAt H tw t) _ _ _ _ _ _ ihX ihE, by
       dsimp only [evalLoop]
-      rw [ihX, bitsToIdx_eq_equivFin (fun i : Fin (t + 2) => x ⟨i.val, by omega⟩),
-        BitString.val_equivFin_succ, ← bitsToIdx_eq_equivFin]
-      change bitsToIdx (Fin.init fun i : Fin (t + 2) => x ⟨i.val, by omega⟩) + _ = _
+      rw [ihX, ← BitString.val_equivFin_eq_ofBits (fun i : Fin (t + 2) => x ⟨i.val, by omega⟩),
+        BitString.val_equivFin_succ, BitString.val_equivFin_eq_ofBits]
+      change Nat.ofBits (Fin.init fun i : Fin (t + 2) => x ⟨i.val, by omega⟩) + _ = _
       cases hx : x ⟨t + 1, by omega⟩ <;> simp [hx]⟩
-
-private def firstDiff {n : ℕ} (x j : Fin (n + 1) → Bool) (i : ℕ) : ℕ :=
-  if h : i < n then
-    if x ⟨i, by omega⟩ != j ⟨i, by omega⟩ then i
-    else firstDiff x j (i + 1)
-  else n
-termination_by n - i
-
-private theorem firstDiff_le {n : ℕ} (x j : Fin (n + 1) → Bool) (i : ℕ) :
-    firstDiff x j i ≤ n := by
-  unfold firstDiff
-  split_ifs with h _
-  · exact Nat.le_of_lt h
-  · exact firstDiff_le x j (i + 1)
-  · exact le_rfl
-termination_by n - i
-
-private theorem firstDiff_ne {n : ℕ} (x j : Fin (n + 1) → Bool) (i : ℕ)
-    (hlt : firstDiff x j i < n) :
-    j ⟨firstDiff x j i, by omega⟩ ≠ x ⟨firstDiff x j i, by omega⟩ := by
-  unfold firstDiff at hlt ⊢
-  split_ifs at hlt ⊢ with h hne
-  · intro heq
-    simp [heq] at hne
-  · exact firstDiff_ne x j (i + 1) hlt
-  · exact absurd hlt (Nat.lt_irrefl n)
-termination_by n - i
 
 private def evalSuffix {L T : Type} [AddCommGroup L]
     (H : L → T → L) (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T)
@@ -454,7 +413,7 @@ def garbleImpl {L T : Type} [AddCommGroup L] (H : L → T → L)
     (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) (Δ : L) (n : ℕ) (X : Fin (n + 1) → L) :
     ((Fin (n + 1) → Bool) → L) × (Fin n → L) :=
   let (gs, cts) := garbleLoop H tw Δ X n le_rfl
-  (fun j => gs[bitsToIdx j]'(bitsToIdx_lt j), fun i => cts[i.val])
+  (fun j => gs[Nat.ofBits j]'(Nat.ofBits_lt_two_pow j), fun i => cts[i.val])
 
 /-- Materialized compiler implementation of `evaluate`, materializing doubling tables only through
 the longest common prefix of `x` and the queried position `j`: for a single lookup with
@@ -465,11 +424,12 @@ operations). -/
 def oneHotEvalImpl {L T : Type} [AddCommGroup L] (H : L → T → L)
     (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) (n : ℕ) (x : Fin (n + 1) → Bool)
     (A : Fin (n + 1) → L) (ct : Fin n → L) (j : Fin (n + 1) → Bool) : L :=
-  let k := firstDiff x j 0
-  have hk : k ≤ n := firstDiff_le x j 0
-  let jPrefix : Fin (k + 1) → Bool := fun i => j ⟨i.val, by omega⟩
-  let cur := (evalLoop H tw x A ct k hk).1[bitsToIdx jPrefix]'(bitsToIdx_lt jPrefix)
-  evalSuffix H tw j cur (n - k) k (by omega)
+  let k : Fin (n + 1) :=
+    Fin.find (fun i : Fin (n + 1) => x i ≠ j i ∨ i = Fin.last n) ⟨Fin.last n, Or.inr rfl⟩
+  let jPrefix : Fin (k.val + 1) → Bool := fun i => j ⟨i.val, by omega⟩
+  let cur := (evalLoop H tw x A ct k.val (Nat.le_of_lt_succ k.isLt)).1[Nat.ofBits jPrefix]'(
+    Nat.ofBits_lt_two_pow jPrefix)
+  evalSuffix H tw j cur (n - k.val) k.val (by omega)
 
 /-- Compiled code replaces `garble` with `garbleImpl`, reducing garbling from `Θ(3 ^ n)`
 unmemoized closure calls to `O(2 ^ n)` table-entry updates, hash/tweak callbacks, and label
@@ -486,9 +446,14 @@ unmemoized expansion satisfy `S' = 5 S - 4 U` and `U' = S - U` from `(S, U) = (2
 label operations per lookup (`O(n * 2 ^ n)` across all `2 ^ (n + 1)` separate lookups). -/
 @[csimp] theorem evaluate_eq_oneHotEvalImpl : @evaluate = @oneHotEvalImpl := by
   funext L T _ H tw n x A ct j
-  have hk := firstDiff_le x j 0
-  exact (evalSuffix_spec H tw x A ct j (firstDiff_ne x j 0) _ _ (by omega) le_rfl _
-    ((evalLoop_spec H tw x A ct _ hk).1 _)).symm
+  dsimp only [oneHotEvalImpl]
+  set k := Fin.find (fun i : Fin (n + 1) => x i ≠ j i ∨ i = Fin.last n) ⟨Fin.last n, Or.inr rfl⟩
+  have hspec : x k ≠ j k ∨ k = Fin.last n :=
+    Fin.find_spec (p := fun i : Fin (n + 1) => x i ≠ j i ∨ i = Fin.last n) ⟨Fin.last n, Or.inr rfl⟩
+  have hk : ∀ h : k.val < n, j ⟨k.val, by omega⟩ ≠ x ⟨k.val, by omega⟩ := fun h =>
+    (hspec.resolve_right fun heq => absurd (congrArg Fin.val heq) (Nat.ne_of_lt h)).symm
+  exact (evalSuffix_spec H tw x A ct j hk _ _ (by omega) le_rfl _
+    ((evalLoop_spec H tw x A ct k.val (Nat.le_of_lt_succ k.isLt)).1 _)).symm
 
 end Cslib.Crypto.Garbling.BinaryToOneHot
 end

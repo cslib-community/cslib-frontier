@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Local
 public import CslibFrontier.Computability.Circuit.Topology
+public import CslibFrontier.Computability.Circuit.WireTable
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Algebra.Ring.BooleanRing
@@ -51,18 +52,17 @@ operations only through its truth tables; the table shape depends only on the to
   and decoding runner.
 * `Cslib.Crypto.Garbling.evaluateVec`, `Cslib.Crypto.Garbling.Garbled.runVec`: multi-output
   `Vector` evaluator and decoding runner sharing a single materialized wire table across outputs.
-* `Cslib.Crypto.Garbling.wireTable`, `Cslib.Crypto.Garbling.evaluateImpl`,
-  `Cslib.Crypto.Garbling.evaluateVecImpl`, `Cslib.Crypto.Garbling.Garbled.runVecImpl`:
-  materialized `Vector`-backed wire table and compiled evaluators.
+* `Cslib.Crypto.Garbling.evaluateImpl`, `Cslib.Crypto.Garbling.evaluateVecImpl`,
+  `Cslib.Crypto.Garbling.Garbled.runVecImpl`: materialized `Vector`-backed compiled evaluators.
 
 ## Main results
 
 * `Cslib.Crypto.Garbling.evaluate_eq_of_evalStep`: evaluation follows any consistent labelling.
-* `Cslib.Crypto.Garbling.getElem_wireTable`, `Cslib.Crypto.Garbling.getElem_evaluateVec`,
+* `Cslib.Crypto.Garbling.getElem_evaluateVec`,
   `Cslib.Crypto.Garbling.evaluate_eq_evaluateImpl`,
   `Cslib.Crypto.Garbling.evaluateVec_eq_evaluateVecImpl`,
-  `Cslib.Crypto.Garbling.Garbled.runVec_eq_runVecImpl`: exact equivalence of `wireTable` and
-  `@[csimp]` replacements for `evaluate`, `evaluateVec`, and `Garbled.runVec`.
+  `Cslib.Crypto.Garbling.Garbled.runVec_eq_runVecImpl`: indexing characterization and `@[csimp]`
+  replacements for `evaluate`, `evaluateVec`, and `Garbled.runVec`.
 * `Cslib.Crypto.Garbling.Garbled.run_garbleWith`,
   `Cslib.Crypto.Garbling.Garbled.run_of_mem_support`: correctness.
 
@@ -240,106 +240,6 @@ public section
 namespace Cslib.Crypto.Garbling
 
 open Cslib.Circuits
-
-private def isOrderedBool {n m s : ℕ} (τ : Circuit.Topology n m s) : Bool :=
-  decide (∀ g : Fin s, ∀ k : Fin (τ.arity g), (τ.wires g k).toNat < n + g.val)
-
-private theorem isOrderedBool_eq_true_iff {n m s : ℕ} (τ : Circuit.Topology n m s) :
-    isOrderedBool τ = true ↔ τ.IsOrdered := by
-  simp only [isOrderedBool, decide_eq_true_eq, Circuit.Topology.IsOrdered, Wire.toNat_gate]
-
-private def topoTable {α : Type*} {n s : ℕ}
-    (step : (Wire n s → α) → Wire n s → α) (init : α) :
-    (rem i : ℕ) → i + rem = n + s → Vector α i → Vector α (n + s)
-  | 0, _, hi, acc => acc.cast hi
-  | rem + 1, i, hi, acc =>
-    let read : Wire n s → α := fun w =>
-      let idx := w.toNat
-      if h : idx < i then acc[idx] else init
-    let val := step read (Wire.ofNat i (by omega))
-    topoTable step init rem (i + 1) (by omega) (acc.push val)
-
-private theorem getElem_topoTable {α : Type*} {n s : ℕ}
-    (step : (Wire n s → α) → Wire n s → α) (init : α)
-    (hLoc : IsLocal step) {A : Wire n s → α} (hA : step A = A) :
-    ∀ (rem i : ℕ) (hi : i + rem = n + s) (acc : Vector α i),
-      (∀ j (hj : j < i), acc[j] = A (Wire.ofNat j (by omega))) →
-      ∀ j (hj : j < n + s),
-        (topoTable step init rem i hi acc)[j] = A (Wire.ofNat j hj)
-  | 0, i, hi, acc, hacc, j, hj => by
-    simpa [topoTable] using hacc j (by omega)
-  | rem + 1, i, hi, acc, hacc, j, hj => by
-    dsimp only [topoTable]
-    refine getElem_topoTable step init hLoc hA rem (i + 1) (by omega) _ (fun k hk => ?_) j hj
-    by_cases hlt : k < i
-    · rw [Vector.getElem_push_lt hlt]
-      exact hacc k hlt
-    · have hkeq : k = i := by omega
-      subst hkeq
-      rw [Vector.getElem_push_eq, ← congrFun hA]
-      refine hLoc _ A (Wire.ofNat k (by omega)) fun v hv => ?_
-      have hlt' : v.toNat < k := by
-        simpa only [Wire.toNat_ofNat] using hv
-      simp only [hlt', ↓reduceDIte, hacc v.toNat hlt', Wire.ofNat_toNat]
-
-private def roundsTable {α : Type*} {n s : ℕ}
-    (step : (Wire n s → α) → Wire n s → α) :
-    ℕ → Vector α (n + s) → Vector α (n + s)
-  | 0, cur => cur
-  | r + 1, cur =>
-    let read : Wire n s → α := fun w => cur[w.toNat]'w.toNat_lt
-    roundsTable step r
-      (Vector.ofFn fun idx : Fin (n + s) => step read (Wire.ofNat idx.val idx.isLt))
-
-private theorem getElem_roundsTable {α : Type*} {n s : ℕ}
-    (step : (Wire n s → α) → Wire n s → α) :
-    ∀ (r : ℕ) (cur : Vector α (n + s)) (w : Wire n s),
-      (roundsTable step r cur)[w.toNat]'w.toNat_lt =
-        step^[r] (fun v => cur[v.toNat]'v.toNat_lt) w
-  | 0, cur, w => rfl
-  | r + 1, cur, w => by
-    rw [roundsTable, getElem_roundsTable step r, Function.iterate_succ_apply]
-    exact congrFun (congrArg (step^[r]) (funext fun v => by
-      simp only [Vector.getElem_ofFn, Wire.ofNat_toNat])) w
-
-/-- Materialize `n + s` rounds of `step` from the constant `init` labelling into a `Vector`
-indexed by wire number.
-
-* **Ordered fast path (`τ.IsOrdered`):** checks `τ.IsOrdered` in `O(s + ∑ g, τ.arity g)` wire
-  comparisons and runs a single forward pass (`O(n + s)` `step` invocations, reading
-  `∑ g, τ.arity g` argument wires in `O(n + s + ∑ g, τ.arity g)` table operations), substituting
-  `init` for any wire at or above the current index. Agreement with the `n + s`-round synchronous
-  iteration `step^[n + s] (fun _ => init)` requires `IsLocal step` (`getElem_wireTable`), since a
-  non-local step reading a higher-numbered wire observes `init` in a single pass rather than that
-  wire's updated value across synchronous rounds.
-* **Unordered fallback (`¬ τ.IsOrdered`):** runs `n + s` materialized synchronous `Vector` rounds
-  (`O((n + s) ^ 2)` `step` invocations and `O((n + s) * (n + s + ∑ g, τ.arity g))` table
-  operations), matching `step^[n + s] (fun _ => init)` unconditionally.
-
-Actual wall-clock time additionally depends on the per-wire work of `step`. -/
-def wireTable {α : Type*} {n m s : ℕ} (τ : Circuit.Topology n m s)
-    (step : (Wire n s → α) → Wire n s → α) (init : α) : Vector α (n + s) :=
-  if isOrderedBool τ then
-    topoTable step init (n + s) 0 (Nat.zero_add _) ⟨Array.emptyWithCapacity (n + s), rfl⟩
-  else
-    roundsTable step (n + s) (Vector.replicate (n + s) init)
-
-/-- Reading `wireTable τ step init` at any wire agrees with `step^[n + s] (fun _ => init)`
-whenever `step` is local on ordered topologies. -/
-theorem getElem_wireTable {α : Type*} {n m s : ℕ} (τ : Circuit.Topology n m s)
-    (step : (Wire n s → α) → Wire n s → α) (init : α)
-    (hLocal : τ.IsOrdered → IsLocal step) (w : Wire n s) :
-    (wireTable τ step init)[w.toNat]'w.toNat_lt = step^[n + s] (fun _ => init) w := by
-  unfold wireTable
-  split_ifs with h
-  · have hLoc := hLocal ((isOrderedBool_eq_true_iff τ).mp h)
-    have hfix := hLoc.isFixed_iterate (fun _ => init)
-    simpa only [Wire.ofNat_toNat] using
-      getElem_topoTable step init hLoc hfix (n + s) 0 (Nat.zero_add _)
-        ⟨Array.emptyWithCapacity (n + s), rfl⟩ (fun _ hj => absurd hj (Nat.not_lt_zero _))
-        w.toNat w.toNat_lt
-  · simpa only [Vector.getElem_replicate] using
-      getElem_roundsTable step (n + s) (Vector.replicate (n + s) init) w
 
 /-- Pointwise compiler implementation of `evaluate`. Because Lean's compiler arity-lifts the
 returned `Fin m → K × Bool` function, each individual output lookup materializes `wireTable` once

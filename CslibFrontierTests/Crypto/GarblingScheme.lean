@@ -24,13 +24,14 @@ compares it with the first bit of `X` wins every real run and half of the simula
 the simulator. Importing both `CslibFrontier.Crypto.Primitives.Garbling.Basic` and
 `CslibFrontier.Crypto.Primitives.Garbling.Foundations` also checks that the point-and-permute
 circuit garbling API and the abstract BHR12 framework coexist without namespace collisions.
-The final section runs executable `#guard` regressions for the materialized `Garbling.evaluate`,
-`Garbling.evaluateVec`, `Garbling.Garbled.run`, `Garbling.Garbled.runVec`, `FreeXOR.propagate`,
-`FreeXOR.propagateVec`, `FreeXOR.evaluate`, `FreeXOR.evaluateVec`, `FreeXOR.Garbled.run`,
-`FreeXOR.Garbled.runVec`, `FreeXOR.View.run`, and `FreeXOR.View.runVec` implementations on 7-,
-21-, 32-, and 64-gate chains (including multi-output circuits and a forward-dependency unordered
-topology fallback that genuinely separates synchronous rounds from a single pass) beyond the former
-exponential timeouts.
+The final section runs executable `#guard` regressions for `Cslib.Circuits.wireTable`,
+`Cslib.Circuits.Circuit.Topology.instDecidableIsOrdered`, and the materialized
+`Garbling.evaluate`, `Garbling.evaluateVec`, `Garbling.Garbled.run`, `Garbling.Garbled.runVec`,
+`FreeXOR.propagate`, `FreeXOR.propagateVec`, `FreeXOR.evaluate`, `FreeXOR.evaluateVec`,
+`FreeXOR.Garbled.run`, `FreeXOR.Garbled.runVec`, `FreeXOR.View.run`, and `FreeXOR.View.runVec`
+implementations on 7-, 21-, 32-, and 64-gate chains (including multi-output circuits and a
+forward-dependency unordered topology fallback that genuinely separates synchronous rounds from a
+single pass) beyond the former exponential timeouts.
 -/
 
 namespace CslibFrontierTests.Crypto.GarblingScheme
@@ -328,7 +329,9 @@ private def checkMaterializedGarblingSuite (chainSizes : List ℕ) (unord : ℕ)
     -- On `xTrue = ![false, true]`, a single forward pass reads `init = (0, false)` for `.gate 1`
     -- at `.gate 0` and produces `(0, false)`, whereas `u` synchronous rounds propagate `(1, true)`
     -- from `.gate (u - 1)` down to `.gate 0`.
-    evUnordTrue == ((1 : ZMod 2), true) &&
+    decide τOrd.IsOrdered &&
+      !decide τUnord.IsOrdered &&
+      evUnordTrue == ((1 : ZMod 2), true) &&
       evUnordFalse == ((0 : ZMod 2), false) &&
       evOrdTrue == evUnordTrue &&
       (Cslib.Crypto.Garbling.evaluateVec τUnord toyMaskF twUnord tableUnord
@@ -417,7 +420,8 @@ private def checkMaterializedGarblingSuite (chainSizes : List ℕ) (unord : ℕ)
       if h : 0 < s then
         if (s - 1) % 2 == 1 then (0, false) else base (.gate ⟨s - 1, Nat.sub_lt h (by decide)⟩)
       else base (.input 0)
-    out == ref &&
+    decide τ.IsOrdered &&
+      out == ref &&
       basicRun == (out.2 + true) &&
       (basicG.runVec toyMaskF tw x).toList == [basicRun] &&
       WAll[(τ.outputs 0).toNat]'(τ.outputs 0).toNat_lt == expectedAll &&
@@ -430,8 +434,20 @@ private def checkMaterializedGarblingSuite (chainSizes : List ℕ) (unord : ℕ)
       ((fxGNone.view x).runVec toyMaskF twNone).toList == [fxRunNone] &&
       fxRunFree == (expectedAll.2 + true) &&
       (fxGFree.runVec toyMaskF (fun _ => 0) x).toList == [fxRunFree]
+  let checkNullaryLocalWireTable (s : ℕ) : Bool :=
+    let τ : Circuit.Topology 1 1 s :=
+      { arity := fun _ => 0, wires := fun _ k => k.elim0, outputs := fun _ => .input 0 }
+    let step : (Wire 1 s → ℕ) → Wire 1 s → ℕ
+      | _, .input _ => 1
+      | f, .gate g => (List.finRange (1 + g.val)).foldl
+          (fun acc i => acc + f (Wire.ofNat i.val (by omega))) 0
+    let tbl := wireTable τ step 0
+    decide τ.IsOrdered &&
+      (List.finRange s).all fun g =>
+        tbl[(Wire.gate g : Wire 1 s).toNat]'(Wire.gate g : Wire 1 s).toNat_lt == 2 ^ g.val
   chainSizes.all checkChain &&
     checkUnorderedForwardChain unord &&
+    checkNullaryLocalWireTable 8 &&
     multiOutCases.all fun (m, s) => checkMultiOutputSharing m s
 
 set_option linter.hashCommand false in
