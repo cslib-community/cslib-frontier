@@ -24,7 +24,8 @@ import Mathlib.Analysis.SpecialFunctions.Gaussian.GaussianIntegral
 Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular`,
 `LearningCoefficient.Submersion`, `LearningCoefficient.VolumeOrder`,
 `LearningCoefficient.MonomialZeta` and `LearningCoefficient.PartitionLimit`:
-* tied and distinct monomial exponents give different pole orders and partition constants,
+* tied and distinct monomial exponents give different multiplicities, pole orders and
+  partition constants;
 * a function bounded below by a positive constant has coefficient `⊤`;
 * the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
 * `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;

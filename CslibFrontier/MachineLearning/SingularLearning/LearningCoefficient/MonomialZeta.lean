@@ -34,8 +34,8 @@ volume measure as in `sublevelVolume`, the integral at `z = 0` is `(2r)^|ι|`.
 `meromorphicOrderAt_absMonomialZeta` counts its order at every point for real exponents.
 For positive exponents with least reciprocal `l`, `absMonomialZeta_rightmost` gives
 convergence for `-l < z.re` and a pole at `-l` of order the number of minimizers.
-The volume calculation gives learning coefficient `l` and logarithmic multiplicity equal
-to this count.
+By `hasVolumeOrder_absMonomial`, `l` is the learning coefficient at zero and this count
+its logarithmic multiplicity.
 
 ## References
 
@@ -201,7 +201,7 @@ theorem meromorphicOrderAt_absMonomialZeta (a : ι → ℝ) (hr : r ≠ 0)
 /-- For positive exponents and least reciprocal `l`, the zeta integral converges on
 `-l < z.re` and equals the product there. At `-l` the product has a pole of order the
 number of minimizers, with no pole farther right. Here `l` is the learning coefficient
-by `learningCoeff_absMonomial` and the count is the logarithmic multiplicity by
+at `0` and the count is its logarithmic multiplicity, both by
 `hasVolumeOrder_absMonomial`. A pole has negative meromorphic order. -/
 theorem absMonomialZeta_rightmost {l : ℝ} (ha : ∀ i, 0 < a i)
     (hl : IsLeast (Set.range fun i => (a i)⁻¹) l) (hr : 0 < r) :
