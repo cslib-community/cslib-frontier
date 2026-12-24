@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Defs
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Halving
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.PadToThree
-import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 
 /-!
 # Single-Instance Finite-Dimensional QIP Round Reduction
