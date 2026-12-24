@@ -38,7 +38,7 @@ extensive-form games with perfect recall ([vonStengel2007], Sections 3.10–3.11
   recall for both players, mixed Nash equilibria of `T.toCostGame` and behavioral Nash equilibria
   (`IsBehaviorNash`) match bilinear sequence-form equilibria (`IsSeqNash`) without requiring
   positive chance probabilities. Under perfect recall, behavioral Nash equilibria exist for
-  finitely many players and information-set types of any size (`exists_isBehaviorNash`). This
+  player and information-set types of any size (`exists_isBehaviorNash`). This
   is the identity case of `exists_isBehaviorNash_map`.
 * **Two-player zero-sum sequence-form LP minimax theorem**
   (`ExtensiveTree.IsZeroSum.exists_seq_lp_minimax`, [vonStengel2007], Theorem 3.13, Section 3.11,
@@ -396,11 +396,12 @@ theorem ExtensiveTree.isBehaviorNash_restrictInfoSet_iff [DecidableEq ι]
   · rw [← T.evalBehavior_restrictInfoSet hP, ← T.evalBehavior_restrictInfoSet hP, hupd]
     exact hN.2 i _ fun h => hγ h.val
 
-/-- Existence of a behavioral Nash equilibrium in any finite extensive game with perfect
-recall, for information-set types of any size. This is `exists_isBehaviorNash_map` for the
-identity map. The proof uses Nash's theorem on a finite game of pure strategies on the
-information sets that occur on terminal paths, and Kuhn's theorem. -/
-theorem exists_isBehaviorNash [Finite ι] [DecidableEq ι] [∀ i h, Fintype (Act i h)]
+/-- Existence of a behavioral Nash equilibrium in any extensive game on a finite tree with perfect
+recall. Neither the player type nor the information-set types need be finite: only finitely many
+players move and only finitely many information sets occur. This is `exists_isBehaviorNash_map`
+for the identity map. The proof uses Nash's theorem on a finite game of the players who move,
+with pure strategies on the information sets that occur on terminal paths, and Kuhn's theorem. -/
+theorem exists_isBehaviorNash [DecidableEq ι] [∀ i h, Fintype (Act i h)]
     [∀ i h, Nonempty (Act i h)] {T : ExtensiveTree ι H Act} (hpr : ∀ i, T.PerfectRecall i) :
     ∃ β : ∀ i, ∀ h : H i, Act i h → ℝ, T.IsBehaviorNash β := by
   obtain ⟨β, hβ⟩ := exists_isBehaviorNash_map hpr (fun _ => id)
