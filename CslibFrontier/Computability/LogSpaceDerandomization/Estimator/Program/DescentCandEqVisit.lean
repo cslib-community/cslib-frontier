@@ -290,7 +290,7 @@ theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpa
     (fun _ h => h) fun x ⟨h1, h2⟩ => ⟨h1, by rw [h2, Nat.add_sub_cancel]⟩
   · have := Nat.mod_lt p.val (show 0 < 2 by norm_num)
     simp only [List.mem_cons, List.not_mem_nil, or_false]
-    rintro v (rfl | rfl | rfl | rfl | rfl | rfl) <;> first | omega | exact hF
+    rintro v (rfl | rfl | rfl | rfl | rfl | rfl) <;> omega
   rcases hc.2.2.2 g' r hq with ⟨k, y, hk, hst, hno', hR', hr⟩ | ⟨hdead, -, -⟩
   · have hy : y = (if p.val % 2 = 0 then e₀ else e₁, kₛ) :=
       Tour.first_stop_unique (stop := fun z => stopAt rs.length z.2) hk hst hno' hke hkₛ hno
@@ -353,7 +353,7 @@ theorem candReach_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF 
   have h1 : 1 < D.pk root B (.walk rs ℓ o) := by
     simpa [nc] using nc_lt_pk (D := D) (root := root) hB (k := .walk rs ℓ o) (by simp)
   have h4 : 2 < 2 ^ s := by
-    have := hpkb hz.2
+    have : D.pk root B (.walk rs ℓ o) < 2 ^ s := hpkb hz.2
     omega
   by_cases hreach : ∃ k y, (D.tour root).stepN k (x, candNode rs ℓ (sideCode u 0)) = some y ∧
       stopAt rs.length y.2 = true
