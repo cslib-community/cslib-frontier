@@ -15,7 +15,7 @@ import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.Uniform.ZModSMul
+import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Concrete security bounds and nonce-reuse attack for Hess IBS
@@ -148,8 +148,7 @@ private theorem succProbability_verify_uniform_le {q : ℕ} [Fact q.Prime] {G₁
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT] [Fintype GT]
     (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q) (qid : G₁) (target : M)
-    (hcard : Fintype.card GT = q) (hqid : P.pair qid P.g₂ ≠ 0)
-    (hH0 : ∀ r : GT, H target r ≠ 0) {c : ℕ} (sig : Signature G₁ q)
+    (hqid : P.pair qid P.g₂ ≠ 0) (hH0 : ∀ r : GT, H target r ≠ 0) {c : ℕ} (sig : Signature G₁ q)
     (hfib : sig.v ≠ 0 → (Finset.univ.filter fun r : GT => H target r = sig.v).card ≤ c) :
     Game.succProbability
       ((PMF.uniformOfFintype (ZMod q)).map fun s =>
@@ -164,36 +163,32 @@ private theorem succProbability_verify_uniform_le {q : ℕ} [Fact q.Prime] {G₁
     exact zero_le
   · let g' : GT := -(sig.v • P.pair qid P.g₂)
     have hg' : g' ≠ 0 := neg_ne_zero.mpr (smul_ne_zero hv hqid)
-    have haff : (fun s : ZMod q => decide (P.Verify H (P.mpk s) qid target sig)) =
-        (fun r : GT => decide (H target r = sig.v)) ∘
-          fun s : ZMod q => P.pair sig.u P.g₂ + s • g' := by
-      ext s
-      refine decide_eq_decide.mpr ?_
-      dsimp only [Params.Verify, Params.mpk, g']
-      rw [map_smul, smul_smul, mul_comm, ← smul_smul, smul_neg, ← sub_eq_add_neg, eq_comm]
-    rw [haff, ← PMF.map_comp,
-      PMF.uniformOfFintype_map_add_smul_of_card_eq hcard hg' (P.pair sig.u P.g₂),
-      Game.succProbability_map_le_iff_toOuterMeasure_le, PMF.toOuterMeasure_uniformOfFintype]
-    have hfilt : Finset.univ.filter (· ∈ {r : GT | decide (H target r = sig.v) = true}) =
-        Finset.univ.filter fun r : GT => H target r = sig.v :=
-      Finset.filter_congr fun _ _ => decide_eq_true_iff
+    let f : ZMod q → GT := fun s => P.pair sig.u P.g₂ + s • g'
     have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : q.Prime).ne_zero
-    rw [hfilt, hcard, ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast,
-      div_eq_mul_inv]
-    exact mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (hfib hv)) zero_le
+    rw [Game.succProbability_map_le_iff_toOuterMeasure_le, PMF.toOuterMeasure_uniformOfFintype,
+      ZMod.card, ENNReal.coe_div hq0, ENNReal.coe_natCast, ENNReal.coe_natCast, div_eq_mul_inv]
+    refine mul_le_mul_of_nonneg_right (Nat.cast_le.mpr ((Finset.card_le_card_of_injOn f
+      (fun s hs => ?_)
+      (fun _ _ _ _ h => smul_left_injective (ZMod q) hg' (add_left_cancel h))).trans (hfib hv)))
+      zero_le
+    simp only [Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq,
+      decide_eq_true_eq] at hs ⊢
+    dsimp only [Params.Verify, Params.mpk, f, g'] at hs ⊢
+    rw [map_smul, smul_smul, mul_comm, ← smul_smul] at hs
+    rw [smul_neg, ← sub_eq_add_neg]
+    exact hs.symm
 
 /-- Any `0`-query adversary in `hessFixedNonceForgeGame` succeeds with probability at most `c / q`
-when `|GT| = q`, `P.pair qid P.g₂ ≠ 0`, `H target` is never zero, and every non-zero challenge
-output by `adv` has at most `c` preimages under `H target` (in particular `c = 1` gives `≤ 1 / q`
-on single-preimage challenges). -/
+when `P.pair qid P.g₂ ≠ 0`, `H target` is never zero, and every non-zero challenge output by `adv`
+has at most `c` preimages under `H target` (in particular `c = 1` gives `≤ 1 / q` on
+single-preimage challenges). -/
 theorem succProbability_hessFixedNonceForgeGame_le_of_isQueryBounded_zero
     {q : ℕ} [Fact q.Prime] {G₁ G₂ GT M : Type}
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT] [Fintype GT] [DecidableEq M]
     (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q) (qid : G₁) (target : M)
-    (hcard : Fintype.card GT = q) (hqid : P.pair qid P.g₂ ≠ 0)
-    (hH0 : ∀ r : GT, H target r ≠ 0) {c : ℕ}
+    (hqid : P.pair qid P.g₂ ≠ 0) (hH0 : ∀ r : GT, H target r ≠ 0) {c : ℕ}
     {adv : ProbOracleComp (fun _ : M => Signature G₁ q) (Signature G₁ q)}
     (h0 : adv.IsQueryBounded 0)
     (hfib : ∀ sig ∈ (ProbComp.eval (adv.run fun _ => pure ⟨0, 0⟩)).support,
@@ -220,18 +215,17 @@ theorem succProbability_hessFixedNonceForgeGame_le_of_isQueryBounded_zero
     rfl
   rw [hgame]
   exact Game.succProbability_bind_le_of_support _ _ fun sig hsig =>
-    succProbability_verify_uniform_le P H qid target hcard hqid hH0 sig (hfib sig hsig)
+    succProbability_verify_uniform_le P H qid target hqid hH0 sig (hfib sig hsig)
 
 /-- **Zero-query concrete unforgeability.** At `qBound n r = 0`, `hessFixedNonceForgeGame`
-satisfies `Game.SuccWithin` with error `c / q` whenever `|GT| = q`, `P.pair qid P.g₂ ≠ 0`,
-`H target` avoids `0`, and every non-zero challenge has fiber size at most `c`. -/
+satisfies `Game.SuccWithin` with error `c / q` whenever `P.pair qid P.g₂ ≠ 0`, `H target` avoids
+`0`, and every non-zero challenge has fiber size at most `c`. -/
 theorem hessFixedNonceForge_succWithin_zero {q : ℕ} [Fact q.Prime] {G₁ G₂ GT M : Type}
     [AddCommGroup G₁] [Module (ZMod q) G₁]
     [AddCommGroup G₂] [Module (ZMod q) G₂]
     [AddCommGroup GT] [Module (ZMod q) GT] [Fintype GT] [DecidableEq M]
     (P : Params q G₁ G₂ GT) (H : M → GT → ZMod q) (qid : G₁) (target : M)
-    (hcard : Fintype.card GT = q) (hqid : P.pair qid P.g₂ ≠ 0)
-    (hH0 : ∀ r : GT, H target r ≠ 0) {c : ℕ}
+    (hqid : P.pair qid P.g₂ ≠ 0) (hH0 : ∀ r : GT, H target r ≠ 0) {c : ℕ}
     (hfib : ∀ v : ZMod q, v ≠ 0 → (Finset.univ.filter fun r : GT => H target r = v).card ≤ c)
     {Resource : Type*} (qBound : ℕ → Resource → ℕ) (hq0 : ∀ n r, qBound n r = 0) :
     Game.SuccWithin
@@ -241,7 +235,7 @@ theorem hessFixedNonceForge_succWithin_zero {q : ℕ} [Fact q.Prime] {G₁ G₂ 
   intro n r adv ⟨hbound, _⟩
   rw [hq0 n r] at hbound
   exact succProbability_hessFixedNonceForgeGame_le_of_isQueryBounded_zero P H qid target
-    hcard hqid hH0 hbound (fun sig _ => hfib sig.v) n
+    hqid hH0 hbound (fun sig _ => hfib sig.v) n
 
 /-- Explicit 2-query adaptive nonce-reuse forger: queries `m₁` and `m₂`, extracts `sk` via
 `HessIBS.extractKey`, and signs `target` using fresh scalar `k₃`. -/

@@ -257,7 +257,6 @@ example :
         (fun (_ : ℕ) (_ : Unit) adv => adv.IsQueryBounded 0 ∧ adv.QueriesSatisfy (· ≠ 0))
         (fun _ _ => (2 : ℝ≥0) / 5) := by
   intro adv₀
-  have hcard : Fintype.card (ZMod 5) = 5 := ZMod.card 5
   have hqid : hess5.pair 1 hess5.g₂ ≠ 0 := by decide
   have hH0 : ∀ r : ZMod 5, hash5 0 r ≠ 0 := by decide
   have hfib1 : ∀ sig ∈ (ProbComp.eval (adv₀.run fun _ => pure ⟨0, 0⟩)).support,
@@ -271,8 +270,8 @@ example :
       (Finset.univ.filter fun r : ZMod 5 => hash5 0 r = v).card ≤ 2 := by decide
   refine ⟨?_, by norm_num, ?_⟩
   · simpa using succProbability_hessFixedNonceForgeGame_le_of_isQueryBounded_zero
-      hess5 hash5 1 0 hcard hqid hH0 (c := 1) (.pure _ 0) hfib1 0
-  · simpa using hessFixedNonceForge_succWithin_zero hess5 hash5 1 0 hcard hqid hH0 (c := 2) hfib2
+      hess5 hash5 1 0 hqid hH0 (c := 1) (.pure _ 0) hfib1 0
+  · simpa using hessFixedNonceForge_succWithin_zero hess5 hash5 1 0 hqid hH0 (c := 2) hfib2
       (fun (_ : ℕ) (_ : Unit) => 0) (fun _ _ => rfl)
 
 -- Boundary witnesses: (1) if `H target` hits `0` (`H = 0`), then `0`-query `pure ⟨0, 0⟩` erases
