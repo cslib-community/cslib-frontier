@@ -31,8 +31,9 @@ amplification:
   `kloostermanSum`, `salieSum`, exact 1st–3rd Kloosterman moments (`kloostermanSum_moments`), and
   Salié's (1931) closed form (`salieSum_eq_and_norm_le`).
 * `CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.KloostermanWeilBound`:
-  Frobenius eigenvalue factorization (`exists_kloosterman_frobenius_roots`) and Weil's (1948) sharp
-  bound `norm_kloostermanSum_le_two_mul_sqrt` across every finite field.
+  Carlitz-Weil Frobenius eigenvalue factorization and extension-field power-sum identity
+  (`exists_kloosterman_frobenius_roots`) and Weil's (1948) sharp bound
+  `norm_kloostermanSum_le_two_mul_sqrt` across every finite field.
 * `CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.CarlitzUchiyama`:
   Carlitz–Uchiyama (1957) polynomial bound (`norm_sum_addChar_eval_le`), full Artin–Schreier
   dichotomy (`norm_sum_traceAddChar_eval_dichotomy`), `𝔽₄` noncanonical sharpness witness
