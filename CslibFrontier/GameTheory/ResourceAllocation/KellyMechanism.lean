@@ -122,18 +122,19 @@ private theorem linear_three_fourths_bound [Nonempty ι] {C μ : ℝ} (hC : 0 < 
 `U_i(0) ≥ 0`, every price-anticipating Nash equilibrium `w` of Kelly's proportional allocation
 mechanism achieves at least `3/4` of the aggregate welfare of any feasible allocation `x`. -/
 theorem IsNashEquilibrium.three_fourths_welfare_le [DecidableEq ι] {G : KellyGame ι}
-    (hC : 0 < G.capacity) (hU : ∀ i, IsAdmissibleUtility (G.utility i))
+    (hU : ∀ i, IsAdmissibleUtility (G.utility i))
     (hU0 : ∀ i, 0 ≤ G.utility i 0) {w : ι → ℝ} (hne : G.IsNashEquilibrium w)
     {x : ι → ℝ} (hx : G.IsFeasibleAllocation x) :
     3 / 4 * G.welfare x ≤ G.welfare (G.allocation w) := by
   rcases isEmpty_or_nonempty ι with hEmpty | hNonempty
   · simp [welfare]
-  · obtain ⟨hw, _, hle, heq⟩ := (isNashEquilibrium_iff_kkt hC hU).mp hne
+  · have hC := hne.capacity_pos
+    obtain ⟨hw, _, hle, heq⟩ := (isNashEquilibrium_iff_kkt hC hU).mp hne
     set d := G.allocation w
     set α : ι → ℝ := fun i => derivWithin (G.utility i) (Ici 0) (d i)
     have hd0 : ∀ i, 0 ≤ d i := G.allocation_nonneg hC.le hw
     have hlin := linear_three_fourths_bound hC (fun i => ((hU i).derivWithin_pos (hd0 i)).le)
-      hd0 (hne.sum_allocation_eq_capacity hC fun j => (hU j).strictMonoOn)
+      hd0 (hne.sum_allocation_eq_capacity fun j => (hU j).strictMonoOn)
       hle heq hx.1 hx.2
     have hsum_x : G.welfare x ≤ G.welfare d + ∑ i, α i * x i - ∑ i, α i * d i := by
       have h := Finset.sum_le_sum fun i (_ : i ∈ Finset.univ) =>

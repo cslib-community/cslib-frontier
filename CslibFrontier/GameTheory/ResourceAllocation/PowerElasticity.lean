@@ -220,14 +220,14 @@ Exercise 21.1(b)). -/
 theorem powerElasticityModifiedUtility_one {ι : Type*} {G : KellyGame ι} (hC : 0 < G.capacity)
     {i : ι} (hu : IsAdmissibleUtility (G.utility i)) {x : ℝ} (hx : x ∈ Icc 0 G.capacity) :
     powerElasticityModifiedUtility 1 G.capacity (G.utility i) le_rfl hC hu x =
-      G.modifiedUtility i x - G.utility i 0 := by
+      G.modifiedUtility hC i hu x - G.utility i 0 := by
   set h : ℝ → ℝ := fun t =>
     powerElasticityModifiedUtility 1 G.capacity (G.utility i) le_rfl hC hu t -
-      (G.modifiedUtility i t - G.utility i 0)
+      (G.modifiedUtility hC i hu t - G.utility i 0)
   have hdiff : ∀ t ∈ Icc 0 G.capacity, HasDerivWithinAt h 0 (Icc 0 G.capacity) t := fun t ht => by
     have h1 := (hasDerivWithinAt_powerElasticityModifiedUtility le_rfl hC hu ht.1).mono
       (Icc_subset_Ici_self : Icc 0 G.capacity ⊆ Ici 0)
-    have h2 := (G.hasDerivWithinAt_modifiedUtility hu ht).sub_const (G.utility i 0)
+    have h2 := (G.hasDerivWithinAt_modifiedUtility hC hu ht).sub_const (G.utility i 0)
     have hsub := h1.sub h2
     refine hsub.congr_deriv ?_
     ring
