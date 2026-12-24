@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.OneHot
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.Nat.Bits
 import Mathlib.Tactic.Abel
 import Mathlib.Data.ZMod.Basic
 
@@ -223,28 +224,14 @@ public section
 
 namespace Cslib.Crypto.Garbling.BinaryToOneHot
 
-private def bitsToIdxAux {k : ℕ} (j : Fin k → Bool) : (i : ℕ) → i ≤ k → ℕ → ℕ
-  | 0, _, acc => acc
-  | i + 1, hi, acc =>
-    bitsToIdxAux j i (by omega) (2 * acc + (j ⟨i, by omega⟩).toNat)
-
 private def bitsToIdx {k : ℕ} (j : Fin k → Bool) : ℕ :=
-  bitsToIdxAux j k le_rfl 0
+  Fin.foldr k (fun i acc => Nat.bit (j i) acc) 0
 
 private theorem bitsToIdx_eq_equivFin {k : ℕ} (j : Fin k → Bool) :
     bitsToIdx j = (BitString.equivFin k j).val := by
-  let rec go : ∀ (i : ℕ) (hi : i ≤ k) (acc : ℕ),
-      bitsToIdxAux j i hi acc =
-        acc * 2 ^ i + (BitString.equivFin i fun r => j ⟨r.val, by omega⟩).val
-    | 0, _, _ => by simp [bitsToIdxAux]
-    | i + 1, hi, acc => by
-      rw [bitsToIdxAux, go i (by omega),
-        BitString.val_equivFin_succ (fun r : Fin (i + 1) => j ⟨r.val, by omega⟩)]
-      have hpow : 2 ^ (i + 1) = 2 * 2 ^ i := by rw [Nat.pow_succ, Nat.mul_comm]
-      rw [hpow, Nat.add_mul, Nat.mul_assoc, Nat.mul_left_comm acc 2, Nat.add_assoc,
-        Nat.add_comm ((j ⟨i, by omega⟩).toNat * 2 ^ i)]
-      rfl
-  simpa [bitsToIdx] using go k le_rfl 0
+  rw [bitsToIdx, Fin.foldr_eq_finRange_foldr, ← List.foldr_map,
+    show (List.finRange k).map j = List.ofFn j by simp [List.finRange, Function.comp_def],
+    Nat.foldr_bit_ofFn, ← BitString.val_equivFin_eq_sum]
 
 private theorem bitsToIdx_lt {k : ℕ} (j : Fin k → Bool) : bitsToIdx j < 2 ^ k :=
   bitsToIdx_eq_equivFin j ▸ (BitString.equivFin k j).isLt
@@ -349,7 +336,8 @@ private theorem garbleLoop_spec {L T : Type} [AddCommGroup L]
       (∀ j : Fin (t + 1) → Bool, res.1[bitsToIdx j]'(bitsToIdx_lt j) = orig.1 j) ∧
       (∀ i : Fin t, res.2[i.val] = orig.2 i)
   | 0, _ =>
-    ⟨fun j => by cases hj : j 0 <;> simp [garbleLoop, garble, bitsToIdx, bitsToIdxAux, hj],
+    ⟨fun j => by
+        cases hj : j 0 <;> simp [garbleLoop, garble, bitsToIdx, Fin.foldr_succ, Nat.bit, hj],
       fun i => i.elim0⟩
   | t + 1, ht =>
     let ⟨ihG, ihCts⟩ := garbleLoop_spec H tw Δ X t (by omega)
@@ -390,8 +378,9 @@ private theorem evalLoop_spec {L T : Type} [AddCommGroup L]
       (∀ j : Fin (t + 1) → Bool, res.1[bitsToIdx j]'(bitsToIdx_lt j) = orig j) ∧
       res.2.val = bitsToIdx x_t
   | 0, _ =>
-    ⟨fun j => by cases hj : j 0 <;> simp [evalLoop, evaluate, bitsToIdx, bitsToIdxAux, hj],
-      by cases hx : x 0 <;> simp [evalLoop, bitsToIdx, bitsToIdxAux, hx]⟩
+    ⟨fun j => by
+        cases hj : j 0 <;> simp [evalLoop, evaluate, bitsToIdx, Fin.foldr_succ, Nat.bit, hj],
+      by cases hx : x 0 <;> simp [evalLoop, bitsToIdx, Fin.foldr_succ, Nat.bit, hx]⟩
   | t + 1, ht =>
     let ⟨ihE, ihX⟩ := evalLoop_spec H tw x A ct t (by omega)
     ⟨evalStepVec_spec (hashAt H tw t) _ _ _ _ _ _ ihX ihE, by
@@ -459,7 +448,8 @@ private theorem evalSuffix_spec {L T : Type} [AddCommGroup L]
       exact hcur ▸ rfl
 
 /-- Materialized compiler implementation of `garble`, computing each doubling step once into a
-`Vector` of size `2 ^ (t + 1)` in `O(2 ^ n)` total time. -/
+`Vector` of size `2 ^ (t + 1)` using `O(2 ^ n)` table entries, hash/tweak callbacks, and label
+additions (actual wall-clock runtime additionally depends on `H`, `tw`, and `L` operations). -/
 def garbleImpl {L T : Type} [AddCommGroup L] (H : L → T → L)
     (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) (Δ : L) (n : ℕ) (X : Fin (n + 1) → L) :
     ((Fin (n + 1) → Bool) → L) × (Fin n → L) :=
@@ -467,9 +457,11 @@ def garbleImpl {L T : Type} [AddCommGroup L] (H : L → T → L)
   (fun j => gs[bitsToIdx j]'(bitsToIdx_lt j), fun i => cts[i.val])
 
 /-- Materialized compiler implementation of `evaluate`, materializing doubling tables only through
-the longest common prefix of `x` and the queried position `j` (`O(2 ^ k + n)` per query at
-first-mismatch index `k`, so `O(2 ^ n)` worst-case per query and `O(n * 2 ^ n)` across all
-`2 ^ (n + 1)` positions). -/
+the longest common prefix of `x` and the queried position `j`: for a single lookup with
+first-mismatch index `k`, this performs `O(2 ^ k + n)` table-entry updates, hash/tweak callbacks,
+and label operations (`O(2 ^ n)` worst-case per lookup, and `O(n * 2 ^ n)` summed across all
+`2 ^ (n + 1)` separate lookups; actual runtime additionally depends on `H`, `tw`, and `L`
+operations). -/
 def oneHotEvalImpl {L T : Type} [AddCommGroup L] (H : L → T → L)
     (tw : (t : ℕ) → (Fin (t + 1) → Bool) → T) (n : ℕ) (x : Fin (n + 1) → Bool)
     (A : Fin (n + 1) → L) (ct : Fin n → L) (j : Fin (n + 1) → Bool) : L :=
@@ -479,16 +471,19 @@ def oneHotEvalImpl {L T : Type} [AddCommGroup L] (H : L → T → L)
   let cur := (evalLoop H tw x A ct k hk).1[bitsToIdx jPrefix]'(bitsToIdx_lt jPrefix)
   evalSuffix H tw j cur (n - k) k (by omega)
 
-/-- Compiled code replaces `garble` with `garbleImpl`, reducing garbling from `Theta(3 ^ n)`
-unmemoized closure calls to `O(2 ^ n)` table doublings. -/
+/-- Compiled code replaces `garble` with `garbleImpl`, reducing garbling from `Θ(3 ^ n)`
+unmemoized closure calls to `O(2 ^ n)` table-entry updates, hash/tweak callbacks, and label
+additions. -/
 @[csimp] theorem garble_eq_garbleImpl : @garble = @garbleImpl := by
   funext L T _ H tw Δ n X
   have ⟨hG, hCts⟩ := garbleLoop_spec H tw Δ X n le_rfl
   exact Prod.ext (funext fun j => (hG j).symm) (funext fun i => (hCts i).symm)
 
-/-- Compiled code replaces `evaluate` with `oneHotEvalImpl`, reducing evaluation from `Theta(4 ^ n)`
-unmemoized closure calls per lookup to `O(2 ^ n)` worst-case per lookup and `O(n * 2 ^ n)` across
-all `2 ^ (n + 1)` positions. -/
+/-- Compiled code replaces `evaluate` with `oneHotEvalImpl`, eliminating exponential unmemoized
+re-evaluation per lookup (for example, on all-`true` `x = j`, base-evaluator visits in the
+unmemoized expansion satisfy `S' = 5 S - 4 U` and `U' = S - U` from `(S, U) = (2, 1)`, growing as
+`Θ((2 + √5) ^ n)`) in favor of `O(2 ^ n)` worst-case table entries, hash/tweak callbacks, and
+label operations per lookup (`O(n * 2 ^ n)` across all `2 ^ (n + 1)` separate lookups). -/
 @[csimp] theorem evaluate_eq_oneHotEvalImpl : @evaluate = @oneHotEvalImpl := by
   funext L T _ H tw n x A ct j
   have hk := firstDiff_le x j 0

@@ -25,9 +25,12 @@ the simulator. Importing both `CslibFrontier.Crypto.Primitives.Garbling.Basic` a
 `CslibFrontier.Crypto.Primitives.Garbling.Foundations` also checks that the point-and-permute
 circuit garbling API and the abstract BHR12 framework coexist without namespace collisions.
 The final section runs executable `#guard` regressions for the materialized `Garbling.evaluate`,
-`Garbling.Garbled.run`, `FreeXOR.propagate`, `FreeXOR.evaluate`, and `FreeXOR.Garbled.run`
-implementations on 7-, 21-, 32-, and 64-gate chains (plus an unordered topology fallback) beyond
-the former exponential timeouts.
+`Garbling.evaluateVec`, `Garbling.Garbled.run`, `Garbling.Garbled.runVec`, `FreeXOR.propagate`,
+`FreeXOR.propagateVec`, `FreeXOR.evaluate`, `FreeXOR.evaluateVec`, `FreeXOR.Garbled.run`,
+`FreeXOR.Garbled.runVec`, `FreeXOR.View.run`, and `FreeXOR.View.runVec` implementations on 7-,
+21-, 32-, and 64-gate chains (including multi-output circuits and a forward-dependency unordered
+topology fallback that genuinely separates synchronous rounds from a single pass) beyond the former
+exponential timeouts.
 -/
 
 namespace CslibFrontierTests.Crypto.GarblingScheme
@@ -258,99 +261,181 @@ private def chainTopology (s : ℕ) : Circuit.Topology 2 1 s where
 private def unorderedChainTopology (s : ℕ) : Circuit.Topology 2 1 s where
   arity _ := 2
   wires g k :=
-    if h : g.val + 1 < s then .gate ⟨g.val + 1, h⟩
+    if h : g.val + 1 < s then
+      if k.val = 0 then .gate ⟨g.val + 1, h⟩ else .input 0
     else .input ⟨k.val, k.isLt⟩
   outputs _ :=
     if h : 0 < s then .gate ⟨0, h⟩ else .input 0
 
+private def forwardMatchOrderedTopology (s : ℕ) : Circuit.Topology 2 1 s where
+  arity _ := 2
+  wires g k :=
+    if g.val = 0 then .input ⟨k.val, k.isLt⟩
+    else if k.val = 0 then .gate ⟨g.val - 1, by omega⟩ else .input 0
+  outputs _ :=
+    if h : 0 < s then .gate ⟨s - 1, Nat.sub_lt h (by decide)⟩ else .input 0
+
+private def multiOutChainTopology (m s : ℕ) : Circuit.Topology 2 m s where
+  arity _ := 2
+  wires g k :=
+    if g.val = 0 then .input ⟨k.val, k.isLt⟩
+    else if k.val = 0 then .gate ⟨g.val - 1, by omega⟩ else .input 1
+  outputs o :=
+    if h : 0 < s then .gate ⟨o.val % s, Nat.mod_lt _ h⟩
+    else .input ⟨o.val % 2, Nat.mod_lt _ (by decide)⟩
+
 private def toyMaskF (k : ZMod 2) (t : ℕ) : ZMod 2 × Bool :=
   (k + (t : ZMod 2), (t % 2 == 1) ^^ (k == 1))
 
-private def chainSlotTweak {s : ℕ} (τ : Circuit.Topology 2 1 s) (g : Fin s)
+private def chainSlotTweak {m s : ℕ} (τ : Circuit.Topology 2 m s) (g : Fin s)
     (cols : Fin (τ.arity g) → Bool) (k : Fin (τ.arity g)) : ℕ :=
   g.val * 8 +
     (if h0 : 0 < τ.arity g then if cols ⟨0, h0⟩ then 2 else 0 else 0) +
     (if h1 : 1 < τ.arity g then if cols ⟨1, h1⟩ then 4 else 0 else 0) + k.val
 
-private def checkMaterializedGarbling (s unord : ℕ) : Bool :=
-  let τ := chainTopology s
-  let tw : Slot τ → ℕ := fun sl => chainSlotTweak τ sl.1.1 sl.1.2 sl.2
-  let table : Row τ → ZMod 2 × Bool := fun r =>
-    ((r.1.val : ZMod 2), r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
-  let X : Fin 2 → ZMod 2 × Bool := fun i => ((i.val : ZMod 2), i.val == 1)
-  let x : Fin 2 → Bool := fun i => i.val == 1
-  let enc : Fin 2 → Bool → ZMod 2 × Bool := fun i b => ((i.val : ZMod 2), b)
-  let out := Cslib.Crypto.Garbling.evaluate τ toyMaskF tw table X 0
-  let basicG : Cslib.Crypto.Garbling.Garbled τ (ZMod 2) := ⟨table, enc, fun _ => true⟩
-  let basicRun := basicG.run toyMaskF tw x 0
-  let stepRef (g : ℕ) (prev : ZMod 2 × Bool) : ZMod 2 × Bool :=
-    let c0 := prev.2
-    let k0 := prev.1
-    let t0 := g * 8 + (if c0 then 6 else 0)
-    let t1 := t0 + 1
-    ((g : ZMod 2), false) - (toyMaskF k0 t0 + toyMaskF k0 t1)
-  let ref := match s with
-    | 0 => X 0
-    | s' + 1 =>
-      let g0 := ((0 : ZMod 2), true) - (toyMaskF 0 4 + toyMaskF 1 5)
-      (List.range s').foldl (fun acc j => stepRef (j + 1) acc) g0
-  let τOrd := chainTopology unord
-  let τUnord := unorderedChainTopology unord
-  let twOrd : Slot τOrd → ℕ := fun sl =>
-    (if sl.1.2 ⟨0, Nat.zero_lt_two⟩ then 2 else 0) +
-      (if sl.1.2 ⟨1, Nat.one_lt_two⟩ then 4 else 0) + sl.2.val
-  let twUnord : Slot τUnord → ℕ := fun sl =>
-    (if sl.1.2 ⟨0, Nat.zero_lt_two⟩ then 2 else 0) +
-      (if sl.1.2 ⟨1, Nat.one_lt_two⟩ then 4 else 0) + sl.2.val
-  let tableOrd : Row τOrd → ZMod 2 × Bool := fun r =>
-    (1, r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
-  let tableUnord : Row τUnord → ZMod 2 × Bool := fun r =>
-    (1, r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
-  let basicGOrd : Cslib.Crypto.Garbling.Garbled τOrd (ZMod 2) := ⟨tableOrd, enc, fun _ => true⟩
-  let basicGUnord : Cslib.Crypto.Garbling.Garbled τUnord (ZMod 2) :=
-    ⟨tableUnord, enc, fun _ => true⟩
-  let freeAll : Fin s → Bool := fun _ => true
-  let freeNone : Fin s → Bool := fun _ => false
-  let freeAlt : Fin s → Bool := fun g => g.val % 2 == 1
-  let base : Wire 2 s → ZMod 2 × Bool := fun
-    | .input i => ((i.val : ZMod 2), i.val == 1)
-    | .gate g => ((g.val : ZMod 2), g.val % 3 == 1)
-  let WAll := FreeXOR.propagate τ freeAll base
-  let WAlt := FreeXOR.propagate τ freeAlt base
-  let twNone : FreeXOR.GarbledSlot τ freeNone → ℕ := fun sl =>
-    chainSlotTweak τ sl.1.1.val sl.1.2 sl.2
-  let tableNone : FreeXOR.GarbledRow τ freeNone → ZMod 2 × Bool := fun r =>
-    ((r.1.val.val : ZMod 2), r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
-  let evNone := FreeXOR.evaluate τ freeNone toyMaskF twNone tableNone X 0
-  let evFree := FreeXOR.evaluate τ freeAll toyMaskF (fun _ => 0) (fun _ => (0, false)) X 0
-  let fxGNone : FreeXOR.Garbled τ freeNone (ZMod 2) := ⟨tableNone, enc, fun _ => true⟩
-  let fxGFree : FreeXOR.Garbled τ freeAll (ZMod 2) := ⟨fun _ => (0, false), enc, fun _ => true⟩
-  let fxRunNone := fxGNone.run toyMaskF twNone x 0
-  let fxRunFree := fxGFree.run toyMaskF (fun _ => 0) x 0
-  let expectedAll : ZMod 2 × Bool := if s == 1 then (1, true) else (0, false)
-  let expectedAlt : ZMod 2 × Bool :=
-    if h : 0 < s then
-      if (s - 1) % 2 == 1 then (0, false) else base (.gate ⟨s - 1, Nat.sub_lt h (by decide)⟩)
-    else base (.input 0)
-  out == ref &&
-    basicRun == (out.2 + true) &&
-    Cslib.Crypto.Garbling.evaluate τOrd toyMaskF twOrd tableOrd X 0 ==
-      Cslib.Crypto.Garbling.evaluate τUnord toyMaskF twUnord tableUnord X 0 &&
-    basicGOrd.run toyMaskF twOrd x 0 == basicGUnord.run toyMaskF twUnord x 0 &&
-    WAll (τ.outputs 0) == expectedAll &&
-    WAlt (τ.outputs 0) == expectedAlt &&
-    evNone == out &&
-    evFree == expectedAll &&
-    fxRunNone == (out.2 + true) &&
-    (fxGNone.view x).run toyMaskF twNone 0 == fxRunNone &&
-    fxRunFree == (expectedAll.2 + true)
+private def toyWireKey {s : ℕ} : Wire 2 s × Bool → ZMod 2
+  | (_, c) => if c then 1 else 0
+
+private def xorGarbleTable {m s : ℕ} (τ : Circuit.Topology 2 m s) (tw : Slot τ → ℕ) :
+    Row τ → ZMod 2 × Bool := fun r =>
+  let c0 := if h0 : 0 < τ.arity r.1 then r.2 ⟨0, h0⟩ else false
+  let c1 := if h1 : 1 < τ.arity r.1 then r.2 ⟨1, h1⟩ else false
+  let outBit := c0 ^^ c1
+  (toyWireKey (.gate r.1, outBit), outBit) + rowMask τ toyMaskF tw toyWireKey r
+
+private def checkMaterializedGarblingSuite (chainSizes : List ℕ) (unord : ℕ)
+    (multiOutCases : List (ℕ × ℕ)) : Bool :=
+  let checkUnorderedForwardChain (u : ℕ) : Bool :=
+    let τOrd := forwardMatchOrderedTopology u
+    let τUnord := unorderedChainTopology u
+    let twOrd : Slot τOrd → ℕ := fun sl => chainSlotTweak τOrd sl.1.1 sl.1.2 sl.2
+    let twUnord : Slot τUnord → ℕ := fun sl =>
+      chainSlotTweak τUnord ⟨u - 1 - sl.1.1.val, by have := sl.1.1.isLt; omega⟩ sl.1.2 sl.2
+    let tableOrd := xorGarbleTable τOrd twOrd
+    let tableUnord := xorGarbleTable τUnord twUnord
+    let enc : Fin 2 → Bool → ZMod 2 × Bool := fun _ b => (if b then 1 else 0, b)
+    let basicGOrd : Cslib.Crypto.Garbling.Garbled τOrd (ZMod 2) := ⟨tableOrd, enc, fun _ => false⟩
+    let basicGUnord : Cslib.Crypto.Garbling.Garbled τUnord (ZMod 2) :=
+      ⟨tableUnord, enc, fun _ => false⟩
+    let xTrue : Fin 2 → Bool := fun i => i.val == 1
+    let xFalse : Fin 2 → Bool := fun _ => false
+    let evUnordTrue := Cslib.Crypto.Garbling.evaluate τUnord toyMaskF twUnord tableUnord
+      (encode enc xTrue) 0
+    let evUnordFalse := Cslib.Crypto.Garbling.evaluate τUnord toyMaskF twUnord tableUnord
+      (encode enc xFalse) 0
+    let evOrdTrue := Cslib.Crypto.Garbling.evaluate τOrd toyMaskF twOrd tableOrd
+      (encode enc xTrue) 0
+    -- On `xTrue = ![false, true]`, a single forward pass reads `init = (0, false)` for `.gate 1`
+    -- at `.gate 0` and produces `(0, false)`, whereas `u` synchronous rounds propagate `(1, true)`
+    -- from `.gate (u - 1)` down to `.gate 0`.
+    evUnordTrue == ((1 : ZMod 2), true) &&
+      evUnordFalse == ((0 : ZMod 2), false) &&
+      evOrdTrue == evUnordTrue &&
+      (Cslib.Crypto.Garbling.evaluateVec τUnord toyMaskF twUnord tableUnord
+        (encode enc xTrue)).toList == [((1 : ZMod 2), true)] &&
+      basicGUnord.run toyMaskF twUnord xTrue 0 == true &&
+      basicGUnord.run toyMaskF twUnord xFalse 0 == false &&
+      basicGOrd.run toyMaskF twOrd xTrue 0 == basicGUnord.run toyMaskF twUnord xTrue 0 &&
+      (basicGUnord.runVec toyMaskF twUnord xTrue).toList == [true]
+  let checkMultiOutputSharing (m s : ℕ) : Bool :=
+    let τ := multiOutChainTopology m s
+    let tw : Slot τ → ℕ := fun sl => chainSlotTweak τ sl.1.1 sl.1.2 sl.2
+    let table := xorGarbleTable τ tw
+    let encPerm : Fin 2 → Bool → ZMod 2 × Bool := fun _ b => (if b then 1 else 0, b)
+    let dec : Fin m → Bool := fun o => o.val % 3 == 1
+    let x : Fin 2 → Bool := fun i => i.val == 1
+    let X := encode encPerm x
+    let G : Cslib.Crypto.Garbling.Garbled τ (ZMod 2) := ⟨table, encPerm, dec⟩
+    let evVec := Cslib.Crypto.Garbling.evaluateVec τ toyMaskF tw table X
+    let runVec := G.runVec toyMaskF tw x
+    let freeAll : Fin s → Bool := fun _ => true
+    let freeAlt : Fin s → Bool := fun g => g.val % 2 == 1
+    let base : Wire 2 s → ZMod 2 × Bool := fun
+      | .input i => (if i.val == 1 then 1 else 0, i.val == 1)
+      | .gate g => ((g.val % 2 : ℕ), g.val % 3 == 1)
+    let propVec := FreeXOR.propagateVec τ freeAlt base
+    let fxGFree : FreeXOR.Garbled τ freeAll (ZMod 2) := ⟨fun _ => (0, false), encPerm, dec⟩
+    let fxEvVec := FreeXOR.evaluateVec τ freeAll toyMaskF (fun _ => 0) (fun _ => (0, false)) X
+    let fxRunVec := fxGFree.runVec toyMaskF (fun _ => 0) x
+    let fxViewVec := (fxGFree.view x).runVec toyMaskF (fun _ => 0)
+    -- Under `x = ![false, true]`, gate `g` computes `(g + 1)`-fold XOR of `true` (`g % 2 == 0`).
+    let expectedOutBit (o : Fin m) : Bool :=
+      if 0 < s then (o.val % s) % 2 == 0 else o.val % 2 == 1
+    (List.finRange m).all (fun o =>
+      let b := expectedOutBit o
+      let lbl : ZMod 2 × Bool := (if b then 1 else 0, b)
+      evVec[o.val] == lbl &&
+        runVec[o.val] == (b + dec o) &&
+        fxEvVec[o.val] == lbl &&
+        fxRunVec[o.val] == (b + dec o) &&
+        fxViewVec[o.val] == (b + dec o)) &&
+      (List.finRange s).all (fun g =>
+        propVec[(Wire.gate g : Wire 2 s).toNat]'(Wire.gate g : Wire 2 s).toNat_lt ==
+          FreeXOR.propagate τ freeAlt base (.gate g))
+  let checkChain (s : ℕ) : Bool :=
+    let τ := chainTopology s
+    let tw : Slot τ → ℕ := fun sl => chainSlotTweak τ sl.1.1 sl.1.2 sl.2
+    let table : Row τ → ZMod 2 × Bool := fun r =>
+      ((r.1.val : ZMod 2), r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
+    let X : Fin 2 → ZMod 2 × Bool := fun i => ((i.val : ZMod 2), i.val == 1)
+    let x : Fin 2 → Bool := fun i => i.val == 1
+    let enc : Fin 2 → Bool → ZMod 2 × Bool := fun i b => ((i.val : ZMod 2), b)
+    let out := Cslib.Crypto.Garbling.evaluate τ toyMaskF tw table X 0
+    let basicG : Cslib.Crypto.Garbling.Garbled τ (ZMod 2) := ⟨table, enc, fun _ => true⟩
+    let basicRun := basicG.run toyMaskF tw x 0
+    let stepRef (g : ℕ) (prev : ZMod 2 × Bool) : ZMod 2 × Bool :=
+      let c0 := prev.2
+      let k0 := prev.1
+      let t0 := g * 8 + (if c0 then 6 else 0)
+      let t1 := t0 + 1
+      ((g : ZMod 2), false) - (toyMaskF k0 t0 + toyMaskF k0 t1)
+    let ref := match s with
+      | 0 => X 0
+      | s' + 1 =>
+        let g0 := ((0 : ZMod 2), true) - (toyMaskF 0 4 + toyMaskF 1 5)
+        (List.range s').foldl (fun acc j => stepRef (j + 1) acc) g0
+    let freeAll : Fin s → Bool := fun _ => true
+    let freeNone : Fin s → Bool := fun _ => false
+    let freeAlt : Fin s → Bool := fun g => g.val % 2 == 1
+    let base : Wire 2 s → ZMod 2 × Bool := fun
+      | .input i => ((i.val : ZMod 2), i.val == 1)
+      | .gate g => ((g.val : ZMod 2), g.val % 3 == 1)
+    let WAll := FreeXOR.propagateVec τ freeAll base
+    let WAlt := FreeXOR.propagateVec τ freeAlt base
+    let twNone : FreeXOR.GarbledSlot τ freeNone → ℕ := fun sl =>
+      chainSlotTweak τ sl.1.1.val sl.1.2 sl.2
+    let tableNone : FreeXOR.GarbledRow τ freeNone → ZMod 2 × Bool := fun r =>
+      ((r.1.val.val : ZMod 2), r.2 ⟨0, Nat.zero_lt_two⟩ ^^ r.2 ⟨1, Nat.one_lt_two⟩)
+    let evNone := FreeXOR.evaluate τ freeNone toyMaskF twNone tableNone X 0
+    let evFree := FreeXOR.evaluate τ freeAll toyMaskF (fun _ => 0) (fun _ => (0, false)) X 0
+    let fxGNone : FreeXOR.Garbled τ freeNone (ZMod 2) := ⟨tableNone, enc, fun _ => true⟩
+    let fxGFree : FreeXOR.Garbled τ freeAll (ZMod 2) := ⟨fun _ => (0, false), enc, fun _ => true⟩
+    let fxRunNone := fxGNone.run toyMaskF twNone x 0
+    let fxRunFree := fxGFree.run toyMaskF (fun _ => 0) x 0
+    let expectedAll : ZMod 2 × Bool := if s == 1 then (1, true) else (0, false)
+    let expectedAlt : ZMod 2 × Bool :=
+      if h : 0 < s then
+        if (s - 1) % 2 == 1 then (0, false) else base (.gate ⟨s - 1, Nat.sub_lt h (by decide)⟩)
+      else base (.input 0)
+    out == ref &&
+      basicRun == (out.2 + true) &&
+      (basicG.runVec toyMaskF tw x).toList == [basicRun] &&
+      WAll[(τ.outputs 0).toNat]'(τ.outputs 0).toNat_lt == expectedAll &&
+      WAlt[(τ.outputs 0).toNat]'(τ.outputs 0).toNat_lt == expectedAlt &&
+      evNone == out &&
+      evFree == expectedAll &&
+      fxRunNone == (out.2 + true) &&
+      (fxGNone.runVec toyMaskF twNone x).toList == [fxRunNone] &&
+      (fxGNone.view x).run toyMaskF twNone 0 == fxRunNone &&
+      ((fxGNone.view x).runVec toyMaskF twNone).toList == [fxRunNone] &&
+      fxRunFree == (expectedAll.2 + true) &&
+      (fxGFree.runVec toyMaskF (fun _ => 0) x).toList == [fxRunFree]
+  chainSizes.all checkChain &&
+    checkUnorderedForwardChain unord &&
+    multiOutCases.all fun (m, s) => checkMultiOutputSharing m s
 
 set_option linter.hashCommand false in
-#guard checkMaterializedGarbling 0 12 &&
-  checkMaterializedGarbling 7 12 &&
-  checkMaterializedGarbling 21 12 &&
-  checkMaterializedGarbling 32 12 &&
-  checkMaterializedGarbling 64 12
+#guard checkMaterializedGarblingSuite [0, 7, 21, 32, 64] 12 [(0, 16), (16, 0), (16, 64)]
 
 end MaterializedEvalTests
 

@@ -41,10 +41,19 @@ free (`card_garbledRow`).
   rows of a garbled table and their argument slots; `GarbledRow.gate` is the gate of a row.
 * `Cslib.Crypto.Garbling.FreeXOR.garbleWith`, `Cslib.Crypto.Garbling.FreeXOR.garble`: Free-XOR
   garbling, with given and with uniform offset and base labels.
-* `Cslib.Crypto.Garbling.FreeXOR.Garbled.run`: evaluation and decoding.
-* `Cslib.Crypto.Garbling.FreeXOR.propagateImpl`, `Cslib.Crypto.Garbling.FreeXOR.freeXOREvalImpl`,
-  `Cslib.Crypto.Garbling.FreeXOR.freeXORGarbleWithImpl`: materialized `Vector`-backed compiler
-  implementations of `propagate`, `evaluate`, and `garbleWith`.
+* `Cslib.Crypto.Garbling.FreeXOR.Garbled.run`, `Cslib.Crypto.Garbling.FreeXOR.View.run`: pointwise
+  evaluation and decoding.
+* `Cslib.Crypto.Garbling.FreeXOR.propagateVec`, `Cslib.Crypto.Garbling.FreeXOR.evaluateVec`,
+  `Cslib.Crypto.Garbling.FreeXOR.Garbled.runVec`, `Cslib.Crypto.Garbling.FreeXOR.View.runVec`:
+  `Vector`-returning zero-label propagation, multi-output evaluation, and decoding runners sharing
+  one materialized wire table across all reads.
+* `Cslib.Crypto.Garbling.FreeXOR.propagateImpl`, `Cslib.Crypto.Garbling.FreeXOR.propagateVecImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.freeXOREvalImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.freeXOREvalVecImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.freeXORGarbleWithImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.freeXORRunVecImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.freeXORViewRunVecImpl`: materialized `Vector`-backed compiler
+  implementations.
 * `Cslib.Crypto.Garbling.FreeXOR.simulate`: the simulator, from the topology and the output.
 * `Cslib.Crypto.Garbling.FreeXOR.realGame`, `Cslib.Crypto.Garbling.FreeXOR.simGame`: the
   privacy experiments.
@@ -54,10 +63,16 @@ free (`card_garbledRow`).
 ## Main results
 
 * `Cslib.Crypto.Garbling.FreeXOR.Garbled.run_garbleWith`: correctness.
-* `Cslib.Crypto.Garbling.FreeXOR.propagate_eq_propagateImpl`,
+* `Cslib.Crypto.Garbling.FreeXOR.getElem_propagateVec`,
+  `Cslib.Crypto.Garbling.FreeXOR.getElem_evaluateVec`,
+  `Cslib.Crypto.Garbling.FreeXOR.propagate_eq_propagateImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.propagateVec_eq_propagateVecImpl`,
   `Cslib.Crypto.Garbling.FreeXOR.evaluate_eq_freeXOREvalImpl`,
-  `Cslib.Crypto.Garbling.FreeXOR.garbleWith_eq_freeXORGarbleWithImpl`: `@[csimp]` compiler
-  replacements for `propagate`, `evaluate`, and `garbleWith`.
+  `Cslib.Crypto.Garbling.FreeXOR.evaluateVec_eq_freeXOREvalVecImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.garbleWith_eq_freeXORGarbleWithImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.Garbled.runVec_eq_freeXORRunVecImpl`,
+  `Cslib.Crypto.Garbling.FreeXOR.View.runVec_eq_freeXORViewRunVecImpl`: indexing characterizations
+  and `@[csimp]` compiler replacements.
 * `Cslib.Crypto.Garbling.FreeXOR.isTweakUnique_reduction`: when distinct slots have distinct
   tweaks, the reduction asks every tweak at most once (`CCR.IsTweakUnique`).
 * `Cslib.Crypto.Garbling.FreeXOR.advantage_realGame_simGame`: the per-instance concrete reduction
@@ -357,19 +372,49 @@ theorem propagate_gate_of_free {τ : Circuit.Topology n m s} (hτ : τ.IsOrdered
   rw [← propagateStep_propagate hτ free base]
   exact ite_eq_right (by simp [hg])
 
-/-- Materialized compiler implementation of `propagate`, computing all zero labels into a `Vector`
-indexed by wire number. -/
+/-- Materialize all `n + s` propagated zero labels into a `Vector` indexed by `Wire.toNat`,
+building the wire table once across repeated wire lookups. -/
+@[expose] def propagateVec (τ : Circuit.Topology n m s) (free : Fin s → Bool)
+    (base : Wire n s → K × Bool) : Vector (K × Bool) (n + s) :=
+  Vector.ofFn fun idx => propagate τ free base (Wire.ofNat idx.val idx.isLt)
+
+/-- Reading `propagateVec` at `w.toNat` gives `propagate` at wire `w`. -/
+theorem getElem_propagateVec (τ : Circuit.Topology n m s) (free : Fin s → Bool)
+    (base : Wire n s → K × Bool) (w : Wire n s) :
+    (propagateVec τ free base)[w.toNat]'w.toNat_lt = propagate τ free base w := by
+  simp [propagateVec]
+
+/-- Materialized compiler implementation of `propagateVec`, computing all zero labels once into a
+`Vector` via `wireTable`. -/
+def propagateVecImpl (τ : Circuit.Topology n m s) (free : Fin s → Bool)
+    (base : Wire n s → K × Bool) : Vector (K × Bool) (n + s) :=
+  wireTable τ (propagateStep τ free base) 0
+
+/-- Compiled code replaces `propagateVec` with `propagateVecImpl`, building one materialized wire
+table shared across all wire reads. -/
+@[csimp] theorem propagateVec_eq_propagateVecImpl : @propagateVec = @propagateVecImpl := by
+  funext n m s K _ τ free base
+  refine Vector.ext fun i hi => ?_
+  have h := getElem_wireTable τ (propagateStep τ free base) 0
+    (fun hτ => isLocal_propagateStep hτ free base) (Wire.ofNat i hi)
+  simp only [Wire.toNat_ofNat] at h
+  simp only [propagateVec, propagateVecImpl, propagate, Vector.getElem_ofFn]
+  exact h.symm
+
+/-- Pointwise compiler implementation of `propagate`. Because Lean's compiler arity-lifts the
+returned `Wire n s → K × Bool` function, each individual wire lookup materializes the table once
+(avoiding exponential closure nesting per lookup); use `propagateVec` to build the table once and
+share it across repeated wire lookups. -/
 def propagateImpl (τ : Circuit.Topology n m s) (free : Fin s → Bool)
     (base : Wire n s → K × Bool) : Wire n s → K × Bool :=
-  let labels := wireTable τ (propagateStep τ free base) 0
+  let labels := propagateVec τ free base
   fun w => labels[w.toNat]'w.toNat_lt
 
-/-- Compiled code replaces `propagate` with `propagateImpl`, avoiding exponential closure nesting
-over free XOR chains. -/
+/-- Compiled code replaces pointwise `propagate` with `propagateImpl`, avoiding exponential closure
+nesting over free XOR chains on each lookup. -/
 @[csimp] theorem propagate_eq_propagateImpl : @propagate = @propagateImpl := by
   funext n m s K _ τ free base w
-  exact (getElem_wireTable τ (propagateStep τ free base) 0
-    (fun hτ => isLocal_propagateStep hτ free base) w).symm
+  exact (getElem_propagateVec τ free base w).symm
 
 /-! ### Garbling and evaluation -/
 
@@ -416,22 +461,55 @@ theorem evaluate_eq_of_evalStep {τ : Circuit.Topology n m s} (hτ : τ.IsOrdere
     congrFun ((isLocal_evalStep hτ free H tw table X).iterate_eq_of_isFixed 0 (funext hA))
       (τ.outputs o)
 
-/-- Materialized compiler implementation of `evaluate`, computing all wire labels into a `Vector`
-before reading the outputs. -/
+/-- Materialize all `m` output labels of `FreeXOR.evaluate` into a `Vector`, building the wire
+table once across all outputs. -/
+@[expose] def evaluateVec (τ : Circuit.Topology n m s) (free : Fin s → Bool) (H : K → T → K × Bool)
+    (tw : GarbledSlot τ free → T) (table : GarbledRow τ free → K × Bool) (X : Fin n → K × Bool) :
+    Vector (K × Bool) m :=
+  Vector.ofFn (evaluate τ free H tw table X)
+
+/-- Entry `o` of `FreeXOR.evaluateVec` is `FreeXOR.evaluate` at output `o`. -/
+theorem getElem_evaluateVec (τ : Circuit.Topology n m s) (free : Fin s → Bool)
+    (H : K → T → K × Bool) (tw : GarbledSlot τ free → T) (table : GarbledRow τ free → K × Bool)
+    (X : Fin n → K × Bool) (o : ℕ) (ho : o < m) :
+    (evaluateVec τ free H tw table X)[o] = evaluate τ free H tw table X ⟨o, ho⟩ :=
+  Vector.getElem_ofFn _
+
+/-- Pointwise compiler implementation of `FreeXOR.evaluate`. Because Lean's compiler arity-lifts
+the returned `Fin m → K × Bool` function, each individual output lookup materializes `wireTable`
+once (avoiding exponential closure nesting per lookup); use `FreeXOR.evaluateVec`,
+`FreeXOR.Garbled.runVec`, or `FreeXOR.View.runVec` to build the wire table once across all `m`
+outputs. -/
 def freeXOREvalImpl (τ : Circuit.Topology n m s) (free : Fin s → Bool) (H : K → T → K × Bool)
     (tw : GarbledSlot τ free → T) (table : GarbledRow τ free → K × Bool) (X : Fin n → K × Bool) :
     Fin m → K × Bool :=
   let labels := wireTable τ (evalStep τ free H tw table X) 0
   fun o => labels[(τ.outputs o).toNat]'(τ.outputs o).toNat_lt
 
-/-- Compiled code replaces `evaluate` with `freeXOREvalImpl`, avoiding exponential closure nesting
-over garbled and free gates. -/
+/-- Compiled code replaces pointwise `evaluate` with `freeXOREvalImpl`, avoiding exponential
+closure nesting over garbled and free gates on each output lookup. -/
 @[csimp] theorem evaluate_eq_freeXOREvalImpl : @evaluate = @freeXOREvalImpl := by
   funext n m s K T _ τ free H tw table X o
   exact (getElem_wireTable τ (evalStep τ free H tw table X) 0
     (fun hτ => isLocal_evalStep hτ free H tw table X) (τ.outputs o)).symm
 
-/-- Evaluate a garbled circuit on an input and decode the result. -/
+/-- Materialized compiler implementation of `FreeXOR.evaluateVec`, building `wireTable` once and
+reading all `m` output labels into a `Vector`. -/
+def freeXOREvalVecImpl (τ : Circuit.Topology n m s) (free : Fin s → Bool) (H : K → T → K × Bool)
+    (tw : GarbledSlot τ free → T) (table : GarbledRow τ free → K × Bool) (X : Fin n → K × Bool) :
+    Vector (K × Bool) m :=
+  let labels := wireTable τ (evalStep τ free H tw table X) 0
+  Vector.ofFn fun o => labels[(τ.outputs o).toNat]'(τ.outputs o).toNat_lt
+
+/-- Compiled code replaces `evaluateVec` with `freeXOREvalVecImpl`, sharing one materialized wire
+table across all `m` output reads. -/
+@[csimp] theorem evaluateVec_eq_freeXOREvalVecImpl : @evaluateVec = @freeXOREvalVecImpl := by
+  funext n m s K T _ τ free H tw table X
+  rw [evaluateVec, evaluate_eq_freeXOREvalImpl]
+  rfl
+
+/-- Evaluate a garbled circuit on an input and decode the result (pointwise in the output index;
+use `FreeXOR.Garbled.runVec` to share one wire-table evaluation across all `m` outputs). -/
 @[expose] def Garbled.run {τ : Circuit.Topology n m s} {free : Fin s → Bool} (G : Garbled τ free K)
     (H : K → T → K × Bool) (tw : GarbledSlot τ free → T) (x : Fin n → Bool) : Fin m → Bool :=
   decode G.decoding (evaluate τ free H tw G.table (encode G.encoding x))
@@ -453,10 +531,10 @@ gate for the bit that the colours encode, masked by the hash of the matching arg
   decoding o := (propagate C.topology free base (C.outputs o)).2
 
 /-- Materialized compiler implementation of `garbleWith`, propagating zero labels once into a
-`Vector` shared by `table`, `encoding`, and `decoding`. -/
+`Vector` via `propagateVec` shared by `table`, `encoding`, and `decoding`. -/
 def freeXORGarbleWithImpl (δ : K) (base : Wire n C.size → K × Bool) :
     Garbled C.topology free K :=
-  let labels := wireTable C.topology (propagateStep C.topology free base) 0
+  let labels := propagateVec C.topology free base
   let W : Wire n C.size → K × Bool := fun w => labels[w.toNat]'w.toNat_lt
   { table := garbleTable C I H tw δ W
     encoding := fun i => label δ (W (.input i))
@@ -466,12 +544,7 @@ def freeXORGarbleWithImpl (δ : K) (base : Wire n C.size → K × Bool) :
 wire-label table across the garbled table, input encoding, and output decoding. -/
 @[csimp] theorem garbleWith_eq_freeXORGarbleWithImpl : @garbleWith = @freeXORGarbleWithImpl := by
   funext σ n m K T C I free H tw _ δ base
-  have hW (w : Wire n C.size) :
-      (wireTable C.topology (propagateStep C.topology free base) 0)[w.toNat]'w.toNat_lt =
-        propagate C.topology free base w :=
-    getElem_wireTable C.topology (propagateStep C.topology free base) 0
-      (fun hτ => isLocal_propagateStep hτ free base) w
-  simp only [garbleWith, freeXORGarbleWithImpl, hW]
+  simp only [garbleWith, freeXORGarbleWithImpl, getElem_propagateVec]
 
 /-- The label of each wire that the evaluator holds on input `x`. -/
 def activeLabel (free : Fin C.size → Bool) (δ : K) (base : Wire n C.size → K × Bool)
@@ -515,10 +588,50 @@ theorem Garbled.run_garbleWith
 
 /-! ### Views and the simulator -/
 
-/-- Evaluate a view and decode the result. -/
+/-- Evaluate a view and decode the result (pointwise in the output index; use
+`FreeXOR.View.runVec` to share one wire-table evaluation across all `m` outputs). -/
 @[expose] def View.run {τ : Circuit.Topology n m s} {free : Fin s → Bool} (V : View τ free K)
     (H : K → T → K × Bool) (tw : GarbledSlot τ free → T) : Fin m → Bool :=
   decode V.decoding (evaluate τ free H tw V.table V.input)
+
+/-- Evaluate a view and materialize all `m` decoded output bits into a `Vector`, building the wire
+table once across all outputs. -/
+@[expose] def View.runVec {τ : Circuit.Topology n m s} {free : Fin s → Bool} (V : View τ free K)
+    (H : K → T → K × Bool) (tw : GarbledSlot τ free → T) : Vector Bool m :=
+  Vector.ofFn (V.run H tw)
+
+/-- Materialized compiler implementation of `View.runVec`, evaluating the wire table once via
+`evaluateVec` and decoding all `m` outputs into a `Vector`. -/
+def freeXORViewRunVecImpl {τ : Circuit.Topology n m s} {free : Fin s → Bool} (V : View τ free K)
+    (H : K → T → K × Bool) (tw : GarbledSlot τ free → T) : Vector Bool m :=
+  let y := evaluateVec τ free H tw V.table V.input
+  Vector.ofFn fun o => (y[o.val]'o.isLt).2 + V.decoding o
+
+/-- Compiled code replaces `View.runVec` with `freeXORViewRunVecImpl`, sharing one wire-table
+evaluation across all `m` decoded outputs. -/
+@[csimp] theorem View.runVec_eq_freeXORViewRunVecImpl : @View.runVec = @freeXORViewRunVecImpl := by
+  funext n m s K T _ τ free V H tw
+  simp only [View.runVec, freeXORViewRunVecImpl, View.run, getElem_evaluateVec, Fin.eta]
+  rfl
+
+/-- Evaluate a Free-XOR garbled circuit on an input and materialize all `m` decoded output bits
+into a `Vector`, building the wire table once across all outputs. -/
+@[expose] def Garbled.runVec {τ : Circuit.Topology n m s} {free : Fin s → Bool}
+    (G : Garbled τ free K) (H : K → T → K × Bool) (tw : GarbledSlot τ free → T)
+    (x : Fin n → Bool) : Vector Bool m :=
+  Vector.ofFn (G.run H tw x)
+
+/-- Materialized compiler implementation of `Garbled.runVec`, delegating to `View.runVec` on
+`G.view x` so the wire table is built once across all `m` outputs. -/
+def freeXORRunVecImpl {τ : Circuit.Topology n m s} {free : Fin s → Bool} (G : Garbled τ free K)
+    (H : K → T → K × Bool) (tw : GarbledSlot τ free → T) (x : Fin n → Bool) : Vector Bool m :=
+  (G.view x).runVec H tw
+
+/-- Compiled code replaces `Garbled.runVec` with `freeXORRunVecImpl`, sharing one wire-table
+evaluation across all `m` decoded outputs. -/
+@[csimp] theorem Garbled.runVec_eq_freeXORRunVecImpl : @Garbled.runVec = @freeXORRunVecImpl := by
+  funext n m s K T _ τ free G H tw x
+  rfl
 
 /-- The simulated view for the output `y`, the active labels `A` and the filler rows `R`: the row
 named by the active colours holds the gate's active label under its mask, and every other row is
