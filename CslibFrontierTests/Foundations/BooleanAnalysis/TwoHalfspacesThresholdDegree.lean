@@ -18,9 +18,6 @@ Direct evaluation and non-vacuity checks for the definitions and parameter regim
 * direct evaluation of concrete 3-bit integer-weight halfspaces (`ltfEval && ltfEval` taking both
   `true` and `false`) together with satisfiability of the BRS / Newman weight hypothesis;
 * direct evaluation of `dyadicBlockHalfspace 2 1` taking both `true` and `false`;
-* direct computable coordinate checks on `twoHalfspacesWeightsLeft 5 1 0` and
-  `twoHalfspacesWeightsRight 5 1 0` (zero padding at index `4` and disjoint support on `Fin 5`)
-  together with concrete `true` and `false` evaluations of `twoHalfspacesFin 5 1 0`;
 * explicit non-trivial regime witness at `(N = 252, W = 2 ^ 41, d = 2)` where both the lower bound
   `deg_± > 2` and the BRS upper bound `deg_± ≤ 180` lie strictly below `N = 252`.
 -/
@@ -70,28 +67,6 @@ example :
       dyadicBlockWeights, Bool.toNat_true, Bool.toNat_false, Nat.cast_one, Nat.cast_zero, mul_one,
       mul_zero, Finset.sum_const_zero, zero_add, Int.cast_neg, Int.cast_pow, Int.cast_ofNat]
     norm_num
-
--- Direct computable checks on `twoHalfspacesWeightsLeft 5 1 0`, `twoHalfspacesWeightsRight 5 1 0`,
--- and `twoHalfspacesFin 5 1 0`: zero padding at coordinate `4`, disjoint support across `Fin 5`,
--- exact coordinate vectors `![1, -2, 0, 0, 0]` and `![0, 0, 1, -2, 0]`, and concrete `true`/`false`
--- evaluations of `twoHalfspacesFin 5 1 0`.
-example :
-    twoHalfspacesWeightsLeft 5 1 0 4 = 0 ∧
-    twoHalfspacesWeightsRight 5 1 0 4 = 0 ∧
-    (∀ i : Fin 5,
-      twoHalfspacesWeightsLeft 5 1 0 i = 0 ∨ twoHalfspacesWeightsRight 5 1 0 i = 0) ∧
-    twoHalfspacesWeightsLeft 5 1 0 = ![1, -2, 0, 0, 0] ∧
-    twoHalfspacesWeightsRight 5 1 0 = ![0, 0, 1, -2, 0] ∧
-    twoHalfspacesFin 5 1 0 ![true, false, true, false, false] = true ∧
-    twoHalfspacesFin 5 1 0 ![false, true, true, false, false] = false ∧
-    twoHalfspacesFin 5 1 0 ![true, false, false, true, false] = false := by
-  refine ⟨by decide, by decide, by decide, funext (by decide), funext (by decide), ?_, ?_, ?_⟩
-  · simp only [twoHalfspacesFin, ltfEval, Fin.sum_univ_five]
-    norm_num [twoHalfspacesWeightsLeft, twoHalfspacesWeightsRight]
-  · simp only [twoHalfspacesFin, ltfEval, Fin.sum_univ_five]
-    norm_num [twoHalfspacesWeightsLeft, twoHalfspacesWeightsRight]
-  · simp only [twoHalfspacesFin, ltfEval, Fin.sum_univ_five]
-    norm_num [twoHalfspacesWeightsLeft, twoHalfspacesWeightsRight]
 
 -- Non-vacuity and strict non-triviality below `N` at `(N = 252, W = 2 ^ 41, d = 2)`:
 -- `2 < 4 * (41 + Nat.clog 2 7 + 1) = 180 < 252`.

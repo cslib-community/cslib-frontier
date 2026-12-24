@@ -8,8 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.Formula.MartonTransportationKW
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.PMF.Filter
 
 /-!
@@ -105,148 +103,142 @@ example :
     simp [pTwoBitBlock0On3, Protocol.depth_comap, depth_pXor2]
   exact expected_transport_twoBit_protocol_lt_half (by omega) pTwoBitBlock0On3 hdepth _
 
-private theorem sum_fin1_bool (f : (Fin 1 → Bool) → ℝ) :
-    (∑ x : Fin 1 → Bool, f x) = f (fun _ => true) + f (fun _ => false) :=
-  (Fintype.sum_equiv (Equiv.funUnique (Fin 1) Bool) f (fun b => f (fun _ => b)) fun x =>
-    congrArg f (funext fun i => by fin_cases i; rfl)).trans (Fintype.sum_bool _)
+private noncomputable abbrev klFixtureOut : PMF Bool := PMF.uniformOfFintype Bool
 
-private theorem liftedBlock_bool_fin1_toReal (z : Bool × (Fin 1 → Bool)) :
-    (liftedBlockPMF (PMF.uniformOfFintype Bool)
-      (fun _ (_ : Fin 1) => PMF.uniformOfFintype Bool) z).toReal = 1 / 4 := by
-  rcases z with ⟨θ, x⟩
+private noncomputable abbrev klFixtureInner : Bool → Fin 1 → PMF Bool :=
+  fun _ _ => PMF.uniformOfFintype Bool
+
+private noncomputable abbrev klFixtureL : PMF (Bool × (Fin 1 → Bool)) :=
+  liftedBlockPMF klFixtureOut klFixtureInner
+
+private theorem klFixtureL_eq_uniform :
+    klFixtureL = PMF.uniformOfFintype (Bool × (Fin 1 → Bool)) := by
+  ext ⟨θ, x⟩
+  dsimp only [klFixtureL]
   rw [liftedBlockPMF, bind_map_prodMk_apply]
-  simp [PMF.pi_apply, PMF.uniformOfFintype_apply]
+  simp only [klFixtureOut, klFixtureInner, PMF.pi_apply, PMF.uniformOfFintype_apply,
+    Fintype.card_prod, Fintype.card_bool, Fintype.card_pi, Finset.prod_const, Finset.card_univ,
+    Fintype.card_fin, pow_one, Nat.cast_ofNat]
+  rw [← ENNReal.mul_inv (by simp) (by simp)]
   norm_num
+
+private theorem klFixture_outerEventKL_prod (s : Set Bool) (t : Set (Fin 1 → Bool))
+    (hs : ∃ θ ∈ s, θ ∈ klFixtureOut.support) (ht : t.Nonempty) :
+    outerEventKL klFixtureOut klFixtureInner (s ×ˢ t) =
+      klSum (klFixtureOut.filter s hs) klFixtureOut := by
+  have ⟨θ, hθs, _⟩ := hs
+  obtain ⟨x, hxt⟩ := ht
+  have ht_supp : ∃ y ∈ t, y ∈ (PMF.pi (klFixtureInner false)).support :=
+    ⟨x, hxt, by
+      rw [PMF.mem_support_iff, PMF.pi_apply]
+      simp [klFixtureInner, PMF.uniformOfFintype_apply]⟩
+  have hst : ∃ z ∈ s ×ˢ t, z ∈ klFixtureL.support :=
+    ⟨(θ, x), ⟨hθs, hxt⟩, by rw [klFixtureL_eq_uniform]; exact mem_support_uniformOfFintype _⟩
+  have hmap : (klFixtureL.filter (s ×ˢ t) hst).map Prod.fst = klFixtureOut.filter s hs := by
+    dsimp only [klFixtureL, liftedBlockPMF]
+    rw [filter_bind_pair_prod klFixtureOut (PMF.pi (klFixtureInner false)) s t hst hs ht_supp,
+      map_fst_bind_pair]
+  rw [outerEventKL, dite_eq_left hst, hmap]
+
+private theorem klFixture_balanced_step (msg : Bool × (Fin 1 → Bool) → Bool) (c : ℝ)
+    (hR : ∃ z ∈ (Set.univ : Set (Bool × (Fin 1 → Bool))), z ∈ klFixtureL.support)
+    (hbal : (Finset.univ.filter fun z : Bool × (Fin 1 → Bool) => msg z = true).card = 2)
+    (hout : ∀ b : Bool, outerEventKL klFixtureOut klFixtureInner {z | msg z = b} = c) :
+    let q := stepTrueProb klFixtureL Set.univ hR msg
+    ((1 - q) * outerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+        q * outerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) -
+        outerEventKL klFixtureOut klFixtureInner Set.univ = c) ∧
+    ((1 - q) * innerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+        q * innerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) =
+      Real.log 2 - c) ∧
+    innerEventKL klFixtureOut klFixtureInner Set.univ + binaryNatEntropy q = Real.log 2 := by
+  intro q
+  have hq : q = 1 / 2 := by
+    have hfilt : klFixtureL.filter Set.univ hR = klFixtureL :=
+      filter_eq_self_of_support_subset klFixtureL Set.univ hR (Set.subset_univ _)
+    have hq_def : q = ((klFixtureL.filter Set.univ hR).toOuterMeasure {z | msg z = true}).toReal :=
+      rfl
+    rw [hq_def, hfilt, klFixtureL_eq_uniform, toOuterMeasure_uniformOfFintype_toReal]
+    simp only [Set.mem_ofPred_eq, hbal]
+    norm_num [Fintype.card_prod]
+  have hout_univ : outerEventKL klFixtureOut klFixtureInner Set.univ = 0 := by
+    linarith [eventKL_liftedBlockPMF_eq_outer_add_inner klFixtureOut klFixtureInner Set.univ,
+      eventKL_univ klFixtureL, innerEventKL_univ klFixtureOut klFixtureInner]
+  have hΔ : (1 - q) * outerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+      q * outerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) -
+      outerEventKL klFixtureOut klFixtureInner Set.univ = c := by
+    have hF : splitFalse Set.univ msg = {z | msg z = false} := by simp [splitFalse]
+    have hT : splitTrue Set.univ msg = {z | msg z = true} := by simp [splitTrue]
+    rw [hF, hT, hout false, hout true, hout_univ]
+    ring
+  have hent : binaryNatEntropy q = Real.log 2 := by rw [hq, binaryNatEntropy_half]
+  have hinn : (1 - q) * innerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+      q * innerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) = Real.log 2 - c := by
+    linarith [expected_innerEventKL_step_eq klFixtureOut klFixtureInner Set.univ hR msg,
+      innerEventKL_univ klFixtureOut klFixtureInner, hΔ, hent]
+  exact ⟨hΔ, hinn, by rw [innerEventKL_univ, zero_add, hent]⟩
 
 /-- Outer-revealing message `msg z = z.1` on `Bool × (Fin 1 → Bool)`: outer KL increases by
 `Real.log 2`, expected inner KL stays `0` (`expected_innerEventKL_step_eq`), and
 `expected_innerEventKL_step_le` has strict `< Real.log 2` slack. -/
 example :
-    let μ_out : PMF Bool := PMF.uniformOfFintype Bool
-    let ν : Bool → Fin 1 → PMF Bool := fun _ _ => PMF.uniformOfFintype Bool
-    let L := liftedBlockPMF μ_out ν
     let msg : Bool × (Fin 1 → Bool) → Bool := Prod.fst
-    ∀ hR : ∃ z ∈ (Set.univ : Set (Bool × (Fin 1 → Bool))), z ∈ L.support,
-      let q := stepTrueProb L Set.univ hR msg
-      (1 - q) * outerEventKL μ_out ν (splitFalse Set.univ msg) +
-          q * outerEventKL μ_out ν (splitTrue Set.univ msg) -
-          outerEventKL μ_out ν Set.univ = Real.log 2 ∧
-      (1 - q) * innerEventKL μ_out ν (splitFalse Set.univ msg) +
-          q * innerEventKL μ_out ν (splitTrue Set.univ msg) = 0 ∧
-      (1 - q) * innerEventKL μ_out ν (splitFalse Set.univ msg) +
-          q * innerEventKL μ_out ν (splitTrue Set.univ msg) <
-        innerEventKL μ_out ν Set.univ + binaryNatEntropy q := by
-  intro μ_out ν L msg hR q
-  have hfilt : L.filter Set.univ hR = L :=
-    filter_eq_self_of_support_subset L Set.univ hR (Set.subset_univ _)
-  have hq : q = 1 / 2 := by
-    rw [show q = ((L.filter Set.univ hR).toOuterMeasure {z | msg z = true}).toReal from rfl,
-      hfilt, toOuterMeasure_apply_toReal, Fintype.sum_prod_type, Fintype.sum_bool, sum_fin1_bool,
-      sum_fin1_bool]
-    simp [msg, L, μ_out, ν, liftedBlock_bool_fin1_toReal]
-    norm_num
-  have hsupp (b : Bool) : ∃ z ∈ ({z : Bool × (Fin 1 → Bool) | z.1 = b} : Set _), z ∈ L.support :=
-    ⟨(b, fun _ => false), rfl, by
-      rw [PMF.mem_support_iff]
-      intro h0
-      have := liftedBlock_bool_fin1_toReal (b, fun _ => false)
-      dsimp only [L, μ_out, ν] at h0
-      simp [h0] at this⟩
-  have hout (b : Bool) (S : Set (Bool × (Fin 1 → Bool)))
-      (hS : S = {z | z.1 = b}) : outerEventKL μ_out ν S = Real.log 2 := by
-    subst hS
-    have hmap : ((L.filter {z | z.1 = b} (hsupp b)).map Prod.fst) = PMF.pure b := by
+    ∀ hR : ∃ z ∈ (Set.univ : Set (Bool × (Fin 1 → Bool))), z ∈ klFixtureL.support,
+      let q := stepTrueProb klFixtureL Set.univ hR msg
+      (1 - q) * outerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+          q * outerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) -
+          outerEventKL klFixtureOut klFixtureInner Set.univ = Real.log 2 ∧
+      (1 - q) * innerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+          q * innerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) = 0 ∧
+      (1 - q) * innerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+          q * innerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) <
+        innerEventKL klFixtureOut klFixtureInner Set.univ + binaryNatEntropy q := by
+  intro msg hR q
+  have hout (b : Bool) : outerEventKL klFixtureOut klFixtureInner {z | msg z = b} = Real.log 2 := by
+    have hset : ({z : Bool × (Fin 1 → Bool) | msg z = b} : Set _) = {b} ×ˢ Set.univ := by
+      ext z; simp [msg]
+    have hs : ∃ θ ∈ ({b} : Set Bool), θ ∈ klFixtureOut.support :=
+      ⟨b, rfl, mem_support_uniformOfFintype b⟩
+    have hfilt : klFixtureOut.filter {b} hs = PMF.pure b := by
       ext θ
-      rw [map_apply_eq_toOuterMeasure]
+      rw [PMF.filter_apply]
       by_cases hθ : θ = b
       · subst hθ
-        rw [PMF.pure_apply_self]
-        exact (L.filter _ (hsupp θ)).toOuterMeasure_apply_eq_one_iff _ |>.mpr fun z hz =>
-          ((PMF.mem_support_filter_iff (hsupp θ)).mp hz).1
-      · rw [PMF.pure_apply_of_ne _ _ hθ]
-        exact toOuterMeasure_eq_zero_of_forall_notMem_support _ fun z hz h =>
-          hθ (h.symm.trans ((PMF.mem_support_filter_iff (hsupp b)).mp hz).1)
-    rw [outerEventKL, dite_eq_left (hsupp b), hmap]
-    cases b <;>
-      simp [klSum, μ_out, PMF.uniformOfFintype_apply]
-  have hout_univ : outerEventKL μ_out ν Set.univ = 0 := by
-    linarith [eventKL_liftedBlockPMF_eq_outer_add_inner μ_out ν Set.univ,
-      eventKL_univ L, innerEventKL_univ μ_out ν]
-  have hΔ : (1 - q) * outerEventKL μ_out ν (splitFalse Set.univ msg) +
-      q * outerEventKL μ_out ν (splitTrue Set.univ msg) - outerEventKL μ_out ν Set.univ =
-      Real.log 2 := by
-    rw [hout false _ (by simp [splitFalse, msg]), hout true _ (by simp [splitTrue, msg]),
-      hout_univ, hq]
-    ring
-  have hent : binaryNatEntropy q = Real.log 2 := by rw [hq, binaryNatEntropy_half]
-  have hinn : (1 - q) * innerEventKL μ_out ν (splitFalse Set.univ msg) +
-      q * innerEventKL μ_out ν (splitTrue Set.univ msg) = 0 := by
-    linarith [expected_innerEventKL_step_eq μ_out ν Set.univ hR msg,
-      innerEventKL_univ μ_out ν, hΔ, hent]
-  exact ⟨hΔ, hinn, by
-    rw [hinn, innerEventKL_univ, zero_add, hent]
-    exact Real.log_pos (by norm_num)⟩
+        simp [klFixtureOut, PMF.uniformOfFintype_apply, ENNReal.inv_mul_cancel]
+      · simp [hθ]
+    rw [hset, klFixture_outerEventKL_prod {b} Set.univ hs Set.univ_nonempty, hfilt]
+    cases b <;> simp [klSum, klFixtureOut, PMF.uniformOfFintype_apply]
+  obtain ⟨hΔ, hinn, hrhs⟩ :=
+    klFixture_balanced_step msg (Real.log 2) hR (by decide) hout
+  rw [sub_self] at hinn
+  exact ⟨hΔ, hinn, by rw [hinn, hrhs]; exact Real.log_pos (by norm_num)⟩
 
 /-- Inner-revealing message `msg z = z.2 0` on `Bool × (Fin 1 → Bool)`: outer KL stays `0` on
-both branches (`Δ_out = 0`), and expected inner KL attains the full `Real.log 2` upper bound of
-`expected_innerEventKL_step_le` with equality. -/
+both branches (outer increment `0`), and expected inner KL attains the full `Real.log 2` upper
+bound of `expected_innerEventKL_step_le` with equality. -/
 example :
-    let μ_out : PMF Bool := PMF.uniformOfFintype Bool
-    let ν : Bool → Fin 1 → PMF Bool := fun _ _ => PMF.uniformOfFintype Bool
-    let L := liftedBlockPMF μ_out ν
     let msg : Bool × (Fin 1 → Bool) → Bool := fun z => z.2 0
-    ∀ hR : ∃ z ∈ (Set.univ : Set (Bool × (Fin 1 → Bool))), z ∈ L.support,
-      let q := stepTrueProb L Set.univ hR msg
-      (1 - q) * outerEventKL μ_out ν (splitFalse Set.univ msg) +
-          q * outerEventKL μ_out ν (splitTrue Set.univ msg) -
-          outerEventKL μ_out ν Set.univ = 0 ∧
-      (1 - q) * innerEventKL μ_out ν (splitFalse Set.univ msg) +
-          q * innerEventKL μ_out ν (splitTrue Set.univ msg) = Real.log 2 ∧
-      (1 - q) * innerEventKL μ_out ν (splitFalse Set.univ msg) +
-          q * innerEventKL μ_out ν (splitTrue Set.univ msg) =
-        innerEventKL μ_out ν Set.univ + binaryNatEntropy q := by
-  intro μ_out ν L msg hR q
-  have hfilt : L.filter Set.univ hR = L :=
-    filter_eq_self_of_support_subset L Set.univ hR (Set.subset_univ _)
-  have hq : q = 1 / 2 := by
-    rw [show q = ((L.filter Set.univ hR).toOuterMeasure {z | msg z = true}).toReal from rfl,
-      hfilt, toOuterMeasure_apply_toReal, Fintype.sum_prod_type, Fintype.sum_bool, sum_fin1_bool,
-      sum_fin1_bool]
-    simp [msg, L, μ_out, ν, liftedBlock_bool_fin1_toReal]
-    norm_num
-  have hout (b : Bool) (S : Set (Bool × (Fin 1 → Bool)))
-      (hS : S = {z | z.2 0 = b}) : outerEventKL μ_out ν S = 0 := by
-    subst hS
-    have hb : ∃ z ∈ ({z : Bool × (Fin 1 → Bool) | z.2 0 = b} : Set _), z ∈ L.support :=
-      ⟨(false, fun _ => b), rfl, by
-        rw [PMF.mem_support_iff]
-        intro h0
-        have := liftedBlock_bool_fin1_toReal (false, fun _ => b)
-        dsimp only [L, μ_out, ν] at h0
-        simp [h0] at this⟩
-    have hmap : ((L.filter {z | z.2 0 = b} hb).map Prod.fst) = μ_out := by
-      ext θ
-      rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-        map_apply_eq_toOuterMeasure, toOuterMeasure_apply_toReal, Fintype.sum_prod_type,
-        Fintype.sum_bool, sum_fin1_bool, sum_fin1_bool]
-      simp only [filter_apply_toReal, toOuterMeasure_apply_toReal, Fintype.sum_prod_type,
-        Fintype.sum_bool, sum_fin1_bool, Set.mem_ofPred_eq, L, μ_out, ν,
-        liftedBlock_bool_fin1_toReal, PMF.uniformOfFintype_apply]
-      cases θ <;> cases b <;> norm_num
-    rw [outerEventKL, dite_eq_left hb, hmap, klSum_self]
-  have hout_univ : outerEventKL μ_out ν Set.univ = 0 := by
-    linarith [eventKL_liftedBlockPMF_eq_outer_add_inner μ_out ν Set.univ,
-      eventKL_univ L, innerEventKL_univ μ_out ν]
-  have hΔ : (1 - q) * outerEventKL μ_out ν (splitFalse Set.univ msg) +
-      q * outerEventKL μ_out ν (splitTrue Set.univ msg) - outerEventKL μ_out ν Set.univ = 0 := by
-    rw [hout false _ (by simp [splitFalse, msg]), hout true _ (by simp [splitTrue, msg]),
-      hout_univ]
-    ring
-  have hent : binaryNatEntropy q = Real.log 2 := by rw [hq, binaryNatEntropy_half]
-  have hinn : (1 - q) * innerEventKL μ_out ν (splitFalse Set.univ msg) +
-      q * innerEventKL μ_out ν (splitTrue Set.univ msg) = Real.log 2 := by
-    linarith [expected_innerEventKL_step_eq μ_out ν Set.univ hR msg,
-      innerEventKL_univ μ_out ν, hΔ, hent]
-  exact ⟨hΔ, hinn, by rw [hinn, innerEventKL_univ, zero_add, hent]⟩
+    ∀ hR : ∃ z ∈ (Set.univ : Set (Bool × (Fin 1 → Bool))), z ∈ klFixtureL.support,
+      let q := stepTrueProb klFixtureL Set.univ hR msg
+      (1 - q) * outerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+          q * outerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) -
+          outerEventKL klFixtureOut klFixtureInner Set.univ = 0 ∧
+      (1 - q) * innerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+          q * innerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) = Real.log 2 ∧
+      (1 - q) * innerEventKL klFixtureOut klFixtureInner (splitFalse Set.univ msg) +
+          q * innerEventKL klFixtureOut klFixtureInner (splitTrue Set.univ msg) =
+        innerEventKL klFixtureOut klFixtureInner Set.univ + binaryNatEntropy q := by
+  intro msg hR q
+  have hout (b : Bool) : outerEventKL klFixtureOut klFixtureInner {z | msg z = b} = 0 := by
+    have hset : ({z : Bool × (Fin 1 → Bool) | msg z = b} : Set _) = Set.univ ×ˢ {x | x 0 = b} := by
+      ext z; simp [msg]
+    have hs : ∃ θ ∈ (Set.univ : Set Bool), θ ∈ klFixtureOut.support :=
+      ⟨false, trivial, mem_support_uniformOfFintype false⟩
+    rw [hset, klFixture_outerEventKL_prod Set.univ {x | x 0 = b} hs ⟨fun _ => b, rfl⟩,
+      filter_eq_self_of_support_subset klFixtureOut Set.univ hs (Set.subset_univ _), klSum_self]
+  obtain ⟨hΔ, hinn, hrhs⟩ :=
+    klFixture_balanced_step msg 0 hR (by decide) hout
+  rw [sub_zero] at hinn
+  exact ⟨hΔ, hinn, hinn.trans hrhs.symm⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Formula.MartonKW

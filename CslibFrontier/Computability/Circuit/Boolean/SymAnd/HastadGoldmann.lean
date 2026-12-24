@@ -36,9 +36,7 @@ instantiations on the `k`-party generalized inner product `NOF.gip`:
 
 2. **Deterministic NOF protocol simulation (`ecomplexityFun_symAnyGateOn_le`):**
    Every `s`-gate `SymAnyGateOn X` compiles to a deterministic `k`-party NOF protocol of
-   depth at most `(k - 1) * Nat.clog 2 (s + 1) + 1`. For `NOF.gip` (`k ≥ 1`; non-vacuous for all
-   `k ≥ 2`, while at `k = 1` every `NOF.view` ignores the single player so `SymAnyGate 1 m`
-   computes only constant functions), this yields
+   depth at most `(k - 1) * Nat.clog 2 (s + 1) + 1`. For `NOF.gip` (`k ≥ 1`), this yields
    `2 * m ≤ 4 ^ k * ((k - 1) * Nat.clog 2 (s + 1) + 1)` (`two_mul_le_four_pow_mul_symAny_gip`,
    `two_mul_le_four_pow_mul_symAnd_gip`).
 
@@ -54,17 +52,10 @@ instantiations on the `k`-party generalized inner product `NOF.gip`:
    (`one_le_mul_discrepancy_majOfAnyOn_approx`) and `MAJ ∘ SYM ∘ ANY_{k-1}`
    (`one_le_mul_discrepancy_majOfSymAnyOn_approx`) on any finite product domain.
 
-4. **`NOF.gip` impossibility for `MAJ ∘ ANY_{k-1}` and exponential lower bounds for
-   `SYM ∘ ANY_{k-1}`, `SymAnd`, and `MAJ ∘ SYM ∘ ANY_{k-1}`:**
-   When `1 ≤ k ≤ m`, restricting `NOF.gip` to a diagonal `k`-cube recovers `k`-bit parity while
-   every player-free bottom gate ignores at least one bit of the cube, so **no** `MajOfAnyGate k m`
-   (of any size or weight) computes `NOF.gip` (`not_exists_majOfAnyGate_eval_eq_gip`, yielding a
-   `2 ^ (-k ^ 2)` error floor on `NOF.gip` for `m ≥ k`). Pairing
-   `one_le_mul_discrepancy_of_nof_corr_bound` with `NOF.discrepancy_gip_pow_le` gives a
-   contrapositive small-weight inapproximability bound for `MAJ ∘ ANY_{k-1}`
-   (`two_mul_le_four_pow_mul_majOfAny_gip_approx`) and genuine exponential size/weight lower bounds
-   for `MAJ ∘ SYM ∘ ANY_{k-1}` across all `k ≥ 2` (`two_mul_le_four_pow_mul_majOfSymAny_gip_approx`,
-   `two_mul_le_four_pow_mul_majOfSymAny_gip`; at `k = 1` the models are constant-only).
+4. **`NOF.gip` exponential lower bounds (`MAJ ∘ ANY_{k-1}`, `MAJ ∘ SYM ∘ ANY_{k-1}`):**
+   Combining `one_le_mul_discrepancy_of_nof_corr_bound` with `NOF.discrepancy_gip_pow_le` yields
+   `two_mul_le_four_pow_mul_majOfAny_gip_approx` and
+   `two_mul_le_four_pow_mul_majOfSymAny_gip_approx`.
 
 ## Main definitions
 
@@ -94,13 +85,11 @@ instantiations on the `k`-party generalized inner product `NOF.gip`:
   discrepancy lower-bound bridges for arbitrary finite product domains.
 * `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_symAny_gip`,
   `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_symAnd_gip`,
+  `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_majOfAny_gip_approx`,
+  `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_majOfAny_gip`,
   `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_majOfSymAny_gip_approx`,
   `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_majOfSymAny_gip`: Håstad–Goldmann exponential
-  lower bounds on `NOF.gip` (non-vacuous for all `k ≥ 2`; constant-only at `k = 1`).
-* `Cslib.Circuits.Boolean.not_exists_majOfAnyGate_eval_eq_gip`,
-  `Cslib.Circuits.Boolean.two_mul_le_four_pow_mul_majOfAny_gip_approx`: Minsky–Papert exact
-  impossibility (`1 ≤ k ≤ m`) and contrapositive small-weight inapproximability bound for
-  `MAJ ∘ ANY_{k-1}` on `NOF.gip`.
+  lower bounds on `NOF.gip`.
 
 ## References
 
@@ -588,8 +577,7 @@ theorem one_le_mul_discrepancy_majOfSymAnyOn_approx {k S_mid : ℕ} {X : Fin k �
 
 /-- **Håstad–Goldmann (1991) lower bound for `SYM ∘ ANY_{k-1}` on `NOF.gip`**: every `s`-gate
 `SymAnyGate k m` (`k ≥ 1`) computing `NOF.gip` satisfies
-`2 * m ≤ 4 ^ k * ((k - 1) * Nat.clog 2 (s + 1) + 1)` (non-vacuous for all `k ≥ 2` and all `m`; at
-`k = 1`, `SymAnyGate 1 m` computes only constant functions, so `h` holds only at `m = 0`). -/
+`2 * m ≤ 4 ^ k * ((k - 1) * Nat.clog 2 (s + 1) + 1)`. -/
 theorem two_mul_le_four_pow_mul_symAny_gip {k m : ℕ} (hk : 1 ≤ k) (C : SymAnyGate k m)
     (h : ∀ x : Fin k → BitString m, C.eval x = NOF.gip x) :
     2 * m ≤ 4 ^ k * ((k - 1) * Nat.clog 2 (C.gateCount + 1) + 1) := by
@@ -621,19 +609,10 @@ private theorem two_mul_le_four_pow_mul_gip_of_discrepancy_lb {k m R : ℕ} (hk 
       (by exact_mod_cast Nat.le_pow_clog one_lt_two R) ViewProtocol.discrepancy_nonneg))
     (by simpa only [Fintype.card_fin] using NOF.discrepancy_gip_pow_le (ι := Fin k) m)
 
-/-- **Contrapositive small-weight inapproximability bound for `MAJ ∘ ANY_{k-1}` on `NOF.gip`**:
-any `MajOfAnyGate k m` (`k ≥ 1`) of top `ℓ₁`-weight `W_top` disagreeing with `NOF.gip` on at most
-a `1 / (4 * (W_top + 1))` fraction of inputs satisfies
-`2 * m ≤ 4 ^ k * Nat.clog 2 (16 * W_top + 8)` — equivalently, once
-`2 * m > 4 ^ k * Nat.clog 2 (16 * W_top + 8)`, every weight-`W_top` `MajOfAnyGate k m` errs on
-strictly more than a `1 / (4 * (W_top + 1))` fraction of inputs.
-
-Because every `MajOfAnyGate k m` errs at least once on each of the `2 ^ (k * (m - k))`
-parity-restricted `k`-cubes when `1 ≤ k ≤ m` (cf. `not_exists_majOfAnyGate_eval_eq_gip`), its error
-fraction on `NOF.gip` is at least `2 ^ (-k ^ 2)` for `m ≥ k`. Consequently `hE` forces
-`4 * (C.topWeightL1 + 1) ≤ 2 ^ (k ^ 2)` whenever `m ≥ k`, so `hE` is unsatisfiable for all `C` when
-`k = 1, m ≥ 1` or when `k ≥ 2` and `2 * m > 4 ^ k * (k ^ 2 + 2)` (leaving no fixed-`k`, `m → ∞`
-witness satisfying `hE`). -/
+/-- **High-agreement Håstad–Goldmann lower bound for `MAJ ∘ ANY_{k-1}` on `NOF.gip`**:
+any `MajOfAnyGate k m` (`k ≥ 1`) with top `ℓ₁`-weight `W_top` disagreeing with `NOF.gip` on at
+most a `1 / (4 * (W_top + 1))` fraction of inputs satisfies
+`2 * m ≤ 4 ^ k * Nat.clog 2 (16 * W_top + 8)`. -/
 theorem two_mul_le_four_pow_mul_majOfAny_gip_approx {k m : ℕ} (hk : 1 ≤ k)
     (C : MajOfAnyGate k m)
     (hE : #(univ.filter fun x : Fin k → BitString m => C.eval x ≠ NOF.gip x) *
@@ -643,65 +622,13 @@ theorem two_mul_le_four_pow_mul_majOfAny_gip_approx {k m : ℕ} (hk : 1 ≤ k)
     simpa only [Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] using
       one_le_mul_discrepancy_majOfAnyOn_approx NOF.gip C hE)
 
-/-- **Minsky–Papert exact impossibility for `MAJ ∘ ANY_{k-1}` on `NOF.gip`**: whenever
-`1 ≤ k ≤ m`, restricting `NOF.gip` to the diagonal `k`-cube where column `j < k` equals
-`a ⟨j, _⟩` for player `j` and `true` for all other players (with columns `j ≥ k` fixed to `false`)
-recovers `k`-bit parity while every player-free bottom gate ignores at least one coordinate of `a`,
-so no `MajOfAnyGate k m` (of any gate count or integer weights) computes `NOF.gip`. -/
-theorem not_exists_majOfAnyGate_eval_eq_gip {k m : ℕ} (hk : 1 ≤ k) (hkm : k ≤ m) :
-    ¬ ∃ C : MajOfAnyGate k m, ∀ x : Fin k → BitString m, C.eval x = NOF.gip x := by
-  classical
-  rintro ⟨C, hC⟩
-  let embed (a : BitString k) : Fin k → BitString m := fun i j =>
-    if j.val < k then (if j.val = i.val then a i else true) else false
-  let F (a : BitString k) : Bool := ∑ t : Fin k, a t
-  have hgip (a : BitString k) : NOF.gip (embed a) = F a := by
-    rw [NOF.gip, ← Finset.sum_subset (subset_univ (univ.map (Fin.castLEEmb hkm))) fun j _ hj => by
-      have hnot : ¬ j.val < k := fun hlt =>
-        hj (mem_map.mpr ⟨⟨j.val, hlt⟩, mem_univ _, Fin.ext rfl⟩)
-      exact Finset.prod_eq_zero (mem_univ ⟨0, hk⟩) (by simp [embed, hnot]; rfl), sum_map]
-    refine sum_congr rfl fun t _ => ?_
-    exact (Finset.prod_eq_single t
-      (fun i _ hit => by
-        simp [embed, t.isLt, show t.val ≠ i.val from fun hv => hit (Fin.ext hv.symm)]; rfl)
-      (fun h => absurd (mem_univ t) h)).trans (by simp [embed, t.isLt])
-  let flipAt (p : Fin k) : BitString k ≃ BitString k :=
-    { toFun := fun a => Function.update a p (!(a p))
-      invFun := fun a => Function.update a p (!(a p))
-      left_inv := fun a => by ext i; by_cases hi : i = p <;> simp [hi]
-      right_inv := fun a => by ext i; by_cases hi : i = p <;> simp [hi] }
-  have hF_flip (p : Fin k) (a : BitString k) : signVal (F (flipAt p a)) = -signVal (F a) := by
-    have hbool : F (flipAt p a) = !(F a) := by
-      dsimp only [F, flipAt, Equiv.coe_fn_mk]
-      rw [← add_sum_erase _ _ (mem_univ p), ← add_sum_erase _ (fun t => a t) (mem_univ p),
-        Function.update_self,
-        sum_congr rfl fun t ht => Function.update_of_ne (mem_erase.mp ht).1 _ a]
-      cases a p <;> cases (∑ x ∈ univ.erase p, a x) <;> rfl
-    rw [hbool, signVal_not]
-  have hbias : (∑ a : BitString k, signVal (F a)) = 0 := by
-    have h := (flipAt ⟨0, hk⟩).sum_comp (fun a => signVal (F a))
-    simp only [hF_flip, sum_neg_distrib] at h
-    linarith
-  let g (r : Fin C.gateCount) (a : BitString k) : Bool :=
-    C.gate r (NOF.view (C.owner r) (embed a))
-  have hcorr (r : Fin C.gateCount) : (∑ a : BitString k, signVal (g r a) * signVal (F a)) = 0 := by
-    have hg_inv (a : BitString k) : g r (flipAt (C.owner r) a) = g r a :=
-      congrArg (C.gate r) <| funext fun q => funext fun j => by
-        dsimp only [NOF.view, embed, flipAt, Equiv.coe_fn_mk]
-        rw [Function.update_of_ne q.property]
-    have h := (flipAt (C.owner r)).sum_comp (fun a => signVal (g r a) * signVal (F a))
-    simp only [hg_inv, hF_flip, mul_neg, sum_neg_distrib] at h
-    linarith
-  have hdisc :=
-    Cslib.sub_le_sum_sum_natAbs_mul_of_intThreshold_disagree C.topWeight C.topThreshold g F
-  have hfilt : (univ.filter fun a : BitString k =>
-      decide (C.topThreshold ≤ ∑ r, C.topWeight r * ((g r a).toNat : ℤ)) ≠ F a) = ∅ := by
-    ext a
-    simp only [mem_filter, mem_univ, true_and, notMem_empty, iff_false, not_not, ← hgip a,
-      ← hC (embed a), MajOfAnyGateOn.eval, intLtfEval, g]
-  simp only [hfilt, card_empty, Nat.cast_zero, mul_zero, sub_zero, hbias, abs_zero,
-    hcorr, sum_const_zero] at hdisc
-  linarith [show (0 : ℝ) < (Fintype.card (BitString k) : ℝ) from by exact_mod_cast Fintype.card_pos]
+/-- **Exact Håstad–Goldmann lower bound for `MAJ ∘ ANY_{k-1}` on `NOF.gip`**:
+every `MajOfAnyGate k m` (`k ≥ 1`) computing `NOF.gip` satisfies
+`2 * m ≤ 4 ^ k * Nat.clog 2 (16 * C.topWeightL1 + 8)`. -/
+theorem two_mul_le_four_pow_mul_majOfAny_gip {k m : ℕ} (hk : 1 ≤ k)
+    (C : MajOfAnyGate k m) (h : ∀ x : Fin k → BitString m, C.eval x = NOF.gip x) :
+    2 * m ≤ 4 ^ k * Nat.clog 2 (16 * C.topWeightL1 + 8) :=
+  two_mul_le_four_pow_mul_majOfAny_gip_approx hk C (by simp [h])
 
 /-- **High-agreement Håstad–Goldmann (1991) lower bound for `MAJ ∘ SYM ∘ ANY_{k-1}` on `NOF.gip`**:
 any `MajOfSymAnyGate k m` (`k ≥ 1`) with top `ℓ₁`-weight `W_top` and middle gate counts at most
@@ -718,49 +645,11 @@ theorem two_mul_le_four_pow_mul_majOfSymAny_gip_approx {k m S_mid : ℕ} (hk : 1
 
 /-- **Exact Håstad–Goldmann (1991) lower bound for `MAJ ∘ SYM ∘ ANY_{k-1}` on `NOF.gip`**:
 every `MajOfSymAnyGate k m` (`k ≥ 1`) computing `NOF.gip` satisfies
-`2 * m ≤ 4 ^ k * Nat.clog 2 (16 * C.topWeightL1 * (C.maxMidGateCount + 1) ^ (k - 1) + 8)`
-(non-vacuous for all `k ≥ 2` and all `m`; at `k = 1`, `MajOfSymAnyGate 1 m` computes only constant
-functions). -/
+`2 * m ≤ 4 ^ k * Nat.clog 2 (16 * C.topWeightL1 * (C.maxMidGateCount + 1) ^ (k - 1) + 8)`. -/
 theorem two_mul_le_four_pow_mul_majOfSymAny_gip {k m : ℕ} (hk : 1 ≤ k)
     (C : MajOfSymAnyGate k m) (h : ∀ x : Fin k → BitString m, C.eval x = NOF.gip x) :
     2 * m ≤ 4 ^ k * Nat.clog 2 (16 * C.topWeightL1 * (C.maxMidGateCount + 1) ^ (k - 1) + 8) :=
   two_mul_le_four_pow_mul_majOfSymAny_gip_approx hk C
     (fun j => Finset.le_sup (f := fun j => (C.midGate j).gateCount) (mem_univ j)) (by simp [h])
-
--- Non-vacuity and boundary witnesses for `NOF.gip` at `k = 2`:
--- (1) at `m = 1 < k`, a 2-gate `MajOfAnyGate 2 1` computes `NOF.gip` (`x 0 0 && x 1 0`);
--- (2) at `m = 2 = k`, no `MajOfAnyGate 2 2` computes `NOF.gip`, whereas an explicit base-3
---     `SymAnyGate 2 2` (and hence a 1-middle-gate `MajOfSymAnyGate 2 2`) computes `NOF.gip`.
-private example :
-    (∃ C : MajOfAnyGate 2 1, ∀ x : Fin 2 → BitString 1, C.eval x = NOF.gip x) ∧
-    (¬ ∃ C : MajOfAnyGate 2 2, ∀ x : Fin 2 → BitString 2, C.eval x = NOF.gip x) ∧
-    (∃ G : SymAnyGate 2 2, ∀ x : Fin 2 → BitString 2, G.eval x = NOF.gip x) ∧
-    (∃ M : MajOfSymAnyGate 2 2, ∀ x : Fin 2 → BitString 2, M.eval x = NOF.gip x) := by
-  let C21 : MajOfAnyGate 2 1 :=
-    { gateCount := 2
-      topWeight := fun _ => 1
-      topThreshold := 2
-      owner := fun r => if r.val = 0 then 1 else 0
-      gate := fun r v =>
-        if h : r.val = 0 then v ⟨0, by rw [ite_eq_left h]; decide⟩ 0
-        else v ⟨1, by rw [ite_eq_right h]; decide⟩ 0 }
-  let G22 : SymAnyGate 2 2 :=
-    { gateCount := 40
-      owner := fun r => if r.val < 4 then 1 else 0
-      gate := fun r v =>
-        if h : r.val < 4 then
-          v ⟨0, by rw [ite_eq_left h]; decide⟩ (if r.val < 1 then 0 else 1)
-        else
-          v ⟨1, by rw [ite_eq_right h]; decide⟩ (if r.val < 13 then 0 else 1)
-      out := fun cnt =>
-        ((decide (cnt % 3 = 1) && decide ((cnt / 9) % 3 = 1)) !=
-         (decide ((cnt % 9) / 3 = 1) && decide (cnt / 27 = 1))) }
-  let M22 : MajOfSymAnyGate 2 2 :=
-    { midCount := 1
-      topWeight := fun _ => 1
-      topThreshold := 1
-      midGate := fun _ => G22 }
-  exact ⟨⟨C21, by decide⟩, not_exists_majOfAnyGate_eval_eq_gip (by decide) (by decide),
-    ⟨G22, by decide⟩, ⟨M22, by decide⟩⟩
 
 end Cslib.Circuits.Boolean

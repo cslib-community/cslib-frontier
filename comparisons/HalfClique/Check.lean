@@ -41,16 +41,9 @@ theorem halfClique_negations (k : ℕ → ℕ) (hk : ∀ m, k m = m / 2 ∨ k m 
   · filter_upwards [eventually_ge_atTop ((384 + 4 * r ^ 16) * (4 * r ^ 16))] with l hl
     exact fun test => (lt_irrefl _ (size l hl _ test))
   · filter_upwards [eventually_ge_atTop (r ^ 16)] with l hl
-    obtain ⟨P, B, ip, ib, hp, hb, pair, need, ok⟩ := WalshSeed.linear_certificate hr hl
-    exact ⟨{ Part := P
-             Alphabet := B
-             instPart := ip
-             instAlphabet := ib
-             card_part_le := hp.trans ((Nat.le_succ _).trans (Nat.le_self_pow (by decide) _))
-             card_alphabet_le := hb
-             pair := pair
-             need := need
-             accepts_iff := ok }⟩
+    obtain ⟨P, B, ip, ib, hp, hb, cert⟩ := WalshSeed.linear_certificate hr hl
+    exact ⟨P, B, ip, ib, hp.trans ((Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)),
+      hb, cert⟩
 
 open Lean in
 run_cmd do
