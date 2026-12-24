@@ -37,7 +37,7 @@ over `List Cslib.Crypto.Byte`, stacking directly on `Cslib.Crypto.Protocols.HPKE
    `TLSExtension`, `ECHClientHelloType`, `ECHClientHelloPayload`, `TLSClientHelloBody`,
    the recommended padding scheme (`echTotalPaddingLen`) with exact 32-byte alignment
    (`echPaddedLength_dvd_32`) and SNI-length independence (`echPaddedLength_sni_independent`),
-   linear-time `ech_outer_extensions` (`0xfd00`) decompression (`decompressOuterExtensions`) with
+   monotonic `ech_outer_extensions` (`0xfd00`) decompression (`decompressOuterExtensions`) with
    sublist / anti-amplification guarantees (`decompressOuterExtensions_sublist`,
    `decompressOuterExtensions_rejects_ech`), zeroed-payload `ClientHelloOuterAAD` invariance
    (`clientHelloOuterAAD_replace_payload`), and end-to-end Base-mode HPKE seal/open correctness
@@ -1278,8 +1278,9 @@ decompression on `inner.extensions`, encapsulates `EncodedClientHelloInner` usin
 (`setupBaseS` + `ctx.seal`) under `info = "tls ech\0" || ECHConfig` and
 `aad = ClientHelloOuterAAD`, and returns the completed `ClientHelloOuter` carrying `(enc, ct)`.
 
-Scope note: duplicate `ECHConfigExtension` types (RFC 9849 Section 4.2) and `public_name` DNS
-syntax are not checked by this function. -/
+Scope note: duplicate `ECHConfigExtension` types (RFC 9849 Section 4.2), `public_name` DNS
+syntax, and `inner.legacySessionId = outerTemplate.legacySessionId` (assumed explicitly by
+`echOpen_echSeal_correct`) are not checked by this function. -/
 @[expose] def echSealClientHello {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G]
     [DecidableEq G] (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
     (cfg : ECHConfig) (chosenSuite : HpkeSymmetricCipherSuite)

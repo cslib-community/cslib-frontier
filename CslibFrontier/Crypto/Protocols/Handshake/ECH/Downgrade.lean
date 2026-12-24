@@ -90,8 +90,9 @@ Because of this key-in-transcript structure, we separate two regimes:
 * `echRejectDowngradeExperiment` omits `(enc, ct)`.
 * The downgrade games model only standalone `accept_confirmation` forgery (not `ech_required`,
   `retry_configs`, or TLS 1.3 `Finished`).
-* Instantiating `ks` with `HPKESuiteParams.toWordKeySchedule` passes `bitsToBytesISO echInfo`,
-  appending a `0x80` sentinel byte to byte-aligned `echHpkeInfo` (`#18314`).
+* Instantiating `ks` with `HPKESuiteParams.toWordKeySchedule` passes
+  `bitsToBytesISO (echInfoOf keys.1)`, appending a `0x80` sentinel byte to byte-aligned
+  `echHpkeInfo` (`#18314`).
 * The fixed-instance `*_fixedInstance` helpers on singleton `encUnit` or finite `K` certify only
   fixed-instance finite-time fair-coin realizability (a collapsed constant step bound), NOT uniform
   polynomial runtime in a security parameter (tracked in `#18408` / `#5293`; uniform `encUnary`

@@ -246,24 +246,37 @@ theorem echOuterExtensions_reconstruct_vector :
     List.isEmpty_nil, hexp, Option.pure_def]
   rfl
 
-/-- RFC 9849 §4 / RFC 8446 §§4.1.2, 4.2, 7.1 negative wire-format boundary vectors verified in the
-Lean kernel: unknown `ECHConfig` version (`0x0000`), odd-length `cipher_suites`, `< 8`-byte
-`extensions`, duplicate `ClientHello` extension types, and empty `hkdfLabel` label all return
-`none`. -/
+/-- RFC 9849 §4 / RFC 8446 §§4.1.2, 4.2, 7.1 wire-format boundary vectors verified in the Lean
+kernel: unknown `ECHConfig` version (`0x0000`), odd-length `cipher_suites` (with a valid 8-byte
+duplicate-free extensions tail and its even-length positive companion), empty and non-empty 7-byte
+`< 8`-byte `extensions`, duplicate `ClientHello` extension types, and empty `hkdfLabel` label are
+rejected (`none`), while the even-length `cipher_suites` companion parses (`isSome = true`). -/
 theorem ech_wire_boundary_reject_vectors :
+    let validExts : List Byte :=
+      [0x00, 0x08, 0x00, 0x2b, 0x00, 0x00, 0x00, 0x33, 0x00, 0x00]
+    let short7Exts : List Byte :=
+      [0x00, 0x07, 0x00, 0x2b, 0x00, 0x03, 0x02, 0x03, 0x04]
     (encodeECHConfig { sampleECHConfig with version := 0x0000 } = none) ∧
       (parseECHConfig ([0x00, 0x00] ++ expectedECHConfigBytes.drop 2) = none) ∧
       (encodeClientHelloBody { sampleOuterCH with cipherSuites := [0x13] } = none) ∧
       (encodeClientHelloBody { sampleOuterCH with extensions := [] } = none) ∧
+      (encodeClientHelloBody { sampleOuterCH with extensions := [extSupportedVersions] } =
+        none) ∧
       (encodeClientHelloBody
         { sampleOuterCH with extensions := [extSupportedVersions, extSupportedVersions] } =
           none) ∧
       (parseClientHelloBodyPrefix
         ([0x03, 0x03] ++ List.replicate 32 0x00 ++
-          [0x00, 0x00, 0x01, 0x13, 0x01, 0x00, 0x00, 0x00]) = none) ∧
+          [0x00, 0x00, 0x01, 0x13, 0x01, 0x00] ++ validExts) = none) ∧
+      ((parseClientHelloBodyPrefix
+        ([0x03, 0x03] ++ List.replicate 32 0x00 ++
+          [0x00, 0x00, 0x02, 0x13, 0x01, 0x01, 0x00] ++ validExts)).isSome = true) ∧
       (parseClientHelloBodyPrefix
         ([0x03, 0x03] ++ List.replicate 32 0x00 ++
           [0x00, 0x00, 0x02, 0x13, 0x01, 0x01, 0x00, 0x00, 0x00]) = none) ∧
+      (parseClientHelloBodyPrefix
+        ([0x03, 0x03] ++ List.replicate 32 0x00 ++
+          [0x00, 0x00, 0x02, 0x13, 0x01, 0x01, 0x00] ++ short7Exts) = none) ∧
       (hkdfLabel [] [] 8 = none) := by
   decide +kernel
 
@@ -291,7 +304,9 @@ theorem echOuterExtensions_reject_vectors :
     let outerWithFd00 :=
       { sampleOuterCH with
         extensions := sampleOuterCH.extensions ++ [⟨echOuterExtensionsType, []⟩] }
-    let outerWithDup := { sampleOuterCH with extensions := dupOuter }
+    let outerWithDup :=
+      { sampleOuterCH with
+        extensions := sampleOuterCH.extensions ++ [⟨0x0099, [0x01]⟩, ⟨0x0099, [0x02]⟩] }
     (decompressOuterExtensions exts [0x0099] = none) ∧
       (decompressOuterExtensions exts [0x002b, 0x002b] = none) ∧
       (decompressOuterExtensions dupOuter [0x002b, 0x002b] = none) ∧
@@ -299,21 +314,29 @@ theorem echOuterExtensions_reject_vectors :
       (decompressOuterExtensions exts [echVersion] = none) ∧
       (expandInnerExtensions [⟨0x002b, [0x02]⟩]
         [⟨0x002b, [0x01]⟩, ⟨echOuterExtensionsType, [0x02, 0x00, 0x2b]⟩] = none) ∧
+      ((encodeEncodedClientHelloInner dupSNIInnerCompressed 8).isSome = true) ∧
       ((do
         let encoded ← encodeEncodedClientHelloInner dupSNIInnerCompressed 8
         reconstructClientHelloInner sampleOuterCH encoded) = none) ∧
+      ((encodeEncodedClientHelloInner noEchInner 4).isSome = true) ∧
       ((do
         let encoded ← encodeEncodedClientHelloInner noEchInner 4
         reconstructClientHelloInner sampleOuterCH encoded) = none) ∧
+      ((encodeEncodedClientHelloInner badEchInner 4).isSome = true) ∧
       ((do
         let encoded ← encodeEncodedClientHelloInner badEchInner 4
         reconstructClientHelloInner sampleOuterCH encoded) = none) ∧
+      ((encodeEncodedClientHelloInner outerEchInner 4).isSome = true) ∧
       ((do
         let encoded ← encodeEncodedClientHelloInner outerEchInner 4
         reconstructClientHelloInner sampleOuterCH encoded) = none) ∧
+      ((expandInnerExtensions outerWithFd00.extensions sampleInnerCompressed.extensions).isSome =
+        true) ∧
       ((do
         let encoded ← encodeEncodedClientHelloInner sampleInnerCompressed 4
         reconstructClientHelloInner outerWithFd00 encoded) = none) ∧
+      ((expandInnerExtensions outerWithDup.extensions sampleInnerCompressed.extensions).isSome =
+        true) ∧
       ((do
         let encoded ← encodeEncodedClientHelloInner sampleInnerCompressed 4
         reconstructClientHelloInner outerWithDup encoded) = none) ∧
@@ -999,9 +1022,11 @@ private theorem isPPTOn_testDHKEMApprox_encaps :
 
 /-- Positive non-vacuity witness for `ech_grease_dhkem_adv_le` over `ZMod 7`: uses `pk`-dependent
 `testEchInfoOf` and the fair-coin approximate scalar sampler `sampleUnitZMod 7 6` with explicit
-statistical-distance error `4 * δ = 3/8 < 1`, and discharges `isPPTOn_echGreaseEncRed`,
-`isOraclePPTOn_echGreaseKdfRed_fixedInstance`, and `isPPTOn_echGreaseAeadRed_choose_fixedInstance`
-on `dhkemApproxKEM testDHKEM (sampleUnitZMod 7 6)`. -/
+statistical-distance error `4 * δ = 3/8 < 1` (instantiating the advantage inequality on
+`testSuite.toWordAEAD`), and discharges `isPPTOn_echGreaseEncRed`,
+`isOraclePPTOn_echGreaseKdfRed_fixedInstance` (with a local `xorAEAD` for the `IsOraclePPTOn`
+conjunct), and `isPPTOn_echGreaseAeadRed_choose_fixedInstance` on
+`dhkemApproxKEM testDHKEM (sampleUnitZMod 7 6)`. -/
 theorem witness_ech_grease_dhkem_nonvacuous :
     let E := testDHKEM.toWordKEM
     let EApprox := dhkemApproxKEM testDHKEM (sampleUnitZMod 7 6)
@@ -1081,11 +1106,13 @@ exact `testDHKEM.toWordKEM.keyGen` assigns mass `1/6` to every generated key pai
 not a dyadic rational `k / 2 ^ m`, explaining why exact uniform `(ZMod 7)ˣ` has no fair-coin
 realization and requires `CloseTo` approximate-sampler transfer (`sampleUnitZMod`). -/
 theorem witness_dhkem_zmod7_nonDyadic :
-    ProbComp.eval testDHKEM.toWordKEM.keyGen
-        (bytesToBitsBE (testDHKEM.pkOfSk skRUnit), encScalarZMod 7 skRUnit) = (6 : ℝ≥0∞)⁻¹ ∧
+    (∀ sk : (ZMod 7)ˣ,
+      ProbComp.eval testDHKEM.toWordKEM.keyGen
+        (bytesToBitsBE (testDHKEM.pkOfSk sk), encScalarZMod 7 sk) = (6 : ℝ≥0∞)⁻¹) ∧
       ∀ k m : ℕ, ((6 : ℝ)⁻¹) ≠ (k : ℝ) / 2 ^ m := by
   refine ⟨?_, ?_⟩
-  · have hinj : Function.Injective
+  · intro sk
+    have hinj : Function.Injective
         (fun sk : (ZMod 7)ˣ => (bytesToBitsBE (testDHKEM.pkOfSk sk), encScalarZMod 7 sk)) := by
       intro a b h
       have h2 := congrArg (decScalarZMod 7 ∘ Prod.snd) h
@@ -1097,7 +1124,7 @@ theorem witness_dhkem_zmod7_nonDyadic :
     rw [show (fun a => PMF.pure (bytesToBitsBE (testDHKEM.pkOfSk a), encScalarZMod 7 a)) =
         PMF.pure ∘ (fun a => (bytesToBitsBE (testDHKEM.pkOfSk a), encScalarZMod 7 a)) from rfl,
       PMF.bind_pure_comp, PMF.map_apply]
-    rw [tsum_eq_single skRUnit]
+    rw [tsum_eq_single sk]
     · simp [PMF.uniformOfFintype_apply, hcard]
     · intro b hb
       split_ifs with heq

@@ -21,7 +21,7 @@ import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Probability.PMF.UniformSubset
 
 /-!
-# Sampling units modulo a product of two primes
+# Sampling units modulo a prime or product of two primes
 
 Paillier and Goldwasser–Micali encryption over a modulus `N = p * q` draw their randomness with
 `ProbComp.sampleModNat (n + |N|) N` and use it as a unit modulo `N`, while the security proofs
