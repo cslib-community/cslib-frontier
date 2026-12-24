@@ -51,6 +51,9 @@ with `AugFamily.inputMembers` under `AugFamily.ValidBounds`.
 * `Cslib.WordRAM.RegisterTrace.Compiler.AugFamily.ValidBounds`,
   `Cslib.WordRAM.RegisterTrace.Compiler.AugFamily.inputMembersBounded`: the parameters for which
   `AugFamily.inputMembers` is short, and the input-member query without its fallback.
+* `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.AugNodeFamOk`,
+  `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.AllNodesFamOk`: the family conditions on a
+  node, and on every node of a DAG, under a size cache and an output cap.
 
 ## Main results
 
@@ -410,6 +413,22 @@ theorem augFamily_inputMembersBounded_polyTime {fam : γ → AugFamily} {n m w :
     repeat' (first | apply ite_decide | apply decide_or | apply binary_lt' | polytime)
 
 end Families
+
+/-! ### Family conditions of the nodes -/
+
+/-- The family conditions on a node `x`: if `x` is a `.pi` or `.balanced` node on `n` inputs with
+`m` members, its family satisfies `AugFamily.ValidBounds fam n m`, and if `x` is a `.balanced`
+node with at least one member, its operator node `op` has at most `cap` outputs under the cache
+`K`. Other nodes satisfy them trivially. -/
+@[expose] def AugNodeFamOk (K : DagCache) (cap : ℕ) : DagNode WireExpr SubstExpr AugFamily → Prop
+  | .pi n m fam => fam.ValidBounds n m
+  | .balanced n op _ m fam => fam.ValidBounds n m ∧ (m = 0 ∨ K.outputCount op ≤ cap)
+  | _ => True
+
+/-- Every node of `D` satisfies `AugNodeFamOk K cap`. -/
+@[expose] def AllNodesFamOk (D : Dag WireExpr SubstExpr AugFamily) (K : DagCache) (cap : ℕ) :
+    Prop :=
+  ∀ x ∈ D.nodes, AugNodeFamOk K cap x
 
 end DagPolyTime
 
