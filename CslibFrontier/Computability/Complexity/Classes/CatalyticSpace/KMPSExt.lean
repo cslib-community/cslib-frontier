@@ -771,8 +771,8 @@ theorem kmpsExtMachine_mem_CSPACE {α Extra : Type} {enc : α ↪ List Bool}
       (fun t ht st hst => by
         obtain ⟨st', hst', _, hlen'⟩ := hRun t ht
         exact Option.some.inj (hst'.symm.trans hst) ▸ hlen')
-      (fun t ht => ⟨by linarith [(hPos t ht).1], (hPos t ht).2⟩)
-      (by rw [hEnd]) (by rw [hEnd]) (by rw [hEnd])
+      (fun t ht => ⟨by linarith [(hPos t ht.le).1], (hPos t ht.le).2⟩)
+      (by rw [hEnd]) (by rw [hEnd])
   refine ⟨fun t i => (hclean t i).trans (hsSim (enc a).length), hcat, Ttm, hhalt, hrest, hout⟩
 
 /-- Compile any `KMPSExtReaches`-verified quadratic-envelope `CatalyticStepMachine`

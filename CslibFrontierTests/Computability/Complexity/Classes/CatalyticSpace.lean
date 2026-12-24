@@ -270,12 +270,10 @@ example :
       htm (enc := Function.Embedding.refl (List Bool)) (A := (∅ : Set (List Bool)))
         L c w τ hlen 2
         (fun _ _ _ _ => Nat.zero_le _)
-        (fun t _ => by
-          rcases t with _ | t
-          · exact ⟨by norm_num [CatalyticStepMachine.initCfg], Nat.cast_nonneg _⟩
-          · rw [Function.Embedding.refl_apply, hstep1 t]
-            exact ⟨by norm_num [CatalyticStepMachine.initCfg], Nat.cast_nonneg _⟩)
-        (by rw [Function.Embedding.refl_apply, hstep1 1])
+        (fun t ht => by
+          match t with
+          | 0 | 1 => exact ⟨(by decide : (-1 : ℤ) ≤ 0), Nat.cast_nonneg _⟩
+          | _ + 2 => omega)
         (by
           rw [Function.Embedding.refl_apply, hstep1 1]
           rfl)
