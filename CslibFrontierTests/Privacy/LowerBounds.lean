@@ -458,6 +458,23 @@ namespace CslibFrontierTests.Privacy.DiscrepancyLowerBound
 open Cslib Cslib.Privacy Cslib.Combinatorics.Discrepancy Cslib.MachineLearning.PACLearning
 open scoped ENNReal
 
+private lemma one_le_partialDiscrepancy_one_fin2 :
+    (1 : ℝ) ≤ partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) := by
+  rw [le_partialDiscrepancy_iff]
+  intro z hz
+  rw [mem_partialColorings] at hz
+  obtain ⟨j, hj⟩ := Finset.card_pos.mp
+    (show 0 < (Finset.univ.filter fun j : Fin 2 => z j ≠ 0).card by omega)
+  have hle :=
+    abs_sum_mul_le_colorDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) (fun k => (z k : ℝ)) j
+  have hsum : ∑ k : Fin 2, (1 : Matrix (Fin 2) (Fin 2) ℝ) j k * (z k : ℝ) = (z j : ℝ) := by
+    fin_cases j <;> simp [Matrix.one_apply]
+  rw [hsum] at hle
+  cases hz' : z j
+  · exact absurd hz' (Finset.mem_filter.mp hj).2
+  · simpa [hz'] using hle
+  · simpa [hz'] using hle
+
 /-- Concrete `PDisc` calculation: the `2 × 2` identity matrix has partial discrepancy `1`,
 strictly exceeding the Proposition 5.11(1) spectral lower bound `(1 / 10) √(2 / 2) · 1 = 1 / 10`. -/
 example : partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) = 1 := by
@@ -465,21 +482,7 @@ example : partialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) = 1 := by
   · rw [partialDiscrepancy_le_iff]
     refine ⟨fun _ => SignType.pos, mem_partialColorings.mpr (by decide), zero_le_one, fun i => ?_⟩
     fin_cases i <;> simp [Matrix.one_apply]
-  · rw [le_partialDiscrepancy_iff]
-    intro z hz
-    rw [mem_partialColorings] at hz
-    have hpos : 0 < (Finset.univ.filter fun j : Fin 2 => z j ≠ 0).card := by omega
-    obtain ⟨j, hj⟩ := Finset.card_pos.mp hpos
-    have hne : z j ≠ 0 := (Finset.mem_filter.mp hj).2
-    have hle :=
-      abs_sum_mul_le_colorDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) (fun k => (z k : ℝ)) j
-    have hsum : ∑ k : Fin 2, (1 : Matrix (Fin 2) (Fin 2) ℝ) j k * (z k : ℝ) = (z j : ℝ) := by
-      fin_cases j <;> simp [Matrix.one_apply]
-    rw [hsum] at hle
-    cases hz' : z j
-    · exact absurd hz' hne
-    · simpa [hz'] using hle
-    · simpa [hz'] using hle
+  · exact one_le_partialDiscrepancy_one_fin2
 
 /-- Concrete spectral bound witness (Proposition 5.11(1)): for `I₂`, the smallest singular value
 is `1`, so `singularValues_mul_sqrt_lt_partialDiscrepancy` gives `1 / 10 < PDisc(I₂)`. -/
@@ -597,22 +600,8 @@ example (M : (Fin 1 → Bool) → PMF ((Fin 1 → Bool) → ℝ))
       (blatantlyNonPrivate_of_all_normInnerProd_accuracy le_rfl hacc)
 
 /-- Concrete `hereditaryPartialDiscrepancy` client check: `HerPDisc(I₂) ≥ 1`. -/
-example : (1 : ℝ) ≤ hereditaryPartialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) := by
-  refine le_trans ?_ (partialDiscrepancy_le_hereditaryPartialDiscrepancy _)
-  rw [le_partialDiscrepancy_iff]
-  intro z hz
-  rw [mem_partialColorings] at hz
-  obtain ⟨j, hj⟩ := Finset.card_pos.mp (show 0 < (Finset.univ.filter fun j : Fin 2 => z j ≠ 0).card
-    by omega)
-  have hle :=
-    abs_sum_mul_le_colorDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) (fun k => (z k : ℝ)) j
-  have hsum : ∑ k : Fin 2, (1 : Matrix (Fin 2) (Fin 2) ℝ) j k * (z k : ℝ) = (z j : ℝ) := by
-    fin_cases j <;> simp [Matrix.one_apply]
-  rw [hsum] at hle
-  cases hz' : z j
-  · exact absurd hz' (Finset.mem_filter.mp hj).2
-  · simpa [hz'] using hle
-  · simpa [hz'] using hle
+example : (1 : ℝ) ≤ hereditaryPartialDiscrepancy (1 : Matrix (Fin 2) (Fin 2) ℝ) :=
+  one_le_partialDiscrepancy_one_fin2.trans (partialDiscrepancy_le_hereditaryPartialDiscrepancy _)
 
 /-- Concrete spectral DP lower-bound witness on an infinite query index type `Q = ℕ`:
 `singularValues_lower_bound_of_countingQueryVec` requires no `[Finite Q]`. -/

@@ -186,7 +186,9 @@ theorem partialDiscrepancy_le_matrixDiscrepancy (A : Matrix m n ℝ) :
       rw [mem_partialColorings]
       have hcard : (Finset.univ.filter fun j => z j ≠ 0).card = Fintype.card n := by
         have hfil : (Finset.univ.filter fun j => z j ≠ 0) = Finset.univ :=
-          Finset.filter_true_of_mem fun j _ => by dsimp only [z]; cases x j <;> decide
+          Finset.filter_true_of_mem fun j _ => by
+            dsimp only [z]
+            cases x j <;> decide
         rw [hfil, card_univ]
       rw [hcard]
       have := Fintype.card_pos (α := n)

@@ -19,7 +19,8 @@ register_result "vadhan2016-partial-discrepancy-spectral" where
   topic := "combinatorics"
   sources := [
     { paper := Vadhan2016,
-      theorem := "Section 5.1 Definition 5.4 and Proposition 5.11(1)",
+      theorem := "Section 5.1 Definition 5.4, all-subsets remark, HerPDisc eq. (5), and \
+        Proposition 5.11(1)",
       locator := "August 9, 2016 tutorial manuscript, §5.1, printed pp. 35, 38–39 \
         (PDF pp. 36, 39–40)" }
   ]
@@ -90,7 +91,7 @@ register_result "vadhan2016-discrepancy-lower-bounds" where
     (sum_sum_toOuterMeasure_apply_eq_le, not_blatantlyNonPrivate, \
     not_blatantlyNonPrivate_one_tenth) cover arbitrary finite alphabets X with 2 ≤ |X| (using the \
     sharper |X| - 1 pairing bound so (1, 1 / 10)-DP rules out blatant non-privacy at probability \
-    9 / 10 even at |X| = 2, where exp 1 / 2 + 0.1 > 1 is vacuous). Theorem 5.5 \
+    9 / 10 including |X| ∈ {2, 3}, where exp 1 / |X| + 0.1 > 1 is vacuous). Theorem 5.5 \
     (blatantlyNonPrivate_of_normInnerProd_accuracy, requiring 0 ≤ α to exclude vacuous empty Q \
     with α < 0) and Corollary 5.3 (blatantlyNonPrivate_of_all_normInnerProd_accuracy) use the \
     information-theoretic brute-force adversary reconstructByPartialDiscrepancy (computational \

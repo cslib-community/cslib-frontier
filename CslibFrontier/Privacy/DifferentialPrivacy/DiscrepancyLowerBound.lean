@@ -251,34 +251,17 @@ section PartialDiscrepancyReconstruction
 @[expose] def queryMatrix {Q X : Type*} (q : Q → X → Bool) : Matrix Q X ℝ :=
   Matrix.of fun j x => if q j x then 1 else 0
 
-private def boolDiffSign {ι : Type*} (x x' : ι → Bool) (i : ι) : SignType :=
-  match x i, x' i with
-  | true, false => SignType.pos
-  | false, true => SignType.neg
-  | _, _ => SignType.zero
-
-private theorem boolDiffSign_ne_zero_iff {ι : Type*} (x x' : ι → Bool) (i : ι) :
-    boolDiffSign x x' i ≠ 0 ↔ x i ≠ x' i := by
-  unfold boolDiffSign
-  cases x i <;> cases x' i <;> decide
-
-private theorem sum_queryMatrix_mul_boolDiffSign {Q ι : Type*} [Fintype ι]
+private theorem sum_queryMatrix_mul_diffPattern {Q ι : Type*} [Fintype ι]
     (q : Q → ι → Bool) (x x' : ι → Bool) (j : Q) :
-    ∑ i : ι, queryMatrix q j i * (boolDiffSign x x' i : ℝ) =
+    ∑ i : ι, queryMatrix q j i * (diffPattern x' x i : ℝ) =
       ((Finset.univ.filter fun i => q j i = true ∧ x i = true).card : ℝ) -
         ((Finset.univ.filter fun i => q j i = true ∧ x' i = true).card : ℝ) := by
-  have hsub (b : Bool) (c : Bool) (c' : Bool) :
-      (if b then (1 : ℝ) else 0) * ((match c, c' with
-        | true, false => SignType.pos
-        | false, true => SignType.neg
-        | _, _ => SignType.zero : SignType) : ℝ) =
-      (if b = true ∧ c = true then (1 : ℝ) else 0) -
-        (if b = true ∧ c' = true then (1 : ℝ) else 0) := by
-    cases b <;> cases c <;> cases c' <;> simp
-  calc ∑ i : ι, queryMatrix q j i * (boolDiffSign x x' i : ℝ)
+  calc ∑ i : ι, queryMatrix q j i * (diffPattern x' x i : ℝ)
       = ∑ i : ι, ((if q j i = true ∧ x i = true then (1 : ℝ) else 0) -
           (if q j i = true ∧ x' i = true then (1 : ℝ) else 0)) :=
-        Finset.sum_congr rfl fun i _ => hsub (q j i) (x i) (x' i)
+        Finset.sum_congr rfl fun i _ => by
+          unfold queryMatrix diffPattern
+          cases hq : q j i <;> cases x i <;> cases x' i <;> simp [hq]
     _ = (∑ i : ι, if q j i = true ∧ x i = true then (1 : ℝ) else 0) -
           ∑ i : ι, if q j i = true ∧ x' i = true then (1 : ℝ) else 0 :=
         Finset.sum_sub_distrib _ _
@@ -300,27 +283,20 @@ theorem hammingDist_le_div_ten_of_normInnerProd_within {Q ι : Type*} [Fintype Q
   have hlt_nat : Fintype.card ι < 10 * hammingDist x x' := by
     have : (Fintype.card ι : ℝ) < 10 * (hammingDist x x' : ℝ) := by linarith
     exact_mod_cast this
-  have hz : boolDiffSign x x' ∈ partialColorings ι := by
-    rw [mem_partialColorings]
-    have hcard : (Finset.univ.filter fun i : ι => boolDiffSign x x' i ≠ 0).card =
-        hammingDist x x' := by
-      unfold hammingDist
-      congr 1
-      ext i
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, boolDiffSign_ne_zero_iff]
-    rwa [hcard]
-  have hcol : colorDiscrepancy (queryMatrix q) (fun i => (boolDiffSign x x' i : ℝ)) ≤
+  have hz : diffPattern x' x ∈ partialColorings ι := by
+    rw [mem_partialColorings, card_ne_zero_diffPattern, hammingDist_comm]
+    exact hlt_nat
+  have hcol : colorDiscrepancy (queryMatrix q) (fun i => (diffPattern x' x i : ℝ)) ≤
       2 * α * Fintype.card ι := by
     rw [colorDiscrepancy_le_iff]
     refine ⟨by positivity, fun j => ?_⟩
-    rw [sum_queryMatrix_mul_boolDiffSign]
+    rw [sum_queryMatrix_mul_diffPattern]
     have hdiff : ((Finset.univ.filter fun i => q j i = true ∧ x i = true).card : ℝ) -
         ((Finset.univ.filter fun i => q j i = true ∧ x' i = true).card : ℝ) =
         (normInnerProd q x j - normInnerProd q x' j) * Fintype.card ι := by
       have hn : (Fintype.card ι : ℝ) ≠ 0 := by
         have hpos : 0 < hammingDist x x' := by omega
-        have hne : Nonempty ι :=
-          let ⟨i, _⟩ := Finset.card_pos.mp hpos; ⟨i⟩
+        have hne : Nonempty ι := ⟨(Finset.card_pos.mp hpos).choose⟩
         exact Nat.cast_ne_zero.mpr Fintype.card_ne_zero
       unfold normInnerProd
       field_simp [hn]
