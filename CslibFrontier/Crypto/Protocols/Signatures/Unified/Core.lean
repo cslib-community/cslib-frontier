@@ -73,8 +73,9 @@ witnesses, and finite-field non-vacuity checks live in
 
 * **RFC 9591 framing (`#18079`):** `RFC9591HashSuite` fixes a ciphersuite `context` and routes
   `H1`-`H5` through fixed-context concatenation `rfc9591Concat` (`context ++ dom.tagBytes ++
-  payload`, matching IRTF RFC 9591 Section 6.2 `FROST(ristretto255, SHA-512)`; Sections 6.1 and
-  6.3-6.5 use ciphersuite-specific `H1`-`H3` definitions). Separation holds for any fixed `context`
+  payload`, matching IRTF RFC 9591 Section 6.2 `FROST(ristretto255, SHA-512)`; in Sections 6.1 and
+  6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar reduction, and
+  Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`). Separation holds for any fixed `context`
   (`rfc9591Concat_injective`); cross-context
   separation is not claimed unless callers choose prefix-free context strings. `H3` and bit-level
   `bytesToBitsBE_rfc9591Concat_injective` are included as the framing surface for downstream
@@ -99,13 +100,14 @@ witnesses, and finite-field non-vacuity checks live in
 
 ## References
 
-* D. Connolly, C. Komlo, I. Goldberg, C. A. Wood, *The Flexible Round-Optimized Schnorr Threshold
-  (FROST) Protocol for Two-Round Schnorr Signatures*, IRTF RFC 9591, June 2024, Section 4.1
-  (`nonce_generate` via `H3`), Section 4.4 (`compute_binding_factors`), Section 4.6
-  (`compute_challenge`), Section 5 (Sections 5.1-5.4: Two-Round FROST Signing Protocol and
-  Identifiable Abort), and Section 6.2 (`FROST(ristretto255, SHA-512)` fixed-prefix
-  `H(contextString || tag || m)` for `H1`-`H5`; Sections 6.1 and 6.3-6.5 use ciphersuite-specific
-  `H1`-`H3` definitions; <https://www.rfc-editor.org/rfc/rfc9591.html>).
+* [D. Connolly, C. Komlo, I. Goldberg, C. A. Wood, *The Flexible Round-Optimized Schnorr Threshold
+  (FROST) Protocol for Two-Round Schnorr Signatures*][ConnollyKomloGoldbergWood2024], IRTF
+  RFC 9591, June 2024, Section 4.1 (`nonce_generate` via `H3`), Section 4.4
+  (`compute_binding_factors`), Section 4.6 (`compute_challenge`), Section 5 (Sections 5.1-5.4:
+  Two-Round FROST Signing Protocol and Identifiable Abort), and Section 6.2
+  (`FROST(ristretto255, SHA-512)` fixed-prefix `H(contextString || tag || m)` for `H1`-`H5`; in
+  Sections 6.1 and 6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar
+  reduction, and Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`).
 * C. Komlo, I. Goldberg, *FROST: Flexible Round-Optimized Schnorr Threshold Signatures*, SAC 2020
   (locator not verified).
 * J. Nick, T. Ruffing, Y. Seurin, *MuSig2: Simple Two-Round Schnorr Multi-Signatures*, CRYPTO 2021,
@@ -207,8 +209,9 @@ theorem RFC9591HashDomain.tagBytes_append_injective {d₁ d₂ : RFC9591HashDoma
        omega)
 
 /-- Fixed-context IRTF RFC 9591 Section 6.2 (`FROST(ristretto255, SHA-512)`) domain-separated
-concatenation `context ++ dom.tagBytes ++ payload` (`contextString || tag || m`; Sections 6.1 and
-6.3-6.5 use ciphersuite-specific `H1`-`H3` definitions). -/
+concatenation `context ++ dom.tagBytes ++ payload` (`contextString || tag || m`; in Sections 6.1
+and 6.3 only `H2` alters its hash input while `H1` and `H3` differ only in scalar reduction, and
+Sections 6.4-6.5 use `hash_to_field` for `H1`-`H3`). -/
 @[expose] def rfc9591Concat (context : List Byte) (dom : RFC9591HashDomain) (payload : List Byte) :
     List Byte :=
   context ++ (dom.tagBytes ++ payload)
