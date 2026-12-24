@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Quantum.DyadicCode.Relabel
 public import CslibFrontier.Computability.Circuit.Quantum.GaussianStatePrep
 public import CslibFrontier.Crypto.Computational.Lattice.RegevQuantumStep
 
@@ -36,8 +37,8 @@ input register expected by `Cslib.Crypto.exists_regevQuantumStepPrimalCodes_of_p
    big-endian offset-binary encoding `Cslib.Quantum.dyadicInt t` on `[-2^(t-1), 2^(t-1))` to the
    LSB-first two's-complement layout `Cslib.Quantum.encodeVecModPow2` modulo `2 ^ t`, preserving
    squared centered representatives `(valMinAbs)²` and Gaussian weights identically.
-   `Cslib.Quantum.DyadicGateCode.relabel` and `Cslib.Quantum.remapDyadicGates` apply arbitrary
-   wire remappings to `DyadicGateCode` programs.
+   Wire remapping uses `Cslib.Quantum.DyadicGateCode.relabel`
+   (`CslibFrontier/Computability/Circuit/Quantum/DyadicCode/Relabel.lean`).
 2. **Exact tensor-product factorization:** `Cslib.Quantum.productGaussianInputState_eq_tensor`
    shows that `Cslib.Crypto.productGaussianInputState` factors identically as the `2n`-fold tensor
    product of `Cslib.Quantum.truncatedGaussianState` under the wire-reversal and MSB-flip map.
@@ -54,8 +55,6 @@ reductions (tracked in `#1213`).
 
 ## Main definitions
 
-* `Cslib.Quantum.DyadicGateCode.relabel`, `Cslib.Quantum.remapDyadicGates`: wire remapping on
-  `DyadicGateCode` lists.
 * `Cslib.Quantum.dyadicBitEquivZMod`: bijection between big-endian offset-binary `BitString t`
   and `ZMod (2 ^ t)` obtained by flipping the MSB.
 * `Cslib.Quantum.productGaussianPrepCodes`: shared-ancilla `2n`-fold state-preparation circuit.
@@ -64,8 +63,6 @@ reductions (tracked in `#1213`).
 
 ## Main results
 
-* `Cslib.Quantum.Circuit.ofDyadicCodes_remapDyadicGates`: decoding a wire-remapped dyadic circuit
-  maps the decoded circuit along the register embedding.
 * `Cslib.Quantum.productGaussianInputState_eq_tensor`: exact tensor-product factorization of
   `productGaussianInputState`.
 * `Cslib.Quantum.norm_productGaussianPrep_sub_le`: `L²` preparation error bound via shared-ancilla
@@ -85,188 +82,7 @@ namespace Cslib.Quantum
 open _root_.Matrix Finset Turing.MultiTapeTM
 open Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.ForMathlib.ZMod ProbabilityTheory
 
-/-! ### 1. Wire remapping for `DyadicGateCode` -/
-
-/-- Relabel every target and control wire index of a `DyadicGateCode` by `ρ`. -/
-@[expose] def DyadicGateCode.relabel (ρ : ℕ → ℕ) : DyadicGateCode → DyadicGateCode
-  | .base c => .base (c.relabel ρ)
-  | .rotZ t num logDen => .rotZ (ρ t) num logDen
-  | .rotY t num logDen => .rotY (ρ t) num logDen
-  | .ctrlPhase c t num logDen => .ctrlPhase (ρ c) (ρ t) num logDen
-
-@[simp] theorem DyadicGateCode.relabel_id (g : DyadicGateCode) : g.relabel id = g := by
-  cases g <;> simp [DyadicGateCode.relabel]
-
-/-- Remap every qubit wire index in a list of dyadic gate codes by `ρ`. -/
-@[expose] def remapDyadicGates (ρ : ℕ → ℕ) (gs : List DyadicGateCode) : List DyadicGateCode :=
-  gs.map (DyadicGateCode.relabel ρ)
-
-@[simp] theorem length_remapDyadicGates (ρ : ℕ → ℕ) (gs : List DyadicGateCode) :
-    (remapDyadicGates ρ gs).length = gs.length :=
-  List.length_map _
-
-@[simp] theorem remapDyadicGates_append (ρ : ℕ → ℕ) (gs hs : List DyadicGateCode) :
-    remapDyadicGates ρ (gs ++ hs) = remapDyadicGates ρ gs ++ remapDyadicGates ρ hs :=
-  List.map_append
-
-/-- Decoding a well-formed relabelled `DyadicGateCode` maps its placed gate along the register
-embedding `e` with which `ρ` agrees on `Fin m`. -/
-theorem DyadicGateCode.toPlacedGate?_relabel {m N : ℕ} (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
-    (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {g : DyadicGateCode} (hg : g.WellFormed m) :
-    DyadicGateCode.toPlacedGate? N (g.relabel ρ) =
-      (DyadicGateCode.toPlacedGate? m g).map (PlacedGate.mapWires e) := by
-  cases g with
-  | base c => exact PhaseGateCode.toPlacedGate?_relabel e ρ hρ hg
-  | rotZ t num logDen =>
-    have ht : t < m := hg
-    have hpt : ρ t = (e ⟨t, ht⟩ : ℕ) := hρ ⟨t, ht⟩
-    have ht' : ρ t < N := hpt ▸ (e ⟨t, ht⟩).isLt
-    simp only [relabel, toPlacedGate?, ht, ht', ↓reduceDIte, Option.map_some, Option.some.injEq,
-      PlacedGate.mapWires, PlacedGate.mk.injEq, heq_eq_eq, true_and]
-    exact Function.Embedding.ext fun _ => Fin.ext hpt
-  | rotY t num logDen =>
-    have ht : t < m := hg
-    have hpt : ρ t = (e ⟨t, ht⟩ : ℕ) := hρ ⟨t, ht⟩
-    have ht' : ρ t < N := hpt ▸ (e ⟨t, ht⟩).isLt
-    simp only [relabel, toPlacedGate?, ht, ht', ↓reduceDIte, Option.map_some, Option.some.injEq,
-      PlacedGate.mapWires, PlacedGate.mk.injEq, heq_eq_eq, true_and]
-    exact Function.Embedding.ext fun _ => Fin.ext hpt
-  | ctrlPhase c t num logDen =>
-    obtain ⟨hc, ht, hne⟩ := hg
-    have hpc : ρ c = (e ⟨c, hc⟩ : ℕ) := hρ ⟨c, hc⟩
-    have hpt : ρ t = (e ⟨t, ht⟩ : ℕ) := hρ ⟨t, ht⟩
-    have hne' : ρ c ≠ ρ t := fun h => hne (by
-      have hinj := e.injective (Fin.ext (hpc.symm.trans (h.trans hpt)))
-      simpa using congrArg Fin.val hinj)
-    have h' : ρ c < N ∧ ρ t < N ∧ ρ c ≠ ρ t :=
-      ⟨hpc ▸ (e ⟨c, hc⟩).isLt, hpt ▸ (e ⟨t, ht⟩).isLt, hne'⟩
-    simp only [relabel, toPlacedGate?, dite_eq_left (⟨hc, ht, hne⟩ : c < m ∧ t < m ∧ c ≠ t),
-      dite_eq_left h', Option.map_some, Option.some.injEq, PlacedGate.mapWires, PlacedGate.mk.injEq,
-      heq_eq_eq, true_and]
-    exact Function.Embedding.ext fun i => by
-      fin_cases i <;> exact Fin.ext (by first | exact hpc | exact hpt)
-
-/-- Remapping a well-formed dyadic gate code by `ρ` agreeing with an embedding `Fin m ↪ Fin N`
-stays well formed on `N` qubits. -/
-theorem DyadicGateCode.WellFormed.relabel {m N : ℕ} (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
-    (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {g : DyadicGateCode} (hg : g.WellFormed m) :
-    (g.relabel ρ).WellFormed N := by
-  rw [← DyadicGateCode.isSome_toPlacedGate?_iff, DyadicGateCode.toPlacedGate?_relabel e ρ hρ hg,
-    Option.isSome_map]
-  exact DyadicGateCode.isSome_toPlacedGate?_iff.mpr hg
-
-/-- Decoding a well-formed `remapDyadicGates ρ gs` circuit maps the decoded circuit along `e`. -/
-theorem Circuit.ofDyadicCodes_remapDyadicGates {m N : ℕ} (e : Fin m ↪ Fin N) (ρ : ℕ → ℕ)
-    (hρ : ∀ i : Fin m, ρ i = (e i : ℕ)) {gs : List DyadicGateCode}
-    (hgs : ∀ g ∈ gs, g.WellFormed m) :
-    Circuit.ofDyadicCodes N (remapDyadicGates ρ gs) =
-      (Circuit.ofDyadicCodes m gs).mapWires e := by
-  simp only [Circuit.ofDyadicCodes, remapDyadicGates, Circuit.mapWires, List.filterMap_map,
-    List.map_filterMap]
-  exact List.filterMap_congr rfl fun g hg => DyadicGateCode.toPlacedGate?_relabel e ρ hρ (hgs g hg)
-
-private theorem computableInPolyTime_relabel_base {γ : Type} {enc : γ ↪ List Bool}
-    {ρ : γ → ℕ → ℕ}
-    (hρ : ComputableInPolyTime (fun p : γ × ℕ => ρ p.1 p.2) (encProd enc encUnary) encUnary) :
-    ComputableInPolyTime
-      (fun p : γ × PhaseGateCode => DyadicGateCode.base (p.2.relabel (ρ p.1)))
-      (encProd enc encPhaseGateCode) encDyadicGateCode := by
-  have hproj : ComputableInPolyTime (fun p : (γ × PhaseGateCode) × ℕ => (p.1.1, p.2))
-      (encProd (encProd enc encPhaseGateCode) encUnary) (encProd enc encUnary) := by
-    polytime
-  have hctrls : ComputableInPolyTime
-      (fun p : γ × PhaseGateCode => p.2.gate.controls.map (ρ p.1))
-      (encProd enc encPhaseGateCode) (encList encUnary) :=
-    ComputableInPolyTime.mapWithInput (by fun_prop) (hρ.comp hproj)
-  have hp : ComputableInPolyTime (fun p : γ × PhaseGateCode => (p.1, p.2.gate.target))
-      (encProd enc encPhaseGateCode) (encProd enc encUnary) := by
-    polytime
-  have htgt := hρ.comp hp
-  have hrel : ComputableInPolyTime (fun p : γ × PhaseGateCode => p.2.relabel (ρ p.1))
-      (encProd enc encPhaseGateCode) encPhaseGateCode := by
-    change ComputableInPolyTime
-      (fun p : γ × PhaseGateCode =>
-        (⟨p.2.isPhase, ⟨p.2.gate.isHadamard, ρ p.1 p.2.gate.target,
-          p.2.gate.controls.map (ρ p.1)⟩⟩ : PhaseGateCode))
-      (encProd enc encPhaseGateCode) encPhaseGateCode
-    fun_prop
-  fun_prop
-
-private theorem computableInPolyTime_relabel_rot {γ : Type} {enc : γ ↪ List Bool}
-    {ρ : γ → ℕ → ℕ}
-    (hρ : ComputableInPolyTime (fun p : γ × ℕ => ρ p.1 p.2) (encProd enc encUnary) encUnary)
-    (rot : ℕ → ℤ → ℕ → DyadicGateCode)
-    (hrot : ComputableInPolyTime (fun p : ℕ × ℤ × ℕ => rot p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encIntBin encUnary)) encDyadicGateCode) :
-    ComputableInPolyTime
-      (fun p : γ × (ℕ × ℤ × ℕ) => rot (ρ p.1 p.2.1) p.2.2.1 p.2.2.2)
-      (encProd enc (encProd encUnary (encProd encIntBin encUnary))) encDyadicGateCode := by
-  have hp : ComputableInPolyTime (fun p : γ × (ℕ × ℤ × ℕ) => (p.1, p.2.1))
-      (encProd enc (encProd encUnary (encProd encIntBin encUnary))) (encProd enc encUnary) := by
-    polytime
-  have htgt := hρ.comp hp
-  have hargs : ComputableInPolyTime
-      (fun p : γ × (ℕ × ℤ × ℕ) => (ρ p.1 p.2.1, p.2.2.1, p.2.2.2))
-      (encProd enc (encProd encUnary (encProd encIntBin encUnary)))
-      (encProd encUnary (encProd encIntBin encUnary)) := by
-    fun_prop
-  exact hrot.comp hargs
-
-private theorem computableInPolyTime_relabel_ctrl {γ : Type} {enc : γ ↪ List Bool}
-    {ρ : γ → ℕ → ℕ}
-    (hρ : ComputableInPolyTime (fun p : γ × ℕ => ρ p.1 p.2) (encProd enc encUnary) encUnary) :
-    ComputableInPolyTime
-      (fun p : γ × (ℕ × ℕ × ℤ × ℕ) =>
-        DyadicGateCode.ctrlPhase (ρ p.1 p.2.1) (ρ p.1 p.2.2.1) p.2.2.2.1 p.2.2.2.2)
-      (encProd enc (encProd encUnary (encProd encUnary (encProd encIntBin encUnary))))
-      encDyadicGateCode := by
-  have hc := hρ.comp (show ComputableInPolyTime (fun p : γ × (ℕ × ℕ × ℤ × ℕ) => (p.1, p.2.1))
-    (encProd enc (encProd encUnary (encProd encUnary (encProd encIntBin encUnary))))
-    (encProd enc encUnary) by polytime)
-  have ht := hρ.comp (show ComputableInPolyTime (fun p : γ × (ℕ × ℕ × ℤ × ℕ) => (p.1, p.2.2.1))
-    (encProd enc (encProd encUnary (encProd encUnary (encProd encIntBin encUnary))))
-    (encProd enc encUnary) by polytime)
-  fun_prop
-
-private theorem computableInPolyTime_relabel_pair {γ : Type} {enc : γ ↪ List Bool}
-    {ρ : γ → ℕ → ℕ}
-    (hρ : ComputableInPolyTime (fun p : γ × ℕ => ρ p.1 p.2) (encProd enc encUnary) encUnary) :
-    ComputableInPolyTime (fun p : γ × DyadicGateCode => p.2.relabel (ρ p.1))
-      (encProd enc encDyadicGateCode) encDyadicGateCode := by
-  have hrotZ := computableInPolyTime_relabel_rot hρ DyadicGateCode.rotZ (by fun_prop)
-  have hrotY := computableInPolyTime_relabel_rot hρ DyadicGateCode.rotY (by fun_prop)
-  have helim := encDyadicGateCode_elim_polyTime
-    (computableInPolyTime_relabel_base hρ) hrotZ hrotY (computableInPolyTime_relabel_ctrl hρ)
-  refine helim.of_enc_eq fun ⟨x, g⟩ => congrArg encDyadicGateCode ?_
-  cases g <;> rfl
-
-/-- Relabelling a computed `DyadicGateCode` by a computed unary wire map runs in polynomial time. -/
-@[fun_prop]
-theorem DyadicGateCode.computableInPolyTime_relabel {γ : Type} {enc : γ ↪ List Bool}
-    {ρ : γ → ℕ → ℕ} {g : γ → DyadicGateCode}
-    (hρ : ComputableInPolyTime (fun p : γ × ℕ => ρ p.1 p.2) (encProd enc encUnary) encUnary)
-    (hg : ComputableInPolyTime g enc encDyadicGateCode) :
-    ComputableInPolyTime (fun x => (g x).relabel (ρ x)) enc encDyadicGateCode :=
-  (computableInPolyTime_relabel_pair hρ).comp (ComputableInPolyTime.id'.prod hg)
-
-/-- Wire-remapping a computed list of `DyadicGateCode` gates runs in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_remapDyadicGates {γ : Type} {enc : γ ↪ List Bool}
-    {ρ : γ → ℕ → ℕ} {gs : γ → List DyadicGateCode}
-    (hρ : ComputableInPolyTime (fun p : γ × ℕ => ρ p.1 p.2) (encProd enc encUnary) encUnary)
-    (hgs : ComputableInPolyTime gs enc (encList encDyadicGateCode)) :
-    ComputableInPolyTime (fun x => remapDyadicGates (ρ x) (gs x))
-      enc (encList encDyadicGateCode) := by
-  have hproj : ComputableInPolyTime (fun p : (γ × DyadicGateCode) × ℕ => (p.1.1, p.2))
-      (encProd (encProd enc encDyadicGateCode) encUnary) (encProd enc encUnary) := by
-    polytime
-  have hρ' : ComputableInPolyTime (fun p : (γ × DyadicGateCode) × ℕ => ρ p.1.1 p.2)
-      (encProd (encProd enc encDyadicGateCode) encUnary) encUnary :=
-    hρ.comp hproj
-  exact ComputableInPolyTime.mapWithInput hgs
-    (DyadicGateCode.computableInPolyTime_relabel hρ' (by fun_prop))
-
-/-! ### 2. Big-endian offset-binary to LSB-first two's-complement bijection -/
+/-! ### 1. Big-endian offset-binary to LSB-first two's-complement bijection -/
 
 /-- Flip the most significant bit (index `0`, when `t ≥ 1`) of a `t`-bit string `x`. -/
 @[expose] def flipMSB (t : ℕ) (x : BitString t) : BitString t :=
@@ -379,7 +195,7 @@ private theorem testBit_bitsEquivZMod {t : ℕ} (y : BitString t) {j : ℕ} (hj 
 /-- Bitwise layout of `encodeVecModPow2 (fun i => dyadicBitEquivZMod t (X i))` on `q < n * t`:
 block `i = q / t` stores `flipMSB t (X i)` in LSB-first order (bit `q % t` equals
 `flipMSB t (X i) (t - 1 - q % t)`). -/
-theorem getD_encodeVecModPow2_dyadicBitEquivZMod {n t : ℕ} (X : Fin n → BitString t)
+private theorem getD_encodeVecModPow2_dyadicBitEquivZMod {n t : ℕ} (X : Fin n → BitString t)
     {q : ℕ} (hq : q < n * t) :
     (encodeVecModPow2 (fun i => dyadicBitEquivZMod t (X i))).getD q false =
       flipMSB t (X ⟨q / t, Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm] at hq)⟩)
@@ -399,7 +215,7 @@ theorem getD_encodeVecModPow2_dyadicBitEquivZMod {n t : ℕ} (X : Fin n → BitS
   congr 2
   exact Fin.ext (by simp [Fin.coe_divNat])
 
-/-! ### 3. Exact tensor-product factorization of `productGaussianInputState` -/
+/-! ### 2. Exact tensor-product factorization of `productGaussianInputState` -/
 
 private noncomputable def gauss1DAmp (sSq : ℝ) (t : ℕ) (x : BitString t) : ℝ :=
   Real.sqrt (Real.exp (-Real.pi * (dyadicInt t x : ℝ) ^ 2 / sSq) / gaussianRootMass sSq t)
@@ -424,15 +240,6 @@ private theorem sum_gauss1DAmp_sq {t : ℕ} (ht : 1 ≤ t) (sSq : ℝ) :
   rw [Real.sq_sqrt (Finset.sum_nonneg fun _ _ => sq_nonneg _), one_pow] at hsq
   simpa only [Complex.norm_real, Real.norm_eq_abs, sq_abs, gauss1DAmp] using hsq
 
-private theorem gaussianRootMass_pos' {t : ℕ} (ht : 1 ≤ t) (sSq : ℝ) :
-    0 < gaussianRootMass sSq t := by
-  by_contra hle
-  push Not at hle
-  have h0 : ∀ x : BitString t, gauss1DAmp sSq t x = 0 := fun x =>
-    Real.sqrt_eq_zero_of_nonpos (div_nonpos_of_nonneg_of_nonpos (Real.exp_pos _).le hle)
-  have h1 := sum_gauss1DAmp_sq ht sSq
-  simp [h0] at h1
-
 private theorem gauss1DAmp_half_sq (s : ℝ) (t : ℕ) (x : BitString t) :
     gauss1DAmp (s ^ 2 / 2) t x =
       Real.exp (-Real.pi * (dyadicInt t x : ℝ) ^ 2 / s ^ 2) /
@@ -450,7 +257,7 @@ private theorem gaussianWeight_toVecℤ {n : ℕ} (s : ℝ) (v : Fin n → ℤ) 
   rw [gaussianWeight, ← norm_sq_toVecℤ, Finset.mul_sum, Finset.sum_div, Real.exp_sum]
 
 /-- MSB-flipped LSB-first partial bit string on `W` qubits holding `m` blocks from `P`. -/
-@[expose] def prodMSBFlippedBits {t : ℕ} (W m : ℕ) (P : Fin m → BitString t) : BitString W :=
+private def prodMSBFlippedBits {t : ℕ} (W m : ℕ) (P : Fin m → BitString t) : BitString W :=
   fun q =>
     if hq : 0 < t ∧ q.val / t < m then
       flipMSB t (P ⟨q.val / t, hq.2⟩) ⟨t - 1 - q.val % t, by
@@ -458,14 +265,37 @@ private theorem gaussianWeight_toVecℤ {n : ℕ} (s : ℝ) (v : Fin n → ℤ) 
         omega⟩
     else false
 
+private theorem mul_add_le_mul {k m t : ℕ} (h : k < m) : k * t + t ≤ m * t :=
+  Nat.succ_mul k t ▸ Nat.mul_le_mul_right t h
+
+private theorem blockRev_div_mod {t j r : ℕ} (hr : r < t) :
+    (j * t + (t - 1 - r)) / t = j ∧ (j * t + (t - 1 - r)) % t = t - 1 - r := by
+  have hlt : t - 1 - r < t := by omega
+  exact ⟨by rw [Nat.add_comm, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt hlt, zero_add],
+    by rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hlt]⟩
+
+private theorem prodMSBFlippedBits_at {t W m : ℕ} (P : Fin m → BitString t)
+    (j : Fin m) (r : Fin t) (q : Fin W) (hq : q.val = j.val * t + (t - 1 - r.val)) :
+    prodMSBFlippedBits W m P q = flipMSB t (P j) r := by
+  obtain ⟨hd, hm⟩ := blockRev_div_mod (j := j.val) r.isLt
+  have hd' : q.val / t = j.val := hq ▸ hd
+  have hm' : q.val % t = t - 1 - r.val := hq ▸ hm
+  rw [prodMSBFlippedBits, dite_eq_left ⟨r.pos, by omega⟩]
+  exact congr (congrArg (fun k => flipMSB t (P k)) (Fin.ext hd')) (Fin.ext (by simp [hm']; omega))
+
 /-- Relating the `encodeVecModPow2` concatenation of `(dyadicBitEquivZMod t)` blocks to
 `prodMSBFlippedBits`. -/
-theorem inputState_encodeVecModPow2_dyadicBitEquivZMod {n t W : ℕ}
-    (ht : 1 ≤ t) (X : Fin (n + n) → BitString t) :
+private theorem inputState_encodeVecModPow2_dyadicBitEquivZMod {n t W : ℕ}
+    (X : Fin (n + n) → BitString t) :
     inputState W
       (encodeVecModPow2 (fun i : Fin n => dyadicBitEquivZMod t (X (Fin.castAdd n i))) ++
        encodeVecModPow2 (fun i : Fin n => dyadicBitEquivZMod t (X (Fin.natAdd n i)))) =
       prodMSBFlippedBits W (n + n) X := by
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · have hnil (v : Fin n → ZMod (2 ^ 0)) : encodeVecModPow2 v = [] :=
+      List.eq_nil_of_length_eq_zero (by simp)
+    funext q
+    simp [hnil, inputState, prodMSBFlippedBits]
   funext q
   have hlenc (v : Fin n → ZMod (2 ^ t)) : (encodeVecModPow2 v).length = n * t := by simp
   simp only [inputState, prodMSBFlippedBits, List.getD_eq_getElem?_getD]
@@ -498,29 +328,14 @@ theorem inputState_encodeVecModPow2_dyadicBitEquivZMod {n t W : ℕ}
     · rw [List.length_append, hlenc, hlenc, ← Nat.add_mul]
       omega
 
-private theorem prodMSBFlippedBits_inj {t W m : ℕ} (ht : 1 ≤ t) (hW : m * t ≤ W) :
+private theorem prodMSBFlippedBits_inj {t W m : ℕ} (hW : m * t ≤ W) :
     Function.Injective (prodMSBFlippedBits (t := t) W m) := by
   intro P₁ P₂ h
   funext k
-  apply flipMSB_injective t
-  funext j
-  let q : Fin W := ⟨k.val * t + (t - 1 - j.val), by
-    have hk : k.val + 1 ≤ m := k.isLt
-    have hkt : k.val * t + t ≤ m * t := by
-      calc k.val * t + t = (k.val + 1) * t := by ring
-        _ ≤ m * t := Nat.mul_le_mul_right t hk
-    omega⟩
-  have hdiv : q.val / t = k.val := by
-    dsimp only [q]
-    rw [Nat.add_comm, Nat.add_mul_div_right _ _ ht, Nat.div_eq_of_lt (by omega), zero_add]
-  have hmod : q.val % t = t - 1 - j.val := by
-    dsimp only [q]
-    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
-  have hq := congrFun h q
-  have hqlt : q.val / t < m := hdiv ▸ k.isLt
-  rw [prodMSBFlippedBits, dite_eq_left ⟨ht, hqlt⟩, prodMSBFlippedBits,
-    dite_eq_left ⟨ht, hqlt⟩] at hq
-  simpa only [hdiv, hmod, show t - 1 - (t - 1 - j.val) = j.val by omega, Fin.eta] using hq
+  refine flipMSB_injective t (funext fun j => ?_)
+  have hkt := mul_add_le_mul (t := t) k.isLt
+  let q : Fin W := ⟨k.val * t + (t - 1 - j.val), by omega⟩
+  simpa only [prodMSBFlippedBits_at _ k j q rfl] using congrFun h q
 
 private noncomputable def ampK (n t : ℕ) (T rZ : ℝ) (k : ℕ) (x : BitString t) : ℝ :=
   gauss1DAmp (if k < n then T ^ 2 / 2 else rZ ^ 2 / 2) t x
@@ -556,7 +371,7 @@ private theorem sum_norm_sq_partialAmp {n t : ℕ} (ht : 1 ≤ t) (T rZ : ℝ) (
 
 private theorem norm_partialProductState {n t W : ℕ} (ht : 1 ≤ t) (T rZ : ℝ) {m : ℕ}
     (hW : m * t ≤ W) : ‖partialProductState n t W T rZ m‖ = 1 := by
-  rw [partialProductState, norm_sum_smul_ket_of_injOn (prodMSBFlippedBits_inj ht hW).injOn,
+  rw [partialProductState, norm_sum_smul_ket_of_injOn (prodMSBFlippedBits_inj hW).injOn,
     sum_norm_sq_partialAmp ht T rZ m, Real.sqrt_one]
 
 private theorem partialProductState_zero (n t W : ℕ) (T rZ : ℝ) :
@@ -592,9 +407,10 @@ private theorem partialProductState_end {n t W : ℕ} (ht : 1 ≤ t) (hW : (n + 
   let ZU : ℝ := Real.sqrt (gaussianRootMass (T ^ 2 / 2) t)
   let ZZ : ℝ := Real.sqrt (gaussianRootMass (rZ ^ 2 / 2) t)
   let c : ℝ := ZU ^ n * ZZ ^ n
-  have hZU : 0 < ZU := Real.sqrt_pos.mpr (gaussianRootMass_pos' ht _)
-  have hZZ : 0 < ZZ := Real.sqrt_pos.mpr (gaussianRootMass_pos' ht _)
-  have hc : 0 < c := mul_pos (pow_pos hZU n) (pow_pos hZZ n)
+  have hZpos (sSq : ℝ) : 0 < Real.sqrt (gaussianRootMass sSq t) :=
+    Real.sqrt_pos.mpr
+      (Cslib.GaussianTreeAngles.exactGaussianIntervalMass_pos _ (neg_lt_self (by positivity)))
+  have hc : 0 < c := mul_pos (pow_pos (hZpos _) n) (pow_pos (hZpos _) n)
   let S : Qubits W :=
     ∑ p : (Fin n → ZMod (2 ^ t)) × (Fin n → ZMod (2 ^ t)),
       ((gaussianWeight T (toVecℤ fun i => (p.1 i).valMinAbs) *
@@ -611,33 +427,19 @@ private theorem partialProductState_end {n t W : ℕ} (ht : 1 ≤ t) (hW : (n + 
             (toVecℤ fun i => (dyadicBitEquivZMod t (X (Fin.natAdd n i))).valMinAbs)) /
           c := by
       rw [Fin.prod_univ_add]
-      have h1 : ∏ i : Fin n, ampK n t T rZ (Fin.castAdd n i).val (X (Fin.castAdd n i)) =
-          gaussianWeight T
-            (toVecℤ fun i => (dyadicBitEquivZMod t (X (Fin.castAdd n i))).valMinAbs) /
-            ZU ^ n := by
-        simp only [ampK, Fin.val_castAdd, Fin.isLt, ↓reduceIte, gauss1DAmp_half_sq,
-          Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
-        rw [gaussianWeight_toVecℤ]
-        congr 1
-        refine Finset.prod_congr rfl fun i _ => ?_
-        rw [valMinAbs_dyadicBitEquivZMod_sq ht]
-      have h2 : ∏ i : Fin n, ampK n t T rZ (Fin.natAdd n i).val (X (Fin.natAdd n i)) =
-          gaussianWeight rZ
-            (toVecℤ fun i => (dyadicBitEquivZMod t (X (Fin.natAdd n i))).valMinAbs) /
-            ZZ ^ n := by
-        simp only [ampK, Fin.val_natAdd, show ∀ i : Fin n, ¬ (n + i.val < n) by omega, ↓reduceIte,
-          gauss1DAmp_half_sq, Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ,
-          Fintype.card_fin]
-        rw [gaussianWeight_toVecℤ]
-        congr 1
-        refine Finset.prod_congr rfl fun i _ => ?_
-        rw [valMinAbs_dyadicBitEquivZMod_sq ht]
-      rw [h1, h2]
-      simp only [c]
+      have hblock (s : ℝ) (Y : Fin n → BitString t) :
+          ∏ i : Fin n, gauss1DAmp (s ^ 2 / 2) t (Y i) =
+            gaussianWeight s (toVecℤ fun i => (dyadicBitEquivZMod t (Y i)).valMinAbs) /
+              Real.sqrt (gaussianRootMass (s ^ 2 / 2) t) ^ n := by
+        simp only [gauss1DAmp_half_sq, Finset.prod_div_distrib, Finset.prod_const, Finset.card_univ,
+          Fintype.card_fin, gaussianWeight_toVecℤ, valMinAbs_dyadicBitEquivZMod_sq ht]
+      simp only [ampK, Fin.val_castAdd, Fin.isLt, ↓reduceIte, Fin.val_natAdd,
+        show ∀ i : Fin n, ¬ (n + i.val < n) by omega, hblock]
+      simp only [c, ZU, ZZ]
       ring
     rw [smul_smul, ← Complex.ofReal_mul, hprod, mul_div_cancel₀ _ hc.ne']
     simp only [prodSplitEquiv, Equiv.coe_fn_mk]
-    rw [inputState_encodeVecModPow2_dyadicBitEquivZMod ht X]
+    rw [inputState_encodeVecModPow2_dyadicBitEquivZMod X]
   have hnormS : ‖S‖ = c := by
     rw [hS, norm_smul, norm_partialProductState ht T rZ hW, mul_one, Complex.norm_real,
       Real.norm_of_nonneg hc.le]
@@ -669,7 +471,7 @@ theorem productGaussianInputState_eq_tensor {n t W : ℕ} (ht : 1 ≤ t) (hW : (
     push_cast
     refine Finset.prod_congr rfl fun k _ => ?_
     rw [truncatedGaussianState_ofLp_self, ampK]
-  rw [hprod, inputState_encodeVecModPow2_dyadicBitEquivZMod ht X]
+  rw [hprod, inputState_encodeVecModPow2_dyadicBitEquivZMod X]
 
 /-- At `t = 0`, `ZMod 1` is trivial and `productGaussianInputState n 0 W T rZ = |0⟩`. -/
 theorem productGaussianInputState_zero_depth (n W : ℕ) (T rZ : ℝ) :
@@ -704,7 +506,7 @@ theorem productGaussianInputState_zero_depth (n W : ℕ) (T rZ : ℝ) :
     norm_ket, mul_one, ← Complex.coe_smul, smul_smul, ← Complex.ofReal_mul,
     inv_mul_cancel₀ hpos.ne', Complex.ofReal_one, one_smul]
 
-/-! ### 4. Shared-ancilla product preparation circuit and telescoping bound -/
+/-! ### 3. Shared-ancilla product preparation circuit and telescoping bound -/
 
 /-- Wire map from a 1-D `w`-qubit circuit (`0 .. t - 1` data, `t .. w - 1` ancillas) to block
 `k` of a `(n + n) * t + (w - t)` register, reversing data wires `q ↦ k * t + (t - 1 - q)` and
@@ -714,47 +516,53 @@ sharing ancilla wires at `dataW + (q - t)`. -/
 
 /-- Shared-ancilla `2n`-fold discrete Gaussian state-preparation circuit from 1-D dyadic
 circuits `gatesU` (width `T² / 2`) and `gatesZ` (width `rZ² / 2`). For `t ≥ 1`, block
-`k < n + n` runs the 1-D circuit plus an MSB `NOT` gate remapped via `blockWireMap`, reusing
+`k < n + n` runs the 1-D circuit plus an MSB `NOT` gate relabelled via `blockWireMap`, reusing
 the single shared ancilla block `(n + n) * t ..`; for `t = 0`, returns `[]`. -/
 @[expose] def productGaussianPrepCodes (n t : ℕ) (gatesU gatesZ : List DyadicGateCode) :
     List DyadicGateCode :=
   if t = 0 then []
   else
     (List.range (n + n)).flatMap fun k =>
-      remapDyadicGates (blockWireMap t ((n + n) * t) k)
-        ((if k < n then gatesU else gatesZ) ++ [.base ⟨false, ⟨false, 0, []⟩⟩])
+      ((if k < n then gatesU else gatesZ) ++ [DyadicGateCode.base ⟨false, ⟨false, 0, []⟩⟩]).map
+        (DyadicGateCode.relabel (blockWireMap t ((n + n) * t) k))
 
-private def blockWireEmb (n : ℕ) {t w W : ℕ} (_ht : 1 ≤ t) (hw : t ≤ w)
-    (hW : (n + n) * t + (w - t) ≤ W) {k : ℕ} (hk : k < n + n) : Fin w ↪ Fin W where
+private def blockWireEmb (n : ℕ) {t w W : ℕ} (hW : (n + n) * t + (w - t) ≤ W)
+    {k : ℕ} (hk : k < n + n) : Fin w ↪ Fin W where
   toFun q := ⟨blockWireMap t ((n + n) * t) k q.val, by
+    have hkt := mul_add_le_mul (t := t) hk
     dsimp only [blockWireMap]
-    split_ifs with hq
-    · have hkt : k * t + t ≤ (n + n) * t := by
-        calc k * t + t = (k + 1) * t := by ring
-          _ ≤ (n + n) * t := Nat.mul_le_mul_right t hk
-      omega
-    · omega⟩
+    split_ifs <;> omega⟩
   inj' q₁ q₂ h := by
     have hval := congrArg Fin.val h
+    have hkt := mul_add_le_mul (t := t) hk
     dsimp only [blockWireMap] at hval
-    have hkt : k * t + t ≤ (n + n) * t := by
-      calc k * t + t = (k + 1) * t := by ring
-        _ ≤ (n + n) * t := Nat.mul_le_mul_right t hk
-    split_ifs at hval with h₁ h₂ <;> exact Fin.ext (by omega)
+    split_ifs at hval <;> exact Fin.ext (by omega)
 
-private theorem blockWireEmb_val (n : ℕ) {t w W : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
-    (hW : (n + n) * t + (w - t) ≤ W) {k : ℕ} (hk : k < n + n) (i : Fin w) :
-    (blockWireEmb n ht hw hW hk i : ℕ) = blockWireMap t ((n + n) * t) k i.val :=
-  rfl
+private theorem blockWireMap_div {t dataW k q : ℕ} :
+    (q < t → blockWireMap t dataW k q / t = k) ∧
+      (t ≤ q → dataW / t ≤ blockWireMap t dataW k q / t) :=
+  ⟨fun hq => by
+      rw [blockWireMap, ite_eq_left hq]
+      exact (blockRev_div_mod hq).1,
+    fun hq => by
+      rw [blockWireMap, ite_eq_right (not_lt.mpr hq)]
+      exact Nat.div_le_div_right (Nat.le_add_right _ _)⟩
 
-private theorem wellFormed_not0Code {w : ℕ} (hw : 1 ≤ w) :
-    DyadicGateCode.WellFormed w (.base ⟨false, ⟨false, 0, []⟩⟩) :=
-  ⟨by simp, List.nodup_singleton 0, by simp; omega⟩
+private theorem blockWireEmb_not_lt {n t w W k : ℕ} (ht : 0 < t)
+    (hW : (n + n) * t + (w - t) ≤ W) (hk : k < n + n) (i : Fin w) :
+    ¬ (blockWireEmb n hW hk i : ℕ) / t < k := by
+  change ¬ blockWireMap t ((n + n) * t) k i.val / t < k
+  by_cases hi : i.val < t
+  · rw [blockWireMap_div.1 hi]
+    exact lt_irrefl k
+  · have hd := (Nat.mul_div_cancel (n + n) ht).symm.trans_le
+      (blockWireMap_div (dataW := (n + n) * t) (k := k).2 (not_lt.mp hi))
+    omega
 
 /-- Every gate in `productGaussianPrepCodes n t gatesU gatesZ` is well formed on any register of
 width `W ≥ (n + n) * t + (w - t)` (and on any width `W` when `t = 0`), provided `gatesU` and
-`gatesZ` are well formed on `w` with `t ≤ w`. -/
-theorem wellFormed_productGaussianPrepCodes {n t w W : ℕ} (hw : t ≤ w)
+`gatesZ` are well formed on `w`. -/
+theorem wellFormed_productGaussianPrepCodes {n t w W : ℕ}
     (hW : (n + n) * t + (w - t) ≤ W) {gatesU gatesZ : List DyadicGateCode}
     (hgatesU : ∀ g ∈ gatesU, g.WellFormed w) (hgatesZ : ∀ g ∈ gatesZ, g.WellFormed w) :
     ∀ g ∈ productGaussianPrepCodes n t gatesU gatesZ, g.WellFormed W := by
@@ -763,17 +571,17 @@ theorem wellFormed_productGaussianPrepCodes {n t w W : ℕ} (hw : t ≤ w)
   · simp [productGaussianPrepCodes] at hg
   · rw [productGaussianPrepCodes, ite_eq_right ht.ne'] at hg
     obtain ⟨k, hk, hmap⟩ := List.mem_flatMap.mp hg
-    rw [remapDyadicGates] at hmap
     obtain ⟨g₀, hg₀, rfl⟩ := List.mem_map.mp hmap
-    have hwf₀ : g₀.WellFormed w := by
-      rw [List.mem_append, List.mem_singleton] at hg₀
-      rcases hg₀ with h | rfl
-      · split_ifs at h with hkn
-        · exact hgatesU g₀ h
-        · exact hgatesZ g₀ h
-      · exact wellFormed_not0Code (le_trans ht hw)
-    exact hwf₀.relabel (blockWireEmb n ht hw hW (List.mem_range.mp hk))
-      (blockWireMap t ((n + n) * t) k) (fun _ => rfl)
+    have hk' := List.mem_range.mp hk
+    rcases List.mem_append.mp hg₀ with h | h
+    · have hwf₀ : g₀.WellFormed w := by
+        split_ifs at h <;> first | exact hgatesU g₀ h | exact hgatesZ g₀ h
+      exact hwf₀.relabel (blockWireEmb n hW hk') _ (fun _ => rfl)
+    · obtain rfl := List.mem_singleton.mp h
+      have hkt := mul_add_le_mul (t := t) hk'
+      refine ⟨by simp, List.nodup_singleton _, ?_⟩
+      simp only [List.map_nil, List.mem_singleton, forall_eq, blockWireMap, ht, ↓reduceIte]
+      omega
 
 /-- `productGaussianPrepCodes` is computable in polynomial time whenever its dimension, bit width,
 and 1-D circuit families are polynomial-time computable. -/
@@ -786,274 +594,114 @@ theorem computableInPolyTime_productGaussianPrepCodes {γ : Type} {enc : γ ↪ 
     ComputableInPolyTime (fun x => productGaussianPrepCodes (n x) (t x) (gatesU x) (gatesZ x))
       enc (encList encDyadicGateCode) := by
   have hmap : ComputableInPolyTime
-      (fun p : (γ × ℕ) × ℕ => blockWireMap (t p.1.1) ((n p.1.1 + n p.1.1) * t p.1.1) p.1.2 p.2)
-      (encProd (encProd enc encUnary) encUnary) encUnary := by
+      (fun p : ((γ × ℕ) × DyadicGateCode) × ℕ =>
+        blockWireMap (t p.1.1.1) ((n p.1.1.1 + n p.1.1.1) * t p.1.1.1) p.1.1.2 p.2)
+      (encProd (encProd (encProd enc encUnary) encDyadicGateCode) encUnary) encUnary := by
     polytime [blockWireMap]
   have hgs : ComputableInPolyTime
       (fun p : γ × ℕ =>
         (if p.2 < n p.1 then gatesU p.1 else gatesZ p.1) ++ [.base ⟨false, ⟨false, 0, []⟩⟩])
       (encProd enc encUnary) (encList encDyadicGateCode) := by
     polytime
-  have hstep := computableInPolyTime_remapDyadicGates
-    (ρ := fun p : γ × ℕ => blockWireMap (t p.1) ((n p.1 + n p.1) * t p.1) p.2) hmap hgs
+  have hstep : ComputableInPolyTime
+      (fun p : γ × ℕ =>
+        ((if p.2 < n p.1 then gatesU p.1 else gatesZ p.1) ++
+          [DyadicGateCode.base ⟨false, ⟨false, 0, []⟩⟩]).map
+          (DyadicGateCode.relabel (blockWireMap (t p.1) ((n p.1 + n p.1) * t p.1) p.2)))
+      (encProd enc encUnary) (encList encDyadicGateCode) :=
+    ComputableInPolyTime.mapWithInput hgs
+      (DyadicGateCode.computableInPolyTime_relabel hmap (by fun_prop))
   have hflat : ComputableInPolyTime
       (fun x => (List.range (n x + n x)).flatMap fun k =>
-        remapDyadicGates (blockWireMap (t x) ((n x + n x) * t x) k)
-          ((if k < n x then gatesU x else gatesZ x) ++ [.base ⟨false, ⟨false, 0, []⟩⟩]))
+        ((if k < n x then gatesU x else gatesZ x) ++
+          [DyadicGateCode.base ⟨false, ⟨false, 0, []⟩⟩]).map
+          (DyadicGateCode.relabel (blockWireMap (t x) ((n x + n x) * t x) k)))
       enc (encList encDyadicGateCode) :=
     ComputableInPolyTime.flatMapWithInput (by polytime) hstep
   polytime [productGaussianPrepCodes]
 
 private theorem norm_sum_smul_embedState {ι : Type*} [Fintype ι] {w W : ℕ} (e : Fin w ↪ Fin W)
     (c : ι → ℂ) (pad : ι → (Fin W → Bool))
-    (hdisj : ∀ p p', p ≠ p' → ¬ AgreeOff e (pad p) (pad p')) (δ : Qubits w) :
+    (hdisj : ∀ p p', AgreeOff e (pad p) (pad p') → p = p') (δ : Qubits w) :
     ‖∑ p : ι, c p • embedState e (pad p) δ‖ = √(∑ p : ι, ‖c p‖ ^ 2) * ‖δ‖ := by
-  have hinj : Function.Injective (fun pz : ι × (Fin w → Bool) => glue e pz.2 (pad pz.1)) := by
-    intro ⟨p₁, z₁⟩ ⟨p₂, z₂⟩ h
-    dsimp only at h
-    have hz : z₁ = z₂ := by
-      have := congrArg (· ∘ e) h
-      simpa only [glue_comp] using this
-    have hp : p₁ = p₂ := by
-      by_contra hne
-      exact hdisj p₁ p₂ hne
-        ((agreeOff_glue e z₁ (pad p₁)).symm.trans (h ▸ agreeOff_glue e z₂ (pad p₂)))
-    exact Prod.ext hp hz
-  have hsum : (∑ p : ι, c p • embedState e (pad p) δ) =
-      ∑ pz : ι × (Fin w → Bool), (c pz.1 * δ.ofLp pz.2) • ket (glue e pz.2 (pad pz.1)) := by
-    rw [Fintype.sum_prod_type]
-    refine Finset.sum_congr rfl fun p _ => ?_
-    rw [embedState_eq_sum, Finset.smul_sum]
-    refine Finset.sum_congr rfl fun z _ => ?_
-    rw [smul_smul]
-  rw [hsum, norm_sum_smul_ket_of_injOn hinj.injOn]
-  simp only [Complex.norm_mul, mul_pow, Fintype.sum_prod_type, ← Finset.sum_mul,
-    ← Finset.mul_sum]
-  rw [← EuclideanSpace.norm_sq_eq δ, Real.sqrt_mul (Finset.sum_nonneg fun _ _ => sq_nonneg _),
-    Real.sqrt_sq (norm_nonneg δ)]
+  have h := measureProb_sum_embedState e pad hdisj c (fun _ => δ) Finset.univ
+  simp only [measureProb_univ, LinearIsometry.norm_map, ← Finset.sum_mul] at h
+  have hsq := congrArg Real.sqrt h
+  rwa [Real.sqrt_sq (norm_nonneg _), Real.sqrt_mul (Finset.sum_nonneg fun _ _ => sq_nonneg _),
+    Real.sqrt_sq (norm_nonneg _)] at hsq
 
 private theorem eval_not0_ket {w t : ℕ} (ht : 1 ≤ t) (hw : t ≤ w) (x : BitString t) :
     Circuit.eval (Circuit.ofDyadicCodes w [.base ⟨false, ⟨false, 0, []⟩⟩])
         (ket (inputState w (List.ofFn x))) =
       ket (inputState w (List.ofFn (flipMSB t x))) := by
-  have h0w : 0 < w := lt_of_lt_of_le Nat.zero_lt_one (le_trans ht hw)
-  have hwf : GateCode.WellFormed w ⟨false, 0, []⟩ :=
-    ⟨by simp, List.nodup_singleton 0, by simp [h0w]⟩
+  have h0w : 0 < w := lt_of_lt_of_le ht hw
   have hcls : GateCode.IsClassical w [⟨false, 0, []⟩] :=
-    GateCode.IsClassical.cons.mpr ⟨⟨rfl, hwf⟩, fun _ h => by simp at h⟩
+    GateCode.IsClassical.cons.mpr
+      ⟨⟨rfl, by simp, List.nodup_singleton 0, by simp [h0w]⟩, fun _ h => by simp at h⟩
   rw [show ([DyadicGateCode.base ⟨false, ⟨false, 0, []⟩⟩] : List DyadicGateCode) =
       ([⟨false, 0, []⟩] : List GateCode).map (fun g => DyadicGateCode.base ⟨false, g⟩) from rfl,
     Circuit.ofDyadicCodes_map_gateCode, Circuit.eval_ofCodes_ket hcls]
+  refine congrArg ket (funext fun j => ?_)
   simp only [GateCode.classicalRun_cons, GateCode.classicalRun_nil, GateCode.classicalStep,
-    h0w, ↓reduceDIte, List.all_nil, Bool.xor_true]
-  congr 1
-  funext j
-  by_cases hj0 : j.val = 0
-  · have hjz : j = ⟨0, h0w⟩ := Fin.ext hj0
-    subst hjz
-    simp [Function.update_self, inputState, flipMSB, show 0 < t from ht]
-  · have hne : j ≠ ⟨0, h0w⟩ := fun h => hj0 (congrArg Fin.val h)
-    rw [Function.update_of_ne hne]
-    simp [inputState, flipMSB, hj0]
+    h0w, ↓reduceDIte, List.all_nil, Bool.xor_true, Function.update_apply, inputState, Fin.ext_iff]
+  split_ifs with h0 <;> simp_all [flipMSB, show 0 < t from ht]
 
-private theorem agreeOff_blockWireEmb_partial {n t w W k : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
+private theorem embedState_zero_partial {n t w W k : ℕ} (ht : 1 ≤ t)
     (hW : (n + n) * t + (w - t) ≤ W) (hk : k < n + n) (P : Fin k → BitString t) :
-    glue (blockWireEmb n ht hw hW hk) (inputState w []) (prodMSBFlippedBits W k P) =
-      prodMSBFlippedBits W k P := by
-  funext q
-  by_cases hq : ∃ i, blockWireEmb n ht hw hW hk i = q
+    ket (prodMSBFlippedBits W k P) =
+      embedState (blockWireEmb n hW hk) (prodMSBFlippedBits W k P) (ket (inputState w [])) := by
+  refine congrArg ket (funext fun q => ?_) |>.trans (embedState_ket ..).symm
+  by_cases hq : ∃ i, blockWireEmb n hW hk i = q
   · obtain ⟨i, rfl⟩ := hq
-    rw [glue_apply_emb, show inputState w [] i = false from rfl]
-    symm
-    refine dite_eq_right fun ⟨_, hlt⟩ => ?_
-    rw [blockWireEmb_val] at hlt
-    dsimp only [blockWireMap] at hlt
-    split_ifs at hlt with hi
-    · rw [Nat.add_comm, Nat.add_mul_div_right _ _ ht, Nat.div_eq_of_lt (by omega), zero_add] at hlt
-      exact absurd hlt (lt_irrefl k)
-    · have : (n + n) * t ≤ ((n + n) * t + (i.val - t)) := Nat.le_add_right _ _
-      have hdiv : n + n ≤ ((n + n) * t + (i.val - t)) / t :=
-        (Nat.le_div_iff_mul_le ht).mpr (by simp [Nat.mul_comm])
-      omega
-  · exact glue_of_not _ _ _ (forall_not_of_not_exists hq)
-
-private theorem glue_snoc_partial_on {n t w W k : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
-    (hW : (n + n) * t + (w - t) ≤ W) (hk : k < n + n) (P : Fin k → BitString t)
-    (x : BitString t) (i : Fin w) :
-    inputState w (List.ofFn (flipMSB t x)) i =
-      prodMSBFlippedBits W (k + 1) (Fin.snoc P x) (blockWireEmb n ht hw hW hk i) := by
-  by_cases hi : i.val < t
-  · have hval : (blockWireEmb n ht hw hW hk i : ℕ) = k * t + (t - 1 - i.val) := by
-      rw [blockWireEmb_val]
-      simp [blockWireMap, hi]
-    have hdiv : (blockWireEmb n ht hw hW hk i : ℕ) / t = k := by
-      rw [hval, Nat.add_comm, Nat.add_mul_div_right _ _ ht, Nat.div_eq_of_lt (by omega), zero_add]
-    have hmod : (blockWireEmb n ht hw hW hk i : ℕ) % t = t - 1 - i.val := by
-      rw [hval, Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
-    have hlt_k : (blockWireEmb n ht hw hW hk i : ℕ) / t < k + 1 := by
-      rw [hdiv]
-      exact Nat.lt_succ_self k
-    dsimp only [prodMSBFlippedBits]
-    rw [dite_eq_left ⟨ht, hlt_k⟩]
-    simp only [inputState, List.getD_eq_getElem?_getD, List.getElem?_ofFn, hi, ↓reduceDIte,
-      Option.getD_some]
-    have hidx : (⟨(blockWireEmb n ht hw hW hk i : ℕ) / t, hlt_k⟩ : Fin (k + 1)) = Fin.last k :=
-      Fin.ext hdiv
-    have hsnoc : Fin.snoc (α := fun _ => BitString t) P x
-        ⟨(blockWireEmb n ht hw hW hk i : ℕ) / t, hlt_k⟩ = x := by
-      rw [hidx, Fin.snoc_last]
-    rw [hsnoc]
-    congr 1
-    exact Fin.ext (by simp [hmod]; omega)
-  · have hval : (blockWireEmb n ht hw hW hk i : ℕ) = (n + n) * t + (i.val - t) := by
-      rw [blockWireEmb_val]
-      simp [blockWireMap, hi]
-    have hdiv : n + n ≤ (blockWireEmb n ht hw hW hk i : ℕ) / t := by
-      rw [Nat.le_div_iff_mul_le ht, hval, Nat.mul_comm]
-      exact Nat.le_add_right _ _
-    have hlen : (List.ofFn (flipMSB t x)).length ≤ i.val := by simpa using not_lt.mp hi
-    rw [inputState, List.getD_eq_getElem?_getD, List.getElem?_eq_none hlen, Option.getD_none]
-    symm
-    exact dite_eq_right fun ⟨_, hlt⟩ => by omega
+    rw [glue_apply_emb, prodMSBFlippedBits,
+      dite_eq_right fun ⟨_, h⟩ => blockWireEmb_not_lt ht hW hk i h]
+    rfl
+  · exact (glue_of_not _ _ _ (forall_not_of_not_exists hq)).symm
 
 private theorem glue_snoc_partial {n t w W k : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
     (hW : (n + n) * t + (w - t) ≤ W) (hk : k < n + n) (P : Fin k → BitString t)
     (x : BitString t) :
-    glue (blockWireEmb n ht hw hW hk) (inputState w (List.ofFn (flipMSB t x)))
+    glue (blockWireEmb n hW hk) (inputState w (List.ofFn (flipMSB t x)))
         (prodMSBFlippedBits W k P) =
       prodMSBFlippedBits W (k + 1) (Fin.snoc P x) := by
   funext q
-  by_cases hq : ∃ i, blockWireEmb n ht hw hW hk i = q
+  by_cases hq : ∃ i, blockWireEmb n hW hk i = q
   · obtain ⟨i, rfl⟩ := hq
-    rw [glue_apply_emb]
-    exact glue_snoc_partial_on ht hw hW hk P x i
+    rw [glue_apply_emb, inputState, List.getD_eq_getElem?_getD, List.getElem?_ofFn]
+    by_cases hi : i.val < t
+    · rw [dite_eq_left hi, Option.getD_some, prodMSBFlippedBits_at _ (Fin.last k) ⟨i.val, hi⟩ _
+        (by simp [blockWireEmb, blockWireMap, hi]), Fin.snoc_last]
+    · have hge := (Nat.mul_div_cancel (n + n) ht).symm.trans_le
+        (blockWireMap_div (dataW := (n + n) * t) (k := k).2 (not_lt.mp hi))
+      rw [dite_eq_right hi, Option.getD_none, prodMSBFlippedBits,
+        dite_eq_right fun ⟨_, h⟩ => not_lt.mpr ((Nat.succ_le_of_lt hk).trans hge) h]
   · rw [glue_of_not _ _ _ (forall_not_of_not_exists hq)]
-    have hrem : q.val % t < t := Nat.mod_lt q.val ht
-    have hnotk : q.val / t ≠ k := fun hdiv => hq
-      ⟨⟨t - 1 - q.val % t, by omega⟩, Fin.ext <| by
-        have hsub : t - 1 - (t - 1 - q.val % t) = q.val % t := by omega
-        have hqeq := Nat.div_add_mod q.val t
-        rw [Nat.mul_comm t (q.val / t)] at hqeq
-        rw [blockWireEmb_val]
-        dsimp only [blockWireMap]
-        rw [ite_eq_left (by omega), ← hdiv, hsub]
-        exact hqeq⟩
+    have hmod := Nat.mod_lt q.val ht
+    have hnotk : q.val / t ≠ k := fun hd => hq ⟨⟨t - 1 - q.val % t, by omega⟩, Fin.ext <| by
+      simp only [blockWireEmb, Function.Embedding.coeFn_mk, blockWireMap,
+        show t - 1 - q.val % t < t by omega, ↓reduceIte, ← hd]
+      have := Nat.div_add_mod' q.val t
+      omega⟩
     dsimp only [prodMSBFlippedBits]
     by_cases h1 : q.val / t < k
-    · rw [dite_eq_left ⟨ht, h1⟩, dite_eq_left ⟨ht, Nat.lt_succ_of_lt h1⟩]
-      have hidx : (⟨q.val / t, Nat.lt_succ_of_lt h1⟩ : Fin (k + 1)) =
-          Fin.castSucc ⟨q.val / t, h1⟩ := rfl
-      rw [hidx, Fin.snoc_castSucc]
-    · rw [dite_eq_right (fun ⟨_, h⟩ => h1 h),
-        dite_eq_right (fun ⟨_, h⟩ => h1 (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp h) hnotk))]
+    · rw [dite_eq_left ⟨ht, h1⟩, dite_eq_left ⟨ht, Nat.lt_succ_of_lt h1⟩,
+        show (⟨q.val / t, Nat.lt_succ_of_lt h1⟩ : Fin (k + 1)) = Fin.castSucc ⟨q.val / t, h1⟩ from
+          rfl, Fin.snoc_castSucc]
+    · rw [dite_eq_right fun h => h1 h.2, dite_eq_right fun h => h1 (by omega)]
 
-private theorem prodMSBFlippedBits_disjointOff {n t w W k : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
+private theorem prodMSBFlippedBits_disjointOff {n t w W k : ℕ} (ht : 1 ≤ t)
     (hW : (n + n) * t + (w - t) ≤ W) (hk : k < n + n) {P₁ P₂ : Fin k → BitString t}
-    (hne : P₁ ≠ P₂) :
-    ¬ AgreeOff (blockWireEmb n ht hw hW hk) (prodMSBFlippedBits W k P₁)
-        (prodMSBFlippedBits W k P₂) := by
-  intro hagree
-  apply hne
+    (hagree : AgreeOff (blockWireEmb n hW hk)
+      (prodMSBFlippedBits W k P₁) (prodMSBFlippedBits W k P₂)) : P₁ = P₂ := by
   funext j
-  apply flipMSB_injective t
-  funext r
-  let q : Fin W := ⟨j.val * t + (t - 1 - r.val), by
-    have hjt : j.val * t + t ≤ k * t := by
-      calc j.val * t + t = (j.val + 1) * t := by ring
-        _ ≤ k * t := Nat.mul_le_mul_right t j.isLt
-    have hkt : k * t ≤ (n + n) * t := Nat.mul_le_mul_right t hk.le
-    omega⟩
-  have hdiv : q.val / t = j.val := by
-    dsimp only [q]
-    rw [Nat.add_comm, Nat.add_mul_div_right _ _ ht, Nat.div_eq_of_lt (by omega), zero_add]
-  have hmod : q.val % t = t - 1 - r.val := by
-    dsimp only [q]
-    rw [Nat.add_comm, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
-  have hqnot : ¬ ∃ i, blockWireEmb n ht hw hW hk i = q := by
-    rintro ⟨i, hi⟩
-    have hval := congrArg Fin.val hi
-    rw [blockWireEmb_val] at hval
-    dsimp only [blockWireMap, q] at hval
-    split_ifs at hval with hlt
-    · have h1 := congrArg (· / t) hval
-      rw [Nat.add_comm, Nat.add_mul_div_right _ _ ht, Nat.div_eq_of_lt (by omega), zero_add,
-        Nat.add_comm, Nat.add_mul_div_right _ _ ht, Nat.div_eq_of_lt (by omega), zero_add] at h1
-      exact absurd h1 (Nat.ne_of_gt j.isLt)
-    · have hkt : k * t ≤ (n + n) * t := Nat.mul_le_mul_right t hk.le
-      have hjt : j.val * t + t ≤ k * t := by
-        calc j.val * t + t = (j.val + 1) * t := by ring
-          _ ≤ k * t := Nat.mul_le_mul_right t j.isLt
-      omega
-  have hqeq := hagree q (forall_not_of_not_exists hqnot)
-  have hlt_j : q.val / t < k := by
-    rw [hdiv]
+  refine flipMSB_injective t (funext fun r => ?_)
+  have h1 := mul_add_le_mul (t := t) j.isLt
+  have h2 := Nat.mul_le_mul_right t hk.le
+  let q : Fin W := ⟨j.val * t + (t - 1 - r.val), by omega⟩
+  have hq := hagree q fun i hi => blockWireEmb_not_lt ht hW hk i <| by
+    rw [hi, (blockRev_div_mod r.isLt).1]
     exact j.isLt
-  rw [prodMSBFlippedBits, dite_eq_left ⟨ht, hlt_j⟩,
-    prodMSBFlippedBits, dite_eq_left ⟨ht, hlt_j⟩] at hqeq
-  simpa only [hdiv, hmod, show t - 1 - (t - 1 - r.val) = r.val by omega, Fin.eta] using hqeq
-
-private theorem step_productGaussianPrep_lhs {n t w W k : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
-    (hW : (n + n) * t + (w - t) ≤ W) (hk : k < n + n) (gs : List DyadicGateCode)
-    (hgs : ∀ g ∈ gs, g.WellFormed w) (T rZ : ℝ) :
-    let e := blockWireEmb n ht hw hW hk
-    let U1 := (Circuit.ofDyadicCodes w [.base ⟨false, ⟨false, 0, []⟩⟩]).eval
-    (Circuit.ofDyadicCodes W
-        (remapDyadicGates (blockWireMap t ((n + n) * t) k)
-          (gs ++ [.base ⟨false, ⟨false, 0, []⟩⟩]))).eval
-        (partialProductState n t W T rZ k) =
-      ∑ P : Fin k → BitString t,
-        ((∏ j : Fin k, ampK n t T rZ j.val (P j) : ℝ) : ℂ) •
-          embedState e (prodMSBFlippedBits W k P)
-            (U1 ((Circuit.ofDyadicCodes w gs).run (inputState w []))) := by
-  intro e U1
-  have hgs' : ∀ g ∈ gs ++ [.base ⟨false, ⟨false, 0, []⟩⟩], g.WellFormed w := fun g hg => by
-    rw [List.mem_append, List.mem_singleton] at hg
-    rcases hg with h | rfl
-    · exact hgs g h
-    · exact wellFormed_not0Code (le_trans ht hw)
-  have hmap : Circuit.ofDyadicCodes W
-      (remapDyadicGates (blockWireMap t ((n + n) * t) k)
-        (gs ++ [.base ⟨false, ⟨false, 0, []⟩⟩])) =
-      (Circuit.ofDyadicCodes w (gs ++ [.base ⟨false, ⟨false, 0, []⟩⟩])).mapWires e :=
-    Circuit.ofDyadicCodes_remapDyadicGates e _ (fun _ => rfl) hgs'
-  rw [hmap, partialProductState, map_sum]
-  refine Finset.sum_congr rfl fun P _ => ?_
-  rw [map_smul]
-  congr 1
-  have hket0 : ket (prodMSBFlippedBits W k P) =
-      embedState e (prodMSBFlippedBits W k P) (ket (inputState w [])) := by
-    rw [embedState_ket, agreeOff_blockWireEmb_partial]
-  rw [hket0, Circuit.eval_mapWires_embedState, Circuit.ofDyadicCodes_append, Circuit.eval_append]
-  rfl
-
-private theorem step_productGaussianPrep_rhs {n t w W k : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
-    (hW : (n + n) * t + (w - t) ≤ W) (hk : k < n + n) (T rZ : ℝ) :
-    let e := blockWireEmb n ht hw hW hk
-    let U1 := (Circuit.ofDyadicCodes w [.base ⟨false, ⟨false, 0, []⟩⟩]).eval
-    partialProductState n t W T rZ (k + 1) =
-      ∑ P : Fin k → BitString t,
-        ((∏ j : Fin k, ampK n t T rZ j.val (P j) : ℝ) : ℂ) •
-          embedState e (prodMSBFlippedBits W k P)
-            (U1 (truncatedGaussianState w (if k < n then T ^ 2 / 2 else rZ ^ 2 / 2) t)) := by
-  intro e U1
-  rw [partialProductState, ← (Fin.snocEquiv (fun _ : Fin (k + 1) => BitString t)).sum_comp
-    (fun P => ((∏ j : Fin (k + 1), ampK n t T rZ j.val (P j) : ℝ) : ℂ) •
-      ket (prodMSBFlippedBits W (k + 1) P)),
-    Fintype.sum_prod_type, Finset.sum_comm]
-  refine Finset.sum_congr rfl ?_
-  intro P _
-  rw [truncatedGaussianState, map_sum, map_sum, Finset.smul_sum]
-  refine Finset.sum_congr rfl ?_
-  intro x _
-  rw [Fin.snocEquiv_apply, map_smul, map_smul, smul_smul, ← Complex.ofReal_mul,
-    eval_not0_ket ht hw x, embedState_ket, glue_snoc_partial]
-  have hamp : ∏ j : Fin (k + 1),
-      ampK n t T rZ j.val (Fin.snoc (α := fun _ => BitString t) P x j) =
-      (∏ j : Fin k, ampK n t T rZ j.val (P j)) * ampK n t T rZ k x := by
-    rw [Fin.prod_univ_castSucc]
-    simp [Fin.snoc]
-  rw [hamp]
-  rfl
+  simpa only [prodMSBFlippedBits_at _ j r q rfl] using hq
 
 private theorem step_productGaussianPrep_le {n t w W k : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
     (hW : (n + n) * t + (w - t) ≤ W) (hk : k < n + n) (gs : List DyadicGateCode)
@@ -1061,35 +709,44 @@ private theorem step_productGaussianPrep_le {n t w W k : ℕ} (ht : 1 ≤ t) (hw
     (herr : ‖(Circuit.ofDyadicCodes w gs).run (inputState w []) -
         truncatedGaussianState w (if k < n then T ^ 2 / 2 else rZ ^ 2 / 2) t‖ ≤ ε) :
     ‖(Circuit.ofDyadicCodes W
-        (remapDyadicGates (blockWireMap t ((n + n) * t) k)
-          (gs ++ [.base ⟨false, ⟨false, 0, []⟩⟩]))).eval
+        ((gs ++ [DyadicGateCode.base ⟨false, ⟨false, 0, []⟩⟩]).map
+          (DyadicGateCode.relabel (blockWireMap t ((n + n) * t) k)))).eval
         (partialProductState n t W T rZ k) -
         partialProductState n t W T rZ (k + 1)‖ ≤ ε := by
-  let e := blockWireEmb n ht hw hW hk
-  let U1 := (Circuit.ofDyadicCodes w [.base ⟨false, ⟨false, 0, []⟩⟩]).eval
-  let δ := U1 ((Circuit.ofDyadicCodes w gs).run (inputState w []) -
-    truncatedGaussianState w (if k < n then T ^ 2 / 2 else rZ ^ 2 / 2) t)
-  rw [step_productGaussianPrep_lhs ht hw hW hk gs hgs T rZ,
-    step_productGaussianPrep_rhs ht hw hW hk T rZ, ← Finset.sum_sub_distrib]
-  have hdiff :
-      (∑ P : Fin k → BitString t,
-        (((∏ j : Fin k, ampK n t T rZ j.val (P j) : ℝ) : ℂ) •
-          embedState e (prodMSBFlippedBits W k P)
-            (U1 ((Circuit.ofDyadicCodes w gs).run (inputState w []))) -
-         ((∏ j : Fin k, ampK n t T rZ j.val (P j) : ℝ) : ℂ) •
-          embedState e (prodMSBFlippedBits W k P)
-            (U1 (truncatedGaussianState w (if k < n then T ^ 2 / 2 else rZ ^ 2 / 2) t)))) =
-      ∑ P : Fin k → BitString t,
-        ((∏ j : Fin k, ampK n t T rZ j.val (P j) : ℝ) : ℂ) •
-          embedState e (prodMSBFlippedBits W k P) δ := by
+  let e := blockWireEmb n hW hk
+  let not0 : DyadicGateCode := .base ⟨false, ⟨false, 0, []⟩⟩
+  let c : (Fin k → BitString t) → ℂ := fun P => ((∏ j : Fin k, ampK n t T rZ j.val (P j) : ℝ) : ℂ)
+  have hmap := Circuit.ofDyadicCodes_map_relabel e (blockWireMap t ((n + n) * t) k) (fun _ => rfl)
+    (gs := gs ++ [not0]) fun g hg => (List.mem_append.mp hg).elim (hgs g) fun h =>
+      List.mem_singleton.mp h ▸ ⟨by simp, List.nodup_singleton 0, by simp; omega⟩
+  have hlhs : (Circuit.ofDyadicCodes W
+      ((gs ++ [not0]).map (DyadicGateCode.relabel (blockWireMap t ((n + n) * t) k)))).eval
+      (partialProductState n t W T rZ k) =
+      ∑ P, c P • embedState e (prodMSBFlippedBits W k P)
+        ((Circuit.ofDyadicCodes w [not0]).eval ((Circuit.ofDyadicCodes w gs).run
+          (inputState w []))) := by
+    rw [hmap, partialProductState, map_sum]
+    exact Finset.sum_congr rfl fun P _ => by
+      rw [map_smul, embedState_zero_partial ht hW hk P, Circuit.eval_mapWires_embedState,
+        Circuit.ofDyadicCodes_append, Circuit.eval_append]
+      rfl
+  have hrhs : partialProductState n t W T rZ (k + 1) =
+      ∑ P, c P • embedState e (prodMSBFlippedBits W k P)
+        ((Circuit.ofDyadicCodes w [not0]).eval
+          (truncatedGaussianState w (if k < n then T ^ 2 / 2 else rZ ^ 2 / 2) t)) := by
+    rw [partialProductState, ← (Fin.snocEquiv (fun _ : Fin (k + 1) => BitString t)).sum_comp,
+      Fintype.sum_prod_type, Finset.sum_comm]
     refine Finset.sum_congr rfl fun P _ => ?_
-    rw [← smul_sub, ← map_sub, ← map_sub]
-  rw [hdiff, norm_sum_smul_embedState e _ _ (fun _ _ hne =>
-    prodMSBFlippedBits_disjointOff ht hw hW hk hne), sum_norm_sq_partialAmp ht T rZ k,
-    Real.sqrt_one, one_mul]
-  dsimp only [δ, U1]
-  rw [Circuit.norm_eval]
-  exact herr
+    rw [truncatedGaussianState, map_sum, map_sum, Finset.smul_sum]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [Fin.snocEquiv_apply, map_smul, map_smul, smul_smul, ← Complex.ofReal_mul,
+      eval_not0_ket ht hw x, embedState_ket, glue_snoc_partial ht hw hW hk P x,
+      Fin.prod_univ_castSucc]
+    simp [ampK, gauss1DAmp]
+  rw [hlhs, hrhs, ← Finset.sum_sub_distrib]
+  simp_rw [← smul_sub, ← map_sub]
+  rwa [norm_sum_smul_embedState e _ _ (fun _ _ => prodMSBFlippedBits_disjointOff ht hW hk),
+    sum_norm_sq_partialAmp ht T rZ k, Real.sqrt_one, one_mul, Circuit.norm_eval]
 
 private theorem prefix_productGaussianPrep_le {n t w W : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
     (hW : (n + n) * t + (w - t) ≤ W) {gatesU gatesZ : List DyadicGateCode}
@@ -1100,61 +757,34 @@ private theorem prefix_productGaussianPrep_le {n t w W : ℕ} (ht : 1 ≤ t) (hw
     (hZ : ‖(Circuit.ofDyadicCodes w gatesZ).run (inputState w []) -
         truncatedGaussianState w (rZ ^ 2 / 2) t‖ ≤ εZ)
     (m : ℕ) (hm : m ≤ n + n) :
-    let stepFn := fun k => remapDyadicGates (blockWireMap t ((n + n) * t) k)
-      ((if k < n then gatesU else gatesZ) ++ [.base ⟨false, ⟨false, 0, []⟩⟩])
+    let stepFn := fun k =>
+      ((if k < n then gatesU else gatesZ) ++ [DyadicGateCode.base ⟨false, ⟨false, 0, []⟩⟩]).map
+        (DyadicGateCode.relabel (blockWireMap t ((n + n) * t) k))
     ‖(Circuit.ofDyadicCodes W ((List.range m).flatMap stepFn)).run (inputState W []) -
-        partialProductState n t W T rZ m‖ ≤
-      ((min m n : ℕ) : ℝ) * εU + ((m - n : ℕ) : ℝ) * εZ := by
+        partialProductState n t W T rZ m‖ ≤ ∑ k ∈ Finset.range m, if k < n then εU else εZ := by
   intro stepFn
   induction m with
-  | zero =>
-    simp [Circuit.run, Circuit.ofDyadicCodes, partialProductState_zero]
+  | zero => simp [Circuit.run, Circuit.ofDyadicCodes, partialProductState_zero]
   | succ m ih =>
-    have hm' : m < n + n := hm
-    have hprev := ih hm'.le
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton,
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, Finset.sum_range_succ,
       Circuit.ofDyadicCodes_append, Circuit.run, Circuit.eval_append]
-    let ψ := (Circuit.ofDyadicCodes W ((List.range m).flatMap stepFn)).run (inputState W [])
-    let φ := partialProductState n t W T rZ m
-    let φ' := partialProductState n t W T rZ (m + 1)
-    let C := Circuit.ofDyadicCodes W (stepFn m)
-    have htri : ‖C.eval ψ - φ'‖ ≤ ‖ψ - φ‖ + ‖C.eval φ - φ'‖ := by
-      have h1 := norm_sub_le_norm_sub_add_norm_sub (C.eval ψ) (C.eval φ) φ'
-      rwa [← map_sub, Circuit.norm_eval] at h1
-    by_cases hmn : m < n
-    · have hstep : ‖C.eval φ - φ'‖ ≤ εU := by
-        dsimp only [C, stepFn, φ, φ']
-        rw [ite_eq_left hmn]
-        exact step_productGaussianPrep_le ht hw hW hm' gatesU hgatesU T rZ εU
-          (by simpa [hmn] using hU)
-      have h1 : min (m + 1) n = min m n + 1 := by omega
-      have h2 : m + 1 - n = 0 := by omega
-      have h3 : m - n = 0 := by omega
-      have hcalc : ((min m n : ℕ) : ℝ) * εU + ((m - n : ℕ) : ℝ) * εZ + εU =
-          ((min (m + 1) n : ℕ) : ℝ) * εU + ((m + 1 - n : ℕ) : ℝ) * εZ := by
-        rw [h1, h2, h3]
-        push_cast
-        ring
-      exact htri.trans (by linarith)
-    · have hstep : ‖C.eval φ - φ'‖ ≤ εZ := by
-        dsimp only [C, stepFn, φ, φ']
-        rw [ite_eq_right hmn]
-        exact step_productGaussianPrep_le ht hw hW hm' gatesZ hgatesZ T rZ εZ
-          (by simpa [hmn] using hZ)
-      have h1 : min (m + 1) n = min m n := by omega
-      have h2 : m + 1 - n = (m - n) + 1 := by omega
-      have hcalc : ((min m n : ℕ) : ℝ) * εU + ((m - n : ℕ) : ℝ) * εZ + εZ =
-          ((min (m + 1) n : ℕ) : ℝ) * εU + ((m + 1 - n : ℕ) : ℝ) * εZ := by
-        rw [h1, h2]
-        push_cast
-        ring
-      exact htri.trans (by linarith)
+    have htri := norm_sub_le_norm_sub_add_norm_sub
+      ((Circuit.ofDyadicCodes W (stepFn m)).eval
+        ((Circuit.ofDyadicCodes W ((List.range m).flatMap stepFn)).run (inputState W [])))
+      ((Circuit.ofDyadicCodes W (stepFn m)).eval (partialProductState n t W T rZ m))
+      (partialProductState n t W T rZ (m + 1))
+    rw [← map_sub, Circuit.norm_eval] at htri
+    exact htri.trans <| add_le_add (ih (Nat.le_of_succ_le hm)) <|
+      step_productGaussianPrep_le ht hw hW hm (if m < n then gatesU else gatesZ)
+        (fun g hg => by split_ifs at hg <;> first | exact hgatesU g hg | exact hgatesZ g hg)
+        T rZ (if m < n then εU else εZ) (by split_ifs <;> assumption)
 
 /-- **Shared-ancilla `L²` preparation error bound (`≤ n * εU + n * εZ`)**: running
 `productGaussianPrepCodes n t gatesU gatesZ` on `|0⟩` of width `W ≥ (n + n) * t + (w - t)`
 approximates `productGaussianInputState n t W T rZ` within `n * εU + n * εZ` via unitary
-telescoping across the `n + n` sequential blocks sharing one ancilla register. -/
-theorem norm_productGaussianPrep_sub_le {n t w W : ℕ} (ht : 1 ≤ t) (hw : t ≤ w)
+telescoping across the `n + n` sequential blocks sharing one ancilla register (and holds trivially
+with the empty circuit at `t = 0`). -/
+theorem norm_productGaussianPrep_sub_le {n t w W : ℕ} (hw : t ≤ w)
     (hW : (n + n) * t + (w - t) ≤ W) {gatesU gatesZ : List DyadicGateCode}
     (hgatesU : ∀ g ∈ gatesU, g.WellFormed w) (hgatesZ : ∀ g ∈ gatesZ, g.WellFormed w)
     {T rZ εU εZ : ℝ}
@@ -1164,14 +794,23 @@ theorem norm_productGaussianPrep_sub_le {n t w W : ℕ} (ht : 1 ≤ t) (hw : t �
         truncatedGaussianState w (rZ ^ 2 / 2) t‖ ≤ εZ) :
     ‖(Circuit.ofDyadicCodes W (productGaussianPrepCodes n t gatesU gatesZ)).run (inputState W []) -
         productGaussianInputState n t W T rZ‖ ≤ (n : ℝ) * εU + (n : ℝ) * εZ := by
-  have hW' : (n + n) * t ≤ W := le_trans (Nat.le_add_right _ _) hW
-  have hfin := prefix_productGaussianPrep_le ht hw hW hgatesU hgatesZ hU hZ (n + n) le_rfl
-  dsimp only at hfin
-  rw [show min (n + n) n = n by omega, show n + n - n = n by omega] at hfin
-  rwa [productGaussianPrepCodes, ite_eq_right (by omega : t ≠ 0),
-    ← partialProductState_end ht hW' T rZ]
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · simp only [productGaussianPrepCodes, ↓reduceIte, Circuit.ofDyadicCodes, List.filterMap_nil,
+      Circuit.run, Circuit.eval_nil, productGaussianInputState_zero_depth, sub_self, norm_zero]
+    exact add_nonneg (mul_nonneg (Nat.cast_nonneg _) ((norm_nonneg _).trans hU))
+      (mul_nonneg (Nat.cast_nonneg _) ((norm_nonneg _).trans hZ))
+  · have hW' : (n + n) * t ≤ W := le_trans (Nat.le_add_right _ _) hW
+    have hfin := prefix_productGaussianPrep_le ht hw hW hgatesU hgatesZ hU hZ (n + n) le_rfl
+    have hsum : (∑ k ∈ Finset.range (n + n), if k < n then εU else εZ) =
+        (n : ℝ) * εU + (n : ℝ) * εZ := by
+      rw [Finset.sum_range_add,
+        Finset.sum_congr rfl fun k hk => ite_eq_left (Finset.mem_range.mp hk),
+        Finset.sum_congr rfl fun k _ => ite_eq_right (by omega : ¬ n + k < n)]
+      simp
+    rwa [productGaussianPrepCodes, ite_eq_right ht.ne', ← partialProductState_end ht hW' T rZ,
+      ← hsum]
 
-/-! ### 5. Uniform polynomial-time `2n`-fold discrete Gaussian preparation family -/
+/-! ### 4. Uniform polynomial-time `2n`-fold discrete Gaussian preparation family -/
 
 /-- Classical parameter record for `2n`-fold discrete Gaussian quantum state preparation:
 unary lattice dimension `dim`, unary per-coordinate bit width `depth`, binary squared Gaussian
@@ -1220,51 +859,22 @@ private theorem norm_run_pad {w₀ w t : ℕ} (ht : t ≤ w₀) (hw : w₀ ≤ w
     ‖(Circuit.ofDyadicCodes w gs).run (inputState w []) - truncatedGaussianState w sSq t‖ =
       ‖(Circuit.ofDyadicCodes w₀ gs).run (inputState w₀ []) -
         truncatedGaussianState w₀ sSq t‖ := by
-  let e : Fin w₀ ↪ Fin w := blockEmb 0 (by simpa using hw)
+  have h0 : 0 + w₀ ≤ w := by omega
+  let e := blockEmb 0 h0
   have hmap : Circuit.ofDyadicCodes w gs = (Circuit.ofDyadicCodes w₀ gs).mapWires e := by
-    have hgs0 : gs.map (DyadicGateCode.shift 0) = gs := by
-      clear hgs
-      induction gs with
-      | nil => rfl
-      | cons g gs ih => simp [ih]
-    conv_lhs => rw [← hgs0]
-    rw [Circuit.ofDyadicCodes_map_shift (by simpa using hw) hgs]
-  have hin : ket (inputState w []) = embedState e (fun _ => false) (ket (inputState w₀ [])) := by
-    rw [embedState_ket]
-    congr 1
-    funext q
-    by_cases hq : ∃ i, e i = q
-    · obtain ⟨i, rfl⟩ := hq
-      rw [glue_apply_emb]
-      rfl
-    · rw [glue_of_not _ _ _ (forall_not_of_not_exists hq)]
-      rfl
+    have hm := Circuit.ofDyadicCodes_map_shift h0 hgs
+    rwa [show DyadicGateCode.shift 0 = id from funext DyadicGateCode.shift_zero, List.map_id] at hm
+  have hemb {l : List Bool} (hl : l.length ≤ w₀) :
+      ket (inputState w l) = embedState e (inputState w []) (ket (inputState w₀ l)) := by
+    rw [embedState_ket, glue_blockEmb_inputState h0 [] rfl, List.nil_append, ofFn_inputState hl,
+      inputState_append_replicate_false]
   have hτ : truncatedGaussianState w sSq t =
-      embedState e (fun _ => false) (truncatedGaussianState w₀ sSq t) := by
+      embedState e (inputState w []) (truncatedGaussianState w₀ sSq t) := by
     rw [truncatedGaussianState, truncatedGaussianState, map_sum]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    rw [map_smul, embedState_ket]
-    congr 2
-    funext q
-    by_cases hq : q.val < w₀
-    · have hqe : e ⟨q.val, hq⟩ = q := Fin.ext rfl
-      rw [← hqe, glue_apply_emb]
-      rfl
-    · have hqnot : ¬ ∃ i, e i = q := by
-        rintro ⟨i, rfl⟩
-        exact hq i.isLt
-      rw [glue_of_not _ _ _ (forall_not_of_not_exists hqnot)]
-      have hlen : (List.ofFn x).length ≤ q.val := by
-        simp only [List.length_ofFn]
-        omega
-      simp [inputState, List.getD_eq_getElem?_getD, List.getElem?_eq_none hlen]
-  rw [Circuit.run, hmap, hin, hτ, Circuit.eval_mapWires_embedState, ← map_sub,
+    exact Finset.sum_congr rfl fun x _ => by rw [map_smul, ← hemb (by simp [ht])]
+  rw [Circuit.run, hmap, hemb (by simp), hτ, Circuit.eval_mapWires_embedState, ← map_sub,
     LinearIsometry.norm_map]
   rfl
-
-private theorem wellFormed_pad_shift {w₀ w : ℕ} (hw : w₀ ≤ w) {gs : List DyadicGateCode}
-    (hgs : ∀ g ∈ gs, g.WellFormed w₀) : ∀ g ∈ gs, g.WellFormed w := fun g hg =>
-  DyadicGateCode.shift_zero g ▸ (hgs g hg).shift (offset := 0) ((Nat.zero_add _).trans_le hw)
 
 /-- Intermediate step toward `#1213` (`ROADMAP.md` line 45, Regev's quantum worst-case to
 average-case LWE reduction, after `[Regev2009]`): uniform polynomial-time `2n`-fold discrete
@@ -1325,9 +935,9 @@ theorem exists_productGaussianPrepFamily :
   refine ⟨width, gates, polyWidth, polyGates, hwidth_pt, hgates_pt,
     fun _ => Nat.le_add_right _ _, hpolyWidth, hpolyGates, fun inst => ?_,
     fun inst T rZ hT hrZ hsU hsZ htail hquad => ?_⟩
-  · refine wellFormed_productGaussianPrepCodes (hdw inst) le_rfl
-      (wellFormed_pad_shift (hwU_le inst) (hwf₁ inst.instU))
-      (wellFormed_pad_shift (hwZ_le inst) (hwf₁ inst.instZ))
+  · exact wellFormed_productGaussianPrepCodes le_rfl
+      (fun g hg => (hwf₁ inst.instU g hg).mono (hwU_le inst))
+      (fun g hg => (hwf₁ inst.instZ g hg).mono (hwZ_le inst))
   · rcases Nat.eq_zero_or_pos inst.depth with hd0 | hdpos
     · have hnil : gates inst = [] := by simp [gates, productGaussianPrepCodes, hd0]
       rw [hnil, Circuit.ofDyadicCodes, List.filterMap_nil, Circuit.run, Circuit.eval_nil,
@@ -1341,16 +951,16 @@ theorem exists_productGaussianPrepFamily :
       have hZ_pad := (norm_run_pad (le_trans (Nat.le_add_right _ _) (hdep₁ inst.instZ))
           (hwZ_le inst) (hwf₁ inst.instZ) (rZ ^ 2 / 2)).trans_le
           (hrZ ▸ hacc₁ inst.instZ hsZ htail hquad hdpos)
-      exact norm_productGaussianPrep_sub_le hdpos (hdw inst) le_rfl
-        (wellFormed_pad_shift (hwU_le inst) (hwf₁ inst.instU))
-        (wellFormed_pad_shift (hwZ_le inst) (hwf₁ inst.instZ))
+      exact norm_productGaussianPrep_sub_le (hdw inst) le_rfl
+        (fun g hg => (hwf₁ inst.instU g hg).mono (hwU_le inst))
+        (fun g hg => (hwf₁ inst.instZ g hg).mono (hwZ_le inst))
         hU_pad hZ_pad
 
 end Cslib.Quantum
 
 end
 
-/-! ### 6. Concrete witnesses and end-to-end Regev primal-step check -/
+/-! ### 5. Concrete witnesses and end-to-end Regev primal-step check -/
 
 section Witnesses
 
