@@ -86,16 +86,8 @@ theorem canonical_workTmpHdr_bounds {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) :
     let P := canonicalSchedule h
     workTmpHdrOffOf P + leafHdrBits P < forestBitOffOf P ∧
-    forestBitOffOf P < layoutTotalBits h := by
-  intro P
-  have hrk_pos : 0 < P.numNodes 1 * (2 * descFieldBits P + 1) :=
-    Nat.mul_pos (P.numNodes_pos 1) (Nat.succ_pos _)
-  have h1 : workTmpHdrOffOf P + leafHdrBits P < forestBitOffOf P := by
-    dsimp only [forestBitOffOf, workRKeysOffOf, workRootOverflowSlotsOffOf,
-      workRootOverflowCntOffOf, workBridgeSeedOffOf, workRootPrefOffOf, workBucketCntOffOf,
-      workSubtreeItemsOffOf, workRadixCntOffOf, workRadixTmpOffOf, workRadixArrOffOf, workPathOffOf]
-    omega
-  exact ⟨h1, forestBitOff_lt_layoutTotalBits h⟩
+    forestBitOffOf P < layoutTotalBits h :=
+  ⟨(canonical_region_order h).wth_fbo, forestBitOff_lt_layoutTotalBits h⟩
 
 private theorem canonical_desc_bounds {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) :
