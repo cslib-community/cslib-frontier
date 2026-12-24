@@ -351,7 +351,8 @@ private theorem bonehShawBaseMatrix_colWeight (n b : ℕ) (j : Fin ((n + 1) * b)
   set k : Fin (n + 1) := (finProdFinEquiv.symm j).fst
   have hsub : (Finset.univ.filter fun u : Fin n => bonehShawBaseMatrix n b u j = true) =
       Finset.univ.filter fun u : Fin n => u.val < k.val := by
-    ext u; simp [bonehShawBaseMatrix, k]
+    ext u
+    simp [bonehShawBaseMatrix, k]
   rw [hsub]
   have heq : (Finset.univ.filter fun u : Fin n => u.val < k.val).card =
       (Finset.range k.val).card := by
@@ -396,7 +397,7 @@ theorem bonehShawTrace_isSome_of_feasible {n b : ℕ} (hb : 1 ≤ b)
   set C := permuteCodebookCols (bonehShawBaseMatrix n b) π
   have hd_pos : 0 < (n + 1) * b := Nat.mul_pos (Nat.succ_pos n) hb
   obtain ⟨u₀, _, _⟩ := hw ⟨0, hd_pos⟩
-  have hn_pos : 0 < n := Nat.pos_of_ne_zero fun h0 => by subst h0; exact u₀.elim0
+  have hn_pos : 0 < n := Fin.pos u₀
   have hb_ne : (b : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.pos_iff_ne_zero.mp hb)
   have havg0 : bonehShawBlockAvg C 0 w = 0 := by
     rw [bonehShawBlockAvg, bonehShawBlock_card_permuteCols]
@@ -404,7 +405,9 @@ theorem bonehShawTrace_isSome_of_feasible {n b : ℕ} (hb : 1 ≤ b)
       have hk := (mem_bonehShawBlock_permuteCols π 0 j).mp hj
       obtain ⟨u, _, hwu⟩ := hw j
       have hfalse : w j = false := by
-        rw [hwu]; dsimp only [C, permuteCodebookCols, bonehShawBaseMatrix]; rw [hk]; simp
+        rw [hwu]
+        simp only [C, permuteCodebookCols, bonehShawBaseMatrix, hk]
+        simp
       simp [hfalse]
     rw [Finset.sum_eq_zero hzero, zero_div]
   have havgn : bonehShawBlockAvg C (Fin.last n) w = 1 := by
@@ -413,7 +416,9 @@ theorem bonehShawTrace_isSome_of_feasible {n b : ℕ} (hb : 1 ≤ b)
       have hk := (mem_bonehShawBlock_permuteCols π (Fin.last n) j).mp hj
       obtain ⟨u, _, hwu⟩ := hw j
       have htrue : w j = true := by
-        rw [hwu]; dsimp only [C, permuteCodebookCols, bonehShawBaseMatrix]; rw [hk]; simp [u.isLt]
+        rw [hwu]
+        simp only [C, permuteCodebookCols, bonehShawBaseMatrix, hk]
+        simp [u.isLt]
       simp [htrue]
     rw [Finset.sum_congr rfl hone, Finset.sum_const, bonehShawBlock_card_permuteCols,
       nsmul_eq_mul, mul_one, div_self hb_ne]
@@ -452,7 +457,8 @@ private def blockPairEquiv {n b : ℕ} (i : Fin n) :
     dsimp only
     rcases y.property with h0 | h1
     · have hne : (finProdFinEquiv.symm y.val).fst ≠ i.succ := fun h => by
-        have := congrArg Fin.val (h0.symm.trans h); simp at this
+        have hval := congrArg Fin.val (h0.symm.trans h)
+        simp at hval
       simp only [decide_eq_true_eq, ite_eq_right hne, ← h0, Prod.mk.eta, Equiv.apply_symm_apply]
     · simp only [decide_eq_true_eq, h1, ↓reduceIte]
       have hp : (i.succ, (finProdFinEquiv.symm y.val).snd) = finProdFinEquiv.symm y.val :=
@@ -505,33 +511,30 @@ private theorem bonehShaw_blockAvg_sub_of_blockPairPerm {n b : ℕ} (hb : 1 ≤ 
     let g (t : Fin b) := π (blockPairEquiv i (τ (flag, t))).val
     have hg_inj : Function.Injective g := fun _ _ h =>
       (Prod.mk.inj (τ.injective ((blockPairEquiv i).injective (Subtype.ext (π.injective h))))).2
-    have hset : Finset.univ.image g =
-        bonehShawBlock C' (if flag then i.succ else i.castSucc) := by
-      refine Finset.eq_of_subset_of_card_le (fun j hj => ?_) (by
-        rw [bonehShawBlock_card_permuteCols, Finset.card_image_of_injective _ hg_inj,
-          Finset.card_univ, Fintype.card_fin])
-      obtain ⟨t, _, rfl⟩ := Finset.mem_image.mp hj
-      rw [mem_bonehShawBlock_permuteCols]
-      simp only [Equiv.Perm.mul_def, Equiv.symm_trans_apply, g, Equiv.symm_apply_apply]
-      rw [blockPairPerm_symm, blockPairPerm,
-        Equiv.Perm.ofSubtype_apply_of_mem (p := isBlockPairCol i) _
-          (blockPairEquiv i (τ (flag, t))).property]
-      simp only [Equiv.permCongr_apply, Subtype.coe_eta, Equiv.symm_apply_apply]
-      simp [blockPairEquiv]
-    rw [← hset, Finset.sum_image (fun _ _ _ _ h => hg_inj h)]
+    rw [← Finset.eq_of_subset_of_card_le (s := Finset.univ.image g)
+        (t := bonehShawBlock C' (if flag then i.succ else i.castSucc)) (fun j hj => by
+        obtain ⟨t, _, rfl⟩ := Finset.mem_image.mp hj
+        rw [mem_bonehShawBlock_permuteCols, Equiv.Perm.mul_def, Equiv.symm_trans_apply,
+          show π.symm (g t) = (blockPairEquiv i (τ (flag, t))).val from Equiv.symm_apply_apply _ _,
+          blockPairPerm_symm, blockPairPerm,
+          Equiv.Perm.ofSubtype_apply_of_mem (p := isBlockPairCol i) _
+            (blockPairEquiv i (τ (flag, t))).property]
+        simp only [Equiv.permCongr_apply, Subtype.coe_eta, Equiv.symm_apply_apply]
+        simp only [blockPairEquiv, Equiv.coe_fn_mk, Equiv.symm_apply_apply])
+        (by rw [bonehShawBlock_card_permuteCols, Finset.card_image_of_injective _ hg_inj,
+          Finset.card_univ, Fintype.card_fin]),
+      Finset.sum_image (fun _ _ _ _ h => hg_inj h)]
   have htot : ∑ t : Fin b, F (τ (true, t)) + ∑ t : Fin b, F (τ (false, t)) =
       2 * ((𝔼 x : Bool × Fin b, F x) * b) := by
     rw [← Fintype.sum_bool (fun flag => ∑ t : Fin b, F (τ (flag, t))),
-      ← Fintype.sum_prod_type (fun x => F (τ x)),
-      Fintype.sum_equiv τ (fun x => F (τ x)) F (fun _ => rfl),
-      Fintype.expect_eq_sum_div_card, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin]
-    push_cast
+      ← Fintype.sum_prod_type (fun x => F (τ x)), Fintype.sum_equiv τ _ F (fun _ => rfl),
+      Fintype.expect_eq_sum_div_card, Fintype.card_prod, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_mul, Nat.cast_ofNat]
     field_simp [(Nat.cast_pos (α := ℝ)).mpr hb |>.ne']
   rw [bonehShawBlockAvg, bonehShawBlockAvg, bonehShawBlock_card_permuteCols,
     bonehShawBlock_card_permuteCols,
     show ∑ j ∈ bonehShawBlock C' i.succ, ((w j).toNat : ℝ) = _ from hsum_flag true,
-    show ∑ j ∈ bonehShawBlock C' i.castSucc, ((w j).toNat : ℝ) = _ from hsum_flag false,
-    ← sub_div]
+    show ∑ j ∈ bonehShawBlock C' i.castSucc, ((w j).toNat : ℝ) = _ from hsum_flag false, ← sub_div]
   congr 1
   linarith
 
@@ -555,18 +558,17 @@ theorem bonehShaw_blockAvg_sub_ge_le {n b : ℕ} (hb : 1 ≤ b) (S : Finset (Fin
     bonehShawBlockAvg o.codebook i.succ o.codeword -
       bonehShawBlockAvg o.codebook i.castSucc o.codeword}
   have hperm_symm : (uPerm.bind fun π => uPair.map fun τ => π * blockPairPerm i τ) = uPerm := by
-    simp_rw [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm]
-    refine (congrArg uPair.bind (funext fun τ => (PMF.bind_pure_comp _ _).trans
-      (Probability.PMF.uniformOfFintype_map_equiv (Equiv.mulRight (blockPairPerm i τ))))).trans
-      (PMF.bind_const uPair uPerm)
+    simp_rw [← PMF.bind_pure_comp, Function.comp_def]
+    rw [PMF.bind_comm, show (fun τ => uPerm.bind fun π => PMF.pure (π * blockPairPerm i τ)) =
+      fun _ => uPerm from funext fun τ => (PMF.bind_pure_comp _ _).trans
+        (Probability.PMF.uniformOfFintype_map_equiv (Equiv.mulRight (blockPairPerm i τ))),
+      PMF.bind_const]
   have hexp_eq :
       (bonehShawCode n b).experiment S P =
         uPerm.bind fun π => (P (coalitionSubmatrix (C_of π) S)).bind fun w =>
           uPair.map fun τ => ⟨C_of (π * blockPairPerm i τ), w,
             bonehShawTrace n b (C_of (π * blockPairPerm i τ)) w⟩ := by
-    unfold FingerprintingCode.experiment bonehShawCode
-    rw [bonehShawGen_eq_map, PMF.bind_map]
+    rw [FingerprintingCode.experiment, bonehShawCode, bonehShawGen_eq_map, PMF.bind_map]
     conv_lhs => rw [show Probability.PMF.uniformOfFintype _ = uPerm from rfl, ← hperm_symm]
     simp_rw [PMF.bind_bind, PMF.bind_map, Function.comp_def, coalitionSubmatrix_blockPairPerm S hi]
     pmf_swap
@@ -590,8 +592,8 @@ theorem bonehShaw_blockAvg_sub_ge_le {n b : ℕ} (hb : 1 ≤ b) (S : Finset (Fin
         le_div_iff₀ ((Nat.cast_pos (α := ℝ)).mpr hb), Finset.sum_map, F,
         Function.Embedding.trans_apply, Equiv.toEmbedding_apply,
         show ∀ t, e₀ t = (true, t) from fun _ => rfl]
-      have hhalf : (b : ℝ) * (1 / (2 * (n : ℝ))) = (1 / (n : ℝ) * (b : ℝ)) / 2 := by ring
-      exact ⟨fun h => by linarith, fun h => by linarith⟩)).trans_le ?_
+      constructor <;> intro h <;>
+        linarith [show (b : ℝ) * (1 / (2 * n)) = 1 / n * b / 2 by ring])).trans_le ?_
   rw [← PMF.toOuterMeasure_map_apply, ← PMF.map_comp,
     Probability.PMF.uniformOfFintype_perm_map_trans e₀,
     Probability.PMF.uniformOfFintype_embedding_map_image hble]
@@ -730,7 +732,8 @@ theorem bonehShawFamily_isStronglySecure :
     have hdiv_ge : (Real.log (n : ℝ)) ^ 2 ≤ (bonehShawBlockLen n : ℝ) / (2 * (n : ℝ) ^ 2) :=
       (le_div_iff₀ (by positivity)).mpr (by linarith)
     have hsq_ge : ((c + 2 : ℕ) : ℝ) * Real.log (n : ℝ) ≤ (Real.log (n : ℝ)) ^ 2 := by
-      rw [sq]; exact mul_le_mul_of_nonneg_right hlog_ge hlog_pos.le
+      rw [sq]
+      exact mul_le_mul_of_nonneg_right hlog_ge hlog_pos.le
     have hexp_le : Real.exp (-(bonehShawBlockLen n : ℝ) / (2 * (n : ℝ) ^ 2)) ≤
         ((n : ℝ) ^ (c + 2))⁻¹ := by
       calc Real.exp (-(bonehShawBlockLen n : ℝ) / (2 * (n : ℝ) ^ 2))
@@ -789,11 +792,13 @@ theorem isFeasibleCodeword_roundCodeword {n d : ℕ} (hn : 1 ≤ n)
     cases b with
     | false =>
       have : (Finset.univ.filter fun k : Fin n => C (e k).val j = true) = ∅ := by
-        ext k; simp [hall k]
+        ext k
+        simp [hall k]
       simp [this]
     | true =>
       have : (Finset.univ.filter fun k : Fin n => C (e k).val j = true) = Finset.univ := by
-        ext k; simp [hall k]
+        ext k
+        simp [hall k]
       simp [this, div_self hn_pos.ne']
   have hj := ha j
   rw [hmean, abs_lt] at hj
@@ -833,7 +838,7 @@ private def equivEraseCastSucc {n : ℕ} (i₀ : Fin n) :
     if hx : x.val = Fin.last n then i₀ else x.val.castPred hx
   left_inv k := by
     by_cases hk : k = i₀
-    · subst hk; simp
+    · simp [hk]
     · simp [hk, Fin.castSucc_ne_last k]
   right_inv x := by
     by_cases hx : x.val = Fin.last n
@@ -957,10 +962,11 @@ private theorem exists_erased_coalition_dp_step {n d : ℕ} (hn : 1 ≤ n) {TK :
               δ) := by
           refine tsum_le_tsum fun ⟨C, tk⟩ => mul_le_mul_of_nonneg_left ?_ zero_le
           have hupd : (fun k => C (equivEraseCastSucc i₀ k).val) =
-              Function.update (fun k => C (equivEraseLast n k).val) i₀ (C (Fin.last n)) := by
-            funext k; by_cases hk : k = i₀
-            · subst hk; simp [equivEraseCastSucc]
-            · simp [equivEraseCastSucc, equivEraseLast, hk]
+              Function.update (fun k => C (equivEraseLast n k).val) i₀ (C (Fin.last n)) :=
+            funext fun k => by
+              by_cases hk : k = i₀
+              · simp [hk, equivEraseCastSucc]
+              · simp [equivEraseCastSucc, equivEraseLast, hk]
           exact ((hM.map roundCodeword).bind (fun w =>
             (fc.trace tk w).map fun acc =>
               (⟨C, w, acc⟩ : FingerprintingOutcome (n + 1) d)))
@@ -989,7 +995,9 @@ theorem fingerprintingCode_dp_tradeoff {n d : ℕ} (hn : 1 ≤ n) {TK : Type*}
   have hS₀_compl :
       (μ₀.toOuterMeasure {o | ∃ i ∈ S₀, o.accused = some i}ᶜ).toReal ≤ β + ξ := by
     have heq : {o : FingerprintingOutcome (n + 1) d | ∃ i ∈ S₀, o.accused = some i}ᶜ =
-        {o | ∀ i ∈ S₀, o.accused ≠ some i} := by ext o; simp
+        {o | ∀ i ∈ S₀, o.accused ≠ some i} := by
+      ext o
+      simp
     rw [heq]
     exact experiment_accused_notMem_le hn fc hfc hacc S₀ (equivEraseLast n)
   have hS₀_ge :
@@ -1033,7 +1041,9 @@ theorem fingerprintingCode_dp_tradeoff_of_stronglySecure {n d : ℕ} (hn : 1 ≤
       (μ₀.toOuterMeasure {o | ∃ i ∈ S₀, o.accused = some i}ᶜ).toReal ≤
         β + (ξ_comp + ξ_sound) := by
     have heq : {o : FingerprintingOutcome (n + 1) d | ∃ i ∈ S₀, o.accused = some i}ᶜ =
-        {o | ∀ i ∈ S₀, o.accused ≠ some i} := by ext o; simp
+        {o | ∀ i ∈ S₀, o.accused ≠ some i} := by
+      ext o
+      simp
     rw [heq]
     exact experiment_accused_notMem_le hn fc hfc.isSecure hacc S₀ (equivEraseLast n)
   have hS₀_ge :
@@ -1240,14 +1250,16 @@ private example :
   have he2 : (2.7 : ℝ) < Real.exp 1 := by linarith [Real.exp_one_gt_d9]
   have h5 : (100 : ℝ) < Real.exp 5 := by
     have hpow : Real.exp 5 = (Real.exp 1) ^ 5 := by
-      rw [← Real.exp_natCast_mul]; norm_num
+      rw [← Real.exp_natCast_mul]
+      norm_num
     rw [hpow]
     have : (2.7 : ℝ) ^ 5 < (Real.exp 1) ^ 5 := by gcongr
     norm_num at this
     linarith
   rw [Real.exp_neg]
-  exact (inv_lt_comm₀ (Real.exp_pos 5) (by norm_num : (0 : ℝ) < 1 / 100)).mpr
-    (by norm_num; linarith)
+  refine (inv_lt_comm₀ (Real.exp_pos 5) (by norm_num : (0 : ℝ) < 1 / 100)).mpr ?_
+  norm_num
+  linarith
 
 /-- Concrete non-vacuous DP lower-bound witness: for `n = 1` row and `b = 30` (`d = 90` attributes),
 no `(1, 1 / 10)`-differentially private mechanism answers all `90` attribute means within `< 1 / 2`
@@ -1261,7 +1273,8 @@ private example :
   refine not_dp_attributeMeans_of_bonehShaw (n := 1) (b := 30) le_rfl ?_ le_rfl
   have h32 : Real.log (8 * ((1 + 1 : ℕ) : ℝ) ^ 2) = 5 * Real.log 2 := by
     have : (8 * ((1 + 1 : ℕ) : ℝ) ^ 2 : ℝ) = (2 : ℝ) ^ (5 : ℕ) := by norm_num
-    rw [this, Real.log_pow]; norm_num
+    rw [this, Real.log_pow]
+    norm_num
   rw [h32]
   have hlog2 : Real.log 2 < 0.7 := by linarith [Real.log_two_lt_d9]
   norm_num
