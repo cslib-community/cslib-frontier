@@ -34,9 +34,12 @@ Boolean nonemptiness decision [Buchi1962, Thomas1990]:
 2. **Nondeterministic equivalence across the hierarchy:** `ωLanguage.IsRegular` coincides with
    finite-state acceptance by `NA.GenBuchi`, `NA.Parity`, `NA.Rabin`, `NA.Streett`, and
    `NA.Muller` (`IsRegular.iff_na_*`).
-3. **Dual strict separation `NA.CoBuchi ⊊ DA.Buchi ⊆ NA.Buchi`:** `coBuchi_strict_separation`
-   shows `{xs : ωSequence Bool | ∃ᶠ k in atTop, xs k = true}` is accepted by a 2-state
-   `DA.Buchi`, yet by no finite-state `NA.CoBuchi` (dual to `IsRegular.not_da_buchi`).
+3. **Dual separation `DA.Buchi ⊈ NA.CoBuchi` (hence `NA.CoBuchi ⊊ NA.Buchi`):**
+   `coBuchi_strict_separation` shows `{xs : ωSequence Bool | ∃ᶠ k in atTop, xs k = true}` is
+   accepted by a 2-state `DA.Buchi`, yet by no finite-state `NA.CoBuchi` (dual to
+   `IsRegular.not_da_buchi`). Combined with `NA.CoBuchi.toBuchi_language_eq` and
+   `DA.Buchi ⊆ NA.Buchi`, this yields `NA.CoBuchi ⊊ NA.Buchi`; `NA.CoBuchi` and `DA.Buchi`
+   are incomparable.
 4. **Sharp bounded-lasso emptiness and computable decision:** `NA.Buchi.nonempty_iff_bounded_lasso`
    (`|u| < |Q|`, `1 ≤ |v| ≤ |Q|`) and `NA.Buchi.decideNonempty` with exact soundness and
    completeness (`NA.Buchi.decideNonempty_eq_true_iff`).
@@ -671,10 +674,12 @@ theorem IsRegular.iff_na_muller {Symbol : Type*} {p : ωLanguage Symbol} :
     ⟨State, hfin, M, (hM.trans hR).trans hp⟩,
    fun ⟨_, _, M, hp⟩ => hp ▸ NA.muller_to_isRegular M⟩
 
-/-- Dual strict separation `NA.CoBuchi ⊊ DA.Buchi ⊆ NA.Buchi`:
+/-- Dual separation `DA.Buchi ⊈ NA.CoBuchi`:
 `{xs : ωSequence Bool | ∃ᶠ k in atTop, xs k = true}` is accepted by a 2-state deterministic
 Büchi automaton, yet by no finite-state nondeterministic co-Büchi automaton (dual to
-`IsRegular.not_da_buchi`) [Thomas1990]. -/
+`IsRegular.not_da_buchi`). Together with `NA.CoBuchi.toBuchi_language_eq` and
+`DA.Buchi ⊆ NA.Buchi`, this yields `NA.CoBuchi ⊊ NA.Buchi`, while `NA.CoBuchi` and `DA.Buchi`
+are incomparable [Thomas1990]. -/
 theorem coBuchi_strict_separation :
     (∃ D : DA.Buchi Bool Bool, language D = ⟨{xs | ∃ᶠ k in atTop, xs k = true}⟩) ∧
     ∀ (State : Type*) [Finite State] (C : NA.CoBuchi State Bool),
