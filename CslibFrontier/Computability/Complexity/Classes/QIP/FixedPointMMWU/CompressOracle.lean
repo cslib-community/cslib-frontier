@@ -39,9 +39,10 @@ halved verifier back into a gate set.
 ## Idea and scope
 
 By `Cslib.Quantum.halveVerifier_step_zero_apply` and `Cslib.Quantum.halveVerifier_step_succ_apply`,
-every matrix entry of a halved verifier is a single term with no summation: `0`, `±1 / √2`, or
-`±1 / (√2) ^ e` (`e ∈ {0, 1}`) times a single entry (or conjugated transposed entry) of the
-underlying verifier. The privately imported
+every matrix entry of a halved verifier is a single term with no summation: `0`, `1` (from the
+padded identity branch `.mkConst false 0` in `unhalveStepSucc`), `±1 / √2`, or `±1 / (√2) ^ e`
+(`e ∈ {0, 1}`) times a single entry (or conjugated transposed entry) of the underlying verifier.
+The privately imported
 `CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Internal.CompressOracle` iterates
 this reduction `O(log m)` times in polynomial time (plus at most one call to the base
 accepting-state predicate at the bottom halving layer) and rounds the resulting exact amplitude
@@ -73,9 +74,8 @@ imperfect completeness to perfect completeness remain outside this module.
   `Cslib.Quantum.compressedAcc`: register dimensions, initial private-state index, and
   accepting-state predicate of the `3`-message compressed verifier.
 * `Cslib.Quantum.compressedVRegEquiv`, `Cslib.Quantum.compressedMRegEquiv`,
-  `Cslib.Quantum.reindexVerifier`, `Cslib.Quantum.compressToThreeVerifierFin`: explicit `Fin`
-  indexings of `CompressedVReg` and `CompressedMReg`, general verifier register reindexing, and the
-  reindexed `3`-message verifier.
+  `Cslib.Quantum.compressToThreeVerifierFin`: explicit `Fin` indexings of `CompressedVReg` and
+  `CompressedMReg` and the reindexed `3`-message verifier (`Cslib.Quantum.QIPVerifier.reindex`).
 * `Cslib.Quantum.QIPMultiRoundOracle`, `Cslib.Quantum.QIPMultiRoundOracle.Represents`,
   `Cslib.Quantum.QIPMultiRoundOracle.compressedStepEntry`, `Cslib.Quantum.compressToThreeOracle`:
   polynomial-space exact `GaussianInt / (√2) ^ h` entry-oracle contract and its lift to
@@ -541,22 +541,21 @@ private theorem unhalveStepZero_spec {m dV dM : ℕ} {VReg MReg : Type u}
   have hcmm : cM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
   rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm _ _ hdV, halveMEquiv_symm _ _ hdV,
     halveVerifier_step_zero_apply]
-  dsimp only [unhalveStepZero]
+  dsimp only [unhalveStepZero, HalveSideCoords.decode]
   refine rqMatches_ite (by
     simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, eV.symm.injective.eq_iff,
       Fin.ext_iff, and_assoc]) fun _ => ?_
-  cases hcoin : decide (rV.val % 2 = 1) with
-  | true =>
-    simp only [↓reduceIte]
+  by_cases hcoin : decide (rV.val % 2 = 1) = true
+  · simp only [hcoin, ↓reduceIte]
     refine ⟨fun _ => ⟨show m / 2 / 2 < m / 2 + 1 by omega, hrv, hrmm, Nat.mod_lt _ hdV, hcmm⟩,
       le_rfl, ?_⟩
     simp only [ReducedQuery.eval, sqrt2Factor, Bool.false_eq_true, ↓reduceIte, pow_one,
       verifierEntry_of_lt V eV eM (t := m / 2 / 2) (by omega) hrv hrmm (Nat.mod_lt _ hdV) hcmm,
       Gate.hadamardMatrix, Bool.true_and, Complex.ofReal_inv, div_eq_mul_inv]
-  | false =>
+  · have hcoinF : decide (rV.val % 2 = 1) = false := Bool.eq_false_iff.mpr hcoin
     have hhad : Gate.hadamardMatrix false (decide (cV.val % 2 = 1)) = sqrt2Factor false 1 := by
       simp [Gate.hadamardMatrix, sqrt2Factor, div_eq_mul_inv]
-    simp only [Bool.false_eq_true, ↓reduceIte, OneMemClass.coe_one, hhad]
+    simp only [hcoinF, Bool.false_eq_true, ↓reduceIte, OneMemClass.coe_one, hhad]
     exact rqMatches_id eV eM _ le_rfl ⟨_, hrv⟩ ⟨_, Nat.mod_lt _ hdV⟩ ⟨_, hrmm⟩ ⟨_, hcmm⟩
 
 private theorem unhalve_flip_eq {m dV dM : ℕ} {VReg MReg : Type u}
@@ -598,21 +597,20 @@ private theorem unhalveStepSucc_spec {m dV dM : ℕ} {VReg MReg : Type u}
   have hcmm : cM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
   rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm _ _ hdV, halveMEquiv_symm _ _ hdV,
     halveVerifier_step_succ_apply V hm t ht]
-  dsimp only [unhalveStepSucc]
+  dsimp only [unhalveStepSucc, HalveSideCoords.decode]
   rw [unhalve_flip_eq V eV eM hacc (decide (rV.val % 2 = 1)) t.val ⟨_, hrv⟩ ⟨_, hrmm⟩]
   refine rqMatches_ite (by
     simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, eV.symm.injective.eq_iff,
       Fin.ext_iff, and_assoc]) fun _ => ?_
-  cases hcoin : decide (rV.val % 2 = 1) with
-  | true =>
-    have ht_add : m / 2 / 2 + t.val < m / 2 + 1 := by
+  by_cases hcoin : decide (rV.val % 2 = 1) = true
+  · have ht_add : m / 2 / 2 + t.val < m / 2 + 1 := by
       have := t.isLt
       have := halveMessages_div_two m
       omega
-    simp only [↓reduceIte]
+    simp only [hcoin, ↓reduceIte]
     exact rqMatches_ofCoords V eV eM ⟨_, ht_add⟩ ⟨_, hrv⟩ ⟨_, hcv⟩ ⟨_, hrmm⟩ ⟨_, hcmm⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
+  · have hcoinF : decide (rV.val % 2 = 1) = false := Bool.eq_false_iff.mpr hcoin
+    simp only [hcoinF, Bool.false_eq_true, ↓reduceIte]
     by_cases hle : t.val ≤ m / 2 / 2
     · simp only [hle, ↓reduceIte, ↓reduceDIte]
       refine ⟨fun _ => ⟨show m / 2 / 2 - t.val < m / 2 + 1 by omega, hcv, hcmm, hrv, hrmm⟩,
@@ -812,93 +810,14 @@ private theorem compressStepQuery_spec {m : ℕ} :
       obtain ⟨_, _, hev⟩ := unhalveEntry_spec V h4 eV eM hacc (ih_bd hb)
       exact hev.symm
 
-/-- Reindex a `QIPVerifier`'s private and message registers along equivalences `eV` and `eM`. -/
-@[expose] noncomputable def reindexVerifier {m : ℕ} {V₁ M₁ V₂ M₂ : Type*}
-    [Fintype V₁] [DecidableEq V₁] [Fintype M₁] [DecidableEq M₁]
-    [Fintype V₂] [DecidableEq V₂] [Fintype M₂] [DecidableEq M₂]
-    (eV : V₁ ≃ V₂) (eM : M₁ ≃ M₂) (V : QIPVerifier m V₁ M₁) : QIPVerifier m V₂ M₂ where
-  v0 := eV V.v0
-  m0 := eM V.m0
-  acc := V.acc.map eV.toEmbedding
-  step t := reindexUnitary (eV.prodCongr eM) (V.step t)
-
-private theorem qipUnitaryValue_le_reindexVerifier {m : ℕ} {V₁ M₁ V₂ M₂ : Type*}
-    [Fintype V₁] [DecidableEq V₁] [Fintype M₁] [DecidableEq M₁]
-    [Fintype V₂] [DecidableEq V₂] [Fintype M₂] [DecidableEq M₂]
-    (eV : V₁ ≃ V₂) (eM : M₁ ≃ M₂) (V : QIPVerifier m V₁ M₁) :
-    qipUnitaryValue V ≤ qipUnitaryValue (reindexVerifier eV eM V) := by
-  refine (qipUnitaryValue_le_iff V).mpr fun d P => ?_
-  let eMP : M₁ × Fin (d + 1) ≃ M₂ × Fin (d + 1) := eM.prodCongr (Equiv.refl _)
-  let eAll : (V₁ × M₁) × Fin (d + 1) ≃ (V₂ × M₂) × Fin (d + 1) :=
-    (eV.prodCongr eM).prodCongr (Equiv.refl _)
-  let Q : UnitaryProver (reindexVerifier eV eM V) (Fin (d + 1)) :=
-    { p0 := P.p0
-      initState := reindexVec eMP P.initState
-      norm_initState := by rw [LinearIsometryEquiv.norm_map, P.norm_initState]
-      turn := fun t => reindexUnitary eMP (P.turn t) }
-  have hL (U : unitaryGroup (V₁ × M₁) ℂ) (ψ) :
-      reindexVec eAll (unitaryEquiv (unitaryLeft U) ψ) =
-        unitaryEquiv (unitaryLeft (reindexUnitary (eV.prodCongr eM) U)) (reindexVec eAll ψ) :=
-    reindexVec_unitaryEquiv_eq eAll _ _ (fun ⟨⟨v₁, m₁⟩, p₁⟩ ⟨⟨v₂, m₂⟩, p₂⟩ => by
-      simp [eAll, unitaryLeft_apply, reindexUnitary_coe]) ψ
-  have hR (U : unitaryGroup (M₁ × Fin (d + 1)) ℂ) (ψ) :
-      reindexVec eAll (unitaryEquiv (unitaryRight U) ψ) =
-        unitaryEquiv (unitaryRight (reindexUnitary eMP U)) (reindexVec eAll ψ) :=
-    reindexVec_unitaryEquiv_eq eAll _ _ (fun ⟨⟨v₁, m₁⟩, p₁⟩ ⟨⟨v₂, m₂⟩, p₂⟩ => by
-      simp [eAll, eMP, unitaryRight_apply, reindexUnitary_coe]) ψ
-  have hinit : Q.initVec = reindexVec eAll P.initVec := by
-    unfold UnitaryProver.initVec
-    split_ifs <;> ext ⟨⟨v, mm⟩, p⟩ <;>
-      simp [Q, eAll, eMP, reindexVerifier, reindexVec_apply, prodState_apply, ket_apply,
-        Equiv.symm_apply_eq]
-  have hstate : ∀ (t : ℕ) (ht : t ≤ m / 2),
-      Q.stateAfter t ht = reindexVec eAll (P.stateAfter t ht) := by
-    intro t
-    induction t with
-    | zero =>
-      intro _
-      rw [UnitaryProver.stateAfter, UnitaryProver.stateAfter, hinit]
-      exact (hL _ _).symm
-    | succ t ih =>
-      intro ht
-      rw [UnitaryProver.stateAfter, UnitaryProver.stateAfter, ih (Nat.le_of_succ_le ht), hL, hR]
-      rfl
-  have hacc : Q.acceptProb = P.acceptProb := by
-    unfold UnitaryProver.acceptProb UnitaryProver.finalState acceptProbVec
-    rw [hstate, measureProb_reindexVec]
-    congr 1
-    ext ⟨⟨v, mm⟩, p⟩
-    simp [eAll, reindexVerifier]
-  exact hacc ▸ acceptProb_le_qipUnitaryValue (reindexVerifier eV eM V) Q
-
-private theorem qipUnitaryValue_reindexVerifier {m : ℕ} {V₁ M₁ V₂ M₂ : Type*}
-    [Fintype V₁] [DecidableEq V₁] [Fintype M₁] [DecidableEq M₁]
-    [Fintype V₂] [DecidableEq V₂] [Fintype M₂] [DecidableEq M₂]
-    (eV : V₁ ≃ V₂) (eM : M₁ ≃ M₂) (V : QIPVerifier m V₁ M₁) :
-    qipUnitaryValue (reindexVerifier eV eM V) = qipUnitaryValue V := by
-  have hinv : reindexVerifier eV.symm eM.symm (reindexVerifier eV eM V) = V := by
-    rcases V with ⟨v0, m0, acc, step⟩
-    simp only [reindexVerifier, Equiv.symm_apply_apply, QIPVerifier.mk.injEq, true_and]
-    constructor
-    · ext v
-      simp
-    · funext t
-      apply Subtype.ext
-      ext ⟨v₁, m₁⟩ ⟨v₂, m₂⟩
-      simp
-  refine le_antisymm ?_ (qipUnitaryValue_le_reindexVerifier eV eM V)
-  simpa only [hinv] using
-    qipUnitaryValue_le_reindexVerifier eV.symm eM.symm (reindexVerifier eV eM V)
-
 /-- `compressToThreeVerifier V hm` reindexed onto `Fin (compressedDimV m dV dM)` and
 `Fin (compressedDimM m dV dM)` along `compressedVRegEquiv` and `compressedMRegEquiv`. -/
 @[expose] noncomputable def compressToThreeVerifierFin {m dV dM : ℕ}
     (V : QIPVerifier m (Fin dV) (Fin dM)) (hm : 1 ≤ m) :
     QIPVerifier 3 (Fin (compressedDimV m dV dM)) (Fin (compressedDimM m dV dM)) :=
-  reindexVerifier
+  (compressToThreeVerifier V hm).reindex
     (compressedVRegEquiv (Equiv.refl (Fin dV)) (Equiv.refl (Fin dM)) m)
     (compressedMRegEquiv (Equiv.refl (Fin dV)) (Equiv.refl (Fin dM)) m)
-    (compressToThreeVerifier V hm)
 
 /-- The initial private-register index of `compressToThreeVerifierFin V hm` is `compressedV0`. -/
 theorem compressToThreeVerifierFin_v0 {m dV dM : ℕ}
@@ -915,7 +834,7 @@ theorem qipUnitaryValue_compressToThreeVerifierFin {m dV dM : ℕ}
     (V : QIPVerifier m (Fin dV) (Fin dM)) (hm : 1 ≤ m) :
     qipUnitaryValue (compressToThreeVerifierFin V hm) =
       qipUnitaryValue (compressToThreeVerifier V hm) :=
-  qipUnitaryValue_reindexVerifier _ _ (compressToThreeVerifier V hm)
+  qipUnitaryValue_reindex _ _ (compressToThreeVerifier V hm)
 
 end Soundness
 
@@ -1154,7 +1073,7 @@ theorem compressToThreeOracle_toInput_eq {α : Type} {enc : α ↪ List Bool}
     have hmem : v ∈ (compressToThreeVerifierFin V hm).acc ↔
         (compressedVRegEquiv (Equiv.refl _) (Equiv.refl _) (O.messages a)).symm v ∈
           (compressToThreeVerifier V hm).acc := by
-      simp [compressToThreeVerifierFin, reindexVerifier]
+      simp [compressToThreeVerifierFin, QIPVerifier.reindex]
     rw [mem_filter, hmem]
     simp only [mem_univ, true_and, ← hacc v, decide_eq_true_eq]
   · exact Matrix.ext fun r c => O.compressedStepEntry_eq (p a) hm hrep ⟨0, by decide⟩ r c

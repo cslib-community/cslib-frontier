@@ -61,8 +61,10 @@ Internal module imported privately by
   metadata.
 * `Cslib.Quantum.FixedPointMMWU.Internal.ReducedQueryKind`,
   `Cslib.Quantum.FixedPointMMWU.Internal.ReducedQuery`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.HalveSideCoords`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.HalveSideCoords.decode`,
   `Cslib.Quantum.FixedPointMMWU.Internal.compressStepQuery`: single-term compressed-query
-  reduction.
+  reduction and shared `(HalveVReg, HalveMReg)` coordinate decoding.
 
 ## Main results
 
@@ -479,56 +481,69 @@ theorem ReducedQuery.compose_bounds (outer inner : ReducedQuery) {m dV dM h₁ h
     | const => exact ⟨(fun hb => nomatch hb), Nat.add_le_add ho hh⟩
     | base => exact ⟨fun _ => hbd rfl, Nat.add_le_add ho hh⟩
 
+/-- Decoded `(coin, ok, tb, v, mb, mv, mm)` projections of one `(HalveVReg, HalveMReg)` index
+pair. -/
+structure HalveSideCoords where
+  /-- Verifier coin-flip qubit. -/
+  coin : Bool
+  /-- Verifier acceptance-tracking (`ok`) qubit. -/
+  ok : Bool
+  /-- Verifier swapped-message-bit (`trash_b`) qubit. -/
+  tb : Bool
+  /-- Underlying verifier private-register index. -/
+  v : ℕ
+  /-- Halved message-register direction bit (`msg_b`). -/
+  mb : Bool
+  /-- Underlying verifier private-register copy inside the message register. -/
+  mv : ℕ
+  /-- Underlying verifier message-register index. -/
+  mm : ℕ
+  deriving @[expose] DecidableEq, Inhabited
+
+private enc_structure encHalveSideCoords : HalveSideCoords where
+  coin : encBool, ok : encBool, tb : encBool, v : encNat,
+  mb : encBool, mv : encNat, mm : encNat
+
+/-- Decode the seven projections of one `(HalveVReg, HalveMReg)` index pair `(xV, xM)` using base
+dimension `dV`. -/
+@[expose, reducible] def HalveSideCoords.decode (dV xV xM : ℕ) : HalveSideCoords :=
+  { coin := decide (xV % 2 = 1)
+    ok := decide (xV / 2 % 2 = 1)
+    tb := decide (xV / 4 % 2 = 1)
+    v := xV / 8
+    mb := decide (xM % 2 = 1)
+    mv := xM / 2 % dV
+    mm := xM / 2 / dV }
+
 /-- One-step reduction for `step 0` of `halveVerifier`. -/
 @[expose] def unhalveStepZero (s : LevelMeta) (rV rM cV cM : ℕ) : ReducedQuery :=
-  let coin := decide (rV % 2 = 1)
-  let ok := decide (rV / 2 % 2 = 1)
-  let tb := decide (rV / 4 % 2 = 1)
-  let v := rV / 8
-  let mb := decide (rM % 2 = 1)
-  let mv := rM / 2 % s.dV
-  let mm := rM / 2 / s.dV
-  let coin' := decide (cV % 2 = 1)
-  let ok' := decide (cV / 2 % 2 = 1)
-  let tb' := decide (cV / 4 % 2 = 1)
-  let v' := cV / 8
-  let mb' := decide (cM % 2 = 1)
-  let mv' := cM / 2 % s.dV
-  let mm' := cM / 2 / s.dV
-  if (ok == ok') && (tb == mb') && (mb == xor tb' coin) && decide (mv = v') then
-    if coin then
-      ⟨.base, coin', 1, false, s.msg / 2 / 2, v, mm, mv', mm'⟩
-    else if decide (v = mv') && decide (mm = mm') then
+  let r := HalveSideCoords.decode s.dV rV rM
+  let c := HalveSideCoords.decode s.dV cV cM
+  if (r.ok == c.ok) && (r.tb == c.mb) && (r.mb == xor c.tb r.coin) && decide (r.mv = c.v) then
+    if r.coin then
+      ⟨.base, c.coin, 1, false, s.msg / 2 / 2, r.v, r.mm, c.mv, c.mm⟩
+    else if decide (r.v = c.mv) && decide (r.mm = c.mm) then
       .mkConst false 1
     else .mkZero
   else .mkZero
 
 /-- One-step reduction for `step t` (`t ≠ 0`) of `halveVerifier`, given `accBit` for `rV / 8`. -/
-@[expose] def unhalveStepSucc (s : LevelMeta) (accBit : Bool) (t rV rM cV cM : ℕ) : ReducedQuery :=
-  let coin := decide (rV % 2 = 1)
-  let ok := decide (rV / 2 % 2 = 1)
-  let tb := decide (rV / 4 % 2 = 1)
-  let v := rV / 8
-  let mb := decide (rM % 2 = 1)
-  let mv := rM / 2 % s.dV
-  let mm := rM / 2 / s.dV
-  let coin' := decide (cV % 2 = 1)
-  let ok' := decide (cV / 2 % 2 = 1)
-  let tb' := decide (cV / 4 % 2 = 1)
-  let v' := cV / 8
-  let mb' := decide (cM % 2 = 1)
-  let mv' := cM / 2 % s.dV
-  let mm' := cM / 2 / s.dV
+@[expose] def unhalveStepSucc (s : LevelMeta) (accBit : Bool) (t rV rM cV cM : ℕ) :
+    ReducedQuery :=
+  let r := HalveSideCoords.decode s.dV rV rM
+  let c := HalveSideCoords.decode s.dV cV cM
   let mid := s.msg / 2 / 2
   let flip :=
-    if coin then decide (t = halveMessages s.msg / 2) && accBit
-    else decide (t = mid) && decide (v = s.v0) && (!decide (s.msg % 2 = 0) || decide (mm = s.m0))
-  if (coin == coin') && (ok == xor ok' flip) && (tb == tb') && (mb == mb') && decide (mv = mv') then
-    if coin then
-      ⟨.base, false, 0, false, mid + t, v, mm, v', mm'⟩
+    if r.coin then decide (t = halveMessages s.msg / 2) && accBit
+    else decide (t = mid) && decide (r.v = s.v0) &&
+      (!decide (s.msg % 2 = 0) || decide (r.mm = s.m0))
+  if (r.coin == c.coin) && (r.ok == xor c.ok flip) && (r.tb == c.tb) && (r.mb == c.mb) &&
+      decide (r.mv = c.mv) then
+    if r.coin then
+      ⟨.base, false, 0, false, mid + t, r.v, r.mm, c.v, c.mm⟩
     else if t ≤ mid then
-      ⟨.base, false, 0, true, mid - t, v', mm', v, mm⟩
-    else if decide (v = v') && decide (mm = mm') then
+      ⟨.base, false, 0, true, mid - t, c.v, c.mm, r.v, r.mm⟩
+    else if decide (r.v = c.v) && decide (r.mm = c.mm) then
       .mkConst false 0
     else .mkZero
   else .mkZero
@@ -924,7 +939,7 @@ section Certificates
 open ComputableInPolyTime
 
 attribute [local irreducible] encNat encIntBin encRat encReducedQueryKind encReducedQuery
-  encLevelMeta encLevelAtState encUnhalveState encFinishIn encFloorIn
+  encHalveSideCoords encLevelMeta encLevelAtState encUnhalveState encFinishIn encFloorIn
 
 private theorem halveMessages_pt : ComputableInPolyTime halveMessages encNat encNat :=
   binary_add' (binary_mul' (const 2)
@@ -1025,6 +1040,23 @@ private theorem compose_pt :
       (encReducedQuery_kind_polyTime h2) fun k₂ => ?_).of_enc_eq fun _ => rfl
     cases k₂ <;> polytime [ReducedQuery.compose, ReducedQuery.mkZero, ReducedQuery.mkConst]
 
+private theorem decodeHalveSide_pt :
+    ComputableInPolyTime
+      (fun p : ℕ × ℕ × ℕ => HalveSideCoords.decode p.1 p.2.1 p.2.2)
+      (encProd encNat (encProd encNat encNat)) encHalveSideCoords := by
+  have hdV := fst encNat (encProd encNat encNat)
+  have hxy := snd encNat (encProd encNat encNat)
+  have hxV := (fst encNat encNat).comp hxy
+  have hxM := (snd encNat encNat).comp hxy
+  have hbit {f : ℕ × ℕ × ℕ → ℕ}
+      (hf : ComputableInPolyTime f (encProd encNat (encProd encNat encNat)) encNat) :=
+    decide_eq' (binary_mod' hf (const 2)) (const 1)
+  exact encHalveSideCoords_mk_polyTime
+    (hbit hxV) (hbit (binary_div' hxV (const 2))) (hbit (binary_div' hxV (const 4)))
+    (binary_div' hxV (const 8))
+    (hbit hxM) (binary_mod' (binary_div' hxM (const 2)) hdV)
+    (binary_div' (binary_div' hxM (const 2)) hdV)
+
 private theorem unhalveEntry_pt :
     ComputableInPolyTime
       (fun u : FinishIn =>
@@ -1035,22 +1067,23 @@ private theorem unhalveEntry_pt :
   have hmsg := encLevelMeta_msg_polyTime hm
   have hdV := encLevelMeta_dV_polyTime hm
   have ht := encReducedQuery_stepIdx_polyTime hq
-  have hrV := encReducedQuery_rowV_polyTime hq
-  have hrM := encReducedQuery_rowM_polyTime hq
-  have hcV := encReducedQuery_colV_polyTime hq
-  have hcM := encReducedQuery_colM_polyTime hq
-  have hbit {f : FinishIn → ℕ} (hf : ComputableInPolyTime f encFinishIn encNat) :=
-    decide_eq' (binary_mod' hf (const 2)) (const 1)
+  have hr := decodeHalveSide_pt.comp
+    (hdV.prod ((encReducedQuery_rowV_polyTime hq).prod (encReducedQuery_rowM_polyTime hq)))
+  have hc := decodeHalveSide_pt.comp
+    (hdV.prod ((encReducedQuery_colV_polyTime hq).prod (encReducedQuery_colM_polyTime hq)))
   have hxor {a b : FinishIn → Bool} (ha : ComputableInPolyTime a encFinishIn encBool)
       (hb : ComputableInPolyTime b encFinishIn encBool) := bool_xor.comp (ha.prod hb)
-  have hunpack {x y : FinishIn → ℕ} (hx : ComputableInPolyTime x encFinishIn encNat)
-      (hy : ComputableInPolyTime y encFinishIn encNat) :=
-    And.intro (hbit hx) (And.intro (hbit (binary_div' hx (const 2)))
-      (And.intro (hbit (binary_div' hx (const 4))) (And.intro (binary_div' hx (const 8))
-        (And.intro (hbit hy) (And.intro (binary_mod' (binary_div' hy (const 2)) hdV)
-          (binary_div' (binary_div' hy (const 2)) hdV))))))
-  obtain ⟨hcoin, hok, htb, hv, hmb, hmv, hmm⟩ := hunpack hrV hrM
-  obtain ⟨hcoin', hok', htb', hv', hmb', hmv', hmm'⟩ := hunpack hcV hcM
+  have hunpack {f : FinishIn → HalveSideCoords}
+      (hf : ComputableInPolyTime f encFinishIn encHalveSideCoords) :=
+    And.intro (encHalveSideCoords_coin_polyTime hf)
+      (And.intro (encHalveSideCoords_ok_polyTime hf)
+        (And.intro (encHalveSideCoords_tb_polyTime hf)
+          (And.intro (encHalveSideCoords_v_polyTime hf)
+            (And.intro (encHalveSideCoords_mb_polyTime hf)
+              (And.intro (encHalveSideCoords_mv_polyTime hf)
+                (encHalveSideCoords_mm_polyTime hf))))))
+  obtain ⟨hcoin, hok, htb, hv, hmb, hmv, hmm⟩ := hunpack hr
+  obtain ⟨hcoin', hok', htb', hv', hmb', hmv', hmm'⟩ := hunpack hc
   have hmid := binary_div' (binary_div' hmsg (const 2)) (const 2)
   have hzero : ComputableInPolyTime (fun _ : FinishIn => ReducedQuery.mkZero)
       encFinishIn encReducedQuery := const ReducedQuery.mkZero
@@ -1222,47 +1255,25 @@ end Certificates
 
 /-! ### Compressed Soundness Gap Bound -/
 
-private theorem rat_inv_eq_den_div_natAbs {q : ℚ} (hq : 0 < q) :
-    q⁻¹ = (q.den : ℚ) / (q.num.natAbs : ℚ) := by
-  have hnum : 0 < q.num := Rat.num_pos.mpr hq
-  have hna : (q.num.natAbs : ℚ) = (q.num : ℚ) := by
-    rw [← Int.cast_natCast, Int.natCast_natAbs, abs_of_pos hnum]
-  conv_lhs => rw [← Rat.num_div_den q]
-  rw [inv_div, hna]
-
 /-- `m`-to-`3` round compression inflates `qip3FpGapInv 1 s` by at most a factor of `m ^ 2` (plus
 `1`). -/
 theorem qip3FpGapInv_compressed_le {s : ℚ} (hs : s < 1) {m : ℕ} (hm : 1 ≤ m) :
     qip3FpGapInv 1 (1 - (1 - s) / (m : ℚ) ^ 2) ≤ m ^ 2 * qip3FpGapInv 1 s + 1 := by
-  set g : ℚ := 1 - s
-  set g' : ℚ := 1 - (1 - g / (m : ℚ) ^ 2)
-  have hg : 0 < g := sub_pos.mpr hs
   have hmQ : (0 : ℚ) < (m : ℚ) ^ 2 := by positivity
-  have hg'_eq : g' = g / (m : ℚ) ^ 2 := by
-    dsimp only [g']
-    ring
-  have hg' : 0 < g' := hg'_eq ▸ div_pos hg hmQ
-  have hna : 0 < g.num.natAbs := Int.natAbs_pos.mpr (Rat.num_pos.mpr hg).ne'
-  have hna' : 0 < g'.num.natAbs := Int.natAbs_pos.mpr (Rat.num_pos.mpr hg').ne'
-  have hlo : ((g'.den / g'.num.natAbs : ℕ) : ℚ) ≤ g'⁻¹ := by
-    rw [rat_inv_eq_den_div_natAbs hg', le_div_iff₀ (Nat.cast_pos.mpr hna')]
-    exact_mod_cast Nat.div_mul_le_self g'.den g'.num.natAbs
-  have hhi : g⁻¹ ≤ (qip3FpGapInv 1 s : ℚ) := by
-    rw [rat_inv_eq_den_div_natAbs hg, div_le_iff₀ (Nat.cast_pos.mpr hna)]
-    have hlt : g.den ≤ g.num.natAbs * (g.den / g.num.natAbs + 1) :=
-      (Nat.lt_mul_div_succ g.den hna).le
-    rw [mul_comm] at hlt
-    exact_mod_cast hlt
-  have hinv : g'⁻¹ = (m : ℚ) ^ 2 * g⁻¹ := by
-    rw [hg'_eq, inv_div, div_eq_mul_inv]
-  have hcomb : ((g'.den / g'.num.natAbs : ℕ) : ℚ) ≤ ((m ^ 2 * qip3FpGapInv 1 s : ℕ) : ℚ) := by
-    have h1 : (m : ℚ) ^ 2 * g⁻¹ ≤ (m : ℚ) ^ 2 * (qip3FpGapInv 1 s : ℚ) :=
-      mul_le_mul_of_nonneg_left hhi hmQ.le
-    have h2 : (m : ℚ) ^ 2 * (qip3FpGapInv 1 s : ℚ) = ((m ^ 2 * qip3FpGapInv 1 s : ℕ) : ℚ) := by
-      push_cast
-      rfl
-    exact (hinv ▸ hlo).trans (h1.trans_eq h2)
-  exact Nat.add_le_add_right (by exact_mod_cast hcomb) 1
+  have hs' : 1 - (1 - s) / (m : ℚ) ^ 2 < 1 :=
+    sub_lt_self 1 (div_pos (sub_pos.mpr hs) hmQ)
+  have hup := (qip3FpGapInv_bounds hs').2
+  have hlo := (qip3FpGapInv_bounds hs).1
+  have hg : 1 - (1 - (1 - s) / (m : ℚ) ^ 2) = (1 - s) / (m : ℚ) ^ 2 := by ring
+  have hrec : 1 / (1 - (1 - (1 - s) / (m : ℚ) ^ 2)) = (m : ℚ) ^ 2 * (1 / (1 - s)) := by
+    rw [hg, one_div_div, div_eq_mul_inv, one_div]
+  have hmul : (m : ℚ) ^ 2 * (1 / (1 - s)) ≤ (m : ℚ) ^ 2 * (qip3FpGapInv 1 s : ℚ) :=
+    mul_le_mul_of_nonneg_left hlo hmQ.le
+  have hbound : (qip3FpGapInv 1 (1 - (1 - s) / (m : ℚ) ^ 2) : ℚ) ≤
+      ((m ^ 2 * qip3FpGapInv 1 s + 1 : ℕ) : ℚ) := by
+    rw [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_one]
+    linarith
+  exact_mod_cast hbound
 
 /-- Range bounds for `1 - (1 - s) / m ^ 2` when `s < 1` and `1 ≤ m`. -/
 theorem compressedSoundness_bounds {s : ℚ} (hs : s < 1) {m : ℕ} (hm : 1 ≤ m) :
