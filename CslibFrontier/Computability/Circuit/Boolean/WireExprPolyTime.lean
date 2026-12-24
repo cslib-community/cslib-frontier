@@ -162,15 +162,18 @@ theorem wireExpr_comp_polyTime {f g : γ → WireExpr}
 
 end Constructors
 
-/-- Bit-size budget of one token, linear in the length of its encoding. -/
-private def wireTokBits : WireTok → ℕ
+/-- Size budget of one token: the bit sizes of its binary fields, its unary subtree sizes and the
+length of its table, plus three. `wireTokBits_mem_le` bounds it by the encoded length of a token
+list containing it. -/
+@[expose] def wireTokBits : WireTok → ℕ
   | .affine a b => a.size + b.size + 3
   | .digits R hiSz => R.size + hiSz + 3
   | .cond R c loSz => R.size + c.size + loSz + 3
   | .comp fSz => fSz + 3
   | .table l => (l.map Nat.size).sum + l.length + 3
 
-private theorem wireTokBits_mem_le {toks : List WireTok} {t : WireTok} (ht : t ∈ toks) :
+/-- The budget of a token in `toks` is at most the encoded length of `toks` plus three. -/
+theorem wireTokBits_mem_le {toks : List WireTok} {t : WireTok} (ht : t ∈ toks) :
     wireTokBits t ≤ (encList eWireTok toks).length + 3 := by
   refine le_trans ?_ (Nat.add_le_add_right (length_le_encList_of_mem eWireTok ht) 3)
   cases t with
