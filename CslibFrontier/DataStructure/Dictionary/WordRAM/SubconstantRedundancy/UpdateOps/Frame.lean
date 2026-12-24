@@ -40,6 +40,8 @@ inner-node payload writes, and waiting-list writes). Every theorem requires at m
   `UpdateOps.treeMemRep_of_wait_write`: `TreeMemRep` (and, for inner-payload and waiting-list
   writes, `rootForestPot`) preservation across single-node writes confined to the root forest, one
   inner payload slice, or one waiting-list slice.
+* `UpdateOps.level_slot_disj`: ordered disjointness of a sub-interval inside slot `(j, v)` from
+  slot `(ℓ, u)` across separated levels or distinct indices within a level.
 
 ## References
 
@@ -68,7 +70,9 @@ open Cslib.Tactic
 
 /-! ## Section 1: Canonical Split-Leaf Header Commit -/
 
-private theorem level_slot_disj {baseOf strideOf : ℕ → ℕ} {j ℓ v u o wd : ℕ}
+/-- Any sub-interval `[o, o + wd)` inside slot `(j, v)` is ordered-disjoint from slot `(ℓ, u)`
+whenever earlier levels end at or before later level bases and `j = ℓ → v ≠ u`. -/
+theorem level_slot_disj {baseOf strideOf : ℕ → ℕ} {j ℓ v u o wd : ℕ}
     (hlt : j < ℓ → baseOf j + v * strideOf j + strideOf j ≤ baseOf ℓ)
     (hgt : ℓ < j → baseOf ℓ + u * strideOf ℓ + strideOf ℓ ≤ baseOf j)
     (heq : j = ℓ → v ≠ u)
