@@ -23,6 +23,7 @@ import CslibFrontier.Computability.Probabilistic.Oracle.StatefulSubstitution
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Probabilistic
+import CslibFrontier.Probability.PMF.UniformBound
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
@@ -268,11 +269,6 @@ abbrev CombTranscriptAdversary (PW T₁ K₁ T₂ K₂ KOut : Type) : Type :=
 /-- Diagonal uniform password-pair distribution `(e, e)` for matching sessions. -/
 @[expose] noncomputable def diagUniform [Fintype KOut] [Nonempty KOut] : PMF (KOut × KOut) :=
   (PMF.uniformOfFintype KOut).map fun e => (e, e)
-
-/-- Independent uniform password-pair distribution `(eC, eS)` for mismatching sessions. -/
-@[expose] noncomputable def prodUniform [Fintype KOut] [Nonempty KOut] : PMF (KOut × KOut) :=
-  (PMF.uniformOfFintype KOut).bind fun eC =>
-    (PMF.uniformOfFintype KOut).map fun eS => (eC, eS)
 
 /-- Single-stage real-vs-random session-key distinguishing game at password pair `(pwC, pwS)`:
 in the ideal world, matching sessions (`pwC = pwS`) receive one shared uniform key `(kRand, kRand)`
@@ -576,29 +572,6 @@ private abbrev AgreeOff {Q V β : Type} (S : β → Set Q) (w : β → ℝ≥0�
 private abbrev HitBound {Q β : Type} (S : β → Set Q) (w : β → ℝ≥0∞) (ε : ℝ≥0∞) : Prop :=
   ∀ q, (∑' a, Set.indicator {a | q ∈ S a} w a) ≤ ε
 
-private theorem advantage_bind_le_of_eq_off {β : Type} (μ : PMF β) (P : β → Prop)
-    (F G : β → Game) {ε : ℝ≥0} (heq : ∀ a, ¬ P a → F a = G a)
-    (hP : μ.toOuterMeasure {a | P a} ≤ (ε : ℝ≥0∞)) :
-    Game.advantage (μ.bind F) (μ.bind G) ≤ ε := by
-  classical
-  have hdir (X Y : β → Game) (hxy : ∀ a, ¬ P a → X a = Y a) :
-      (μ.bind X) true ≤ (μ.bind Y) true + (ε : ℝ≥0∞) := by
-    simp only [PMF.bind_apply]
-    calc ∑' a, μ a * X a true
-        ≤ ∑' a, (μ a * Y a true + Set.indicator {a | P a} (fun a => μ a) a) :=
-          tsum_le_tsum fun a => by
-            by_cases ha : P a
-            · simp only [Set.indicator, Set.mem_ofPred_eq, ha, ↓reduceIte]
-              exact (mul_le_of_le_one_right zero_le (PMF.coe_le_one _ true)).trans le_add_self
-            · simp only [Set.indicator, Set.mem_ofPred_eq, ha, ↓reduceIte, add_zero, hxy a ha,
-                le_rfl]
-      _ = (∑' a, μ a * Y a true) + μ.toOuterMeasure {a | P a} := by
-          rw [tsum_add, PMF.toOuterMeasure_apply]
-      _ ≤ (∑' a, μ a * Y a true) + (ε : ℝ≥0∞) := add_le_add le_rfl hP
-  rw [← NNReal.coe_le_coe]
-  simpa using Game.advantage_le_of_apply_le ENNReal.coe_ne_top (hdir F G heq)
-    (hdir G F fun a ha => (heq a ha).symm)
-
 section CombBridges
 variable [Fintype KOut] [Nonempty KOut]
 
@@ -710,6 +683,27 @@ private theorem seqCombineROM_peel_out1
   simp only [seqCombine, pmf_norm, hcomp]
   rw [PMF.bind_comm]
 
+private theorem complete_bind_peel_none {Q β : Type} [Fintype Q] [DecidableEq Q]
+    (c : ROCache Q KOut) (q : Q) (hc : c q = none) (F : KOut → (Q → KOut) → PMF β) :
+    (RandomOracle.complete (fun _ => PMF.uniformOfFintype KOut) c).bind (fun f => F (f q) f) =
+      (PMF.uniformOfFintype KOut).bind fun v =>
+        (RandomOracle.complete (fun _ => PMF.uniformOfFintype KOut)
+          (Function.update c q (some v))).bind (F v) := by
+  rw [← RandomOracle.answer_bind_complete (fun _ => PMF.uniformOfFintype KOut) c q
+      (fun x f => F x.1 f) (fun _ _ _ => rfl),
+    RandomOracle.answer_of_none _ c q hc, PMF.bind_map]
+  rfl
+
+private theorem complete_bind_peel_some {Q β : Type} [Fintype Q]
+    (c : ROCache Q KOut) (q : Q) (v : KOut) (hc : c q = some v)
+    (F : KOut → (Q → KOut) → PMF β) :
+    (RandomOracle.complete (fun _ => PMF.uniformOfFintype KOut) c).bind (fun f => F (f q) f) =
+      (RandomOracle.complete (fun _ => PMF.uniformOfFintype KOut) c).bind (F v) := by
+  classical
+  rw [← RandomOracle.answer_bind_complete (fun _ => PMF.uniformOfFintype KOut) c q
+      (fun x f => F x.1 f) (fun _ _ _ => rfl),
+    RandomOracle.answer_of_some _ c q v hc, PMF.pure_bind]
+
 private theorem seqCombineROM_peel_eff
     [Fintype PW] [Fintype T₁] [Fintype K₁] [Fintype T₂] [Fintype K₂]
     (S₁ : StagePAKE PW T₁ K₁) (S₂ : StagePAKE KOut T₂ K₂) (h₁ : S₁.Correct) (pw : PW)
@@ -725,34 +719,21 @@ private theorem seqCombineROM_peel_eff
             ⟨out₁.serverTranscript, out₂.serverTranscript⟩,
             f (.kdf out₂.clientKey out₂.clientTranscript out₁.clientKey),
             f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f := by
-  let d : CombROQuery PW T₁ K₁ T₂ K₂ → PMF KOut := fun _ => PMF.uniformOfFintype KOut
   rw [seqCombineROM_peel_out1, combBind3]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out₁ hout₁ => ?_
   obtain ⟨ht₁, hk₁⟩ := h₁ pw out₁ hout₁
   let qEff : CombROQuery PW T₁ K₁ T₂ K₂ := .eff pw out₁.clientTranscript out₁.clientKey
-  have heq1 : (RandomOracle.complete d (fun _ => none)).bind (fun f =>
-        (ProbComp.eval (S₂.execute (f qEff)
-          (f (.eff pw out₁.serverTranscript out₁.serverKey)))).bind fun out₂ =>
-          G ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
-            ⟨out₁.serverTranscript, out₂.serverTranscript⟩,
-            f (.kdf out₂.clientKey out₂.clientTranscript out₁.clientKey),
-            f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f) =
-      (RandomOracle.complete d (fun _ => none)).bind (fun f =>
-        (ProbComp.eval (S₂.execute (f qEff) (f qEff))).bind fun out₂ =>
-          G ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
-            ⟨out₁.serverTranscript, out₂.serverTranscript⟩,
-            f (.kdf out₂.clientKey out₂.clientTranscript out₁.clientKey),
-            f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f) :=
-    congrArg (PMF.bind _) (funext fun f => by rw [← ht₁, ← hk₁])
-  rw [heq1, ← RandomOracle.answer_bind_complete d (fun _ => none) qEff
-    (fun x f => (ProbComp.eval (S₂.execute x.1 x.1)).bind fun out₂ =>
+  have hqS : (CombROQuery.eff pw out₁.serverTranscript out₁.serverKey :
+      CombROQuery PW T₁ K₁ T₂ K₂) = qEff := by
+    simp only [qEff, ht₁, hk₁]
+  simp_rw [hqS]
+  rw [complete_bind_peel_none (fun _ => none) qEff rfl
+    (fun eprs f => (ProbComp.eval (S₂.execute eprs eprs)).bind fun out₂ =>
       G ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
         ⟨out₁.serverTranscript, out₂.serverTranscript⟩,
         f (.kdf out₂.clientKey out₂.clientTranscript out₁.clientKey),
-        f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f) (fun _ _ _ => rfl)]
-  rw [RandomOracle.answer_of_none d (fun _ => none) qEff rfl, PMF.bind_map]
+        f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f)]
   refine congrArg (PMF.bind _) (funext fun eprs => ?_)
-  dsimp only [Function.comp_def]
   rw [← RandomOracle.ofList_nil, ← RandomOracle.ofList_cons, PMF.bind_comm]
 
 private theorem seqCombineROM_peel_eff_mismatch
@@ -772,145 +753,29 @@ private theorem seqCombineROM_peel_eff_mismatch
             ⟨out₁.serverTranscript, out₂.serverTranscript⟩,
             f (.kdf out₂.clientKey out₂.clientTranscript out₁.clientKey),
             f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f := by
-  let d : CombROQuery PW T₁ K₁ T₂ K₂ → PMF KOut := fun _ => PMF.uniformOfFintype KOut
   rw [seqCombineROM_peel_out1, combBind4]
   refine congrArg (PMF.bind _) (funext fun out₁ => ?_)
   let qC : CombROQuery PW T₁ K₁ T₂ K₂ := .eff pwC out₁.clientTranscript out₁.clientKey
   let qS : CombROQuery PW T₁ K₁ T₂ K₂ := .eff pwS out₁.serverTranscript out₁.serverKey
-  rw [← RandomOracle.answer_bind_complete d (fun _ => none) qC
-    (fun x f => (ProbComp.eval (S₂.execute x.1 (f qS))).bind fun out₂ =>
+  rw [complete_bind_peel_none (fun _ => none) qC rfl
+    (fun eprsC f => (ProbComp.eval (S₂.execute eprsC (f qS))).bind fun out₂ =>
       G ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
         ⟨out₁.serverTranscript, out₂.serverTranscript⟩,
         f (.kdf out₂.clientKey out₂.clientTranscript out₁.clientKey),
-        f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f) (fun _ _ _ => rfl)]
-  rw [RandomOracle.answer_of_none d (fun _ => none) qC rfl, PMF.bind_map]
+        f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f)]
   refine congrArg (PMF.bind _) (funext fun eprsC => ?_)
-  dsimp only [Function.comp_def]
   have hnoneS : Function.update (fun _ : CombROQuery PW T₁ K₁ T₂ K₂ => (none : Option KOut))
       qC (some eprsC) qS = none := by
     simp [Function.update, qC, qS, hne.symm]
-  rw [← RandomOracle.answer_bind_complete d _ qS
-    (fun y f => (ProbComp.eval (S₂.execute eprsC y.1)).bind fun out₂ =>
+  rw [complete_bind_peel_none _ qS hnoneS
+    (fun eprsS f => (ProbComp.eval (S₂.execute eprsC eprsS)).bind fun out₂ =>
       G ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
         ⟨out₁.serverTranscript, out₂.serverTranscript⟩,
         f (.kdf out₂.clientKey out₂.clientTranscript out₁.clientKey),
-        f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f) (fun _ _ _ => rfl)]
-  rw [RandomOracle.answer_of_none d _ qS hnoneS, PMF.bind_map]
+        f (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey)⟩ f)]
   refine congrArg (PMF.bind _) (funext fun eprsS => ?_)
-  dsimp only [Function.comp_def]
   rw [← RandomOracle.ofList_nil, ← RandomOracle.ofList_cons, ← RandomOracle.ofList_cons,
     PMF.bind_comm]
-
-/-- Eager-to-lazy ROM bridge for `seqCombine` key indistinguishability on matching sessions
-(`pwC = pwS = pw`), under honest correctness of both stages. -/
-theorem seqCombineROMKeyIndGame_eq_combKeyIndGame_match
-    [Fintype PW] [Fintype T₁] [Fintype K₁] [Fintype T₂] [Fintype K₂]
-    (S₁ : StagePAKE PW T₁ K₁) (S₂ : StagePAKE KOut T₂ K₂)
-    (h₁ : S₁.Correct) (h₂ : S₂.Correct) (pw : PW)
-    (A : CombROAdversary PW T₁ K₁ T₂ K₂ KOut) (ideal : Bool) :
-    seqCombineROMKeyIndGame S₁ S₂ pw pw A ideal = combKeyIndGame S₁ S₂ pw pw A ideal := by
-  let d : CombROQuery PW T₁ K₁ T₂ K₂ → PMF KOut := fun _ => PMF.uniformOfFintype KOut
-  rw [seqCombineROMKeyIndGame, seqCombineROM_peel_eff S₁ S₂ h₁ pw]
-  unfold combKeyIndGame combBind3
-  simp only [↓reduceIte]
-  refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out₁ hout₁ =>
-    congrArg (PMF.bind _) (funext fun eprs =>
-      Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out₂ hout₂ => ?_)
-  cases ideal with
-  | true =>
-    simp only [↓reduceIte, combInitCache_true]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun kRand => ?_)
-    rw [combRunAns_eq_complete, ← runWith_memoize_eq_combRunAns]
-  | false =>
-    obtain ⟨_, hk₁⟩ := h₁ pw out₁ hout₁
-    obtain ⟨ht₂, hk₂⟩ := h₂ eprs out₂ hout₂
-    simp only [Bool.false_eq_true, ↓reduceIte, combInitCache_false]
-    let c₁ : ROCache (CombROQuery PW T₁ K₁ T₂ K₂) KOut :=
-      RandomOracle.ofList [(.eff pw out₁.clientTranscript out₁.clientKey, eprs)]
-    let qKdf : CombROQuery PW T₁ K₁ T₂ K₂ :=
-      .kdf out₂.clientKey out₂.clientTranscript out₁.clientKey
-    have hqEq : (CombROQuery.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey :
-        CombROQuery PW T₁ K₁ T₂ K₂) = qKdf := by
-      simp only [qKdf, hk₁, ht₂, hk₂]
-    simp_rw [hqEq]
-    have hnone : c₁ qKdf = none := by simp [c₁, qKdf, RandomOracle.ofList]
-    rw [← RandomOracle.answer_bind_complete d c₁ qKdf (fun x f =>
-      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (f q)))
-        (A ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
-          ⟨out₁.serverTranscript, out₂.serverTranscript⟩, x.1, x.1⟩)) (fun _ _ _ => rfl)]
-    rw [RandomOracle.answer_of_none d c₁ qKdf hnone, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun kChal => ?_)
-    dsimp only [Function.comp_def, c₁]
-    rw [← RandomOracle.ofList_cons, combRunAns_eq_complete, ← runWith_memoize_eq_combRunAns]
-
-/-- Unconditional eager-to-lazy ROM bridge for `seqCombine` key indistinguishability on
-mismatching sessions (`pwC ≠ pwS`), requiring no stage correctness assumptions. -/
-theorem seqCombineROMKeyIndGame_eq_combKeyIndGame_mismatch
-    [Fintype PW] [Fintype T₁] [Fintype K₁] [Fintype T₂] [Fintype K₂]
-    (S₁ : StagePAKE PW T₁ K₁) (S₂ : StagePAKE KOut T₂ K₂) {pwC pwS : PW} (hne : pwC ≠ pwS)
-    (A : CombROAdversary PW T₁ K₁ T₂ K₂ KOut) (ideal : Bool) :
-    seqCombineROMKeyIndGame S₁ S₂ pwC pwS A ideal = combKeyIndGame S₁ S₂ pwC pwS A ideal := by
-  let d : CombROQuery PW T₁ K₁ T₂ K₂ → PMF KOut := fun _ => PMF.uniformOfFintype KOut
-  rw [seqCombineROMKeyIndGame, seqCombineROM_peel_eff_mismatch S₁ S₂ hne]
-  unfold combKeyIndGame combBind4
-  simp only [hne, ↓reduceIte]
-  refine congrArg (PMF.bind _) (funext fun out₁ => congrArg (PMF.bind _) (funext fun eprsC =>
-    congrArg (PMF.bind _) (funext fun eprsS => congrArg (PMF.bind _) (funext fun out₂ => ?_))))
-  cases ideal with
-  | true =>
-    simp only [↓reduceIte, combMismatchInitCache_true]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun kC => ?_)
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind _) (funext fun kS => ?_)
-    rw [combRunAns_eq_complete, ← runWith_memoize_eq_combRunAns]
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, combMismatchInitCache_false, combMismatchServerKey]
-    let eff : List (CombROQuery PW T₁ K₁ T₂ K₂ × KOut) :=
-      [(.eff pwS out₁.serverTranscript out₁.serverKey, eprsS),
-       (.eff pwC out₁.clientTranscript out₁.clientKey, eprsC)]
-    let qC : CombROQuery PW T₁ K₁ T₂ K₂ := .kdf out₂.clientKey out₂.clientTranscript out₁.clientKey
-    let qS : CombROQuery PW T₁ K₁ T₂ K₂ := .kdf out₂.serverKey out₂.serverTranscript out₁.serverKey
-    have hnoneC : RandomOracle.ofList eff qC = none := by simp [eff, qC, RandomOracle.ofList]
-    rw [← RandomOracle.answer_bind_complete d (RandomOracle.ofList eff) qC (fun x f =>
-      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (f q)))
-        (A ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
-          ⟨out₁.serverTranscript, out₂.serverTranscript⟩, x.1, f qS⟩)) (fun _ _ _ => rfl),
-      RandomOracle.answer_of_none d (RandomOracle.ofList eff) qC hnoneC, PMF.bind_map]
-    refine congrArg (PMF.bind _) (funext fun kC => ?_)
-    dsimp only [Function.comp_def]
-    rw [← RandomOracle.answer_bind_complete d _ qS (fun y f =>
-      OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (f q)))
-        (A ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
-          ⟨out₁.serverTranscript, out₂.serverTranscript⟩, kC, y.1⟩)) (fun _ _ _ => rfl)]
-    by_cases hq : (out₂.serverKey, out₂.serverTranscript, out₁.serverKey) =
-        (out₂.clientKey, out₂.clientTranscript, out₁.clientKey)
-    · have hqEq : qS = qC := by
-        rcases Prod.mk.inj hq with ⟨h1, h23⟩
-        rcases Prod.mk.inj h23 with ⟨h2, h3⟩
-        simp only [qS, qC, h1, h2, h3]
-      have hsome : Function.update (RandomOracle.ofList eff) qC (some kC) qS = some kC := by
-        simp only [hqEq, Function.update_self]
-      have hcache (kS : KOut) : RandomOracle.ofList ((qC, kC) :: (qS, kS) :: eff) =
-          Function.update (RandomOracle.ofList eff) qC (some kC) := by
-        simp only [RandomOracle.ofList_cons, hqEq, Function.update_idem]
-      rw [RandomOracle.answer_of_some d _ qS kC hsome, PMF.pure_bind]
-      simp only [hq, ↓reduceIte, runWith_memoize_eq_combRunAns]
-      rw [combRunAns_eq_complete]
-      exact ((congrArg (PMF.bind _) (funext fun kS => congrArg (combRunAns _) (hcache kS))).trans
-        (PMF.bind_const _ _)).symm
-    · have hqNe : qS ≠ qC := fun h => hq (by
-        rcases CombROQuery.kdf.inj h with ⟨h1, h2, h3⟩
-        simp only [h1, h2, h3])
-      have hnoneS : Function.update (RandomOracle.ofList eff) qC (some kC) qS = none := by
-        simp [Function.update, hqNe, eff, qS, RandomOracle.ofList]
-      rw [RandomOracle.answer_of_none d _ qS hnoneS, PMF.bind_map]
-      simp only [hq, ↓reduceIte]
-      refine congrArg (PMF.bind _) (funext fun kS => ?_)
-      dsimp only [Function.comp_def]
-      rw [Function.update_comm hqNe.symm, ← RandomOracle.ofList_cons, ← RandomOracle.ofList_cons,
-        combRunAns_eq_complete, ← runWith_memoize_eq_combRunAns]
 
 /-- **Eager-to-lazy ROM bridge for `seqCombine` key indistinguishability** (§7, §11.1): directly
 executing `seqCombine S₁ S₂` on `(pwC, pwS)` against a uniformly sampled random oracle yields the
@@ -924,9 +789,63 @@ theorem seqCombineROMKeyIndGame_eq_combKeyIndGame
     seqCombineROMKeyIndGame S₁ S₂ pwC pwS A ideal = combKeyIndGame S₁ S₂ pwC pwS A ideal := by
   by_cases hEq : pwC = pwS
   · subst hEq
-    exact seqCombineROMKeyIndGame_eq_combKeyIndGame_match S₁ S₂ (hcorr rfl).1 (hcorr rfl).2 pwC A
-      ideal
-  · exact seqCombineROMKeyIndGame_eq_combKeyIndGame_mismatch S₁ S₂ hEq A ideal
+    obtain ⟨h₁, h₂⟩ := hcorr rfl
+    simp only [seqCombineROMKeyIndGame, seqCombineROM_peel_eff S₁ S₂ h₁ pwC, combKeyIndGame,
+      combBind3, ↓reduceIte]
+    refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out₁ hout₁ =>
+      congrArg (PMF.bind _) (funext fun eprs =>
+        Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out₂ hout₂ => ?_)
+    cases ideal with
+    | true =>
+      simp only [↓reduceIte, combInitCache_true, runWith_memoize_eq_combRunAns,
+        ← combRunAns_eq_complete]
+      pmf_swap
+    | false =>
+      obtain ⟨_, hk₁⟩ := h₁ pwC out₁ hout₁
+      obtain ⟨ht₂, hk₂⟩ := h₂ eprs out₂ hout₂
+      simp only [Bool.false_eq_true, ↓reduceIte, combInitCache_false, ← hk₁, ← ht₂, ← hk₂]
+      rw [complete_bind_peel_none _ (.kdf out₂.clientKey out₂.clientTranscript out₁.clientKey)
+        (by simp [RandomOracle.ofList]) (fun k f =>
+          OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (f q)))
+            (A ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
+              ⟨out₁.serverTranscript, out₂.clientTranscript⟩, k, k⟩))]
+      simp only [runWith_memoize_eq_combRunAns, ← combRunAns_eq_complete, RandomOracle.ofList_cons]
+  · simp only [seqCombineROMKeyIndGame, seqCombineROM_peel_eff_mismatch S₁ S₂ hEq, combKeyIndGame,
+      combBind4, hEq, ↓reduceIte]
+    refine congrArg (PMF.bind _) (funext fun out₁ => congrArg (PMF.bind _) (funext fun eprsC =>
+      congrArg (PMF.bind _) (funext fun eprsS => congrArg (PMF.bind _) (funext fun out₂ => ?_))))
+    cases ideal with
+    | true =>
+      simp only [↓reduceIte, combMismatchInitCache_true, runWith_memoize_eq_combRunAns,
+        ← combRunAns_eq_complete]
+      pmf_swap
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, combMismatchInitCache_false, combMismatchServerKey]
+      let Q := CombROQuery PW T₁ K₁ T₂ K₂
+      let eff : List (Q × KOut) := [(.eff pwS out₁.serverTranscript out₁.serverKey, eprsS),
+        (.eff pwC out₁.clientTranscript out₁.clientKey, eprsC)]
+      let qC : Q := .kdf out₂.clientKey out₂.clientTranscript out₁.clientKey
+      let qS : Q := .kdf out₂.serverKey out₂.serverTranscript out₁.serverKey
+      let run (kC kS : KOut) (f : Q → KOut) : Game :=
+        OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (f q)))
+          (A ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
+            ⟨out₁.serverTranscript, out₂.serverTranscript⟩, kC, kS⟩)
+      rw [complete_bind_peel_none (RandomOracle.ofList eff) qC
+        (by simp [eff, qC, RandomOracle.ofList]) (fun kC f => run kC (f qS) f)]
+      refine congrArg (PMF.bind _) (funext fun kC => ?_)
+      by_cases hq : (out₂.serverKey, out₂.serverTranscript, out₁.serverKey) =
+          (out₂.clientKey, out₂.clientTranscript, out₁.clientKey)
+      · have hqEq : (.kdf out₂.serverKey out₂.serverTranscript out₁.serverKey : Q) = qC := by grind
+        rw [complete_bind_peel_some _ qS kC
+          (by simp only [qS, hqEq, Function.update_self]) (run kC)]
+        simp only [run, hq, ↓reduceIte, runWith_memoize_eq_combRunAns, combRunAns_eq_complete,
+          RandomOracle.ofList_cons, hqEq, Function.update_idem, PMF.bind_const, eff, qC, Q]
+      · have hqNe : qS ≠ qC := by grind
+        rw [complete_bind_peel_none _ qS
+          (by simp [Function.update, hqNe, eff, qS, RandomOracle.ofList]) (run kC)]
+        simp only [run, hq, ↓reduceIte, runWith_memoize_eq_combRunAns, ← combRunAns_eq_complete,
+          RandomOracle.ofList_cons, eff, qC, qS]
+        exact congrArg (PMF.bind _) (funext fun _ => by rw [Function.update_comm hqNe.symm])
 
 /-- **Eager-to-lazy ROM bridge for `seqCombine` transcript password hiding** (§7, §11.3): directly
 executing `seqCombine S₁ S₂` on `(pwC, pwS)` against a uniformly sampled random oracle yields the
@@ -955,87 +874,6 @@ theorem seqCombineROMTranscriptGame_eq_combTranscriptGame
     rw [combRunAns_eq_complete, ← runWith_memoize_eq_combRunAns]
 
 end CombBridges
-
-private theorem uniform_hit_le {α : Type} [Fintype α] [Nonempty α] {P : α → Prop} (a₀ : α)
-    (h : ∀ a, P a → a = a₀) :
-    (PMF.uniformOfFintype α).toOuterMeasure {a | P a} ≤ (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  refine ((PMF.uniformOfFintype α).toOuterMeasure.mono (s₂ := {a₀}) fun a ha => h a ha).trans ?_
-  simpa [PMF.uniformOfFintype_apply] using
-    (PMF.toOuterMeasure_apply_singleton (PMF.uniformOfFintype α) a₀).le
-
-private theorem prodUniform_apply {α : Type} [Fintype α] [Nonempty α] (p : α × α) :
-    prodUniform p = (Fintype.card α : ℝ≥0∞)⁻¹ * (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  classical
-  simp only [prodUniform, PMF.bind_apply, PMF.map_apply, PMF.uniformOfFintype_apply]
-  rw [tsum_eq_single p.1]
-  · rw [tsum_eq_single p.2]
-    · simp
-    · intro b hb
-      simp [Prod.ext_iff, hb.symm]
-  · intro a ha
-    simp [Prod.ext_iff, ha.symm]
-
-private theorem prodUniform_eq_uniformOfFintype {α : Type} [Fintype α] [Nonempty α] :
-    prodUniform (KOut := α) = PMF.uniformOfFintype (α × α) := by
-  ext p
-  rw [prodUniform_apply, PMF.uniformOfFintype_apply, Fintype.card_prod, Nat.cast_mul,
-    ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-      (Or.inl (ENNReal.natCast_ne_top _))]
-
-private theorem prodUniform_hit_of_slice {α : Type} [Fintype α] [Nonempty α] {P : α × α → Prop}
-    (s : Set (α × α)) (hsub : {p | P p} ⊆ s)
-    (hs : (PMF.uniformOfFintype (α × α)).toOuterMeasure s ≤ (Fintype.card α : ℝ≥0∞)⁻¹) :
-    (prodUniform (KOut := α)).toOuterMeasure {p | P p} ≤ (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  rw [prodUniform_eq_uniformOfFintype]
-  exact ((PMF.uniformOfFintype (α × α)).toOuterMeasure.mono hsub).trans hs
-
-private theorem prodUniform_slice_card {α : Type} [Fintype α] [Nonempty α] (f : α → α × α)
-    (hf : Function.Injective f) :
-    (PMF.uniformOfFintype (α × α)).toOuterMeasure (Set.range f) ≤ (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  classical
-  have hfin : (Set.range f) = (Finset.univ.image f : Set (α × α)) := by
-    ext x
-    simp
-  rw [hfin, PMF.toOuterMeasure_apply_finset, Finset.sum_congr rfl (fun _ _ => by
-    rw [PMF.uniformOfFintype_apply, Fintype.card_prod, Nat.cast_mul,
-      ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-        (Or.inl (ENNReal.natCast_ne_top _))])]
-  rw [Finset.sum_const, Finset.card_image_of_injective _ hf, Finset.card_univ, nsmul_eq_mul,
-    ← mul_assoc, ENNReal.mul_inv_cancel (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)
-      (ENNReal.natCast_ne_top _), one_mul]
-
-private theorem prodUniform_fst_hit_le {α : Type} [Fintype α] [Nonempty α] (a₀ : α) :
-    (prodUniform (KOut := α)).toOuterMeasure {p | p.1 = a₀} ≤ (Fintype.card α : ℝ≥0∞)⁻¹ :=
-  prodUniform_hit_of_slice (Set.range fun b => (a₀, b))
-    (fun ⟨_, b⟩ h => ⟨b, by simp only [Set.mem_ofPred_eq] at h; rw [h]⟩)
-    (prodUniform_slice_card (fun b => (a₀, b)) fun _ _ h => (Prod.mk.inj h).2)
-
-private theorem prodUniform_snd_hit_le {α : Type} [Fintype α] [Nonempty α] (a₀ : α) :
-    (prodUniform (KOut := α)).toOuterMeasure {p | p.2 = a₀} ≤ (Fintype.card α : ℝ≥0∞)⁻¹ :=
-  prodUniform_hit_of_slice (Set.range fun a => (a, a₀))
-    (fun ⟨a, _⟩ h => ⟨a, by simp only [Set.mem_ofPred_eq] at h; rw [h]⟩)
-    (prodUniform_slice_card (fun a => (a, a₀)) fun _ _ h => (Prod.mk.inj h).1)
-
-private theorem prodUniform_diag_hit_le {α : Type} [Fintype α] [Nonempty α] :
-    (prodUniform (KOut := α)).toOuterMeasure {p | p.1 = p.2} ≤ (Fintype.card α : ℝ≥0∞)⁻¹ :=
-  prodUniform_hit_of_slice (Set.range fun a => (a, a))
-    (fun ⟨a, _⟩ h => ⟨a, by simp only [Set.mem_ofPred_eq] at h; rw [h]⟩)
-    (prodUniform_slice_card (fun a => (a, a)) fun _ _ h => (Prod.mk.inj h).1)
-
-private theorem prodUniform_either_hit_le {α : Type} [Fintype α] [Nonempty α] (a₀ : α) :
-    (prodUniform (KOut := α)).toOuterMeasure {p | p.1 = a₀ ∨ p.2 = a₀} ≤
-      (((2 : ℝ≥0) / (Fintype.card α : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-  have hsub : {p : α × α | p.1 = a₀ ∨ p.2 = a₀} = {p | p.1 = a₀} ∪ {p | p.2 = a₀} := rfl
-  rw [hsub]
-  calc (prodUniform (KOut := α)).toOuterMeasure ({p | p.1 = a₀} ∪ {p | p.2 = a₀})
-      ≤ (prodUniform (KOut := α)).toOuterMeasure {p | p.1 = a₀} +
-          (prodUniform (KOut := α)).toOuterMeasure {p | p.2 = a₀} :=
-        MeasureTheory.measure_union_le _ _
-    _ ≤ (Fintype.card α : ℝ≥0∞)⁻¹ + (Fintype.card α : ℝ≥0∞)⁻¹ :=
-        add_le_add (prodUniform_fst_hit_le a₀) (prodUniform_snd_hit_le a₀)
-    _ = (((2 : ℝ≥0) / (Fintype.card α : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-        rw [ENNReal.coe_div (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), div_eq_mul_inv,
-          ENNReal.coe_ofNat, ENNReal.coe_natCast, two_mul]
 
 private theorem tsum_mul_tsum_comm {α β : Type} (w : α → ℝ≥0∞) (d : β → ℝ≥0∞) (f : α → β → ℝ≥0∞) :
     (∑' a, w a * ∑' b, d b * f a b) = ∑' b, d b * ∑' a, w a * f a b := by
@@ -1206,21 +1044,26 @@ private theorem advantage_drop_mismatchServerKey {α : Type} [Fintype α] [Nonem
     (c : α × α → ROCache (CombROQuery PW T₁ K₁ T₂ K₂) KOut)
     (A : CombROAdversary PW T₁ K₁ T₂ K₂ KOut) (thC thS : CombTranscript T₁ T₂) (kC kS : KOut) :
     Game.advantage
-      ((prodUniform (KOut := α)).bind fun kp =>
+      ((PMF.uniformOfFintype (α × α)).bind fun kp =>
         combRunAns (A ⟨thC, thS, kC, combMismatchServerKey (mk kp).1 (mk kp).2 kC kS⟩) (c kp))
-      ((prodUniform (KOut := α)).bind fun kp =>
-        combRunAns (A ⟨thC, thS, kC, kS⟩) (c kp)) ≤ (Fintype.card α : ℝ≥0)⁻¹ :=
-  advantage_bind_le_of_eq_off (prodUniform (KOut := α)) (fun kp => kp.1 = kp.2) _ _
-    (fun kp hneK => by simp only [combMismatchServerKey, hneq kp hneK, ↓reduceIte])
-    (by
-      rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
-      exact prodUniform_diag_hit_le)
+      ((PMF.uniformOfFintype (α × α)).bind fun kp =>
+        combRunAns (A ⟨thC, thS, kC, kS⟩) (c kp)) ≤ (Fintype.card α : ℝ≥0)⁻¹ := by
+  classical
+  let diag : Finset (α × α) := Finset.univ.image fun a => (a, a)
+  refine (Game.advantage_bind_uniformOfFintype_of_notMem_le diag _ _ fun kp hmem => ?_).trans_eq ?_
+  · have hne : kp.1 ≠ kp.2 := fun h =>
+      hmem (Finset.mem_image.mpr ⟨kp.1, Finset.mem_univ _, Prod.ext rfl h⟩)
+    simp only [combMismatchServerKey, hneq kp hne, ↓reduceIte]
+  · have hcard : diag.card = Fintype.card α := by
+      simpa [diag] using Finset.card_image_of_injective Finset.univ fun _ _ h => (Prod.mk.inj h).1
+    rw [hcard, Fintype.card_prod, Nat.cast_mul, div_mul_eq_div_div,
+      div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_div]
 
 private noncomputable def stage2MismatchIndepGame [Fintype K₂] [Nonempty K₂]
     (pwC pwS : PW) (A : CombROAdversary PW T₁ K₁ T₂ K₂ KOut) : Game :=
   combBind4 S₁ S₂ pwC pwS fun out₁ eprsC eprsS out₂ =>
     (PMF.uniformOfFintype KOut).bind fun kC => (PMF.uniformOfFintype KOut).bind fun kS =>
-      (prodUniform (KOut := K₂)).bind fun kp =>
+      (PMF.uniformOfFintype (K₂ × K₂)).bind fun kp =>
         let o₂ : StageOutcome T₂ K₂ := ⟨out₂.clientTranscript, out₂.serverTranscript, kp.1, kp.2⟩
         combRunAns (A ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
           ⟨out₁.serverTranscript, out₂.serverTranscript⟩, kC,
@@ -1238,7 +1081,7 @@ private theorem stage2Ideal_indep_advantage_le_mismatch [Fintype K₂] [Nonempty
   refine advantage_combBind4_le S₁ S₂ pwC pwS _ _
     fun ⟨t₁C, t₁S, k₁C, k₁S⟩ eprsC eprsS ⟨t₂C, t₂S, _, _⟩ =>
       Game.advantage_bind_le_nnreal _ _ _ fun kC => Game.advantage_bind_le_nnreal _ _ _ fun kS => ?_
-  rw [← PMF.bind_const (prodUniform (KOut := K₂)) (combRunAns _ _)]
+  rw [← PMF.bind_const (PMF.uniformOfFintype (K₂ × K₂)) (combRunAns _ _)]
   let o₁ : StageOutcome T₁ K₁ := ⟨t₁C, t₁S, k₁C, k₁S⟩
   let mkO₂ (kp : K₂ × K₂) : StageOutcome T₂ K₂ := ⟨t₂C, t₂S, kp.1, kp.2⟩
   let c₀ : ROCache (CombROQuery PW T₁ K₁ T₂ K₂) KOut :=
@@ -1250,19 +1093,26 @@ private theorem stage2Ideal_indep_advantage_le_mismatch [Fintype K₂] [Nonempty
       (fun kp hneK h => hneK (Prod.mk.inj h).1.symm) cf A ⟨t₁C, t₂C⟩ ⟨t₁S, t₂S⟩ kC kS)
     (advantage_runWith_answer_pair_of_hit_le _
       (fun kp => {.kdf kp.1 t₂C k₁C, .kdf kp.2 t₂S k₁S})
-      (prodUniform (KOut := K₂)) cf (fun _ => c₀) c₀
+      (PMF.uniformOfFintype (K₂ × K₂)) cf (fun _ => c₀) c₀
+      (hitBound := (Fintype.card K₂ : ℝ≥0)⁻¹ + (Fintype.card K₂ : ℝ≥0)⁻¹)
       (fun _ _ _ hr => by
         simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or] at hr
         simp [cf, c₀, RandomOracle.ofList, combMismatchInitCache, o₁, mkO₂, List.lookup,
           beq_eq_false_iff_ne.mpr hr.1, beq_eq_false_iff_ne.mpr hr.2])
       (fun _ _ _ _ => rfl) (fun req => by
+        rw [ENNReal.coe_add, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+          ENNReal.coe_natCast]
         rcases req with ⟨_, _, _⟩ | ⟨k₂', _, _⟩
         · simp
-        · exact ((prodUniform (KOut := K₂)).toOuterMeasure.mono
-            (s₂ := {kp : K₂ × K₂ | kp.1 = k₂' ∨ kp.2 = k₂'}) fun kp hk => by
-              simp only [Set.mem_insert_iff, Set.mem_singleton_iff, CombROQuery.kdf.injEq] at hk
-              exact hk.imp (fun h => h.1.symm) (fun h => h.1.symm)).trans
-            (prodUniform_either_hit_le k₂')) (hq _))).trans_eq (by push_cast; ring))
+        · exact PMF.toOuterMeasure_uniformOfFintype_cond_le (Equiv.refl _) (· ≠ k₂') _
+            (PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun _ ha _ hb =>
+              (not_ne_iff.mp ha).trans (not_ne_iff.mp hb).symm)
+            fun a ha => PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun _ hb₁ _ hb₂ => by
+              simp only [Set.mem_ofPred_eq, Set.mem_insert_iff, Set.mem_singleton_iff] at hb₁ hb₂
+              grind)
+      (hq _))).trans_eq ?_)
+  push_cast
+  ring
 
 variable {sampleOut : ProbComp KOut} (hsample : ProbComp.eval sampleOut = PMF.uniformOfFintype KOut)
 include hsample
@@ -1302,10 +1152,10 @@ private theorem stage1Ideal_mid_advantage_le [Fintype K₁] [Nonempty K₁] (pw 
     (fun req => by
       rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
       rcases req with ⟨_, _, k₁'⟩ | ⟨_, _, k₁'⟩ <;>
-        exact uniform_hit_le k₁' fun _ hk => by
-          simp only [Set.mem_insert_iff, Set.mem_singleton_iff, CombROQuery.eff.injEq,
-            CombROQuery.kdf.injEq, reduceCtorEq, or_false, false_or] at hk
-          exact hk.2.2.symm)
+        exact PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun _ ha _ hb => by
+          simp only [Set.mem_ofPred_eq, Set.mem_insert_iff, Set.mem_singleton_iff,
+            CombROQuery.eff.injEq, CombROQuery.kdf.injEq, reduceCtorEq, or_false, false_or] at ha hb
+          exact ha.2.2.symm.trans hb.2.2)
     (hq _)
 
 private theorem stage1_xor_reduction_le [Fintype K₁] [Nonempty K₁] (pwC pwS : PW)
@@ -1362,7 +1212,7 @@ private theorem stage1Ideal_mid_advantage_le_mismatch [Fintype K₁] [Nonempty K
       pakeKeyIndGame S₁ pwC pwS (stage1BitReduction S₂ sampleOut pwC pwS A b) true =
       combBind4 S₁ S₂ pwC pwS fun out₁ eprsC eprsS out₂ =>
         (PMF.uniformOfFintype KOut).bind fun kC => (PMF.uniformOfFintype KOut).bind fun kS =>
-          (prodUniform (KOut := K₁)).bind fun kp =>
+          (PMF.uniformOfFintype (K₁ × K₁)).bind fun kp =>
             let o₁ : StageOutcome T₁ K₁ :=
               ⟨out₁.clientTranscript, out₁.serverTranscript, kp.1, kp.2⟩
             combRunAns (A ⟨⟨out₁.clientTranscript, out₂.clientTranscript⟩,
@@ -1370,8 +1220,9 @@ private theorem stage1Ideal_mid_advantage_le_mismatch [Fintype K₁] [Nonempty K
               if b then kS else combMismatchServerKey o₁ out₂ kC kS⟩)
               (RandomOracle.ofList
                 (combMismatchInitCache pwC pwS o₁ eprsC eprsS out₂ kC kS b)) := by
-    unfold pakeKeyIndGame stage1BitReduction combBind4 prodUniform
-    simp only [hne, ↓reduceIte, ProbComp.eval_bind, hsample, eval_runCombRO hsample, pmf_norm]
+    unfold pakeKeyIndGame stage1BitReduction combBind4
+    simp only [hne, ↓reduceIte, ProbComp.eval_bind, hsample, eval_runCombRO hsample,
+      ← PMF.uniformOfFintype_prod, pmf_norm]
     refine congrArg (PMF.bind _) (funext fun out₁ => ?_)
     pmf_swap with eprsC eprsS out₂ kC kS k₁C k₁S
     exact runWith_memoize_eq_combRunAns _ _
@@ -1382,36 +1233,30 @@ private theorem stage1Ideal_mid_advantage_le_mismatch [Fintype K₁] [Nonempty K
     ⟨out₁.clientTranscript, out₁.serverTranscript, kp.1, kp.2⟩
   let cache (b : Bool) (kp : K₁ × K₁) : ROCache (CombROQuery PW T₁ K₁ T₂ K₂) KOut :=
     RandomOracle.ofList (combMismatchInitCache pwC pwS (mkO₁ kp) eprsC eprsS out₂ kC kS b)
-  let thC : CombTranscript T₁ T₂ := ⟨out₁.clientTranscript, out₂.clientTranscript⟩
-  let thS : CombTranscript T₁ T₂ := ⟨out₁.serverTranscript, out₂.serverTranscript⟩
-  have h1 := advantage_drop_mismatchServerKey (fun kp => (mkO₁ kp, out₂))
-    (fun kp hneK h => hneK (Prod.mk.inj (Prod.mk.inj h).2).2.symm) (cache false) A thC thS kC kS
-  have h2 : Game.advantage ((prodUniform (KOut := K₁)).bind fun kp =>
-      combRunAns (A ⟨thC, thS, kC, kS⟩) (cache false kp)) _ ≤
-      (q : ℝ≥0) * ((2 : ℝ≥0) / (Fintype.card K₁ : ℝ≥0)) :=
-    advantage_runWith_answer_pair_of_hit_le _
+  refine (Game.advantage_triangle _ _ _).trans ((add_le_add
+    (advantage_drop_mismatchServerKey (fun kp => (mkO₁ kp, out₂))
+      (fun kp hneK h => hneK (Prod.mk.inj (Prod.mk.inj h).2).2.symm) (cache false) A
+      ⟨out₁.clientTranscript, out₂.clientTranscript⟩
+      ⟨out₁.serverTranscript, out₂.serverTranscript⟩ kC kS)
+    (advantage_runWith_answer_pair_of_hit_le _
       (fun kp => {.eff pwC out₁.clientTranscript kp.1, .eff pwS out₁.serverTranscript kp.2,
         .kdf out₂.clientKey out₂.clientTranscript kp.1,
         .kdf out₂.serverKey out₂.serverTranscript kp.2})
-      (prodUniform (KOut := K₁)) (cache false) (cache true) (fun _ => none)
-      (fun _ _ _ hr => by
-        simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or] at hr
-        simp [cache, RandomOracle.ofList, combMismatchInitCache, mkO₁, List.lookup,
-          beq_eq_false_iff_ne.mpr hr.1, beq_eq_false_iff_ne.mpr hr.2.1,
-          beq_eq_false_iff_ne.mpr hr.2.2.1, beq_eq_false_iff_ne.mpr hr.2.2.2])
-      (fun _ _ _ hr => by
-        simp only [Set.mem_insert_iff, Set.mem_singleton_iff, not_or] at hr
-        simp [cache, RandomOracle.ofList, combMismatchInitCache, mkO₁, List.lookup,
-          beq_eq_false_iff_ne.mpr hr.1, beq_eq_false_iff_ne.mpr hr.2.1])
+      (PMF.uniformOfFintype (K₁ × K₁)) (cache false) (cache true) (fun _ => none)
+      (hitBound := (Fintype.card K₁ : ℝ≥0)⁻¹ + (Fintype.card K₁ : ℝ≥0)⁻¹)
+      (fun _ _ _ hr => by simp_all [cache, RandomOracle.ofList, combMismatchInitCache, mkO₁])
+      (fun _ _ _ hr => by simp_all [cache, RandomOracle.ofList, combMismatchInitCache, mkO₁])
       (fun req => by
+        rw [ENNReal.coe_add, ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero),
+          ENNReal.coe_natCast]
         rcases req with ⟨_, _, k⟩ | ⟨_, _, k⟩ <;>
-          refine ((prodUniform (KOut := K₁)).toOuterMeasure.mono
-            (s₂ := {kp : K₁ × K₁ | kp.1 = k ∨ kp.2 = k}) fun kp hk => by
-              simp only [Set.mem_insert_iff, Set.mem_singleton_iff, CombROQuery.eff.injEq,
-                CombROQuery.kdf.injEq, reduceCtorEq, or_false, false_or] at hk
-              exact hk.imp (fun h => h.2.2.symm) (fun h => h.2.2.symm)).trans
-            (prodUniform_either_hit_le k)) (hq _)
-  refine (Game.advantage_triangle _ _ _).trans ((add_le_add h1 h2).trans_eq ?_)
+          exact PMF.toOuterMeasure_uniformOfFintype_cond_le (Equiv.refl _) (· ≠ k) _
+            (PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun _ ha _ hb =>
+              (not_ne_iff.mp ha).trans (not_ne_iff.mp hb).symm)
+            fun a ha => PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun _ hb₁ _ hb₂ => by
+              simp only [Set.mem_ofPred_eq, Set.mem_insert_iff, Set.mem_singleton_iff] at hb₁ hb₂
+              grind)
+      (hq _))).trans_eq ?_)
   push_cast
   ring
 
@@ -1473,7 +1318,8 @@ private theorem stage2Ideal_mid_advantage_le [DecidableEq KOut] [Fintype K₂] [
       rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
       rcases req with ⟨_, _, _⟩ | ⟨k₂', _, _⟩
       · simp
-      · exact uniform_hit_le k₂' fun _ hk => (CombROQuery.kdf.inj hk).1.symm)
+      · exact PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun _ ha _ hb =>
+          (CombROQuery.kdf.inj ha).1.symm.trans (CombROQuery.kdf.inj hb).1)
     (hq _)
 
 /-- **Half 2 (matching sessions): Stage-2-secure passive key-indistinguishability branch** (§7,
@@ -1510,42 +1356,50 @@ theorem seqCombine_passiveKeyInd_adv_le_min [DecidableEq KOut] [Fintype K₁] [N
 
 /-- **Half 2 (mismatching sessions): Stage-2-secure passive key-indistinguishability branch**
 for `pwC ≠ pwS`: bounds `combKeyIndAdv S₁ S₂ pwC pwS A` by Stage 2's known-password advantage on
-`prodUniform` plus `(2 * q + 1) / |K₂| + 1 / |KOut|` (`1 / |KOut|` accounts for `eprsC = eprsS`
-collision). -/
+`PMF.uniformOfFintype (KOut × KOut)` plus `(2 * q + 1) / |K₂| + 1 / |KOut|` (`1 / |KOut|` accounts
+for `eprsC = eprsS` collision). -/
 theorem seqCombine_adv_le_stage2_mismatch [DecidableEq KOut] [Fintype K₂] [Nonempty K₂]
     {pwC pwS : PW} (hne : pwC ≠ pwS) {q : ℕ} (A : CombROAdversary PW T₁ K₁ T₂ K₂ KOut)
     (hq : ∀ v, (A v).IsQueryBounded q) :
     combKeyIndAdv S₁ S₂ pwC pwS A ≤
-      pakeRandPwKeyIndAdv S₂ prodUniform (stage2Reduction S₁ sampleOut pwC pwS A) +
+      pakeRandPwKeyIndAdv S₂ (PMF.uniformOfFintype (KOut × KOut))
+          (stage2Reduction S₁ sampleOut pwC pwS A) +
         ((2 * q + 1 : ℕ) : ℝ≥0) / (Fintype.card K₂ : ℝ≥0) +
         (1 : ℝ≥0) / (Fintype.card KOut : ℝ≥0) := by
   let R := stage2Reduction S₁ sampleOut pwC pwS A
-  have hreal : pakeRandPwKeyIndGame S₂ prodUniform R false = combKeyIndGame S₁ S₂ pwC pwS A false :=
-    by
-      simp only [R, pakeRandPwKeyIndGame, prodUniform, pakeKeyIndGame, stage2Reduction,
-        combKeyIndGame, Bool.false_eq_true, hne, ↓reduceIte, ProbComp.eval_bind, hsample,
-        eval_runCombRO hsample, pmf_norm]
-      pmf_swap with out₁ eprsC eprsS out₂ kC kS
-      rfl
+  have hreal : pakeRandPwKeyIndGame S₂ (PMF.uniformOfFintype (KOut × KOut)) R false =
+      combKeyIndGame S₁ S₂ pwC pwS A false := by
+    simp only [R, pakeRandPwKeyIndGame, pakeKeyIndGame, stage2Reduction, combKeyIndGame,
+      Bool.false_eq_true, hne, ↓reduceIte, ProbComp.eval_bind, hsample, eval_runCombRO hsample,
+      ← PMF.uniformOfFintype_prod, pmf_norm]
+    pmf_swap with out₁ eprsC eprsS out₂ kC kS
+    rfl
   let indepSlice (ep : KOut × KOut) : Game := (ProbComp.eval (S₂.execute ep.1 ep.2)).bind
-    fun ⟨t₂C, t₂S, _, _⟩ => (prodUniform (KOut := K₂)).bind fun kp =>
+    fun ⟨t₂C, t₂S, _, _⟩ => (PMF.uniformOfFintype (K₂ × K₂)).bind fun kp =>
       ProbComp.eval (R (ep, ⟨t₂C, t₂S, kp.1, kp.2⟩))
-  have hcoll : Game.advantage (pakeRandPwKeyIndGame S₂ prodUniform R true)
-      ((prodUniform (KOut := KOut)).bind indepSlice) ≤ (Fintype.card KOut : ℝ≥0)⁻¹ :=
-    advantage_bind_le_of_eq_off (prodUniform (KOut := KOut)) (fun ep => ep.1 = ep.2) _ _
-      (fun _ hneE => by simp only [pakeKeyIndGame, indepSlice, prodUniform, hneE, ↓reduceIte,
-        pmf_norm])
-      (by rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
-          exact prodUniform_diag_hit_le)
-  have hindepEq : (prodUniform (KOut := KOut)).bind indepSlice =
+  have hcoll : Game.advantage (pakeRandPwKeyIndGame S₂ (PMF.uniformOfFintype (KOut × KOut)) R true)
+      ((PMF.uniformOfFintype (KOut × KOut)).bind indepSlice) ≤ (Fintype.card KOut : ℝ≥0)⁻¹ := by
+    let diag : Finset (KOut × KOut) := Finset.univ.image fun e => (e, e)
+    refine (Game.advantage_bind_uniformOfFintype_of_notMem_le diag _ _ fun ep hmem => ?_).trans_eq
+      ?_
+    · have hneE : ep.1 ≠ ep.2 := fun h =>
+        hmem (Finset.mem_image.mpr ⟨ep.1, Finset.mem_univ _, Prod.ext rfl h⟩)
+      simp only [pakeKeyIndGame, indepSlice, hneE, ↓reduceIte, ← PMF.uniformOfFintype_prod,
+        pmf_norm]
+    · have hcard : diag.card = Fintype.card KOut := by
+        simpa [diag] using Finset.card_image_of_injective Finset.univ fun _ _ h => (Prod.mk.inj h).1
+      rw [hcard, Fintype.card_prod, Nat.cast_mul, div_mul_eq_div_div,
+        div_self (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), one_div]
+  have hindepEq : (PMF.uniformOfFintype (KOut × KOut)).bind indepSlice =
       stage2MismatchIndepGame S₁ S₂ pwC pwS A := by
-    simp only [indepSlice, R, stage2Reduction, stage2MismatchIndepGame, prodUniform, combBind4,
-      hne, ↓reduceIte, ProbComp.eval_bind, hsample, eval_runCombRO hsample, pmf_norm]
+    simp only [indepSlice, R, stage2Reduction, stage2MismatchIndepGame, combBind4,
+      hne, ↓reduceIte, ProbComp.eval_bind, hsample, eval_runCombRO hsample,
+      ← PMF.uniformOfFintype_prod, pmf_norm]
     pmf_swap with out₁ eprsC eprsS out₂ kC kS k₂C k₂S
     exact runWith_memoize_eq_combRunAns _ _
   rw [combKeyIndAdv, ← hreal]
   refine (Game.advantage_triangle _ _ _).trans ((add_le_add le_rfl
-    ((Game.advantage_triangle _ ((prodUniform (KOut := KOut)).bind indepSlice) _).trans
+    ((Game.advantage_triangle _ ((PMF.uniformOfFintype (KOut × KOut)).bind indepSlice) _).trans
       (add_le_add hcoll
         (hindepEq ▸ stage2Ideal_indep_advantage_le_mismatch S₁ S₂ hne A hq)))).trans_eq
     (by rw [pakeRandPwKeyIndAdv, one_div]; ring))
@@ -1558,7 +1412,8 @@ theorem seqCombine_passiveKeyInd_adv_le_min_mismatch [DecidableEq KOut] [Fintype
     combKeyIndAdv S₁ S₂ pwC pwS A ≤ min
       (2 * pakeKeyIndAdv S₁ pwC pwS (stage1Reduction S₂ sampleOut pwC pwS A) +
         ((2 * q + 1 : ℕ) : ℝ≥0) / (Fintype.card K₁ : ℝ≥0))
-      (pakeRandPwKeyIndAdv S₂ prodUniform (stage2Reduction S₁ sampleOut pwC pwS A) +
+      (pakeRandPwKeyIndAdv S₂ (PMF.uniformOfFintype (KOut × KOut))
+          (stage2Reduction S₁ sampleOut pwC pwS A) +
         ((2 * q + 1 : ℕ) : ℝ≥0) / (Fintype.card K₂ : ℝ≥0) +
         (1 : ℝ≥0) / (Fintype.card KOut : ℝ≥0)) :=
   le_min (seqCombine_adv_le_stage1_mismatch S₁ S₂ hsample hne A hq)
@@ -1621,7 +1476,8 @@ private theorem pwHiding_drop_match [Fintype K₁] [Nonempty K₁] (pw : PW) {q 
     (fun _ _ _ _ => rfl) (fun req => by
       rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
       rcases req with ⟨_, _, k₁'⟩ | ⟨_, _, _⟩
-      · exact uniform_hit_le k₁' fun _ hk => (CombROQuery.eff.inj hk).2.2.symm
+      · exact PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun _ ha _ hb =>
+          (CombROQuery.eff.inj ha).2.2.symm.trans (CombROQuery.eff.inj hb).2.2
       · simp) (hq _)
 
 private theorem pwHiding_drop_mismatch [Fintype K₁] [Nonempty K₁] {pwC pwS : PW} (hne : pwC ≠ pwS)
@@ -1638,36 +1494,42 @@ private theorem pwHiding_drop_mismatch [Fintype K₁] [Nonempty K₁] {pwC pwS :
       (pakeKeyIndGame S₁ pwC pwS (pwHidingStage1Reduction S₂ sampleOut pwC pwS A) true)
       (combUnprogTranscriptGame S₁ S₂ pwC pwS A) ≤ (q : ℝ≥0) / (Fintype.card K₁ : ℝ≥0) := by
     have hlhs : pakeKeyIndGame S₁ pwC pwS (pwHidingStage1Reduction S₂ sampleOut pwC pwS A) true =
-        combBind4 S₁ S₂ pwC pwS fun out₁ eprsC eprsS out₂ => (prodUniform (KOut := K₁)).bind
-          fun kp => combRunAns (A (⟨out₁.clientTranscript, out₂.clientTranscript⟩,
-            ⟨out₁.serverTranscript, out₂.serverTranscript⟩))
-            (RandomOracle.ofList [(.eff pwS out₁.serverTranscript kp.2, eprsS),
-              (.eff pwC out₁.clientTranscript kp.1, eprsC)]) := by
-      unfold pakeKeyIndGame pwHidingStage1Reduction combBind4 prodUniform
-      simp only [hne, ↓reduceIte, ProbComp.eval_bind, hsample, eval_runCombRO hsample, pmf_norm]
+        combBind4 S₁ S₂ pwC pwS fun out₁ eprsC eprsS out₂ =>
+          (PMF.uniformOfFintype (K₁ × K₁)).bind fun kp =>
+            combRunAns (A (⟨out₁.clientTranscript, out₂.clientTranscript⟩,
+              ⟨out₁.serverTranscript, out₂.serverTranscript⟩))
+              (RandomOracle.ofList [(.eff pwS out₁.serverTranscript kp.2, eprsS),
+                (.eff pwC out₁.clientTranscript kp.1, eprsC)]) := by
+      unfold pakeKeyIndGame pwHidingStage1Reduction combBind4
+      simp only [hne, ↓reduceIte, ProbComp.eval_bind, hsample, eval_runCombRO hsample,
+        ← PMF.uniformOfFintype_prod, pmf_norm]
       refine congrArg (PMF.bind _) (funext fun out₁ => ?_)
       pmf_swap with eprsC eprsS out₂ k₁C k₁S
       exact runWith_memoize_eq_combRunAns _ _
     simp only [hlhs, combUnprogTranscriptGame, hne, ↓reduceIte]
     refine advantage_combBind4_le S₁ S₂ pwC pwS _ _ fun out₁ eprsC eprsS out₂ => ?_
-    rw [← PMF.bind_const (prodUniform (KOut := K₁)) (combRunAns _ _), div_eq_mul_inv]
+    rw [← PMF.bind_const (PMF.uniformOfFintype (K₁ × K₁)) (combRunAns _ _), div_eq_mul_inv]
     exact advantage_runWith_answer_pair_of_hit_le _
       (fun kp => {.eff pwS out₁.serverTranscript kp.2, .eff pwC out₁.clientTranscript kp.1})
-      (prodUniform (KOut := K₁)) _ _ (fun _ => none) (hitBound := (Fintype.card K₁ : ℝ≥0)⁻¹)
+      (PMF.uniformOfFintype (K₁ × K₁)) _ _ (fun _ => none) (hitBound := (Fintype.card K₁ : ℝ≥0)⁻¹)
       (fun _ _ _ hr => by simp_all [RandomOracle.ofList]) (fun _ _ _ _ => rfl) (fun req => by
         rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr Fintype.card_ne_zero), ENNReal.coe_natCast]
         rcases req with ⟨p, _, k₁'⟩ | ⟨_, _, _⟩
         · by_cases hpC : p = pwC
-          · exact ((prodUniform (KOut := K₁)).toOuterMeasure.mono (s₂ := {kp | kp.1 = k₁'})
-              fun kp hk => by
-                simp only [Set.mem_insert_iff, Set.mem_singleton_iff, CombROQuery.eff.injEq] at hk
+          · refine ((MeasureTheory.measure_mono fun kp hk => by
+                simp only [Set.mem_ofPred_eq, Set.mem_insert_iff, Set.mem_singleton_iff,
+                  CombROQuery.eff.injEq] at hk
                 exact hk.elim (fun h => absurd (hpC.symm.trans h.1) hne) fun h => h.2.2.symm).trans
-              (prodUniform_fst_hit_le k₁')
-          · exact ((prodUniform (KOut := K₁)).toOuterMeasure.mono (s₂ := {kp | kp.2 = k₁'})
-              fun kp hk => by
-                simp only [Set.mem_insert_iff, Set.mem_singleton_iff, CombROQuery.eff.injEq] at hk
+              (PMF.toOuterMeasure_uniformOfFintype_fst (Equiv.refl (K₁ × K₁)) (· = k₁')).le).trans
+              (PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun _ ha _ hb =>
+                ha.trans hb.symm)
+          · refine ((MeasureTheory.measure_mono fun kp hk => by
+                simp only [Set.mem_ofPred_eq, Set.mem_insert_iff, Set.mem_singleton_iff,
+                  CombROQuery.eff.injEq] at hk
                 exact hk.elim (fun h => h.2.2.symm) fun h => absurd h.1 hpC).trans
-              (prodUniform_snd_hit_le k₁')
+              (PMF.toOuterMeasure_uniformOfFintype_fst (Equiv.prodComm K₁ K₁) (· = k₁')).le).trans
+              (PMF.toOuterMeasure_uniformOfFintype_le_of_subsingleton fun _ ha _ hb =>
+                ha.trans hb.symm)
         · simp) (hq _)
   rw [← hreal]
   exact (Game.advantage_triangle _ _ _).trans (add_le_add le_rfl hdrop)
@@ -2274,7 +2136,7 @@ private example :
         (fun h => absurd h Bool.false_ne_true),
       seqCombineROMKeyIndGame_eq_combKeyIndGame _ _ false true
         (fun h => absurd h Bool.false_ne_true)]
-    have hz : pakeRandPwKeyIndAdv (idealFin16 (Fin 16)) prodUniform
+    have hz : pakeRandPwKeyIndAdv (idealFin16 (Fin 16)) (PMF.uniformOfFintype (Fin 16 × Fin 16))
         (stage2Reduction S₁ (ProbComp.uniform (Fin 16)) false true A) = 0 :=
       le_antisymm (pakeRandPwKeyIndAdv_le_of_forall _ _ _ fun p _ => (hzero p.1 p.2 _).le) zero_le
     have hmin := seqCombine_passiveKeyInd_adv_le_min_mismatch S₁ (idealFin16 (Fin 16))

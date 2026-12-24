@@ -58,7 +58,7 @@ CFRG CPace draft (`cfrg/draft-irtf-cfrg-cpace`, commit
    agreement with `cpaceSymmetricPAKE` (`cpaceStage1_matches_cpaceSymmetricPAKE`), exact passive
    transcript law (`cpaceStage1_transcriptLaw_eq`), and unconditional password hiding
    (`cpaceStage1_isUnconditionallyPasswordHiding`, lifted from
-   `CPace.passiveTranscript_distrib_eq_of_ne_zero`), then instantiates
+   `CPace.publicShare_distrib_eq_of_ne_zero`), then instantiates
    `SequentialCombiner`'s passive transcript password-hiding bound
    (`cpaceStage1_seqCombine_passwordHiding`, discharging Stage-1 password hiding unconditionally)
    with explicit `2 * (q / 256 ^ nISK)` query loss.
