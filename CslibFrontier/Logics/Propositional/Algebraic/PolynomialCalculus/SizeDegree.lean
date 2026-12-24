@@ -11,6 +11,7 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Re
 public import Mathlib.Analysis.Asymptotics.Defs
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Foundations.Data.Nat.SubPow
@@ -73,6 +74,8 @@ refutations, at the price of one degree for every removal.
 * `Cslib.Logic.PL.PC.IsProof.refutableInDegree_add_sqrt_log_size`: Theorem 5.2 of the source,
   with explicit constants.
 * `Cslib.Logic.PL.PC.IsProof.exp_sq_div_le_size`: the size lower bound from a degree lower bound.
+* `Cslib.Logic.PL.PC.IsProof.exp_sq_div_le_size_of_restrict`: the same through a substitution of
+  variables and constants, which does not increase the size of a refutation.
 * `Cslib.Logic.PL.PC.isBigO_sq_sub_div_card_log_size`: Corollary 5.3 of the source.
 
 ## References
@@ -88,6 +91,9 @@ public section
 namespace Cslib.Logic.PL.PC
 
 open Finset MvPolynomial Cslib.Logic.PL.Algebraic Filter Asymptotics
+open Cslib.ForMathlib.MvPolynomial (exists_mem_support_of_mem_support_aeval_update_X_C)
+open Cslib.ForMathlib.Nat (mul_pow_lt_pow_of_mul_le mul_sub_pow_lt_pow_of_mul_log_lt
+  ne_zero_of_mul_sub_pow_lt_pow)
 
 variable {σ R : Type*} [CommRing R]
 
@@ -158,7 +164,7 @@ private theorem refutableInDegree_of_vars_subset {N b d₀ : ℕ} (A : Finset σ
         (fun p hp x hx =>
           let ⟨m, hm, hxm⟩ := (mem_vars_iff_mem_support x).1 hx
           hbool x (hvars p hp m hm hxm)) hF (by simp)) (List.Subset.refl _) (Nat.le_add_right _ _)
-    obtain ⟨hb, hk⟩ := Nat.ne_zero_of_mul_sub_pow_lt_pow hne.card_pos hLlt
+    obtain ⟨hb, hk⟩ := ne_zero_of_mul_sub_pow_lt_pow hne.card_pos hLlt
     obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk
     obtain ⟨x, hx, hcount⟩ :=
       exists_mul_card_le_mul_card_filter hne (fun _ hm => (mem_filter.1 hm).2) hb
@@ -169,7 +175,7 @@ private theorem refutableInDegree_of_vars_subset {N b d₀ : ℕ} (A : Finset σ
         hcov hj
     exact .of_aeval_update (hbool x hx)
       (fun f hf => (hF f hf).trans (Nat.le_add_right_of_le (le_max_right b d₀)))
-      (C_0 (R := R) ▸ step 0 k (Nat.mul_pow_lt_pow_of_mul_le (s := #L) (Nat.sub_mul N b #L ▸
+      (C_0 (R := R) ▸ step 0 k (mul_pow_lt_pow_of_mul_le (s := #L) (Nat.sub_mul N b #L ▸
         Nat.le_sub_of_add_le (by
           have hsub : #(Lc 0) ≤ #{m ∈ L | x ∉ m.support} := card_image_le.trans <| card_le_card <|
             monotone_filter_right _ fun _ _ hm hmem =>
@@ -213,7 +219,7 @@ theorem IsProof.refutableInDegree_add_sqrt_log_size [Fintype σ] {F ls : List (M
   obtain ⟨m, hm⟩ := Finset.nonempty_of_ne_empty hM
   refine (Nat.mul_le_mul_right _ <| (card_filter_le _ _).trans <| card_biUnion_le.trans <|
     sum_support_card_le_size _ fun _ hp => List.mem_toFinset.1 hp).trans_lt
-    (Nat.mul_sub_pow_lt_pow_of_mul_log_lt ((mem_filter.1 hm).2.trans (card_le_univ _)) <| by
+    (mul_sub_pow_lt_pow_of_mul_log_lt ((mem_filter.1 hm).2.trans (card_le_univ _)) <| by
       exact_mod_cast (sq ((t : ℝ) + 1) ▸ (Real.sqrt_lt' (by positivity)).1
         (Nat.lt_floor_add_one √(Fintype.card σ * Real.log (size ls)))))
 
@@ -240,6 +246,35 @@ theorem IsProof.exp_sq_div_le_size [Fintype σ] {F ls : List (MvPolynomial σ R)
   nlinarith [Real.sq_sqrt (by positivity : (0 : ℝ) ≤ Fintype.card σ * Real.log (size ls)),
     show (0 : ℝ) ≤ D - d₀ - 2 by cast_linarith,
     show (D : ℝ) - d₀ - 2 ≤ 2 * √(Fintype.card σ * Real.log (size ls)) by cast_linarith]
+
+/-- **A size lower bound through a substitution.** Let `ls` be a polynomial calculus refutation of
+`F₁`, and let `g` substitute a variable or a constant for every variable, so that every input of
+`F₁` becomes `0` or an input of `F₂`, and every variable of `τ` has its Boolean axiom among the
+images. If every refutation of `F₂` has degree at least `D`, and the inputs of `F₂` have degree at
+most `d₀`, then `ls` has at least `exp ((D - d₀ - 2) ^ 2 / (4 N))` monomials, where `N` is the
+number of variables of `τ`. -/
+theorem IsProof.exp_sq_div_le_size_of_restrict {τ : Type*} [Nontrivial R] [Fintype τ]
+    {F₁ ls : List (MvPolynomial σ R)} {F₂ : List (MvPolynomial τ R)} {g : σ → MvPolynomial τ R}
+    {d₀ D : ℕ} (h : IsProof F₁ ls) (h1 : 1 ∈ ls) (hg : ∀ v, (∃ w, g v = X w) ∨ ∃ c, g v = C c)
+    (hmap : ∀ f ∈ F₁, aeval g f = 0 ∨ aeval g f ∈ F₂)
+    (hbool : ∀ y : τ, ∃ f ∈ F₁, aeval g f = boolAxiom y)
+    (hF : ∀ f ∈ F₂, f.totalDegree ≤ d₀) (hD : ∀ e, RefutableInDegree F₂ e → D ≤ e)
+    (hgap : d₀ + 2 ≤ D) :
+    Real.exp (((D : ℝ) - d₀ - 2) ^ 2 / (4 * Fintype.card τ)) ≤ size ls := by
+  have hmap' : ∀ f ∈ F₁.map (aeval g), f = 0 ∨ f ∈ F₂ := fun f hf => by
+    obtain ⟨f', hf', rfl⟩ := List.mem_map.1 hf
+    exact hmap f' hf'
+  refine ((h.map_aeval hg).exp_sq_div_le_size (List.mem_map.2 ⟨1, h1, map_one _⟩)
+    (fun y => by
+      obtain ⟨f, hf, hfy⟩ := hbool y
+      exact List.mem_map.2 ⟨f, hf, hfy⟩)
+    (fun f hf => by
+      rcases hmap' f hf with rfl | hf2
+      · simp
+      · exact hF f hf2)
+    (fun e he => hD e (he.of_forall_eq_zero_or_mem hmap')) hgap).trans (Nat.cast_le.2 ?_)
+  simp only [size, List.map_map]
+  exact List.sum_le_sum fun p _ => Cslib.ForMathlib.MvPolynomial.card_support_aeval_le hg p
 
 /-- **The size–degree tradeoff, asymptotically** (Corollary 5.3 of the ECCC preprint TR97-042 of
 [ImpagliazzoPudlakSgall1999]). Consider a family of systems containing the Boolean axioms of their

@@ -192,7 +192,8 @@ the same number, as in `List.lookup`. -/
 def ofList (l : List (ℕ × Clause ℕ)) : ClauseTrie :=
   l.foldr (fun e t => t.insert e.1 (some e.2)) leaf
 
-private theorem get_ofList (l : List (ℕ × Clause ℕ)) (n : ℕ) : (ofList l).get n = l.lookup n := by
+/-- Reading the trie of an association list is looking the number up in the list. -/
+theorem get_ofList (l : List (ℕ × Clause ℕ)) (n : ℕ) : (ofList l).get n = l.lookup n := by
   induction l with
   | nil => rfl
   | cons e l ih =>
@@ -226,7 +227,8 @@ theorem get_erase (t : ClauseTrie) (n m : ℕ) :
 def eraseAll (t : ClauseTrie) (ids : List ℕ) : ClauseTrie :=
   ids.foldl erase t
 
-private theorem get_eraseAll (t : ClauseTrie) (ids : List ℕ) (n : ℕ) :
+/-- Reading a trie after deleting the clauses with the given numbers. -/
+theorem get_eraseAll (t : ClauseTrie) (ids : List ℕ) (n : ℕ) :
     (t.eraseAll ids).get n = if ids.contains n then none else t.get n := by
   induction ids generalizing t with
   | nil => simp [eraseAll]
@@ -281,7 +283,8 @@ private theorem testBit_or_litCode (m : ℕ) (l l' : Literal ℕ) :
   exact decide_eq_decide.2 ((Cslib.Algorithms.WordRAM.ClauseCode.litCodeBy_injective
     (f := (id : ℕ → ℕ)) Function.injective_id).eq_iff.trans eq_comm)
 
-private theorem testBit_litMask (ls : List (Literal ℕ)) (l : Literal ℕ) :
+/-- The bitmask of a list of literals has exactly their bits set. -/
+theorem testBit_litMask (ls : List (Literal ℕ)) (l : Literal ℕ) :
     (litMask ls).testBit (litCode l) = decide (l ∈ ls) := by
   suffices ∀ m, (ls.foldl (fun m l => m ||| 1 <<< litCode l) m).testBit (litCode l) =
       (m.testBit (litCode l) || decide (l ∈ ls)) by
@@ -296,7 +299,7 @@ private theorem testBit_litMask (ls : List (Literal ℕ)) (l : Literal ℕ) :
 /-- **The residual of a clause** under the literals set in the bitmask `mask`, as
 `Cslib.Logic.PL.Clause.residual` under a trail. -/
 def residualMask (c : Clause ℕ) (mask : ℕ) : Clause.Residual :=
-  match c.filter (fun l => !mask.testBit (litCode (Std.Sat.Literal.negate l))) with
+  match c.filter (fun l => !mask.testBit (litCode (Std.Internal.Sat.Literal.negate l))) with
   | [] => .empty
   | l :: ls => if ls.all (· == l) then .unit l else .other
 
@@ -321,7 +324,8 @@ def propagateKernel (db : ClauseTrie) : ℕ → List ℕ → Bool
       | .unit l => propagateKernel db (mask ||| 1 <<< litCode l) hs
       | .other => false
 
-private theorem propagateKernel_eq (db : ClauseTrie) (hs : List ℕ) :
+/-- `propagateKernel` is `propagateWith` on the trie, with the trail read from the bitmask. -/
+theorem propagateKernel_eq (db : ClauseTrie) (hs : List ℕ) :
     ∀ {mask : ℕ} {t : List (Literal ℕ)}, (∀ l, mask.testBit (litCode l) = decide (l ∈ t)) →
       propagateKernel db mask hs = propagateWith db.get t hs := by
   induction hs with
@@ -350,7 +354,7 @@ def checkLRATKernelAux (lpr : Bool) : ClauseTrie → List LRAT.IntAction → Boo
       prWith db.get db.all cl w hints.toList [] &&
         checkLRATKernelAux lpr (db.insert id (some cl)) rest
     | none =>
-      propagateKernel db (litMask ((Clause.ofDIMACS c.toList).map Std.Sat.Literal.negate))
+      propagateKernel db (litMask ((Clause.ofDIMACS c.toList).map Std.Internal.Sat.Literal.negate))
           hints.toList &&
         checkLRATKernelAux lpr (db.insert id (some (Clause.ofDIMACS c.toList))) rest
   | db, .addRat id c _ rup rat :: rest =>

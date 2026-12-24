@@ -188,22 +188,6 @@ open Cslib.Circuits Cslib.Digital.Anf
 
 /-! ### One gate's value -/
 
-private theorem length_foldl_faultyGate (m : ℕ → Bool → Bool) :
-    ∀ (gs : List (Op × List ℕ)) (vs : List Bool),
-      (gs.foldl (faultyGate m) vs).length = vs.length + gs.length
-  | [], vs => rfl
-  | g :: gs, vs => by
-    rw [List.foldl_cons, length_foldl_faultyGate m gs]
-    simp [faultyGate]; omega
-
-private theorem getD_foldl_faultyGate_of_lt (m : ℕ → Bool → Bool) :
-    ∀ (gs : List (Op × List ℕ)) (vs : List Bool) (w : ℕ), w < vs.length →
-      (gs.foldl (faultyGate m) vs).getD w false = vs.getD w false
-  | [], _, _, _ => rfl
-  | g :: gs, vs, w, hw => by
-    rw [List.foldl_cons, getD_foldl_faultyGate_of_lt m gs _ w (by simp [faultyGate]; omega),
-      faultyGate, List.getD_append _ _ _ _ hw]
-
 /-- **The value of a gate** in one faulty cycle: the gate's operation on the values of its
 operands, which are earlier signals, passed through the fault map `m` of the gate. -/
 theorem getD_faultySignals_gate (N : Netlist) (m : ℕ → Bool → Bool) (u : BitString N.inputs)
@@ -232,12 +216,12 @@ theorem getD_faultySignals_gate (N : Netlist) (m : ℕ → Bool → Bool) (u : B
     simp [faultyGate, hlen]
   have hE : ∀ a < E'.length, (N.faultySignals m u x).getD a false = E'.getD a false := by
     intro a ha
-    rw [hsig, getD_foldl_faultyGate_of_lt m _ _ _ (by omega), faultyGate,
+    rw [hsig, getD_foldl_faultyGate_of_lt m _ _ (by omega), faultyGate,
       List.getD_append _ _ _ _ ha]
   have hval : (N.faultySignals m u x).getD (N.inputs + N.regs + j) false =
       m (N.inputs + N.regs + j)
         (interpretation g.1 (fun a => g.2[a.val]?.elim false (E'.getD · false))) := by
-    rw [hsig, getD_foldl_faultyGate_of_lt m _ _ _ (by omega), faultyGate,
+    rw [hsig, getD_foldl_faultyGate_of_lt m _ _ (by omega), faultyGate,
       List.getD_append_right _ _ _ _ (by omega), hlen, Nat.sub_self]
     rfl
   rw [hval]

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.MPoly
-public import CslibFrontier.Languages.Digital.StrongProbe
+public import CslibFrontier.Probability.CountLaw
 
 /-!
 # Certificates of secret-independent laws of polynomial views
@@ -191,11 +191,13 @@ theorem flipVar_asg {n : ℕ} (sec : σ → ℕ → Bool) {v : ℕ} (hv : v < n)
   refine ⟨fun r b => Function.update r ⟨v, hv⟩ (r ⟨v, hv⟩ ^^ b), fun r b => ?_, fun s r b => ?_⟩
   · funext k
     by_cases hk : k = ⟨v, hv⟩
-    · subst hk; simp
+    · subst hk
+      simp
     · simp [Function.update_of_ne hk]
   · funext w
     by_cases hw : w = v
-    · subst hw; simp [asg, hv]
+    · subst hw
+      simp [asg, hv]
     · have : ∀ h : w < n, (⟨w, h⟩ : Fin n) ≠ ⟨v, hv⟩ := fun _ h' => hw (Fin.mk.inj h')
       simp only [asg, Function.update_of_ne hw]
       split_ifs with h

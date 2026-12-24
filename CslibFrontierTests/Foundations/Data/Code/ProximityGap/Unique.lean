@@ -44,6 +44,7 @@ namespace CslibFrontierTests.Foundations.Data.Code.ProximityGap.Unique
 
 open Cslib Cslib.Code Finset Polynomial
 open scoped Polynomial.Bivariate
+open Cslib.ForMathlib.Polynomial.Bivariate (exists_quotient_of_slice_mul)
 
 instance : Fact (Nat.Prime 11) := ⟨by decide⟩
 
@@ -63,7 +64,7 @@ example :
   have hdegY : (g * Y).natDegree ≤ 1 := by
     rw [natDegree_mul hg X_ne_zero]
     simp [g]
-  obtain ⟨q, hq, hqX, hqY, hcols, _⟩ := Bivariate.exists_quotient_of_slice_mul
+  obtain ⟨q, hq, hqX, hqY, hcols, _⟩ := exists_quotient_of_slice_mul
     (rX := 0) (rY := 1) A A hg hdegX hdegY (by decide) (by simp [hgX]) (by simp [g])
     (rows := fun y => C y) (cols := fun _ => X)
     (fun _ _ => ⟨by simp, by simp [Polynomial.map_mul]⟩)
@@ -178,7 +179,7 @@ theorem test_correlatedAgreement_unique_positive :
       u0Corrupt u1Corrupt S hS hclose
   -- Reed–Solomon codewords of dimension `3` agreeing at `3` points are equal.
   have hcard : 3 ≤ (D'.erase 0).card := by
-    have hge := Finset.pred_card_le_card_erase (s := D') (a := (0 : Fin 5))
+    have hge := Finset.card_sub_one_le_card_erase (s := D') (a := (0 : Fin 5))
     simp only [Fintype.card_fin] at hD'
     omega
   have hv₀_eq : v₀ = v0True := by

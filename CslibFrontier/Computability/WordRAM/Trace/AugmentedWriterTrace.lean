@@ -41,13 +41,8 @@ and preserves all memory outside those addresses. -/
 theorem commandMemory_eq_extend {a d : ℕ} (src : Fin d → Fin (2 ^ a))
     (hsrc : Function.Injective src) (zs : BitString d) (m : ℕ → ℕ) :
     commandMemory src zs m = Function.extend (Fin.val ∘ src) (Bool.toNat ∘ zs) m := by
-  have hrows : (List.ofFn fun i => ((src i).val, (zs i).toNat)) =
-      (List.ofFn (id : Fin d → Fin d)).map (fun i => ((src i).val, (zs i).toNat)) := by
-    rw [List.map_ofFn]
-    rfl
-  rw [commandMemory, hrows, List.foldl_map]
-  exact Cslib.ForMathlib.Function.foldl_update_eq_extend (Fin.val_injective.comp hsrc) _
-    (fun i => List.mem_ofFn.mpr ⟨i, rfl⟩) m
+  exact Cslib.ForMathlib.Function.foldl_ofFn_update_eq_extend
+    (fun i => ((src i).val, (zs i).toNat)) Prod.fst Prod.snd (Fin.val_injective.comp hsrc) m
 
 private theorem replay_commandWrites {a d : ℕ} (src : Fin d → Fin (2 ^ a)) (zs : BitString d)
     (m : ℕ → ℕ) :
@@ -56,13 +51,14 @@ private theorem replay_commandWrites {a d : ℕ} (src : Fin d → Fin (2 ^ a)) (
   simpa [commandMemory, List.map_ofFn, Function.comp_def] using replay_writes
     (List.ofFn fun i => ((src i).val, (zs i).toNat)) Prod.fst Prod.snd m
 
-private def commandPins {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a)) :
+/-- Put one write row per command wire, with tag `true` and its source address, before the
+writer's chronological rows, then keep the final read claims. -/
+@[expose] def commandPins {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a)) :
     Fin ((d + u) * ((a + (w + 1)) + 1) + n) →
       Fin (d + (u * ((a + (w + 1)) + 1) + n)) ⊕ Bool :=
   Fin.addCases
     (BitString.blocksEquiv.symm <| Fin.append
-      (fun i => Fin.cons (.inr true) (Fin.append (fun j => .inr (highBits a (src i) j))
-        (fun j => if j = Fin.last w then .inl (Fin.castAdd _ i) else .inr false)))
+      (fun i => claimRowPins true (src i) (Fin.castAdd _ i))
       (fun i j => .inl (Fin.natAdd d (Fin.castAdd n (finProdFinEquiv (i, j))))))
     (fun i => .inl (Fin.natAdd d (Fin.natAdd _ i)))
 
@@ -91,7 +87,7 @@ private theorem eval_commandPins {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a))
     obtain ⟨q, k⟩ := qk
     dsimp only
     refine Fin.addCases (fun v => ?_) (fun v => ?_) q
-    · rw [Fin.append_left, Fin.append_left]
+    · rw [Fin.append_left, Fin.append_left, claimRowPins]
       refine Fin.cases ?_ (fun l => ?_) k
       · rfl
       · simp only [Fin.cons_succ]

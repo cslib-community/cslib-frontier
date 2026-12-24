@@ -186,7 +186,8 @@ private theorem eval_addAux (ρ : ℕ → Bool) (m : ℕ) (r : MPoly → MPoly) 
     cases h1 : Nat.blt m n
     · cases h2 : Nat.beq m n
       · simp only [Bool.cond_false, eval_cons]
-        rw [ih]; cases mEval ρ m <;> cases mEval ρ n <;> cases eval ρ p <;> simp
+        rw [ih]
+        cases mEval ρ m <;> cases mEval ρ n <;> cases eval ρ p <;> simp
       · have : m = n := Nat.eq_of_beq_eq_true h2
         subst this
         simp only [Bool.cond_false, Bool.cond_true, eval_cons, hr]
@@ -250,11 +251,13 @@ private theorem eval_update_xor (ρ : ℕ → Bool) (v : ℕ) (b : Bool) (p : MP
         · intro h
           refine ⟨h v hv, fun w hw => h w ?_⟩
           by_cases hwv : v = w
-          · subst hwv; exact hv
+          · subst hwv
+            exact hv
           · simpa [hwv] using hw
         · rintro ⟨h1, h2⟩ w hw
           by_cases hwv : v = w
-          · subst hwv; exact h1
+          · subst hwv
+            exact h1
           · exact h2 w (by simpa [hwv] using hw)
       have hc : coeff v (m :: p) = (m ^^^ 2 ^ v) :: coeff v p := by
         simp [coeff, hv]

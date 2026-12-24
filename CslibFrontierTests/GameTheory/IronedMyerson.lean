@@ -746,6 +746,8 @@ private theorem setIntegral_Ioi_bimodalIroned {v : ℝ} (hv0 : 0 ≤ v) (hv3 : v
 `IsIronedVirtualValue bimodal bimodalDensity 3` (including positive pooling on `[1, 2]`). -/
 theorem isIronedVirtualValue_bimodal :
     IsIronedVirtualValue bimodal bimodalDensity 3 bimodalIroned where
+  isFiniteMeasure := inferInstance
+  integrable_virtualValue := hasValueDensity_bimodal.integrable_virtualValue
   measurable := continuous_bimodalIroned.measurable
   integrable := integrable_bimodalIroned
   monotoneOn := monotone_bimodalIroned.monotoneOn _
@@ -856,7 +858,7 @@ theorem isMonopolyPrice_bimodal : IsMonopolyPrice bimodal (3 / 4) := by
     rw [measureReal_congr (Ioi_ae_eq_Ici (μ := bimodal) (a := 3 / 4)).symm,
       bimodal_real_Ioi (by norm_num) (by norm_num)]
     norm_num
-  refine ⟨by norm_num, fun p hp => ?_⟩
+  refine ⟨inferInstance, by norm_num, fun p hp => ?_⟩
   rw [h34, measureReal_congr (Ioi_ae_eq_Ici (μ := bimodal) (a := p)).symm]
   rcases lt_or_ge 3 p with hp3 | hp3
   · rw [measureReal_def, hasValueDensity_bimodal.measure_Ioi_eq_zero hp3.le, ENNReal.toReal_zero,
@@ -1086,10 +1088,10 @@ example :
     refine ⟨hv.1, fun z hz => ?_⟩
     rw [hinterim_eq i z hz, hinterim_eq i v hv.1]
     exact (hv_bne i v hv).2 z hz
-  have hs_iir : sidePaymentVickrey.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) := by
-    intro i v hv
-    rw [hinterim_eq i v hv.1]
-    exact hv_iir i v hv
+  have hs_iir : sidePaymentVickrey.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
+    ⟨fun i v hv => hint_valloc i v hv.1,
+     fun i v hv => (hint_vpay i v hv.1).add (hint_side i v),
+     fun i v hv => (hinterim_eq i v hv.1).symm ▸ hv_iir.utility_nonneg i v hv⟩
   have hs_pay_int : ∀ i : Fin 2, Integrable (fun v => sidePaymentVickrey.payment v i)
       (Measure.pi fun _ => unif) := by
     intro i
@@ -1166,10 +1168,10 @@ example :
   have hbn : halfLottery.InterimOptimal (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
     fun _ _ hv => ⟨hv.1, fun _ _ => le_rfl⟩
   have hiir : halfLottery.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
-    fun _ _ hv => by
+    ⟨fun _ _ _ => integrable_const _, fun _ _ _ => integrable_zero _ _ _, fun _ _ hv => by
       simp only [Mechanism.interimAllocation, Mechanism.interimPayment, halfLottery,
         integral_zero, sub_zero]
-      exact mul_nonneg hv.1 (integral_nonneg fun _ => by norm_num)
+      exact mul_nonneg hv.1 (integral_nonneg fun _ => by norm_num)⟩
   have hpay_int : ∀ i : Fin 1, Integrable (fun v : Fin 1 → ℝ => halfLottery.payment v i)
       (Measure.pi fun _ => unif) := fun _ => integrable_zero _ _ _
   have hm : ∀ i : Fin 1, Measurable fun v : Fin 1 → ℝ => halfLottery.allocation v i :=

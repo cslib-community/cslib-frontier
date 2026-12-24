@@ -30,12 +30,13 @@ Graph-theoretic lemmas on `SimpleGraph.IsTree` and `SimpleGraph.TreeDecompositio
 
 ## Main definitions
 
-* `SimpleGraph.subtreeSide`: vertices of `S` strictly closer to `u` than to `c` in `T`.
+* `Cslib.ForMathlib.SimpleGraph.subtreeSide`: vertices of `S` strictly closer to `u` than to `c` in
+  `T`.
 
 ## Main results
 
-* `SimpleGraph.exists_subtree_centroid`
-* `SimpleGraph.mem_bag_of_mem_treeSide_and_notMem`
+* `Cslib.ForMathlib.SimpleGraph.exists_subtree_centroid`
+* `Cslib.ForMathlib.SimpleGraph.mem_bag_of_mem_treeSide_and_notMem`
 
 ## References
 
@@ -45,7 +46,9 @@ Graph-theoretic lemmas on `SimpleGraph.IsTree` and `SimpleGraph.TreeDecompositio
 
 public section
 
-namespace SimpleGraph
+open SimpleGraph
+
+namespace Cslib.ForMathlib.SimpleGraph
 
 /-! ### Part 1: Tree centroid lemma and connected branches -/
 
@@ -91,20 +94,6 @@ theorem disjoint_subtreeSide (hT : T.IsTree) {S : Finset ι} {c u u' : ι} (hu :
   Finset.disjoint_left.mpr fun _ hwu hwu' =>
     Set.disjoint_left.mp (hT.disjoint_treeSide_of_adj hu hu' hne)
       ((mem_subtreeSide_iff hT).mp hwu).2 ((mem_subtreeSide_iff hT).mp hwu').2
-
-/-- Any walk in `T.induce S` crossing from `hT.treeSide u c` to its complement witnesses
-`u, c ∈ S`. -/
-private theorem mem_of_induce_walk_crosses_treeSide (hT : T.IsTree) {S : Set ι} {u c : ι}
-    (huc : T.Adj u c) {a b : S} (p : (T.induce S).Walk a b)
-    (ha : a.val ∈ hT.treeSide u c) (hb : b.val ∉ hT.treeSide u c) :
-    u ∈ S ∧ c ∈ S := by
-  induction p with
-  | nil => exact absurd ha hb
-  | @cons x y _ hxy _ ih =>
-    by_cases hy : y.val ∈ hT.treeSide u c
-    · exact ih hy hb
-    · obtain ⟨hxu, hyc⟩ := hT.eq_of_mem_treeSide_of_adj_notMem huc ha hy hxy
-      exact ⟨hxu ▸ x.property, hyc ▸ y.property⟩
 
 /-- For a connected vertex subset `S`, every `w ∈ S` with `w ≠ c ∈ S` lies in
 `subtreeSide hT S u c` for some neighbor `u ∈ S` of `c`. -/
@@ -232,4 +221,4 @@ theorem mem_bag_of_mem_treeSide_and_notMem (D : G.TreeDecomposition ι) {c u a b
 
 end BagSeparation
 
-end SimpleGraph
+end Cslib.ForMathlib.SimpleGraph

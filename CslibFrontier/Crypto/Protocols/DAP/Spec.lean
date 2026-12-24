@@ -17,8 +17,9 @@ import CslibFrontier.Languages.Probabilistic.Norm
 
 Formalization of the core byte-level report framing, HPKE input-share encryption, Leader/Helper
 aggregation flow, batch-selection predicates, and anti-replay / disjoint-batch enforcement for the
-IETF Distributed Aggregation Protocol (DAP, `draft-ietf-ppm-dap`, background context; locator not
-verified; tracking issue `#18410`):
+IETF Distributed Aggregation Protocol (DAP, `draft-ietf-ppm-dap-15`, Sections 2.1, 2.3, 4.1-4.2,
+4.5.2-4.5.3, and 5.1-5.2; cf. `draft-ietf-ppm-dap-21`, Sections 2.1, 2.3, 4.1-4.2, 4.4.2-4.4.3, and
+5.1-5.2; tracking issue `#18410`):
 
 1. **DAP roles and domain-separated HPKE context (`Role`, `dapInputShareInfo`, `InputShareAad`):**
    - `Role` encodes the four DAP protocol roles (`collector = 0x00`, `client = 0x01`,
@@ -53,9 +54,9 @@ verified; tracking issue `#18410`):
 
 This module formalizes deterministic byte-level DAP report framing, RFC 9180 Base-mode HPKE
 share encryption/decryption, batch-selection and anti-replay state transitions, and functional
-correctness when composed with a 2-aggregator `VDAF`; `draft-ietf-ppm-dap` is cited as background
-context (locator not verified) and no HTTP/TLS transport layer, taskprov negotiation, or
-`CslibFrontierResults/` entries are claimed here.
+correctness when composed with a 2-aggregator `VDAF`; `draft-ietf-ppm-dap-15` (Sections 2.1, 2.3,
+4.1-4.2, 4.5.2-4.5.3, and 5.1-5.2) is cited as background context and no HTTP/TLS transport layer,
+taskprov negotiation, or `CslibFrontierResults/` entries are claimed here.
 
 ## Main definitions
 
@@ -93,10 +94,18 @@ context (locator not verified) and no HTTP/TLS transport layer, taskprov negotia
 ## References
 
 * T. Geoghegan, C. Patton, B. Pitman, E. Rescorla, C. Wood,
-  *Distributed Aggregation Protocol for Privacy Preserving Measurement* (`draft-ietf-ppm-dap`,
-  background context; locator not verified).
-* R. Barnes, K. Bhargavan, B. Lipp, C. Wood, *Hybrid Public Key Encryption*, IETF RFC 9180,
-  February 2022 (background context; locator not verified).
+  *Distributed Aggregation Protocol for Privacy Preserving Measurement*, IETF Internet-Draft
+  `draft-ietf-ppm-dap-15` (April 29, 2025), Section 2.1 (System Architecture, pp. 14-15),
+  Section 2.3 (Replay Protection and Double Collection, p. 16), Section 4.1 (`ReportID`, `Role`,
+  `HpkeCiphertext`, pp. 25-26), Section 4.2 (`TaskID`, `min_batch_size`, pp. 27-28), Section 4.5.2
+  (`ReportMetadata`, `Report`, `PlaintextInputShare`, `"dap-15 input share" || 0x01 || server_role`,
+  `InputShareAad`, pp. 32-36), Section 4.5.3 (`Extension`, pp. 36-37), and Sections 5.1-5.2 (Time
+  Interval and Leader-selected Batch Mode, pp. 74-77); cf. `draft-ietf-ppm-dap-21` (December 3,
+  2026), Sections 2.1, 2.3, 4.1-4.2, 4.4.2-4.4.3, and 5.1-5.2 (which adds `TaskConfiguration` to
+  `InputShareAad`, p. 44).
+* R. Barnes, K. Bhargavan, B. Lipp, C. Wood, *Hybrid Public Key Encryption*, IRTF RFC 9180,
+  February 2022, Section 5.1.1 (`SetupBaseS` and `SetupBaseR`) and Section 6.1 (single-shot
+  `Seal<MODE>` and `Open<MODE>` templates for `Base` mode).
 -/
 
 public section
@@ -107,7 +116,8 @@ open Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.HPKE Cslib.Proba
 
 /-! ### 1. DAP Roles and HPKE Input-Share Domain Separation -/
 
-/-- DAP protocol roles (`draft-ietf-ppm-dap`, locator not verified). -/
+/-- DAP protocol roles (`draft-ietf-ppm-dap-15`, Section 4.1, p. 25; `draft-ietf-ppm-dap-21`,
+Section 4.1, p. 32). -/
 inductive Role where
   /-- Collector querying aggregated outputs (`0x00`). -/
   | collector
@@ -178,18 +188,58 @@ theorem dapInputShareInfo_leader_ne_helper (label : List Byte) :
   have hroles := (dapInputShareInfo_injective label h).2
   cases hroles
 
-/-- Whenever `suite.kdf.extract` is injective on `labeledExtractInput` for `infoHash` (in
-particular, in the absence of a KDF hash collision), the RFC 9180 `keyScheduleContext` for Leader
-and Helper shares are strictly distinct. -/
+/-- Whenever `labeledExtract` does not collide on the distinct Leader and Helper
+`dapInputShareInfo` strings (`dapInputShareInfo_leader_ne_helper`), the RFC 9180
+`keyScheduleContext` values for Leader and Helper shares are strictly distinct. -/
 theorem dap_keyScheduleContext_leader_ne_helper (suite : HPKESuiteParams) (label : List Byte)
-    (hInfoInj : ∀ i₁ i₂,
-      labeledExtract suite.kdf suite.suiteId [] HPKELabel.infoHash.toBytes i₁ =
-        labeledExtract suite.kdf suite.suiteId [] HPKELabel.infoHash.toBytes i₂ → i₁ = i₂) :
+    (hNoColl :
+      labeledExtract suite.kdf suite.suiteId [] HPKELabel.infoHash.toBytes
+        (dapInputShareInfo label .client .leader) ≠
+      labeledExtract suite.kdf suite.suiteId [] HPKELabel.infoHash.toBytes
+        (dapInputShareInfo label .client .helper)) :
     keyScheduleContext suite .modeBase (dapInputShareInfo label .client .leader) [] ≠
-      keyScheduleContext suite .modeBase (dapInputShareInfo label .client .helper) [] := by
-  intro h
-  have hinfo := (keyScheduleContext_injective suite h).2.2
-  exact dapInputShareInfo_leader_ne_helper label (hInfoInj _ _ hinfo)
+      keyScheduleContext suite .modeBase (dapInputShareInfo label .client .helper) [] :=
+  fun h => hNoColl (keyScheduleContext_injective suite h).2.2
+
+-- Positive and negative witnesses for `dap_keyScheduleContext_leader_ne_helper`:
+-- (1) a 1-byte KDF preserving the final byte distinguishes `[0x02] ≠ [0x03]` and yields distinct
+--     key-schedule contexts;
+-- (2) a colliding 1-byte constant KDF fails `hNoColl` and produces identical contexts.
+private example :
+    let mkSuite (ext : List Byte → List Byte → List Byte)
+        (hlen : ∀ s i, (ext s i).length = 1) : HPKESuiteParams :=
+      { kemId := 0, kemId_lt := by decide
+        kdfId := 0, kdfId_lt := by decide
+        aeadId := 0, aeadId_lt := by decide
+        kdf :=
+          { digestLen := 1, maxExpandLen := 1
+            extract := ext
+            expand := fun _ _ L => if L ≤ 1 then some (List.replicate L 0) else none
+            extract_length := hlen
+            expand_length := fun _ _ L => by split_ifs <;> simp }
+        nH_lt := show 1 < 65536 by decide, nH_le := le_rfl
+        nK := 1, nK_lt := by decide, nK_le := le_rfl
+        nN := 1, nN_lt := by decide, nN_le := le_rfl
+        aead := { encrypt := fun _ pt _ _ => pt, decrypt := fun _ ct _ _ => some ct } }
+    let suitePos := mkSuite (fun _ ikm => [ikm.getLastD 0]) (fun _ _ => rfl)
+    let suiteNeg := mkSuite (fun _ _ => [0]) (fun _ _ => rfl)
+    let label := dapInputShareLabel "dap-15"
+    (labeledExtract suitePos.kdf suitePos.suiteId [] HPKELabel.infoHash.toBytes
+        (dapInputShareInfo label .client .leader) = [0x02] ∧
+      labeledExtract suitePos.kdf suitePos.suiteId [] HPKELabel.infoHash.toBytes
+        (dapInputShareInfo label .client .helper) = [0x03] ∧
+      keyScheduleContext suitePos .modeBase (dapInputShareInfo label .client .leader) [] ≠
+        keyScheduleContext suitePos .modeBase (dapInputShareInfo label .client .helper) []) ∧
+    keyScheduleContext suiteNeg .modeBase (dapInputShareInfo label .client .leader) [] =
+      keyScheduleContext suiteNeg .modeBase (dapInputShareInfo label .client .helper) [] := by
+  intro mkSuite suitePos suiteNeg label
+  have hL : labeledExtract suitePos.kdf suitePos.suiteId [] HPKELabel.infoHash.toBytes
+      (dapInputShareInfo label .client .leader) = [0x02] := by decide
+  have hH : labeledExtract suitePos.kdf suitePos.suiteId [] HPKELabel.infoHash.toBytes
+      (dapInputShareInfo label .client .helper) = [0x03] := by decide
+  refine ⟨⟨hL, hH, dap_keyScheduleContext_leader_ne_helper suitePos label ?_⟩, rfl⟩
+  rw [hL, hH]
+  decide
 
 /-! ### 2. DAP Report Metadata, Extensions, and AAD Wire Serialization -/
 
@@ -275,7 +325,9 @@ private theorem encodeExtensions_append_inj :
       exact ⟨by rw [heEq, hesEq], hrEq⟩
 
 /-- DAP `ReportMetadata` containing the per-report `reportId` (16 octets in DAP), 64-bit upload
-timestamp `time`, and public report extensions (`draft-ietf-ppm-dap`, locator not verified). -/
+timestamp `time`, and public report extensions (`draft-ietf-ppm-dap-15`, Section 4.5.2, p. 32, and
+Section 4.5.3, pp. 36-37; `draft-ietf-ppm-dap-21`, Section 4.4.2, p. 41, and Section 4.4.3, p. 48).
+-/
 @[ext]
 structure ReportMetadata where
   /-- Unique per-report identifier (`ReportID`, 16 bytes in DAP). -/
@@ -332,9 +384,10 @@ theorem ReportMetadata.encode_injective {m₁ m₂ : ReportMetadata} {bs : List 
     (h₁ : m₁.encode = some bs) (h₂ : m₂.encode = some bs) : m₁ = m₂ :=
   (ReportMetadata.encode_append_inj hidLen h₁ h₂ (r₁ := []) (r₂ := []) rfl).1
 
-/-- DAP `InputShareAad` structure bound as HPKE associated data (`draft-ietf-ppm-dap`, locator not
-verified): binds `taskId`, `metadata`, and `publicShare` to each aggregator's encrypted input share.
--/
+/-- DAP `InputShareAad` structure bound as HPKE associated data (`draft-ietf-ppm-dap-15`,
+Section 4.5.2, p. 34; cf. `draft-ietf-ppm-dap-21`, Section 4.4.2, p. 44, which adds
+`TaskConfiguration`): binds `taskId`, `metadata`, and `publicShare` to each aggregator's encrypted
+input share. -/
 @[ext]
 structure InputShareAad where
   /-- Task identifier (`TaskID`, 32 bytes in DAP). -/
@@ -374,7 +427,8 @@ theorem InputShareAad.encode_injective {a₁ a₂ : InputShareAad} {bs : List By
 /-! ### 3. HPKE-Encrypted DAP Reports (`uploadReport`, `openLeaderShare`, `openHelperShare`) -/
 
 /-- DAP `HpkeCiphertext` wire structure pairing a 1-byte HPKE config ID, encapsulated KEM key `enc`,
-and AEAD ciphertext `payload` (`draft-ietf-ppm-dap`, locator not verified). -/
+and AEAD ciphertext `payload` (`draft-ietf-ppm-dap-15`, Section 4.1, pp. 25-26;
+`draft-ietf-ppm-dap-21`, Section 4.1, p. 32). -/
 @[ext]
 structure HpkeCiphertext where
   /-- 1-byte identifier of the recipient aggregator's HPKE configuration. -/
@@ -385,7 +439,8 @@ structure HpkeCiphertext where
   payload : List Byte
   deriving DecidableEq
 
-/-- Full DAP client `Report` uploaded to the Leader (`draft-ietf-ppm-dap`, locator not verified). -/
+/-- Full DAP client `Report` uploaded to the Leader (`draft-ietf-ppm-dap-15`, Section 4.5.2, p. 32;
+`draft-ietf-ppm-dap-21`, Section 4.4.2, p. 41). -/
 @[ext]
 structure DAPReport where
   /-- Public report metadata (`reportId`, `time`, extensions). -/
@@ -398,9 +453,9 @@ structure DAPReport where
   helperShare : HpkeCiphertext
   deriving DecidableEq
 
-/-- Client report upload encryption (`draft-ietf-ppm-dap`, locator not verified): seals Leader and
-Helper plaintext input shares using RFC 9180 Base-mode `HPKE.sealBase` with role-separated
-`dapInputShareInfo` and `InputShareAad.encode`. -/
+/-- Client report upload encryption (`draft-ietf-ppm-dap-15`, Section 4.5.2, pp. 33-34; IRTF
+RFC 9180, Sections 5.1.1 and 6.1): seals Leader and Helper plaintext input shares using RFC 9180
+Base-mode `HPKE.sealBase` with role-separated `dapInputShareInfo` and `InputShareAad.encode`. -/
 @[expose] def uploadReport {q : ℕ} {G : Type*} [AddCommGroup G] [Module (ZMod q) G] [DecidableEq G]
     (dhkem : DHKEMParams q G) (suite : HPKESuiteParams)
     (label taskId : List Byte) (leaderCfgId helperCfgId : Byte)
@@ -470,9 +525,9 @@ theorem dap_open_upload_correct {q : ℕ} {G : Type*} [AddCommGroup G] [Module (
 
 /-! ### 4. Batch Selection, Anti-Replay Tracking, and 2-Aggregator VDAF Collection -/
 
-/-- DAP batch-selection predicate (`draft-ietf-ppm-dap`, locator not verified): supports both
-half-open `TimeInterval` queries `[start, start + duration)` and `LeaderSelected` report-ID lists.
--/
+/-- DAP batch-selection predicate (`draft-ietf-ppm-dap-15`, Sections 5.1-5.2, pp. 74-77;
+`draft-ietf-ppm-dap-21`, Sections 5.1-5.2, pp. 91-95): supports both half-open `TimeInterval`
+queries `[start, start + duration)` and `LeaderSelected` report-ID lists. -/
 inductive BatchSelector where
   /-- Select reports whose timestamp `t` satisfies `start ≤ t < start + duration`. -/
   | timeInterval (start duration : ℕ)
@@ -503,8 +558,9 @@ theorem BatchSelector.timeInterval_disjoint {s₁ d₁ s₂ d₂ : ℕ} (hdisj :
   simp only [matches_timeInterval, decide_eq_true_eq, decide_eq_false_iff_not] at h₁ ⊢
   omega
 
-/-- Aggregator privacy and anti-replay policy parameters (`draft-ietf-ppm-dap`, locator not
-verified). -/
+/-- Aggregator privacy and anti-replay policy parameters (`draft-ietf-ppm-dap-15`, Section 2.3,
+p. 16, and Section 4.2, p. 28; `draft-ietf-ppm-dap-21`, Section 2.3, p. 19, and Section 4.2,
+p. 36). -/
 @[ext]
 structure BatchPolicy where
   /-- Minimum number of distinct reports required before releasing a collected batch aggregate. -/
