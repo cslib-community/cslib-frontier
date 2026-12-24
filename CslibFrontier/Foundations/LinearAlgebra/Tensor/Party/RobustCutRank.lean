@@ -64,40 +64,32 @@ section Cut
 
 variable {K : Type*} (c : I → Fin 2) (t : PartyTensor K I)
 
-/-- A row and a column of the flattening across `c` together choose one index per party. -/
-private def cutEquiv : (push c t).Index 0 × (push c t).Index 1 ≃ ∀ p, t.Index p where
-  toFun x p := if h : c p = 0 then x.1 ⟨p, h⟩ else x.2 ⟨p, Fin.eq_one_of_ne_zero _ h⟩
-  invFun w := (fun p => w p.val, fun p => w p.val)
-  left_inv x := by
-    obtain ⟨x, y⟩ := x
-    refine Prod.ext (funext fun p => dite_eq_left p.property) (funext fun p => dite_eq_right ?_)
-    rw [p.property]
-    decide
-  right_inv w := funext fun p => by
-    dsimp only
-    split_ifs <;> rfl
+/-- A row and a column of the flattening across `c` together choose one index per party: the
+equivalence `toMatrix` uses to split the two sides, followed by the fiberwise equivalence behind
+`push`. -/
+private def cutEquiv : (push c t).Index 0 × (push c t).Index 1 ≃ ∀ p, t.Index p :=
+  (piFinTwoEquiv (push c t).Index).symm.trans
+    (Equiv.piCongrFiberwise (f := c) fun _ => Equiv.refl _).symm
+
+private theorem cutEquiv_apply_aux {x : (push c t).Index 0} {y : (push c t).Index 1} {p : I}
+    (s : Fin 2) (h : c p = s) :
+    (piFinTwoEquiv (push c t).Index).symm (x, y) s ⟨p, h⟩ =
+      if h : c p = 0 then x ⟨p, h⟩ else y ⟨p, Fin.eq_one_of_ne_zero _ h⟩ := by
+  match s, h with
+  | 0, h => simp [h]
+  | 1, h => simp [h]
 
 private theorem cutEquiv_of_eq_zero {x : (push c t).Index 0} {y : (push c t).Index 1} {p : I}
     (h : c p = 0) : cutEquiv c t (x, y) p = x ⟨p, h⟩ :=
-  dite_eq_left h
+  (cutEquiv_apply_aux c t _ rfl).trans (dite_eq_left h)
 
 private theorem cutEquiv_of_eq_one {x : (push c t).Index 0} {y : (push c t).Index 1} {p : I}
     (h : c p = 1) : cutEquiv c t (x, y) p = y ⟨p, h⟩ :=
-  dite_eq_right (by rw [h]; decide)
+  (cutEquiv_apply_aux c t _ rfl).trans (dite_eq_right (by rw [h]; decide))
 
 private theorem toMatrix_push_apply (x : (push c t).Index 0) (y : (push c t).Index 1) :
-    (push c t).toMatrix x y = t.entry (cutEquiv c t (x, y)) := by
-  simp only [toMatrix, Matrix.of_apply, push_entry]
-  congr 1
-  funext p
-  change _ = dite _ _ _
-  have key : ∀ (s : Fin 2) (h : c p = s), (piFinTwoEquiv (push c t).Index).symm (x, y) s ⟨p, h⟩ =
-      if h : c p = 0 then x ⟨p, h⟩ else y ⟨p, Fin.eq_one_of_ne_zero _ h⟩ := by
-    intro s h
-    match s, h with
-    | 0, h => simp [h]
-    | 1, h => simp [h]
-  exact key _ rfl
+    (push c t).toMatrix x y = t.entry (cutEquiv c t (x, y)) :=
+  rfl
 
 /-- Sums over the rows and columns of the flattening are sums over all choices of indices. -/
 private theorem sum_cutEquiv {M : Type*} [AddCommMonoid M] [∀ p, Fintype (t.Index p)]
@@ -317,13 +309,11 @@ private theorem card_crossing :
   simp only [Fintype.card_fin]
   exact (prod_subtype _ (fun _ => mem_filter_univ _) d).symm
 
-/-- The blocks of the flattening, with rows and columns indexed by `Fin r`. -/
-private theorem toMatrix_block {r : ℕ} (φ : Fin r ≃ Crossing c π d) (β : Block c π d) :
-    (push c (sharedIndices ℝ π d)).toMatrix.submatrix (fun i => blockRow β (φ i))
-      (fun i => blockCol β (φ i)) = 1 := by
+/-- Each block of the flattening is the identity on the crossing values. -/
+private theorem toMatrix_block (β : Block c π d) :
+    (push c (sharedIndices ℝ π d)).toMatrix.submatrix (blockRow β) (blockCol β) = 1 := by
   ext i j
-  rw [Matrix.submatrix_apply, toMatrix_blockRow_blockCol]
-  simp only [φ.injective.eq_iff, Matrix.one_apply]
+  rw [Matrix.submatrix_apply, toMatrix_blockRow_blockCol, Matrix.one_apply]
 
 /-- The flattening of `z` is the integer matrix of `z` at the rows and columns. -/
 private theorem map_cast_eq_toMatrix (z : (∀ p, (sharedIndices ℝ π d).Index p) → ℤ) :
@@ -352,21 +342,18 @@ theorem rank_bound_sharedIndices {π : ∀ l, J l → I} {d : L → ℕ} (hd : �
     (hR : (push c ((sharedIndices ℝ π d).withEntry fun x => (z x : ℝ))).toMatrix.rank ≤ R) :
     (1 - ε ^ 2) * (∏ l with (∃ j, c (π l j) = 0) ∧ ∃ j, c (π l j) = 1, d l : ℕ) *
       (q - Real.logb 2 (1 + ε / √(1 - ε ^ 2))) ≤ (q + b) * R := by
-  let φ := (Fintype.equivFinOfCardEq (card_crossing (c := c) (π := π) (d := d))).symm
   have : Nonempty (Block c π d) := ⟨(fun l => ⟨0, hd l⟩, fun l => ⟨0, hd l⟩)⟩
+  rw [← card_crossing]
   refine Cslib.ForMathlib.Matrix.rank_bound_of_identity_blocks
-    (Y := (push c (sharedIndices ℝ π d)).toMatrix) (ρ := fun β i => blockRow β (φ i))
-    (κ := fun β i => blockCol β (φ i)) (hinj := ?_) (hblock := toMatrix_block φ) (hnorm := ?_)
+    (Y := (push c (sharedIndices ℝ π d)).toMatrix) (ρ := blockRow) (κ := blockCol)
+    (hinj := ?_) (hblock := toMatrix_block) (hnorm := sum_toMatrix_sq_le)
     (Z := Matrix.of fun x y => z (cutEquiv c _ (x, y)))
     (G := Matrix.of fun x y => g (cutEquiv c _ (x, y)))
     (E := Matrix.of fun x y => e (cutEquiv c _ (x, y)))
     (hY := ?_) (hε0 := hε0) (hε1 := hε1) (hE := ?_) (hR := ?_)
   · intro β i j β' i' j' h1 h2
-    have := blockRow_blockCol_injective (a₁ := (β, φ i, φ j)) (a₂ := (β', φ i', φ j'))
-      (Prod.ext h1 h2)
-    simpa only [Prod.mk.injEq, EmbeddingLike.apply_eq_iff_eq] using this
-  · have := sum_toMatrix_sq_le (c := c) (π := π) (d := d)
-    rwa [card_crossing (c := c) (π := π) (d := d)] at this
+    simpa only [Prod.mk.injEq] using
+      blockRow_blockCol_injective (a₁ := (β, i, j)) (a₂ := (β', i', j')) (Prod.ext h1 h2)
   · ext x y
     simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.map_apply, Matrix.of_apply,
       smul_eq_mul, toMatrix_push_apply, hY]
@@ -383,11 +370,10 @@ theorem le_rank_sharedIndices {π : ∀ l, J l → I} {d : L → ℕ} (hd : ∀ 
     (hY : ∀ x, (sharedIndices ℝ π d).entry x = z x + (2 : ℝ) ^ q * g x) :
     ∏ l with (∃ j, c (π l j) = 0) ∧ ∃ j, c (π l j) = 1, d l ≤
       (push c ((sharedIndices ℝ π d).withEntry fun x => (z x : ℝ))).toMatrix.rank := by
-  let φ := (Fintype.equivFinOfCardEq (card_crossing (c := c) (π := π) (d := d))).symm
   let β : Block c π d := (fun l => ⟨0, hd l⟩, fun l => ⟨0, hd l⟩)
-  rw [← map_cast_eq_toMatrix]
-  refine Cslib.ForMathlib.Matrix.le_rank_of_submatrix_eq_one (fun i => blockRow β (φ i))
-    (fun i => blockCol β (φ i)) (toMatrix_block φ β)
+  rw [← map_cast_eq_toMatrix, ← card_crossing]
+  refine Cslib.ForMathlib.Matrix.le_rank_of_submatrix_eq_one (blockRow β) (blockCol β)
+    (toMatrix_block β)
     (G := Matrix.of fun x y => g (cutEquiv c _ (x, y))) hq ?_
   ext x y
   simp only [Matrix.add_apply, Matrix.smul_apply, Matrix.map_apply, Matrix.of_apply,
