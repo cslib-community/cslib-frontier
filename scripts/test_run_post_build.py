@@ -180,6 +180,7 @@ class SharedScanPlanTests(unittest.TestCase):
         self.assertTrue(bundle.lean_heavy)
         self.assertEqual(runner.SCAN_WEIGHT_GIB, 4)
         self.assertEqual(bundle.memory_weight_gib, runner.SCAN_WEIGHT_GIB)
+        self.assertEqual(bundle.est_seconds, 220)
         self.assertIn("--bundle", bundle.command)
         # Without a compiled `.lake/build/bin/security_premises` in `self.root`, fall back cleanly.
         self.assertEqual(
@@ -248,6 +249,17 @@ class SharedScanPlanTests(unittest.TestCase):
         push_ids = {t.task_id for t in push_tasks}
         self.assertNotIn(runner.SECURITY_BUNDLE_KEY, push_ids)
         self.assertNotIn(runner.RESULTS_EXPORT_KEY, push_ids)
+
+        # A 3-kind security bundle without `"semantic"` keeps the 3-arg CLI and 85 s LPT estimate.
+        non_sem_selected = [
+            item for item in runner.select_checks("pull_request", "abc1234")
+            if item[0].security_scan_kind != "semantic"
+        ]
+        non_sem_tasks = runner._plan_tasks(non_sem_selected, root=self.root, tmp_dir=self.tmp_dir)
+        non_sem_bundle = next(t for t in non_sem_tasks if t.task_id == runner.SECURITY_BUNDLE_KEY)
+        self.assertEqual(non_sem_bundle.est_seconds, 85)
+        bundle_idx = non_sem_bundle.command.index("--bundle")
+        self.assertEqual(len(non_sem_bundle.command) - (bundle_idx + 1), 3)
 
     def test_malformed_reduction_baseline_unbundles_only_reductions(self) -> None:
         (self.root / "scripts/reduction_witnesses_baseline.json").write_text(

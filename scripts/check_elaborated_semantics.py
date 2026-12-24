@@ -14,14 +14,24 @@ Reads the elaborated `.olean` outputs of `CslibFrontier` via `scripts/SecurityPr
 surfaces seven advisory semantic faithfulness checks:
 
 * `frozen-domain-ppt`: public theorems and `Prop`-valued definitions applying `IsPPTOn`,
-  `IsOraclePPTOn`, or `IsTidyOraclePPT*` to a frozen/finite input encoding
-  or domain (`Unit`, `PUnit`, `Empty`, `PEmpty`, `Bool`, constant `Fin k`/`BitVec k`/`BitString k`,
-  `encUnit`, `encSubsingleton`, `encBool`, `encFin`, `encBitVec`).
+  `IsOraclePPTOn`, or `IsTidyOraclePPT*` to a frozen/finite input encoding or domain (`Unit`,
+  `PUnit`, `Empty`, `PEmpty`, `Bool`, constant `Fin k`/`BitVec k`/`BitString k`, `encUnit`,
+  `encSubsingleton`, `encBool`, `encFin`, `encBitVec`, compound `Prod`/`Sum`/`Option`/`Subtype`/
+  `ULift`/`PLift`, type synonyms unfolded up to 8 steps, non-recursive finite enumeration,
+  structure, or inductive domains up to depth 4, and encoding aliases retained in the loaded
+  Crypto environment). Scope note: opaque/axiom types whose finiteness comes only from a
+  `[Fintype]`/`[Finite]` instance, function domains, and non-Crypto encoding definitions whose
+  bodies are dropped during loading are not detected.
 * `fixed-digest-asymptotic-crhf`: public Crypto theorems and `Prop`-valued definitions applying
   `CollisionResistantForOn`/`CollisionResistantFor` (or `*CollisionResistant*`/`*KeyCommitting*`
-  families) with a frozen `Param` or a constant non-variable-length `Digest`.
+  families with a `Param : Type _` or `Digest : _ -> Type _` binder) with a frozen `Param` or a
+  constant non-variable-length `Digest`.
 * `post-adversary-exists`: public Crypto theorems quantifying an adversary in leading `∀` binders
-  followed by a top-level `∃` in the positive conclusion.
+  followed by a top-level `∃` in the positive conclusion (excluding duplicates already reported by
+  `check_security_premises.py`). Scope note: adversary binders are recognized by type-name and
+  program-variable/binder-name heuristics (skipping known unpack/advice/PPT helper names), so
+  adversaries typed under generic or excluded names (such as `*State`, `*View`, or `*Query`) are
+  not flagged.
 * `unguarded-junk-op-in-prop`: public theorems and `Prop`-valued definitions using totalized
   Mathlib junk operators (`sInf`/`iInf`/`sSup`/`iSup` on `Real`/`Int`/`Rat`/`EReal`,
   `MeasureTheory.integral`, `ENNReal.toReal`, `ENNReal.ofReal`, `Real.log`/`Real.logb`,
@@ -33,8 +43,11 @@ surfaces seven advisory semantic faithfulness checks:
   never read via `.const`, `.proj`, or `casesOn`/`recOn`/`rec` across the loaded modules. Note that
   the default `CslibFrontier` scan reads library modules only, so fields read solely by
   `CslibFrontierTests` or `CslibFrontierResults` are reported as advisory notices.
-* `ideal-headline-standin`: public Crypto theorems ending in `_ideal` that state a security claim
-  without a non-`_ideal` companion theorem in the same module.
+* `ideal-headline-standin`: public Crypto theorems ending in `_ideal` that state a `negligible` or
+  `indistinguishable` security claim (up to 5 definition unfoldings) without a non-`_ideal`
+  companion theorem in the same module. Scope note: relies on the `_ideal` naming convention and
+  skips algebraic/bridge helper names (`closeTo_*`, `eval_*`, `*_of_ideal`, etc.), so differently
+  named ideal stand-ins or companions in another module are not tracked.
 
 This check is advisory on pull requests (`--base REF --advisory`): findings are prompts for a
 reviewer and exit 0, while missing build outputs, malformed scan files, or Lean runner crashes fail

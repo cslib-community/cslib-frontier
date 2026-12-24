@@ -872,6 +872,9 @@ def encBitVec (n : Nat) : Function.Embedding (BitVec n) (List Bool) := ⟨fun _ 
 def encProd {α β : Type} (_a : Function.Embedding α (List Bool))
     (_b : Function.Embedding β (List Bool)) : Function.Embedding (α × β) (List Bool) :=
   ⟨fun _ => []⟩
+def encSum {α β : Type} (_a : Function.Embedding α (List Bool))
+    (_b : Function.Embedding β (List Bool)) : Function.Embedding (α ⊕ β) (List Bool) :=
+  ⟨fun _ => []⟩
 end Turing.MultiTapeTM
 
 namespace Cslib.Probability
@@ -892,16 +895,51 @@ structure Adversary where
 def advantage (_A : Adversary) (n : Nat) : Nat := n
 
 -- Rule 1: frozen-domain-ppt
+abbrev Tag : Type := Unit
+def encTag : Function.Embedding Tag (List Bool) := ⟨fun _ => []⟩
+
+inductive Channel where
+  | send
+  | recv
+def encChannel : Function.Embedding Channel (List Bool) := ⟨fun _ => []⟩
+
+structure SmallTag where
+  flag : Bool
+  chan : Channel
+def encSmallTag : Function.Embedding SmallTag (List Bool) := ⟨fun _ => []⟩
+
+abbrev encChan2 : Function.Embedding (Unit ⊕ Unit) (List Bool) := encSum encUnit encUnit
+
+structure Wire where
+  Channel : Type
+@[expose] def pkeWire : Wire := ⟨Unit ⊕ Unit⟩
+abbrev encWireChan : Function.Embedding pkeWire.Channel (List Bool) := encSum encUnit encUnit
+
+axiom OpaqueFin : Type
+def encOpaqueFin : Function.Embedding OpaqueFin (List Bool) := ⟨fun _ => []⟩
+
+inductive VarList where
+  | nil
+  | cons (x : Bool) (xs : VarList)
+def encVarList : Function.Embedding VarList (List Bool) := ⟨fun _ => []⟩
+
 theorem frozenPptUnit : IsPPTOn encUnit encBits (fun _ => ⟨fun _ => 0⟩) := trivial
 theorem frozenOraclePptBool :
     IsOraclePPTOn (Operation := Unit) encBool encBits (fun _ => ⟨fun _ => 0⟩) := trivial
 theorem frozenPptBitVec : IsPPTOn (encBitVec 8) encBits (fun _ => ⟨fun _ => 0⟩) := trivial
 def FrozenPptPropDef : Prop := IsPPTOn encUnit encBits (fun _ => ⟨fun _ => 0⟩)
+theorem synonymDomainFrozen : IsPPTOn encTag encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem namedDomainFrozen : IsPPTOn encChannel encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem finiteStructFrozen : IsPPTOn encSmallTag encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem inlineSumFrozen : IsPPTOn encChan2 encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem namedWireEncFrozen : IsPPTOn encWireChan encBits (fun _ => ⟨fun _ => 0⟩) := trivial
 theorem safePptUnary : IsPPTOn encUnary encBits (fun _ => ⟨fun _ => 0⟩) := trivial
 theorem safeOracleUnitOpBitsIn :
     IsOraclePPTOn (Operation := Unit) encBits encBits (fun _ => ⟨fun _ => 0⟩) := trivial
 theorem safeCompoundNonFrozen :
     IsPPTOn (encProd encUnit encBits) encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem opaqueDomainUnflagged : IsPPTOn encOpaqueFin encBits (fun _ => ⟨fun _ => 0⟩) := trivial
+theorem recursiveDomainUnflagged : IsPPTOn encVarList encBits (fun _ => ⟨fun _ => 0⟩) := trivial
 
 -- Rule 2: fixed-digest-asymptotic-crhf
 def CollisionResistantForOn {Param : Type} {Digest : Param → Type}
@@ -909,9 +947,14 @@ def CollisionResistantForOn {Param : Type} {Digest : Param → Type}
     (_H : (d : Param) → List Bool → Digest d) : Prop := True
 abbrev CollisionResistantOn (H : List Bool → List Bool → List Bool) : Prop :=
   CollisionResistantForOn (Param := List Bool) (Digest := fun _ => List Bool) encBits H
+namespace CustomCrhf
+def CollisionResistantOn {Param : Type} (_H : Param → List Bool → List Bool) : Prop := True
+end CustomCrhf
 
 theorem crhfFrozenParam (H : Unit → List Bool → List Bool)
     (_h : CollisionResistantForOn encUnit H) : True := trivial
+theorem crhfCustomNamedFrozenParam (H : Unit → List Bool → List Bool)
+    (_h : CustomCrhf.CollisionResistantOn H) : True := trivial
 theorem crhfConstBitVecDigest (H : List Bool → List Bool → BitVec 16)
     (_h : CollisionResistantForOn (Digest := fun _ => BitVec 16) encBits H) : True := trivial
 theorem crhfConstTypeVarDigest {D : Type} (H : List Bool → List Bool → D)
@@ -1088,17 +1131,38 @@ end Cslib.Crypto.SemFixture
             for h in hits:
                 by_rule.setdefault(h.rule, set()).add(h.name.removeprefix(prefix))
 
-            # Rule 1: frozen-domain-ppt
+            # Rule 1: frozen-domain-ppt (including alias, finite-enum, finite-struct, and boundary cases)
             self.assertTrue(
-                {"frozenPptUnit", "frozenOraclePptBool", "frozenPptBitVec", "FrozenPptPropDef"}
+                {
+                    "frozenPptUnit",
+                    "frozenOraclePptBool",
+                    "frozenPptBitVec",
+                    "FrozenPptPropDef",
+                    "synonymDomainFrozen",
+                    "namedDomainFrozen",
+                    "finiteStructFrozen",
+                    "inlineSumFrozen",
+                    "namedWireEncFrozen",
+                }
                 <= by_rule.get("frozen-domain-ppt", set())
             )
-            for safe in ("safePptUnary", "safeOracleUnitOpBitsIn", "safeCompoundNonFrozen"):
+            for safe in (
+                "safePptUnary",
+                "safeOracleUnitOpBitsIn",
+                "safeCompoundNonFrozen",
+                "opaqueDomainUnflagged",
+                "recursiveDomainUnflagged",
+            ):
                 self.assertNotIn(safe, by_rule.get("frozen-domain-ppt", set()))
 
             # Rule 2: fixed-digest-asymptotic-crhf
             self.assertTrue(
-                {"crhfFrozenParam", "crhfConstBitVecDigest", "crhfConstTypeVarDigest"}
+                {
+                    "crhfFrozenParam",
+                    "crhfCustomNamedFrozenParam",
+                    "crhfConstBitVecDigest",
+                    "crhfConstTypeVarDigest",
+                }
                 <= by_rule.get("fixed-digest-asymptotic-crhf", set())
             )
             for safe in ("crhfSafeListBool", "crhfSafePolyDigest", "crhfNegatedRefutation"):

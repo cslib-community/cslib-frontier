@@ -568,8 +568,10 @@ def _plan_tasks(
                     + via_lines
                 )
                 bundle_args = ["--bundle", premises_arg, assumptions_arg, reductions_arg]
+                bundle_est_seconds = 85
                 if "semantic" in bundled_kinds:
                     bundle_args.append(semantic_arg)
+                    bundle_est_seconds = 220
                 producers.append(
                     _Task(
                         task_id=SECURITY_BUNDLE_KEY,
@@ -578,7 +580,7 @@ def _plan_tasks(
                             csp.security_premises_command(root, str(lib_dir), *bundle_args)
                         ),
                         memory_weight_gib=SCAN_WEIGHT_GIB,
-                        est_seconds=85,
+                        est_seconds=bundle_est_seconds,
                         lean_heavy=True,
                         is_producer=True,
                         stdin_text="\n".join(stdin_lines) + "\n",

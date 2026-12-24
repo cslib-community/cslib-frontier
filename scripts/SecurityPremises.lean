@@ -238,12 +238,37 @@ including proof-only imports and the private parts of split modules.
 **Elaborated semantic faithfulness notices.** With `--semantic` (`security_premises <lib-dir>
 --semantic`) or as the fourth output of `--bundle`, for `scripts/check_elaborated_semantics.py`, it
 evaluates seven advisory elaborated-type semantic faithfulness checks:
-`frozen-domain-ppt`, `fixed-digest-asymptotic-crhf`, `post-adversary-exists`,
-`unguarded-junk-op-in-prop`, `toy-nonvacuity-witness`, `unread-structure-field`, and
-`ideal-headline-standin`. Intra-module checks run inside `ingestModuleParts` before freeing each
-module's `CompactedRegion`s so no extra theorem bodies or `Expr`s are retained in `Env`. It prints
-one JSON line per finding `{"r": rule, "n": decl, "m": module, "l": line, "d": detail}` followed
-by the same summary line `{"theorems": scanned, "modules": read, "missing": [...]}`.
+
+* `frozen-domain-ppt`: `IsPPTOn`, `IsOraclePPTOn`, or `IsTidyOraclePPT*` applied to a frozen/finite
+  input domain or encoding (`Unit`, `PUnit`, `Empty`, `PEmpty`, `Bool`, constant `Fin k`/`BitVec k`/
+  `BitString k`, `encUnit`/`encSubsingleton`/`encBool`/`encFin`/`encBitVec`, compound `Prod`/`Sum`/
+  `Option`/`Subtype`/`ULift`/`PLift`, type synonyms unfolded up to 8 steps, non-recursive finite
+  enumeration/structure/inductive domains up to depth 4, and encoding aliases whose bodies are
+  retained in `Env`). Opaque/axiom types whose finiteness comes only from a `[Fintype]`/`[Finite]`
+  instance, function domains, and non-Crypto encoding definitions whose bodies are dropped are not
+  detected.
+* `fixed-digest-asymptotic-crhf`: `CollisionResistantForOn`/`CollisionResistantFor` or
+  `*CollisionResistant*`/`*KeyCommitting*` families with a frozen `Param : Type _` or a constant
+  non-variable-length `Digest : _ -> Type _`.
+* `post-adversary-exists`: public Crypto theorems quantifying an adversary in leading `∀` binders
+  followed by a top-level `∃` in the positive conclusion (excluding duplicates already reported by
+  `existentialFindings`). Uses type-name and program-variable/binder-name heuristics, so adversaries
+  under generic or excluded names (`*State`, `*View`, `*Query`, etc.) are not flagged.
+* `unguarded-junk-op-in-prop`: totalized Mathlib junk operators without an antecedent guard.
+* `toy-nonvacuity-witness`: named non-vacuity/inhabitation theorems with uninhabited domains or
+  trivial 0-length witnesses.
+* `unread-structure-field`: non-`Prop`, non-class `structure` fields in `CslibFrontier` never read
+  across loaded modules (the default library scan excludes `CslibFrontierTests` and
+  `CslibFrontierResults`).
+* `ideal-headline-standin`: public Crypto theorems ending in `_ideal` stating a `negligible` or
+  `indistinguishable` conclusion (up to 5 unfoldings) without a non-`_ideal` companion in the same
+  module (heuristic based on the `_ideal` naming convention and helper-name exclusions).
+
+Intra-module checks (Rules 4, 5, and Rule 6 read collection, plus compact Rule 1 candidate
+extraction) run inside `ingestModuleParts` before freeing each module's `CompactedRegion`s; Rules 1,
+2, 3, 6, and 7 are resolved in `writeSemantic` once the full environment is loaded. It prints one
+JSON line per finding `{"r": rule, "n": decl, "m": module, "l": line, "d": detail}` followed by the
+same summary line `{"theorems": scanned, "modules": read, "missing": [...]}`.
 -/
 open Lean
 
@@ -1031,11 +1056,21 @@ structure StructFieldDecl where
   module : Name
   line : Nat
 
+/-- Compact detached `IsPPTOn` / `IsOraclePPTOn` / `IsTidyOraclePPT*` call sites for one
+declaration, collected during `ingestSemanticModule` and resolved in `writeSemantic` once the full
+environment is loaded. -/
+structure PptDeclCandidates where
+  decl : Name
+  module : Name
+  line : Nat
+  calls : Array (String × Expr × Expr)
+
 /-- Cross-module semantic scan accumulator carried across `loadSpecs` only when
-`needSemantic := true`. Stores strictly compact heap-detached records with zero extra `Expr`s. -/
+`needSemantic := true`. Stores strictly compact heap-detached records. -/
 structure SemanticState where
   hits : Array SemanticHit := #[]
   scanned : Nat := 0
+  pptCandidates : Array PptDeclCandidates := #[]
   structFields : Array StructFieldDecl := #[]
   readProjH1 : Std.HashSet UInt64 := {}
   readProjH2 : Std.HashSet UInt64 := {}
@@ -1135,8 +1170,139 @@ private def isZeroExpr (e : Expr) : Bool :=
       args.size >= 1 && constNat? args[0]! == some 0
     | _ => false
 
-/-- Rule 1 helper: whether a domain type `e` is frozen/finite (not an infinite family). -/
-private partial def frozenDomainReason (e : Expr) : Option String :=
+/-- Fast syntactic pre-filter (before `Env` is complete): whether `e` is definitely not a frozen
+domain type in any environment. -/
+private partial def isObviouslyNonFrozenDomain (e : Expr) : Bool :=
+  let e := e.consumeMData
+  match e with
+  | .bvar _ | .fvar _ | .sort _ | .forallE .. => true
+  | _ =>
+    let f := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    match f with
+    | .const c _ =>
+      if c == ``Nat || c == ``Int || c == ``List || c == ``Array || c == ``ByteArray ||
+          c == ``String || c == `PMF || c == `Real || c == `NNReal || c == `ENNReal ||
+          c == `Rat || c == `Set || c == `Finset then
+        true
+      else if (c == ``Prod || c == ``PProd || c == ``Sum || c == ``PSum) && args.size >= 2 then
+        isObviouslyNonFrozenDomain args[0]! || isObviouslyNonFrozenDomain args[1]!
+      else if (c == ``Option || c == ``Subtype || c == ``ULift || c == ``PLift) && args.size >= 1 then
+        isObviouslyNonFrozenDomain args[0]!
+      else false
+    | _ => false
+
+/-- Fast syntactic pre-filter: whether `e` is definitely not a frozen encoding in any environment. -/
+private partial def isObviouslyNonFrozenEnc (e : Expr) : Bool :=
+  let e := e.consumeMData
+  match e with
+  | .bvar _ | .fvar _ => true
+  | _ =>
+    let f := e.getAppFn.consumeMData
+    let args := e.getAppArgs
+    match f with
+    | .const c _ =>
+      let sc := last c
+      if sc == "encUnary" || sc == "encBits" || sc == "encNat" || sc == "encInt" ||
+          sc == "encString" || sc == "encList" || sc == "encArray" || sc == "encByteArray" ||
+          c == `Function.Embedding.mk then
+        true
+      else if (sc == "encProd" || sc == "encSum") && args.size >= 2 then
+        isObviouslyNonFrozenEnc args[args.size - 2]! || isObviouslyNonFrozenEnc args[args.size - 1]!
+      else if sc == "encOption" && args.size >= 1 then
+        isObviouslyNonFrozenEnc args[args.size - 1]!
+      else false
+    | _ => false
+
+/-- Detach a Rule 1 domain expression onto the heap, dropping `Subtype` proof predicates that
+`frozenDomainReason` never inspects. -/
+private unsafe def detachDomainAux (e : Expr) : StateM Detacher Expr := do
+  let cur := e.consumeMData
+  match cur with
+  | .app .. =>
+    let f := cur.getAppFn.consumeMData
+    let args := cur.getAppArgs
+    if f.isConstOf ``Subtype && args.size >= 1 then
+      let df ← detachExprAux f
+      let a ← detachDomainAux args[0]!
+      return mkApp df a
+    detachExprAux cur
+  | _ => detachExprAux cur
+
+/-- Detach a Rule 1 encoding expression onto the heap, dropping inline `Function.Embedding.mk`
+injectivity proofs while preserving encoding combinator heads and named aliases. -/
+private unsafe def detachEncAux (e : Expr) : StateM Detacher Expr := do
+  let cur := e.consumeMData
+  if cur.getAppFn.consumeMData.isConstOf `Function.Embedding.mk then
+    return .bvar 0
+  match cur with
+  | .app .. =>
+    let f := cur.getAppFn.consumeMData
+    let args := cur.getAppArgs
+    if let .const c _ := f then
+      let sc := last c
+      if (sc == "encProd" || sc == "encSum") && args.size >= 2 then
+        let df ← detachExprAux f
+        let a ← detachEncAux args[args.size - 2]!
+        let b ← detachEncAux args[args.size - 1]!
+        return mkApp2 df a b
+      else if sc == "encOption" && args.size >= 1 then
+        let df ← detachExprAux f
+        let a ← detachEncAux args[args.size - 1]!
+        return mkApp df a
+    detachExprAux cur
+  | _ => detachExprAux cur
+
+private def isKnownPropHead (c : Name) : Bool :=
+  c == ``Eq || c == ``HEq || c == ``And || c == ``Or || c == ``Not || c == ``Iff ||
+    c == ``Exists || c == ``True || c == ``False || c == ``Ne ||
+    c == ``LE.le || c == ``LT.lt || c == ``GE.ge || c == ``GT.gt ||
+    c == ``Membership.mem || c == `HasSubset.Subset || c == ``Dvd.dvd ||
+    c == ``Nonempty || c == `Finite || c == ``Subsingleton || c == `IsEmpty
+
+private partial def isPropFieldType (env : Env) (fuel : Nat) (e : Expr) : Bool :=
+  match fuel with
+  | 0 => false
+  | fuel + 1 =>
+    match e.consumeMData with
+    | .forallE _ _ b _ => isPropFieldType env fuel b
+    | .letE _ _ _ b _ => isPropFieldType env fuel b
+    | .sort _ => false
+    | cur =>
+      match cur.getAppFn.consumeMData with
+      | .const c _ =>
+        if isKnownPropHead c then true
+        else
+          match env.consts[c]? with
+          | some info =>
+            let res := (stripForall info.type).consumeMData
+            if res == .sort .zero then true
+            else if res.isSort then
+              match info with
+              | .defnInfo v =>
+                if v.value.isBVar then false
+                else isPropFieldType env fuel (v.value.beta cur.getAppArgs).headBeta
+              | _ => false
+            else false
+          | none => false
+      | _ => false
+
+/-- Instantiate the first `numParams` leading `∀` binders of `ctorType` with `args[0..numParams-1]`. -/
+private def instantiateCtorParams? (numParams : Nat) (args : Array Expr) (ctorType : Expr) :
+    Option Expr := Id.run do
+  if args.size < numParams then return none
+  let mut t := ctorType
+  for i in [:numParams] do
+    match t.consumeMData with
+    | .forallE _ _ b _ => t := b.instantiate1 args[i]!
+    | _ => return none
+  return some t
+
+/-- Rule 1 helper: whether a domain type `e` is frozen/finite (not an infinite family),
+unfolding `Sort`-valued type synonyms up to `synFuel` steps and recognizing non-recursive finite
+enumeration, structure, and inductive domains up to `structFuel` levels deep. -/
+private partial def frozenDomainReason (env : Env) (synFuel : Nat) (structFuel : Nat)
+    (e : Expr) : Option String :=
   let e := e.consumeMData
   let f := e.getAppFn.consumeMData
   let args := e.getAppArgs
@@ -1150,16 +1316,49 @@ private partial def frozenDomainReason (e : Expr) : Option String :=
       | some k => some s!"constant-width domain `{last c} {k}`"
       | none => none
     else if (c == ``Prod || c == ``PProd || c == ``Sum || c == ``PSum) && args.size >= 2 then
-      match frozenDomainReason args[0]!, frozenDomainReason args[1]! with
+      match frozenDomainReason env synFuel structFuel args[0]!,
+            frozenDomainReason env synFuel structFuel args[1]! with
       | some r1, some r2 => some s!"compound frozen domain ({r1}, {r2})"
       | _, _ => none
     else if c == ``Option && args.size >= 1 then
-      (frozenDomainReason args[0]!).map fun r => s!"frozen Option ({r})"
-    else none
+      (frozenDomainReason env synFuel structFuel args[0]!).map fun r => s!"frozen Option ({r})"
+    else if (c == ``Subtype || c == ``ULift || c == ``PLift) && args.size >= 1 then
+      (frozenDomainReason env synFuel structFuel args[0]!).map fun r => s!"frozen {last c} ({r})"
+    else
+      match env.consts[c]? with
+      | some (.defnInfo v) =>
+        if synFuel > 0 && !infrastructure.contains c && (stripForall v.type).isSort &&
+            !v.value.isBVar then
+          frozenDomainReason env (synFuel - 1) structFuel (v.value.beta args).headBeta
+        else none
+      | some (.inductInfo iv) =>
+        if structFuel == 0 || iv.isRec || (stripForall iv.type).consumeMData == .sort .zero then
+          none
+        else if iv.ctors.isEmpty then
+          some s!"empty inductive domain `{last c}`"
+        else Id.run do
+          let mut hasDataField := false
+          for ctorName in iv.ctors do
+            let some (.ctorInfo cv) := env.consts[ctorName]? | return none
+            let some instTy := instantiateCtorParams? iv.numParams args cv.type | return none
+            for fieldTy in forallDomains instTy do
+              if isPropFieldType env 6 fieldTy then
+                continue
+              hasDataField := true
+              if (frozenDomainReason env 8 (structFuel - 1) fieldTy).isNone then
+                return none
+          if !hasDataField then
+            return some s!"finite enum domain `{last c}`"
+          else if iv.ctors.length == 1 then
+            return some s!"finite structure domain `{last c}`"
+          else
+            return some s!"finite inductive domain `{last c}`"
+      | _ => none
   | _ => none
 
-/-- Rule 1 helper: whether an input encoding expression `e` encodes a frozen/finite domain. -/
-private partial def frozenEncodingReason (e : Expr) : Option String :=
+/-- Rule 1 helper: whether an input encoding expression `e` encodes a frozen/finite domain,
+unfolding named encoding definitions whose bodies are retained in `env` up to `synFuel` steps. -/
+private partial def frozenEncodingReason (env : Env) (synFuel : Nat) (e : Expr) : Option String :=
   let e := e.consumeMData
   let f := e.getAppFn.consumeMData
   let args := e.getAppArgs
@@ -1178,11 +1377,20 @@ private partial def frozenEncodingReason (e : Expr) : Option String :=
     else if (sc == "encProd" || sc == "encSum") && args.size >= 2 then
       let a := args[args.size - 2]!
       let b := args[args.size - 1]!
-      match frozenEncodingReason a, frozenEncodingReason b with
+      match frozenEncodingReason env synFuel a, frozenEncodingReason env synFuel b with
       | some r1, some r2 => some s!"compound frozen encoding ({r1}, {r2})"
       | _, _ => none
     else if sc == "encOption" && args.size >= 1 then
-      (frozenEncodingReason args[args.size - 1]!).map fun r => s!"frozen encOption ({r})"
+      (frozenEncodingReason env synFuel args[args.size - 1]!).map fun r => s!"frozen encOption ({r})"
+    else if c == `Function.Embedding.trans && args.size >= 5 then
+      frozenEncodingReason env synFuel args[4]!
+    else if synFuel > 0 then
+      match env.consts[c]? with
+      | some (.defnInfo v) =>
+        if !v.value.isBVar && (env.reducible.contains c || isEncodingType env 3 v.type) then
+          frozenEncodingReason env (synFuel - 1) (v.value.beta args).headBeta
+        else none
+      | _ => none
     else none
   | _ => none
 
@@ -1205,9 +1413,13 @@ statements skip Lean-side DAG walks entirely. -/
 private def scanStmtTriggers (e : Expr) : Bool × Bool :=
   e.foldConsts (false, false) fun c (hp, hj) =>
     (hp || isPptHeadName c, hj || isJunkOpHeadName c)
-private unsafe def findFrozenDomainPpt (e : Expr) : Option String := Id.run do
+
+/-- Extract candidate `(headName, domainExpr, encExpr)` calls from `e` before `reg.free`, dropping
+applications that are syntactically guaranteed non-frozen in every environment. -/
+private unsafe def collectPptCalls (e : Expr) : Array (String × Expr × Expr) := Id.run do
   let mut visited : Std.HashSet USize := {}
   let mut stack : Array Expr := #[e]
+  let mut out : Array (String × Expr × Expr) := #[]
   while let some cur := stack.back? do
     stack := stack.pop
     let addr := ptrAddrUnsafe cur
@@ -1221,14 +1433,16 @@ private unsafe def findFrozenDomainPpt (e : Expr) : Option String := Id.run do
         if sc == "IsPPTOn" || sc == "IsOraclePPTOn" || sc.startsWith "IsTidyOraclePPT" then
           let args := cur.getAppArgs
           if sc == "IsPPTOn" && args.size >= 3 then
-            let reason := frozenEncodingReason args[2]! <|> frozenDomainReason args[0]!
-            if let some r := reason then
-              return some s!"`{sc}` with frozen input ({r})"
+            let dom := args[0]!
+            let enc := args[2]!
+            unless isObviouslyNonFrozenDomain dom && isObviouslyNonFrozenEnc enc do
+              out := out.push (sc, dom, enc)
           else if (sc == "IsOraclePPTOn" || sc.startsWith "IsTidyOraclePPT") && args.size >= 5 then
             -- `args[0]` is `Operation`; `args[1]` is input domain `α`; `args[4]` is input encoding.
-            let reason := frozenEncodingReason args[4]! <|> frozenDomainReason args[1]!
-            if let some r := reason then
-              return some s!"`{sc}` with frozen input ({r})"
+            let dom := args[1]!
+            let enc := args[4]!
+            unless isObviouslyNonFrozenDomain dom && isObviouslyNonFrozenEnc enc do
+              out := out.push (sc, dom, enc)
       let mut sp := cur
       while sp.isApp do
         stack := stack.push sp.appArg!
@@ -1244,7 +1458,7 @@ private unsafe def findFrozenDomainPpt (e : Expr) : Option String := Id.run do
     | .mdata _ b | .proj _ _ b =>
       stack := stack.push b
     | _ => pure ()
-  return none
+  return out
 
 /-! #### Rule 4 (`unguarded-junk-op-in-prop`) -/
 
@@ -2102,11 +2316,12 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
     (data : ModuleData) (parts : Array (ModuleData × CompactedRegion))
     (modSkip : @& Std.HashSet Name) (det : Detacher) (sem : SemanticState) :
     Detacher × SemanticState := Id.run do
-  let { hits, scanned, structFields, readProjH1, readProjH2, readProjIdx, recMinArgs, recArgUsed } :=
-    sem
+  let { hits, scanned, pptCandidates, structFields, readProjH1, readProjH2, readProjIdx,
+        recMinArgs, recArgUsed } := sem
   let mut det := det
   let mut hits := hits
   let mut scanned := scanned
+  let mut pptCandidates := pptCandidates
   let mut structFields := structFields
   let mut readProjH1 := readProjH1
   let mut readProjH2 := readProjH2
@@ -2264,9 +2479,9 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
             scanned := scanned + 1
             let (hasPpt, hasJunk) := scanStmtTriggers v.type
             if hasPpt || hasJunk then
-              let pptHit := if hasPpt then findFrozenDomainPpt v.type else none
+              let pptCalls := if hasPpt then collectPptCalls v.type else #[]
               let junkOps := if hasJunk then findUnguardedJunkOps false v.type else #[]
-              if pptHit.isSome || !junkOps.isEmpty then
+              if !pptCalls.isEmpty || !junkOps.isEmpty then
                 if !modLinesBuilt then
                   for (part, _) in parts do
                     for (ext, es) in part.entries do
@@ -2276,12 +2491,17 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
                           modLines := modLines.insert n r.selectionRange.pos.line
                   modLinesBuilt := true
                 let line := detachNat (modLines.getD cName 0)
-                if let some detail := pptHit then
+                unless pptCalls.isEmpty do
                   let (dn, det') := (internNameAux cName).run det
                   det := det'
-                  hits := hits.push {
-                    rule := "frozen-domain-ppt", decl := dn, module := m, line,
-                    detail := detachString detail
+                  let mut dCalls : Array (String × Expr × Expr) := Array.mkEmpty pptCalls.size
+                  for (sc, dom, enc) in pptCalls do
+                    let (ddom, det1) := (detachDomainAux dom).run det
+                    let (denc, det2) := (detachEncAux enc).run det1
+                    det := det2
+                    dCalls := dCalls.push (detachString sc, ddom, denc)
+                  pptCandidates := pptCandidates.push {
+                    decl := dn, module := m, line, calls := dCalls
                   }
                 unless junkOps.isEmpty do
                   let (dn, det') := (internNameAux cName).run det
@@ -2312,9 +2532,9 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
             scanned := scanned + 1
             let (hasPpt, hasJunk) := scanStmtTriggers v.value
             if hasPpt || hasJunk then
-              let pptHit := if hasPpt then findFrozenDomainPpt v.value else none
+              let pptCalls := if hasPpt then collectPptCalls v.value else #[]
               let junkOps := if hasJunk then findUnguardedJunkOps true v.value else #[]
-              if pptHit.isSome || !junkOps.isEmpty then
+              if !pptCalls.isEmpty || !junkOps.isEmpty then
                 if !modLinesBuilt then
                   for (part, _) in parts do
                     for (ext, es) in part.entries do
@@ -2324,12 +2544,17 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
                           modLines := modLines.insert n r.selectionRange.pos.line
                   modLinesBuilt := true
                 let line := detachNat (modLines.getD cName 0)
-                if let some detail := pptHit then
+                unless pptCalls.isEmpty do
                   let (dn, det') := (internNameAux cName).run det
                   det := det'
-                  hits := hits.push {
-                    rule := "frozen-domain-ppt", decl := dn, module := m, line,
-                    detail := detachString detail
+                  let mut dCalls : Array (String × Expr × Expr) := Array.mkEmpty pptCalls.size
+                  for (sc, dom, enc) in pptCalls do
+                    let (ddom, det1) := (detachDomainAux dom).run det
+                    let (denc, det2) := (detachEncAux enc).run det1
+                    det := det2
+                    dCalls := dCalls.push (detachString sc, ddom, denc)
+                  pptCandidates := pptCandidates.push {
+                    decl := dn, module := m, line, calls := dCalls
                   }
                 unless junkOps.isEmpty do
                   let (dn, det') := (internNameAux cName).run det
@@ -2378,7 +2603,8 @@ private unsafe def ingestSemanticModule (spec : ModuleSpec) (m : Name)
         recMinArgs := res.recMinArgs
         recArgUsed := res.recArgUsed
   return (det, {
-    hits, scanned, structFields, readProjH1, readProjH2, readProjIdx, recMinArgs, recArgUsed
+    hits, scanned, pptCandidates, structFields, readProjH1, readProjH2, readProjIdx, recMinArgs,
+    recArgUsed
   })
 
 /-- Extract all needed detached metadata from `parts`, consuming `parts` by value so every
@@ -3404,10 +3630,12 @@ private def constantDigestTarget? (e : Expr) : Option Expr :=
   | _ => none
 
 private def prettyTypeHead (env : Env) (ty : Expr) : String :=
-  match (unfoldSynonyms env 8 ty).consumeMData.getAppFn.consumeMData with
-  | .const c _ => last c
-  | .bvar _ | .fvar _ => "type parameter"
-  | _ => "fixed type"
+  match typeHead env ty with
+  | some c => last c
+  | none =>
+    match (unfoldSynonyms env 8 ty).consumeMData.getAppFn.consumeMData with
+    | .bvar _ | .fvar _ => "type parameter"
+    | _ => "fixed type"
 
 /-- Rule 2 (`fixed-digest-asymptotic-crhf`): check a Crypto theorem statement or `Prop`-valued
 definition body for `CollisionResistantForOn` / `CollisionResistantFor` / `*CollisionResistant*` /
@@ -3436,8 +3664,7 @@ private unsafe def findFixedDigestCrhf (env : Env) (e : Expr) : Option String :=
           if let some dTy := constantDigestTarget? args[1]! then
             if !isInfiniteVarLenType env 3 dTy then
               return some s!"`{sc}` with constant Digest `fun _ => {prettyTypeHead env dTy}`"
-        else if (sc.contains "CollisionResistant" || sc.contains "KeyCommitting") &&
-            sc != "CollisionResistantOn" && sc != "CollisionResistant" then
+        else if sc.contains "CollisionResistant" || sc.contains "KeyCommitting" then
           if let some info := env.consts[c]? then
             let mut ty := info.type
             for a in args do
@@ -3447,7 +3674,7 @@ private unsafe def findFixedDigestCrhf (env : Env) (e : Expr) : Option String :=
                 if bnl == "param" && bty.consumeMData.isSort then
                   if let some pName := isFrozenCrhfParam env a then
                     return some s!"`{sc}` with frozen Param `{pName}`"
-                else if bnl == "digest" then
+                else if bnl == "digest" && (stripForall bty).consumeMData.isSort then
                   if let some dTy := constantDigestTarget? a then
                     if !isInfiniteVarLenType env 3 dTy then
                       return some s!"`{sc}` with constant Digest `fun _ => {prettyTypeHead env dTy}`"
@@ -3623,11 +3850,29 @@ private def resolveUnreadFields (sem : SemanticState) : Array SemanticHit := Id.
       }
   return out
 
+/-- Resolve Rule 1 (`frozen-domain-ppt`) across collected candidate calls using the full loaded
+environment (type synonyms, finite enumerations/structures/inductives, and encoding aliases). -/
+private def resolveFrozenDomainPpt (env : Env) (sem : SemanticState) : Array SemanticHit := Id.run do
+  let mut out : Array SemanticHit := #[]
+  for cand in sem.pptCandidates do
+    for (sc, dom, enc) in cand.calls do
+      let reason := frozenEncodingReason env 8 enc <|> frozenDomainReason env 8 4 dom
+      if let some r := reason then
+        out := out.push {
+          rule := "frozen-domain-ppt"
+          decl := cand.decl
+          module := cand.module
+          line := cand.line
+          detail := s!"`{sc}` with frozen input ({r})"
+        }
+        break
+  return out
+
 /-- Write all `--semantic` findings (intra-module + post-load cross-module rules) and summary line
 to `out`. -/
 unsafe def writeSemantic (out : IO.FS.Stream) (env : Env) (mods : Array ScannedMod)
     (missing : Array String) (sem : SemanticState) : IO Unit := do
-  let mut hits := sem.hits
+  let mut hits := sem.hits ++ resolveFrozenDomainPpt env sem
   let scannedMods : Std.HashSet Name := mods.foldl (fun s mod => s.insert mod.name) {}
   -- Rules 2, 3, 7 over public Crypto theorems in `mods`.
   for mod in mods do
