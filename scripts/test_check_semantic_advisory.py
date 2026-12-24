@@ -416,6 +416,36 @@ class SemanticAdvisoryRuleTests(unittest.TestCase):
                 "unguarded-counter-wrap",
             ),
             (
+                "suppressed_mod_2_32_round_const",
+                "public def f (c : Nat) := " + "(c % 2^32) + " * 2000 + "roundConstants\n",
+                "CslibFrontier/Crypto/Primitives/Q.lean",
+                "unguarded-counter-wrap",
+            ),
+            (
+                "suppressed_nested_uint32_ofnat_window_guard",
+                "public def f (ctr : Nat) := "
+                + "UInt32.ofNat (" * 1500
+                + "ctr + 1"
+                + ")" * 1500
+                + "\npublic def g (P_MAX : Nat) := P_MAX\n",
+                "CslibFrontier/Crypto/Primitives/Q.lean",
+                "unguarded-counter-wrap",
+            ),
+            (
+                "suppressed_mod_2_32_window_guard",
+                "public def f (c : Nat) := "
+                + "(c % 2^32) + " * 2000
+                + "0\npublic def g (P_MAX : Nat) := P_MAX\n",
+                "CslibFrontier/Crypto/Primitives/Q.lean",
+                "unguarded-counter-wrap",
+            ),
+            (
+                "deep_empty_sections",
+                "section\n" * 1500 + "public def myGame : Nat := 0\n" + "end\n" * 1500,
+                "CslibFrontier/Crypto/Q.lean",
+                "unexposed-security-game",
+            ),
+            (
                 "sorry_spaces_registry",
                 'register_result "q" where\n  review := .agentReviewed\n  scope := "sorry'
                 + " " * 4000

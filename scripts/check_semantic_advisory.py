@@ -240,10 +240,10 @@ def _strip_cmd_prefix_multiline(cmd: str) -> tuple[set[str], str, int, bool]:
         while pos < n and cmd[pos].isspace():
             pos += 1
         if cmd.startswith("@[", pos):
-            new_pos, depth, exp = _consume_attr_block(cmd, pos + 2, 1)
-            saw_expose = saw_expose or exp
+            new_pos, depth, _ = _consume_attr_block(cmd, pos + 2, 1)
             if depth > 0:
                 return set(), "", n, saw_expose
+            saw_expose = saw_expose or _attr_block_has_global_expose(cmd[pos + 2 : new_pos - 1])
             pos = new_pos
             continue
         if _PREFIX_HEAD_RE.match(cmd, pos):
@@ -302,6 +302,8 @@ def _collect_attribute_expose_targets(syntax: str, starts: list[int]) -> set[str
         return exposed
     ends = starts[1:] + [len(syntax)]
     ns_stack: list[str] = []
+    ns_parts: list[str] = []
+    ns_prefix = ""
     for start, end in zip(starts, ends):
         cmd = syntax[start:end]
         pos = 0
@@ -319,15 +321,24 @@ def _collect_attribute_expose_targets(syntax: str, starts: list[int]) -> set[str
         if m := _NAMESPACE_CMD.match(rest):
             for part in split_scope_name(m.group(1)):
                 ns_stack.append(part)
+                if part:
+                    ns_parts.append(part)
+            ns_prefix = "".join(p + "." for p in ns_parts)
             continue
         if _MUTUAL_CMD.match(rest):
             ns_stack.append("")
             continue
         if m := _END_CMD.match(rest):
             count = len(split_scope_name(m.group(1))) if m.group(1) else 1
+            changed_ns = False
             for _ in range(count):
                 if ns_stack:
-                    ns_stack.pop()
+                    popped = ns_stack.pop()
+                    if popped:
+                        ns_parts.pop()
+                        changed_ns = True
+            if changed_ns:
+                ns_prefix = "".join(p + "." for p in ns_parts)
             continue
 
         m_attr = _ATTR_CMD_PREFIX_RE.match(cmd, pos)
@@ -343,7 +354,6 @@ def _collect_attribute_expose_targets(syntax: str, starts: list[int]) -> set[str
         tokens = NAME.findall(tail)
         if "in" in tokens:
             continue
-        ns_prefix = "".join(p + "." for p in ns_stack if p)
         for tok in tokens:
             if tok.startswith("_root_."):
                 exposed.add(tok[len("_root_."):])
@@ -387,6 +397,8 @@ def _parse_declarations(
     attr_exposed = _collect_attribute_expose_targets(syntax, starts)
 
     scope_stack: list[tuple[bool, bool, str]] = []
+    ns_parts: list[str] = []
+    ns_prefix = ""
     pub_depth = 0
     exp_depth = 0
     decls: list[DeclInfo] = []
@@ -410,17 +422,26 @@ def _parse_declarations(
         if m := _NAMESPACE_CMD.match(rest):
             for part in split_scope_name(m.group(1)):
                 scope_stack.append((False, False, part))
+                if part:
+                    ns_parts.append(part)
+            ns_prefix = "".join(part + "." for part in ns_parts)
             continue
         if _MUTUAL_CMD.match(rest):
             scope_stack.append((False, False, ""))
             continue
         if m := _END_CMD.match(rest):
             count = len(split_scope_name(m.group(1))) if m.group(1) else 1
+            changed_ns = False
             for _ in range(count):
                 if scope_stack:
-                    p_flag, e_flag, _ = scope_stack.pop()
+                    p_flag, e_flag, part = scope_stack.pop()
                     pub_depth -= int(p_flag)
                     exp_depth -= int(e_flag)
+                    if part:
+                        ns_parts.pop()
+                        changed_ns = True
+            if changed_ns:
+                ns_prefix = "".join(part + "." for part in ns_parts)
             continue
 
         m_kind = _DECL_KIND_RE.match(rest)
@@ -436,7 +457,6 @@ def _parse_declarations(
             m_name = NAME.match(rest, pos_after_kw)
             name = m_name.group(0) if m_name else ""
 
-        ns_prefix = "".join(part + "." for _, _, part in scope_stack if part)
         if name.startswith("_root_."):
             full_name = name[len("_root_."):]
         elif name:
@@ -607,6 +627,10 @@ def _check_unguarded_counter_wrap(
             hit_line = _line_of(newlines, off)
             if added_lines is not None and hit_line not in added_lines:
                 continue
+            key = (hit_line, kind_label)
+            if key in seen_lines:
+                continue
+            seen_lines.add(key)
             decl = _enclosing_decl(decls, off)
             if decl is not None and decl.kind in ("theorem", "lemma", "example"):
                 continue
@@ -625,9 +649,6 @@ def _check_unguarded_counter_wrap(
                 decl_has_guard, decl_has_uint32 = cached
             if decl_has_guard:
                 continue
-            key = (hit_line, kind_label)
-            if key in seen_lines:
-                continue
             win_start = max(0, hit_line - 16)
             win_end = min(len(syntax_lines), hit_line + 15)
             window = "\n".join(syntax_lines[win_start:win_end])
@@ -635,7 +656,6 @@ def _check_unguarded_counter_wrap(
                 continue
             if _COUNTER_GUARD_RE.search(window):
                 continue
-            seen_lines.add(key)
             sym = (decl.full_name or decl.name) if decl else ""
             findings.append(
                 Finding(
