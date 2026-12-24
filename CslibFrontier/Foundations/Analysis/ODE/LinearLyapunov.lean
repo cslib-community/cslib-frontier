@@ -67,6 +67,8 @@ hypothesis is `-((A - ε • 1)ᵀ * P + P * (A - ε • 1)) ⪰ 0`. A nonstrict
 * `ContinuousLinearMap.IsExponentiallyStable.isAsymptoticallyStable`.
 * `le_exp_mul_sub_mul_of_hasDerivWithinAt`: `V' ≤ K V` on `[a, ∞)` implies
   `V t ≤ exp (K (t - a)) V a`.
+* `Cslib.ForMathlib.mul_exp_mul_le_mul_exp_mul`: a decay bound also applies with a greater constant
+  and a lesser rate.
 * `Cslib.ForMathlib.nonpos_of_forall_le_exp`: a constant at most `M exp (-α t) K` for all `t ≥ 0`,
   with `α > 0`, is not positive.
 * `ContinuousLinearMap.IsTrajectoryOn.hasDerivWithinAt_inner_apply`: the energy identity
@@ -165,6 +167,16 @@ theorem le_exp_mul_sub_mul_of_hasDerivWithinAt {V V' : ℝ → ℝ} {K a : ℝ}
       (sub_nonpos.2 (hle τ (interior_subset hτ)))) self_mem_Ici ht ht
   simp only [sub_self, mul_zero, neg_zero, Real.exp_zero, one_mul, Real.exp_neg] at h
   exact (inv_mul_le_iff₀ (Real.exp_pos _)).1 h
+
+/-- **A decay bound with a greater constant and a lesser rate.** The constant need not be assumed
+nonnegative: the bound `K ≤ M K` at the time `0` gives `K = 0` or `1 ≤ M`. -/
+theorem Cslib.ForMathlib.mul_exp_mul_le_mul_exp_mul {M M' α α' K t : ℝ} (hK : 0 ≤ K)
+    (h0 : K ≤ M * K) (hM : M ≤ M') (hα : α' ≤ α) (ht : 0 ≤ t) :
+    M * Real.exp (-(α * t)) * K ≤ M' * Real.exp (-(α' * t)) * K := by
+  rcases hK.eq_or_lt with rfl | hK
+  · simp
+  have hM' : 0 ≤ M' := by nlinarith
+  gcongr
 
 /-- A constant bounded by a decaying exponential on `[0, ∞)` is not positive. -/
 theorem Cslib.ForMathlib.nonpos_of_forall_le_exp {c M α K : ℝ} (hα : 0 < α)

@@ -106,6 +106,17 @@ theorem mem_valueRanges_onBox {a b : ℕ → ℚ} {r : ValueRange} :
   obtain ⟨h₁, h₂⟩ := ends_onBox a b (lt_length_of_setterOf hn)
   rw [h₁, h₂]
 
+/-- A branch with a range over one box of parameters has one over every box. -/
+theorem exists_mem_valueRanges_onBox {a b : ℕ → ℚ} {r : ValueRange}
+    (hr : r ∈ (D.onBox a b).valueRanges P) (a' b' : ℕ → ℚ) :
+    ∃ (s : ℕ × ℚ) (r' : ValueRange), P.branchNames[r.branch]?.bind D.setterOf = some s ∧
+      r' ∈ (D.onBox a' b').valueRanges P ∧ r'.branch = r.branch ∧
+      r.lo = min (s.2 * a s.1) (s.2 * b s.1) ∧
+      r'.lo = min (s.2 * a' s.1) (s.2 * b' s.1) ∧ r'.hi = max (s.2 * a' s.1) (s.2 * b' s.1) := by
+  obtain ⟨hb, s, hs, hlo, -⟩ := mem_valueRanges_onBox.1 hr
+  exact ⟨s, ⟨r.branch, min (s.2 * a' s.1) (s.2 * b' s.1), max (s.2 * a' s.1) (s.2 * b' s.1)⟩, hs,
+    mem_valueRanges_onBox.2 ⟨hb, s, hs, rfl, rfl⟩, rfl, hlo, rfl, rfl⟩
+
 /-- The declared branches do not depend on the ranges. -/
 theorem map_branch_valueRanges_onBox (a b : ℕ → ℚ) :
     ((D.onBox a b).valueRanges P).map (·.branch) = (D.valueRanges P).map (·.branch) := by
@@ -208,7 +219,7 @@ theorem exists_stable_of_check (h : cert.check D P = true) :
   obtain ⟨M, α, hα, H⟩ := BoxTree.exists_uniform (Q := fun M α x => ∀ θ, D.Admits θ →
       (∀ i, ((θ.getD i 0 : ℚ) : ℝ) = x i) → (D.substitute θ P).netlist.IsStableWith
         (realOfSparse cert.dec.k _ cert.dec.Uᵢ) M α)
-    (fun hM' hM hβ hQ θ hθ hx => (hQ θ hθ hx).mono hM' hM hβ)
+    (fun hM hβ hQ θ hθ hx => (hQ θ hθ hx).mono hM hβ)
     (fun t a b hab => by
       have hc : NetlistBoxCert.check ⟨⟨cert.dec, cert.real, t⟩, cert.centre⟩ (D.onBox a b) P =
           true := by

@@ -67,11 +67,12 @@ satisfies `‖z t - z₀‖ ≤ M exp (-α t) ‖z 0 - z₀‖` in the Euclidean
       ‖WithLp.toLp 2 (z t - z₀)‖ ≤ M * Real.exp (-(α * t)) * ‖WithLp.toLp 2 (z 0 - z₀)‖
 
 /-- A greater `M` and a lesser rate are constants too. -/
-theorem IsStableFromEveryState.mono {M' α' : ℝ} (h : IsStableFromEveryState T M α) (hM' : 0 ≤ M')
-    (hM : M ≤ M') (hα : α' ≤ α) : IsStableFromEveryState T M' α' := by
+theorem IsStableFromEveryState.mono {M' α' : ℝ} (h : IsStableFromEveryState T M α) (hM : M ≤ M')
+    (hα : α' ≤ α) : IsStableFromEveryState T M' α' := by
   obtain ⟨z₀, h₁, h₂, h₃⟩ := h
-  refine ⟨z₀, h₁, h₂, fun z hz t ht => (h₃ z hz t ht).trans ?_⟩
-  gcongr
+  refine ⟨z₀, h₁, h₂, fun z hz t ht => (h₃ z hz t ht).trans
+    (mul_exp_mul_le_mul_exp_mul (norm_nonneg _) ?_ hM hα ht)⟩
+  simpa using h₃ z hz 0 le_rfl
 
 /-- `IsStableFromEveryState.hasIndexLEOne` for a decay with a positive rate. -/
 private theorem IsStableFromEveryState.hasIndexLEOne_of_pos (h : IsStableFromEveryState T M α)

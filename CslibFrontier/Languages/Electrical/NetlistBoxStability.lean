@@ -15,6 +15,7 @@ public import CslibFrontier.Languages.Electrical.NetlistTolerance
 public import CslibFrontier.Languages.Electrical.ReactiveOrder
 public import CslibFrontier.Languages.Electrical.SparseDecoupling
 import Mathlib.Data.List.GetD
+import CslibFrontier.Foundations.Order.MulInterval
 
 /-!
 # Certified stability of a circuit for every value of several components
@@ -76,6 +77,7 @@ the reduction at the centre is shared.
 
 * `Cslib.Electrical.ValueRange`: an element value in a range.
 * `Cslib.Electrical.Netlist.mnaWithValues`: the modified nodal equations with real element values.
+* `Cslib.Electrical.Netlist.IsStableWith`: stability of a netlist with given constants.
 * `Cslib.Electrical.ValueRangeCert`, `Cslib.Electrical.ValueRangeCert.check`: the certificate for a
   netlist and a list of ranges.
 * `Cslib.Electrical.Text.ToleranceDecl.valueRanges`, `Cslib.Electrical.Text.NetlistBoxCert`,
@@ -306,6 +308,23 @@ private theorem isPerturbation_mnaWithValues (hn : (rs.map (·.branch)).Nodup)
       ring
     · rw [ite_eq_right fun h => hi ⟨h.1, h.2.1⟩, ite_eq_right hi, add_zero]
 
+/-- The equations with real values depend only on the values of the listed branches. -/
+theorem mnaWithValues_congr {bs : List ℕ} {v w : ℕ → ℝ} (h : ∀ b ∈ bs, v b = w b) :
+    c.mnaWithValues bs v = c.mnaWithValues bs w := by
+  have hE : c.eEntryWithValues bs v = c.eEntryWithValues bs w := by
+    funext r j
+    simp only [eEntryWithValues]
+    split_ifs with hc
+    · rw [h _ hc.2.1]
+    · rfl
+  have hF : c.fEntryWithValues bs v = c.fEntryWithValues bs w := by
+    funext r j
+    simp only [fEntryWithValues]
+    split_ifs with hc
+    · rw [h _ hc.2.1]
+    · rfl
+  rw [mnaWithValues, mnaWithValues, hE, hF]
+
 /-- With its own values, the equations with real values are those of the netlist. -/
 theorem mnaWithValues_value (bs : List ℕ) :
     c.mnaWithValues bs (fun b => c.value b) = c.mna := by
@@ -495,11 +514,12 @@ branch currents such that
 
 /-- A greater `M` and a lesser rate are constants too. -/
 theorem IsStableWith.mono {c : Netlist} {k : ℕ} {Q : Matrix (Fin k) (Fin c.size) ℝ}
-    {M M' α α' : ℝ} (h : c.IsStableWith Q M α) (hM' : 0 ≤ M') (hM : M ≤ M') (hα : α' ≤ α) :
+    {M M' α α' : ℝ} (h : c.IsStableWith Q M α) (hM : M ≤ M') (hα : α' ≤ α) :
     c.IsStableWith Q M' α' := by
   obtain ⟨z₀, h₁, h₂, h₃⟩ := h
-  refine ⟨z₀, h₁, h₂, fun φ i hφ t ht => (h₃ φ i hφ t ht).trans ?_⟩
-  gcongr
+  refine ⟨z₀, h₁, h₂, fun φ i hφ t ht => (h₃ φ i hφ t ht).trans
+    (Cslib.ForMathlib.mul_exp_mul_le_mul_exp_mul (norm_nonneg _) ?_ hM hα ht)⟩
+  simpa using h₃ φ i hφ 0 le_rfl
 
 end Netlist
 
@@ -619,10 +639,11 @@ theorem exists_stable_of_check_real (h : cert.check c rs = true) :
   obtain ⟨M, α, hα, hstab⟩ := BoxGain.BoxTree.exists_uniform
     (Q := fun M α x => ∀ T : DescriptorSystem (Fin c.size) (Fin c.inputs),
       IsPerturbation S₀ H _ (fun k => x k) T → IsStableWith T D.Q₁' M α)
-    (fun hM' hM hβ hQ T hT => by
+    (fun hM hβ hQ T hT => by
       obtain ⟨z₀, h₁, h₂, h₃⟩ := hQ T hT
-      refine ⟨z₀, h₁, h₂, fun z hz t ht => (h₃ z hz t ht).trans ?_⟩
-      gcongr)
+      refine ⟨z₀, h₁, h₂, fun z hz t ht => (h₃ z hz t ht).trans
+        (Cslib.ForMathlib.mul_exp_mul_le_mul_exp_mul (norm_nonneg _) ?_ hM hβ ht)⟩
+      simpa using h₃ z hz 0 le_rfl)
     (fun d a b hd' => by
       have hly := d.isLyapunov_of_check hd'
       rw [RatLTI.parametricLoop_boxRanges, ← hloop] at hly
@@ -767,12 +788,6 @@ theorem bind_valueOf (θ : List ℚ) (b : ℕ) : P.branchNames[b]?.bind (D.value
     (P.branchNames[b]?.bind D.setterOf).bind fun s => θ[s.1]?.map (s.2 * ·) := by
   simp only [funext (valueOf_eq_bind_setterOf D θ), Option.bind_assoc]
 
-/-- A value of a parameter in a range gives an element a value between those at the two ends. -/
-theorem mul_mem_uIcc {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] {a b x : K}
-    (k : K) (h : x ∈ Icc a b) : k * x ∈ uIcc (k * a) (k * b) := by
-  rw [← image_const_mul_uIcc]
-  exact mem_image_of_mem _ (Icc_subset_uIcc h)
-
 /-- The values `θ` are admitted if there is one per parameter, between the ends of its range. -/
 theorem admits_iff_forall_getD {θ : List ℚ} : D.Admits θ ↔ D.length = θ.length ∧
     ∀ i < D.length, D.lowerEnd i ≤ θ.getD i 0 ∧ θ.getD i 0 ≤ D.upperEnd i := by
@@ -812,7 +827,7 @@ private theorem variesTo_substitute (θ₀ : List ℚ) {θ : List ℚ} (hθ : D.
     have := hle _ hi
     rw [List.getD_eq_getElem?_getD, hx, Option.getD_some] at this
     simp only [bind_valueOf, hs, Option.bind_some, hx, Option.map_some, Option.getD_some, h₁, h₂]
-    exact mul_mem_uIcc s.2 this
+    exact Cslib.ForMathlib.mul_mem_uIcc s.2 this
 
 end ToleranceDecl
 

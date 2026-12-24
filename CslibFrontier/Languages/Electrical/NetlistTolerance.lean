@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.NetlistText
 import CslibFrontier.Foundations.Data.List.SortedAssoc
+import Mathlib.Data.List.GetD
 
 /-!
 # Tolerance declarations attached to a netlist, and their instances
@@ -131,6 +132,7 @@ parameter lists `n`. The first parameter that lists `n` counts, as for `valueOf`
     | some k => some (0, k)
     | none => (setterOf D n).map fun s => (s.1 + 1, s.2)
 
+/-- The position of the parameter that sets an element is a position in the declaration. -/
 theorem lt_length_of_setterOf {D : ToleranceDecl} {n : List Char} {s : ℕ × ℚ}
     (h : D.setterOf n = some s) :
     s.1 < D.length := by
@@ -231,6 +233,19 @@ private theorem substitute_branch (D : ToleranceDecl) (θ : List ℚ) (P : Parse
       (P.branchNames[i]?.bind (D.valueOf θ)).elim P.netlist.branches[i]
         fun v => { P.netlist.branches[i] with elem := P.netlist.branches[i].elem.withValue v } := by
   simp [substitute]
+
+/-- If an instance has a resistor, capacitor or inductor on a branch, so has the netlist. -/
+theorem isSome_value?_of_substitute {D : ToleranceDecl} {θ : List ℚ} {P : ParsedNetlist} {b : ℕ}
+    (hb : b < P.netlist.branches.length)
+    (h : ((D.substitute θ P).netlist.branch b).elem.value?.isSome) :
+    (P.netlist.branch b).elem.value?.isSome := by
+  have hb' : b < (D.substitute θ P).netlist.branches.length := by
+    rwa [(substitute_probes D θ P).2.2.2.2.2]
+  rw [Netlist.branch, List.getD_eq_getElem _ _ hb', substitute_branch D θ P hb] at h
+  rw [Netlist.branch, List.getD_eq_getElem _ _ hb]
+  cases h₁ : P.branchNames[b]?.bind (D.valueOf θ) <;>
+    cases h₂ : P.netlist.branches[b].elem <;>
+    simp_all [Element.value?, Element.withValue]
 
 /-- A name that no parameter lists gets no value. -/
 theorem valueOf_eq_none {D : ToleranceDecl} {θ : List ℚ} {n : List Char} (h : n ∉ D.names) :

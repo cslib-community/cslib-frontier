@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Languages.Electrical.NetlistBoxCriterion
 public import CslibFrontier.Languages.Electrical.NetlistParameterBox
-import CslibFrontier.Algorithms.LinearAlgebra.BoxLyapunovCompleteness
+import CslibFrontier.Foundations.Order.MulInterval
 import CslibFrontier.Languages.Electrical.NetlistBoxCompleteness
 
 /-!
@@ -71,27 +71,6 @@ open Cslib.ForMathlib.DescriptorSystem (IsStableFromEveryState)
 
 namespace Cslib.Electrical
 
-namespace Netlist
-
-/-- The equations with real values depend only on the values of the listed branches. -/
-theorem mnaWithValues_congr {c : Netlist} {bs : List ℕ} {v w : ℕ → ℝ} (h : ∀ b ∈ bs, v b = w b) :
-    c.mnaWithValues bs v = c.mnaWithValues bs w := by
-  have hE : c.eEntryWithValues bs v = c.eEntryWithValues bs w := by
-    funext r j
-    simp only [eEntryWithValues]
-    split_ifs with hc
-    · rw [h _ hc.2.1]
-    · rfl
-  have hF : c.fEntryWithValues bs v = c.fEntryWithValues bs w := by
-    funext r j
-    simp only [fEntryWithValues]
-    split_ifs with hc
-    · rw [h _ hc.2.1]
-    · rfl
-  rw [mnaWithValues, mnaWithValues, hE, hF]
-
-end Netlist
-
 namespace Text
 
 namespace ToleranceDecl
@@ -116,7 +95,7 @@ theorem realValue_mem {a b : ℕ → ℚ} {θ : ℕ → ℝ} (h : ∀ i < D.leng
   obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
   rw [realValue, hs, hlo, hhi]
   push_cast
-  exact mul_mem_uIcc _ (h _ (lt_length_of_setterOf hn))
+  exact Cslib.ForMathlib.mul_mem_uIcc _ (h _ (lt_length_of_setterOf hn))
 
 private theorem continuous_realValue : Continuous (D.realValue P) := by
   refine continuous_pi fun b => ?_
@@ -148,7 +127,7 @@ theorem exists_stable_of_check_real (h : cert.check D P = true) :
   let T := fun θ => P.netlist.mnaWithValues ((D.valueRanges P).map (·.branch)) (D.realValue P θ)
   obtain ⟨M, α, hα, H⟩ := BoxTree.exists_uniform (Q := fun M α x => ∀ θ, D.AdmitsReal θ →
       (∀ i < D.length, θ i = x i) → IsStableFromEveryState (T θ) M α)
-    (fun hM' hM hβ hQ θ hθ hx => (hQ θ hθ hx).mono hM' hM hβ)
+    (fun hM hβ hQ θ hθ hx => (hQ θ hθ hx).mono hM hβ)
     (fun t a b hab => by
       have hc := check_leaf h hab
       obtain ⟨M, α, hα, H⟩ := ValueRangeCert.exists_stable_of_check_real hc
@@ -171,17 +150,14 @@ theorem exists_stable_of_check_real (h : cert.check D P = true) :
 /-- One positive `ε` keeps the multiples by finitely many factors small. -/
 private theorem exists_rat_pos_forall_mul_lt {α : Type*} (l : List α) (f : α → ℚ) {δ : ℝ}
     (hδ : 0 < δ) : ∃ ε : ℚ, 0 < ε ∧ ∀ x ∈ l, |(f x : ℝ)| * ε < δ := by
-  induction l with
-  | nil => exact ⟨1, one_pos, by simp⟩
-  | cons x l ih =>
-    obtain ⟨ε₁, hε₁, h₁⟩ := ih
-    obtain ⟨ε₂, hε₂, h₂⟩ := exists_rat_btwn (show 0 < δ / (|(f x : ℝ)| + 1) by positivity)
-    rw [lt_div_iff₀ (by positivity)] at h₂
-    refine ⟨min ε₁ ε₂, lt_min hε₁ (Rat.cast_pos.1 hε₂), List.forall_mem_cons.2 ⟨?_, fun y hy => ?_⟩⟩
-    · have : ((min ε₁ ε₂ : ℚ) : ℝ) ≤ ε₂ := Rat.cast_le.2 (min_le_right _ _)
-      nlinarith [abs_nonneg (f x : ℝ)]
-    · refine lt_of_le_of_lt (mul_le_mul_of_nonneg_left ?_ (abs_nonneg _)) (h₁ y hy)
-      exact Rat.cast_le.2 (min_le_left _ _)
+  have h0 : ∀ y ∈ l.map fun x => |(f x : ℝ)|, 0 ≤ y := by simp
+  have hS := List.sum_nonneg h0
+  obtain ⟨ε, hε, h⟩ := exists_rat_btwn
+    (show 0 < δ / ((l.map fun x => |(f x : ℝ)|).sum + 1) by positivity)
+  rw [lt_div_iff₀ (by positivity)] at h
+  refine ⟨ε, Rat.cast_pos.1 hε, fun x hx => ?_⟩
+  have := List.single_le_sum h0 _ (List.mem_map_of_mem hx)
+  nlinarith
 
 /-- A tree over the parameters exists for a reduction, if the circuit is stable for all real
 parameter values: near one of them the values of the elements are near those of a stable circuit. -/
@@ -205,26 +181,28 @@ private theorem exists_tree {cert : ValueRangeCert} {c : Netlist}
         (hval θ (fun i _ => ⟨hθ.1 i, hθ.2 i⟩) r hr).ne').2 H⟩)
   obtain ⟨ε, hε, hεδ⟩ := exists_rat_pos_forall_mul_lt (D.valueRanges P)
     (fun r => (P.branchNames[r.branch]?.bind D.setterOf).elim 0 Prod.snd) hδ
-  refine exists_boxTree_check (m := D.length) hε hbox fun a b ha hab hb hw => ?_
+  refine BoxTree.exists_check (m := D.length) hε hbox fun a b ha hab hb hw => ?_
   have hpos : ∀ r ∈ (D.onBox a b).valueRanges P, 0 < r.lo := fun r hr => by
-    obtain ⟨hb', s, hs, hlo, -⟩ := ToleranceDecl.mem_valueRanges_onBox.1 hr
-    have h0 := (hrs.2 ⟨r.branch, min (s.2 * D.lowerEnd s.1) (s.2 * D.upperEnd s.1),
-      max (s.2 * D.lowerEnd s.1) (s.2 * D.upperEnd s.1)⟩ (ToleranceDecl.mem_valueRanges.2
-      ⟨hb', s, hs, rfl, rfl⟩)).2.2.1
+    obtain ⟨s, r', -, hr', -, hlo, hlo', -⟩ :=
+      ToleranceDecl.exists_mem_valueRanges_onBox hr D.lowerEnd D.upperEnd
+    rw [ToleranceDecl.onBox_lowerEnd_upperEnd] at hr'
+    have h0 := hlo' ▸ (hrs.2 r' hr').2.2.1
     rw [hlo]
     exact lt_min
-      (h0.trans_le (ToleranceDecl.mul_mem_uIcc s.2 ⟨ha _, (hab _).trans (hb _)⟩).1)
-      (h0.trans_le (ToleranceDecl.mul_mem_uIcc s.2 ⟨(ha _).trans (hab _), hb _⟩).1)
+      (h0.trans_le (Cslib.ForMathlib.mul_mem_uIcc s.2 ⟨ha _, (hab _).trans (hb _)⟩).1)
+      (h0.trans_le (Cslib.ForMathlib.mul_mem_uIcc s.2 ⟨(ha _).trans (hab _), hb _⟩).1)
   have hr' := checkReduction_onBox hr hpos
   obtain ⟨t, ht⟩ := (ValueRangeCert.exists_check_iff hr').2 fun w hw' => by
     rw [ToleranceDecl.map_branch_valueRanges_onBox]
     refine hopen _ (mem_image_of_mem _ (x := fun i => (a i : ℝ)) ?_) w fun r hr => ?_
     · exact ⟨fun i => Rat.cast_le.2 (ha i), fun i => Rat.cast_le.2 ((hab i).trans (hb i))⟩
-    · obtain ⟨hb', s, hs, -⟩ := ToleranceDecl.mem_valueRanges.1 hr
+    · rw [← ToleranceDecl.onBox_lowerEnd_upperEnd D] at hr
+      obtain ⟨s, r', hs, hr', hb', -, hlo, hhi⟩ :=
+        ToleranceDecl.exists_mem_valueRanges_onBox hr a b
+      rw [ToleranceDecl.onBox_lowerEnd_upperEnd] at hr
       obtain ⟨n, -, hn⟩ := Option.bind_eq_some_iff.1 hs
-      have h1 := hw' ⟨r.branch, min (s.2 * a s.1) (s.2 * b s.1),
-        max (s.2 * a s.1) (s.2 * b s.1)⟩ (ToleranceDecl.mem_valueRanges_onBox.2
-        ⟨hb', s, hs, rfl, rfl⟩)
+      have h1 := hw' r' hr'
+      rw [hb', hlo, hhi] at h1
       push_cast at h1
       have h2 := abs_sub_left_of_mem_uIcc h1
       have h3 := hεδ r hr

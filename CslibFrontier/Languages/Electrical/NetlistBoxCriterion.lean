@@ -231,16 +231,7 @@ theorem variesTo_netlist (D : ToleranceDecl) (P : ParsedNetlist) (θ : List ℚ)
   · rw [bind_valueOf, bind_setterOf_eq_none hb hm]
     rfl
 
-/-- If an instance has a resistor, capacitor or inductor on a branch, so has the netlist. -/
-theorem isSome_value?_of_substitute {θ : List ℚ} {b : ℕ} (hb : b < P.netlist.branches.length)
-    (h : ((D.substitute θ P).netlist.branch b).elem.value?.isSome) :
-    (P.netlist.branch b).elem.value?.isSome := by
-  rw [branch_substitute _ hb] at h
-  cases h₁ : P.branchNames[b]?.bind (D.valueOf θ) <;>
-    cases h₂ : (P.netlist.branch b).elem <;>
-    simp_all [Element.value?, Element.withValue]
-
-/-- **The instance at the lower ends of the ranges** is a centre in the box: it is well formed, the
+/-- **The instance with every parameter at its `lo`** is a centre in the box: it is well formed, the
 ranges are ranges of its values, and its values lie in them. -/
 theorem substitute_lo (hP : P.netlist.check = true)
     (hrs : ∀ r ∈ D.valueRanges P, (P.netlist.branch r.branch).elem.value?.isSome ∧ 0 < r.lo) :
