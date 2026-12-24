@@ -144,37 +144,22 @@ private theorem eval_toMPoly (ρ : ℕ → Bool) (p : Poly) :
 the claimed polynomials have the values of the probed signals. -/
 private theorem map_eval_polys {N : Netlist} {M : Masking} {J : List ℕ} {c : ProbeCert}
     (h : N.probeCheck M J c = true) {ρ : ℕ → Bool} {u : BitString N.inputs} {x : BitString N.regs}
-    (hu : ∀ i : Fin N.inputs, u i = ρ i) (hx : ∀ i : Fin N.regs, x i = ρ (N.inputs + i)) :
+    (hρ : ∀ k < N.inputs + N.regs, N.stableVal u x k = ρ k) :
     c.polys.map (Poly.eval ρ) = J.map fun j => (N.signals u x).getD j false := by
   simp only [probeCheck, Bool.and_eq_true, Nat.beq_eq] at h
   obtain ⟨⟨⟨⟨hN, -⟩, hJ⟩, hc⟩, -⟩ := h
-  have hσ : (fun w => (N.faultySignals (fun _ => id) u x).getD w false) =
-      fun w => (N.signals u x).getD w false := by
-    rw [← faultySignals_id]
-    rfl
-  have hstart : ∀ k < N.inputs + N.regs, (N.signals u x).getD k false = ρ k := fun k hk => by
-    rw [← faultySignals_id, N.getD_faultySignals_of_lt _ u x hk]
-    split_ifs with h1 h2
-    · exact hu ⟨k, h1⟩
-    · rw [hx, Nat.add_sub_cancel' (Nat.not_lt.1 h1)]
-    · omega
-  have hT₀ : SoundH (N.signalCount.log2 + 1) (fun r => c.regions.getD r []) ρ
-      (fun w => (N.signals u x).getD w false)
-      (treeOfList _ ((List.range (N.inputs + N.regs)).map fun k => (k, HV.var k))) :=
-    soundH_treeOfList _ fun e he => by
-      obtain ⟨k, hk, rfl⟩ := List.mem_map.1 he
-      simp only
-      rw [hstart k (List.mem_range.1 hk)]
-      exact HV.den_var _ _ _
-  rw [← hσ] at hT₀
-  have hT := (passH_sound N hN Nat.lt_log2_self.le _ ρ (fun _ => id) u x N.gates 0 c.acts none _ _
-    rfl (fun _ _ => rfl) hT₀ (soundH_full _ _ _ _) nofun).1
-  rw [hσ] at hT
-  refine List.ext_getElem (by simp [hJ]) fun i h1 h2 => ?_
-  simp only [List.length_map] at h1 h2
-  have := checkH_sound hT hc (J[i], c.polys[i])
-    (List.mem_iff_getElem.2 ⟨i, by simp [h1, h2], by simp⟩)
-  simpa using this
+  have hT := passH_sound N hN Nat.lt_log2_self.le (fun r => c.regions.getD r []) ρ (fun _ v => v) u
+    x N.gates 0 c.acts none _ _ rfl (fun _ _ => rfl) (soundH_treeOfList
+      ((List.range (N.inputs + N.regs)).map fun k => (k, HV.var k)) fun e he => ?_)
+    (soundH_full _ _ _ _) nofun
+  · simp only [faultySignals_id] at hT
+    refine List.ext_getElem (by simp [hJ]) fun i h1 h2 => ?_
+    simp only [List.length_map] at h1 h2
+    simpa using checkH_sound hT.1 hc (J[i], c.polys[i])
+      (List.mem_iff_getElem.2 ⟨i, by simp [h1, h2], by simp⟩)
+  · obtain ⟨k, hk, rfl⟩ := List.mem_map.1 he
+    have hk := List.mem_range.1 hk
+    simpa only [faultySignals_id, getD_signals_stable u x hk, hρ k hk] using HV.den_var _ ρ k
 
 /-- **The view that the law certificate is about** consists of the values of the probed signals and
 the public bits. -/
@@ -189,11 +174,18 @@ private theorem pview_cut {N : Netlist} {M : Masking} {J : List ℕ} {c : ProbeC
       (fun i => M.val s p r (N.inputs + i))).getD j false) ++ List.ofFn p := by
   set ρ := MPoly.cutval (fun s : ℕ → Bool => s)
     (M.enc ++ (List.range M.pub).map fun i => MPoly.var (M.rand + i)) s (Fin.append r p) with hρ
-  have hval : ∀ k < N.inputs + N.regs, M.val s p r k = ρ k := fun k hk => by
-    rw [hρ, Masking.val, MPoly.cutval, MPoly.cutval, List.getD_append _ _ _ _ (henc ▸ hk)]
+  have hval : ∀ k < N.inputs + N.regs, N.stableVal (fun i => M.val s p r i)
+      (fun i => M.val s p r (N.inputs + i)) k = ρ k := fun k hk => by
+    have e : M.val s p r k = ρ k := by
+      rw [hρ, Masking.val, MPoly.cutval, MPoly.cutval, List.getD_append _ _ _ _ (henc ▸ hk)]
+    rw [stableVal]
+    split_ifs with h1 h2
+    · exact e
+    · simpa only [Nat.add_sub_cancel' (Nat.not_lt.1 h1)] using e
+    · omega
   rw [MPoly.pview, List.map_append, List.map_map, List.map_map]
   congr 1
-  · rw [← map_eval_polys h (ρ := ρ) (fun i => hval i (by omega)) fun i => hval _ (by omega)]
+  · rw [← map_eval_polys h hval]
     exact List.map_congr_left fun q _ => eval_toMPoly ρ q
   · refine List.ext_getElem (by simp) fun i h1 h2 => ?_
     have hi : i < M.pub := by simpa using h2
@@ -238,9 +230,8 @@ theorem probeCheck_view {N : Netlist} {M : Masking} {P j : ℕ} {c : ProbeCert}
       N.view (N.probeSet P j) (fun i => M.val s p r i) (fun i => M.val s p r (N.inputs + i)) := by
   have e : ∀ u x, N.view (N.probeSet P j) u x =
       (N.probeSet P j).map fun k => (N.signals u x).getD k false := fun u x =>
-    List.map_congr_left fun k hk => by
-      have hk : k < N.inputs + N.regs := by simpa [probeSet] using (List.mem_filter.1 hk).1
-      rw [← faultySignals_id, N.getD_faultySignals_of_lt _ u x hk, stableVal]
+    List.map_congr_left fun k hk =>
+      (getD_signals_stable u x (List.mem_range.1 (List.mem_filter.1 hk).1)).symm
   simpa only [e] using probeCheck_sound h p
 
 /-! ### Example: a masked `AND` gate
