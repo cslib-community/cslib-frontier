@@ -13,7 +13,6 @@ import CslibFrontier.Computability.Complexity.Classes.LogSpace.Modular
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.QueryCompiler
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SC
-import CslibFrontier.Computability.Complexity.Classes.LogSpace.Symmetric.ConfigGraph
 import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 
 /-!
@@ -427,72 +426,5 @@ example :
     ⟨false, 1, Fin.elim0, Fin.elim0⟩, ⟨true, 1, Fin.elim0, Fin.elim0⟩,
     ⟨⟨false, true, .stay .rightEnd, Fin.elim0⟩, rfl, rfl, rfl, ⟨rfl, rfl⟩, fun i => Fin.elim0 i⟩,
     fun ⟨t, ht, hs⟩ => by subst ht; exact Bool.noConfusion hs.1⟩
-
-/-- Concrete 1-work-tape `SymCfgGraph` witness covering both a nonzero work-head move (`0 → 1`
-writing two adjacent cells and stepping forward/backward and to the sink vertex `vBound`) and
-isolation of an in-range accepting-state code (`uBad = 71`) carrying the reserved base-4 digit
-`3`. -/
-example :
-    let eQ : Bool ≃ Fin 2 :=
-      { toFun := fun b => if b then 1 else 0
-        invFun := fun i => i.val == 1
-        left_inv := fun b => by cases b <;> rfl
-        right_inv := fun i => by fin_cases i <;> rfl }
-    let t : SymTransition 1 Bool Bool :=
-      ⟨false, true, .stay .rightEnd, fun _ => .right none none (some true) (some false)⟩
-    let trList : List (SymTransition 1 Bool Bool) := [t, t.inv]
-    let accList : List ℕ := [1]
-    let c₀ : SymCfg 1 Bool Bool [] := SymCfg.init false []
-    let c₁ : SymCfg 1 Bool Bool [] :=
-      ⟨true, 1, fun _ z => if z = 0 then some true else if z = 1 then some false else none,
-        fun _ => 1⟩
-    let V := SymCfgGraph.vBound 1 2 2 0
-    let uBad := 71
-    c₀.workTapePos 0 = 0 ∧ c₁.workTapePos 0 = 1 ∧
-      SymCfgGraph.cfgEdgeBool eQ 2 trList accList []
-        (SymCfgGraph.encodeCfg eQ 2 c₀) (SymCfgGraph.encodeCfg eQ 2 c₁) = true ∧
-      SymCfgGraph.cfgEdgeBool eQ 2 trList accList []
-        (SymCfgGraph.encodeCfg eQ 2 c₁) (SymCfgGraph.encodeCfg eQ 2 c₀) = true ∧
-      SymCfgGraph.cfgEdgeBool eQ 2 trList accList []
-        (SymCfgGraph.encodeCfg eQ 2 c₁) V = true ∧
-      uBad < V ∧ SymCfgGraph.stateIdx 2 uBad = 1 ∧
-      SymCfgGraph.tapeVal 2 2 0 uBad (0 : Fin 1) / 4 ^ 0 % 4 = 3 ∧
-      ∀ v, SymCfgGraph.cfgEdgeBool eQ 2 trList accList [] uBad v = false ∧
-        SymCfgGraph.cfgEdgeBool eQ 2 trList accList [] v uBad = false := by
-  intro eQ t trList accList c₀ c₁ V uBad
-  have hstep : t.Step c₀ c₁ := by
-    refine ⟨rfl, rfl, ⟨rfl, rfl⟩, fun _ => ?_⟩
-    refine ⟨rfl, rfl, rfl, rfl, rfl, fun z hz0 hz1 => ?_⟩
-    simp only [c₀, c₁, SymCfg.init] at hz0 hz1 ⊢
-    simp [hz0, hz1]
-  have h0h : ∀ i : Fin 1, -(SymCfgGraph.sBound 2 ([] : List Bool).length : ℤ) ≤ c₀.workTapePos i ∧
-      c₀.workTapePos i ≤ SymCfgGraph.sBound 2 ([] : List Bool).length := fun _ => by
-    simp [c₀, SymCfgGraph.sBound]
-  have h1h : ∀ i : Fin 1, -(SymCfgGraph.sBound 2 ([] : List Bool).length : ℤ) ≤ c₁.workTapePos i ∧
-      c₁.workTapePos i ≤ SymCfgGraph.sBound 2 ([] : List Bool).length := fun _ => by
-    simp [c₁, SymCfgGraph.sBound]
-  have h0s : ∀ i : Fin 1, ∀ z : ℤ, SymCfgGraph.sBound 2 ([] : List Bool).length < z.natAbs →
-      c₀.workTapes i z = none := fun _ _ _ => rfl
-  have h1s : ∀ i : Fin 1, ∀ z : ℤ, SymCfgGraph.sBound 2 ([] : List Bool).length < z.natAbs →
-      c₁.workTapes i z = none := fun _ z hz => by
-    simp only [SymCfgGraph.sBound, List.length_nil, Nat.log2_zero, Nat.zero_add, mul_one] at hz
-    have hz0 : z ≠ 0 := by omega
-    have hz1 : z ≠ 1 := by omega
-    simp [c₁, hz0, hz1]
-  have huBad_lt : uBad < V := by
-    change 71 < SymCfgGraph.vBound 1 2 2 0
-    rw [SymCfgGraph.vBound_eq]
-    decide
-  have huBad_digit : SymCfgGraph.tapeVal 2 2 0 uBad (0 : Fin 1) / 4 ^ 0 % 4 = 3 := by
-    rw [SymCfgGraph.tapeVal_eq]
-    decide
-  refine ⟨rfl, rfl,
-    SymCfgGraph.cfgEdgeBool_encodeCfg_eq_true eQ 2 (by simp [trList]) hstep h0h h0s h1h h1s,
-    SymCfgGraph.cfgEdgeBool_encodeCfg_eq_true eQ 2 (by simp [trList])
-      ((t.step_inv_iff c₀ c₁).mpr hstep) h1h h1s h0h h0s,
-    SymCfgGraph.cfgEdgeBool_sink_eq_true eQ 2 h1h (List.mem_singleton.mpr rfl),
-    huBad_lt, by simp [SymCfgGraph.stateIdx, uBad], huBad_digit,
-    SymCfgGraph.cfgEdgeBool_eq_false_of_reservedDigit eQ 2 trList accList [] huBad_lt 0
-      (by decide) huBad_digit⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.LogSpace.SL

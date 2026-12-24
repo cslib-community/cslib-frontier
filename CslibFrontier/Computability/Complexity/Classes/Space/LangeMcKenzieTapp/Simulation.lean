@@ -34,15 +34,13 @@ decider `M` and proves the main space-optimal simulation specification `lmtTM_sp
   `lmtTM M emptyAns`.
 * `Cslib.Complexity.LangeMcKenzieTapp.lmtTM_spec_reaches_haltFinal`: non-halting trajectory witness
   from `initCfg` to `.haltFinal b` staying within `InRange (s + 2)` and never re-entering `.boot`.
-* `Cslib.Complexity.LangeMcKenzieTapp.lmtTM_output_none_of_isSome`: running transitions of
-  `lmtTM M emptyAns` emit no output.
 
 ## Implementation notes
 
 * `lmtInpOk_of_paddedBdInv` reads the boundary zone directly through `BoundaryZoneMatches`'s
   named fields (`zero_iff`, `one_iff`, `two_iff`).
-* Only `lmtTM_spec` is exported; all tracking, truncation, and iterative-deepening steps remain
-  `private`.
+* Only `lmtTM_spec` and `lmtTM_spec_reaches_haltFinal` are exported; all tracking, truncation, and
+  iterative-deepening steps remain `private`.
 
 ## References
 
@@ -423,29 +421,6 @@ private theorem lmt_finish_to_haltFinal (M : MultiTapeTM (k + 1) Bool State) (em
     inputSymbolInner (cfg := cfg0 (some (.tourDone b))) 0 rfl (by omega)
   dsimp only [lmtTr]
   rw [hin]
-
-/-- Every running transition of `lmtTM M emptyAns` emits no output symbol. -/
-theorem lmtTM_output_none_of_isSome (M : MultiTapeTM (k + 1) Bool State) (emptyAns : Bool)
-    (q : LmtState (k + 1) State M) (inp : Option Bool)
-    (w : Fin ((k + 1) + (k + 1)) → Option Bool)
-    (hrun : ((lmtTM M emptyAns).tr q inp w).state.isSome = true) :
-    ((lmtTM M emptyAns).tr q inp w).output = none := by
-  simp only [lmtTM_tr] at hrun ⊢
-  cases q with
-  | boot => cases inp <;> rfl
-  | tourDone _ => cases inp <;> dsimp only [lmtTr] <;> first | rfl | (split_ifs <;> rfl)
-  | haltFinal _ => simp [lmtTr] at hrun
-  | bootMark | peekStartR _ | peekBackL | extMarkR _ | extStepR _ | extMarkL _ | extStepL _
-  | scanMove _ | chk1StepL _ | inv1StepL _ | chk1BackTrue _ | chk1BackUp _
-  | moveFwd _ _ | moveBack _ _ => rfl
-  | atCInit f => cases f <;> rfl
-  | peekTest _ | scanEnter _ | scanTest _ | cbSplitIn _ _ | invMergeT _ _ | invMergeF _ _
-  | chk0 _ | inv0 _ | chk1Test _ | inv1Test _ | fromUp _ _ | afterMoveFwd _ _ | fromProbe _ _ =>
-    dsimp only [lmtTr]; split_ifs <;> rfl
-  | atChild q' _ _ =>
-    dsimp only [lmtTr]; split_ifs <;> first | rfl | (cases q' <;> rfl)
-  | enterChild r _ =>
-    dsimp only [lmtTr]; split_ifs <;> rfl
 
 /-- Non-empty-input reachability from `initCfg` to `.haltFinal b` inside `InRange (s + 2)`. -/
 private theorem lmtTM_reaches_haltFinal_of_nonempty (M : MultiTapeTM (k + 1) Bool State)

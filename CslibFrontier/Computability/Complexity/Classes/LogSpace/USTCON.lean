@@ -67,7 +67,7 @@ not state one.
 
 * `Cslib.Complexity.USTCON_mem_L`: undirected connectivity is in `L`.
 * `Cslib.Complexity.USTCON_logSpaceHard_SL`, `Cslib.Complexity.USTCON_logSpaceComplete_SL`:
-  `USTCON` is logspace-complete for `SL` [LewisPapadimitriou1982].
+  `USTCON` is logspace-complete for native `SL` [LewisPapadimitriou1982].
 * `Cslib.Complexity.USTCON_mem_SL`, `Cslib.Complexity.LogSpaceReducible.mem_SL`,
   `Cslib.Complexity.mem_SL_iff`: `USTCON ∈ SL`, closure of `SL` under logspace many-one reductions,
   and equivalence between `SL` and logspace many-one reducibility to `USTCON`.
