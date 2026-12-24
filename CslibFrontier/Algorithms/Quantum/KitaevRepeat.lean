@@ -156,7 +156,7 @@ theorem two_thirds_le_kitaevRepeat_bound {n : ℕ} (hn : 0 < n) :
     nlinarith
   rw [show -((800 * (n + 3) : ℕ) : ℝ) / 800 = -((n : ℝ) + 3) by push_cast; ring,
     show 4 * ((2 * n : ℕ) : ℝ) = 8 * n by push_cast; ring]
-  exact two_thirds_le_one_sub_pow (b := 6) hn (by norm_num) (by push_cast; rfl)
+  exact ForMathlib.Real.two_thirds_le_one_sub_pow (b := 6) hn (by norm_num) (by push_cast; rfl)
     ((div_le_one (by positivity)).mpr (by have : (1 : ℝ) ≤ n := mod_cast hn; linarith))
     (by norm_num) he3 (by omega)
 

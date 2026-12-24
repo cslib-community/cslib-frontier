@@ -46,8 +46,9 @@ A tail bound `c exp (-(a n))` with `c ≤ K` is at most `δ` once `n ≥ log (K 
 * `Real.one_sub_pow_le_exp`: `(1 - p) ^ R ≤ exp (-c)` for `p ≤ 1` and `c ≤ R p`.
 * `Real.one_add_pow_le_exp`: `(1 + x) ^ n ≤ exp (n x)` for `0 ≤ 1 + x`.
 * `Real.pow_le_one_third`: `p ^ k ≤ 1 / 3` for `0 ≤ p ≤ 1 - δ` and `2 ≤ δ k`.
-* `Real.two_thirds_le_one_sub_pow`: `2 / 3 ≤ 1 - (1 - α (1 - c n exp (-(n + d)))) ^ k` for
-  `α ≥ 1 / (b n)`, `2 c ≤ exp d` and `k ≥ 4 b n`.
+* `Cslib.ForMathlib.Real.two_thirds_le_one_sub_pow`:
+  `2 / 3 ≤ 1 - (1 - α (1 - c n exp (-(n + d)))) ^ k` for `α ≥ 1 / (b n)`, `2 c ≤ exp d` and
+  `k ≥ 4 b n`.
 * `Real.exp_neg_natCast_mul_log`: `exp (-(n log x)) = (x ^ n)⁻¹` for `0 < x`.
 * `Real.exp_neg_le_div_of_log`: `exp (-x) ≤ b / a` once `log (a / b) ≤ x`.
 * `Real.mul_exp_neg_le_of_log`: `c exp (-(a n)) ≤ δ` once `c ≤ K` and `log (K / δ) / a ≤ n`, the
@@ -137,6 +138,31 @@ theorem pow_le_one_third {p δ : ℝ} {k : ℕ} (hp : 0 ≤ p) (hpδ : p ≤ 1 -
     one_sub_pow_le_exp hδ1 (by linarith [mul_comm δ (k : ℝ)])
   exact hpk.trans (hpow.trans exp_neg_two_le_one_third)
 
+/-- `exp (-(n * log x)) = (x ^ n)⁻¹` for positive `x`. -/
+theorem exp_neg_natCast_mul_log (n : ℕ) {x : ℝ} (hx : 0 < x) :
+    exp (-(n * log x)) = (x ^ n)⁻¹ := by
+  rw [exp_neg, exp_natCast_mul, exp_log hx]
+
+/-- If `0 < a`, `0 < b`, and `log (a / b) ≤ x`, then `exp (-x) ≤ b / a`. -/
+theorem exp_neg_le_div_of_log {a b x : ℝ} (ha : 0 < a) (hb : 0 < b)
+    (hx : log (a / b) ≤ x) : exp (-x) ≤ b / a := by real_log [hx]
+
+/-- **Sample size from a logarithm**: if `c ≤ K`, `0 < K`, `0 < a`, `0 < δ` and
+`log (K / δ) / a ≤ n`, then `c * exp (-(a * n)) ≤ δ`. -/
+theorem mul_exp_neg_le_of_log {c K n a δ : ℝ}
+    (hcK : c ≤ K) (hK : 0 < K) (ha : 0 < a) (hδ : 0 < δ)
+    (hn : log (K / δ) / a ≤ n) :
+    c * exp (-(a * n)) ≤ δ :=
+  (mul_le_mul_of_nonneg_right hcK (exp_pos _).le).trans (by real_log [hn])
+
+end Real
+
+namespace Cslib.ForMathlib.Real
+
+open Filter
+open scoped Topology
+
+open _root_.Real in
 /-- **Amplification with an exponentially small loss**: if one trial succeeds with probability at
 least `α (1 - c n exp (-(n + d)))`, where `α ≥ 1 / (b n)` and `2 c ≤ exp d`, then some of
 `k ≥ 4 b n` independent trials succeeds with probability at least `2 / 3`. -/
@@ -164,30 +190,6 @@ theorem two_thirds_le_one_sub_pow {n b k : ℕ} {α c d : ℝ} (hn : 0 < n) (hb 
       rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
       linarith)
   linarith
-
-/-- `exp (-(n * log x)) = (x ^ n)⁻¹` for positive `x`. -/
-theorem exp_neg_natCast_mul_log (n : ℕ) {x : ℝ} (hx : 0 < x) :
-    exp (-(n * log x)) = (x ^ n)⁻¹ := by
-  rw [exp_neg, exp_natCast_mul, exp_log hx]
-
-/-- If `0 < a`, `0 < b`, and `log (a / b) ≤ x`, then `exp (-x) ≤ b / a`. -/
-theorem exp_neg_le_div_of_log {a b x : ℝ} (ha : 0 < a) (hb : 0 < b)
-    (hx : log (a / b) ≤ x) : exp (-x) ≤ b / a := by real_log [hx]
-
-/-- **Sample size from a logarithm**: if `c ≤ K`, `0 < K`, `0 < a`, `0 < δ` and
-`log (K / δ) / a ≤ n`, then `c * exp (-(a * n)) ≤ δ`. -/
-theorem mul_exp_neg_le_of_log {c K n a δ : ℝ}
-    (hcK : c ≤ K) (hK : 0 < K) (ha : 0 < a) (hδ : 0 < δ)
-    (hn : log (K / δ) / a ≤ n) :
-    c * exp (-(a * n)) ≤ δ :=
-  (mul_le_mul_of_nonneg_right hcK (exp_pos _).le).trans (by real_log [hn])
-
-end Real
-
-namespace Cslib.ForMathlib.Real
-
-open Filter
-open scoped Topology
 
 /-- Rewriting `exp (-(n * f n - log n))` as `n * exp (-(n * f n))` transfers limits along any
 target filter `l`. -/

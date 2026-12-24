@@ -339,8 +339,8 @@ private theorem two_thirds_le_dlog_bound {w r : ℕ} (hw : 0 < w) (hr : 0 < r) (
     nlinarith
   rw [show -((800 * (w + 4) : ℕ) : ℝ) / 800 = -((w : ℝ) + 4) by push_cast; ring,
     show 8 * ((2 * w : ℕ) : ℝ) = 16 * w by push_cast; ring]
-  exact two_thirds_le_one_sub_pow (b := 1) hw one_pos (by simpa using hφ) hφ1 (by norm_num) he4
-    (by omega)
+  exact ForMathlib.Real.two_thirds_le_one_sub_pow (b := 1) hw one_pos (by simpa using hφ) hφ1
+    (by norm_num) he4 (by omega)
 
 /-! ### The uniform family -/
 
