@@ -49,7 +49,9 @@ The circuit is an instance of the repeat-and-select circuit
 **Scope.** Step 5e of the Shor plan (issue 20506): factoring as a search problem, with an explicit
 input encoding and success probability, and with no gate-approximation cost. The `BQP` decision
 version is `Cslib.Complexity.FACTORING_mem_BQP`
-(`CslibFrontier/Algorithms/Quantum/ShorDecision.lean`); discrete logarithms are a follow-up.
+(`CslibFrontier/Algorithms/Quantum/ShorDecision.lean`); discrete logarithms are
+`Cslib.Quantum.exists_uniformCircuitFamily_discreteLog`
+(`CslibFrontier/Algorithms/Quantum/ShorDiscreteLog.lean`).
 Registered as `shor-factoring`.
 
 **Deviations from [Shor][Shor1997].** The circuit outputs one divisor other than `1` and `N`,
