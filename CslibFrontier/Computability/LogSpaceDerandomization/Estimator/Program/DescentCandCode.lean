@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Boolean
+public import CslibFrontier.Foundations.Data.Nat.Pair
 public import Mathlib.Logic.Encodable.Basic
 
 /-!
@@ -19,9 +20,9 @@ its code `candCode N c`: Mathlib's code of `ℕ ⊕ ℕ` (`Encodable.encodeSum`)
 `2 * (c - N)`. A procedure receives the codes of two candidates as one pair (`Nat.pair`).
 
 A frame that holds such pairs is bounded by the pairs of each code with itself (the *diagonal*
-pairs): they bound every pair of two codes (`pair_lt_of_diag`), and for the candidates up to `c`
-they also bound `c` (`lt_two_pow_of_candCode_diag`). They do not bound the length `N` of the old
-list, which a frame that holds `N` must bound separately.
+pairs): they bound every pair of two codes (`Cslib.ForMathlib.Nat.pair_lt_of_diag`), and for the
+candidates up to `c` they also bound `c` (`lt_two_pow_of_candCode_diag`). They do not bound the
+length `N` of the old list, which a frame that holds `N` must bound separately.
 
 ## Main definitions
 
@@ -32,7 +33,6 @@ list, which a frame that holds `N` must bound separately.
 
 * `PositionDescent.candCode_eq`: the code in closed form.
 * `PositionDescent.eval_candCodeE`: the expression computes the code.
-* `PositionDescent.pair_lt_of_diag`: a bound on two diagonal pairs bounds the mixed pair.
 * `PositionDescent.lt_two_pow_of_candCode_diag`: a bound on the diagonal pairs of the codes of
   the candidates up to `c` bounds `c`.
 -/
@@ -67,17 +67,11 @@ theorem eval_candCodeE (c N : Expr) (r : List ℕ) :
   rw [candCodeE, Expr.eval_iteB Expr.eval_ltB, candCode]
   by_cases h : c.eval r < N.eval r <;> simp [h, Encodable.encodeSum]
 
-/-- A bound on the diagonal pairs of `a` and `b` bounds the pair of `a` and `b`: it is at most
-the diagonal pair at the larger one. -/
-theorem pair_lt_of_diag {a b B : ℕ} (ha : Nat.pair a a < B) (hb : Nat.pair b b < B) :
-    Nat.pair a b < B := by
-  rcases lt_trichotomy a b with h | rfl | h
-  · exact (Nat.pair_lt_pair_left _ h).trans hb
-  · exact ha
-  · exact (Nat.pair_lt_pair_right _ h).trans ha
-
-/-- The candidates up to `c` are below `2 ^ s` if the diagonal pairs of their codes are: for
-`1 ≤ N ≤ c`, the codes of `N - 1` and `c` together exceed `2 * c`. -/
+/-- The candidates up to `c` are below `2 ^ s` if the diagonal pairs of their codes are. For
+`N = 0` or `c < N` the code of `c` is at least `c`. For `1 ≤ N ≤ c` the code `2 * (N - 1) + 1` of
+the last old candidate and the code `2 * (c - N)` of `c` sum to `2 * c - 1`; the diagonal pair of
+the last old code is at least its square, and with the bound on the code of `c` this bounds
+`c`. -/
 theorem lt_two_pow_of_candCode_diag {N c s : ℕ}
     (hsz : ∀ j ≤ c, Nat.pair (candCode N j) (candCode N j) < 2 ^ s) : c < 2 ^ s := by
   have hc := (Nat.left_le_pair _ _).trans_lt (hsz c le_rfl)
