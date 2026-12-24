@@ -33,6 +33,9 @@ specs preserving `FastEpochInvGen` on **100%** of hash seeds and parameter-free
 
 ## Main results
 
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.bktMeta_mod_preserves_btree`:
+  preserves every B+-tree slice `MemRep` across writes confined to `fl.mp.bktMetaReg` that keep
+  the lower 12 packed bucket lanes unchanged.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.fastShadowSteps8Prog_framedTriple`,
   `fastShadowSteps8Prog_eq_of_shadowZero`, `realizesBounded_fastShadowSteps8`: `Memory.FramedTriple`
   specification, inactive-bucket state-preservation equation, and `RealizesBounded .exact`
@@ -260,7 +263,9 @@ private theorem realizesBounded_fastShadowBodyTail :
             hrep_sh hv_sh hfp hval_lt hshIns_N
           first | exact hp1 | exact hp2 | exact hp3))
 
-private theorem bktMeta_mod_preserves_btree {fl : FastEpochLayout} {w b' role' fr : ℕ}
+/-- Any memory update confined to `fl.mp.bktMetaReg` that preserves `BktSlotsPres fl 12` keeps
+every B+-tree slice representation `(b', role')` intact. -/
+theorem bktMeta_mod_preserves_btree {fl : FastEpochLayout} {w b' role' fr : ℕ}
     {sl : BTreeSlice} {m₀ m₁ : ℕ → ℕ} (hv : fl.Valid w fr)
     (hb' : b' < numBucketsWhp fl.N) (hrole' : role' < 3)
     (hout : ∀ a, a ∉ fl.mp.bktMetaReg → m₁ a = m₀ a) (hslots : BktSlotsPres fl 12 m₀ m₁)
