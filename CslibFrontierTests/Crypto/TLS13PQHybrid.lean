@@ -1586,9 +1586,9 @@ theorem tls13Hybrid_zmod7_dhValidation_positive_and_downgrade_blocked :
       ch.clientRandom ch.pqPK,
     brokenAuthHybridScheme.serverRespond_eq_none_of_tradShare_zero () false (5 : ZMod 7)
       false false,
-    fun fl => brokenAuthHybridScheme.clientFinish_eq_none_of_tradShare_zero () false (3 : ZMod 7)
+    fun fl => brokenAuthHybridScheme.clientFinish_eq_none_of_dh_zero () false (3 : ZMod 7)
       (brokenAuthHybridScheme.clientInit false false (3 : ZMod 7))
-      { fl with sh := { fl.sh with tradShare := 0 } } rfl⟩
+      { fl with sh := { fl.sh with tradShare := 0 } } (smul_zero _)⟩
   have hch : ch.tradShare = 3 := by
     simp only [ch, TLS13HybridScheme.clientInit, hybridZMod7Scheme, smul_eq_mul, mul_one]
   have hshEq : (5 : ZMod 7) • hybridZMod7Scheme.g = 5 := by
@@ -1721,15 +1721,18 @@ theorem tls13Hybrid_zeroGenerator_honestDisagree_prob_one :
 
 private def stripTradShareMitm :
     TLS13HybridScheme.HybridFSAdversary Bool Bool (ZMod 7) Bool Bool Bool Bool Unit Unit Unit
-      Bool where
+      Unit where
   phase1 _ ch := pure ({ ch with tradShare := 0 }, ())
-  phase2 _ flOpt := pure (⟨⟨false, false, 0⟩, false, false, false, false⟩, flOpt.isNone)
-  phase3 sawAbort _ out := pure (sawAbort && out.isSome)
+  phase2 _ flOpt := pure (flOpt.getD ⟨⟨false, false, 0⟩, false, false, false, false⟩, ())
+  phase3 _ _ out := pure (decide (out.map Prod.fst = some false))
 
-/-- Active MITM downgrade-resistance witness on `brokenAuthHybridScheme`: an active attacker that
-strips `ch'.tradShare := 0` causes `serverRespond` to abort (`flOpt = none`), and forwarding
-`sh.tradShare := 0` causes `clientFinish` to reject (`none`), yielding exact transcript-binding
-attack probability `0` and exact forward-secrecy advantage `0`. -/
+/-- Active MITM downgrade-resistance witness on `brokenAuthHybridScheme`: `stripTradShareMitm`
+strips `ch'.tradShare := 0`, forwards any server flight on `some fl` and injects a zero-share
+flight only when `serverRespond` aborts (`none`), and checks `out.map Prod.fst = some false`
+(matching `checkFirstKeyFalseAdv`). Both guards are active: `serverRespond` aborts (`none`) and
+`clientFinish` rejects (`none`), yielding exact transcript-binding attack probability `0` and
+exact forward-secrecy advantage `0` (whereas dropping either guard would raise transcript-binding
+probability to `1` and forward-secrecy advantage to `1 / 2`). -/
 theorem tls13Hybrid_activeZeroShareMitm_blocked :
     Experiment.succProbability
       (brokenAuthHybridScheme.tls13HybridTranscriptBindingExperiment
@@ -1744,14 +1747,15 @@ theorem tls13Hybrid_activeZeroShareMitm_blocked :
       TLS13HybridScheme.serverRespond, TLS13HybridScheme.clientFinish,
       TLS13HybridScheme.clientInit, brokenAuthHybridScheme, boolPQKEM, stripTradShareMitm,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, true_or, ↓reduceIte,
-      PMF.bind_const]
+      Option.map_none, Option.getD_none, PMF.bind_const]
   have hFS (ideal : Bool) : ProbComp.eval
       (brokenAuthHybridScheme.tls13HybridFSExperiment stripTradShareMitm ideal) =
       PMF.pure false := by
     simp only [TLS13HybridScheme.tls13HybridFSExperiment, TLS13HybridScheme.serverRespond,
       TLS13HybridScheme.clientFinish, TLS13HybridScheme.clientInit, brokenAuthHybridScheme,
       boolPQKEM, stripTradShareMitm, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind,
-      true_or, ↓reduceIte, Option.isSome_none, Bool.and_false, PMF.bind_const]
+      true_or, ↓reduceIte, Option.map_none, Option.getD_none, reduceCtorEq, decide_false,
+      PMF.bind_const]
   exact ⟨by simp [Experiment.succProbability, hBind, Game.succProbability],
     by rw [Experiment.advantage, hFS false, hFS true, Game.advantage_self]⟩
 
@@ -3341,29 +3345,29 @@ theorem schnorrGroups_hybrid_ppt_nonvacuity :
             ((hybridSchnorrScheme ⟨n, d⟩).hybridFSCont (hybridSchnorrAdv ⟨n, d⟩)) X Y Z) n))) ∧
     IsPPTOn hybridSchnorrCtx.encPQChalIn encBool
       (fun x => (hybridSchnorrScheme x.param).hybridToPQKEM
-        (hybridSampleNonzeroExp schnorrGroups x.param.secParam x.param.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
         (hybridSchnorrAdv x.param).toHybridMitm
         ((hybridSchnorrScheme x.param).hybridFSIdealCont (hybridSchnorrAdv x.param)) x.val) ∧
     IsPPTOn hybridSchnorrCtx.encKeyIn encBool
       (fun x => (hybridSchnorrScheme x.param).hybridFSToMsExtractKDF
-        (hybridSampleNonzeroExp schnorrGroups x.param.secParam x.param.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
         (hybridSchnorrAdv x.param) x.val) ∧
     IsPPTOn (encHandshakeParam schnorrGroups) (encProd encByteList encByteList)
       (fun q => (hybridSchnorrScheme q).hybridToCVCRHF
-        (hybridSampleNonzeroExp schnorrGroups q.secParam q.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
         (hybridSchnorrAdv q).toHybridMitm) ∧
     IsPPTOn (encHandshakeParam schnorrGroups) (encProd encByteList encByteList)
       (fun q => (hybridSchnorrScheme q).hybridToBindCRHF
-        (hybridSampleNonzeroExp schnorrGroups q.secParam q.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
         (hybridSchnorrAdv q).toHybridMitm) ∧
     IsPPTOn hybridSchnorrCtx.encKeyIn encBool
       (fun x => (hybridSchnorrScheme x.param).hybridBindToFkKDF
-        (hybridSampleNonzeroExp schnorrGroups x.param.secParam x.param.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
         (hybridSchnorrAdv x.param).toHybridMitm x.val) ∧
     IsPPTOn (encHandshakeParam schnorrGroups) encBits
       (fun q => encProd (hybridSchnorrCtx.encD q) (hybridSchnorrCtx.encMS q) <$>
         (hybridSchnorrScheme q).hybridBindToMACChoose
-          (hybridSampleNonzeroExp schnorrGroups q.secParam q.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
           (hybridSchnorrAdv q).toHybridMitm) ∧
     IsPPTOn hybridSchnorrCtx.encMACGuessIn encBits
       (fun x => encProd (hybridSchnorrCtx.encD x.param) (hybridSchnorrCtx.encK x.param) <$>
@@ -3400,41 +3404,41 @@ theorem schnorrGroups_hybrid_oracle_nonvacuity (p : SchnorrParam) :
     IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
       (cG q).toWord (fun _ => q.secParam) (fun _ => decK q)
         ((hybridSchnorrScheme q).hybridToDualPRFLeft
-          (hybridSampleNonzeroExp schnorrGroups q.secParam q.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
           (hybridSchnorrAdv q).toHybridMitm
           ((hybridSchnorrScheme q).hybridFSCont (hybridSchnorrAdv q)))) ∧
     IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
       (cK q).toWord (fun _ => q.secParam) (fun _ => decK q)
         ((hybridSchnorrScheme q).hybridToDualPRFRight
-          (hybridSampleNonzeroExp schnorrGroups q.secParam q.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
           (hybridSchnorrAdv q).toHybridMitm
           ((hybridSchnorrScheme q).hybridFSCont (hybridSchnorrAdv q)))) ∧
     IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
       (cE q).toWord (fun _ => q.secParam) (fun _ => decK q)
         ((hybridSchnorrScheme q).hybridToHsExpandPRF
-          (hybridSampleNonzeroExp schnorrGroups q.secParam q.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
           (hybridSchnorrAdv q).toHybridMitm
           ((hybridSchnorrScheme q).hybridFSCont (hybridSchnorrAdv q)))) ∧
     IsOraclePPTOn (encHandshakeParam schnorrGroups) encBool (fun q =>
       (cE q).toWord (fun _ => q.secParam) (fun _ => decK q)
         ((hybridSchnorrScheme q).hybridFSToApExpandPRF
-          (hybridSampleNonzeroExp schnorrGroups q.secParam q.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp q.secParam q.groupParameters)
           (hybridSchnorrAdv q))) ∧
     IsOraclePPTOn hybridSchnorrCtx.encPKIn encBits (fun x =>
       encProd encByteList (hybridSchnorrCtx.encSig x.param) <$>
         (cS x.param).toWord (fun _ => 1) (fun _ w => w.headD false)
           ((hybridSchnorrScheme x.param).hybridToSigForger
-            (hybridSampleNonzeroExp schnorrGroups x.param.secParam x.param.groupParameters)
+            (schnorrGroups.familySampleNonzeroExp x.param.secParam x.param.groupParameters)
             (hybridSchnorrAdv x.param).toHybridMitm x.val)) ∧
     (∀ oracle : schnorrGroups.Carrier p.groupParameters → ProbComp (BitString p.secParam),
       ProbComp.eval (((cG p).toWord (fun _ => p.secParam) (fun _ => decK p)
         ((hybridSchnorrScheme p).hybridToDualPRFLeft
-          (hybridSampleNonzeroExp schnorrGroups p.secParam p.groupParameters)
+          (schnorrGroups.familySampleNonzeroExp p.secParam p.groupParameters)
           (hybridSchnorrAdv p).toHybridMitm
           ((hybridSchnorrScheme p).hybridFSCont (hybridSchnorrAdv p)))).run
         ((cG p).functionOracle oracle)) =
       ProbComp.eval (((hybridSchnorrScheme p).hybridToDualPRFLeft
-        (hybridSampleNonzeroExp schnorrGroups p.secParam p.groupParameters)
+        (schnorrGroups.familySampleNonzeroExp p.secParam p.groupParameters)
         (hybridSchnorrAdv p).toHybridMitm
         ((hybridSchnorrScheme p).hybridFSCont (hybridSchnorrAdv p))).run oracle)) := by
   intro cG cK cE cS decK

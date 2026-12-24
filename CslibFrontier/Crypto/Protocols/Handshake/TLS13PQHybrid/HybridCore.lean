@@ -34,18 +34,14 @@ transcript-binding reductions live in
   `HybridFullTranscript`, `HybridWireFormat`, `TLS13HybridScheme`: hybrid 1-RTT handshake records,
   framing, and protocol operations.
 * `TLS13HybridScheme.HonestRunOutcome`, `TLS13HybridScheme.honestRun`,
-  `TLS13HybridScheme.honestRunDisagreeExperiment`: honest 1-RTT execution over nonzero ephemeral
+  `TLS13HybridScheme.honestRunDisagreeExperiment`: honest 1-RTT execution over ephemeral unit
   scalars `(ZMod q)ˣ` and disagreement experiment.
 
 ## Main results
 
 * `HybridWireFormat.encodeCVTranscript_injective`,
   `HybridWireFormat.encodeFinTranscript_injective`: injectivity of framed hybrid transcripts.
-* `TLS13HybridScheme.serverRespond_eq_none_of_tradShare_zero`,
-  `TLS13HybridScheme.serverRespond_eq_none_of_dh_zero`,
-  `TLS13HybridScheme.tradShare_ne_zero_of_mem_serverRespond`,
-  `TLS13HybridScheme.clientFinish_eq_none_of_tradShare_zero`,
-  `TLS13HybridScheme.clientFinish_eq_none_of_dh_zero`,
+* `TLS13HybridScheme.tradShare_ne_zero_of_mem_serverRespond`,
   `TLS13HybridScheme.tradShare_ne_zero_of_clientFinish_eq_some`,
   `TLS13HybridScheme.honestRun_tradShare_ne_zero`: RFC 8446 / RFC 7748 / RFC 9954 traditional DH
   share and shared-secret non-zero validation laws preventing classical-leg stripping.
@@ -59,6 +55,8 @@ transcript-binding reductions live in
 
 ## References
 
+* [A. Langley, M. Hamburg and S. Turner, *Elliptic Curves for Security*, RFC 7748,
+  January 2016][LangleyHamburgTurner2016], Section 6.1.
 * [NIST, *Module-Lattice-Based Key-Encapsulation Mechanism Standard*][NISTFIPS203], Section 6.
 * Background standards (primary-source section locators not verified in this file):
   RFC 8446 / RFC 9846 (`tls13bis`), RFC 9954 (`draft-ietf-tls-hybrid-design`), and RFC 10024
@@ -409,13 +407,6 @@ theorem tradShare_ne_zero_of_mem_serverRespond [DecidableEq G] {sk : SK} {rS : R
     obtain ⟨rfl, _, _⟩ := Option.some.inj hEq
     exact ⟨h1, h2, h3⟩
 
-/-- `clientFinish` deterministically rejects any server flight with zero traditional DH share. -/
-theorem clientFinish_eq_none_of_tradShare_zero [DecidableEq G] [DecidableEq K] (pk : PK)
-    (pqSK : PQSK) (x : ZMod q) (ch : HybridClientHello PQPK G R)
-    (flight : HybridServerFlight PQCT G R Aux Sig K) (hzero : flight.sh.tradShare = 0) :
-    S.clientFinish pk pqSK x ch flight = none := by
-  simp only [clientFinish, hzero, true_or, ↓reduceIte]
-
 /-- `clientFinish` deterministically rejects any server flight whose classical DH shared secret
 `x • flight.sh.tradShare` collapses to `0` (e.g., low-order peer share or `x = 0`). -/
 theorem clientFinish_eq_none_of_dh_zero [DecidableEq G] [DecidableEq K] (pk : PK) (pqSK : PQSK)
@@ -448,9 +439,8 @@ structure HonestRunOutcome (PQPK PQCT G R Aux Sig K : Type) where
   /-- Client acceptance output (`none` on validation or verification failure). -/
   clientOutput : Option (HybridFullTranscript PQPK PQCT G R Aux Sig K × TLS13KeySchedule K)
 
-/-- Complete honest 1-RTT PQ/T hybrid execution of `S`, drawing ephemeral classical DH exponents
-uniformly from the unit group `(ZMod q)ˣ` (excluding `0`, matching `{1, ..., q - 1}` for prime
-`q`). -/
+/-- Complete honest 1-RTT PQ/T hybrid execution of `S`, drawing ephemeral classical DH unit
+scalars uniformly from `(ZMod q)ˣ` (all nonzero residues `{1, ..., q - 1}` when `q` is prime). -/
 @[expose] noncomputable def honestRun [NeZero q] [DecidableEq G] [Fintype R] [Nonempty R]
     [DecidableEq K] : ProbComp (HonestRunOutcome PQPK PQCT G R Aux Sig K) := do
   let (pk, sk) ← S.sigKeyGen
