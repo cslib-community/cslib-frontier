@@ -62,9 +62,10 @@ choose actions `xᵢ ∈ Xᵢ`:
   `BayesianMechanism.exists_truthful_of_implementsInBayesNash`,
   `BayesianMechanism.revelation_integral_payment_eq`; see
   `BayesianMechanism.exists_truthful_hasIntegrableInterimPayment` for all-types interim-payment
-  slice integrability), derived from the general measure-theoretic integral-preservation steps
-  (`BayesianMechanism.revelation_interimTruthful` and
-  `BayesianMechanism.revelation_interimPayment_eq`; valuation-domain simulation uses
+  slice integrability), where `BayesianMechanism.revelation_interimTruthful` transfers the interim
+  optimality inequalities while the measure-theoretic interim integral equalities are
+  `BayesianMechanism.revelation_interimUtility_eq` and
+  `BayesianMechanism.revelation_interimPayment_eq` (valuation-domain simulation uses
   `IndirectMechanism.revelation_interimTruthfulOn` and `IndirectMechanism.revelation_isBICOn`).
 
 ## Main definitions
@@ -111,12 +112,15 @@ choose actions `xᵢ ∈ Xᵢ`:
   interim inequalities without requiring probability priors ([Nisan2007], §9.6.1).
 * `SingleParameter.Mechanism.interimOptimal_iff_toBayesianGame`: bridge between
   `SingleParameter.Mechanism.InterimOptimal` and `BayesianGame.InterimOptimalOn`.
-* `BayesianMechanism.revelation_interimTruthful`, `BayesianMechanism.revelation_interimPayment_eq`,
+* `BayesianMechanism.revelation_interimUtility_eq`,
+  `BayesianMechanism.revelation_interimPayment_eq`: direct simulation preserves interim utility
+  and payment integrals.
+* `BayesianMechanism.revelation_interimTruthful`,
   `BayesianMechanism.revelation_hasIntegrableUtility`,
   `BayesianMechanism.revelation_hasIntegrableInterimPayment_iff`,
   `IndirectMechanism.revelation_hasIntegrableUtilityOn`,
   `IndirectMechanism.revelation_interimTruthfulOn`: direct simulation preserves integrability
-  and the interim reporting inequalities.
+  and transfers the interim optimality inequalities.
 * `IndirectMechanism.revelation_isBICOn`: direct simulation transfers `IsBayesNashOn` to `IsBICOn`.
 * `BayesianMechanism.interimUtility_eq_sub_interimPayment`,
   `BayesianMechanism.integral_payment_eq_integral_interimPayment`,
@@ -767,11 +771,12 @@ theorem revelation_integral_payment_eq {M : BayesianMechanism ι T X Ω}
         ∫ ti, M.interimPayment s i (s i ti) ∂M.prior i :=
   ⟨hp, rfl, M.integral_payment_eq_integral_interimPayment s i hp⟩
 
-/-- General measure-theoretic integral-preservation step for [Nisan2007], Proposition 9.44: for
-arbitrary prior measures (without assuming probability normalization or integrability), if `s`
-satisfies `InterimOptimal` in `M`, then `M.revelation s` satisfies `InterimTruthful`. For the
-guarded probability-prior formulation with integrable utility expectations, see
-`revelation_isTruthful` and `exists_truthful_of_implementsInBayesNash`. -/
+/-- Raw interim-optimality transfer step for [Nisan2007], Proposition 9.44: for arbitrary prior
+measures (without assuming probability normalization or integrability), if `s` satisfies
+`InterimOptimal` in `M`, then `M.revelation s` satisfies `InterimTruthful` (via the interim utility
+integral equality `revelation_interimUtility_eq`). For the guarded probability-prior formulation
+with integrable utility expectations, see `revelation_isTruthful` and
+`exists_truthful_of_implementsInBayesNash`. -/
 theorem revelation_interimTruthful {M : BayesianMechanism ι T X Ω} {s : ∀ i, T i → X i}
     (hs : M.toBayesianGame.InterimOptimal s) :
     (M.revelation s).InterimTruthful := fun i ti _ ti' => by
@@ -918,7 +923,7 @@ theorem revelation_hasIntegrableUtilityOn {ι Ω : Type*} {X : ι → Type*}
   simpa only [Mechanism.utility, revelation, toIncompleteInfoGame, Function.apply_update]
     using h
 
-/-- General measure-theoretic integral-preservation step for valuation-domain direct simulation: if
+/-- Raw interim-optimality transfer step for valuation-domain direct simulation: if
 `s : ∀ i, (Ω → ℝ) → X i` satisfies `InterimOptimalOn V` under priors `μ`, then the simulated direct
 mechanism `M.revelation s : Mechanism ι Ω` satisfies `InterimTruthfulOn μ V`. Pair with
 `[∀ i, IsProbabilityMeasure (μ i)]` and `revelation_hasIntegrableUtilityOn` for genuine

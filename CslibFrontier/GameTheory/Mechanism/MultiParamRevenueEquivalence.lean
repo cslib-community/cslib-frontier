@@ -56,23 +56,25 @@ This module completes the payment-uniqueness and revenue-equivalence results of 
 4. **Multi-parameter convex-domain Bayesian Revenue Equivalence** ([Nisan2007], §9.6.3,
    Theorem 9.46, pp. 235–237): at the measure-theoretic interim level (for arbitrary prior
    measures without requiring `IsProbabilityMeasure`), any two direct `BayesianMechanism`s
-   satisfying `InterimTruthful` with integrable interim utilities and payments, shared priors,
-   valuations, and outcome rule, and a convex valuation space
+   satisfying `InterimTruthful` with integrable interim utilities and interim payment slices,
+   shared priors, valuations, and outcome rule, and a convex valuation space
    `Set.range (D₁.valuation i) ⊆ (Ω → ℝ)` have constant interim-payment difference across types
    (`BayesianMechanism.interimPayment_sub_eq_of_interimTruthful`). For two indirect
-   `BayesianMechanism`s sharing priors and valuations with `InterimOptimal` strategies realizing
-   the same social choice function (and integrable interim utilities and payments), matching
-   interim payment integrals at a single type `t₀ : T i` forces identical interim payment
-   integrals at every type `t : T i`
-   (`BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`), and under independent
-   probability priors with integrable ex-ante equilibrium payments yields identical ex-ante
-   expected player payments and total expected revenue
+   `BayesianMechanism`s sharing arbitrary prior measures (without requiring
+   `IsProbabilityMeasure`) and valuations, with `InterimOptimal` strategies realizing the same
+   social choice function, integrable interim utilities (`HasIntegrableUtility`), and integrable
+   interim payment slices (`HasIntegrableInterimPayment`), matching raw interim payment integrals
+   at a single type `t₀ : T i` forces identical raw interim payment integrals at every type
+   `t : T i` (`BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`). Adding independent
+   probability priors `[∀ i, IsProbabilityMeasure (M₁.prior i)]` and product-measure integrability
+   of equilibrium payments against `Measure.pi M₁.prior` and `Measure.pi M₂.prior` yields identical
+   ex-ante expected player payments and total expected revenue
    (`BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`,
    `BayesianMechanism.integral_sum_payment_eq_of_implementsInBayesNash`). By reducing along convex
-   segments to `SingleParameter.IsTruthfulOn.payment_eq`, this proves Theorem 9.46 without Nisan's
-   auxiliary continuous-differentiability assumption (Assumption 2, p. 237) and without assuming `Ω`
-   is finite. Applying this to the public project yields the Bayesian public-project budget-deficit
-   corollary (`BayesianMechanism.publicProject_interimPayment_le_vcg`,
+   segments to `SingleParameter.IsTruthfulOn.payment_eq`, this proves Theorem 9.46 (pp. 236–237)
+   without Nisan's auxiliary continuous-differentiability assumption (Assumption 2, p. 237) and
+   without assuming `Ω` is finite. Applying this to the public project yields the Bayesian
+   public-project budget-deficit corollary (`BayesianMechanism.publicProject_interimPayment_le_vcg`,
    `BayesianMechanism.publicProject_expected_revenue_le_vcg`, [Nisan2007], §9.6.3, p. 237).
 
 No running-time or computability claim is made in this module.
@@ -105,10 +107,15 @@ No running-time or computability claim is made in this module.
 * `BayesianMechanism.interimPayment_sub_eq_of_interimTruthful`: measure-theoretic interim form of
   direct multi-parameter revenue equivalence on convex valuation domains (arbitrary prior measures
   under `InterimTruthful` and integrable interim utilities/payments).
-* `BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`,
-  `BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`,
+* `BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`: raw interim payment integral
+  equality for two indirect mechanisms with `InterimOptimal` strategies, integrable interim
+  utilities and payment slices, and a convex valuation space (arbitrary prior measures; genuine
+  interim expectations under `IsProbabilityMeasure`).
+* `BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`,
   `BayesianMechanism.integral_sum_payment_eq_of_implementsInBayesNash`: **Theorem 9.46 (Multi-
-  parameter Revenue Equivalence Principle)** ([Nisan2007], §9.6.3, pp. 235–237).
+  parameter Revenue Equivalence Principle)** ([Nisan2007], §9.6.3, pp. 236–237), under independent
+  probability priors `[∀ i, IsProbabilityMeasure (M₁.prior i)]`, integrable interim utilities and
+  payment slices, and product-measure integrable equilibrium payments.
 * `BayesianMechanism.publicProject_interimPayment_le_vcg`,
   `BayesianMechanism.publicProject_expected_revenue_le_vcg`: Bayesian public project budget deficit
   ([Nisan2007], §9.6.3, p. 237).
@@ -817,12 +824,14 @@ private theorem interimPayment_sub_eq_of_implementsInBayesNash
       (by simpa only [revelation_valuation] using hconv) t₀ t
 
 /-- **Theorem 9.46 (Multi-parameter Revenue Equivalence Principle — interim payment form)**
-([Nisan2007], §9.6.3, pp. 235–237): for any two indirect Bayesian mechanisms `M₁, M₂` sharing
-priors and valuations that implement the same social choice function in Bayes–Nash equilibrium
-(with integrable interim utilities and interim payments), if player `i`'s valuation space
-`Set.range (M₁.valuation i)` is convex and the two mechanisms agree on player `i`'s interim
-expected payment at some reference type `t₀ : T i`, then they have identical interim expected
-payments for player `i` at every type `t : T i`. -/
+([Nisan2007], §9.6.3, pp. 236–237): for any two indirect Bayesian mechanisms `M₁, M₂` sharing
+arbitrary prior measures (without assuming `IsProbabilityMeasure`) and valuations, with
+`InterimOptimal` strategies `s₁, s₂` realizing the same social choice function, integrable interim
+utilities (`HasIntegrableUtility`), and integrable interim payment slices
+(`HasIntegrableInterimPayment`), if player `i`'s valuation space `Set.range (M₁.valuation i)` is
+convex and the two mechanisms agree on player `i`'s raw interim payment integral at some reference
+type `t₀ : T i`, then they have identical raw interim payment integrals for player `i` at every
+type `t : T i` (and hence identical interim expected payments under probability priors). -/
 theorem interimPayment_eq_of_implementsInBayesNash
     {M₁ : BayesianMechanism ι T X₁ Ω} {M₂ : BayesianMechanism ι T X₂ Ω}
     {s₁ : ∀ i, T i → X₁ i} {s₂ : ∀ i, T i → X₂ i}
@@ -842,9 +851,12 @@ theorem interimPayment_eq_of_implementsInBayesNash
     hintU₂ hintP₂ hs₂ hconv t₀ t]
 
 /-- **Theorem 9.46 (Multi-parameter Revenue Equivalence Principle — ex-ante player payment)**
-([Nisan2007], §9.6.3, p. 236): under independent probability priors and integrable ex-ante
-equilibrium payments, matching interim expected payment at one type `t₀ : T i` on a convex
-valuation space forces identical ex-ante expected payment from player `i`. -/
+([Nisan2007], §9.6.3, pp. 236–237): under independent probability priors
+`[∀ i, IsProbabilityMeasure (M₁.prior i)]`, `InterimOptimal` strategies realizing the same social
+choice function, integrable interim utilities and payment slices, and product-measure integrable
+equilibrium payments against `Measure.pi M₁.prior` and `Measure.pi M₂.prior`, matching interim
+expected payment at one type `t₀ : T i` on a convex valuation space forces identical ex-ante
+expected payment from player `i`. -/
 theorem integral_payment_eq_of_implementsInBayesNash
     {M₁ : BayesianMechanism ι T X₁ Ω} {M₂ : BayesianMechanism ι T X₂ Ω}
     [∀ i, IsProbabilityMeasure (M₁.prior i)]
@@ -871,8 +883,11 @@ theorem integral_payment_eq_of_implementsInBayesNash
       hintU₂ hintP₂ hs₂ hconv hmatch ti)
 
 /-- **Theorem 9.46 (Multi-parameter Revenue Equivalence Principle — total expected revenue)**
-([Nisan2007], §9.6.3, p. 236): if every player `i` has a convex valuation space and some reference
-type `t₀ : T i` with matching interim expected payments, then the two Bayesian–Nash implementations
+([Nisan2007], §9.6.3, pp. 236–237): under independent probability priors
+`[∀ i, IsProbabilityMeasure (M₁.prior i)]`, `InterimOptimal` strategies realizing the same social
+choice function, integrable interim utilities and payment slices, and product-measure integrable
+equilibrium payments for every player `i`, if every player has a convex valuation space and some
+reference type `t₀ : T i` with matching interim expected payments, then the two implementations
 generate the exact same expected total seller revenue. -/
 theorem integral_sum_payment_eq_of_implementsInBayesNash
     {M₁ : BayesianMechanism ι T X₁ Ω} {M₂ : BayesianMechanism ι T X₂ Ω}
