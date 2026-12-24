@@ -237,6 +237,13 @@ noncomputable def runPrivacyOdometer [Zero B] [Add B] [LE B]
     (k : ℕ) (x : D) : PMF (PrivacyOdometerState R B) :=
   runPrivacyOdometerFrom M cost cap k ⟨[], 0⟩ x
 
+theorem runPrivacyOdometer_def [Zero B] [Add B] [LE B]
+    (M : List (Option R) → D → PMF R) (cost : List (Option R) → B) (cap : B)
+    (k : ℕ) (x : D) :
+    runPrivacyOdometer M cost cap k x =
+      runPrivacyOdometerFrom M cost cap k ⟨[], 0⟩ x := by
+  rfl
+
 theorem runPrivacyOdometer_zero [Zero B] [Add B] [LE B]
     (M : List (Option R) → D → PMF R) (cost : List (Option R) → B) (cap : B) (x : D) :
     runPrivacyOdometer M cost cap 0 x = PMF.pure ⟨[], 0⟩ := by
@@ -466,9 +473,14 @@ section Privacy
 
 variable {D : Type u} {R : Type v}
 
-private theorem bind_eq_map_snd_bind_pair {X Y : Type*} (p : PMF X) (K : X → PMF Y) :
-    p.bind K = (p.bind fun x => (K x).bind fun y => PMF.pure (x, y)).map Prod.snd := by
-  simp only [PMF.map_bind, PMF.pure_map, PMF.bind_pure]
+private theorem bind_eq_map_snd_bind_pair {α : Type v} (M : D → PMF R) (K : R → D → PMF α) :
+    (fun x => (M x).bind fun y => K y x) =
+      fun x => (do
+        let y ← M x
+        let out ← K y x
+        return (y, out)).map Prod.snd :=
+  funext fun x => by
+    simp only [monad_bind_eq_bind, monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, PMF.bind_pure]
 
 /-- Shared backwards-induction engine for privacy of `runPrivacyOdometerFrom`: any property `P`
 indexed by the current spent budget that holds on constant mechanisms at `st.spent ≤ cap` and is
@@ -555,18 +567,8 @@ theorem differentiallyPrivate_runPrivacyOdometer
       differentiallyPrivate_pure_const st (sub_nonneg.mpr hspent.1) _)
     (fun st K _ (hfit : st.spent.1 + ε st.transcript ≤ εCap ∧ st.spent.2 + δ st.transcript ≤ δCap)
         hlen hK => by
-      have hpair := ((hM st.transcript hlen).bind_pair hK).map Prod.snd
-      have heq :
-          (fun x => (M st.transcript x).bind fun y => K y x) =
-            fun x => (do
-              let y ← M st.transcript x
-              let out ← K y x
-              return (y, out)).map Prod.snd :=
-        funext fun x => by
-          simpa only [monad_bind_eq_bind, monad_pure_eq_pure] using
-            bind_eq_map_snd_bind_pair (M st.transcript x) (fun y => K y x)
-      rw [heq]
-      convert hpair using 1
+      rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
+      convert ((hM st.transcript hlen).bind_pair hK).map Prod.snd using 1
       · simp only [Prod.fst_add]
         ring
       · exact (add_sub_add_ennreal hδCap hfit.2).symm)
@@ -604,18 +606,8 @@ theorem differentiallyPrivate_pure_runPrivacyOdometer
     (P := fun F sp => DifferentiallyPrivate Adj F (εCap - sp) 0)
     (fun st hspent => differentiallyPrivate_pure_const st (sub_nonneg.mpr hspent) 0)
     (fun st K _ _ hlen hK => by
-      have hpair := ((hM st.transcript hlen).bind_pair hK).map Prod.snd
-      have heq :
-          (fun x => (M st.transcript x).bind fun y => K y x) =
-            fun x => (do
-              let y ← M st.transcript x
-              let out ← K y x
-              return (y, out)).map Prod.snd :=
-        funext fun x => by
-          simpa only [monad_bind_eq_bind, monad_pure_eq_pure] using
-            bind_eq_map_snd_bind_pair (M st.transcript x) (fun y => K y x)
-      rw [heq]
-      convert hpair using 1
+      rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
+      convert ((hM st.transcript hlen).bind_pair hK).map Prod.snd using 1
       · ring
       · rw [add_zero])
     k ⟨[], 0⟩ hεCap (by simp only [List.length_nil, zero_add, le_rfl])
@@ -648,18 +640,8 @@ theorem renyiDifferentiallyPrivate_runPrivacyOdometer
     (fun st hspent => ⟨hα, sub_nonneg.mpr hspent, fun _ _ _ => by
       simp only [Probability.PMF.renyiDiv_self, zero_le]⟩)
     (fun st K _ hfit hlen hK => by
-      have hpair := ((hM st.transcript hlen).bind_pair (sub_nonneg.mpr hfit) hK).map Prod.snd
-      have heq :
-          (fun x => (M st.transcript x).bind fun y => K y x) =
-            fun x => (do
-              let y ← M st.transcript x
-              let out ← K y x
-              return (y, out)).map Prod.snd :=
-        funext fun x => by
-          simpa only [monad_bind_eq_bind, monad_pure_eq_pure] using
-            bind_eq_map_snd_bind_pair (M st.transcript x) (fun y => K y x)
-      rw [heq]
-      convert hpair using 1
+      rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
+      convert ((hM st.transcript hlen).bind_pair (sub_nonneg.mpr hfit) hK).map Prod.snd using 1
       ring)
     k ⟨[], 0⟩ hγCap (by simp only [List.length_nil, zero_add, le_rfl])
   change RenyiDifferentiallyPrivate Adj (runPrivacyOdometerFrom M γ γCap k ⟨[], 0⟩) α γCap
@@ -690,18 +672,8 @@ theorem zeroConcentratedDP_runPrivacyOdometer
     (P := fun F sp => ZeroConcentratedDP Adj F (ρCap - sp))
     (fun st hspent => (ZeroConcentratedDP.const (PMF.pure st)).mono (sub_nonneg.mpr hspent))
     (fun st K _ hfit hlen hK => by
-      have hpair := ((hM st.transcript hlen).bind_pair (sub_nonneg.mpr hfit) hK).map Prod.snd
-      have heq :
-          (fun x => (M st.transcript x).bind fun y => K y x) =
-            fun x => (do
-              let y ← M st.transcript x
-              let out ← K y x
-              return (y, out)).map Prod.snd :=
-        funext fun x => by
-          simpa only [monad_bind_eq_bind, monad_pure_eq_pure] using
-            bind_eq_map_snd_bind_pair (M st.transcript x) (fun y => K y x)
-      rw [heq]
-      convert hpair using 1
+      rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
+      convert ((hM st.transcript hlen).bind_pair (sub_nonneg.mpr hfit) hK).map Prod.snd using 1
       ring)
     k ⟨[], 0⟩ hρCap (by simp only [List.length_nil, zero_add, le_rfl])
   change ZeroConcentratedDP Adj (runPrivacyOdometerFrom M ρ ρCap k ⟨[], 0⟩) ρCap
@@ -868,55 +840,44 @@ private example :
     split_ifs
     · exact dp_rrOne
     · exact dp_rrHalf
-  · have h1 : (0 : ℝ) + ε [] ≤ 3 / 2 := by
-      simp only [ε]
-      norm_num
-    rw [runPrivacyOdometer, runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 2 ⟨[], 0⟩ true h1]
-    rw [PMF.support_bind, Set.mem_iUnion]
-    refine ⟨true, Set.mem_iUnion.mpr ⟨mem_support_rrHalf true true, ?_⟩⟩
-    have h2 : (0 : ℝ) + ε [] + ε [some true] ≤ 3 / 2 := by
-      simp only [ε]
-      norm_num
-    rw [runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 1 _ true h2]
-    rw [PMF.support_bind, Set.mem_iUnion]
-    have hsup2 : true ∈ (M [some true] true).support := by
-      simpa only [M, ↓reduceIte] using mem_support_rrOne true true
-    refine ⟨true, Set.mem_iUnion.mpr ⟨hsup2, ?_⟩⟩
-    have h3 : ¬ (0 : ℝ) + ε [] + ε [some true] + ε [some true, some true] ≤ 3 / 2 := by
-      simp only [ε]
-      norm_num
-    rw [runPrivacyOdometerFrom_succ_of_not_le M ε (3 / 2) 0 _ true h3]
+  · rw [runPrivacyOdometer_def, runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 2 ⟨[], 0⟩ true (by
+      dsimp only [ε]
+      norm_num), PMF.support_bind]
+    refine Set.mem_iUnion.mpr ⟨true, Set.mem_iUnion.mpr ⟨mem_support_rrHalf true true, ?_⟩⟩
+    rw [runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 1 _ true (by
+      dsimp only [ε]
+      norm_num), PMF.support_bind]
+    refine Set.mem_iUnion.mpr
+      ⟨true, Set.mem_iUnion.mpr
+        ⟨by simpa only [M, ↓reduceIte] using mem_support_rrOne true true, ?_⟩⟩
+    rw [runPrivacyOdometerFrom_succ_of_not_le M ε (3 / 2) 0 _ true (by
+      dsimp only [ε]
+      norm_num)]
     rw [runPrivacyOdometerFrom_zero, PMF.support_pure, Set.mem_singleton_iff]
     congr 1
-    simp only [ε]
+    dsimp only [ε]
     norm_num
-  · have h1 : (0 : ℝ) + ε [] ≤ 3 / 2 := by
-      simp only [ε]
-      norm_num
-    rw [runPrivacyOdometer, runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 2 ⟨[], 0⟩ true h1]
-    rw [PMF.support_bind, Set.mem_iUnion]
-    refine ⟨false, Set.mem_iUnion.mpr ⟨mem_support_rrHalf true false, ?_⟩⟩
-    have h2 : (0 : ℝ) + ε [] + ε [some false] ≤ 3 / 2 := by
-      simp only [ε]
-      norm_num
-    rw [runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 1 _ true h2]
-    rw [PMF.support_bind, Set.mem_iUnion]
-    have hsup2 : false ∈ (M [some false] true).support := by
-      have hne : ([some false] : List (Option Bool)) ≠ [some true] := by decide
-      simpa only [M, hne, ↓reduceIte] using mem_support_rrHalf true false
-    refine ⟨false, Set.mem_iUnion.mpr ⟨hsup2, ?_⟩⟩
-    have h3 : (0 : ℝ) + ε [] + ε [some false] + ε [some false, some false] ≤ 3 / 2 := by
-      simp only [ε]
-      norm_num
-    rw [runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 0 _ true h3]
-    rw [PMF.support_bind, Set.mem_iUnion]
-    have hsup3 : true ∈ (M [some false, some false] true).support := by
-      have hne : ([some false, some false] : List (Option Bool)) ≠ [some true] := by decide
-      simpa only [M, hne, ↓reduceIte] using mem_support_rrHalf true true
-    refine ⟨true, Set.mem_iUnion.mpr ⟨hsup3, ?_⟩⟩
+  · rw [runPrivacyOdometer_def, runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 2 ⟨[], 0⟩ true (by
+      dsimp only [ε]
+      norm_num), PMF.support_bind]
+    refine Set.mem_iUnion.mpr ⟨false, Set.mem_iUnion.mpr ⟨mem_support_rrHalf true false, ?_⟩⟩
+    rw [runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 1 _ true (by
+      dsimp only [ε]
+      norm_num), PMF.support_bind]
+    have hne1 : ([some false] : List (Option Bool)) ≠ [some true] := by decide
+    refine Set.mem_iUnion.mpr
+      ⟨false, Set.mem_iUnion.mpr
+        ⟨by simpa only [M, hne1, ↓reduceIte] using mem_support_rrHalf true false, ?_⟩⟩
+    rw [runPrivacyOdometerFrom_succ_of_le M ε (3 / 2) 0 _ true (by
+      dsimp only [ε]
+      norm_num), PMF.support_bind]
+    have hne2 : ([some false, some false] : List (Option Bool)) ≠ [some true] := by decide
+    refine Set.mem_iUnion.mpr
+      ⟨true, Set.mem_iUnion.mpr
+        ⟨by simpa only [M, hne2, ↓reduceIte] using mem_support_rrHalf true true, ?_⟩⟩
     rw [runPrivacyOdometerFrom_zero, PMF.support_pure, Set.mem_singleton_iff]
     congr 1
-    simp only [ε]
+    dsimp only [ε]
     norm_num
 
 /-- Reject-then-accept witness: Round 1 asks for `ε = 2` (exceeding cap `1`, so it is skipped with
@@ -938,7 +899,7 @@ private example :
     have h1 : ¬ (0 : ℝ) + ε [] ≤ 1 := by
       simp only [ε]
       norm_num
-    rw [runPrivacyOdometer, runPrivacyOdometerFrom_succ_of_not_le M ε 1 1 ⟨[], 0⟩ true h1]
+    rw [runPrivacyOdometer_def, runPrivacyOdometerFrom_succ_of_not_le M ε 1 1 ⟨[], 0⟩ true h1]
     have h2 : (0 : ℝ) + ε [none] ≤ 1 := by
       simp only [ε]
       norm_num
@@ -976,7 +937,7 @@ private example :
       refine ⟨by norm_num [ε], ?_⟩
       simp only [zero_add, δ]
       exact ENNReal.ofReal_le_ofReal (by norm_num)
-    rw [runPrivacyOdometer, runPrivacyOdometerFrom_succ_of_le M (fun tr => (ε tr, δ tr))
+    rw [runPrivacyOdometer_def, runPrivacyOdometerFrom_succ_of_le M (fun tr => (ε tr, δ tr))
       (1, ENNReal.ofReal (1 / 4)) 1 ⟨[], 0⟩ true h1]
     rw [PMF.support_bind, Set.mem_iUnion]
     refine ⟨true, Set.mem_iUnion.mpr ⟨mem_support_rrHalf true true, ?_⟩⟩
@@ -1038,7 +999,7 @@ private example :
   have h02 : ¬ (0 : ℝ) + ρ [none] ≤ 0 := by
     simp only [ρ, ε]
     norm_num
-  rw [runPrivacyFilter_def, runPrivacyOdometer]
+  rw [runPrivacyFilter_def, runPrivacyOdometer_def]
   rw [runPrivacyOdometerFrom_succ_of_not_le M ρ 0 1 ⟨[], 0⟩ true h01]
   rw [runPrivacyOdometerFrom_succ_of_not_le M ρ 0 0 _ true h02]
   rw [runPrivacyOdometerFrom_zero, PMF.pure_map]
