@@ -112,11 +112,18 @@ end Body
 At legal states and stacks below `V`, the edge procedure `E` makes the step (kind `0`), the
 predecessor (kind `1`) and the index (kind `3`) of the tour, the stop test `St` on `[m]` returns
 `stop z`, and at a state that it accepts the action `A` on `[a₁, a₂]` changes the data to
-`act θ z` and returns `bit θ z`, all within the budget `n`. -/
+`act θ z` and returns `bit θ z`, all within the budget `n`.
+
+The legal states need only be closed under the steps that the visit takes, from states that the
+stop test rejects, and there the predecessor with the index must undo the step. So they may be a
+region of the tour that ends at the stop states: what lies past a stop, where the budget `n` may
+not suffice, need not be legal. -/
 structure VisitHyp (S : Spec) (P : WithCalls) (w : List Bool) (W G : ℕ) (t : Tour σ κ)
     (L : σ × κ → Prop) (R : ℕ → Θ → List ℕ → σ × κ → Prop) (E St A vis b V n m a₁ a₂ : ℕ)
     (stop : σ × κ → Bool) (act : Θ → σ × κ → Θ) (bit : Θ → σ × κ → ℕ) : Prop where
-  sound : t.Sound L
+  step_legal {x y : σ × κ} : L x → stop x = false → t.step x = some y → L y
+  pre_eq {x y : σ × κ} : L x → stop x = false → t.step x = some y →
+    t.idx x.2 < t.nc y.2 ∧ t.pre y (t.idx x.2) = some x
   idx_lt {z : σ × κ} : L z → t.idx z.2 + 1 < b
   vis_eq {s : ℕ} {θ : Θ} {g : List ℕ} {z : σ × κ} : R s θ g z → g.getD vis 0 = s
   write {s : ℕ} {θ : Θ} {g : List ℕ} {z : σ × κ} (s' : ℕ) : R s θ g z →
@@ -172,17 +179,30 @@ private theorem stepN_succ_some {z y : σ × κ} {k : ℕ} (h : t.stepN (k + 1) 
     ∃ x, t.stepN k z = some x ∧ t.step x = some y := by
   simpa only [Tour.stepN, Option.bind_eq_some_iff] using h
 
-private theorem stkN_lt {L : σ × κ → Prop} (hs : t.Sound L) {b s₀ : ℕ} {z y : σ × κ} {k : ℕ}
-    (hz : L z) (hidx : ∀ {x}, L x → t.idx x.2 + 1 < b) (h : t.stepN k z = some y) :
-    stkN t b s₀ z k < (s₀ + 1) * b ^ k := by
+private theorem stkN_lt {b s₀ : ℕ} {z y : σ × κ} {k : ℕ}
+    (hidx : ∀ i < k, ∀ x, t.stepN i z = some x → t.idx x.2 + 1 < b)
+    (h : t.stepN k z = some y) : stkN t b s₀ z k < (s₀ + 1) * b ^ k := by
   induction k generalizing y with
   | zero => simp [stkN]
   | succ k ih =>
     obtain ⟨x, hx, -⟩ := stepN_succ_some h
-    have h₁ := ih hx
-    have h₂ : digitN t z k < b := by rw [digitN_eq hx]; exact hidx (hs.legal_stepN hz hx)
+    have h₁ := ih (fun i hi => hidx i (by omega)) hx
+    have h₂ : digitN t z k < b := by rw [digitN_eq hx]; exact hidx k (by omega) x hx
     simp only [stkN, pow_succ, ← Nat.mul_assoc]
     nlinarith
+
+/-- No state of the first `k` of the run from `z` is accepted by the stop test. -/
+private def NoStop (t : Tour σ κ) (stop : σ × κ → Bool) (z : σ × κ) (k : ℕ) : Prop :=
+  ∀ j < k, ∀ y, t.stepN j z = some y → stop y = false
+
+private theorem NoStop.mono {stop : σ × κ → Bool} {z : σ × κ} {k k' : ℕ}
+    (h : NoStop t stop z k) (hk : k' ≤ k) : NoStop t stop z k' :=
+  fun j hj => h j (by omega)
+
+/-- The stacks of the run from `z` before its first accepted state stay below `V`. -/
+private def StkBelow (t : Tour σ κ) (stop : σ × κ → Bool) (b s : ℕ) (z : σ × κ) (V : ℕ) :
+    Prop :=
+  ∀ j y, t.stepN j z = some y → NoStop t stop z j → stkN t b s z j < V
 
 /-! ### The stack operations -/
 
@@ -305,13 +325,14 @@ private def FwdInv (sL m a₁ a₂ b s : ℕ) (θ : Θ) (z₀ : σ × κ) (x : L
     R (stkN t b s z₀ k) θ x.1 y ∧ Loc sL m a₁ a₂ x.2 ∧ x.2.getD 3 0 = (stop y).toNat ∧
     (x.2.getD 5 0 = 1 ∨ x.2.getD 5 0 = 0 ∧ t.step y = none ∧ stop y = false)
 
-variable (t : Tour σ κ) (R) in
+variable (t : Tour σ κ) (R stop) in
 /-- The invariant of the backward loop: the global registers hold the state after `k` steps of
-the run from `z₀` with the stack of the `k` digits and the data `θ`, register `4` holds the top
-digit and register `6` the result `res`. -/
+the run from `z₀`, none of them accepted by the stop test, with the stack of the `k` digits and
+the data `θ`, register `4` holds the top digit and register `6` the result `res`. -/
 private def BackInv (sL m a₁ a₂ b s : ℕ) (θ : Θ) (z₀ : σ × κ) (res : ℕ) (x : List ℕ × List ℕ) :
     Prop :=
-  ∃ k y, t.stepN k z₀ = some y ∧ R (stkN t b s z₀ k) θ x.1 y ∧ Loc sL m a₁ a₂ x.2 ∧
+  ∃ k y, t.stepN k z₀ = some y ∧ NoStop t stop z₀ k ∧ R (stkN t b s z₀ k) θ x.1 y ∧
+    Loc sL m a₁ a₂ x.2 ∧
     x.2.getD 4 0 = stkN t b s z₀ k % b ∧ x.2.getD 6 0 = res
 
 variable {t : Tour σ κ} (h : VisitHyp S P w W G t L R E St A vis b V n m a₁ a₂ stop act bit)
@@ -319,21 +340,39 @@ variable {t : Tour σ κ} (h : VisitHyp S P w W G t L R E St A vis b V n m a₁ 
   (hn : 8 * (2 * sL + 1) + 1 + n ≤ nv)
 include h hW hsV hVs hb hn
 
+omit hW hsV hVs hb hn in
+/-- The states of the run before the first accepted one are legal. -/
+private theorem legal_run {z₀ y : σ × κ} {k : ℕ} (hz₀ : L z₀) (hk : t.stepN k z₀ = some y)
+    (hno : NoStop t stop z₀ k) : L y := by
+  induction k generalizing y with
+  | zero =>
+    cases hk
+    exact hz₀
+  | succ k ih =>
+    obtain ⟨x, hx, hst⟩ := stepN_succ_some hk
+    exact h.step_legal (ih hx (hno.mono (by omega))) (hno k (by omega) x hx) hst
+
 /-- After a step from `y` to `y'`: push the index of `y` plus one and test `y'`. -/
 private theorem fwd_push {s : ℕ} {θ : Θ} {z₀ y y' : σ × κ} {k : ℕ} {g r : List ℕ}
     (hz₀ : L z₀) (hk : t.stepN k z₀ = some y) (hst : t.step y = some y')
     (hno : ∀ j < k, ∀ y', t.stepN j z₀ = some y' → stop y' = false) (hy : stop y = false)
     (hR : R (stkN t b s z₀ k) θ g y') (hr : Loc sL m a₁ a₂ r) (h4 : r.getD 4 0 = t.idx y.2)
-    (h5 : r.getD 5 0 = 1) (hlt : ∀ {j y'}, t.stepN j z₀ = some y' → stkN t b s z₀ j < V) :
+    (h5 : r.getD 5 0 = 1) (hlt : StkBelow t stop b s z₀ V) :
     P.Triple w W G nv (· = (g, r))
       (.seq (visPush vis b (.add (.reg 4) (.const 1))) (.call 3 St [.reg 0])) fun x =>
       FwdInv (t := t) (R := R) (stop := stop) sL m a₁ a₂ b s θ z₀ x ∧
         2 * (V - x.1.getD vis 0) + x.2.getD 5 0 < 2 * (V - stkN t b s z₀ k) + 1 := by
   have hW8 : 8 * (2 * sL + 1) ≤ W := le_trans (by omega) hW
-  have hyL : L y := h.sound.legal_stepN hz₀ hk
-  have hy' : L y' := h.sound.step_legal hyL hst
+  have hyL : L y := legal_run h hz₀ hk hno
+  have hy' : L y' := h.step_legal hyL hy hst
   have hk' : t.stepN (k + 1) z₀ = some y' := by simp [Tour.stepN, hk, hst]
-  have hs' := hlt hk'
+  have hno' : NoStop t stop z₀ (k + 1) := fun j hj y'' hj' => by
+    rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
+    · exact hno j hj y'' hj'
+    · rw [hk] at hj'
+      cases hj'
+      exact hy
+  have hs' := hlt _ _ hk' hno'
   have hstk : stkN t b s z₀ (k + 1) = stkN t b s z₀ k * b + (t.idx y.2 + 1) := by
     simp [stkN, digitN_eq hk]
   have hR₃ := h.write (stkN t b s z₀ (k + 1)) hR
@@ -342,8 +381,9 @@ private theorem fwd_push {s : ℕ} {θ : Θ} {z₀ y y' : σ × κ} {k : ℕ} {g
     rw [hstk, h.vis_eq hR]
     simp [h4]
   have hpush := visPush_triple (P := P) (w := w) (n := nv) (vis := vis) (b := b) hW hsV hr
-    (h.fits hR hy' (hlt hk)) (e := .add (.reg 4) (.const 1)) (by simp [getD_write_ne])
-    (by rw [h.vis_eq hR]; exact (hlt hk).trans_le hVs) (by rw [hval]; exact h.fits hR₃ hy' hs')
+    (h.fits hR hy' (hlt _ _ hk hno)) (e := .add (.reg 4) (.const 1)) (by simp [getD_write_ne])
+    (by rw [h.vis_eq hR]; exact (hlt _ _ hk hno).trans_le hVs)
+    (by rw [hval]; exact h.fits hR₃ hy' hs')
   rw [hval] at hpush
   refine Triple.seq hpush ?_
   refine callEndL hW8 hn (by simp [hr.2.2.1]) (h.stop_call hR₃ hy' hs') (h.fits hR₃ hy' hs')
@@ -351,13 +391,8 @@ private theorem fwd_push {s : ℕ} {θ : Θ} {z₀ y y' : σ × κ} {k : ℕ} {g
   subst hg₄ hv₄
   have hbit := (Bool.toNat_le (stop y')).trans_lt (show 1 < 2 ^ sL by
     have := h.idx_lt hyL; have := hr.1.2; omega)
-  refine ⟨h.fits hR₃ hy' hs', hbit, fun _ => ⟨⟨k + 1, y', hk', fun j hj y'' hj' => ?_, hR₃,
+  refine ⟨h.fits hR₃ hy' hs', hbit, fun _ => ⟨⟨k + 1, y', hk', hno', hR₃,
     hr.write (i := 3) le_rfl (by omega) hbit, getD_write_self .., .inl ?_⟩, ?_⟩⟩
-  · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hj | rfl
-    · exact hno j hj y'' hj'
-    · rw [hk] at hj'
-      cases hj'
-      exact hy
   · rw [getD_write_ne (by omega), h5]
   · dsimp only
     rw [getD_write_self, getD_write_ne (by omega), h5]
@@ -372,13 +407,13 @@ private theorem fwd_iter {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k : ℕ} {g r 
     (hz₀ : L z₀) (hk : t.stepN k z₀ = some y)
     (hno : ∀ j < k, ∀ y', t.stepN j z₀ = some y' → stop y' = false)
     (hR : R (stkN t b s z₀ k) θ g y) (hr : Loc sL m a₁ a₂ r) (hr3 : r.getD 3 0 = 0)
-    (hy : stop y = false) (hlt : ∀ {j y'}, t.stepN j z₀ = some y' → stkN t b s z₀ j < V) :
+    (hy : stop y = false) (hlt : StkBelow t stop b s z₀ V) :
     P.Triple w W G nv (· = (g, r)) (visForward E St vis b) fun x =>
       FwdInv (t := t) (R := R) (stop := stop) sL m a₁ a₂ b s θ z₀ x ∧
         2 * (V - x.1.getD vis 0) + x.2.getD 5 0 < 2 * (V - g.getD vis 0) + 1 := by
   have hW8 : 8 * (2 * sL + 1) ≤ W := le_trans (by omega) hW
-  have hyL : L y := h.sound.legal_stepN hz₀ hk
-  have hsk := hlt hk
+  have hyL : L y := legal_run h hz₀ hk hno
+  have hsk := hlt _ _ hk hno
   have hg := h.fits hR hyL hsk
   have hidx := h.idx_lt hyL
   refine callL hW8 hn rfl (h.idx hR hyL hsk) hg hr.1 (by omega) fun g₁ v₁ ⟨hg₁, hv₁⟩ => ?_
@@ -400,7 +435,7 @@ private theorem fwd_iter {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k : ℕ} {g r 
     · dsimp only; rw [getD_write_self]; omega
   · rw [hst] at hp
     obtain ⟨hR₂, rfl⟩ := hp
-    refine ⟨h.fits hR₂ (h.sound.step_legal hyL hst) hsk, by omega, fun hs₂ => ?_⟩
+    refine ⟨h.fits hR₂ (h.step_legal hyL hy hst) hsk, by omega, fun hs₂ => ?_⟩
     refine Triple.ite_of_lt (by simp [getD_write_self]) ((fwd_push h hW hsV hVs hb hn hz₀ hk hst
       hno hy hR₂ (hr₁.write (i := 5) (by omega) (by omega) (show 1 < 2 ^ sL by omega))
       (by rw [getD_write_ne (by omega), getD_write_self]) (getD_write_self ..) hlt).conseq
@@ -408,7 +443,7 @@ private theorem fwd_iter {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k : ℕ} {g r 
 
 /-- The forward loop ends at a state that the stop test accepts or that has no step. -/
 private theorem fwd_loop {s : ℕ} {θ : Θ} {z₀ : σ × κ} (hz₀ : L z₀)
-    (hlt : ∀ {j y'}, t.stepN j z₀ = some y' → stkN t b s z₀ j < V) :
+    (hlt : StkBelow t stop b s z₀ V) :
     P.Triple w W G nv (FwdInv (t := t) (R := R) (stop := stop) sL m a₁ a₂ b s θ z₀)
       (.loop (.reg 3) (.reg 5) (visForward E St vis b)) fun x =>
         FwdInv (t := t) (R := R) (stop := stop) sL m a₁ a₂ b s θ z₀ x ∧
@@ -416,8 +451,8 @@ private theorem fwd_loop {s : ℕ} {θ : Θ} {z₀ : σ × κ} (hz₀ : L z₀)
   have hW8 : 8 * (2 * sL + 1) ≤ W := le_trans (by omega) hW
   refine (Triple.loop (fun x => 2 * (V - x.1.getD vis 0) + x.2.getD 5 0) ?_ fun c => ?_).conseq
     (fun _ h => h) fun x hx => ⟨hx.1, by simpa using hx.2⟩
-  · rintro ⟨g, r⟩ ⟨k, y, hk, -, hR, hr, -⟩ -
-    exact fits_of_small hW8 (h.fits hR (h.sound.legal_stepN hz₀ hk) (hlt hk)) hr.1
+  · rintro ⟨g, r⟩ ⟨k, y, hk, hno, hR, hr, -⟩ -
+    exact fits_of_small hW8 (h.fits hR (legal_run h hz₀ hk hno) (hlt _ _ hk hno)) hr.1
   rintro ⟨g, r⟩ ⟨⟨k, y, hk, hno, hR, hr, h3, h5⟩, hc, rfl⟩
   simp only [Expr.eval_reg] at hc h3 h5 ⊢
   have hy : stop y = false := by
@@ -432,24 +467,28 @@ private theorem fwd_loop {s : ℕ} {θ : Θ} {z₀ : σ × κ} (hz₀ : L z₀)
 /-- One step of the backward loop, after `k + 1` steps of the run: pop the digit, take the
 predecessor with its index, and read the next digit; the stack decreases. -/
 private theorem back_iter {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k res : ℕ} {g r : List ℕ}
-    (hz₀ : L z₀) (hk : t.stepN (k + 1) z₀ = some y) (hR : R (stkN t b s z₀ (k + 1)) θ g y)
+    (hz₀ : L z₀) (hk : t.stepN (k + 1) z₀ = some y) (hno : NoStop t stop z₀ (k + 1))
+    (hR : R (stkN t b s z₀ (k + 1)) θ g y)
     (hr : Loc sL m a₁ a₂ r) (h4 : r.getD 4 0 = stkN t b s z₀ (k + 1) % b)
-    (h6 : r.getD 6 0 = res) (hlt : ∀ {j y'}, t.stepN j z₀ = some y' → stkN t b s z₀ j < V) :
+    (h6 : r.getD 6 0 = res) (hlt : StkBelow t stop b s z₀ V) :
     P.Triple w W G nv (· = (g, r)) (visBack E vis b) fun x =>
-      BackInv (t := t) (R := R) sL m a₁ a₂ b s θ z₀ res x ∧ x.1.getD vis 0 < g.getD vis 0 := by
+      BackInv (t := t) (R := R) (stop := stop) sL m a₁ a₂ b s θ z₀ res x ∧
+        x.1.getD vis 0 < g.getD vis 0 := by
   have hW8 : 8 * (2 * sL + 1) ≤ W := le_trans (by omega) hW
   obtain ⟨x, hx, hst⟩ := stepN_succ_some hk
-  have hxL := h.sound.legal_stepN hz₀ hx
-  have hyL := h.sound.step_legal hxL hst
+  have hnok : NoStop t stop z₀ k := hno.mono (by omega)
+  have hxs : stop x = false := hno k (by omega) x hx
+  have hxL := legal_run h hz₀ hx hnok
+  have hyL := h.step_legal hxL hxs hst
   have hdx := digitN_eq hx
   have hd : digitN t z₀ k < b := by rw [hdx]; exact h.idx_lt hxL
   obtain ⟨hmod, hdiv⟩ := stkN_succ_mod (s₀ := s) hd
   have hvis := h.vis_eq hR
-  have hsk := hlt hx
+  have hsk := hlt _ _ hx hnok
   have hR₁ := h.write (stkN t b s z₀ k) hR
-  have hpre := h.sound.pre_eq hxL hst
+  have hpre := h.pre_eq hxL hxs hst
   have hpop := visPop_triple (P := P) (w := w) (n := nv) (vis := vis) (b := b) hW hsV hr
-    (h.fits hR hyL (hlt hk)) (by rw [hvis]; exact (hlt hk).trans_le hVs)
+    (h.fits hR hyL (hlt _ _ hk hno)) (by rw [hvis]; exact (hlt _ _ hk hno).trans_le hVs)
     (by rw [hvis, hdiv]; exact h.fits hR₁ hyL hsk)
   rw [hvis, hdiv] at hpop
   refine Triple.seq hpop ?_
@@ -464,7 +503,7 @@ private theorem back_iter {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k res : ℕ} 
   refine (visTop_triple hW hsV hr₂ hg₂ (by rw [h.vis_eq hR₂]; exact hsk.trans_le hVs)
     (by omega) hb).conseq (fun _ h => h) ?_
   rintro _ rfl
-  refine ⟨⟨k, x, hx, hR₂, hr₂.write (i := 4) (by omega) (by omega)
+  refine ⟨⟨k, x, hx, hnok, hR₂, hr₂.write (i := 4) (by omega) (by omega)
     ((Nat.mod_lt _ (by omega)).trans hb), ?_, ?_⟩, ?_⟩
   · rw [getD_write_self, h.vis_eq hR₂]
   · rw [getD_write_ne (by omega), getD_write_ne (by omega), h6]
@@ -476,20 +515,20 @@ private theorem back_iter {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k res : ℕ} 
 
 /-- The backward loop pops the digits down to the marker and returns to `z₀`. -/
 private theorem back_loop {s : ℕ} {θ : Θ} {z₀ : σ × κ} {res : ℕ} (hz₀ : L z₀) (hs : s % b = 0)
-    (hlt : ∀ {j y'}, t.stepN j z₀ = some y' → stkN t b s z₀ j < V) :
-    P.Triple w W G nv (BackInv (t := t) (R := R) sL m a₁ a₂ b s θ z₀ res)
+    (hlt : StkBelow t stop b s z₀ V) :
+    P.Triple w W G nv (BackInv (t := t) (R := R) (stop := stop) sL m a₁ a₂ b s θ z₀ res)
       (.loop (.const 0) (.reg 4) (visBack E vis b)) fun x =>
         R s θ x.1 z₀ ∧ Loc sL m a₁ a₂ x.2 ∧ x.2.getD 6 0 = res := by
   have hW8 : 8 * (2 * sL + 1) ≤ W := le_trans (by omega) hW
   refine (Triple.loop (fun x => x.1.getD vis 0) ?_ fun c => ?_).conseq (fun _ h => h) ?_
-  · rintro ⟨g, r⟩ ⟨k, y, hk, hR, hr, -⟩ -
-    exact fits_of_small hW8 (h.fits hR (h.sound.legal_stepN hz₀ hk) (hlt hk)) hr.1
-  · rintro ⟨g, r⟩ ⟨⟨k, y, hk, hR, hr, h4, h6⟩, hc, rfl⟩
+  · rintro ⟨g, r⟩ ⟨k, y, hk, hno, hR, hr, -⟩ -
+    exact fits_of_small hW8 (h.fits hR (legal_run h hz₀ hk hno) (hlt _ _ hk hno)) hr.1
+  · rintro ⟨g, r⟩ ⟨⟨k, y, hk, hno, hR, hr, h4, h6⟩, hc, rfl⟩
     simp only [Expr.eval_reg, Expr.eval_const] at hc h4 h6 ⊢
     cases k with
     | zero => simp [stkN, hs] at h4; omega
-    | succ k => exact back_iter h hW hsV hVs hb hn hz₀ hk hR hr h4 h6 hlt _ rfl
-  · rintro ⟨g, r⟩ ⟨⟨k, y, hk, hR, hr, h4, h6⟩, hc⟩
+    | succ k => exact back_iter h hW hsV hVs hb hn hz₀ hk hno hR hr h4 h6 hlt _ rfl
+  · rintro ⟨g, r⟩ ⟨⟨k, y, hk, hno, hR, hr, h4, h6⟩, hc⟩
     simp only [Expr.eval_reg, Expr.eval_const, Nat.le_zero] at hc h4 h6 ⊢
     cases k with
     | zero =>
@@ -498,30 +537,33 @@ private theorem back_loop {s : ℕ} {θ : Θ} {z₀ : σ × κ} {res : ℕ} (hz�
     | succ k =>
       obtain ⟨x, hx, -⟩ := stepN_succ_some hk
       have hd : digitN t z₀ k < b := by
-        rw [digitN_eq hx]; exact h.idx_lt (h.sound.legal_stepN hz₀ hx)
+        rw [digitN_eq hx]
+        exact h.idx_lt (legal_run h hz₀ hx (hno.mono (by omega)))
       rw [(stkN_succ_mod (s₀ := s) hd).1, digitN_eq hx] at h4
       omega
 
 /-- The end of the visit: read the top digit, step back to the marker, pop it, and return
 register `6`. -/
 private theorem back_tail {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k res : ℕ} {g r : List ℕ} (hz₀ : L z₀)
-    (hlt : ∀ {j y'}, t.stepN j z₀ = some y' → stkN t b (s * b) z₀ j < V)
-    (hk : t.stepN k z₀ = some y) (hR : R (stkN t b (s * b) z₀ k) θ g y)
-    (hr : Loc sL m a₁ a₂ r) (h6 : r.getD 6 0 = res) :
+    (hlt : StkBelow t stop b (s * b) z₀ V)
+    (hk : t.stepN k z₀ = some y) (hno : NoStop t stop z₀ k)
+    (hR : R (stkN t b (s * b) z₀ k) θ g y) (hr : Loc sL m a₁ a₂ r) (h6 : r.getD 6 0 = res) :
     P.Triple w W G nv (· = (g, r)) (visReturn E vis b) fun x =>
       R s θ x.1 z₀ ∧ x.2.getD 0 0 = res := by
   have hW8 : 8 * (2 * sL + 1) ≤ W := le_trans (by omega) hW
   have hb0 : 0 < b := by have := h.idx_lt hz₀; omega
-  have hyL := h.sound.legal_stepN hz₀ hk
-  have hg := h.fits hR hyL (hlt hk)
-  refine Triple.seq (visTop_triple hW hsV hr hg (by rw [h.vis_eq hR]; exact (hlt hk).trans_le hVs)
-    hb0 hb) (Triple.seq ((back_loop (θ := θ) (res := res) h hW hsV hVs hb hn hz₀ (by simp)
+  have hyL := legal_run h hz₀ hk hno
+  have hg := h.fits hR hyL (hlt _ _ hk hno)
+  refine Triple.seq (visTop_triple hW hsV hr hg
+    (by rw [h.vis_eq hR]; exact (hlt _ _ hk hno).trans_le hVs) hb0 hb)
+    (Triple.seq ((back_loop (θ := θ) (res := res) h hW hsV hVs hb hn hz₀ (by simp)
       hlt).conseq (fun x hx => ?_) fun _ h => h) ?_)
   · subst hx
-    exact ⟨k, y, hk, hR, hr.write (i := 4) (by omega) (by omega) ((Nat.mod_lt _ hb0).trans hb),
+    exact ⟨k, y, hk, hno, hR,
+      hr.write (i := 4) (by omega) (by omega) ((Nat.mod_lt _ hb0).trans hb),
       by rw [getD_write_self, h.vis_eq hR], by rw [getD_write_ne (by omega), h6]⟩
   rintro ⟨g₁, r₁⟩ ⟨hR₁, hr₁, h6₁⟩
-  have hs₀ : s * b < V := by simpa [stkN] using hlt (j := 0) rfl
+  have hs₀ : s * b < V := by simpa [stkN] using hlt 0 z₀ rfl fun _ h => absurd h (by omega)
   have hg₁ := h.fits hR₁ hz₀ hs₀
   have hsl : s < V := lt_of_le_of_lt (Nat.le_mul_of_pos_right _ hb0) hs₀
   have hR₂ := h.write s hR₁
@@ -542,7 +584,7 @@ private theorem back_tail {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k res : ℕ} 
 
 /-- The end of a run that the stop test never accepts: no action, and back to `z₀`. -/
 private theorem act_dead {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k : ℕ} {g r : List ℕ} (hz₀ : L z₀)
-    (hlt : ∀ {j y'}, t.stepN j z₀ = some y' → stkN t b (s * b) z₀ j < V)
+    (hlt : StkBelow t stop b (s * b) z₀ V)
     (hk : t.stepN k z₀ = some y) (hno : ∀ j < k, ∀ y', t.stepN j z₀ = some y' → stop y' = false)
     (hR : R (stkN t b (s * b) z₀ k) θ g y) (hr : Loc sL m a₁ a₂ r) (h3 : r.getD 3 0 = 0)
     (hdead : t.step y = none) (hst : stop y = false) :
@@ -550,12 +592,12 @@ private theorem act_dead {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k : ℕ} {g r 
       (∀ j y', t.stepN j z₀ = some y' → stop y' = false) ∧ R s θ x.1 z₀ ∧
         x.2.getD 0 0 = 0 := by
   have hW8 : 8 * (2 * sL + 1) ≤ W := le_trans (by omega) hW
-  have hg := h.fits hR (h.sound.legal_stepN hz₀ hk) (hlt hk)
+  have hg := h.fits hR (legal_run h hz₀ hk hno) (hlt _ _ hk hno)
   refine Triple.seq (Triple.ite_of_ge (by simp [h3])
     (Triple.assign_of_small hW8 hg hr.1 (i := 6) (by omega) (by simp)
       (Q := (· = (g, write r 6 0))) fun _ => rfl)) ?_
   rintro _ rfl
-  refine (back_tail h hW hsV hVs hb hn hz₀ hlt hk hR
+  refine (back_tail h hW hsV hVs hb hn hz₀ hlt hk hno hR
     (hr.write (i := 6) (by omega) (by omega) (Nat.two_pow_pos sL)) (getD_write_self ..)).conseq
     (fun _ h => h) (fun x ⟨hR', h0⟩ => ⟨fun j y' hj => ?_, hR', h0⟩) _ rfl
   rcases Nat.lt_or_ge j k with hjk | hjk
@@ -567,7 +609,7 @@ private theorem act_dead {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k : ℕ} {g r 
 
 /-- The end of a run at the first accepted state `y`: the action there, and back to `z₀`. -/
 private theorem act_stop {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k : ℕ} {g r : List ℕ} (hz₀ : L z₀)
-    (hlt : ∀ {j y'}, t.stepN j z₀ = some y' → stkN t b (s * b) z₀ j < V)
+    (hlt : StkBelow t stop b (s * b) z₀ V)
     (hbit : ∀ θ y, bit θ y + 1 < 2 ^ sL)
     (hk : t.stepN k z₀ = some y) (hno : ∀ j < k, ∀ y', t.stepN j z₀ = some y' → stop y' = false)
     (hR : R (stkN t b (s * b) z₀ k) θ g y) (hr : Loc sL m a₁ a₂ r) (h3 : r.getD 3 0 = 1)
@@ -577,8 +619,8 @@ private theorem act_stop {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k : ℕ} {g r 
         (∀ j < k, ∀ y', t.stepN j z₀ = some y' → stop y' = false) ∧
         R s (act θ y) x.1 z₀ ∧ x.2.getD 0 0 = bit θ y + 1 := by
   have hW8 : 8 * (2 * sL + 1) ≤ W := le_trans (by omega) hW
-  have hyL := h.sound.legal_stepN hz₀ hk
-  have hsk := hlt hk
+  have hyL := legal_run h hz₀ hk hno
+  have hsk := hlt _ _ hk hno
   refine Triple.seq (mid := fun x => R (stkN t b (s * b) z₀ k) (act θ y) x.1 y ∧
       Loc sL m a₁ a₂ x.2 ∧ x.2.getD 6 0 = bit θ y + 1)
     (Triple.ite_of_lt (by simp [h3]) (callL (i := 6) (args := [.reg 1, .reg 2]) hW8 hn
@@ -593,32 +635,37 @@ private theorem act_stop {s : ℕ} {θ : Θ} {z₀ y : σ × κ} {k : ℕ} {g r 
       exact hr.write (i := 6) (by omega) (by omega) (hbit θ y)
     · simp [getD_write_self]
   · rintro ⟨g₅, r₅⟩ ⟨hR₅, hr₅, h6⟩
-    exact (back_tail h hW hsV hVs hb hn hz₀ hlt hk hR₅ hr₅ h6).conseq (fun _ h => h)
+    exact (back_tail h hW hsV hVs hb hn hz₀ hlt hk hno hR₅ hr₅ h6).conseq (fun _ h => h)
       (fun x ⟨hR', h0⟩ => ⟨k, y, hk, hst, hno, hR', h0⟩) _ rfl
 
-omit h hW hsV hVs hb hn in
-/-- The stacks of a run that ends within `N` steps stay below `V`. -/
-private theorem stk_lt_of {s V : ℕ} {z₀ ye : σ × κ} {N : ℕ} (hs : t.Sound L) (hz₀ : L z₀)
-    (hidx : ∀ {x}, L x → t.idx x.2 + 1 < b) (hN : t.stepN N z₀ = some ye)
-    (he : t.step ye = none) (hV : (s + 1) * b ^ (N + 1) ≤ V) {j : ℕ} {y' : σ × κ}
-    (hj : t.stepN j z₀ = some y') : stkN t b (s * b) z₀ j < V := by
-  have hb : 1 ≤ b := by have := hidx hz₀; omega
-  have h₁ := stkN_lt hs (s₀ := s * b) hz₀ hidx hj
+omit hW hsV hVs hb hn in
+/-- The stacks of a run that reaches an accepted state or a dead end within `N` steps stay below
+`V`, up to its first accepted state. -/
+private theorem stk_lt_of {s : ℕ} {z₀ ye : σ × κ} {N : ℕ} (hz₀ : L z₀)
+    (hN : t.stepN N z₀ = some ye) (he : stop ye = true ∨ t.step ye = none)
+    (hV : (s + 1) * b ^ (N + 1) ≤ V) : StkBelow t stop b (s * b) z₀ V := by
+  intro j y' hj hno
+  have hb : 1 ≤ b := by have := h.idx_lt hz₀; omega
+  have hjN : j ≤ N := by
+    by_contra hjN
+    exact absurd (le_of_stepN hj hN (he.resolve_left (by simp [hno N (by omega) ye hN])))
+      (by omega)
+  have h₁ := stkN_lt (s₀ := s * b) (fun i hi x hx => h.idx_lt (legal_run h hz₀ hx
+    (hno.mono (by omega)))) hj
   have h₂ : (s * b + 1) * b ^ j ≤ (s + 1) * b ^ (N + 1) := by
     calc (s * b + 1) * b ^ j ≤ (s + 1) * b * b ^ j := Nat.mul_le_mul_right _ (by nlinarith)
       _ = (s + 1) * b ^ (j + 1) := by ring
-      _ ≤ (s + 1) * b ^ (N + 1) := Nat.mul_le_mul_left _
-          (Nat.pow_le_pow_right hb (by have := le_of_stepN hj hN he; omega))
+      _ ≤ (s + 1) * b ^ (N + 1) := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hb (by omega))
   omega
 
 end Visit
 
 /-- **The restoring visit.** Let the global registers hold the legal state `z₀` with the stack
-`s` and the data `θ`, and let the run from `z₀` end within `N` steps, with `(s + 1) * b ^ (N + 1)`
-at most `V`. If the run meets a state that the stop test accepts, the first one `y` after `k`
-steps, the visit acts there and returns `bit θ y + 1`; else it returns `0`. Either way it ends at
-`z₀` with the stack `s`, with the data the action left. Its local registers hold the arguments
-and numbers below `b` across its calls. -/
+`s` and the data `θ`, and let the run from `z₀` reach a state that the stop test accepts or that
+has no step within `N` steps, with `(s + 1) * b ^ (N + 1)` at most `V`. If the run meets a state
+that the stop test accepts, the first one `y` after `k` steps, the visit acts there and returns
+`bit θ y + 1`; else it returns `0`. Either way it ends at `z₀` with the stack `s`, with the data
+the action left. Its local registers hold the arguments and numbers below `b` across its calls. -/
 theorem visit_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {t : Tour σ κ}
     {L : σ × κ → Prop} {R : ℕ → Θ → List ℕ → σ × κ → Prop} {E St A vis b V n m a₁ a₂ : ℕ}
     {stop : σ × κ → Bool} {act : Θ → σ × κ → Θ} {bit : Θ → σ × κ → ℕ} {sL sV nv : ℕ}
@@ -627,7 +674,7 @@ theorem visit_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {t :
     (hn : 8 * (2 * sL + 1) + 1 + n ≤ nv) (hm : m < 2 ^ sL) (ha₁ : a₁ < 2 ^ sL)
     (ha₂ : a₂ < 2 ^ sL) (hbit : ∀ θ y, bit θ y + 1 < 2 ^ sL) {s : ℕ} {θ : Θ} {g : List ℕ}
     {z₀ ye : σ × κ} {N : ℕ} (hR : R s θ g z₀) (hz₀ : L z₀) (hN : t.stepN N z₀ = some ye)
-    (he : t.step ye = none) (hV : (s + 1) * b ^ (N + 1) ≤ V) :
+    (he : stop ye = true ∨ t.step ye = none) (hV : (s + 1) * b ^ (N + 1) ≤ V) :
     P.Triple w W G nv (· = (g, [m, a₁, a₂])) (visitBody E St A vis b) fun x =>
       (∃ k y, t.stepN k z₀ = some y ∧ stop y = true ∧
           (∀ j < k, ∀ y', t.stepN j z₀ = some y' → stop y' = false) ∧
@@ -635,9 +682,8 @@ theorem visit_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G : ℕ} {t :
         ((∀ j y', t.stepN j z₀ = some y' → stop y' = false) ∧ R s θ x.1 z₀ ∧ x.2.getD 0 0 = 0) := by
   have hW8 : 8 * (2 * sL + 1) ≤ W := le_trans (by omega) hW
   have hb0 : 0 < b := by have := h.idx_lt hz₀; omega
-  have hlt : ∀ {j y'}, t.stepN j z₀ = some y' → stkN t b (s * b) z₀ j < V :=
-    stk_lt_of h.sound hz₀ h.idx_lt hN he hV
-  have hs₀ : s * b < V := by simpa [stkN] using hlt (j := 0) rfl
+  have hlt := stk_lt_of h hz₀ hN he hV
+  have hs₀ : s * b < V := by simpa [stkN] using hlt 0 z₀ rfl fun _ h => absurd h (by omega)
   have hsl : s < V := lt_of_le_of_lt (Nat.le_mul_of_pos_right _ hb0) hs₀
   have hg := h.fits hR hz₀ hsl
   have hr₀ : Small 8 sL [m, a₁, a₂] := ⟨by simp, by simp [hm, ha₁, ha₂]⟩
