@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.TFHEVariance
-import CslibFrontier.Crypto.Computational.RLWE.TFHE.Automorphic
 meta import CslibFrontier.Crypto.Computational.RLWE.TFHE.Automorphic
 import CslibFrontier.Crypto.Computational.RLWE.TFHE.Concrete
 import CslibFrontier.Crypto.Negligible.Basic

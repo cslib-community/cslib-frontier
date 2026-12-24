@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.LWE.Module.Concrete
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE.Encoding
 
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Crypto.Computational.LWE.Module.ControlUpTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Norm
@@ -495,13 +496,6 @@ theorem isPPT_evalShiftDistinguisher {samp : ℕ → ProbComp (List Bool)} {q : 
     IsPPTOn.preprocess hsamp (ComputableInPolyTime.fst _ _)
   exact IsPPTOn.bind_pair hs (IsPPTOn.preprocess hW.on (computableInPolyTime_evalShiftPre hq hm))
 
-private lemma withinModuleLWEControl_of_words {m d n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
-    {κ : ℕ} {B : ControlTime.ControlProfile} {W : Distinguisher}
-    (hW : WithinDistinguisherControl κ B W) :
-    WithinModuleLWEControl m d n q κ B (ModuleLWE.Distinguisher.ofWords W) := by
-  rcases hW with ⟨k, State, hfin, machine, hk, hs, hrun⟩
-  exact ⟨k, State, hfin, machine, hk, hs, fun x => hrun x.words⟩
-
 /-- Fixed finite-control preparation overhead for `secondShiftWordDistinguisher`,
 independent of `κ`, `B`, and `W`. -/
 theorem exists_withinControl_secondShiftWord {q : ℕ → ℕ} {mCoeffs : ℕ → List ℕ}
@@ -533,7 +527,7 @@ theorem exists_withinModuleLWEControl_shiftWord {q : ℕ → ℕ} [∀ κ, NeZer
   rcases exists_withinDistinguisherControl_map (computableInPolyTime_shiftWord hq hm) with
     ⟨kGlue, sGlue, c, dGlue, hc, hd, hlift, _⟩
   exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun _ _ _ κ B W hW =>
-    withinModuleLWEControl_of_words (hlift κ B W hW)⟩
+    withinModuleLWEControl_ofWords (hlift κ B W hW)⟩
 
 /-- Fixed finite-control `samplePrepare` overhead lifting `WithinDistinguisherControl` across
 `evalShiftDistinguisher` to `WithinModuleLWEControl`, independent of `m`, `d`, `n`, `κ`, `B`,
@@ -555,7 +549,7 @@ theorem exists_withinModuleLWEControl_evalShift {q : ℕ → ℕ} [∀ κ, NeZer
       (computableInPolyTime_evalShiftPre hq hm) with
     ⟨kGlue, sGlue, c, dGlue, hc, hd, hlift⟩
   exact ⟨kGlue, sGlue, c, dGlue, hc, hd, fun _ _ _ κ B W hW =>
-    withinModuleLWEControl_of_words (hlift κ B (fun p => W p.1 p.2) hW)⟩
+    withinModuleLWEControl_ofWords (hlift κ B (fun p => W p.1 p.2) hW)⟩
 
 private theorem tfhe_distinguishingGame_map {α : Type} (μ : PMF α) (f : α → List Bool)
     (w : List Bool → ProbComp Bool) :

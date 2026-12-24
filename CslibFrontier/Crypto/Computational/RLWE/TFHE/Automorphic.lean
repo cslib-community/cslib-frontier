@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.TFHE
 
+import CslibFrontier.Foundations.Data.Fin.FoldSum
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -242,14 +243,6 @@ private theorem vecToPoly_vecNeg {d q : ℕ} (a : Vector (ZMod q) d) :
   simp only [vecToPoly, vecNeg, Negacyclic.coeffs_ofCoeffs, Vector.getElem_ofFn,
     Negacyclic.coeffs_neg, Pi.neg_apply]
 
-private theorem fin_foldl_add {M : Type*} [AddCommMonoid M] {n : ℕ}
-    (f : Fin n → M) (init : M) :
-    Fin.foldl n (fun acc i => acc + f i) init = init + ∑ i : Fin n, f i := by
-  induction n with
-  | zero => simp only [Fin.foldl_zero, Fin.sum_univ_zero, add_zero]
-  | succ k ih =>
-    rw [Fin.foldl_succ_last, ih, Fin.sum_univ_castSucc, add_assoc]
-
 private def negacyclicMulVec {d q : ℕ} (a b : Vector (ZMod q) d) : Vector (ZMod q) d :=
   Vector.ofFn fun i : Fin d =>
     Fin.foldl d (fun acc j =>
@@ -260,8 +253,8 @@ private theorem vecToPoly_negacyclicMulVec {d q : ℕ} (a b : Vector (ZMod q) d)
     vecToPoly (negacyclicMulVec a b) = vecToPoly a * vecToPoly b := by
   ext i
   simp only [vecToPoly, negacyclicMulVec, Negacyclic.coeffs_ofCoeffs, Vector.getElem_ofFn,
-    fin_foldl_add, zero_add, Negacyclic.coeffs_mul, negacyclicMul, Matrix.mulVec, dotProduct,
-    rotMatrix, Matrix.of_apply]
+    Cslib.ForMathlib.Fin.foldl_add, zero_add, Negacyclic.coeffs_mul, negacyclicMul,
+    Matrix.mulVec, dotProduct, rotMatrix, Matrix.of_apply]
 
 private def galoisAutomorphVec {d q : ℕ} (hd : 0 < d) (k : ℕ)
     (a : Vector (ZMod q) d) : Vector (ZMod q) d :=
