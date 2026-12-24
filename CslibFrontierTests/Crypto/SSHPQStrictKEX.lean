@@ -48,12 +48,12 @@ non-vacuity witnesses for:
    family with 96-bit big-endian sequence nonces, plus a zero-expansion `Correct + id` refutation),
    `HybridKEXSecurity` (`advantage_sshHybridKex_le_pq`, `advantage_sshHybridKex_le_cl`,
    `sshHybridKexSecure_of_pq`, `sshHybridKexSecure_of_cl`, `sshHybridKexSecure_bestOfBothWorlds`,
-   `sshHybridKexSecure_of_dualPRF`, `sshHybridKexSecure_of_pq_or_ddh`,
-   `not_sshHybridKexSecure_constKdf`, `not_sshHybridKexSecure_clOnlyCombiner`),
-   `LengthHidingIntegrity` (`not_ciphertextIntegrity_unauthenticatedLength`,
-   `sshLengthHiding_ciphertextIntegrity` on a concrete PRF-tagged `NonceCipher`,
-   `sshLengthHiding_intCtxt`, `sshLengthHidingCipher_decrypt_encrypt`), and `LengthHidingSecurity`
-   (`sshLengthHiding_indcpaAD`, `sshLengthHiding_aead`).
+   `sshHybridKexSecure_of_pq_or_ddh`, `not_sshHybridKexSecure_constKdf`,
+   `not_sshHybridKexSecure_clOnlyCombiner`), `LengthHidingIntegrity`
+   (`not_ciphertextIntegrity_unauthenticatedLength`, `sshLengthHiding_ciphertextIntegrity` on a
+   concrete PRF-tagged `NonceCipher`, `sshLengthHiding_intCtxt`,
+   `sshLengthHidingCipher_decrypt_encrypt`), and `LengthHidingSecurity` (`sshLengthHiding_indcpaAD`,
+   `sshLengthHiding_aead`).
 -/
 
 set_option linter.privateModule false
@@ -62,7 +62,7 @@ namespace Cslib.Tests.Crypto.SSH
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.SSH Cslib.Crypto.SHA2
 open Probability Turing.MultiTapeTM
-open scoped NNReal Cslib.Crypto.NonceCipher Cslib.Crypto.Protocols.SSH
+open scoped NNReal Cslib.Crypto.NonceCipher
 
 /-! ### 1. Kernel-checked RFC 4251 / RFC 4253 & Strict KEX state-machine vectors -/
 
@@ -306,28 +306,13 @@ theorem test_strictKexNegotiated_vectors :
     strictKexNegotiated
       ["mlkem768x25519-sha256", strictKexClientExt]
       ["mlkem768x25519-sha256", strictKexServerExt] = true ∧
-    TransportMode.ofKexAlgs
-      ["mlkem768x25519-sha256", strictKexClientExt]
-      ["mlkem768x25519-sha256", strictKexServerExt] = .strictKex ∧
-    (DirectionState.initNegotiated
-      ["mlkem768x25519-sha256", strictKexClientExt]
-      ["mlkem768x25519-sha256", strictKexServerExt]).mode = .strictKex ∧
     strictKexNegotiated
       ["mlkem768x25519-sha256", strictKexClientExt]
       ["mlkem768x25519-sha256"] = false ∧
-    TransportMode.ofKexAlgs
-      ["mlkem768x25519-sha256", strictKexClientExt]
-      ["mlkem768x25519-sha256"] = .legacy ∧
     strictKexNegotiated
       ["mlkem768x25519-sha256"]
-      ["mlkem768x25519-sha256", strictKexServerExt] = false ∧
-    TransportMode.ofKexAlgs
-      ["mlkem768x25519-sha256", strictKexServerExt]
-      ["mlkem768x25519-sha256", strictKexClientExt] = .legacy ∧
-    (∀ c s, (DirectionState.initNegotiated c s).mode = .strictKex ↔
-      strictKexNegotiated c s = true) :=
-  ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-    fun _ _ => by dsimp only [DirectionState.initNegotiated, DirectionState.init]; grind⟩
+      ["mlkem768x25519-sha256", strictKexServerExt] = false := by
+  decide
 
 theorem test_strictKex_stateMachine_vectors :
     runDirection (DirectionState.init .strictKex)
@@ -1384,11 +1369,10 @@ theorem witness_sshHybridKexSecure_of_cl
     (fun _ _ _ _ henc => sampleListPair_fst_length henc)
     hCL hComb hKdf
 
-/-- Conditional joint-satisfiability witness for `sshHybridKexSecure_of_dualPRF` (and
-`sshHybridKexSecure_bestOfBothWorlds`) under a **conjunctive** dual-PRF hypothesis `hCombL ∧ hCombR`
-on a single fixed combiner `combine` over the fixed-width domain `fun n q => q.length == n`
-(see `witness_xorDualScheme_joint_dualPRF_laws` for concrete joint satisfiability of the non-crypto
-efficiency and dual-length laws). -/
+/-- Conditional joint-satisfiability witness for `sshHybridKexSecure_bestOfBothWorlds` under a
+**conjunctive** dual-PRF hypothesis `hCombL ∧ hCombR` on a single fixed combiner `combine` over the
+fixed-width domain `fun n q => q.length == n` (see `witness_xorDualScheme_joint_dualPRF_laws` for
+concrete joint satisfiability of the non-crypto efficiency and dual-length laws). -/
 theorem witness_sshHybridKexSecure_of_dualPRF
     {pqKeyGen clKeyGen : ℕ → ProbComp (List Bool × List Bool)}
     {pqEncaps clEncaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
@@ -1417,7 +1401,7 @@ theorem witness_sshHybridKexSecure_of_dualPRF
         sessionKDF := sessionKDF
         context := fun _ => []
         skLen := id } :=
-  sshHybridKexSecure_of_dualPRF
+  sshHybridKexSecure_bestOfBothWorlds
     { pqKeyGen := hpqKeyGen
       pqEncaps := hpqEncaps
       clKeyGen := hclKeyGen
@@ -1426,7 +1410,8 @@ theorem witness_sshHybridKexSecure_of_dualPRF
       sessionKDF := hKdf.polyTime
       context := by realize_ppt
       skLen := by realize_ppt }
-    hpqLen hclLen hCombL hCombR hKdf hKEM
+    hpqLen hclLen hKdf
+    (hKEM.imp (fun hPQ => ⟨hPQ, hCombL⟩) (fun hCL => ⟨hCL, hCombR⟩))
 
 /-- Conditional joint-satisfiability witness for `sshHybridKexSecure_of_pq_or_ddh` on the
 fixed-width combiner PRF domain `fun n q => q.length == n`. -/
@@ -1458,15 +1443,9 @@ theorem witness_sshHybridKexSecure_of_pq_or_ddh
         combine := combine
         sessionKDF := sessionKDF
         context := fun _ => []
-        skLen := id } := by
-  have hCombP : ComputableInPolyTime (fun p : List Bool × List Bool => combine p.1 p.2)
-      (encProd encBits encBits) encBits := by
-    rcases hEither with ⟨_, hComb⟩ | ⟨_, _, hComb⟩
-    · exact hComb.polyTime
-    · exact hComb.polyTime.comp
-        ((ComputableInPolyTime.snd encBits encBits).prod (ComputableInPolyTime.fst encBits encBits))
-  exact sshHybridKexSecure_of_pq_or_ddh hpqKeyGen hpqEncaps hpqLen hH hHLen hd hCombP
-    hKdf.polyTime (by realize_ppt) (by realize_ppt) hKdf hEither
+        skLen := id } :=
+  sshHybridKexSecure_of_pq_or_ddh hpqKeyGen hpqEncaps hpqLen hH hHLen hd
+    (by realize_ppt) hKdf hEither
 
 /-- Non-vacuity witness for `not_ciphertextIntegrity_unauthenticatedLength`: all hypotheses are
 jointly satisfied on `witnessIdCipher` at `lenBits := 32`. -/

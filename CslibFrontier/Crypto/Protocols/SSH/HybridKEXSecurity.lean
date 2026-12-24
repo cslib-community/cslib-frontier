@@ -55,9 +55,9 @@ of `sessionKDF`:
 * **Classical leg** (`sshHybridKexSecure_of_cl`): secure whenever the classical KEM satisfies
   `Encryption.KEMINDCPA`, supported PQ shared secrets have length `n`, and `combine` is a right PRF
   on `n`-bit queries.
-* **Best-of-both-worlds & dual-PRF hybrid** (`sshHybridKexSecure_bestOfBothWorlds`,
-  `sshHybridKexSecure_of_dualPRF`): secure if **either** leg holds, and in particular whenever
-  `combine` is simultaneously a left and right fixed-width PRF and either KEM leg is `KEMINDCPA`.
+* **Best-of-both-worlds hybrid** (`sshHybridKexSecure_bestOfBothWorlds`): secure if **either**
+  leg holds (and in particular whenever `combine` is simultaneously a left and right fixed-width
+  PRF and either KEM leg is `KEMINDCPA`).
 * **DDH classical instantiation** (`sshHybridKexSecure_of_pq_or_ddh`): instantiates the classical
   leg with `PrimeOrderGroupFamily.elGamalKeyGenProb` / `hashedElGamalEncapsProb` (assuming `H`
   maps encoded group elements to `n`-bit keys), reducing classical security to
@@ -120,7 +120,6 @@ of `sessionKDF`:
   concrete 3-hop game-hopping bounds for the PQ and classical legs on fixed-width `n`-bit secrets.
 * `Cslib.Crypto.Protocols.SSH.sshHybridKexSecure_of_pq`, `sshHybridKexSecure_of_cl`,
   `Cslib.Crypto.Protocols.SSH.sshHybridKexSecure_bestOfBothWorlds`,
-  `Cslib.Crypto.Protocols.SSH.sshHybridKexSecure_of_dualPRF`,
   `Cslib.Crypto.Protocols.SSH.sshHybridKexSecure_of_pq_or_ddh`:
   asymptotic passive single-key hybrid KEM-combiner security theorems.
 * `Cslib.Crypto.Protocols.SSH.not_sshHybridKexSecure_constKdf`,
@@ -712,24 +711,6 @@ theorem sshHybridKexSecure_bestOfBothWorlds {S : HybridKexScheme} (hEff : S.Effi
   · exact sshHybridKexSecure_of_pq hEff hclLen hPQ hComb hKdf
   · exact sshHybridKexSecure_of_cl hEff hpqLen hCL hComb hKdf
 
-/-- **Dual-PRF best-of-both-worlds corollary**:
-when `S.combine` is simultaneously a left and right fixed-width PRF on `n`-bit inputs
-(`PseudorandomFunctionOn (fun n q => q.length == n) id`), `S` achieves `SSHHybridKexSecure`
-whenever `sessionKDF` is a PRF and **either** the post-quantum KEM **or** the classical KEM
-satisfies `KEMINDCPA`. -/
-theorem sshHybridKexSecure_of_dualPRF {S : HybridKexScheme} (hEff : S.Efficient)
-    (hpqLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.pqKeyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (S.pqEncaps n keys.1)).support, enc.1.length = n)
-    (hclLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.clKeyGen n)).support,
-      ∀ enc ∈ (ProbComp.eval (S.clEncaps n keys.1)).support, enc.1.length = n)
-    (hCombL : PseudorandomFunctionOn (fun n q => q.length == n) id S.combine)
-    (hCombR : PseudorandomFunctionOn (fun n q => q.length == n) id (fun k q => S.combine q k))
-    (hKdf : PseudorandomFunctionOn (fun _ _ => true) S.skLen S.sessionKDF)
-    (hKEM : KEMINDCPA id S.pqKeyGen S.pqEncaps ∨ KEMINDCPA id S.clKeyGen S.clEncaps) :
-    SSHHybridKexSecure S :=
-  sshHybridKexSecure_bestOfBothWorlds hEff hpqLen hclLen hKdf
-    (hKEM.imp (fun hPQ => ⟨hPQ, hCombL⟩) (fun hCL => ⟨hCL, hCombR⟩))
-
 /-- **DDH-instantiated passive single-key hybrid KEM-combiner security**:
 instantiating the classical leg with hashed ElGamal over a prime-order group family `F`
 (`F.elGamalKeyGenProb d`, `F.hashedElGamalEncapsProb H d`, where `H` maps encoded group elements to
@@ -751,12 +732,7 @@ theorem sshHybridKexSecure_of_pq_or_ddh
     (hH : ComputableInPolyTime H (encProd F.encDesc encBits) encBits)
     (hHLen : ∀ n (g : F.Carrier (d n)), (H (d n, F.encode (d n) g)).length = n)
     (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hCombP : ComputableInPolyTime (fun p : List Bool × List Bool => combine p.1 p.2)
-      (encProd encBits encBits) encBits)
-    (hKdfP : ComputableInPolyTime (fun p : List Bool × List Bool => sessionKDF p.1 p.2)
-      (encProd encBits encBits) encBits)
     (hCtxP : ComputableInPolyTime context encUnary encBits)
-    (hSkLenP : ComputableInPolyTime skLen encUnary encUnary)
     (hKdf : PseudorandomFunctionOn (fun _ _ => true) skLen sessionKDF)
     (hEither :
       (KEMINDCPA id pqKeyGen pqEncaps ∧
@@ -782,13 +758,23 @@ theorem sshHybridKexSecure_of_pq_or_ddh
       sessionKDF := sessionKDF
       context := context
       skLen := skLen }
+  have hCombP : ComputableInPolyTime (fun p : List Bool × List Bool => combine p.1 p.2)
+      (encProd encBits encBits) encBits := by
+    rcases hEither with ⟨_, hComb⟩ | ⟨_, _, hComb⟩
+    · exact hComb.polyTime
+    · exact hComb.polyTime.comp
+        ((ComputableInPolyTime.snd encBits encBits).prod
+          (ComputableInPolyTime.fst encBits encBits))
+  have hSkLenP : ComputableInPolyTime skLen encUnary encUnary :=
+    prfOutLen_polyTime_of_query hKdf.polyTime (query := fun _ => []) (by realize_ppt) fun n => by
+      simpa only [List.length_replicate] using hKdf.length_eq (List.replicate n false) [] rfl
   have hEff : S.Efficient :=
     { pqKeyGen := hpqKeyGen
       pqEncaps := hpqEncaps
       clKeyGen := F.isPPTOn_elGamalKeyGenProb hd
       clEncaps := F.isPPTOn_hashedElGamalEncapsProb hH hd
       combine := hCombP
-      sessionKDF := hKdfP
+      sessionKDF := hKdf.polyTime
       context := hCtxP
       skLen := hSkLenP }
   have hclLen : ∀ n, ∀ keys ∈ (ProbComp.eval (S.clKeyGen n)).support,

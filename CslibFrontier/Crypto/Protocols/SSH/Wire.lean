@@ -31,10 +31,9 @@ locator not verified against published IETF `sshm-strict-kex` text).
   `BinaryPacket.decode`, `BinaryPacket.decodeValid`: RFC 4253 Section 6 binary packet framing.
 * `Cslib.Crypto.Protocols.SSH.strictKexClientExt`, `strictKexServerExt`, `strictKexNegotiated`:
   Strict KEX extension pseudo-algorithms and mutual negotiation predicate.
-* `Cslib.Crypto.Protocols.SSH.TransportMode`, `TransportMode.ofKexAlgs`, `KexPhase`,
-  `DirectionState`, `DirectionState.initNegotiated`, `seqNext`, `stepDirection`, `runDirection`,
-  `postNewKeysSeq`: per-direction SSH transport sequence-number state machine in legacy and
-  Strict KEX modes (including rekey `SSH_MSG_NEWKEYS` resets).
+* `Cslib.Crypto.Protocols.SSH.TransportMode`, `KexPhase`, `DirectionState`, `seqNext`,
+  `stepDirection`, `runDirection`, `postNewKeysSeq`: per-direction SSH transport sequence-number
+  state machine in legacy and Strict KEX modes (including rekey `SSH_MSG_NEWKEYS` resets).
 
 ## Main results
 
@@ -518,22 +517,6 @@ inductive TransportMode where
   | strictKex
   deriving DecidableEq, Repr
 
-/-- Select `TransportMode.strictKex` when both peers advertise their Strict KEX pseudo-algorithm
-in `SSH_MSG_KEXINIT` (`strictKexNegotiated`), and `TransportMode.legacy` otherwise. -/
-def TransportMode.ofKexAlgs (clientKexAlgs serverKexAlgs : List String) : TransportMode :=
-  if strictKexNegotiated clientKexAlgs serverKexAlgs then .strictKex else .legacy
-
-/-- `TransportMode.ofKexAlgs` selects `.strictKex` iff `strictKexNegotiated` holds. -/
-@[simp]
-theorem TransportMode.ofKexAlgs_eq_strictKex_iff (clientKexAlgs serverKexAlgs : List String) :
-    TransportMode.ofKexAlgs clientKexAlgs serverKexAlgs = .strictKex ↔
-      strictKexNegotiated clientKexAlgs serverKexAlgs = true := by
-  by_cases h : strictKexNegotiated clientKexAlgs serverKexAlgs = true <;>
-    simp [TransportMode.ofKexAlgs, h]
-
-scoped grind_pattern TransportMode.ofKexAlgs_eq_strictKex_iff =>
-  TransportMode.ofKexAlgs clientKexAlgs serverKexAlgs
-
 /-- Lifecycle phase of a unidirectional SSH transport stream. -/
 inductive KexPhase where
   /-- Initial state before `SSH_MSG_KEXINIT` has been processed. -/
@@ -558,11 +541,6 @@ structure DirectionState where
 /-- Initial per-direction state at connection start (before any binary packets, `seq = 0`). -/
 def DirectionState.init (mode : TransportMode) : DirectionState :=
   { mode, phase := .preKexInit, seq := 0 }
-
-/-- Initial per-direction state derived from the client and server `SSH_MSG_KEXINIT`
-`kex_algorithms` lists via `TransportMode.ofKexAlgs`. -/
-def DirectionState.initNegotiated (clientKexAlgs serverKexAlgs : List String) : DirectionState :=
-  DirectionState.init (TransportMode.ofKexAlgs clientKexAlgs serverKexAlgs)
 
 /-- Modulus `2 ^ 32` for RFC 4253 Section 6.4 32-bit wrapping sequence numbers. -/
 def seqMod : ℕ := 2 ^ 32
