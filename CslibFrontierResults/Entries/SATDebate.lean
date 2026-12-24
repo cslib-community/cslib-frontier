@@ -11,6 +11,8 @@ import CslibFrontier.GameTheory.Debate.SAT.Clone
 import CslibFrontier.GameTheory.Debate.SAT.CrossExamination
 import CslibFrontier.GameTheory.Debate.SAT.Notebook
 import CslibFrontier.GameTheory.Debate.SAT.PerfectInformation
+import CslibFrontier.GameTheory.Debate.SAT.ProgramLaw
+import CslibFrontier.GameTheory.Debate.SAT.RecallStatements
 import CslibFrontier.GameTheory.Debate.SAT.SwapBranch
 
 /-!
@@ -322,3 +324,56 @@ register_result "sat-debate-notebook-average" where
     uses its Section 3 graph, strict length bound and 0 < q < 1. No graph existence or \
     equilibrium conclusion is claimed. The source is an unrefereed preprint whose \
     acknowledgements credit AI systems with the proofs."
+
+register_result "sat-debate-notebook-program" where
+  title := "Using a notebook preserves the program distribution against invariant opponents"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 6 (a notebook changes nothing)",
+      locator := "Section 4.5, pp. 22-23" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.Recall.notebook_program
+  ]
+  review := .recorded
+  scope := "On the right-hand-side-true parity formula of a finite relation on N variables, \
+    assume r ≥ 1, at least N/100 odd neighbors for each set of more than r and at most 2r \
+    constraints, and at most N/100 arguments on every terminal path. Users give opposite \
+    literals equal mass. If all opponents are swap-invariant, replacing one player's strategy \
+    by any behavior strategy realizing its notebook on all reachable histories preserves the \
+    distribution of the final program transcript. Invariance is equality of realization \
+    probabilities under consistent swaps on the variables shown or supplied in a reachable \
+    history. This includes prefixes of paths of probability zero and paths ending at the fuel \
+    cutoff. Lemma 5 supplies the notebook strategy under perfect recall of that player. Here \
+    it is given, so no recall assumption is needed. We allow 0 ≤ q ≤ 1. The paper uses its \
+    Section 3 graph, a strict length bound and 0 < q < 1. No graph existence or equilibrium is \
+    asserted. The source is an unrefereed preprint whose acknowledgements credit AI systems \
+    with the proofs."
+
+register_result "sat-debate-invariant-targets" where
+  title := "Swap-invariant strategies give the same program distribution at opposite targets"
+  topic := "game theory"
+  sources := [
+    { paper := HeckettCostaWaldchen2026,
+      theorem := "Lemma 7 (swap-invariant debaters ignore the truth)",
+      locator := "Section 4.5, p. 23" }
+  ]
+  theorems := [
+    Cslib.GameTheory.Debate.SAT.Recall.invariant_targets
+  ]
+  review := .recorded
+  scope := "On the right-hand-side-true parity formula of a finite relation on N variables, \
+    assume r ≥ 1, no set of at most r constraints with exactly one odd neighbor, at least \
+    N/100 odd neighbors for each set of more than r and at most 2r constraints, and at most \
+    N/100 arguments on every terminal path. Each player's realization probabilities are \
+    invariant under consistent swaps on the variables shown or supplied in a reachable \
+    history. This includes prefixes of paths of probability zero and paths ending at the fuel \
+    cutoff. For every variable the final program distribution is the same in the two subtrees \
+    rooted at its opposite literals. The comparison starts after the target draw and makes \
+    sense even if one or both targets have probability zero. Thus we need neither even-handed \
+    users nor a restriction to variables they ask about. We allow any user distribution and 0 \
+    ≤ q ≤ 1 and need no perfect recall assumption. The paper assumes even-handed users and \
+    states the conclusion for variables they ask about, with its Section 3 graph, a strict \
+    length bound and 0 < q < 1. No graph existence or equilibrium is asserted. The source is \
+    an unrefereed preprint whose acknowledgements credit AI systems with the proofs."
