@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Circuit.ReplicationDepth
 import CslibFrontier.Computability.Circuit.Simps
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Tactic.CircuitBound
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 

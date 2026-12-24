@@ -11,11 +11,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagGateOutputs
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagEncoding
 import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPolyTime
 import CslibFrontier.Computability.Circuit.Encoding.CodeLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.Nat.BinarySize
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
