@@ -10,15 +10,11 @@ module
 import CslibFrontier.Crypto.Computational.BlumGoldwasser.Security
 import CslibFrontier.Crypto.Computational.CramerShoup.Concrete
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
-import CslibFrontier.Crypto.Computational.GoldwasserMicali
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.Malleability
 import CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen.Concrete
 import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.Basic
-import CslibFrontier.Crypto.Computational.Paillier
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Malleability
-import CslibFrontier.Crypto.Computational.Paillier.Security
 import CslibFrontier.Crypto.Computational.WatersIBE.Concrete
 import CslibFrontier.Crypto.Protocols.ElGamalMixnet.Concrete
 import CslibFrontierTests.Crypto.IdentityBased
@@ -186,11 +182,10 @@ theorem isBlum_constBlumGen (n : ℕ) :
 -- interleaved-CCA secure.
 example {gen : ℕ → ProbComp ModulusDesc}
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hQR : QuadraticResiduosityHard fun n => ProbComp.eval (gen n)) :
     INDCPA (blumKeyGen gen) encrypt ∧ ¬ INDCCA2 (blumKeyGen gen) encrypt decryptOpt ∧
       ¬ INDCCA2Interleaved (blumKeyGen gen) encrypt decryptOpt :=
-  ⟨indcpa_blumGoldwasserMicali hblum hsize hQR, not_indcca2_blumGoldwasserMicali hblum,
+  ⟨indcpa_blumGoldwasserMicali hblum hQR, not_indcca2_blumGoldwasserMicali hblum,
     not_indcca2Interleaved_blumGoldwasserMicali hblum⟩
 
 -- The Blum hypothesis holds for the constant generator of `21`, where `flipAdversary` has
