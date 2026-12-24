@@ -855,6 +855,14 @@ private theorem nttZeta_pow_split_right {k e step br j : ℕ} (hks : 2 ^ k * (2 
     pow_add, pow_add, h128, nttZeta_pow_128, nttZeta_pow_step_mul hks]
   ring
 
+private theorem bitRev_succ_halves (k : ℕ) (i : Fin (2 ^ k)) :
+    Radix.bitRev (k + 1) i.val = Radix.bitRev k i.val * 2 ∧
+      Radix.bitRev (k + 1) (i.val + 2 ^ k) = Radix.bitRev k i.val * 2 + 1 :=
+  ⟨by simpa only [zero_mul, Nat.zero_add, pow_one, show Radix.bitRev 1 0 = 0 from rfl,
+      Nat.add_zero] using Radix.bitRev_add_mul_pow 1 k 0 i.val i.isLt,
+   by simpa only [show 1 * 2 ^ k + i.val = i.val + 2 ^ k by omega, pow_one,
+      show Radix.bitRev 1 1 = 1 from rfl] using Radix.bitRev_add_mul_pow 1 k 1 i.val i.isLt⟩
+
 private theorem getD_nttHalfSplit (k e step : ℕ) (hks : 2 ^ k * step = 128)
     (a : List ℕ) (ha : a.length = 2 ^ k) (i : ℕ) (hi : i < 2 ^ k) :
     ((nttHalfSplit k e step a).getD i 0 : ZMod 3329) =
@@ -888,10 +896,8 @@ private theorem getD_nttHalfSplit (k e step : ℕ) (hks : 2 ^ k * step = 128)
       (length_nttHalfSplit k (e + 2 * step) (2 * step) right hR) hi2]
     split_ifs with hlt
     · rw [ih e (2 * step) hks' left hL i hlt, sum_fin_pow_two_succ]
-      have hbr : Radix.bitRev (k + 1) i = Radix.bitRev k i * 2 := by
-        have hrev0 : Radix.bitRev 1 0 = 0 := rfl
-        simpa only [zero_mul, Nat.zero_add, pow_one, hrev0, Nat.add_zero] using
-          Radix.bitRev_add_mul_pow 1 k 0 i hlt
+      have hbr : Radix.bitRev (k + 1) i = Radix.bitRev k i * 2 :=
+        (bitRev_succ_halves k ⟨i, hlt⟩).1
       have hexp : e + 2 * step * Radix.bitRev (k + 1) i =
           e + 2 * (2 * step) * Radix.bitRev k i := by
         rw [hbr]
@@ -902,9 +908,8 @@ private theorem getD_nttHalfSplit (k e step : ℕ) (hks : 2 ^ k * step = 128)
     · have hi' : i - 2 ^ k < 2 ^ k := by omega
       rw [ih (e + 2 * step) (2 * step) hks' right hR (i - 2 ^ k) hi', sum_fin_pow_two_succ]
       have hbr : Radix.bitRev (k + 1) i = Radix.bitRev k (i - 2 ^ k) * 2 + 1 := by
-        have h1 : 1 * 2 ^ k + (i - 2 ^ k) = i := by omega
-        have hrev1 : Radix.bitRev 1 1 = 1 := rfl
-        simpa only [h1, pow_one, hrev1] using Radix.bitRev_add_mul_pow 1 k 1 (i - 2 ^ k) hi'
+        simpa only [Nat.sub_add_cancel (Nat.not_lt.mp hlt)] using
+          (bitRev_succ_halves k ⟨i - 2 ^ k, hi'⟩).2
       have hexp : e + 2 * step * Radix.bitRev (k + 1) i =
           e + 2 * step + 2 * (2 * step) * Radix.bitRev k (i - 2 ^ k) := by
         rw [hbr]
@@ -922,16 +927,19 @@ private theorem getD_nttHalfSplit (k e step : ℕ) (hks : 2 ^ k * step = 128)
   decide
 
 /-- Every entry of `nttList f` lies strictly below `3329`. -/
-theorem getD_nttList_lt (f : List ℕ) (idx : ℕ) (hidx : idx < 256) :
+theorem getD_nttList_lt (f : List ℕ) (idx : ℕ) :
     (nttList f).getD idx 0 < 3329 := by
-  obtain ⟨h1, h2⟩ := length_splitEvenOddN 128 f
-  have hev := length_nttHalfSplit 7 1 1 _ h1
-  have hod := length_nttHalfSplit 7 1 1 _ h2
-  simp only [nttList]
-  rw [getD_interleave (hev.trans hod.symm) idx (by rw [hev]; exact hidx)]
-  split_ifs
-  · exact getD_nttHalfSplit_lt 7 1 1 _ h1 (idx / 2) (by omega)
-  · exact getD_nttHalfSplit_lt 7 1 1 _ h2 (idx / 2) (by omega)
+  by_cases hidx : idx < 256
+  · obtain ⟨h1, h2⟩ := length_splitEvenOddN 128 f
+    have hev := length_nttHalfSplit 7 1 1 _ h1
+    have hod := length_nttHalfSplit 7 1 1 _ h2
+    simp only [nttList]
+    rw [getD_interleave (hev.trans hod.symm) idx (by rw [hev]; exact hidx)]
+    split_ifs
+    · exact getD_nttHalfSplit_lt 7 1 1 _ h1 (idx / 2) (by omega)
+    · exact getD_nttHalfSplit_lt 7 1 1 _ h2 (idx / 2) (by omega)
+  · rw [List.getD_eq_default _ _ (by rw [length_nttList]; omega)]
+    decide
 
 /-- **Exact equivalence of fast butterfly `nttList` with `ntt`**: for any residue list `f`,
 `nttList f` computes `ntt` coefficientwise in `ZMod 3329`. -/
@@ -1018,14 +1026,6 @@ private theorem nttZeta_inv_step_right {k e step br j : ℕ} (hks : 2 ^ k * (2 *
     rw [add_mul, add_mul, pow_add, pow_add, h128, nttZeta_pow_128, nttZeta_pow_step_mul hks,
       mul_one, mul_neg, mul_one, neg_mul_neg]
     exact nttZeta_inv_pow_eq (e * 2 ^ k)) rfl
-
-private theorem bitRev_succ_halves (k : ℕ) (i : Fin (2 ^ k)) :
-    Radix.bitRev (k + 1) i.val = Radix.bitRev k i.val * 2 ∧
-      Radix.bitRev (k + 1) (i.val + 2 ^ k) = Radix.bitRev k i.val * 2 + 1 :=
-  ⟨by simpa only [zero_mul, Nat.zero_add, pow_one, show Radix.bitRev 1 0 = 0 from rfl,
-      Nat.add_zero] using Radix.bitRev_add_mul_pow 1 k 0 i.val i.isLt,
-   by simpa only [show 1 * 2 ^ k + i.val = i.val + 2 ^ k by omega, pow_one,
-      show Radix.bitRev 1 1 = 1 from rfl] using Radix.bitRev_add_mul_pow 1 k 1 i.val i.isLt⟩
 
 private theorem getD_zipWith_eq (op : ℕ → ℕ → ℕ) {n j : ℕ} {L R : List ℕ}
     (hL : L.length = n) (hR : R.length = n) (hj : j < n) :
@@ -1135,16 +1135,19 @@ private theorem invNttList_halves_length (fhat : List ℕ) :
   decide
 
 /-- Every entry of `invNttList fhat` lies strictly below `3329`. -/
-theorem getD_invNttList_lt (fhat : List ℕ) (idx : ℕ) (hidx : idx < 256) :
+theorem getD_invNttList_lt (fhat : List ℕ) (idx : ℕ) :
     (invNttList fhat).getD idx 0 < 3329 := by
-  obtain ⟨hev, hod, heq⟩ := invNttList_halves_length fhat
-  dsimp only [invNttList]
-  rw [getD_interleave heq idx (by simp only [List.length_map, hev]; exact hidx)]
-  split_ifs
-  · rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, hev]; omega), List.getElem_map]
-    exact Nat.mod_lt _ (by decide)
-  · rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, hod]; omega), List.getElem_map]
-    exact Nat.mod_lt _ (by decide)
+  by_cases hidx : idx < 256
+  · obtain ⟨hev, hod, heq⟩ := invNttList_halves_length fhat
+    dsimp only [invNttList]
+    rw [getD_interleave heq idx (by simp only [List.length_map, hev]; exact hidx)]
+    split_ifs
+    · rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, hev]; omega), List.getElem_map]
+      exact Nat.mod_lt _ (by decide)
+    · rw [List.getD_eq_getElem _ _ (by simp only [List.length_map, hod]; omega), List.getElem_map]
+      exact Nat.mod_lt _ (by decide)
+  · rw [List.getD_eq_default _ _ (by rw [length_invNttList]; omega)]
+    decide
 
 /-- **Exact equivalence of fast butterfly `invNttList` with `invNtt`**: for any residue list
 `fhat`, `invNttList fhat` computes `invNtt` coefficientwise in `ZMod 3329`. -/

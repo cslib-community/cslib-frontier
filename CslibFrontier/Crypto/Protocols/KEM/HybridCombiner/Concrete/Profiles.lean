@@ -387,14 +387,6 @@ private theorem cgByteKEM_encaps_eval_eq_pure_none_of_deserialize_none {Elem Sca
     sampleSeed hPQ hTrad fun _ skE _ =>
       NominalGroup.dhSharedSecret_of_deserialize_none groupT hdes skE
 
-/-- Every byte list of length `n` lies in the support of `FixedBytes.sampleList n`. -/
-theorem mem_support_fixedBytes_sampleList {n : ℕ} {bs : List Byte} (hlen : bs.length = n) :
-    bs ∈ (ProbComp.eval (FixedBytes.sampleList n)).support := by
-  simp only [FixedBytes.eval_sampleList, PMF.mem_support_map_iff]
-  refine ⟨FixedBytes.ofListExact bs hlen, ?_, FixedBytes.toList_ofListExact bs hlen⟩
-  rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
-  exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
-
 /-- Pointwise exact key derivation, encapsulation support, and decapsulation for any ML-KEM +
 nominal-group `cgByteKEM` instantiation given exact post-quantum outputs `(ekPQ, ctPQ, ssPQ)`. -/
 theorem cgByteKEM_mlkem_decaps_encaps_of_pq {P : Params} {h : P.IsStandard}
@@ -414,7 +406,6 @@ theorem cgByteKEM_mlkem_decaps_encaps_of_pq {P : Params} {h : P.IsStandard}
     (hekPQ : (mlkemKeyGenInternal O pqSeed).1 = ekPQ)
     (hencPQ : mlkemEncapsInternal O ekPQ m = some (ctPQ, ssPQ))
     (hdecPQ : mlkemDecaps O (encodeMLKEMSeed pqSeed) ctPQ = some ssPQ)
-    (hctPQLen : ctPQ.length = ciphertextByteLength P h)
     {ssT : List Byte} (hdhEnc : groupT.dhSharedSecret (groupT.publicKey dkT) skE = some ssT) :
     let kem := cgByteKEM (mlkemByteComponentKEM O) (mlkemByteSizes P h) groupT grpSizes nSeedH prg
       kdf label sampleSeed
@@ -439,6 +430,8 @@ theorem cgByteKEM_mlkem_decaps_encaps_of_pq {P : Params} {h : P.IsStandard}
   have hekPQLen : ekPQ.length = (mlkemByteSizes P h).nEK := by
     rw [← hekPQ]
     exact length_mlkemKeyGenInternal_fst O pqSeed
+  have hctPQLen : ctPQ.length = ciphertextByteLength P h :=
+    ((mlkemByteComponentKEM_byteWellFormed O).decaps_lengths _ _ _ hdecPQ).2.1
   have hdecEK : decodeHybridPublicKeyBytes (mlkemByteSizes P h).nEK grpSizes.nElem (ekPQ ++ ekT) =
       some ⟨ekPQ, ekT⟩ :=
     decodeHybridPublicKeyBytes_encode (pk := ⟨ekPQ, ekT⟩) hekPQLen
@@ -520,8 +513,7 @@ private theorem cgByteKEM_mlkem_decaps_encaps_of_noise_le {P : Params} {h : P.Is
     Option.isSome_iff_exists.mp (hL.dhSharedSecret_publicKey_isSome hdkValid hskEValid)
   obtain ⟨hencPQ, hdecPQ⟩ := mlkemDecaps_encapsInternal_of_noise_le O pqSeed m hB hnoise
   have hres := cgByteKEM_mlkem_decaps_encaps_of_pq O groupT grpSizes nSeedH prg kdf label sampleSeed
-    hL hGrpWF hprg hrandT m hseedE hrandE rfl hencPQ hdecPQ
-    (length_encodeCiphertextBytes h _) hdhEnc
+    hL hGrpWF hprg hrandT m hseedE hrandE rfl hencPQ hdecPQ hdhEnc
   exact ⟨hres.1, _, hres.2.1, hres.2.2⟩
 
 /-- `sampleUniformBytes n` and `FixedBytes.sampleList n` induce the exact same probability
@@ -710,7 +702,7 @@ theorem mlkem768P256KEM_decaps_encaps_of_noise_le
     (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard expandMatrix) p256NominalGroup p256Sizes 32
     (fun s => Keccak.shake256 s 192) Keccak.sha3256 mlkem768P256Label (FixedBytes.sampleList 32)
     p256NominalGroup_lawful p256NominalGroup_byteWellFormed hprg hrandT m
-    (mem_support_fixedBytes_sampleList
+    (FixedBytes.mem_support_sampleList_iff.mpr
       (p256NominalGroup_byteWellFormed.length_of_randomScalar_eq_some seedE skE hrandE))
     hrandE hB hnoise
 
@@ -922,7 +914,7 @@ theorem mlkem768X25519KEM_decaps_encaps_of_noise_le
     (fipsMLKEMByteOracles mlkem768 mlkem768_isStandard expandMatrix) x25519NominalGroup x25519Sizes
     32 (fun s => Keccak.shake256 s 96) Keccak.sha3256 xWingLabel (FixedBytes.sampleList 32)
     x25519NominalGroup_lawful x25519NominalGroup_byteWellFormed hprg hrandT m
-    (mem_support_fixedBytes_sampleList
+    (FixedBytes.mem_support_sampleList_iff.mpr
       (x25519NominalGroup_byteWellFormed.length_of_randomScalar_eq_some seedE skE hrandE))
     hrandE hB hnoise
 
@@ -1137,7 +1129,7 @@ theorem mlkem1024P384KEM_decaps_encaps_of_noise_le
     (fipsMLKEMByteOracles mlkem1024 mlkem1024_isStandard expandMatrix) p384NominalGroup p384Sizes
     32 (fun s => Keccak.shake256 s 112) Keccak.sha3256 mlkem1024P384Label (FixedBytes.sampleList 32)
     p384NominalGroup_lawful p384NominalGroup_byteWellFormed hprg hrandT m
-    (mem_support_fixedBytes_sampleList
+    (FixedBytes.mem_support_sampleList_iff.mpr
       (p384NominalGroup_byteWellFormed.length_of_randomScalar_eq_some seedE skE hrandE))
     hrandE hB hnoise
 
@@ -1690,7 +1682,7 @@ private example :
     cgByteKEM_mlkem_decaps_encaps_of_noise_le zeroO x25519NominalGroup x25519Sizes 32
       (fun _ => List.replicate 96 0x00) Keccak.sha3256 xWingLabel (FixedBytes.sampleList 32)
       x25519NominalGroup_lawful x25519NominalGroup_byteWellFormed hprg hrand zeroS32
-      (mem_support_fixedBytes_sampleList (List.length_replicate ..)) hrand (B := 200)
+      (FixedBytes.mem_support_sampleList_iff.mpr (List.length_replicate ..)) hrand (B := 200)
       (by decide) hnoise
   exact ⟨_, _, ssBytes, hdk, hsupp, hdec⟩
 

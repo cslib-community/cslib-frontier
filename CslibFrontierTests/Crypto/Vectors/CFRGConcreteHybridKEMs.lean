@@ -1785,7 +1785,7 @@ private theorem mlkem_vec0_noise_le {P : Params} (h : P.IsStandard)
           have := i.isLt; dsimp only at this; omega⟩)).getD l.val 0 :
           ZMod 3329)) from funext hpk]
     rw [encodeEncapsKeyBytes_pack12 h _ (fun _ => length_nttList _)
-      (fun _ _ hc => getD_nttList_lt _ _ hc) rho, hrho]
+      (fun _ _ _ => getD_nttList_lt _ _) rho, hrho]
   set coins := (O.deriveKeyCoins vec0MsgSeed (O.hashEK (mlkemKeyGenInternal O vec0PQSeed).1)).2
   have hcoins : coins.toList = coinsLit := by
     have hG2 := fipsMLKEMByteOracles_deriveKeyCoins ⟨256, 3329, k, 2, 2, du, dv⟩ h (zeroMat _)
@@ -2384,31 +2384,26 @@ private theorem encodeCiphertextBytes_packWidth {P : Params} (h : P.IsStandard)
   rw [byteEncodeVector_eq_flatten_packWidthBytes duW hduLe uList huLen,
     byteEncode_eq_packWidthBytes dvW hdvLe vList hvLen, hdu, hdv]
 
-private def zipWith3 {α β γ δ : Type*} (f : α → β → γ → δ) :
-    List α → List β → List γ → List δ
-  | a :: as, b :: bs, c :: cs => f a b c :: zipWith3 f as bs cs
-  | _, _, _ => []
-
 private theorem length_zipWith3 {α β γ δ : Type*} (f : α → β → γ → δ) :
     ∀ (as : List α) (bs : List β) (cs : List γ),
-      (zipWith3 f as bs cs).length = min as.length (min bs.length cs.length)
+      (List.zipWith3 f as bs cs).length = min as.length (min bs.length cs.length)
   | [], _, _ => rfl
-  | _ :: _, [], _ => by simp only [zipWith3, List.length_nil, Nat.zero_min, Nat.min_zero]
-  | _ :: _, _ :: _, [] => by simp only [zipWith3, List.length_nil, Nat.min_zero]
+  | _ :: _, [], _ => by simp only [List.zipWith3, List.length_nil, Nat.zero_min, Nat.min_zero]
+  | _ :: _, _ :: _, [] => by simp only [List.zipWith3, List.length_nil, Nat.min_zero]
   | _ :: as, _ :: bs, _ :: cs => by
-    simp only [zipWith3, List.length_cons, length_zipWith3 f as bs cs]
+    simp only [List.zipWith3, List.length_cons, length_zipWith3 f as bs cs]
     omega
 
 private theorem getD_zipWith3 {α β γ δ : Type*} (f : α → β → γ → δ) (da : α) (db : β) (dc : γ)
     (dd : δ) : ∀ (as : List α) (bs : List β) (cs : List γ) (i : ℕ),
       i < as.length → i < bs.length → i < cs.length →
-      (zipWith3 f as bs cs).getD i dd = f (as.getD i da) (bs.getD i db) (cs.getD i dc)
+      (List.zipWith3 f as bs cs).getD i dd = f (as.getD i da) (bs.getD i db) (cs.getD i dc)
   | [], _, _, _, ha, _, _ => by simp at ha
   | _ :: _, [], _, _, _, hb, _ => by simp at hb
   | _ :: _, _ :: _, [], _, _, _, hc => by simp at hc
   | _ :: _, _ :: _, _ :: _, 0, _, _, _ => rfl
   | _ :: as, _ :: bs, _ :: cs, i + 1, ha, hb, hc => by
-    simp only [zipWith3, List.getD_cons_succ]
+    simp only [List.zipWith3, List.getD_cons_succ]
     exact getD_zipWith3 f da db dc dd as bs cs i (by simp at ha; omega) (by simp at hb; omega)
       (by simp at hc; omega)
 
@@ -2480,7 +2475,7 @@ private def fastEncapsV (k eta1 eta2 dv : ℕ) (hk : k ≤ 4) (rSeed mBytes : Li
   let vInner := invNttList (sumModZip (List.ofFn fun j : Fin k =>
     mulNTTsList (tHat j) (nttList (fastNoise eta1 rSeed ⟨j.val, by omega⟩))))
   let e2 := fastNoise eta2 rSeed ⟨2 * k, by omega⟩
-  zipWith3 (fun x y b => compressNat dv ((x + y + if b then 1665 else 0) % 3329))
+  List.zipWith3 (fun x y b => compressNat dv ((x + y + if b then 1665 else 0) % 3329))
     vInner e2 (Keccak.bytesToBitsLE mBytes)
 
 private theorem length_fastEncapsV (k eta1 eta2 dv : ℕ) (hk : k ≤ 4) (rSeed mBytes : List Byte)
@@ -2762,7 +2757,7 @@ private theorem decrypt_eq_of_fastDecryptBits {P : Params} (h : P.IsStandard)
   set su := invNttList (sumModZip (List.ofFn fun j : Fin k =>
     mulNTTsList (nttList ((uLists j).map (decompressNat du)))
       (nttList (fastNoise η₁ sigmaLit ⟨j.val, by omega⟩))))
-  have hsuLt : su.getD c.val 0 < 3329 := getD_invNttList_lt _ _ c.isLt
+  have hsuLt : su.getD c.val 0 < 3329 := getD_invNttList_lt _ _
   have hsub : (decompressNat dv (vList.getD c.val 0) : ZMod 3329) - (su.getD c.val 0 : ZMod 3329) =
       (((3329 + decompressNat dv (vList.getD c.val 0) - su.getD c.val 0) % 3329 : ℕ) :
         ZMod 3329) := by
@@ -2887,8 +2882,6 @@ private theorem mlkemDecaps_tampered_eq_reject {P : Params} (h : P.IsStandard)
 
 private def width4 : CodecWidth := ⟨4, by decide, by decide⟩
 private def width5 : CodecWidth := ⟨5, by decide, by decide⟩
-private def width10 : CodecWidth := ⟨10, by decide, by decide⟩
-private def width11 : CodecWidth := ⟨11, by decide, by decide⟩
 
 /-! #### NIST ACVP ML-KEM-512 `tc1` (KeyGen & Encaps) Literals -/
 
@@ -3739,9 +3732,9 @@ theorem cfrg_concrete_hybrid_profiles_ntt_wire_vec0 :
       p256NominalGroup p256Sizes 32 (fun s => Keccak.shake256 s 192) Keccak.sha3256
       mlkem768P256Label (FixedBytes.sampleList 32) p256NominalGroup_lawful
       p256NominalGroup_byteWellFormed hexp hdk vec0MsgSeed
-      (mem_support_fixedBytes_sampleList
+      (FixedBytes.mem_support_sampleList_iff.mpr
         (p256NominalGroup_byteWellFormed.length_of_randomScalar_eq_some _ _ hske))
-      hske hKg768 hEnc768 hDec768' (by decide +kernel) (by rw [hekT]; exact hdhEnc)
+      hske hKg768 hEnc768 hDec768' (by rw [hekT]; exact hdhEnc)
     dsimp only [mlkem768P256KEM, mlkem768ComponentKEM]
     rw [← mlkemByteSizes_mlkem768 mlkem768_isStandard]
     simpa only [hekT, hctT, hkdf] using hres
@@ -3754,9 +3747,9 @@ theorem cfrg_concrete_hybrid_profiles_ntt_wire_vec0 :
       x25519NominalGroup x25519Sizes 32 (fun s => Keccak.shake256 s 96) Keccak.sha3256
       xWingLabel (FixedBytes.sampleList 32) x25519NominalGroup_lawful
       x25519NominalGroup_byteWellFormed hexp hdk vec0MsgSeed
-      (mem_support_fixedBytes_sampleList
+      (FixedBytes.mem_support_sampleList_iff.mpr
         (x25519NominalGroup_byteWellFormed.length_of_randomScalar_eq_some _ _ hske))
-      hske hKg768 hEnc768 hDec768' (by decide +kernel) (by rw [hekT]; exact hdhEnc)
+      hske hKg768 hEnc768 hDec768' (by rw [hekT]; exact hdhEnc)
     dsimp only [mlkem768X25519KEM, mlkem768ComponentKEM]
     rw [← mlkemByteSizes_mlkem768 mlkem768_isStandard]
     simpa only [hekT, hctT, hkdf] using hres
@@ -3769,9 +3762,9 @@ theorem cfrg_concrete_hybrid_profiles_ntt_wire_vec0 :
       p384NominalGroup p384Sizes 32 (fun s => Keccak.shake256 s 112) Keccak.sha3256
       mlkem1024P384Label (FixedBytes.sampleList 32) p384NominalGroup_lawful
       p384NominalGroup_byteWellFormed hexp hdk vec0MsgSeed
-      (mem_support_fixedBytes_sampleList
+      (FixedBytes.mem_support_sampleList_iff.mpr
         (p384NominalGroup_byteWellFormed.length_of_randomScalar_eq_some _ _ hske))
-      hske hKg1024 hEnc1024 hDec1024' (by decide +kernel) (by rw [hekT]; exact hdhEnc)
+      hske hKg1024 hEnc1024 hDec1024' (by rw [hekT]; exact hdhEnc)
     dsimp only [mlkem1024P384KEM, mlkem1024ComponentKEM]
     rw [← mlkemByteSizes_mlkem1024 mlkem1024_isStandard]
     simpa only [hekT, hctT, hkdf] using hres
