@@ -7,8 +7,9 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.Quantum.KitaevRandomBase
+public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode.Relabel
+public import Mathlib.Analysis.Complex.Exponential
 import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -58,7 +59,7 @@ public section
 
 namespace Cslib.Quantum
 
-open Finset Real Cslib.BitString Turing.MultiTapeTM
+open Finset Real Turing.MultiTapeTM
 
 /-- `k` copies of the phase-gate codes `gs` for `W` qubits, the copy `j` on the qubits
 `o + j W, …, o + j W + W - 1`. -/

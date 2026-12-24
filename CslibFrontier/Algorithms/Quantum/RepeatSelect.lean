@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
-public import CslibFrontier.Computability.Circuit.Quantum.Uniform
 public import CslibFrontier.Computability.Circuit.Quantum.PhaseCode
 import CslibFrontier.Algorithms.Quantum.KitaevRepeat
 import CslibFrontier.Computability.Circuit.Quantum.ReversibleArith
