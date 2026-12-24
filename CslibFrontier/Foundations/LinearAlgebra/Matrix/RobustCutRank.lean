@@ -91,10 +91,11 @@ theorem rank_bound_of_identity_blocks [Nonempty B] {r : ℕ} {Y : Matrix m n ℝ
     (rank_submatrix_le_of_finite_width (Z.map (Int.cast : ℤ → ℝ)) (ρ β) (κ β)).trans hR
   simpa using rank_bound_of_two_errors hYβ hε0 hε1 (by simpa using hβ) hRβ
 
+omit [Fintype m] [Fintype n] in
 /-- **Undiminished cut rank.** With no denominators and no norm error, a single `r × r` identity
 block of `Y = Z + 2 ^ q • G` with `q ≥ 1` forces `rank Z ≥ r`, however large `G` is. -/
-omit [Fintype m] in
-theorem le_rank_of_submatrix_eq_one {r : ℕ} {Y : Matrix m n ℝ} (ρ : Fin r → m) (κ : Fin r → n)
+theorem le_rank_of_submatrix_eq_one [Finite n] {r : ℕ} {Y : Matrix m n ℝ}
+    (ρ : Fin r → m) (κ : Fin r → n)
     (hblock : Y.submatrix ρ κ = 1) {Z G : Matrix m n ℤ} {q : ℕ} (hq : 1 ≤ q)
     (hY : Z.map (Int.cast : ℤ → ℝ) + (2 : ℝ) ^ q • G.map (Int.cast : ℤ → ℝ) = Y) :
     r ≤ (Z.map (Int.cast : ℤ → ℝ)).rank := by
@@ -105,7 +106,8 @@ theorem le_rank_of_submatrix_eq_one {r : ℕ} {Y : Matrix m n ℝ} (ρ : Fin r �
     rfl
   have h := rank_bound_of_two_errors (ε := 0) hYs le_rfl one_pos (by simp) le_rfl
   have hq' : (0 : ℝ) < q := by exact_mod_cast hq
-  simp at h
+  simp only [ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow, sub_zero, Fintype.card_fin,
+    one_mul, Real.sqrt_one, div_one, add_zero, Real.logb_one, CharP.cast_eq_zero] at h
   have h' : (r : ℝ) ≤ ((Z.submatrix ρ κ).map (Int.cast : ℤ → ℝ)).rank :=
     le_of_mul_le_mul_left (by linarith) hq'
   exact (Nat.cast_le.mp h').trans
