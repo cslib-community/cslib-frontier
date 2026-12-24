@@ -21,11 +21,11 @@ and `PivotStable.liftEdge_base`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftMH_commit`, `liftMH_setOpened`,
+* `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftMH_commit`, `liftMH_commit_slot`, `liftMH_setOpened`,
   `liftMH_commitCrossAll`, `PivotStable.liftMH_base`: commutation and base-anchoring laws for
   `liftMH`.
-* `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftEdge_commit`, `liftEdge_setOpened`,
-  `liftEdge_simProveAnd`, `liftEdge_reqMul`, `PivotStable.liftEdge_base`,
+* `Cslib.Crypto.Protocols.UC.AuthGMWSim.liftEdge_commit`, `liftEdge_commit_slot`,
+  `liftEdge_setOpened`, `liftEdge_simProveAnd`, `liftEdge_reqMul`, `PivotStable.liftEdge_base`,
   `PivotStable.mkRealHM_applyPairPeers`, `PivotStable.mkRealHM_updPair`: commutation and
   pairwise-map lifting laws for `liftEdge`.
 
@@ -80,6 +80,17 @@ theorem liftMH_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     · rw [hne hi0 hlt hbn]
       by_cases hk0 : k = h₀ <;> by_cases hki : k = i <;> simp_all [liftMH]
   · rw [ite_eq_right hg, ite_eq_right hg]
+
+/-- `liftMH` commutes with `mhCommit` at `mpGMWMultiSlot n κ w sl`. -/
+theorem liftMH_commit_slot (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
+    (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c)
+    (mh : MultiHComState n) (i : Fin n) (w : ℕ) (sl : AuthGMWMultiSlot n) (bSim bReal : Bool)
+    (h0 : i = h₀ → realMHBit0 κ c C h₀ s' sF' ω' (mpGMWMultiSlot n κ w sl) = bReal)
+    (hne : i ≠ h₀ → bSim = bReal) :
+    liftMH κ c C h₀ s' sF' ω' (mhCommit mh i (mpGMWMultiSlot n κ w sl) bSim) =
+      mhCommit (liftMH κ c C h₀ s' sF' ω' mh) i (mpGMWMultiSlot n κ w sl) bReal :=
+  liftMH_commit κ c C h₀ s' sF' ω' mh i (mpGMWMultiSlot n κ w sl) bSim bReal
+    (fun hi0 _ _ => h0 hi0) (fun hi0 _ _ => hne hi0)
 
 /-- `liftMH` commutes with `mhSetOpened`. -/
 theorem liftMH_setOpened (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
@@ -237,6 +248,27 @@ theorem liftEdge_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
             · simp [Function.update_of_ne hid]
       · simp only [Function.update_of_ne hrr]
   · rw [hmCommit_eq_self bSim hg, hmCommit_eq_self bReal (by rwa [hcap, hnoneIff])]
+
+/-- `liftEdge` commutes with `hmStep role (.commit (mpGMWPairSlot κ w sl) _)` for any in-bounds
+slot `sl` other than `.inShare` and `.pad 1`. -/
+theorem liftEdge_commit_slot (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
+    (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c)
+    (e : Fin (pairCount n)) (hs : HComMulState) (role : Fin 2)
+    (w : ℕ) (sl : AuthGMWPairSlot) (hsl : sl.inBounds κ) (hni : sl ≠ .inShare)
+    (hnp : sl ≠ .pad 1) (bSim bReal : Bool)
+    (h0 : edgeParty e role = h₀ →
+      realPairBit0 κ c C h₀ s' sF' ω' e role (mpGMWPairSlot κ w sl) = bReal)
+    (hne : edgeParty e role ≠ h₀ → bSim = bReal) :
+    liftEdge κ c C h₀ s' sF' ω' e (hmStep role (.commit (mpGMWPairSlot κ w sl) bSim) hs) =
+      hmStep role (.commit (mpGMWPairSlot κ w sl) bReal)
+        (liftEdge κ c C h₀ s' sF' ω' e hs) :=
+  liftEdge_commit κ c C h₀ s' sF' ω' e hs role (mpGMWPairSlot κ w sl) bSim bReal
+    (fun h _ _ => h0 h)
+    (fun h _ _ => by
+      rw [hne h]
+      split_ifs
+      · exact realPeerPairBit_of_ne κ c h₀ s' sF' ω' (edgeParty e role) w hsl hni hnp bReal
+      · rfl)
 
 /-- `liftEdge` commutes with `hmSetOpened`. -/
 theorem liftEdge_setOpened (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
@@ -428,6 +460,9 @@ private example :
           (fun rl h => hmStep rl (.reqMul (mpGMWMulId 0 0 .input) (mpGMWSpecIn 0 0)) h) s.hm }
     liftMH 0 1 C 0 s sF ω (mhCommit s.mh 0 0 true) =
       mhCommit (liftMH 0 1 C 0 s sF ω s.mh) 0 0 (realMHBit0 0 1 C 0 s sF ω 0) ∧
+    liftMH 0 1 C 0 s sF ω (mhCommit s.mh 0 (mpGMWMultiSlot 2 0 0 .share) true) =
+      mhCommit (liftMH 0 1 C 0 s sF ω s.mh) 0 (mpGMWMultiSlot 2 0 0 .share)
+        (realShare0 0 1 C 0 s sF ω 0) ∧
     liftMH 0 1 C 0 s sF ω (mhSetOpened s.mh 0 [0] false) =
       mhSetOpened (liftMH 0 1 C 0 s sF ω s.mh) 0 [0] false ∧
     liftMH 0 1 C 0 s sF ω (mhCommitCrossAll 0 0 0 (fun _ => true) s.mh) =
@@ -437,6 +472,9 @@ private example :
     liftMH 0 1 C (pivot C hH) s sF ω s.mh = mkRealMH 0 1 C (pivot C hH) s sF ω ∧
     liftEdge 0 1 C 0 s sF ω e (hmStep 0 (.commit 0 true) hs) =
       hmStep 0 (.commit 0 (realPairBit0 0 1 C 0 s sF ω e 0 0)) (liftEdge 0 1 C 0 s sF ω e hs) ∧
+    liftEdge 0 1 C 0 s sF ω e (hmStep 0 (.commit (mpGMWPairSlot 0 0 .share) true) hs) =
+      hmStep 0 (.commit (mpGMWPairSlot 0 0 .share) (realShare0 0 1 C 0 s sF ω 0))
+        (liftEdge 0 1 C 0 s sF ω e hs) ∧
     liftEdge 0 1 C 0 s sF ω e (hmSetOpened hs 0 [0] false) =
       hmSetOpened (liftEdge 0 1 C 0 s sF ω e hs) 0 [0] false ∧
     liftEdge 0 1 C 0 s sF ω e (hmSimProveAnd 0 1 2 3 hs) =
@@ -463,11 +501,17 @@ private example :
     PivotStable.of_same_pivot hI hsubReq rfl rfl rfl rfl
       (fun _ _ h => h) (fun _ _ _ => rfl) (fun _ _ _ _ _ => rfl) ω
   refine ⟨liftMH_commit 0 1 C 0 s sF ω s.mh 0 0 true _ (fun _ _ _ => rfl) fun h => absurd rfl h,
+    liftMH_commit_slot 0 1 C 0 s sF ω s.mh 0 0 .share true _
+      (fun _ => by simp [realMHBit0, decodeMultiSlot_encode (sl := .share) trivial])
+      (fun h => absurd rfl h),
     liftMH_setOpened 0 1 C 0 s sF ω s.mh 0 [0] false,
     liftMH_commitCrossAll 0 1 C 0 s sF ω 0 0 (fun _ => true) _ s.mh
       (fun _ _ _ _ _ => rfl) fun h => absurd rfl h,
     hS.liftMH_base hI,
     liftEdge_commit 0 1 C 0 s sF ω e hs 0 0 true _ (fun _ _ _ => rfl) fun h => absurd (by decide) h,
+    liftEdge_commit_slot 0 1 C 0 s sF ω e hs 0 0 .share trivial (by simp) (by simp) true _
+      (fun _ => by simp [realPairBit0, decodePairSlot_encode (sl := .share) trivial])
+      (fun h => absurd (by decide) h),
     liftEdge_setOpened 0 1 C 0 s sF ω e hs 0 [0] false,
     liftEdge_simProveAnd 0 1 C 0 s sF ω e hs 0 1 2 3,
     liftEdge_reqMul 0 1 C 0 s sF ω e hs 0 0 (mpGMWSpecIn 0 0) fun _ _ _ _ => rfl,
@@ -504,6 +548,10 @@ private example :
     let ω1 : Coins 1 0 1 := fun _ => false
     liftEdge 0 1 ∅ 0 s3' sF3 ω3 e01 (hmStep 1 (.commit idIn false) (s3'.hm e01)) =
       hmStep 1 (.commit idIn true) (liftEdge 0 1 ∅ 0 s3' sF3 ω3 e01 (s3'.hm e01)) ∧
+    liftEdge 0 1 ∅ 0 s3' sF3 ω3 e01 (hmStep 1 (.commit (mpGMWPairSlot 0 0 .share) true)
+        (s3'.hm e01)) =
+      hmStep 1 (.commit (mpGMWPairSlot 0 0 .share) true)
+        (liftEdge 0 1 ∅ 0 s3' sF3 ω3 e01 (s3'.hm e01)) ∧
     liftEdge 0 1 ∅ 0 s3' sF3 ω3 e12 (hmStep 0 (.commit idIn false) (s3'.hm e12)) =
       hmStep 0 (.commit idIn false) (liftEdge 0 1 ∅ 0 s3' sF3 ω3 e12 (s3'.hm e12)) ∧
     liftMH 0 1 ∅ 0 s1 sF1 ω1 (mhCommitCrossAll 0 0 0 (fun _ => true) s1.mh) =
@@ -517,6 +565,8 @@ private example :
   intro s3 p1 s3' sF3 ω3 e01 e12 idIn s1 sF1 ω1
   refine ⟨liftEdge_commit 0 1 ∅ 0 s3' sF3 ω3 e01 (s3'.hm e01) 1 idIn false true
       (fun h => absurd h (by decide)) fun _ _ _ => ?_,
+    liftEdge_commit_slot 0 1 ∅ 0 s3' sF3 ω3 e01 (s3'.hm e01) 1 0 .share trivial (by simp)
+      (by simp) true true (fun h => absurd h (by decide)) (fun _ => rfl),
     liftEdge_commit 0 1 ∅ 0 s3' sF3 ω3 e12 (s3'.hm e12) 0 idIn false false
       (fun h => absurd h (by decide)) fun _ _ _ => ?_,
     liftMH_commitCrossAll 0 1 ∅ 0 s1 sF1 ω1 0 0 (fun _ => true) (fun _ => true) s1.mh
