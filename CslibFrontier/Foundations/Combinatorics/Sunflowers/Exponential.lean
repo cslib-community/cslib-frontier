@@ -504,7 +504,7 @@ structure PlanarMeanWidthSpace [DecidableEq Plane] where
 
 /-- A complex spectral plane with jointly convex tensor prices supplies the planar
 widths used by the sunflower argument. Existence of the plane remains open in #21915. -/
-def PlanarMeanWidthSpace.of_affineConvexPrice [DecidableEq Plane] (S : SpectralSpace ℂ Plane)
+def PlanarMeanWidthSpace.ofAffineConvexPrice [DecidableEq Plane] (S : SpectralSpace ℂ Plane)
     (hc : S.HasAffineConvexPriceOn id Set.univ) : PlanarMeanWidthSpace where
   space := S
   delta_eq_planarMeanWidth V _ := by
