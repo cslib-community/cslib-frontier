@@ -15,9 +15,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 # Core combinators for output-charged space bounds
 
 Provides the `fun_prop` registration for `Turing.MultiTapeTM.ComputableInSpaceWithOutput` together
-with its core transport, composition, pairing, and fixed-budget combinators, decoupled from
-`Complexity.LinearSpaceArith` and `Complexity.InSpaceLib` so encoding generators such as
-`Encodings.Structure` do not pull in arithmetic and list-space libraries.
+with its core transport, composition, pairing, and fixed-budget combinators (including the
+lightweight fixed-budget `fun_prop` rules), decoupled from `Complexity.LinearSpaceArith` and
+`Complexity.InSpaceLib` so encoding generators such as `Encodings.Structure` do not pull in
+arithmetic and list-space libraries.
 
 ## Main results
 
@@ -44,8 +45,10 @@ with its core transport, composition, pairing, and fixed-budget combinators, dec
 * `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_comp`,
   `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_comp_linear`,
   `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_prod`,
-  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_id`: fixed-budget composition, pairing,
-  and identity.
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_id`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_ite`,
+  `Turing.MultiTapeTM.ComputableInSpaceWithOutput.budget_const`: fixed-budget composition, pairing,
+  identity, branching, and constants.
 -/
 
 public section
@@ -146,6 +149,7 @@ theorem budget_comp {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪
   (hg.comp hf).weaken (.add (.refl _) hS)
 
 /-- Compose a linear-space outer routine with an inner computation within a shared budget. -/
+@[fun_prop]
 theorem budget_comp_linear {α β γ : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
     {encC : γ ↪ List Bool} {Bs : α → ℕ} {f : α → β} {g : β → γ}
     (hg : ComputableInSpaceWithOutput g encB encC fun b => (encB b).length)
@@ -154,6 +158,7 @@ theorem budget_comp_linear {α β γ : Type*} {encIn : α ↪ List Bool} {encB :
   budget_comp hg hf hf.length_le
 
 /-- Pair two computations sharing a common workspace budget under `encProd`. -/
+@[fun_prop]
 theorem budget_prod {f : α → β} {g : α → γ} (hf : ComputableInSpaceWithOutput f encIn encB Bs)
     (hg : ComputableInSpaceWithOutput g encIn encC Bs) :
     ComputableInSpaceWithOutput (fun x => (f x, g x)) encIn (encProd encB encC) Bs :=
@@ -190,12 +195,27 @@ theorem ite {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool}
   let ⟨_, hg⟩ := hg.exists_inO
   of_inO (hc.ite hf hg)
 
+/-- Branch on a Boolean guard within a shared workspace budget. -/
+@[fun_prop]
+theorem budget_ite {c : α → Bool} {f g : α → β}
+    (hc : ComputableInSpaceWithOutput c encIn encBool Bs)
+    (hf : ComputableInSpaceWithOutput f encIn encB Bs)
+      (hg : ComputableInSpaceWithOutput g encIn encB Bs) :
+    ComputableInSpaceWithOutput (fun x => if c x then f x else g x) encIn encB Bs :=
+  (hc.ite hf hg).weaken (.add (.refl _) (.ite _ (.refl _) (.refl _)))
+
 /-- A fixed output is computed within constant workspace, even when its input is unbounded: the
 zero envelope is realized within `c * (0 + 1)` cells, as in `ComputableInOWithOutput.constZero`,
 and weakens to any other bound by `mono_le`. -/
 theorem constZero {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} (b : β) :
     ComputableInSpaceWithOutput (fun _ : α => b) encIn encB fun _ => 0 :=
   of_inO (ComputableInOWithOutput.constZero b)
+
+/-- A fixed value, within any budget: its machine writes the value without reading the input, so
+no allowance for the length of the input is needed. -/
+@[fun_prop]
+theorem budget_const (b : β) : ComputableInSpaceWithOutput (fun _ : α => b) encIn encB Bs :=
+  (constZero b).mono_le fun _ => Nat.zero_le _
 
 /-- A constant function is computable within workspace linear in the encoded input length. -/
 theorem const {α β : Type*} {encIn : α ↪ List Bool} {encB : β ↪ List Bool} (b : β) :
@@ -215,6 +235,7 @@ theorem snd (enc₁ : β ↪ List Bool) (enc₂ : γ ↪ List Bool) :
   of_inO (ComputableInOWithOutput.snd enc₁ enc₂)
 
 /-- First projection of a space-bounded pair-valued function, preserving its workspace bound. -/
+@[fun_prop]
 theorem fst' {S : α → ℕ} {f : α → β × γ}
     (h : ComputableInSpaceWithOutput f encIn (encProd encB encC) S) :
     ComputableInSpaceWithOutput (fun a => (f a).1) encIn encB S :=
@@ -222,6 +243,7 @@ theorem fst' {S : α → ℕ} {f : α → β × γ}
   of_inO (ComputableInOWithOutput.fst' h)
 
 /-- Second projection of a space-bounded pair-valued function, preserving its workspace bound. -/
+@[fun_prop]
 theorem snd' {S : α → ℕ} {f : α → β × γ}
     (h : ComputableInSpaceWithOutput f encIn (encProd encB encC) S) :
     ComputableInSpaceWithOutput (fun a => (f a).2) encIn encC S :=

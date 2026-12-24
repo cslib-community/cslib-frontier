@@ -76,18 +76,6 @@ private theorem budget_binop {f : α → β} {g : α → γ} {op : β × γ → 
     ComputableInSpaceWithOutput (fun x => op (f x, g x)) encIn encD Bs :=
   budget_comp_lin hop hSop (budget_prod hf hg)
 
-theorem budget_ite {c : α → Bool} {f g : α → β}
-    (hc : ComputableInSpaceWithOutput c encIn encBool Bs)
-    (hf : ComputableInSpaceWithOutput f encIn encB Bs)
-      (hg : ComputableInSpaceWithOutput g encIn encB Bs) :
-    ComputableInSpaceWithOutput (fun x => if c x then f x else g x) encIn encB Bs :=
-  (hc.ite hf hg).weaken (.add (.refl _) (.ite _ (.refl _) (.refl _)))
-
-/-- A fixed value, within any budget: its machine writes the value without reading the input, so
-no allowance for the length of the input is needed. -/
-theorem budget_const (b : β) : ComputableInSpaceWithOutput (fun _ : α => b) encIn encB Bs :=
-  (constZero b).mono_le fun _ => Nat.zero_le _
-
 theorem budget_finite {f : α → β} [Finite β] (g : β → γ)
     (hf : ComputableInSpaceWithOutput f encIn encB Bs) :
     ComputableInSpaceWithOutput (fun x => g (f x)) encIn encC Bs :=

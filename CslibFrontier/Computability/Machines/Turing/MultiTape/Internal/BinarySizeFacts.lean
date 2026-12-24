@@ -70,20 +70,12 @@ public theorem length_encNat_eq_size (n : ℕ) : (encNat n).length = n.size := b
 public theorem length_encNat_add_le_add (a b : ℕ) :
     (encNat (a + b)).length ≤ (encNat a).length + (encNat b).length + 1 := by
   simp only [length_encNat_eq_size]
-  refine Nat.size_le.mpr ?_
-  have ha := Nat.lt_size_self a
-  have hb := Nat.lt_size_self b
-  have h₁ : 2 ^ a.size ≤ 2 ^ (a.size + b.size) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  have h₂ : 2 ^ b.size ≤ 2 ^ (a.size + b.size) := Nat.pow_le_pow_right (by norm_num) (by omega)
-  rw [pow_succ]
-  omega
+  exact Nat.size_add_le a b
 
 /-- A product is at most as long as its factors together. -/
 public theorem length_encNat_mul_le (a b : ℕ) :
     (encNat (a * b)).length ≤ (encNat a).length + (encNat b).length := by
   simp only [length_encNat_eq_size]
-  refine Nat.size_le.mpr ?_
-  rw [pow_add]
-  exact Nat.mul_lt_mul'' (Nat.lt_size_self a) (Nat.lt_size_self b)
+  exact Nat.size_mul_le a b
 
 end Turing.MultiTapeTM
