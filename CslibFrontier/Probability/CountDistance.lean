@@ -9,8 +9,6 @@ module
 
 public import CslibFrontier.Foundations.Probability.FinDist
 public import CslibFrontier.Probability.CountLaw
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Ring
 
 /-!
 # The distance between two laws given by counts
