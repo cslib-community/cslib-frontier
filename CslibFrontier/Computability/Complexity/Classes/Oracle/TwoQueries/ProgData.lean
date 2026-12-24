@@ -26,8 +26,19 @@ runs that are searched for use the code of the machine of `P` itself.
 For `i = 0` the program checks that `c` is the code of the first configuration. For `i > 0` it
 parses the free part as the code `c'` of the previous configuration, the number `i - 1`, a
 certificate of a circuit, and the witness of a proof in the proof system `E`, and checks that `c'`
-has an edge to `c` and that the proof system proves the request that says that the circuit of the
-certificate has no satisfying assignment, for the tableau of `P` itself on the previous data.
+has an edge to `c` and that the verifier of the proof system accepts the request that says that the
+circuit of the certificate has no satisfying assignment, for the tableau of `P` itself on the
+previous data.
+
+This is the checker of this development, adapted from the one of the paper in four ways.
+The clock guard `|s| = ℓ / 16` checks the encoding of the chosen clock marker; it does not enforce
+the paper's `log₂ L ≤ h` (with `ℓ = log₂ L`), which holds on the intended inputs of the later layer
+(there `ℓ < h`). The certificate is that of a circuit with the gate budget `h + 2`, where the paper
+bounds the number of gates by `g = ⌊h ^ (1 / 4)⌋`. The verifier of the proof system takes
+`p_E(|request|)` bits from the slot of the witness, since the requests are padded to at least `h`
+bits. And the program checks that the request is accepted by the verifier of the supplied `E`,
+that is, that it lies in `E`; that it is unsatisfiable is the soundness premise on `E` of the later
+layer.
 
 ## Main definitions
 
@@ -113,8 +124,9 @@ enc_structure pinEnc : PIn where
 /-- The fixed part of the input of the machine of the tableau, after the clock marker. -/
 def vOf (d : PDat) : Str := Cslib.Encoding.delimit (pdEnc d)
 
-theorem pinEnc_mk (s : Str) (d : PDat) (π : Str) :
-    pinEnc ⟨s, d, π⟩ = Cslib.Encoding.delimit s ++ (vOf d ++ π) := rfl
+/-- The argument of the tableau for the clock marker `s` and the fixed part `d` of the data of
+the checking program, with a free part of length `m`. -/
+def PDat.tabArg (d : PDat) (s : Str) (m : ℕ) : TabArg := ⟨d.prog, s, vOf d, m, d.ℓ / 4⟩
 
 variable {E A : Set Str} (I : PIngr E A)
 
@@ -145,23 +157,16 @@ def PIngr.cmP (p : PIn) : Str := pCm (I.wd p) p.free
 /-- The number of the previous step in the free part of the data. -/
 def PIngr.ibpP (p : PIn) : Str := pIbp (I.wd p) p.free
 
-/-- The certificate in the free part of the data. -/
-def PIngr.certP (p : PIn) : Str :=
-  pCert (I.wd p) (I.certLen p.dat.h p.dat.ℓ) p.free
-
 /-- The slot of the witness of the proof in the free part of the data. -/
 def PIngr.slotP (p : PIn) : Str :=
   pSlot (I.wd p) (I.certLen p.dat.h p.dat.ℓ) p.free
 
-/-- The argument of the tableau of the previous step: the tableau of the program on the previous
-data, with the free part of the length of the present one. -/
-def PIngr.prevArg (p : PIn) : TabArg :=
-  ⟨p.dat.prog, p.clock, vOf ⟨p.dat.prog, p.dat.input, p.dat.h, p.dat.ℓ, I.ibpP p, I.cmP p⟩,
-    p.free.length, p.dat.ℓ / 4⟩
-
-/-- The request of the step: the circuit of the certificate has no satisfying clause number. -/
+/-- The request of the step: the circuit of the certificate has no satisfying clause number, for
+the tableau of the program on the previous data, with the free part of the length of the present
+one. -/
 def PIngr.stepReq (p : PIn) : Str :=
-  I.req ⟨I.prevArg p, I.certP p, p.dat.h + 2, p.dat.h⟩
+  I.req ⟨PDat.tabArg ⟨p.dat.prog, p.dat.input, p.dat.h, p.dat.ℓ, I.ibpP p, I.cmP p⟩ p.clock
+      p.free.length, pCert (I.wd p) (I.certLen p.dat.h p.dat.ℓ) p.free, p.dat.h + 2, p.dat.h⟩
 
 /-- The edge from the previous configuration. -/
 def PIngr.stepEdge (p : PIn) : Bool :=
@@ -177,7 +182,8 @@ def PIngr.stepVer (p : PIn) : Bool :=
 /-- The check of a step `i > 0`. -/
 def PIngr.stepOk (p : PIn) : Bool := I.stepEdge p && I.stepVer p
 
-/-- **The checking program** [Fortnow2026, Section 5.3]. -/
+/-- **The checking program** [Fortnow2026, Section 5.3], as adapted in this development (see the
+module documentation for the differences from the paper). -/
 def Pfun (p : PIn) : Bool :=
   decide (p.clock.length = p.dat.ℓ / 16) &&
   decide (p.dat.step.length = I.wd p + 1) &&
@@ -212,12 +218,6 @@ private theorem ibpP_pt : ComputableInPolyTime I.ibpP pinEnc encBits := by
   unfold PIngr.ibpP pIbp
   polytime
 
-private theorem certP_pt : ComputableInPolyTime I.certP pinEnc encBits := by
-  have := wd_pt I
-  have := certLen_pt I
-  unfold PIngr.certP pCert
-  polytime
-
 private theorem slotP_pt : ComputableInPolyTime I.slotP pinEnc encBits := by
   have := wd_pt I
   have := certLen_pt I
@@ -229,8 +229,9 @@ private theorem stepReq_pt : ComputableInPolyTime I.stepReq pinEnc encBits := by
   have := vOf_pt
   have := cmP_pt I
   have := ibpP_pt I
-  have := certP_pt I
-  unfold PIngr.stepReq PIngr.prevArg
+  have := wd_pt I
+  have := certLen_pt I
+  unfold PIngr.stepReq PDat.tabArg pCert
   polytime
 
 private theorem stepEdge_pt : ComputableInPolyTime I.stepEdge pinEnc encBool := by
