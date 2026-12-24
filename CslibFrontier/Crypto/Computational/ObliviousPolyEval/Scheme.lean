@@ -786,7 +786,7 @@ theorem opeExp_complete (F : PrimeOrderGroupFamily) (d : F.Desc) {dP k dR α : �
     (hchoice_le : ∀ (i : ℕ) (hi : i < pts.length),
       choices[i]'(by omega) ≤ (chaffRows[i]'(by omega)).length)
     (hrand_row : ∀ (i : ℕ) (hi : i < pts.length),
-      (chaffRows[i]'(by omega)).length + 1 ≤ (randRows[i]'(by omega)).length) :
+      choices[i]'(by omega) < (randRows[i]'(by omega)).length) :
     let q := F.order d
     let rows := opeBuildChaffRows q α sTail pts chaffRows choices
     let pk0s := opeExpReceiverKeys F d (F.encode d u) choices recvCoins

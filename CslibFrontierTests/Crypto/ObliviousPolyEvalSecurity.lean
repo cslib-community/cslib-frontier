@@ -35,8 +35,9 @@ growing-order prime subgroups) plus a generic fixed-group non-vacuity witness sh
    receiver's secret `α = 4` without any prior candidate secret.
 4. **Support-quantified `negligible_advantage_opeLocalReceiverPrivacy` positive witnesses:**
    direct invocations on `schnorrGroups` with fixed `PMF.pure d23` (`k = 1` and `t = 3, k = 2,
-   m = 5`, previously vacuous on `schnorrGroups` due to order-2 `d3`), on any growing-order setup
-   with unbounded `k n = n`, and concretely instantiated on a growing-order `schnorrGroups` setup.
+   m = 5`, non-vacuous despite order-2 descriptors in `schnorrGroups.Desc`), on any growing-order
+   setup with unbounded `k n = n`, and concretely instantiated on a growing-order `schnorrGroups`
+   setup.
 5. **Full-table non-hiding and fixed-group non-vacuity witnesses:**
    `opeChaffTable_d23_full_ne`, `not_opeLocalReceiverPrivacy_indistinguishableWithin_of_card_succ`,
    and `not_opeExpSenderPrivacy_const`.
@@ -63,8 +64,8 @@ open scoped NNReal ENNReal
   generator_lt := by norm_num
   generator_pow := by norm_num
 
-/-- Concrete width-3 scalar OPE round-trip and wrong-choice boundary on `d23` (`q = 11`) in the
-safe parameter regime `t = 3, dP = 2, k = 2, dR = 4, m = 5 < t * k = 6`:
+/-- Concrete width-3 scalar OPE round-trip and wrong-choice boundary on `d23` (`q = 11`) below
+the Guruswami–Sudan threshold (`t = 3, dP = 2, k = 2, dR = 4, m = 5 < t * k = 6`):
 `P(y) = 3 + 2 y + y²`, `α = 4`, `sTail = [5, 2]`, `rTail = [6, 7, 1, 3]`,
 `pts = [1, 2, 3, 4, 5]`, `chaffRows = [[8, 9], [10, 1], [2, 3], [4, 5], [6, 7]]`,
 `choices = [0, 1, 2, 1, 0]` yields `P(4) = 27 ≡ 5 (mod 11)` via `opeInterpolateZeroNat`, while
@@ -147,7 +148,7 @@ theorem exp_ope_d23_complete_and_boundary :
         (([[8, 9], [10, 1], [2, 3], [4, 5], [6, 7]] : List (List ℕ))[i]'(by omega)).length :=
     fun i hi => match i, hi with | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ => by simp
   have hrand_row : ∀ (i : ℕ) (hi : i < ([1, 2, 3, 4, 5] : List ℕ).length),
-      (([[8, 9], [10, 1], [2, 3], [4, 5], [6, 7]] : List (List ℕ))[i]'(by omega)).length + 1 ≤
+      ([0, 1, 2, 1, 0] : List ℕ)[i]'(by omega) <
         (([[1, 2, 3], [4, 5, 6], [7, 8, 9], [2, 4, 6], [3, 5, 7]] :
           List (List ℕ))[i]'(by omega)).length :=
     fun i hi => match i, hi with | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ => by simp
@@ -200,8 +201,7 @@ theorem opeChaffTable_d23_full_ne :
 /-! ### Positive witnesses for support-quantified `negligible_advantage_opeLocalReceiverPrivacy` -/
 
 /-- Direct invocation of `negligible_advantage_opeLocalReceiverPrivacy` on `schnorrGroups` with
-`setup = fun _ => PMF.pure d23` and `k = fun _ => 1` (previously vacuous on `schnorrGroups` due to
-order-2 descriptors in `schnorrGroups.Desc`). -/
+`setup = fun _ => PMF.pure d23` and `k = fun _ => 1`. -/
 theorem negligible_opeLocalReceiverPrivacy_d23
     (D : ∀ _ d, (({0} : Finset (Fin ([1, 2] : List ℕ).length)) → Fin 3 →
       ZMod (schnorrGroups.order d)) → Game) :
@@ -216,15 +216,15 @@ theorem negligible_opeLocalReceiverPrivacy_d23
             ((res.2.getD i.val.val []).getD j.val 0 : ZMod (schnorrGroups.order d))).bind
           (D n d)) :=
   negligible_advantage_opeLocalReceiverPrivacy schnorrGroups (fun _ => PMF.pure d23)
-    (fun _ => 3) (fun _ => 1) (fun _ => by decide) ⟨3, 0, fun _ => by simp⟩
+    (fun _ => 3) (fun _ => 1) (fun _ => by decide)
     ⟨1, 0, fun _ => by simp⟩ (fun _ _ => [1, 2]) (fun _ _ => 0) (fun _ _ => 1)
     (fun _ _ _ => by decide)
     (fun _ d hd => by rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide)
     (fun _ d hd => by rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide)
     (fun _ _ => {0}) (fun _ _ _ => by decide) D
 
-/-- Positive local `≤ 2`-row receiver-privacy witness for the safe `t = 3, dP = 2, k = 2, m = 5`
-regime on `d23` (`pts = [1, 2, 3, 4, 5]`, `I = {0, 1}`). -/
+/-- Positive local `≤ 2`-row receiver-privacy witness on `d23` below the Guruswami–Sudan threshold
+(`t = 3, dP = 2, k = 2, m = 5 < t * k = 6`, `pts = [1, 2, 3, 4, 5]`, `I = {0, 1}`). -/
 theorem negligible_opeLocalReceiverPrivacy_t3_k2_d23
     (D : ∀ _ d, (({0, 1} : Finset (Fin ([1, 2, 3, 4, 5] : List ℕ).length)) → Fin 3 →
       ZMod (schnorrGroups.order d)) → Game) :
@@ -239,7 +239,7 @@ theorem negligible_opeLocalReceiverPrivacy_t3_k2_d23
             ((res.2.getD i.val.val []).getD j.val 0 : ZMod (schnorrGroups.order d))).bind
           (D n d)) :=
   negligible_advantage_opeLocalReceiverPrivacy schnorrGroups (fun _ => PMF.pure d23)
-    (fun _ => 3) (fun _ => 2) (fun _ => by decide) ⟨3, 0, fun _ => by simp⟩
+    (fun _ => 3) (fun _ => 2) (fun _ => by decide)
     ⟨2, 0, fun _ => by simp⟩ (fun _ _ => [1, 2, 3, 4, 5]) (fun _ _ => 4) (fun _ _ => 7)
     (fun _ _ _ => by decide)
     (fun _ d hd => by rw [PMF.support_pure, Set.mem_singleton_iff] at hd; subst hd; decide)
@@ -268,7 +268,7 @@ theorem negligible_opeLocalReceiverPrivacy_unbounded_k (F : PrimeOrderGroupFamil
               (j : Fin 3) =>
             ((res.2.getD i.val.val []).getD j.val 0 : ZMod (F.order d))).bind (D n d)) := by
   refine negligible_advantage_opeLocalReceiverPrivacy F setup (fun _ => 3) (fun n => n)
-    (fun _ => by decide) ⟨3, 0, fun _ => by simp⟩ ⟨1, 1, fun n => by simp⟩
+    (fun _ => by decide) ⟨1, 1, fun n => by simp⟩
     (fun n _ => List.range' 1 (n + 1)) α₀ α₁ (fun n _ _ => by simp) ?_ ?_
     (fun n _ => Finset.univ.filter fun i : Fin (List.range' 1 (n + 1)).length => i.val < n) ?_ D
   · intro n d hd
@@ -389,7 +389,7 @@ theorem not_opeExpSenderPrivacy_const (F : PrimeOrderGroupFamily) (d : F.Desc) :
 /-! ### Concrete security, finite-control reduction, and sharpness checks (`Concrete.lean`) -/
 
 example : opeOTHybridConcreteError 2 3 < 1 := by norm_num [opeOTHybridConcreteError]
-example : opeLocalReceiverConcreteError 3 1 4 < 1 := by
+example : opeLocalReceiverConcreteError 1 4 < 1 := by
   norm_num [opeLocalReceiverConcreteError]
 example : opeExpReceiverKeysConcreteError 3 3 < 1 := by
   norm_num [opeExpReceiverKeysConcreteError]
@@ -415,7 +415,7 @@ example :
               ((res.2.getD i.val.val []).getD j.val 0 : ZMod (schnorrGroups.order d))).bind
             (D n d))
       (fun (_ : ℕ) (_ : Unit) _ => True)
-      (fun n _ => opeLocalReceiverConcreteError 3 1 n) :=
+      (fun n _ => opeLocalReceiverConcreteError 1 n) :=
   opeLocalReceiverPrivacy_indistinguishableWithin schnorrGroups (fun _ => PMF.pure d23)
     (fun _ => 3) (fun _ => 1) (fun _ _ => [1, 2]) (fun _ _ => 0) (fun _ _ => 1)
     (fun _ => by decide) (fun _ _ _ => by decide)

@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.ObliviousPolyEval.Scheme
 public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
-import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Foundations.Data.List.InsertIdx
+import CslibFrontier.Foundations.Data.List.OfFnInsertNth
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
+import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.IID.Block
 import CslibFrontier.Probability.Product.Split
 import CslibFrontier.Probability.StatisticalDistance.Product
@@ -75,8 +76,9 @@ the chaff row width `t` keeps the total table size `N = t * m` above the Guruswa
 list-decoding barrier (`m ≤ √(k · t · m)`, equivalently `m ≤ t * k`; or strictly `m < t * k` for
 `m = dP * k + 1` whenever `t > dP` for `k ≥ 2`, or `t ≥ dP + 2` for `k = 1`). When `t = 2` and
 `m ≥ 2 * k + 1` (covering every nonlinear polynomial `dP ≥ 2` and `k ≥ 1`), Guruswami–Sudan
-recovers `S` and `α = S(0)` in PPT, so NPI/NPR is unconditionally false at `t = 2`. Instead, this
-module proves:
+outputs in PPT a `poly(k)`-size list containing `S` (uniquely recovering `S` and `α = S(0)` with
+high probability for large `q`, and breaking distinguishing at small `q` too), so NPI/NPR is
+unconditionally false at `t = 2`. Instead, this module proves:
 * unconditional statistical `≤ k`-row receiver privacy (`closeTo_opeChaffTable_restrict_uniform`,
   `negligible_advantage_opeLocalReceiverPrivacy`),
 * unconditional statistical OT-layer choice-index privacy (`closeTo_opeExpReceiverKeys_uniform`),
@@ -92,7 +94,6 @@ page or theorem locators are claimed.
 ## Main definitions
 
 * `Cslib.Crypto.ObliviousPolyEval.opeOTHybridReceiverView`: OT-hybrid receiver evaluation view.
-* `Cslib.Crypto.ObliviousPolyEval.opeInsertSlot`: slot insertion helper on `Fin t`.
 * `Cslib.Crypto.ObliviousPolyEval.OPEExpSenderChoice`,
   `Cslib.Crypto.ObliviousPolyEval.encOPEExpSenderChoice`,
   `Cslib.Crypto.ObliviousPolyEval.OPEExpValid`,
@@ -111,6 +112,7 @@ page or theorem locators are claimed.
   `Cslib.Crypto.ObliviousPolyEval.negligible_advantage_opeOTHybridSenderPrivacy`: unconditional
   statistical OT-hybrid sender privacy.
 * `Cslib.Crypto.ObliviousPolyEval.closeTo_opeChaffTable_restrict_uniform`,
+  `Cslib.Crypto.ObliviousPolyEval.closeTo_opeChaffTable_restrict`,
   `Cslib.Crypto.ObliviousPolyEval.negligible_advantage_opeLocalReceiverPrivacy`,
   `Cslib.Crypto.ObliviousPolyEval.opeChaffTable_full_ne_of_ne`: unconditional statistical
   `≤ k`-row receiver privacy and full-table non-hiding boundary.
@@ -131,7 +133,7 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.SecretSharing
   Cslib.Crypto.Protocols.ObliviousPolyEval Turing.MultiTapeTM Polynomial
 open scoped NNReal ENNReal
 
-/-! ### Reusable `sampleExp` and slot-insertion helpers -/
+/-! ### Reusable `sampleExp` helpers -/
 
 private theorem closeTo_iid_sampleExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ) :
     CloseTo
@@ -153,66 +155,6 @@ private theorem closeTo_replicate_sampleExp_list {α : Type*} (F : PrimeOrderGro
     show f ∘ List.ofFn = g ∘ fun v i => (v i : ZMod (F.order d)) from funext hfg,
     ← PMF.map_comp]
   exact (closeTo_iid_sampleExp F n d m).map g
-
-/-- Insert a distinguished value `y` at slot `min c (t - 1)` among `t - 1` chaff values
-`cs : Fin (t - 1) → α`, producing a width-`t` row `Fin t → α`. -/
-@[expose] def opeInsertSlot {α : Type*} {t : ℕ} (ht : 0 < t) (c : ℕ) (y : α)
-    (cs : Fin (t - 1) → α) (j : Fin t) : α :=
-  if hlt : j.val < min c (t - 1) then cs ⟨j.val, by have := j.isLt; omega⟩
-  else if heq : j.val = min c (t - 1) then y
-  else cs ⟨j.val - 1, by have := j.isLt; omega⟩
-
-private def opeInsertSlotEquiv {α : Type*} {t : ℕ} (ht : 0 < t) (c : ℕ) :
-    α × (Fin (t - 1) → α) ≃ (Fin t → α) where
-  toFun p := opeInsertSlot ht c p.1 p.2
-  invFun f :=
-    (f ⟨min c (t - 1), by omega⟩,
-      fun k => f ⟨if k.val < min c (t - 1) then k.val else k.val + 1, by
-        have := k.isLt; split_ifs <;> omega⟩)
-  left_inv := fun ⟨y, cs⟩ => Prod.ext (by simp [opeInsertSlot]) (funext fun k => by
-    have hk := k.isLt
-    dsimp only [opeInsertSlot]
-    split_ifs <;> first | rfl | omega)
-  right_inv f := funext fun j => by
-    have hj := j.isLt
-    dsimp only [opeInsertSlot]
-    split_ifs
-    all_goals first | rfl | omega | (congr 1; ext; dsimp only; omega)
-
-private theorem opeInsertSlot_eq_getD_take_drop {q t : ℕ} (ht : 0 < t) {c : ℕ} (hc : c < t)
-    (y : ℕ) (cs : Fin (t - 1) → ℕ) (j : Fin t) :
-    ((((List.ofFn cs).map (· % q)).take c ++
-        y :: ((List.ofFn cs).map (· % q)).drop c).getD j.val 0 : ZMod q) =
-      opeInsertSlot ht c (y : ZMod q) (fun k => (cs k : ZMod q)) j := by
-  let ys := (List.ofFn cs).map (· % q)
-  have hj := j.isLt
-  have hle : c ≤ ys.length := by simp [ys]; omega
-  have hlt_len : j.val < (ys.insertIdx c y).length := by
-    rw [List.length_insertIdx_of_le_length hle]; simp [ys]; omega
-  rw [← List.insertIdx_eq_take_append_cons_drop _ hle, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem hlt_len, Option.getD_some, List.getElem_insertIdx]
-  simp only [opeInsertSlot, Nat.min_eq_left (by omega : c ≤ t - 1)]
-  split_ifs with hlt heq
-  · simp [ys, ZMod.natCast_mod]
-  · subst heq; rfl
-  · simp [ys, ZMod.natCast_mod]
-
-private theorem iid_eq_bind_opeInsertSlot {α : Type*} (μ : PMF α) {t : ℕ} (ht : 0 < t) (c : ℕ) :
-    PMF.iid μ t = μ.bind fun y => (PMF.iid μ (t - 1)).map fun cs => opeInsertSlot ht c y cs := by
-  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero ht.ne'
-  let e := opeInsertSlotEquiv (α := α) ht c
-  ext f
-  rw [show (μ.bind fun y => (PMF.iid μ (m.succ - 1)).map fun cs => opeInsertSlot ht c y cs) =
-      (μ.bind fun y => (PMF.iid μ (m.succ - 1)).map (y, ·)).map e by
-        simp [PMF.map_bind, PMF.map_comp, Function.comp_def, e, opeInsertSlotEquiv],
-    ← e.apply_symm_apply f, PMF.map_apply_of_injective _ e.injective, PMF.bind_apply,
-    tsum_eq_single (e.symm f).1 fun y hy => by
-      simpa [PMF.map_apply] using Or.inr fun _ h => absurd (congrArg (·.1) h).symm hy,
-    PMF.map_apply_of_injective _ (fun _ _ h => (Prod.mk.inj h).2), PMF.iid_apply, PMF.iid_apply,
-    e.apply_symm_apply, Fin.prod_univ_succAbove (fun j => μ (f j)) ⟨min c m, by omega⟩]
-  refine congrArg _ (Finset.prod_congr rfl fun k _ => congrArg (μ ∘ f) (Fin.ext ?_))
-  simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc, Nat.succ_sub_one]
-  split_ifs <;> rfl
 
 /-! ### Section 1: Unconditional statistical sender privacy in the scalar OT-hybrid model -/
 
@@ -338,7 +280,7 @@ theorem closeTo_project_replicate_chaffRows (F : PrimeOrderGroupFamily) (n : ℕ
         (OracleComp.replicate (t - 1) (F.sampleExp n d)))).map fun rows (i : I) (k : Fin (t - 1)) =>
           ((rows.getD i.val.val []).getD k.val 0 : ZMod (F.order d)))
       (PMF.uniformOfFintype (I → Fin (t - 1) → ZMod (F.order d)))
-      ((((I.card * (t - 1) : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      (((I.card * (t - 1) : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) := by
   classical
   let e : Fin I.card ≃ I := (Fintype.equivFinOfCardEq (Fintype.card_coe I)).symm
   let rowMap (l : List ℕ) (k : Fin (t - 1)) : ZMod (F.order d) :=
@@ -366,26 +308,30 @@ theorem closeTo_project_replicate_chaffRows (F : PrimeOrderGroupFamily) (n : ℕ
     congr 1; funext f i; simp
   · simp only [← ENNReal.coe_natCast, ← ENNReal.coe_mul, mul_div_assoc, Nat.cast_mul]
 
-/-- Decomposition of the restricted `I`-coordinate view of `opeReceiverPrepare` (width `t > 0`)
+/-- Decomposition of the restricted `I`-coordinate view of `opeReceiverPrepare` (width `w + 1`)
 into independent secret-polynomial sampling, chaff-row sampling, and choice-index sampling. -/
 theorem opeChaffTable_restrict_eq_bind (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    {t k α : ℕ} {pts : List ℕ} (ht : 0 < t) (I : Finset (Fin pts.length)) :
+    {w k α : ℕ} {pts : List ℕ} (I : Finset (Fin pts.length)) :
     let q := F.order d
-    let combine (v : I → ZMod q) (u : I → Fin (t - 1) → ZMod q) (choices : List ℕ) :
-        I → Fin t → ZMod q :=
-      fun i => opeInsertSlot ht (choices.getD i.val.val 0) (v i) (u i)
-    ((ProbComp.eval (opeReceiverPrepare F n d t k α pts)).map fun res (i : I) (j : Fin t) =>
+    let combine (v : I → ZMod q) (u : I → Fin w → ZMod q) (choices : List ℕ) :
+        I → Fin (w + 1) → ZMod q :=
+      fun i =>
+        (⟨min (choices.getD i.val.val 0) w, Nat.lt_succ_of_le (Nat.min_le_right _ _)⟩ :
+          Fin (w + 1)).insertNth (v i) (u i)
+    ((ProbComp.eval (opeReceiverPrepare F n d (w + 1) k α pts)).map
+        fun res (i : I) (j : Fin (w + 1)) =>
       ((res.2.getD i.val.val []).getD j.val 0 : ZMod q)) =
     ((ProbComp.eval (OracleComp.replicate k (F.sampleExp n d))).map fun sTail (i : I) =>
       (opePolyOfList q (α :: sTail)).eval (pts[i.val] : ZMod q)).bind fun v =>
       ((ProbComp.eval (OracleComp.replicate pts.length
-          (OracleComp.replicate (t - 1) (F.sampleExp n d)))).map
-        fun rows (i : I) (r : Fin (t - 1)) =>
+          (OracleComp.replicate w (F.sampleExp n d)))).map
+        fun rows (i : I) (r : Fin w) =>
           ((rows.getD i.val.val []).getD r.val 0 : ZMod q)).bind fun u =>
         (ProbComp.eval (OracleComp.replicate pts.length
-          (ProbComp.sampleModIndex (n + t) t))).map (combine v u) := by
+          (ProbComp.sampleModIndex (n + (w + 1)) (w + 1)))).map (combine v u) := by
   dsimp only
-  simp only [opeReceiverPrepare, pmf_norm, ProbComp.sampleModIndex_eq_sampleModNat _ ht]
+  simp only [opeReceiverPrepare, Nat.add_sub_cancel, pmf_norm,
+    ProbComp.sampleModIndex_eq_sampleModNat _ (Nat.succ_pos w)]
   peel_binds sTail
   refine PMF.bind_congr_on_support _ _ _ fun chaffRows hchaff => ?_
   refine PMF.bind_congr_on_support _ _ _ fun choices hchoices => ?_
@@ -397,16 +343,55 @@ theorem opeChaffTable_restrict_eq_bind (F : PrimeOrderGroupFamily) (n : ℕ) (d 
   have hrowSup := hchaffFn i.val
   rw [ProbComp.eval_replicate_iid, PMF.mem_support_map_iff] at hrowSup
   obtain ⟨rowFn, _, hrowFn⟩ := hrowSup
-  have hc : choiceFn i.val < t := ProbComp.lt_of_mem_support_sampleModNat ht (hchoiceFn i.val)
+  have hc : choiceFn i.val < w + 1 :=
+    ProbComp.lt_of_mem_support_sampleModNat (Nat.succ_pos w) (hchoiceFn i.val)
+  let slot : Fin (w + 1) := ⟨choiceFn i.val, hc⟩
+  have hslot : (⟨min ((List.ofFn choiceFn).getD i.val.val 0) w,
+      Nat.lt_succ_of_le (Nat.min_le_right _ _)⟩ : Fin (w + 1)) = slot := by
+    apply Fin.ext
+    simp only [slot, List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, ↓reduceDIte,
+      Option.getD_some, Fin.eta]
+    omega
   have hi : i.val.val < (opeBuildChaffRows (F.order d) α sTail pts (List.ofFn chaffFn)
       (List.ofFn choiceFn)).length := by simp [opeBuildChaffRows]
-  rw [List.getD_eq_getElem?_getD (l := opeBuildChaffRows _ _ _ _ _ _),
+  dsimp only
+  rw [hslot, List.getD_eq_getElem?_getD (l := opeBuildChaffRows _ _ _ _ _ _),
     List.getElem?_eq_getElem hi, Option.getD_some]
   simp only [opeBuildChaffRows, List.getElem_map, List.getElem_zip, List.getElem_ofFn, ← hrowFn,
-    List.getD_eq_getElem?_getD, List.getElem?_ofFn, Fin.is_lt, ↓reduceDIte, Option.getD_some]
-  simpa only [opePolyEvalNat_cast_eq, List.getD_eq_getElem?_getD, Fin.eta, Fin.getElem_fin] using
-    opeInsertSlot_eq_getD_take_drop (q := F.order d) ht hc
-      (opePolyEvalNat (F.order d) (α :: sTail) pts[i.val.val]) rowFn j
+    List.map_ofFn, Function.comp_def, Fin.eta]
+  rw [← Cslib.List.ofFn_insertNth slot (opePolyEvalNat (F.order d) (α :: sTail) pts[i.val.val])
+      (fun r => rowFn r % F.order d),
+    List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left j.isLt, Option.getD_some, Fin.eta]
+  rcases Fin.eq_self_or_eq_succAbove slot j with rfl | ⟨r, rfl⟩
+  · simp [opePolyEvalNat_cast_eq]
+  · simp [ZMod.natCast_mod, List.getD_eq_getElem?_getD, ← hrowFn]
+
+private theorem closeTo_opeChaffTable_restrict_eval_uniform (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) {k α : ℕ} {pts : List ℕ} (hklt : k < pts.length)
+    (hpts : (pts.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
+    (hnonzero : ∀ x ∈ pts, (x : ZMod (F.order d)) ≠ 0)
+    (I : Finset (Fin pts.length)) (hI : I.card ≤ k) :
+    CloseTo
+      ((ProbComp.eval (OracleComp.replicate k (F.sampleExp n d))).map fun sTail (i : I) =>
+        (opePolyOfList (F.order d) (α :: sTail)).eval (pts[i.val] : ZMod (F.order d)))
+      (PMF.uniformOfFintype (I → ZMod (F.order d)))
+      (((k : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  let q := F.order d
+  let params : Shamir.Params (ZMod q) (Fin pts.length) :=
+    { threshold := k
+      threshold_lt_card := by simpa using hklt
+      point := fun i => (pts[i] : ZMod q)
+      point_nonzero := fun i => hnonzero pts[i] (List.getElem_mem i.isLt)
+      point_injective := fun i j hij => Fin.ext (Fin.mk.inj
+        (List.nodup_iff_injective_getElem.mp hpts (a₁ := ⟨i.val, by simp⟩) (a₂ := ⟨j.val, by simp⟩)
+          (by simpa using hij))) }
+  have h1 := closeTo_replicate_sampleExp_list F n d k
+    (fun sTail (i : I) => (opePolyOfList q (α :: sTail)).eval (pts[i.val] : ZMod q))
+    (fun c (i : I) => Shamir.share params c (α : ZMod q) i.val) fun v => funext fun i => by
+      simp only [opePolyOfList_cons_ofFn, Shamir.share]
+      rfl
+  rwa [Shamir.uniformOfFintype_map_restrict_share params I hI (α : ZMod q)] at h1
 
 /-- **Unconditional statistical local `≤ k`-row receiver privacy:** restricting the receiver's
 width-`t` (`0 < t`) chaff table `opeReceiverPrepare` to any subset `I` of at most `k` distinct
@@ -423,58 +408,70 @@ theorem closeTo_opeChaffTable_restrict_uniform (F : PrimeOrderGroupFamily) (n : 
         ((res.2.getD i.val.val []).getD j.val 0 : ZMod (F.order d)))
       (PMF.uniformOfFintype (I → Fin t → ZMod (F.order d)))
       ((((k + (t - 1) * I.card : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  obtain ⟨w, rfl⟩ := Nat.exists_eq_succ_of_ne_zero ht.ne'
   let q := F.order d
-  let params : Shamir.Params (ZMod q) (Fin pts.length) :=
-    { threshold := k
-      threshold_lt_card := by simpa using hklt
-      point := fun i => (pts[i] : ZMod q)
-      point_nonzero := fun i => hnonzero pts[i] (List.getElem_mem i.isLt)
-      point_injective := fun i j hij => Fin.ext (Fin.mk.inj
-        (List.nodup_iff_injective_getElem.mp hpts (a₁ := ⟨i.val, by simp⟩) (a₂ := ⟨j.val, by simp⟩)
-          (by simpa using hij))) }
-  let combine (v : I → ZMod q) (u : I → Fin (t - 1) → ZMod q) (choices : List ℕ) :
-      I → Fin t → ZMod q :=
-    fun i => opeInsertSlot ht (choices.getD i.val.val 0) (v i) (u i)
+  let slot (choices : List ℕ) (i : I) : Fin (w + 1) :=
+    ⟨min (choices.getD i.val.val 0) w, Nat.lt_succ_of_le (Nat.min_le_right _ _)⟩
+  let combine (v : I → ZMod q) (u : I → Fin w → ZMod q) (choices : List ℕ) :
+      I → Fin (w + 1) → ZMod q :=
+    fun i => (slot choices i).insertNth (v i) (u i)
   let choicePMF := ProbComp.eval (OracleComp.replicate pts.length
-    (ProbComp.sampleModIndex (n + t) t))
+    (ProbComp.sampleModIndex (n + (w + 1)) (w + 1)))
   have hideal : ((PMF.uniformOfFintype (I → ZMod q)).bind fun v =>
-      (PMF.uniformOfFintype (I → Fin (t - 1) → ZMod q)).bind fun u =>
+      (PMF.uniformOfFintype (I → Fin w → ZMod q)).bind fun u =>
         choicePMF.map (combine v u)) =
-      PMF.uniformOfFintype (I → Fin t → ZMod q) := by
-    rw [← PMF.bind_const choicePMF (PMF.uniformOfFintype (I → Fin t → ZMod q))]
+      PMF.uniformOfFintype (I → Fin (w + 1) → ZMod q) := by
+    rw [← PMF.bind_const choicePMF (PMF.uniformOfFintype (I → Fin (w + 1) → ZMod q))]
     pmf_swap with choices
-    let e : (I → ZMod q) × (I → Fin (t - 1) → ZMod q) ≃ (I → Fin t → ZMod q) :=
-      (Equiv.arrowProdEquivProdArrow I (fun _ => ZMod q) (fun _ => Fin (t - 1) → ZMod q)).symm.trans
-        (Equiv.piCongrRight fun i => opeInsertSlotEquiv ht (choices.getD i.val.val 0))
+    let e : (I → ZMod q) × (I → Fin w → ZMod q) ≃ (I → Fin (w + 1) → ZMod q) :=
+      (Equiv.arrowProdEquivProdArrow I (fun _ => ZMod q) (fun _ => Fin w → ZMod q)).symm.trans
+        (Equiv.piCongrRight fun i =>
+          Fin.insertNthEquiv (fun _ : Fin (w + 1) => ZMod q) (slot choices i))
     relabel_uniform e
-  rw [opeChaffTable_restrict_eq_bind F n d ht I, ← hideal]
+  rw [opeChaffTable_restrict_eq_bind F n d I, ← hideal]
   game_trans [(PMF.uniformOfFintype (I → ZMod q)).bind fun v =>
     ((ProbComp.eval (OracleComp.replicate pts.length
-        (OracleComp.replicate (t - 1) (F.sampleExp n d)))).map
-      fun rows (i : I) (r : Fin (t - 1)) =>
+        (OracleComp.replicate w (F.sampleExp n d)))).map
+      fun rows (i : I) (r : Fin w) =>
         ((rows.getD i.val.val []).getD r.val 0 : ZMod q)).bind fun u =>
       choicePMF.map (combine v u)]
-  · have h1 := closeTo_replicate_sampleExp_list F n d k
-      (fun sTail (i : I) => (opePolyOfList q (α :: sTail)).eval (pts[i.val] : ZMod q))
-      (fun c (i : I) => Shamir.share params c (α : ZMod q) i.val) fun v => funext fun i => by
-        simp only [opePolyOfList_cons_ofFn, Shamir.share]
-        rfl
-    rw [Shamir.uniformOfFintype_map_restrict_share params I hI (α : ZMod q)] at h1
-    exact h1.bind_left _
+  · exact (closeTo_opeChaffTable_restrict_eval_uniform F n d hklt hpts hnonzero I hI).bind_left _
   · peel_binds v
-    exact (closeTo_project_replicate_chaffRows F n d I).bind_left _
-  · simp only [← ENNReal.coe_add, ← add_div, Nat.cast_add, Nat.cast_mul, mul_comm, le_rfl]
+    simpa only [Nat.succ_sub_one] using
+      (closeTo_project_replicate_chaffRows F n d (t := w.succ) I).bind_left _
+  · simp only [← ENNReal.coe_add, ← add_div, Nat.succ_sub_one, Nat.cast_add, Nat.cast_mul,
+      mul_comm, le_rfl]
 
-/-- **Asymptotic unconditional local `≤ k`-row receiver privacy:** for any polynomially bounded
-positive row-width schedule `t` and curve-degree schedule `k`, any two secret inputs `α₀, α₁`, and
-any unbounded distinguisher seeing at most `k n` distinct nonzero rows of the chaff table (with
+/-- **Unconditional statistical local `≤ k`-row secret indistinguishability:** restricting the
+receiver's width-`t` (`0 < t`) chaff table `opeReceiverPrepare` to any subset `I` of at most `k`
+distinct nonzero coordinates (with `k < pts.length`) yields statistical distance at most
+`(2 * k) / 2 ^ n` between any two secrets `α₀` and `α₁`, independently of `t`. -/
+theorem closeTo_opeChaffTable_restrict (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
+    {t k α₀ α₁ : ℕ} {pts : List ℕ} (ht : 0 < t) (hklt : k < pts.length)
+    (hpts : (pts.map (Nat.cast : ℕ → ZMod (F.order d))).Nodup)
+    (hnonzero : ∀ x ∈ pts, (x : ZMod (F.order d)) ≠ 0)
+    (I : Finset (Fin pts.length)) (hI : I.card ≤ k) :
+    CloseTo
+      ((ProbComp.eval (opeReceiverPrepare F n d t k α₀ pts)).map fun res (i : I) (j : Fin t) =>
+        ((res.2.getD i.val.val []).getD j.val 0 : ZMod (F.order d)))
+      ((ProbComp.eval (opeReceiverPrepare F n d t k α₁ pts)).map fun res (i : I) (j : Fin t) =>
+        ((res.2.getD i.val.val []).getD j.val 0 : ZMod (F.order d)))
+      (((2 * k : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) := by
+  obtain ⟨w, rfl⟩ := Nat.exists_eq_succ_of_ne_zero ht.ne'
+  rw [opeChaffTable_restrict_eq_bind F n d I, opeChaffTable_restrict_eq_bind F n d I]
+  have h0 := closeTo_opeChaffTable_restrict_eval_uniform F n d (α := α₀) hklt hpts hnonzero I hI
+  have h1 := closeTo_opeChaffTable_restrict_eval_uniform F n d (α := α₁) hklt hpts hnonzero I hI
+  exact ((h0.trans h1.symm).bind_left _).mono (by
+    simp only [← ENNReal.coe_add, ← add_div, two_mul, Nat.cast_add, le_rfl])
+
+/-- **Asymptotic unconditional local `≤ k`-row receiver privacy:** for any positive row-width
+schedule `t`, any polynomially bounded curve-degree schedule `k`, any two secret inputs `α₀, α₁`,
+and any unbounded distinguisher seeing at most `k n` distinct nonzero rows of the chaff table (with
 point-count, distinctness, nonzeroness, and `|I n d| ≤ k n` required on `(setup n).support`), the
 distinguishing advantage is negligible. -/
 theorem negligible_advantage_opeLocalReceiverPrivacy (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (t k : ℕ → ℕ)
     (ht_pos : ∀ n, 0 < t n)
-    (ht : ∃ c e, ∀ n, t n ≤ c * (n + 1) ^ e)
     (hk : ∃ c e, ∀ n, k n ≤ c * (n + 1) ^ e)
     (pts : ℕ → F.Desc → List ℕ) (α₀ α₁ : ℕ → F.Desc → ℕ)
     (hklt : ∀ n, ∀ d ∈ (setup n).support, k n < (pts n d).length)
@@ -493,46 +490,16 @@ theorem negligible_advantage_opeLocalReceiverPrivacy (F : PrimeOrderGroupFamily)
         ((ProbComp.eval (opeReceiverPrepare F n d (t n) (k n) (α₁ n d) (pts n d))).map
           fun res (i : I n d) (j : Fin (t n)) =>
             ((res.2.getD i.val.val []).getD j.val 0 : ZMod (F.order d))).bind (D n d)) := by
-  obtain ⟨c₁, e₁, htc⟩ := ht
-  obtain ⟨c₂, e₂, hkc⟩ := hk
+  obtain ⟨c, e, hkc⟩ := hk
   negligible using fun n => by
-    refine Game.advantage_bind_le_of_support (setup n) _ _ fun d hd => ?_
-    have htri := Game.coe_advantage_bind_le_of_closeTo
-      ((closeTo_opeChaffTable_restrict_uniform F n d (ht_pos n) (hklt n d hd) (hpts n d hd)
-        (hnonzero n d hd) (I n d) (hI n d hd) (α := α₀ n d)).trans
-       (closeTo_opeChaffTable_restrict_uniform F n d (ht_pos n) (hklt n d hd) (hpts n d hd)
-        (hnonzero n d hd) (I n d) (hI n d hd) (α := α₁ n d)).symm) (D n d)
-    rw [← ENNReal.coe_add] at htri
-    have hle : (((k n + (t n - 1) * (I n d).card : ℕ) : ℝ≥0) / 2 ^ n +
-        ((k n + (t n - 1) * (I n d).card : ℕ) : ℝ≥0) / 2 ^ n) ≤
-        ((2 * (c₁ * c₂) : ℕ) : ℝ≥0) * ((n + 1 : ℝ≥0) ^ (e₁ + e₂)) / 2 ^ n := by
-      have hn1 : ((n : ℝ≥0) + 1) = ((n + 1 : ℕ) : ℝ≥0) := by
-        push_cast
-        rfl
-      rw [← add_div, ← Nat.cast_add, hn1, ← Nat.cast_pow, ← Nat.cast_mul]
+    have hle : (((2 * k n : ℕ) : ℝ≥0) / 2 ^ n) ≤ (2 * c : ℝ≥0) * ((n + 1 : ℝ≥0) ^ e) / 2 ^ n := by
+      rw [Nat.cast_mul, Nat.cast_ofNat, mul_assoc]
       gcongr
-      have hIn := hI n d hd
-      have hpos := ht_pos n
-      have h1 : k n + (t n - 1) * (I n d).card ≤ t n * k n := by
-        calc k n + (t n - 1) * (I n d).card
-            ≤ 1 * k n + (t n - 1) * k n := by
-              rw [one_mul]
-              exact Nat.add_le_add_left (Nat.mul_le_mul_left _ hIn) _
-          _ = (1 + (t n - 1)) * k n := (add_mul 1 (t n - 1) (k n)).symm
-          _ = t n * k n := by rw [Nat.add_sub_of_le hpos]
-      have h2 : t n * k n ≤ (c₁ * c₂) * (n + 1) ^ (e₁ + e₂) := by
-        calc t n * k n ≤ (c₁ * (n + 1) ^ e₁) * (c₂ * (n + 1) ^ e₂) :=
-              Nat.mul_le_mul (htc n) (hkc n)
-          _ = (c₁ * c₂) * (n + 1) ^ (e₁ + e₂) := by
-              rw [pow_add]
-              ring
-      exact_mod_cast (by
-        have h3 := h1.trans h2
-        rw [mul_assoc]
-        omega :
-        (k n + (t n - 1) * (I n d).card) + (k n + (t n - 1) * (I n d).card) ≤
-          2 * (c₁ * c₂) * (n + 1) ^ (e₁ + e₂))
-    exact (ENNReal.coe_le_coe.mp htri).trans hle
+      exact_mod_cast hkc n
+    exact (Game.advantage_bind_le_of_support (setup n) _ _ fun d hd =>
+      Game.advantage_bind_le_of_closeTo
+        (closeTo_opeChaffTable_restrict F n d (ht_pos n) (hklt n d hd) (hpts n d hd)
+          (hnonzero n d hd) (I n d) (hI n d hd)) (D n d)).trans hle
 
 /-- **Sharp full-table non-hiding boundary:** for any positive row width `0 < t`, on `k + 1` or
 more distinct evaluation coordinates modulo prime `F.order d`, any two secrets `α₀, α₁` with
@@ -781,7 +748,7 @@ def opeExpEmbedDDHPairs (F : PrimeOrderGroupFamily) (d : F.Desc) (t : ℕ)
   let evalRows := opeSenderEvalRows (F.order d) ch.pCoeffs rTail ch.pts rows
   ((evalRows.zip (ch.choices.zip ch.recvCoins)).zip tChosen).zipIdx.map
     fun (((evalRow, (c, r)), tC), i) =>
-      let ddhRow := (ddhWords.drop (i * (t - 1))).take (t - 1)
+      let ddhRow := BitString.listBlock (t - 1) ddhWords i
       let qChosen := evalRow.getD c 0
       let ctC := opeExpEncryptBranch F d (F.smul (d, r, gW)) qChosen tC
       let unchosenQs := evalRow.take c ++ evalRow.drop (c + 1)
@@ -857,7 +824,7 @@ theorem computableInPolyTime_opeExpEmbedDDHPairs {F : PrimeOrderGroupFamily} {α
     ComputableInPolyTime
       (fun a => opeExpEmbedDDHPairs F (d a) (t a) (ch a) (rTail a) (tChosen a) (ddhWords a))
       enc encOPEExpOTRows := by
-  realize_ppt [opeExpEmbedDDHPairs, opeExpEncryptBranch]
+  realize_ppt [opeExpEmbedDDHPairs, opeExpEncryptBranch, BitString.listBlock]
 
 /-- `opeExpToSingleSecretMultiDDH` is uniform strict PPT whenever the parameter schedules are
 computable in polynomial time (in unary) and `A.IsPPT`. -/
@@ -908,80 +875,66 @@ private theorem opeExpValid_iff {dP k m t : ℕ} {ch : OPEExpSenderChoice} :
       ch.choices.length = m ∧ (∀ c ∈ ch.choices, c < t) ∧ ch.recvCoins.length = m := by
   simp [OPEExpValid, and_assoc]
 
-private def opeExpShiftSgn (q c k : ℕ) : ZMod q :=
-  if k < c then -(↑(c - k) : ZMod q) else (↑(k + 1 - c) : ZMod q)
+private theorem opeExpShift_ne_zero {q w : ℕ} (htq : w + 1 ≤ q) (c : Fin (w + 1)) (k : Fin w) :
+    ((c.succAbove k).val : ZMod q) - (c.val : ZMod q) ≠ 0 := by
+  have : NeZero q := ⟨by omega⟩
+  refine sub_ne_zero.mpr fun h => Fin.succAbove_ne c k (Fin.ext ?_)
+  have hmod := (ZMod.natCast_eq_natCast_iff' (c.succAbove k).val c.val q).mp h
+  rwa [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at hmod
 
-private theorem opeExpUnchosenBody_encode (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (qU r c k : ℕ) (tv tw : ZMod (F.order d)) :
+private theorem opeExpEmbedRow_eq (F : PrimeOrderGroupFamily) (d : F.Desc) {w : ℕ}
+    {evalRow : List ℕ} (heval : evalRow.length = w + 1) (c : Fin (w + 1)) (r tC : ℕ)
+    (ddhPair : Fin w → ZMod (F.order d) × ZMod (F.order d)) :
+    let q := F.order d
     let gW := F.encode d (F.generator d)
-    let base := F.add (d, F.smul (d, qU, gW), F.smul (d, r, F.encode d (tv • F.generator d)))
-    let wW := F.encode d (tw • F.generator d)
-    (if k < c then F.wordSub d base (F.smul (d, c - k, wW))
-     else F.add (d, base, F.smul (d, k + 1 - c, wW))) =
-    F.encode d (((qU : ZMod (F.order d)) + (r : ZMod (F.order d)) * tv +
-      opeExpShiftSgn (F.order d) c k * tw) • F.generator d) := by
-  intro gW base wW
-  split_ifs with hlt
-  · simp only [opeExpShiftSgn, hlt, ↓reduceIte, base, gW, wW, F.smul_encode, F.add_encode,
-      F.wordSub_encode, smul_smul, ← add_smul, ← sub_smul]
-    exact congrArg (F.encode d) (congrArg (· • F.generator d) (by ring))
-  · simp only [opeExpShiftSgn, hlt, ↓reduceIte, base, gW, wW, F.smul_encode, F.add_encode,
-      smul_smul, ← add_smul]
-
-private theorem opeExpReal_row_eq (F : PrimeOrderGroupFamily) (d : F.Desc) {t : ℕ}
-    (ht : 0 < t) {evalRow : List ℕ} (heval : evalRow.length = t) {c : ℕ} (hc : c < t)
-    (r : ℕ) (a : ZMod (F.order d)) (tC : ℕ) (tU : Fin (t - 1) → ℕ) :
-    let gW := F.encode d (F.generator d)
-    let uWord := F.encode d (a • F.generator d)
-    let pk0 := F.wordSub d (F.smul (d, r, gW)) (F.smul (d, c, uWord))
-    let randRow := List.ofFn (opeInsertSlot ht c tC tU)
-    let ddhRow := List.ofFn fun k : Fin (t - 1) =>
-      (F.encode d ((tU k : ZMod (F.order d)) • F.generator d),
-       F.encode d ((a * (tU k : ZMod (F.order d))) • F.generator d))
-    let ctC := opeExpEncryptBranch F d (F.smul (d, r, gW)) (evalRow.getD c 0) tC
-    let unchosenQs := evalRow.take c ++ evalRow.drop (c + 1)
+    let ddhRow := List.ofFn fun k : Fin w =>
+      (F.encode d ((ddhPair k).1 • F.generator d), F.encode d ((ddhPair k).2 • F.generator d))
+    let ctC := opeExpEncryptBranch F d (F.smul (d, r, gW)) (evalRow.getD c.val 0) tC
+    let unchosenQs := evalRow.take c.val ++ evalRow.drop (c.val + 1)
     let ctsU := (unchosenQs.zip ddhRow).zipIdx.map fun ((qU, (vW, wW)), k) =>
       let base := F.add (d, F.smul (d, qU, gW), F.smul (d, r, vW))
-      let body :=
-        if k < c then F.wordSub d base (F.smul (d, c - k, wW))
-        else F.add (d, base, F.smul (d, k + 1 - c, wW))
-      ⟨vW, body⟩
-    ((evalRow.zip randRow).zipIdx.map fun ((qVal, tVal), j) =>
-        opeExpEncryptBranch F d (F.add (d, pk0, F.smul (d, j, uWord))) qVal tVal) =
-      ctsU.take c ++ ctC :: ctsU.drop c := by
-  intro gW uWord pk0 randRow ddhRow ctC unchosenQs ctsU
-  have huc_eq : unchosenQs = evalRow.eraseIdx c := (List.eraseIdx_eq_take_drop_succ evalRow c).symm
-  have hctsU : ctsU.length = t - 1 := by
-    simp [ctsU, ddhRow, huc_eq, List.length_eraseIdx_of_lt (heval.symm ▸ hc), heval]
-  rw [← List.insertIdx_eq_take_append_cons_drop _ (by omega : c ≤ ctsU.length)]
-  refine List.ext_getElem (by simp [List.length_insertIdx_of_le_length (by omega : c ≤ ctsU.length),
-    randRow, heval, hctsU, Nat.sub_add_cancel ht]) fun j hj₁ _ => ?_
-  have hj : j < t := by simpa [randRow, heval] using hj₁
-  simp only [randRow, pk0, uWord, gW, List.getElem_map, List.getElem_zipIdx, List.getElem_zip,
-    List.getElem_ofFn, Nat.zero_add, opeInsertSlot, Nat.min_eq_left (by omega : c ≤ t - 1),
-    opeExpEncryptBranch, F.smul_encode, F.wordSub_encode, F.add_encode, List.getElem_insertIdx]
-  split_ifs with hlt heq
-  · simp only [ctsU, ddhRow, gW, List.getElem_map, List.getElem_zipIdx, List.getElem_zip,
-      List.getElem_ofFn, Nat.zero_add, huc_eq, List.getElem_eraseIdx, hlt, ↓reduceIte, ↓reduceDIte,
-      F.smul_encode, F.wordSub_encode, F.add_encode, Nat.cast_sub hlt.le, smul_smul, ← add_smul,
-      ← sub_smul]
-    exact OPEExpOTCiphertext.ext rfl <| congrArg (F.encode d) (congrArg (· • _) (by ring))
-  · subst heq
-    simp [ctC, opeExpEncryptBranch, gW, F.smul_encode, F.add_encode, List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem (by omega : j < evalRow.length)]
-  · simp only [ctsU, ddhRow, gW, List.getElem_map, List.getElem_zipIdx, List.getElem_zip,
-      List.getElem_ofFn, Nat.zero_add, huc_eq, List.getElem_eraseIdx, show ¬ j - 1 < c by omega,
-      ↓reduceIte, ↓reduceDIte, show j - 1 + 1 = j by omega, F.smul_encode, F.add_encode,
-      Nat.cast_sub (by omega : c ≤ j), smul_smul, ← add_smul, ← sub_smul]
-    exact OPEExpOTCiphertext.ext rfl <| congrArg (F.encode d) (congrArg (· • _) (by ring))
-
-private theorem opeExpEncryptBranch_smul_gen (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (r qC tC : ℕ) :
-    opeExpEncryptBranch F d (F.smul (d, r, F.encode d (F.generator d))) qC tC =
-      ⟨F.encode d ((tC : ZMod (F.order d)) • F.generator d),
-       F.encode d ((qC : ZMod (F.order d)) • F.generator d +
-         (tC : ZMod (F.order d)) • ((r : ZMod (F.order d)) • F.generator d))⟩ := by
-  simp [opeExpEncryptBranch, F.smul_encode, F.add_encode]
+      OPEExpOTCiphertext.mk vW
+        (if k < c.val then F.wordSub d base (F.smul (d, c.val - k, wW))
+         else F.add (d, base, F.smul (d, k + 1 - c.val, wW)))
+    ctsU.take c.val ++ ctC :: ctsU.drop c.val =
+      List.ofFn (c.insertNth
+        ⟨F.encode d ((tC : ZMod q) • F.generator d),
+         F.encode d (((evalRow[c.val]'(by omega) : ZMod q) +
+           (tC : ZMod q) * (r : ZMod q)) • F.generator d)⟩
+        fun k : Fin w =>
+          ⟨F.encode d ((ddhPair k).1 • F.generator d),
+           F.encode d (((evalRow[(c.succAbove k).val]'(by omega) : ZMod q) +
+             (r : ZMod q) * (ddhPair k).1 +
+             (((c.succAbove k).val : ZMod q) - (c.val : ZMod q)) *
+               (ddhPair k).2) • F.generator d)⟩) := by
+  intro q gW ddhRow ctC unchosenQs ctsU
+  have hevalFn : List.ofFn (fun j : Fin (w + 1) => evalRow[j.val]'(by omega)) = evalRow :=
+    List.ext_getElem (by simp [heval]) fun _ _ _ => by rw [List.getElem_ofFn]
+  have hrem : unchosenQs =
+      List.ofFn (c.removeNth fun j : Fin (w + 1) => evalRow[j.val]'(by omega)) := by
+    rw [Cslib.List.ofFn_removeNth, hevalFn]
+  have hctC : ctC = ⟨F.encode d ((tC : ZMod q) • F.generator d),
+      F.encode d (((evalRow[c.val]'(by omega) : ZMod q) +
+        (tC : ZMod q) * (r : ZMod q)) • F.generator d)⟩ := by
+    simp [ctC, opeExpEncryptBranch, gW, F.smul_encode, F.add_encode, smul_smul, ← add_smul,
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : c.val < evalRow.length)]
+  have hctsU : ctsU = List.ofFn fun k : Fin w =>
+      ⟨F.encode d ((ddhPair k).1 • F.generator d),
+       F.encode d (((evalRow[(c.succAbove k).val]'(by omega) : ZMod q) +
+         (r : ZMod q) * (ddhPair k).1 +
+         (((c.succAbove k).val : ZMod q) - (c.val : ZMod q)) * (ddhPair k).2) • F.generator d)⟩ :=
+    List.ext_getElem (by simp [ctsU, ddhRow, hrem]) fun k _ hk₂ => by
+      have hk : k < w := by simpa using hk₂
+      simp only [ctsU, ddhRow, hrem, gW, List.getElem_map, List.getElem_zipIdx, List.getElem_zip,
+        List.getElem_ofFn, Fin.removeNth_apply, Nat.zero_add, Fin.succAbove, Fin.lt_def,
+        Fin.val_castSucc]
+      split_ifs with hlt
+      · simp only [F.smul_encode, F.add_encode, F.wordSub_encode, smul_smul, ← add_smul,
+          ← sub_smul, Fin.val_castSucc, Nat.cast_sub hlt.le]
+        exact OPEExpOTCiphertext.ext rfl <| congrArg (F.encode d) (congrArg (· • _) (by ring))
+      · simp only [F.smul_encode, F.add_encode, smul_smul, ← add_smul, Fin.val_succ,
+          Nat.cast_sub (by omega : c.val ≤ k + 1), Nat.cast_add, Nat.cast_one]
+  rw [Cslib.List.ofFn_insertNth, hctC, hctsU]
 
 private theorem opeExpEvalRow_length {q t c y : ℕ} {pCoeffs rTail chaffRow : List ℕ} {x : ℕ}
     (hc : c < t) (hrow : chaffRow.length = t - 1) :
@@ -1009,31 +962,50 @@ private theorem opeExpReal_eq_split (F : PrimeOrderGroupFamily) (n : ℕ) (d : F
             (F.encode d (a • F.generator d),
               opeExpEmbedDDHPairs F d t ch rTail tCList ddhWords) := by
   obtain ⟨ht, _, _, hpts, hchaff, hchaffRow, hchoices, hchoiceLt, hcoins⟩ := opeExpValid_iff.mp hv
+  obtain ⟨w, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : t ≠ 0)
+  let q := F.order d
   let μ := ProbComp.eval (F.sampleExp n d)
+  let slot (i : Fin m) : Fin (w + 1) :=
+    ⟨ch.choices[i.val]'(by omega), hchoiceLt _ (List.getElem_mem _)⟩
   have h1 := PMF.piFin_bind (fun _ : Fin m => μ) (fun i tC =>
-    (PMF.iid μ (t - 1)).map fun tU => opeInsertSlot ht (ch.choices[i.val]'(by omega)) tC tU)
+    (PMF.iid μ w).map ((slot i).insertNth (α := fun _ => ℕ) tC))
   simp only [PMF.piFin_map, PMF.piFin_const, ← PMF.iid_map_block] at h1
-  simp only [opeExpSenderReply, pmf_norm, ProbComp.eval_replicate_iid, hpts,
+  simp only [opeExpSenderReply, Nat.succ_sub_one, pmf_norm, ProbComp.eval_replicate_iid, hpts,
     show ProbComp.eval (F.sampleExp n d) = μ from rfl]
   peel_binds a
-  rw [PMF.iid_map (g := List.ofFn), (PMF.piFin_const (PMF.iid μ t) m).symm,
-    congrArg PMF.piFin (funext fun i => iid_eq_bind_opeInsertSlot μ ht _), ← h1]
+  rw [PMF.iid_map (g := List.ofFn), (PMF.piFin_const (PMF.iid μ (w + 1)) m).symm,
+    congrArg PMF.piFin (funext fun i => by
+      simpa only [OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_eq_piFin, PMF.piFin_const] using
+        ProbComp.eval_replicateFin_insertNth (slot i) (F.sampleExp n d)), ← h1]
   simp only [pmf_norm]
   pmf_swap with tU rTail tC
   refine congrArg PMF.pure (Prod.ext rfl <| List.ext_getElem
     (by simp [opeExpSenderReplyWithCoins, opeExpEmbedDDHPairs, opeExpReceiverKeys,
       opeSenderEvalRows, opeBuildChaffRows, hpts, hchaff, hchoices, hcoins]) fun i _ hi₂ => ?_)
   have hi : i < m := (by simpa [opeExpEmbedDDHPairs] using hi₂ : _ ∧ _ ∧ _ ∧ i < m).2.2.2
-  have hc : ch.choices[i]'(by omega) < t := hchoiceLt _ (List.getElem_mem _)
-  have hblk (f : Fin (m * (t - 1)) → List Bool × List Bool) :
-      ((List.ofFn f).drop (i * (t - 1))).take (t - 1) = List.ofFn (BitString.block f ⟨i, hi⟩) :=
-    BitString.listBlock_ofFn f ⟨i, hi⟩
+  let c : Fin (w + 1) := slot ⟨i, hi⟩
+  have hrow := hchaffRow _ (List.getElem_mem (by omega : i < ch.chaffRows.length))
   simp only [opeExpSenderReplyWithCoins, opeExpEmbedDDHPairs, opeSenderEvalRows, opeBuildChaffRows,
-    opeExpReceiverKeys, List.getElem_map, List.getElem_zipIdx, List.getElem_zip, List.getElem_ofFn,
-    Nat.zero_add, hblk]
-  exact opeExpReal_row_eq F d ht (opeExpEvalRow_length hc (hchaffRow _ (List.getElem_mem
-    (by omega : i < ch.chaffRows.length)))) hc (ch.recvCoins[i]'(by omega))
-    (a : ZMod (F.order d)) (tC ⟨i, hi⟩) (BitString.block tU ⟨i, hi⟩)
+    opeExpReceiverKeys, Nat.succ_sub_one, List.getElem_map, List.getElem_zipIdx, List.getElem_zip,
+    List.getElem_ofFn, Nat.zero_add]
+  rw [BitString.listBlock_ofFn _ ⟨i, hi⟩]
+  refine Eq.trans ?_ (opeExpEmbedRow_eq F d (opeExpEvalRow_length c.isLt hrow) c
+    (ch.recvCoins[i]'(by omega)) (tC ⟨i, hi⟩) fun r =>
+      (((BitString.block tU ⟨i, hi⟩ r : ℕ) : ZMod q),
+        (a : ZMod q) * ((BitString.block tU ⟨i, hi⟩ r : ℕ) : ZMod q))).symm
+  refine List.ext_getElem (by
+    simp [hrow]
+    omega) fun j _ hj₂ => ?_
+  simp only [List.getElem_map, List.getElem_zipIdx, List.getElem_zip, List.getElem_ofFn,
+    Nat.zero_add, opeExpEncryptBranch, F.smul_encode, F.wordSub_encode, F.add_encode, smul_smul,
+    ← add_smul, ← sub_smul]
+  rcases Fin.eq_self_or_eq_succAbove c ⟨j, by simpa using hj₂⟩ with hc_eq | ⟨r, hr_eq⟩
+  · have hjc : j = c.val := congrArg Fin.val hc_eq
+    simp only [hjc, Fin.eta, c, Fin.insertNth_apply_same]
+    exact OPEExpOTCiphertext.ext rfl <| congrArg (F.encode d) (congrArg (· • _) (by ring))
+  · have hjr : j = (c.succAbove r).val := congrArg Fin.val hr_eq
+    simp only [hjr, Fin.eta, c, Fin.insertNth_apply_succAbove, BitString.block_apply]
+    exact OPEExpOTCiphertext.ext rfl <| congrArg (F.encode d) (congrArg (· • _) (by ring))
 
 private theorem closeTo_opeExpReal_multiDDHReal (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
     {dP k dR m t : ℕ} {ch : OPEExpSenderChoice} (hv : OPEExpValid dP k m t ch = true) :
@@ -1063,194 +1035,137 @@ private theorem closeTo_opeExpReal_multiDDHReal (F : PrimeOrderGroupFamily) (n :
     exact (closeTo_iid_sampleExp F n d (m * (t - 1))).bind_left _
   · simp only [← ENNReal.coe_add, ← add_div, Nat.cast_add, Nat.cast_one, le_rfl]
 
-private def opeExpBuildFrom (F : PrimeOrderGroupFamily) (d : F.Desc) {m t : ℕ}
+private def opeExpBuildFrom (F : PrimeOrderGroupFamily) (d : F.Desc) {m w : ℕ}
     (choices recvCoins : List ℕ) (hchoices : choices.length = m) (hcoins : recvCoins.length = m)
-    (a : ZMod (F.order d)) (qChosen : List ℕ) (tC : Fin m → ℕ)
-    (tU zU : Fin (m * (t - 1)) → ZMod (F.order d)) :
+    (hchoiceLt : ∀ c ∈ choices, c < w + 1) (a : ZMod (F.order d)) (qChosen : List ℕ)
+    (tC : Fin m → ℕ) (tzU : Fin (m * w) → ZMod (F.order d) × ZMod (F.order d)) :
     List Bool × List (List OPEExpOTCiphertext) :=
   let q := F.order d
   (F.encode d (a • F.generator d),
     List.ofFn fun i : Fin m =>
-      let c := choices[i.val]'(by omega)
+      let c : Fin (w + 1) := ⟨choices[i.val]'(by omega), hchoiceLt _ (List.getElem_mem _)⟩
       let r := recvCoins[i.val]'(by omega)
       let qC := qChosen.getD i.val 0
-      let ctC : OPEExpOTCiphertext :=
+      List.ofFn (c.insertNth
         ⟨F.encode d ((tC i : ZMod q) • F.generator d),
-         F.encode d ((qC : ZMod q) • F.generator d +
-           (tC i : ZMod q) • ((r : ZMod q) • F.generator d))⟩
-      let ctsU : List OPEExpOTCiphertext := List.ofFn fun k : Fin (t - 1) =>
-        ⟨F.encode d (tU (finProdFinEquiv (i, k)) • F.generator d),
-         F.encode d (zU (finProdFinEquiv (i, k)) • F.generator d)⟩
-      ctsU.take c ++ ctC :: ctsU.drop c)
-
-private theorem opeExpShiftSgn_ne_zero {q t c k : ℕ} [Fact q.Prime] (htq : t ≤ q) (hc : c < t)
-    (hk : k < t - 1) : opeExpShiftSgn q c k ≠ 0 := by
-  have hcast_ne {a : ℕ} (ha0 : 0 < a) (haq : a < q) : ((a : ℕ) : ZMod q) ≠ 0 := by
-    rw [Ne, ZMod.natCast_eq_zero_iff]
-    exact Nat.not_dvd_of_pos_of_lt ha0 haq
-  unfold opeExpShiftSgn
-  split_ifs with hlt
-  · exact neg_ne_zero.mpr (hcast_ne (by omega) (by omega))
-  · exact hcast_ne (by omega) (by omega)
-
-private theorem opeExpMultiRand_unchosen_row_eq (F : PrimeOrderGroupFamily) (d : F.Desc)
-    {t c r : ℕ} (htq : t ≤ F.order d) (hc : c < t) {evalRow : List ℕ} (helen : evalRow.length = t)
-    (tU z : Fin (t - 1) → ZMod (F.order d)) :
-    let q := F.order d
-    let gW := F.encode d (F.generator d)
-    let unchosenQs := evalRow.take c ++ evalRow.drop (c + 1)
-    let baseOf (k : Fin (t - 1)) : ZMod q :=
-      (unchosenQs.getD k.val 0 : ZMod q) + (r : ZMod q) * tU k
-    let ddhRow := List.ofFn fun k : Fin (t - 1) =>
-      (F.encode d (tU k • F.generator d),
-       F.encode d (((opeExpShiftSgn q c k.val)⁻¹ * (z k - baseOf k)) • F.generator d))
-    ((unchosenQs.zip ddhRow).zipIdx.map fun ((qU, (vW, wW)), k) =>
-      let base := F.add (d, F.smul (d, qU, gW), F.smul (d, r, vW))
-      OPEExpOTCiphertext.mk vW
-        (if k < c then F.wordSub d base (F.smul (d, c - k, wW))
-         else F.add (d, base, F.smul (d, k + 1 - c, wW)))) =
-    List.ofFn fun k : Fin (t - 1) =>
-      OPEExpOTCiphertext.mk (F.encode d (tU k • F.generator d))
-        (F.encode d (z k • F.generator d)) := by
-  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  intro q gW unchosenQs baseOf ddhRow
-  have huc : unchosenQs.length = t - 1 := by
-    simp [unchosenQs, ← List.eraseIdx_eq_take_drop_succ,
-      List.length_eraseIdx_of_lt (helen.symm ▸ hc), helen]
-  refine List.ext_getElem (by simp [ddhRow, huc]) fun k _ hk₂ => ?_
-  have hk : k < t - 1 := by simpa using hk₂
-  simp only [ddhRow, gW, List.getElem_map, List.getElem_zipIdx, List.getElem_zip,
-    List.getElem_ofFn, Nat.zero_add]
-  refine OPEExpOTCiphertext.ext rfl ((opeExpUnchosenBody_encode ..).trans <|
-    congrArg (F.encode d) (congrArg (· • F.generator d) ?_))
-  simp [q, mul_inv_cancel_left₀ (opeExpShiftSgn_ne_zero htq hc hk), baseOf,
-    List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega : k < unchosenQs.length)]
-
-private noncomputable def opeExpShiftEquiv {q N : ℕ} [Fact q.Prime]
-    (sgn : Fin N → ZMod q) (hsgn : ∀ j, sgn j ≠ 0) (baseOf : Fin N → ZMod q → ZMod q) :
-    (Fin N → ZMod q) × (Fin N → ZMod q) ≃ (Fin N → ZMod q × ZMod q) where
-  toFun p j := (p.1 j, (sgn j)⁻¹ * (p.2 j - baseOf j (p.1 j)))
-  invFun f := (fun j => (f j).1, fun j => baseOf j (f j).1 + sgn j * (f j).2)
-  left_inv := fun ⟨_, _⟩ => Prod.ext rfl <| funext fun j => by simp [mul_inv_cancel_left₀ (hsgn j)]
-  right_inv _ := funext fun j => Prod.ext rfl <| by simp [inv_mul_cancel_left₀ (hsgn j)]
+         F.encode d (((qC : ZMod q) + (tC i : ZMod q) * (r : ZMod q)) • F.generator d)⟩
+        fun k : Fin w =>
+          let p := tzU (finProdFinEquiv (i, k))
+          ⟨F.encode d (p.1 • F.generator d), F.encode d (p.2 • F.generator d)⟩))
 
 private theorem opeExpMultiRand_eq_otHybrid (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    {dP k dR m t : ℕ} {ch : OPEExpSenderChoice} (hv : OPEExpValid dP k m t ch = true)
-    (htq : t ≤ F.order d) :
+    {dP k dR m w : ℕ} {ch : OPEExpSenderChoice} (hv : OPEExpValid dP k m (w + 1) ch = true)
+    (htq : w + 1 ≤ F.order d) :
     have hchoices : ch.choices.length = m := (opeExpValid_iff.mp hv).2.2.2.2.2.2.1
     have hcoins : ch.recvCoins.length = m := (opeExpValid_iff.mp hv).2.2.2.2.2.2.2.2
+    have hchoiceLt : ∀ c ∈ ch.choices, c < w + 1 := (opeExpValid_iff.mp hv).2.2.2.2.2.2.2.1
     ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-      (F.multiDDHRandomTupleLaw d (Fin (m * (t - 1)))).bind fun tuple =>
+      (F.multiDDHRandomTupleLaw d (Fin (m * w))).bind fun tuple =>
         (ProbComp.eval (OracleComp.replicate dR (F.sampleExp n d))).bind fun rTail =>
           (ProbComp.eval (OracleComp.replicate m (F.sampleExp n d))).map fun tChosen =>
             let ddhWords := (List.ofFn tuple).map fun p => (F.encode d p.1, F.encode d p.2)
             (F.encode d (a • F.generator d),
-              opeExpEmbedDDHPairs F d t ch rTail tChosen ddhWords)) =
+              opeExpEmbedDDHPairs F d (w + 1) ch rTail tChosen ddhWords)) =
     (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
       (ProbComp.eval (opeOTHybridReceiverView F n d dR ch.pCoeffs ch.secret ch.sTail ch.pts
         ch.chaffRows ch.choices)).bind fun qChosen =>
         (PMF.iid (ProbComp.eval (F.sampleExp n d)) m).bind fun tC =>
-          (PMF.uniformOfFintype (Fin (m * (t - 1)) → ZMod (F.order d))).bind fun tU =>
-            (PMF.uniformOfFintype (Fin (m * (t - 1)) → ZMod (F.order d))).map fun zU =>
-              opeExpBuildFrom F d ch.choices ch.recvCoins hchoices hcoins a qChosen tC tU zU := by
+          (PMF.uniformOfFintype (Fin (m * w) → ZMod (F.order d) × ZMod (F.order d))).map
+            fun tzU =>
+              opeExpBuildFrom F d ch.choices ch.recvCoins hchoices hcoins hchoiceLt a qChosen tC
+                tzU := by
   have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-  obtain ⟨ht1, _, _, hpts, hchaff, hchaffRow, hchoices, hchoiceLt, hcoins⟩ := opeExpValid_iff.mp hv
+  obtain ⟨_, _, _, hpts, hchaff, hchaffRow, hchoices, hchoiceLt, hcoins⟩ := opeExpValid_iff.mp hv
   let q := F.order d
   simp only [PrimeOrderGroupFamily.multiDDHRandomTupleLaw, opeOTHybridReceiverView,
     opeSenderRespond, pmf_norm, ProbComp.eval_replicate_iid]
-  peel_binds a
-  pmf_swap with rTail tC
+  pmf_swap with a rTail tC
   let evalRows := opeSenderEvalRows q ch.pCoeffs (List.ofFn rTail) ch.pts
     (opeBuildChaffRows q ch.secret ch.sTail ch.pts ch.chaffRows ch.choices)
-  let sgn (j : Fin (m * (t - 1))) :=
-    opeExpShiftSgn q (ch.choices[(finProdFinEquiv.symm j).1.val]'(by omega))
-      (finProdFinEquiv.symm j).2.val
-  have hsgn_ne (j : Fin (m * (t - 1))) : sgn j ≠ 0 :=
-    opeExpShiftSgn_ne_zero htq (hchoiceLt _ (List.getElem_mem _)) (finProdFinEquiv.symm j).2.isLt
-  let baseOf (j : Fin (m * (t - 1))) (tv : ZMod q) : ZMod q :=
-    let (i, k) := finProdFinEquiv.symm j
-    let c := ch.choices[i.val]'(by omega)
-    (((evalRows.getD i.val []).take c ++ (evalRows.getD i.val []).drop (c + 1)).getD
-      k.val 0 : ZMod q) + (ch.recvCoins[i.val]'(by omega) : ZMod q) * tv
-  relabel_uniform ← (opeExpShiftEquiv sgn hsgn_ne baseOf) with p
-  rcases p with ⟨tU, z⟩
+  let e := Equiv.piCongrRight fun j : Fin (m * w) =>
+    let (i, r) := finProdFinEquiv.symm j
+    let c : Fin (w + 1) := ⟨ch.choices[i.val]'(by omega), hchoiceLt _ (List.getElem_mem _)⟩
+    let sgn : ZMod q := ((c.succAbove r).val : ZMod q) - (c.val : ZMod q)
+    let b (tv : ZMod q) := ((evalRows.getD i.val []).getD (c.succAbove r).val 0 : ZMod q) +
+      (ch.recvCoins[i.val]'(by omega) : ZMod q) * tv
+    have hsgn := opeExpShift_ne_zero htq c r
+    Equiv.mk (fun p : ZMod q × ZMod q => (p.1, sgn⁻¹ * (p.2 - b p.1)))
+      (fun p => (p.1, b p.1 + sgn * p.2))
+      (fun ⟨_, _⟩ => Prod.ext rfl (by simp [sgn, mul_inv_cancel_left₀ hsgn]))
+      (fun ⟨_, _⟩ => Prod.ext rfl (by simp [sgn, inv_mul_cancel_left₀ hsgn]))
+  relabel_uniform ← e with tzU
   refine congrArg PMF.pure (Prod.ext rfl <| List.ext_getElem (by
     simp [opeExpEmbedDDHPairs, opeExpBuildFrom, opeSenderEvalRows, opeBuildChaffRows,
       hpts, hchaff, hchoices, hcoins]) fun i _ hi₂ => ?_)
   have hi : i < m := by simpa [opeExpBuildFrom] using hi₂
-  have hc : ch.choices[i]'(by omega) < t := hchoiceLt _ (List.getElem_mem _)
+  let c : Fin (w + 1) := ⟨ch.choices[i]'(by omega), hchoiceLt _ (List.getElem_mem _)⟩
   have heval_i : i < evalRows.length := by
     simp [evalRows, opeSenderEvalRows, opeBuildChaffRows, hpts, hchaff, hchoices, hi]
-  have heval_len : (evalRows[i]'heval_i).length = t := by
-    simp only [evalRows, opeSenderEvalRows, opeBuildChaffRows, List.getElem_map, List.getElem_zip]
-    exact opeExpEvalRow_length hc
-      (hchaffRow _ (List.getElem_mem (by omega : i < ch.chaffRows.length)))
-  simp only [opeExpEmbedDDHPairs, opeExpBuildFrom, List.getElem_map, List.getElem_zipIdx,
-    List.getElem_zip, List.getElem_ofFn, Nat.zero_add, List.map_ofFn, Function.comp_def,
-    opeExpShiftEquiv, Equiv.coe_fn_mk]
-  have hblk (f : Fin (m * (t - 1)) → List Bool × List Bool) :
-      ((List.ofFn f).drop (i * (t - 1))).take (t - 1) =
-        List.ofFn fun r => f (finProdFinEquiv (⟨i, hi⟩, r)) :=
-    BitString.listBlock_ofFn f ⟨i, hi⟩
-  rw [hblk, opeExpEncryptBranch_smul_gen]
-  have hrow := opeExpMultiRand_unchosen_row_eq F d htq hc heval_len
-    (r := ch.recvCoins[i]'(by omega)) (fun rIdx => tU (finProdFinEquiv (⟨i, hi⟩, rIdx)))
-    (fun rIdx => z (finProdFinEquiv (⟨i, hi⟩, rIdx)))
-  have hsel_i : i < ((ch.choices.zip evalRows).map fun p => p.2[p.1]?.getD 0).length := by
-    simp [hchoices, heval_i, hi]
-  dsimp only [evalRows, q] at hsel_i
-  simp only [sgn, baseOf, finProdFinEquiv.symm_apply_apply, opeSelectOT, List.getD_eq_getElem?_getD,
-    List.getElem?_eq_getElem hsel_i, List.getElem?_eq_getElem heval_i, Option.getD_some,
-    List.getElem_map, List.getElem_zip, evalRows] at hrow ⊢
-  rw [hrow]
+  have heval_len : (evalRows[i]'heval_i).length = w + 1 := by
+    simpa only [evalRows, opeSenderEvalRows, opeBuildChaffRows, List.getElem_map,
+      List.getElem_zip] using opeExpEvalRow_length c.isLt
+        (hchaffRow _ (List.getElem_mem (by omega : i < ch.chaffRows.length)))
+  simp only [opeExpEmbedDDHPairs, opeExpBuildFrom, Nat.add_sub_cancel, List.getElem_map,
+    List.getElem_zipIdx, List.getElem_zip, List.getElem_ofFn, Nat.zero_add, List.map_ofFn,
+    Function.comp_def]
+  rw [BitString.listBlock_ofFn _ ⟨i, hi⟩]
+  refine (opeExpEmbedRow_eq F d heval_len c (ch.recvCoins[i]'(by omega)) (tC ⟨i, hi⟩)
+    (BitString.block (e tzU) ⟨i, hi⟩)).trans (congrArg List.ofFn
+      (congrArg₂ c.insertNth ?_ (funext fun r => ?_)))
+  · dsimp only [evalRows, q] at heval_i heval_len ⊢
+    simp only [opeSelectOT, List.getD_eq_getElem?_getD]
+    rw [List.getElem?_eq_getElem (by simp [hchoices, heval_i, hi]), Option.getD_some,
+      List.getElem_map, List.getElem_zip,
+      List.getElem?_eq_getElem (Nat.lt_of_lt_of_eq c.isLt heval_len.symm), Option.getD_some]
+  · simp only [BitString.block_apply, e, Equiv.piCongrRight_apply, Pi.map_apply, Equiv.coe_fn_mk,
+      finProdFinEquiv.symm_apply_apply, List.getD_eq_getElem?_getD,
+      List.getElem?_eq_getElem heval_i, Option.getD_some, q]
+    rw [List.getElem?_eq_getElem (heval_len.symm ▸ Fin.is_lt _), Option.getD_some,
+      mul_inv_cancel_left₀ (opeExpShift_ne_zero htq c r), add_sub_cancel]
 
 private theorem opeExpIdeal_eq_simEval (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
-    {dP k dR m t : ℕ} {ch : OPEExpSenderChoice} (hv : OPEExpValid dP k m t ch = true) :
+    {dP k dR m w : ℕ} {ch : OPEExpSenderChoice} (hv : OPEExpValid dP k m (w + 1) ch = true) :
     have hchoices : ch.choices.length = m := (opeExpValid_iff.mp hv).2.2.2.2.2.2.1
     have hcoins : ch.recvCoins.length = m := (opeExpValid_iff.mp hv).2.2.2.2.2.2.2.2
+    have hchoiceLt : ∀ c ∈ ch.choices, c < w + 1 := (opeExpValid_iff.mp hv).2.2.2.2.2.2.2.1
     let q := F.order d
+    let μ := ProbComp.eval (F.sampleExp n d)
+    let sampA := μ.map (Nat.cast : ℕ → ZMod q)
     let targetElem := F.encode d ((opePolyEvalNat q ch.pCoeffs ch.secret : ZMod q) • F.generator d)
-    ((ProbComp.eval (F.sampleExp n d)).bind fun a =>
+    (μ.bind fun a =>
       let uWord := F.encode d ((a : ZMod q) • F.generator d)
       (ProbComp.eval
-        (opeExpSimCiphertexts F n d t dR ch.pts targetElem ch.choices ch.recvCoins)).map
+        (opeExpSimCiphertexts F n d (w + 1) dR ch.pts targetElem ch.choices ch.recvCoins)).map
           (uWord, ·)) =
-    ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod q)).bind fun a =>
+    sampA.bind fun a =>
       (ProbComp.eval (opeSimEvalView F n d dR ch.pts (opePolyEvalNat q ch.pCoeffs ch.secret))).bind
         fun qChosen =>
-        (PMF.iid (ProbComp.eval (F.sampleExp n d)) m).bind fun tC =>
-          ((PMF.iid (ProbComp.eval (F.sampleExp n d)) (m * (t - 1))).map
-            fun v (i : Fin (m * (t - 1))) => (v i : ZMod q)).bind fun tU =>
-            ((PMF.iid (ProbComp.eval (F.sampleExp n d)) (m * (t - 1))).map
-              fun v (i : Fin (m * (t - 1))) => (v i : ZMod q)).map fun zU =>
-              opeExpBuildFrom F d ch.choices ch.recvCoins hchoices hcoins a qChosen tC tU zU := by
-  obtain ⟨_, _, _, hpts, _, _, hchoices, _, hcoins⟩ := opeExpValid_iff.mp hv
-  let μ := ProbComp.eval (F.sampleExp n d)
-  have hpair_iid : PMF.iid (PMF.iid (μ.bind fun a => μ.bind fun b => PMF.pure (a, b)) (t - 1)) m =
-      (PMF.iid μ (m * (t - 1))).bind fun tU => (PMF.iid μ (m * (t - 1))).map
-        fun zU (i : Fin m) (r : Fin (t - 1)) =>
-          (tU (finProdFinEquiv (i, r)), zU (finProdFinEquiv (i, r))) := by
-    rw [← PMF.iid_map_block]
-    have h1 := PMF.piFin_bind (fun _ : Fin (m * (t - 1)) => μ) (fun _ a => μ.map fun b => (a, b))
-    simp only [PMF.piFin_map, PMF.piFin_const] at h1
-    change (PMF.iid (μ.bind fun a => μ.map fun b => (a, b)) (m * (t - 1))).map _ = _
-    rw [← h1, PMF.map_bind]
-    simp only [PMF.map_comp]
-    rfl
-  dsimp only
-  simp only [opeExpSimCiphertexts, opeSimEvalView, pmf_norm, ProbComp.eval_replicate_iid, hpts,
-    show ProbComp.eval (F.sampleExp n d) = μ from rfl]
+        (PMF.iid μ m).bind fun tC =>
+          (PMF.iid (sampA.bind fun x => sampA.map (x, ·)) (m * w)).map fun tzU =>
+            opeExpBuildFrom F d ch.choices ch.recvCoins hchoices hcoins hchoiceLt a qChosen tC
+              tzU := by
+  obtain ⟨_, _, _, hpts, _, _, hchoices, hchoiceLt, hcoins⟩ := opeExpValid_iff.mp hv
+  let μ₂ := (ProbComp.eval (F.sampleExp n d)).bind fun a =>
+    (ProbComp.eval (F.sampleExp n d)).bind fun b => PMF.pure (a, b)
+  simp only [opeExpSimCiphertexts, opeSimEvalView, Nat.add_sub_cancel, pmf_norm,
+    ProbComp.eval_replicate_iid, hpts]
   peel_binds a uTail tC
-  rw [PMF.iid_map (g := List.ofFn), PMF.bind_map, hpair_iid]
+  rw [PMF.iid_map (g := List.ofFn), PMF.bind_map, ← PMF.iid_map_block μ₂ m w,
+    show ((ProbComp.eval (F.sampleExp n d)).bind fun x => (ProbComp.eval (F.sampleExp n d)).map
+      fun y : ℕ => ((x : ZMod (F.order d)), (y : ZMod (F.order d)))) =
+      μ₂.map fun p => ((p.1 : ZMod (F.order d)), (p.2 : ZMod (F.order d))) by
+        simp only [μ₂, pmf_norm, PMF.map, Function.comp_def], PMF.iid_map]
   simp only [pmf_norm]
-  peel_binds tU zU
-  refine congrArg PMF.pure (Prod.ext rfl ?_)
-  dsimp only [opeExpSimCiphertextsWithCoins]
-  refine List.ext_getElem (by simp [opeExpBuildFrom, hpts, hchoices, hcoins]) fun i _ hi₂ => ?_
+  peel_binds tzU
+  refine congrArg PMF.pure (Prod.ext rfl <| List.ext_getElem
+    (by simp [opeExpSimCiphertextsWithCoins, opeExpBuildFrom, hpts, hchoices, hcoins])
+    fun i _ hi₂ => ?_)
   have hi : i < m := by simpa [opeExpBuildFrom] using hi₂
-  simp only [opeExpBuildFrom, List.getElem_map, List.getElem_zip, List.getElem_ofFn,
-    F.smul_encode, F.add_encode, List.getD_eq_getElem?_getD, List.map_ofFn, Function.comp_def]
-  rw [List.getElem?_eq_getElem (by simp [hpts, hi]), Option.getD_some, List.getElem_map]
+  simp only [opeExpSimCiphertextsWithCoins, opeExpBuildFrom, Cslib.List.ofFn_insertNth,
+    List.getElem_map, List.getElem_zip, List.getElem_ofFn, List.map_ofFn, Function.comp_def,
+    BitString.block_apply, F.smul_encode, F.add_encode, smul_smul, ← add_smul,
+    List.getD_eq_getElem?_getD, List.getElem?_map,
+    List.getElem?_eq_getElem (by omega : i < ch.pts.length), Option.map_some, Option.getD_some]
   simp [opePolyEvalNat_cast_eq, opePolyOfList, add_smul]
 
 private theorem closeTo_multiDDHRandom_opeExpIdeal (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc)
@@ -1275,40 +1190,35 @@ private theorem closeTo_multiDDHRandom_opeExpIdeal (F : PrimeOrderGroupFamily) (
             (uWord, ·)
     CloseTo multiRandLaw idealLaw
       ((((1 + 2 * (m * (t - 1)) + 2 * dR : ℕ) : ℝ≥0) / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  obtain ⟨_, hP, hS, hpts, hchaff, hchaffRow, hchoices, hchoiceLt, hcoins⟩ := opeExpValid_iff.mp hv
+  obtain ⟨ht, hP, hS, hpts, hchaff, hchaffRow, hchoices, hchoiceLt, hcoins⟩ := opeExpValid_iff.mp hv
+  obtain ⟨w, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : t ≠ 0)
   let q := F.order d
-  let bld := opeExpBuildFrom F d (t := t) ch.choices ch.recvCoins hchoices hcoins
-  let simQ := ProbComp.eval (opeSimEvalView F n d dR ch.pts (opePolyEvalNat q ch.pCoeffs ch.secret))
-  let sampA := (ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod q)
-  let sampM := (PMF.iid (ProbComp.eval (F.sampleExp n d)) (m * (t - 1))).map
-    fun v (i : Fin (m * (t - 1))) => (v i : ZMod q)
-  let unifM := PMF.uniformOfFintype (Fin (m * (t - 1)) → ZMod q)
-  let wrap (μA : PMF (ZMod q)) (μQ : PMF (List ℕ)) (μT μZ : PMF (Fin (m * (t - 1)) → ZMod q)) :=
-    μA.bind fun a => μQ.bind fun qChosen =>
+  let wrap (μA : PMF (ZMod q)) :=
+    μA.bind fun a => (ProbComp.eval (opeSimEvalView F n d dR ch.pts
+      (opePolyEvalNat q ch.pCoeffs ch.secret))).bind fun qChosen =>
       (PMF.iid (ProbComp.eval (F.sampleExp n d)) m).bind fun tC =>
-        μT.bind fun tU => μZ.map fun zU => bld a qChosen tC tU zU
-  have hchoice_le : ∀ (i : ℕ) (hi : i < ch.pts.length),
-      ch.choices[i]'(by omega) ≤ (ch.chaffRows[i]'(by omega)).length := fun i hi => by
-    have h1 := hchoiceLt _ (List.getElem_mem (by omega : i < ch.choices.length))
-    have h2 := hchaffRow _ (List.getElem_mem (by omega : i < ch.chaffRows.length))
-    omega
-  dsimp only
+        (PMF.uniformOfFintype (Fin (m * w) → ZMod q × ZMod q)).map
+          (opeExpBuildFrom F d ch.choices ch.recvCoins hchoices hcoins hchoiceLt a qChosen tC)
+  simp only [Nat.succ_sub_one]
   rw [opeExpMultiRand_eq_otHybrid F n d hv htq, opeExpIdeal_eq_simEval F n d hv]
-  game_trans [wrap (PMF.uniformOfFintype (ZMod q)) simQ unifM unifM,
-    wrap sampA simQ unifM unifM, wrap sampA simQ sampM unifM]
+  game_trans [wrap (PMF.uniformOfFintype (ZMod q)),
+    wrap ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod q))]
   · dsimp only [wrap]
     peel_binds a
     exact (closeTo_opeOTHybridReceiverView_sim F n d (α := ch.secret) hP hS hdeg
-      (hchaff.trans hpts.symm).ge (hchoices.trans hpts.symm).ge hchoice_le).bind_left _
+      (hchaff.trans hpts.symm).ge (hchoices.trans hpts.symm).ge fun i hi =>
+        (hchaffRow _ (List.getElem_mem (by omega : i < ch.chaffRows.length))).symm ▸
+          Nat.le_of_lt_succ
+            (hchoiceLt _ (List.getElem_mem (by omega : i < ch.choices.length)))).bind_left _
   · exact (F.closeTo_uniform_sampleExp n d).bind_left _
   · dsimp only [wrap]
     peel_binds a qChosen tC
-    exact (closeTo_iid_sampleExp F n d (m * (t - 1))).symm.bind_left _
-  · dsimp only [wrap]
-    peel_binds a qChosen tC tU
-    exact (closeTo_iid_sampleExp F n d (m * (t - 1))).symm.map _
-  · simp only [← ENNReal.coe_add, ← add_div, ENNReal.coe_le_coe]
-    exact le_of_eq (congrArg (· / 2 ^ n) (by push_cast; ring))
+    simpa only [PMF.uniformOfFintype_prod, PMF.iid_uniformOfFintype] using
+      (((F.closeTo_uniform_sampleExp n d).bind fun a _ =>
+        (F.closeTo_uniform_sampleExp n d).map (a, ·)).iid (m * w)).map _
+  · simp only [← ENNReal.coe_natCast, ← ENNReal.coe_add, ← ENNReal.coe_mul, ENNReal.coe_le_coe,
+      Nat.cast_add, Nat.cast_mul, Nat.cast_one, Nat.cast_ofNat]
+    exact le_of_eq (by ring)
 
 private theorem advantage_opeExp_multiDDH_pointwise (F : PrimeOrderGroupFamily)
     (dP k dR m t : ℕ → ℕ) (A : OPEExpSenderAdversary F) (n : ℕ) (d : F.Desc)
@@ -1358,6 +1268,7 @@ private theorem advantage_opeExpReal_multiDDHReal_le (F : PrimeOrderGroupFamily)
 `t n ≤ F.order d` on `(setup n).support`):** bounds the distinguishing advantage by the DDH
 advantage of `opeExpToDDHDistinguisher` plus the expected inverse group order and sampling loss
 `(2 + 7 * (m n * (t n - 1)) + 2 * dR n) / 2 ^ n`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_opeExpSenderPrivacy_le_of_le (F : PrimeOrderGroupFamily) (setup : ℕ → PMF F.Desc)
     (dP k dR m t : ℕ → ℕ) (A : OPEExpSenderAdversary F) (n : ℕ) (hdeg : dP n * k n ≤ dR n)
     (htq : ∀ d ∈ (setup n).support, t n ≤ F.order d) :
@@ -1404,53 +1315,19 @@ theorem advantage_opeExpSenderPrivacy_le (F : PrimeOrderGroupFamily) (setup : �
   let ε₃ : ℝ≥0 := ((1 + 2 * (m n * (t n - 1)) + 2 * dR n : ℕ) : ℝ≥0) / 2 ^ n
   have h3 : Game.advantage (F.singleSecretMultiDDHRandomGame setup (fun n => m n * (t n - 1)) D n)
       (opeExpSenderIdealGame F setup dP k dR m t A n) ≤
-      (t n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + ε₃ := by
-    let g₁ (d : F.Desc) : Game :=
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-        (F.multiDDHRandomTupleLaw d (Fin (m n * (t n - 1)))).bind fun tuple =>
-          ProbComp.eval (D n d (a • F.generator d) (List.ofFn tuple))
-    let g₂ (d : F.Desc) : Game :=
-      (ProbComp.eval (A.choose n d)).bind fun ch =>
-        if OPEExpValid (dP n) (k n) (m n) (t n) ch then
-          ((ProbComp.eval (F.sampleExp n d)).bind fun a =>
-            let uWord := F.encode d ((a : ZMod (F.order d)) • F.generator d)
-            let targetElem := F.encode d
-              ((opePolyEvalNat (F.order d) ch.pCoeffs ch.secret : ZMod (F.order d)) •
-                F.generator d)
-            (ProbComp.eval (opeExpSimCiphertexts F n d (t n) (dR n) ch.pts targetElem
-              ch.choices ch.recvCoins)).map (uWord, ·)).bind fun res =>
-            ProbComp.eval (A.guess n d ch.state res.1 res.2)
-        else PMF.pure false
-    rw [← ENNReal.coe_le_coe]
-    have hpt (d : F.Desc) : setup n d * (Game.advantage (g₁ d) (g₂ d) : ℝ≥0∞) ≤
-        setup n d * ((t n : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹) + setup n d * (ε₃ : ℝ≥0∞) := by
-      rw [← mul_add]
-      gcongr
+      ε₃ + (t n : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+    simpa only [PrimeOrderGroupFamily.singleSecretMultiDDHRandomGame, opeExpSenderIdealGame,
+      pmf_norm] using F.advantage_bind_le_add_mul_expected_inv_order (setup n) ε₃ (t n) _ _
+        fun d _ => by
       by_cases hle : t n ≤ F.order d
-      · exact (ENNReal.coe_le_coe.mpr (advantage_opeExp_multiDDH_pointwise F dP k dR m t A n d
-          (fun _ => F.multiDDHRandomTupleLaw d (Fin (m n * (t n - 1)))) _
-          fun ch hv => closeTo_multiDDHRandom_opeExpIdeal F n d hv hdeg hle)).trans le_add_self
-      · have h1le : (1 : ℝ≥0∞) ≤ (t n : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹ := by
-          rw [← div_eq_mul_inv,
-            ENNReal.le_div_iff_mul_le (Or.inl (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero))
-              (Or.inl (ENNReal.natCast_ne_top _)), one_mul]
+      · simpa only [pmf_norm] using
+          (advantage_opeExp_multiDDH_pointwise F dP k dR m t A n d
+            (fun _ => F.multiDDHRandomTupleLaw d (Fin (m n * (t n - 1)))) _
+            fun ch hv => closeTo_multiDDHRandom_opeExpIdeal F n d hv hdeg hle).trans le_self_add
+      · have h1le : (1 : ℝ≥0) ≤ (t n : ℝ≥0) * (F.order d : ℝ≥0)⁻¹ := by
+          rw [← div_eq_mul_inv, one_le_div (Nat.cast_pos.mpr (F.prime_order d).pos)]
           exact_mod_cast (by omega : F.order d ≤ t n)
-        exact ((ENNReal.coe_le_one_iff.mpr (Game.advantage_le_one _ _)).trans h1le).trans
-          le_self_add
-    have hfin : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
-      ne_top_of_le_ne_top ENNReal.one_ne_top <|
-        (tsum_le_tsum fun d => (mul_le_mul_right (ENNReal.inv_le_one.mpr (by
-          exact_mod_cast (F.prime_order d).one_le)) _).trans_eq (mul_one _)).trans_eq
-          (setup n).tsum_coe
-    refine (show (Game.advantage _ _ : ℝ≥0∞) ≤ _ by
-      simpa only [PrimeOrderGroupFamily.singleSecretMultiDDHRandomGame,
-        opeExpSenderIdealGame, g₁, g₂, pmf_norm] using
-        Game.coe_advantage_bind_le_tsum (setup n) g₁ g₂).trans ((tsum_le_tsum hpt).trans ?_)
-    rw [tsum_add, ENNReal.tsum_mul_right, (setup n).tsum_coe,
-      one_mul, show (fun d => setup n d * ((t n : ℝ≥0∞) * (F.order d : ℝ≥0∞)⁻¹)) =
-        fun d => (t n : ℝ≥0∞) * (setup n d * (F.order d : ℝ≥0∞)⁻¹) from funext fun _ => by ring,
-      ENNReal.tsum_mul_left, ENNReal.coe_add, ENNReal.coe_mul, ENNReal.coe_natCast,
-      ENNReal.coe_toNNReal hfin]
+        exact ((Game.advantage_le_one _ _).trans h1le).trans le_add_self
   game_trans [F.singleSecretMultiDDHRealGame setup (fun n => m n * (t n - 1)) D n,
     F.singleSecretMultiDDHRandomGame setup (fun n => m n * (t n - 1)) D n] using [h1, h2, h3]
   dsimp only [opeExpToDDHDistinguisher, D, ε₃]
@@ -1475,14 +1352,6 @@ theorem DDH.opeExpSenderPrivacy {F : PrimeOrderGroupFamily} {setup : ℕ → PMF
   intro A hA
   have hddh := hDDH _ (isPPT_opeExpToDDHDistinguisher F hdP hk hdR hm ht hA)
   have hord := hDDH.negligible_expected_inv_order
-  have hord_mul : Negligible fun n =>
-      ((t n + 1 : ℕ) : ℝ≥0) * (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
-    obtain ⟨c, e, htc⟩ := ht.polyBounded_length.exists_le
-    refine hord.polynomiallyBounded_mul (polynomiallyBounded_iff_le.2 ⟨c + 1, e, fun n => ?_⟩)
-    have h1 := htc n
-    simp only [encUnary_apply, List.length_replicate] at h1
-    have hpow : 1 ≤ (n + 1) ^ e := Nat.one_le_pow _ _ (Nat.succ_pos n)
-    nlinarith
   have hbound (n : ℕ) :
       Game.advantage (opeExpSenderRealGame F setup dP k dR m t A n)
         (opeExpSenderIdealGame F setup dP k dR m t A n) ≤
