@@ -1137,6 +1137,17 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
   rw [heq]
   nat_log
 
+private theorem fits_initParams {w n_max U M : ℕ}
+    (hfit_n : Fits w (max n_max 2))
+    (hfit_U : Fits w (max U 2 + 1))
+    (hpow_M : Fits w (2 ^ M)) :
+    ∀ j : Fin 3, Fits w ((![n_max, U, M] : Fin 3 → ℕ) j) := by
+  intro j
+  fin_cases j
+  · exact hfit_n.of_le (le_max_left _ _)
+  · exact hfit_U.of_le ((le_max_left U 2).trans (Nat.le_succ _))
+  · exact hpow_M.of_le Nat.lt_two_pow_self.le
+
 /-- Package `KWise` (`CslibFrontier/DataStructure/HashFamily/WordRAM/KWise.lean`) into an `Impl` on
 `Data 18` with `3` initialization parameters `![n_max, U, M]`. -/
 @[expose] noncomputable def kWiseImpl {w base n_max U M k : ℕ}
@@ -1160,12 +1171,10 @@ theorem le_two_pow_provableC_mul_provableB {c_exp n_max U : ℕ}
   fits_space := hfit_space
   fits_tag := by fits
   fits_key u := by fits [u.isLt]
-  fits_params j := by
-    fin_cases j
-    · exact hfit_n.of_le (le_max_left _ _)
-    · exact hfit_U.of_le ((le_max_left U 2).trans (Nat.le_succ _))
-    · exact (KWise.fits_two_pow_trinomialDeg hw).of_le
-        (Nat.lt_two_pow_self.le.trans (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M)))
+  fits_params := by
+    exact fits_initParams hfit_n hfit_U
+      ((KWise.fits_two_pow_trinomialDeg hw).of_le
+        (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M)))
   tableRep_supported hm htab :=
     htab.congr_of_footprint fun a hlo hhi => hm a (Block.mem_footprint.mpr ⟨hlo, hhi⟩)
   seedRep_supported hm hseed :=
@@ -1382,13 +1391,7 @@ with `c = provableC c_exp`, `d = provableD c_exp`, `b = provableB n_max` for
       (KWise.fits_two_pow_trinomialDeg hw).of_le
         (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M))
     have hkeys : ∀ u : Fin U, Fits w u.val := fun u => by fits [u.isLt]
-    have hparams : ∀ j : Fin 3, Fits w ((![n_max, U, M] : Fin 3 → ℕ) j) := by
-      intro j
-      fin_cases j
-      · exact hfit_n.of_le (le_max_left _ _)
-      · exact hfit_U.of_le ((le_max_left U 2).trans (Nat.le_succ _))
-      · exact hpow_M.of_le Nat.lt_two_pow_self.le
-    impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys hparams
+    impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys (by exact fits_initParams hfit_n hfit_U hpow_M)
 
 /-- Standard-basis lifting of `provableImpl`. -/
 @[expose] noncomputable def provableImplStandard (c_exp k n_max U M : ℕ) {w base : ℕ}
@@ -1466,15 +1469,10 @@ whenever `U ≤ max n_max 4 ^ c_exp`. -/
       (KWise.fits_two_pow_trinomialDeg hw).of_le
         (Nat.pow_le_pow_right (by decide) (le_trinomialDeg U M))
     have hkeys : ∀ u : Fin U, Fits w u.val := fun u => by fits [u.isLt]
-    have hparams : ∀ j : Fin 3, Fits w ((![n_max, U, M] : Fin 3 → ℕ) j) := by
-      intro j
-      fin_cases j
-      · exact hfit_n.of_le (le_max_left _ _)
-      · exact hfit_U.of_le ((le_max_left U 2).trans (Nat.le_succ _))
-      · exact hpow_M.of_le Nat.lt_two_pow_self.le
     cast (by simp only [provableImpl, provableFailureProb, doubleTabFailureProb,
         h, ↓reduceDIte, ↓reduceIte]) <|
-      (impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys hparams).toWhpKWiseObliviousSequenceImpl
+      (impl18 ![n_max, U, M] hsp hpow_b hpow_M hkeys
+        (by exact fits_initParams hfit_n hfit_U hpow_M)).toWhpKWiseObliviousSequenceImpl
         (Equiv.refl _)
         (doubleTabGoodTop (provableC c_exp) (provableD c_exp) (provableB n_max) k)
         (fun _ hT₁ =>

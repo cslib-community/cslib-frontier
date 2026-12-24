@@ -13,13 +13,9 @@ public import CslibFrontier.Foundations.FieldTheory.Finite.Trinomial
 public import CslibFrontier.Probability.KWiseIndependent.Trinomial
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Probability.PMF.Map
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.SuppCases
-import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Self-contained Word-RAM `k`-wise independent hashing
