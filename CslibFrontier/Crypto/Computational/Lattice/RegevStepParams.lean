@@ -237,29 +237,14 @@ theorem two_pow_mul_exp_zTail_le (n : ℕ) {d s : ℝ} (hds : √2 * √(n : ℝ
   rw [← Real.exp_add]
   exact congrArg Real.exp (by ring)
 
-private theorem half_lt_sqrt_log_two_div_pi {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2) :
-    (1 / 2 : ℝ) < √(Real.log (2 / ε) / π) := by
-  have h4 : (4 : ℝ) ≤ 2 / ε := (le_div_iff₀ hε0).mpr (by linarith)
-  have hlog : (1 : ℝ) < Real.log (2 / ε) :=
-    (Real.lt_log_iff_exp_lt (by linarith)).mpr (by linarith [Real.exp_one_lt_d9])
-  refine (Real.lt_sqrt (by norm_num)).mpr ((lt_div_iff₀ Real.pi_pos).mpr ?_)
-  linarith [Real.pi_lt_four]
-
-private theorem nontrivial_euclideanSpace_fin {n : ℕ} (hn : 0 < n) :
-    Nontrivial (EuclideanSpace ℝ (Fin n)) :=
-  ⟨⟨EuclideanSpace.single ⟨0, hn⟩ 1, 0, fun h => by
-    simpa using congrArg (fun v : EuclideanSpace ℝ (Fin n) => v ⟨0, hn⟩) h⟩⟩
-
-/-- Unique-decoding clearance on `intLattice (scaledDualBasis B)` in positive dimension: whenever
-`√2 * q * η_ε(intLattice B) ≤ r` and `α < √(log (2 / ε) / π)`,
-`2 * (|det B| * α * q / (√2 * r)) < ZLattice.minimum (intLattice (scaledDualBasis B))`. -/
 theorem two_mul_scaledDualRadius_lt_minimum {n : ℕ} (hn : 0 < n)
     {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) (q : ℕ) {α r ε : ℝ}
     (hε : 0 < ε) (hα : α < √(Real.log (2 / ε) / π))
     (hη : √2 * (q : ℝ) * smoothingParameter (intLattice B) ε ≤ r) :
     2 * (|(B.det : ℝ)| * α * (q : ℝ) / (√2 * r)) <
       ZLattice.minimum (intLattice (scaledDualBasis B)) := by
-  have : Nontrivial (EuclideanSpace ℝ (Fin n)) := nontrivial_euclideanSpace_fin hn
+  have : Nontrivial (EuclideanSpace ℝ (Fin n)) :=
+    Module.nontrivial_of_finrank_pos (R := ℝ) (by simpa only [finrank_euclideanSpace_fin] using hn)
   have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
   let D := dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)
   have : DiscreteTopology D := discreteTopology_dualSubmodule (intLattice B)
@@ -288,56 +273,6 @@ theorem two_mul_scaledDualRadius_lt_minimum {n : ℕ} (hn : 0 < n)
   linarith [show smoothingParameter (intLattice B) ε * ZLattice.minimum D * (√2 * (q : ℝ)) =
     ZLattice.minimum D * (√2 * (q : ℝ) * smoothingParameter (intLattice B) ε) by ring]
 
-private theorem half_lt_smoothingParameter_intLattice {n : ℕ} (hn : 0 < n)
-    {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) {ε : ℝ} (hε0 : 0 < ε) (hε : ε ≤ 1 / 2) :
-    (1 / 2 : ℝ) < smoothingParameter (intLattice B) ε := by
-  have : Nontrivial (EuclideanSpace ℝ (Fin n)) := nontrivial_euclideanSpace_fin hn
-  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
-  let D := dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin n))) (intLattice B)
-  have : DiscreteTopology D := discreteTopology_dualSubmodule (intLattice B)
-  have : IsZLattice ℝ D := isZLattice_dualSubmodule (intLattice B)
-  let e0 : EuclideanSpace ℝ (Fin n) := WithLp.toLp 2 (Pi.single ⟨0, hn⟩ (1 : ℝ))
-  have he0_mem : e0 ∈ D := by
-    refine (mem_dual_intLattice_iff hB e0).mpr ⟨fun j => B ⟨0, hn⟩ j, ?_⟩
-    have hrow : (fun j : Fin n => (B ⟨0, hn⟩ j : ℝ)) = (matR B)ᵀ *ᵥ e0.ofLp := funext fun j => by
-      simp [e0, Matrix.mulVec, dotProduct, matR, Pi.single_apply]
-    have hinvT : (matR B)⁻¹ᵀ * (matR B)ᵀ = 1 := by
-      rw [← Matrix.transpose_mul, matR_mul_inv hB, Matrix.transpose_one]
-    rw [hrow, Matrix.mulVec_mulVec, hinvT, Matrix.one_mulVec]
-  have he0_norm : ‖e0‖ = 1 := by
-    rw [EuclideanSpace.norm_eq]
-    simp [e0, Pi.single_apply]
-  have hmin_le : ZLattice.minimum D ≤ 1 :=
-    he0_norm ▸ minimum_le_norm he0_mem (norm_ne_zero_iff.mp (by linarith))
-  have hsm := (div_le_iff₀ (minimum_pos (ne_bot D))).mp
-    (sqrt_log_div_minimum_dual_le_smoothingParameter (intLattice B) hε0)
-  nlinarith [half_lt_sqrt_log_two_div_pi hε0 hε, smoothingParameter_nonneg (intLattice B) ε]
-
-private theorem norm_intCol_sq_le_maxColSqNorm {n : ℕ} (A : Matrix (Fin n) (Fin n) ℤ) (j : Fin n) :
-    ‖intCol A j‖ ^ 2 ≤ (intTableMaxColSqNorm (RowTable.ofMatrix A) : ℝ) := by
-  have hcol : ((intTableColSqNorm (RowTable.ofMatrix A) j.val : ℕ) : ℝ) = ‖intCol A j‖ ^ 2 := by
-    rw [intTableColSqNorm_cast_eq_norm_sq (RowTable.ofMatrix A) rfl j]
-    exact congrArg (fun v : EuclideanSpace ℝ (Fin n) => ‖v‖ ^ 2) (PiLp.ext fun i =>
-      congrArg (Int.cast : ℤ → ℝ) (RowTable.entry_ofMatrix_of_lt A i.isLt j.isLt))
-  exact hcol ▸ Nat.cast_le.mpr (intTableColSqNorm_le_max (RowTable.ofMatrix A) j.isLt)
-
-private theorem intTableMaxColSqNorm_le_two_pow (T : IntTable) :
-    intTableMaxColSqNorm T ≤ 2 ^ (3 * (IntTable.enc T).length) := by
-  refine intTableMaxColSqNorm_le T fun j _ => ?_
-  rw [intTableColSqNorm_eq_sum_sq]
-  have hsum : ((List.range T.numRows).map fun i => (T.entry i j).natAbs ^ 2).sum ≤
-      T.numRows * 2 ^ (2 * (IntTable.enc T).length) := by
-    refine (List.sum_le_length_nsmul _ (2 ^ (2 * (IntTable.enc T).length)) fun x hx => ?_).trans
-      (by simp)
-    obtain ⟨i, _, rfl⟩ := List.mem_map.mp hx
-    have hsq := Nat.pow_le_pow_left (IntTable.natAbs_entry_lt_two_pow_enc T i j).le 2
-    rwa [← pow_mul, mul_comm] at hsq
-  have hnr : T.numRows ≤ 2 ^ (IntTable.enc T).length :=
-    (IntTable.numRows_le_length_enc T).trans Nat.lt_two_pow_self.le
-  refine hsum.trans ((Nat.mul_le_mul_right _ hnr).trans_eq ?_)
-  rw [← pow_add]
-  exact congrArg (2 ^ ·) (by omega)
-
 private def intTableFrobBound (T : IntTable) : ℕ :=
   Nat.sqrt (T.numRows * intTableMaxColSqNorm T) + 1
 
@@ -353,23 +288,18 @@ private theorem norm_matR_le_frobBound {n : ℕ} (A : Matrix (Fin n) (Fin n) ℤ
     have hj : ∑ i : Fin n, ‖matR A i j‖ ^ (2 : ℝ) = ‖intCol A j‖ ^ 2 := by
       rw [EuclideanSpace.norm_sq_eq]
       exact Finset.sum_congr rfl fun i _ => by simp [matR, intCol]
-    exact hj ▸ norm_intCol_sq_le_maxColSqNorm A j
+    exact hj ▸ norm_intCol_sq_le_intTableMaxColSqNorm A j
   exact hle.trans (by exact_mod_cast (Nat.lt_succ_sqrt' _).le)
 
 private theorem norm_inv_matR_scaledDualBasis_le_frobBound {n : ℕ}
     {B : Matrix (Fin n) (Fin n) ℤ} (hB : B.det ≠ 0) :
     ‖(matR (scaledDualBasis B))⁻¹‖ ≤ (intTableFrobBound (RowTable.ofMatrix B) : ℝ) := by
-  have hd : (B.det : ℝ) ≠ 0 := Int.cast_ne_zero.mpr hB
-  have hinv : (matR (scaledDualBasis B))⁻¹ = (B.det : ℝ)⁻¹ • (matR B)ᵀ :=
-    Matrix.inv_eq_right_inv <| by
-      rw [matR_scaledDualBasis hB, Matrix.smul_mul, Matrix.mul_smul, smul_smul,
-        mul_inv_cancel₀ hd, one_smul, ← Matrix.transpose_mul, matR_mul_inv hB, Matrix.transpose_one]
   have hT : ‖(matR B)ᵀ‖ = ‖matR B‖ := by
     simpa only [Matrix.conjTranspose_eq_transpose_of_trivial] using
       Matrix.l2_opNorm_conjTranspose (matR B)
   have hinv_le : |(B.det : ℝ)|⁻¹ ≤ 1 :=
     inv_le_one_of_one_le₀ (by exact_mod_cast Int.one_le_abs hB)
-  rw [hinv, norm_smul, Real.norm_eq_abs, abs_inv, hT]
+  rw [inv_matR_scaledDualBasis hB, norm_smul, Real.norm_eq_abs, abs_inv, hT]
   exact ((mul_le_mul_of_nonneg_right hinv_le (norm_nonneg _)).trans_eq (one_mul _)).trans
     (norm_matR_le_frobBound B)
 
@@ -537,7 +467,7 @@ theorem gramSchmidt_le_sqrt_initWidthSq {n : ℕ} {inp : RegevScheduleInput}
   have hgs : ‖gramSchmidt ℝ (intCol B) j‖ ^ 2 ≤
       ((max 1 (intTableMaxColSqNorm (RowTable.ofMatrix B)) : ℕ) : ℝ) :=
     (pow_le_pow_left₀ (norm_nonneg _) (norm_gramSchmidt_le ℝ (intCol B) j) 2).trans
-      ((norm_intCol_sq_le_maxColSqNorm B j).trans (Nat.cast_le.mpr (le_max_right 1 _)))
+      ((norm_intCol_sq_le_intTableMaxColSqNorm B j).trans (Nat.cast_le.mpr (le_max_right 1 _)))
   have hrhs : (inp.initWidthSq : ℝ) = 2 * (inp.modulus : ℝ) ^ 2 * (P : ℝ) *
       ((max 1 (intTableMaxColSqNorm (RowTable.ofMatrix B)) : ℕ) : ℝ) := by
     rw [initWidthSq, Rat.cast_natCast, hbasis, RowTable.numRows_ofMatrix]
@@ -684,10 +614,15 @@ theorem two_mul_bddRadius_lt_minimum {n : ℕ} {inp : RegevScheduleInput}
       √(inp.targetWidthSq : ℝ)) {k : ℕ} (hk : k ≤ inp.stepCount) :
     2 * (|(B.det : ℝ)| * √(inp.alphaSq : ℝ) * (inp.modulus : ℝ) / (√2 * √(inp.widthSq k : ℝ))) <
       ZLattice.minimum (intLattice (scaledDualBasis B)) := by
-  have hsα_le : √(inp.alphaSq : ℝ) ≤ 1 / 2 :=
-    (Real.sqrt_le_left (by norm_num)).mpr (by linarith [ratCast_le_quarter hα])
+  have h4 : (4 : ℝ) ≤ 2 / ε := (le_div_iff₀ hε0).mpr (by linarith)
+  have hlog : (1 : ℝ) < Real.log (2 / ε) :=
+    (Real.lt_log_iff_exp_lt (div_pos two_pos hε0)).mpr (Real.exp_one_lt_d9.trans_le (by linarith))
+  have hlt : (inp.alphaSq : ℝ) < Real.log (2 / ε) / π := by
+    rw [lt_div_iff₀ Real.pi_pos]
+    have hαR0 : (0 : ℝ) < inp.alphaSq := Rat.cast_pos.mpr hα0
+    nlinarith [ratCast_le_quarter hα, Real.pi_pos, Real.pi_lt_four]
   exact two_mul_scaledDualRadius_lt_minimum hn hB inp.modulus hε0
-    (hsα_le.trans_lt (half_lt_sqrt_log_two_div_pi hε0 hε))
+    (Real.sqrt_lt_sqrt (Rat.cast_nonneg.mpr hα0.le) hlt)
     (inp.smoothing_le_sqrt_widthSq B (by rw [hbasis, RowTable.numRows_ofMatrix])
       hn hα0 ε htarget hk)
 
@@ -1318,19 +1253,8 @@ section PolyTime
 attribute [local irreducible] encRat encIntBin encNat encUnary IntTable.enc
   encGaussianStatePrepInstance RegevScheduleInput.enc RegevStepInput.enc RegevStepParams.enc
 
-private theorem computableInPolyTime_rat_natCeil :
-    ComputableInPolyTime (fun x : ℚ => ⌈x⌉₊) encRat encNat := by
-  have h : ComputableInPolyTime (fun x : ℚ => (-Rat.floor (-x)).toNat) encRat encNat := by polytime
-  refine h.of_enc_eq fun x => congrArg encNat ?_
-  change ⌈x⌉₊ = (-⌊-x⌋).toNat
-  rw [Int.floor_neg, neg_neg]
-  refine le_antisymm (Nat.ceil_le.mpr ((Int.le_ceil x).trans ?_))
-    (Int.toNat_le.mpr (Int.ceil_le.mpr (by exact_mod_cast Nat.le_ceil x)))
-  exact_mod_cast (show ⌈x⌉ ≤ (⌈x⌉.toNat : ℤ) by omega)
-
 private theorem computableInPolyTime_ratSqrtUpper :
     ComputableInPolyTime ratSqrtUpper encRat encNat := by
-  have := computableInPolyTime_rat_natCeil
   polytime [ratSqrtUpper]
 
 private theorem computableInPolyTime_intTableFrobBound :
@@ -1362,7 +1286,6 @@ private theorem computableInPolyTime_intTableFrobBound :
 /-- `RegevScheduleInput.stepCount` is computable in polynomial time as a unary natural. -/
 @[fun_prop] theorem RegevScheduleInput.computableInPolyTime_stepCount :
     ComputableInPolyTime RegevScheduleInput.stepCount RegevScheduleInput.enc encUnary := by
-  have := computableInPolyTime_rat_natCeil
   polytime [RegevScheduleInput.stepCount]
 
 /-- `RegevScheduleInput.widthSq` is computable in polynomial time from a schedule and unary `k`. -/
@@ -1456,6 +1379,471 @@ theorem exists_poly_regevStepParams_bounds :
   exact ⟨pT, pTail, pPrec, pQuad, pInv, fun i => ⟨hT i, hTail i, hPrec i, hQuad i, hInv i⟩⟩
 
 end PolyTime
+
+/-! ### 6. Inline boundary, non-vacuity, and sharpness witnesses -/
+
+section Examples
+
+open Cslib.Probability
+open NormedSpace (normalize norm_normalize)
+open scoped ENNReal
+
+private def skewB : Matrix (Fin 2) (Fin 2) ℤ := !![1, 2; 3, 0]
+
+private theorem maxColSqNorm_skewB :
+    intTableMaxColSqNorm (RowTable.ofMatrix skewB) = 10 := by
+  have hc0 : intTableColSqNorm (RowTable.ofMatrix skewB) 0 = 10 := by
+    rw [intTableColSqNorm_eq_sum_sq]
+    decide
+  have hc1 : intTableColSqNorm (RowTable.ofMatrix skewB) 1 = 4 := by
+    rw [intTableColSqNorm_eq_sum_sq]
+    decide
+  refine le_antisymm (intTableMaxColSqNorm_le _ fun j hj => ?_) ?_
+  · change j < 2 at hj
+    rcases j with _ | _ | j
+    · simp [hc0]
+    · simp [hc1]
+    · omega
+  · exact hc0 ▸ intTableColSqNorm_le_max (RowTable.ofMatrix skewB) (by decide : 0 < 2)
+
+private def skewSched : RegevScheduleInput :=
+  ⟨RowTable.ofMatrix skewB, 6, 1 / 4, 2880, 20⟩
+
+private theorem skewB_smoothing_le :
+    smoothingParameter (intLattice skewB) ((1 / 2 : ℝ) ^ 2) ≤ 3 * √2 := by
+  have hB : skewB.det ≠ 0 := by decide
+  have hB0 : (scaledDualBasis skewB).det ≠ 0 := det_scaledDualBasis_ne_zero hB
+  have : IsZLattice ℝ (intLattice skewB) := isZLattice_intLattice hB
+  have : IsZLattice ℝ (intLattice (scaledDualBasis skewB)) := isZLattice_intLattice hB0
+  let D := dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin 2))) (intLattice skewB)
+  have : DiscreteTopology D := discreteTopology_dualSubmodule (intLattice skewB)
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule (intLattice skewB)
+  have : Nontrivial (EuclideanSpace ℝ (Fin 2)) :=
+    Module.nontrivial_of_finrank_pos (R := ℝ) (by simp)
+  have hmin0 : (2 : ℝ) ≤ ZLattice.minimum (intLattice (scaledDualBasis skewB)) := by
+    refine (le_minimum_iff (ne_bot _)).mpr fun v hv hv0 => ?_
+    obtain ⟨c, rfl⟩ := (mem_intLattice_iff _ v).mp hv
+    have hsq : (4 : ℝ) ≤ ‖toVecℤ (scaledDualBasis skewB *ᵥ c)‖ ^ 2 := by
+      rw [← norm_sq_toVecℤ, Fin.sum_univ_two]
+      have h0 : (scaledDualBasis skewB *ᵥ c) 0 = -3 * c 1 := by
+        simp [scaledDualBasis, skewB, Matrix.adjugate_fin_two, Matrix.mulVec, dotProduct]
+      have h1 : (scaledDualBasis skewB *ᵥ c) 1 = -2 * c 0 + c 1 := by
+        simp [scaledDualBasis, skewB, Matrix.adjugate_fin_two, Matrix.mulVec, dotProduct]
+      have hc01 : c 0 ≠ 0 ∨ c 1 ≠ 0 := by
+        by_contra h
+        push Not at h
+        exact hv0 (PiLp.ext fun i => by
+          have : i = 0 ∨ i = 1 := by
+            rcases i with ⟨_ | _ | _, hi⟩
+            · exact Or.inl (Fin.ext rfl)
+            · exact Or.inr (Fin.ext rfl)
+            · omega
+          rcases this with rfl | rfl <;> simp [h0, h1, h.1, h.2])
+      have hZ : (4 : ℤ) ≤ (-3 * c 1) ^ 2 + (-2 * c 0 + c 1) ^ 2 := by
+        by_cases hc1 : c 1 = 0
+        · have hc0 : c 0 ≠ 0 := hc01.resolve_right (not_not.mpr hc1)
+          have h1c : 1 ≤ c 0 ^ 2 := by nlinarith [Int.one_le_abs hc0, sq_abs (c 0)]
+          rw [hc1]
+          linarith [show (-3 * (0 : ℤ)) ^ 2 + (-2 * c 0 + 0) ^ 2 = 4 * c 0 ^ 2 by ring]
+        · have h9 : 9 ≤ (-3 * c 1) ^ 2 := by nlinarith [Int.one_le_abs hc1, sq_abs (c 1)]
+          linarith [sq_nonneg (-2 * c 0 + c 1)]
+      have hZ' : (4 : ℤ) ≤ (scaledDualBasis skewB *ᵥ c) 0 ^ 2 +
+          (scaledDualBasis skewB *ᵥ c) 1 ^ 2 := by
+        rw [h0, h1]
+        exact hZ
+      exact_mod_cast hZ'
+    nlinarith [norm_nonneg (toVecℤ (scaledDualBasis skewB *ᵥ c))]
+  rw [minimum_intLattice_scaledDualBasis hB,
+    show |(skewB.det : ℝ)| = 6 by norm_num [skewB]] at hmin0
+  have hη := smoothingParameter_le_sqrt_div_minimum_dual (intLattice skewB)
+  rw [finrank_euclideanSpace_fin, Nat.cast_ofNat] at hη
+  refine hη.trans ?_
+  rw [div_le_iff₀ (by linarith)]
+  nlinarith [Real.sqrt_nonneg 2]
+
+private theorem skewSched_regime :
+    2 * √((2 : ℕ) : ℝ) ≤ √(skewSched.alphaSq : ℝ) * (skewSched.modulus : ℝ) ∧
+      2 * √((2 : ℕ) : ℝ) / √(skewSched.alphaSq : ℝ) *
+        smoothingParameter (intLattice skewB) ((1 / 2 : ℝ) ^ 2) ≤
+        √(skewSched.targetWidthSq : ℝ) := by
+  have h4 : √(skewSched.alphaSq : ℝ) = 1 / 2 :=
+    (Real.sqrt_eq_iff_eq_sq (by norm_num [skewSched]) (by norm_num)).mpr (by norm_num [skewSched])
+  refine ⟨?_, ?_⟩
+  · rw [h4]
+    simp only [skewSched, Nat.cast_ofNat]
+    nlinarith [Real.sq_sqrt zero_le_two]
+  · rw [h4]
+    have hle := mul_le_mul_of_nonneg_left skewB_smoothing_le
+      (show (0 : ℝ) ≤ 2 * √((2 : ℕ) : ℝ) / (1 / 2) by positivity)
+    refine hle.trans (le_of_sq_le_sq ?_ (Real.sqrt_nonneg _))
+    rw [Real.sq_sqrt (by norm_num [skewSched]), mul_pow, div_pow, mul_pow,
+      Real.sq_sqrt (by norm_num), mul_pow, Real.sq_sqrt (by norm_num)]
+    norm_num [skewSched]
+
+/-- `S = 2` halving schedule on `skewB` with strict `max initWidthSq preFinalWidthSq < widthSq 0`,
+and smoothing-regime step bound `stepCount ≤ ...`. -/
+private example :
+    max skewSched.initWidthSq skewSched.preFinalWidthSq < skewSched.widthSq 0 ∧
+      skewSched.widthSq 0 < 2 * max skewSched.initWidthSq skewSched.preFinalWidthSq ∧
+      skewSched.widthSq 1 = skewSched.widthSq 0 / 2 ∧
+      skewSched.widthSq 2 = skewSched.widthSq 1 / 2 ∧
+      skewSched.widthSq 3 = 2880 ∧
+      skewSched.stepCount ≤ Nat.clog 2 (skewSched.precBits + 1) +
+        4 * (IntTable.enc skewSched.basisB).length + 5 := by
+  have hcl3 : Nat.clog 2 3 = 2 := by decide
+  have hinit : skewSched.initWidthSq = 19440 := by
+    simp only [RegevScheduleInput.initWidthSq, skewSched, RowTable.numRows_ofMatrix,
+      maxColSqNorm_skewB, show 2 + 1 = 3 from rfl, hcl3]
+    norm_num
+  have hpre : skewSched.preFinalWidthSq = 6480 := by
+    simp only [RegevScheduleInput.preFinalWidthSq, skewSched, RowTable.numRows_ofMatrix]
+    norm_num
+  have hS : skewSched.stepCount = 2 := by
+    rw [RegevScheduleInput.stepCount, hinit, hpre, show (19440 : ℚ) / 6480 = 3 by norm_num,
+      show ⌈(3 : ℚ)⌉₊ = 3 by norm_num, hcl3]
+  have h0 : skewSched.widthSq 0 = 25920 := by norm_num [RegevScheduleInput.widthSq, hS, hpre]
+  have h1 : skewSched.widthSq 1 = 12960 := by norm_num [RegevScheduleInput.widthSq, hS, hpre]
+  have h2 : skewSched.widthSq 2 = 6480 := by simp [RegevScheduleInput.widthSq, hS, hpre]
+  have h3 : skewSched.widthSq 3 = 2880 := by
+    rw [RegevScheduleInput.widthSq, hS]
+    simp [skewSched]
+  refine ⟨by rw [hinit, hpre, h0]; norm_num, by rw [hinit, hpre, h0]; norm_num,
+    by rw [h0, h1]; norm_num, by rw [h1, h2]; norm_num, h3, ?_⟩
+  exact skewSched.stepCount_le_of_smoothing rfl (by decide) (by decide) (by norm_num [skewSched])
+    (by norm_num : (0 : ℝ) < (1 / 2) ^ 2) (by norm_num) skewSched_regime.2
+
+/-- `S = 0` regime when `initWidthSq ≤ preFinalWidthSq`: single final jump only. -/
+private example :
+    let s : RegevScheduleInput := ⟨RowTable.ofMatrix skewB, 6, 1 / 4, 10000, 20⟩
+    s.stepCount = 0 ∧ s.widthSq 0 = 22500 ∧ s.widthSq 1 = 10000 := by
+  intro s
+  have hcl3 : Nat.clog 2 3 = 2 := by decide
+  have hinit : s.initWidthSq = 19440 := by
+    simp only [RegevScheduleInput.initWidthSq, s, RowTable.numRows_ofMatrix,
+      maxColSqNorm_skewB, show 2 + 1 = 3 from rfl, hcl3]
+    norm_num
+  have hpre : s.preFinalWidthSq = 22500 := by
+    simp only [RegevScheduleInput.preFinalWidthSq, s, RowTable.numRows_ofMatrix]
+    norm_num
+  have hceil : ⌈(19440 : ℚ) / 22500⌉₊ ≤ 1 := Nat.ceil_le.mpr (by norm_num)
+  have hS : s.stepCount = 0 := by
+    rw [RegevScheduleInput.stepCount, hinit, hpre]
+    exact Nat.clog_of_right_le_one hceil 2
+  refine ⟨hS, by simp [RegevScheduleInput.widthSq, hS, hpre], ?_⟩
+  rw [RegevScheduleInput.widthSq, hS]
+  simp [s]
+
+/-- End-to-end 2-D skewed-lattice instantiation of `regevStepParams` at every step `k ≤ 2`,
+discharging `RegevScheduleInput.two_mul_bddRadius_lt_minimum`, `regevStepParams_noWrap`,
+`qftDualSamplingError_le_expBound`, `exists_gaussianStatePrepFamily`, and
+`regevStepParams_totalError_le` with combined error strictly below `1 / 5`. -/
+private example (k : ℕ) (hk : k ≤ skewSched.stepCount) :
+    let inp := skewSched.stepInput k 10
+    let p := regevStepParams inp
+    let B₀ := scaledDualBasis skewB
+    let s₀ := |(skewB.det : ℝ)| / (√2 * √(inp.nextWidthSq : ℝ))
+    let d₀ := |(skewB.det : ℝ)| * √(skewSched.alphaSq : ℝ) * (skewSched.modulus : ℝ) /
+      (√2 * √(skewSched.widthSq k : ℝ))
+    2 * d₀ < ZLattice.minimum (intLattice B₀) ∧
+      2 * (p.gridScale : ℝ) * (‖matR B₀‖ * (p.uRadius : ℝ) + d₀) < ((2 ^ p.bitWidth : ℕ) : ℝ) ∧
+      1 / (p.invEps : ℝ) +
+        (2 * gaussianStatePrepError p.prepU + 2 * gaussianStatePrepError p.prepZ) +
+        2 * qftTruncationExpBound B₀ p.gridScale (2 ^ p.bitWidth)
+          (p.windowWidth : ℝ) s₀ (p.uRadius : ℝ) d₀ +
+        qftDualSamplingExpBound B₀ p.gridScale (2 ^ p.bitWidth)
+          (p.windowWidth : ℝ) s₀ (p.dualRadius : ℝ) (p.delta : ℝ) < 1 / 5 ∧
+      qftDualSamplingError B₀ p.gridScale (2 ^ p.bitWidth)
+          (p.windowWidth : ℝ) s₀ (p.dualRadius : ℝ) (p.delta : ℝ) ≤ 1 / 40 ∧
+      (∃ W gates, (∀ g ∈ gates, g.WellFormed W) ∧
+        ‖Circuit.run (Circuit.ofDyadicCodes W gates) (inputState W []) -
+          truncatedGaussianState W (p.prepZ.sSq : ℝ) p.bitWidth‖ ≤ 1 / 160) := by
+  intro inp p B₀ s₀ d₀
+  have hB : skewB.det ≠ 0 := by decide
+  obtain ⟨hαq, htarget_sm⟩ := skewSched_regime
+  have hnext : 0 < inp.nextWidthSq :=
+    skewSched.widthSq_pos (by decide) (by decide) (by norm_num [skewSched])
+      (by norm_num [skewSched]) (k + 1)
+  obtain ⟨hd_eq, hds, -⟩ := skewSched.step_radius_div_width_ge rfl hB (by decide)
+    (by norm_num [skewSched]) hαq k 10
+  have hd_min := skewSched.two_mul_bddRadius_lt_minimum rfl hB (by decide)
+    (by norm_num [skewSched]) (by norm_num [skewSched]) (by norm_num : (0 : ℝ) < (1 / 2) ^ 2)
+    (by norm_num) htarget_sm hk
+  have hnw := regevStepParams_noWrap (inp := inp) rfl hd_eq.le
+  have htot := regevStepParams_totalError_le (inp := inp) rfl hB hnext hds
+  have hexp8 : Real.exp (-4 * ((2 : ℕ) : ℝ)) ≤ (1 / 2 : ℝ) ^ 8 :=
+    Real.exp_le_half_pow 8 (by norm_num)
+  have hdual_exp := regevStepParams_qftDualSamplingExpBound_le (inp := inp) rfl hB hnext
+  have hE10 : ((max 1 inp.invStepEps : ℕ) : ℝ) = 10 := by
+    change ((max 1 10 : ℕ) : ℝ) = 10
+    norm_num
+  have hdual_40 : qftDualSamplingExpBound B₀ p.gridScale (2 ^ p.bitWidth)
+      (p.windowWidth : ℝ) s₀ (p.dualRadius : ℝ) (p.delta : ℝ) ≤ 1 / 40 := by
+    refine hdual_exp.trans_eq ?_
+    rw [hE10]
+    norm_num
+  have hs0_pos : 0 < s₀ :=
+    div_pos (abs_pos.mpr (Int.cast_ne_zero.mpr hB))
+      (mul_pos (Real.sqrt_pos.mpr two_pos) (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hnext)))
+  have hdual_err := (qftDualSamplingError_le_expBound (det_scaledDualBasis_ne_zero hB)
+    (regevStepParams_gridScale_spec (inp := inp) rfl hB).1 (Nat.two_pow_pos _)
+    (Nat.cast_pos.mpr (regevStepParams_windowWidth_bounds inp).1) hs0_pos
+    (Nat.cast_nonneg _) (Rat.cast_nonneg.mpr (regevStepParams_delta_bounds inp).1.le)
+    (hdual_40.trans (by norm_num))).trans hdual_40
+  obtain ⟨width, gates, -, -, -, -, -, -, -, hwf, hacc⟩ := exists_gaussianStatePrepFamily
+  obtain ⟨-, -, -, htailU, hquadU⟩ := regevStepParams_prepU_spec inp
+  obtain ⟨-, hdepthZ, htailZ, -, hquadZ⟩ := regevStepParams_prepZ_spec inp
+  have hsSqZ := (regevStepParams_prepZ_sSq_ofMatrix (inp := inp) rfl hB hnext).2.2
+  have hprepZ_err : gaussianStatePrepError p.prepZ ≤ 1 / 160 := by
+    refine (regevStepParams_prepError_le inp).2.1.trans_eq ?_
+    have hn2 : ((max 1 inp.basisB.numRows : ℕ) : ℝ) = 2 := by
+      change ((max 1 2 : ℕ) : ℝ) = 2
+      norm_num
+    rw [hn2, hE10]
+    norm_num
+  have hrun := hacc p.prepZ hsSqZ (htailZ ▸ htailU) (hquadZ ▸ hquadU)
+    (hdepthZ ▸ regevStepParams_bitWidth_pos inp)
+  rw [hdepthZ] at hrun
+  refine ⟨hd_min, hnw, ?_, hdual_err, ⟨width p.prepZ, gates p.prepZ, hwf _,
+    hrun.trans hprepZ_err⟩⟩
+  dsimp only at htot
+  rw [hE10, Nat.cast_ofNat] at htot
+  rw [Nat.cast_ofNat] at hexp8
+  linarith
+
+private theorem negThree_smoothing_le :
+    smoothingParameter (intLattice (!![-3] : Matrix (Fin 1) (Fin 1) ℤ)) ((1 / 2 : ℝ) ^ 1) ≤ 3 := by
+  let B : Matrix (Fin 1) (Fin 1) ℤ := !![-3]
+  have hB : B.det ≠ 0 := by decide
+  have hB0 : (scaledDualBasis B).det ≠ 0 := det_scaledDualBasis_ne_zero hB
+  have : IsZLattice ℝ (intLattice B) := isZLattice_intLattice hB
+  have : IsZLattice ℝ (intLattice (scaledDualBasis B)) := isZLattice_intLattice hB0
+  let D := dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin 1))) (intLattice B)
+  have : DiscreteTopology D := discreteTopology_dualSubmodule (intLattice B)
+  have : IsZLattice ℝ D := isZLattice_dualSubmodule (intLattice B)
+  have : Nontrivial (EuclideanSpace ℝ (Fin 1)) :=
+    Module.nontrivial_of_finrank_pos (R := ℝ) (by simp)
+  have hmin0 : (1 : ℝ) ≤ ZLattice.minimum (intLattice (scaledDualBasis B)) := by
+    refine (le_minimum_iff (ne_bot _)).mpr fun v hv hv0 => ?_
+    obtain ⟨c, rfl⟩ := (mem_intLattice_iff _ v).mp hv
+    have h0 : (scaledDualBasis B *ᵥ c) 0 = c 0 := by
+      simp [scaledDualBasis, B, Matrix.adjugate_fin_one, Matrix.mulVec, dotProduct]
+    have hc0 : c 0 ≠ 0 := fun h => hv0 (PiLp.ext fun i => by
+      have : i = 0 := Fin.ext (by omega)
+      subst this; simp [h0, h])
+    have hsq : (1 : ℝ) ≤ ‖toVecℤ (scaledDualBasis B *ᵥ c)‖ ^ 2 := by
+      rw [← norm_sq_toVecℤ, Fin.sum_univ_one]
+      exact_mod_cast (by rw [h0]; nlinarith [Int.one_le_abs hc0, sq_abs (c 0)] : (1 : ℤ) ≤ _)
+    nlinarith [norm_nonneg (toVecℤ (scaledDualBasis B *ᵥ c))]
+  rw [minimum_intLattice_scaledDualBasis hB, show |(B.det : ℝ)| = 3 by norm_num [B]] at hmin0
+  have hη := smoothingParameter_le_sqrt_div_minimum_dual (intLattice B)
+  rw [finrank_euclideanSpace_fin] at hη
+  refine hη.trans ?_
+  rw [Nat.cast_one, Real.sqrt_one, div_le_iff₀ (by linarith)]
+  linarith
+
+/-- Direct instantiation of `closeTo_measure_qftNDCodes_truncatedLatticeGaussian_exp` on the tight
+`α * q = 2 * √n` 1-D negative-determinant lattice `B = !![-3]` (`q = 4`, `alphaSq = 1 / 4`,
+`invStepEps = 4`), giving `CloseTo` distance at most `3 / 4 < 1`. -/
+private example :
+    let B : Matrix (Fin 1) (Fin 1) ℤ := !![-3]
+    let B₀ := scaledDualBasis B
+    let hB₀ : B₀.det ≠ 0 := det_scaledDualBasis_ne_zero (by decide : B.det ≠ 0)
+    let sched : RegevScheduleInput := ⟨RowTable.ofMatrix B, 4, 1 / 4, 1600, 0⟩
+    let inp := sched.stepInput sched.stepCount 4
+    let p := regevStepParams inp
+    let s₀ := |(B.det : ℝ)| / (√2 * √(inp.nextWidthSq : ℝ))
+    let d₀ := |(B.det : ℝ)| * √(sched.alphaSq : ℝ) * (sched.modulus : ℝ) /
+      (√2 * √(sched.widthSq sched.stepCount : ℝ))
+    letI : IsZLattice ℝ (intLattice B₀) := isZLattice_intLattice hB₀
+    letI : DiscreteTopology (dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin 1))) (intLattice B₀)) :=
+      discreteTopology_dualSubmodule (intLattice B₀)
+    let C := Circuit.ofDyadicCodes (1 * p.bitWidth) (qftNDCodes p.bitWidth 1)
+    let ψ := normalize (truncatedLatticeGaussianVec B₀ p.gridScale p.bitWidth
+      (p.windowWidth : ℝ) s₀ (p.uRadius : ℝ) d₀)
+    have hψ : ‖C.eval ψ‖ = 1 := by
+      rw [Circuit.norm_eval, norm_normalize
+        (truncatedLatticeGaussianVec_ne_zero B₀ p.gridScale p.bitWidth _ _
+          (Nat.cast_nonneg _) (by positivity))]
+    CloseTo
+      ((Cslib.Quantum.measure (C.eval ψ) hψ).map
+        (qftDualDecode B₀ hB₀ p.gridScale (2 ^ p.bitWidth) ∘ bitsEquivZModVec p.bitWidth 1))
+      (discreteGaussian (dualSubmodule (innerₗ (EuclideanSpace ℝ (Fin 1))) (intLattice B₀))
+        (1 / (√2 * s₀)) (by
+          have : 0 < s₀ := by
+            dsimp only [s₀, inp, RegevScheduleInput.stepInput, sched, B]
+            rw [RegevScheduleInput.widthSq_stepCount_succ]
+            norm_num
+          positivity) 0)
+      (ENNReal.ofReal (3 / 4)) := by
+  intro B B₀ hB₀ sched inp p s₀ d₀ C ψ hψ
+  have hB : B.det ≠ 0 := by decide
+  have h4 : √(sched.alphaSq : ℝ) = 1 / 2 :=
+    (Real.sqrt_eq_iff_eq_sq (by norm_num [sched]) (by norm_num)).mpr (by norm_num [sched])
+  have hαq : 2 * √((1 : ℕ) : ℝ) ≤ √(sched.alphaSq : ℝ) * (sched.modulus : ℝ) := by
+    rw [h4, Nat.cast_one, Real.sqrt_one]
+    norm_num [sched]
+  have hsm := negThree_smoothing_le
+  have htarget_sm : 2 * √((1 : ℕ) : ℝ) / √(sched.alphaSq : ℝ) *
+      smoothingParameter (intLattice B) ((1 / 2 : ℝ) ^ 1) ≤ √(sched.targetWidthSq : ℝ) := by
+    have h2 : √(sched.targetWidthSq : ℝ) = 40 :=
+      (Real.sqrt_eq_iff_eq_sq (by norm_num [sched]) (by norm_num)).mpr (by norm_num [sched])
+    rw [h4, h2, Nat.cast_one, Real.sqrt_one]
+    linarith
+  have hnext : 0 < inp.nextWidthSq := by
+    dsimp only [inp, RegevScheduleInput.stepInput]
+    rw [RegevScheduleInput.widthSq_stepCount_succ]
+    norm_num [sched]
+  have hs0_pos : 0 < s₀ :=
+    div_pos (abs_pos.mpr (Int.cast_ne_zero.mpr hB))
+      (mul_pos (Real.sqrt_pos.mpr two_pos) (Real.sqrt_pos.mpr (Rat.cast_pos.mpr hnext)))
+  have hd_min := sched.two_mul_bddRadius_lt_minimum rfl hB (by decide)
+    (by norm_num [sched]) (by norm_num [sched]) (by norm_num : (0 : ℝ) < (1 / 2) ^ 1)
+    (by norm_num) htarget_sm le_rfl
+  have hδ := regevStepParams_delta_bounds inp
+  have hδ_lt : (p.delta : ℝ) < 1 / 2 := by
+    have h : (p.delta : ℝ) ≤ 1 / 4 := by simpa using (Rat.cast_le (K := ℝ)).mpr hδ.2
+    linarith
+  have hclose := closeTo_measure_qftNDCodes_truncatedLatticeGaussian_exp hB₀ p.bitWidth
+    (Nat.cast_pos.mpr (regevStepParams_windowWidth_bounds inp).1) hs0_pos
+    (Nat.cast_nonneg p.uRadius) (by positivity : 0 ≤ d₀) hd_min.le
+    (Nat.cast_nonneg p.dualRadius) (Rat.cast_nonneg.mpr hδ.1.le) hδ_lt
+    (regevStepParams_gridScale_spec (inp := inp) rfl hB).2
+  obtain ⟨-, hds, -⟩ := sched.step_radius_div_width_ge rfl hB (by decide)
+    (by norm_num [sched]) hαq sched.stepCount 4
+  have htr := regevStepParams_qftTruncationExpBound_le (inp := inp) rfl hB hnext d₀
+  have hdual := regevStepParams_qftDualSamplingExpBound_le (inp := inp) rfl hB hnext
+  have hzt : (2 : ℝ) ^ 1 * Real.exp (-3 * π * d₀ ^ 2 / (2 * s₀ ^ 2)) ≤
+      Real.exp (-8 * ((1 : ℕ) : ℝ)) := two_pow_mul_exp_zTail_le 1 hds
+  have hexp8 : Real.exp (-8 * ((1 : ℕ) : ℝ)) ≤ (1 / 2 : ℝ) ^ 8 :=
+    Real.exp_le_half_pow 8 (by norm_num)
+  have hsq : √(3 * (2 : ℝ) ^ 1 * Real.exp (-3 * π * d₀ ^ 2 / (2 * s₀ ^ 2))) ≤ 1 / 8 := by
+    rw [Real.sqrt_le_left (by norm_num)]
+    linarith
+  refine hclose.mono (ENNReal.ofReal_le_ofReal ?_)
+  have hE4 : ((max 1 inp.invStepEps : ℕ) : ℝ) = 4 := by
+    change ((max 1 4 : ℕ) : ℝ) = 4
+    norm_num
+  dsimp only at htr hdual
+  rw [hE4] at htr hdual
+  linarith
+
+/-- Degenerate `n = 0`, `q = 0`, `targetWidthSq = 0`, and `invStepEps = 0` boundaries. -/
+private example :
+    let B0 : Matrix (Fin 0) (Fin 0) ℤ := default
+    let s0 : RegevScheduleInput := ⟨RowTable.ofMatrix B0, 4, 1 / 4, 1, 0⟩
+    let sq0 : RegevScheduleInput := ⟨RowTable.ofMatrix skewB, 0, 1 / 4, 1, 0⟩
+    let st0 : RegevScheduleInput := ⟨RowTable.ofMatrix skewB, 4, 1 / 4, 0, 0⟩
+    let p0 := regevStepParams ⟨RowTable.ofMatrix B0, -1, 1, 0⟩
+    s0.stepCount = 0 ∧ sq0.stepCount = 0 ∧ st0.stepCount = 0 ∧
+      p0.invEps = 4 ∧ 1 ≤ p0.bitWidth ∧ 0 < p0.delta ∧ p0.delta ≤ 1 / 4 ∧
+      1 ≤ p0.prepU.sSq ∧ 1 ≤ p0.prepZ.sSq := by
+  intro B0 s0 sq0 st0 p0
+  have hB0 : B0.det ≠ 0 := by decide
+  have hδ := regevStepParams_delta_bounds ⟨RowTable.ofMatrix B0, -1, 1, 0⟩
+  have hU := regevStepParams_prepU_spec ⟨RowTable.ofMatrix B0, -1, 1, 0⟩
+  have hZ := regevStepParams_prepZ_sSq_ofMatrix
+    (inp := ⟨RowTable.ofMatrix B0, -1, 1, 0⟩) rfl hB0 one_pos
+  refine ⟨by simp [s0, RegevScheduleInput.stepCount, RegevScheduleInput.preFinalWidthSq],
+    by simp [sq0, RegevScheduleInput.stepCount, RegevScheduleInput.preFinalWidthSq],
+    by simp [st0, RegevScheduleInput.stepCount, RegevScheduleInput.preFinalWidthSq],
+    by simp [p0], regevStepParams_bitWidth_pos _, hδ.1, hδ.2, hU.2.1, hZ.2.2⟩
+
+/-- Sharpness of `2 * √n ≤ √alphaSq * q` in `RegevScheduleInput.step_ratio_ge`: at `n = 1`,
+`q = 3`, `alphaSq = 1 / 4` (`α * q = 3 / 2 < 2`), the halving step `k = 0 < stepCount` violates
+`√2 * √n / (α * q) ≤ √(widthSq 1) / √(widthSq 0)`. -/
+private example :
+    let B : Matrix (Fin 1) (Fin 1) ℤ := !![1]
+    let s : RegevScheduleInput := ⟨RowTable.ofMatrix B, 3, 1 / 4, 1, 0⟩
+    √(s.widthSq 1 : ℝ) / √(s.widthSq 0 : ℝ) <
+      √2 * √(s.basisB.numRows : ℝ) / (√(s.alphaSq : ℝ) * (s.modulus : ℝ)) := by
+  intro B s
+  have hpre : s.preFinalWidthSq = 9 / 8 := by
+    simp only [s, RegevScheduleInput.preFinalWidthSq, RowTable.numRows_ofMatrix]
+    norm_num
+  have hinit_ge : (18 : ℚ) ≤ s.initWidthSq := by
+    unfold RegevScheduleInput.initWidthSq
+    have hmax : 1 ≤ max 1 (intTableMaxColSqNorm s.basisB) := le_max_left _ _
+    have hP : 1 ≤ s.precBits + Nat.clog 2 (s.basisB.numRows + 1) + 5 := by omega
+    have hnat : 18 ≤ 2 * s.modulus ^ 2 *
+        (s.precBits + Nat.clog 2 (s.basisB.numRows + 1) + 5) *
+        max 1 (intTableMaxColSqNorm s.basisB) := by
+      have hq : 2 * s.modulus ^ 2 = 18 := by decide
+      rw [hq]
+      nlinarith [Nat.mul_le_mul hP hmax]
+    exact_mod_cast hnat
+  have hS : 0 < s.stepCount := by
+    refine (Nat.lt_clog_iff_pow_lt (by decide : 1 < 2)).mpr ?_
+    rw [pow_zero]
+    refine Nat.lt_ceil.mpr ?_
+    rw [hpre]
+    push_cast
+    linarith
+  have hw0 : (0 : ℝ) < (s.widthSq 0 : ℝ) :=
+    Rat.cast_pos.mpr (s.widthSq_pos (by decide) (by decide) (by norm_num [s]) (by norm_num [s]) 0)
+  have hw1 : (s.widthSq 1 : ℝ) = (s.widthSq 0 : ℝ) / 2 := by
+    exact_mod_cast s.widthSq_succ_of_lt hS
+  have hlhs : √(s.widthSq 1 : ℝ) / √(s.widthSq 0 : ℝ) = 1 / √2 := by
+    rw [hw1, Real.sqrt_div hw0.le]
+    have hs0 : √(s.widthSq 0 : ℝ) ≠ 0 := (Real.sqrt_pos.mpr hw0).ne'
+    field_simp [hs0]
+  have hrhs : √2 * √(s.basisB.numRows : ℝ) / (√(s.alphaSq : ℝ) * (s.modulus : ℝ)) =
+      2 * √2 / 3 := by
+    simp only [s, RowTable.numRows_ofMatrix, Nat.cast_one, Real.sqrt_one, mul_one, Nat.cast_ofNat]
+    rw [show √((1 / 4 : ℚ) : ℝ) = 1 / 2 from
+      (Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)).mpr (by norm_num)]
+    ring
+  rw [hlhs, hrhs, div_lt_div_iff₀ (Real.sqrt_pos.mpr two_pos) (by norm_num)]
+  nlinarith [Real.sq_sqrt zero_le_two]
+
+/-- Why `regevStepParams` selects an adaptive `δ ≤ 1 / 4` instead of constant `δ = 1 / 4`: on
+`B = !![1]` at `s₀ = 1 / √2`, for every `M, Q, T` and every `R ≥ 1`, `δ = 1 / 4` forces
+`qftDualSamplingExpBound > 1`. -/
+private example (M Q : ℕ) (T R : ℝ) (hR : 1 ≤ R) :
+    1 < qftDualSamplingExpBound (!![1] : Matrix (Fin 1) (Fin 1) ℤ) M Q T (1 / √2) R (1 / 4) := by
+  have hinv : (matR (!![1] : Matrix (Fin 1) (Fin 1) ℤ))⁻¹ = 1 := by
+    have h1 : matR (!![1] : Matrix (Fin 1) (Fin 1) ℤ) = 1 := by
+      ext i j
+      have hi : i = 0 := Fin.ext (by omega)
+      have hj : j = 0 := Fin.ext (by omega)
+      subst hi; subst hj
+      simp [matR]
+    rw [h1, inv_one]
+  have hnorm1 : (1 : ℝ) ≤ ‖(1 : Matrix (Fin 1) (Fin 1) ℝ)‖ := by
+    have h := Matrix.l2_opNorm_mulVec (1 : Matrix (Fin 1) (Fin 1) ℝ) (fun _ => (1 : ℝ))
+    have hv : ‖(WithLp.toLp 2 fun _ : Fin 1 => (1 : ℝ) : EuclideanSpace ℝ (Fin 1))‖ = 1 := by
+      rw [EuclideanSpace.norm_eq, Fin.sum_univ_one]
+      norm_num
+    rw [Matrix.one_mulVec, hv, mul_one] at h
+    exact h
+  unfold qftDualSamplingExpBound
+  dsimp only
+  rw [hinv]
+  have hs2 : (1 / √2 : ℝ) ^ 2 = 1 / 2 := by
+    rw [one_div_pow, Real.sq_sqrt zero_le_two]
+  have hlip : 1 < 2 * π * (1 / √2) ^ 2 *
+      (2 * R * (‖(1 : Matrix (Fin 1) (Fin 1) ℝ)‖ * (1 / 4)) +
+        (‖(1 : Matrix (Fin 1) (Fin 1) ℝ)‖ * (1 / 4)) ^ 2) := by
+    rw [hs2]
+    have hη : (1 / 4 : ℝ) ≤ ‖(1 : Matrix (Fin 1) (Fin 1) ℝ)‖ * (1 / 4) := by linarith
+    have hq : (9 / 16 : ℝ) ≤ 2 * R * (‖(1 : Matrix (Fin 1) (Fin 1) ℝ)‖ * (1 / 4)) +
+        (‖(1 : Matrix (Fin 1) (Fin 1) ℝ)‖ * (1 / 4)) ^ 2 := by nlinarith
+    nlinarith [Real.pi_gt_three]
+  have h1 : (0 : ℝ) ≤ (2 : ℝ) ^ 1 * Real.exp (-3 * π * (1 / √2) ^ 2 * R ^ 2 / 2) := by positivity
+  have h2 : (0 : ℝ) ≤ 2 * (2 : ℝ) ^ 1 * Real.exp (-3 * π * T ^ 2 * (1 / 4) ^ 2 / 2) := by
+    positivity
+  have h3 : (0 : ℝ) ≤ 2 * (2 : ℝ) ^ 1 * Real.exp (-3 * π * (Q : ℝ) ^ 2 /
+      (8 * T ^ 2 * (M : ℝ) ^ 2 * max 1 ‖matR (!![1] : Matrix (Fin 1) (Fin 1) ℤ)‖ ^ 2)) := by
+    positivity
+  have h4 : (0 : ℝ) ≤ 2 * (2 : ℝ) ^ 1 * Real.exp (-3 * π * T ^ 2 / 8) := by positivity
+  have h5 : (0 : ℝ) ≤ 2 * (2 : ℝ) ^ 1 * Real.exp (-3 * π * (M : ℝ) ^ 2 * (1 / √2) ^ 2 / 8) := by
+    positivity
+  have h6 : (0 : ℝ) ≤ 2 * (2 * √2) ^ 1 * Real.exp (-3 * π * (Q : ℝ) ^ 2 /
+      (64 * max (1 / √2) (T * ‖matR (!![1] : Matrix (Fin 1) (Fin 1) ℤ)‖) ^ 2 *
+        (M : ℝ) ^ 2)) := by
+    positivity
+  linarith
+
+end Examples
 
 end Cslib.Crypto
 
