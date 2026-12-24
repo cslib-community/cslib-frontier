@@ -312,17 +312,33 @@ end Size
 
 section Examples
 
-/-- A `4`-regular bipartite graph with `3`-fold expansion on sets of at most ten vertices exists
-(`Cslib.Bipartite.exists_isBiregular_isVertexExpander`), so the hypotheses hold with `δ = 1 / 2`,
-`s = 10` and `K = 3`, the clause width. -/
+/-- A `4`-regular bipartite graph with `3`-fold expansion on sets of at most `34` vertices exists
+(`Cslib.Bipartite.exists_isBiregular_isVertexExpander`), so the hypotheses hold with `δ = 1 / 2`
+and `s = 34`, hence `δ s = 17`. At this one graph the degree bound applies with `K = 3`, the
+clause width; the size bounds apply with `D = 6`, for `PC` and for `PCR`, and with `κ = 34 / n`,
+for the linear form. The first two lower bounds are above one monomial (the exponential of a
+positive number), and the linear form is `exp (289 / (160 n))`, also above one. The example does
+not provide a family of such graphs with linear expansion. -/
 example : ∃ (n : ℕ) (G : Fin n → Fin n → Bool) (u₀ v₀ : Fin n), G u₀ v₀ = false ∧
     IsBiregular (fun u v => G u v = true) 4 4 ∧
-    IsVertexExpander (fun u v => G u v = true) 10 (5 / 2 + 1 / 2) ∧
+    IsVertexExpander (fun u v => G u v = true) 34 (5 / 2 + 1 / 2) ∧
     ¬ RefutableInDegree ((subsetCardinality (addEdge G u₀ v₀)).toBoolPolys (ZMod 2) ++
-      boolAxioms {e : Fin n × Fin n // addEdge G u₀ v₀ e.1 e.2 = true} (ZMod 2)) 3 := by
+      boolAxioms {e : Fin n × Fin n // addEdge G u₀ v₀ e.1 e.2 = true} (ZMod 2)) 3 ∧
+    (∀ ls : List (MvPolynomial {e : Fin n × Fin n // addEdge G u₀ v₀ e.1 e.2 = true} (ZMod 2)),
+      IsProof ((subsetCardinality (addEdge G u₀ v₀)).toBoolPolys (ZMod 2) ++
+        boolAxioms {e : Fin n × Fin n // addEdge G u₀ v₀ e.1 e.2 = true} (ZMod 2)) ls →
+      1 ∈ ls → (1 : ℝ) < size ls) ∧
+    (∀ ls : List (MvPolynomial (Literal {e : Fin n × Fin n // addEdge G u₀ v₀ e.1 e.2 = true})
+        (ZMod 2)),
+      IsProof ((subsetCardinality (addEdge G u₀ v₀)).toPCRPolys (ZMod 2)) ls →
+      1 ∈ ls → (1 : ℝ) < size ls) ∧
+    (∀ ls : List (MvPolynomial (Literal {e : Fin n × Fin n // addEdge G u₀ v₀ e.1 e.2 = true})
+        (ZMod 2)),
+      IsProof ((subsetCardinality (addEdge G u₀ v₀)).toPCRPolys (ZMod 2)) ls →
+      1 ∈ ls → Real.exp (289 / (160 * n)) ≤ size ls) := by
   classical
-  obtain ⟨n, hn, G, hG, hexp⟩ := exists_isBiregular_isVertexExpander 4 10
-  have hexp' : IsVertexExpander (fun u v => G u v = true) 10 (5 / 2 + 1 / 2) := by
+  obtain ⟨n, hn, G, hG, hexp⟩ := exists_isBiregular_isVertexExpander 4 34
+  have hexp' : IsVertexExpander (fun u v => G u v = true) 34 (5 / 2 + 1 / 2) := by
     rw [show (5 : ℝ) / 2 + 1 / 2 = (4 : ℕ) - 1 by norm_num]
     exact hexp
   have hfour : ∀ u, #(neighbors (fun u v => G u v = true) {u}) = 4 := fun u => by
@@ -350,8 +366,24 @@ example : ∃ (n : ℕ) (G : Fin n → Fin n → Bool) (u₀ v₀ : Fin n), G u�
     have h := hfour ⟨0, hn⟩
     rw [this, card_univ, Fintype.card_fin] at h
     omega
-  exact ⟨n, G, ⟨0, hn⟩, v₀, hv₀, hG, hexp', not_refutableInDegree_subsetCardinality
-    (δ := 1 / 2) hG hv₀ hexp' (by norm_num)⟩
+  have hnr : (0 : ℝ) < n := by exact_mod_cast hn
+  have hκn : (34 / n : ℝ) * n = 34 := div_mul_cancel₀ _ hnr.ne'
+  have hexpκ : IsVertexExpander (fun u v => G u v = true) ⌊(34 / n : ℝ) * n⌋₊ (5 / 2 + 1 / 2) := by
+    rw [hκn]
+    simpa using hexp'
+  refine ⟨n, G, ⟨0, hn⟩, v₀, hv₀, hG, hexp', not_refutableInDegree_subsetCardinality
+    (δ := 1 / 2) hG hv₀ hexp' (by norm_num), fun ls h h1 => ?_, fun ls h h1 => ?_,
+    fun ls h h1 => ?_⟩
+  · refine lt_of_lt_of_le (Real.one_lt_exp_iff.2 (div_pos (by norm_num) (by positivity)))
+      (exp_le_size_of_isProof_subsetCardinality (δ := 1 / 2) (D := 6) hG hv₀ hexp'
+        (by norm_num) (by norm_num) h h1)
+  · refine lt_of_lt_of_le (Real.one_lt_exp_iff.2 (div_pos (by norm_num) (by positivity)))
+      (exp_le_size_of_isProof_subsetCardinality_pcr (δ := 1 / 2) (D := 6) hG hv₀ hexp'
+        (by norm_num) (by norm_num) h h1)
+  · have key := exp_le_size_of_isProof_subsetCardinality_linear (δ := 1 / 2) (κ := 34 / n) hG hv₀
+      hexpκ (by rw [hκn]; norm_num) (by rw [mul_assoc, hκn]; norm_num) h h1
+    rwa [show (1 / 2 * (34 / n : ℝ)) ^ 2 * n / 160 = 289 / (160 * n) by
+      field_simp; ring] at key
 
 end Examples
 

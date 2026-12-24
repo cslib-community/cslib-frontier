@@ -65,7 +65,8 @@ register_result "polynomial-calculus-subset-cardinality" where
     the source obtains by 'straightforward calculations', is not formalized. NON-VACUITY: for \
     every d and s there is a d-regular bipartite graph whose sets of at most s left vertices \
     expand by d - 1 (Cslib.Bipartite.exists_isBiregular_isVertexExpander, from permutations of \
-    a ball of the free group), so the hypotheses hold with δ = 1/2 and s = 10, and the module's \
-    example gets that no refutation of that formula over ZMod 2 has degree at most 3, its clause \
-    width. The expansion of these graphs is proved only for sets up to the stated s, and nothing \
-    is claimed about sets of linear size."
+    a ball of the free group), so the hypotheses hold with δ = 1/2 and s = 34, and the module's \
+    example applies the statements to one such graph: no refutation over ZMod 2 has degree at \
+    most 3, the clause width, and the PC, PCR and linear-form size bounds (with D = 6 and \
+    κ = 34/n) give lower bounds above one monomial. The expansion of these graphs is proved \
+    only for sets up to the stated s, and nothing is claimed about sets of linear size."
