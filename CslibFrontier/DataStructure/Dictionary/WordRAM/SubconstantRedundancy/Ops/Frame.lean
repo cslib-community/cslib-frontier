@@ -714,7 +714,7 @@ theorem sub3Matches_of_node_reads {U V n R p_min q_min p_max q_max w base : ℕ}
   refine sub3SubtreeMatches_of_slice (P := P) (leafSubBits := leafSubBitsOf P) (baseOff := bOff)
     hlen fun j h3j hjd v_rel hv_rel => ?_
   intro u_j nOff
-  obtain ⟨hs0, hm0⟩ := hsub0.2 bOff mem₀ rfl j h3j hjd v_rel hv_rel
+  obtain ⟨hs0, hm0⟩ := hsub0.2.2 bOff mem₀ rfl j h3j hjd v_rel hv_rel
   have hj_rel := sub3RelOff_add_node_le_total P (leafSubBitsOf P) h3j hjd hv_rel
   have hno_end : nOff + sub3NodeBits P (leafSubBitsOf P) j ≤ leafSub2BaseOffOf P := by
     dsimp only [nOff, bOff]

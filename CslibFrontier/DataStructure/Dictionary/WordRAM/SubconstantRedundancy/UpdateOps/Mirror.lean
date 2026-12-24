@@ -520,7 +520,7 @@ private theorem sub3Matches_updateInner {U V n R p_min q_min p_max q_max w base 
   refine sub3SubtreeMatches_of_slice (P := canonicalSchedule h) (leafSubBits := leafSubBitsOf P)
     (baseOff := bOff) hlen fun j h3j hjd v_rel hv_rel => ?_
   intro u_j nOff
-  obtain ⟨hs0, hm0⟩ := (hrep0.sub3Matches h3 u₃).2 bOff mem₀ rfl j h3j hjd v_rel hv_rel
+  obtain ⟨hs0, hm0⟩ := (hrep0.sub3Matches h3 u₃).2.2 bOff mem₀ rfl j h3j hjd v_rel hv_rel
   have hread {o wd} hlo hhi hs :=
     let g := sub3_node_in_and_disj P hlt u u₃ h3j hjd hv_rel (off := o) (wd := wd) hlo hhi hs
     And.intro g.bits_le (hsub_r o wd g.lo g.hi g.disj)
