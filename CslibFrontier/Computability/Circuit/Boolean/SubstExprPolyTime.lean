@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.StackRun
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 
@@ -97,17 +96,26 @@ theorem substToFlat_injective : Function.Injective substToFlat := by
   intro s
   induction s with
   | inp _ | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
-    intro t ht; cases t <;> simp_all [substToFlat]
-  | cond _ _ _ _ ih1 ih2 | bind _ _ ih1 ih2 =>
-    intro t ht
-    cases t <;> simp only [substToFlat, List.cons.injEq, reduceCtorEq, false_and] at ht
-    first
-    | (simp only [SubstTok.cond.injEq] at ht
-       obtain ⟨⟨rfl, rfl, hlen⟩, happ⟩ := ht
-       obtain ⟨h1, h2⟩ := List.append_inj happ hlen; rw [ih1 h1, ih2 h2])
-    | (simp only [SubstTok.bind.injEq] at ht
-       obtain ⟨hlen, happ⟩ := ht
-       obtain ⟨h1, h2⟩ := List.append_inj happ hlen; rw [ih1 h1, ih2 h2])
+    intro u hu
+    cases u <;> simp_all [substToFlat]
+  | cond R c lo hi ihLo ihHi =>
+    intro u hu
+    cases u with
+    | cond R' c' lo' hi' =>
+      simp only [substToFlat, List.cons.injEq, SubstTok.cond.injEq] at hu
+      obtain ⟨⟨rfl, rfl, hlen⟩, happ⟩ := hu
+      obtain ⟨hlo, hhi⟩ := List.append_inj happ hlen
+      rw [ihLo hlo, ihHi hhi]
+    | _ => simp [substToFlat] at hu
+  | bind s t ihS ihT =>
+    intro u hu
+    cases u with
+    | bind s' t' =>
+      simp only [substToFlat, List.cons.injEq, SubstTok.bind.injEq] at hu
+      obtain ⟨hlen, happ⟩ := hu
+      obtain ⟨hs, ht⟩ := List.append_inj happ hlen
+      rw [ihS hs, ihT ht]
+    | _ => simp [substToFlat] at hu
 
 /-- Encoding of `SubstExpr` by its preorder token list. -/
 @[expose] def eSubstExpr : SubstExpr ↪ List Bool :=
@@ -213,51 +221,45 @@ private theorem substTokBound_mem_le {toks : List SubstTok} {t : SubstTok} (ht :
 
 /-! ### The stack machine -/
 
-/-- Command of the evaluator: evaluate the subtree at token `pos` on input `j`, or feed the top
-value, if it is an index, to the subtree at token `pos`. -/
-inductive SEvalCmd where
-  | eval (pos j : ℕ)
-  | bindRight (pos : ℕ)
-  deriving DecidableEq, Inhabited
+/-- Command of the evaluator: `.inl (pos, j)` evaluates the subtree at token `pos` on input `j`,
+and `.inr pos` feeds the top value, if it is an index, to the subtree at token `pos`. -/
+private abbrev SEvalCmd := (ℕ × ℕ) ⊕ ℕ
 
 /-- Encoding of `SEvalCmd`: token positions in unary, inputs in binary. -/
-enc_inductive eSEvalCmd : SEvalCmd where
-  | eval : encUnary, encNat
-  | bindRight : encUnary
+private abbrev eSEvalCmd : SEvalCmd ↪ List Bool := encSum (encProd encUnary encNat) encUnary
 
-attribute [nolint defsWithUnderscore] eSEvalCmd_toSum eSEvalCmd_elim
-
-/-- The step of `eval pos j` once the token at `pos` is read. -/
+/-- The step of `.inl (pos, j)` once the token at `pos` is read. A leaf token pushes its value
+under `SubstExpr.eval`; a `cond` or `bind` token schedules its children. -/
 private def sEvalTok (pos j : ℕ) (cs : List SEvalCmd) (vs : List (ℕ ⊕ Bool)) :
     SubstTok → List SEvalCmd × List (ℕ ⊕ Bool)
-  | .inp f => (cs, .inl (f.eval j) :: vs)
-  | .const b => (cs, .inr b :: vs)
-  | .bit f c g => (cs, .inr ((f.eval j).testBit (c - g.eval j)) :: vs)
-  | .adv base sl f c g => (cs, .inr ((sl.getD (f.eval j - base) 0).testBit (c - g.eval j)) :: vs)
-  | .bitLsb f g => (cs, .inr ((f.eval j).testBit (g.eval j)) :: vs)
-  | .advLsb base sl f g => (cs, .inr ((sl.getD (f.eval j - base) 0).testBit (g.eval j)) :: vs)
+  | .inp f => (cs, (SubstExpr.inp f).eval j :: vs)
+  | .const b => (cs, (SubstExpr.const b).eval j :: vs)
+  | .bit f c g => (cs, (SubstExpr.bit f c g).eval j :: vs)
+  | .adv base sl f c g => (cs, (SubstExpr.adv base sl f c g).eval j :: vs)
+  | .bitLsb f g => (cs, (SubstExpr.bitLsb f g).eval j :: vs)
+  | .advLsb base sl f g => (cs, (SubstExpr.advLsb base sl f g).eval j :: vs)
   | .cond R c loSz =>
-    if j % R < c then (.eval (pos + 1) j :: cs, vs) else (.eval (pos + 1 + loSz) (j - c) :: cs, vs)
-  | .bind sSz => (.eval (pos + 1) j :: .bindRight (pos + 1 + sSz) :: cs, vs)
+    if j % R < c then (.inl (pos + 1, j) :: cs, vs) else (.inl (pos + 1 + loSz, j - c) :: cs, vs)
+  | .bind sSz => (.inl (pos + 1, j) :: .inr (pos + 1 + sSz) :: cs, vs)
 
 /-- One step of the evaluator on the token list `toks`. A missing token evaluates to `false`, and
-`bindRight` on a constant or an empty value stack only pops itself. -/
+`.inr pos` on a constant or an empty value stack only pops itself. -/
 private def sEvalStep (toks : List SubstTok) :
     List SEvalCmd × List (ℕ ⊕ Bool) → List SEvalCmd × List (ℕ ⊕ Bool)
   | ([], vs) => ([], vs)
-  | (.eval pos j :: cs, vs) => toks[pos]?.elim (cs, .inr false :: vs) (sEvalTok pos j cs vs)
-  | (.bindRight pos :: cs, .inl p :: vs) => (.eval pos p :: cs, vs)
-  | (.bindRight _ :: cs, vs) => (cs, vs)
+  | (.inl (pos, j) :: cs, vs) => toks[pos]?.elim (cs, .inr false :: vs) (sEvalTok pos j cs vs)
+  | (.inr pos :: cs, .inl p :: vs) => (.inl (pos, p) :: cs, vs)
+  | (.inr _ :: cs, vs) => (cs, vs)
 
-/-- The evaluator: `3 * toks.length` steps from `eval pos j`, then the top value (`.inr false` if
-the value stack is empty). -/
+/-- The evaluator: `3 * toks.length` steps from `.inl (pos, j)`, then the top value (`.inr false`
+if the value stack is empty). -/
 private def sEvalRun (toks : List SubstTok) (pos j : ℕ) : ℕ ⊕ Bool :=
-  (((sEvalStep toks)^[3 * toks.length] ([.eval pos j], [])).2).headD (.inr false)
+  (((sEvalStep toks)^[3 * toks.length] ([.inl (pos, j)], [])).2).headD (.inr false)
 
 /-- Positions are at most `P` and inputs have bit size at most `B`. -/
 private def sEvalCmdOk (P B : ℕ) : SEvalCmd → Prop
-  | .eval pos j => pos ≤ P ∧ j.size ≤ B
-  | .bindRight pos => pos ≤ P
+  | .inl (pos, j) => pos ≤ P ∧ j.size ≤ B
+  | .inr pos => pos ≤ P
 
 /-- Index values have bit size at most `B`. -/
 private def sEvalValOk (B : ℕ) : ℕ ⊕ Bool → Prop
@@ -274,39 +276,46 @@ private theorem sEvalStep_ok (toks : List SubstTok) {C V P B : ℕ}
   set L := (encList eSubstTok toks).length + 1
   set M := 3 * L * (L + 4)
   refine h.step (Nat.le_add_right ..) (fun c hc => ?_) (fun v hv => ?_) (fun _ => rfl) ?_
-  · cases c <;> simp only [sEvalCmdOk] at hc ⊢ <;> omega
-  · cases v <;> simp only [sEvalValOk] at hv ⊢; omega
+  · rcases c with ⟨pos, j⟩ | pos <;> simp only [sEvalCmdOk] at hc ⊢ <;> omega
+  · cases v <;> simp only [sEvalValOk] at hv ⊢
+    omega
   intro cmd rest vs hcmd hC hV hrest hvs hvs' pop push
-  cases cmd with simp only [sEvalCmdOk] at hcmd
-  | eval pos j =>
-    simp only [sEvalStep]
+  rcases cmd with ⟨pos, j⟩ | pos <;> simp only [sEvalCmdOk] at hcmd
+  · simp only [sEvalStep]
     cases htok : toks[pos]? with
     | none => exact push _ trivial
     | some tok =>
       have htb := substTokBound_mem_le (List.mem_of_getElem? htok)
-      cases tok with (simp only [substTokBound] at htb; simp only [Option.elim, sEvalTok])
+      simp only [Option.elim]
+      cases tok with simp only [substTokBound] at htb
       | inp f =>
         have := wireEval_size_le f j
         have hfL : (eWireExpr f).length ≤ L := by omega
         have : 3 * (eWireExpr f).length * ((eWireExpr f).length + 4) ≤ M :=
           Nat.mul_le_mul (Nat.mul_le_mul_left 3 hfL) (Nat.add_le_add_right hfL 4)
-        exact push _ (by simp only [sEvalValOk]; omega)
+        exact push _ (show (f.eval j).size ≤ B + M by omega)
       | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ => exact push _ trivial
       | cond R c loSz =>
         have := Nat.size_le_size (Nat.sub_le j c)
+        simp only [sEvalTok]
         split_ifs <;> exact StackBounds.pushCmds (cmds := [_]) hC (by simp) hV
-          (by simp only [List.forall_mem_singleton, sEvalCmdOk]; omega) hrest hvs'
+          (by
+            simp only [List.forall_mem_singleton, sEvalCmdOk]
+            omega) hrest hvs'
       | bind sSz =>
         exact StackBounds.pushCmds (cmds := [_, _]) hC (by simp) hV
-          (by simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
-            and_true, sEvalCmdOk]; omega) hrest hvs'
-  | bindRight pos =>
-    rcases vs with _ | ⟨p | _, vs⟩
+          (by
+            simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+              and_true, sEvalCmdOk]
+            omega) hrest hvs'
+  · rcases vs with _ | ⟨p | _, vs⟩
     · exact pop
     · simp only [List.length_cons] at hV
       simp only [List.forall_mem_cons, sEvalValOk] at hvs hvs'
       exact StackBounds.pushCmds (cmds := [_]) hC (by simp) (by omega)
-        (by simp only [List.forall_mem_singleton, sEvalCmdOk]; omega) hrest hvs'.2
+        (by
+          simp only [List.forall_mem_singleton, sEvalCmdOk]
+          omega) hrest hvs'.2
     · exact pop
 
 attribute [local fun_prop] binary_mod' binary_testBit_binary wireExpr_eval_polyTime
@@ -322,37 +331,41 @@ private theorem sEvalStep_polyTime :
     (value := fun q : List SubstTok × List SEvalCmd × List (ℕ ⊕ Bool) => q.2.1.head?)
     (fallback := fun q => ([], q.2.2)) (body := fun q c => sEvalStep q.1 (c :: q.2.1.tail, q.2.2))
     (by polytime) (by polytime) ?_).of_enc_eq fun ⟨_, cs, _⟩ => by cases cs <;> rfl
-  refine (eSEvalCmd_elim_polyTime (encP := encS)
-    (g0 := fun p => sEvalStep p.1.1 (.eval p.2.1 p.2.2 :: p.1.2.1.tail, p.1.2.2))
-    (g1 := fun p => sEvalStep p.1.1 (.bindRight p.2 :: p.1.2.1.tail, p.1.2.2)) ?_ ?_).of_enc_eq
-    fun ⟨_, c⟩ => by cases c <;> rfl
-  · -- `eval pos j`: read the token at `pos`, then dispatch on it
-    let encP := encProd encS (encProd encUnary encNat)
+  let encSC := encProd encS eSEvalCmd
+  refine (sumElimWithInput (eg := encSC) (ed := encOut) (value := fun p => p.2)
+    (left := fun p c => sEvalStep p.1.1 (.inl c :: p.1.2.1.tail, p.1.2.2))
+    (right := fun p pos => sEvalStep p.1.1 (.inr pos :: p.1.2.1.tail, p.1.2.2))
+    (by polytime) ?_ ?_).of_enc_eq fun ⟨_, c⟩ => by cases c <;> rfl
+  · -- `.inl (pos, j)`: read the token at `pos`, then dispatch on it
+    let encP := encProd encSC (encProd encUnary encNat)
     refine (optionElimWithInput (encA := encP) (encB := eSubstTok) (encC := encOut)
       (listGetElem?_binary_with (by polytime) (unary_to_binary.comp (by polytime))) (by polytime)
       ((eSubstTok_elim_polyTime (encP := encP) (encE := encOut)
-        (g0 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2 (.inp q.2))
-        (g1 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2 (.const q.2))
-        (g2 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2
+        (g0 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2 (.inp q.2))
+        (g1 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2 (.const q.2))
+        (g2 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2
           (.bit q.2.1 q.2.2.1 q.2.2.2))
-        (g3 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2
+        (g3 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2
           (.adv q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2.1 q.2.2.2.2.2))
-        (g4 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2 (.bitLsb q.2.1 q.2.2))
-        (g5 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2
+        (g4 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2
+          (.bitLsb q.2.1 q.2.2))
+        (g5 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2
           (.advLsb q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2))
-        (g6 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2
+        (g6 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2
           (.cond q.2.1 q.2.2.1 q.2.2.2))
-        (g7 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.2.1.tail q.1.1.2.2 (.bind q.2))
+        (g7 := fun q => sEvalTok q.1.2.1 q.1.2.2 q.1.1.1.2.1.tail q.1.1.1.2.2 (.bind q.2))
         ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_).of_enc_eq fun ⟨_, t⟩ => by cases t <;> rfl)).of_enc_eq
       fun _ => rfl
-    all_goals simp only [sEvalTok]; polytime
-  · -- `bindRight pos`: evaluate at `pos` on the top value if it is an index
-    exact (optionElimWithInput (encA := encProd encS encUnary) (encB := encSum encNat encBool)
-      (encC := encOut) (value := fun p => p.1.2.2.head?)
-      (fallback := fun p => (p.1.2.1.tail, []))
-      (body := fun p v => v.elim (fun n => (.eval p.2 n :: p.1.2.1.tail, p.1.2.2.tail))
-        fun _ => (p.1.2.1.tail, p.1.2.2))
-      (by polytime) (by polytime) (by polytime)).of_enc_eq fun ⟨⟨_, _, vs⟩, _⟩ => by
+    all_goals
+      simp only [sEvalTok, SubstExpr.eval]
+      polytime
+  · -- `.inr pos`: evaluate at `pos` on the top value if it is an index
+    exact (optionElimWithInput (encA := encProd encSC encUnary) (encB := encSum encNat encBool)
+      (encC := encOut) (value := fun p => p.1.1.2.2.head?)
+      (fallback := fun p => (p.1.1.2.1.tail, []))
+      (body := fun p v => v.elim (fun n => (.inl (p.2, n) :: p.1.1.2.1.tail, p.1.1.2.2.tail))
+        fun _ => (p.1.1.2.1.tail, p.1.1.2.2))
+      (by polytime) (by polytime) (by polytime)).of_enc_eq fun ⟨⟨⟨_, _, vs⟩, _⟩, _⟩ => by
       rcases vs with _ | ⟨_ | _, _⟩ <;> rfl
 
 private theorem sEvalRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
@@ -361,50 +374,72 @@ private theorem sEvalRun_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     (hp : ComputableInPolyTime pos encIn encUnary)
     (hj : ComputableInPolyTime j encIn encNat) :
     ComputableInPolyTime (fun x => sEvalRun (toks x) (pos x) (j x)) encIn (encSum encNat encBool) :=
-  (stackRun_polyTime eSubstTok eSEvalCmd (encSum encNat encBool) (.inr false) SEvalCmd.eval
-    sEvalStep sEvalCmdOk sEvalValOk 1 1 4 (fun L => 3 * L * (L + 4)) (by growth_poly)
-    (fun _ _ => ⟨le_rfl, le_rfl⟩)
+  (stackRun_polyTime eSubstTok eSEvalCmd (encSum encNat encBool) (.inr false)
+    (fun pos j => .inl (pos, j)) sEvalStep sEvalCmdOk sEvalValOk 1 1 4 (fun L => 3 * L * (L + 4))
+    (by growth_poly) (fun _ _ => ⟨le_rfl, le_rfl⟩)
     (fun {P B c} hc => by
-      cases c <;>
-        enc_len [sEvalCmdOk, eSEvalCmd_apply, eSEvalCmd_toSum, length_encNat_eq_size] at hc ⊢)
+      rcases c with ⟨pos, j⟩ | pos <;>
+        enc_len [sEvalCmdOk, length_encNat_eq_size] at hc ⊢)
     (fun {B v} hv => by cases v <;> enc_len [sEvalValOk, length_encNat_eq_size] at hv ⊢)
     sEvalStep_ok (by polytime) sEvalStep_polyTime).comp ((ht.prod hp).prod hj)
 
 /-! ### Correctness -/
 
-open Cslib.ForMathlib.List in
+/-- If `t :: (l₁ ++ l₂)` is a prefix of `toks.drop pos`, then `t` is the entry of `toks` at `pos`,
+`l₁` is a prefix of `toks.drop (pos + 1)` and `l₂` one of `toks.drop (pos + 1 + l₁.length)`. -/
+private theorem prefix_drop_cons_append {α : Type} {toks l₁ l₂ : List α} {t : α} {pos : ℕ}
+    (h : t :: (l₁ ++ l₂) <+: toks.drop pos) :
+    toks[pos]? = some t ∧ l₁ <+: toks.drop (pos + 1) ∧ l₂ <+: toks.drop (pos + 1 + l₁.length) := by
+  obtain ⟨rest, h⟩ := h
+  refine ⟨?_, ⟨l₂ ++ rest, ?_⟩, ⟨rest, ?_⟩⟩
+  · rw [← Nat.add_zero pos, ← List.getElem?_drop, ← h]
+    simp
+  · rw [← List.drop_drop, ← h]
+    simp
+  · rw [← List.drop_drop, ← List.drop_drop, ← h]
+    simp
+
 private theorem sEvalStep_run (toks : List SubstTok) (pos : ℕ) (s : SubstExpr)
-    (hsub : ∀ k < (substToFlat s).length, toks[pos + k]? = (substToFlat s)[k]?)
-    (j : ℕ) (cs : List SEvalCmd) (vs : List (ℕ ⊕ Bool)) :
+    (hsub : substToFlat s <+: toks.drop pos) (j : ℕ) (cs : List SEvalCmd)
+    (vs : List (ℕ ⊕ Bool)) :
     ∃ steps ≤ 3 * (substToFlat s).length,
-      (sEvalStep toks)^[steps] (.eval pos j :: cs, vs) = (cs, s.eval j :: vs) := by
-  induction s generalizing pos j cs vs with have h0 := getElem?_of_forall_getElem?_add_cons hsub
+      (sEvalStep toks)^[steps] (.inl (pos, j) :: cs, vs) = (cs, s.eval j :: vs) := by
+  induction s generalizing pos j cs vs with
   | inp _ | const _ | bit _ _ _ | adv _ _ _ _ _ | bitLsb _ _ | advLsb _ _ _ _ =>
-    exact ⟨1, by simp [substToFlat], by simp [sEvalStep, sEvalTok, h0, SubstExpr.eval]⟩
+    have h0 := (prefix_drop_cons_append (l₁ := []) (l₂ := []) hsub).1
+    refine ⟨1, by simp [substToFlat], ?_⟩
+    simp [sEvalStep, sEvalTok, h0]
   | cond R c lo hi ihLo ihHi =>
+    obtain ⟨h0, hlo, hhi⟩ := prefix_drop_cons_append hsub
     by_cases hc : j % R < c
-    · obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) (forall_getElem?_add_of_cons_append_left hsub) j cs vs
-      exact ⟨s1 + 1, by simp [substToFlat]; omega,
-        by simp [sEvalStep, sEvalTok, h0, hc, hr1, SubstExpr.eval]⟩
-    · obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (substToFlat lo).length)
-        (forall_getElem?_add_of_cons_append_right hsub) (j - c) cs vs
-      exact ⟨s2 + 1, by simp [substToFlat]; omega,
-        by simp [sEvalStep, sEvalTok, h0, hc, hr2, SubstExpr.eval]⟩
+    · obtain ⟨s1, hs1, hr1⟩ := ihLo (pos + 1) hlo j cs vs
+      refine ⟨s1 + 1, ?_, ?_⟩
+      · simp only [substToFlat, List.length_cons, List.length_append]
+        omega
+      · simp [sEvalStep, sEvalTok, h0, hc, hr1, SubstExpr.eval]
+    · obtain ⟨s2, hs2, hr2⟩ := ihHi (pos + 1 + (substToFlat lo).length) hhi (j - c) cs vs
+      refine ⟨s2 + 1, ?_, ?_⟩
+      · simp only [substToFlat, List.length_cons, List.length_append]
+        omega
+      · simp [sEvalStep, sEvalTok, h0, hc, hr2, SubstExpr.eval]
   | bind s t ihS ihT =>
-    obtain ⟨s1, hs1, hr1⟩ := ihS (pos + 1) (forall_getElem?_add_of_cons_append_left hsub) j
-      (.bindRight (pos + 1 + (substToFlat s).length) :: cs) vs
+    obtain ⟨h0, hs, ht⟩ := prefix_drop_cons_append hsub
+    obtain ⟨s1, hs1, hr1⟩ := ihS (pos + 1) hs j (.inr (pos + 1 + (substToFlat s).length) :: cs) vs
     cases hsv : s.eval j with
     | inl p =>
-      obtain ⟨s2, hs2, hr2⟩ := ihT (pos + 1 + (substToFlat s).length)
-        (forall_getElem?_add_of_cons_append_right hsub) p cs vs
-      refine ⟨s2 + (1 + (s1 + 1)), by simp [substToFlat]; omega, ?_⟩
-      simp [Function.iterate_add_apply, sEvalStep, sEvalTok, h0, hr1, hsv, hr2, SubstExpr.eval]
+      obtain ⟨s2, hs2, hr2⟩ := ihT (pos + 1 + (substToFlat s).length) ht p cs vs
+      refine ⟨s2 + (1 + (s1 + 1)), ?_, ?_⟩
+      · simp only [substToFlat, List.length_cons, List.length_append]
+        omega
+      · simp [Function.iterate_add_apply, sEvalStep, sEvalTok, h0, hr1, hsv, hr2, SubstExpr.eval]
     | inr b =>
-      refine ⟨1 + (s1 + 1), by simp [substToFlat]; omega, ?_⟩
-      simp [Function.iterate_add_apply, sEvalStep, sEvalTok, h0, hr1, hsv, SubstExpr.eval]
+      refine ⟨1 + (s1 + 1), ?_, ?_⟩
+      · simp only [substToFlat, List.length_cons, List.length_append]
+        omega
+      · simp [Function.iterate_add_apply, sEvalStep, sEvalTok, h0, hr1, hsv, SubstExpr.eval]
 
 private theorem sEvalRun_eq (s : SubstExpr) (j : ℕ) : sEvalRun (substToFlat s) 0 j = s.eval j :=
-  headD_iterate_of_run (sEvalStep _) (sEvalStep_run _ 0 s (fun _ _ => by simp) j [] []) le_rfl rfl
+  headD_iterate_of_run (sEvalStep _) (sEvalStep_run _ 0 s (by simp) j [] []) le_rfl rfl
 
 /-- `SubstExpr.eval` is polynomial-time under `eSubstExpr` and a binary input. -/
 theorem substExpr_eval_polyTime {γ : Type} {encIn : γ ↪ List Bool} {s : γ → SubstExpr}
