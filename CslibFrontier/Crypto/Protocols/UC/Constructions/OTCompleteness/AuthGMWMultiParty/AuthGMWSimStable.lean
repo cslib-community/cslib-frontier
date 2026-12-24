@@ -26,6 +26,7 @@ asserting per-step couplings or UC realization):
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.UC.AuthGMWSim.HMEdgeSound`: per-edge `HComMulState` soundness predicate.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSim.SubMono`: write-once subroutine extension relation.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSim.PivotStable`: hypothesis bundle for pivot-value stability.
 
@@ -814,7 +815,6 @@ theorem PivotStable.of_same_pivot (hI : Inv κ c C hH s sF) (hm : SubMono s s')
       inShift s' sF' w h = inShift s sF w h)
     (ω : Coins n κ c) :
     PivotStable κ c C (pivot C hH) s s' sF sF' ω ω :=
-  let h₀ := pivot C hH
   { sub := hm, wiresMono := hwm, inVal0Mono := hiv, inShiftEq := his
     wc0Mono := fun _ _ h => by rwa [hp0]
     started0Mono := fun _ h => by rwa [hp0]
@@ -1354,10 +1354,8 @@ theorem PivotStable.mkRealHMEdge_of_bank_mul
       exact HComState.ext hc (funext hbits0) hcd hop hod hab
     · have hro : r = 1 - r0 := by fin_cases r <;> fin_cases r0 <;> simp_all
       subst hro
-      by_cases hkC : edgeParty e (1 - r0) ∈ C
-      · simp only [hrr, hkC, ↓reduceIte]
-        exact HComState.ext hc (funext fun id => by simpa [hkC] using hbits1 id) hcd hop hod hab
-      · simp only [hrr, hkC, ↓reduceIte]
+      by_cases hkC : edgeParty e (1 - r0) ∈ C <;>
+        simp only [hrr, hkC, ↓reduceIte] <;>
         exact HComState.ext hc (funext fun id => by simpa [hkC] using hbits1 id) hcd hop hod hab
   · obtain ⟨hq, hoc, hd, ha⟩ := hmulMeta mId
     refine MulSlot.ext hq ?_ hoc hd ha
@@ -1444,8 +1442,8 @@ theorem PivotStable.mkRealHMEdge_setOpened (hS : PivotStable κ c C (pivot C hH)
     (fun r0 hpi h id => by
       simpa [h] using hS.map_peerPairBit_eq hI hpi id)
 
-/-- Helper: `mkRealHMEdge` after `setBankBit` on a fresh slot of `r` (for either `r = r0` or
-`r = 1 - r0`). -/
+/-- Helper: `mkRealHMEdge` after `setBankBit` on a fresh slot of `role` (for either `role = r0` or
+`role = 1 - r0`). -/
 theorem PivotStable.mkRealHMEdge_setBankBit (hS : PivotStable κ c C (pivot C hH) s s' sF sF' ω ω')
     (hI : Inv κ c C hH s sF) {e : Fin (pairCount n)} {role : Fin 2} {id : ℕ} {bSim bReal : Bool}
     (he : s'.hm e = (s.hm e).setBankBit role id bSim)
