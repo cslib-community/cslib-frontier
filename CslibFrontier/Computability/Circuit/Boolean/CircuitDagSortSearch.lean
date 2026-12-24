@@ -410,24 +410,15 @@ theorem buildSortTraceAux_one_predSearchHits (hD : D.ChildrenEarlier) (hK : K.Va
     (h : DagState.buildSortTraceAux r cmpT cmpF 1 st = (next, mergeT, mergeF, sortT, sortF))
     (hIn : next.InDag D) {i : ℕ} (hroot : i = sortT ∨ i = sortF) :
     0 < K.arity i ∧ ∀ lo hi, D.PredSearchHits K (r + r) i lo hi := by
-  have hIn' : (DagState.buildSortTraceAux r cmpT cmpF (0 + 1) st).1.InDag D := by
-    rw [show 0 + 1 = 1 from rfl, h]
-    exact hIn
-  refine DagState.buildSortTraceAux_succ_cases hIn' ?_
-  intro n mt stz s0 mT mF sT sF hr0 hIn0 s1 lT hr1 hIn1 s2 lF hr2 hIn2
-    s3 hmT hr3 hIn3 s4 hmF hr4 hIn4 s5 mT' hr5 hIn5 s6 mF' hr6 hIn6
-    s7 hs hr7 hIn7 s8 sT' hr8 hIn8 s9 sF' hr9 hIn9 hres
-  have hroots := h.symm.trans hres
-  simp only [Prod.mk.injEq] at hroots
-  obtain ⟨-, -, -, rfl, rfl⟩ := hroots
-  rcases hp : st.push (.wire r r idE) with ⟨s, id0⟩
-  simp only [DagState.buildSortTraceAux, hp, Prod.mk.injEq] at hr0
-  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hr0
-  obtain ⟨-, hid0x⟩ := hIn0.of_push hp
+  have hone := DagState.buildSortTraceAux_one_cases h hIn (P := fun cmp x =>
+      ∀ {cd}, D.nodes[cmp]? = some (.leaf (r + r) cd) → D.allGates.getD cmp false = true →
+        (∀ u < r + r, u ∈ argWires cd) →
+          0 < K.arity x ∧ ∀ lo hi, D.PredSearchHits K (r + r) x lo hi)
+    fun hid0x hL hLIn hH hHIn hM hMIn hHs hHsIn hS hSIn _ hcmp hAGc hread =>
+      sortRoot_one_predSearchHits hD hK hr hcmp hAGc hread hid0x hL hLIn hH hHIn hM hMIn hHs hHsIn
+        hS hSIn
   rcases hroot with rfl | rfl
-  · exact sortRoot_one_predSearchHits hD hK hr hcmpT hAGcT hreadT hid0x hr1 hIn1 hr3 hIn3 hr5 hIn5
-      hr7 hIn7 hr8 hIn8
-  · exact sortRoot_one_predSearchHits hD hK hr hcmpF hAGcF hreadF hid0x hr2 hIn2 hr4 hIn4 hr6 hIn6
-      hr7 hIn7 hr9 hIn9
+  · exact hone.1 hcmpT hAGcT hreadT
+  · exact hone.2 hcmpF hAGcF hreadF
 
 end Cslib.Circuits.Boolean.Dag

@@ -14,11 +14,12 @@ import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortSearch
 /-!
 # Leaves of a traced sorter in a circuit DAG
 
-`DagState.buildSortTraceAux` appends a traced bitonic sorter of depth `d` on `2 ^ d` pairs of
-`r`-wire records to a circuit DAG. From depth two on, each sort root is a chain over the paired
-sort roots of depth `d - 1`, so following the earlier parts of three compositions down to a
-parallel node (`Dag.sortTraceChildren`) splits it into its two half-sorters, and the comparators
-at the `2 ^ (d - 1)` leaves of this tree sit side by side in the flattened code.
+`DagState.buildSortTraceAux` appends a traced bitonic sorter of depth `d` on `2 ^ d` records of `r`
+wires to a circuit DAG. A sorter of depth one is a comparator on its two records. From depth two on,
+each sort root is a chain over the paired sort roots of depth `d - 1`, so following the earlier
+parts of three compositions down to a parallel node (`Dag.sortTraceChildren`) splits it into its two
+half-sorters, and the comparators at the `2 ^ (d - 1)` leaves of this tree sit side by side in the
+flattened code.
 
 `Dag.countSortLeaves` descends this tree to count the leaves that start before a cut, where
 subtrees are measured in gates or in argument slots. This file shows that at both sort roots of
@@ -93,7 +94,13 @@ theorem sortTraceChildren_path {D : Dag W S F} {node l r : ℕ}
 
 /-- The number of leaves of depth `d` under `node` that start before `cut`, in the tree given by
 `children`, where each subtree is measured by `weight`. A leaf starts before `cut` when `cut` is
-positive, and from depth two on the count descends into the subtree that contains `cut`. -/
+positive, and from depth two on the count descends into the subtree that contains `cut`.
+
+The recurrence is total, but its value is a leaf count only on a full tree: every node it visits at
+depth two or more has two children, every subtree has positive weight, and the weight of a node
+leaves room for both children. Otherwise it can credit missing leaves: at depth three, a root with
+two childless children of weight one gets count `2` at cut `2`. `Dag.buildSortTraceAux_sortLeafSpec`
+proves the count laws at the sort roots of `DagState.buildSortTraceAux`. -/
 @[expose] def countSortLeaves (children : ℕ → Option (ℕ × ℕ)) (weight : ℕ → ℕ) :
     ℕ → ℕ → ℕ → ℕ
   | 0, _, _ => 0
@@ -107,12 +114,13 @@ positive, and from depth two on the count descends into the subtree that contain
         2 ^ d + countSortLeaves children weight (d + 1) r (cut - weight l)
       else 2 ^ (d + 1)
 
-/-- The number of leaves of the sorter of depth `d` at `node` that start before gate `cut`. -/
+/-- The number of leaves of the sorter of depth `d` at `node` that start before gate `cut`, in the
+sense of `Dag.countSortLeaves`: a leaf count only on a full sorter tree. -/
 abbrev findLeafForGate (D : Dag W S F) (K : DagCache) (d node cut : ℕ) : ℕ :=
   countSortLeaves (sortTraceChildren D) K.size d node cut
 
 /-- The number of leaves of the sorter of depth `d` at `node` that start before argument slot
-`cut`. -/
+`cut`, in the sense of `Dag.countSortLeaves`: a leaf count only on a full sorter tree. -/
 abbrev findLeafForArg (D : Dag W S F) (K : DagCache) (d node cut : ℕ) : ℕ :=
   countSortLeaves (sortTraceChildren D) K.arity d node cut
 
@@ -355,32 +363,6 @@ private theorem sortRoot_one_code (hD : D.ChildrenEarlier) {r cmp id0 : ℕ}
   obtain ⟨hx, hAGx⟩ := buildChain_sort_one_code hD hS hSIn (buildHalves_id_code hD hid0x hHs hHsIn)
     hAGm
   exact ⟨hx.trans (hm'.trans hl), hAGx⟩
-
--- Both sort roots of depth one have the gates of their comparators, and are marked in
--- `Dag.allGates` when the comparators are.
-private theorem buildSortTraceAux_one_code (hD : D.ChildrenEarlier) {r cmpT cmpF : ℕ}
-    (hAGcT : D.allGates.getD cmpT false = true) (hAGcF : D.allGates.getD cmpF false = true)
-    {st next : DagState WireExpr S F} {mergeT mergeF sortT sortF : ℕ}
-    (h : DagState.buildSortTraceAux r cmpT cmpF 1 st = (next, mergeT, mergeF, sortT, sortF))
-    (hIn : next.InDag D) :
-    ((D.code sortT).1 = (D.code cmpT).1 ∧ D.allGates.getD sortT false = true) ∧
-      ((D.code sortF).1 = (D.code cmpF).1 ∧ D.allGates.getD sortF false = true) := by
-  have hIn' : (DagState.buildSortTraceAux r cmpT cmpF (0 + 1) st).1.InDag D := by
-    rw [show 0 + 1 = 1 from rfl, h]
-    exact hIn
-  refine DagState.buildSortTraceAux_succ_cases hIn' ?_
-  intro n mt stz s0 mT mF sT sF hr0 hIn0 s1 lT hr1 hIn1 s2 lF hr2 hIn2
-    s3 hmT hr3 hIn3 s4 hmF hr4 hIn4 s5 mT' hr5 hIn5 s6 mF' hr6 hIn6
-    s7 hs hr7 hIn7 s8 sT' hr8 hIn8 s9 sF' hr9 hIn9 hres
-  have hroots := h.symm.trans hres
-  simp only [Prod.mk.injEq] at hroots
-  obtain ⟨-, -, -, rfl, rfl⟩ := hroots
-  rcases hp : st.push (.wire r r idE) with ⟨s, id0⟩
-  simp only [DagState.buildSortTraceAux, hp, Prod.mk.injEq] at hr0
-  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hr0
-  obtain ⟨-, hid0x⟩ := hIn0.of_push hp
-  exact ⟨sortRoot_one_code hD hAGcT hid0x hr1 hIn1 hr3 hIn3 hr5 hIn5 hr7 hIn7 hr8 hIn8,
-    sortRoot_one_code hD hAGcF hid0x hr2 hIn2 hr4 hIn4 hr6 hIn6 hr7 hIn7 hr9 hIn9⟩
 
 omit [DagCodeFamilyGates F] in
 -- A node with the gates of a code that reads every input wire below `r + r` has the leaves of
@@ -684,8 +666,13 @@ theorem buildSortTraceAux_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutp
   clear hd
   induction d generalizing next mergeT mergeF sortT sortF with
   | zero =>
-    obtain ⟨⟨hT, hGT⟩, hF, hGF⟩ := buildSortTraceAux_one_code hD hAGcT hAGcF h hIn
-    exact ⟨⟨sortLeafSpec_one hK hr hT hreadT, hGT⟩, sortLeafSpec_one hK hr hF hreadF, hGF⟩
+    have hone := DagState.buildSortTraceAux_one_cases h hIn (P := fun cmp x =>
+        D.allGates.getD cmp false = true → (∀ u < r + r, u ∈ argWires (D.code cmp)) →
+          SortLeafSpec D K r (0 + 1) x ∧ D.allGates.getD x false = true)
+      fun hid0x hL hLIn hH hHIn hM hMIn hHs hHsIn hS hSIn hAGc hread =>
+        have hx := sortRoot_one_code hD hAGc hid0x hL hLIn hH hHIn hM hMIn hHs hHsIn hS hSIn
+        ⟨sortLeafSpec_one hK hr hx.1 hread, hx.2⟩
+    exact ⟨hone.1 hAGcT hreadT, hone.2 hAGcF hreadF⟩
   | succ d ih =>
     rcases hprev : DagState.buildSortTraceAux r cmpT cmpF (d + 1) st with
       ⟨prev, mergeT₀, mergeF₀, sortT₀, sortF₀⟩

@@ -44,6 +44,8 @@ it. The traced sorter builders of `CircuitDagSortBuilder` and their steps are pu
   pure.
 * `DagState.buildSortTraceAux_succ_cases`: a traced sorter of depth `d + 1` whose state sits in
   `D` splits into the sorter of depth `d` and its nine steps, each of whose states sits in `D`.
+* `DagState.buildSortTraceAux_one_cases`: the same split at depth one, down to the comparator
+  layer and the identity wiring at each sort root.
 
 ## Notation
 
@@ -262,6 +264,40 @@ theorem buildSortTraceAux_succ_cases {D : Dag WireExpr S F} {r cmpT cmpF d : ℕ
     _ _ Prod.mk.eta.symm hIn6 _ _ Prod.mk.eta.symm hIn7 _ _ Prod.mk.eta.symm hIn8
     _ _ Prod.mk.eta.symm hIn ?_
   dsimp only [buildSortTraceAux]
+
+/-- Split a traced sorter of depth one whose state sits in `D` at its two sort roots `x`: each is a
+sort chain over a pairing `hs` of the identity wiring `id0` and a merge chain `m` over the
+comparator layer `l` and a pairing `hm` of `id0`. To prove `P` at both comparators and roots, it
+suffices to prove it from these steps, each of whose states sits in `D`. -/
+theorem buildSortTraceAux_one_cases {D : Dag WireExpr S F} {r cmpT cmpF : ℕ}
+    {st next : DagState WireExpr S F} {mergeT mergeF sortT sortF : ℕ}
+    (h : buildSortTraceAux r cmpT cmpF 1 st = (next, mergeT, mergeF, sortT, sortF))
+    (hIn : next.InDag D) {P : ℕ → ℕ → Prop}
+    (step : ∀ {cmp id0 l hm m hs x : ℕ} {sa sb sc sd se sf sg sh si sj : DagState WireExpr S F},
+      D.nodes[id0]? = some (.wire r r WireExpr.idE) →
+      sa.buildLayer r 1 cmp = (sb, l) → sb.InDag D →
+      sc.buildHalves 0 0 1 r id0 id0 = (sd, hm) → sd.InDag D →
+      se.buildChain ((1 + 1) * r) 1 (0 + 0) (1 + 1) (1 + 1) r l hm = (sf, m) → sf.InDag D →
+      sg.buildHalves 0 0 1 r id0 id0 = (sh, hs) → sh.InDag D →
+      si.buildChain ((1 + 1) * r) (0 + 0) 1 (1 + 1) (1 + 1) r hs m = (sj, x) → sj.InDag D →
+      P cmp x) :
+    P cmpT sortT ∧ P cmpF sortF := by
+  have hIn' : (buildSortTraceAux r cmpT cmpF (0 + 1) st).1.InDag D := by
+    rw [show 0 + 1 = 1 from rfl, h]
+    exact hIn
+  refine buildSortTraceAux_succ_cases hIn' ?_
+  intro n mt stz s0 mT mF sT sF hr0 hIn0 s1 lT hr1 hIn1 s2 lF hr2 hIn2
+    s3 hmT hr3 hIn3 s4 hmF hr4 hIn4 s5 mT' hr5 hIn5 s6 mF' hr6 hIn6
+    s7 hs hr7 hIn7 s8 sT' hr8 hIn8 s9 sF' hr9 hIn9 hres
+  have hroots := h.symm.trans hres
+  simp only [Prod.mk.injEq] at hroots
+  obtain ⟨-, -, -, rfl, rfl⟩ := hroots
+  rcases hp : st.push (.wire r r WireExpr.idE) with ⟨s, id0⟩
+  simp only [buildSortTraceAux, hp, Prod.mk.injEq] at hr0
+  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hr0
+  obtain ⟨-, hid0x⟩ := hIn0.of_push hp
+  exact ⟨step hid0x hr1 hIn1 hr3 hIn3 hr5 hIn5 hr7 hIn7 hr8 hIn8,
+    step hid0x hr2 hIn2 hr4 hIn4 hr6 hIn6 hr7 hIn7 hr9 hIn9⟩
 
 end DagState
 
