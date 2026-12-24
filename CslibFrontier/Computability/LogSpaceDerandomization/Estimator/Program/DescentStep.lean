@@ -52,6 +52,7 @@ frame plus the budget of the row procedure that it calls (`PositionDescent.stepN
 * `PositionDescent.pk_injective`: the packing of the nodes is injective.
 * `PositionDescent.tRowCall`: a call of a row procedure keeps the local registers other than the
   value, with only the numbers it passes in its frame.
+* `PositionDescent.tCall`: a call as the last statement, charged with the registers of the frame.
 
 That the step procedure makes the step of the tour is proved in a separate file, case by case.
 -/
@@ -636,6 +637,18 @@ theorem tCallC {S : Spec} {s' : ℕ} (hW : 16 * (2 * s' + 1) ≤ W) (hs : s ≤ 
     exact ⟨fits_of_small hW hg' hr', g', v, hC.2.2.2 g' v hp, hr', rfl⟩
   · rintro x ⟨g', v, hp, hs', rfl⟩
     exact (k g' v hp).2.2 hs' _ rfl
+
+/-- A call as the last statement, charged with the registers bounded by `s`. -/
+theorem tCall {S : Spec} (hW : 16 * (2 * s + 1) ≤ W) {i p : ℕ} {args : List Expr}
+    {vals : List ℕ} (hargs : args.map (·.eval r) = vals) {m : ℕ} {R : List ℕ → ℕ → Prop}
+    (hC : S.Call P w W G p g vals m R) (hg : width g ≤ G) (hr : Small 16 s r)
+    (hn : 16 * (2 * s + 1) + 1 + m ≤ n) (hi : i < 16)
+    (k : ∀ g' v, R g' v → width g' ≤ G ∧ v < 2 ^ s ∧
+      (Small 16 s (write r i v) → Q (g', write r i v))) :
+    P.Triple w W G n (· = (g, r)) (.call i p args) Q := by
+  subst hargs
+  exact Triple.call_of_small hW hC.1 hC.2.1 hg hr (by have := hC.2.2.1; omega) hi
+    fun g' v hp => k g' v (hC.2.2.2 g' v hp)
 
 /-- The local registers of the step at a node packed as `pkv` with base `B`: the packing in `1`,
 its numbers in `2`, the numbers without the tag in `4`, and numbers below `2 ^ s` elsewhere. -/
