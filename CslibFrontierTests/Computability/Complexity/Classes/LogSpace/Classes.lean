@@ -173,10 +173,7 @@ example :
       simp [Qrej, NondeterministicQueryMachine.run, NondeterministicQueryMachine.replay] at hhalt
     | cons c cs =>
       have hrun : Qrej.run [] (c :: cs) = true := by
-        simp only [NondeterministicQueryMachine.run, NondeterministicQueryMachine.replay,
-          List.foldl_cons]
-        have hstep : Qrej.step [] false c = true := rfl
-        rw [hstep]
+        rw [NondeterministicQueryMachine.run, NondeterministicQueryMachine.replay_cons]
         exact NondeterministicQueryMachine.replay_of_halted Qrej [] (s := true) rfl cs
       rw [hrun] at hacc
       exact Bool.noConfusion hacc

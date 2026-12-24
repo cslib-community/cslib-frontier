@@ -121,9 +121,7 @@ theorem nqmProb_mono {σ : Type*} (Q : NondeterministicQueryMachine σ)
         rw [nqmProb_succ_of_not_halted Q input hh f, nqmProb_succ_of_not_halted Q input hh (f + 1)]
         exact div_le_div_of_nonneg_right
           (add_le_add (ih (Q.step input t false)) (ih (Q.step input t true))) (by decide)
-  induction h with
-  | refl => exact le_rfl
-  | step _ ih => exact ih.trans (hstep _ s)
+  exact monotone_nat_of_le_succ (f := fun fuel => nqmProb Q input s fuel) (fun f => hstep f s) h
 
 /-! ### Coin-string acceptance counts from arbitrary configurations -/
 
