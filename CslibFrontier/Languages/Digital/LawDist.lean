@@ -36,8 +36,8 @@ of lists of `2 ^ k` counts. For one polynomial with a dozen monomials the kernel
 and 67 seconds for `2 ^ 13`, `2 ^ 15` and `2 ^ 17` evaluations. So this is meant for views of few
 variables.
 
-* `Cslib.Digital.MPoly.countMask`: the count of one value.
-* `Cslib.Digital.MPoly.distCheck`: the check.
+* `Cslib.Digital.MPoly.countMask`, `Cslib.Digital.MPoly.countMask_eq`: the count of one value.
+* `Cslib.Digital.MPoly.distCheck`, `Cslib.Digital.MPoly.distCheck_sound`: the check.
 -/
 
 @[expose] public section
@@ -121,8 +121,9 @@ private theorem map_eval_congr {C : List MPoly} {ρ ρ' : ℕ → Bool}
     (h : ∀ v, (varMask C).testBit v = true → ρ v = ρ' v) : C.map (eval ρ) = C.map (eval ρ') :=
   List.map_congr_left fun _ hp => eval_congr fun _ hm _ hv => h _ (testBit_varMask hp hm hv)
 
-/-- **The recursion counts**: `countMask` is the number of values of the random bits. -/
-private theorem countMask_eq (C : List MPoly) (a : List Bool) : ∀ (n x : ℕ),
+/-- **The recursion counts**: `countMask` is the number of values of the random bits for which the
+view has the value `a`, the other variables being the bits of `x`. -/
+theorem countMask_eq (C : List MPoly) (a : List Bool) : ∀ (n x : ℕ),
     (∀ v < n, x.testBit v = false) →
       countMask (varMask C) C a n x = lawCount (pview (asg (n := n) Nat.testBit) C x) a
   | 0, x, _ => by
