@@ -29,9 +29,6 @@ transcript-binding reductions live in
 
 ## Main definitions
 
-* `Cslib.Crypto.KEM.decapsFailExperiment`, `Cslib.Crypto.KEM.DeltaCorrect`: honest decapsulation
-  failure experiment and `δ`-correctness predicate for typed KEMs (compatible with FIPS 203 ML-KEM
-  decryption-failure bounds).
 * `Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid.HybridClientHello`,
   `HybridServerHello`, `HybridServerFlight`, `HybridCVTranscript`, `HybridFinTranscript`,
   `HybridFullTranscript`, `HybridWireFormat`, `TLS13HybridScheme`: hybrid 1-RTT handshake records,
@@ -42,9 +39,6 @@ transcript-binding reductions live in
 
 ## Main results
 
-* `Cslib.Crypto.KEM.Correct.deltaCorrect_zero`, `Cslib.Crypto.KEM.DeltaCorrect.mono`,
-  `mlkemTransformKEM_deltaCorrect`, `deltaCorrect_of_explicitCoinPKE`: `δ`-correctness bridges from
-  exact completeness, `MLKEMTransform`, and `ExplicitCoinPKE.DeltaCorrect`.
 * `HybridWireFormat.encodeCVTranscript_injective`,
   `HybridWireFormat.encodeFinTranscript_injective`: injectivity of framed hybrid transcripts.
 * `TLS13HybridScheme.tls13Hybrid_honest_delta_agreement`,
@@ -65,141 +59,11 @@ transcript-binding reductions live in
 
 public section
 
-namespace Cslib.Crypto.KEM
-
-open Cslib.Probability
-open scoped NNReal
-
-variable {PK SK CT K : Type}
-
-/-- Honest decapsulation-failure experiment for a typed KEM: draws `(pk, sk) ← E.keyGen` and
-`(ct, ss) ← E.encaps pk`, returning `true` iff `E.decaps sk ct ≠ some ss`. -/
-@[expose] def decapsFailExperiment [DecidableEq K] (E : KEM PK SK CT K) : Experiment := do
-  let (pk, sk) ← E.keyGen
-  let (ct, ss) ← E.encaps pk
-  return decide (E.decaps sk ct ≠ some ss)
-
-/-- **`δ`-correctness for a typed KEM**: honest decapsulation fails with probability at most `δ`
-over `(pk, sk) ← E.keyGen` and `(ct, ss) ← E.encaps pk`. Accommodates lattice KEMs with nonzero
-decapsulation failure probability (such as FIPS 203 ML-KEM-768/1024) and specializes to exact
-`KEM.Correct` at `δ = 0`. -/
-@[expose] def DeltaCorrect [DecidableEq K] (E : KEM PK SK CT K) (δ : ℝ≥0) : Prop :=
-  Experiment.succProbability E.decapsFailExperiment ≤ δ
-
-/-- Monotonicity of `KEM.DeltaCorrect` in the failure bound `δ`. -/
-theorem DeltaCorrect.mono [DecidableEq K] {E : KEM PK SK CT K} {δ₁ δ₂ : ℝ≥0}
-    (h : E.DeltaCorrect δ₁) (hle : δ₁ ≤ δ₂) : E.DeltaCorrect δ₂ :=
-  h.trans hle
-
-/-- Exact zero-error KEM completeness (`KEM.Correct`) implies `0`-correctness (`DeltaCorrect 0`). -/
-theorem Correct.deltaCorrect_zero [DecidableEq K] {E : KEM PK SK CT K} (h : E.Correct) :
-    E.DeltaCorrect 0 := by
-  rw [DeltaCorrect, Experiment.succProbability, Game.succProbability_le_iff_apply_true_le,
-    ENNReal.coe_zero, nonpos_iff_eq_zero]
-  simp only [decapsFailExperiment, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply,
-    tsum_eq_zero_iff, mul_eq_zero]
-  intro keys
-  by_cases hkeys : ProbComp.eval E.keyGen keys = 0
-  · exact Or.inl hkeys
-  · refine Or.inr fun ck => ?_
-    by_cases hck : ProbComp.eval (E.encaps keys.1) ck = 0
-    · exact Or.inl hck
-    · exact Or.inr (by simp [h keys hkeys ck hck])
-
-end Cslib.Crypto.KEM
-
 namespace Cslib.Crypto.Protocols.Handshake.TLS13PQHybrid
 
 open Cslib Cslib.Crypto Cslib.Crypto.Protocols.Handshake
   Cslib.Crypto.Protocols.KEM.HybridCombiner Cslib.Probability
-open scoped NNReal ENNReal
-
-/-- **`δ`-correctness of `mlkemTransformKEM`**: whenever the underlying explicit-coin PKE fails to
-decrypt derived encryptions `Enc(pk, m; (G(m, H(pk))).2)` with probability at most `δ` over
-`(pk, sk) ← pke.keyGen` and `m ← sampleMsg`, `mlkemTransformKEM` satisfies `KEM.DeltaCorrect δ`. -/
-theorem mlkemTransformKEM_deltaCorrect
-    {PK SK M R CT Hk Z K : Type} [DecidableEq CT] [DecidableEq M] [DecidableEq K]
-    (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M)
-    (sampleSeed : ProbComp Z) (GMap : M × Hk → K × R) (HMap : PK → Hk) (JMap : Z × CT → K)
-    {δ : ℝ≥0}
-    (hpke : Experiment.succProbability (do
-        let (pk, sk) ← pke.keyGen
-        let m ← sampleMsg
-        return decide (pke.dec sk (pke.encDet pk m (GMap (m, HMap pk)).2) ≠ some m)) ≤ δ) :
-    (mlkemTransformKEM pke sampleMsg sampleSeed GMap HMap JMap).DeltaCorrect δ := by
-  refine le_trans ?_ hpke
-  simp only [Experiment.succProbability, KEM.decapsFailExperiment,
-    mlkemTransformKEM, Protocols.MLKEMTransform.keyGenWith, Protocols.MLKEMTransform.encapsWith,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-  refine Game.succProbability_bind_mono_on_support _ fun keys _ => ?_
-  rw [PMF.bind_comm]
-  refine Game.succProbability_bind_mono_on_support _ fun m _ => ?_
-  rw [← PMF.bind_const (ProbComp.eval sampleSeed)
-    (PMF.pure (decide (pke.dec keys.2 (pke.encDet keys.1 m (GMap (m, HMap keys.1)).2) ≠ some m)))]
-  refine Game.succProbability_bind_mono_on_support _ fun z _ => ?_
-  by_cases hdec : pke.dec keys.2 (pke.encDet keys.1 m (GMap (m, HMap keys.1)).2) = some m
-  · have hok := Protocols.MLKEMTransform.decapsWith_encT pke GMap JMap
-      { sk := keys.2, pk := keys.1, pkHash := HMap keys.1, seed := z } m hdec
-    simp [hok, hdec]
-  · simp only [hdec, ne_eq, not_false_eq_true, decide_true, Game.succProbability,
-      PMF.pure_apply_self, ENNReal.toNNReal_one]
-    exact Game.succProbability_le_one _
-
-/-- Bridge from `ExplicitCoinPKE.DeltaCorrect` (as proved in
-`CslibFrontier/Crypto/Protocols/KEM/MLKEM/Failure.lean`) to `KEM.DeltaCorrect`: any KEM that draws
-`(pk, sk) ← pke.keyGen`, encapsulates by sampling `m ← sampleMsg` and fresh coins
-`r ← pke.sampleCoins` to output `(pke.encDet pk m r, derive m)`, and decapsulates via
-`(pke.dec sk ct).map derive` is `δ.toNNReal`-correct whenever `pke` is `δ`-correct. -/
-theorem deltaCorrect_of_explicitCoinPKE
-    {PK SK M R CT K : Type} [Fintype M] [Nonempty M] [DecidableEq K]
-    (pke : ExplicitCoinPKE PK SK M R CT) (sampleMsg : ProbComp M) (derive : M → K) {δ : ℝ}
-    (hδ : pke.DeltaCorrect δ) :
-    let E : KEM PK SK CT K :=
-      { keyGen := pke.keyGen
-        encaps := fun pk => do
-          let m ← sampleMsg
-          let r ← pke.sampleCoins
-          return (pke.encDet pk m r, derive m)
-        decaps := fun sk ct => (pke.dec sk ct).map derive }
-    E.DeltaCorrect δ.toNNReal := by
-  intro E
-  rw [KEM.DeltaCorrect, Experiment.succProbability, Game.succProbability_le_iff_apply_true_le,
-    ← ENNReal.ofReal]
-  have hInner (pk : PK) (sk : SK) (m : M) :
-      ((ProbComp.eval pke.sampleCoins).bind fun r =>
-        PMF.pure (decide ((pke.dec sk (pke.encDet pk m r)).map derive ≠ some (derive m)))) true ≤
-        ENNReal.ofReal (pke.keyPairMaxFailProb pk sk) := by
-    have hsub : {r | (pke.dec sk (pke.encDet pk m r)).map derive ≠ some (derive m)} ⊆
-        {r | pke.dec sk (pke.encDet pk m r) ≠ some m} :=
-      fun r hr hEq => hr (by simp [hEq])
-    have hEq : ((ProbComp.eval pke.sampleCoins).bind fun r =>
-        PMF.pure (decide ((pke.dec sk (pke.encDet pk m r)).map derive ≠ some (derive m)))) true =
-        (ProbComp.eval pke.sampleCoins).toOuterMeasure
-          {r | (pke.dec sk (pke.encDet pk m r)).map derive ≠ some (derive m)} := by
-      rw [PMF.bind_apply, PMF.toOuterMeasure_apply]
-      refine tsum_congr fun r => ?_
-      simp only [Set.indicator_apply, Set.mem_ofPred_eq, PMF.pure_apply]
-      split_ifs <;> simp_all
-    rw [hEq]
-    refine (MeasureTheory.measure_mono hsub).trans ?_
-    have hne : (ProbComp.eval pke.sampleCoins).toOuterMeasure
-        {r | pke.dec sk (pke.encDet pk m r) ≠ some m} ≠ ⊤ :=
-      ne_top_of_le_ne_top ENNReal.one_ne_top <| by
-        rw [PMF.toOuterMeasure_apply]
-        exact (tsum_le_tsum fun r => Set.indicator_le_self' (fun _ _ => bot_le) _).trans_eq
-          (ProbComp.eval pke.sampleCoins).tsum_coe
-    rw [← ENNReal.ofReal_toReal hne]
-    exact ENNReal.ofReal_le_ofReal (pke.msgFailProb_le_keyPairMaxFailProb pk sk m)
-  have hEval : (ProbComp.eval E.decapsFailExperiment) true ≤
-      pke.keyGen.expect (fun keys => ENNReal.ofReal (pke.keyPairMaxFailProb keys.1 keys.2)) := by
-    simp only [KEM.decapsFailExperiment, E, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind,
-      PMF.pure_bind, ProbComp.expect, PMF.bind_apply]
-    refine tsum_le_tsum fun keys => mul_le_mul_right ?_ _
-    refine (tsum_le_tsum fun m => mul_le_mul_right (hInner keys.1 keys.2 m) _).trans_eq ?_
-    rw [ENNReal.tsum_mul_right, (ProbComp.eval sampleMsg).tsum_coe, one_mul]
-  refine hEval.trans ?_
-  rw [← ENNReal.ofReal_toReal pke.keyGen_expect_maxFailProb_ne_top]
-  exact ENNReal.ofReal_le_ofReal hδ
+open scoped NNReal
 
 /-! ### 1. Hybrid Handshake Messages, Wire Framing, and Scheme -/
 

@@ -802,38 +802,6 @@ private noncomputable def faultyExplicitPKE :
   encDet _ m r := (m, r)
   dec _ ct := some (if ct.2 then !ct.1 else ct.1)
 
-/-- Positive witness for `deltaCorrect_of_explicitCoinPKE`: bridges a concrete `1 / 2`-correct
-`ExplicitCoinPKE` (matching the `ExplicitCoinPKE.DeltaCorrect` interface of
-`CslibFrontier/Crypto/Protocols/KEM/MLKEM/Failure.lean`) to `KEM.DeltaCorrect (1 / 2)`. -/
-theorem deltaCorrect_of_explicitCoinPKE_witness :
-    let E : KEM Unit Unit (Bool × Bool) Bool :=
-      { keyGen := faultyExplicitPKE.keyGen
-        encaps := fun pk => do
-          let m ← $ᵗ Bool
-          let r ← faultyExplicitPKE.sampleCoins
-          return (faultyExplicitPKE.encDet pk m r, id m)
-        decaps := fun sk ct => (faultyExplicitPKE.dec sk ct).map id }
-    E.DeltaCorrect (1 / 2) := by
-  have hfail : ∀ m : Bool, faultyExplicitPKE.msgFailProb () () m = (1 / 2 : ℝ) := fun m => by
-    have hset : {r : Bool | faultyExplicitPKE.dec () (faultyExplicitPKE.encDet () m r) ≠ some m} =
-        {true} := by
-      ext r; cases r <;> cases m <;> simp [faultyExplicitPKE]
-    rw [Protocols.ExplicitCoinPKE.msgFailProb, hset]
-    simp only [faultyExplicitPKE, ProbComp.eval_uniform, PMF.toOuterMeasure_apply_singleton,
-      PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, ENNReal.toReal_inv,
-      ENNReal.toReal_ofNat, one_div]
-  have hmax : faultyExplicitPKE.keyPairMaxFailProb () () = (1 / 2 : ℝ) := by
-    simp only [Protocols.ExplicitCoinPKE.keyPairMaxFailProb, hfail, Finset.sup'_const]
-  have hδ : faultyExplicitPKE.DeltaCorrect (1 / 2 : ℝ) := by
-    rw [Protocols.ExplicitCoinPKE.DeltaCorrect,
-      show faultyExplicitPKE.keyGen = pure ((), ()) from rfl, ProbComp.expect_pure]
-    dsimp only
-    rw [hmax]
-    simp only [ENNReal.toReal_ofReal (by norm_num : (0 : ℝ) ≤ 1 / 2), le_refl]
-  have hcast : (1 / 2 : ℝ).toNNReal = (1 / 2 : ℝ≥0) := by
-    ext; simp
-  simpa only [hcast] using deltaCorrect_of_explicitCoinPKE faultyExplicitPKE ($ᵗ Bool) id hδ
-
 private theorem faultyHybridScheme_encodeCH_injective :
     Function.Injective (fun ch : HybridClientHello Bool (ZMod 7) Bool =>
       [if ch.clientRandom then (1 : Byte) else 0, if ch.pqPK then 1 else 0,
@@ -1019,8 +987,8 @@ theorem faultyMLKEMTransform_delta_agreement_witness :
       exact congrArg (PMF.bind _) (funext fun m => by cases m <;> rfl)
     rw [Experiment.succProbability, hEq, succProb_uniform_bool_id]
   have hδ : faultyMLKEMTransform.DeltaCorrect (1 / 2) :=
-    mlkemTransformKEM_deltaCorrect faultyExplicitPKE ($ᵗ Bool) (pure false)
-      (fun p => (p.1, p.1)) (fun _ => ()) (fun p => p.1) hpke
+    Protocols.KEM.HybridCombiner.mlkemTransformKEM_deltaCorrect faultyExplicitPKE ($ᵗ Bool)
+      (pure false) (fun p => (p.1, p.1)) (fun _ => ()) (fun p => p.1) hpke
   have hNotCorr : ¬ faultyMLKEMTransform.Correct := fun hCorr => by
     have hkg : ((), ⟨(), (), (), false⟩) ∈ (ProbComp.eval faultyMLKEMTransform.keyGen).support := by
       simp [faultyMLKEMTransform, Protocols.KEM.HybridCombiner.mlkemTransformKEM,

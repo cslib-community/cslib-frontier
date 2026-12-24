@@ -1076,30 +1076,16 @@ private theorem matched_of_mem_support_hybridPrefixPreEnc
   rcases henc.symm with rfl
   exact ⟨rfl, rfl, rfl, rfl, by simp [clientInit, smul_smul, mul_comm x y]⟩
 
-open Game in
-private theorem advantage_bind_le_bad_add {α : Type*} (μ : PMF α)
-    (f₀ f₁ g₀ g₁ : α → Game) (bad : α → Bool)
-    (hpt : ∀ a ∈ μ.support,
-      |(succProbability (f₀ a) : ℝ) - succProbability (f₁ a) -
-        ((succProbability (g₀ a) : ℝ) - succProbability (g₁ a))| ≤
-      succProbability (PMF.pure (bad a))) :
-    advantage (μ.bind f₀) (μ.bind f₁) ≤
-      succProbability (μ.bind fun a => PMF.pure (bad a)) + advantage (μ.bind g₀) (μ.bind g₁) := by
-  have hSide (u₀ u₁ v₀ v₁ : α → Game) (hu : ∀ a ∈ μ.support,
-      (succProbability (u₀ a) : ℝ) + succProbability (v₁ a) ≤
-        succProbability (u₁ a) + succProbability (v₀ a) + succProbability (PMF.pure (bad a))) :
-      (succProbability (μ.bind u₀) : ℝ) + succProbability (μ.bind v₁) ≤
-        succProbability (μ.bind u₁) + succProbability (μ.bind v₀) +
-          succProbability (μ.bind fun a => PMF.pure (bad a)) := by
-    simp only [← NNReal.coe_add, NNReal.coe_le_coe, ← ENNReal.coe_le_coe, ENNReal.coe_add,
-      coe_succProbability_ennreal, PMF.bind_apply, ← tsum_add] at hu ⊢
-    exact tsum_le_tsum fun a => if ha : μ a = 0 then by simp [ha] else by
-      simpa only [mul_add] using mul_le_mul' le_rfl (hu a ((PMF.mem_support_iff μ a).mpr ha))
-  have h1 := hSide f₀ f₁ g₀ g₁ fun a ha => by linarith [(abs_le.mp (hpt a ha)).2]
-  have h2 := hSide f₁ f₀ g₁ g₀ fun a ha => by linarith [(abs_le.mp (hpt a ha)).1]
-  rw [← NNReal.coe_le_coe, NNReal.coe_add, coe_advantage, coe_advantage, abs_le]
-  exact ⟨by linarith [neg_le_abs ((succProbability (μ.bind g₀) : ℝ) - succProbability (μ.bind g₁))],
-    by linarith [le_abs_self ((succProbability (μ.bind g₀) : ℝ) - succProbability (μ.bind g₁))]⟩
+omit [NeZero q] [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype K]
+  [Nonempty K] [DecidableEq K] [Fintype D] [DecidableEq PQCT] [DecidableEq Aux] [DecidableEq Sig]
+  [DecidableEq D] [Inhabited Sig] in
+private theorem bind_hybridPrefix_eq_bind_hybridPrefixPreEnc {α : Type}
+    (sampleExp : ProbComp (ZMod q)) (M : HybridMitm PQPK PQCT G R Aux Sig K PK St₁ St₂)
+    (f : HybridPrefixOut PQPK PQSK PQCT G q R Aux Sig K PK SK St₂ → PMF α) :
+    (ProbComp.eval (hybridPrefix S sampleExp M)).bind f =
+      (ProbComp.eval (hybridPrefixPreEnc S sampleExp M)).bind fun p => f p.1 := by
+  rw [← map_fst_hybridPrefixPreEnc S sampleExp M, PMF.bind_map]
+  rfl
 
 omit [NeZero q] [Fintype PQSS] [Nonempty PQSS] [DecidableEq PQSS] [Fintype G] [Fintype R]
   [Nonempty R] [Fintype D] [DecidableEq PQPK] [DecidableEq PQCT] [DecidableEq G] [DecidableEq R]
@@ -1221,10 +1207,8 @@ private theorem eval_tls13HybridFSExperiment_eq_bind
     ProbComp.eval (tls13HybridFSExperiment S A ideal) =
       (ProbComp.eval (hybridPrefixPreEnc S ($ᵗ ZMod q) A.toHybridMitm)).bind
         (fun p => hybridFSFinish S A ideal p.1) := by
-  trans (ProbComp.eval (hybridPrefix S ($ᵗ ZMod q) A.toHybridMitm)).bind (hybridFSFinish S A ideal)
-  · simp only [tls13HybridFSExperiment, hybridPrefix, hybridFSFinish, pmf_norm]
-  · rw [← map_fst_hybridPrefixPreEnc S ($ᵗ ZMod q) A.toHybridMitm, PMF.bind_map]
-    rfl
+  rw [← bind_hybridPrefix_eq_bind_hybridPrefixPreEnc]
+  simp only [tls13HybridFSExperiment, hybridPrefix, hybridFSFinish, pmf_norm]
 
 omit [Fintype PQSS] [Nonempty PQSS] [Fintype G] [DecidableEq Sig] in
 private theorem hybridFS_reduce_to_matched {δ_pq : ℝ≥0} (hPQ : S.pqKEM.DeltaCorrect δ_pq)
@@ -1259,10 +1243,10 @@ private theorem hybridFS_reduce_to_matched {δ_pq : ℝ≥0} (hPQ : S.pqKEM.Delt
     (fun _ => S.badCV_imp_sigForged_or_cvCollision)
   rw [Experiment.advantage, eval_tls13HybridFSExperiment_eq_bind S A false,
     eval_tls13HybridFSExperiment_eq_bind S A true]
-  refine (advantage_bind_le_bad_add (ProbComp.eval (hybridPrefixPreEnc S ($ᵗ ZMod q) _))
+  refine (Game.advantage_bind_le_bad_add (ProbComp.eval (hybridPrefixPreEnc S ($ᵗ ZMod q) _))
     (fun p => hybridFSFinish S A false p.1) (fun p => hybridFSFinish S A true p.1)
     (hybridMatchedGame S (hybridFSCont S A)) (hybridMatchedGame S (hybridFSIdealCont S A))
-    (fun p => p.1.badCV S || decide (S.pqKEM.decaps p.1.pqSK p.2.1 ≠ some p.2.2))
+    (fun p => PMF.pure (p.1.badCV S || decide (S.pqKEM.decaps p.1.pqSK p.2.1 ≠ some p.2.2)))
     (fun _ hp => hybridFS_pointwise_le S A hp)).trans ?_
   rw [matchedPrefixPreEnc_eq_ddhReal, matchedPrefixPreEnc_eq_ddhReal,
     add_assoc (_ + _ + 2 * δ + δ_pq), add_assoc (_ + _ + 2 * δ + δ_pq)]
@@ -1508,46 +1492,37 @@ private theorem hybridBind_pointSplit {δ_pq : ℝ≥0} (hPQ : S.pqKEM.DeltaCorr
     Experiment.succProbability
       (ddhRealExperiment q S.g (hybridToDDH S M (hybridBindCont S))) := by
   let μ := ProbComp.eval (hybridPrefixPreEnc S ($ᵗ ZMod q) M)
+  let win (o : HybridPrefixOut PQPK PQSK PQCT G q R Aux Sig K PK SK St₂) : Bool :=
+    match S.clientFinish o.pk o.pqSK o.x o.ch o.flightC with
+    | none => false | some (tC, _) => decide (tC ≠ o.tS)
   have hBindEq : ProbComp.eval (tls13HybridTranscriptBindingExperiment S M) =
-      μ.bind fun p => PMF.pure (match S.clientFinish p.1.pk p.1.pqSK p.1.x p.1.ch p.1.flightC with
-        | none => false | some (tC, _) => decide (tC ≠ p.1.tS)) := by
-    trans (ProbComp.eval (hybridPrefix S ($ᵗ ZMod q) M)).bind fun o =>
-      PMF.pure (match S.clientFinish o.pk o.pqSK o.x o.ch o.flightC with
-        | none => false | some (tC, _) => decide (tC ≠ o.tS))
-    · simp only [tls13HybridTranscriptBindingExperiment, hybridPrefix, pmf_norm]
-      peel_binds
-      cases S.clientFinish _ _ _ _ _ <;> rfl
-    · rw [← map_fst_hybridPrefixPreEnc S ($ᵗ ZMod q) M, PMF.bind_map]
-      rfl
+      μ.bind fun p => PMF.pure (win p.1) := by
+    refine Eq.trans ?_
+      (bind_hybridPrefix_eq_bind_hybridPrefixPreEnc S ($ᵗ ZMod q) M (PMF.pure ∘ win))
+    simp only [tls13HybridTranscriptBindingExperiment, hybridPrefix, win, Function.comp_def,
+      pmf_norm]
+    peel_binds
+    cases S.clientFinish _ _ _ _ _ <;> rfl
   have hCRHFEq : ProbComp.eval (hybridCollisionExperiment S (hybridToBindCRHF S sampleExp M)) =
       (ProbComp.eval (hybridPrefix S sampleExp M)).bind fun o => PMF.pure (o.bindCollision S) := by
-    simp only [hybridCollisionExperiment, hybridToBindCRHF, hybridPrefix, pmf_norm]
+    simp only [hybridCollisionExperiment, hybridToBindCRHF, hybridPrefix,
+      HybridPrefixOut.bindCollision, HybridPrefixOut.cvCollision, HybridPrefixOut.tCV_C,
+      HybridPrefixOut.tFin_C, TLS13HybridScheme.cvHash, TLS13HybridScheme.finHash, pmf_norm]
     peel_binds
-    dsimp only [HybridPrefixOut.bindCollision, HybridPrefixOut.cvCollision]
-    split_ifs with h₁ h₂ h₂
-    · rw [ProbComp.eval_pure, PMF.pure_bind]
-      exact congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl)
-    · exact absurd h₁ h₂
-    · exact absurd h₂ h₁
-    · rw [ProbComp.eval_pure, PMF.pure_bind]
-      exact congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl)
+    split_ifs with h <;>
+      simpa only [ProbComp.eval_pure, PMF.pure_bind, ne_eq, h, not_false_eq_true,
+        not_true_eq_false, ↓reduceIte] using congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl)
   have hBad := badPrefix_sig_or_pq_le S hPQ sampleExp hExp M (hybridToBindCRHF S sampleExp M)
     (fun o => o.sigForged S || o.bindCollision S) (fun o => o.bindCollision S) hCRHFEq
     (fun _ h => (Bool.or_eq_true _ _).mp h)
-  rw [Experiment.succProbability, hBindEq,
-    show Experiment.succProbability (ddhRealExperiment q S.g (hybridToDDH S M (hybridBindCont S))) =
-      Game.succProbability (μ.bind (hybridMatchedGame S (hybridBindCont S))) by
-        rw [Experiment.succProbability, matchedPrefixPreEnc_eq_ddhReal]]
+  change Game.succProbability _ ≤ _ + Game.succProbability _
+  rw [hBindEq, ← matchedPrefixPreEnc_eq_ddhReal]
   refine (Game.succProbability_bind_le_add_on_support μ fun p hp => ?_).trans
     (add_le_add hBad le_rfl)
-  cases h : (match S.clientFinish p.1.pk p.1.pqSK p.1.x p.1.ch p.1.flightC with
-      | none => false | some (tC, _) => decide (tC ≠ p.1.tS))
+  cases h : win p.1
   · simp [Game.succProbability]
-  · rcases hybridBind_pointwise_or S M hp h with hb | hm
-    · rw [hb]
-      simp [Game.succProbability]
-    · rw [hm]
-      simp [Game.succProbability]
+  · exact (hybridBind_pointwise_or S M hp h).elim
+      (fun hb => hb ▸ le_self_add) (fun hm => hm ▸ le_add_self)
 
 omit [Fintype PQSS] [Nonempty PQSS] [Fintype G] [Fintype D] in
 private theorem hybridBind_reduce_to_matched {δ_pq : ℝ≥0} (hPQ : S.pqKEM.DeltaCorrect δ_pq)
