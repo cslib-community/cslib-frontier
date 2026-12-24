@@ -1186,6 +1186,24 @@ class SingleDefVectorsTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("missing_security_file", err)
 
+    def test_base_fast_path_skips_untouched_non_lean_changes(self) -> None:
+        self.write(
+            "results/standards-fast.md",
+            "| Item | Canonical constant | Security theorem | Test vector |\n"
+            "|---|---|---|---|\n"
+            "| BrokenLegacy | `Cslib.Crypto.NoSuch.fn` | `NoSuchThm` "
+            "| [Missing.lean](../CslibFrontierTests/Crypto/Missing.lean) `vec` |\n",
+        )
+        self.git("add", ".")
+        self.git("commit", "-qm", "add legacy standards file")
+        base_sha = self.git("rev-parse", "HEAD").strip()
+
+        # Unrelated docs-only change hits the fast path without auditing untouched standards rows.
+        self.write("README_NOTES.md", "unrelated edit\n")
+        code, out, err = self.run_main("--base", base_sha)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("0 verified", out)
+
 
 if __name__ == "__main__":
     unittest.main()

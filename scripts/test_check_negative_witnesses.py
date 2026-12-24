@@ -601,6 +601,49 @@ class NegativeWitnessesTests(unittest.TestCase):
         self.assertIn("Cslib.Crypto.Demo.cpaGame₀", err)
         self.assertIn("Cslib.Crypto.Demo.indExperiment1", err)
 
+    def test_rejects_unclosed_prop_hypotheses_and_toy_degenerate_domains(self) -> None:
+        bad_witnesses = [
+            "theorem w_false_binder (h : False) : Game.succProbability (toyForgingGame 0) = 1 := False.elim h",
+            "theorem w_false_imp : False → Game.succProbability (toyForgingGame 0) = 1 := False.elim",
+            "theorem w_unproved_hyp (hAssump : UnprovedPred) : Game.succProbability (toyForgingGame 0) = 1 := rfl",
+            "theorem w_unproved_imp : UnprovedPred → Game.succProbability (toyForgingGame 0) = 1 := fun _ => rfl",
+            "theorem w_toy_unit : Game.succProbability (toyForgingGame Unit.unit) = 1 := rfl",
+            "theorem w_toy_fin0 (x : Fin 0) : Game.succProbability (toyForgingGame x) = 1 := Fin.elim0 x",
+            "theorem w_toy_fin1 (x : Fin 1) : Game.succProbability (toyForgingGame x) = 1 := rfl",
+            "theorem w_toy_const_family : Game.succProbability (toyForgingGame (fun _ => 0)) = 1 := rfl",
+        ]
+        for thm in bad_witnesses:
+            with self.subTest(thm=thm):
+                self.write(
+                    "CslibFrontier/Crypto/UnclosedToy/Security.lean",
+                    HEADER
+                    + "def toyForgingGame (adv : Nat) : Game := PMF.pure false\n"
+                    + thm + "\n"
+                    + "end Cslib.Crypto.Demo\n",
+                )
+                code, _, err = self.run_main("--base", self.base_sha)
+                self.assertEqual(code, 1, f"unclosed/toy witness falsely accepted: {thm}")
+                self.assertIn("toyForgingGame", err)
+
+        # Legitimate numeric bounds and `P → False` refutations still pass.
+        good_witnesses = [
+            "theorem w_pos_hyp (n : Nat) (hn : 0 < n) : Game.succProbability (toyForgingGame n) = 1 := rfl",
+            "theorem w_prime_hyp (p : Nat) (hp : Nat.Prime p) : Game.succProbability (toyForgingGame p) = 1 := rfl",
+            "theorem w_refutation : Game.Indistinguishable (fun _ => toyForgingGame 0) (fun _ => PMF.pure false) → False := id",
+        ]
+        for thm in good_witnesses:
+            with self.subTest(good=thm):
+                self.write(
+                    "CslibFrontier/Crypto/UnclosedToy/Security.lean",
+                    HEADER
+                    + "def toyForgingGame (adv : Nat) : Game := PMF.pure false\n"
+                    + thm + "\n"
+                    + "end Cslib.Crypto.Demo\n",
+                )
+                code, out, err = self.run_main("--base", self.base_sha)
+                self.assertEqual((code, err), (0, ""), f"valid witness rejected: {thm}")
+                self.assertIn("passed", out)
+
 
 if __name__ == "__main__":
     unittest.main()

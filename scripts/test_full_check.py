@@ -63,6 +63,8 @@ SOURCE_CHECK_NAMES = frozenset({
     "Hardness assumptions locator ratchet",
     "Reduction witness gap ratchet",
     "Foundations layering ratchet",
+    "Single-definition standards vectors ratchet",
+    "Crypto game spelling ratchet",
     "Documentation pins",
     "Documentation pins (bump/next)",
     "Dependency pins follow upstream cslib",
@@ -76,6 +78,7 @@ PR_NOTICE_NAMES = frozenset({
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
     "Quality pass notice (advisory)",
+    "Negative witness coverage (advisory)",
     "PR title",
 })
 # The only `run` lines of a mirrored step that the local run does not repeat: they compute CI's

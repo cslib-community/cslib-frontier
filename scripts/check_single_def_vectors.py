@@ -1614,9 +1614,17 @@ def audit_repository(
     if base_ref is not None:
         cmp_base = comparison_base(resolved_root, base_ref)
         touched = changed_paths(resolved_root, cmp_base)
+        if not touched:
+            return standards_files, []
         touched_lib_lean = tuple(
             sorted(p for p in touched if p.endswith(".lean") and p.startswith("CslibFrontier/"))
         )
+        touched_any_lean = any(
+            p.endswith(".lean") and p.startswith(("CslibFrontier/", "CslibFrontierTests/"))
+            for p in touched
+        )
+        if not touched_any_lean and not set(standards_files).intersection(touched):
+            return standards_files, []
 
     index = RepoIndex(resolved_root)
     base_decls_cache: dict[str, list[LeanDecl]] = {}
@@ -1680,6 +1688,46 @@ def audit_repository(
                     for e in parse_standards_text(resolved_root, md_rel, shown.stdout)
                 }
         for entry in entries:
+            if touched is not None:
+                row_touched = entry.standards_file in touched and _entry_sig(entry) not in base_sigs
+                if not row_touched:
+                    pre_lean: set[str] = set()
+                    if entry.spec_file:
+                        pre_lean.add(entry.spec_file)
+                    pre_lean.update(m for m, _ in entry.module_decls)
+                    pre_lean.update(entry.security_files)
+                    all_test_files_pre: set[str] = set(entry.test_files)
+                    if entry.test_file:
+                        all_test_files_pre.add(entry.test_file)
+                    pre_lean.update(all_test_files_pre)
+                    lean_touched_pre = bool(pre_lean.intersection(touched))
+                    if not lean_touched_pre and all_test_files_pre:
+                        for tf in all_test_files_pre:
+                            for mod in index.direct_imports(tf):
+                                if mod.startswith(("CslibFrontier.", "CslibFrontierTests.")):
+                                    pre_lean.add(_module_to_path(mod))
+                            for mod in index.reachable_modules(tf):
+                                if (
+                                    mod.startswith(("CslibFrontier.", "CslibFrontierTests."))
+                                    and mod not in _GENERIC_CRYPTO_DEPS
+                                    and not mod.startswith(_GENERIC_CRYPTO_PREFIXES)
+                                ):
+                                    pre_lean.add(_module_to_path(mod))
+                        lean_touched_pre = bool(pre_lean.intersection(touched))
+                    if not lean_touched_pre and touched_lib_lean:
+                        implicit_names_pre: list[str] = []
+                        if entry.spec_constant and not entry.spec_file:
+                            implicit_names_pre.append(entry.spec_constant)
+                        if entry.security_theorems and not entry.security_files:
+                            implicit_names_pre.extend(entry.security_theorems)
+                        if implicit_names_pre:
+                            name_tuple_pre = tuple(implicit_names_pre)
+                            lean_touched_pre = any(
+                                _touched_file_declares(rel, name_tuple_pre)
+                                for rel in touched_lib_lean
+                            )
+                    if not lean_touched_pre:
+                        continue
             result = audit_entry(index, entry)
             if touched is not None:
                 lean_related: set[str] = set()

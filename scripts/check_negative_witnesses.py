@@ -1178,11 +1178,124 @@ def _expand_let_idents(
     return frozenset(expanded)
 
 
+_TOY_DEGENERATE_WITNESS_RE = re.compile(
+    r"(?<![\w'.!?])(?:Fin\s+[01]|Empty|PEmpty|Unit\.unit|PUnit\.unit)(?![\w'!?])"
+    r"|fun\s+_(?:\s+_)?\s*=>\s*(?:0|\(\)|Unit\.unit|PUnit\.unit)(?![\w'!?])"
+)
+_HYP_BINDER_NAME_RE = re.compile(r"^(?:h|h[A-Z0-9_'].*)$")
+_SAFE_WITNESS_HYP_RE = re.compile(
+    r"^\s*(?:"
+    r"True"
+    r"|0\s*<\s*[^\n]+"
+    r"|[^\n]+\s*>\s*0"
+    r"|1\s*≤\s*[^\n]+"
+    r"|2\s*≤\s*[^\n]+"
+    r"|[^\n]+\s*≠\s*0"
+    r"|0\s*≠\s*[^\n]+"
+    r"|NeZero\s+[^\n]+"
+    r"|Nat\.Prime\s+[^\n]+"
+    r"|Even\s+[^\n]+"
+    r"|Odd\s+[^\n]+"
+    r"|Nonempty\s+[^\n]+"
+    r"|[A-Za-z0-9_'.]+\s*(?:<|≤|>|≥|≠)\s*[A-Za-z0-9_'.+\-*/^ ]+"
+    r")\s*$"
+)
+
+
+def _iter_explicit_paren_binders(binders_part: str) -> list[tuple[list[str], str]]:
+    """Yield `(var_names, type_text)` for explicit `(...)` binders without `:=` defaults."""
+    out: list[tuple[list[str], str]] = []
+    depth = 0
+    start = -1
+    for i, ch in enumerate(binders_part):
+        if ch in "([{⟨⦃":
+            if depth == 0 and ch == "(":
+                start = i
+            depth += 1
+        elif ch in ")]}⟩⦄":
+            depth = max(0, depth - 1)
+            if depth == 0 and ch == ")" and start >= 0:
+                inner = binders_part[start + 1:i].strip()
+                # Skip default value binders `(x := rhs)` / `(x : T := rhs)`.
+                sub_depth = 0
+                has_assign = False
+                for j in range(len(inner) - 1):
+                    c = inner[j]
+                    if c in "([{⟨⦃":
+                        sub_depth += 1
+                    elif c in ")]}⟩⦄":
+                        sub_depth = max(0, sub_depth - 1)
+                    elif sub_depth == 0 and c == ":" and inner[j + 1] == "=":
+                        has_assign = True
+                        break
+                if not has_assign:
+                    colon = _find_top_level_type_colon(inner)
+                    if colon >= 0:
+                        lhs = inner[:colon].strip()
+                        rhs = inner[colon + 1:].strip()
+                        names = [
+                            tok for tok in _IDENT_TOKEN_RE.findall(lhs)
+                            if tok != "_" and "." not in tok
+                        ]
+                        out.append((names, rhs))
+                start = -1
+    return out
+
+
+def _is_unsafe_prop_premise(premise: str) -> bool:
+    """Whether `premise` looks like an unproved/contradictory Prop hypothesis rather than a
+    concrete numeric/typeclass bound."""
+    s = _unwrap_outer_parens(premise)
+    if not s:
+        return False
+    if _FALSE_ONLY_RE.match(s):
+        return True
+    if _SAFE_WITNESS_HYP_RE.match(s):
+        return False
+    return True
+
+
+def _has_unclosed_prop_hypothesis(binders_part: str, prop: str) -> bool:
+    """Reject negative witnesses that rely on unproved or contradictory `Prop` hypotheses
+    (e.g., `(h : False)`, `(h : UnprovedAssump)`, or leading `False → ...`), while preserving
+    legitimate refutations `theorem not_sec (h : Secure) : False` and numeric bounds."""
+    prop_is_false = _FALSE_ONLY_RE.match(_unwrap_outer_parens(prop)) is not None
+    if not prop_is_false:
+        for names, btype in _iter_explicit_paren_binders(binders_part):
+            if _FALSE_ONLY_RE.match(_unwrap_outer_parens(btype)):
+                return True
+            if names and all(_HYP_BINDER_NAME_RE.match(n) for n in names):
+                if _is_unsafe_prop_premise(btype):
+                    return True
+    # Also inspect leading top-level `H → C` implications stripped before the conclusion.
+    cur = prop.strip()
+    for _ in range(16):
+        cur = _unwrap_outer_parens(cur)
+        imp = _strip_leading_implication(cur)
+        if imp is None:
+            break
+        arrow = _find_top_level_arrow(cur, stop_at_binder=True)
+        if arrow is None:
+            break
+        lhs = cur[:arrow[0]].strip()
+        if _is_unsafe_prop_premise(lhs):
+            return True
+        cur = imp
+    return False
+
+
+def _uses_toy_degenerate_domain(signature: str) -> bool:
+    """Reject negative witnesses instantiating degenerate empty/unit/single-point domains."""
+    return _TOY_DEGENERATE_WITNESS_RE.search(signature) is not None
+
+
 def analyze_conclusion(signature: str) -> tuple[bool, bool, frozenset[str], frozenset[str]]:
     """Return `(has_top_level_negation, has_top_level_attack_bound, witnessing_idents, bound_vars)`
     for a theorem/lemma/example signature."""
     binders_part, prop = _split_signature_header_and_prop(signature)
     if not prop:
+        return False, False, frozenset(), frozenset()
+    if _has_unclosed_prop_hypothesis(binders_part, prop) or _uses_toy_degenerate_domain(signature):
         return False, False, frozenset(), frozenset()
     base_bindings, base_unsafe_denom = _extract_default_binder_bindings(binders_part)
     base_bound = frozenset(_extract_binder_var_names(binders_part))
