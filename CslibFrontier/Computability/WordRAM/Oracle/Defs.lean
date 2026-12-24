@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.WordRAM.Randomized.Defs
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Languages.Probabilistic.Iteration.Add
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 
 /-!
@@ -661,16 +662,6 @@ private theorem reqCredit_finishOracleStep (p : OracleProgram B r Op) (w : ℕ) 
     · cases rep.length <;> rfl
     · rfl
 
-private theorem isCostBounded_sample_zero {α : Type} (cost : Query → ℕ) (m : ProbComp α) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-      (ProbOracleComp.sample (spec := spec) m) 0 := by
-  induction m using OracleComp.induction with
-  | pure a => exact OracleComp.IsCostBounded.pure a 0
-  | query_bind q cont ih =>
-    rw [ProbOracleComp.sample, OracleComp.substitute_bind, OracleComp.substitute_query,
-      PFunctor.FreeM.bind_eq_bind, OracleComp.query]
-    exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨le_rfl, fun a => ih a⟩
-
 private theorem isCostBounded_runOracleWith_aux {w : ℕ} {p : OracleProgram B r Op}
     {cost : Query → ℕ} {scale : ℕ}
     (hdo : ∀ op req, OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
@@ -717,8 +708,8 @@ private theorem isCostBounded_runOracleWith_aux {w : ℕ} {p : OracleProgram B r
       rcases hp : p[s.pc]? with _ | ⟨_⟩ | ⟨op, reqPtr, reqLen, repPtr, repLenDst⟩
       · simpa only [stepOracleWith, hp, pure_bind] using hfin .faulted rfl
       · simp only [stepOracleWith, hp, bind_assoc, pure_bind]
-        exact ((isCostBounded_sample_zero cost _).bind fun rcfg =>
-          hfin (OracleCfg.ofRandCfg rcfg) (by cases rcfg <;> rfl)).mono (by omega)
+        exact ProbOracleComp.isCostBounded_sample_bind fun rcfg =>
+          hfin (OracleCfg.ofRandCfg rcfg) (by cases rcfg <;> rfl)
       · by_cases hreq : SliceInBounds w (s.data.regs reqPtr) (s.data.regs reqLen)
         · simp only [stepOracleWith, hp, hreq, ↓reduceDIte]
           cases hlen : s.data.regs reqLen with
@@ -772,9 +763,8 @@ theorem isCostBounded_runOracleWords (w : ℕ) (p : OracleProgram B r Op) (T : �
   have hdo : ∀ (op : Op) (req : List ℕ),
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun q : Op × List ℕ => 1 + q.2.length)
         (queryWordSlice op req) (1 * (1 + req.length)) := fun op req => by
-    simp only [queryWordSlice, Nat.one_mul, ← bind_pure_comp]
-    exact (OracleComp.IsCostBounded.query (Sum.inr (op, req))).bind
-      fun _ => OracleComp.IsCostBounded.pure _ 0
+    rw [queryWordSlice, Nat.one_mul, OracleComp.isCostBounded_map_iff]
+    exact OracleComp.IsCostBounded.query (Sum.inr (op, req))
   simpa only [runOracleWords, Nat.one_mul] using isCostBounded_runOracleWith hdo T s
 
 /-- **Unconditional bit-query cost bound for `runOracle`:** across any `T`-tick run from
@@ -785,10 +775,10 @@ theorem isCostBounded_runOracle (w : ℕ) (p : OracleProgram B r Op) (T : ℕ) (
   have hdo : ∀ (op : Op) (req : List ℕ),
       OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun q : Op × List Bool => 1 + q.2.length)
         (queryWithCodec (.packed w) op req) (max 1 w * (1 + req.length)) := fun op req => by
-    simp only [queryWithCodec, ← bind_pure_comp]
-    refine ((OracleComp.IsCostBounded.query (Sum.inr (op, (FunctionOracleCodec.packed w).encodeReq
-      req))).bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
-    simp only [Sum.elim_inr, Nat.add_zero]
+    rw [queryWithCodec, OracleComp.isCostBounded_map_iff]
+    refine (OracleComp.IsCostBounded.query
+      (Sum.inr (op, (FunctionOracleCodec.packed w).encodeReq req))).mono ?_
+    simp only [Sum.elim_inr]
     cases req with
     | nil =>
       simp only [FunctionOracleCodec.packed_encodeReq_nil, List.length_nil]
