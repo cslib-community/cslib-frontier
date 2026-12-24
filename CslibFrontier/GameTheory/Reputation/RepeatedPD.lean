@@ -729,16 +729,16 @@ inductive ReputationStanding : Type
   deriving DecidableEq, Repr
 
 /-- **Pay-Your-Dues (`PYD`)** action rule [FriedmanResnickSami2007, §27.3, p. 682]:
-cooperate with `goodVeteran`s, defect against `badVeteran`s, and against a `newcomer` cooperate
-only if one is also a `newcomer` (veterans defect against newcomers). -/
+`newcomer`s cooperate with `goodVeteran`s and other `newcomer`s and defect against `badVeteran`s;
+`goodVeteran`s cooperate with `goodVeteran`s and defect against `newcomer`s and `badVeteran`s;
+`badVeteran`s defect against all partners (every partner defects against a `badVeteran`). -/
 @[expose] def pydAction (selfStanding partnerStanding : ReputationStanding) : PDAction :=
-  match partnerStanding with
-  | .goodVeteran => .cooperate
-  | .badVeteran => .defect
-  | .newcomer =>
-    match selfStanding with
-    | .newcomer => .cooperate
-    | .goodVeteran | .badVeteran => .defect
+  match selfStanding, partnerStanding with
+  | .badVeteran, _ => .defect
+  | _, .badVeteran => .defect
+  | .newcomer, .goodVeteran | .newcomer, .newcomer => .cooperate
+  | .goodVeteran, .goodVeteran => .cooperate
+  | .goodVeteran, .newcomer => .defect
 
 /-- Next-period standing under `PYD`, allowing optional free whitewashing (`whitewash = true`
 resets the pseudonym to `.newcomer`) [FriedmanResnickSami2007, §27.3, p. 682]. -/
@@ -769,13 +769,16 @@ theorem pyd_newcomer_welfare_bounds :
         pdWelfare .cooperate .cooperate := by
   norm_num [pydAction, pdWelfare, pdPayoff]
 
-/-- Continuation value against a community of `goodVeteran` partners when playing `PYD` (with
-`badVeteran` whitewashing to `newcomer` when `1 / 2 ≤ δ`, or `max 0 (2 * δ - 1)` in general)
+/-- Continuation value against a community of `goodVeteran` partners when playing `PYD` with
+end-of-round whitewashing as in `pydNextStanding`: a `goodVeteran` earns `1`, a `newcomer` earns
+`(1 - δ) * (-1) + δ * 1 = 2 * δ - 1`, and a `badVeteran` defects in the current round against a
+`goodVeteran`'s defection (stage payoff `0`) and then either whitewashes to `newcomer` when
+`1 / 2 ≤ δ` or remains `badVeteran` forever otherwise, giving `δ * max 0 (2 * δ - 1)`
 [FriedmanResnickSami2007, §27.3, p. 682; Exercise 27.4, p. 697]. -/
 @[expose] def pydContValue (δ : ℝ) : ReputationStanding → ℝ
   | .goodVeteran => 1
   | .newcomer => 2 * δ - 1
-  | .badVeteran => 0
+  | .badVeteran => δ * max 0 (2 * δ - 1)
 
 /-- **Pay-Your-Dues one-step Bellman threshold** ([FriedmanResnickSami2007, §27.3, p. 682 &
 Exercise 27.4, p. 697]; [FriedmanResnick2001]): for `0 ≤ δ < 1`, under the closed-form continuation
@@ -796,9 +799,12 @@ theorem pyd_incentive_iff {δ : ℝ} (hδ₀ : 0 ≤ δ) (hδ₁ : δ < 1) :
     simp only [pydAction, pydNextStanding, ↓reduceIte, Bool.false_eq_true, ne_eq, reduceCtorEq,
       not_false_eq_true, and_self, pydContValue, pdPayoff] at hdev
     nlinarith
-  · rcases hs with rfl | rfl <;>
+  · have hmax : max (0 : ℝ) (2 * δ - 1) = 2 * δ - 1 := max_eq_right (by linarith)
+    have hbad : δ * (δ * (2 * δ - 1)) ≤ δ * (2 * δ - 1) :=
+      mul_le_mul_of_nonneg_left (by nlinarith) hδ₀
+    rcases hs with rfl | rfl <;>
       cases partner <;> cases a <;> cases w <;>
-      simp only [pydAction, pydNextStanding, pydContValue, pdPayoff, ↓reduceIte,
+      simp only [pydAction, pydNextStanding, pydContValue, pdPayoff, hmax, ↓reduceIte,
         Bool.false_eq_true, ne_eq, reduceCtorEq, not_false_eq_true, and_self, and_false] <;>
       nlinarith
 
@@ -813,9 +819,12 @@ theorem pyd_strict_incentive_of_gt_half {δ : ℝ} (hδ₀ : 1 / 2 < δ) (hδ₁
         δ * pydContValue δ (pydNextStanding s partner .defect w) <
       (1 - δ) * pdPayoff .cooperate (pydAction partner s) +
         δ * pydContValue δ (pydNextStanding s partner .cooperate false) := by
+  have hmax : max (0 : ℝ) (2 * δ - 1) = 2 * δ - 1 := max_eq_right (by linarith)
+  have hbad : δ * (δ * (2 * δ - 1)) ≤ δ * (2 * δ - 1) :=
+    mul_le_mul_of_nonneg_left (by nlinarith) (by linarith)
   rcases hs with rfl | rfl <;> cases partner <;> cases w <;>
     simp only [pydAction, reduceCtorEq] at hc <;>
-    simp only [pydAction, pydNextStanding, pydContValue, pdPayoff, ↓reduceIte,
+    simp only [pydAction, pydNextStanding, pydContValue, pdPayoff, hmax, ↓reduceIte,
       Bool.false_eq_true, ne_eq, reduceCtorEq, not_false_eq_true, and_self, and_false] <;>
     nlinarith
 

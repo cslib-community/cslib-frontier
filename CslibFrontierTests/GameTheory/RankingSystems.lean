@@ -182,6 +182,24 @@ example :
     norm_num [entryFeeAct]
   · simp [pydDynamicMDP, StationaryMDP.expectedStagePayoff, stationaryPolicy, pydDynamicAct]
 
+/-- Boundary witnesses for `pydContValue` and `pydAction` on `.badVeteran`:
+at `δ = 3 / 4`, a `badVeteran` defects against a `goodVeteran` and whitewashes at end-of-round for
+continuation value `3 / 8` (matching `δ * pydNewValue δ 0 0`), making non-whitewashed defection by
+a `goodVeteran` yield `25 / 32 < 7 / 8 < 1`; at `δ = 1 / 4`, staying `.badVeteran` gives `0`. -/
+example :
+    pydAction .badVeteran .goodVeteran = .defect ∧
+    pydContValue (3 / 4) .badVeteran = 3 / 8 ∧
+    pydContValue (3 / 4) .badVeteran = (3 / 4 : ℝ) * pydNewValue (3 / 4) 0 0 ∧
+    pydContValue (1 / 4) .badVeteran = 0 ∧
+    (1 - (3 / 4 : ℝ)) * pdPayoff .defect (pydAction .goodVeteran .goodVeteran) +
+        (3 / 4) * pydContValue (3 / 4)
+          (pydNextStanding .goodVeteran .goodVeteran .defect false) = 25 / 32 := by
+  refine ⟨rfl, ?_, ?_, ?_, ?_⟩
+  · norm_num [pydContValue]
+  · norm_num [pydContValue, pydNewValue]
+  · norm_num [pydContValue]
+  · norm_num [pydAction, pydNextStanding, pydContValue, pdPayoff]
+
 example :
     excludePostInitialMDP.mdpContPayoff (2 / 3) (stationaryPolicy excludePostInitialAct) [] true =
       1 ∧
