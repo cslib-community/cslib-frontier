@@ -61,12 +61,8 @@ theorem updParty_of_ne (st : AuthGMWHybridState n) {i j : Fin n} (h : j ≠ i)
     (p' : AuthGMWPartyState n) : (st.updParty i p').party j = st.party j := by
   simp [AuthGMWHybridState.updParty, h]
 
-/-- `updParty` leaves `pub` unchanged. -/
-theorem updParty_pub (st : AuthGMWHybridState n) (i : Fin n) (p' : AuthGMWPartyState n) :
-    (st.updParty i p').pub = st.pub := rfl
-
 /-- Any projection preserved on `i` is preserved everywhere by `updParty`. -/
-theorem updParty_proj {α : Type} (st : AuthGMWHybridState n) (i : Fin n)
+theorem updParty_proj {α : Sort*} (st : AuthGMWHybridState n) (i : Fin n)
     (p' : AuthGMWPartyState n) (f : AuthGMWPartyState n → α)
     (hf : f p' = f (st.party i)) (j : Fin n) :
     f ((st.updParty i p').party j) = f (st.party j) := by
@@ -185,10 +181,6 @@ theorem realPeerPairBit_of_ne (κ c : ℕ) (h₀ : Fin n) (s : AuthGMWSimState n
     have hr : r ≠ 1 := fun he => hnp (by rw [he])
     simp [hr]
   | _ => rfl
-
-/-- `Bool` XOR cancellation `a ^^ b ^^ b = a`. -/
-theorem bool_xor_cancel_right (a b : Bool) : (a ^^ b ^^ b) = a := by
-  cases a <;> cases b <;> rfl
 
 /-- `authGMWSyncSlotReady` is monotone under monotone `started`, `shareCommitted`, `sacStarted`,
 and `wireCmd`. -/
@@ -499,34 +491,11 @@ theorem mhSetOpened_bank_of_ne (mh : MultiHComState n) {i k : Fin n} (hk : k ≠
     (ids : List ℕ) (v : Bool) : (mhSetOpened mh i ids v).bank k = mh.bank k :=
   Function.update_of_ne hk _ _
 
-/-- `setBankBit` preserves `opened`, `cap`, and `mulSlots` on all roles, and other roles' banks. -/
-theorem setBankBit_opened (hs : HComMulState) (role : Fin 2) (id : ℕ) (b : Bool) (r : Fin 2) :
-    ((hs.setBankBit role id b).hcomAnd.hcom.bank r).opened =
-      (hs.hcomAnd.hcom.bank r).opened := by
-  by_cases h : r = role <;> simp [HComMulState.setBankBit, h]
-
-/-- `setBankBit` preserves `HComMulState.cap`. -/
-theorem setBankBit_cap (hs : HComMulState) (role : Fin 2) (id : ℕ) (b : Bool) :
-    (hs.setBankBit role id b).cap = hs.cap := by
-  dsimp only [HComMulState.cap, HComMulState.setBankBit]
-  by_cases h : (0 : Fin 2) = role <;> simp [h]
-
-/-- `setBankBit` preserves `bank r`'s `cap`. -/
-theorem setBankBit_bank_cap (hs : HComMulState) (role : Fin 2) (id : ℕ) (b : Bool) (r : Fin 2) :
-    ((hs.setBankBit role id b).hcomAnd.hcom.bank r).cap = (hs.hcomAnd.hcom.bank r).cap := by
-  by_cases h : r = role <;> simp [HComMulState.setBankBit, h]
-
 /-- `hmSetOpened` preserves `bank r`'s `cap`. -/
 theorem hmSetOpened_bank_cap (hs : HComMulState) (role : Fin 2) (ids : List ℕ) (v : Bool)
     (r : Fin 2) :
     ((hmSetOpened hs role ids v).hcomAnd.hcom.bank r).cap = (hs.hcomAnd.hcom.bank r).cap := by
   by_cases h : r = role <;> simp [hmSetOpened, h]
-
-/-- `setBankBit` preserves `bits` on other roles `r ≠ role`. -/
-theorem setBankBit_bank_of_ne (hs : HComMulState) {role r : Fin 2} (hr : r ≠ role)
-    (id : ℕ) (b : Bool) :
-    (hs.setBankBit role id b).hcomAnd.hcom.bank r = hs.hcomAnd.hcom.bank r :=
-  Function.update_of_ne hr _ _
 
 /-- `hmSetOpened` preserves `bank r` on other roles `r ≠ role`. -/
 theorem hmSetOpened_bank_of_ne (hs : HComMulState) {role r : Fin 2} (hr : r ≠ role)
@@ -539,7 +508,7 @@ theorem hmCommit_opened (hs : HComMulState) (role : Fin 2) (id : ℕ) (b : Bool)
     ((hmStep role (.commit id b) hs).hcomAnd.hcom.bank r).opened =
       (hs.hcomAnd.hcom.bank r).opened := by
   by_cases hg : id < (hs.hcomAnd.hcom.bank role).cap ∧ (hs.hcomAnd.hcom.bank role).bits id = none
-  · rw [hmStep, HComMulState.stepInput_commit_eq hg.1 hg.2, setBankBit_opened]
+  · rw [hmStep, HComMulState.stepInput_commit_eq hg.1 hg.2, HComMulState.setBankBit_opened]
   · rw [hmCommit_eq_self b hg]
 
 /-- `hmStep role (.commit id b)` preserves `mulSlots`. -/
@@ -555,7 +524,7 @@ theorem hmCommit_bank_of_ne (hs : HComMulState) {role r : Fin 2} (hr : r ≠ rol
     (id : ℕ) (b : Bool) :
     (hmStep role (.commit id b) hs).hcomAnd.hcom.bank r = hs.hcomAnd.hcom.bank r := by
   by_cases h : id < (hs.hcomAnd.hcom.bank role).cap ∧ (hs.hcomAnd.hcom.bank role).bits id = none
-  · rw [hmStep, HComMulState.stepInput_commit_eq h.1 h.2, setBankBit_bank_of_ne _ hr]
+  · rw [hmStep, HComMulState.stepInput_commit_eq h.1 h.2, HComMulState.setBankBit_bank_of_ne _ hr]
   · rw [hmCommit_eq_self b h]
 
 /-- Structural frame properties of `applyPairPeers` committing `id` across all peers of `i`:
@@ -660,12 +629,13 @@ variable {n κ c : ℕ} {C : Finset (Fin n)} {hH : (Finset.univ \ C).Nonempty}
 /-- `IdealWF` frame lemma for `s'.st = s.st.updParty i p'` with unchanged `sF`. -/
 theorem IdealWF.of_updParty (h : IdealWF c C s sF) {i : Fin n} {p' : AuthGMWPartyState n}
     (hst : s'.st = s.st.updParty i p')
-    (hrd : p'.ready = (s.st.party i).ready)
-    (hab : p'.aborted = (s.st.party i).aborted)
-    (hop : p'.opened = (s.st.party i).opened)
-    (hws : ∀ w, p'.started w = true → p'.wireCmd w = sF.wireCmd w i ∧ (p'.wireCmd w).isSome = true)
-    (hwn : ∀ w, p'.started w = false → p'.wireCmd w = none)
-    (hos : ∀ w r, p'.openStarted (w, r) = true → sF.openVote w r i = true) :
+    (hrd : i ∉ C → p'.ready = (s.st.party i).ready)
+    (hab : i ∉ C → p'.aborted = (s.st.party i).aborted)
+    (hop : i ∉ C → p'.opened = (s.st.party i).opened)
+    (hws : i ∉ C → ∀ w, p'.started w = true →
+      p'.wireCmd w = sF.wireCmd w i ∧ (p'.wireCmd w).isSome = true)
+    (hwn : i ∉ C → ∀ w, p'.started w = false → p'.wireCmd w = none)
+    (hos : i ∉ C → ∀ w r, p'.openStarted (w, r) = true → sF.openVote w r i = true) :
     IdealWF c C s' sF where
   capF := h.capF
   cmdInBounds := h.cmdInBounds
@@ -674,86 +644,96 @@ theorem IdealWF.of_updParty (h : IdealWF c C s sF) {i : Fin n} {p' : AuthGMWPart
   openedWire := h.openedWire
   corruptCmdNone := h.corruptCmdNone
   readyEq j hj w := by
-    rw [hst, updParty_proj s.st i p' AuthGMWPartyState.ready hrd j]
-    exact h.readyEq j hj w
+    rcases eq_or_ne j i with rfl | hji
+    · rw [hst, updParty_self, hrd hj]
+      exact h.readyEq j hj w
+    · rw [hst, updParty_of_ne _ hji]
+      exact h.readyEq j hj w
   abortedEq j hj := by
-    rw [hst, updParty_proj s.st i p' AuthGMWPartyState.aborted hab j]
-    exact h.abortedEq j hj
+    rcases eq_or_ne j i with rfl | hji
+    · rw [hst, updParty_self, hab hj]
+      exact h.abortedEq j hj
+    · rw [hst, updParty_of_ne _ hji]
+      exact h.abortedEq j hj
   openedEq j hj w := by
-    rw [hst, updParty_proj s.st i p' AuthGMWPartyState.opened hop j]
-    exact h.openedEq j hj w
+    rcases eq_or_ne j i with rfl | hji
+    · rw [hst, updParty_self, hop hj]
+      exact h.openedEq j hj w
+    · rw [hst, updParty_of_ne _ hji]
+      exact h.openedEq j hj w
   wireCmdStarted j hj w hs := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at hs ⊢
-      exact hws w hs
+      exact hws hj w hs
     · rw [hst, updParty_of_ne _ hji] at hs ⊢
       exact h.wireCmdStarted j hj w hs
   wireCmdNotStarted j hj w hs := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at hs ⊢
-      exact hwn w hs
+      exact hwn hj w hs
     · rw [hst, updParty_of_ne _ hji] at hs ⊢
       exact h.wireCmdNotStarted j hj w hs
   openStartedVote j hj w r ho := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at ho
-      exact hos w r ho
+      exact hos hj w r ho
     · rw [hst, updParty_of_ne _ hji] at ho
       exact h.openStartedVote j hj w r ho
 
 /-- `IdealWF` shortcut when `updParty i p'` leaves all six `IdealWF`-tracked fields unchanged. -/
-theorem IdealWF.of_updParty_same (h : IdealWF c C s sF) {i : Fin n} (hi : i ∉ C)
+theorem IdealWF.of_updParty_same (h : IdealWF c C s sF) {i : Fin n}
     {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
     (hrd : p'.ready = (s.st.party i).ready) (hab : p'.aborted = (s.st.party i).aborted)
     (hop : p'.opened = (s.st.party i).opened) (hs : p'.started = (s.st.party i).started)
     (hwc : p'.wireCmd = (s.st.party i).wireCmd)
     (hos : p'.openStarted = (s.st.party i).openStarted) :
     IdealWF c C s' sF :=
-  h.of_updParty hst hrd hab hop
-    (fun w hw => hwc.symm ▸ h.wireCmdStarted i hi w (hs ▸ hw))
-    (fun w hw => hwc.symm ▸ h.wireCmdNotStarted i hi w (hs ▸ hw))
-    (fun w r ho => h.openStartedVote i hi w r (hos ▸ ho))
+  h.of_updParty hst (fun _ => hrd) (fun _ => hab) (fun _ => hop)
+    (fun hi w hw => hwc.symm ▸ h.wireCmdStarted i hi w (hs ▸ hw))
+    (fun hi w hw => hwc.symm ▸ h.wireCmdNotStarted i hi w (hs ▸ hw))
+    (fun hi w r ho => h.openStartedVote i hi w r (hos ▸ ho))
 
 /-- `HonestOcc` frame lemma for `s'.st = s.st.updParty i p'` under `SubMono s s'`. -/
 theorem HonestOcc.of_updParty {h₀ : Fin n} (ho : HonestOcc κ C h₀ s) (hm : SubMono s s')
     {i : Fin n} {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
     (hmhOther : ∀ j, j ≠ i → (s'.mh.bank j).bits = (s.mh.bank j).bits)
-    (hmhSelf : ∀ w sl, sl.inBounds κ →
+    (hmhSelf : i ∉ C → ∀ w sl, sl.inBounds κ →
       ((s'.mh.bank i).bits (mpGMWMultiSlot n κ w sl)).isSome = honMHOcc i p' w sl)
     (hpzOther : ∀ e r, edgeParty e r ≠ i →
       ((s'.hm e).hcomAnd.hcom.bank r).bits = ((s.hm e).hcomAnd.hcom.bank r).bits)
-    (hpzSelf : ∀ e r, edgeParty e r = i →
+    (hpzSelf : i ∉ C → ∀ e r, edgeParty e r = i →
       (((s'.hm e).hcomAnd.hcom.bank r).bits mpGMWPairZero).isSome = p'.zeroCommitted)
     (hocOther : ∀ e r, edgeParty e r ≠ i → ∀ mId,
       ((s'.hm e).mulSlots mId).outCommitted r = ((s.hm e).mulSlots mId).outCommitted r)
-    (hpSelf : ∀ e r, edgeParty e r = i → ∀ w sl, sl.inBounds κ →
+    (hpSelf : i ∉ C → ∀ e r, edgeParty e r = i → ∀ w sl, sl.inBounds κ →
       (((s'.hm e).hcomAnd.hcom.bank r).bits (mpGMWPairSlot κ w sl)).isSome =
         honPairOcc κ i (edgeParty e (1 - r)) p' (s'.hm e) r w sl)
     (hmrOther : ∀ e r, edgeParty e r ≠ i → ∀ mId,
       ((s'.hm e).mulSlots mId).req r = ((s.hm e).mulSlots mId).req r)
-    (hmrSelf : ∀ e r, edgeParty e r = i → ∀ w mid, mid.inBounds κ →
+    (hmrSelf : i ∉ C → ∀ e r, edgeParty e r = i → ∀ w mid, mid.inBounds κ →
       ((s'.hm e).mulSlots (mpGMWMulId κ w mid)).req r =
         honMulReq κ i (edgeParty e (1 - r)) r p' w mid)
-    (hinOwn : ∀ w, p'.shareCommitted w = true → p'.wireCmd w = some (.input i) →
+    (hinOwn : i ∉ C → ∀ w, p'.shareCommitted w = true → p'.wireCmd w = some (.input i) →
       ∀ j (hne : i ≠ j),
         ((s'.hm (findPair i j hne)).mulSlots (mpGMWMulId κ w .input)).delivered
           (pairRoleOf i j) = true)
-    (hinOth : ∀ w owner, p'.shareCommitted w = true → p'.wireCmd w = some (.input owner) →
+    (hinOth : i ∉ C → ∀ w owner, p'.shareCommitted w = true → p'.wireCmd w = some (.input owner) →
       ∀ hne : i ≠ owner,
         ((s'.hm (findPair i owner hne)).mulSlots (mpGMWMulId κ w .input)).delivered
           (pairRoleOf i owner) = true)
-    (handD : ∀ w w₁ w₂, p'.shareCommitted w = true → p'.wireCmd w = some (.gate (.and w₁ w₂)) →
+    (handD : i ∉ C → ∀ w w₁ w₂, p'.shareCommitted w = true →
+      p'.wireCmd w = some (.gate (.and w₁ w₂)) →
       ∀ j (hne : i ≠ j),
         ((s'.hm (findPair i j hne)).mulSlots (mpGMWMulId κ w .ab)).delivered
           (pairRoleOf i j) = true ∧
         ((s'.hm (findPair i j hne)).mulSlots (mpGMWMulId κ w .ba)).delivered
           (pairRoleOf i j) = true)
-    (hsacD : ∀ w t, p'.sacProdCommitted (w, t) = true → ∀ j (hne : i ≠ j),
+    (hsacD : i ∉ C → ∀ w t, p'.sacProdCommitted (w, t) = true → ∀ j (hne : i ≠ j),
       ((s'.hm (findPair i j hne)).mulSlots (mpGMWMulId κ w (.sacAY t))).delivered
         (pairRoleOf i j) = true ∧
       ((s'.hm (findPair i j hne)).mulSlots (mpGMWMulId κ w (.sacYA t))).delivered
         (pairRoleOf i j) = true)
-    (hosD : ∀ w r (hne : i ≠ r), p'.openSent (w, r) = true →
+    (hosD : i ∉ C → ∀ w r (hne : i ≠ r), p'.openSent (w, r) = true →
       ((s'.hm (findPair i r hne)).mulSlots (mpGMWMulId κ w (.pad (pairRoleOf r i)))).delivered
         (pairRoleOf i r) = true)
     (hlin : ∀ e r, edgeParty e r ∉ C → ∀ w rRole d,
@@ -761,59 +741,59 @@ theorem HonestOcc.of_updParty {h₀ : Fin n} (ho : HonestOcc κ C h₀ s) (hm : 
         rRole = 1 - r ∧ (s'.st.party (edgeParty e r)).openSent (w, edgeParty e (1 - r)) = true ∧
           (edgeParty e r = h₀ → edgeParty e (1 - r) ∉ C →
             d = s'.pivotOpenD (w, edgeParty e (1 - r))))
-    (hsmMono : ∀ sk, (s.st.party i).syncMaskCommitted sk = true →
+    (hsmMono : i ∉ C → ∀ sk, (s.st.party i).syncMaskCommitted sk = true →
       p'.syncMaskCommitted sk = true) :
     HonestOcc κ C h₀ s' where
   mhOcc j hj w sl hib := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self]
-      exact hmhSelf w sl hib
+      exact hmhSelf hj w sl hib
     · rw [hst, updParty_of_ne _ hji, hmhOther j hji]
       exact ho.mhOcc j hj w sl hib
   pairZeroOcc e r hr := by
     by_cases hri : edgeParty e r = i
     · rw [hst, hri, updParty_self]
-      exact hpzSelf e r hri
+      exact hpzSelf (hri ▸ hr) e r hri
     · rw [hst, updParty_of_ne _ hri, hpzOther e r hri]
       exact ho.pairZeroOcc e r hr
   pairOcc e r hr w sl hib := by
     by_cases hri : edgeParty e r = i
     · rw [hst, hri, updParty_self]
-      exact hpSelf e r hri w sl hib
+      exact hpSelf (hri ▸ hr) e r hri w sl hib
     · rw [hst, updParty_of_ne _ hri, hpzOther e r hri, ho.pairOcc e r hr w sl hib]
       cases sl <;> simp [honPairOcc, hocOther e r hri]
   mulReq e r hr w mid hib := by
     by_cases hri : edgeParty e r = i
     · rw [hst, hri, updParty_self]
-      exact hmrSelf e r hri w mid hib
+      exact hmrSelf (hri ▸ hr) e r hri w mid hib
     · rw [hst, updParty_of_ne _ hri, hmrOther e r hri]
       exact ho.mulReq e r hr w mid hib
   inOwnerDeliv j hj w hsc hwc k hne := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at hsc hwc
-      exact hinOwn w hsc hwc k hne
+      exact hinOwn hj w hsc hwc k hne
     · rw [hst, updParty_of_ne _ hji] at hsc hwc
       exact hm.hmDeliv _ _ _ (ho.inOwnerDeliv j hj w hsc hwc k hne)
   inOtherDeliv j hj w ow hsc hwc hne := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at hsc hwc
-      exact hinOth w ow hsc hwc hne
+      exact hinOth hj w ow hsc hwc hne
     · rw [hst, updParty_of_ne _ hji] at hsc hwc
       exact hm.hmDeliv _ _ _ (ho.inOtherDeliv j hj w ow hsc hwc hne)
   andDeliv j hj w w₁ w₂ hsc hwc k hne := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at hsc hwc
-      exact handD w w₁ w₂ hsc hwc k hne
+      exact handD hj w w₁ w₂ hsc hwc k hne
     · rw [hst, updParty_of_ne _ hji] at hsc hwc
       exact (ho.andDeliv j hj w w₁ w₂ hsc hwc k hne).imp (hm.hmDeliv _ _ _) (hm.hmDeliv _ _ _)
   sacProdDeliv j hj w t hsp k hne := by
     rcases eq_or_ne j i with rfl | hji
-    · exact hsacD w t (by rwa [hst, updParty_self] at hsp) k hne
+    · exact hsacD hj w t (by rwa [hst, updParty_self] at hsp) k hne
     · rw [hst, updParty_of_ne _ hji] at hsp
       exact (ho.sacProdDeliv j hj w t hsp k hne).imp (hm.hmDeliv _ _ _) (hm.hmDeliv _ _ _)
   openSentDeliv j hj w r hne hos := by
     rcases eq_or_ne j i with rfl | hji
-    · exact hosD w r hne (by rwa [hst, updParty_self] at hos)
+    · exact hosD hj w r hne (by rwa [hst, updParty_self] at hos)
     · rw [hst, updParty_of_ne _ hji] at hos
       exact hm.hmDeliv _ _ _ (ho.openSentDeliv j hj w r hne hos)
   linOpenInv := hlin
@@ -822,7 +802,7 @@ theorem HonestOcc.of_updParty {h₀ : Fin n} (ho : HonestOcc κ C h₀ s) (hm : 
     refine (ho.respHon sk z hs hr).imp id fun hsm => ?_
     by_cases hsi : sk.sender = i
     · rw [hsi, updParty_self]
-      exact hsmMono sk (hsi ▸ hsm)
+      exact hsmMono (hsi ▸ hs) sk (hsi ▸ hsm)
     · rwa [updParty_of_ne _ hsi]
 
 /-- `linOpenInv` preservation when `mpGMWPairLinOpen` entries, `openSent`, and `pivotOpenD` are
@@ -846,7 +826,7 @@ theorem HonestOcc.linOpenInv_of_same {h₀ : Fin n} (ho : HonestOcc κ C h₀ s)
 /-- `HonestOcc` shortcut when `updParty i p'` preserves `mh.bits`, `hm`, `pivotOpenD`, and all
 occupancy/delivery flags. -/
 theorem HonestOcc.of_updParty_same_occ {h₀ : Fin n} (ho : HonestOcc κ C h₀ s)
-    {i : Fin n} (hi : i ∉ C) {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
+    {i : Fin n} {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
     (hmh : ∀ k, (s'.mh.bank k).bits = (s.mh.bank k).bits) (hhm : s'.hm = s.hm)
     (hpO : s'.pivotOpenD = s.pivotOpenD)
     (hz : p'.zeroCommitted = (s.st.party i).zeroCommitted)
@@ -864,26 +844,38 @@ theorem HonestOcc.of_updParty_same_occ {h₀ : Fin n} (ho : HonestOcc κ C h₀ 
     ⟨fun k _ _ h => by rwa [hmh k], fun _ _ _ _ h => by rwa [hhm],
      fun _ _ _ _ h => by rwa [hhm], fun _ _ _ h => by rwa [hhm], fun _ _ _ h => by rwa [hhm]⟩
   ho.of_updParty hm hst (fun j _ => hmh j)
-    (fun w sl hib => by
+    (fun hi w sl hib => by
       rw [hmh i, ho.mhOcc i hi w sl hib]
       cases sl <;> simp [honMHOcc, hs, hwc, hsc, hss, hsp, hcc, hsm])
     (fun _ _ _ => by rw [hhm])
-    (fun e r hr => by rw [hhm, hz, ← hr]; exact ho.pairZeroOcc e r (hr.symm ▸ hi))
+    (fun hi e r hr => by
+      rw [hhm, hz, ← hr]
+      exact ho.pairZeroOcc e r (hr.symm ▸ hi))
     (fun _ _ _ _ => by rw [hhm])
-    (fun e r hr w sl hib => by
+    (fun hi e r hr w sl hib => by
       rw [hhm, ho.pairOcc e r (hr.symm ▸ hi) w sl hib, hr]
       cases sl <;> simp [honPairOcc, hs, hwc, hsc, hss, hsm])
     (fun _ _ _ _ => by rw [hhm])
-    (fun e r hr w mid hib => by
+    (fun hi e r hr w mid hib => by
       rw [hhm, ho.mulReq e r (hr.symm ▸ hi) w mid hib, hr]
       cases mid <;> simp [honMulReq, hs, hwc, hss, hos])
-    (fun w a b j hne => by rw [hhm]; exact ho.inOwnerDeliv i hi w (hsc ▸ a) (hwc ▸ b) j hne)
-    (fun w ow a b hne => by rw [hhm]; exact ho.inOtherDeliv i hi w ow (hsc ▸ a) (hwc ▸ b) hne)
-    (fun w w₁ w₂ a b j hne => by rw [hhm]; exact ho.andDeliv i hi w w₁ w₂ (hsc ▸ a) (hwc ▸ b) j hne)
-    (fun w t a j hne => by rw [hhm]; exact ho.sacProdDeliv i hi w t (hsp ▸ a) j hne)
-    (fun w r hne a => by rw [hhm]; exact ho.openSentDeliv i hi w r hne (hsn ▸ a))
+    (fun hi w a b j hne => by
+      rw [hhm]
+      exact ho.inOwnerDeliv i hi w (hsc ▸ a) (hwc ▸ b) j hne)
+    (fun hi w ow a b hne => by
+      rw [hhm]
+      exact ho.inOtherDeliv i hi w ow (hsc ▸ a) (hwc ▸ b) hne)
+    (fun hi w w₁ w₂ a b j hne => by
+      rw [hhm]
+      exact ho.andDeliv i hi w w₁ w₂ (hsc ▸ a) (hwc ▸ b) j hne)
+    (fun hi w t a j hne => by
+      rw [hhm]
+      exact ho.sacProdDeliv i hi w t (hsp ▸ a) j hne)
+    (fun hi w r hne a => by
+      rw [hhm]
+      exact ho.openSentDeliv i hi w r hne (hsn ▸ a))
     (ho.linOpenInv_of_same hst hsn hpO fun _ _ _ _ _ => by rw [hhm])
-    (fun _ h => hsm.symm ▸ h)
+    (fun _ _ h => hsm.symm ▸ h)
 
 /-- Helper: `SubMono` preserves `pairMulShare` on any delivered session. -/
 theorem SubMono.pairMulShare_eq_of_deliv (hm : SubMono s s') (hI : Inv κ c C hH s sF)
@@ -899,28 +891,29 @@ theorem NonPivotBits.of_updParty (hI : Inv κ c C hH s sF) (hm : SubMono s s')
     (hmhOther : ∀ j, j ≠ i → (s'.mh.bank j).bits = (s.mh.bank j).bits)
     (hhmOther : ∀ e r, edgeParty e r ≠ i →
       ((s'.hm e).hcomAnd.hcom.bank r).bits = ((s.hm e).hcomAnd.hcom.bank r).bits)
-    (hpzSelf : ∀ e r, edgeParty e r = i → p'.zeroCommitted = true →
+    (hpzSelf : i ∉ C → ∀ e r, edgeParty e r = i → p'.zeroCommitted = true →
       ((s'.hm e).hcomAnd.hcom.bank r).bits mpGMWPairZero = some false)
-    (hmhSelf : i ≠ pivot C hH → ∀ w sl, sl.inBounds κ →
+    (hmhSelf : i ∉ C → i ≠ pivot C hH → ∀ w sl, sl.inBounds κ →
       ((s'.mh.bank i).bits (mpGMWMultiSlot n κ w sl)).isSome = true →
         (s'.mh.bank i).bits (mpGMWMultiSlot n κ w sl) = some (honMHVal i p' w sl))
-    (hpvSelf : i ≠ pivot C hH → ∀ e r, edgeParty e r = i → ∀ w sl, sl.inBounds κ → ∀ b,
-      honPairDirectVal i (edgeParty e (1 - r)) p' w sl = some b →
+    (hpvSelf : i ∉ C → i ≠ pivot C hH → ∀ e r, edgeParty e r = i → ∀ w sl, sl.inBounds κ →
+      ∀ b, honPairDirectVal i (edgeParty e (1 - r)) p' w sl = some b →
       (((s'.hm e).hcomAnd.hcom.bank r).bits (mpGMWPairSlot κ w sl)).isSome = true →
         ((s'.hm e).hcomAnd.hcom.bank r).bits (mpGMWPairSlot κ w sl) = some b)
-    (hinOwn : i ≠ pivot C hH → ∀ w, p'.shareCommitted w = true → p'.wireCmd w = some (.input i) →
+    (hinOwn : i ∉ C → i ≠ pivot C hH → ∀ w, p'.shareCommitted w = true →
+      p'.wireCmd w = some (.input i) →
       p'.share w = xorPeers i fun j =>
         if h : i ≠ j then pairMulShare s'.hm i j h (mpGMWMulId κ w .input) else false)
-    (hloc : i ≠ pivot C hH → ∀ w w₁ w₂, p'.started w = true →
+    (hloc : i ∉ C → i ≠ pivot C hH → ∀ w w₁ w₂, p'.started w = true →
       p'.wireCmd w = some (.gate (.and w₁ w₂)) → p'.locAnd w = (p'.share w₁ && p'.share w₂))
-    (hand : i ≠ pivot C hH → ∀ w w₁ w₂, p'.shareCommitted w = true →
+    (hand : i ∉ C → i ≠ pivot C hH → ∀ w w₁ w₂, p'.shareCommitted w = true →
       p'.wireCmd w = some (.gate (.and w₁ w₂)) →
       p'.share w = ((p'.share w₁ && p'.share w₂) ^^ xorPeers i fun j =>
         if h : i ≠ j then
           pairMulShare s'.hm i j h (mpGMWMulId κ w .ab) ^^
             pairMulShare s'.hm i j h (mpGMWMulId κ w .ba)
         else false))
-    (hsac : i ≠ pivot C hH → ∀ w w₁ w₂ t, p'.sacProdCommitted (w, t) = true →
+    (hsac : i ∉ C → i ≠ pivot C hH → ∀ w w₁ w₂ t, p'.sacProdCommitted (w, t) = true →
       p'.wireCmd w = some (.gate (.and w₁ w₂)) →
       p'.sacProd (w, t) = ((p'.sacMask (w, t) && p'.share w₂) ^^ xorPeers i fun j =>
         if h : i ≠ j then
@@ -931,27 +924,27 @@ theorem NonPivotBits.of_updParty (hI : Inv κ c C hH s sF) (hm : SubMono s s')
   mhVal j hj hj0 w sl hib hs := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self]
-      exact hmhSelf hj0 w sl hib hs
+      exact hmhSelf hj hj0 w sl hib hs
     · rw [hst, updParty_of_ne _ hji, hmhOther j hji]
       exact hI.np.mhVal j hj hj0 w sl hib (by rwa [← hmhOther j hji])
   pairZeroVal e r hr hz := by
     by_cases hri : edgeParty e r = i
     · rw [hst, hri, updParty_self] at hz
-      exact hpzSelf e r hri hz
+      exact hpzSelf (hri ▸ hr) e r hri hz
     · rw [hst, updParty_of_ne _ hri] at hz
       rw [hhmOther e r hri]
       exact hI.np.pairZeroVal e r hr hz
   pairVal e r hr hr0 w sl hib b hdv hs := by
     by_cases hri : edgeParty e r = i
     · rw [hst, hri, updParty_self] at hdv
-      exact hpvSelf (hri ▸ hr0) e r hri w sl hib b hdv hs
+      exact hpvSelf (hri ▸ hr) (hri ▸ hr0) e r hri w sl hib b hdv hs
     · rw [hst, updParty_of_ne _ hri] at hdv
       rw [hhmOther e r hri]
       exact hI.np.pairVal e r hr hr0 w sl hib b hdv (by rwa [← hhmOther e r hri])
   inOwnerShare j hj hj0 w hsc hwc := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at hsc hwc ⊢
-      exact hinOwn hj0 w hsc hwc
+      exact hinOwn hj hj0 w hsc hwc
     · rw [hst, updParty_of_ne _ hji] at hsc hwc ⊢
       rw [hI.np.inOwnerShare j hj hj0 w hsc hwc]
       refine xorPeers_congr fun k hk => ?_
@@ -961,13 +954,13 @@ theorem NonPivotBits.of_updParty (hI : Inv κ c C hH s sF) (hm : SubMono s s')
   locAndEq j hj hj0 w w₁ w₂ hs hwc := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at hs hwc ⊢
-      exact hloc hj0 w w₁ w₂ hs hwc
+      exact hloc hj hj0 w w₁ w₂ hs hwc
     · rw [hst, updParty_of_ne _ hji] at hs hwc ⊢
       exact hI.np.locAndEq j hj hj0 w w₁ w₂ hs hwc
   andShare j hj hj0 w w₁ w₂ hsc hwc := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at hsc hwc ⊢
-      exact hand hj0 w w₁ w₂ hsc hwc
+      exact hand hj hj0 w w₁ w₂ hsc hwc
     · rw [hst, updParty_of_ne _ hji] at hsc hwc ⊢
       rw [hI.np.andShare j hj hj0 w w₁ w₂ hsc hwc]
       congr 1
@@ -978,7 +971,7 @@ theorem NonPivotBits.of_updParty (hI : Inv κ c C hH s sF) (hm : SubMono s s')
   sacProdEq j hj hj0 w w₁ w₂ t hsp hwc := by
     rcases eq_or_ne j i with rfl | hji
     · rw [hst, updParty_self] at hsp hwc ⊢
-      exact hsac hj0 w w₁ w₂ t hsp hwc
+      exact hsac hj hj0 w w₁ w₂ t hsp hwc
     · rw [hst, updParty_of_ne _ hji] at hsp hwc ⊢
       rw [hI.np.sacProdEq j hj hj0 w w₁ w₂ t hsp hwc]
       congr 1
@@ -990,54 +983,60 @@ theorem NonPivotBits.of_updParty (hI : Inv κ c C hH s sF) (hm : SubMono s s')
 /-- `NonPivotBits` shortcut when `mh.bits`, `hm.bits`, `hm.shares`, and all value/share fields are
 unchanged (for either pivot or non-pivot `i`). -/
 theorem NonPivotBits.of_updParty_same_vals (hI : Inv κ c C hH s sF) (hm : SubMono s s')
-    {i : Fin n} (hi : i ∉ C) {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
+    {i : Fin n} {p' : AuthGMWPartyState n} (hst : s'.st = s.st.updParty i p')
     (hmh : ∀ k, (s'.mh.bank k).bits = (s.mh.bank k).bits)
     (hhm : ∀ e r, ((s'.hm e).hcomAnd.hcom.bank r).bits = ((s.hm e).hcomAnd.hcom.bank r).bits)
     (hz : p'.zeroCommitted = (s.st.party i).zeroCommitted)
-    (hs : p'.started = (s.st.party i).started)
-    (hwc : p'.wireCmd = (s.st.party i).wireCmd)
-    (hsc : p'.shareCommitted = (s.st.party i).shareCommitted)
-    (hsp : p'.sacProdCommitted = (s.st.party i).sacProdCommitted)
-    (hsh : p'.share = (s.st.party i).share) (hla : p'.locAnd = (s.st.party i).locAnd)
-    (hcr : p'.crossShare = (s.st.party i).crossShare)
-    (hsmk : p'.sacMask = (s.st.party i).sacMask) (hspr : p'.sacProd = (s.st.party i).sacProd)
+    (hs : i ≠ pivot C hH → p'.started = (s.st.party i).started)
+    (hwc : i ≠ pivot C hH → p'.wireCmd = (s.st.party i).wireCmd)
+    (hsc : i ≠ pivot C hH → p'.shareCommitted = (s.st.party i).shareCommitted)
+    (hsp : i ≠ pivot C hH → p'.sacProdCommitted = (s.st.party i).sacProdCommitted)
+    (hsh : i ≠ pivot C hH → p'.share = (s.st.party i).share)
+    (hla : i ≠ pivot C hH → p'.locAnd = (s.st.party i).locAnd)
+    (hcr : i ≠ pivot C hH → p'.crossShare = (s.st.party i).crossShare)
+    (hsmk : i ≠ pivot C hH → p'.sacMask = (s.st.party i).sacMask)
+    (hspr : i ≠ pivot C hH → p'.sacProd = (s.st.party i).sacProd)
     (hscb : i ≠ pivot C hH → p'.sacCoinBit = (s.st.party i).sacCoinBit)
-    (hsmb : p'.syncMaskBit = (s.st.party i).syncMaskBit) :
+    (hsmb : i ≠ pivot C hH → p'.syncMaskBit = (s.st.party i).syncMaskBit) :
     NonPivotBits κ C (pivot C hH) s' :=
   NonPivotBits.of_updParty hI hm hst (fun j _ => hmh j) (fun e r _ => hhm e r)
-    (fun e r hr hzt => by
-      rw [hhm]; exact hI.np.pairZeroVal e r (hr.symm ▸ hi) (by rw [hr, ← hz]; exact hzt))
-    (fun hi0 w sl hib hso => by
+    (fun hi e r hr hzt => by
+      rw [hhm]
+      exact hI.np.pairZeroVal e r (hr.symm ▸ hi) (by rw [hr, ← hz]; exact hzt))
+    (fun hi hi0 w sl hib hso => by
       rw [hmh i, hI.np.mhVal i hi hi0 w sl hib (by rwa [← hmh i])]
-      cases sl <;> simp [honMHVal, hsh, hla, hcr, hsmk, hspr, hscb hi0, hsmb])
-    (fun hi0 e r hr w sl hib b hdv hso => by
+      cases sl <;> simp [honMHVal, hsh hi0, hla hi0, hcr hi0, hsmk hi0, hspr hi0, hscb hi0,
+        hsmb hi0])
+    (fun hi hi0 e r hr w sl hib b hdv hso => by
       rw [hhm e r]
       refine hI.np.pairVal e r (hr.symm ▸ hi) (hr.symm ▸ hi0) w sl hib b ?_ (by rwa [← hhm e r])
       rw [hr]
       cases sl with
       | share | locAnd | cross | sacMask _ | mask _ _ =>
-        simpa [honPairDirectVal, hsh, hla, hcr, hsmk, hsmb] using hdv
+        simpa [honPairDirectVal, hsh hi0, hla hi0, hcr hi0, hsmk hi0, hsmb hi0] using hdv
       | _ => cases hdv)
-    (fun hi0 w a b => by
-      rw [hsh, hI.np.inOwnerShare i hi hi0 w (hsc ▸ a) (hwc ▸ b)]
+    (fun hi hi0 w a b => by
+      rw [hsh hi0, hI.np.inOwnerShare i hi hi0 w (hsc hi0 ▸ a) (hwc hi0 ▸ b)]
       refine xorPeers_congr fun k hk => ?_
       simp only [dite_eq_left hk.symm]
       exact (hm.pairMulShare_eq_of_deliv hI hk.symm
-        (hI.occ.inOwnerDeliv i hi w (hsc ▸ a) (hwc ▸ b) k hk.symm)).symm)
-    (fun hi0 w w₁ w₂ a b => by
-      rw [hla, hsh]; exact hI.np.locAndEq i hi hi0 w w₁ w₂ (hs ▸ a) (hwc ▸ b))
-    (fun hi0 w w₁ w₂ a b => by
-      rw [hsh, hI.np.andShare i hi hi0 w w₁ w₂ (hsc ▸ a) (hwc ▸ b)]
+        (hI.occ.inOwnerDeliv i hi w (hsc hi0 ▸ a) (hwc hi0 ▸ b) k hk.symm)).symm)
+    (fun hi hi0 w w₁ w₂ a b => by
+      rw [hla hi0, hsh hi0]
+      exact hI.np.locAndEq i hi hi0 w w₁ w₂ (hs hi0 ▸ a) (hwc hi0 ▸ b))
+    (fun hi hi0 w w₁ w₂ a b => by
+      rw [hsh hi0, hI.np.andShare i hi hi0 w w₁ w₂ (hsc hi0 ▸ a) (hwc hi0 ▸ b)]
       congr 1
       refine xorPeers_congr fun k hk => ?_
-      obtain ⟨d1, d2⟩ := hI.occ.andDeliv i hi w w₁ w₂ (hsc ▸ a) (hwc ▸ b) k hk.symm
+      obtain ⟨d1, d2⟩ := hI.occ.andDeliv i hi w w₁ w₂ (hsc hi0 ▸ a) (hwc hi0 ▸ b) k hk.symm
       simp only [dite_eq_left hk.symm, hm.pairMulShare_eq_of_deliv hI hk.symm d1,
         hm.pairMulShare_eq_of_deliv hI hk.symm d2])
-    (fun hi0 w w₁ w₂ t a b => by
-      rw [hspr, hsmk, hsh, hI.np.sacProdEq i hi hi0 w w₁ w₂ t (hsp ▸ a) (hwc ▸ b)]
+    (fun hi hi0 w w₁ w₂ t a b => by
+      rw [hspr hi0, hsmk hi0, hsh hi0,
+        hI.np.sacProdEq i hi hi0 w w₁ w₂ t (hsp hi0 ▸ a) (hwc hi0 ▸ b)]
       congr 1
       refine xorPeers_congr fun k hk => ?_
-      obtain ⟨d1, d2⟩ := hI.occ.sacProdDeliv i hi w t (hsp ▸ a) k hk.symm
+      obtain ⟨d1, d2⟩ := hI.occ.sacProdDeliv i hi w t (hsp hi0 ▸ a) k hk.symm
       simp only [dite_eq_left hk.symm, hm.pairMulShare_eq_of_deliv hI hk.symm d1,
         hm.pairMulShare_eq_of_deliv hI hk.symm d2])
 
@@ -1066,14 +1065,18 @@ theorem syncSac_and_budget_of_updParty {sF' : AuthGMWState n}
   syncSac_and_budget_of_mono hI hm
     (fun k hk _ _ h => by rwa [hmhOp k hk])
     (fun e r hr _ _ h => by rwa [hhmOp e r hr])
-    (fun _ _ _ => by rw [hst]; rfl) (fun _ _ _ h => by rw [hst]; exact h)
+    (fun _ _ sk => by
+      rw [hst]
+      rfl)
+    (fun _ _ _ h => hst ▸ h)
     (fun v _ sk => by rw [hst, updParty_proj s.st i p' AuthGMWPartyState.syncVerified hsv v])
     (fun w => by rw [hst, updParty_proj s.st i p' AuthGMWPartyState.ready hrd])
     (fun j _ w t => by rw [hst, updParty_proj s.st i p' AuthGMWPartyState.sacCoinCommitted hscc j])
     (fun w op h => by
       rw [hst]
       by_cases h0 : pivot C hH = i
-      · rw [h0, updParty_self]; exact hwc w op (h0 ▸ h)
+      · rw [h0, updParty_self]
+        exact hwc w op (h0 ▸ h)
       · rwa [updParty_of_ne _ h0])
     (fun w t => by rw [hst, updParty_proj s.st i p' AuthGMWPartyState.sacCoinOpened hco])
     (fun w t => by rw [hst, updParty_proj s.st i p' AuthGMWPartyState.sacDOpened hdo])
@@ -1104,7 +1107,9 @@ theorem inShift_eq_of_updParty_wcMono (hI : Inv κ c C hH s sF)
         (1 - pairRoleOf (pivot C hH) h) = some sp := by
       cases 1 - pairRoleOf (pivot C hH) h using Fin.cases with
       | zero => exact hq0
-      | succ r => fin_cases r; exact hq1
+      | succ r =>
+        fin_cases r
+        exact hq1
     have heh : edgeParty (findPair (pivot C hH) h hne) (1 - pairRoleOf (pivot C hH) h) = h :=
       edgeParty_findPair_other hne
     rw [hI.occ.mulReq _ _ (heh.symm ▸ hh) w .input trivial, heh] at hrh
@@ -1144,12 +1149,14 @@ theorem PivotStable.of_updParty_no_reveal (hI : Inv κ c C hH s sF) (hm : SubMon
     have hp0 : s'.st.party (pivot C hH) = p' := by rw [hst, updParty_self]
     refine {
       sub := hm, wiresMono := fun _ _ h => h, inVal0Mono := fun _ _ _ => rfl, inShiftEq := his
-      wc0Mono := fun w op h => by rw [hp0]; exact hwc w op h
-      started0Mono := fun w h => by rw [hp0]; exact hs w h
-      sc0Mono := fun w h => by rw [hp0]; exact hsc w h
-      ready0Mono := fun w h => by rw [hp0, hrd]; exact h
-      ready0Jump := fun w h0 h1 => by rw [hp0, hrd, h0] at h1; cases h1
-      sacProd0Mono := fun w t h => by rw [hp0]; exact hsp w t h
+      wc0Mono := fun w op h => hp0 ▸ hwc w op h
+      started0Mono := fun w h => hp0 ▸ hs w h
+      sc0Mono := fun w h => hp0 ▸ hsc w h
+      ready0Mono := fun w h => hp0 ▸ hrd ▸ h
+      ready0Jump := fun w h0 h1 => by
+        rw [hp0, hrd, h0] at h1
+        cases h1
+      sacProd0Mono := fun w t h => hp0 ▸ hsp w t h
       sacMaskEq := fun w t hss0 => by
         simp only [realSacMask0, hp0, hpD, hdo, hcv]
         by_cases hd : (s.st.party (pivot C hH)).sacDOpened (w, t) = true
@@ -1172,20 +1179,26 @@ theorem PivotStable.of_updParty_no_reveal (hI : Inv κ c C hH s sF) (hm : SubMon
       sacCoinEq := fun w t hcc0 => by
         simp only [realSacCoin0, hp0, hco, hcb, hcc0, hcc w t hcc0, true_and]
       syncMaskMatch := fun sk hsm0 hloc => by
-        have hpub : s'.st.pub = s.st.pub := by rw [hst, updParty_pub]
+        have hpub : s'.st.pub = s.st.pub := by
+          rw [hst]
+          rfl
         simp only [realSyncMask0, hp0, hpub, hloc, hsm0, hsm sk hsm0, true_and] }
-  · exact PivotStable.of_same_pivot hI hm (by rw [hst, updParty_of_ne _ (Ne.symm hi0)])
-      (by rw [hst]; rfl) hpD hpO (fun _ _ h => h) (fun _ _ _ => rfl) his ω
+  · refine PivotStable.of_same_pivot hI hm (by rw [hst, updParty_of_ne _ (Ne.symm hi0)])
+      ?_ hpD hpO (fun _ _ h => h) (fun _ _ _ => rfl) his ω
+    rw [hst]
+    rfl
 
-/-- `realShare0` is globally equal when `shareCommitted` and `ready` are unchanged on `h₀`. -/
+/-- `realShare0` is globally equal when `shareCommitted` is unchanged on `h₀` and `ready` remains
+`false` on uncommitted shares. -/
 theorem PivotStable.share0_fun_eq {sF' : AuthGMWState n} {ω ω' : Coins n κ c}
     (hS : PivotStable κ c C (pivot C hH) s s' sF sF' ω ω') (hI : Inv κ c C hH s sF)
     (hsc : (s'.st.party (pivot C hH)).shareCommitted = (s.st.party (pivot C hH)).shareCommitted)
-    (hrd : (s'.st.party (pivot C hH)).ready = (s.st.party (pivot C hH)).ready) :
+    (hrd : ∀ w, (s.st.party (pivot C hH)).shareCommitted w = false →
+      (s'.st.party (pivot C hH)).ready w = false) :
     realShare0 κ c C (pivot C hH) s' sF' ω' = realShare0 κ c C (pivot C hH) s sF ω :=
   funext fun u => by
     cases h : (s.st.party (pivot C hH)).shareCommitted u
-    · simp [realShare0, hsc, hrd, h, hI.pwf0.not_ready_of_not_sc h]
+    · simp [realShare0, hsc, hrd u h, h, hI.pwf0.not_ready_of_not_sc h]
     · exact hS.share0_eq hI h
 
 /-- `realLocAnd0` is globally equal when `started` is unchanged on `h₀`. -/
@@ -1220,16 +1233,18 @@ theorem PivotStable.syncMask0_fun_eq {sF' : AuthGMWState n} {ω ω' : Coins n κ
     · simp [realSyncMask0, hsm, h]
     · exact hS.syncMask0_eq hI h
 
-/-- `realSacMask0` is globally equal when `sacStarted` and `sacDOpened` are unchanged on `h₀`. -/
+/-- `realSacMask0` is globally equal when `sacStarted` is unchanged on `h₀` and `sacDOpened`
+remains `false` on unstarted rounds. -/
 theorem PivotStable.sacMask0_fun_eq {sF' : AuthGMWState n} {ω ω' : Coins n κ c}
     (hS : PivotStable κ c C (pivot C hH) s s' sF sF' ω ω') (hI : Inv κ c C hH s sF)
     (hss : (s'.st.party (pivot C hH)).sacStarted = (s.st.party (pivot C hH)).sacStarted)
-    (hdo : (s'.st.party (pivot C hH)).sacDOpened = (s.st.party (pivot C hH)).sacDOpened) :
+    (hdo : ∀ w t, (s.st.party (pivot C hH)).sacStarted (w, t) = false →
+      (s'.st.party (pivot C hH)).sacDOpened (w, t) = false) :
     (fun wt : ℕ × ℕ => realSacMask0 κ c (pivot C hH) s' sF' ω' wt.1 wt.2) =
       (fun wt => realSacMask0 κ c (pivot C hH) s sF ω wt.1 wt.2) :=
   funext fun ⟨u, t⟩ => by
     cases h : (s.st.party (pivot C hH)).sacStarted (u, t)
-    · simp [realSacMask0, hss, hdo, h, hI.pwf0.not_sacDOpen_of_not_ss h]
+    · simp [realSacMask0, hss, hdo u t h, h, hI.pwf0.not_sacDOpen_of_not_ss h]
     · exact hS.sacMaskEq u t h
 
 /-- `realSacProd0` is globally equal when `sacProdCommitted` is unchanged on `h₀`. -/
@@ -1244,18 +1259,19 @@ theorem PivotStable.sacProd0_fun_eq {sF' : AuthGMWState n} {ω ω' : Coins n κ 
     · simp [realSacProd0, hsp, h]
     · exact hS.sacProd0_eq hI h
 
-/-- `realSacCoin0` is globally equal when `sacCoinCommitted` and `sacCoinOpened` are unchanged on
-`h₀`. -/
+/-- `realSacCoin0` is globally equal when `sacCoinCommitted` is unchanged on `h₀` and
+`sacCoinOpened` remains `false` on uncommitted rounds. -/
 theorem PivotStable.sacCoin0_fun_eq {sF' : AuthGMWState n} {ω ω' : Coins n κ c}
     (hS : PivotStable κ c C (pivot C hH) s s' sF sF' ω ω') (hI : Inv κ c C hH s sF)
     (hcc : (s'.st.party (pivot C hH)).sacCoinCommitted =
       (s.st.party (pivot C hH)).sacCoinCommitted)
-    (hco : (s'.st.party (pivot C hH)).sacCoinOpened = (s.st.party (pivot C hH)).sacCoinOpened) :
+    (hco : ∀ w t, (s.st.party (pivot C hH)).sacCoinCommitted (w, t) = false →
+      (s'.st.party (pivot C hH)).sacCoinOpened (w, t) = false) :
     (fun wt : ℕ × ℕ => realSacCoin0 κ c (pivot C hH) s' ω' wt.1 wt.2) =
       (fun wt => realSacCoin0 κ c (pivot C hH) s ω wt.1 wt.2) :=
   funext fun ⟨u, t⟩ => by
     cases h : (s.st.party (pivot C hH)).sacCoinCommitted (u, t)
-    · simp [realSacCoin0, hcc, hco, h, hI.pwf0.not_sacCoinOpen_of_not_cc h]
+    · simp [realSacCoin0, hcc, hco u t h, h, hI.pwf0.not_sacCoinOpen_of_not_cc h]
     · exact hS.sacCoinEq u t h
 
 /-- `mkRealSnap.st` after `updParty i p'` on a non-pivot honest party `i ≠ h₀` (same `sF`). -/
@@ -1270,7 +1286,8 @@ theorem PivotStable.mkRealSt_updParty_other {ω ω' : Coins n κ c}
         opened := fun w => if sF.opened w i then sF.wires w else none } = pR) :
     (mkRealSnap κ c C (pivot C hH) s' sF ω').st =
       (mkRealSnap κ c C (pivot C hH) s sF ω).st.updParty i pR := by
-  refine AuthGMWHybridState.ext (funext fun j => ?_) (by simp [mkRealSnap, hst, updParty_pub])
+  refine AuthGMWHybridState.ext (funext fun j => ?_)
+    (by simp [mkRealSnap, hst, AuthGMWHybridState.updParty])
   dsimp only [mkRealSnap]
   by_cases hji : j = i
   · subst hji
@@ -1285,15 +1302,16 @@ theorem PivotStable.mkRealSt_updParty_other {ω ω' : Coins n κ c}
       · simp [mkRealParty, hjC]
       · simp [mkRealParty, hjC, hj0, hst, updParty_of_ne _ hji]
 
-/-- `mkRealSnap.st` after `updParty h₀ p'` on the pivot (same `sF`). -/
-theorem PivotStable.mkRealSt_updParty_pivot {ω ω' : Coins n κ c}
-    {p' pR : AuthGMWPartyState n} (hst : s'.st = s.st.updParty (pivot C hH) p')
-    (hpR : mkRealParty κ c C (pivot C hH) s' sF ω' (pivot C hH) = pR) :
-    (mkRealSnap κ c C (pivot C hH) s' sF ω').st =
-      (mkRealSnap κ c C (pivot C hH) s sF ω).st.updParty (pivot C hH) pR := by
-  refine AuthGMWHybridState.ext (funext fun j => ?_) (by simp [mkRealSnap, hst, updParty_pub])
+/-- `mkRealSnap.st` after `updParty h₀ p'` on `h₀` (same `sF`). -/
+theorem mkRealSt_updParty_pivot {h₀ : Fin n} {ω ω' : Coins n κ c}
+    {p' pR : AuthGMWPartyState n} (hst : s'.st = s.st.updParty h₀ p')
+    (hpR : mkRealParty κ c C h₀ s' sF ω' h₀ = pR) :
+    (mkRealSnap κ c C h₀ s' sF ω').st =
+      (mkRealSnap κ c C h₀ s sF ω).st.updParty h₀ pR := by
+  refine AuthGMWHybridState.ext (funext fun j => ?_)
+    (by simp [mkRealSnap, hst, AuthGMWHybridState.updParty])
   dsimp only [mkRealSnap]
-  by_cases hj0 : j = pivot C hH
+  by_cases hj0 : j = h₀
   · subst hj0
     rw [updParty_self]
     exact hpR
@@ -1317,11 +1335,6 @@ variable {n : ℕ}
   let bk0 := mh.bank h₀
   { bank := Function.update mh.bank h₀
       { bk0 with bits := fun id => (bk0.bits id).map fun _ => realMHBit0 κ c C h₀ s' sF' ω' id } }
-
-/-- `mkRealMH` is `liftMH` applied to `s'.mh`. -/
-theorem mkRealMH_eq_liftMH (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
-    (s' : AuthGMWSimState n) (sF' : AuthGMWState n) (ω' : Coins n κ c) :
-    mkRealMH κ c C h₀ s' sF' ω' = liftMH κ c C h₀ s' sF' ω' s'.mh := rfl
 
 /-- `liftMH` commutes with `mhCommit`. -/
 theorem liftMH_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
@@ -1348,7 +1361,8 @@ theorem liftMH_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
         simp only [liftMH, Function.update_self]
         refine MultiHComBank.ext rfl (funext fun id' => ?_) rfl rfl rfl rfl
         by_cases hid : id' = id
-        · subst hid; simp [h0 rfl]
+        · subst hid
+          simp [h0 rfl]
         · simp [Function.update_of_ne hid]
       · simp [liftMH, Function.update_of_ne hk]
     · rw [hne hi0]
@@ -1384,7 +1398,9 @@ theorem liftMH_commitCrossAll (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
         (liftMH κ c C h₀ s' sF' ω' m) := by
     intro l
     induction l with
-    | nil => intro _; rfl
+    | nil =>
+      intro _
+      rfl
     | cons j rest ih =>
       intro m
       simp only [List.foldl_cons]
@@ -1477,7 +1493,8 @@ theorem liftEdge_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
     cases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) h₀ with
     | none =>
       have hne' : edgeParty e role ≠ h₀ := fun h => by
-        rw [← h, pairIndex_edgeParty] at hpi; cases hpi
+        rw [← h, pairIndex_edgeParty] at hpi
+        cases hpi
       rw [(hne hne').1]
     | some r0 =>
       have hr0 : edgeParty e r0 = h₀ := pairEmb_of_pairIndex_eq_some hpi
@@ -1492,7 +1509,8 @@ theorem liftEdge_commit (κ c : ℕ) (C : Finset (Fin n)) (h₀ : Fin n)
           simp only [↓reduceIte]
           refine HComState.ext rfl (funext fun id' => ?_) rfl rfl rfl rfl
           by_cases hid : id' = id
-          · subst hid; simp [h0 hr0]
+          · subst hid
+            simp [h0 hr0]
           · simp [Function.update_of_ne hid]
         · have hro : 1 - r0 = r := by fin_cases r <;> fin_cases r0 <;> simp_all
           have hne' : edgeParty e r ≠ h₀ := fun h => h0r (edgeParty_inj e (h.trans hr0.symm))
@@ -1730,7 +1748,7 @@ private example :
   intro hH s sF ω p' s' hm1
   have hI := Inv.init (n := 1) 0 1 ∅ hH
   have hflags := mkRealParty_flags 0 1 (pivot ∅ hH) s sF ω (i := 0) (Finset.notMem_empty 0)
-  refine ⟨hI.ideal.of_updParty_same (Finset.notMem_empty 0) rfl rfl rfl rfl rfl rfl rfl,
+  refine ⟨hI.ideal.of_updParty_same rfl rfl rfl rfl rfl rfl rfl,
     hflags.started, (applyPairPeers_commit_props (0 : Fin 1) s.hm 0 (fun _ => true)).1,
     fun i hm => (applyPairPeers_commit_props i hm 0 (fun _ => false)).1, HMEdgeMono.refl _⟩
 
