@@ -32,9 +32,6 @@ privacy amplification by subsampling:
 * **One-sided add/remove contraction** (`hockeyStick_mix_right`, `hockeyStick_right_mix_le`):
   exact equality `hockeyStick α' (mix γ μ₁ μ₀) μ₀ = γ * hockeyStick α μ₁ μ₀` and the companion
   upper bound `hockeyStick α' μ₀ (mix γ μ₁ μ₀) ≤ γ * hockeyStick α μ₀ μ₁`.
-* **Conditional partition of a uniform law** (`uniformOfFintype_eq_mix_filter`): splitting a
-  uniform finite distribution along a decidable predicate `P` as a binary mixture of the uniform
-  laws on `P` and `¬ P`.
 
 ## Main definitions
 
@@ -49,8 +46,6 @@ privacy amplification by subsampling:
   `Cslib.Probability.PMF.hockeyStick_mix_le`: two-sided hockey-stick mixture contraction.
 * `Cslib.Probability.PMF.hockeyStick_mix_right`,
   `Cslib.Probability.PMF.hockeyStick_right_mix_le`: one-sided hockey-stick mixture contraction.
-* `Cslib.Probability.PMF.uniformOfFintype_eq_mix_filter`: conditional binary-mixture decomposition
-  of `PMF.uniformOfFintype`.
 -/
 
 public section
@@ -102,6 +97,13 @@ theorem mix_bind (γ : I) (p q : PMF α) (K : α → PMF β) :
   rw [mix, mix, PMF.bind_bind]
   congr 1 with b
   cases b <;> rfl
+
+/-- Binding a binary-mixture kernel distributes over the mixture weight. -/
+theorem bind_mix {ι : Type*} (μ : PMF ι) (γ : I) (p q : ι → PMF α) :
+    μ.bind (fun i => mix γ (p i) (q i)) = mix γ (μ.bind p) (μ.bind q) := by
+  ext a
+  simp only [PMF.bind_apply, mix_apply, mul_add, tsum_add, ← ENNReal.tsum_mul_left,
+    mul_left_comm]
 
 /-- Deterministic pushforward distributes over a binary mixture. -/
 theorem mix_map (γ : I) (p q : PMF α) (f : α → β) :
@@ -331,52 +333,68 @@ theorem hockeyStick_right_mix_le {α : ℝ≥0∞} (hα : 1 ≤ α) (γ : I) (μ
 
 end MixtureContraction
 
-section UniformPartition
+/-! ### Boundary and non-vacuity witnesses -/
 
-/-- Splitting a uniform distribution on a finite type `Ω` along a decidable predicate `P` yields a
-binary mixture of the uniform distributions on `{ω | P ω}` and `{ω | ¬ P ω}` with weight
-`|{ω | P ω}| / |Ω|`. -/
-theorem uniformOfFintype_eq_mix_filter {Ω : Type*} [Fintype Ω] [Nonempty Ω]
-    (P : Ω → Prop) [DecidablePred P]
-    (hpos : (Finset.univ.filter P).Nonempty)
-    (hneg : (Finset.univ.filter fun ω => ¬ P ω).Nonempty) :
-    let γ : I := ⟨((Finset.univ.filter P).card : ℝ) / Fintype.card Ω,
-      div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _),
-      (div_le_one (Nat.cast_pos.mpr Fintype.card_pos)).mpr
-        (by exact_mod_cast (Finset.card_filter_le Finset.univ P))⟩
-    uniformOfFintype Ω =
-      mix γ (uniformOfFinset (Finset.univ.filter P) hpos)
-        (uniformOfFinset (Finset.univ.filter fun ω => ¬ P ω) hneg) := by
-  intro γ
-  have hN_pos : (0 : ℝ) < Fintype.card Ω := Nat.cast_pos.mpr Fintype.card_pos
-  have hsum : (Finset.univ.filter P).card + (Finset.univ.filter fun ω => ¬ P ω).card =
-      Fintype.card Ω := by
-    simpa only [Finset.card_univ] using Finset.card_filter_add_card_filter_not (s := Finset.univ) P
-  have hcomp : 1 - (γ : ℝ) =
-      ((Finset.univ.filter fun ω => ¬ P ω).card : ℝ) / Fintype.card Ω := by
-    dsimp only [γ]
-    have hsumR : ((Finset.univ.filter P).card : ℝ) +
-        ((Finset.univ.filter fun ω => ¬ P ω).card : ℝ) = Fintype.card Ω := by
-      exact_mod_cast hsum
-    field_simp [hN_pos.ne']
-    linarith
-  have hcancel (s : Finset Ω) (hs : s.Nonempty) :
-      ENNReal.ofReal ((s.card : ℝ) / Fintype.card Ω) * (s.card : ℝ≥0∞)⁻¹ =
-        (Fintype.card Ω : ℝ≥0∞)⁻¹ := by
-    have hs0 : (s.card : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr hs.card_pos.ne'
-    rw [ENNReal.ofReal_div_of_pos hN_pos, ENNReal.ofReal_natCast, ENNReal.ofReal_natCast,
-      div_eq_mul_inv, mul_right_comm, ENNReal.mul_inv_cancel hs0 (ENNReal.natCast_ne_top _),
-      one_mul]
-  ext ω
-  rw [uniformOfFintype_apply, mix_apply, uniformOfFinset_apply, uniformOfFinset_apply, hcomp]
-  by_cases hP : P ω
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, hP, not_true_eq_false, ↓reduceIte,
-      mul_zero, add_zero]
-    exact (hcancel _ hpos).symm
-  · simp only [Finset.mem_filter, Finset.mem_univ, true_and, hP, not_false_eq_true, ↓reduceIte,
-      mul_zero, zero_add]
-    exact (hcancel _ hneg).symm
+/-- Joint convexity (`hockeyStick_bind_mixture_le`) on concrete binary kernels mixed by a fair
+coin. -/
+private example :
+    let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    let p : Bool → PMF Bool := fun b => if b then PMF.pure true else coin γ
+    let q : Bool → PMF Bool := fun _ => coin γ
+    hockeyStick 3 ((coin γ).bind p) ((coin γ).bind q) ≤
+      ∑' b : Bool, coin γ b * hockeyStick 3 (p b) (q b) :=
+  hockeyStick_bind_mixture_le 3 (coin ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩) _ _
 
-end UniformPartition
+/-- Convex-combination bound (`hockeyStick_mix_le_add`) at finite `α = 3`, `γ = 1/2` on concrete
+`PMF Bool` distributions. -/
+private example :
+    let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    let α : ℝ≥0∞ := 3
+    let α' : ℝ≥0∞ := 1 + ENNReal.ofReal γ * (α - 1)
+    let μ₀ : PMF Bool := coin γ
+    let μ₁ : PMF Bool := PMF.pure true
+    let μ₁' : PMF Bool := PMF.pure false
+    hockeyStick α' (mix γ μ₁ μ₀) (mix γ μ₁' μ₀) ≤
+      ENNReal.ofReal γ *
+        ((ENNReal.ofReal (1 - (γ : ℝ)) * (α - 1) / α) * hockeyStick α μ₁ μ₀ +
+          (α' / α) * hockeyStick α μ₁ μ₁') :=
+  hockeyStick_mix_le_add (α := 3) (by norm_num) (by simp)
+    ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩ _ _ _
+
+/-- Two-sided mixture contraction (`hockeyStick_mix_le`) at both finite `α = 3` and `α = ⊤`
+(including `γ = 1/2` and `γ = 1`). -/
+private example :
+    let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    let μ₀ : PMF Bool := coin γ
+    let μ₁ : PMF Bool := PMF.pure true
+    let μ₁' : PMF Bool := PMF.pure false
+    hockeyStick (1 + ENNReal.ofReal γ * (3 - 1)) (mix γ μ₁ μ₀) (mix γ μ₁' μ₀) ≤
+        ENNReal.ofReal γ * max (hockeyStick 3 μ₁ μ₁') (hockeyStick 3 μ₁ μ₀) ∧
+      hockeyStick (1 + ENNReal.ofReal γ * (⊤ - 1)) (mix γ μ₁ μ₀) (mix γ μ₁' μ₀) ≤
+        ENNReal.ofReal γ * max (hockeyStick ⊤ μ₁ μ₁') (hockeyStick ⊤ μ₁ μ₀) ∧
+      hockeyStick (1 + ENNReal.ofReal (1 : I) * (⊤ - 1)) (mix 1 μ₁ μ₀) (mix 1 μ₁' μ₀) ≤
+        ENNReal.ofReal (1 : I) * max (hockeyStick ⊤ μ₁ μ₁') (hockeyStick ⊤ μ₁ μ₀) :=
+  ⟨hockeyStick_mix_le (by norm_num) _ _ _ _,
+   hockeyStick_mix_le le_top _ _ _ _,
+   hockeyStick_mix_le le_top _ _ _ _⟩
+
+/-- One-sided add/remove contractions (`hockeyStick_mix_right` exact equality and
+`hockeyStick_right_mix_le`) at both finite `α = 3` and `α = ⊤`. -/
+private example :
+    let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    let μ₀ : PMF Bool := coin γ
+    let μ₁ : PMF Bool := PMF.pure true
+    hockeyStick (1 + ENNReal.ofReal γ * (3 - 1)) (mix γ μ₁ μ₀) μ₀ =
+        ENNReal.ofReal γ * hockeyStick 3 μ₁ μ₀ ∧
+      hockeyStick (1 + ENNReal.ofReal γ * (⊤ - 1)) (mix γ μ₁ μ₀) μ₀ =
+        ENNReal.ofReal γ * hockeyStick ⊤ μ₁ μ₀ ∧
+      hockeyStick (1 + ENNReal.ofReal γ * (3 - 1)) μ₀ (mix γ μ₁ μ₀) ≤
+        ENNReal.ofReal γ * hockeyStick 3 μ₀ μ₁ ∧
+      hockeyStick (1 + ENNReal.ofReal γ * (⊤ - 1)) μ₀ (mix γ μ₁ μ₀) ≤
+        ENNReal.ofReal γ * hockeyStick ⊤ μ₀ μ₁ :=
+  ⟨hockeyStick_mix_right (by norm_num) _ _ _,
+   hockeyStick_mix_right le_top _ _ _,
+   hockeyStick_right_mix_le (by norm_num) _ _ _,
+   hockeyStick_right_mix_le le_top _ _ _⟩
 
 end Cslib.Probability.PMF

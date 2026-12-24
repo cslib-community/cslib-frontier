@@ -13,11 +13,17 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Histogram
 public import CslibFrontier.Probability.HockeyStickMixture
 public import CslibFrontier.Probability.IID.Fintype
 public import CslibFrontier.Probability.PMF.ExactCoupling
+public import CslibFrontier.Probability.PMF.UniformSplit
+public import CslibFrontier.Probability.PoissonBinomial
 public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
-public import Mathlib.Data.Fintype.CardEmbedding
+import CslibFrontier.Privacy.DifferentialPrivacy.DiscreteLaplace
+import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.EmbeddingPerm
+import CslibFrontier.Probability.PMF.Pointwise
 import CslibFrontier.Probability.PMF.Symmetry
+import CslibFrontier.Probability.UniformEmbedding
 import CslibFrontier.Tactic.UniformRelabel
 
 /-!
@@ -27,27 +33,27 @@ Running an `(ε, δ)`-differentially private mechanism on a random subsample of 
 amplifies its privacy parameters to
 `(log (1 + γ * (exp ε - 1)), γ * δ)` (`amplifiedEpsilon γ ε`, `ENNReal.ofReal γ * δ`).
 
-This module formalizes exact `(ε, δ)`-DP amplification for both Poisson subsampling and uniform
-without-replacement (WOR) subsampling over discrete `PMF` mechanisms, built directly on the
+This module formalizes `(ε, δ)`-DP amplification upper bounds for both Poisson subsampling and
+uniform without-replacement (WOR) subsampling over discrete `PMF` mechanisms, built directly on the
 hockey-stick mixture contraction engine in `CslibFrontier.Probability.HockeyStickMixture`:
 
 1. **Amplified privacy budget & mixture lifting:**
    * `amplifiedEpsilon γ ε := Real.log (1 + γ * (Real.exp ε - 1))`, with nonnegativity,
      monotonicity (`amplifiedEpsilon_le`), strict contraction (`amplifiedEpsilon_lt` for
-     `γ < 1` and `0 < ε`), upper bound `γ * (exp ε - 1)`, and boundary evaluations at
-     `γ = 0, 1` and `ε = 0`.
+     `γ < 1` and `0 < ε`), linear upper bound `γ * (exp ε - 1)`, exponential identity
+     (`ofReal_exp_amplifiedEpsilon`), and boundary evaluations at `γ = 0, 1` and `ε = 0`.
    * `DifferentiallyPrivate.of_mix` (and `DifferentiallyPrivateWithValidBudget.of_amplified`):
      general lifting from hockey-stick bounds on mixture components to `(ε', γ * δ)`-DP.
 2. **Poisson subsampling amplification:**
    * Optional-row Poisson subsampling (`poissonSubsample γ x` on `ι → Option X`, keeping each
-     record independently with probability `γ` and masking dropped rows to `none`): exact
+     record independently with probability `γ` and masking dropped rows to `none`):
      `(log (1 + γ * (exp ε - 1)), γ * δ)`-DP under both add/remove adjacency
      (`OptionAddRemoveAdjacent`, `differentiallyPrivate_poissonSubsample_addRemove`) and
      replacement-plus-add/remove adjacency (`HammingAdjacent`,
      `differentiallyPrivate_poissonSubsample_hamming`, plus restriction to full datasets
      `ι → X` via `some ∘ x` in `differentiallyPrivate_poissonSubsample_full`).
    * Histogram Poisson subsampling (`poissonSubsampleHistogram γ h` on `Histogram X`, thinning
-     each bin independently via `binomialPMF (h a) γ`): exact
+     each bin independently via `Cslib.Probability.PMF.poissonBinomial (List.replicate (h a) γ)`):
      `(log (1 + γ * (exp ε - 1)), γ * δ)`-DP under the library's canonical add/remove
      `HistogramAdjacent` (`differentiallyPrivate_poissonSubsampleHistogram`).
 3. **Uniform without-replacement (WOR) subsampling (`m` out of `n`):**
@@ -55,9 +61,9 @@ hockey-stick mixture contraction engine in `CslibFrontier.Probability.HockeyStic
      using the explicit swap coupling (`worSwapCoupling`) between injections avoiding vs.
      hitting a distinguished index `i`, every coupled pair is `HammingAdjacent`, so no
      permutation-invariance assumption on the base mechanism `M : (Fin m → X) → PMF R` is
-     needed. This yields exact amplification with rate `γ = m / n` (`worRate m n hm`) under
-     replacement `HammingAdjacent` (`differentiallyPrivate_worSubsample`), and exact
-     add/remove amplification with rate `m / (n + 1)` comparing `x : ι → X` against
+     needed. This yields amplification with rate `γ = m / n` (`Cslib.Probability.PMF.natRatioI`)
+     under replacement `HammingAdjacent` (`differentiallyPrivate_worSubsample`), and add/remove
+     amplification with rate `m / (n + 1)` comparing `x : ι → X` against
      `Option.elim · v x : Option ι → X` (`hockeyStick_worSubsample_option_le`,
      `hockeyStick_option_worSubsample_le`).
    * Unordered `m`-subset bridge (`worSubsampleSubset`): uniform `m`-subsets
@@ -70,10 +76,9 @@ hockey-stick mixture contraction engine in `CslibFrontier.Probability.HockeyStic
 * `Cslib.Privacy.amplifiedEpsilon`: amplified privacy loss `log (1 + γ * (exp ε - 1))`.
 * `Cslib.Privacy.OptionAddRemoveAdjacent`: add/remove adjacency on `ι → Option X`.
 * `Cslib.Privacy.poissonSubsample`: Poisson subsampling on `ι → Option X`.
-* `Cslib.Privacy.binomialPMF`, `Cslib.Privacy.poissonSubsampleHistogram`: independent binomial
-  thinning and Poisson subsampling on `Histogram X`.
-* `Cslib.Privacy.worRate`, `Cslib.Privacy.worSubsample`, `Cslib.Privacy.worSubsampleSubset`:
-  uniform without-replacement subsampling rate and operators.
+* `Cslib.Privacy.poissonSubsampleHistogram`: independent binomial thinning on `Histogram X`.
+* `Cslib.Privacy.worSubsample`, `Cslib.Privacy.worSubsampleSubset`: uniform without-replacement
+  subsampling operators on ordered tuples and unordered `m`-subsets.
 
 ## Main results
 
@@ -87,10 +92,11 @@ hockey-stick mixture contraction engine in `CslibFrontier.Probability.HockeyStic
   amplification for `HistogramAdjacent`.
 * `Cslib.Privacy.worSwapCoupling`: exact swap coupling between `m`-injections missing vs. hitting
   a fixed coordinate.
-* `Cslib.Privacy.differentiallyPrivate_worSubsample`: tight WOR replacement-adjacency
-  amplification.
+* `Cslib.Privacy.differentiallyPrivate_worSubsample`: WOR replacement-adjacency amplification
+  upper bound at rate `m / |ι|`.
 * `Cslib.Privacy.hockeyStick_worSubsample_option_le`,
-  `Cslib.Privacy.hockeyStick_option_worSubsample_le`: tight WOR add/remove-adjacency amplification.
+  `Cslib.Privacy.hockeyStick_option_worSubsample_le`: WOR add/remove-adjacency amplification
+  upper bounds at rate `m / (|ι| + 1)`.
 * `Cslib.Privacy.differentiallyPrivate_worSubsampleSubset_histogram`: unordered `m`-subset WOR
   amplification for histogram mechanisms.
 -/
@@ -102,11 +108,12 @@ public section
 namespace Cslib.Privacy
 
 open Cslib.Probability.PMF
-  (mix mix_apply mix_self mix_bind mix_map hockeyStick hockeyStick_self hockeyStick_mix_le
+  (mix mix_apply mix_self mix_bind bind_mix mix_map hockeyStick hockeyStick_self hockeyStick_mix_le
    hockeyStick_mix_right hockeyStick_right_mix_le hockeyStick_bind_mixture_le_of_le coin coin_apply
-   uniformOfFintype uniformOfFinset uniformOfFintype_apply uniformOfFintype_prod_map_fst
+   natRatioI poissonBinomial poissonBinomial_nil poissonBinomial_cons uniformOfFintype
+   uniformOfFinset uniformOfFintype_apply uniformOfFinset_apply uniformOfFintype_prod_map_fst
    uniformOfFintype_finset_map_val uniformOfFintype_map_eq_uniformOfFinset_of_equiv
-   uniformOfFintype_eq_mix_filter IsCoupling eq_uniformOfFintype_of_forall_eq)
+   uniformOfFinset_split_subset uniformOfFintype_embedding_map_image IsCoupling)
 
 section AmplifiedBudget
 
@@ -120,6 +127,14 @@ private theorem one_le_one_add_mul_exp_sub_one (γ : I) {ε : ℝ} (hε : 0 ≤ 
   have h1 : 0 ≤ Real.exp ε - 1 := sub_nonneg.mpr (Real.one_le_exp hε)
   linarith [mul_nonneg γ.property.1 h1]
 
+private theorem pos_one_add_mul_exp_sub_one (γ : I) (ε : ℝ) :
+    0 < 1 + (γ : ℝ) * (Real.exp ε - 1) := by
+  have hrew : 1 + (γ : ℝ) * (Real.exp ε - 1) = (1 - (γ : ℝ)) + (γ : ℝ) * Real.exp ε := by ring
+  rw [hrew]
+  rcases eq_or_lt_of_le γ.property.1 with hγ0 | hγpos
+  · rw [← hγ0]; norm_num
+  · linarith [sub_nonneg.mpr γ.property.2, mul_pos hγpos (Real.exp_pos ε)]
+
 /-- For `0 ≤ ε`, the amplified privacy loss is nonnegative. -/
 theorem amplifiedEpsilon_nonneg (γ : I) {ε : ℝ} (hε : 0 ≤ ε) :
     0 ≤ amplifiedEpsilon γ ε :=
@@ -129,11 +144,9 @@ theorem amplifiedEpsilon_nonneg (γ : I) {ε : ℝ} (hε : 0 ≤ ε) :
 theorem amplifiedEpsilon_le (γ : I) {ε : ℝ} (hε : 0 ≤ ε) :
     amplifiedEpsilon γ ε ≤ ε := by
   have h1 : 0 ≤ Real.exp ε - 1 := sub_nonneg.mpr (Real.one_le_exp hε)
-  have hpos : 0 < 1 + (γ : ℝ) * (Real.exp ε - 1) :=
-    lt_of_lt_of_le zero_lt_one (one_le_one_add_mul_exp_sub_one γ hε)
   calc amplifiedEpsilon γ ε
       ≤ Real.log (Real.exp ε) := by
-        refine Real.log_le_log hpos ?_
+        refine Real.log_le_log (pos_one_add_mul_exp_sub_one γ ε) ?_
         nlinarith [γ.property.2]
     _ = ε := Real.log_exp ε
 
@@ -142,11 +155,9 @@ privacy loss is strictly smaller than `ε`. -/
 theorem amplifiedEpsilon_lt (γ : I) (hγ : (γ : ℝ) < 1) {ε : ℝ} (hε : 0 < ε) :
     amplifiedEpsilon γ ε < ε := by
   have h1 : 0 < Real.exp ε - 1 := sub_pos.mpr (Real.one_lt_exp_iff.mpr hε)
-  have hpos : 0 < 1 + (γ : ℝ) * (Real.exp ε - 1) :=
-    lt_of_lt_of_le zero_lt_one (one_le_one_add_mul_exp_sub_one γ hε.le)
   calc amplifiedEpsilon γ ε
       < Real.log (Real.exp ε) := by
-        refine Real.log_lt_log hpos ?_
+        refine Real.log_lt_log (pos_one_add_mul_exp_sub_one γ ε) ?_
         nlinarith
     _ = ε := Real.log_exp ε
 
@@ -162,27 +173,23 @@ theorem amplifiedEpsilon_lt (γ : I) (hγ : (γ : ℝ) < 1) {ε : ℝ} (hε : 0 
 @[simp] theorem amplifiedEpsilon_zero (γ : I) : amplifiedEpsilon γ 0 = 0 := by
   simp [amplifiedEpsilon]
 
-/-- Standard linear-in-`γ` upper bound: `amplifiedEpsilon γ ε ≤ γ * (exp ε - 1)` for `0 ≤ ε`. -/
-theorem amplifiedEpsilon_le_mul_exp_sub_one (γ : I) {ε : ℝ} (hε : 0 ≤ ε) :
+/-- Standard linear-in-`γ` upper bound: `amplifiedEpsilon γ ε ≤ γ * (exp ε - 1)`. -/
+theorem amplifiedEpsilon_le_mul_exp_sub_one (γ : I) (ε : ℝ) :
     amplifiedEpsilon γ ε ≤ (γ : ℝ) * (Real.exp ε - 1) := by
-  have hpos : 0 < 1 + (γ : ℝ) * (Real.exp ε - 1) :=
-    lt_of_lt_of_le zero_lt_one (one_le_one_add_mul_exp_sub_one γ hε)
-  simpa only [amplifiedEpsilon, add_sub_cancel_left] using Real.log_le_sub_one_of_pos hpos
+  simpa only [amplifiedEpsilon, add_sub_cancel_left] using
+    Real.log_le_sub_one_of_pos (pos_one_add_mul_exp_sub_one γ ε)
 
 /-- Exponentiating `amplifiedEpsilon γ ε` in `ℝ≥0∞` gives `1 + γ * (exp ε - 1)`. -/
 theorem ofReal_exp_amplifiedEpsilon (γ : I) {ε : ℝ} (hε : 0 ≤ ε) :
     ENNReal.ofReal (Real.exp (amplifiedEpsilon γ ε)) =
       1 + ENNReal.ofReal γ * (ENNReal.ofReal (Real.exp ε) - 1) := by
-  have hpos : 0 < 1 + (γ : ℝ) * (Real.exp ε - 1) :=
-    lt_of_lt_of_le zero_lt_one (one_le_one_add_mul_exp_sub_one γ hε)
   have hsub : 0 ≤ Real.exp ε - 1 := sub_nonneg.mpr (Real.one_le_exp hε)
-  rw [amplifiedEpsilon, Real.exp_log hpos,
+  rw [amplifiedEpsilon, Real.exp_log (pos_one_add_mul_exp_sub_one γ ε),
     ENNReal.ofReal_add zero_le_one (mul_nonneg γ.property.1 hsub),
     ENNReal.ofReal_one, ENNReal.ofReal_mul γ.property.1,
     ENNReal.ofReal_sub _ zero_le_one, ENNReal.ofReal_one]
 
-/-- Two-sided hockey-stick contraction instantiated at `exp (amplifiedEpsilon γ ε)`. -/
-theorem hockeyStick_mix_amplified_le {β : Type*} (γ : I) {ε : ℝ} (hε : 0 ≤ ε) {δ : ℝ≥0∞}
+private theorem hockeyStick_mix_amplified_le {β : Type*} (γ : I) {ε : ℝ} (hε : 0 ≤ ε) {δ : ℝ≥0∞}
     {μ₀ μ₁ μ₁' : PMF β}
     (h11' : hockeyStick (ENNReal.ofReal (Real.exp ε)) μ₁ μ₁' ≤ δ)
     (h10 : hockeyStick (ENNReal.ofReal (Real.exp ε)) μ₁ μ₀ ≤ δ) :
@@ -195,18 +202,14 @@ theorem hockeyStick_mix_amplified_le {β : Type*} (γ : I) {ε : ℝ} (hε : 0 �
   exact (hockeyStick_mix_le hα γ μ₀ μ₁ μ₁').trans
     (mul_le_mul_of_nonneg_left (max_le h11' h10) zero_le)
 
-/-- One-sided add-direction hockey-stick contraction (exact equality) instantiated at
-`exp (amplifiedEpsilon γ ε)`. -/
-theorem hockeyStick_mix_right_amplified {β : Type*} (γ : I) {ε : ℝ} (hε : 0 ≤ ε)
+private theorem hockeyStick_mix_right_amplified {β : Type*} (γ : I) {ε : ℝ} (hε : 0 ≤ ε)
     (μ₀ μ₁ : PMF β) :
     hockeyStick (ENNReal.ofReal (Real.exp (amplifiedEpsilon γ ε))) (mix γ μ₁ μ₀) μ₀ =
       ENNReal.ofReal γ * hockeyStick (ENNReal.ofReal (Real.exp ε)) μ₁ μ₀ := by
   rw [ofReal_exp_amplifiedEpsilon γ hε]
   exact hockeyStick_mix_right (ENNReal.one_le_ofReal.mpr (Real.one_le_exp hε)) γ μ₀ μ₁
 
-/-- One-sided remove-direction hockey-stick contraction instantiated at
-`exp (amplifiedEpsilon γ ε)`. -/
-theorem hockeyStick_right_mix_amplified_le {β : Type*} (γ : I) {ε : ℝ} (hε : 0 ≤ ε)
+private theorem hockeyStick_right_mix_amplified_le {β : Type*} (γ : I) {ε : ℝ} (hε : 0 ≤ ε)
     (μ₀ μ₁ : PMF β) :
     hockeyStick (ENNReal.ofReal (Real.exp (amplifiedEpsilon γ ε))) μ₀ (mix γ μ₁ μ₀) ≤
       ENNReal.ofReal γ * hockeyStick (ENNReal.ofReal (Real.exp ε)) μ₀ μ₁ := by
@@ -352,9 +355,7 @@ theorem poissonSubsample_eq_mix [Fintype ι] [DecidableEq ι] (γ : I) (x : ι �
     · subst hj; simp [mask, hki]
     · simp [mask, hj]
 
-/-- Every output in the support of `poissonSubsample γ (Function.update x i none)` has `none` at
-coordinate `i`. -/
-theorem mem_support_poissonSubsample_update_none [Fintype ι] [DecidableEq ι] (γ : I)
+private theorem mem_support_poissonSubsample_update_none [Fintype ι] [DecidableEq ι] (γ : I)
     (x : ι → Option X) (i : ι) {r : ι → Option X}
     (hr : r ∈ (poissonSubsample γ (Function.update x i none)).support) : r i = none := by
   rw [poissonSubsample, PMF.mem_support_map_iff] at hr
@@ -492,164 +493,55 @@ section PoissonHistogram
 
 variable {X R : Type*}
 
-/-- Binomial distribution `Binomial(n, γ)` on `ℕ` as the count of `true` outcomes among `n`
-independent `coin γ` flips. -/
-@[expose] noncomputable def binomialPMF (n : ℕ) (γ : I) : PMF ℕ :=
-  (Probability.PMF.iid (coin γ) n).map fun v => (Finset.univ.filter fun i => v i = true).card
-
-@[simp] theorem binomialPMF_zero (γ : I) : binomialPMF 0 γ = PMF.pure 0 := by
-  simp [binomialPMF, Probability.PMF.iid]
-
-/-- Pascal-step mixture identity: `Binomial(n + 1, γ)` is the `γ`-mixture of
-`Binomial(n, γ) + 1` and `Binomial(n, γ)`. -/
-theorem binomialPMF_succ (n : ℕ) (γ : I) :
-    binomialPMF (n + 1) γ = mix γ ((binomialPMF n γ).map (· + 1)) (binomialPMF n γ) := by
-  rw [binomialPMF, Probability.PMF.iid, Probability.PMF.monad_bind_eq_bind, PMF.map_bind, mix]
+private theorem poissonBinomial_replicate_succ (n : ℕ) (γ : I) :
+    poissonBinomial (List.replicate (n + 1) γ) =
+      mix γ ((poissonBinomial (List.replicate n γ)).map (· + 1))
+        (poissonBinomial (List.replicate n γ)) := by
+  rw [List.replicate_succ, poissonBinomial_cons, mix]
   congr 1 with b : 1
-  rw [PMF.map_comp]
   cases b
-  · rw [ite_eq_right Bool.false_ne_true, binomialPMF]
-    congr 1
-    funext v
-    change (Finset.univ.filter fun i : Fin (n + 1) =>
-        Fin.cons (α := fun _ => Bool) false v i = true).card =
-      (Finset.univ.filter fun i : Fin n => v i = true).card
-    refine Finset.card_bij (fun i hi => i.pred fun h0 => by
-        simp [h0] at hi) ?_ (fun _ _ _ _ h => Fin.pred_inj.mp h) ?_
-    · intro i hi
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi ⊢
-      have hi0 : i ≠ 0 := by rintro rfl; simp at hi
-      rwa [← Fin.cons_succ (α := fun _ => Bool) false v (i.pred hi0), Fin.succ_pred]
-    · intro j hj
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-      exact ⟨j.succ, by simp [hj], Fin.pred_succ j⟩
-  · rw [ite_eq_left rfl, binomialPMF, PMF.map_comp]
-    congr 1
-    funext v
-    change (Finset.univ.filter fun i : Fin (n + 1) =>
-        Fin.cons (α := fun _ => Bool) true v i = true).card =
-      (Finset.univ.filter fun i : Fin n => v i = true).card + 1
-    have h0 : (0 : Fin (n + 1)) ∈ Finset.univ.filter fun i : Fin (n + 1) =>
-        Fin.cons (α := fun _ => Bool) true v i = true := by simp
-    rw [← Finset.card_erase_add_one h0]
-    congr 1
-    refine Finset.card_bij (fun i hi => i.pred (Finset.mem_erase.mp hi).1) ?_
-      (fun _ _ _ _ h => Fin.pred_inj.mp h) ?_
-    · intro i hi
-      have hne : i ≠ 0 := (Finset.mem_erase.mp hi).1
-      have hmem := (Finset.mem_filter.mp (Finset.mem_erase.mp hi).2).2
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-      rwa [← Fin.cons_succ (α := fun _ => Bool) true v (i.pred hne), Fin.succ_pred]
-    · intro j hj
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hj
-      exact ⟨j.succ, Finset.mem_erase.mpr ⟨Fin.succ_ne_zero j, by simp [hj]⟩, Fin.pred_succ j⟩
+  · exact PMF.map_id _
+  · rfl
 
-theorem binomialPMF_zero_rate (n : ℕ) : binomialPMF n 0 = PMF.pure 0 := by
+private theorem poissonBinomial_replicate_zero_rate (n : ℕ) :
+    poissonBinomial (List.replicate n 0) = PMF.pure 0 := by
   induction n with
-  | zero => simp
-  | succ n ih => simp [binomialPMF_succ, ih]
+  | zero => simp [poissonBinomial_nil]
+  | succ n ih => simp [poissonBinomial_replicate_succ, ih]
 
-theorem binomialPMF_one_rate (n : ℕ) : binomialPMF n 1 = PMF.pure n := by
+private theorem poissonBinomial_replicate_one_rate (n : ℕ) :
+    poissonBinomial (List.replicate n 1) = PMF.pure n := by
   induction n with
-  | zero => simp
-  | succ n ih => simp [binomialPMF_succ, ih]
+  | zero => simp [poissonBinomial_nil]
+  | succ n ih => simp [poissonBinomial_replicate_succ, ih]
 
 /-- Poisson subsampling on histograms `Histogram X`: each bin count `h a` is independently thinned
-via `binomialPMF (h a) γ`. -/
+via the binomial law `poissonBinomial (List.replicate (h a) γ)`. -/
 @[expose] noncomputable def poissonSubsampleHistogram [Fintype X] (γ : I) (h : Histogram X) :
     PMF (Histogram X) :=
-  Probability.PMF.piFintype fun a => binomialPMF (h a) γ
+  Probability.PMF.piFintype fun a => poissonBinomial (List.replicate (h a) γ)
 
 theorem poissonSubsampleHistogram_zero [Fintype X] (h : Histogram X) :
     poissonSubsampleHistogram 0 h = PMF.pure 0 := by
   ext s
   rw [poissonSubsampleHistogram, Probability.PMF.piFintype_apply, PMF.pure_apply]
   by_cases hs : s = 0
-  · subst hs; simp [binomialPMF_zero_rate]
+  · subst hs; simp [poissonBinomial_replicate_zero_rate]
   · obtain ⟨a, ha⟩ := Function.ne_iff.mp hs
     rw [ite_eq_right hs]
     exact Finset.prod_eq_zero (Finset.mem_univ a)
-      (by simp [binomialPMF_zero_rate, show s a ≠ 0 from ha])
+      (by simp [poissonBinomial_replicate_zero_rate, show s a ≠ 0 from ha])
 
 theorem poissonSubsampleHistogram_one [Fintype X] (h : Histogram X) :
     poissonSubsampleHistogram 1 h = PMF.pure h := by
   ext s
   rw [poissonSubsampleHistogram, Probability.PMF.piFintype_apply, PMF.pure_apply]
   by_cases hs : s = h
-  · subst hs; simp [binomialPMF_one_rate]
+  · subst hs; simp [poissonBinomial_replicate_one_rate]
   · obtain ⟨a, ha⟩ := Function.ne_iff.mp hs
     rw [ite_eq_right hs]
-    exact Finset.prod_eq_zero (Finset.mem_univ a) (by simp [binomialPMF_one_rate, ha])
-
-private theorem piFintype_update_mix {E α : Type*} [Fintype E] [DecidableEq E]
-    (μ : E → PMF α) (e : E) (γ : I) (p q : PMF α) :
-    Probability.PMF.piFintype (Function.update μ e (mix γ p q)) =
-      mix γ (Probability.PMF.piFintype (Function.update μ e p))
-        (Probability.PMF.piFintype (Function.update μ e q)) := by
-  ext w
-  rw [mix_apply]
-  simp only [Probability.PMF.piFintype_apply]
-  rw [← Finset.mul_prod_erase _ _ (Finset.mem_univ e),
-    ← Finset.mul_prod_erase _ _ (Finset.mem_univ e),
-    ← Finset.mul_prod_erase _ _ (Finset.mem_univ e)]
-  have hrest (ν : PMF α) :
-      ∏ x ∈ Finset.univ.erase e, Function.update μ e ν x (w x) =
-        ∏ x ∈ Finset.univ.erase e, μ x (w x) :=
-    Finset.prod_congr rfl fun x hx => by rw [Function.update_of_ne (Finset.mem_erase.mp hx).1]
-  rw [Function.update_self, Function.update_self, Function.update_self, mix_apply,
-    hrest, hrest, hrest]
-  ring
-
-private theorem piFintype_update_map_succ {E : Type*} [Fintype E] [DecidableEq E]
-    (μ : E → PMF ℕ) (e : E) :
-    Probability.PMF.piFintype (Function.update μ e ((μ e).map (· + 1))) =
-      (Probability.PMF.piFintype μ).map fun s => Function.update s e (s e + 1) := by
-  ext s
-  rw [Probability.PMF.piFintype_apply, PMF.map_apply]
-  rcases Nat.eq_zero_or_pos (s e) with h0 | hpos
-  · have hzero : ((μ e).map (· + 1)) (s e) = 0 := by
-      rw [h0, PMF.map_apply, tsum_eq_zero_iff]
-      intro n
-      simp
-    rw [Finset.prod_eq_zero (Finset.mem_univ e) (by rw [Function.update_self]; exact hzero)]
-    symm
-    rw [tsum_eq_zero_iff]
-    intro t
-    refine ite_eq_right fun h => ?_
-    have := congrFun h e
-    simp [h0] at this
-  · set t₀ : E → ℕ := Function.update s e (s e - 1)
-    have ht₀ : Function.update t₀ e (t₀ e + 1) = s := by
-      funext x
-      by_cases hx : x = e
-      · subst hx; simp only [t₀, Function.update_self]; omega
-      · simp [t₀, hx]
-    rw [tsum_eq_single t₀]
-    · rw [ite_eq_left ht₀.symm, Probability.PMF.piFintype_apply,
-        ← Finset.mul_prod_erase _ _ (Finset.mem_univ e),
-        ← Finset.mul_prod_erase _ _ (Finset.mem_univ e), Function.update_self]
-      have hrest :
-          ∏ x ∈ Finset.univ.erase e, Function.update μ e ((μ e).map (· + 1)) x (s x) =
-            ∏ x ∈ Finset.univ.erase e, μ x (t₀ x) :=
-        Finset.prod_congr rfl fun x hx => by
-          have hxe := (Finset.mem_erase.mp hx).1
-          simp [t₀, hxe]
-      rw [hrest]
-      congr 1
-      rw [PMF.map_apply, tsum_eq_single (s e - 1)]
-      · simp only [t₀, Function.update_self, Nat.sub_add_cancel hpos, ↓reduceIte]
-      · intro n hn
-        exact ite_eq_right fun h => hn (by omega)
-    · intro t ht
-      refine ite_eq_right fun h => ht ?_
-      funext x
-      by_cases hx : x = e
-      · subst hx
-        have := congrFun h x
-        simp only [t₀, Function.update_self] at this ⊢
-        omega
-      · have := congrFun h x
-        simpa [t₀, hx] using this.symm
+    exact Finset.prod_eq_zero (Finset.mem_univ a)
+      (by simp [poissonBinomial_replicate_one_rate, ha])
 
 /-- Adding one record of type `a` to a histogram turns `poissonSubsampleHistogram` into a
 `γ`-mixture of incrementing bin `a` by `1` and leaving the subsampled histogram unchanged. -/
@@ -658,16 +550,64 @@ theorem poissonSubsampleHistogram_update_succ [Fintype X] [DecidableEq X] (γ : 
     poissonSubsampleHistogram γ (Function.update h a (h a + 1)) =
       mix γ ((poissonSubsampleHistogram γ h).map fun s => Function.update s a (s a + 1))
         (poissonSubsampleHistogram γ h) := by
-  let μ : X → PMF ℕ := fun b => binomialPMF (h b) γ
-  have hfun : (fun b => binomialPMF (Function.update h a (h a + 1) b) γ) =
-      Function.update μ a (mix γ ((μ a).map (· + 1)) (μ a)) := by
-    funext b
-    by_cases hb : b = a
-    · subst hb; simp [μ, binomialPMF_succ]
-    · simp [μ, hb]
-  have hμ_self : Function.update μ a (μ a) = μ := Function.update_eq_self a μ
-  rw [poissonSubsampleHistogram, hfun, piFintype_update_mix, piFintype_update_map_succ, hμ_self]
-  rfl
+  let a₀ : ↥(Finset.univ : Finset X) := ⟨a, Finset.mem_univ a⟩
+  let eX : ↥(Finset.univ : Finset X) ≃ X :=
+    { toFun := Subtype.val
+      invFun := fun x => ⟨x, Finset.mem_univ x⟩
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+  let e : (↥(Finset.univ : Finset X) → ℕ) ≃ (X → ℕ) :=
+    { toFun := fun f x => f (eX.symm x)
+      invFun := fun s i => s i.val
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
+  have hpi (ν : X → PMF ℕ) :
+      Probability.PMF.piFintype ν =
+        (Probability.PMF.piFintype (fun i : ↥(Finset.univ : Finset X) => ν i.val)).map e := by
+    ext s
+    rw [Probability.PMF.map_apply_eq_of_unique _ (a₀ := e.symm s) (e.apply_symm_apply s)
+        (fun _ _ h' => e.injective (h'.trans (e.apply_symm_apply s).symm)),
+      Probability.PMF.piFintype_apply, Probability.PMF.piFintype_apply]
+    exact (Fintype.prod_equiv eX _ _ fun _ => rfl).symm
+  let baseRest := Probability.PMF.piFintype (fun i : ↥((Finset.univ : Finset X).erase a) =>
+    poissonBinomial (List.replicate (h i.val) γ))
+  have hbase : poissonSubsampleHistogram γ h =
+      baseRest.bind fun rest =>
+        (poissonBinomial (List.replicate (h a) γ)).map fun y =>
+          e (Probability.PMF.combineFinsetElem a₀ y rest) := by
+    rw [poissonSubsampleHistogram, hpi, Probability.PMF.piFintype_finset_eq_bind_erase a₀,
+      PMF.map_bind]
+    congr 1 with rest : 1
+    rw [PMF.map_comp]
+    rfl
+  have hrest_eq :
+      (fun i : ↥((Finset.univ : Finset X).erase a) =>
+          poissonBinomial (List.replicate (Function.update h a (h a + 1) i.val) γ)) =
+        fun i : ↥((Finset.univ : Finset X).erase a) =>
+          poissonBinomial (List.replicate (h i.val) γ) := by
+    funext i
+    rw [Function.update_of_ne (Finset.mem_erase.mp i.property).1]
+  rw [poissonSubsampleHistogram, hpi, Probability.PMF.piFintype_finset_eq_bind_erase a₀, hrest_eq,
+    Function.update_self, poissonBinomial_replicate_succ, PMF.map_bind]
+  simp_rw [mix_map]
+  rw [bind_mix]
+  have hright : (baseRest.bind fun rest =>
+      ((poissonBinomial (List.replicate (h a) γ)).map
+        (Probability.PMF.combineFinsetElem a₀ · rest)).map e) =
+      poissonSubsampleHistogram γ h := by
+    rw [hbase]
+    congr 1 with rest : 1
+    rw [PMF.map_comp]; rfl
+  rw [hright]
+  congr 1
+  rw [hbase, PMF.map_bind]
+  congr 1 with rest : 1
+  simp only [PMF.map_comp]
+  congr 1
+  funext y b
+  by_cases hb : b = a
+  · subst hb; simp [e, eX, a₀, Probability.PMF.combineFinsetElem]
+  · simp [e, eX, a₀, Probability.PMF.combineFinsetElem, hb]
 
 /-- **Poisson subsampling amplification for histograms (`HistogramAdjacent`)**: if `M` is
 `(ε, δ)`-DP under `HistogramAdjacent` with `0 ≤ ε`, then running `M` on a rate-`γ` Poisson
@@ -698,32 +638,37 @@ theorem differentiallyPrivate_poissonSubsampleHistogram [Fintype X]
     refine ⟨by omega, fun b hb => ?_⟩
     have hsum0 : ∑ c ∈ Finset.univ.erase a, Nat.dist (h₁ c) (h₂ c) = 0 := by omega
     exact Nat.eq_of_dist_eq_zero
-      (Finset.sum_eq_zero_iff.mp hsum0 b (Finset.mem_erase.mpr ⟨hb, Finset.mem_univ b⟩))
-  have hadj_succ (s : Histogram X) : HistogramAdjacent (Function.update s a (s a + 1)) s := by
-    rw [HistogramAdjacent, histogramL1Dist, ← Finset.add_sum_erase _ _ (Finset.mem_univ a),
-      Function.update_self]
-    have h1 : Nat.dist (s a + 1) (s a) = 1 := by unfold Nat.dist; omega
-    have h0 : ∑ b ∈ Finset.univ.erase a, Nat.dist (Function.update s a (s a + 1) b) (s b) = 0 :=
+      ((Finset.sum_eq_zero_iff.mp hsum0) b (Finset.mem_erase.mpr ⟨hb, Finset.mem_univ b⟩))
+  have hadj_succ (s : Histogram X) :
+      HistogramAdjacent (Function.update s a (s a + 1)) s := by
+    change histogramL1Dist (Function.update s a (s a + 1)) s ≤ 1
+    rw [histogramL1Dist, ← Finset.add_sum_erase _ _ (Finset.mem_univ a), Function.update_self]
+    have hrest : ∑ b ∈ Finset.univ.erase a, Nat.dist (Function.update s a (s a + 1) b) (s b) = 0 :=
       Finset.sum_eq_zero fun b hb => by
         rw [Function.update_of_ne (Finset.mem_erase.mp hb).1, Nat.dist_self]
+    rw [hrest, add_zero, Nat.dist]
     omega
   have hcases : h₁ a = h₂ a + 1 ∨ h₂ a = h₁ a + 1 := by
-    have := hdist1.1; unfold Nat.dist at this; omega
-  rcases hcases with hadd | hrem
+    have hd := hdist1.1
+    rw [Nat.dist] at hd
+    omega
+  rcases hcases with hgt | hlt
   · have hh1 : h₁ = Function.update h₂ a (h₂ a + 1) := by
-      funext b; by_cases hb : b = a
-      · subst hb; simp [hadd]
+      funext b
+      by_cases hb : b = a
+      · subst hb; simp [hgt]
       · simp [hb, hdist1.2 b hb]
-    rw [hh1, poissonSubsampleHistogram_update_succ, mix_bind, PMF.bind_map,
+    rw [hh1, poissonSubsampleHistogram_update_succ γ h₂ a, mix_bind, PMF.bind_map,
       hockeyStick_mix_right_amplified γ hε]
     refine mul_le_mul_of_nonneg_left ?_ zero_le
     exact hockeyStick_bind_mixture_le_of_le _ (poissonSubsampleHistogram γ h₂) _ _ fun s _ =>
       DifferentiallyPrivate.iff_hockeyStick_le.mp hM (hadj_succ s)
   · have hh2 : h₂ = Function.update h₁ a (h₁ a + 1) := by
-      funext b; by_cases hb : b = a
-      · subst hb; simp [hrem]
+      funext b
+      by_cases hb : b = a
+      · subst hb; simp [hlt]
       · simp [hb, (hdist1.2 b hb).symm]
-    rw [hh2, poissonSubsampleHistogram_update_succ, mix_bind, PMF.bind_map]
+    rw [hh2, poissonSubsampleHistogram_update_succ γ h₁ a, mix_bind, PMF.bind_map]
     refine (hockeyStick_right_mix_amplified_le γ hε _ _).trans ?_
     refine mul_le_mul_of_nonneg_left ?_ zero_le
     exact hockeyStick_bind_mixture_le_of_le _ (poissonSubsampleHistogram γ h₁) _ _ fun s _ =>
@@ -743,39 +688,12 @@ section WORSubsampling
 
 variable {ι X R : Type*}
 
-/-- Subsampling rate `m / n ∈ [0, 1]` for sampling `m` records without replacement out of `n`. -/
-@[expose] noncomputable def worRate (m n : ℕ) (hmn : m ≤ n) : I :=
-  ⟨(m : ℝ) / (n : ℝ), div_nonneg (Nat.cast_nonneg m) (Nat.cast_nonneg n), by
-    rcases Nat.eq_zero_or_pos n with rfl | hn
-    · simp [Nat.le_zero.mp hmn]
-    · exact (div_le_one (Nat.cast_pos.mpr hn)).mpr (Nat.cast_le.mpr hmn)⟩
-
-@[simp] theorem worRate_coe (m n : ℕ) (hmn : m ≤ n) :
-    (worRate m n hmn : ℝ) = (m : ℝ) / (n : ℝ) := rfl
-
-@[simp] theorem worRate_zero (n : ℕ) : worRate 0 n (Nat.zero_le n) = 0 := by
-  ext; simp
-
-theorem worRate_self {n : ℕ} (hn : 0 < n) : worRate n n le_rfl = 1 := by
-  ext
-  change (n : ℝ) / (n : ℝ) = 1
-  exact div_self (Nat.cast_pos (α := ℝ).mpr hn).ne'
-
-theorem worRate_lt_one {m n : ℕ} (hmn : m < n) : (worRate m n hmn.le : ℝ) < 1 := by
-  rw [worRate_coe, div_lt_one (Nat.cast_pos.mpr (lt_of_le_of_lt (Nat.zero_le m) hmn))]
-  exact Nat.cast_lt.mpr hmn
-
-/-- Existence of an injection `Fin m ↪ ι` whenever `m ≤ |ι|`. -/
-theorem nonempty_fin_embedding [Fintype ι] {m : ℕ} (hm : m ≤ Fintype.card ι) :
-    Nonempty (Fin m ↪ ι) :=
-  ⟨(Fin.castLEEmb hm).trans (Fintype.equivFin ι).symm.toEmbedding⟩
-
 open Classical in
 /-- Uniform without-replacement (WOR) subsampling of `m` ordered records from a dataset
 `x : ι → X` (with `m ≤ |ι|`): sample a uniform injection `f : Fin m ↪ ι` and return `x ∘ f`. -/
 @[expose] noncomputable def worSubsample [Fintype ι] (m : ℕ) (hm : m ≤ Fintype.card ι)
     (x : ι → X) : PMF (Fin m → X) :=
-  letI : Nonempty (Fin m ↪ ι) := nonempty_fin_embedding hm
+  letI : Nonempty (Fin m ↪ ι) := Function.Embedding.nonempty_of_card_le (by simpa using hm)
   (uniformOfFintype (Fin m ↪ ι)).map fun (f : Fin m ↪ ι) => x ∘ ⇑f
 
 /-- WOR subsampling `0` records deterministically returns the empty tuple `Fin.elim0`. -/
@@ -793,7 +711,6 @@ section SwapCoupling
 variable [Fintype ι] [DecidableEq ι]
 
 omit [Fintype ι] [DecidableEq ι] in
-/-- Replace position `k` of an injection `f : Fin m ↪ ι` by an element `j` outside its range. -/
 private def replaceEmbAt {m : ℕ} (f : Fin m ↪ ι) (j : ι) (hj : ¬ ∃ t : Fin m, f t = j)
     (k : Fin m) : Fin m ↪ ι where
   toFun t := if t = k then j else f t
@@ -818,182 +735,101 @@ private theorem replaceEmbAt_hammingAdjacent {m : ℕ} (f : Fin m ↪ ι) (j : �
   have h2 : t₂ = k := by_contra fun h => ht₂ (by simp [replaceEmbAt_apply, h])
   exact h1.trans h2.symm
 
-private theorem card_embWithout_eq {m : ℕ} (i : ι) :
-    ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i).card =
-      (Fintype.card ι - 1).descFactorial m := by
-  have heq : {f : Fin m ↪ ι // ¬ ∃ t : Fin m, f t = i} ≃ (Fin m ↪ {j : ι // j ≠ i}) :=
-    { toFun := fun ⟨f, hf⟩ =>
-        ⟨fun t => ⟨f t, fun h => hf ⟨t, h⟩⟩,
-          fun _ _ h => f.injective (congrArg Subtype.val h)⟩
-      invFun := fun g =>
-        ⟨g.trans (Function.Embedding.subtype _), fun ⟨t, ht⟩ => (g t).property ht⟩
-      left_inv := fun ⟨_, _⟩ => by ext t; rfl
-      right_inv := fun _ => by ext t; rfl }
-  rw [← Fintype.card_subtype, Fintype.card_congr heq, Fintype.card_embedding_eq, Fintype.card_fin,
-    Fintype.card_subtype_compl, Fintype.card_subtype_eq]
-
-private theorem card_emb_partition_mul {m : ℕ} (hm : m ≤ Fintype.card ι) (i : ι) :
-    ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i).card *
-        Fintype.card ι =
-        (Fintype.card ι - m) * Fintype.card (Fin m ↪ ι) ∧
-      ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i).card *
-        Fintype.card ι =
-        m * Fintype.card (Fin m ↪ ι) := by
-  set n := Fintype.card ι
-  have hn_pos : 0 < n := Fintype.card_pos_iff.mpr ⟨i⟩
-  have htot : Fintype.card (Fin m ↪ ι) = n.descFactorial m := by
-    rw [Fintype.card_embedding_eq, Fintype.card_fin]
-  have hdesc : (n - 1).descFactorial m * n = (n - m) * n.descFactorial m := by
-    obtain ⟨n', hn'⟩ := Nat.exists_eq_succ_of_ne_zero hn_pos.ne'
-    rw [hn', Nat.succ_sub_one]
-    have hmul_desc : ∀ k, (n' + 1) * n'.descFactorial k = (n' + 1).descFactorial (k + 1) := by
-      intro k
-      induction k with
-      | zero => simp
-      | succ k ih =>
-        calc (n' + 1) * n'.descFactorial (k + 1)
-            = (n' - k) * ((n' + 1) * n'.descFactorial k) := by rw [Nat.descFactorial_succ]; ring
-          _ = (n' + 1 - (k + 1)) * (n' + 1).descFactorial (k + 1) := by
-              rw [ih]; congr 1; omega
-          _ = (n' + 1).descFactorial (k + 2) := (Nat.descFactorial_succ _ _).symm
-    have h1 := hmul_desc m
-    have h2 := Nat.descFactorial_succ (n' + 1) m
-    linarith
-  have hA :
-      ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i).card * n =
-        (n - m) * Fintype.card (Fin m ↪ ι) := by
-    rw [card_embWithout_eq, htot, hdesc]
-  have hsum :
-      ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i).card +
-        ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i).card =
-      Fintype.card (Fin m ↪ ι) := by
-    simpa only [Finset.card_univ] using
-      Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset (Fin m ↪ ι)))
-        (fun f => ∃ t : Fin m, f t = i)
-  refine ⟨hA, ?_⟩
-  have hmul := congrArg (· * n) hsum
-  have htot_mul : m * Fintype.card (Fin m ↪ ι) + (n - m) * Fintype.card (Fin m ↪ ι) =
-      Fintype.card (Fin m ↪ ι) * n := by
-    rw [← add_mul, Nat.add_sub_of_le hm, mul_comm]
-  rw [add_mul, hA] at hmul
-  omega
-
-/-- For `m < |ι|`, there exists an injection `Fin m ↪ ι` avoiding `i`. -/
-theorem embWithout_nonempty {m : ℕ} (hm_lt : m < Fintype.card ι) (i : ι) :
+private theorem embWithout_nonempty {m : ℕ} (hm_lt : m < Fintype.card ι) (i : ι) :
     ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i).Nonempty := by
-  rw [← Finset.card_pos, card_embWithout_eq]
-  exact Nat.descFactorial_pos.mpr (by omega)
+  have hcard : Fintype.card (Fin m) ≤ Fintype.card {j : ι // j ≠ i} := by
+    rw [Fintype.card_fin, Fintype.card_subtype_compl, Fintype.card_subtype_eq]
+    omega
+  obtain ⟨g⟩ := Function.Embedding.nonempty_of_card_le hcard
+  exact ⟨g.trans (Function.Embedding.subtype _),
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun ⟨t, ht⟩ => (g t).property ht⟩⟩
 
-/-- For `0 < m ≤ |ι|`, there exists an injection `Fin m ↪ ι` hitting `i`. -/
-theorem embWith_nonempty {m : ℕ} (hm_pos : 0 < m) (hm : m ≤ Fintype.card ι) (i : ι) :
+private theorem embWith_nonempty {m : ℕ} (hm_pos : 0 < m) (hm : m ≤ Fintype.card ι) (i : ι) :
     ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i).Nonempty := by
-  rw [← Finset.card_pos]
-  by_contra hle
-  have h0 : ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i).card = 0 :=
-    Nat.le_zero.mp (not_lt.mp hle)
-  have hmul := (card_emb_partition_mul hm i).2
-  rw [h0, zero_mul] at hmul
-  have htot : 0 < Fintype.card (Fin m ↪ ι) := by
-    rw [Fintype.card_embedding_eq, Fintype.card_fin]
-    exact Nat.descFactorial_pos.mpr hm
-  exact (Nat.mul_pos hm_pos htot).ne' hmul.symm
+  obtain ⟨f₀⟩ := Function.Embedding.nonempty_of_card_le (α := Fin m) (β := ι) (by simpa using hm)
+  let t₀ : Fin m := ⟨0, hm_pos⟩
+  exact ⟨f₀.trans (Equiv.swap (f₀ t₀) i).toEmbedding,
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨t₀, by simp⟩⟩⟩
 
-/-- Splitting `uniformOfFintype (Fin m ↪ ι)` on whether `∃ t, f t = i` yields a binary mixture
-with exact weight `worRate m |ι| hm = m / |ι|`. -/
-theorem uniformOfFintype_emb_eq_mix {m : ℕ} (hm_pos : 0 < m) (hm_lt : m < Fintype.card ι) (i : ι) :
-    have : Nonempty (Fin m ↪ ι) := nonempty_fin_embedding hm_lt.le
+private theorem uniformOfFintype_emb_eq_mix {m : ℕ} (hm_pos : 0 < m) (hm_lt : m < Fintype.card ι)
+    (i : ι) :
+    have : Nonempty (Fin m ↪ ι) := Function.Embedding.nonempty_of_card_le (by simpa using hm_lt.le)
     uniformOfFintype (Fin m ↪ ι) =
-      mix (worRate m (Fintype.card ι) hm_lt.le)
+      mix (natRatioI m (Fintype.card ι) hm_lt.le)
         (uniformOfFinset
           ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i)
           (embWith_nonempty hm_pos hm_lt.le i))
         (uniformOfFinset
           ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i)
           (embWithout_nonempty hm_lt i)) := by
-  have : Nonempty (Fin m ↪ ι) := nonempty_fin_embedding hm_lt.le
-  have hpart := uniformOfFintype_eq_mix_filter (Ω := Fin m ↪ ι) (fun f => ∃ t : Fin m, f t = i)
-    (embWith_nonempty hm_pos hm_lt.le i) (embWithout_nonempty hm_lt i)
-  have hrate :
-      (⟨(((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i).card : ℝ) /
-          Fintype.card (Fin m ↪ ι),
-        div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _),
-        (div_le_one (Nat.cast_pos.mpr Fintype.card_pos)).mpr
-          (by exact_mod_cast Finset.card_filter_le Finset.univ _)⟩ : I) =
-        worRate m (Fintype.card ι) hm_lt.le := by
+  intro this
+  set A := (Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i
+  set B := (Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i
+  have hsdiff : (Finset.univ : Finset (Fin m ↪ ι)) \ A = B := by ext f; simp [A, B]
+  have hA : A.Nonempty := embWithout_nonempty hm_lt i
+  have hB : B.Nonempty := embWith_nonempty hm_pos hm_lt.le i
+  have hsplit := uniformOfFinset_split_subset (Finset.subset_univ A) hA (hsdiff ▸ hB)
+  have huniv :
+      uniformOfFintype (Fin m ↪ ι) =
+        uniformOfFinset Finset.univ (hA.mono (Finset.subset_univ A)) := by
+    ext f; simp [uniformOfFintype_apply, uniformOfFinset_apply]
+  have hcardB : (Finset.univ : Finset (Fin m ↪ ι)).card - A.card = B.card := by
+    rw [← Finset.card_sdiff_of_subset (Finset.subset_univ A), hsdiff]
+  have hprob := Probability.prob_uniformOfFintype_embedding_mem_range (ι := Fin m) (α := ι) i
+  rw [Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, Fintype.card_fin] at hprob
+  have hBcard_eq : (Finset.univ.filter fun e : Fin m ↪ ι => i ∈ Set.range e).card = B.card := by
+    congr 1; ext e; simp [B, Set.mem_range]
+  have hrate : natRatioI ((Finset.univ : Finset (Fin m ↪ ι)).card - A.card)
+      (Finset.univ : Finset (Fin m ↪ ι)).card (Nat.sub_le _ _) =
+      natRatioI m (Fintype.card ι) hm_lt.le := by
     ext
-    dsimp only [worRate_coe]
-    have hmul :
-        (((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i).card : ℝ) *
-          Fintype.card ι =
-        (m : ℝ) * Fintype.card (Fin m ↪ ι) := by
-      exact_mod_cast (card_emb_partition_mul hm_lt.le i).2
-    have hcard_pos : (0 : ℝ) < Fintype.card (Fin m ↪ ι) := Nat.cast_pos.mpr Fintype.card_pos
-    have hn_pos : (0 : ℝ) < Fintype.card ι :=
-      Nat.cast_pos.mpr (lt_of_le_of_lt (Nat.zero_le m) hm_lt)
-    rw [div_eq_div_iff hcard_pos.ne' hn_pos.ne']
-    exact hmul
-  simpa only [hrate] using hpart
-
-omit [Fintype ι] [DecidableEq ι] in
-private theorem exists_perm_comp_emb_eq [Finite ι] {m : ℕ} (g₁ g₂ : Fin m ↪ ι) :
-    ∃ π : Equiv.Perm ι, ∀ t : Fin m, π (g₁ t) = g₂ t := by
-  classical
-  let : Fintype ι := Fintype.ofFinite ι
-  let toImg (g : Fin m ↪ ι) : Fin m ≃ Finset.univ.image g := Equiv.ofBijective
-    (fun t => ⟨g t, Finset.mem_image_of_mem g (Finset.mem_univ t)⟩)
-    ((Fintype.bijective_iff_injective_and_card _).mpr
-      ⟨fun _ _ h => g.injective (congrArg Subtype.val h), by
-        rw [Fintype.card_fin, Fintype.card_coe, Finset.card_image_of_injective _ g.injective,
-          Finset.card_univ, Fintype.card_fin]⟩)
-  have hcardC :
-      Fintype.card {x : ι // x ∉ Finset.univ.image g₁} =
-        Fintype.card {x : ι // x ∉ Finset.univ.image g₂} := by
-    simp only [Fintype.card_subtype_compl, Fintype.card_coe,
-      Finset.card_image_of_injective _ g₁.injective, Finset.card_image_of_injective _ g₂.injective]
-  let π : Equiv.Perm ι :=
-    (Equiv.sumCompl (· ∈ Finset.univ.image g₁)).symm.trans
-      ((Equiv.sumCongr ((toImg g₁).symm.trans (toImg g₂)) (Fintype.equivOfCardEq hcardC)).trans
-        (Equiv.sumCompl (· ∈ Finset.univ.image g₂)))
-  refine ⟨π, fun t => ?_⟩
-  have hmem : g₁ t ∈ Finset.univ.image g₁ := Finset.mem_image_of_mem g₁ (Finset.mem_univ t)
-  have hsymm : (toImg g₁).symm ⟨g₁ t, hmem⟩ = t := (toImg g₁).injective (by simp [toImg])
-  simp [π, Equiv.sumCompl_symm_apply_of_pos hmem, hsymm, toImg]
+    change (((Finset.univ : Finset (Fin m ↪ ι)).card - A.card : ℕ) : ℝ) /
+        ((Finset.univ : Finset (Fin m ↪ ι)).card : ℝ) = (m : ℝ) / (Fintype.card ι : ℝ)
+    rw [hcardB, ← hBcard_eq, Finset.card_univ]
+    exact hprob
+  rw [huniv, hsplit, hrate]
+  change mix _ (uniformOfFinset (Finset.univ \ A) _) (uniformOfFinset A hA) = _
+  simp only [hsdiff]
+  rfl
 
 /-- **WOR swap coupling**: for `0 < m < |ι|` and any coordinate `i : ι`, there is an exact
 coupling `ω` between uniform `m`-injections avoiding `i` and uniform `m`-injections hitting `i`
 such that every pair `(f, g)` in `ω.support` is `HammingAdjacent` (differing at a single slot). -/
 theorem worSwapCoupling {m : ℕ} (hm_pos : 0 < m) (hm_lt : m < Fintype.card ι) (i : ι) :
-    ∃ ω : PMF ((Fin m ↪ ι) × (Fin m ↪ ι)),
+    ∃ (hA : ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i).Nonempty)
+      (hB : ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i).Nonempty)
+      (ω : PMF ((Fin m ↪ ι) × (Fin m ↪ ι))),
       IsCoupling ω
         (uniformOfFinset
-          ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i)
-          (embWithout_nonempty hm_lt i))
+          ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i) hA)
         (uniformOfFinset
-          ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i)
-          (embWith_nonempty hm_pos hm_lt.le i)) ∧
+          ((Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i) hB) ∧
       ∀ p ∈ ω.support, HammingAdjacent (⇑p.1) (⇑p.2) := by
   set A := (Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i
   set B := (Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i
-  have : Nonempty A := Finset.nonempty_coe_sort.mpr (embWithout_nonempty hm_lt i)
+  have hA : A.Nonempty := embWithout_nonempty hm_lt i
+  have hB : B.Nonempty := embWith_nonempty hm_pos hm_lt.le i
+  have : Nonempty A := Finset.nonempty_coe_sort.mpr hA
   have : Nonempty (Fin m) := ⟨⟨0, hm_pos⟩⟩
   let Φ : A × Fin m → Fin m ↪ ι := fun p =>
     replaceEmbAt p.1.val i (Finset.mem_filter.mp p.1.property).2 p.2
   let ω : PMF ((Fin m ↪ ι) × (Fin m ↪ ι)) :=
     (uniformOfFintype (A × Fin m)).map fun p => (p.1.val, Φ p)
-  refine ⟨ω, ⟨?_, ?_⟩, fun p hp => ?_⟩
+  refine ⟨hA, hB, ω, ⟨?_, ?_⟩, fun p hp => ?_⟩
   · change ((uniformOfFintype (A × Fin m)).map fun p => (p.1.val, Φ p)).map Prod.fst = _
     rw [PMF.map_comp, show Prod.fst ∘ (fun p : A × Fin m => (p.1.val, Φ p)) =
         Subtype.val ∘ Prod.fst from rfl, ← PMF.map_comp, uniformOfFintype_prod_map_fst,
       uniformOfFintype_finset_map_val]
   · change ((uniformOfFintype (A × Fin m)).map fun p => (p.1.val, Φ p)).map Prod.snd = _
     rw [PMF.map_comp]
-    refine uniformOfFintype_map_eq_uniformOfFinset_of_equiv Φ B (embWith_nonempty hm_pos hm_lt.le i)
+    refine uniformOfFintype_map_eq_uniformOfFinset_of_equiv Φ B hB
       (fun p => Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨p.2, by simp [Φ, replaceEmbAt_apply]⟩⟩)
       fun g₁ hg₁ g₂ hg₂ => ?_
     obtain ⟨k₁, hk₁⟩ := (Finset.mem_filter.mp hg₁).2
     obtain ⟨k₂, hk₂⟩ := (Finset.mem_filter.mp hg₂).2
     let τ : Equiv.Perm (Fin m) := Equiv.swap k₁ k₂
-    obtain ⟨π, hπ⟩ := exists_perm_comp_emb_eq (τ.toEmbedding.trans g₁) g₂
+    obtain ⟨π, hπ⟩ := Equiv.Perm.exists_extending_pair
+      (τ.toEmbedding.trans g₁) g₂ (τ.toEmbedding.trans g₁).injective g₂.injective
     have hπi : π i = i := by
       simpa only [Function.Embedding.trans_apply, Equiv.toEmbedding_apply, τ,
         Equiv.swap_apply_right, hk₁, hk₂] using hπ k₂
@@ -1038,18 +874,21 @@ theorem differentiallyPrivate_worSubsample [Fintype ι]
     (hM : DifferentiallyPrivate HammingAdjacent M ε δ) :
     DifferentiallyPrivate HammingAdjacent
       (fun x : ι → X => (worSubsample m hm x).bind M)
-      (amplifiedEpsilon (worRate m (Fintype.card ι) hm) ε)
-      (ENNReal.ofReal (worRate m (Fintype.card ι) hm) * δ) := by
+      (amplifiedEpsilon (natRatioI m (Fintype.card ι) hm) ε)
+      (ENNReal.ofReal (natRatioI m (Fintype.card ι) hm) * δ) := by
   classical
   rw [DifferentiallyPrivate.iff_hockeyStick_le]
   intro x y hxy
   rcases Nat.eq_zero_or_pos m with rfl | hm_pos
-  · simp [worSubsample_zero, hockeyStick_self le_rfl]
+  · have hrate0 : natRatioI 0 (Fintype.card ι) hm = 0 := by ext; simp [natRatioI]
+    simp [hrate0, worSubsample_zero, hockeyStick_self le_rfl]
   rcases eq_or_lt_of_le hm with rfl | hm_lt
-  · have hn_pos : 0 < Fintype.card ι := hm_pos
-    rw [worRate_self hn_pos, amplifiedEpsilon_one_rate]
+  · have hrate1 : natRatioI (Fintype.card ι) (Fintype.card ι) hm = 1 := by
+      ext; exact div_self (Nat.cast_pos (α := ℝ).mpr hm_pos).ne'
+    rw [hrate1, amplifiedEpsilon_one_rate]
     simp only [Set.Icc.coe_one, ENNReal.ofReal_one, one_mul]
-    have : Nonempty (Fin (Fintype.card ι) ↪ ι) := nonempty_fin_embedding le_rfl
+    have : Nonempty (Fin (Fintype.card ι) ↪ ι) :=
+      Function.Embedding.nonempty_of_card_le (by simp)
     simp only [worSubsample, PMF.bind_map]
     refine hockeyStick_bind_mixture_le_of_le _ (uniformOfFintype (Fin (Fintype.card ι) ↪ ι))
       _ _ fun f _ => DifferentiallyPrivate.iff_hockeyStick_le.mp hM ?_
@@ -1060,7 +899,7 @@ theorem differentiallyPrivate_worSubsample [Fintype ι]
       (ENNReal.one_le_ofReal.mpr (Real.one_le_exp (amplifiedEpsilon_nonneg _ hε)))]
     exact zero_le
   obtain ⟨i, hi⟩ := Function.ne_iff.mp heq
-  set γ := worRate m (Fintype.card ι) hm
+  set γ := natRatioI m (Fintype.card ι) hm
   set A := (Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ¬ ∃ t : Fin m, f t = i
   set B := (Finset.univ : Finset (Fin m ↪ ι)).filter fun f => ∃ t : Fin m, f t = i
   have hA : A.Nonempty := embWithout_nonempty hm_lt i
@@ -1070,7 +909,7 @@ theorem differentiallyPrivate_worSubsample [Fintype ι]
         mix γ
           ((uniformOfFinset B hB).bind fun f => M (z ∘ f))
           ((uniformOfFinset A hA).bind fun f => M (z ∘ f)) := by
-    have : Nonempty (Fin m ↪ ι) := nonempty_fin_embedding hm
+    have : Nonempty (Fin m ↪ ι) := Function.Embedding.nonempty_of_card_le (by simpa using hm)
     rw [worSubsample, PMF.bind_map, uniformOfFintype_emb_eq_mix hm_pos hm_lt i, mix_bind]
     rfl
   have hbase_eq :
@@ -1086,7 +925,7 @@ theorem differentiallyPrivate_worSubsample [Fintype ι]
   refine hockeyStick_mix_amplified_le γ hε ?_ ?_
   · refine hockeyStick_bind_mixture_le_of_le _ (uniformOfFinset B hB) _ _ fun f _ =>
       DifferentiallyPrivate.iff_hockeyStick_le.mp hM fun _ ht₁ _ ht₂ => f.injective (hxy ht₁ ht₂)
-  · obtain ⟨ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling hm_pos hm_lt i
+  · obtain ⟨_, _, ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling hm_pos hm_lt i
     rw [← hω2, ← hω1, PMF.bind_map, PMF.bind_map]
     refine hockeyStick_bind_mixture_le_of_le _ ω _ _ fun p hp =>
       DifferentiallyPrivate.iff_hockeyStick_le.mp hM ?_
@@ -1099,7 +938,7 @@ theorem differentiallyPrivate_worSubsample_of_pure [Fintype ι]
     {ε : ℝ} (hε : 0 ≤ ε) (hM : DifferentiallyPrivate HammingAdjacent M ε 0) :
     DifferentiallyPrivate HammingAdjacent
       (fun x : ι → X => (worSubsample m hm x).bind M)
-      (amplifiedEpsilon (worRate m (Fintype.card ι) hm) ε) 0 := by
+      (amplifiedEpsilon (natRatioI m (Fintype.card ι) hm) ε) 0 := by
   simpa only [mul_zero] using differentiallyPrivate_worSubsample m hm hε hM
 
 private theorem worSubsample_option_without_eq [Fintype ι]
@@ -1113,7 +952,7 @@ private theorem worSubsample_option_without_eq [Fintype ι]
       worSubsample m hm x := by
   classical
   intro hm_lt
-  have : Nonempty (Fin m ↪ ι) := nonempty_fin_embedding hm
+  have : Nonempty (Fin m ↪ ι) := Function.Embedding.nonempty_of_card_le (by simpa using hm)
   set A := (Finset.univ : Finset (Fin m ↪ Option ι)).filter fun f => ¬ ∃ t : Fin m, f t = none
   have hA : A.Nonempty := embWithout_nonempty hm_lt none
   have : Nonempty A := Finset.nonempty_coe_sort.mpr hA
@@ -1144,7 +983,7 @@ private theorem worSubsample_option_eq_mix [Fintype ι]
     have hm' : m ≤ Fintype.card (Option ι) := by
       rw [Fintype.card_option]; exact Nat.le_succ_of_le hm
     worSubsample m hm' (Option.elim · v x) =
-      mix (worRate m (Fintype.card ι + 1) (Nat.le_succ_of_le hm))
+      mix (natRatioI m (Fintype.card ι + 1) (Nat.le_succ_of_le hm))
         ((uniformOfFinset
             ((Finset.univ : Finset (Fin m ↪ Option ι)).filter fun f => ∃ t : Fin m, f t = none)
             (by classical exact embWith_nonempty hm_pos hm' none)).map fun (f : Fin m ↪ Option ι) =>
@@ -1154,10 +993,10 @@ private theorem worSubsample_option_eq_mix [Fintype ι]
   intro hm'
   have hm_lt : m < Fintype.card (Option ι) := by
     rw [Fintype.card_option]; exact Nat.lt_succ_of_le hm
-  have hrate : worRate m (Fintype.card (Option ι)) hm' =
-      worRate m (Fintype.card ι + 1) (Nat.le_succ_of_le hm) := by
-    ext; simp [Fintype.card_option]
-  have : Nonempty (Fin m ↪ Option ι) := nonempty_fin_embedding hm'
+  have hrate : natRatioI m (Fintype.card (Option ι)) hm' =
+      natRatioI m (Fintype.card ι + 1) (Nat.le_succ_of_le hm) := by
+    ext; simp [natRatioI, Fintype.card_option]
+  have : Nonempty (Fin m ↪ Option ι) := Function.Embedding.nonempty_of_card_le (by simpa using hm')
   rw [worSubsample, uniformOfFintype_emb_eq_mix hm_pos hm_lt none, mix_map,
     worSubsample_option_without_eq hm v x, hrate]
 
@@ -1173,20 +1012,21 @@ theorem hockeyStick_worSubsample_option_le [Fintype ι]
       rw [Fintype.card_option]; exact Nat.le_succ_of_le hm
     hockeyStick
         (ENNReal.ofReal (Real.exp
-          (amplifiedEpsilon (worRate m (Fintype.card ι + 1) (Nat.le_succ_of_le hm)) ε)))
+          (amplifiedEpsilon (natRatioI m (Fintype.card ι + 1) (Nat.le_succ_of_le hm)) ε)))
         ((worSubsample m hm' (Option.elim · v x)).bind M)
         ((worSubsample m hm x).bind M) ≤
-      ENNReal.ofReal (worRate m (Fintype.card ι + 1) (Nat.le_succ_of_le hm)) * δ := by
+      ENNReal.ofReal (natRatioI m (Fintype.card ι + 1) (Nat.le_succ_of_le hm)) * δ := by
   classical
   intro hm'
   rcases Nat.eq_zero_or_pos m with rfl | hm_pos
-  · simp [worSubsample_zero, hockeyStick_self le_rfl]
+  · have hrate0 : natRatioI 0 (Fintype.card ι + 1) (Nat.zero_le _) = 0 := by ext; simp [natRatioI]
+    simp [hrate0, worSubsample_zero, hockeyStick_self le_rfl]
   have hm_lt : m < Fintype.card (Option ι) := by
     rw [Fintype.card_option]; exact Nat.lt_succ_of_le hm
   rw [worSubsample_option_eq_mix hm_pos hm v x, mix_bind, PMF.bind_map,
     hockeyStick_mix_right_amplified _ hε]
   refine mul_le_mul_of_nonneg_left ?_ zero_le
-  obtain ⟨ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling (ι := Option ι) hm_pos hm_lt none
+  obtain ⟨_, _, ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling (ι := Option ι) hm_pos hm_lt none
   rw [← worSubsample_option_without_eq hm v x, PMF.bind_map, ← hω2, ← hω1, PMF.bind_map,
     PMF.bind_map]
   refine hockeyStick_bind_mixture_le_of_le _ ω _ _ fun p hp =>
@@ -1208,20 +1048,21 @@ theorem hockeyStick_option_worSubsample_le [Fintype ι]
       rw [Fintype.card_option]; exact Nat.le_succ_of_le hm
     hockeyStick
         (ENNReal.ofReal (Real.exp
-          (amplifiedEpsilon (worRate m (Fintype.card ι + 1) (Nat.le_succ_of_le hm)) ε)))
+          (amplifiedEpsilon (natRatioI m (Fintype.card ι + 1) (Nat.le_succ_of_le hm)) ε)))
         ((worSubsample m hm x).bind M)
         ((worSubsample m hm' (Option.elim · v x)).bind M) ≤
-      ENNReal.ofReal (worRate m (Fintype.card ι + 1) (Nat.le_succ_of_le hm)) * δ := by
+      ENNReal.ofReal (natRatioI m (Fintype.card ι + 1) (Nat.le_succ_of_le hm)) * δ := by
   classical
   intro hm'
   rcases Nat.eq_zero_or_pos m with rfl | hm_pos
-  · simp [worSubsample_zero, hockeyStick_self le_rfl]
+  · have hrate0 : natRatioI 0 (Fintype.card ι + 1) (Nat.zero_le _) = 0 := by ext; simp [natRatioI]
+    simp [hrate0, worSubsample_zero, hockeyStick_self le_rfl]
   have hm_lt : m < Fintype.card (Option ι) := by
     rw [Fintype.card_option]; exact Nat.lt_succ_of_le hm
   rw [worSubsample_option_eq_mix hm_pos hm v x, mix_bind, PMF.bind_map]
   refine (hockeyStick_right_mix_amplified_le _ hε _ _).trans ?_
   refine mul_le_mul_of_nonneg_left ?_ zero_le
-  obtain ⟨ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling (ι := Option ι) hm_pos hm_lt none
+  obtain ⟨_, _, ω, ⟨hω1, hω2⟩, hω_adj⟩ := worSwapCoupling (ι := Option ι) hm_pos hm_lt none
   rw [← worSubsample_option_without_eq hm v x, PMF.bind_map, ← hω1, ← hω2, PMF.bind_map,
     PMF.bind_map]
   refine hockeyStick_bind_mixture_le_of_le _ ω _ _ fun p hp =>
@@ -1245,60 +1086,42 @@ open Classical in
 unordered `m`-element subsets `worSubsampleSubset m hm`. -/
 theorem map_image_uniformOfFintype_emb [Fintype ι] [DecidableEq ι]
     (m : ℕ) (hm : m ≤ Fintype.card ι) :
-    have : Nonempty (Fin m ↪ ι) := nonempty_fin_embedding hm
+    have : Nonempty (Fin m ↪ ι) := Function.Embedding.nonempty_of_card_le (by simpa using hm)
     (uniformOfFintype (Fin m ↪ ι)).map
         (fun (f : Fin m ↪ ι) => (⟨Finset.univ.image f, by
           rw [Finset.card_image_of_injective _ f.injective, Finset.card_univ, Fintype.card_fin]⟩ :
             {s : Finset ι // s.card = m})) =
       worSubsampleSubset m hm := by
-  have : Nonempty (Fin m ↪ ι) := nonempty_fin_embedding hm
-  have hne : (Finset.univ.powersetCard m : Finset (Finset ι)).Nonempty :=
-    Finset.powersetCard_nonempty.mpr (by simpa only [Finset.card_univ] using hm)
-  obtain ⟨s₀, hs₀⟩ := hne
-  have : Nonempty {s : Finset ι // s.card = m} := ⟨⟨s₀, (Finset.mem_powersetCard.mp hs₀).2⟩⟩
-  rw [worSubsampleSubset]
-  refine eq_uniformOfFintype_of_forall_eq fun s₁ s₂ => ?_
-  have hfib (s : {s : Finset ι // s.card = m}) :
+  have : Nonempty (Fin m ↪ ι) := Function.Embedding.nonempty_of_card_le (by simpa using hm)
+  have himg := uniformOfFintype_embedding_map_image (α := ι) hm
+  have hval :
       ((uniformOfFintype (Fin m ↪ ι)).map fun (f : Fin m ↪ ι) =>
           (⟨Finset.univ.image f, by
             rw [Finset.card_image_of_injective _ f.injective, Finset.card_univ,
-              Fintype.card_fin]⟩ : {s : Finset ι // s.card = m})) s =
-        (Nat.factorial m : ℝ≥0∞) * (Fintype.card (Fin m ↪ ι) : ℝ≥0∞)⁻¹ := by
-    rw [PMF.map_apply, tsum_fintype]
-    simp only [uniformOfFintype_apply, ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-    congr 1
-    have heqv : {f : Fin m ↪ ι // Finset.univ.image f = s.val} ≃ (Fin m ≃ s.val) :=
-      { toFun := fun ⟨f, hf⟩ =>
-          Equiv.ofBijective
-            (fun t => ⟨f t, hf ▸ Finset.mem_image_of_mem f (Finset.mem_univ t)⟩)
-            ((Fintype.bijective_iff_injective_and_card _).mpr
-              ⟨fun _ _ h => f.injective (congrArg Subtype.val h), by
-                rw [Fintype.card_fin, Fintype.card_coe, s.property]⟩)
-        invFun := fun e =>
-          ⟨e.toEmbedding.trans (Function.Embedding.subtype _), by
-            ext x
-            simp only [Finset.mem_image, Finset.mem_univ, true_and, Function.Embedding.trans_apply,
-              Equiv.toEmbedding_apply, Function.Embedding.coe_subtype]
-            exact ⟨fun ⟨t, ht⟩ => ht ▸ (e t).property, fun hx => ⟨e.symm ⟨x, hx⟩, by simp⟩⟩⟩
-        left_inv := fun ⟨_, _⟩ => by ext t; rfl
-        right_inv := fun _ => by ext t; rfl }
-    have hcard :
-        (Finset.univ.filter fun f : Fin m ↪ ι => s = ⟨Finset.univ.image f, by
+              Fintype.card_fin]⟩ : {s : Finset ι // s.card = m})).map Subtype.val =
+        (worSubsampleSubset m hm).map Subtype.val := by
+    rw [PMF.map_comp]
+    have hfun : Subtype.val ∘ (fun (f : Fin m ↪ ι) =>
+        (⟨Finset.univ.image f, by
           rw [Finset.card_image_of_injective _ f.injective, Finset.card_univ,
-            Fintype.card_fin]⟩).card = Nat.factorial m := by
-      have hfilt :
-          (Finset.univ.filter fun f : Fin m ↪ ι => s = ⟨Finset.univ.image f, by
-            rw [Finset.card_image_of_injective _ f.injective, Finset.card_univ,
-              Fintype.card_fin]⟩) =
-          Finset.univ.filter fun f : Fin m ↪ ι => Finset.univ.image f = s.val := by
-        ext f; simp [Subtype.ext_iff, eq_comm]
-      have hperm : (Fin m ≃ s.val) ≃ Equiv.Perm (Fin m) :=
-        Equiv.equivCongr (Equiv.refl (Fin m))
-          (Fintype.equivOfCardEq (by rw [Fintype.card_fin, Fintype.card_coe, s.property])).symm
-      rw [hfilt, ← Fintype.card_subtype, Fintype.card_congr heqv, Fintype.card_congr hperm,
-        Fintype.card_perm, Fintype.card_fin]
-    exact_mod_cast hcard
-  rw [hfib s₁, hfib s₂]
+            Fintype.card_fin]⟩ : {s : Finset ι // s.card = m})) = fun f => Finset.univ.map f := by
+      funext f; exact (Finset.map_eq_image f Finset.univ).symm
+    rw [hfun, himg, worSubsampleSubset]
+    let e : ↥((Finset.univ : Finset ι).powersetCard m) ≃ {s : Finset ι // s.card = m} :=
+      { toFun := fun ⟨s, hs⟩ => ⟨s, (Finset.mem_powersetCard.mp hs).2⟩
+        invFun := fun ⟨s, hs⟩ => ⟨s, Finset.mem_powersetCard.mpr ⟨Finset.subset_univ s, hs⟩⟩
+        left_inv := fun _ => rfl
+        right_inv := fun _ => rfl }
+    have : Nonempty ↥((Finset.univ : Finset ι).powersetCard m) :=
+      Finset.nonempty_coe_sort.mpr (Finset.powersetCard_nonempty.mpr (by simpa using hm))
+    have : Nonempty {s : Finset ι // s.card = m} := e.nonempty_congr.mp inferInstance
+    rw [← uniformOfFintype_finset_map_val ((Finset.univ : Finset ι).powersetCard m)]
+    change (uniformOfFintype ↥((Finset.univ : Finset ι).powersetCard m)).map Subtype.val =
+      (uniformOfFintype {s : Finset ι // s.card = m}).map Subtype.val
+    relabel_uniform e with s
+  ext s
+  have hpt := congrArg (fun p : PMF (Finset ι) => p s.val) hval
+  simpa only [Probability.PMF.map_apply_of_injective _ Subtype.val_injective] using hpt
 
 /-- **Unordered `m`-subset WOR amplification for histogram mechanisms**: if
 `M : Histogram X → PMF R` is `(ε, δ)`-DP under fixed-weight-`m` replacement adjacency
@@ -1314,8 +1137,8 @@ theorem differentiallyPrivate_worSubsampleSubset_histogram [Fintype ι] [Fintype
     DifferentiallyPrivate HammingAdjacent
       (fun x : ι → X =>
         (worSubsampleSubset m hm).bind fun s => M (rowCount fun j : s.val => x j))
-      (amplifiedEpsilon (worRate m (Fintype.card ι) hm) ε)
-      (ENNReal.ofReal (worRate m (Fintype.card ι) hm) * δ) := by
+      (amplifiedEpsilon (natRatioI m (Fintype.card ι) hm) ε)
+      (ENNReal.ofReal (natRatioI m (Fintype.card ι) hm) * δ) := by
   classical
   have hbase : DifferentiallyPrivate HammingAdjacent (fun v : Fin m → X => M (rowCount v)) ε δ := by
     refine hM.comp (rowCount (ι := Fin m) (X := X)) fun v₁ v₂ hv => ?_
@@ -1327,7 +1150,7 @@ theorem differentiallyPrivate_worSubsampleSubset_histogram [Fintype ι] [Fintype
   have hlaw (x : ι → X) :
       (worSubsampleSubset m hm).bind (fun s => M (rowCount fun j : s.val => x j)) =
         (worSubsample m hm x).bind (fun v => M (rowCount v)) := by
-    have : Nonempty (Fin m ↪ ι) := nonempty_fin_embedding hm
+    have : Nonempty (Fin m ↪ ι) := Function.Embedding.nonempty_of_card_le (by simpa using hm)
     rw [← map_image_uniformOfFintype_emb m hm, worSubsample, PMF.bind_map, PMF.bind_map]
     congr 1 with f : 1
     dsimp only [Function.comp_def]
@@ -1351,5 +1174,383 @@ theorem differentiallyPrivate_worSubsampleSubset_histogram [Fintype ι] [Fintype
   simpa only [hlaw] using hwor
 
 end WORSubsampling
+
+/-! ### Non-vacuity and boundary witnesses -/
+
+/-- Strict budget contraction and boundary checks for `amplifiedEpsilon` (including negative `ε`
+in `amplifiedEpsilon_le_mul_exp_sub_one`). -/
+private example :
+    let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    amplifiedEpsilon γ (Real.log 3) = Real.log 2 ∧
+      amplifiedEpsilon γ (Real.log 3) < Real.log 3 ∧
+      amplifiedEpsilon γ 0 = 0 ∧
+      amplifiedEpsilon 0 (Real.log 3) = 0 ∧
+      amplifiedEpsilon 1 (Real.log 3) = Real.log 3 ∧
+      amplifiedEpsilon γ (-1) ≤ (γ : ℝ) * (Real.exp (-1) - 1) ∧
+      ENNReal.ofReal (Real.exp (amplifiedEpsilon γ (Real.log 3))) =
+        1 + ENNReal.ofReal γ * (ENNReal.ofReal (Real.exp (Real.log 3)) - 1) := by
+  let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+  have hlog3 : 0 < Real.log 3 := Real.log_pos (by norm_num)
+  have heq : amplifiedEpsilon γ (Real.log 3) = Real.log 2 := by
+    rw [amplifiedEpsilon, Real.exp_log (by norm_num : (0 : ℝ) < 3)]
+    norm_num [γ]
+  exact ⟨heq, amplifiedEpsilon_lt γ (by norm_num [γ]) hlog3, amplifiedEpsilon_zero γ,
+    amplifiedEpsilon_zero_rate _, amplifiedEpsilon_one_rate _,
+    amplifiedEpsilon_le_mul_exp_sub_one γ (-1), ofReal_exp_amplifiedEpsilon γ hlog3.le⟩
+
+/-- Concrete mechanism that is `(log 2, 0)`-DP under `OptionAddRemoveAdjacent` while NOT
+`(log 2, 0)`-DP under `HammingAdjacent`, demonstrating strict separation and non-vacuity of
+`differentiallyPrivate_poissonSubsample_addRemove_of_pure`. -/
+private example :
+    let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    let cLow : I := ⟨(1 : ℝ) / 4, by norm_num, by norm_num⟩
+    let cMid : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    let cHi : I := ⟨(3 : ℝ) / 4, by norm_num, by norm_num⟩
+    let M : (Fin 2 → Option Bool) → PMF Bool := fun x =>
+      match x 0 with
+      | none => coin cMid
+      | some true => coin cHi
+      | some false => coin cLow
+    DifferentiallyPrivate OptionAddRemoveAdjacent
+        (fun x => (poissonSubsample γ x).bind M)
+        (amplifiedEpsilon γ (Real.log 2)) 0 ∧
+      ¬ DifferentiallyPrivate HammingAdjacent M (Real.log 2) 0 := by
+  let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+  let cLow : I := ⟨(1 : ℝ) / 4, by norm_num, by norm_num⟩
+  let cMid : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+  let cHi : I := ⟨(3 : ℝ) / 4, by norm_num, by norm_num⟩
+  let M : (Fin 2 → Option Bool) → PMF Bool := fun x =>
+    match x 0 with
+    | none => coin cMid
+    | some true => coin cHi
+    | some false => coin cLow
+  have hlog2 : (0 : ℝ) ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+  have hexp2 : ENNReal.ofReal (Real.exp (Real.log 2)) = 2 := by
+    rw [Real.exp_log (by norm_num : (0 : ℝ) < 2)]; norm_num
+  have hadd : DifferentiallyPrivate OptionAddRemoveAdjacent M (Real.log 2) 0 := by
+    rw [DifferentiallyPrivate.iff_apply_le]
+    intro x y hxy b
+    rw [hexp2]
+    have h2eq : (2 : ℝ≥0∞) = ENNReal.ofReal 2 := by norm_num
+    by_cases h0 : x 0 = y 0
+    · simp only [M, h0]
+      exact le_mul_of_one_le_left zero_le (by norm_num)
+    · rcases hxy.2 0 h0 with hx0 | hy0
+      · rcases hy : y 0 with _ | (_ | _) <;> cases b <;>
+          simp only [M, hx0, hy, coin_apply, cLow, cMid, cHi, h2eq, Bool.false_eq_true,
+            ↓reduceIte] <;>
+          rw [← ENNReal.ofReal_mul (by norm_num)] <;>
+          exact ENNReal.ofReal_le_ofReal (by norm_num)
+      · rcases hx : x 0 with _ | (_ | _) <;> cases b <;>
+          simp only [M, hx, hy0, coin_apply, cLow, cMid, cHi, h2eq, Bool.false_eq_true,
+            ↓reduceIte] <;>
+          rw [← ENNReal.ofReal_mul (by norm_num)] <;>
+          exact ENNReal.ofReal_le_ofReal (by norm_num)
+  refine ⟨differentiallyPrivate_poissonSubsample_addRemove_of_pure γ hlog2 hadd, fun hham => ?_⟩
+  have hpt := DifferentiallyPrivate.iff_apply_le.mp hham
+    (x := fun _ : Fin 2 => some true)
+    (y := Function.update (fun _ : Fin 2 => some true) 0 (some false))
+    (hammingAdjacent_update _ 0 _) true
+  rw [hexp2] at hpt
+  simp only [Function.update_self, coin_apply, ↓reduceIte] at hpt
+  have hnum : ENNReal.ofReal ((3 : ℝ) / 4) ≤ ENNReal.ofReal ((1 : ℝ) / 2) := by
+    convert hpt using 1
+    rw [show (2 : ℝ≥0∞) = ENNReal.ofReal 2 by norm_num, ← ENNReal.ofReal_mul (by norm_num)]
+    norm_num
+  have hle := (ENNReal.ofReal_le_ofReal_iff (by norm_num : (0 : ℝ) ≤ 1 / 2)).mp hnum
+  norm_num at hle
+
+/-- Concrete approximate-DP (`0 < δ' < δ < 1`) mechanism witness via failure mixing:
+`M x := mix (1/5) (PMF.pure (x 0)) (PMF.pure none)` is `(log 3, 1/5)`-DP under `HammingAdjacent`
+(and hence `OptionAddRemoveAdjacent`), and Poisson subsampling at `γ = 1/2` yields a valid
+`(log 2, 1/10)`-DP budget with `0 < 1/10 < 1/5 < 1`. -/
+private example :
+    let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    let δI : I := ⟨(1 : ℝ) / 5, by norm_num, by norm_num⟩
+    let M : (Fin 2 → Option Bool) → PMF (Option Bool) :=
+      fun x => mix δI (PMF.pure (x 0)) (PMF.pure none)
+    DifferentiallyPrivateWithValidBudget HammingAdjacent
+        (fun x => (poissonSubsample γ x).bind M) (Real.log 2) (ENNReal.ofReal ((1 : ℝ) / 10)) ∧
+      DifferentiallyPrivateWithValidBudget OptionAddRemoveAdjacent
+        (fun x => (poissonSubsample γ x).bind M) (Real.log 2) (ENNReal.ofReal ((1 : ℝ) / 10)) := by
+  let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+  let δI : I := ⟨(1 : ℝ) / 5, by norm_num, by norm_num⟩
+  let M : (Fin 2 → Option Bool) → PMF (Option Bool) :=
+    fun x => mix δI (PMF.pure (x 0)) (PMF.pure none)
+  have hlog3 : (0 : ℝ) ≤ Real.log 3 := Real.log_nonneg (by norm_num)
+  have hamp : amplifiedEpsilon γ (Real.log 3) = Real.log 2 := by
+    rw [amplifiedEpsilon, Real.exp_log (by norm_num : (0 : ℝ) < 3)]; norm_num [γ]
+  have hδprod : ENNReal.ofReal γ * ENNReal.ofReal δI = ENNReal.ofReal ((1 : ℝ) / 10) := by
+    rw [← ENNReal.ofReal_mul (by norm_num [γ])]; norm_num [γ, δI]
+  have hM : DifferentiallyPrivate HammingAdjacent M (Real.log 3) (ENNReal.ofReal δI) := by
+    rw [DifferentiallyPrivate.iff_hockeyStick_le]
+    intro x y _
+    have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp (Real.log 3)) :=
+      ENNReal.one_le_ofReal.mpr (Real.one_le_exp hlog3)
+    have hhs_le_one (p q : PMF (Option Bool)) :
+        hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3))) p q ≤ 1 := by
+      rw [hockeyStick]
+      calc ∑' a, (p a - ENNReal.ofReal (Real.exp (Real.log 3)) * q a)
+          ≤ ∑' a, p a := tsum_le_tsum (fun _ => tsub_le_self)
+        _ = 1 := p.tsum_coe
+    calc hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3))) (M x) (M y)
+        = hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3)))
+            ((coin δI).bind fun b => if b then PMF.pure (x 0) else PMF.pure none)
+            ((coin δI).bind fun b => if b then PMF.pure (y 0) else PMF.pure none) := rfl
+      _ ≤ ∑' b : Bool, coin δI b *
+            hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3)))
+              (if b then PMF.pure (x 0) else PMF.pure none)
+              (if b then PMF.pure (y 0) else PMF.pure none) :=
+          Probability.PMF.hockeyStick_bind_mixture_le _ (coin δI) _ _
+      _ ≤ ENNReal.ofReal δI := by
+          rw [tsum_bool]
+          simp only [coin_apply, Bool.false_eq_true, ↓reduceIte, hockeyStick_self h1, mul_zero,
+            zero_add]
+          exact mul_le_of_le_one_right zero_le (hhs_le_one _ _)
+  have hδlt : ENNReal.ofReal δI < 1 := by
+    rw [← ENNReal.ofReal_one]
+    exact ENNReal.ofReal_lt_ofReal_iff zero_lt_one |>.mpr (by norm_num [δI])
+  have hham := DifferentiallyPrivateWithValidBudget.of_amplified hlog3 hδlt
+    (differentiallyPrivate_poissonSubsample_hamming γ hlog3 hM)
+  have hadd := DifferentiallyPrivateWithValidBudget.of_amplified hlog3 hδlt
+    (differentiallyPrivate_poissonSubsample_addRemove γ hlog3 (hM.mono_adj fun _ _ h => h.1))
+  rw [hamp, hδprod] at hham hadd
+  exact ⟨hham, hadd⟩
+
+/-- Concrete histogram Poisson subsampling witness on `discreteLaplace` (`Histogram Bool`,
+`γ = 1/2`, `ε = log 3 → log 2`). -/
+private example :
+    let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    have ht : 0 < 1 / Real.log 3 := div_pos one_pos (Real.log_pos (by norm_num))
+    DifferentiallyPrivate HistogramAdjacent
+      (fun h : Histogram Bool =>
+        (poissonSubsampleHistogram γ h).bind fun s =>
+          addNoise (fun h' : Histogram Bool => (h' true : ℤ))
+            (discreteLaplace (1 / Real.log 3) ht) s)
+      (Real.log 2) 0 := by
+  let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+  have hlog3 : 0 < Real.log 3 := Real.log_pos (by norm_num)
+  have hsens : Sensitivity HistogramAdjacent
+      (fun h : Histogram Bool => ((h true : ℤ) : ℝ)) 1 := by
+    intro h₁ h₂ h12
+    have hterm : Nat.dist (h₁ true) (h₂ true) ≤ histogramL1Dist h₁ h₂ :=
+      Finset.single_le_sum (f := fun b : Bool => Nat.dist (h₁ b) (h₂ b))
+        (fun _ _ => Nat.zero_le _) (Finset.mem_univ true)
+    have hle : Nat.dist (h₁ true) (h₂ true) ≤ 1 := hterm.trans h12
+    rw [Nat.dist] at hle
+    have habs : |(h₁ true : ℝ) - (h₂ true : ℝ)| ≤ 1 := by
+      rw [abs_le]
+      have h1 : (h₁ true : ℝ) ≤ (h₂ true : ℝ) + 1 := by
+        exact_mod_cast (show h₁ true ≤ h₂ true + 1 by omega)
+      have h2 : (h₂ true : ℝ) ≤ (h₁ true : ℝ) + 1 := by
+        exact_mod_cast (show h₂ true ≤ h₁ true + 1 by omega)
+      constructor <;> linarith
+    simpa [Real.dist_eq] using habs
+  have hlap := differentiallyPrivate_addNoise_discreteLaplace one_pos hsens hlog3
+  have hsub := differentiallyPrivate_poissonSubsampleHistogram_of_pure γ hlog3.le hlap
+  have hamp : amplifiedEpsilon γ (Real.log 3) = Real.log 2 := by
+    rw [amplifiedEpsilon, Real.exp_log (by norm_num : (0 : ℝ) < 3)]
+    norm_num [γ]
+  rwa [hamp] at hsub
+
+/-- Concrete WOR replacement-adjacency witnesses: pure-DP (`randomizedResponseSurveyLaw`, `m = 2`
+of `4`), add/remove WOR (`m = 2` of `3` vs. `4`), and degenerate `m = 0` / `m = n` endpoints. -/
+private example :
+    let p : I := ⟨(3 : ℝ) / 4, by norm_num, by norm_num⟩
+    let Mrr : (Fin 2 → Bool) → PMF (Fin 2 → Bool) := randomizedResponseSurveyLaw (n := 2) p
+    DifferentiallyPrivate HammingAdjacent
+        (fun x : Fin 4 → Bool => (worSubsample 2 (by decide) x).bind Mrr) (Real.log 2) 0 ∧
+      DifferentiallyPrivate HammingAdjacent
+        (fun x : Fin 4 → Bool =>
+          (worSubsample 0 (Nat.zero_le _) x).bind fun _ => PMF.pure false) 0 0 ∧
+      DifferentiallyPrivate HammingAdjacent
+        (fun x : Fin 2 → Bool => (worSubsample 2 (by decide) x).bind Mrr) (Real.log 3) 0 ∧
+      (∀ (v : Bool) (x : Fin 3 → Bool),
+        hockeyStick (ENNReal.ofReal (Real.exp (Real.log 2)))
+          ((worSubsample 2 (by decide) (Option.elim · v x)).bind Mrr)
+          ((worSubsample 2 (by decide) x).bind Mrr) ≤ 0 ∧
+        hockeyStick (ENNReal.ofReal (Real.exp (Real.log 2)))
+          ((worSubsample 2 (by decide) x).bind Mrr)
+          ((worSubsample 2 (by decide) (Option.elim · v x)).bind Mrr) ≤ 0) := by
+  let p : I := ⟨(3 : ℝ) / 4, by norm_num, by norm_num⟩
+  let Mrr : (Fin 2 → Bool) → PMF (Fin 2 → Bool) := randomizedResponseSurveyLaw (n := 2) p
+  have hlog3 : (0 : ℝ) ≤ Real.log 3 := Real.log_nonneg (by norm_num)
+  have hrr : DifferentiallyPrivate HammingAdjacent Mrr (Real.log 3) 0 := by
+    have h := differentiallyPrivate_randomizedResponseSurveyLaw (n := 2) (p := p)
+      (by norm_num [p]) (by norm_num [p])
+    have heps : |Real.log ((p : ℝ) / (1 - (p : ℝ)))| = Real.log 3 := by
+      have hratio : (p : ℝ) / (1 - (p : ℝ)) = 3 := by norm_num [p]
+      rw [hratio, abs_of_nonneg hlog3]
+    rwa [heps] at h
+  have hamp24 : amplifiedEpsilon (natRatioI 2 (Fintype.card (Fin 4)) (by decide)) (Real.log 3) =
+      Real.log 2 := by
+    have hr : (natRatioI 2 (Fintype.card (Fin 4)) (by decide) : ℝ) = 1 / 2 := by
+      simp [natRatioI]; norm_num
+    rw [amplifiedEpsilon, hr, Real.exp_log (by norm_num : (0 : ℝ) < 3)]; norm_num
+  have hwor_rr := differentiallyPrivate_worSubsample_of_pure (ι := Fin 4) 2 (by decide) hlog3 hrr
+  rw [hamp24] at hwor_rr
+  have hwor0 := differentiallyPrivate_worSubsample_of_pure (ι := Fin 4) 0 (Nat.zero_le _) le_rfl
+    (M := fun _ : Fin 0 → Bool => PMF.pure false)
+    (by rw [DifferentiallyPrivate.iff_hockeyStick_le]; intro _ _ _; simp [hockeyStick_self le_rfl])
+  have hrate0 : natRatioI 0 (Fintype.card (Fin 4)) (Nat.zero_le _) = 0 := by ext; simp [natRatioI]
+  rw [hrate0, amplifiedEpsilon_zero_rate] at hwor0
+  have hwor22 := differentiallyPrivate_worSubsample_of_pure (ι := Fin 2) 2 (by decide) hlog3 hrr
+  have hrate22 : natRatioI 2 (Fintype.card (Fin 2)) (by decide) = 1 := by
+    ext; simp [natRatioI]
+  rw [hrate22, amplifiedEpsilon_one_rate] at hwor22
+  have hamp23 : amplifiedEpsilon
+      (natRatioI 2 (Fintype.card (Fin 3) + 1) (Nat.le_succ_of_le (by decide))) (Real.log 3) =
+      Real.log 2 := by
+    rw [amplifiedEpsilon, Real.exp_log (by norm_num : (0 : ℝ) < 3)]
+    have : (natRatioI 2 (Fintype.card (Fin 3) + 1)
+        (Nat.le_succ_of_le (by decide)) : ℝ) = 1 / 2 := by
+      simp [natRatioI]; norm_num
+    rw [this]; norm_num
+  refine ⟨hwor_rr, hwor0, hwor22, fun v x => ?_⟩
+  have h1 := hockeyStick_worSubsample_option_le (ι := Fin 3) 2 (by decide) hlog3 hrr v x
+  have h2 := hockeyStick_option_worSubsample_le (ι := Fin 3) 2 (by decide) hlog3 hrr v x
+  rw [hamp23, mul_zero] at h1 h2
+  exact ⟨h1, h2⟩
+
+/-- Concrete approximate-DP (`0 < δ' = 1/10 < δ = 1/5 < 1`) WOR replacement-adjacency witness. -/
+private example :
+    let δI : I := ⟨(1 : ℝ) / 5, by norm_num, by norm_num⟩
+    let Mapprox : (Fin 2 → Bool) → PMF Bool := fun x => mix δI (PMF.pure (x 0)) (PMF.pure false)
+    DifferentiallyPrivate HammingAdjacent
+      (fun x : Fin 4 → Bool => (worSubsample 2 (by decide) x).bind Mapprox)
+      (Real.log 2) (ENNReal.ofReal ((1 : ℝ) / 10)) := by
+  let δI : I := ⟨(1 : ℝ) / 5, by norm_num, by norm_num⟩
+  let Mapprox : (Fin 2 → Bool) → PMF Bool := fun x => mix δI (PMF.pure (x 0)) (PMF.pure false)
+  have hlog3 : (0 : ℝ) ≤ Real.log 3 := Real.log_nonneg (by norm_num)
+  have hrate24 : (natRatioI 2 (Fintype.card (Fin 4)) (by decide) : ℝ) = 1 / 2 := by
+    simp [natRatioI]; norm_num
+  have hamp24 : amplifiedEpsilon (natRatioI 2 (Fintype.card (Fin 4)) (by decide)) (Real.log 3) =
+      Real.log 2 := by
+    rw [amplifiedEpsilon, hrate24, Real.exp_log (by norm_num : (0 : ℝ) < 3)]; norm_num
+  have hMapprox :
+      DifferentiallyPrivate HammingAdjacent Mapprox (Real.log 3) (ENNReal.ofReal δI) := by
+    rw [DifferentiallyPrivate.iff_hockeyStick_le]
+    intro x y _
+    have h1 : (1 : ℝ≥0∞) ≤ ENNReal.ofReal (Real.exp (Real.log 3)) :=
+      ENNReal.one_le_ofReal.mpr (Real.one_le_exp hlog3)
+    have hhs_le_one (q₁ q₂ : PMF Bool) :
+        hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3))) q₁ q₂ ≤ 1 := by
+      rw [hockeyStick]
+      exact (tsum_le_tsum (fun _ => tsub_le_self)).trans_eq q₁.tsum_coe
+    calc hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3))) (Mapprox x) (Mapprox y)
+        ≤ ∑' b : Bool, coin δI b *
+            hockeyStick (ENNReal.ofReal (Real.exp (Real.log 3)))
+              (if b then PMF.pure (x 0) else PMF.pure false)
+              (if b then PMF.pure (y 0) else PMF.pure false) :=
+          Probability.PMF.hockeyStick_bind_mixture_le _ (coin δI) _ _
+      _ ≤ ENNReal.ofReal δI := by
+          rw [tsum_bool]
+          simp only [coin_apply, Bool.false_eq_true, ↓reduceIte, hockeyStick_self h1, mul_zero,
+            zero_add]
+          exact mul_le_of_le_one_right zero_le (hhs_le_one _ _)
+  have hwor := differentiallyPrivate_worSubsample (ι := Fin 4) 2 (by decide) hlog3 hMapprox
+  have hδprod : ENNReal.ofReal (natRatioI 2 (Fintype.card (Fin 4)) (by decide)) *
+      ENNReal.ofReal δI = ENNReal.ofReal ((1 : ℝ) / 10) := by
+    rw [hrate24, ← ENNReal.ofReal_mul (by norm_num)]; norm_num [δI]
+  rwa [hamp24, hδprod] at hwor
+
+/-- Unordered `2`-subset histogram WOR amplification witness (`m = 2` of `4`, rate `1/2`). -/
+private example :
+    have ht2 : 0 < 2 / Real.log 3 := div_pos (by norm_num) (Real.log_pos (by norm_num))
+    DifferentiallyPrivate HammingAdjacent
+      (fun y : Fin 4 → Bool =>
+        (worSubsampleSubset (ι := Fin 4) 2 (by decide)).bind fun s =>
+          addNoise (fun h' : Histogram Bool => (h' true : ℤ))
+            (discreteLaplace (2 / Real.log 3) ht2)
+            (rowCount fun j : s.val => y j.val))
+      (Real.log 2) 0 := by
+  have hlog3 : 0 < Real.log 3 := Real.log_pos (by norm_num)
+  have hsens : Sensitivity
+      (fun h₁ h₂ : Histogram Bool =>
+        histogramWeight h₁ = 2 ∧ histogramWeight h₂ = 2 ∧ histogramL1Dist h₁ h₂ ≤ 2)
+      (fun h' : Histogram Bool => ((h' true : ℤ) : ℝ)) 2 := by
+    intro h₁ h₂ ⟨_, _, h12⟩
+    have hterm : Nat.dist (h₁ true) (h₂ true) ≤ histogramL1Dist h₁ h₂ :=
+      Finset.single_le_sum (f := fun b : Bool => Nat.dist (h₁ b) (h₂ b))
+        (fun _ _ => Nat.zero_le _) (Finset.mem_univ true)
+    have hle : Nat.dist (h₁ true) (h₂ true) ≤ 2 := hterm.trans h12
+    rw [Nat.dist] at hle
+    have habs : |(h₁ true : ℝ) - (h₂ true : ℝ)| ≤ 2 := by
+      rw [abs_le]
+      have h1 : (h₁ true : ℝ) ≤ (h₂ true : ℝ) + 2 := by
+        exact_mod_cast (show h₁ true ≤ h₂ true + 2 by omega)
+      have h2 : (h₂ true : ℝ) ≤ (h₁ true : ℝ) + 2 := by
+        exact_mod_cast (show h₂ true ≤ h₁ true + 2 by omega)
+      constructor <;> linarith
+    simpa [Real.dist_eq] using habs
+  have hlap := differentiallyPrivate_addNoise_discreteLaplace
+    (by norm_num : (0 : ℝ) < 2) hsens hlog3
+  have hsub := differentiallyPrivate_worSubsampleSubset_histogram (ι := Fin 4) 2 (by decide)
+    hlog3.le hlap
+  have hamp : amplifiedEpsilon (natRatioI 2 (Fintype.card (Fin 4)) (by decide)) (Real.log 3) =
+      Real.log 2 := by
+    have hr : (natRatioI 2 (Fintype.card (Fin 4)) (by decide) : ℝ) = 1 / 2 := by
+      simp [natRatioI]; norm_num
+    rw [amplifiedEpsilon, hr, Real.exp_log (by norm_num : (0 : ℝ) < 3)]; norm_num
+  rwa [hamp, mul_zero] at hsub
+
+/-- Full-dataset Poisson subsampling (`differentiallyPrivate_poissonSubsample_full`) and operator
+boundary witnesses (`poissonSubsample_zero`, `poissonSubsample_one`,
+`poissonSubsampleHistogram_zero`, `poissonSubsampleHistogram_one`, `worSubsample_zero`,
+`optionAddRemoveAdjacent_update_none`). -/
+private example (x : Fin 4 → Bool) (h : Histogram Bool) :
+    let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+    have ht1 : 0 < 1 / Real.log 3 := div_pos one_pos (Real.log_pos (by norm_num))
+    DifferentiallyPrivate HammingAdjacent
+        (fun y : Fin 4 → Bool =>
+          (poissonSubsample γ (some ∘ y)).bind fun r =>
+            addNoise (fun r' : Fin 4 → Option Bool =>
+              ((Finset.univ.filter fun i => r' i = some true).card : ℤ))
+              (discreteLaplace (1 / Real.log 3) ht1) r)
+        (Real.log 2) 0 ∧
+      poissonSubsample 0 (some ∘ x) = PMF.pure (fun _ => none) ∧
+      poissonSubsample 1 (some ∘ x) = PMF.pure (some ∘ x) ∧
+      poissonSubsampleHistogram 0 h = PMF.pure 0 ∧
+      poissonSubsampleHistogram 1 h = PMF.pure h ∧
+      worSubsample 0 (Nat.zero_le _) x = PMF.pure Fin.elim0 ∧
+      OptionAddRemoveAdjacent (some ∘ x) (Function.update (some ∘ x) 0 none) := by
+  let γ : I := ⟨(1 : ℝ) / 2, by norm_num, by norm_num⟩
+  have hlog3 : 0 < Real.log 3 := Real.log_pos (by norm_num)
+  have hsens_opt : Sensitivity (HammingAdjacent (ι := Fin 4) (X := Option Bool))
+      (fun r' : Fin 4 → Option Bool =>
+        (((Finset.univ.filter fun i => r' i = some true).card : ℤ) : ℝ)) 1 := by
+    intro r₁ r₂ hr
+    by_cases heq : r₁ = r₂
+    · subst heq; simp
+    obtain ⟨i, hi⟩ := Function.ne_iff.mp heq
+    have hcard_le (a b : Fin 4 → Option Bool) (hab : ∀ j ≠ i, a j = b j) :
+        (Finset.univ.filter fun j => a j = some true).card ≤
+          (Finset.univ.filter fun j => b j = some true).card + 1 := by
+      have hsub' : (Finset.univ.filter fun j => a j = some true) ⊆
+          insert i (Finset.univ.filter fun j => b j = some true) := fun j hj => by
+        by_cases hji : j = i
+        · exact Finset.mem_insert.mpr (Or.inl hji)
+        · exact Finset.mem_insert.mpr (Or.inr (Finset.mem_filter.mpr
+            ⟨Finset.mem_univ _, (hab j hji) ▸ (Finset.mem_filter.mp hj).2⟩))
+      exact (Finset.card_le_card hsub').trans (Finset.card_insert_le _ _)
+    have h1 : ((Finset.univ.filter fun j => r₁ j = some true).card : ℝ) ≤
+        ((Finset.univ.filter fun j => r₂ j = some true).card : ℝ) + 1 := by
+      exact_mod_cast hcard_le r₁ r₂ fun j hj => hr.eq_of_ne hi hj
+    have h2 : ((Finset.univ.filter fun j => r₂ j = some true).card : ℝ) ≤
+        ((Finset.univ.filter fun j => r₁ j = some true).card : ℝ) + 1 := by
+      exact_mod_cast hcard_le r₂ r₁ fun j hj => (hr.eq_of_ne hi hj).symm
+    have habs : |((Finset.univ.filter fun j => r₁ j = some true).card : ℝ) -
+        ((Finset.univ.filter fun j => r₂ j = some true).card : ℝ)| ≤ 1 := by
+      rw [abs_le]; constructor <;> linarith
+    simpa [Real.dist_eq] using habs
+  have hfull := differentiallyPrivate_poissonSubsample_full (ι := Fin 4) γ hlog3.le
+    (differentiallyPrivate_addNoise_discreteLaplace one_pos hsens_opt hlog3)
+  have hamp_γ : amplifiedEpsilon γ (Real.log 3) = Real.log 2 := by
+    rw [amplifiedEpsilon, Real.exp_log (by norm_num : (0 : ℝ) < 3)]
+    norm_num [γ]
+  rw [hamp_γ, mul_zero] at hfull
+  exact ⟨hfull, poissonSubsample_zero _, poissonSubsample_one _,
+    poissonSubsampleHistogram_zero _, poissonSubsampleHistogram_one _, worSubsample_zero _,
+    optionAddRemoveAdjacent_update_none (some ∘ x) 0⟩
 
 end Cslib.Privacy

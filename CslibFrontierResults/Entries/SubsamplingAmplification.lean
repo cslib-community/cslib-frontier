@@ -27,18 +27,17 @@ register_result "hockey-stick-mixture-contraction" where
     Cslib.Probability.PMF.hockeyStick_right_mix_le
   ]
   corollaries := [
-    Cslib.Probability.PMF.hockeyStick_bind_mixture_le_of_le,
-    Cslib.Probability.PMF.uniformOfFintype_eq_mix_filter
+    Cslib.Probability.PMF.hockeyStick_bind_mixture_le_of_le
   ]
   review := .recorded
   scope := "Library-original discrete-PMF formulation of joint convexity and advanced mixture \
     contraction for hockey-stick divergence over arbitrary output types (without finiteness or \
     measurability assumptions). For any scale factor α ≥ 1 (including α = ⊤ for the max and \
-    one-sided forms) and mixing weight γ ∈ [0, 1], setting α' = 1 + γ * (α - 1) gives the exact \
-    convex-combination bound (hockeyStick_mix_le_add for finite α), the two-sided max bound \
-    (hockeyStick_mix_le), exact equality for the add direction (hockeyStick_mix_right), and the \
-    companion remove-direction upper bound (hockeyStick_right_mix_le). Captures the standard \
-    discrete hockey-stick contraction identity underlying privacy amplification by subsampling \
+    one-sided forms) and mixing weight γ ∈ [0, 1], setting α' = 1 + γ * (α - 1) gives the \
+    convex-combination upper bound (hockeyStick_mix_le_add for finite α), the two-sided max upper \
+    bound (hockeyStick_mix_le), exact equality for the add direction (hockeyStick_mix_right), and \
+    the companion remove-direction upper bound (hockeyStick_right_mix_le). Captures the standard \
+    discrete hockey-stick contraction inequalities underlying privacy amplification by subsampling \
     without claiming numbered correspondence to an uninspected PDF."
 
 register_result "dp-subsampling-amplification" where
@@ -71,17 +70,18 @@ register_result "dp-subsampling-amplification" where
     Cslib.Privacy.map_image_uniformOfFintype_emb
   ]
   review := .recorded
-  scope := "Library-original exact PMF formalization of (ε, δ)-differential privacy amplification \
-    by subsampling (amplifiedEpsilon γ ε = log (1 + γ * (exp ε - 1)), amplified slack γ * δ) for \
-    all 0 ≤ ε and γ ∈ [0, 1], with no floating-point or continuous Measure modeling. Covers \
-    (1) Poisson subsampling on optional-row datasets (ι → Option X, arbitrary X) under both \
-    OptionAddRemoveAdjacent and HammingAdjacent (plus full datasets ι → X via some ∘ x), \
-    (2) Poisson subsampling on Histogram X via independent binomial thinning under \
-    HistogramAdjacent, (3) ordered uniform without-replacement (WOR) subsampling of m out of n \
-    records via uniform injections Fin m ↪ ι using the explicit Hamming-1 swap coupling \
-    (worSwapCoupling) — requiring no permutation-invariance hypothesis on the base mechanism M — \
-    yielding tight rate m / n under HammingAdjacent replacement and tight rate m / (n + 1) under \
-    Option-extension add/remove, and (4) unordered m-subset WOR subsampling \
+  scope := "Library-original discrete-PMF formalization of (ε, δ)-differential privacy \
+    amplification upper bounds by subsampling (amplifiedEpsilon γ ε = log (1 + γ * (exp ε - 1)), \
+    amplified slack γ * δ) for all 0 ≤ ε and γ ∈ [0, 1], with no floating-point or continuous \
+    Measure modeling; optimality / matching lower bounds are not proved. Covers (1) Poisson \
+    optional-row datasets (ι → Option X, arbitrary X) under both OptionAddRemoveAdjacent and \
+    HammingAdjacent (plus full datasets ι → X via some ∘ x), (2) Poisson subsampling on \
+    Histogram X via independent binomial thinning (poissonBinomial) under HistogramAdjacent, \
+    (3) ordered uniform without-replacement (WOR) subsampling of m out of n records via uniform \
+    injections Fin m ↪ ι using the explicit Hamming-1 swap coupling (worSwapCoupling) — requiring \
+    no permutation-invariance hypothesis on the base mechanism M — yielding amplification upper \
+    bounds at rate m / n (natRatioI) under HammingAdjacent replacement and at rate m / (n + 1) \
+    under Option-extension add/remove, and (4) unordered m-subset WOR subsampling \
     (worSubsampleSubset) for fixed-weight replacement-DP histogram mechanisms. Standard \
     subsampling amplification background is described in prose without citing an uninspected PDF \
     in sources."
