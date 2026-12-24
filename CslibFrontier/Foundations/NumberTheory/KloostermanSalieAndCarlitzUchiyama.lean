@@ -31,8 +31,9 @@ amplification:
   `kloostermanSum`, `salieSum`, exact 1st–3rd Kloosterman moments (`kloostermanSum_moments`), and
   Salié's (1931) closed form (`salieSum_eq_and_norm_le`).
 * `CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.KloostermanWeilBound`:
-  Carlitz-Weil Frobenius eigenvalue factorization and extension-field power-sum identity
-  (`exists_kloosterman_frobenius_roots`) and Weil's (1948) sharp bound
+  Frobenius eigenvalue factorization and extension-field power-sum identity ([Carlitz1969], §5,
+  (5.2) and (5.5), p. 187) together with Weil's root-norm equalities
+  (`exists_kloosterman_frobenius_roots`), and Weil's (1948) sharp bound
   `norm_kloostermanSum_le_two_mul_sqrt` across every finite field.
 * `CslibFrontier.Foundations.NumberTheory.KloostermanSalieAndCarlitzUchiyama.CarlitzUchiyama`:
   Carlitz–Uchiyama (1957) polynomial bound (`norm_sum_addChar_eval_le`), full Artin–Schreier
@@ -61,5 +62,6 @@ into four dedicated internal submodules under
   497–508.
 * H. Salié, *Über die Kloostermanschen Summen `S(u, v; q)`*, Math. Z. 34 (1931), 91–109.
 * L. Carlitz and S. Uchiyama, *Bounds for exponential sums*, Duke Math. J. 24 (1957), 37–41.
-* L. Carlitz, *Kloosterman sums and finite field extensions*, Acta Arith. 16 (1969), 179–194.
+* [L. Carlitz, *Kloosterman sums and finite field extensions*][Carlitz1969], Acta Arith. 16
+  (1969), 179–194 (§5, (5.2) and (5.5), p. 187).
 -/

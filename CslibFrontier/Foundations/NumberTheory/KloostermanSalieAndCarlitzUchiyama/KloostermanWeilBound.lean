@@ -26,10 +26,12 @@ This module proves Weil's (1948) sharp `2 √|F|` bound for Kloosterman sums ove
 ## Main results
 
 * `Cslib.NumberTheory.exists_kloosterman_frobenius_roots`: for every `a ≠ 0`, exhibits complex
-  Frobenius eigenvalues `α, β` satisfying `α + β = -K(1, a; traceAddChar p F)`, `α * β = |F|`,
-  `‖α‖ = ‖β‖ = √|F|`, and the extension-field power-sum identity
+  Frobenius eigenvalues `α, β` satisfying the Vieta equations
+  `α + β = -K(1, a; traceAddChar p F)` and `α * β = |F|` together with the extension-field
+  power-sum identity
   `K(1, algebraMap F E a; traceAddChar p E) = -(α ^ Module.finrank F E + β ^ Module.finrank F E)`
-  for every finite field extension `E / F`.
+  for every finite field extension `E / F` ([Carlitz1969], §5, (5.2) and (5.5), p. 187), and
+  additionally satisfying Weil's root-norm equalities `‖α‖ = ‖β‖ = √|F|`.
 * `Cslib.NumberTheory.norm_kloostermanSum_le_two_mul_sqrt`: Weil's sharp bound
   `‖kloostermanSum ψ a b‖ ≤ 2 * √|F|` and `(kloostermanSum ψ a b).re ^ 2 ≤ 4 * |F|` for every
   nontrivial `ψ : AddChar F ℂ` and `(a, b) ≠ (0, 0)`.
@@ -37,7 +39,8 @@ This module proves Weil's (1948) sharp `2 √|F|` bound for Kloosterman sums ove
 ## References
 
 * A. Weil, *On some exponential sums*, Proc. Nat. Acad. Sci. USA 34 (1948), 204–207.
-* L. Carlitz, *Kloosterman sums and finite field extensions*, Acta Arith. 16 (1969), 179–194.
+* [L. Carlitz, *Kloosterman sums and finite field extensions*][Carlitz1969], Acta Arith. 16
+  (1969), 179–194 (§5, (5.2) and (5.5), p. 187).
 -/
 
 public section
@@ -139,22 +142,6 @@ private theorem kloostermanSum_of_carlitz_S_seq {p r m : ℕ} [Fact p.Prime]
       simp only [map_add, map_mul, map_inv₀, ha_m]]
   simpa only [true_and] using (kloostermanSum_one_eq_sum_ite (traceAddChar p _) a_m).symm
 
-private theorem galoisField_aut_of_minpoly_eq {p n : ℕ} [Fact p.Prime]
-    {b a : GaloisField p n} (hmin : minpoly (ZMod p) b = minpoly (ZMod p) a) :
-    ∃ ψ : GaloisField p n ≃ₐ[ZMod p] GaloisField p n, ψ b = a := by
-  have : Normal (ZMod p) (GaloisField p n) := by
-    change Normal (ZMod p) (X ^ p ^ n - X : (ZMod p)[X]).SplittingField
-    exact Normal.of_isSplittingField (X ^ p ^ n - X : (ZMod p)[X])
-  let pb := IntermediateField.adjoin.powerBasis (Algebra.IsIntegral.isIntegral (R := ZMod p) b)
-  let pa := IntermediateField.adjoin.powerBasis (Algebra.IsIntegral.isIntegral (R := ZMod p) a)
-  let φ := pb.equivOfMinpoly pa (by
-    simpa only [pb, pa, IntermediateField.adjoin.powerBasis_gen, IntermediateField.minpoly_gen]
-      using hmin)
-  refine ⟨φ.liftNormal (GaloisField p n), ?_⟩
-  have h := φ.liftNormal_commutes (GaloisField p n) pb.gen
-  rw [PowerBasis.equivOfMinpoly_gen] at h
-  simpa [pb, pa] using h
-
 private theorem kloostermanSum_ext_eq_galoisField_lift {p : ℕ} [Fact p.Prime]
     {F E : Type u} [Field F] [Fintype F] [Algebra (ZMod p) F]
     [Field E] [Fintype E] [DecidableEq E] [Algebra (ZMod p) E] [Algebra F E]
@@ -169,27 +156,32 @@ private theorem kloostermanSum_ext_eq_galoisField_lift {p : ℕ} [Fact p.Prime]
         (AlgebraicClosure (GaloisField p (Module.finrank (ZMod p) F))) (e₀ a)) :
     kloostermanSum (traceAddChar p E) 1 (algebraMap F E a) =
       kloostermanSum (traceAddChar p _) 1 a_m := by
+  let d := Module.finrank (ZMod p) F * Module.finrank F E
   let F₀ := GaloisField p (Module.finrank (ZMod p) F)
-  let e₁ := GaloisField.algEquivGaloisFieldOfFintype p
-    (Module.finrank (ZMod p) F * Module.finrank F E)
+  let e₁ := GaloisField.algEquivGaloisFieldOfFintype p d
     (by rw [Module.card_eq_pow_finrank (K := F) (V := E), hcard_F, ← pow_mul])
-  have hmin : minpoly (ZMod p) (e₁ (algebraMap F E a)) = minpoly (ZMod p) a_m :=
-    (minpoly.algHom_eq (e₁.toAlgHom.comp (IsScalarTower.toAlgHom (ZMod p) F E))
-      (e₁.injective.comp (algebraMap F E).injective) a).trans <|
-      (minpoly.algHom_eq ((IsScalarTower.toAlgHom (ZMod p) F₀ (AlgebraicClosure F₀)).comp
-        e₀.toAlgHom) ((algebraMap F₀ (AlgebraicClosure F₀)).injective.comp e₀.injective)
-        a).symm.trans <| by
-        change minpoly (ZMod p) (algebraMap F₀ (AlgebraicClosure F₀) (e₀ a)) = minpoly (ZMod p) a_m
-        rw [← ha_m, minpoly.algHom_eq (galoisFieldLift p _ _) (galoisFieldLift p _ _).injective]
-  obtain ⟨ψ, hψ⟩ := galoisField_aut_of_minpoly_eq hmin
+  have hmin : minpoly (ZMod p) a_m = minpoly (ZMod p) (e₁ (algebraMap F E a)) := by
+    rw [minpoly.algEquiv_eq, minpoly.algebraMap_eq (algebraMap F E).injective,
+      ← minpoly.algEquiv_eq e₀,
+      ← minpoly.algebraMap_eq (algebraMap F₀ (AlgebraicClosure F₀)).injective, ← ha_m,
+      minpoly.algHom_eq (galoisFieldLift p _ _) (galoisFieldLift p _ _).injective]
+  have : Normal (ZMod p) (GaloisField p d) := by
+    change Normal (ZMod p) (X ^ p ^ d - X : (ZMod p)[X]).SplittingField
+    exact Normal.of_isSplittingField (X ^ p ^ d - X : (ZMod p)[X])
+  obtain ⟨ψ, (hψ : ψ _ = a_m)⟩ := (Normal.minpoly_eq_iff_mem_orbit (GaloisField p d)).mp hmin
   rw [kloostermanSum_trace_algEquiv (e₁.trans ψ) (algebraMap F E a), AlgEquiv.trans_apply, hψ]
 
 variable (F : Type u) [Field F] [Fintype F] [DecidableEq F]
 
-/-- Carlitz-Weil exact Frobenius eigenvalue factorization of Kloosterman sums over extensions:
-for every `a ≠ 0`, there exist `α, β : ℂ` with `α + β = -K(1, a; traceAddChar p F)`, `α * β = |F|`,
-and `‖α‖ = ‖β‖ = √|F|` such that for every finite field extension `E / F`,
-`K(1, algebraMap F E a; traceAddChar p E) = -(α ^ Module.finrank F E + β ^ Module.finrank F E)`. -/
+/-- Frobenius eigenvalue factorization of Kloosterman sums over finite field extensions:
+for every `a ≠ 0`, there exist `α, β : ℂ` satisfying the Vieta equations
+`α + β = -K(1, a; traceAddChar p F)` and `α * β = |F|` together with the degree-`n`
+extension-field power-sum formula
+`K(1, algebraMap F E a; traceAddChar p E) = -(α ^ Module.finrank F E + β ^ Module.finrank F E)`
+for every finite field extension `E / F` ([Carlitz1969], §5, (5.2) and (5.5), p. 187), and
+additionally satisfying Weil's root-norm equalities `‖α‖ = ‖β‖ = √|F|` (Weil 1948, deduced here
+from the Stepanov extension-tower bound and pole blowup rather than from Carlitz's power-sum
+recurrence alone). -/
 theorem exists_kloosterman_frobenius_roots {p : ℕ} [Fact p.Prime] [Algebra (ZMod p) F]
     {a : F} (ha : a ≠ 0) :
     ∃ α β : ℂ, α + β = -kloostermanSum (traceAddChar p F) 1 a ∧
@@ -361,14 +353,8 @@ private example :
   refine ⟨hK1, fun [Fintype (GaloisField 2 2)] [DecidableEq (GaloisField 2 2)] => ?_⟩
   obtain ⟨α, β, hsum, hprod, _, _, hext⟩ :=
     exists_kloosterman_frobenius_roots (ZMod 2) (p := 2) (one_ne_zero : (1 : ZMod 2) ≠ 0)
-  have hdeg : Module.finrank (ZMod 2) (GaloisField 2 2) = 2 := by
-    have hcard : Fintype.card (GaloisField 2 2) = 2 ^ 2 := by
-      simpa using GaloisField.card 2 2 (by decide)
-    have hpow := Module.card_eq_pow_finrank (K := ZMod 2) (V := GaloisField 2 2)
-    rw [ZMod.card, hcard] at hpow
-    exact Nat.pow_right_injective (by decide : 1 < 2) hpow.symm
   have hK2 := hext (GaloisField 2 2)
-  rw [hdeg] at hK2
+  rw [GaloisField.finrank 2 two_ne_zero] at hK2
   rw [hK1] at hsum
   simp only [ZMod.card, Nat.cast_ofNat] at hprod
   linear_combination hK2 - (α + β - 1) * hsum + 2 * hprod
@@ -395,14 +381,8 @@ private example :
     exact kloostermanSum_zero_left (GaloisField 2 2) (traceAddChar_ne_one 2 (GaloisField 2 2))
       one_ne_zero
   refine ⟨hK2, fun ⟨α, β, hsum, hprod, hext⟩ => ?_⟩
-  have hdeg : Module.finrank (ZMod 2) (GaloisField 2 2) = 2 := by
-    have hcard : Fintype.card (GaloisField 2 2) = 2 ^ 2 := by
-      simpa using GaloisField.card 2 2 (by decide)
-    have hpow := Module.card_eq_pow_finrank (K := ZMod 2) (V := GaloisField 2 2)
-    rw [ZMod.card, hcard] at hpow
-    exact Nat.pow_right_injective (by decide : 1 < 2) hpow.symm
   rw [hK1] at hsum
-  rw [hK2, hdeg] at hext
+  rw [hK2, GaloisField.finrank 2 two_ne_zero] at hext
   simp only [ZMod.card, Nat.cast_ofNat] at hprod
   have h4 : (-1 : ℂ) = 3 := by linear_combination hext - (α + β + 1) * hsum + 2 * hprod
   norm_num at h4
