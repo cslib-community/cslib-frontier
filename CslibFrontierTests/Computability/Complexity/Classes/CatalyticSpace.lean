@@ -263,19 +263,13 @@ example :
     have hstep1 (k : ℕ) :
         (M.macroStep w)^[k + 1] (M.initCfg w τ) =
           { M.initCfg w τ with state := none, out := some false } := by
-      induction k with
-      | zero => rfl
-      | succ k ih =>
-        rw [Function.iterate_succ_apply', ih]
-        rfl
+      rw [Function.iterate_succ_apply]
+      exact Function.iterate_fixed (f := M.macroStep w)
+        (x := { M.initCfg w τ with state := none, out := some false }) rfl k
     obtain ⟨hclean, _, Ttm, hTtm, hhalt, hrest, hout⟩ :=
       htm (enc := Function.Embedding.refl (List Bool)) (A := (∅ : Set (List Bool)))
         L c w τ hlen 2
-        (fun t _ st hst => by
-          rcases t with _ | t
-          · exact ⟨rfl, Nat.zero_le _⟩
-          · rw [Function.Embedding.refl_apply, hstep1 t] at hst
-            cases hst)
+        (fun _ _ _ _ => Nat.zero_le _)
         (fun t _ => by
           rcases t with _ | t
           · exact ⟨by norm_num [CatalyticStepMachine.initCfg], Nat.cast_nonneg _⟩

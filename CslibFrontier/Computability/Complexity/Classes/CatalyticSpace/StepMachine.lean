@@ -1650,19 +1650,27 @@ theorem exists_catInit_and_dualRounds {σ : Type} {encS : σ ↪ List Bool}
         htrWT' w L cb (D * (L + 1)) (by omega) c hst hout hlen hbin hbin'
       exact ⟨tR, hcap (le_max_right _ _) (le_max_right _ _) htR, hrun⟩
 
-private theorem macroStep_iterate_eq_of_state_none {σ : Type*} (M : CatalyticStepMachine σ)
-    (w : List Bool) {c : CatalyticStepCfg σ w} (hc : c.state = none) :
-    ∀ k, (M.macroStep w)^[k] c = c
-  | 0 => rfl
-  | k + 1 => by
-    rw [Function.iterate_succ_apply, show M.macroStep w c = c by
-      simp [CatalyticStepMachine.macroStep, hc]]
-    exact macroStep_iterate_eq_of_state_none M w hc k
+private theorem macroStep_out_eq_none_of_state_eq_some {σ : Type*} (M : CatalyticStepMachine σ)
+    (w τ : List Bool) {t : ℕ} {st : σ}
+    (hst : ((M.macroStep w)^[t] (M.initCfg w τ)).state = some st) :
+    ((M.macroStep w)^[t] (M.initCfg w τ)).out = none := by
+  cases t with
+  | zero => rfl
+  | succ t =>
+    rw [Function.iterate_succ_apply'] at hst ⊢
+    dsimp only [CatalyticStepMachine.macroStep] at hst ⊢
+    cases hprev : ((M.macroStep w)^[t] (M.initCfg w τ)).state with
+    | none => simp [hprev] at hst
+    | some s =>
+      simp only [hprev] at hst ⊢
+      cases hact : M.step ⟨s, inputSymAt w _, _⟩ with
+      | halt _ => simp [hact] at hst
+      | cont _ _ _ _ => rfl
 
 private theorem macroStep_first_halt {σ : Type*} {encS : σ ↪ List Bool}
     (M : CatalyticStepMachine σ) (w τ : List Bool) {L T : ℕ}
     (hpre : ∀ t < T, ∀ st, ((M.macroStep w)^[t] (M.initCfg w τ)).state = some st →
-      ((M.macroStep w)^[t] (M.initCfg w τ)).out = none ∧ (encS st).length ≤ L)
+      (encS st).length ≤ L)
     (hhalt : ((M.macroStep w)^[T] (M.initCfg w τ)).state = none) :
     ∃ T₀ ≤ T,
       (∀ t < T₀, ∃ st, ((M.macroStep w)^[t] (M.initCfg w τ)).state = some st ∧
@@ -1674,19 +1682,23 @@ private theorem macroStep_first_halt {σ : Type*} {encS : σ ↪ List Bool}
   refine ⟨Nat.find hEx, Nat.find_min' hEx hhalt, fun t ht => ?_, Nat.find_spec hEx, ?_⟩
   · rcases hst : ((M.macroStep w)^[t] (M.initCfg w τ)).state with _ | st
     · exact absurd hst (Nat.find_min hEx ht)
-    · exact ⟨st, rfl, hpre t (lt_of_lt_of_le ht (Nat.find_min' hEx hhalt)) st hst⟩
-  · rw [← Nat.sub_add_cancel (Nat.find_min' hEx hhalt), Function.iterate_add_apply,
-      macroStep_iterate_eq_of_state_none M w (Nat.find_spec hEx)]
+    · exact ⟨st, rfl, macroStep_out_eq_none_of_state_eq_some M w τ hst,
+        hpre t (lt_of_lt_of_le ht (Nat.find_min' hEx hhalt)) st hst⟩
+  · have hfix : M.macroStep w ((M.macroStep w)^[Nat.find hEx] (M.initCfg w τ)) =
+        (M.macroStep w)^[Nat.find hEx] (M.initCfg w τ) := by
+      simp [CatalyticStepMachine.macroStep, Nat.find_spec hEx]
+    rw [← Nat.sub_add_cancel (Nat.find_min' hEx hhalt), Function.iterate_add_apply,
+      Function.iterate_fixed hfix]
 
 /-- **Time-and-space compiling of a `CatalyticStepMachine` into a native `MultiTapeTM`**:
 if `M.step` runs in space linear in `encStepInput`, then there exist uniform constants
 `D, C0, C1, C2` and a single finite-state binary `(K + 1)`-tape machine `tm` (depending only on
 `M`, `encS`, and `hstep`) such that for every input type `α`, encoding `enc`, language `A`, and
 schedule `(L, c)`, whenever active states reached before `T` have encodings of length
-`≤ L |enc a|`, the catalytic head stays in `[-1, c |enc a|]`, and `M` halts within `T` macro-steps
-deciding `A` while restoring the catalytic tape identically, `tm` decides `A` catalytically in
-clean space `D * (L n + 1)`, catalytic space `c n`, and total steps at most
-`C0 + T * (C1 * 2 ^ (C2 * (L n + 1)))`. -/
+`≤ L |enc a|` (active iterates of `initCfg` automatically satisfy `out = none`), the catalytic head
+stays in `[-1, c |enc a|]`, and `M` halts within `T` macro-steps deciding `A` while restoring the
+catalytic tape identically, `tm` decides `A` catalytically in clean space `D * (L n + 1)`,
+catalytic space `c n`, and total steps at most `C0 + T * (C1 * 2 ^ (C2 * (L n + 1)))`. -/
 theorem CatalyticStepMachine.exists_decider_in_time_and_space {σ : Type}
     {encS : σ ↪ List Bool} (M : CatalyticStepMachine σ)
     (hstep : ComputableInSpaceWithOutput M.step (encStepInput encS) (encStepAction encS)
@@ -1697,7 +1709,6 @@ theorem CatalyticStepMachine.exists_decider_in_time_and_space {σ : Type}
         (a : α) (τ : List Bool), τ.length = c (enc a).length →
         ∀ (T : ℕ),
           (∀ t < T, ∀ st, ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).state = some st →
-            ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).out = none ∧
             (encS st).length ≤ L (enc a).length) →
           (∀ t ≤ T,
             -1 ≤ ((M.macroStep (enc a))^[t] (M.initCfg (enc a) τ)).catPos ∧
@@ -1809,10 +1820,8 @@ theorem CatalyticStepMachine.mem_CSPACE {α σ : Type} {enc : α ↪ List Bool}
   obtain ⟨T, hpre, hpos, hhalt, hrest, hout⟩ := hrun a τ hlen
   obtain ⟨hclean, hcat, Ttm, _, hTtm⟩ := htm (A := A) L c a τ hlen T
     (fun t ht st hst => by
-      obtain ⟨st', hst', hout', hlen'⟩ := hpre t ht
-      rw [hst'] at hst
-      cases hst
-      exact ⟨hout', hlen'⟩)
+      obtain ⟨st', hst', _, hlen'⟩ := hpre t ht
+      exact Option.some.inj (hst'.symm.trans hst) ▸ hlen')
     hpos hhalt hrest hout
   exact ⟨fun t i => (hclean t i).trans (Nat.mul_le_mul_right _ (le_max_left D D₀)),
     hcat, Ttm, hTtm⟩

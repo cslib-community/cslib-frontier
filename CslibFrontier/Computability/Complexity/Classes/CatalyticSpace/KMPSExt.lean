@@ -769,10 +769,8 @@ theorem kmpsExtMachine_mem_CSPACE {α Extra : Type} {enc : α ↪ List Bool}
   obtain ⟨hclean, hcat, Ttm, _, hhalt, hrest, hout⟩ :=
     htm (enc := enc) (A := A) L cTot a τ hlen T
       (fun t ht st hst => by
-        obtain ⟨st', hst', hout', hlen'⟩ := hRun t ht
-        rw [hst'] at hst
-        cases hst
-        exact ⟨hout', hlen'⟩)
+        obtain ⟨st', hst', _, hlen'⟩ := hRun t ht
+        exact Option.some.inj (hst'.symm.trans hst) ▸ hlen')
       (fun t ht => ⟨by linarith [(hPos t ht).1], (hPos t ht).2⟩)
       (by rw [hEnd]) (by rw [hEnd]) (by rw [hEnd])
   refine ⟨fun t i => (hclean t i).trans (hsSim (enc a).length), hcat, Ttm, hhalt, hrest, hout⟩
