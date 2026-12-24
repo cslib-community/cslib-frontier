@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimWordState.Core
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordState
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 
@@ -27,8 +26,6 @@ uniform strict-PPT certificate of `authGMW2SimWord cap`.
   `authGMW2SimWord cap κ C`, lowered over any reply bound, returns a reply and a new word state
   whose encodings exceed the old encoded state by at most `2 ^ 16 * (|q| + 1)` bits, where `|q|` is
   the length of the encoded `agmwRealNetPort` query.
-* `Cslib.Crypto.Protocols.UC.allOut_length_agmwSimNetWord`: the network handler `agmwSimNetWord`
-  grows the encoded state by at most `4096 * |q| + 32768` bits.
 
 ## Scope and guarantees
 
@@ -221,18 +218,16 @@ private theorem slen_agmwSimStartWireBodyWord_le (i : Fin 2) (w : ℕ) (op : Aut
     have t2 := (length_encNat_agmwSlot_le w₂).1
     obtain ⟨hAB, hBA, -⟩ := length_encHComMulInput_reqMul w w₁ w₂ 0
     simp only [Option.isSome_some, ↓reduceIte, Option.getD_some]
-    refine (slen_setParty_le s i _ _ (dP := 64 * (encNat w).length +
-      64 * (encAuthGMWWireOp 2 op).length + 128)
-      (dH := 2560 * (encNat w).length + 384 * (encAuthGMWWireOp 2 op).length + 24576)
-      (length_encAGMWPartyWordState_wire_le (s.parties.partyList i) w op) ?_).trans
-      (by omega)
-    refine (hlen_stepInput_le _ i _ hBA).trans ?_
-    have h3 := hlen_stepInput_le (agmwSimProveAndWord i (agmwSlotShare w₁) (agmwSlotShare w₂)
-      (agmwSlotLocAnd w) (agmwSimCommitWord i (agmwSlotLocAnd w) s.hm)) i _ hAB
+    have h1 := hlen_agmwSimCommitWord_le i (agmwSlotLocAnd w) s.hm
     have h2 := hlen_agmwSimProveAndWord_le i (agmwSlotShare w₁) (agmwSlotShare w₂)
       (agmwSlotLocAnd w) (agmwSimCommitWord i (agmwSlotLocAnd w) s.hm)
-    have h1 := hlen_agmwSimCommitWord_le i (agmwSlotLocAnd w) s.hm
-    omega
+    refine (slen_setParty_le s i _ _
+      (length_encAGMWPartyWordState_wire_le (s.parties.partyList i) w op)
+      (dH := 2560 * (encNat w).length + 384 * (encAuthGMWWireOp 2 op).length + 24576)
+      ?_).trans (by omega)
+    have h3 := hlen_stepInput_le (agmwSimProveAndWord i (agmwSlotShare w₁) (agmwSlotShare w₂)
+      (agmwSlotLocAnd w) (agmwSimCommitWord i (agmwSlotLocAnd w) s.hm)) i _ hAB
+    exact (hlen_stepInput_le _ i _ hBA).trans (by omega)
   | none =>
     simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
     have h1 := hlen_agmwSimCommitWord_le i (agmwSlotShare w) s.hm
@@ -245,10 +240,9 @@ private theorem slen_agmwSimStartWireBodyWord_le (i : Fin 2) (w : ℕ) (op : Aut
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
       exact h1.trans (by omega)
     | some g =>
-      obtain ⟨ids, ex⟩ := g
       have hids := length_encList_agmwGateOpen_le hgo
-      have h2 := hlen_agmwSetBankOpenedWord_le (agmwSimCommitWord i (agmwSlotShare w) s.hm) i
-        ids ex
+      have h2 := hlen_agmwSetBankOpenedWord_le
+        (agmwSimCommitWord i (agmwSlotShare w) s.hm) i g.1 g.2
       simp only [Option.isSome_some, ↓reduceIte, Option.getD_some]
       exact h2.trans (by omega)
 
@@ -337,54 +331,50 @@ private theorem length_agmwNetQ_le (i : Fin 2) (w : ℕ) (op : AuthGMWWireOp 2) 
       rw [encAGMWNetQ_apply]
       enc_len [encAGMWNetQ_toSum]
 
-/-- Every supported outcome of the word network handler `agmwSimNetWord` exceeds the encoded input
-state by at most `4096 * |q| + 32768` bits, for `|q|` the length of the encoded `agmwNetPort`
-query. -/
-theorem allOut_length_agmwSimNetWord (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
+private theorem allOut_length_agmwSimNetWord (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
     (s : AGMWSimWordState) :
     AllOut (fun s' : AGMWSimWordState =>
         (encAGMWSimWordState s').length ≤
           (encAGMWSimWordState s).length + 4096 * (agmwNetPort.query q).length + 32768)
       (agmwSimNetWord c C q s) := by
   intro y hy
+  dsimp only [agmwSimNetWord] at hy
   cases q with
   | initZero i =>
-    have h := slen_agmwSimInitZeroWord_le C i s
     rw [OracleComp.eq_of_mem_supportWith_pure hy]
-    omega
+    exact (slen_agmwSimInitZeroWord_le C i s).trans (by omega)
   | startWire i w op =>
     have h := slen_agmwSimStartWireBodyWord_le i w op s
     have hq := (length_agmwNetQ_le i w op 0).1
-    dsimp only [agmwSimNetWord, agmwSimStartWireWord] at hy
+    dsimp only [agmwSimStartWireWord] at hy
     supp_cases hy <;> (try split_ifs) <;> omega
   | finishAndShare i w =>
-    have h := slen_agmwSimFinishAndShareWord_le c C i w s
     have hq := (length_agmwNetQ_le i w (.input 0) 0).2.1
     rw [OracleComp.eq_of_mem_supportWith_pure hy]
-    omega
+    exact (slen_agmwSimFinishAndShareWord_le c C i w s).trans (by omega)
   | finalizeWire w op =>
     have h := slen_agmwSetReadyWord_le C w s
     have hq := (length_agmwNetQ_le 0 w op 0).2.2.1
-    dsimp only [agmwSimNetWord, agmwSimFinalizeWireWord, agmwSubmitCorruptVoteWord] at hy
+    dsimp only [agmwSimFinalizeWireWord, agmwSubmitCorruptVoteWord] at hy
     supp_cases hy <;> omega
   | startOpen i w r =>
     have h := slen_startOpen_le i w r s
     have hq := (length_agmwNetQ_le i w (.input 0) r).2.2.2.1
-    dsimp only [agmwSimNetWord, agmwSimStartOpenWord] at hy
+    dsimp only [agmwSimStartOpenWord] at hy
     supp_cases hy <;> (try split_ifs) <;> first | omega | exact h.trans (by omega)
   | sendOpen w r =>
     have h := fun d => slen_agmwSimSendOpenStateWord_le w r d s
     have hq := (length_agmwNetQ_le 0 w (.input 0) r).2.2.2.2.1
-    dsimp only [agmwSimNetWord, agmwSimSendOpenWord] at hy
+    dsimp only [agmwSimSendOpenWord] at hy
     supp_cases hy <;> first | omega | exact (h _).trans (by omega)
   | finalizeOpen w r =>
     have h := slen_finalizeOpen_le w r s
     have hq := (length_agmwNetQ_le 0 w (.input 0) r).2.2.2.2.2
-    dsimp only [agmwSimNetWord, agmwSimFinalizeOpenWord] at hy
+    dsimp only [agmwSimFinalizeOpenWord] at hy
     supp_cases hy <;> first | omega | exact h.trans (by omega)
   | abort =>
     have h := slen_agmwSetAbortWord_le C s
-    dsimp only [agmwSimNetWord, agmwSimAbortWord] at hy
+    dsimp only [agmwSimAbortWord] at hy
     supp_cases hy <;> omega
 
 /-! ### Routed `fHComMul` sub-network -/
@@ -413,8 +403,8 @@ private theorem length_realQuery_le (nq : AGMWNetQ) (i : Fin 2) (x : HComMulInpu
       (hcomMulBackPort.query bq).length ≤
         (agmwRealNetPort.query (.inr (.inr (.inr bq)))).length := by
   refine ⟨?_, ?_, ?_⟩ <;>
-    simp only [agmwRealNetPort, agmwCompNetPort, WordPort.sum, length_encSum, Sum.elim_inr,
-      Sum.elim_inl] <;> omega
+    · dsimp only [agmwRealNetPort, agmwCompNetPort, WordPort.sum]
+      enc_len
 
 private theorem length_realReply_le (o : Option HComMulOutput) (br : HComMulBackR) :
     (agmwRealNetPort.reply (.inl none)).length ≤ 16 ∧
@@ -424,8 +414,34 @@ private theorem length_realReply_le (o : Option HComMulOutput) (br : HComMulBack
       (agmwRealNetPort.reply (.inr (.inr (.inr br)))).length ≤
         (hcomMulBackPort.reply br).length + 4 := by
   refine ⟨by decide, by decide, ?_, ?_⟩ <;>
-    simp only [agmwRealNetPort, agmwCompNetPort, WordPort.sum, length_encSum, Sum.elim_inr,
-      Sum.elim_inl] <;> omega
+    · dsimp only [agmwRealNetPort, agmwCompNetPort, WordPort.sum]
+      enc_len
+
+private theorem authGMW2SimWord_growth_sub_in (C : Finset (Fin 2)) (i : Fin 2)
+    (x : HComMulInput) (s : AGMWSimWordState) :
+    let res := routedPure C HComMulWordState.stepInput agmwSimStepBackdoorWord
+      (.inl (i, x)) s.hm
+    (agmwRealNetPort.reply (.inr (.inr res.1))).length ≤
+        (encAGMWSimWordState s).length +
+          64 * (agmwRealNetPort.query (.inr (.inr (.inl (i, x))))).length + 512 ∧
+      (encAGMWSimWordState { s with hm := res.2 }).length ≤
+        (encAGMWSimWordState s).length +
+          64 * (agmwRealNetPort.query (.inr (.inr (.inl (i, x))))).length + 512 := by
+  intro res
+  have hs := length_encAGMWSimWordState s
+  have hq := (length_realQuery_le .abort i x (.computeMul 0 false)).2.1
+  have hrep := HComMulWordState.length_reply_stepInput_le i x s.hm
+  have hstep := HComMulWordState.length_stepInput_le (i, x) s.hm
+  simp only [res, routedPure_inl]
+  split_ifs
+  · have hr' := (length_realReply_le (s.hm.stepInput i x).1 .ack).2.2.1
+    have hs' := length_encAGMWSimWordState { s with hm := (s.hm.stepInput i x).2 }
+    dsimp only at hstep hs' ⊢
+    exact ⟨hr'.trans (by omega), by omega⟩
+  · have hn : (hcomMulPartyPort.reply none).length ≤ 80 := by decide
+    have hr := (length_realReply_le none .ack).2.2.1
+    simp only [length_encAGMWSimWordState]
+    exact ⟨hr.trans (by omega), by omega⟩
 
 private theorem authGMW2SimWord_growth_sub (C : Finset (Fin 2))
     (subQ : RoutedNetQ 2 HComMulInput HComMulBackdoor) (s : AGMWSimWordState) :
@@ -436,32 +452,17 @@ private theorem authGMW2SimWord_growth_sub (C : Finset (Fin 2))
       (encAGMWSimWordState { s with hm := res.2 }).length ≤
         (encAGMWSimWordState s).length +
           64 * (agmwRealNetPort.query (.inr (.inr subQ))).length + 512 := by
-  intro res
-  have hs := length_encAGMWSimWordState s
-  have hP : (encAGMW2HybridWordState s.parties).length ≤
-      (encAGMW2HybridWordState s.parties).length + 0 := le_refl _
   rcases subQ with ⟨i, x⟩ | bq
-  · have hq := (length_realQuery_le .abort i x (.computeMul 0 false)).2.1
-    have hn : (hcomMulPartyPort.reply none).length ≤ 80 := by decide
-    have hr := (length_realReply_le none .ack).2.2.1
-    have hrep := HComMulWordState.length_reply_stepInput_le i x s.hm
-    have hstep := HComMulWordState.length_stepInput_le (i, x) s.hm
-    have hr' := (length_realReply_le (s.hm.stepInput i x).1 .ack).2.2.1
-    dsimp only at hstep
-    have hmk := slen_mk_le s s.parties (s.hm.stepInput i x).2
-      (dH := 64 * (hcomMulPartyPort.query (i, x)).length + 192) hP (by omega)
-    simp only [res, routedPure_inl]
-    split_ifs
-    · exact ⟨hr'.trans (by omega), hmk.trans (by omega)⟩
-    · dsimp only
-      exact ⟨hr.trans (by omega), (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)⟩
-  · have hq := (length_realQuery_le .abort 0 (.queryCommit 0) bq).2.2
+  · exact authGMW2SimWord_growth_sub_in C i x s
+  · intro res
+    have hs := length_encAGMWSimWordState s
+    have hq := (length_realQuery_le .abort 0 (.queryCommit 0) bq).2.2
     obtain ⟨hrep, hstep⟩ := agmwSimStepBackdoorWord_bounds bq s.hm
     have hr' := (length_realReply_le none (agmwSimStepBackdoorWord bq s.hm).1).2.2.2
-    have hmk := slen_mk_le s s.parties (agmwSimStepBackdoorWord bq s.hm).2
-      (dH := 64 * (hcomMulBackPort.query bq).length + 192) hP (by omega)
+    have hs' := length_encAGMWSimWordState { s with hm := (agmwSimStepBackdoorWord bq s.hm).2 }
     simp only [res, routedPure_inr]
-    exact ⟨hr'.trans (by omega), hmk.trans (by omega)⟩
+    dsimp only at hs'
+    exact ⟨hr'.trans (by omega), by omega⟩
 
 /-- Every supported activation of `authGMW2SimWord cap κ C`, lowered over any reply bound `b`,
 returns a reply and a new word state whose encodings exceed the old encoded state by at most

@@ -26,8 +26,6 @@ Proves that one activation of the word-state simulator `authGMW2SimWord cap`
 
 * `Cslib.Crypto.Protocols.UC.isOraclePPTOn_authGMW2SimWord_wordHandle`: per-activation uniform
   strict oracle-PPT certificate for `authGMW2SimWord cap`.
-* `Cslib.Crypto.Protocols.UC.isOraclePPTOn_agmwSimNetWord`: the lowered network handler
-  `agmwSimNetWord` is uniform strict oracle PPT.
 
 ## References
 
@@ -505,18 +503,15 @@ private theorem oppt_simAbort (C : Finset (Fin 2)) :
 
 /-! ### Dispatch and per-activation certificate -/
 
-/-- The word network handler `agmwSimNetWord`, lowered over `authGMWIdealNetPort 2` at the reply
-bound of the parameter, is uniform strict oracle PPT in the parameter, the simulator word state,
-and the `agmwNetPort` query, whenever `cap` is polynomial-time computable. -/
-theorem isOraclePPTOn_agmwSimNetWord {cap : ℕ → ℕ}
+private abbrev CtxQ := SimCtx × AGMWNetQ
+
+private theorem isOraclePPTOn_agmwSimNetWord {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
-    IsOraclePPTOn (encProd (encProd (encPPTParam 2) encAGMWSimWordState) agmwNetPort.query)
-      encAGMWSimWordState fun x : (PPTParam 2 × AGMWSimWordState) × AGMWNetQ =>
-        ProbOracleComp.lowerWith (WordInterface.net (authGMWIdealNetPort 2)) x.1.1.replyBound
-          (agmwSimNetWord (cap x.1.1.secParam) C x.2 x.1.2) := by
-  let branch : Fin 8 → SimCtx × AGMWNetQ → FunctionOracleComp Unit AGMWSimWordState
-    | 0 => fun x => low x.1.1.replyBound
-        (pure (agmwSimInitZeroWord C (agmwNetQArgs x.2).1 x.1.2))
+    IsOraclePPTOn (encProd encSimCtx agmwNetPort.query)
+      encAGMWSimWordState fun x : CtxQ =>
+        low x.1.1.replyBound (agmwSimNetWord (cap x.1.1.secParam) C x.2 x.1.2) := by
+  let branch : Fin 8 → CtxQ → FunctionOracleComp Unit AGMWSimWordState
+    | 0 => fun x => low x.1.1.replyBound (pure (agmwSimInitZeroWord C (agmwNetQArgs x.2).1 x.1.2))
     | 1 => fun x => low x.1.1.replyBound (agmwSimStartWireWord (cap x.1.1.secParam) C
         (agmwNetQArgs x.2).1 (agmwNetQArgs x.2).2.1 (agmwNetQArgs x.2).2.2.1 x.1.2)
     | 2 => fun x => low x.1.1.replyBound (pure (agmwSimFinishAndShareWord (cap x.1.1.secParam) C
@@ -534,23 +529,22 @@ theorem isOraclePPTOn_agmwSimNetWord {cap : ℕ → ℕ}
     fun choice => ?_).congr fun x _ _ _ => ?_
   · fin_cases choice <;> dsimp only [branch]
     · exact (oppt_simInitZero C).preprocess
-        (prepare := fun x : SimCtx × AGMWNetQ => (x.1, (agmwNetQArgs x.2).1)) (by realize_ppt)
-    · exact (oppt_simStartWire hcap C).preprocess (prepare := fun x : SimCtx × AGMWNetQ =>
+        (prepare := fun x : CtxQ => (x.1, (agmwNetQArgs x.2).1)) (by realize_ppt)
+    · exact (oppt_simStartWire hcap C).preprocess (prepare := fun x : CtxQ =>
         (x.1, (agmwNetQArgs x.2).1, (agmwNetQArgs x.2).2.1, (agmwNetQArgs x.2).2.2.1))
         (by realize_ppt)
-    · exact (oppt_simFinishAndShare hcap C).preprocess (prepare := fun x : SimCtx × AGMWNetQ =>
+    · exact (oppt_simFinishAndShare hcap C).preprocess (prepare := fun x : CtxQ =>
         (x.1, (agmwNetQArgs x.2).1, (agmwNetQArgs x.2).2.1)) (by realize_ppt)
-    · exact (oppt_simFinalizeWire hcap C).preprocess (prepare := fun x : SimCtx × AGMWNetQ =>
+    · exact (oppt_simFinalizeWire hcap C).preprocess (prepare := fun x : CtxQ =>
         (x.1, (agmwNetQArgs x.2).2.1, (agmwNetQArgs x.2).2.2.1)) (by realize_ppt)
-    · exact (oppt_simStartOpen hcap C).preprocess (prepare := fun x : SimCtx × AGMWNetQ =>
+    · exact (oppt_simStartOpen hcap C).preprocess (prepare := fun x : CtxQ =>
         (x.1, (agmwNetQArgs x.2).1, (agmwNetQArgs x.2).2.1, (agmwNetQArgs x.2).2.2.2))
         (by realize_ppt)
-    · exact (oppt_simSendOpen hcap C).preprocess (prepare := fun x : SimCtx × AGMWNetQ =>
+    · exact (oppt_simSendOpen hcap C).preprocess (prepare := fun x : CtxQ =>
         (x.1, (agmwNetQArgs x.2).2.1, (agmwNetQArgs x.2).2.2.2)) (by realize_ppt)
-    · exact (oppt_simFinalizeOpen hcap C).preprocess (prepare := fun x : SimCtx × AGMWNetQ =>
+    · exact (oppt_simFinalizeOpen hcap C).preprocess (prepare := fun x : CtxQ =>
         (x.1, (agmwNetQArgs x.2).2.1, (agmwNetQArgs x.2).2.2.2)) (by realize_ppt)
-    · exact (oppt_simAbort C).preprocess (prepare := fun x : SimCtx × AGMWNetQ => x.1)
-        (by realize_ppt)
+    · exact (oppt_simAbort C).preprocess (prepare := fun x : CtxQ => x.1) (by realize_ppt)
   · rcases x with ⟨⟨p, st⟩, q⟩
     cases q <;> simp [branch, agmwSimNetWord, agmwNetQTag, agmwNetQArgs, encAGMWNetQ_elim,
       encAGMWNetQ_toSum]
@@ -568,51 +562,34 @@ private theorem oppt_simStep {cap : ℕ → ℕ} (hcap : ComputableInPolyTime ca
   have hInl : IsOraclePPTOn (encProd encSimCtx (authGMWPartyPort 2).query) encSimOut
       fun z : SimCtx × (Fin 2 × AuthGMWInput 2) =>
         low z.1.1.replyBound (pure ((.inl none : AGMWRealR), z.1.2)) :=
-    (authGMWIdealNetPort 2).lowerWith_pure (by
-      unfold encSimOut agmwRealNetPort WordPort.sum
-      realize_ppt)
+    (authGMWIdealNetPort 2).lowerWith_pure
+      (by realize_ppt [encSimOut, agmwRealNetPort, WordPort.sum])
   have hNet : IsOraclePPTOn (encProd encSimCtx agmwNetPort.query) encSimOut
       fun z : SimCtx × AGMWNetQ => low z.1.1.replyBound
         (agmwSimNetWord (cap z.1.1.secParam) C z.2 z.1.2 >>= fun s' =>
           pure ((.inr (.inl .ack) : AGMWRealR), s')) :=
     (authGMWIdealNetPort 2).lowerWith_bind (isOraclePPTOn_agmwSimNetWord hcap C)
-      ((authGMWIdealNetPort 2).lowerWith_pure (by
-        unfold encSimOut agmwRealNetPort agmwCompNetPort WordPort.sum
-        realize_ppt))
-  have hSubIn : ComputableInPolyTime (fun z : SimCtx × (Fin 2 × HComMulInput) =>
-      if z.2.1 ∈ C then
-        ((.inr (.inr (.inl (z.1.2.hm.stepInput z.2.1 z.2.2).1)) : AGMWRealR),
-          { z.1.2 with hm := (z.1.2.hm.stepInput z.2.1 z.2.2).2 })
-      else ((.inr (.inr (.inl none)) : AGMWRealR), z.1.2))
-      (encProd encSimCtx hcomMulPartyPort.query) encSimOut := by
-    unfold encSimOut agmwRealNetPort agmwCompNetPort WordPort.sum
-    realize_ppt
-  have hSubBack : ComputableInPolyTime (fun z : SimCtx × HComMulBackdoor =>
-      ((.inr (.inr (.inr (agmwSimStepBackdoorWord z.2 z.1.2.hm).1)) : AGMWRealR),
-        { z.1.2 with hm := (agmwSimStepBackdoorWord z.2 z.1.2.hm).2 }))
-      (encProd encSimCtx hcomMulBackPort.query) encSimOut := by
-    unfold encSimOut agmwRealNetPort agmwCompNetPort WordPort.sum
-    realize_ppt
+      ((authGMWIdealNetPort 2).lowerWith_pure
+        (by realize_ppt [encSimOut, agmwRealNetPort, agmwCompNetPort, WordPort.sum]))
   have hSubIn' : IsOraclePPTOn (encProd encSimCtx hcomMulPartyPort.query) encSimOut
       fun z : SimCtx × (Fin 2 × HComMulInput) => low z.1.1.replyBound (pure
         (if z.2.1 ∈ C then
           ((.inr (.inr (.inl (z.1.2.hm.stepInput z.2.1 z.2.2).1)) : AGMWRealR),
             { z.1.2 with hm := (z.1.2.hm.stepInput z.2.1 z.2.2).2 })
         else ((.inr (.inr (.inl none)) : AGMWRealR), z.1.2))) :=
-    (authGMWIdealNetPort 2).lowerWith_pure hSubIn
+    (authGMWIdealNetPort 2).lowerWith_pure
+      (by realize_ppt [encSimOut, agmwRealNetPort, agmwCompNetPort, WordPort.sum])
   have hSubBack' : IsOraclePPTOn (encProd encSimCtx hcomMulBackPort.query) encSimOut
       fun z : SimCtx × HComMulBackdoor => low z.1.1.replyBound (pure
         ((.inr (.inr (.inr (agmwSimStepBackdoorWord z.2 z.1.2.hm).1)) : AGMWRealR),
           { z.1.2 with hm := (agmwSimStepBackdoorWord z.2 z.1.2.hm).2 })) :=
-    (authGMWIdealNetPort 2).lowerWith_pure hSubBack
+    (authGMWIdealNetPort 2).lowerWith_pure
+      (by realize_ppt [encSimOut, agmwRealNetPort, agmwCompNetPort, WordPort.sum])
   refine (IsOraclePPTOn.sumElimSnd hInl (IsOraclePPTOn.sumElimSnd hNet
     (IsOraclePPTOn.sumElimSnd hSubIn' hSubBack'))).of_eq fun ⟨⟨p, st⟩, q⟩ => ?_
   rcases q with ⟨i, x⟩ | nq | ⟨i, x⟩ | bq
   · rfl
-  · refine congrArg (low p.replyBound) ?_
-    change _ = (fun s' => ((.inr (.inl .ack) : AGMWRealR), s')) <$>
-      agmwSimNetWord (cap p.secParam) C nq st
-    rw [map_eq_bind_pure_comp]
+  · simp only [authGMW2SimWord, StateT.run, map_eq_bind_pure_comp, Function.comp_def]
     rfl
   · refine congrArg (fun v => low p.replyBound (pure v)) ?_
     simp only [routedPure_inl]

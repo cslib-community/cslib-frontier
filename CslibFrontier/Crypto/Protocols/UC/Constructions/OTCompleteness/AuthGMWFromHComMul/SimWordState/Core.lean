@@ -38,7 +38,7 @@ word states to `AGMWSimState`; this file proves that every shadow-state helper c
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.toHComMulState_agmwSetBankOpenedWord`,
-  `toHComMulState_agmwSimProveAndWord`, `agmwSimStepBackdoorWord_toHComMulState`: the shadow
+  `toHComMulState_agmwSimCommitWord`, `toHComMulState_agmwSimProveAndWord`: the shadow
   `HComMulWordState` helpers commute with `HComMulWordState.toHComMulState`.
 
 ## Scope and guarantees

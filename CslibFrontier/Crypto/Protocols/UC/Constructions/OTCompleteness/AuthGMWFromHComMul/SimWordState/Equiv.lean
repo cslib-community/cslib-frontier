@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimWordState.Core
-import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupUpdate
-import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Tactic.SuppCases
 
@@ -23,16 +20,13 @@ produces exactly the same UC execution distribution as the straight-line simulat
 `authGMW2Sim cap` (`AuthGMWFromHComMul.Sim`, #1212) against `fAuthGMW 2 cap`, for every static
 corruption set, environment, security parameter, and auxiliary input.
 
-Each handler activation of `authGMW2SimWord cap` maps through
-`AGMWSimWordState.toAGMWSimState` to the corresponding activation of `authGMW2Sim cap`
-(`authGMW2SimWord_handle_map`); the reachable-state invariant is the prepaid-credit invariant
-`HComMulWordState.WF` of the shadow `fHComMul` word state, which every handler output preserves.
+Each handler activation of `authGMW2SimWord cap` maps through `AGMWSimWordState.toAGMWSimState` to
+the corresponding activation of `authGMW2Sim cap`; the reachable-state invariant is the
+prepaid-credit invariant `HComMulWordState.WF` of the shadow `fHComMul` word state, which every
+handler output preserves.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.agmwSimStepBackdoorWord_toHComMulState`: the deterministic word
-  backdoor step agrees with `agmwSimStepBackdoor` on `WF` states.
-* `Cslib.Crypto.Protocols.UC.agmwSimNetWord_map`: the word network handler maps to `agmwSimNet`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_authGMW2SimWord_eq`: exact UC execution equivalence.
 
 ## References
@@ -111,9 +105,7 @@ private theorem agmwSimStepBackdoorWord_computeMul (s : HComMulWordState) (mId :
     · simp only [hlt, decide_true, Bool.true_and, hrest, Bool.false_eq_true, ↓reduceIte, id]
   · simp only [hlt, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, id]
 
-/-- On `WF` states, the deterministic word backdoor step `agmwSimStepBackdoorWord` agrees with
-`agmwSimStepBackdoor` under `HComMulWordState.toHComMulState`. -/
-theorem agmwSimStepBackdoorWord_toHComMulState (q : HComMulBackdoor) (s : HComMulWordState)
+private theorem agmwSimStepBackdoorWord_toHComMulState (q : HComMulBackdoor) (s : HComMulWordState)
     (hwf : s.WF) :
     Prod.map id HComMulWordState.toHComMulState (agmwSimStepBackdoorWord q s) =
       agmwSimStepBackdoor q s.toHComMulState := by
@@ -134,9 +126,7 @@ theorem agmwSimStepBackdoorWord_toHComMulState (q : HComMulBackdoor) (s : HComMu
     rw [h1] at hA
     exact (PMF.mem_support_pure_iff _ _).mp hA
 
-/-- On `WF` states, the routed subroutine step of `authGMW2SimWord` agrees with that of
-`authGMW2Sim` under `HComMulWordState.toHComMulState`. -/
-theorem routedPure_agmwSimWord_toHComMulState (C : Finset (Fin 2))
+private theorem routedPure_agmwSimWord_toHComMulState (C : Finset (Fin 2))
     (subQ : RoutedNetQ 2 HComMulInput HComMulBackdoor) (s : HComMulWordState) (hwf : s.WF) :
     Prod.map id HComMulWordState.toHComMulState
         (routedPure C HComMulWordState.stepInput agmwSimStepBackdoorWord subQ s) =
@@ -519,9 +509,8 @@ private theorem agmwSimNetWord_map_finalizeOpen (c : ℕ) (C : Finset (Fin 2)) (
   · simp only [hr, hgd, decide_false, Bool.not_false, Bool.true_and, Bool.false_eq_true,
       Bool.false_and, ↓reduceIte, map_pure]
 
-/-- The word network handler `agmwSimNetWord` maps to `agmwSimNet` under
-`AGMWSimWordState.toAGMWSimState`. -/
-theorem agmwSimNetWord_map (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ) (s : AGMWSimWordState) :
+private theorem agmwSimNetWord_map (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
+    (s : AGMWSimWordState) :
     AGMWSimWordState.toAGMWSimState <$> agmwSimNetWord c C q s =
       agmwSimNet c C q s.toAGMWSimState := by
   cases q with
@@ -540,26 +529,16 @@ theorem agmwSimNetWord_map (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ) (s : AG
 
 /-! ### Handler and execution equivalence -/
 
-/-- On `WF` states, every activation of `authGMW2SimWord cap` maps to the corresponding activation
-of `authGMW2Sim cap` under `AGMWSimWordState.toAGMWSimState`. -/
-theorem authGMW2SimWord_handle_map (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (q : AGMWRealQ)
-    (s : AGMWSimWordState) (hwf : s.hm.WF) :
+private theorem authGMW2SimWord_handle_map (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (q : AGMWRealQ) (s : AGMWSimWordState) (hwf : s.hm.WF) :
     Prod.map id AGMWSimWordState.toAGMWSimState <$> ((authGMW2SimWord cap κ C).handle q).run s =
       ((authGMW2Sim cap κ C).handle q).run s.toAGMWSimState := by
   rcases q with x | nq | subQ
   · exact map_pure _ _
-  · change Prod.map id AGMWSimWordState.toAGMWSimState <$>
-        ((fun s' => ((.inr (.inl .ack) : AGMWRealR), s')) <$> agmwSimNetWord (cap κ) C nq s) =
-      (fun s' => ((.inr (.inl .ack) : AGMWRealR), s')) <$> agmwSimNet (cap κ) C nq s.toAGMWSimState
+  · dsimp only [authGMW2SimWord, authGMW2Sim, StateT.run]
     rw [← agmwSimNetWord_map, Functor.map_map, Functor.map_map]
     rfl
-  · change Prod.map id AGMWSimWordState.toAGMWSimState <$>
-        (pure ((.inr (.inr (routedPure C HComMulWordState.stepInput agmwSimStepBackdoorWord subQ
-          s.hm).1) : AGMWRealR), { s with hm := (routedPure C HComMulWordState.stepInput
-            agmwSimStepBackdoorWord subQ s.hm).2 }) : ProbOracleComp AGMWIdealNetSpec _) =
-      pure ((.inr (.inr (routedPure C HComMulState.stepInput agmwSimStepBackdoor subQ
-        s.toAGMWSimState.hm).1) : AGMWRealR), { s.toAGMWSimState with hm := (routedPure C
-          HComMulState.stepInput agmwSimStepBackdoor subQ s.toAGMWSimState.hm).2 })
+  · dsimp only [authGMW2SimWord, authGMW2Sim, StateT.run]
     rw [map_pure, show s.toAGMWSimState.hm = s.hm.toHComMulState from rfl,
       ← routedPure_agmwSimWord_toHComMulState C subQ s.hm hwf]
     rfl

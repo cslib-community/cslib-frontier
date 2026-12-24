@@ -12,15 +12,17 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Party/Network Word Codecs and Oracle-PPT Helpers for `authGMW2HybridWord`
 
 Defines the total `Decoder` codecs (`encAGMWPartyWordState`, `agmwPartyWordStateDecoder`,
-`encAGMW2HybridWordState`, `agmw2HybridWordStateDecoder`) and polynomial-time / strict
-oracle-PPT step lemmas (`computable_agmwPartyStepInput`, `oppt_agmwNetHandleWord`) for
-`AuthGMWFromHComMul.WordState` (#1212).
+`encAGMW2HybridWordState`, `agmw2HybridWordStateDecoder`), shared encoded-length bounds
+(`length_encAGMWPartyWordState_setParty_le`, `length_hcomMulPartyPort_query_le`), and
+polynomial-time / strict oracle-PPT step lemmas (`computable_agmwPartyStepInput`,
+`oppt_agmwNetHandleWord`) for `AuthGMWFromHComMul.WordState` (#1212).
 -/
 
 public section
@@ -1248,6 +1250,97 @@ theorem oppt_agmwNetHandleWord {cap : ℕ → ℕ}
   · rcases x with ⟨⟨p, st⟩, q⟩
     cases q <;> simp [branch, agmwNetHandleWord, agmwNetQTag, agmwNetQArgs, encAGMWNetQ_elim,
       encAGMWNetQ_toSum]
+
+/-! ### Shared encoded-length bounds -/
+
+/-- Replacing party `i`'s word state by one at most `d` bits longer grows the encoded
+`AGMW2HybridWordState` by at most `2 * d` bits. -/
+theorem length_encAGMWPartyWordState_setParty_le (st : AGMW2HybridWordState) (i : Fin 2)
+    (p' : AGMWPartyWordState) {d : ℕ}
+    (hp : (encAGMWPartyWordState p').length ≤
+      (encAGMWPartyWordState (st.partyList i)).length + d) :
+    (encAGMW2HybridWordState (st.setParty i p')).length ≤
+      (encAGMW2HybridWordState st).length + 2 * d := by
+  fin_cases i
+  · change (encAGMWPartyWordState p').length ≤ (encAGMWPartyWordState st.party0).length + d at hp
+    change (encAGMW2HybridWordState { st with party0 := p' }).length ≤ _
+    enc_len [encAGMW2HybridWordState_apply, encAGMW2HybridWordStateFields]
+  · change (encAGMWPartyWordState p').length ≤ (encAGMWPartyWordState st.party1).length + d at hp
+    change (encAGMW2HybridWordState { st with party1 := p' }).length ≤ _
+    enc_len [encAGMW2HybridWordState_apply, encAGMW2HybridWordStateFields]
+
+private theorem length_encNat_lin_le (a b w : ℕ) :
+    (encNat (a * w + b)).length ≤ (encNat a).length + (encNat w).length + b :=
+  (length_encNat_add_le _ _).trans (by grw [length_encNat_mul_le])
+
+/-- Binary length of `6 * w + b` is at most `|encNat w| + b + 4`. -/
+theorem length_encNat_lin6 (b w : ℕ) :
+    (encNat (6 * w + b)).length ≤ (encNat w).length + b + 4 :=
+  (length_encNat_lin_le 6 b w).trans (by
+    have : (encNat 6).length ≤ 4 := by decide
+    omega)
+
+/-- Binary length of `4 * w + b` is at most `|encNat w| + b + 4`. -/
+theorem length_encNat_lin4 (b w : ℕ) :
+    (encNat (4 * w + b)).length ≤ (encNat w).length + b + 4 :=
+  (length_encNat_lin_le 4 b w).trans (by
+    have : (encNat 4).length ≤ 4 := by decide
+    omega)
+
+/-- An `hcomMulPartyPort` query costs at most `|encHComMulInput x| + 5` bits including the call. -/
+theorem length_hcomMulPartyPort_query_le {i : Fin 2} (x : HComMulInput) :
+    (hcomMulPartyPort.query (i, x)).length + 1 ≤ (encHComMulInput x).length + 5 := by
+  have hi : (encFinEnum (Fin 2) i).length < 2 := by
+    simpa only [Nat.card_fin] using length_encFinEnum_lt i
+  change (encProd (encFinEnum (Fin 2)) encHComMulInput (i, x)).length + 1 ≤ _
+  enc_len
+
+/-- The opened index list of `agmwGateOpen j w op` is linear in `w` and `op`. -/
+theorem length_encList_agmwGateOpen_le {j : Fin 2} {w : ℕ} {op : AuthGMWWireOp 2}
+    {ids : List ℕ} {exp : Bool} (hgo : agmwGateOpen j w op = some (ids, exp)) :
+    (encList encNat ids).length ≤
+      8 * (encNat w).length + 4 * (encAuthGMWWireOp 2 op).length + 48 := by
+  have hs := length_encNat_lin6 1 w
+  cases op with
+  | input o =>
+    by_cases he : j = o <;>
+      simp only [agmwGateOpen, he, ↓reduceIte, reduceCtorEq, Option.some.injEq] at hgo
+    obtain ⟨rfl, _⟩ := hgo
+    enc_len [agmwSlotShare]
+  | gate g =>
+    cases g with
+    | const _ =>
+      simp only [agmwGateOpen, Option.some.injEq] at hgo
+      obtain ⟨rfl, _⟩ := hgo
+      enc_len [agmwSlotShare]
+    | not w₁ =>
+      simp only [agmwGateOpen, Option.some.injEq] at hgo
+      obtain ⟨rfl, _⟩ := hgo
+      have hw1 := (length_encAuthGMWWireOp_gate_le 2 w₁ 0).1
+      have hs1 := length_encNat_lin6 1 w₁
+      enc_len [agmwSlotShare]
+    | xor w₁ w₂ =>
+      simp only [agmwGateOpen, Option.some.injEq] at hgo
+      obtain ⟨rfl, _⟩ := hgo
+      have hw12 := (length_encAuthGMWWireOp_gate_le 2 w₁ w₂).2.1
+      have hs1 := length_encNat_lin6 1 w₁
+      have hs2 := length_encNat_lin6 1 w₂
+      enc_len [agmwSlotShare]
+    | and _ _ => simp [agmwGateOpen] at hgo
+
+/-- The operand wires of an AND gate are bounded by its encoding. -/
+theorem length_encNat_agmwAsAnd_le {op : AuthGMWWireOp 2} {w₁ w₂ : ℕ}
+    (has : agmwAsAnd op = some (w₁, w₂)) :
+    (encNat w₁).length + (encNat w₂).length ≤ (encAuthGMWWireOp 2 op).length := by
+  cases op with
+  | input _ => simp [agmwAsAnd] at has
+  | gate g =>
+    cases g with
+    | and _ _ =>
+      simp only [agmwAsAnd, Option.some.injEq, Prod.mk.injEq] at has
+      obtain ⟨rfl, rfl⟩ := has
+      exact (length_encAuthGMWWireOp_gate_le 2 _ _).2.2
+    | const _ | not _ | xor _ _ => simp [agmwAsAnd] at has
 
 end Cslib.Crypto.Protocols.UC
 

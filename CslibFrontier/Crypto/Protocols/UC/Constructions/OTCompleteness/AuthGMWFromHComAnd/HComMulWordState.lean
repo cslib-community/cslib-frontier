@@ -36,7 +36,7 @@ multiplication, `fHComMul`, from
 (#1212).
 
 `HComMulState` stores `ℕ`-indexed tables (`HComAndState` plus `mulSlots : ℕ → MulSlot`), so it
-cannot directly carry a `WordCodec`. Internally, the private word-state representation embeds
+cannot directly carry a `WordCodec`. Its word-state representation `HComMulWordState` embeds
 `HComAndWordState` (as its trailing unframed field), stores the static corruption set as two
 Boolean flags (no `Decoder.finite`), and splits `mulSlots` into per-field association lists with
 binary `encNat` session keys.
@@ -176,8 +176,7 @@ dec_structure encHComMulWordState hcomMulWordStateDecoder : HComMulWordState whe
 @[expose] def mkBool2 (b0 b1 : Bool) : Fin 2 → Bool :=
   fun i => if i = 0 then b0 else b1
 
-/-- Remove every association-list entry with key `k`. -/
-def dropKey {α : Type} (k : ℕ) (l : List (ℕ × α)) : List (ℕ × α) :=
+private def dropKey {α : Type} (k : ℕ) (l : List (ℕ × α)) : List (ℕ × α) :=
   l.filter fun e => e.1 != k
 
 /-- Slot capacity of the underlying commitment banks. -/
@@ -188,8 +187,7 @@ def dropKey {α : Type} (k : ℕ) (l : List (ℕ × α)) : List (ℕ × α) :=
 @[expose] def HComMulWordState.corruptSet (s : HComMulWordState) : Finset (Fin 2) :=
   Finset.univ.filter fun i => if i = 0 then s.corrupt0 else s.corrupt1
 
-/-- Party `i`'s recorded request for session `mId`. -/
-def HComMulWordState.reqLookup (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
+private def HComMulWordState.reqLookup (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
     Option MulSpec :=
   if i = 0 then s.req0.lookup mId else s.req1.lookup mId
 
@@ -197,12 +195,10 @@ def HComMulWordState.reqLookup (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
 @[expose] def HComMulWordState.outRes (s : HComMulWordState) (i : Fin 2) : List (ℕ × OutCredit) :=
   if i = 0 then s.outRes0 else s.outRes1
 
-/-- Whether session `mId` has been delivered to party `i`. -/
-def HComMulWordState.isDeliv (s : HComMulWordState) (i : Fin 2) (mId : ℕ) : Bool :=
+private def HComMulWordState.isDeliv (s : HComMulWordState) (i : Fin 2) (mId : ℕ) : Bool :=
   if i = 0 then s.flags.deliv0.contains mId else s.flags.deliv1.contains mId
 
-/-- Whether session `mId` has been aborted for party `i`. -/
-def HComMulWordState.isAbort (s : HComMulWordState) (i : Fin 2) (mId : ℕ) : Bool :=
+private def HComMulWordState.isAbort (s : HComMulWordState) (i : Fin 2) (mId : ℕ) : Bool :=
   if i = 0 then s.flags.abort0.contains mId else s.flags.abort1.contains mId
 
 /-- Interpret session `mId` of `HComMulWordState` as a `MulSlot`. -/
@@ -225,8 +221,7 @@ def HComMulWordState.isAbort (s : HComMulWordState) (i : Fin 2) (mId : ℕ) : Bo
   corrupt1 := decide ((1 : Fin 2) ∈ C)
   hcomAnd := HComAndWordState.init c
 
-/-- Record party `i`'s request for session `mId` (with output credits on party `0`). -/
-def HComMulWordState.addReq (s : HComMulWordState) (i : Fin 2) (mId : ℕ) (sp : MulSpec) :
+private def HComMulWordState.addReq (s : HComMulWordState) (i : Fin 2) (mId : ℕ) (sp : MulSpec) :
     HComMulWordState :=
   if i = 0 then
     { s with
@@ -241,8 +236,7 @@ def HComMulWordState.addReq (s : HComMulWordState) (i : Fin 2) (mId : ℕ) (sp :
     HComMulWordState :=
   { s with flags := { s.flags with shares := (mId, uv) :: s.flags.shares } }
 
-/-- Mark party `i`'s output share of session `mId` committed, releasing its credit. -/
-def HComMulWordState.addOutCom (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
+private def HComMulWordState.addOutCom (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
     HComMulWordState :=
   if i = 0 then
     { s with
@@ -253,20 +247,17 @@ def HComMulWordState.addOutCom (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
       outRes1 := dropKey mId s.outRes1
       flags := { s.flags with outCom1 := mId :: s.flags.outCom1 } }
 
-/-- Mark session `mId` delivered to party `i`. -/
-def HComMulWordState.addDeliv (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
+private def HComMulWordState.addDeliv (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
     HComMulWordState :=
   if i = 0 then { s with flags := { s.flags with deliv0 := mId :: s.flags.deliv0 } }
   else { s with flags := { s.flags with deliv1 := mId :: s.flags.deliv1 } }
 
-/-- Mark session `mId` aborted for party `i`. -/
-def HComMulWordState.addAbort (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
+private def HComMulWordState.addAbort (s : HComMulWordState) (i : Fin 2) (mId : ℕ) :
     HComMulWordState :=
   if i = 0 then { s with flags := { s.flags with abort0 := mId :: s.flags.abort0 } }
   else { s with flags := { s.flags with abort1 := mId :: s.flags.abort1 } }
 
-/-- Commit bit `b` at slot `id` of bank `i`. -/
-def HComMulWordState.setBankBit (s : HComMulWordState) (i : Fin 2) (id : ℕ) (b : Bool) :
+private def HComMulWordState.setBankBit (s : HComMulWordState) (i : Fin 2) (id : ℕ) (b : Bool) :
     HComMulWordState :=
   let bSt := s.hcomAnd.hcom.bank i
   let bSt' : HComWordState := { bSt with bits := (id, b) :: bSt.bits }
@@ -274,8 +265,7 @@ def HComMulWordState.setBankBit (s : HComMulWordState) (i : Fin 2) (id : ℕ) (b
 
 /-! ### Word-state transitions and `fHComMulWord` -/
 
-/-- Forward a committed-AND party input to the embedded `HComAndWordState`. -/
-def HComMulWordState.stepHComAnd (i : Fin 2) (x : HComAndInput) (s : HComMulWordState) :
+private def HComMulWordState.stepHComAnd (i : Fin 2) (x : HComAndInput) (s : HComMulWordState) :
     Option HComMulOutput × HComMulWordState :=
   let res := s.hcomAnd.stepInput i x
   (res.1.map HComAndOutput.toMul, { s with hcomAnd := res.2 })
@@ -308,8 +298,7 @@ def HComMulWordState.stepInput (i : Fin 2) (x : HComMulInput) (s : HComMulWordSt
       else (none, s)
     else (none, s)
 
-/-- Share pair chosen by `computeMul` from coin `coin`, inputs `a b`, and corrupt share `cs`. -/
-def HComMulWordState.pickMulShares (s : HComMulWordState) (coin a b cs : Bool) :
+private def HComMulWordState.pickMulShares (s : HComMulWordState) (coin a b cs : Bool) :
     Bool × Bool :=
   if !s.corrupt0 && !s.corrupt1 then (coin, coin ^^ (a && b))
   else if s.corrupt0 then (cs, cs ^^ (a && b))
@@ -1253,8 +1242,7 @@ theorem computable_hcomMulWord_stepBackdoorWith :
 
 /-! ### Encoded-state growth bounds -/
 
-/-- Encoded length of `MulFlagsWord` by fields. -/
-theorem length_encMulFlagsWord (f : MulFlagsWord) :
+private theorem length_encMulFlagsWord (f : MulFlagsWord) :
     (encMulFlagsWord f).length =
       2 * (encList (encProd encNat (encProd encBool encBool)) f.shares).length +
       2 * (encList encNat f.outCom0).length +
@@ -1279,23 +1267,6 @@ theorem length_encHComMulWordState (s : HComMulWordState) :
 private theorem length_encOutCredit_mk (id : ℕ) :
     (encOutCredit (mkOutCredit id)).length = 9 * (encNat id).length + 4 := by
   enc_len [mkOutCredit, encOutCredit]
-
-/-- Replacing commitment bank `i` of an `HComAndWordState` by a bank whose encoding is at most
-`d` bits longer grows the encoded state by at most `4 * d` bits. -/
-theorem length_encHComAndWordState_setBank_le (h : HComAndWordState) (i : Fin 2)
-    (b' : HComWordState) {d : ℕ}
-    (hb : (encHComWordState b').length ≤ (encHComWordState (h.hcom.bank i)).length + d) :
-    (encHComAndWordState { h with hcom := h.hcom.setBank i b' }).length ≤
-      (encHComAndWordState h).length + 4 * d := by
-  have hh2 : (encHCom2WordState (h.hcom.setBank i b')).length ≤
-      (encHCom2WordState h.hcom).length + 2 * d := by
-    dsimp only [HCom2WordState.bank, HCom2WordState.setBank] at hb ⊢
-    split_ifs at hb ⊢ <;>
-      (rw [encHCom2WordState_apply, encHCom2WordState_apply]
-       dsimp only
-       enc_len [encHCom2WordStateFields, hb])
-  have hh := length_encHComAndWordState_setHCom_le h hh2
-  omega
 
 private theorem length_encHComAndWordState_setBankBit_le (h : HComAndWordState) (i : Fin 2)
     (id : ℕ) (b : Bool) :
