@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Te
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentComp
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Certificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Lowering
+import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Handler
+import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
 /-!
@@ -23,12 +25,14 @@ changing the simulator state. Shared setup calls keep their authenticated origin
 * `LiveQPT.liftCore` adapts the child simulator to the composite dummy boundary.
 * `LiveQPT.exists_liftCore_cert` transports a strict-QPT certificate with the same
   state threshold. In particular, a polynomial bound on that threshold still applies.
+* `LiveQPT.liftCore_replyBounded` transports a polynomial bound on supported child
+  simulator replies to the lifted controller without a constant width bound on replies.
 -/
 
 public noncomputable section
 namespace Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 
-open Cslib.Probability Turing.MultiTapeTM DepWordInterface Computational
+open Cslib.Quantum Cslib.Probability Turing.MultiTapeTM DepWordInterface Computational
 open Cslib.Crypto.Protocols.UC.GlobalPort
 
 variable {n : ℕ} {In Out SubIn SubOut NQ NR Q R Q' R' : Type}
@@ -90,6 +94,97 @@ theorem exists_liftCore_cert
     simp only [Live.controller, StateT.run, StateT.lift, bind_pure_comp, qLowerWith_map] at h
     obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
     exact le_max_right _ _
+
+/-- Lowering a forwarded outer party or network call of `Live.controller` yields a single
+truncated network query mapped through `outerReply`. -/
+private theorem lower_outer {V α : Type}
+    (p : PPTParam n)
+    (j : RoutedNetQ n In (NQ ⊕ RoutedNetQ n SubIn Q'))
+    (e : Sum.elim (x.wires p.secParam)
+      (Sum.elim (m.wires p.secParam) ((y.sum b).wires p.secParam)) j ↪ V)
+    (pos : WirePos V) (s : α) :
+    let iT := ((x.routed (m.sum (y.sum a)) (m.sum (y.sum b))).words.sum d.port.words).atParam
+      p.secParam
+    let lT := lendSum (x.routed (m.sum (y.sum a)) (m.sum (y.sum b))).lend d.port.lend p.secParam
+    qLowerWith iT lT pos p.replyBound
+        ((StateT.lift (outerReply (OuterR₁ := RoutedNetR SubOut R) <$>
+          ProbOracleComp.query
+            (spec := QPorts V (Sum.elim (Sum.elim (x.wires p.secParam)
+              (Sum.elim (m.wires p.secParam) ((y.sum b).wires p.secParam)))
+              (Stamped (d.position p.secParam) (d.lend p.secParam p.secParam)))
+              (netSpec (RoutedNetQ n In (NQ ⊕ RoutedNetQ n SubIn Q'))
+                (RoutedNetR Out (NR ⊕ RoutedNetR SubOut R')) ⊕ₒ
+                Stamped (d.position p.secParam) (d.reply p.secParam)))
+            (.inr ⟨.inl j, e⟩))).run s) =
+      (fun w : List Bool =>
+        (outerReply ((x.sum (m.sum (y.sum b))).word.replyDecoder.decode (w.take p.replyBound)),
+          s)) <$>
+        ProbOracleComp.query
+          (spec := fun _ : (DeviceOperation ⊕ (Unit ⊕ d.port.words.Channel)) × List Bool =>
+            List Bool)
+          (.inr (.inl ()), encProd encBits (encList encUnary)
+            ((x.sum (m.sum (y.sum b))).word.query j, lentPositions pos (lT (.inl j)) e)) := by
+  intro iT lT
+  exact (congrArg (qLowerWith iT lT pos p.replyBound)
+    (((StateT.run_lift _ _).trans (bind_pure_comp _ _)).trans (Functor.map_map _ _ _))).trans
+    ((qLowerWith_map iT lT pos p.replyBound _ _).trans
+      ((congrArg _ (qLowerWith_query_inr iT lT pos p.replyBound (Sum.inl j) e)).trans
+        ((Functor.map_map (f := FunctionOracleComp _) _ _ _).trans
+          (Functor.map_map (f := FunctionOracleComp _) _ _ _))))
+
+/-- Lifting a child simulator preserves a polynomial bound on supported replies. Child
+replies gain two routing tags, and forwarded outer party or network replies are normalized
+after truncation to `p.replyBound` (or replaced by a fixed party refusal). -/
+theorem liftCore_replyBounded
+    (hD : QMachine.IsDepReplyBounded (Global.Adversary.routed D)
+      ((y.routed a b).words.sum d.port.words) (y.routed a a).words
+      (lendSum (y.routed a b).lend d.port.lend))
+    (hz : (y.sum b).word.replyDecoder.decode [] = .inl none) :
+    let original := m.sum (y.sum a)
+    let target := x.routed original (m.sum (y.sum b))
+    let source := x.routed original original
+    QMachine.IsDepReplyBounded (Global.Adversary.routed (liftCore E x m b D))
+      (target.words.sum d.port.words) source.words
+      (lendSum target.lend d.port.lend) := by
+  rw [routed_liftCore]
+  obtain ⟨g, hg, hb⟩ := hD
+  obtain ⟨f, hf, hu⟩ := (UniformNormalization.const
+    (WordInterface.net (x.word.sum (m.word.sum (y.sum a).word)))).exists_reply_take_bound n
+  refine ⟨fun p => g p + 2 + f p + (x.word.reply none).length + 1,
+    (((hg.add (.const _)).add hf).add (.const _)).add (.const _), fun p q pos s out hout => ?_⟩
+  have hr (w : List Bool) :
+      (ReplacementQPT.outerNorm x.word m.word (y.sum a).word (w.take p.replyBound)).length ≤
+        g p + 2 + f p + (x.word.reply none).length + 1 := by
+    have ht : ((WordInterface.net (x.word.sum (m.word.sum (y.sum a).word))).replyNormalize ()
+        (w.take p.replyBound)).length ≤ f p := hu p q w
+    unfold ReplacementQPT.outerNorm
+    split
+    · rw [List.length_cons]
+      omega
+    · omega
+  rcases q with qp | qm | j
+  · have hlow := lower_outer (a := a) (d := d) (y := y) x m b p (.inl qp) Function.Embedding.inr
+      pos s
+    obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
+    simpa only [← ReplacementQPT.reply_outerReply x.word m.word (b := (y.sum b).word),
+      DepWordInterface.const, WordInterface.net] using hr w
+  · have hlow := lower_outer (a := a) (d := d) (y := y) x m b p (.inr (.inl qm))
+      Function.Embedding.inr pos s
+    obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
+    simpa only [← ReplacementQPT.reply_outerReply x.word m.word (b := (y.sum b).word),
+      DepWordInterface.const, WordInterface.net] using hr w
+  · have hlow := (qLowerWith_map (((DepWordInterface.const (WordInterface.net
+        (x.word.sum (m.word.sum (y.sum b).word)))).sum d.port.words).atParam p.secParam)
+        (lendSum (lendSum x.lend (lendSum m.lend (y.sum b).lend)) d.port.lend p.secParam)
+        pos p.replyBound
+        (fun r : RoutedNetR SubOut R × (Global.Adversary.routed D p.secParam p.corrupted).State =>
+          ((Sum.inr (Sum.inr r.1) : RoutedNetR Out (NR ⊕ RoutedNetR SubOut R)), r.2)) _).trans
+      (congrArg _ (lower_child x.word m.word (y.sum b).word x.lend m.lend (y.sum b).lend
+        (iG := d.port.words) (lG := d.port.lend) hz p.secParam pos p.replyBound
+        (((Global.Adversary.routed D p.secParam p.corrupted).handle j).run s)))
+    obtain ⟨r, hr', rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
+    have ht := hb p j pos s r (ProbOracleComp.support_simulate_subset _ _ hr')
+    exact (Nat.succ_le_succ (Nat.succ_le_succ ht)).trans (by dsimp only; omega)
 
 end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 end
