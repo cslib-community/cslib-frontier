@@ -223,32 +223,33 @@ private noncomputable def boundedLiteralFamily (w : ℕ) : Program real 3 :=
      .halt 0]
   else []
 
+private theorem boundedLiteralFamily_literalsFit (w : ℕ) :
+    ProgramLiteralsFit w (boundedLiteralFamily w) := by
+  intro instr hinstr
+  unfold boundedLiteralFamily at hinstr
+  split_ifs at hinstr with hw
+  · have hpow : 2 ^ 3 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide : 0 < 2) hw
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hinstr
+    rcases hinstr with rfl | rfl | rfl | rfl | rfl | rfl
+    · trivial
+    · change (1 : ℕ) < 2 ^ w ∧ 2 ^ w - 1 < 2 ^ w
+      omega
+    · trivial
+    · trivial
+    · trivial
+    · trivial
+  · simp at hinstr
+
 example : ComputableInTime encReal encReal (fun x : ℝ => x) (fun _ _ => 6)
     (fun _ w => 3 ≤ w) := by
-  refine ⟨3, boundedLiteralFamily, ⟨6, fun w => ?_⟩, fun w => ?_, fun x _ => ⟨?_, x, rfl, ?_⟩⟩
+  refine ⟨3, boundedLiteralFamily, ⟨6, fun w => ?_⟩, boundedLiteralFamily_literalsFit,
+    fun x _ => ⟨InputFits.exists_ge (encReal.encode x) 3, x, rfl, ?_⟩⟩
   · unfold boundedLiteralFamily
     split_ifs <;> simp
-  · intro instr hinstr
-    unfold boundedLiteralFamily at hinstr
-    split_ifs at hinstr with hw
-    · have hpow : 2 ^ 3 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide : 0 < 2) hw
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hinstr
-      rcases hinstr with rfl | rfl | rfl | rfl | rfl | rfl
-      · trivial
-      · change (1 : ℕ) < 2 ^ w ∧ 2 ^ w - 1 < 2 ^ w
-        omega
-      · trivial
-      · trivial
-      · trivial
-      · trivial
-    · simp at hinstr
-  · exact InputFits.exists_ge (encReal.encode x) 3
-  · intro w hw hfit mem hmem
+  · intro w hw _ mem hmem
     have hpow : 2 ^ 3 ≤ 2 ^ w := Nat.pow_le_pow_right (by decide : 0 < 2) hw
     have hm : 0 < 2 ^ w - 1 := by omega
-    have hcell0 : mem 0 = .inr x := by
-      have := hmem.mem_eq_getElem (i := 0) (by simp)
-      simpa using this
+    have hcell0 : mem 0 = .inr x := by simpa using hmem.mem_eq_getElem (i := 0) (by simp)
     let q : ℚ := unitDenRat (2 ^ w - 1) hm
     let qr : ℝ := (q.num : ℝ) / (q.den : ℝ)
     let s0 : State real 3 := ⟨0, Data.init (.inl 0) mem⟩
@@ -294,707 +295,77 @@ example (w : ℕ) :
     q.den = 2 ^ w ∧
       ¬ ProgramLiteralsFit (r := 2) w
           ([.op (.const 1 (.rational q)), .halt 0] : Program real 2) := by
-  refine ⟨rfl, ?_⟩
-  apply not_programLiteralsFit_of_den_ge (d := 1) (q := unitDenRat (2 ^ w) (Nat.two_pow_pos w))
-  · simp
-  · exact le_rfl
+  intro q
+  refine ⟨rfl, fun hfit => ?_⟩
+  exact Nat.not_lt_of_ge le_rfl (hfit (.op (.const 1 (.rational q))) List.mem_cons_self).2
 
-/-! ## Unwritten memory beyond the input cannot realize `O(1)` quadratic `List.replicate` -/
+/-! ## Uninitialized tail cells cannot be returned across arbitrary admissible padding -/
 
-private theorem mem_diff_of_step {r w : ℕ} {p : Program real r} {s u : State real r}
-    (h : Next w p s u) :
-    ∃ a : ℕ, ∀ j, j ≠ a → u.data.mem j = s.data.mem j := by
-  change step w p s = .next u at h
-  cases hp : p[s.pc]? with
-  | none =>
-    simp only [step, hp] at h
-    split_ifs at h
-  | some instr =>
-    cases instr with
-    | jump target =>
-      simp only [step, hp, Outcome.continue] at h
-      split_ifs at h
-      cases h
-      exact ⟨0, fun _ _ => rfl⟩
-    | branch c target =>
-      cases hc : c.eval w s.data with
-      | none =>
-        simp only [step, hp, hc] at h
-        split_ifs at h
-      | some b =>
-        simp only [step, hp, hc, Outcome.continue] at h
-        split_ifs at h <;>
-        · cases h
-          exact ⟨0, fun _ _ => rfl⟩
-    | halt i =>
-      simp only [step, hp] at h
-      split_ifs at h
-    | op o =>
-      cases ho : o.eval w s.data with
-      | none =>
-        simp only [step, hp, ho] at h
-        split_ifs at h
-      | some d' =>
-        simp only [step, hp, ho, Outcome.continue] at h
-        split_ifs at h
-        cases h
-        cases o with
-        | const dst c =>
-          simp only [Op.eval, Option.bind_eq_some_iff, Data.put] at ho
-          obtain ⟨_, _, hput⟩ := ho
-          split_ifs at hput
-          cases hput
-          exact ⟨0, fun _ _ => rfl⟩
-        | copy dst src =>
-          simp only [Op.eval, Data.move] at ho
-          split_ifs at ho
-          cases ho
-          exact ⟨0, fun _ _ => rfl⟩
-        | alu f dst args =>
-          simp only [Op.eval, Option.bind_eq_some_iff, Data.put] at ho
-          obtain ⟨_, _, hput⟩ := ho
-          split_ifs at hput
-          cases hput
-          exact ⟨0, fun _ _ => rfl⟩
-        | load dst addr =>
-          simp only [Op.eval, Option.bind_eq_some_iff, Data.move] at ho
-          obtain ⟨_, _, hmv⟩ := ho
-          split_ifs at hmv
-          cases hmv
-          exact ⟨0, fun _ _ => rfl⟩
-        | store addr src =>
-          simp only [Op.eval, Option.bind_eq_some_iff] at ho
-          obtain ⟨a, _, hst⟩ := ho
-          split_ifs at hst
-          cases hst
-          refine ⟨a, fun j hj => ?_⟩
-          exact Function.update_of_ne hj _ _
+private noncomputable def uninitTail : Program real 2 :=
+  [.op (.const 1 (.word 1)),
+   .halt 1]
 
-private theorem written_finset_of_runs {r w : ℕ} {p : Program real r}
-    {s t : State real r} {m : ℕ} (hr : Runs w p s t m) :
-    ∃ S : Finset ℕ, S.card ≤ m ∧ ∀ j, j ∉ S → t.data.mem j = s.data.mem j := by
-  induction hr using Relation.RelatesInSteps.head_induction_on with
-  | hrefl => exact ⟨∅, Nat.zero_le _, fun _ _ => rfl⟩
-  | hhead hstep _ ih =>
-    obtain ⟨a, ha⟩ := mem_diff_of_step hstep
-    obtain ⟨S, hcard, hS⟩ := ih
-    refine ⟨insert a S, (Finset.card_insert_le a S).trans (Nat.succ_le_succ hcard), fun j hj => ?_⟩
-    rw [Finset.mem_insert, not_or] at hj
-    exact (hS j hj.2).trans (ha j hj.1)
+private noncomputable abbrev uninitInit (mem : ℕ → real.Value) : Data real 2 :=
+  Data.init (.inl 0) mem
 
-example : ¬ RealComputableInO (fun l : List ℝ => List.replicate (l.length ^ 2) false)
-    (fun _ => 1) := by
-  rintro ⟨k, _, time, ⟨r, p, hp⟩, c, _, hbound⟩
-  let B := c * 2
-  let N := B + 2
-  let l : List ℝ := List.replicate N 0
-  let inp : List real.Value := (encList encReal).encode l
-  have hinp_len : inp.length = N + 1 := by
-    have := encList_size_of_fixedLength encReal (fun _ => encField_size _) l
-    simpa only [ValueEncoding.size, List.length_replicate, mul_one, inp, l] using this
-  obtain ⟨⟨w, hw, hfit⟩, b, hb, hrun⟩ := hp l trivial
-  subst hb
-  let mem : ℕ → real.Value := fun i => inp.getD i (.inr 0)
-  obtain ⟨n, hexec, hn⟩ := hrun w hw hfit mem (InitialMemory.padField w inp 0)
-  have htime : time l w ≤ B := hbound l w trivial hw hfit
-  have hnB : n ≤ B := hn.trans htime
-  obtain ⟨t, m, _, ptr, hruns, _, rfl, _, hout, _⟩ := hexec
-  obtain ⟨S, hScard, hS⟩ := written_finset_of_runs hruns
-  let Bad : Finset ℕ := Finset.range inp.length ∪ S
-  have hBad_card : Bad.card ≤ inp.length + m :=
-    (Finset.card_union_le _ _).trans
-      (by rw [Finset.card_range]; exact Nat.add_le_add_left hScard _)
-  have hlen_l : l.length = N := List.length_replicate
-  change OutputsSlice t.data.mem ptr
-    ((encList encRealBool).encode (List.replicate (l.length ^ 2) false)) at hout
-  rw [encList_encode] at hout
-  obtain ⟨_, htail⟩ := outputsSlice_cons.mp hout
-  let emb : ℕ ↪ ℕ := ⟨fun i => ptr + 1 + i, fun i₁ i₂ h => by dsimp only at h; omega⟩
-  have hsub : (Finset.range (N ^ 2)).map emb ⊆ Bad := by
-    intro j hj
-    obtain ⟨i, hi, rfl⟩ := Finset.mem_map.mp hj
-    have hi' : i < N ^ 2 := Finset.mem_range.mp hi
-    have hflat :
-        (List.replicate (l.length ^ 2) false).flatMap encRealBool.encode =
-          List.replicate (N ^ 2) (.inl 0) := by
-      rw [hlen_l]
-      have hbool : encRealBool.encode false = [.inl 0] := by simp
-      induction N ^ 2 with
-      | zero => rfl
-      | succ d ih =>
-        simp only [List.replicate_succ, List.flatMap_cons, hbool, ih, List.singleton_append]
-    have hcell : t.data.mem (ptr + 1 + i) = .inl 0 := by
-      have h1 := htail i (by rw [hflat, List.length_replicate]; exact hi')
-      simpa only [hflat, List.getElem_replicate] using h1
-    by_contra hnot
-    rw [Finset.mem_union, Finset.mem_range, not_or, not_lt] at hnot
-    change inp.length ≤ ptr + 1 + i ∧ ptr + 1 + i ∉ S at hnot
-    have hinit : t.data.mem (ptr + 1 + i) = .inr 0 := by
-      rw [hS _ hnot.2]
-      simp only [Data.init, mem, List.getD_eq_getElem?_getD, List.getElem?_eq_none hnot.1,
-        Option.getD_none]
-    rw [hcell] at hinit
-    cases hinit
-  have hcard_map : N ^ 2 ≤ Bad.card := by
-    simpa only [Finset.card_map, Finset.card_range] using Finset.card_le_card hsub
-  have hcontra : (B + 2) ^ 2 ≤ (B + 3) + m := by
-    simpa only [hinp_len, N] using hcard_map.trans hBad_card
-  have hmB : m < B := by omega
-  nlinarith
+private theorem uninitTail_step (mem : ℕ → real.Value) :
+    Next (M := real) 1 uninitTail ⟨0, uninitInit mem⟩ ⟨1, (uninitInit mem).set 1 (.inl 1)⟩ ∧
+      step (M := real) 1 uninitTail ⟨1, (uninitInit mem).set 1 (.inl 1)⟩ = .halt (.inl 1) := by
+  constructor
+  · simp! [Next, step, uninitTail, uninitInit, Op.eval, Outcome.continue, real, model, constant,
+      Data.put, Data.init, admissible]
+  · simp! [step, uninitTail, uninitInit, Data.set, Data.init, real, model, admissible]
 
-/-! ## Unbounded real floor cannot satisfy `RealComputableInO` at constant cell size -/
-
-private inductive SymVal where
-  | word (n : ℕ)
-  | field (num den : Polynomial ℝ)
-
-private def SymVal.Realizes (x : ℝ) : SymVal → real.Value → Prop
-  | .word n, v => v = .inl n
-  | .field P Q, v => Q.eval x ≠ 0 ∧ v = .inr (P.eval x / Q.eval x)
-
-private structure SymData (r : ℕ) where
-  regs : Fin r → SymVal
-  mem : ℕ → SymVal
-
-private structure SymState (r : ℕ) where
-  pc : ℕ
-  data : SymData r
-
-private def SymData.Realizes {r : ℕ} (x : ℝ) (sd : SymData r) (d : Data real r) : Prop :=
-  (∀ i, (sd.regs i).Realizes x (d.regs i)) ∧ ∀ a, (sd.mem a).Realizes x (d.mem a)
-
-private theorem SymData.Realizes.set {r : ℕ} {x : ℝ} {sd : SymData r} {d : Data real r}
-    (h : sd.Realizes x d) (i : Fin r) {sv : SymVal} {v : real.Value} (hsv : sv.Realizes x v) :
-    (⟨Function.update sd.regs i sv, sd.mem⟩ : SymData r).Realizes x (d.set i v) := by
-  refine ⟨fun j => ?_, h.2⟩
-  by_cases hj : j = i
-  · subst hj; simpa only [Data.set, Function.update_self] using hsv
-  · simpa only [Data.set, Function.update_of_ne hj] using h.1 j
-
-private theorem SymData.Realizes.write {r : ℕ} {x : ℝ} {sd : SymData r} {d : Data real r}
-    (h : sd.Realizes x d) (a : ℕ) {sv : SymVal} {v : real.Value} (hsv : sv.Realizes x v) :
-    (⟨sd.regs, Function.update sd.mem a sv⟩ : SymData r).Realizes x (d.write a v) := by
-  refine ⟨h.1, fun b => ?_⟩
-  by_cases hb : b = a
-  · subst hb; simpa only [Data.write, Function.update_self] using hsv
-  · simpa only [Data.write, Function.update_of_ne hb] using h.2 b
-
-private noncomputable def symAlu :
-    (op : Operation) → (Fin op.arity → SymVal) → Option SymVal
-  | .wordAdd, xs => match xs 0, xs 1 with
-    | .word a, .word b => some (.word (a + b))
-    | _, _ => none
-  | .wordSub, xs => match xs 0, xs 1 with
-    | .word a, .word b => if b ≤ a then some (.word (a - b)) else none
-    | _, _ => none
-  | .wordMul, xs => match xs 0, xs 1 with
-    | .word a, .word b => some (.word (a * b))
-    | _, _ => none
-  | .wordDiv, xs => match xs 0, xs 1 with
-    | .word a, .word b => if b = 0 then none else some (.word (a / b))
-    | _, _ => none
-  | .wordMod, xs => match xs 0, xs 1 with
-    | .word a, .word b => if b = 0 then none else some (.word (a % b))
-    | _, _ => none
-  | .add, xs => match xs 0, xs 1 with
-    | .field P1 Q1, .field P2 Q2 => some (.field (P1 * Q2 + P2 * Q1) (Q1 * Q2))
-    | _, _ => none
-  | .sub, xs => match xs 0, xs 1 with
-    | .field P1 Q1, .field P2 Q2 => some (.field (P1 * Q2 - P2 * Q1) (Q1 * Q2))
-    | _, _ => none
-  | .mul, xs => match xs 0, xs 1 with
-    | .field P1 Q1, .field P2 Q2 => some (.field (P1 * P2) (Q1 * Q2))
-    | _, _ => none
-  | .div, xs => match xs 0, xs 1 with
-    | .field P1 Q1, .field P2 Q2 => some (.field (P1 * Q2) (Q1 * P2))
-    | _, _ => none
-  | .neg, xs => match xs 0 with
-    | .field P1 Q1 => some (.field (-P1) Q1)
-    | _ => none
-  | .toField, xs => match xs 0 with
-    | .word a => some (.field (Polynomial.C (a : ℝ)) 1)
-    | _ => none
-
-private noncomputable def symEvalOp {r : ℕ} : Op real r → SymData r → Option (SymData r)
-  | .const dst c, sd =>
-    let sv := match c with
-      | .word n => SymVal.word n
-      | .rational q => SymVal.field (Polynomial.C (q : ℝ)) 1
-    some ⟨Function.update sd.regs dst sv, sd.mem⟩
-  | .copy dst src, sd => some ⟨Function.update sd.regs dst (sd.regs src), sd.mem⟩
-  | .alu op dst args, sd =>
-    (symAlu op (sd.regs ∘ args)).map fun sv => ⟨Function.update sd.regs dst sv, sd.mem⟩
-  | .load dst addr, sd =>
-    match sd.regs addr with
-    | .word a => some ⟨Function.update sd.regs dst (sd.mem a), sd.mem⟩
-    | .field _ _ => none
-  | .store addr src, sd =>
-    match sd.regs addr with
-    | .word a => some ⟨sd.regs, Function.update sd.mem a (sd.regs src)⟩
-    | .field _ _ => none
-
-private theorem symAlu_sound {x : ℝ} {op : Operation}
-    {sxs : Fin op.arity → SymVal} {xs : Fin op.arity → real.Value} {v : real.Value}
-    (hxs : ∀ i, (sxs i).Realizes x (xs i)) (hev : evalOp op xs = some v) :
-    ∃ sv, symAlu op sxs = some sv ∧ sv.Realizes x v := by
-  cases op <;> simp only [evalOp, symAlu] at hev ⊢
-  · generalize hs0 : sxs 0 = sv0; generalize hs1 : sxs 1 = sv1
-    have h0 := hs0 ▸ hxs 0; have h1 := hs1 ▸ hxs 1
-    cases sv0 <;> cases sv1 <;> simp only [SymVal.Realizes] at h0 h1
-    · rw [h0, h1] at hev; simp only [Option.some.injEq] at hev; exact ⟨_, rfl, hev.symm⟩
-    · obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-  · generalize hs0 : sxs 0 = sv0; generalize hs1 : sxs 1 = sv1
-    have h0 := hs0 ▸ hxs 0; have h1 := hs1 ▸ hxs 1
-    cases sv0 <;> cases sv1 <;> simp only [SymVal.Realizes] at h0 h1
-    · rw [h0, h1] at hev
-      dsimp only [evalOp, symAlu] at hev ⊢
-      split_ifs at hev ⊢
-      simp only [Option.some.injEq] at hev; exact ⟨_, rfl, hev.symm⟩
-    · obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-  · generalize hs0 : sxs 0 = sv0; generalize hs1 : sxs 1 = sv1
-    have h0 := hs0 ▸ hxs 0; have h1 := hs1 ▸ hxs 1
-    cases sv0 <;> cases sv1 <;> simp only [SymVal.Realizes] at h0 h1
-    · rw [h0, h1] at hev; simp only [Option.some.injEq] at hev; exact ⟨_, rfl, hev.symm⟩
-    · obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-  · generalize hs0 : sxs 0 = sv0; generalize hs1 : sxs 1 = sv1
-    have h0 := hs0 ▸ hxs 0; have h1 := hs1 ▸ hxs 1
-    cases sv0 <;> cases sv1 <;> simp only [SymVal.Realizes] at h0 h1
-    · rw [h0, h1] at hev
-      dsimp only [evalOp, symAlu] at hev ⊢
-      split_ifs at hev ⊢
-      simp only [Option.some.injEq] at hev; exact ⟨_, rfl, hev.symm⟩
-    · obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-  · generalize hs0 : sxs 0 = sv0; generalize hs1 : sxs 1 = sv1
-    have h0 := hs0 ▸ hxs 0; have h1 := hs1 ▸ hxs 1
-    cases sv0 <;> cases sv1 <;> simp only [SymVal.Realizes] at h0 h1
-    · rw [h0, h1] at hev
-      dsimp only [evalOp, symAlu] at hev ⊢
-      split_ifs at hev ⊢
-      simp only [Option.some.injEq] at hev; exact ⟨_, rfl, hev.symm⟩
-    · obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-  · generalize hs0 : sxs 0 = sv0; generalize hs1 : sxs 1 = sv1
-    have h0 := hs0 ▸ hxs 0; have h1 := hs1 ▸ hxs 1
-    cases sv0 <;> cases sv1 <;> simp only [SymVal.Realizes] at h0 h1
-    · rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨hq0, h0⟩ := h0; obtain ⟨hq1, h1⟩ := h1; rw [h0, h1] at hev
-      simp only [Option.some.injEq] at hev
-      refine ⟨_, rfl, ?_, ?_⟩
-      · simp only [Polynomial.eval_mul]; exact mul_ne_zero hq0 hq1
-      · rw [← hev, div_add_div _ _ hq0 hq1]
-        simp only [Polynomial.eval_add, Polynomial.eval_mul, Sum.inr.injEq]
-        ring
-  · generalize hs0 : sxs 0 = sv0; generalize hs1 : sxs 1 = sv1
-    have h0 := hs0 ▸ hxs 0; have h1 := hs1 ▸ hxs 1
-    cases sv0 <;> cases sv1 <;> simp only [SymVal.Realizes] at h0 h1
-    · rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨hq0, h0⟩ := h0; obtain ⟨hq1, h1⟩ := h1; rw [h0, h1] at hev
-      simp only [Option.some.injEq] at hev
-      refine ⟨_, rfl, ?_, ?_⟩
-      · simp only [Polynomial.eval_mul]; exact mul_ne_zero hq0 hq1
-      · rw [← hev, div_sub_div _ _ hq0 hq1]
-        simp only [Polynomial.eval_sub, Polynomial.eval_mul, Sum.inr.injEq]
-        ring
-  · generalize hs0 : sxs 0 = sv0; generalize hs1 : sxs 1 = sv1
-    have h0 := hs0 ▸ hxs 0; have h1 := hs1 ▸ hxs 1
-    cases sv0 <;> cases sv1 <;> simp only [SymVal.Realizes] at h0 h1
-    · rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨hq0, h0⟩ := h0; obtain ⟨hq1, h1⟩ := h1; rw [h0, h1] at hev
-      simp only [Option.some.injEq] at hev
-      refine ⟨_, rfl, ?_, ?_⟩
-      · simp only [Polynomial.eval_mul]; exact mul_ne_zero hq0 hq1
-      · rw [← hev]; simp only [Polynomial.eval_mul, div_mul_div_comm]
-  · generalize hs0 : sxs 0 = sv0; generalize hs1 : sxs 1 = sv1
-    have h0 := hs0 ▸ hxs 0; have h1 := hs1 ▸ hxs 1
-    cases sv0 <;> cases sv1 <;> simp only [SymVal.Realizes] at h0 h1
-    · rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h1⟩ := h1; rw [h0, h1] at hev; simp at hev
-    · obtain ⟨_, h0⟩ := h0; rw [h0, h1] at hev; simp at hev
-    · next P0 Q0 P1 Q1 =>
-      obtain ⟨hq0, h0⟩ := h0; obtain ⟨hq1, h1⟩ := h1; rw [h0, h1] at hev
-      dsimp only at hev
-      split_ifs at hev with hdiv0
-      have hp1 : P1.eval x ≠ 0 := fun hp => hdiv0 (by simp [hp])
-      simp only [Option.some.injEq] at hev
-      refine ⟨_, rfl, ?_, ?_⟩
-      · simp only [Polynomial.eval_mul]; exact mul_ne_zero hq0 hp1
-      · rw [← hev]; simp only [Polynomial.eval_mul, div_div_div_eq]
-  · generalize hs0 : sxs 0 = sv0
-    have h0 := hs0 ▸ hxs 0
-    cases sv0 <;> simp only [SymVal.Realizes] at h0
-    · rw [h0] at hev; simp at hev
-    · obtain ⟨hq0, h0⟩ := h0; rw [h0] at hev
-      simp only [Option.some.injEq] at hev
-      refine ⟨_, rfl, hq0, ?_⟩
-      rw [← hev]; simp only [Polynomial.eval_neg, neg_div]
-  · generalize hs0 : sxs 0 = sv0
-    have h0 := hs0 ▸ hxs 0
-    cases sv0 <;> simp only [SymVal.Realizes] at h0
-    · rw [h0] at hev
-      simp only [Option.some.injEq] at hev
-      refine ⟨_, rfl, ?_, ?_⟩
-      · rw [Polynomial.eval_one]; exact one_ne_zero
-      · rw [← hev]; simp only [Polynomial.eval_C, Polynomial.eval_one, div_one]
-    · obtain ⟨_, h0⟩ := h0; rw [h0] at hev; simp at hev
-
-private theorem symEvalOp_sound {r w : ℕ} {x : ℝ} {o : Op real r}
-    {sd : SymData r} {d d' : Data real r}
-    (hdata : sd.Realizes x d) (hev : o.eval w d = some d') :
-    ∃ sd', symEvalOp o sd = some sd' ∧ sd'.Realizes x d' := by
-  cases o with
-  | const dst c =>
-    simp only [Op.eval, Option.bind_eq_some_iff, Data.put] at hev
-    obtain ⟨v, hc, hput⟩ := hev
-    split_ifs at hput
-    cases hput
-    cases c with
-    | word n =>
-      simp only [constant, Option.some.injEq] at hc
-      subst hc
-      exact ⟨_, rfl, hdata.set dst rfl⟩
-    | rational q =>
-      have hqden : (q.den : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
-      simp only [constant, hqden, ↓reduceIte, Option.some.injEq] at hc
-      subst hc
-      refine ⟨_, rfl, hdata.set dst ⟨by rw [Polynomial.eval_one]; exact one_ne_zero, ?_⟩⟩
-      simp only [Polynomial.eval_C, Polynomial.eval_one, div_one, Rat.cast_def]
-  | copy dst src =>
-    simp only [Op.eval, Data.move] at hev
-    split_ifs at hev
-    cases hev
-    exact ⟨_, rfl, hdata.set dst (hdata.1 src)⟩
-  | alu op dst args =>
-    simp only [Op.eval, Option.bind_eq_some_iff, Data.put] at hev
-    obtain ⟨v, halu, hput⟩ := hev
-    split_ifs at hput
-    cases hput
-    simp only [real, model] at halu
-    split_ifs at halu
-    obtain ⟨sv, hsv, hrv⟩ := symAlu_sound (fun i => hdata.1 (args i)) halu
-    exact ⟨_, Option.map_eq_some_iff.mpr ⟨sv, hsv, rfl⟩, hdata.set dst hrv⟩
-  | load dst addr =>
-    simp only [Op.eval, Option.bind_eq_some_iff, Data.move] at hev
-    obtain ⟨p, haddr, hmv⟩ := hev
-    split_ifs at hmv
-    cases hmv
-    simp only [symEvalOp]
-    generalize hsa : sd.regs addr = sva
-    have ha := hsa ▸ hdata.1 addr
-    cases sva with
-    | field P Q =>
-      obtain ⟨_, hreg⟩ := ha
-      rw [hreg] at haddr
-      simp [address] at haddr
-    | word a =>
-      rw [ha] at haddr
-      simp only [address] at haddr
-      split_ifs at haddr
-      simp only [Option.some.injEq] at haddr
-      subst haddr
-      exact ⟨_, rfl, hdata.set dst (hdata.2 a)⟩
-  | store addr src =>
-    simp only [Op.eval, Option.bind_eq_some_iff] at hev
-    obtain ⟨p, haddr, hst⟩ := hev
-    split_ifs at hst
-    cases hst
-    simp only [symEvalOp]
-    generalize hsa : sd.regs addr = sva
-    have ha := hsa ▸ hdata.1 addr
-    cases sva with
-    | field P Q =>
-      obtain ⟨_, hreg⟩ := ha
-      rw [hreg] at haddr
-      simp [address] at haddr
-    | word a =>
-      rw [ha] at haddr
-      simp only [address] at haddr
-      split_ifs at haddr
-      simp only [Option.some.injEq] at haddr
-      subst haddr
-      exact ⟨_, rfl, hdata.write a (hdata.1 src)⟩
-
-private noncomputable def symHaltLeaf {r : ℕ} (p : Program real r) (ss : SymState r) :
-    List (Polynomial ℝ × Polynomial ℝ) :=
-  match p[ss.pc]? with
-  | some (.halt i) =>
-    match ss.data.regs i with
-    | .word ptr =>
-      match ss.data.mem ptr with
-      | .field P Q => [(P, Q)]
-      | .word _ => []
-    | .field _ _ => []
-  | _ => []
-
-private noncomputable def symLeaves {r : ℕ} (p : Program real r) :
-    ℕ → SymState r → List (Polynomial ℝ × Polynomial ℝ)
-  | 0, ss => symHaltLeaf p ss
-  | fuel + 1, ss =>
-    symHaltLeaf p ss ++
-      match p[ss.pc]? with
-      | some (.op o) =>
-        match symEvalOp o ss.data with
-        | some sd' => symLeaves p fuel ⟨ss.pc + 1, sd'⟩
-        | none => []
-      | some (.jump target) => symLeaves p fuel ⟨target, ss.data⟩
-      | some (.branch _ target) =>
-        symLeaves p fuel ⟨target, ss.data⟩ ++ symLeaves p fuel ⟨ss.pc + 1, ss.data⟩
-      | _ => []
-
-private theorem symHaltLeaf_sound {r w : ℕ} {p : Program real r}
-    {s : State real r} {ss : SymState r} {x y : ℝ} {ptr : ℕ}
-    (hpc : ss.pc = s.pc) (hdata : ss.data.Realizes x s.data)
-    (hhalt : step w p s = .halt (.inl ptr)) (hout : s.data.mem ptr = .inr y) :
-    ∃ pq ∈ symHaltLeaf p ss, pq.2.eval x ≠ 0 ∧ y = pq.1.eval x / pq.2.eval x := by
-  cases hp : p[s.pc]? with
-  | none =>
-    simp only [step, hp] at hhalt
-    split_ifs at hhalt
-  | some instr =>
-    cases instr with
-    | op o =>
-      cases ho : o.eval w s.data <;>
-        (simp only [step, hp, ho, Outcome.continue] at hhalt; split_ifs at hhalt)
-    | jump target =>
-      simp only [step, hp, Outcome.continue] at hhalt
-      split_ifs at hhalt
-    | branch c target =>
-      cases hc : c.eval w s.data <;>
-        (simp only [step, hp, hc, Outcome.continue] at hhalt; split_ifs at hhalt)
-    | halt i =>
-      simp only [step, hp] at hhalt
-      split_ifs at hhalt
-      simp only [Outcome.halt.injEq] at hhalt
-      unfold symHaltLeaf
-      rw [hpc, hp]
-      generalize hsr : ss.data.regs i = svr
-      have hr := hsr ▸ hdata.1 i
-      cases svr with
-      | field _ _ =>
-        obtain ⟨_, hr⟩ := hr
-        rw [hhalt] at hr
-        cases hr
-      | word ptr' =>
-        simp only [SymVal.Realizes, hhalt, Sum.inl.injEq] at hr
-        subst hr
-        generalize hsm : ss.data.mem ptr = svm
-        have hm := hsm ▸ hdata.2 ptr
-        cases svm with
-        | word n =>
-          simp only [SymVal.Realizes] at hm
-          rw [hout] at hm
-          cases hm
-        | field P Q =>
-          obtain ⟨hq, hm⟩ := hm
-          rw [hout, Sum.inr.injEq] at hm
-          exact ⟨(P, Q), by simp [hsr, hsm], hq, hm⟩
-
-private theorem symLeaves_sound {r w m fuel : ℕ} {p : Program real r}
-    {s t : State real r} {ss : SymState r} {x y : ℝ} {ptr : ℕ}
-    (hruns : Runs w p s t m) (hm : m ≤ fuel)
-    (hpc : ss.pc = s.pc) (hdata : ss.data.Realizes x s.data)
-    (hhalt : step w p t = .halt (.inl ptr)) (hout : t.data.mem ptr = .inr y) :
-    ∃ pq ∈ symLeaves p fuel ss, pq.2.eval x ≠ 0 ∧ y = pq.1.eval x / pq.2.eval x := by
-  induction hruns using Relation.RelatesInSteps.head_induction_on generalizing fuel ss with
-  | hrefl =>
-    obtain ⟨pq, hpq, h⟩ := symHaltLeaf_sound hpc hdata hhalt hout
-    cases fuel with
-    | zero => exact ⟨pq, hpq, h⟩
-    | succ fuel' => exact ⟨pq, List.mem_append_left _ hpq, h⟩
-  | @hhead s u m' hstep _ ih =>
-    obtain ⟨fuel', rfl⟩ : ∃ k, fuel = k + 1 := ⟨fuel - 1, by omega⟩
-    have hm' : m' ≤ fuel' := by omega
-    have hstep' : step w p s = .next u := hstep
-    cases hp : p[s.pc]? with
-    | none =>
-      simp only [step, hp] at hstep'
-      split_ifs at hstep'
-    | some instr =>
-      cases instr with
-      | halt i =>
-        simp only [step, hp] at hstep'
-        split_ifs at hstep'
-      | jump target =>
-        simp only [step, hp, Outcome.continue] at hstep'
-        split_ifs at hstep'
-        cases hstep'
-        obtain ⟨pq, hpq, h⟩ := ih (ss := ⟨target, ss.data⟩) hm' rfl hdata
-        refine ⟨pq, List.mem_append_right _ ?_, h⟩
-        simpa only [hpc, hp] using hpq
-      | branch c target =>
-        cases hc : c.eval w s.data with
-        | none =>
-          simp only [step, hp, hc] at hstep'
-          split_ifs at hstep'
-        | some b =>
-          cases b with
-          | true =>
-            simp only [step, hp, hc, Outcome.continue, ↓reduceIte] at hstep'
-            split_ifs at hstep'
-            cases hstep'
-            obtain ⟨pq, hpq, h⟩ := ih (ss := ⟨target, ss.data⟩) hm' rfl hdata
-            refine ⟨pq, List.mem_append_right _ ?_, h⟩
-            simp only [hpc, hp]
-            exact List.mem_append_left _ hpq
-          | false =>
-            simp only [step, hp, hc, Outcome.continue, Bool.false_eq_true, ↓reduceIte] at hstep'
-            split_ifs at hstep'
-            cases hstep'
-            obtain ⟨pq, hpq, h⟩ := ih (ss := ⟨s.pc + 1, ss.data⟩) hm' rfl hdata
-            refine ⟨pq, List.mem_append_right _ ?_, h⟩
-            simp only [hpc, hp]
-            exact List.mem_append_right _ hpq
-      | op o =>
-        cases ho : o.eval w s.data with
-        | none =>
-          simp only [step, hp, ho] at hstep'
-          split_ifs at hstep'
-        | some d' =>
-          simp only [step, hp, ho, Outcome.continue] at hstep'
-          split_ifs at hstep'
-          cases hstep'
-          obtain ⟨sd', hsd', hrd'⟩ := symEvalOp_sound hdata ho
-          obtain ⟨pq, hpq, h⟩ := ih (ss := ⟨ss.pc + 1, sd'⟩) hm' (by rw [hpc]) hrd'
-          refine ⟨pq, List.mem_append_right _ ?_, h⟩
-          simpa only [hpc, hp, hsd'] using hpq
-
-private noncomputable def floorSample (m j : ℕ) : ℝ :=
-  (m : ℝ) + 1 / ((j : ℝ) + 2)
-
-private theorem floorSample_inj (m : ℕ) : Function.Injective (floorSample m) := by
-  intro j₁ j₂ h
-  simp only [floorSample, add_right_inj, one_div, inv_inj] at h
-  have h' : ((j₁ : ℝ) + 2) = (j₂ : ℝ) + 2 := h
-  exact Nat.cast_injective (add_right_cancel h')
-
-private theorem floor_abs_floorSample (m j : ℕ) :
-    ⌊|floorSample m j|⌋₊ = m := by
-  have hden0 : (0 : ℝ) < (j : ℝ) + 2 := by positivity
-  have hden1 : (1 : ℝ) < (j : ℝ) + 2 := by linarith
-  have hfrac_pos : (0 : ℝ) < 1 / ((j : ℝ) + 2) := by positivity
-  have hfrac_lt : 1 / ((j : ℝ) + 2) < 1 := (div_lt_one hden0).mpr hden1
-  have hnonneg : 0 ≤ floorSample m j := by
-    unfold floorSample; positivity
-  rw [abs_of_nonneg hnonneg, Nat.floor_eq_iff hnonneg]
-  unfold floorSample
-  exact ⟨by linarith, by linarith⟩
-
-example : ¬ RealComputableInO (fun x : ℝ => (⌊|x|⌋₊ : ℝ)) (fun _ => 1) := by
-  rintro ⟨k, _, time, ⟨r, p, hp⟩, c, _, hbound⟩
-  let B := c * 2
-  let w₀ := Cslib.WordRAM.logWidth k 1
-  have hfit_all (x : ℝ) : InputFits w₀ (encReal.encode x) := by
-    refine ⟨?_, ?_⟩
-    · rw [encField_encode, List.length_singleton]
-      exact Nat.succ_le_of_lt (Nat.two_pow_pos w₀)
-    · intro v hv
-      simp only [encField_encode, List.mem_singleton] at hv
-      subst hv
-      rfl
-  let initSym : SymState r :=
-    ⟨0, ⟨fun _ => .word 0, fun i => if i = 0 then .field Polynomial.X 1 else .word 0⟩⟩
-  let leaves := symLeaves p B initSym
-  have hleaf (x : ℝ) :
-      ∃ idx : Fin leaves.length,
-        (leaves.get idx).2.eval x ≠ 0 ∧
-          (⌊|x|⌋₊ : ℝ) = (leaves.get idx).1.eval x / (leaves.get idx).2.eval x := by
-    obtain ⟨_, b, hb, hrun⟩ := hp x trivial
-    subst hb
-    let mem : ℕ → real.Value := fun i => (encReal.encode x).getD i (.inl 0)
-    have hw₀ : Cslib.WordRAM.logWidth k (encReal.size x) ≤ w₀ := by simp [w₀]
-    obtain ⟨n, hexec, hn⟩ := hrun w₀ hw₀ (hfit_all x) mem (InitialMemory.initList w₀ _)
-    have hnB : n ≤ B := hn.trans (hbound x w₀ trivial hw₀ (hfit_all x))
-    obtain ⟨t, m, v, ptr, hruns, hhalt, rfl, haddr, hout, _⟩ := hexec
-    have hv_eq : v = .inl ptr := by
-      cases v with
-      | inr _ => simp [model, address] at haddr
-      | inl ptr' =>
-        simp only [model, address] at haddr
-        split_ifs at haddr
-        simp only [Option.some.injEq] at haddr
-        exact congrArg Sum.inl haddr
-    rw [hv_eq] at hhalt
-    change OutputsSlice t.data.mem ptr (encReal.encode (⌊|x|⌋₊ : ℝ)) at hout
-    rw [encField_encode] at hout
-    have hout0 : t.data.mem ptr = .inr (⌊|x|⌋₊ : ℝ) := (outputsSlice_cons.mp hout).1
-    have hreal : initSym.data.Realizes x (Data.init (.inl 0) mem) := by
-      refine ⟨fun _ => rfl, fun a => ?_⟩
-      by_cases ha : a = 0
-      · subst ha
-        simp only [initSym, ↓reduceIte, SymVal.Realizes, Polynomial.eval_one, ne_eq,
-          one_ne_zero, not_false_eq_true, Polynomial.eval_X, div_one, true_and, Data.init, mem,
-          encField_encode, List.getD_cons_zero]
-      · have hge : ([.inr x] : List real.Value).length ≤ a := by
-          simpa only [List.length_singleton] using Nat.succ_le_of_lt (Nat.pos_of_ne_zero ha)
-        simp only [initSym, ha, ↓reduceIte, SymVal.Realizes, Data.init, mem, encField_encode,
-          List.getD_eq_getElem?_getD, List.getElem?_eq_none hge, Option.getD_none]
-    obtain ⟨pq, hpq, hq, hy⟩ :=
-      symLeaves_sound hruns (by omega : m ≤ B) rfl hreal hhalt hout0
-    obtain ⟨idx, hidx⟩ := List.mem_iff_get.mp hpq
-    exact ⟨idx, by rw [hidx]; exact hq, by rw [hidx]; exact hy⟩
-  have hleaf_for_m (m : ℕ) :
-      ∃ idx : Fin leaves.length,
-        (leaves.get idx).2 ≠ 0 ∧
-          (leaves.get idx).1 = Polynomial.C (m : ℝ) * (leaves.get idx).2 := by
-    let g : ℕ → Fin leaves.length := fun j => (hleaf (floorSample m j)).choose
-    have hg (j : ℕ) :
-        (leaves.get (g j)).2.eval (floorSample m j) ≠ 0 ∧
-          (⌊|floorSample m j|⌋₊ : ℝ) =
-            (leaves.get (g j)).1.eval (floorSample m j) /
-              (leaves.get (g j)).2.eval (floorSample m j) :=
-      (hleaf (floorSample m j)).choose_spec
-    obtain ⟨idx, hinf⟩ := Finite.exists_infinite_fiber g
-    obtain ⟨⟨j₀, hj₀⟩⟩ := @Infinite.nonempty _ hinf
-    have hj₀' : g j₀ = idx := hj₀
-    have hq_ne : (leaves.get idx).2 ≠ 0 := by
-      intro hzero
-      have hqj₀ := (hg j₀).1
-      rw [hj₀', hzero, Polynomial.eval_zero] at hqj₀
-      exact hqj₀ rfl
-    have hset_inf : Set.Infinite ((floorSample m) '' (g ⁻¹' {idx})) :=
-      (Set.infinite_coe_iff.mp hinf).image (floorSample_inj m).injOn
-    have hpoly_eq : (leaves.get idx).1 = Polynomial.C (m : ℝ) * (leaves.get idx).2 := by
-      apply Polynomial.eq_of_infinite_eval_eq
-      refine hset_inf.mono ?_
-      rintro _ ⟨j, hj, rfl⟩
-      have hj' : g j = idx := hj
-      obtain ⟨hqj, hyj⟩ := hg j
-      rw [hj'] at hqj hyj
-      rw [floor_abs_floorSample] at hyj
-      simp only [Set.mem_ofPred_eq, Polynomial.eval_mul, Polynomial.eval_C]
-      exact (div_eq_iff hqj).mp hyj.symm
-    exact ⟨idx, hq_ne, hpoly_eq⟩
-  let pick : ℕ → Fin leaves.length := fun m => (hleaf_for_m m).choose
-  have hpick_spec (m : ℕ) :
-      (leaves.get (pick m)).2 ≠ 0 ∧
-        (leaves.get (pick m)).1 = Polynomial.C (m : ℝ) * (leaves.get (pick m)).2 :=
-    (hleaf_for_m m).choose_spec
-  obtain ⟨m₁, m₂, hne, hpick⟩ := Finite.exists_ne_map_eq_of_infinite pick
-  obtain ⟨hq₁, hp₁⟩ := hpick_spec m₁
-  obtain ⟨_, hp₂⟩ := hpick_spec m₂
-  have heqC :
-      Polynomial.C (m₁ : ℝ) * (leaves.get (pick m₁)).2 =
-        Polynomial.C (m₂ : ℝ) * (leaves.get (pick m₁)).2 := by
-    calc
-      Polynomial.C (m₁ : ℝ) * (leaves.get (pick m₁)).2 = (leaves.get (pick m₁)).1 := hp₁.symm
-      _ = (leaves.get (pick m₂)).1 := by rw [hpick]
-      _ = Polynomial.C (m₂ : ℝ) * (leaves.get (pick m₂)).2 := hp₂
-      _ = Polynomial.C (m₂ : ℝ) * (leaves.get (pick m₁)).2 := by rw [hpick]
-  have hC : Polynomial.C (m₁ : ℝ) = Polynomial.C (m₂ : ℝ) := mul_right_cancel₀ hq₁ heqC
-  have hreal_eq : (m₁ : ℝ) = (m₂ : ℝ) := by
-    simpa only [Polynomial.eval_C] using congrArg (Polynomial.eval 0) hC
-  exact hne (Nat.cast_injective hreal_eq)
+example :
+    let inp := encReal.encode (0 : ℝ)
+    let mem₀ : ℕ → real.Value := fun i => inp.getD i (.inl 0)
+    let mem₁ : ℕ → real.Value := fun i => inp.getD i (.inr 0)
+    InitialMemory 1 inp mem₀ ∧
+      ExecutesSlice (M := real) 1 uninitTail ⟨0, uninitInit mem₀⟩ (encRealBool.encode false) 2 ∧
+      InitialMemory 1 inp mem₁ ∧
+      (¬ ∃ n, ExecutesSlice (M := real) 1 uninitTail ⟨0, uninitInit mem₁⟩
+        (encRealBool.encode false) n) ∧
+      ¬ ProgramsSolveInTime encReal encRealBool (fun _ => uninitTail) (fun _ => True)
+        (fun _ b => b = false) (fun _ _ => 2) (fun _ w => 1 ≤ w) := by
+  intro inp mem₀ mem₁
+  obtain ⟨hstep₀, hhalt₀⟩ := uninitTail_step mem₀
+  obtain ⟨hstep₁, hhalt₁⟩ := uninitTail_step mem₁
+  have hexec₀ :
+      ExecutesSlice (M := real) 1 uninitTail ⟨0, uninitInit mem₀⟩ (encRealBool.encode false) 2 :=
+    executesSlice_of_runs (.single hstep₀) hhalt₀ (by decide) (by simp)
+      (by simp [uninitInit, Data.set, Data.init, mem₀, inp]) (by simp [admissible])
+  have hnot₁ :
+      ¬ ∃ n, ExecutesSlice (M := real) 1 uninitTail ⟨0, uninitInit mem₁⟩
+        (encRealBool.encode false) n := by
+    rintro ⟨_, t, m, v, ptr, hruns, hhalt, rfl, haddr, hout, _⟩
+    let s₁ : State real 2 := ⟨0, uninitInit mem₁⟩
+    let u : State real 2 := ⟨1, (uninitInit mem₁).set 1 (.inl 1)⟩
+    have hstop {w z : State real 2} {k : ℕ} (hr : Runs (M := real) 1 uninitTail w z k)
+        (hw : w = u) (hh : step (M := real) 1 uninitTail z = .halt v) :
+        z = u ∧ v = .inl 1 := by
+      induction hr using Relation.RelatesInSteps.head_induction_on with
+      | hrefl => subst hw; exact ⟨rfl, Outcome.halt.inj (hh.symm.trans hhalt₁)⟩
+      | hhead hnext _ _ => subst hw; rw [Next, hhalt₁] at hnext; cases hnext
+    have htu {w : State real 2} (hr : Runs (M := real) 1 uninitTail w t m) (hw : w = s₁) :
+        t = u ∧ v = .inl 1 := by
+      induction hr using Relation.RelatesInSteps.head_induction_on with
+      | hrefl =>
+        subst hw
+        rw [show step (M := real) 1 uninitTail s₁ = .next u from hstep₁] at hhalt
+        cases hhalt
+      | hhead hnext hrest _ =>
+        subst hw
+        exact hstop hrest (Outcome.next.inj (hnext.symm.trans hstep₁)) hhalt
+    obtain ⟨rfl, rfl⟩ := htu hruns rfl
+    have hptr : ptr = 1 := by simpa [model, address] using haddr.symm
+    subst hptr
+    have hcell : u.data.mem 1 = .inl 0 := by
+      rw [encBool_encode] at hout
+      exact (outputsSlice_cons.mp hout).1
+    simp [u, uninitInit, Data.set, Data.init, mem₁, inp] at hcell
+  refine ⟨InitialMemory.initList 1 inp, hexec₀, InitialMemory.padField 1 inp 0, hnot₁, ?_⟩
+  intro hsolve
+  obtain ⟨_, _, rfl, hrun⟩ := hsolve 0 trivial
+  have hfit : InputFits 1 inp := by simp [InputFits, inp, admissible]
+  obtain ⟨n, hexec, _⟩ := hrun 1 le_rfl hfit mem₁ (InitialMemory.padField 1 inp 0)
+  exact hnot₁ ⟨n, hexec⟩

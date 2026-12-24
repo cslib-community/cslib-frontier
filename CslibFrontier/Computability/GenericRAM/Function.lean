@@ -129,22 +129,27 @@ theorem InitialMemory.mem_eq_getElem {w : ℕ} {input : List (ℕ ⊕ K)} {mem :
     mem i = input[i] := by
   simpa only [zero_add] using h.1 i hi
 
+/-- Padding cells beyond `input` with any `w`-admissible default value yields an admissible initial
+memory. -/
+theorem InitialMemory.getD {w : ℕ} (input : List (ℕ ⊕ K)) {default : ℕ ⊕ K}
+    (hdefault : admissible w default = true) :
+    InitialMemory w input (fun i => input.getD i default) := by
+  refine ⟨fun i hi => ?_, fun _ hi => ?_⟩
+  · simp only [zero_add, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
+  · simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi, Option.getD_none]
+      using hdefault
+
 /-- Zero-padded initial memory (`State.initList (.inl 0) input`) is an admissible initial memory at
 every width. -/
 theorem InitialMemory.initList (w : ℕ) (input : List (ℕ ⊕ K)) :
-    InitialMemory w input (fun i => input.getD i (.inl 0)) := by
-  refine ⟨fun i hi => ?_, fun i hi => ?_⟩
-  · simp only [zero_add, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi, Option.getD_none, admissible,
-      decide_eq_true_eq, Nat.two_pow_pos]
+    InitialMemory w input (fun i => input.getD i (.inl 0)) :=
+  InitialMemory.getD input (by simp only [admissible, decide_eq_true_eq, Nat.two_pow_pos])
 
 /-- Padding cells beyond `input` with a field element yields an admissible initial memory at every
 width, witnessing that unwritten cells beyond the input need not contain `.inl 0`. -/
 theorem InitialMemory.padField (w : ℕ) (input : List (ℕ ⊕ K)) (x : K) :
-    InitialMemory w input (fun i => input.getD i (.inr x)) := by
-  refine ⟨fun i hi => ?_, fun i hi => ?_⟩
-  · simp only [zero_add, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
-  · simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_none hi, Option.getD_none, admissible]
+    InitialMemory w input (fun i => input.getD i (.inr x)) :=
+  InitialMemory.getD input rfl
 
 /-- A literal constant fits width `w` when natural-word literals, rational numerators in magnitude,
 and rational denominators are strictly below `2 ^ w`. -/
@@ -165,14 +170,6 @@ def InstrLiteralsFit (w : ℕ) : Instr (model K less) r → Prop
 @[expose]
 def ProgramLiteralsFit (w : ℕ) (p : Program (model K less) r) : Prop :=
   ∀ instr ∈ p, InstrLiteralsFit w instr
-
-/-- A program containing a rational literal whose denominator is at least `2 ^ w` violates
-`ProgramLiteralsFit w`. -/
-theorem not_programLiteralsFit_of_den_ge {w : ℕ} {p : Program (model K less) r}
-    {d : Fin r} {q : ℚ} (hmem : .op (.const d (.rational q)) ∈ p) (hden : 2 ^ w ≤ q.den) :
-    ¬ ProgramLiteralsFit w p := by
-  intro hfit
-  exact Nat.not_lt_of_ge hden (hfit _ hmem).2
 
 variable (encIn : ValueEncoding (model K less) α) (encOut : ValueEncoding (model K less) β)
 
