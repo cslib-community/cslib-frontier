@@ -96,7 +96,7 @@ example {n e : ℕ} {A : Type} [DecidableEq A] {C : Set (Fin n → A)}
 For the repetition code, `e = 1` is allowed. This theorem says that the answer is unique. It does
 not say how to find it, which is the subject of the last part of the chapter.
 
-# How Good Can a Code Be?
+# Limits on Codes
 %%%
 tag := "ecc-limits"
 %%%
@@ -219,7 +219,8 @@ example : hammingDist sent received = 1 := by decide
 
 Trying every codeword would work here, but not for a long message. The _Berlekamp–Welch decoder_
 solves linear equations instead. Let `p` be the polynomial that was sent, let `w` be the received
-word, and let `E` be a polynomial that is `0` at the points where errors occurred. Then
+word, and
+let `E` be a nonzero polynomial that is `0` at the points where errors occurred. Then
 
 ```
 p (α i) * E (α i) = w i * E (α i)
@@ -258,8 +259,8 @@ example {F : Type} [Field F] [DecidableEq F] {n e k : ℕ}
 ```
 
 So if at most `e` errors occurred, the decoder returns the polynomial that was sent. If there were
-more, it may return `none` or a different polynomial, and no decoder could always do better: for
-`k ≥ 1`, the condition `2 * e + k ≤ n` says that `2 * e` is less than the minimum distance.
+more, it may return `none` or a different polynomial. For `k ≥ 1`, the condition `2 * e + k ≤ n` says
+exactly that `2 * e` is less than the minimum distance, as in the theorem on unique decoding above.
 
 Under the same conditions, `berlekampWelchCoeffs` computes the coefficients of the same polynomial
 ({name}`Cslib.Code.map_ofCoeffList_berlekampWelchCoeffs`). The library proves that its answer is
