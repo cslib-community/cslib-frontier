@@ -307,56 +307,6 @@ def byzAssistedCommitTraceFin4 : List (PBFTAction (Fin 4) Bool) :=
   , .byzSend (.commit 0 0 (some true) 3)
   , .completeCommit 0 cert {0, 1, 2, 3} ]
 
-private lemma fin4_noByz_step_preserves (primary : ℕ → Fin 4) (st : PBFTState (Fin 4) Bool)
-    (a : PBFTAction (Fin 4) Bool) (ha : ∀ m, a ≠ .byzSend m)
-    (hnet : ∀ m ∈ st.network, m.signer primary ∉ ({1, 2, 3} : Finset (Fin 4)))
-    (hcom : ∀ j, (st.replicas j).committed = ∅) :
-    let st' := pbftStep primary 0 ({1, 2, 3} : Finset (Fin 4)) st a
-    (∀ m ∈ st'.network, m.signer primary ∉ ({1, 2, 3} : Finset (Fin 4))) ∧
-      ∀ j, (st'.replicas j).committed = ∅ := by
-  have hrep (k : Fin 4) (r : ReplicaState (Fin 4) Bool) (hr : r.committed = ∅) (j : Fin 4) :
-      (Function.update st.replicas k r j).committed = ∅ := by
-    rw [Function.update_apply]; split_ifs <;> [exact hr; exact hcom j]
-  cases a with
-  | completeCommit k c committers =>
-    dsimp only [pbftStep]
-    split_ifs with hg
-    · have hsub : committers ⊆ ({0} : Finset (Fin 4)) := fun q hq =>
-        (by decide : ∀ x : Fin 4, x ∉ ({1, 2, 3} : Finset (Fin 4)) → x ∈ ({0} : Finset (Fin 4)))
-          q (hnet _ (hg.2.2.2.2.2 q hq))
-      have hle : committers.card ≤ 1 := (Finset.card_le_card hsub).trans (by decide)
-      have hq : Fintype.card (Fin 4) ≤ 0 + committers.card := hg.2.2.2.2.1.2
-      simp only [Fintype.card_fin] at hq
-      omega
-    · exact ⟨hnet, hcom⟩
-  | formNewView _ vset =>
-    dsimp only [pbftStep]
-    cases computeOset vset with
-    | none => exact ⟨hnet, hcom⟩
-    | some oset =>
-      dsimp only []
-      split_ifs with hg
-      · refine ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) fun hm =>
-          (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_, hrep _ _ (hcom _)⟩
-        obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
-        exact hg.1
-      · exact ⟨hnet, hcom⟩
-  | enterNewView _ _ _ _ =>
-    dsimp only [pbftStep]
-    split_ifs with hg
-    · refine ⟨fun m hm => (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_,
-        hrep _ _ (hcom _)⟩
-      obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
-      exact hg.1
-    · exact ⟨hnet, hcom⟩
-  | byzSend m => exact absurd rfl (ha m)
-  | propose _ _ _ | acceptPrePrepare _ _ _ _ | completePrepare _ _ | startViewChange _ _ =>
-    dsimp only [pbftStep]
-    split_ifs with hg
-    · exact ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) (hnet m),
-        hrep _ _ (hcom _)⟩
-    · exact ⟨hnet, hcom⟩
-
 /-- Negative boundary witness for `IsHonestNormalCase` (`Fin 4`, `Bool`, `f = 0`, `F = {1, 2, 3}`):
 without `F.card ≤ f`, a trace using `byzSend` commits `(0, 0, some true)` at honest replica `0`,
 whereas **no** `byzSend`-free trace (and hence no `IsHonestNormalCase` trace) from
@@ -375,6 +325,12 @@ theorem fin4_no_byzSendFree_commit_of_three_faults :
   refine ⟨PBFTReachable.init.foldl_steps byzAssistedCommitTraceFin4, by decide, ?_⟩
   intro primary acts hnoByz i v s val
   let F : Finset (Fin 4) := {1, 2, 3}
+  have hrep {st : PBFTState (Fin 4) Bool} (hcom : ∀ j, (st.replicas j).committed = ∅)
+      (k : Fin 4) (r : ReplicaState (Fin 4) Bool) (hr : r.committed = ∅) (j : Fin 4) :
+      (Function.update st.replicas k r j).committed = ∅ := by
+    rcases eq_or_ne j k with rfl | hjk
+    · simpa only [Function.update_self] using hr
+    · simpa only [Function.update_of_ne hjk] using hcom j
   have hfold : ∀ (l : List (PBFTAction (Fin 4) Bool)) (st : PBFTState (Fin 4) Bool),
       (∀ a ∈ l, ∀ m, a ≠ .byzSend m) →
       (∀ m ∈ st.network, m.signer primary ∉ F) →
@@ -383,12 +339,52 @@ theorem fin4_no_byzSendFree_commit_of_three_faults :
       (∀ m ∈ st'.network, m.signer primary ∉ F) ∧ (∀ j, (st'.replicas j).committed = ∅) := by
     intro l
     induction l with
-    | nil => intro st _ hnet hcom; exact ⟨hnet, hcom⟩
+    | nil =>
+      intro st _ hnet hcom
+      exact ⟨hnet, hcom⟩
     | cons a as ih =>
       intro st hl hnet hcom
-      obtain ⟨hnet', hcom'⟩ := fin4_noByz_step_preserves primary st a (hl a List.mem_cons_self)
-        hnet hcom
-      exact ih (pbftStep primary 0 F st a) (fun b hb => hl b (.tail _ hb)) hnet' hcom'
+      have hstep : let st' := pbftStep primary 0 F st a
+          (∀ m ∈ st'.network, m.signer primary ∉ F) ∧ (∀ j, (st'.replicas j).committed = ∅) := by
+        cases a with
+        | completeCommit k c committers =>
+          dsimp only [pbftStep]
+          split_ifs with hg
+          · have hsub : committers ⊆ ({0} : Finset (Fin 4)) := fun q hq =>
+              (by decide : ∀ x : Fin 4, x ∉ F → x ∈ ({0} : Finset (Fin 4)))
+                q (hnet _ (hg.2.2.2.2.2 q hq))
+            have hle : committers.card ≤ 1 := (Finset.card_le_card hsub).trans (by decide)
+            have hq : 4 ≤ 0 + committers.card := hg.2.2.2.2.1.2
+            omega
+          · exact ⟨hnet, hcom⟩
+        | formNewView _ vset =>
+          dsimp only [pbftStep]
+          cases computeOset vset with
+          | none => exact ⟨hnet, hcom⟩
+          | some oset =>
+            dsimp only []
+            split_ifs with hg
+            · refine ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) fun hm =>
+                (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_, hrep hcom _ _ (hcom _)⟩
+              obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
+              exact hg.1
+            · exact ⟨hnet, hcom⟩
+        | enterNewView _ _ _ _ =>
+          dsimp only [pbftStep]
+          split_ifs with hg
+          · refine ⟨fun m hm => (Finset.mem_union.mp hm).elim (hnet m) fun hm => ?_,
+              hrep hcom _ _ (hcom _)⟩
+            obtain ⟨_, _, rfl⟩ := Finset.mem_image.mp hm
+            exact hg.1
+          · exact ⟨hnet, hcom⟩
+        | byzSend m => exact absurd rfl (hl _ List.mem_cons_self m)
+        | propose _ _ _ | acceptPrePrepare _ _ _ _ | completePrepare _ _ | startViewChange _ _ =>
+          dsimp only [pbftStep]
+          split_ifs with hg
+          · exact ⟨fun m hm => (Finset.mem_insert.mp hm).elim (fun h => h ▸ hg.1) (hnet m),
+              hrep hcom _ _ (hcom _)⟩
+          · exact ⟨hnet, hcom⟩
+      exact ih _ (fun b hb => hl b (.tail _ hb)) hstep.1 hstep.2
   have hempty : ((acts.foldl (pbftStep primary 0 F) (initPBFTState (Fin 4) Bool)).replicas
       i).committed = ∅ :=
     (hfold acts (initPBFTState (Fin 4) Bool) hnoByz

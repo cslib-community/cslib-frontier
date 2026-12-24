@@ -171,46 +171,6 @@ private def FreshMsgOK (r r' : ReplicaState P V) (i : P) (net' : Finset (PBFTMsg
         ∃ c ∈ vc.pset, c.view = v ∧ c.slot = s ∧ c.val = val
   | .newView _ _ _ => True
 
-private lemma of_replica_update_voted {st : PBFTState P V}
-    (inv : PBFTInvariant primary f F st) {i : P} {r' : ReplicaState P V}
-    {net' : Finset (PBFTMsg P V)} (hacc : (st.replicas i).accepted ⊆ r'.accepted)
-    (h_msg : ∀ m ∈ net', m ∉ st.network → m.signer primary ∉ F →
-      m.signer primary = i ∧ FreshMsgOK (st.replicas i) r' i net' m)
-    {j : P} (hjF : j ∉ F) {v s : ℕ} {val : Option V}
-    (hv : HonestVoted primary ⟨net', Function.update st.replicas i r'⟩ j v s val) :
-    ⟨v, s, val⟩ ∈ (Function.update st.replicas i r' j).accepted := by
-  have hvote : HonestVoted primary st j v s val ∨ j = i ∧ ⟨v, s, val⟩ ∈ r'.accepted := by
-    rcases hv with ⟨hj, hm⟩ | ⟨hj, hm⟩
-    · by_cases hold : PBFTMsg.prePrepare v s val ∈ st.network
-      · exact Or.inl (Or.inl ⟨hj, hold⟩)
-      · have hsig : primary v ∉ F := hj ▸ hjF
-        exact Or.inr ⟨hj.trans (h_msg _ hm hold hsig).1, (h_msg _ hm hold hsig).2⟩
-    · by_cases hold : PBFTMsg.prepare v s val j ∈ st.network
-      · exact Or.inl (Or.inr ⟨hj, hold⟩)
-      · exact Or.inr (h_msg _ hm hold hjF)
-  rcases hvote with hvote | ⟨rfl, hnew⟩
-  · exact le_update_replica ReplicaState.accepted hacc j
-      (inv.voted_imp_accepted j hjF v s val hvote)
-  · simpa only [Function.update_self] using hnew
-
-private lemma of_replica_update_vc_commit {st : PBFTState P V}
-    (inv : PBFTInvariant primary f F st) {i : P} {r' : ReplicaState P V}
-    {net' : Finset (PBFTMsg P V)}
-    (h_msg : ∀ m ∈ net', m ∉ st.network → m.signer primary ∉ F →
-      m.signer primary = i ∧ FreshMsgOK (st.replicas i) r' i net' m)
-    {vc : ViewChangeMsg P V} (hvcF : vc.sender ∉ F) (hm : PBFTMsg.viewChange vc ∈ net')
-    {v s : ℕ} {val : Option V} (hcm : PBFTMsg.commit v s val vc.sender ∈ net') (hlt : v < vc.view) :
-    ∃ c ∈ vc.pset, c.view = v ∧ c.slot = s ∧ c.val = val := by
-  by_cases hold : PBFTMsg.viewChange vc ∈ st.network
-  · by_cases hcold : PBFTMsg.commit v s val vc.sender ∈ st.network
-    · exact inv.viewChange_contains_commit vc hvcF hold v s val hcold hlt
-    · obtain ⟨hsig, hle, -⟩ := h_msg _ hcm hcold hvcF
-      have := inv.viewChange_le_effective vc hvcF hold
-      rw [show vc.sender = i from hsig] at this
-      omega
-  · obtain ⟨hsig, -, hok⟩ := h_msg _ hm hold hvcF
-    exact hok v s val (show PBFTMsg.commit v s val i ∈ net' from hsig ▸ hcm) hlt
-
 /-- The invariant survives a step in which replica `i` moves to `r'`, other replicas stay put, and
 the network grows to `net'`. When `i ∈ F` and `r' = st.replicas i` (`byzSend`), all honest-replica
 and honest-signer premises hold vacuously. -/
@@ -258,7 +218,20 @@ private lemma PBFTInvariant.of_replica_update {st : PBFTState P V}
       · exact (h_acc_unique e₂ hn₂ hnew₂ e₁ (hacc ho₁) hv.symm hs.symm).symm
     · simp only [Function.update_self] at he₂
       exact h_acc_unique e₁ hn₁ hnew₁ e₂ he₂ hv hs
-  voted_imp_accepted j hjF _ _ _ hv := of_replica_update_voted inv hacc h_msg hjF hv
+  voted_imp_accepted j hjF v s val hv := by
+    have hvote : HonestVoted primary st j v s val ∨ j = i ∧ ⟨v, s, val⟩ ∈ r'.accepted := by
+      rcases hv with ⟨hj, hm⟩ | ⟨hj, hm⟩
+      · by_cases hold : PBFTMsg.prePrepare v s val ∈ st.network
+        · exact Or.inl (Or.inl ⟨hj, hold⟩)
+        · have hsig : primary v ∉ F := hj ▸ hjF
+          exact Or.inr ⟨hj.trans (h_msg _ hm hold hsig).1, (h_msg _ hm hold hsig).2⟩
+      · by_cases hold : PBFTMsg.prepare v s val j ∈ st.network
+        · exact Or.inl (Or.inr ⟨hj, hold⟩)
+        · exact Or.inr (h_msg _ hm hold hjF)
+    rcases hvote with hvote | ⟨rfl, hnew⟩
+    · exact le_update_replica ReplicaState.accepted hacc j
+        (inv.voted_imp_accepted j hjF v s val hvote)
+    · simpa only [Function.update_self] using hnew
   active_pos_newView j hjF hpos := by
     rcases eq_or_ne j i with rfl | hj
     · simp only [Function.update_self] at hpos ⊢
@@ -293,8 +266,16 @@ private lemma PBFTInvariant.of_replica_update {st : PBFTState P V}
         (le_update_replica ReplicaState.effectiveView heff vc.sender)
     · obtain ⟨hsig, hok, -⟩ := h_msg _ hm hold hvcF
       simpa only [show vc.sender = i from hsig, Function.update_self] using hok
-  viewChange_contains_commit vc hvcF hm _ _ _ hcm hlt :=
-    of_replica_update_vc_commit inv h_msg hvcF hm hcm hlt
+  viewChange_contains_commit vc hvcF hm v s val hcm hlt := by
+    by_cases hold : PBFTMsg.viewChange vc ∈ st.network
+    · by_cases hcold : PBFTMsg.commit v s val vc.sender ∈ st.network
+      · exact inv.viewChange_contains_commit vc hvcF hold v s val hcold hlt
+      · obtain ⟨hsig, hle, -⟩ := h_msg _ hcm hcold hvcF
+        have := inv.viewChange_le_effective vc hvcF hold
+        rw [show vc.sender = i from hsig] at this
+        omega
+    · obtain ⟨hsig, -, hok⟩ := h_msg _ hm hold hvcF
+      exact hok v s val (show PBFTMsg.commit v s val i ∈ net' from hsig ▸ hcm) hlt
   committed_witness j hjF e he := by
     rcases mem_update_replica ReplicaState.committed he with he | ⟨rfl, he, hnew⟩
     · obtain ⟨c, comms, hv, hs, hval, hc, hcard, hcm⟩ := inv.committed_witness j hjF e he
@@ -511,44 +492,6 @@ private lemma preparedCert_unique_of_res {P V : Type*} [Fintype P] [DecidableEq 
   have hacc₂ := inv.voted_imp_accepted i hiF c₂.view c₂.slot c₂.val (hc₂.voter_honestVoted hi.2)
   exact inv.accepted_unique i hiF _ hacc₁ _ hacc₂ hv hs
 
-/-- Extract a maximum-view prepared certificate at slot `s` from `computeOset vset = some oset`
-when `vset` contains some certificate `c_k` at slot `s` with view `v`. -/
-private lemma computeOset_maxCert {P V : Type*} [Fintype P] [DecidableEq P] [DecidableEq V]
-    {primary : ℕ → P} {f : ℕ} {net : Finset (PBFTMsg P V)} {v' v s : ℕ}
-    {vset : Finset (ViewChangeMsg P V)} {oset : Finset (SlotProposal V)}
-    (hnv : NewViewValidIn primary f net v' vset oset)
-    {vc_k : ViewChangeMsg P V} (hvc_k_mem : vc_k ∈ vset)
-    {c_k : PreparedCert P V} (hc_k_pset : c_k ∈ vc_k.pset) (hc_k_v : c_k.view = v)
-    (hc_k_s : c_k.slot = s) :
-    ∃ c_max : PreparedCert P V,
-      ⟨s, c_max.val⟩ ∈ oset ∧ v ≤ c_max.view ∧ c_max.view < v' ∧
-      c_max.slot = s ∧ c_max.ValidIn primary f net := by
-  let certs := vset.biUnion ViewChangeMsg.pset
-  have hc_k_certs : c_k ∈ certs := Finset.mem_biUnion.mpr ⟨vc_k, hvc_k_mem, hc_k_pset⟩
-  have hne : (vset.biUnion ViewChangeMsg.pset).Nonempty := ⟨c_k, hc_k_certs⟩
-  have hoset_eq := hnv.2.2.2.2.2
-  simp only [computeOset, hne, ↓reduceDIte] at hoset_eq
-  split_ifs at hoset_eq with hall
-  injection hoset_eq with hoset_def
-  have hs_in : s ∈ Finset.range ((certs.image PreparedCert.slot).max' (hne.image _) + 1) :=
-    Finset.mem_range.mpr <| Nat.lt_succ_of_le <|
-      hc_k_s ▸ Finset.le_max' _ _ (Finset.mem_image_of_mem _ hc_k_certs)
-  obtain ⟨o_s, ho_s⟩ := Option.isSome_iff_exists.mp (hall s hs_in)
-  have hmem_oset : ⟨s, o_s⟩ ∈ oset :=
-    hoset_def ▸ Finset.mem_biUnion.mpr ⟨s, hs_in, by rw [ho_s]; exact Finset.mem_singleton_self _⟩
-  have hc_k_sc : c_k ∈ certs.filter fun c => c.slot = s :=
-    Finset.mem_filter.mpr ⟨hc_k_certs, hc_k_s⟩
-  rw [computeSlotVal, ite_eq_right (Finset.ne_empty_iff_nonempty.mpr ⟨c_k, hc_k_sc⟩),
-    uniqueElem?_eq_some_iff] at ho_s
-  obtain ⟨c_max, hc_max_top, hc_max_val⟩ :=
-    Finset.mem_image.mp (ho_s ▸ Finset.mem_singleton_self o_s)
-  obtain ⟨⟨hc_max_certs, hc_max_s⟩, hc_max_ge⟩ := by simpa only [Finset.mem_filter] using hc_max_top
-  obtain ⟨vc_m, hvc_m_mem, hc_max_pset⟩ := Finset.mem_biUnion.mp hc_max_certs
-  obtain ⟨hvc_m_view, hvc_m_val⟩ := hnv.2.2.2.1 vc_m hvc_m_mem
-  obtain ⟨hc_max_lt, hc_max_valid⟩ := hvc_m_val.2.2 c_max hc_max_pset
-  exact ⟨c_max, hc_max_val ▸ hmem_oset, hc_k_v ▸ hc_max_ge c_k ⟨hc_k_certs, hc_k_s⟩,
-    hvc_m_view ▸ hc_max_lt, hc_max_s, hc_max_valid⟩
-
 private lemma committedLocal_preserves_higher_prepared_of_res {P V : Type*} [Fintype P]
     [DecidableEq P] [DecidableEq V] {primary : ℕ → P} {f : ℕ} {F : Finset P}
     (hres : 2 * f + F.card < Fintype.card P)
@@ -586,10 +529,33 @@ private lemma committedLocal_preserves_higher_prepared_of_res {P V : Type*} [Fin
     obtain ⟨hvc_k_view, hvc_k_val⟩ := hnv.2.2.2.1 vc_k hvc_k_mem
     obtain ⟨c_k, hc_k_pset, hc_k_v, hc_k_s, -⟩ := inv.viewChange_contains_commit vc_k hkF
       hvc_k_val.2.1 v s val (hcomm_msgs _ hk_comm) (hvc_k_view ▸ hvlt)
-    obtain ⟨c_max, hmem_oset, hge, hlt, hs_eq, hvalid⟩ :=
-      computeOset_maxCert hnv hvc_k_mem hc_k_pset hc_k_v hc_k_s
-    exact (hoset_match ⟨s, c_max.val⟩ hmem_oset rfl).trans
-      (ih c_max.view hlt hge hvalid rfl hs_eq)
+    let certs := vset.biUnion ViewChangeMsg.pset
+    have hc_k_certs : c_k ∈ certs := Finset.mem_biUnion.mpr ⟨vc_k, hvc_k_mem, hc_k_pset⟩
+    have hne : (vset.biUnion ViewChangeMsg.pset).Nonempty := ⟨c_k, hc_k_certs⟩
+    have hoset_eq := hnv.2.2.2.2.2
+    simp only [computeOset, hne, ↓reduceDIte] at hoset_eq
+    split_ifs at hoset_eq with hall
+    injection hoset_eq with hoset_def
+    have hs_in : s ∈ Finset.range ((certs.image PreparedCert.slot).max' (hne.image _) + 1) :=
+      Finset.mem_range.mpr <| Nat.lt_succ_of_le <|
+        hc_k_s ▸ Finset.le_max' _ _ (Finset.mem_image_of_mem _ hc_k_certs)
+    obtain ⟨o_s, ho_s⟩ := Option.isSome_iff_exists.mp (hall s hs_in)
+    have hmem_oset : ⟨s, o_s⟩ ∈ oset :=
+      hoset_def ▸ Finset.mem_biUnion.mpr ⟨s, hs_in, by simp [ho_s]⟩
+    have hc_k_sc : c_k ∈ certs.filter fun c => c.slot = s :=
+      Finset.mem_filter.mpr ⟨hc_k_certs, hc_k_s⟩
+    rw [computeSlotVal, ite_eq_right (Finset.ne_empty_iff_nonempty.mpr ⟨c_k, hc_k_sc⟩),
+      uniqueElem?_eq_some_iff] at ho_s
+    obtain ⟨c_max, hc_max_top, hc_max_val⟩ :=
+      Finset.mem_image.mp (ho_s ▸ Finset.mem_singleton_self o_s)
+    obtain ⟨⟨hc_max_certs, hc_max_s⟩, hc_max_ge⟩ := by
+      simpa only [Finset.mem_filter] using hc_max_top
+    obtain ⟨vc_m, hvc_m_mem, hc_max_pset⟩ := Finset.mem_biUnion.mp hc_max_certs
+    obtain ⟨hvc_m_view, hvc_m_val⟩ := hnv.2.2.2.1 vc_m hvc_m_mem
+    obtain ⟨hc_max_lt, hc_max_valid⟩ := hvc_m_val.2.2 c_max hc_max_pset
+    exact (hoset_match ⟨s, o_s⟩ hmem_oset rfl).trans <| hc_max_val.symm.trans <|
+      ih c_max.view (hvc_m_view ▸ hc_max_lt) (hc_k_v ▸ hc_max_ge c_k ⟨hc_k_certs, hc_k_s⟩)
+        hc_max_valid rfl hc_max_s
 
 private lemma pbft_commit_agreement_of_res {P V : Type*} [Fintype P] [DecidableEq P]
     [DecidableEq V] {primary : ℕ → P} {f : ℕ} {F : Finset P}
