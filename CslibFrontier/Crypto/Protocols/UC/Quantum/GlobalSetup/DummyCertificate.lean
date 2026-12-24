@@ -151,28 +151,16 @@ theorem dummyAdversary_replyBounded (w : RoutedPort B N)
       (fun r => (r, s)) <$> ProbOracleComp.query (spec := QPorts (Empty ⊕ L q) L S)
         (.inr ⟨q, Function.Embedding.inr⟩) :=
     (StateT.run_lift _ _).trans (bind_pure_comp _ _)
-  have hlow : qLowerWith ((w.words.sum d.port.words).atParam p.secParam)
-      (lendSum w.lend d.port.lend p.secParam) pos p.replyBound
-      (((GlobalPort.bindPort (Sum.elim L (Stamped (d.position p.secParam)
-        (d.lend p.secParam p.secParam)))
-        (S ⊕ₒ Stamped (d.position p.secParam) (d.reply p.secParam)) Sum.inl
-        (QMachine.forward L S)).handle q).run s) =
-      (fun v : List Bool => (w.words.decodeReply p.secParam q (v.take p.replyBound), s)) <$>
-        ProbOracleComp.query
-          (spec := fun _ :
-            (DeviceOperation ⊕ (w.words.Channel ⊕ d.port.words.Channel)) × List Bool => List Bool)
-          (.inr (.inl (w.words.channel p.secParam q)),
-            encProd encBits (encList encUnary)
-              (w.words.request p.secParam q,
-                lentPositions (L := L q) pos (w.lend p.secParam q) Function.Embedding.inr)) :=
-    (congrArg (qLowerWith _ _ pos p.replyBound)
-      ((congrArg (ProbOracleComp.simulate (GlobalPort.reindex _ _ Sum.inl)) hrun).trans
+  have hlow := (congrArg (qLowerWith ((w.words.sum d.port.words).atParam p.secParam)
+        (lendSum w.lend d.port.lend p.secParam) pos p.replyBound)
+      ((congrArg (ProbOracleComp.simulate (GlobalPort.reindex
+        (Sum.elim L (Stamped (d.position p.secParam) (d.lend p.secParam p.secParam)))
+        (S ⊕ₒ Stamped (d.position p.secParam) (d.reply p.secParam)) Sum.inl)) hrun).trans
         ((ProbOracleComp.simulate_map _ _ _).trans
           (congrArg _ (ProbOracleComp.simulate_query _ _))))).trans
-      ((qLowerWith_map _ _ _ _ _ _).trans
-        ((congrArg _ (qLowerWith_query_inr _ _ _ _ _ _)).trans
-          ((Functor.map_map (f := FunctionOracleComp _) _ _ _).trans
-            (Functor.map_map (f := FunctionOracleComp _) _ _ _))))
+      (qLowerWith_map_query_inr ((w.words.sum d.port.words).atParam p.secParam)
+        (lendSum w.lend d.port.lend p.secParam) pos p.replyBound
+        (.inl q) Function.Embedding.inr (fun r => (r, s)))
   obtain ⟨v, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hx)
   exact fits p q v
 

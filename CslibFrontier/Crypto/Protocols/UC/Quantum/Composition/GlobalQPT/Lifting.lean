@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentComp
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Certificate
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.GlobalQPT.Lowering
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Composition.QPT.Handler
-import CslibFrontier.Crypto.Protocols.UC.Quantum.QPT.DependentAbsorb
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 
 /-!
@@ -111,20 +110,8 @@ theorem liftCore_replyBounded
       (lendSum target.lend d.port.lend) := by
   rw [routed_liftCore]
   obtain ⟨g, hg, hb⟩ := hD
-  obtain ⟨f, hf, hu⟩ := (UniformNormalization.const
-    (WordInterface.net (x.word.sum (m.word.sum (y.sum a).word)))).exists_reply_take_bound n
-  refine ⟨fun p => g p + 2 + f p + (x.word.reply none).length + 1,
-    (((hg.add (.const _)).add hf).add (.const _)).add (.const _), fun p q pos s out hout => ?_⟩
-  have hr (w : List Bool) :
-      (ReplacementQPT.outerNorm x.word m.word (y.sum a).word (w.take p.replyBound)).length ≤
-        g p + 2 + f p + (x.word.reply none).length + 1 := by
-    have ht : ((WordInterface.net (x.word.sum (m.word.sum (y.sum a).word))).replyNormalize ()
-        (w.take p.replyBound)).length ≤ f p := hu p q w
-    unfold ReplacementQPT.outerNorm
-    split
-    · rw [List.length_cons]
-      omega
-    · omega
+  obtain ⟨f, hf, hr⟩ := ReplacementQPT.exists_outerNorm_take_bound x.word m.word (y.sum a).word
+  refine ⟨fun p => g p + 2 + f p, (hg.add (.const _)).add hf, fun p q pos s out hout => ?_⟩
   rcases q with qp | qm | j
   case inr.inr =>
     have hlow := (qLowerWith_map (((DepWordInterface.const (WordInterface.net
@@ -138,7 +125,7 @@ theorem liftCore_replyBounded
         (((Global.Adversary.routed D p.secParam p.corrupted).handle j).run s)))
     obtain ⟨r, hr', rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
     have ht := hb p j pos s r (ProbOracleComp.support_simulate_subset _ _ hr')
-    exact (Nat.succ_le_succ (Nat.succ_le_succ ht)).trans (by dsimp only; omega)
+    exact (Nat.succ_le_succ (Nat.succ_le_succ ht)).trans (Nat.le_add_right _ _)
   all_goals
     have hlow := qLowerWith_run_lift_map_query_inr
       (((x.routed (m.sum (y.sum a)) (m.sum (y.sum b))).words.sum d.port.words).atParam p.secParam)
@@ -147,7 +134,8 @@ theorem liftCore_replyBounded
       Function.Embedding.inr (outerReply (OuterR₁ := RoutedNetR SubOut R)) s
     obtain ⟨w, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp (hlow ▸ hout)
     exact (congrArg List.length (ReplacementQPT.reply_outerReply x.word m.word
-      (b := (y.sum b).word) (w.take p.replyBound))).trans_le (hr w)
+      (b := (y.sum b).word) (w.take p.replyBound))).trans_le
+      ((hr p w).trans (Nat.le_add_left _ _))
 
 end Cslib.Crypto.Protocols.UC.Quantum.LiveQPT
 end
