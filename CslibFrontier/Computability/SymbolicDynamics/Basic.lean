@@ -55,6 +55,10 @@ sliding block codes for finite alphabets.
   Curtis–Hedlund–Lyndon theorem for finite alphabets.
 * `Cslib.SymbolicDynamics.ShiftHom.exists_equiv_image_of_injective`: every injective sliding
   block code on a subshift over a finite alphabet induces a conjugacy onto its image subshift.
+* `Cslib.SymbolicDynamics.Subshift.embeds_iff_exists_injective`,
+  `Cslib.SymbolicDynamics.Subshift.properlyEmbeds_iff_exists_injective_not_surjective`: over
+  finite alphabets, embeddings and proper embeddings are equivalent to injective (respectively,
+  injective non-surjective) sliding block codes.
 * `Cslib.SymbolicDynamics.ShiftHom.leastPeriodCount_le_of_injective`: injective sliding block
   codes bound least-period counts `q_p(X) ≤ q_p(Y)`.
 
@@ -1151,192 +1155,64 @@ theorem Subshift.properlyEmbeds_iff_of_equiv {X : Subshift A} {Y : Subshift B} {
     (e : ShiftEquiv Y Z) : X.ProperlyEmbeds Y ↔ X.ProperlyEmbeds Z :=
   ⟨Subshift.properlyEmbeds_of_equiv e, Subshift.properlyEmbeds_of_equiv e.symm⟩
 
-private def counterexampleDelta : ℤ → ℕ :=
-  fun i => if i = 0 then 1 else 0
+private def counterexamplePer (m : ℕ) (i : ℤ) : ℕ :=
+  if ((m : ℤ) + 1) ∣ i then m + 1 else 0
 
-private def counterexamplePer (m : ℕ) : ℤ → ℕ :=
-  fun i => if i % ((m : ℤ) + 1) = 0 then m + 2 else 0
+private def counterexampleSubshift : Subshift ℕ :=
+  Subshift.ofForbidden {w : List ℕ | ∃ (m c a b : ℕ),
+    w[a]? = some (m + 1) ∧ w[b]? = some c ∧ c ≠ counterexamplePer m ((b : ℤ) - a)}
 
-private def counterexampleCarrier : Set (ℤ → ℕ) :=
-  {x | x = (fun _ => 0) ∨ (∃ k : ℤ, x = shiftBy k counterexampleDelta) ∨
-    (∃ (m : ℕ) (k : ℤ), x = shiftBy k (counterexamplePer m))}
+private theorem counterexamplePer_mem (m : ℕ) :
+    counterexamplePer m ∈ counterexampleSubshift := by
+  rintro w ⟨m', c, a, b, hwa, hwb, hne⟩ ⟨i, hi⟩
+  rw [← hi, List.getElem?_eq_some_iff] at hwa hwb
+  rcases hwa, hwb with ⟨⟨_, hwa⟩, ⟨_, hwb⟩⟩
+  simp only [getElem_block, counterexamplePer] at hwa hwb hne
+  split_ifs at hwa with hia
+  obtain rfl : m = m' := by omega
+  simp only [show i + b = ((b : ℤ) - a) + (i + a) by ring, Int.dvd_add_left hia] at hwb
+  exact hne hwb.symm
 
-private theorem counterexampleCarrier_eq_of_val {y : ℤ → ℕ} (hy : y ∈ counterexampleCarrier)
-    {i₀ : ℤ} :
-    (y i₀ = 1 → y = shiftBy (-i₀) counterexampleDelta) ∧
-      ∀ m, y i₀ = m + 2 → y = shiftBy (-i₀) (counterexamplePer m) := by
-  rcases hy with rfl | ⟨k, rfl⟩ | ⟨m', k, rfl⟩
-  · exact ⟨fun h => by simp at h, fun m h => by simp at h⟩
-  · refine ⟨fun h => ?_, fun m h => ?_⟩
-    · simp only [shiftBy_apply, counterexampleDelta] at h
-      split_ifs at h with h0
-      congr 1
-      omega
-    · simp only [shiftBy_apply, counterexampleDelta] at h
-      split_ifs at h
-      omega
-  · refine ⟨fun h => ?_, fun m h => ?_⟩
-    · simp only [shiftBy_apply, counterexamplePer] at h
-      split_ifs at h
-      omega
-    · simp only [shiftBy_apply, counterexamplePer] at h
-      split_ifs at h with hmod
-      · have hm : m' = m := by omega
-        subst hm
-        funext j
-        simp only [shiftBy_apply, counterexamplePer]
-        have hmod_iff : (j + k) % ((m' : ℤ) + 1) = 0 ↔ (j + -i₀) % ((m' : ℤ) + 1) = 0 := by
-          have hjk : j + k = (j + -i₀) + (i₀ + k) := by ring
-          rw [hjk, Int.add_emod, hmod, add_zero, Int.emod_emod]
-        simp only [hmod_iff]
-
-private theorem counterexampleCarrier_shift_mem_iff (x : ℤ → ℕ) :
-    shift x ∈ counterexampleCarrier ↔ x ∈ counterexampleCarrier := by
-  constructor
-  · rintro (h | ⟨k, h⟩ | ⟨m, k, h⟩)
-    · exact Or.inl (funext fun i => by simpa [shift] using congrFun h (i - 1))
-    · refine Or.inr (Or.inl ⟨k - 1, funext fun i => ?_⟩)
-      have hi := congrFun h (i - 1)
-      simpa [shift, shiftBy, show i - 1 + k = i + (k - 1) by omega] using hi
-    · refine Or.inr (Or.inr ⟨m, k - 1, funext fun i => ?_⟩)
-      have hi := congrFun h (i - 1)
-      simpa [shift, shiftBy, show i - 1 + k = i + (k - 1) by omega] using hi
-  · rintro (rfl | ⟨k, rfl⟩ | ⟨m, k, rfl⟩)
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inl ⟨1 + k, shiftBy_shiftBy 1 k counterexampleDelta⟩)
-    · exact Or.inr (Or.inr ⟨m, 1 + k, shiftBy_shiftBy 1 k (counterexamplePer m)⟩)
-
-private theorem counterexampleCarrier_closed_of_blocks (x : ℤ → ℕ)
-    (hx : ∀ (i : ℤ) (n : ℕ), ∃ y ∈ counterexampleCarrier, block y i n = block x i n) :
-    x ∈ counterexampleCarrier := by
-  by_cases h0 : ∀ i : ℤ, x i = 0
-  · exact Or.inl (funext h0)
-  · push Not at h0
-    rcases h0 with ⟨i₀, hi₀⟩
-    have hmatch : ∀ j : ℤ, ∃ y ∈ counterexampleCarrier, y i₀ = x i₀ ∧ y j = x j := fun j => by
-      let lo : ℤ := min i₀ j
-      let len : ℕ := (max i₀ j - lo).toNat + 1
-      rcases hx lo len with ⟨y, hy, hblk⟩
-      have hi := (block_eq_iff y x lo lo len).mp hblk (i₀ - lo).toNat (by omega)
-      have hj := (block_eq_iff y x lo lo len).mp hblk (j - lo).toNat (by omega)
-      rw [show lo + ((i₀ - lo).toNat : ℤ) = i₀ by omega] at hi
-      rw [show lo + ((j - lo).toNat : ℤ) = j by omega] at hj
-      exact ⟨y, hy, hi, hj⟩
-    rcases hval : x i₀ with _ | _ | m
-    · exact (hi₀ hval).elim
-    · refine Or.inr (Or.inl ⟨-i₀, funext fun j => ?_⟩)
-      rcases hmatch j with ⟨y, hy, hyi, hyj⟩
-      have hy_eq := (counterexampleCarrier_eq_of_val hy).1 (hyi.trans hval)
-      exact hyj.symm.trans (congrFun hy_eq j)
-    · refine Or.inr (Or.inr ⟨m, -i₀, funext fun j => ?_⟩)
-      rcases hmatch j with ⟨y, hy, hyi, hyj⟩
-      have hy_eq := (counterexampleCarrier_eq_of_val hy).2 m (hyi.trans hval)
-      exact hyj.symm.trans (congrFun hy_eq j)
-
-private def counterexampleSubshift : Subshift ℕ where
-  carrier := counterexampleCarrier
-  shift_mem_iff' := counterexampleCarrier_shift_mem_iff
-  closed_of_blocks' := counterexampleCarrier_closed_of_blocks
+private theorem counterexampleSubshift_eq_of_val {x : ℤ → ℕ}
+    (hx : x ∈ counterexampleSubshift) {i₀ : ℤ} {m : ℕ} (hi₀ : x i₀ = m + 1) (j : ℤ) :
+    x j = counterexamplePer m (j - i₀) := by
+  by_contra hne
+  let lo : ℤ := min i₀ j
+  let a : ℕ := (i₀ - lo).toNat
+  let b : ℕ := (j - lo).toNat
+  refine hx (block x lo (max a b + 1)) ⟨m, x j, a, b, ?_, ?_, ?_⟩ ⟨lo, by simp⟩
+  · simp [Nat.lt_succ_of_le (le_max_left a b), show lo + a = i₀ by omega, hi₀]
+  · simp [Nat.lt_succ_of_le (le_max_right a b), show lo + b = j by omega]
+  · simpa [show (b : ℤ) - a = j - i₀ by omega] using hne
 
 private def counterexampleHom : ShiftHom counterexampleSubshift (Subshift.fullShift Bool) :=
   ShiftHom.ofOneBlock (fun c : ℕ => decide (c ≠ 0)) fun _ _ => Subshift.mem_fullShift _
-
-private theorem counterexamplePer_mod_of_ne_zero {m : ℕ} {k i : ℤ}
-    (hne : shiftBy k (counterexamplePer m) i ≠ 0) : (i + k) % ((m : ℤ) + 1) = 0 := by
-  simp only [shiftBy_apply, counterexamplePer] at hne
-  split_ifs at hne with hc
-  · exact hc
-  · exact (hne rfl).elim
-
-private theorem counterexampleHom_injective : Function.Injective counterexampleHom := by
-  intro x₁ x₂ h
-  have hnz : ∀ i : ℤ, x₁.val i ≠ 0 ↔ x₂.val i ≠ 0 := fun i => by
-    have hi := congrArg (· = true) (congrFun (congrArg Subtype.val h) i)
-    simpa [counterexampleHom, ShiftHom.ofOneBlock_apply] using hi
-  have hdelta_ne_per : ∀ {k₁ k₂ : ℤ} {m : ℕ},
-      (∀ i, shiftBy k₁ counterexampleDelta i ≠ 0 ↔ shiftBy k₂ (counterexamplePer m) i ≠ 0) →
-      False := fun {k₁ k₂ m} hiff => by
-    have hmod := counterexamplePer_mod_of_ne_zero ((hiff (-k₁)).mp (by simp [counterexampleDelta]))
-    have hmod' : (-k₁ + ((m : ℤ) + 1) + k₂) % ((m : ℤ) + 1) = 0 := by
-      have : -k₁ + ((m : ℤ) + 1) + k₂ = (-k₁ + k₂) + ((m : ℤ) + 1) := by ring
-      rw [this, Int.add_emod, hmod, Int.emod_self, add_zero, Int.zero_emod]
-    have hstep : shiftBy k₂ (counterexamplePer m) (-k₁ + ((m : ℤ) + 1)) ≠ 0 := by
-      simp [shiftBy_apply, counterexamplePer, hmod']
-    have h1 := (hiff (-k₁ + ((m : ℤ) + 1))).mpr hstep
-    simp only [shiftBy_apply, counterexampleDelta] at h1
-    split_ifs at h1 with hc <;> omega
-  apply Subtype.ext
-  rcases x₁.property with hx₁ | ⟨k₁, hx₁⟩ | ⟨m₁, k₁, hx₁⟩
-  · funext i
-    rw [hx₁]
-    by_contra h2
-    exact (hnz i).mpr (Ne.symm h2) (by simp [hx₁])
-  · have h2k : x₂.val (-k₁) ≠ 0 := (hnz (-k₁)).mp (by simp [hx₁, counterexampleDelta])
-    rcases x₂.property with hx₂ | ⟨k₂, hx₂⟩ | ⟨m₂, k₂, hx₂⟩
-    · simp [hx₂] at h2k
-    · simp only [hx₂, shiftBy_apply, counterexampleDelta] at h2k
-      split_ifs at h2k with hc
-      · rw [hx₁, hx₂, show k₂ = k₁ by omega]
-      · exact (h2k rfl).elim
-    · exact (hdelta_ne_per fun i => by simpa [hx₁, hx₂] using hnz i).elim
-  · have h2k : x₂.val (-k₁) ≠ 0 := (hnz (-k₁)).mp (by simp [hx₁, counterexamplePer])
-    rcases x₂.property with hx₂ | ⟨k₂, hx₂⟩ | ⟨m₂, k₂, hx₂⟩
-    · simp [hx₂] at h2k
-    · exact (hdelta_ne_per fun i => by simpa [hx₁, hx₂] using (hnz i).symm).elim
-    · have hmod₂ := counterexamplePer_mod_of_ne_zero (hx₂ ▸ h2k)
-      have hx₂_eq : x₂.val = shiftBy k₁ (counterexamplePer m₂) := by
-        have := (counterexampleCarrier_eq_of_val x₂.property (i₀ := -k₁)).2 m₂ (by
-          simp only [hx₂, shiftBy_apply, counterexamplePer, hmod₂, ↓reduceIte])
-        simpa using this
-      have hdvd : ∀ {a b : ℕ}, (∀ i, shiftBy k₁ (counterexamplePer a) i ≠ 0 →
-          shiftBy k₁ (counterexamplePer b) i ≠ 0) → (b + 1) ∣ (a + 1) := fun {a b} himp => by
-        have ha : shiftBy k₁ (counterexamplePer a) (-k₁ + ((a : ℤ) + 1)) ≠ 0 := by
-          simp [shiftBy_apply, counterexamplePer,
-            show -k₁ + ((a : ℤ) + 1) + k₁ = (a : ℤ) + 1 by ring]
-        have hmod := counterexamplePer_mod_of_ne_zero (himp _ ha)
-        rw [show -k₁ + ((a : ℤ) + 1) + k₁ = ((a + 1 : ℕ) : ℤ) by omega,
-          show ((b : ℤ) + 1) = ((b + 1 : ℕ) : ℤ) by omega] at hmod
-        exact_mod_cast Int.dvd_of_emod_eq_zero hmod
-      have hd₁ := hdvd fun i hi => hx₂_eq ▸ (hnz i).mp (hx₁.symm ▸ hi)
-      have hd₂ := hdvd fun i hi => hx₁ ▸ (hnz i).mpr (hx₂_eq.symm ▸ hi)
-      have hm : m₁ = m₂ := Nat.succ.inj (Nat.dvd_antisymm hd₂ hd₁)
-      rw [hx₁, hx₂_eq, hm]
-
-private theorem counterexampleHom_not_surjective : ¬ Function.Surjective counterexampleHom := by
-  intro hsurj
-  rcases hsurj ⟨fun i => decide (i = 0 ∨ i = 1), Subshift.mem_fullShift _⟩ with ⟨x, hx⟩
-  have hv : ∀ i : ℤ, x.val i ≠ 0 ↔ i = 0 ∨ i = 1 := fun i => by
-    have hi := congrArg (· = true) (congrFun (congrArg Subtype.val hx) i)
-    simpa [counterexampleHom, ShiftHom.ofOneBlock_apply] using hi
-  have h0 : x.val 0 ≠ 0 := (hv 0).mpr (Or.inl rfl)
-  have h1 : x.val 1 ≠ 0 := (hv 1).mpr (Or.inr rfl)
-  have h2 : x.val 2 = 0 := not_not.mp (mt (hv 2).mp (by decide))
-  rcases x.property with hx' | ⟨k, hx'⟩ | ⟨m, k, hx'⟩
-  · simp [hx'] at h0
-  · simp only [hx', shiftBy_apply, counterexampleDelta] at h0 h1
-    split_ifs at h0 <;> split_ifs at h1 <;> omega
-  · simp only [hx', shiftBy_apply, counterexamplePer] at h0 h1 h2
-    split_ifs at h0 with c0
-    · split_ifs at h1 with c1
-      · have h1mod : (1 : ℤ) % ((m + 1 : ℕ) : ℤ) = 0 := by
-          have : (1 + k : ℤ) = 1 + (0 + k) := by ring
-          rw [this, Int.add_emod, c0, add_zero, Int.emod_emod] at c1
-          simpa [Nat.cast_add, Nat.cast_one] using c1
-        have hm0 : m = 0 := by
-          have hd : ((m + 1 : ℕ) : ℤ) ∣ (1 : ℤ) := Int.dvd_of_emod_eq_zero h1mod
-          have hdn : (m + 1) ∣ 1 := by exact_mod_cast hd
-          have := Nat.le_of_dvd Nat.one_pos hdn
-          omega
-        subst hm0
-        simp at h2
-      · exact (h1 rfl).elim
-    · exact (h0 rfl).elim
 
 private example :
     (∃ f : ShiftHom counterexampleSubshift (Subshift.fullShift Bool),
       Function.Injective f ∧ ¬ Function.Surjective f) ∧
     (¬ ∃ W : Subshift Bool, Nonempty (ShiftEquiv counterexampleSubshift W)) ∧
     ¬ counterexampleSubshift.Embeds (Subshift.fullShift Bool) := by
+  have hf x i : (counterexampleHom x).val i = true ↔ x.val i ≠ 0 := by
+    simp [counterexampleHom, ShiftHom.ofOneBlock_apply]
+  have hinj : Function.Injective counterexampleHom := fun x₁ x₂ h => Subtype.ext <| by
+    have hnz (i : ℤ) : x₁.val i ≠ 0 ↔ x₂.val i ≠ 0 := by rw [← hf, ← hf, h]
+    rcases em (∃ i₀, x₁.val i₀ ≠ 0) with ⟨i₀, hi₀⟩ | h0
+    · obtain ⟨m₁, hm₁⟩ := Nat.exists_eq_succ_of_ne_zero hi₀
+      obtain ⟨m₂, hm₂⟩ := Nat.exists_eq_succ_of_ne_zero ((hnz i₀).mp hi₀)
+      have hx₁ := counterexampleSubshift_eq_of_val x₁.property hm₁
+      have hx₂ := counterexampleSubshift_eq_of_val x₂.property hm₂
+      have hm : (m₁ : ℤ) + 1 = (m₂ : ℤ) + 1 := Int.dvd_antisymm (by omega) (by omega)
+        (by simpa [hx₁, hx₂, counterexamplePer] using (hnz (i₀ + (m₂ + 1))).mpr)
+        (by simpa [hx₁, hx₂, counterexamplePer] using (hnz (i₀ + (m₁ + 1))).mp)
+      exact funext fun j => (hx₁ j).trans ((by omega : m₁ = m₂) ▸ (hx₂ j).symm)
+    · exact funext fun i => by grind
+  have hnsurj : ¬ Function.Surjective counterexampleHom := fun hsurj => by
+    rcases hsurj ⟨fun i => decide (i = 0), Subshift.mem_fullShift _⟩ with ⟨x, hx⟩
+    have hv (i : ℤ) : x.val i ≠ 0 ↔ i = 0 := by simp [← hf, hx]
+    obtain ⟨m, hm⟩ := Nat.exists_eq_succ_of_ne_zero ((hv 0).mpr rfl)
+    have h1 := counterexampleSubshift_eq_of_val x.property hm (m + 1)
+    exact absurd ((hv (m + 1)).mp (by simp [h1, counterexamplePer])) (by omega)
   have hnoEquiv : ¬ ∃ W : Subshift Bool, Nonempty (ShiftEquiv counterexampleSubshift W) := by
     rintro ⟨W, ⟨e⟩⟩
     let _ : TopologicalSpace ℕ := ⊥
@@ -1344,24 +1220,11 @@ private example :
     let _ : TopologicalSpace Bool := ⊥
     have _ : DiscreteTopology Bool := ⟨rfl⟩
     have _ : CompactSpace W := isCompact_iff_compactSpace.mp W.isCompact
-    have hcompX : IsCompact (Set.univ : Set counterexampleSubshift) := by
-      have hrange : Set.range e.invFun = Set.univ :=
-        (Function.RightInverse.surjective e.left_inv).range_eq
-      exact hrange ▸ isCompact_range e.invFun.isSlidingBlockCode.continuous
-    let U : ℕ → Set counterexampleSubshift := fun c =>
-      (fun x : counterexampleSubshift => x.val 0) ⁻¹' {c}
-    have hUopen : ∀ c : ℕ, IsOpen (U c) := fun c =>
-      (isOpen_discrete {c}).preimage ((continuous_apply 0).comp continuous_subtypeVal)
-    rcases hcompX.elim_finite_subcover U hUopen
-      (fun x _ => Set.mem_iUnion.mpr ⟨x.val 0, rfl⟩) with ⟨t, ht⟩
-    let m : ℕ := t.sup id
-    let xm : counterexampleSubshift := ⟨counterexamplePer m, Or.inr (Or.inr ⟨m, 0, by simp⟩)⟩
-    rcases Set.mem_iUnion₂.mp (ht (Set.mem_univ xm)) with ⟨c, hct, hxc⟩
-    have hle : c ≤ m := Finset.le_sup (f := id) hct
-    have hval : c = m + 2 := by simpa [U, xm, counterexamplePer] using hxc.symm
-    omega
-  exact ⟨⟨counterexampleHom, counterexampleHom_injective, counterexampleHom_not_surjective⟩,
-    hnoEquiv, fun ⟨W, _, hne⟩ => hnoEquiv ⟨W, hne⟩⟩
+    have hfin := (isCompact_range ((continuous_apply 0).comp
+      (continuous_subtypeVal.comp e.invFun.isSlidingBlockCode.continuous))).finite_of_discrete
+    exact Set.infinite_range_of_injective Nat.succ_injective <| hfin.subset fun _ ⟨m, hm⟩ =>
+      ⟨e.toFun ⟨_, counterexamplePer_mem m⟩, by simp [← hm, e.left_inv, counterexamplePer]⟩
+  exact ⟨⟨counterexampleHom, hinj, hnsurj⟩, hnoEquiv, fun ⟨W, _, hne⟩ => hnoEquiv ⟨W, hne⟩⟩
 
 end SlidingBlockCode
 
