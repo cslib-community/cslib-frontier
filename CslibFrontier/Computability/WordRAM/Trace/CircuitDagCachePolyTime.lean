@@ -436,15 +436,14 @@ theorem dagBalSize_polyTime {sop : γ → ℕ} {fam : γ → AugFamily} {lo len 
   polytime
 
 /-- The output count of an interval of members of a family is polynomial-time. It needs no
-hypothesis on the family: every member of an `AugFamily` has one output, so `AugFamily.outputSum`
-is the identity. -/
+hypothesis on the family or on the interval's start: every member of an `AugFamily` has one output,
+so `AugFamily.outputSum` is the identity and a single member has one output. -/
 theorem dagBalOutputs_polyTime {oop : γ → ℕ} {fam : γ → AugFamily} {lo len : γ → ℕ}
-    (hoop : ComputableInPolyTime oop encIn encNat) (hlo : ComputableInPolyTime lo encIn encNat)
-    (hlen : ComputableInPolyTime len encIn encNat) :
+    (hoop : ComputableInPolyTime oop encIn encNat) (hlen : ComputableInPolyTime len encIn encNat) :
     ComputableInPolyTime (fun x => dagBalOutputs (oop x) (fam x) (lo x) (len x)) encIn encNat :=
-  ite_decide (decide_eq' hlen (const 1))
-    (binary_sub' (augFamily_outputSum_polyTime (binary_add' hlo (const 1)))
-      (augFamily_outputSum_polyTime hlo)) hoop
+  (ite_decide (decide_eq' hlen (const 1)) (const 1) hoop).of_enc_eq fun x => by
+    simp only [dagBalOutputs, DagCodeFamilySums.memberOutputSum, AugFamily.outputSum,
+      Nat.add_sub_cancel_left]
 
 end Lookups
 

@@ -27,10 +27,11 @@ time, keeping the renamings still to be applied on a stack of `OutCont` frames. 
 that the machine runs in polynomial time on the DAGs `Dag WireExpr SubstExpr AugFamily` of the
 register-trace compiler, encoded by `eAugDag`, with the size cache `eDagCache`.
 
-A step pushes at most two frames. Every wire that enters a state is checked against the cap, and
-every node index and fuel is copied from the state or read from a node of the DAG. So every frame
-has fields bounded by the encodings of the DAG, the cache, the cap and the initial state, and the
-state after `s` steps has encoding length linear in `s`. `iterateWith_spec` then gives a
+A step adds at most one frame to the stack (a return into a balanced frame pops it and pushes
+two). Every wire that enters a state is checked against the cap, and every node index and fuel is
+copied from the state or read from a node of the DAG. So every frame has fields bounded by the
+encodings of the DAG, the cache, the cap and the initial state, and the state after `s` steps has
+encoding length linear in `s`. `iterateWith_spec` then gives a
 polynomial-time run for a unary step budget.
 
 ## Main definitions
@@ -288,8 +289,7 @@ private theorem outRunStep_ret_polyTime :
     ComputableInPolyTime
       (fun q : ((Dag WireExpr SubstExpr AugFamily × DagCache) × ℕ) × (Option ℕ × List OutCont) =>
         outRunStep q.1.1.1 q.1.1.2 q.1.2 (.ret q.2.1 q.2.2))
-      (encProd (encProd (encProd eAugDag eDagCache) encNat)
-        (encProd (encOption encNat) (encList eOutCont))) eOutState := by
+      (encProd encRun (encProd (encOption encNat) (encList eOutCont))) eOutState := by
   have h : ComputableInPolyTime
       (fun q : ((Dag WireExpr SubstExpr AugFamily × DagCache) × ℕ) × (Option ℕ × List OutCont) =>
         q.2.1.elim (.ret none []) fun w => q.2.2.head?.elim (.ret (some w) []) fun k =>
@@ -320,7 +320,7 @@ private theorem outRunStep_polyTime :
     ComputableInPolyTime
       (fun q : ((Dag WireExpr SubstExpr AugFamily × DagCache) × ℕ) × OutState =>
         outRunStep q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encProd (encProd (encProd eAugDag eDagCache) encNat) eOutState) eOutState :=
+      (encProd encRun eOutState) eOutState :=
   (eOutState_elim_polyTime outRunStep_call_polyTime outRunStep_ret_polyTime
     (const (encOut := eOutState) .fail)).of_enc_eq fun ⟨_, st⟩ => congrArg eOutState <| by
       cases st <;> rfl
@@ -332,7 +332,8 @@ end Step
 section Bounds
 
 /-- Size bounds on an output frame: its node indices and fuels are at most `U`, and its wires and
-counts have binary width at most `B`. -/
+counts have binary width at most `B`; for a balanced frame, the end `lo + len` of its member
+interval has binary width at most `B`. -/
 def outContOk (U B : ℕ) : OutCont → Prop
   | .shift n off => n.size ≤ B ∧ off.size ≤ B
   | .rep n sc k q => n.size ≤ B ∧ sc.size ≤ B ∧ k.size ≤ B ∧ q.size ≤ B
@@ -387,9 +388,9 @@ private theorem outRunStep_bal_ok (D : Dag WireExpr SubstExpr AugFamily) (K : Da
     {w f bn bf lo len : ℕ} {ks : List OutCont}
     (hk : outContOk U B (.bal f bn bf lo len)) (hl : ks.length < L)
     (hks : ∀ k ∈ ks, outContOk U B k) :
-    outStateOk (L + 2) U B
+    outStateOk (L + 1) U B
       (outRunStep D K wireCap (.ret (some w) (.bal f bn bf lo len :: ks))) := by
-  have hl' : ks.length ≤ L + 2 := by omega
+  have hl' : ks.length ≤ L + 1 := by omega
   have hcap : wireCap.size ≤ B := by omega
   dsimp only [outRunStep]
   cases hnd : D.nodes[bn]? with
@@ -413,7 +414,7 @@ private theorem outRunStep_bal_ok (D : Dag WireExpr SubstExpr AugFamily) (K : Da
           · trivial
           · exact outRetWire_ok hcap _ hl' hks
           · exact ⟨hf', by omega, (Nat.size_le_size h4.2).trans (by omega),
-              outContOk.cons (Nat.succ_lt_succ (Nat.lt_succ_of_lt hl))
+              outContOk.cons (Nat.succ_lt_succ hl)
                 (List.forall_mem_cons.mpr ⟨⟨by omega,
                   (Nat.size_le_size h4.1).trans (by omega)⟩, hks⟩)
                 ⟨hf', hbn', by omega, by
@@ -428,9 +429,9 @@ private theorem outRunStep_call_ok (D : Dag WireExpr SubstExpr AugFamily) (K : D
     (hU : (encList eAugNode D.nodes).length + 4 ≤ U)
     (hB : (encList eAugNode D.nodes).length + (eDagCache K).length + wireCap.size + 4 ≤ B)
     {fuel i o : ℕ} {ks : List OutCont} (hok : outStateOk L U B (.call fuel i o ks)) :
-    outStateOk (L + 2) U B (outRunStep D K wireCap (.call fuel i o ks)) := by
+    outStateOk (L + 1) U B (outRunStep D K wireCap (.call fuel i o ks)) := by
   obtain ⟨hf, hi, ho, hlen, hks⟩ := hok
-  have hkl : ks.length ≤ L + 2 := by omega
+  have hkl : ks.length ≤ L + 1 := by omega
   have hcap : wireCap.size ≤ B := by omega
   dsimp only [outRunStep]
   split_ifs with hoCap
@@ -474,12 +475,12 @@ private theorem outRunStep_call_ok (D : Dag WireExpr SubstExpr AugFamily) (K : D
               ⟨by omega, hi, by omega, by simpa only [Nat.zero_add] using (by omega : k.size ≤ B)⟩⟩
   · trivial
 
--- One step adds at most two frames and keeps every frame within `outContOk U B`.
+-- One step adds at most one frame and keeps every frame within `outContOk U B`.
 private theorem outRunStep_ok (D : Dag WireExpr SubstExpr AugFamily) (K : DagCache) (wireCap : ℕ)
     {L U B : ℕ} (hU : (encList eAugNode D.nodes).length + 4 ≤ U)
     (hB : (encList eAugNode D.nodes).length + (eDagCache K).length + wireCap.size + 4 ≤ B)
     {st : OutState} (hok : outStateOk L U B st) :
-    outStateOk (L + 2) U B (outRunStep D K wireCap st) := by
+    outStateOk (L + 1) U B (outRunStep D K wireCap st) := by
   have hcap : wireCap.size ≤ B := by omega
   cases st with
   | fail => trivial
@@ -494,7 +495,7 @@ private theorem outRunStep_ok (D : Dag WireExpr SubstExpr AugFamily) (K : DagCac
       | cons k rest =>
         obtain ⟨hk, hrest⟩ := List.forall_mem_cons.mp hks
         rw [List.length_cons] at hlen
-        have hrl : rest.length ≤ L + 2 := by omega
+        have hrl : rest.length ≤ L + 1 := by omega
         cases k with
         | bal => exact outRunStep_bal_ok D K hU hB hk (by omega) hrest
         | compC f c n sc mc =>
@@ -605,9 +606,9 @@ theorem outRun_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily} {K : γ �
   exact (iterateWith_spec
     (step := fun p st => outRunStep p.1.1 p.1.2 p.2 st)
     ((hD.prod hK).prod hcap) hsteps hst0 outRunStep_polyTime
-    (fun x s st => outStateOk (L0 x + 2 * s) (U x) (B x) st)
+    (fun x s st => outStateOk (L0 x + s) (U x) (B x) st)
     (fun x => by
-      simpa only [Nat.mul_zero, Nat.add_zero] using
+      simpa only [Nat.add_zero] using
         outStateOk_of_enc (st0 x) (hU0 x).2 (hB0 x))
     (fun x s st _ hok => by
       have room : (encList eAugNode (D x).nodes).length + (eDagCache (K x)).length +
@@ -616,7 +617,7 @@ theorem outRun_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily} {K : γ �
         omega
       exact outRunStep_ok (D x) (K x) (wireCap x) (hU0 x).1 room hok)
     (size := fun x =>
-      6 * U x + 6 * B x + (L0 x + 2 * steps x) * (20 * U x + 40 * B x + 41) + 12)
+      6 * U x + 6 * B x + (L0 x + steps x) * (20 * U x + 40 * B x + 41) + 12)
     (by growth_poly [eAugDag_nodes_polyTime hD, hcapSize])
     (fun x s st hs hok =>
       (length_eOutState_le hok).trans (by gcongr))).1
