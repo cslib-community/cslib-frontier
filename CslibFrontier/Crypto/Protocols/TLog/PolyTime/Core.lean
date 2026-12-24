@@ -159,42 +159,50 @@ private theorem computableInPolyTime_isPowerOfTwo :
     (fun n : ℕ => n != 0 && (n == 2 ^ (n.size - 1))) encNat encBool)).of_enc_eq
     fun n => by simp only [isPowerOfTwo, Nat.log2_eq_size_sub_one]
 
-private theorem halve_iterate_eq_of_lt_two_pow (P : ℕ → Bool) (hP0 : P 0 = false) :
-    ∀ (k m : ℕ) (x : ℕ × ℕ), x.1 < 2 ^ k → k ≤ m →
+private theorem halve_iterate_eq_of_lt_two_pow (P : ℕ → Bool) :
+    ∀ (k m : ℕ) (x : ℕ × ℕ), x.1 < 2 ^ k → x.2 < 2 ^ k → k ≤ m →
       (fun y : ℕ × ℕ => if P y.1 then (y.1 / 2, y.2 / 2) else y)^[m] x =
         (fun y : ℕ × ℕ => if P y.1 then (y.1 / 2, y.2 / 2) else y)^[k] x
-  | 0, m, ⟨fn, sn⟩, hlt, _ => by
-    have hfn : fn = 0 := by simpa using hlt
-    subst hfn
-    exact Function.iterate_fixed (by simp [hP0]) m
-  | _ + 1, 0, _, _, hle => by omega
-  | k + 1, m + 1, x, hlt, hle => by
+  | 0, m, ⟨fn, sn⟩, hlt1, hlt2, _ => by
+    have hfn : fn = 0 := by simpa using hlt1
+    have hsn : sn = 0 := by simpa using hlt2
+    subst hfn hsn
+    exact Function.iterate_fixed (by simp) m
+  | _ + 1, 0, _, _, _, hle => by omega
+  | k + 1, m + 1, x, hlt1, hlt2, hle => by
     let step : ℕ × ℕ → ℕ × ℕ := fun y => if P y.1 then (y.1 / 2, y.2 / 2) else y
     change step^[m + 1] x = step^[k + 1] x
     rw [Function.iterate_succ_apply, Function.iterate_succ_apply]
     by_cases hPx : P x.1 = true
     · have hstep : step x = (x.1 / 2, x.2 / 2) := ite_eq_left hPx
       rw [hstep]
-      exact halve_iterate_eq_of_lt_two_pow P hP0 k m (x.1 / 2, x.2 / 2)
-        (Nat.div_lt_of_lt_mul (by simpa [Nat.pow_succ'] using hlt)) (by omega)
+      exact halve_iterate_eq_of_lt_two_pow P k m (x.1 / 2, x.2 / 2)
+        (Nat.div_lt_of_lt_mul (by simpa [Nat.pow_succ'] using hlt1))
+        (Nat.div_lt_of_lt_mul (by simpa [Nat.pow_succ'] using hlt2)) (by omega)
     · have hfix : step x = x := ite_eq_right hPx
       rw [hfix, Function.iterate_fixed hfix m, Function.iterate_fixed hfix k]
 
 /-- Iterated simultaneous halving of a binary pair `(fn, sn)` (`encProd encNat encNat`) while
-predicate `P fn` holds (`P 0 = false`) is computable in polynomial time whenever `P` is, since at
-most `fn.size` halving steps occur before reaching `0` or a fixed point. -/
-theorem computableInPolyTime_halveIterate (P : ℕ → Bool) (hP0 : P 0 = false)
+predicate `P fn` holds is computable in polynomial time whenever `P` is, since after at most
+`min fn (fn.size + sn.size)` halving steps the pair reaches `(0, 0)` or a fixed point. -/
+private theorem computableInPolyTime_halveIterate (P : ℕ → Bool)
     (hP : ComputableInPolyTime P encNat encBool) :
     ComputableInPolyTime
       (fun p : ℕ × ℕ =>
         (fun x : ℕ × ℕ => if P x.1 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
       (encProd encNat encNat) (encProd encNat encNat) := by
-  have hcount : ComputableInPolyTime (fun p : ℕ × ℕ => p.1.size)
+  have hM : ComputableInPolyTime (fun p : ℕ × ℕ => p.1.size + p.2.size)
       (encProd encNat encNat) encUnary :=
-    ComputableInPolyTime.binary_size.comp (.fst encNat encNat)
+    ComputableInPolyTime.unary_add'
+      (ComputableInPolyTime.binary_size.comp (.fst encNat encNat))
+      (ComputableInPolyTime.binary_size.comp (.snd encNat encNat))
+  have hcount : ComputableInPolyTime (fun p : ℕ × ℕ => min p.1 (p.1.size + p.2.size))
+      (encProd encNat encNat) encUnary :=
+    (ComputableInPolyTime.binary_min_unary' hM (.fst encNat encNat)).of_enc_eq fun p =>
+      congrArg encUnary (Nat.min_comm _ _)
   have hiter := (ComputableInPolyTime.iterate_spec
     (encIn := encProd encNat encNat) (encState := encProd encNat encNat)
-    (count := fun p => p.1.size) (init := fun p => p)
+    (count := fun p => min p.1 (p.1.size + p.2.size)) (init := fun p => p)
     (step := fun x => if P x.1 then (x.1 / 2, x.2 / 2) else x)
     hcount .id' (by realize_ppt)
     (fun p _ x => x.1 ≤ p.1 ∧ x.2 ≤ p.2) (fun _ => ⟨le_rfl, le_rfl⟩)
@@ -208,9 +216,16 @@ theorem computableInPolyTime_halveIterate (P : ℕ → Bool) (hP0 : P 0 = false)
       have h2 := length_encNat_mono hx.2
       simp only [length_encProd]
       omega)).1
-  exact hiter.of_enc_eq fun p => congrArg (encProd encNat encNat)
-    (halve_iterate_eq_of_lt_two_pow P hP0 p.1.size p.1 p (Nat.lt_size_self p.1)
-      (Nat.size_le_self p.1))
+  refine hiter.of_enc_eq fun p => congrArg (encProd encNat encNat) ?_
+  rcases le_total p.1 (p.1.size + p.2.size) with hle | hle
+  · rw [Nat.min_eq_left hle]
+  · rw [Nat.min_eq_right hle]
+    exact halve_iterate_eq_of_lt_two_pow P (p.1.size + p.2.size) p.1 p
+      ((Nat.lt_size_self p.1).trans_le
+        (Nat.pow_le_pow_right Nat.zero_lt_two (Nat.le_add_right _ _)))
+      ((Nat.lt_size_self p.2).trans_le
+        (Nat.pow_le_pow_right Nat.zero_lt_two (Nat.le_add_left _ _)))
+      hle
 
 /-- Iterated conditional halving never increases either coordinate of `(fn, sn)`. -/
 theorem halve_fst_snd_le (P : ℕ → Bool) (k fn sn : ℕ) :
@@ -232,7 +247,7 @@ theorem computableInPolyTime_shiftRightWhileEven_encNat :
         (fun x : ℕ × ℕ =>
           if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
       (encProd encNat encNat) (encProd encNat encNat) :=
-  (computableInPolyTime_halveIterate (fun n => n != 0 && n % 2 == 0) rfl
+  (computableInPolyTime_halveIterate (fun n => n != 0 && n % 2 == 0)
     (by realize_ppt)).of_enc_eq fun _ => by
       simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq]
 
@@ -781,7 +796,7 @@ private theorem computableInPolyTime_evalConsBranch {Param D : Type}
       (fun p : ℕ × ℕ =>
         (fun x : ℕ × ℕ => if x.1 % 2 = 1 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
       (encProd encNat encNat) (encProd encNat encNat) :=
-    (computableInPolyTime_halveIterate (fun n => n % 2 == 1) rfl (by realize_ppt)).of_enc_eq
+    (computableInPolyTime_halveIterate (fun n => n % 2 == 1) (by realize_ppt)).of_enc_eq
       fun _ => by simp only [beq_iff_eq]
   have hfoldIn : ComputableInPolyTime
       (fun x : EvalConsIn Param D =>
@@ -902,7 +917,7 @@ private example :
       (fun q : BinaryVerifyWitnessIn =>
         evalConsistency (byteHash H q.tag) id q.first q.second true q.digest q.proof)
       encBinaryVerifyWitnessIn (encSilentOption (encProd encUInt8List encUInt8List)) ∧
-    (∀ (k : ℕ) (tag : Bool) (r sib : List UInt8), 1 ≤ k →
+    (∀ (k : ℕ) (tag : Bool) (r sib : List UInt8),
       (encNat (2 ^ k)).length = k + 1 ∧
       foldInclusion (byteHash H tag) id (2 ^ k) (2 ^ k) r [sib] =
         some (nodeHash (byteHash H tag) id sib r)) := by
@@ -919,7 +934,7 @@ private example :
       (by realize_ppt),
     computableInPolyTime_evalConsistency hH hDlen .id' (by realize_ppt) (by realize_ppt)
       (by realize_ppt) (.const true) (by realize_ppt) (by realize_ppt), ?_⟩
-  intro k tag r sib hk
+  intro k tag r sib
   have hsz : (encNat (2 ^ k)).length = k + 1 := by
     rw [encNat_apply, Nat.size_eq_bits_len,
       Nat.size_eq_log_two_add_one (Nat.two_pow_pos k).ne', Nat.log_pow Nat.one_lt_two]
@@ -933,10 +948,10 @@ private example :
       (fun x : ℕ × ℕ =>
         if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[2 ^ k] (2 ^ k, 2 ^ k) =
         (1, 1) := by
-    rw [hstep, halve_iterate_eq_of_lt_two_pow (fun n => n != 0 && n % 2 == 0) rfl (k + 1) (2 ^ k)
-      (2 ^ k, 2 ^ k) (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k))
-      (Nat.succ_le_of_lt Nat.lt_two_pow_self)]
-    clear hk hsz hstep
+    have hlt : 2 ^ k < 2 ^ (k + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k)
+    rw [hstep, halve_iterate_eq_of_lt_two_pow (fun n => n != 0 && n % 2 == 0) (k + 1) (2 ^ k)
+      (2 ^ k, 2 ^ k) hlt hlt (Nat.succ_le_of_lt Nat.lt_two_pow_self)]
+    clear hsz hstep hlt
     induction k with
     | zero => rfl
     | succ j ih =>
@@ -959,7 +974,7 @@ private example :
         (fun x : ℕ × ℕ =>
           if x.1 ≠ 0 ∧ x.1 % 2 = 0 then (x.1 / 2, x.2 / 2) else x)^[p.1] (p.1, p.2))
       (encProd encNat encNat) (encProd encUnary encUnary) ∧
-    (∀ (k : ℕ) (H' : List UInt8 → List UInt8) (r sib₁ sib₂ : List UInt8), 1 ≤ k →
+    (∀ (k : ℕ) (H' : List UInt8 → List UInt8) (r sib₁ sib₂ : List UInt8),
       foldInclusion H' id (2 ^ k) (2 ^ k) r [] = none ∧
       foldInclusion H' id 0 0 r [sib₁] = none ∧
       evalConsistency H' id (2 ^ k) (2 ^ (k + 1)) false r [] = none ∧
@@ -976,7 +991,7 @@ private example :
     simp only [encUnary_apply, List.length_replicate, hsz] at hlen
     have : 2 * 2 ^ N = 2 ^ (N + 1) := by rw [Nat.pow_succ']
     omega
-  refine ⟨hno, fun hsh => hno ?_, fun k H' r sib₁ sib₂ _ => ?_⟩
+  refine ⟨hno, fun hsh => hno ?_, fun k H' r sib₁ sib₂ => ?_⟩
   · exact (hsh.comp ((ComputableInPolyTime.const 1).prod .id')).snd'.of_enc_eq fun _ => rfl
   · have hlt : 2 ^ k < 2 ^ (k + 1) := Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_succ_self k)
     have hne_eq : 2 ^ k ≠ 2 ^ (k + 1) := hlt.ne
