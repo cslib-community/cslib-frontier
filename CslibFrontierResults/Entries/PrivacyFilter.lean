@@ -40,14 +40,6 @@ register_result "dp-adaptive-privacy-filters-odometers" where
     Cslib.Privacy.zeroConcentratedDP_runPrivacyOdometer_of_pure,
     Cslib.Privacy.differentiallyPrivate_runPrivacyFilter_of_pure_quadratic
   ]
-  review := .agentReviewed
-  reviewNote := "Independent non-author separate-context agent 6-point audit by \
-    tholop-source-privacy-filter at commit 890149ec85a007562ef91541a3342c8d5a03e416 (meaning hash \
-    cdd0162ef3a8e9a9; not human review): 6/6 PASS for library-original entry (original := true, \
-    sources := []), verifying opened PrivacyFilter/Basic/Composition/Renyi/ZeroConcentrated \
-    definitions, all 17 registered theorem/corollary signatures (including generalized prefix-sum \
-    adaptiveComposition recovery) and cap-bounded/skip-and-continue scope disclosures, standard-3 \
-    axioms [propext, Classical.choice, Quot.sound], and all 5 inline non-vacuous witnesses."
   scope := "Library-original discrete-PMF formulation of fixed-horizon (k-round) pay-as-you-go \
     adaptive privacy filters and cap-bounded (budget-tracking) odometers over arbitrary (D, Adj) \
     and arbitrary output type R. Each round chooses both a mechanism M tr : D → PMF R and its \
@@ -56,16 +48,16 @@ register_result "dp-adaptive-privacy-filters-odometers" where
     consuming budget, so later smaller queries may still run — a skip-and-continue semantics \
     differing from permanent HALT). Proves the deterministic support budget cap invariant (for \
     0 ≤ cap), exact accounting via transcriptBudget, exact post-processing equivalence between \
-    the cap-bounded odometer and the filter, recovery of adaptiveComposition when all prefix sums \
-    over j ≤ k of round-indexed budgets fit within the cap, and adaptive filter/cap-bounded \
-    odometer composition at the fixed cap for (ε, δ)-DP (0 ≤ εCap), pure (ε, 0)-DP, finite-order \
-    (α, γ)-RDP (1 < α, 0 ≤ γCap), and ρ-zCDP (0 ≤ ρCap), plus approximate (ε, δ)-DP corollaries \
-    via zCDP conversion and quadratic pure-DP budget accounting (for symmetric Adj, giving \
-    √k-style scaling for k adaptive pure-DP rounds). Background in the privacy-filter/odometer \
-    literature (Rogers–Roth–Ullman–Vadhan; Whitehouse–Ramdas–Rogers–Wu) is credited in prose \
-    without claiming an external source endpoint. runPrivacyOdometer is a cap-bounded filter \
-    releasing its cumulative spend, not an uncapped Rogers–Roth–Ullman–Vadhan valid privacy \
-    odometer (no pre-specified global budget, high-probability ex-post bound on realized loss), \
-    which is not formalized; no continuous Measure model, unbounded stopping times, or \
-    martingale-based approximate-DP advanced-composition filter for nonzero per-round δ tr is \
-    formalized."
+    the cap-bounded odometer and the filter, recovery of adaptiveComposition when all nonempty \
+    prefix sums ∑ i < j + 1, cost i (j < k) of round-indexed budgets fit within the cap, and \
+    adaptive filter/cap-bounded odometer composition at the fixed cap for (ε, δ)-DP (0 ≤ εCap), \
+    pure (ε, 0)-DP, finite-order (α, γ)-RDP (1 < α, 0 ≤ γCap), and ρ-zCDP (0 ≤ ρCap), plus \
+    approximate (ε, δ)-DP corollaries via zCDP conversion and quadratic pure-DP budget accounting \
+    (for symmetric Adj, giving √k-style scaling for k adaptive pure-DP rounds). Background in the \
+    privacy-filter/odometer literature (Rogers–Roth–Ullman–Vadhan; Feldman–Zrnic; \
+    Whitehouse–Ramdas–Rogers–Wu) is credited in prose without claiming an external source \
+    endpoint. runPrivacyOdometer is a cap-bounded filter releasing its cumulative spend, not an \
+    uncapped Rogers–Roth–Ullman–Vadhan valid privacy odometer (no pre-specified global budget, \
+    high-probability ex-post bound on realized loss), which is not formalized; no continuous \
+    Measure model, unbounded stopping times, or martingale-based approximate-DP \
+    advanced-composition filter for nonzero per-round δ tr is formalized."

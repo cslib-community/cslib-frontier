@@ -13,6 +13,7 @@ public import CslibFrontier.Privacy.DifferentialPrivacy.Renyi
 public import CslibFrontier.Privacy.DifferentialPrivacy.ZeroConcentrated
 import CslibFrontier.Privacy.DifferentialPrivacy.RandomizedResponse
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Marginal
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Ring
@@ -23,9 +24,9 @@ import Mathlib.Tactic.Ring
 In standard sequential composition (`adaptiveComposition`, [DworkRoth2014]), the privacy parameters
 of round `i` are fixed in advance as a deterministic function of `i`. In pay-as-you-go adaptive
 composition (studied in the privacy-filter and privacy-odometer literature of
-Rogers–Roth–Ullman–Vadhan and Whitehouse–Ramdas–Rogers–Wu), an analyst inspects the past
-transcript `tr` and chooses **both** the next mechanism `M tr : D → PMF R` **and** its declared
-per-round privacy cost `cost tr : B`.
+Rogers–Roth–Ullman–Vadhan, Feldman–Zrnic, and Whitehouse–Ramdas–Rogers–Wu), an analyst inspects
+the past transcript `tr` and chooses **both** the next mechanism `M tr : D → PMF R` **and** its
+declared per-round privacy cost `cost tr : B`.
 
 This module formalizes a discrete-`PMF` fixed-horizon (`k`-round) pay-as-you-go privacy filter and
 its companion **cap-bounded (budget-tracking) odometer** over an arbitrary additive ordered budget
@@ -39,7 +40,7 @@ type `B`:
   `st.spent + cost st.transcript ≤ cap` it runs `y ← M st.transcript x`, records `some y`, and
   charges `cost st.transcript`; otherwise it skips the dataset query, records `none`, and leaves
   `st.spent` unchanged so subsequent smaller queries can still fit within `cap` (a skip-and-continue
-  semantics generalizing the permanent `HALT` rule of Rogers–Roth–Ullman–Vadhan).
+  semantics, in contrast to the permanent `HALT` rule of Rogers–Roth–Ullman–Vadhan).
 * `runPrivacyOdometer` starts from the empty state `⟨[], 0⟩`, and `runPrivacyFilter` projects out
   the transcript.
 
@@ -48,9 +49,9 @@ everywhere in the support (`spent_eq_transcriptBudget_of_mem_support_runPrivacyO
 cap-bounded odometer output is an exact deterministic post-processing of the filter transcript
 (`runPrivacyOdometer_eq_map_runPrivacyFilter`) and, whenever `0 ≤ cap`, satisfies the hard budget
 invariant `out.spent ≤ cap` everywhere in the support
-(`spent_le_of_mem_support_runPrivacyOdometer`). When all prefix sums over `j ≤ k` of round-indexed
-costs fit within `cap`, `runPrivacyFilter` recovers `adaptiveComposition`
-(`runPrivacyFilter_eq_map_adaptiveComposition`).
+(`spent_le_of_mem_support_runPrivacyOdometer`). When every nonempty prefix sum
+`∑ i < j + 1, cost i` (`j < k`) of round-indexed costs fits within `cap`, `runPrivacyFilter`
+recovers `adaptiveComposition` (`runPrivacyFilter_eq_map_adaptiveComposition`).
 
 Privacy is proved at the pre-specified cap by backwards induction on the remaining number of rounds,
 where the remaining budget `cap - spent` after an accepted round is deterministic given the
@@ -102,7 +103,7 @@ advanced-composition filter for nonzero per-round `δ tr` is formalized.
   `Cslib.Privacy.runPrivacyOdometer_eq_map_runPrivacyFilter`: exact odometer accounting and
   post-processing equivalence with `runPrivacyFilter`.
 * `Cslib.Privacy.runPrivacyFilter_eq_map_adaptiveComposition`: recovery of `adaptiveComposition`
-  when all prefix sums of round-indexed budgets fit within `cap`.
+  when all nonempty prefix sums of round-indexed budgets fit within `cap`.
 * `Cslib.Privacy.differentiallyPrivate_runPrivacyOdometer`,
   `Cslib.Privacy.differentiallyPrivate_runPrivacyFilter`,
   `Cslib.Privacy.differentiallyPrivate_pure_runPrivacyOdometer`,
@@ -129,7 +130,6 @@ advanced-composition filter for nonzero per-round `δ tr` is formalized.
 -/
 
 open scoped ENNReal
-open Cslib.Probability.PMF (monad_bind_eq_bind monad_pure_eq_pure)
 
 public section
 
@@ -444,13 +444,13 @@ theorem runPrivacyOdometer_eq_map_runPrivacyFilter [Zero B] [Add B] [LE B]
     dsimp only [Function.comp_apply] at hsp ⊢
     rw [hsp]
 
-/-- Recovery of `adaptiveComposition`: when every prefix sum `∑ i < j, cost i` (`j ≤ k`) of
-round-indexed budgets fits within `cap`, every round is accepted and `runPrivacyFilter` equals
-`(adaptiveComposition M k x).map (List.map some)`. -/
+/-- Recovery of `adaptiveComposition`: when every nonempty prefix sum `∑ i < j + 1, cost i`
+(`j < k`) of round-indexed budgets fits within `cap`, every round is accepted and
+`runPrivacyFilter` equals `(adaptiveComposition M k x).map (List.map some)`. -/
 theorem runPrivacyFilter_eq_map_adaptiveComposition
     [AddCommMonoid B] [LE B]
     (M : List R → D → PMF R) (cost : ℕ → B) {cap : B}
-    (k : ℕ) (hsum : ∀ j ≤ k, ∑ i ∈ Finset.range j, cost i ≤ cap) (x : D) :
+    (k : ℕ) (hsum : ∀ j < k, ∑ i ∈ Finset.range (j + 1), cost i ≤ cap) (x : D) :
     runPrivacyFilter (fun tr => M (tr.filterMap id)) (fun tr => cost tr.length) cap k x =
       (adaptiveComposition M k x).map (List.map some) := by
   suffices hodo :
@@ -464,14 +464,14 @@ theorem runPrivacyFilter_eq_map_adaptiveComposition
     rw [runPrivacyOdometer_zero, adaptiveComposition_zero, PMF.pure_map]
     simp only [List.map_nil, Finset.range_zero, Finset.sum_empty]
   | succ k ih =>
-    have hsum_k : ∀ j ≤ k, ∑ i ∈ Finset.range j, cost i ≤ cap :=
-      fun j hj => hsum j (Nat.le_succ_of_le hj)
+    have hsum_k : ∀ j < k, ∑ i ∈ Finset.range (j + 1), cost i ≤ cap :=
+      fun j hj => hsum j (Nat.lt_succ_of_lt hj)
     rw [runPrivacyOdometer_succ, ih hsum_k, adaptiveComposition_succ, PMF.map_bind, PMF.bind_map]
     refine Probability.PMF.bind_congr_on_support (adaptiveComposition M k x) _ _ fun l hl => ?_
     have hlen : l.length = k := length_of_mem_support_adaptiveComposition M k x hl
     have hfit :
         (∑ i ∈ Finset.range k, cost i) + cost (l.map some).length ≤ cap := by
-      simpa only [List.length_map, hlen, ← Finset.sum_range_succ] using hsum (k + 1) le_rfl
+      simpa only [List.length_map, hlen, ← Finset.sum_range_succ] using hsum k k.lt_succ_self
     dsimp only [Function.comp_apply]
     rw [runPrivacyOdometerFrom_succ_of_le _ _ _ 0 _ x hfit]
     have hfm : (l.map some).filterMap id = l := by
@@ -487,19 +487,11 @@ section Privacy
 
 variable {D : Type u} {R : Type v}
 
-private theorem bind_eq_map_snd_bind_pair {α : Type v} (M : D → PMF R) (K : R → D → PMF α) :
-    (fun x => (M x).bind fun y => K y x) =
-      fun x => (do
-        let y ← M x
-        let out ← K y x
-        return (y, out)).map Prod.snd :=
-  funext fun x => by
-    simp only [monad_bind_eq_bind, monad_pure_eq_pure, PMF.map_bind, PMF.pure_map, PMF.bind_pure]
-
 /-- Shared backwards-induction engine for privacy of `runPrivacyOdometerFrom`: any property `P`
 indexed by the current spent budget that holds on constant mechanisms at `st.spent ≤ cap` and is
-preserved by one accepted adaptive round holds for `runPrivacyOdometerFrom`. -/
-private theorem runPrivacyOdometerFrom_ind {B : Type w} [Add B] [LE B]
+preserved by one accepted adaptive round (in paired `bind` + `map Prod.snd` form) holds for
+`runPrivacyOdometerFrom`. -/
+private theorem runPrivacyOdometerFrom_ind {B : Type} [Add B] [LE B]
     {M : List (Option R) → D → PMF R} {cost : List (Option R) → B} {cap : B} {n : ℕ}
     (P : (D → PMF (PrivacyOdometerState R B)) → B → Prop)
     (hconst : ∀ st : PrivacyOdometerState R B, st.spent ≤ cap →
@@ -509,7 +501,10 @@ private theorem runPrivacyOdometerFrom_ind {B : Type w} [Add B] [LE B]
       st.spent + cost st.transcript ≤ cap →
       st.transcript.length < n →
       (∀ y, P (K y) (st.spent + cost st.transcript)) →
-      P (fun x => (M st.transcript x).bind fun y => K y x) st.spent) :
+      P (fun x => (do
+        let y ← M st.transcript x
+        let out ← K y x
+        return (y, out)).map Prod.snd) st.spent) :
     ∀ (k : ℕ) (st : PrivacyOdometerState R B),
       st.spent ≤ cap → st.transcript.length + k ≤ n →
       P (runPrivacyOdometerFrom M cost cap k st) st.spent := by
@@ -523,10 +518,13 @@ private theorem runPrivacyOdometerFrom_ind {B : Type w} [Add B] [LE B]
     by_cases hfit : st.spent + cost st.transcript ≤ cap
     · have heq :
           runPrivacyOdometerFrom M cost cap (k + 1) st =
-            fun x => (M st.transcript x).bind fun y =>
-              runPrivacyOdometerFrom M cost cap k
-                ⟨some y :: st.transcript, st.spent + cost st.transcript⟩ x :=
-        funext fun x => runPrivacyOdometerFrom_succ_of_le M cost cap k st x hfit
+            fun x => (do
+              let y ← M st.transcript x
+              let out ← runPrivacyOdometerFrom M cost cap k
+                ⟨some y :: st.transcript, st.spent + cost st.transcript⟩ x
+              return (y, out)).map Prod.snd := funext fun x => by
+        rw [runPrivacyOdometerFrom_succ_of_le M cost cap k st x hfit]
+        exact (Probability.PMF.map_snd_bind_pair (M st.transcript x) _).symm
       rw [heq]
       refine hstep st _ hspent hfit (by omega) fun y => ih _ hfit ?_
       simp only [List.length_cons]
@@ -577,7 +575,6 @@ theorem differentiallyPrivate_runPrivacyOdometer
       differentiallyPrivate_const st (sub_nonneg.mpr hspent.1) _)
     (fun st K _ (hfit : st.spent.1 + ε st.transcript ≤ εCap ∧ st.spent.2 + δ st.transcript ≤ δCap)
         hlen hK => by
-      rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
       convert ((hM st.transcript hlen).bind_pair hK).map Prod.snd using 1
       · simp only [Prod.fst_add]
         ring
@@ -621,7 +618,6 @@ theorem differentiallyPrivate_pure_runPrivacyOdometer
     (P := fun F sp => DifferentiallyPrivate Adj F (εCap - sp) 0)
     (fun st hspent => differentiallyPrivate_const st (sub_nonneg.mpr hspent) 0)
     (fun st K _ _ hlen hK => by
-      rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
       convert ((hM st.transcript hlen).bind_pair hK).map Prod.snd using 1
       · ring
       · rw [add_zero])
@@ -655,7 +651,6 @@ theorem renyiDifferentiallyPrivate_runPrivacyOdometer
     (fun st hspent => ⟨hα, sub_nonneg.mpr hspent, fun _ _ _ => by
       simp only [Probability.PMF.renyiDiv_self, zero_le]⟩)
     (fun st K _ hfit hlen hK => by
-      rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
       convert ((hM st.transcript hlen).bind_pair (sub_nonneg.mpr hfit) hK).map Prod.snd using 1
       ring)
     k ⟨[], 0⟩ hγCap (by simp only [List.length_nil, zero_add, le_rfl])
@@ -688,7 +683,6 @@ theorem zeroConcentratedDP_runPrivacyOdometer
     (P := fun F sp => ZeroConcentratedDP Adj F (ρCap - sp))
     (fun st hspent => (ZeroConcentratedDP.const (PMF.pure st)).mono (sub_nonneg.mpr hspent))
     (fun st K _ hfit hlen hK => by
-      rw [bind_eq_map_snd_bind_pair (M st.transcript) K]
       convert ((hM st.transcript hlen).bind_pair (sub_nonneg.mpr hfit) hK).map Prod.snd using 1
       ring)
     k ⟨[], 0⟩ hρCap (by simp only [List.length_nil, zero_add, le_rfl])
@@ -975,7 +969,7 @@ private example :
     · simp only [zero_add, ε]
     · simp only [zero_add, δ]
 
-/-- Adaptive RDP, zCDP, sublinear `(ε, δ)`-DP, and quadratic pure-DP filter witnesses with
+/-- Adaptive RDP, zCDP, zCDP-to-`(ε, δ)`, and quadratic pure-DP filter witnesses with
 non-vacuous `δ = 1 / 10 < 1`, plus `k = 0` and `cap = 0` boundary checks. -/
 private example :
     let M : List (Option Bool) → Bool → PMF Bool := fun tr =>
@@ -1023,7 +1017,7 @@ private example :
   rw [runPrivacyOdometerFrom_zero, PMF.pure_map]
 
 /-- Constant-budget recovery witness: `runPrivacyFilter` matches `adaptiveComposition` mapped by
-`List.map some` when all prefix sums of round costs fit within `cap`. -/
+`List.map some` when all nonempty prefix sums of round costs fit within `cap`. -/
 private example :
     runPrivacyFilter (fun _ : List (Option Bool) => rrHalf)
         (fun _ : List (Option Bool) => (1 / 2 : ℝ)) 1 2 true =
@@ -1031,7 +1025,7 @@ private example :
   refine runPrivacyFilter_eq_map_adaptiveComposition (fun _ : List Bool => rrHalf)
     (fun _ => (1 / 2 : ℝ)) 2 (fun j hj => ?_) true
   simp only [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
-  have hj' : (j : ℝ) ≤ 2 := by exact_mod_cast hj
+  have hj' : ((j + 1 : ℕ) : ℝ) ≤ 2 := by exact_mod_cast hj
   linarith
 
 end Witnesses
