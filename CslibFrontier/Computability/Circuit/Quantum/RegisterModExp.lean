@@ -215,8 +215,9 @@ theorem exists_powModRegFamily :
   rw [hNr, hxr] at this
   simpa only [List.append_assoc, selectedSum_append es hb] using this
 
-/-- The encoding of the parameters and the register prefix of the two-base family. -/
-local notation "E₂" =>
+/-- The encoding of the parameters and the register prefix of the two-base family: the width in
+unary, the two exponent lists, and the register bits. -/
+private abbrev encReg₂ : (ℕ × List ℕ × List ℕ) × List Bool ↪ List Bool :=
   encProd (encProd encUnary (encProd (encList encNat) (encList encNat))) encBits
 
 /-- **Two-base controlled modular exponentiation with the modulus in the register**: for a width
@@ -257,16 +258,16 @@ theorem exists_powModReg₂Family :
       (by polytime) (by polytime) (by polytime [regModulus])
       (by
         have hN : ComputableInPolyTime (fun q : (ℕ × List ℕ × List ℕ) × List Bool =>
-            regModulus q.1.2.1.length q.1.1 q.2) E₂ encNat := by polytime [regModulus]
+            regModulus q.1.2.1.length q.1.1 q.2) encReg₂ encNat := by polytime [regModulus]
         have h1 := computableInPolyTime_powMod hN
           (by polytime : ComputableInPolyTime (fun q : (ℕ × List ℕ × List ℕ) × List Bool =>
-            lsbValue ((q.2.drop (q.1.2.1.length + q.1.1)).take q.1.1)) E₂ encNat)
-          (computableInPolyTime_selectedSum (encγ := E₂) (word := fun q => q.2)
+            lsbValue ((q.2.drop (q.1.2.1.length + q.1.1)).take q.1.1)) encReg₂ encNat)
+          (computableInPolyTime_selectedSum (encγ := encReg₂) (word := fun q => q.2)
             (es := fun q => q.1.2.1) (by polytime) (by polytime))
         have h2 := computableInPolyTime_powMod hN
           (by polytime : ComputableInPolyTime (fun q : (ℕ × List ℕ × List ℕ) × List Bool =>
-            lsbValue ((q.2.drop (q.1.2.1.length + 2 * q.1.1)).take q.1.1)) E₂ encNat)
-          (computableInPolyTime_selectedSum (encγ := E₂)
+            lsbValue ((q.2.drop (q.1.2.1.length + 2 * q.1.1)).take q.1.1)) encReg₂ encNat)
+          (computableInPolyTime_selectedSum (encγ := encReg₂)
             (word := fun q => q.2.take q.1.2.1.length) (es := fun q => q.1.2.2)
             (by polytime) (by polytime))
         polytime)
