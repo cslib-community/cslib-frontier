@@ -212,14 +212,18 @@ register_result "revenue-equivalence-multiparam-convex" where
     continuous differentiability and finite-Ω assumptions via convex-segment reduction to \
     SingleParameter.IsTruthfulOn.payment_eq). For two indirect BayesianMechanisms sharing priors \
     and valuations with InterimOptimal strategies realizing the same social choice function, \
-    integrable interim utilities (HasIntegrableUtility), integrable interim payment slices \
-    (HasIntegrableInterimPayment), convex valuation space Set.range (M₁.valuation i), and \
-    matching interim payment integrals at a reference type t₀ : T i: \
-    interimPayment_eq_of_implementsInBayesNash compares raw interim payment integrals across all \
-    types t : T i for arbitrary prior measures (reducing to the direct measure-theoretic step \
-    interimPayment_sub_eq_of_interimTruthful), while \
-    integral_payment_eq_of_implementsInBayesNash and \
-    integral_sum_payment_eq_of_implementsInBayesNash add independent probability priors \
-    [∀ i, IsProbabilityMeasure (M₁.prior i)] and product-measure integrability of equilibrium \
-    payments against Measure.pi M₁.prior and Measure.pi M₂.prior to conclude equal ex-ante \
-    expected player payments and total expected revenue."
+    integrable interim utilities (HasIntegrableUtility), and integrable interim payment slices \
+    (HasIntegrableInterimPayment): (1) for a fixed player i with a convex valuation space \
+    Set.range (M₁.valuation i) and matching raw interim payment integrals at a reference type \
+    t₀ : T i, interimPayment_eq_of_implementsInBayesNash concludes equal raw interim payment \
+    integrals across all types t : T i for arbitrary prior measures (reducing to the direct \
+    measure-theoretic step interimPayment_sub_eq_of_interimTruthful), and \
+    integral_payment_eq_of_implementsInBayesNash adds independent probability priors \
+    [∀ j, IsProbabilityMeasure (M₁.prior j)] and product-measure integrable ex-ante equilibrium \
+    payments for player i against Measure.pi M₁.prior and Measure.pi M₂.prior to conclude equal \
+    ex-ante expected payments from player i; (2) for total expected revenue, \
+    integral_sum_payment_eq_of_implementsInBayesNash assumes independent probability priors \
+    [∀ i, IsProbabilityMeasure (M₁.prior i)] together with a convex valuation space \
+    Set.range (M₁.valuation i), a reference type t₀ : T i with matching interim expected \
+    payments, and product-measure integrable ex-ante equilibrium payments against \
+    Measure.pi M₁.prior and Measure.pi M₂.prior for every player i."

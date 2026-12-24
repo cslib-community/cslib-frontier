@@ -58,19 +58,26 @@ This module completes the payment-uniqueness and revenue-equivalence results of 
    measures without requiring `IsProbabilityMeasure`), any two direct `BayesianMechanism`s
    satisfying `InterimTruthful` with integrable interim utilities and interim payment slices,
    shared priors, valuations, and outcome rule, and a convex valuation space
-   `Set.range (D₁.valuation i) ⊆ (Ω → ℝ)` have constant interim-payment difference across types
+   `Set.range (D₁.valuation i) ⊆ (Ω → ℝ)` for a fixed player `i` have constant interim-payment
+   difference across types `t : T i`
    (`BayesianMechanism.interimPayment_sub_eq_of_interimTruthful`). For two indirect
-   `BayesianMechanism`s sharing arbitrary prior measures (without requiring
-   `IsProbabilityMeasure`) and valuations, with `InterimOptimal` strategies realizing the same
-   social choice function, integrable interim utilities (`HasIntegrableUtility`), and integrable
-   interim payment slices (`HasIntegrableInterimPayment`), matching raw interim payment integrals
-   at a single type `t₀ : T i` forces identical raw interim payment integrals at every type
-   `t : T i` (`BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`). Adding independent
-   probability priors `[∀ i, IsProbabilityMeasure (M₁.prior i)]` and product-measure integrability
-   of equilibrium payments against `Measure.pi M₁.prior` and `Measure.pi M₂.prior` yields identical
-   ex-ante expected player payments and total expected revenue
-   (`BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`,
-   `BayesianMechanism.integral_sum_payment_eq_of_implementsInBayesNash`). By reducing along convex
+   `BayesianMechanism`s sharing priors and valuations, with `InterimOptimal` strategies realizing
+   the same social choice function, integrable interim utilities (`HasIntegrableUtility`), and
+   integrable interim payment slices (`HasIntegrableInterimPayment`), the fixed-player results
+   require a convex valuation space `Set.range (M₁.valuation i) ⊆ (Ω → ℝ)` and matching interim
+   payment integrals at a reference type `t₀ : T i` for that fixed player `i`: for arbitrary prior
+   measures (without requiring `IsProbabilityMeasure`), this forces identical raw interim payment
+   integrals for player `i` at every type `t : T i`
+   (`BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`), and adding independent
+   probability priors `[∀ j, IsProbabilityMeasure (M₁.prior j)]` together with product-measure
+   integrability of player `i`'s ex-ante equilibrium payments against `Measure.pi M₁.prior` and
+   `Measure.pi M₂.prior` yields equal ex-ante expected payments from player `i`
+   (`BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`). For total expected revenue
+   (`BayesianMechanism.integral_sum_payment_eq_of_implementsInBayesNash`), under independent
+   probability priors `[∀ i, IsProbabilityMeasure (M₁.prior i)]`, **every** player `i` must have
+   a convex valuation space `Set.range (M₁.valuation i) ⊆ (Ω → ℝ)`, a reference type `t₀ : T i`
+   with matching interim expected payments, and product-measure integrable ex-ante equilibrium
+   payments against `Measure.pi M₁.prior` and `Measure.pi M₂.prior`. By reducing along convex
    segments to `SingleParameter.IsTruthfulOn.payment_eq`, this proves Theorem 9.46 (pp. 236–237)
    without Nisan's auxiliary continuous-differentiability assumption (Assumption 2, p. 237) and
    without assuming `Ω` is finite. Applying this to the public project yields the Bayesian
@@ -107,15 +114,21 @@ No running-time or computability claim is made in this module.
 * `BayesianMechanism.interimPayment_sub_eq_of_interimTruthful`: measure-theoretic interim form of
   direct multi-parameter revenue equivalence on convex valuation domains (arbitrary prior measures
   under `InterimTruthful` and integrable interim utilities/payments).
-* `BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`: raw interim payment integral
-  equality for two indirect mechanisms with `InterimOptimal` strategies, integrable interim
-  utilities and payment slices, and a convex valuation space (arbitrary prior measures; genuine
-  interim expectations under `IsProbabilityMeasure`).
-* `BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`,
-  `BayesianMechanism.integral_sum_payment_eq_of_implementsInBayesNash`: **Theorem 9.46 (Multi-
-  parameter Revenue Equivalence Principle)** ([Nisan2007], §9.6.3, pp. 236–237), under independent
-  probability priors `[∀ i, IsProbabilityMeasure (M₁.prior i)]`, integrable interim utilities and
-  payment slices, and product-measure integrable equilibrium payments.
+* `BayesianMechanism.interimPayment_eq_of_implementsInBayesNash`: fixed-player raw interim payment
+  integral equality for two indirect mechanisms with `InterimOptimal` strategies, integrable
+  interim utilities and payment slices, a convex valuation space for player `i`, and a matching
+  reference type `t₀ : T i` (arbitrary prior measures; genuine interim expectations under
+  `IsProbabilityMeasure`).
+* `BayesianMechanism.integral_payment_eq_of_implementsInBayesNash`: **Theorem 9.46 (fixed-player
+  ex-ante payment)** ([Nisan2007], §9.6.3, pp. 236–237), adding independent probability priors
+  `[∀ j, IsProbabilityMeasure (M₁.prior j)]` and product-measure integrable ex-ante equilibrium
+  payments for player `i` (with convex valuation space and matching reference type `t₀ : T i` for
+  player `i`).
+* `BayesianMechanism.integral_sum_payment_eq_of_implementsInBayesNash`: **Theorem 9.46 (Multi-
+  parameter Revenue Equivalence Principle, total expected revenue)** ([Nisan2007], §9.6.3,
+  pp. 236–237), under independent probability priors `[∀ i, IsProbabilityMeasure (M₁.prior i)]`,
+  requiring a convex valuation space, a matching reference type `t₀ : T i`, and product-measure
+  integrable ex-ante equilibrium payments for **every** player `i`.
 * `BayesianMechanism.publicProject_interimPayment_le_vcg`,
   `BayesianMechanism.publicProject_expected_revenue_le_vcg`: Bayesian public project budget deficit
   ([Nisan2007], §9.6.3, p. 237).
