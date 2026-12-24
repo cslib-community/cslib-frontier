@@ -186,4 +186,45 @@ theorem sum_ranges_lenG_le (c : WindowConfig) (argTbl gateTbl : List (ℕ × ℕ
   simp only [cursor, done, hg, hl, show gate (i + c.nVal) ≠ 0 by omega, ↓reduceIte]
   exact slice _ _ step
 
+/-! ### Checked witnesses for the guard of `sum_ranges_lenG_le` -/
+
+/-- Three lanes of one literal, one literal per row, four advice words, and the given `gOff`;
+every other word is zero. Use it with `argTbl = []` and `gateTbl = [(1, 0)]`. -/
+private def guardConfig (gOff : ℕ) : WindowConfig where
+  winConstPtr := 0
+  winConstLen := 0
+  mLit := 3
+  pad := 0
+  twoLow := 1
+  adviceLen := 4
+  litBase := 0
+  nVal := 1
+  headLen := 0
+  inputs := 0
+  gOff := gOff
+  kOff := 0
+  zPad := 0
+  dSub1 := 0
+  twoPowDSub1 := 0
+  gateTblPtr := 0
+  argTblPtr := 0
+  qBase := 0
+  qSpan := 0
+  mBase := 0
+
+/-- At the boundary `twoLow = gOff` admitted by the guard, lane zero lies before the first
+circuit gate, yet its gate slice has two words. -/
+private example : (guardConfig 1).twoLow = (guardConfig 1).gOff ∧
+    ((guardConfig 1).ranges [] [(1, 0)] 0).first = 0 ∧
+    ((guardConfig 1).ranges [] [(1, 0)] 0).first < (guardConfig 1).mLit ∧
+    ((guardConfig 1).ranges [] [(1, 0)] 0).count = 1 ∧
+    ((guardConfig 1).ranges [] [(1, 0)] 0).lenG = 2 := by
+  decide
+
+/-- Without the guard the bound fails: at `gOff = 0 < twoLow` the gate slices of the three lanes
+total twelve words, more than the bound `nVal * adviceLen + 2 * 3 = 10`. -/
+private example : ∑ ℓ : Fin 3, ((guardConfig 0).ranges [] [(1, 0)] ℓ).lenG = 12 ∧
+    (guardConfig 0).nVal * (guardConfig 0).adviceLen + 2 * 3 = 10 := by
+  decide
+
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.WindowConfig
