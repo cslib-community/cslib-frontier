@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.NodeQuery
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.UpdateOps.Frame
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopGeom
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.UpdateOps.Frame
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -44,9 +44,6 @@ canonical `LevelDesc` table when `3 ≤ ℓ`, and `mirrorSub3InnerMeta_canonical
 * `UpdateOps.MirrorSub3RawPost`: postcondition of `mirrorSub3InnerMeta_raw_spec` bundling frontier
   equality, word well-formedness, destination bounds, exact metadata-word copy for `3 ≤ ℓ`, and
   disjoint-slice bitstream preservation.
-* `UpdateOps.MirrorSub3InnerMetaPost`: postcondition of `mirrorSub3InnerMeta_canonical_spec`
-  bundling frontier equality, word well-formedness, the updated `TreeMemRep`, `rootForestPot`
-  preservation, and bitstream preservation at and above `workTmpHdrOffOf`.
 
 ## Main results
 
@@ -56,8 +53,9 @@ canonical `LevelDesc` table when `3 ≤ ℓ`, and `mirrorSub3InnerMeta_canonical
   `Memory.FramedTriple` specification over a canonical layout without `TreeMemRep` or
   `ClmulTabRep`.
 * `UpdateOps.mirrorSub3InnerMeta_canonical_spec`: `MirrorSub3InnerMetaPre` and cost-`54`
-  `Memory.FramedTriple` specification restoring `TreeMemRep` for `st.updateInner ℓ h2 hlt u nd'`
-  and preserving `rootForestPot` and slices at or above `workTmpHdrOffOf`.
+  `Memory.FramedTriple` specification establishing `UpdateOps.PreWorkUpdatePost` for
+  `st.updateInner ℓ h2 hlt u nd'` (restoring `TreeMemRep` and preserving `rootForestPot` and slices
+  at or above `workTmpHdrOffOf`).
 
 ## References
 
@@ -570,29 +568,6 @@ private abbrev innerPayBase {U V n R p_min q_min p_max q_max : ℕ}
 private abbrev innerPayStride (P : TreeSchedule) (m : ℕ) : ℕ :=
   P.tableCap m * (Nat.clog 2 (P.quotUniv m) + Nat.clog 2 P.valBound)
 
-/-- Postcondition of `mirrorSub3InnerMeta_canonical_spec` after mirroring inner node `(ℓ, u)`'s
-metadata from `s₁` against the pre-update memory `mem₀`. -/
-structure MirrorSub3InnerMetaPost {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base padCard : ℕ)
-    (scheme : DynamicMatching.Scheme
-      (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
-      ((canonicalSchedule h).nLow (canonicalSchedule h).depth))
-    (st' : (canonicalSchedule h).TreeState) (mem₀ : ℕ → ℕ) (s₁ t : Memory.State) : Prop where
-  /-- Memory frontier is unchanged from `s₁`. -/
-  frontier_eq : t.frontier = s₁.frontier
-  /-- Post-state remains `w`-bit word well-formed. -/
-  wf : Memory.WellFormed w t
-  /-- Canonical tree memory representation holds for the updated state `st'`. -/
-  rep : TreeMemRep h w base scheme st' padCard t.mem
-  /-- Root-forest potential matches the pre-update memory `mem₀`. -/
-  pot_eq : rootForestPot (canonicalTreeLayout h w base).fe t.mem =
-    rootForestPot (canonicalTreeLayout h w base).fe mem₀
-  /-- Every bitstream slice starting at or above `workTmpHdrOffOf` (including `workPathOffOf`) is
-  unchanged from `s₁.mem`. -/
-  post_work : ∀ off width, workTmpHdrOffOf (canonicalSchedule h) ≤ off →
-    readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w t.mem =
-      readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s₁.mem
-
 /-- Canonical specification for `mirrorSub3InnerMetaGenProg ⟨nodeSubEnvOf tl, ℓ, u.val⟩` after a
 single-node update to inner node `(ℓ, u)` (`2 ≤ ℓ < depth`) confined to its primary metadata and
 payload slices, where `nd'` preserves `seed` and `wait` and `ClmulTabRep` holds on `s₁.mem`:
@@ -644,7 +619,7 @@ theorem mirrorSub3InnerMeta_canonical_spec
     MirrorSub3InnerMetaPre w arg s₁ ∧
     Memory.FramedTriple w s₁ (mirrorSub3InnerMetaGenProg arg) 54
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
-      fun _ t => MirrorSub3InnerMetaPost h w base padCard scheme
+      fun _ t => PreWorkUpdatePost h w base padCard scheme
         (st.updateInner ℓ h2 hlt u nd') mem₀ s₁ t := by
   obtain ⟨_, aw, wm, ms, s2, l2, lw, wf, fp, ps, _⟩ := canonical_region_order h
   obtain ⟨d, sa, _, _⟩ := seedRegion_le_waitRegion (canonicalSchedule h)
@@ -800,7 +775,7 @@ private example :
         let u₃ : Fin (P.numNodes 3) := ⟨0, P.numNodes_pos 3⟩
         MirrorSub3InnerMetaPre w ⟨nodeSubEnvOf tl, 3, 0⟩ s ∧
         Memory.FramedTriple w s (mirrorSub3InnerMetaGenProg ⟨nodeSubEnvOf tl, 3, 0⟩) 54 S
-          fun _ t => MirrorSub3InnerMetaPost h w 0 padCard scheme
+          fun _ t => PreWorkUpdatePost h w 0 padCard scheme
             (st.updateInner 3 (by decide) h3 u₃ (st.inner 3 (by decide) h3 u₃)) s.mem s t) := by
   obtain ⟨L, hreg, hL1, h4⟩ := exists_validRegime_four_le_depth
   have h3 : 3 < (canonicalSchedule hreg).depth := h4
