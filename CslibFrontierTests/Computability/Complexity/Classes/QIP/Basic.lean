@@ -19,10 +19,10 @@ import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
 import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.GaussianInt
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Exponential
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FinCases
@@ -1994,15 +1994,8 @@ private theorem expSwapScale_ps (c s : ℚ) (hcs : |c - s| ≤ 1) :
   have hp := computableInPolySpace_qip3FpPrecision expDim_ps expDim_ps
     (.of_polyTime (.const c)) (.of_polyTime (.const s))
   have hp_bd := polyBounded_qip3FpPrecision hd_sz hd_sz (fun _ => hcs) (.const _)
-  obtain ⟨S, hS, hfS⟩ := hp.exists_inSpace
-  have h2p : ComputableInPolySpace
-      (fun x => 2 ^ qip3FpPrecision (Fin (expDim x)) (Fin (expDim x)) c s) encBits encNat :=
-    .of_inSpace (hS.add hp_bd) (ComputableInSpaceWithOutput.budget_twoPow
-      (hfS.mono_le fun _ => Nat.le_add_right _ _) (.of_le fun _ => Nat.le_add_left _ _))
-  have hcast : ComputableInPolyTime (fun n : ℕ => (n : GaussianInt)) encNat encGaussianInt :=
-    (ComputableInPolyTime.intBin_natCast.prod (.const (encOut := encIntBin) 0)).of_enc_eq fun n =>
-      by simp [encGaussianInt_apply]
-  exact (ComputableInPolySpace.of_polyTime hcast).comp
+  have h2p := ComputableInPolySpace.twoPow hp hp_bd
+  exact (ComputableInPolySpace.of_polyTime ComputableInPolyTime.gaussianInt_natCast).comp
     (h2p.comp (.of_polyTime (ComputableInPolyTime.fst encBits encQIP3EntryQuery)))
 
 private def expSwapOracle (c s : ℚ) (hcs : |c - s| ≤ 1) : QIP3PolySpaceOracle encBits where

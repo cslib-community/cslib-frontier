@@ -13,13 +13,16 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.GaussianInt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.PolyTime.Int.ExactDiv
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -56,13 +59,13 @@ encoded-length bounds, and polynomial-space certificates for every oracle-indepe
   `Cslib.Quantum.FixedPointMMWU.Internal.job_length_le`,
   `Cslib.Quantum.FixedPointMMWU.Internal.mmwu_bin_valid_level`,
   `Cslib.Quantum.FixedPointMMWU.Internal.mmwu_dot_valid_level`: structural invariants of the DAG.
-* `Cslib.Quantum.FixedPointMMWU.Internal.jobMode_ps`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.jobBinQ1_ps`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.jobBinQ2_ps`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.jobBinFinish_ps`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.jobDotLen_ps`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.jobDotQ_ps`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.jobDotDiv_ps`: polynomial-space transition certificates.
+* `Cslib.Quantum.FixedPointMMWU.Internal.jobMode_pt`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.jobBinQ1_pt`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.jobBinQ2_pt`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.jobBinFinish_pt`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.jobDotLen_pt`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.jobDotQ_pt`,
+  `Cslib.Quantum.FixedPointMMWU.Internal.jobDotDiv_pt`: polynomial-time transition certificates.
 -/
 
 public section
@@ -249,9 +252,8 @@ private theorem psParamInput {α : Type} {enc : α ↪ List Bool}
     {dV dM : α → ℕ} {c s : α → ℚ}
     (hdV : ComputableInPolySpace dV enc encNat) (hdM : ComputableInPolySpace dM enc encNat)
     (hc : ComputableInPolySpace c enc encRat) (hs : ComputableInPolySpace s enc encRat) :
-    ComputableInPolySpace (fun a => ParamInput.mk (dV a) (dM a) (c a) (s a)) enc encParamInput := by
-  have h := psMap paramInput_mk_pt (hdV.prod (hdM.prod (hc.prod hs)))
-  exact h.congr fun _ => rfl
+    ComputableInPolySpace (fun a => ParamInput.mk (dV a) (dM a) (c a) (s a)) enc encParamInput :=
+  (ComputableInPolySpace.of_polyTime paramInput_mk_pt).comp (hdV.prod (hdM.prod (hc.prod hs)))
 
 /-- Polynomial-time computability of `qip3FpPrecision` on `Fin dV` and `Fin dM` from binary
 dimensions and rational thresholds. -/
@@ -276,16 +278,16 @@ theorem polyBounded_all_params {α : Type*} {sz dV dM : α → ℕ} {c s : α �
     PolyBounded sz (fun a => qip3FpPrecision (Fin (dV a)) (Fin (dM a)) (c a) (s a)) := by
   have hlBits : PolyBounded sz fun a => Nat.clog 2 (dV a * dM a ^ 2) :=
     (hdV.add (hdM.add hdM)).mono fun a => by
-      refine (Nat.clog_le_of_le_pow (Nat.lt_size_self _).le).trans ?_
+      refine (Cslib.ForMathlib.Nat.clog_two_le_size _).trans ?_
       rw [sq]
       exact (Nat.size_mul_le _ _).trans (Nat.add_le_add_left (Nat.size_mul_le _ _) _)
   have hlVM : PolyBounded sz fun a => Nat.clog 2 (dV a * dM a + 1) :=
-    ((hdV.add hdM).add (.const 1)).mono fun _ =>
-      (clog_two_succ_le_size_succ _).trans (Nat.add_le_add_right (Nat.size_mul_le _ _) 1)
+    (hdV.add hdM).mono fun _ => by
+      simpa only [Nat.clog_two_eq_size_pred, Nat.add_sub_cancel] using Nat.size_mul_le _ _
   have hlV : PolyBounded sz fun a => Nat.clog 2 (dV a + 1) :=
-    (hdV.add (.const 1)).mono fun _ => clog_two_succ_le_size_succ _
+    hdV.mono fun _ => by simp only [Nat.clog_two_eq_size_pred, Nat.add_sub_cancel, le_rfl]
   have hlG : PolyBounded sz fun a => Nat.clog 2 (qip3FpGapInv (c a) (s a)) :=
-    hgap.mono fun _ => Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
+    hgap.mono fun _ => Nat.clog_le_self 2 _
   have hT : PolyBounded sz fun a => qip3FpRounds (Fin (dV a)) (Fin (dM a)) (c a) (s a) := by
     simp only [qip3FpRounds, Fintype.card_fin]; growth_poly
   have hR : PolyBounded sz fun a => qip3FpRadius (Fin (dV a)) (Fin (dM a)) (c a) (s a) := by
@@ -310,7 +312,7 @@ theorem polyBounded_all_params {α : Type*} {sz dV dM : α → ℕ} {c s : α �
         4 * qip3FpRadius (Fin (dV a)) (Fin (dM a)) (c a) (s a) + 1) :=
     (show PolyBounded sz fun a => qip3FpExpOrder (Fin (dV a)) (Fin (dM a)) (c a) (s a) +
         4 * qip3FpRadius (Fin (dV a)) (Fin (dM a)) (c a) (s a) + 1 by growth_poly).mono
-      fun _ => Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
+      fun _ => Nat.clog_le_self 2 _
   have hp : PolyBounded sz fun a => qip3FpPrecision (Fin (dV a)) (Fin (dM a)) (c a) (s a) := by
     refine (show PolyBounded sz fun a =>
       3 * qip3FpSignIters (Fin (dV a)) (c a) (s a) + Nat.clog 2 (dV a * dM a ^ 2) +
@@ -334,9 +336,11 @@ theorem polySpace_mkSolverParams {α : Type} {enc : α ↪ List Bool}
     ComputableInPolySpace (fun a => mkSolverParams (dV a) (dM a) (v0 a) (c a) (s a))
       enc encSolverParams := by
   have hpi := psParamInput hdV hdM hc hs
-  have htwoP := polySpace_twoPow
-    ((psMap param_precision_pt hpi).congr fun a => fpPrecNat_eq (dV a) (dM a) (c a) (s a)) hp_bd
-  have htwoShr := polySpace_twoPow (psMap param_shrinkBits_pt hpi) hs_bd
+  have htwoP := ComputableInPolySpace.twoPow
+    (((ComputableInPolySpace.of_polyTime param_precision_pt).comp hpi).congr fun a =>
+      fpPrecNat_eq (dV a) (dM a) (c a) (s a)) hp_bd
+  have htwoShr := ComputableInPolySpace.twoPow
+    ((ComputableInPolySpace.of_polyTime param_shrinkBits_pt).comp hpi) hs_bd
   have hpack : ComputableInPolyTime
       (fun q : ParamInput × ℕ × ℕ × ℕ =>
         let eps : ℚ := (q.1.c - q.1.s) * (q.1.c - q.1.s) / 2048
@@ -357,7 +361,8 @@ theorem polySpace_mkSolverParams {α : Type} {enc : α ↪ List Bool}
     refine encSolverParams_mk_polyTime (by polytime) (by polytime) (by polytime)
       hT hK hm' (by polytime) (by polytime) (by polytime) (by polytime)
       (by polytime) (by polytime)
-  refine (psMap hpack (hpi.prod (hv0.prod (htwoP.prod htwoShr)))).congr fun a => ?_
+  refine ((ComputableInPolySpace.of_polyTime hpack).comp
+    (hpi.prod (hv0.prod (htwoP.prod htwoShr)))).congr fun a => ?_
   simp only [mkSolverParams, fpRoundsNat_eq, fpExpOrderNat_eq, fpSignItersNat_eq, sq]
 
 end Params
@@ -402,29 +407,20 @@ private def JobTag.toNat : JobTag → ℕ
   | .ns => 15 | .nsSq => 16 | .nsCube => 17 | .signObs => 18 | .initAdj => 19
   | .acceptInt => 20 | .traceNormInt => 21 | .gain => 22 | .roundOk => 23 | .decides => 24
 
-/-- Exhaustive list of all `JobTag` constructors. -/
-def allJobTags : List JobTag :=
-  [.constOne, .step1AccStar, .step1Entry, .step0Pair, .acceptOp,
-   .sum, .logPot, .expTerm, .weight, .weightTrace, .state,
-   .ptXi, .chan1Pre, .chan1, .diff,
-   .ns, .nsSq, .nsCube, .signObs, .initAdj,
-   .acceptInt, .traceNormInt, .gain, .roundOk, .decides]
-
-/-- Every `JobTag` belongs to `allJobTags`. -/
-theorem mem_allJobTags (t : JobTag) : t ∈ allJobTags := by
-  cases t <;> simp [allJobTags]
-
 private theorem JobTag.toNat_injective : Function.Injective JobTag.toNat := by
   intro a b h; cases a <;> cases b <;> simp_all [JobTag.toNat]
+
+/-- `JobTag` has finitely many constructors. -/
+instance : Finite JobTag :=
+  Finite.of_injective (fun t : JobTag => (⟨t.toNat, by cases t <;> decide⟩ : Fin 25)) fun _ _ h =>
+    JobTag.toNat_injective (congrArg Fin.val h)
 
 /-- Binary encoding of `JobTag` via `0 .. 24`. -/
 def encJobTag : JobTag ↪ List Bool :=
   ⟨fun t => encNat t.toNat, fun _ _ h => JobTag.toNat_injective (encNat.injective h)⟩
 
-private theorem length_encJobTag_le (t : JobTag) : (encJobTag t).length ≤ 6 := by
-  change (encNat t.toNat).length ≤ 6
-  rw [length_encNat_eq_size]
-  exact size_le_of_le_two_pow (by cases t <;> decide)
+private theorem length_encJobTag_le (t : JobTag) : (encJobTag t).length ≤ 6 :=
+  length_encNat_le_of_le_two_pow (by cases t <;> decide)
 
 /-- A single node in the fixed-point MMWU evaluation DAG. -/
 structure Job where
@@ -713,6 +709,8 @@ theorem mmwu_dot_valid_level (sp : SolverParams) {j : Job} (hv : jobValid sp j)
     (hm : jobMode j = .dot) {ℓ : ℕ} (hℓ : ℓ < jobDotLen sp j) :
     jobValid sp (jobDotQL sp j ℓ) ∧ jobLevel sp (jobDotQL sp j ℓ) < jobLevel sp j ∧
       jobValid sp (jobDotQR sp j ℓ) ∧ jobLevel sp (jobDotQR sp j ℓ) < jobLevel sp j := by
+  have hpair {u v a b : ℕ} (hu : u < a) (hv : v < b) : u * b + v < a * b := by
+    simpa only [Nat.mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hu hv
   rcases j with ⟨tag, side, t, k, i, jj⟩
   cases tag <;> dsimp only [jobMode, jobValid, jobDotLen, jobDotQL, jobDotQR, jobLevel,
     oneJob] at hv hm hℓ ⊢ <;> try contradiction
@@ -725,10 +723,10 @@ theorem mmwu_dot_valid_level (sp : SolverParams) {j : Job} (hv : jobValid sp j)
   · exact ⟨⟨rfl, rfl, rfl, rfl⟩, by omega, ⟨ht, hℓ.le, hi, hj⟩, by omega⟩
   · exact ⟨⟨rfl, rfl, rfl, rfl⟩, by omega, ⟨ht, rfl, hℓ, hℓ⟩, by omega⟩
   · exact ⟨⟨rfl, rfl, rfl, rfl⟩, by omega,
-      ⟨ht, rfl, mul_add_lt_mul hi hℓ, mul_add_lt_mul hj hℓ⟩, by omega⟩
+      ⟨ht, rfl, hpair hi hℓ, hpair hj hℓ⟩, by omega⟩
   · have h1 : ℓ / sp.dM < sp.dM := Nat.div_lt_of_lt_mul hℓ
     have h2 : ℓ % sp.dM < sp.dM := Nat.mod_lt _ (Nat.zero_lt_of_lt hk)
-    exact ⟨⟨rfl, hk, mul_add_lt_mul hi h1, mul_add_lt_mul hj h2⟩, by omega,
+    exact ⟨⟨rfl, hk, hpair hi h1, hpair hj h2⟩, by omega,
       ⟨ht, rfl, h1, h2⟩, by omega⟩
   · exact ⟨⟨rfl, rfl, rfl, rfl⟩, by omega, ⟨ht, hℓ, hi, hj⟩, by omega⟩
   · exact ⟨⟨ht, hk.le, hi, hℓ⟩, by omega, ⟨ht, hk.le, hℓ, hj⟩, by omega⟩
@@ -738,7 +736,7 @@ theorem mmwu_dot_valid_level (sp : SolverParams) {j : Job} (hv : jobValid sp j)
     have hrem : ℓ % (sp.dV * sp.dV) < sp.dV * sp.dV := Nat.mod_lt _ (Nat.mul_pos hdV hdV)
     have hv1 : ℓ % (sp.dV * sp.dV) / sp.dV < sp.dV := Nat.div_lt_of_lt_mul hrem
     have hv2 : ℓ % (sp.dV * sp.dV) % sp.dV < sp.dV := Nat.mod_lt _ hdV
-    exact ⟨⟨rfl, hmd, mul_add_lt_mul hv2 hj, mul_add_lt_mul hv1 hi⟩, by omega,
+    exact ⟨⟨rfl, hmd, hpair hv2 hj, hpair hv1 hi⟩, by omega,
       ⟨ht, rfl, hv1, hv2⟩, by omega⟩
   · have hdVM : 0 < sp.dV * sp.dM := Nat.pos_of_ne_zero fun h => by simp [h] at hℓ
     have h1 : ℓ / (sp.dV * sp.dM) < sp.dV * sp.dM := Nat.div_lt_of_lt_mul hℓ
@@ -754,285 +752,94 @@ theorem mmwu_dot_valid_level (sp : SolverParams) {j : Job} (hv : jobValid sp j)
     dsimp only [roundStride] at hmul ⊢
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, by omega, ⟨hℓ, rfl, rfl, rfl⟩, by omega⟩
 
-/-! ### Polynomial-Space Certificates for Oracle-Independent Transitions -/
+/-! ### Polynomial-Time Certificates for Oracle-Independent Transitions -/
 
-private structure JobCert {γ : Type} (e : γ ↪ List Bool) (jb : γ → Job) : Prop where
-  tag : ComputableInPolySpace (fun x => (jb x).tag) e encJobTag
-  side : ComputableInPolySpace (fun x => (jb x).side) e encBool
-  t : ComputableInPolySpace (fun x => (jb x).t) e encNat
-  k : ComputableInPolySpace (fun x => (jb x).k) e encNat
-  i : ComputableInPolySpace (fun x => (jb x).i) e encNat
-  j : ComputableInPolySpace (fun x => (jb x).j) e encNat
+attribute [local irreducible] encGaussianInt encNat encIntBin encRat encSolverParams encJob
 
-private theorem JobCert.of_ps {γ : Type} {e : γ ↪ List Bool} {jb : γ → Job}
-    (h : ComputableInPolySpace jb e encJob) : JobCert e jb :=
-  ⟨psMap (encJob_tag_polyTime .id') h, psMap (encJob_side_polyTime .id') h,
-   psMap (encJob_t_polyTime .id') h, psMap (encJob_k_polyTime .id') h,
-   psMap (encJob_i_polyTime .id') h, psMap (encJob_j_polyTime .id') h⟩
-
-private theorem psJobMk {γ : Type} {e : γ ↪ List Bool}
-    (tag : JobTag) {side : γ → Bool} {t k i j : γ → ℕ}
-    (hs : ComputableInPolySpace side e encBool)
-    (ht : ComputableInPolySpace t e encNat) (hk : ComputableInPolySpace k e encNat)
-    (hi : ComputableInPolySpace i e encNat) (hj : ComputableInPolySpace j e encNat) :
-    ComputableInPolySpace (fun x => Job.mk tag (side x) (t x) (k x) (i x) (j x)) e encJob := by
-  have hmk : ComputableInPolyTime
-      (fun q : Bool × ℕ × ℕ × ℕ × ℕ => Job.mk tag q.1 q.2.1 q.2.2.1 q.2.2.2.1 q.2.2.2.2)
-      (encProd encBool (encProd encNat (encProd encNat (encProd encNat encNat)))) encJob := by
-    polytime
-  have h := psMap hmk (hs.prod (ht.prod (hk.prod (hi.prod hj))))
-  exact h.congr fun _ => rfl
-
-private theorem psAccBelow {γ : Type} {e : γ ↪ List Bool} {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im))
-    {sp : γ → SolverParams} {z : γ → GaussianInt}
-    (hsp : ComputableInPolySpace sp e encSolverParams) (hz : ComputableInPolySpace z e encG) :
-    ComputableInPolySpace (fun x => accBelow (sp x) (z x)) e encBool := by
-  have hre := gInt_re_pt hG
-  have hpt : ComputableInPolyTime (fun q : SolverParams × GaussianInt => accBelow q.1 q.2)
-      (encProd encSolverParams encG) encBool := by polytime [accBelow]
-  exact psMap2 hpt hsp hz
-
-private theorem psRoundPass {γ : Type} {e : γ ↪ List Bool} {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im))
-    {sp : γ → SolverParams} {zA zT : γ → GaussianInt}
-    (hsp : ComputableInPolySpace sp e encSolverParams)
-    (hA : ComputableInPolySpace zA e encG) (hT : ComputableInPolySpace zT e encG) :
-    ComputableInPolySpace (fun x => roundPass (sp x) (zA x) (zT x)) e encBool := by
-  have hre := gInt_re_pt hG
-  have hpt : ComputableInPolyTime
-      (fun q : SolverParams × GaussianInt × GaussianInt => roundPass q.1 q.2.1 q.2.2)
-      (encProd encSolverParams (encProd encG encG)) encBool := by polytime [roundPass]
-  have h := psMap hpt (hsp.prod (hA.prod hT))
-  exact h.congr fun _ => rfl
-
-/-- `jobMode` is computable in polynomial space. -/
-theorem jobMode_ps : ComputableInPolySpace jobMode encJob encNodeMode := by
-  have c := JobCert.of_ps (ComputableInPolySpace.id' (encIn := encJob))
-  refine (psCasesAll allJobTags mem_allJobTags .constOne c.tag
-    (f := fun tg j => jobMode { j with tag := tg }) fun tg => ?_).congr fun _ => rfl
-  cases tg <;> dsimp only [jobMode]
-  case sum => exact psIte (psEq c.t (psConst 0)) (psConst NodeMode.leaf) (psConst NodeMode.bin)
-  case expTerm => exact psIte (psEq c.k (psConst 0)) (psConst NodeMode.leaf) (psConst NodeMode.dot)
-  all_goals exact psConst _
-
-/-- `jobBinQ1` is computable in polynomial space. -/
-theorem jobBinQ1_ps :
-    ComputableInPolySpace (fun q : SolverParams × Job => jobBinQ1 q.1 q.2)
-      (encProd encSolverParams encJob) encJob := by
-  have hsp := psFst encSolverParams encJob
-  have c := JobCert.of_ps (psSnd encSolverParams encJob)
-  have hm' := psMap (encSolverParams_signIters_polyTime .id') hsp
-  have h0 := psConst (encA := encProd encSolverParams encJob) (encB := encNat) 0
-  have hf := psConst (encA := encProd encSolverParams encJob) (encB := encBool) false
-  refine (psCasesAll allJobTags mem_allJobTags .constOne c.tag
-    (f := fun tg q => jobBinQ1 q.1 { q.2 with tag := tg }) fun tg => ?_).congr fun _ => rfl
-  cases tg <;> dsimp only [jobBinQ1]
-  case sum => exact psJobMk .sum c.side (psSub c.t (psConst 1)) h0 c.i c.j
-  case logPot => exact psJobMk .sum c.side c.t h0 c.i c.j
-  case state => exact psJobMk .weightTrace c.side c.t h0 h0 h0
-  case diff => exact psJobMk .ptXi hf c.t h0 c.i c.j
-  case ns =>
-    exact psIte (psEq c.k h0) (psJobMk .diff hf c.t h0 c.i c.j)
-      (psJobMk .ns hf c.t (psSub c.k (psConst 1)) c.i c.j)
-  case signObs => exact psJobMk .ns hf c.t hm' c.i c.j
-  case gain => exact psJobMk .acceptInt hf c.t h0 h0 h0
-  case roundOk => exact psJobMk .acceptInt hf c.t h0 h0 h0
-  all_goals exact psConst oneJob
-
-/-- `jobBinQ2` is computable in polynomial space. -/
-theorem jobBinQ2_ps {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolySpace (fun ((sp, j), z) => jobBinQ2 sp j z)
-      (encProd (encProd encSolverParams encJob) encG) encJob := by
-  let e := encProd (encProd encSolverParams encJob) encG
-  have hp := psFst (encProd encSolverParams encJob) encG
-  have hsp := (psFst encSolverParams encJob).comp hp
-  have c := JobCert.of_ps ((psSnd encSolverParams encJob).comp hp)
-  have hz := psSnd (encProd encSolverParams encJob) encG
-  have hdM := psMap (encSolverParams_dM_polyTime .id') hsp
-  have h0 := psConst (encA := e) (encB := encNat) 0
-  have hf := psConst (encA := e) (encB := encBool) false
-  refine (psCasesAll allJobTags mem_allJobTags .constOne c.tag
-    (f := fun tg ((sp, j), z) => jobBinQ2 sp { j with tag := tg } z) fun tg => ?_).congr
+/-- `jobMode` is computable in polynomial time. -/
+theorem jobMode_pt : ComputableInPolyTime jobMode encJob encNodeMode := by
+  refine (ComputableInPolyTime.finite_cases (tag := fun j : Job => j.tag)
+    (branch := fun tg j => jobMode { j with tag := tg }) (by polytime) fun tg => ?_).of_enc_eq
     fun _ => rfl
-  cases tg <;> dsimp only [jobBinQ2]
-  case sum => exact psJobMk .gain c.side (psSub c.t (psConst 1)) h0 c.i c.j
-  case state => exact psJobMk .weight c.side c.t h0 c.i c.j
-  case diff => exact psJobMk .chan1 hf c.t h0 c.i c.j
-  case ns =>
-    exact psIte (psEq c.k h0) (psConst oneJob)
-      (psJobMk .nsCube hf c.t (psSub c.k (psConst 1)) c.i c.j)
-  case gain =>
-    exact (psAccBelow hG hsp hz).ite
-      (c.side.ite (psConst oneJob) (psJobMk .acceptOp hf h0 h0 c.i c.j))
-      (c.side.ite (psJobMk .initAdj hf c.t h0 c.i c.j)
-        (psJobMk .signObs hf c.t h0 (psDiv c.i hdM) (psDiv c.j hdM)))
-  case roundOk => exact psJobMk .traceNormInt hf c.t h0 h0 h0
-  all_goals exact psConst oneJob
+  cases tg <;> polytime [jobMode]
 
-/-- `jobBinFinish` is computable in polynomial space. -/
-theorem jobBinFinish_ps {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolySpace (fun ((sp, j), (z₁, z₂)) => jobBinFinish sp j z₁ z₂)
-      (encProd (encProd encSolverParams encJob) (encProd encG encG)) encG := by
-  have hp := psFst (encProd encSolverParams encJob) (encProd encG encG)
-  have hzs := psSnd (encProd encSolverParams encJob) (encProd encG encG)
-  have hsp := (psFst encSolverParams encJob).comp hp
-  have c := JobCert.of_ps ((psSnd encSolverParams encJob).comp hp)
-  have hz1 := (psFst encG encG).comp hzs
-  have hz2 := (psSnd encG encG).comp hzs
-  have hdM := psMap (encSolverParams_dM_polyTime .id') hsp
-  have h2p := psMap (encSolverParams_twoP_polyTime .id') hsp
-  have h2pZ := psMap ComputableInPolyTime.intBin_natCast h2p
-  have h22pZ := psMap ComputableInPolyTime.intBin_natCast (psMul h2p h2p)
-  have h2sZ := psMap ComputableInPolyTime.intBin_natCast
-    (psMap (encSolverParams_twoShr_polyTime .id') hsp)
-  have heN := psMap (encSolverParams_epsNum_polyTime .id') hsp
-  have heD := psMap ComputableInPolyTime.intBin_natCast
-    (psMap (encSolverParams_epsDen_polyTime .id') hsp)
-  have hz1re := psMap (gInt_re_pt hG) hz1
-  refine (psCasesAll allJobTags mem_allJobTags .constOne c.tag
-    (f := fun tg ((sp, j), (z₁, z₂)) => jobBinFinish sp { j with tag := tg } z₁ z₂)
-    fun tg => ?_).congr fun _ => rfl
-  cases tg <;> dsimp only [jobBinFinish]
-  case sum => exact psMap2 (gInt_add_pt hG) hz1 hz2
-  case logPot => exact psMap2 (gInt_tdiv_pt hG) (psMap2 (gInt_zsmul_pt hG) heN hz1) heD
-  case state =>
-    exact psIte (psMap2 ComputableInPolyTime.intBin_le hz1re (psConst 0)) (psConst 0)
-      (psMap2 (gInt_tdiv_pt hG) (psMap2 (gInt_zsmul_pt hG) h2pZ hz2) hz1re)
-  case diff => exact psMap2 (gInt_sub_pt hG) hz1 hz2
-  case ns =>
-    exact psIte (psEq c.k (psConst 0)) (psMap2 (gInt_tdiv_pt hG) hz1 (psConst 2))
-      (psMap2 (gInt_tdiv_pt hG)
-        (psMap2 (gInt_sub_pt hG)
-          (psMap2 (gInt_zsmul_pt hG)
-            (psMap2 ComputableInPolyTime.intBin_mul (psConst 3) h22pZ) hz1) hz2)
-        (psMap2 ComputableInPolyTime.intBin_mul (psConst 2) h22pZ))
-  case signObs =>
-    exact psMap2 (gInt_tdiv_pt hG)
-      (psMap2 (gInt_zsmul_pt hG)
-        (psMap2 ComputableInPolyTime.intBin_sub h2sZ (psConst 1)) hz1) h2sZ
-  case gain =>
-    exact (psAccBelow hG hsp hz1).ite
-      (c.side.ite (psConst 0) hz2)
-      (c.side.ite hz2 (psIte (psEq (psMod c.i hdM) (psMod c.j hdM))
-        (psMap (gInt_neg_pt hG) hz2) (psConst 0)))
-  case roundOk =>
-    exact (psRoundPass hG hsp hz1 hz2).ite (psConst 1) (psConst 0)
-  all_goals exact psConst 0
+/-- `jobBinQ1` is computable in polynomial time. -/
+theorem jobBinQ1_pt :
+    ComputableInPolyTime (fun q : SolverParams × Job => jobBinQ1 q.1 q.2)
+      (encProd encSolverParams encJob) encJob := by
+  refine (ComputableInPolyTime.finite_cases (tag := fun q : SolverParams × Job => q.2.tag)
+    (branch := fun tg q => jobBinQ1 q.1 { q.2 with tag := tg }) (by polytime)
+    fun tg => ?_).of_enc_eq fun _ => rfl
+  cases tg <;> polytime [jobBinQ1, oneJob]
 
-/-- `jobDotLen` is computable in polynomial space. -/
-theorem jobDotLen_ps :
-    ComputableInPolySpace (fun q : SolverParams × Job => jobDotLen q.1 q.2)
+/-- `jobBinQ2` is computable in polynomial time. -/
+theorem jobBinQ2_pt :
+    ComputableInPolyTime (fun ((sp, j), z) => jobBinQ2 sp j z)
+      (encProd (encProd encSolverParams encJob) encGaussianInt) encJob := by
+  refine (ComputableInPolyTime.finite_cases
+    (tag := fun q : (SolverParams × Job) × GaussianInt => q.1.2.tag)
+    (branch := fun tg q => jobBinQ2 q.1.1 { q.1.2 with tag := tg } q.2) (by polytime)
+    fun tg => ?_).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl
+  cases tg <;> polytime [jobBinQ2, oneJob, accBelow]
+
+/-- `jobBinFinish` is computable in polynomial time. -/
+theorem jobBinFinish_pt :
+    ComputableInPolyTime (fun ((sp, j), (z₁, z₂)) => jobBinFinish sp j z₁ z₂)
+      (encProd (encProd encSolverParams encJob) (encProd encGaussianInt encGaussianInt))
+      encGaussianInt := by
+  refine (ComputableInPolyTime.finite_cases
+    (tag := fun q : (SolverParams × Job) × GaussianInt × GaussianInt => q.1.2.tag)
+    (branch := fun tg q => jobBinFinish q.1.1 { q.1.2 with tag := tg } q.2.1 q.2.2) (by polytime)
+    fun tg => ?_).of_enc_eq fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
+  cases tg <;> polytime [jobBinFinish, gTdiv, accBelow, roundPass]
+
+/-- `jobDotLen` is computable in polynomial time. -/
+theorem jobDotLen_pt :
+    ComputableInPolyTime (fun q : SolverParams × Job => jobDotLen q.1 q.2)
       (encProd encSolverParams encJob) encNat := by
-  have hsp := psFst encSolverParams encJob
-  have c := JobCert.of_ps (psSnd encSolverParams encJob)
-  have hdV := psMap (encSolverParams_dV_polyTime .id') hsp
-  have hdM := psMap (encSolverParams_dM_polyTime .id') hsp
-  have hdVM := psMul hdV hdM
-  have hd := c.side.ite hdM hdVM
-  refine (psCasesAll allJobTags mem_allJobTags .constOne c.tag
-    (f := fun tg q => jobDotLen q.1 { q.2 with tag := tg }) fun tg => ?_).congr fun _ => rfl
-  cases tg <;> dsimp only [jobDotLen, sideDim]
-  case acceptOp => exact hdVM
-  case expTerm => exact psMul (psConst 2) hd
-  case weight => exact psMap (encSolverParams_expOrder_polyTime .id') hsp
-  case weightTrace => exact hd
-  case ptXi => exact hdM
-  case chan1 => exact hdM
-  case chan1Pre => exact psMul hdM hdM
-  case nsSq => exact hdV
-  case nsCube => exact hdV
-  case initAdj => exact psMul hdM (psMul hdV hdV)
-  case acceptInt => exact psMul hdVM hdVM
-  case traceNormInt => exact psMul hdV hdV
-  case decides => exact psMap (encSolverParams_rounds_polyTime .id') hsp
-  all_goals exact psConst 0
+  refine (ComputableInPolyTime.finite_cases (tag := fun q : SolverParams × Job => q.2.tag)
+    (branch := fun tg q => jobDotLen q.1 { q.2 with tag := tg }) (by polytime)
+    fun tg => ?_).of_enc_eq fun _ => rfl
+  cases tg <;> polytime [jobDotLen, sideDim]
 
-/-- `jobDotQL` and `jobDotQR` are computable in polynomial space. -/
-theorem jobDotQ_ps :
-    ComputableInPolySpace (fun ((sp, j), ℓ) => jobDotQL sp j ℓ)
+/-- `jobDotQL` and `jobDotQR` are computable in polynomial time. -/
+theorem jobDotQ_pt :
+    ComputableInPolyTime (fun ((sp, j), ℓ) => jobDotQL sp j ℓ)
       (encProd (encProd encSolverParams encJob) encNat) encJob ∧
-    ComputableInPolySpace (fun ((sp, j), ℓ) => jobDotQR sp j ℓ)
+    ComputableInPolyTime (fun ((sp, j), ℓ) => jobDotQR sp j ℓ)
       (encProd (encProd encSolverParams encJob) encNat) encJob := by
   let e := encProd (encProd encSolverParams encJob) encNat
-  have hp := psFst (encProd encSolverParams encJob) encNat
-  have hsp := (psFst encSolverParams encJob).comp hp
-  have c := JobCert.of_ps ((psSnd encSolverParams encJob).comp hp)
-  have hℓ := psSnd (encProd encSolverParams encJob) encNat
-  have hdV := psMap (encSolverParams_dV_polyTime .id') hsp
-  have hdM := psMap (encSolverParams_dM_polyTime .id') hsp
-  have h0 := psConst (encA := e) (encB := encNat) 0
-  have hf := psConst (encA := e) (encB := encBool) false
-  have hdVM := psMul hdV hdM
-  have hdV2 := psMul hdV hdV
-  have hrem := psMod hℓ hdV2
-  have hd := c.side.ite hdM hdVM
-  have hkp := psSub c.k (psConst 1)
-  refine ⟨(psCasesAll allJobTags mem_allJobTags .constOne c.tag
-      (f := fun tg ((sp, j), ℓ) => jobDotQL sp { j with tag := tg } ℓ) fun tg => ?_).congr
-      fun _ => rfl,
-    (psCasesAll allJobTags mem_allJobTags .constOne c.tag
-      (f := fun tg ((sp, j), ℓ) => jobDotQR sp { j with tag := tg } ℓ) fun tg => ?_).congr
-      fun _ => rfl⟩
-  · cases tg <;> dsimp only [jobDotQL, sideDim]
-    case acceptOp => exact psJobMk .step1AccStar hf h0 h0 hℓ c.i
-    case expTerm =>
-      exact psIte (psLt hℓ hd) (psJobMk .logPot c.side c.t h0 c.i hℓ)
-        (psJobMk .expTerm c.side c.t hkp c.i (psSub hℓ hd))
-    case chan1Pre =>
-      exact psJobMk .step0Pair hf h0 c.k
-        (psAdd (psMul c.i hdM) (psDiv hℓ hdM)) (psAdd (psMul c.j hdM) (psMod hℓ hdM))
-    case nsSq => exact psJobMk .ns hf c.t c.k c.i hℓ
-    case nsCube => exact psJobMk .nsSq hf c.t c.k c.i hℓ
-    case initAdj =>
-      exact psJobMk .step0Pair hf h0 (psDiv hℓ hdV2)
-        (psAdd (psMul (psMod hrem hdV) hdM) c.j) (psAdd (psMul (psDiv hrem hdV) hdM) c.i)
-    case acceptInt => exact psJobMk .acceptOp hf h0 h0 (psDiv hℓ hdVM) (psMod hℓ hdVM)
-    case traceNormInt => exact psJobMk .signObs hf c.t h0 (psDiv hℓ hdV) (psMod hℓ hdV)
-    all_goals exact psConst oneJob
-  · cases tg <;> dsimp only [jobDotQR, sideDim]
-    case acceptOp => exact psJobMk .step1Entry hf h0 h0 hℓ c.j
-    case expTerm =>
-      exact psIte (psLt hℓ hd) (psJobMk .expTerm c.side c.t hkp hℓ c.j)
-        (psJobMk .logPot c.side c.t h0 (psSub hℓ hd) c.j)
-    case weight => exact psJobMk .expTerm c.side c.t hℓ c.i c.j
-    case weightTrace => exact psJobMk .weight c.side c.t h0 hℓ hℓ
-    case ptXi =>
-      exact psJobMk .state hf c.t h0 (psAdd (psMul c.i hdM) hℓ) (psAdd (psMul c.j hdM) hℓ)
-    case chan1Pre => exact psJobMk .state (psConst true) c.t h0 (psDiv hℓ hdM) (psMod hℓ hdM)
-    case chan1 => exact psJobMk .chan1Pre hf c.t hℓ c.i c.j
-    case nsSq => exact psJobMk .ns hf c.t c.k hℓ c.j
-    case nsCube => exact psJobMk .ns hf c.t c.k hℓ c.j
-    case initAdj => exact psJobMk .signObs hf c.t h0 (psDiv hrem hdV) (psMod hrem hdV)
-    case acceptInt => exact psJobMk .state hf c.t h0 (psMod hℓ hdVM) (psDiv hℓ hdVM)
-    case traceNormInt => exact psJobMk .diff hf c.t h0 (psMod hℓ hdV) (psDiv hℓ hdV)
-    case decides => exact psJobMk .roundOk hf hℓ h0 h0 h0
-    all_goals exact psConst oneJob
+  have hmod {g : (SolverParams × Job) × ℕ → ℕ}
+      (hg : ComputableInPolyTime g e encNat) :
+      ComputableInPolyTime (fun q : (SolverParams × Job) × ℕ => q.2 % g q) e encNat :=
+    ComputableInPolyTime.binary_mod' (.snd _ _) hg
+  have _ := hmod (g := fun q => q.1.1.dM) (by polytime)
+  have _ := hmod (g := fun q => q.1.1.dV) (by polytime)
+  have hrem := hmod (g := fun q => q.1.1.dV * q.1.1.dV) (by polytime)
+  have _ := ComputableInPolyTime.binary_div' hrem (right := fun q => q.1.1.dV) (by polytime)
+  have _ := ComputableInPolyTime.binary_mod' hrem (right := fun q => q.1.1.dV) (by polytime)
+  have _ := hmod (g := fun q => q.1.1.dV * q.1.1.dM) (by polytime)
+  refine ⟨(ComputableInPolyTime.finite_cases
+      (tag := fun q : (SolverParams × Job) × ℕ => q.1.2.tag)
+      (branch := fun tg q => jobDotQL q.1.1 { q.1.2 with tag := tg } q.2) (by polytime)
+      fun tg => ?_).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl,
+    (ComputableInPolyTime.finite_cases
+      (tag := fun q : (SolverParams × Job) × ℕ => q.1.2.tag)
+      (branch := fun tg q => jobDotQR q.1.1 { q.1.2 with tag := tg } q.2) (by polytime)
+      fun tg => ?_).of_enc_eq fun ⟨⟨_, _⟩, _⟩ => rfl⟩
+  · cases tg <;> dsimp only [jobDotQL, sideDim, oneJob] <;>
+      first | polytime | (refine encJob_mk_polyTime ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime)
+  · cases tg <;> dsimp only [jobDotQR, sideDim, oneJob] <;>
+      first | polytime | (refine encJob_mk_polyTime ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime)
 
-/-- `jobDotDiv` is computable in polynomial space. -/
-theorem jobDotDiv_ps :
-    ComputableInPolySpace (fun q : SolverParams × Job => jobDotDiv q.1 q.2)
+/-- `jobDotDiv` is computable in polynomial time. -/
+theorem jobDotDiv_pt :
+    ComputableInPolyTime (fun q : SolverParams × Job => jobDotDiv q.1 q.2)
       (encProd encSolverParams encJob) encIntBin := by
-  have hsp := psFst encSolverParams encJob
-  have c := JobCert.of_ps (psSnd encSolverParams encJob)
-  have h2p := psMap (encSolverParams_twoP_polyTime .id') hsp
-  have h2pZ := psMap ComputableInPolyTime.intBin_natCast h2p
-  have h22pZ := psMap ComputableInPolyTime.intBin_natCast (psMul h2p h2p)
-  have hkZ := psMap ComputableInPolyTime.intBin_natCast c.k
-  refine (psCasesAll allJobTags mem_allJobTags .constOne c.tag
-    (f := fun tg q => jobDotDiv q.1 { q.2 with tag := tg }) fun tg => ?_).congr fun _ => rfl
-  cases tg <;> dsimp only [jobDotDiv]
-  case acceptOp => exact h2pZ
-  case acceptInt => exact h2pZ
-  case traceNormInt => exact h2pZ
-  case expTerm =>
-    exact psMap2 ComputableInPolyTime.intBin_mul
-      (psMap2 ComputableInPolyTime.intBin_mul (psConst 2) hkZ) h2pZ
-  case chan1Pre => exact h22pZ
-  case initAdj => exact h22pZ
-  all_goals exact psConst 1
+  refine (ComputableInPolyTime.finite_cases (tag := fun q : SolverParams × Job => q.2.tag)
+    (branch := fun tg q => jobDotDiv q.1 { q.2 with tag := tg }) (by polytime)
+    fun tg => ?_).of_enc_eq fun _ => rfl
+  cases tg <;> polytime [jobDotDiv]
 
 end MMWUSyntax
 

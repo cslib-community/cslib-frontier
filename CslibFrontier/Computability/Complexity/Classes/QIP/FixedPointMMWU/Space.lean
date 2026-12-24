@@ -11,16 +11,20 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU
 public import CslibFrontier.Computability.Complexity.Classes.Space
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.GaussianInt
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Rat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 
 import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Internal.SpaceDag
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.GaussianInt
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Exponential
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
@@ -57,8 +61,6 @@ outside the scope of this module.
 
 ## Main definitions
 
-* `Cslib.Quantum.encGaussianInt`: binary sign-magnitude encoding of `GaussianInt` as the framed
-  pair `(z.re, z.im)` of `encIntBin` words.
 * `Cslib.Quantum.QIP3EntryQuery`, `Cslib.Quantum.encQIP3EntryQuery`: binary-encoded matrix-entry
   coordinates `(rowV, rowM, colV, colM)` on `Fin dimV × Fin dimM`.
 * `Cslib.Quantum.QIP3PolySpaceOracle`, `Cslib.Quantum.QIP3PolySpaceOracle.toInput`:
@@ -67,7 +69,6 @@ outside the scope of this module.
 
 ## Main results
 
-* `Cslib.Quantum.encGaussianInt_apply`: unfolding of `encGaussianInt`.
 * `Cslib.Quantum.computableInPolySpace_qip3FpPrecision`,
   `Cslib.Quantum.polyBounded_qip3FpPrecision`: polynomial-space computability and polynomial value
   bound for `qip3FpPrecision` on `Fin dimV` and `Fin dimM`.
@@ -98,19 +99,7 @@ open Cslib.Quantum.FixedPointMMWU.Internal
 open Cslib.ForMathlib.Matrix (l2_opNorm_le_one_of_mem_unitaryGroup)
 open scoped Matrix.Norms.L2Operator Kronecker
 
-/-! ### Public Encodings, Entry-Oracle Contract, and Precision Certificates -/
-
-/-- Binary sign-magnitude encoding of a Gaussian integer `z : GaussianInt` as the framed pair
-`(z.re, z.im)` using `encIntBin` for each component. -/
-@[expose] def encGaussianInt : GaussianInt ↪ List Bool where
-  toFun z := encProd encIntBin encIntBin (z.re, z.im)
-  inj' _ _ h :=
-    Zsqrtd.ext (congrArg Prod.fst ((encProd encIntBin encIntBin).injective h))
-      (congrArg Prod.snd ((encProd encIntBin encIntBin).injective h))
-
-/-- Unfolding of `encGaussianInt` as a framed pair of binary integers. -/
-@[simp] theorem encGaussianInt_apply (z : GaussianInt) :
-    encGaussianInt z = encProd encIntBin encIntBin (z.re, z.im) := rfl
+/-! ### Entry-Oracle Contract and Precision Certificates -/
 
 /-- Coordinates of a single entry of a verifier-step matrix on `Fin dimV × Fin dimM`. -/
 structure QIP3EntryQuery where
@@ -181,7 +170,8 @@ theorem computableInPolySpace_qip3FpPrecision {α : Type} {enc : α ↪ List Boo
     (hc : ComputableInPolySpace c enc encRat) (hs : ComputableInPolySpace s enc encRat) :
     ComputableInPolySpace (fun a => qip3FpPrecision (Fin (dV a)) (Fin (dM a)) (c a) (s a))
       enc encNat := by
-  have h := psMap polyTime_qip3FpPrecision (hdV.prod (hdM.prod (hc.prod hs)))
+  have h := (ComputableInPolySpace.of_polyTime polyTime_qip3FpPrecision).comp
+    (hdV.prod (hdM.prod (hc.prod hs)))
   exact h.congr fun _ => rfl
 
 /-- The fixed-point precision `qip3FpPrecision (Fin (dV a)) (Fin (dM a)) (c a) (s a)` is
@@ -200,9 +190,6 @@ theorem polyBounded_qip3FpPrecision {α : Type*} {sz dV dM : α → ℕ} {c s : 
 /-! ### Oracle-Backed MMWU DAG, Specification, and Entry-Level Identities -/
 
 section MMWUSoundness
-
-private theorem gTdiv_one (z : GaussianInt) : gTdiv z 1 = z := by
-  apply Zsqrtd.ext <;> simp [gTdiv]
 
 private theorem sum_fin_prod_eq_range {M : Type*} [AddCommMonoid M] (a b : ℕ)
     (f : ℕ → ℕ → M) :
@@ -342,18 +329,40 @@ private theorem getVM_of_lt {dV dM : ℕ}
     getVM A i j = A (finProdFinEquiv.symm ⟨i, hi⟩) (finProdFinEquiv.symm ⟨j, hj⟩) := by
   simp [getVM, hi, hj]
 
-private theorem finProd_symm_mk {dV dM v m : ℕ} (hv : v < dV) (hm : m < dM) :
-    finProdFinEquiv.symm ⟨v * dM + m, mul_add_lt_mul hv hm⟩ = (⟨v, hv⟩, ⟨m, hm⟩) := by
-  apply finProdFinEquiv.injective
-  rw [Equiv.apply_symm_apply]
-  ext
-  simp only [finProdFinEquiv, Equiv.coe_fn_mk]
-  ring
+private theorem getVM_pair {dV dM : ℕ}
+    (A : Matrix (Fin dV × Fin dM) (Fin dV × Fin dM) GaussianInt)
+    {v₁ m₁ v₂ m₂ : ℕ} (hv₁ : v₁ < dV) (hm₁ : m₁ < dM) (hv₂ : v₂ < dV) (hm₂ : m₂ < dM) :
+    getVM A (v₁ * dM + m₁) (v₂ * dM + m₂) =
+      A (⟨v₁, hv₁⟩, ⟨m₁, hm₁⟩) (⟨v₂, hv₂⟩, ⟨m₂, hm₂⟩) := by
+  have hlt {v m : ℕ} (hv : v < dV) (hm : m < dM) : v * dM + m < dV * dM := by
+    simpa only [mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hv hm
+  have hmk {v m : ℕ} (hv : v < dV) (hm : m < dM) :
+      finProdFinEquiv.symm ⟨v * dM + m, hlt hv hm⟩ = (⟨v, hv⟩, ⟨m, hm⟩) := by
+    apply finProdFinEquiv.injective
+    rw [Equiv.apply_symm_apply]
+    ext
+    simp only [finProdFinEquiv, Equiv.coe_fn_mk]
+    ring
+  rw [getVM_of_lt _ (hlt hv₁ hm₁) (hlt hv₂ hm₂), hmk hv₁ hm₁, hmk hv₂ hm₂]
 
-private theorem finProd_symm_vals {dV dM i : ℕ} (hi : i < dV * dM) :
-    (finProdFinEquiv.symm ⟨i, hi⟩).1.val = i / dM ∧
-      (finProdFinEquiv.symm ⟨i, hi⟩).2.val = i % dM :=
-  ⟨rfl, rfl⟩
+private theorem div_mod_mul_add {v m d : ℕ} (hm : m < d) :
+    (v * d + m) / d = v ∧ (v * d + m) % d = m := by
+  rw [mul_comm v d, Nat.mul_add_div (Nat.zero_lt_of_lt hm), Nat.div_eq_of_lt hm, add_zero,
+    Nat.mul_add_mod, Nat.mod_eq_of_lt hm]
+  exact ⟨rfl, rfl⟩
+
+private def step0Pair {α : Type} {enc : α ↪ List Bool} (O : QIP3PolySpaceOracle enc)
+    (a : α) (m x y : ℕ) : GaussianInt :=
+  O.step0 a ⟨x / O.dimM a, m, O.v0 a, x % O.dimM a⟩ *
+    star (O.step0 a ⟨y / O.dimM a, m, O.v0 a, y % O.dimM a⟩)
+
+private theorem getFin_partialTraceRight {dV dM : ℕ}
+    (A : Matrix (Fin dV × Fin dM) (Fin dV × Fin dM) GaussianInt) {i j : ℕ}
+    (hi : i < dV) (hj : j < dV) :
+    getFin (partialTraceRight A) i j =
+      ∑ m ∈ range dM, getVM A (i * dM + m) (j * dM + m) := by
+  rw [getFin_of_lt _ hi hj, partialTraceRight_apply, ← Fin.sum_univ_eq_sum_range]
+  exact sum_congr rfl fun m _ => (getVM_pair A hi m.isLt hj m.isLt).symm
 
 private theorem getVM_mul {dV dM : ℕ}
     (A B : Matrix (Fin dV × Fin dM) (Fin dV × Fin dM) GaussianInt) {i j : ℕ}
@@ -370,92 +379,116 @@ private theorem getFin_mul {n : ℕ} (A B : Matrix (Fin n) (Fin n) GaussianInt) 
     ← Fin.sum_univ_eq_sum_range (fun ℓ => getFin A i ℓ * getFin B ℓ j)]
   exact sum_congr rfl fun ℓ _ => by rw [getFin_of_lt A hi ℓ.isLt, getFin_of_lt B ℓ.isLt hj]
 
-private theorem fpExpTruncStep_idx {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (p : ℕ) (H : Matrix ι ι GaussianInt) (k : ℕ) :
-    ((fpExpTruncStep p H)^[k] (fpExpTruncInit p)).idx = k := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply']; simp [fpExpTruncStep, ih]
-
-private theorem fpExpTruncStep_acc {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (p : ℕ) (H : Matrix ι ι GaussianInt) (k : ℕ) :
-    ((fpExpTruncStep p H)^[k] (fpExpTruncInit p)).acc =
-      ∑ r ∈ range k, ((fpExpTruncStep p H)^[r] (fpExpTruncInit p)).term := by
-  induction k with
-  | zero => simp [fpExpTruncInit]
-  | succ k ih => rw [Function.iterate_succ_apply', sum_range_succ, ← ih]; rfl
-
-private theorem fpExpTruncStep_term_succ {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (p : ℕ) (H : Matrix ι ι GaussianInt) (k : ℕ) :
-    ((fpExpTruncStep p H)^[k + 1] (fpExpTruncInit p)).term =
-      fpMatDiv (2 * ((k + 1 : ℕ) : ℤ) * ((2 : ℕ) ^ p : ℤ))
-        (H * ((fpExpTruncStep p H)^[k] (fpExpTruncInit p)).term +
-          ((fpExpTruncStep p H)^[k] (fpExpTruncInit p)).term * H) := by
-  rw [Function.iterate_succ_apply']
-  simp [fpExpTruncStep, fpExpTruncStep_idx]
-
-private theorem acceptOp_entry_eq {dV dM : ℕ} (inp : QIP3FixedPointInput (Fin dV) (Fin dM))
-    (p : ℕ) (x y : Fin dV × Fin dM) :
-    qip3FpAcceptOp inp p x y =
-      gTdiv (∑ k : Fin dV × Fin dM,
-        (if k.1 ∈ inp.acc then star (inp.step1 k x) else 0) * inp.step1 k y)
-        ((2 : ℕ) ^ p : ℤ) := by
+private theorem getVM_acceptOp_eq {α : Type} {enc : α ↪ List Bool}
+    (O : QIP3PolySpaceOracle enc) (a : α) (p : ℕ) {i j : ℕ}
+    (hi : i < O.dimV a * O.dimM a) (hj : j < O.dimV a * O.dimM a) :
+    let dM := O.dimM a
+    getVM (qip3FpAcceptOp (O.toInput a) p) i j =
+      gTdiv (∑ ℓ ∈ range (O.dimV a * dM),
+        (if O.acc a (ℓ / dM) = true then
+          star (O.step1 a ⟨ℓ / dM, ℓ % dM, i / dM, i % dM⟩)
+        else 0) * O.step1 a ⟨ℓ / dM, ℓ % dM, j / dM, j % dM⟩) ((2 : ℕ) ^ p : ℤ) := by
+  rw [getVM_of_lt _ hi hj]
   dsimp only [qip3FpAcceptOp]
   simp only [fpMatDiv, Matrix.map_apply, Matrix.mul_apply, conjTranspose_apply,
     kroneckerMap_apply, diagonal_apply, Matrix.one_apply]
   congr 1
-  refine sum_congr rfl fun ⟨v, m⟩ _ => ?_
-  rw [sum_eq_single (v, m)]
-  · by_cases hv : v ∈ inp.acc <;> simp [hv]
+  rw [← finProdFinEquiv.symm.sum_comp, ← Fin.sum_univ_eq_sum_range]
+  refine sum_congr rfl fun ℓ _ => ?_
+  rw [sum_eq_single (finProdFinEquiv.symm ℓ)]
+  · have h1 : (finProdFinEquiv.symm ℓ).1.val = ℓ.val / O.dimM a := rfl
+    simp only [QIP3PolySpaceOracle.toInput, ↓reduceIte, mul_one, mem_filter, mem_univ, true_and,
+      h1]
+    cases hacc : O.acc a (ℓ.val / O.dimM a)
+    · simp only [Bool.false_eq_true, ↓reduceIte, mul_zero, zero_mul]
+    · simp only [↓reduceIte, mul_one]; rfl
   · intro ⟨v', m'⟩ _ hne
-    by_cases hv : v' = v <;> by_cases hm : m' = m <;> simp_all
-  · intro h; exact absurd (mem_univ _) h
+    rcases hv : finProdFinEquiv.symm ℓ with ⟨v, m⟩
+    by_cases hv' : v' = v <;> by_cases hm' : m' = m <;> simp_all
+  · intro h
+    exact absurd (mem_univ _) h
 
-private theorem chan1Pre_entry_eq {dV dM : ℕ} (inp : QIP3FixedPointInput (Fin dV) (Fin dM))
-    (p : ℕ) (σ : Matrix (Fin dM) (Fin dM) GaussianInt) (v₁ v₂ : Fin dV) (m : Fin dM) :
-    chan1PreMat inp p σ (v₁, m) (v₂, m) =
-      gTdiv (∑ q : Fin dM × Fin dM,
-        (inp.step0 (v₁, m) (inp.v0, q.1) * star (inp.step0 (v₂, m) (inp.v0, q.2))) * σ q.1 q.2)
+private theorem getVM_chan1Pre_eq {α : Type} {enc : α ↪ List Bool}
+    (O : QIP3PolySpaceOracle enc) (a : α) (p : ℕ)
+    (σ : Matrix (Fin (O.dimM a)) (Fin (O.dimM a)) GaussianInt)
+    {v₁ v₂ m : ℕ} (hv₁ : v₁ < O.dimV a) (hv₂ : v₂ < O.dimV a) (hm : m < O.dimM a) :
+    let dM := O.dimM a
+    getVM (chan1PreMat (O.toInput a) p σ) (v₁ * dM + m) (v₂ * dM + m) =
+      gTdiv (∑ ℓ ∈ range (dM * dM),
+        step0Pair O a m (v₁ * dM + ℓ / dM) (v₂ * dM + ℓ % dM) * getFin σ (ℓ / dM) (ℓ % dM))
         ((2 : ℕ) ^ (2 * p) : ℤ) := by
+  intro dM
+  rw [getVM_pair _ hv₁ hm hv₂ hm,
+    ← sum_fin_prod_eq_range dM dM (fun m₁ m₂ =>
+      step0Pair O a m (v₁ * dM + m₁) (v₂ * dM + m₂) * getFin σ m₁ m₂)]
   simp only [chan1PreMat, fpMatDiv, Matrix.map_apply, Matrix.mul_apply, conjTranspose_apply,
     kroneckerMap_apply, diagonal_apply]
   congr 1
-  rw [Fintype.sum_prod_type, Fintype.sum_prod_type, sum_eq_single inp.v0]
+  rw [Fintype.sum_prod_type, Fintype.sum_prod_type, sum_eq_single (O.toInput a).v0]
   · rw [sum_comm]
     refine sum_congr rfl fun m₂ _ => ?_
-    rw [Fintype.sum_prod_type, sum_eq_single inp.v0]
+    rw [Fintype.sum_prod_type, sum_eq_single (O.toInput a).v0]
     · simp only [↓reduceIte, one_mul, sum_mul]
-      exact sum_congr rfl fun m₁ _ => by ring
-    · intro v' _ hv; simp [hv]
-    · intro h; exact absurd (mem_univ _) h
+      refine sum_congr rfl fun m₁ _ => ?_
+      rw [getFin_of_lt _ m₁.isLt m₂.isLt, step0Pair, (div_mod_mul_add m₁.isLt).1,
+        (div_mod_mul_add m₁.isLt).2, (div_mod_mul_add m₂.isLt).1, (div_mod_mul_add m₂.isLt).2]
+      dsimp only [QIP3PolySpaceOracle.toInput]
+      ring
+    · intro v' _ hv
+      simp [hv]
+    · intro h
+      exact absurd (mem_univ _) h
   · intro v' _ hv
-    refine sum_eq_zero fun m₂ _ => ?_
-    have hz : ∀ x : Fin dV × Fin dM,
-        (if x.1 = v' then if x.1 = inp.v0 then (1 : GaussianInt) else 0 else 0) = 0 := by
-      intro x; split_ifs with h1 h2 <;> simp_all
+    refine sum_eq_zero fun _ _ => ?_
+    have hz : ∀ x : Fin (O.dimV a) × Fin dM,
+        (if x.1 = v' then if x.1 = (O.toInput a).v0 then (1 : GaussianInt) else 0 else 0) = 0 := by
+      intro x
+      split_ifs with h1 h2 <;> simp_all
     simp [hz]
-  · intro h; exact absurd (mem_univ _) h
+  · intro h
+    exact absurd (mem_univ _) h
 
-private theorem initAdj_entry_eq {dV dM : ℕ} (inp : QIP3FixedPointInput (Fin dV) (Fin dM))
-    (p : ℕ) (Y : Matrix (Fin dV) (Fin dV) GaussianInt) (m₁ m₂ : Fin dM) :
-    qip3FpInitChannelAdjoint inp p Y m₁ m₂ =
-      gTdiv (∑ m : Fin dM, ∑ q : Fin dV × Fin dV,
-        (inp.step0 (q.2, m) (inp.v0, m₂) * star (inp.step0 (q.1, m) (inp.v0, m₁))) * Y q.1 q.2)
+private theorem getFin_initAdj_eq {α : Type} {enc : α ↪ List Bool}
+    (O : QIP3PolySpaceOracle enc) (a : α) (p : ℕ)
+    (Y : Matrix (Fin (O.dimV a)) (Fin (O.dimV a)) GaussianInt)
+    {m₁ m₂ : ℕ} (hm₁ : m₁ < O.dimM a) (hm₂ : m₂ < O.dimM a) :
+    let dV := O.dimV a
+    let dM := O.dimM a
+    getFin (qip3FpInitChannelAdjoint (O.toInput a) p Y) m₁ m₂ =
+      gTdiv (∑ ℓ ∈ range (dM * (dV * dV)),
+        let rem := ℓ % (dV * dV)
+        step0Pair O a (ℓ / (dV * dV)) (rem % dV * dM + m₂) (rem / dV * dM + m₁) *
+          getFin Y (rem / dV) (rem % dV))
         ((2 : ℕ) ^ (2 * p) : ℤ) := by
+  intro dV dM
+  rw [getFin_of_lt _ hm₁ hm₂, ← sum_fin_prod_eq_range dM (dV * dV) (fun m rem =>
+      step0Pair O a m (rem % dV * dM + m₂) (rem / dV * dM + m₁) *
+        getFin Y (rem / dV) (rem % dV)),
+    Fintype.sum_prod_type]
   dsimp only [qip3FpInitChannelAdjoint]
-  simp only [fpMatDiv, Matrix.map_apply, submatrix_apply,
-    Matrix.mul_apply, conjTranspose_apply, kroneckerMap_apply, Matrix.one_apply]
+  simp only [fpMatDiv, Matrix.map_apply, submatrix_apply, Matrix.mul_apply, conjTranspose_apply,
+    kroneckerMap_apply, Matrix.one_apply]
   congr 1
   rw [Fintype.sum_prod_type, sum_comm]
   refine sum_congr rfl fun m _ => ?_
-  rw [Fintype.sum_prod_type, sum_comm]
+  rw [Fin.sum_univ_eq_sum_range (fun rem =>
+      step0Pair O a m.val (rem % dV * dM + m₂) (rem / dV * dM + m₁) *
+        getFin Y (rem / dV) (rem % dV)),
+    ← sum_fin_prod_eq_range dV dV (fun v₁ v₂ =>
+      step0Pair O a m.val (v₂ * dM + m₂) (v₁ * dM + m₁) * getFin Y v₁ v₂),
+    Fintype.sum_prod_type, sum_comm (s := univ) (t := univ)]
   refine sum_congr rfl fun v₂ _ => ?_
   rw [Fintype.sum_prod_type, sum_mul]
   refine sum_congr rfl fun v₁ _ => ?_
   rw [sum_eq_single m]
-  · simp only [↓reduceIte, mul_one]; ring
-  · intro m' _ hm; simp [hm]
-  · intro h; exact absurd (mem_univ _) h
+  · rw [getFin_of_lt _ v₁.isLt v₂.isLt, step0Pair, (div_mod_mul_add hm₂).1,
+      (div_mod_mul_add hm₂).2, (div_mod_mul_add hm₁).1, (div_mod_mul_add hm₁).2]
+    simp only [↓reduceIte, mul_one, QIP3PolySpaceOracle.toInput]
+    ring
+  · intro m' _ hm
+    simp [hm]
+  · intro h
+    exact absurd (mem_univ _) h
 
 private theorem qip3FpAcc_succ_eq {dV dM : ℕ} (inp : QIP3FixedPointInput (Fin dV) (Fin dM))
     (c s : ℚ) (u : ℕ) :
@@ -647,78 +680,6 @@ private theorem mmwu_dot_eq_expTerm {α : Type} {enc : α ↪ List Bool} (O : QI
       Nat.cast_ofNat]
     rw [← getFin_mul _ _ hi hj, ← getFin_mul _ _ hi hj, getFin_of_lt _ hi hj, getFin_of_lt _ hi hj]
 
-private theorem mmwu_dot_eq_ops {α : Type} {enc : α ↪ List Bool} (O : QIP3PolySpaceOracle enc)
-    (c s : α → ℚ) (a : α) :
-    let sp := mkSolverParams (O.dimV a) (O.dimM a) (O.v0 a) (c a) (s a)
-    (∀ i j, i < O.dimV a * O.dimM a → j < O.dimV a * O.dimM a →
-      let jb : Job := ⟨.acceptOp, false, 0, 0, i, j⟩
-      gTdiv (∑ ℓ ∈ range (jobDotLen sp jb),
-          jobSpec O c s a (jobDotQL sp jb ℓ) * jobSpec O c s a (jobDotQR sp jb ℓ))
-        (jobDotDiv sp jb) = jobSpec O c s a jb) ∧
-    (∀ t m i j, m < O.dimM a → i < O.dimV a → j < O.dimV a →
-      let jb : Job := ⟨.chan1Pre, false, t, m, i, j⟩
-      gTdiv (∑ ℓ ∈ range (jobDotLen sp jb),
-          jobSpec O c s a (jobDotQL sp jb ℓ) * jobSpec O c s a (jobDotQR sp jb ℓ))
-        (jobDotDiv sp jb) = jobSpec O c s a jb) ∧
-    (∀ t i j, i < O.dimM a → j < O.dimM a →
-      let jb : Job := ⟨.initAdj, false, t, 0, i, j⟩
-      gTdiv (∑ ℓ ∈ range (jobDotLen sp jb),
-          jobSpec O c s a (jobDotQL sp jb ℓ) * jobSpec O c s a (jobDotQR sp jb ℓ))
-        (jobDotDiv sp jb) = jobSpec O c s a jb) := by
-  intro sp
-  have hdiv_mod {v m d : ℕ} (hm : m < d) : (v * d + m) / d = v ∧ (v * d + m) % d = m := by
-    rw [mul_comm v d, Nat.mul_add_div (Nat.zero_lt_of_lt hm), Nat.div_eq_of_lt hm, add_zero,
-      Nat.mul_add_mod, Nat.mod_eq_of_lt hm]
-    exact ⟨rfl, rfl⟩
-  refine ⟨fun i j hi hj => ?_, fun t m i j hm hi hj => ?_, fun t i j hi hj => ?_⟩
-  · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, jobLeafVal, sp, mkSolverParams,
-      getVM_of_lt _ hi hj, acceptOp_entry_eq, Nat.cast_pow, Nat.cast_ofNat]
-    congr 1
-    rw [← finProdFinEquiv.symm.sum_comp,
-      ← Fin.sum_univ_eq_sum_range (n := O.dimV a * O.dimM a)]
-    refine sum_congr rfl fun ℓ _ => ?_
-    simp only [QIP3PolySpaceOracle.toInput, mem_filter, mem_univ, true_and,
-      (finProd_symm_vals ℓ.isLt).1, (finProd_symm_vals ℓ.isLt).2,
-      (finProd_symm_vals hi).1, (finProd_symm_vals hi).2,
-      (finProd_symm_vals hj).1, (finProd_symm_vals hj).2]
-    by_cases hacc : O.acc a (ℓ.val / O.dimM a) = true <;> simp [hacc]
-  · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, jobLeafVal, getSide, ↓reduceIte,
-      sp, mkSolverParams, getVM_of_lt _ (mul_add_lt_mul hi hm) (mul_add_lt_mul hj hm),
-      finProd_symm_mk hi hm, finProd_symm_mk hj hm, chan1Pre_entry_eq, Nat.cast_pow,
-      Nat.cast_ofNat, ← pow_add, ← two_mul]
-    congr 1
-    let dM := O.dimM a
-    let g (m₁ m₂ : ℕ) :=
-      O.step0 a ⟨(i * dM + m₁) / dM, m, O.v0 a, (i * dM + m₁) % dM⟩ *
-        star (O.step0 a ⟨(j * dM + m₂) / dM, m, O.v0 a, (j * dM + m₂) % dM⟩) *
-        getFin (qip3FpRound (O.toInput a) (c a) (s a) t).sigma m₁ m₂
-    rw [← sum_fin_prod_eq_range dM dM g]
-    refine sum_congr rfl fun ⟨m₁, m₂⟩ _ => ?_
-    dsimp only [g, dM]
-    rw [getFin_of_lt _ m₁.isLt m₂.isLt, (hdiv_mod m₁.isLt).1, (hdiv_mod m₁.isLt).2,
-      (hdiv_mod m₂.isLt).1, (hdiv_mod m₂.isLt).2]
-    rfl
-  · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, jobLeafVal, sp, mkSolverParams,
-      getFin_of_lt _ hi hj, initAdj_entry_eq, Nat.cast_pow, Nat.cast_ofNat,
-      ← pow_add, ← two_mul]
-    congr 1
-    let dV := O.dimV a
-    let dM := O.dimM a
-    let g (m v₁ v₂ : ℕ) :=
-      O.step0 a ⟨(v₂ * dM + j) / dM, m, O.v0 a, (v₂ * dM + j) % dM⟩ *
-        star (O.step0 a ⟨(v₁ * dM + i) / dM, m, O.v0 a, (v₁ * dM + i) % dM⟩) *
-        getFin (qip3FpRound (O.toInput a) (c a) (s a) t).signObs v₁ v₂
-    rw [← sum_fin_prod_eq_range dM (dV * dV) (fun m rem => g m (rem / dV) (rem % dV)),
-      Fintype.sum_prod_type]
-    refine sum_congr rfl fun m _ => ?_
-    rw [Fin.sum_univ_eq_sum_range (fun rem => g m.val (rem / dV) (rem % dV)),
-      ← sum_fin_prod_eq_range dV dV (g m.val)]
-    refine sum_congr rfl fun ⟨v₁, v₂⟩ _ => ?_
-    dsimp only [g, dM]
-    rw [getFin_of_lt _ v₁.isLt v₂.isLt, (hdiv_mod hj).1, (hdiv_mod hj).2,
-      (hdiv_mod hi).1, (hdiv_mod hi).2]
-    rfl
-
 private theorem mmwu_dot_eq {α : Type} {enc : α ↪ List Bool} (O : QIP3PolySpaceOracle enc)
     (c s : α → ℚ) (a : α) {j : Job}
     (hv : jobValid (mkSolverParams (O.dimV a) (O.dimM a) (O.v0 a) (c a) (s a)) j)
@@ -728,22 +689,20 @@ private theorem mmwu_dot_eq {α : Type} {enc : α ↪ List Bool} (O : QIP3PolySp
         jobSpec O c s a (jobDotQL sp j ℓ) * jobSpec O c s a (jobDotQR sp j ℓ))
       (jobDotDiv sp j) = jobSpec O c s a j := by
   intro sp
-  obtain ⟨haccOp, hchPre, hadj⟩ := mmwu_dot_eq_ops O c s a
   rcases j with ⟨tag, side, t, k, i, jj⟩
   cases tag <;> dsimp only [jobMode, jobValid] at hv hm <;> try contradiction
   all_goals obtain ⟨_, hk, hi, hj⟩ := hv
-  · exact haccOp i jj hi hj
+  · exact (getVM_acceptOp_eq O a _ hi hj).symm
   · split_ifs at hm
   · obtain ⟨r, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (n := k) fun h => by simp [h] at hm
     exact mmwu_dot_eq_expTerm O c s a side t r i jj hi hj
   · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, oneJob, jobSpec, jobLeafVal, one_mul,
       gTdiv_one, sp, mkSolverParams]
     cases side <;> simp only [sideDim, mkSolverParams, ↓reduceIte, Bool.false_eq_true] at hi hj
-    · dsimp only [getSide, qip3FpRound, qip3FpEvalRound, fpExpTrunc]
-      simp only [Bool.false_eq_true, ↓reduceIte, getVM_of_lt _ hi hj, fpExpTruncStep_acc,
-        Matrix.sum_apply]
-    · dsimp only [getSide, qip3FpRound, qip3FpEvalRound, fpExpTrunc]
-      simp only [↓reduceIte, getFin_of_lt _ hi hj, fpExpTruncStep_acc, Matrix.sum_apply]
+    · simp only [getSide, Bool.false_eq_true, ↓reduceIte, getVM_of_lt _ hi hj, qip3FpRound,
+        qip3FpEvalRound, fpExpTrunc, fpExpTruncStep_acc, Matrix.sum_apply]
+    · simp only [getSide, ↓reduceIte, getFin_of_lt _ hi hj, qip3FpRound, qip3FpEvalRound,
+        fpExpTrunc, fpExpTruncStep_acc, Matrix.sum_apply]
   · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, oneJob, jobSpec, jobLeafVal, one_mul,
       gTdiv_one, sp, mkSolverParams, Matrix.trace, diag_apply]
     cases side
@@ -753,30 +712,22 @@ private theorem mmwu_dot_eq {α : Type} {enc : α ↪ List Bool} (O : QIP3PolySp
     · simp only [sideDim, ↓reduceIte, getSide]
       rw [← Fin.sum_univ_eq_sum_range]
       exact sum_congr rfl fun ℓ _ => getFin_of_lt _ ℓ.isLt ℓ.isLt
-  · simp only [mkSolverParams] at hi hj
-    simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, oneJob, jobSpec, jobLeafVal, one_mul,
-      gTdiv_one, getSide, Bool.false_eq_true, ↓reduceIte, sp, mkSolverParams,
-      getFin_of_lt _ hi hj, partialTraceRight_apply]
-    rw [← Fin.sum_univ_eq_sum_range]
-    exact sum_congr rfl fun m _ => by
-      rw [getVM_of_lt _ (mul_add_lt_mul hi m.isLt) (mul_add_lt_mul hj m.isLt),
-        finProd_symm_mk hi m.isLt, finProd_symm_mk hj m.isLt]
-  · exact hchPre t k i jj hk hi hj
-  · simp only [mkSolverParams] at hi hj
-    dsimp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, oneJob, jobSpec, jobLeafVal, sp,
-      mkSolverParams, qip3FpChannel1]
-    simp only [one_mul, gTdiv_one, getFin_of_lt _ hi hj, partialTraceRight_apply]
-    rw [← Fin.sum_univ_eq_sum_range]
-    exact sum_congr rfl fun m _ => by
-      rw [getVM_of_lt _ (mul_add_lt_mul hi m.isLt) (mul_add_lt_mul hj m.isLt),
-        finProd_symm_mk hi m.isLt, finProd_symm_mk hj m.isLt]; rfl
-  · simp only [mkSolverParams] at hi hj
-    simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, gTdiv_one, sp, mkSolverParams]
+  · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, oneJob, jobSpec, jobLeafVal, one_mul,
+      gTdiv_one, getSide, Bool.false_eq_true, ↓reduceIte, sp, mkSolverParams]
+    exact (getFin_partialTraceRight _ hi hj).symm
+  · simpa only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, jobLeafVal, getSide, ↓reduceIte,
+      sp, mkSolverParams, step0Pair, Nat.cast_pow, Nat.cast_ofNat, ← pow_add, ← two_mul] using
+      (getVM_chan1Pre_eq O a _ (qip3FpRound (O.toInput a) (c a) (s a) t).sigma hi hj hk).symm
+  · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, oneJob, jobSpec, jobLeafVal, one_mul,
+      gTdiv_one, sp, mkSolverParams]
+    exact (getFin_partialTraceRight (chan1PreMat (O.toInput a) _ _) hi hj).symm
+  · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, gTdiv_one, sp, mkSolverParams]
     exact (getFin_mul _ _ hi hj).symm
-  · simp only [mkSolverParams] at hi hj
-    simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, gTdiv_one, sp, mkSolverParams]
+  · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, gTdiv_one, sp, mkSolverParams]
     exact (getFin_mul _ _ hi hj).symm
-  · exact hadj t i jj hi hj
+  · simpa only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, jobLeafVal, sp, mkSolverParams,
+      step0Pair, Nat.cast_pow, Nat.cast_ofNat, ← pow_add, ← two_mul] using
+      (getFin_initAdj_eq O a _ (qip3FpRound (O.toInput a) (c a) (s a) t).signObs hi hj).symm
   · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, getSide, Bool.false_eq_true,
       ↓reduceIte, sp, mkSolverParams, Nat.cast_pow, Nat.cast_ofNat, trace_mul_eq_sum_range_vm]
   · simp only [jobDotLen, jobDotQL, jobDotQR, jobDotDiv, jobSpec, sp, mkSolverParams,
@@ -893,204 +844,124 @@ private theorem gBound_trace_pow {κ : Type*} [Fintype κ] {A : Matrix κ κ Gau
   rw [Matrix.trace]
   exact gBound_sum_pow univ _ (by rwa [card_univ]) fun i _ => hA i i
 
-private theorem step_and_acceptOp_gBound {dV dM : ℕ}
-    {inp : QIP3FixedPointInput (Fin dV) (Fin dM)}
-    {V : QIPVerifier 3 (Fin dV) (Fin dM)} {c s : ℚ} (hsc : s < c)
-    (happrox : inp.Approximates V (qip3FpPrecision (Fin dV) (Fin dM) c s)
-      (2 * (Fintype.card (Fin dV) * Fintype.card (Fin dM) : ℝ) /
-        (2 : ℝ) ^ qip3FpPrecision (Fin dV) (Fin dM) c s)) :
-    let p := qip3FpPrecision (Fin dV) (Fin dM) c s
-    (∀ x y, gBound (inp.step0 x y) (2 ^ (p + 1))) ∧
-    (∀ x y, gBound (inp.step1 x y) (2 ^ (p + 1))) ∧
-    (∀ x y, gBound (qip3FpAcceptOp inp p x y) (2 ^ (p + 3))) := by
-  intro p
-  have hδ1 := (qip3FpPrecision_exp_bounds (Fin dV) (Fin dM) hsc).1
-  have hstep_bd {A : Matrix (Fin dV × Fin dM) (Fin dV × Fin dM) GaussianInt}
-      (U : unitaryGroup (Fin dV × Fin dM) ℂ)
-      (hd : ‖fpMatDecode p A - U.val‖ ≤
-        2 * (Fintype.card (Fin dV) * Fintype.card (Fin dM) : ℝ) / (2 : ℝ) ^ p) :
-      ∀ x y, gBound (A x y) (2 ^ (p + 1)) := by
-    have hU := l2_opNorm_le_one_of_mem_unitaryGroup U.property
-    have hn : ‖fpMatDecode p A‖ ≤ ((2 : ℕ) : ℝ) := by
-      cast_linarith [norm_sub_norm_le (fpMatDecode p A) U.val]
-    exact fun x y => by simpa [pow_succ] using gBound_of_opNorm hn x y
-  have hQn : ‖fpMatDecode p (qip3FpAcceptOp inp p)‖ ≤ ((8 : ℕ) : ℝ) := by
-    have hQ := l2_opNorm_qip3FpAcceptOp_sub_le happrox hδ1
+private theorem gBound_step_of_approx {dV dM p : ℕ}
+    {A : Matrix (Fin dV × Fin dM) (Fin dV × Fin dM) GaussianInt}
+    (U : unitaryGroup (Fin dV × Fin dM) ℂ) {δ : ℝ} (hδ1 : δ ≤ 1)
+    (hd : ‖fpMatDecode p A - U.val‖ ≤ δ) (x y : Fin dV × Fin dM) :
+    gBound (A x y) (2 ^ (p + 1)) := by
+  have hU := l2_opNorm_le_one_of_mem_unitaryGroup U.property
+  have hn : ‖fpMatDecode p A‖ ≤ ((2 : ℕ) : ℝ) := by
+    cast_linarith [norm_sub_norm_le (fpMatDecode p A) U.val]
+  simpa [pow_succ] using gBound_of_opNorm hn x y
+
+private theorem gBound_acceptOp {dV dM p : ℕ}
+    {inp : QIP3FixedPointInput (Fin dV) (Fin dM)} {V : QIPVerifier 3 (Fin dV) (Fin dM)}
+    (hδ1 : 2 * (Fintype.card (Fin dV) * Fintype.card (Fin dM) : ℝ) / (2 : ℝ) ^ p ≤ 1)
+    (happrox : inp.Approximates V p
+      (2 * (Fintype.card (Fin dV) * Fintype.card (Fin dM) : ℝ) / (2 : ℝ) ^ p))
+    (x y : Fin dV × Fin dM) : gBound (qip3FpAcceptOp inp p x y) (2 ^ (p + 3)) := by
+  have hQ := l2_opNorm_qip3FpAcceptOp_sub_le happrox hδ1
+  have hn : ‖fpMatDecode p (qip3FpAcceptOp inp p)‖ ≤ ((8 : ℕ) : ℝ) := by
     cast_linarith [norm_sub_norm_le (fpMatDecode p (qip3FpAcceptOp inp p)) (qip3AcceptOp V),
       l2_opNorm_qip3AcceptOp_le_one V]
-  exact ⟨hstep_bd (V.step ⟨0, by decide⟩) happrox.step0_approx,
-    hstep_bd (V.step ⟨1, by decide⟩) happrox.step1_approx,
-    fun x y => by simpa [pow_add] using gBound_of_opNorm hQn x y⟩
+  simpa [pow_add] using gBound_of_opNorm hn x y
 
-private structure DerivedRoundBounds {dV dM : ℕ}
-    (inp : QIP3FixedPointInput (Fin dV) (Fin dM)) (c s : ℚ) (t : ℕ) : Prop where
-  pt : ∀ x y, gBound (partialTraceRight (qip3FpRound inp c s t).xi x y)
-    (2 ^ mmwuValBits dV dM c s)
-  pre : ∀ v₁ v₂ m, gBound (chan1PreMat inp (qip3FpPrecision (Fin dV) (Fin dM) c s)
-    (qip3FpRound inp c s t).sigma (v₁, m) (v₂, m)) (2 ^ mmwuValBits dV dM c s)
-  chan1 : ∀ x y, gBound (qip3FpChannel1 inp (qip3FpPrecision (Fin dV) (Fin dM) c s)
-    (qip3FpRound inp c s t).sigma x y) (2 ^ mmwuValBits dV dM c s)
-  diff : ∀ x y, gBound (roundDiff inp c s t x y) (2 ^ mmwuValBits dV dM c s)
-  adj : ∀ x y, gBound (qip3FpInitChannelAdjoint inp (qip3FpPrecision (Fin dV) (Fin dM) c s)
-    (qip3FpRound inp c s t).signObs x y) (2 ^ mmwuValBits dV dM c s)
-  accInt : gBound (gTdiv (qip3FpAcceptOp inp (qip3FpPrecision (Fin dV) (Fin dM) c s) *
-    (qip3FpRound inp c s t).xi).trace ((2 : ℕ) ^ qip3FpPrecision (Fin dV) (Fin dM) c s : ℤ))
-    (2 ^ mmwuValBits dV dM c s)
-  trInt : gBound (gTdiv ((qip3FpRound inp c s t).signObs * roundDiff inp c s t).trace
-    ((2 : ℕ) ^ qip3FpPrecision (Fin dV) (Fin dM) c s : ℤ)) (2 ^ mmwuValBits dV dM c s)
-  gain1 : ∀ x y, gBound (gain1Mat inp c s t x y) (2 ^ mmwuValBits dV dM c s)
-  gain2 : ∀ x y, gBound (gain2Mat inp c s t x y) (2 ^ mmwuValBits dV dM c s)
+private theorem gBound_step0Pair {α : Type} {enc : α ↪ List Bool}
+    (O : QIP3PolySpaceOracle enc) {a : α} {p m x y : ℕ}
+    (hs0 : ∀ r c, gBound ((O.toInput a).step0 r c) (2 ^ (p + 1)))
+    (hm : m < O.dimM a) (hx : x < O.dimV a * O.dimM a) (hy : y < O.dimV a * O.dimM a) :
+    gBound (step0Pair O a m x y) (2 ^ (2 * p + 3)) := by
+  have h {z : ℕ} (hz : z < O.dimV a * O.dimM a) :=
+    hs0 ((finProdFinEquiv.symm ⟨z, hz⟩).1, ⟨m, hm⟩)
+      (⟨O.v0 a, O.v0_lt a⟩, (finProdFinEquiv.symm ⟨z, hz⟩).2)
+  exact gBound_pow_mono (gBound_mul_pow (h hx) (gBound_star (h hy))) (by omega)
 
-private theorem derived_round_gBounds {dV dM : ℕ}
-    {inp : QIP3FixedPointInput (Fin dV) (Fin dM)} {c s : ℚ} {t : ℕ}
-    (hs0 : ∀ x y, gBound (inp.step0 x y) (2 ^ (qip3FpPrecision (Fin dV) (Fin dM) c s + 1)))
-    (hQ : ∀ x y, gBound (qip3FpAcceptOp inp (qip3FpPrecision (Fin dV) (Fin dM) c s) x y)
-      (2 ^ (qip3FpPrecision (Fin dV) (Fin dM) c s + 3)))
-    (hxi : ∀ x y, gBound ((qip3FpRound inp c s t).xi x y)
-      (2 ^ (qip3FpPrecision (Fin dV) (Fin dM) c s + 1)))
-    (hsig : ∀ x y, gBound ((qip3FpRound inp c s t).sigma x y)
-      (2 ^ (qip3FpPrecision (Fin dV) (Fin dM) c s + 1)))
-    (hobs : ∀ x y, gBound ((qip3FpRound inp c s t).signObs x y)
-      (2 ^ qip3FpPrecision (Fin dV) (Fin dM) c s)) :
-    DerivedRoundBounds inp c s t := by
-  set p := qip3FpPrecision (Fin dV) (Fin dM) c s
-  set bD := dimBits dV dM
-  set VB := mmwuValBits dV dM c s
-  have hVB : 4 * p + 5 * bD + 10 ≤ VB := by dsimp only [VB, mmwuValBits, p, bD]; omega
-  obtain ⟨hv, hm, hvm⟩ := dim_le_two_pow_dimBits dV dM
-  have hcV : Fintype.card (Fin dV) ≤ 2 ^ bD := by simpa using hv
-  have hcM : Fintype.card (Fin dM) ≤ 2 ^ bD := by simpa using hm
-  have hcVM : Fintype.card (Fin dV × Fin dM) ≤ 2 ^ bD := by simpa [Fintype.card_prod] using hvm
-  have hcMM : (univ : Finset (Fin dM × Fin dM)).card ≤ 2 ^ (bD + bD) := by
-    simpa [card_univ, Fintype.card_prod, pow_add] using Nat.mul_le_mul hm hm
-  have hcVV : (univ : Finset (Fin dV × Fin dV)).card ≤ 2 ^ (bD + bD) := by
-    simpa [card_univ, Fintype.card_prod, pow_add] using Nat.mul_le_mul hv hv
-  have hpt x y : gBound (partialTraceRight (qip3FpRound inp c s t).xi x y) (2 ^ (bD + (p + 1))) :=
-    by rw [partialTraceRight_apply]
-       exact gBound_sum_pow univ _ (by rwa [card_univ]) fun m _ => hxi (x, m) (y, m)
-  have hpre v₁ v₂ m : gBound (chan1PreMat inp p (qip3FpRound inp c s t).sigma (v₁, m) (v₂, m))
-      (2 ^ (3 * p + 2 * bD + 5)) := by
-    rw [chan1Pre_entry_eq]
-    refine gBound_tdiv (gBound_pow_mono (gBound_sum_pow univ _ hcMM fun q _ =>
-      gBound_mul_pow (gBound_mul_pow (hs0 _ _) (gBound_star (hs0 _ _))) (hsig q.1 q.2))
-      (by omega)) _
-  have hch x y : gBound (qip3FpChannel1 inp p (qip3FpRound inp c s t).sigma x y)
-      (2 ^ (bD + (3 * p + 2 * bD + 5))) := by
-    rw [qip3FpChannel1, partialTraceRight_apply]
-    exact gBound_sum_pow univ _ (by rwa [card_univ]) fun m _ => hpre x y m
-  have hdiff x y : gBound (roundDiff inp c s t x y) (2 ^ (3 * p + 3 * bD + 6)) :=
-    gBound_sub_pow (hpt x y) (hch x y) (by omega) (by omega)
-  have hadj x y : gBound (qip3FpInitChannelAdjoint inp p (qip3FpRound inp c s t).signObs x y)
-      (2 ^ VB) := by
-    rw [initAdj_entry_eq]
-    refine gBound_tdiv (gBound_pow_mono (gBound_sum_pow univ _ (by rwa [card_univ]) fun m _ =>
-      gBound_sum_pow univ _ hcVV fun q _ =>
-        gBound_mul_pow (gBound_mul_pow (hs0 _ _) (gBound_star (hs0 _ _))) (hobs q.1 q.2))
-      (by omega)) _
-  refine ⟨fun x y => gBound_pow_mono (hpt x y) (by omega),
-    fun v₁ v₂ m => gBound_pow_mono (hpre v₁ v₂ m) (by omega),
-    fun x y => gBound_pow_mono (hch x y) (by omega),
-    fun x y => gBound_pow_mono (hdiff x y) (by omega), hadj,
-    gBound_tdiv (gBound_pow_mono (gBound_trace_pow hcVM (gBound_matMul_pow hcVM hQ hxi))
-      (by omega)) _,
-    gBound_tdiv (gBound_pow_mono (gBound_trace_pow hcV (gBound_matMul_pow hcV hobs hdiff))
-      (by omega)) _,
-    fun x y => ?_, fun x y => ?_⟩
-  · dsimp only [gain1Mat]; split_ifs
-    · exact gBound_pow_mono (hQ x y) (by omega)
-    · simp only [Matrix.neg_apply, kroneckerMap_apply, Matrix.one_apply]
-      split_ifs
-      · simpa using gBound_pow_mono (gBound_neg (hobs x.1 y.1)) (by omega)
-      · simp [gBound_zero]
-  · dsimp only [gain2Mat]; split_ifs
-    · exact gBound_zero _
-    · exact hadj x y
+private theorem gBound_chan1Pre {α : Type} {enc : α ↪ List Bool}
+    (O : QIP3PolySpaceOracle enc) {a : α} {p b : ℕ}
+    {σ : Matrix (Fin (O.dimM a)) (Fin (O.dimM a)) GaussianInt}
+    (hs0 : ∀ r c, gBound ((O.toInput a).step0 r c) (2 ^ (p + 1)))
+    (hsig : ∀ r c, gBound (σ r c) (2 ^ (p + 1)))
+    (hM : O.dimM a ≤ 2 ^ b) {v₁ v₂ m : ℕ}
+    (hv₁ : v₁ < O.dimV a) (hv₂ : v₂ < O.dimV a) (hm : m < O.dimM a) :
+    gBound (getVM (chan1PreMat (O.toInput a) p σ) (v₁ * O.dimM a + m) (v₂ * O.dimM a + m))
+      (2 ^ (3 * p + 2 * b + 5)) := by
+  rw [getVM_chan1Pre_eq O a p σ hv₁ hv₂ hm]
+  have hcard : (range (O.dimM a * O.dimM a)).card ≤ 2 ^ (b + b) := by
+    simpa [card_range, pow_add] using Nat.mul_le_mul hM hM
+  refine gBound_tdiv (gBound_pow_mono (a := (b + b) + ((2 * p + 3) + (p + 1) + 1))
+    (gBound_sum_pow (range (O.dimM a * O.dimM a)) _ hcard fun ℓ hℓ => ?_) (by omega)) _
+  have hℓ' := mem_range.mp hℓ
+  have hlt {v u : ℕ} (hv : v < O.dimV a) (hu : u < O.dimM a) :
+      v * O.dimM a + u < O.dimV a * O.dimM a := by
+    simpa only [mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hv hu
+  exact gBound_mul_pow
+    (gBound_step0Pair O hs0 hm (hlt hv₁ (Nat.div_lt_of_lt_mul hℓ'))
+      (hlt hv₂ (Nat.mod_lt _ (Nat.zero_lt_of_lt hm))))
+    (gBound_getFin hsig _ _)
 
-private theorem mmwu_val_bound_static {α : Type} {enc : α ↪ List Bool}
-    (O : QIP3PolySpaceOracle enc) {c s : α → ℚ} (a : α)
-    (hs0 : ∀ x y, gBound ((O.toInput a).step0 x y)
-      (2 ^ (qip3FpPrecision (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a) + 1)))
-    (hs1 : ∀ x y, gBound ((O.toInput a).step1 x y)
-      (2 ^ (qip3FpPrecision (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a) + 1)))
-    (hQ : ∀ x y, gBound (qip3FpAcceptOp (O.toInput a)
-      (qip3FpPrecision (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a)) x y)
-      (2 ^ (qip3FpPrecision (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a) + 3)))
-    {j : Job} (hv : jobValid (mkSolverParams (O.dimV a) (O.dimM a) (O.v0 a) (c a) (s a)) j)
-    (hstat : j.tag = .constOne ∨ j.tag = .step1AccStar ∨ j.tag = .step1Entry ∨
-      j.tag = .step0Pair ∨ j.tag = .acceptOp ∨ j.tag = .decides) :
-    gBound (jobSpec O c s a j) (2 ^ mmwuValBits (O.dimV a) (O.dimM a) (c a) (s a)) := by
-  set p := qip3FpPrecision (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a)
-  set T := qip3FpRounds (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a)
-  set VB := mmwuValBits (O.dimV a) (O.dimM a) (c a) (s a)
-  have hVB : 4 * p + Nat.clog 2 (T + 1) + 10 ≤ VB := by dsimp only [VB, mmwuValBits, p, T]; omega
-  have hs1' {x y : ℕ} (hx : x < O.dimV a * O.dimM a) (hy : y < O.dimV a * O.dimM a) :
-      gBound (O.step1 a ⟨x / O.dimM a, x % O.dimM a, y / O.dimM a, y % O.dimM a⟩) (2 ^ (p + 1)) :=
-    hs1 (finProdFinEquiv.symm ⟨x, hx⟩) (finProdFinEquiv.symm ⟨y, hy⟩)
-  have hs0' {x m : ℕ} (hx : x < O.dimV a * O.dimM a) (hm : m < O.dimM a) :
-      gBound (O.step0 a ⟨x / O.dimM a, m, O.v0 a, x % O.dimM a⟩) (2 ^ (p + 1)) :=
-    hs0 ((finProdFinEquiv.symm ⟨x, hx⟩).1, ⟨m, hm⟩)
-      (⟨O.v0 a, O.v0_lt a⟩, (finProdFinEquiv.symm ⟨x, hx⟩).2)
-  dsimp only [jobValid, mkSolverParams] at hv
-  rcases hstat with h | h | h | h | h | h <;> rw [h] at hv <;> dsimp only at hv <;>
-    simp only [jobSpec, jobLeafVal, mkSolverParams, h]
-  · exact gBound_mono gBound_one Nat.one_le_two_pow
-  · obtain ⟨_, _, hi, hj⟩ := hv
-    by_cases hacc : O.acc a (j.i / O.dimM a) = true <;> simp only [hacc, ↓reduceIte]
-    · exact gBound_pow_mono (gBound_star (hs1' hi hj)) (by omega)
-    · exact gBound_zero _
-  · obtain ⟨_, _, hi, hj⟩ := hv
-    exact gBound_pow_mono (hs1' hi hj) (by omega)
-  · obtain ⟨_, hk, hi, hj⟩ := hv
-    exact gBound_pow_mono (gBound_mul_pow (hs0' hi hk) (gBound_star (hs0' hj hk))) (by omega)
-  · exact gBound_pow_mono (gBound_getVM hQ _ _) (by omega)
-  · refine gBound_mono (gBound_sum (range T) _ (B := 1) fun _ _ => ?_) ?_
-    · split_ifs
-      · exact gBound_one
-      · exact gBound_zero 1
-    · rw [card_range, mul_one]
-      exact ((Nat.le_succ T).trans (Nat.le_pow_clog one_lt_two (T + 1))).trans
-        (Nat.pow_le_pow_right two_pos (by omega))
+private theorem gBound_chan1 {α : Type} {enc : α ↪ List Bool}
+    (O : QIP3PolySpaceOracle enc) {a : α} {p b : ℕ}
+    {σ : Matrix (Fin (O.dimM a)) (Fin (O.dimM a)) GaussianInt}
+    (hs0 : ∀ r c, gBound ((O.toInput a).step0 r c) (2 ^ (p + 1)))
+    (hsig : ∀ r c, gBound (σ r c) (2 ^ (p + 1)))
+    (hM : O.dimM a ≤ 2 ^ b) (x y : Fin (O.dimV a)) :
+    gBound (qip3FpChannel1 (O.toInput a) p σ x y) (2 ^ (3 * p + 3 * b + 5)) := by
+  rw [← getFin_of_lt (qip3FpChannel1 (O.toInput a) p σ) x.isLt y.isLt, qip3FpChannel1,
+    getFin_partialTraceRight _ x.isLt y.isLt]
+  exact gBound_pow_mono (gBound_sum_pow _ _ (by simpa using hM) fun m hm =>
+    gBound_chan1Pre O hs0 hsig hM x.isLt y.isLt (mem_range.mp hm)) (by omega)
 
-private theorem mmwu_val_bound_core {dV dM : ℕ}
-    {inp : QIP3FixedPointInput (Fin dV) (Fin dM)} {c s : ℚ} {t : ℕ}
-    (hS1 : ∀ i j, gBound ((qip3FpAcc inp c s t).sum₁ i j)
-      (2 ^ qip3FpPrecision (Fin dV) (Fin dM) c s * (7 * qip3FpRounds (Fin dV) (Fin dM) c s)))
-    (hS2 : ∀ i j, gBound ((qip3FpAcc inp c s t).sum₂ i j)
-      (2 ^ qip3FpPrecision (Fin dV) (Fin dM) c s * (7 * qip3FpRounds (Fin dV) (Fin dM) c s)))
-    (hL1 : ∀ i j, gBound ((qip3FpRound inp c s t).logPot₁ i j)
-      (2 ^ qip3FpPrecision (Fin dV) (Fin dM) c s * (qip3FpRadius (Fin dV) (Fin dM) c s + 1)))
-    (hL2 : ∀ i j, gBound ((qip3FpRound inp c s t).logPot₂ i j)
-      (2 ^ qip3FpPrecision (Fin dV) (Fin dM) c s * (qip3FpRadius (Fin dV) (Fin dM) c s + 1)))
-    (hw1 : ∀ i j, gBound ((qip3FpRound inp c s t).weight₁ i j)
-      (2 ^ (qip3FpPrecision (Fin dV) (Fin dM) c s + 2 * qip3FpRadius (Fin dV) (Fin dM) c s + 3)))
-    (hw2 : ∀ i j, gBound ((qip3FpRound inp c s t).weight₂ i j)
-      (2 ^ (qip3FpPrecision (Fin dV) (Fin dM) c s + 2 * qip3FpRadius (Fin dV) (Fin dM) c s + 3)))
-    (side : Bool) (i j : ℕ) :
-    let VB := mmwuValBits dV dM c s
-    gBound (getSide (qip3FpAcc inp c s t).sum₁ (qip3FpAcc inp c s t).sum₂ side i j) (2 ^ VB) ∧
-    gBound (getSide (qip3FpRound inp c s t).logPot₁ (qip3FpRound inp c s t).logPot₂ side i j)
-      (2 ^ VB) ∧
-    gBound (if side then (qip3FpRound inp c s t).weight₂.trace
-      else (qip3FpRound inp c s t).weight₁.trace) (2 ^ VB) := by
-  intro VB
-  set p := qip3FpPrecision (Fin dV) (Fin dM) c s
-  set R := qip3FpRadius (Fin dV) (Fin dM) c s
-  set T := qip3FpRounds (Fin dV) (Fin dM) c s
-  set bD := dimBits dV dM
-  set bT := Nat.clog 2 (T + 1)
-  have hVB : 4 * p + 2 * R + 5 * bD + bT + 10 ≤ VB := le_rfl
-  obtain ⟨_, hdM, hdVM⟩ := dim_le_two_pow_dimBits dV dM
-  have hT : T ≤ 2 ^ bT := (Nat.le_succ _).trans (Nat.le_pow_clog one_lt_two _)
-  refine ⟨gBound_mono (gBound_getSide hS1 hS2 side i j) ?_, ?_, ?_⟩
-  · calc 2 ^ p * (7 * T) ≤ 2 ^ p * (2 ^ 3 * 2 ^ bT) := by gcongr; omega
-      _ = 2 ^ (p + (3 + bT)) := by rw [pow_add, pow_add]
-      _ ≤ 2 ^ VB := Nat.pow_le_pow_right two_pos (by omega)
-  · exact gBound_pow_mono (gBound_mono (gBound_getSide hL1 hL2 side i j)
-      (by rw [pow_add]; exact Nat.mul_le_mul_left _ Nat.lt_two_pow_self.le)) (by omega)
-  · cases side <;> simp only [↓reduceIte, Bool.false_eq_true]
-    · exact gBound_pow_mono (gBound_trace_pow (by simpa [Fintype.card_prod] using hdVM) hw1)
-        (by omega)
-    · exact gBound_pow_mono (gBound_trace_pow (by simpa using hdM) hw2) (by omega)
+private theorem gBound_initAdj {α : Type} {enc : α ↪ List Bool}
+    (O : QIP3PolySpaceOracle enc) {a : α} {p b : ℕ}
+    {Y : Matrix (Fin (O.dimV a)) (Fin (O.dimV a)) GaussianInt}
+    (hs0 : ∀ r c, gBound ((O.toInput a).step0 r c) (2 ^ (p + 1)))
+    (hobs : ∀ r c, gBound (Y r c) (2 ^ p))
+    (hV : O.dimV a ≤ 2 ^ b) (hM : O.dimM a ≤ 2 ^ b) (m₁ m₂ : Fin (O.dimM a)) :
+    gBound (qip3FpInitChannelAdjoint (O.toInput a) p Y m₁ m₂) (2 ^ (3 * p + 3 * b + 4)) := by
+  rw [← getFin_of_lt (qip3FpInitChannelAdjoint (O.toInput a) p Y) m₁.isLt m₂.isLt,
+    getFin_initAdj_eq O a p Y m₁.isLt m₂.isLt]
+  have hcard : (range (O.dimM a * (O.dimV a * O.dimV a))).card ≤ 2 ^ (b + (b + b)) := by
+    simpa [card_range, pow_add] using Nat.mul_le_mul hM (Nat.mul_le_mul hV hV)
+  refine gBound_tdiv (gBound_pow_mono (a := (b + (b + b)) + ((2 * p + 3) + p + 1))
+    (gBound_sum_pow (range (O.dimM a * (O.dimV a * O.dimV a))) _ hcard fun ℓ hℓ => ?_)
+    (by omega)) _
+  have hℓ' := mem_range.mp hℓ
+  have hdV : 0 < O.dimV a := Nat.pos_of_ne_zero fun h => by simp [h] at hℓ'
+  have hrem := Nat.mod_lt ℓ (Nat.mul_pos hdV hdV)
+  have hlt {v u : ℕ} (hv : v < O.dimV a) (hu : u < O.dimM a) :
+      v * O.dimM a + u < O.dimV a * O.dimM a := by
+    simpa only [mul_comm] using Nat.mul_add_lt_mul_of_lt_of_lt hv hu
+  exact gBound_mul_pow
+    (gBound_step0Pair O hs0 (Nat.div_lt_of_lt_mul (by rwa [mul_comm]))
+      (hlt (Nat.mod_lt _ hdV) m₂.isLt) (hlt (Nat.div_lt_of_lt_mul hrem) m₁.isLt))
+    (gBound_getFin hobs _ _)
+
+private theorem gBound_partialTraceRight {κ ι : Type*} [Fintype ι] {c b : ℕ}
+    {A : Matrix (κ × ι) (κ × ι) GaussianInt} (hc : Fintype.card ι ≤ 2 ^ c)
+    (hA : ∀ x y, gBound (A x y) (2 ^ b)) (x y : κ) :
+    gBound (partialTraceRight A x y) (2 ^ (c + b)) := by
+  rw [partialTraceRight_apply]
+  exact gBound_sum_pow univ _ (by rwa [card_univ]) fun m _ => hA (x, m) (y, m)
+
+private theorem gBound_ite_zero {P : Prop} [Decidable P] {z : GaussianInt} {B : ℕ}
+    (h : gBound z B) : gBound (if P then z else 0) B := by
+  split_ifs
+  · exact h
+  · exact gBound_zero B
+
+private theorem gBound_gain1 {dV dM p : ℕ} {inp : QIP3FixedPointInput (Fin dV) (Fin dM)}
+    {c s : ℚ} {t : ℕ} (hp : p = qip3FpPrecision (Fin dV) (Fin dM) c s)
+    (hQ : ∀ x y, gBound (qip3FpAcceptOp inp p x y) (2 ^ (p + 3)))
+    (hobs : ∀ x y, gBound ((qip3FpRound inp c s t).signObs x y) (2 ^ p)) (x y) :
+    gBound (gain1Mat inp c s t x y) (2 ^ (p + 3)) := by
+  subst hp
+  dsimp only [gain1Mat]
+  split_ifs
+  · exact hQ x y
+  · simp only [Matrix.neg_apply, kroneckerMap_apply, Matrix.one_apply]
+    split_ifs
+    · simpa using gBound_pow_mono (gBound_neg (hobs x.1 y.1)) (by omega)
+    · simp [gBound_zero]
 
 private theorem mmwu_val_bound {α : Type} {enc : α ↪ List Bool}
     (O : QIP3PolySpaceOracle enc) {c s : α → ℚ} (a : α)
@@ -1101,138 +972,136 @@ private theorem mmwu_val_bound {α : Type} {enc : α ↪ List Bool}
         (2 : ℝ) ^ qip3FpPrecision (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a)))
     {j : Job} (hv : jobValid (mkSolverParams (O.dimV a) (O.dimM a) (O.v0 a) (c a) (s a)) j) :
     gBound (jobSpec O c s a j) (2 ^ mmwuValBits (O.dimV a) (O.dimM a) (c a) (s a)) := by
-  have ht : j.t < qip3FpRounds (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a) := by
-    have hTpos : 0 < qip3FpRounds (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a) := Nat.succ_pos _
-    dsimp only [jobValid, mkSolverParams] at hv
-    cases htag : j.tag <;> rw [htag] at hv <;> dsimp only at hv <;> omega
   set p := qip3FpPrecision (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a)
-  set R := qip3FpRadius (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a)
+  set T := qip3FpRounds (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a)
   set bD := dimBits (O.dimV a) (O.dimM a)
-  have hVB : 4 * p + 2 * R + 5 * bD + 10 ≤ mmwuValBits (O.dimV a) (O.dimM a) (c a) (s a) := by
-    dsimp only [mmwuValBits, p, R, bD]; omega
-  have hcV : Fintype.card (Fin (O.dimV a)) ≤ 2 ^ bD := by
-    simpa using (dim_le_two_pow_dimBits (O.dimV a) (O.dimM a)).1
-  obtain ⟨hs0, hs1, hQ⟩ := step_and_acceptOp_gBound hsc happrox
+  set bT := Nat.clog 2 (T + 1)
+  set VB := mmwuValBits (O.dimV a) (O.dimM a) (c a) (s a)
+  have hVB : 4 * p + 2 * qip3FpRadius (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a) +
+      5 * bD + bT + 10 = VB := rfl
+  have ht : j.t < T := by
+    have : 0 < T := Nat.succ_pos _
+    cases htag : j.tag <;> simp only [jobValid, mkSolverParams, htag] at hv <;> omega
+  obtain ⟨hvD, hmD, hvmD⟩ := dim_le_two_pow_dimBits (O.dimV a) (O.dimM a)
+  have hcV : Fintype.card (Fin (O.dimV a)) ≤ 2 ^ bD := by simpa using hvD
+  have hcM : Fintype.card (Fin (O.dimM a)) ≤ 2 ^ bD := by simpa using hmD
+  have hcVM : Fintype.card (Fin (O.dimV a) × Fin (O.dimM a)) ≤ 2 ^ bD := by simpa using hvmD
+  have hδ1 := (qip3FpPrecision_exp_bounds (Fin (O.dimV a)) (Fin (O.dimM a)) hsc).1
+  have hs0 := gBound_step_of_approx (V.step ⟨0, by decide⟩) hδ1 happrox.step0_approx
+  have hs1 {x y} hx hy := gBound_step_of_approx (V.step ⟨1, by decide⟩) hδ1 happrox.step1_approx
+    (finProdFinEquiv.symm ⟨x, hx⟩) (finProdFinEquiv.symm ⟨y, hy⟩)
+  have hQ := gBound_acceptOp hδ1 happrox
   obtain ⟨hS1, hS2, hL1, hL2, hexp, hxi, hsig, hns, hobs⟩ :=
     qip3FpSolver_entry_bounds (O.toInput a) V hsc happrox j.t ht
   obtain ⟨_, hw1, _, hw2⟩ := hexp _ le_rfl
-  obtain ⟨hcSum, hcLog, hcTr⟩ := mmwu_val_bound_core hS1 hS2 hL1 hL2 hw1 hw2 j.side j.i j.j
-  have hder := derived_round_gBounds hs0 hQ hxi hsig hobs
-  cases htag : j.tag
-  case constOne | step1AccStar | step1Entry | step0Pair | acceptOp | decides =>
-    exact mmwu_val_bound_static O a hs0 hs1 hQ hv (by simp [htag])
-  all_goals dsimp only [jobValid, mkSolverParams] at hv
-  all_goals rw [htag] at hv
-  all_goals dsimp only at hv
-  all_goals simp only [jobSpec, htag]
+  have hTle : T ≤ 2 ^ bT := (Nat.le_succ _).trans (Nat.le_pow_clog one_lt_two _)
+  have hdiff x y := gBound_sub_pow (gBound_partialTraceRight hcM hxi x y)
+    (gBound_chan1 O hs0 hsig hmD x y) (c := 3 * p + 3 * bD + 5) (by omega) le_rfl
+  have hadj := gBound_initAdj O hs0 hobs hvD hmD
+  have up {z e} (h : gBound z (2 ^ e)) (he : e ≤ VB := by omega) := gBound_pow_mono h he
+  cases htag : j.tag <;> simp only [jobValid, jobSpec, jobLeafVal, mkSolverParams, htag] at hv ⊢
   all_goals obtain ⟨_, hk, hi, hj⟩ := hv
-  case sum => exact hcSum
-  case logPot => exact hcLog
-  case expTerm =>
-    obtain ⟨he1, _, he2, _⟩ := hexp j.k hk
-    exact gBound_pow_mono (gBound_getSide he1 he2 _ _ _) (by omega)
-  case weight => exact gBound_pow_mono (gBound_getSide hw1 hw2 _ _ _) (by omega)
-  case weightTrace => exact hcTr
-  case state => exact gBound_pow_mono (gBound_getSide hxi hsig _ _ _) (by omega)
-  case ptXi => exact gBound_getFin hder.pt _ _
-  case chan1Pre =>
-    rw [getVM_of_lt _ (mul_add_lt_mul hi hk) (mul_add_lt_mul hj hk),
-      finProd_symm_mk hi hk, finProd_symm_mk hj hk]
-    exact hder.pre _ _ _
-  case chan1 => exact gBound_getFin hder.chan1 _ _
-  case diff => exact gBound_getFin hder.diff _ _
-  case ns => exact gBound_pow_mono (gBound_getFin (hns j.k hk) _ _) (by omega)
-  case nsSq =>
-    exact gBound_pow_mono (gBound_getFin
-      (gBound_matMul_pow hcV (hns j.k hk.le) (hns j.k hk.le)) _ _) (by omega)
-  case nsCube =>
-    have hZ := hns j.k hk.le
-    exact gBound_pow_mono (gBound_getFin
-      (gBound_matMul_pow hcV (gBound_matMul_pow hcV hZ hZ) hZ) _ _) (by omega)
-  case signObs => exact gBound_pow_mono (gBound_getFin hobs _ _) (by omega)
-  case initAdj => exact gBound_getFin hder.adj _ _
-  case acceptInt => exact hder.accInt
-  case traceNormInt => exact hder.trInt
-  case gain => exact gBound_getSide hder.gain1 hder.gain2 _ _ _
-  case roundOk =>
-    split_ifs
-    · exact gBound_mono gBound_one Nat.one_le_two_pow
-    · exact gBound_zero _
+  · exact up (e := 0) gBound_one
+  · exact gBound_ite_zero (up (gBound_star (hs1 hi hj)))
+  · exact up (hs1 hi hj)
+  · exact up (gBound_step0Pair O hs0 hk hi hj)
+  · exact up (gBound_getVM hQ _ _)
+  · exact up (gBound_mono (gBound_getSide hS1 hS2 _ _ _) <| (Nat.mul_le_mul_left _ <|
+      Nat.mul_le_mul (by decide : 7 ≤ 2 ^ 3) hTle).trans_eq (by rw [← pow_add, ← pow_add]))
+  · exact up (gBound_mono (gBound_getSide hL1 hL2 _ _ _)
+      ((Nat.mul_le_mul_left _ Nat.lt_two_pow_self.le).trans_eq (pow_add _ _ _).symm))
+  · exact up (gBound_getSide (hexp j.k hk).1 (hexp j.k hk).2.2.1 _ _ _)
+  · exact up (gBound_getSide hw1 hw2 _ _ _)
+  · cases j.side <;> [exact up (gBound_trace_pow hcVM hw1); exact up (gBound_trace_pow hcM hw2)]
+  · exact up (gBound_getSide hxi hsig _ _ _)
+  · exact up (gBound_getFin (gBound_partialTraceRight hcM hxi) _ _)
+  · exact up (gBound_chan1Pre O hs0 hsig hmD hi hj hk)
+  · exact up (gBound_getFin (gBound_chan1 O hs0 hsig hmD) _ _)
+  · exact up (gBound_getFin hdiff _ _)
+  · exact up (gBound_getFin (hns j.k hk) _ _)
+  · exact up (gBound_getFin (gBound_matMul_pow hcV (hns j.k hk.le) (hns j.k hk.le)) _ _)
+  · exact up (gBound_getFin (gBound_matMul_pow hcV
+      (gBound_matMul_pow hcV (hns j.k hk.le) (hns j.k hk.le)) (hns j.k hk.le)) _ _)
+  · exact up (gBound_getFin hobs _ _)
+  · exact up (gBound_getFin hadj _ _)
+  · exact up (gBound_tdiv (gBound_trace_pow hcVM (gBound_matMul_pow hcVM hQ hxi)) _)
+  · exact up (gBound_tdiv (gBound_trace_pow hcV (gBound_matMul_pow hcV hobs hdiff)) _)
+  · exact gBound_getSide (fun x y => up (gBound_gain1 rfl hQ hobs x y)) (fun x y => by
+      dsimp only [gain2Mat]
+      split_ifs <;> [simp [gBound_zero]; exact up (hadj x y)]) _ _ _
+  · exact gBound_ite_zero (up (e := 0) gBound_one)
+  · exact up (gBound_sum_pow (range T) _ (by simpa using hTle) (b := 0) fun _ _ =>
+      gBound_ite_zero gBound_one)
 
 /-! ### Oracle Leaf Certificate and Assembly -/
 
-private theorem psQueryMk {γ : Type} {e : γ ↪ List Bool} {rv rm cv cm : γ → ℕ}
-    (hrv : ComputableInPolySpace rv e encNat) (hrm : ComputableInPolySpace rm e encNat)
-    (hcv : ComputableInPolySpace cv e encNat) (hcm : ComputableInPolySpace cm e encNat) :
-    ComputableInPolySpace (fun x => QIP3EntryQuery.mk (rv x) (rm x) (cv x) (cm x))
-      e encQIP3EntryQuery := by
-  have hmk : ComputableInPolyTime
-      (fun q : ℕ × ℕ × ℕ × ℕ => QIP3EntryQuery.mk q.1 q.2.1 q.2.2.1 q.2.2.2)
-      (encProd encNat (encProd encNat (encProd encNat encNat))) encQIP3EntryQuery := by polytime
-  have h := psMap hmk (hrv.prod (hrm.prod (hcv.prod hcm)))
-  exact h.congr fun _ => rfl
+attribute [local irreducible] encGaussianInt encNat encIntBin encRat
+  encSolverParams encJob encQIP3EntryQuery
 
 private theorem jobLeafVal_ps {α : Type} {enc : α ↪ List Bool} (O : QIP3PolySpaceOracle enc)
     {sp : α → SolverParams} (hsp : ComputableInPolySpace sp enc encSolverParams) :
     ComputableInPolySpace (fun q : α × Job => jobLeafVal O q.1 (sp q.1) q.2)
       (encProd enc encJob) encGaussianInt := by
-  have ha := ComputableInPolySpace.of_polyTime (ComputableInPolyTime.fst enc encJob)
-  have hjb := ComputableInPolyTime.snd enc encJob
-  have hsp' := hsp.comp ha
-  have htag := ComputableInPolySpace.of_polyTime (encJob_tag_polyTime hjb)
-  have hk := ComputableInPolySpace.of_polyTime (encJob_k_polyTime hjb)
-  have hi := ComputableInPolySpace.of_polyTime (encJob_i_polyTime hjb)
-  have hj := ComputableInPolySpace.of_polyTime (encJob_j_polyTime hjb)
-  have hdM := psMap (encSolverParams_dM_polyTime .id') hsp'
-  have hv0 := psMap (encSolverParams_v0_polyTime .id') hsp'
-  have h2p := psMap (encSolverParams_twoP_polyTime .id') hsp'
-  have hid := psDiv hi hdM
-  have him := psMod hi hdM
-  have hjd := psDiv hj hdM
-  have hjm := psMod hj hdM
-  have hs1 := O.computableInPolySpace_step1.comp (ha.prod (psQueryMk hid him hjd hjm))
-  have hs0i := O.computableInPolySpace_step0.comp (ha.prod (psQueryMk hid hk hv0 him))
-  have hs0j := O.computableInPolySpace_step0.comp (ha.prod (psQueryMk hjd hk hv0 hjm))
-  have hG := encGaussianInt_apply
-  refine (psCasesAll allJobTags mem_allJobTags .constOne htag
-    (f := fun tg q => jobLeafVal O q.1 (sp q.1) { q.2 with tag := tg })
-    fun tg => ?_).congr fun _ => rfl
+  let pt {γ δ : Type} {e₁ : γ ↪ List Bool} {e₂ : δ ↪ List Bool} {f : γ → δ} :=
+    @ComputableInPolySpace.of_polyTime γ δ f e₁ e₂
+  let QS := (α × Job) × SolverParams
+  let eQS : QS ↪ List Bool := encProd (encProd enc encJob) encSolverParams
+  have _ : ComputableInPolyTime (fun x : QS => x.1.2.i % x.2.dM) eQS encNat :=
+    ComputableInPolyTime.binary_mod' (by polytime) (by polytime)
+  have _ : ComputableInPolyTime (fun x : QS => x.1.2.j % x.2.dM) eQS encNat :=
+    ComputableInPolyTime.binary_mod' (by polytime) (by polytime)
+  have hqs : ComputableInPolySpace (fun q : α × Job => (q, sp q.1)) (encProd enc encJob) eQS :=
+    ComputableInPolySpace.id'.prod (hsp.comp (pt (.fst enc encJob)))
+  have via {γ δ : Type} {eγ : γ ↪ List Bool} {eδ : δ ↪ List Bool} {g : γ → δ}
+      (hg : ComputableInPolySpace g eγ eδ) (f : QS → γ)
+      (hf : ComputableInPolyTime f eQS eγ := by polytime) := hg.comp ((pt hf).comp hqs)
+  have hacc := via O.computableInPolySpace_acc fun x => (x.1.1, x.1.2.i / x.2.dM)
+  have hs1 := via O.computableInPolySpace_step1 fun x =>
+    (x.1.1, ⟨x.1.2.i / x.2.dM, x.1.2.i % x.2.dM, x.1.2.j / x.2.dM, x.1.2.j % x.2.dM⟩)
+  have hs0i := via O.computableInPolySpace_step0 fun x =>
+    (x.1.1, ⟨x.1.2.i / x.2.dM, x.1.2.k, x.2.v0, x.1.2.i % x.2.dM⟩)
+  have hs0j := via O.computableInPolySpace_step0 fun x =>
+    (x.1.1, ⟨x.1.2.j / x.2.dM, x.1.2.k, x.2.v0, x.1.2.j % x.2.dM⟩)
+  refine (ComputableInPolySpace.finite_cases (tag := fun q : α × Job => q.2.tag)
+    (branch := fun tg q => jobLeafVal O q.1 (sp q.1) { q.2 with tag := tg })
+    (pt (by polytime)) fun tg => ?_).congr fun _ => rfl
   cases tg <;> dsimp only [jobLeafVal]
-  case constOne => exact psConst 1
+  case constOne => exact pt (.const 1)
   case step1AccStar =>
-    exact (O.computableInPolySpace_acc.comp (ha.prod hid)).ite
-      (psMap (gInt_star_pt hG) hs1) (psConst 0)
+    exact hacc.ite ((pt ComputableInPolyTime.gaussianInt_star).comp hs1) (pt (.const 0))
   case step1Entry => exact hs1
-  case step0Pair => exact psMap2 (gInt_mul_pt hG) hs0i (psMap (gInt_star_pt hG) hs0j)
-  case expTerm => exact psIte (psEq hi hj) (psMap (gInt_natCast_pt hG) h2p) (psConst 0)
-  all_goals exact psConst 0
+  case step0Pair =>
+    exact (pt (f := fun z : GaussianInt × GaussianInt => z.1 * star z.2) (by polytime)).comp
+      (hs0i.prod hs0j)
+  case expTerm =>
+    exact via (ComputableInPolySpace.id' (encIn := encGaussianInt)) fun x =>
+      if x.1.2.i = x.1.2.j then (x.2.twoP : GaussianInt) else 0
+  all_goals exact pt (.const 0)
 
 private theorem mmwuDag_computable {α : Type} {enc : α ↪ List Bool} (O : QIP3PolySpaceOracle enc)
     {sp : α → SolverParams} (hsp : ComputableInPolySpace sp enc encSolverParams) :
-    (mmwuDagOf O sp).Computable enc encJob encGaussianInt := by
-  have hspj := (hsp.comp (psFst enc encJob)).prod (psSnd enc encJob)
+    (mmwuDagOf O sp).Computable enc encJob := by
+  let pt {γ δ : Type} {e₁ : γ ↪ List Bool} {e₂ : δ ↪ List Bool} {f : γ → δ} :=
+    @ComputableInPolySpace.of_polyTime γ δ f e₁ e₂
+  have hfst : ComputableInPolySpace (fun q : α × Job => q.1) (encProd enc encJob) enc :=
+    pt (by polytime)
+  have hsnd : ComputableInPolySpace (fun q : α × Job => q.2) (encProd enc encJob) encJob :=
+    pt (by polytime)
+  have hspj := (hsp.comp hfst).prod hsnd
   have hlift {γ : Type} (eγ : γ ↪ List Bool) :=
-    (hspj.comp (psFst (encProd enc encJob) eγ)).prod (psSnd (encProd enc encJob) eγ)
-  obtain ⟨hQL, hQR⟩ := jobDotQ_ps
-  have hmode := jobMode_ps.comp (psSnd enc encJob)
-  have hb1 := jobBinQ1_ps.comp hspj
-  have hb2 := (jobBinQ2_ps encGaussianInt_apply).comp (hlift encGaussianInt)
-  have hbf := (jobBinFinish_ps encGaussianInt_apply).comp
-    (hlift (encProd encGaussianInt encGaussianInt))
-  have hdl := jobDotLen_ps.comp hspj
-  have hdql := hQL.comp (hlift encNat)
-  have hdqr := hQR.comp (hlift encNat)
-  have hdd := jobDotDiv_ps.comp hspj
+    (hspj.comp (pt (.fst (encProd enc encJob) eγ))).prod (pt (.snd (encProd enc encJob) eγ))
+  obtain ⟨hQL, hQR⟩ := jobDotQ_pt
   exact
-    { mode := hmode.congr fun _ => rfl
+    { mode := ((pt jobMode_pt).comp hsnd).congr fun _ => rfl
       leafVal := jobLeafVal_ps O hsp
-      binQ1 := hb1.congr fun _ => rfl
-      binQ2 := hb2.congr fun ⟨⟨_, _⟩, _⟩ => rfl
-      binFinish := hbf.congr fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
-      dotLen := hdl.congr fun _ => rfl
-      dotQL := hdql.congr fun ⟨⟨_, _⟩, _⟩ => rfl
-      dotQR := hdqr.congr fun ⟨⟨_, _⟩, _⟩ => rfl
-      dotDiv := hdd.congr fun _ => rfl }
+      binQ1 := ((pt jobBinQ1_pt).comp hspj).congr fun _ => rfl
+      binQ2 := ((pt jobBinQ2_pt).comp (hlift encGaussianInt)).congr fun ⟨⟨_, _⟩, _⟩ => rfl
+      binFinish := ((pt jobBinFinish_pt).comp
+        (hlift (encProd encGaussianInt encGaussianInt))).congr fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
+      dotLen := ((pt jobDotLen_pt).comp hspj).congr fun _ => rfl
+      dotQL := ((pt hQL).comp (hlift encNat)).congr fun ⟨⟨_, _⟩, _⟩ => rfl
+      dotQR := ((pt hQR).comp (hlift encNat)).congr fun ⟨⟨_, _⟩, _⟩ => rfl
+      dotDiv := ((pt jobDotDiv_pt).comp hspj).congr fun _ => rfl }
 
 private theorem re_sum_ite_one_pos_iff (T : ℕ) (P : ℕ → Bool) :
     (0 : ℤ) < (∑ t ∈ range T, if P t then (1 : GaussianInt) else 0).re ↔
@@ -1276,27 +1145,30 @@ theorem computableInPolySpace_qip3FpDecides {α : Type} {enc : α ↪ List Bool}
   have hdM_sz : PolyBounded (fun a => (enc a).length) fun a => (O.dimM a).size := by
     simpa only [length_encNat_eq_size] using O.computableInPolySpace_dimM.polyBounded_length
   have habs : ∀ a, |c a - s a| ≤ 1 := fun a => by
-    rw [abs_of_pos (sub_pos.mpr (hsc a))]; exact hg1 a
+    rw [abs_of_pos (sub_pos.mpr (hsc a))]
+    exact hg1 a
   obtain ⟨hT, hR, hK, hm', hsShr, hp⟩ := polyBounded_all_params hdV_sz hdM_sz habs hgap
   let sp (a : α) := mkSolverParams (O.dimV a) (O.dimM a) (O.v0 a) (c a) (s a)
   have hsp := polySpace_mkSolverParams O.computableInPolySpace_dimV O.computableInPolySpace_dimM
     O.computableInPolySpace_v0 hc hs hp hsShr
   have hbD : PolyBounded (fun a => (enc a).length) fun a => dimBits (O.dimV a) (O.dimM a) :=
-    ((hdV_sz.add (.const 1)).add (hdM_sz.add (.const 1))).mono fun _ =>
-      Nat.add_le_add (clog_two_succ_le_size_succ _) (clog_two_succ_le_size_succ _)
+    (hdV_sz.add hdM_sz).mono fun _ => by
+      simp only [dimBits, Nat.clog_two_eq_size_pred, Nat.add_sub_cancel, le_rfl]
   have hbT : PolyBounded (fun a => (enc a).length)
       fun a => Nat.clog 2 (qip3FpRounds (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a) + 1) :=
-    (hT.add (.const 1)).mono fun _ => Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
+    (hT.add (.const 1)).mono fun _ => Nat.clog_le_self 2 _
   have hbK : PolyBounded (fun a => (enc a).length)
       fun a => Nat.clog 2 (qip3FpExpOrder (Fin (O.dimV a)) (Fin (O.dimM a)) (c a) (s a) + 1) :=
-    (hK.add (.const 1)).mono fun _ => Nat.clog_le_of_le_pow Nat.lt_two_pow_self.le
+    (hK.add (.const 1)).mono fun _ => Nat.clog_le_self 2 _
   have hS : (mmwuDag O c s).Sound encJob (jobSpec O c s) (fun a => jobValid (sp a))
       (fun a => jobLevel (sp a)) (fun a => 2 + (sp a).rounds * roundStride (sp a))
       (fun a => jobBitsCap (sp a)) (fun a => mmwuValBits (O.dimV a) (O.dimM a) (c a) (s a))
       (fun a => mmwuLenBits (O.dimV a) (O.dimM a) (c a) (s a)) :=
     { level_le := fun a _ hv => jobLevel_le_max (sp a) hv
       job_len := fun a _ hv => job_length_le (sp a) hv
-      val_bound := fun a _ hv => let ⟨_, hVa⟩ := happrox a; mmwu_val_bound O a (hsc a) hVa hv
+      val_bound := fun a _ hv => by
+        obtain ⟨_, hVa⟩ := happrox a
+        exact mmwu_val_bound O a (hsc a) hVa hv
       leaf_ok := fun a _ hv hm => mmwu_leaf_eq O c s a hv hm
       bin_ok := fun a j hv hm => by
         obtain ⟨h1, h2, h3, h4⟩ :=
@@ -1305,15 +1177,23 @@ theorem computableInPolySpace_qip3FpDecides {α : Type} {enc : α ↪ List Bool}
       dot_ok := fun a j hv hm =>
         ⟨mmwu_dotLen_le _ _ _ _ _ j, fun _ hℓ => mmwu_dot_valid_level (sp a) hv hm hℓ,
          mmwu_dot_eq O c s a hv hm⟩ }
-  have hroot := (mmwuDag O c s).computableInPolySpace encGaussianInt_apply
+  have hroot := (mmwuDag O c s).computableInPolySpace
     (root := ⟨.decides, false, 0, 0, 0, 0⟩) (mmwuDag_computable O hsp) hS
-    (by dsimp only [sp, mkSolverParams, roundStride]; growth_poly)
-    (by dsimp only [sp, mkSolverParams, jobBitsCap]; growth_poly)
-    (by dsimp only [mmwuValBits]; growth_poly)
-    (by dsimp only [mmwuLenBits]; growth_poly)
+    (by
+      dsimp only [sp, mkSolverParams, roundStride]
+      growth_poly)
+    (by
+      dsimp only [sp, mkSolverParams, jobBitsCap]
+      growth_poly)
+    (by
+      dsimp only [mmwuValBits]
+      growth_poly)
+    (by
+      dsimp only [mmwuLenBits]
+      growth_poly)
     (fun _ => ⟨rfl, rfl, rfl, rfl⟩)
-  have hpos := psMap
-    (ComputableInPolyTime.intBin_isPos.comp (gInt_re_pt encGaussianInt_apply)) hroot
+  have hpos := (ComputableInPolySpace.of_polyTime
+    (ComputableInPolyTime.intBin_isPos.comp ComputableInPolyTime.gaussianInt_re)).comp hroot
   refine hpos.congr fun a => ?_
   dsimp only [Function.comp_apply, jobSpec, qip3FpDecides]
   exact Bool.eq_iff_iff.mpr (decide_eq_true_iff.trans (re_sum_ite_one_pos_iff _ _))

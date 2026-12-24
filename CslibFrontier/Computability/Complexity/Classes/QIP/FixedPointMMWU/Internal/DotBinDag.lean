@@ -9,17 +9,19 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.GaussianInt
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GaussianDyadic
-public import Mathlib.Data.Nat.Log
+public import Mathlib.Basic.Finite.Defs
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Recursion
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Finite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.GaussianInt
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Ring
@@ -30,10 +32,9 @@ import Mathlib.Tactic.Ring
 Internal Turing-machine-level helper module imported by
 `CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Internal.SpaceDag` and privately
 by `CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Space`. It provides
-polynomial-time arithmetic and power-of-two magnitude bounds (`gBound`) for `GaussianInt` under any
-binary pair encoding matching `encProd encIntBin encIntBin (z.re, z.im)`, lightweight
-`ComputableInPolySpace` combinators, and a generic deterministic polynomial-space evaluator
-(`DotBinDag.computableInPolySpace`) built on
+power-of-two magnitude bounds (`gBound`) for `GaussianInt` and a generic deterministic
+polynomial-space evaluator (`DotBinDag.computableInPolySpace`) over
+`Turing.MultiTapeTM.encGaussianInt`, built on
 `Turing.MultiTapeTM.ComputableInSpaceWithOutput.recWith`.
 
 ## Main definitions
@@ -49,9 +50,6 @@ binary pair encoding matching `encProd encIntBin encIntBin (z.re, z.im)`, lightw
 * `Cslib.Quantum.FixedPointMMWU.Internal.DotBinDag.computableInPolySpace`: evaluates the root of a
   sound, polynomial-space-computable `DotBinDag` of polynomial depth, job width, value width, and
   logarithmic loop length in deterministic polynomial space.
-* `Cslib.Quantum.FixedPointMMWU.Internal.polySpace_twoPow`,
-  `Cslib.Quantum.FixedPointMMWU.Internal.psCasesAll`: binary power-of-two and finite-list case
-  dispatch in `ComputableInPolySpace`.
 -/
 
 public section
@@ -61,119 +59,9 @@ namespace Cslib.Quantum.FixedPointMMWU.Internal
 open Finset Turing.MultiTapeTM
 open Cslib.Matrix.GaussianDyadic
 
-/-! ### Gaussian-Integer Arithmetic, Magnitude Bounds, and `PolySpace` Combinators -/
+/-! ### Gaussian-Integer Magnitude Bounds -/
 
 section Helpers
-
-open ComputableInPolyTime
-
-private abbrev encIntPair : ℤ × ℤ ↪ List Bool :=
-  encProd encIntBin encIntBin
-
-private theorem gInt_pair_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun z : GaussianInt => (z.re, z.im)) encG encIntPair :=
-  ComputableInPolyTime.of_eq fun z => (hG z).symm
-
-/-- Projecting the real part of a binary-pair-encoded Gaussian integer is polynomial time. -/
-theorem gInt_re_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun z : GaussianInt => z.re) encG encIntBin :=
-  (gInt_pair_pt hG).fst'
-
-private theorem gInt_im_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun z : GaussianInt => z.im) encG encIntBin :=
-  (gInt_pair_pt hG).snd'
-
-private theorem gInt_mk_pt {α : Type} {encA : α ↪ List Bool} {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im))
-    {r i : α → ℤ} (hr : ComputableInPolyTime r encA encIntBin)
-    (hi : ComputableInPolyTime i encA encIntBin) :
-    ComputableInPolyTime (fun a => (⟨r a, i a⟩ : GaussianInt)) encA encG :=
-  (hr.prod hi).of_enc_eq fun a => hG ⟨r a, i a⟩
-
-/-- Addition of binary-pair-encoded Gaussian integers is polynomial time. -/
-theorem gInt_add_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun p : GaussianInt × GaussianInt => p.1 + p.2)
-      (encProd encG encG) encG := by
-  have hre := gInt_re_pt hG
-  have him := gInt_im_pt hG
-  exact (gInt_mk_pt hG (r := fun p => p.1.re + p.2.re) (i := fun p => p.1.im + p.2.im)
-    (by polytime) (by polytime)).of_enc_eq fun _ => rfl
-
-/-- Subtraction of binary-pair-encoded Gaussian integers is polynomial time. -/
-theorem gInt_sub_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun p : GaussianInt × GaussianInt => p.1 - p.2)
-      (encProd encG encG) encG := by
-  have hre := gInt_re_pt hG
-  have him := gInt_im_pt hG
-  exact (gInt_mk_pt hG (r := fun p => p.1.re - p.2.re) (i := fun p => p.1.im - p.2.im)
-    (by polytime) (by polytime)).of_enc_eq fun _ => rfl
-
-/-- Negation of a binary-pair-encoded Gaussian integer is polynomial time. -/
-theorem gInt_neg_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun z : GaussianInt => -z) encG encG :=
-  (gInt_mk_pt hG (intBin_neg.comp (gInt_re_pt hG))
-    (intBin_neg.comp (gInt_im_pt hG))).of_enc_eq fun _ => rfl
-
-/-- Conjugation of a binary-pair-encoded Gaussian integer is polynomial time. -/
-theorem gInt_star_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun z : GaussianInt => star z) encG encG :=
-  (gInt_mk_pt hG (gInt_re_pt hG) (intBin_neg.comp (gInt_im_pt hG))).of_enc_eq fun _ => rfl
-
-/-- Multiplication of binary-pair-encoded Gaussian integers is polynomial time. -/
-theorem gInt_mul_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun p : GaussianInt × GaussianInt => p.1 * p.2)
-      (encProd encG encG) encG := by
-  have hre := gInt_re_pt hG
-  have him := gInt_im_pt hG
-  refine (gInt_mk_pt hG
-    (r := fun p => p.1.re * p.2.re - p.1.im * p.2.im)
-    (i := fun p => p.1.re * p.2.im + p.1.im * p.2.re)
-    (by polytime) (by polytime)).of_enc_eq fun ⟨x, y⟩ => ?_
-  apply congrArg encG
-  apply Zsqrtd.ext
-  · simp only [Zsqrtd.re_mul]; ring
-  · simp only [Zsqrtd.im_mul]
-
-/-- Integer scalar multiplication of a binary-pair-encoded Gaussian integer is polynomial time. -/
-theorem gInt_zsmul_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun p : ℤ × GaussianInt => p.1 • p.2)
-      (encProd encIntBin encG) encG := by
-  have hre := gInt_re_pt hG
-  have him := gInt_im_pt hG
-  refine (gInt_mk_pt hG (r := fun p => p.1 * p.2.re) (i := fun p => p.1 * p.2.im)
-    (by polytime) (by polytime)).of_enc_eq fun ⟨k, z⟩ => ?_
-  apply congrArg encG
-  apply Zsqrtd.ext <;> simp [zsmul_eq_mul]
-
-/-- Truncated division `gTdiv` of a binary-pair-encoded Gaussian integer is polynomial time. -/
-theorem gInt_tdiv_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun p : GaussianInt × ℤ => gTdiv p.1 p.2)
-      (encProd encG encIntBin) encG := by
-  have hre := gInt_re_pt hG
-  have him := gInt_im_pt hG
-  have hp1 : ComputableInPolyTime (fun p : GaussianInt × ℤ => (p.1.re, p.2))
-      (encProd encG encIntBin) encIntPair := by polytime
-  have hp2 : ComputableInPolyTime (fun p : GaussianInt × ℤ => (p.1.im, p.2))
-      (encProd encG encIntBin) encIntPair := by polytime
-  exact (gInt_mk_pt hG (intBin_tdiv.comp hp1) (intBin_tdiv.comp hp2)).of_enc_eq fun _ => rfl
-
-/-- Casting a binary natural number to a binary-pair-encoded Gaussian integer is polynomial time. -/
-theorem gInt_natCast_pt {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im)) :
-    ComputableInPolyTime (fun n : ℕ => (n : GaussianInt)) encNat encG := by
-  refine (gInt_mk_pt hG intBin_natCast (const 0)).of_enc_eq fun n => ?_
-  apply congrArg encG
-  apply Zsqrtd.ext <;> simp
 
 /-- Componentwise absolute-value bound on a Gaussian integer. -/
 @[expose] def gBound (z : GaussianInt) (B : ℕ) : Prop :=
@@ -268,145 +156,14 @@ theorem gBound_sum_pow {ι : Type*} (s : Finset ι) (f : ι → GaussianInt) {c 
   rw [pow_add]
   exact Nat.mul_le_mul_right _ hc
 
-/-- If `n ≤ 2 ^ b`, then `n.size ≤ b + 1`. -/
-theorem size_le_of_le_two_pow {n b : ℕ} (h : n ≤ 2 ^ b) : n.size ≤ b + 1 :=
-  Nat.size_le.mpr (h.trans_lt (Nat.pow_lt_pow_right one_lt_two (Nat.lt_succ_self b)))
-
-private theorem length_encG_le {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im))
-    {z : GaussianInt} {b : ℕ} (h : gBound z (2 ^ b)) :
-    (encG z).length ≤ 3 * b + 7 := by
-  have hr : (encIntBin z.re).length ≤ b + 2 := by
-    rw [length_encIntBin]
-    exact Nat.add_le_add_right (size_le_of_le_two_pow h.1) 1
-  have hi : (encIntBin z.im).length ≤ b + 2 := by
-    rw [length_encIntBin]
-    exact Nat.add_le_add_right (size_le_of_le_two_pow h.2) 1
-  rw [hG z, length_encProd]
-  dsimp only
+private theorem length_encG_le {z : GaussianInt} {b : ℕ} (h : gBound z (2 ^ b)) :
+    (encGaussianInt z).length ≤ 3 * b + 7 := by
+  have hr : z.re.natAbs.size ≤ b + 1 := by
+    simpa only [length_encNat_eq_size] using length_encNat_le_of_le_two_pow h.1
+  have hi : z.im.natAbs.size ≤ b + 1 := by
+    simpa only [length_encNat_eq_size] using length_encNat_le_of_le_two_pow h.2
+  rw [length_encGaussianInt]
   omega
-
-/-- Computing `2 ^ f a` in binary is polynomial space when `f` is polynomial space and
-polynomially bounded. -/
-theorem polySpace_twoPow {α : Type} {enc : α ↪ List Bool} {f : α → ℕ}
-    (hf : ComputableInPolySpace f enc encNat)
-    (hb : PolyBounded (fun a => (enc a).length) f) :
-    ComputableInPolySpace (fun a => 2 ^ f a) enc encNat := by
-  obtain ⟨S, hS, hfS⟩ := hf.exists_inSpace
-  exact .of_inSpace (hS.add hb)
-    (ComputableInSpaceWithOutput.budget_twoPow
-      (hfS.mono_le fun _ => Nat.le_add_right _ _)
-      (.of_le fun _ => Nat.le_add_left _ _))
-
-/-- Constant function in `ComputableInPolySpace`. -/
-theorem psConst {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    (b : β) : ComputableInPolySpace (fun _ : α => b) encA encB :=
-  .of_polyTime (.const b)
-
-/-- First projection in `ComputableInPolySpace`. -/
-theorem psFst {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
-    ComputableInPolySpace (fun p : α × β => p.1) (encProd encA encB) encA :=
-  .of_polyTime (fst encA encB)
-
-/-- Second projection in `ComputableInPolySpace`. -/
-theorem psSnd {α β : Type} (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
-    ComputableInPolySpace (fun p : α × β => p.2) (encProd encA encB) encB :=
-  .of_polyTime (snd encA encB)
-
-/-- Post-compose a `ComputableInPolySpace` function with a `ComputableInPolyTime` function. -/
-theorem psMap {α β γ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {encC : γ ↪ List Bool} {g : β → γ} {f : α → β}
-    (hg : ComputableInPolyTime g encB encC) (hf : ComputableInPolySpace f encA encB) :
-    ComputableInPolySpace (fun a => g (f a)) encA encC :=
-  (ComputableInPolySpace.of_polyTime hg).comp hf
-
-/-- Combine two `ComputableInPolySpace` functions with a binary `ComputableInPolyTime` function. -/
-theorem psMap2 {α β γ δ : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {encC : γ ↪ List Bool} {encD : δ ↪ List Bool} {g : β × γ → δ} {f₁ : α → β} {f₂ : α → γ}
-    (hg : ComputableInPolyTime g (encProd encB encC) encD)
-    (h₁ : ComputableInPolySpace f₁ encA encB) (h₂ : ComputableInPolySpace f₂ encA encC) :
-    ComputableInPolySpace (fun a => g (f₁ a, f₂ a)) encA encD :=
-  (ComputableInPolySpace.of_polyTime hg).comp (h₁.prod h₂)
-
-/-- Conditional on a decidable proposition in `ComputableInPolySpace`. -/
-theorem psIte {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {P : α → Prop} [DecidablePred P] {f g : α → β}
-    (hP : ComputableInPolySpace (fun a => decide (P a)) encA encBool)
-    (hf : ComputableInPolySpace f encA encB)
-    (hg : ComputableInPolySpace g encA encB) :
-    ComputableInPolySpace (fun a => if P a then f a else g a) encA encB :=
-  (hP.ite hf hg).congr fun a => by simp only [decide_eq_true_eq]
-
-/-- Equality test on any encoded type in `ComputableInPolySpace`. -/
-theorem psEq {α β : Type} [DecidableEq β] {encA : α ↪ List Bool} {encB : β ↪ List Bool}
-    {f g : α → β} (hf : ComputableInPolySpace f encA encB)
-    (hg : ComputableInPolySpace g encA encB) :
-    ComputableInPolySpace (fun a => decide (f a = g a)) encA encBool :=
-  psMap2 (decide_eq' (fst encB encB) (snd encB encB)) hf hg
-
-/-- Binary natural-number addition in `ComputableInPolySpace`. -/
-theorem psAdd {α : Type} {e : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInPolySpace f e encNat) (hg : ComputableInPolySpace g e encNat) :
-    ComputableInPolySpace (fun a => f a + g a) e encNat := psMap2 binary_add hf hg
-
-/-- Binary natural-number subtraction in `ComputableInPolySpace`. -/
-theorem psSub {α : Type} {e : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInPolySpace f e encNat) (hg : ComputableInPolySpace g e encNat) :
-    ComputableInPolySpace (fun a => f a - g a) e encNat := psMap2 binary_sub hf hg
-
-/-- Binary natural-number multiplication in `ComputableInPolySpace`. -/
-theorem psMul {α : Type} {e : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInPolySpace f e encNat) (hg : ComputableInPolySpace g e encNat) :
-    ComputableInPolySpace (fun a => f a * g a) e encNat := psMap2 binary_mul hf hg
-
-/-- Binary natural-number division in `ComputableInPolySpace`. -/
-theorem psDiv {α : Type} {e : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInPolySpace f e encNat) (hg : ComputableInPolySpace g e encNat) :
-    ComputableInPolySpace (fun a => f a / g a) e encNat := psMap2 binary_div hf hg
-
-/-- Binary natural-number remainder in `ComputableInPolySpace`. -/
-theorem psMod {α : Type} {e : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInPolySpace f e encNat) (hg : ComputableInPolySpace g e encNat) :
-    ComputableInPolySpace (fun a => f a % g a) e encNat := psMap2 binary_mod hf hg
-
-/-- Binary natural-number strict comparison in `ComputableInPolySpace`. -/
-theorem psLt {α : Type} {e : α ↪ List Bool} {f g : α → ℕ}
-    (hf : ComputableInPolySpace f e encNat) (hg : ComputableInPolySpace g e encNat) :
-    ComputableInPolySpace (fun a => decide (f a < g a)) e encBool := psMap2 binary_lt hf hg
-
-private theorem psCasesList {α β κ : Type} [DecidableEq κ]
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encK : κ ↪ List Bool}
-    (ks : List κ) (k₀ : κ) {tag : α → κ} {f : κ → α → β}
-    (htag : ComputableInPolySpace tag encA encK)
-    (hf : ∀ k, ComputableInPolySpace (f k) encA encB) :
-    ComputableInPolySpace
-      (fun a => if tag a ∈ ks then f (tag a) a else f k₀ a) encA encB := by
-  induction ks with
-  | nil => exact (hf k₀).congr fun _ => by simp
-  | cons k ks ih =>
-    refine (psIte (psEq htag (psConst k)) (hf k) ih).congr fun a => ?_
-    by_cases h : tag a = k <;> simp [h]
-
-/-- Finite-list case dispatch in `ComputableInPolySpace`. -/
-theorem psCasesAll {α β κ : Type}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {encK : κ ↪ List Bool}
-    (ks : List κ) (hall : ∀ k, k ∈ ks) (k₀ : κ) {tag : α → κ} {f : κ → α → β}
-    (htag : ComputableInPolySpace tag encA encK)
-    (hf : ∀ k, ComputableInPolySpace (f k) encA encB) :
-    ComputableInPolySpace (fun a => f (tag a) a) encA encB := by
-  classical
-  exact (psCasesList ks k₀ htag hf).congr fun a => by simp [hall (tag a)]
-
-/-- `v * dM + m < dV * dM` whenever `v < dV` and `m < dM`. -/
-theorem mul_add_lt_mul {v m dV dM : ℕ} (hv : v < dV) (hm : m < dM) :
-    v * dM + m < dV * dM := by
-  simpa only [Nat.mul_comm dM v] using Nat.mul_add_lt_mul_of_lt_of_lt hv hm
-
-/-- `Nat.clog 2 (n + 1) ≤ n.size + 1`. -/
-theorem clog_two_succ_le_size_succ (n : ℕ) : Nat.clog 2 (n + 1) ≤ n.size + 1 := by
-  refine Nat.clog_le_of_le_pow ?_
-  have := Nat.lt_size_self n
-  rw [pow_succ]; omega
 
 end Helpers
 
@@ -429,12 +186,19 @@ private def NodeMode.toNat : NodeMode → ℕ
   | .bin => 1
   | .dot => 2
 
+private theorem NodeMode.toNat_injective : Function.Injective NodeMode.toNat := by
+  intro a b h
+  cases a <;> cases b <;> simp_all [NodeMode.toNat]
+
+/-- `NodeMode` has finitely many constructors. -/
+instance : Finite NodeMode :=
+  Finite.of_injective (fun m : NodeMode => (⟨m.toNat, by cases m <;> decide⟩ : Fin 3)) fun _ _ h =>
+    NodeMode.toNat_injective (congrArg Fin.val h)
+
 /-- Binary encoding of `NodeMode` via `0, 1, 2`. -/
 def encNodeMode : NodeMode ↪ List Bool where
   toFun m := encNat m.toNat
-  inj' a b h := by
-    have := encNat.injective h
-    cases a <;> cases b <;> simp_all [NodeMode.toNat]
+  inj' _ _ h := NodeMode.toNat_injective (encNat.injective h)
 
 private structure DagFrame (J : Type) where
   job : J
@@ -442,9 +206,10 @@ private structure DagFrame (J : Type) where
   acc : GaussianInt
   tmp : GaussianInt
 
-private enc_structure encDagFrame (J : Type) (encJ : J ↪ List Bool)
-    (encG : GaussianInt ↪ List Bool) : DagFrame J where
-  job : encJ, idx : encNat, acc : encG, tmp : encG
+private enc_structure encDagFrame (J : Type) (encJ : J ↪ List Bool) : DagFrame J where
+  job : encJ, idx : encNat, acc : encGaussianInt, tmp : encGaussianInt
+
+attribute [local irreducible] encGaussianInt encNat encIntBin
 
 /-- A DAG of `GaussianInt`-valued jobs built from leaves, two-query adaptive combinators, and
 truncated-division inner products. -/
@@ -470,19 +235,20 @@ structure DotBinDag (α J : Type) where
 
 /-- Polynomial-space computability of all local transition maps of a `DotBinDag`. -/
 structure DotBinDag.Computable {α J : Type} (D : DotBinDag α J)
-    (encA : α ↪ List Bool) (encJ : J ↪ List Bool) (encG : GaussianInt ↪ List Bool) : Prop where
+    (encA : α ↪ List Bool) (encJ : J ↪ List Bool) : Prop where
   /-- `D.mode` is computable in polynomial space. -/
   mode : ComputableInPolySpace (fun p : α × J => D.mode p.1 p.2) (encProd encA encJ) encNodeMode
   /-- `D.leafVal` is computable in polynomial space. -/
-  leafVal : ComputableInPolySpace (fun p : α × J => D.leafVal p.1 p.2) (encProd encA encJ) encG
+  leafVal : ComputableInPolySpace (fun p : α × J => D.leafVal p.1 p.2)
+    (encProd encA encJ) encGaussianInt
   /-- `D.binQ1` is computable in polynomial space. -/
   binQ1 : ComputableInPolySpace (fun p : α × J => D.binQ1 p.1 p.2) (encProd encA encJ) encJ
   /-- `D.binQ2` is computable in polynomial space. -/
   binQ2 : ComputableInPolySpace (fun ((a, j), z) => D.binQ2 a j z)
-    (encProd (encProd encA encJ) encG) encJ
+    (encProd (encProd encA encJ) encGaussianInt) encJ
   /-- `D.binFinish` is computable in polynomial space. -/
   binFinish : ComputableInPolySpace (fun ((a, j), (z₁, z₂)) => D.binFinish a j z₁ z₂)
-    (encProd (encProd encA encJ) (encProd encG encG)) encG
+    (encProd (encProd encA encJ) (encProd encGaussianInt encGaussianInt)) encGaussianInt
   /-- `D.dotLen` is computable in polynomial space. -/
   dotLen : ComputableInPolySpace (fun p : α × J => D.dotLen p.1 p.2) (encProd encA encJ) encNat
   /-- `D.dotQL` is computable in polynomial space. -/
@@ -546,67 +312,57 @@ private def DotBinDag.body {α J : Type} (D : DotBinDag α J) :
         else
           .inr (gTdiv acc' (D.dotDiv a j))
 
-private theorem psDagFrameMk {γ J : Type} {encC : γ ↪ List Bool} {encJ : J ↪ List Bool}
-    {encG : GaussianInt ↪ List Bool} {hj : γ → J} {hi : γ → ℕ} {ha ht : γ → GaussianInt}
-    (pj : ComputableInPolySpace hj encC encJ) (pi : ComputableInPolySpace hi encC encNat)
-    (pa : ComputableInPolySpace ha encC encG) (pt : ComputableInPolySpace ht encC encG) :
-    ComputableInPolySpace (fun x => (⟨hj x, hi x, ha x, ht x⟩ : DagFrame J))
-      encC (encDagFrame J encJ encG) := by
-  let encT := encProd encJ (encProd encNat (encProd encG encG))
-  have hmk : ComputableInPolyTime
-      (fun q : J × ℕ × GaussianInt × GaussianInt => (⟨q.1, q.2.1, q.2.2.1, q.2.2.2⟩ : DagFrame J))
-      encT (encDagFrame J encJ encG) :=
-    encDagFrame_mk_polyTime J encJ encG (by polytime) (by polytime) (by polytime) (by polytime)
-  have h := psMap hmk (pj.prod (pi.prod (pa.prod pt)))
-  exact h.congr fun _ => rfl
-
+open ComputableInPolyTime in
 private theorem DotBinDag.body_polySpace {α J : Type} {D : DotBinDag α J}
-    {encA : α ↪ List Bool} {encJ : J ↪ List Bool} {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im))
-    (hC : D.Computable encA encJ encG) :
+    {encA : α ↪ List Bool} {encJ : J ↪ List Bool} (hC : D.Computable encA encJ) :
     ComputableInPolySpace D.body
-      (encProd (encProd (encDagFrame J encJ encG) (encSilentOption encG)) encA)
-      (encSum (encProd (encDagFrame J encJ encG) (encDagFrame J encJ encG)) encG) := by
-  let encF := encDagFrame J encJ encG
-  let encIn := encProd (encProd encF (encSilentOption encG)) encA
-  have hpair := psFst (encProd encF (encSilentOption encG)) encA
-  have hf := (psFst encF (encSilentOption encG)).comp hpair
-  have ha := psSnd (encProd encF (encSilentOption encG)) encA
-  have hj := psMap (encDagFrame_job_polyTime J encJ encG .id') hf
-  have hidx := psMap (encDagFrame_idx_polyTime J encJ encG .id') hf
-  have hacc := psMap (encDagFrame_acc_polyTime J encJ encG .id') hf
-  have htmp := psMap (encDagFrame_tmp_polyTime J encJ encG .id') hf
-  have hans := psMap
-    (ComputableInPolyTime.optionGetDWithInput .id' (.const 0))
-    ((psSnd encF (encSilentOption encG)).comp hpair)
-  have haj := ha.prod hj
-  have h0n := psConst (encA := encIn) (encB := encNat) 0
-  have h0g := psConst (encA := encIn) (encB := encG) 0
-  have hfresh {q : _ → J} (hq : ComputableInPolySpace q encIn encJ) :=
-    psDagFrameMk hq h0n h0g h0g
-  have hinl {s c : _ → DagFrame J} (hs : ComputableInPolySpace s encIn encF)
-      (hc : ComputableInPolySpace c encIn encF) :=
-    psMap (ComputableInPolyTime.sumInl (encProd encF encF) encG) (hs.prod hc)
-  have hinr {v : _ → GaussianInt} (hv : ComputableInPolySpace v encIn encG) :=
-    psMap (ComputableInPolyTime.sumInr (encProd encF encF) encG) hv
-  have hbin := psIte (psEq hidx h0n)
-    (hinl (psDagFrameMk hj (psConst 1) h0g h0g) (hfresh (hC.binQ1.comp haj)))
-    (psIte (psEq hidx (psConst 1))
-      (hinl (psDagFrameMk hj (psConst 2) h0g hans) (hfresh (hC.binQ2.comp (haj.prod hans))))
-      (hinr (hC.binFinish.comp (haj.prod (htmp.prod hans)))))
-  have hhalf := psDiv hidx (psConst 2)
-  have hsucc := psAdd hidx (psConst 1)
-  have hacc' := psMap2 (gInt_add_pt hG) hacc (psMap2 (gInt_mul_pt hG) htmp hans)
-  have hdot := psIte (psEq (psMod hidx (psConst 2)) (psConst 1))
-    (hinl (psDagFrameMk hj hsucc hacc hans) (hfresh (hC.dotQR.comp (haj.prod hhalf))))
-    (psIte (psLt hhalf (hC.dotLen.comp haj))
-      (hinl (psDagFrameMk hj hsucc hacc' h0g) (hfresh (hC.dotQL.comp (haj.prod hhalf))))
-      (hinr (psMap2 (gInt_tdiv_pt hG) hacc' (hC.dotDiv.comp haj))))
-  have hmode := hC.mode.comp haj
-  refine (psIte (psEq hmode (psConst NodeMode.leaf)) (hinr (hC.leafVal.comp haj))
-    (psIte (psEq hmode (psConst NodeMode.bin)) hbin hdot)).congr ?_
+      (encProd (encProd (encDagFrame J encJ) (encSilentOption encGaussianInt)) encA)
+      (encSum (encProd (encDagFrame J encJ) (encDagFrame J encJ)) encGaussianInt) := by
+  let encF := encDagFrame J encJ
+  let In := (DagFrame J × Option GaussianInt) × α
+  let encIn : In ↪ List Bool := encProd (encProd encF (encSilentOption encGaussianInt)) encA
+  let pt {γ : Type} {e₂ : γ ↪ List Bool} {f : In → γ} (h : ComputableInPolyTime f encIn e₂) :=
+    ComputableInPolySpace.of_polyTime h
+  have hf : ComputableInPolyTime (fun x : In => x.1.1) encIn encF := by polytime
+  have haj := pt (f := fun x : In => (x.2, x.1.1.job)) (e₂ := encProd encA encJ) (by polytime)
+  have hj := encDagFrame_job_polyTime J encJ hf
+  have hidx := encDagFrame_idx_polyTime J encJ hf
+  have hacc := encDagFrame_acc_polyTime J encJ hf
+  have htmp := encDagFrame_tmp_polyTime J encJ hf
+  have hans := optionGetDWithInput
+    (show ComputableInPolyTime (fun x : In => x.1.2) encIn (encSilentOption encGaussianInt) by
+      polytime) (.const 0)
+  have h0g : ComputableInPolyTime (fun _ : In => (0 : GaussianInt)) encIn encGaussianInt := .const 0
+  have hinl {s : In → DagFrame J} {q : In → J} (hs : ComputableInPolyTime s encIn encF)
+      (hq : ComputableInPolySpace q encIn encJ) :=
+    (ComputableInPolySpace.of_polyTime (sumInl (encProd encF encF) encGaussianInt)).comp
+      ((pt hs).prod ((ComputableInPolySpace.of_polyTime
+        (encDagFrame_mk_polyTime J encJ .id' (.const 0) (.const 0) (.const 0))).comp hq))
+  have hinr {v : In → GaussianInt} (hv : ComputableInPolySpace v encIn encGaussianInt) :=
+    (ComputableInPolySpace.of_polyTime (sumInr (encProd encF encF) encGaussianInt)).comp hv
+  have hbin := (pt (hidx.decide_eq' (.const 0))).ite
+    (hinl (encDagFrame_mk_polyTime J encJ hj (.const 1) h0g h0g) (hC.binQ1.comp haj))
+    ((pt (hidx.decide_eq' (.const 1))).ite
+      (hinl (encDagFrame_mk_polyTime J encJ hj (.const 2) h0g hans)
+        (hC.binQ2.comp (haj.prod (pt hans))))
+      (hinr (hC.binFinish.comp (haj.prod (pt (htmp.prod hans))))))
+  have hhalf := binary_div.comp (hidx.prod (.const 2))
+  have hsucc := binary_add.comp (hidx.prod (.const 1))
+  have hacc' := hacc.gaussianInt_add' (htmp.gaussianInt_mul' hans)
+  have hdot := (pt ((binary_mod.comp (hidx.prod (.const 2))).decide_eq' (.const 1))).ite
+    (hinl (encDagFrame_mk_polyTime J encJ hj hsucc hacc hans)
+      (hC.dotQR.comp (haj.prod (pt hhalf))))
+    (((ComputableInPolySpace.of_polyTime binary_lt).comp
+        ((pt hhalf).prod (hC.dotLen.comp haj))).ite
+      (hinl (encDagFrame_mk_polyTime J encJ hj hsucc hacc' h0g)
+        (hC.dotQL.comp (haj.prod (pt hhalf))))
+      (hinr ((ComputableInPolySpace.of_polyTime gaussianInt_tdiv).comp
+        ((pt hacc').prod (hC.dotDiv.comp haj)))))
+  refine (ComputableInPolySpace.finite_cases (tag := fun x : In => D.mode x.2 x.1.1.job)
+    (hC.mode.comp haj) (branch := fun | .leaf => _ | .bin => _ | .dot => _)
+    fun | .leaf => hinr (hC.leafVal.comp haj) | .bin => hbin | .dot => hdot).congr ?_
   rintro ⟨⟨f, r⟩, a⟩
-  cases hm : D.mode a f.job <;> simp [DotBinDag.body, DotBinDag.fresh, hm]
+  cases hm : D.mode a f.job <;> simp [DotBinDag.body, DotBinDag.fresh, hm, gTdiv]
 
 private def DotBinDag.dotSum {α J : Type} (D : DotBinDag α J) (spec : α → J → GaussianInt)
     (a : α) (j : J) (n : ℕ) : GaussianInt :=
@@ -644,14 +400,12 @@ private def dagFrameCap (jB vB lB : ℕ) : ℕ :=
   2 * jB + 8 * lB + 15 * vB + 40
 
 private theorem DotBinDag.reach_bounds {α J : Type} {D : DotBinDag α J} {encJ : J ↪ List Bool}
-    {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im))
     {spec : α → J → GaussianInt} {Valid : α → J → Prop} {level : α → J → ℕ}
     {mD jB vB lB : α → ℕ} (hS : D.Sound encJ spec Valid level mD jB vB lB)
     {a : α} {f : DagFrame J} {reply : Option GaussianInt}
     (hR : D.Reach spec Valid a (f, reply)) :
-    (encDagFrame J encJ encG f).length ≤ dagFrameCap (jB a) (vB a) (lB a) ∧
-      (encSilentOption encG reply).length ≤ 3 * vB a + 8 ∧
+    (encDagFrame J encJ f).length ≤ dagFrameCap (jB a) (vB a) (lB a) ∧
+      (encSilentOption encGaussianInt reply).length ≤ 3 * vB a + 8 ∧
       f.idx ≤ 2 * 2 ^ lB a + 2 := by
   obtain ⟨hv, hst⟩ := hR
   have hsum_bd (hm : D.mode a f.job = .dot) {n : ℕ} (hn : n ≤ D.dotLen a f.job) :
@@ -685,17 +439,16 @@ private theorem DotBinDag.reach_bounds {α J : Type} {D : DotBinDag α J} {encJ 
   obtain ⟨hidx, hacc, htmp, hrep⟩ := hcomp
   have hjlen := hS.job_len a f.job hv
   have hilen : (encNat f.idx).length ≤ lB a + 3 := by
-    rw [length_encNat_eq_size]
-    refine size_le_of_le_two_pow (hidx.trans ?_)
+    refine length_encNat_le_of_le_two_pow (hidx.trans ?_)
     have : 1 ≤ 2 ^ lB a := Nat.one_le_two_pow
     rw [pow_add]; omega
-  have halen := length_encG_le hG hacc
-  have htlen := length_encG_le hG htmp
-  have hrlen : (encSilentOption encG reply).length ≤ 3 * vB a + 8 := by
+  have halen := length_encG_le hacc
+  have htlen := length_encG_le htmp
+  have hrlen : (encSilentOption encGaussianInt reply).length ≤ 3 * vB a + 8 := by
     cases reply with
     | none => simp [encSilentOption_none]
     | some z =>
-      have := length_encG_le hG (hrep z (by simp))
+      have := length_encG_le (hrep z (by simp))
       simp only [encSilentOption_some, List.length_cons]; omega
   refine ⟨?_, hrlen, hidx⟩
   enc_len [encDagFrame_apply, encDagFrameFields, dagFrameCap]
@@ -781,20 +534,20 @@ private theorem DotBinDag.step_ok {α J : Type} {D : DotBinDag α J} {encJ : J �
   | dot => exact D.step_dot hS hR hm
 
 private theorem DotBinDag.rec_inSpace {α J : Type} {D : DotBinDag α J}
-    {encA : α ↪ List Bool} {encJ : J ↪ List Bool} {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im))
+    {encA : α ↪ List Bool} {encJ : J ↪ List Bool}
     {spec : α → J → GaussianInt} {Valid : α → J → Prop} {level : α → J → ℕ}
     {mD jB vB lB : α → ℕ} {root : J} {Tb : (DagFrame J × Option GaussianInt) × α → ℕ}
     {cb db : ℕ} (hS : D.Sound encJ spec Valid level mD jB vB lB)
     (hbody : ComputableInSpaceWithOutput D.body
-      (encProd (encProd (encDagFrame J encJ encG) (encSilentOption encG)) encA)
-      (encSum (encProd (encDagFrame J encJ encG) (encDagFrame J encJ encG)) encG) Tb)
+      (encProd (encProd (encDagFrame J encJ) (encSilentOption encGaussianInt)) encA)
+      (encSum (encProd (encDagFrame J encJ) (encDagFrame J encJ)) encGaussianInt) Tb)
     (hTb_le : ∀ x, Tb x ≤ cb *
-      ((encProd (encProd (encDagFrame J encJ encG) (encSilentOption encG)) encA x).length + 1) ^ db)
+      ((encProd (encProd (encDagFrame J encJ) (encSilentOption encGaussianInt)) encA x).length +
+        1) ^ db)
     (hroot : ∀ a, Valid a root) :
     let F a := dagFrameCap (jB a) (vB a) (lB a)
     let M a := cb * (4 * F a + 6 * vB a + (encA a).length + 20 + 1) ^ db
-    ComputableInSpaceWithOutput (fun a => spec a root) encA encG
+    ComputableInSpaceWithOutput (fun a => spec a root) encA encGaussianInt
       (fun a => 0 + (mD a * (F a + 1) + M a) + Nat.log2 (encA a).length) := by
   intro F M
   let stride (a : α) := 2 * 2 ^ lB a + 3
@@ -810,7 +563,7 @@ private theorem DotBinDag.rec_inSpace {α J : Type} {D : DotBinDag α J}
     have hs := D.step_ok hS hR
     rw [hb] at hs
     obtain ⟨hRc, hRs, hsj, hsi, hlt⟩ := hs
-    obtain ⟨_, _, hidx_s⟩ := D.reach_bounds hG hS hRs
+    obtain ⟨_, _, hidx_s⟩ := D.reach_bounds hS hRs
     refine ⟨hRc, hRs, ?_, ?_, by simp [hsj]⟩
     · have hmul := Nat.mul_le_mul_right (stride a) hlt
       dsimp only [rank, stride] at hmul ⊢
@@ -823,7 +576,7 @@ private theorem DotBinDag.rec_inSpace {α J : Type} {D : DotBinDag α J}
     have hs := D.step_ok hS hR
     rw [hb] at hs
     obtain ⟨_, hRs, hsj, _, hlt⟩ := hs
-    obtain ⟨hslen, _, _⟩ := D.reach_bounds hG hS hRs
+    obtain ⟨hslen, _, _⟩ := D.reach_bounds hS hRs
     refine ⟨?_, ?_⟩
     · have hmul := Nat.mul_le_mul_right (F a + 1) hlt
       dsimp only [need, F] at hmul ⊢
@@ -836,8 +589,8 @@ private theorem DotBinDag.rec_inSpace {α J : Type} {D : DotBinDag α J}
     rw [hb] at hs
     exact hs.symm
   · rintro a ⟨f, r⟩ hR
-    obtain ⟨hfl, hrl, _⟩ := D.reach_bounds hG hS hR
-    have hin : (encProd (encProd (encDagFrame J encJ encG) (encSilentOption encG)) encA
+    obtain ⟨hfl, hrl, _⟩ := D.reach_bounds hS hR
+    have hin : (encProd (encProd (encDagFrame J encJ) (encSilentOption encGaussianInt)) encA
         ((f, r), a)).length ≤ 4 * F a + 6 * vB a + (encA a).length + 20 := by
       enc_len [F]
     exact (hTb_le _).trans ((Nat.mul_le_mul_left cb
@@ -849,29 +602,29 @@ private theorem DotBinDag.rec_inSpace {α J : Type} {D : DotBinDag α J}
 polynomial space when depth, job bit-length, value bit-length, and log loop length are polynomially
 bounded. -/
 theorem DotBinDag.computableInPolySpace {α J : Type} {D : DotBinDag α J}
-    {encA : α ↪ List Bool} {encJ : J ↪ List Bool} {encG : GaussianInt ↪ List Bool}
-    (hG : ∀ z, encG z = encProd encIntBin encIntBin (z.re, z.im))
+    {encA : α ↪ List Bool} {encJ : J ↪ List Bool}
     {spec : α → J → GaussianInt} {Valid : α → J → Prop} {level : α → J → ℕ}
     {mD jB vB lB : α → ℕ} {root : J}
-    (hC : D.Computable encA encJ encG) (hS : D.Sound encJ spec Valid level mD jB vB lB)
+    (hC : D.Computable encA encJ) (hS : D.Sound encJ spec Valid level mD jB vB lB)
     (hmD : PolyBounded (fun a => (encA a).length) mD)
     (hjB : PolyBounded (fun a => (encA a).length) jB)
     (hvB : PolyBounded (fun a => (encA a).length) vB)
     (hlB : PolyBounded (fun a => (encA a).length) lB)
     (hroot : ∀ a, Valid a root) :
-    ComputableInPolySpace (fun a => spec a root) encA encG := by
-  obtain ⟨Tb, hTb, hbody⟩ := (D.body_polySpace hG hC).exists_inSpace
+    ComputableInPolySpace (fun a => spec a root) encA encGaussianInt := by
+  obtain ⟨Tb, hTb, hbody⟩ := (D.body_polySpace hC).exists_inSpace
   obtain ⟨cb, db, hTb_le⟩ := hTb.exists_le
   have hlog : PolyBounded (fun a => (encA a).length) (fun a => Nat.log2 (encA a).length) :=
     PolyBounded.self.mono fun _ => Nat.log2_le_self _
   have hF : PolyBounded (fun a => (encA a).length)
       (fun a => dagFrameCap (jB a) (vB a) (lB a)) := by
-    dsimp only [dagFrameCap]; growth_poly
+    dsimp only [dagFrameCap]
+    growth_poly
   have hM : PolyBounded (fun a => (encA a).length)
       (fun a => cb * (4 * dagFrameCap (jB a) (vB a) (lB a) + 6 * vB a +
         (encA a).length + 20 + 1) ^ db) := by
     growth_poly
-  exact .of_inSpace (by growth_poly) (D.rec_inSpace hG hS hbody hTb_le hroot)
+  exact .of_inSpace (by growth_poly) (D.rec_inSpace hS hbody hTb_le hroot)
 
 end DotBinDag
 
