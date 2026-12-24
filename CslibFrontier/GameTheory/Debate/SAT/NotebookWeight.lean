@@ -5,7 +5,7 @@ Authors: Richard Dodson
 -/
 
 module
--- upstream: local-only (private development)
+-- upstream: candidate
 
 public import CslibFrontier.GameTheory.Debate.SAT.UniformSwap
 
