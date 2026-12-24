@@ -13,19 +13,29 @@ public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 public import Mathlib.MeasureTheory.Integral.IntegrableOn
 import Mathlib.Analysis.Complex.CauchyIntegral
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Analysis.SpecialFunctions.Integrability.Basic
-import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 import Mathlib.MeasureTheory.Constructions.HaarToSphere
 import Mathlib.MeasureTheory.Integral.Pi
 
 /-!
 # The zeta integral of an absolute monomial
 
-On a ball about zero for the sup norm, `integral_absMonomial_cpow` evaluates the integral
-of the complex power of an absolute monomial as a product of one-variable factors.
-The product `absMonomialZeta` is meromorphic on the plane. For positive real exponents,
-`meromorphicOrderAt_absMonomialZeta` counts the factors with a pole at a given point.
-The order formula allows comparison with the logarithmic multiplicity in the sublevel volume.
+## Main definitions
+
+`absMonomialZeta` is the product of the one-variable factors for the zeta integral on
+a ball about zero in the sup norm. The integrand uses the complex power `z`.
+
+## Main results
+
+`integral_absMonomial_cpow` evaluates the integral in its region of convergence.
+`meromorphic_absMonomialZeta` gives the continuation on the plane, and
+`meromorphicOrderAt_absMonomialZeta` counts its order at every point for real exponents.
+For positive exponents, `absMonomialZeta_rightmost` relates the rightmost pole to the
+learning coefficient and the logarithmic multiplicity.
+
+## References
+
+For background on zeta functions in singular learning theory, see
+[S. Watanabe, *Algebraic Geometry and Statistical Learning Theory*][Watanabe2009].
 -/
 
 public section
@@ -119,7 +129,7 @@ theorem meromorphic_absMonomialZeta (a : ι → ℝ) (hr : 0 < r) :
     fun i _ => (zeta_numerator_analytic hr (a i) z).meromorphicAt.div
       (zeta_denominator_analytic (a i) z).meromorphicAt
 
-private theorem zeta_factor_order (hr : 0 < r) {b : ℝ} (hb : 0 < b) (z : ℂ) :
+private theorem zeta_factor_order (hr : 0 < r) (b : ℝ) (z : ℂ) :
     meromorphicOrderAt (fun w : ℂ =>
       2 * (r : ℂ) ^ (1 + (b : ℂ) * w) / (1 + (b : ℂ) * w)) z =
         if 1 + (b : ℂ) * z = 0 then (-1 : WithTop ℤ) else 0 := by
@@ -134,21 +144,24 @@ private theorem zeta_factor_order (hr : 0 < r) {b : ℝ} (hb : 0 < b) (z : ℂ) 
     hn.meromorphicOrderAt_eq, hn.analyticOrderAt_eq_zero.mpr hnz]
   split
   next h =>
+    have hb : (b : ℂ) ≠ 0 := by
+      intro h0
+      simp [h0] at h
     have he : (fun w : ℂ => 1 + (b : ℂ) * w) =
         (fun _ : ℂ => (b : ℂ)) * (fun w => w - z) := by
       funext w
       rw [Pi.mul_apply, mul_sub, ← neg_eq_iff_add_eq_zero.mpr h]
       ring
     rw [he, meromorphicOrderAt_mul_of_ne_zero analyticAt_const
-      (Complex.ofReal_ne_zero.mpr hb.ne'), meromorphicOrderAt_id_sub_const]
+      hb, meromorphicOrderAt_id_sub_const]
     simp
   next h =>
     rw [hd.meromorphicOrderAt_eq, hd.analyticOrderAt_eq_zero.mpr h]
     simp
 
-/-- For positive exponents the order at `z` is minus the number of coordinates whose
+/-- For arbitrary real exponents the order at `z` is minus the number of coordinates whose
 denominator vanishes at `z`. Thus tied poles contribute with their full multiplicity. -/
-theorem meromorphicOrderAt_absMonomialZeta (ha : ∀ i, 0 < a i) (hr : 0 < r)
+theorem meromorphicOrderAt_absMonomialZeta (a : ι → ℝ) (hr : 0 < r)
     (z : ℂ) :
     meromorphicOrderAt (absMonomialZeta a r) z =
       ↑(-((#{i | 1 + (a i : ℂ) * z = 0} : ℕ) : ℤ)) := by
@@ -158,8 +171,32 @@ theorem meromorphicOrderAt_absMonomialZeta (ha : ∀ i, 0 < a i) (hr : 0 < r)
       (zeta_denominator_analytic (a i) z).meromorphicAt
   rw [show absMonomialZeta a r = (fun w => ∏ i, f i w) from rfl,
     meromorphicOrderAt_fun_prod hm]
-  simp only [f, zeta_factor_order hr (ha _), ← sum_filter, sum_const]
+  simp only [f, zeta_factor_order hr, ← sum_filter, sum_const]
   simp
+
+/-- For positive exponents the pole at minus the least reciprocal exponent has order equal
+to the number of coordinates attaining the minimum. No pole has greater real part.
+The minimum is the learning coefficient by `learningCoeff_absMonomial`, and the count
+is the logarithmic multiplicity by `hasVolumeOrder_absMonomial`. A pole has negative
+meromorphic order. -/
+theorem absMonomialZeta_rightmost {l : ℝ} (ha : ∀ i, 0 < a i)
+    (hl : IsLeast (Set.range fun i => (a i)⁻¹) l) (hr : 0 < r) :
+    meromorphicOrderAt (absMonomialZeta a r) (-(l : ℂ)) =
+      ↑(-((#{i | (a i)⁻¹ = l} : ℕ) : ℤ)) ∧
+      ∀ z : ℂ, -l < z.re → 0 ≤ meromorphicOrderAt (absMonomialZeta a r) z := by
+  have h (i : ι) (z : ℂ) : 1 + (a i : ℂ) * z = 0 ↔ z = -(((a i)⁻¹ : ℝ) : ℂ) := by
+    rw [← neg_eq_iff_add_eq_zero, eq_comm, mul_comm,
+      ← eq_div_iff (Complex.ofReal_ne_zero.mpr (ha i).ne'), neg_div, one_div, Complex.ofReal_inv]
+  constructor
+  · rw [meromorphicOrderAt_absMonomialZeta a hr]
+    simp only [h, neg_inj, Complex.ofReal_inj, eq_comm (a := l)]
+  · intro z hz
+    have hn (i : ι) : 1 + (a i : ℂ) * z ≠ 0 := by
+      intro he
+      rw [(h i z).mp he, Complex.neg_re, Complex.ofReal_re] at hz
+      exact (not_lt.mpr (hl.2 (Set.mem_range_self i))) (neg_lt_neg_iff.mp hz)
+    rw [meromorphicOrderAt_absMonomialZeta a hr]
+    simp [hn]
 
 end
 
