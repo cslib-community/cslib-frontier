@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Languages.Code.ChannelsDeletion
 import CslibFrontier.Computability.Languages.Code.ChannelDecodingOmega
 import CslibFrontier.Computability.Languages.Code.ChannelsDeletionPChannel
+import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
 /-!
 # The remaining claims of Example 4.1 for the deletion channel `δ(1, l)`
@@ -115,9 +116,9 @@ private theorem exists_of_mem_delOuts {l : ℕ} :
 /-! ### Codewords with at most one deleted letter -/
 
 /-- The codeword `cw a` with the letter at position `t` deleted, if any. -/
-private def delBlock (cw : Bool → List Bool) {n : ℕ} (a : Bool) : Option (Fin n) → List Bool
-  | none => cw a
-  | some i => (cw a).eraseIdx i
+private abbrev delBlock (cw : Bool → List Bool) {n : ℕ} (a : Bool) (t : Option (Fin n)) :
+    List Bool :=
+  eraseIdxOpt (cw a) t
 
 /-- The deleted position `t`, if any, lies in the codeword `cw a`. -/
 private def delValid (cw : Bool → List Bool) {n : ℕ} (a : Bool) (t : Option (Fin n)) : Bool :=
@@ -129,15 +130,6 @@ private def delGap (cw : Bool → List Bool) (l : ℕ) {n : ℕ} (a : Bool) :
     Option (Fin n) → Option (Fin n) → Bool
   | some i, some i' => l ≤ (cw a).length - i + i'
   | _, _ => true
-
-private theorem exists_delBlock {l : ℕ} {D : Set ℕ} (hD : IsWindowed 1 l D)
-    {cw : Bool → List Bool} (hcw : ∀ a, (cw a).length ≤ l) (k : ℕ) (a : Bool) :
-    ∃ t : Option (Fin l), delValid cw a t ∧ eraseFrom D k (cw a) = delBlock cw a t ∧
-      ∀ i : Fin l, t = some i → k + i ∈ D := by
-  rcases eraseFrom_eq_or_eraseIdx hD k (hcw a) with h | ⟨i, hi, hiD, h⟩
-  · exact ⟨none, rfl, h, by simp⟩
-  · exact ⟨some ⟨i, hi.trans_le (hcw a)⟩, by simpa [delValid] using hi, h,
-      by rintro _ ⟨⟩; exact hiD⟩
 
 private theorem delGap_of {l : ℕ} {D : Set ℕ} (hD : IsWindowed 1 l D) {cw : Bool → List Bool}
     {k : ℕ} {a : Bool} {t u : Option (Fin l)} (hv : delValid cw a t)
@@ -166,9 +158,9 @@ private theorem two_blocks {l : ℕ} {cw : Bool → List Bool} (hcw : ∀ a, (cw
     exact ha ▸ hpos a
   obtain ⟨a, ha⟩ := h j
   obtain ⟨b, hb⟩ := h (j + 1)
-  obtain ⟨t, hv, het, ht⟩ := exists_delBlock hD hcw (ls.take j).flatten.length a
+  obtain ⟨t, hv, het, ht⟩ := exists_eraseFrom_eq_eraseIdxOpt hD (ls.take j).flatten.length (hcw a)
   obtain ⟨u, -, heu, hu⟩ :=
-    exists_delBlock hD hcw ((ls.take j).flatten.length + (cw a).length) b
+    exists_eraseFrom_eq_eraseIdxOpt hD ((ls.take j).flatten.length + (cw a).length) (hcw b)
   have h1 : eraseFrom D 0 (ls.take (j + 1)).flatten = s.take L ++ delBlock cw a t := by
     rw [take_succ', List.flatten_append, List.flatten_singleton, eraseFrom_append, zero_add, hL,
       ha, het]
@@ -240,7 +232,7 @@ private theorem eq_of_isDeletion {l : ℕ} {cw : Bool → List Bool}
 namespace Channel
 
 /-- Every output of `δ(m, l)` on a finite word is finite. -/
-theorem exists_eq_fin_of_mem_outputs_deletion {m l : ℕ} {w : List α} {y : WordSchema α}
+private theorem exists_eq_fin_of_mem_outputs_deletion {m l : ℕ} {w : List α} {y : WordSchema α}
     (h : y ∈ (deletion m l).outputs (.fin w)) : ∃ w', y = .fin w' := by
   obtain ⟨D, -, hD⟩ := mem_outputs_deletion.mp h
   cases y with
@@ -398,14 +390,16 @@ private theorem decomp414 {D : Set ℕ} (hD : IsWindowed 1 6 D) (cs : List Bool)
         eraseFrom D 0 (cs.map cw414).flatten ++ delBlock cw414 a t ∧
       eraseFrom D 0 (cs.map cw414).flatten ++ delBlock cw414 a t = X ++ ctx414 a t p := by
   have hcw : ∀ a, (cw414 a).length ≤ 6 := by decide
-  obtain ⟨t, hv, het, ht⟩ := exists_delBlock hD hcw (cs.map cw414).flatten.length a
+  obtain ⟨t, (hv : delValid cw414 a t), het, ht⟩ :=
+    exists_eraseFrom_eq_eraseIdxOpt hD (cs.map cw414).flatten.length (hcw a)
   have h1 : eraseFrom D 0 ((cs ++ [a]).map cw414).flatten =
       eraseFrom D 0 (cs.map cw414).flatten ++ delBlock cw414 a t := by
     rw [List.map_append, List.flatten_append, eraseFrom_append, zero_add, List.map_singleton,
       List.flatten_singleton, het]
   rcases List.eq_nil_or_concat cs with rfl | ⟨cs', b, rfl⟩
   · exact ⟨t, none, [], hv, rfl, fun _ => rfl, h1, rfl⟩
-  · obtain ⟨u, hvu, heu, hu⟩ := exists_delBlock hD hcw (cs'.map cw414).flatten.length b
+  · obtain ⟨u, (hvu : delValid cw414 b u), heu, hu⟩ :=
+      exists_eraseFrom_eq_eraseIdxOpt hD (cs'.map cw414).flatten.length (hcw b)
     have hlen : ((cs' ++ [b]).map cw414).flatten.length =
         (cs'.map cw414).flatten.length + (cw414 b).length := by simp
     refine ⟨t, some (b, u), eraseFrom D 0 (cs'.map cw414).flatten, hv, ?_, by simp, h1, ?_⟩
@@ -488,14 +482,9 @@ private theorem eraseFrom_flatten_replicate {D : Set ℕ} {x y : List α} {k : �
       eraseFrom_flatten_replicate h n, List.replicate_succ', List.flatten_append]
     simp [h n]
 
-private theorem take_const_eq_replicate (x : α) :
-    ∀ n, (const x).take n = List.replicate n x
-  | 0 => rfl
-  | n + 1 => by rw [take_succ, tail_const, take_const_eq_replicate x n]; rfl
-
 private theorem take_cons_const (x y : α) (n : ℕ) :
     (x ::ω const y).take (n + 1) = x :: List.replicate n y := by
-  rw [take_succ, head_cons, tail_cons, take_const_eq_replicate]
+  rw [take_succ, head_cons, tail_cons, take_const]
 
 private theorem length_cons_const_pos {x y : List α} (hx : 0 < x.length) (hy : 0 < y.length) :
     ∀ k, 0 < ((x ::ω const y) k).length
@@ -559,7 +548,7 @@ private theorem isDeletion_example414_right :
     ⟨6 * a + 6, by simp, by omega⟩, fun n =>
       ⟨_, (Nat.le_succ n).trans ((cumLen_strictMono hpos).id_le (n + 1)),
       exists_take_eq_of_prefix (m := out414.cumLen (n + 2)) ?_⟩⟩
-  rw [← flatten_take hpos, ← flatten_take hpos', flatten_take_out414, take_const_eq_replicate,
+  rw [← flatten_take hpos, ← flatten_take hpos', flatten_take_out414, take_const,
     List.replicate_succ, List.flatten_cons, eraseFrom_append,
     eraseFrom_flatten_replicate (y := [false, true, true, true, true]) (fun i => ?_) n]
   · rw [show eraseFrom {j | j = 1 ∨ 8 ≤ j ∧ j % 6 = 2} 0 (cw414 true) =

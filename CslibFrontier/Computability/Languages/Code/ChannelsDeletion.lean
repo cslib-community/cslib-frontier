@@ -36,6 +36,9 @@ positions deleted, where any `l` consecutive positions contain at most `m` posit
 * `Channel.isOmegaCorrecting_deletion_zeros`, `Channel.not_isCorrecting_deletion_zeros`: the
   remark after Proposition 4.1: `{000000}` is `(δ(1, 6), ω)`-correcting but not
   `(δ(1, 6), *)`-correcting, so the hypothesis `|K| > 1` of Proposition 4.1 is needed.
+* `eraseFrom_eq_or_eraseIdx`, `exists_eraseFrom_eq_eraseIdxOpt`: if at most one of any `l`
+  consecutive positions is deleted, a word of length at most `l` loses at most one letter
+  (`eraseIdxOpt`).
 * `length_eraseFrom_add_ncard`, `IsWindowed.ncard_inter_Ico_le`: deleting the positions of `D`
   shortens a word by their number, and at most `m q` positions lie in `q l` consecutive ones.
 * `Channel.isStationary_deletion`, `Channel.preservesFiniteness_deletion`,
@@ -204,6 +207,39 @@ theorem IsWindowed.ncard_inter_Ico_le {m l : ℕ} {D : Set ℕ} (h : IsWindowed 
       (Nat.le_add_right _ l), Set.inter_union_distrib_left, Nat.mul_succ]
     exact (Set.ncard_union_le _ _).trans
       (Nat.add_le_add (IsWindowed.ncard_inter_Ico_le h a q) (h (a + l * q)))
+
+/-- If at most one of any `l` consecutive positions is deleted, a word of length at most `l`
+loses at most one letter. -/
+theorem eraseFrom_eq_or_eraseIdx {l : ℕ} {D : Set ℕ} (hD : IsWindowed 1 l D) (k : ℕ)
+    {w : List α} (hw : w.length ≤ l) :
+    eraseFrom D k w = w ∨ ∃ i < w.length, k + i ∈ D ∧ eraseFrom D k w = w.eraseIdx i := by
+  by_cases hi : ∃ i < w.length, k + i ∈ D
+  · obtain ⟨i, hiw, hiD⟩ := hi
+    refine .inr ⟨i, hiw, hiD, ?_⟩
+    rw [← eraseFrom_singleton k i w]
+    refine eraseFrom_congr fun j _ hj => ⟨fun hjD => ?_, fun h => h ▸ hiD⟩
+    rcases lt_trichotomy (k + i) j with hij | hij | hij
+    · have := isWindowed_one_iff.mp hD _ hiD j hjD hij; omega
+    · exact hij.symm
+    · have := isWindowed_one_iff.mp hD j hjD _ hiD hij; omega
+  · refine .inl ?_
+    rw [eraseFrom_congr (D' := ∅) fun j hj hj' => ⟨fun h => hi ⟨j - k, by omega, by
+      rwa [Nat.add_sub_cancel' hj]⟩, fun h => h.elim⟩, eraseFrom_empty]
+
+/-- The word `w` with the letter at position `t` deleted, if any. -/
+def eraseIdxOpt {n : ℕ} (w : List α) : Option (Fin n) → List α
+  | none => w
+  | some i => w.eraseIdx i
+
+/-- If at most one of any `l` consecutive positions is deleted, a word of length at most `l`
+loses the letter at some position `t` inside it, if any. -/
+theorem exists_eraseFrom_eq_eraseIdxOpt {l : ℕ} {D : Set ℕ} (hD : IsWindowed 1 l D) (k : ℕ)
+    {w : List α} (hw : w.length ≤ l) :
+    ∃ t : Option (Fin l), (t.all fun i => i.val < w.length) ∧ eraseFrom D k w = eraseIdxOpt w t ∧
+      ∀ i : Fin l, t = some i → k + i ∈ D := by
+  rcases eraseFrom_eq_or_eraseIdx hD k hw with h | ⟨i, hi, hiD, h⟩
+  · exact ⟨none, rfl, h, by simp⟩
+  · exact ⟨some ⟨i, hi.trans_le hw⟩, by simpa using hi, h, by rintro _ ⟨⟩; exact hiD⟩
 
 namespace Channel
 

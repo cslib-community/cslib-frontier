@@ -30,14 +30,17 @@ register_result "deletion-channel-example-4-1-claims" where
     Cslib.Language.Channel.not_isOmegaCorrecting_deletion_example414
   ]
   corollaries := [
-    Cslib.Language.Channel.isOmegaCode_example414,
-    Cslib.Language.Channel.exists_eq_fin_of_mem_outputs_deletion
+    Cslib.Language.Channel.isOmegaCode_example414
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-22177 at commit \
-    f1be8b53f1 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 516, \
-    522–524 and 531–534 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/22177#issuecomment-8049983857; agent \
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-outside-source-22177 at commit 5e3603714a (printed pp. 516, 522–524 and \
+    531–534), covering the finite and right-infinite claims: \
+    https://github.com/cslib-community/cslib-frontier/pull/22177#issuecomment-8051519868. (2) \
+    Separate-context same-fleet check by claude-source-22177 at commit f1be8b53f1 (printed pp. \
+    516, 522–524 and 531–534): \
+    https://github.com/cslib-community/cslib-frontier/pull/22177#issuecomment-8049983857. Agent \
     review, not human review."
   scope := "On the deletion channel δ(m, l) of deletion-channel-correcting-examples. \
     Example 4.1(2): for γ = δ(1, 4) and K = {0⁵101, 0⁷10011, 0⁸1101, 0¹⁰110011}, \
