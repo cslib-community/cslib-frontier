@@ -13,16 +13,17 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.
 public import CslibFrontier.Computability.Complexity.Classes.QIP.InputUniform
 public import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
 public import CslibFrontier.Computability.Complexity.Classes.QIP.RegisterPacking
+public import CslibFrontier.Computability.Complexity.Classes.QIP.UniformOracle
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
 import CslibFrontier.Computability.Complexity.Classes.QIP.IP
-import CslibFrontier.Computability.Complexity.Classes.QIP.UniformOracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryTestBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -100,7 +101,6 @@ inverse-polynomial-gap multi-round thresholds are outside the scope of this modu
   `QIPMultiRoundOracle` through `toPerfectCompletenessHalfFin`.
 * `Cslib.Quantum.InputUniformInteractiveVerifier.paddedRounds`,
   `Cslib.Quantum.InputUniformInteractiveVerifier.toPaddedVerifierFin`,
-  `Cslib.Quantum.InputUniformInteractiveVerifier.paddedStepEntry`,
   `Cslib.Quantum.InputUniformInteractiveVerifier.toMultiRoundOracle`: `0`-to-`2`-padded
   `Fin`-indexed verifier and its exact polynomial-space `QIPMultiRoundOracle` for
   full-input-generated verifiers.
@@ -181,34 +181,20 @@ private enc_structure encPCCombineIn : PCCombineIn where
   rounds : encNat, dimV : encNat, accBit : encBool,
   query : encQIPEntryQuery, base : encQIPSqrt2Entry
 
-private def pcBaseQuery (r dV : ℕ) (q : QIPEntryQuery) : QIPEntryQuery :=
-  ⟨q.stepIdx, if q.stepIdx = r then q.rowM / 2 % dV else q.rowV / 4,
-    q.rowM / 2 / dV, q.colV / 4, q.colM / 2 / dV⟩
-
 section PCOraPolySpace
 
 attribute [local irreducible] encGaussianInt encNat encIntBin
 
-private theorem pcBaseQuery_pt :
-    ComputableInPolyTime (fun x : PCQueryIn => pcBaseQuery x.rounds x.dimV x.query)
-      encPCQueryIn encQIPEntryQuery := by
-  have hmid : ComputableInPolyTime (fun x : PCQueryIn => decide (x.query.stepIdx = x.rounds))
-      encPCQueryIn encBool :=
-    ComputableInPolyTime.decide_eq'
-      (by polytime : ComputableInPolyTime (fun x : PCQueryIn => x.query.stepIdx) _ encNat)
-      (by polytime : ComputableInPolyTime (fun x : PCQueryIn => x.rounds) _ encNat)
-  exact encQIPEntryQuery_mk_polyTime (by polytime)
-    (ComputableInPolyTime.ite_decide hmid (by polytime) (by polytime))
-    (by polytime) (by polytime) (by polytime)
-
 private theorem pcStep_ps_of_combine {α : Type} {enc : α ↪ List Bool}
-    (O : QIPMultiRoundOracle enc) {comb : PCCombineIn → QIPSqrt2Entry}
+    (O : QIPMultiRoundOracle enc) {baseQ : PCQueryIn → QIPEntryQuery}
+    {comb : PCCombineIn → QIPSqrt2Entry}
+    (hbaseQ : ComputableInPolyTime baseQ encPCQueryIn encQIPEntryQuery)
     (hcomb : ComputableInPolyTime comb encPCCombineIn encQIPSqrt2Entry) :
     ComputableInPolySpace
       (fun x : α × QIPEntryQuery =>
         let r := O.messages x.1 / 2
         let dV := O.dimV x.1
-        comb ⟨r, dV, O.acc x.1 (x.2.rowM / 2 % dV), x.2, O.step x.1 (pcBaseQuery r dV x.2)⟩)
+        comb ⟨r, dV, O.acc x.1 (x.2.rowM / 2 % dV), x.2, O.step x.1 (baseQ ⟨r, dV, x.2⟩)⟩)
       (encProd enc encQIPEntryQuery) encQIPSqrt2Entry := by
   let pt {γ δ : Type} {e₁ : γ ↪ List Bool} {e₂ : δ ↪ List Bool} {f : γ → δ} :=
     @ComputableInPolySpace.of_polyTime γ δ f e₁ e₂
@@ -222,8 +208,8 @@ private theorem pcStep_ps_of_combine {α : Type} {enc : α ↪ List Bool}
   have hacc := O.computableInPolySpace_acc.comp (ha.prod ((pt hrw_pt).comp (hq.prod hdV)))
   have hmkQ : ComputableInPolyTime (fun p : ℕ × ℕ × QIPEntryQuery => PCQueryIn.mk p.1 p.2.1 p.2.2)
       (encProd encNat (encProd encNat encQIPEntryQuery)) encPCQueryIn := by polytime
-  have hbaseQ := (pt (pcBaseQuery_pt.comp hmkQ)).comp (hr.prod (hdV.prod hq))
-  have hbase := O.computableInPolySpace_step.comp (ha.prod hbaseQ)
+  have hbase := O.computableInPolySpace_step.comp
+    (ha.prod ((pt (hbaseQ.comp hmkQ)).comp (hr.prod (hdV.prod hq))))
   have hmkC : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × Bool × QIPEntryQuery × QIPSqrt2Entry =>
         PCCombineIn.mk p.1.1 p.1.2 p.2.1 p.2.2.1 p.2.2.2)
@@ -237,6 +223,9 @@ final-step rotation has exact Hadamard entries `±1 / √2`). Exposed so `messag
 reduce definitionally for external `module` callers. -/
 @[expose] def QIPMultiRoundOracle.toPerfectCompletenessHalf {α : Type} {enc : α ↪ List Bool}
     (O : QIPMultiRoundOracle enc) : QIPMultiRoundOracle enc :=
+  let baseQuery (r dV : ℕ) (q : QIPEntryQuery) : QIPEntryQuery :=
+    ⟨q.stepIdx, if q.stepIdx = r then q.rowM / 2 % dV else q.rowV / 4,
+      q.rowM / 2 / dV, q.colV / 4, q.colM / 2 / dV⟩
   let combine (r dV : ℕ) (accBit : Bool) (q : QIPEntryQuery) (base : QIPSqrt2Entry) :
       QIPSqrt2Entry :=
     let rA := decide (q.rowV % 2 = 1)
@@ -278,9 +267,7 @@ reduce definitionally for external `module` callers. -/
     step := fun a q =>
       let r := O.messages a / 2
       let dV := O.dimV a
-      combine r dV (O.acc a (q.rowM / 2 % dV)) q
-        (O.step a ⟨q.stepIdx, if q.stepIdx = r then q.rowM / 2 % dV else q.rowV / 4,
-          q.rowM / 2 / dV, q.colV / 4, q.colM / 2 / dV⟩)
+      combine r dV (O.acc a (q.rowM / 2 % dV)) q (O.step a (baseQuery r dV q))
     computableInPolySpace_messages := by
       exact (ComputableInPolySpace.of_polyTime (by polytime :
         ComputableInPolyTime (fun m : ℕ => m + 2) encNat encNat)).comp
@@ -306,7 +293,17 @@ reduce definitionally for external `module` callers. -/
       exact .of_polyTime (by polytime)
     computableInPolySpace_step := by
       exact pcStep_ps_of_combine O
+        (baseQ := fun x => baseQuery x.rounds x.dimV x.query)
         (comb := fun x => combine x.rounds x.dimV x.accBit x.query x.base)
+        (by
+          have hmid : ComputableInPolyTime
+              (fun x : PCQueryIn => decide (x.query.stepIdx = x.rounds)) encPCQueryIn encBool :=
+            ComputableInPolyTime.decide_eq'
+              (by polytime : ComputableInPolyTime (fun x : PCQueryIn => x.query.stepIdx) _ encNat)
+              (by polytime : ComputableInPolyTime (fun x : PCQueryIn => x.rounds) _ encNat)
+          exact encQIPEntryQuery_mk_polyTime (by polytime)
+            (ComputableInPolyTime.ite_decide hmid (by polytime) (by polytime))
+            (by polytime) (by polytime) (by polytime))
         (by
           dsimp only [combine]
           polytime) }
@@ -389,12 +386,9 @@ private def paddedTurnOf (ts : List (List PhaseGateCode)) (fin : List PhaseGateC
 private theorem wellFormed_paddedTurnOf {m : ℕ} {ts : List (List PhaseGateCode)}
     {fin : List PhaseGateCode} (hwf : ∀ gs ∈ ts ++ [fin], ∀ g ∈ gs, g.WellFormed m) (t : ℕ) :
     ∀ g ∈ paddedTurnOf ts fin t, g.WellFormed m := by
-  unfold paddedTurnOf
-  rw [List.getD_eq_getElem?_getD]
-  by_cases ht : t < (ts ++ [fin]).length
-  · rw [List.getElem?_eq_getElem ht, Option.getD_some]
-    exact hwf _ (List.getElem_mem ht)
-  · rw [List.getElem?_eq_none (not_lt.mp ht), Option.getD_none]
+  rcases List.getD_mem_or (ts ++ [fin]) t [] with h | h
+  · exact hwf _ h
+  · rw [paddedTurnOf, h]
     simp
 
 private theorem computableInPolyTime_maxLenOne {γ : Type} {encIn : γ ↪ List Bool}
@@ -520,59 +514,13 @@ theorem qipUnitaryValue_toPaddedVerifierFin (V : InputUniformInteractiveVerifier
           rw [List.length_append]
           omega),
         Option.getD_some, List.getElem_append_left hlt]
-      rfl
     · have heq : i = (V.exchangeTurns x).length := by
         rw [Nat.mul_div_right _ two_pos] at h₂
         omega
       subst heq
       rw [V.toQIPVerifier_step_last x, List.getElem?_eq_getElem (by simp),
         Option.getD_some, List.getElem_append_right le_rfl]
-      simp [turnUnitary]
-
-/-- Exact `GaussianInt / (√2) ^ h` entry of step `q.stepIdx` of `V.toPaddedVerifierFin x`
-(characterized on in-bounds queries by `toMultiRoundOracle_represents`). -/
-def paddedStepEntry (V : InputUniformInteractiveVerifier) (x : List Bool) (q : QIPEntryQuery) :
-    QIPSqrt2Entry :=
-  let v := V.privateWidth x
-  let w := V.messageWidth x
-  let gs := paddedTurnOf (V.exchangeTurns x) (V.finalTurn x) q.stepIdx
-  let row := BitString.lowBits v q.rowV ++ BitString.lowBits w q.rowM
-  let col := BitString.lowBits v q.colV ++ BitString.lowBits w q.colM
-  ⟨PhaseGateCode.entryNum (v + w) gs row col, PhaseGateCode.entrySqrt2Exp (v + w) gs⟩
-
-section PaddedStepPolySpace
-
-attribute [local irreducible] encGaussianInt encNat encIntBin
-
-private theorem computableInPolySpace_paddedStepEntry (V : InputUniformInteractiveVerifier)
-    {α : Type} (enc : α ↪ List Bool) :
-    ComputableInPolySpace
-      (fun aq : α × QIPEntryQuery => V.paddedStepEntry (enc aq.1) aq.2)
-      (encProd enc encQIPEntryQuery) encQIPSqrt2Entry := by
-  have henc : ComputableInPolyTime enc enc encBits := .of_eq fun _ => rfl
-  have hx := henc.comp (ComputableInPolyTime.fst enc encQIPEntryQuery)
-  have hq := ComputableInPolyTime.snd enc encQIPEntryQuery
-  have hv := V.computableInPolyTime_privateWidth.comp hx
-  have hw := V.computableInPolyTime_messageWidth.comp hx
-  have hvw := ComputableInPolySpace.of_polyTime (ComputableInPolyTime.unary_add' hv hw)
-  have hgs := ComputableInPolySpace.of_polyTime
-    (computableInPolyTime_paddedTurnOf (V.computableInPolyTime_exchangeTurns.comp hx)
-      (V.computableInPolyTime_finalTurn.comp hx) (encQIPEntryQuery_stepIdx_polyTime hq))
-  have hrow := lowBitsPair_pt.comp
-    ((hv.prod hw).prod ((encQIPEntryQuery_rowV_polyTime hq).prod
-      (encQIPEntryQuery_rowM_polyTime hq)))
-  have hcol := lowBitsPair_pt.comp
-    ((hv.prod hw).prod ((encQIPEntryQuery_colV_polyTime hq).prod
-      (encQIPEntryQuery_colM_polyTime hq)))
-  have hnum := PhaseGateCode.computableInPolySpace_entryNum hvw hgs
-    (.of_polyTime hrow) (.of_polyTime hcol)
-  have hexp := (ComputableInPolySpace.of_polyTime ComputableInPolyTime.unary_to_binary).comp
-    (PhaseGateCode.computableInPolySpace_entrySqrt2Exp hvw hgs)
-  have hmk : ComputableInPolyTime (fun p : GaussianInt × ℕ => QIPSqrt2Entry.mk p.1 p.2)
-      (encProd encGaussianInt encNat) encQIPSqrt2Entry := by polytime
-  exact ((ComputableInPolySpace.of_polyTime hmk).comp (hnum.prod hexp)).congr fun _ => rfl
-
-end PaddedStepPolySpace
+      simp
 
 /-- `V.paddedRounds (enc a)` is polynomially bounded in `(enc a).length`. -/
 theorem polyBounded_paddedRounds (V : InputUniformInteractiveVerifier) {α : Type}
@@ -585,8 +533,9 @@ theorem polyBounded_paddedRounds (V : InputUniformInteractiveVerifier) {α : Typ
 
 /-- **Exact polynomial-space multi-round entry oracle for a full-input-generated interactive
 verifier**, representing `V.toPaddedVerifierFin (enc a)` on every instance `a`
-(`toMultiRoundOracle_represents`). Exposed so `messages`, `dimV`, and `dimM` reduce definitionally
-for external `module` callers. -/
+(`toMultiRoundOracle_represents`). `step` returns the exact `GaussianInt / (√2) ^ h` entry of turn
+`q.stepIdx`. Exposed so `messages`, `dimV`, and `dimM` reduce definitionally for external `module`
+callers. -/
 @[expose] def toMultiRoundOracle (V : InputUniformInteractiveVerifier) {α : Type}
     (enc : α ↪ List Bool) : QIPMultiRoundOracle enc where
   messages a := 2 * V.paddedRounds (enc a)
@@ -597,7 +546,13 @@ for external `module` callers. -/
   v0_lt _ := Nat.two_pow_pos _
   m0_lt _ := Nat.two_pow_pos _
   acc _ k := k.testBit 0
-  step a q := V.paddedStepEntry (enc a) q
+  step a q :=
+    let v := V.privateWidth (enc a)
+    let w := V.messageWidth (enc a)
+    let gs := (V.exchangeTurns (enc a) ++ [V.finalTurn (enc a)]).getD q.stepIdx []
+    let row := BitString.lowBits v q.rowV ++ BitString.lowBits w q.rowM
+    let col := BitString.lowBits v q.colV ++ BitString.lowBits w q.colM
+    ⟨PhaseGateCode.entryNum (v + w) gs row col, PhaseGateCode.entrySqrt2Exp (v + w) gs⟩
   computableInPolySpace_messages := by
     have henc : ComputableInPolyTime enc enc encBits := .of_eq fun _ => rfl
     have hr := ComputableInPolyTime.unary_to_binary.comp
@@ -616,7 +571,23 @@ for external `module` callers. -/
   computableInPolySpace_acc := by
     exact .of_polyTime (ComputableInPolyTime.binary_testBit_binary (.snd _ _) (.const 0))
   computableInPolySpace_step := by
-    exact V.computableInPolySpace_paddedStepEntry enc
+    have henc : ComputableInPolyTime enc enc encBits := .of_eq fun _ => rfl
+    have hx := henc.comp (ComputableInPolyTime.fst enc encQIPEntryQuery)
+    have hq := ComputableInPolyTime.snd enc encQIPEntryQuery
+    have hv := V.computableInPolyTime_privateWidth.comp hx
+    have hw := V.computableInPolyTime_messageWidth.comp hx
+    have hvw := ComputableInPolySpace.of_polyTime (ComputableInPolyTime.unary_add' hv hw)
+    have hgs := ComputableInPolySpace.of_polyTime
+      (computableInPolyTime_paddedTurnOf (V.computableInPolyTime_exchangeTurns.comp hx)
+        (V.computableInPolyTime_finalTurn.comp hx) (encQIPEntryQuery_stepIdx_polyTime hq))
+    have hrow := lowBitsPair_pt.comp
+      ((hv.prod hw).prod ((encQIPEntryQuery_rowV_polyTime hq).prod
+        (encQIPEntryQuery_rowM_polyTime hq)))
+    have hcol := lowBitsPair_pt.comp
+      ((hv.prod hw).prod ((encQIPEntryQuery_colV_polyTime hq).prod
+        (encQIPEntryQuery_colM_polyTime hq)))
+    exact PhaseGateCode.computableInPolySpace_exactEntry hvw hgs (.of_polyTime hrow)
+      (.of_polyTime hcol)
 
 /-- **Exactness of `toMultiRoundOracle`**: `V.toMultiRoundOracle enc` represents
 `V.toPaddedVerifierFin (enc a)` on every instance `a`. -/
@@ -639,7 +610,7 @@ theorem toMultiRoundOracle_represents (V : InputUniformInteractiveVerifier) {α 
     dsimp only [toMultiRoundOracle] at t r c ⊢
     rcases r with ⟨rV, rM⟩
     rcases c with ⟨cV, cM⟩
-    dsimp only [paddedStepEntry, QIPSqrt2Entry.toComplex]
+    dsimp only [QIPSqrt2Entry.toComplex]
     rw [BitString.lowBits_eq_ofFn_equivFin_symm, BitString.lowBits_eq_ofFn_equivFin_symm,
       BitString.lowBits_eq_ofFn_equivFin_symm, BitString.lowBits_eq_ofFn_equivFin_symm,
       ← List.ofFn_fin_append, ← List.ofFn_fin_append]

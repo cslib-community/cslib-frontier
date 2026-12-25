@@ -32,9 +32,10 @@ Hadamard, and `S`); by contrast, [Watrous2008, §VI.1] describes the length-inde
 an output qubit, formalized by `Cslib.Quantum.UniformInteractiveVerifier` in
 `CslibFrontier.Computability.Circuit.Quantum.Interactive`.
 
-Both verifier models share the fixed-instance wire embeddings, alternating circuit, and measurement
-semantics (`Cslib.Quantum.interactionVerifierWires`, `Cslib.Quantum.interactionProverWires`,
-`Cslib.Quantum.interactionCircuit`, and `Cslib.Quantum.interactionAcceptProb`) from
+Both verifier models share the fixed-instance wire embeddings, alternating circuit, measurement
+semantics, and turn unitaries (`Cslib.Quantum.interactionVerifierWires`,
+`Cslib.Quantum.interactionProverWires`, `Cslib.Quantum.interactionCircuit`,
+`Cslib.Quantum.interactionAcceptProb`, and `Cslib.Quantum.turnUnitary`) from
 `CslibFrontier.Computability.Circuit.Quantum.Interactive`, instantiated here at the all-zero
 initial basis state `fun _ => false`. Each turn in `exchangeTurns x` is followed by an arbitrary
 finite-dimensional prover unitary on the shared message register and the prover's private register,
@@ -136,16 +137,6 @@ message register and the prover's own `p` private qubits. -/
 abbrev Strategy (x : List Bool) (p : ℕ) :=
   Fin (V.exchangeTurns x).length → Gate (V.messageWidth x + p)
 
-/-- Verifier-private and message qubits form the initial block of the joint register. -/
-@[expose] def verifierWires (x : List Bool) (p : ℕ) :
-    Fin (V.privateWidth x + V.messageWidth x) ↪ Fin (V.privateWidth x + V.messageWidth x + p) :=
-  interactionVerifierWires (V.privateWidth x) (V.messageWidth x) p
-
-/-- Message and prover-private qubits form the final block of the joint register. -/
-@[expose] def proverWires (x : List Bool) (p : ℕ) :
-    Fin (V.messageWidth x + p) ↪ Fin (V.privateWidth x + V.messageWidth x + p) :=
-  interactionProverWires (V.privateWidth x) (V.messageWidth x) p
-
 /-- Execute the protocol on input `x` using one shared message register. Each exchange turn is
 followed by the corresponding prover response; the final verifier turn comes last. -/
 @[expose] noncomputable def interaction (x : List Bool) {p : ℕ} (strategy : V.Strategy x p) :
@@ -232,9 +223,7 @@ theorem toQIPVerifier_step_lt (x : List Bool)
     (i : Fin (2 * (V.exchangeTurns x).length / 2 + 1))
     (hi : i.val < (V.exchangeTurns x).length) :
     (V.toQIPVerifier x).step i =
-      reindexUnitary (Fin.appendEquiv (V.privateWidth x) (V.messageWidth x)).symm
-        (Circuit.ofPhaseCodes (V.privateWidth x + V.messageWidth x)
-          ((V.exchangeTurns x)[i.val]'hi)).matrix := by
+      turnUnitary (V.privateWidth x) (V.messageWidth x) ((V.exchangeTurns x)[i.val]'hi) := by
   exact (V.freeze x).toQIPVerifier_step_lt [] i hi
 
 /-- Final-turn step unitary of `V.toQIPVerifier x`. -/
@@ -242,9 +231,7 @@ theorem toQIPVerifier_step_last (x : List Bool) :
     (V.toQIPVerifier x).step
         ⟨(V.exchangeTurns x).length,
           by rw [Nat.mul_div_right _ two_pos]; exact lt_add_one _⟩ =
-      reindexUnitary (Fin.appendEquiv (V.privateWidth x) (V.messageWidth x)).symm
-        (Circuit.ofPhaseCodes (V.privateWidth x + V.messageWidth x)
-          (V.finalTurn x)).matrix := by
+      turnUnitary (V.privateWidth x) (V.messageWidth x) (V.finalTurn x) := by
   exact (V.freeze x).toQIPVerifier_step_last []
 
 /-- `qipUnitaryValue (V.toQIPVerifier x)` equals the supremum of `V.acceptProb x strategy` over all

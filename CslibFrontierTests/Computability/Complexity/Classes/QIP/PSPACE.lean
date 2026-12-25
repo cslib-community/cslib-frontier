@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE
-import CslibFrontier.Computability.Complexity.Classes.QIP.UniformOracle
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -368,8 +367,8 @@ private theorem headFlipVerifier_acceptProb (r w : ℕ) (x : List Bool) {p : ℕ
   let rounds : Circuit N :=
     (List.ofFn fun i : Fin ((headFlipVerifier r w).exchangeTurns x).length =>
       (Circuit.ofPhaseCodes (1 + w) ((headFlipVerifier r w).exchangeTurns x)[i]).mapWires
-        ((headFlipVerifier r w).verifierWires x p) ++
-        [⟨w + p, strategy i, (headFlipVerifier r w).proverWires x p⟩]).flatten
+        (interactionVerifierWires 1 w p) ++
+        [⟨w + p, strategy i, interactionProverWires 1 w p⟩]).flatten
   let ψ : Qubits N := Circuit.eval rounds (ket fun _ => false)
   have hψ0 : measureProb ψ (accepting N) = 0 := by
     refine (measureProb_eval_proverOnly Nat.one_pos rounds

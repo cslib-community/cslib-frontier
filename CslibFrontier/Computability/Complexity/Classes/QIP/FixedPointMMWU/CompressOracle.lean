@@ -85,8 +85,9 @@ are carried out in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`.
 
 ## Main results
 
-* `Cslib.Quantum.QIPSqrt2Entry.roundToFp_eq`: `roundToFp p e` computes the exact componentwise
-  floor `⟨⌊e.toComplex.re * 2 ^ p⌋, ⌊e.toComplex.im * 2 ^ p⌋⟩`.
+* `Cslib.Quantum.QIPSqrt2Entry.roundToFp_eq`,
+  `Cslib.Quantum.QIPSqrt2Entry.computableInPolySpace_roundToFp`: `roundToFp p e` computes the exact
+  componentwise floor `⟨⌊e.toComplex.re * 2 ^ p⌋, ⌊e.toComplex.im * 2 ^ p⌋⟩` in polynomial space.
 * `Cslib.Quantum.computableInPolySpace_compressedDimV`,
   `Cslib.Quantum.computableInPolySpace_compressedDimM`: polynomial-space computability of the
   compressed binary register dimensions.
@@ -909,7 +910,9 @@ private theorem applyReducedEntry_pt :
     fun k => ?_).of_enc_eq fun _ => rfl
   cases k <;> polytime [applyReducedEntry]
 
-private theorem roundToFp_ps {α : Type} {enc : α ↪ List Bool}
+/-- **Polynomial-space computability of `QIPSqrt2Entry.roundToFp`** for a polynomial-space exact
+entry `e` and binary scale `2 ^ p`, with no polynomial value bound on the exponent `sqrt2Exp`. -/
+theorem QIPSqrt2Entry.computableInPolySpace_roundToFp {α : Type} {enc : α ↪ List Bool}
     {e : α → QIPSqrt2Entry} {p : α → ℕ}
     (he : ComputableInPolySpace e enc encQIPSqrt2Entry)
     (htwoP : ComputableInPolySpace (fun a => 2 ^ p a) enc encNat) :
@@ -960,7 +963,8 @@ private theorem compressStep_ps {α : Type} {enc : α ↪ List Bool}
     (encReducedQuery_colV_polyTime .id') (encReducedQuery_colM_polyTime .id'))).comp hrq
   have happ := (pt applyReducedEntry_pt).comp
     (hrq.prod (O.computableInPolySpace_step.comp (ha.prod hbaseQ)))
-  exact roundToFp_ps happ ((ComputableInPolySpace.twoPow hp hp_poly).comp ha)
+  exact QIPSqrt2Entry.computableInPolySpace_roundToFp happ
+    ((ComputableInPolySpace.twoPow hp hp_poly).comp ha)
 
 private theorem compressAcc_ps {α : Type} {enc : α ↪ List Bool} (O : QIPMultiRoundOracle enc) :
     ComputableInPolySpace
