@@ -132,27 +132,9 @@ theorem influence_pos_iff_exists_update_ne (f : (ι → Bool) → ℝ) (i : ι) 
     · rintro ⟨x, hx⟩
       exact sum_pos' (fun y _ => sq_nonneg _) ⟨x, mem_univ x, sq_pos_of_ne_zero hx⟩
   rw [hpos]
-  constructor
-  · rintro ⟨x, hx⟩
-    refine ⟨x, fun heq => hx ?_⟩
-    rw [derivative]
-    cases hxi : x i
-    · rw [show update x i false = x from update_eq_self_iff.2 hxi.symm]
-      rw [hxi, Bool.not_false] at heq
-      rw [heq, sub_self, zero_div]
-    · rw [show update x i true = x from update_eq_self_iff.2 hxi.symm]
-      rw [hxi, Bool.not_true] at heq
-      rw [heq, sub_self, zero_div]
-  · rintro ⟨x, hx⟩
-    refine ⟨x, fun h0 => hx ?_⟩
-    rw [derivative, div_eq_zero_iff] at h0
-    have heq : f (update x i false) = f (update x i true) := by
-      rcases h0 with h0 | h0
-      · linarith
-      · norm_num at h0
-    cases hxi : x i
-    · rw [Bool.not_false, ← heq, update_eq_self_iff.2 hxi.symm]
-    · rw [Bool.not_true, heq, update_eq_self_iff.2 hxi.symm]
+  refine exists_congr fun x => ?_
+  rw [derivative, div_ne_zero_iff, and_iff_left two_ne_zero, sub_ne_zero,
+    not_iff_not, apply_update_false_eq_apply_update_true_iff]
 
 /-- **Exercise 2.11**: if `f̂(S) ≠ 0`, then every coordinate `i ∈ S` is relevant for `f`
 [O'Donnell, Exercise 2.11][ODonnell2014]. -/
