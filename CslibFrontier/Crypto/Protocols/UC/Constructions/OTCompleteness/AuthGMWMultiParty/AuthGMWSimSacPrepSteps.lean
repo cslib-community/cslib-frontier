@@ -303,7 +303,7 @@ private theorem sacPrep_pivot_snap {c : ℕ} (hI : Inv κ c C hH s sF)
     (hS.mkRealMH_commit hI hmh (fun _ => hbit hS) (fun h => absurd rfl h)).symm (hhm hS).symm
   dsimp only [mkRealParty]
   simp only [pivot_notMem hH, ↓reduceIte, hp0,
-    hS.share0_fun_eq hI (by rw [hp0]) (fun _ h => by rw [hp0]; exact hI.pwf0.not_ready_of_not_sc h),
+    hS.share0_fun_eq hI (by rw [hp0]) (fun _ h => hp0 ▸ hI.pwf0.not_ready_of_not_sc h),
     hS.locAnd0_fun_eq hI (by rw [hp0]), hS.cross0_fun_eq hI (by rw [hp0]),
     hS.syncMask0_fun_eq hI (by rw [hp0]), hM hS hp0 hsdo, hP hS hp0, hC hS hp0 hsco]
   exact hpR
@@ -325,7 +325,7 @@ private theorem sacPrep_nonPivot_snap {c : ℕ} (hI : Inv κ c C hH s sF)
     (⟨r.st.updParty i pR, mhCommit r.mh i (mpGMWMultiSlot n κ w sl) aReal, hmR⟩ : RealSnap n) =
       mkRealSnap κ c C (pivot C hH) s' sF ω := by
   have hS := PivotStable.of_same_pivot hI hm (by rw [hst, updParty_of_ne _ (Ne.symm hi0)])
-    (by rw [hst]; rfl) hpD hpO (fun _ _ h => h) (fun _ _ _ => rfl)
+    (show s'.st.pub = s.st.pub from hst ▸ rfl) hpD hpO (fun _ _ h => h) (fun _ _ _ => rfl)
     (inShift_eq_of_updParty_wcMono hI hst (fun _ _ => hwc)) ω
   exact RealSnap.ext (hS.mkRealSt_updParty_other hI hi hi0 hst
     (by simpa [mkRealParty, hi, hi0, hst, updParty_self] using hprEq)).symm
@@ -424,7 +424,8 @@ private theorem step_sac_and_guard (hI : Inv κ (cap κ) C hH s sF) {i : Fin n} 
             · exact absurd ⟨_, _, ‹_›⟩ hand
             · rfl)
     · exact step_sac_noop hI hi hqR hqS
-        (fun ω => by dsimp only [mkRealSnap]; rw [hbodyR, ite_eq_right (by rwa [hce ω])])
+        (fun ω => (hbodyR _).trans
+          (ite_eq_right (fun h => hg (by simpa [mkRealSnap, hce ω] using h))))
         (by rw [hbodyS, ite_eq_right hg])
 
 /-! ### `sacStart` -/
@@ -753,7 +754,6 @@ private theorem collectPeerMulPairXor_peer {hm : PairMap n} {i : Fin n} {m1 m2 :
   exact ⟨d1, d2, by rw [pairMulShare_eq_of_shares hne huv1, r1],
     by rw [pairMulShare_eq_of_shares hne huv2, r2]⟩
 
-/-- Specialization of `sacPrep_inv` when pairwise state `s'.hm = s.hm` is untouched. -/
 private def realSacFinishBody (κ : ℕ) (i : Fin n) (w t w₂ : ℕ) (cx : Bool)
     (r : RealSnap n) : RealSnap n :=
   let cProd := ((r.st.party i).sacMask (w, t) && (r.st.party i).share w₂) ^^ cx
@@ -762,6 +762,7 @@ private def realSacFinishBody (κ : ℕ) (i : Fin n) (w t w₂ : ℕ) (cx : Bool
       sacProd := Function.update (r.st.party i).sacProd (w, t) cProd },
     mhCommit r.mh i (mpGMWMultiSlot n κ w (.sacProd t)) cProd, r.hm⟩
 
+/-- Specialization of `sacPrep_inv` when pairwise state `s'.hm = s.hm` is untouched. -/
 private theorem sacCom_inv {c : ℕ} (hI : Inv κ c C hH s sF) {i : Fin n} (hi : i ∉ C)
     {s' : AuthGMWSimState n} {p' : AuthGMWPartyState n} {w : ℕ} {sl : AuthGMWMultiSlot n}
     {a : Bool} (hp' : p' = { s.st.party i with
@@ -1047,8 +1048,8 @@ private theorem sacCommitCoin_inv {c : ℕ} (hI : Inv κ c C hH s sF) {i : Fin n
       else hp.sacCoinComWF u t' (by simpa [p', Function.update_of_ne he] using h))
     (fun u t' h => by by_cases he : (u, t') = (w, t) <;> simp [p', p, he, hp.sacCoinOpenWF u t' h])
     (hI.occ.sacProdDeliv i hi) (fun hi0 => hI.np.sacProdEq i hi hi0)
-    (fun h0 u t' ho => by subst h0; exact Function.update_of_ne (fun h => Bool.noConfusion
-      (hncc.symm.trans (h ▸ hI.pwf0.sacCoinOpenWF u t' ho))) _ _)
+    (fun h0 u t' ho => Function.update_of_ne (fun h => Bool.noConfusion
+      (hncc.symm.trans (h ▸ h0.symm ▸ hI.pwf0.sacCoinOpenWF u t' (h0 ▸ ho)))) _ _)
     (fun hsub j hj u t' hc k hk => by
       by_cases hnew : j = i ∧ (u, t') = (w, t)
       · rcases by simpa [Prod.ext_iff] using hnew with ⟨rfl, rfl, rfl⟩
@@ -1085,8 +1086,9 @@ private theorem sacCommitCoin_pivot_snap {c : ℕ} (hI : Inv κ c C hH s sF)
     (fun u t' h => by by_cases he : (u, t') = (w, t) <;> simp [he, h]) (fun u t' ho =>
       Function.update_of_ne (fun h => Bool.noConfusion (hncc.symm.trans
         (h ▸ hI.pwf0.sacCoinOpenWF u t' ho))) _ _) (fun _ _ _ _ _ => by simp [ω', key])
-    (fun u t' hc _ _ => Function.update_of_ne (fun hk => by
-      simp only [key] at hk; cases hk; exact Bool.noConfusion (hncc.symm.trans hc)) _ _)
+    (fun u t' hc _ _ => Function.update_of_ne (fun hk => Bool.noConfusion (hncc.symm.trans
+      (Fin.mk.inj (CoinKey.sacCoin.inj hk).1 ▸
+        Fin.mk.inj (CoinKey.sacCoin.inj hk).2 ▸ hc))) _ _)
     (fun _ _ => by simp [ω', key]) (fun _ _ _ _ => by simp [ω', key])
     (fun hS hp0 hsdo => mkReal_sacMask_eq hI hS (by simp [hp0]) hsdo)
     (fun hS hp0 => mkReal_sacProd_eq hI hS (by simp [hp0]))
