@@ -22,11 +22,11 @@ This file shows that the start test procedure `startTestBody` meets `admitsSpec`
 (`expAdmits_holdsAt`), from the entry operand and final rank procedures of the row-call
 interface (`EntryOperandProc`, `FinalRankProc`) and the facts that the layout gives: the global
 registers with the port in the port argument register store the call of `root` at that port, the
-cursor register holds the cursor, and the place and port registers are small.
+cursor register holds the cursor, the place and port registers are small, and the layout
+determines the state.
 
 ## Main results
 
-* `capAdmits_congr`: the start test depends on the cursor only modulo `P`.
 * `expAdmits_holdsAt`: the start test procedure meets `admitsSpec` for `expDescent root`.
 -/
 
@@ -39,25 +39,16 @@ open Turing.CounterProgram Turing.CounterProgram.WithCalls Turing.CounterProgram
 
 variable {P : ℕ} [Fact P.Prime]
 
-/-- The start test depends on the cursor only modulo `P`. -/
-theorem capAdmits_congr {read : DescriptorRead concreteParams.m} {p : EstimatorParams}
-    {N ζBits ηBits c margin precision : ℕ} (r : DescentRow P) {x x' : ℕ}
-    (h : (x : ZMod P) = (x' : ZMod P)) (i : ℕ) :
-    capAdmits read p N ζBits ηBits c margin precision r x i =
-      capAdmits read p N ζBits ηBits c margin precision r x' i := by
-  rw [capAdmits, capAdmits, decide_eq_decide]
-  simp only [h]
-
 open Classical in
 /-- **The start test procedure of the capped descent.** Let the procedure `adm` have the body
 `startTestBody` with the source test `src` and the entry operand and final rank procedures `de`
-and `dr` (`EntryOperandProc`, `FinalRankProc`), and let every state `x` of the layout `Rb` give:
+and `dr` (`EntryOperandProc`, `FinalRankProc`), and let the layout `Rb` give, at a legal state `x`
+whose global registers fit `G`:
 - the source test returns the source bit of `root` at `x` and keeps the global registers (`hsrc`);
-- with a port `i` in the port register, the cursor read by the row-call interface is `x` modulo
-  `P` (`hcur`);
-- at a legal state and a port `i < K`, the place and port registers are in range and
-  small, and with `i` in the port register the registers store the call of `root` at `i`, satisfy
-  `Ok` and fit `G` (`hlay`).
+- at a port `i < K`, the place and port registers are in range and small, and with `i` in the
+  port register the registers store the call of `root` at `i`, the cursor read by the row-call
+  interface is `x` modulo `P`, and the registers satisfy `Ok` and fit `G` (`hlay`);
+- the global registers determine the state (`huniq`).
 
 Then `adm` meets the specification of the start test of `expDescent root`, within any budget `n`
 that pays the source test with its frame and the scan at the budget of `root`. -/
@@ -74,15 +65,16 @@ theorem expAdmits_holdsAt {read : DescriptorRead concreteParams.m} {p : Estimato
     (hD : 2 ≤ D) (hKJ : precision + 1 ≤ J) (hpp : pl ≠ A.port) (hs : precision + 5 ≤ s)
     (hW : 9 * (2 * s + 1) ≤ W)
     (hK : K ≤ 2 ^ s)
-    (hsrc : ∀ {g x}, Rb (g.getD · 0) g x → Q.Triple w W G nX (· = (g, [])) (Q.body src)
-      fun z => z.1 = g ∧ z.2.getD 0 0 = (decide (root.task.frame.X (copyBase P concreteParams)
-        root.env (x : ZMod P))).toNat)
-    (hcur : ∀ {g x} (i : ℕ), Rb (g.getD · 0) g x → Y.curAt (write g A.port i) = (x : ZMod P).val)
+    (hsrc : ∀ {g x}, Rb (g.getD · 0) g x → Lb x → width g ≤ G →
+      Q.Triple w W G nX (· = (g, [])) (Q.body src) fun z => z.1 = g ∧
+        z.2.getD 0 0 = (decide (root.task.frame.X (copyBase P concreteParams) root.env
+          (x : ZMod P))).toNat)
     (hlay : ∀ {g x i}, Rb (g.getD · 0) g x → Lb x → i < K →
       width g ≤ G → pl < g.length ∧ A.port < g.length ∧ g.getD pl 0 < 2 ^ s ∧
         g.getD A.port 0 < 2 ^ s ∧ Ok (write g A.port i) ∧
         A.call concreteParams.m Y (write g A.port i) = root.call i ∧
-        width (write g A.port i) ≤ G)
+        Y.curAt (write g A.port i) = (x : ZMod P).val ∧ width (write g A.port i) ≤ G)
+    (huniq : ∀ {g x x'}, Rb (g.getD · 0) g x → Rb (g.getD · 0) g x' → x = x')
     (hnX : 7 * (2 * s + 1) + 1 + nX ≤ n)
     (hnS : D * (precision + 1) + (α * root.budget + c₀) + 5 * (2 * s + 1) + 13 ≤ n)
     (g args : List ℕ) :
@@ -92,7 +84,7 @@ theorem expAdmits_holdsAt {read : DescriptorRead concreteParams.m} {p : Estimato
   intro hpre
   simp only [PositionDescent.admitsSpec] at hpre ⊢
   obtain ⟨x, i, rfl, hRb, hLb, hi : i < K, hg⟩ := hpre
-  obtain ⟨hpl, hport, hp₀, ho₀, hOk, hcall, hg₁⟩ := hlay hRb hLb hi hg
+  obtain ⟨hpl, hport, hp₀, ho₀, hOk, hcall, hcur, hg₁⟩ := hlay hRb hLb hi hg
   have hi' : i < 2 ^ s := hi.trans_le hK
   have hw : width [0, 0, 0, 0, 0, 0, i] ≤ 7 * (2 * s + 1) :=
     Small.width_le ⟨by simp, by
@@ -100,14 +92,12 @@ theorem expAdmits_holdsAt {read : DescriptorRead concreteParams.m} {p : Estimato
       rintro v (rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;>
         first | exact hi' | exact Nat.two_pow_pos s⟩
   rw [hbody]
-  refine (startTest_capAdmits root (hsrc hRb)
+  refine (startTest_capAdmits root (hsrc hRb hLb hg)
     ((Bool.toNat_le _).trans_lt (Nat.one_lt_two_pow (by omega))) hi' hW (by omega) fun _ _ =>
-      ⟨he, hr, hD, hKJ, hpp, hs, hpl, hport, hOk, hcall, hcur i hRb, hp₀, ho₀, hg₁,
+      ⟨he, hr, hD, hKJ, hpp, hs, hpl, hport, hOk, hcall, hcur, hp₀, ho₀, hg₁,
         hnS⟩).conseq (fun _ h => h)
     fun z ⟨h₁, h₂⟩ x' hRb' => ⟨h₁, ?_⟩
-  rw [h₂, List.getD_cons_zero]
-  congr 1
-  refine capAdmits_congr root (ZMod.val_injective P ?_) i
-  rw [← hcur i hRb, ← hcur i hRb']
+  rw [h₂, List.getD_cons_zero, huniq hRb' hRb]
+  rfl
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
