@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Decode
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Leaf
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.SumTree
 
 /-!
@@ -33,6 +32,7 @@ number is in the offset register of the tree into the field registers
 * `contributionLeaf_digitProc`: the leaf answers the contribution of the descriptor of its
   global registers, with the coefficient read from the decoded registers; with
   `DecodeIdx.Pinned.desc_eq` this is the leaf of `incrementDigits_digitProc`.
+* `Desc.abs_streamVal_contributionDigits_le`: the contribution digits are normalized.
 * `incrementLeaves_sumHyp`: the sum tree over the contribution leaves meets `SumHyp` on the
   registers `DecodeIdx.SumBase`, whose decoding bounds hold for every descriptor number below the
   count (the offset register is written by the tree, so a bound at one descriptor would not
@@ -193,10 +193,8 @@ theorem decodedOperand_digitProc {m self s₁ s₂ de tst u cnt dp dc dr pl J D 
       (R.desc m g).kind.isCopy = false)
       (fun g t => ((R.desc m g).portDigits read c p τ rounds N M d P' σ x t).val) J D
       (max b (nc + 1) + 4))
-    (hcV : c ≤ V) (hV : 12 ≤ V) (hJ : J + 7 ≤ V)
-    (hG : ∀ g, R.EndsOk m Ok read p τ rounds N M d P' σ x y ν g → ∀ j ≤ J,
-      width (write g pl j) ≤ G)
-    (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) (hW12 : 2 * (encNat 12).length + 1 ≤ W) :
+    (hcV : c ≤ V) (hV : 12 ≤ V) (hJ : J ≤ V)
+    (hWV : 2 * (2 * (encNat V).length + 1) ≤ W) :
     DigitProc P w W G pl self (R.EndsOk m Ok read p τ rounds N M d P' σ x y ν)
       (fun g t => ((R.desc m g).portDigits read c p τ rounds N M d P' σ x t).val) J D
       (max b (nc + 1) + 4 + 12) := by
@@ -221,8 +219,9 @@ theorem decodedOperand_digitProc {m self s₁ s₂ de tst u cnt dp dc dr pl J D 
     (fun g hg => ⟨hfield g hg R.exact _ (by simp [DecodeIdx.fields]),
       hfield g hg R.product _ (by simp [DecodeIdx.fields]),
       hfield g hg R.copy _ (by simp [DecodeIdx.fields])⟩)
-    ?_ hp hc hr (fun g _ => isSignedStream_val _) hV (le_trans (by omega) hWV)
-  have he := exactLine_digitProc (P := P) (w := w) (D := D) (J := J) (b := b) (c := c) (V := V)
+    ?_ hp hc hr (fun g _ => isSignedStream_val _)
+    (le_trans (by have := length_encNat_mono hV; omega) hWV)
+  have he := exactLine_digitProc (P := P) (w := w) (D := D) (J := J) (c := c) (V := V)
     (Ok := fun g => R.EndsOk m Ok read p τ rounds N M d P' σ x y ν g ∧
       (R.desc m g).kind = .exact)
     (k := fun g => (R.desc m g).exponent τ.frame.a d) hde htst hu
@@ -239,9 +238,8 @@ theorem decodedOperand_digitProc {m self s₁ s₂ de tst u cnt dp dc dr pl J D 
         (List.getElem_mem (n := 7) (by simp [DecodeIdx.fieldsAt, DecodeIdx.fields]))
       have hp := hpin g₀ hg₀
       rw [R.desc_decoded hio]
-      simpa only [hp.task, hp.slack] using hb⟩) hcV hJ (fun g hg => hG g hg.1)
-    (le_trans (by omega) hWV) hW12
-  refine he.congr fun g hg => funext fun t => ?_
+      simpa only [hp.task, hp.slack] using hb⟩) hcV hJ (by omega) hWV
+  refine (he.mono (by omega)).congr fun g hg => funext fun t => ?_
   obtain ⟨v, hv⟩ := hvisit g hg.1
   rw [(R.desc m g).portDigits_of_visit hv,
     (R.desc m g).lineDigits_of_exact read c τ rounds N d P' v x hg.2]
@@ -274,12 +272,14 @@ theorem contributionLeaf_digitProc {m self st dd cl tst pl J J' D b B V L n : �
     (hzv : ∀ g, Ok g → (R.desc m g).encodedEndpoint read.basePort p τ rounds N M d P' σ
       read.position x = some y → ν = (R.desc m g).kind.signal →
       |streamVal fun t => ((R.desc m g).portDigits read c p τ rounds N M d P' σ x t).val| ≤ 1)
-    (hq : ∀ g, Ok g → 0 < (R.desc m g).scaleDen ζBits margin P' τ.frame.a p.walk M d ∧
+    (hq : ∀ g, Ok g → (R.desc m g).encodedEndpoint read.basePort p τ rounds N M d P' σ
+      read.position x = some y → ν = (R.desc m g).kind.signal →
+      0 < (R.desc m g).scaleDen ζBits margin P' τ.frame.a p.walk M d ∧
       (R.desc m g).scaleNum P' τ.frame.a d ≤
         (R.desc m g).scaleDen ζBits margin P' τ.frame.a p.walk M d)
-    (hJV : J + 1 ≤ V) (hGL : L * (2 * (encNat V).length + 1) ≤ G)
+    (hJV : J' ≤ V) (hGL : L * (2 * (encNat V).length + 1) ≤ G)
     (hW21 : 21 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D) (hW : 16 * (2 * B + 1) ≤ W)
-    (hB : J / 4 + 24 ≤ B) (hJ : J' + 16 ≤ J) (hW12 : 2 * (encNat 12).length + 1 ≤ W) :
+    (hB : J / 4 + 24 ≤ B) (hJ : J' + 16 ≤ J) :
     DigitProc P w W G pl self Ok (fun g t => ((R.desc m g).contributionDigits read p τ rounds N M
       d P' ζBits c margin σ x y ν t).val) J' D (max (b + 16 * D + 2008) n + 4 + 10) := by
   obtain ⟨han, had, haf⟩ := ha
@@ -294,23 +294,23 @@ theorem contributionLeaf_digitProc {m self st dd cl tst pl J J' D b B V L n : �
     (hz.of_imp fun g' hg' => ⟨hg'.1, hg'.2.1, hg'.2.2⟩)
     (by rintro _ ⟨g, hg, rfl⟩; rw [hdesc]; exact hzv g hg)
     (by
-      rintro _ ⟨g, hg, rfl⟩
+      rintro _ ⟨g, hg, rfl⟩ - -
       obtain ⟨h1, h2, h3⟩ := R.decoded_term (m := m) (g := g) hnd
       have hp := hpin g hg
       rw [hdesc, han, had, haf, h1, h2, h3, hp.prime, hp.task, hp.slack, hp.zeta, hp.margin,
         hp.walk, hp.budget]
       exact ⟨rfl, rfl, rfl⟩)
     (by
-      rintro _ ⟨g, hg, rfl⟩
-      rw [hdesc]
-      refine ⟨(hq g hg).1, (hq g hg).2, ?_⟩
+      rintro _ ⟨g, hg, rfl⟩ he hs
+      rw [hdesc] at he hs ⊢
+      refine ⟨(hq g hg he hs).1, (hq g hg he hs).2, ?_⟩
       have hb := (hOk g hg).2.2.2.2.2.2
       have hp := hpin g hg
       have := hb (R.den, (R.desc m g).scaleDen (g.getD R.zeta 0) (g.getD R.margin 0)
         (g.getD R.prime 0) (g.getD R.task 0) (g.getD R.walk 0) (g.getD R.budget 0)
         (g.getD R.slack 0)) (by simp [DecodeIdx.fieldsAt, DecodeIdx.fields])
       simpa only [hp.prime, hp.task, hp.slack, hp.zeta, hp.margin, hp.walk, hp.budget] using this)
-    hJV (le_trans (by omega) hW21) hD hW hB hJ hW12
+    (le_trans (by omega) hW21) hD hW hB hJ
   exact decodedLeaf_digitProc (z := fun _ D => D.contributionDigits read p τ rounds N M d P' ζBits
     c margin σ x y ν) hself hst hcl hOk hout hpl hplI hplO (by omega) hGL hW21 hc
     (fun g _ => by rw [hdesc])
@@ -389,12 +389,38 @@ theorem SumBase.write {p : EstimatorParams} {τ : RowTaskData m}
 
 end DecodeIdx
 
+/-- The contribution digits of a descriptor are normalized if its coefficient is at most one
+and its value operand is normalized where it ends at `y` with the signal `ν`. -/
+theorem Desc.abs_streamVal_contributionDigits_le {m : ℕ} (D : Desc m) (read : DescriptorRead m)
+    (p : EstimatorParams) (τ : RowTaskData m) (rounds N M d P' ζBits c margin : ℕ)
+    (σ : EnvData 3) (x y : ℕ) (ν : Fin 2)
+    (hq : D.encodedEndpoint read.basePort p τ rounds N M d P' σ read.position x = some y →
+      ν = D.kind.signal → 0 < D.scaleDen ζBits margin P' τ.frame.a p.walk M d ∧
+        D.scaleNum P' τ.frame.a d ≤ D.scaleDen ζBits margin P' τ.frame.a p.walk M d)
+    (hzv : D.encodedEndpoint read.basePort p τ rounds N M d P' σ read.position x = some y →
+      ν = D.kind.signal →
+      |streamVal fun t => (D.portDigits read c p τ rounds N M d P' σ x t).val| ≤ 1) :
+    |streamVal fun t => (D.contributionDigits read p τ rounds N M d P' ζBits c margin σ x y ν
+      t).val| ≤ 1 := by
+  by_cases h : D.encodedEndpoint read.basePort p τ rounds N M d P' σ read.position x = some y ∧
+      ν = D.kind.signal
+  · have hv : NumExpr.Valid (fun _ : Unit => streamVal fun t =>
+        (D.portDigits read c p τ rounds N M d P' σ x t).val) (.mul (.const _ _) (.leaf ())) :=
+      ⟨⟨(hq h.1 h.2).2, (hq h.1 h.2).1⟩, hzv h.1 h.2⟩
+    rw [Desc.contributionDigits, ite_eq_left h]
+    unfold termExpr
+    split
+    · exact NumExpr.abs_streamVal_digits_le (e := .neg _) hv
+    · exact NumExpr.abs_streamVal_digits_le hv
+  · rw [Desc.contributionDigits, ite_eq_right h]
+    simp [zeroDig, streamVal]
+
 /-- **The sum tree over the contribution leaves.** The procedures of a sum tree whose leaf is the
 contribution leaf of `contributionLeaf_digitProc`, with the descriptor number in the offset
 register `a.off = R.idx`, meet `SumHyp` for the contributions of the numbered descriptors of the
 group of slack `d`, on the registers `DecodeIdx.SumBase`. With `incrementDigits_digitProc` the
 doubling procedure answers the increment digits. -/
-theorem incrementLeaves_sumHyp {m st dd cl tst pl Jt JL D b B V L n Mw : ℕ} {a : SumIdx}
+theorem incrementLeaves_sumHyp {m st dd cl tst pl Jt JL D b B V L n : ℕ} {a : SumIdx}
     {R : DecodeIdx} {t : TermIdx} {Extra : List ℕ → Prop} (read : DescriptorRead m)
     (p : EstimatorParams) (τ : RowTaskData m) (rounds N M d P' ζBits c margin : ℕ)
     (σ : EnvData 3) (x y : ℕ) (ν : Fin 2)
@@ -435,23 +461,19 @@ theorem incrementLeaves_sumHyp {m st dd cl tst pl Jt JL D b B V L n Mw : ℕ} {a
       |streamVal fun t => ((Desc.ofNat m N d i).portDigits read c p τ rounds N M d P' σ x
         t).val| ≤ 1)
     (hq : ∀ i < descCount m p.walk N d,
+      (Desc.ofNat m N d i).encodedEndpoint read.basePort p τ rounds N M d P' σ
+        read.position x = some y → ν = (Desc.ofNat m N d i).kind.signal →
       0 < (Desc.ofNat m N d i).scaleDen ζBits margin P' τ.frame.a p.walk M d ∧
       (Desc.ofNat m N d i).scaleNum P' τ.frame.a d ≤
         (Desc.ofNat m N d i).scaleDen ζBits margin P' τ.frame.a p.walk M d)
-    (hnorm : ∀ i < descCount m p.walk N d, |streamVal fun t => (Desc.contributionDigits
-      (Desc.ofNat m N d i) read p τ rounds N M d P' ζBits c margin σ x y ν t).val| ≤ 1)
     (hcnt : ∀ g, R.SumBase m p τ N M d P' ζBits c margin V L a.cnt Extra g →
       g.getD a.cnt 0 ≤ descCount m p.walk N d)
-    (hG : ∀ g, R.SumBase m p τ N M d P' ζBits c margin V L a.cnt Extra g →
-      ∀ j ≤ JL, width (write g pl j) ≤ G)
-    (hJV : Jt + 1 ≤ V) (hGL : L * (2 * (encNat V).length + 1) ≤ G)
+    (hJV : JL ≤ V) (hGL : L * (2 * (encNat V).length + 1) ≤ G)
     (hW21 : 21 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D) (hW : 16 * (2 * B + 1) ≤ W)
-    (hB : Jt / 4 + 24 ≤ B) (hJ : JL + 16 ≤ Jt)
-    (hW12 : 2 * (encNat 12).length + 1 ≤ W) (hWM : 12 * (2 * Mw + 1) ≤ W)
-    (hM : JL + 1024 ≤ 2 ^ Mw) :
+    (hB : Jt / 4 + 24 ≤ B) (hJ : JL + 16 ≤ Jt) :
     SumHyp P w W G a pl (R.SumBase m p τ N M d P' ζBits c margin V L a.cnt Extra)
       (fun _ i => (Desc.ofNat m N d i).contributionDigits read p τ rounds N M d P' ζBits c
-        margin σ x y ν) V JL D (max (b + 16 * D + 2008) n + 4 + 10) Mw := by
+        margin σ x y ν) V JL D (max (b + 16 * D + 2008) n + 4 + 10) B := by
   obtain ⟨hplh, hplc, hpldk⟩ := hpl
   obtain ⟨hoh, hoc, hodk, hhc, hhdk, hcdk⟩ := hreg
   have hplo : pl ≠ a.off := fun h => hplI (by rw [h, ← hidx]; simp [DecodeIdx.inputs])
@@ -474,12 +496,15 @@ theorem incrementLeaves_sumHyp {m st dd cl tst pl Jt JL D b B V L n Mw : ℕ} {a
     (fun g hg => hg.1.2.2.2.1) hnd hio hout hplL hplI hplO htst hz
     (fun g hg => by rw [hdesc g hg.1]; exact hzv _ (hcnt' g hg.1 hg.2))
     (fun g hg => by rw [hdesc g hg.1]; exact hq _ (hcnt' g hg.1 hg.2))
-    hJV hGL hW21 hD hW hB hJ hW12
+    hJV hGL hW21 hD hW hB hJ
+  have hM := add_1024_le_two_pow hB
   refine
     { node := hnode, clip := hclip, avg := havg, left := hleft, right := hright, dbl := hdbl,
       dclip := hdclip, davg := hdavg, dwrap := hdwrap
       leaf := hleaf.congr fun g hg => by rw [hdesc g hg.1]
-      normal := fun g hg i hi => hnorm i (lt_of_lt_of_le hi (hcnt g hg))
+      normal := fun g hg i hi => (Desc.ofNat m N d i).abs_streamVal_contributionDigits_le read p τ
+        rounds N M d P' ζBits c margin σ x y ν (hq i (lt_of_lt_of_le hi (hcnt g hg)))
+        (hzv i (lt_of_lt_of_le hi (hcnt g hg)))
       pl_off := hplo, pl_half := hplh, pl_cnt := hplc, pl_dk := hpldk, off_half := hoh,
       off_cnt := hoc, off_dk := hodk, half_cnt := hhc, half_dk := hhdk, cnt_dk := hcdk
       len := fun g hg => by
@@ -493,6 +518,8 @@ theorem incrementLeaves_sumHyp {m st dd cl tst pl Jt JL D b B V L n Mw : ℕ} {a
       base_dk := fun g u hg hu => hg.write hdk.2.2 hu hdk.2.1 (htail _ hdk.1) (Ne.symm hcdk)
         (hE g _ u hg.2.2.2.2.2 (.inr (.inr rfl)) hu)
       y_off := fun _ _ _ => rfl, y_half := fun _ _ _ => rfl, y_dk := fun _ _ _ => rfl
-      hG := hG, hWV := le_trans (by omega) hW21, hW := hWM, hM := hM, hD := by omega }
+      hG := fun g hg j hj => width_le_of_le (forall_mem_write hg.2.1 (Nat.zero_le _) (by omega))
+        (by rw [length_write, hg.1, max_eq_left (by omega)]; exact hGL)
+      hWV := le_trans (by omega) hW21, hW := by omega, hM := by omega, hD := by omega }
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
