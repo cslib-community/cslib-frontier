@@ -21,8 +21,8 @@ A `k`-vertex path of `G` is colorful under some member of any perfect hash famil
 sets of positions in the vertex list of `G`. So `⟨G, k⟩ ∈ LongPath` exactly when one of the
 colorings in the family has a colorful path on `k` vertices
 (`Cslib.Complexity.mem_LongPath_iff_of_isPerfectHashFamily`). This uses the classical
-derandomization method ([AlonYusterZwick1995, Section 4] and
-[CyganEtAl2015, Section 5.6.2, Theorems 5.18 and 5.23], cited strictly as classical background).
+derandomization method ([AlonYusterZwick1995] and [CyganEtAl2015], cited strictly as classical
+background).
 
 The decider `Cslib.Complexity.longPathBool` enumerates `Cslib.perfectHashFamily n k`, for `n` the
 length of the vertex list, via `Cslib.Complexity.genPerfectHashFamily` and runs
@@ -35,12 +35,9 @@ time `2 ^ (δ * k) * poly(|enc x|)` using the classical method: the family and d
 tables run in polynomial time on the instance padded by `2 ^ min(n', k)` in unary (where `n'` is
 the number of distinct vertices), and
 `Cslib.Complexity.DecidableInExpTime.of_computableInPolyTime_pad` removes the padding with a
-non-explicit constant `δ`. In contrast to the classical background passages—Alon–Yuster–Zwick
-Section 4 (which gives the logarithmic derandomization overhead for path finding) and Cygan et al.
-Section 5.6.2 (Theorem 5.23, which obtains `(2e) ^ k k ^ O(log k) n ^ O(1)` using the smaller
-family of Theorem 5.18)—this Lean result does not claim those logarithmic-overhead or
-`(2e) ^ k k ^ O(log k) n ^ O(1)` quantitative bounds or the `O^*((2e) ^ k)` RAM operation bound,
-and no source-endpoint registration is claimed.
+non-explicit constant `δ`. This Lean result uses `Cslib.perfectHashFamily` (`n * 2 ^ (25 * k)`)
+and does not claim tighter literature derandomization bounds or the `O^*((2e) ^ k)` RAM operation
+bound.
 
 ## Main definitions
 
@@ -53,7 +50,7 @@ and no source-endpoint registration is claimed.
 * `Cslib.Complexity.longPathBool_eq_true_iff`: correctness of the decider.
 * `Cslib.Complexity.LongPath_decidableInExpTime`, `Cslib.Complexity.LongPath_mem_FPT`:
   independent multi-tape deterministic `2 ^ (δ * k) * poly(|enc x|)` decidability and `FPT`
-  membership for k-Path (without the quantitative source bounds or RAM `O^*((2e) ^ k)`).
+  membership for k-Path (without tighter literature bounds or RAM `O^*((2e) ^ k)`).
 
 ## References
 
@@ -68,8 +65,8 @@ namespace Cslib.Complexity
 
 open Turing.MultiTapeTM
 
-/-- **Derandomized color coding** (classical background: [AlonYusterZwick1995, Section 4],
-[CyganEtAl2015, Section 5.6.2]): for a perfect hash family `P` of colorings of the positions in
+/-- **Derandomized color coding** (classical background: [AlonYusterZwick1995],
+[CyganEtAl2015]): for a perfect hash family `P` of colorings of the positions in
 the vertex list of `G` by `k` colors, `G` has a path on `k` vertices exactly when it has a
 colorful one under some member of `P`. -/
 theorem mem_LongPath_iff_of_isPerfectHashFamily {G : Graph} {k : ℕ}
@@ -104,7 +101,7 @@ private def longPathPad (y : LongPathInstance × ℕ) : Bool :=
       ColorCoding.lastEntryNonempty ⟨y.1.graph, cs, y.2⟩)
 
 /-- **Deterministic color-coding decider for k-Path** (classical method, cf.
-[AlonYusterZwick1995, Section 4] and [CyganEtAl2015, Section 5.6.2]): accept when `k = 0`;
+[AlonYusterZwick1995] and [CyganEtAl2015]): accept when `k = 0`;
 otherwise check that `k` is at most the number of distinct vertices, and that
 `Cslib.Complexity.colorfulPathBool` accepts one of the colorings of
 `Cslib.perfectHashFamily`. -/
@@ -164,12 +161,9 @@ private theorem computableInPolyTime_longPathPad :
 `2 ^ (δ * k) * poly(|enc x|)` for a non-explicit `δ : ℝ`, by padding the input to length
 `2 ^ min(n, k)` and running `Cslib.Complexity.longPathBool`.
 
-Classical background: [AlonYusterZwick1995, Section 4] gives the logarithmic-overhead
-derandomization for path finding, and [CyganEtAl2015, Section 5.6.2, Theorems 5.18 and 5.23]
-achieves `(2e) ^ k k ^ O(log k) n ^ O(1)` using a smaller hash family. This Lean formulation uses
-`Cslib.perfectHashFamily` (`n * 2 ^ (25 * k)`) and does not claim those logarithmic-overhead,
-`(2e) ^ k k ^ O(log k) n ^ O(1)`, or RAM `O^*((2e) ^ k)` quantitative bounds, so no
-source-endpoint registration is claimed. -/
+Classical background: [AlonYusterZwick1995] and [CyganEtAl2015]. This Lean formulation uses
+`Cslib.perfectHashFamily` (`n * 2 ^ (25 * k)`) and does not claim tighter literature
+derandomization bounds or the RAM `O^*((2e) ^ k)` operation bound. -/
 theorem LongPath_decidableInExpTime :
     ∃ δ : ℝ, DecidableInExpTime LongPath encLongPath LongPathInstance.target δ :=
   DecidableInExpTime.of_computableInPolyTime_pad computableInPolyTime_longPathPad
@@ -180,7 +174,7 @@ theorem LongPath_decidableInExpTime :
 
 /-- **Independent multi-tape FPT membership for k-Path:** `LongPath` is fixed-parameter
 tractable in `k` by a deterministic multi-tape machine (via `LongPath_decidableInExpTime`, without
-claiming the source quantitative bounds or RAM `O^*((2e) ^ k)`). -/
+claiming tighter literature derandomization bounds or RAM `O^*((2e) ^ k)`). -/
 theorem LongPath_mem_FPT : LongPath ∈ FPT encLongPath LongPathInstance.target :=
   LongPath_decidableInExpTime.elim fun _ => DecidableInExpTime.mem_FPT
 
