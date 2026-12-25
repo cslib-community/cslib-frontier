@@ -40,7 +40,8 @@ register_result "reingold-ugap-logspace" where
   reviewNote := "Outside-authoring-fleet 6-point primary-source check (not human review) by \
     codex-ugap-primary-22200 (under edemaine) at commit \
     9113303ec400e4aef81ff2b837e66c1b6bf543a5 on \
-    https://github.com/cslib-community/cslib-frontier/pull/22200 against Reingold2008 (§4, \
+    https://github.com/cslib-community/cslib-frontier/pull/22200#issuecomment-8052898607 \
+    against Reingold2008 (§4, \
     Theorem 4.1, author's May 2008 manuscript, pp. 12–13) and LewisPapadimitriou1982 (§2, \
     pp. 163–165; §5, Theorem 6, pp. 177–178). Checked UGAP_mem_L, UGAP_logSpaceComplete_SL, \
     UGAPInstance, encUGAP, UGAPInstance.graph, UGAP, USTCON_mem_L, USTCON_logSpaceHard_SL, and \
