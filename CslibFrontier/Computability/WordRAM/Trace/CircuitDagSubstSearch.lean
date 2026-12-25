@@ -20,18 +20,21 @@ The instruction lookup `DagState.buildCompactLookup`, the sliced advice checker
 substitution can output either constant gate, so the previous argument slot search
 `Dag.argPrevDesc` at the composition above it runs the predicate search `Dag.argPrevPredDesc` on
 the sorter for both constant wires (`Dag.argPrevOk_comp_subst`). This file shows that these
-searches never answer `unknown`, through `Dag.PredSearchComplete`, and bounds `Dag.argPrevDesc` at
-the roots of the three builders.
+searches never answer `unknown`, through `Dag.PredSearchComplete` and
+`Dag.PredSearchUnrestricted`, and bounds `Dag.argPrevDesc` at the roots of the three builders.
 
 * In the lookup and the advice checker, every comparator leaf of the sorter reads both constants,
   so any positive budget suffices.
 * The writer's checker stacks the command substitution `DagWires.commandExpr`, the final reads
   `DagWires.readTraceExpr` and the advice checker without advice. The constants of each of the
-  two substitutions sit in one range of raw rows, the command rows or the read rows, each row
-  holding both in its tag and address columns (`DagWires.exists_commandExpr_eval_eq_inr`,
-  `DagWires.exists_readTraceExpr_eval_eq_inr`). The leaves reading that range form one interval,
-  and at most three other leaves on either side meet the searched interval
-  (`DagWires.adviceSubstExpr_nil_inputImage_bounds`), so a budget of three suffices.
+  two substitutions sit in one range of raw rows, the command rows or the read rows, and every
+  two consecutive rows of that range hold both in their tag and address columns
+  (`DagWires.exists_commandExpr_eval_eq_inr`, `DagWires.exists_readTraceExpr_eval_eq_inr`). The
+  leaves whose two records are built from rows of that range form one interval, and the searched
+  interval meets at most three other leaves before it and one after it
+  (`DagWires.adviceSubstExpr_nil_inputImage_bounds`, `Dag.leafOverlapCount_le_of_mul_le`). When
+  that interval is empty, as with a single read row, it meets at most four leaves in all. So a
+  budget of three suffices.
 
 ## Main results
 
@@ -44,11 +47,10 @@ the roots of the three builders.
   and its search costs `4 * RW * (49 * d + 79) + 2` steps with any positive budget, where `RW` is
   the width of a record row.
 * `Dag.buildAugmentedWriterCheck_nil_allGates_outPreBound_argPrevOk`: under bounds on the
-  addresses and the sorting depth, the root of the augmented writer's checker without advice is
-  marked, lists at most one output for every wire, and with a budget of at least three its search
-  costs
-  `(2 + raw) * ((1 + raw) * (4 * RW * (49 * k + 79) + 2) + 2) + 2` steps, where `raw` is the width
-  of a raw row.
+  command sources and the sorting depth, the root of the augmented writer's checker without
+  advice is marked, lists at most one output for every wire, and with a budget of at least three
+  its search costs `(2 + raw) * ((1 + raw) * (4 * RW * (49 * k + 79) + 2) + 2) + 2` steps, where
+  `raw` is the width of a raw row.
 -/
 
 public section
@@ -231,7 +233,7 @@ theorem buildAdviceTraceCheckSlice_allGates_outPreBound_argPrevOk (hD : D.Childr
   intro hIn
   peel_pushes hIn => [h3x]
   obtain ⟨hTCpre, hTCarg⟩ := buildTraceCheck_outPreBound_argPrevOk hD hB hK (budget := budget) hIn
-  obtain ⟨hTCgates, hTCsearch⟩ := buildTraceCheck_predSearchComplete hD hB hK hd hIn
+  obtain ⟨hTCgates, hTCsearch, -⟩ := buildTraceCheck_predSearchComplete hD hB hK hd hIn
   have h1x := DagState.inDag_push_getElem? (((PureBuilder.buildTraceCheck ..).extends _).inDag hIn)
   refine subst_comp_all_hits hD hB hK h3x h1x
     (DagWires.nondeg_adviceSubstSliceExpr a w adviceLen n base addrs vals)
@@ -277,40 +279,30 @@ private theorem commandExpr_constSupport_bounds (a w d u n : ℕ) (srcE : WireEx
     intervalUnion]
   split_ifs <;> omega
 
-private theorem leafOverlapCount_le_of_lo_ge {r lo hi qHi cut : ℕ} (hlo : cut * r ≤ lo) :
-    leafOverlapCount r lo hi 0 qHi ≤ (2 * qHi - cut + 1) / 2 :=
-  leafOverlapCount_le_of_subset (start := cut / 2) fun q _ hq hu _ => by
-    have := Nat.lt_of_mul_lt_mul_right (hlo.trans_lt hu); omega
-
-private theorem leafOverlapCount_le_of_hi_le {r lo hi qLo qHi cut : ℕ} (hhi : hi ≤ cut * r) :
-    leafOverlapCount r lo hi qLo qHi ≤ (cut - 2 * qLo + 1) / 2 :=
-  leafOverlapCount_le_of_subset (start := qLo) fun q hq _ _ hu => by
-    have := Nat.lt_of_mul_lt_mul_right (hu.trans_le hhi); omega
-
--- Without advice, a leaf between those of raw rows `start` and `stop` reads every input wire of a
--- raw row in `[start, stop)`, so a hit in each such row is a hit at the leaf.
+-- Without advice, a leaf whose two records are built from raw rows in `[start, stop)` reads every
+-- input wire of both rows, so a hit in either row is a hit at the leaf.
 private theorem adviceSubstExpr_nil_leafPredHits (hD : D.ChildrenEarlier) (hK : K.Valid D)
     {a w n start stop c wire : ℕ} {steps : List PredStep} {sup : ℕ × ℕ}
-    (hd : 1 ≤ Nat.clog 2 n) (hlt : start < stop) (hend : stop ≤ n)
+    (hd : 1 ≤ Nat.clog 2 n) (hend : stop ≤ n)
     (hsub : D.nodes[c]? = some (.subst (n * (a + w + 1))
       (arity (Nat.clog 2 n) * ((a + Nat.clog 2 n) + ((a + (w + w)) + 1)))
       (DagWires.adviceSubstExpr (a := a) (w := w) n [])))
     (hhi : sup.2 ≤ stop * (a + w + 1))
-    (rows : ∀ j, start ≤ j → j < stop → ∃ col < a + w + 1,
-      sup.1 ≤ col + (a + w + 1) * j ∧ col + (a + w + 1) * j < sup.2 ∧
-      D.evalPred K D.nodes.length steps wire (col + (a + w + 1) * j) = true) :
+    (rows : ∀ j, start ≤ j → j + 1 < stop → ∃ i < 2, ∃ col < a + w + 1,
+      sup.1 ≤ col + (a + w + 1) * (j + i) ∧ col + (a + w + 1) * (j + i) < sup.2 ∧
+      D.evalPred K D.nodes.length steps wire (col + (a + w + 1) * (j + i)) = true) :
     D.LeafPredHits K ((a + Nat.clog 2 n) + ((a + (w + w)) + 1))
       (.out c (some (n * (a + w + 1))) :: steps) wire
       (D.childSupportImage K c sup.1 sup.2).1 (D.childSupportImage K c sup.1 sup.2).2
-      ((2 ^ Nat.clog 2 n - n + start) / 2) ((2 ^ Nat.clog 2 n - n + stop + 1) / 2) := by
+      ((2 ^ Nat.clog 2 n - n + start + 1) / 2) ((2 ^ Nat.clog 2 n - n + stop) / 2) := by
   set d := Nat.clog 2 n; set raw := a + w + 1
   set RW := (a + d) + ((a + (w + w)) + 1); set Z := 2 ^ d - n
   have h2d := mul_pow_sub_one (Nat.ne_of_gt hd) (2 : ℕ)
   have hpow : n ≤ 2 ^ d := Nat.le_pow_clog (by decide) _
   intro q hq₁ hq₂
-  let row := max (Z + start) (2 * q); let j := row - Z
+  obtain ⟨i, hi, col, hcol, hit⟩ := rows (2 * q - Z) (by omega) (by omega)
+  set j := 2 * q - Z + i; set row := 2 * q + i
   have hrow : 2 * q ≤ row ∧ row < 2 * q + 2 := by omega
-  obtain ⟨col, hcol, hit⟩ := rows j (by omega) (by omega)
   obtain ⟨rcol, hrcol, hev⟩ :=
     DagWires.exists_adviceSubstSliceExpr_eval_eq_inl (w := w) (adviceLen := 0) (n := n) hcol j
   simp only [Nat.zero_add, Nat.add_zero] at hrcol hev
@@ -325,8 +317,10 @@ private theorem adviceSubstExpr_nil_leafPredHits (hD : D.ChildrenEarlier) (hK : 
       (BitonicSort.two_mul_add_two_le_arity hd (by omega)))) hadv
     (hit.2.1.trans_le (hhi.trans (Nat.mul_le_mul_right raw hend))) hit⟩
 
--- A hit in every raw row of a range suffices. The image overshoots by at most five rows on the
--- left and one on the right: three leaves on either side.
+-- A hit in every two consecutive raw rows of a range suffices. The image overshoots the range by at
+-- most five rows on the left and one on the right. So it meets at most three leaves before and one
+-- after those whose two records are built from rows of the range, and at most four in all when no
+-- leaf is.
 private theorem search_advice_rows (hD : D.ChildrenEarlier) (hB : D.WiresBounded)
     (hK : K.Valid D) {st : DagState WireExpr SubstExpr AugFamily}
     {a w n start stop fuel budget wire lim : ℕ} {steps : List PredStep} {sup : ℕ × ℕ}
@@ -335,9 +329,9 @@ private theorem search_advice_rows (hD : D.ChildrenEarlier) (hB : D.WiresBounded
     (hbg : 3 ≤ budget) (hf : (st.buildAdviceTraceCheck (a := a) (w := w) n []).2 < fuel)
     (hend : stop ≤ n)
     (bounds : sup.1 < sup.2 → start * (a + w + 1) ≤ sup.1 ∧ sup.2 ≤ stop * (a + w + 1))
-    (rows : ∀ j, start ≤ j → j < stop → ∃ col < a + w + 1,
-      sup.1 ≤ col + (a + w + 1) * j ∧ col + (a + w + 1) * j < sup.2 ∧
-      D.evalPred K D.nodes.length steps wire (col + (a + w + 1) * j) = true) :
+    (rows : ∀ j, start ≤ j → j + 1 < stop → ∃ i < 2, ∃ col < a + w + 1,
+      sup.1 ≤ col + (a + w + 1) * (j + i) ∧ col + (a + w + 1) * (j + i) < sup.2 ∧
+      D.evalPred K D.nodes.length steps wire (col + (a + w + 1) * (j + i)) = true) :
     D.argPrevPredDesc K D.allGates D.nodes.length fuel budget
       (st.buildAdviceTraceCheck (a := a) (w := w) n []).2 steps wire sup.1 sup.2 lim ≠
         .unknown := by
@@ -350,7 +344,7 @@ private theorem search_advice_rows (hD : D.ChildrenEarlier) (hB : D.WiresBounded
   rw [← DagWires.adviceSubstExpr] at hIn hf ⊢
   simp only [List.length_nil, Nat.zero_add] at hIn hf ⊢
   peel_pushes hIn => [hcomp]
-  have search := (buildTraceCheck_predSearchComplete hD hB hK hd hIn).2
+  obtain ⟨-, search, unrestricted⟩ := buildTraceCheck_predSearchComplete hD hB hK hd hIn
   have hsub := DagState.inDag_push_getElem? (((PureBuilder.buildTraceCheck ..).extends _).inDag hIn)
   refine search_comp_subst hD hK hcomp hsub (Nat.mul_pos (by simp) (by omega)) hf ?_
   intro hne htc img
@@ -358,10 +352,6 @@ private theorem search_advice_rows (hD : D.ChildrenEarlier) (hB : D.WiresBounded
   · obtain ⟨f, hf'⟩ : ∃ f, fuel - 1 = f + 1 := ⟨fuel - 2, by omega⟩
     simp [argPrevPredDesc, hemp, hf']
   obtain ⟨hlo, hhi⟩ := bounds hne
-  have hlt : start < stop := Nat.lt_of_mul_lt_mul_right ((hlo.trans_lt hne).trans_le hhi)
-  set first := (Z + start) / 2; set last := (Z + stop + 1) / 2
-  refine search (fuel - 1) budget _ wire img.1 img.2 lim first last htc (by omega) (by omega)
-    (adviceSubstExpr_nil_leafPredHits hD hK hd hlt hend hsub hhi rows) ?_
   have himg : img = (DagWires.adviceSubstExpr (a := a) (w := w) n []).inputImage
       (arity d * RW) sup.1 sup.2 := by
     dsimp only [img, childSupportImage]
@@ -374,21 +364,27 @@ private theorem search_advice_rows (hD : D.ChildrenEarlier) (hB : D.WiresBounded
   have hdivHi : (sup.2 + raw - 1) / raw < stop + 1 := by
     rw [Nat.div_lt_iff_lt_mul (by omega), Nat.succ_mul]
     omega
-  have hl := leafOverlapCount_le_of_lo_ge (hi := img.2) (qHi := first)
+  have count (qLo qHi : ℕ) := leafOverlapCount_le_of_mul_le (qLo := qLo) (qHi := qHi)
     ((Nat.mul_le_mul_right RW (show Z + start - 5 ≤ Z + sup.1 / raw - 5 by omega)).trans
       support.1)
-  have hr := leafOverlapCount_le_of_hi_le (lo := img.1) (qLo := last) (qHi := 2 ^ (d - 1))
     (support.2.trans (Nat.mul_le_mul_right RW
       (show Z + (sup.2 + raw - 1) / raw + 1 ≤ Z + stop + 1 by omega)))
-  exact max_le (by omega) (max_le (hl.trans (by omega)) (hr.trans (by omega)))
+  set first := (Z + start + 1) / 2; set last := (Z + stop) / 2
+  by_cases hfl : first < last
+  · refine search (fuel - 1) budget _ wire img.1 img.2 lim first last htc hfl (by omega)
+      (adviceSubstExpr_nil_leafPredHits hD hK hd hend hsub hhi rows) ?_
+    exact max_le (by omega)
+      (max_le ((count 0 first).trans (by omega)) ((count last _).trans (by omega)))
+  · exact unrestricted (fuel - 1) budget _ wire img.1 img.2 lim htc
+      ((Nat.sub_le_sub_right (count 0 _) 1).trans (by omega))
 
 -- The final reads: the substitution `DagWires.readTraceExpr` before the advice checker without
--- advice. Only its read rows carry constants, each in a tag or address column.
+-- advice. Only its read rows carry constants, each in a tag or address column, and every two
+-- consecutive read rows hold both.
 private theorem buildAugmentedReadCheck_nil_allGates_outPreBound_argPrevOk
     (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
     {budget a w u n base : ℕ} {st : DagState WireExpr SubstExpr AugFamily}
-    (hbg : 3 ≤ budget) (hd : 1 ≤ Nat.clog 2 (u + n))
-    (hread : ∀ j < n, 0 < base + j ∧ base + j < 2 ^ a)
+    (hbg : 3 ≤ budget) (ha : 1 ≤ a) (hd : 1 ≤ Nat.clog 2 (u + n))
     (hRW : Nat.clog 2 (u + n) ≤ 2 * a + 3 * w + 5)
     (hIn : (st.buildAugmentedReadCheck (a := a) (w := w) u n [] base).1.InDag D) :
     let i := (st.buildAugmentedReadCheck (a := a) (w := w) u n [] base).2
@@ -414,19 +410,19 @@ private theorem buildAugmentedReadCheck_nil_allGates_outPreBound_argPrevOk
     dsimp only at h
     rw [← subst_const_support (K := K) (fuel := fl) h1x (by omega) hw1 hw2] at h
     exact h.resolve_left hne.not_ge
-  · obtain ⟨col, hcol, hev⟩ := DagWires.exists_readTraceExpr_eval_eq_inr (a := a) (w := w)
-      (u := u) (base := base) (j := j - u) (hread (j - u) (by omega)).1
-      (hread (j - u) (by omega)).2 (decide (wire = inp + 1))
-    rw [Nat.add_sub_of_le hj] at hev
-    exact ⟨col, by omega, subst_const_hit hD hB hK h1x fl hw1 hw2
-      ((Nat.add_comm _ _).trans_lt (Nat.mul_add_lt_mul_of_lt_of_lt hj' (by omega))) hev⟩
+  · obtain ⟨i, hi, col, hcol, hev⟩ := DagWires.exists_readTraceExpr_eval_eq_inr (w := w) (u := u)
+      (base := base) ha (j - u) (decide (wire = inp + 1))
+    rw [show u + (j - u + i) = j + i by omega] at hev
+    exact ⟨i, hi, col, by omega, subst_const_hit hD hB hK h1x fl hw1 hw2
+      ((Nat.add_comm _ _).trans_lt
+        (Nat.mul_add_lt_mul_of_lt_of_lt (show j + i < u + n by omega) (by omega))) hev⟩
 
 /-- **The augmented writer's checker.** Let `D` have its children before their parents and
 bounded wires, and let `K` be valid for `D`. Take `DagState.buildAugmentedWriterCheck` without
 advice, with `d` commands, `u` other records and `n` final reads, at sorting depth
 `k = Nat.clog 2 ((d + u) + n) ≥ 1`. Suppose that `1 ≤ a`, the command sources are below
-`2 ^ (a - 1)`, the read addresses `base + j` for `j < n` are positive and below `2 ^ a`, and
-`k ≤ 2 * a + 3 * w + 5`, that is, a record row plus `2 + a` fits in five raw rows. If the state
+`2 ^ a - 1`, and `k ≤ 2 * a + 3 * w + 5`, that is, a record row plus `2 + a` fits in five raw
+rows. The final read addresses `base + j` are unconstrained. If the state
 after the builder sits in `D`, then its root is marked in `Dag.allGates`, lists at most one output
 for every wire, and with a budget of at least three its search costs
 `(2 + raw) * ((1 + raw) * (4 * RW * (49 * k + 79) + 2) + 2) + 2` steps, where
@@ -435,8 +431,7 @@ theorem buildAugmentedWriterCheck_nil_allGates_outPreBound_argPrevOk (hD : D.Chi
     (hB : D.WiresBounded) (hK : K.Valid D) {budget a w d u n base : ℕ} {srcE : WireExpr}
     {st : DagState WireExpr SubstExpr AugFamily}
     (hbg : 3 ≤ budget) (ha : 1 ≤ a) (hk : 1 ≤ Nat.clog 2 ((d + u) + n))
-    (hread : ∀ j < n, 0 < base + j ∧ base + j < 2 ^ a)
-    (hsrcLt : ∀ j < d, srcE.eval j < 2 ^ (a - 1))
+    (hsrcLt : ∀ j < d, srcE.eval j < 2 ^ a - 1)
     (hRW : Nat.clog 2 ((d + u) + n) ≤ 2 * a + 3 * w + 5)
     (hIn : (st.buildAugmentedWriterCheck (a := a) (w := w) d u n [] srcE base).1.InDag D) :
     let i := (st.buildAugmentedWriterCheck (a := a) (w := w) d u n [] srcE base).2
@@ -451,8 +446,7 @@ theorem buildAugmentedWriterCheck_nil_allGates_outPreBound_argPrevOk (hD : D.Chi
   set mid := (d + u) * raw + n; set mid2 := ((d + u) + n) * raw
   have hpos : 0 < (d + u) + n := Nat.pos_of_ne_zero fun h => by simp [h] at hk
   peel_pushes hIn => [h3x]
-  have hRC := buildAugmentedReadCheck_nil_allGates_outPreBound_argPrevOk hD hB hK hbg hk hread hRW
-    hIn
+  have hRC := buildAugmentedReadCheck_nil_allGates_outPreBound_argPrevOk hD hB hK hbg ha hk hRW hIn
   dsimp only [DagState.buildAugmentedReadCheck] at hIn
   peel_pushes hIn => [hrcx]
   have hInR := ((PureBuilder.buildAdviceTraceCheck ..).extends _).inDag hIn
@@ -464,7 +458,7 @@ theorem buildAugmentedWriterCheck_nil_allGates_outPreBound_argPrevOk (hD : D.Chi
   refine search_comp_subst hD hK hrcx hsubRx (Nat.mul_pos hpos (by omega)) hfl ?_
   intro hne hatc img
   refine search_advice_rows hD hB hK (start := 0) (stop := d) (sup := img)
-    hIn hk (by omega) hbg hatc (by omega) (fun himg => ?_) fun j _ hj => ?_
+    hIn hk (by omega) hbg hatc (by omega) (fun himg => ?_) fun j _ hj => ⟨0, by omega, ?_⟩
   · have h := commandExpr_constSupport_bounds a w d u n srcE (decide (wire = inp + 1))
     dsimp only at h
     rw [← subst_const_support (K := K) (fuel := fl) h1x (by omega) hw1 hw2] at h
@@ -476,8 +470,9 @@ theorem buildAugmentedWriterCheck_nil_allGates_outPreBound_argPrevOk (hD : D.Chi
         mid2 sup.1 sup.2 := by dsimp only [img, childSupportImage]; rw [hsubRx]
     dsimp only at h'; rw [← heq'] at h'
     exact ⟨by simp, (h'.resolve_left himg.not_ge).trans hhi⟩
-  · obtain ⟨col, hcol, hev⟩ := DagWires.exists_commandExpr_eval_eq_inr (w := w) (u := u) ha hj
-      (hsrcLt j hj) (decide (wire = inp + 1))
+  · simp only [Nat.add_zero]
+    obtain ⟨col, hcol, hev⟩ := DagWires.exists_commandExpr_eval_eq_inr (w := w) (u := u)
+      (show j < d by omega) (hsrcLt j (by omega)) (decide (wire = inp + 1))
     have hp : col + raw * j < (d + u) * raw :=
       (Nat.add_comm _ _).trans_lt (Nat.mul_add_lt_mul_of_lt_of_lt (by omega) (by omega))
     have hp₁ : col + raw * j < mid := hp.trans_le (Nat.le_add_right _ _)
