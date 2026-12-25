@@ -32,7 +32,12 @@ register_result "syntactic-monoid-example-8-1" where
     Cslib.Language.IsInfixFree.syntacticMonoid_conditions,
     Cslib.Language.homSyntacticMonoid_eq_iff_forall_not_mem
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-22169 at commit \
+    63e9aadbf8 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. 516, \
+    567 and 568 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
+    https://github.com/cslib-community/cslib-frontier/pull/22169#issuecomment-8049977869; agent \
+    review, not human review."
   scope := "For `X = {0, 1, 2}` (as `Fin 3`) and `L = {0ⁿ1ⁿ2ⁿ | n ≥ 1}`, proves every claim of \
     Example 8.1: `L` is an infix code; `L` is not regular (via the existing proof that it is \
     not context-free), so `syn L` is infinite; `021` lies in the residue `W_L`, which is a \
