@@ -17,12 +17,9 @@ public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
@@ -49,7 +46,7 @@ Base events are indexed by natural numbers (`ℕ`), so a state of the world is a
 2. **CNF specialization (`CompoundOrder`, `encOrderList`)**: each conditional security restricts
    `φ, ψ : Cslib.Logic.PL.CNF ℕ` (encoded by `Cslib.Complexity.encCNF`, with `[] : CNF ℕ`
    representing `⊤`), embedding into `FormulaCompoundOrder` in polynomial time via
-   `cnfToProposition` and `FormulaCompoundOrder.ofCompoundOrder`.
+   `Cslib.Logic.PL.cnfToProposition` and `FormulaCompoundOrder.ofCompoundOrder`.
 
 In both models, each order carries a rational quantity `q : ℚ` (`q > 0` for a buy order, `q < 0`
 for a sell order; `q = 0` orders carry zero traded shares and cannot witness a match) and an
@@ -95,8 +92,8 @@ hardness reduction emits only orders with `q = 1 ≠ 0` and `p = 1 / 2 ∈ [0, 1
     clearing rational denominators order by order and applying
     `Matrix.exists_int_nonneg_mulVec_eq_card_support_le` yields a polynomial-bit-size integer
     Farkas certificate on at most `O.length` states, verified natively in polynomial time on
-    multi-tape Turing machines via `Cslib.Complexity.mem_NP_of_check` using an explicit linear-space
-    stack evaluator for `Proposition.eval` (`computableInPolyTime_evalProposition`).
+    multi-tape Turing machines via `Cslib.Complexity.mem_NP_of_check` using the single-pass RPN
+    stack evaluator for `Proposition.eval` (`Cslib.Logic.PL.Proposition.computableInPolyTime_eval`).
   - **Lower bound (`FormulaDivisibleOrderMatching_coNPHard`, `DivisibleOrderMatching_coNPHard`)**:
     the single-order polynomial-time reduction `φ ↦ [⟨1, 1 / 2, φ, []⟩]` reduces `UNSAT` to
     `DivisibleOrderMatching`, and `FormulaCompoundOrder.ofCompoundOrder` reduces
@@ -118,7 +115,6 @@ hardness reduction emits only orders with `q = 1 ≠ 0` and `p = 1 / 2 ∈ [0, 1
 * `Cslib.GameTheory.PredictionMarket.CompoundOrder`,
   `Cslib.GameTheory.PredictionMarket.encCompoundOrder`,
   `Cslib.GameTheory.PredictionMarket.encOrderList`,
-  `Cslib.GameTheory.PredictionMarket.cnfToProposition`,
   `Cslib.GameTheory.PredictionMarket.FormulaCompoundOrder.ofCompoundOrder`: CNF compound
   conditional orders, their binary encoding, and their semantics-preserving embedding into
   `FormulaCompoundOrder`.
@@ -147,8 +143,6 @@ hardness reduction emits only orders with `q = 1 ≠ 0` and `p = 1 / 2 ∈ [0, 1
   `Cslib.GameTheory.PredictionMarket.not_hasDivisibleMatch_iff_exists_small_subset`: at most
   `O.length` (hence `≤ O.length + 1`) states certify infeasibility via a rational Farkas dual
   [PennockSami2007, Theorem 26.6(ii), p. 661].
-* `Cslib.GameTheory.PredictionMarket.computableInPolyTime_evalProposition`: polynomial-time
-  Boolean evaluation of `Proposition ℕ` under `encProposition`.
 * `Cslib.GameTheory.PredictionMarket.polyTimeReducible_DivisibleOrderMatching_Formula`,
   `Cslib.GameTheory.PredictionMarket.polyTimeReducible_UNSAT_FormulaDivisibleOrderMatching`,
   `Cslib.GameTheory.PredictionMarket.FormulaDivisibleOrderMatching_coNPHard`,
@@ -340,22 +334,22 @@ theorem hasFormulaDivisibleMatch_iff_exists_unit_sum (O : List FormulaCompoundOr
 /-! ### Finite-variable projection, Farkas duality, and small integer certificates -/
 
 /-- All atom occurrences across all event and conditioning formulas of `O`. -/
-@[expose] def formulaOrderVars (O : List FormulaCompoundOrder) : List ℕ :=
+private def formulaOrderVars (O : List FormulaCompoundOrder) : List ℕ :=
   O.flatMap fun o => o.event.atoms ++ o.condition.atoms
 
 /-- Assignment described by a certificate bit-list `bits` along `formulaOrderVars O`. -/
-@[expose] def formulaOrderAssignment (O : List FormulaCompoundOrder) (bits : List Bool)
+private def formulaOrderAssignment (O : List FormulaCompoundOrder) (bits : List Bool)
     (v : ℕ) : Bool :=
   bits.getD ((formulaOrderVars O).idxOf v) false
 
 /-- Integer-scaled trader payoff `(q.den * p.den) * formulaOrderPayoff o ω`. -/
-@[expose] def intFormulaOrderPayoff (o : FormulaCompoundOrder) (ω : ℕ → Bool) : ℤ :=
+private def intFormulaOrderPayoff (o : FormulaCompoundOrder) (ω : ℕ → Bool) : ℤ :=
   if o.condition.eval ω then
     o.quantity.num * ((if o.event.eval ω then (o.price.den : ℤ) else 0) - o.price.num)
   else 0
 
 /-- Casting `intFormulaOrderPayoff` to `ℝ` recovers `(q.den * p.den) * formulaOrderPayoff`. -/
-theorem intFormulaOrderPayoff_cast_eq (o : FormulaCompoundOrder) (ω : ℕ → Bool) :
+private theorem intFormulaOrderPayoff_cast_eq (o : FormulaCompoundOrder) (ω : ℕ → Bool) :
     (intFormulaOrderPayoff o ω : ℝ) =
       (o.quantity.den : ℝ) * (o.price.den : ℝ) * formulaOrderPayoff o ω := by
   have hqd : (o.quantity.den : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr o.quantity.den_nz
@@ -376,7 +370,7 @@ theorem intFormulaOrderPayoff_cast_eq (o : FormulaCompoundOrder) (ω : ℕ → B
   · simp
 
 /-- The denominator product `q.den * p.den` for a general compound order is at least `1`. -/
-theorem one_le_formula_den_mul_den (o : FormulaCompoundOrder) :
+private theorem one_le_formula_den_mul_den (o : FormulaCompoundOrder) :
     (1 : ℝ) ≤ (o.quantity.den : ℝ) * (o.price.den : ℝ) := by
   exact_mod_cast Nat.one_le_iff_ne_zero.2 (Nat.mul_ne_zero o.quantity.den_nz o.price.den_nz)
 
@@ -395,8 +389,8 @@ theorem formulaOrderPayoff_congr {o : FormulaCompoundOrder} {ω₁ ω₂ : ℕ �
   simp only [formulaOrderPayoff, he, hc]
 
 /-- Mapping `ω` over `formulaOrderVars O` recovers `ω` on every occurring variable. -/
-theorem formulaOrderAssignment_vars_map (O : List FormulaCompoundOrder) (ω : ℕ → Bool) {v : ℕ}
-    (hv : v ∈ formulaOrderVars O) :
+private theorem formulaOrderAssignment_vars_map (O : List FormulaCompoundOrder) (ω : ℕ → Bool)
+    {v : ℕ} (hv : v ∈ formulaOrderVars O) :
     formulaOrderAssignment O ((formulaOrderVars O).map ω) v = ω v := by
   simp [formulaOrderAssignment, List.getD_eq_getElem?_getD, List.idxOf_lt_length_iff.mpr hv]
 
@@ -418,8 +412,15 @@ private theorem exists_evalFormulaState_eq_payoff (O : List FormulaCompoundOrder
   have hvO : v ∈ formulaOrderVars O := List.mem_flatMap.mpr ⟨o, ho, hv⟩
   rw [evalFormulaState, hofFn, formulaOrderAssignment_vars_map O ω hvO]
 
+private theorem length_flatMap_pair_le {α : Type} (enc : α ↪ List Bool) (f g : α → List ℕ)
+    (O : List α) (h : ∀ o, (f o).length + (g o).length ≤ (enc o).length) :
+    (O.flatMap fun o => f o ++ g o).length ≤ (encList enc O).length := by
+  rw [List.length_flatMap]
+  simpa only [List.length_append] using
+    (List.sum_le_sum fun o _ => h o).trans (sum_length_le_length_encList enc O)
+
 /-- The total number of atom occurrences in `O` is at most the encoded bit-length of `O`. -/
-theorem length_formulaOrderVars_le (O : List FormulaCompoundOrder) :
+private theorem length_formulaOrderVars_le (O : List FormulaCompoundOrder) :
     (formulaOrderVars O).length ≤ (encFormulaOrderList O).length := by
   have hatoms (F : Proposition ℕ) : F.atoms.length ≤ F.size := by
     induction F with
@@ -427,56 +428,30 @@ theorem length_formulaOrderVars_le (O : List FormulaCompoundOrder) :
     | and _ _ ih₁ ih₂ | or _ _ ih₁ ih₂ | imp _ _ ih₁ ih₂ =>
       simp only [Proposition.atoms, Proposition.size, List.length_append]
       omega
-  have h1 : (formulaOrderVars O).length =
-      (O.map fun o => o.event.atoms.length + o.condition.atoms.length).sum := by
-    simp only [formulaOrderVars, List.length_flatMap, List.length_append]
-  rw [h1]
-  refine (List.sum_le_sum fun o _ => ?_).trans
-    (sum_length_le_length_encList encFormulaCompoundOrder O)
+  refine length_flatMap_pair_le encFormulaCompoundOrder _ _ O fun o => ?_
   have he := (hatoms o.event).trans o.event.size_le_length_encProposition
   have hc := (hatoms o.condition).trans o.condition.size_le_length_encProposition
-  have hord : (encFormulaCompoundOrder o).length =
-      2 * (encRat o.quantity).length + 1 +
-        (2 * (encRat o.price).length + 1 +
-          (2 * (encProposition o.event).length + 1 + (encProposition o.condition).length)) := by
-    simp only [encFormulaCompoundOrder_apply, length_encProd]
+  simp only [encFormulaCompoundOrder_apply, length_encProd]
   omega
 
 /-- Magnitude bound on the integer-scaled payoff of any order in `O`. -/
-theorem abs_intFormulaOrderPayoff_le {O : List FormulaCompoundOrder}
+private theorem abs_intFormulaOrderPayoff_le {O : List FormulaCompoundOrder}
     {o : FormulaCompoundOrder} (ho : o ∈ O) (ω : ℕ → Bool) :
     |intFormulaOrderPayoff o ω| ≤ ((2 ^ (2 * (encFormulaOrderList O).length + 1) : ℕ) : ℤ) := by
   set L := (encFormulaOrderList O).length
+  have hle {a k} (ha : a < 2 ^ k) (hk : k ≤ L) := ha.le.trans (Nat.pow_le_pow_right (by decide) hk)
   have ho_le := length_le_encList_of_mem encFormulaCompoundOrder ho
-  have hq_len := (encFormulaCompoundOrder_quantity_length_le o).trans ho_le
+  have hq := hle (natAbs_num_lt_two_pow_length_encRat o.quantity)
+    ((encFormulaCompoundOrder_quantity_length_le o).trans ho_le)
   have hp_len := (encFormulaCompoundOrder_price_length_le o).trans ho_le
-  have hq_abs : |o.quantity.num| ≤ ((2 ^ L : ℕ) : ℤ) := by
-    rw [Int.abs_eq_natAbs]
-    exact_mod_cast (natAbs_num_lt_two_pow_length_encRat o.quantity).le.trans
-      (Nat.pow_le_pow_right (by decide) hq_len)
-  have hp_abs : |o.price.num| ≤ ((2 ^ L : ℕ) : ℤ) := by
-    rw [Int.abs_eq_natAbs]
-    exact_mod_cast (natAbs_num_lt_two_pow_length_encRat o.price).le.trans
-      (Nat.pow_le_pow_right (by decide) hp_len)
-  have hpd_abs : (o.price.den : ℤ) ≤ ((2 ^ L : ℕ) : ℤ) := by
-    exact_mod_cast (den_lt_two_pow_length_encRat o.price).le.trans
-      (Nat.pow_le_pow_right (by decide) hp_len)
-  have hdiff : |((if o.event.eval ω then (o.price.den : ℤ) else 0) - o.price.num)| ≤
-      2 * ((2 ^ L : ℕ) : ℤ) := by
-    split_ifs
-    · exact (abs_sub _ _).trans (by rw [abs_of_nonneg (Nat.cast_nonneg _)]; linarith)
-    · rw [zero_sub, abs_neg]
-      linarith
-  by_cases hc : o.condition.eval ω = true
+  have hp := hle (natAbs_num_lt_two_pow_length_encRat o.price) hp_len
+  have hd := hle (den_lt_two_pow_length_encRat o.price) hp_len
+  cases hc : o.condition.eval ω
+  · simp [intFormulaOrderPayoff, hc]
   · simp only [intFormulaOrderPayoff, hc, ↓reduceIte, abs_mul]
-    have hmul := mul_le_mul hq_abs hdiff (abs_nonneg _) (Nat.cast_nonneg _)
-    have hpow : ((2 ^ L : ℕ) : ℤ) * (2 * ((2 ^ L : ℕ) : ℤ)) = ((2 ^ (2 * L + 1) : ℕ) : ℤ) := by
-      push_cast
-      rw [show 2 * L + 1 = L + L + 1 by omega, pow_succ, pow_add]
-      ring
-    linarith
-  · simp only [intFormulaOrderPayoff, ite_eq_right hc, abs_zero]
-    exact Nat.cast_nonneg _
+    exact (mul_le_mul (b := ((2 ^ L : ℕ) : ℤ)) (d := 2 * ((2 ^ L : ℕ) : ℤ))
+      (abs_le.2 (by omega)) (by split_ifs <;> rw [abs_le] <;> omega) (abs_nonneg _)
+      (by positivity)).trans_eq (by simp [two_mul, pow_succ, pow_add, mul_comm, mul_add])
 
 /-- Real Farkas dual witness over the finite variable-assignment table for an unmatchable general
 order book. -/
@@ -649,255 +624,6 @@ theorem not_hasFormulaDivisibleMatch_iff_exists_small_subset (O : List FormulaCo
   · rintro ⟨S, -, hnoS⟩ ⟨α, hbounds, hpos, hpay⟩
     exact hnoS ⟨α, hbounds, hpos, fun ω _ => hpay ω⟩
 
-/-! ### Polynomial-time Boolean evaluation of `Proposition ℕ` under `encProposition` -/
-
-private abbrev PropEvalItem := Proposition ℕ ⊕ (Bool × Bool)
-
-private abbrev encPropEvalItem : PropEvalItem ↪ List Bool :=
-  encSum encProposition (encProd encBool encBool)
-
-private abbrev encPropEvalState : List PropEvalItem × List Bool ↪ List Bool :=
-  encProd (encList encPropEvalItem) encBits
-
-private def propEvalStep (v : ℕ → Bool) (st : List PropEvalItem × List Bool) :
-    List PropEvalItem × List Bool :=
-  if st.1.isEmpty then st
-  else
-    let rest := st.1.tail
-    (st.1.headD (.inr (false, false))).elim
-      (fun G =>
-        if decide (G = .falsum) then (rest, false :: st.2)
-        else if decide (G = .atom G.atomVal) then (rest, v G.atomVal :: st.2)
-        else if decide (G = .and G.leftSub G.rightSub) then
-          (.inl G.leftSub :: .inl G.rightSub :: .inr (false, false) :: rest, st.2)
-        else if decide (G = .or G.leftSub G.rightSub) then
-          (.inl G.leftSub :: .inl G.rightSub :: .inr (false, true) :: rest, st.2)
-        else
-          (.inl G.leftSub :: .inl G.rightSub :: .inr (true, false) :: rest, st.2))
-      (fun op =>
-        let b := st.2.headD false
-        let a := st.2.tail.headD false
-        let res := if op.1 then (!a || b) else if op.2 then (a || b) else (a && b)
-        (rest, res :: st.2.tail.tail))
-
-private theorem exists_iterate_propEvalStep (v : ℕ → Bool) (F : Proposition ℕ) :
-    ∃ k ≤ 2 * F.size, ∀ rest vals,
-      (propEvalStep v)^[k] (.inl F :: rest, vals) = (rest, F.eval v :: vals) := by
-  induction F with
-  | atom x =>
-    exact ⟨1, by simp [Proposition.size],
-      fun rest vals => by simp [propEvalStep, Proposition.atomVal]⟩
-  | falsum =>
-    exact ⟨1, by simp [Proposition.size], fun rest vals => by simp [propEvalStep]⟩
-  | and A B ihA ihB =>
-    obtain ⟨kA, hkA, hA⟩ := ihA
-    obtain ⟨kB, hkB, hB⟩ := ihB
-    refine ⟨1 + (kB + (kA + 1)), by simp only [Proposition.size]; omega, fun rest vals => ?_⟩
-    rw [Function.iterate_add_apply, Function.iterate_add_apply, Function.iterate_add_apply]
-    simp only [Function.iterate_one, propEvalStep, List.isEmpty_cons, Bool.false_eq_true,
-      ↓reduceIte, List.tail_cons, List.headD_cons, Sum.elim_inl, reduceCtorEq, decide_false,
-      Proposition.leftSub, Proposition.rightSub, decide_true]
-    rw [hA, hB]
-    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons, List.headD_cons,
-      Sum.elim_inr, Proposition.eval_and_bool]
-  | or A B ihA ihB =>
-    obtain ⟨kA, hkA, hA⟩ := ihA
-    obtain ⟨kB, hkB, hB⟩ := ihB
-    refine ⟨1 + (kB + (kA + 1)), by simp only [Proposition.size]; omega, fun rest vals => ?_⟩
-    rw [Function.iterate_add_apply, Function.iterate_add_apply, Function.iterate_add_apply]
-    simp only [Function.iterate_one, propEvalStep, List.isEmpty_cons, Bool.false_eq_true,
-      ↓reduceIte, List.tail_cons, List.headD_cons, Sum.elim_inl, reduceCtorEq, decide_false,
-      Proposition.leftSub, Proposition.rightSub, decide_true]
-    rw [hA, hB]
-    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons, List.headD_cons,
-      Sum.elim_inr, Proposition.eval_or_bool]
-  | imp A B ihA ihB =>
-    obtain ⟨kA, hkA, hA⟩ := ihA
-    obtain ⟨kB, hkB, hB⟩ := ihB
-    refine ⟨1 + (kB + (kA + 1)), by simp only [Proposition.size]; omega, fun rest vals => ?_⟩
-    rw [Function.iterate_add_apply, Function.iterate_add_apply, Function.iterate_add_apply]
-    simp only [Function.iterate_one, propEvalStep, List.isEmpty_cons, Bool.false_eq_true,
-      ↓reduceIte, List.tail_cons, List.headD_cons, Sum.elim_inl, reduceCtorEq, decide_false,
-      Proposition.leftSub, Proposition.rightSub]
-    rw [hA, hB]
-    simp only [List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons, List.headD_cons,
-      Sum.elim_inr, Proposition.eval_imp_bool]
-
-private theorem iterate_propEvalStep_nil (v : ℕ → Bool) (k : ℕ) (vals : List Bool) :
-    (propEvalStep v)^[k] ([], vals) = ([], vals) := by
-  induction k with
-  | zero => rfl
-  | succ k ih => rw [Function.iterate_succ_apply', ih]; simp [propEvalStep]
-
-private theorem eval_eq_propEvalStep_iterate (v : ℕ → Bool) (F : Proposition ℕ) :
-    F.eval v = ((propEvalStep v)^[2 * (encProposition F).length] ([.inl F], [])).2.headD false := by
-  obtain ⟨k, hk, hiter⟩ := exists_iterate_propEvalStep v F
-  have hle : k ≤ 2 * (encProposition F).length :=
-    hk.trans (Nat.mul_le_mul_left 2 F.size_le_length_encProposition)
-  obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hle
-  rw [hd, add_comm, Function.iterate_add_apply, hiter, iterate_propEvalStep_nil]
-  rfl
-
-private def propEvalItemWeight : PropEvalItem → ℕ
-  | .inl G => (encProposition G).length
-  | .inr _ => 7
-
-private def propEvalWeight (st : List PropEvalItem × List Bool) : ℕ :=
-  (st.1.map propEvalItemWeight).sum + st.2.length
-
-private theorem propEvalWeight_step_le (v : ℕ → Bool) (st : List PropEvalItem × List Bool) :
-    propEvalWeight (propEvalStep v st) ≤ propEvalWeight st := by
-  rcases st with ⟨_ | ⟨item, rest⟩, vals⟩
-  · simp [propEvalStep]
-  · cases item with
-    | inl G =>
-      cases G with
-      | atom x =>
-        simp only [propEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons,
-          List.headD_cons, Sum.elim_inl, reduceCtorEq, decide_false, Proposition.atomVal,
-          decide_true, propEvalWeight, List.map_cons, List.sum_cons, List.length_cons,
-          propEvalItemWeight, length_encProposition_atom]
-        omega
-      | falsum =>
-        simp only [propEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons,
-          List.headD_cons, Sum.elim_inl, decide_true, propEvalWeight, List.map_cons, List.sum_cons,
-          List.length_cons, propEvalItemWeight, length_encProposition_falsum]
-        omega
-      | and A B =>
-        simp only [propEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons,
-          List.headD_cons, Sum.elim_inl, reduceCtorEq, decide_false, Proposition.leftSub,
-          Proposition.rightSub, decide_true, propEvalWeight, List.map_cons, List.sum_cons,
-          propEvalItemWeight, length_encProposition_and]
-        omega
-      | or A B =>
-        simp only [propEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons,
-          List.headD_cons, Sum.elim_inl, reduceCtorEq, decide_false, Proposition.leftSub,
-          Proposition.rightSub, decide_true, propEvalWeight, List.map_cons, List.sum_cons,
-          propEvalItemWeight, length_encProposition_or]
-        omega
-      | imp A B =>
-        simp only [propEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons,
-          List.headD_cons, Sum.elim_inl, reduceCtorEq, decide_false, Proposition.leftSub,
-          Proposition.rightSub, propEvalWeight, List.map_cons, List.sum_cons,
-          propEvalItemWeight, length_encProposition_imp]
-        omega
-    | inr op =>
-      simp only [propEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.tail_cons,
-        List.headD_cons, Sum.elim_inr, propEvalWeight, List.map_cons, List.sum_cons,
-        List.length_cons, List.length_tail, propEvalItemWeight]
-      omega
-
-private theorem propEvalWeight_iterate_le (v : ℕ → Bool) (F : Proposition ℕ) (i : ℕ) :
-    propEvalWeight ((propEvalStep v)^[i] ([.inl F], [])) ≤ (encProposition F).length := by
-  induction i with
-  | zero => simp [propEvalWeight, propEvalItemWeight]
-  | succ i ih =>
-    rw [Function.iterate_succ_apply']
-    exact (propEvalWeight_step_le v _).trans ih
-
-private theorem length_encProposition_ge_three (F : Proposition ℕ) :
-    3 ≤ (encProposition F).length := by
-  cases F with
-  | atom v => rw [length_encProposition_atom]; omega
-  | falsum => rw [length_encProposition_falsum]; omega
-  | and A B => rw [length_encProposition_and]; omega
-  | or A B => rw [length_encProposition_or]; omega
-  | imp A B => rw [length_encProposition_imp]; omega
-
-private theorem length_encPropEvalItem_le (x : PropEvalItem) :
-    2 * (encPropEvalItem x).length + 1 ≤ 3 * propEvalItemWeight x := by
-  cases x with
-  | inl G =>
-    have := length_encProposition_ge_three G
-    simp only [encPropEvalItem, encSum_inl, List.length_cons, propEvalItemWeight]
-    omega
-  | inr op => rcases op with ⟨_ | _, _ | _⟩ <;> decide
-
-private theorem length_encPropEvalState_le (st : List PropEvalItem × List Bool) :
-    (encPropEvalState st).length ≤ 6 * propEvalWeight st + 1 := by
-  have hlist : (encList encPropEvalItem st.1).length ≤ 3 * (st.1.map propEvalItemWeight).sum := by
-    induction st.1 with
-    | nil => simp
-    | cons x xs ih =>
-      have := length_encPropEvalItem_le x
-      simp only [encList_cons, List.length_append, length_delimit, List.map_cons, List.sum_cons]
-      omega
-  simp only [encPropEvalState, length_encProd, encBits_apply, propEvalWeight]
-  omega
-
-private theorem computableInPolyTime_propEvalStep {α : Type} {encA : α ↪ List Bool}
-    {assign : α → ℕ → Bool}
-    (hassign : ComputableInPolyTime (fun p : α × ℕ => assign p.1 p.2) (encProd encA encNat)
-      encBool) :
-    ComputableInPolyTime
-      (fun q : α × (List PropEvalItem × List Bool) => propEvalStep (assign q.1) q.2)
-      (encProd encA encPropEvalState) encPropEvalState := by
-  let inlFn : (α × (List PropEvalItem × List Bool)) → Proposition ℕ →
-      List PropEvalItem × List Bool := fun q G =>
-    if decide (G = .falsum) then (q.2.1.tail, false :: q.2.2)
-    else if decide (G = .atom G.atomVal) then (q.2.1.tail, assign q.1 G.atomVal :: q.2.2)
-    else if decide (G = .and G.leftSub G.rightSub) then
-      (.inl G.leftSub :: .inl G.rightSub :: .inr (false, false) :: q.2.1.tail, q.2.2)
-    else if decide (G = .or G.leftSub G.rightSub) then
-      (.inl G.leftSub :: .inl G.rightSub :: .inr (false, true) :: q.2.1.tail, q.2.2)
-    else
-      (.inl G.leftSub :: .inl G.rightSub :: .inr (true, false) :: q.2.1.tail, q.2.2)
-  let inrFn : (α × (List PropEvalItem × List Bool)) → (Bool × Bool) →
-      List PropEvalItem × List Bool := fun q op =>
-    let b := q.2.2.headD false
-    let a := q.2.2.tail.headD false
-    let r := if op.1 then (!a || b) else if op.2 then (a || b) else (a && b)
-    (q.2.1.tail, r :: q.2.2.tail.tail)
-  have hhead : ComputableInPolyTime
-      (fun q : α × (List PropEvalItem × List Bool) => q.2.1.headD (.inr (false, false)))
-      (encProd encA encPropEvalState) encPropEvalItem := by polytime
-  have hinl : ComputableInPolyTime (fun p => inlFn p.1 p.2)
-      (encProd (encProd encA encPropEvalState) encProposition) encPropEvalState := by
-    have _ := hassign.comp (by polytime : ComputableInPolyTime
-      (fun p : (α × (List PropEvalItem × List Bool)) × Proposition ℕ => (p.1.1, p.2.atomVal))
-      (encProd (encProd encA encPropEvalState) encProposition) (encProd encA encNat))
-    dsimp only [inlFn]
-    polytime
-  have hinr : ComputableInPolyTime (fun p => inrFn p.1 p.2)
-      (encProd (encProd encA encPropEvalState) (encProd encBool encBool)) encPropEvalState := by
-    dsimp only [inrFn]
-    polytime
-  exact (ite_decide (by polytime : ComputableInPolyTime
-    (fun q : α × (List PropEvalItem × List Bool) => q.2.1.isEmpty)
-    (encProd encA encPropEvalState) encBool) (snd encA encPropEvalState)
-    (sumElimWithInput hhead hinl hinr)).of_enc_eq fun _ => rfl
-
-/-- Evaluating a `Proposition ℕ` under any polynomial-time variable assignment is computable in
-polynomial time on multi-tape Turing machines under `encProposition`. -/
-@[fun_prop]
-theorem computableInPolyTime_evalProposition {α : Type} {encA : α ↪ List Bool}
-    {assign : α → ℕ → Bool}
-    (hassign : ComputableInPolyTime (fun p : α × ℕ => assign p.1 p.2) (encProd encA encNat)
-      encBool) :
-    ComputableInPolyTime (fun p : α × Proposition ℕ => p.2.eval (assign p.1))
-      (encProd encA encProposition) encBool := by
-  have hcount : ComputableInPolyTime (fun p : α × Proposition ℕ => 2 * (encProposition p.2).length)
-      (encProd encA encProposition) encUnary :=
-    unary_mul' (const 2) ((encoding_length encProposition).comp (snd encA encProposition))
-  have hinit : ComputableInPolyTime
-      (fun p : α × Proposition ℕ => ([Sum.inl p.2], ([] : List Bool)))
-      (encProd encA encProposition) encPropEvalState := by polytime
-  have hiter := iterateWith (encIn := encProd encA encProposition) (encPar := encA)
-    (encState := encPropEvalState) (par := Prod.fst)
-    (count := fun p => 2 * (encProposition p.2).length)
-    (init := fun p => ([Sum.inl p.2], ([] : List Bool)))
-    (step := fun a => propEvalStep (assign a))
-    (fst encA encProposition) hcount hinit (computableInPolyTime_propEvalStep hassign)
-    (bound := fun p => 6 * (encProd encA encProposition p).length + 1) (by growth_poly)
-    (fun p i _ => by
-      have h1 := length_encPropEvalState_le ((propEvalStep (assign p.1))^[i] ([.inl p.2], []))
-      have h2 := propEvalWeight_iterate_le (assign p.1) p.2 i
-      have h3 : (encProposition p.2).length ≤ (encProd encA encProposition p).length := by
-        simp only [length_encProd]; omega
-      omega)
-  exact ((headD false).comp hiter.snd').of_enc_eq fun ⟨a, F⟩ =>
-    congrArg encBool (eval_eq_propEvalStep_iterate (assign a) F)
-
 /-! ### Native `coNP`-membership of `FormulaDivisibleOrderMatching` -/
 
 /-- Encoding of an integer Farkas certificate `List (List Bool × ℤ)` pairing raw assignment bit
@@ -1008,13 +734,13 @@ private theorem exists_formulaFarkasCertCheck_of_notMem {O : List FormulaCompoun
 
 /-- Listing all atom occurrences across a general order book is polynomial-time. -/
 @[fun_prop]
-theorem computableInPolyTime_formulaOrderVars :
+private theorem computableInPolyTime_formulaOrderVars :
     ComputableInPolyTime formulaOrderVars encFormulaOrderList (encList encNat) := by
   polytime [formulaOrderVars]
 
 /-- Evaluating the certificate bit-list assignment `formulaOrderAssignment` is polynomial-time. -/
 @[fun_prop]
-theorem computableInPolyTime_formulaOrderAssignment :
+private theorem computableInPolyTime_formulaOrderAssignment :
     ComputableInPolyTime
       (fun p : (List FormulaCompoundOrder × List Bool) × ℕ =>
         formulaOrderAssignment p.1.1 p.1.2 p.2)
@@ -1024,32 +750,18 @@ theorem computableInPolyTime_formulaOrderAssignment :
 /-- Evaluating the integer-scaled payoff `intFormulaOrderPayoff` under `formulaOrderAssignment` is
 polynomial-time. -/
 @[fun_prop]
-theorem computableInPolyTime_intFormulaOrderPayoff :
+private theorem computableInPolyTime_intFormulaOrderPayoff :
     ComputableInPolyTime
       (fun p : (List FormulaCompoundOrder × List Bool) × FormulaCompoundOrder =>
         intFormulaOrderPayoff p.2 (formulaOrderAssignment p.1.1 p.1.2))
       (encProd (encProd encFormulaOrderList encBits) encFormulaCompoundOrder) encIntBin := by
-  have heval := computableInPolyTime_evalProposition
-    (encA := encProd encFormulaOrderList encBits)
-    (assign := fun p => formulaOrderAssignment p.1 p.2)
-    computableInPolyTime_formulaOrderAssignment
-  have hev : ComputableInPolyTime
-      (fun p : (List FormulaCompoundOrder × List Bool) × FormulaCompoundOrder =>
-        p.2.event.eval (formulaOrderAssignment p.1.1 p.1.2))
-      (encProd (encProd encFormulaOrderList encBits) encFormulaCompoundOrder) encBool :=
-    heval.comp (by polytime : ComputableInPolyTime
-      (fun p : (List FormulaCompoundOrder × List Bool) × FormulaCompoundOrder => (p.1, p.2.event))
-      (encProd (encProd encFormulaOrderList encBits) encFormulaCompoundOrder)
-      (encProd (encProd encFormulaOrderList encBits) encProposition))
-  have hcd : ComputableInPolyTime
-      (fun p : (List FormulaCompoundOrder × List Bool) × FormulaCompoundOrder =>
-        p.2.condition.eval (formulaOrderAssignment p.1.1 p.1.2))
-      (encProd (encProd encFormulaOrderList encBits) encFormulaCompoundOrder) encBool :=
-    heval.comp (by polytime : ComputableInPolyTime
-      (fun p : (List FormulaCompoundOrder × List Bool) × FormulaCompoundOrder =>
-        (p.1, p.2.condition))
-      (encProd (encProd encFormulaOrderList encBits) encFormulaCompoundOrder)
-      (encProd (encProd encFormulaOrderList encBits) encProposition))
+  have _ : ComputableInPolyTime
+      (fun q : ((List FormulaCompoundOrder × List Bool) × FormulaCompoundOrder) × ℕ =>
+        formulaOrderAssignment q.1.1.1 q.1.1.2 q.2)
+      (encProd (encProd (encProd encFormulaOrderList encBits) encFormulaCompoundOrder) encNat)
+      encBool :=
+    computableInPolyTime_formulaOrderAssignment.comp
+      (((fst _ _).comp (fst _ _)).prod (snd _ _))
   polytime [intFormulaOrderPayoff]
 
 private theorem computableInPolyTime_formulaFarkasCertCheck :
@@ -1171,30 +883,31 @@ theorem hasDivisibleMatch_of_hasIndivisibleMatch {O : List CompoundOrder}
     o.quantity.num * ((if o.event.eval ω then (o.price.den : ℤ) else 0) - o.price.num)
   else 0
 
+/-- Embed a CNF `CompoundOrder` into `FormulaCompoundOrder` via `cnfToProposition`. -/
+@[expose] def FormulaCompoundOrder.ofCompoundOrder (o : CompoundOrder) : FormulaCompoundOrder :=
+  ⟨o.quantity, o.price, cnfToProposition o.event, cnfToProposition o.condition⟩
+
+/-- Embedding a `CompoundOrder` via `FormulaCompoundOrder.ofCompoundOrder` preserves payoff. -/
+@[simp]
+theorem formulaOrderPayoff_ofCompoundOrder (o : CompoundOrder) (ω : ℕ → Bool) :
+    formulaOrderPayoff (FormulaCompoundOrder.ofCompoundOrder o) ω = orderPayoff o ω := by
+  simp [FormulaCompoundOrder.ofCompoundOrder, formulaOrderPayoff, orderPayoff]
+
+private theorem intFormulaOrderPayoff_ofCompoundOrder (o : CompoundOrder) (ω : ℕ → Bool) :
+    intFormulaOrderPayoff (FormulaCompoundOrder.ofCompoundOrder o) ω = intOrderPayoff o ω := by
+  simp [FormulaCompoundOrder.ofCompoundOrder, intFormulaOrderPayoff, intOrderPayoff]
+
+/-- Casting `intOrderPayoff` to `ℝ` recovers `(q.den * p.den) * orderPayoff`. -/
 theorem intOrderPayoff_cast_eq (o : CompoundOrder) (ω : ℕ → Bool) :
     (intOrderPayoff o ω : ℝ) =
       (o.quantity.den : ℝ) * (o.price.den : ℝ) * orderPayoff o ω := by
-  have hqd : (o.quantity.den : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr o.quantity.den_nz
-  have hpd : (o.price.den : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr o.price.den_nz
-  have hq : (o.quantity : ℝ) = (o.quantity.num : ℝ) / (o.quantity.den : ℝ) := by
-    exact_mod_cast (Rat.num_div_den o.quantity).symm
-  have hp : (o.price : ℝ) = (o.price.num : ℝ) / (o.price.den : ℝ) := by
-    exact_mod_cast (Rat.num_div_den o.price).symm
-  simp only [intOrderPayoff, orderPayoff]
-  split_ifs with hc he
-  · push_cast
-    rw [hq, hp]
-    field_simp [hqd, hpd]
-  · push_cast
-    rw [hq, hp]
-    field_simp [hqd, hpd]
-    ring
-  · simp
+  rw [← intFormulaOrderPayoff_ofCompoundOrder, ← formulaOrderPayoff_ofCompoundOrder]
+  exact intFormulaOrderPayoff_cast_eq (FormulaCompoundOrder.ofCompoundOrder o) ω
 
 /-- The factor `q.den * p.den` relating `intOrderPayoff` to `orderPayoff` is at least `1`. -/
 theorem one_le_den_mul_den (o : CompoundOrder) :
-    (1 : ℝ) ≤ (o.quantity.den : ℝ) * (o.price.den : ℝ) := by
-  exact_mod_cast Nat.one_le_iff_ne_zero.2 (Nat.mul_ne_zero o.quantity.den_nz o.price.den_nz)
+    (1 : ℝ) ≤ (o.quantity.den : ℝ) * (o.price.den : ℝ) :=
+  one_le_formula_den_mul_den (FormulaCompoundOrder.ofCompoundOrder o)
 
 theorem orderPayoff_congr {o : CompoundOrder} {ω₁ ω₂ : ℕ → Bool}
     (h : ∀ v ∈ o.event.vars ++ o.condition.vars, ω₁ v = ω₂ v) :
@@ -1212,18 +925,10 @@ theorem orderAssignment_vars_map (O : List CompoundOrder) (ω : ℕ → Bool) {v
 
 theorem length_orderVars_le (O : List CompoundOrder) :
     (orderVars O).length ≤ (encOrderList O).length := by
-  have h1 : (orderVars O).length =
-      (O.map fun o => o.event.vars.length + o.condition.vars.length).sum := by
-    simp only [orderVars, List.length_flatMap, List.length_append]
-  rw [h1]
-  refine (List.sum_le_sum fun o _ => ?_).trans (sum_length_le_length_encList encCompoundOrder O)
+  refine length_flatMap_pair_le encCompoundOrder _ _ O fun o => ?_
   have he := SAT.length_vars_le o.event
   have hc := SAT.length_vars_le o.condition
-  have hord : (encCompoundOrder o).length =
-      2 * (encRat o.quantity).length + 1 +
-        (2 * (encRat o.price).length + 1 +
-          (2 * (encCNF o.event).length + 1 + (encCNF o.condition).length)) := by
-    simp only [encCompoundOrder_apply, length_encProd]
+  simp only [encCompoundOrder_apply, length_encProd]
   omega
 
 @[fun_prop]
@@ -1254,131 +959,6 @@ theorem computableInPolyTime_intOrderPayoff :
         (encProd (encProd (encProd encOrderList encBits) encCompoundOrder) encNat)
         (encProd (encProd encOrderList encBits) encNat))
   polytime [intOrderPayoff]
-
-/-! ### Semantics-preserving polynomial-time embedding `CNF ℕ → Proposition ℕ` -/
-
-private def literalToProposition (l : Literal ℕ) : Proposition ℕ :=
-  if l.2 then .atom l.1 else .imp (.atom l.1) .falsum
-
-private def clauseToProposition (c : Clause ℕ) : Proposition ℕ :=
-  c.foldl (fun acc l => .or acc (literalToProposition l)) .falsum
-
-/-- Convert a CNF formula into an equivalent propositional formula `Proposition ℕ`. -/
-def cnfToProposition (φ : CNF ℕ) : Proposition ℕ :=
-  φ.foldl (fun acc c => .and acc (clauseToProposition c)) (.imp .falsum .falsum)
-
-private theorem eval_literalToProposition (ω : ℕ → Bool) (l : Literal ℕ) :
-    (literalToProposition l).eval ω = l.eval ω := by
-  rcases l with ⟨v, _ | _⟩ <;> simp [literalToProposition]
-
-private theorem eval_clauseToProposition (ω : ℕ → Bool) (c : Clause ℕ) :
-    (clauseToProposition c).eval ω = c.eval ω := by
-  have hgen (init : Proposition ℕ) :
-      (c.foldl (fun acc l => .or acc (literalToProposition l)) init).eval ω =
-        (init.eval ω || c.eval ω) := by
-    induction c generalizing init with
-    | nil => simp [Clause.eval]
-    | cons l tl ih =>
-      simp [List.foldl_cons, ih, Clause.eval, eval_literalToProposition, Bool.or_assoc]
-  simpa [clauseToProposition] using hgen .falsum
-
-/-- `cnfToProposition` preserves Boolean evaluation identically on every assignment. -/
-@[simp]
-theorem eval_cnfToProposition (ω : ℕ → Bool) (φ : CNF ℕ) :
-    (cnfToProposition φ).eval ω = φ.eval ω := by
-  have hgen (init : Proposition ℕ) :
-      (φ.foldl (fun acc c => .and acc (clauseToProposition c)) init).eval ω =
-        (init.eval ω && φ.eval ω) := by
-    induction φ generalizing init with
-    | nil => simp [CNF.eval]
-    | cons c tl ih =>
-      simp [List.foldl_cons, ih, CNF.eval, eval_clauseToProposition, Bool.and_assoc]
-  simpa [cnfToProposition] using hgen (.imp .falsum .falsum)
-
-private theorem length_encProposition_literalToProposition (l : Literal ℕ) :
-    (encProposition (literalToProposition l)).length ≤ (encProd encNat encBool l).length + 15 := by
-  rcases l with ⟨v, _ | _⟩
-  · simp only [literalToProposition, Bool.false_eq_true, ↓reduceIte, length_encProposition_imp,
-      length_encProposition_atom, length_encProposition_falsum, length_encProd]
-    have hb : (encBool false).length = 1 := rfl
-    omega
-  · simp only [literalToProposition, ↓reduceIte, length_encProposition_atom, length_encProd]
-    have hb : (encBool true).length = 1 := rfl
-    omega
-
-private theorem length_encProposition_clauseToProposition (c : Clause ℕ) :
-    (encProposition (clauseToProposition c)).length ≤ 23 * (encClause encNat c).length + 7 := by
-  have hgen (init : Proposition ℕ) :
-      (encProposition (c.foldl (fun acc l => .or acc (literalToProposition l)) init)).length ≤
-        (encProposition init).length + 23 * (encList (encProd encNat encBool) c).length := by
-    induction c generalizing init with
-    | nil => simp
-    | cons l tl ih =>
-      have hl := length_encProposition_literalToProposition l
-      have hstep := ih (.or init (literalToProposition l))
-      simp only [List.foldl_cons, length_encProposition_or, encList_cons, List.length_append,
-        length_delimit] at hstep ⊢
-      omega
-  have h := hgen .falsum
-  rw [length_encProposition_falsum] at h
-  exact h.trans (by change _ ≤ 23 * (encList (encProd encNat encBool) c).length + 7; omega)
-
-private theorem computableInPolyTime_clauseToProposition :
-    ComputableInPolyTime clauseToProposition (encClause encNat) encProposition := by
-  have hstep : ComputableInPolyTime
-      (fun q : (Clause ℕ × Proposition ℕ) × Literal ℕ =>
-        Proposition.or q.1.2 (literalToProposition q.2))
-      (encProd (encProd (encClause encNat) encProposition) (encProd encNat encBool))
-      encProposition := by
-    unfold literalToProposition
-    polytime
-  exact foldlWithInput_of_bounded_growth (encIn := encList (encProd encNat encBool))
-    (encA := encProd encNat encBool) (encL := encList (encProd encNat encBool))
-    (encB := encProposition)
-    (list := id) (init := fun _ => .falsum)
-    (step := fun _ acc l => .or acc (literalToProposition l))
-    (by polytime) ⟨by polytime, hstep, inferInstance, inferInstance⟩
-    (growth := fun c => (encList (encProd encNat encBool) c).length + 22)
-    ⟨by growth_poly, fun c acc l hl => by
-      have h1 := length_encProposition_literalToProposition l
-      have h2 := length_le_encList_of_mem (encProd encNat encBool) hl
-      rw [length_encProposition_or]
-      dsimp only [id_eq] at h2 ⊢
-      omega⟩
-
-/-- Converting a CNF formula to an equivalent `Proposition ℕ` is polynomial-time. -/
-@[fun_prop]
-theorem computableInPolyTime_cnfToProposition :
-    ComputableInPolyTime cnfToProposition encCNF encProposition := by
-  have _ := computableInPolyTime_clauseToProposition
-  have hstep : ComputableInPolyTime
-      (fun q : (CNF ℕ × Proposition ℕ) × Clause ℕ =>
-        Proposition.and q.1.2 (clauseToProposition q.2))
-      (encProd (encProd (encList (encClause encNat)) encProposition) (encClause encNat))
-      encProposition := by
-    polytime
-  exact foldlWithInput_of_bounded_growth (encIn := encList (encClause encNat))
-    (encA := encClause encNat) (encL := encList (encClause encNat)) (encB := encProposition)
-    (list := id) (init := fun _ => .imp .falsum .falsum)
-    (step := fun _ acc c => .and acc (clauseToProposition c))
-    (by polytime) ⟨by polytime, hstep, inferInstance, inferInstance⟩
-    (growth := fun φ => 23 * (encList (encClause encNat) φ).length + 14)
-    ⟨by growth_poly, fun φ acc c hc => by
-      have h1 := length_encProposition_clauseToProposition c
-      have h2 := length_le_encList_of_mem (encClause encNat) hc
-      rw [length_encProposition_and]
-      dsimp only [id_eq] at h2 ⊢
-      omega⟩
-
-/-- Embed a CNF `CompoundOrder` into `FormulaCompoundOrder` via `cnfToProposition`. -/
-@[expose] def FormulaCompoundOrder.ofCompoundOrder (o : CompoundOrder) : FormulaCompoundOrder :=
-  ⟨o.quantity, o.price, cnfToProposition o.event, cnfToProposition o.condition⟩
-
-/-- Embedding a `CompoundOrder` via `FormulaCompoundOrder.ofCompoundOrder` preserves payoff. -/
-@[simp]
-theorem formulaOrderPayoff_ofCompoundOrder (o : CompoundOrder) (ω : ℕ → Bool) :
-    formulaOrderPayoff (FormulaCompoundOrder.ofCompoundOrder o) ω = orderPayoff o ω := by
-  simp [FormulaCompoundOrder.ofCompoundOrder, formulaOrderPayoff, orderPayoff]
 
 private theorem formulaAuctioneerPayoff_map_ofCompoundOrder (O : List CompoundOrder)
     (α : Fin O.length → ℝ) (ω : ℕ → Bool) :
@@ -1425,6 +1005,8 @@ private theorem hasDivisibleMatchOn_iff_formula_map (O : List CompoundOrder)
 theorem computableInPolyTime_ofCompoundOrder :
     ComputableInPolyTime FormulaCompoundOrder.ofCompoundOrder
       encCompoundOrder encFormulaCompoundOrder := by
+  have _ : ComputableInPolyTime cnfToProposition encCNF encProposition :=
+    computableInPolyTime_cnfToProposition
   polytime [FormulaCompoundOrder.ofCompoundOrder]
 
 /-- Polynomial-time many-one reduction `DivisibleOrderMatching ≤ₚ FormulaDivisibleOrderMatching`. -/

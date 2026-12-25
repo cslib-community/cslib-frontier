@@ -86,10 +86,12 @@ register_result "nrtv-divisible-order-matching-conp-complete" where
     coNP-completeness for both FormulaDivisibleOrderMatching and DivisibleOrderMatching (via \
     UNSAT ≤ₚ DivisibleOrderMatching ≤ₚ FormulaDivisibleOrderMatching and a polynomial-time \
     integer Farkas certificate verifier on at most O.length states using \
-    computableInPolyTime_evalProposition, Farkas' lemma, and \
+    Cslib.Logic.PL.Proposition.computableInPolyTime_eval, Farkas' lemma, and \
     Matrix.exists_int_nonneg_mulVec_eq_card_support_le), plus the LP objective equivalence of \
-    Theorem 26.6(i). Polynomial-time LP solving on Turing machines for Theorem 26.6(i) \
-    (O(log n) base securities) and Theorem 26.7 (indivisible matching) remain open under #7789."
+    Theorem 26.6(i). CNF Theorem 26.7(i)-(ii) (indivisible matching) is formalized separately in \
+    CslibFrontier/GameTheory/PredictionMarket/IndivisibleMatching.lean; general-formula \
+    indivisible matching and polynomial-time LP solving on Turing machines for Theorem 26.6(i) \
+    (O(log n) base securities) remain open under #7789."
 
 register_result "nrtv-lmsr-conditional-securities" where
   title := "Conditional LMSR cost function, integral pricing, and post-trade share update"
