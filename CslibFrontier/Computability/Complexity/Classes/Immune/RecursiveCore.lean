@@ -186,17 +186,20 @@ def core (A : Set (List Bool)) : Set (List Bool) := A ∩ selected d
 
 /-! ### The stages are polynomial-time -/
 
-private theorem computableInPolyTime_decAt :
+/-- `decAt` is computable in polynomial time. -/
+theorem computableInPolyTime_decAt :
     ComputableInPolyTime (fun p : ℕ × ℕ × Bool => decAt d p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encUnary encBool)) encBool := by
   fun_prop [decAt]
 
-private theorem computableInPolyTime_memReq :
+/-- `memReq` is computable in polynomial time. -/
+theorem computableInPolyTime_memReq :
     ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => memReq p.1 p.2.1 p.2.2)
       (encProd encUnary (encProd encUnary encBits)) encBool := by
   fun_prop [memReq]
 
-private theorem computableInPolyTime_coreCount :
+/-- `coreCount` is computable in polynomial time. -/
+theorem computableInPolyTime_coreCount :
     ComputableInPolyTime (coreCount d) encBits encUnary := by
   have h := computableInPolyTime_decAt d
   fun_prop [coreCount]
@@ -258,21 +261,29 @@ section Correctness
 
 variable {d : Desc} {A : Set (List Bool)}
 
-private theorem decAt_eq_true_iff {n m : ℕ} {b : Bool} :
-    decAt d n m b = true ↔ runBool d (word m) n = some b :=
-  decide_eq_true_iff
+/-- **Decider evaluation equivalence**: `decAt d n m b` holds iff `d` halts on `word m` within
+`n` steps with bit `b`. -/
+theorem decAt_eq_true_iff {n m : ℕ} {b : Bool} :
+    decAt d n m b = true ↔ runBool d (word m) n = some b := by
+  rw [decAt]
+  exact decide_eq_true_iff
 
-/-- A halted answer of the decider is correct. -/
-private theorem decAt_sound (hs : ∀ w t b, runBool d w t = some b → b = indicator A w) {n m : ℕ}
+/-- **Soundness of `decAt`**: a halted decider answer matches `indicator A`. -/
+theorem decAt_sound (hs : ∀ w t b, runBool d w t = some b → b = indicator A w) {n m : ℕ}
     {b : Bool} (h : decAt d n m b = true) : b = indicator A (word m) :=
   hs _ _ _ (decAt_eq_true_iff.mp h)
 
-/-- The decider eventually halts with the correct answer. -/
-private theorem decAt_complete
+/-- **Completeness of `decAt`**: a total decider eventually agrees with `indicator A`. -/
+theorem decAt_complete
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) (m : ℕ) :
     ∃ T, ∀ n ≥ T, decAt d n m (indicator A (word m)) = true :=
   let ⟨T, hT⟩ := hc (word m)
   ⟨T, fun n hn => decAt_eq_true_iff.mpr (hT n hn)⟩
+
+/-- Unfolding of `coreCount` as a filtered range count. -/
+theorem coreCount_eq (d : Desc) (T : List Bool) : coreCount d T =
+    (List.range T.length).countP fun m => T.getD m false && decAt d T.length m true := by
+  rw [coreCount]
 
 theorem coreCount_table (n : ℕ) : coreCount d (table d n) =
     ((List.range n).filter fun m => selects d m && decAt d n m true).length := by

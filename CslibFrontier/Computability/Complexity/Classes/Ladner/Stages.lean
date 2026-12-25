@@ -45,7 +45,7 @@ private def stageSearch (sel : ℕ → Bool) (p : List Bool × ℕ) : Bool :=
   ((List.range (2 * p.2)).find? fun j => decide (word j = p.1)).elim false sel
 
 /-- Searching the first `2 * N` words for `y` finds its index, when the index is below `2 * N`. -/
-private theorem find?_word_eq {y : List Bool} {N : ℕ} (hN : index y < 2 * N) :
+theorem find?_word_eq {y : List Bool} {N : ℕ} (hN : index y < 2 * N) :
     (List.range (2 * N)).find? (fun j => decide (word j = y)) = some (index y) := by
   rw [List.find?_range_eq_some]
   refine ⟨by simp [word_index], List.mem_range.mpr hN, fun j hj => ?_⟩

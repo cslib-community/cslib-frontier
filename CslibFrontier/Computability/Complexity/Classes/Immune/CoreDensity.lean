@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Complexity.Classes.Immune.PolyTimeCore
-public import CslibFrontier.Computability.Complexity.Classes.Ladner.Basic
 public import CslibFrontier.Computability.Complexity.Classes.NP
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Classes.Sparse
@@ -21,14 +20,16 @@ public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Padda
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
 import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
 import CslibFrontier.Computability.Complexity.Classes.EXP.Padding
+import CslibFrontier.Computability.Complexity.Classes.Immune.Construction
+import CslibFrontier.Computability.Complexity.Classes.Immune.RecursiveCore
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
 import CslibFrontier.Computability.Complexity.Classes.P.Countable
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
-import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
+import CslibFrontier.Computability.Complexity.Problems.TQBF.Paddable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
 import CslibFrontier.Foundations.Data.BitString.ShortWords
@@ -58,7 +59,6 @@ and tally sets, paddability, and maximal complexity cores.
 
 ## Main results
 
-* `Cslib.Complexity.union_mem_SPARSE`: sparse sets are closed under union.
 * `Cslib.Complexity.mem_APT_iff_exists_mem_P_compl_mem_SPARSE`,
   `Cslib.Complexity.mem_APT_iff_exists_coSparse_P`, `Cslib.Complexity.compl_mem_APT`: structural
   characterizations and complement closure of `APT`.
@@ -70,13 +70,12 @@ and tally sets, paddability, and maximal complexity cores.
   `Cslib.Complexity.mem_APT_iff_forall_isPolyTimeCore_mem_SPARSE`: **Orponen–Schöning core
   density theorem** — a decidable problem lies outside `APT` iff it has a non-sparse polynomial
   complexity core.
-* `Cslib.Complexity.exists_mem_E_notMem_SPARSE_isPolyTimeCore_of_notMem_APT`: for decidable
-  bit-string problems outside `APT`, there is an `E`-decidable non-sparse polynomial complexity
-  core.
+* `Cslib.Complexity.exists_mem_E_notMem_SPARSE_isComplexityCore_P_of_notMem_APT`: for decidable
+  bit-string problems outside `APT`, there is an `E`-decidable non-sparse `P`-complexity core.
 * `Cslib.Complexity.Paddable.not_isImmune_P`, `Cslib.Complexity.Paddable.mem_P_of_mem_APT`,
   `Cslib.Complexity.Paddable.exists_notMem_SPARSE_isPolyTimeCore`: paddable problems outside `P`
   lie outside `APT` and have non-sparse polynomial complexity cores (instantiated for `SAT`,
-  `ThreeSAT`, and `TQBF` via `Cslib.Complexity.TQBF_paddable`).
+  `ThreeSAT`, and `TQBF`).
 * `Cslib.Complexity.isMaximalCore_P_iff_exists_union_compl`,
   `Cslib.Complexity.Paddable.not_isMaximalCore_P`: characterization of maximal `P`-cores, and
   non-existence of maximal `P`-cores for paddable problems outside `P` (with a decoder, including
@@ -95,29 +94,11 @@ open Turing Turing.MultiTapeTM Turing.MultiTapeTM.Universal Cslib.Logic.PL
 
 namespace Cslib.Complexity
 
-/-! ### Sparse union and Almost Polynomial Time (`APT`) -/
+/-! ### Almost Polynomial Time (`APT`) -/
 
 section APT
 
 variable {α : Type} {enc : α ↪ List Bool} {A X S T : Set α}
-
-/-- **Sparse problems are closed under union.** -/
-theorem union_mem_SPARSE (hS : S ∈ SPARSE enc) (hT : T ∈ SPARSE enc) : S ∪ T ∈ SPARSE enc := by
-  obtain ⟨p, hp, hSp⟩ := hS
-  obtain ⟨q, hq, hTq⟩ := hT
-  refine ⟨fun n => p n + q n, by fun_prop, fun n => ?_⟩
-  have hsub : {a ∈ S ∪ T | (enc a).length ≤ n} ⊆
-      {a ∈ S | (enc a).length ≤ n} ∪ {a ∈ T | (enc a).length ≤ n} := by
-    rintro a ⟨ha | ha, hn⟩
-    · exact .inl ⟨ha, hn⟩
-    · exact .inr ⟨ha, hn⟩
-  calc {a ∈ S ∪ T | (enc a).length ≤ n}.encard
-      ≤ ({a ∈ S | (enc a).length ≤ n} ∪ {a ∈ T | (enc a).length ≤ n}).encard :=
-        Set.encard_le_encard hsub
-    _ ≤ {a ∈ S | (enc a).length ≤ n}.encard + {a ∈ T | (enc a).length ≤ n}.encard :=
-        Set.encard_union_le _ _
-    _ ≤ (p n : ℕ∞) + (q n : ℕ∞) := add_le_add (hSp n) (hTq n)
-    _ = ((p n + q n : ℕ) : ℕ∞) := by norm_cast
 
 /-- **Almost polynomial time (`APT`)**: problems decidable by a binary multi-tape Turing machine
 with finitely many states that halts within a polynomially bounded number of steps on all but a
@@ -303,19 +284,12 @@ theorem IsPPrintable.mem_SPARSE {S : Set (List Bool)} (hS : IsPPrintable S) :
   have hsub : {w ∈ S | (encBits w).length ≤ n} ⊆ ((g n).toFinset : Set (List Bool)) := by
     intro w ⟨hwS, hwn⟩
     exact Finset.mem_coe.mpr (List.mem_toFinset.mpr ((hspec n w).mpr ⟨hwS, hwn⟩))
-  have hglen : (g n).length ≤ (encList encBits (g n)).length := by
-    induction g n with
-    | nil => simp
-    | cons a xs ih =>
-      have : (encList encBits xs).length + 1 ≤ (encList encBits (a :: xs)).length := by
-        simp only [encList_cons]; enc_len
-      simp only [List.length_cons]; omega
   calc {w ∈ S | (encBits w).length ≤ n}.encard
       ≤ (((g n).toFinset : Finset (List Bool)) : Set (List Bool)).encard :=
         Set.encard_le_encard hsub
     _ = ((g n).toFinset.card : ℕ∞) := Set.encard_coe_eq_coe_finsetCard _
     _ ≤ ((p n : ℕ) : ℕ∞) := Nat.cast_le.mpr <|
-        (List.toFinset_card_le _).trans <| hglen.trans <| by
+        (List.toFinset_card_le _).trans <| (length_le_length_encList encBits (g n)).trans <| by
           simpa [encUnary_apply] using hlen n
 
 /-- **Every decidable subset of a `P`-printable set lies in `APT`.** -/
@@ -413,6 +387,34 @@ private theorem finite_setOf_length_le (S : Set α) (m : ℕ) :
   ((BitString.shortWords m).finite_toSet.preimage enc.injective.injOn).subset
     fun _ ha => Finset.mem_coe.mpr (BitString.mem_shortWords.mpr ha.2)
 
+private theorem exists_exhaustion_P {α : Type} (enc : α ↪ List Bool) (A : Set α) :
+    ∃ U₁ U₀ : ℕ → Set α,
+      (∀ n, U₁ n ∈ P enc ∧ U₁ n ⊆ A) ∧
+      (∀ n, U₀ n ∈ P enc ∧ U₀ n ⊆ Aᶜ) ∧
+      (∀ B ∈ P enc, (B ⊆ A ∨ B ⊆ Aᶜ) → ∃ k, ∀ n > k, B ⊆ U₁ n ∪ U₀ n) := by
+  classical
+  obtain ⟨e, he⟩ := (countable_P enc).exists_eq_range ⟨∅, empty_mem_P⟩
+  let g₁ : ℕ → Set α := fun i => if e i ⊆ A then e i else ∅
+  let g₀ : ℕ → Set α := fun i => if e i ⊆ Aᶜ then e i else ∅
+  let U₁ : ℕ → Set α := fun n => (Finset.range n).sup g₁
+  let U₀ : ℕ → Set α := fun n => (Finset.range n).sup g₀
+  have hU₁ (n : ℕ) : U₁ n ∈ P enc :=
+    Finset.sup_mem (P enc) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2) _ _ fun i _ => by
+      by_cases hsub : e i ⊆ A <;> simp [g₁, hsub, empty_mem_P, he ▸ Set.mem_range_self i]
+  have hU₀ (n : ℕ) : U₀ n ∈ P enc :=
+    Finset.sup_mem (P enc) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2) _ _ fun i _ => by
+      by_cases hsub : e i ⊆ Aᶜ <;> simp [g₀, hsub, empty_mem_P, he ▸ Set.mem_range_self i]
+  refine ⟨U₁, U₀, fun n => ⟨hU₁ n, Finset.sup_le fun i _ => by
+        by_cases h : e i ⊆ A <;> simp [g₁, h]⟩,
+    fun n => ⟨hU₀ n, Finset.sup_le fun i _ => by
+        by_cases h : e i ⊆ Aᶜ <;> simp [g₀, h]⟩,
+    fun B hB hBA => ?_⟩
+  obtain ⟨k, rfl⟩ := he ▸ hB
+  refine ⟨k, fun n hn x hx => ?_⟩
+  rcases hBA with hsub | hsub
+  · exact .inl (Finset.le_sup (f := g₁) (Finset.mem_range.mpr hn) (by simpa [g₁, hsub] using hx))
+  · exact .inr (Finset.le_sup (f := g₀) (Finset.mem_range.mpr hn) (by simpa [g₀, hsub] using hx))
+
 /-- **Orponen–Schöning core density (class-level, general encoding)**: if no pair of
 polynomial-time subsets `B₁ ⊆ A` and `B₀ ⊆ Aᶜ` has co-sparse union, then `A` has a non-sparse
 complexity core for `P`. -/
@@ -421,28 +423,10 @@ theorem exists_notMem_SPARSE_isComplexityCore_P
       (B₁ ∪ B₀)ᶜ ∉ SPARSE enc) :
     ∃ X : Set α, X ∉ SPARSE enc ∧ IsComplexityCore (P enc) A X := by
   classical
-  obtain ⟨e, he⟩ := (countable_P enc).exists_eq_range ⟨∅, empty_mem_P⟩
-  let g₁ : ℕ → Set α := fun i => if e i ⊆ A then e i else ∅
-  let g₀ : ℕ → Set α := fun i => if e i ⊆ Aᶜ then e i else ∅
-  have hg₁ (i : ℕ) : g₁ i ∈ P enc := by
-    by_cases hsub : e i ⊆ A <;> simp [g₁, hsub, empty_mem_P, he ▸ Set.mem_range_self i]
-  have hg₀ (i : ℕ) : g₀ i ∈ P enc := by
-    by_cases hsub : e i ⊆ Aᶜ <;> simp [g₀, hsub, empty_mem_P, he ▸ Set.mem_range_self i]
-  let U₁ : ℕ → Set α := fun n => (Finset.range n).sup g₁
-  let U₀ : ℕ → Set α := fun n => (Finset.range n).sup g₀
-  have hU₁ (n : ℕ) : U₁ n ∈ P enc :=
-    Finset.sup_mem (P enc) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2)
-      (Finset.range n) g₁ fun i _ => hg₁ i
-  have hU₀ (n : ℕ) : U₀ n ∈ P enc :=
-    Finset.sup_mem (P enc) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2)
-      (Finset.range n) g₀ fun i _ => hg₀ i
-  have hU₁sub (n : ℕ) : U₁ n ⊆ A := Finset.sup_le fun i _ => by
-    by_cases hsub : e i ⊆ A <;> simp [g₁, hsub]
-  have hU₀sub (n : ℕ) : U₀ n ⊆ Aᶜ := Finset.sup_le fun i _ => by
-    by_cases hsub : e i ⊆ Aᶜ <;> simp [g₀, hsub]
+  obtain ⟨U₁, U₀, hU₁, hU₀, hcov⟩ := exists_exhaustion_P enc A
   have hstep (n : ℕ) : ∃ m : ℕ, ∃ F : Finset α, (F : Set α) ⊆ (U₁ n ∪ U₀ n)ᶜ ∧
       (∀ x ∈ F, (enc x).length ≤ m) ∧ n * (m + 1) ^ n < F.card := by
-    have hns := h (U₁ n) (U₀ n) (hU₁ n) (hU₀ n) (hU₁sub n) (hU₀sub n)
+    have hns := h (U₁ n) (U₀ n) (hU₁ n).1 (hU₀ n).1 (hU₁ n).2 (hU₀ n).2
     have hnot : ¬ ∀ m, {a ∈ (U₁ n ∪ U₀ n)ᶜ | (enc a).length ≤ m}.encard ≤
         ((n * (m + 1) ^ n : ℕ) : ℕ∞) := fun hall =>
       hns ⟨fun m => n * (m + 1) ^ n, by fun_prop, hall⟩
@@ -463,20 +447,13 @@ theorem exists_notMem_SPARSE_isComplexityCore_P
       Nat.mul_le_mul (le_max_left c d) (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right c d))
     exact absurd (hle.trans hmono) (not_le.mpr (hFcard n))
   · refine isComplexityCore_iff.mpr fun B hB hBA => ?_
-    rw [he] at hB
-    obtain ⟨k, rfl⟩ := hB
+    obtain ⟨k, hk⟩ := hcov B hB hBA
     refine ((Finset.range (k + 1)).finite_toSet.biUnion fun i _ => (F i).finite_toSet).subset ?_
     rintro x ⟨hxB, hxU⟩
     obtain ⟨n, hxn⟩ := Set.mem_iUnion.mp hxU
     refine Set.mem_biUnion (Finset.mem_range.mpr ?_) hxn
     by_contra hkn
-    have hlt : k < n := not_lt.mp hkn
-    refine hFsub n hxn ?_
-    rcases hBA with hsub | hsub
-    · exact .inl (Finset.le_sup (f := g₁) (Finset.mem_range.mpr hlt)
-        (by simpa [g₁, hsub] using hxB))
-    · exact .inr (Finset.le_sup (f := g₀) (Finset.mem_range.mpr hlt)
-        (by simpa [g₀, hsub] using hxB))
+    exact hFsub n hxn (hk n (not_lt.mp hkn) hxB)
 
 /-- **Orponen–Schöning core density theorem** [OrponenSchoening1986]: a decidable problem lies
 outside `APT` exactly when it has a non-sparse polynomial complexity core. -/
@@ -508,37 +485,13 @@ open Ladner
 open Cslib.ForMathlib.List (courseOfValues courseOfValues_succ courseOfValues_eq
   length_courseOfValues)
 
-private def req (e : ℕ) : Set (List Bool) :=
-  {w | runIndexed e w (clock e w.length) = ([eBit true], true)}
-
-private theorem req_mem_P (e : ℕ) : req e ∈ P encBits :=
-  ⟨fun w => decide (runIndexed e w (clock e w.length) = ([eBit true], true)),
-    by fun_prop [clock], fun w => by simp [req]⟩
-
-private theorem exists_req_eq {B : Set (List Bool)} (hB : B ∈ P encBits) :
-    ∃ e, req e = B := by
-  obtain ⟨f, hf, e, -, hrun⟩ := exists_index_of_mem_P hB 0
-  exact ⟨e, Set.ext fun w => by simp [req, hrun w, ← hf w, eBit.injective.eq_iff]⟩
-
 private def reqTarget (A : Set (List Bool)) (q : ℕ) : Prop :=
-  if q % 2 = 1 then req (q / 2) ⊆ A else req (q / 2) ⊆ Aᶜ
-
-private def decAt (d : Desc) (n m : ℕ) (b : Bool) : Bool :=
-  decide (runBool d (word m) n = some b)
-
-private def memReqAt (e n : ℕ) (w : List Bool) : Bool :=
-  decide (capPow (2 * w.length + 2) e (n + 1) ≤ n) &&
-    decide (runIndexed e w (capPow (2 * w.length + 2) e (n + 1)) = ([eBit true], true))
-
-private theorem memReqAt_iff {e n : ℕ} {w : List Bool} :
-    memReqAt e n w = true ↔ clock e w.length ≤ n ∧ w ∈ req e := by
-  simp only [memReqAt, req, Set.mem_ofPred_eq, capPow, clock, Bool.and_eq_true]
-  by_cases hc : (2 * w.length + 2) ^ e ≤ n
-  · simp [Nat.min_eq_left (Nat.le_succ_of_le hc), hc]
-  · simp [hc]
+  if q % 2 = 1 then RecursiveCore.requirement (q / 2) ⊆ A
+  else RecursiveCore.requirement (q / 2) ⊆ Aᶜ
 
 private def refuted (d : Desc) (q n : ℕ) : Bool :=
-  (List.range n).any fun m => memReqAt (q / 2) n (word m) && decAt d n m (!decide (q % 2 = 1))
+  (List.range n).any fun m =>
+    RecursiveCore.memReq (q / 2) n (word m) && RecursiveCore.decAt d n m (!decide (q % 2 = 1))
 
 private def achieved (T : List Bool) (r : ℕ) : Bool :=
   (List.range T.length).any fun m =>
@@ -550,32 +503,20 @@ private def level (T : List Bool) : ℕ :=
 
 private def stageBit (d : Desc) (T : List Bool) : Bool :=
   (List.range (level T)).all fun q =>
-    refuted d q T.length || !memReqAt (q / 2) T.length (word T.length)
+    refuted d q T.length || !RecursiveCore.memReq (q / 2) T.length (word T.length)
 
-/-- Table of the first `n` stage decisions. -/
-def table (d : Desc) (n : ℕ) : List Bool := courseOfValues (stageBit d) n
+private def table (d : Desc) (n : ℕ) : List Bool := courseOfValues (stageBit d) n
 
-/-- Stage `n` selects `word n`. -/
-def selects (d : Desc) (n : ℕ) : Bool := stageBit d (table d n)
+private def selects (d : Desc) (n : ℕ) : Bool := stageBit d (table d n)
 
 /-- **The `E`-decidable dense core**: all bit strings selected by their stage. -/
 def selected (d : Desc) : Set (List Bool) := {w | selects d (index w) = true}
 
-private theorem computableInPolyTime_decAt (d : Desc) :
-    ComputableInPolyTime (fun p : ℕ × ℕ × Bool => decAt d p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encUnary encBool)) encBool := by
-  fun_prop [decAt]
-
-private theorem computableInPolyTime_memReqAt :
-    ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => memReqAt p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encUnary encBits)) encBool := by
-  fun_prop [memReqAt]
-
 private theorem computableInPolyTime_refuted (d : Desc) :
     ComputableInPolyTime (fun p : ℕ × ℕ => refuted d p.1 p.2)
       (encProd encUnary encUnary) encBool := by
-  have h1 := computableInPolyTime_decAt d
-  have h2 := computableInPolyTime_memReqAt
+  have h1 := RecursiveCore.computableInPolyTime_decAt d
+  have h2 := RecursiveCore.computableInPolyTime_memReq
   fun_prop [refuted]
 
 private theorem computableInPolyTime_achieved :
@@ -592,16 +533,14 @@ private theorem computableInPolyTime_stageBit (d : Desc) :
     ComputableInPolyTime (stageBit d) encBits encBool := by
   have h1 := computableInPolyTime_level
   have h2 := computableInPolyTime_refuted d
-  have h3 := computableInPolyTime_memReqAt
+  have h3 := RecursiveCore.computableInPolyTime_memReq
   fun_prop [stageBit]
 
-/-- **The stage tables are polynomial-time** in their unary length. -/
-theorem computableInPolyTime_table (d : Desc) :
+private theorem computableInPolyTime_table (d : Desc) :
     ComputableInPolyTime (table d) encUnary encBits :=
   .bitsCourseOfValues (computableInPolyTime_stageBit d)
 
-/-- **The stage decisions are polynomial-time** in the unary stage index. -/
-theorem computableInPolyTime_selects (d : Desc) :
+private theorem computableInPolyTime_selects (d : Desc) :
     ComputableInPolyTime (selects d) encUnary encBool := by
   have h1 := computableInPolyTime_stageBit d
   have h2 := computableInPolyTime_table d
@@ -658,22 +597,12 @@ private theorem level_le_of_not_achieved {T : List Bool} {R : ℕ} (hR : achieve
   | none =>
     simp only [Option.getD_none]
     by_contra hlt
-    have hmem : R ∈ List.range T.length := List.mem_range.mpr (not_le.mp hlt)
-    have := List.find?_eq_none.mp hf R hmem
+    have := List.find?_eq_none.mp hf R (List.mem_range.mpr (not_le.mp hlt))
     simp [hR] at this
   | some r =>
     simp only [Option.getD_some]
     by_contra hlt
-    have hlt' : R < r := not_le.mp hlt
-    have hfound := List.find?_eq_some_iff_append.mp hf
-    obtain ⟨_, _, _, hnone⟩ := hfound
-    have hidx : r < T.length := List.mem_range.mp (List.mem_of_find?_eq_some hf)
-    have hRmem : R ∈ List.range T.length := List.mem_range.mpr (hlt'.trans hidx)
-    have hbefore : ∀ x ∈ (List.range T.length).take r, !achieved T x = false := by
-      intro x hx
-      have hxr : x < r := (by simpa [List.take_range] using hx : x < r ∧ x < T.length).1
-      exact (List.find?_range_eq_some.mp hf).2.2 x hxr
-    have := hbefore R (by simp [List.take_range, hlt', Nat.lt_of_lt_of_le hlt' hidx.le])
+    have := (List.find?_range_eq_some.mp hf).2.2 R (not_le.mp hlt)
     simp [hR] at this
 
 private theorem level_ge_of_forall_achieved {T : List Bool} {K : ℕ} (hK : K ≤ T.length)
@@ -751,7 +680,7 @@ private theorem exists_ge_level_of_notMem_SPARSE (hns : selected d ∉ SPARSE en
 
 private theorem selects_eq_true_iff {n : ℕ} : selects d n = true ↔
     ∀ q < level (table d n),
-      refuted d q n = true ∨ memReqAt (q / 2) n (word n) = false := by
+      refuted d q n = true ∨ RecursiveCore.memReq (q / 2) n (word n) = false := by
   simp only [selects, stageBit, length_table, List.all_eq_true, List.mem_range, Bool.or_eq_true,
     Bool.not_eq_true']
 
@@ -761,8 +690,9 @@ private theorem not_reqTarget_of_refuted
   intro ht
   obtain ⟨m, -, hm⟩ := List.any_eq_true.mp h
   obtain ⟨hm₁, hm₂⟩ := Bool.and_eq_true_iff.mp hm
-  have hwm : word m ∈ req (q / 2) := (memReqAt_iff.mp hm₁).2
-  have hdec : (!decide (q % 2 = 1)) = indicator A (word m) := hs _ _ _ (decide_eq_true_iff.mp hm₂)
+  have hwm : word m ∈ RecursiveCore.requirement (q / 2) := (RecursiveCore.memReq_iff.mp hm₁).2
+  have hdec : (!decide (q % 2 = 1)) = indicator A (word m) :=
+    hs _ _ _ (RecursiveCore.decAt_eq_true_iff.mp hm₂)
   unfold reqTarget at ht
   by_cases hmod : q % 2 = 1
   · simp only [hmod, ↓reduceIte] at ht
@@ -775,22 +705,19 @@ private theorem not_reqTarget_of_refuted
 private theorem exists_refuted
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) {q : ℕ}
     (h : ¬ reqTarget A q) : ∃ N, ∀ n ≥ N, refuted d q n = true := by
-  have hex : ∃ w ∈ req (q / 2), indicator A w = !decide (q % 2 = 1) := by
+  have hex : ∃ w ∈ RecursiveCore.requirement (q / 2), indicator A w = !decide (q % 2 = 1) := by
     unfold reqTarget at h
-    by_cases hmod : q % 2 = 1
-    · simp only [hmod, ↓reduceIte] at h
-      obtain ⟨w, hw, hwA⟩ := Set.not_subset.mp h
+    split_ifs at h with hmod
+    · obtain ⟨w, hw, hwA⟩ := Set.not_subset.mp h
       exact ⟨w, hw, by simp [hmod, indicator_eq_false_iff.mpr hwA]⟩
-    · simp only [hmod, ↓reduceIte] at h
-      obtain ⟨w, hw, hwAc⟩ := Set.not_subset.mp h
-      have hwA : w ∈ A := not_not.mp hwAc
-      exact ⟨w, hw, by simp [hmod, indicator_eq_true_iff.mpr hwA]⟩
+    · obtain ⟨w, hw, hwAc⟩ := Set.not_subset.mp h
+      exact ⟨w, hw, by simp [hmod, indicator_eq_true_iff.mpr (not_not.mp hwAc)]⟩
   obtain ⟨w, hwB, hind⟩ := hex
   obtain ⟨T, hT⟩ := hc w
   refine ⟨T + index w + 1 + clock (q / 2) w.length, fun n hn => List.any_eq_true.mpr
     ⟨index w, List.mem_range.mpr (by omega), ?_⟩⟩
-  rw [Bool.and_eq_true, word_index, memReqAt_iff]
-  refine ⟨⟨by omega, hwB⟩, decide_eq_true_iff.mpr ?_⟩
+  rw [Bool.and_eq_true, word_index, RecursiveCore.memReq_iff]
+  refine ⟨⟨by omega, hwB⟩, RecursiveCore.decAt_eq_true_iff.mpr ?_⟩
   simpa only [word_index, hind] using hT n (by omega)
 
 /-- **When `A ∉ APT`, the delayed-diagonalization core is not sparse.** -/
@@ -803,15 +730,15 @@ theorem notMem_SPARSE_selected (hdec : IsDecidable A encBits)
   choose! Nr hNr using fun q (hq : ¬ reqTarget A q) => exists_refuted hc hq
   let N := (Finset.range R).sup Nr
   let B₁ := ((Finset.range R).filter fun q => q % 2 = 1 ∧ reqTarget A q).sup
-    fun q => req (q / 2)
+    fun q => RecursiveCore.requirement (q / 2)
   let B₀ := ((Finset.range R).filter fun q => q % 2 ≠ 1 ∧ reqTarget A q).sup
-    fun q => req (q / 2)
+    fun q => RecursiveCore.requirement (q / 2)
   have hB₁P : B₁ ∈ P encBits :=
     Finset.sup_mem (P encBits) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2) _ _
-      fun q _ => req_mem_P (q / 2)
+      fun q _ => RecursiveCore.requirement_mem_P (q / 2)
   have hB₀P : B₀ ∈ P encBits :=
     Finset.sup_mem (P encBits) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2) _ _
-      fun q _ => req_mem_P (q / 2)
+      fun q _ => RecursiveCore.requirement_mem_P (q / 2)
   have hB₁sub : B₁ ⊆ A := Finset.sup_le fun q hq => by
     obtain ⟨-, hmod, ht⟩ := Finset.mem_filter.mp hq
     simpa [reqTarget, hmod] using ht
@@ -826,12 +753,12 @@ theorem notMem_SPARSE_selected (hdec : IsDecidable A encBits)
       have hqR : q < R := hq.trans_le (hR (index w))
       by_cases ht : reqTarget A q
       · right
-        rw [word_index, Bool.eq_false_iff, Ne, memReqAt_iff]
+        rw [word_index, Bool.eq_false_iff, Ne, RecursiveCore.memReq_iff]
         rintro ⟨-, hwm⟩
         by_cases hmod : q % 2 = 1
-        · exact hw (.inl (Finset.le_sup (f := fun q => req (q / 2))
+        · exact hw (.inl (Finset.le_sup (f := fun q => RecursiveCore.requirement (q / 2))
             (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hqR, hmod, ht⟩) hwm))
-        · exact hw (.inr (Finset.le_sup (f := fun q => req (q / 2))
+        · exact hw (.inr (Finset.le_sup (f := fun q => RecursiveCore.requirement (q / 2))
             (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hqR, hmod, ht⟩) hwm))
       · left
         exact hNr q ht (index w) ((Finset.le_sup (f := Nr) (Finset.mem_range.mpr hqR)).trans
@@ -850,11 +777,11 @@ theorem isComplexityCore_selected (hdec : IsDecidable A encBits)
   classical
   have hns := notMem_SPARSE_selected hdec hc hA
   refine isComplexityCore_iff.mpr fun B hB hBA => ?_
-  obtain ⟨e, rfl⟩ := exists_req_eq hB
-  let q := if req e ⊆ A then 2 * e + 1 else 2 * e
+  obtain ⟨e, -, rfl⟩ := RecursiveCore.exists_requirement_eq hB 0
+  let q := if RecursiveCore.requirement e ⊆ A then 2 * e + 1 else 2 * e
   have hq_div : q / 2 = e := by dsimp only [q]; split_ifs <;> omega
   have hqt : reqTarget A q := by
-    by_cases h1 : req e ⊆ A
+    by_cases h1 : RecursiveCore.requirement e ⊆ A
     · have hqeq : q = 2 * e + 1 := by simp [q, h1]
       have hmod : q % 2 = 1 := by omega
       simpa [reqTarget, hmod, hq_div] using h1
@@ -875,7 +802,7 @@ theorem isComplexityCore_selected (hdec : IsDecidable A encBits)
   · exact not_reqTarget_of_refuted hs href hqt
   · have hlt := hL w.length hw.1
     have hidx := word_index w ▸ two_pow_length_word_le (index w)
-    rw [hq_div, word_index, Bool.eq_false_iff, Ne, memReqAt_iff] at hmem
+    rw [hq_div, word_index, Bool.eq_false_iff, Ne, RecursiveCore.memReq_iff] at hmem
     exact hmem ⟨by omega, hwB⟩
 
 end Correctness
@@ -883,14 +810,15 @@ end Correctness
 end DenseCore
 
 /-- **Orponen–Schöning `E`-decidable dense core** [OrponenSchoening1986]: every decidable
-bit-string problem outside `APT` has an `E`-decidable non-sparse polynomial complexity core. -/
-theorem exists_mem_E_notMem_SPARSE_isPolyTimeCore_of_notMem_APT {A : Set (List Bool)}
+bit-string problem outside `APT` has an `E`-decidable non-sparse `P`-complexity core (which is in
+particular a polynomial complexity core via `IsComplexityCore.isPolyTimeCore`). -/
+theorem exists_mem_E_notMem_SPARSE_isComplexityCore_P_of_notMem_APT {A : Set (List Bool)}
     (hdec : IsDecidable A encBits) (hA : A ∉ APT encBits) :
-    ∃ X ∈ E encBits, X ∉ SPARSE encBits ∧ IsPolyTimeCore encBits A X := by
+    ∃ X ∈ E encBits, X ∉ SPARSE encBits ∧ IsComplexityCore (P encBits) A X := by
   obtain ⟨d, hs, hc⟩ := (isDecidable_iff_isComputable_indicator.mp hdec).exists_runBool
   exact ⟨DenseCore.selected d, DenseCore.selected_mem_E d,
     DenseCore.notMem_SPARSE_selected hdec hc hA,
-    (DenseCore.isComplexityCore_selected hdec hs hc hA).isPolyTimeCore⟩
+    DenseCore.isComplexityCore_selected hdec hs hc hA⟩
 
 /-! ### Paddability, `APT`, and `TQBF` -/
 
@@ -917,11 +845,11 @@ theorem Paddable.exists_infinite_subset_mem_P (hA : Paddable encA A) (hne : A.No
     exact ha₀
   exact ⟨B, hBP, hBinf, hBsub⟩
 
-/-- **A nonempty paddable problem is not `P`-immune.** -/
-theorem Paddable.not_isImmune_P (hA : Paddable encA A) (hne : A.Nonempty) :
+/-- **A paddable problem is not `P`-immune.** -/
+theorem Paddable.not_isImmune_P (hA : Paddable encA A) :
     ¬ IsImmune (P encA) A := by
   intro himm
-  obtain ⟨B, hBP, hBinf, hBsub⟩ := hA.exists_infinite_subset_mem_P hne
+  obtain ⟨B, hBP, hBinf, hBsub⟩ := hA.exists_infinite_subset_mem_P himm.infinite.nonempty
   exact hBinf ((isImmune_iff.mp himm).2 B hBP hBsub)
 
 private theorem exists_pad_mem_union_of_mem_SPARSE
@@ -964,7 +892,7 @@ private theorem exists_pad_mem_union_of_mem_SPARSE
   omega
 
 private theorem Paddable.mem_P_of_exists_mem_P_compl_mem_SPARSE (hA : Paddable encA A)
-    {B₁ B₀ : Set α} (hB₁ : B₁ ∈ P encA) (_hB₀ : B₀ ∈ P encA) (h1 : B₁ ⊆ A) (h0 : B₀ ⊆ Aᶜ)
+    {B₁ B₀ : Set α} (hB₁ : B₁ ∈ P encA) (h1 : B₁ ⊆ A) (h0 : B₀ ⊆ Aᶜ)
     (hS : (B₁ ∪ B₀)ᶜ ∈ SPARSE encA) : A ∈ P encA := by
   obtain ⟨pad, unpad, hpad, -, hdec, hmem⟩ := hA
   obtain ⟨f₁, hf₁, hf₁B⟩ := mem_P.mp hB₁
@@ -1005,8 +933,8 @@ private theorem Paddable.mem_P_of_exists_mem_P_compl_mem_SPARSE (hA : Paddable e
 
 /-- **Paddable sets in `APT` are already in `P`** [OrponenSchoening1986]. -/
 theorem Paddable.mem_P_of_mem_APT (hA : Paddable encA A) (hAPT : A ∈ APT encA) : A ∈ P encA := by
-  obtain ⟨-, B₁, B₀, hB₁, hB₀, h1, h0, hS⟩ := mem_APT_iff_exists_mem_P_compl_mem_SPARSE.mp hAPT
-  exact hA.mem_P_of_exists_mem_P_compl_mem_SPARSE hB₁ hB₀ h1 h0 hS
+  obtain ⟨-, B₁, B₀, hB₁, -, h1, h0, hS⟩ := mem_APT_iff_exists_mem_P_compl_mem_SPARSE.mp hAPT
+  exact hA.mem_P_of_exists_mem_P_compl_mem_SPARSE hB₁ h1 h0 hS
 
 /-- **Paddable problems outside `P` lie outside `APT`.** -/
 theorem Paddable.notMem_APT (hA : Paddable encA A) (hnotP : A ∉ P encA) : A ∉ APT encA :=
@@ -1016,70 +944,9 @@ theorem Paddable.notMem_APT (hA : Paddable encA A) (hnotP : A ∉ P encA) : A �
 [OrponenSchoening1986]. -/
 theorem Paddable.exists_notMem_SPARSE_isPolyTimeCore (hA : Paddable encA A) (hnotP : A ∉ P encA) :
     ∃ X : Set α, X ∉ SPARSE encA ∧ IsPolyTimeCore encA A X := by
-  obtain ⟨X, hns, hcore⟩ := exists_notMem_SPARSE_isComplexityCore_P fun B₁ B₀ h1 h0 s1 s0 hS =>
-    hnotP (hA.mem_P_of_exists_mem_P_compl_mem_SPARSE h1 h0 s1 s0 hS)
+  obtain ⟨X, hns, hcore⟩ := exists_notMem_SPARSE_isComplexityCore_P fun B₁ B₀ h1 _ s1 s0 hS =>
+    hnotP (hA.mem_P_of_exists_mem_P_compl_mem_SPARSE h1 s1 s0 hS)
   exact ⟨X, hns, hcore.isPolyTimeCore⟩
-
-namespace TQBF
-
-/-- Closed tautology encoding the bit string `y` in its bound variable `ofBits (y ++ [true])`. -/
-def padGadget (y : List Bool) : QBF ℕ :=
-  QBF.all (ofBits (y ++ [true]))
-    (QBF.or (QBF.var (ofBits (y ++ [true]))) (QBF.not (QBF.var (ofBits (y ++ [true])))))
-
-/-- Pad a quantified Boolean formula with `y` by conjoining a closed tautology on the left. -/
-def pad (φ : QBF ℕ) (y : List Bool) : QBF ℕ := QBF.and (padGadget y) φ
-
-/-- Recover `y` from the second token (the universally quantified variable) of a padded formula. -/
-def unpad (φ : QBF ℕ) : List Bool := (φ.tokens.getD 1 (.top, 0)).2.bits.dropLast
-
-theorem unpad_pad (φ : QBF ℕ) (y : List Bool) : unpad (pad φ y) = y := by
-  simp only [unpad, pad, padGadget, QBF.tokens, List.cons_append, List.getD_cons_succ,
-    List.getD_cons_zero, bits_ofBits]
-  rw [List.rdropWhile_concat_neg _ _ _ (by decide), List.dropLast_concat]
-
-theorem pad_mem_TQBF_iff (φ : QBF ℕ) (y : List Bool) : pad φ y ∈ TQBF ↔ φ ∈ TQBF := by
-  have hg_closed : (padGadget y).freeVars = ∅ := by simp [padGadget, QBF.freeVars]
-  have hg_eval (σ : ℕ → Bool) : (padGadget y).eval σ = true := by
-    simp [padGadget, QBF.eval]
-  simp only [mem_TQBF, pad, QBF.Closed, QBF.freeVars, hg_closed, Finset.empty_union,
-    QBF.eval, hg_eval, Bool.true_and]
-
-private theorem computableInPolyTime_pad :
-    ComputableInPolyTime (fun p : QBF ℕ × List Bool => pad p.1 p.2)
-      (encProd encQBF encBits) encQBF := by
-  have hv : ComputableInPolyTime (fun p : QBF ℕ × List Bool => ofBits (p.2 ++ [true]))
-      (encProd encQBF encBits) encNat := by fun_prop
-  have hg : ComputableInPolyTime (fun p : QBF ℕ × List Bool => padGadget p.2)
-      (encProd encQBF encBits) encQBF :=
-    computableInPolyTime_of_tokens
-      (l := fun p => [(.all, ofBits (p.2 ++ [true])), (.or, 0),
-        (.var, ofBits (p.2 ++ [true])), (.not, 0), (.var, ofBits (p.2 ++ [true]))])
-      (by fun_prop) fun _ => rfl
-  have h1 : ComputableInPolyTime (fun p : QBF ℕ × List Bool => p.1)
-      (encProd encQBF encBits) encQBF := ComputableInPolyTime.fst encQBF encBits
-  exact (computableInPolyTime_and hg h1).of_enc_eq fun _ => rfl
-
-private theorem computableInPolyTime_unpad :
-    ComputableInPolyTime unpad encQBF encBits := by
-  have htok : ComputableInPolyTime (fun φ : QBF ℕ => (φ.tokens.getD 1 (.top, 0)).2)
-      encQBF encNat := by
-    have h1 : ComputableInPolyTime (fun φ : QBF ℕ => φ.tokens.getD 1 (.top, 0))
-        encQBF encToken := by fun_prop
-    exact (ComputableInPolyTime.snd encKind encNat).comp h1
-  have hbits : ComputableInPolyTime (fun φ : QBF ℕ => (φ.tokens.getD 1 (.top, 0)).2.bits)
-      encQBF encBits := htok.of_enc_eq fun _ => rfl
-  refine (ComputableInPolyTime.bitsTakeWithInput hbits
-    (count := fun φ : QBF ℕ => (φ.tokens.getD 1 (.top, 0)).2.bits.length - 1)
-    (by fun_prop)).of_enc_eq fun φ => ?_
-  simp only [unpad, encBits_apply, List.dropLast_eq_take]
-
-end TQBF
-
-/-- **`TQBF` is paddable.** -/
-theorem TQBF_paddable : Paddable encQBF TQBF :=
-  ⟨TQBF.pad, TQBF.unpad, TQBF.computableInPolyTime_pad, TQBF.computableInPolyTime_unpad,
-    TQBF.unpad_pad, TQBF.pad_mem_TQBF_iff⟩
 
 /-- **Under `P ≠ NP`, `SAT` has a non-sparse polynomial complexity core.** -/
 theorem SAT.exists_notMem_SPARSE_isPolyTimeCore_of_P_ne_NP (hne : P encBits ≠ NP encBits) :
@@ -1106,7 +973,9 @@ end Paddability
 
 section MaximalCores
 
-variable {α : Type} {enc : α ↪ List Bool} {C : Set (Set α)} {A X : Set α}
+section PolyMaximalCores
+
+variable {α : Type*} {C : Set (Set α)} {A X : Set α}
 
 /-- `X` is a **maximal complexity core** of `A` for `C` [OrponenSchoening1986] when `X` is a
 complexity core of `A` for `C` and every complexity core `Y` of `A` for `C` is covered by `X` up
@@ -1118,20 +987,10 @@ theorem isMaximalCore_iff :
     IsMaximalCore C A X ↔ IsComplexityCore C A X ∧ ∀ Y, IsComplexityCore C A Y → (Y \ X).Finite :=
   Iff.rfl
 
-/-- For a problem in `P`, every finite set (in particular `∅`) is a maximal `P`-core. -/
-theorem isMaximalCore_P_iff_of_mem_P (hA : A ∈ P enc) :
-    IsMaximalCore (P enc) A X ↔ X.Finite := by
-  refine ⟨fun h => h.1.finite_of_mem hA (compl_mem_P hA), fun hX =>
-    ⟨isComplexityCore_of_finite hX, fun Y hY =>
-      (hY.finite_of_mem hA (compl_mem_P hA)).subset Set.sdiff_subset⟩⟩
-
-theorem isMaximalCore_empty_of_mem_P (hA : A ∈ P enc) : IsMaximalCore (P enc) A ∅ :=
-  (isMaximalCore_P_iff_of_mem_P hA).mpr Set.finite_empty
-
 /-- For a `C`-bi-immune problem, `Set.univ` is a maximal `C`-core. -/
 theorem IsBiImmune.isMaximalCore_univ (h : IsBiImmune C A) : IsMaximalCore C A Set.univ :=
   ⟨(isBiImmune_iff_isComplexityCore_univ.mp h).2.2,
-    fun Y _ => by simpa only [Set.sdiff_univ] using Set.finite_empty⟩
+    fun _ _ => by simpa only [Set.sdiff_univ] using Set.finite_empty⟩
 
 private noncomputable def diagList {S : ℕ → Set α}
     (hstep : ∀ n (L : List α), ∃ y, y ∈ S n ∧ y ∉ L) : ℕ → List α
@@ -1156,6 +1015,17 @@ private theorem exists_injective_diagonal {S : ℕ → Set α} (hinf : ∀ n, (S
   · exact absurd (hdiag j ▸ List.mem_map.mpr ⟨i, List.mem_range.mpr hlt, hij⟩) (hspec j).2
   · rfl
   · exact absurd (hdiag i ▸ List.mem_map.mpr ⟨j, List.mem_range.mpr hgt, hij.symm⟩) (hspec i).2
+
+end PolyMaximalCores
+
+variable {α : Type} {enc : α ↪ List Bool} {A X : Set α}
+
+/-- For a problem in `P`, every finite set (in particular `∅`) is a maximal `P`-core. -/
+theorem isMaximalCore_P_iff_of_mem_P (hA : A ∈ P enc) :
+    IsMaximalCore (P enc) A X ↔ X.Finite := by
+  refine ⟨fun h => h.1.finite_of_mem hA (compl_mem_P hA), fun hX =>
+    ⟨isComplexityCore_of_finite hX, fun Y hY =>
+      (hY.finite_of_mem hA (compl_mem_P hA)).subset Set.sdiff_subset⟩⟩
 
 /-- **Characterization of maximal `P`-cores** [OrponenSchoening1986]: `X` is a maximal complexity
 core of `A` for `P` iff `X` is a `P`-core of `A` and its complement is covered by polynomial-time
@@ -1182,35 +1052,17 @@ theorem isMaximalCore_P_iff_exists_union_compl :
       · by_cases hxA : x ∈ A
         · exact .inl (.inr ⟨⟨hx, hB⟩, hxA⟩)
         · exact .inr (.inr ⟨⟨hx, hB⟩, hxA⟩)
-    obtain ⟨e, he⟩ := (countable_P enc).exists_eq_range ⟨∅, empty_mem_P⟩
-    let g₁ : ℕ → Set α := fun i => if e i ⊆ A then e i else ∅
-    let g₀ : ℕ → Set α := fun i => if e i ⊆ Aᶜ then e i else ∅
-    let U₁ : ℕ → Set α := fun n => (Finset.range n).sup g₁
-    let U₀ : ℕ → Set α := fun n => (Finset.range n).sup g₀
-    have hU₁ (n : ℕ) : U₁ n ∈ P enc := Finset.sup_mem (P enc) empty_mem_P
-      (fun _ h1 _ h2 => union_mem_P h1 h2) (Finset.range n) g₁ fun i _ => by
-        by_cases hsub : e i ⊆ A <;> simp [g₁, hsub, empty_mem_P, he ▸ Set.mem_range_self i]
-    have hU₀ (n : ℕ) : U₀ n ∈ P enc := Finset.sup_mem (P enc) empty_mem_P
-      (fun _ h1 _ h2 => union_mem_P h1 h2) (Finset.range n) g₀ fun i _ => by
-        by_cases hsub : e i ⊆ Aᶜ <;> simp [g₀, hsub, empty_mem_P, he ▸ Set.mem_range_self i]
+    obtain ⟨U₁, U₀, hU₁, hU₀, hcov⟩ := exists_exhaustion_P enc A
     obtain ⟨f, hfinj, hfmem⟩ := exists_injective_diagonal (S := fun n => Xᶜ \ (U₁ n ∪ U₀ n))
-      fun n => hinf (U₁ n) (U₀ n) (hU₁ n) (hU₀ n)
-        (Finset.sup_le fun i _ => by by_cases h : e i ⊆ A <;> simp [g₁, h])
-        (Finset.sup_le fun i _ => by by_cases h : e i ⊆ Aᶜ <;> simp [g₀, h])
+      fun n => hinf (U₁ n) (U₀ n) (hU₁ n).1 (hU₀ n).1 (hU₁ n).2 (hU₀ n).2
     have hYcore : IsComplexityCore (P enc) A (Set.range f) := by
       refine isComplexityCore_iff.mpr fun B hB hBA => ?_
-      rw [he] at hB
-      obtain ⟨k, rfl⟩ := hB
+      obtain ⟨k, hk⟩ := hcov B hB hBA
       refine ((Finset.range (k + 1)).finite_toSet.image f).subset fun _ ⟨hxB, n, hn⟩ => ?_
       subst hn
       refine ⟨n, Finset.mem_range.mpr ?_, rfl⟩
       by_contra hkn
-      refine (hfmem n).2 ?_
-      rcases hBA with hsub | hsub
-      · exact .inl (Finset.le_sup (f := g₁) (Finset.mem_range.mpr (not_lt.mp hkn))
-          (by simpa [g₁, hsub] using hxB))
-      · exact .inr (Finset.le_sup (f := g₀) (Finset.mem_range.mpr (not_lt.mp hkn))
-          (by simpa [g₀, hsub] using hxB))
+      exact (hfmem n).2 (hk n (not_lt.mp hkn) hxB)
     have hYdiff : Set.range f \ X = Set.range f :=
       Set.ext fun x => ⟨fun h => h.1, fun hx => ⟨hx, fun hxX => by
         obtain ⟨n, rfl⟩ := hx
@@ -1316,5 +1168,15 @@ theorem SAT.not_exists_isMaximalCore_of_P_ne_NP (hne : P encBits ≠ NP encBits)
       (CookLevin.SAT_npComplete.2 encBits B hB).mem_P hSAT)) X hX
 
 end MaximalCores
+
+private example :
+    (∅ : Set (List Bool)) ∈ APT encBits ∧
+    (Set.univ : Set (List Bool)) ∈ APT encBits ∧
+    IsMaximalCore (P encBits) (∅ : Set (List Bool)) ∅ ∧
+    IsMaximalCore (P encBits) BiImmune.language Set.univ ∧
+    ¬ IsImmune (P encQBF) TQBF :=
+  ⟨P_subset_APT empty_mem_P, P_subset_APT univ_mem_P,
+    (isMaximalCore_P_iff_of_mem_P empty_mem_P).mpr Set.finite_empty,
+    BiImmune.isBiImmune_language.isMaximalCore_univ, TQBF_paddable.not_isImmune_P⟩
 
 end Cslib.Complexity
