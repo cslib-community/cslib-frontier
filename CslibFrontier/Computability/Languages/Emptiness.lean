@@ -18,7 +18,10 @@ generating nonterminals are found by marking: starting from no marks, each round
 sides of all rules whose right-hand side contains only terminals and marked nonterminals. A round
 that does not enlarge the set of applicable rules changes nothing from then on, so as many rounds as
 there are rules suffice. The language of the grammar is empty iff its initial nonterminal is not
-marked. This is the decision procedure for `E_CFG` in [Sipser2013].
+marked. This implements the marking decision procedure for `E_CFG` in [Sipser2013] (3rd ed.,
+§4.1, Theorem 4.8, p. 199, without a resource bound) on typed `ListGrammar` values (with no string
+parser for malformed encodings); `CslibFrontier.Computability.Complexity.Classes.P.CFGEmptiness`
+gives an independent native polynomial-time strengthening.
 
 ## Main definitions
 
@@ -39,7 +42,8 @@ marked. This is the decision procedure for `E_CFG` in [Sipser2013].
 
 ## References
 
-* [M. Sipser, *Introduction to the Theory of Computation*][Sipser2013]
+* [M. Sipser, *Introduction to the Theory of Computation*][Sipser2013] (3rd ed., §4.1,
+  Theorem 4.8, p. 199)
 -/
 
 public section
@@ -168,7 +172,7 @@ private theorem all_isMarked_of_derives (hrules : ∀ r ∈ g.rules, r ∈ rules
     simpa [isMarked] using this
 
 /-- **Correctness of the marking procedure**: a nonterminal is marked iff it derives a word of
-terminals. -/
+terminals (the marking invariant behind Theorem 4.8 in [Sipser2013], 3rd ed., §4.1, p. 199). -/
 theorem mem_generatingNTs_iff (hrules : ∀ r, r ∈ rules ↔ r ∈ g.rules) {A : g.NT} :
     A ∈ generatingNTs rules ↔ ∃ w : List T, g.Derives [.nonterminal A] (w.map .terminal) := by
   refine ⟨exists_derives_of_mem_iterate (fun r => (hrules r).mp) _ A, fun ⟨w, hw⟩ => ?_⟩
@@ -256,8 +260,8 @@ theorem computablePred_language_nonempty : ComputablePred fun G : ListGrammar T 
   rw [language_nonempty_iff]
   simp [equivProd]
 
-/-- **Emptiness of context-free languages is decidable** (`E_CFG` in [Sipser2013]), with the grammar
-as input. -/
+/-- **Emptiness of context-free languages is decidable** (`E_CFG` in [Sipser2013], 3rd ed., §4.1,
+Theorem 4.8, p. 199), with the typed `ListGrammar T` grammar as input. -/
 theorem computablePred_language_eq_zero :
     ComputablePred fun G : ListGrammar T => G.toGrammar.language = 0 :=
   computablePred_language_nonempty.not.of_eq fun G => by

@@ -19,9 +19,14 @@ import CslibFrontier.Tactic.PolyTime
 
 Deciding whether a given context-free grammar generates the empty language takes polynomial time.
 The grammar is the input: a `Cslib.Language.ListGrammar`, encoded as its initial nonterminal and the
-list of its rules, with nonterminals in binary and terminals in any encoding. The machine runs the
-marking procedure `Cslib.ForMathlib.ContextFreeGrammar.generatingNTs`. This is the polynomial-time
-form of the decidability of `E_CFG` in [Sipser2013].
+list of its rules, with nonterminals in binary and terminals under any injective binary encoding.
+The machine runs the marking procedure `Cslib.ForMathlib.ContextFreeGrammar.generatingNTs`.
+
+The marking procedure and decidability of `E_CFG` are Theorem 4.8 in [Sipser2013] (3rd ed., §4.1,
+p. 199), which proves decidability without a resource bound (formalized in
+`CslibFrontier.Computability.Languages.Emptiness`). This module proves an independent native
+polynomial-time strengthening on deterministic multi-tape Turing machines for encoded `ListGrammar`
+values (without a string parser for Sipser's convention rejecting malformed strings).
 
 ## Main definitions
 
@@ -39,7 +44,8 @@ form of the decidability of `E_CFG` in [Sipser2013].
 
 ## References
 
-* [M. Sipser, *Introduction to the Theory of Computation*][Sipser2013]
+* [M. Sipser, *Introduction to the Theory of Computation*][Sipser2013] (3rd ed., §4.1,
+  Theorem 4.8, p. 199; decidability by marking, without a polynomial-time bound)
 -/
 
 public section
@@ -103,7 +109,8 @@ private theorem length_encList_iterate_le (rules : List (ContextFreeRule T ℕ))
     rw [length_encList, length_encList]
     exact (h.map fun a => 2 * (encNat a).length + 1).sum_le_sum fun _ _ => Nat.zero_le _
 
-/-- **The generating nonterminals of a context-free grammar are computable in polynomial time.** -/
+/-- **The generating nonterminals of a context-free grammar are computable in polynomial time**
+in the encoded rule list, implementing the marking procedure of `generatingNTs`. -/
 theorem computableInPolyTime_generatingNTs :
     ComputableInPolyTime (generatingNTs : List (ContextFreeRule T ℕ) → List ℕ)
       (encList (encRule T encT)) (encList encNat) := by
@@ -135,7 +142,9 @@ theorem compl_cfgNonemptiness : (cfgNonemptiness T)ᶜ = cfgEmptiness T := by
   ext G
   exact Set.not_nonempty_iff_eq_empty
 
-/-- **Nonemptiness of context-free grammars is in `P`**, for any encoding of the terminals. -/
+/-- **Nonemptiness of context-free grammars is in `P`**, for any injective binary encoding of the
+terminals, strengthening the marking decidability procedure of [Sipser2013] (3rd ed., §4.1,
+Theorem 4.8, p. 199). -/
 theorem cfgNonemptiness_mem_P (encT : T ↪ List Bool) :
     cfgNonemptiness T ∈ P (encListGrammar T encT) := by
   refine ⟨fun G => decide (G.initial ∈ generatingNTs G.rules), ?_, fun G => ?_⟩
@@ -144,8 +153,10 @@ theorem cfgNonemptiness_mem_P (encT : T ↪ List Bool) :
   · rw [decide_eq_true_iff]
     exact G.language_nonempty_iff
 
-/-- **Emptiness of context-free grammars is in `P`** (`E_CFG` in [Sipser2013]), for any encoding of
-the terminals. -/
+/-- **Emptiness of context-free grammars is in `P`**, for any injective binary encoding of the
+terminals. This is an independent native polynomial-time strengthening of the marking procedure for
+`E_CFG` in [Sipser2013] (3rd ed., §4.1, Theorem 4.8, p. 199, which proves decidability without a
+resource bound), operating on encoded `ListGrammar` values. -/
 theorem cfgEmptiness_mem_P (encT : T ↪ List Bool) :
     cfgEmptiness T ∈ P (encListGrammar T encT) := by
   rw [← compl_cfgNonemptiness]
