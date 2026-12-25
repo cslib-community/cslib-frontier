@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
-public import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
+public import CslibFrontier.Foundations.BooleanAnalysis.Noise
+public import Mathlib.Analysis.Calculus.Deriv.Basic
 public import Mathlib.Analysis.Convex.Function
 public import Mathlib.Analysis.SpecialFunctions.Exp
+import CslibFrontier.Foundations.BooleanAnalysis.StableInfluence
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.Convex.Mul
@@ -152,12 +154,9 @@ theorem convexOn_sum_mul_fourierCoeff_sq {c : Finset ι → ℝ} (hc : ∀ S, 0 
   rw [hfc]
   have hsq : (a * fourierCoeff f S + b * fourierCoeff g S) ^ 2 ≤
       a * fourierCoeff f S ^ 2 + b * fourierCoeff g S ^ 2 := by
-    have hdiff : a * fourierCoeff f S ^ 2 + b * fourierCoeff g S ^ 2 -
-        (a * fourierCoeff f S + b * fourierCoeff g S) ^ 2 =
-        a * b * (fourierCoeff f S - fourierCoeff g S) ^ 2 := by
-      have hb' : b = 1 - a := by linarith
-      rw [hb']; ring
-    nlinarith [mul_nonneg (mul_nonneg ha hb) (sq_nonneg (fourierCoeff f S - fourierCoeff g S))]
+    simpa [smul_eq_mul] using
+      (even_two.convexOn_pow (𝕜 := ℝ)).2 (Set.mem_univ (fourierCoeff f S))
+        (Set.mem_univ (fourierCoeff g S)) ha hb hab
   nlinarith [mul_le_mul_of_nonneg_left hsq (hc S)]
 
 end Cslib.BitString
