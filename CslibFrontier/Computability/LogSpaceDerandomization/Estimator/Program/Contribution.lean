@@ -24,19 +24,17 @@ operand `Desc.portDigits`. This is the leaf of the increment sum of a group
 
 ## Main results
 
-* `exactBinDigit_val`, `productDigits_val`: the digits of exact and product lines in the shape
-  of `Turing.CounterProgram.WithCalls.Digits.unitVarBody` and
-  `Turing.CounterProgram.WithCalls.Digits.scaleBody`.
+* `exactBinDigit_val`: the digits of an exact line in the shape of
+  `Turing.CounterProgram.WithCalls.Digits.unitVarBody`. The digits of a product line are those
+  of `Turing.CounterProgram.WithCalls.Digits.scaleBody` by
+  `Turing.CounterProgram.WithCalls.Digits.digits_scale_val`.
 * `termExpr_digits_val`: the digits of a term as the product digits of its coefficient and its
   operand, negated for a negative term.
-* `Desc.contributionDigits_of_ends`, `Desc.contributionDigits_of_not_ends`: the contribution
-  digits are the digits of the term or zero, according to the endpoint test.
 -/
 
 public section
 
 namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
-open Matrix
 
 open Cslib.SignedDigitStream Turing.CounterProgram.WithCalls.Digits
 
@@ -68,47 +66,5 @@ theorem exactBinDigit_val (c k n t : ℕ) :
   · obtain ⟨rfl, rfl⟩ := h₁
     by_cases ht : t = c - 3 <;> simp [exactBinDigit, unitBitDigit, unitVarX, ht, zeroDig, h1]
   · simp [exactBinDigit, unitVarX, h₀, h₁, zeroDig]
-
-/-- **The digits of a product line** are those of `scaleBody` with the shift `c + 1`, the
-constant `P ^ 4 / (2 ^ l * side P l) ^ 4` and the product of the two rows as operand. -/
-theorem productDigits_val (c P l : ℕ) (hmid : P ^ 4 ≤ (2 ^ l * sideData P l) ^ 4)
-    (left right : ℕ → Dig)
-    (he : |streamVal fun j => ((NumExpr.mul (.leaf false) (.leaf true)).digits
-      (fun b => if b then right else left) j).val| ≤ 1) (t : ℕ) :
-    (productDigits c P l left right t).val =
-      diffDigit (shiftClipApprox (c + 1) (diffDigit (pairAvgApprox
-        (diffDigit (mulApprox (ratStream (((P ^ 4 : ℕ) : ℚ) / ((2 ^ l * sideData P l) ^ 4 : ℕ)))
-          fun j => ((NumExpr.mul (.leaf false) (.leaf true)).digits
-            (fun b => if b then right else left) j).val))
-        (ratStream ((0 : ℕ) / (1 : ℕ) : ℚ))))) t :=
-  digits_scale_val _ hmid _ he (c + 1) t
-
-namespace Desc
-
-variable {m : ℕ}
-
-/-- The contribution digits of a descriptor ending at `y` with the signal `ν` are the digits of
-its term. -/
-theorem contributionDigits_of_ends (D : Desc m) (read : DescriptorRead m) (p : EstimatorParams)
-    (τ : RowTaskData m) (rounds N M d P ζBits c margin : ℕ) (σ : EnvData 3) (x y : ℕ)
-    (ν : Fin 2)
-    (h : D.encodedEndpoint read.basePort p τ rounds N M d P σ read.position x = some y ∧
-      ν = D.kind.signal) :
-    D.contributionDigits read p τ rounds N M d P ζBits c margin σ x y ν =
-      (termExpr (D.negativeTerm τ.frame.a d) (D.scaleNum P τ.frame.a d)
-        (D.scaleDen ζBits margin P τ.frame.a p.walk M d)).digits
-        fun _ => D.portDigits read c p τ rounds N M d P σ x :=
-  ite_eq_left h
-
-/-- The contribution digits of a descriptor not ending at `y` with the signal `ν` are zero. -/
-theorem contributionDigits_of_not_ends (D : Desc m) (read : DescriptorRead m)
-    (p : EstimatorParams) (τ : RowTaskData m) (rounds N M d P ζBits c margin : ℕ)
-    (σ : EnvData 3) (x y : ℕ) (ν : Fin 2)
-    (h : ¬(D.encodedEndpoint read.basePort p τ rounds N M d P σ read.position x = some y ∧
-      ν = D.kind.signal)) :
-    D.contributionDigits read p τ rounds N M d P ζBits c margin σ x y ν = fun _ => zeroDig :=
-  ite_eq_right h
-
-end Desc
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

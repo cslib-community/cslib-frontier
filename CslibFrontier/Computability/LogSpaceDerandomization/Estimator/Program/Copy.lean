@@ -36,14 +36,6 @@ open Cslib.SignedDigitStream Turing.CounterProgram Turing.CounterProgram.WithCal
 open Turing.CounterProgram.WithCalls.Digits
 open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
 
-/-- The maximum of the first `n` detectors is normalized if these detectors are. -/
-theorem valid_detectorMaxExpr {a : Option ℕ → ℝ} (n : ℕ) (h : ∀ l < n, |a (some l)| ≤ 1) :
-    (detectorMaxExpr n).Valid a := by
-  induction n with
-  | zero => exact ⟨Nat.zero_le 1, Nat.one_pos⟩
-  | succ n ih =>
-    exact ⟨ih fun l hl => h l (hl.trans (Nat.lt_succ_self n)), h n (Nat.lt_succ_self n)⟩
-
 /-- The copy expression is plain with the value leaf, and the detector leaves below `rounds` for
 a copy other than the primary one. -/
 theorem plain_copyExpr (primary : Bool) (rounds : ℕ) :
@@ -51,7 +43,7 @@ theorem plain_copyExpr (primary : Bool) (rounds : ℕ) :
   cases primary
   · exact ⟨(fun l hl => nomatch hl),
       (plain_exprϕ_exprρ_exprγ_exprκ 0 (plain_detectorMaxExpr rounds)).2.2.2.mono
-        fun o h l hl => ⟨rfl, h l hl⟩⟩
+        fun o ⟨l, hl, ho⟩ l' hl' => ⟨rfl, by rw [ho] at hl'; cases hl'; exact hl⟩⟩
   · exact ⟨(fun l hl => nomatch hl), trivial⟩
 
 /-- The copy expression is normalized if the value is, and the detectors below `rounds` are for
@@ -68,10 +60,9 @@ variable {P : Turing.CounterProgram.WithCalls} {w : List Bool} {W G : ℕ}
 /-- **The compiled copy.** Let the nodes of the copy expression be compiled with the value leaf
 answered by procedure `lv` and the detector leaf `l` by procedure `ld l`. If these answer
 normalized digits of the value and, for a copy other than the primary one, of the detectors below
-`rounds` at the places up to `J`
-within the budget `D * t + b`, then the root answers the copy digits at the places up to `J'`,
-with the room `exprNeed (copyExpr primary rounds)`, within the budget
-`D * t + (b + exprCost D (copyExpr primary rounds))`. -/
+`rounds` at the places up to `J` within the budget `D * t + b`, then the root answers the copy
+digits at the places up to `J'`, with the room `exprNeed (copyExpr primary rounds)`, within the
+budget `D * t + (b + exprCost D (copyExpr primary rounds))`. -/
 theorem copyDigits_digitProc {pl J J' D b B lv : ℕ} {ix : List ℕ → ℕ} {ld : ℕ → ℕ}
     {Ok : List ℕ → Prop} {value : List ℕ → ℕ → Dig} {detector : List ℕ → ℕ → ℕ → Dig}
     (primary : Bool) (rounds : ℕ)
@@ -82,8 +73,7 @@ theorem copyDigits_digitProc {pl J J' D b B lv : ℕ} {ix : List ℕ → ℕ} {l
     (hvn : ∀ g, Ok g → |streamVal fun t => (value g t).val| ≤ 1)
     (hdn : primary = false → ∀ g, Ok g → ∀ l < rounds,
       |streamVal fun t => (detector g l t).val| ≤ 1)
-    (hD : 8 ≤ D) (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
-    (hWB : 16 * (2 * B + 1) ≤ W)
+    (hD : 8 ≤ D) (hWB : 16 * (2 * B + 1) ≤ W)
     (hB : J / 4 + 24 ≤ B) (hJ : J' + exprNeed (copyExpr primary rounds) ≤ J) :
     DigitProc P w W G pl (ix []) Ok
       (fun g t => (copyDigits primary rounds (value g) (detector g) t).val) J' D
@@ -93,7 +83,8 @@ theorem copyDigits_digitProc {pl J J' D b B lv : ℕ} {ix : List ℕ → ℕ} {l
     (fun o ho => match o, ho with
       | none, _ => hvalue
       | some l, ho => hdet (ho l rfl).1 l (ho l rfl).2)
-    hD hG hWB hB _ [] J' (plain_copyExpr primary rounds) hc
+    hD (fun _ hg _ hj => hvalue.width_write_le hg hj) hWB hB _ [] J'
+    (plain_copyExpr primary rounds) hc
     (fun g hg => valid_copyExpr primary (hvn g hg) fun hp => hdn hp g hg) hJ
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment

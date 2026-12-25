@@ -89,12 +89,12 @@ theorem RowTaskData.multiplierCount_ofTask {HP : FourthRootHierarchyParams 16 1 
 
 /-- The multiplier is plain, with the detector leaves below the count. -/
 theorem plain_columnMultiplierExpr (n : Option ℕ) :
-    (columnMultiplierExpr n).Plain fun o => ∀ l, o = some l → ∀ k, n = some k → l < k := by
+    (columnMultiplierExpr n).Plain fun o => ∃ k l, n = some k ∧ l < k ∧ o = some l := by
   cases n with
   | none => trivial
   | some n =>
     exact (plain_exprϕ_exprρ_exprγ_exprκ 0 (plain_detectorMaxExpr n)).2.2.1.mono
-      fun o h l hl k hk => by cases hk; exact h l hl
+      fun o ⟨l, hl, ho⟩ => ⟨n, l, rfl, hl, ho⟩
 
 /-- Read the detector digits at the terminal, or return the stream of one when no detector
 calls are needed. -/
