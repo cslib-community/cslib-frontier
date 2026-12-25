@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.SolidAltBlocksMaximalBinary
 public import CslibFrontier.Computability.Languages.ContextFreeLanguage
-public import CslibFrontier.Computability.Languages.RegularLanguage
+import CslibFrontier.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Languages.Dyck
 import CslibFrontier.Foundations.Computability.ContextFreeGrammar
-import Mathlib.Basic.Finite.Prod
 
 /-!
 # Maximal solid codes in `0⁺1⁺ ∪ 0⁺1⁺0⁺1⁺`: finiteness, regularity, `C = PS`
