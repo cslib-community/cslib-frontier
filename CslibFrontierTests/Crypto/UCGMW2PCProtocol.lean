@@ -7,9 +7,11 @@ Authors: Karn Seth, Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCompleteness
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.MultiOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Completeness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.HComMulSound
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Realize
@@ -17,6 +19,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFro
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.SimOneCorrupt
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
+import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState
 
 /-!
 # UC GMW 2PC, receiver AND, OT-completeness malicious GMW, and helper OT tests
@@ -1535,3 +1538,144 @@ private example :
   simp [SFEState.input, SFEState.partyOutput]
 
 end CslibFrontierTests.Crypto.OTCompletenessConcrete
+
+/-!
+## External `module`-mode tests for `fMulOTWord` and `fHComAndWord` linear certificates
+-/
+namespace CslibFrontierTests.Crypto.HComMulWordOTTests
+
+open Cslib Cslib.Crypto.Protocols.UC Turing.MultiTapeTM
+
+/-- External `module`-mode strict-PPT and linear-certificate instantiation tests for
+`fHComAndWord_exists_linear_cert`, `fHComAndWord_isPPT`, `fMulOTWord_exists_linear_cert`, and
+`fMulOTWord_isPPT`. -/
+private example :
+    (fHComAndWord (fun _ => 0)).IsPPT hcomAndPartyPort hcomAndBackPort ∧
+      (fMulOTWord (fun _ => 0)).IsPPT mulOTPartyPort mulOTBackPort ∧
+      (fMulOTWord mulOTLen).IsPPT mulOTPartyPort mulOTBackPort ∧
+      (∃ cert : PPTCertificate
+          (fun κ C => corruptRouter C ((fHComAndWord (fun κ => κ + 2)).toProtocol κ C))
+          WordInterface.empty
+          (WordInterface.protocol hcomAndPartyPort
+            (WordPort.sum hcomAndPartyPort hcomAndBackPort)),
+        ∀ (p : PPTParam 2) q s y,
+          y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+            (((corruptRouter p.corrupted
+              ((fHComAndWord (fun κ => κ + 2)).toProtocol p.secParam p.corrupted)).handle q).run
+              s)) →
+          ((WordInterface.protocol hcomAndPartyPort
+              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).reply q y.1).length ≤
+            ((cert.codec p.secParam p.corrupted).enc s).length +
+              32 * ((WordInterface.protocol hcomAndPartyPort
+                (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192 ∧
+          ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+            ((cert.codec p.secParam p.corrupted).enc s).length +
+              32 * ((WordInterface.protocol hcomAndPartyPort
+                (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192) ∧
+      (∃ cert : PPTCertificate
+          (fun κ C => corruptRouter C ((fMulOTWord mulOTLen).toProtocol κ C))
+          WordInterface.empty
+          (WordInterface.protocol mulOTPartyPort (WordPort.sum mulOTPartyPort mulOTBackPort)),
+        ∀ (p : PPTParam 2) q s y,
+          y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+            (((corruptRouter p.corrupted
+              ((fMulOTWord mulOTLen).toProtocol p.secParam p.corrupted)).handle q).run s)) →
+          ((WordInterface.protocol mulOTPartyPort
+              (WordPort.sum mulOTPartyPort mulOTBackPort)).reply q y.1).length ≤
+            ((cert.codec p.secParam p.corrupted).enc s).length +
+              16 * ((WordInterface.protocol mulOTPartyPort
+                (WordPort.sum mulOTPartyPort mulOTBackPort)).request q).length + 64 ∧
+          ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+            ((cert.codec p.secParam p.corrupted).enc s).length +
+              16 * ((WordInterface.protocol mulOTPartyPort
+                (WordPort.sum mulOTPartyPort mulOTBackPort)).request q).length + 64) := by
+  have hlin : ComputableInPolyTime (fun κ => κ + 2) encUnary encNat :=
+    ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_add' .id' (.const 2))
+  have hmul : ComputableInPolyTime mulOTLen encUnary encUnary :=
+    (ComputableInPolyTime.unary_mul' (.const 2)
+      (ComputableInPolyTime.unary_add' .id' (.const 1))).unary_add' (.const 1)
+  exact ⟨fHComAndWord_isPPT (.const 0), fMulOTWord_isPPT (.const 0), fMulOTWord_isPPT hmul,
+    fHComAndWord_exists_linear_cert hlin, fMulOTWord_exists_linear_cert hmul⟩
+
+/-- Concrete behavioral external `module`-mode witness for `eval_exec_fMulOTWord_eq`: both
+`(fMulOTWord (fun _ => 2)).toProtocol` and `(fotFixedLen (fun _ => 2)).multiSession MulOTSID`
+deliver `[false, true]` when party `0` sends `([true, false], [false, true])`, party `1` chooses
+`true`, and the backdoor delivers the session. -/
+private example :
+    let sid : MulOTSID := ⟨⟨0, 0, 1, 1⟩, 0, 0⟩
+    let ZOT : Environment 2 (SubSessionInput MulOTSID (OTInput (List Bool))) (OTOutput (List Bool))
+        (RoutedNetQ 2 (SubSessionInput MulOTSID (OTInput (List Bool)))
+          (SubSessionBackdoor MulOTSID OTBackdoor))
+        (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply) := fun _ _ => do
+      let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inl ((0 : Fin 2), ⟨sid, .send ⟨[true, false], [false, true]⟩⟩))
+      let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _)
+        (.inl ((1 : Fin 2), ⟨sid, .choose true⟩))
+      let _ ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _) (.inr (.inr ⟨sid, .deliver⟩))
+      let r ← ProbOracleComp.query (spec := execSpec 2 _ _ _ _) (.inl ((1 : Fin 2), ⟨sid, .query⟩))
+      pure (r == some (.delivered [false, true]))
+    (exec (fMulOTWord (fun _ => 2)).toProtocol (dummyAdversary 2 _ _) ∅ ZOT 0 []).eval =
+        PMF.pure true ∧
+      (exec ((fotFixedLen (fun _ => 2)).multiSession MulOTSID).toProtocol
+        (dummyAdversary 2 _ _) ∅ ZOT 0 []).eval = PMF.pure true := by
+  intro sid ZOT
+  have hs :
+      (exec ((fotFixedLen (fun _ => 2)).multiSession MulOTSID).toProtocol
+          (dummyAdversary 2 _ _) ∅ ZOT 0 []).eval = PMF.pure true := by
+    rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+    let M := corruptRouter ∅ (((fotFixedLen (fun _ => 2)).multiSession MulOTSID).toProtocol 0 ∅)
+    let ot1 : FixedLenOTState :=
+      { msgLen := 2, ot := { senderMsgs := some { m₀ := [true, false], m₁ := [false, true] } } }
+    let ot2 : FixedLenOTState := { ot1 with ot := { ot1.ot with receiverChoice := some true } }
+    let ot3 : FixedLenOTState := { ot2 with ot := { ot2.ot with delivered := true } }
+    let sess0 : MulOTSID → Option FixedLenOTState := fun _ => none
+    let sess1 := Function.update sess0 sid (some ot1)
+    let sess2 := Function.update sess1 sid (some ot2)
+    let sess3 := Function.update sess2 sid (some ot3)
+    let mkOT : (MulOTSID → Option FixedLenOTState) → M.State := fun sess =>
+      show MultiSessionState 2 MulOTSID FixedLenOTState from
+        { secParam := 0, corrupted := ∅, sessions := sess }
+    change (M.init.eval.bind fun s => (Machine.closeEval (M.runFrom (ZOT 0 []) s)).map
+      Prod.fst) = PMF.pure true
+    have hinit : M.init.eval = PMF.pure (mkOT sess0) := by
+      simp only [M, mkOT, sess0, corruptRouter, IdealFunctionality.toProtocol,
+        IdealFunctionality.multiSession, fotFixedLen, ProbComp.eval_pure]
+    have hq0 : Machine.closeEval ((M.handle (.inl ((0 : Fin 2),
+        ⟨sid, .send ⟨[true, false], [false, true]⟩⟩))).run (mkOT sess0)) =
+          PMF.pure (none, mkOT sess1) := by
+      simp only [M, mkOT, sess0, sess1, corruptRouter, Finset.notMem_empty, ↓reduceIte,
+        IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fotFixedLen,
+        fotFixedLenInput, lazySessionStep, StateT.run, pure_bind, ProbOracleComp.sample_pure,
+        Machine.closeEval_pure, Option.isNone_none]
+      rfl
+    have hq1 : Machine.closeEval ((M.handle (.inl ((1 : Fin 2), ⟨sid, .choose true⟩))).run
+        (mkOT sess1)) = PMF.pure (none, mkOT sess2) := by
+      simp only [M, mkOT, sess1, sess2, corruptRouter, Finset.notMem_empty, ↓reduceIte,
+        IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fotFixedLen,
+        fotFixedLenInput, lazySessionStep, StateT.run, pure_bind, ProbOracleComp.sample_pure,
+        Machine.closeEval_pure, Function.update_self, one_ne_zero]
+      rfl
+    have hq2 : Machine.closeEval ((M.handle (.inr (.inr ⟨sid, .deliver⟩))).run (mkOT sess2)) =
+        PMF.pure (.inr .ack, mkOT sess3) := by
+      simp only [M, mkOT, sess2, sess3, corruptRouter, routeNet_inr, IdealFunctionality.toProtocol,
+        IdealFunctionality.multiSession, fotFixedLen, fotFixedLenBackdoor, lazySessionStep,
+        StateT.run, pure_bind]
+      rfl
+    have hq3 : Machine.closeEval ((M.handle (.inl ((1 : Fin 2), ⟨sid, .query⟩))).run
+        (mkOT sess3)) = PMF.pure (some (.delivered [false, true]), mkOT sess3) := by
+      simp only [M, mkOT, sess3, ot3, ot2, ot1, corruptRouter, Finset.notMem_empty, ↓reduceIte,
+        IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fotFixedLen,
+        fotFixedLenInput, lazySessionStep, StateT.run, pure_bind, ProbOracleComp.sample_pure,
+        Machine.closeEval_pure, Function.update_self, Function.update_idem, one_ne_zero,
+        OTState.receiverOutput, OTMessages.select, Bool.false_eq_true]
+    rw [hinit, PMF.pure_bind, Machine.closeEval_runFrom]
+    dsimp only [ZOT]
+    rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hq0, PMF.pure_bind,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hq1, PMF.pure_bind,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hq2, PMF.pure_bind,
+      ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, hq3, PMF.pure_bind,
+      ProbOracleComp.runWith_pure, PMF.pure_map]
+    simp only [beq_self_eq_true]
+  exact ⟨(eval_exec_fMulOTWord_eq (fun _ => 2) (dummyAdversary 2 _ _) ∅ ZOT 0 []).trans hs, hs⟩
+
+end CslibFrontierTests.Crypto.HComMulWordOTTests
