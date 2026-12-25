@@ -451,18 +451,12 @@ private theorem multiSig_preserve_onBackdoor (m : ℕ) [NeZero m] (req : List Bo
       (24 * (((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode req)).length +
         ((jucBackPort m).query ((jucBackPort m).queryDecoder.decode req)).length) + 64) := by
   let q := (jucBackPort m).queryDecoder.decode req
-  let r := fsigOnBackdoor q.query (jucCopy s q.ssid)
-  let s' : MultiSessionState 2 (Fin m) SigState :=
-    { s with sessions := Function.update s.sessions q.ssid (some r.2) }
-  have hrun : ((fsig.multiSession (Fin m)).onBackdoor q).run s = pure (r.1, s') := by
-    simp only [IdealFunctionality.multiSession, lazySessionStep, fsig, StateT.run, jucCopy, r, s']
-    cases s.sessions q.ssid <;> rfl
   obtain rfl := (PMF.mem_support_pure_iff _ _).mp
-    (ProbComp.eval_pure _ ▸ congrArg ProbComp.eval hrun ▸ hres)
+    (ProbComp.eval_pure _ ▸ congrArg ProbComp.eval (multi_onBackdoor_run m q s) ▸ hres)
   have h2 := length_sigBack_le_jucBack m q
-  have h3 := length_encMultiSigState_update_le s q.ssid r.2
+  have h3 := length_encMultiSigState_update_le s q.ssid _
     (Nat.add_assoc _ _ _ ▸ length_encSigState_fsigOnBackdoor_le q.query (jucCopy s q.ssid))
-  dsimp only [q, r, s'] at h2 h3 ⊢
+  dsimp only [q] at h2 h3 ⊢
   omega
 
 /-- Library infrastructure (no cited result): for every fixed `m ≥ 1`, the multi-session signature
@@ -492,12 +486,9 @@ theorem fsig_multiSession_isPPT (m : ℕ) [NeZero m] :
       simp only [IdealFunctionality.wordStep, multiSigCodec, multi_onInput_run, ProbComp.eval_pure]
       rfl
     onBackdoor := (computable_jucMultiOnBackdoor m).isPPTOn.congr fun p => by
-      simp only [IdealFunctionality.wordStep, multiSigCodec, IdealFunctionality.multiSession,
-        lazySessionStep, fsig, StateT.run, ProbComp.eval_map, jucCopy]
-      cases ((multiSigDecoder m).decode p.2).sessions
-        ((jucBackPort m).queryDecoder.decode p.1).ssid <;>
-        simp only [Option.getD_none, Option.getD_some, pure_bind, ProbComp.eval_pure, PMF.pure_map]
-      all_goals rfl
+      simp only [IdealFunctionality.wordStep, multiSigCodec, multi_onBackdoor_run,
+        ProbComp.eval_pure]
+      rfl
     normalize := (multiSigDecoder m).computableInPolyTime.encoding_comp
     growth := fun w =>
       24 * (((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode w)).length +

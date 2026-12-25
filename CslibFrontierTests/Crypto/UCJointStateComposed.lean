@@ -1010,40 +1010,31 @@ private theorem fsigMultiKeyIsoEnv_replyCap :
   let iE := WordInterface.exec (jucPartyPort 2) (jucIdealNetPort 2)
   let L := e.aux.length + e.secParam + 16
   let key := e.aux ++ List.replicate e.secParam true
-  have step : ∀ {q} {cont : _ → ProbOracleComp _ Bool} {s : M.State} {p : _ × M.State},
-      (M.handle q).run s = pure p → (iE.reply q p.1).length ≤ L →
-      RepliesFitOn M WordInterface.empty iE e.replyBound L oracle (cont p.1) p.2 sO →
-      RepliesFitOn M WordInterface.empty iE e.replyBound L oracle
-        (ProbOracleComp.query q >>= cont) s sO := fun hrun hlen hnext => by
-    have hsupp : ∀ x ∈ (ProbOracleComp.runWith oracle
-        (ProbOracleComp.lowerWith WordInterface.empty e.replyBound ((M.handle _).run _))
-        sO).support, x = (_, sO) := fun x hx => by
-      rw [runWith_lowerWith_empty, hrun] at hx
-      obtain ⟨y, hy, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hx
-      obtain rfl := Machine.mem_support_closeEval_pure.mp hy
-      rfl
-    exact .query (fun x hx => hsupp x hx ▸ hlen) (fun x hx => by
-      rw [hsupp x hx]
-      exact hnext)
   have hIn (x : SubSessionInput (Fin 2) SigInput) (s : M.State) :
-      (M.handle (.inl (0, x))).run s = pure (jucMultiInput 0 x s) := by
+      (M.handle (.inl (0, x))).run s =
+        pure ((jucMultiInput 0 x s).1, (jucMultiInput 0 x s).2) := by
     rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty (0 : Fin 2))]
     change ProbOracleComp.sample (((fsig.multiSession (Fin 2)).onInput 0 x).run s) = _
     rw [multi_onInput_run 2 0 x s]
     rfl
-  let s1 := (jucMultiInput 0 ⟨0, .keyGen⟩ s0).2
-  let s2 := (jucMultiNet ∅ (.inr ⟨0, .deliverKeyGen key⟩) s1).2
-  let s3 := (jucMultiInput 0 ⟨0, .pollKey⟩ s2).2
+  let s1 : M.State := (jucMultiInput 0 ⟨0, .keyGen⟩ s0).2
+  let s2 : M.State := (jucMultiNet ∅ (.inr ⟨0, .deliverKeyGen key⟩) s1).2
+  let s3 : M.State := (jucMultiInput 0 ⟨0, .pollKey⟩ s2).2
+  have hNet : (M.handle (.inr (.inr ⟨0, .deliverKeyGen key⟩))).run s1 =
+      pure (.inr .ack, s2) :=
+    multi_router_net 2 e.secParam ∅ (.inr ⟨0, .deliverKeyGen key⟩) s1
   have hl3 : (iE.reply (.inl ((0 : Fin 2), ⟨(0 : Fin 2), .pollKey⟩))
       (jucMultiInput 0 ⟨0, .pollKey⟩ s2).1).length = e.aux.length + e.secParam + 2 := by
     change (e.aux ++ List.replicate e.secParam true).length + 2 = _
     simp only [List.length_append, List.length_replicate]
-  exact step (hIn ⟨0, .keyGen⟩ s0) (Nat.zero_le L)
-    (step (multi_router_net 2 e.secParam ∅ (.inr ⟨0, .deliverKeyGen key⟩) s1)
-      ((by decide : ((jucIdealNetPort 2).reply (.inr .ack)).length ≤ 16).trans
-        (Nat.le_add_left 16 _))
-      (step (hIn ⟨0, .pollKey⟩ s2) (by omega)
-        (step (hIn ⟨1, .pollKey⟩ s3) (Nat.zero_le L) (.pure _ _ _))))
+  change RepliesFitOn M WordInterface.empty iE e.replyBound L oracle _ s0 sO
+  refine RepliesFitOn.query_of_run_eq_pure _ s0 s1 (hIn ⟨0, .keyGen⟩ s0) (Nat.zero_le L) ?_
+  refine RepliesFitOn.query_of_run_eq_pure _ s1 s2 hNet ?_ ?_
+  · exact (by decide : ((jucIdealNetPort 2).reply (.inr .ack)).length ≤ 16).trans
+      (Nat.le_add_left 16 _)
+  refine RepliesFitOn.query_of_run_eq_pure _ s2 s3 (hIn ⟨0, .pollKey⟩ s2) (by omega) ?_
+  exact RepliesFitOn.query_of_run_eq_pure _ s3 _ (hIn ⟨1, .pollKey⟩ s3) (Nat.zero_le L)
+    (.pure _ _ _)
 
 -- Closed check exercising `fsig_multiSession_isPPT 2` directly on `fsig.multiSession (Fin 2)`:
 -- verifies uniform strict-PPT closed execution with `dummyAdversary`, session isolation between
