@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.CliquePacking
 import CslibFrontier.Computability.Circuit.Boolean.PackedSize
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Choose.Lower
-import CslibFrontier.Foundations.Data.Nat.Choose.Two
+import Mathlib.Data.Nat.Choose.Bounds
 
 /-!
 # Conditional CLIQUE negation transfer from a local-certificate seed
@@ -52,8 +52,8 @@ holds the parts. `halfClique_of_seed` is the case `k m = m / 2` with `e = 3`.
 Both seed hypotheses are nontrivial together only for `c ≥ 2` and `C ≥ 2` (under universal
 quantification over `c > 0` and `C`, the `c = 1` and `C ≤ 1` slices hold vacuously).
 `Cslib.Circuits.Boolean.Signed.clique_negations` supplies a seed, perfect matching on hosts of
-degree at most three, with `e = 1`, and proves the bound unconditionally for every clique size
-`k m` with `k m / log m → ∞` (an external Walsh-span instantiation of `halfClique_of_seed` is
+degree at most three, with `e = 1`, and proves the bound unconditionally when `k m / log₂ m → ∞`
+and `k m ≤ ⌈m / 2⌉` eventually (an external Walsh-span instantiation of `halfClique_of_seed` is
 checked separately in `comparisons/HalfClique`).
 
 ## Main definitions
@@ -254,14 +254,12 @@ public theorem clique_of_seed (k : ℕ → ℕ) {e : ℕ} (he : e ≠ 0)
   have parts := certL.card_part_le
   have alphabet := certL.card_alphabet_le
   refine ⟨_, count, packs_clique (Nat.zero_lt_of_lt hl) left right edge_injective crossed
-    Prod.snd left_colors right_colors certL.pair certL.need certL.accepts_iff ?_ ?_⟩
+    Position.color left_colors right_colors certL.pair certL.need certL.accepts_iff ?_ ?_⟩
   · -- The target clique has size `O((l + 1) ^ e)`, and `l = O(log m)`.
     have edges : edgeCount m < 2 ^ (2 * (Nat.log 2 m + 1)) := by
       rw [edgeCount_eq_choose, pow_mul']
       calc
-        m.choose 2 ≤ m ^ 2 := by
-          have := ForMathlib.Nat.two_mul_choose_two_le m
-          omega
+        m.choose 2 ≤ m ^ 2 := Nat.choose_le_pow m 2
         _ < (2 ^ (Nat.log 2 m + 1)) ^ 2 :=
           Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two m) two_ne_zero
     have nonzero : edgeCount m ≠ 0 := by

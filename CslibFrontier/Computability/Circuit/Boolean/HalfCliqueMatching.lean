@@ -26,9 +26,9 @@ import CslibFrontier.Foundations.Analysis.Asymptotics.Exponential
 
 `Cslib.Circuits.Boolean.Signed.clique_of_seed` turns a seed family with a linear-exponent
 zero-NOT lower bound and local monotone certificates into a negation lower bound for randomized
-CLIQUE circuits, at every clique size from `ω(log m)` up to `(m + 1) / 2` when the certificates
-have linearly many parts. This module supplies the seed: perfect matching on the subgraphs of the
-bipartite hosts of degree at most three from
+CLIQUE circuits. When the certificates have linearly many parts, it covers every clique size `k m`
+with `k m / log₂ m → ∞` and `k m ≤ ⌈m / 2⌉` eventually. This module supplies the seed: perfect
+matching on the subgraphs of the bipartite hosts of degree at most three from
 `Cslib.CryptoNotes.MonotoneMatching.degreeThree_lower_bound`
 [AnthropicCryptoNotes2026MonotoneMatching].
 
@@ -49,9 +49,11 @@ The hosts are chosen, not constructed; `clique_of_seed` asks nothing about unifo
 ## Main results
 
 * `Cslib.Circuits.Boolean.Signed.clique_negations`: randomized circuits of polynomial size for
-  CLIQUE, at every clique size `k m` with `k m / log m → ∞` and `2 * k m ≤ m + 1`, need
-  `log₂ N - log₂ log₂ N - O(1)` NOT gates. [Nunley, Theorem 4][Nunley2026] has
-  `log N - 2 log log N - O(1)` in this range.
+  CLIQUE need `log₂ N - log₂ log₂ N - O(1)` NOT gates when `k m / log₂ m → ∞` and
+  `k m ≤ ⌈m / 2⌉` eventually. For binary AND and OR gates with NOT gates and `k m ≤ ⌊m / 2⌋`,
+  this improves the coefficient of `log log N` from two to one: [Nunley, Theorem 4][Nunley2026]
+  proves `log N - 2 log log N - O(1)` in a richer model, with monotone real gates of fan-in up to
+  `C log m`, adaptive threshold branches and no special wires.
 * `Cslib.Circuits.Boolean.Signed.halfClique_negations`: the HALF-CLIQUE case, with either rounding
   of `m / 2`.
 
@@ -180,15 +182,22 @@ private noncomputable def certificate (l e : ℕ) (he : e ≠ 0) :
       exact ⟨Equiv.ofBijective τ (Finite.injective_iff_bijective.1 injective),
         fun u => ⟨a u, hτ u, needed u _ rfl⟩⟩
 
-/-- **Polynomial-size CLIQUE circuits need almost `log₂ N` negations at every clique size above
-`log m`.** Let the clique size `k m` grow faster than every multiple of `log₂ m` and stay at most
-`(m + 1) / 2`. On graphs with `m` vertices and `N` unordered edge bits, for every polynomial size
-budget `N ^ A` and all large `m`, a randomized circuit for `clique m (k m)` with pointwise success
-at least two thirds has at least `⌊log₂ N⌋ - ⌊log₂ ⌊log₂ N⌋⌋ - D` NOT gates in its worst coin
-outcome. Size counts constant gates. Both budgets apply to every coin outcome, including outcomes
-of probability zero.
+/-- **Polynomial-size CLIQUE circuits need almost `log₂ N` negations when `k m / log₂ m → ∞` and
+`k m ≤ ⌈m / 2⌉` eventually.** Here `large` says that `k m` eventually exceeds every multiple of
+`log₂ m`, and `small` says that eventually `2 * k m ≤ m + 1`. On graphs with `m` vertices and `N`
+unordered edge bits, for every polynomial size budget `N ^ A` and all large `m`, a randomized
+circuit for `clique m (k m)` with pointwise success at least two thirds has at least
+`⌊log₂ N⌋ - ⌊log₂ ⌊log₂ N⌋⌋ - D` NOT gates in its worst coin outcome. Size counts constant gates.
+Both budgets apply to every coin outcome, including outcomes of probability zero.
 
-[Nunley, Theorem 4][Nunley2026] proves `log N - 2 log log N - O(1)` in this range. -/
+Some upper limit on `k m` is needed: at `k m = m`, an AND of the edge bits decides the clique with
+no NOT gates.
+
+For binary AND and OR gates with NOT gates and `k m ≤ ⌊m / 2⌋`, this improves the coefficient of
+`log log N` from two to one: [Nunley, Theorem 4][Nunley2026] proves `log N - 2 log log N - O(1)`
+there, in a richer model with monotone real gates of fan-in up to `C log m`, adaptive threshold
+branches and no special wires. The proof here is independent of that theorem; the colouring and
+the control panels follow [Nunley, §13][Nunley2026]. -/
 public theorem clique_negations (k : ℕ → ℕ)
     (large : ∀ c : ℕ, ∀ᶠ m in atTop, c * Nat.log 2 m ≤ k m)
     (small : ∀ᶠ m in atTop, 2 * k m ≤ m + 1) (A : ℕ) :
