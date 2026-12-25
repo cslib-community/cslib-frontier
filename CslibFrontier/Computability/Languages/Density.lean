@@ -29,10 +29,10 @@ with `2 ^ m ≤ ρ_L(d + p * m)` for all `m`. The exponential lower bound holds 
 arithmetic progression of lengths but not at every large length: the even-length binary words
 form a regular language whose density is not polynomially bounded and vanishes at every odd
 length. If the density of the language of a DFA is polynomially bounded, then it is
-`O(n ^ (k - 1))`, where `k` is the number of states from which an accepting state can be reached
-[Yu1997, Theorem 3.7, p. 81]. The chapter allows partial DFAs, whose missing transitions lead to a
-rejecting sink when completed; the sink is not counted in `k`, so a `k`-state partial DFA gives the
-chapter's bound.
+`O(n ^ (k - 1))`, where `k` is the number of states that are reachable from the start state
+and from which an accepting state can be reached [Yu1997, Theorem 3.7, p. 81]. The chapter
+allows partial DFAs, whose missing transitions lead to a rejecting sink when completed; the sink
+is not counted in `k`, so a `k`-state partial DFA gives the chapter's bound.
 
 The chapter cites [120] for both theorems and gives no proof; the proofs here are original. A
 reachable state with an accepting continuation and two loops that start with different letters
@@ -299,18 +299,18 @@ private theorem not_exists_loops_of_polynomiallyBounded [Finite α]
   exact (hdp m).not_gt hm
 
 /-- **Theorem 3.7** [Yu1997, §3.5, p. 81]: if the density of the language of a DFA is
-polynomially bounded, then it is `O(n ^ (k - 1))`, where `k` is the number of states from which an
-accepting state can be reached. For a partial DFA with `k` states, completed by a rejecting sink,
-this is the chapter's bound for a `k`-state DFA. -/
+polynomially bounded, then it is `O(n ^ (k - 1))`, where `k` is the number of states that are
+reachable from the start state and from which an accepting state can be reached. For a partial
+DFA with `k` states, completed by a rejecting sink, this is the chapter's bound for a `k`-state
+DFA. -/
 theorem exists_density_accepts_le_of_polynomiallyBounded [Finite α] [Finite σ]
     (h : PolynomiallyBounded (density M.accepts)) :
     ∃ C, ∀ n, density M.accepts n ≤
-      C * (n + 1) ^ ({q | ∃ z, M.evalFrom q z ∈ M.accept}.ncard - 1) := by
+      C * (n + 1) ^ ({q | (∃ x, M.eval x = q) ∧ ∃ z, M.evalFrom q z ∈ M.accept}.ncard - 1) := by
   have := Fintype.ofFinite α
-  set k := {q | ∃ z, M.evalFrom q z ∈ M.accept}.ncard
-  refine ⟨k * (Fintype.card α + 1) ^ k, fun n => ?_⟩
-  refine density_acceptsFrom_le M (not_exists_loops_of_polynomiallyBounded M h) k [] ?_ n
-  exact Set.ncard_le_ncard (fun r hr => hr.2) (Set.toFinite _)
+  set k := {q | (∃ x, M.eval x = q) ∧ ∃ z, M.evalFrom q z ∈ M.accept}.ncard
+  exact ⟨k * (Fintype.card α + 1) ^ k, fun n =>
+    density_acceptsFrom_le M (not_exists_loops_of_polynomiallyBounded M h) k [] le_rfl n⟩
 
 /-- **Theorem 3.7** [Yu1997, §3.5, p. 81] for a complete DFA with `k` states: a polynomially
 bounded density is `O(n ^ (k - 1))`. -/
@@ -319,7 +319,8 @@ theorem exists_density_accepts_le_card_of_polynomiallyBounded [Finite α] [Finit
     ∃ C, ∀ n, density M.accepts n ≤ C * (n + 1) ^ (Nat.card σ - 1) := by
   obtain ⟨C, hC⟩ := exists_density_accepts_le_of_polynomiallyBounded M h
   refine ⟨C, fun n => (hC n).trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) ?_))⟩
-  have := Set.ncard_le_ncard (Set.subset_univ {q | ∃ z, M.evalFrom q z ∈ M.accept})
+  have := Set.ncard_le_ncard
+    (Set.subset_univ {q | (∃ x, M.eval x = q) ∧ ∃ z, M.evalFrom q z ∈ M.accept})
   rw [Set.ncard_univ] at this
   omega
 
