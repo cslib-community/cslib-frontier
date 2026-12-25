@@ -63,9 +63,10 @@ keeping `toHybridState c` an unconditional simulation map.
 All definitions and equivalences hold in this library's fixed-`n`, static-corruption, pull-based UC
 model (`Execution.lean`, `HetMultiSession.lean`). `authGMWHybridWord` and `authGMWWordProtocol`
 preserve the exact intermediate idealizations documented in `AuthGMWProtocol.lean` (monolithic
-synchronous barriers `finalizeWire`/`sendOpen`/`abort`, direct `C`-branching, implicit relay of
-`owner`'s `mpGMWPairLinIn` check, and shared `pub` sync transcript); no UC realization of
-`fAuthGMW n cap` and no equivalence with interactive Turing machine UC [Canetti2020] is claimed.
+synchronous `finalizeWire`, `C.Nonempty`-gated `abort`, direct `C`-branching, implicit relay of
+`owner`'s `mpGMWPairLinIn` check, and shared `pub` sync and `openReady` transcript); no UC
+realization of `fAuthGMW n cap` and no equivalence with interactive Turing machine UC
+[Canetti2020] is claimed.
 
 ## References
 
@@ -163,19 +164,21 @@ structure PartyState (n : ℕ) : Type where
   openSt : OpenState n := {}
   deriving DecidableEq
 
-/-- Association-list public sync transcript mirroring `AuthGMWPubState n`. -/
+/-- Association-list public sync and opening-readiness transcript mirroring `AuthGMWPubState n`. -/
 structure PubState (n : ℕ) : Type where
   /-- Recorded sync challenge bits `(sk, ch)` (head wins). -/
   syncChallenge : List (AuthGMWSyncKey n × Bool) := []
   /-- Recorded sync response bits `(sk, z)` (head wins). -/
   syncResponse : List (AuthGMWSyncKey n × Bool) := []
+  /-- Recorded public opening-readiness announcements `(party, wire, recipient)`. -/
+  openReady : List (Fin n × ℕ × Fin n) := []
   deriving DecidableEq, Repr
 
 /-- Combined outer association-list word state mirroring `AuthGMWHybridState n`. -/
 structure HybridState (n : ℕ) : Type where
   /-- Per-party local word states. -/
   party : Fin n → PartyState n := fun _ => {}
-  /-- Public sync challenge/response transcript. -/
+  /-- Public sync challenge/response and `openReady` transcript. -/
   pub : PubState n := {}
 
 /-- Look up party `p`'s wire command at `w`, ignoring entries violating `AuthGMWWireOp.inBounds c`
@@ -233,6 +236,7 @@ theorem PartyState.wireCmdAt_inBounds {n c w : ℕ} {p : PartyState n} {op : Aut
 @[expose] def PubState.toPubState {n : ℕ} (pub : PubState n) : AuthGMWPubState n where
   syncChallenge sk := pub.syncChallenge.lookup sk
   syncResponse sk := pub.syncResponse.lookup sk
+  openReady k := pub.openReady.contains k
 
 /-- Interpret `HybridState n` as `AuthGMWHybridState n` at wire capacity `c`. -/
 @[expose] def HybridState.toHybridState {n : ℕ} (c : ℕ) (st : HybridState n) :
@@ -263,12 +267,6 @@ theorem wireOpAsAnd_wireCmdAt_lt {n c w w₁ w₂ : ℕ} {p : PartyState n}
       simp only [hcmd, wireOpAsAnd, reduceCtorEq, Option.some.injEq, Prod.mk.injEq] at h
     rcases h with ⟨rfl, rfl⟩
     simpa [AuthGMWWireOp.inBounds, AuthGMWGateOp.inBounds] using hb
-
-/-- Check whether every dependency wire of `op` is present in `ready`. -/
-@[expose] def depsReady {n : ℕ} (ready : List ℕ) : AuthGMWWireOp n → Bool
-  | .input _ | .gate (.const _) => true
-  | .gate (.not w₁) => ready.contains w₁
-  | .gate (.xor w₁ w₂) | .gate (.and w₁ w₂) => ready.contains w₁ && ready.contains w₂
 
 /-- Local additive share for a linear gate (returns `false` on `.input` and `.and`). -/
 @[expose] def localShareWord {n : ℕ} (i : Fin n) (sh : List (ℕ × Bool)) :
@@ -305,9 +303,8 @@ theorem wireOpAsAnd_wireCmdAt_lt {n c w w₁ w₂ : ℕ} {p : PartyState n}
   (List.range (κ + 1)).all fun t => p.sac.verified.contains (w, t)
 
 /-- Word-state counterpart of `authGMWAllOpenStarted`. -/
-@[expose] def allOpenStarted {n : ℕ} (C : Finset (Fin n)) (st : HybridState n)
-    (w : ℕ) (r : Fin n) : Bool :=
-  (List.finRange n).all fun k => decide (k ∈ C) || (st.party k).openSt.openStarted.contains (w, r)
+@[expose] def allOpenStarted {n : ℕ} (pub : PubState n) (w : ℕ) (r : Fin n) : Bool :=
+  (List.finRange n).all fun k => pub.openReady.contains (k, w, r)
 
 /-- Update party `i`'s local state in `HybridState n`. -/
 @[expose] def HybridState.updParty {n : ℕ} (st : HybridState n) (i : Fin n) (p : PartyState n) :
@@ -345,6 +342,11 @@ theorem wireOpAsAnd_wireCmdAt_lt {n c w w₁ w₂ : ℕ} {p : PartyState n}
     (b : Bool) : HybridState n :=
   { st with pub := { st.pub with syncResponse := (sk, b) :: st.pub.syncResponse } }
 
+/-- Record a public opening-readiness announcement `(i, w, r)`. -/
+@[expose] def HybridState.updOpenReady {n : ℕ} (st : HybridState n) (i : Fin n) (w : ℕ)
+    (r : Fin n) : HybridState n :=
+  { st with pub := { st.pub with openReady := (i, w, r) :: st.pub.openReady } }
+
 /-- Mark wire `w` ready for every honest party `i ∉ C`. -/
 @[expose] def HybridState.setReadyAll {n : ℕ} (C : Finset (Fin n)) (w : ℕ) (st : HybridState n) :
     HybridState n :=
@@ -354,12 +356,15 @@ theorem wireOpAsAnd_wireCmdAt_lt {n c w w₁ w₂ : ℕ} {p : PartyState n}
         let p := st.party i
         { p with wire := { p.wire with ready := w :: p.wire.ready } } }
 
-/-- Set the sticky abort flag for every honest party `i ∉ C`. -/
+/-- Set the sticky abort flag for every honest party `i ∉ C` when `C.Nonempty`; no-op when
+`C = ∅`. -/
 @[expose] def HybridState.setAbortAll {n : ℕ} (C : Finset (Fin n)) (st : HybridState n) :
     HybridState n :=
-  { st with party := fun i =>
-      if i ∈ C then st.party i
-      else { st.party i with openSt := { (st.party i).openSt with aborted := true } } }
+  if C.Nonempty then
+    { st with party := fun i =>
+        if i ∈ C then st.party i
+        else { st.party i with openSt := { (st.party i).openSt with aborted := true } } }
+  else st
 
 /-! ### Party-port and outer-network word-state transitions -/
 
@@ -410,7 +415,7 @@ theorem wireOpAsAnd_wireCmdAt_lt {n c w w₁ w₂ : ℕ} {p : PartyState n}
   else
     let p := st.party i
     if decide (w < c) && !p.openSt.aborted && !p.wire.started.contains w &&
-        depsReady p.wire.ready op && decide (p.wireCmdAt c w = some op) then
+        op.depsReady p.wire.ready && decide (p.wireCmdAt c w = some op) then
       match wireOpAsInput (some op) with
       | some owner =>
         if p.wire.zeroCommitted then
@@ -839,10 +844,14 @@ theorem wireOpAsAnd_wireCmdAt_lt {n c w w₁ w₂ : ℕ} {p : PartyState n}
 @[expose] def netStartOpen {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w : ℕ)
     (r : Fin n) (st : HybridState n) :
     ProbOracleComp (AuthGMWSubSpec n) (AuthGMWNetR × HybridState n) :=
-  if i ∈ C then pure (.ack, st)
+  if i ∈ C then
+    if decide (w < c) && !st.pub.openReady.contains (i, w, r) then
+      pure (.ack, st.updOpenReady i w r)
+    else pure (.ack, st)
   else
     let p := st.party i
-    let st' := st.updOpen i { p.openSt with openStarted := (w, r) :: p.openSt.openStarted }
+    let st' := (st.updOpen i { p.openSt with openStarted := (w, r) :: p.openSt.openStarted })
+      |>.updOpenReady i w r
     if decide (w < c) && !p.openSt.aborted && p.wire.ready.contains w && p.wire.zeroCommitted &&
         p.openSt.openVote.contains (w, r) && !p.openSt.openStarted.contains (w, r) then
       if hir : i = r then do
@@ -868,7 +877,7 @@ theorem wireOpAsAnd_wireCmdAt_lt {n c w w₁ w₂ : ℕ} {p : PartyState n}
     else
       let p := st.party sender
       if decide (w < c) && !p.openSt.aborted && p.openSt.openStarted.contains (w, r) &&
-          !p.openSt.openSent.contains (w, r) && allOpenStarted C st w r then do
+          !p.openSt.openSent.contains (w, r) && allOpenStarted st.pub w r then do
         let rRole := pairRoleOf r sender
         let rm ← authGMWQueryPair sender r hne (.queryMul (mpGMWMulId κ w (.pad rRole)))
         match authGMWExtractMulShare rm with

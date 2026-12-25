@@ -67,8 +67,6 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.encAuthGMWNetQ_apply`: payload-encoding unfolding for
-  `encAuthGMWNetQ n`.
 * `Cslib.Crypto.Protocols.UC.length_authGMWNetPort_reply_le`: every `AuthGMWNetR` reply encodes in
   at most `3` bits.
 
@@ -193,7 +191,9 @@ abbrev AuthGMWNetQPayload (n : ℕ) : Type :=
         (⟨w, op⟩ | ⟨i, w, r⟩ | ⟨s, w, r⟩ | ⟨w, r⟩ | ⟨⟩)
     all_goals first | rfl | (fin_cases tag <;> rfl)
 
-/-- Binary encoding of `AuthGMWNetQWirePayload n`. -/
+/-- Binary encoding of `AuthGMWNetQWirePayload n`: nested `encSum` over `.initZero` (`Fin n`),
+`.startWire` (`Fin n × ℕ × AuthGMWWireOp n`), `.finishInputShare` (`Fin n × ℕ`), and
+`.finishAndShare` (`Fin n × ℕ`). -/
 abbrev encAuthGMWNetQWirePayload (n : ℕ) : AuthGMWNetQWirePayload n ↪ List Bool :=
   encSum (encFinEnum (Fin n))
     (encSum (encProd (encFinEnum (Fin n)) (encProd encNat (encAuthGMWWireOp n)))
@@ -204,32 +204,31 @@ abbrev encAuthGMWNetQWirePayload (n : ℕ) : AuthGMWNetQWirePayload n ↪ List B
 abbrev encAuthGMWNetQSacPayload (n : ℕ) : AuthGMWNetQSacPayload n ↪ List Bool :=
   encProd (encFinEnum (Fin 7)) (encProd (encFinEnum (Fin n)) (encProd encNat encNat))
 
-/-- Binary encoding of `AuthGMWNetQSyncPayload n`. -/
+/-- Binary encoding of `AuthGMWNetQSyncPayload n`: nested `encSum` over `.syncCommitMask`,
+`.syncChallenge`, `.syncRespond`, and `.syncVerify`, keyed by `encAuthGMWSyncKey n`. -/
 abbrev encAuthGMWNetQSyncPayload (n : ℕ) : AuthGMWNetQSyncPayload n ↪ List Bool :=
   encSum (encAuthGMWSyncKey n)
     (encSum (encProd (encAuthGMWSyncKey n) encBool)
       (encSum (encProd (encAuthGMWSyncKey n) encBool) (encAuthGMWSyncKey n)))
 
-/-- Binary encoding of `AuthGMWNetQTailPayload n`. -/
+/-- Binary encoding of `AuthGMWNetQTailPayload n`: nested `encSum` over `.finalizeWire`,
+`.startOpen`, `.sendOpen`, `.finalizeOpen`, and `.abort`. -/
 abbrev encAuthGMWNetQTailPayload (n : ℕ) : AuthGMWNetQTailPayload n ↪ List Bool :=
   encSum (encProd encNat (encAuthGMWWireOp n))
     (encSum (encProd (encFinEnum (Fin n)) (encProd encNat (encFinEnum (Fin n))))
       (encSum (encProd (encFinEnum (Fin n)) (encProd encNat (encFinEnum (Fin n))))
         (encSum (encProd encNat (encFinEnum (Fin n))) encUnit)))
 
-/-- Binary encoding of `AuthGMWNetQPayload n`. -/
+/-- Binary encoding of `AuthGMWNetQPayload n`: 4-way `encSum` framing wire setup, sacrifice,
+pairwise-channel synchronization, and opening/abort messages. -/
 abbrev encAuthGMWNetQPayload (n : ℕ) : AuthGMWNetQPayload n ↪ List Bool :=
   encSum (encAuthGMWNetQWirePayload n)
     (encSum (encAuthGMWNetQSacPayload n)
       (encSum (encAuthGMWNetQSyncPayload n) (encAuthGMWNetQTailPayload n)))
 
 /-- Binary encoding of `AuthGMWNetQ n` through `authGMWNetQEquiv n`. -/
-@[expose] def encAuthGMWNetQ (n : ℕ) : AuthGMWNetQ n ↪ List Bool :=
+abbrev encAuthGMWNetQ (n : ℕ) : AuthGMWNetQ n ↪ List Bool :=
   (authGMWNetQEquiv n).toEmbedding.trans (encAuthGMWNetQPayload n)
-
-/-- `encAuthGMWNetQ n` encodes the grouped constructor payload. -/
-theorem encAuthGMWNetQ_apply {n : ℕ} (q : AuthGMWNetQ n) :
-    encAuthGMWNetQ n q = encAuthGMWNetQPayload n (authGMWNetQEquiv n q) := rfl
 
 /-- Total decoder for `encAuthGMWNetQ n` (`n ≥ 1`). -/
 @[expose] def authGMWNetQDecoder (n : ℕ) [NeZero n] : Decoder (encAuthGMWNetQ n) :=
