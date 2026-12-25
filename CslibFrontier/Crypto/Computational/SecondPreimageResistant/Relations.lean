@@ -53,21 +53,25 @@ p. 353, and the two strict-separation constructions on bit strings:
   (`flipHeadBit`) wins `secondPreimageGameOn` with probability `1`
   (`not_secondPreimageResistantOn_ignoreHeadBit`).
 * **Second-preimage resistance does not imply one-wayness at polynomially bounded compression**
-  ([BonehShoup2023], Exercise 8.23(c), p. 353, on bit strings): for a unary polynomial-time
-  branch-width schedule `k : ℕ → ℕ`, `plantEasyBranchAt k H w` outputs `true :: w.drop (k w.length)`
-  when the first `k w.length` bits of `w` are all `false` and `false :: H w` otherwise (with output
-  lengths tracked by `length_plantEasyBranchAt` and `length_plantEasyBranchAt_eq`: for `k n ≥ 1`
-  and `n ≥ k n`, compression ratio `s n = 2 ^ (k n - 1)`, which is strict compression `s n > 1` for
-  `k n ≥ 2`, length-preserving at `k n = 1`, and 1-bit expanding at `k n = 0`). It preserves
-  `SecondPreimageResistantOn` on any domain `valid` whose accepted answers at length `n` share
-  branch width `k w'.length = k n` (such as Definition 8.6's fixed-length domain
-  `fun n w => decide (w.length = n)`) via `SecondPreimageResistantOn.plantEasyBranchAt`, while
-  failing `OneWayOn` whenever `(1 / 2) ^ k n` is non-negligible (in particular whenever
-  `2 ^ k n` is polynomially bounded: `not_oneWayOn_plantEasyBranchAt` and
-  `not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded`, via `plantEasyBranchAtInverter` and
-  `isPPT_plantEasyBranchAtInverter`). Constant-`k` specialization `plantEasyBranch k H` follows as a
-  corollary (`SecondPreimageResistantOn.plantEasyBranch`, `not_oneWayOn_plantEasyBranch`) and holds
-  without length restrictions on `valid` (including `SecondPreimageResistant`).
+  ([BonehShoup2023], Exercise 8.23(c), p. 353, on bit strings): for a branch-width schedule
+  `k : ℕ → ℕ`, `plantEasyBranchAt k H w` outputs `true :: w.drop (k w.length)` when the first
+  `k w.length` bits of `w` are all `false` and `false :: H w` otherwise (with output lengths
+  tracked by `length_plantEasyBranchAt` and `length_plantEasyBranchAt_eq`: for `k n ≥ 1` and
+  `n ≥ k n`, compression ratio `s n = 2 ^ (k n - 1)`, which is strict compression `s n > 1` for
+  `k n ≥ 2`, length-preserving at `k n = 1`, and 1-bit expanding at `k n = 0`). When `k` is unary
+  polynomial-time computable, it preserves `SecondPreimageResistantOn` on any domain `valid` whose
+  accepted answers at length `n` share branch width `k w'.length = k n` (such as Definition 8.6's
+  fixed-length domain `fun n w => decide (w.length = n)`) via
+  `SecondPreimageResistantOn.plantEasyBranchAt`. Conversely, for every `k : ℕ → ℕ` (with no
+  computability assumption on `k`: any `OneWayOn` witness yields a unary polynomial-time schedule
+  `kHat n = n + 1 - (plantEasyBranchAt k H (List.replicate n false)).length` agreeing with `k n`
+  whenever `k n ≤ n`), `plantEasyBranchAt k H` fails `OneWayOn` whenever `(1 / 2) ^ k n` is
+  non-negligible (in particular whenever `2 ^ k n` is polynomially bounded:
+  `not_oneWayOn_plantEasyBranchAt` and `not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded`,
+  via `plantEasyBranchAtInverter` and `isPPT_plantEasyBranchAtInverter`). Constant-`k`
+  specialization `plantEasyBranch k H` follows as a corollary
+  (`SecondPreimageResistantOn.plantEasyBranch`, `not_oneWayOn_plantEasyBranch`) and holds without
+  length restrictions on `valid` (including `SecondPreimageResistant`).
 
 ## Main definitions
 
@@ -523,38 +527,56 @@ theorem le_succProbability_inversionOn_plantEasyBranchAt (k : ℕ → ℕ) (H : 
   ennreal_to_nnreal [Game.succProbability] using henn
 
 /-- **Exercise 8.23(c) on bit strings, schedule-indexed negative half** ([BonehShoup2023], p. 353):
-for any unary polynomial-time schedule `k` with `(1 / 2) ^ k n` non-negligible,
-`plantEasyBranchAt k H` is not one-way (Definition 8.6, p. 336) on any domain `valid` containing
-the `n`-bit words for sufficiently large `n`: at every length `n ≥ k n`,
-`plantEasyBranchAtInverter k` returns the sampled `n`-bit input with probability at least
-`(1 / 2) ^ k n`, while lengths with `k n > n` satisfy `(1 / 2) ^ k n ≤ (1 / 2) ^ n`. -/
-theorem not_oneWayOn_plantEasyBranchAt {k : ℕ → ℕ}
-    (hk : ComputableInPolyTime k encUnary encUnary) (H : List Bool → List Bool)
+for every schedule `k : ℕ → ℕ` with `(1 / 2) ^ k n` non-negligible, `plantEasyBranchAt k H` is not
+one-way (Definition 8.6, p. 336) on any domain `valid` containing the `n`-bit words for
+sufficiently large `n`. No computability hypothesis on `k` is needed: any `OneWayOn` witness `hf`
+exposes `kHat n = n + 1 - (plantEasyBranchAt k H (List.replicate n false)).length` in unary
+polynomial time from `hf.polyTime`, agreeing with `k n` at every `n ≥ k n`, so
+`plantEasyBranchAtInverter kHat` is strict PPT and inverts with probability at least
+`(1 / 2) ^ k n` there, while lengths with `k n > n` satisfy `(1 / 2) ^ k n ≤ (1 / 2) ^ n`. -/
+theorem not_oneWayOn_plantEasyBranchAt (k : ℕ → ℕ) (H : List Bool → List Bool)
     {valid : ℕ → List Bool → Bool}
     (hnonneg : ¬ Negligible (fun n => (1 / 2 : ℝ≥0) ^ k n))
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ x : List Bool, x.length = n → valid n x = true) :
     ¬ OneWayOn (plantEasyBranchAt k H) valid := by
   intro hf
-  have hneg := hf.negligible (plantEasyBranchAtInverter k) (isPPT_plantEasyBranchAtInverter hk)
+  let kHat : ℕ → ℕ := fun n => n + 1 - (plantEasyBranchAt k H (List.replicate n false)).length
+  have hkHat : ComputableInPolyTime kHat encUnary encUnary :=
+    ComputableInPolyTime.unary_sub'
+      (ComputableInPolyTime.unary_add' ComputableInPolyTime.id' (ComputableInPolyTime.const 1))
+      (ComputableInPolyTime.length_bits_comp
+        (hf.polyTime.comp (ComputableInPolyTime.bitsReplicate false)))
+  have hneg :=
+    hf.negligible (plantEasyBranchAtInverter kHat) (isPPT_plantEasyBranchAtInverter hkHat)
   refine hnonneg <| negligible_of_eventually_le
     (hneg.add (negligible_geometric (ratio := (1 / 2 : ℝ≥0)) (by norm_num)))
     (hvalid.mono fun n hn => ?_)
   by_cases hkn : k n ≤ n
-  · exact (le_succProbability_inversionOn_plantEasyBranchAt k H hkn hn).trans le_self_add
+  · have hEq : kHat n = k n := by
+      have hlen : (plantEasyBranchAt k H (List.replicate n false)).length = n - k n + 1 := by
+        simp only [length_plantEasyBranchAt, List.length_replicate, List.take_replicate,
+          Nat.min_eq_left hkn, beq_self_eq_true, ↓reduceIte]
+      dsimp only [kHat]
+      omega
+    have hinv :
+        inversionGameOn (plantEasyBranchAt k H) valid (plantEasyBranchAtInverter k) n =
+          inversionGameOn (plantEasyBranchAt k H) valid (plantEasyBranchAtInverter kHat) n := by
+      simp only [inversionGameOn, plantEasyBranchAtInverter, hEq]
+    exact (hinv ▸ le_succProbability_inversionOn_plantEasyBranchAt k H hkn hn).trans le_self_add
   · exact (pow_le_pow_of_le_one zero_le (by norm_num) (Nat.le_of_not_ge hkn)).trans le_add_self
 
 /-- **Exercise 8.23(c) on bit strings for polynomially bounded power-of-two compression**
-([BonehShoup2023], p. 353): when `2 ^ k n` is polynomially bounded (equivalently the compression
-ratio `s n = 2 ^ (k n - 1)` is polynomially bounded, with `k n ≥ 2` for strict compression
-`s n > 1`) and `k` is unary polynomial-time computable, `plantEasyBranchAt k H` is not one-way on
-any domain containing the `n`-bit words for sufficiently large `n`. -/
-theorem not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded {k : ℕ → ℕ}
-    (hk : ComputableInPolyTime k encUnary encUnary) (H : List Bool → List Bool)
-    {valid : ℕ → List Bool → Bool}
+([BonehShoup2023], p. 353): for every schedule `k : ℕ → ℕ` with `2 ^ k n` polynomially bounded
+(equivalently the compression ratio `s n = 2 ^ (k n - 1)` is polynomially bounded, with `k n ≥ 2`
+for strict compression `s n > 1`), `plantEasyBranchAt k H` is not one-way on any domain containing
+the `n`-bit words for sufficiently large `n` (with no computability hypothesis on `k`, as
+`not_oneWayOn_plantEasyBranchAt` recovers `kHat` from `hf.polyTime`). -/
+theorem not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded (k : ℕ → ℕ)
+    (H : List Bool → List Bool) {valid : ℕ → List Bool → Bool}
     (hpoly : PolynomiallyBounded (fun n => 2 ^ k n))
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ x : List Bool, x.length = n → valid n x = true) :
     ¬ OneWayOn (plantEasyBranchAt k H) valid := by
-  refine not_oneWayOn_plantEasyBranchAt hk H ?_ hvalid
+  refine not_oneWayOn_plantEasyBranchAt k H ?_ hvalid
   have hnot := hpoly.not_negligible_inv
     (Filter.Eventually.of_forall fun n => Nat.two_pow_pos (k n)).frequently
   simpa only [Nat.cast_pow, Nat.cast_ofNat, one_div, inv_pow] using hnot
@@ -644,7 +666,7 @@ theorem not_oneWayOn_plantEasyBranch (k : ℕ) (H : List Bool → List Bool)
     {valid : ℕ → List Bool → Bool}
     (hvalid : ∀ᶠ n in Filter.atTop, ∀ x : List Bool, x.length = n → valid n x = true) :
     ¬ OneWayOn (plantEasyBranch k H) valid :=
-  not_oneWayOn_plantEasyBranchAt (ComputableInPolyTime.const k) H
+  not_oneWayOn_plantEasyBranchAt (fun _ => k) H
     (not_negligible_const (c := (1 / 2 : ℝ≥0) ^ k) (pow_ne_zero k (by norm_num))) hvalid
 
 end Cslib.Crypto

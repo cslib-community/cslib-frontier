@@ -265,7 +265,7 @@ theorem exercise8_23c_polyBounded {H : List Bool → List Bool}
   refine ⟨fun w hw => ?_,
     hH.plantEasyBranchAt computableInPolyTime_logBranchWidth
       (Filter.Eventually.of_forall fun _ _ hv => by rw [of_decide_eq_true hv]),
-    not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded computableInPolyTime_logBranchWidth H
+    not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded logBranchWidth H
       polynomiallyBounded_two_pow_logBranchWidth
       (Filter.Eventually.of_forall fun _ _ => decide_eq_true)⟩
   have hle := logBranchWidth_le_self hw
@@ -286,7 +286,7 @@ example :
   ⟨(SecondPreimageResistantOn.of_injective (ComputableInPolyTime.id' (encIn := encBits))
       fun _ _ _ _ _ h => h).plantEasyBranchAt computableInPolyTime_logBranchWidth
       (Filter.Eventually.of_forall fun _ _ hv => by rw [of_decide_eq_true hv]),
-    not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded computableInPolyTime_logBranchWidth id
+    not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded logBranchWidth id
       polynomiallyBounded_two_pow_logBranchWidth
       (Filter.Eventually.of_forall fun _ _ => decide_eq_true),
     ⟨by decide, rfl⟩⟩
