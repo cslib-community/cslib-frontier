@@ -1731,16 +1731,15 @@ private theorem length_corruptRouter_fHComMulWord_step_le {cap : ℕ → ℕ} (p
   rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
   · by_cases hi : i ∈ p.corrupted
     · simp only [UC.corruptRouter, IdealFunctionality.toProtocol, fHComMulWord, hi,
-        ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+        ↓reduceIte, StateT.run_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
       constructor
       · simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, h0, Nat.zero_le]
       · omega
     · dsimp only [UC.corruptRouter, UC.routeCorrupt, IdealFunctionality.toProtocol, fHComMulWord,
         StateT.run] at hy
-      simp only [hi, ↓reduceIte, ProbOracleComp.sample_pure,
-        ProbOracleComp.lowerWith_pure] at hy
-      have heq := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      simp only [hi, ↓reduceIte, ProbOracleComp.sample_pure] at hy
+      have heq := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
       have hrep := heq.1 ▸ HComMulWordState.length_reply_stepInput_le i x s
       have hst := heq.2 ▸ HComMulWordState.length_stepInput_le (i, x) s
       simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
@@ -1762,8 +1761,8 @@ private theorem length_corruptRouter_fHComMulWord_step_le {cap : ℕ → ℕ} (p
         Sum.elim_inr, encSum_inl, List.length_cons]
       constructor <;> omega
     · simp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord, hi,
-        ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+        ↓reduceIte, StateT.run_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
       exact ⟨hSumNone.trans (Nat.le_add_left _ _ |>.trans (Nat.le_add_right _ _)), by omega⟩
   · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComMulWord] at hy
     rw [StateT.run_map] at hy
