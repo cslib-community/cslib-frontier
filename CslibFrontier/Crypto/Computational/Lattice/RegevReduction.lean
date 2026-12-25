@@ -20,7 +20,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Computational.Lattice.PrimalBDDFromDual
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
-import CslibFrontier.Probability.LinearCombination
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Event
@@ -1446,6 +1445,8 @@ section Witnesses
 
 open Cslib Cslib.Crypto Cslib.Crypto.SIS.MR07 Cslib.LinearAlgebra Cslib.Probability Cslib.ProbComp
 open Cslib.Quantum Filter ProbabilityTheory Turing.MultiTapeTM
+open Cslib.ForMathlib.ProbabilityTheory
+  (roundedGaussian_apply_le roundedGaussian_tail_le uniformMatrix_mulVec_add_val_le)
 open Turing.MultiTapeTM.ComputableInPolyTime ZLattice
 open scoped BigOperators ENNReal Real _root_.Matrix
 
@@ -1551,8 +1552,8 @@ private lemma unboundedWordDecoder_eq_pure {n m q rad : ℕ} [NeZero q] (hrad : 
     refine congrArg (pure ∘ PrimeLWE.encZModVec n q)
       (Classical.byContradiction fun hne => hsep _ hne fun i => ?_)
     have hu := he i
-    have hv : ((A *ᵥ s) i + e i - (A *ᵥ hex.choose.1) i + (rad : ZMod q)).val ≤ 2 * rad := by
-      simpa only [hA', hb', Pi.add_apply] using hex.choose_spec.2 i
+    have hv : ((A *ᵥ s) i + e i - (A *ᵥ hex.choose.1) i + (rad : ZMod q)).val ≤ 2 * rad :=
+      by simpa only [hA', hb', Pi.add_apply] using hex.choose_spec.2 i
     rw [show (A *ᵥ (s - hex.choose.1)) i + ((2 * rad : ℕ) : ZMod q) =
         ((((A *ᵥ s) i + e i - (A *ᵥ hex.choose.1) i + (rad : ZMod q)).val + 2 * rad -
           (e i + (rad : ZMod q)).val : ℕ) : ZMod q) by
@@ -1561,26 +1562,6 @@ private lemma unboundedWordDecoder_eq_pure {n m q rad : ℕ} [NeZero q] (hrad : 
       ring, ZMod.val_natCast_of_lt (by omega)]
     omega
   · exact (hex ⟨⟨s, A, A *ᵥ s + e⟩, rfl, fun i => by simpa [add_sub_cancel_left] using he i⟩).elim
-
-private lemma uniformMatrix_bad_secret_le {n m q : ℕ} [Fact q.Prime]
-    (s s' : Fin n → ZMod q) (hne : s' ≠ s) (rad : ℕ) :
-    (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).toOuterMeasure
-        {A | ∀ i, ((A *ᵥ (s - s')) i + ((2 * rad : ℕ) : ZMod q)).val ≤ 4 * rad} ≤
-      ENNReal.ofReal ((((4 * rad + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
-  obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp (sub_ne_zero.mpr hne.symm)
-  let S := (Finset.range (4 * rad + 1)).image fun k : ℕ => (k : ZMod q) - ((2 * rad : ℕ) : ZMod q)
-  rw [← PMF.uniformOfFintype_map_equiv Matrix.of, PMF.toOuterMeasure_map_apply,
-    ← PMF.pi_uniformOfFintype]
-  refine le_trans (MeasureTheory.measure_mono (t := {A | ∀ i, A i ∈ (fun a => ∑ j, a j * (s - s') j)
-    ⁻¹' (S : Set _)}) fun A hA i => Finset.mem_image.mpr ⟨_, Finset.mem_range.mpr
-    (Nat.lt_succ_of_le (hA i)), sub_eq_of_eq_add (G := ZMod q) (ZMod.natCast_zmod_val _)⟩) ?_
-  simp only [Probability.PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_univ,
-    Fintype.card_fin, ENNReal.ofReal_pow (div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)),
-    ← PMF.toOuterMeasure_map_apply, uniformOfFintype_map_linearComb hj₀, PMF.uniformOfFintype_apply,
-    PMF.toOuterMeasure_apply_finset, ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (NeZero.pos q)),
-    ← div_eq_mul_inv, Finset.sum_const, nsmul_eq_mul, ZMod.card, ENNReal.ofReal_natCast]
-  gcongr
-  exact Finset.card_image_le.trans_eq (Finset.card_range _)
 
 private lemma unboundedWordDecoder_succProb_ge {n m q rad : ℕ} [Fact q.Prime]
     (hrad : 4 * rad < q) (β : ℝ) :
@@ -1611,8 +1592,8 @@ private lemma unboundedWordDecoder_succProb_ge {n m q rad : ℕ} [Fact q.Prime]
           _ {e | ∃ i, 2 * rad < (e i + (rad : ZMod q)).val} {false} 0 fun e _ hEn => ?_).trans
         ((add_zero _).trans_le ((Probability.PMF.toOuterMeasure_pi_exists_le _ _).trans
           ((Finset.sum_le_sum fun _ _ => (ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _))
-            |>.symm.trans_le (ENNReal.ofReal_le_ofReal
-              (ForMathlib.ProbabilityTheory.roundedGaussian_tail_le q rad β))).trans_eq ?_)))
+            |>.symm.trans_le (ENNReal.ofReal_le_ofReal (roundedGaussian_tail_le q rad β)))
+            |>.trans_eq ?_)))
       · simp only [unboundedWordDecoder_eq_pure hrad A s e (fun i => not_lt.mp fun h => hEn ⟨i, h⟩)
           (fun s' hne h => hAn (Set.mem_biUnion (Finset.mem_erase.mpr ⟨hne, Finset.mem_univ _⟩) h)),
           ProbComp.eval_pure, PMF.pure_bind, decide_true, PMF.toOuterMeasure_pure_apply,
@@ -1621,16 +1602,16 @@ private lemma unboundedWordDecoder_succProb_ge {n m q rad : ℕ} [Fact q.Prime]
           ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg m)] using
           congrArg ENNReal.ofReal (by ring : (m : ℝ) * (2 * Real.exp _) = 2 * (m : ℝ) * Real.exp _)
     · refine (MeasureTheory.measure_biUnion_finset_le _ _).trans ((Finset.sum_le_sum fun s' hs' =>
-          uniformMatrix_bad_secret_le s s' (Finset.ne_of_mem_erase hs') rad).trans ?_)
+          uniformMatrix_mulVec_add_val_le (sub_ne_zero.mpr (Finset.ne_of_mem_erase hs').symm)
+            ((2 * rad : ℕ) : ZMod q) (4 * rad)).trans ?_)
       simpa only [Finset.sum_const, nsmul_eq_mul, ← ENNReal.ofReal_natCast,
-        ← ENNReal.ofReal_mul (Nat.cast_nonneg _)] using ENNReal.ofReal_le_ofReal
-        (mul_le_mul_of_nonneg_right
-          (by exact_mod_cast Finset.card_erase_le.trans_eq (by simp)) (by positivity))
+        ← ENNReal.ofReal_mul (Nat.cast_nonneg _)] using ENNReal.ofReal_le_ofReal <|
+          mul_le_mul_of_nonneg_right
+            (by exact_mod_cast Finset.card_erase_le.trans_eq (by simp)) (by positivity)
   change ENNReal.ofReal (1 - err) ≤ res true
-  exact (ENNReal.ofReal_le_ofReal (by
-    linarith [ENNReal.toReal_le_of_le_ofReal (by positivity) hfail,
-      Probability.PMF.toReal_false_eq_one_sub res])).trans_eq
-    (ENNReal.ofReal_toReal (res.apply_ne_top _))
+  refine (ENNReal.ofReal_le_ofReal ?_).trans_eq (ENNReal.ofReal_toReal (res.apply_ne_top _))
+  linarith [ENNReal.toReal_le_of_le_ofReal (by positivity) hfail,
+    Probability.PMF.toReal_false_eq_one_sub res]
 
 private lemma bertrand_asymp_lwe_err_le {κ L q : ℕ}
     (hL17 : 17 ≤ L) (h2L : 2 ^ L ≤ κ + 2) (hlt2L : κ + 2 < 2 ^ (L + 1))
@@ -1798,28 +1779,6 @@ private example :
       (rad := 4 * (κ + 2) * Nat.log 2 (κ + 2)) hrad β
     dsimp only [n, m, id_eq]
     linarith only [herr, hdec]
-
-private lemma roundedGaussian_apply_le {q : ℕ} [NeZero q] {β : ℝ} (hβ : 0 < β) (z : ZMod q) :
-    roundedGaussian q β z ≤ ENNReal.ofReal (1 / (q : ℝ) + 3 / (β * (q : ℝ))) := by
-  have hq0 : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
-  let fl : ℝ → ZMod q := fun x => ((⌊x + 1 / 2⌋ : ℤ) : ZMod q)
-  have hfl : Measurable fl := (measurable_of_countable (Int.cast : ℤ → ZMod q)).comp
-    ((Monotone.measurable fun _ _ h => Int.floor_mono h).comp (measurable_id.add measurable_const))
-  have hsub : fl ⁻¹' {z} ⊆ ⋃ j : ℤ, Set.Ico (((z.val : ℝ) - 1 / 2) + (j : ℝ) * (q : ℝ))
-      (((z.val : ℝ) - 1 / 2) + (j : ℝ) * (q : ℝ) + 1) := by
-    intro x hx
-    have hmod : ((z.val : ℤ) : ZMod q) = ((⌊x + 1 / 2⌋ : ℤ) : ZMod q) := by
-      simpa only [Set.mem_preimage, Set.mem_singleton_iff, fl, Int.cast_natCast,
-        ZMod.natCast_zmod_val] using hx.symm
-    obtain ⟨j, hj⟩ := (ZMod.intCast_eq_intCast_iff_dvd_sub (z.val : ℤ) ⌊x + 1 / 2⌋ q).mp hmod
-    have hjR : (⌊x + 1 / 2⌋ : ℝ) = (z.val : ℝ) + (j : ℝ) * (q : ℝ) := by
-      exact_mod_cast (by linarith : ⌊x + 1 / 2⌋ = (z.val : ℤ) + j * (q : ℤ))
-    exact Set.mem_iUnion.mpr ⟨j, by linarith [Int.floor_le (x + 1 / 2)],
-      by linarith [Int.lt_floor_add_one (x + 1 / 2)]⟩
-  rw [roundedGaussian_eq_toPMF_map_floor, MeasureTheory.Measure.toPMF_apply,
-    MeasureTheory.Measure.map_apply hfl (measurableSet_singleton z)]
-  exact (MeasureTheory.measure_mono hsub).trans
-    (Cslib.ForMathlib.ProbabilityTheory.gaussianReal_iUnion_unitIco_le (mul_pos hβ hq0) hq0)
 
 private lemma lwe_eq_dim_succProb_le {n q : ℕ} [NeZero q] (χ : PMF (ZMod q)) {M : ℝ≥0∞}
     (hM : ∀ z, χ z ≤ M) (W : List (List ℕ × ℕ) → ProbComp (List ℤ)) :
