@@ -126,11 +126,11 @@ theorem map_fst_productArgsStores (rounds : ℕ) (AL AR : RowArgIdx) :
     (productArgsStores rounds AL AR).map Prod.fst = productArgsOutputs AL AR := by
   simp [productArgsStores, productArgsOutputs, RowTaskArgs.map_fst_zip]
 
-/-- The budget expression computes `Desc.budget`. -/
-theorem eval_productBudgetExpr {m : ℕ} (D : Desc m) (x : RowTaskArgs ℕ) (a M d N : ℕ)
-    (ha : x.a = a) :
+/-- The budget expression computes `Desc.budget`, whatever the local registers after the sign. -/
+theorem eval_productBudgetExpr {m : ℕ} (D : Desc m) (x : RowTaskArgs ℕ) (a M d : ℕ)
+    (t : List ℕ) (ha : x.a = a) :
     productBudgetExpr.eval (x.toList ++ [D.exponent a d, M, d, D.diff,
-      if D.sign then 1 else 0, D.left, D.right, N]) = D.budget a M d := by
+      if D.sign then 1 else 0] ++ t) = D.budget a M d := by
   simp only [productBudgetExpr, RowTaskArgs.toList, ha, Desc.budget,
     Cslib.LogSpaceEstimation.slackBudget, Cslib.LogSpaceEstimation.lastBudget,
     Cslib.LogSpaceEstimation.scaleCutoff, lineOffset, Expr.eval_add, Expr.eval_sub,
@@ -176,7 +176,8 @@ theorem productArgs_writes {m rounds N M d : ℕ} {A AL AR : RowArgIdx} {R : Dec
       loadStoreWrites (productArgsIns A R) (productArgsStores rounds AL AR) g :=
     fun q hq => List.mem_map.2 ⟨q, hq, rfl⟩
   have hbud : productBudgetExpr.eval r = D.budget τ.frame.a M d := by
-    rw [hloc, eval_productBudgetExpr D x _ M d N hxa]
+    rw [hloc]
+    exact eval_productBudgetExpr D x _ M d [D.left, D.right, N] hxa
   have hkind : (RowTaskArgs.leftKindExpr rounds (.reg 5)).eval r = RowCall.kindCode κ :=
     RowTaskArgs.eval_leftKindExpr rounds _ r (κ := τ.kind)
       (by rw [hloc]; exact congrArg RowTaskArgs.kind ht) hκ
@@ -221,12 +222,13 @@ theorem productArgsBody_setGlobals {rounds st pl J n V L : ℕ} {A AL AR : RowAr
       ∀ q ∈ loadStoreWrites (productArgsIns A R) (productArgsStores rounds AL AR) g, q.2 ≤ V)
     (hout : ∀ o ∈ productArgsOutputs AL AR, o < L) (hpl : pl < L)
     (hplI : pl ∉ productArgsIns A R) (hplO : pl ∉ productArgsOutputs AL AR) (hJ : J ≤ V)
-    (hG : L * (2 * (encNat V).length + 1) ≤ G) (hW : 17 * (2 * (encNat V).length + 1) ≤ W) :
+    (hG : L * (2 * (encNat V).length + 1) ≤ G) (hW : 16 * (2 * (encNat V).length + 1) ≤ W) :
     SetGlobals P w W G pl st Ok (fun g => g) (productArgsAt rounds A AL AR R) J n :=
   loadStoreBody_setGlobals hb hOk
     (fun q hq => hout _ (map_fst_productArgsStores rounds AL AR ▸ List.mem_map_of_mem hq)) hpl
     hplI (by rwa [map_fst_productArgsStores]) hJ hG
-    (by simpa [productArgsIns, RowTaskArgs.toList] using hW)
+    (by simp only [productArgsIns, RowTaskArgs.toList, List.length_append, List.length_cons,
+      List.length_nil]; omega)
 
 /-- **The arguments are cleared** by `productArgsClearBody`, if their registers held zeros
 before `productArgsBody`. -/
@@ -237,7 +239,7 @@ theorem productArgsClearBody_setGlobals {rounds cl pl J n V L : ℕ} {A AL AR : 
       ∀ q ∈ loadStoreWrites (productArgsIns A R) (productArgsStores rounds AL AR) g, q.2 ≤ V)
     (hout : ∀ o ∈ productArgsOutputs AL AR, o < L) (hpl : pl < L)
     (hplO : pl ∉ productArgsOutputs AL AR) (hJ : J ≤ V)
-    (hG : L * (2 * (encNat V).length + 1) ≤ G) (hW : 2 * (encNat V).length + 1 ≤ W) :
+    (hG : L * (2 * (encNat V).length + 1) ≤ G) (hW : 1 ≤ W) :
     SetGlobals P w W G pl cl Ok (productArgsAt rounds A AL AR R) (fun g => g) J n := by
   have hkeys : ∀ g, (loadStoreWrites (productArgsIns A R) (productArgsStores rounds AL AR)
       g).map Prod.fst = productArgsOutputs AL AR := fun g => by
