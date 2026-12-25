@@ -49,9 +49,11 @@ All definitions operate in this library's two-party, static-corruption, pull-bas
 
 Every party-port input (`AGMWPartyWordState.stepInput`) and every non-barrier outer-network
 activation (`netInitZeroWord`, `netStartWireWord`, `netFinishAndShareWord`, `netStartOpenWord`,
-`netSendOpenWord`, `netFinalizeOpenWord`, where `q.localOwner? = some i`) is strictly single-party
-and `C`-independent when `i ∉ C`, reading/updating only `st.partyList i` and querying only party
-`i`'s `fHComMulWord` port (`agmwNetHandleWord_local_c_indep`, `agmwNetHandleWord_local_peer_indep`).
+`netSendOpenWord`, `netFinalizeOpenWord`, where `q.localOwner? = some i`) depends only on
+whether `i ∈ C` (`agmwNetHandleWord_local_c_indep`) and reads/updates only `st.partyList i`
+independently of the peer's word state (`agmwNetHandleWord_local_peer_indep`). Port-`i` query
+locality is proved on `agmwPartyLocalStep` in `Protocol.lean`
+(`queriesSatisfy_agmwPartyLocalStep`).
 Mirroring upstream `authGMW2Hybrid` (intermediate `#1212` idealizations over `fHComMulWord` alone,
 without an explicit authenticated channel/broadcast hybrid or per-party wire delivery in
 `fAuthGMW`), two outer-network activations remain non-local and `C`-dependent:
@@ -425,45 +427,36 @@ branching, and `C.Nonempty`-gated `agmwSetAbortWord`). -/
 /-! ### Party locality and `C`-independence for non-barrier word-state activations -/
 
 /-- `C`-independence for the six non-barrier word-state outer-network activations: for any two
-corruption sets `C₁, C₂` avoiding the owning party `i`, `agmwNetHandleWord` returns the identical
-oracle program. -/
+static corruption sets `C₁, C₂` agreeing on whether the owning party `i` is corrupted
+(`i ∈ C₁ ↔ i ∈ C₂`), `agmwNetHandleWord` returns the identical oracle program. -/
 theorem agmwNetHandleWord_local_c_indep {c : ℕ} {C₁ C₂ : Finset (Fin 2)} {q : AGMWNetQ} {i : Fin 2}
-    (hq : q.localOwner? = some i) (h1 : i ∉ C₁) (h2 : i ∉ C₂) (st : AGMW2HybridWordState) :
+    (hq : q.localOwner? = some i) (h : i ∈ C₁ ↔ i ∈ C₂) (st : AGMW2HybridWordState) :
     agmwNetHandleWord c C₁ q st = agmwNetHandleWord c C₂ q st := by
-  cases q with
-  | finalizeWire _ _ | abort => cases hq
-  | initZero _ =>
-    cases hq; simp only [agmwNetHandleWord, netInitZeroWord, ite_eq_right h1, ite_eq_right h2]
-  | startWire _ _ _ =>
-    cases hq; simp only [agmwNetHandleWord, netStartWireWord, ite_eq_right h1, ite_eq_right h2]
-  | finishAndShare _ _ =>
-    cases hq
-    simp only [agmwNetHandleWord, netFinishAndShareWord, ite_eq_right h1, ite_eq_right h2]
-  | startOpen _ _ _ =>
-    cases hq; simp only [agmwNetHandleWord, netStartOpenWord, ite_eq_right h1, ite_eq_right h2]
-  | sendOpen _ _ =>
-    cases hq; simp only [agmwNetHandleWord, netSendOpenWord, ite_eq_right h1, ite_eq_right h2]
-  | finalizeOpen _ _ =>
-    cases hq; simp only [agmwNetHandleWord, netFinalizeOpenWord, ite_eq_right h1, ite_eq_right h2]
+  cases q <;> cases hq
+  all_goals simp only [agmwNetHandleWord, netInitZeroWord, netStartWireWord, netFinishAndShareWord,
+    netStartOpenWord, netSendOpenWord, netFinalizeOpenWord, h]
 
 private theorem partyList_setParty_self (st : AGMW2HybridWordState) (i : Fin 2)
     (p : AGMWPartyWordState) : (st.setParty i p).partyList i = p := by
   fin_cases i <;> rfl
 
-/-- Peer-state independence for the six non-barrier word-state outer-network activations: when
-`q.localOwner? = some i` and `i ∉ C`, projecting the output state to `partyList i` depends only on
-`st.partyList i` (not on the peer's word state `st.partyList (1 - i)`). -/
+/-- Peer-state independence for the six non-barrier word-state outer-network activations: whenever
+`q.localOwner? = some i`, projecting the output state to `partyList i` depends only on
+`st.partyList i` (not on the peer's word state `st.partyList (1 - i)`), for every static
+corruption set `C`. -/
 theorem agmwNetHandleWord_local_peer_indep {c : ℕ} {C : Finset (Fin 2)} {q : AGMWNetQ} {i : Fin 2}
-    (hq : q.localOwner? = some i) (hi : i ∉ C) {st₁ st₂ : AGMW2HybridWordState}
+    (hq : q.localOwner? = some i) {st₁ st₂ : AGMW2HybridWordState}
     (hp : st₁.partyList i = st₂.partyList i) :
     Prod.map id (fun s : AGMW2HybridWordState => s.partyList i) <$> agmwNetHandleWord c C q st₁ =
       Prod.map id (fun s : AGMW2HybridWordState => s.partyList i) <$>
         agmwNetHandleWord c C q st₂ := by
   let proj : AGMWNetR × AGMW2HybridWordState → AGMWNetR × AGMWPartyWordState :=
     Prod.map id fun s => s.partyList i
-  have hmb : ∀ (j : Fin 2) (x : HComMulInput)
-      (k : Option HComMulOutput → ProbOracleComp AGMWSubSpec (AGMWNetR × AGMW2HybridWordState)),
-      proj <$> (qAGMWSub j x >>= k) = qAGMWSub j x >>= fun r => proj <$> k r := fun _ _ _ => rfl
+  have hbind {j : Fin 2} {x : HComMulInput}
+      {k₁ k₂ : Option HComMulOutput → ProbOracleComp AGMWSubSpec (AGMWNetR × AGMW2HybridWordState)}
+      (hk : ∀ r, proj <$> k₁ r = proj <$> k₂ r) :
+      proj <$> (qAGMWSub j x >>= k₁) = proj <$> (qAGMWSub j x >>= k₂) :=
+    congrArg (qAGMWSub j x >>= ·) (funext hk)
   have hnoop : proj <$> (pure (.ack, st₁) : ProbOracleComp AGMWSubSpec _) =
       proj <$> pure (.ack, st₂) := by
     simp only [proj, LawfulApplicative.map_pure, Prod.map, id_eq, hp]
@@ -472,46 +465,34 @@ theorem agmwNetHandleWord_local_peer_indep {c : ℕ} {C : Finset (Fin 2)} {q : A
         proj <$> pure (.ack, st₂.setParty i p) := fun p => by
     simp only [proj, LawfulApplicative.map_pure, Prod.map, id_eq, partyList_setParty_self]
   change proj <$> agmwNetHandleWord c C q st₁ = proj <$> agmwNetHandleWord c C q st₂
-  cases q with
-  | finalizeWire _ _ | abort => cases hq
-  | initZero _ | startOpen _ _ _ =>
-    cases hq
-    simp only [agmwNetHandleWord, netInitZeroWord, netStartOpenWord, ite_eq_right hi, hp]
-    split_ifs
-    · simp only [hmb, hset]
-    · exact hnoop
-  | startWire _ _ _ =>
-    cases hq; simp only [agmwNetHandleWord, netStartWireWord, ite_eq_right hi, hp]
-    split_ifs
+  by_cases hi : i ∈ C
+  · cases q <;> cases hq
+    all_goals simp only [agmwNetHandleWord, netInitZeroWord, netStartWireWord,
+      netFinishAndShareWord, netStartOpenWord, netSendOpenWord, netFinalizeOpenWord,
+      ite_eq_left hi, hnoop]
+  · cases q <;> cases hq
+    all_goals simp only [agmwNetHandleWord, netInitZeroWord, netStartWireWord,
+      netFinishAndShareWord, netStartOpenWord, netSendOpenWord, netFinalizeOpenWord,
+      ite_eq_right hi, hp]
+    all_goals split_ifs
+    all_goals try exact hnoop
+    · exact hbind fun _ => hset _
     · cases agmwAsAnd _ with
-      | some _ => simp only [hmb, hset]
-      | none => cases agmwGateOpen _ _ _ <;> simp only [hmb, hset]
-    · exact hnoop
-  | finishAndShare _ w =>
-    cases hq; simp only [agmwNetHandleWord, netFinishAndShareWord, ite_eq_right hi, hp]
-    split_ifs
-    · rcases (st₂.partyList i).wireCmd.lookup w with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
+      | some _ => exact hbind fun _ => hbind fun _ => hbind fun _ => hbind fun _ => hset _
+      | none =>
+        refine hbind fun _ => ?_
+        cases agmwGateOpen _ _ _ <;> first | exact hset _ | exact hbind fun _ => hset _
+    · rcases (st₂.partyList _).wireCmd.lookup _ with _ | (_ | (_ | _ | _ | ⟨_, _⟩))
       all_goals try exact hnoop
-      simp only [hmb]
-      refine congrArg (_ >>= ·) (funext fun r1 => congrArg (_ >>= ·) (funext fun r2 => ?_))
+      refine hbind fun r1 => hbind fun r2 => ?_
       cases agmwExtractMulShare r1 <;> cases agmwExtractMulShare r2
-      all_goals first | exact hnoop | simp only [hmb, hset]
-    · exact hnoop
-  | sendOpen _ _ =>
-    cases hq; simp only [agmwNetHandleWord, netSendOpenWord, ite_eq_right hi, hp]
-    split_ifs
-    · simp only [hmb]
-      refine congrArg (_ >>= ·) (funext fun rm => ?_)
-      cases agmwExtractMulShare rm <;> first | exact hnoop | simp only [hmb, hset]
-    · exact hnoop
-  | finalizeOpen _ _ =>
-    cases hq; simp only [agmwNetHandleWord, netFinalizeOpenWord, ite_eq_right hi, hp]
-    split_ifs
-    · simp only [hmb]
-      refine congrArg (_ >>= ·) (funext fun rm => congrArg (_ >>= ·) (funext fun ro => ?_))
+      all_goals first | exact hnoop | exact hbind fun _ => hbind fun _ => hset _
+    · exact hbind fun _ => hset _
+    · refine hbind fun rm => ?_
+      cases agmwExtractMulShare rm <;> first | exact hnoop | exact hbind fun _ => hset _
+    · refine hbind fun rm => hbind fun ro => ?_
       cases agmwExtractMulShare rm <;> cases agmwExtractOpened ro
       all_goals first | exact hnoop | exact hset _
-    · exact hnoop
 
 /-! ### Exact UC execution equivalence -/
 
@@ -982,8 +963,8 @@ private example (p0 p1a p1b : AGMWPartyWordState) :
           agmwNetHandleWord 1 ∅ (.startWire 0 0 (.gate (.const true))) stB ∧
       (stDone.party0.stepInput 1 0 (.queryWire 0)).1 = some .wireReady ∧
       (stDone.party1.stepInput 1 1 (.queryWire 0)).1 = some .wireReady :=
-  ⟨agmwNetHandleWord_local_c_indep rfl (by decide) (by decide) _,
-    agmwNetHandleWord_local_peer_indep rfl (by decide) rfl, rfl, rfl⟩
+  ⟨agmwNetHandleWord_local_c_indep rfl (by decide) _,
+    agmwNetHandleWord_local_peer_indep rfl rfl, rfl, rfl⟩
 
 /-- Negative `#1212` cross-party coupling and `C`-branching witness on `AGMW2HybridWordState`:
 when party `0` gets `.gate 0 (.const true)` and party `1` gets `.gate 0 (.const false)`, party `1`

@@ -22,9 +22,13 @@ cap)).toProtocol`, targeting `fAuthGMW 2 cap` in this library's call-bounded, st
 pull-based UC port model (`CslibFrontier/Crypto/Protocols/UC/Execution.lean`, adapting
 [Canetti2020], Section 4; budgets count oracle calls and private coin draws only, with unbounded
 local computation, and no implication to polynomial-time ITM UC is claimed). It proves constant
-call budgets (`4`, `11`), polynomial capacity closure, and closed step laws
-(`closeEval_authGMW2Real_*`). The remaining corruption regimes (`C = ∅`, `{0}`, `{1}`), full
-`Realizes`, and honest-run completeness are not proved in the library yet and are tracked by #1212.
+call budgets (`4`, `11`), polynomial capacity closure, party-local `C`-independence for the six
+non-barrier network steps, and closed step laws (`closeEval_authGMW2Real_*`). All four static
+corruption regimes (`Sim.lean`, `SimBothHonest.lean`, `SimOneCorrupt.lean`), intermediate
+synchronous-barrier realization steps (`Realize.lean`), and an honest-run completeness witness
+(`Completeness.lean`) are proved in sibling modules; decoupling `finalizeWire` and `abort` into
+strictly per-party, `C`-independent activations over an explicit authenticated channel remains
+tracked by `#1212`.
 
 ## Protocol overview
 
@@ -102,9 +106,9 @@ hybrid):
 
 * `Cslib.Crypto.Protocols.UC.authGMW2MulCap_polynomiallyBounded`: polynomial closure of
   `authGMW2MulCap`.
-* `Cslib.Crypto.Protocols.UC.queriesSatisfy_agmwPartyLocalStep`, `agmwNetHandle_local_eq`,
-  `agmwNetHandle_local_c_indep`, `authGMW2Hybrid_party_c_indep`: deterministic port-`i` isolation
-  and `C`-independence for party-port inputs and all six local `AGMWNetQ` activations.
+* `Cslib.Crypto.Protocols.UC.queriesSatisfy_agmwPartyLocalStep`, `agmwNetHandle_local_c_indep`,
+  `authGMW2Hybrid_party_c_indep`: deterministic port-`i` isolation and `C`-independence for
+  party-port inputs and all six local `AGMWNetQ` activations.
 * `Cslib.Crypto.Protocols.UC.authGMW2Hybrid_polyBounded`,
   `Cslib.Crypto.Protocols.UC.authGMW2Protocol_polyBounded`: constant call budgets `4` and `11`.
 * `Cslib.Crypto.Protocols.UC.closeEval_authGMW2Real_party`,
@@ -577,9 +581,10 @@ def agmwMaybeCanFinalize (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (p : AGMWPar
   if i ∈ C then pure true else agmwPartyCanFinalize c i p w op
 
 /-- Strictly single-party, `C`-independent local transition for the six non-barrier `AGMWNetQ`
-activations (`q.localOwner? = some i`): reads and updates only party `i`'s own `AGMWPartyState` and
-queries only party `i`'s `fHComMul` port (no-op on the two `#1212` barrier queries `finalizeWire`
-and `abort`). -/
+activations: reads and updates only party `i`'s own `AGMWPartyState` and queries only party `i`'s
+`fHComMul` port (no-op on the two `#1212` barrier queries `finalizeWire` and `abort`). Direct
+callers must supply `i` matching `q.localOwner? = some i` (as `agmwNetHandle` does), since this
+helper uses `i` rather than the party index embedded in `q`. -/
 def agmwPartyLocalStep (c : ℕ) (i : Fin 2) (q : AGMWNetQ) (p : AGMWPartyState) :
     ProbOracleComp AGMWSubSpec AGMWPartyState :=
   match q with
@@ -758,20 +763,21 @@ theorem agmwNetHandle_local_eq {c : ℕ} {C : Finset (Fin 2)} {q : AGMWNetQ} {i 
   simp only [agmwNetHandle, hq, ite_eq_right hi]
 
 /-- `C`-independence for the six local outer-network queries: for any two static corruption sets
-`C₁, C₂` avoiding the owning party `i`, `agmwNetHandle` produces the exact same oracle program. -/
+`C₁, C₂` agreeing on whether the owning party `i` is corrupted (`i ∈ C₁ ↔ i ∈ C₂`), `agmwNetHandle`
+produces the exact same oracle program. -/
 theorem agmwNetHandle_local_c_indep {c : ℕ} {C₁ C₂ : Finset (Fin 2)} {q : AGMWNetQ} {i : Fin 2}
-    (hq : q.localOwner? = some i) (h1 : i ∉ C₁) (h2 : i ∉ C₂) (st : Fin 2 → AGMWPartyState) :
+    (hq : q.localOwner? = some i) (h : i ∈ C₁ ↔ i ∈ C₂) (st : Fin 2 → AGMWPartyState) :
     agmwNetHandle c C₁ q st = agmwNetHandle c C₂ q st := by
-  rw [agmwNetHandle_local_eq hq h1, agmwNetHandle_local_eq hq h2]
+  simp only [agmwNetHandle, hq, h]
 
-/-- `C`-independence for honest party-port inputs of `authGMW2Hybrid`: for any two static
-corruption sets `C₁, C₂` avoiding `i`, party `i`'s input transition is identical and depends only
-on `st i`. -/
+/-- `C`-independence for party-port inputs of `authGMW2Hybrid`: for any two static corruption sets
+`C₁, C₂` agreeing on whether party `i` is corrupted (`i ∈ C₁ ↔ i ∈ C₂`), party `i`'s input
+transition is identical (and depends only on `st i`). -/
 theorem authGMW2Hybrid_party_c_indep (cap : ℕ → ℕ) (κ : ℕ) {C₁ C₂ : Finset (Fin 2)} {i : Fin 2}
-    (h1 : i ∉ C₁) (h2 : i ∉ C₂) (x : AuthGMWInput 2) (st : Fin 2 → AGMWPartyState) :
+    (h : i ∈ C₁ ↔ i ∈ C₂) (x : AuthGMWInput 2) (st : Fin 2 → AGMWPartyState) :
     ((authGMW2Hybrid cap κ C₁).handle (.inl (i, x))).run st =
       ((authGMW2Hybrid cap κ C₂).handle (.inl (i, x))).run st := by
-  simp only [authGMW2Hybrid, StateT.run, ite_eq_right h1, ite_eq_right h2]
+  simp only [authGMW2Hybrid, StateT.run, h]
 
 /-! ### Constant call-budget bounds -/
 
@@ -1201,9 +1207,9 @@ private example (st : Fin 2 → AGMWPartyState) :
         (agmwPartyLocalStep 1 0 (.startWire 0 0 (.input 0)) (st 0)) ∧
       ((authGMW2Hybrid (fun _ => 1) 0 ∅).handle (.inl (0, .commitInput 0 0 true))).run st =
         ((authGMW2Hybrid (fun _ => 1) 0 {1}).handle (.inl (0, .commitInput 0 0 true))).run st :=
-  ⟨agmwNetHandle_local_c_indep rfl (by decide) (by decide) st,
+  ⟨agmwNetHandle_local_c_indep rfl (by decide) st,
     queriesSatisfy_agmwPartyLocalStep 1 0 (.startWire 0 0 (.input 0)) (st 0),
-    authGMW2Hybrid_party_c_indep (fun _ => 1) 0 (by decide) (by decide) (.commitInput 0 0 true) st⟩
+    authGMW2Hybrid_party_c_indep (fun _ => 1) 0 (by decide) (.commitInput 0 0 true) st⟩
 
 /-- Negative `#1212` barrier boundary witnesses on `authGMW2Hybrid`:
 1. On wire `0`, party `1` running `.gate (.const true)` emits the exact same `agmwLocalShare` and

@@ -89,8 +89,9 @@ cross-party `wireCmd` reads and `i ∈ C` branching plus `C.Nonempty`-gated `AGM
 * `Cslib.Crypto.Protocols.UC.authGMW2ProtocolOfFot`: two-party `fAuthGMW` protocol in the
   bidirectional 1-out-of-2 bit-OT (`fot Bool`) hybrid model, composing `authGMW2Hybrid cap` with
   `hComMulProtocolOfFot (authGMW2MulCap cap)`.
-* `Cslib.Crypto.Protocols.UC.maliciousGMW2ProtocolOfFot`: end-to-end two-party malicious
-  Boolean-circuit GMW protocol in the bidirectional 1-out-of-2 bit-OT (`fot Bool`) hybrid model,
+* `Cslib.Crypto.Protocols.UC.maliciousGMW2ProtocolOfFot`: two-party malicious Boolean-circuit GMW
+  protocol in the bidirectional 1-out-of-2 bit-OT (`fot Bool`) hybrid model (inheriting
+  `authGMW2Hybrid`'s synchronous `finalizeWire` barrier and `C.Nonempty`-gated `abort`),
   composing `maliciousGMWAuthHybrid 2 wIn wOut C` with
   `authGMW2ProtocolOfFot (gmwCap 2 wIn wOut C)`.
 
