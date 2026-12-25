@@ -53,15 +53,6 @@ namespace Cslib.Tactic.RealizePPT
 
 open Probability Turing.MultiTapeTM
 
-/-- Internal helper used by `realize_ppt` to zip two polynomial-time lists directly from their
-component certificates. -/
-theorem Internal.zipWithInput {α β γ : Type} {encIn : γ ↪ List Bool}
-    {encA : α ↪ List Bool} {encB : β ↪ List Bool} {l₁ : γ → List α} {l₂ : γ → List β}
-    (h₁ : ComputableInPolyTime l₁ encIn (encList encA))
-    (h₂ : ComputableInPolyTime l₂ encIn (encList encB)) :
-    ComputableInPolyTime (fun x => (l₁ x).zip (l₂ x)) encIn (encList (encProd encA encB)) :=
-  (ComputableInPolyTime.zip encA encB).comp (h₁.prod h₂)
-
 /-- Internal helper used by `realize_ppt` to compose `Sum.inl` with a computed payload. -/
 theorem Internal.sumInlComp {α β γ : Type} {encIn : γ ↪ List Bool}
     {encA : α ↪ List Bool} {encB : β ↪ List Bool} {f : γ → α}
@@ -124,7 +115,6 @@ private meta def realizeExtraRules (encOut : Expr) : Array (Name × Array Name) 
   let sumRules := if encOut.hasExprMVar then #[] else
     #[(``Sum.inl, #[``Internal.sumInlComp]), (``Sum.inr, #[``Internal.sumInrComp])]
   #[ (``ite, #[``ComputableInPolyTime.ite, ``ComputableInPolyTime.ite_decide]),
-     (``List.zip, #[``Internal.zipWithInput]),
      (``List.range, if !bits then #[``ComputableInPolyTime.unary_range'] else #[]) ] ++
     sumRules
 

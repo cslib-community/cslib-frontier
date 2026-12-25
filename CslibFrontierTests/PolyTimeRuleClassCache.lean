@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Tactic.PPT
-import all CslibFrontier.Tactic.PolyTime.PlainBoundary
+meta import CslibFrontier.Tactic.PolyTime.PlainBoundary
 
 /-! # Shared classification and filtered-table caching for plain search
 
