@@ -19,10 +19,11 @@ import CslibFrontier.Tactic.PolyTime
 # The Cocke–Younger–Kasami algorithm in polynomial time
 
 For a fixed grammar `G` in Chomsky normal form, the membership test
-`Cslib.Algorithms.Lean.CYK.cyk G` is computable in polynomial time on a deterministic multi-tape
-Turing machine, for words encoded letter by letter. This is the running-time claim in the proof of
-[Sipser, Theorem 7.16][Sipser2013]; the word-RAM bound, where the grammar is part of the input, is
-in `CslibFrontier.Algorithms.WordRAM.CYK`.
+`Cslib.Algorithms.Lean.CYK.cyk G` is computable in polynomial time in the encoded input length on a
+deterministic multi-tape Turing machine, for words encoded letter by letter with `encList encT`.
+This is the running-time claim in the proof of [Sipser, Theorem 7.16, §7.2, pp.
+290–291][Sipser2013]; the word-RAM bound, where the grammar is part of the input, is in
+`CslibFrontier.Algorithms.WordRAM.CYK`.
 
 Since `G` is fixed, a table cell is one of finitely many lists, and combining two cells through all
 rules is a function on a finite type, which a machine reads off its state table. The machine
@@ -34,7 +35,7 @@ cells have bounded size.
 ## Main results
 
 * `Cslib.Algorithms.Lean.CYK.computableInPolyTime_cyk`: CYK for a fixed grammar runs in polynomial
-  time.
+  time in the encoded input length.
 
 ## References
 
@@ -237,9 +238,10 @@ private theorem computableInPolyTime_rows (encC : Cell G ↪ List Bool) :
       (by fun_prop))) (hcount.polyBounded.mul (.const _)) fun w n _ =>
       length_encList_le_mul _ (by simp [courseOfValuesVal, nextRow]) fun C _ => hc C
 
-/-- **CYK runs in polynomial time**: for a fixed grammar in Chomsky normal form, the membership test
-`cyk G` is computable by a multi-tape Turing machine in time polynomial in the length of the word
-[Sipser, Theorem 7.16][Sipser2013]. -/
+/-- **CYK runs in polynomial time**: for a fixed grammar `G` in Chomsky normal form and any letter
+encoding `encT : T ↪ List Bool`, the membership test `cyk G` is computable by a multi-tape Turing
+machine in time polynomial in the encoded input length `(encList encT w).length`
+[Sipser, Theorem 7.16, §7.2, pp. 290–291][Sipser2013]. -/
 theorem computableInPolyTime_cyk (G : ChomskyNormalFormGrammar T) [DecidableEq G.NT]
     (encT : T ↪ List Bool) : ComputableInPolyTime (cyk G) (encList encT) encBool := by
   obtain ⟨e⟩ := nonempty_embedding_nat (Cell G)
