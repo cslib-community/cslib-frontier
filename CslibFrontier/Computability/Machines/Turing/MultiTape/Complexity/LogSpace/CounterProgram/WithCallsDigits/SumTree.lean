@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compare
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Elementary
 public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.ProductBand
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # Sums of many digit streams as digit procedures
@@ -65,75 +63,6 @@ open Cslib.SignedDigitStream MultiTapeTM
 
 attribute [-simp] List.getD_eq_getElem?_getD
 attribute [local simp] List.getD_cons_zero List.getD_cons_succ
-
-/-! ### Digits of averages, doublings and sums -/
-
-section Pure
-
-variable {ι : Type} (x : ι → ℕ → Dig)
-
-/-- The digits of a scaled sum of two normalized expressions are the difference digits of the
-shift and clip of the difference digits of the average. -/
-theorem digits_add_val (v r : ℕ) {a b : NumExpr ι}
-    (ha : |streamVal fun j => (a.digits x j).val| ≤ 1)
-    (hb : |streamVal fun j => (b.digits x j).val| ≤ 1) (t : ℕ) :
-    ((NumExpr.add v r a b).digits x t).val =
-      diffDigit (shiftClipApprox ((v : ℤ) + 1 - r) (diffDigit (pairAvgApprox
-        (fun j => (a.digits x j).val) (fun j => (b.digits x j).val)))) t := by
-  have havg : |((streamVal fun j => (a.digits x j).val) +
-      streamVal fun j => (b.digits x j).val) / 2| ≤ 1 := by
-    rw [abs_div, abs_two]
-    linarith [abs_add_le (streamVal fun j => (a.digits x j).val)
-      (streamVal fun j => (b.digits x j).val)]
-  have hsig := diffDigit_isSignedStream havg
-    (pairAvgApprox_isScaledApprox (isSignedStream_val _) (isSignedStream_val _))
-  have hin : (fun j => (ofApprox (pairAvgApprox (fun j => (a.digits x j).val)
-      (fun j => (b.digits x j).val)) j).val) =
-      diffDigit (pairAvgApprox (fun j => (a.digits x j).val) (fun j => (b.digits x j).val)) :=
-    funext fun j => toDig_val (hsig j)
-  have hd : (NumExpr.add v r a b).digits x t = ofApprox (shiftClipApprox ((v : ℤ) + 1 - r)
-      fun j => (ofApprox (pairAvgApprox (fun j => (a.digits x j).val)
-        (fun j => (b.digits x j).val)) j).val) t := rfl
-  rw [hd, hin]
-  exact toDig_val (diffDigit_isSignedStream (abs_shiftClipVal_le_one _ _)
-    (shiftClipApprox_isScaledApprox _ hsig) t)
-
-/-- The digits of a scaled sum are normalized. -/
-theorem abs_streamVal_digits_add_le (v r : ℕ) (a b : NumExpr ι) :
-    |streamVal fun t => ((NumExpr.add v r a b).digits x t).val| ≤ 1 := by
-  simp only [NumExpr.digits]
-  rw [streamVal_ofApprox (abs_shiftClipVal_le_one _ _)
-    (shiftClipApprox_isScaledApprox _ (isSignedStream_val _))]
-  exact abs_shiftClipVal_le_one _ _
-
-/-- The digits of the constant zero are zero. -/
-theorem digits_const_zero (t : ℕ) : ((NumExpr.const 0 1 : NumExpr ι).digits x t).val = 0 := by
-  have h : ratApprox ((0 : ℕ) / (1 : ℕ) : ℚ) = fun _ => 0 := by
-    funext t
-    simp [ratApprox]
-  simp only [NumExpr.digits, ofApprox, h]
-  cases t <;> simp [diffDigit, toDig]
-
-/-- The digits of a node of the average tree are normalized if the leaves are. -/
-theorem abs_streamVal_halfSum_le {n : ℕ} {y : ℕ → ℕ → Dig}
-    (hy : ∀ i < n, |streamVal fun j => (y i j).val| ≤ 1) :
-    ∀ w s, |streamVal fun j => ((NumExpr.halfSum n w s).digits y j).val| ≤ 1
-  | 0, s => by
-    by_cases hs : s < n
-    · simpa [NumExpr.halfSum, hs, NumExpr.digits] using hy s hs
-    · simp only [NumExpr.halfSum, hs, ↓reduceIte, digits_const_zero]
-      simp [streamVal]
-  | w + 1, s => by
-    simpa only [NumExpr.halfSum] using abs_streamVal_digits_add_le y 0 1 _ _
-
-/-- The digits of a doubled expression are normalized if those of the expression are. -/
-theorem abs_streamVal_doubled_le {e : NumExpr ι}
-    (he : |streamVal fun j => (e.digits x j).val| ≤ 1) :
-    ∀ k, |streamVal fun j => ((e.doubled k).digits x j).val| ≤ 1
-  | 0 => by simpa [NumExpr.doubled] using he
-  | k + 1 => by simpa only [NumExpr.doubled] using abs_streamVal_digits_add_le x 1 1 _ _
-
-end Pure
 
 /-! ### The procedures -/
 
@@ -243,7 +172,6 @@ structure SumHyp (P : WithCalls) (w : List Bool) (W G : ℕ) (a : SumIdx) (pl : 
   y_dk (g : List ℕ) (u : ℕ) : Base g → y (write g a.dk u) = y g
   hG (g : List ℕ) : Base g → ∀ j ≤ JL, width (write g pl j) ≤ G
   hWV : 3 * (2 * (encNat V).length + 1) ≤ W
-  hV : 12 ≤ V
   hW : 12 * (2 * M + 1) ≤ W
   hM : JL + 1024 ≤ 2 ^ M
   hD : 2 ≤ D
@@ -275,33 +203,42 @@ namespace SumHyp
 variable {a : SumIdx} {pl : ℕ} {Base : List ℕ → Prop} {y : List ℕ → ℕ → ℕ → Dig}
   {V JL D b M : ℕ}
 
+/-- The bound on the registers of the procedures: the values up to `V` and the digit codes. -/
+private def capV (V : ℕ) : ℕ := max V 12
+
+private theorem capV_ge : V ≤ capV V ∧ 12 ≤ capV V := ⟨le_max_left _ _, le_max_right _ _⟩
+
 private theorem widthV (h : SumHyp P w W G a pl Base y V JL D b M) {r : List ℕ}
-    (hl : r.length ≤ 3) (hr : ∀ v ∈ r, v ≤ V) : width r ≤ W :=
-  width_le_of_le hr ((Nat.mul_le_mul_right _ hl).trans h.hWV)
+    (hl : r.length ≤ 3) (hr : ∀ v ∈ r, v ≤ capV V) : width r ≤ W := by
+  rcases le_total 12 V with hV | hV
+  · rw [capV, max_eq_left hV] at hr
+    exact width_le_of_le hr ((Nat.mul_le_mul_right _ hl).trans h.hWV)
+  · rw [capV, max_eq_right hV] at hr
+    have hM : 10 ≤ M := by
+      by_contra hlt
+      have := Nat.pow_le_pow_right (n := 2) (by norm_num) (show M ≤ 9 by omega)
+      have := h.hM
+      omega
+    have h12 : (encNat 12).length = 4 := by decide
+    refine width_le_of_le hr ((Nat.mul_le_mul_right _ hl).trans ?_)
+    have := h.hW
+    rw [h12]
+    omega
 
 private theorem fitsV (h : SumHyp P w W G a pl Base y V JL D b M) {g r : List ℕ}
-    (hg : width g ≤ G) (hl : r.length ≤ 3) (hr : ∀ v ∈ r, v ≤ V) : Fits W G (g, r) :=
+    (hg : width g ≤ G) (hl : r.length ≤ 3) (hr : ∀ v ∈ r, v ≤ capV V) : Fits W G (g, r) :=
   ⟨hg, h.widthV hl hr⟩
 
 private theorem width_zeros_le : width [0, 0] ≤ 6 := by decide
 
 private theorem width_zero_le : width [0] ≤ 3 := by decide
 
-private theorem code_le_V (h : SumHyp P w W G a pl Base y V JL D b M) (d : Dig) :
-    code d.val ≤ V :=
-  (code_le (isSignedStream_val (fun _ => d) 0)).trans h.hV
-
-/-- The average of two normalized streams has signed difference digits. -/
-private theorem isSignedStream_avg {x y : ℕ → ℤ} (hx : IsSignedStream x) (hy : IsSignedStream y)
-    (hvx : |streamVal x| ≤ 1) (hvy : |streamVal y| ≤ 1) :
-    IsSignedStream (diffDigit (pairAvgApprox x y)) := by
-  have havg : |(streamVal x + streamVal y) / 2| ≤ 1 := by
-    rw [abs_div, abs_two]
-    linarith [abs_add_le (streamVal x) (streamVal y)]
-  exact diffDigit_isSignedStream havg (pairAvgApprox_isScaledApprox hx hy)
+private theorem code_le_V (V : ℕ) (d : Dig) :
+    code d.val ≤ capV V :=
+  (code_le (isSignedStream_val (fun _ => d) 0)).trans capV_ge.2
 
 /-- A node of `2 ^ 0` leaves is a leaf or zero. -/
-theorem node_zero (h : SumHyp P w W G a pl Base y V JL D b M) {J : ℕ} (hJ : J ≤ JL) :
+private theorem node_zero (h : SumHyp P w W G a pl Base y V JL D b M) {J : ℕ} (hJ : J ≤ JL) :
     DigitProc P w W G pl a.node (NodeOk a Base V 0) (nodeX a y 0) J D (b + 8) := by
   intro g ⟨hB, hh, hoff, hcV⟩ t ht _ rfl
   rw [h.node]
@@ -311,7 +248,7 @@ theorem node_zero (h : SumHyp P w W G a pl Base y V JL D b M) {J : ℕ} (hJ : J 
   have hoff' : g₀.getD a.off 0 = g.getD a.off 0 := getD_write_ne h.pl_off.symm
   have hcnt : g₀.getD a.cnt 0 = g.getD a.cnt 0 := getD_write_ne h.pl_cnt.symm
   have hoV : g.getD a.off 0 ≤ V := by have := Nat.one_le_two_pow (n := 0); omega
-  have hV := h.hV
+  have hV := capV_ge (V := V)
   set s := g.getD a.off 0
   set c := g.getD a.cnt 0
   have r₁ : P.Runs w W G (.load 0 a.half) (g₀, []) (D * t + (b + 8)) (g₀, [1]) :=
@@ -326,10 +263,9 @@ theorem node_zero (h : SumHyp P w W G a pl Base y V JL D b M) {J : ℕ} (hJ : J 
   have hx : nodeX a y 0 g t = if s < c then (y g s t).val else 0 := by
     simp only [nodeX, NumExpr.halfSum]
     split_ifs
-    · rfl
-    · exact digits_const_zero _ _
+    exacts [rfl, NumExpr.digits_const_zero _ _]
   by_cases hs : s < c
-  · have hcode := code_le_V h (y g s t)
+  · have hcode := code_le_V V (y g s t)
     have r₄ : P.Runs w W G (.assign 0 (.const 0)) (g₀, [s, c]) (D * t + (b + 8)) (g₀, [0, c]) :=
       runs_assign_eq (h.fitsV hG (by simp) (by simp; omega))
         (h.fitsV hG (by simp) (by simp; omega)) (by simp [write])
@@ -358,7 +294,7 @@ theorem left_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) {u J bn : ℕ
       J D (bn + 4) := by
   intro g ⟨hB, hh, hoff, hcV⟩ t ht _ rfl
   rw [h.left]
-  have hV := h.hV
+  have hV := capV_ge (V := V)
   have hp : 2 ^ (u + 1) = 2 * 2 ^ u := by ring
   have hpos := Nat.one_le_two_pow (n := u)
   set g₁ := write g a.half (2 ^ u)
@@ -373,15 +309,15 @@ theorem left_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) {u J bn : ℕ
   have e₂ : write (write g₁ pl t) a.half (2 ^ u * 2) = write g pl t := by
     rw [write_comm _ h.pl_half, write_write, show 2 ^ u * 2 = 2 ^ (u + 1) by ring, ← hh,
       write_getD_self hl]
-  have hc := code_le_V h ((NumExpr.halfSum (g₁.getD a.cnt 0) u (g₁.getD a.off 0)).digits
+  have hc := code_le_V V ((NumExpr.halfSum (g₁.getD a.cnt 0) u (g₁.getD a.off 0)).digits
     (y g₁) t)
   have r₄ := hn.runs_call (g := g₁) (r := [0]) (i := 0) (n := D * t + (bn + 4)) hok ht
     (h.widthV (by simp) (by simp))
-    (h.widthV (by simp [write]) (forall_mem_write (by simp) (Nat.zero_le _) (code_le_V h _)))
+    (h.widthV (by simp [write]) (forall_mem_write (by simp) (Nat.zero_le _) (code_le_V V _)))
     (by have := width_zero_le; omega)
   simp only [write, List.tail_cons] at r₄
   set cd := code (nodeX a y u g₁ t)
-  have hcd : cd ≤ V := hc
+  have hcd : cd ≤ capV V := hc
   refine ⟨_, .seq (runs_load_eq (h.fitsV hG (by simp) (by simp))
       (h.fitsV (r := [2 ^ (u + 1)]) hG (by simp) (by simp; omega))
       (by simp [write, getD_write_ne h.pl_half.symm, hh]))
@@ -408,7 +344,7 @@ theorem right_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) {u J bn : �
         j).val) J D (bn + 8) := by
   intro g ⟨hB, hh, hoff, hcV⟩ t ht _ rfl
   rw [h.right]
-  have hV := h.hV
+  have hV := capV_ge (V := V)
   have hp : 2 ^ (u + 1) = 2 * 2 ^ u := by ring
   have hpos := Nat.one_le_two_pow (n := u)
   set s := g.getD a.off 0
@@ -441,15 +377,15 @@ theorem right_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) {u J bn : �
     rw [getD_write_ne h.pl_half.symm, getD_write_ne h.off_half.symm, getD_write_self]
   have hg₁o : (write g₁ pl t).getD a.off 0 = s := by
     rw [getD_write_ne h.pl_off.symm, getD_write_ne h.off_half]
-  have hc := code_le_V h ((NumExpr.halfSum (g₂.getD a.cnt 0) u (g₂.getD a.off 0)).digits
+  have hc := code_le_V V ((NumExpr.halfSum (g₂.getD a.cnt 0) u (g₂.getD a.off 0)).digits
     (y g₂) t)
   have r₇ := hn.runs_call (g := g₂) (r := [0, 0]) (i := 0) (n := D * t + (bn + 8)) hok ht
     (h.widthV (by simp) (by simp))
-    (h.widthV (by simp [write]) (forall_mem_write (by simp) (Nat.zero_le _) (code_le_V h _)))
+    (h.widthV (by simp [write]) (forall_mem_write (by simp) (Nat.zero_le _) (code_le_V V _)))
     (by have := width_zeros_le; omega)
   simp only [write, List.tail_cons] at r₇
   set cd := code (nodeX a y u g₂ t)
-  have hcd : cd ≤ V := hc
+  have hcd : cd ≤ capV V := hc
   refine ⟨_, .seq (runs_load_eq (h.fitsV hG (by simp) (by simp))
       (h.fitsV (r := [2 ^ (u + 1)]) hG (by simp) (by simp; omega))
       (by simp [write, getD_write_ne h.pl_half.symm, hh]))
@@ -493,23 +429,20 @@ theorem node_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) :
     have hl := (left_digitProc h hJL ih).mono (b' := b + 8 + u * sumLevelCost D + 8) (by omega)
     have hr := right_digitProc h hJL ih
     have hnorm (g : List ℕ) (hg : NodeOk a Base V (u + 1) g) (s : ℕ) :=
-      abs_streamVal_halfSum_le (h.normal g hg.1) u s
+      NumExpr.abs_streamVal_halfSum_le (h.normal g hg.1) u s
     have havg := avgBody_digitProc (J' := J + 5) h.avg hl hr (fun _ _ => isSignedStream_val _)
       (fun _ _ => isSignedStream_val _) (fun g hg => hnorm g hg _) (fun g hg => hnorm g hg _) h.hD
       (h.hM.trans' (by omega)) h.hW (by omega)
     have hclip := clipBody_digitProc (J' := J) h.clip havg
-      (fun g hg => isSignedStream_avg (isSignedStream_val _) (isSignedStream_val _)
-        (hnorm g hg _) (hnorm g hg _))
+      (fun g hg => isSignedStream_diffDigit_pairAvgApprox (isSignedStream_val _)
+        (isSignedStream_val _) (hnorm g hg _) (hnorm g hg _))
       h.hD (h.hM.trans' (by omega)) h.hW (by omega)
     intro g hg t ht _ rfl
     obtain ⟨hB, hh, hoff, hcV⟩ := hg
     rw [h.node]
-    have hV := h.hV
+    have hV := capV_ge (V := V)
     have hG := h.hG g hB t (by omega)
-    have h2 : 2 ≤ 2 ^ (u + 1) := by
-      have := Nat.one_le_two_pow (n := u)
-      rw [pow_succ]
-      omega
+    have h2 : 2 ≤ 2 ^ (u + 1) := Nat.le_self_pow (Nat.succ_ne_zero u) 2
     have r₃ := hclip.runs_call (g := g) (r := [0]) (i := 0)
       (n := D * t + (b + 8 + (u + 1) * sumLevelCost D)) ⟨hB, hh, hoff, hcV⟩ ht
       (h.widthV (by simp) (by simp))
@@ -517,9 +450,9 @@ theorem node_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) :
         simp only [write, List.tail_cons, List.forall_mem_cons, List.not_mem_nil,
           IsEmpty.forall_iff, forall_const, and_true]
         exact (code_le (diffDigit_isSignedStream (abs_shiftClipVal_le_one _ _)
-          (shiftClipApprox_isScaledApprox _ (isSignedStream_avg (isSignedStream_val _)
-            (isSignedStream_val _) (hnorm g ⟨hB, hh, hoff, hcV⟩ _)
-            (hnorm g ⟨hB, hh, hoff, hcV⟩ _))) t)).trans hV))
+          (shiftClipApprox_isScaledApprox _ (isSignedStream_diffDigit_pairAvgApprox
+            (isSignedStream_val _) (isSignedStream_val _) (hnorm g ⟨hB, hh, hoff, hcV⟩ _)
+            (hnorm g ⟨hB, hh, hoff, hcV⟩ _))) t)).trans hV.2))
       (by
         have := width_zero_le
         have : (0 + 5) * D = 5 * D := by ring
@@ -535,8 +468,8 @@ theorem node_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) :
         (h.fitsV hG (by simp) (by simp; omega)) (h.fitsV hG (by simp) (by simp))
         (by simp [write])) r₃)), rfl, ?_⟩
     simp only [List.getD_cons_zero, nodeX, NumExpr.halfSum]
-    rw [digits_add_val _ 0 1 (abs_streamVal_halfSum_le (h.normal g hB) u _)
-      (abs_streamVal_halfSum_le (h.normal g hB) u _)]
+    rw [NumExpr.digits_add_val _ 0 1 (NumExpr.abs_streamVal_halfSum_le (h.normal g hB) u _)
+      (NumExpr.abs_streamVal_halfSum_le (h.normal g hB) u _)]
     norm_num
 
 /-- A copy of a doubling of `k + 1` is the doubled tree with `k` doublings. -/
@@ -547,7 +480,7 @@ theorem dwrap_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) {u k J bn : 
   intro g ⟨hN, ho, hk, hkV⟩ t ht _ rfl
   rw [h.dwrap]
   have hB := hN.1
-  have hV := h.hV
+  have hV := capV_ge (V := V)
   set g₁ := write g a.dk k
   have hB₁ : Base g₁ := h.base_dk g _ hB (by omega)
   have hok : DblOk a Base V u k g₁ := ⟨⟨hB₁,
@@ -565,11 +498,11 @@ theorem dwrap_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) {u k J bn : 
   have r₄ := hn.runs_call (g := g₁) (r := [0]) (i := 0) (n := D * t + (bn + 4)) hok ht
     (h.widthV (by simp) (by simp))
     (h.widthV (by simp [write])
-      (forall_mem_write (by simp) (Nat.zero_le _) (code_le_V h _)))
+      (forall_mem_write (by simp) (Nat.zero_le _) (code_le_V V _)))
     (by have := width_zero_le; omega)
   simp only [write, List.tail_cons] at r₄
   set cd := code (dblX a y u k g₁ t)
-  have hcd : cd ≤ V := code_le_V h _
+  have hcd : cd ≤ capV V := code_le_V V _
   refine ⟨_, .seq (runs_load_eq (r' := [k + 1]) (h.fitsV hG (by simp) (by simp))
       (h.fitsV hG (by simp) (by simp; omega))
       (by simp [write, getD_write_ne h.pl_dk.symm, hk]))
@@ -598,13 +531,13 @@ theorem dbl_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) (u : ℕ) :
     intro g hg t ht _ rfl
     obtain ⟨hN, ho, hk, -⟩ := hg
     rw [h.dbl]
-    have hV := h.hV
+    have hV := capV_ge (V := V)
     have hG := h.hG g hN.1 t (by omega)
     have r₂ := hn.runs_call (g := g) (r := [0]) (i := 0)
       (n := D * t + (b + 12 + (u + 1) * sumLevelCost D + 0 * sumDblCost D)) hN ht
       (h.widthV (by simp) (by simp))
       (h.widthV (by simp [write])
-      (forall_mem_write (by simp) (Nat.zero_le _) (code_le_V h _)))
+      (forall_mem_write (by simp) (Nat.zero_le _) (code_le_V V _)))
       (by have := width_zero_le; omega)
     simp only [write, List.tail_cons] at r₂
     refine ⟨_, .seq (runs_load_eq (r' := [0]) (h.fitsV hG (by simp) (by simp))
@@ -616,19 +549,20 @@ theorem dbl_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) (u : ℕ) :
     have hJL : J + 11 ≤ JL := by rw [Nat.mul_succ] at hJ; omega
     have hw := dwrap_digitProc h hJL ih
     have hnorm (g : List ℕ) (hg : DblOk a Base V u (k + 1) g) :=
-      abs_streamVal_doubled_le (y g) (abs_streamVal_halfSum_le (h.normal g hg.1.1) (u + 1) 0) k
+      NumExpr.abs_streamVal_doubled_le (y g)
+        (NumExpr.abs_streamVal_halfSum_le (h.normal g hg.1.1) (u + 1) 0) k
     have havg := avgBody_digitProc (J' := J + 6) h.davg hw hw (fun _ _ => isSignedStream_val _)
       (fun _ _ => isSignedStream_val _) hnorm hnorm h.hD
       (h.hM.trans' (by omega)) h.hW (by omega)
     have hclip := clipBody_digitProc (J' := J) h.dclip havg
-      (fun g hg => isSignedStream_avg (isSignedStream_val _) (isSignedStream_val _)
-        (hnorm g hg) (hnorm g hg))
+      (fun g hg => isSignedStream_diffDigit_pairAvgApprox (isSignedStream_val _)
+        (isSignedStream_val _) (hnorm g hg) (hnorm g hg))
       h.hD (h.hM.trans' (by omega)) h.hW
       (by omega)
     intro g hg t ht _ rfl
     obtain ⟨hN, ho, hk, hkV⟩ := hg
     rw [h.dbl]
-    have hV := h.hV
+    have hV := capV_ge (V := V)
     have hG := h.hG g hN.1 t (by omega)
     have r₃ := hclip.runs_call (g := g) (r := [0]) (i := 0)
       (n := D * t + (b + 12 + (u + 1) * sumLevelCost D + (k + 1) * sumDblCost D))
@@ -637,9 +571,9 @@ theorem dbl_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) (u : ℕ) :
         simp only [write, List.tail_cons, List.forall_mem_cons, List.not_mem_nil,
           IsEmpty.forall_iff, forall_const, and_true]
         exact (code_le (diffDigit_isSignedStream (abs_shiftClipVal_le_one _ _)
-          (shiftClipApprox_isScaledApprox _ (isSignedStream_avg (isSignedStream_val _)
-            (isSignedStream_val _) (hnorm g ⟨hN, ho, hk, hkV⟩)
-            (hnorm g ⟨hN, ho, hk, hkV⟩))) t)).trans hV))
+          (shiftClipApprox_isScaledApprox _ (isSignedStream_diffDigit_pairAvgApprox
+            (isSignedStream_val _) (isSignedStream_val _) (hnorm g ⟨hN, ho, hk, hkV⟩)
+            (hnorm g ⟨hN, ho, hk, hkV⟩))) t)).trans hV.2))
       (by
         have := width_zero_le
         have : (1 + 5) * D = 6 * D := by ring
@@ -655,9 +589,10 @@ theorem dbl_digitProc (h : SumHyp P w W G a pl Base y V JL D b M) (u : ℕ) :
         (h.fitsV hG (by simp) (by simp; omega)) (h.fitsV hG (by simp) (by simp))
         (by simp [write])) r₃)), rfl, ?_⟩
     simp only [List.getD_cons_zero, dblX, NumExpr.doubled]
-    rw [digits_add_val _ 1 1 (abs_streamVal_doubled_le _
-      (abs_streamVal_halfSum_le (h.normal g hN.1) (u + 1) 0) k)
-      (abs_streamVal_doubled_le _ (abs_streamVal_halfSum_le (h.normal g hN.1) (u + 1) 0) k)]
+    rw [NumExpr.digits_add_val _ 1 1 (NumExpr.abs_streamVal_doubled_le _
+      (NumExpr.abs_streamVal_halfSum_le (h.normal g hN.1) (u + 1) 0) k)
+      (NumExpr.abs_streamVal_doubled_le _
+        (NumExpr.abs_streamVal_halfSum_le (h.normal g hN.1) (u + 1) 0) k)]
     norm_num
     rfl
 

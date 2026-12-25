@@ -47,6 +47,8 @@ an approximation of its value. This is a pure specification; no procedure comput
 * `Cslib.SignedDigitStream.NumExpr.digits_neg_val`,
   `Cslib.SignedDigitStream.NumExpr.digits_mul_const_val`: the digits of a negation and of a
   constant times an expression.
+* `Cslib.SignedDigitStream.NumExpr.digits_add_val`: the digits of a scaled sum of two normalized
+  expressions.
 -/
 
 public section
@@ -226,6 +228,44 @@ theorem digits_mul_const_val (x : ι → ℕ → Dig) {p q : ℕ} (hpq : p ≤ q
   exact toDig_val (diffDigit_isSignedStream h1
     (mulApprox_isScaledApprox (ratStream_isSignedStream hr) (isSignedStream_val _)) t)
 
+/-- The digits of a scaled sum of two normalized expressions are the difference digits of the
+shift and clip of the difference digits of the average. -/
+theorem digits_add_val (x : ι → ℕ → Dig) (v r : ℕ) {a b : NumExpr ι}
+    (ha : |streamVal fun j => (a.digits x j).val| ≤ 1)
+    (hb : |streamVal fun j => (b.digits x j).val| ≤ 1) (t : ℕ) :
+    ((NumExpr.add v r a b).digits x t).val =
+      diffDigit (shiftClipApprox ((v : ℤ) + 1 - r) (diffDigit (pairAvgApprox
+        (fun j => (a.digits x j).val) (fun j => (b.digits x j).val)))) t := by
+  have hsig := isSignedStream_diffDigit_pairAvgApprox (isSignedStream_val _)
+    (isSignedStream_val _) ha hb
+  have hin : (fun j => (ofApprox (pairAvgApprox (fun j => (a.digits x j).val)
+      (fun j => (b.digits x j).val)) j).val) =
+      diffDigit (pairAvgApprox (fun j => (a.digits x j).val) (fun j => (b.digits x j).val)) :=
+    funext fun j => toDig_val (hsig j)
+  have hd : (NumExpr.add v r a b).digits x t = ofApprox (shiftClipApprox ((v : ℤ) + 1 - r)
+      fun j => (ofApprox (pairAvgApprox (fun j => (a.digits x j).val)
+        (fun j => (b.digits x j).val)) j).val) t := rfl
+  rw [hd, hin]
+  exact toDig_val (diffDigit_isSignedStream (abs_shiftClipVal_le_one _ _)
+    (shiftClipApprox_isScaledApprox _ hsig) t)
+
+/-- The digits of a scaled sum are normalized. -/
+theorem abs_streamVal_digits_add_le (x : ι → ℕ → Dig) (v r : ℕ) (a b : NumExpr ι) :
+    |streamVal fun t => ((NumExpr.add v r a b).digits x t).val| ≤ 1 := by
+  simp only [NumExpr.digits]
+  rw [streamVal_ofApprox (abs_shiftClipVal_le_one _ _)
+    (shiftClipApprox_isScaledApprox _ (isSignedStream_val _))]
+  exact abs_shiftClipVal_le_one _ _
+
+/-- The digits of the constant zero are zero. -/
+theorem digits_const_zero (x : ι → ℕ → Dig) (t : ℕ) :
+    ((const 0 1 : NumExpr ι).digits x t).val = 0 := by
+  have h : ratApprox ((0 : ℕ) / (1 : ℕ) : ℚ) = fun _ => 0 := by
+    funext t
+    simp [ratApprox]
+  simp only [NumExpr.digits, ofApprox, h]
+  cases t <;> simp [diffDigit, toDig]
+
 /-- **The digits of a normalized expression represent its value.** -/
 theorem streamVal_digits (x : ι → ℕ → Dig) {e : NumExpr ι}
     (he : e.Valid fun i => streamVal fun j => (x i j).val) :
@@ -309,7 +349,7 @@ so its digits are the shifted average of the digits of the copy, with a shift by
 does not depend on `k`. -/
 @[expose] def doubled (e : NumExpr ι) : ℕ → NumExpr ι
   | 0 => e
-  | k + 1 => add 1 1 (doubled e k) (doubled e k)
+  | k + 1 => let d := doubled e k; add 1 1 d d
 
 /-- A doubled expression is normalized if `e` is and the last doubling is, with the value of `e`
 times `2 ^ k`. -/
@@ -332,6 +372,25 @@ theorem doubled_spec {a : ι → ℝ} {e : NumExpr ι} (he : e.Valid a) {k : ℕ
     refine ⟨⟨hv, hv, le_rfl, ?_⟩, hval⟩
     rw [← eval, ← doubled, hval]
     exact hk
+
+/-- The digits of a node of the average tree are normalized if the leaves are. -/
+theorem abs_streamVal_halfSum_le {n : ℕ} {y : ℕ → ℕ → Dig}
+    (hy : ∀ i < n, |streamVal fun j => (y i j).val| ≤ 1) :
+    ∀ w s, |streamVal fun j => ((NumExpr.halfSum n w s).digits y j).val| ≤ 1
+  | 0, s => by
+    by_cases hs : s < n
+    · simpa [NumExpr.halfSum, hs, NumExpr.digits] using hy s hs
+    · simp only [NumExpr.halfSum, hs, ↓reduceIte, digits_const_zero]
+      simp [streamVal]
+  | w + 1, s => by
+    simpa only [NumExpr.halfSum] using abs_streamVal_digits_add_le y 0 1 _ _
+
+/-- The digits of a doubled expression are normalized if those of the expression are. -/
+theorem abs_streamVal_doubled_le (x : ι → ℕ → Dig) {e : NumExpr ι}
+    (he : |streamVal fun j => (e.digits x j).val| ≤ 1) :
+    ∀ k, |streamVal fun j => ((e.doubled k).digits x j).val| ≤ 1
+  | 0 => by simpa [NumExpr.doubled] using he
+  | k + 1 => by simpa only [NumExpr.doubled] using abs_streamVal_digits_add_le x 1 1 _ _
 
 /-- The sum of the first `n` leaves, for `n ≤ 2 ^ (w + 1)`, scaled by `2 ^ v / 2 ^ (w + 1)`: the
 average of the leaves `0, …, 2 ^ (w + 1) - 1` (`halfSum`) doubled `v` times. Every node shifts
