@@ -39,7 +39,6 @@ no solution and has a start rule of its own.
 
 ## Main definitions
 
-* `Cslib.PostCorrespondence.ContextFree.complementRules`: the rules above.
 * `Cslib.PostCorrespondence.ContextFree.universalityGrammar`: the universality grammar.
 * `Cslib.PostCorrespondence.ContextFree.fullGrammar`: a grammar generating all words.
 
@@ -61,11 +60,13 @@ no solution and has a start rule of its own.
   Computation*][Hopcroft2006]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.PostCorrespondence.ContextFree
 
 open Cslib.Language Cslib.ForMathlib
+open ListGrammar (linRule termRule derives_linRule derives_termRule
+  primrec₂_linRule primrec_termRule)
 
 variable {side : Domino Bool → List Bool} {P : List (Domino Bool)}
 
@@ -110,11 +111,11 @@ private theorem not_map_some_reverse_suffix_iff {s : List Bool} {w : List (Optio
 /-! ### The rules -/
 
 /-- The word `0ⁱ`. -/
-def zeros (i : ℕ) : List (Option Bool) :=
+private def zeros (i : ℕ) : List (Option Bool) :=
   List.replicate i (some false)
 
 /-- The rules generating `β(j) x` for the words `x` that do not end with the reversal of `s`. -/
-def mismatchRules (k j : ℕ) (s : List Bool) : List (ContextFreeRule (Option Bool) ℕ) :=
+private def mismatchRules (k j : ℕ) (s : List Bool) : List (ContextFreeRule (Option Bool) ℕ) :=
   (List.range s.length).flatMap fun i =>
     [termRule k (indexCode j ++ (s.take i).reverse.map some),
       linRule k (indexCode j) 3 (none :: (s.take i).reverse.map some),
@@ -123,7 +124,7 @@ def mismatchRules (k j : ℕ) (s : List Bool) : List (ContextFreeRule (Option Bo
 /-- The rules of a nonterminal `k` that, for nonempty `P`, generates the words other than `none`
 that are not in `matchLanguage side P`. The nonterminal `3` is meant to generate all words. For
 empty `P`, the rule `k → 3` makes `k` generate all words. -/
-def complementRules (k : ℕ) (side : Domino Bool → List Bool) (P : List (Domino Bool)) :
+private def complementRules (k : ℕ) (side : Domino Bool → List Bool) (P : List (Domino Bool)) :
     List (ContextFreeRule (Option Bool) ℕ) :=
   linRule k (zeros P.length) 3 [] ::
     ([none, some false, some true].map (fun a => linRule k [none, a] 3 []) ++
@@ -132,7 +133,7 @@ def complementRules (k : ℕ) (side : Domino Bool → List Bool) (P : List (Domi
           linRule k (zeros (j + 1) ++ [none]) 3 [] :: mismatchRules k j (side (domino P j)))
 
 /-- The rules `3 → ε` and `3 → a 3` of a nonterminal `3` generating all words. -/
-def fullRules : List (ContextFreeRule (Option Bool) ℕ) :=
+private def fullRules : List (ContextFreeRule (Option Bool) ℕ) :=
   termRule 3 [] :: [none, some false, some true].map fun a => linRule 3 [a] 3 []
 
 /-- A grammar generating all words. -/
@@ -145,7 +146,8 @@ def universalityGrammar (P : List (Domino Bool)) : ListGrammar (Option Bool) :=
   ⟨0, termRule 0 [none] :: linRule 0 [] 1 [] :: linRule 0 [] 2 [] ::
     (fullRules ++ (complementRules 1 Domino.top P ++ complementRules 2 Domino.bottom P))⟩
 
-theorem mem_mismatchRules_iff {k j : ℕ} {s : List Bool} {r : ContextFreeRule (Option Bool) ℕ} :
+private theorem mem_mismatchRules_iff {k j : ℕ} {s : List Bool}
+    {r : ContextFreeRule (Option Bool) ℕ} :
     r ∈ mismatchRules k j s ↔ ∃ i < s.length,
       r = termRule k (indexCode j ++ (s.take i).reverse.map some) ∨
         r = linRule k (indexCode j) 3 (none :: (s.take i).reverse.map some) ∨
@@ -154,7 +156,7 @@ theorem mem_mismatchRules_iff {k j : ℕ} {s : List Bool} {r : ContextFreeRule (
   simp only [mismatchRules, List.mem_flatMap, List.mem_range, List.mem_cons, List.not_mem_nil,
     or_false]
 
-theorem mem_complementRules_iff {k : ℕ} {r : ContextFreeRule (Option Bool) ℕ} :
+private theorem mem_complementRules_iff {k : ℕ} {r : ContextFreeRule (Option Bool) ℕ} :
     r ∈ complementRules k side P ↔ r = linRule k (zeros P.length) 3 [] ∨
       (∃ a, r = linRule k [none, a] 3 []) ∨ ∃ j < P.length,
         r = linRule k (indexCode j) k (sideWord side P j) ∨ r = termRule k (zeros j) ∨
@@ -168,13 +170,13 @@ theorem mem_complementRules_iff {k : ℕ} {r : ContextFreeRule (Option Bool) ℕ
   simp only [complementRules, List.mem_cons, List.mem_append, List.map_cons, List.map_nil,
     List.not_mem_nil, or_false, List.mem_flatMap, List.mem_range]
 
-theorem input_of_mem_complementRules {k : ℕ} {r : ContextFreeRule (Option Bool) ℕ}
+private theorem input_of_mem_complementRules {k : ℕ} {r : ContextFreeRule (Option Bool) ℕ}
     (hr : r ∈ complementRules k side P) : r.input = k := by
   obtain rfl | ⟨a, rfl⟩ | ⟨j, -, rfl | rfl | rfl | hr⟩ := mem_complementRules_iff.mp hr
   any_goals rfl
   obtain ⟨i, -, rfl | rfl | rfl⟩ := mem_mismatchRules_iff.mp hr <;> rfl
 
-theorem input_of_mem_fullRules {r : ContextFreeRule (Option Bool) ℕ} (hr : r ∈ fullRules) :
+private theorem input_of_mem_fullRules {r : ContextFreeRule (Option Bool) ℕ} (hr : r ∈ fullRules) :
     r.input = 3 := by
   simp only [fullRules, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil,
     or_false] at hr
@@ -183,7 +185,7 @@ theorem input_of_mem_fullRules {r : ContextFreeRule (Option Bool) ℕ} (hr : r �
 /-! ### The generated languages -/
 
 /-- In a grammar with the rules `fullRules`, the nonterminal `3` derives every word. -/
-theorem gen_of_fullRules {G : ListGrammar (Option Bool)} (hG : ∀ r ∈ fullRules, r ∈ G.rules)
+private theorem gen_of_fullRules {G : ListGrammar (Option Bool)} (hG : ∀ r ∈ fullRules, r ∈ G.rules)
     (w : List (Option Bool)) : Gen G 3 w := by
   induction w with
   | nil => exact Gen.of_termRule (hG _ (by simp [fullRules]))
@@ -352,7 +354,7 @@ private theorem ne_nestWord_of_gen {G : ListGrammar (Option Bool)} {k : ℕ}
     · obtain ⟨rfl, rfl⟩ := indexCode_append_inj (hw.symm.trans h)
       exact hx (List.suffix_append _ _)
 
-theorem mem_rules_universalityGrammar_one {r : ContextFreeRule (Option Bool) ℕ}
+private theorem mem_rules_universalityGrammar_one {r : ContextFreeRule (Option Bool) ℕ}
     (hr : r.input = 1) :
     r ∈ (universalityGrammar P).rules ↔ r ∈ complementRules 1 Domino.top P := by
   have h2 : r ∉ complementRules 2 Domino.bottom P := fun h => by
@@ -362,7 +364,7 @@ theorem mem_rules_universalityGrammar_one {r : ContextFreeRule (Option Bool) ℕ
   have h0' : r ≠ termRule 0 [none] := by rintro rfl; simp [termRule] at hr
   simp [universalityGrammar, h0, h0', h2, h3]
 
-theorem mem_rules_universalityGrammar_two {r : ContextFreeRule (Option Bool) ℕ}
+private theorem mem_rules_universalityGrammar_two {r : ContextFreeRule (Option Bool) ℕ}
     (hr : r.input = 2) :
     r ∈ (universalityGrammar P).rules ↔ r ∈ complementRules 2 Domino.bottom P := by
   have h1 : r ∉ complementRules 1 Domino.top P := fun h => by
@@ -372,7 +374,7 @@ theorem mem_rules_universalityGrammar_two {r : ContextFreeRule (Option Bool) ℕ
   have h0' : r ≠ termRule 0 [none] := by rintro rfl; simp [termRule] at hr
   simp [universalityGrammar, h0, h0', h1, h3]
 
-theorem mem_rules_universalityGrammar_zero {r : ContextFreeRule (Option Bool) ℕ}
+private theorem mem_rules_universalityGrammar_zero {r : ContextFreeRule (Option Bool) ℕ}
     (hr : r.input = 0) :
     r ∈ (universalityGrammar P).rules ↔
       r = termRule 0 [none] ∨ r = linRule 0 [] 1 [] ∨ r = linRule 0 [] 2 [] := by
@@ -392,9 +394,9 @@ private theorem mem_language_universalityGrammar_iff {w : List (Option Bool)} :
     obtain rfl | rfl | rfl := (mem_rules_universalityGrammar_zero h0).mp hr
     · exact .inl (derives_termRule.mp h)
     · obtain ⟨x, rfl, hx⟩ := derives_linRule.mp h
-      exact .inr (.inl (by simpa using hx))
+      exact .inr (.inl (by simpa [Gen] using hx))
     · obtain ⟨x, rfl, hx⟩ := derives_linRule.mp h
-      exact .inr (.inr (by simpa using hx))
+      exact .inr (.inr (by simpa [Gen] using hx))
   · rintro (rfl | h | h)
     · exact ⟨_, (mem_rules_universalityGrammar_zero rfl).mpr (.inl rfl), rfl,
         derives_termRule.mpr rfl⟩
@@ -445,10 +447,10 @@ theorem language_fullGrammar : fullGrammar.toGrammar.language = ⊤ :=
 
 /-! ### Computability of the construction -/
 
-theorem primrec_zeros : Primrec zeros :=
+private theorem primrec_zeros : Primrec zeros :=
   Primrec.list_replicate.comp Primrec.id (Primrec.const _)
 
-theorem primrec₂_mismatchRules (k : ℕ) : Primrec₂ (mismatchRules k) := by
+private theorem primrec₂_mismatchRules (k : ℕ) : Primrec₂ (mismatchRules k) := by
   have hj : Primrec fun p : (ℕ × List Bool) × ℕ => indexCode p.1.1 :=
     primrec_indexCode.comp (Primrec.fst.comp Primrec.fst)
   have ht : Primrec fun p : (ℕ × List Bool) × ℕ => (p.1.2.take p.2).reverse.map some :=
@@ -465,7 +467,7 @@ theorem primrec₂_mismatchRules (k : ℕ) : Primrec₂ (mismatchRules k) := by
         (Primrec.list_cons.comp ((primrec₂_linRule k 3).comp hj (Primrec.list_cons.comp hb ht))
           (Primrec.const [])))).to₂
 
-theorem primrec_complementRules (k : ℕ) (hs : Primrec side) :
+private theorem primrec_complementRules (k : ℕ) (hs : Primrec side) :
     Primrec (complementRules k side) := by
   have hj : Primrec fun p : List (Domino Bool) × ℕ => p.2 := Primrec.snd
   have hrules : Primrec₂ fun (P : List (Domino Bool)) (j : ℕ) =>

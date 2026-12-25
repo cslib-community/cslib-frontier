@@ -28,13 +28,10 @@ is, when it encodes a solution of `P`. So ambiguity of context-free grammars is 
 
 ## Main definitions
 
-* `Cslib.ForMathlib.ContextFreeGrammar.IsAmbiguous`: some word has two distinct parse trees.
 * `Cslib.PostCorrespondence.ContextFree.ambiguityGrammar`: the ambiguity grammar.
 
 ## Main results
 
-* `Cslib.ForMathlib.ContextFreeGrammar.not_isAmbiguous_iff`: a grammar is unambiguous iff every
-  word has at most one parse tree.
 * `Cslib.PostCorrespondence.ContextFree.not_isAmbiguous_topGrammar`,
   `Cslib.PostCorrespondence.ContextFree.not_isAmbiguous_bottomGrammar`: the top and the bottom
   grammar are unambiguous.
@@ -50,140 +47,13 @@ is, when it encodes a solution of `P`. So ambiguity of context-free grammars is 
   Computation*][Hopcroft2006]
 -/
 
-@[expose] public section
-
-/-! ### Ambiguous grammars -/
-
-namespace Cslib.ForMathlib.ContextFreeGrammar
-
-open _root_.ContextFreeGrammar
-
-universe u
-
-variable {T : Type u} {g : ContextFreeGrammar T}
-
-/-- A context-free grammar is ambiguous when some terminal word has two distinct parse trees rooted
-at the initial nonterminal. -/
-def IsAmbiguous (g : ContextFreeGrammar T) : Prop :=
-  ∃ (w : List T) (t t' : ParseTree g (.nonterminal g.initial) w), t ≠ t'
-
-/-- A grammar is unambiguous iff every word has at most one parse tree. -/
-theorem not_isAmbiguous_iff :
-    ¬IsAmbiguous g ↔ ∀ w, Subsingleton (ParseTree g (.nonterminal g.initial) w) := by
-  simp only [IsAmbiguous, not_exists, not_not, subsingleton_iff, ne_eq]
-
-/-- The right-hand side of the rule applied at the root of a parse tree, empty for a leaf. -/
-def rootRhs {s : Symbol T g.NT} {w : List T} : ParseTree g s w → List (Symbol T g.NT)
-  | .leaf _ => []
-  | .node (rhs := rhs) _ _ => rhs
-
-/-- A nonterminal has at most one parse tree for `w` if at most one of its right-hand sides has a
-parse forest for `w` and that forest is unique. -/
-theorem subsingleton_parseTree {A : g.NT} {w : List T}
-    (hrule : ∀ rhs rhs', ⟨A, rhs⟩ ∈ g.rules → ⟨A, rhs'⟩ ∈ g.rules →
-      Nonempty (ParseForest g rhs w) → Nonempty (ParseForest g rhs' w) → rhs = rhs')
-    (hforest : ∀ rhs, ⟨A, rhs⟩ ∈ g.rules → Subsingleton (ParseForest g rhs w)) :
-    Subsingleton (ParseTree g (.nonterminal A) w) := by
-  refine ⟨fun t t' => ?_⟩
-  cases t with
-  | node hr c =>
-  cases t' with
-  | node hr' c' =>
-  obtain rfl := hrule _ _ hr hr' ⟨c⟩ ⟨c'⟩
-  have := hforest _ hr
-  rw [Subsingleton.elim c c']
-
-/-- A parse forest for `s :: α` consists of a parse tree for `s` and a parse forest for `α`. -/
-theorem parseForest_exists_eq_cons {s : Symbol T g.NT} {α : List (Symbol T g.NT)} {w : List T}
-    (f : ParseForest g (s :: α) w) :
-    ∃ (u v : List T) (h : u ++ v = w) (t : ParseTree g s u) (f' : ParseForest g α v),
-      f = h ▸ .cons t f' := by
-  cases f with
-  | cons t f' => exact ⟨_, _, rfl, t, f', rfl⟩
-
-/-- Parse forests for `s :: α` are unique if the word splits uniquely and both parts have unique
-parses. -/
-theorem subsingleton_parseForest_cons {s : Symbol T g.NT} {α : List (Symbol T g.NT)} {w : List T}
-    (hsplit : ∀ u v u' v', u ++ v = w → u' ++ v' = w → Nonempty (ParseTree g s u) →
-      Nonempty (ParseTree g s u') → Nonempty (ParseForest g α v) →
-      Nonempty (ParseForest g α v') → u = u')
-    (hs : ∀ u v, u ++ v = w → Nonempty (ParseForest g α v) → Subsingleton (ParseTree g s u))
-    (hα : ∀ u v, u ++ v = w → Nonempty (ParseTree g s u) → Subsingleton (ParseForest g α v)) :
-    Subsingleton (ParseForest g (s :: α) w) := by
-  refine ⟨fun f f' => ?_⟩
-  obtain ⟨u, v, h, t, c, rfl⟩ := parseForest_exists_eq_cons f
-  obtain ⟨u', v', h', t', c', rfl⟩ := parseForest_exists_eq_cons f'
-  obtain rfl := hsplit u v u' v' h h' ⟨t⟩ ⟨t'⟩ ⟨c⟩ ⟨c'⟩
-  obtain rfl := List.append_cancel_left (h.trans h'.symm)
-  have := hs u v h ⟨c⟩
-  have := hα u v h ⟨t⟩
-  rw [Subsingleton.elim t t', Subsingleton.elim c c']
-
-/-- The only word of a parse tree for the terminal `a` is `[a]`. -/
-theorem eq_singleton_of_parseTree {a : T} {w : List T} (t : ParseTree g (.terminal a) w) :
-    w = [a] := by
-  cases t
-  rfl
-
-instance subsingleton_parseTree_terminal (a : T) (w : List T) :
-    Subsingleton (ParseTree g (.terminal a) w) := by
-  refine ⟨fun t t' => ?_⟩
-  cases t
-  cases t'
-  rfl
-
-/-- The only word of a parse forest for the terminals `v` is `v`. -/
-theorem eq_of_parseForest_map_terminal {v w : List T}
-    (f : ParseForest g (v.map .terminal) w) : w = v :=
-  List.map_injective_iff.mpr (fun _ _ => Symbol.terminal.inj)
-    (derives_map_terminal_iff.mp f.derives)
-
-/-- A parse forest for a word of terminals is unique. -/
-theorem subsingleton_parseForest_map_terminal (v w : List T) :
-    Subsingleton (ParseForest g (v.map .terminal) w) := by
-  induction v generalizing w with
-  | nil =>
-    refine ⟨fun f f' => ?_⟩
-    cases f
-    cases f'
-    rfl
-  | cons a v ih =>
-    exact subsingleton_parseForest_cons
-      (fun _ _ _ _ _ _ ⟨t⟩ ⟨t'⟩ _ _ => (eq_singleton_of_parseTree t).trans
-        (eq_singleton_of_parseTree t').symm)
-      (fun _ _ _ _ => inferInstance) fun _ v' _ _ => ih v'
-
-/-- Parse forests for `u B v` with terminal words `u`, `v` are unique if the parse trees for `B`
-are. -/
-theorem subsingleton_parseForest_linear {B : g.NT} {u v w : List T}
-    (hB : ∀ x, w = u ++ x ++ v → Subsingleton (ParseTree g (.nonterminal B) x)) :
-    Subsingleton (ParseForest g (u.map .terminal ++ .nonterminal B :: v.map .terminal) w) := by
-  induction u generalizing w with
-  | nil =>
-    refine subsingleton_parseForest_cons ?_ ?_ fun _ v' _ _ =>
-      subsingleton_parseForest_map_terminal v v'
-    · rintro x y x' y' h h' - - ⟨f⟩ ⟨f'⟩
-      rw [eq_of_parseForest_map_terminal f] at h
-      rw [eq_of_parseForest_map_terminal f'] at h'
-      exact List.append_cancel_right (h.trans h'.symm)
-    · rintro x y h ⟨f⟩
-      exact hB x (by rw [← h, eq_of_parseForest_map_terminal f]; rfl)
-  | cons a u ih =>
-    refine subsingleton_parseForest_cons
-      (fun _ _ _ _ _ _ ⟨t⟩ ⟨t'⟩ _ _ => (eq_singleton_of_parseTree t).trans
-        (eq_singleton_of_parseTree t').symm)
-      (fun _ _ _ _ => inferInstance) ?_
-    rintro x y h ⟨t⟩
-    refine ih fun z hz => hB z ?_
-    rw [← h, hz, eq_singleton_of_parseTree t]
-    rfl
-
-end Cslib.ForMathlib.ContextFreeGrammar
+public section
 
 namespace Cslib.PostCorrespondence.ContextFree
 
 open Cslib.Language Cslib.ForMathlib _root_.ContextFreeGrammar
 open Cslib.ForMathlib.ContextFreeGrammar
+open ListGrammar (linRule termRule derives_linRule derives_termRule)
 
 variable {side : Domino Bool → List Bool} {P : List (Domino Bool)}
 
@@ -217,7 +87,7 @@ private theorem output_eq_of_mem_nestRules {G : ListGrammar (Option Bool)} {k : 
 
 /-- In a grammar whose rules for `k` are `nestRules k side P`, every word has at most one parse tree
 rooted at `k`. -/
-theorem subsingleton_parseTree_of_nestRules {G : ListGrammar (Option Bool)} {k : ℕ}
+private theorem subsingleton_parseTree_of_nestRules {G : ListGrammar (Option Bool)} {k : ℕ}
     (hG : ∀ r, r.input = k → (r ∈ G.rules ↔ r ∈ nestRules k side P)) (w : List (Option Bool)) :
     Subsingleton (ParseTree G.toGrammar (.nonterminal k) w) := by
   induction hn : w.length using Nat.strong_induction_on generalizing w with
@@ -252,21 +122,24 @@ def ambiguityGrammar (P : List (Domino Bool)) : ListGrammar (Option Bool) :=
   ⟨0, linRule 0 [] 1 [] :: linRule 0 [] 2 [] ::
     (nestRules 1 Domino.top P ++ nestRules 2 Domino.bottom P)⟩
 
-theorem mem_rules_ambiguityGrammar_one {r : ContextFreeRule (Option Bool) ℕ} (hr : r.input = 1) :
+private theorem mem_rules_ambiguityGrammar_one
+    {r : ContextFreeRule (Option Bool) ℕ} (hr : r.input = 1) :
     r ∈ (ambiguityGrammar P).rules ↔ r ∈ nestRules 1 Domino.top P := by
   have h2 : r ∉ nestRules 2 Domino.bottom P := fun h => by
     simp [input_of_mem_nestRules h] at hr
   have h0 : ∀ B, r ≠ linRule 0 [] B [] := by rintro B rfl; simp [linRule] at hr
   simp [ambiguityGrammar, h2, h0]
 
-theorem mem_rules_ambiguityGrammar_two {r : ContextFreeRule (Option Bool) ℕ} (hr : r.input = 2) :
+private theorem mem_rules_ambiguityGrammar_two
+    {r : ContextFreeRule (Option Bool) ℕ} (hr : r.input = 2) :
     r ∈ (ambiguityGrammar P).rules ↔ r ∈ nestRules 2 Domino.bottom P := by
   have h1 : r ∉ nestRules 1 Domino.top P := fun h => by
     simp [input_of_mem_nestRules h] at hr
   have h0 : ∀ B, r ≠ linRule 0 [] B [] := by rintro B rfl; simp [linRule] at hr
   simp [ambiguityGrammar, h1, h0]
 
-theorem mem_rules_ambiguityGrammar_zero {r : ContextFreeRule (Option Bool) ℕ} (hr : r.input = 0) :
+private theorem mem_rules_ambiguityGrammar_zero
+    {r : ContextFreeRule (Option Bool) ℕ} (hr : r.input = 0) :
     r ∈ (ambiguityGrammar P).rules ↔ r = linRule 0 [] 1 [] ∨ r = linRule 0 [] 2 [] := by
   have h1 : r ∉ nestRules 1 Domino.top P := fun h => by
     simp [input_of_mem_nestRules h] at hr
@@ -278,7 +151,7 @@ private theorem gen_of_derives_linRule_nil {G : ListGrammar (Option Bool)} {A B 
     {w : List (Option Bool)}
     (h : G.toGrammar.Derives (linRule A [] B []).output (w.map .terminal)) : Gen G B w := by
   obtain ⟨x, rfl, hx⟩ := derives_linRule.mp h
-  simpa using hx
+  simpa [Gen] using hx
 
 /-- If no word is generated by both parts, then every word has at most one parse tree. -/
 private theorem subsingleton_parseTree_ambiguityGrammar (hP : ¬Solvable P)
@@ -329,7 +202,7 @@ theorem isAmbiguous_ambiguityGrammar_iff (P : List (Domino Bool)) :
     obtain ⟨f₂⟩ := hforest 2
       ((gen_iff_mem_matchLanguage fun _ => mem_rules_ambiguityGrammar_two).mpr h₂)
     refine ⟨w, .node (hrule 1 (.inl rfl)) f₁, .node (hrule 2 (.inr rfl)) f₂, fun h => ?_⟩
-    exact absurd (congrArg rootRhs h) (by simp [rootRhs])
+    cases h
 
 /-! ### Undecidability -/
 
