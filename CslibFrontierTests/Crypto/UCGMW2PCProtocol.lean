@@ -1762,8 +1762,8 @@ private example :
   have hndel1 : (sF1.mulSlots 0).delivered 1 = false := by
     simp [sF1, sF0, sp, HComMulState.stepInput, HComMulState.cap, HComMulState.setMul,
       HComMulState.init, HComAndState.init, HCom2State.init, MulSpec.inBounds]
-  refine ⟨handle_abortParty_absent cap 0 C 0 1 s0 rfl hreq0, ?_⟩
+  refine ⟨handle_abortParty_absent cap 0 C 0 1 s0 hreq0, ?_⟩
   simpa [s1', sF1', cap, sim, s0, HComMulSimWordState.init] using
-    handle_abortParty_recorded cap 0 C 0 1 s0 h1nmem (by decide) rfl rfl hreq1 hndel1
+    handle_abortParty_recorded cap 0 C 0 1 s0 h1nmem (by decide) (by decide) rfl hreq1 hndel1
 
 end HComMulSimWordTests

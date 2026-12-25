@@ -692,53 +692,49 @@ private theorem qIdealBack_runWith (cap : ℕ → ℕ) (C : Finset (Fin 2))
 leaves both simulator word state `s` and ideal functionality state `sF` unchanged. -/
 theorem handle_abortParty_absent (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (mId : ℕ) (p : Fin 2) (s : HComMulSimWordState) {sF : HComMulState}
-    (hcap : sF.cap = cap κ) (hreq : (sF.mulSlots mId).req p = none) :
+    (hreq : (sF.mulSlots mId).req p = none) :
     ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
         (((hComMulSimWord cap κ C).handle (.inr (.outer (.abortParty mId p)))).run s) sF =
       PMF.pure ((.inr (.inl .ack), s), sF) := by
   suffices h : ∀ (s0 : (fHComMul cap).State),
-      HComMulState.cap s0 = cap κ → (HComMulState.mulSlots s0 mId).req p = none →
+      (HComMulState.mulSlots s0 mId).req p = none →
       ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
           (((hComMulSimWord cap κ C).handle (.inr (.outer (.abortParty mId p)))).run s) s0 =
         PMF.pure ((.inr (.inl .ack), s), s0) from
-    h sF hcap hreq
-  intro s0 hcap0 hreq0
+    h sF hreq
+  intro s0 hreq0
   dsimp only [hComMulSimWord, simHandleWord, simNetWord, StateT.run]
   rw [ProbOracleComp.runWith_map]
   have hinner :
       ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
           (simAbortPartyWord (cap κ) C mId p s) s0 =
         PMF.pure ((.ack, s), s0) := by
+    have hq : ∃ req s1 s2 s3, HComMulState.stepBackdoor (.queryMul mId) s0 =
+        pure (.mulStatus req s1 s2 s3, s0) ∧ req p = none := by
+      by_cases hm : mId < HComMulState.cap s0
+      · exact ⟨_, _, _, _, by simp [HComMulState.stepBackdoor, hm]; rfl, hreq0⟩
+      · exact ⟨_, _, _, _, by simp [HComMulState.stepBackdoor, hm]; rfl, rfl⟩
+    rcases hq with ⟨req, s1, s2, s3, hq, hreqp⟩
     rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl <;>
       dsimp only [simAbortPartyWord]
     all_goals
       try rw [ite_eq_left rfl]
       try rw [ite_eq_right (by decide)]
       split_ifs with hguard
-      · have hm : mId < HComMulState.cap s0 := by
-          rw [hcap0]
-          exact decide_eq_true_eq.mp
-            (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hguard).1).2
-        have hq : HComMulState.stepBackdoor (.queryMul mId) s0 =
-            pure (.mulStatus (HComMulState.mulSlots s0 mId).req
-              (HComMulState.mulSlots s0 mId).shares.isSome
-              (HComMulState.mulSlots s0 mId).delivered
-              (HComMulState.mulSlots s0 mId).aborted, s0) := by
-          simp [HComMulState.stepBackdoor, hm]; rfl
-        rw [ProbOracleComp.runWith_bind, qIdealBack_runWith cap C (.queryMul mId) s0 hq,
+      · rw [ProbOracleComp.runWith_bind, qIdealBack_runWith cap C (.queryMul mId) s0 hq,
           PMF.pure_bind]
-        simp [hreq0, ProbOracleComp.runWith_pure]
+        simp [hreqp, ProbOracleComp.runWith_pure]
       · rw [ProbOracleComp.runWith_pure]
   rw [hinner, PMF.pure_map]
   rfl
 
-/-- Calling `hComMulSimWord`'s handler on `.abortParty mId p` when `p ∉ C`, `mId < cap κ`, the
-simulator has not yet recorded an output share for `(p, mId)`, and `fHComMul` holds an undelivered
-request `some sp` marks `mId` aborted in both the simulator word state and `sF.abortMulSlot mId p`.
--/
+/-- Calling `hComMulSimWord`'s handler on `.abortParty mId p` when `p ∉ C`, `mId < cap κ`,
+`mId < sF.cap`, the simulator has not yet recorded an output share for `(p, mId)`, and `fHComMul`
+holds an undelivered request `some sp` marks `mId` aborted in both the simulator word state and
+`sF.abortMulSlot mId p`. -/
 theorem handle_abortParty_recorded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (mId : ℕ) (p : Fin 2) (s : HComMulSimWordState) {sF : HComMulState} {sp : MulSpec}
-    (hp : p ∉ C) (hm : mId < cap κ) (hcap : sF.cap = cap κ)
+    (hp : p ∉ C) (hm : mId < cap κ) (hmF : mId < sF.cap)
     (hout : (if p = 0 then s.p0.outShare.lookup mId else s.p1.outShare.lookup mId) = none)
     (hreq : (sF.mulSlots mId).req p = some sp)
     (hndel : (sF.mulSlots mId).delivered p = false) :
@@ -755,21 +751,19 @@ theorem handle_abortParty_recorded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (F
   intro s' sF'
   refine ⟨?_, ?_, ?_⟩
   · suffices h : ∀ (s0 s0' : (fHComMul cap).State),
-        HComMulState.cap s0 = cap κ → (HComMulState.mulSlots s0 mId).req p = some sp →
+        mId < HComMulState.cap s0 → (HComMulState.mulSlots s0 mId).req p = some sp →
         HComMulState.stepBackdoor (.abortMul mId p) s0 = pure (.ack, s0') →
         ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
             (((hComMulSimWord cap κ C).handle (.inr (.outer (.abortParty mId p)))).run s) s0 =
           PMF.pure ((.inr (.inl .ack), s'), s0') by
-      have hmF : mId < sF.cap := hcap ▸ hm
-      exact h sF sF' hcap hreq (by simp [HComMulState.stepBackdoor, hmF, sF']; rfl)
-    intro s0 s0' hcap0 hreq0 ha
-    have hmF : mId < HComMulState.cap s0 := hcap0 ▸ hm
+      exact h sF sF' hmF hreq (by simp [HComMulState.stepBackdoor, hmF, sF']; rfl)
+    intro s0 s0' hmF0 hreq0 ha
     have hq : HComMulState.stepBackdoor (.queryMul mId) s0 =
         pure (.mulStatus (HComMulState.mulSlots s0 mId).req
           (HComMulState.mulSlots s0 mId).shares.isSome
           (HComMulState.mulSlots s0 mId).delivered
           (HComMulState.mulSlots s0 mId).aborted, s0) := by
-      simp [HComMulState.stepBackdoor, hmF]; rfl
+      simp [HComMulState.stepBackdoor, hmF0]; rfl
     dsimp only [hComMulSimWord, simHandleWord, simNetWord, StateT.run]
     rw [ProbOracleComp.runWith_map]
     have hinner :
