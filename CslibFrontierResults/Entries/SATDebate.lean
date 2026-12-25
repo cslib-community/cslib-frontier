@@ -336,7 +336,17 @@ register_result "sat-debate-notebook-program" where
   theorems := [
     Cslib.GameTheory.Debate.SAT.Recall.notebook_program
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent on the authoring account, \
+    not a human review. Claude Code (Claude Opus 5.6), session \
+    3cef24ca-feef-4954-ba74-82ebb2e3ff46, 2026-12-24, checked commit e0389ae450 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22272#issuecomment-8055315178) \
+    against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), \
+    Sections 2 to 5 (pp. 2-27), including Lemmas 6 and 7 and their proofs \
+    (Section 4.5, pp. 22-23), the acknowledgements, the statement of graph existence \
+    (p. 30) and Section A.1 (p. 31). After that commit only the scope wording of \
+    these two entries and the citation in the docstring of Invariant changed."
   scope := "On the right-hand-side-true parity formula of a finite relation on N variables, \
     assume r ≥ 1, at least N/100 odd neighbors for each set of more than r and at most 2r \
     constraints, and at most N/100 distinct variables among the arguments on every \
@@ -368,7 +378,17 @@ register_result "sat-debate-invariant-targets" where
   theorems := [
     Cslib.GameTheory.Debate.SAT.Recall.invariant_targets
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent on the authoring account, \
+    not a human review. Claude Code (Claude Opus 5.6), session \
+    3cef24ca-feef-4954-ba74-82ebb2e3ff46, 2026-12-24, checked commit e0389ae450 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22272#issuecomment-8055315178) \
+    against HeckettCostaWaldchen2026 at commit deed6e6fce011d3c988b1259a7799b975d1b631d \
+    (SHA-256 a4811389b903f5687fa66b0eec10ce57741e85cf2ce0ca3d4f2d2149917b52f8), \
+    Sections 2 to 5 (pp. 2-27), including Lemmas 6 and 7 and their proofs \
+    (Section 4.5, pp. 22-23), the acknowledgements, the statement of graph existence \
+    (p. 30) and Section A.1 (p. 31). After that commit only the scope wording of \
+    these two entries and the citation in the docstring of Invariant changed."
   scope := "On the right-hand-side-true parity formula of a finite relation on N variables, \
     assume r ≥ 1, no set of at most r constraints with exactly one odd neighbor, at least \
     N/100 odd neighbors for each set of more than r and at most 2r constraints, and at most \
