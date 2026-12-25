@@ -10,8 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentCandEq
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentVisit
 public import CslibFrontier.Computability.Catalytic.VertexEqualityWithCalls
-import CslibFrontier.Foundations.Data.List.GetD
-import Mathlib.Data.List.GetD
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.LowerMove
 
 /-!
 # The visit of a candidate and the vertex test over two candidates
@@ -96,8 +95,8 @@ private theorem candRebuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W) 
     fun u => ⟨getD_write_ne (by omega), getD_write_ne (by omega)⟩
   refine Triple.seq (mid := fun x => x.1 = write g a.node (D.pk root B (.walk rs ℓ o)) ∧
     x.2 = write (write r 9 (Nums.enc (Node.walk rs ℓ o).nums)) 0 1) ?_ ?_
-  · refine (buildNode_triple hB hW hcons hg hr (by simp [No9, Expr.eval, h9]) (by simp) rfl
-      rfl rfl hfull hpk hg').conseq (fun _ h => h) fun x hx => ?_
+  · refine (buildNode_triple hB hW hcons hg hr (by simp [No9, Expr.eval, h9]) rfl rfl hfull hpk
+      hg').conseq (fun _ h => h) fun x hx => ?_
     rw [hx]
     exact ⟨rfl, rfl⟩
   · rintro ⟨g₁, r₁⟩ ⟨rfl, rfl⟩
@@ -226,7 +225,8 @@ theorem visR_close {T T' : VertexCatState Bv n₀} {pre post g' : List ℕ} {x :
     (hcK : ¬ visKept vis base cur) (hrK : ¬ visKept vis base ctx) (hnK : ¬ visKept vis base node)
     (hnL : node < Lg) (hnc : node ≠ cur) (hnr : node ≠ ctx) :
     write g' node (D.pk root B k) = pre ++ (visBlock Bv n₀ T' ++ post) := by
-  have h1 := hR.1.block_set hpre (visBlock_length T) (visBlock_length T') hvis hcK hrK
+  have h1 := hR.1.block_set hpre (visBlock_length T) (visBlock_length T') hvis
+    (by simp only [visKept] at hcK; omega) (by simp only [visKept] at hrK; omega)
   refine CtxRb.eq (hR'.1.write_node hnL hnc hnr hnK) h1 ?_
   rw [getD_write_self, getD_block_out hpre (visBlock_length T) (visBlock_length T')
     fun h => hnK (.inr h), hR.2]
@@ -293,7 +293,8 @@ theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpa
   set sp := (vertexEqProc Bv n₀).step p (if p.val % 2 = 0 then e₀ else e₁) (T, 0)
   have hR₁ : visR D root B Lg cur a.node ctx v vis base Bv n₀ sk sp.1
       (pre ++ (visBlock Bv n₀ sp.1 ++ post)) (x, .walk rs ℓ o) :=
-    ⟨hR.1.block_set hpre (visBlock_length T) (visBlock_length _) hvis hcK hrK, by
+    ⟨hR.1.block_set hpre (visBlock_length T) (visBlock_length _) hvis
+      (by simp only [visKept] at hcK; omega) (by simp only [visKept] at hrK; omega), by
       rw [getD_block_out hpre (visBlock_length T) (visBlock_length _) fun h => hnK (.inr h),
         hR.2]⟩
   have h64 : (64 : ℕ) ≤ 2 ^ sF := (Nat.pow_le_pow_right (by norm_num) hsF₀).trans' (by norm_num)
@@ -338,11 +339,11 @@ theorem candReach_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF 
     (hdrop : PrimComputes P a.drop Nums.drop) (hcons : PrimComputes P a.cons Nums.cons)
     (hunpair : PrimComputes P unpair sideCode)
     (hnK : ¬ visKept vis base a.node) (hnL : a.node < Lg) (hnc : a.node ≠ cur)
-    (hnr : a.node ≠ ctx)
-    (hfit : ∀ T g z, visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T g z →
+    (hnr : a.node ≠ ctx) {T : VertexCatState Bv n₀}
+    (hfit : ∀ g z, visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T g z →
       D.Legal root Lb z → width g ≤ G)
     (hpkb : ∀ {k}, D.NodeLegal root k → D.pk root B k < 2 ^ s)
-    {rs : List Record} {ℓ o x u : ℕ} {T : VertexCatState Bv n₀} {g : List ℕ}
+    {rs : List Record} {ℓ o x u : ℕ} {g : List ℕ}
     (hR : visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T g (x, .walk rs ℓ o))
     (hz : D.Legal root Lb (x, .walk rs ℓ o))
     (hz' : D.Legal root Lb (x, candNode rs ℓ (sideCode u 0))) (hu : u < 2 ^ s)
@@ -370,7 +371,7 @@ theorem candReach_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF 
     ⟨hR.1.write_node hnL hnc hnr hnK, getD_write_self _ _ _⟩
   have hc := hV _ hRw
   have h1 : 1 < D.pk root B (.walk rs ℓ o) := by
-    simpa [nc] using nc_lt_pk (D := D) (root := root) hB (k := .walk rs ℓ o) (by simp)
+    simpa [nc] using nc_lt_pk (D := D) (root := root) (B := B) (k := .walk rs ℓ o) (by simp)
   have h4 : 2 < 2 ^ s := by
     have : D.pk root B (.walk rs ℓ o) < 2 ^ s := hpkb hz.2
     omega
@@ -378,23 +379,23 @@ theorem candReach_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF 
       stopAt rs.length y.2 = true
   · obtain ⟨k₀, y₀, hk₀, hs₀⟩ := hreach
     refine (candEq_triple (res := 2) (gEnd := g) hB hW hsF hsF₀ hnth hdrop hcons hunpair
-      (hfit _ _ _ hR hz) hR.2 (hpkb hz.2) (hpkb hz'.2) hu (hfit _ _ _ hRw hz') ?_
-      ⟨hc.1, hc.2.1, hc.2.2.1, fun g' r hq => ?_⟩ h4 (hfit _ _ _ hR hz) hn).conseq
+      (hfit _ _ hR hz) hR.2 (hpkb hz.2) (hpkb hz'.2) hu (hfit _ _ hRw hz') ?_
+      ⟨hc.1, hc.2.1, hc.2.2.1, fun g' r hq => ?_⟩ h4 (hfit _ _ hR hz) hn).conseq
       (fun _ h => h) fun z ⟨h1, h2⟩ => ⟨h1, by rw [h2, decide_eq_true ⟨k₀, y₀, hk₀, hs₀⟩]; rfl⟩
     · simp only [List.mem_cons, List.not_mem_nil, or_false]
       rintro v (rfl | rfl | rfl | rfl | rfl | rfl) <;> first | exact Nat.two_pow_pos _ | assumption
     rcases hc.2.2.2 g' r hq with ⟨k, y, -, -, -, hR', hr⟩ | ⟨hdead, -, -⟩
-    · exact ⟨hR'.2, hfit _ _ _ hR' hz', visR_restore hR hR' hnK hnL hnc hnr, hr⟩
+    · exact ⟨hR'.2, hfit _ _ hR' hz', visR_restore hR hR' hnK hnL hnc hnr, hr⟩
     · simp [hdead k₀ y₀ hk₀] at hs₀
   · refine (candEq_triple (res := 0) (gEnd := g) hB hW hsF hsF₀ hnth hdrop hcons hunpair
-      (hfit _ _ _ hR hz) hR.2 (hpkb hz.2) (hpkb hz'.2) hu (hfit _ _ _ hRw hz') ?_
-      ⟨hc.1, hc.2.1, hc.2.2.1, fun g' r hq => ?_⟩ (Nat.two_pow_pos s) (hfit _ _ _ hR hz)
+      (hfit _ _ hR hz) hR.2 (hpkb hz.2) (hpkb hz'.2) hu (hfit _ _ hRw hz') ?_
+      ⟨hc.1, hc.2.1, hc.2.2.1, fun g' r hq => ?_⟩ (Nat.two_pow_pos s) (hfit _ _ hR hz)
       hn).conseq (fun _ h => h) fun z ⟨h1, h2⟩ => ⟨h1, by rw [h2, decide_eq_false hreach]; rfl⟩
     · simp only [List.mem_cons, List.not_mem_nil, or_false]
       rintro v (rfl | rfl | rfl | rfl | rfl | rfl) <;> first | exact Nat.two_pow_pos _ | assumption
     rcases hc.2.2.2 g' r hq with ⟨k, y, hk, hst, -, -, -⟩ | ⟨-, hR', hr⟩
     · exact absurd ⟨k, y, hk, hst⟩ hreach
-    · exact ⟨hR'.2, hfit _ _ _ hR' hz', visR_restore hR hR' hnK hnL hnc hnr, hr⟩
+    · exact ⟨hR'.2, hfit _ _ hR' hz', visR_restore hR hR' hnK hnL hnc hnr, hr⟩
 
 end Leaf
 
