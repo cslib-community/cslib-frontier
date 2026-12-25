@@ -83,9 +83,9 @@ theorem diagonal_all_windows_le (origStartRow : List ℕ)
         (win ℓ).valsG.length ≤ (win ℓ).addrsG.length := by
       simp only [win, freeWindowForLane, List.length_take, List.length_drop, List.length_map,
         le_refl, and_self]
-    have hq : (win ℓ).querySlice.length = (res ℓ).qLen := by
-      simp only [win, freeWindowForLane, List.length_map, List.length_range]
-      rfl
+    have hq : (win ℓ).querySlice.length = (res ℓ).qLen :=
+      freeWindowForLane_querySlice_length emit addr sel cmp family alu w n t p pc dst
+        origStartRow adviceV headLen R wc sz h low clock mLit ν ℓ 0 0 0 0 0
     refine (diagonal_window_cost_le (hwin ℓ) hr hd hf hv.1 hv.2).trans
       (Nat.mul_le_mul_left _ ?_)
     dsimp only [win] at hA hq
