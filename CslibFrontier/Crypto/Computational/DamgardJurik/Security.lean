@@ -26,6 +26,7 @@ import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.UniformRelabel
+import Mathlib.Data.Nat.Prime.Factorial
 import Mathlib.RingTheory.ZMod.UnitsCyclic
 
 /-!
@@ -46,8 +47,10 @@ Reusing `Paillier.keyGen` (which outputs public key `encNat d.modulus` and secre
 draws randomness `r` via `ProbComp.sampleModNat (n + |N|) N`, replaces non-units modulo `N` by `1`
 (`unitOrOne N r`), and outputs `(1 + N) ^ m * r ^ (N ^ s n) mod N ^ (s n + 1)`. Decryption
 `decrypt` returns `Option (List Bool)`, validating canonical secret-key framing, `1 < N`,
-`0 < t`, canonical ciphertext encoding, `0 < c < N ^ (s + 1)`, and `Nat.Coprime c N` before
-invoking `DamgardJurik.dec`, giving exact rejection characterization (`decrypt_eq_none_iff`),
+`Nat.Coprime t N`, factorial unit invertibility
+`(List.range s).all (fun k => decide (Nat.Coprime (k + 1) N))` (equivalent to `s < N.minFac` for
+`1 < N`), canonical ciphertext encoding, `c < N ^ (s + 1)`, and `Nat.Coprime c N` before invoking
+`DamgardJurik.dec`, giving exact rejection characterization (`decrypt_eq_none_iff`),
 valid-ciphertext evaluation (`decrypt_encNat`), and perfect correctness `some (encNat m)`
 whenever `s n < (ofBits pk).minFac` and `m < (ofBits pk) ^ s n` (`decrypt_encrypt`).
 
@@ -108,9 +111,11 @@ The IND-CPA security proof composes two explicit uniform strict-PPT reductions:
   `Cslib.Crypto.DamgardJurik.isPPTOn_sdcrDistinguisher`,
   `Cslib.Crypto.DamgardJurik.isPPTOn_sdcrToDcr`: uniform strict-PPT certificates.
 * `Cslib.Crypto.DamgardJurik.decrypt_eq_none_iff`: exact rejection characterization of
-  `decrypt` on malformed secret keys and non-canonical or non-unit ciphertexts.
+  `decrypt` across secret-key framing, `1 < N`, `Nat.Coprime t N`, `s < N.minFac`, and canonical
+  unit ciphertexts below `N ^ (s + 1)`.
 * `Cslib.Crypto.DamgardJurik.decrypt_encNat`: evaluation of `decrypt` on canonically framed
-  secret keys and canonical unit ciphertexts below `N ^ (s + 1)`.
+  valid secret keys (`1 < N`, `Nat.Coprime t N`, `s < N.minFac`) and canonical unit ciphertexts
+  below `N ^ (s + 1)`.
 * `Cslib.Crypto.DamgardJurik.decrypt_encrypt`: perfect correctness (`some (encNat m)`) of
   word-level Damgård-Jurik encryption and decryption.
 * `Cslib.Crypto.DamgardJurik.advantage_sDcrWord_le_dcr`,
@@ -157,15 +162,18 @@ output `(1 + N) ^ m * r' ^ (N ^ s n) mod N ^ (s n + 1)`. -/
 
 /-- **Damgård-Jurik decryption** on binary words at expansion parameter `s`, under secret key
 `sk = encProd encNat encNat (N, t)` produced by `Paillier.keyGen`. Validates canonical secret-key
-framing `encProd encNat encNat (N, t) = sk`, parameter bounds `1 < N` and `0 < t`, canonical
-ciphertext encoding `encNat (ofBits ct) = ct`, strict range `0 < ofBits ct < N ^ (s + 1)`, and
-unit membership `Nat.Coprime (ofBits ct) N`, returning `none` if any check fails. -/
+framing `encProd encNat encNat (N, t) = sk`, modulus and trapdoor conditions `1 < N`,
+`Nat.Coprime t N`, and `(List.range s).all (fun k => decide (Nat.Coprime (k + 1) N))` (equivalent
+to `s < N.minFac` when `1 < N`), canonical ciphertext encoding `encNat (ofBits ct) = ct`, range
+`ofBits ct < N ^ (s + 1)`, and unit membership `Nat.Coprime (ofBits ct) N`, returning `none` if
+any check fails. -/
 @[expose] def decrypt (s : ℕ) (sk ct : List Bool) : Option (List Bool) :=
   let N := ofBits (undelimit sk)
   let t := ofBits (dropDelimited sk)
   let c := ofBits ct
-  if (encProd encNat encNat (N, t) == sk) && decide (1 < N) && decide (0 < t) &&
-      (encNat c == ct) && decide (0 < c) && decide (c < N ^ (s + 1)) &&
+  if (encProd encNat encNat (N, t) == sk) && decide (1 < N) && decide (Nat.Coprime t N) &&
+      ((List.range s).all fun k => decide (Nat.Coprime (k + 1) N)) &&
+      (encNat c == ct) && decide (c < N ^ (s + 1)) &&
       decide (Nat.Coprime c N) then
     some (encNat (dec (n := N) (s := s) t (c : ZMod (N ^ (s + 1)))).val)
   else
@@ -191,35 +199,52 @@ private theorem natCast_ciphertext {N : ℕ} (hN : N ≠ 0) (s m r : ℕ) :
   simp only [ciphertext, powMod_of_ne_zero hM, Nat.cast_mul, ZMod.natCast_mod, Nat.cast_pow,
     Nat.cast_add, Nat.cast_one]
 
+private theorem all_range_coprime_iff_coprime_factorial (s N : ℕ) :
+    ((List.range s).all fun k => decide (Nat.Coprime (k + 1) N)) = true ↔
+      Nat.Coprime s.factorial N := by
+  induction s with
+  | zero =>
+    simp only [List.range_zero, List.all_nil, Nat.factorial_zero]
+    exact ⟨fun _ => Nat.coprime_one_left N, fun _ => trivial⟩
+  | succ s ih =>
+    rw [List.range_succ, List.all_append, Bool.and_eq_true, ih, List.all_cons, List.all_nil,
+      Bool.and_true, decide_eq_true_eq, Nat.factorial_succ, Nat.coprime_mul_iff_left, and_comm]
+
+private theorem all_range_coprime_iff_lt_minFac {N : ℕ} (hN : 1 < N) (s : ℕ) :
+    ((List.range s).all fun k => decide (Nat.Coprime (k + 1) N)) = true ↔ s < N.minFac :=
+  (all_range_coprime_iff_coprime_factorial s N).trans
+    (Nat.coprime_comm.trans (Nat.coprime_factorial_iff hN.ne'))
+
 /-- `decrypt s sk ct` returns `none` if and only if at least one of the canonical secret-key
-framing, parameter (`1 < N`, `0 < t`), canonical ciphertext encoding, range
-(`0 < c < N ^ (s + 1)`), or unit (`Nat.Coprime c N`) checks fails. -/
+framing, parameter (`1 < N`, `Nat.Coprime t N`, `s < N.minFac`), canonical ciphertext encoding,
+range (`c < N ^ (s + 1)`), or unit (`Nat.Coprime c N`) checks fails. -/
 theorem decrypt_eq_none_iff (s : ℕ) (sk ct : List Bool) :
     decrypt s sk ct = none ↔
       let N := ofBits (undelimit sk)
       let t := ofBits (dropDelimited sk)
       let c := ofBits ct
-      ¬ (encProd encNat encNat (N, t) = sk ∧ 1 < N ∧ 0 < t ∧
-        encNat c = ct ∧ 0 < c ∧ c < N ^ (s + 1) ∧ Nat.Coprime c N) := by
+      ¬ (encProd encNat encNat (N, t) = sk ∧ 1 < N ∧ Nat.Coprime t N ∧
+        s < N.minFac ∧ encNat c = ct ∧ c < N ^ (s + 1) ∧ Nat.Coprime c N) := by
   simp only [decrypt, ite_eq_right_iff, reduceCtorEq, imp_false, Bool.and_eq_true,
     decide_eq_true_eq, beq_iff_eq, and_assoc]
+  exact not_congr (and_congr_right fun _ => and_congr_right fun hN =>
+    and_congr_right fun _ => and_congr_left fun _ => all_range_coprime_iff_lt_minFac hN s)
 
-/-- On a canonically framed secret key `encProd encNat encNat (N, t)` with `1 < N` and `0 < t`,
-and a canonical unit ciphertext `encNat c` with `c < N ^ (s + 1)`, `decrypt s` invokes
-`DamgardJurik.dec` on `c`. -/
-theorem decrypt_encNat (s : ℕ) {N t c : ℕ} (hN : 1 < N) (ht : 0 < t)
-    (hclt : c < N ^ (s + 1)) (hcop : Nat.Coprime c N) :
+/-- On a canonically framed secret key `encProd encNat encNat (N, t)` with `1 < N`,
+`Nat.Coprime t N`, and `s < N.minFac`, and a canonical unit ciphertext `encNat c` with
+`c < N ^ (s + 1)`, `decrypt s` invokes `DamgardJurik.dec` on `c`. -/
+theorem decrypt_encNat (s : ℕ) {N t c : ℕ} (hN : 1 < N) (ht : Nat.Coprime t N)
+    (hs : s < N.minFac) (hclt : c < N ^ (s + 1)) (hcop : Nat.Coprime c N) :
     decrypt s (encProd encNat encNat (N, t)) (encNat c) =
       some (encNat (dec (n := N) (s := s) t (c : ZMod (N ^ (s + 1)))).val) := by
+  have hall : ((List.range s).all fun k => decide (Nat.Coprime (k + 1) N)) = true :=
+    (all_range_coprime_iff_lt_minFac hN s).mpr hs
   unfold decrypt
   generalize h1 : ofBits (undelimit (encProd encNat encNat (N, t))) = N'
-  have hN' : N' = N := by rw [← h1, undelimit_encProd, ofBits_encNat]
+  have hN' : N = N' := by rw [← h1, undelimit_encProd, ofBits_encNat]
   subst hN'
-  have hc0 : 0 < c := Nat.pos_of_ne_zero fun h0 => by
-    rw [h0, Nat.coprime_zero_left] at hcop
-    omega
   simp only [dropDelimited_encProd, ofBits_encNat, beq_self_eq_true, decide_eq_true hN,
-    decide_eq_true ht, decide_eq_true hc0, decide_eq_true hclt, decide_eq_true hcop,
+    decide_eq_true ht, hall, decide_eq_true hclt, decide_eq_true hcop,
     Bool.and_self, ↓reduceIte]
 
 /-- **Perfect correctness of word-level Damgård-Jurik encryption**: for every key pair in the
@@ -258,11 +283,10 @@ theorem decrypt_encrypt {s : ℕ → ℕ} {gen : ℕ → ProbComp Desc} {n : ℕ
     rw [Nat.Coprime, hmod.gcd_eq]
     exact ((add_comm 1 d.modulus ▸ Nat.coprime_self_add_left.mpr
       (Nat.coprime_one_left _)).pow_left m).mul_left (hr'.pow_left _)
-  have ht : 0 < d.totient := d.totient_eq ▸ Nat.totient_pos.mpr (Nat.zero_lt_of_lt d.one_lt_modulus)
   have hclt : ciphertext d.modulus (s n) m r' < d.modulus ^ (s n + 1) :=
     Nat.mod_lt _ (pow_pos (Nat.zero_lt_of_lt d.one_lt_modulus) _)
-  rw [decrypt_encNat (s n) d.one_lt_modulus ht hclt hcop, d.totient_eq, hct_cast,
-    dec_enc d.one_lt_modulus hs (dvd_refl _) d.coprime_totient.symm, hm_val]
+  rw [d.totient_eq, decrypt_encNat (s n) d.one_lt_modulus d.coprime_totient.symm hs hclt hcop,
+    hct_cast, dec_enc d.one_lt_modulus hs (dvd_refl _) d.coprime_totient.symm, hm_val]
 
 /-! ### Word-level generalized `s`-DCR games and explicit PPT reductions -/
 

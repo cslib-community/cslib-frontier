@@ -1975,8 +1975,8 @@ theorem decrypt_encNat_examples :
         some (encNat (dec (n := 35) (s := 1) 24 (ciphertext 35 1 19 2 : ZMod (35 ^ 2))).val) ∧
       decrypt 2 (encProd encNat encNat (15, 8)) (encNat (ciphertext 15 2 17 2)) =
         some (encNat (dec (n := 15) (s := 2) 8 (ciphertext 15 2 17 2 : ZMod (15 ^ 3))).val) :=
-  ⟨decrypt_encNat 1 (by decide) (by decide) (by decide) (by decide),
-    decrypt_encNat 2 (by decide) (by decide) (by decide) (by decide)⟩
+  ⟨decrypt_encNat 1 (by decide) (by decide) (by norm_num) (by decide) (by decide),
+    decrypt_encNat 2 (by decide) (by decide) (by norm_num) (by decide) (by decide)⟩
 
 /-- Non-vacuity instantiation of `decrypt_encrypt` on `desc35` at `s = 1` (`m = 19 < 35`). -/
 theorem decrypt_encrypt_desc35_s1 (ct : List Bool)
@@ -1994,12 +1994,15 @@ theorem decrypt_encrypt_desc35_s1 (ct : List Bool)
     (by simp only [ofBits_encNat]; decide)
     (by simpa [ofBits_encNat] using hct)
 
-/-- Negative concrete regression checks on `desc35` (`N = 35, φ(35) = 24`) at `s = 1` and `s = 2`:
-prime-factor non-units `5` and `7`, non-units `0` and `35`, out-of-range shifts `+ 35 ^ (s + 1)`,
-trailing-`false` padded ciphertexts, malformed secret keys, and degenerate `(N, t)` keys are all
+/-- Negative concrete regression checks on `desc35` (`N = 35, φ(35) = 24, minFac 35 = 5`) and
+`N = 15` (`φ(15) = 8, minFac 15 = 3`): prime-factor non-units `5` and `7`, non-units `0` and `35`,
+out-of-range shifts `+ 35 ^ (s + 1)`, trailing-`false` padded ciphertexts, malformed secret keys,
+degenerate `(N, t)` keys, positive non-coprime exponents `t ∈ {5, 7, 35}`, and expansion parameters
+`s ≥ N.minFac` (`N = 35, t = 24, s = 5` and `N = 15, t = 8, s = 3`) on honest ciphertexts are all
 rejected with `none`. -/
 example :
     let sk := encProd encNat encNat (35, 24)
+    let sk15 := encProd encNat encNat (15, 8)
     let ct1 := encNat (ciphertext 35 1 19 2)
     let ct2 := encNat 37
     ¬ Nat.Coprime 5 35 ∧ ¬ Nat.Coprime 7 35 ∧
@@ -2021,8 +2024,17 @@ example :
       decrypt 1 (sk ++ [false]) ct1 = none ∧
       decrypt 1 (encProd encNat encNat (0, 24)) ct1 = none ∧
       decrypt 1 (encProd encNat encNat (1, 24)) ct1 = none ∧
-      decrypt 1 (encProd encNat encNat (35, 0)) ct1 = none := by
-  decide
+      decrypt 1 (encProd encNat encNat (35, 0)) ct1 = none ∧
+      decrypt 1 (encProd encNat encNat (35, 5)) ct1 = none ∧
+      decrypt 1 (encProd encNat encNat (35, 7)) ct1 = none ∧
+      decrypt 1 (encProd encNat encNat (35, 35)) ct1 = none ∧
+      decrypt 2 (encProd encNat encNat (35, 5)) ct2 = none ∧
+      decrypt 2 (encProd encNat encNat (35, 35)) ct2 = none ∧
+      decrypt 5 sk (encNat (ciphertext 35 5 1 2)) = none ∧
+      decrypt 6 sk (encNat (ciphertext 35 6 1 2)) = none ∧
+      decrypt 3 sk15 (encNat (ciphertext 15 3 1 2)) = none ∧
+      decrypt 4 sk15 (encNat (ciphertext 15 4 1 2)) = none := by
+  decide +kernel
 
 /-- Universal non-unit rejection: for every balanced modulus `d : BalancedModulus.Desc` and every
 expansion parameter `s`, `decrypt` rejects every ciphertext whose decoded residue is not coprime to
@@ -2058,7 +2070,7 @@ theorem decrypt_rejects_noncanonical_ciphertexts
   have hN : ofBits (undelimit sk) = d.modulus := by
     simp only [sk, encProd_apply, undelimit_delimit_append, ofBits_encNat]
   refine ⟨(decrypt_eq_none_iff _ _ _).mpr fun ⟨_, _, _, _, _, hlt, _⟩ => ?_,
-    (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, _, _, hcan, _, _, _⟩ => ?_⟩
+    (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, _, _, _, hcan, _, _⟩ => ?_⟩
   · rw [hN, ofBits_encNat] at hlt
     have hMpos : 0 < d.modulus ^ (s + 1) := pow_pos (Nat.zero_lt_of_lt d.one_lt_modulus) _
     nlinarith
@@ -2071,9 +2083,11 @@ theorem decrypt_rejects_noncanonical_ciphertexts
     simp only [List.length_append, List.length_singleton] at hlen
     omega
 
-/-- Universal malformed and degenerate secret-key rejection: for every `s`, `ct`, `N`, and `t`,
-`decrypt` rejects unframed keys `[]`, `[true]`, `[false]`, trailing-`false` padded keys
-`encProd encNat encNat (N, t) ++ [false]`, and degenerate parameters `N ∈ {0, 1}` or `t = 0`. -/
+/-- Universal malformed, non-coprime, and over-expanded secret-key rejection: for every `s`, `ct`,
+`N`, and `t`, `decrypt` rejects unframed keys `[]`, `[true]`, `[false]`, trailing-`false` padded
+keys `encProd encNat encNat (N, t) ++ [false]`, degenerate parameters `N ∈ {0, 1}` or `t = 0`,
+non-coprime exponents `¬ Nat.Coprime t N` (including `t = N`), and expansion parameters
+`N.minFac ≤ s`. -/
 theorem decrypt_rejects_malformed_secret_keys (s : ℕ) (ct : List Bool) (N t : ℕ) :
     decrypt s [] ct = none ∧
       decrypt s [true] ct = none ∧
@@ -2081,8 +2095,16 @@ theorem decrypt_rejects_malformed_secret_keys (s : ℕ) (ct : List Bool) (N t : 
       decrypt s (encProd encNat encNat (N, t) ++ [false]) ct = none ∧
       decrypt s (encProd encNat encNat (0, t)) ct = none ∧
       decrypt s (encProd encNat encNat (1, t)) ct = none ∧
-      decrypt s (encProd encNat encNat (N, 0)) ct = none := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      decrypt s (encProd encNat encNat (N, 0)) ct = none ∧
+      (¬ Nat.Coprime t N → decrypt s (encProd encNat encNat (N, t)) ct = none) ∧
+      decrypt s (encProd encNat encNat (N, N)) ct = none ∧
+      (N.minFac ≤ s → decrypt s (encProd encNat encNat (N, t)) ct = none) := by
+  have hncop : ∀ t', ¬ Nat.Coprime t' N → decrypt s (encProd encNat encNat (N, t')) ct = none :=
+    fun t' hnt => (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, _, htc, _⟩ => by
+      simp only [encProd_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+        ofBits_encNat] at htc
+      exact hnt htc
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, hncop t, ?_, fun hs => ?_⟩
   · exact (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, hN1, _⟩ => absurd hN1 (by decide)
   · exact (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, hN1, _⟩ => absurd hN1 (by decide)
   · exact (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, hN1, _⟩ => absurd hN1 (by decide)
@@ -2104,8 +2126,16 @@ theorem decrypt_rejects_malformed_secret_keys (s : ℕ) (ct : List Bool) (N t : 
   · refine (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, hN1, _⟩ => ?_
     simp only [encProd_apply, undelimit_delimit_append, ofBits_encNat] at hN1
     omega
-  · refine (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, _, ht0, _⟩ => ?_
-    simp only [encProd_apply, dropDelimited_delimit_append, ofBits_encNat] at ht0
+  · refine (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, hN1, htc, _⟩ => ?_
+    simp only [encProd_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+      ofBits_encNat, Nat.coprime_zero_left] at hN1 htc
+    omega
+  · refine (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, hN1, htc, _⟩ => ?_
+    simp only [encProd_apply, undelimit_delimit_append, dropDelimited_delimit_append,
+      ofBits_encNat, Nat.coprime_self] at hN1 htc
+    omega
+  · refine (decrypt_eq_none_iff _ _ _).mpr fun ⟨_, _, _, hlt, _⟩ => ?_
+    simp only [encProd_apply, undelimit_delimit_append, ofBits_encNat] at hlt
     omega
 
 end WordDecrypt
