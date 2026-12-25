@@ -400,4 +400,44 @@ example (sample : ProbComp Bool) (hs : IsPPTOn encUnit encBool (fun _ => sample)
       return (b, w)) := by
   realize_ppt
 
+/-- Structure with `enc_structure` for testing unfolded encoding hints over binary arithmetic. -/
+private structure MiniWordSig where
+  tag : List Bool
+  residue : ℕ
+
+private enc_structure encMiniWordSig : MiniWordSig where
+  tag : encBits,
+  residue : encNat
+
+private def callOrd (ord : List Bool → ℕ) (w : List Bool) : ℕ :=
+  ord w
+
+private def buildMiniWordSig (ord : List Bool → ℕ) (p : List Bool × ℕ) : List Bool :=
+  let q := callOrd ord p.1
+  encMiniWordSig ⟨p.1, (q + 1 - p.2 % q) % q⟩
+
+/-- Unfolding an `enc_structure` encoding in `[hints]` preserves `@[fun_prop]` constructor lowering
+alongside shared binary `let` bindings and binary modular arithmetic. -/
+example (ord : List Bool → ℕ) (hord : ComputableInPolyTime (callOrd ord) encBits encNat) :
+    ComputableInPolyTime (buildMiniWordSig ord) (encProd encBits encNat) encBits := by
+  realize_ppt [buildMiniWordSig, encMiniWordSig]
+
+-- Speculative `encUnary` probes on a shared binary `let` binding must not pollute `first failing
+-- subgoal` when a later subgoal genuinely fails.
+/--
+error: realize_ppt: cannot certify
+  ComputableInPolyTime (fun w => (callOrd ord w + bad w) % callOrd ord w) encBits encNat
+first failing subgoal:
+ComputableInPolyTime bad encBits encNat
+-/
+#guard_msgs in
+example (ord : List Bool → ℕ) (hord : ComputableInPolyTime (callOrd ord) encBits encNat)
+    (bad : List Bool → ℕ) :
+    ComputableInPolyTime
+      (fun w : List Bool =>
+        let q := callOrd ord w
+        (q + bad w) % q)
+      encBits encNat := by
+  realize_ppt
+
 end CslibFrontierTests.Tactic.RealizePPT
