@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.LineArgs
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Leaf
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Term
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Leaf
 
 /-!
 # The single-row lines with their calls set up
@@ -16,9 +17,9 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Prog
 The lines of the preparation, direct, negative and copy descriptors read the row of the first
 call of the descriptor. As for products (`productCall_digitProc`), the procedure of such a line
 writes the arguments of the call (`otherArgsBody`, `copyArgsBody`), moves the environment, asks
-the line on the call of the registers, and restores both:
+the line on the call of the registers, and restores both, in two nested `setBody` around the
+line:
 
-* `callFrame_digitProc`: two nested `setBody` around a line, for any line;
 * `otherArgs_calls`, `copyArgs_calls`: after the writes of the arguments and the move of the
   environment, the call of the registers is the first call of the descriptor;
 * `otherCall_digitProc`: the line of a preparation, direct or negative descriptor, gated on the
@@ -30,8 +31,7 @@ held across a call.
 
 ## Main results
 
-* `callFrame_digitProc`, `otherArgs_calls`, `copyArgs_calls`, `otherCall_digitProc`,
-  `copyCall_digitProc`.
+* `otherArgs_calls`, `copyArgs_calls`, `otherCall_digitProc`, `copyCall_digitProc`.
 -/
 
 public section
@@ -59,8 +59,7 @@ theorem otherArgs_calls {m rounds N M d P : ℕ} {A AL : RowArgIdx} {R : DecodeI
     (hd : g.getD R.slack 0 = d) (hdiff : g.getD R.diff 0 = D.diff)
     (hs : g.getD R.sign 0 = if D.sign then 1 else 0) (hl : g.getD R.left 0 = D.left)
     (hN : g.getD R.ports 0 = N) (hkn : g.getD R.kind 0 = (kindEquiv m D.kind).val)
-    (hP : g.getD R.prime 0 = P) (hv : D.visitContext p τ M d P σ = some v)
-    (hst : Y.Stores τ σ g)
+    (hv : D.visitContext p τ M d P σ = some v) (hst : Y.Stores τ σ g)
     (hmvA : ∀ r ∈ AL.outputs,
       (mv (writes g (loadStoreWrites (lineArgsIns A R Y) (otherArgsStores rounds AL) g))).getD
         r 0 = (writes g (loadStoreWrites (lineArgsIns A R Y) (otherArgsStores rounds AL) g)).getD
@@ -76,7 +75,8 @@ theorem otherArgs_calls {m rounds N M d P : ℕ} {A AL : RowArgIdx} {R : DecodeI
       g))) = ⟨child, v.tableBudget, v.environment, D.left % N⟩ := by
   set g' := writes g (loadStoreWrites (lineArgsIns A R Y) (otherArgsStores rounds AL) g)
   obtain ⟨hLt, hLb, hLp⟩ := otherArgs_writes (rounds := rounds) (A := A) (Y := Y) hnd hok ht
-    (by rw [hP]; exact hchild) hk hM hd hdiff hs hl hN hkn
+    (by rcases hok with h | h | h <;> simpa [h, DescKind.firstRowTask] using hchild)
+    hk hM hd hdiff hs hl hN hkn
   have hsfx : ∀ r ∈ Y.stackRegs, (mv g').getD r 0 = g.getD r 0 := fun r hr => by
     rw [hmvS r hr]
     refine getD_writes_of_not_mem ?_
@@ -134,7 +134,7 @@ variable {P : WithCalls} {w : List Bool} {W G : ℕ}
 /-- **A line in a call frame.** The procedure `self` sets the global registers by `st` (cleared by
 `cl`), moves them by `mvSt` (moved back by `mvCl`), and asks `line`. It answers the digits of the
 line at the moved registers. -/
-theorem callFrame_digitProc {self inner st cl mvSt mvCl line pl J D b n : ℕ}
+private theorem callFrame_digitProc {self inner st cl mvSt mvCl line pl J D b n : ℕ}
     {Ok Ok₁ Ok₂ : List ℕ → Prop} {F mv : List ℕ → List ℕ} {x : List ℕ → ℕ → ℤ}
     (hself : P.body self = setBody st inner cl) (hinner : P.body inner = setBody mvSt line mvCl)
     (hst : SetGlobals P w W G pl st Ok (fun g => g) F J n)
@@ -174,7 +174,7 @@ theorem otherCall_digitProc {m : ℕ} {read : DescriptorRead m} {Y : RowCallIdx}
     (hcalls : ∀ g, Ok g → ∀ child, T = some child →
       AL.call m Y (mv (F g)) = ⟨child, v.tableBudget, v.environment, Dd.left % N⟩)
     (hcur : ∀ g, Ok g → T.isSome → Y.curAt (mv (F g)) = Y.curAt g)
-    (hW : 18 ≤ W) (hW12 : 2 * (encNat 12).length + 1 ≤ W) :
+    (hW : 18 ≤ W) :
     DigitProc P w W G pl self Ok
       (fun g t => (Dd.lineDigits read c τ rounds N d P' v (Y.curAt g) t).val) J D
       (max (max (max b n + 10) n + 10) nt + 4) := by
@@ -187,7 +187,8 @@ theorem otherCall_digitProc {m : ℕ} {read : DescriptorRead m} {Y : RowCallIdx}
       obtain ⟨child, hch⟩ := Option.isSome_iff_exists.1 hg.2
       funext t
       rw [hcalls g hg.1 child hch, hcur g hg.1 hg.2, hch]
-      rfl) hW12
+      rfl) (by have : (encNat 12).length = 4 := by decide
+               omega)
   refine ho.congr fun g _ => funext fun t => ?_
   rw [Desc.lineDigits_of_other Dd read c τ rounds N d P' v _ he hp hc, hT]
 
