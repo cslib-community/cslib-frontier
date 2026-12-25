@@ -1011,22 +1011,23 @@ private theorem step_sub_pair_abortMul (hI : Inv κ (cap κ) C hH s sF) (e : Fin
       (fun uv' h => hI.hm.sharesSound e mId uv' h)
       (fun r hd => hI.hm.delivSound e mId r hd)
     refine step_pair_det hI e _ (.inr .ack) hs'
-      (by simp only [simPairRouted, simPairBackdoor, HComMulState.stepBackdoor, hlt, hreq, hnd,
-        Bool.and_self, ↓reduceIte, pure_bind, hs', f])
+      (by simp only [simPairRouted, simPairBackdoor, HComMulState.stepBackdoor,
+        HComMulState.abortMulSlot, hlt, hreq, hnd, Bool.and_self, ↓reduceIte, pure_bind, hs', f])
       (fun ω => ?_) hsub hInv' hbud
     obtain ⟨_, hcapR, _, _, hmulR⟩ := mkRealHMEdge_meta κ (cap κ) C (pivot C hH) s sF ω e
     have hS := PivotStable.of_same_pivot hI hsub rfl rfl rfl rfl (fun _ _ h => h)
       (fun _ _ _ => rfl) (fun _ _ _ _ _ => rfl) ω
     rw [hS.mkRealHMEdge_setMul_meta hI (f := f) (fun _ => rfl)
       (fun _ _ a b c' d => by simp [f, a, b, c', d]) (Function.update_self e hs' s.hm)]
-    simp only [realPairRouted, HComMulState.stepBackdoor, hcapR, hlt, (hmulR mId).1,
-      (hmulR mId).2.2.2.1, hreq, hnd, Bool.and_self, ↓reduceIte, pure_bind, ProbComp.eval_pure, f]
+    simp only [realPairRouted, HComMulState.stepBackdoor, HComMulState.abortMulSlot, hcapR, hlt,
+      (hmulR mId).1, (hmulR mId).2.2.2.1, hreq, hnd, Bool.and_self, ↓reduceIte, pure_bind,
+      ProbComp.eval_pure, f]
   · have hnoop : ∀ hs : HComMulState, hs.cap = (s.hm e).cap →
         (hs.mulSlots mId).req = ((s.hm e).mulSlots mId).req →
         (hs.mulSlots mId).delivered = ((s.hm e).mulSlots mId).delivered →
         hs.stepBackdoor (.abortMul mId role) = pure (.ack, hs) := fun hs hcap hr hd => by
       rw [← hcap, ← hr, ← hd] at hact
-      dsimp only [HComMulState.stepBackdoor]
+      dsimp only [HComMulState.stepBackdoor, HComMulState.abortMulSlot]
       split_ifs with hlt hnd
       · simp only [Bool.and_eq_true] at hnd
         exact absurd ⟨hlt, hnd.1, hnd.2⟩ hact

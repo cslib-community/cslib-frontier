@@ -800,8 +800,8 @@ theorem HComMulWordState.eval_stepBackdoor_toHComMulState (q : HComMulBackdoor)
     rw [← stepDeliverMul_toHComMulState mId i s, ProbComp.eval_pure]
   | abortMul mId i =>
     simp only [HComMulWordState.stepBackdoor, HComMulWordState.stepBackdoorWith,
-      HComMulWordState.stepAbortMul, HComMulState.stepBackdoor, HComMulWordState.toHComMulState_cap,
-      ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
+      HComMulWordState.stepAbortMul, HComMulState.stepBackdoor, HComMulState.abortMulSlot,
+      HComMulWordState.toHComMulState_cap, ProbComp.eval_pure, PMF.pure_map, Prod.map_apply, id_eq]
     have hreq : (s.toHComMulState.mulSlots mId).req i = s.reqLookup i mId := mkMulReq_apply _ _ i
     have hd : (s.toHComMulState.mulSlots mId).delivered i = s.isDeliv i mId := rfl
     rw [hreq, hd]

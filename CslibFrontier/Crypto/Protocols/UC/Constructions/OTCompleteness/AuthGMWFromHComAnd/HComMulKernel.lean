@@ -1265,7 +1265,8 @@ theorem stepBackdoor_abortMul_eq {sF : HComMulState} {mId : ℕ} {i : Fin 2}
     (hm : mId < sF.cap) (hreq : ((sF.mulSlots mId).req i).isSome = true)
     (hd : (sF.mulSlots mId).delivered i = false) :
     sF.stepBackdoor (.abortMul mId i) = pure (.ack, sF.markAbort mId i) := by
-  simp [HComMulState.stepBackdoor, HComMulState.markAbort, hm, hreq, hd]
+  simp [HComMulState.stepBackdoor, HComMulState.abortMulSlot, HComMulState.markAbort,
+    hm, hreq, hd]
 
 theorem commitListPure_frame (i : Fin 2) (slotFn : ℕ → ℕ) (bs : List Bool) :
     ∀ (n : ℕ) (h : HComAndState),
@@ -1374,14 +1375,11 @@ theorem isSome_update2 {α : Type*} (f : ℕ → ℕ → Option α) (m j m' j' :
 
 /-- Pure ideal state after `abortMul mId i` when `mId < sF.cap`. -/
 def HComMulState.abortMulF (sF : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=
-  if ((sF.mulSlots mId).req i).isSome && !(sF.mulSlots mId).delivered i then sF.markAbort mId i
-  else sF
+  sF.abortMulSlot mId i
 
 theorem stepBackdoor_abortMul_total {sF : HComMulState} {mId : ℕ} (hm : mId < sF.cap) (i : Fin 2) :
     sF.stepBackdoor (.abortMul mId i) = pure (.ack, sF.abortMulF mId i) := by
-  dsimp only [HComMulState.stepBackdoor, HComMulState.abortMulF, HComMulState.markAbort]
-  simp only [hm, ↓reduceIte]
-  split_ifs <;> rfl
+  simp only [HComMulState.stepBackdoor, HComMulState.abortMulF, hm, ↓reduceIte]
 
 theorem abortMulF_fields (sF : HComMulState) (mId : ℕ) (i : Fin 2) :
     (sF.abortMulF mId i).corrupt = sF.corrupt ∧ (sF.abortMulF mId i).hcomAnd = sF.hcomAnd ∧
@@ -1389,7 +1387,7 @@ theorem abortMulF_fields (sF : HComMulState) (mId : ℕ) (i : Fin 2) :
     (∀ m, ((sF.abortMulF mId i).mulSlots m).shares = (sF.mulSlots m).shares) ∧
     (∀ m, ((sF.abortMulF mId i).mulSlots m).outCommitted = (sF.mulSlots m).outCommitted) ∧
     (∀ m, ((sF.abortMulF mId i).mulSlots m).delivered = (sF.mulSlots m).delivered) := by
-  dsimp only [HComMulState.abortMulF, HComMulState.markAbort, HComMulState.setMul]
+  dsimp only [HComMulState.abortMulF, HComMulState.abortMulSlot, HComMulState.setMul]
   split_ifs
   · refine ⟨rfl, rfl, fun m => ?_, fun m => ?_, fun m => ?_, fun m => ?_⟩ <;>
       (by_cases h : m = mId <;> simp [h])
@@ -1400,7 +1398,7 @@ theorem abortMulF_aborted_eq {sF : HComMulState} {mId m : ℕ} {i j : Fin 2}
     (hdel : j = i → m = mId → (sF.mulSlots m).delivered i = false) :
     ((sF.abortMulF mId i).mulSlots m).aborted j =
       if j = i ∧ m = mId then true else (sF.mulSlots m).aborted j := by
-  dsimp only [HComMulState.abortMulF, HComMulState.markAbort, HComMulState.setMul]
+  dsimp only [HComMulState.abortMulF, HComMulState.abortMulSlot, HComMulState.setMul]
   by_cases hji : j = i <;> by_cases hme : m = mId <;>
     cases hr : ((sF.mulSlots mId).req i).isSome <;>
     cases hd : (sF.mulSlots mId).delivered i <;> simp_all
@@ -1409,12 +1407,13 @@ theorem abortMulF_aborted_eq {sF : HComMulState} {mId m : ℕ} {i j : Fin 2}
 theorem abortMulF_aborted_of_delivered {sF : HComMulState} {mId m : ℕ} {i j : Fin 2}
     (hdel : (sF.mulSlots mId).delivered i = true) :
     ((sF.abortMulF mId i).mulSlots m).aborted j = (sF.mulSlots m).aborted j := by
-  simp [HComMulState.abortMulF, hdel]
+  simp [HComMulState.abortMulF, HComMulState.abortMulSlot, hdel]
 
 /-- `abortMulF` preserves `cap`. -/
 theorem abortMulF_cap (sF : HComMulState) (mId : ℕ) (i : Fin 2) :
     (sF.abortMulF mId i).cap = sF.cap := by
-  dsimp only [HComMulState.cap, HComMulState.abortMulF, HComMulState.markAbort, HComMulState.setMul]
+  dsimp only [HComMulState.cap, HComMulState.abortMulF, HComMulState.abortMulSlot,
+    HComMulState.setMul]
   split_ifs <;> rfl
 
 /-- Evaluated ideal-world transition for `qIdealBack (.abortMul mId i)` followed by `pure`. -/
@@ -1432,7 +1431,9 @@ theorem simEval_abortMul_markAbort {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (F
     (hd : (sF.mulSlots mId).delivered i = false) (sS' : HComMulSimState) :
     simEval cap κ C simOutTag (qIdealBack (.abortMul mId i) >>= fun _ => pure (.ack, sS')) sF =
       PMF.pure (.inr (.inl .ack), (sS', sF.markAbort mId i)) := by
-  rw [simEval_abortMul hm i sS', HComMulState.abortMulF, hreq, hd]
+  rw [simEval_abortMul hm i sS']
+  simp only [HComMulState.abortMulF, HComMulState.abortMulSlot, hreq, hd, Bool.not_false,
+    Bool.and_self, ↓reduceIte]
   rfl
 
 /-- Evaluated ideal-world transition for `qIdealBack (.queryMul mId)` when `mId < sF.cap`. -/
@@ -1519,17 +1520,6 @@ theorem commitOutF_delivered_aborted (sF : HComMulState) (mId : ℕ) (i : Fin 2)
   by_cases h : m = mId <;>
     simp [HComMulState.commitOutF, HComMulState.setBankBit, HComMulState.setMul, h]
 
-theorem stepBackdoor_computeMul_corrupt {sF : HComMulState} {mId : ℕ} {sp : MulSpec}
-    {a b advShare : Bool} (hm : mId < sF.cap) (hsh : (sF.mulSlots mId).shares = none)
-    (hcan : sF.canComputeMul (sF.mulSlots mId) = true)
-    (hq0 : (sF.mulSlots mId).req 0 = some sp) (hq1 : (sF.mulSlots mId).req 1 = some sp)
-    (ha : (sF.hcomAnd.hcom.bank 0).bits sp.idA = some a)
-    (hb : (sF.hcomAnd.hcom.bank 1).bits sp.idB = some b) (hne : sF.corrupt ≠ ∅) :
-    sF.stepBackdoor (.computeMul mId advShare) =
-      pure (.ack, sF.setMul mId { sF.mulSlots mId with
-        shares := some (sF.corruptMulShares a b advShare) }) := by
-  simp [HComMulState.stepBackdoor, hm, hsh, hcan, hq0, hq1, ha, hb, hne]
-
 theorem stepBackdoor_commitMulOut_eq {sF : HComMulState} {mId : ℕ} {i : Fin 2} {sp : MulSpec}
     {u v : Bool} (hm : mId < sF.cap) (hnab : (sF.mulSlots mId).aborted i = false)
     (hq0 : (sF.mulSlots mId).req 0 = some sp) (hsh : (sF.mulSlots mId).shares = some (u, v))
@@ -1608,7 +1598,7 @@ theorem simEval_corruptMulCommit {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin
   dsimp only [sF1] at hcan1
   rw [simEval_qIdealParty_bind simOutTag hc, HComMulState.stepInput_reqMul_eq hm hsp hrcN,
     simEval_qIdealBack_bind simOutTag,
-    stepBackdoor_computeMul_corrupt (a := a) (b := b)
+    HComMulState.stepBackdoor_computeMul_corrupt (a := a) (b := b)
       (by simpa [HComMulState.cap, HComMulState.setMul] using hm)
       (by simp [HComMulState.setMul, hshN]) hcan1
       (by simpa [HComMulState.setMul] using hq 0)

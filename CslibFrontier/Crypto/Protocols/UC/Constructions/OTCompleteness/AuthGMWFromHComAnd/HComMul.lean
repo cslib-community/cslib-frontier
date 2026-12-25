@@ -64,14 +64,19 @@ committed-AND operations of `fHComAnd cap`, plus cross-party multiplication sess
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.MulSpec`, `HComMulInput`, `HComMulOutput`, `HComMulBackdoor`,
-  `HComMulBackR`, `MulSlot`, `HComMulState`, `HComMulState.canComputeMul`: interface, backdoor,
-  state types, and `computeMul` eligibility guard for `fHComMul`.
+  `HComMulBackR`, `MulSlot`, `HComMulState`, `HComMulState.canComputeMul`,
+  `HComMulState.abortMulSlot`: interface, backdoor, state types, `computeMul` eligibility guard,
+  and in-range `abortMul` slot update for `fHComMul`.
 * `Cslib.Crypto.Protocols.UC.fHComMul`: the two-party ideal functionality.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.HComMulState.canComputeMul_iff`: characterization of
   `HComMulState.canComputeMul` (`s.corrupt = Finset.univ` or some honest party has not aborted).
+* `Cslib.Crypto.Protocols.UC.HComMulState.stepBackdoor_computeMul_honest`,
+  `Cslib.Crypto.Protocols.UC.HComMulState.stepBackdoor_computeMul_corrupt`: honest-branch and
+  corrupt-branch `computeMul` backdoor transition equations guarded by
+  `HComMulState.canComputeMul`.
 * `Cslib.Crypto.Protocols.UC.fHComMul_isBounded`,
   `Cslib.Crypto.Protocols.UC.fHComMul_polyBounded`: constant call-budget bound `1` (`unifBool` on
   honest `computeMul`, `0` calls everywhere else).
@@ -285,6 +290,14 @@ theorem HComMulState.canComputeMul_congr {s₁ s₂ : HComMulState} {slot₁ slo
     s₁.canComputeMul slot₁ = s₂.canComputeMul slot₂ := by
   simp only [HComMulState.canComputeMul, hc, ha]
 
+/-- Pure in-range `abortMul mId i` update on `HComMulState`: sets `aborted i := true` on slot
+`mId` when `(slot.req i).isSome && !slot.delivered i`, leaving `s` unchanged otherwise. -/
+def HComMulState.abortMulSlot (s : HComMulState) (mId : ℕ) (i : Fin 2) : HComMulState :=
+  let slot := s.mulSlots mId
+  if (slot.req i).isSome && !slot.delivered i then
+    s.setMul mId { slot with aborted := Function.update slot.aborted i true }
+  else s
+
 /-- Probabilistic backdoor step of `fHComMul` (`unifBool` only on honest `computeMul`, pure
 everywhere else). -/
 def HComMulState.stepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
@@ -351,13 +364,7 @@ def HComMulState.stepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
       else pure (.ack, s)
     else pure (.ack, s)
   | .abortMul mId i =>
-    if mId < s.cap then
-      let slot := s.mulSlots mId
-      if (slot.req i).isSome && !slot.delivered i then
-        let slot' := { slot with aborted := Function.update slot.aborted i true }
-        pure (.ack, s.setMul mId slot')
-      else pure (.ack, s)
-    else pure (.ack, s)
+    if mId < s.cap then pure (.ack, s.abortMulSlot mId i) else pure (.ack, s)
 
 /-- Ideal two-party XOR-homomorphic bit-commitment functionality extended with unilateral
 committed-AND proofs and cross-party committed multiplication (`fHComMul cap`). -/
@@ -482,6 +489,34 @@ theorem HComMulState.stepInput_reqMul_eq {s : HComMulState} {i : Fin 2} {mId : �
       (none, s.setMul mId
         { s.mulSlots mId with req := Function.update (s.mulSlots mId).req i (some sp) }) := by
   simp [HComMulState.stepInput, hlt, hsp, hnone]
+
+/-- `HComMulState.stepBackdoor` on `.computeMul` when `s.corrupt = ∅` and all guards hold samples
+`u ← unifBool` and stores additive shares `(u, u ^^ (a && b))`. -/
+theorem HComMulState.stepBackdoor_computeMul_honest {s : HComMulState} {mId : ℕ} {sp : MulSpec}
+    {a b corruptShare : Bool} (hm : mId < s.cap) (hsh : (s.mulSlots mId).shares = none)
+    (hcan : s.canComputeMul (s.mulSlots mId) = true)
+    (hq0 : (s.mulSlots mId).req 0 = some sp) (hq1 : (s.mulSlots mId).req 1 = some sp)
+    (ha : (s.hcomAnd.hcom.bank 0).bits sp.idA = some a)
+    (hb : (s.hcomAnd.hcom.bank 1).bits sp.idB = some b) (hcor : s.corrupt = ∅) :
+    s.stepBackdoor (.computeMul mId corruptShare) =
+      (unifBool >>= fun u => pure (.ack, s.setMul mId
+        { s.mulSlots mId with shares := some (u, u ^^ (a && b)) })) := by
+  simp only [HComMulState.stepBackdoor, hm, hsh, hcan, Option.isNone_none, Bool.and_self,
+    ↓reduceIte, hq0, hq1, ha, hb, hcor]
+
+/-- `HComMulState.stepBackdoor` on `.computeMul` when `s.corrupt ≠ ∅` and all guards hold
+deterministically stores `s.corruptMulShares a b corruptShare`. -/
+theorem HComMulState.stepBackdoor_computeMul_corrupt {s : HComMulState} {mId : ℕ} {sp : MulSpec}
+    {a b corruptShare : Bool} (hm : mId < s.cap) (hsh : (s.mulSlots mId).shares = none)
+    (hcan : s.canComputeMul (s.mulSlots mId) = true)
+    (hq0 : (s.mulSlots mId).req 0 = some sp) (hq1 : (s.mulSlots mId).req 1 = some sp)
+    (ha : (s.hcomAnd.hcom.bank 0).bits sp.idA = some a)
+    (hb : (s.hcomAnd.hcom.bank 1).bits sp.idB = some b) (hne : s.corrupt ≠ ∅) :
+    s.stepBackdoor (.computeMul mId corruptShare) =
+      pure (.ack, s.setMul mId
+        { s.mulSlots mId with shares := some (s.corruptMulShares a b corruptShare) }) := by
+  simp only [HComMulState.stepBackdoor, hm, hsh, hcan, Option.isNone_none, Bool.and_self,
+    ↓reduceIte, hq0, hq1, ha, hb, hne]
 
 /-- `HComMulState.setBankBit` is a write-once extension on `bits` when slot `id` in bank `party` is
 uncommitted. -/

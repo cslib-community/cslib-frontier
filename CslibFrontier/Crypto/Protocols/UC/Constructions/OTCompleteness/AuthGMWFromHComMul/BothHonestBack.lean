@@ -312,18 +312,19 @@ theorem step_backdoor {cap : ℕ → ℕ} {κ : ℕ} {C : Finset (Fin 2)}
         by_cases hd : (!(sS.hm.mulSlots mId).delivered i) = true
         on_goal 1 =>
           refine stepOK_back_det (fun ω => ?_)
-            (by simp only [agmwSimStepBackdoor, hlt, hr, hd, Bool.and_self, ↓reduceIte]
+            (by simp only [agmwSimStepBackdoor, HComMulState.abortMulSlot, hlt, hr, hd,
+                  Bool.and_self, ↓reduceIte]
                 exact hI.of_setMul mId _ rfl rfl (fun _ h => h) (hI.hm_shares_false mId)
                   (hI.m_shares_req mId) (hI.m_out_shares mId) (hI.m_deliv_out mId))
-          simp only [HComMulState.stepBackdoor, agmwSimStepBackdoor, mkHM_cap, mkHM_req, mkHM_deliv,
-            hlt, hr, hd, Bool.and_self, ↓reduceIte]
+          simp only [HComMulState.stepBackdoor, agmwSimStepBackdoor, HComMulState.abortMulSlot,
+            mkHM_cap, mkHM_req, mkHM_deliv, hlt, hr, hd, Bool.and_self, ↓reduceIte]
           congr 2
           exact mkHM_setMul_same_req (cap κ) sS sF.inputVal (coinAt ω) mId
             { sS.hm.mulSlots mId with
               aborted := Function.update (sS.hm.mulSlots mId).aborted i true } rfl
     all_goals
-      exact stepOK_back_noop hI (by simp [agmwSimStepBackdoor, *])
-        (fun _ => by simp [HComMulState.stepBackdoor, *])
+      exact stepOK_back_noop hI (by simp [agmwSimStepBackdoor, HComMulState.abortMulSlot, *])
+        (fun _ => by simp [HComMulState.stepBackdoor, HComMulState.abortMulSlot, *])
   | commitMulOut mId i => exact back_commitMulOut hI mId i
   | deliverMul mId i => exact back_deliverMul hI hcor mId i
   | computeMul mId cs =>

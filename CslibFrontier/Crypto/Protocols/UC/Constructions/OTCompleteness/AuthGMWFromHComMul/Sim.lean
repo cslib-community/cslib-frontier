@@ -181,13 +181,7 @@ def agmwSimStepBackdoor (q : HComMulBackdoor) (s : HComMulState) :
       else (.ack, s)
     else (.ack, s)
   | .abortMul mId i =>
-    if mId < s.cap then
-      let slot := s.mulSlots mId
-      if (slot.req i).isSome && !slot.delivered i then
-        let slot' := { slot with aborted := Function.update slot.aborted i true }
-        (.ack, s.setMul mId slot')
-      else (.ack, s)
-    else (.ack, s)
+    if mId < s.cap then (.ack, s.abortMulSlot mId i) else (.ack, s)
 
 /-- Ideal-functionality vote submitted on behalf of corrupted party `j` at `finalizeWire w op`,
 extracting `j`'s committed input bit from `hm` when `op = .input j`. -/
@@ -919,7 +913,8 @@ theorem AGMWMulPubEq.deliverMul_cases {s₁ s₂ : HComMulState} (hp : AGMWMulPu
 
 private theorem agmw_simStepBackdoor_corrupt (q : HComMulBackdoor) (hm : HComMulState) :
     (agmwSimStepBackdoor q hm).2.corrupt = hm.corrupt := by
-  cases q <;> dsimp only [agmwSimStepBackdoor] <;> repeat' (first | rfl | split)
+  cases q <;> dsimp only [agmwSimStepBackdoor, HComMulState.abortMulSlot] <;>
+    repeat' (first | rfl | split)
 
 /-- Exact zero-error simulation of `authGMW2Protocol cap` when both parties are corrupted
 (`0 ∈ C ∧ 1 ∈ C`). -/

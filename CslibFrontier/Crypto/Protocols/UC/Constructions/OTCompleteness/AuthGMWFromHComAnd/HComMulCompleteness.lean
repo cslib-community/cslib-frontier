@@ -1587,12 +1587,11 @@ private theorem runs_beaver_commitU {cap : ℕ → ℕ} {κ : ℕ} {β : Type} (
       some (.openedLin (linE (cap κ) κ 0 1) e) := by
     simp [HComAndState.stepInput, HCom2State.stepInput, HComState.stepReceiver,
       HComOutput.toAnd, hopE, hdelE]
-  have hcomp : (hmulIdealBase (cap κ) a b).stepBackdoor (.computeMul 0 false) =
-      (unifBool >>= fun u => pure (.ack, (hmulIdealBase (cap κ) a b).setMul 0
-        { req := fun _ => some hmulSpec0, shares := some (u, u ^^ (a && b)) })) := by
-    simp only [HComMulState.stepBackdoor, hbp.1, hc0, hbp.2.1, hbp.2.2.2.2.2.2.2.2.2.2,
-      Option.isNone_none, HComMulState.canComputeMul_mk_aborted_false, Bool.and_self, ↓reduceIte,
-      hbp.2.2.2.2.2.2.1, hbp.2.2.2.2.2.2.2.2.1, hmulSpec0]
+  have hsl0 := hbp.2.2.2.2.2.2.2.2.2.2
+  have hcomp := HComMulState.stepBackdoor_computeMul_honest (sp := hmulSpec0)
+    (corruptShare := false) (hbp.1.symm ▸ hc0) (by simp only [hsl0])
+    (by simp only [hsl0, HComMulState.canComputeMul_mk_aborted_false])
+    (by simp only [hsl0]) (by simp only [hsl0]) hbp.2.2.2.2.2.2.1 hbp.2.2.2.2.2.2.2.2.1 hbp.2.1
   refine hmul_step_out_bind unifBool.eval
     (fun u => (.inr (.inl .ack),
       ({ sS with
@@ -1604,7 +1603,7 @@ private theorem runs_beaver_commitU {cap : ℕ → ℕ} {κ : ℕ} {β : Type} (
       simp only [hComMulSimNetP0, Finset.notMem_empty, ↓reduceIte, hc0, decide_true, hbuN,
         Option.isNone_none, hp0ab, Bool.not_false, Bool.and_self, hq0, hr0, hbd,
         simEval_queryCommit, bne, backdoor_queryCommit_beq_isSome, hbp.2.2.2.2.2.2.2.1,
-        Option.isSome_none, hqOpenE, simEval_qIdealBack_bind, hcomp, ProbComp.eval_bind,
+        Option.isSome_none, hqOpenE, simEval_qIdealBack_bind, hcomp, hsl0, ProbComp.eval_bind,
         ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, hmulSpec0]
       refine congrArg (PMF.bind unifBool.eval) (funext fun u => ?_)
       rw [stepBackdoor_commitMulOut_eq (sp := hmulSpec0) (u := u) (v := u ^^ (a && b))
