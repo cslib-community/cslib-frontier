@@ -415,6 +415,50 @@ private theorem ctx_chalNone :
       mulLow x.lim (pure (.challenge none, x.st)) :=
   mulOppt_pure (by realize_ppt)
 
+private theorem ctx_sp0 :
+    ComputableInPolyTime (fun x : MulNetCtx =>
+      (lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩)
+      encMulNetCtx encMulSpec := by
+  have := ctx_req0; realize_ppt
+
+private theorem ctx_sp1 :
+    ComputableInPolyTime (fun x : MulNetCtx =>
+      (lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩)
+      encMulNetCtx encMulSpec := by
+  have := ctx_req1; realize_ppt
+
+private theorem ctx_linD {β : Type} {eb : β ↪ List Bool}
+    {f : β → MulNetCtx} (idA : β → ℕ)
+    (hf : ComputableInPolyTime f eb encMulNetCtx)
+    (ha : ComputableInPolyTime idA eb encNat) :
+    ComputableInPolyTime (fun b => linD (f b).c (f b).κ (f b).mId (idA b)) eb encSlotList :=
+  computable_linD_with (by realize_ppt) (by realize_ppt) (by realize_ppt) ha
+
+private theorem ctx_linE {β : Type} {eb : β ↪ List Bool}
+    {f : β → MulNetCtx} (idB : β → ℕ)
+    (hf : ComputableInPolyTime f eb encMulNetCtx)
+    (hb : ComputableInPolyTime idB eb encNat) :
+    ComputableInPolyTime (fun b => linE (f b).c (f b).κ (f b).mId (idB b)) eb encSlotList :=
+  computable_linE_with (by realize_ppt) (by realize_ppt) (by realize_ppt) hb
+
+private theorem ctx_linCheckU {β : Type} {eb : β ↪ List Bool}
+    {f : β → MulNetCtx} (idU : β → ℕ) (e : β → Bool)
+    (hf : ComputableInPolyTime f eb encMulNetCtx)
+    (hu : ComputableInPolyTime idU eb encNat)
+    (he : ComputableInPolyTime e eb encBool) :
+    ComputableInPolyTime (fun b => linCheckU (f b).c (f b).κ (f b).mId (idU b) (e b))
+      eb encSlotList :=
+  computable_linCheckU_with (by realize_ppt) (by realize_ppt) (by realize_ppt) hu he
+
+private theorem ctx_linCheckV {β : Type} {eb : β ↪ List Bool}
+    {f : β → MulNetCtx} (idV : β → ℕ) (d : β → Bool)
+    (hf : ComputableInPolyTime f eb encMulNetCtx)
+    (hv : ComputableInPolyTime idV eb encNat)
+    (hd : ComputableInPolyTime d eb encBool) :
+    ComputableInPolyTime (fun b => linCheckV (f b).c (f b).κ (f b).mId (idV b) (d b))
+      eb encSlotList :=
+  computable_linCheckV_with (by realize_ppt) (by realize_ppt) (by realize_ppt) hv hd
+
 private theorem ctx_slotMaskR {β : Type} {eb : β ↪ List Bool}
     {f : β → MulNetCtx} {t : β → ℕ}
     (hf : ComputableInPolyTime f eb encMulNetCtx) (ht : ComputableInPolyTime t eb encUnary) :
@@ -523,6 +567,99 @@ private theorem ite_bool_and {α : Type} (a b : Bool) (t e : α) :
 
 private theorem nat_beq_eq_decide (a b : ℕ) : (a == b) = decide (a = b) :=
   Bool.eq_iff_iff.mpr (by simp)
+
+private theorem oppt_openLin_ack (party : Fin 2)
+    (cond : MulNetCtx → Bool) (lin : MulNetCtx → List ℕ)
+    (next : MulNetCtx → HComMulHybridWordState)
+    (hc : ComputableInPolyTime cond encMulNetCtx encBool)
+    (hlin : ComputableInPolyTime lin encMulNetCtx encSlotList)
+    (hn : ComputableInPolyTime next encMulNetCtx encHComMulHybridWordState) :
+    IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
+      mulLow x.lim (if cond x then do
+        let _ ← qHComAnd party (.openLin (lin x))
+        pure (.ack, next x)
+      else pure (.ack, x.st)) :=
+  mulOppt_cond hc
+    (mulOppt_seq (mulOppt_qHComAnd (by realize_ppt) (.const party) (by realize_ppt))
+      (mulOppt_pure (by realize_ppt)))
+    ctx_ack
+
+private theorem oppt_sendChal_cached
+    (guard : MulNetCtx → Bool) (cached : MulNetCtx → Option (List Bool))
+    (miss : MulNetCtx → ProbOracleComp MulPartySpec (MulNetR × HComMulHybridWordState))
+    (hg : ComputableInPolyTime guard encMulNetCtx encBool)
+    (hc : ComputableInPolyTime cached encMulNetCtx encOptBits)
+    (hm : IsOraclePPTOn encMulNetCtx encMulNetOut fun x => mulLow x.lim (miss x)) :
+    IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
+      mulLow x.lim (if guard x then match cached x with
+        | some es => pure (.challenge (some es), x.st)
+        | none => miss x
+      else pure (.challenge none, x.st)) := by
+  have hret := mulOppt_pure (ea := encMulNetCtx) (eb := encMulNetOut) (lim := MulNetCtx.lim)
+    (f := fun x => (MulNetR.challenge (some ((cached x).getD [])), x.st)) (by realize_ppt)
+  refine (mulOppt_cond hg
+    (mulOppt_cond (cond := fun x => (cached x).isSome) (by realize_ppt) hret hm) ctx_chalNone).congr
+    fun x _ _ _ => ?_
+  cases cached x <;> rfl
+
+private theorem oppt_checkLoop_update
+    (cond : MulNetCtx → Bool)
+    (loop : MulNetCtx → ProbOracleComp MulPartySpec CheckLoopRes)
+    (onPass onFail : MulNetCtx → HComMulHybridWordState)
+    (hc : ComputableInPolyTime cond encMulNetCtx encBool)
+    (hloop : IsOraclePPTOn encMulNetCtx encCheckLoopRes fun x => mulLow x.lim (loop x))
+    (hpass : ComputableInPolyTime onPass encMulNetCtx encHComMulHybridWordState)
+    (hfail : ComputableInPolyTime onFail encMulNetCtx encHComMulHybridWordState) :
+    IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
+      mulLow x.lim (if cond x then loop x >>= fun r => match r with
+        | .waiting => pure (.ack, x.st)
+        | .passed _ => pure (.ack, onPass x)
+        | .failed => pure (.ack, onFail x)
+      else pure (.ack, x.st)) := by
+  have hpost : ComputableInPolyTime (fun z : MulNetCtx × CheckLoopRes =>
+      (MulNetR.ack,
+        if checkResTag z.2 == 1 then onPass z.1
+        else if checkResTag z.2 == 2 then onFail z.1
+        else z.1.st)) (encProd encMulNetCtx encCheckLoopRes) encMulNetOut := by realize_ppt
+  refine (mulOppt_cond hc (mulOppt_bind hloop (mulOppt_pure hpost)) ctx_ack).congr
+    fun x _ _ _ => ?_
+  cases cond x
+  · rfl
+  · simp only [↓reduceIte]
+    congr 3
+    funext r
+    cases r <;> rfl
+
+private theorem oppt_beaver_commit_guard (party : Fin 2)
+    (cond1 cond2 : MulNetCtx → Bool)
+    (qOpen : MulNetCtx → HComAndInput)
+    (c1 c2 : MulNetCtx → Bool → HComAndInput)
+    (stOk : MulNetCtx → Bool → HComMulHybridWordState)
+    (stAb : MulNetCtx → HComMulHybridWordState)
+    (hcond : ComputableInPolyTime (fun x => cond1 x && cond2 x) encMulNetCtx encBool)
+    (hq : ComputableInPolyTime qOpen encMulNetCtx encHComAndInput)
+    (hc1 : ComputableInPolyTime (fun p : MulNetCtx × Bool => c1 p.1 p.2)
+      (encProd encMulNetCtx encBool) encHComAndInput)
+    (hc2 : ComputableInPolyTime (fun p : MulNetCtx × Bool => c2 p.1 p.2)
+      (encProd encMulNetCtx encBool) encHComAndInput)
+    (hok : ComputableInPolyTime (fun p : MulNetCtx × Bool => stOk p.1 p.2)
+      (encProd encMulNetCtx encBool) encHComMulHybridWordState)
+    (hab : ComputableInPolyTime stAb encMulNetCtx encHComMulHybridWordState) :
+    IsOraclePPTOn encMulNetCtx encMulNetOut fun x => mulLow x.lim
+      (if cond1 x then if cond2 x then do
+        let o ← qHComAnd party (qOpen x)
+        match o with
+        | some (.openedLin _ b) =>
+          let _ ← qHComAnd party (c1 x b)
+          let _ ← qHComAnd party (c2 x b)
+          pure (.ack, stOk x b)
+        | some .aborted => pure (.ack, stAb x)
+        | _ => pure (.ack, x.st)
+      else pure (.ack, x.st) else pure (.ack, x.st)) := by
+  refine (mulOppt_cond hcond
+    (oppt_beaver_commit_step party qOpen c1 c2 stOk stAb hq hc1 hc2 hok hab)
+    ctx_ack).congr fun x _ _ _ => ?_
+  rw [ite_bool_and]
 
 /-! ### Party-`0` outer-network branch certificates -/
 
@@ -716,18 +853,12 @@ private theorem oppt_sendChal2 :
   have hguard : ComputableInPolyTime (fun x : MulNetCtx =>
       decide (x.mId < x.c) && decide (x.j < mulCheckReps x.κ) && !x.st.p0.aborted.contains x.mId)
       encMulNetCtx encBool := by realize_ppt
-  have hhas : ComputableInPolyTime (fun x : MulNetCtx =>
-      (x.st.p0.chal2.lookup (x.mId, x.j)).isSome) encMulNetCtx encBool := by realize_ppt
-  have hret := mulOppt_pure (ea := encMulNetCtx) (eb := encMulNetOut) (lim := MulNetCtx.lim)
-    (f := fun x => (MulNetR.challenge (some ((x.st.p0.chal2.lookup (x.mId, x.j)).getD [])), x.st))
-    (by realize_ppt)
   have hot : ComputableInPolyTime (fun x : MulNetCtx =>
       (x.st.p0.otData.lookup (x.mId, x.j)).isSome) encMulNetCtx encBool := by realize_ppt
-  refine (mulOppt_cond hguard
-    (mulOppt_cond hhas hret (mulOppt_cond hot oppt_sendChal2_poll ctx_chalNone))
-    ctx_chalNone).congr fun x _ _ _ => ?_
-  dsimp only [mulNetSendChal2Word]
-  cases x.st.p0.chal2.lookup (x.mId, x.j) <;> rfl
+  exact oppt_sendChal_cached _ (fun x => x.st.p0.chal2.lookup (x.mId, x.j))
+    (fun x => if (x.st.p0.otData.lookup (x.mId, x.j)).isSome then _
+      else pure (.challenge none, x.st))
+    hguard (by realize_ppt) (mulOppt_cond hot oppt_sendChal2_poll ctx_chalNone)
 
 private theorem oppt_verifyChal2 :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
@@ -747,63 +878,50 @@ private theorem oppt_verifyChal2 :
     (es := fun x => (x.st.p0.chal2.lookup (x.mId, x.j)).getD [])
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) hK
-  have hpost : ComputableInPolyTime (fun z : MulNetCtx × CheckLoopRes =>
-      (MulNetR.ack,
-        if checkResTag z.2 == 1 then
-          { z.1.st with p0 := { z.1.st.p0 with
-            sessOk := ((z.1.mId, z.1.j), true) :: z.1.st.p0.sessOk } }
-        else if checkResTag z.2 == 2 then
-          { z.1.st with p0 := { z.1.st.p0 with
-            sessOk := ((z.1.mId, z.1.j), false) :: z.1.st.p0.sessOk
-            aborted := z.1.mId :: z.1.st.p0.aborted } }
-        else z.1.st)) (encProd encMulNetCtx encCheckLoopRes) encMulNetOut := by realize_ppt
-  refine (mulOppt_cond hcond (mulOppt_bind hloop (mulOppt_pure hpost)) ctx_ack).congr
-    fun x _ _ _ => ?_
+  have hstep := oppt_checkLoop_update _ _
+    (fun x => { x.st with p0 := { x.st.p0 with
+      sessOk := ((x.mId, x.j), true) :: x.st.p0.sessOk } })
+    (fun x => { x.st with p0 := { x.st.p0 with
+      sessOk := ((x.mId, x.j), false) :: x.st.p0.sessOk
+      aborted := x.mId :: x.st.p0.aborted } })
+    hcond hloop (by realize_ppt) (by realize_ppt)
+  refine hstep.congr fun x _ _ _ => ?_
   dsimp only [mulNetVerifyChal2Word]
   cases x.st.p0.rBit.lookup x.mId <;> cases x.st.p0.otData.lookup (x.mId, x.j) <;>
     cases x.st.p0.chal2.lookup (x.mId, x.j) <;>
     simp only [Option.isSome_none, Option.isSome_some, Option.getD_some, Bool.and_false,
       Bool.and_true, Bool.false_eq_true, ↓reduceIte] <;>
-    split_ifs <;> try rfl
-  congr 3
-  funext r
-  cases r <;> rfl
+    split_ifs <;> rfl
 
 private theorem oppt_openD :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
       mulLow x.lim (mulNetOpenDWord x.c x.κ x.mId x.st) := by
   have hreq := ctx_req0
+  have hsp := ctx_sp0
   have hK := computable_mulCheckReps_unary (ea := encMulNetCtx) (κ := MulNetCtx.κ) (by realize_ppt)
   have hall := computable_allNat_with (ea := encMulNetCtx) hK
     (f := fun x j => x.st.p0.sessOk.lookup (x.mId, j) == some true) (by realize_ppt)
-  have hsp : ComputableInPolyTime (fun x : MulNetCtx =>
-      (lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩) encMulNetCtx encMulSpec := by
-    realize_ppt
-  have hcond : ComputableInPolyTime (fun x : MulNetCtx =>
+  have hlin := ctx_linD
+    (fun x => ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idA)
+    (ComputableInPolyTime.id') (by realize_ppt)
+  have hstep := oppt_openLin_ack 0
+    (fun x =>
       let sp := (lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩
       decide (x.mId < x.c) && (x.st.p0.beaverD.lookup x.mId).isNone &&
         !x.st.p0.aborted.contains x.mId &&
         allNat (fun j => x.st.p0.sessOk.lookup (x.mId, j) == some true) (mulCheckReps x.κ) &&
         (lookupMulReq x.c x.st.p0.req x.mId).isSome && (x.st.p0.rBit.lookup x.mId).isSome &&
-        (x.st.p0.bits.lookup sp.idA).isSome) encMulNetCtx encBool := by realize_ppt
-  have hlin := computable_linD_with (ea := encMulNetCtx) (c := MulNetCtx.c) (κ := MulNetCtx.κ)
-    (mId := MulNetCtx.mId)
-    (idA := fun x => ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idA)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have hbody := mulOppt_seq
-    (mulOppt_qHComAnd (ea := encMulNetCtx) (lim := MulNetCtx.lim) (by realize_ppt) (.const 0)
-      (by realize_ppt : ComputableInPolyTime (fun x : MulNetCtx =>
-        HComAndInput.openLin (linD x.c x.κ x.mId
-          ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idA)) _ encHComAndInput))
-    (mulOppt_pure (by realize_ppt : ComputableInPolyTime (fun x : MulNetCtx =>
+        (x.st.p0.bits.lookup sp.idA).isSome)
+    (fun x => linD x.c x.κ x.mId ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idA)
+    (fun x =>
       let sp := (lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩
       let a := (x.st.p0.bits.lookup sp.idA).getD false
       let R := (x.st.p0.rBit.lookup x.mId).getD false
-      (MulNetR.ack, { x.st with p0 := { x.st.p0 with
-        beaverD := (x.mId, a ^^ R) :: x.st.p0.beaverD } })) _ encMulNetOut))
-  refine (mulOppt_cond hcond hbody ctx_ack).congr fun x _ _ _ => ?_
+      { x.st with p0 := { x.st.p0 with beaverD := (x.mId, a ^^ R) :: x.st.p0.beaverD } })
+    (by realize_ppt) hlin (by realize_ppt)
+  refine hstep.congr fun x _ _ _ => ?_
   dsimp only [mulNetOpenDWord]
-  cases h1 : lookupMulReq x.c x.st.p0.req x.mId <;> cases x.st.p0.rBit.lookup x.mId
+  cases lookupMulReq x.c x.st.p0.req x.mId <;> cases x.st.p0.rBit.lookup x.mId
   all_goals try (simp only [Option.isSome_none, Option.isSome_some, Bool.and_false, Bool.and_true,
     Bool.false_and, Bool.false_eq_true, ↓reduceIte]; split_ifs <;> rfl)
   rename_i sp R
@@ -817,34 +935,29 @@ private theorem oppt_commitU :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
       mulLow x.lim (mulNetCommitUWord x.c x.κ x.mId x.st) := by
   have hreq := ctx_req0
-  have hsp : ComputableInPolyTime (fun x : MulNetCtx =>
-      (lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩) encMulNetCtx encMulSpec := by
-    realize_ppt
-  have hcond : ComputableInPolyTime (fun x : MulNetCtx =>
-      let sp := (lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩
-      decide (x.mId < x.c) && (x.st.p0.beaverU.lookup x.mId).isNone &&
-        !x.st.p0.aborted.contains x.mId && (lookupMulReq x.c x.st.p0.req x.mId).isSome &&
-        (x.st.p0.rBit.lookup x.mId).isSome && (x.st.p0.beaverD.lookup x.mId).isSome &&
-        (x.st.p0.bits.lookup sp.idU).isNone) encMulNetCtx encBool := by realize_ppt
-  have hlinE := computable_linE_with (ea := encMulNetCtx) (c := MulNetCtx.c) (κ := MulNetCtx.κ)
-    (mId := MulNetCtx.mId)
-    (idB := fun x => ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idB)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have hsp := ctx_sp0
   have hK := computable_mulCheckReps_unary (ea := encMulNetCtx) (κ := MulNetCtx.κ) (by realize_ppt)
   have hxU := computable_p0XorUWord_with (ea := encMulNetCtx) (p0 := fun x => x.st.p0)
     (mId := MulNetCtx.mId) (by realize_ppt) (by realize_ppt) hK
-  have hlinCU := computable_linCheckU_with (ea := encProd encMulNetCtx encBool)
-    (c := fun p => p.1.c) (κ := fun p => p.1.κ) (mId := fun p => p.1.mId)
-    (idU := fun p => ((lookupMulReq p.1.c p.1.st.p0.req p.1.mId).getD ⟨0, 0, 0, 0⟩).idU)
-    (e := Prod.snd) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt)
+  have hlinE := ctx_linE
+    (fun x => ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idB)
+    (ComputableInPolyTime.id') (by realize_ppt)
+  have hlinCU := ctx_linCheckU
+    (fun p : MulNetCtx × Bool => ((lookupMulReq p.1.c p.1.st.p0.req p.1.mId).getD ⟨0, 0, 0, 0⟩).idU)
+    Prod.snd (ComputableInPolyTime.fst encMulNetCtx encBool)
+    (by realize_ppt) (ComputableInPolyTime.snd _ _)
   let uOf (x : MulNetCtx) (e : Bool) : Bool :=
     ((p0XorUWord x.st.p0 x.mId (mulCheckReps x.κ) ^^
       (e && (x.st.p0.rBit.lookup x.mId).getD false)) ^^
       ((x.st.p0.beaverD.lookup x.mId).getD false && e))
   have hu : ComputableInPolyTime (fun p : MulNetCtx × Bool => uOf p.1 p.2)
       (encProd encMulNetCtx encBool) encBool := by realize_ppt [uOf]
-  have hstep := oppt_beaver_commit_step 0
+  have hstep := oppt_beaver_commit_guard 0
+    (fun x => decide (x.mId < x.c) && (x.st.p0.beaverU.lookup x.mId).isNone &&
+      !x.st.p0.aborted.contains x.mId && (lookupMulReq x.c x.st.p0.req x.mId).isSome &&
+      (x.st.p0.rBit.lookup x.mId).isSome && (x.st.p0.beaverD.lookup x.mId).isSome)
+    (fun x => (x.st.p0.bits.lookup
+      ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idU).isNone)
     (fun x => .queryOpen (linE x.c x.κ x.mId
       ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idB))
     (fun x e => .commit ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idU (uOf x e))
@@ -856,30 +969,29 @@ private theorem oppt_commitU :
       beaverU := (x.mId, uOf x e) :: x.st.p0.beaverU } })
     (fun x => { x.st with p0 := { x.st.p0 with aborted := x.mId :: x.st.p0.aborted } })
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  refine (mulOppt_cond hcond hstep ctx_ack).congr fun x _ _ _ => ?_
+    (by realize_ppt)
+  refine hstep.congr fun x _ _ _ => ?_
   dsimp only [mulNetCommitUWord, uOf]
   cases lookupMulReq x.c x.st.p0.req x.mId <;> cases x.st.p0.rBit.lookup x.mId <;>
     cases x.st.p0.beaverD.lookup x.mId <;>
     simp only [Option.isSome_none, Option.isSome_some, Option.getD_some, Bool.and_false,
-      Bool.and_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;>
-    try (split_ifs <;> rfl)
-  rw [ite_bool_and]
-  rfl
+      Bool.and_true, Bool.false_eq_true, ↓reduceIte] <;>
+    split_ifs <;> rfl
 
 private theorem oppt_finish0 :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
       mulLow x.lim (mulNetFinish0Word x.c x.κ x.mId x.st) := by
   have hreq := ctx_req0
+  have hsp := ctx_sp0
   have hcond : ComputableInPolyTime (fun x : MulNetCtx =>
       decide (x.mId < x.c) && (x.st.p0.outShare.lookup x.mId).isNone &&
         !x.st.p0.aborted.contains x.mId && (lookupMulReq x.c x.st.p0.req x.mId).isSome &&
         (x.st.p0.beaverD.lookup x.mId).isSome && (x.st.p0.beaverU.lookup x.mId).isSome)
       encMulNetCtx encBool := by realize_ppt
-  have hlin := computable_linCheckV_with (ea := encMulNetCtx) (c := MulNetCtx.c) (κ := MulNetCtx.κ)
-    (mId := MulNetCtx.mId)
-    (idV := fun x => ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idV)
-    (d := fun x => (x.st.p0.beaverD.lookup x.mId).getD false)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have hlin := ctx_linCheckV
+    (fun x => ((lookupMulReq x.c x.st.p0.req x.mId).getD ⟨0, 0, 0, 0⟩).idV)
+    (fun x => (x.st.p0.beaverD.lookup x.mId).getD false)
+    (ComputableInPolyTime.id') (by realize_ppt) (by realize_ppt)
   have hpost : ComputableInPolyTime (fun z : MulNetCtx × Option HComAndOutput =>
       (MulNetR.ack,
         if (andOutOpenedBit z.2).isSome then
@@ -916,8 +1028,16 @@ private theorem oppt_finish0 :
 
 private theorem oppt_abort0 :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
-      mulLow x.lim (mulNetAbort0Word x.c x.mId x.st) :=
-  mulOppt_cond (by realize_ppt) (mulOppt_pure (by realize_ppt)) ctx_ack
+      mulLow x.lim (mulNetAbort0Word x.c x.mId x.st) := by
+  have hcond : ComputableInPolyTime (fun x : MulNetCtx => decide (x.mId < x.c) &&
+      (x.st.p0.outShare.lookup x.mId).isNone && (x.st.p0.req.lookup x.mId).isSome)
+      encMulNetCtx encBool := by realize_ppt
+  have hpure : ComputableInPolyTime (fun x : MulNetCtx =>
+      (MulNetR.ack, { x.st with p0 := { x.st.p0 with aborted := x.mId :: x.st.p0.aborted } }))
+      encMulNetCtx encMulNetOut := by realize_ppt
+  refine (mulOppt_cond hcond (mulOppt_pure hpure) ctx_ack).congr fun x _ _ _ => ?_
+  dsimp only [mulNetAbort0Word]
+  rw [ite_bool_and]
 
 /-! ### Party-`1` outer-network branch certificates -/
 
@@ -1068,21 +1188,15 @@ private theorem oppt_sendChal1 :
   have hguard : ComputableInPolyTime (fun x : MulNetCtx =>
       decide (x.mId < x.c) && decide (x.j < mulCheckReps x.κ) && !x.st.p1.aborted.contains x.mId)
       encMulNetCtx encBool := by realize_ppt
-  have hhas : ComputableInPolyTime (fun x : MulNetCtx =>
-      (x.st.p1.chal1.lookup (x.mId, x.j)).isSome) encMulNetCtx encBool := by realize_ppt
-  have hret := mulOppt_pure (ea := encMulNetCtx) (eb := encMulNetOut) (lim := MulNetCtx.lim)
-    (f := fun x => (MulNetR.challenge (some ((x.st.p1.chal1.lookup (x.mId, x.j)).getD [])), x.st))
-    (by realize_ppt)
   have hsamp := mulOppt_bind (mulOppt_sample_uniformBits (lim := MulNetCtx.lim) hK)
     (mulOppt_pure (by realize_ppt : ComputableInPolyTime (fun z : MulNetCtx × List Bool =>
       (MulNetR.challenge (some z.2),
         { z.1.st with p1 := { z.1.st.p1 with
           chal1 := ((z.1.mId, z.1.j), z.2) :: z.1.st.p1.chal1 } })) _ encMulNetOut))
-  refine (mulOppt_cond hguard
-    (mulOppt_cond hhas hret (mulOppt_cond hall hsamp ctx_chalNone))
-    ctx_chalNone).congr fun x _ _ _ => ?_
-  dsimp only [mulNetSendChal1Word]
-  cases x.st.p1.chal1.lookup (x.mId, x.j) <;> rfl
+  exact oppt_sendChal_cached _ (fun x => x.st.p1.chal1.lookup (x.mId, x.j))
+    (fun x => if allNat (fun j' => x.st.p1.ready0.contains (x.mId, j')) (mulCheckReps x.κ) then _
+      else pure (.challenge none, x.st))
+    hguard (by realize_ppt) (mulOppt_cond hall hsamp ctx_chalNone)
 
 private theorem oppt_verifyChal1 :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
@@ -1102,27 +1216,20 @@ private theorem oppt_verifyChal1 :
     (ch := fun x => (x.st.p1.choice.lookup (x.mId, x.j)).getD false)
     (by realize_ppt) (fun hf ht he => ctx_linY1 hf ht he) (fun hf ht he => ctx_linA1 hf ht he)
     (.const 0) (by realize_ppt) (by realize_ppt) (by realize_ppt) hK
-  have hpost : ComputableInPolyTime (fun z : MulNetCtx × CheckLoopRes =>
-      (MulNetR.ack,
-        if checkResTag z.2 == 1 then
-          { z.1.st with p1 := { z.1.st.p1 with
-            check1Ok := ((z.1.mId, z.1.j), true) :: z.1.st.p1.check1Ok } }
-        else if checkResTag z.2 == 2 then
-          { z.1.st with p1 := { z.1.st.p1 with
-            check1Ok := ((z.1.mId, z.1.j), false) :: z.1.st.p1.check1Ok
-            aborted := z.1.mId :: z.1.st.p1.aborted } }
-        else z.1.st)) (encProd encMulNetCtx encCheckLoopRes) encMulNetOut := by realize_ppt
-  refine (mulOppt_cond hcond (mulOppt_bind hloop (mulOppt_pure hpost)) ctx_ack).congr
-    fun x _ _ _ => ?_
+  have hstep := oppt_checkLoop_update _ _
+    (fun x => { x.st with p1 := { x.st.p1 with
+      check1Ok := ((x.mId, x.j), true) :: x.st.p1.check1Ok } })
+    (fun x => { x.st with p1 := { x.st.p1 with
+      check1Ok := ((x.mId, x.j), false) :: x.st.p1.check1Ok
+      aborted := x.mId :: x.st.p1.aborted } })
+    hcond hloop (by realize_ppt) (by realize_ppt)
+  refine hstep.congr fun x _ _ _ => ?_
   dsimp only [mulNetVerifyChal1Word]
   cases x.st.p1.choice.lookup (x.mId, x.j) <;> cases x.st.p1.recvV.lookup (x.mId, x.j) <;>
     cases x.st.p1.chal1.lookup (x.mId, x.j) <;>
     simp only [Option.isSome_none, Option.isSome_some, Option.getD_some, Bool.and_false,
       Bool.and_true, Bool.false_eq_true, ↓reduceIte] <;>
-    split_ifs <;> try rfl
-  congr 3
-  funext r
-  cases r <;> rfl
+    split_ifs <;> rfl
 
 private theorem oppt_respondChal2 :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
@@ -1177,34 +1284,32 @@ private theorem oppt_openE :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
       mulLow x.lim (mulNetOpenEWord x.c x.κ x.mId x.st) := by
   have hreq := ctx_req1
+  have hsp := ctx_sp1
   have hK := computable_mulCheckReps_unary (ea := encMulNetCtx) (κ := MulNetCtx.κ) (by realize_ppt)
   have hall := computable_allNat_with (ea := encMulNetCtx) hK
     (f := fun x j => x.st.p1.check2Ok.lookup (x.mId, j) == some true) (by realize_ppt)
   have hxC := computable_p1XorCWord_with (ea := encMulNetCtx) (p1 := fun x => x.st.p1)
     (mId := MulNetCtx.mId) (by realize_ppt) (by realize_ppt) hK
-  have hcond : ComputableInPolyTime (fun x : MulNetCtx =>
+  have hlin := ctx_linE
+    (fun x => ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idB)
+    (ComputableInPolyTime.id') (by realize_ppt)
+  have hstep := oppt_openLin_ack 1
+    (fun x =>
       let sp := (lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩
       decide (x.mId < x.c) && (x.st.p1.beaverE.lookup x.mId).isNone &&
         !x.st.p1.aborted.contains x.mId &&
         allNat (fun j => x.st.p1.check2Ok.lookup (x.mId, j) == some true) (mulCheckReps x.κ) &&
         (lookupMulReq x.c x.st.p1.req x.mId).isSome &&
-        (x.st.p1.bits.lookup sp.idB).isSome) encMulNetCtx encBool := by realize_ppt
-  have hlin := computable_linE_with (ea := encMulNetCtx) (c := MulNetCtx.c) (κ := MulNetCtx.κ)
-    (mId := MulNetCtx.mId)
-    (idB := fun x => ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idB)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have hbody := mulOppt_seq
-    (mulOppt_qHComAnd (ea := encMulNetCtx) (lim := MulNetCtx.lim) (by realize_ppt) (.const 1)
-      (by realize_ppt : ComputableInPolyTime (fun x : MulNetCtx =>
-        HComAndInput.openLin (linE x.c x.κ x.mId
-          ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idB)) _ encHComAndInput))
-    (mulOppt_pure (by realize_ppt : ComputableInPolyTime (fun x : MulNetCtx =>
+        (x.st.p1.bits.lookup sp.idB).isSome)
+    (fun x => linE x.c x.κ x.mId ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idB)
+    (fun x =>
       let sp := (lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩
       let b := (x.st.p1.bits.lookup sp.idB).getD false
-      (MulNetR.ack, { x.st with p1 := { x.st.p1 with
+      { x.st with p1 := { x.st.p1 with
         beaverE := (x.mId, b ^^ p1XorCWord x.st.p1 x.mId (mulCheckReps x.κ)) ::
-          x.st.p1.beaverE } })) _ encMulNetOut))
-  refine (mulOppt_cond hcond hbody ctx_ack).congr fun x _ _ _ => ?_
+          x.st.p1.beaverE } })
+    (by realize_ppt) hlin (by realize_ppt)
+  refine hstep.congr fun x _ _ _ => ?_
   dsimp only [mulNetOpenEWord]
   cases lookupMulReq x.c x.st.p1.req x.mId with
   | none =>
@@ -1221,32 +1326,30 @@ private theorem oppt_commitV :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
       mulLow x.lim (mulNetCommitVWord x.c x.κ x.mId x.st) := by
   have hreq := ctx_req1
-  have hcond : ComputableInPolyTime (fun x : MulNetCtx =>
-      let sp := (lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩
-      decide (x.mId < x.c) && (x.st.p1.beaverV.lookup x.mId).isNone &&
-        !x.st.p1.aborted.contains x.mId && (lookupMulReq x.c x.st.p1.req x.mId).isSome &&
-        (x.st.p1.beaverE.lookup x.mId).isSome &&
-        (x.st.p1.bits.lookup sp.idV).isNone) encMulNetCtx encBool := by realize_ppt
-  have hlinD := computable_linD_with (ea := encMulNetCtx) (c := MulNetCtx.c) (κ := MulNetCtx.κ)
-    (mId := MulNetCtx.mId)
-    (idA := fun x => ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idA)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have hsp := ctx_sp1
   have hK := computable_mulCheckReps_unary (ea := encMulNetCtx) (κ := MulNetCtx.κ) (by realize_ppt)
   have hxC := computable_p1XorCWord_with (ea := encMulNetCtx) (p1 := fun x => x.st.p1)
     (mId := MulNetCtx.mId) (by realize_ppt) (by realize_ppt) hK
   have hxV := computable_p1XorVWord_with (ea := encMulNetCtx) (p1 := fun x => x.st.p1)
     (mId := MulNetCtx.mId) (by realize_ppt) (by realize_ppt) hK
-  have hlinCV := computable_linCheckV_with (ea := encProd encMulNetCtx encBool)
-    (c := fun p => p.1.c) (κ := fun p => p.1.κ) (mId := fun p => p.1.mId)
-    (idV := fun p => ((lookupMulReq p.1.c p.1.st.p1.req p.1.mId).getD ⟨0, 0, 0, 0⟩).idV)
-    (d := Prod.snd) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt)
+  have hlinD := ctx_linD
+    (fun x => ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idA)
+    (ComputableInPolyTime.id') (by realize_ppt)
+  have hlinCV := ctx_linCheckV
+    (fun p : MulNetCtx × Bool => ((lookupMulReq p.1.c p.1.st.p1.req p.1.mId).getD ⟨0, 0, 0, 0⟩).idV)
+    Prod.snd (ComputableInPolyTime.fst encMulNetCtx encBool)
+    (by realize_ppt) (ComputableInPolyTime.snd _ _)
   let vOf (x : MulNetCtx) (d : Bool) : Bool :=
     p1XorVWord x.st.p1 x.mId (mulCheckReps x.κ) ^^
       (d && p1XorCWord x.st.p1 x.mId (mulCheckReps x.κ))
   have hv : ComputableInPolyTime (fun p : MulNetCtx × Bool => vOf p.1 p.2)
       (encProd encMulNetCtx encBool) encBool := by realize_ppt [vOf]
-  have hstep := oppt_beaver_commit_step 1
+  have hstep := oppt_beaver_commit_guard 1
+    (fun x => decide (x.mId < x.c) && (x.st.p1.beaverV.lookup x.mId).isNone &&
+      !x.st.p1.aborted.contains x.mId && (lookupMulReq x.c x.st.p1.req x.mId).isSome &&
+      (x.st.p1.beaverE.lookup x.mId).isSome)
+    (fun x => (x.st.p1.bits.lookup
+      ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idV).isNone)
     (fun x => .queryOpen (linD x.c x.κ x.mId
       ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idA))
     (fun x d => .commit ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idV (vOf x d))
@@ -1258,14 +1361,13 @@ private theorem oppt_commitV :
       beaverV := (x.mId, vOf x d) :: x.st.p1.beaverV } })
     (fun x => { x.st with p1 := { x.st.p1 with aborted := x.mId :: x.st.p1.aborted } })
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  refine (mulOppt_cond hcond hstep ctx_ack).congr fun x _ _ _ => ?_
+    (by realize_ppt)
+  refine hstep.congr fun x _ _ _ => ?_
   dsimp only [mulNetCommitVWord, vOf]
   cases lookupMulReq x.c x.st.p1.req x.mId <;> cases x.st.p1.beaverE.lookup x.mId <;>
     simp only [Option.isSome_none, Option.isSome_some, Option.getD_some, Bool.and_false,
-      Bool.and_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;>
-    try (split_ifs <;> rfl)
-  rw [ite_bool_and]
-  rfl
+      Bool.and_true, Bool.false_eq_true, ↓reduceIte] <;>
+    split_ifs <;> rfl
 
 private theorem finish1_reply_eq {S : Type} (od ou : Option HComAndOutput) (e : Bool)
     (sOk sAb s : S) :
@@ -1295,20 +1397,19 @@ private theorem oppt_finish1 :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
       mulLow x.lim (mulNetFinish1Word x.c x.κ x.mId x.st) := by
   have hreq := ctx_req1
+  have hsp := ctx_sp1
   have hcond : ComputableInPolyTime (fun x : MulNetCtx =>
       decide (x.mId < x.c) && (x.st.p1.outShare.lookup x.mId).isNone &&
         !x.st.p1.aborted.contains x.mId && (lookupMulReq x.c x.st.p1.req x.mId).isSome &&
         (x.st.p1.beaverE.lookup x.mId).isSome && (x.st.p1.beaverV.lookup x.mId).isSome)
       encMulNetCtx encBool := by realize_ppt
-  have hlinD := computable_linD_with (ea := encMulNetCtx) (c := MulNetCtx.c) (κ := MulNetCtx.κ)
-    (mId := MulNetCtx.mId)
-    (idA := fun x => ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idA)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  have hlinCU := computable_linCheckU_with (ea := encMulNetCtx) (c := MulNetCtx.c)
-    (κ := MulNetCtx.κ) (mId := MulNetCtx.mId)
-    (idU := fun x => ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idU)
-    (e := fun x => (x.st.p1.beaverE.lookup x.mId).getD false)
-    (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have hlinD := ctx_linD
+    (fun x => ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idA)
+    (ComputableInPolyTime.id') (by realize_ppt)
+  have hlinCU := ctx_linCheckU
+    (fun x => ((lookupMulReq x.c x.st.p1.req x.mId).getD ⟨0, 0, 0, 0⟩).idU)
+    (fun x => (x.st.p1.beaverE.lookup x.mId).getD false)
+    (ComputableInPolyTime.id') (by realize_ppt) (by realize_ppt)
   have hqD := mulOppt_qHComAnd (ea := encMulNetCtx) (lim := MulNetCtx.lim)
     (by realize_ppt) (.const 1)
     (by realize_ppt : ComputableInPolyTime (fun x : MulNetCtx =>
@@ -1353,8 +1454,16 @@ private theorem oppt_finish1 :
 
 private theorem oppt_abort1 :
     IsOraclePPTOn encMulNetCtx encMulNetOut fun x =>
-      mulLow x.lim (mulNetAbort1Word x.c x.mId x.st) :=
-  mulOppt_cond (by realize_ppt) (mulOppt_pure (by realize_ppt)) ctx_ack
+      mulLow x.lim (mulNetAbort1Word x.c x.mId x.st) := by
+  have hcond : ComputableInPolyTime (fun x : MulNetCtx => decide (x.mId < x.c) &&
+      (x.st.p1.outShare.lookup x.mId).isNone && (x.st.p1.req.lookup x.mId).isSome)
+      encMulNetCtx encBool := by realize_ppt
+  have hpure : ComputableInPolyTime (fun x : MulNetCtx =>
+      (MulNetR.ack, { x.st with p1 := { x.st.p1 with aborted := x.mId :: x.st.p1.aborted } }))
+      encMulNetCtx encMulNetOut := by realize_ppt
+  refine (mulOppt_cond hcond (mulOppt_pure hpure) ctx_ack).congr fun x _ _ _ => ?_
+  dsimp only [mulNetAbort1Word]
+  rw [ite_bool_and]
 
 /-! ### Combined `hComMulNetP0Word`, `hComMulNetP1Word`, and `hComMulNetHandleWord` -/
 
@@ -1437,37 +1546,62 @@ private theorem oppt_p1Branch (t : Fin 11) :
   · exact oppt_abort1
   · exact ctx_ack
 
+private theorem oppt_netParty {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat)
+    (pIdx : Fin 2) {k : ℕ} (tagOf : Fin 18 → Fin k)
+    (branch : Fin k → MulNetCtx → ProbOracleComp MulPartySpec (MulNetR × HComMulHybridWordState))
+    (hbranch : ∀ t, IsOraclePPTOn encMulNetCtx encMulNetOut fun x => mulLow x.lim (branch t x))
+    (chalTag : Fin 18)
+    (handler : ℕ → ℕ → Finset (Fin 2) → MulNetQ → HComMulHybridWordState →
+      ProbOracleComp MulPartySpec (MulNetR × HComMulHybridWordState))
+    (heq_cor : ∀ c κ C q s, pIdx ∈ C →
+      handler c κ C q s = pure (if mulNetQTag q == chalTag then .challenge none else .ack, s))
+    (heq_hon : ∀ c κ lim C q s, pIdx ∉ C →
+      handler c κ C q s = branch (tagOf (mulNetQTag q))
+        (let a := mulNetQArgs q; ⟨c, κ, lim, a.mId, a.j, a.es, s⟩)) :
+    IsOraclePPTOn encMulNetCall encMulNetOut fun x =>
+      mulLow x.1.1.replyBound
+        (handler (cap x.1.1.secParam) x.1.1.secParam x.1.1.corrupted x.2 x.1.2) := by
+  have hmem : ComputableInPolyTime (fun C : Finset (Fin 2) => decide (pIdx ∈ C))
+      (encFinite (Finset (Fin 2))) encBool := .of_finite _
+  have hcor : ComputableInPolyTime
+      (fun x : (PPTParam 2 × HComMulHybridWordState) × MulNetQ =>
+        decide (pIdx ∈ x.1.1.corrupted)) encMulNetCall encBool := by realize_ppt
+  have ht18 : ComputableInPolyTime
+      (fun x : (PPTParam 2 × HComMulHybridWordState) × MulNetQ => mulNetQTag x.2)
+      encMulNetCall (encFinEnum (Fin 18)) := computable_mulNetQTag.comp (.snd _ _)
+  have htk : ComputableInPolyTime
+      (fun x : (PPTParam 2 × HComMulHybridWordState) × MulNetQ => tagOf (mulNetQTag x.2))
+      encMulNetCall (encFinEnum (Fin k)) := (ComputableInPolyTime.of_finite tagOf).comp ht18
+  have hskip : IsOraclePPTOn encMulNetCall encMulNetOut fun x =>
+      mulLow x.1.1.replyBound
+        (pure (if mulNetQTag x.2 == chalTag then .challenge none else .ack, x.1.2)) :=
+    mulOppt_pure (by realize_ppt)
+  have hhon := IsOraclePPTOn.finite_cases htk
+    (branch := fun t x => mulLow x.1.1.replyBound (branch t (mkNetCtx cap x)))
+    fun t => (hbranch t).preprocess (computable_mkNetCtx hcap)
+  refine (mulOppt_cond hcor hskip hhon).congr fun ⟨⟨p, s⟩, q⟩ _ _ _ => ?_
+  by_cases hcorIdx : pIdx ∈ p.corrupted
+  · simp only [hcorIdx, decide_true, ↓reduceIte,
+      heq_cor (cap p.secParam) p.secParam p.corrupted q s hcorIdx]
+  · simp only [hcorIdx, decide_false, Bool.false_eq_true, ↓reduceIte,
+      heq_hon (cap p.secParam) p.secParam p.replyBound p.corrupted q s hcorIdx]
+    rfl
+
 /-- Isolated party-`0` outer-network handler `hComMulNetP0Word` is uniform strict oracle PPT over
 `mulPartyIface`. -/
 private theorem oppt_hComMulNetP0Word {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     IsOraclePPTOn encMulNetCall encMulNetOut fun x =>
       mulLow x.1.1.replyBound
-        (hComMulNetP0Word (cap x.1.1.secParam) x.1.1.secParam x.1.1.corrupted x.2 x.1.2) := by
-  have hmem : ComputableInPolyTime (fun C : Finset (Fin 2) => decide ((0 : Fin 2) ∈ C))
-      (encFinite (Finset (Fin 2))) encBool := .of_finite _
-  have hcor : ComputableInPolyTime
-      (fun x : (PPTParam 2 × HComMulHybridWordState) × MulNetQ =>
-        decide ((0 : Fin 2) ∈ x.1.1.corrupted)) encMulNetCall encBool := by realize_ppt
-  have ht18 : ComputableInPolyTime
-      (fun x : (PPTParam 2 × HComMulHybridWordState) × MulNetQ => mulNetQTag x.2)
-      encMulNetCall (encFinEnum (Fin 18)) := computable_mulNetQTag.comp (.snd _ _)
-  have ht10 : ComputableInPolyTime
-      (fun x : (PPTParam 2 × HComMulHybridWordState) × MulNetQ => p0TagOf (mulNetQTag x.2))
-      encMulNetCall (encFinEnum (Fin 10)) := (ComputableInPolyTime.of_finite p0TagOf).comp ht18
-  have hskip : IsOraclePPTOn encMulNetCall encMulNetOut fun x =>
-      mulLow x.1.1.replyBound
-        (pure (if mulNetQTag x.2 == 8 then .challenge none else .ack, x.1.2)) :=
-    mulOppt_pure (by realize_ppt)
-  have hhon := IsOraclePPTOn.finite_cases ht10
-    (branch := fun t x => mulLow x.1.1.replyBound (p0Branch t (mkNetCtx cap x)))
-    fun t => (oppt_p0Branch t).preprocess (computable_mkNetCtx hcap)
-  refine (mulOppt_cond hcor hskip hhon).congr fun ⟨⟨p, s⟩, q⟩ _ _ _ => ?_
-  by_cases h0 : (0 : Fin 2) ∈ p.corrupted
-  · cases q <;> simp [hComMulNetP0Word, h0, mulNetQTag, mulNetQWireTag, mulNetQEquiv, tagOf1,
-      tagOf2]
-  · cases q <;> simp [hComMulNetP0Word, h0, p0TagOf, p0Branch, mkNetCtx, mulNetQTag, mulNetQArgs,
-      mulNetQWireTag, mulNetQWireArgs, mulNetQEquiv, tagOf1, tagOf2]
+        (hComMulNetP0Word (cap x.1.1.secParam) x.1.1.secParam x.1.1.corrupted x.2 x.1.2) :=
+  oppt_netParty hcap 0 p0TagOf p0Branch oppt_p0Branch 8 hComMulNetP0Word
+    (fun c κ C q s h0 => by
+      cases q <;> simp [hComMulNetP0Word, h0, mulNetQTag, mulNetQWireTag, mulNetQEquiv, tagOf1,
+        tagOf2])
+    (fun c κ lim C q s h0 => by
+      cases q <;> simp [hComMulNetP0Word, h0, p0TagOf, p0Branch, mulNetQTag, mulNetQArgs,
+        mulNetQWireTag, mulNetQWireArgs, mulNetQEquiv, tagOf1, tagOf2])
 
 /-- Isolated party-`1` outer-network handler `hComMulNetP1Word` is uniform strict oracle PPT over
 `mulPartyIface`. -/
@@ -1475,31 +1609,14 @@ private theorem oppt_hComMulNetP1Word {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     IsOraclePPTOn encMulNetCall encMulNetOut fun x =>
       mulLow x.1.1.replyBound
-        (hComMulNetP1Word (cap x.1.1.secParam) x.1.1.secParam x.1.1.corrupted x.2 x.1.2) := by
-  have hmem : ComputableInPolyTime (fun C : Finset (Fin 2) => decide ((1 : Fin 2) ∈ C))
-      (encFinite (Finset (Fin 2))) encBool := .of_finite _
-  have hcor : ComputableInPolyTime
-      (fun x : (PPTParam 2 × HComMulHybridWordState) × MulNetQ =>
-        decide ((1 : Fin 2) ∈ x.1.1.corrupted)) encMulNetCall encBool := by realize_ppt
-  have ht18 : ComputableInPolyTime
-      (fun x : (PPTParam 2 × HComMulHybridWordState) × MulNetQ => mulNetQTag x.2)
-      encMulNetCall (encFinEnum (Fin 18)) := computable_mulNetQTag.comp (.snd _ _)
-  have ht11 : ComputableInPolyTime
-      (fun x : (PPTParam 2 × HComMulHybridWordState) × MulNetQ => p1TagOf (mulNetQTag x.2))
-      encMulNetCall (encFinEnum (Fin 11)) := (ComputableInPolyTime.of_finite p1TagOf).comp ht18
-  have hskip : IsOraclePPTOn encMulNetCall encMulNetOut fun x =>
-      mulLow x.1.1.replyBound
-        (pure (if mulNetQTag x.2 == 5 then .challenge none else .ack, x.1.2)) :=
-    mulOppt_pure (by realize_ppt)
-  have hhon := IsOraclePPTOn.finite_cases ht11
-    (branch := fun t x => mulLow x.1.1.replyBound (p1Branch t (mkNetCtx cap x)))
-    fun t => (oppt_p1Branch t).preprocess (computable_mkNetCtx hcap)
-  refine (mulOppt_cond hcor hskip hhon).congr fun ⟨⟨p, s⟩, q⟩ _ _ _ => ?_
-  by_cases h1 : (1 : Fin 2) ∈ p.corrupted
-  · cases q <;> simp [hComMulNetP1Word, h1, mulNetQTag, mulNetQWireTag, mulNetQEquiv, tagOf1,
-      tagOf2]
-  · cases q <;> simp [hComMulNetP1Word, h1, p1TagOf, p1Branch, mkNetCtx, mulNetQTag, mulNetQArgs,
-      mulNetQWireTag, mulNetQWireArgs, mulNetQEquiv, tagOf1, tagOf2]
+        (hComMulNetP1Word (cap x.1.1.secParam) x.1.1.secParam x.1.1.corrupted x.2 x.1.2) :=
+  oppt_netParty hcap 1 p1TagOf p1Branch oppt_p1Branch 5 hComMulNetP1Word
+    (fun c κ C q s h1 => by
+      cases q <;> simp [hComMulNetP1Word, h1, mulNetQTag, mulNetQWireTag, mulNetQEquiv, tagOf1,
+        tagOf2])
+    (fun c κ lim C q s h1 => by
+      cases q <;> simp [hComMulNetP1Word, h1, p1TagOf, p1Branch, mulNetQTag, mulNetQArgs,
+        mulNetQWireTag, mulNetQWireArgs, mulNetQEquiv, tagOf1, tagOf2])
 
 /-- Combined outer-network handler `hComMulNetHandleWord` is uniform strict oracle PPT over
 `mulPartyIface`. -/

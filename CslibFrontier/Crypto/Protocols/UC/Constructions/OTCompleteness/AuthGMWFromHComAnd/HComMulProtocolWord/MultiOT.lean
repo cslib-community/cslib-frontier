@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -361,19 +362,19 @@ private dec_structure encMulOTInCtx mulOTInCtxDecoder : MulOTInCtx where
   inp : otBitsInputDecoder,
   st : mulOTWordStateDecoder
 
-private theorem computable_otInputBitsEquiv :
-    ComputableInPolyTime otInputBitsEquiv encOTBitsInput
+private theorem computable_otInputEquiv :
+    ComputableInPolyTime (otInputEquiv (List Bool)) encOTBitsInput
       (encSum encOTBitsMsgs (encSilentOption encBool)) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
 private def otInputTag (x : OTInput (List Bool)) : Fin 3 :=
-  Sum.elim (fun _ => 0) (fun o => if o.isSome then 1 else 2) (otInputBitsEquiv x)
+  Sum.elim (fun _ => 0) (fun o => if o.isSome then 1 else 2) (otInputEquiv (List Bool) x)
 
 private def otInputMsgs (x : OTInput (List Bool)) : OTMessages (List Bool) :=
-  Sum.elim id (fun _ => ⟨[], []⟩) (otInputBitsEquiv x)
+  Sum.elim id (fun _ => ⟨[], []⟩) (otInputEquiv (List Bool) x)
 
 private def otInputChoice (x : OTInput (List Bool)) : Bool :=
-  Sum.elim (fun _ => false) (fun o => o.getD false) (otInputBitsEquiv x)
+  Sum.elim (fun _ => false) (fun o => o.getD false) (otInputEquiv (List Bool) x)
 
 @[local fun_prop] private theorem computable_otInputTag :
     ComputableInPolyTime otInputTag encOTBitsInput (encFinEnum (Fin 3)) := by
@@ -382,7 +383,7 @@ private def otInputChoice (x : OTInput (List Bool)) : Bool :=
         (fun o : Option Bool => if o.isSome then (1 : Fin 3) else 2))
       (encSum encOTBitsMsgs (encSilentOption encBool)) (encFinEnum (Fin 3)) := by
     realize_ppt
-  exact h.comp computable_otInputBitsEquiv
+  exact h.comp computable_otInputEquiv
 
 @[local fun_prop] private theorem computable_otInputMsgs :
     ComputableInPolyTime otInputMsgs encOTBitsInput encOTBitsMsgs := by
@@ -391,7 +392,7 @@ private def otInputChoice (x : OTInput (List Bool)) : Bool :=
         (fun _ : Option Bool => (⟨[], []⟩ : OTMessages (List Bool))))
       (encSum encOTBitsMsgs (encSilentOption encBool)) encOTBitsMsgs := by
     realize_ppt
-  exact h.comp computable_otInputBitsEquiv
+  exact h.comp computable_otInputEquiv
 
 @[local fun_prop] private theorem computable_otInputChoice :
     ComputableInPolyTime otInputChoice encOTBitsInput encBool := by
@@ -400,7 +401,7 @@ private def otInputChoice (x : OTInput (List Bool)) : Bool :=
         (fun o : Option Bool => o.getD false))
       (encSum encOTBitsMsgs (encSilentOption encBool)) encBool := by
     realize_ppt
-  exact h.comp computable_otInputBitsEquiv
+  exact h.comp computable_otInputEquiv
 
 private theorem computable_fitBits_with {α : Type} {ea : α ↪ List Bool}
     {l : α → ℕ} {bs : α → List Bool}
@@ -462,7 +463,7 @@ private theorem computable_mulOTWord_stepInput_ctx :
   · rcases c with ⟨i, sid, inp, s⟩
     congr 1
     cases inp <;> fin_cases i <;>
-      simp [branch, otInputTag, otInputMsgs, otInputChoice, otInputBitsEquiv,
+      simp [branch, otInputTag, otInputMsgs, otInputChoice, otInputEquiv,
         MulOTWordState.stepInput] <;>
       rfl
 
@@ -488,11 +489,7 @@ private theorem computable_mulOTWord_stepBackdoor :
       (encProd mulOTBackPort.query encMulOTWordState)
       (encProd mulOTBackPort.reply encMulOTWordState) := by
   have _ : Finite OTBackdoor := Finite.of_equiv _ otBackdoorEquiv.symm
-  have _ : Finite OTStatus := Finite.of_equiv (Bool × Bool × Bool × Bool)
-    { toFun := fun (a, b, c, d) => ⟨a, b, c, d⟩
-      invFun := fun st => (st.senderReady, st.receiverReady, st.delivered, st.aborted)
-      left_inv := fun ⟨_, _, _, _⟩ => rfl
-      right_inv := fun ⟨_, _, _, _⟩ => rfl }
+  have := finite_otStatus
   have hstat : ComputableInPolyTime OTBackdoorReply.status encOTStatus fotBoolBackPort.reply :=
     ComputableInPolyTime.of_finite _
   have htag : ComputableInPolyTime
@@ -657,66 +654,6 @@ theorem fMulOTWord_isPPT {len : ℕ → ℕ}
     (fMulOTWord len).IsPPT mulOTPartyPort mulOTBackPort :=
   ⟨fMulOTWordCert hlen⟩
 
-private theorem length_corruptRouter_fMulOTWord_party_le {len : ℕ → ℕ} (p : PPTParam 2)
-    (i : Fin 2) (x : SubSessionInput MulOTSID (OTInput (List Bool))) (s : MulOTWordState)
-    (r : Option (OTOutput (List Bool))) (s' : MulOTWordState)
-    (hy : (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
-      (((UC.corruptRouter p.corrupted
-        ((fMulOTWord len).toProtocol p.secParam p.corrupted)).handle (.inl (i, x))).run s))) :
-    (mulOTPartyPort.reply r).length ≤
-      (encMulOTWordState s).length + 16 * (mulOTPartyPort.query (i, x)).length + 64 ∧
-    (encMulOTWordState s').length ≤
-      (encMulOTWordState s).length + 16 * (mulOTPartyPort.query (i, x)).length + 64 := by
-  by_cases hi : i ∈ p.corrupted
-  · simp only [UC.corruptRouter, IdealFunctionality.toProtocol, fMulOTWord, hi,
-      ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
-    exact ⟨Nat.zero_le _, by omega⟩
-  · dsimp only [UC.corruptRouter, UC.routeCorrupt, IdealFunctionality.toProtocol, fMulOTWord,
-      StateT.run] at hy
-    simp only [hi, ↓reduceIte, ProbOracleComp.sample_pure, ProbOracleComp.lowerWith_pure] at hy
-    obtain ⟨hr, hs⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
-    have hrep := hr ▸ length_reply_mulOT_stepInput_le (i, x) s
-    have hst := hs ▸ length_mulOT_stepInput_le (i, x) s
-    exact ⟨by omega, by omega⟩
-
-private theorem length_corruptRouter_fMulOTWord_net_le {len : ℕ → ℕ} (p : PPTParam 2)
-    (nq : RoutedNetQ 2 (SubSessionInput MulOTSID (OTInput (List Bool)))
-      (SubSessionBackdoor MulOTSID OTBackdoor))
-    (s : MulOTWordState) (r : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply)
-    (s' : MulOTWordState)
-    (hy : (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
-      (((UC.corruptRouter p.corrupted
-        ((fMulOTWord len).toProtocol p.secParam p.corrupted)).handle (.inr nq)).run s))) :
-    ((WordPort.sum mulOTPartyPort mulOTBackPort).reply r).length ≤
-      (encMulOTWordState s).length +
-        16 * ((WordPort.sum mulOTPartyPort mulOTBackPort).query nq).length + 64 ∧
-    (encMulOTWordState s').length ≤
-      (encMulOTWordState s).length +
-        16 * ((WordPort.sum mulOTPartyPort mulOTBackPort).query nq).length + 64 := by
-  rcases nq with ⟨i, x⟩ | bq
-  · by_cases hi : i ∈ p.corrupted
-    · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fMulOTWord] at hy
-      simp only [hi, ↓reduceIte, StateT.run_map] at hy
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
-      have hrep := length_reply_mulOT_stepInput_le (i, x) s
-      have hst := length_mulOT_stepInput_le (i, x) s
-      dsimp only at hrep hst
-      simp only [WordPort.sum, encSum_inl, List.length_cons]
-      exact ⟨by omega, by omega⟩
-    · simp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fMulOTWord, hi,
-        ↓reduceIte, StateT.run_pure, ProbOracleComp.lowerWith_pure] at hy
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
-      have hnone : ((WordPort.sum mulOTPartyPort mulOTBackPort).reply (.inl none)).length = 1 := rfl
-      exact ⟨by omega, by omega⟩
-  · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fMulOTWord] at hy
-    simp only [StateT.run_map] at hy
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
-    have hrep := length_reply_mulOT_stepBackdoor_le bq s
-    have hst := length_mulOT_stepBackdoor_le bq s
-    simp only [WordPort.sum, encSum_inr, List.length_cons]
-    exact ⟨by omega, by omega⟩
-
 /-- Uniform strict-PPT certificate for `corruptRouter C ((fMulOTWord len).toProtocol κ C)` with
 explicit linear-in-request reply and encoded-state growth bounds for downstream
 `PPTCertificate.isPPT_comp_of_steady` consumers. -/
@@ -744,15 +681,28 @@ theorem fMulOTWord_exists_linear_cert {len : ℕ → ℕ}
           ((cert.codec p.secParam p.corrupted).enc s).length +
             16 * ((WordInterface.protocol mulOTPartyPort
               (WordPort.sum mulOTPartyPort mulOTBackPort)).request q).length + 64 := by
-  have hparty : ComputableInPolyTime (fun w => (mulOTPartyPort.queryDecoder.decode w).1)
-      encBits (encFinite (Fin 2)) :=
-    (ComputableInPolyTime.of_finite (fun i : Fin 2 => i)).comp
-      ((ComputableInPolyTime.fst _ _).comp mulOTPartyPort.queryDecoder.computableInPolyTime)
+  have hparty := WordPort.computable_partyIndex (n := 2)
+    (subSessionInputPort mulOTSIDDecoder fotBitsIn)
   refine ⟨(fMulOTWordCert hlen).toProtocol.routeCorrupt hparty, fun p q s y hy => ?_⟩
-  rcases y with ⟨r, s'⟩
-  rcases q with ⟨i, x⟩ | nq
-  · exact length_corruptRouter_fMulOTWord_party_le p i x s r s' hy
-  · exact length_corruptRouter_fMulOTWord_net_le p nq s r s' hy
+  have hb := routeCorrupt_step_bounds ((fMulOTWord len).toProtocol p.secParam p.corrupted)
+    p.corrupted WordInterface.empty p.replyBound mulOTPartyPort mulOTBackPort
+    (fun s => (encMulOTWordState s).length) (fun L => 16 * L + 64)
+    (fun _ => by omega) (by decide) hy
+    (fun i x _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fMulOTWord, StateT.run] at hr
+      rw [ProbOracleComp.sample_pure] at hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
+      exact ⟨le_trans (length_reply_mulOT_stepInput_le (i, x) s) (by omega),
+        le_trans (length_mulOT_stepInput_le (i, x) s) (by omega)⟩)
+    (fun bq _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fMulOTWord, StateT.run,
+        Functor.map, StateT.map] at hr
+      rw [ProbOracleComp.sample_pure] at hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
+      exact ⟨le_trans (length_reply_mulOT_stepBackdoor_le bq s) (by omega),
+        le_trans (length_mulOT_stepBackdoor_le bq s) (by omega)⟩)
+  exact ⟨hb.1.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm),
+    hb.2.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm)⟩
 
 /-! ### Checked non-vacuity and boundary witnesses -/
 

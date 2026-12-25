@@ -536,7 +536,7 @@ theorem computable_lookupMulReq_with {α : Type} {ea : α ↪ List Bool}
 @[fun_prop] theorem computable_otOutDelivered :
     ComputableInPolyTime otOutDelivered encOptOTOut encOptBits := by
   have hconv : ComputableInPolyTime (fun o : Option (OTOutput (List Bool)) =>
-      o.map otOutputBitsEquiv) encOptOTOut (encSilentOption encOptBits) :=
+      o.map (otOutputEquiv (List Bool))) encOptOTOut (encSilentOption encOptBits) :=
     ComputableInPolyTime.of_eq fun o => by rcases o with _ | (_ | _) <;> rfl
   have hget : ComputableInPolyTime (fun o : Option (Option (List Bool)) => o.getD none)
       (encSilentOption encOptBits) encOptBits := by realize_ppt

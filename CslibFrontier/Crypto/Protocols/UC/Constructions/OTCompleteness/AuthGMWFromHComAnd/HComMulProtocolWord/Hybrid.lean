@@ -390,7 +390,9 @@ theorem lookupMulReq_inBounds {c : ℕ} {l : List (ℕ × MulSpec)} {mId : ℕ} 
 @[expose] def mulNetAbort0Word (c mId : ℕ) (s : HComMulHybridWordState) :
     ProbOracleComp MulPartySpec (MulNetR × HComMulHybridWordState) :=
   if mId < c && (s.p0.outShare.lookup mId).isNone then
-    pure (.ack, { s with p0 := { s.p0 with aborted := mId :: s.p0.aborted } })
+    if (s.p0.req.lookup mId).isSome then
+      pure (.ack, { s with p0 := { s.p0 with aborted := mId :: s.p0.aborted } })
+    else pure (.ack, s)
   else pure (.ack, s)
 
 /-- Party-`0` outer network handler on `HComMulHybridWordState`. -/
@@ -582,7 +584,9 @@ theorem lookupMulReq_inBounds {c : ℕ} {l : List (ℕ × MulSpec)} {mId : ℕ} 
 @[expose] def mulNetAbort1Word (c mId : ℕ) (s : HComMulHybridWordState) :
     ProbOracleComp MulPartySpec (MulNetR × HComMulHybridWordState) :=
   if mId < c && (s.p1.outShare.lookup mId).isNone then
-    pure (.ack, { s with p1 := { s.p1 with aborted := mId :: s.p1.aborted } })
+    if (s.p1.req.lookup mId).isSome then
+      pure (.ack, { s with p1 := { s.p1 with aborted := mId :: s.p1.aborted } })
+    else pure (.ack, s)
   else pure (.ack, s)
 
 /-- Party-`1` outer network handler on `HComMulHybridWordState`. -/
@@ -913,7 +917,7 @@ private theorem toState_mulNetAbort0Word (c κ mId : ℕ) (p : Fin 2) (s : HComM
   dsimp only [mulNetAbort0Word, hComMulNetP0, HComMulHybridWordState.toState,
     MulP0WordState.toState]
   simp only [Finset.notMem_empty, ↓reduceIte]
-  exact .ite (.pure _ (toState_p0_abort s mId)) (.pure _ rfl)
+  exact .ite (.ite (.pure _ (toState_p0_abort s mId)) (.pure _ rfl)) (.pure _ rfl)
 
 private theorem toState_netP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
     (s : HComMulHybridWordState) (hwf : s.WF c) :
@@ -1086,7 +1090,7 @@ private theorem toState_mulNetAbort1Word (c κ mId : ℕ) (p : Fin 2) (s : HComM
   dsimp only [mulNetAbort1Word, hComMulNetP1, HComMulHybridWordState.toState,
     MulP1WordState.toState]
   simp only [Finset.notMem_empty, ↓reduceIte]
-  exact .ite (.pure _ (toState_p1_abort s mId)) (.pure _ rfl)
+  exact .ite (.ite (.pure _ (toState_p1_abort s mId)) (.pure _ rfl)) (.pure _ rfl)
 
 private theorem toState_netP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
     (s : HComMulHybridWordState) (hwf : s.WF c) :
