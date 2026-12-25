@@ -333,8 +333,8 @@ Mohsen Alambardar Meybodi and Abolfazl Poureidi.
 "On `[1, 2]`-Domination in Interval and Circle Graphs."
 *Discrete Mathematics & Theoretical Computer Science* 26:3 #6, 1–24, 2024 (bibliography key `AlambardarMeybodiPoureidi2024`). https://doi.org/10.46298/dmtcs.13194 ; published PDF https://dmtcs.episciences.org/articles/14343/download ; preprint arXiv:2403.04694v4.
 Checked firsthand on 2026-12-01 UTC against the published DMTCS PDF (24 pages, SHA-256 `b6ed78eda37533a7026e3c1d18af5e5edbee0bcebd13ed7f4e42caa2e604ca33`): §1.1 (pp. 2–3: `[1, j]`-dominating set and circle-graph definitions), §3 (pp. 18–22: Theorem 2 on p. 18, the 34-vertex clause gadget with literal chords `t_j^l`, `f_j^l`, pairs `a_j^l`, `p_j^l`, selection chords `(u_{12}, w_{12})`, `(u_{13}, w_{13})`, `(u_{23}, w_{23})`, guards `g_1`, `g_2`, and claws `c_1`, `c_2` on pp. 18–20 and Figs. 10–12, the claw-anchored consistency chords `tf`, `ft`, `tt`, `ff` on pp. 20–21 and Fig. 13, Lemma 12 on pp. 21–22, and Lemma 13 on p. 22).
-Cited by [Gadget.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Gadget.lean) and [Proofs.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Proofs.lean) as an intermediate step toward Theorem 2, covering the combinatorial circle-graph gadget construction (§3, pp. 18–21, Figs. 10–13) and the two combinatorial reduction correctness directions on `CNF.IsExactThreeDistinct` (after §3, Lemmas 12–13, pp. 21–22: exact bound `7m + 2t` forward and `≤ 7m + 2t` reverse), not Theorem 2 (`NP`-completeness) itself.
-Those modules work strictly in the combinatorial CNF/graph model and make no claim about bit-string encodings, `ComputableInPolyTime`, or `NP` membership; the separate encoded Theorem 2 direction is recorded in [roadmap/complexity.md](../roadmap/complexity.md).
+Cited by [Gadget.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Gadget.lean) and [Proofs.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Proofs.lean) for the combinatorial circle-graph gadget construction (§3, pp. 18–21, Figs. 10–13) and the two combinatorial reduction correctness directions on `CNF.IsExactThreeDistinct` (after §3, Lemmas 12–13, pp. 21–22: exact bound `7m + 2t` forward and `≤ 7m + 2t` reverse).
+Cited by [NPComplete.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/NPComplete.lean) for Theorem 2 (`CircleOneTwoDomination_npComplete`), formalizing the encoded decision problem `CircleOneTwoDomination` under `encCircleOneTwoDomination` (`encGraph` and binary `encNat`), `NP` membership via canonical `[0, 2|V|)` chord placements (`CircleOneTwoDomination.mem_NP`), and `ComputableInPolyTime` certificates for the total guarded `EUThreeSAT` reduction (`CircleOneTwoDomination.toInstance`).
 
 <a id="albers1998"></a>
 ## albers1998
@@ -2644,7 +2644,7 @@ Its proof reaches total sparsity `σ^(log_{3/2} 2) - σ` and degree `3 d / 2`.
 [Decomposition.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Decomposition.lean) proves the lemma as `exists_isDecomp` (on tables) and `exists_dual_decomposition` (an identity in `MvPolynomial (Literal V) R`), with total sparsity `σ ^ 2 - σ`, degree at most `3 / 2` times that of `P`, and the coefficient bound in every additive seminorm (the multipliers do not depend on the seminorm).
 The exponent 2 is weaker than the exponent of the proof but is polynomial, as the statement says.
 The remark that the proof is algorithmic is not formalized.
-The lemma is not registered in the result registry yet: registration waits for an independent check of the cited passage.
+The entry `hitting-dual-decomposition` of the result registry records Lemma 3.1; its `reviewNote` records the independent check of the cited passage (an agent check, not human review).
 
 <a id="bravermancohengarg2020"></a>
 ## bravermancohengarg2020
@@ -4928,9 +4928,11 @@ As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFro
 
 National Institute of Standards and Technology.
 *Secure Hash Standard*, Federal Information Processing Standards Publication 180-4, 2015. https://doi.org/10.6028/NIST.FIPS.180-4 . Checked on 2026-11-14 against the official August 2015 PDF (SHA-256 `5b88d70308c95106e713221c7085cbb8e89dc2eb6214d75c885af2f07ffc6b8a`): Sections 4.1.2 and 4.1.3 define the SHA-256 and SHA-512 logical functions, Sections 4.2.2 and 4.2.3 give the round constants, Sections 5.1.1 and 5.1.2 give padding and length encoding, Sections 5.2 and 5.3 give parsing and initial states, and Sections 6.2 and 6.4 give the hash computations.
-`CslibFrontier.Crypto.Primitives.ByteString` supplies typed byte strings and big-endian conversion, and `CslibFrontier.Crypto.Primitives.Hash.SHA2` supplies byte-aligned SHA-256 and SHA-512 with the source input-length domains.
+SHA-384 (Section 5.3.4 initial hash value from the first 64 bits of the fractional parts of the square roots of the ninth through sixteenth primes, and Section 6.5 SHA-512 padding and compression truncated to six 64-bit words) was checked on 2026-12-25 against the Section 5.3.4 mathematical definition and cross-checked with Python `hashlib.sha384` (official NIST `SHA384.pdf` not locally inspected).
+`CslibFrontier.Crypto.Primitives.ByteString` supplies typed byte strings and big-endian conversion, and `CslibFrontier.Crypto.Primitives.Hash.SHA2` supplies byte-aligned SHA-256, SHA-384, and SHA-512 with the source input-length domains.
 The official [SHA-256 example PDF](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf) (SHA-256 `7006b6549dad2fc8c6f29417a921f2e48208157ef496a7e1e1d7d17c5cc1e7db`) supplies `abc` at input p. 1 and digest p. 3, and the two-block example at input p. 3 and digest p. 6.
 The official [SHA-512 example PDF](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA512.pdf) (SHA-256 `84ce867c99bad5a7b05abc74bb1dfc9de8486f49a160653cc8b15272cc532115`) supplies `abc` at input p. 1 and digest p. 4, and the two-block example at input p. 4 and digest p. 11.
+The SHA-384 empty-message, `abc`, and 112-byte two-block test vectors in `CslibFrontierTests.Crypto.SHA2` were cross-checked against Python `hashlib.sha384` on 2026-12-25.
 These executable specifications are not constant-time or machine-costed implementations, security proofs, or NIST validations.
 
 <a id="fips1981"></a>

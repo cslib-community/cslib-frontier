@@ -301,50 +301,17 @@ theorem succProbability_autPBSDecodeErrorGame_le {m q ℓ_g ℓ_ak ℓ_ks n p : 
       ⟨e_ksk, hksk_ek, he_ksk⟩ => ?_
   have hS : ∑ i, |(s_in i : ℚ)| ≤ S₁ := by exact_mod_cast not_not.mp hs_in
   have hE : |(e_in : ℚ)| ≤ B_in := by exact_mod_cast not_not.mp he_in
-  have hk : ∃ k : ℤ,
-      |(2 * 2 ^ m : ℚ) / q * (((mSlot.val : ℤ) * (q / (2 * 2 ^ m) : ℕ) + e_in : ℤ) : ℚ) -
-        ((mSlot.val : ℚ) + (k : ℚ) * (2 * 2 ^ m : ℚ))| ≤
-      2 * (2 ^ m : ℚ) / q * B_in + (mSlot.val : ℚ) * ((q % (2 * 2 ^ m) : ℕ) : ℚ) / q := by
-    refine ⟨0, ?_⟩
-    have h := abs_scaled_div_sub_le (q := q) (p := 2 * 2 ^ m) mSlot.val e_in
-    push_cast at h ⊢
-    rw [zero_mul, add_zero]
-    refine h.trans ?_
-    gcongr
   have hdec := autPBS_decode_correct hm b_g b_ak b_ks B_rgsw B_ak B_lweks hq_g hq_ak hq_ks S s_in
     ek.abk e₀ e₁ e₅ e_neg habk he₀ he₁ he₅ he_neg ek.ksk e_ksk hksk_ek he_ksk f hf _ mSlot _ _
-    outMsg (phase_lweEncrypt (fun i => (s_in i : ZMod q)) a_in _) hk
+    outMsg (phase_lweEncrypt (fun i => (s_in i : ZMod q)) a_in _)
+    (by
+      simpa only [Nat.cast_pow, Nat.cast_ofNat] using
+        exists_abs_scaled_div_sub_le (d := 2 ^ m) mSlot hE)
     (fun δ hδ => htol δ (by linarith)) hfout hbudget
   dsimp only
   rw [hdec, show (pure (decide (outMsg ≠ outMsg)) : PMF Bool) = PMF.pure _ from rfl,
     PMF.toOuterMeasure_pure_apply]
   simp
-
-/-- With `2 * 2 ^ m ∣ q`, the scaled phase `2 * 2 ^ m / q * μ` of slot `mSlot` shifted by `q / 2`
-equals the canonical residue of `mSlot + 2 ^ m` up to a multiple of `2 * 2 ^ m`. -/
-private theorem exists_halfModulus_scaled_eq {m q : ℕ} [NeZero q] (hdq : 2 * 2 ^ m ∣ q)
-    (mSlot : ZMod (2 * 2 ^ m)) :
-    ∃ k : ℤ,
-      |(2 * 2 ^ m : ℚ) / q * (((mSlot.val : ℤ) * (q / (2 * 2 ^ m) : ℕ) + (q / 2 : ℕ) : ℤ) : ℚ) -
-        (((mSlot + ((2 ^ m : ℕ) : ZMod (2 * 2 ^ m))).val : ℚ) + (k : ℚ) * (2 * 2 ^ m : ℚ))| ≤
-        0 := by
-  obtain ⟨c, hc⟩ := hdq
-  obtain ⟨K, hK⟩ : ∃ K : ℕ, (mSlot + ((2 ^ m : ℕ) : ZMod (2 * 2 ^ m))).val +
-      2 * 2 ^ m * K = mSlot.val + 2 ^ m := by
-    rw [ZMod.val_add, ZMod.val_natCast,
-      Nat.mod_eq_of_lt (lt_mul_of_one_lt_left (Nat.two_pow_pos m) one_lt_two)]
-    exact ⟨_, Nat.mod_add_div _ _⟩
-  refine ⟨K, ?_⟩
-  have hKq : ((mSlot + ((2 ^ m : ℕ) : ZMod (2 * 2 ^ m))).val : ℚ) + 2 * 2 ^ m * K =
-      mSlot.val + 2 ^ m := by exact_mod_cast hK
-  have hc0 : (c : ℚ) ≠ 0 :=
-    Nat.cast_ne_zero.mpr fun h => NeZero.ne q (by rw [hc, h, mul_zero])
-  subst hc
-  rw [Nat.mul_div_cancel_left _ (by positivity), show 2 * 2 ^ m * c / 2 = 2 ^ m * c by
-    rw [mul_assoc, Nat.mul_div_cancel_left _ two_pos], abs_nonpos_iff, sub_eq_zero]
-  push_cast at hKq ⊢
-  field_simp
-  linarith
 
 /-- Exact `= 1` decoding failure under the half-modulus input shift: when `1 ≤ m`,
 `2 * 2 ^ m ∣ q`, the gadget conditions (`hq_g`, `hq_ak`, `hq_ks`) hold, `f` is a negacyclic LUT
@@ -395,21 +362,17 @@ theorem succProbability_autPBSDecodeErrorGame_halfModulus_eq_one {m q ℓ_g ℓ_
       rw [add_right_comm, hf, hf, htol δ (by linarith)]
     obtain ⟨e_out, hph, hbd⟩ := autPBS_correct hm b_g b_ak b_ks B_rgsw B_ak B_lweks hq_g hq_ak
       hq_ks S s_in ek.abk e₀ e₁ e₅ e_neg habk he₀ he₁ he₅ he_neg ek.ksk e_ksk hksk_ek he_ksk f hf
-      _ _ _ 0 (phase_lweEncrypt _ _ _) (exists_halfModulus_scaled_eq hdq mSlot) hflat
-    have hM : |-((outMsg.val : ℕ) : ℤ)| ≤ ((p - 1 : ℕ) : ℤ) := by
-      rw [abs_neg, abs_of_nonneg (Int.natCast_nonneg _)]
-      exact Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (ZMod.val_lt outMsg))
+      _ _ _ 0 (phase_lweEncrypt _ _ _)
+      (by
+        simpa only [Nat.cast_pow, Nat.cast_ofNat] using
+          exists_halfModulus_scaled_eq (d := 2 ^ m) hdq mSlot)
+      hflat
     have hdec : ZMod.modulusSwitch p ((autPBS b_g b_ak b_ks ek.abk ek.ksk f
         (lweEncrypt (fun i => (s_in i : ZMod q)) a_in
           (((mSlot.val : ℤ) * (q / (2 * 2 ^ m) : ℕ) + ((q / 2 : ℕ) : ℤ) : ℤ) : ZMod q))).phase
         (fun i => (s_in i : ZMod q))) = -outMsg := by
-      rw [hph, hf, hfout, show -((((outMsg.val : ℤ) * (q / p : ℕ) : ℤ) : ZMod q)) + (e_out : ZMod q)
-        = ((((q / p : ℕ) : ℤ) * -((outMsg.val : ℕ) : ℤ) + e_out : ℤ) : ZMod q) by
-          push_cast
-          ring,
-        ZMod.modulusSwitch_scale_add_eq hM hbd (by linarith [mul_comm (q % p) (p - 1)])]
-      push_cast
-      rw [ZMod.natCast_zmod_val]
+      rw [hph, hf, hfout]
+      exact modulusSwitch_neg_scaled_add_eq outMsg hbd hbudget
     dsimp only
     rw [hdec]
     simp [hne.symm]
@@ -473,9 +436,8 @@ theorem succProbability_autPBSDecodeErrorGame_le_of_subgaussian {m q ℓ_g ℓ_a
   · refine (Probability.PMF.toOuterMeasure_map_pi_le_of_subgaussian μ_ak val σ_ak B_ak hsub_ak _ _
       fun ω hω hall => absurd (fun j i => ⟨hall ⟨false, j, i⟩, hall ⟨true, j, i⟩⟩) hω).trans_eq ?_
     simp only [card_rgswCoeffIdx, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-  · refine (Probability.PMF.toOuterMeasure_map_pi_le_of_subgaussian μ_ksk val σ_ksk B_lweks
-      hsub_ksk _ _ fun ω hω hall => absurd (fun j r => hall (j, r)) hω).trans_eq ?_
-    simp only [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+  · simpa only [Nat.cast_pow, Nat.cast_ofNat] using
+      kskErrLaw_tail_subgaussian_le val μ_ksk σ_ksk B_lweks hsub_ksk
 
 /-! ### Witnesses -/
 
