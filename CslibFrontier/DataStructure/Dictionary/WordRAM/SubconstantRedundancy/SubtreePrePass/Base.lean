@@ -13,7 +13,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopDensity
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -153,14 +153,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.UpdateOps
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 
 /-! ## Section 1: Workspace Region Order, Item-Buffer Validity, and Slot-Code Bounds -/
-
-private theorem forest_frontier_of_space {U V n R p_min q_min p_max q_max w base : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {s : Memory.State}
-    (hfr : base + totalSpaceWords h w ≤ s.frontier) :
-    (canonicalTreeLayout h w base).mm.streamBase +
-      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier :=
-  (Nat.add_le_add_left (packedWords_mono (forestBitOff_lt_layoutTotalBits h).le le_rfl) _).trans
-    ((canonical_streamBase_add_eq h).trans_le hfr)
 
 private theorem readBitsAt_congr_ge {sb off width w : ℕ} {mem' mem : ℕ → ℕ}
     (heq : ∀ a, sb ≤ a → mem' a = mem a) :
@@ -814,26 +806,16 @@ private theorem emittedTuple_ltPow {U V n R p_min q_min p_max q_max ℓ₀ code 
   let P := canonicalSchedule h
   have hU_pow : U ≤ 2 ^ descFieldBits P :=
     (canonicalSchedule_univ h).symm.trans_le (Nat.le_pow_clog Nat.one_lt_two P.univ)
-  have hq_lt : ∀ j, 1 ≤ j → j ≤ P.depth → P.quotUniv j < 2 ^ descFieldBits P := fun j hj1 hjd =>
-    (Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_left _ Nat.two_pos)
-      (two_mul_quotUniv_lt_univ h hj1 hjd)).trans_le hU_pow
-  refine ⟨?_, ?_, ?_, ?_, hcode_fb,
+  obtain ⟨_, hxR_bd⟩ := canonical_quot_and_xR_bounds h hU_pow h1₀ hℓ₀
+  refine ⟨?_, (hxR_bd ⟨primXR p, primXR_lt h1₀ p⟩).1, ?_, ?_, hcode_fb,
     val_high_lt_descFieldBits h (val.isLt.trans_eq (canonicalSchedule_valBound h))⟩
   · exact (primXL_lt h1₀ p).trans_le
       (Nat.pow_le_pow_right Nat.two_pos (canonical_idBits_le_descFieldBits h h1₀ hℓ₀).2)
-  · refine (primXR_lt h1₀ p).trans_le ?_
-    dsimp only [TreeSchedule.idCompRightUniv]
-    by_cases hle1 : ℓ₀ ≤ 1
-    · rw [ite_eq_left hle1]
-      exact (hq_lt 1 le_rfl (h1₀.trans hℓ₀)).le
-    · rw [ite_eq_right hle1]
-      exact Nat.pow_le_pow_right Nat.two_pos
-        (canonical_remBits_le_descFieldBits h (by omega) (by omega))
   · dsimp only [qPrev]
     split_ifs with h1lt
-    · exact (seeds.quotAt (ℓ₀ - 1) (Nat.le_sub_one_of_lt h1lt)
-        ((Nat.sub_le ℓ₀ 1).trans hℓ₀) x).isLt.trans
-        (hq_lt (ℓ₀ - 1) (Nat.le_sub_one_of_lt h1lt) ((Nat.sub_le ℓ₀ 1).trans hℓ₀))
+    · obtain ⟨hq_bd, _⟩ := canonical_quot_and_xR_bounds h hU_pow
+        (Nat.le_sub_one_of_lt h1lt) ((Nat.sub_le ℓ₀ 1).trans hℓ₀)
+      exact (hq_bd _).1
     · exact Nat.two_pow_pos _
   · have hu_n : u₀.val < n :=
       (u₀.isLt.trans_le (P.numNodes_le_cap hℓ₀)).trans_eq (canonicalSchedule_cap h)
@@ -902,7 +884,7 @@ theorem emitCoordItem_canonical_spec
   obtain ⟨r₁, s₁, _, hs₁, hcp_eq, _, hpost₁⟩ := hcp_ft.exists_eq
   have hs₁_w : (Memory.spec w).clientState s₀ p_cp = s₁ := (clientState_width w p_cp s₀).trans hs₁
   have hfr₁ : base + totalSpaceWords h w ≤ s₁.frontier := hfr.trans_eq hpost₁.frontier_eq.symm
-  have hfr₁_f := forest_frontier_of_space hfr₁
+  have hfr₁_f := canonical_forest_frontier hfr₁
   have hv₁ := canonicalItemBuf_valid (cap := emitIdx + 1) hU hfr₁_f hemit
   have ⟨hew, _, hfb_w, hst, hbd, _, _⟩ := hv₁
   have hlt := emittedTuple_ltPow (seeds := seeds) h1₀ hℓ₀ u₀ x val hcode_fb
@@ -1236,7 +1218,7 @@ private example :
   obtain ⟨L, h, s, hd4, hlv1, hfr, hwf, _, _⟩ := exists_canonical_desc_witness
   let w := 2 * L
   let P := canonicalSchedule h
-  have hfr_f := forest_frontier_of_space hfr
+  have hfr_f := canonical_forest_frontier hfr
   have hwm : 0 < workMaxSubtreeItems P := workMax_pos P
   have h1_fb : 1 < 2 ^ descFieldBits P :=
     Nat.one_lt_two_pow (Nat.ne_of_gt (canonical_descFieldBits_bounds h le_rfl).1)
