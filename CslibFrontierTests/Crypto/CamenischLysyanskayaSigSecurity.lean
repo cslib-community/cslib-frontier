@@ -9,7 +9,9 @@ module
 
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
+import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontierTests.Crypto.Pairing
 import Mathlib.Tactic.NormNum.Prime
 
@@ -26,8 +28,10 @@ Concrete tests for `CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig.S
    positive/negative verification over `ZMod 7`.
 2. **Cofactor-2 `BiDecodablePairingGroupFamily` regression suite:** reuses the shared
    polytime-certified cofactor-2 pairing family (`cofactor2PairingFamily`) over odd primes `q > 2`
-   and verifies honest acceptance alongside rejection of non-identity torsion universal forgery,
-   partial-torsion message-binding attacks, and shifted non-subgroup cross-key substitution.
+   and verifies honest acceptance, full `clKeyGenWord`-support completeness, arbitrary-public-key
+   re-randomization invariance and unlinkability, alongside rejection of non-identity torsion
+   universal forgery, partial-torsion message-binding attacks, and shifted non-subgroup cross-key
+   substitution.
 3. **Nonvacuity witnesses:** `not_lrswHard_const` proves that `LRSWHard P (fun _ => PMF.pure d)`
    fails for every `DecodablePairingGroupFamily` `P` and fixed descriptor `d` via
    `LRSWHard.discreteLog`; `not_lrswHard_primeDecodablePairing` proves that `LRSWHard` fails on the
@@ -269,57 +273,80 @@ example (d : Cofactor2OddPrime) {x y a : ZMod d.val} (hx : x ≠ 0) (hy : y ≠ 
   rw [hSB, hHon]
   decide
 
--- Positive completeness and re-randomization invariance on `cofactor2PairingFamily` at `q = 7`.
-example (n : ℕ) {sig sig' : List Bool}
-    (hsig : sig ∈ (ProbComp.eval (clSignWord cofactor2PairingFamily.toPairingGroupFamily n
-      ⟨⟨7, by norm_num, by decide⟩, 2, 3⟩ (encNat 4))).support)
-    (hsig' : sig' ∈ (ProbComp.eval (clRerandWord cofactor2PairingFamily.toPairingGroupFamily n
-      ⟨7, by norm_num, by decide⟩ sig)).support) :
-    let d : Cofactor2OddPrime := ⟨7, by norm_num, by decide⟩
-    let pk := encodePK cofactor2PairingFamily.toPairingGroupFamily d
-      ((toParams cofactor2PairingFamily.toPairingGroupFamily d).publicKey ⟨(2 : ZMod 7), 3⟩)
-    clVerifyWord cofactor2PairingFamily pk (encNat 4) sig = true ∧
-      clVerifyWord cofactor2PairingFamily pk (encNat 4) sig' = true := by
-  have h1 := clVerifyWord_clSignWord cofactor2PairingFamily n
-    ⟨⟨7, by norm_num, by decide⟩, 2, 3⟩ (encNat 4) (by decide) (by decide)
-    (by simp [isValidMsg]) hsig
-  exact ⟨h1, clVerifyWord_clRerandWord cofactor2PairingFamily n ⟨7, by norm_num, by decide⟩ _
-    (encNat 4) sig h1 hsig'⟩
+-- Positive completeness over the full `clKeyGenWord` support, re-randomization invariance, and
+-- unlinkability on `cofactor2PairingFamily` for every odd prime `q > 2` and canonical message.
+example (nKey nSign nRerand : ℕ) (d : Cofactor2OddPrime)
+    {kp : WordKeyPair cofactor2PairingFamily.toPairingGroupFamily}
+    (hkp : kp ∈ (ProbComp.eval
+      (clKeyGenWord cofactor2PairingFamily.toPairingGroupFamily nKey d)).support)
+    {m : ℕ} (hm : m < d.val) {sig sig' : List Bool}
+    (hsig : sig ∈ (ProbComp.eval
+      (clSignWord cofactor2PairingFamily.toPairingGroupFamily nSign kp.secretKey
+        (encNat m))).support)
+    (hsig' : sig' ∈ (ProbComp.eval
+      (clRerandWord cofactor2PairingFamily.toPairingGroupFamily nRerand
+        kp.publicKey.groupParameters sig)).support) :
+    clVerifyWord cofactor2PairingFamily kp.publicKey (encNat m) sig = true ∧
+      clVerifyWord cofactor2PairingFamily kp.publicKey (encNat m) sig' = true ∧
+      CloseTo
+        (ProbComp.eval (clRerandWord cofactor2PairingFamily.toPairingGroupFamily nRerand
+          kp.publicKey.groupParameters sig))
+        (ProbComp.eval (clRerandWord cofactor2PairingFamily.toPairingGroupFamily nRerand
+          kp.publicKey.groupParameters sig'))
+        (2 / 2 ^ nRerand : ℝ≥0) := by
+  have hmsg : isValidMsg cofactor2PairingFamily.G₀ d (encNat m) = true := by
+    simp [isValidMsg, hm]
+  have h1 := clVerifyWord_clSignWord_of_clKeyGenWord cofactor2PairingFamily nKey nSign d hkp
+    (encNat m) hmsg hsig
+  have h2 := clVerifyWord_clRerandWord cofactor2PairingFamily nRerand kp.publicKey (encNat m)
+    sig h1 hsig'
+  exact ⟨h1, h2, closeTo_clRerandWord_unlinkable cofactor2PairingFamily nRerand kp.publicKey
+    (encNat m) sig sig' h1 h2⟩
+
+-- Full `clKeyGenWord`-support completeness on `biDecodablePrimePairing` for every prime `d`.
+example (nKey nSign : ℕ) (d : PrimeDesc)
+    {kp : WordKeyPair biDecodablePrimePairing.toPairingGroupFamily}
+    (hkp : kp ∈ (ProbComp.eval
+      (clKeyGenWord biDecodablePrimePairing.toPairingGroupFamily nKey d)).support)
+    {m : ℕ} (hm : m < d.val) {sig : List Bool}
+    (hsig : sig ∈ (ProbComp.eval
+      (clSignWord biDecodablePrimePairing.toPairingGroupFamily nSign kp.secretKey
+        (encNat m))).support) :
+    clVerifyWord biDecodablePrimePairing kp.publicKey (encNat m) sig = true :=
+  clVerifyWord_clSignWord_of_clKeyGenWord biDecodablePrimePairing nKey nSign d hkp
+    (encNat m) (by simp [isValidMsg, hm]) hsig
+
+-- Arbitrary-`WordPublicKey` re-randomization invariance and statistical unlinkability on
+-- `cofactor2PairingFamily` without honest-key or secret-key hypotheses.
+example (n : ℕ) (pk : WordPublicKey cofactor2PairingFamily.toPairingGroupFamily)
+    (msg sig₁ sig₂ sig' : List Bool)
+    (h₁ : clVerifyWord cofactor2PairingFamily pk msg sig₁ = true)
+    (h₂ : clVerifyWord cofactor2PairingFamily pk msg sig₂ = true)
+    (hsig' : sig' ∈ (ProbComp.eval
+      (clRerandWord cofactor2PairingFamily.toPairingGroupFamily n
+        pk.groupParameters sig₁)).support) :
+    clVerifyWord cofactor2PairingFamily pk msg sig' = true ∧
+      CloseTo
+        (ProbComp.eval (clRerandWord cofactor2PairingFamily.toPairingGroupFamily n
+          pk.groupParameters sig₁))
+        (ProbComp.eval (clRerandWord cofactor2PairingFamily.toPairingGroupFamily n
+          pk.groupParameters sig₂))
+        (2 / 2 ^ n : ℝ≥0) :=
+  ⟨clVerifyWord_clRerandWord cofactor2PairingFamily n pk msg sig₁ h₁ hsig',
+    closeTo_clRerandWord_unlinkable cofactor2PairingFamily n pk msg sig₁ sig₂ h₁ h₂⟩
 
 /-! ### Nonvacuity of `LRSWHard` (constant setup and symmetric pairing) -/
 
 /-- `LRSWHard` is nonvacuous: it fails for every `DecodablePairingGroupFamily` `P` and every
-constant fixed-group setup `fun _ => PMF.pure d`, because guessing exponent `0` solves
-`P.G₁.toFamily.DiscreteLog` with constant positive probability `1 / P.G₀.order d`. -/
+constant fixed-group setup `fun _ => PMF.pure d`, because `LRSWHard.negligible_expected_inv_order`
+forces the positive constant `1 / P.G₀.order d` to be negligible. -/
 theorem not_lrswHard_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) :
     ¬ LRSWHard P (fun _ => PMF.pure d) := by
   intro hLRSW
-  have hDL := LRSWHard.discreteLog P hLRSW
-  let zeroAdv : ℕ → P.G₀.Desc × List Bool → ProbComp (List Bool) := fun _ _ => pure []
-  have hPPT : IsPPTOn (encProd encUnary (encProd P.G₀.encDesc encBits)) encBits
-      (fun input => zeroAdv input.1 input.2) :=
-    (ComputableInPolyTime.const (encIn := encProd encUnary (encProd P.G₀.encDesc encBits))
-      (encOut := encBits) ([] : List Bool)).isPPTOn
-  have hneg := hDL zeroAdv hPPT
-  have hprob : ∀ n,
-      Game.succProbability (P.G₁.toFamily.discreteLogGame (fun _ => PMF.pure d) zeroAdv n) =
-        (1 : ℝ≥0) / P.G₀.order d := by
-    intro n
-    have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-    rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal]
-    change (((PMF.pure d).bind fun d' =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d'))).bind fun α =>
-        (ProbComp.eval (zeroAdv n (d', P.G₁.encode d' (α • P.G₁.generator d')))).bind fun g =>
-          PMF.pure (decide ((ofBits g : ZMod (P.G₀.order d')) = α))) true) = _
-    simp only [zeroAdv, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply]
-    rw [tsum_eq_single (0 : ZMod (P.G₀.order d))]
-    · simp [PMF.uniformOfFintype_apply, ZMod.card, one_div, ofBits]
-    · intro α hα
-      simp [ofBits, hα.symm]
   have hconst : Negligible fun _ => (1 : ℝ≥0) / P.G₀.order d :=
-    hneg.congr' (Filter.Eventually.of_forall hprob)
-  have hpos : ((1 : ℝ≥0) / P.G₀.order d) ≠ 0 := by
-    exact div_ne_zero one_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)
+    hLRSW.negligible_expected_inv_order.congr fun _ => by simp [PMF.pure_apply, one_div]
+  have hpos : ((1 : ℝ≥0) / P.G₀.order d) ≠ 0 :=
+    div_ne_zero one_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)
   exact not_negligible_const hpos hconst
 
 /-- `LRSWHard` fails on the symmetric pairing family `primeDecodablePairing` for every setup law
