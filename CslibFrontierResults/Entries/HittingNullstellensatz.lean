@@ -78,20 +78,21 @@ register_result "hitting-nullstellensatz-simulation" where
     the statement of the corollary includes the bound s + 1 on every coefficient, which this \
     theorem states."
   scope := "Over ℤ, a hitting refutation of a CNF φ (Cslib.Logic.PL.Hitting.IsRefutation: a list \
-    of s weakenings of clauses of φ such that every assignment falsifies exactly one of them) \
-    whose clauses have at most W distinct literals each gives a Nullstellensatz refutation \
-    (Cslib.Logic.PL.NS.IsProof, an exact identity in the twin variables x_v = X (v, true), \
-    x̄_v = X (v, false)) from Cslib.Logic.PL.CNF.toPCRPolys ℤ (the clause polynomials \
-    ∏_{l ∈ C} X l.negate, the complementarity axioms x_v + x̄_v - 1 and the Boolean axioms \
-    X l ^ 2 - X l) of size Cslib.Logic.PL.NS.size at most 3 (s + 1) ^ 2, with twice its degree \
-    at most 3 W + 2, in which every coefficient of every multiplier has magnitude at most s + 1 \
-    and the multipliers of the clause polynomials have nonnegative coefficients. NS.size counts \
-    the monomials of the product of each input with its multiplier, so it bounds the number of \
-    monomials of the multipliers (the sparsity of the source) and exceeds it at most threefold. \
-    The source states sparsity poly(s) and degree O(W); the constants here are explicit. Clauses \
-    are lists of literals, and a weakening may be a tautology, an extension of the source's \
-    definition: such a clause is falsified by no assignment, and the proof drops it. The module \
-    also proves extensions of the argument to weighted hitting refutations over any nontrivial \
-    commutative ring, which are not part of this entry. The source is arXiv v1 only (22 Dec \
-    2026), unrefereed; its AI Methodology section reports AI assistance in proof development and \
-    writing."
+    of s weakenings of clauses of φ such that every assignment falsifies exactly one of them), \
+    each of the s weakenings having at most W distinct literals, gives a Nullstellensatz \
+    refutation (Cslib.Logic.PL.NS.IsProof, an exact identity in the twin variables x_v = X (v, \
+    true), x̄_v = X (v, false)) from Cslib.Logic.PL.CNF.toPCRPolys ℤ (the clause polynomials ∏_{l \
+    ∈ C} X l.negate, the complementarity axioms x_v + x̄_v - 1 and the Boolean axioms X l ^ 2 - X \
+    l) of size Cslib.Logic.PL.NS.size at most 3 (s + 1) ^ 2, with twice its degree at most 3 W + \
+    2, in which every coefficient of every multiplier has magnitude at most s + 1 and the \
+    multipliers of the clause polynomials have nonnegative coefficients. NS.size is the sum over \
+    the inputs of the number of monomials of the input times the number of monomials of its \
+    multiplier (all monomial pairs, before collection), so it bounds the number of monomials of \
+    the multipliers (the sparsity of the source) and, since every input has at most three \
+    monomials, exceeds it at most threefold. The source states sparsity poly(s) and degree O(W); \
+    the constants here are explicit. Clauses are lists of literals, and a weakening may be a \
+    tautology, an extension of the source's definition: such a clause is falsified by no \
+    assignment, and the proof drops it. The module also proves extensions of the argument to \
+    weighted hitting refutations over any nontrivial commutative ring, which are not part of this \
+    entry. The source is arXiv v1 only (22 Dec 2026), unrefereed; its AI Methodology section \
+    reports AI assistance in proof development and writing."
