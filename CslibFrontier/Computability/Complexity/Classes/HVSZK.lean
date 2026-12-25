@@ -17,6 +17,7 @@ public import CslibFrontier.Languages.Probabilistic.Retry
 public import CslibFrontier.Languages.Probabilistic.Transcript
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Replay
 import CslibFrontier.Computability.Probabilistic.Retry
@@ -209,42 +210,6 @@ theorem map_accepted_view (V : ExplicitCoinVerifier enc) (a : α) (P : Prover Un
     P.init [], PMF.map_comp, PMF.map_comp]
   rfl
 
-/-- Replaying a deterministic word-query program along any transcript in the support of its
-`withTranscript` run reaches its returned value. -/
-private theorem after_of_mem_support_withTranscript (P : Prover Unit) :
-    ∀ (prog : WordQueryComp Unit Bool) (s : P.State) {b : Bool} {s' : P.State}
-      {tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)},
-      (b, s', tr) ∈ ((OracleComp.interpret (OracleComp.withTranscript P.respond) prog).run
-        (s, [])).support →
-      Interaction.after prog (tr.map fun ⟨(_, m), y⟩ => (m, y)).reverse = some (.pure b) := by
-  intro prog
-  induction prog using PFunctor.FreeM.induction with
-  | pure res =>
-    intro s b s' tr hmem
-    change (b, s', tr) ∈ (PMF.pure (res, s, [])).support at hmem
-    have h := (PMF.mem_support_pure_iff _ _).mp hmem
-    cases h
-    rfl
-  | lift_bind q cont ih =>
-    obtain ⟨⟨⟩, m⟩ := q
-    intro s b s' tr hmem
-    change (b, s', tr) ∈ ((OracleComp.interpret (OracleComp.withTranscript P.respond)
-      (OracleComp.query ((), m) >>= cont)).run (s, [])).support at hmem
-    rw [OracleComp.interpret_bind, OracleComp.interpret_query, StateT.run_bind,
-      Probability.PMF.monad_bind_eq_bind, PMF.mem_support_bind_iff] at hmem
-    obtain ⟨⟨y, s₁, tr₁⟩, hq, hrest⟩ := hmem
-    simp only [StateT.run, OracleComp.withTranscript, PMF.mem_support_map_iff] at hq
-    obtain ⟨⟨y', s₁'⟩, _, heq⟩ := hq
-    cases heq
-    rw [OracleComp.run_interpret_withTranscript_append, PMF.mem_support_map_iff] at hrest
-    obtain ⟨⟨b', s'', fresh⟩, hfresh, htr⟩ := hrest
-    cases htr
-    simp only [List.map_append, List.map_cons, List.map_nil, List.reverse_append,
-      List.reverse_cons, List.reverse_nil, List.nil_append, List.singleton_append]
-    change Interaction.after (OracleComp.query ((), m) >>= cont) _ = _
-    rw [Interaction.after_query_bind_cons, ite_eq_left rfl]
-    exact ih y' s₁' hfresh
-
 /-- Every view in the support of `V.view a P` has the declared coin length, and replaying
 `V.run (a, v.coins)` against `v.history` in chronological order ends in `.done v.accepted`. -/
 theorem outcome_of_mem_support_view {V : ExplicitCoinVerifier enc} {a : α} {P : Prover Unit}
@@ -253,29 +218,8 @@ theorem outcome_of_mem_support_view {V : ExplicitCoinVerifier enc} {a : α} {P :
       Interaction.outcome (V.run (a, v.coins)) v.history = .done v.accepted := by
   supp_cases hv [view] with ⟨r, hr, ⟨b, s', tr⟩, htr, rfl⟩
   refine ⟨BitString.length_of_mem_support_uniformList hr, ?_⟩
-  rw [Interaction.outcome, after_of_mem_support_withTranscript P (V.run (a, r)) P.init htr]
-
-/-- Lifting the query handler of `MultiTapePTM.runCoins` from `OracleComp.query` to
-`ProbOracleComp.query` commutes with `OracleComp.interpret`. -/
-private theorem interpret_runCoins {k : ℕ} {Control : Type}
-    (machine : Turing.MultiTapePTM k Bool Control Unit) (coins input : List Bool) :
-    OracleComp.interpret ProbOracleComp.query
-        (machine.runCoins (fun op word =>
-          (OracleComp.query (op, word) : WordQueryComp Unit (List Bool))) coins input) =
-      machine.runCoins (fun op word =>
-        (ProbOracleComp.query (op, word) : FunctionOracleComp Unit (List Bool))) coins input := by
-  simp only [Turing.MultiTapePTM.runCoins, Turing.MultiTapePTM.runFromCoins,
-    OracleComp.interpret_map, Turing.MultiTapePTM.interpret_runConfigFromCoins]
-  congr 1
-  rw [Turing.MultiTapePTM.runConfigFromCoins]
-  congr 1
-  funext cfg bit
-  cases hs : cfg.tapes.state with
-  | none => simp [Turing.MultiTapePTM.runConfigFrom, Turing.MultiTapeMachine.runConfigFrom, hs]
-  | some st =>
-    simp only [Turing.MultiTapePTM.runConfigFrom, Turing.MultiTapeMachine.runConfigFrom, hs,
-      map_pure, pure_bind]
-    split <;> simp
+  rw [Interaction.outcome,
+    Interaction.after_of_mem_support_withTranscript P.respond (V.run (a, r)) P.init htr]
 
 /-- Every strict oracle-PPT Boolean verifier is simulated by an `ExplicitCoinVerifier` with the
 same acceptance probability against every stateful prover, via saved-coin replay. -/
@@ -297,16 +241,17 @@ theorem exists_of_isOraclePPTOn {verifier : α → FunctionOracleComp Unit Bool}
     polytime
   have hprog : IsOraclePolyTimeOn (encProd enc encBits) encBool prog := by
     apply IsOraclePPTOn.isOraclePolyTimeOn
-    simpa only [prog, OracleComp.interpret_map, interpret_runCoins] using
-      (hreplay.preprocess hswap).map hdec
+    simpa only [prog, OracleComp.interpret_map, Turing.MultiTapePTM.interpret_runCoins,
+      OracleComp.interpret_query] using (hreplay.preprocess hswap).map hdec
   refine ⟨⟨Polynomial.C c * (Polynomial.X + 1) ^ d, prog, hprog⟩, fun a P => ?_⟩
   have heval : (Polynomial.C c * (Polynomial.X + 1) ^ d).eval (enc a).length =
       c * ((enc a).length + 1) ^ d := by simp
   have h := congrArg (fun μ => μ.map (fun z => decide (z.1 = [true])) true)
     (hlaw a P.State P.respond P.init)
-  simp only [acceptProb, toIP, heval, prog, OracleComp.interpret_map, interpret_runCoins,
-    Prover.run_eq_runWith, ProbOracleComp.runWith_sample_bind, BitString.eval_sampleList,
-    ProbOracleComp.runWith_map, PMF.map_bind, PMF.map_comp] at h ⊢
+  simp only [acceptProb, toIP, heval, prog, OracleComp.interpret_map,
+    Turing.MultiTapePTM.interpret_runCoins, OracleComp.interpret_query, Prover.run_eq_runWith,
+    ProbOracleComp.runWith_sample_bind, BitString.eval_sampleList, ProbOracleComp.runWith_map,
+    PMF.map_bind, PMF.map_comp] at h ⊢
   refine h.symm.trans ?_
   congr 2 with z : 1
   obtain ⟨_ | _, _⟩ := z <;> rfl
@@ -335,27 +280,6 @@ theorem mem_IP_iff_exists_explicitCoinVerifier {α : Type} {enc : α ↪ List Bo
     Crypto.Negligible error ∧
     ∀ a ∈ yes, CloseTo (ProbComp.eval (S a)) (V.view a (P a)) (error (enc a).length)
 
-/-- Conditioning an abort-free `some`-wrapped computation on `isSome` leaves its law unchanged. -/
-private theorem totalConditionedSome_map_some {β : Type} (prog : ProbComp β) :
-    OracleComp.totalConditionedSome (some <$> prog) = (ProbComp.eval prog).map some := by
-  obtain ⟨b, hb⟩ := (ProbComp.eval prog).support_nonempty
-  have hgood : ∃ o ∈ ({o : Option β | o.isSome = true} : Set (Option β)),
-      o ∈ (ProbComp.eval (some <$> prog)).support :=
-    ⟨some b, rfl, by
-      rw [ProbComp.eval_map, PMF.mem_support_map_iff]
-      exact ⟨b, hb, rfl⟩⟩
-  rw [OracleComp.totalConditionedSome_of_exists _ hgood, OracleComp.conditionedSome]
-  have hmass : (ProbComp.eval (some <$> prog)).toOuterMeasure {o | o.isSome = true} = 1 := by
-    rw [ProbComp.eval_map, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply]
-    simp [Set.preimage]
-  ext o
-  rw [PMF.filter_apply, ← PMF.toOuterMeasure_apply, hmass, inv_one, mul_one, ProbComp.eval_map]
-  cases o with
-  | none =>
-    rw [Set.indicator_of_notMem (by simp), PMF.map_apply]
-    exact (tsum_eq_zero_iff.mpr fun _ => by simp).symm
-  | some v => exact Set.indicator_of_mem rfl _
-
 /-- Permitting a strict PPT simulator to abort (`none`) with probability at most `1 / 2` and
 conditioning on non-failure (`OracleComp.totalConditionedSome`) is equivalent to abort-free strict
 PPT simulation: repeating the aborting simulator `(enc a).length` times reduces the failure
@@ -375,7 +299,7 @@ theorem hasHonestVerifierSimulation_iff_aborting {α : Type} (enc : α ↪ List 
       hS.map (ComputableInPolyTime.optionSome encVerifierView), hneg, fun a ha => ⟨?_, ?_⟩⟩
     · rw [ProbComp.eval_map, PMF.map_apply, tsum_eq_zero_iff.mpr fun _ => by simp]
       exact zero_le
-    · rw [totalConditionedSome_map_some]
+    · rw [OracleComp.totalConditionedSome_map_some]
       exact (hsim a ha).map some
   · rintro ⟨S, error, hS, hneg, hsim⟩
     let fallback : VerifierView := ⟨[], [], false⟩

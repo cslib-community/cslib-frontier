@@ -5,7 +5,7 @@ Authors: Phillipp Schoppmann
 -/
 
 module
--- upstream: local-only (subsystem tests for HVSZK and general-arity Statistical Difference)
+-- upstream: local-only (subsystem tests for HVSZK)
 
 import CslibFrontier.Computability.Complexity.Classes.BPP.Countable
 import CslibFrontier.Computability.Complexity.Classes.IP.PSPACE
@@ -16,7 +16,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Countable
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Probability.PMF.EventCalculus
 import CslibFrontier.Probability.StatisticalDistance.ClosedForm
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PolyTime
@@ -24,16 +23,10 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 /-!
-# Subsystem tests for `HVSZK` and general-arity `StatisticalDifference`
+# Subsystem tests for `HVSZK`
 
 External `module`-mode boundary, non-vacuity, and falsifiability checks (without `import all`) for:
 
-* `BooleanSampler.pad`, `GeneralSDInstance`, and `GeneralStatisticalDifference` on `0`-input,
-  `0`-output, mismatched-input, mismatched-output (sentinel-padding necessity), equal, disjoint,
-  and off-promise (gap-interior) circuits, plus raw-word polarization.
-* `partialDecoderBooleanSampler`, `partialDecoderGeneralSDInstance`, and `partialDecoderSDInstance`
-  rejecting malformed words (empty, truncated framing, wrong gate arity, out-of-bounds gate wire,
-  wrong output count, out-of-bounds output wire) and inverting canonical encodings.
 * `VerifierView` encoding compatibility with `Interaction.encHistory`, chronological ordering of
   `ExplicitCoinVerifier.view` across two rounds, concrete quantitative protocol bounds on
   `StatisticalDifference`, and unconditional falsifiability of `HasHonestVerifierSimulation` (for
@@ -48,248 +41,6 @@ namespace CslibFrontierTests.HVSZK
 open Cslib Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Cslib.Probability
 open Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
-
-/-! ### Concrete samplers -/
-
-private def emptySampler (n : ℕ) : BooleanSampler :=
-  ⟨n, 0, Circuit.wiring signature Fin.elim0⟩
-
-private def constSampler (n : ℕ) (b : Bool) : BooleanSampler :=
-  ⟨n, 1, Circuit.oneGate (Op.const b) Fin.elim0⟩
-
-private def idSampler : BooleanSampler :=
-  ⟨1, 1, Circuit.id signature 1⟩
-
-private def binOpSampler (op : Op) (h : signature.Arity op = 2) : BooleanSampler :=
-  ⟨2, 1, Circuit.oneGate op (fun i => Fin.cast h i)⟩
-
-private theorem outputDist_const (n : ℕ) (b : Bool) :
-    (Circuit.oneGate (σ := signature) (n := n) (Op.const b) Fin.elim0).outputDist interpretation =
-      PMF.pure (fun _ : Fin 1 => b) := by
-  rw [Circuit.outputDist, show (Circuit.oneGate (σ := signature) (n := n)
-    (Op.const b) Fin.elim0).eval interpretation =
-    Function.const _ (fun _ : Fin 1 => b) from funext fun _ => funext fun _ => rfl, PMF.map_const]
-
-private theorem dist_constFalse_of_card {n k : ℕ} (C : Circuit signature n 1)
-    (hc : (Finset.univ.filter fun r : BitString n =>
-      C.eval interpretation r = fun _ => false).card = k) :
-    (GeneralSDInstance.mk (constSampler 0 false) ⟨n, 1, C⟩).distance = 1 - (k : ℝ) / 2 ^ n := by
-  rw [constSampler, GeneralSDInstance.distance_mk_same_outputs, outputDist_const,
-    Probability.PMF.dist_pure_left, Circuit.outputDist,
-    Probability.PMF.map_apply_eq_toOuterMeasure,
-    Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-  simp only [Set.mem_ofPred_eq, hc, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
-    Nat.cast_pow, Nat.cast_ofNat]
-
-/-! ### Boundary dimensions, padding, and promise separation -/
-
--- Zero-input, zero-output pair and mismatched-input zero-output pair both have distance 0.
-example :
-    let z00 : GeneralSDInstance := ⟨emptySampler 0, emptySampler 0⟩
-    let z02 : GeneralSDInstance := ⟨emptySampler 0, emptySampler 2⟩
-    z00.distance = 0 ∧ z00.pad.inputs = 0 ∧ z00.pad.outputs = 1 ∧ z00.pad.distance = 0 ∧
-      z02.distance = 0 ∧ z02.pad.inputs = 2 ∧ z02.pad.outputs = 1 ∧ z02.pad.distance = 0 ∧
-      z00 ∈ (GeneralStatisticalDifference (2 / 3) (1 / 3)).no ∧
-      z00 ∉ (GeneralStatisticalDifference (2 / 3) (1 / 3)).yes := by
-  have hz (n : ℕ) : (GeneralSDInstance.mk (emptySampler 0) (emptySampler n)).distance = 0 := by
-    rw [emptySampler, emptySampler, GeneralSDInstance.distance_mk_same_outputs]
-    have hsub (p : PMF (BitString 0)) : p = PMF.pure Fin.elim0 := by
-      ext x
-      rw [Subsingleton.elim x Fin.elim0, PMF.pure_apply_self, ← p.tsum_coe, tsum_fintype,
-        Fintype.sum_unique]
-      rfl
-    exact (congrArg₂ dist (hsub _) (hsub _)).trans (dist_self _)
-  refine ⟨hz 0, by simp [emptySampler], by simp [emptySampler],
-    (GeneralSDInstance.distance_pad _).trans (hz 0),
-    hz 2, by simp [emptySampler], by simp [emptySampler],
-    (GeneralSDInstance.distance_pad _).trans (hz 2), ?_, ?_⟩
-  · rw [mem_no_generalStatisticalDifference (by norm_num), hz 0]
-    norm_num
-  · simp only [GeneralStatisticalDifference, PromiseProblem.mem_yes_gapMax, hz 0]
-    norm_num
-
--- Sentinel-padding necessity: `[]` (0 outputs) vs `[false]` (1 output) stays at distance 1,
--- and padded evaluations explicitly emit `[true, false]` vs `[false, true]`.
-example :
-    let mm : GeneralSDInstance := ⟨emptySampler 0, constSampler 0 false⟩
-    mm.distance = 1 ∧ mm.pad.distance = 1 ∧ mm.pad.inputs = 0 ∧ mm.pad.outputs = 2 ∧
-      mm ∈ (GeneralStatisticalDifference (2 / 3) (1 / 3)).yes ∧
-      List.ofFn (((emptySampler 0).pad (N := 0) (M := 1) (by decide) (by decide)).eval
-        interpretation Fin.elim0) = [true, false] ∧
-      List.ofFn (((constSampler 0 false).pad (N := 0) (M := 1) (by decide) (by decide)).eval
-        interpretation Fin.elim0) = [false, true] := by
-  have h1 : (GeneralSDInstance.mk (emptySampler 0) (constSampler 0 false)).distance = 1 :=
-    GeneralSDInstance.distance_eq_one_of_outputs_ne (by decide)
-  refine ⟨h1, (GeneralSDInstance.distance_pad _).trans h1,
-    by simp [emptySampler, constSampler], by simp [emptySampler, constSampler], ?_, ?_, ?_⟩
-  · simp only [GeneralStatisticalDifference, PromiseProblem.mem_yes_gapMax, h1]
-    norm_num
-  · rw [BooleanSampler.eval_pad]
-    decide
-  · rw [BooleanSampler.eval_pad]
-    decide
-
--- Equal vs disjoint constant circuits, plus mismatched-input `AND` (1/4, NO), `id` (1/2, gap),
--- and `OR` (3/4, YES).
-example :
-    let eqC : GeneralSDInstance := ⟨constSampler 0 false, constSampler 2 false⟩
-    let neC : GeneralSDInstance := ⟨constSampler 0 false, constSampler 0 true⟩
-    let andC : GeneralSDInstance := ⟨constSampler 0 false, binOpSampler .and rfl⟩
-    let idC : GeneralSDInstance := ⟨constSampler 0 false, idSampler⟩
-    let orC : GeneralSDInstance := ⟨constSampler 0 false, binOpSampler .or rfl⟩
-    eqC.distance = 0 ∧ neC.distance = 1 ∧
-      andC.distance = 1 / 4 ∧ idC.distance = 1 / 2 ∧ orC.distance = 3 / 4 ∧
-      andC ∈ (GeneralStatisticalDifference (2 / 3) (1 / 3)).no ∧
-      idC ∉ (GeneralStatisticalDifference (2 / 3) (1 / 3)).yes ∧
-      idC ∉ (GeneralStatisticalDifference (2 / 3) (1 / 3)).no ∧
-      orC ∈ (GeneralStatisticalDifference (2 / 3) (1 / 3)).yes := by
-  have heq : (GeneralSDInstance.mk (constSampler 0 false) (constSampler 2 false)).distance = 0 := by
-    rw [constSampler, constSampler, GeneralSDInstance.distance_mk_same_outputs,
-      outputDist_const, outputDist_const, dist_self]
-  have hne : (GeneralSDInstance.mk (constSampler 0 false) (constSampler 0 true)).distance = 1 := by
-    rw [show constSampler 0 true = ⟨0, 1, Circuit.oneGate (Op.const true) Fin.elim0⟩ from rfl,
-      dist_constFalse_of_card _ (k := 0) (by decide)]
-    norm_num
-  have hand : (GeneralSDInstance.mk (constSampler 0 false) (binOpSampler .and rfl)).distance =
-      1 / 4 := by
-    rw [binOpSampler, dist_constFalse_of_card _ (k := 3) (by decide)]
-    norm_num
-  have hid : (GeneralSDInstance.mk (constSampler 0 false) idSampler).distance = 1 / 2 := by
-    rw [idSampler, dist_constFalse_of_card _ (k := 1) (by decide)]
-    norm_num
-  have hor : (GeneralSDInstance.mk (constSampler 0 false) (binOpSampler .or rfl)).distance =
-      3 / 4 := by
-    rw [binOpSampler, dist_constFalse_of_card _ (k := 1) (by decide)]
-    norm_num
-  refine ⟨heq, hne, hand, hid, hor, ?_, ?_, ?_, ?_⟩
-  · rw [mem_no_generalStatisticalDifference (by norm_num), hand]
-    norm_num
-  · simp only [GeneralStatisticalDifference, PromiseProblem.mem_yes_gapMax, hid]
-    norm_num
-  · rw [mem_no_generalStatisticalDifference (by norm_num), hid]
-    norm_num
-  · simp only [GeneralStatisticalDifference, PromiseProblem.mem_yes_gapMax, hor]
-    norm_num
-
-/-! ### Malformed-encoding rejection and raw-word polarization -/
-
-private theorem decode_sampler_none_of_bad_code (n m : ℕ) (c : List (Op × List ℕ) × List ℕ)
-    (hbad : Circuit.ofCode (σ := signature) n m c = none) :
-    partialDecoderBooleanSampler.decode
-      (encProd encUnary (encProd encUnary encCode) (n, m, c)) = none := by
-  rw [partialDecoderBooleanSampler.decode_eq_none_iff]
-  rintro ⟨s, hs⟩
-  rw [encBooleanSampler_apply, encBooleanSamplerFields] at hs
-  have hinj := (encProd encUnary (encProd encUnary encCode)).injective
-    (show encProd encUnary (encProd encUnary encCode) (s.inputs, s.outputs, s.circuit.code) =
-      encProd encUnary (encProd encUnary encCode) (n, m, c) from hs)
-  rcases s with ⟨ns, ms, C⟩
-  simp only [Prod.mk.injEq] at hinj
-  obtain ⟨rfl, rfl, hc⟩ := hinj
-  rw [← hc, Circuit.ofCode_code] at hbad
-  cases hbad
-
-private theorem decode_sd_none_of_bad_left (n m : ℕ) (c₀ c₁ : List (Op × List ℕ) × List ℕ)
-    (hbad : Circuit.ofCode (σ := signature) n m c₀ = none) :
-    partialDecoderSDInstance.decode
-      (encProd (encProd encUnary encUnary) (encProd encCode encCode)
-        ((n, m), (c₀, c₁))) = none := by
-  rw [partialDecoderSDInstance.decode_eq_none_iff]
-  rintro ⟨⟨ns, ms, C₀, C₁⟩, hs⟩
-  rw [encSDInstance_apply] at hs
-  have hinj := (encProd (encProd encUnary encUnary) (encProd encCode encCode)).injective hs
-  simp only [Prod.mk.injEq] at hinj
-  obtain ⟨⟨rfl, rfl⟩, hc₀, -⟩ := hinj
-  rw [← hc₀, Circuit.ofCode_code] at hbad
-  cases hbad
-
-private theorem decode_none_of_short {α : Type} {enc : α ↪ List Bool} (d : PartialDecoder enc)
-    {w : List Bool} {k : ℕ} (hk : ∀ x, k ≤ (enc x).length) (hw : w.length < k) :
-    d.decode w = none :=
-  (d.decode_eq_none_iff w).mpr fun ⟨x, hx⟩ => Nat.not_le_of_lt hw (hx ▸ hk x)
-
--- Empty and truncated words, wrong gate arity, out-of-bounds gate wire, wrong output count, and
--- out-of-bounds output wire are all rejected (including inside a `GeneralSDInstance` pair);
--- canonical `GeneralSDInstance` and `SDInstance` words round-trip.
-example :
-    let raw (n m : ℕ) (c : List (Op × List ℕ) × List ℕ) :=
-      encProd encUnary (encProd encUnary encCode) (n, m, c)
-    let valid : GeneralSDInstance := ⟨emptySampler 0, constSampler 0 false⟩
-    let validSD : SDInstance :=
-      ⟨0, 0, Circuit.wiring signature Fin.elim0, Circuit.wiring signature Fin.elim0⟩
-    partialDecoderGeneralSDInstance.decode [] = none ∧
-      partialDecoderGeneralSDInstance.decode [true] = none ∧
-      partialDecoderSDInstance.decode [] = none ∧
-      partialDecoderBooleanSampler.decode (raw 0 0 ([(.not, [])], [])) = none ∧
-      partialDecoderBooleanSampler.decode (raw 0 0 ([(.not, [0])], [])) = none ∧
-      partialDecoderBooleanSampler.decode (raw 0 1 ([], [])) = none ∧
-      partialDecoderBooleanSampler.decode (raw 0 1 ([], [0])) = none ∧
-      partialDecoderGeneralSDInstance.decode
-        (encProd encBits encBooleanSampler (raw 0 1 ([], [0]), emptySampler 0)) = none ∧
-      partialDecoderSDInstance.decode
-        (encProd (encProd encUnary encUnary) (encProd encCode encCode)
-          ((0, 1), (([], [0]), ([], [])))) = none ∧
-      partialDecoderGeneralSDInstance.decode (encGeneralSDInstance valid) = some valid ∧
-      partialDecoderSDInstance.decode (encSDInstance validSD) = some validSD := by
-  have hlenG (x : GeneralSDInstance) : 2 ≤ (encGeneralSDInstance x).length := by
-    rw [encGeneralSDInstance_apply, encGeneralSDInstanceFields, length_encProd,
-      encBooleanSampler_apply, encBooleanSamplerFields, length_encProd]
-    omega
-  have hlenS (x : SDInstance) : 1 ≤ (encSDInstance x).length := by
-    rw [encSDInstance_apply, length_encProd]
-    omega
-  have hbadG : partialDecoderGeneralSDInstance.decode
-      (encProd encBits encBooleanSampler
-        (encProd encUnary (encProd encUnary encCode) (0, 1, ([], [0])), emptySampler 0)) =
-      none := by
-    rw [partialDecoderGeneralSDInstance.decode_eq_none_iff]
-    rintro ⟨x, hx⟩
-    have hl := congrArg Prod.fst ((encProd encBits encBooleanSampler).injective
-      (show encProd encBits encBooleanSampler (encBooleanSampler x.left, x.right) = _ from hx))
-    exact ((partialDecoderBooleanSampler.decode_eq_none_iff _).mp
-      (decode_sampler_none_of_bad_code 0 1 _ (by decide))) ⟨x.left, hl⟩
-  exact ⟨decode_none_of_short _ hlenG (by decide),
-    decode_none_of_short _ hlenG (by decide),
-    decode_none_of_short _ hlenS (by decide),
-    decode_sampler_none_of_bad_code 0 0 _ (by decide),
-    decode_sampler_none_of_bad_code 0 0 _ (by decide),
-    decode_sampler_none_of_bad_code 0 1 _ (by decide),
-    decode_sampler_none_of_bad_code 0 1 _ (by decide),
-    hbadG,
-    decode_sd_none_of_bad_left 0 1 _ _ (by decide),
-    partialDecoderGeneralSDInstance.decode_enc _,
-    partialDecoderSDInstance.decode_enc _⟩
-
--- Raw-word polarization rejects malformed `[]` and separates mismatched-output and 0-output pairs
--- to error strictly below `1 / 2`.
-example :
-    ∃ f : List Bool → Option SDInstance,
-      ComputableInPolyTime f encBits (encSilentOption encSDInstance) ∧
-      f [] = none ∧
-      (∃ y, f (encGeneralSDInstance ⟨emptySampler 0, constSampler 0 false⟩) = some y ∧
-        3 / 4 ≤ y.distance) ∧
-      (∃ y, f (encGeneralSDInstance ⟨emptySampler 0, emptySampler 0⟩) = some y ∧
-        y.distance ≤ 1 / 4) := by
-  obtain ⟨f, hf, hnone, hval⟩ :=
-    GeneralSDInstance.exists_computableInPolyTime_polarizeWord (α := 2 / 3) (β := 1 / 3)
-      (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  have hlen (x : GeneralSDInstance) : 1 ≤ (encGeneralSDInstance x).length := by
-    rw [encGeneralSDInstance_apply, encGeneralSDInstanceFields, length_encProd]
-    omega
-  have hpow (x : GeneralSDInstance) :
-      (1 / 2 : ℝ) ^ ((encGeneralSDInstance x).length + 1) ≤ 1 / 4 :=
-    (pow_le_pow_of_le_one (by norm_num) (by norm_num)
-      (Nat.succ_le_succ (hlen x))).trans (by norm_num)
-  obtain ⟨y₁, hy₁, hy₁yes, -⟩ := hval ⟨emptySampler 0, constSampler 0 false⟩
-  obtain ⟨y₀, hy₀, -, hy₀no⟩ := hval ⟨emptySampler 0, emptySampler 0⟩
-  have hd₁ : (GeneralSDInstance.mk (emptySampler 0) (constSampler 0 false)).distance = 1 :=
-    GeneralSDInstance.distance_eq_one_of_outputs_ne (by decide)
-  have hd₀ : (GeneralSDInstance.mk (emptySampler 0) (emptySampler 0)).distance = 0 := by
-    rw [emptySampler, GeneralSDInstance.distance_mk_same_outputs, dist_self]
-  refine ⟨f, hf, (hnone []).mpr fun x hx => Nat.not_succ_le_zero 0 (by simpa [hx] using hlen x),
-    ⟨y₁, hy₁, ?_⟩, ⟨y₀, hy₀, ?_⟩⟩
-  · linarith [hy₁yes (by linarith), hpow ⟨emptySampler 0, constSampler 0 false⟩]
-  · linarith [hy₀no (by linarith), hpow ⟨emptySampler 0, emptySampler 0⟩]
 
 /-! ### `HVSZK` view ordering, encoding, quantitative witness, and falsifiability -/
 
@@ -352,7 +103,7 @@ example :
   rfl
 
 -- External `module`-mode witnesses for `SD ∈ PromiseHVSZK` (including `(1, 0)` and general-arity)
--- and concrete quantitative error `< 1` on `far` and `near`.
+-- and `BPP ⊆ HVSZK`.
 example :
     StatisticalDifference (2 / 3) (1 / 3) ∈ PromiseHVSZK encSDInstance ∧
       StatisticalDifference 1 0 ∈ PromiseHVSZK encSDInstance ∧
@@ -385,8 +136,15 @@ example :
     Circuit.oneGate (Op.const true) Fin.elim0⟩
   let near : SDInstance := ⟨0, 0, Circuit.wiring signature Fin.elim0,
     Circuit.wiring signature Fin.elim0⟩
+  have hout (b : Bool) :
+      (Circuit.oneGate (σ := signature) (n := 0) (Op.const b) Fin.elim0).outputDist
+        interpretation = PMF.pure (fun _ : Fin 1 => b) := by
+    rw [Circuit.outputDist, show (Circuit.oneGate (σ := signature) (n := 0)
+      (Op.const b) Fin.elim0).eval interpretation =
+      Function.const _ (fun _ : Fin 1 => b) from funext fun _ => funext fun _ => rfl,
+      PMF.map_const]
   have hfar : far ∈ (StatisticalDifference (2 / 3) (1 / 3)).yes := by
-    rw [mem_yes_statisticalDifference, SDInstance.distance, outputDist_const, outputDist_const,
+    rw [mem_yes_statisticalDifference, SDInstance.distance, hout, hout,
       Probability.PMF.dist_pure_left,
       PMF.pure_apply_of_ne _ _ (fun h => Bool.false_ne_true (congrFun h 0))]
     norm_num

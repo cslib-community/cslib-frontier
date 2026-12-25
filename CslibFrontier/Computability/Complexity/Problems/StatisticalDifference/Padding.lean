@@ -9,19 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Reducible
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Circuit.Boolean.WordConstant.PolyTime
-import CslibFrontier.Computability.Circuit.Encoding.Check
-import CslibFrontier.Computability.Circuit.Encoding.PartialDecoder
+import CslibFrontier.Probability.StatisticalDistance.Pushforward
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.NormNum
 
 /-!
-# Padding and strict decoding for general-arity Statistical Difference
+# Padding and distance for general-arity Statistical Difference
 
 `Cslib.Complexity.SDInstance` and `Cslib.Complexity.StatisticalDifference` (in
 `Problems.StatisticalDifference`) require the two De Morgan circuits to share a common input count
@@ -49,17 +47,9 @@ samplers of distributions on `List Bool`. It adds:
   and polynomial-time polarization of `GeneralSDInstance` to error `2 ^ (-(|x| + 1))` (and to error
   `2 ^ (-(k + 1))` for unary `k`) whenever `0 ≤ β < α ^ 2` and `0 ≤ α ≤ 1`, matching the domain
   hypotheses of `SDInstance.exists_polarize` (after [SahaiVadhan2003]).
-* **Strict polynomial-time partial decoders:** `partialDecoderBooleanSampler`,
-  `partialDecoderGeneralSDInstance`, and `partialDecoderSDInstance` accept precisely the canonical
-  encoded words and return `none` on every malformed bit string (bad framing, noncanonical numbers,
-  invalid operation codes, wrong gate arities, forward or out-of-bounds wire indices, or mismatched
-  output counts). Composing `partialDecoderGeneralSDInstance` with polarization yields a total
-  polynomial-time raw-word polarizer returning `none` precisely on malformed words
-  (`GeneralSDInstance.exists_computableInPolyTime_polarizeWord`).
 
-This module is an independent library formulation of the padding and decoding glue; the padding
-layout is chosen for `List Bool` semantics rather than copied from a specific passage of
-[SahaiVadhan2003].
+This module is an independent library formulation of the padding layout for `List Bool` semantics
+rather than copied from a specific passage of [SahaiVadhan2003].
 
 ## Main definitions
 
@@ -71,10 +61,6 @@ layout is chosen for `List Bool` semantics rather than copied from a specific pa
   `GeneralSDInstance.ofSDInstance`, and `GeneralSDInstance.pad`.
 * `Cslib.Complexity.GeneralStatisticalDifference`: the promise problem `SD^{α,β}` on
   `GeneralSDInstance`.
-* `Cslib.Complexity.partialDecoderBooleanSampler`,
-  `Cslib.Complexity.partialDecoderGeneralSDInstance`,
-  `Cslib.Complexity.partialDecoderSDInstance`: strict polynomial-time partial decoders rejecting
-  every malformed bit string.
 
 ## Main results
 
@@ -93,9 +79,8 @@ layout is chosen for `List Bool` semantics rather than copied from a specific pa
   `Cslib.Complexity.GeneralStatisticalDifference.mem_PromiseReducibleToSD`: polynomial-time
   interreducibility with `StatisticalDifference` and membership in `PromiseReducibleToSD`.
 * `Cslib.Complexity.GeneralSDInstance.exists_computableInPolyTime_polarize_unary`,
-  `Cslib.Complexity.GeneralSDInstance.exists_computableInPolyTime_polarize_length`,
-  `Cslib.Complexity.GeneralSDInstance.exists_computableInPolyTime_polarizeWord`: polynomial-time
-  polarization of general-arity instances and raw bit strings.
+  `Cslib.Complexity.GeneralSDInstance.exists_computableInPolyTime_polarize_length`: polynomial-time
+  polarization of general-arity instances.
 
 ## References
 
@@ -159,9 +144,7 @@ def pad (s : BooleanSampler) {N M : ℕ} (hN : s.inputs ≤ N) (hM : s.outputs �
 
 /-- Bit `k` of `1` is `true` exactly at `k = 0`. -/
 private theorem one_testBit (k : ℕ) : (1 : ℕ).testBit k = decide (k = 0) := by
-  cases k with
-  | zero => rfl
-  | succ k => simp [Nat.testBit_succ]
+  simpa [eq_comm] using @Nat.testBit_two_pow 0 k
 
 /-- Evaluating `s.pad hN hM` on `x` runs `s.circuit` on the first `s.inputs` bits of `x` and appends
 `true` followed by trailing `false` bits up to length `M + 1`. -/
@@ -247,7 +230,7 @@ private theorem computableInPolyTime_pad_code {α : Type} {enc : α ↪ List Boo
 
 end BooleanSampler
 
-/-! ### Sentinel-padding injectivity and statistical distance -/
+/-! ### Sentinel-padding injectivity -/
 
 /-- Sentinel padding `w ↦ BitString.ofList (M + 1) (w ++ [true])` is injective on all words of
 length at most `M`. -/
@@ -277,33 +260,6 @@ private theorem injOn_sentinelPad (M : ℕ) :
     List.getElem?_append_left hi₁, List.getElem?_append_left hi₂,
     List.getElem?_eq_getElem hi₁, List.getElem?_eq_getElem hi₂] at hj
   simpa using hj
-
-/-- Pushing two PMFs forward along a map that is injective on a set containing both supports
-preserves their positive-part mass sum `∑' a, (μ a - ν a)`. -/
-private theorem tsum_tsub_map_of_injOn {α β : Type*} {μ ν : PMF α} {S : Set α} {f : α → β}
-    (hμ : μ.support ⊆ S) (hν : ν.support ⊆ S) (hinj : Set.InjOn f S) :
-    ∑' b, (μ.map f b - ν.map f b) = ∑' a, (μ a - ν a) := by
-  apply le_antisymm
-  · exact closeTo_iff_tsum_tsub_le.mp ((closeTo_iff_tsum_tsub_le.mpr le_rfl).map f)
-  · refine closeTo_iff_tsum_tsub_le.mp fun E => ?_
-    have hpre (ρ : PMF α) (hρ : ρ.support ⊆ S) :
-        (ρ.map f).toOuterMeasure (f '' (E ∩ S)) = ρ.toOuterMeasure E := by
-      rw [PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply, PMF.toOuterMeasure_apply]
-      refine tsum_congr fun a => ?_
-      by_cases ha : a ∈ ρ.support
-      · have haS : a ∈ S := hρ ha
-        have hiff : a ∈ f ⁻¹' (f '' (E ∩ S)) ↔ a ∈ E :=
-          ⟨fun ⟨a', ⟨ha'E, ha'S⟩, hfa⟩ => hinj ha'S haS hfa ▸ ha'E,
-            fun haE => ⟨a, ⟨haE, haS⟩, rfl⟩⟩
-        by_cases haE : a ∈ E
-        · rw [Set.indicator_of_mem (hiff.mpr haE), Set.indicator_of_mem haE]
-        · rw [Set.indicator_of_notMem (mt hiff.mp haE), Set.indicator_of_notMem haE]
-      · have h0 : ρ a = 0 := (PMF.apply_eq_zero_iff ρ a).mpr ha
-        rw [Set.indicator_apply_eq_zero.mpr fun _ => h0,
-          Set.indicator_apply_eq_zero.mpr fun _ => h0]
-    have h := (closeTo_iff_tsum_tsub_le.mpr (le_refl (∑' b, (μ.map f b - ν.map f b))))
-      (f '' (E ∩ S))
-    rwa [hpre μ hμ, hpre ν hν] at h
 
 /-! ### General-arity Statistical Difference instances and padding -/
 
@@ -366,7 +322,7 @@ theorem distance_pad (x : GeneralSDInstance) : x.pad.distance = x.distance := by
       ∑' w : List Bool, (x.left.outputDist w - x.right.outputDist w) := by
     rw [SDInstance.distance, Probability.PMF.ofReal_dist, pad,
       BooleanSampler.outputDist_pad, BooleanSampler.outputDist_pad]
-    exact tsum_tsub_map_of_injOn (S := {w | w.length ≤ M})
+    exact Probability.PMF.tsum_tsub_map_of_injOn (S := {w | w.length ≤ M})
       (fun w hw => (BooleanSampler.length_of_mem_support_outputDist hw).le.trans (le_max_left _ _))
       (fun w hw => (BooleanSampler.length_of_mem_support_outputDist hw).le.trans (le_max_right _ _))
       (injOn_sentinelPad M)
@@ -384,7 +340,7 @@ theorem distance_mk_same_outputs {n₀ n₁ m : ℕ} (C₀ : Circuit signature n
     (GeneralSDInstance.mk ⟨n₀, m, C₀⟩ ⟨n₁, m, C₁⟩).distance =
       dist (C₀.outputDist interpretation) (C₁.outputDist interpretation) := by
   rw [distance, BooleanSampler.outputDist, BooleanSampler.outputDist,
-    tsum_tsub_map_of_injOn (S := Set.univ) (Set.subset_univ _) (Set.subset_univ _)
+    Probability.PMF.tsum_tsub_map_of_injOn (S := Set.univ) (Set.subset_univ _) (Set.subset_univ _)
       (List.ofFn_injective.injOn),
     ← Probability.PMF.ofReal_dist, ENNReal.toReal_ofReal dist_nonneg]
 
@@ -526,109 +482,5 @@ theorem GeneralStatisticalDifference.mem_PromiseReducibleToSD {α β : ℝ} (hβ
   (polyTimeReducible_statisticalDifference α β).trans
     (StatisticalDifference.polyTimeReducible hβ hβα hα hα1
       (by norm_num) (by norm_num) (by norm_num))
-
-/-! ### Strict polynomial-time partial decoders and raw-word polarization -/
-
-/-- Binary arity of a De Morgan operation is computable in polynomial time (the basis is finite). -/
-private theorem computableInPolyTime_booleanArity :
-    ComputableInPolyTime signature.Arity encOp encNat :=
-  ComputableInPolyTime.of_finite signature.Arity
-
-/-- Build a strict partial decoder by decoding a raw tuple and gating it with a polynomial-time
-validity check that preserves the raw encoding on accepted values. -/
-private def partialDecoderOfCheckedRaw {ρ α : Type} {encRaw : ρ ↪ List Bool} {enc : α ↪ List Bool}
-    (rawDec : PartialDecoder encRaw) (toRaw : α → ρ) (build : ρ → Option α) {ok : ρ → Bool}
-    (hok : ComputableInPolyTime ok encRaw encBool)
-    (henc : ∀ a, enc a = encRaw (toRaw a)) (hbuild_toRaw : ∀ a, build (toRaw a) = some a)
-    (hbuild_enc : ∀ r, encSilentOption enc (build r) =
-      encSilentOption encRaw (if ok r then some r else none)) : PartialDecoder enc :=
-  PartialDecoder.checked (fun w => (rawDec.decode w).elim none build)
-    (fun a => by simp only [henc a, rawDec.decode_enc, Option.elim_some, hbuild_toRaw a])
-    (rawDec.computable.optionElimWithInput (const none)
-      (((hok.ite' (optionSome encRaw) (const none)).of_enc_eq hbuild_enc).comp (snd _ _)))
-
-/-- Strict polynomial-time partial decoder for `encBooleanSampler`: returns `some s` precisely on
-`encBooleanSampler s`, and `none` on every malformed word. -/
-def partialDecoderBooleanSampler : PartialDecoder encBooleanSampler :=
-  let decU := PartialDecoder.ofDecoder Decoder.unary
-  partialDecoderOfCheckedRaw
-    (PartialDecoder.pair decU (PartialDecoder.pair decU Boolean.partialDecoderCode))
-    (fun s => (s.inputs, s.outputs, s.circuit.code))
-    (fun (n, m, c) => (Circuit.ofCode (σ := signature) n m c).map fun C => ⟨n, m, C⟩)
-    (Circuits.computableInPolyTime_isSome_ofCode computableInPolyTime_booleanArity
-      (fst encUnary (encProd encUnary encCode))
-      ((fst encUnary encCode).comp (snd encUnary (encProd encUnary encCode)))
-      ((snd encUnary encCode).comp (snd encUnary (encProd encUnary encCode))))
-    (fun _ => rfl)
-    (fun s => by simp only [Circuit.ofCode_code, Option.map_some])
-    (fun (n, m, c) => by
-      dsimp only [Function.comp_apply]
-      obtain ⟨_ | C, hc⟩ : ∃ o, Circuit.ofCode (σ := signature) n m c = o := ⟨_, rfl⟩
-      · simp [hc]
-      · simp only [hc, Option.isSome_some, ↓reduceIte, Option.map_some, encSilentOption_some,
-          encBooleanSampler_apply, encBooleanSamplerFields, Circuit.code_of_ofCode_eq_some hc]
-        rfl)
-
-/-- Strict polynomial-time partial decoder for `encGeneralSDInstance`: returns `some x` precisely on
-`encGeneralSDInstance x`, and `none` on every malformed word. -/
-def partialDecoderGeneralSDInstance : PartialDecoder encGeneralSDInstance :=
-  let pairDec := PartialDecoder.pair partialDecoderBooleanSampler partialDecoderBooleanSampler
-  { decode := fun w => (pairDec.decode w).map fun (l, r) => ⟨l, r⟩
-    decode_eq_some_iff := fun w ⟨l, r⟩ => by
-      simp only [Option.map_eq_some_iff, Prod.exists, GeneralSDInstance.mk.injEq]
-      exact ⟨fun ⟨l', r', h, hl, hr⟩ => hl ▸ hr ▸ (pairDec.decode_eq_some_iff w (l', r')).mp h,
-        fun h => ⟨l, r, (pairDec.decode_eq_some_iff w (l, r)).mpr h, rfl, rfl⟩⟩
-    computable := pairDec.computable.of_enc_eq fun w => by
-      cases pairDec.decode w <;> rfl }
-
-/-- Strict polynomial-time partial decoder for `encSDInstance`: returns `some x` precisely on
-`encSDInstance x`, and `none` on every malformed word. -/
-def partialDecoderSDInstance : PartialDecoder encSDInstance :=
-  let decU := PartialDecoder.ofDecoder Decoder.unary
-  let hn := (fst encUnary encUnary).comp
-    (fst (encProd encUnary encUnary) (encProd encCode encCode))
-  let hm := (snd encUnary encUnary).comp
-    (fst (encProd encUnary encUnary) (encProd encCode encCode))
-  let hc₀ := Circuits.computableInPolyTime_isSome_ofCode computableInPolyTime_booleanArity
-    hn hm ((fst _ _).comp (snd _ _))
-  let hc₁ := Circuits.computableInPolyTime_isSome_ofCode computableInPolyTime_booleanArity
-    hn hm ((snd _ _).comp (snd _ _))
-  partialDecoderOfCheckedRaw
-    (PartialDecoder.pair (PartialDecoder.pair decU decU)
-      (PartialDecoder.pair Boolean.partialDecoderCode Boolean.partialDecoderCode))
-    (fun x => ((x.inputs, x.outputs), (x.left.code, x.right.code)))
-    (fun ((n, m), c₀, c₁) => (Circuit.ofCode (σ := signature) n m c₀).bind fun C₀ =>
-      (Circuit.ofCode (σ := signature) n m c₁).map fun C₁ => ⟨n, m, C₀, C₁⟩)
-    (hc₀.bool_and' hc₁) encSDInstance_apply
-    (fun x => by simp only [Circuit.ofCode_code, Option.bind_some, Option.map_some])
-    (fun ((n, m), c₀, c₁) => by
-      dsimp only [Function.comp_apply]
-      obtain ⟨_ | C₀, h0⟩ : ∃ o, Circuit.ofCode (σ := signature) n m c₀ = o := ⟨_, rfl⟩
-      · simp [h0]
-      · obtain ⟨_ | C₁, h1⟩ : ∃ o, Circuit.ofCode (σ := signature) n m c₁ = o := ⟨_, rfl⟩
-        · simp [h0, h1]
-        · simp only [h0, h1, Option.isSome_some, Bool.and_self, ↓reduceIte, Option.bind_some,
-            Option.map_some, encSilentOption_some, encSDInstance_apply,
-            Circuit.code_of_ofCode_eq_some h0, Circuit.code_of_ofCode_eq_some h1])
-
-/-- Total polynomial-time polarization on raw bit strings: malformed words (outside the image of
-`encGeneralSDInstance`) map to `none`, and every canonical word `w = encGeneralSDInstance x` maps
-to `some y` where `y : SDInstance` polarizes `x` to error `2 ^ (-(w.length + 1))`. -/
-theorem GeneralSDInstance.exists_computableInPolyTime_polarizeWord {α β : ℝ} (hβ : 0 ≤ β)
-    (hβα : β < α ^ 2) (hα : 0 ≤ α) (hα1 : α ≤ 1) :
-    ∃ f : List Bool → Option SDInstance,
-      ComputableInPolyTime f encBits (encSilentOption encSDInstance) ∧
-      (∀ w, f w = none ↔ ∀ x, encGeneralSDInstance x ≠ w) ∧
-      ∀ x : GeneralSDInstance, ∃ y : SDInstance,
-        f (encGeneralSDInstance x) = some y ∧
-        (α ≤ x.distance → 1 - (1 / 2) ^ ((encGeneralSDInstance x).length + 1) ≤ y.distance) ∧
-        (x.distance ≤ β → y.distance ≤ (1 / 2) ^ ((encGeneralSDInstance x).length + 1)) := by
-  obtain ⟨g, hg, hdist⟩ := exists_computableInPolyTime_polarize_length hβ hβα hα hα1
-  refine ⟨fun w => (partialDecoderGeneralSDInstance.decode w).map g,
-    partialDecoderGeneralSDInstance.computable.optionMapWithInput (hg.comp (snd _ _)),
-    fun w => ?_, fun x => ⟨g x, ?_, hdist x⟩⟩
-  · rw [Option.map_eq_none_iff, partialDecoderGeneralSDInstance.decode_eq_none_iff, not_exists]
-  · dsimp only
-    rw [partialDecoderGeneralSDInstance.decode_enc, Option.map_some]
 
 end Cslib.Complexity

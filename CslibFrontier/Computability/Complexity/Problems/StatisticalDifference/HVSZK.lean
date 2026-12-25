@@ -10,17 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.HVSZK
 public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Padding
-import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-import CslibFrontier.Computability.Complexity.Classes.IP.Guessing
 import CslibFrontier.Computability.Complexity.Classes.IP.Repetition
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Deterministic
+import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.Guessing
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.OutputLength
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.EventCalculus
-import CslibFrontier.Probability.PMF.Expect
-import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.StatisticalDistance.BindBad
-import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PolyTime
@@ -103,26 +100,9 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
 
 section TwoRoundGuessing
 
-/-- Select the left (`false`) or right (`true`) circuit of an `SDInstance`. -/
-private def pickCircuit (x : SDInstance) (b : Bool) : Circuit signature x.inputs x.outputs :=
-  if b then x.right else x.left
-
 /-- The message generated from one coin slice `u = b :: seed` for `x`. -/
 private def sliceMsg (x : SDInstance) (u : List Bool) : List Bool :=
   evalCircuitOutputs (if u.headD false then x.right.code else x.left.code) (u.drop 1)
-
-/-- The probabilistic single-round message sampler of `x` for secret bit `b`. -/
-private noncomputable def sampleMsg (x : SDInstance) (b : Bool) : ProbComp (List Bool) :=
-  (fun s => sliceMsg x (b :: s)) <$> BitString.sampleList x.inputs
-
-/-- The law of `sampleMsg x b` is the output distribution of `pickCircuit x b` as bit lists. -/
-private theorem eval_sampleMsg (x : SDInstance) (b : Bool) :
-    ProbComp.eval (sampleMsg x b) =
-      ((pickCircuit x b).outputDist interpretation).map List.ofFn := by
-  rw [sampleMsg, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList,
-    Circuit.outputDist, PMF.map_comp, PMF.map_comp]
-  congr 1 with r : 1
-  cases b <;> exact evalCircuitOutputs_code _ r
 
 /-- One explicit-coin guessing round on coin slice `u`: send `sliceMsg x u` and accept when the
 first bit of the prover's reply is `u.headD false`. -/
@@ -146,80 +126,22 @@ private def simViewOn (x : SDInstance) (r : List Bool) : VerifierView :=
   let u₂ := (r.drop w).take w
   ⟨r, [(sliceMsg x u₁, [u₁.headD false]), (sliceMsg x u₂, [u₂.headD false])], true⟩
 
-/-- Maximum-likelihood guess of which circuit produced `m`. -/
-private noncomputable def mlGuess (x : SDInstance) (m : List Bool) : Bool :=
-  let y := BitString.ofList x.outputs m
-  decide ((x.left.outputDist interpretation y).toReal <
-    (x.right.outputDist interpretation y).toReal)
-
-/-- The deterministic stateless maximum-likelihood honest prover for `x`. -/
-private noncomputable def mlProver (x : SDInstance) : Prover Unit :=
-  Prover.stateless fun q => [mlGuess x q.2]
-
-/-- Single-round soundness: every prover wins `guessingRound (sampleMsg x)` with probability at most
-`(1 + x.distance) / 2`. -/
-private theorem acceptProb_sampleMsg_le (x : SDInstance) (P : Prover Unit) :
-    acceptProb (guessingRound (sampleMsg x)) P ≤ (1 + ENNReal.ofReal x.distance) / 2 := by
-  refine acceptProb_guessingRound_le (fun f hf => ?_) P
-  set μ := ProbComp.eval (sampleMsg x true)
-  set ν := ProbComp.eval (sampleMsg x false)
-  have hcl : CloseTo μ ν (ENNReal.ofReal x.distance) := by
-    simp only [μ, ν, eval_sampleMsg]
-    exact (closeTo_of_dist_le_ofReal (le_refl x.distance)).symm.map List.ofFn
-  refine le_trans ?_ (add_le_add le_rfl (closeTo_iff_tsum_tsub_le.mp hcl))
-  rw [← tsum_add]
-  refine tsum_le_tsum fun m =>
-    (mul_le_mul' (le_add_tsub : μ m ≤ ν m + (μ m - ν m)) le_rfl).trans ?_
-  rw [add_mul]
-  exact add_le_add le_rfl (mul_le_of_le_one_right zero_le (hf m))
-
-/-- Single-round completeness: `mlProver x` wins `guessingRound (sampleMsg x)` with probability
-exactly `(1 + x.distance) / 2`. -/
-private theorem acceptProb_sampleMsg_mlProver (x : SDInstance) :
-    (acceptProb (guessingRound (sampleMsg x)) (mlProver x)).toReal = (1 + x.distance) / 2 := by
-  rw [acceptProb_guessingRound]
-  simp only [eval_sampleMsg, Probability.PMF.tsum_map_mul, tsum_fintype, pickCircuit,
-    Bool.false_eq_true, ↓reduceIte, ← Finset.sum_add_distrib]
-  have hterm (y : BitString x.outputs) :
-      x.left.outputDist interpretation y *
-          (mlProver x).guessProb (mlProver x).init (List.ofFn y) false +
-        x.right.outputDist interpretation y *
-          (mlProver x).guessProb (mlProver x).init (List.ofFn y) true =
-        max (x.left.outputDist interpretation y) (x.right.outputDist interpretation y) := by
-    have hl : x.left.outputDist interpretation y ≠ ⊤ := PMF.apply_ne_top _ _
-    have hr : x.right.outputDist interpretation y ≠ ⊤ := PMF.apply_ne_top _ _
-    by_cases h : (x.left.outputDist interpretation y).toReal <
-        (x.right.outputDist interpretation y).toReal
-    · have hle : x.left.outputDist interpretation y ≤ x.right.outputDist interpretation y :=
-        (ENNReal.toReal_le_toReal hl hr).mp h.le
-      simp [Prover.guessProb, mlProver, Prover.stateless, mlGuess, BitString.ofList_ofFn, h,
-        max_eq_right hle, StateT.run]
-    · have hle : x.right.outputDist interpretation y ≤ x.left.outputDist interpretation y :=
-        (ENNReal.toReal_le_toReal hr hl).mp (le_of_not_gt h)
-      simp [Prover.guessProb, mlProver, Prover.stateless, mlGuess, BitString.ofList_ofFn, h,
-        max_eq_left hle, StateT.run]
-  simp_rw [hterm]
-  rw [SDInstance.distance, ← Probability.PMF.sum_max_toReal]
-  ennreal_to_real
-  congr 1
-  exact Finset.sum_congr rfl fun y _ =>
-    ENNReal.toReal_max (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)
-
 /-- Averaging `roundQuery x u` over a uniform slice `u` of length `x.inputs + 1` matches
-`guessingRound (sampleMsg x)` against every prover and state. -/
+`guessingRound x.message` against every prover and state. -/
 private theorem bind_uniformList_roundQuery (x : SDInstance) (P : Prover Unit) (s : P.State) :
     (BitString.uniformList (x.inputs + 1)).bind
         (fun u => P.run (OracleComp.interpret ProbOracleComp.query (roundQuery x u)) s) =
-      P.run (guessingRound (sampleMsg x)) s := by
+      P.run (guessingRound x.message) s := by
   rw [BitString.uniformList_succ, guessingRound, Prover.run_bind, Prover.run_sample,
     ProbComp.eval_uniform, PMF.bind_map, PMF.bind_bind]
   refine congrArg (PMF.bind _) (funext fun b => ?_)
   dsimp only [Function.comp_apply]
-  rw [PMF.bind_map, Prover.run_bind, Prover.run_sample, sampleMsg, ProbComp.eval_map,
-    BitString.eval_sampleList, PMF.bind_map, PMF.bind_map]
+  rw [PMF.bind_map, Prover.run_bind, Prover.run_sample, SDInstance.message_eq,
+    ProbComp.eval_map, BitString.eval_sampleList, PMF.bind_map, PMF.bind_map]
   refine congrArg (PMF.bind _) (funext fun seed => ?_)
   simp only [Function.comp_apply, roundQuery, OracleComp.interpret_map,
-    OracleComp.interpret_query, List.headD_cons, bind_pure_comp]
+    OracleComp.interpret_query, sliceMsg, SDInstance.circuit_code, List.headD_cons,
+    List.drop_succ_cons, List.drop_zero, bind_pure_comp]
   rfl
 
 /-- Splitting two disjoint prefix slices of width `w` from a uniform tape of length `L ≥ w + w`
@@ -228,23 +150,19 @@ private theorem uniformList_bind_two_slices {β : Type*} {w L : ℕ} (hL : w + w
     (next : List Bool → List Bool → PMF β) :
     (BitString.uniformList L).bind (fun r => next (r.take w) ((r.drop w).take w)) =
       (BitString.uniformList w).bind fun u₁ => (BitString.uniformList w).bind (next u₁) := by
-  have h1 : L = w + (L - w) := (Nat.add_sub_of_le (by omega)).symm
-  have h2 : L - w = w + (L - w - w) := (Nat.add_sub_of_le (by omega)).symm
-  conv_lhs => rw [h1]
-  rw [BitString.uniformList_bind_split w (L - w) (fun u₁ rest => next u₁ (rest.take w))]
-  refine congrArg (PMF.bind _) (funext fun u₁ => ?_)
-  conv_lhs => rw [h2]
+  have h : L = w + (w + (L - (w + w))) := by omega
+  rw [h]
   simpa only [PMF.bind_const] using
-    BitString.uniformList_bind_split w (L - w - w) (fun u₂ _ => next u₁ u₂)
+    BitString.uniformList_bind_split3 w w (L - (w + w)) (fun u₁ u₂ _ => next u₁ u₂)
 
 /-- Averaging `twoRoundQuery x r` over a uniform tape of length `L ≥ 2 * (x.inputs + 1)` has the
-same acceptance probability as `sequentialRepeat 2 (guessingRound (sampleMsg x))`. -/
+same acceptance probability as `sequentialRepeat 2 (guessingRound x.message)`. -/
 private theorem acceptProb_twoRoundQuery (x : SDInstance) {L : ℕ}
     (hL : x.inputs + 1 + (x.inputs + 1) ≤ L) (P : Prover Unit) :
     acceptProb (do
         let r ← ProbOracleComp.sample (BitString.sampleList L)
         OracleComp.interpret ProbOracleComp.query (twoRoundQuery x r)) P =
-      acceptProb (sequentialRepeat 2 (guessingRound (sampleMsg x))) P := by
+      acceptProb (sequentialRepeat 2 (guessingRound x.message)) P := by
   simp only [acceptProb, Prover.run_bind, Prover.run_sample, BitString.eval_sampleList,
     PMF.bind_map, Function.comp_def, twoRoundQuery]
   congr 2
@@ -259,54 +177,54 @@ private theorem acceptProb_twoRoundQuery (x : SDInstance) {L : ℕ}
     exact (PMF.bind_pure _).symm.trans
       (congrArg (PMF.bind _) (funext fun (ok₂, _) => by cases ok₂ <;> rfl))
 
-/-- The probability that `mlGuess x` errs on one uniform coin slice is `(1 - x.distance) / 2`. -/
+/-- The probability that `x.bestGuess` errs on one uniform coin slice is `(1 - x.distance) / 2`. -/
 private theorem toOuterMeasure_badSlice (x : SDInstance) :
     (BitString.uniformList (x.inputs + 1)).toOuterMeasure
-        {u | mlGuess x (sliceMsg x u) ≠ u.headD false} =
+        {u | x.bestGuess (sliceMsg x u) ≠ u.headD false} =
       ENNReal.ofReal ((1 - x.distance) / 2) := by
   have hgood : (BitString.uniformList (x.inputs + 1)).toOuterMeasure
-      {u | mlGuess x (sliceMsg x u) = u.headD false} =
-      acceptProb (guessingRound (sampleMsg x)) (mlProver x) := by
+      {u | x.bestGuess (sliceMsg x u) = u.headD false} =
+      acceptProb (guessingRound x.message) x.best := by
     rw [← Probability.PMF.map_decide_apply_true, acceptProb, ← bind_uniformList_roundQuery,
       PMF.map_bind, ← PMF.bind_pure_comp]
     refine congrFun (congrArg DFunLike.coe (congrArg (PMF.bind _) (funext fun u => ?_))) true
-    simp [roundQuery, mlProver, Prover.stateless, Prover.run_map, StateT.run]
-  have hle : acceptProb (guessingRound (sampleMsg x)) (mlProver x) ≤ 1 := PMF.coe_le_one _ _
+    simp [roundQuery, SDInstance.best, Prover.stateless, Prover.run_map, StateT.run]
+  have hle : acceptProb (guessingRound x.message) x.best ≤ 1 := PMF.coe_le_one _ _
   have hnn : 0 ≤ (1 - x.distance) / 2 := by linarith [x.distance_le_one]
   change (BitString.uniformList _).toOuterMeasure {u | _ = _}ᶜ = _
   rw [Probability.PMF.toOuterMeasure_compl, hgood]
   ennreal_to_real
-  linarith [acceptProb_sampleMsg_mlProver x]
+  linarith [SDInstance.round_probability_best x]
 
 /-- The simulated view on a uniform tape of length `L ≥ 2 * (x.inputs + 1)` is within statistical
-distance `1 - x.distance` of the real view of `twoRoundQuery x` against `mlProver x`. -/
+distance `1 - x.distance` of the real view of `twoRoundQuery x` against `x.best`. -/
 private theorem closeTo_simViewOn (x : SDInstance) {L : ℕ}
     (hL : x.inputs + 1 + (x.inputs + 1) ≤ L) :
     CloseTo ((BitString.uniformList L).map (simViewOn x))
       ((BitString.uniformList L).bind fun r =>
-        ((OracleComp.interpret (OracleComp.withTranscript (mlProver x).respond)
-          (twoRoundQuery x r)).run ((mlProver x).init, [])).map fun (acc, _, tr) =>
+        ((OracleComp.interpret (OracleComp.withTranscript x.best.respond)
+          (twoRoundQuery x r)).run (x.best.init, [])).map fun (acc, _, tr) =>
             VerifierView.mk r (tr.map fun ⟨(_, m), y⟩ => (m, y)).reverse acc)
       (ENNReal.ofReal (1 - x.distance)) := by
   let w := x.inputs + 1
-  let bad₁ : Set (List Bool) := {u | mlGuess x (sliceMsg x u) ≠ u.headD false}
+  let bad₁ : Set (List Bool) := {u | x.bestGuess (sliceMsg x u) ≠ u.headD false}
   let bad : Set (List Bool) :=
     (fun r : List Bool => r.take w) ⁻¹' bad₁ ∪ (fun r : List Bool => (r.drop w).take w) ⁻¹' bad₁
   rw [← PMF.bind_pure_comp]
   refine (CloseTo.bind_of_bad (BitString.uniformList L) bad (δ := 0) fun r _ hr => ?_).mono ?_
   · simp only [bad, bad₁, w, Set.mem_union, Set.mem_preimage, Set.mem_ofPred_eq, not_or,
       not_not] at hr
-    have hround (u : List Bool) (hu : mlGuess x (sliceMsg x u) = u.headD false)
+    have hround (u : List Bool) (hu : x.bestGuess (sliceMsg x u) = u.headD false)
         (tr : OracleComp.Transcript (fun _ : Unit × List Bool => List Bool)) :
-        (OracleComp.interpret (OracleComp.withTranscript (mlProver x).respond)
-          (roundQuery x u)).run ((mlProver x).init, tr) =
-          PMF.pure (α := Bool × (mlProver x).State ×
+        (OracleComp.interpret (OracleComp.withTranscript x.best.respond)
+          (roundQuery x u)).run (x.best.init, tr) =
+          PMF.pure (α := Bool × x.best.State ×
               OracleComp.Transcript (fun _ : Unit × List Bool => List Bool))
-            (true, (mlProver x).init, ⟨((), sliceMsg x u), [u.headD false]⟩ :: tr) := by
+            (true, x.best.init, ⟨((), sliceMsg x u), [u.headD false]⟩ :: tr) := by
       simp only [roundQuery, OracleComp.interpret_map, OracleComp.interpret_query, StateT.run_map]
-      change PMF.map _ (PMF.map _ ((OracleComp.withTranscript (mlProver x).respond
-        ((), sliceMsg x u)).run ((mlProver x).init, tr))) = _
-      simp [OracleComp.withTranscript, mlProver, Prover.stateless, StateT.run, hu]
+      change PMF.map _ (PMF.map _ ((OracleComp.withTranscript x.best.respond
+        ((), sliceMsg x u)).run (x.best.init, tr))) = _
+      simp [OracleComp.withTranscript, SDInstance.best, Prover.stateless, StateT.run, hu]
     rw [Function.comp_apply, twoRoundQuery]
     dsimp only
     rw [OracleComp.interpret_bind, StateT.run_bind, Probability.PMF.monad_bind_eq_bind,
@@ -327,17 +245,6 @@ private theorem closeTo_simViewOn (x : SDInstance) {L : ℕ}
       ← ENNReal.ofReal_add hnn hnn]
     exact congrArg ENNReal.ofReal (by ring)
 
-/-- Reading the first bit of a polynomial-time bit string (defaulting to `false`) is
-polynomial-time. -/
-private theorem computableInPolyTime_headD {α : Type} {enc : α ↪ List Bool} {u : α → List Bool}
-    (hu : ComputableInPolyTime u enc encBits) :
-    ComputableInPolyTime (fun a => (u a).headD false) enc encBool :=
-  (by polytime : ComputableInPolyTime (fun a => decide ((u a).take 1 = [true]))
-    enc encBool).of_enc_eq fun a => by
-      cases u a with
-      | nil => rfl
-      | cons b _ => cases b <;> rfl
-
 /-- `sliceMsg` is computable in polynomial time from an `SDInstance` and a coin slice. -/
 private theorem computableInPolyTime_sliceMsg {α : Type} {enc : α ↪ List Bool}
     {g : α → SDInstance} {u : α → List Bool}
@@ -345,7 +252,9 @@ private theorem computableInPolyTime_sliceMsg {α : Type} {enc : α ↪ List Boo
     ComputableInPolyTime (fun a => sliceMsg (g a) (u a)) enc encBits := by
   have hparts := SDInstance.computableInPolyTime_parts hg
   exact computableInPolyTime_evalCircuitOutputs
-    ((computableInPolyTime_headD hu).ite' hparts.snd'.snd' hparts.snd'.fst') (by polytime)
+    (((ComputableInPolyTime.headD (encA := encBool) false).comp hu).ite'
+      hparts.snd'.snd' hparts.snd'.fst')
+    (by polytime)
 
 /-- One lifted `roundQuery` is strict oracle PPT from an `SDInstance` and a coin slice. -/
 private theorem isOraclePPTOn_roundQuery {α : Type} {enc : α ↪ List Bool}
@@ -355,7 +264,7 @@ private theorem isOraclePPTOn_roundQuery {α : Type} {enc : α ↪ List Bool}
       (fun a => OracleComp.interpret ProbOracleComp.query (roundQuery (g a) (u a))) := by
   have hmsg := computableInPolyTime_sliceMsg hg hu
   have hbit : ComputableInPolyTime (fun a => [(u a).headD false]) enc encBits :=
-    (computableInPolyTime_headD hu).of_enc_eq fun _ => rfl
+    ((ComputableInPolyTime.headD (encA := encBool) false).comp hu).of_enc_eq fun _ => rfl
   simp only [roundQuery, OracleComp.interpret_map, OracleComp.interpret_query]
   realize_ppt
 
@@ -381,7 +290,7 @@ private theorem computableInPolyTime_roundEntry {α : Type} {enc : α ↪ List B
     ComputableInPolyTime (fun a => (sliceMsg (g a) (u a), [(u a).headD false]))
       enc (encProd encBits encBits) :=
   (computableInPolyTime_sliceMsg hg hu).prod
-    ((computableInPolyTime_headD hu).of_enc_eq fun _ => rfl)
+    (((ComputableInPolyTime.headD (encA := encBool) false).comp hu).of_enc_eq fun _ => rfl)
 
 /-- `twoRoundQuery` is deterministic oracle polynomial-time when `g` is polynomial-time. -/
 private theorem isOraclePolyTimeOn_twoRoundQuery {α : Type} {enc : α ↪ List Bool}
@@ -457,7 +366,7 @@ theorem exists_hvszkProtocol_of_mem_PromiseReducibleToSD {α : Type} {enc : α �
   let S : α → ProbComp VerifierView :=
     fun a => (fun r => simViewOn (g a) r) <$> BitString.sampleList (p.eval (enc a).length)
   have hsim (a : α) (ha : a ∈ X.yes) :
-      CloseTo (ProbComp.eval (S a)) (V.view a (mlProver (g a)))
+      CloseTo (ProbComp.eval (S a)) (V.view a (g a).best)
         ((1 / 2 : ℝ≥0∞) ^ ((enc a).length + 4)) := by
     have hd := (hpol (f a) (K a)).1 (mem_yes_statisticalDifference.mp (hyes ha))
     rw [show ProbComp.eval (S a) = (BitString.uniformList _).map (simViewOn (g a)) by
@@ -465,7 +374,7 @@ theorem exists_hvszkProtocol_of_mem_PromiseReducibleToSD {α : Type} {enc : α �
     refine (closeTo_simViewOn (g a) (hL a)).mono ?_
     rw [← ofReal_half_pow]
     exact ENNReal.ofReal_le_ofReal (by linarith)
-  refine ⟨V, fun a => mlProver (g a), S,
+  refine ⟨V, fun a => (g a).best, S,
     IsPPTOn.of_seeded hplen (computableInPolyTime_simViewOn hg),
     fun a ha => ?_, fun a ha P' => ?_, hsim⟩
   · have hcl := ((hsim a ha).map VerifierView.accepted) {true}
@@ -481,7 +390,7 @@ theorem exists_hvszkProtocol_of_mem_PromiseReducibleToSD {α : Type} {enc : α �
       ((pow_le_pow_of_le_one (by norm_num) (by norm_num) (Nat.le_add_left 4 _)).trans (by norm_num))
     rw [ExplicitCoinVerifier.toIP, acceptProb_twoRoundQuery (g a) (hL a)]
     refine (acceptProb_sequentialRepeat_le (ε := 17 / 32) (fun Q => ?_) 2 P').trans ?_
-    · refine (acceptProb_sampleMsg_le (g a) Q).trans ?_
+    · refine ((g a).round_probability_le Q).trans ?_
       ennreal_to_real
       linarith [ENNReal.toReal_ofReal (g a).distance_nonneg]
     · ennreal_to_real
