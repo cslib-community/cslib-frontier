@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Digital.Cone
+import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
@@ -387,11 +388,9 @@ private theorem get_faultyRunVecLoop (N : Netlist) (F : List Fault) (us : ℕ �
 private theorem get_faultyRunVec (F : List Fault) (us : ℕ → BitString N.inputs)
     (x : BitString N.regs) (t : ℕ) :
     (N.faultyRunVec F us x t).get = N.faultyRun F us x t := by
-  have hx : (Vector.ofFn x).get = x := by
-    funext i
-    exact Vector.getElem_ofFn i.isLt
   simpa only [faultyRunVec, Nat.zero_add] using
-    get_faultyRunVecLoop N F us x (by simp only [List.size_toArray, regs]) t 0 (Vector.ofFn x) hx
+    get_faultyRunVecLoop N F us x (by simp only [List.size_toArray, regs]) t 0 (Vector.ofFn x)
+      (funext (Vector.get_ofFn x))
 
 /-- Compiler implementation of `Netlist.faultyRun` that binds the materialized
 `Netlist.faultyRunVec` state before projecting flip-flop indices. -/
@@ -587,9 +586,7 @@ reference register vectors in lockstep across cycles `0 .. P.horizon - 1`. -/
 /-- Proved compiler replacement of `Netlist.silent` by `Netlist.silentArrImpl`. -/
 @[csimp] theorem silent_eq_silentArrImpl : @Netlist.silent = @Netlist.silentArrImpl := by
   funext N P us x F
-  have hx : (Vector.ofFn x).get = x := by
-    funext i
-    exact Vector.getElem_ofFn i.isLt
+  have hx : (Vector.ofFn x).get = x := funext (Vector.get_ofFn x)
   have hloop := silentVecLoop_eq P us x F (by simp only [List.size_toArray, regs])
     P.horizon 0 (Vector.ofFn x) (Vector.ofFn x) hx hx (fun _ hs => absurd hs (Nat.not_lt_zero _))
   simp only [silentArrImpl, hloop, silent, Nat.zero_add]

@@ -13,6 +13,7 @@ public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Fintype.BigOperators
 public import Mathlib.Order.WithBot
 
+import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Foundations.Data.List.ArgMin
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Tactic.LinarithCast
@@ -1600,9 +1601,6 @@ theorem threshold_le_karpMinCycleMean_iff_bellmanFordPotential {n : ℕ} (G : Me
 
 section FastImpl
 
-private theorem vector_get_eq_getElem {n : ℕ} {α : Type*} (v : Vector α n) (u : Fin n) :
-    v.get u = v[u.val] := rfl
-
 private def liftLoopVec {n : ℕ} (G : MeanPayoffGame n) :
     ℕ → Vector (WithTop ℕ) n → Array (Fin n) → Vector (WithTop ℕ) n × List (Fin n)
   | 0, g, acc => (g, acc.toList)
@@ -1618,7 +1616,7 @@ private theorem get_set_eq_liftVertex {n : ℕ} (G : MeanPayoffGame n)
     (g.set u.val (max (g.get u) (liftTarget G g.get u)) u.isLt).get =
       liftVertex G g.get u := by
   funext v
-  simp only [vector_get_eq_getElem, liftVertex]
+  simp only [Vector.get_eq_getElem, liftVertex]
   by_cases hvu : v = u
   · subst hvu
     simp only [↓reduceIte, Vector.getElem_set_self]
@@ -1777,7 +1775,7 @@ def karpMinCycleMeanImpl {n : ℕ} (G : MeanPayoffGame n) (hn : 0 < n) : ℚ :=
       congrFun (get_exactWalkTable G n k.val (Nat.lt_succ_of_lt k.isLt)) u
     have h0_eq : (exactWalkTable G n)[0][u.val] = exactWalkMin G 0 u :=
       hk_eq ⟨0, hn⟩
-    simp only [karpVertexRatio, vector_get_eq_getElem] at hn_eq h0_eq ⊢
+    simp only [karpVertexRatio, Vector.get_eq_getElem] at hn_eq h0_eq ⊢
     simp only [hn_eq, hk_eq, h0_eq]
   have hfn :
       (Vector.ofFn fun v : Fin n =>
@@ -1788,7 +1786,7 @@ def karpMinCycleMeanImpl {n : ℕ} (G : MeanPayoffGame n) (hn : 0 < n) : ℚ :=
             ((n - 0 : ℕ) : ℚ))).get =
       karpVertexRatio G hn := by
     funext u
-    rw [vector_get_eq_getElem, Vector.getElem_ofFn u.isLt, hvr u]
+    rw [Vector.get_eq_getElem, Vector.getElem_ofFn u.isLt, hvr u]
   rw [hfn]
 
 end FastImpl

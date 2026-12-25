@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
+public import CslibFrontier.Foundations.Data.KeyedVector
 
 /-!
 # Gusfield's algorithm for Gomory–Hu trees
@@ -903,35 +904,6 @@ theorem gusfieldWithWeights_weight_root [Fintype V] [DecidableEq V] [AddCommMono
 
 section FastImpl
 
-private def lookupKeyVec {α : Type*} [DecidableEq V] (keys : List V)
-    (vals : Vector α keys.length) (d0 : V → α) (z : V) : α :=
-  if h : keys.idxOf z < keys.length then vals[keys.idxOf z] else d0 z
-
-private def prependKeyVec {α : Type*} (keys : List V) (vals : Vector α keys.length)
-    (x : V) (vx : α) : Vector α (x :: keys).length :=
-  Vector.ofFn fun i : Fin (x :: keys).length =>
-    if _ : i.val = 0 then vx
-    else vals[i.val - 1]'(by have hi := i.isLt; simp only [List.length_cons] at hi; omega)
-
-private theorem lookupKeyVec_prepend {α : Type*} [DecidableEq V] (keys : List V)
-    (vals : Vector α keys.length) (d0 : V → α) {x : V} (hx : ¬ keys.idxOf x < keys.length) :
-    lookupKeyVec (x :: keys) (prependKeyVec keys vals x (d0 x)) d0 =
-      lookupKeyVec keys vals d0 := by
-  funext z
-  by_cases hxz : x = z
-  · subst hxz
-    simp only [lookupKeyVec, prependKeyVec, List.idxOf_cons_self, List.length_cons,
-      Nat.zero_lt_succ, ↓reduceDIte, Vector.getElem_ofFn, hx]
-  · have hbeq : (x == z) = false := beq_eq_false_iff_ne.mpr hxz
-    have hidx : (x :: keys).idxOf z = keys.idxOf z + 1 := by
-      simp only [List.idxOf_cons, hbeq, Bool.false_eq_true, ↓reduceIte]
-    simp only [lookupKeyVec, prependKeyVec, hidx, List.length_cons, Nat.add_lt_add_iff_right]
-    split_ifs with hz
-    · rw [Vector.getElem_ofFn (Nat.succ_lt_succ hz)]
-      simp only [Nat.succ_ne_zero, ↓reduceDIte]
-      rfl
-    · rfl
-
 private def replayOutside [DecidableEq V] (p₀ : V → V) (z : V) :
     List (V × V × Finset V) → V
   | [] => p₀ z
@@ -1023,23 +995,6 @@ private def GusfieldTable.step [DecidableEq V] (C : V → V → Finset V) (val :
     let T2 := T1.ensureKey p₀ w₀ t
     T2.stepUpdate s t (C s t) (val s t) p₀ w₀
 
-private theorem lookupKeyVec_ofFn_update {α : Type*} [DecidableEq V] (keys : List V)
-    (vals : Vector α keys.length) (d0 d1 : V → α) (f : V → α → α)
-    (hout : ∀ z, z ∉ keys → d1 z = f z (d0 z)) :
-    lookupKeyVec keys
-      (Vector.ofFn fun i : Fin keys.length =>
-        f (⟨keys.toArray, by simp only [List.size_toArray]⟩ : Vector V keys.length)[i]
-          vals[i.val])
-      d1 = fun z => f z (lookupKeyVec keys vals d0 z) := by
-  funext z
-  unfold lookupKeyVec
-  by_cases hz : keys.idxOf z < keys.length
-  · simp only [hz, ↓reduceDIte]
-    rw [Vector.getElem_ofFn hz]
-    exact congrArg (f · vals[keys.idxOf z]) (List.getElem_idxOf hz)
-  · simp only [hz, ↓reduceDIte]
-    exact hout z (mt List.idxOf_lt_length_iff.mpr hz)
-
 private theorem GusfieldTable.eval_step [DecidableEq V] (C : V → V → Finset V) (val : V → V → β)
     (r : V) (p₀ : V → V) (w₀ : V → β) (T : GusfieldTable V β) (s : V) (hsr : s ≠ r) :
     let X := C s (T.evalP p₀ s)
@@ -1114,17 +1069,6 @@ private def runGusfieldTable [DecidableEq V] (C : V → V → Finset V) (val : V
       weights := Vector.ofFn fun i => w₀ keysVec[i]
       history := [] }
   l.foldl (GusfieldTable.step C val r p₀ w₀) init
-
-private theorem lookupKeyVec_init {α : Type*} [DecidableEq V] (keys : List V) (f : V → α) :
-    lookupKeyVec keys
-      (Vector.ofFn fun i : Fin keys.length =>
-        f (⟨keys.toArray, by simp only [List.size_toArray]⟩ : Vector V keys.length)[i]) f = f := by
-  funext z
-  simp only [lookupKeyVec]
-  split_ifs with hz
-  · rw [Vector.getElem_ofFn hz]
-    exact congrArg f (List.getElem_idxOf hz)
-  · rfl
 
 /-- Compiler implementation of `gusfieldWeightLoop` tabulating parent and weight updates in
 materialized `Vector` arrays at every iteration. -/
