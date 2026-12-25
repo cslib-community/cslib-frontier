@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Berge
+public import CslibFrontier.Foundations.Analysis.Brouwer.NoRetraction
 public import CslibFrontier.Foundations.Analysis.Kakutani
 import Mathlib.Analysis.Convex.Basic
 import Mathlib.Analysis.Normed.Order.Lattice
@@ -24,6 +25,9 @@ import Mathlib.Tactic.Ring
   2-simplex `Fin 2 → ℝ`.
 * Brouwer on compact convex sets (`Cslib.Brouwer.exists_isFixedPt_of_isCompact_convex`): linear
   contraction directly on `Icc (-1 : ℝ) 1 : Set ℝ`.
+* No retraction (`Cslib.Brouwer.not_exists_retraction_frontier`): the square `[0, 1] ^ 2` and the
+  one-point space do not retract onto their frontiers, while a point of the line, which has empty
+  interior, does.
 * Concrete Berge witness: maximizing `u x y = x * y` over `Γ x = [0, 1]` yields continuous value
   `maxValue Γ u x = max x 0`, and its maximizer correspondence is upper hemicontinuous.
 * Convex and strictly quasiconcave Berge witness: maximizing `-(y - x)^2` over `[0, 1]` yields
@@ -256,5 +260,28 @@ theorem not_exists_mem_signFlipNonConvex :
     rcases hx with rfl | rfl <;> linarith
 
 end KakutaniWitness
+
+section NoRetractionWitness
+
+theorem not_exists_retraction_square :
+    ¬ ∃ r : (Fin 2 → ℝ) → Fin 2 → ℝ, ContinuousOn r (Icc 0 1) ∧
+      MapsTo r (Icc 0 1) (frontier (Icc 0 1)) ∧ ∀ x ∈ frontier (Icc 0 1), r x = x := by
+  refine Cslib.Brouwer.not_exists_retraction_frontier isCompact_Icc (convex_Icc 0 1) ?_
+  rw [← pi_univ_Icc, interior_pi_set finite_univ]
+  exact ⟨fun _ => 1 / 2, fun _ _ => by norm_num [interior_Icc]⟩
+
+/-- In dimension `0` the ball is a point and its sphere is empty. -/
+theorem not_exists_retraction_zero_dim :
+    ¬ ∃ r : (Fin 0 → ℝ) → Fin 0 → ℝ, ContinuousOn r (Metric.closedBall 0 1) ∧
+      MapsTo r (Metric.closedBall 0 1) (Metric.sphere 0 1) ∧ ∀ x ∈ Metric.sphere 0 1, r x = x :=
+  Cslib.Brouwer.not_exists_retraction_sphere 0 one_pos
+
+/-- The interior hypothesis is needed: a point of the line is its own frontier. -/
+theorem exists_retraction_singleton :
+    ∃ r : ℝ → ℝ, ContinuousOn r {0} ∧ MapsTo r {0} (frontier {0}) ∧
+      ∀ x ∈ frontier {0}, r x = x :=
+  ⟨id, continuousOn_id, by simp [isClosed_singleton.frontier_eq], fun _ _ => rfl⟩
+
+end NoRetractionWitness
 
 end Cslib.Analysis.BergeKakutaniTests
