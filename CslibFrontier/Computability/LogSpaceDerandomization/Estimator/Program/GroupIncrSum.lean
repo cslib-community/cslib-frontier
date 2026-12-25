@@ -79,7 +79,7 @@ The frame holds the candidate, the budget, the group and the length `n` of the l
 group; `hg` and `hN` are as for `oldEntryBody_oldEntryAt`. -/
 theorem repTestBody_testProc {a : DescentIdx} {S : Spec} {rt cap rp reach same nR nS L s j n : ℕ}
     (hb : Q.body rt = repTestBody E.index A.budget E.group cap rp)
-    (hcap : PrimComputes Q cap fun M j =>
+    (hcap : (Q.prim cap).f ([M, j], w) =
       CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j)
     (hrp : Q.body rp = isRepBody a reach same) (hpair : PrimComputes Q a.pair Nat.pair)
     (hR : RepCallsAt P read p N ζBits ηBits c margin M Q w W G pl Ok Y A E J S reach same nR nS j)
@@ -107,7 +107,7 @@ theorem repTestBody_testProc {a : DescentIdx} {S : Spec} {rt cap rp reach same n
   have e4 : (Q.prim cap).f ([Expr.reg 2, .reg 3].map (·.eval (write (write (write [] 1
       (g.getD E.index 0)) 2 M) 3 j)), w) =
       CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j := by
-    simp [hcap, getD_write, List.getD_cons_zero, List.getD_cons_succ]
+    simp [hcap, getD_write]
   refine Triple.prim_seq_of_small (i := 4) (by omega) hG0 s3 (by omega) (by rw [e4]; exact hN)
     fun s4 => ?_
   rw [e4] at s4 ⊢
@@ -147,23 +147,13 @@ in `a.dk` and the number `2 ^ (u + 1)` of leaves in `a.half`, for `u` the binary
     (a.half, 2 ^ ((descCount m walk N (dyadicSlack (groups M) j)).log2 + 1))] ++
     (a.off :: R.outputs).map (·, 0))
 
-/-- Zeros written last are read back. -/
-private theorem getD_writes_zeros {o : ℕ} :
-    ∀ {l g : List ℕ}, o ∈ l → (writes g (l.map (·, 0))).getD o 0 = 0
-  | [], _, h => absurd h List.not_mem_nil
-  | r :: l, g, h => by
-    rw [List.map_cons, writes]
-    by_cases ho : o ∈ l
-    · exact getD_writes_zeros ho
-    · rw [getD_writes_of_not_mem (by simpa [Function.comp_def] using ho),
-        (List.mem_cons.1 h).resolve_right ho, getD_write_self]
-
 /-- **The sum tree starts at the set registers.** For global registers `g₀` of length `L` with
 values at most `V`, the registers `incrSumRegs … g₀` start a doubled tree of `2 ^ (u + 1)` leaves
 with `u + 1` doublings, for `u` the binary logarithm of the number `k` of descriptors, over base
 registers (`DecodeIdx.SumBase`) that agree with `incrSumRegs … g₀` outside the registers that the
-tree writes; the count is `k`. The offset and the three other registers of the tree are distinct
-and not fields of the decoding. -/
+tree writes; the count is `k`. The offset and the three other registers of the tree are distinct,
+and the half, count and doubling registers are not fields of the decoding; the offset may be one,
+as both writes to it are zero. -/
 theorem incrSumRegs_dblOk {m V L : ℕ} {a : SumIdx} {R : DecodeIdx} {g₀ : List ℕ}
     {p : EstimatorParams} {τ : RowTaskData m} {N M j P' ζBits c margin : ℕ}
     (hreg : a.off ≠ a.half ∧ a.off ≠ a.cnt ∧ a.off ≠ a.dk ∧ a.half ≠ a.cnt ∧ a.half ≠ a.dk ∧
@@ -198,7 +188,11 @@ theorem incrSumRegs_dblOk {m V L : ℕ} {a : SumIdx} {R : DecodeIdx} {g₀ : Lis
         (k.log2 + 1)) a.half (2 ^ (k.log2 + 1))).getD r 0 := fun r h₁ h₂ => by
     rw [hF, getD_writes_of_not_mem (by simp [Function.comp_def, h₁, h₂])]
   have Fz : ∀ o ∈ a.off :: R.outputs, (incrSumRegs a R m p.walk N M j g₀).getD o 0 = 0 :=
-    fun o ho => by rw [hF]; exact getD_writes_zeros ho
+    fun o ho => by
+      rw [hF]
+      exact getD_writes_of_forall (by simpa [Function.comp_def] using ho) fun q hq _ => by
+        obtain ⟨r, -, rfl⟩ := List.mem_map.1 hq
+        rfl
   have Fcn : (incrSumRegs a R m p.walk N M j g₀).getD a.cnt 0 = k := by
     rw [hrd _ (Ne.symm hoc) hcnt.1, getD_write_ne (Ne.symm hhc), getD_write_ne hcdk,
       getD_write_self]
@@ -228,13 +222,12 @@ private theorem incrFrame_digitProc {m sb ksl kcn kdk khf kz ib ig pl walk N M j
     {a : SumIdx} {R : DecodeIdx} {g₀ : List ℕ} {Ok' : List ℕ → Prop} {x : List ℕ → ℕ → Dig}
     (hsb : Q.body sb = withPrimsBody ([(R.slack, ksl), (a.cnt, kcn), (a.dk, kdk), (a.half, khf)] ++
       (a.off :: R.outputs).map (·, kz)) ib ig a.dbl)
-    (h₁ : PrimComputes Q ksl fun M j => dyadicSlack (groups M) j)
-    (h₂ : PrimComputes Q kcn fun M j => descCount m walk N (dyadicSlack (groups M) j))
-    (h₃ : PrimComputes Q kdk fun M j =>
-      (descCount m walk N (dyadicSlack (groups M) j)).log2 + 1)
-    (h₄ : PrimComputes Q khf fun M j =>
+    (h₁ : (Q.prim ksl).f ([M, j], w) = dyadicSlack (groups M) j)
+    (h₂ : (Q.prim kcn).f ([M, j], w) = descCount m walk N (dyadicSlack (groups M) j))
+    (h₃ : (Q.prim kdk).f ([M, j], w) = (descCount m walk N (dyadicSlack (groups M) j)).log2 + 1)
+    (h₄ : (Q.prim khf).f ([M, j], w) =
       2 ^ ((descCount m walk N (dyadicSlack (groups M) j)).log2 + 1))
-    (h₀ : PrimComputes Q kz fun _ _ => 0)
+    (h₀ : (Q.prim kz).f ([M, j], w) = 0)
     (hd : DigitProc Q w W G pl a.dbl Ok' (fun g t => (x g t).val) J D b)
     (hOk : Ok' (incrSumRegs a R m walk N M j g₀))
     (hg₀ : g₀.length = L ∧ (∀ v ∈ g₀, v ≤ V) ∧ g₀.getD ib 0 = M ∧ g₀.getD ig 0 = j)
@@ -263,8 +256,7 @@ private theorem incrFrame_digitProc {m sb ksl kcn kdk khf kz ib ig pl walk N M j
         (e.1, (Q.prim e.2).f ([g.getD ib 0, g.getD ig 0], w))) =
       incrSumRegs a R m walk N M j g₀ := by
     rintro g rfl
-    simp [incrSumRegs, hM, hj, h₁, h₂, h₃, h₄, h₀, Function.comp_def, List.getD_cons_zero,
-      List.getD_cons_succ]
+    simp [incrSumRegs, hM, hj, h₁, h₂, h₃, h₄, h₀, Function.comp_def, k]
   refine (withPrimsBody_digitProc (L := L) (s := s) (x := x) hsb hd (fun g hg => hF g hg ▸ hOk)
     (fun g hg => ?_) (fun e he => hmem (P := fun e => e.1 ≠ pl) he (hreg _ (by simp)).1
       (hreg _ (by simp)).1 (hreg _ (by simp)).1 (hreg _ (by simp)).1 fun r h => (hr r h).1)
@@ -274,14 +266,14 @@ private theorem incrFrame_digitProc {m sb ksl kcn kdk khf kz ib ig pl walk N M j
   refine ⟨⟨hL.le, fun v h => hv v (hV v h)⟩, fun e he => hmem (P := fun e =>
     e.1 < g₀.length ∧ (Q.prim e.2).f ([g₀.getD ib 0, g₀.getD ig 0], w) < 2 ^ s) he ?_ ?_ ?_ ?_ ?_⟩
   · exact ⟨hL ▸ (hreg _ (by simp)).2, by
-    simpa [h₁, hM, hj, List.getD_cons_zero, List.getD_cons_succ] using hv _ hdV⟩
+    simpa [h₁, hM, hj] using hv _ hdV⟩
   · exact ⟨hL ▸ (hreg _ (by simp)).2, by
-    simpa [h₂, hM, hj, List.getD_cons_zero, List.getD_cons_succ] using hv _ (hku.trans_le huV).le⟩
+    simpa [h₂, hM, hj] using hv _ (hku.trans_le huV).le⟩
   · exact ⟨hL ▸ (hreg _ (by simp)).2, by
-    simpa [h₃, hM, hj, List.getD_cons_zero, List.getD_cons_succ] using hv _ (hu.trans_le huV).le⟩
+    simpa [h₃, hM, hj] using hv _ (hu.trans_le huV).le⟩
   · exact ⟨hL ▸ (hreg _ (by simp)).2, by
-    simpa [h₄, hM, hj, List.getD_cons_zero, List.getD_cons_succ] using hv _ huV⟩
-  · exact fun r h => ⟨hL ▸ (hr r h).2, by simp [h₀]⟩
+    simpa [h₄, hM, hj] using hv _ huV⟩
+  · exact fun r h => ⟨hL ▸ (hr r h).2, by simp [hM, hj, h₀]⟩
 
 /-- **The increment in its frame.** At the global registers `g₀` of a request with the budget `M`
 in `ib` and the group `j` in `ig`, the procedure `sb` saves the registers of the sum tree, sets
@@ -302,13 +294,12 @@ theorem incrSum_digitProc {m sb ksl kcn kdk khf kz ib ig st' dd cl' tst pl J JL 
     (rounds N M P' ζBits c margin : ℕ) (σ : EnvData 3) (x j y : ℕ) (ν : Fin 2)
     (hsb : Q.body sb = withPrimsBody ([(R.slack, ksl), (a.cnt, kcn), (a.dk, kdk), (a.half, khf)] ++
       (a.off :: R.outputs).map (·, kz)) ib ig a.dbl)
-    (h₁ : PrimComputes Q ksl fun M j => dyadicSlack (groups M) j)
-    (h₂ : PrimComputes Q kcn fun M j => descCount m p.walk N (dyadicSlack (groups M) j))
-    (h₃ : PrimComputes Q kdk fun M j =>
-      (descCount m p.walk N (dyadicSlack (groups M) j)).log2 + 1)
-    (h₄ : PrimComputes Q khf fun M j =>
+    (h₁ : (Q.prim ksl).f ([M, j], w) = dyadicSlack (groups M) j)
+    (h₂ : (Q.prim kcn).f ([M, j], w) = descCount m p.walk N (dyadicSlack (groups M) j))
+    (h₃ : (Q.prim kdk).f ([M, j], w) = (descCount m p.walk N (dyadicSlack (groups M) j)).log2 + 1)
+    (h₄ : (Q.prim khf).f ([M, j], w) =
       2 ^ ((descCount m p.walk N (dyadicSlack (groups M) j)).log2 + 1))
-    (h₀ : PrimComputes Q kz fun _ _ => 0)
+    (h₀ : (Q.prim kz).f ([M, j], w) = 0)
     (hnode : Q.body a.node = nodeBody a) (hclip : Q.body a.clip = clipBody pl a.avg 0)
     (havg : Q.body a.avg = avgBody pl a.left a.right) (hleft : Q.body a.left = leftBody a)
     (hright : Q.body a.right = rightBody a) (hdbl : Q.body a.dbl = dblBody a)
