@@ -11,7 +11,6 @@ public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Monomial
 import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.PowerLog
 import Mathlib.LinearAlgebra.Matrix.Diagonal
-import Mathlib.MeasureTheory.Integral.DominatedConvergence
 
 /-!
 # The volume order of a function at a point
@@ -139,28 +138,7 @@ theorem VolumeBounds.negPowerIntegral_eq_top (h : VolumeBounds K w r l p)
     (hK : AEMeasurable K (volume.restrict (ball w r))) (hl : 0 < l) :
     negPowerIntegral K w r l = ⊤ := by
   by_contra hn
-  rw [negPowerIntegral_eq] at hn
-  let μ := volume.restrict (ball w r)
-  let A (ε : ℝ) := {x | K x ≤ ε}
-  let f (ε : ℝ) := (A ε).indicator (fun _ => ENNReal.ofReal ε ^ (-l))
-  have hm (ε : ℝ) : NullMeasurableSet (A ε) μ :=
-    nullMeasurableSet_le hK aemeasurable_const
-  have ht : Tendsto (fun ε => ∫⁻ x, f ε x ∂μ) (𝓝[>] (0 : ℝ)) (𝓝 0) := by
-    rw [← lintegral_zero (μ := μ)]
-    refine tendsto_lintegral_filter_of_dominated_convergence' _ (Eventually.of_forall fun ε =>
-      aemeasurable_const.indicator₀ (hm ε)) ?_ hn ?_
-    · refine Eventually.of_forall fun ε => Eventually.of_forall fun x => ?_
-      by_cases hx : x ∈ A ε
-      · rw [show f ε x = _ from indicator_of_mem hx _, ENNReal.rpow_neg, ENNReal.rpow_neg]
-        exact ENNReal.inv_le_inv.mpr (ENNReal.rpow_le_rpow (ENNReal.ofReal_le_ofReal hx) hl.le)
-      · exact (indicator_of_notMem hx _).le.trans bot_le
-    · filter_upwards [ae_lt_top' (hK.ennreal_ofReal.pow_const (-l)) hn] with x hx
-      have hp : 0 < K x := by
-        by_contra! h0
-        simp [ENNReal.ofReal_eq_zero.mpr h0, ENNReal.zero_rpow_of_neg (neg_lt_zero.mpr hl)] at hx
-      apply tendsto_const_nhds.congr'
-      filter_upwards [mem_nhdsWithin_of_mem_nhds (gt_mem_nhds hp)] with ε he
-      exact (indicator_of_notMem (show x ∉ A ε from not_le.mpr he) _).symm
+  have ht := tendsto_rpow_neg_mul_sublevelVolume hK hl hn
   obtain ⟨c, C, hc, -, hv⟩ := h
   have hc' : 0 < ENNReal.ofReal c := ENNReal.ofReal_pos.mpr hc
   obtain ⟨ε, ⟨hs, hlo, _⟩, (he : 0 < ε), (hg : 1 ≤ -Real.log ε)⟩ :=
@@ -168,15 +146,11 @@ theorem VolumeBounds.negPowerIntegral_eq_top (h : VolumeBounds K w r l p)
       ((show ∀ᶠ t : ℝ in 𝓝[>] (0 : ℝ), 0 < t from self_mem_nhdsWithin).and
         (neglog_top.eventually (eventually_ge_atTop 1)))).exists
   apply (not_le.mpr hs)
-  unfold f
-  rw [lintegral_indicator₀ (hm ε), setLIntegral_const, ENNReal.rpow_neg,
-    ENNReal.ofReal_rpow_of_pos he]
-  have hlower : ENNReal.ofReal (ε ^ l) * ENNReal.ofReal c ≤ μ (A ε) := by
+  rw [ENNReal.rpow_neg, ENNReal.ofReal_rpow_of_pos he]
+  have hlower : ENNReal.ofReal (ε ^ l) * ENNReal.ofReal c ≤ sublevelVolume K w r ε := by
     rw [← ENNReal.ofReal_mul (by positivity), mul_comm]
-    refine le_trans (ENNReal.ofReal_le_ofReal (le_mul_of_one_le_right
-      (by positivity : 0 ≤ c * ε ^ l) (one_le_pow₀ hg))) (hlo.trans ?_)
-    rw [sublevelVolume, Set.inter_comm]
-    exact Measure.le_restrict_apply _ _
+    exact (ENNReal.ofReal_le_ofReal (le_mul_of_one_le_right
+      (by positivity : 0 ≤ c * ε ^ l) (one_le_pow₀ hg))).trans hlo
   exact (ENNReal.inv_mul_cancel_left (by positivity : ENNReal.ofReal (ε ^ l) ≠ 0)
     ENNReal.ofReal_ne_top).ge.trans (mul_le_mul_right hlower _)
 

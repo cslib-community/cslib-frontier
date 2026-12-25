@@ -5,9 +5,9 @@ Authors: Richard Dodson
 -/
 
 module
--- upstream: local-only (private development)
+-- upstream: candidate
 
-public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.VolumeOrder
+public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
 public import Mathlib.Analysis.Meromorphic.Order
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 import Mathlib.Analysis.Calculus.ParametricIntegral
@@ -21,14 +21,15 @@ import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
 ## Main results
 
 For a measurable loss bounded above almost everywhere on a ball of finite volume,
-`analyticAt_zeta` gives analyticity of the integral of the complex power on
+`analyticAt_integral_cpow` gives analyticity of the integral of the complex power on
 `-l < z.re` for any positive lower bound `l` on the volume exponent of that ball.
 Finiteness of `negPowerIntegral K w r t` for `t > 0` forces `K > 0` almost everywhere.
 
 If the moment diverges at `l`, even agreement on the real line just to the right of
-`-l` rules out continuity there (`not_continuousAt_of_negPowerIntegral_top`).
-Thus any continuation meromorphic at that point has a pole there and none farther
-right (`zeta_rightmost_of_negPowerIntegral_top`). This is a statement about one ball.
+`-l` rules out continuity there (`not_continuousAt_of_negPowerIntegral_eq_top`).
+Thus a function that agrees with the integral to the right of `-l` and is meromorphic at
+`-l` has a pole there, and it is analytic on the half-plane to the right
+(`zeta_rightmost_of_negPowerIntegral_eq_top`). This is a statement about one ball.
 Its exponent can differ from the local learning coefficient at the center.
 -/
 
@@ -64,7 +65,7 @@ private theorem finite_moment (hvol : volume (ball w r) ≠ ⊤)
 
 /-- Divergence at the endpoint prevents continuity even if agreement with the integral
 is required only along the real axis immediately to the right of the endpoint. -/
-theorem not_continuousAt_of_negPowerIntegral_top
+theorem not_continuousAt_of_negPowerIntegral_eq_top
     (hvol : volume (ball w r) ≠ ⊤)
     (hK : AEMeasurable K (volume.restrict (ball w r)))
     (hl : 0 < l) (he : (l : EReal) ≤ volumeExponent K w r)
@@ -143,7 +144,7 @@ private theorem cpow_bounds {x t δ B a : ℝ} {z : ℂ}
 /-- The integral of the complex power of an essentially bounded loss is analytic
 on the half-plane to the right of the negative of a positive lower bound on the
 volume exponent of the ball. -/
-theorem analyticAt_zeta
+theorem analyticAt_integral_cpow
     (hvol : volume (ball w r) ≠ ⊤)
     (hK : AEMeasurable K (volume.restrict (ball w r)))
     (hb : ∃ M : ℝ, ∀ᵐ x ∂volume.restrict (ball w r), K x ≤ M)
@@ -196,8 +197,8 @@ theorem analyticAt_zeta
     (lt_mem_nhds hz))
 
 /-- If the endpoint moment diverges, a continuation meromorphic at the endpoint
-has a pole there and no pole to its right. Meromorphy is assumed only at the endpoint. -/
-theorem zeta_rightmost_of_negPowerIntegral_top
+has a pole there and is analytic to its right. Meromorphy is assumed only at the endpoint. -/
+theorem zeta_rightmost_of_negPowerIntegral_eq_top
     (hvol : volume (ball w r) ≠ ⊤)
     (hK : AEMeasurable K (volume.restrict (ball w r)))
     (hb : ∃ M : ℝ, ∀ᵐ x ∂volume.restrict (ball w r), K x ≤ M)
@@ -206,11 +207,11 @@ theorem zeta_rightmost_of_negPowerIntegral_top
     (hm : MeromorphicAt F (-(l : ℂ)))
     (hag : ∀ z : ℂ, -l < z.re → F z = ∫ x in ball w r, (K x : ℂ) ^ z) :
     meromorphicOrderAt F (-(l : ℂ)) < 0 ∧
-      ∀ z : ℂ, -l < z.re → 0 ≤ meromorphicOrderAt F z := by
+      ∀ z : ℂ, -l < z.re → AnalyticAt ℂ F z := by
   constructor
   · by_contra! hn
     obtain ⟨g, hg, hfg⟩ := hm.meromorphicOrderAt_nonneg_iff.mp hn
-    apply not_continuousAt_of_negPowerIntegral_top hvol hK hl he hd _ hg.continuousAt
+    apply not_continuousAt_of_negPowerIntegral_eq_top hvol hK hl he hd _ hg.continuousAt
     have ht : Tendsto (fun t : ℝ => -(t : ℂ)) (𝓝[<] l) (𝓝[≠] (-(l : ℂ))) := by
       refine tendsto_nhdsWithin_iff.mpr ⟨?_, ?_⟩
       · exact Complex.continuous_ofReal.continuousAt.tendsto.neg.mono_left nhdsWithin_le_nhds
@@ -219,8 +220,7 @@ theorem zeta_rightmost_of_negPowerIntegral_top
     filter_upwards [ht.eventually hfg, self_mem_nhdsWithin] with t ht (htl : t < l)
     exact ht.symm.trans (hag _ (by simpa using htl))
   · intro z hz
-    have hloc := analyticAt_zeta hvol hK hb hl he z hz
-    apply AnalyticAt.meromorphicOrderAt_nonneg
+    have hloc := analyticAt_integral_cpow hvol hK hb hl he z hz
     apply hloc.congr
     filter_upwards [Complex.continuous_re.continuousAt.preimage_mem_nhds
       (lt_mem_nhds hz)] with y hy

@@ -305,7 +305,7 @@ example {ι : Type} [Fintype ι] {a : ι → ℝ} {l r : ℝ} (ha : ∀ i, 0 < a
     rw [absMonomial_eq]
     exact Finset.prod_le_prod₀ (fun j _ => Real.rpow_nonneg (abs_nonneg _) _)
       fun j _ => Real.rpow_le_rpow (abs_nonneg _) (h j).le (ha j).le
-  exact (zeta_rightmost_of_negPowerIntegral_top measure_ball_lt_top.ne hm ⟨_, hb⟩ hl'
+  exact (zeta_rightmost_of_negPowerIntegral_eq_top measure_ball_lt_top.ne hm ⟨_, hb⟩ hl'
     hv.volumeExponent_eq.ge (hv.negPowerIntegral_eq_top hm hl')
     (meromorphic_absMonomialZeta a r _) (fun z hz =>
       ((absMonomialZeta_rightmost ha hl hr).1 z hz).2.symm)).1
