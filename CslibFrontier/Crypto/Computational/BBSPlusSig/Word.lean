@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 public import CslibFrontier.Crypto.Computational.MsgVector
 public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.BBSPlusSig
@@ -15,9 +16,9 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
-import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-Level BBS+ Vector Signatures and Strict PPT Certificates
@@ -28,19 +29,37 @@ families (`DecodablePairingGroupFamily` for key generation and signing, and
 `BiDecodablePairingGroupFamily` for verification):
 
 * Group elements in `P.G₀.Carrier d` carry canonical bit-string encodings `P.decode₀` and
-  polynomial-time membership tests `P.isElem₀`, while public keys also include a non-identity
-  element `x • g₁` in `P.G₁.Carrier d` validated via `P.isElem₁ (d, xWord)` and
+  polynomial-time membership tests `P.isElem₀`, while public keys include non-identity `G₀`
+  bases `(g₀, h₀, h₁, ..., h_r)` validated via `P.isElem₀` and `!= P.G₀.encode d 0` together with
+  a non-identity element `x • g₁` in `P.G₁.Carrier d` validated via `P.isElem₁ (d, xWord)` and
   `xWord != P.G₁.encode d 0`.
 * `bbsVectorKeyGen`, `bbsVectorSign`, and `bbsVectorVerify` operate on canonical `encList encNat`
-  message vectors encoding `Fin r → ZMod q`. Key generation remaps `x % q = 0` to `1` so every
-  generated public key is non-identity.
-* Strict-PPT and plain polynomial-time certificates (`isPPTOn_bbsVectorKeyGen`,
-  `isPPTOn_bbsVectorSign`, `computableInPolyTime_bbsVectorVerify`) are proved alongside verification
-  characterization (`bbsVectorVerify_encode_iff`) and completeness (`bbsVectorVerify_sign`).
+  message vectors encoding `Fin r → ZMod q`. Key generation draws all `r + 3` exponents
+  `(g₀, h₀, x, h₁, ..., h_r)` from `{1, ..., q - 1}` via `P.G₀.sampleNonzeroExp`. Signing rejects
+  zero or out-of-range secret keys and identity or non-subgroup bases, draws nonzero blinding
+  `s ∈ {1, ..., q - 1}` via `P.G₀.sampleNonzeroExp`, and draws the denominator `t = x + e` via
+  `bbsSampleSignDenom` (`t ∈ {2, ..., q - 1}` for every odd prime `q > 2`, avoiding both `e = -x`
+  and the passive key-leaking exponent `e = 1 - x` without clamping collisions).
+* Strict-PPT and plain polynomial-time certificates (`isPPTOn_bbsSampleSignDenom`,
+  `isPPTOn_bbsVectorKeyGen`, `isPPTOn_bbsVectorSign`, `computableInPolyTime_bbsVectorVerify`) are
+  proved alongside verification characterization (`bbsVectorVerify_encode_iff`) and completeness
+  (`bbsVectorVerify_sign`).
+
+## Scope
+
+* `bbsVectorVerify` enforces non-identity on all public-key generator bases `(g₀, h₀, h)` and the
+  issuer key `pk`, while accepting any canonical `aWord` (`P.isElem₀ (d, aWord)`) satisfying the
+  pairing equation. Under non-identity bases `h₀ ≠ 0`, `msgCommit params s m = 0` still occurs on
+  the unique scalar `s = -dlog_{h₀}(g₀ + ∑ i, m i • h i)`, so allowing `A = 0` when
+  `msgCommit = 0` preserves unconditional completeness (`bbsVectorVerify_sign`) across all
+  `(m, s)` and preserves special-soundness extraction (`bbsCredTwoTranscriptUnforgeFixed_mass_le`)
+  under additive credential blinding `blindedA = A + r₂ • h₀`.
 
 ## Main definitions
 
 * `Cslib.Crypto.BBSPlusSig.toBBSParams`: pairing adapter to `Params`.
+* `Cslib.Crypto.BBSPlusSig.bbsSampleSignDenom`: collision-free signing denominator sampler
+  drawing from `{2, ..., q - 1}` for every odd prime `q > 2` (and `1` for `q = 2`).
 * `Cslib.Crypto.BBSPlusSig.GroupTripleWord`, `Cslib.Crypto.BBSPlusSig.PKPayloadWord`,
   `Cslib.Crypto.BBSPlusSig.SKPayloadWord`, `Cslib.Crypto.BBSPlusSig.SigPayloadWord`: word-level
   parameter-triple, key, and signature records with framing encodings (`encGroupTripleWord`,
@@ -50,13 +69,21 @@ families (`DecodablePairingGroupFamily` for key generation and signing, and
 
 ## Main results
 
-* `Cslib.Crypto.BBSPlusSig.isPPTOn_bbsVectorKeyGen`,
+* `Cslib.Crypto.BBSPlusSig.isPPTOn_bbsSampleSignDenom`,
+  `Cslib.Crypto.BBSPlusSig.isPPTOn_bbsVectorKeyGen`,
   `Cslib.Crypto.BBSPlusSig.isPPTOn_bbsVectorSign`,
   `Cslib.Crypto.BBSPlusSig.computableInPolyTime_bbsVectorVerify`: efficiency certificates.
-* `Cslib.Crypto.BBSPlusSig.bbsVectorKeyGen_eval_eq`,
-  `Cslib.Crypto.BBSPlusSig.bbsVectorSign_eval_eq`: probabilistic law characterizations.
+* `Cslib.Crypto.BBSPlusSig.bbsSampleSignDenom_mem_support`,
+  `Cslib.Crypto.BBSPlusSig.bbsVectorKeyGen_eval_eq`,
+  `Cslib.Crypto.BBSPlusSig.bbsVectorKeyGen_mem_support`,
+  `Cslib.Crypto.BBSPlusSig.bbsVectorSign_eval_eq`,
+  `Cslib.Crypto.BBSPlusSig.bbsVectorSign_eq_pure_nil_of_invalid`,
+  `Cslib.Crypto.BBSPlusSig.bbsVectorSign_mem_support`: probabilistic law and support
+  characterizations.
 * `Cslib.Crypto.BBSPlusSig.bbsVectorVerify_encode_iff`,
   `Cslib.Crypto.BBSPlusSig.bbsVectorVerify_xWord_valid`,
+  `Cslib.Crypto.BBSPlusSig.bbsVectorVerify_bases_valid`,
+  `Cslib.Crypto.BBSPlusSig.bbsVectorVerify_unpack`,
   `Cslib.Crypto.BBSPlusSig.bbsVectorVerify_sign`: verification equivalence, public-key validation,
   and completeness.
 -/
@@ -68,7 +95,7 @@ namespace Cslib.Crypto.BBSPlusSig
 open Cslib.Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
 
-/-! ### Pairing adapter and nonzero modular helper -/
+/-! ### Pairing adapter and signing denominator sampler -/
 
 /-- View a `PairingGroupFamily` at parameters `d` with `G₀` generators `(g₀, h₀, h)` as
 `BBSPlusSig.Params`. -/
@@ -81,30 +108,66 @@ open scoped ENNReal NNReal Cslib.Probability.PMF
   g₂ := P.G₁.generator d
   pair := P.pair d
 
-/-- Nonzero modular representative: maps `a` with `a % q = 0` to `1`, keeping all nonzero
-residues modulo prime `q`. -/
-private def nonzeroModOrOne (q a : ℕ) : ℕ :=
-  if a % q == 0 then 1 else a % q
+/-- Sample a nonzero denominator `t` for BBS+ signing `(x + e) ≡ t (mod q)`:
+for every odd prime `q > 2`, draws `t ∈ {2, ..., q - 1}` via `ProbComp.sampleModNat` modulo
+`q - 2` so both `x + e ≡ 0 (mod q)` (`e = -x`) and `x + e ≡ 1 (mod q)` (`e = 1 - x`, where
+`A = msgCommit`) are excluded without clamping collisions; for `q = 2`, returns `1`. -/
+@[expose] noncomputable def bbsSampleSignDenom (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
+    ProbComp ℕ :=
+  let q := P.G₀.order d
+  (fun r => if q == 2 then 1 else r + 2) <$>
+    ProbComp.sampleModNat (n + (encNat q).length) (if q == 2 then 1 else q - 2)
 
-@[local fun_prop]
-private theorem computableInPolyTime_nonzeroModOrOne {α : Type} {enc : α ↪ List Bool}
-    {q a : α → ℕ} (hq : ComputableInPolyTime q enc encNat)
-    (ha : ComputableInPolyTime a enc encNat) :
-    ComputableInPolyTime (fun x => nonzeroModOrOne (q x) (a x)) enc encNat := by
-  unfold nonzeroModOrOne
-  have hmod := ComputableInPolyTime.binary_mod' ha hq
-  exact ComputableInPolyTime.ite_decide (hmod.beq (ComputableInPolyTime.const 0))
-    (ComputableInPolyTime.const 1) hmod
+/-- Uniform strict-PPT certificate for `bbsSampleSignDenom` whenever `n` and `d` are computable
+in polynomial time. -/
+@[program_certificate]
+theorem isPPTOn_bbsSampleSignDenom (P : PairingGroupFamily) {γ : Type} {encIn : γ ↪ List Bool}
+    {n : γ → ℕ} {d : γ → P.G₀.Desc}
+    (hn : ComputableInPolyTime n encIn encUnary)
+    (hd : ComputableInPolyTime d encIn P.G₀.encDesc) :
+    IsPPTOn encIn encNat (fun a => bbsSampleSignDenom P (n a) (d a)) := by
+  have hord := P.G₀.computableInPolyTime_order.comp hd
+  have hwidth := hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hord)
+  have hq2 := hord.beq (ComputableInPolyTime.const 2)
+  have hmod := ComputableInPolyTime.ite_decide hq2 (ComputableInPolyTime.const 1)
+    (ComputableInPolyTime.binary_sub' hord (ComputableInPolyTime.const 2))
+  have hpost : ComputableInPolyTime
+      (fun p : γ × ℕ => if P.G₀.order (d p.1) == 2 then 1 else p.2 + 2)
+      (encProd encIn encNat) encNat :=
+    ComputableInPolyTime.ite_decide (hq2.comp (ComputableInPolyTime.fst encIn encNat))
+      (ComputableInPolyTime.const 1)
+      (ComputableInPolyTime.binary_add' (ComputableInPolyTime.snd encIn encNat)
+        (ComputableInPolyTime.const 2))
+  exact ((isPPTOn_sampleModNat hwidth hmod).bind_with
+    (second := fun a r => pure (if (P.G₀.order (d a) == 2) = true then 1 else r + 2))
+    hpost.isPPTOn).congr fun a => by
+      simp [bbsSampleSignDenom]
 
-private theorem nonzeroModOrOne_cast {q : ℕ} [Fact q.Prime] (a : ℕ) :
-    ((nonzeroModOrOne q a : ℕ) : ZMod q) = if (a : ZMod q) = 0 then 1 else (a : ZMod q) := by
-  unfold nonzeroModOrOne
-  have hmod0 : (a % q == 0) = true ↔ (a : ZMod q) = 0 := by
-    rw [beq_iff_eq, ← Nat.dvd_iff_mod_eq_zero, ← ZMod.natCast_eq_zero_iff]
-  by_cases h0 : (a : ZMod q) = 0
-  · simp only [h0, hmod0.mpr h0, ↓reduceIte, Nat.cast_one]
-  · have h0' : (a % q == 0) = false := Bool.eq_false_iff.mpr fun h1 => h0 (hmod0.mp h1)
-    simp only [h0, h0', Bool.false_eq_true, ↓reduceIte, ZMod.natCast_mod]
+/-- Every output `t` of `bbsSampleSignDenom P n d` satisfies `1 ≤ t < P.G₀.order d`, and
+`2 ≤ t` whenever `2 < P.G₀.order d`. -/
+theorem bbsSampleSignDenom_mem_support (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    {t : ℕ} (ht : t ∈ (ProbComp.eval (bbsSampleSignDenom P n d)).support) :
+    1 ≤ t ∧ t < P.G₀.order d ∧ (2 < P.G₀.order d → 2 ≤ t) := by
+  have hq2 : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
+  simp only [bbsSampleSignDenom, ProbComp.eval_map, PMF.mem_support_map_iff] at ht
+  rcases ht with ⟨r, hr, rfl⟩
+  by_cases h2 : P.G₀.order d = 2
+  · simp [h2]
+  · have hbeq : (P.G₀.order d == 2) = false := beq_false_of_ne h2
+    simp only [hbeq, Bool.false_eq_true, ↓reduceIte] at hr ⊢
+    have hlt : r < P.G₀.order d - 2 := ProbComp.lt_of_mem_support_sampleModNat (by omega) hr
+    exact ⟨by omega, by omega, fun _ => by omega⟩
+
+/-- Every output `t` of `bbsSampleSignDenom P n d` casts to a nonzero element of
+`ZMod (P.G₀.order d)`. -/
+theorem bbsSampleSignDenom_natCast_ne_zero (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    {t : ℕ} (ht : t ∈ (ProbComp.eval (bbsSampleSignDenom P n d)).support) :
+    (t : ZMod (P.G₀.order d)) ≠ 0 := fun h0 => by
+  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
+  obtain ⟨ht1, htLt, -⟩ := bbsSampleSignDenom_mem_support P n d ht
+  have hv := congrArg ZMod.val h0
+  rw [ZMod.val_natCast_of_lt htLt, ZMod.val_zero] at hv
+  omega
 
 /-! ### Canonical word encodings and partial decoders -/
 
@@ -250,27 +313,27 @@ private theorem computableInPolyTime_mkG₀WordsFromList (P : PairingGroupFamily
     ComputableInPolyTime (fun x => mkG₀WordsFromList P (d x) (cs x)) enc (encList encBits) := by
   realize_ppt [mkG₀WordsFromList]
 
-/-- Deterministic postprocessing turning sampled key-generation exponents `zs` into `(pkWord,
-skWord)`, remapping `x % q = 0` to `1` so the issuer public key `x • g₁` is always non-identity. -/
+/-- Deterministic postprocessing turning sampled nonzero key-generation exponents `zs` into
+`(pkWord, skWord)`. -/
 private def bbsKeyGenFinish (P : PairingGroupFamily) (d : P.G₀.Desc)
     (zs : List ℕ) : List Bool × List Bool :=
   let q := P.G₀.order d
   let g₀Gen := P.G₀.encode d (P.G₀.generator d)
   let a₀ := zs.headD 0
   let b₀ := zs.tail.headD 0
-  let x := nonzeroModOrOne q (zs.tail.tail.headD 0)
+  let x := zs.tail.tail.headD 0
   let cs := zs.tail.tail.tail
   let triple : GroupTripleWord :=
     ⟨P.G₀.smul (d, a₀, g₀Gen), P.G₀.smul (d, b₀, g₀Gen), mkG₀WordsFromList P d cs⟩
   let xWord := P.G₁.smul (d, x, P.G₁.encode d (P.G₁.generator d))
   (encPKPayloadWord ⟨triple, xWord⟩, encSKPayloadWord ⟨triple, x % q⟩)
 
-/-- Sample BBS+ public parameters `(g₀, h₀, h)` in `P.G₀` and nonzero secret key `x` (`pk = x • g₁`,
-remapping `xRaw % q = 0` to `1`), then encode `(pkWord, skWord)`. -/
+/-- Sample non-identity BBS+ public parameters `(g₀, h₀, h)` in `P.G₀` and nonzero secret key `x`
+(`pk = x • g₁`) via `P.G₀.sampleNonzeroExp`, then encode `(pkWord, skWord)`. -/
 noncomputable def bbsVectorKeyGen (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     (r n : ℕ) : ProbComp (List Bool × List Bool) :=
   (fun zs : Fin (r + 3) → ℕ => bbsKeyGenFinish P.toPairingGroupFamily d (List.ofFn zs)) <$>
-    OracleComp.replicateFin (r + 3) (P.G₀.sampleExp n d)
+    OracleComp.replicateFin (r + 3) (P.G₀.sampleNonzeroExp n d)
 
 private theorem computableInPolyTime_bbsKeyGenFinish (P : PairingGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {d : α → P.G₀.Desc} {zs : α → List ℕ}
@@ -284,7 +347,7 @@ private theorem bbsKeyGenFinish_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) 
     (zs : Fin (r + 3) → ℕ) :
     bbsKeyGenFinish P d (List.ofFn zs) =
       let q := P.G₀.order d
-      let x : ZMod q := if (zs 2 : ZMod q) = 0 then 1 else (zs 2 : ZMod q)
+      let x : ZMod q := (zs 2 : ZMod q)
       let triple : GroupTripleWord :=
         ⟨P.G₀.encode d ((zs 0 : ZMod q) • P.G₀.generator d),
          P.G₀.encode d ((zs 1 : ZMod q) • P.G₀.generator d),
@@ -292,7 +355,7 @@ private theorem bbsKeyGenFinish_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) 
            P.G₀.encode d ((zs ⟨i.val + 3, by omega⟩ : ZMod q) • P.G₀.generator d)⟩
       (encPKPayloadWord ⟨triple, P.G₁.encode d (x • P.G₁.generator d)⟩,
         encSKPayloadWord ⟨triple, x.val⟩) := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   have h0 : (List.ofFn zs).headD 0 = zs 0 := by rw [List.ofFn_succ]; rfl
   have ht1 : (List.ofFn zs).tail = List.ofFn fun i : Fin (r + 2) => zs i.succ := by
     rw [List.ofFn_succ, List.tail_cons]
@@ -306,20 +369,20 @@ private theorem bbsKeyGenFinish_ofFn (P : PairingGroupFamily) (d : P.G₀.Desc) 
       List.ofFn fun i : Fin r => zs ⟨i.val + 3, by omega⟩ := by
     rw [ht2, List.ofFn_succ, List.tail_cons]
     congr 1
-  have hxMod : nonzeroModOrOne (P.G₀.order d) (zs 2) % P.G₀.order d =
-      (if (zs 2 : ZMod (P.G₀.order d)) = 0 then (1 : ZMod (P.G₀.order d))
-        else (zs 2 : ZMod (P.G₀.order d))).val := by
-    rw [← ZMod.val_natCast, nonzeroModOrOne_cast]
+  have hxMod : zs 2 % P.G₀.order d = (zs 2 : ZMod (P.G₀.order d)).val :=
+    (ZMod.val_natCast (n := P.G₀.order d) (zs 2)).symm
   simp only [bbsKeyGenFinish, mkG₀WordsFromList, h0, h1, h2, ht3, List.map_ofFn,
-    P.G₀.smul_encode, P.G₁.smul_encode, nonzeroModOrOne_cast, hxMod, Function.comp_def]
+    P.G₀.smul_encode, P.G₁.smul_encode, hxMod, Function.comp_def]
 
-/-- Exact law characterization of `bbsVectorKeyGen` in terms of `r + 3` raw exponent samples. -/
+/-- Exact law characterization of `bbsVectorKeyGen` in terms of `r + 3` nonzero exponent
+samples in `{1, ..., P.G₀.order d - 1}`. -/
 theorem bbsVectorKeyGen_eval_eq (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (r n : ℕ) :
     ProbComp.eval (bbsVectorKeyGen P d r n) =
-      (Probability.PMF.piFin (fun _ : Fin (r + 3) => ProbComp.eval (P.G₀.sampleExp n d))).map
+      (Probability.PMF.piFin
+        (fun _ : Fin (r + 3) => ProbComp.eval (P.G₀.sampleNonzeroExp n d))).map
         fun zs =>
           let q := P.G₀.order d
-          let x : ZMod q := if (zs 2 : ZMod q) = 0 then 1 else (zs 2 : ZMod q)
+          let x : ZMod q := (zs 2 : ZMod q)
           let triple : GroupTripleWord :=
             ⟨P.G₀.encode d ((zs 0 : ZMod q) • P.G₀.generator d),
              P.G₀.encode d ((zs 1 : ZMod q) • P.G₀.generator d),
@@ -332,10 +395,33 @@ theorem bbsVectorKeyGen_eval_eq (P : DecodablePairingGroupFamily) (d : P.G₀.De
   exact congrArg (fun fn => (Probability.PMF.piFin _).map fn)
     (funext fun zs => bbsKeyGenFinish_ofFn P.toPairingGroupFamily d r zs)
 
+/-- Every key pair `(pkWord, skWord)` in the support of `bbsVectorKeyGen` encodes non-identity
+`G₀` bases `(g₀, h₀, h)` and a nonzero secret scalar `x ≠ 0` (`pk = x • g₁ ≠ 0`). -/
+theorem bbsVectorKeyGen_mem_support (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (r n : ℕ) {pkWord skWord : List Bool}
+    (hkeys : (pkWord, skWord) ∈ (ProbComp.eval (bbsVectorKeyGen P d r n)).support) :
+    ∃ (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (x : ZMod (P.G₀.order d)),
+      g₀ ≠ 0 ∧ h₀ ≠ 0 ∧ (∀ i, h i ≠ 0) ∧ x ≠ 0 ∧
+      pkWord = encPKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
+        List.ofFn fun i => P.G₀.encode d (h i)⟩,
+        P.G₁.encode d (x • P.G₁.generator d)⟩ ∧
+      skWord = encSKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
+        List.ofFn fun i => P.G₀.encode d (h i)⟩, x.val⟩ := by
+  rw [bbsVectorKeyGen_eval_eq, PMF.mem_support_map_iff] at hkeys
+  rcases hkeys with ⟨zs, hzs, hpair⟩
+  rw [PMF.mem_support_piFin_iff] at hzs
+  have hnz : ∀ k : Fin (r + 3), (zs k : ZMod (P.G₀.order d)) ≠ 0 := fun k =>
+    P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d (hzs k)
+  have hsmul : ∀ {c : ZMod (P.G₀.order d)}, c ≠ 0 → c • P.G₀.generator d ≠ 0 :=
+    fun hc h0 => hc (P.G₀.smul_generator_injective d (by simpa only [zero_smul] using h0))
+  rcases Prod.mk.inj hpair with ⟨hpk, hsk⟩
+  exact ⟨_, _, _, _, hsmul (hnz 0), hsmul (hnz 1),
+    fun i => hsmul (hnz ⟨i.val + 3, by omega⟩), hnz 2, hpk.symm, hsk.symm⟩
+
 private theorem isPPTOn_bbsKeyGenTuple (P : PairingGroupFamily) (r : ℕ) :
     IsPPTOn (encProd encUnary P.G₀.encDesc) (encFinFn (r + 3) encNat)
-      (fun p : ℕ × P.G₀.Desc => OracleComp.replicateFin (r + 3) (P.G₀.sampleExp p.1 p.2)) :=
-  IsPPTOn.replicateFin (P.G₀.isPPTOn_sampleExp
+      (fun p : ℕ × P.G₀.Desc => OracleComp.replicateFin (r + 3) (P.G₀.sampleNonzeroExp p.1 p.2)) :=
+  IsPPTOn.replicateFin (P.G₀.isPPTOn_sampleNonzeroExp
     (ComputableInPolyTime.fst encUnary P.G₀.encDesc)
     (ComputableInPolyTime.snd encUnary P.G₀.encDesc)) (r + 3)
 
@@ -360,9 +446,9 @@ private theorem isPPTOn_bbsKeyGenAux (P : PairingGroupFamily) (r : ℕ) :
     IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd encBits encBits)
       (fun p : ℕ × P.G₀.Desc =>
         (fun zs : Fin (r + 3) → ℕ => bbsKeyGenFinish P p.2 (List.ofFn zs)) <$>
-          OracleComp.replicateFin (r + 3) (P.G₀.sampleExp p.1 p.2)) := by
+          OracleComp.replicateFin (r + 3) (P.G₀.sampleNonzeroExp p.1 p.2)) := by
   have hcomp : IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd encBits encBits) fun p => do
-      let zs ← OracleComp.replicateFin (r + 3) (P.G₀.sampleExp p.1 p.2)
+      let zs ← OracleComp.replicateFin (r + 3) (P.G₀.sampleNonzeroExp p.1 p.2)
       return bbsKeyGenFinish P p.2 (List.ofFn zs) :=
     (isPPTOn_bbsKeyGenTuple P r).bind_with (computableInPolyTime_bbsKeyGenWrap P r).isPPTOn
   exact hcomp.congr fun p => by simp [bind_pure_comp]
@@ -375,23 +461,29 @@ private theorem isPPTOn_bbsKeyGenAux (P : PairingGroupFamily) (r : ℕ) :
       (fun p : ℕ × P.G₀.Desc => bbsVectorKeyGen P p.2 r p.1) :=
   isPPTOn_bbsKeyGenAux P.toPairingGroupFamily r
 
-/-- Word-level BBS+ signing on canonical `r`-message vectors. Returns `[]` on malformed secret keys
-or messages. Remaps `(x + eRaw) % q = 0` to `1` modulo `q` (introducing a `1 / q` bias relative
-to uniform `e`, avoiding `x + e = 0` while keeping every step total strict-PPT). -/
+/-- Word-level BBS+ signing on canonical `r`-message vectors. Validates canonical non-identity
+`G₀` bases `(g₀Word, h₀Word, hWords)`, canonical nonzero secret key `0 < xNat < q`, and canonical
+`< q` message scalars (returning `[]` on malformed inputs). Samples `tNat` via
+`bbsSampleSignDenom` (`tNat ∈ {2, ..., q - 1}` for every odd prime `q > 2`, avoiding both `e = -x`
+and `e = 1 - x` without clamping collisions) and nonzero blinding `sNat ∈ {1, ..., q - 1}` via
+`P.G₀.sampleNonzeroExp`. -/
 noncomputable def bbsVectorSign (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ) (skWord msgWord : List Bool) : ProbComp (List Bool) := do
   match skPayloadDecoder.decode skWord, natListDecoder.decode msgWord with
   | some ⟨⟨g₀Word, h₀Word, hWords⟩, xNat⟩, some mNats =>
     let q := P.G₀.order d
-    if P.isElem₀ (d, g₀Word) && P.isElem₀ (d, h₀Word) && (hWords.length == r) &&
-        hWords.all (fun w => P.isElem₀ (d, w)) && (mNats.length == r) &&
-        mNats.all (· < q) then
-      let eRaw ← P.G₀.sampleExp n d
-      let sRaw ← P.G₀.sampleExp n d
-      let eNat := (nonzeroModOrOne q (xNat + eRaw) + (q - xNat % q)) % q
-      let sNat := sRaw % q
+    let zero₀ := P.G₀.encode d 0
+    if P.isElem₀ (d, g₀Word) && (g₀Word != zero₀) &&
+        P.isElem₀ (d, h₀Word) && (h₀Word != zero₀) &&
+        (hWords.length == r) &&
+        hWords.all (fun w => P.isElem₀ (d, w) && (w != zero₀)) &&
+        (0 < xNat) && (xNat < q) &&
+        (mNats.length == r) && mNats.all (· < q) then
+      let tNat ← bbsSampleSignDenom P.toPairingGroupFamily n d
+      let sNat ← P.G₀.sampleNonzeroExp n d
+      let eNat := (tNat + (q - xNat)) % q
       let commitWord := P.G₀.addScaledList d (r + 1) g₀Word (sNat :: mNats) (h₀Word :: hWords)
-      let invExp := BinaryGcd.modInv ((xNat + eNat) % q) q
+      let invExp := BinaryGcd.modInv (tNat % q) q
       let aWord := P.G₀.smul (d, invExp, commitWord)
       return encSigPayloadWord ⟨aWord, eNat, sNat⟩
     else
@@ -404,21 +496,24 @@ noncomputable def bbsVectorSign (P : DecodablePairingGroupFamily) (n : ℕ)
     IsPPTOn (encProd encUnary (encProd P.G₀.encDesc (encProd encBits encBits))) encBits
       (fun p : ℕ × P.G₀.Desc × List Bool × List Bool =>
         bbsVectorSign P p.1 p.2.1 r p.2.2.1 p.2.2.2) := by
-  realize_ppt [bbsVectorSign]
+  realize_ppt [bbsVectorSign, bne]
 
 /-- Deterministic word-level BBS+ verification on canonical `r`-message vectors over a
-`BiDecodablePairingGroupFamily`. Validates canonical `G₀` membership (`P.isElem₀`) for `g₀Word`,
-`h₀Word`, `hWords`, and `aWord`, canonical non-identity `G₁` membership
-(`P.isElem₁ (d, xWord) && (xWord != P.G₁.encode d 0)`) for the issuer public key `xWord`, and
-canonical scalar bounds `< q`. -/
+`BiDecodablePairingGroupFamily`. Validates canonical non-identity `G₀` membership for the
+public-key generator bases `(g₀Word, h₀Word, hWords)`, canonical `G₀` membership for `aWord`,
+canonical non-identity `G₁` membership (`P.isElem₁ (d, xWord) && (xWord != P.G₁.encode d 0)`) for
+the issuer public key `xWord`, and canonical scalar bounds `< q`. -/
 def bbsVectorVerify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (pkWord msgWord sigWord : List Bool) : Bool :=
   match pkPayloadDecoder.decode pkWord, natListDecoder.decode msgWord,
       sigPayloadDecoder.decode sigWord with
   | some ⟨⟨g₀Word, h₀Word, hWords⟩, xWord⟩, some mNats, some ⟨aWord, eNat, sNat⟩ =>
     let q := P.G₀.order d
-    if P.isElem₀ (d, g₀Word) && P.isElem₀ (d, h₀Word) && (hWords.length == r) &&
-        hWords.all (fun w => P.isElem₀ (d, w)) &&
+    let zero₀ := P.G₀.encode d 0
+    if P.isElem₀ (d, g₀Word) && (g₀Word != zero₀) &&
+        P.isElem₀ (d, h₀Word) && (h₀Word != zero₀) &&
+        (hWords.length == r) &&
+        hWords.all (fun w => P.isElem₀ (d, w) && (w != zero₀)) &&
         P.isElem₁ (d, xWord) && (xWord != P.G₁.encode d 0) &&
         (mNats.length == r) && mNats.all (· < q) &&
         P.isElem₀ (d, aWord) && (eNat < q) && (sNat < q) then
@@ -441,8 +536,36 @@ def bbsVectorVerify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : �
 
 /-! ### Completeness and verification equivalence -/
 
+/-- Boolean non-identity check on an encoded `G₀` group element agrees with `decide (u ≠ 0)`. -/
+theorem bne_encode₀_zero (P : PairingGroupFamily) (d : P.G₀.Desc) (u : P.G₀.Carrier d) :
+    (P.G₀.encode d u != P.G₀.encode d 0) = decide (u ≠ 0) := by
+  by_cases hu : u = 0
+  · simp [hu]
+  · rw [bne_iff_ne.mpr ((P.G₀.encode_injective d).ne hu), decide_eq_true hu]
+
+/-- Boolean non-identity membership check across `List.ofFn (P.G₀.encode d ∘ h)` agrees with
+`decide (∀ i, h i ≠ 0)`. -/
+theorem list_ofFn_isNonzeroElem₀_all (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    {r : ℕ} (h : Fin r → P.G₀.Carrier d) :
+    ((List.ofFn fun i : Fin r => P.G₀.encode d (h i)).all
+      (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) = decide (∀ i, h i ≠ 0) := by
+  have his : ∀ u : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d u) = true :=
+    P.toDecodableG₀.isElem_encode d
+  by_cases hall : ∀ i, h i ≠ 0
+  · rw [decide_eq_true hall, List.all_eq_true]
+    intro w hw
+    rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
+    rw [his, Bool.true_and, bne_encode₀_zero, decide_eq_true (hall i)]
+  · rw [decide_eq_false hall, Bool.eq_false_iff]
+    intro htrue
+    apply hall
+    intro i
+    have hi := List.all_eq_true.mp htrue _ (List.mem_ofFn.mpr ⟨i, rfl⟩)
+    rwa [his, Bool.true_and, bne_encode₀_zero, decide_eq_true_eq] at hi
+
 /-- Word-level verification on canonically encoded public key, `r`-message vector, and signature
-agrees with non-identity `pk ≠ 0` together with algebraic `BBSPlusSig.Verify`. -/
+agrees with non-identity generator bases `(g₀ ≠ 0, h₀ ≠ 0, ∀ i, h i ≠ 0)`, non-identity `pk ≠ 0`,
+and algebraic `BBSPlusSig.Verify`. -/
 theorem bbsVectorVerify_encode_iff (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (pk : P.G₁.Carrier d)
     (m : Fin r → ZMod (P.G₀.order d)) (sig : Sig (P.G₀.Carrier d) (P.G₀.order d)) :
@@ -450,7 +573,8 @@ theorem bbsVectorVerify_encode_iff (P : BiDecodablePairingGroupFamily) (d : P.G�
       List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk⟩
     let sigWord := encSigPayloadWord ⟨P.G₀.encode d sig.A, sig.e.val, sig.s.val⟩
     bbsVectorVerify P d r pkWord (encodeMsgVector m) sigWord = true ↔
-      pk ≠ 0 ∧ Verify (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) pk m sig := by
+      g₀ ≠ 0 ∧ h₀ ≠ 0 ∧ (∀ i, h i ≠ 0) ∧ pk ≠ 0 ∧
+        Verify (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) pk m sig := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   intro pkWord sigWord
   have hpkDec : pkPayloadDecoder.decode pkWord =
@@ -461,31 +585,57 @@ theorem bbsVectorVerify_encode_iff (P : BiDecodablePairingGroupFamily) (d : P.G�
   have hsigDec : sigPayloadDecoder.decode sigWord =
       some ⟨P.G₀.encode d sig.A, sig.e.val, sig.s.val⟩ := sigPayloadDecoder.decode_enc _
   have hallM := list_ofFn_zmodVal_all_lt m
-  have his : ∀ x : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d x) = true :=
-    fun x => P.toDecodableG₀.isElem_encode d x
+  have his₀ : ∀ u : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d u) = true :=
+    P.toDecodableG₀.isElem_encode d
   have his₁ : P.isElem₁ (d, P.G₁.encode d pk) = true := P.G₁Dec.isElem_encode d pk
-  have hallH : (List.ofFn fun i : Fin r => P.G₀.encode d (h i)).all
-      (fun w => P.isElem₀ (d, w)) = true := by
-    simp only [List.all_eq_true, List.mem_ofFn]
-    rintro _ ⟨i, rfl⟩
-    exact his (h i)
+  have hpkBne : (P.G₁.encode d pk != P.G₁.encode d 0) = decide (pk ≠ 0) := by
+    by_cases hpk : pk = 0
+    · simp [hpk]
+    · rw [bne_iff_ne.mpr ((P.G₁.encode_injective d).ne hpk), decide_eq_true hpk]
   have hcomm := addScaledList_msgCommit P.toPairingGroupFamily d r g₀ h₀ h sig.s m
   have hrhs : P.G₁.add (d, P.G₁.encode d pk,
       P.G₁.smul (d, sig.e.val, P.G₁.encode d (P.G₁.generator d))) =
       P.G₁.encode d (pk + sig.e • P.G₁.generator d) := by
     rw [P.G₁.smul_encode, ZMod.natCast_zmod_val, P.G₁.add_encode]
-  by_cases hpk : pk = 0
-  · subst hpk
-    simp only [bbsVectorVerify, hpkDec, hmDec, hsigDec, his, his₁, bne_self_eq_false,
-      List.length_ofFn, beq_self_eq_true, hallH, hallM, ZMod.val_lt, decide_true, Bool.true_and,
-      Bool.false_and, Bool.false_eq_true, ↓reduceIte, ne_eq, not_true_eq_false, false_and]
-  · have hne : (P.G₁.encode d pk != P.G₁.encode d 0) = true :=
-      bne_iff_ne.mpr ((P.G₁.encode_injective d).ne hpk)
-    simp only [bbsVectorVerify, hpkDec, hmDec, hsigDec, his, his₁, hne, List.length_ofFn,
-      beq_self_eq_true, hallH, hallM, ZMod.val_lt, decide_true, Bool.true_and, ↓reduceIte,
-      hcomm, hrhs, P.pairEncoded_encode, beq_iff_eq, (P.GT.encode_injective d).eq_iff, hpk, ne_eq,
-      not_false_eq_true, true_and]
-    rfl
+  dsimp only [bbsVectorVerify]
+  rw [hpkDec, hmDec, hsigDec]
+  dsimp only
+  simp only [his₀, bne_encode₀_zero, list_ofFn_isNonzeroElem₀_all, List.length_ofFn,
+    beq_self_eq_true, his₁, hpkBne, hallM, ZMod.val_lt, decide_true, Bool.and_true,
+    Bool.true_and, ite_eq_iff, Bool.false_eq_true, and_false, or_false, Bool.and_eq_true,
+    decide_eq_true_eq, hcomm, hrhs, P.pairEncoded_encode, beq_iff_eq,
+    (P.GT.encode_injective d).eq_iff]
+  tauto
+
+private theorem bbsVectorVerify_decode_guards (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (r : ℕ) {pkWord msgWord sigWord : List Bool}
+    (hver : bbsVectorVerify P d r pkWord msgWord sigWord = true) :
+    ∃ pk : PKPayloadWord,
+      pkWord = encPKPayloadWord pk ∧
+        P.isElem₀ (d, pk.triple.g₀Word) = true ∧ pk.triple.g₀Word ≠ P.G₀.encode d 0 ∧
+        P.isElem₀ (d, pk.triple.h₀Word) = true ∧ pk.triple.h₀Word ≠ P.G₀.encode d 0 ∧
+        pk.triple.hWords.length = r ∧
+        (∀ w ∈ pk.triple.hWords, P.isElem₀ (d, w) = true ∧ w ≠ P.G₀.encode d 0) ∧
+        P.isElem₁ (d, pk.xWord) = true ∧ pk.xWord ≠ P.G₁.encode d 0 := by
+  dsimp only [bbsVectorVerify] at hver
+  cases hpk : pkPayloadDecoder.decode pkWord with
+  | none => simp [hpk] at hver
+  | some pk =>
+    cases hm : natListDecoder.decode msgWord with
+    | none => simp [hpk, hm] at hver
+    | some mNats =>
+      cases hsig : sigPayloadDecoder.decode sigWord with
+      | none => simp [hpk, hm, hsig] at hver
+      | some sigVal =>
+        rcases pk with ⟨⟨g₀W, h₀W, hWs⟩, xW⟩
+        simp only [hpk, hm, hsig] at hver
+        split_ifs at hver with hok
+        simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, List.all_eq_true] at hok
+        rcases hok.1.1.1.1.1 with
+          ⟨⟨⟨⟨⟨⟨⟨hg₀E, hg₀Ne⟩, hh₀E⟩, hh₀Ne⟩, hhLen⟩, hhAll⟩, hxE⟩, hxNe⟩
+        exact ⟨⟨⟨g₀W, h₀W, hWs⟩, xW⟩,
+          ((pkPayloadDecoder.decode_eq_some_iff pkWord _).mp hpk).symm,
+          hg₀E, hg₀Ne, hh₀E, hh₀Ne, hhLen, hhAll, hxE, hxNe⟩
 
 /-- Any accepting `bbsVectorVerify` call validates that `pkWord` decodes to a `PKPayloadWord` whose
 `G₁` public-key word `pk.xWord` is a canonical non-identity group encoding
@@ -498,33 +648,64 @@ theorem bbsVectorVerify_xWord_valid (P : BiDecodablePairingGroupFamily) (d : P.G
         pk.xWord = P.G₁.encode d pk₁ ∧
         P.isElem₁ (d, pk.xWord) = true ∧
         pk₁ ≠ 0 := by
-  dsimp only [bbsVectorVerify] at hver
-  cases hpk : pkPayloadDecoder.decode pkWord with
-  | none => simp [hpk] at hver
-  | some pk =>
-    cases hm : natListDecoder.decode msgWord with
-    | none => simp [hpk, hm] at hver
-    | some mNats =>
-      cases hsig : sigPayloadDecoder.decode sigWord with
-      | none => simp [hpk, hm, hsig] at hver
-      | some sigVal =>
-        simp only [hpk, hm, hsig] at hver
-        split_ifs at hver with hok
-        simp only [Bool.and_eq_true, bne_iff_ne] at hok
-        have his₁ : P.isElem₁ (d, pk.xWord) = true := hok.1.1.1.1.1.1.2
-        have hne₁ : pk.xWord ≠ P.G₁.encode d 0 := hok.1.1.1.1.1.2
-        cases hdec : P.decode₁ d pk.xWord with
-        | none =>
-          simp [BiDecodablePairingGroupFamily.isElem₁, DecodablePrimeOrderGroupFamily.isElem,
-            BiDecodablePairingGroupFamily.G₁Dec, hdec] at his₁
-        | some pk₁ =>
-          have hxW : pk.xWord = P.G₁.encode d pk₁ := P.encode₁_eq_of_decode₁_eq_some hdec
-          have hpkNe : pk₁ ≠ 0 := fun h0 => hne₁ (hxW.trans (congrArg (P.G₁.encode d) h0))
-          exact ⟨pk, pk₁, ((pkPayloadDecoder.decode_eq_some_iff pkWord pk).mp hpk).symm,
-            hxW, his₁, hpkNe⟩
+  obtain ⟨pk, hpkEq, -, -, -, -, -, -, his₁, hne₁⟩ :=
+    bbsVectorVerify_decode_guards P d r hver
+  cases hdec : P.decode₁ d pk.xWord with
+  | none =>
+    simp [BiDecodablePairingGroupFamily.isElem₁, DecodablePrimeOrderGroupFamily.isElem,
+      BiDecodablePairingGroupFamily.G₁Dec, hdec] at his₁
+  | some pk₁ =>
+    have hxW : pk.xWord = P.G₁.encode d pk₁ := P.encode₁_eq_of_decode₁_eq_some hdec
+    exact ⟨pk, pk₁, hpkEq, hxW, his₁,
+      fun h0 => hne₁ (hxW.trans (congrArg (P.G₁.encode d) h0))⟩
 
-/-- Extract decoded message vector, group element, non-identity public-key witness, and scalars
-from a valid word-level verification check. -/
+private theorem decode₀_ne_zero_of_isElem₀ (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+    {w : List Bool} (helem : P.isElem₀ (d, w) = true) (hne : w ≠ P.G₀.encode d 0) :
+    ∃ u : P.G₀.Carrier d, w = P.G₀.encode d u ∧ u ≠ 0 := by
+  cases hdec : P.decode₀ d w with
+  | none =>
+    simp [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
+      DecodablePairingGroupFamily.toDecodableG₀, hdec] at helem
+  | some u =>
+    have hw : w = P.G₀.encode d u := P.encode_eq_of_decode₀_eq_some hdec
+    exact ⟨u, hw, fun h0 => hne (hw.trans (congrArg (P.G₀.encode d) h0))⟩
+
+/-- Any accepting `bbsVectorVerify` call validates that `pkWord` decodes to a `PKPayloadWord` whose
+`G₀` generator bases `(g₀Word, h₀Word, hWords)` are canonical non-identity group encodings of
+length `r`. -/
+theorem bbsVectorVerify_bases_valid (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
+    (pkWord msgWord sigWord : List Bool)
+    (hver : bbsVectorVerify P d r pkWord msgWord sigWord = true) :
+    ∃ (pk : PKPayloadWord) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d),
+      pkWord = encPKPayloadWord pk ∧
+        pk.triple = ⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
+          List.ofFn fun i => P.G₀.encode d (h i)⟩ ∧
+        g₀ ≠ 0 ∧ h₀ ≠ 0 ∧ ∀ i, h i ≠ 0 := by
+  obtain ⟨⟨⟨g₀W, h₀W, hWs⟩, xW⟩, hpkEq, hg₀E, hg₀Ne, hh₀E, hh₀Ne, hhLen, hhAll, -, -⟩ :=
+    bbsVectorVerify_decode_guards P d r hver
+  dsimp only at hg₀E hg₀Ne hh₀E hh₀Ne hhLen hhAll
+  obtain ⟨g₀, hg₀W, hg₀0⟩ :=
+    decode₀_ne_zero_of_isElem₀ P.toDecodablePairingGroupFamily d hg₀E hg₀Ne
+  obtain ⟨h₀, hh₀W, hh₀0⟩ :=
+    decode₀_ne_zero_of_isElem₀ P.toDecodablePairingGroupFamily d hh₀E hh₀Ne
+  let h : Fin r → P.G₀.Carrier d :=
+    fun i => (P.decode₀ d (hWs[i.val]'(by omega))).getD 0
+  have hhItem : ∀ i : Fin r,
+      hWs[i.val]'(by omega) = P.G₀.encode d (h i) ∧ h i ≠ 0 := fun i => by
+    have hw := hhAll _ (List.getElem_mem (by omega : i.val < hWs.length))
+    obtain ⟨u, huW, hu0⟩ :=
+      decode₀_ne_zero_of_isElem₀ P.toDecodablePairingGroupFamily d hw.1 hw.2
+    have hhi : h i = u := by simp only [h, huW, P.decode₀_encode, Option.getD_some]
+    rw [hhi]
+    exact ⟨huW, hu0⟩
+  have hhW : hWs = List.ofFn fun i : Fin r => P.G₀.encode d (h i) :=
+    List.ext_getElem (by simp [hhLen]) fun i hi1 _ => by
+      simpa only [List.getElem_ofFn] using (hhItem ⟨i, by omega⟩).1
+  exact ⟨⟨⟨g₀W, h₀W, hWs⟩, xW⟩, g₀, h₀, h, hpkEq,
+    by simp only [hg₀W, hh₀W, hhW], hg₀0, hh₀0, fun i => (hhItem i).2⟩
+
+/-- Extract decoded message vector, group element, non-identity bases and public-key witnesses, and
+scalars from a valid word-level verification check. -/
 theorem bbsVectorVerify_unpack (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : ℕ)
     (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d) (pk₁ : P.G₁.Carrier d)
     (msgWord sigWord : List Bool)
@@ -535,7 +716,7 @@ theorem bbsVectorVerify_unpack (P : BiDecodablePairingGroupFamily) (d : P.G₀.D
     ∃ (m : Fin r → ZMod (P.G₀.order d)) (a : P.G₀.Carrier d) (e s : ZMod (P.G₀.order d)),
       msgWord = encodeMsgVector m ∧
         sigWord = encSigPayloadWord ⟨P.G₀.encode d a, e.val, s.val⟩ ∧
-        pk₁ ≠ 0 ∧
+        g₀ ≠ 0 ∧ h₀ ≠ 0 ∧ (∀ i, h i ≠ 0) ∧ pk₁ ≠ 0 ∧
         Verify (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) pk₁ m ⟨a, e, s⟩ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let q := P.G₀.order d
@@ -558,9 +739,9 @@ theorem bbsVectorVerify_unpack (P : BiDecodablePairingGroupFamily) (d : P.G₀.D
       have heLt : eNat < q := hok.1.2
       have hsLt : sNat < q := hok.2
       cases hdec : P.decode₀ d aWord with
-      | none => simp [DecodablePairingGroupFamily.isElem₀,
-          DecodablePrimeOrderGroupFamily.isElem, DecodablePairingGroupFamily.toDecodableG₀,
-          hdec] at haElem
+      | none =>
+        simp [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
+          DecodablePairingGroupFamily.toDecodableG₀, hdec] at haElem
       | some a =>
         have haW : aWord = P.G₀.encode d a := P.encode_eq_of_decode₀_eq_some hdec
         let m : Fin r → ZMod q := fun i => (mNats.getD i.val 0 : ZMod q)
@@ -569,8 +750,7 @@ theorem bbsVectorVerify_unpack (P : BiDecodablePairingGroupFamily) (d : P.G₀.D
             have hiLt := hmLt mNats[i] (List.getElem_mem hi1)
             simp [m, ZMod.val_natCast, Nat.mod_eq_of_lt hiLt, List.getD_eq_getElem?_getD, hi1]
         have hmEnc : msgWord = encodeMsgVector m := by
-          have hdecM := ((natListDecoder.decode_eq_some_iff msgWord mNats).mp hm).symm
-          rw [hdecM, hmList]
+          rw [((natListDecoder.decode_eq_some_iff msgWord mNats).mp hm).symm, hmList]
           rfl
         let e : ZMod q := (eNat : ZMod q)
         let s : ZMod q := (sNat : ZMod q)
@@ -580,112 +760,149 @@ theorem bbsVectorVerify_unpack (P : BiDecodablePairingGroupFamily) (d : P.G₀.D
           rw [← haW, heVal, hsVal]
           exact ((sigPayloadDecoder.decode_eq_some_iff sigWord _).mp hsig).symm
         rw [hmEnc, hsigEnc] at hver
-        have ⟨hpkNe, hverify⟩ := (bbsVectorVerify_encode_iff P d r g₀ h₀ h pk₁ m ⟨a, e, s⟩).mp hver
-        exact ⟨m, a, e, s, hmEnc, hsigEnc, hpkNe, hverify⟩
+        exact ⟨m, a, e, s, hmEnc, hsigEnc,
+          (bbsVectorVerify_encode_iff P d r g₀ h₀ h pk₁ m ⟨a, e, s⟩).mp hver⟩
 
 private theorem bbsVectorSign_word_cast_eq (P : DecodablePairingGroupFamily)
     (d : P.G₀.Desc) (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
-    (x : ZMod (P.G₀.order d)) (m : Fin r → ZMod (P.G₀.order d)) (eRaw sRaw : ℕ) :
+    (x : ZMod (P.G₀.order d)) (m : Fin r → ZMod (P.G₀.order d)) {tNat sNat : ℕ}
+    (ht1 : 1 ≤ tNat) (htLt : tNat < P.G₀.order d) (hsLt : sNat < P.G₀.order d) :
     let q := P.G₀.order d
     let params := toBBSParams P.toPairingGroupFamily d r g₀ h₀ h
-    let eNat := (nonzeroModOrOne q (x.val + eRaw) + (q - x.val % q)) % q
-    let sNat := sRaw % q
-    let e : ZMod q := (if (eRaw : ZMod q) + x = 0 then 1 else (eRaw : ZMod q) + x) - x
-    encSigPayloadWord ⟨P.G₀.smul (d, BinaryGcd.modInv ((x.val + eNat) % q) q,
+    let eNat := (tNat + (q - x.val)) % q
+    let e : ZMod q := (tNat : ZMod q) - x
+    encSigPayloadWord ⟨P.G₀.smul (d, BinaryGcd.modInv (tNat % q) q,
       P.G₀.addScaledList d (r + 1) (P.G₀.encode d g₀) (sNat :: List.ofFn fun i => (m i).val)
         (P.G₀.encode d h₀ :: List.ofFn fun i => P.G₀.encode d (h i))), eNat, sNat⟩ =
-      encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
-        e.val, ((sRaw : ZMod q)).val⟩ := by
+      encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sNat : ZMod q)).A,
+        e.val, ((sNat : ZMod q)).val⟩ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro q params eNat sNat e
+  intro q params eNat e
   have hqPos : 0 < q := hprime.elim.pos
-  have hsum : (((x.val + eRaw) : ℕ) : ZMod q) = (eRaw : ZMod q) + x := by
-    push_cast; rw [ZMod.natCast_zmod_val, add_comm]
-  have hnz : ((nonzeroModOrOne q (x.val + eRaw) : ℕ) : ZMod q) =
-      if (eRaw : ZMod q) + x = 0 then 1 else (eRaw : ZMod q) + x := by
-    rw [nonzeroModOrOne_cast, hsum]
   have heCast : (eNat : ZMod q) = e := by
     dsimp only [eNat, e]
-    rw [ZMod.natCast_mod, Nat.cast_add, hnz, ZMod.natCast_sub_mod_eq_neg, ZMod.natCast_zmod_val,
-      sub_eq_add_neg]
+    rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub (ZMod.val_lt x).le, ZMod.natCast_self,
+      zero_sub, ZMod.natCast_zmod_val, sub_eq_add_neg]
   have heVal : eNat = e.val := by
     rw [← heCast, ZMod.val_natCast, Nat.mod_eq_of_lt (Nat.mod_lt _ hqPos)]
-  have hxeNE : x + e ≠ 0 := by
-    dsimp only [e]; split_ifs with hz
-    · simp
-    · simpa [add_sub_cancel, add_comm] using hz
-  have hxMod : ((x.val + eNat) % q : ℕ) ≠ 0 := fun h0 => by
-    apply hxeNE
-    have h1 := (ZMod.natCast_eq_zero_iff (x.val + eNat) q).mpr (Nat.dvd_of_mod_eq_zero h0)
-    push_cast at h1; rwa [ZMod.natCast_zmod_val, heCast] at h1
-  have hcop : Nat.Coprime ((x.val + eNat) % q) q :=
-    (hprime.elim.coprime_iff_not_dvd.mpr
-      (Nat.not_dvd_of_pos_of_lt (Nat.pos_of_ne_zero hxMod) (Nat.mod_lt _ hqPos))).symm
-  have hinv : ((BinaryGcd.modInv ((x.val + eNat) % q) q : ℕ) : ZMod q) = (x + e)⁻¹ := by
-    rw [BinaryGcd.modInv_eq_zmod_inv_val hqPos hcop, ZMod.natCast_zmod_val, ZMod.natCast_mod,
-      Nat.cast_add, ZMod.natCast_zmod_val, heCast]
-  have hsVal : sNat = ((sRaw : ZMod q)).val := by simp [sNat, ZMod.val_natCast]
-  have hcomm := addScaledList_msgCommit P.toPairingGroupFamily d r g₀ h₀ h (sRaw : ZMod q) m
-  rw [← hsVal] at hcomm
-  rw [hcomm, P.G₀.smul_encode, hinv, heVal, hsVal]
-  rfl
+  have hxeEq : x + e = (tNat : ZMod q) := add_sub_cancel _ _
+  have hinv : ((BinaryGcd.modInv (tNat % q) q : ℕ) : ZMod q) = (x + e)⁻¹ := by
+    rw [Nat.mod_eq_of_lt htLt,
+      BinaryGcd.natCast_modInv_eq_inv_of_prime hprime.out (by omega) htLt, hxeEq]
+  have hsVal : sNat = ((sNat : ZMod q)).val := (ZMod.val_natCast_of_lt hsLt).symm
+  have hcomm : P.G₀.addScaledList d (r + 1) (P.G₀.encode d g₀)
+      (sNat :: List.ofFn fun i => (m i).val)
+      (P.G₀.encode d h₀ :: List.ofFn fun i => P.G₀.encode d (h i)) =
+      P.G₀.encode d (msgCommit params (sNat : ZMod q) m) := by
+    simpa only [← hsVal] using
+      addScaledList_msgCommit P.toPairingGroupFamily d r g₀ h₀ h (sNat : ZMod q) m
+  rw [hcomm, P.G₀.smul_encode, hinv, heVal]
+  dsimp only [signVal]
+  rw [← hsVal]
 
-/-- Exact probabilistic law characterization of `bbsVectorSign` on well-formed secret keys and
-encoded `r`-message vectors. -/
+/-- Exact probabilistic law characterization of `bbsVectorSign` on valid non-identity secret keys
+and encoded `r`-message vectors. -/
 theorem bbsVectorSign_eval_eq (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
-    (x : ZMod (P.G₀.order d)) (m : Fin r → ZMod (P.G₀.order d)) :
+    (x : ZMod (P.G₀.order d)) (hg₀ : g₀ ≠ 0) (hh₀ : h₀ ≠ 0) (hh : ∀ i, h i ≠ 0)
+    (hx : x ≠ 0) (m : Fin r → ZMod (P.G₀.order d)) :
     let q := P.G₀.order d
     let params := toBBSParams P.toPairingGroupFamily d r g₀ h₀ h
     let skWord := encSKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
       List.ofFn fun i => P.G₀.encode d (h i)⟩, x.val⟩
     ProbComp.eval (bbsVectorSign P n d r skWord (encodeMsgVector m)) =
-      ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod q)).bind fun z =>
-        (ProbComp.eval (P.G₀.sampleExp n d)).map fun sRaw : ℕ =>
-          let e := (if z + x = 0 then 1 else z + x) - x
-          encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sRaw : ZMod q)).A,
-            e.val, ((sRaw : ZMod q)).val⟩ := by
+      ((ProbComp.eval (bbsSampleSignDenom P.toPairingGroupFamily n d)).map
+          (Nat.cast : ℕ → ZMod q)).bind fun t =>
+        (ProbComp.eval (P.G₀.sampleNonzeroExp n d)).map fun sNat : ℕ =>
+          let e := t - x
+          encSigPayloadWord ⟨P.G₀.encode d (signVal params x m e (sNat : ZMod q)).A,
+            e.val, ((sNat : ZMod q)).val⟩ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have : NeZero (P.G₀.order d) := ⟨hprime.elim.ne_zero⟩
   intro q params skWord
-  have hallM := list_ofFn_zmodVal_all_lt m
+  have hxPos : 0 < x.val := Nat.pos_of_ne_zero fun h0 => hx ((ZMod.val_eq_zero x).mp h0)
+  have his₀ : ∀ u : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d u) = true :=
+    P.toDecodableG₀.isElem_encode d
   have hmDec : natListDecoder.decode (encodeMsgVector m) =
       some (List.ofFn fun i => (m i).val) := natListDecoder.decode_enc _
   dsimp only [bbsVectorSign]
   rw [skPayloadDecoder.decode_enc, hmDec]
   dsimp only
-  have hcond : (P.isElem₀ (d, P.G₀.encode d g₀) && P.isElem₀ (d, P.G₀.encode d h₀) &&
-      ((List.ofFn fun i => P.G₀.encode d (h i)).length == r) &&
-      (List.ofFn fun i => P.G₀.encode d (h i)).all (fun w => P.isElem₀ (d, w)) &&
-      ((List.ofFn fun i : Fin r => (m i).val).length == r) &&
-      (List.ofFn fun i : Fin r => (m i).val).all (· < P.G₀.order d)) = true := by
-    simp [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
-      DecodablePairingGroupFamily.toDecodableG₀, P.decode₀_encode, hallM]
-  rw [hcond]
-  simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map]
-  refine congrArg (PMF.bind (ProbComp.eval (P.G₀.sampleExp n d))) (funext fun eRaw => ?_)
-  refine congrArg (PMF.bind (ProbComp.eval (P.G₀.sampleExp n d))) (funext fun sRaw => ?_)
-  exact congrArg PMF.pure (bbsVectorSign_word_cast_eq P d r g₀ h₀ h x m eRaw sRaw)
+  simp only [his₀, bne_encode₀_zero, list_ofFn_isNonzeroElem₀_all, decide_eq_true hg₀,
+    decide_eq_true hh₀, decide_eq_true hh, List.length_ofFn, beq_self_eq_true, hxPos,
+    ZMod.val_lt x, decide_true, list_ofFn_zmodVal_all_lt m, Bool.and_self, ↓reduceIte,
+    ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]
+  refine PMF.bind_congr_on_support _ _ _ fun tNat ht => ?_
+  obtain ⟨ht1, htLt, -⟩ := bbsSampleSignDenom_mem_support P.toPairingGroupFamily n d ht
+  refine PMF.bind_congr_on_support _ _ _ fun sNat hs => ?_
+  obtain ⟨-, hsLt⟩ := P.G₀.mem_support_sampleNonzeroExp n d hs
+  exact congrArg PMF.pure (bbsVectorSign_word_cast_eq P d r g₀ h₀ h x m ht1 htLt hsLt)
 
-private theorem bbsVectorSign_canonical_extract (P : DecodablePairingGroupFamily) (n : ℕ)
+/-- `bbsVectorSign` rejects any secret-key payload with `xNat = 0`, `xNat ≥ q`, or an identity
+`G₀` base (`g₀Word = encode 0`, `h₀Word = encode 0`, or `encode 0 ∈ hWords`), returning `pure []`.
+-/
+theorem bbsVectorSign_eq_pure_nil_of_invalid (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (r : ℕ) (sk : SKPayloadWord) (msgWord : List Bool)
+    (hbad : sk.xNat = 0 ∨ P.G₀.order d ≤ sk.xNat ∨
+      sk.triple.g₀Word = P.G₀.encode d 0 ∨ sk.triple.h₀Word = P.G₀.encode d 0 ∨
+      P.G₀.encode d 0 ∈ sk.triple.hWords) :
+    bbsVectorSign P n d r (encSKPayloadWord sk) msgWord = pure [] := by
+  rcases sk with ⟨⟨g₀W, h₀W, hWs⟩, xNat⟩
+  dsimp only [bbsVectorSign]
+  rw [skPayloadDecoder.decode_enc]
+  cases natListDecoder.decode msgWord with
+  | none => rfl
+  | some mNats =>
+    dsimp only at hbad ⊢
+    have hfalse : (P.isElem₀ (d, g₀W) && (g₀W != P.G₀.encode d 0) &&
+        P.isElem₀ (d, h₀W) && (h₀W != P.G₀.encode d 0) &&
+        (hWs.length == r) && hWs.all (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0)) &&
+        decide (0 < xNat) && decide (xNat < P.G₀.order d) &&
+        (mNats.length == r) && mNats.all (· < P.G₀.order d)) = false := by
+      refine Bool.eq_false_iff.mpr fun hok => ?_
+      simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, List.all_eq_true] at hok
+      rcases hbad with rfl | hxGe | hg0 | hh0 | hmem0
+      · exact Nat.lt_irrefl 0 hok.1.1.1.2
+      · exact Nat.not_lt_of_ge hxGe hok.1.1.2
+      · exact hok.1.1.1.1.1.1.1.1.2 hg0
+      · exact hok.1.1.1.1.1.1.2 hh0
+      · exact (hok.1.1.1.1.2 _ hmem0).2 rfl
+    rw [hfalse]
+    rfl
+
+/-- Support characterization for `bbsVectorSign` on valid non-identity secret keys: every emitted
+signature encodes `signVal params x m e s` with `x + e ≠ 0`, nonzero blinding `s ≠ 0`, and (for
+every odd prime `q > 2`) `x + e ≠ 1` (`e ≠ 1 - x`). -/
+theorem bbsVectorSign_mem_support (P : DecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) (r : ℕ) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
-    (x : ZMod (P.G₀.order d)) (m : Fin r → ZMod (P.G₀.order d)) {sigWord : List Bool}
+    (x : ZMod (P.G₀.order d)) (hg₀ : g₀ ≠ 0) (hh₀ : h₀ ≠ 0) (hh : ∀ i, h i ≠ 0)
+    (hx : x ≠ 0) (m : Fin r → ZMod (P.G₀.order d)) {sigWord : List Bool}
     (hsig : sigWord ∈ (ProbComp.eval (bbsVectorSign P n d r
       (encSKPayloadWord ⟨⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
         List.ofFn fun i => P.G₀.encode d (h i)⟩, x.val⟩)
       (encodeMsgVector m))).support) :
-    ∃ e s : ZMod (P.G₀.order d), x + e ≠ 0 ∧
-      let sig := signVal (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) x m e s
-      sigWord = encSigPayloadWord ⟨P.G₀.encode d sig.A, sig.e.val, sig.s.val⟩ := by
+    ∃ e s : ZMod (P.G₀.order d),
+      x + e ≠ 0 ∧ s ≠ 0 ∧ (2 < P.G₀.order d → x + e ≠ 1) ∧
+      sigWord = encSigPayloadWord
+        ⟨P.G₀.encode d (signVal (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) x m e s).A,
+          e.val, s.val⟩ := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   let q := P.G₀.order d
-  rw [bbsVectorSign_eval_eq] at hsig
-  supp_cases hsig with ⟨z, -, sRaw, -, rfl⟩
-  refine ⟨(if z + x = 0 then 1 else z + x) - x, (sRaw : ZMod q), ?_, rfl⟩
-  split_ifs with h0
-  · rw [add_sub_cancel]
-    exact one_ne_zero
-  · simpa [add_comm] using h0
+  rw [bbsVectorSign_eval_eq P n d r g₀ h₀ h x hg₀ hh₀ hh hx m] at hsig
+  simp only [PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hsig
+  rcases hsig with ⟨_, ⟨tNat, ht, rfl⟩, sNat, hs, rfl⟩
+  obtain ⟨_, htLt, ht2⟩ := bbsSampleSignDenom_mem_support P.toPairingGroupFamily n d ht
+  have hsNe : (sNat : ZMod q) ≠ 0 := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d hs
+  have hxeEq : x + ((tNat : ZMod q) - x) = (tNat : ZMod q) := add_sub_cancel _ _
+  have htNe0 : (tNat : ZMod q) ≠ 0 :=
+    bbsSampleSignDenom_natCast_ne_zero P.toPairingGroupFamily n d ht
+  have htNe1 : 2 < q → (tNat : ZMod q) ≠ 1 := fun hgt h1 => by
+    have hv := congrArg ZMod.val h1
+    rw [ZMod.val_natCast_of_lt htLt, ZMod.val_one] at hv
+    have := ht2 hgt
+    omega
+  exact ⟨(tNat : ZMod q) - x, (sNat : ZMod q), by rwa [hxeEq], hsNe,
+    fun hgt => by rw [hxeEq]; exact htNe1 hgt, rfl⟩
 
 /-- Completeness of word-level BBS+ signatures: every signature in the support of `bbsVectorSign`
 for a key pair in the support of `bbsVectorKeyGen` passes `bbsVectorVerify`. -/
@@ -699,35 +916,117 @@ theorem bbsVectorVerify_sign (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : 
         (encodeMsgVector m))).support) :
     bbsVectorVerify P d r pkWord (encodeMsgVector m) sigWord = true := by
   have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  rw [bbsVectorKeyGen_eval_eq] at hkeys
-  simp only [PMF.mem_support_map_iff] at hkeys
-  obtain ⟨zs, _, hpairEq⟩ := hkeys
-  rcases hpairEq with ⟨rfl, rfl⟩
-  let q := P.G₀.order d
-  let x : ZMod q := if (zs 2 : ZMod q) = 0 then 1 else (zs 2 : ZMod q)
-  have hx0 : x ≠ 0 := by
-    dsimp only [x]
-    split_ifs with h0
-    · exact one_ne_zero
-    · exact h0
-  have hpk0 : x • P.G₁.generator d ≠ 0 := fun h =>
-    hx0 (P.G₁.toFamily.smul_generator_injective d (by simpa only [zero_smul] using h))
-  let g₀ := (zs 0 : ZMod q) • P.G₀.generator d
-  let h₀ := (zs 1 : ZMod q) • P.G₀.generator d
-  let h : Fin r → P.G₀.Carrier d :=
-    fun i => (zs ⟨i.val + 3, by omega⟩ : ZMod q) • P.G₀.generator d
-  obtain ⟨e, s, hxe, hsigEq⟩ :=
-    bbsVectorSign_canonical_extract P.toDecodablePairingGroupFamily n d r g₀ h₀ h x m hsig
-  rw [hsigEq]
+  obtain ⟨g₀, h₀, h, x, hg₀, hh₀, hh, hx, rfl, rfl⟩ :=
+    bbsVectorKeyGen_mem_support P.toDecodablePairingGroupFamily d r n hkeys
+  have hpk0 : x • P.G₁.generator d ≠ 0 := fun h0 =>
+    hx (P.G₁.toFamily.smul_generator_injective d (by simpa only [zero_smul] using h0))
+  obtain ⟨e, s, hxe, -, -, rfl⟩ :=
+    bbsVectorSign_mem_support P.toDecodablePairingGroupFamily n d r g₀ h₀ h x hg₀ hh₀ hh hx m hsig
   exact (bbsVectorVerify_encode_iff P d r g₀ h₀ h (x • P.G₁.generator d) m
     (signVal (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) x m e s)).mpr
-    ⟨hpk0, verify_signVal (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) x m e s hxe⟩
+    ⟨hg₀, hh₀, hh, hpk0,
+      verify_signVal (toBBSParams P.toPairingGroupFamily d r g₀ h₀ h) x m e s hxe⟩
 
 section ConcreteChecks
 
-private example : nonzeroModOrOne 7 0 = 1 ∧ nonzeroModOrOne 7 7 = 1 ∧
-    nonzeroModOrOne 7 4 = 4 := by
-  decide
+-- Positive witness: every key pair in `bbsVectorKeyGen` support has non-identity `G₀` bases and
+-- nonzero secret key, and every signature in `bbsVectorSign` support verifies, carries nonzero
+-- blinding `s ≠ 0`, and (for odd prime order `2 < q`) avoids `e = 1 - x` (`A ≠ msgCommit`
+-- whenever `msgCommit ≠ 0`).
+private example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
+    (hgt : 2 < P.G₀.order d) {pkWord skWord : List Bool}
+    (hkeys : (pkWord, skWord) ∈
+      (ProbComp.eval (bbsVectorKeyGen P.toDecodablePairingGroupFamily d r n)).support)
+    (m : Fin r → ZMod (P.G₀.order d)) {sigWord : List Bool}
+    (hsig : sigWord ∈
+      (ProbComp.eval (bbsVectorSign P.toDecodablePairingGroupFamily n d r skWord
+        (encodeMsgVector m))).support) :
+    bbsVectorVerify P d r pkWord (encodeMsgVector m) sigWord = true ∧
+      (∃ (pk : PKPayloadWord) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d),
+        pkWord = encPKPayloadWord pk ∧
+          pk.triple = ⟨P.G₀.encode d g₀, P.G₀.encode d h₀,
+            List.ofFn fun i => P.G₀.encode d (h i)⟩ ∧
+          g₀ ≠ 0 ∧ h₀ ≠ 0 ∧ ∀ i, h i ≠ 0) ∧
+      ∀ aWord eNat sNat,
+        sigWord = encSigPayloadWord ⟨aWord, eNat, sNat⟩ →
+        sNat ≠ 0 ∧
+          ((eNat : ZMod (P.G₀.order d)) +
+            (((skPayloadDecoder.decode skWord).elim 0 SKPayloadWord.xNat : ℕ) :
+              ZMod (P.G₀.order d))) ≠ 1 := by
+  have hv := bbsVectorVerify_sign P n d r hkeys m hsig
+  refine ⟨hv, bbsVectorVerify_bases_valid P d r pkWord (encodeMsgVector m) sigWord hv, ?_⟩
+  obtain ⟨g₀, h₀, h, x, hg₀, hh₀, hh, hx, -, rfl⟩ :=
+    bbsVectorKeyGen_mem_support P.toDecodablePairingGroupFamily d r n hkeys
+  obtain ⟨e, s, -, hs0, hne1, hsigEq⟩ :=
+    bbsVectorSign_mem_support P.toDecodablePairingGroupFamily n d r g₀ h₀ h x hg₀ hh₀ hh hx m hsig
+  intro aWord eNat sNat hEq
+  rcases SigPayloadWord.mk.inj (encSigPayloadWord.injective (hEq.symm.trans hsigEq)) with
+    ⟨-, rfl, rfl⟩
+  rw [skPayloadDecoder.decode_enc]
+  simp only [Option.elim_some, ZMod.natCast_zmod_val]
+  exact ⟨fun h0 => hs0 ((ZMod.val_eq_zero s).mp h0), by rw [add_comm]; exact hne1 hgt⟩
+
+-- Negative/boundary witnesses (refuting zero-base forgeries, key-leaking exponent clamping, and
+-- zero-key/zero-base signing):
+-- (1) zero-base triples never lie in `bbsVectorKeyGen` support and are unconditionally rejected
+--     by `bbsVectorVerify`;
+-- (2) `bbsVectorSign` returns `pure []` on `xNat = 0`, `xNat ≥ q`, or any zero base, and for
+--     `2 < q` never emits `eNat = (1 - x).val` or `sNat = 0`.
+private example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
+    (hgt : 2 < P.G₀.order d) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
+    (pk : P.G₁.Carrier d) (m : Fin r → ZMod (P.G₀.order d))
+    (sig : Sig (P.G₀.Carrier d) (P.G₀.order d)) (skWord msgWord : List Bool)
+    (x : ZMod (P.G₀.order d)) (hx : x ≠ 0) (aWord : List Bool) (sNat : ℕ) :
+    let zero₀ := P.G₀.encode d 0
+    let zeroTriple : GroupTripleWord := ⟨zero₀, zero₀, List.replicate r zero₀⟩
+    let pkZeroG₀ := encPKPayloadWord ⟨⟨zero₀, P.G₀.encode d h₀,
+      List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk⟩
+    let pkZeroH₀ := encPKPayloadWord ⟨⟨P.G₀.encode d g₀, zero₀,
+      List.ofFn fun i => P.G₀.encode d (h i)⟩, P.G₁.encode d pk⟩
+    let validTriple : GroupTripleWord :=
+      ⟨P.G₀.encode d g₀, P.G₀.encode d h₀, List.ofFn fun i => P.G₀.encode d (h i)⟩
+    let sigWord := encSigPayloadWord ⟨P.G₀.encode d sig.A, sig.e.val, sig.s.val⟩
+    (encPKPayloadWord ⟨zeroTriple, P.G₁.encode d pk⟩, skWord) ∉
+        (ProbComp.eval (bbsVectorKeyGen P.toDecodablePairingGroupFamily d r n)).support ∧
+      bbsVectorVerify P d r pkZeroG₀ (encodeMsgVector m) sigWord = false ∧
+      bbsVectorVerify P d r pkZeroH₀ (encodeMsgVector m) sigWord = false ∧
+      (∀ i : Fin r, h i = 0 →
+        bbsVectorVerify P d r (encPKPayloadWord ⟨validTriple, P.G₁.encode d pk⟩)
+          (encodeMsgVector m) sigWord = false) ∧
+      bbsVectorSign P.toDecodablePairingGroupFamily n d r
+        (encSKPayloadWord ⟨validTriple, 0⟩) msgWord = pure [] ∧
+      bbsVectorSign P.toDecodablePairingGroupFamily n d r
+        (encSKPayloadWord ⟨zeroTriple, x.val⟩) msgWord = pure [] ∧
+      (g₀ ≠ 0 → h₀ ≠ 0 → (∀ i, h i ≠ 0) →
+        encSigPayloadWord ⟨aWord, (1 - x).val, sNat⟩ ∉
+          (ProbComp.eval (bbsVectorSign P.toDecodablePairingGroupFamily n d r
+            (encSKPayloadWord ⟨validTriple, x.val⟩) (encodeMsgVector m))).support) := by
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  intro zero₀ zeroTriple pkZeroG₀ pkZeroH₀ validTriple sigWord
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hmem
+    obtain ⟨g₀', _, _, _, hg₀', _, _, _, hpkEq, _⟩ :=
+      bbsVectorKeyGen_mem_support P.toDecodablePairingGroupFamily d r n hmem
+    have hEq := (GroupTripleWord.mk.inj (PKPayloadWord.mk.inj
+      (encPKPayloadWord.injective hpkEq)).1).1
+    exact hg₀' (P.G₀.encode_injective d hEq.symm)
+  · exact Bool.eq_false_iff.mpr fun ht =>
+      ((bbsVectorVerify_encode_iff P d r 0 h₀ h pk m sig).mp ht).1 rfl
+  · exact Bool.eq_false_iff.mpr fun ht =>
+      ((bbsVectorVerify_encode_iff P d r g₀ 0 h pk m sig).mp ht).2.1 rfl
+  · intro i hi
+    exact Bool.eq_false_iff.mpr fun ht =>
+      ((bbsVectorVerify_encode_iff P d r g₀ h₀ h pk m sig).mp ht).2.2.1 i hi
+  · exact bbsVectorSign_eq_pure_nil_of_invalid P.toDecodablePairingGroupFamily n d r _ msgWord
+      (Or.inl rfl)
+  · exact bbsVectorSign_eq_pure_nil_of_invalid P.toDecodablePairingGroupFamily n d r _ msgWord
+      (Or.inr (Or.inr (Or.inl rfl)))
+  · intro hg₀ hh₀ hh hmem
+    obtain ⟨e, _, _, _, hne1, hEq⟩ := bbsVectorSign_mem_support P.toDecodablePairingGroupFamily
+      n d r g₀ h₀ h x hg₀ hh₀ hh hx m hmem
+    have heVal := (SigPayloadWord.mk.inj (encSigPayloadWord.injective hEq)).2.1
+    have heEq : 1 - x = e := ZMod.val_injective (P.G₀.order d) heVal
+    exact hne1 hgt (by rw [← heEq, add_sub_cancel])
 
 end ConcreteChecks
 
