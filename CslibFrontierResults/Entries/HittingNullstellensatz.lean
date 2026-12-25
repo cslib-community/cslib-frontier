@@ -184,7 +184,20 @@ register_result "hitting-nullstellensatz-fractional" where
     Cslib.Logic.PL.Hitting.exists_nsr_ratBitCost_of_isWeightedRefutation,
     Cslib.Logic.PL.Hitting.exists_isWeightedRefutation_of_nsr_ratBitCost
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent source and statement audit by a fresh-context Claude Code agent \
+    (not an author; not human review) on 2026-12-25 at commit 9bed2382f0, the head of pull request \
+    #22362, recorded in \
+    https://github.com/cslib-community/cslib-frontier/pull/22362#issuecomment-8061663966. Checked \
+    exists_nsr_ratBitCost_of_isWeightedRefutation and \
+    exists_isWeightedRefutation_of_nsr_ratBitCost with the definitions they use (ratBitCost, \
+    ratSize, WeightedClause, IsWeightedRefutation, coeffCost, polyCost, nzCount, CNF.toPCRPolys, \
+    NS.IsProof, NS.degree) against Braulov–Filmus–Smal arXiv:2612.37676v1 (22 Dec 2026, \
+    https://arxiv.org/abs/2612.37676v1): the bit size of fractions and the size of a refutation in \
+    Section 2.2, the size of a Nullstellensatz refutation in Section 3, Theorem 3.4 items 4 and 5 \
+    with the definition of strong polynomial equivalence, and the proof of Theorem 3.4, read in \
+    the HTML rendering (https://arxiv.org/html/2612.37676v1, no page numbers) through an automated \
+    fetch tool; the PDF and the Lean proofs were not inspected."
   scope := "The bit size of a rational q = a / b in lowest terms is \
     Cslib.Logic.PL.Hitting.ratBitCost q = Nat.size |a| + Nat.size b, the source's bit(a/b) = \
     ⌈log₂(1 + |a|)⌉ + ⌈log₂(1 + b)⌉. Only nonzero weights and nonzero coefficients are charged, as \

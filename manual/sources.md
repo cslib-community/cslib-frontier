@@ -2672,7 +2672,7 @@ The source's proof says only that each coefficient of `Q_k` is a signed sum of c
 From Nullstellensatz to hitting refutations (`exists_isWeightedRefutation_of_nsr_ratBitCost`), the bit size of the weights is at most that of the multipliers and the width at most the degree.
 In both directions the multipliers of the clause polynomials have coefficients in a subsemiring of `ℚ` when the weights lie in it, and conversely: the nonnegative rationals give item 4 and the whole of `ℚ` gives item 5.
 The entry `hitting-nullstellensatz-variants` of the result registry records Theorem 3.3 and items 1–3 of Theorem 3.4.
-The entry `hitting-nullstellensatz-fractional` of the result registry records items 4 and 5 of Theorem 3.4.
+The entry `hitting-nullstellensatz-fractional` of the result registry records items 4 and 5 of Theorem 3.4; its `reviewNote` records the independent check of Sections 2.2 and 3 (an agent check, not human review).
 
 <a id="bravermancohengarg2020"></a>
 ## bravermancohengarg2020
