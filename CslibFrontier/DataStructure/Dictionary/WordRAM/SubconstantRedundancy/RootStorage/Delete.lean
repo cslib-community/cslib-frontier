@@ -20,11 +20,17 @@ Word-RAM realization step extending `...RootStorage.Query` toward `#5349` ([LiLi
 
 ## Main definitions
 
+* `RootStorage.readRootKeyQuotGenProg`: non-exposed parameter-free reader returning the dense
+  `(key, quot)` pair at local slot `(u₁, idx)` (`cost ≤ 4`).
 * `RootStorage.rootDeleteGenProg`: parameter-free (`¬ReadsWidth`) `O(1)`-amortized level-1 root
   swap-with-last deletion program (`⟨1, qDel, vDel⟩` on hit, `⟨0, 0, 0⟩` on miss).
 
 ## Main results
 
+* `RootStorage.memoryCost_readRootKeyQuotGenProg`, `RootStorage.readRootKeyQuot_framedTriple`,
+  `RootStorage.realizes_readRootKeyQuotGen`: exact `memoryCost` equation (`4` memory calls),
+  read-only `Memory.FramedTriple` (`cost ≤ 4`), and `Realizes .exact` (`work = 0`) certificate for
+  `readRootKeyQuotGenProg`.
 * `RootStorage.rootDeleteGenProg_framedTriple`, `RootStorage.realizes_rootDeleteGen`:
   amortized `Memory.FramedTriple` (`cost ≤ 36 * fe.slabSize + 852`, `memoryCost` potential
   bound `+ 1044`) and `Realizes .exact` certificates, lifting the `memoryCost` bounds to
@@ -204,7 +210,9 @@ private theorem realizes_rootKeyQuotOff :
     dsimp only [oneSliceBits, rootKeyArrOff, rootSlicesOff, rootHdrBits, Fits] at *
     omega
 
-private def readRootKeyQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+/-- Non-exposed parameter-free reader returning `(readRootKey fe mem u₁ idx,
+readRootQuot fe mem u₁ idx)` for dense local slot `(u₁, idx)` (`cost ≤ 4`). -/
+def readRootKeyQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (fe, (u₁, idx)) => do
     let (kOff, qOff) ← rootKeyQuotOffProg (fe, (u₁, idx))
     let k ← readBitsAtGenProg ⟨fe.streamBase, kOff, fe.fpBits, fe.w⟩
@@ -235,6 +243,12 @@ private theorem clientResult_readRootKeyQuotGenProg (fe : RootForestEnv) (u₁ i
     clientResult_readBitsAtGenProg, StateTransitionSpec.clientResult_pure, readRootKey,
     readRootQuot]
 
+/-- Exact memory operation count for `readRootKeyQuotGenProg` (`4` memory calls). -/
+theorem memoryCost_readRootKeyQuotGenProg (d : RootForestEnv × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (readRootKeyQuotGenProg d) s = 4 := by
+  simp only [readRootKeyQuotGenProg, rootKeyQuotOffProg_eq, pure_bind, memoryCost_bind',
+    memoryCost_readBitsAtGenProg, memoryCost_pure]
+
 private theorem clientState_writeRootKeyQuotGenProg (fe : RootForestEnv) (u₁ idx k q : ℕ)
     (s : Memory.State) :
     (Memory.spec 0).clientState s (writeRootKeyQuotGenProg (fe, (u₁, idx, k, q))) =
@@ -244,7 +258,8 @@ private theorem clientState_writeRootKeyQuotGenProg (fe : RootForestEnv) (u₁ i
   simp only [writeRootKeyQuotGenProg, rootKeyQuotOffProg_eq, pure_bind,
     StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg]
 
-private theorem realizes_readRootKeyQuotGen :
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `readRootKeyQuotGenProg`. -/
+theorem realizes_readRootKeyQuotGen :
     Realizes .exact readRootKeyQuotGenProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
   realize [realizes_rootKeyQuotOff, realizes_readBitsAtGen] <;>
     try rw [clientState_rootKeyQuotOffProg, clientResult_rootKeyQuotOffProg]
@@ -263,7 +278,8 @@ private theorem realizes_writeRootKeyQuotGen :
     exact match h with
       | ⟨_, _, hv, hu, hidx⟩ => (rootKeyQuotSlot_bounds (hv.of_frontier le_rfl) hu hidx).2.2.2
 
-private theorem readRootKeyQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe : RootForestEnv}
+/-- Read-only `Memory.FramedTriple` specification (`cost ≤ 4`) for `readRootKeyQuotGenProg`. -/
+theorem readRootKeyQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) (hu : u₁ < fe.numRoots)
     (hidx : idx < fe.tableCap1) :
     Memory.FramedTriple w s (readRootKeyQuotGenProg (fe, (u₁, idx))) 4 ∅ fun r t =>

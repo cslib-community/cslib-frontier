@@ -40,7 +40,7 @@ Word-RAM loop invariants and state-transition theorems connecting `SubtreeSample
 4. **Pre- and post-sampling slice properties (`§4`)**: `SliceItemsProps`,
    `sliceItems_canonical_props` (combining `sliceCut` membership,
    `TreeSchedule.SeedAssignment.ancestorsGood_of_subtree_and_base`, `ancestorsGood_invariants`,
-   and `testBit_readBitSlice` low-bit truncation), `PostSampleProps`, and
+   and `DfsCoordSpec.readBitsAt_low_bits` low-bit truncation), `PostSampleProps`, and
    `postSample_canonical_props`.
 5. **Inner and outer loop transitions (`§5`)**: `InnerStepPost`, `finishInnerStep_pos` (inner-level
    routing with `RouteNodeSlicePost`), `finishInnerStep_neg` (leaf-level compression with
@@ -585,20 +585,6 @@ theorem outerSpan_init_inv {r nTmp j : ℕ} (c : SubtreeLoopCtx h)
   · exact ⟨rfl, fun _ hk => (Nat.not_lt_zero _ hk).elim⟩
 
 /-! ## Section 4: Pre- and Post-Sampling Slice Properties -/
-
-private theorem readBitsAt_low_bits {streamBase off k m w : ℕ} {mem : ℕ → ℕ}
-    (hw : 0 < w) (hkm : k ≤ m) (hmw : m ≤ w) :
-    readBitsAt streamBase off k w mem = readBitsAt streamBase off m w mem % 2 ^ k := by
-  apply Nat.eq_of_testBit_eq
-  intro r
-  rw [Nat.testBit_mod_two_pow]
-  by_cases hr : r < k
-  · rw [decide_eq_true hr, Bool.true_and, readBitsAt, readBitsAt,
-      testBit_readBitSlice (Nat.mod_lt off hw) (hkm.trans hmw) mem hr,
-      testBit_readBitSlice (Nat.mod_lt off hw) hmw mem (hr.trans_le hkm)]
-  · rw [decide_eq_false hr, Bool.false_and]
-    exact Nat.testBit_lt_two_pow ((readBitsAt_lt _ _ k _ _).trans_le
-      (Nat.pow_le_pow_right Nat.two_pos (Nat.le_of_not_lt hr)))
 
 private theorem activeAt_eq_slice {P : TreeSchedule} {S : Finset (Fin P.paddedUniv)}
     {lvl0 j len : ℕ} (h0j : lvl0 ≤ j) (hjd : j ≤ P.depth) (u₀ : Fin (P.numNodes lvl0))

@@ -74,10 +74,11 @@ permutation during rehashing:
   `canonical_extTab_end_le_forest`, `canonical_slotDecodeLayout`: `Realizes .exact` (`work = 0`),
   canonical `Memory.FramedTriple` (`cost ≤ 48`, read-only `∅`), external-table pre-forest
   containment, and `SlotDecodeLayout` certificate.
-* `poolSlotValid_of_rep`, `canonical_slotCode_parts_lt_shiftBits`, `ExtTabValid.len_le_cap`,
+* `poolSlotValid_of_rep`, `canonical_slotCode_parts_lt_shiftBits`,
+  `canonical_extBound_le_workMax`, `ExtTabValid.len_le_cap`,
   `leafSlot_bounds`, `validActiveSlotCode_and_bounds_of_canonical`,
   `decodeSlotOff_disj_of_canonical_ne`: root-pool slot validity, component-width bounds,
-  external-table capacity bound, leaf-slot index and prefix bounds, active-code validity and range
+  external-table capacity bounds, leaf-slot index and prefix bounds, active-code validity and range
   containment, and pairwise ordered disjointness of decoded `valLowBitsOf h`-bit slices.
 * `exists_canonical_desc_witness`: closed existence witness at `U = V = 2 ^ (2 * L)` with
   `4 ≤ depth`, `1 ≤ valLowBitsOf h`, full-layout frontier, `Memory.WellFormed`, populated
@@ -712,21 +713,28 @@ structure ExtTabValid (P : TreeSchedule) (dec : SlotDecodeCfg)
     readExtSlotLvl dec mem i₁ = readExtSlotLvl dec mem i₂ →
     readExtSlotIdx dec mem i₁ = readExtSlotIdx dec mem i₂ → i₁ = i₂
 
+/-- On `canonicalSchedule h` with `1 ≤ ℓ₀ ≤ P.depth`, the external-table bound
+`2 * P.delta ℓ₀ + 2` fits within `workMaxSubtreeItems P`. -/
+theorem canonical_extBound_le_workMax {U V n R p_min q_min p_max q_max ℓ₀ : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max)
+    (h1 : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
+    2 * (canonicalSchedule h).delta ℓ₀ + 2 ≤ workMaxSubtreeItems (canonicalSchedule h) := by
+  let P := canonicalSchedule h
+  have h6d : 6 * P.delta ℓ₀ ≤ P.nFloor ℓ₀ := canonicalSchedule_six_mul_delta_le_nFloor h hℓ₀
+  have h6 : 6 ≤ P.nFloor ℓ₀ := (canonicalSchedule_concentrationReady h).six_le_nFloor ℓ₀ hℓ₀
+  have hanti : P.nFloor ℓ₀ ≤ P.nFloor 1 := P.nFloor_antitone h1 hℓ₀
+  have hnh1 : P.nHigh 1 = P.nFloor 1 + P.delta 1 := P.nHigh_one
+  change 2 * P.delta ℓ₀ + 2 ≤ P.nHigh 1 + 2 * P.delta 1
+  omega
+
 /-- On `canonicalSchedule h` with `1 ≤ ℓ₀ ≤ P.depth`, `ExtTabValid.len_le_delta` implies
 `extLen ≤ workMaxSubtreeItems P`. -/
 theorem ExtTabValid.len_le_cap {U V n R p_min q_min p_max q_max ℓ₀ count1 extLen : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {dec : SlotDecodeCfg} {mem : ℕ → ℕ}
     (hext : ExtTabValid (canonicalSchedule h) dec ℓ₀ count1 extLen mem)
     (h1 : 1 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) :
-    extLen ≤ workMaxSubtreeItems (canonicalSchedule h) := by
-  let P := canonicalSchedule h
-  have h6d : 6 * P.delta ℓ₀ ≤ P.nFloor ℓ₀ := canonicalSchedule_six_mul_delta_le_nFloor h hℓ₀
-  have h6 : 6 ≤ P.nFloor ℓ₀ := (canonicalSchedule_concentrationReady h).six_le_nFloor ℓ₀ hℓ₀
-  have hanti : P.nFloor ℓ₀ ≤ P.nFloor 1 := P.nFloor_antitone h1 hℓ₀
-  have hnh1 : P.nHigh 1 = P.nFloor 1 + P.delta 1 := P.nHigh_one
-  have hlen : extLen ≤ 2 * P.delta ℓ₀ + 2 := hext.len_le_delta
-  change extLen ≤ P.nHigh 1 + 2 * P.delta 1
-  omega
+    extLen ≤ workMaxSubtreeItems (canonicalSchedule h) :=
+  hext.len_le_delta.trans (canonical_extBound_le_workMax h h1 hℓ₀)
 
 /-- Canonical classification of an active compact slot code for a subtree rooted at level `ℓ₀`:
 a level-1 root-pool slot (when `ℓ₀ = 1`), a descendant inner-table slot (`2 ≤ ℓ < P.depth`),
