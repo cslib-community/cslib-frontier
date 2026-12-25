@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.DecisionTree.Cost
 public import CslibFrontier.Computability.DecisionTree.Leaves
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Agreement
+import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!
 # Removing repeated decision-tree queries
@@ -227,5 +228,37 @@ theorem complexity_eval_fill_le [Fintype ι] (t : DecisionTree ι β) (ρ : Part
   exact hx ▸ (Finset.card_le_card fun j hj => Finset.mem_inter.2
     ⟨queries_prune_subset_of_agrees t ρ (PartialAssignment.agrees_fill ρ x)
       (((t.prune ρ).queries_eq_of_forall_mem_queries (hfill x)).symm ▸ hj), hfree x hj⟩).trans (h x)
+
+/-- Relabeling leaves does not affect which variables occur on a path. -/
+theorem QueriesDistinctFrom.map {γ : Type*} {A : Finset ι} {t : DecisionTree ι β}
+    (h : t.QueriesDistinctFrom A) (g : β → γ) : (t.map g).QueriesDistinctFrom A := by
+  induction t generalizing A with
+  | leaf => trivial
+  | node i l r ihl ihr => exact ⟨h.1, ihl h.2.1, ihr h.2.2⟩
+
+/-- The least number of leaves of a tree computing `f`, over a finite set of variables
+[O'Donnell, Definition 3.14][ODonnell2014]. Pruning shows that the minimum is attained
+without repeating any query along a path. -/
+@[nolint unusedArguments]
+noncomputable def sizeComplexity [Finite ι] (f : (ι → Bool) → β) : ℕ :=
+  sInf {s | ∃ t : DecisionTree ι β, t.Computes f ∧ t.leafCount ≤ s}
+
+omit [DecidableEq ι] in
+theorem sizeComplexity_le_leafCount [Finite ι] {f : (ι → Bool) → β} {t : DecisionTree ι β}
+    (ht : t.Computes f) : sizeComplexity f ≤ t.leafCount :=
+  Nat.sInf_le_of_le ht
+
+/-- A minimum-size tree can always be chosen without repeated queries. -/
+theorem exists_computes_leafCount_eq_sizeComplexity [Finite ι] (f : (ι → Bool) → β) :
+    ∃ t : DecisionTree ι β, t.Computes f ∧ t.QueriesDistinctFrom ∅ ∧
+      t.leafCount = sizeComplexity f := by
+  have := Fintype.ofFinite ι
+  obtain ⟨t, ht, he⟩ : ∃ t : DecisionTree ι β, t.Computes f ∧ t.leafCount = sizeComplexity f :=
+    Nat.exists_eq_sInf_of_exists leafCount ⟨(exists_computes f).choose,
+      (exists_computes f).choose_spec.1⟩
+  have hp : (t.prune PartialAssignment.empty).Computes f :=
+    fun x => (t.eval_prune_empty x).trans (ht x)
+  exact ⟨_, hp, queriesDistinctFrom_prune (by simp) t,
+    le_antisymm ((t.leafCount_prune_le _).trans_eq he) (sizeComplexity_le_leafCount hp)⟩
 
 end Cslib.DecisionTree
