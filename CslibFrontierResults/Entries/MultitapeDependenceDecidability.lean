@@ -27,11 +27,15 @@ register_result "multitape-automaton-dependence-decidability" where
     Cslib.Language.multitapeAccepts_inter_pi_nonempty_iff,
     Cslib.Language.notMem_iff_inter_pi_eq_empty
   ]
-  review := .agentReviewed
-  reviewNote := "Separate-context agent primary-source check by claude-source-22170 at commit \
-    e506598392 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed pp. \
-    545–546 and 576–580 from rendered page images; scan SHA-256 10c9ada5…a83bab): \
-    https://github.com/cslib-community/cslib-frontier/pull/22170#issuecomment-8049998068; agent \
+  review := .externalAgentReviewed
+  reviewNote := "Independent agent primary-source checks against JurgensenKonstantinidis1997 \
+    (first edition, Vol. 1, Ch. 8; scan SHA-256 10c9ada5…a83bab). (1) Outside-authoring-fleet \
+    check by codex-outside-source-22170 at commit aff8dc280f (printed pp. 522, 545–547, 550, 552 \
+    and 576–580), covering the corrected scope: \
+    https://github.com/cslib-community/cslib-frontier/pull/22170#issuecomment-8051384012. (2) \
+    Separate-context same-fleet check by claude-source-22170 at commit e506598392 (printed pp. \
+    545–546 and 576–580): \
+    https://github.com/cslib-community/cslib-frontier/pull/22170#issuecomment-8049998068. Agent \
     review, not human review."
   scope := "Both theorems for the abstract storage type finite state of Table 9.2 only: an n-tape \
     automaton is a Mathlib NFA over the actions TapeAction n α (an ε-move, or reading one letter \
