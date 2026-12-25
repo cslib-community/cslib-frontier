@@ -191,10 +191,13 @@ private def nestedAnd3 : WeftCircuit 2 2 := ⟨seriesAnd3, by decide, by decide�
 -- Closed neighborhoods contain their vertex, and ignore undeclared vertices and repetitions.
 example : DominatingSet.closedNeighborhoods P4 = [[0, 1], [0, 1, 2], [1, 2, 3], [2, 3]] ∧
     DominatingSet.closedNeighborhoods ⟨[4, 7], []⟩ = [[0], [1]] ∧
-    DominatingSet.closedNeighborhoods ⟨[0, 0], [(0, 0), (0, 5)]⟩ = [[0]] ∧
-    DominatingSet.circuitCode ⟨[], []⟩ = ([(.and 0, [])], [0]) ∧
+    DominatingSet.closedNeighborhoods ⟨[0, 0], [(0, 0), (0, 5)]⟩ = [[0]] := by decide
+
+example : DominatingSet.circuitCode ⟨[], []⟩ = ([(.and 0, [])], [0]) ∧
     DominatingSet.circuitCode ⟨[4, 7], [(4, 7)]⟩ =
-      ([(.or 2, [0, 1]), (.or 2, [0, 1]), (.and 2, [2, 3])], [4]) := by decide
+      ([(.or 2, [0, 1]), (.or 2, [0, 1]), (.and 2, [2, 3])], [4]) := by
+  simp only [DominatingSet.circuitCode_eq]
+  decide
 
 private theorem mem_WCS_iff {G : Graph} {k : ℕ} : DominatingSet.toWCS ⟨G, k⟩ ∈ WCS 2 2 ↔
     ∃ S ∈ G.vertices.toFinset.powerset, S.card = k ∧ DominatingSet.isDominating G S.toList := by
@@ -218,17 +221,21 @@ example : DominatingSet.toWCS ⟨⟨[], []⟩, 0⟩ ∈ WCS 2 2 ∧
   decide
 
 -- Weft two is not light, and weft one is; the refuter of a true input claims it false.
-example : cappedDepths (fun m => if 2 < m then 1 else 0) 2 3 [(.and 3, [0, 1, 2]),
-      (.and 3, [3, 1, 2])] = [0, 0, 0, 1, 2] ∧
+example : Circuit.rawDepthWithTable (largeGateCost Unbounded.signature) 3
+      [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] = [0, 0, 0, 1, 2] ∧
     lightWire 1 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 3 = true ∧
     lightWire 0 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 3 = false ∧
     lightWire 2 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 4 = false ∧
     lightWire 2 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 5 = false ∧
     outerCerts 0 2 [] 0 = [[(0, true)]] ∧ refuters 0 2 [] [(0, true)] = [[(0, false)]] ∧
     (toDominatingSet ⟨first, 0⟩).bound = 2 ∧
-    (toDominatingSet ⟨first, 0⟩).graph.vertices.length = 10 ∧
-    (toDominatingSet ⟨first, 1⟩).bound = 4 ∧
-    (toDominatingSet ⟨first, 1⟩).graph.vertices.length = 60 := by decide
+    (toDominatingSet ⟨first, 1⟩).bound = 4 := by decide
+
+example : (toDominatingSet ⟨first, 0⟩).graph.vertices.length = 10 ∧
+    (toDominatingSet ⟨first, 1⟩).graph.vertices.length = 60 := by
+  simp only [toDominatingSet, ToDominatingSet.graph, DominatingSet.vertices_selectionGraph,
+    List.length_range]
+  decide
 
 example : toDominatingSet ⟨first, 0⟩ ∉ DominatingSet ∧ toDominatingSet ⟨first, 1⟩ ∈ DominatingSet ∧
     toDominatingSet ⟨first, 3⟩ ∉ DominatingSet ∧

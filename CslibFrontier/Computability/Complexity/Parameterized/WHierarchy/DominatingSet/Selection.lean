@@ -36,6 +36,7 @@ is this library's.
 
 * `Cslib.Complexity.DominatingSet.selectionGraph_mem_iff`: its dominating sets with one vertex for
   every label are the solutions of the selection problem.
+* `Cslib.Complexity.DominatingSet.vertices_selectionGraph`: the vertex list of `selectionGraph`.
 * `Cslib.Complexity.DominatingSet.computableInPolyTime_selectionGraph`: building the graph is
   polynomial-time.
 -/
@@ -49,20 +50,27 @@ open Turing.MultiTapeTM
 variable {V C L : Type}
 
 /-- The vertices of the selection graph: the candidates, then two copies of every constraint. -/
-@[expose]
-def selectionVertices (vs : List V) (cs : List C) : List (V ⊕ C × Bool) :=
+private def selectionVertices (vs : List V) (cs : List C) : List (V ⊕ C × Bool) :=
   vs.map .inl ++ cs.flatMap fun c => [.inr (c, false), .inr (c, true)]
 
 /-- Adjacency in the selection graph: any two candidates, and a copy of a constraint with a
 candidate that meets it. -/
-@[expose]
-def selectionAdj (meets : C → V → Bool) (a b : V ⊕ C × Bool) : Bool :=
+private def selectionAdj (meets : C → V → Bool) (a b : V ⊕ C × Bool) : Bool :=
   b.elim (fun v => a.elim (fun _ => true) fun c => meets c.1 v) fun _ => false
 
 /-- The graph of the selection problem with candidates `vs` and constraints `cs`. -/
-@[expose]
 def selectionGraph (vs : List V) (cs : List C) (meets : C → V → Bool) : Graph :=
   Graph.ofAdj (selectionVertices vs cs) (selectionAdj meets)
+
+/-- The vertices of `selectionGraph vs cs meets` are `List.range (vs.length + 2 * cs.length)`. -/
+theorem vertices_selectionGraph (vs : List V) (cs : List C) (meets : C → V → Bool) :
+    (selectionGraph vs cs meets).vertices = List.range (vs.length + 2 * cs.length) := by
+  have hlen : (selectionVertices vs cs).length = vs.length + 2 * cs.length := by
+    simp only [selectionVertices, List.length_append, List.length_map, List.length_flatMap]
+    induction cs with
+    | nil => simp
+    | cons _ _ ih => simp; omega
+  simp [selectionGraph, Graph.ofAdj, hlen]
 
 private theorem inl_mem_selectionVertices {vs : List V} {cs : List C} {v : V} :
     .inl v ∈ selectionVertices vs cs ↔ v ∈ vs := by

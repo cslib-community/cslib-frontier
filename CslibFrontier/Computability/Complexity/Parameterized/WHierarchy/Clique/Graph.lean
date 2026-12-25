@@ -7,12 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Certificate
-public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy
-public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Clique.Bracket
+public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Brackets
 public import CslibFrontier.Computability.Complexity.Problems.Clique.OfAdj
-public import CslibFrontier.Foundations.Data.List.ListsUpTo
-import Mathlib.Data.List.GetD
 
 /-!
 # The graph of a circuit of weft one
@@ -55,10 +51,6 @@ holds on the selected input, which therefore satisfies the circuit.
 
 ## Main results
 
-* `Cslib.Complexity.WCS.ToClique.exists_positions`: consistent brackets for all lists of indices
-  describe one increasing selection of inputs.
-* `Cslib.Complexity.WCS.ToClique.checks_of_not_refutes`: claims that none of its correct brackets
-  refutes hold on the selected input.
 * `Cslib.Complexity.WCS.toClique_mem_Clique_iff`: the graph has a clique of the size exactly
   when the circuit has a satisfying input with `k` ones.
 * `Cslib.Complexity.WCS.ToClique.mem_Clique_of_eval`,
@@ -76,53 +68,14 @@ holds on the selected input, which therefore satisfies the circuit.
 namespace Cslib.Complexity.WCS
 
 open Circuits Circuits.Boolean Circuits.Boolean.Unbounded
-open Cslib.ForMathlib.List (listsUpTo mem_listsUpTo nodup_listsUpTo)
 
 namespace ToClique
 
 /-! ### The construction -/
 
-/-- The wire-value pairs of the wires of a gate list with `L` gates from `n` inputs. -/
-def claimUniverse (n L : ℕ) : List (ℕ × Bool) :=
-  (List.range (n + L)).flatMap fun w => [(w, true), (w, false)]
-
 /-- The certificates: lists of at most `2 ^ d` wire-value pairs that are valid for output `o`. -/
 def certs (d n : ℕ) (gates : List (Unbounded.Op × List ℕ)) (o : ℕ) : List (List (ℕ × Bool)) :=
-  (listsUpTo (claimUniverse n gates.length) (2 ^ d)).filter (WeftOne.claimsValid d n gates o)
-
-/-- The index-position pairs: `(j, s)` with `j < kk` and `s < n`. -/
-def pairs (n kk : ℕ) : List (ℕ × ℕ) :=
-  (List.range kk).flatMap fun j => (List.range n).map (j, ·)
-
-/-- The brackets: lists of at most `2 ^ (d + 1)` index-position pairs. -/
-def brackets (d n kk : ℕ) : List (List (ℕ × ℕ)) :=
-  listsUpTo (pairs n kk) (2 ^ (d + 1))
-
-/-- The index lists: lists of at most `2 ^ (d + 1)` indices below `kk`. -/
-def indexLists (d kk : ℕ) : List (List ℕ) :=
-  listsUpTo (List.range kk) (2 ^ (d + 1))
-
-/-- The partial input that a bracket describes. -/
-def knowList (n kk : ℕ) (P : List (ℕ × ℕ)) : List (Option Bool) :=
-  (List.range n).map (know kk P)
-
-/-- A bracket refutes a list of claims when Kleene evaluation from the partial input it describes
-finds a check of a claim false. -/
-def refutes (n kk : ℕ) (gates : List (Unbounded.Op × List ℕ)) (cl : List (ℕ × Bool))
-    (P : List (ℕ × ℕ)) : Bool :=
-  (cl.flatMap (WeftOne.claimChecks n gates)).any fun e =>
-    (kleeneEval (knowList n kk P) gates).getD e.1 none == some (!e.2)
-
-/-- A vertex: a certificate (`isCert = true`) with wire-value claims, or a bracket
-(`isCert = false`) with `(index, position)` pairs. -/
-structure Vertex where
-  /-- `true` for a certificate vertex, `false` for a bracket vertex. -/
-  isCert : Bool
-  /-- The certificate's wire-value claims (empty for a bracket vertex). -/
-  claims : List (ℕ × Bool)
-  /-- The bracket's `(index, position)` pairs (empty for a certificate vertex). -/
-  bracket : List (ℕ × ℕ)
-  deriving DecidableEq
+  (claimLists d n gates.length).filter (WeftOne.claimsValid d n gates o)
 
 /-- The vertices: the certificates, then the brackets. -/
 def vertices (d n kk : ℕ) (gates : List (Unbounded.Op × List ℕ)) (o : ℕ) : List Vertex :=
@@ -140,10 +93,6 @@ def vadj (n kk : ℕ) (gates : List (Unbounded.Op × List ℕ)) (v w : Vertex) :
 def graph (d n : ℕ) (gates : List (Unbounded.Op × List ℕ)) (o k : ℕ) : Graph :=
   Graph.ofAdj (vertices d n (min (n + 1) k) gates o) (vadj n (min (n + 1) k) gates)
 
-/-- The clique size for depth `d`, `n` inputs and weight `k`. -/
-def size (d n k : ℕ) : ℕ :=
-  (indexLists d (min (n + 1) k)).length + 1
-
 end ToClique
 
 open ToClique
@@ -157,28 +106,11 @@ namespace ToClique
 
 /-! ### Basic facts -/
 
-theorem mem_claimUniverse {n L : ℕ} {c : ℕ × Bool} : c ∈ claimUniverse n L ↔ c.1 < n + L := by
-  rcases c with ⟨w, _ | _⟩ <;> simp [claimUniverse]
-
 theorem mem_certs {d n : ℕ} {gates : List (Unbounded.Op × List ℕ)} {o : ℕ}
     {cl : List (ℕ × Bool)} :
     cl ∈ certs d n gates o ↔ cl.length ≤ 2 ^ d ∧ (∀ c ∈ cl, c.1 < n + gates.length) ∧
       WeftOne.claimsValid d n gates o cl = true := by
-  simp only [certs, List.mem_filter, mem_listsUpTo, mem_claimUniverse, and_assoc]
-
-theorem mem_pairs {n kk : ℕ} {p : ℕ × ℕ} : p ∈ pairs n kk ↔ p.1 < kk ∧ p.2 < n := by
-  simp [pairs, Prod.ext_iff]
-
-theorem mem_brackets {d n kk : ℕ} {P : List (ℕ × ℕ)} :
-    P ∈ brackets d n kk ↔ P.length ≤ 2 ^ (d + 1) ∧ ∀ p ∈ P, p.1 < kk ∧ p.2 < n := by
-  simp only [brackets, mem_listsUpTo, mem_pairs]
-
-theorem mem_indexLists {d kk : ℕ} {C : List ℕ} :
-    C ∈ indexLists d kk ↔ C.length ≤ 2 ^ (d + 1) ∧ ∀ j ∈ C, j < kk := by
-  simp only [indexLists, mem_listsUpTo, List.mem_range]
-
-theorem nodup_indexLists (d kk : ℕ) : (indexLists d kk).Nodup :=
-  nodup_listsUpTo List.nodup_range _
+  simp only [certs, List.mem_filter, mem_claimLists, and_assoc]
 
 theorem mem_vertices {d n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)} {o : ℕ} {v : Vertex} :
     v ∈ vertices d n kk gates o ↔
@@ -208,123 +140,6 @@ theorem vadj_brackets_iff (n kk : ℕ) (gates : List (Unbounded.Op × List ℕ))
       vadj n kk gates ⟨false, [], Q⟩ ⟨false, [], P⟩) = true ↔
       P.map Prod.fst ≠ Q.map Prod.fst ∧ consistent P Q = true := by
   grind [vadj, consistent_comm]
-
-/-! ### Refutation -/
-
-theorem length_knowList (n kk : ℕ) (P : List (ℕ × ℕ)) : (knowList n kk P).length = n := by
-  simp [knowList]
-
-theorem getD_knowList {n kk : ℕ} (P : List (ℕ × ℕ)) {s : ℕ} (hs : s < n) :
-    (knowList n kk P).getD s none = know kk P s := by
-  simp [knowList, List.getD_eq_getElem?_getD, hs]
-
-/-- A bracket whose partial input approximates `x` does not refute claims whose checks hold
-on `x`. -/
-theorem refutes_eq_false {n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)}
-    (h : Program.IsCodeFrom Unbounded.signature n 0 gates) {x : List Bool} {P : List (ℕ × ℕ)}
-    (hx : List.Forall₂ Approx (knowList n kk P) x) {cl : List (ℕ × Bool)}
-    (hchecks : ∀ e ∈ cl.flatMap (WeftOne.claimChecks n gates),
-      (evalCode Unbounded.interpretation false x gates).getD e.1 false = e.2) :
-    refutes n kk gates cl P = false := by
-  rw [refutes, List.any_eq_false]
-  intro e he hbad
-  have happ := approx_kleeneEval hx (length_eq_arity_of_isCodeFrom h) e.1
-  rw [beq_iff_eq.1 hbad, approx_some, hchecks e he] at happ
-  grind
-
-/-- The partial input of a bracket approximates `x` when every defined answer is right. -/
-theorem forall₂_knowList {n kk : ℕ} {P : List (ℕ × ℕ)} {x : List Bool} (hx : x.length = n)
-    (h : ∀ s < n, ∀ b, know kk P s = some b → b = x.getD s false) :
-    List.Forall₂ Approx (knowList n kk P) x := by
-  rw [List.forall₂_iff_get]
-  refine ⟨by simp [knowList, hx], fun i _ h₂ b hb => ?_⟩
-  simp only [knowList, List.get_eq_getElem, List.getElem_map, List.getElem_range] at hb
-  rw [h i (hx ▸ h₂) b hb, List.get_eq_getElem, List.getD_eq_getElem _ _ h₂]
-
-/-! ### Selected inputs -/
-
-/-- The input of length `n` whose ones are the positions `u 0, …, u (kk - 1)`. -/
-def selected (n kk : ℕ) (u : ℕ → ℕ) : BitString n :=
-  fun i => decide (∃ j < kk, u j = i.val)
-
-/-- Selecting `kk` increasing positions below `n` gives an input with `kk` ones. -/
-theorem weight_selected {n kk : ℕ} {u : ℕ → ℕ} (hu : StrictMonoOn u (Set.Iio kk))
-    (hun : ∀ j < kk, u j < n) : BitString.weight (selected n kk u) = kk :=
-  (Finset.card_bij (s := Finset.range kk) (fun j hj => ⟨u j, hun j (Finset.mem_range.1 hj)⟩)
-    (fun j hj => Finset.mem_filter.2
-      ⟨Finset.mem_univ _, decide_eq_true ⟨j, Finset.mem_range.1 hj, rfl⟩⟩)
-    (fun _ ha _ hb h => hu.injOn (Finset.mem_range.1 ha) (Finset.mem_range.1 hb) (Fin.mk.inj h))
-    fun _ hi => let ⟨j, hj, h⟩ := decide_eq_true_iff.1 (Finset.mem_filter.1 hi).2
-      ⟨j, Finset.mem_range.2 hj, Fin.ext h⟩).symm.trans (Finset.card_range kk)
-
-/-- Every input with `k` ones is the selected input of the increasing enumeration of its ones. -/
-theorem exists_eq_selected {n k : ℕ} (x : BitString n) (hk : BitString.weight x = k) :
-    ∃ u : ℕ → ℕ, StrictMonoOn u (Set.Iio k) ∧ (∀ j < k, u j < n) ∧ x = selected n k u := by
-  let e : Fin k ↪o Fin n := (Finset.univ.filter fun i : Fin n => x i = true).orderEmbOfFin hk
-  refine ⟨fun j => if h : j < k then (e ⟨j, h⟩).val else 0,
-    fun i hi j hj hij => by
-      simpa only [Set.mem_Iio.1 hi, Set.mem_Iio.1 hj, dite_true] using
-        show (e ⟨i, hi⟩).val < (e ⟨j, hj⟩).val from e.strictMono (Fin.mk_lt_mk.2 hij),
-    fun j hj => by simp [hj], funext fun i => ?_⟩
-  have hmem : i ∈ Set.range e ↔ x i = true := by
-    simpa using Set.ext_iff.1 (Finset.range_orderEmbOfFin _ hk) i
-  rw [Bool.eq_iff_iff, selected, decide_eq_true_eq, ← hmem]
-  exact ⟨fun ⟨j, hj⟩ => ⟨j.val, j.isLt, by simp [j.isLt, hj]⟩,
-    fun ⟨j, hj, h⟩ => ⟨⟨j, hj⟩, Fin.ext (by simpa [hj] using h)⟩⟩
-
-/-- Reading position `s < n` of the selected input. -/
-private theorem getD_ofFn_selected {n kk : ℕ} (u : ℕ → ℕ) {s : ℕ} (hs : s < n) :
-    (List.ofFn (selected n kk u)).getD s false = decide (∃ j < kk, u j = s) := by
-  simp [List.getD_eq_getElem?_getD, hs, selected]
-
-/-- A correct bracket refutes no claims whose checks hold on the selected input. -/
-theorem refutes_selected_eq_false {n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)}
-    (h : Program.IsCodeFrom Unbounded.signature n 0 gates) {u : ℕ → ℕ}
-    (hu : StrictMonoOn u (Set.Iio kk)) {P : List (ℕ × ℕ)}
-    (hP : ∀ p ∈ P, p.1 < kk ∧ p.2 = u p.1) {cl : List (ℕ × Bool)}
-    (hchecks : ∀ e ∈ cl.flatMap (WeftOne.claimChecks n gates),
-      (evalCode Unbounded.interpretation false (List.ofFn (selected n kk u)) gates).getD
-        e.1 false = e.2) :
-    refutes n kk gates cl P = false :=
-  refutes_eq_false h (forall₂_knowList List.length_ofFn fun s hs b hb => by
-    rw [know_sound hu hP hb, getD_ofFn_selected u hs]) hchecks
-
-/-- The correct brackets of two lists of indices below `kk` are consistent when `u` increases. -/
-theorem consistent_correct {kk : ℕ} {u : ℕ → ℕ} (hu : StrictMonoOn u (Set.Iio kk)) {C C' : List ℕ}
-    (hC : ∀ j ∈ C, j < kk) (hC' : ∀ j ∈ C', j < kk) :
-    consistent (C.map fun j => (j, u j)) (C'.map fun j => (j, u j)) = true := by
-  simp only [consistent_iff, List.mem_map, forall_exists_index, and_imp,
-    forall_apply_eq_imp_iff₂, pairOk_iff]
-  exact fun i hi j hj =>
-    ⟨(hu.injOn.eq_iff (hC i hi) (hC' j hj)).symm, (hu.lt_iff_lt (hC i hi) (hC' j hj)).symm⟩
-
-/-- **Consistent brackets describe positions.** If every list of indices has a bracket and
-brackets of different lists are consistent, all of them are correct for some increasing
-positions. -/
-theorem exists_positions {d n kk : ℕ} {B : List ℕ → List (ℕ × ℕ)}
-    (hB : ∀ C ∈ indexLists d kk, B C ∈ brackets d n kk ∧ (B C).map Prod.fst = C)
-    (hcons : ∀ C ∈ indexLists d kk, ∀ C' ∈ indexLists d kk, C ≠ C' →
-      consistent (B C) (B C') = true) :
-    ∃ u : ℕ → ℕ, StrictMonoOn u (Set.Iio kk) ∧ (∀ j < kk, u j < n) ∧
-      ∀ C ∈ indexLists d kk, ∀ p ∈ B C, p.1 < kk ∧ p.2 = u p.1 := by
-  have hsing : ∀ j < kk, [j] ∈ indexLists d kk := fun j hj =>
-    mem_indexLists.2 ⟨by simp [Nat.one_le_two_pow], by simpa using hj⟩
-  have hone : ∀ j < kk, ∃ s, B [j] = [(j, s)] ∧ s < n := fun j hj => by
-    obtain ⟨hmem, hfst⟩ := hB [j] (hsing j hj)
-    obtain ⟨⟨j', s⟩, hs, rfl⟩ := List.map_eq_singleton_iff.1 hfst
-    exact ⟨s, hs, ((mem_brackets.1 hmem).2 _ (hs ▸ List.mem_singleton_self _)).2⟩
-  choose! u hu hun using hone
-  refine ⟨u, fun i hi j hj hij => ?_, hun, fun C hC p hp => ?_⟩
-  · exact ((pairOk_iff _ _).1 (consistent_iff.1 (hcons _ (hsing i hi) _ (hsing j hj)
-      (by simpa using hij.ne)) (i, u i) (hu i hi ▸ List.mem_singleton_self _) (j, u j)
-      (hu j hj ▸ List.mem_singleton_self _))).2.1 hij
-  · have hp1 : p.1 < kk := ((mem_brackets.1 (hB C hC).1).2 p hp).1
-    refine ⟨hp1, ?_⟩
-    by_cases hCp : C = [p.1]
-    · rw [hCp, hu _ hp1] at hp
-      exact congrArg Prod.snd (List.mem_singleton.1 hp)
-    · exact ((pairOk_iff _ _).1 (consistent_iff.1 (hcons C hC _ (hsing _ hp1) hCp) p hp
-        (p.1, u p.1) (hu _ hp1 ▸ List.mem_singleton_self _))).1.1 rfl
 
 /-! ### Correctness -/
 
@@ -377,10 +192,6 @@ theorem mem_Clique_of_eval {d n : ℕ} (c : Circuit Unbounded.signature n 1) (hw
     · exact vadj_correct_brackets hu (mem_indexLists.1 hC).2 (mem_indexLists.1 hC').2
         fun h => hvw (h ▸ rfl)
 
-/-- The index list of a bracket vertex, and `none` for a certificate vertex. -/
-def label (v : Vertex) : Option (List ℕ) :=
-  if v.isCert then none else some (v.bracket.map Prod.fst)
-
 /-- Adjacent vertices have different labels: certificates are never adjacent to each other, and
 adjacent brackets have different lists of indices. -/
 private theorem label_ne_of_adj {n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)} {v w : Vertex}
@@ -418,39 +229,6 @@ private theorem clique_shape {d n kk : ℕ} {gates : List (Unbounded.Op × List 
   · obtain ⟨⟨_ | _, cl, P⟩, hv, hl⟩ := Finset.mem_image.1 (himg ▸
       Finset.mem_insert_of_mem (Finset.mem_image_of_mem _ (List.mem_toFinset.2 hC))) <;>
       grind [label, mem_vertices.1 (hTv _ hv)]
-
-/-- **The certificate survives.** If claims with checks at small depth are not refuted by a correct
-bracket of every list of indices, for positions `u` increasing on `[0, kk)`, every check of a claim
-holds on the selected input. A check is determined by at most `2 ^ d` inputs
-(`WeftOne.exists_determining`), which the bracket of some list of at most `2 ^ (d + 1)` indices
-describes (`exists_cover`). -/
-theorem checks_of_not_refutes {d n kk : ℕ} {gates : List (Unbounded.Op × List ℕ)}
-    (h : Program.IsCodeFrom Unbounded.signature n 0 gates)
-    {u : ℕ → ℕ} (hu : StrictMonoOn u (Set.Iio kk)) {cl : List (ℕ × Bool)}
-    (hsmall : ∀ e ∈ cl.flatMap (WeftOne.claimChecks n gates),
-      (WeftOne.smallDepths d n gates).getD e.1 (d + 1) ≤ d)
-    (hcover : ∀ C ∈ indexLists d kk, ∃ P, (∀ p ∈ P, p.1 < kk ∧ p.2 = u p.1) ∧
-      P.map Prod.fst = C ∧ refutes n kk gates cl P = false) :
-    ∀ e ∈ cl.flatMap (WeftOne.claimChecks n gates),
-      (evalCode Unbounded.interpretation false (List.ofFn (selected n kk u)) gates).getD
-        e.1 false = e.2 := by
-  intro e he
-  obtain ⟨S, hScard, hSlt, hSdet⟩ := WeftOne.exists_determining h (hsmall e he) le_rfl
-  obtain ⟨J, hJcard, hJlt, hJknow⟩ := exists_cover kk u S
-  obtain ⟨P, hPu, hPC, hnr⟩ := hcover J.toList (mem_indexLists.2
-    ⟨(Finset.length_toList J).trans_le (hJcard.trans
-      ((Nat.mul_le_mul_left 2 hScard).trans_eq (pow_succ' 2 d).symm)),
-      fun j hj => hJlt j (Finset.mem_toList.1 hj)⟩)
-  have hJP : ∀ j ∈ J, (j, u j) ∈ P := fun j hj => by
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.1 (hPC ▸ Finset.mem_toList.2 hj)
-    rwa [← (hPu p hp).2]
-  have hdet := hSdet (List.ofFn (selected n kk u)) (knowList n kk P) List.length_ofFn
-      (length_knowList n kk P) fun s hs => by
-    obtain ⟨b, hb⟩ := Option.ne_none_iff_exists'.1 (hJknow P hJP s hs)
-    rw [getD_knowList P (hSlt s hs), getD_ofFn_selected u (hSlt s hs), hb, know_sound hu hPu hb]
-  have hbad := List.any_eq_false.1 hnr e he
-  rw [hdet, beq_iff_eq, Option.some.injEq] at hbad
-  cases hb : e.2 <;> simp_all
 
 /-- **Soundness of the graph.** If the graph of a circuit has a clique of the size, the circuit
 has a satisfying input with `k` ones. -/

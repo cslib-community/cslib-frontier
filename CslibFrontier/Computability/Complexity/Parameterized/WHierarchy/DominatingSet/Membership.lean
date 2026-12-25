@@ -7,9 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.IndependentSet
+public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy
 public import CslibFrontier.Computability.Complexity.Problems.DominatingSet
 import CslibFrontier.Computability.Circuit.Encoding.Layer
+import CslibFrontier.Computability.Complexity.Problems.Graph.SelectedVertices
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -22,12 +23,22 @@ its closed neighborhood, the vertex itself and its neighbors, and outputs the co
 disjunctions. So it outputs `true` exactly when the set is dominating, and it has a satisfying
 input with `k` ones exactly when the graph has a dominating set of `k` vertices
 (`DominatingSet.toCircuit_satisfiableWithWeight_iff`). It has depth at most `2`, hence weft at most
-`2`. Building it is polynomial-time, so `DominatingSet` fpt-reduces to `WCS 2 2` and is in `W[2]`
-[Cygan et al., Section 13.3][CyganEtAl2015].
+`2`. Building it is polynomial-time, so exact-`k` `DominatingSet` fpt-reduces to `WCS 2 2` and
+belongs to the library's encoded class `W 2 encDominatingSet (·.bound)` (`DominatingSet_mem_W`).
 
 Isolated vertices, the empty graph and targets above the number of vertices need no special case: a
 closed neighborhood contains its vertex, the empty conjunction is `true` on the empty input, and no
 input has more ones than its length.
+
+### Scope and classical background
+
+* `DominatingSet` requires a dominating set of *exactly* `k` distinct declared vertices and rejects
+  `k > |V(G)|`, whereas Cygan et al., *Parameterized Algorithms*, Section 13.3 (Definition 13.16,
+  p. 437; Proposition 13.20, p. 438, authors' May 30, 2016 PDF) [CyganEtAl2015] state membership for
+  at-most-`k` domination and effective parameter bounds.
+* `W 2` is the library's `FPTReducible`-closure of `WCS 2 d` (arbitrary parameter functions `h` and
+  straight-line `WCS 2 2` circuits); the witness `DominatingSet.fptReducible_WCS` keeps the
+  parameter unchanged (`h := id`).
 
 ## Main definitions
 
@@ -40,11 +51,12 @@ input has more ones than its length.
 
 * `Cslib.Complexity.DominatingSet.toWCS_mem_WCS_iff`: correctness of the reduction.
 * `Cslib.Complexity.DominatingSet.fptReducible_WCS`: `DominatingSet` fpt-reduces to `WCS 2 2`.
-* `Cslib.Complexity.DominatingSet_mem_W`: `DominatingSet` is in `W[2]`.
+* `Cslib.Complexity.DominatingSet_mem_W`: `DominatingSet` is in the library's encoded class `W[2]`.
 
 ## References
 
-* [M. Cygan et al., *Parameterized Algorithms*, Section 13.3][CyganEtAl2015]
+* [M. Cygan et al., *Parameterized Algorithms*, Section 13.3, pp. 437–438][CyganEtAl2015]
+  (classical at-most-`k` background; authors' May 30, 2016 PDF)
 -/
 
 public section
@@ -65,15 +77,22 @@ def closedNeighborhoods (G : Graph) : List (List ℕ) :=
 
 /-- The gates of the circuit on `n` inputs for the lists `N` of inputs: the disjunction of every
 list, and the conjunction of these disjunctions. -/
-@[expose]
-def circuitGates (n : ℕ) (N : List (List ℕ)) : List (Unbounded.Op × List ℕ) :=
+private def circuitGates (n : ℕ) (N : List (List ℕ)) : List (Unbounded.Op × List ℕ) :=
   N.map (fun l => (.or l.length, l)) ++ [(.and N.length, (List.range N.length).map (n + ·))]
 
 /-- The code of the circuit of `G`: its gates, and as output the final conjunction. -/
-@[expose]
 def circuitCode (G : Graph) : List (Unbounded.Op × List ℕ) × List ℕ :=
   (circuitGates G.distinctVertices.length (closedNeighborhoods G),
     [G.distinctVertices.length + (closedNeighborhoods G).length])
+
+/-- Unfolding of `circuitCode G` in terms of `closedNeighborhoods G`. -/
+theorem circuitCode_eq (G : Graph) :
+    circuitCode G =
+      ((closedNeighborhoods G).map (fun l => (.or l.length, l)) ++
+        [(.and (closedNeighborhoods G).length,
+          (List.range (closedNeighborhoods G).length).map (G.distinctVertices.length + ·))],
+        [G.distinctVertices.length + (closedNeighborhoods G).length]) := by
+  rfl
 
 private theorem lt_of_mem_closedNeighborhoods {G : Graph} {l : List ℕ}
     (hl : l ∈ closedNeighborhoods G) : ∀ i ∈ l, i < G.distinctVertices.length := by
@@ -91,7 +110,7 @@ private theorem isCodeFrom_circuitGates {n : ℕ} {N : List (List ℕ)}
   · simp only [List.mem_map, List.mem_singleton] at hg
     grind
 
-theorem isSome_ofCode_circuitCode (G : Graph) :
+private theorem isSome_ofCode_circuitCode (G : Graph) :
     (Circuit.ofCode G.distinctVertices.length 1 (circuitCode G) :
       Option (Circuit Unbounded.signature _ 1)).isSome :=
   (Circuit.isSome_ofCode_iff ..).2
@@ -100,7 +119,6 @@ theorem isSome_ofCode_circuitCode (G : Graph) :
 
 /-- **The circuit of a graph**: one input for each distinct declared vertex, and the gates of
 `circuitCode`. -/
-@[expose]
 def toCircuit (G : Graph) : Σ n, Circuit Unbounded.signature n 1 :=
   ⟨G.distinctVertices.length,
     (Circuit.ofCode _ 1 (circuitCode G)).get (isSome_ofCode_circuitCode G)⟩
@@ -184,7 +202,6 @@ theorem weft_toCircuit_le (G : Graph) : (toCircuit G).2.weft ≤ 2 :=
 
 /-- **The instance of `WCS 2 2` of a graph and a target**: the circuit of the graph, with the target
 as weight. -/
-@[expose]
 def toWCS (x : DominatingSetInstance) : WCSInstance 2 2 :=
   ⟨⟨toCircuit x.graph, weft_toCircuit_le x.graph, depth_toCircuit_le x.graph⟩, x.bound⟩
 
@@ -222,8 +239,7 @@ theorem computableInPolyTime_toWCS :
         code_toCircuit]
       rfl
 
-/-- **`DominatingSet` fpt-reduces to `WCS 2 2`**, by a polynomial-time reduction that keeps the
-parameter. -/
+/-- **Exact-`k` `DominatingSet` fpt-reduces to `WCS 2 2`**, keeping the parameter (`h := id`). -/
 theorem fptReducible_WCS :
     FPTReducible encDominatingSet (encWCS 2 2) (·.bound) WCSInstance.weight DominatingSet
       (WCS 2 2) :=
@@ -232,7 +248,10 @@ theorem fptReducible_WCS :
 
 end DominatingSet
 
-/-- **Dominating Set is in `W[2]`** [Cygan et al., Section 13.3][CyganEtAl2015]. -/
+/-- **Exact-`k` `DominatingSet` belongs to the library's encoded class `W[2]`**
+(`W 2 encDominatingSet (·.bound)`). Background: Cygan et al., *Parameterized Algorithms*,
+Section 13.3 (Definition 13.16, p. 437; Proposition 13.20, p. 438, authors' May 30, 2016 PDF)
+[CyganEtAl2015] for at-most-`k` domination and effective parameter bounds. -/
 theorem DominatingSet_mem_W : DominatingSet ∈ W 2 encDominatingSet (·.bound) :=
   ⟨2, DominatingSet.fptReducible_WCS⟩
 

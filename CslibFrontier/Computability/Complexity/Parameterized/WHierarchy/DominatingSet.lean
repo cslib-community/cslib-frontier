@@ -7,12 +7,10 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Clique
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.DominatingSet.Graph
 public import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.DominatingSet.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.ListsUpTo
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -23,23 +21,43 @@ depth `d` (`WCS.computableInPolyTime_toDominatingSet`), and the number of vertic
 most `(k + 1) ^ 2 ^ (d + 1) + 1` (`WCS.ToClique.size_le`). With its correctness
 (`WCS.toDominatingSet_mem_iff`) it is an fpt-reduction from `WCS 2 d` to `DominatingSet`
 (`WCS.fptReducible_DominatingSet`), so `DominatingSet`, parameterized by the number of vertices to
-choose, is `W[2]`-hard (`DominatingSet_wHard`). With its membership in `W[2]`
-(`DominatingSet_mem_W`) it is `W[2]`-complete, and `W[2]` collapses to `FPT` exactly when
-`DominatingSet` is in `FPT` (`W_two_eq_FPT_iff`) [Cygan et al., Chapter 13][CyganEtAl2015]
-[DowneyFellows1999]. The locators have not been checked against the books.
+choose, is `W[2]`-hard (`DominatingSet_wHard`) for the library's encoded classes. With its
+membership in `W[2]` (`DominatingSet_mem_W`) it is `W[2]`-complete for the library's encoded
+classes, and `W 2` collapses to `FPT` over arbitrary instance encodings exactly when
+`DominatingSet` is in `FPT` (`W_two_eq_FPT_iff`).
 
 As for `Clique`, the reduction is polynomial-time for each fixed `d`, not uniformly in `d`.
+
+### Scope and classical background
+
+* `DominatingSet` (`encDominatingSet`, `(·.bound)`) asks for a dominating set of *exactly* `k`
+  distinct declared vertices and rejects `k > |V(G)|`, whereas Cygan et al., *Parameterized
+  Algorithms*, Section 13.3 (Definition 13.16, p. 437; Proposition 13.20, p. 438; Theorem 13.21,
+  p. 439, authors' May 30, 2016 PDF) [CyganEtAl2015] work with at-most-`k` domination and effective
+  parameter bounds (see also [DowneyFellows1999], book locators not checked).
+* `W 2` and `WHard 2` use the library's `FPTReducible`, which admits arbitrary parameter functions
+  `h : ℕ → ℕ` and straight-line `WCS 2 d` circuits; the concrete reduction
+  `WCS.fptReducible_DominatingSet` supplies the explicit effective parameter bound
+  `k ↦ (k + 1) ^ 2 ^ (d + 1) + 1`.
+
+## Main definitions
+
+* `Cslib.Complexity.WCS.ToDominatingSet.encConstraint`: the binary encoding of selection
+  constraints.
 
 ## Main results
 
 * `Cslib.Complexity.WCS.computableInPolyTime_toDominatingSet`: the construction is polynomial-time.
 * `Cslib.Complexity.WCS.fptReducible_DominatingSet`: `WCS 2 d` fpt-reduces to `DominatingSet`.
-* `Cslib.Complexity.DominatingSet_wHard`: `DominatingSet` is `W[2]`-hard.
-* `Cslib.Complexity.W_two_eq_FPT_iff`: `W[2] = FPT` exactly when `DominatingSet` is in `FPT`.
+* `Cslib.Complexity.DominatingSet_wHard`: `DominatingSet` is `W[2]`-hard in the library's encoded
+  sense (`WHard 2`).
+* `Cslib.Complexity.W_two_eq_FPT_iff`: `W[2] = FPT` over arbitrary encodings exactly when
+  `DominatingSet` is in `FPT`.
 
 ## References
 
-* [M. Cygan et al., *Parameterized Algorithms*, Chapter 13][CyganEtAl2015]
+* [M. Cygan et al., *Parameterized Algorithms*, Section 13.3, pp. 437–439][CyganEtAl2015]
+  (classical at-most-`k` and effective-bound background; authors' May 30, 2016 PDF)
 * [R. G. Downey, M. R. Fellows, *Parameterized Complexity*][DowneyFellows1999]
 -/
 
@@ -53,15 +71,19 @@ open WeftOne (encClaimList)
 
 namespace WCS.ToDominatingSet
 
-/-- The encoding of constraints. -/
-private abbrev encConstraint : Constraint ↪ List Bool :=
-  encSum (encSilentOption (encList encUnary))
-    (encSum (encProd encClaimList encClaimList) (encProd encBracket (encList encUnary)))
+/-- The encoding of selection constraints: a candidate label, an outer-certificate/refuter pair,
+or a bracket/index-list pair. -/
+enc_inductive encConstraint : Constraint where
+  | label : (encSilentOption (encList encUnary))
+  | refute : encClaimList, encClaimList
+  | compat : encBracket, (encList encUnary)
+
+attribute [nolint defsWithUnderscore] encConstraint_toSum encConstraint_elim
 
 variable {γ : Type} {encIn : γ ↪ List Bool} {nf kf : γ → ℕ}
   {gf : γ → List (Unbounded.Op × List ℕ)}
 
-attribute [local fun_prop] computableInPolyTime_consistent computableInPolyTime_refutes
+attribute [local fun_prop] computableInPolyTime_consistent
 
 /-- Whether a candidate meets a constraint is decided in polynomial time. -/
 private theorem computableInPolyTime_meets (hn : ComputableInPolyTime nf encIn encUnary)
@@ -71,17 +93,49 @@ private theorem computableInPolyTime_meets (hn : ComputableInPolyTime nf encIn e
       meets (nf p.1) (kf p.1) (gf p.1) p.2.1 p.2.2)
       (encProd encIn (encProd encConstraint encVertex)) encBool := by
   open scoped Vertex in
-  unfold meets
-  refine .sumElimWithInput (by fun_prop) ?_ (.sumElimWithInput (by fun_prop) ?_ ?_) <;>
-    simp only [label, bne, Bool.beq_eq_decide_eq] <;> polytime
-
-/-- The lists of brackets and of indices are polynomial-time, for a fixed depth. -/
-private theorem computableInPolyTime_brackets (d : ℕ)
-    (hn : ComputableInPolyTime nf encIn encUnary) (hk : ComputableInPolyTime kf encIn encUnary) :
-    ComputableInPolyTime (fun a => brackets d (nf a) (kf a)) encIn (encList encBracket) ∧
-      ComputableInPolyTime (fun a => indexLists d (kf a)) encIn (encList (encList encUnary)) :=
-  ⟨.listsUpTo (encA := encProd encUnary encUnary) (by fun_prop [pairs]) _,
-    .listsUpTo (encA := encUnary) (by fun_prop) _⟩
+  let encP := encProd encIn encVertex
+  have hlabel : ComputableInPolyTime
+      (fun q : (γ × Vertex) × Option (List ℕ) => label q.1.2 == q.2)
+      (encProd encP (encSilentOption (encList encUnary))) encBool := by
+    have hmap : ComputableInPolyTime
+        (fun q : (γ × Vertex) × Option (List ℕ) => q.1.2.bracket.map Prod.fst)
+        (encProd encP (encSilentOption (encList encUnary))) (encList encUnary) := by polytime
+    have hlbl : ComputableInPolyTime
+        (fun q : (γ × Vertex) × Option (List ℕ) => label q.1.2)
+        (encProd encP (encSilentOption (encList encUnary)))
+        (encSilentOption (encList encUnary)) :=
+      (ComputableInPolyTime.ite' (encC := encBool) (by fun_prop)
+        (ComputableInPolyTime.const none)
+        ((ComputableInPolyTime.optionSome (encList encUnary)).comp hmap)).of_enc_eq
+        fun _ => rfl
+    exact ComputableInPolyTime.beq hlbl (.snd _ _)
+  have hrefute : ComputableInPolyTime
+      (fun q : (γ × Vertex) × List (ℕ × Bool) × List (ℕ × Bool) =>
+        if q.1.2.isCert then q.1.2.claims != q.2.1 else refutes (nf q.1.1) (kf q.1.1) (gf q.1.1)
+          q.2.2 q.1.2.bracket)
+      (encProd encP (encProd encClaimList encClaimList)) encBool := by
+    have _ := computableInPolyTime_refutes
+      (encIn := encProd encP (encProd encClaimList encClaimList))
+      (n := fun q => nf q.1.1) (kk := fun q => kf q.1.1) (gates := fun q => gf q.1.1)
+      (cl := fun q => q.2.2) (P := fun q => q.1.2.bracket)
+      (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
+    simp only [bne, Bool.beq_eq_decide_eq]
+    polytime
+  have hcompat : ComputableInPolyTime
+      (fun q : (γ × Vertex) × List (ℕ × ℕ) × List ℕ =>
+        !q.1.2.isCert &&
+          (q.1.2.bracket.map Prod.fst == q.2.2 && consistent q.2.1 q.1.2.bracket ||
+            q.1.2.bracket.map Prod.fst == q.2.1.map Prod.fst && q.1.2.bracket != q.2.1))
+      (encProd encP (encProd encBracket (encList encUnary))) encBool := by
+    simp only [bne, Bool.beq_eq_decide_eq]
+    polytime
+  have helim := (encConstraint_elim_polyTime (encP := encP) (encE := encBool)
+    hlabel hrefute hcompat).comp
+    (show ComputableInPolyTime
+      (fun p : γ × (Constraint × Vertex) => ((p.1, p.2.2), p.2.1))
+      (encProd encIn (encProd encConstraint encVertex)) (encProd encP encConstraint) by
+      fun_prop)
+  exact helim.of_enc_eq fun ⟨a, c, v⟩ => by cases c <;> rfl
 
 /-- **Building the graph is polynomial-time**, for a fixed depth. -/
 private theorem computableInPolyTime_graph (d : ℕ) {of : γ → ℕ}
@@ -91,7 +145,8 @@ private theorem computableInPolyTime_graph (d : ℕ) {of : γ → ℕ}
     ComputableInPolyTime (fun a => graph d (nf a) (gf a) (of a) (kf a)) encIn encGraph := by
   open scoped Vertex in
   have hkk : ComputableInPolyTime (fun a => min (nf a + 1) (kf a)) encIn encUnary := by fun_prop
-  obtain ⟨hB, hI⟩ := computableInPolyTime_brackets d hn hkk
+  have hB := computableInPolyTime_brackets d hn hkk
+  have hI := computableInPolyTime_indexLists d hkk
   have hC := computableInPolyTime_outerCerts d hn hg ho
   have hR := computableInPolyTime_refuters d (cf := fun p : γ × List (ℕ × Bool) => p.2)
     (encIn := encProd encIn encClaimList) (hn.comp (.fst _ _)) (hg.comp (.fst _ _)) (.snd _ _)
@@ -113,15 +168,15 @@ attribute [local fun_prop] WeftCircuit.computableInPolyTime_numInputs
 /-- **The graph construction is polynomial-time** for every fixed depth `d`. -/
 theorem WCS.computableInPolyTime_toDominatingSet (d : ℕ) :
     ComputableInPolyTime (toDominatingSet (d := d)) (encWCS 2 d) encDominatingSet := by
-  have _ := ComputableInPolyTime.listsUpTo (encA := encUnary)
-    (l := fun x : WCSInstance 2 d => List.range (min (x.circuit.toCircuit.1 + 1) x.weight))
-    (by fun_prop) (2 ^ (d + 1))
+  have _ := WCS.ToClique.computableInPolyTime_size d
+    (nf := fun x : WCSInstance 2 d => x.circuit.toCircuit.1)
+    (kf := fun x : WCSInstance 2 d => x.weight) (by fun_prop) (by fun_prop)
   exact encDominatingSet_mk_polyTime
     (computableInPolyTime_graph d (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop))
-    (by fun_prop [size, indexLists])
+    (by fun_prop)
 
 /-- **Weighted satisfiability of circuits of weft at most `2` and depth at most `d` fpt-reduces to
-`DominatingSet`**, by a polynomial-time reduction that bounds the number of vertices to choose by
+exact-`k` `DominatingSet`**, by a polynomial-time reduction with explicit effective parameter bound
 `(k + 1) ^ 2 ^ (d + 1) + 1`. -/
 theorem WCS.fptReducible_DominatingSet (d : ℕ) :
     FPTReducible (encWCS 2 d) encDominatingSet WCSInstance.weight (·.bound)
@@ -130,13 +185,18 @@ theorem WCS.fptReducible_DominatingSet (d : ℕ) :
     (h := fun k => (k + 1) ^ 2 ^ (d + 1) + 1) (fun _ => size_le d _ _)
     fun x => (toDominatingSet_mem_iff x).symm
 
-/-- **`DominatingSet` is `W[2]`-hard** [Cygan et al., Chapter 13][CyganEtAl2015]
-[DowneyFellows1999]. -/
+/-- **Exact-`k` `DominatingSet` is `W[2]`-hard in the library's encoded sense**
+(`WHard 2 encDominatingSet (·.bound) DominatingSet`, permitting arbitrary parameter functions in
+`FPTReducible`, while the concrete reduction `WCS.fptReducible_DominatingSet` has explicit bound
+`(k + 1) ^ 2 ^ (d + 1) + 1`). Background: Cygan et al., *Parameterized Algorithms*, Section 13.3
+(Definition 13.16, p. 437; Theorem 13.21, p. 439, authors' May 30, 2016 PDF) [CyganEtAl2015] for
+at-most-`k` domination and effective parameter bounds (see also [DowneyFellows1999], book locators
+not checked). -/
 theorem DominatingSet_wHard : WHard 2 encDominatingSet (·.bound) DominatingSet :=
   wHard_iff.2 WCS.fptReducible_DominatingSet
 
-/-- **`W[2] = FPT` exactly when `DominatingSet` is in `FPT`**, for every problem type, encoding and
-parameter. -/
+/-- **Over arbitrary instance encodings, `W[2] = FPT` exactly when exact-`k` `DominatingSet` is
+in `FPT`** (under the library's encoded classes `W 2` and `FPT`). -/
 theorem W_two_eq_FPT_iff :
     (∀ ⦃α : Type⦄ (enc : α ↪ List Bool) (κ : α → ℕ), W 2 enc κ = FPT enc κ) ↔
       DominatingSet ∈ FPT encDominatingSet (·.bound) :=

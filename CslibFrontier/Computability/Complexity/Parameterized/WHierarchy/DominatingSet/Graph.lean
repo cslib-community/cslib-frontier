@@ -32,13 +32,15 @@ the labels apart:
 
 Domination asks for a selection that meets every constraint by some selected vertex. This matches
 the shape of the certificates for weft two: some outer certificate is such that every refuter is
-refuted by some bracket. The construction is this library's formulation; the classical proof goes
-through a normal form for circuits [DowneyFellows1999] [FlumGrohe2006]. The locators have not been
-checked against the books.
+refuted by some bracket. The construction is this library's formulation for exact-`k`
+`DominatingSet` and straight-line `WCS 2 d` circuits; the classical proof goes through a normal
+form for circuits (cf. [Cygan et al., Section 13.3, Theorem 13.21, p. 439][CyganEtAl2015] in the
+authors' May 30, 2016 PDF; [DowneyFellows1999]; [FlumGrohe2006], book locators not checked).
 
 ## Main definitions
 
-* `Cslib.Complexity.WCS.ToDominatingSet.candidates`,
+* `Cslib.Complexity.WCS.ToDominatingSet.Constraint`,
+  `Cslib.Complexity.WCS.ToDominatingSet.candidates`,
   `Cslib.Complexity.WCS.ToDominatingSet.constraints`,
   `Cslib.Complexity.WCS.ToDominatingSet.meets`: the selection problem.
 * `Cslib.Complexity.WCS.toDominatingSet`: the instance of `DominatingSet`.
@@ -49,6 +51,8 @@ checked against the books.
 
 ## References
 
+* [M. Cygan et al., *Parameterized Algorithms*, Section 13.3, Theorem 13.21, p. 439][CyganEtAl2015]
+  (classical normal-form background; authors' May 30, 2016 PDF)
 * [R. G. Downey, M. R. Fellows, *Parameterized Complexity*][DowneyFellows1999]
 * [J. Flum, M. Grohe, *Parameterized Complexity Theory*][FlumGrohe2006]
 -/
@@ -63,10 +67,16 @@ namespace ToDominatingSet
 
 /-! ### The selection problem -/
 
-/-- The constraints: a label, an outer certificate with a refuter, or a bracket with a list of
-indices. -/
-abbrev Constraint : Type :=
-  Option (List ℕ) ⊕ (List (ℕ × Bool) × List (ℕ × Bool)) ⊕ (List (ℕ × ℕ) × List ℕ)
+/-- The constraints of the selection problem: a label to select, an outer certificate paired with
+one of its refuters, or a bracket paired with an index list. -/
+inductive Constraint : Type where
+  /-- A label constraint demanding a selected candidate with label `value`. -/
+  | label (value : Option (List ℕ))
+  /-- A refutation constraint pairing an outer certificate `cert` with a refuter `refuter`. -/
+  | refute (cert : List (ℕ × Bool)) (refuter : List (ℕ × Bool))
+  /-- A compatibility constraint pairing a bracket `bracket` with an index list `indices`. -/
+  | compat (bracket : List (ℕ × ℕ)) (indices : List ℕ)
+  deriving DecidableEq
 
 /-- Whether a candidate meets a constraint. A label is met by the candidates with that label. An
 outer certificate with a refuter is met by the other certificates and by the brackets that refute
@@ -74,11 +84,12 @@ the refuter. A bracket `P` with a list of indices `C` is met by the brackets for
 consistent with `P`, and by the other brackets for the indices of `P`. -/
 @[expose]
 def meets (n kk : ℕ) (gates : List (Unbounded.Op × List ℕ)) (c : Constraint) (v : Vertex) : Bool :=
-  c.elim (fun l => label v == l) fun c => c.elim
-    (fun p => if v.isCert then v.claims != p.1 else refutes n kk gates p.2 v.bracket)
-    fun p => !v.isCert &&
-      (v.bracket.map Prod.fst == p.2 && consistent p.1 v.bracket ||
-        v.bracket.map Prod.fst == p.1.map Prod.fst && v.bracket != p.1)
+  match c with
+  | .label l => ToClique.label v == l
+  | .refute cl cl' => if v.isCert then v.claims != cl else refutes n kk gates cl' v.bracket
+  | .compat P C => !v.isCert &&
+      (v.bracket.map Prod.fst == C && consistent P v.bracket ||
+        v.bracket.map Prod.fst == P.map Prod.fst && v.bracket != P)
 
 /-- The candidates: the outer certificates, then the brackets. -/
 @[expose]
@@ -95,10 +106,10 @@ def labels (d kk : ℕ) : List (Option (List ℕ)) :=
 every list of indices. -/
 @[expose]
 def constraints (d n kk : ℕ) (gates : List (Unbounded.Op × List ℕ)) (o : ℕ) : List Constraint :=
-  (labels d kk).map .inl ++
+  (labels d kk).map .label ++
     ((outerCerts d n gates o).flatMap fun cl =>
-      (refuters d n gates cl).map fun cl' => .inr (.inl (cl, cl'))) ++
-    (brackets d n kk).flatMap fun P => (indexLists d kk).map fun C => .inr (.inr (P, C))
+      (refuters d n gates cl).map (.refute cl)) ++
+    (brackets d n kk).flatMap fun P => (indexLists d kk).map (.compat P)
 
 /-- The graph of a gate list from `n` inputs with output `o`, for depth `d` and weight `k`. -/
 @[expose]
@@ -128,9 +139,9 @@ private theorem mem_candidates {v : Vertex} :
   simp only [candidates, List.mem_append, List.mem_map, eq_comm (a := v)]
 
 private theorem forall_mem_constraints {p : Constraint → Prop} :
-    (∀ c ∈ constraints d n kk gates o, p c) ↔ (∀ l ∈ labels d kk, p (.inl l)) ∧
-      (∀ cl ∈ outerCerts d n gates o, ∀ cl' ∈ refuters d n gates cl, p (.inr (.inl (cl, cl')))) ∧
-      ∀ P ∈ brackets d n kk, ∀ C ∈ indexLists d kk, p (.inr (.inr (P, C))) := by
+    (∀ c ∈ constraints d n kk gates o, p c) ↔ (∀ l ∈ labels d kk, p (.label l)) ∧
+      (∀ cl ∈ outerCerts d n gates o, ∀ cl' ∈ refuters d n gates cl, p (.refute cl cl')) ∧
+      ∀ P ∈ brackets d n kk, ∀ C ∈ indexLists d kk, p (.compat P C) := by
   simp only [constraints, List.forall_mem_append, List.forall_mem_map, List.forall_mem_flatMap,
     and_assoc]
 
@@ -146,9 +157,9 @@ private theorem graph_mem_iff (k : ℕ) (hkk : kk = min (n + 1) k) :
         ∀ c ∈ constraints d n kk gates o, ∃ l ∈ labels d kk, meets n kk gates c (f l) = true := by
   subst hkk
   rw [show size d n k = (labels d (min (n + 1) k)).length by simp [size, labels]]
-  exact DominatingSet.selectionGraph_mem_iff (own := Sum.inl) (by simp [labels])
+  exact DominatingSet.selectionGraph_mem_iff (own := Constraint.label) (by simp [labels])
     (List.nodup_cons.2 ⟨by simp, (nodup_indexLists ..).map (Option.some_injective _)⟩)
-    Sum.inl_injective (forall_mem_constraints.1 fun _ => id).1 fun l v _ h => by
+    (fun _ _ h => by cases h; rfl) (forall_mem_constraints.1 fun _ => id).1 fun l v _ h => by
       simpa [meets] using h
 
 /-- **Completeness of the graph.** A satisfying input with `k` ones of a circuit of weft at most
@@ -190,10 +201,9 @@ private theorem mem_DominatingSet_of_eval (c : Circuit Unbounded.signature n 1) 
     by_cases hP' : B (P.map Prod.fst) = P
     · refine ⟨some C, by simpa [labels] using hC, ?_⟩
       have := consistent_correct hu (mem_indexLists.1 hPC).2 (mem_indexLists.1 hC).2
-      simp only [meets, Sum.elim_inr, Option.elim_some, hBfst]
-      simp only [B] at hP' ⊢
+      dsimp only [B] at hP'
       rw [hP'] at this
-      simp [this]
+      simp [meets, B, Function.comp_def, this]
     · exact ⟨some (P.map Prod.fst), by simpa [labels] using hPC, by simp [meets, hBfst, hP']⟩
 
 /-- A solution of the selection problem consists of an outer certificate and, for every list of
@@ -230,7 +240,7 @@ private theorem selection_shape {f : Option (List ℕ) → Vertex}
   refine ⟨cl, hcl, B, fun C hC => ⟨hB C hC, hBC C hC⟩, fun C hC C' hC' => ?_, fun cl' hcl' => ?_⟩
   · rcases hexists (hcons (B C) (hB C hC) C' hC') with h | ⟨D, hD, h⟩
     · simp [meets] at h
-    · simp only [meets, Sum.elim_inr, hBC D hD, hBC C hC, Bool.not_false, Bool.true_and,
+    · simp only [meets, hBC D hD, hBC C hC, Bool.not_false, Bool.true_and,
         Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at h
       rcases h with ⟨rfl, h⟩ | ⟨rfl, h⟩
       · exact h
