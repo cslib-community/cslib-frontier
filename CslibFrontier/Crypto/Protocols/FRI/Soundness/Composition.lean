@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
+public import CslibFrontier.Crypto.Protocols.FRI.FieldCodecs
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness.RoundByRound
-public import Mathlib.Data.ZMod.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 /-!
 # Smooth FRI Multi-Round Interactive Soundness, BCS ROM Composition, and `ZMod` Symbol Codec
@@ -21,12 +19,8 @@ This module composes the per-round escape bounds of
 union bounds, summed interactive IOP soundness (`CslibFrontier.Crypto.Protocols.BCS.Interactive`),
 uniform round-by-round escape bounds, and adaptive two-channel BCS random-oracle soundness
 ([BenSassonChiesaSpooner2016]; [BenSassonCarmonIshaiKoppartySaraf2020]; [ChiesaYogev2024]),
-together with the unsigned little-endian binary symbol codec `encZMod` / `decZMod` for `ZMod p`.
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.FRI.encZMod`, `Cslib.Crypto.Protocols.FRI.decZMod`: unsigned
-  little-endian binary symbol codec for `ZMod p`.
+and publicly re-exports the unsigned little-endian binary symbol codec `encZMod` / `decZMod`
+(`leftInverse_decZMod_encZMod`) defined in `CslibFrontier.Crypto.Protocols.FRI.FieldCodecs`.
 
 ## Main results
 
@@ -44,15 +38,15 @@ together with the unsigned little-endian binary symbol codec `encZMod` / `decZMo
   `FRI.friSmoothBCS_romSoundness_bound_of_prover_verifier_of_weightedCurveGap`,
   `Cslib.Crypto.Protocols.FRI.friSmoothBCS_romSoundness_bound_of_uniqueCurveGap`: conditional
   two-channel BCS-FRI random-oracle composition steps.
-* `Cslib.Crypto.Protocols.FRI.leftInverse_decZMod_encZMod`: round-trip inversion for `encZMod`.
 
 ## Implementation notes
 
 * Shared parameters (`FRISmoothParams`, proximity threshold `e`, per-round curve hypotheses, symbol
   codec, and BCS prover) are factored via `section` and `variable` blocks to keep the interactive
   and BCS-ROM statements concise while preserving identical argument order for downstream callers.
-* `encZMod` uses the minimal `Nat.bits x.val` layout so BCS Merkle leaf digests match
-  `Turing.MultiTapeTM.ofBits` without sign-magnitude overhead.
+* `encZMod`, `decZMod`, and `leftInverse_decZMod_encZMod` live in
+  `CslibFrontier.Crypto.Protocols.FRI.FieldCodecs` and are re-exported here for backwards
+  compatibility.
 
 ## References
 
@@ -338,28 +332,5 @@ theorem friSmoothBCS_romSoundness_bound_of_uniqueCurveGap
     (weightedCurveGapBound_of_uniqueCurveGap params huniq hgap) hdec σ hFS hMT
 
 end SmoothBCSROMComposition
-
-/-! ### Unsigned Little-Endian `ZMod` Symbol Codec -/
-
-section SymbolEncoding
-
-/-- Computable unsigned little-endian binary symbol encoding for `ZMod p` via `Nat.bits`,
-preserving the minimal bit-list word layout `Nat.bits x.val` (distinct from the sign-magnitude
-`ZMod` encoding in `Turing.MultiTapeTM.encZMod`). -/
-@[expose] def encZMod {p : ℕ} (x : ZMod p) : List Bool :=
-  Nat.bits x.val
-
-/-- Computable unsigned little-endian binary symbol decoding for `ZMod p` via
-`Turing.MultiTapeTM.ofBits`. -/
-@[expose] def decZMod (p : ℕ) (bs : List Bool) : ZMod p :=
-  (Turing.MultiTapeTM.ofBits bs : ZMod p)
-
-/-- Round-trip inversion: `decZMod p` is a left inverse to `encZMod`. -/
-theorem leftInverse_decZMod_encZMod (p : ℕ) [NeZero p] :
-    Function.LeftInverse (decZMod p) (encZMod (p := p)) := by
-  intro x
-  simp [decZMod, encZMod, Turing.MultiTapeTM.ofBits_bits]
-
-end SymbolEncoding
 
 end Cslib.Crypto.Protocols.FRI

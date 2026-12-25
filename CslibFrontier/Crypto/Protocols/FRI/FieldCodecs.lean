@@ -1,43 +1,51 @@
 /-
-Copyright (c) 2026 Karn Seth. All rights reserved.
+Copyright (c) 2026 Mayank Rathee, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Karn Seth
+Authors: Mayank Rathee, Karn Seth
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Crypto.Protocols.FRI.Soundness.Composition
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinomialExt
 public import Mathlib.Algebra.QuadraticAlgebra.Basic
+public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 
 /-!
-# Fixed-Width Little-Endian `List Bool` Field Codecs for BCS-FRI
+# Little-Endian `List Bool` Field Codecs for BCS-FRI
 
-Minimal-import fixed-width little-endian `List Bool` encoders and permissive left-inverse decoders
+Low-level, minimal-import little-endian `List Bool` encoders and permissive left-inverse decoders
 for prime fields `ZMod p`, quadratic extensions `QuadraticAlgebra (ZMod p) a b`, and quartic
 binomial extensions `BinomialExt4 (ZMod p) W`, supplying symbol codecs with `Function.LeftInverse`
-witnesses for BCS Merkle leaves.
+witnesses for BCS Merkle leaves without depending on the FRI soundness proof layer.
 
 ## Codec contract
 
+* **Variable-width prime-field encoding (`encZMod`):** encodes `x : ZMod p` via the minimal
+  unsigned little-endian bit list `Nat.bits x.val` (distinct from the sign-magnitude `ZMod`
+  encoding in `Turing.MultiTapeTM.encZMod`).
 * **Fixed-width encoding (`encodeZModLE`, `encodeQuadraticAlgebraLE`, `encodeBinomialExt4LE`):**
-  encodes each base-field limb with `Cslib.BitString.lowBits w x.val` (unlike the variable-width
-  `FRI.encZMod` in `CslibFrontier/Crypto/Protocols/FRI/Soundness/Composition.lean`), so multi-limb
-  extension elements concatenate without delimiters into fixed widths `2 * w` and `4 * w`.
-* **Permissive decoding (`FRI.decZMod`, `decodeQuadraticAlgebraLE`, `decodeBinomialExt4LE`):**
-  reuses `Cslib.Crypto.Protocols.FRI.decZMod` directly for every limb. These decoders are
+  encodes each base-field limb with `Cslib.BitString.lowBits w x.val` so multi-limb extension
+  elements concatenate without delimiters into fixed widths `2 * w` and `4 * w`.
+* **Permissive decoding (`decZMod`, `decodeQuadraticAlgebraLE`, `decodeBinomialExt4LE`):**
+  uses `decZMod p bs := (Turing.MultiTapeTM.ofBits bs : ZMod p)` for every limb. These decoders are
   deliberately **permissive**: they accept arbitrary-length `List Bool` inputs (without length
   rejection), reduce decoded limb values modulo `p`, and pass the remaining suffix after fixed
-  `w`-bit slices to the final limb. Their formal contract is `Function.LeftInverse` on the image of
-  the fixed-width encoder whenever `p ≤ 2 ^ w` (`[NeZero p]`), matching the premise of
+  `w`-bit slices to the final limb. Their formal contract is `Function.LeftInverse` on the encoder
+  image (`leftInverse_decZMod_encZMod` unconditionally for `[NeZero p]`, and
+  `decZMod_encodeZModLE`, `decodeQuadraticAlgebraLE_leftInverse`, and
+  `decodeBinomialExt4LE_leftInverse` whenever `p ≤ 2 ^ w`), matching the premise of
   `bcsROMSoundness_within` and `friBatchBCS_romSoundness_succWithin_of_*`.
 
 ## Main definitions
 
+* `Cslib.Crypto.Protocols.FRI.encZMod`, `Cslib.Crypto.Protocols.FRI.decZMod`: unsigned
+  little-endian variable-width `ZMod p` encoder and permissive left-inverse decoder.
 * `Cslib.Crypto.Protocols.FRI.encodeZModLE`: fixed-width `w`-bit little-endian `ZMod p` encoder.
 * `Cslib.Crypto.Protocols.FRI.encodeQuadraticAlgebraLE`, `decodeQuadraticAlgebraLE`: `2 * w`-bit
   little-endian encoder and permissive left-inverse decoder for `QuadraticAlgebra (ZMod p) a b`.
@@ -46,7 +54,8 @@ witnesses for BCS Merkle leaves.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.FRI.decZMod_encodeZModLE`: `FRI.decZMod p` is a left inverse to
+* `Cslib.Crypto.Protocols.FRI.leftInverse_decZMod_encZMod`: round-trip inversion for `encZMod`.
+* `Cslib.Crypto.Protocols.FRI.decZMod_encodeZModLE`: `decZMod p` is a left inverse to
   `encodeZModLE w p` whenever `p ≤ 2 ^ w`.
 * `Cslib.Crypto.Protocols.FRI.decodeQuadraticAlgebraLE_leftInverse`,
   `Cslib.Crypto.Protocols.FRI.decodeBinomialExt4LE_leftInverse`: left-inverse soundness of the
@@ -57,10 +66,29 @@ public section
 
 namespace Cslib.Crypto.Protocols.FRI
 
+/-! ### Unsigned Little-Endian `ZMod` Symbol Codec -/
+
+/-- Computable unsigned little-endian binary symbol encoding for `ZMod p` via `Nat.bits`,
+preserving the minimal bit-list word layout `Nat.bits x.val` (distinct from the sign-magnitude
+`ZMod` encoding in `Turing.MultiTapeTM.encZMod`). -/
+@[expose] def encZMod {p : ℕ} (x : ZMod p) : List Bool :=
+  Nat.bits x.val
+
+/-- Computable unsigned little-endian binary symbol decoding for `ZMod p` via
+`Turing.MultiTapeTM.ofBits`. Permissively accepts any bit-list length and reduces modulo `p`. -/
+@[expose] def decZMod (p : ℕ) (bs : List Bool) : ZMod p :=
+  (Turing.MultiTapeTM.ofBits bs : ZMod p)
+
+/-- Round-trip inversion: `decZMod p` is a left inverse to `encZMod`. -/
+theorem leftInverse_decZMod_encZMod (p : ℕ) [NeZero p] :
+    Function.LeftInverse (decZMod p) (encZMod (p := p)) := fun x => by
+  simp only [decZMod, encZMod, Turing.MultiTapeTM.ofBits_bits, ZMod.natCast_zmod_val]
+
+/-! ### Fixed-Width `ZMod` and Binomial-Extension Codecs -/
+
 /-- Fixed-width `w`-bit little-endian encoding of `x : ZMod p` via `Cslib.BitString.lowBits`.
-Unlike variable-width `FRI.encZMod` in
-`CslibFrontier/Crypto/Protocols/FRI/Soundness/Composition.lean`, fixed width lets multi-limb
-extension codecs concatenate limbs without delimiters and slice at offset `w`. -/
+Unlike variable-width `encZMod`, fixed width lets multi-limb extension codecs concatenate limbs
+without delimiters and slice at offset `w`. -/
 @[expose] def encodeZModLE (w p : ℕ) (x : ZMod p) : List Bool :=
   Cslib.BitString.lowBits w x.val
 
@@ -69,8 +97,8 @@ extension codecs concatenate limbs without delimiters and slice at offset `w`. -
     (encodeZModLE w p x).length = w :=
   Cslib.BitString.length_lowBits w x.val
 
-/-- Permissive decoder `FRI.decZMod p` is a left inverse of fixed-width `encodeZModLE w p`
-whenever `p ≤ 2 ^ w` (`[NeZero p]`). -/
+/-- Permissive decoder `decZMod p` is a left inverse of fixed-width `encodeZModLE w p` whenever
+`p ≤ 2 ^ w` (`[NeZero p]`). -/
 theorem decZMod_encodeZModLE {w p : ℕ} [NeZero p] (hp : p ≤ 2 ^ w) :
     Function.LeftInverse (decZMod p) (encodeZModLE w p) := fun x => by
   simp only [decZMod, encodeZModLE,
@@ -86,7 +114,7 @@ limbs `[re, im]`). -/
     (x : QuadraticAlgebra (ZMod p) a b) : List Bool :=
   encodeZModLE w p x.re ++ encodeZModLE w p x.im
 
-/-- Permissive little-endian decoder for `QuadraticAlgebra (ZMod p) a b` using `FRI.decZMod p`:
+/-- Permissive little-endian decoder for `QuadraticAlgebra (ZMod p) a b` using `decZMod p`:
 reads the first `w` bits for `re` and passes the remaining suffix to `im`, reducing both modulo
 `p` without rejecting non-canonical lengths. -/
 @[expose] def decodeQuadraticAlgebraLE (w p : ℕ) {a b : ZMod p} (bs : List Bool) :
@@ -121,7 +149,7 @@ limbs `[c0, c1, c2, c3]`). -/
   encodeZModLE w p x.c0 ++ (encodeZModLE w p x.c1 ++
     (encodeZModLE w p x.c2 ++ encodeZModLE w p x.c3))
 
-/-- Permissive little-endian decoder for `BinomialExt4 (ZMod p) W` using `FRI.decZMod p`:
+/-- Permissive little-endian decoder for `BinomialExt4 (ZMod p) W` using `decZMod p`:
 slices three `w`-bit prefixes for `c0, c1, c2` and passes the remaining suffix to `c3`, reducing
 every limb modulo `p` without rejecting non-canonical lengths. -/
 @[expose] def decodeBinomialExt4LE (w p : ℕ) {W : ZMod p} (bs : List Bool) :
