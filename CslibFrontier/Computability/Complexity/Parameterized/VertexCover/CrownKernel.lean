@@ -71,8 +71,9 @@ encoded length at most `128 (k + 1) ^ 2 (Nat.log2 (k + 1) + 1)` bits under
 `encVertexCoverInstance`. Because `encGraph` encodes graphs as framed lists of binary vertex labels
 and binary edge pairs rather than adjacency matrices, each of the `O(k ^ 2)` listed edges carries
 `O(log k)`-bit endpoint labels, yielding `O(k ^ 2 log k)` bits (and hence `O(k ^ 3)` bits) rather
-than `O(k ^ 2)` bits. The LP-based `2k`-vertex Nemhauser–Trotter kernel and the expansion lemma are
-not formalized here.
+than `O(k ^ 2)` bits. For the LP-based `2k`-vertex Nemhauser–Trotter kernel, see
+`CslibFrontier.Computability.Complexity.Parameterized.VertexCover.NemhauserTrotter`.
+The expansion lemma (`q`-expansions) remains open.
 
 The executable algorithm definitions are marked `@[expose]` so small instances can be evaluated by
 `decide +kernel` in tests.

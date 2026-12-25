@@ -19,7 +19,7 @@ import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 
 /-!
-# Nemhauser–Trotter theorem and `2k`-vertex kernel for vertex cover
+# Nemhauser–Trotter decomposition and `2k`-vertex kernel for vertex cover
 
 This module gives the polynomial-time Nemhauser–Trotter tripartition `(V₀, V_{1/2}, V₁)`, LP
 optimality and persistence for the canonical half-integral optimum returned by
@@ -365,12 +365,25 @@ private theorem card_matching_nsmul_le {n : ℕ} {B : Fin n × Fin n → Bool}
     {c : α} {f : Fin n → α} (hf0 : ∀ i, 0 ≤ f i)
     (hcov : ∀ i j, B (i, j) = true → c ≤ f i + f j) :
     M.card • c ≤ (∑ i, f i) + (∑ i, f i) := by
-  calc M.card • c = ∑ _e ∈ M, c := (Finset.sum_const c).symm
-    _ ≤ ∑ e ∈ M, (f e.1 + f e.2) := Finset.sum_le_sum fun e he => hcov e.1 e.2 (hM.1 e he)
-    _ = (∑ u ∈ matchedLeft M, f u) + (∑ v ∈ matchedRight M, f v) := hM.sum_potential_eq f f
-    _ ≤ (∑ i, f i) + (∑ i, f i) := add_le_add
-      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun i _ _ => hf0 i)
-      (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun i _ _ => hf0 i)
+  let toDualHom : α →+ αᵒᵈ :=
+    { toFun := OrderDual.toDual, map_zero' := rfl, map_add' := fun _ _ => rfl }
+  have hwd : (∑ u ∈ matchedLeft M, OrderDual.toDual (f u)) +
+        (∑ v ∈ matchedRight M, OrderDual.toDual (f v)) ≤
+      matchingCost (fun _ => OrderDual.toDual c) M :=
+    hM.sum_matched_potential_le_cost (α := αᵒᵈ) fun u v huv => by
+      rw [← toDual_add]
+      exact OrderDual.toDual_le_toDual.mpr (hcov u v huv)
+  have hsum (s : Finset (Fin n)) :
+      ∑ i ∈ s, OrderDual.toDual (f i) = OrderDual.toDual (∑ i ∈ s, f i) :=
+    (map_sum toDualHom f s).symm
+  have hcost :
+      matchingCost (fun _ => OrderDual.toDual c) M = OrderDual.toDual (M.card • c) := by
+    rw [matchingCost, Finset.sum_const]
+    exact (map_nsmul toDualHom M.card c).symm
+  rw [hsum, hsum, ← toDual_add, hcost, OrderDual.toDual_le_toDual] at hwd
+  exact hwd.trans (add_le_add
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun i _ _ => hf0 i)
+    (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun i _ _ => hf0 i))
 
 private theorem card_dcMatch_le_sum_nat {G : Graph} {f : Fin (nVerts G) → ℕ}
     (hcov : ∀ i j, dcGraph G (i, j) = true → 2 ≤ f i + f j) :
