@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import Mathlib.Data.Nat.Factorial.BigOperators
 
 /-!
 # The Frankl–Wilson graph is strongly explicit
@@ -41,19 +42,28 @@ strongly explicit in the sense of `CslibFrontier.Computability.Complexity.Explic
   (`Cslib.ExplicitRamsey.franklWilsonGraph_adj_iff_subsetAdj`), which is polynomial time
   (`Cslib.ExplicitRamsey.computableInPolyTime_subsetAdj`).
 
-For the Frankl–Wilson parameters, `Cslib.ExplicitRamsey.franklWilsonIsLabel` and
-`Cslib.ExplicitRamsey.franklWilsonAdj` take only the prime `p`, and one machine serves every `p`
+For the Frankl-Wilson parameters (`2 ≤ p`), `Cslib.ExplicitRamsey.franklWilsonIsLabel` and
+`Cslib.ExplicitRamsey.franklWilsonAdj` take only `p`, and one machine serves every `p`
 (`Cslib.ExplicitRamsey.computableInPolyTime_franklWilsonIsLabel`,
-`Cslib.ExplicitRamsey.computableInPolyTime_franklWilsonAdj`). A name has `p² - 1` entries of
-`O(log p)` bits, so its length is `O(p² log p) = O(log N)` for `N = C(p³, p² - 1)` vertices, and
-both predicates run in time polylogarithmic in `N`.
+`Cslib.ExplicitRamsey.computableInPolyTime_franklWilsonAdj`). Each valid vertex name has `p^2 - 1`
+entries below `p^3`, so its binary encoding length is `O(p^2 log p) = O(log N)` for
+`N = C(p^3, p^2 - 1)` vertices (`Cslib.ExplicitRamsey.mul_log_le_log_choose_franklWilson`,
+`Cslib.ExplicitRamsey.length_encList_subsetLabel_le`,
+`Cslib.ExplicitRamsey.length_encProd_subsetLabel_le`,
+`Cslib.ExplicitRamsey.length_encFranklWilsonAdjQuery_le`), and on valid queries with `2 ≤ p` both
+predicates run in time and space polylogarithmic in `N`
+(`Cslib.ExplicitRamsey.franklWilsonIsLabel_polylog_on_labels`,
+`Cslib.ExplicitRamsey.franklWilsonAdj_polylog_on_labels`). The general `isSubsetLabel`/`subsetAdj`
+interface accepts arbitrary `(n, d)` (where `d = n - 1` has encoding length `Ω(N log N)`), and
+`p < 2` gives `N = 1` (`Nat.log 2 1 = 0`).
 
 ## Main definitions
 
 * `Cslib.ExplicitRamsey.SubsetLabelQuery`, `Cslib.ExplicitRamsey.SubsetAdjQuery`,
   `Cslib.ExplicitRamsey.FranklWilsonAdjQuery`: query records for vertex-label recognition and
   adjacency, together with their binary-natural encodings
-  `Cslib.ExplicitRamsey.encSubsetLabelQuery`, `Cslib.ExplicitRamsey.encSubsetAdjQuery` and
+  `Cslib.ExplicitRamsey.encSubsetLabelQuery`, `Cslib.ExplicitRamsey.encSubsetAdjQuery`,
+  `Cslib.ExplicitRamsey.encFranklWilsonLabelQuery`, and
   `Cslib.ExplicitRamsey.encFranklWilsonAdjQuery`.
 * `Cslib.ExplicitRamsey.subsetLabel`: the name of a `d`-subset of `Fin n`.
 * `Cslib.ExplicitRamsey.isSubsetLabel`, `Cslib.ExplicitRamsey.subsetAdj`: recognition and
@@ -72,6 +82,15 @@ both predicates run in time polylogarithmic in `N`.
   `Cslib.ExplicitRamsey.computableInPolyTime_franklWilsonIsLabel`,
   `Cslib.ExplicitRamsey.computableInPolyTime_franklWilsonAdj`: all four predicates are polynomial
   time.
+* `Cslib.ExplicitRamsey.mul_log_le_log_choose_franklWilson`,
+  `Cslib.ExplicitRamsey.length_encList_subsetLabel_le`,
+  `Cslib.ExplicitRamsey.length_encProd_subsetLabel_le`,
+  `Cslib.ExplicitRamsey.length_encFranklWilsonAdjQuery_le`: for `2 ≤ p`, encoded vertex labels,
+  recognition queries, and adjacency queries have length `O(log N)` in `N = C(p^3, p^2 - 1)`.
+* `Cslib.ExplicitRamsey.franklWilsonIsLabel_polylog_on_labels`,
+  `Cslib.ExplicitRamsey.franklWilsonAdj_polylog_on_labels`: uniform machines deciding both
+  predicates in polynomial time on all inputs and in polylogarithmic time and space in `N` on
+  valid Frankl-Wilson vertex queries (`2 ≤ p`).
 
 ## References
 
@@ -157,6 +176,11 @@ enc_structure encFranklWilsonAdjQuery : FranklWilsonAdjQuery where
   prime : encNat,
   first : (encList encNat),
   second : (encList encNat)
+
+/-- Binary-natural encoding of a Frankl-Wilson label-recognition query `(p, l)`: `p` framed,
+followed by `l` as a framed list of binary naturals. -/
+abbrev encFranklWilsonLabelQuery :=
+  encProd encNat (encList encNat)
 
 /-- Recognizes names of vertices of the Frankl–Wilson graph for the prime `p`: the
 `(p² - 1)`-subsets of `Fin (p ^ 3)`. The input is `(p, l)`. -/
@@ -262,7 +286,7 @@ theorem computableInPolyTime_subsetAdj :
 /-- Names of vertices of the Frankl–Wilson graph are recognized in polynomial time, uniformly in
 the prime `p`. -/
 theorem computableInPolyTime_franklWilsonIsLabel :
-    ComputableInPolyTime franklWilsonIsLabel (encProd encNat (encList encNat)) encBool := by
+    ComputableInPolyTime franklWilsonIsLabel encFranklWilsonLabelQuery encBool := by
   unfold franklWilsonIsLabel
   exact computableInPolyTime_isSubsetLabel.comp (by fun_prop)
 
@@ -271,6 +295,212 @@ theorem computableInPolyTime_franklWilsonAdj :
     ComputableInPolyTime franklWilsonAdj encFranklWilsonAdjQuery encBool := by
   unfold franklWilsonAdj
   exact computableInPolyTime_subsetAdj.comp (by fun_prop)
+
+/-- Lower bound on the binary logarithm of the Frankl-Wilson vertex count `N = C(p^3, p^2 - 1)`:
+for every `2 ≤ p`, `(p ^ 2 - 1) * Nat.log 2 p ≤ Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1))`. -/
+theorem mul_log_le_log_choose_franklWilson {p : ℕ} (hp : 2 ≤ p) :
+    (p ^ 2 - 1) * Nat.log 2 p ≤ Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1)) := by
+  set d := p ^ 2 - 1
+  have hchoose : p ^ d ≤ (p ^ 3).choose d := by
+    have hprod : d.factorial * p ^ d ≤ d.factorial * (p ^ 3).choose d := by
+      have hpow_prod : p ^ d = ∏ _i ∈ range d, p := by simp
+      rw [← Nat.descFactorial_eq_factorial_mul_choose, Nat.descFactorial_eq_prod_range,
+        ← Nat.descFactorial_self d, Nat.descFactorial_eq_prod_range, hpow_prod,
+        ← Finset.prod_mul_distrib]
+      refine Finset.prod_le_prod fun i hi => ?_
+      have hid : i < d := Finset.mem_range.mp hi
+      have hd_lt : d < p ^ 2 := Nat.sub_lt (by positivity) Nat.one_pos
+      have hsub : d - i + (i + 1) ≤ p ^ 2 := by omega
+      have hmul : (d - i) * p + (i + 1) * p ≤ p ^ 3 := by
+        calc (d - i) * p + (i + 1) * p = (d - i + (i + 1)) * p := (Nat.add_mul ..).symm
+          _ ≤ p ^ 2 * p := Nat.mul_le_mul_right p hsub
+          _ = p ^ 3 := by ring
+      have hi_le : i ≤ (i + 1) * p := by nlinarith
+      omega
+    exact Nat.le_of_mul_le_mul_left hprod (Nat.factorial_pos d)
+  have hpow : 2 ^ (d * Nat.log 2 p) ≤ (p ^ 3).choose d := by
+    rw [Nat.mul_comm, pow_mul]
+    exact (Nat.pow_le_pow_left (Nat.pow_log_le_self 2 (by omega)) d).trans hchoose
+  exact Nat.le_log_of_pow_le Nat.one_lt_two hpow
+
+/-- Framed binary encoding length of a Frankl-Wilson vertex name: for every `2 ≤ p`,
+`(encList encNat (subsetLabel s)).length ≤ 13 * Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1))`. -/
+theorem length_encList_subsetLabel_le {p : ℕ} (hp : 2 ≤ p)
+    (s : {s : Finset (Fin (p ^ 3)) // #s = p ^ 2 - 1}) :
+    (encList encNat (subsetLabel s)).length ≤ 13 * Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1)) := by
+  have hlog_pos : 1 ≤ Nat.log 2 p :=
+    Nat.le_log_of_pow_le Nat.one_lt_two (by simpa only [pow_one] using hp)
+  have hbits : ∀ x ∈ subsetLabel s, (encNat x).length ≤ 6 * Nat.log 2 p := by
+    intro x hx
+    obtain ⟨y, -, rfl⟩ := List.mem_map.1 hx
+    have hlt : (y : ℕ) < 2 ^ (3 * (Nat.log 2 p + 1)) := by
+      calc (y : ℕ) < p ^ 3 := y.isLt
+        _ < (2 ^ (Nat.log 2 p + 1)) ^ 3 :=
+          Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self Nat.one_lt_two p) (by decide)
+        _ = 2 ^ (3 * (Nat.log 2 p + 1)) := by rw [← pow_mul, Nat.mul_comm]
+    have hsize : (encNat (y : ℕ)).length ≤ 3 * (Nat.log 2 p + 1) := by
+      rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
+      exact hlt
+    omega
+  have hlen : (subsetLabel s).length = p ^ 2 - 1 := by
+    rw [subsetLabel, List.length_map, length_sort, s.property]
+  have hlist := length_encList_le encNat (subsetLabel s) hbits
+  rw [hlen] at hlist
+  have hchoose := mul_log_le_log_choose_franklWilson hp
+  nlinarith
+
+/-- Binary encoding length of a Frankl-Wilson label-recognition query `(p, subsetLabel s)`:
+for every `2 ≤ p`, the encoded query has length at most `15 * Nat.log 2 N` for
+`N = C(p^3, p^2 - 1)` vertices. -/
+theorem length_encProd_subsetLabel_le {p : ℕ} (hp : 2 ≤ p)
+    (s : {s : Finset (Fin (p ^ 3)) // #s = p ^ 2 - 1}) :
+    (encFranklWilsonLabelQuery (p, subsetLabel s)).length ≤
+      15 * Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1)) := by
+  have hlog_pos : 1 ≤ Nat.log 2 p :=
+    Nat.le_log_of_pow_le Nat.one_lt_two (by simpa only [pow_one] using hp)
+  have hp_len : (encNat p).length ≤ 2 * Nat.log 2 p := by
+    have hsize : (encNat p).length ≤ Nat.log 2 p + 1 := by
+      rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
+      exact Nat.lt_pow_succ_log_self Nat.one_lt_two p
+    omega
+  have hd3 : 3 ≤ p ^ 2 - 1 := by
+    have : 4 ≤ p ^ 2 := by nlinarith
+    omega
+  have hprod : (encProd encNat (encList encNat) (p, subsetLabel s)).length =
+      2 * (encNat p).length + 1 + (encList encNat (subsetLabel s)).length :=
+    length_encProd encNat (encList encNat) (p, subsetLabel s)
+  have hlist := length_encList_subsetLabel_le hp s
+  have hchoose := mul_log_le_log_choose_franklWilson hp
+  nlinarith
+
+/-- Binary encoding length of a Frankl-Wilson adjacency query on valid vertex labels:
+for every `2 ≤ p`, the encoded query has length at most `41 * Nat.log 2 N` for
+`N = C(p^3, p^2 - 1)` vertices. -/
+theorem length_encFranklWilsonAdjQuery_le {p : ℕ} (hp : 2 ≤ p)
+    (s t : {s : Finset (Fin (p ^ 3)) // #s = p ^ 2 - 1}) :
+    (encFranklWilsonAdjQuery
+        { prime := p, first := subsetLabel s, second := subsetLabel t }).length ≤
+      41 * Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1)) := by
+  have hlog_pos : 1 ≤ Nat.log 2 p :=
+    Nat.le_log_of_pow_le Nat.one_lt_two (by simpa only [pow_one] using hp)
+  have hp_len : (encNat p).length ≤ 2 * Nat.log 2 p := by
+    have hsize : (encNat p).length ≤ Nat.log 2 p + 1 := by
+      rw [encNat_apply, Nat.size_eq_bits_len, Nat.size_le]
+      exact Nat.lt_pow_succ_log_self Nat.one_lt_two p
+    omega
+  have hd3 : 3 ≤ p ^ 2 - 1 := by
+    have : 4 ≤ p ^ 2 := by nlinarith
+    omega
+  have hlen : (encFranklWilsonAdjQuery
+      { prime := p, first := subsetLabel s, second := subsetLabel t }).length =
+      2 * (encNat p).length + 1 +
+        (2 * (encList encNat (subsetLabel s)).length + 1 +
+          (encList encNat (subsetLabel t)).length) := by
+    rw [encFranklWilsonAdjQuery_apply, length_encProd, length_encProd]
+  have hs := length_encList_subsetLabel_le hp s
+  have ht := length_encList_subsetLabel_le hp t
+  have hchoose := mul_log_le_log_choose_franklWilson hp
+  nlinarith
+
+private theorem polyTime_to_polylog {α β : Type*} {f : α → β} {encIn : α ↪ List Bool}
+    {encOut : β ↪ List Bool} (hf : ComputableInPolyTime f encIn encOut)
+    {C : ℕ} {P : α → ℕ → Prop}
+    (hlen : ∀ a N, P a N → 1 ≤ Nat.log 2 N ∧ (encIn a).length ≤ C * Nat.log 2 N) :
+    ∃ (c d : ℕ) (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State),
+      (∀ a, tm.ComputesInTimeAndSpace (encIn a) (encOut (f a))
+        (c * ((encIn a).length + 1) ^ d) (c * ((encIn a).length + 1) ^ d)) ∧
+      (∀ a N, P a N →
+        tm.ComputesInTimeAndSpace (encIn a) (encOut (f a))
+          (c * (Nat.log 2 N) ^ d) (c * (Nat.log 2 N) ^ d)) := by
+  obtain ⟨t, s, ht, hs, k, State, hfin, tm, htm⟩ := hf.exists_bounds
+  obtain ⟨ct, dt, htb⟩ := Cslib.polynomiallyBounded_iff_le.mp ht
+  obtain ⟨cs, ds, hsb⟩ := Cslib.polynomiallyBounded_iff_le.mp hs
+  let c₀ := max ct cs
+  let d := max dt ds
+  have hbase (n : ℕ) : t n ≤ c₀ * (n + 1) ^ d ∧ s n ≤ c₀ * (n + 1) ^ d := by
+    constructor
+    · exact (htb n).trans (Nat.mul_le_mul (le_max_left ..)
+        (Nat.pow_le_pow_right (Nat.succ_pos n) (le_max_left ..)))
+    · exact (hsb n).trans (Nat.mul_le_mul (le_max_right ..)
+        (Nat.pow_le_pow_right (Nat.succ_pos n) (le_max_right ..)))
+  have hpow1 : 1 ≤ (C + 1) ^ d := Nat.one_le_pow d (C + 1) (Nat.succ_pos C)
+  refine ⟨c₀ * (C + 1) ^ d, d, k, State, hfin, tm, fun a => ?_, fun a N hP => ?_⟩
+  · have h1 : c₀ * ((encIn a).length + 1) ^ d ≤
+        c₀ * (C + 1) ^ d * ((encIn a).length + 1) ^ d :=
+      Nat.mul_le_mul_right _ (Nat.le_mul_of_pos_right c₀ hpow1)
+    exact (htm a).mono ((hbase _).1.trans h1) ((hbase _).2.trans h1)
+  · obtain ⟨hN1, haLen⟩ := hlen a N hP
+    have hstep : (encIn a).length + 1 ≤ (C + 1) * Nat.log 2 N := by nlinarith
+    have hbd : c₀ * ((encIn a).length + 1) ^ d ≤ c₀ * (C + 1) ^ d * (Nat.log 2 N) ^ d := by
+      calc c₀ * ((encIn a).length + 1) ^ d
+          ≤ c₀ * ((C + 1) * Nat.log 2 N) ^ d :=
+            Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left hstep d)
+        _ = c₀ * (C + 1) ^ d * (Nat.log 2 N) ^ d := by rw [mul_pow, Nat.mul_assoc]
+    exact (htm a).mono ((hbase _).1.trans hbd) ((hbase _).2.trans hbd)
+
+/-- One uniform binary Turing machine computes `franklWilsonIsLabel` in polynomial time on all
+inputs and, for every `2 ≤ p` and valid Frankl-Wilson vertex `s`, runs in time and space
+polylogarithmic in `N = (p ^ 3).choose (p ^ 2 - 1)`. -/
+theorem franklWilsonIsLabel_polylog_on_labels :
+    ∃ (c d : ℕ) (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State),
+      (∀ q, tm.ComputesInTimeAndSpace
+        (encFranklWilsonLabelQuery q) (encBool (franklWilsonIsLabel q))
+        (c * ((encFranklWilsonLabelQuery q).length + 1) ^ d)
+        (c * ((encFranklWilsonLabelQuery q).length + 1) ^ d)) ∧
+      (∀ (p : ℕ), 2 ≤ p → ∀ s : {s : Finset (Fin (p ^ 3)) // #s = p ^ 2 - 1},
+        tm.ComputesInTimeAndSpace
+          (encFranklWilsonLabelQuery (p, subsetLabel s))
+          (encBool (franklWilsonIsLabel (p, subsetLabel s)))
+          (c * (Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1))) ^ d)
+          (c * (Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1))) ^ d)) := by
+  obtain ⟨c, d, k, State, hfin, tm, hall, hvalid⟩ :=
+    polyTime_to_polylog computableInPolyTime_franklWilsonIsLabel (C := 15)
+      (P := fun q N => ∃ (p : ℕ) (_ : 2 ≤ p) (s : {s : Finset (Fin (p ^ 3)) // #s = p ^ 2 - 1}),
+        q = (p, subsetLabel s) ∧ N = (p ^ 3).choose (p ^ 2 - 1))
+      (fun q N ⟨p, hp, s, hq, hN⟩ => by
+        subst hq; subst hN
+        have hlogp : 1 ≤ Nat.log 2 p :=
+          Nat.le_log_of_pow_le Nat.one_lt_two (by simpa only [pow_one] using hp)
+        have hd : 1 ≤ p ^ 2 - 1 := by
+          have : 4 ≤ p ^ 2 := by nlinarith
+          omega
+        have hch := mul_log_le_log_choose_franklWilson hp
+        exact ⟨by nlinarith, length_encProd_subsetLabel_le hp s⟩)
+  exact ⟨c, d, k, State, hfin, tm, hall, fun p hp s => hvalid _ _ ⟨p, hp, s, rfl, rfl⟩⟩
+
+/-- One uniform binary Turing machine computes `franklWilsonAdj` in polynomial time on all inputs
+and, for every `2 ≤ p` and valid Frankl-Wilson vertices `s`, `t`, runs in time and space
+polylogarithmic in `N = (p ^ 3).choose (p ^ 2 - 1)`. -/
+theorem franklWilsonAdj_polylog_on_labels :
+    ∃ (c d : ℕ) (k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State),
+      (∀ q, tm.ComputesInTimeAndSpace
+        (encFranklWilsonAdjQuery q) (encBool (franklWilsonAdj q))
+        (c * ((encFranklWilsonAdjQuery q).length + 1) ^ d)
+        (c * ((encFranklWilsonAdjQuery q).length + 1) ^ d)) ∧
+      (∀ (p : ℕ), 2 ≤ p → ∀ s t : {s : Finset (Fin (p ^ 3)) // #s = p ^ 2 - 1},
+        tm.ComputesInTimeAndSpace
+          (encFranklWilsonAdjQuery
+            { prime := p, first := subsetLabel s, second := subsetLabel t })
+          (encBool (franklWilsonAdj
+            { prime := p, first := subsetLabel s, second := subsetLabel t }))
+          (c * (Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1))) ^ d)
+          (c * (Nat.log 2 ((p ^ 3).choose (p ^ 2 - 1))) ^ d)) := by
+  obtain ⟨c, d, k, State, hfin, tm, hall, hvalid⟩ :=
+    polyTime_to_polylog computableInPolyTime_franklWilsonAdj (C := 41)
+      (P := fun q N => ∃ (p : ℕ) (_ : 2 ≤ p)
+        (s t : {s : Finset (Fin (p ^ 3)) // #s = p ^ 2 - 1}),
+        q = { prime := p, first := subsetLabel s, second := subsetLabel t } ∧
+          N = (p ^ 3).choose (p ^ 2 - 1))
+      (fun q N ⟨p, hp, s, t, hq, hN⟩ => by
+        subst hq; subst hN
+        have hlogp : 1 ≤ Nat.log 2 p :=
+          Nat.le_log_of_pow_le Nat.one_lt_two (by simpa only [pow_one] using hp)
+        have hd : 1 ≤ p ^ 2 - 1 := by
+          have : 4 ≤ p ^ 2 := by nlinarith
+          omega
+        have hch := mul_log_le_log_choose_franklWilson hp
+        exact ⟨by nlinarith, length_encFranklWilsonAdjQuery_le hp s t⟩)
+  exact ⟨c, d, k, State, hfin, tm, hall, fun p hp s t => hvalid _ _ ⟨p, hp, s, t, rfl, rfl⟩⟩
 
 end Cslib.ExplicitRamsey
 
