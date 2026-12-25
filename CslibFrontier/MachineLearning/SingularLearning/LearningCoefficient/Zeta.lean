@@ -10,10 +10,7 @@ module
 public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.Integrability
 public import Mathlib.Analysis.Meromorphic.Order
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
-import Mathlib.Analysis.Calculus.ParametricIntegral
-import Mathlib.Analysis.Complex.CauchyIntegral
-import Mathlib.Analysis.SpecialFunctions.Complex.LogDeriv
-import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
+import Mathlib.Probability.Moments.ComplexMGF
 
 /-!
 # The first pole of the zeta integral on a fixed ball
@@ -102,45 +99,6 @@ theorem not_continuousAt_of_negPowerIntegral_eq_top
   rw [hd, hlim.liminf_eq] at hle
   exact ENNReal.ofReal_ne_top (top_unique hle)
 
-private theorem zeta_deriv_bound {x t δ : ℝ} {z : ℂ}
-    (hx : 0 < x) (hx' : x ≤ 1) (hδ : 0 < δ) (hz : -t + δ ≤ z.re) :
-    ‖(x : ℂ) ^ z * Complex.log (x : ℂ)‖ ≤ x ^ (-t) / δ := by
-  rw [norm_mul, Complex.norm_cpow_eq_rpow_re_of_pos hx, ← Complex.ofReal_log hx.le,
-    Complex.norm_real, Real.norm_eq_abs, abs_of_nonpos (Real.log_nonpos hx.le hx'),
-    le_div_iff₀ hδ, mul_assoc]
-  have h : -Real.log x * δ ≤ x ^ (-δ) := by
-    have hlog := Real.log_le_sub_one_of_pos (Real.rpow_pos_of_pos hx (-δ))
-    rw [Real.log_rpow hx] at hlog
-    linarith
-  refine (mul_le_mul_of_nonneg_left h (Real.rpow_nonneg hx.le _)).trans ?_
-  rw [← Real.rpow_add hx]
-  exact Real.rpow_le_rpow_of_exponent_ge hx hx' (by linarith)
-
-private theorem large_cpow {x B a : ℝ} {z : ℂ}
-    (hx : 1 ≤ x) (hB : x ≤ B) (ha : 0 ≤ a) (hz : z.re ≤ a) :
-    ‖(x : ℂ) ^ z‖ ≤ B ^ a := by
-  rw [Complex.norm_cpow_eq_rpow_re_of_pos (zero_lt_one.trans_le hx)]
-  exact (Real.rpow_le_rpow_of_exponent_le hx hz).trans
-    (Real.rpow_le_rpow (zero_le_one.trans hx) hB ha)
-
-private theorem cpow_bounds {x t δ B a : ℝ} {z : ℂ}
-    (hx : 0 < x) (hB : x ≤ B) (hδ : 0 < δ) (ha : 0 ≤ a)
-    (hz : -t + δ ≤ z.re) (hz' : z.re ≤ a) :
-    ‖(x : ℂ) ^ z‖ ≤ x ^ (-t) + B ^ a ∧
-    ‖(x : ℂ) ^ z * Complex.log (x : ℂ)‖ ≤ x ^ (-t) / δ + B ^ a * |Real.log B| := by
-  have h0 := hx.trans_le hB
-  rcases le_total x 1 with h | h
-  · refine ⟨?_, (zeta_deriv_bound hx h hδ hz).trans (le_add_of_nonneg_right (by positivity))⟩
-    rw [Complex.norm_cpow_eq_rpow_re_of_pos hx]
-    exact (Real.rpow_le_rpow_of_exponent_ge hx h (by linarith : -t ≤ z.re)).trans
-      (le_add_of_nonneg_right (by positivity))
-  have hb := large_cpow h hB ha hz'
-  refine ⟨hb.trans (le_add_of_nonneg_left (by positivity)), ?_⟩
-  rw [norm_mul, ← Complex.ofReal_log hx.le, Complex.norm_real, Real.norm_eq_abs,
-    abs_of_nonneg (Real.log_nonneg h)]
-  exact (mul_le_mul hb ((Real.log_le_log hx hB).trans (le_abs_self _))
-    (Real.log_nonneg h) (by positivity)).trans (le_add_of_nonneg_left (by positivity))
-
 /-- The integral of the complex power of an essentially bounded loss is analytic
 on the half-plane to the right of the negative of a positive lower bound on the
 volume exponent of the ball. -/
@@ -151,50 +109,42 @@ theorem analyticAt_integral_cpow
     (hl : 0 < l) (he : (l : EReal) ≤ volumeExponent K w r) :
     ∀ z : ℂ, -l < z.re →
       AnalyticAt ℂ (fun y : ℂ => ∫ x in ball w r, (K x : ℂ) ^ y) z := by
+  intro z hz
   let μ := volume.restrict (ball w r)
   have : IsFiniteMeasure μ := isFiniteMeasure_restrict.mpr hvol
+  let X := Real.log ∘ K
+  obtain ⟨t, ht, ht'⟩ := exists_between (max_lt hl (neg_lt.mp hz))
+  obtain ⟨hp, hi, -⟩ := finite_moment hvol hK he (lt_of_le_of_lt (le_max_left _ _) ht) ht'
+  have ht0 : -t < z.re := neg_lt.mp (lt_of_le_of_lt (le_max_right _ _) ht)
+  have hneg : Integrable (fun x => Real.exp (-t * X x)) μ := by
+    apply hi.integrable.congr
+    filter_upwards [hp] with x hx
+    rw [Real.rpow_def_of_pos hx, mul_comm]
+    rfl
   obtain ⟨B, hb⟩ := hb
-  let f (y : ℂ) (x : E) := (K x : ℂ) ^ y
-  let g (y : ℂ) (x : E) := f y x * Complex.log (K x : ℂ)
-  have hc : AEMeasurable (fun x => (K x : ℂ)) μ :=
-    Complex.continuous_ofReal.measurable.comp_aemeasurable hK
-  have hf (y : ℂ) : AEMeasurable (f y) μ := hc.pow_const y
-  have hd : DifferentiableOn ℂ (fun y => ∫ x, f y x ∂μ) {z : ℂ | -l < z.re} := by
-    intro z hz
-    change -l < z.re at hz
-    obtain ⟨t, ht, ht'⟩ := exists_between (max_lt hl (neg_lt.mp hz))
-    obtain ⟨hp, hi, -⟩ := finite_moment hvol hK he (lt_of_le_of_lt (le_max_left _ _) ht) ht'
-    have ht0 : -t < z.re := neg_lt.mp (lt_of_le_of_lt (le_max_right _ _) ht)
-    obtain ⟨δ, hδ, hδ'⟩ := exists_between (sub_pos.mpr ht0)
-    let a := max 0 (z.re + 1)
-    let U := {y : ℂ | -t + δ < y.re ∧ y.re < a}
-    have hs : U ∈ 𝓝 z :=
-      Complex.continuous_re.continuousAt.preimage_mem_nhds
-        (Ioo_mem_nhds (show -t + δ < z.re by linarith)
-          (show z.re < a from lt_max_of_lt_right (by linarith)))
-    have hfi : Integrable (f z) μ := by
-      have hi' : Integrable (fun x => K x ^ (-t) + B ^ a) μ :=
-        hi.integrable.add (integrable_const _)
-      apply hi'.mono' (hf z).aestronglyMeasurable
-      filter_upwards [hp, hb] with x hx hx'
-      have hz' : z ∈ U := mem_of_mem_nhds hs
-      exact (cpow_bounds hx hx' hδ (le_max_left _ _) hz'.1.le hz'.2.le).1
-    have hgi := ((hf z).mul hc.clog).aestronglyMeasurable
-    have hder : ∀ᵐ x ∂μ, ∀ y ∈ U, HasDerivAt (f · x) (g y x) y := by
-      filter_upwards [hp] with x hx
-      intro y _
-      simpa only [f, g, id_eq, mul_one] using (hasDerivAt_id y).const_cpow
-        (Or.inl (Complex.ofReal_ne_zero.mpr hx.ne'))
-    have hbound : ∀ᵐ x ∂μ, ∀ y ∈ U,
-        ‖g y x‖ ≤ K x ^ (-t) / δ + B ^ a * |Real.log B| :=
-      (hp.and hb).mono fun x hx _ hy =>
-        (cpow_bounds hx.1 hx.2 hδ (le_max_left _ _) hy.1.le hy.2.le).2
-    exact (hasDerivAt_integral_of_dominated_loc_of_deriv_le hs
-      (Eventually.of_forall fun y => (hf y).aestronglyMeasurable) hfi hgi hbound
-      ((hi.integrable.div_const δ).add (integrable_const _)) hder).2.differentiableAt
-      |>.differentiableWithinAt
-  exact fun z hz => hd.analyticAt (Complex.continuous_re.continuousAt.preimage_mem_nhds
-    (lt_mem_nhds hz))
+  let a := max 0 (z.re + 1)
+  have ha : z.re < a := lt_max_of_lt_right (by linarith)
+  have hpos : Integrable (fun x => Real.exp (a * X x)) μ := by
+    have hm : AEMeasurable X μ := hK.log
+    apply (integrable_const (Real.exp (a * Real.log B))).mono'
+      (hm.const_mul a).exp.aestronglyMeasurable
+    filter_upwards [hp, hb] with x hx hx'
+    rw [Real.norm_of_nonneg (Real.exp_pos _).le]
+    exact Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left (Real.log_le_log hx hx')
+      (le_max_left _ _))
+  have hmgf : (fun y : ℂ => ∫ x in ball w r, (K x : ℂ) ^ y) =
+      ProbabilityTheory.complexMGF X μ := by
+    funext y
+    apply integral_congr_ae
+    filter_upwards [hp] with x hx
+    rw [Complex.cpow_def_of_ne_zero (Complex.ofReal_ne_zero.mpr hx.ne'),
+      ← Complex.ofReal_log hx.le, mul_comm]
+    rfl
+  rw [hmgf]
+  apply ProbabilityTheory.analyticAt_complexMGF
+  apply mem_interior_iff_mem_nhds.mpr
+  exact mem_of_superset (Ioo_mem_nhds ht0 ha) fun _ hy =>
+    ProbabilityTheory.integrable_exp_mul_of_le_of_le hneg hpos hy.1.le hy.2.le
 
 /-- If the endpoint moment diverges, a continuation meromorphic at the endpoint
 has a pole there and is analytic to its right. Meromorphy is assumed only at the endpoint. -/
