@@ -44,9 +44,10 @@ conclusion while withdrawing `S ∈ Σ₂ᴾ` and the deeper collapse) and by
 [Chang and Kadin][ChangKadin1996]. The
 stronger collapse holds by other arguments (survey: [Hemaspaandra, Hemaspaandra and
 Hempel][HemaspaandraHemaspaandraHempel1999], Section 3). Wagner showed that `PH` then collapses
-to the Boolean closure of `Σ₂ᴾ`, and Chang and Kadin to level `k` of the Boolean hierarchy over
-`Σ₂ᴾ` [ChangKadin1996]; both classes lie in `P^{NP^{NP}[O(log n)]}`. Those deeper collapses into
-`Δ₃ᴾ` are not formalized here; the library has no class of bounded-query `Σ₂ᴾ`-oracle machines.
+to the Boolean closure of `Σ₂ᴾ`, and Chang and Kadin to a finite level of the Boolean hierarchy
+over `Σ₂ᴾ` [ChangKadin1996]; both classes lie in `P^{NP^{NP}[O(log n)]}`. Those deeper collapses
+into `Θ₃ᴾ = P^{NP^{NP}[O(log n)]} ⊆ Δ₃ᴾ` are formalized in
+`CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.ChangKadin`.
 
 ## Proof overview
 
