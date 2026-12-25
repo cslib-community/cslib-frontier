@@ -6,7 +6,7 @@ Printed page numbers in the arXiv edition coincide identically with PDF page num
 
 ## Coverage summary
 
-Following the project's statement fidelity rules ([policy/statements.md](../policy/statements.md)), algorithmic theorems that certify sample or query complexity without a certified Word-RAM or multi-tape Turing machine running time (e.g., Chapter 3 learning algorithms, Chapter 6 deterministic estimators, Theorem 11.72 Goemans–Williamson SDP solver) are classified as **Partial**, as are uniform-cube or `p`-biased specializations of general finite product-space results (Chapters 8 and 10). Source defects corrected in formalization (Theorem 5.35 missing dummy-variable closure; Proposition 6.7(2) missing `0 ≤ ε`; Proposition 7.46 missing nonnegative maximum; Remark 10.3 `ρ < 1` avoiding division by zero at `ρ = 1`) are marked **Covered (source corrected)**.
+Following the project's statement fidelity rules ([policy/statements.md](../policy/statements.md)), algorithmic theorems that certify sample or query complexity without a certified Word-RAM or multi-tape Turing machine running time (e.g., Chapter 3 learning algorithms, Chapter 6 deterministic estimators, Theorem 11.72 Goemans–Williamson SDP solver) are classified as **Partial**, as are uniform-cube or `p`-biased specializations of general finite product-space results (Chapters 8 and 10). Source defects corrected in formalization (Exercise 3.13 missing nonemptiness; Theorem 5.35 missing dummy-variable closure; Proposition 6.7(2) missing `0 ≤ ε`; Proposition 7.46 missing nonnegative maximum; Remark 10.3 `ρ < 1` avoiding division by zero at `ρ = 1`) are marked **Covered (source corrected)**.
 
 ### Coverage breakdown by kind
 
@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
 | Theorem | 309 | 9 | 2.9% | 300 | 129 | 4 | 75 | 0 | 92 | **44.3%** | 43.0% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 73 | 0 | 38 | 0 | 214 | **22.5%** | 16.6% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **318** | **4** | **157** | **0** | **348** | **38.9%** | **30.9%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 72 | 1 | 38 | 0 | 214 | **22.5%** | 16.6% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **317** | **5** | **157** | **0** | **348** | **38.9%** | **30.9%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 29 | 0 | 21 | 25 | **38.7%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 28 | 1 | 21 | 25 | **38.7%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **29 covered** (38.7% of formalizable; 29 direct, 0 source corrected), 21 partial, 25 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **29 covered** (38.7% of formalizable; 28 direct, 1 source corrected), 21 partial, 25 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -304,7 +304,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **29 covered** (38.7% of fo
 | Ex. 3.10, Largest Fourier coefficient of monotone function is at degree 0 or 1 | Exercise | 86 | **Not located.** Monotone inequality `abs(f̂(S)) ≤ f̂(i)` for `i ∈ S` is not located. |
 | Ex. 3.11, Prove Proposition 3.12 | Exercise | 86 | **Not reusable.** Proof-completion exercise duplicating Proposition 3.12 with no separate reusable statement. |
 | Ex. 3.12, Verify Parseval's Theorem for subspace indicators | Exercise | 86 | **Not reusable.** Routine sanity check verifying Parseval on Proposition 3.11 with no new theorem. |
-| Ex. 3.13, Spectral 1-norm gap for non-affine-subspace indicators | Exercise | 86 | **Covered.** `Cslib.BitString.exists_affine_plane_of_not_affine` and `three_halves_le_sum_abs_fourierCoeff_of_not_affine` in [AffineSupport.lean](../CslibFrontier/Foundations/BooleanAnalysis/AffineSupport.lean) give the plane, both signed-density identities and the gap. The empty set is affine in Mathlib. |
+| Ex. 3.13, Spectral 1-norm gap for non-affine-subspace indicators | Exercise | 86 | **Covered (source corrected).** `Cslib.BitString.exists_affine_plane_of_not_affine` and `three_halves_le_sum_abs_fourierCoeff_of_not_affine` in [AffineSupport.lean](../CslibFrontier/Foundations/BooleanAnalysis/AffineSupport.lean) give the plane, both signed-density identities and the gap. The printed coset convention admits the empty set, ruled out by Mathlib’s affine convention. `empty_not_coset_and_sum_abs_fourierCoeff_eq_zero` proves the exception. |
 | Ex. 3.14, Upper bound ‖f̂‖_1 ≤ 2^{n/2} and sharpness via bent/IP functions | Exercise | 86 | **Not located.** Cauchy-Schwarz upper bound `‖f̂‖_1 ≤ 2^{n/2}` and tightness witness are not stated separately. |
 | Ex. 3.15, Uncertainty principle for Boolean functions | Exercise | 86 | **Covered.** [UncertaintyPrinciple.lean](../CslibFrontier/Foundations/BooleanAnalysis/UncertaintyPrinciple.lean) proves the moment estimates before normalization and the inequality in density and counting forms. `Cslib.BitString.card_mul_card_fourierCoeff_ne_zero_eq_iff` in [AffineSupport.lean](../CslibFrontier/Foundations/BooleanAnalysis/AffineSupport.lean) characterizes all extremizers as scalar multiples of characters on affine supports. |
 | Ex. 3.16, Concentration on at most ‖f̂‖_1^2 / ε sets | Exercise | 87 | **Covered.** `Cslib.BitString.exists_card_le_sum_fourierCoeff_sq_le` in [SpectralConcentration.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectralConcentration.lean) (registered `odonnell-spectral-concentration-few-sets-and-approximation`). |

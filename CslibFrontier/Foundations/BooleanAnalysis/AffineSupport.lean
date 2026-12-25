@@ -217,8 +217,20 @@ private theorem abs_plane_score (u v w : ℝ) (hu : |u| = 1) (hv : |v| = 1) (hw 
   rcases hu with rfl | rfl <;> rcases hv with rfl | rfl <;> rcases hw with rfl | rfl <;>
     norm_num
 
+/-- The printed exercise needs to exclude the empty set. It is not a coset in the sense
+of [O'Donnell, §3.1][ODonnell2014], but its indicator has spectral norm zero. -/
+theorem empty_not_coset_and_sum_abs_fourierCoeff_eq_zero :
+    (¬ ∃ (H : Submodule Bool (ι → Bool)) (a : ι → Bool),
+      ∀ x, x ∈ (∅ : Finset (ι → Bool)) ↔ x + a ∈ H) ∧
+    ∑ S, |fourierCoeff (fun x : ι → Bool => if x ∈ (∅ : Finset _) then 1 else 0) S| = 0 := by
+  constructor
+  · rintro ⟨H, a, h⟩
+    exact notMem_empty a ((h a).mpr (by rw [BitString.add_self]; exact H.zero_mem))
+  · simp [fourierCoeff_const]
+
 /-- **The affine plane test** [O'Donnell, Exercise 3.13(a–c)][ODonnell2014]. Every
-non-affine set contains three points of an affine plane `B` but misses its fourth point
+non-affine set (excluding the empty set as above) contains three points of an affine plane
+`B` but misses its fourth point
 `b`. The signed density in the exercise pairs to `3/4` with the indicator, and every
 Fourier coefficient has magnitude `1/2`. -/
 theorem exists_affine_plane_of_not_affine (A : Finset (ι → Bool))
@@ -264,7 +276,8 @@ theorem exists_affine_plane_of_not_affine (A : Finset (ι → Bool))
     norm_num
 
 /-- **Spectral gap for indicators** [O'Donnell, Exercise 3.13(c)][ODonnell2014].
-The Fourier one-norm of the indicator of a non-affine set is at least `3/2`. -/
+The indicator of a nonempty set that is not a coset has Fourier one-norm at least `3/2`.
+Mathlib includes the empty set among affine subspaces, so the premise excludes it. -/
 theorem three_halves_le_sum_abs_fourierCoeff_of_not_affine (A : Finset (ι → Bool))
     (h : ¬ ∃ V : AffineSubspace Bool (ι → Bool), (V : Set (ι → Bool)) = A) :
     3 / 2 ≤ ∑ S, |fourierCoeff (fun x => if x ∈ A then 1 else 0) S| := by
@@ -275,5 +288,17 @@ theorem three_halves_le_sum_abs_fourierCoeff_of_not_affine (A : Finset (ι → B
     refine sum_le_sum fun S _ => (le_abs_self _).trans_eq ?_
     rw [abs_mul, hψ S]
   linarith
+
+-- Three vertices of the square miss their ternary sum.
+private example :
+    let A : Finset (Bool → Bool) := {0, id, Bool.not}
+    3 / 2 ≤ ∑ S, |fourierCoeff (fun x => if x ∈ A then 1 else 0) S| := by
+  intro A
+  apply three_halves_le_sum_abs_fourierCoeff_of_not_affine
+  rintro ⟨V, hV⟩
+  have he (x) : x ∈ V ↔ x ∈ A := Set.ext_iff.mp hV x
+  have h := add_add_mem_affine ((he 0).mpr (by decide)) ((he id).mpr (by decide))
+    ((he Bool.not).mpr (by decide))
+  exact (show (0 : Bool → Bool) + id + Bool.not ∉ A by decide) ((he _).mp h)
 
 end Cslib.BitString

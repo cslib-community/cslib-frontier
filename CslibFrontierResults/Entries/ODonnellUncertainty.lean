@@ -55,14 +55,16 @@ register_result "odonnell-affine-indicator-gap" where
   title := "Spectral gap for indicators of non-affine sets"
   topic := "analysis of Boolean functions"
   sources := [
-    { paper := ODonnell2014, theorem := "Exercise 3.13",
+    { paper := ODonnell2014, theorem := "Exercise 3.13 (nonempty set correction)",
       locator := "arXiv:2105.10386v1, §3.6, printed p. 86" }
   ]
   theorems := [
+    Cslib.BitString.empty_not_coset_and_sum_abs_fourierCoeff_eq_zero,
     Cslib.BitString.exists_affine_plane_of_not_affine,
     Cslib.BitString.three_halves_le_sum_abs_fourierCoeff_of_not_affine
   ]
   scope := "A non-affine set misses exactly one point of some four-point affine plane. \
     Subtracting half the point density from the plane density gives a test with all \
-    Fourier magnitudes 1/2 and inner product 3/4 with the indicator. Hence its spectral \
-    one-norm is at least 3/2. The empty set counts as affine, as in Mathlib."
+    Fourier magnitudes 1/2 and inner product 3/4 with the indicator. The indicator’s spectral \
+    one-norm is at least 3/2. The book defines affine sets as cosets, missing the empty \
+    set exception. Mathlib includes the empty set as affine, excluding it here."

@@ -10305,7 +10305,8 @@ Both hold for every codimension, `k = 0` included, and `W¹` is `levelWeight 1` 
 §3.6, p. 86, Exercise 3.9, which bounds the largest absolute Fourier coefficient by the mean absolute value of the function and the largest absolute value of the function by the sum of the absolute Fourier coefficients; [Fourier](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean) proves them as `abs_fourierCoeff_le_expect_abs` and `abs_le_sum_abs_fourierCoeff`, the second from `abs_sum_mul_chi_le` for any combination of characters.
 Exercise 3.13, p. 86 (arXiv:2105.10386v1), concerns the spectral norm of a non-affine set's indicator.
 [AffineSupport](../CslibFrontier/Foundations/BooleanAnalysis/AffineSupport.lean) constructs a four-point affine plane meeting the set in three points, then proves the signed density test and the lower bound `3/2`.
-Mathlib includes the empty set among affine subspaces, excluding the zero indicator for which the bound would fail.
+The book defines affine subspaces as cosets (p. 72), so the printed hypothesis admits the empty set, whose indicator has norm zero.
+Mathlib includes the empty set among affine subspaces and thus supplies the necessary nonemptiness correction.
 Exercise 3.15, pp. 86–87, the uncertainty principle: for nonzero `f`, the fractional sparsity `Pr_x[f(x) ≠ 0]` times the Fourier sparsity, which is the number of nonzero coefficients (Definition 3.9, p. 72; List of Notation, p. xviii), is at least `1`.
 [UncertaintyPrinciple](../CslibFrontier/Foundations/BooleanAnalysis/UncertaintyPrinciple.lean) proves both moment bounds with the first absolute moment left explicit, then cancels its positive square to give both density and counting forms of the inequality.
 [AffineSupport](../CslibFrontier/Foundations/BooleanAnalysis/AffineSupport.lean) proves part (d) in both directions, characterizing equality by affine support with values there given by a scalar multiple of a character.
