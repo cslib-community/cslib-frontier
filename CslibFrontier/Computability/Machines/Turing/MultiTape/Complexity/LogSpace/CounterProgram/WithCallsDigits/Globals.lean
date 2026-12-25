@@ -119,9 +119,12 @@ theorem forall_mem_writes {p : ℕ → Prop} (h0 : p 0) :
 
 /-- **Restoring writes**: writes that put back the values of `g` into every register written
 before restore `g`. -/
-theorem writes_restore {g : List ℕ} {l l' : List (ℕ × ℕ)} (hlen : ∀ p ∈ l, p.1 < g.length)
+theorem writes_restore {g : List ℕ} {l l' : List (ℕ × ℕ)}
     (hlen' : ∀ p ∈ l', p.1 < g.length) (hsub : ∀ j ∈ l.map Prod.fst, j ∈ l'.map Prod.fst)
     (hv : ∀ q ∈ l', q.2 = g.getD q.1 0) : writes (writes g l) l' = g := by
+  have hlen : ∀ p ∈ l, p.1 < g.length := fun p hp => by
+    obtain ⟨q, hq, hqe⟩ := List.mem_map.1 (hsub p.1 (List.mem_map_of_mem hp))
+    exact hqe ▸ hlen' q hq
   have hl : (writes g l).length = g.length := length_writes hlen
   refine List.ext_getElem (by rw [length_writes (fun p hp => hl ▸ hlen' p hp), hl])
     fun j h₁ h₂ => ?_
@@ -134,7 +137,7 @@ theorem writes_restore {g : List ℕ} {l l' : List (ℕ × ℕ)} (hlen : ∀ p �
 theorem writes_zeros {g : List ℕ} {l : List (ℕ × ℕ)}
     (h : ∀ p ∈ l, p.1 < g.length ∧ g.getD p.1 0 = 0) :
     writes (writes g l) (l.map fun p => (p.1, 0)) = g :=
-  writes_restore (fun p hp => (h p hp).1) (by simpa using fun p hp => (h p hp).1)
+  writes_restore (by simpa using fun p hp => (h p hp).1)
     (by simp [Function.comp_def]) (by simpa using fun p hp => ((h p hp).2).symm)
 
 /-! ### Straight-line statements -/

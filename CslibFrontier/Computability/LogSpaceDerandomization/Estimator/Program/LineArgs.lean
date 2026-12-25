@@ -339,7 +339,7 @@ theorem argsClear_restores {AL : RowArgIdx} {ins : List ℕ} {l : List (ℕ × E
   intro g'
   have hk : (loadStoreWrites ins l g).map Prod.fst = AL.outputs := by
     rw [loadStoreWrites, List.map_map]; exact hl
-  refine writes_restore (fun p hp => hlen _ (hk ▸ List.mem_map_of_mem hp)) ?_ ?_ ?_
+  refine writes_restore ?_ ?_ ?_
   · simp only [loadStoreWrites, List.map_map, List.mem_map, Function.comp_apply]
     rintro _ ⟨o, ho, rfl⟩
     exact hlen o ho
@@ -379,7 +379,7 @@ theorem copyArgsClear_restores {m P : ℕ} {AL : RowArgIdx} {Y : RowCallIdx} {in
     rfl
   have hgT := (hw ▸ getD_writes_append_pair).1
   have hgS := hw ▸ (getD_writes_append_pair (i := Y.sourceStack) (j := Y.terminalStack)).2
-  refine writes_restore (fun p hp => hlen _ (hk ▸ List.mem_map_of_mem hp)) ?_ ?_ ?_
+  refine writes_restore ?_ ?_ ?_
   · simp only [loadStoreWrites, copyArgsClearStores, List.map_append, List.map_map,
       List.mem_append, List.mem_map, Function.comp_apply, List.map_cons, List.map_nil,
       List.mem_cons, List.not_mem_nil, or_false]
