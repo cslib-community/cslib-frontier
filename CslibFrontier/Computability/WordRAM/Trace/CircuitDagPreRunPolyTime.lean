@@ -119,12 +119,12 @@ private theorem dagNoSubst_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily
     apply augNode_cases_polyTime (snd _ _) <;> polytime
   exact h.of_enc_eq fun p => by cases p.2 <;> rfl
 
-/-- The wire cap `preWireCap` of a computed DAG, cache, unary node fuel and binary wire is
+/-- The wire cap `preWireCap` of a computed DAG, cache, binary node fuel and binary wire is
 polynomial-time. -/
 theorem preWireCap_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily} {K : γ → DagCache}
     {fuel w : γ → ℕ}
     (hD : ComputableInPolyTime D encIn eAugDag) (hK : ComputableInPolyTime K encIn eDagCache)
-    (hfuel : ComputableInPolyTime fuel encIn encUnary)
+    (hfuel : ComputableInPolyTime fuel encIn encNat)
     (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun x => preWireCap (D x) (K x) (fuel x) (w x)) encIn encNat := by
   have := dagWireCap_polyTime hD hK
@@ -211,14 +211,11 @@ private theorem preCallStep_cases_polyTime {par : γ → PrePar AugFamily} {fuel
               (fun n k fam =>
                 if n ≤ w x then
                   if w x - n < fam.sizeSum k then
+                    let t := Algorithms.Lean.locateBlock fam.sizeSum k (w x - n)
                     preRetList (par x).cap (par x).wireCap
-                      (((List.range (fam.memberCode
-                          (Algorithms.Lean.locateBlock fam.sizeSum k (w x - n))).2.length).filter
-                        fun r => (fam.memberCode (Algorithms.Lean.locateBlock fam.sizeSum k
-                          (w x - n))).2[r]?.map (shiftCodeWire n (fam.sizeSum
-                            (Algorithms.Lean.locateBlock fam.sizeSum k (w x - n)))) ==
-                          some (w x)).map (fam.outputSum
-                            (Algorithms.Lean.locateBlock fam.sizeSum k (w x - n)) + ·)) (ks x)
+                      (((List.range (fam.memberCode t).2.length).filter fun r =>
+                        (fam.memberCode t).2[r]?.map (shiftCodeWire n (fam.sizeSum t)) ==
+                          some (w x)).map (fam.outputSum t + ·)) (ks x)
                   else .ret (some []) (ks x)
                 else
                   preRetList (par x).cap (par x).wireCap
@@ -563,7 +560,8 @@ theorem outPreimagesBounded_polyTime {γ : Type} {encIn : γ ↪ List Bool}
   let par : γ → PrePar AugFamily := fun x =>
     ⟨D x, K x, AG x, (D x).noSubst, outSteps x, cap x, preWireCap (D x) (K x) (fuel x) (w x)⟩
   have := dagNoSubst_polyTime hD
-  have hwcap := preWireCap_polyTime hD hK hfuel hw
+  have hfuelB : ComputableInPolyTime fuel encIn encNat := unary_to_binary.comp hfuel
+  have hwcap := preWireCap_polyTime hD hK hfuelB hw
   have hpar : ComputableInPolyTime par encIn ePrePar := by polytime
   let U : γ → ℕ := fun x => (encList eAugNode (D x).nodes).length + fuel x + i x + 4
   let B : γ → ℕ := fun x => (encList eAugNode (D x).nodes).length + (eDagCache (K x)).length +

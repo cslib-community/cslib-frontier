@@ -126,12 +126,12 @@ private theorem locateBlock_outputSum_polyTime {fam : γ → AugFamily} {k o : �
     (augFamily_outputSum_polyTime (snd _ _))
 
 /-- Locating the member of a family that holds a gate is polynomial-time. -/
-theorem augFamily_locateBlock_sizeSum_polyTime {fam : γ → AugFamily} {k o : γ → ℕ}
+theorem augFamily_locateBlock_sizeSum_polyTime {fam : γ → AugFamily} {k g : γ → ℕ}
     (hfam : ComputableInPolyTime fam encIn eAugFamily)
-    (hk : ComputableInPolyTime k encIn encNat) (ho : ComputableInPolyTime o encIn encNat) :
-    ComputableInPolyTime (fun x => Algorithms.Lean.locateBlock (fam x).sizeSum (k x) (o x))
+    (hk : ComputableInPolyTime k encIn encNat) (hg : ComputableInPolyTime g encIn encNat) :
+    ComputableInPolyTime (fun x => Algorithms.Lean.locateBlock (fam x).sizeSum (k x) (g x))
       encIn encNat :=
-  Algorithms.Lean.computableInPolyTime_locateBlock hfam hk ho
+  Algorithms.Lean.computableInPolyTime_locateBlock hfam hk hg
     (augFamily_sizeSum_polyTime (fst _ _) (snd _ _))
 
 /-- The wire of an input or a constant of a substitution is polynomial-time. -/
