@@ -754,7 +754,7 @@ theorem dvsVerifyBits_eq_verify (d : F.Desc) (pkS pkV : F.Carrier d) (msg sigWor
 
 /-- Word-level commitment recovery on an honest `dvsSignWords` output recovers the exact hash-query
 commitment words `(R₁, R₂)`. -/
-theorem dvsCommitWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
+private theorem dvsCommitWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
     (pkV : F.Carrier d) {pkSWord pkVWord : List Bool} (rand : Rand (F.order d))
     (roOut : List Bool) :
     F.dvsCommitWords d (F.encode d (skS • F.generator d)) (F.encode d pkV)
@@ -768,29 +768,8 @@ theorem dvsCommitWords_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
   exact Prod.ext (F.schnorrCommitBits_encScalar d rand.r).symm
     (by simp [schnorrRecoverCommitBits_encode, encScalar, ofBits_bits])
 
-/-- First commitment word recovered by `dvsCommitWords` on an honest `dvsSignWords` output. -/
-theorem dvsCommitWords_dvsSignWords_fst (d : F.Desc) (skS : ZMod (F.order d))
-    (pkV : F.Carrier d) {pkSWord pkVWord : List Bool} (rand : Rand (F.order d))
-    (roOut : List Bool) :
-    (F.dvsCommitWords d (F.encode d (skS • F.generator d)) (F.encode d pkV)
-        (dvsSigWordDecoder.decode
-          (F.dvsSignWords d ⟨F.encScalar d skS, pkSWord, pkVWord⟩ rand roOut))).1 =
-      F.schnorrCommitBits (d, F.encScalar d rand.r) :=
-  congrArg Prod.fst (F.dvsCommitWords_dvsSignWords d skS pkV rand roOut)
-
-/-- Second commitment word recovered by `dvsCommitWords` on an honest `dvsSignWords` output. -/
-theorem dvsCommitWords_dvsSignWords_snd (d : F.Desc) (skS : ZMod (F.order d))
-    (pkV : F.Carrier d) {pkSWord pkVWord : List Bool} (rand : Rand (F.order d))
-    (roOut : List Bool) :
-    (F.dvsCommitWords d (F.encode d (skS • F.generator d)) (F.encode d pkV)
-        (dvsSigWordDecoder.decode
-          (F.dvsSignWords d ⟨F.encScalar d skS, pkSWord, pkVWord⟩ rand roOut))).2 =
-      F.schnorrRecoverCommitBits (d, F.encode d pkV, F.encScalar d rand.cSim,
-        F.encScalar d rand.sSim) :=
-  congrArg Prod.snd (F.dvsCommitWords_dvsSignWords d skS pkV rand roOut)
-
 /-- Every honest `dvsSignWords` output passes `dvsVerifyBits` against the same `roOut`. -/
-@[simp] theorem dvsVerifyBits_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
+private theorem dvsVerifyBits_dvsSignWords (d : F.Desc) (skS : ZMod (F.order d))
     {pkSWord pkVWord : List Bool} (rand : Rand (F.order d)) (roOut : List Bool) :
     F.dvsVerifyBits d
         (F.dvsSignWords d ⟨F.encScalar d skS, pkSWord, pkVWord⟩ rand roOut) roOut = true := by
@@ -800,7 +779,7 @@ theorem dvsCommitWords_dvsSignWords_snd (d : F.Desc) (skS : ZMod (F.order d))
 
 /-- Word-level commitment recovery on a simulated `dvsSimSignWords` output recovers the exact
 hash-query commitment words `(R₁, R₂)`. -/
-theorem dvsCommitWords_dvsSimSignWords (d : F.Desc) (pkS : F.Carrier d)
+private theorem dvsCommitWords_dvsSimSignWords (d : F.Desc) (pkS : F.Carrier d)
     (skV : ZMod (F.order d)) (rand : Rand (F.order d)) (roOut : List Bool) :
     F.dvsCommitWords d (F.encode d pkS) (F.encode d (skV • F.generator d))
         (dvsSigWordDecoder.decode (F.dvsSimSignWords d (F.encScalar d skV) rand roOut)) =
@@ -813,7 +792,7 @@ theorem dvsCommitWords_dvsSimSignWords (d : F.Desc) (pkS : F.Carrier d)
     (F.schnorrCommitBits_encScalar d rand.r).symm
 
 /-- Every simulated `dvsSimSignWords` output passes `dvsVerifyBits` against the same `roOut`. -/
-@[simp] theorem dvsVerifyBits_dvsSimSignWords (d : F.Desc)
+private theorem dvsVerifyBits_dvsSimSignWords (d : F.Desc)
     (skV : ZMod (F.order d)) (rand : Rand (F.order d)) (roOut : List Bool) :
     F.dvsVerifyBits d (F.dvsSimSignWords d (F.encScalar d skV) rand roOut) roOut = true := by
   rw [F.dvsVerifyBits_eq_verify d 0 (skV • F.generator d) [], F.dvsSigWordValid_dvsSimSignWords,
@@ -1164,7 +1143,8 @@ variable (F : DecodablePrimeOrderGroupFamily)
 /-- Boolean validity check for an encoded `DVSPublicKey` under group description `d`: requires
 canonical wire framing `encDVSPublicKey pk == pkWord`, matching encoded group parameters
 `pk.descWord == F.encDesc d`, and canonical subgroup membership `F.isElem` for both `pk.pkSWord`
-and `pk.pkVWord`. -/
+and `pk.pkVWord`. The identity element `F.encode d 0` (`sk = 0`) remains accepted as a member of
+`F.Carrier d` (consistent with `dvsNativeKeyGen` and `dvsZeroKeyForger`). -/
 @[expose] def dvsPublicKeyValid (d : F.Desc) (pkWord : List Bool) : Bool :=
   let pk := dvsPKDecoder.decode pkWord
   (encDVSPublicKey pk == pkWord) && (pk.descWord == F.encDesc d) &&
@@ -1309,14 +1289,22 @@ theorem dvsNativeROMScheme_correct (n : ℕ) (d : F.Desc) (w : ℕ) :
       (F.dvsSigWordValid_dvsSignWords d _ rand (List.ofFn c₁)),
     OracleComp.runWith_map, OracleComp.runWith_query] at hverified
   supp_cases hverified with ⟨⟨c₂, st₂'⟩, hc₂, rfl⟩
+  have hr := F.toPrimeOrderGroupFamily.dvsCommitWords_dvsSignWords d skS (skV • F.generator d)
+    (pkSWord := F.encode d (skS • F.generator d)) (pkVWord := F.encode d (skV • F.generator d))
+    rand (List.ofFn c₁)
+  obtain ⟨hr1, hr2⟩ :
+      _ = F.schnorrCommitBits (d, F.toPrimeOrderGroupFamily.encScalar d rand.r) ∧
+      _ = F.schnorrRecoverCommitBits
+        (d, F.encode d (skV • F.generator d), F.toPrimeOrderGroupFamily.encScalar d rand.cSim,
+          F.toPrimeOrderGroupFamily.encScalar d rand.sSim) := Prod.ext_iff.mp hr
   change (c₂, st₂') ∈ ((oracle (BitString w) _).run st₁').support at hc₂
-  rw [F.dvsCommitWords_dvsSignWords_fst, F.dvsCommitWords_dvsSignWords_snd] at hc₂
+  rw [hr1, hr2] at hc₂
   dsimp only [oracle] at hc₁
   have hl :=
     (@RandomOracle.mem_support_memoize_lookup _ _ instBEqOfDecidableEq _ _ _ _ _ _ hc₁).1
   rw [run_oracle_of_lookup_eq_some hl, PMF.mem_support_pure_iff, Prod.mk.injEq] at hc₂
   rcases hc₂ with ⟨rfl, -⟩
-  simp only [Prod.map_apply, F.dvsVerifyBits_dvsSignWords]
+  simp only [Prod.map_apply, F.toPrimeOrderGroupFamily.dvsVerifyBits_dvsSignWords]
 
 /-- **Completeness of verifier simulation (`dvsROMSimSign`)**: under canonical `(pkS, skV)`,
 a simulated signature followed by `dvsROMVerify` passes with probability `1`. -/
@@ -1383,7 +1371,8 @@ theorem eufCmaGame_dvsEncoded_eq_wordROMScheme (d : F.Desc) (w : ℕ)
     PMF.bind_congr_on_support _ _ _ fun coins _ => ?_
   have hy' : y' = y := by
     simp only [dvsWordROMScheme, fiatShamir, PMF.mem_support_map_iff] at hkeys
-    rcases hkeys with ⟨⟨_, _⟩, -, ⟨⟩⟩; rfl
+    rcases hkeys with ⟨⟨_, _⟩, -, ⟨⟩⟩
+    rfl
   subst y'
   have hrun : OracleComp.runWith (handler (F.dvsWordROMScheme d w) (skS, y))
       ((F.dvsDecodedForger d A).forge y coins) ([], []) =
@@ -1398,7 +1387,8 @@ theorem eufCmaGame_dvsEncoded_eq_wordROMScheme (d : F.Desc) (w : ℕ)
             (dvsSigWordDecoder.decode sigWord)
           (⟨F.encode d y.1, F.encode d y.2, r.1, r.2⟩, sigWord)) id) := by
     unfold dvsDecodedForger
-    rw [OracleComp.runWith_map]; congr 1
+    rw [OracleComp.runWith_map]
+    congr 1
     rw [← OracleComp.substitute_eq_interpret, OracleComp.runWith_substitute]
     congr 2 with (msg | word) : 1
     · funext st

@@ -36,8 +36,8 @@ non-transferability bounds and bias witnesses complementing
 
 * **Finite-control EUF-CMA bounds and asymptotic recovery (`dvsNativeROMScheme`):**
   - `dvsConcreteError` captures the concrete discrete-log EUF-CMA loss surface matching
-    `PrimeOrderGroupFamily.eufCma_dvsNative_pointwise_le`, with no `2 ^ w ≤ F.order d` restriction,
-    and `dvsConcreteError_lt_one` verifies an explicit `< 1` regime.
+    `DecodablePrimeOrderGroupFamily.eufCma_dvsNative_pointwise_le`, with no `2 ^ w ≤ F.order d`
+    restriction, and `dvsConcreteError_lt_one` verifies an explicit `< 1` regime.
   - `exists_wordEufCmaGame_dvsNative_le_of_controlWithin` unpacks any uniform strict oracle-PPT
     word forger `A` into a compiled saved-coin budget `savedCoinBudget c e keyC keyD n` and
     extracts a finite-control `ControlProfile` `B` existentially *after* `A` and `description` via

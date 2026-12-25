@@ -524,23 +524,19 @@ example (n : ℕ) :
   rcases hkeys with ⟨_, _, _, _, rfl⟩
   rw [dvsPKDecoder.decode_enc]
 
-/-- Group order for `twoPrimeFields` (`false ↦ 5`, `true ↦ 7`). -/
-private abbrev twoPrimeOrder : Bool → ℕ
-  | false => 5
-  | true => 7
-
-/-- Canonical decoder for `twoPrimeFields` (`false ↦ ZMod 5`, `true ↦ ZMod 7`). -/
-private def twoPrimeDecode (b : Bool) (w : List Bool) : Option (ZMod (twoPrimeOrder b)) :=
-  if w == (ofBits w % twoPrimeOrder b).bits then some (ofBits w) else none
+/-- Prime descriptor for `twoPrimeFields` (`false ↦ 5`, `true ↦ 7`). -/
+private abbrev twoPrimeDesc : Bool → PrimeDesc
+  | false => ⟨5, by decide⟩
+  | true => ⟨7, by decide⟩
 
 /-- Two-group decodable prime-order family (`false ↦ ZMod 5`, `true ↦ ZMod 7`, encoded by
 `encBool`) whose descriptors admit the total polynomial-time decoder `Decoder.bool`. -/
 private abbrev twoPrimeFields : DecodablePrimeOrderGroupFamily where
   Desc := Bool
   encDesc := encBool
-  order := twoPrimeOrder
-  prime_order b := by cases b <;> decide
-  Carrier b := ZMod (twoPrimeOrder b)
+  order b := (twoPrimeDesc b).val
+  prime_order b := (twoPrimeDesc b).property
+  Carrier b := ZMod (twoPrimeDesc b).val
   generator _ := 1
   card_carrier b := by cases b <;> exact Nat.card_zmod _
   generator_ne_zero b := by cases b <;> decide
@@ -549,61 +545,51 @@ private abbrev twoPrimeFields : DecodablePrimeOrderGroupFamily where
     cases b
     · exact ZMod.val_injective 5 (encNat.injective h)
     · exact ZMod.val_injective 7 (encNat.injective h)
-  add p := ((ofBits p.2.1 + ofBits p.2.2) % twoPrimeOrder p.1).bits
+  add p := ((ofBits p.2.1 + ofBits p.2.2) % (twoPrimeDesc p.1).val).bits
   add_encode b x y := by
-    cases b <;> simp only [twoPrimeOrder, ofBits_bits, ZMod.val_add]
-  smul p := (p.2.1 * ofBits p.2.2 % twoPrimeOrder p.1).bits
+    cases b <;> simp only [twoPrimeDesc, ofBits_bits, ZMod.val_add]
+  smul p := (p.2.1 * ofBits p.2.2 % (twoPrimeDesc p.1).val).bits
   smul_encode b a x := by
-    cases b <;> simp only [twoPrimeOrder, ofBits_bits, smul_eq_mul,
+    cases b <;> simp only [twoPrimeDesc, ofBits_bits, smul_eq_mul,
       ZMod.val_mul, ZMod.val_natCast, Nat.mod_mul_mod]
   computableInPolyTime_order := by
-    have h : twoPrimeOrder = fun b : Bool => if b then 7 else 5 :=
+    have h : (fun b : Bool => (twoPrimeDesc b).val) = fun b : Bool => if b then 7 else 5 :=
       funext fun b => by cases b <;> rfl
-    rw [h]; realize_ppt
+    rw [h]
+    realize_ppt
   computableInPolyTime_generator := by
-    have h : (fun b : Bool => ((1 : ZMod (twoPrimeOrder b)).val).bits) =
+    have h : (fun b : Bool => ((1 : ZMod (twoPrimeDesc b).val).val).bits) =
         fun _ => [true] := funext fun b => by cases b <;> decide
     rw [h]
     exact ComputableInPolyTime.const _
   computableInPolyTime_add := by
     have h : (fun p : Bool × List Bool × List Bool =>
-        ((ofBits p.2.1 + ofBits p.2.2) % twoPrimeOrder p.1).bits) =
+        ((ofBits p.2.1 + ofBits p.2.2) % (twoPrimeDesc p.1).val).bits) =
         fun p => ((ofBits p.2.1 + ofBits p.2.2) % (if p.1 then 7 else 5)).bits :=
       funext fun p => by cases p.1 <;> rfl
-    rw [h]; realize_ppt
+    rw [h]
+    realize_ppt
   computableInPolyTime_smul := by
-    have h : (fun p : Bool × ℕ × List Bool => (p.2.1 * ofBits p.2.2 % twoPrimeOrder p.1).bits) =
+    have h : (fun p : Bool × ℕ × List Bool =>
+        (p.2.1 * ofBits p.2.2 % (twoPrimeDesc p.1).val).bits) =
         fun p => (p.2.1 * ofBits p.2.2 % (if p.1 then 7 else 5)).bits :=
       funext fun p => by cases p.1 <;> rfl
-    rw [h]; realize_ppt
-  decode := twoPrimeDecode
-  decode_encode b x := by
-    cases b <;> simp [twoPrimeDecode, twoPrimeOrder, ofBits_bits, Nat.mod_eq_of_lt x.val_lt]
-  encode_eq_of_decode_eq_some {b w x} h := by
-    cases b <;> simp only [twoPrimeDecode, twoPrimeOrder] at h <;> split at h
-    · rename_i heq
-      rw [Option.some.injEq] at h
-      have hw : w = (ofBits w % 5).bits := beq_iff_eq.mp heq
-      have hval : x.val = ofBits w % 5 := by rw [← h, ZMod.val_natCast]
-      simpa [hval] using hw
-    · cases h
-    · rename_i heq
-      rw [Option.some.injEq] at h
-      have hw : w = (ofBits w % 7).bits := beq_iff_eq.mp heq
-      have hval : x.val = ofBits w % 7 := by rw [← h, ZMod.val_natCast]
-      simpa [hval] using hw
-    · cases h
+    rw [h]
+    realize_ppt
+  decode b := primeDecode (twoPrimeDesc b)
+  decode_encode b := primeDecode_encode (twoPrimeDesc b)
+  encode_eq_of_decode_eq_some h := primeEncode_eq_of_decode_eq_some h
   computableInPolyTime_isElem := by
-    have : ComputableInPolyTime Nat.bits encNat encBits := ComputableInPolyTime.of_eq fun _ => rfl
-    have heq : (fun p : Bool × List Bool => (twoPrimeDecode p.1 p.2).isSome) =
-        fun p : Bool × List Bool => p.2 == (ofBits p.2 % (if p.1 then 7 else 5)).bits := by
-      funext ⟨b, w⟩
-      cases b
-      · simp only [twoPrimeDecode, twoPrimeOrder, ↓reduceIte, Bool.false_eq_true]
-        cases w == (ofBits w % 5).bits <;> rfl
-      · simp only [twoPrimeDecode, twoPrimeOrder, ↓reduceIte]
-        cases w == (ofBits w % 7).bits <;> rfl
-    rw [heq]; realize_ppt
+    have hdesc : ComputableInPolyTime twoPrimeDesc encBool encPrime := by
+      have hord : ComputableInPolyTime (fun b : Bool => (twoPrimeDesc b).val) encBool encNat := by
+        have h : (fun b : Bool => (twoPrimeDesc b).val) = fun b : Bool => if b then 7 else 5 :=
+          funext fun b => by cases b <;> rfl
+        rw [h]
+        realize_ppt
+      exact hord.of_enc_eq fun _ => rfl
+    exact computableInPolyTime_primeIsElem.comp
+      ((hdesc.comp (ComputableInPolyTime.fst encBool encBits)).prod
+        (ComputableInPolyTime.snd encBool encBits))
 
 /-- Negative witness (arbitrary small-order schedule): `dvsBruteForger` recovers `schedule n`
 directly from `DVSPublicKey.descWord` via `Decoder.bool` and breaks `ROMSignature.EUFCMA` on
@@ -627,10 +613,6 @@ private theorem computableInPolyTime_scaledVal :
     ComputableInPolyTime (Subtype.val : ScaledPrimeDesc → ℕ × ℕ)
       encScaledPrime (encProd encNat encNat) :=
   ComputableInPolyTime.of_eq fun _ => rfl
-
-/-- Canonical decoder for `scaledPrimeFields` over `ZMod d.val.1`. -/
-private def scaledPrimeDecode (d : ScaledPrimeDesc) (w : List Bool) : Option (ZMod d.val.1) :=
-  if w == (ofBits w % d.val.1).bits then some (ofBits w) else none
 
 /-- Additive decodable groups `(ZMod p, g = k)` parameterized by `(p, k)` with `p` prime and
 `0 < k < p`: recovering `skS = pkS * k⁻¹ mod p` requires reading `(p, k)` from
@@ -690,33 +672,18 @@ private abbrev scaledPrimeFields : DecodablePrimeOrderGroupFamily where
       (ComputableInPolyTime.binary_mul' hp.snd'.fst'
         (Decoder.nat.computableInPolyTime.comp hp.snd'.snd'))
       hord).encoding_comp
-  decode := scaledPrimeDecode
-  decode_encode d x := by
-    have : NeZero d.val.1 := ⟨d.property.1.ne_zero⟩
-    simp [scaledPrimeDecode, ofBits_bits, Nat.mod_eq_of_lt x.val_lt]
-  encode_eq_of_decode_eq_some {d w x} h := by
-    have : NeZero d.val.1 := ⟨d.property.1.ne_zero⟩
-    simp only [scaledPrimeDecode] at h
-    split at h
-    · rename_i heq
-      rw [Option.some.injEq] at h
-      have hw : w = (ofBits w % d.val.1).bits := beq_iff_eq.mp heq
-      have hval : x.val = ofBits w % d.val.1 := by rw [← h, ZMod.val_natCast]
-      simpa [hval] using hw
-    · cases h
+  decode d := primeDecode ⟨d.val.1, d.property.1⟩
+  decode_encode d := primeDecode_encode ⟨d.val.1, d.property.1⟩
+  encode_eq_of_decode_eq_some h := primeEncode_eq_of_decode_eq_some h
   computableInPolyTime_isElem := by
-    have h1 := ComputableInPolyTime.fst encScaledPrime encBits
-    have h2 := ComputableInPolyTime.snd encScaledPrime encBits
-    have hord : ComputableInPolyTime (fun p : ScaledPrimeDesc × List Bool => p.1.val.1)
-        (encProd encScaledPrime encBits) encNat :=
-      ((ComputableInPolyTime.fst encNat encNat).comp computableInPolyTime_scaledVal).comp h1
-    have hmodBits : ComputableInPolyTime
-        (fun p : ScaledPrimeDesc × List Bool => (ofBits p.2 % p.1.val.1).bits)
-        (encProd encScaledPrime encBits) encBits :=
-      ((Decoder.nat.computableInPolyTime.comp h2).binary_mod' hord).encoding_comp
-    refine (h2.beq hmodBits).of_enc_eq fun p => ?_
-    dsimp only [scaledPrimeDecode]
-    cases p.2 == (ofBits p.2 % p.1.val.1).bits <;> simp
+    have hdesc : ComputableInPolyTime
+        (fun d : ScaledPrimeDesc => (⟨d.val.1, d.property.1⟩ : PrimeDesc))
+        encScaledPrime encPrime :=
+      ((ComputableInPolyTime.fst encNat encNat).comp computableInPolyTime_scaledVal).of_enc_eq
+        fun _ => rfl
+    exact computableInPolyTime_primeIsElem.comp
+      ((hdesc.comp (ComputableInPolyTime.fst encScaledPrime encBits)).prod
+        (ComputableInPolyTime.snd encScaledPrime encBits))
 
 /-- Nonzero modulus decoded from `DVSPublicKey.descWord` (falling back to `1` on `0`). -/
 private def scaledSafeOrder (pkWord : List Bool) : ℕ :=
@@ -811,7 +778,8 @@ private theorem wordEufCmaGame_scaledPrimeForger_ideal (d : ScaledPrimeDesc) (wi
   have hord : scaledSafeOrder pkWord = p := by
     simp only [scaledSafeOrder, pkWord, dvsPKDecoder.decode_enc]
     rw [show (Decoder.nat.pair Decoder.nat).decode (scaledPrimeFields.encDesc d) = (p, k) from
-      (Decoder.nat.pair Decoder.nat).decode_enc (p, k), hp0]; rfl
+      (Decoder.nat.pair Decoder.nat).decode_enc (p, k), hp0]
+    rfl
   have hskRec : (scaledRecoverSk pkWord : ZMod p) = skS := by
     simp only [scaledRecoverSk, hord, pkWord, dvsPKDecoder.decode_enc]
     rw [show (Decoder.nat.pair Decoder.nat).decode (scaledPrimeFields.encDesc d) = (p, k) from
@@ -840,7 +808,8 @@ private theorem wordEufCmaGame_scaledPrimeForger_ideal (d : ScaledPrimeDesc) (wi
     rw [scaledPrimeFields.dvsCommitWords_encode]
     simp only [DesignatedVerifierSig.commitOfSig, dvsSigOfWords, ofBits_bits, ZMod.natCast_mod,
       Nat.cast_mul, hskRec, show ofBits [] = 0 from rfl, Nat.cast_zero,
-      zero_smul, mul_smul, sub_self, ZMod.val_zero]; rfl
+      zero_smul, mul_smul, sub_self, ZMod.val_zero]
+    rfl
   have hpPos : 0 < scaledPrimeFields.order d := d.property.1.pos
   have hsigV : scaledPrimeFields.dvsSigWordValid d
       (encDVSSigWord ⟨(ofBits (List.ofFn c) % p).bits,
@@ -999,9 +968,7 @@ example (n w : ℕ) (d : schnorrGroups.Desc) (pkS : schnorrGroups.Carrier d)
       schnorrGroups.encDesc schnorrDesc23 := rfl
   refine ⟨schnorrDecodableGroups.dvsNativeROMScheme_correct n d w,
     schnorrDecodableGroups.dvsROMSimSign_correct n d w pkS skV msg cache,
-    ?_, ?_, ?_, ?_, ?_,
-    by dsimp only [DecodablePrimeOrderGroupFamily.dvsPublicKeyValid]; rw [hpkNil]; rfl,
-    by dsimp only [PrimeOrderGroupFamily.dvsSigWordValid]; rw [hsigNil]; rfl⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey schnorrDesc23 _, henc]
     simp only [beq_self_eq_true, Bool.true_and,
       schnorrDecodableGroups_isElem, SchnorrGroup.isElem, encNat_apply]
@@ -1018,6 +985,12 @@ example (n w : ℕ) (d : schnorrGroups.Desc) (pkS : schnorrGroups.Carrier d)
     decide
   · rw [schnorrDecodableGroups.dvsPublicKeyValid_encDVSPublicKey schnorrDesc23 _, henc]
     simp [hdescNe]
+  · dsimp only [DecodablePrimeOrderGroupFamily.dvsPublicKeyValid]
+    rw [hpkNil]
+    rfl
+  · dsimp only [PrimeOrderGroupFamily.dvsSigWordValid]
+    rw [hsigNil]
+    rfl
 
 private theorem dvsROMVerify_eq_pure_false_of_pkInvalid {F : DecodablePrimeOrderGroupFamily}
     {d : F.Desc} {w : ℕ} {pkWord : List Bool} (msg sigWord : List Bool)
@@ -1173,17 +1146,6 @@ example (d : schnorrGroups.Desc) (w : ℕ) (pkU : schnorrGroups.Carrier d)
     dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpk1,
     dvsROMVerify_eq_pure_false_of_pkInvalid msg sigWord hpk2⟩
 
-private theorem sub_one_pow_mod_odd_test (p c : ℕ) (hp : 2 < p) (hodd : c % 2 = 1) :
-    (p - 1) ^ c % p = p - 1 := by
-  have : NeZero p := ⟨by omega⟩
-  have hcast : (((p - 1) ^ c % p : ℕ) : ZMod p) = ((p - 1 : ℕ) : ZMod p) := by
-    simp only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ p), ZMod.natCast_self,
-      zero_sub, Nat.cast_one]
-    rw [show c = 2 * (c / 2) + 1 by omega, pow_succ, pow_mul, neg_sq]
-    simp
-  have hval := congrArg ZMod.val hcast
-  rwa [ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)), ZMod.val_natCast_of_lt (by omega)] at hval
-
 /-- Negative regression (canonical `< p` order-2 twist `pkVWord = (d.modulus - 1).bits` and
 `pkSWord = (d.modulus - 1).bits` rejected on every odd-order Schnorr group `2 < d.order`):
 `pkTwist` is a canonical positive reduced residue `< d.modulus` failing `isElem`, and
@@ -1209,7 +1171,17 @@ example (d : schnorrGroups.Desc) (hq : 2 < d.order) (w : ℕ) (pkU : schnorrGrou
   have hnot : schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
     rw [schnorrDecodableGroups_isElem]
     simp only [SchnorrGroup.isElem, ofBits_bits]
-    have hpow := sub_one_pow_mod_odd_test d.modulus d.order hp2 hqOdd
+    have : NeZero d.modulus := ⟨by omega⟩
+    have hcast :
+        (((d.modulus - 1) ^ d.order % d.modulus : ℕ) : ZMod d.modulus) =
+          ((d.modulus - 1 : ℕ) : ZMod d.modulus) := by
+      simp only [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ d.modulus),
+        ZMod.natCast_self, zero_sub, Nat.cast_one]
+      rw [show d.order = 2 * (d.order / 2) + 1 by omega, pow_succ, pow_mul, neg_sq]
+      simp
+    have hpow := congrArg ZMod.val hcast
+    rw [ZMod.val_natCast_of_lt (Nat.mod_lt _ (by omega)),
+      ZMod.val_natCast_of_lt (by omega)] at hpow
     have hne1 : (d.modulus - 1) ^ d.order % d.modulus ≠ 1 := by omega
     simp [hne1]
   have hpk1 : schnorrDecodableGroups.dvsPublicKeyValid d
