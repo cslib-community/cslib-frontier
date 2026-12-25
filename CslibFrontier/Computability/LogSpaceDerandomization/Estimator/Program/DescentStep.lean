@@ -246,10 +246,8 @@ theorem drop_enc_le_pk {B : ℕ} (hB : 7 ≤ B) {k : Node} (hk : ∀ j, k ≠ .s
   (Nums.drop_le _ _).trans (enc_le_pk hB hk)
 
 /-- The packing of a node other than a start is more than `nc k`, its lowest digit less one. -/
-theorem nc_lt_pk {B : ℕ} (hB : 7 ≤ B) {k : Node} (hk : ∀ j, k ≠ .start j) :
-    nc k < D.pk root B k := by
-  have h := (pk_mod_div (D := D) (root := root) hB hk).1
-  have := Nat.mod_le (D.pk root B k) B
+theorem nc_lt_pk {B : ℕ} {k : Node} (hk : ∀ j, k ≠ .start j) : nc k < D.pk root B k := by
+  rw [pk_eq hk rfl rfl rfl]
   omega
 
 /-- The records of a node are at most its packing. -/

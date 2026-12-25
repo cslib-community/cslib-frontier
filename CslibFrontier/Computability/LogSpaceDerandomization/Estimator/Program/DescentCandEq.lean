@@ -7,7 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.LowerMove
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.CappedDescentEdge
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
 
@@ -68,16 +68,6 @@ section Layout
 
 variable {Lg cur node ctx v vis base : ℕ} {X : ℕ → Prop} {f : ℕ → ℕ}
 
-/-- **The layout is determined by the values**: registers outside `X` that keep their values and
-registers in `X` with the values `f'` give the layout with `f'`. -/
-private theorem CtxRb.of_getD {f' : ℕ → ℕ} {g g' : List ℕ} {x : ℕ}
-    (h : CtxRb Lg cur node ctx v X f g x) (hl : g'.length = g.length)
-    (hout : ∀ j, ¬ X j → g'.getD j 0 = g.getD j 0)
-    (hin : ∀ j, X j → g'.getD j 0 = f' j) (hc : ¬ X cur) (hr : ¬ X ctx) :
-    CtxRb Lg cur node ctx v X f' g' x :=
-  ⟨⟨hl.trans h.1.1, (hout cur hc).trans h.1.2.1, fun j hj => (hout j hj.2.2.2).trans
-    (h.1.2.2 j hj)⟩, (hout ctx hr).trans h.2.1, hin⟩
-
 variable {s : ℕ} {blk : List ℕ}
 
 private theorem visVals_block {j : ℕ} (hvis : vis < base ∨ base + 12 ≤ vis) (hj : base ≤ j)
@@ -117,13 +107,14 @@ theorem CtxRb.block_set {pre post blk' : List ℕ} {x : ℕ}
     (h : CtxRb Lg cur node ctx v (visKept vis base) (visVals vis base s blk)
       (pre ++ (blk ++ post)) x)
     (hpre : pre.length = base) (hbl : blk.length = 12) (hbl' : blk'.length = 12)
-    (hvis : vis < base ∨ base + 12 ≤ vis) (hc : ¬ visKept vis base cur)
-    (hr : ¬ visKept vis base ctx) :
+    (hvis : vis < base ∨ base + 12 ≤ vis) (hc : cur < base ∨ base + 12 ≤ cur)
+    (hr : ctx < base ∨ base + 12 ≤ ctx) :
     CtxRb Lg cur node ctx v (visKept vis base) (visVals vis base s blk')
       (pre ++ (blk' ++ post)) x := by
   have hout := fun j => getD_block_out (post := post) hpre hbl hbl' (j := j)
-  refine h.of_getD (by simp [hbl, hbl']) (fun j hj => hout j fun h' => hj (.inr h'))
-    (fun j hj => ?_) hc hr
+  refine ⟨⟨by simpa [hbl, hbl'] using h.1.1, (hout cur (by omega)).trans h.1.2.1,
+    fun j hj => (hout j fun h' => hj.2.2.2 (.inr h')).trans (h.1.2.2 j hj)⟩,
+    (hout ctx (by omega)).trans h.2.1, fun j hj => ?_⟩
   rcases hj with rfl | ⟨hj, hj'⟩
   · rw [hout _ (by omega), h.2.2 _ (.inl rfl)]
     simp [visVals]
@@ -172,7 +163,7 @@ def candNode (rs : List Record) (ℓ t : ℕ) : Node :=
 
 section Body
 
-variable (a : DescentIdx) (B unpair visit : ℕ)
+variable (a : DescentIdx) (B unpair : ℕ)
 
 /-- Count the records encoded in register `7` into register `8`, clearing register `7`. -/
 def countRecs : Stmt :=
@@ -290,9 +281,9 @@ section Open
 variable {ρ σ : Type} {D : PositionDescent ρ σ} {root : ρ}
   {P : WithCalls} {w : List Bool} {W G n s : ℕ} {a : DescentIdx} {B : ℕ}
 
-private theorem pos_of_pk_lt (hB : 7 ≤ B) {k : Node} (hk : ∀ j, k ≠ .start j)
+private theorem pos_of_pk_lt {k : Node} (hk : ∀ j, k ≠ .start j)
     (hpk : D.pk root B k < 2 ^ s) : 0 < s := by
-  have := nc_lt_pk (D := D) (root := root) hB hk
+  have := nc_lt_pk (D := D) (root := root) (B := B) hk
   refine Nat.pos_of_ne_zero fun h => ?_
   rw [h, pow_zero] at hpk
   omega
@@ -303,14 +294,19 @@ abbrev sideCode (u side : ℕ) : ℕ := if side = 0 then u.unpair.1 else u.unpai
 /-- Store a walk or chosen node `k` whose numbers are those of `vs` in front of register `7`. -/
 theorem buildNode_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
     (hcons : PrimComputes P a.cons Nums.cons) {vs : List Expr} {g r : List ℕ} {k : Node}
-    (hg : width g ≤ G) (hr : Small 16 s r) (hno : ∀ e ∈ vs, No9 e r) (hk : ∀ j, k ≠ .start j)
-    (hnc : nc k + 1 = 2) (hidx : idx k = 0) (hfin : ((D.tour root).final k).toNat = 0)
+    (hg : width g ≤ G) (hr : Small 16 s r) (hno : ∀ e ∈ vs, No9 e r)
+    (hnc : nc k + 1 = 2) (hidx : idx k = 0)
     (hfull : consAll (vs.map (·.eval r)) ((Expr.reg 7).eval r) = Nums.enc k.nums)
     (hpk : D.pk root B k < 2 ^ s) (hg' : width (write g a.node (D.pk root B k)) ≤ G) :
     P.Triple w W G n (· = (g, r)) (build a B vs (.reg 7) (.const 2) (.const 0) (.const 0))
       (· = (write g a.node (D.pk root B k), write (write r 9 (Nums.enc k.nums)) 0 1)) := by
+  have hk : ∀ j, k ≠ .start j := by
+    rintro j rfl
+    simp [nc] at hnc
+  have hfin : ((D.tour root).final k).toNat = 0 := by
+    cases k <;> simp_all [PositionDescent.tour, idx]
   have hE := (enc_le_pk (D := D) (root := root) hB hk).trans_lt hpk
-  have hs := pos_of_pk_lt hB hk hpk
+  have hs := pos_of_pk_lt hk hpk
   refine tBuild hW hs hcons hg hr hno (by simp [No9, Expr.eval]) (by simp [No9, Expr.eval])
     (by simp [No9, Expr.eval]) ?_ ?_ hg' ?_
   · intro j _
@@ -338,15 +334,14 @@ private theorem candBuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
       (· = (write g a.node (D.pk root B (candNode rs ℓ t)), write (write (write (write
         (write r 9 (Nums.enc (candNode rs ℓ t).nums)) 0 1) 9 0) 7 0) 8 rs.length)) := by
   have hk : ∀ j, candNode rs ℓ t ≠ .start j := by unfold candNode; split <;> simp
-  have hs := pos_of_pk_lt hB hk hpk
+  have hs := pos_of_pk_lt hk hpk
   have hb : ∀ {vs : List Expr} (k : Node), candNode rs ℓ t = k → (∀ e ∈ vs, No9 e r) →
       consAll (vs.map (·.eval r)) (r.getD 7 0) = Nums.enc k.nums → nc k + 1 = 2 → idx k = 0 →
-      ((D.tour root).final k).toNat = 0 →
       P.Triple w W G n (· = (g, r)) (build a B vs (.reg 7) (.const 2) (.const 0) (.const 0))
         (· = (write g a.node (D.pk root B (candNode rs ℓ t)),
           write (write r 9 (Nums.enc (candNode rs ℓ t).nums)) 0 1)) := by
-    rintro vs k rfl hno hfull hnc hidx hfin
-    exact buildNode_triple hB hW hcons hg hr hno hk hnc hidx hfin hfull hpk hg'
+    rintro vs k rfl hno hfull hnc hidx
+    exact buildNode_triple hB hW hcons hg hr hno hnc hidx hfull hpk hg'
   refine Triple.seq ?_ (Triple.assign_seq_of_small hW hg' ((hr.write (by omega)
     ((enc_le_pk hB hk).trans_lt hpk)).write (by omega) (Nat.one_lt_two_pow_iff.mpr hs.ne'))
     (i := 9) (e := .const 0) (by omega) (Nat.two_pow_pos s) fun hr₁ =>
@@ -354,10 +349,10 @@ private theorem candBuild_triple (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
   rcases Nat.mod_two_eq_zero_or_one t with ht | ht
   · exact Triple.ite_of_lt (by simp [Expr.eval, h3, ht]) (hb (.chosen rs ℓ (t / 2))
       (by simp [candNode, ht]) (by simp [No9, Expr.eval, getD_write_ne])
-      (by simp [consAll, Node.nums, Nums.enc, recEnc, Expr.eval, h3, h5, h7]) rfl rfl rfl)
+      (by simp [consAll, Node.nums, Nums.enc, recEnc, Expr.eval, h3, h5, h7]) rfl rfl)
   · exact Triple.ite_of_ge (by simp [Expr.eval, h3, ht]) (hb (.walk rs (ℓ + 1) (t / 2))
       (by simp [candNode, ht]) (by simp [No9, Expr.eval, getD_write_ne])
-      (by simp [consAll, Node.nums, Nums.enc, recEnc, Expr.eval, h3, h5, h7]) rfl rfl rfl)
+      (by simp [consAll, Node.nums, Nums.enc, recEnc, Expr.eval, h3, h5, h7]) rfl rfl)
 
 /-- **Opening the visit of a candidate** at the walk node `walk rs ℓ o`: the node of the candidate
 of the side is stored, and the local registers hold the side, the phase, the code of the
