@@ -7,10 +7,11 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Algorithms.ShortestPaths.Closure
 public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
-import Mathlib.Algebra.Order.Group.Int
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.Set.Finite.Lemmas
 
@@ -86,7 +87,10 @@ These are about [MuscettolaMorrisTsamardinos1998], *the source*:
   edge can be removed: with fixed distances, such networks differ in size. For three simultaneous
   time-points there is one with three entries and one with four (`cycle` and `star`).
 * Dispatchability is that of [Morris2016], Definition 8. The source defines it by a controller that
-  begins with a start time-point at time `0` (Figure 3). That the two agree is not proved here.
+  begins with a start time-point at time `0` (Figure 3). `StartTimePoint` shows that the two agree
+  if every other time-point has an entry which says that it does not come before the start, and that
+  they can differ if this only follows from other entries. For runs that begin with a given
+  time-point, fewer entries can be enough than in the theorems below.
 * Theorem 4 is about a single edge of a dispatchable network that satisfies the triangle
   inequality: it says exactly when removing the edge changes no execution. It is not stated here,
   and neither is Theorem 2, that the closed matrix is dispatchable. The theorems below are about the
@@ -124,9 +128,9 @@ And these about [TsamardinosMuscettolaMorris1998]:
 
 * `Cslib.Algorithms.TemporalNetworks.IsDominated`: the triangle rule.
 * `Cslib.Algorithms.TemporalNetworks.removeDominated`: the matrix without its dominated entries.
-* `Cslib.Algorithms.TemporalNetworks.AtFixedDistance`,
-  `Cslib.Algorithms.TemporalNetworks.IsEarliest` and
-  `Cslib.Algorithms.TemporalNetworks.IsAdjacent`: components and the order in them.
+* `Cslib.Algorithms.TemporalNetworks.IsEarliest` and
+  `Cslib.Algorithms.TemporalNetworks.IsAdjacent`: the order among time-points at fixed distances
+  (`Cslib.Algorithms.ShortestPaths.AtFixedDistance`).
 * `Cslib.Algorithms.TemporalNetworks.contractFixed`: the entries between earliest time-points.
 * `Cslib.Algorithms.TemporalNetworks.minimalForm`: `removeDominated` after contracting fixed
   distances, and the chains.
@@ -213,10 +217,10 @@ private theorem le_walkWeight (tri : ∀ i j k, D i j ≤ D i k + D k j)
     (hp : (distanceGraph E).IsWalk (fun _ => True) i j p) (hij : i ≠ j) :
     D i j ≤ ((distanceGraph E).walkWeight p : G) := by
   classical
-  have := le_walkWeight_of_triangle (d := fun i j => if i = j then 0 else D i j) (by simp)
-    (fun i j => ?_) (triangle_zero_diag tri) hp
-  · simpa [hij] using this
-  · split_ifs with h
+  have := (isDistanceMatrix_zeroDiag (zero_le_diag tri) tri).le_walkWeight (fun i j => ?_) hp
+  · simpa [zeroDiag, hij] using this
+  · unfold zeroDiag
+    split_ifs with h
     · subst h
       have := isFeasiblePotential_distanceGraph_iff.mp hs i i
       refine WithTop.le_of_add_le_add_left (WithTop.coe_ne_top (a := s i)) ?_
@@ -487,16 +491,15 @@ private theorem eq_or_exists [Finite V] [Nontrivial G] (hks : ∀ v, v ∈ ks)
   cases nonempty_fintype V
   have tri : ∀ i j k, D' i j ≤ D' i k + D' k j := fun i j k => le_add_of_close_eq_inr h (hks k) i j
   have hπ := (hs _).mpr (isFeasiblePotential_schedule hks h)
-  obtain ⟨E', hE'⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp ⟨_, hπ⟩
+  have hd := (isFeasiblePotential_iff_iff_isShortestDistanceMatrix
+    (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks h)).mp hs
   have hle : ∀ i j, i ≠ j → D' i j ≤ E i j := fun i j hij =>
-    le_of_forall_isFeasiblePotential_of_close_eq_inr hks h (fun s => (hs s).mpr) hij
-  have hle' : E' i j ≤ D' i j := le_of_forall_isFeasiblePotential_of_close_eq_inr hks hE'
-    (fun s h' => (isFeasiblePotential_iff_of_close_eq_inr h).mpr ((hs s).mp h')) hne
-  obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top hij hle')
-  obtain ⟨r, hr, rfl⟩ := exists_isWalk_walkWeight_eq_of_close_eq_inr hE' hw.symm
+    zeroDiag_of_ne D' hij ▸ hd.le i j
+  obtain ⟨w, hw⟩ := WithTop.ne_top_iff_exists.mp hij
+  obtain ⟨r, hr, rfl⟩ := hd.walk i j w (by rw [zeroDiag_of_ne D' hne, hw])
   obtain ⟨p, q, hpq, hp, hq, hmin⟩ := isDispatchable_iff_hasVeePaths.mp hE i j ⟨r, hr⟩
   have hw : ((distanceGraph E).walkWeight (p ++ q) : WithTop G) ≤ D' i j :=
-    le_trans (by exact_mod_cast hmin r hr) (hw.trans_le hle')
+    le_trans (by exact_mod_cast hmin r hr) hw.le
   exact ⟨fun h0 => eq_or_exists_of_neg tri hle hπ h0 hpq hp hq hw,
     fun h0 => eq_or_exists_of_nonneg tri hle hπ hne h0 hp q hpq hq hw⟩
 
@@ -535,10 +538,6 @@ section FixedDefinitions
 
 variable [AddCommMonoid G]
 
-/-- In a closed matrix, `i` and `j` are at a fixed distance from each other. For `i = j` this says
-that the diagonal entry is `0`, which closing does not ensure. -/
-@[expose] def AtFixedDistance (D : V → V → WithTop G) (i j : V) : Prop := D i j + D j i = 0
-
 /-- No time-point at a fixed distance from `i` comes before it. -/
 @[expose] def IsEarliest (D : V → V → WithTop G) (i : V) : Prop :=
   ∀ j, AtFixedDistance D i j → 0 ≤ D i j
@@ -548,10 +547,6 @@ strictly between them. -/
 @[expose] def IsAdjacent (D : V → V → WithTop G) (i j : V) : Prop :=
   i ≠ j ∧ AtFixedDistance D i j ∧ ∀ k, AtFixedDistance D i k →
     ¬ (D i k < 0 ∧ D k j < 0) ∧ ¬ (D j k < 0 ∧ D k i < 0)
-
-omit [LinearOrder G] in
-instance [DecidableEq G] (D : V → V → WithTop G) (i j : V) : Decidable (AtFixedDistance D i j) :=
-  inferInstanceAs (Decidable (D i j + D j i = 0))
 
 instance [Fintype V] (D : V → V → WithTop G) (i : V) : Decidable (IsEarliest D i) :=
   inferInstanceAs (Decidable (∀ j, AtFixedDistance D i j → 0 ≤ D i j))
@@ -577,58 +572,6 @@ section FixedLemmas
 
 variable [AddCommMonoid G] [IsOrderedCancelAddMonoid G] {D : V → V → WithTop G} {i j k l : V}
 
-omit [LinearOrder G] [IsOrderedCancelAddMonoid G] in
-private theorem AtFixedDistance.symm (h : AtFixedDistance D i j) : AtFixedDistance D j i :=
-  (add_comm _ _).trans h
-
-omit [LinearOrder G] [IsOrderedCancelAddMonoid G] in
-private theorem AtFixedDistance.ne_top (h : AtFixedDistance D i j) : D i j ≠ ⊤ :=
-  (WithTop.add_ne_top.mp (h.trans_ne WithTop.zero_ne_top)).1
-
-private theorem AtFixedDistance.of_le (tri : ∀ i j k, D i j ≤ D i k + D k j)
-    (h : D i j + D j i ≤ 0) : AtFixedDistance D i j :=
-  le_antisymm h ((zero_le_diag tri i).trans (tri i i j))
-
-/-- A time-point at a fixed distance from `i` is on a shortest path out of `i`. -/
-private theorem AtFixedDistance.add_eq (tri : ∀ i j k, D i j ≤ D i k + D k j)
-    (h : AtFixedDistance D i j) (k : V) : D i j + D j k = D i k := by
-  refine le_antisymm ?_ (tri i k j)
-  calc D i j + D j k ≤ D i j + (D j i + D i k) := by gcongr; exact tri j k i
-    _ = D i k := by rw [← add_assoc, h, zero_add]
-
-/-- A time-point at a fixed distance from `j` is on a shortest path into `j`. -/
-private theorem AtFixedDistance.add_eq' (tri : ∀ i j k, D i j ≤ D i k + D k j)
-    (h : AtFixedDistance D i j) (k : V) : D k i + D i j = D k j := by
-  refine le_antisymm ?_ (tri k j i)
-  calc D k i + D i j ≤ (D k j + D j i) + D i j := by gcongr; exact tri k i j
-    _ = D k j := by rw [add_assoc, h.symm, add_zero]
-
-private theorem AtFixedDistance.trans (tri : ∀ i j k, D i j ≤ D i k + D k j)
-    (h : AtFixedDistance D i j) (h' : AtFixedDistance D j k) : AtFixedDistance D i k :=
-  .of_le tri <| le_of_eq <| by
-    rw [← h.add_eq tri k, add_assoc, h'.add_eq tri i, h]
-
-/-- What lies on a shortest path between `i` and `j` is at a fixed distance as well. -/
-private theorem AtFixedDistance.of_between (tri : ∀ i j k, D i j ≤ D i k + D k j)
-    (h : AtFixedDistance D i j) (hk : D i k + D k j = D i j) : AtFixedDistance D i k :=
-  .of_le tri <| calc
-    D i k + D k i ≤ D i k + (D k j + D j i) := by gcongr; exact tri k i j
-    _ = 0 := by rw [← add_assoc, hk, h]
-
-omit [IsOrderedCancelAddMonoid G] in
-private theorem AtFixedDistance.nonneg_of_neg [IsOrderedAddMonoid G]
-    (h : AtFixedDistance D i j) (h0 : D i j < 0) :
-    0 ≤ D j i := by
-  by_contra! h1
-  exact absurd h ((add_le_of_nonpos_right h1.le).trans_lt h0).ne
-
-private theorem AtFixedDistance.neg_of_nonneg (hz : ∀ i j, i ≠ j → D i j = 0 → D j i ≠ 0)
-    (h : AtFixedDistance D i j) (hij : i ≠ j) (h0 : 0 ≤ D i j) : D j i < 0 := by
-  have h1 : D j i ≤ 0 := (le_add_of_nonneg_left h0).trans_eq h
-  refine h1.lt_of_ne fun h2 => hz j i hij.symm h2 ?_
-  rw [AtFixedDistance, h2, add_zero] at h
-  exact h
-
 private theorem IsAdjacent.symm (h : IsAdjacent D i j) (tri : ∀ i j k, D i j ≤ D i k + D k j) :
     IsAdjacent D j i :=
   ⟨h.1.symm, h.2.1.symm, fun k hk => (h.2.2 k (h.2.1.trans tri hk)).symm⟩
@@ -641,7 +584,7 @@ private theorem IsAdjacent.unique (tri : ∀ i j k, D i j ≤ D i k + D k j)
   have hf := h.2.1.symm.trans tri h'.2.1
   rcases lt_or_ge (D j k) 0 with h0 | h0
   · exact (h'.2.2 j h.2.1).1 ⟨hj, h0⟩
-  · exact (h.2.2 k h'.2.1).1 ⟨hk, hf.neg_of_nonneg hz hjk h0⟩
+  · exact (h.2.2 k h'.2.1).1 ⟨hk, hf.neg_of_nonneg (hz _ _ (Ne.symm hjk)) h0⟩
 
 private theorem exists_isEarliest [Finite V] (tri : ∀ i j k, D i j ≤ D i k + D k j) (i : V) :
     ∃ l, IsEarliest D l ∧ (i = l ∨ AtFixedDistance D i l ∧ D i l < 0) := by
@@ -664,7 +607,7 @@ private theorem exists_isEarliest [Finite V] (tri : ∀ i j k, D i j ≤ D i k +
 
 private theorem not_atFixedDistance (hz : ∀ i j, i ≠ j → D i j = 0 → D j i ≠ 0)
     (hi : IsEarliest D i) (hj : IsEarliest D j) (hij : i ≠ j) : ¬ AtFixedDistance D i j :=
-  fun h => absurd (h.neg_of_nonneg hz hij (hi j h)) (not_lt.mpr (hj i h.symm))
+  fun h => absurd (h.neg_of_nonneg (hz _ _ hij.symm) (hi j h)) (not_lt.mpr (hj i h.symm))
 
 /-- `i` and `j` are in the same component: equal, or at a fixed distance. -/
 private def SameComponent (D : V → V → WithTop G) (i j : V) : Prop :=
@@ -766,7 +709,7 @@ private theorem hasVeePath_minimalForm (tri : ∀ i j k, D i j ≤ D i k + D k j
         by simpa using le_antisymm (zero_le_diag tri _) ((tri _ _ _).trans_eq h)⟩
     rcases lt_or_ge (D i j) 0 with h0 | h0
     · exact (hasVeePath_extend tri i j h h0).1 j (self h.symm)
-    · exact (hasVeePath_extend tri j i h.symm (h.neg_of_nonneg hz hij h0)).2 i (self h)
+    · exact (hasVeePath_extend tri j i h.symm (h.neg_of_nonneg (hz _ _ hij.symm) h0)).2 i (self h)
   obtain ⟨a, ha, hia⟩ := exists_isEarliest tri i
   obtain ⟨b, hb, hjb⟩ := exists_isEarliest tri j
   have hab : a ≠ b := by
@@ -869,7 +812,7 @@ private theorem Charged.unique (tri : ∀ i j k, D i j ≤ D i k + D k j)
   · exact absurd k₅ (not_lt.mpr h₅)
   · obtain rfl : j = j' := h₃.symm.trans k₃
     exact congrArg (·, j) ((h₁.symm tri).unique tri hz (k₁.symm tri)
-      (h₁.2.1.neg_of_nonneg hz h₁.1 h₂) (k₁.2.1.neg_of_nonneg hz k₁.1 k₂))
+      (h₁.2.1.neg_of_nonneg (hz _ _ h₁.1.symm) h₂) (k₁.2.1.neg_of_nonneg (hz _ _ k₁.1.symm) k₂))
   · exact absurd h₄ (not_fixed k₁ k₂ k₃ k₄ k₅)
   · exact absurd k₄ (not_fixed h₁ h₂ h₃ h₄ h₅)
   · exact absurd k₄ (not_fixed h₁ h₂ h₃ h₄ h₅)
@@ -939,7 +882,7 @@ private theorem exists_charged [Nontrivial G] (hks : ∀ v, v ∈ ks) (h : close
     · refine ⟨(k, j), hk, .inr (.inr ⟨hne, hi, hj, ?_, .inl rfl⟩)⟩
       by_contra hik
       refine other k hb hik (fun h => h.elim hkj.symm fun h => ?_) (.inl ⟨h0, hk0⟩)
-      exact absurd (h.symm.neg_of_nonneg hz hkj hk0) (not_lt.mpr (hj k h))
+      exact absurd (h.symm.neg_of_nonneg (hz _ _ hkj.symm) hk0) (not_lt.mpr (hj k h))
 
 /-- **No equivalent dispatchable network has fewer entries than the minimal form**, if no two
 time-points are forced to be simultaneous. -/

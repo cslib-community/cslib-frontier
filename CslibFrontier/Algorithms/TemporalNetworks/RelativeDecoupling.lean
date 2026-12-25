@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
+import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
 -- The order on `ℤ` in the examples is found by instance search only.
 import Mathlib.Algebra.Order.Group.Int -- shake: keep
 import Mathlib.Tactic.FinCases
@@ -32,7 +33,8 @@ agents' choices or keeps within bounds that leave these choices open. This file 
   `IsRelativeDecoupling.exists_relativeDecouple_eq_some`);
 * a relative decoupling can be decoupled again (`IsRelativeDecoupling.trans`);
 * which constraints can be added to the network such that a relative decoupling remains one
-  (`IsRelativeDecoupling.tightenArc_iff`, `IsRelativeDecoupling.tightenArc_iff_of_le`).
+  (`IsRelativeDecoupling.tightenArc_iff`, `IsRelativeDecoupling.tightenArc_iff_of_le`,
+  `IsRelativeDecoupling.tightenArc_iff_lambdaBounds`).
 
 ## Differences from the source
 
@@ -53,9 +55,10 @@ agents' choices or keeps within bounds that leave these choices open. This file 
   `IsRelativeDecoupling.tightenArc_iff_of_le` assumes this, and an example shows that it is needed.
   `IsRelativeDecoupling.tightenArc_iff` compares with the distances of `C` and needs no such
   assumption.
-* The Lambda Bounds are stated as inequalities, not as a maximum, because entries can be `⊤`. They
-  use the distances of the whole network, where the source has those of the paths inside `W`; that
-  the two give the same bounds is not proved. The new constraint may be between any two time-points.
+* The Lambda Bounds are stated as inequalities, not as a maximum, because entries can be `⊤`. In
+  `IsRelativeDecoupling.tightenArc_iff_of_le` they use the distances of the whole network.
+  `IsRelativeDecoupling.tightenArc_iff_lambdaBounds` has the source's distances, along paths whose
+  arcs all end, or all begin, in `W`. The new constraint may be between any two time-points.
 * The source's networks with a time-point for the present moment are not covered, and there is no
   claim about running time.
 * The reduction to ordinary decouplings, and that every relative decoupling lies within an output of
@@ -186,7 +189,7 @@ theorem isRelativeDecoupling_iff_distances [Nontrivial G] (hks : ∀ v, v ∈ ks
         (¬ IsLocalPair z owner i j → C' i z + C' z j ≤ D' i j) := by
   classical
   have hD' : ∀ i, 0 ≤ dropPoints W D' i i := fun i => le_dropPoints fun _ _ =>
-    zero_le_diag (fun i j k => le_add_of_close_eq_inr h (hks k) i j) i
+    zero_le_diag_of_close_eq_inr h (hks i)
   rw [isRelativeDecoupling_iff_of_close_eq_inr hks h,
     isDecoupling_iff_of_close_eq_inr hD' (fun i j hij => (hC i j hij).2.2) hks hC']
   constructor
@@ -292,15 +295,6 @@ theorem exists_isRelativeDecoupling_iff (hz : z ∉ W) :
 
 variable [DecidableEq V]
 
-/-- Schedules meet the entries of the closed matrix with a zero diagonal. -/
-private theorem le_add_zero_diag (h : close D ks = .inr D') {s : V → G}
-    (hs : (distanceGraph D).IsFeasiblePotential (fun _ => True) s) (i j : V) :
-    (s j : WithTop G) ≤ s i + (if i = j then 0 else D' i j) := by
-  split_ifs with hij
-  · simp [hij]
-  · exact isFeasiblePotential_distanceGraph_iff.mp
-      ((isFeasiblePotential_iff_of_close_eq_inr h).mpr hs) i j
-
 omit [DecidableEq V] in
 /-- Distances stay closed when paths through a new arc from `u` to `v` are taken into account. -/
 private theorem triangle_min_through {d : V → V → WithTop G} (tri : ∀ i j k, d i j ≤ d i k + d k j)
@@ -324,27 +318,24 @@ private theorem triangle_min_through {d : V → V → WithTop G} (tri : ∀ i j 
 /-- Times outside `W` that meet the old distances, and those through the new constraint, extend to a
 schedule of the network with that constraint. -/
 private theorem exists_eqOn_tightenArc (hks : ∀ v, v ∈ ks) (hD : close D ks = .inr D') {u v : V}
-    {δ : G} (hδ : 0 ≤ δ + (if v = u then 0 else D' v u)) {s : V → G}
+    {δ : G} (hδ : 0 ≤ δ + zeroDiag D' v u) {s : V → G}
     (h₁ : ∀ i ∉ W, ∀ j ∉ W, i ≠ j → (s j : WithTop G) ≤ s i + D' i j)
     (h₂ : ∀ i ∉ W, ∀ j ∉ W, i ≠ j → (s j : WithTop G) ≤
-      s i + ((if i = u then 0 else D' i u) + δ + (if v = j then 0 else D' v j))) :
+      s i + (zeroDiag D' i u + δ + zeroDiag D' v j)) :
     ∃ t, (distanceGraph (tightenArc D u v δ)).IsFeasiblePotential (fun _ => True) t ∧
       Set.EqOn t s Wᶜ := by
-  have tri := fun i j k => le_add_of_close_eq_inr hD (hks k) i j
-  have hM := close_eq_inr_self (triangle_min_through (triangle_zero_diag tri) hδ) ks
+  have hd := isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hD
+  have hM := close_eq_inr_self (triangle_min_through hd.tri hδ) ks
   obtain ⟨t, ht, hts⟩ := exists_isFeasiblePotential_eqOn_of_close_eq_inr hks hM (S := Wᶜ) (t := s)
     fun i hi j hj hij => by
-      rw [← min_add_add_left, ite_eq_right hij]
+      rw [← min_add_add_left, zeroDiag_of_ne _ hij]
       exact le_min (h₁ i hi j hj hij) (h₂ i hi j hj hij)
   refine ⟨t, isFeasiblePotential_distanceGraph_iff.mpr fun i j =>
     (isFeasiblePotential_distanceGraph_iff.mp ht i j).trans (add_le_add_right ?_ _), hts⟩
-  refine (le_tightenArc_iff (M := fun i j => min (if i = j then 0 else D' i j)
-    ((if i = u then 0 else D' i u) + δ + (if v = j then 0 else D' v j)))).mpr
-    ⟨fun i j => (min_le_left _ _).trans ?_, (min_le_right _ _).trans (by simp)⟩ i j
-  split_ifs with hij
-  · subst hij
-    exact (zero_le_diag tri i).trans (le_of_close_eq_inr hD i i)
-  · exact le_of_close_eq_inr hD i j
+  exact (le_tightenArc_iff (M := fun i j => min (zeroDiag D' i j)
+    (zeroDiag D' i u + δ + zeroDiag D' v j))).mpr
+    ⟨fun i j => (min_le_left _ _).trans (hd.le i j),
+      (min_le_right _ _).trans (by simp [zeroDiag])⟩ i j
 
 /-- **Which constraints keep a relative decoupling**: let `D'` and `C'` be the closed matrices of
 `D` and of a relative decoupling `C`. After adding `t v ≤ t u + δ` to `D`, `C` is still a relative
@@ -356,8 +347,12 @@ two points outside `W` is shorter than their distance in `C`.
 theorem IsRelativeDecoupling.tightenArc_iff [Nontrivial G] (h : IsRelativeDecoupling z owner W D C)
     (hks : ∀ v, v ∈ ks) (hD : close D ks = .inr D') (hC : close C ks = .inr C') {u v : V} {δ : G} :
     IsRelativeDecoupling z owner W (tightenArc D u v δ) C ↔
-      0 ≤ δ + (if v = u then 0 else D' v u) ∧ ∀ i ∉ W, ∀ j ∉ W, i ≠ j →
-        C' i j ≤ (if i = u then 0 else D' i u) + δ + (if v = j then 0 else D' v j) := by
+      0 ≤ δ + zeroDiag D' v u ∧ ∀ i ∉ W, ∀ j ∉ W, i ≠ j →
+        C' i j ≤ zeroDiag D' i u + δ + zeroDiag D' v j := by
+  have key : ∀ {t : V → G}, (distanceGraph D).IsFeasiblePotential (fun _ => True) t →
+      ∀ i j, (t j : WithTop G) ≤ t i + zeroDiag D' i j := fun ht =>
+    isFeasiblePotential_distanceGraph_iff.mp
+      ((isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hD).isFeasiblePotential_iff.mp ht)
   constructor
   · intro h'
     constructor
@@ -366,11 +361,11 @@ theorem IsRelativeDecoupling.tightenArc_iff [Nontrivial G] (h : IsRelativeDecoup
       obtain ⟨ht, hle⟩ := isFeasiblePotential_tightenArc_iff.mp ht
       refine WithTop.le_of_add_le_add_left (WithTop.coe_ne_top (a := t u)) ?_
       rw [add_zero, ← add_assoc]
-      exact (le_add_zero_diag hD ht v u).trans (add_le_add_left (by exact_mod_cast hle) _)
+      exact (key ht v u).trans (add_le_add_left (by exact_mod_cast hle) _)
     · intro i hi j hj hij
       refine (le_of_forall_isFeasiblePotential_of_close_eq_inr hks hC
         (M := tightenArc (fun _ _ => ⊤) i j
-          ((if i = u then 0 else D' i u) + (δ : WithTop G) + (if v = j then 0 else D' v j)))
+          (zeroDiag D' i u + (δ : WithTop G) + zeroDiag D' v j))
         (fun s hs => isFeasiblePotential_distanceGraph_iff.mpr fun a b => ?_) hij).trans
         (tightenArc_apply_le _ _ _ _)
       by_cases hab : a = i ∧ b = j
@@ -381,10 +376,10 @@ theorem IsRelativeDecoupling.tightenArc_iff [Nontrivial G] (h : IsRelativeDecoup
       obtain ⟨ht, hle⟩ := isFeasiblePotential_tightenArc_iff.mp ht
       rw [← hts hi, ← hts hj, tightenArc, ite_eq_left ⟨rfl, rfl⟩, min_eq_right le_top,
         ← add_assoc, ← add_assoc]
-      refine (le_add_zero_diag hD ht v b).trans (add_le_add_left ?_ _)
+      refine (key ht v b).trans (add_le_add_left ?_ _)
       refine (WithTop.coe_le_coe.mpr hle).trans ?_
       rw [WithTop.coe_add]
-      exact add_le_add_left (le_add_zero_diag hD ht a u) _
+      exact add_le_add_left (key ht a u) _
   · rintro ⟨hδ, H⟩
     refine ⟨h.isLocalPair, h.consistent, fun s hs => exists_eqOn_tightenArc hks hD hδ
       (h.le_add_of_close hD hs) fun i hi j hj hij => ?_⟩
@@ -397,8 +392,8 @@ theorem IsRelativeDecoupling.tightenArc_iff [Nontrivial G] (h : IsRelativeDecoup
 no distance in `D` between two points outside `W`. -/
 theorem isRelativeDecoupling_tightenArc (h : IsRelativeDecoupling z owner W D C)
     (hks : ∀ v, v ∈ ks) (hD : close D ks = .inr D') {u v : V} {δ : G}
-    (hδ : 0 ≤ δ + (if v = u then 0 else D' v u)) (H : ∀ i ∉ W, ∀ j ∉ W, i ≠ j →
-      D' i j ≤ (if i = u then 0 else D' i u) + δ + (if v = j then 0 else D' v j)) :
+    (hδ : 0 ≤ δ + zeroDiag D' v u) (H : ∀ i ∉ W, ∀ j ∉ W, i ≠ j →
+      D' i j ≤ zeroDiag D' i u + δ + zeroDiag D' v j) :
     IsRelativeDecoupling z owner W (tightenArc D u v δ) C :=
   ⟨h.isLocalPair, h.consistent, fun _ hs => exists_eqOn_tightenArc hks hD hδ
     (h.le_add_of_close hD hs) fun i hi j hj hij =>
@@ -416,8 +411,8 @@ theorem IsRelativeDecoupling.tightenArc_iff_of_le [Nontrivial G]
     (h : IsRelativeDecoupling z owner W D C) (hks : ∀ v, v ∈ ks) (hD : close D ks = .inr D')
     (hDC : ∀ i j, i ≠ j → D' i j ≤ C i j) {u v : V} {δ : G} :
     IsRelativeDecoupling z owner W (tightenArc D u v δ) C ↔
-      0 ≤ δ + (if v = u then 0 else D' v u) ∧ ∀ i ∉ W, ∀ j ∉ W, i ≠ j →
-        D' i j ≤ (if i = u then 0 else D' i u) + δ + (if v = j then 0 else D' v j) := by
+      0 ≤ δ + zeroDiag D' v u ∧ ∀ i ∉ W, ∀ j ∉ W, i ≠ j →
+        D' i j ≤ zeroDiag D' i u + δ + zeroDiag D' v j := by
   refine ⟨fun h' => ?_, fun ⟨hδ, H⟩ => isRelativeDecoupling_tightenArc h hks hD hδ H⟩
   obtain ⟨C', hC⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp h.consistent
   obtain ⟨hδ, H⟩ := (h.tightenArc_iff hks hD hC).mp h'
@@ -431,6 +426,134 @@ theorem IsRelativeDecoupling.tightenArc_iff_of_le [Nontrivial G]
     refine le_add_of_nonneg_right (WithTop.le_of_add_le_add_left (WithTop.coe_ne_top (a := r i)) ?_)
     simpa using isFeasiblePotential_distanceGraph_iff.mp hr i i
   · exact (hs i j).trans (add_le_add_right (hDC i j hij) _)
+
+/-! ### The Lambda Bounds -/
+
+section LambdaBounds
+
+variable {V G : Type*} [AddCommMonoid G] [LinearOrder G] [IsOrderedAddMonoid G]
+  {W : Set V} [DecidablePred (· ∈ W)] {D d e f : V → V → WithTop G}
+
+/-- The entries of `D` into points of `W`. -/
+@[expose] def intoPoints (W : Set V) [DecidablePred (· ∈ W)] (D : V → V → WithTop G) :
+    V → V → WithTop G := fun i j => if j ∈ W then D i j else ⊤
+
+/-- The entries of `D` out of points of `W`. -/
+@[expose] def outOfPoints (W : Set V) [DecidablePred (· ∈ W)] (D : V → V → WithTop G) :
+    V → V → WithTop G := fun i j => if i ∈ W then D i j else ⊤
+
+/-- A walk to a point of `W` splits at its last point outside `W`, if it has one. -/
+private theorem exists_last_outside (hd : IsShortestDistanceMatrix D d)
+    (he : IsShortestDistanceMatrix (intoPoints W D) e) {u : V} (hu : u ∈ W) :
+    ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True) x u p →
+      (∃ i ∉ W, d x i + e i u ≤ ((distanceGraph D).walkWeight p : G)) ∨
+        x ∈ W ∧ e x u ≤ ((distanceGraph D).walkWeight p : G)
+  | _, [], h => by
+    obtain rfl : _ = u := h
+    exact .inr ⟨hu, by simp [he.self]⟩
+  | _, ⟨⟨x, y⟩, hxy⟩ :: p, ⟨rfl, _, hp⟩ => by
+    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
+    rcases exists_last_outside hd he hu hp with ⟨i, hi, h⟩ | ⟨hy, h⟩
+    · refine .inl ⟨i, hi, ((add_le_add_left ((hd.tri x i y).trans
+        (add_le_add_left (hd.le x y) _)) _).trans_eq (add_assoc _ _ _)).trans
+        (add_le_add_right h _)⟩
+    · have h' : e x u ≤ D x y + ((distanceGraph D).walkWeight p : G) :=
+        (he.tri x u y).trans (add_le_add ((he.le x y).trans_eq (by
+          simp only [intoPoints]; exact ite_eq_left hy)) h)
+      by_cases hx : x ∈ W
+      · exact .inr ⟨hx, h'⟩
+      · exact .inl ⟨x, hx, by
+          change d x x + e x u ≤ _
+          rwa [hd.self, zero_add]⟩
+
+/-- A walk from a point of `W` out of it splits at its first point outside `W`. -/
+private theorem exists_first_outside (hd : IsShortestDistanceMatrix D d)
+    (hf : IsShortestDistanceMatrix (outOfPoints W D) f) {y : V} (hy : y ∉ W) :
+    ∀ {x : V} {p}, x ∈ W → (distanceGraph D).IsWalk (fun _ => True) x y p →
+      ∃ j ∉ W, f x j + d j y ≤ ((distanceGraph D).walkWeight p : G)
+  | _, [], hx, h => absurd hx ((show _ = y from h) ▸ hy)
+  | _, ⟨⟨x, u⟩, hxu⟩ :: p, hx, ⟨rfl, _, hp⟩ => by
+    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
+    have h₁ : f x u ≤ D x u := (hf.le x u).trans_eq (by
+      simp only [outOfPoints]; exact ite_eq_left hx)
+    by_cases hu : u ∈ W
+    · obtain ⟨j, hj, h⟩ := exists_first_outside hd hf hy hu hp
+      exact ⟨j, hj, ((add_le_add_left ((hf.tri x j u).trans
+        (add_le_add_left h₁ _)) _).trans_eq (add_assoc _ _ _)).trans (add_le_add_right h _)⟩
+    · exact ⟨u, hu, add_le_add h₁ (hd.le_walkWeight hp)⟩
+
+/-- Bounds with the distances along any paths are the bounds with paths inside `W`. -/
+private theorem lambdaBounds_iff (hd : IsShortestDistanceMatrix D d)
+    (he : IsShortestDistanceMatrix (intoPoints W D) e)
+    (hf : IsShortestDistanceMatrix (outOfPoints W D) f) {u v : V} {δ : WithTop G}
+    (hδ : 0 ≤ δ + d v u) :
+    (∀ i ∉ W, ∀ j ∉ W, i ≠ j → d i j ≤ d i u + δ + d v j) ↔
+      ∀ i ∉ W, ∀ j ∉ W, d i j ≤ e i u + δ + f v j := by
+  have hde := hd.toIsDistanceMatrix.le_of_isRealizedByWalks (fun i j => (hd.le i j).trans (by
+    unfold intoPoints; split_ifs <;> simp)) he.walk
+  have hdf := hd.toIsDistanceMatrix.le_of_isRealizedByWalks (fun i j => (hd.le i j).trans (by
+    unfold outOfPoints; split_ifs <;> simp)) hf.walk
+  constructor
+  · intro H i hi j hj
+    refine le_trans ?_ (add_le_add (add_le_add_left (hde i u) δ) (hdf v j))
+    by_cases hij : i = j
+    · subst hij
+      rw [hd.self]
+      calc 0 ≤ δ + d v u := hδ
+        _ ≤ δ + (d v i + d i u) := add_le_add_right (hd.tri v u i) _
+        _ = _ := by ac_rfl
+    · exact H i hi j hj hij
+  · intro H i hi j hj _
+    obtain ⟨i', hi', h₁⟩ : ∃ i' ∉ W, d i i' + e i' u ≤ d i u := by
+      by_cases hu : u ∈ W
+      · cases h : d i u with
+        | top => exact ⟨i, hi, le_top⟩
+        | coe w =>
+          obtain ⟨p, hp, rfl⟩ := hd.walk i u w h
+          exact (exists_last_outside hd he hu hp).resolve_right fun h => hi h.1
+      · exact ⟨u, hu, by simp [he.self]⟩
+    obtain ⟨j', hj', h₂⟩ : ∃ j' ∉ W, f v j' + d j' j ≤ d v j := by
+      by_cases hv : v ∈ W
+      · cases h : d v j with
+        | top => exact ⟨j, hj, le_top⟩
+        | coe w =>
+          obtain ⟨p, hp, rfl⟩ := hd.walk v j w h
+          exact exists_first_outside hd hf hj hv hp
+      · exact ⟨v, hv, by simp [hf.self]⟩
+    calc d i j ≤ d i i' + (d i' j' + d j' j) :=
+          (hd.tri i j i').trans (add_le_add_right (hd.tri i' j j') _)
+      _ ≤ d i i' + ((e i' u + δ + f v j') + d j' j) := by
+          gcongr; exact H i' hi' j' hj'
+      _ = (d i i' + e i' u) + δ + (f v j' + d j' j) := by ac_rfl
+      _ ≤ _ := by gcongr
+
+end LambdaBounds
+
+/-- **The Lambda Bounds** ([Hunsberger2003], Definition 17 and Theorem 18, p. 905): the bounds of
+`IsRelativeDecoupling.tightenArc_iff_of_le` with the source's distances. Those to `u` are along
+paths whose arcs all end in `W`, and those from `v` along paths whose arcs all begin in `W`. If `u`
+is not in `W`, then `e i u = ⊤` unless `i = u`, so only `i = u` matters, and likewise for `v`. These
+are the source's cases with an endpoint of the new constraint outside `W`. The source takes the
+maximum of `d i j - e i u - f v j`; here this is an inequality for each `i` and `j`, because
+distances can be `⊤`. -/
+theorem IsRelativeDecoupling.tightenArc_iff_lambdaBounds [Nontrivial G] [Finite V]
+    [DecidablePred (· ∈ W)]
+    (h : IsRelativeDecoupling z owner W D C) {d e f : V → V → WithTop G}
+    (hd : IsShortestDistanceMatrix D d) (hDC : ∀ i j, i ≠ j → d i j ≤ C i j)
+    (he : IsShortestDistanceMatrix (intoPoints W D) e)
+    (hf : IsShortestDistanceMatrix (outOfPoints W D) f) {u v : V} {δ : G} :
+    IsRelativeDecoupling z owner W (tightenArc D u v δ) C ↔
+      0 ≤ δ + d v u ∧ ∀ i ∉ W, ∀ j ∉ W, d i j ≤ e i u + δ + f v j := by
+  have := Fintype.ofFinite V
+  have hks : ∀ v : V, v ∈ Finset.univ.toList := by simp
+  obtain ⟨D', hD⟩ := (exists_isFeasiblePotential_iff_close_eq_inr hks).mp
+    (exists_isShortestDistanceMatrix_iff.mp ⟨d, hd⟩)
+  obtain rfl : zeroDiag D' = d :=
+    (isShortestDistanceMatrix_zeroDiag_of_close_eq_inr hks hD).unique hd
+  rw [h.tightenArc_iff_of_le hks hD fun i j hij => zeroDiag_of_ne D' hij ▸ hDC i j hij]
+  refine and_congr_right fun hδ => (Iff.trans ?_ (lambdaBounds_iff hd he hf hδ))
+  exact forall₂_congr fun i _ => forall₂_congr fun j _ => forall_congr' fun hij => by
+    rw [zeroDiag_of_ne D' hij]
 
 /-! ### The program -/
 
