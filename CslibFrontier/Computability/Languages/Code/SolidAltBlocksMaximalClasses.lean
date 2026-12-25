@@ -538,6 +538,56 @@ private theorem not_isRegular_of_tendsto (hab : a ≠ b)
     rw [hv] at e
     exact hvw.ne' (Subtype.ext e)
 
+/-- Theorem 11.10(2) for type `IF`: `C` is a finite language times a regular one. -/
+private theorem isRegular_of_IF (hab : a ≠ b) (hC : C ⊆ twoOrFourBlocks a b)
+    (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x) (h₃' : UniqueWords a b C f g)
+    (hτ : NonExtendableType.IF.Holds (blockShapes a b C) f g)
+    (hτ' : NonExtendableType.IF.MaximalHolds (blockShapes a b C) f g) : Language.IsRegular C := by
+  obtain ⟨hmono, m, hN₁, -, htend⟩ := hτ'
+  obtain ⟨hN₀, ⟨m', hm', hN₁', -⟩, -⟩ := hτ
+  have hm : 1 < m := by
+    have h11 : ![1, 1] ∈ blockShapes a b C 1 := hN₁' ▸ ⟨one_pos, hm', one_pos⟩
+    rw [hN₁] at h11
+    exact h11.2.1
+  obtain ⟨e, -, -, -, -⟩ := prefixes_suffixes_spec hab hC h₁ h₃' hN₀ hmono
+    (by rw [hN₁]; exact fun x hx y hy => ⟨hx.1, hx.2.1, hy.2.2⟩)
+  rw [e]
+  change Language.IsRegular ((_ : Language α) * (_ : Language α))
+  refine IsRegular.mul (IsRegular.of_finite ?_) ?_
+  · refine finite_prefixes_of_forall_lt hmono (m := m) (i := 1) ?_ ?_ <;> rw [hN₁]
+    · exact fun x hx => hx.2.1
+    · rintro _ x hx rfl
+      exact ⟨hx.1, hx.2.1, one_pos⟩
+  rw [suffixes_eq hmono (j := 1) (by rw [hN₁]; exact fun x hx => ⟨one_pos, hm, hx.2.2⟩)
+    (fun i hi => by rw [hN₁]; exact ⟨one_pos, hm, hi⟩) (by rw [hN₁]; exact fun x hx => hx.2.2)]
+  exact isRegular_setOf_replicate_of_eventually_eq a b
+    (eventually_eq_of_tendsto (htend 1 one_pos hm)).choose_spec
+
+/-- Theorem 11.10(2) for type `FI`: `C` is a regular language times a finite one. -/
+private theorem isRegular_of_FI (hab : a ≠ b) (hC : C ⊆ twoOrFourBlocks a b)
+    (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x) (h₃' : UniqueWords a b C f g)
+    (hτ : NonExtendableType.FI.Holds (blockShapes a b C) f g)
+    (hτ' : NonExtendableType.FI.MaximalHolds (blockShapes a b C) f g) : Language.IsRegular C := by
+  obtain ⟨hmono, n, hN₁, -, htend⟩ := hτ'
+  obtain ⟨hN₀, ⟨n', hn', hN₁', -⟩, -⟩ := hτ
+  have hn : 1 < n := by
+    have h11 : ![1, 1] ∈ blockShapes a b C 1 := hN₁' ▸ ⟨one_pos, one_pos, hn'⟩
+    rw [hN₁] at h11
+    exact h11.2.2
+  obtain ⟨e, -, -, -, -⟩ := prefixes_suffixes_spec hab hC h₁ h₃' hN₀ hmono
+    (by rw [hN₁]; exact fun x hx y hy => ⟨hx.1, hy.2.1, hy.2.2⟩)
+  rw [e]
+  change Language.IsRegular ((_ : Language α) * (_ : Language α))
+  refine IsRegular.mul ?_ (IsRegular.of_finite ?_)
+  · rw [prefixes_eq hmono (i := 1) (by rw [hN₁]; exact fun x hx => ⟨hx.1, one_pos, hn⟩)
+      (fun j hj => by rw [hN₁]; exact ⟨hj, one_pos, hn⟩) (by rw [hN₁]; exact fun x hx => hx.1)]
+    exact isRegular_setOf_replicate_of_eventually_eq' a b
+      (eventually_eq_of_tendsto (htend 1 one_pos hn)).choose_spec
+  · refine finite_suffixes_of_forall_lt hmono (n := n) (j := 1) ?_ ?_ <;> rw [hN₁]
+    · exact fun x hx => hx.2.2
+    · rintro _ x hx rfl
+      exact ⟨one_pos, hx.2.1, hx.2.2⟩
+
 /-- **[JurgensenKonstantinidis1997, §11, Theorem 11.10(2), p. 594]** Let
 `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` be a maximal solid code, with `f`, `g` as in Lemma 11.1 and of type `τ`.
 Then `C` is regular if and only if `τ ≠ II`. The source assumes `X = {0, 1}`; the alphabet is
@@ -562,48 +612,8 @@ theorem isRegular_iff_of_maximal_isSolid (hab : a ≠ b) (hC : C ⊆ twoOrFourBl
       (hτ'.2.2.1 1 one_pos)) (by simp)
     rw [hN₁]
     exact ⟨hj, one_pos⟩
-  | IF =>
-    obtain ⟨hmono, m, hN₁, -, htend⟩ := hτ'
-    obtain ⟨hN₀, ⟨m', hm', hN₁', -⟩, -⟩ := hτ
-    have hm : 1 < m := by
-      have h11 : ![1, 1] ∈ blockShapes a b C 1 := hN₁' ▸ ⟨one_pos, hm', one_pos⟩
-      rw [hN₁] at h11
-      exact h11.2.1
-    obtain ⟨e, -, -, -, -⟩ := prefixes_suffixes_spec hab hC h₁ h₃' hN₀ hmono
-      (by rw [hN₁]; exact fun x hx y hy => ⟨hx.1, hx.2.1, hy.2.2⟩)
-    refine iff_of_true ?_ (by simp)
-    rw [e]
-    change Language.IsRegular ((_ : Language α) * (_ : Language α))
-    refine IsRegular.mul (IsRegular.of_finite ?_) ?_
-    · refine finite_prefixes_of_forall_lt hmono (m := m) (i := 1) ?_ ?_ <;> rw [hN₁]
-      · exact fun x hx => hx.2.1
-      · rintro _ x hx rfl
-        exact ⟨hx.1, hx.2.1, one_pos⟩
-    rw [suffixes_eq hmono (j := 1) (by rw [hN₁]; exact fun x hx => ⟨one_pos, hm, hx.2.2⟩)
-      (fun i hi => by rw [hN₁]; exact ⟨one_pos, hm, hi⟩) (by rw [hN₁]; exact fun x hx => hx.2.2)]
-    exact isRegular_setOf_replicate_of_eventually_eq a b
-      (eventually_eq_of_tendsto (htend 1 one_pos hm)).choose_spec
-  | FI =>
-    obtain ⟨hmono, n, hN₁, -, htend⟩ := hτ'
-    obtain ⟨hN₀, ⟨n', hn', hN₁', -⟩, -⟩ := hτ
-    have hn : 1 < n := by
-      have h11 : ![1, 1] ∈ blockShapes a b C 1 := hN₁' ▸ ⟨one_pos, one_pos, hn'⟩
-      rw [hN₁] at h11
-      exact h11.2.2
-    obtain ⟨e, -, -, -, -⟩ := prefixes_suffixes_spec hab hC h₁ h₃' hN₀ hmono
-      (by rw [hN₁]; exact fun x hx y hy => ⟨hx.1, hy.2.1, hy.2.2⟩)
-    refine iff_of_true ?_ (by simp)
-    rw [e]
-    change Language.IsRegular ((_ : Language α) * (_ : Language α))
-    refine IsRegular.mul ?_ (IsRegular.of_finite ?_)
-    · rw [prefixes_eq hmono (i := 1) (by rw [hN₁]; exact fun x hx => ⟨hx.1, one_pos, hn⟩)
-        (fun j hj => by rw [hN₁]; exact ⟨hj, one_pos, hn⟩) (by rw [hN₁]; exact fun x hx => hx.1)]
-      exact isRegular_setOf_replicate_of_eventually_eq' a b
-        (eventually_eq_of_tendsto (htend 1 one_pos hn)).choose_spec
-    · refine finite_suffixes_of_forall_lt hmono (n := n) (j := 1) ?_ ?_ <;> rw [hN₁]
-      · exact fun x hx => hx.2.2
-      · rintro _ x hx rfl
-        exact ⟨one_pos, hx.2.1, hx.2.2⟩
+  | IF => exact iff_of_true (isRegular_of_IF hab hC h₁ h₃' hτ hτ') (by simp)
+  | FI => exact iff_of_true (isRegular_of_FI hab hC h₁ h₃' hτ hτ') (by simp)
 
 end Regular
 
