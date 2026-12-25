@@ -69,11 +69,10 @@ sharpness/refutation witnesses over `CslibFrontier.Crypto.Protocols.FNPPSI` and
    single-challenge, client-message-only):**
    When `nX n = 0`, `advantage_fnpWordClientGame_eq_zero_of_nX_zero` shows `0` IND-CPA advantage.
    When `1 ≤ nX n`, `fnpTotientCPAAdv` distinguishes `[]` from `[0]` with exact advantage `1`
-   against any fixed-modulus key generator (`advantage_fnpWordClientGame_totientCPAAdv_eq_one`) and
-   against `Paillier.nativeKeyGen` on `n < 3`
-   (`advantage_nativeFNPWordClientGame_totientCPAAdv_lt_three`), yielding finite-control refutations
-   via `(isPPT_fnpTotientCPAAdv _ _).exists_withinStageControl` and
-   `Game.IndistinguishableWithin.not_of_lt`.
+   against any fixed-modulus key generator (`advantage_fnpWordClientGame_totientCPAAdv_eq_one`),
+   yielding finite-control refutations via `(isPPT_fnpTotientCPAAdv _ _).exists_withinStageControl`
+   and `Game.IndistinguishableWithin.not_of_lt` (whereas on `n < 3`, `Paillier.nativeKeyGen n`
+   returns `none`).
 
 ## Main definitions
 
@@ -114,9 +113,8 @@ sharpness/refutation witnesses over `CslibFrontier.Crypto.Protocols.FNPPSI` and
   `Encryption.INDCPAOn` client-message privacy recovery from finite-control concrete bounds.
 * `Cslib.Crypto.Protocols.FNPPSI.advantage_fnpWordClientGame_eq_zero_of_nX_zero`,
   `Cslib.Crypto.Protocols.FNPPSI.isPPT_fnpTotientCPAAdv`,
-  `Cslib.Crypto.Protocols.FNPPSI.advantage_fnpWordClientGame_totientCPAAdv_eq_one`,
-  `Cslib.Crypto.Protocols.FNPPSI.advantage_nativeFNPWordClientGame_totientCPAAdv_lt_three`:
-  word-level client-message privacy boundaries and concrete `advantage = 1` breaks.
+  `Cslib.Crypto.Protocols.FNPPSI.advantage_fnpWordClientGame_totientCPAAdv_eq_one`:
+  word-level client-message privacy boundaries and concrete fixed-modulus `advantage = 1` break.
 
 ## Scope and limitations
 
@@ -129,8 +127,8 @@ sharpness/refutation witnesses over `CslibFrontier.Crypto.Protocols.FNPPSI` and
   and hashing-based balanced allocation—remains open in `#5293`.
 * **Intermediate steps (`#5293`):** `fnpWordClient_indcpaControlWithin_nativePaillier` and
   `fnpWordClientPrivate_native_of_dcrControlWithin` assume concrete DCR security relative to the
-  conditioned law `Paillier.balancedModulusSetup` (`genBalancedModulus n` conditioned on
-  `GoodBalancedPair n`, not `genBalancedModulus` itself; closing the setup gap is tracked in
+  conditioned law `Paillier.balancedModulusSetup` (`genBalancedModulus (max n 3)` conditioned on
+  `GoodBalancedPair (max n 3)`, not `genBalancedModulus` itself; closing the setup gap is tracked in
   `#5293`). `fnpWordClient_indcpaControlWithin_of_paillier` and
   `fnpWordClientPrivate_of_paillierControlWithin` are conditional steps assuming concrete
   single-message IND-CPA of `(keyGen, Paillier.encrypt)` against `WithinStageControl encNat`.
@@ -865,8 +863,8 @@ theorem fnpWordClient_indcpaControlWithin_paillier {nX : ℕ → ℕ}
 single-challenge client-message-only privacy for native Paillier** (`Paillier.nativeKeyGen`;
 closing the setup gap and full two-party protocol security are tracked in `#5293`): assumes
 concrete `WithinDCRControl` DCR security relative to the conditioned law
-`Paillier.balancedModulusSetup` (the output law of `genBalancedModulus n` conditioned on
-`GoodBalancedPair n`, whereas [KatzLindell2020] states DCR relative to `GenModulus` itself),
+`Paillier.balancedModulusSetup` (the output law of `genBalancedModulus (max n 3)` conditioned on
+`GoodBalancedPair (max n 3)`, whereas [KatzLindell2020] states DCR relative to `GenModulus` itself),
 hoisting overheads `(ovC, ovG, kGlue, sGlue, c, d)` outside `εDCR` and `hDCR`. -/
 theorem fnpWordClient_indcpaControlWithin_nativePaillier {nX : ℕ → ℕ}
     (hnX : ComputableInPolyTime nX encUnary encUnary) :
@@ -876,17 +874,35 @@ theorem fnpWordClient_indcpaControlWithin_nativePaillier {nX : ℕ → ℕ}
           (dcrRandomGame Paillier.balancedModulusSetup) Paillier.WithinDCRControl εDCR →
         Game.IndistinguishableWithin
           (fun A n => ProbComp.eval
-            (gameOn (fnpValidClientSets nX) Paillier.nativeKeyGen (fnpWordClientMsg nX) A false n))
+            (optGameOn (fnpValidClientSets nX) Paillier.nativeKeyGen (fnpWordClientMsg nX) A false
+              n))
           (fun A n => ProbComp.eval
-            (gameOn (fnpValidClientSets nX) Paillier.nativeKeyGen (fnpWordClientMsg nX) A true n))
+            (optGameOn (fnpValidClientSets nX) Paillier.nativeKeyGen (fnpWordClientMsg nX) A true
+              n))
           (WithinStageControl (encList encNat))
           fun n B => fnpNativeConcreteClientError (nX n)
             (εDCR n (twoStageWrapperControlProfile kGlue sGlue c d
               ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩)) n := by
   obtain ⟨ovC, ovG, hpaillier⟩ := fnpWordClient_indcpaControlWithin_of_paillier hnX
   obtain ⟨kGlue, sGlue, c, d, -, -, hnative⟩ := Paillier.indcpaControlWithin_nativePaillier
-  exact ⟨ovC, ovG, kGlue, sGlue, c, d, fun hDCR => by
-    simpa only [fnpNativeConcreteClientError] using hpaillier (hnative hDCR)⟩
+  have hnilP : ∀ n m₀ m₁, Paillier.validMessages n [] m₀ m₁ = false := fun _ _ _ => by
+    simp [Paillier.validMessages, ofBits]
+  have hnilF : ∀ n xs₀ xs₁, fnpValidClientSets nX n [] xs₀ xs₁ = false := fun _ _ _ => by
+    simp [fnpValidClientSets, ofBits]
+  refine ⟨ovC, ovG, kGlue, sGlue, c, d, fun {εDCR} hDCR n B A hA => ?_⟩
+  have hP : Game.IndistinguishableWithin
+      (fun D k => ProbComp.eval
+        (gameOn Paillier.validMessages (orEmptyKeyGen Paillier.nativeKeyGen) Paillier.encrypt D
+          false k))
+      (fun D k => ProbComp.eval
+        (gameOn Paillier.validMessages (orEmptyKeyGen Paillier.nativeKeyGen) Paillier.encrypt D
+          true k))
+      (WithinStageControl encNat) _ := fun k B' D hD => by
+    simpa only [← eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnilP k)] using
+      hnative hDCR k B' D hD
+  simpa only [fnpNativeConcreteClientError,
+    eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnilF n)] using
+    hpaillier hP n B A hA
 
 /-- **Conditional concrete-to-asymptotic step for standard-model, semi-honest, single-challenge
 client-message-only privacy** (`Encryption.INDCPAOn`, `#5293`): assuming concrete finite-control
@@ -931,20 +947,30 @@ theorem fnpWordClientPrivate_of_dcrControlWithin {nX : ℕ → ℕ}
   DCR.fnpWordClientPrivate hnX hsize (Paillier.dcr_of_controlWithin hDCR hneg)
 
 /-- **Step toward standard-model, semi-honest, single-challenge client-message-only privacy**
-(`Encryption.INDCPAOn`, `Paillier.nativeKeyGen`; closing the setup gap and full two-party protocol
-security are tracked in `#5293`): assumes concrete `WithinDCRControl` DCR bounds relative to the
-conditioned law `Paillier.balancedModulusSetup` (`genBalancedModulus n` conditioned on
-`GoodBalancedPair n`, whereas [KatzLindell2020] states DCR relative to `GenModulus` itself)
-negligible along polynomially bounded `ControlProfile`s. -/
+(`Encryption.INDCPAOptOn`, `Paillier.nativeKeyGen`; closing the setup gap and full two-party
+protocol security are tracked in `#5293`): assumes concrete `WithinDCRControl` DCR bounds relative
+to the conditioned law `Paillier.balancedModulusSetup` (`genBalancedModulus (max n 3)` conditioned
+on `GoodBalancedPair (max n 3)`, whereas [KatzLindell2020] states DCR relative to `GenModulus`
+itself) negligible along polynomially bounded `ControlProfile`s. -/
 theorem fnpWordClientPrivate_native_of_dcrControlWithin {nX : ℕ → ℕ}
     (hnX : ComputableInPolyTime nX encUnary encUnary) {εDCR : ℕ → ControlProfile → ℝ≥0}
     (hDCR : Game.IndistinguishableWithin (dcrRealGame Paillier.balancedModulusSetup)
       (dcrRandomGame Paillier.balancedModulusSetup) Paillier.WithinDCRControl εDCR)
     (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => εDCR n b) :
-    INDCPAOn (fnpValidClientSets nX) (encList encNat) Paillier.nativeKeyGen
-      (fnpWordClientMsg nX) :=
-  INDCPAOn.fnpWordClientPrivate hnX
-    (Paillier.DCR.indcpaOn_nativePaillier (Paillier.dcr_of_controlWithin hDCR hneg))
+    INDCPAOptOn (fnpValidClientSets nX) (encList encNat) Paillier.nativeKeyGen
+      (fnpWordClientMsg nX) := by
+  have hnilP : ∀ n m₀ m₁, Paillier.validMessages n [] m₀ m₁ = false := fun _ _ _ => by
+    simp [Paillier.validMessages, ofBits]
+  have hnilF : ∀ n xs₀ xs₁, fnpValidClientSets nX n [] xs₀ xs₁ = false := fun _ _ _ => by
+    simp [fnpValidClientSets, ofBits]
+  have hopt := Paillier.DCR.indcpaOn_nativePaillier (Paillier.dcr_of_controlWithin hDCR hneg)
+  have hCPA : INDCPAOn Paillier.validMessages encNat (orEmptyKeyGen Paillier.nativeKeyGen)
+      Paillier.encrypt := fun adv hA => by
+    simpa only [← eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnilP _)] using
+      hopt adv hA
+  have hFNP := INDCPAOn.fnpWordClientPrivate hnX hCPA
+  intro A hA
+  simpa only [eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnilF _)] using hFNP A hA
 
 /-! ### Section 4: Client-privacy boundaries, sharpness, and concrete breaks -/
 
@@ -1031,23 +1057,5 @@ theorem advantage_fnpWordClientGame_totientCPAAdv_eq_one {nX : ℕ → ℕ}
       simp only [Decoder.bits.list.decode_enc, List.headD_cons, PMF.bind_const]
   rw [Encryption.advantage, heval false, heval true, Game.advantage_comm]
   exact Paillier.advantage_gameOn_totientCPAAdv_eq_one d hpk
-
-/-- For `n < 3` and `1 ≤ nX n`, `Paillier.nativeKeyGen n` falls back deterministically to `(5, 7)`
-(`N = 35`), so `fnpTotientCPAAdv 5 7` achieves exact word-level FNP-PSI IND-CPA advantage `1`.
-Callers obtain concrete `Game.IndistinguishableWithin` refutations directly via
-`(isPPT_fnpTotientCPAAdv 5 7).exists_withinStageControl` and
-`Game.IndistinguishableWithin.not_of_lt`. -/
-theorem advantage_nativeFNPWordClientGame_totientCPAAdv_lt_three {nX : ℕ → ℕ} {n : ℕ}
-    (hn : n < 3) (hnX : 1 ≤ nX n) :
-    Encryption.advantage
-      (gameOn (fnpValidClientSets nX) Paillier.nativeKeyGen (fnpWordClientMsg nX)
-        (fnpTotientCPAAdv 5 7)) n = 1 := by
-  let d : Desc := ⟨Paillier.balancedFallback, Paillier.valid_balancedFallback⟩
-  have hpk : (ProbComp.eval (Paillier.nativeKeyGen n)).map Prod.fst =
-      PMF.pure (encNat d.modulus) := by
-    simp only [Paillier.nativeKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_map,
-      Paillier.eval_genBalancedModulus_lt_three hn, PMF.pure_bind]
-    rfl
-  exact advantage_fnpWordClientGame_totientCPAAdv_eq_one d hpk hnX
 
 end Cslib.Crypto.Protocols.FNPPSI
