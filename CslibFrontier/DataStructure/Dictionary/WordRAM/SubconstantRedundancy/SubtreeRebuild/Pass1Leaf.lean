@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.SlotDecode
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.RadixRun
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtablesBuild
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
@@ -110,21 +109,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 
-/-! ## Shared Canonical Layout and Framing Helpers -/
-
-private structure CanonicalPrefixOrder (P : TreeSchedule) : Prop where
-  lkp_ch : mmLookupEndOff (canonicalMinimapEnv P 0 0) ≤ chooseTabOffOf P
-  elem_desc : elemTabOffOf P ≤ descBaseOffOf P
-  wth_arr : workTmpHdrOffOf P ≤ workRadixArrOffOf P
-  arr_it : workRadixArrOffOf P ≤ workSubtreeItemsOffOf P
-  bc_fbo : workBucketCntOffOf P ≤ forestBitOffOf P
-
-private theorem canonical_prefix_order (P : TreeSchedule) : CanonicalPrefixOrder P := by
-  obtain ⟨hat, htc, hrf⟩ := workRadixArr_le_forest P
-  exact ⟨((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _),
-    ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)).trans (Nat.le_add_right _ _),
-    (Nat.le_add_right _ _).trans (Nat.le_add_right _ _),
-    hat.trans (htc.trans (Nat.le_add_right _ _)), (Nat.le_add_right _ _).trans hrf⟩
+/-! ## Shared Framing Helpers -/
 
 private theorem ready_of_preForest_mod {U V n R p_min q_min p_max q_max w base : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -149,11 +134,9 @@ private theorem readBitsAt_eq_of_below_stream {α : Type} {w c lo hi sb : ℕ}
     (hft : Memory.FramedTriple w s p c (Set.Ico lo hi) Q) (hhi : hi ≤ sb)
     (hfr : ((Memory.spec w).clientState s p).frontier = s.frontier) :
     ∀ off wd, readBitsAt sb off wd w ((Memory.spec w).clientState s p).mem =
-      readBitsAt sb off wd w s.mem := by
-  have hm : ∀ a, sb ≤ a → ((Memory.spec w).clientState s p).mem a = s.mem a :=
-    fun a ha => hft.mem_eq_of_frontier_eq hfr a fun hS => Nat.not_lt_of_ge (hhi.trans ha) hS.2
-  exact fun _ _ => readBitSlice_congr (hm _ (Nat.le_add_right _ _))
-    (hm _ ((Nat.le_add_right _ _).trans (Nat.le_succ _)))
+      readBitsAt sb off wd w s.mem :=
+  fun _ _ => readBitsAt_congr_ge fun a ha =>
+    hft.mem_eq_of_frontier_eq hfr a fun hS => Nat.not_lt_of_ge (hhi.trans ha) hS.2
 
 /-! ## Section 1: `chooseTabOff` Recovery -/
 
@@ -199,7 +182,6 @@ theorem chooseTabOff_canonical_spec {U V n R p_min q_min p_max q_max w : ℕ}
   intro P _
   let l := canonicalMinimapReplaceLayout P
   have hctx := canonical_preForest_ctx h hU
-  have hpo := canonical_prefix_order P
   have hn_pos : 1 ≤ leafN P := P.nLow_pos le_rfl
   have hn_u : leafN P ≤ leafU P := (P.nLow_le (Nat.one_le_of_lt P.two_le_depth) le_rfl).2
   have hcu_pos : 1 ≤ leafChooseUn P := Nat.choose_pos hn_u
@@ -213,8 +195,8 @@ theorem chooseTabOff_canonical_spec {U V n R p_min q_min p_max q_max w : ℕ}
     rw [Nat.add_sub_cancel_left, Nat.mul_div_cancel _ hsb_pos]
   have hch_eq : l.relocOff + nT * (2 * leafN P) * (2 + 2 * l.slotBits) = chooseTabOffOf P := rfl
   have hch_fit : Fits w (chooseTabOffOf P) := hctx.fit_fbo.of_le
-    ((Nat.le_add_right _ _).trans (hpo.elem_desc.trans
-      ((Nat.le_add_right _ _).trans hctx.desc_le_fbo)))
+    ((Nat.le_add_right _ _).trans (hctx.elem_le_arr.trans
+      (hctx.arr_le_items.trans ((Nat.le_add_right _ _).trans hctx.bc_le_fbo))))
   have hprod_le : nT * (2 * leafN P) * (2 + 2 * l.slotBits) ≤ chooseTabOffOf P :=
     hch_eq ▸ Nat.le_add_left _ _
   have hnt2_pos : 0 < nT * (2 * leafN P) := Nat.mul_pos hnT_pos (by omega)
@@ -354,12 +336,14 @@ theorem realizes_leafFinishGroup :
     have h4ne : (4 : ℕ) ≠ 0 := by decide
     assumption
 
-private structure CanonicalLeafRadixCtx {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (w sb : ℕ) (s : Memory.State) : Prop where
+private structure CanonicalLeafFinishCtx {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base lvl0 subRoot rLeaf : ℕ)
+    (s : Memory.State) : Prop where
   rv :
     let P := canonicalSchedule h
     PairRadixValid w (forestBitOffOf P)
-      ⟨w, sb, leafN P, P.idBits P.depth, ptrBitsOf P, (P.idBits P.depth + 3) / 4, ptrBitsOf P,
+      ⟨w, (canonicalTreeLayout h w base).mm.streamBase, leafN P, P.idBits P.depth, ptrBitsOf P,
+        (P.idBits P.depth + 3) / 4, ptrBitsOf P,
         workRadixArrOffOf P, workRadixTmpOffOf P, workRadixCntOffOf P⟩ s
   cnt_it :
     let P := canonicalSchedule h
@@ -367,61 +351,13 @@ private structure CanonicalLeafRadixCtx {U V n R p_min q_min p_max q_max : ℕ}
   arr_end_it :
     let P := canonicalSchedule h
     workRadixArrOffOf P + leafN P * (P.idBits P.depth + ptrBitsOf P) ≤ workSubtreeItemsOffOf P
-  elem_arr : elemTabOffOf (canonicalSchedule h) ≤ workRadixArrOffOf (canonicalSchedule h)
   elem_fbo : elemTabOffOf (canonicalSchedule h) ≤ forestBitOffOf (canonicalSchedule h)
-  w_pos : 0 < w
-  fb_pos : 1 ≤ descFieldBits (canonicalSchedule h)
   n_wm : leafN (canonicalSchedule h) ≤ workMaxSubtreeItems (canonicalSchedule h)
   sb_w : leafSubBitsOf (canonicalSchedule h) ≤ w
   id3_fit : Fits w ((canonicalSchedule h).idBits (canonicalSchedule h).depth + 3)
-  st_fit : Fits w (6 * descFieldBits (canonicalSchedule h) + 1)
-
-private theorem canonical_leaf_radix_ctx {U V n R p_min q_min p_max q_max w sb : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) {s : Memory.State}
-    (hfr : sb + packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier) :
-    CanonicalLeafRadixCtx h w sb s := by
-  let P := canonicalSchedule h
-  have hctx := canonical_preForest_ctx h hU
-  have hpo := canonical_prefix_order P
-  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hidb := canonical_idBits_depth_le_one h
-  have hid_fb := (canonical_idBits_le_descFieldBits h h1d le_rfl).2
-  obtain ⟨hpb_pos, hpb_w⟩ := canonical_ptrBits_bounds h hU
-  obtain ⟨-, -, -, hwa⟩ := seedRegion_le_waitRegion P
-  have hn_wm : leafN P ≤ workMaxSubtreeItems P :=
-    (P.nLow_le_nHigh P.depth).trans (nHigh_le_workMax P h1d le_rfl)
-  have hpair_le : leafN P * (P.idBits P.depth + ptrBitsOf P) ≤
-      workMaxSubtreeItems P * (P.idBits 1 + ptrBitsOf P) :=
-    Nat.mul_le_mul hn_wm (Nat.add_le_add_right hidb.idBits_le _)
-  have hcnt_it : workRadixCntOffOf P + 2 ^ ((P.idBits P.depth + 3) / 4) * ptrBitsOf P ≤
-      workSubtreeItemsOffOf P :=
-    Nat.add_le_add_left
-      (Nat.mul_le_mul_right _ (Nat.pow_le_pow_right Nat.two_pos hidb.radBits_le)) _
-  have hit_fbo : workSubtreeItemsOffOf P ≤ forestBitOffOf P :=
-    (Nat.le_add_right _ _).trans hpo.bc_fbo
-  have helem_arr : elemTabOffOf P ≤ workRadixArrOffOf P :=
-    hpo.elem_desc.trans ((Nat.le_add_right _ _).trans (hctx.desc_le_wait.trans hwa))
-  have hst_fit : Fits w (6 * descFieldBits P + 1) := hctx.fit_fbo.of_le
-    (((Nat.le_mul_of_pos_left _ hctx.wm_pos).trans (Nat.le_add_left _ _)).trans
-      ((workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P le_rfl).trans hpo.bc_fbo))
-  have h4r : P.idBits P.depth ≤ 4 * ((P.idBits P.depth + 3) / 4) := by omega
-  have hfb_pos := hctx.fb_pos
-  have hat : workRadixArrOffOf P + leafN P * (P.idBits P.depth + ptrBitsOf P) ≤
-      workRadixTmpOffOf P := Nat.add_le_add_left hpair_le _
-  exact ⟨⟨rfl, hid_fb.trans hctx.fb_le_w, hpb_w, h4r, hpb_pos, hpb_w,
-      hn_wm.trans_lt (canonical_workMax_lt_two_pow_ptrBits h), hat,
-      Nat.add_le_add_left hpair_le _, hcnt_it.trans hit_fbo, hctx.fit_fbo, hfr⟩,
-    hcnt_it, hat.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)),
-    helem_arr, helem_arr.trans (hpo.arr_it.trans hit_fbo),
-    lt_of_lt_of_le Nat.zero_lt_two hctx.two_le_w, hfb_pos, hn_wm,
-    (canonicalMinimapReplaceLayout_valid h hU sb).subBits_le_w,
-    (by
-      dsimp only [P] at hid_fb hst_fit
-      fits), hst_fit⟩
-
-private structure CanonicalLeafSubCtx {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base lvl0 subRoot len rLeaf : ℕ) :
-    Prop where
+  u_lt :
+    let P := canonicalSchedule h
+    subtreeBase P lvl0 subRoot P.depth + rLeaf < P.numNodes P.depth
   u_fit :
     let P := canonicalSchedule h
     Fits w (subtreeBase P lvl0 subRoot P.depth + rLeaf)
@@ -440,65 +376,56 @@ private structure CanonicalLeafSubCtx {U V n R p_min q_min p_max q_max : ℕ}
     let P := canonicalSchedule h
     leafSubBitOff (canonicalTreeLayout h w base).leafStageEnv
       (subtreeBase P lvl0 subRoot P.depth + rLeaf) + leafSubBitsOf P ≤ workSubtreeItemsOffOf P
-  sub_lt :
-    let P := canonicalSchedule h
-    leafSubBitOff (canonicalTreeLayout h w base).leafStageEnv
-      (subtreeBase P lvl0 subRoot P.depth + rLeaf) < forestBitOffOf P
-  ls_pre : ∀ s : Memory.State,
-    let P := canonicalSchedule h
-    LeafSubBitOffPre w ((canonicalTreeLayout h w base).leafStageEnv,
-      subtreeBase P lvl0 subRoot P.depth + rLeaf) s
-  buf_valid : ∀ {s : Memory.State},
-    let P := canonicalSchedule h
-    let sb := (canonicalTreeLayout h w base).mm.streamBase
-    sb + packedWords (forestBitOffOf P) 1 w ≤ s.frontier →
-    ItemBufValid w (forestBitOffOf P) len
-      ⟨w, sb, workSubtreeItemsOffOf P, descFieldBits P, 6 * descFieldBits P + 1⟩ s
   code_lt :
     let P := canonicalSchedule h
     ∀ sl < leafN P, packSlotCode (P.idBits lvl0 / 4) P.depth rLeaf sl < 2 ^ descFieldBits P
   cost_le :
     let P := canonicalSchedule h
-    40 * 2 ^ ((P.idBits P.depth + 3) / 4) + 108 * leafN P + (0 + (4 + 10 * leafN P)) ≤
+    40 * 2 ^ ((P.idBits P.depth + 3) / 4) + 108 * leafN P + (4 + 10 * leafN P) ≤
       278 * P.nFloor P.depth + 4
 
-private theorem canonical_leaf_sub_ctx
-    {U V n R p_min q_min p_max q_max w base lvl0 subRoot len rLeaf : ℕ}
+private theorem canonical_leaf_finish_ctx
+    {U V n R p_min q_min p_max q_max w base lvl0 subRoot rLeaf : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
+    (hctx : CanonicalPreForestCtx h w) {s : Memory.State}
+    (hfr : (canonicalTreeLayout h w base).mm.streamBase +
+      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier)
     (hlvl0_1 : 1 ≤ lvl0) (hlvl0_d : lvl0 ≤ (canonicalSchedule h).depth)
     (hu₀ : subRoot < (canonicalSchedule h).numNodes lvl0)
-    (hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h))
     (hrLeaf : rLeaf < subtreeCount (canonicalSchedule h) lvl0 (canonicalSchedule h).depth) :
-    CanonicalLeafSubCtx h w base lvl0 subRoot len rLeaf := by
+    CanonicalLeafFinishCtx h w base lvl0 subRoot rLeaf s := by
   let P := canonicalSchedule h
-  have hctx := canonical_preForest_ctx h hU
-  have hpo := canonical_prefix_order P
+  have h1d : 1 ≤ (canonicalSchedule h).depth := Nat.one_le_of_lt P.two_le_depth
+  have hid_fb := (canonical_idBits_le_descFieldBits h h1d le_rfl).2
+  obtain ⟨hpb_pos, hpb_w⟩ := canonical_ptrBits_bounds h hU
+  have hn_wm : leafN P ≤ workMaxSubtreeItems P :=
+    (P.nLow_le_nHigh P.depth).trans (nHigh_le_workMax P h1d le_rfl)
+  obtain ⟨h4r, hat, htc, hcnt_it⟩ := canonical_leaf_radix_workspace h hn_wm
+  have hit_fbo : workSubtreeItemsOffOf P ≤ forestBitOffOf P :=
+    (Nat.le_add_right _ _).trans hctx.bc_le_fbo
   have ro := canonical_region_order h
   let uF : Fin (P.numNodes P.depth) := ⟨subtreeBase P lvl0 subRoot P.depth + rLeaf,
     (Nat.add_lt_add_left hrLeaf _).trans_le (subtreeBase_add_count_le P hlvl0_d ⟨_, hu₀⟩)⟩
   obtain ⟨hsub_lo, hsub_hi, -⟩ := leaf_hdr_bounds (w := w) (base := base) h uF
   have hparts := canonical_slotCode_parts_lt_shiftBits h hlvl0_1 hlvl0_d
-  have hid_fb := (canonical_idBits_le_descFieldBits h hlvl0_1 hlvl0_d).2
   have hrad := (canonical_idBits_depth_le_one h).two_pow_radBits_le
-  have hn_nf : leafN P ≤ P.nFloor P.depth := (P.nLow_le (Nat.one_le_of_lt P.two_le_depth) le_rfl).1
-  have hsub_arr := hsub_hi.trans (ro.lsh_lt_wth.le.trans hpo.wth_arr)
+  have hn_nf : leafN (canonicalSchedule h) ≤
+      (canonicalSchedule h).nFloor (canonicalSchedule h).depth := (P.nLow_le h1d le_rfl).1
+  have hsub_arr := hsub_hi.trans (ro.lsh_lt_wth.le.trans hctx.wth_le_arr)
   have hlkp_sub := ro.lkp_alt.trans (ro.alt_w.trans (ro.w_m.trans (ro.m_s3.trans hsub_lo)))
-  refine ⟨(hctx.numNodes_fit P.depth le_rfl).of_le uF.isLt.le, hsub_arr, hlkp_sub,
-    hlkp_sub.trans ((Nat.le_add_right _ _).trans hsub_arr), hsub_arr.trans hpo.arr_it,
-    (Nat.le_add_right _ _).trans_lt
-      ((hsub_hi.trans_lt ro.lsh_lt_wth).trans ((Nat.le_add_right _ _).trans_lt ro.wth_fbo)),
-    fun s => ?_,
-    fun hfr => ⟨rfl, hctx.fb_pos, hctx.fb_le_w, rfl,
-      (workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hlen).trans hpo.bc_fbo,
-      hctx.fit_fbo, hfr⟩,
-    fun _ hsl => (packSlotCode_lt (Nat.lt_of_succ_lt hparts.depth_succ_lt)
-      (hrLeaf.trans (hparts.subtreeCount_lt P.depth hlvl0_d le_rfl))
-      (hsl.trans hparts.leafN_lt)).trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega)),
-    by
-      dsimp only [P] at hn_nf
-      omega⟩
-  obtain ⟨-, -, -, -, hls⟩ := canonical_leaf_stage_bounds (base := base) h hU s uF
-  exact hls
+  exact ⟨⟨rfl, hid_fb.trans hctx.fb_le_w, hpb_w, h4r, hpb_pos, hpb_w,
+      hn_wm.trans_lt (canonical_workMax_lt_two_pow_ptrBits h), hat, htc,
+      hcnt_it.trans hit_fbo, hctx.fit_fbo, hfr⟩,
+    hcnt_it, hat.trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)),
+    hctx.elem_le_arr.trans (hctx.arr_le_items.trans hit_fbo), hn_wm,
+    (canonicalMinimapReplaceLayout_valid h hU 0).subBits_le_w,
+    by fits [hctx.fits_stride, hctx.fb_pos], uF.isLt,
+    (hctx.numNodes_fit P.depth le_rfl).of_le uF.isLt.le, hsub_arr, hlkp_sub,
+    hlkp_sub.trans ((Nat.le_add_right _ _).trans hsub_arr), hsub_arr.trans hctx.arr_le_items,
+    fun _ hsl => canonical_packSlotCode_lt h hlvl0_1 hlvl0_d
+      (Nat.lt_of_succ_lt hparts.depth_succ_lt)
+      (hrLeaf.trans (hparts.subtreeCount_lt P.depth hlvl0_d le_rfl)) (hsl.trans hparts.leafN_lt),
+    by omega⟩
 
 /-- Postcondition of `leafFinishGroup_raw_spec` after finalizing leaf
 `subtreeBase P lvl0 subRoot P.depth + rLeaf` with placed item subset `LP : Finset (Fin len)`. -/
@@ -524,9 +451,7 @@ structure LeafFinishGroupPost {U V n R p_min q_min p_max q_max len : ℕ}
   slot code and all other five fields unchanged. -/
   placed_eq :
     let P := canonicalSchedule h
-    let tl := canonicalTreeLayout h w base
-    let buf : ItemBufEnv :=
-      ⟨w, tl.mm.streamBase, workSubtreeItemsOffOf P, descFieldBits P, 6 * descFieldBits P + 1⟩
+    let buf := canonicalItemBuf h w base
     ∀ (k : Fin len) (hk : k ∈ LP),
       let b := DynamicMatching.matching scheme (LP.image idOf) card_eq.le
         ⟨idOf k, Finset.mem_image_of_mem idOf hk⟩
@@ -535,10 +460,7 @@ structure LeafFinishGroupPost {U V n R p_min q_min p_max q_max len : ℕ}
           f1 := packSlotCode (P.idBits lvl0 / 4) P.depth rLeaf b.val }
   /-- Every unplaced item `k ∉ LP` in `[0, len)` is unchanged. -/
   unplaced_eq :
-    let P := canonicalSchedule h
-    let tl := canonicalTreeLayout h w base
-    let buf : ItemBufEnv :=
-      ⟨w, tl.mm.streamBase, workSubtreeItemsOffOf P, descFieldBits P, 6 * descFieldBits P + 1⟩
+    let buf := canonicalItemBuf h w base
     ∀ k : Fin len, k ∉ LP → readItemTuple buf s'.mem k.val = readItemTuple buf s₀.mem k.val
   /-- Every bitstream slice disjoint from both leaf `u`'s `leafSubBitOff` slice and the combined
   radix-plus-items span `[workRadixArrOffOf P, workSubtreeItemsOffOf P + len * stride)` is
@@ -593,65 +515,63 @@ theorem leafFinishGroup_raw_spec
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
       fun _ s' => LeafFinishGroupPost h w base lvl0 subRoot rLeaf scheme LP idOf s₀ s' := by
   intro P tl env
-  have hpo := canonical_prefix_order P
-  have hrc := canonical_leaf_radix_ctx h hU hfr
-  have hsc := canonical_leaf_sub_ctx (base := base) h hU hlvl0_1 hlvl0_d hu₀ hlen hrLeaf
+  have hctx := canonical_preForest_ctx h hU
+  have hfc := canonical_leaf_finish_ctx (base := base) h hU hctx hfr hlvl0_1 hlvl0_d hu₀ hrLeaf
   have hSu : (LP.image idOf).card = leafN P := (Finset.card_image_of_injOn hid_inj).trans hLP_card
   let subF := Cslib.BitString.subsetEquiv (leafU P) (leafN P) ⟨LP.image idOf, hSu⟩
   let emb := LP.orderEmbOfFin hLP_card
   obtain ⟨hsr_pre, hsr_ft⟩ := leafSortRank_spec (w := w) (env := env.sortRankEnv)
-    (mm := tl.mm) (l := tl.mmRep) hSu hrc.rv hwf₀ rfl rfl rfl rfl rfl hrc.sb_w hch
-    hrc.elem_fbo (Or.inl hrc.elem_arr) (fun c => idOf (emb c)) (fun c => (emb c).val)
-    (fun a b he => emb.injective
-      (hid_inj (LP.orderEmbOfFin_mem hLP_card a) (LP.orderEmbOfFin_mem hLP_card b) he))
+    (mm := tl.mm) (l := tl.mmRep) hSu hfc.rv hwf₀ rfl rfl rfl rfl rfl hfc.sb_w hch
+    hfc.elem_fbo (Or.inl hctx.elem_le_arr) (fun c => idOf (emb c)) (fun c => (emb c).val)
+    (fun a b he => emb.injective (hid_inj (LP.orderEmbOfFin_mem _ a) (LP.orderEmbOfFin_mem _ b) he))
     (fun c => Finset.mem_image_of_mem idOf (LP.orderEmbOfFin_mem hLP_card c)) harr_init
   obtain ⟨subIdx, s₁, hr₁, hs₁, hsr_eq, -, hsub_eq, hp₁⟩ := hsr_ft.exists_eq
   change subIdx = subF.val at hsub_eq
   subst hsub_eq
   have hfr₁ := hfr.trans_eq hp₁.frontier_eq.symm
+  obtain ⟨-, hse, -, -, hls⟩ := canonical_leaf_stage_bounds (base := base) h hU s₁ ⟨_, hfc.u_lt⟩
+  have hsub_lt := (Nat.le_add_right _ _).trans_lt hse
   obtain ⟨⟨⟩, s₂, -, hs₂, hwr_eq, -, hs₂_def⟩ := (writeBitsAtGenProg_framedTriple (w := w)
     (totalBits := forestBitOffOf P) (a := ⟨env.ls.mm.streamBase,
       leafSubBitOff env.ls (env.baseU + rLeaf), env.ls.subBits, env.ls.mm.w⟩)
-    (val := subF.val) rfl hrc.sb_w hsc.sub_lt hp₁.wf hfr₁).exists_eq
+    (val := subF.val) rfl hfc.sb_w hsub_lt hp₁.wf hfr₁).exists_eq
   have hfr₂ : s₂.frontier = s₁.frontier := by rw [hs₂_def]
   have hwr_d (off wd : ℕ) (hd : leafSubBitOff env.ls (env.baseU + rLeaf) + leafSubBitsOf P ≤ off ∨
       off + wd ≤ leafSubBitOff env.ls (env.baseU + rLeaf)) :
       readBitsAt tl.mm.streamBase off wd w s₂.mem = readBitsAt tl.mm.streamBase off wd w s₁.mem :=
-    hs₂_def ▸ readBitsAt_writeBitsAt_of_disjoint hrc.w_pos hd _ _
-  have htab₂ := htab.congr fun _ _ _ hhi => (hwr_d _ _ (Or.inr (hhi.trans hsc.lkp_sub))).trans
-    (hp₁.outside_eq _ _ (Or.inl (hhi.trans hsc.lkp_arr)))
+    hs₂_def ▸ readBitsAt_writeBitsAt_of_disjoint hctx.w_pos hd _ _
+  have htab₂ := htab.congr fun _ _ _ hhi => (hwr_d _ _ (Or.inr (hhi.trans hfc.lkp_sub))).trans
+    (hp₁.outside_eq _ _ (Or.inl (hhi.trans hfc.lkp_arr)))
   obtain ⟨τ, hmem₁, -⟩ := hp₁.perm_sorted
   let buf := (env.assignEnv rLeaf subF.val).buf
   obtain ⟨hasg_pre, hasg_ft⟩ := leafAssignLoop_spec (w := w) (buf := buf) (mm := tl.mm)
-    (hsc.buf_valid (hfr₁.trans_eq hfr₂.symm)) (hs₂_def ▸ hp₁.wf.writeBitsAt hrc.sb_w _)
-    rfl rfl htab₂ hrc.rv.keyBits_le hrc.rv.valBits_le hrc.arr_end_it
-    (hsc.lkp_arr.trans hpo.arr_it) hLP_card hSu τ
-    (fun i => Prod.ext ((hwr_d _ _ (Or.inl (hsc.sub_arr.trans (Nat.le_add_right _ _)))).trans
+    (hctx.itemBuf_valid (hfr₁.trans_eq hfr₂.symm) hlen) (hs₂_def ▸ hp₁.wf.writeBitsAt hfc.sb_w _)
+    rfl rfl htab₂ hfc.rv.keyBits_le hfc.rv.valBits_le hfc.arr_end_it
+    (hfc.lkp_arr.trans hctx.arr_le_items) hLP_card hSu τ
+    (fun i => Prod.ext ((hwr_d _ _ (Or.inl (hfc.sub_arr.trans (Nat.le_add_right _ _)))).trans
         (congrArg Prod.fst (hmem₁ i)))
-      ((hwr_d _ _ (Or.inl (hsc.sub_arr.trans ((Nat.le_add_right _ _).trans
-        (Nat.le_add_right _ _))))).trans (congrArg Prod.snd (hmem₁ i)))) hsc.code_lt
+      ((hwr_d _ _ (Or.inl (hfc.sub_arr.trans ((Nat.le_add_right _ _).trans
+        (Nat.le_add_right _ _))))).trans (congrArg Prod.snd (hmem₁ i)))) hfc.code_lt
   have hitem₂ (k : Fin len) : readItemTuple buf s₂.mem k.val = readItemTuple buf s₀.mem k.val :=
     readItemTuple_congr fun _ _ hlo _ =>
-      (hwr_d _ _ (Or.inl (hsc.sub_it.trans ((Nat.le_add_right _ _).trans hlo)))).trans
-        (hp₁.outside_eq _ _ (Or.inr (hrc.cnt_it.trans ((Nat.le_add_right _ _).trans hlo))))
+      (hwr_d _ _ (Or.inl (hfc.sub_it.trans ((Nat.le_add_right _ _).trans hlo)))).trans
+        (hp₁.outside_eq _ _ (Or.inr (hfc.cnt_it.trans ((Nat.le_add_right _ _).trans hlo))))
   refine ⟨?_, ?_⟩
   · dsimp only [LeafFinishGroupPre, LeafFinishGroupPreBody]
     rw [hs₁, hr₁, hs₂]
-    exact ⟨hrc.fb_pos, hrc.id3_fit, hrc.st_fit, hsc.u_fit, hsr_pre, hsc.ls_pre s₁,
-      ⟨forestBitOffOf P, rfl, hrc.w_pos, hrc.sb_w, hsc.sub_lt, hfr₁⟩, hasg_pre⟩
-  · dsimp only [leafFinishGroupProg]
-    refine Memory.FramedTriple.mono (hsr_eq.call_eq subset_rfl
-      ((leafSubBitOffGenProg_framedTriple env.ls (env.baseU + rLeaf) s₁).call_eq
-        (Set.empty_subset _) (hwr_eq.call_eq subset_rfl hasg_ft))) hsc.cost_le
+    exact ⟨hctx.fb_pos, hfc.id3_fit, hctx.fits_stride, hfc.u_fit, hsr_pre, hls,
+      ⟨forestBitOffOf P, rfl, hctx.w_pos, hfc.sb_w, hsub_lt, hfr₁⟩, hasg_pre⟩
+  · simp only [leafFinishGroupProg, leafSubBitOffGenProg_eq_pure, pure_bind]
+    refine Memory.FramedTriple.mono
+      (hsr_eq.call_eq subset_rfl (hwr_eq.call_eq subset_rfl hasg_ft)) hfc.cost_le
       fun _ _ hp₃ => ⟨hp₃.frontier_eq.trans (hfr₂.trans hp₁.frontier_eq), hp₃.wf, hSu,
-        (hp₃.outside_eq _ _ (Or.inl hsc.sub_it)).trans (hs₂_def ▸ readBitsAt_writeBitsAt_self _ _ _
+        (hp₃.outside_eq _ _ (Or.inl hfc.sub_it)).trans (hs₂_def ▸ readBitsAt_writeBitsAt_self _ _ _
           _ _ (subF.isLt.trans_le ((Nat.le_succ _).trans (Nat.le_pow_clog Nat.one_lt_two _)))),
-        fun k hk => (hp₃.placed_eq k hk).trans
-          (congrArg (fun t : ItemTuple => ({ t with f1 := _ } : ItemTuple)) (hitem₂ k)),
+        fun k hk => (hp₃.placed_eq k hk).trans (hitem₂ k ▸ rfl),
         fun k hk => (hp₃.unplaced_eq k hk).trans (hitem₂ k),
-        fun o d hs hw => (hp₃.outside_eq o d (hw.imp (fun h1 => h1.trans hpo.arr_it) id)).trans
+        fun o d hs hw => (hp₃.outside_eq o d (hw.imp (·.trans hctx.arr_le_items) id)).trans
           ((hwr_d o d hs.symm).trans (hp₁.outside_eq o d
-            (hw.imp id fun h2 => hrc.cnt_it.trans ((Nat.le_add_right _ _).trans h2))))⟩
+            (hw.imp id fun h2 => hfc.cnt_it.trans ((Nat.le_add_right _ _).trans h2))))⟩
 
 /-! ## Section 3: Upward Coordinate Step and Waiting-List Push -/
 
@@ -815,7 +735,7 @@ theorem stepAndPushWait_seeds_spec
   obtain ⟨we₁, s₂, hr₂, hs₂, -, -, hwe_eq, hs₂_eq⟩ := hbw_ft.exists_eq
   let we := nodeWaitEnv P w tl.mm.streamBase (m + 1) cnext.node.val
   have hwe_fbo : we.waitBitOff + waitSliceBits we < forestBitOffOf P :=
-    hwe_wth.trans ((Nat.le_add_right _ _).trans_lt ro.wth_fbo)
+    hwe_wth.trans hctx.wth_lt_fbo
   have hwl₁ : WaitingListRep we wl s₁.mem := hwl.congr fun _ _ _ _ => hst₁ _ _
   obtain ⟨⟨⟩, s₃, -, -, hpush_eq, hmod₃, ⟨hfr₃, hwl₃, hout₃⟩, hwf₃⟩ :=
     (Memory.FramedTriple.wellFormed hp₁.wf
@@ -889,7 +809,7 @@ private theorem exists_canonical_minimap_tables {U V n R p_min q_min p_max q_max
     rw [Nat.pow_succ']
     omega
   obtain ⟨s₁, hfr₁, hwf₁, hsch_rd, -⟩ := exists_filled_strided (sb := sb)
-    (off₀ := schemeBitOffOf P) (lt_of_lt_of_le Nat.zero_lt_two hctx.two_le_w) hid1_w le_rfl
+    (off₀ := schemeBitOffOf P) hctx.w_pos hid1_w le_rfl
     s₀ hwf₀ (fun idx => idx % m) (leafU P * m) (fun idx _ => (Nat.mod_lt idx hm_pos).trans_le hm_le)
   have hfr_d := (Nat.add_le_add_left (packedWords_mono
     ((Nat.le_add_right _ _).trans hctx.desc_le_fbo) le_rfl) _).trans (hfr.trans_eq hfr₁.symm)
@@ -932,24 +852,26 @@ private example :
   obtain ⟨s₂, hfr₂, hwf₂, htab₂, hch₂⟩ :=
     exists_canonical_minimap_tables (w := w) h le_rfl hwf₀ hfr_f
   have hfr₂_f := hfr_f.trans_eq hfr₂.symm
-  have hrc := canonical_leaf_radix_ctx (w := w) h le_rfl hfr₂_f
+  have hctx := canonical_preForest_ctx (w := w) h le_rfl
   have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  have hfc := canonical_leaf_finish_ctx (w := w) (base := 0) (lvl0 := 1) (subRoot := 0)
+    (rLeaf := 0) h le_rfl hctx hfr₂_f le_rfl h1d (P.numNodes_pos 1) (Nat.two_pow_pos _)
   have hn_u : leafN P ≤ leafU P := (P.nLow_le h1d le_rfl).2
   let idB := P.idBits P.depth
   let pb := ptrBitsOf P
   let nL := leafN P
   obtain ⟨s₃, hfr₃, hwf₃, hk_rd, hk_out⟩ := exists_filled_strided (sb := tl.mm.streamBase)
-    (off₀ := workRadixArrOffOf P) (k := idB) (stride := idB + pb) hrc.w_pos hrc.rv.keyBits_le
+    (off₀ := workRadixArrOffOf P) (k := idB) (stride := idB + pb) hctx.w_pos hfc.rv.keyBits_le
     (Nat.le_add_right _ _) s₂ hwf₂ (fun c => nL - 1 - c) nL
     (fun c hc => lt_of_lt_of_le (by omega) hn_u)
   obtain ⟨s₄, hfr₄, hwf₄, hv_rd, hv_out⟩ := exists_filled_strided (sb := tl.mm.streamBase)
-    (off₀ := workRadixArrOffOf P + idB) (k := pb) (stride := idB + pb) hrc.w_pos
-    hrc.rv.valBits_le (Nat.le_add_left _ _) s₃ hwf₃ id nL (fun c hc => hc.trans hrc.rv.len_lt)
-  have hpre : ∀ off wd, off + wd ≤ elemTabOffOf P →
+    (off₀ := workRadixArrOffOf P + idB) (k := pb) (stride := idB + pb) hctx.w_pos
+    hfc.rv.valBits_le (Nat.le_add_left _ _) s₃ hwf₃ id nL (fun c hc => hc.trans hfc.rv.len_lt)
+  have hpre : ∀ off wd, off + wd ≤ workRadixArrOffOf P →
       readBitsAt tl.mm.streamBase off wd w s₄.mem = readBitsAt tl.mm.streamBase off wd w s₂.mem :=
-    fun _ _ hhi => (hv_out _ _ fun _ _ => Or.inr ((hhi.trans hrc.elem_arr).trans
+    fun _ _ hhi => (hv_out _ _ fun _ _ => Or.inr (hhi.trans
       ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))).trans
-      (hk_out _ _ fun _ _ => Or.inr ((hhi.trans hrc.elem_arr).trans (Nat.le_add_right _ _)))
+      (hk_out _ _ fun _ _ => Or.inr (hhi.trans (Nat.le_add_right _ _)))
   let idOf : Fin nL → Fin (leafU P) := fun c =>
     ⟨nL - 1 - c.val, (Nat.lt_of_le_of_lt (Nat.sub_le _ _)
       (Nat.sub_lt (Nat.zero_lt_of_lt c.isLt) Nat.one_pos)).trans_le hn_u⟩
@@ -959,10 +881,9 @@ private example :
   obtain ⟨hfp, hff⟩ := leafFinishGroup_raw_spec (h := h) (w := w) (base := 0) (lvl0 := 1)
     (subRoot := 0) (rLeaf := 0) (LP := Finset.univ) (idOf := idOf) le_rfl
     (hfr₂_f.trans_eq (hfr₄.trans hfr₃).symm) hwf₄
-    (htab₂.congr fun _ _ _ hhi =>
-      hpre _ _ (hhi.trans ((canonical_prefix_order P).lkp_ch.trans (Nat.le_add_right _ _))))
-    (hch₂.congr fun _ _ _ hhi => hpre _ _ hhi) le_rfl h1d (P.numNodes_pos 1) hrc.n_wm
-    (Nat.two_pow_pos _) (Finset.card_fin nL)
+    (htab₂.congr fun _ _ _ hhi => hpre _ _ (hhi.trans hfc.lkp_arr))
+    (hch₂.congr fun _ _ _ hhi => hpre _ _ (hhi.trans hctx.elem_le_arr)) le_rfl h1d
+    (P.numNodes_pos 1) hfc.n_wm (Nat.two_pow_pos _) (Finset.card_fin nL)
     (fun a _ b _ hab => Fin.ext (by
       have hv := congrArg Fin.val hab
       change nL - 1 - a.val = nL - 1 - b.val at hv
