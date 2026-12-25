@@ -117,6 +117,22 @@ theorem Clause.toPCRPoly_eq_monomial (c : Clause V) :
   rw [Clause.toPCRPoly_eq_prod, monomial_sum_one]
   exact Finset.prod_congr rfl fun _ _ => rfl
 
+/-- Over a nontrivial semiring a squarefree clause polynomial has exactly one monomial. -/
+theorem Clause.card_support_toPCRPoly [Nontrivial R] (c : Clause V) :
+    (c.toPCRPoly R).support.card = 1 := by
+  classical
+  rw [Clause.toPCRPoly_eq_monomial, support_monomial]
+  simp
+
+/-- Over a nontrivial semiring the degree of the squarefree polynomial is the number of distinct
+literals. -/
+theorem Clause.totalDegree_toPCRPoly [Nontrivial R] (c : Clause V) :
+    (c.toPCRPoly R).totalDegree = c.width := by
+  rw [Clause.toPCRPoly_eq_monomial, totalDegree_monomial _ one_ne_zero]
+  change Finsupp.degree _ = _
+  rw [map_sum]
+  simp [Clause.width, Finsupp.degree_single]
+
 /-- A squarefree clause polynomial is zero at a satisfying Boolean assignment and one at a
 falsifying assignment. -/
 theorem Clause.eval_toPCRPoly (c : Clause V) (σ : V → Bool) :

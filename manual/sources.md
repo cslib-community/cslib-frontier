@@ -2655,6 +2655,11 @@ Definition 2.1 takes clauses without complementary literals; here a weakening ma
 The weighted statements extend the corollary to weighted refutations over any nontrivial commutative ring; the source treats weighted refutations in Theorem 3.4.
 The entry `hitting-nullstellensatz-simulation` of the result registry records Corollary 3.2 (`exists_nsr_of_isRefutation`); its `reviewNote` records the independent check of Section 3, p. 11 (an agent check, not human review).
 The weighted extensions are not registered.
+Theorems 3.3 and 3.4 and their size measures (unary size, the bit size `⌈log₂(1 + |a|)⌉ + ⌈log₂(1 + b)⌉` of `a / b`, the number of monomials over `𝔽_p`, and positive unary refutations, whose multipliers of the clause polynomials have nonnegative integer coefficients) were read in the same rendering.
+[OfNSR.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/OfNSR.lean) reads a weighted hitting refutation off a Nullstellensatz refutation (`exists_isWeightedRefutation_of_nsr`): at most as many terms as the size, width at most the degree, weights in any subsemiring that contains the coefficients of the multipliers of the clause polynomials, and weights costing at most as much as the multipliers for every cost; it is the construction of the proofs of Theorem 3.3 and of the directions from Nullstellensatz to hitting refutations of Theorem 3.4.
+[Unary.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Unary.lean) and [Variants.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Variants.lean) prove Theorem 3.3 (`exists_nsr_unary_nonneg_of_isRefutation`, `exists_refutation_of_nsr_unary_nonneg`) and items 1–3 of Theorem 3.4 in both directions, with explicit bounds: the number of monomials over any nontrivial commutative ring, the unary size over `ℤ` for signed refutations, and the bit size over `ℤ` for weighted refutations.
+Items 4 and 5 of Theorem 3.4, fractional and signed fractional refutations against Nullstellensatz refutations over `ℚ` in the bit size of fractions, are proved only in the direction from Nullstellensatz to hitting refutations.
+The entry `hitting-nullstellensatz-variants` of the result registry records Theorem 3.3 and items 1–3 of Theorem 3.4.
 
 <a id="bravermancohengarg2020"></a>
 ## bravermancohengarg2020
