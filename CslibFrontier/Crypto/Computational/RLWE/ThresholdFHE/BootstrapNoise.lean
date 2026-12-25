@@ -13,6 +13,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.Product
 public import Mathlib.Probability.Moments.SubGaussian
 
+import CslibFrontier.Crypto.Computational.RLWE.SubGaussian
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Product.SubGaussian
@@ -212,35 +213,6 @@ private theorem succProbability_refresh3_eq_one_of_fail {α β γ U : Type*}
   rw [hpure]
   simp [Game.succProbability]
 
-private theorem poly_tail_subgaussian_le {d B : ℕ} {Ω : Type*} [Finite Ω]
-    [MeasurableSpace Ω] [MeasurableSingletonClass Ω]
-    (μ : Fin d → PMF Ω) (val : Ω → ℤ) (σ : ℝ≥0)
-    (hsub : ∀ k, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ k).toMeasure) :
-    ((PMF.pi μ).map fun ω => Negacyclic.ofCoeffs fun k => val (ω k)).toOuterMeasure
-        {e | ¬ ∀ k : Fin d, |e.coeffs k| ≤ (B : ℤ)} ≤
-      Real.toNNReal ((d : ℝ) *
-        (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) := by
-  simpa only [Fintype.card_fin] using
-    PMF.toOuterMeasure_map_pi_le_of_subgaussian μ val σ B hsub
-      (fun ω => Negacyclic.ofCoeffs fun k => val (ω k))
-      {e | ¬ ∀ k : Fin d, |e.coeffs k| ≤ (B : ℤ)}
-      (fun ω hω => by simpa only [Set.mem_ofPred_eq, Negacyclic.coeffs_ofCoeffs] using hω)
-
-private theorem polyVec_tail_subgaussian_le {n d B : ℕ} {Ω : Type*} [Finite Ω]
-    [MeasurableSpace Ω] [MeasurableSingletonClass Ω]
-    (μ : Fin n × Fin d → PMF Ω) (val : Ω → ℤ) (σ : ℝ≥0)
-    (hsub : ∀ idx, HasSubgaussianMGF (fun x => (val x : ℝ)) (σ ^ 2) (μ idx).toMeasure) :
-    ((PMF.pi μ).map fun ω i => Negacyclic.ofCoeffs fun k => val (ω (i, k))).toOuterMeasure
-        {e | ¬ ∀ i : Fin n, ∀ k : Fin d, |(e i).coeffs k| ≤ (B : ℤ)} ≤
-      Real.toNNReal (((n * d : ℕ) : ℝ) *
-        (2 * Real.exp (-((B + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ : ℝ) ^ 2)))) := by
-  simpa only [Fintype.card_prod, Fintype.card_fin] using
-    PMF.toOuterMeasure_map_pi_le_of_subgaussian μ val σ B hsub
-      (fun ω i => Negacyclic.ofCoeffs fun k => val (ω (i, k)))
-      {e | ¬ ∀ i : Fin n, ∀ k : Fin d, |(e i).coeffs k| ≤ (B : ℤ)}
-      (fun ω hω hall => hω fun i k => by
-        simpa only [Negacyclic.coeffs_ofCoeffs] using hall (i, k))
-
 /-! ### Section 1: BFV Collective Refresh Decoding-Error Game -/
 
 /-- Failure-event distribution (`Game`) for 1-round collective BFV refresh decoding error: the
@@ -324,9 +296,11 @@ theorem succProbability_bfvRefreshDecodeErrorGame_le_of_subgaussian {d t q Q n B
       Real.toNNReal (((n * d : ℕ) : ℝ) *
         (2 * Real.exp (-((B₁ + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ₁ : ℝ) ^ 2)))) :=
   succProbability_bfvRefreshDecodeErrorGame_le s s_share hs s' s'_share hs' a a' _ _ _ m hq hQ
-    (poly_tail_subgaussian_le μ_e val_e σ_e hsub_e)
-    (polyVec_tail_subgaussian_le μ₀ val₀ σ₀ hsub₀)
-    (polyVec_tail_subgaussian_le μ₁ val₁ σ₁ hsub₁)
+    (toOuterMeasure_polyOfCoeffLaw_le μ_e val_e σ_e B_e hsub_e)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₀ val₀ σ₀ B₀ hsub₀)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₁ val₁ σ₁ B₁ hsub₁)
 
 /-- Exact `= 1` BFV collective refresh decoding failure under the all-ones plaintext overflow
 `e_shift = (BFV.delta q t : ℤ) • Negacyclic.ofCoeffs fun _ => (1 : ℤ)`: when `1 < t`, `t ∣ q`,
@@ -425,11 +399,8 @@ theorem succProbability_bgvRefreshDecodeErrorGame_le {d t q Q n B_u B_e B₀ B�
   refine succProbability_refresh3_le_of_clean _ _ _ _ _ _ _ _ (fun e e₀ e₁ u he he₀ he₁ hu => ?_)
     htail_e htail₀ htail₁
   let v := centerLiftPoly m + (t : ℤ) • e
-  have hv : ∀ k : Fin d, |v.coeffs k| ≤ ((t / 2 + t * B_e : ℕ) : ℤ) := fun k => by
-    have hm := abs_centerLiftPoly_le m k
-    have hte := BGV.abs_natSmul_coeffs_le (t := t) he k
-    simp only [v, Negacyclic.coeffs_add, Pi.add_apply, Nat.cast_add]
-    exact (abs_add_le _ _).trans (add_le_add hm hte)
+  have hv : ∀ k : Fin d, |v.coeffs k| ≤ ((t / 2 + t * B_e : ℕ) : ℤ) :=
+    BGV.abs_encrypt_phase_le m he
   have hu' : ∀ i : Fin n, ∀ k : Fin d, |(u i).coeffs k| ≤ (B_u : ℤ) := fun i =>
     (mem_support_polyUniformPMF d B_u _).mp ((mem_support_piFintype_iff _ _).mp hu i)
   obtain ⟨e_rf, hph, hmod, _, hbd⟩ := refresh_phase_and_noise_le (η := t) s s_share hs s' s'_share
@@ -477,9 +448,11 @@ theorem succProbability_bgvRefreshDecodeErrorGame_le_of_subgaussian
       Real.toNNReal (((n * d : ℕ) : ℝ) *
         (2 * Real.exp (-((B₁ + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ₁ : ℝ) ^ 2)))) :=
   succProbability_bgvRefreshDecodeErrorGame_le s s_share hs s' s'_share hs' a a' _ _ _ m hq hQ
-    (poly_tail_subgaussian_le μ_e val_e σ_e hsub_e)
-    (polyVec_tail_subgaussian_le μ₀ val₀ σ₀ hsub₀)
-    (polyVec_tail_subgaussian_le μ₁ val₁ σ₁ hsub₁)
+    (toOuterMeasure_polyOfCoeffLaw_le μ_e val_e σ_e B_e hsub_e)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₀ val₀ σ₀ B₀ hsub₀)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₁ val₁ σ₁ B₁ hsub₁)
 
 /-- Exact `= 1` BGV collective refresh decoding failure under mod-`q` wrap-around shift
 `e_shift = Negacyclic.ofCoeffs fun _ => ((q / t : ℕ) : ℤ)`: when `¬ t ∣ q`, `0 < d`, and the
@@ -508,40 +481,24 @@ theorem succProbability_bgvRefreshDecodeErrorGame_shift_eq_one {d t q Q n B_u B�
   rw [PMF.mem_support_pure_iff] at he
   subst he
   let oneZ : Negacyclic ℤ d := Negacyclic.ofCoeffs fun _ => (1 : ℤ)
-  let v_eff : Negacyclic ℤ d := centerLiftPoly m + (t : ℤ) • e_shift - (q : ℤ) • oneZ
-  have hphase : (BGV.encrypt t s a e_shift m).phase s = castPoly v_eff := by
-    rw [BGV.phase_encrypt]
-    simp only [v_eff, map_sub, castPoly_smul_self, sub_zero]
-  have hv : ∀ k : Fin d, |v_eff.coeffs k| ≤ ((t / 2 + q % t : ℕ) : ℤ) := fun k => by
-    have hrem : (t : ℤ) * ((q / t : ℕ) : ℤ) - (q : ℤ) = -((q % t : ℕ) : ℤ) := by
-      have hdm : t * (q / t) + q % t = q := Nat.div_add_mod q t
-      have hdmZ : (t : ℤ) * ((q / t : ℕ) : ℤ) + ((q % t : ℕ) : ℤ) = (q : ℤ) := by
-        exact_mod_cast hdm
-      linarith
-    have hcoeff : v_eff.coeffs k = (centerLiftPoly m).coeffs k - ((q % t : ℕ) : ℤ) := by
-      simp only [v_eff, e_shift, oneZ, Negacyclic.coeffs_sub, Negacyclic.coeffs_add,
-        Negacyclic.coeffs_smul, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_one]
-      linarith
-    rw [hcoeff, Nat.cast_add]
-    have hsub := abs_sub ((centerLiftPoly m).coeffs k) ((q % t : ℕ) : ℤ)
-    rw [Nat.abs_cast] at hsub
-    exact hsub.trans (add_le_add (abs_centerLiftPoly_le m k) le_rfl)
+  have hshift : e_shift = ((q / t : ℕ) : ℤ) • oneZ := Negacyclic.ext (funext fun _ => by
+    simp only [e_shift, oneZ, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, mul_one])
+  obtain ⟨hphase, hmod_v, hv⟩ := BGV.phase_encrypt_add_shift (B_e := 0) s a 0 oneZ
+    (fun _ => by simp) (fun _ => by simp [oneZ]) m
+  rw [zero_add, ← hshift] at hphase
+  rw [mul_zero, add_zero] at hv
   have hu' : ∀ i : Fin n, ∀ k : Fin d, |(u i).coeffs k| ≤ (B_u : ℤ) := fun i =>
     (mem_support_polyUniformPMF d B_u _).mp ((mem_support_piFintype_iff _ _).mp hu i)
   obtain ⟨e_rf, hph, hmod, _, hbd⟩ := refresh_phase_and_noise_le (η := t) s s_share hs s' s'_share
-    hs' (BGV.encrypt t s a e_shift m) a' v_eff u e₀ e₁ hphase hv hu' (h₀ e₀ he₀) (h₁ e₁ he₁) hq
-  have hdec := BGV.decrypt_of_phase s' _ (v_eff + (t : ℤ) • e_rf) (castPoly (q := t) v_eff) hph
-    hmod (fun k => by
+    hs' (BGV.encrypt t s a e_shift m) a' _ u e₀ e₁ hphase hv hu' (h₀ e₀ he₀) (h₁ e₁ he₁) hq
+  have hdec := BGV.decrypt_of_phase s' _ (_ + (t : ℤ) • e_rf) (m - (q : ZMod t) • castPoly oneZ)
+    hph (hmod.trans hmod_v) (fun k => by
       have hQ' : (2 : ℤ) * (refreshNoiseBound t n (t / 2 + q % t) B₀ B₁ : ℤ) < Q := by
         exact_mod_cast hQ
       linarith [hbd k])
-  have hne : castPoly (q := t) v_eff ≠ m := fun h => by
-    have h0 := congrArg (fun p : Negacyclic (ZMod t) d => p.coeffs ⟨0, NeZero.pos d⟩) h
-    simp only [v_eff, oneZ, map_sub, map_add, castPoly_centerLiftPoly, castPoly_smul_self,
-      add_zero, Negacyclic.coeffs_sub, Pi.sub_apply, sub_eq_self, castPoly, coeffs_mapPoly,
-      Int.coe_castRingHom, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, mul_one,
-      Int.cast_natCast, ZMod.natCast_eq_zero_iff] at h0
-    exact hdvd h0
+  have hne : m - (q : ZMod t) • castPoly oneZ ≠ m :=
+    BGV.sub_natSmul_ne_self_of_not_dvd m (castPoly oneZ) ⟨0, NeZero.pos d⟩
+      (by simp only [oneZ, coeffs_mapPoly, Int.coe_castRingHom, Int.cast_one]) hdvd
   simp [hdec, hne]
 
 /-! ### Section 3: CKKS Collective Refresh Slot-Error Game -/
@@ -690,9 +647,11 @@ theorem succProbability_ckksRefreshErrorGame_le_of_subgaussian
         (2 * Real.exp (-((B₁ + 1 : ℕ) : ℝ) ^ 2 / (2 * (σ₁ : ℝ) ^ 2)))) :=
   succProbability_ckksRefreshErrorGame_le hd s s_share hs s' s'_share hs' a a' v₀ _ _ _ j w B_err
     ε_target hv₀ herr hq hQ hε
-    (poly_tail_subgaussian_le μ_e val_e σ_e hsub_e)
-    (polyVec_tail_subgaussian_le μ₀ val₀ σ₀ hsub₀)
-    (polyVec_tail_subgaussian_le μ₁ val₁ σ₁ hsub₁)
+    (toOuterMeasure_polyOfCoeffLaw_le μ_e val_e σ_e B_e hsub_e)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₀ val₀ σ₀ B₀ hsub₀)
+    (by simpa only [Fintype.card_fin] using
+      toOuterMeasure_polyFamilyOfCoeffLaw_le μ₁ val₁ σ₁ B₁ hsub₁)
 
 /-- Exact `= 1` CKKS collective refresh slot-error exceedance under the constant shift
 `e_shift = (K : ℤ) • (1 : Negacyclic ℤ d)`: when `ε_target + B_err + d * (n * (B₁ + B₀)) < K`
