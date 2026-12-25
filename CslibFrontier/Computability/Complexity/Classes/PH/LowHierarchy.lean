@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Computability.Complexity.Classes.PH.OracleCollapse
-public import CslibFrontier.Computability.Complexity.Classes.PH.Reduction
 public import CslibFrontier.Computability.Complexity.Classes.Sparse
 public import CslibFrontier.Computability.Complexity.Problems.GraphIsomorphism
 import Cslib.Foundations.Data.Polynomial.Monotone
@@ -26,6 +25,7 @@ import CslibFrontier.Computability.Complexity.Classes.Oracle.Substitution
 import CslibFrontier.Computability.Complexity.Classes.PH.Closure
 import CslibFrontier.Computability.Complexity.Classes.PH.OracleNP
 import CslibFrontier.Computability.Complexity.Classes.PH.Projection
+import CslibFrontier.Computability.Complexity.Classes.PH.Reduction -- shake: keep
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Turing
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Foundations.Data.List.SumBounds
@@ -43,10 +43,16 @@ the polynomial hierarchy [Schöning][Schoening1983]:
 * `Cslib.Complexity.HighP k`: the languages `A ∈ NP` with `Σₖ₊₁ ⊆ Σₖ^A` (equivalently
   `Σₖ^A = Σₖ₊₁` for `k ≥ 1`, and `NP ⊆ P^A` for `k = 0`).
 
+Unlike [Schöning, Definition 4.1, p. 20][Schoening1983], which restricts `L_k` and `H_k` to
+nontrivial `NP` languages (excluding `∅` and the universal language), `LowP` and `HighP` include
+both `∅` and `Set.univ` (for instance, `HighP_eq_NP_iff` uses `∅`). Moreover, following the remark
+after Theorem 4.2 in [Schöning, p. 21][Schoening1983], `HighP 0 = {A ∈ NP | SAT ∈ P^A}` implements
+the Turing-complete **variant** of the original polynomial-time many-one-complete `H₀` of
+[Schöning, Definition 4.1, p. 20][Schoening1983] (containing every Karp-complete `NP` language).
+
 Both hierarchies are monotone (`LowP_mono`, `HighP_mono`), start at `LowP 0 = P`,
-`LowP 1 = NP ∩ coNP`, and `HighP 0 = {A ∈ NP | SAT ∈ P^A}` (containing every `NP`-complete
-language), and stay disjoint at level `k` if and only if `PH ≠ Σₖ` (`disjoint_LowP_HighP_iff`,
-`PH_eq_SigmaP_of_mem_LowP_inter_HighP`).
+`LowP 1 = NP ∩ coNP`, and the `HighP 0 = {A ∈ NP | SAT ∈ P^A}` variant, and stay disjoint at level
+`k` if and only if `PH ≠ Σₖ` (`disjoint_LowP_HighP_iff`, `PH_eq_SigmaP_of_mem_LowP_inter_HighP`).
 
 Two classical placements in the low hierarchy follow:
 
@@ -58,21 +64,30 @@ Two classical placements in the low hierarchy follow:
      Guessing polynomial circuit advice for `A`, certifying it against `A`'s `NP` verifier in `Π₂`,
      and replaying the oracle verifier against the advice simulates `Σ₃^A` in `Σ₃`.
 2. **Schöning** [Schoening1988]:
-   * Every language in `NP ∩ coAM` satisfies `NP^A ⊆ AM` and hence lies in `LowP 2`
-     (`NPWithOracle_subset_AM_of_mem_NP_of_mem_coAM`, `NP_inter_coAM_subset_LowP_two`).
+   * Every language in `NP ∩ coAM` lies in `LowP 2`
+     ([Schöning, Theorem 4.4, pp. 320–321][Schoening1988], `NP_inter_coAM_subset_LowP_two`),
+     proved via the supporting formal simulation lemma
+     `NPWithOracle_subset_AM_of_mem_NP_of_mem_coAM` (`NP^A ⊆ AM` for every instance encoding, using
+     canonical transcript replay and amplified shared prefix coins rather than the simultaneous
+     XOR-shift amplification of
+     [Schöning, Proposition 4.2 and Claim 4.3, pp. 319–320][Schoening1988]).
    * Because `GraphIsomorphism ∈ NP` and `GraphNonIsomorphism ∈ AM`, the encoded graph isomorphism
-     language lies in `LowP 2` (`image_GraphIsomorphism_mem_LowP_two`).
+     language lies in `LowP 2` ([Schöning, Corollary 4.5, p. 321][Schoening1988],
+     `image_GraphIsomorphism_mem_LowP_two`; proved via the Goldwasser–Sipser set lower bound for
+     `GraphNonIsomorphism ∈ AM` rather than [Schöning, Theorem 3.5, pp. 317–318][Schoening1988]).
 
 ## Main definitions
 
-* `Cslib.Complexity.LowP`, `Cslib.Complexity.HighP`: Schöning's low and high hierarchies in `NP`.
+* `Cslib.Complexity.LowP`, `Cslib.Complexity.HighP`: Schöning's low and high hierarchies in `NP`
+  (extended to include `∅` and `Set.univ`, with the `HighP 0` Turing-complete variant).
 
 ## Main results
 
 * `Cslib.Complexity.LowP_mono`, `Cslib.Complexity.HighP_mono`: monotonicity of both hierarchies.
 * `Cslib.Complexity.LowP_zero`, `Cslib.Complexity.LowP_one`,
   `Cslib.Complexity.mem_HighP_zero_iff_SAT_mem_PWithOracle`,
-  `Cslib.Complexity.NPComplete.mem_HighP_zero`: base characterizations.
+  `Cslib.Complexity.NPComplete.mem_HighP_zero`: base characterizations (with `HighP 0` as the
+  Turing-complete variant of `H₀`).
 * `Cslib.Complexity.SigmaPWithOracle_eq_SigmaP_of_mem_LowP`,
   `Cslib.Complexity.SigmaP_succ_subset_SigmaPWithOracle_of_mem_HighP`,
   `Cslib.Complexity.SigmaPWithOracle_eq_SigmaP_succ_of_mem_HighP`: arbitrary-encoding transfers.
@@ -81,8 +96,9 @@ Two classical placements in the low hierarchy follow:
   `Cslib.Complexity.HighP_eq_NP_iff`: Schöning's collapse and disjointness theorems.
 * `Cslib.Complexity.NP_inter_SPARSE_subset_LowP_two`,
   `Cslib.Complexity.NP_inter_PPolyOn_subset_LowP_three`: Ko–Schöning theorems.
-* `Cslib.Complexity.NPWithOracle_subset_AM_of_mem_NP_of_mem_coAM`,
-  `Cslib.Complexity.NP_inter_coAM_subset_LowP_two`,
+* `Cslib.Complexity.NPWithOracle_subset_AM_of_mem_NP_of_mem_coAM`: formal simulation lemma
+  (`NP^A ⊆ AM`) supporting Schöning's `coAM` lowness theorem.
+* `Cslib.Complexity.NP_inter_coAM_subset_LowP_two`,
   `Cslib.Complexity.image_GraphIsomorphism_mem_LowP_two`: Schöning's `coAM` and graph isomorphism
   lowness theorems.
 
@@ -271,14 +287,21 @@ private theorem forall_short_mem_NP_imp_mem_PiP_one {A : Set (List Bool)} (hA : 
 
 /-! ### Schöning's low and high hierarchies in `NP` -/
 
-/-- The `k`-th level of Schöning's low hierarchy within `NP` [Schöning][Schoening1983]: languages
-`A ∈ NP encBits` whose oracle adds no power to `Σₖ` (`Σₖ^A ⊆ Σₖ`). -/
+/-- The `k`-th level of Schöning's low hierarchy within `NP`
+[Schöning, Definition 4.1, p. 20][Schoening1983]: languages `A ∈ NP encBits` whose oracle adds no
+power to `Σₖ` (`Σₖ^A ⊆ Σₖ`). Unlike Definition 4.1, which restricts to nontrivial `NP` languages,
+`LowP k` includes both `∅` and `Set.univ`. -/
 @[expose]
 def LowP (k : ℕ) : Set (Set (List Bool)) :=
   {A | A ∈ NP encBits ∧ SigmaPWithOracle A k encBits ⊆ SigmaP k encBits}
 
-/-- The `k`-th level of Schöning's high hierarchy within `NP` [Schöning][Schoening1983]: languages
-`A ∈ NP encBits` whose oracle raises `Σₖ` to contain `Σₖ₊₁` (`Σₖ₊₁ ⊆ Σₖ^A`). -/
+/-- The `k`-th level of Schöning's high hierarchy within `NP`
+[Schöning, Definition 4.1, p. 20][Schoening1983]: languages `A ∈ NP encBits` whose oracle raises
+`Σₖ` to contain `Σₖ₊₁` (`Σₖ₊₁ ⊆ Σₖ^A`). Following the remark in
+[Schöning, p. 21][Schoening1983], at `k = 0` this implements the Turing-complete **variant**
+`{A ∈ NP encBits | SAT ∈ P^A}` (`mem_HighP_zero_iff_SAT_mem_PWithOracle`) rather than the original
+polynomial-time many-one-complete `H₀` of Definition 4.1 (p. 20); moreover, unlike Definition 4.1,
+`HighP k` includes both `∅` and `Set.univ`. -/
 @[expose]
 def HighP (k : ℕ) : Set (Set (List Bool)) :=
   {A | A ∈ NP encBits ∧ SigmaP (k + 1) encBits ⊆ SigmaPWithOracle A k encBits}
@@ -301,7 +324,8 @@ theorem SigmaPWithOracle_eq_SigmaP_succ_of_mem_HighP {k : ℕ} (hk : 1 ≤ k) {A
   (SigmaPWithOracle_subset_SigmaP_succ_of_mem_NP hA.1 hk enc).antisymm
     (SigmaP_succ_subset_SigmaPWithOracle_of_mem_HighP hA enc)
 
-/-- **Monotonicity of the low hierarchy:** `LowP k ⊆ LowP (k + 1)` [Schöning][Schoening1983]. -/
+/-- **Monotonicity of the low hierarchy:** `LowP k ⊆ LowP (k + 1)`
+[Schöning, Theorem 4.2(i), pp. 20–21][Schoening1983] (extended to include `∅` and `Set.univ`). -/
 theorem LowP_mono : Monotone LowP :=
   monotone_nat_of_le_succ fun k A hA => ⟨hA.1, fun L hL => by
     obtain ⟨p, B, hB, rfl⟩ := exists_mem_PiPWithOracle_of_mem_SigmaPWithOracle_succ hL
@@ -310,7 +334,9 @@ theorem LowP_mono : Monotone LowP :=
         (compl_mem_SigmaPWithOracle_iff.mpr hB)
     exact mem_SigmaP_succ_iff.mpr ⟨p, B, compl_mem_SigmaP_iff.mp hBc, rfl⟩⟩
 
-/-- **Monotonicity of the high hierarchy:** `HighP k ⊆ HighP (k + 1)` [Schöning][Schoening1983]. -/
+/-- **Monotonicity of the high hierarchy:** `HighP k ⊆ HighP (k + 1)`
+[Schöning, Theorem 4.2(ii), pp. 20–21][Schoening1983] (extended to the `k = 0` Turing-complete
+variant of p. 21 and to include `∅` and `Set.univ`). -/
 theorem HighP_mono : Monotone HighP :=
   monotone_nat_of_le_succ fun k A hA => ⟨hA.1, fun L hL => by
     obtain ⟨p, B, hB, rfl⟩ := mem_SigmaP_succ_iff.mp hL
@@ -319,14 +345,16 @@ theorem HighP_mono : Monotone HighP :=
     exact mem_SigmaPWithOracle_succ_of_exists_PiPWithOracle
       (compl_mem_SigmaPWithOracle_iff.mp hBc)⟩
 
-/-- **Base level `Low₀ = P`** [Schöning][Schoening1983]. -/
+/-- **Base level `Low₀ = P`** [Schöning, Theorem 4.2(i), pp. 20–21][Schoening1983] (extended to
+include `∅` and `Set.univ`). -/
 theorem LowP_zero : LowP 0 = P encBits := by
   ext A
   simp only [LowP, Set.mem_ofPred_eq, SigmaPWithOracle_zero, SigmaP_zero]
   exact ⟨fun h => h.2 (mem_PWithOracle_self A),
     fun h => ⟨P_subset_NP h, (PWithOracle_eq_P h encBits).subset⟩⟩
 
-/-- **First low level `Low₁ = NP ∩ coNP`** [Schöning][Schoening1983]. -/
+/-- **First low level `Low₁ = NP ∩ coNP`** [Schöning, Theorem 5.1, p. 24][Schoening1983] (extended
+to include `∅` and `Set.univ`). -/
 theorem LowP_one : LowP 1 = NP encBits ∩ coNP encBits := by
   ext A
   simp only [LowP, Set.mem_ofPred_eq, SigmaPWithOracle_one, SigmaP_one]
@@ -336,8 +364,10 @@ theorem LowP_one : LowP 1 = NP encBits ∩ coNP encBits := by
   · intro h
     exact ⟨h.1, (NPWithOracle_eq_NP_iff.mpr h).subset⟩
 
-/-- **Base high level `High₀` consists of the `NP` languages to which `SAT` Turing-reduces**
-[Schöning][Schoening1983]. -/
+/-- **Variant base high level `High₀`:** characterizes `HighP 0` as the `NP` languages (including
+`∅` and `Set.univ`) to which `SAT` Turing-reduces. This implements the Turing-complete variant
+noted in the remark on [Schöning, p. 21][Schoening1983], rather than the original many-one-complete
+`H₀` of [Schöning, Definition 4.1, p. 20][Schoening1983]. -/
 theorem mem_HighP_zero_iff_SAT_mem_PWithOracle {A : Set (List Bool)} :
     A ∈ HighP 0 ↔ A ∈ NP encBits ∧ SAT ∈ PWithOracle A encCNF := by
   simp only [HighP, Set.mem_ofPred_eq, Nat.zero_add, SigmaP_one, SigmaPWithOracle_zero]
@@ -348,21 +378,24 @@ theorem mem_HighP_zero_iff_SAT_mem_PWithOracle {A : Set (List Bool)} :
       encCNF
   simpa [SigmaP_one, SigmaPWithOracle_zero] using htr (SigmaP_one.symm ▸ CookLevin.SAT_npComplete.1)
 
-/-- Every Karp-complete `NP` language lies in `HighP 0` [Schöning][Schoening1983]. -/
+/-- Every Karp-complete `NP` language lies in the `HighP 0` Turing-complete variant (corresponding
+to the original many-one-complete `H₀` of [Schöning, Definition 4.1, p. 20][Schoening1983]). -/
 theorem NPComplete.mem_HighP_zero {A : Set (List Bool)} (hA : NPComplete encBits A) :
     A ∈ HighP 0 :=
   mem_HighP_zero_iff_SAT_mem_PWithOracle.mpr
     ⟨hA.1, (hA.2 encCNF SAT CookLevin.SAT_npComplete.1).mem_PWithOracle (mem_PWithOracle_self A)⟩
 
-/-- **Schöning's collapse theorem** [Schöning][Schoening1983]: if some language lies in both
-`LowP k` and `HighP k`, then `PH = Σₖ` for every instance encoding. -/
+/-- **Schöning's collapse theorem** [Schöning, Theorem 4.3, p. 21][Schoening1983]: if some language
+lies in both `LowP k` and `HighP k` (including the `k = 0` variant and `∅`/`Set.univ`), then
+`PH = Σₖ` for every instance encoding. -/
 theorem PH_eq_SigmaP_of_mem_LowP_inter_HighP {k : ℕ} {A : Set (List Bool)}
     (hA : A ∈ LowP k ∩ HighP k) (enc : α ↪ List Bool) : PH enc = SigmaP k enc :=
   PH_eq_SigmaP_of_SigmaP_succ_encBits_eq_SigmaP
     ((hA.2.2.trans hA.1.2).antisymm (SigmaP_subset_SigmaP_succ k))
 
-/-- **Schöning's full-lowness criterion** [Schöning][Schoening1983]: `LowP k = NP` if and only if
-`PH = Σₖ`. -/
+/-- **Schöning's full-lowness criterion** [Schöning, Theorem 4.3, p. 21][Schoening1983]:
+`LowP k = NP` if and only if `PH = Σₖ` (on the extended hierarchies including `∅` and
+`Set.univ`). -/
 theorem LowP_eq_NP_iff {k : ℕ} : LowP k = NP encBits ↔ PH encBits = SigmaP k encBits := by
   constructor
   · intro h
@@ -384,8 +417,9 @@ theorem LowP_eq_NP_iff {k : ℕ} : LowP k = NP encBits ↔ PH encBits = SigmaP k
       exact (PWithOracle_eq_P (hsucc.subset hA) encBits).subset
     · exact (SigmaPWithOracle_subset_SigmaP_succ_of_mem_NP hA hk encBits).trans hsucc.subset
 
-/-- **Schöning's full-highness criterion** [Schöning][Schoening1983]: `HighP k = NP` if and only if
-`PH = Σₖ`. -/
+/-- **Schöning's full-highness criterion** [Schöning, Theorem 4.3, p. 21][Schoening1983]:
+`HighP k = NP` if and only if `PH = Σₖ` (on the extended hierarchies including `∅` and `Set.univ`;
+the forward direction uses `∅ ∈ LowP k`). -/
 theorem HighP_eq_NP_iff {k : ℕ} : HighP k = NP encBits ↔ PH encBits = SigmaP k encBits := by
   constructor
   · intro h
@@ -399,8 +433,9 @@ theorem HighP_eq_NP_iff {k : ℕ} : HighP k = NP encBits ↔ PH encBits = SigmaP
     exact Set.Subset.antisymm (fun _ hA => hA.1) fun A hA =>
       ⟨hA, hsucc.subset.trans (SigmaP_subset_SigmaPWithOracle A k encBits)⟩
 
-/-- **Schöning's disjointness theorem** [Schöning][Schoening1983]: `LowP k` and `HighP k` are
-disjoint if and only if `PH ≠ Σₖ`. -/
+/-- **Schöning's disjointness theorem** [Schöning, Theorem 4.3, p. 21][Schoening1983]: `LowP k` and
+`HighP k` are disjoint if and only if `PH ≠ Σₖ` (on the extended hierarchies including `∅` and
+`Set.univ`). -/
 theorem disjoint_LowP_HighP_iff {k : ℕ} :
     Disjoint (LowP k) (HighP k) ↔ PH encBits ≠ SigmaP k encBits := by
   rw [Set.disjoint_iff_inter_eq_empty, ← Set.not_nonempty_iff_eq_empty]
@@ -732,8 +767,11 @@ private theorem oracleTranscriptNo_mem_AM {t : ℕ} {Control Operation : Type}
     cases (machine.pendingQuery (machine.replayPrefix (enc x.1) x.2 i)).isSome <;> simp
 
 open Classical in
-/-- **Schöning's `NP^A ⊆ AM` theorem** [Schöning][Schoening1988]: if `A ∈ NP ∩ coAM`, then every
-language in `NP^A` lies in `AM`, for every instance encoding. -/
+/-- **Formal simulation lemma (`NP^A ⊆ AM`) supporting Schöning's `coAM` lowness theorem**
+([Schöning, Proposition 4.2 and Claim 4.3, pp. 319–320, supporting Theorem 4.4][Schoening1988]): if
+`A ∈ NP ∩ coAM`, then every language in `NP^A` lies in `AM`, for every instance encoding. Rather
+than the paper's simultaneous XOR-shift amplification, this proof verifies canonical adaptive oracle
+transcripts (`yes` replies in `NP`, `no` replies in `AM` via amplified shared prefix coins). -/
 theorem NPWithOracle_subset_AM_of_mem_NP_of_mem_coAM {A : Set (List Bool)}
     (hA_np : A ∈ NP encBits) (hA_coam : A ∈ coAM encBits) (enc : α ↪ List Bool) :
     NPWithOracle A enc ⊆ AM enc := by
@@ -775,7 +813,9 @@ theorem NPWithOracle_subset_AM_of_mem_NP_of_mem_coAM {A : Set (List Bool)}
   convert mem_AM_of_exists (hP (encProd enc encBits) hVP) p using 1
   exact Set.ext hLV
 
-/-- **Schöning's `NP ∩ coAM ⊆ Low₂` theorem** [Schöning][Schoening1988]. -/
+/-- **Schöning's `NP ∩ coAM ⊆ Low₂` theorem** [Schöning, Theorem 4.4, pp. 320–321][Schoening1988]:
+deduced from the supporting simulation `NPWithOracle_subset_AM_of_mem_NP_of_mem_coAM` and
+`AM ⊆ Π₂` (`AM_subset_PiP_two`). -/
 theorem NP_inter_coAM_subset_LowP_two : NP encBits ∩ coAM encBits ⊆ LowP 2 := by
   rintro A ⟨hA_np, hA_coam⟩
   refine ⟨hA_np, fun L hL => ?_⟩
@@ -794,9 +834,11 @@ private def decoderGraphIsomorphism : Decoder encGraphIsomorphism :=
   (Decoder.pair decoderGraph decoderGraph).map
     (fun p => ⟨p.1, p.2⟩) (fun x => (x.first, x.second)) (fun _ => rfl) (fun _ => rfl)
 
-/-- **Graph isomorphism lies in `Low₂`** [Schöning][Schoening1988]: the encoded graph isomorphism
-language lies in `NP ∩ coAM` (via `GraphIsomorphism.mem_NP` and `GraphNonIsomorphism.mem_AM`), and
-hence in `LowP 2`. -/
+/-- **Graph isomorphism lies in `Low₂`** [Schöning, Corollary 4.5, p. 321][Schoening1988]: the
+encoded graph isomorphism language lies in `NP ∩ coAM` (via `GraphIsomorphism.mem_NP` and
+`GraphNonIsomorphism.mem_AM`, using the Goldwasser–Sipser set lower bound on
+relabelling–automorphism pairs rather than [Schöning, Theorem 3.5, pp. 317–318][Schoening1988]),
+and hence in `LowP 2`. -/
 theorem image_GraphIsomorphism_mem_LowP_two :
     encGraphIsomorphism '' GraphIsomorphism ∈ LowP 2 :=
   NP_inter_coAM_subset_LowP_two
