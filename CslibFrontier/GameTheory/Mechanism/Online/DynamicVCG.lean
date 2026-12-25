@@ -81,9 +81,10 @@ in #7789).
 * `DynamicEnv.expectedWelfare`, `DynamicEnv.expectedUtility`, `DynamicEnv.IsPeriodicExPostIC`:
   expected discounted true social welfare and agent utility under reporting strategy profiles, and
   within-period (periodic ex-post) Markov-perfect incentive compatibility.
-* `DynamicEnv.delayedUtility`: expected discounted true utility when agent `i` withholds arrival for
-  `d` periods (receiving true valuation `val i` and paying zero while the center plays
-  `optimalActionWithout` on present agents' reports) before entering with strategy `ρᵢ`.
+* `DynamicEnv.delayedUtilityWith`, `DynamicEnv.delayedUtility`: expected discounted true utility
+  when agent `i` withholds arrival for `d` periods (receiving true valuation `val i` and paying
+  zero while the center plays a specified without-`i` action rule `actWithout`, or
+  `optimalActionWithout` in the specialization `delayedUtility`) before entering with strategy `ρᵢ`.
 
 ## Main results
 
@@ -95,8 +96,9 @@ in #7789).
   `dynamicPivotMechanism` under `truthfulProfile`.
 * `DynamicEnv.pivotPayment_nonneg`, `DynamicEnv.dynamicPivotMechanism_isNPT`: per-period no
   positive transfers for *all* reported type profiles `θRep`.
-* `DynamicEnv.pivotPayment_optimalActionWithout`: agent `i`'s dynamic marginal externality payment
-  is zero whenever the without-`i` efficient action is selected.
+* `DynamicEnv.pivotPayment_eq_zero_of_qValue_eq`, `DynamicEnv.pivotPayment_optimalActionWithout`:
+  agent `i`'s dynamic marginal externality payment is zero whenever any without-`i` Bellman-optimal
+  action (in particular `optimalActionWithout`) is selected.
 * `DynamicEnv.expectedUtility_eq_expectedWelfare_sub`, `DynamicEnv.expectedUtility_truthfulProfile`:
   exact dynamic Groves telescoping identity against truthful other agents, showing truthful
   continuation utility equals dynamic marginal contribution `W* - W*₋ᵢ`
@@ -111,12 +113,13 @@ in #7789).
   and true type profile when agent `i`'s valuations are nonnegative
   ([BergemannValimaki2010], Cowles DP 1672-R Theorem 1, p. 16; cf. [Parkes2007],
   §16.4.2, fn. 10, p. 434).
-* `DynamicEnv.delayedUtility_le_truthful`: arrival-delay truthfulness — withholding arrival for `d`
-  periods and then playing any adaptive strategy `ρᵢ` cannot strictly improve expected discounted
-  true utility over immediate truthful participation, unconditionally on valuation signs
-  ([ParkesSingh2003], §3 Theorem 1, NeurIPS PDF p. 5 and §4 Theorem 3, NeurIPS PDF p. 7;
-  cf. [Parkes2007], §16.4.2, Theorem 16.28, pp. 433–434, for the related departure-time lump-sum
-  BNIC arrival-delay result under stalling).
+* `DynamicEnv.delayedUtilityWith_le_truthful`, `DynamicEnv.delayedUtility_le_truthful`:
+  arrival-delay truthfulness - withholding arrival for `d` periods under any Bellman-optimal
+  without-`i` action rule (in particular `optimalActionWithout`) and then playing any adaptive
+  strategy `ρᵢ` cannot strictly improve expected discounted true utility over immediate truthful
+  participation, unconditionally on valuation signs ([ParkesSingh2003], §3 Theorem 1, NeurIPS PDF
+  p. 5 and §4 Theorem 3, NeurIPS PDF p. 7; cf. [Parkes2007], §16.4.2, Theorem 16.28, pp. 433-434,
+  for the related departure-time lump-sum BNIC arrival-delay result under stalling).
 
 ## References
 
@@ -433,13 +436,22 @@ theorem dynamicPivotMechanism_isNPT (env : DynamicEnv ι S₀ Θ K) :
   fun t h s₀ θRep i =>
     env.pivotPayment_nonneg i t h s₀ (omitAgent i θRep) (env.optimalAction t h s₀ θRep)
 
+/-- Any action `k` attaining the without-`i` Bellman optimum `optimalValueWithout i` incurs zero
+dynamic marginal externality payment for agent `i`. -/
+theorem pivotPayment_eq_zero_of_qValue_eq (env : DynamicEnv ι S₀ Θ K) (i : ι)
+    (t h : ℕ) (s₀ : S₀) (θOthers : OthersProfile Θ i) (k : K)
+    (hopt : env.qValue (env.othersProfileTrans i) (env.othersVal i) t h s₀ θOthers k =
+      env.optimalValueWithout i t (h + 1) s₀ θOthers) :
+    env.pivotPayment i t h s₀ θOthers k = 0 :=
+  sub_eq_zero.mpr hopt.symm
+
 /-- When the without-`i` optimal action `optimalActionWithout` is played, agent `i`'s dynamic
 marginal externality payment is zero. -/
 theorem pivotPayment_optimalActionWithout (env : DynamicEnv ι S₀ Θ K) (i : ι)
     (t h : ℕ) (s₀ : S₀) (θOthers : OthersProfile Θ i) :
     env.pivotPayment i t h s₀ θOthers (env.optimalActionWithout i t h s₀ θOthers) = 0 :=
-  sub_eq_zero.mpr
-    (env.qValue_bellmanAction (env.othersProfileTrans i) (env.othersVal i) t h s₀ θOthers).symm
+  env.pivotPayment_eq_zero_of_qValue_eq i t h s₀ θOthers _
+    (env.qValue_bellmanAction (env.othersProfileTrans i) (env.othersVal i) t h s₀ θOthers)
 
 /-- Expected discounted cumulative *true* social welfare realized when agents follow reporting
 strategy profile `ρ` in dynamic mechanism `M` over remaining horizon `h` from `(t, hist, s₀, θ)`. -/
@@ -630,11 +642,12 @@ theorem isIR (env : DynamicEnv ι S₀ Θ K) (i : ι)
 
 /-- Expected discounted true utility of agent `i` when withholding arrival for `d` periods before
 entering `dynamicPivotMechanism` with adaptive reporting strategy `ρᵢ` against truthful other
-agents: during each unreported period, the center selects `optimalActionWithout` from the present
-agents' reports `omitAgent i θ` and charges agent `i` zero payment while agent `i` realizes its
-true valuation `env.val i` (which equals `0` in private-allocation auctions where unallocated
-agents receive zero value). -/
-@[expose] noncomputable def delayedUtility (env : DynamicEnv ι S₀ Θ K) (i : ι)
+agents: during each unreported period, the center selects `actWithout t h s₀ (omitAgent i θ)` from
+the present agents' reports `omitAgent i θ` and charges agent `i` zero payment while agent `i`
+realizes its true valuation `env.val i` (which equals `0` in private-allocation auctions when the
+chosen without-`i` action leaves absent agent `i` unallocated). -/
+@[expose] noncomputable def delayedUtilityWith (env : DynamicEnv ι S₀ Θ K) (i : ι)
+    (actWithout : ℕ → ℕ → S₀ → OthersProfile Θ i → K)
     (ρᵢ : ReportStrategy ι S₀ Θ K i) :
     ℕ → ℕ → ℕ → List (HistoryStep ι S₀ Θ K) → S₀ → ((j : ι) → Θ j) → ℝ
   | 0, t, h, hist, s₀, θ =>
@@ -643,7 +656,7 @@ agents receive zero value). -/
   | _ + 1, _, 0, _, _, _ => 0
   | d + 1, t, h + 1, hist, s₀, θ =>
     let θOthers := omitAgent i θ
-    let k := env.optimalActionWithout i t h s₀ θOthers
+    let k := actWithout t h s₀ θOthers
     let step : HistoryStep ι S₀ Θ K :=
       ⟨s₀, θ, fun j => if j = i then none else some (θ j), k⟩
     env.val i t s₀ (θ i) k +
@@ -651,39 +664,57 @@ agents receive zero value). -/
         ∑ s₀' : S₀, (env.centerTrans s₀ k s₀').toReal *
           ∑ θ' : (j : ι) → Θ j,
             (env.profileTrans s₀ θ k θ').toReal *
-              delayedUtility env i ρᵢ d (t + 1) h (step :: hist) s₀' θ'
+              delayedUtilityWith env i actWithout ρᵢ d (t + 1) h (step :: hist) s₀' θ'
 
-/-- **Arrival-Delay Truthfulness of the Dynamic Pivot Mechanism** ([ParkesSingh2003], §3 Theorem 1,
-NeurIPS PDF p. 5 and §4 Theorem 3, NeurIPS PDF p. 7; cf. [Parkes2007], §16.4.2, Theorem 16.28,
-pp. 433–434): against truthful other agents, withholding arrival for `d` periods (receiving true
-valuation `env.val i` and paying zero under `optimalActionWithout`) and then playing *any*
-adaptive reporting strategy `ρᵢ` yields expected discounted utility at most immediate truthful
-participation — unconditionally on valuation signs, because `pivotPayment` already vanishes along
-`optimalActionWithout`. Applies to the per-period Dynamic Pivot mechanism rather than Parkes's
-Auction 4 departure-time lump-sum payment (Eq. (16.21)), stalling condition, or online BNIC over
-arrival–departure type priors (#7789). -/
-theorem delayedUtility_le_truthful (env : DynamicEnv ι S₀ Θ K) (i : ι)
+/-- Expected discounted true utility of agent `i` when withholding arrival for `d` periods before
+entering `dynamicPivotMechanism` with adaptive reporting strategy `ρᵢ` against truthful other
+agents, specializing `delayedUtilityWith` to `env.optimalActionWithout i`. Note that
+`optimalActionWithout` breaks Bellman ties arbitrarily over `K`; `env.val i` equals `0` in
+private-allocation auctions when the chosen without-`i` action leaves absent agent `i` unallocated,
+and callers requiring a specific tie-breaking policy should use `delayedUtilityWith`. -/
+@[expose] noncomputable def delayedUtility (env : DynamicEnv ι S₀ Θ K) (i : ι)
+    (ρᵢ : ReportStrategy ι S₀ Θ K i) :
+    ℕ → ℕ → ℕ → List (HistoryStep ι S₀ Θ K) → S₀ → ((j : ι) → Θ j) → ℝ :=
+  env.delayedUtilityWith i (env.optimalActionWithout i) ρᵢ
+
+/-- **Arrival-Delay Truthfulness of the Dynamic Pivot Mechanism (general without-agent policy)**
+([ParkesSingh2003], §3 Theorem 1, NeurIPS PDF p. 5 and §4 Theorem 3, NeurIPS PDF p. 7; cf.
+[Parkes2007], §16.4.2, Theorem 16.28, pp. 433-434): against truthful other agents, withholding
+arrival for `d` periods under *any* Bellman-optimal without-`i` action rule `actWithout` (receiving
+true valuation `env.val i` and paying zero) and then playing *any* adaptive reporting strategy `ρᵢ`
+yields expected discounted utility at most immediate truthful participation, unconditionally on
+valuation signs, because `pivotPayment` vanishes along every without-`i` Bellman maximizer
+(`pivotPayment_eq_zero_of_qValue_eq`). Applies to the per-period Dynamic Pivot mechanism rather
+than Parkes's Auction 4 departure-time lump-sum payment (Eq. (16.21)), stalling condition, or
+online BNIC over arrival-departure type priors (#7789). -/
+theorem delayedUtilityWith_le_truthful (env : DynamicEnv ι S₀ Θ K) (i : ι)
+    (actWithout : ℕ → ℕ → S₀ → OthersProfile Θ i → K)
+    (hopt : ∀ t h s₀ θOthers,
+      env.qValue (env.othersProfileTrans i) (env.othersVal i) t h s₀ θOthers
+        (actWithout t h s₀ θOthers) =
+      env.optimalValueWithout i t (h + 1) s₀ θOthers)
     (ρᵢ : ReportStrategy ι S₀ Θ K i) (d t h : ℕ)
     (hist : List (HistoryStep ι S₀ Θ K)) (s₀ : S₀) (θ : (j : ι) → Θ j) :
-    env.delayedUtility i ρᵢ d t h hist s₀ θ ≤
+    env.delayedUtilityWith i actWithout ρᵢ d t h hist s₀ θ ≤
       env.expectedUtility env.dynamicPivotMechanism i truthfulProfile t h hist s₀ θ := by
   rw [env.expectedUtility_truthfulProfile]
   induction d generalizing t h hist s₀ θ with
   | zero =>
-    rw [delayedUtility, ← env.expectedUtility_truthfulProfile i t h hist s₀ θ]
+    rw [delayedUtilityWith, ← env.expectedUtility_truthfulProfile i t h hist s₀ θ]
     exact env.isTruthful i ρᵢ t h hist s₀ θ
   | succ d ih =>
     cases h with
     | zero =>
-      simp only [delayedUtility, optimalValue, optimalValueWithout, bellmanValue, sub_self, le_rfl]
+      simp only [delayedUtilityWith, optimalValue, optimalValueWithout, bellmanValue, sub_self,
+        le_rfl]
     | succ h =>
       set θOthers := omitAgent i θ
-      set k := env.optimalActionWithout i t h s₀ θOthers
+      set k := actWithout t h s₀ θOthers
       set step : HistoryStep ι S₀ Θ K :=
         ⟨s₀, θ, fun j => if j = i then none else some (θ j), k⟩
       have hdisc := env.discount_nonneg
       have hstep :
-          env.delayedUtility i ρᵢ (d + 1) t (h + 1) hist s₀ θ ≤
+          env.delayedUtilityWith i actWithout ρᵢ (d + 1) t (h + 1) hist s₀ θ ≤
             env.val i t s₀ (θ i) k +
               env.discount *
                 ∑ s₀' : S₀, (env.centerTrans s₀ k s₀').toReal *
@@ -691,7 +722,7 @@ theorem delayedUtility_le_truthful (env : DynamicEnv ι S₀ Θ K) (i : ι)
                     (env.profileTrans s₀ θ k θ').toReal *
                       (env.optimalValue (t + 1) h s₀' θ' -
                         env.optimalValueWithout i (t + 1) h s₀' (omitAgent i θ')) := by
-        simp only [delayedUtility]
+        simp only [delayedUtilityWith]
         gcongr with s₀' _ θ'
         exact ih (t + 1) h (step :: hist) s₀' θ'
       have hmarg :
@@ -711,10 +742,26 @@ theorem delayedUtility_le_truthful (env : DynamicEnv ι S₀ Θ K) (i : ι)
       have hoptNo :
           env.qValue (env.othersProfileTrans i) (env.othersVal i) t h s₀ θOthers k =
             env.optimalValueWithout i t (h + 1) s₀ θOthers :=
-        env.qValue_bellmanAction (env.othersProfileTrans i) (env.othersVal i) t h s₀ θOthers
+        hopt t h s₀ θOthers
       simp only [mul_sub, Finset.sum_sub_distrib, hmarg] at hstep
       simp only [qValue, optimalValue, optimalValueWithout] at hoptW hoptNo hstep ⊢
       linarith [env.val_add_othersVal i t s₀ θ k]
+
+/-- **Arrival-Delay Truthfulness of the Dynamic Pivot Mechanism** ([ParkesSingh2003], §3 Theorem 1,
+NeurIPS PDF p. 5 and §4 Theorem 3, NeurIPS PDF p. 7; cf. [Parkes2007], §16.4.2, Theorem 16.28,
+pp. 433-434): specialization of `delayedUtilityWith_le_truthful` to `env.optimalActionWithout i`.
+Applies to the per-period Dynamic Pivot mechanism rather than Parkes's Auction 4 departure-time
+lump-sum payment (Eq. (16.21)), stalling condition, or online BNIC over arrival-departure type
+priors (#7789). -/
+theorem delayedUtility_le_truthful (env : DynamicEnv ι S₀ Θ K) (i : ι)
+    (ρᵢ : ReportStrategy ι S₀ Θ K i) (d t h : ℕ)
+    (hist : List (HistoryStep ι S₀ Θ K)) (s₀ : S₀) (θ : (j : ι) → Θ j) :
+    env.delayedUtility i ρᵢ d t h hist s₀ θ ≤
+      env.expectedUtility env.dynamicPivotMechanism i truthfulProfile t h hist s₀ θ :=
+  env.delayedUtilityWith_le_truthful i (env.optimalActionWithout i)
+    (fun t' h' s₀' θOthers =>
+      env.qValue_bellmanAction (env.othersProfileTrans i) (env.othersVal i) t' h' s₀' θOthers)
+    ρᵢ d t h hist s₀ θ
 
 end PivotMechanism
 
