@@ -8,43 +8,47 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
-public import CslibFrontier.Computability.Circuit.Boolean.OpValue
-public import CslibFrontier.Computability.Circuit.Encoding.Check
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
+import CslibFrontier.Computability.Circuit.Encoding.Check
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Data.List.GetD
 
 /-!
 # The succinct circuit value problem (`SuccinctCVP`)
 
 An instance of the *succinct circuit value problem* (`Cslib.Complexity.SuccinctCVPInstance`)
-describes an acyclic De Morgan Boolean circuit on `2 ^ numBits` gates (numbered
-`0, …, 2 ^ numBits - 1`) via a compact De Morgan circuit code with `numBits` input wires and
+is the library's formulation of succinct circuit value: it pairs a unary gate-index bit-width
+`numBits` (describing an acyclic De Morgan Boolean circuit on `2 ^ numBits` gates numbered
+`0, …, 2 ^ numBits - 1`) with a compact De Morgan circuit code having `numBits` input wires and
 `3 + 2 * numBits` output wires. On the `numBits`-bit low-bit-first encoding of a gate index
-`i < 2 ^ numBits`, the succinct circuit outputs a 3-bit low-bit-first operation tag decoded via
+`i < 2 ^ numBits`, a single evaluation query emits a 3-bit low-bit-first operation tag decoded via
 `Cslib.Complexity.SuccinctCVPInstance.decodeOp` (`0` = `false`, `1` = `true`, `2` = `not`,
 `3` = `and`, `4` = `or`, matching `Cslib.Circuits.Boolean.Op.toNat`), followed by two
-`numBits`-bit low-bit-first predecessor gate indices `pred1` and `pred2`.
+`numBits`-bit low-bit-first predecessor gate indices `pred1` and `pred2`. Unlike Papadimitriou's
+classical encoding [Papadimitriou94, §20.1, pp. 493–494], which uses a neighbor selector and
+bounded successor degree, this formulation returns the gate tag and both predecessors in one
+query, allows unrestricted fan-out, and uses a unary width `numBits`, strict topological gate
+order (`pred < i`), and a fixed final output gate `2 ^ numBits - 1` (exact equivalence with the
+textbook encoding is reserved for an explicit encoding bridge and dedicated primary-source review).
 
-An instance is well formed (`Cslib.Complexity.SuccinctCVPInstance.WellFormed`) when `code` is a
-valid De Morgan circuit code with arity `numBits` and `3 + 2 * numBits` outputs (`codeValid`) and
-every gate `i < 2 ^ numBits` has a valid tag `< 5` and active predecessor indices `< i`
-(`gateValid`). Well-formed instances expand to a zero-input single-output De Morgan circuit
-(`Cslib.Complexity.SuccinctCVPInstance.toCircuit`) agreeing with bottom-up recursion (`evalGate`).
+An instance is well formed (`Cslib.Complexity.SuccinctCVPInstance.WellFormed`) when `code`
+decodes via `Cslib.Circuits.Circuit.ofCode` to a typed De Morgan circuit with arity `numBits`
+and `3 + 2 * numBits` outputs (`codeValid`) and every gate `i < 2 ^ numBits` has a valid tag `< 5`
+and active predecessor indices `< i` (`gateValid`). Well-formed instances expand to a zero-input
+single-output De Morgan circuit (`Cslib.Complexity.SuccinctCVPInstance.toCircuit`) whose output
+agrees with bottom-up evaluation (`Cslib.Circuits.Boolean.evalOutput`).
 
 `Cslib.Complexity.SuccinctCVP` lies in `E` (`Cslib.Complexity.SuccinctCVP.mem_E`), and hence in
-`EXP` (`Cslib.Complexity.SuccinctCVP.mem_EXP`), by unary padding to `2 ^ numBits` and bottom-up
-evaluation. `EXP`-hardness and `EXP`-completeness are proved in
-`CslibFrontier/Computability/Complexity/Problems/SuccinctCircuitValue/Completeness.lean`.
-
-Background on succinct circuit representations and their complexity is given in
-[GalperinWigderson1983], [PapadimitriouYannakakis1986], and [BalcazarLozanoToran1992]
-(bibliographic context only; primary texts were not inspected locally, so no theorem locators are
-attributed).
+`EXP` (`Cslib.Complexity.SuccinctCVP.mem_EXP`), by unary padding to `2 ^ numBits` and evaluating
+the expanded gate list via `Cslib.Circuits.Boolean.computableInPolyTime_evalOutput`. `EXP`-hardness
+and `EXP`-completeness are proved in
+`CslibFrontier/Computability/Complexity/Problems/SuccinctCircuitValue/Completeness.lean`,
+contrasting the classical result of [Papadimitriou94, §20.1, Corollary 2, p. 495]. Background on
+succinct circuit representations of graphs and their complexity appears in [GalperinWigderson1983]
+and [PapadimitriouYannakakis1986], and [BalcazarLozanoToran1992, §3] treats succinct encodings of
+arbitrary words and a general conversion lemma.
 
 ## Main definitions
 
@@ -54,28 +58,29 @@ attributed).
   `.gatePred2`, `.gateOp`, `.gateArgs`, `.gateValid`: per-gate decoding and local acyclicity check.
 * `Cslib.Complexity.SuccinctCVPInstance.codeValid`, `.WellFormed`, `.wellFormed`: syntactic
   circuit check and full DAG well-formedness.
-* `Cslib.Complexity.SuccinctCVPInstance.expandGates`, `.toCircuit`, `.evalGate`: explicit expansion
-  to a zero-input De Morgan circuit and recursive gate evaluation.
+* `Cslib.Complexity.SuccinctCVPInstance.expandGates`, `.toCircuit`: explicit expansion to a
+  zero-input De Morgan circuit.
 * `Cslib.Complexity.SuccinctCVP`: the succinct circuit value decision problem.
 
 ## Main results
 
 * `Cslib.Complexity.SuccinctCVPInstance.codeValid_eq_true_iff`: syntactic check matches typed
   circuit existence.
-* `Cslib.Complexity.SuccinctCVPInstance.evalGate_eq_getD_evalCode`,
-  `Cslib.Complexity.SuccinctCVPInstance.toCircuit_eval_eq_evalGate`: recursive gate evaluation
-  agrees with `Cslib.Circuits.Circuit.eval` on the expanded circuit.
-* `Cslib.Complexity.SuccinctCVP.mem_E`, `Cslib.Complexity.SuccinctCVP.mem_EXP`,
-  `Cslib.Complexity.SuccinctCVP.isDecidable`: membership in `E` and `EXP`, and decidability.
+* `Cslib.Complexity.SuccinctCVPInstance.toCircuit_eval`: evaluation of the expanded typed circuit
+  agrees with `Cslib.Circuits.Boolean.evalOutput` on `expandGates`.
+* `Cslib.Complexity.SuccinctCVP.mem_E`, `Cslib.Complexity.SuccinctCVP.mem_EXP`: membership in `E`
+  and `EXP`.
 
 ## References
 
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+* [J. L. Balcázar, A. Lozano, and J. Torán, *The Complexity of Algorithmic Problems on Succinct
+  Instances*, Section 3][BalcazarLozanoToran1992]
 * [H. Galperin, A. Wigderson, *Succinct Representations of Graphs*][GalperinWigderson1983]
+* [C. H. Papadimitriou, *Computational Complexity*, Section 20.1, Corollary 2,
+  pp. 493–495][Papadimitriou94]
 * [C. H. Papadimitriou and M. Yannakakis, *A Note on Succinct Representations of
   Graphs*][PapadimitriouYannakakis1986]
-* [J. L. Balcázar, A. Lozano, and J. Torán, *The Complexity of Algorithmic Problems on Succinct
-  Instances*][BalcazarLozanoToran1992]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
 public section
@@ -86,10 +91,12 @@ open Cslib Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
 /-! ### 1. Instances, encoding, and gate decoding -/
 
-/-- An instance of the succinct circuit value problem: a gate-index bit-width `numBits` (so the
-expanded circuit has `2 ^ numBits` gates) and a raw De Morgan circuit code taking a `numBits`-bit
-gate index and emitting `3 + 2 * numBits` bits describing the gate operation and two predecessor
-wire indices. -/
+/-- Library formulation of a succinct circuit value instance: a unary gate-index bit-width
+`numBits` (describing an acyclic De Morgan circuit on `2 ^ numBits` gates) and a raw De Morgan
+circuit `code` mapping each `numBits`-bit gate index in one query to a 3-bit operation tag and two
+`numBits`-bit predecessor indices, with unrestricted fan-out, strict topological order, and fixed
+final output gate `2 ^ numBits - 1` (contrasting the neighbor-selector, bounded-successor-degree
+encoding of [Papadimitriou94, §20.1, pp. 493–494]). -/
 @[ext]
 structure SuccinctCVPInstance where
   /-- Bit-width of gate indices; the expanded circuit has `2 ^ numBits` gates. -/
@@ -185,28 +192,22 @@ theorem lt_of_mem_gateArgs {x : SuccinctCVPInstance} {i w : ℕ}
         decide_eq_true_eq] at hv hw
       exact hw.elim (· ▸ hv.1) (· ▸ hv.2)
 
-/-- Syntactic validity of the succinct circuit code: it decodes to a typed De Morgan circuit with
-`x.numBits` inputs and `3 + 2 * x.numBits` outputs. -/
+/-- Syntactic validity of the succinct circuit code: it decodes via `Circuit.ofCode` to a typed
+De Morgan circuit with `x.numBits` inputs and `3 + 2 * x.numBits` outputs. -/
 @[expose] def codeValid (x : SuccinctCVPInstance) : Bool :=
-  codeCheck Boolean.signature x.numBits x.code.1 &&
-    decide (x.code.2.length = 3 + 2 * x.numBits) &&
-    x.code.2.all (· < x.numBits + x.code.1.length)
+  (Circuit.ofCode (σ := Boolean.signature) x.numBits (3 + 2 * x.numBits) x.code).isSome
 
 /-- `codeValid` holds iff `x.code` is the serialized code of a typed succinct description
 circuit. -/
 theorem codeValid_eq_true_iff (x : SuccinctCVPInstance) :
     x.codeValid = true ↔
       ∃ c : Circuit Boolean.signature x.numBits (3 + 2 * x.numBits), c.code = x.code := by
-  rw [show (∃ c : Circuit Boolean.signature x.numBits (3 + 2 * x.numBits), c.code = x.code) ↔
-      (Circuit.ofCode x.numBits (3 + 2 * x.numBits) x.code :
-        Option (Circuit Boolean.signature _ _)).isSome from ?_, Circuit.isSome_ofCode_iff]
-  · simp [codeValid, codeCheck_eq_true_iff, and_assoc]
-  · constructor
-    · rintro ⟨c, hc⟩
-      rw [← hc, Circuit.ofCode_code]
-      rfl
-    · intro h
-      exact ⟨_, Circuit.code_of_ofCode_eq_some (Option.some_get h).symm⟩
+  constructor
+  · intro h
+    exact ⟨_, Circuit.code_of_ofCode_eq_some (Option.some_get h).symm⟩
+  · rintro ⟨c, hc⟩
+    rw [codeValid, ← hc, Circuit.ofCode_code]
+    rfl
 
 /-- Full DAG well-formedness: the succinct circuit is syntactically valid and every gate
 `i < 2 ^ x.numBits` has a valid operation tag and strictly earlier predecessor wires. -/
@@ -225,7 +226,7 @@ theorem wellFormed_eq_true_iff (x : SuccinctCVPInstance) :
 instance (x : SuccinctCVPInstance) : Decidable x.WellFormed :=
   decidable_of_iff (x.wellFormed = true) x.wellFormed_eq_true_iff
 
-/-! ### 2. Explicit circuit expansion and recursive gate semantics -/
+/-! ### 2. Explicit circuit expansion and evaluation -/
 
 /-- The expanded list of `2 ^ x.numBits` De Morgan gates described by `x`. -/
 @[expose] def expandGates (x : SuccinctCVPInstance) : List (Boolean.Op × List ℕ) :=
@@ -262,85 +263,23 @@ theorem code_toCircuit (x : SuccinctCVPInstance) (hx : x.WellFormed) :
     (x.toCircuit hx).code = (x.expandGates, [2 ^ x.numBits - 1]) :=
   Circuit.code_of_ofCode_eq_some (Option.some_get _).symm
 
-/-- Fuel-indexed structurally recursive helper for `evalGate`, enabling kernel `decide`
-reduction. -/
-@[expose] def evalGateAux (x : SuccinctCVPInstance) : ℕ → ℕ → Bool
-  | 0, _ => false
-  | fuel + 1, i =>
-    (x.gateOp i).value
-      (if x.gatePred1 i < i then x.evalGateAux fuel (x.gatePred1 i) else false)
-      (if x.gatePred2 i < i then x.evalGateAux fuel (x.gatePred2 i) else false)
-
-/-- Bottom-up recursive evaluation of gate `i`, reading strictly earlier predecessors and
-defaulting non-DAG references to `false`. -/
-@[expose] def evalGate (x : SuccinctCVPInstance) (i : ℕ) : Bool :=
-  x.evalGateAux (i + 1) i
-
-private theorem evalGateAux_eq_of_lt (x : SuccinctCVPInstance) :
-    ∀ {i fuel₁ fuel₂ : ℕ}, i < fuel₁ → i < fuel₂ →
-      x.evalGateAux fuel₁ i = x.evalGateAux fuel₂ i := by
-  intro i
-  induction i using Nat.strongRecOn with
-  | ind i ih =>
-    rintro (_ | f₁) (_ | f₂) h₁ h₂ <;> try omega
-    simp only [evalGateAux]
-    congr 1 <;> (split_ifs with hp; exact ih _ hp (by omega) (by omega); rfl)
-
-/-- Unfolding equation for `evalGate`. -/
-theorem evalGate_eq (x : SuccinctCVPInstance) (i : ℕ) :
-    x.evalGate i =
-      (x.gateOp i).value
-        (if x.gatePred1 i < i then x.evalGate (x.gatePred1 i) else false)
-        (if x.gatePred2 i < i then x.evalGate (x.gatePred2 i) else false) := by
-  conv_lhs => rw [evalGate, evalGateAux]
-  congr 1 <;> (split_ifs with hp; exact x.evalGateAux_eq_of_lt hp (Nat.lt_succ_self _); rfl)
-
-/-- On a locally valid instance, `evalGate` agrees with `evalCode` on `expandGates`. -/
-theorem evalGate_eq_getD_evalCode {x : SuccinctCVPInstance}
-    (hv : ∀ i < 2 ^ x.numBits, x.gateValid i = true) {i : ℕ} (hi : i < 2 ^ x.numBits) :
-    x.evalGate i = (evalCode Boolean.interpretation false [] x.expandGates).getD i false := by
-  induction i using Nat.strongRecOn with
-  | ind i ih =>
-    have hcode := isCodeFrom_expandGates hv
-    have hget := getD_evalCode Boolean.interpretation false [] hcode (j := i)
-      (gate := (x.gateOp i, x.gateArgs i)) (by simp [expandGates, hi])
-    simp only [List.length_nil, Nat.zero_add] at hget
-    rw [hget, Op.interpretation_eq_value _ (fun a =>
-      (x.gateArgs i)[a]?.elim false
-        ((evalCode Boolean.interpretation false [] x.expandGates).getD · false)), evalGate_eq]
-    have hgi := hv i hi
-    unfold gateValid at hgi
-    unfold gateArgs gateOp at *
-    cases h : decodeOp (x.gateOpTag i) with
-    | none => simp [h] at hgi
-    | some op =>
-      cases op with
-      | const _ => simp only [Option.getD_some, Op.value]
-      | not =>
-        simp only [h, Option.getD_some, Op.value, decide_eq_true_eq] at hgi ⊢
-        simp [hgi, ih _ hgi (hgi.trans hi)]
-      | and | or =>
-        simp only [h, Option.getD_some, Op.value, Bool.and_eq_true, decide_eq_true_eq] at hgi ⊢
-        simp [hgi.1, hgi.2, ih _ hgi.1 (hgi.1.trans hi), ih _ hgi.2 (hgi.2.trans hi)]
-
 /-- Evaluating the expanded circuit `x.toCircuit hx` agrees with
-`x.evalGate (2 ^ x.numBits - 1)`. -/
-theorem toCircuit_eval_eq_evalGate (x : SuccinctCVPInstance) (hx : x.WellFormed) :
+`Boolean.evalOutput [] x.expandGates (2 ^ x.numBits - 1)`. -/
+theorem toCircuit_eval (x : SuccinctCVPInstance) (hx : x.WellFormed) :
     (x.toCircuit hx).eval Boolean.interpretation Fin.elim0 0 =
-      x.evalGate (2 ^ x.numBits - 1) := by
+      Boolean.evalOutput [] x.expandGates (2 ^ x.numBits - 1) := by
   rw [Circuit.eval_eq_evalOutput]
   have hout : ((x.toCircuit hx).outputs 0).toNat = 2 ^ x.numBits - 1 := by
     simpa [Circuit.code] using congrArg (fun p => p.2.headD 0) (x.code_toCircuit hx)
-  rw [hout, x.code_toCircuit hx, evalOutput, List.ofFn_zero]
-  exact (evalGate_eq_getD_evalCode hx.2 (Nat.sub_lt (Nat.two_pow_pos x.numBits) (by decide))).symm
+  rw [hout, x.code_toCircuit hx, List.ofFn_zero]
 
 end SuccinctCVPInstance
 
 /-- **The succinct circuit value problem (`SuccinctCVP`)**: well-formed succinct descriptions of
 acyclic De Morgan circuits on `2 ^ numBits` gates whose output gate `2 ^ numBits - 1` evaluates to
-`true`. -/
+`true` under `Boolean.evalOutput`. -/
 @[expose] def SuccinctCVP : Set SuccinctCVPInstance :=
-  {x | x.WellFormed ∧ x.evalGate (2 ^ x.numBits - 1) = true}
+  {x | x.WellFormed ∧ Boolean.evalOutput [] x.expandGates (2 ^ x.numBits - 1) = true}
 
 /-- Membership in `SuccinctCVP` is equivalent to well-formedness together with the expanded circuit
 evaluating to `true`. -/
@@ -348,11 +287,12 @@ theorem mem_SuccinctCVP_iff_toCircuit {x : SuccinctCVPInstance} :
     x ∈ SuccinctCVP ↔
       ∃ hx : x.WellFormed, (x.toCircuit hx).eval Boolean.interpretation Fin.elim0 0 = true := by
   simp only [SuccinctCVP, Set.mem_ofPred_eq]
-  exact ⟨fun ⟨hx, he⟩ => ⟨hx, (x.toCircuit_eval_eq_evalGate hx).trans he⟩,
-    fun ⟨hx, he⟩ => ⟨hx, (x.toCircuit_eval_eq_evalGate hx).symm.trans he⟩⟩
+  exact ⟨fun ⟨hx, he⟩ => ⟨hx, (x.toCircuit_eval hx).trans he⟩,
+    fun ⟨hx, he⟩ => ⟨hx, (x.toCircuit_eval hx).symm.trans he⟩⟩
 
 instance (x : SuccinctCVPInstance) : Decidable (x ∈ SuccinctCVP) :=
-  inferInstanceAs (Decidable (x.WellFormed ∧ x.evalGate (2 ^ x.numBits - 1) = true))
+  inferInstanceAs
+    (Decidable (x.WellFormed ∧ Boolean.evalOutput [] x.expandGates (2 ^ x.numBits - 1) = true))
 
 /-! ### 3. Membership in `E` and `EXP` via bottom-up evaluation -/
 
@@ -360,52 +300,16 @@ namespace SuccinctCVP
 
 open ComputableInPolyTime
 
-private def evalStep (x : SuccinctCVPInstance) (vals : List Bool) (i : ℕ) : List Bool :=
-  let p₁ := x.gatePred1 i
-  let p₂ := x.gatePred2 i
-  let v₁ := if p₁ < i then vals.getD (min i p₁) false else false
-  let v₂ := if p₂ < i then vals.getD (min i p₂) false else false
-  vals ++ [(x.gateOp i).value v₁ v₂]
-
-private theorem foldl_evalStep (x : SuccinctCVPInstance) (n : ℕ) :
-    (List.range n).foldl (evalStep x) [] = List.ofFn (fun i : Fin n => x.evalGate i.val) := by
-  induction n with
-  | zero => rfl
-  | succ n ih =>
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, ih]
-    dsimp only [evalStep]
-    refine List.ext_getElem (by simp) fun j hj _ => ?_
-    simp only [List.length_append, List.length_ofFn, List.length_singleton] at hj
-    by_cases hjn : j < n
-    · rw [List.getElem_append_left (by simp [hjn])]
-      simp only [List.getElem_ofFn]
-    · have hjeq : j = n := by omega
-      subst hjeq
-      rw [List.getElem_append_right (by simp)]
-      simp only [List.length_ofFn, Nat.sub_self, List.getElem_singleton, List.getElem_ofFn]
-      rw [SuccinctCVPInstance.evalGate_eq]
-      have harg (p : ℕ) :
-          (if p < j then (List.ofFn (fun i : Fin j => x.evalGate i.val)).getD (min j p) false
-            else false) =
-            if p < j then x.evalGate p else false := by
-        split_ifs with hp
-        · rw [Nat.min_eq_right hp.le, List.getD_eq_getElem _ _ (by simp [hp]), List.getElem_ofFn]
-        · rfl
-      rw [harg, harg]
-
 private def decidePadded (p : SuccinctCVPInstance × ℕ) : Bool :=
   p.1.codeValid && (List.range p.2).all p.1.gateValid &&
-    ((List.range p.2).foldl (evalStep p.1) []).getD (p.2 - 1) false
+    Boolean.evalOutput [] ((List.range p.2).map fun i => (p.1.gateOp i, p.1.gateArgs i))
+      (p.2 - 1)
 
 private theorem decidePadded_two_pow_eq_true_iff (x : SuccinctCVPInstance) :
     decidePadded (x, 2 ^ x.numBits) = true ↔ x ∈ SuccinctCVP := by
-  have hlt : 2 ^ x.numBits - 1 < 2 ^ x.numBits :=
-    Nat.sub_lt (Nat.two_pow_pos x.numBits) (by decide)
-  have hget : ((List.range (2 ^ x.numBits)).foldl (evalStep x) []).getD (2 ^ x.numBits - 1) false =
-      x.evalGate (2 ^ x.numBits - 1) := by
-    rw [foldl_evalStep, List.getD_eq_getElem _ _ (by simp [hlt]), List.getElem_ofFn]
-  simp only [decidePadded, hget, Bool.and_eq_true, List.all_eq_true, List.mem_range,
-    SuccinctCVP, SuccinctCVPInstance.WellFormed, Set.mem_ofPred_eq, and_assoc]
+  simp only [decidePadded, SuccinctCVP, SuccinctCVPInstance.WellFormed,
+    SuccinctCVPInstance.expandGates, Bool.and_eq_true, List.all_eq_true, List.mem_range,
+    Set.mem_ofPred_eq, and_assoc]
 
 @[fun_prop]
 private theorem computableInPolyTime_gateBits :
@@ -452,86 +356,72 @@ private theorem computableInPolyTime_gateValid :
   unfold SuccinctCVPInstance.gateValid
   rcases p.1.gateOpTag p.2 with _ | _ | _ | _ | _ | n <;> simp [SuccinctCVPInstance.decodeOp]
 
-private abbrev EvalStepIn : Type := (SuccinctCVPInstance × List Bool) × ℕ
-private abbrev encEvalStepIn : EvalStepIn ↪ List Bool :=
-  encProd (encProd encSuccinctCVP encBits) encUnary
-
-private theorem computableInPolyTime_readPrev {f : SuccinctCVPInstance × ℕ → ℕ}
-    (hf : ComputableInPolyTime f (encProd encSuccinctCVP encUnary) encNat) :
-    ComputableInPolyTime (fun q : EvalStepIn =>
-      if f (q.1.1, q.2) < q.2 then q.1.2.getD (min q.2 (f (q.1.1, q.2))) false else false)
-      encEvalStepIn encBool := by
-  have hi : ComputableInPolyTime (fun q : EvalStepIn => q.2) encEvalStepIn encNat :=
-    unary_to_binary.comp (by polytime)
-  have hp : ComputableInPolyTime (fun q : EvalStepIn => f (q.1.1, q.2)) encEvalStepIn encNat :=
-    hf.comp (by polytime)
-  have hget : ComputableInPolyTime
-      (fun q : EvalStepIn => q.1.2.getD (min q.2 (f (q.1.1, q.2))) false) encEvalStepIn encBool :=
-    bitsGetDWithInput (by polytime) (binary_min_unary' (by polytime) hp) false
-  polytime
-
-private theorem computableInPolyTime_evalStep :
-    ComputableInPolyTime (fun q : EvalStepIn => evalStep q.1.1 q.1.2 q.2)
-      encEvalStepIn encBits := by
-  have hv1 := computableInPolyTime_readPrev computableInPolyTime_gatePred1
-  have hv2 := computableInPolyTime_readPrev computableInPolyTime_gatePred2
-  have hbit : ComputableInPolyTime (fun q : EvalStepIn =>
-      (q.1.1.gateOp q.2).value
-        (if q.1.1.gatePred1 q.2 < q.2 then
-          q.1.2.getD (min q.2 (q.1.1.gatePred1 q.2)) false else false)
-        (if q.1.1.gatePred2 q.2 < q.2 then
-          q.1.2.getD (min q.2 (q.1.1.gatePred2 q.2)) false else false))
-      encEvalStepIn encBool := by
-    have h : ComputableInPolyTime (fun q : EvalStepIn =>
-        let t := q.1.1.gateOpTag q.2
-        let v1 := if q.1.1.gatePred1 q.2 < q.2 then
-          q.1.2.getD (min q.2 (q.1.1.gatePred1 q.2)) false else false
-        let v2 := if q.1.1.gatePred2 q.2 < q.2 then
-          q.1.2.getD (min q.2 (q.1.1.gatePred2 q.2)) false else false
-        if t = 1 then true else if t = 2 then !v1 else if t = 3 then v1 && v2
-        else if t = 4 then v1 || v2 else false) encEvalStepIn encBool := by polytime
-    refine h.of_enc_eq fun q => congrArg encBool ?_
-    unfold SuccinctCVPInstance.gateOp
-    generalize q.1.1.gateOpTag q.2 = t
-    rcases t with _ | _ | _ | _ | _ | n <;> simp [SuccinctCVPInstance.decodeOp, Op.value]
-  exact (by polytime : ComputableInPolyTime (fun q : EvalStepIn => q.1.2)
-    encEvalStepIn encBits).bitsAppend (hbit.of_enc_eq fun _ => rfl)
+private theorem computableInPolyTime_gate :
+    ComputableInPolyTime
+      (fun p : SuccinctCVPInstance × ℕ => (p.1.gateOp p.2, p.1.gateArgs p.2))
+      (encProd encSuccinctCVP encUnary) Boolean.encGate := by
+  have ht := computableInPolyTime_gateOpTag
+  have hp1 := computableInPolyTime_gatePred1
+  have hp2 := computableInPolyTime_gatePred2
+  have h : ComputableInPolyTime (fun p : SuccinctCVPInstance × ℕ =>
+      let t := p.1.gateOpTag p.2
+      let p₁ := p.1.gatePred1 p.2
+      let p₂ := p.1.gatePred2 p.2
+      if t = 1 then (Boolean.Op.const true, ([] : List ℕ))
+      else if t = 2 then (.not, [p₁])
+      else if t = 3 then (.and, [p₁, p₂])
+      else if t = 4 then (.or, [p₁, p₂])
+      else (.const false, []))
+      (encProd encSuccinctCVP encUnary) Boolean.encGate := by polytime
+  refine h.of_enc_eq fun p => congrArg Boolean.encGate ?_
+  unfold SuccinctCVPInstance.gateArgs SuccinctCVPInstance.gateOp
+  generalize p.1.gateOpTag p.2 = t
+  rcases t with _ | _ | _ | _ | _ | n <;> simp [SuccinctCVPInstance.decodeOp]
 
 @[fun_prop]
 private theorem computableInPolyTime_codeValid :
-    ComputableInPolyTime SuccinctCVPInstance.codeValid encSuccinctCVP encBool := by
-  have hck := Circuits.computableInPolyTime_codeCheck
-    (of_finite (encIn := Boolean.encOp) (encOut := encNat) Boolean.signature.Arity)
+    ComputableInPolyTime SuccinctCVPInstance.codeValid encSuccinctCVP encBool :=
+  Circuits.computableInPolyTime_isSome_ofCode (of_finite Boolean.signature.Arity)
     (by polytime : ComputableInPolyTime SuccinctCVPInstance.numBits encSuccinctCVP encUnary)
-    (by polytime : ComputableInPolyTime (fun x : SuccinctCVPInstance => x.code.1)
-      encSuccinctCVP (encList Boolean.encGate))
-  have hbound : ComputableInPolyTime
-      (fun x : SuccinctCVPInstance => x.numBits + x.code.1.length) encSuccinctCVP encNat :=
-    unary_to_binary.comp (unary_add' (by polytime)
-      ((length (enc := Boolean.encGate)).comp (by polytime)))
-  have hall : ComputableInPolyTime
-      (fun x : SuccinctCVPInstance => x.code.2.all (· < x.numBits + x.code.1.length))
-      encSuccinctCVP encBool :=
-    allWithInput (by polytime) (binary_lt' (by polytime) (hbound.comp (by polytime)))
-  polytime [SuccinctCVPInstance.codeValid]
+    (unary_add' (const 3) (unary_mul' (const 2) (by polytime)))
+    (by polytime : ComputableInPolyTime SuccinctCVPInstance.code encSuccinctCVP Boolean.encCode)
 
 private theorem computableInPolyTime_decidePadded :
     ComputableInPolyTime decidePadded (encProd encSuccinctCVP encUnary) encBool := by
-  have hfold := foldlWith_of_bounded_growth (encA := encUnary) (encL := encList encUnary)
-    (encB := encBits) (encP := encSuccinctCVP) (by polytime : ComputableInPolyTime Prod.fst
-      (encProd encSuccinctCVP encUnary) encSuccinctCVP)
-    (by polytime : ComputableInPolyTime (fun p : SuccinctCVPInstance × ℕ => List.range p.2)
-      (encProd encSuccinctCVP encUnary) (encList encUnary))
-    (by polytime : ComputableInPolyTime (fun _ : SuccinctCVPInstance × ℕ => ([] : List Bool))
-      (encProd encSuccinctCVP encUnary) encBits)
-    computableInPolyTime_evalStep (growth := fun _ => 1) (.const 1)
-    fun _ s _ _ => by simp [evalStep, encBits_apply]
-  have hout := bitsGetDWithInput hfold (by polytime : ComputableInPolyTime
-    (fun p : SuccinctCVPInstance × ℕ => p.2 - 1) (encProd encSuccinctCVP encUnary) encUnary) false
-  polytime [decidePadded]
+  have hproj : ComputableInPolyTime (fun q : (SuccinctCVPInstance × ℕ) × ℕ => (q.1.1, q.2))
+      (encProd (encProd encSuccinctCVP encUnary) encUnary) (encProd encSuccinctCVP encUnary) :=
+    ((fst encSuccinctCVP encUnary).comp (fst _ _)).prod (snd _ _)
+  have hrange : ComputableInPolyTime (fun p : SuccinctCVPInstance × ℕ => List.range p.2)
+      (encProd encSuccinctCVP encUnary) (encList encUnary) :=
+    range.comp' (snd encSuccinctCVP encUnary)
+  have hgate : ComputableInPolyTime
+      (fun q : (SuccinctCVPInstance × ℕ) × ℕ => (q.1.1.gateOp q.2, q.1.1.gateArgs q.2))
+      (encProd (encProd encSuccinctCVP encUnary) encUnary) Boolean.encGate :=
+    (computableInPolyTime_gate.comp' hproj).of_enc_eq fun _ => rfl
+  have hvalid : ComputableInPolyTime
+      (fun q : (SuccinctCVPInstance × ℕ) × ℕ => q.1.1.gateValid q.2)
+      (encProd (encProd encSuccinctCVP encUnary) encUnary) encBool :=
+    (computableInPolyTime_gateValid.comp' hproj).of_enc_eq fun _ => rfl
+  have hexp : ComputableInPolyTime (fun p : SuccinctCVPInstance × ℕ =>
+      (List.range p.2).map fun i => (p.1.gateOp i, p.1.gateArgs i))
+      (encProd encSuccinctCVP encUnary) (encList Boolean.encGate) :=
+    mapWithInput hrange hgate
+  have hall : ComputableInPolyTime
+      (fun p : SuccinctCVPInstance × ℕ => (List.range p.2).all p.1.gateValid)
+      (encProd encSuccinctCVP encUnary) encBool :=
+    allWithInput hrange hvalid
+  have hout : ComputableInPolyTime (fun p : SuccinctCVPInstance × ℕ =>
+      Boolean.evalOutput []
+        ((List.range p.2).map fun i => (p.1.gateOp i, p.1.gateArgs i)) (p.2 - 1))
+      (encProd encSuccinctCVP encUnary) encBool :=
+    Boolean.computableInPolyTime_evalOutput (const []) hexp
+      (unary_to_binary.comp' (unary_sub.comp' ((snd encSuccinctCVP encUnary).prod (const 1))))
+  exact ((computableInPolyTime_codeValid.comp' (fst encSuccinctCVP encUnary)).bool_and'
+    hall).bool_and' hout
 
 /-- **`SuccinctCVP` belongs to `E`**: padding with `2 ^ numBits` in unary and evaluating all
-`2 ^ numBits` gates bottom-up runs in time `2 ^ O(|encSuccinctCVP x|)`. -/
+`2 ^ numBits` gates bottom-up via `Boolean.evalOutput` runs in time
+`2 ^ O(|encSuccinctCVP x|)`. -/
 theorem mem_E : SuccinctCVP ∈ E encSuccinctCVP := by
   obtain ⟨C, D, h⟩ := computableInPolyTime_decidePadded.exists_computableInO_pad
     (encSuccinctCVP_numBits_polyTime id')
@@ -554,10 +444,6 @@ theorem mem_E : SuccinctCVP ∈ E encSuccinctCVP := by
 /-- **`SuccinctCVP` belongs to `EXP`**, as `E ⊆ EXP`. -/
 theorem mem_EXP : SuccinctCVP ∈ EXP encSuccinctCVP :=
   E_subset_EXP mem_E
-
-/-- **`SuccinctCVP` is decidable**, since it belongs to `E`. -/
-theorem isDecidable : IsDecidable SuccinctCVP encSuccinctCVP :=
-  isDecidable_of_mem_E mem_E
 
 end SuccinctCVP
 

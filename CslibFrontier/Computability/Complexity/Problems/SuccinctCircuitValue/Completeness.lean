@@ -23,6 +23,13 @@ This module proves that `Cslib.Complexity.SuccinctCVP` is `EXP`-hard
 (`Cslib.Complexity.SuccinctCVP.polyTimeHard_EXP`), and hence `EXP`-complete
 (`Cslib.Complexity.SuccinctCVP.polyTimeComplete_EXP`), under polynomial-time many-one reductions.
 
+Here `Cslib.Complexity.SuccinctCVPInstance` is the library's succinct circuit value formulation: a
+unary gate-index bit-width `W` together with a single circuit `code` returning a 3-bit operation
+tag and both `W`-bit predecessor indices in one query, with unrestricted fan-out, strict
+topological gate order (`pred < i`), and fixed final output gate `2 ^ W - 1` (contrasting
+Papadimitriou's neighbor-selector, bounded-successor-degree encoding in
+[Papadimitriou94, §20.1, pp. 493–494] and Corollary 2 on p. 495).
+
 Given any problem `A ∈ EXP enc`, `Cslib.Complexity.nonempty_expTableau_of_mem_EXP` supplies a
 deterministic multi-tape machine `tm` deciding padded instances
 `delimit (enc a) ++ 1 ^ (2 ^ f |enc a|)` of length `n a` within
@@ -30,19 +37,16 @@ deterministic multi-tape machine `tm` deciding padded instances
 (`Cslib.Circuits.Boolean.Tableau.gateCode`) has `n a` input wires and `numGates k State (T a)`
 internal De Morgan gates, and every gate index and predecessor wire fits in
 `W a = (n a + numGates k State (T a)).size` bits. We show that the per-gate description function
-mapping `(a, lowBits (W a) i)` to the `(3 + 2 * W a)`-bit encoding of gate `i` (input constants
-below `n a`, tableau gates from `n a` to `n a + numGates - 1`, dummy `false` gates up to
-`2 ^ W a - 2`, and a self-conjunction of `Tableau.outWire` at the final gate `2 ^ W a - 1`) is
-computable in polynomial time, and compile it uniformly via
+mapping `(a, lowBits (W a) i)` to the `(3 + 2 * W a)`-bit encoding of gate `i` is computable in
+polynomial time, and compile it uniformly via
 `Cslib.Complexity.CircuitValue.exists_uniformCircuitFamily_exact` into a succinct De Morgan
 circuit.
 
 As an immediate consequence of `P ⊊ EXP` (`Cslib.Complexity.P_ssubset_EXP`), `SuccinctCVP` does
-not belong to `P` (`Cslib.Complexity.SuccinctCVP.notMem_P`).
-
-Background on `EXP`-completeness of succinct circuit value is given in
-[PapadimitriouYannakakis1986], [BalcazarLozanoToran1992], and [Papadimitriou94] (bibliographic
-context only; primary texts were not inspected locally, so no theorem locators are attributed).
+not belong to `P` (`Cslib.Complexity.SuccinctCVP.notMem_P`). Background on succinct representations
+of graphs and their complexity appears in [GalperinWigderson1983] and
+[PapadimitriouYannakakis1986], and [BalcazarLozanoToran1992, §3] studies succinct encodings of
+arbitrary words and a general conversion lemma.
 
 ## Main results
 
@@ -54,12 +58,14 @@ context only; primary texts were not inspected locally, so no theorem locators a
 
 ## References
 
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
+* [J. L. Balcázar, A. Lozano, and J. Torán, *The Complexity of Algorithmic Problems on Succinct
+  Instances*, Section 3][BalcazarLozanoToran1992]
+* [H. Galperin, A. Wigderson, *Succinct Representations of Graphs*][GalperinWigderson1983]
+* [C. H. Papadimitriou, *Computational Complexity*, Section 20.1, Corollary 2,
+  pp. 493–495][Papadimitriou94]
 * [C. H. Papadimitriou and M. Yannakakis, *A Note on Succinct Representations of
   Graphs*][PapadimitriouYannakakis1986]
-* [J. L. Balcázar, A. Lozano, and J. Torán, *The Complexity of Algorithmic Problems on Succinct
-  Instances*][BalcazarLozanoToran1992]
-* [C. H. Papadimitriou, *Computational Complexity*][Papadimitriou94]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
 public section
@@ -75,13 +81,10 @@ section TableauPolyTime
 
 variable {k : ℕ} {State : Type} [Fintype State] [DecidableEq State]
 
-private theorem argsOf_getD_zero (op : Boolean.Op) (a b : ℕ) :
-    (argsOf op a b).getD 0 0 = if 2 ≤ op.toNat then a else 0 := by
-  rcases op with (_ | _) | _ | _ | _ <;> rfl
+private abbrev Nat3 : Type := ℕ × ℕ × ℕ
 
-private theorem argsOf_getD_one (op : Boolean.Op) (a b : ℕ) :
-    (argsOf op a b).getD 1 0 = if 3 ≤ op.toNat then b else 0 := by
-  rcases op with (_ | _) | _ | _ | _ <;> rfl
+private abbrev encNat3 : Nat3 ↪ List Bool :=
+  encProd encNat (encProd encNat encNat)
 
 private abbrev Nat4 : Type := (ℕ × ℕ) × (ℕ × ℕ)
 
@@ -124,6 +127,17 @@ private theorem computableInPolyTime_locOffset (l : Loc k State)
   rcases l with l | l | ⟨f, b, j⟩ | ⟨f, b, j⟩ <;> simp only [Loc.offset] <;> polytime
 
 omit [DecidableEq State] in
+private theorem computableInPolyTime_outWire {α : Type} {encIn : α ↪ List Bool} {n T : α → ℕ}
+    (hn : ComputableInPolyTime n encIn encNat) (hT : ComputableInPolyTime T encIn encNat) :
+    ComputableInPolyTime (fun a => outWire k State (n a) (T a)) encIn encNat := by
+  have hbs := (computableInPolyTime_layout (k := k) (State := State) hT).2.2.2
+  have hloc := (computableInPolyTime_locOffset (k := k) (State := State)
+    (.gf (.out (.one true)) true 7) (c := fun _ => 0) (const 0)).comp'
+    (by polytime : ComputableInPolyTime (fun a => ((n a, T a), (0, 0))) encIn encNat4)
+  unfold outWire wire
+  polytime
+
+omit [DecidableEq State] in
 private theorem computableInPolyTime_resolve_fixed (r : Ref k State) :
     ComputableInPolyTime (fun p : Nat4 => r.resolve p.1.1 p.1.2 p.2.1 p.2.2) encNat4 encNat := by
   rcases r with _ | _ | _ | ⟨prev, l, cs, gd⟩
@@ -157,27 +171,20 @@ private theorem computableInPolyTime_gateAt_fixed (tm : MultiTapeTM k Bool State
       let g := gateAt tm p.1.1 p.1.2 p.2.1 p.2.2 l
       (g.1.toNat, g.2.getD 0 0, g.2.getD 1 0))
       encNat4 (encProd encUnary (encProd encNat encNat)) := by
-  have hzero : ComputableInPolyTime (fun p : Nat4 => ((Op.const (initBit tm p.1.2 p.2.2 l)).toNat,
-      (0, 0))) encNat4 (encProd encUnary (encProd encNat encNat)) := by
-    have h1 := (of_finite (encOut := encUnary) fun b : Bool => (Op.const b).toNat).comp
-      (computableInPolyTime_initBit_fixed tm l)
-    polytime
-  let op := (table tm l).1; let r₁ := (table tm l).2.1; let r₂ := (table tm l).2.2
-  have hp1 := computableInPolyTime_resolve_fixed r₁
-  have hp2 := computableInPolyTime_resolve_fixed r₂
-  have h : ComputableInPolyTime (fun p : Nat4 =>
+  have h1 := (of_finite (encOut := encUnary) fun b : Bool => (Op.const b).toNat).comp
+    (computableInPolyTime_initBit_fixed tm l)
+  let op := (table tm l).1
+  have hp1 := computableInPolyTime_resolve_fixed (table tm l).2.1
+  have hp2 := computableInPolyTime_resolve_fixed (table tm l).2.2
+  refine (by by_cases h2 : 2 ≤ op.toNat <;> by_cases h3 : 3 ≤ op.toNat <;>
+      simp only [h2, h3, ↓reduceIte] <;> polytime : ComputableInPolyTime (fun p : Nat4 =>
       if p.2.1 = 0 then ((Op.const (initBit tm p.1.2 p.2.2 l)).toNat, (0, 0))
-      else (op.toNat,
-        (if 2 ≤ op.toNat then r₁.resolve p.1.1 p.1.2 p.2.1 p.2.2 else 0,
-         if 3 ≤ op.toNat then r₂.resolve p.1.1 p.1.2 p.2.1 p.2.2 else 0)))
-      encNat4 (encProd encUnary (encProd encNat encNat)) := by
-    by_cases h2 : 2 ≤ op.toNat <;> by_cases h3 : 3 ≤ op.toNat <;> simp only [h2, h3, ↓reduceIte] <;>
-      polytime
-  refine h.of_enc_eq fun p => congrArg _ ?_
-  by_cases ht0 : p.2.1 = 0
-  · simp [gateAt, ht0]
-  · simp only [gateAt, ht0, ↓reduceIte, op, r₁, r₂]
-    rw [argsOf_getD_zero, argsOf_getD_one]
+      else (op.toNat, ((if 2 ≤ op.toNat then (table tm l).2.1.resolve p.1.1 p.1.2 p.2.1 p.2.2
+        else 0), (if 3 ≤ op.toNat then (table tm l).2.2.resolve p.1.1 p.1.2 p.2.1 p.2.2
+        else 0)))) encNat4 (encProd encUnary (encProd encNat encNat))).of_enc_eq fun p =>
+    congrArg _ (if ht0 : p.2.1 = 0 then by simp [gateAt, ht0]
+      else by rcases hop : (table tm l).1 with (_ | _) | _ | _ | _ <;>
+        simp [gateAt, ht0, op, hop, argsOf, Boolean.Op.toNat])
 
 private theorem computableInPolyTime_finMod_binary {α : Type} {encIn : α ↪ List Bool}
     {f : α → ℕ} (hf : ComputableInPolyTime f encIn encNat) {B : ℕ} (hB : 0 < B) :
@@ -191,118 +198,77 @@ private theorem computableInPolyTime_finMod_binary {α : Type} {encIn : α ↪ L
   simp [Nat.min_eq_right hlt.le, Nat.mod_eq_of_lt hlt]
 
 omit [DecidableEq State] in
-private theorem globWidth_pos : 0 < globWidth k State := by
-  have hcard : 0 < Fintype.card (Attr k State) := Fintype.card_pos_iff.2 ⟨.inMove 0⟩
-  have hmul := Nat.mul_le_mul_right (numSit k State + 1) (Nat.one_le_iff_ne_zero.2 hcard.ne')
-  simp only [globWidth]; omega
+private theorem computableInPolyTime_finLoc {B : ℕ} (hB : 0 < B) (f : ℕ × ℕ → ℕ)
+    (hf : ComputableInPolyTime f (encProd encNat encNat) encNat) (g : Fin B → Loc k State) :
+    ComputableInPolyTime (fun p => g ⟨f p % B, Nat.mod_lt _ hB⟩)
+      (encProd encNat encNat) (encFinite (Loc k State)) :=
+  (of_finite (encOut := encFinite (Loc k State)) g).comp (computableInPolyTime_finMod_binary hf hB)
+
+omit [DecidableEq State] in
+private theorem computableInPolyTime_finSubLoc {B : ℕ} (hB : 0 < B) {s : ℕ → ℕ}
+    (hs : ComputableInPolyTime (fun p : ℕ × ℕ => s p.1) (encProd encNat encNat) encNat)
+    (g : Fin B → Loc k State) :
+    ComputableInPolyTime (fun p : ℕ × ℕ => g ⟨(p.2 - s p.1) % B, Nat.mod_lt _ hB⟩)
+      (encProd encNat encNat) (encFinite (Loc k State)) :=
+  computableInPolyTime_finLoc (k := k) (State := State) hB _
+    (binary_sub.comp ((snd encNat encNat).prod hs)) g
 
 omit [DecidableEq State] in
 private theorem computableInPolyTime_posOf_loc :
     ComputableInPolyTime (fun p : ℕ × ℕ => (posOf (k := k) (State := State) p.1 p.2).2)
       (encProd encNat encNat) (encFinite (Loc k State)) := by
-  let eNN := encProd encNat encNat; let eL := encFinite (Loc k State)
-  have hT : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) eNN encNat := by polytime
-  obtain ⟨hgs, hgf, hcs, _⟩ := computableInPolyTime_layout (k := k) (State := State) hT
-  have hl1 : ComputableInPolyTime (fun p : ℕ × ℕ => Loc.scan (ScanLoc.ofIdx (p.2 % scanWidth k)))
-      eNN eL := (of_finite (encOut := eL) fun i : Fin (scanWidth k) =>
-    (Loc.scan (ScanLoc.ofIdx i.val) : Loc k State)).comp
-      (computableInPolyTime_finMod_binary (f := fun p : ℕ × ℕ => p.2) (by polytime) scanWidth_pos)
-  have hl2 : ComputableInPolyTime
-      (fun p : ℕ × ℕ => Loc.glob (GlobLoc.ofIdx ((p.2 - globStart k p.1) % globWidth k State)))
-      eNN eL := (of_finite (encOut := eL) fun i : Fin (globWidth k State) =>
-    (Loc.glob (GlobLoc.ofIdx i.val) : Loc k State)).comp
-      (computableInPolyTime_finMod_binary (f := fun p : ℕ × ℕ => p.2 - globStart k p.1)
-        (by polytime) globWidth_pos)
-  have hl3 : ComputableInPolyTime (fun p : ℕ × ℕ =>
-      let u := (p.2 - gfStart k State p.1) % gfWidth State
-      Loc.gf (GFeat.ofIdx (u / 16)) (gadgetB u) (gadgetJ u)) eNN eL :=
-    (of_finite (encOut := eL) fun i : Fin (gfWidth State) =>
-      (Loc.gf (GFeat.ofIdx (i.val / 16)) (gadgetB i.val) (gadgetJ i.val) : Loc k State)).comp
-      (computableInPolyTime_finMod_binary (f := fun p : ℕ × ℕ => p.2 - gfStart k State p.1)
-        (by polytime) (by simp [gfWidth]))
-  have hl4 : ComputableInPolyTime (fun p : ℕ × ℕ =>
-      let u := (p.2 - colStart k State p.1) % colWidth k
-      Loc.col (ColFeat.ofIdx (u / 16)) (gadgetB u) (gadgetJ u)) eNN eL :=
-    (of_finite (encOut := eL) fun i : Fin (colWidth k) =>
-      (Loc.col (ColFeat.ofIdx (i.val / 16)) (gadgetB i.val) (gadgetJ i.val) : Loc k State)).comp
-      (computableInPolyTime_finMod_binary (f := fun p : ℕ × ℕ => p.2 - colStart k State p.1)
-        (by polytime) (by simp [colWidth]))
-  have h : ComputableInPolyTime (fun p : ℕ × ℕ =>
-      if p.2 < globStart k p.1 then Loc.scan (ScanLoc.ofIdx (p.2 % scanWidth k))
-      else if p.2 < gfStart k State p.1 then
-        Loc.glob (GlobLoc.ofIdx ((p.2 - globStart k p.1) % globWidth k State))
-      else if p.2 < colStart k State p.1 then
-        let u := (p.2 - gfStart k State p.1) % gfWidth State
-        Loc.gf (GFeat.ofIdx (u / 16)) (gadgetB u) (gadgetJ u)
-      else
-        let u := (p.2 - colStart k State p.1) % colWidth k
-        Loc.col (ColFeat.ofIdx (u / 16)) (gadgetB u) (gadgetJ u)) eNN eL := by polytime
-  refine h.of_enc_eq fun p => congrArg _ ?_
-  have hgf_eq : gfStart k State p.1 = globStart k p.1 + globWidth k State := rfl
-  have hcs_eq : colStart k State p.1 = gfStart k State p.1 + gfWidth State := rfl
-  simp only [posOf]
-  split_ifs <;> first
-    | rfl
-    | simp [Nat.mod_eq_of_lt (show p.2 - globStart k p.1 < globWidth k State by omega)]
-    | simp [Nat.mod_eq_of_lt (show p.2 - gfStart k State p.1 < gfWidth State by omega)]
+  let eNN := encProd encNat encNat
+  obtain ⟨hgs, hgf, hcs, _⟩ := computableInPolyTime_layout (k := k) (State := State)
+    (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) eNN encNat)
+  have hs : ComputableInPolyTime (fun p : ℕ × ℕ => p.2) eNN encNat := by polytime
+  have hl1 := computableInPolyTime_finLoc (k := k) (State := State) scanWidth_pos _ hs Loc.scanOfFin
+  have hl2 := computableInPolyTime_finSubLoc (k := k) (State := State) globWidth_pos hgs
+    Loc.globOfFin
+  have hl3 := computableInPolyTime_finSubLoc (k := k) (State := State) gfWidth_pos hgf Loc.gfOfFin
+  have hl4 := computableInPolyTime_finSubLoc (k := k) (State := State) colWidth_pos hcs Loc.colOfFin
+  exact ((binary_lt' hs hgs).ite hl1
+    ((binary_lt' hs hgf).ite hl2 ((binary_lt' hs hcs).ite hl3 hl4))).of_enc_eq fun p =>
+    congrArg _ (by simpa only [decide_eq_true_eq] using posOf_snd p.1 p.2)
 
 omit [DecidableEq State] in
 private theorem computableInPolyTime_posOf_col :
     ComputableInPolyTime (fun p : ℕ × ℕ => (posOf (k := k) (State := State) p.1 p.2).1)
       (encProd encNat encNat) encNat := by
   let eNN := encProd encNat encNat
-  have hT : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) eNN encNat := by polytime
-  obtain ⟨hgs, _, hcs, _⟩ := computableInPolyTime_layout (k := k) (State := State) hT
-  have hd1 : ComputableInPolyTime (fun p : ℕ × ℕ => p.2 / scanWidth k) eNN encNat :=
-    binary_div.comp (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => (p.2, scanWidth k))
-      eNN eNN)
-  have hd2 : ComputableInPolyTime (fun p : ℕ × ℕ => (p.2 - colStart k State p.1) / colWidth k)
-      eNN encNat := binary_div.comp (by polytime : ComputableInPolyTime
-        (fun p : ℕ × ℕ => (p.2 - colStart k State p.1, colWidth k)) eNN eNN)
-  have h : ComputableInPolyTime (fun p : ℕ × ℕ =>
+  obtain ⟨hgs, _, hcs, _⟩ := computableInPolyTime_layout (k := k) (State := State)
+    (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ => p.1) eNN encNat)
+  have hd1 := binary_div.comp ((by polytime : ComputableInPolyTime
+    (fun p : ℕ × ℕ => p.2) eNN encNat).prod (const (scanWidth k)))
+  have hd2 := binary_div.comp ((by polytime : ComputableInPolyTime
+    (fun p : ℕ × ℕ => p.2 - colStart k State p.1) eNN encNat).prod (const (colWidth k)))
+  exact (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ =>
       if p.2 < globStart k p.1 then p.2 / scanWidth k
       else if p.2 < colStart k State p.1 then 0
-      else (p.2 - colStart k State p.1) / colWidth k) eNN encNat := by polytime
-  refine h.of_enc_eq fun p => congrArg _ ?_
-  have hgf_le : gfStart k State p.1 ≤ colStart k State p.1 := Nat.le_add_right _ _
-  simp only [posOf]; split_ifs <;> first | rfl | omega
+      else (p.2 - colStart k State p.1) / colWidth k) eNN encNat).of_enc_eq
+    fun p => congrArg _ (posOf_fst p.1 p.2)
 
 private theorem computableInPolyTime_gateTriple (tm : MultiTapeTM k Bool State) :
-    ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => gateTriple tm p.1 p.2.1 p.2.2)
-      (encProd encNat (encProd encNat encNat))
-      (encProd encUnary (encProd encNat encNat)) := by
-  let e3 := encProd encNat (encProd encNat encNat); let eNN := encProd encNat encNat
-  have hT : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.1) e3 encNat := by polytime
-  have hB := (computableInPolyTime_layout (k := k) (State := State) hT).2.2.2
-  have hdivIn : ComputableInPolyTime
-      (fun p : ℕ × ℕ × ℕ => (p.2.2 - 2, blockSize k State p.2.1)) e3 eNN := by polytime
-  have hq : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => (p.2.2 - 2) / blockSize k State p.2.1)
-      e3 encNat := binary_div.comp hdivIn
-  have hr : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => (p.2.2 - 2) % blockSize k State p.2.1)
-      e3 encNat := binary_mod.comp hdivIn
-  have hposIn : ComputableInPolyTime
-      (fun p : ℕ × ℕ × ℕ => (p.2.1, (p.2.2 - 2) % blockSize k State p.2.1)) e3 eNN := by polytime
-  have hcol : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ =>
-      (posOf (k := k) (State := State) p.2.1 ((p.2.2 - 2) % blockSize k State p.2.1)).1)
-      e3 encNat := (computableInPolyTime_posOf_col (k := k) (State := State)).comp hposIn
-  have hloc : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ =>
-      (posOf (k := k) (State := State) p.2.1 ((p.2.2 - 2) % blockSize k State p.2.1)).2)
-      e3 (encFinite (Loc k State)) :=
-    (computableInPolyTime_posOf_loc (k := k) (State := State)).comp hposIn
-  have hargs : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ =>
-      ((p.1, p.2.1), ((p.2.2 - 2) / blockSize k State p.2.1,
-        (posOf (k := k) (State := State) p.2.1
-          ((p.2.2 - 2) % blockSize k State p.2.1)).1))) e3 encNat4 := by polytime
+    ComputableInPolyTime (fun p : Nat3 => gateTriple tm p.1 p.2.1 p.2.2)
+      encNat3 (encProd encUnary (encProd encNat encNat)) := by
+  have hB := (computableInPolyTime_layout (k := k) (State := State)
+    (by polytime : ComputableInPolyTime (fun p : Nat3 => p.2.1) encNat3 encNat)).2.2.2
+  have hdiff : ComputableInPolyTime (fun p : Nat3 => p.2.2 - 2) encNat3 encNat := by polytime
+  have hq := binary_div.comp (hdiff.prod hB)
+  have hr := binary_mod.comp (hdiff.prod hB)
+  have hposIn : ComputableInPolyTime (fun p : Nat3 =>
+      (p.2.1, (p.2.2 - 2) % blockSize k State p.2.1)) encNat3 (encProd encNat encNat) := by polytime
+  have hcol := (computableInPolyTime_posOf_col (k := k) (State := State)).comp' hposIn
+  have hloc := (computableInPolyTime_posOf_loc (k := k) (State := State)).comp' hposIn
+  have hargs : ComputableInPolyTime (fun p : Nat3 => ((p.1, p.2.1),
+      ((p.2.2 - 2) / blockSize k State p.2.1,
+        (posOf (k := k) (State := State) p.2.1 ((p.2.2 - 2) % blockSize k State p.2.1)).1)))
+      encNat3 encNat4 := by polytime
   have hmain := finite_cases (tagEncoding := encFinite (Loc k State)) hloc fun l =>
-    (computableInPolyTime_gateAt_fixed tm l).comp hargs
-  have hsmall : ComputableInPolyTime
-      (fun p : ℕ × ℕ × ℕ => ((Op.const (decide (p.2.2 = 1))).toNat, (0, 0)))
-      e3 (encProd encUnary (encProd encNat encNat)) := by
-    have h1 := (of_finite (encOut := encUnary) fun b : Bool => (Op.const b).toNat).comp
-      (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => decide (p.2.2 = 1)) e3 encBool)
-    polytime
-  refine ((binary_lt' (by polytime : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.2) e3 encNat)
-    (const 2)).ite hsmall hmain).of_enc_eq fun p => congrArg _ ?_
+    (computableInPolyTime_gateAt_fixed tm l).comp' hargs
+  have hs := (of_finite (encOut := encUnary) fun b : Bool => (Op.const b).toNat).comp'
+    (by polytime : ComputableInPolyTime (fun p : Nat3 => decide (p.2.2 = 1)) encNat3 encBool)
+  refine ((binary_lt' (by polytime : ComputableInPolyTime (fun p : Nat3 => p.2.2) encNat3 encNat)
+    (const 2)).ite (hs.prod (const (0, 0))) hmain).of_enc_eq fun p => congrArg _ ?_
   by_cases hlt : p.2.2 < 2 <;> simp [gateTriple, gateCode, hlt]
 
 end TableauPolyTime
@@ -428,251 +394,199 @@ private theorem computableInPolyTime_packGate {β : Type} {encIn : β ↪ List B
 private theorem computableInPolyTime_gateSpec (et : ExpTableau enc A) :
     ComputableInPolyTime (gateSpec et) (encProd enc encBits) encBits := by
   have ha : ComputableInPolyTime Prod.fst (encProd enc encBits) enc := by polytime
-  have hn := (computableInPolyTime_n et).comp ha
-  have hT := (computableInPolyTime_T et).comp ha
-  have htw := (computableInPolyTime_totalWires et).comp ha
-  have hW := (computableInPolyTime_width et).comp ha
+  have hn := (computableInPolyTime_n et).comp' ha
+  have hT := (computableInPolyTime_T et).comp' ha
+  have htw := (computableInPolyTime_totalWires et).comp' ha
+  have hW := (computableInPolyTime_width et).comp' ha
   have hidx : ComputableInPolyTime (fun p : α × List Bool => ofBits p.2)
-      (encProd enc encBits) encNat := Decoder.nat.computableInPolyTime.comp (by polytime)
+      (encProd enc encBits) encNat := Decoder.nat.computableInPolyTime.comp' (by polytime)
   have hdelLenU : ComputableInPolyTime (fun p : α × List Bool => (delimit (enc p.1)).length)
       (encProd enc encBits) encUnary := by polytime
   have hget := bitsGetDWithInput (by polytime : ComputableInPolyTime
     (fun p : α × List Bool => delimit (enc p.1)) (encProd enc encBits) encBits)
     (binary_min_unary' hdelLenU hidx) false
-  have hb := (binary_lt' hidx (unary_to_binary.comp hdelLenU)).ite hget (const true)
-  have hbr1 := computableInPolyTime_packGate hW
-    ((of_finite fun b : Bool => if b then (1 : ℕ) else 0).comp hb) (const 0) (const 0)
-  have htrArgs : ComputableInPolyTime
-      (fun p : α × List Bool => (et.n p.1, et.T p.1, ofBits p.2 - et.n p.1))
-      (encProd enc encBits) (encProd encNat (encProd encNat encNat)) := by polytime
-  have htr := (computableInPolyTime_gateTriple et.tm).comp htrArgs
-  have hbr2 := computableInPolyTime_packGate hW htr.fst' htr.snd'.fst' htr.snd'.snd'
-  have how : ComputableInPolyTime
-      (fun p : α × List Bool => outWire et.k et.State (et.n p.1) (et.T p.1))
-      (encProd enc encBits) encNat := by
-    have hloc := (computableInPolyTime_locOffset (k := et.k) (State := et.State)
-      (.gf (.out (.one true)) true 7) (c := fun _ => 0) (by polytime)).comp
-      (by polytime : ComputableInPolyTime (fun p : α × List Bool =>
-        ((et.n p.1, et.T p.1), (0, 0))) (encProd enc encBits) encNat4)
-    have hbs := (computableInPolyTime_layout (k := et.k) (State := et.State) hT).2.2.2
-    unfold outWire wire; polytime
-  have hbr3 := computableInPolyTime_packGate hW (const 3) how how
-  have hbr4 := computableInPolyTime_packGate hW (const 0) (const 0) (const 0)
-  have hlast : ComputableInPolyTime (fun p : α × List Bool => 2 ^ width et p.1 - 1)
-      (encProd enc encBits) encNat := by
-    have hpow := binary_two_pow.comp hW; polytime
+  have hbr1 := computableInPolyTime_packGate hW ((of_finite fun b : Bool => if b then (1 : ℕ)
+    else 0).comp' ((binary_lt' hidx (unary_to_binary.comp' hdelLenU)).ite hget (const true)))
+    (const 0) (const 0)
+  have htr := (computableInPolyTime_gateTriple et.tm).comp'
+    (by polytime : ComputableInPolyTime (fun p : α × List Bool =>
+      (et.n p.1, et.T p.1, ofBits p.2 - et.n p.1)) (encProd enc encBits) _)
+  have how := computableInPolyTime_outWire (k := et.k) (State := et.State) hn hT
   exact ((binary_lt' hidx hn).ite hbr1
-    ((binary_lt' hidx htw).ite hbr2 ((hidx.decide_eq' hlast).ite hbr3 hbr4))).of_enc_eq fun p => by
-    simp [gateSpec]
+    ((binary_lt' hidx htw).ite
+      (computableInPolyTime_packGate hW htr.fst' htr.snd'.fst' htr.snd'.snd')
+      ((hidx.decide_eq' (binary_sub.comp ((binary_two_pow.comp' hW).prod (const 1)))).ite
+        (computableInPolyTime_packGate hW (const 3) how how)
+        (computableInPolyTime_packGate hW (const 0) (const 0) (const 0))))).of_enc_eq
+    fun p => by simp [gateSpec]
 
-private theorem gateSpec_input_fields (et : ExpTableau enc A) (a : α) {i : ℕ}
-    (hi : i < et.n a) :
-    let out := gateSpec et (a, BitString.lowBits (width et a) i)
-    let b := (padInput et a)[i]'(hi.trans_eq (length_padInput et a).symm)
-    ofBits (out.take 3) = (if b then 1 else 0) ∧
-      ofBits ((out.drop 3).take (width et a)) = 0 ∧
-      ofBits ((out.drop (3 + width et a)).take (width et a)) = 0 := by
-  have hiW : i < 2 ^ width et a :=
-    (hi.trans_le (Nat.le_add_right _ _)).trans (totalWires_lt_two_pow_width et a)
-  have hb_eq : (if i < (delimit (enc a)).length then
-      (delimit (enc a)).getD (min (delimit (enc a)).length i) false else true) =
-      (padInput et a)[i]'(hi.trans_eq (length_padInput et a).symm) := by
-    by_cases hd : i < (delimit (enc a)).length
-    · simp only [padInput, hd, ↓reduceIte, Nat.min_eq_right hd.le, List.getD_eq_getElem _ _ hd,
-        List.getElem_append_left hd]
-    · simp only [padInput, hd, ↓reduceIte, List.getElem_append_right (Nat.le_of_not_lt hd),
-        List.getElem_replicate]
-  have hspec : gateSpec et (a, BitString.lowBits (width et a) i) =
-      packGate (width et a)
-        (if (padInput et a)[i]'(hi.trans_eq (length_padInput et a).symm) then 1 else 0) 0 0 := by
-    simp only [gateSpec, ofBits_lowBits hiW, hi, ↓reduceIte, hb_eq]
-  rw [hspec]
-  exact ofBits_packGate_fields (by split_ifs <;> decide) (Nat.two_pow_pos _) (Nat.two_pow_pos _)
+private noncomputable def compiledGate (et : ExpTableau enc A) (a : α) (i : ℕ) :
+    Boolean.Op × List ℕ :=
+  if h1 : i < et.n a then
+    (.const ((padInput et a)[i]'(h1.trans_eq (length_padInput et a).symm)), [])
+  else if i < totalWires et a then gateCode et.tm (et.n a) (et.T a) (i - et.n a)
+  else if i = 2 ^ width et a - 1 then
+    (.and, [outWire et.k et.State (et.n a) (et.T a), outWire et.k et.State (et.n a) (et.T a)])
+  else (.const false, [])
 
-private theorem gateSpec_tableau_fields (et : ExpTableau enc A) (a : α) {i : ℕ}
-    (hge : et.n a ≤ i) (hi : i < totalWires et a) :
-    let out := gateSpec et (a, BitString.lowBits (width et a) i)
-    let gc := gateCode et.tm (et.n a) (et.T a) (i - et.n a)
-    ofBits (out.take 3) = gc.1.toNat ∧
-      ofBits ((out.drop 3).take (width et a)) = gc.2.getD 0 0 ∧
-      ofBits ((out.drop (3 + width et a)).take (width et a)) = gc.2.getD 1 0 := by
-  have hiW : i < 2 ^ width et a := hi.trans (totalWires_lt_two_pow_width et a)
-  have hwf := gateCode_wf et.tm (n := et.n a) (T := et.T a)
-    (show i - et.n a < numGates et.k et.State (et.T a) by simp only [totalWires] at hi; omega)
-  have harg_lt (j : ℕ) : (gateCode et.tm (et.n a) (et.T a) (i - et.n a)).2.getD j 0 <
-      2 ^ width et a := by
-    by_cases hj : j < (gateCode et.tm (et.n a) (et.T a) (i - et.n a)).2.length
-    · rw [List.getD_eq_getElem _ _ hj]
-      have hmem := hwf.2 _ (List.getElem_mem hj); omega
-    · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hj)]; exact Nat.two_pow_pos _
-  have htag_lt : (gateCode et.tm (et.n a) (et.T a) (i - et.n a)).1.toNat < 8 := by
-    rcases (gateCode et.tm (et.n a) (et.T a) (i - et.n a)).1 with (_ | _) | _ | _ | _ <;> decide
-  have hspec : gateSpec et (a, BitString.lowBits (width et a) i) =
-      packGate (width et a)
-        (gateCode et.tm (et.n a) (et.T a) (i - et.n a)).1.toNat
-        ((gateCode et.tm (et.n a) (et.T a) (i - et.n a)).2.getD 0 0)
-        ((gateCode et.tm (et.n a) (et.T a) (i - et.n a)).2.getD 1 0) := by
-    simp [gateSpec, ofBits_lowBits hiW, Nat.not_lt.mpr hge, hi, gateTriple]
-  rw [hspec]
-  exact ofBits_packGate_fields htag_lt (harg_lt 0) (harg_lt 1)
-
-private theorem gateSpec_last_fields (et : ExpTableau enc A) (a : α) :
-    let out := gateSpec et (a, BitString.lowBits (width et a) (2 ^ width et a - 1))
-    let ow := outWire et.k et.State (et.n a) (et.T a)
-    ofBits (out.take 3) = 3 ∧
-      ofBits ((out.drop 3).take (width et a)) = ow ∧
-      ofBits ((out.drop (3 + width et a)).take (width et a)) = ow := by
+private theorem compiledGate_wf (et : ExpTableau enc A) (a : α) {i : ℕ}
+    (hi : i < 2 ^ width et a) :
+    let g := compiledGate et a i
+    g.2.length = Boolean.signature.Arity g.1 ∧ ∀ w ∈ g.2, w < i := by
   have htw := totalWires_lt_two_pow_width et a
-  have hlast : 2 ^ width et a - 1 < 2 ^ width et a := Nat.sub_lt (Nat.two_pow_pos _) (by decide)
-  have hge_tw : ¬ 2 ^ width et a - 1 < totalWires et a := by omega
-  have hge_n : ¬ 2 ^ width et a - 1 < et.n a := by
-    have : et.n a ≤ totalWires et a := Nat.le_add_right _ _; omega
-  have how_lt : outWire et.k et.State (et.n a) (et.T a) < 2 ^ width et a :=
-    (outWire_lt (k := et.k) (State := et.State) (et.n a) (et.T a)).trans htw
-  have hspec : gateSpec et (a, BitString.lowBits (width et a) (2 ^ width et a - 1)) =
-      packGate (width et a) 3
-        (outWire et.k et.State (et.n a) (et.T a))
-        (outWire et.k et.State (et.n a) (et.T a)) := by
-    simp [gateSpec, ofBits_lowBits hlast, hge_n, hge_tw]
-  rw [hspec]
-  exact ofBits_packGate_fields (by decide) how_lt how_lt
-
-private theorem gateValid_of_wf {op : Boolean.Op} {args : List ℕ} {i : ℕ}
-    (hlen : args.length = Boolean.signature.Arity op) (hlt : ∀ w ∈ args, w < i) :
-    (match SuccinctCVPInstance.decodeOp op.toNat with
-      | none => false
-      | some (.const _) => true
-      | some .not => decide (args.getD 0 0 < i)
-      | some .and | some .or => decide (args.getD 0 0 < i) && decide (args.getD 1 0 < i)) =
-      true := by
-  rw [SuccinctCVPInstance.decodeOp_toNat]
-  cases op with
-  | const _ => rfl
-  | not =>
-    have h0 : 0 < args.length := by rw [hlen]; decide
-    rw [List.getD_eq_getElem _ _ h0, decide_eq_true_eq]
-    exact hlt _ (List.getElem_mem h0)
-  | and | or =>
-    have h0 : 0 < args.length := by rw [hlen]; decide
-    have h1 : 1 < args.length := by rw [hlen]; decide
-    rw [List.getD_eq_getElem _ _ h0, List.getD_eq_getElem _ _ h1, Bool.and_eq_true,
-      decide_eq_true_eq, decide_eq_true_eq]
-    exact ⟨hlt _ (List.getElem_mem h0), hlt _ (List.getElem_mem h1)⟩
-
-private theorem gateValid_compiled (et : ExpTableau enc A) (a : α)
-    (c : Circuit Boolean.signature (width et a) (3 + 2 * width et a))
-    (heval : ∀ u, u.length = width et a → evalCircuitOutputs c.code u = gateSpec et (a, u))
-    {i : ℕ} (hi : i < 2 ^ width et a) :
-    (SuccinctCVPInstance.mk (width et a) c.code).gateValid i = true := by
-  have hgb : (SuccinctCVPInstance.mk (width et a) c.code).gateBits i =
-      gateSpec et (a, BitString.lowBits (width et a) i) :=
-    heval _ (BitString.length_lowBits (width et a) i)
-  unfold SuccinctCVPInstance.gateValid SuccinctCVPInstance.gateOpTag
-    SuccinctCVPInstance.gatePred1 SuccinctCVPInstance.gatePred2
-  rw [hgb]
   by_cases h1 : i < et.n a
-  · obtain ⟨htag, -, -⟩ := gateSpec_input_fields et a h1
-    rw [htag]; split_ifs <;> rfl
+  · simp [compiledGate, h1]
   · by_cases h2 : i < totalWires et a
-    · have hge : et.n a ≤ i := Nat.le_of_not_lt h1
-      obtain ⟨htag, hp1, hp2⟩ := gateSpec_tableau_fields et a hge h2
-      have hwf := gateCode_wf et.tm (n := et.n a) (T := et.T a)
+    · have hwf := gateCode_wf et.tm (n := et.n a) (T := et.T a)
         (show i - et.n a < numGates et.k et.State (et.T a) by simp only [totalWires] at h2; omega)
-      rw [htag, hp1, hp2]
-      exact gateValid_of_wf hwf.1 fun w hw => by have := hwf.2 w hw; omega
+      simp only [compiledGate, h1, h2, ↓reduceDIte, ↓reduceIte]
+      exact ⟨hwf.1, fun w hw => by have := hwf.2 w hw; omega⟩
+    · by_cases h3 : i = 2 ^ width et a - 1
+      · have how : outWire et.k et.State (et.n a) (et.T a) < 2 ^ width et a - 1 := by
+          have := outWire_lt (k := et.k) (State := et.State) (et.n a) (et.T a)
+          change outWire et.k et.State (et.n a) (et.T a) < totalWires et a at this
+          omega
+        subst h3
+        simp [compiledGate, h1, h2, how]
+      · simp [compiledGate, h1, h2, h3]
+
+private theorem gateSpec_eq_packGate (et : ExpTableau enc A) (a : α) {i : ℕ}
+    (hi : i < 2 ^ width et a) :
+    let g := compiledGate et a i
+    gateSpec et (a, BitString.lowBits (width et a) i) =
+      packGate (width et a) g.1.toNat (g.2.getD 0 0) (g.2.getD 1 0) := by
+  by_cases h1 : i < et.n a
+  · have hb : (if i < (delimit (enc a)).length then
+        (delimit (enc a)).getD (min (delimit (enc a)).length i) false else true) =
+        (padInput et a)[i]'(h1.trans_eq (length_padInput et a).symm) := by
+      by_cases hd : i < (delimit (enc a)).length
+      · simp only [padInput, hd, ↓reduceIte, Nat.min_eq_right hd.le, List.getD_eq_getElem _ _ hd,
+          List.getElem_append_left hd]
+      · simp only [padInput, hd, ↓reduceIte, List.getElem_append_right (Nat.le_of_not_lt hd),
+          List.getElem_replicate]
+    simp only [gateSpec, compiledGate, ofBits_lowBits hi, h1, ↓reduceIte, ↓reduceDIte, hb]
+    cases (padInput et a)[i]'(h1.trans_eq (length_padInput et a).symm) <;> rfl
+  · by_cases h2 : i < totalWires et a
+    · simp only [gateSpec, compiledGate, ofBits_lowBits hi, h1, h2, ↓reduceIte, ↓reduceDIte,
+        gateTriple]
     · by_cases h3 : i = 2 ^ width et a - 1
       · subst h3
-        obtain ⟨htag, hp1, hp2⟩ := gateSpec_last_fields et a
-        have how : outWire et.k et.State (et.n a) (et.T a) < 2 ^ width et a - 1 := by
-          have := outWire_lt (k := et.k) (State := et.State) (et.n a) (et.T a)
-          have := totalWires_lt_two_pow_width et a
-          simp only [totalWires] at this; omega
-        simp [htag, hp1, hp2, SuccinctCVPInstance.decodeOp, how]
-      · have hspec : gateSpec et (a, BitString.lowBits (width et a) i) =
-            packGate (width et a) 0 0 0 := by
-          simp [gateSpec, ofBits_lowBits hi, h1, h2, h3]
-        obtain ⟨htag, -, -⟩ := ofBits_packGate_fields (W := width et a) (tag := 0) (p₁ := 0)
-          (p₂ := 0) (by decide) (Nat.two_pow_pos _) (Nat.two_pow_pos _)
-        simp [hspec, htag, SuccinctCVPInstance.decodeOp]
+        simp [gateSpec, compiledGate, ofBits_lowBits hi, h1, h2, Boolean.Op.toNat]
+      · simp [gateSpec, compiledGate, ofBits_lowBits hi, h1, h2, h3, Boolean.Op.toNat]
 
-private theorem evalGate_compiled_eq_tableauVal (et : ExpTableau enc A) (a : α)
-    (c : Circuit Boolean.signature (width et a) (3 + 2 * width et a))
+private theorem op_toNat_lt_eight (op : Boolean.Op) : op.toNat < 8 := by
+  rcases op with (_ | _) | _ | _ | _ <;> decide
+
+private theorem compiledGate_decoded (et : ExpTableau enc A) (a : α)
+    {c : Circuit Boolean.signature (width et a) (3 + 2 * width et a)}
     (heval : ∀ u, u.length = width et a → evalCircuitOutputs c.code u = gateSpec et (a, u))
-    {i : ℕ} (hi : i < totalWires et a) :
-    (SuccinctCVPInstance.mk (width et a) c.code).evalGate i =
-      Tableau.val et.tm (et.T a) (padInput et a) i := by
+    {i : ℕ} (hi : i < 2 ^ width et a) :
+    (SuccinctCVPInstance.mk (width et a) c.code).gateOp i = (compiledGate et a i).1 ∧
+      (SuccinctCVPInstance.mk (width et a) c.code).gateArgs i = (compiledGate et a i).2 ∧
+      (SuccinctCVPInstance.mk (width et a) c.code).gateValid i = true := by
   let inst : SuccinctCVPInstance := ⟨width et a, c.code⟩
-  change inst.evalGate i = _
+  obtain ⟨hlen, hlt⟩ := compiledGate_wf et a hi
+  have harg_lt (j : ℕ) : (compiledGate et a i).2.getD j 0 < 2 ^ width et a := by
+    by_cases hj : j < (compiledGate et a i).2.length
+    · rw [List.getD_eq_getElem _ _ hj]
+      exact (hlt _ (List.getElem_mem hj)).trans hi
+    · rw [List.getD_eq_default _ _ (Nat.le_of_not_lt hj)]
+      exact Nat.two_pow_pos _
+  have hgb : inst.gateBits i = packGate (width et a) (compiledGate et a i).1.toNat
+      ((compiledGate et a i).2.getD 0 0) ((compiledGate et a i).2.getD 1 0) :=
+    (heval _ (BitString.length_lowBits _ _)).trans (gateSpec_eq_packGate et a hi)
+  obtain ⟨htag, hp1, hp2⟩ := ofBits_packGate_fields (op_toNat_lt_eight _) (harg_lt 0) (harg_lt 1)
+  have hopTag : inst.gateOpTag i = (compiledGate et a i).1.toNat := by
+    rw [SuccinctCVPInstance.gateOpTag, hgb]
+    exact htag
+  have hpred1 : inst.gatePred1 i = (compiledGate et a i).2.getD 0 0 := by
+    rw [SuccinctCVPInstance.gatePred1, hgb]
+    exact hp1
+  have hpred2 : inst.gatePred2 i = (compiledGate et a i).2.getD 1 0 := by
+    rw [SuccinctCVPInstance.gatePred2, hgb]
+    exact hp2
+  have hop : inst.gateOp i = (compiledGate et a i).1 := by
+    simp only [SuccinctCVPInstance.gateOp, hopTag, SuccinctCVPInstance.decodeOp_toNat,
+      Option.getD_some]
+  have hga : inst.gateArgs i = (compiledGate et a i).2 ∧ inst.gateValid i = true := by
+    rw [SuccinctCVPInstance.gateArgs, hop, hpred1, hpred2, SuccinctCVPInstance.gateValid, hopTag,
+      SuccinctCVPInstance.decodeOp_toNat, hpred1, hpred2]
+    rcases hg : (compiledGate et a i).1 with (_ | _) | _ | _ | _ <;>
+      rcases ha : (compiledGate et a i).2 with _ | ⟨w₁, _ | ⟨w₂, _ | ⟨w₃, t⟩⟩⟩ <;>
+      rw [hg] at hlen <;> rw [ha] at hlen hlt <;>
+      simp_all [Boolean.signature]
+  exact ⟨hop, hga.1, hga.2⟩
+
+private theorem interpretation_gate_eq {op₁ op₂ : Boolean.Op} {a₁ a₂ : List ℕ}
+    (h1 : op₁ = op₂) (h2 : a₁ = a₂) (f : ℕ → Bool) :
+    Boolean.interpretation op₁ (fun j => a₁[j.val]?.elim false f) =
+      Boolean.interpretation op₂ (fun j => a₂[j.val]?.elim false f) := by
+  subst h1 h2
+  rfl
+
+private theorem evalOutput_expandGates_eq (x : SuccinctCVPInstance)
+    (hv : ∀ j < 2 ^ x.numBits, x.gateValid j = true) {i : ℕ} (hi : i < 2 ^ x.numBits) :
+    Boolean.evalOutput [] x.expandGates i = Boolean.interpretation (x.gateOp i)
+      fun j => (x.gateArgs i)[j.val]?.elim false (Boolean.evalOutput [] x.expandGates) := by
+  have hi' : i < x.expandGates.length := by
+    simp only [SuccinctCVPInstance.expandGates, List.length_map, List.length_range]
+    exact hi
+  have hg : x.expandGates[i]? = some (x.gateOp i, x.gateArgs i) := by
+    rw [List.getElem?_eq_getElem hi']
+    simp only [SuccinctCVPInstance.expandGates, List.getElem_map, List.getElem_range]
+  have hcode := getD_evalCode Boolean.interpretation false [] (x.isCodeFrom_expandGates hv) hg
+  rw [List.length_nil, Nat.zero_add] at hcode
+  exact hcode
+
+private theorem evalOutput_compiled_eq (et : ExpTableau enc A) (a : α)
+    {c : Circuit Boolean.signature (width et a) (3 + 2 * width et a)}
+    (heval : ∀ u, u.length = width et a → evalCircuitOutputs c.code u = gateSpec et (a, u))
+    (hv : ∀ j < 2 ^ width et a, (SuccinctCVPInstance.mk (width et a) c.code).gateValid j = true)
+    {i : ℕ} (hi : i < 2 ^ width et a) {op : Boolean.Op} {args : List ℕ}
+    (hg : compiledGate et a i = (op, args)) :
+    Boolean.evalOutput [] (SuccinctCVPInstance.mk (width et a) c.code).expandGates i =
+      Boolean.interpretation op fun j => args[j.val]?.elim false
+        (Boolean.evalOutput [] (SuccinctCVPInstance.mk (width et a) c.code).expandGates) := by
+  obtain ⟨hop, hargs, -⟩ := compiledGate_decoded et a heval hi
+  exact (evalOutput_expandGates_eq (SuccinctCVPInstance.mk (width et a) c.code) hv hi).trans
+    (interpretation_gate_eq (hop.trans (congrArg Prod.fst hg))
+      (hargs.trans (congrArg Prod.snd hg))
+      (Boolean.evalOutput [] (SuccinctCVPInstance.mk (width et a) c.code).expandGates))
+
+private theorem eval_compiled_eq_tableauVal (et : ExpTableau enc A) (a : α)
+    {c : Circuit Boolean.signature (width et a) (3 + 2 * width et a)}
+    (heval : ∀ u, u.length = width et a → evalCircuitOutputs c.code u = gateSpec et (a, u))
+    (hv : ∀ j < 2 ^ width et a, (SuccinctCVPInstance.mk (width et a) c.code).gateValid j = true)
+    {i : ℕ} (hi : i < totalWires et a) :
+    Boolean.evalOutput [] (SuccinctCVPInstance.mk (width et a) c.code).expandGates i =
+      Tableau.val et.tm (et.T a) (padInput et a) i := by
   induction i using Nat.strongRecOn with
   | ind i ih =>
-    have hgb : inst.gateBits i = gateSpec et (a, BitString.lowBits (width et a) i) :=
-      heval _ (BitString.length_lowBits (width et a) i)
-    rw [SuccinctCVPInstance.evalGate_eq]
+    have hiW : i < 2 ^ width et a := hi.trans (totalWires_lt_two_pow_width et a)
     by_cases h1 : i < et.n a
-    · obtain ⟨htag, -, -⟩ := gateSpec_input_fields et a h1
-      have hop : inst.gateOp i =
-          .const ((padInput et a)[i]'(h1.trans_eq (length_padInput et a).symm)) := by
-        unfold SuccinctCVPInstance.gateOp SuccinctCVPInstance.gateOpTag
-        rw [hgb, htag]; split_ifs with hb <;> simp [hb, SuccinctCVPInstance.decodeOp]
-      rw [hop, Op.value, Tableau.val_input et.tm (h1.trans_eq (length_padInput et a).symm)]
-    · have hge : et.n a ≤ i := Nat.le_of_not_lt h1
-      have hg_lt : i - et.n a < numGates et.k et.State (et.T a) := by
-        simp only [totalWires] at hi; omega
-      set gc := gateCode et.tm (et.n a) (et.T a) (i - et.n a)
-      obtain ⟨htag, hp1, hp2⟩ := gateSpec_tableau_fields et a hge hi
-      have hwf : gc.2.length = Boolean.signature.Arity gc.1 ∧
-          ∀ w ∈ gc.2, w < et.n a + (i - et.n a) :=
-        gateCode_wf et.tm (n := et.n a) (T := et.T a) hg_lt
+    · exact (evalOutput_compiled_eq et a heval hv hiW (op := .const _) (args := []) (by
+        simp only [compiledGate, h1, ↓reduceDIte])).trans
+        (Tableau.val_input et.tm (h1.trans_eq (length_padInput et a).symm)).symm
+    · have hg_lt := Nat.sub_lt_left_of_lt_add (Nat.le_of_not_lt h1) hi
+      have hwf := gateCode_wf et.tm (n := et.n a) (T := et.T a) hg_lt
       have hadd := Tableau.val_add et.tm (T := et.T a) (x := padInput et a) (g := i - et.n a) hg_lt
-      rw [length_padInput et a, Nat.add_sub_cancel' hge,
-        Op.interpretation_eq_value _ (fun j =>
-          gc.2[j]?.elim false (Tableau.val et.tm (et.T a) (padInput et a)))] at hadd
-      rw [hadd]
-      have hop : inst.gateOp i = gc.1 := by
-        unfold SuccinctCVPInstance.gateOp SuccinctCVPInstance.gateOpTag
-        rw [hgb, htag, SuccinctCVPInstance.decodeOp_toNat]; rfl
-      have hpr1 : inst.gatePred1 i = gc.2.getD 0 0 := by
-        unfold SuccinctCVPInstance.gatePred1; rw [hgb]; exact hp1
-      have hpr2 : inst.gatePred2 i = gc.2.getD 1 0 := by
-        unfold SuccinctCVPInstance.gatePred2; rw [hgb]; exact hp2
-      rw [hop, hpr1, hpr2]
-      have harg (j : ℕ) (hj : j < gc.2.length) :
-          (if gc.2.getD j 0 < i then inst.evalGate (gc.2.getD j 0) else false) =
-            gc.2[j]?.elim false (Tableau.val et.tm (et.T a) (padInput et a)) := by
-        have hlt : gc.2[j]'hj < i := by have := hwf.2 _ (List.getElem_mem hj); omega
-        rw [List.getD_eq_getElem _ _ hj, List.getElem?_eq_getElem hj, ite_eq_left hlt]
-        exact ih _ hlt (hlt.trans hi)
-      exact Op.value_congr _ (fun ha => harg 0 (by omega)) (fun hb => harg 1 (by omega))
+      rw [length_padInput et a, Nat.add_sub_cancel' (Nat.le_of_not_lt h1)] at hadd
+      have hcg : compiledGate et a i =
+          ((gateCode et.tm (et.n a) (et.T a) (i - et.n a)).1,
+            (gateCode et.tm (et.n a) (et.T a) (i - et.n a)).2) := by
+        simp [compiledGate, h1, hi]
+      rw [evalOutput_compiled_eq et a heval hv hiW hcg, hadd]
+      refine congrArg (Boolean.interpretation _) (funext fun j => ?_)
+      by_cases hj : j.val < (gateCode et.tm (et.n a) (et.T a) (i - et.n a)).2.length
+      · have hlt : (gateCode et.tm (et.n a) (et.T a) (i - et.n a)).2[j.val] < i :=
+          Nat.lt_of_lt_of_eq (hwf.2 _ (List.getElem_mem hj))
+            (Nat.add_sub_cancel' (Nat.le_of_not_lt h1))
+        simp [List.getElem?_eq_getElem hj, ih _ hlt (hlt.trans hi)]
+      · simp [List.getElem?_eq_none (Nat.le_of_not_lt hj)]
 
 end Reduction
 
 /-! ### 3. `EXP`-hardness, `EXP`-completeness, and separation from `P` -/
-
-private theorem polyTimeHard_EXP_evalLast {α : Type} {enc : α ↪ List Bool} {A : Set α}
-    (et : ExpTableau enc A) (a : α)
-    (c : Circuit Boolean.signature (width et a) (3 + 2 * width et a))
-    (heval : ∀ u, u.length = width et a → evalCircuitOutputs c.code u = gateSpec et (a, u)) :
-    (SuccinctCVPInstance.mk (width et a) c.code).evalGate (2 ^ width et a - 1) =
-      Tableau.val et.tm (et.T a) (padInput et a) (outWire et.k et.State (et.n a) (et.T a)) := by
-  let inst : SuccinctCVPInstance := ⟨width et a, c.code⟩
-  change inst.evalGate (2 ^ width et a - 1) = _
-  have hgb : inst.gateBits (2 ^ width et a - 1) =
-      gateSpec et (a, BitString.lowBits (width et a) (2 ^ width et a - 1)) :=
-    heval _ (BitString.length_lowBits (width et a) _)
-  obtain ⟨htag, hp1, hp2⟩ := gateSpec_last_fields et a
-  have how_tw : outWire et.k et.State (et.n a) (et.T a) < totalWires et a :=
-    outWire_lt (k := et.k) (State := et.State) (et.n a) (et.T a)
-  have how_last : outWire et.k et.State (et.n a) (et.T a) < 2 ^ width et a - 1 := by
-    have := totalWires_lt_two_pow_width et a; omega
-  rw [SuccinctCVPInstance.evalGate_eq]
-  have hop : inst.gateOp (2 ^ width et a - 1) = .and := by
-    unfold SuccinctCVPInstance.gateOp SuccinctCVPInstance.gateOpTag; rw [hgb, htag]; rfl
-  have hpr1 : inst.gatePred1 (2 ^ width et a - 1) = outWire et.k et.State (et.n a) (et.T a) := by
-    unfold SuccinctCVPInstance.gatePred1; rw [hgb]; exact hp1
-  have hpr2 : inst.gatePred2 (2 ^ width et a - 1) = outWire et.k et.State (et.n a) (et.T a) := by
-    unfold SuccinctCVPInstance.gatePred2; rw [hgb]; exact hp2
-  rw [hop, hpr1, hpr2, Op.value, ite_eq_left how_last, Bool.and_self]
-  exact evalGate_compiled_eq_tableauVal et a c heval how_tw
 
 /-- **`SuccinctCVP` is `EXP`-hard** under polynomial-time many-one reductions: every problem in
 `EXP` has a succinct exponential tableau (`nonempty_expTableau_of_mem_EXP`), whose uniform gate
@@ -685,11 +599,25 @@ theorem polyTimeHard_EXP : PolyTimeHard @EXP encSuccinctCVP SuccinctCVP := by
     hW (unary_add' (const 3) (unary_mul' (const 2) hW))
     (computableInPolyTime_gateSpec et) (fun a u _ => length_gateSpec et a u)
   refine ⟨fun a => ⟨width et a, (cs a).code⟩, encSuccinctCVP_mk_polyTime hW hcode, fun a => ?_⟩
-  have hwf : (SuccinctCVPInstance.mk (width et a) (cs a).code).WellFormed :=
-    ⟨(SuccinctCVPInstance.codeValid_eq_true_iff _).2 ⟨cs a, rfl⟩,
-      fun i hi => gateValid_compiled et a (cs a) (heval a) hi⟩
-  rw [mem_iff_tableauVal_outWire et a]
-  simp [SuccinctCVP, hwf, polyTimeHard_EXP_evalLast et a (cs a) (heval a)]
+  have hv : ∀ i < 2 ^ width et a,
+      (SuccinctCVPInstance.mk (width et a) (cs a).code).gateValid i = true :=
+    fun i hi => (compiledGate_decoded et a (heval a) hi).2.2
+  have htw := totalWires_lt_two_pow_width et a
+  have : et.n a ≤ totalWires et a := Nat.le_add_right _ _
+  have hcg : compiledGate et a (2 ^ width et a - 1) =
+      (.and, [outWire et.k et.State (et.n a) (et.T a),
+        outWire et.k et.State (et.n a) (et.T a)]) := by
+    simp [compiledGate, show ¬ 2 ^ width et a - 1 < et.n a by omega,
+      show ¬ 2 ^ width et a - 1 < totalWires et a by omega]
+  have hev := evalOutput_compiled_eq et a (heval a) hv
+    (Nat.sub_lt (Nat.two_pow_pos (width et a)) Nat.zero_lt_one) hcg
+  simp only [Boolean.interpretation, List.getElem?_cons_zero, List.getElem?_cons_succ,
+    Option.elim_some, show (0 : Fin (Boolean.signature.Arity .and)).val = 0 from rfl,
+    show (1 : Fin (Boolean.signature.Arity .and)).val = 1 from rfl, Bool.and_self] at hev
+  rw [mem_iff_tableauVal_outWire et a, ← eval_compiled_eq_tableauVal et a (heval a) hv
+    (outWire_lt (k := et.k) (State := et.State) (et.n a) (et.T a)), ← hev]
+  exact ⟨fun h => ⟨⟨(SuccinctCVPInstance.codeValid_eq_true_iff _).2 ⟨cs a, rfl⟩, hv⟩, h⟩,
+    And.right⟩
 
 /-- **`SuccinctCVP` is `EXP`-complete** under polynomial-time many-one reductions. -/
 theorem polyTimeComplete_EXP : PolyTimeComplete @EXP encSuccinctCVP SuccinctCVP :=

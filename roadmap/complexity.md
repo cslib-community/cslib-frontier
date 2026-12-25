@@ -53,7 +53,7 @@ Containments, separations, closure properties, complete problems and reductions 
 - **Low and high hierarchies in NP** (Schöning): sparse NP sets lie in `Low₂` (Ko and Schöning), and so does graph isomorphism, via graph non-isomorphism in AM.
 - **Immunity**: complexity cores for `PSPACE`, core density (Orponen–Schöning) and core sizes (Juedes–Lutz).
   Also `DTIME(t)`-bi-immunity for constructible `t`, further Balcázar–Schöning results, almost-everywhere hardness, and Mayordomo's measure results.
-- **Exponential-time complete problems**: succinct circuit value for `EXP` and succinct SAT for `NEXP`, generalized games complete for `EXP`, and the isomorphism and density structure of `E`-complete sets.
+- **Exponential-time complete problems**: succinct circuit value for `EXP` (proved in the library's tag-and-predecessors formulation via [`SuccinctCVP.polyTimeComplete_EXP`](../CslibFrontier/Computability/Complexity/Problems/SuccinctCircuitValue/Completeness.lean); succinct SAT for `NEXP`, generalized games complete for `EXP`, and the isomorphism and density structure of `E`-complete sets remain open).
 
 ### Average-case complexity
 
