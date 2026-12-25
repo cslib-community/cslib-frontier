@@ -37,7 +37,7 @@ Every signing, confirmation, and disavowal algorithm validates canonical group-e
 `F.isElem`, and `undeniableConfirmCheck` / `undeniableDisavowCheck` additionally enforce canonical
 reduced scalar encodings (`F.isScalarWord`) on all challenge scalars and strictly positive challenge
 multipliers (`0 < ofBits`); consequently, a non-canonical message or signature word can be neither
-confirmed nor disavowed (`undeniableDisavowHonest_forgery_fail_le` requires
+confirmed nor disavowed (`undeniableDisavowHonest_forgery_fail_eq_zero` requires
 `F.isElem (d, zW) = true`), and `a ≡ 0 [MOD q]` challenge forgeries and non-canonical scalar shifts
 or zero-paddings are rejected. In every
 `CDH` and `DDH` game below, the adversary runs against a single public key on random group-element
@@ -100,7 +100,7 @@ oracle:
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.CDH.undeniableConfirmForge_randMsg_noOracle`:
   no-oracle random-message interactive confirmation unforgeability under `CDH`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.undeniableDisavowHonest_valid_eq_zero`,
-  `undeniableDisavowHonest_forgery_fail_eq_zero`, `undeniableDisavowHonest_forgery_fail_le`,
+  `undeniableDisavowHonest_forgery_fail_eq_zero`,
   `succProbability_undeniableDisavowSound_le`,
   `succProbability_undeniableDisavowMultiSound_le`, `negligible_undeniableDisavowMultiSound`:
   disavowal completeness and unconditional adaptive false-disavowal soundness.
@@ -837,7 +837,8 @@ theorem undeniableDisavowHonest_valid_eq_zero (n : ℕ) (d : F.Desc) (m : F.Carr
 
 /-- Exact completeness of honest disavowal on canonical forgeries `zW = encode d z` with
 `z ≠ sign x m`: because `undeniableConfirmChallenge` samples nonzero challenge scalars, honest
-two-challenge disavowal fails with probability `0` (disavows with probability `1`). -/
+two-challenge disavowal fails with probability `0` (disavows with probability `1`). Non-canonical
+`zW` fail `helem`, so non-canonical signature words can be neither confirmed nor disavowed. -/
 theorem undeniableDisavowHonest_forgery_fail_eq_zero (n : ℕ) (d : F.Desc) (m : F.Carrier d)
     (x : ZMod (F.order d)) {zW : List Bool} (helem : F.isElem (d, zW) = true)
     (hz : zW ≠ F.encode d (sign x m)) :
@@ -857,17 +858,6 @@ theorem undeniableDisavowHonest_forgery_fail_eq_zero (n : ℕ) (d : F.Desc) (m :
       F.natCast_ne_zero_of_mem_sampleNonzeroExp n d ha₂, not_false_eq_true, and_self, decide_true]
   simp only [heq, Game.failProbability, PMF.pure_apply, Bool.false_eq_true, ↓reduceIte,
     ENNReal.toNNReal_zero]
-
-/-- Completeness bound for honest disavowal on canonical forgeries `zW = encode d z` with
-`z ≠ sign x m`. Non-canonical `zW` fail `helem`, so non-canonical signature words can be neither
-confirmed nor disavowed. -/
-theorem undeniableDisavowHonest_forgery_fail_le (n : ℕ) (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d)) {zW : List Bool} (helem : F.isElem (d, zW) = true)
-    (hz : zW ≠ F.encode d (sign x m)) :
-    Game.failProbability (F.undeniableDisavowHonestGame n d m x zW) ≤
-      2 * (F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n := by
-  rw [F.undeniableDisavowHonest_forgery_fail_eq_zero n d m x helem hz]
-  exact zero_le
 
 /-- Two-challenge false-disavowal game against an arbitrary cheating signer `D` on a valid
 signature `(pk = x • g, z = sign x m)`. -/

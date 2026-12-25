@@ -447,29 +447,6 @@ example (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : F.Carri
     ofBits_bits, ZMod.val_natCast, Nat.mod_eq_of_lt haq]
   omega
 
--- Honest disavowal on canonical forgery `[true]` (`= encode d23 0 ≠ encode d23 (sign 3 g)`) on
--- `d23` fails with probability at most `2 / 11 + 2 / 2 ^ n`.
-example (n : ℕ) :
-    Game.failProbability
-        (schnorrDecodableGroups.undeniableDisavowHonestGame n d23
-          (schnorrDecodableGroups.generator d23) 3 [true]) ≤
-      2 * (schnorrDecodableGroups.order d23 : ℝ≥0)⁻¹ + 2 / 2 ^ n := by
-  refine schnorrDecodableGroups.undeniableDisavowHonest_forgery_fail_le n d23
-    (schnorrDecodableGroups.generator d23) 3
-    (by simp only [schnorrDecodableGroups_isElem]; decide) ?_
-  rw [← encode_d23_zero]
-  intro h
-  have hinj := schnorrDecodableGroups.encode_injective d23 h
-  have hs : Protocols.UndeniableSig.sign (3 : ZMod (schnorrDecodableGroups.order d23))
-      (schnorrDecodableGroups.generator d23) =
-      (3 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 := rfl
-  have hs0 : (0 : schnorrDecodableGroups.Carrier d23) =
-      (0 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 :=
-    (zero_smul _ _).symm
-  rw [hs, hs0] at hinj
-  exact (by decide : (3 : ZMod (schnorrDecodableGroups.order d23)) ≠ 0)
-    (schnorrDecodableGroups.smul_generator_injective d23 hinj.symm)
-
 -- Checked encoding-layout preservation for the `WordConfirmNoOracleForger` record migrations:
 -- encoded words are definitionally unchanged from the former tuple encodings.
 example (n : ℕ) (d : schnorrDecodableGroups.Desc) (pkW mW : List Bool) :
