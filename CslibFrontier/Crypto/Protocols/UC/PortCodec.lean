@@ -39,9 +39,8 @@ codec, clamping, and lowered-call certificate helpers.
   normalization `enc ∘ decode` for `WordCodec.ofDecoder` (for `PPTCertificate.normalize`).
 * `Cslib.Crypto.Protocols.UC.WordPort.isOraclePPTOn_netCall`: uniform strict oracle PPT for a
   lowered `queryNet` call on `WordInterface.net port`.
-* `Cslib.Crypto.Protocols.UC.computable_finset_mem`,
-  `Cslib.Crypto.Protocols.UC.computable_finset_notMem`: polynomial-time membership and
-  non-membership predicates for `Finset` over finite types.
+* `Cslib.Crypto.Protocols.UC.computable_finset_mem`: polynomial-time membership predicate for
+  `Finset` over finite types.
 * `Cslib.Crypto.Protocols.UC.WordPort.lowerWith_pure`, `.lowerWith_sample`, `.lowerWith_bind`,
   `.lowerWith_queryPure`, `.lowerWith_forwardParty`: port-parameterized `ProbOracleComp.lowerWith`
   combinators over `WordInterface.net port`.
@@ -49,11 +48,10 @@ codec, clamping, and lowered-call certificate helpers.
   `.isOraclePPTOn_lowerWith_sample`, `.isOraclePPTOn_lowerWith_bind`,
   `.isOraclePPTOn_lowerWith_sampleBind`, `.isOraclePPTOn_lowerWith_sampleBool`,
   `.isOraclePPTOn_lowerWith_cond`, `.isOraclePPTOn_lowerWith_ite`,
-  `.isOraclePPTOn_lowerWith_optionCases`, `.isOraclePPTOn_lowerWith_optionPairCases`,
-  `.isOraclePPTOn_lowerWith_optionCases2`, `.isOraclePPTOn_lowerWith_foldlM`,
-  `.isOraclePPTOn_lowerWith_foldlM_const`, `.isOraclePPTOn_lowerWith_queryBind`,
-  `.isOraclePPTOn_lowerWith_queryIgnore`: general lowered combinators over an arbitrary
-  `WordInterface E`.
+  `.isOraclePPTOn_lowerWith_optionCases`, `.isOraclePPTOn_lowerWith_optionCases2`,
+  `.isOraclePPTOn_lowerWith_foldlM`, `.isOraclePPTOn_lowerWith_foldlM_const`,
+  `.isOraclePPTOn_lowerWith_queryBind`, `.isOraclePPTOn_lowerWith_queryIgnore`: general lowered
+  combinators over an arbitrary `WordInterface E`.
 * `Cslib.Crypto.Protocols.UC.clampWord_clampWord`: clamping an already-clamped word is idempotent.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampWord`: clamping a word to a unary bound is
   computable in polynomial time.
@@ -119,16 +117,6 @@ theorem computable_finset_mem {ι γ : Type} [Finite ι] [DecidableEq ι] {encIn
     ComputableInPolyTime (fun a => decide (i a ∈ C a)) encIn encBool := by
   have : Fintype ι := Fintype.ofFinite ι
   exact (ComputableInPolyTime.of_finite (fun x : Finset ι × ι => decide (x.2 ∈ x.1))).comp
-    (hC.prod hi)
-
-/-- Testing `i ∉ C` on a finite set `C : Finset ι` over a finite type `ι` is polynomial-time. -/
-@[fun_prop]
-theorem computable_finset_notMem {ι γ : Type} [Finite ι] [DecidableEq ι] {encIn : γ ↪ List Bool}
-    {encS : Finset ι ↪ List Bool} {encI : ι ↪ List Bool} {C : γ → Finset ι} {i : γ → ι}
-    (hC : ComputableInPolyTime C encIn encS) (hi : ComputableInPolyTime i encIn encI) :
-    ComputableInPolyTime (fun a => decide (i a ∉ C a)) encIn encBool := by
-  have : Fintype ι := Fintype.ofFinite ι
-  exact (ComputableInPolyTime.of_finite (fun x : Finset ι × ι => decide (x.2 ∉ x.1))).comp
     (hC.prod hi)
 
 /-- Lifting a deterministic polynomial-time output into a `WordInterface E` via
@@ -209,45 +197,25 @@ theorem WordInterface.isOraclePPTOn_lowerWith_ite {ι α γ : Type} {E : ι → 
   (IsOraclePPTOn.ite hc hyes hno).congr fun _ _ _ _ => by split_ifs <;> simp
 
 /-- Branching a lowered `WordInterface E` program on `Option β` encoded via `encSilentOption eb`
-preserves uniform strict oracle PPT using any fallback value `d : β`. -/
+preserves uniform strict oracle PPT. -/
 theorem WordInterface.isOraclePPTOn_lowerWith_optionCases {ι α β γ : Type} {E : ι → Type}
     (I : WordInterface E) {ea : α ↪ List Bool} (eb : β ↪ List Bool) {ec : γ ↪ List Bool}
-    {lim : α → ℕ} (d : β) {o : α → Option β}
+    {lim : α → ℕ} {o : α → Option β}
     {hs : α → β → ProbOracleComp E γ} {hn : α → ProbOracleComp E γ}
     (ho : ComputableInPolyTime o ea (encSilentOption eb))
     (hys : IsOraclePPTOn (encProd ea eb) ec fun p =>
       ProbOracleComp.lowerWith I (lim p.1) (hs p.1 p.2))
     (hyn : IsOraclePPTOn ea ec fun a => ProbOracleComp.lowerWith I (lim a) (hn a)) :
     IsOraclePPTOn ea ec fun a =>
-      ProbOracleComp.lowerWith I (lim a) (Option.casesOn (o a) (hn a) (hs a)) := by
-  have hget : ComputableInPolyTime (fun a => (o a).getD d) ea eb :=
-    (ComputableInPolyTime.optionElimWithInput ho (.const d) (.snd ea eb)).of_enc_eq fun a => by
-      cases o a <;> rfl
-  exact (I.isOraclePPTOn_lowerWith_cond (c := fun a => (o a).isSome) (by realize_ppt)
-    (hys.preprocess (ComputableInPolyTime.id'.prod hget)) hyn).congr fun a _ _ _ => by
-      cases o a <;> rfl
-
-/-- Branching a lowered `WordInterface E` program on `Option (β₁ × β₂)` preserves uniform strict
-oracle PPT using any fallback pair `d : β₁ × β₂`. -/
-theorem WordInterface.isOraclePPTOn_lowerWith_optionPairCases {ι α β₁ β₂ γ : Type} {E : ι → Type}
-    (I : WordInterface E) {ea : α ↪ List Bool} (eb₁ : β₁ ↪ List Bool) (eb₂ : β₂ ↪ List Bool)
-    {ec : γ ↪ List Bool} {lim : α → ℕ} (d : β₁ × β₂) {o : α → Option (β₁ × β₂)}
-    {hs : α → β₁ → β₂ → ProbOracleComp E γ} {hn : α → ProbOracleComp E γ}
-    (ho : ComputableInPolyTime o ea (encSilentOption (encProd eb₁ eb₂)))
-    (hys : IsOraclePPTOn (encProd ea (encProd eb₁ eb₂)) ec fun p =>
-      ProbOracleComp.lowerWith I (lim p.1) (hs p.1 p.2.1 p.2.2))
-    (hyn : IsOraclePPTOn ea ec fun a => ProbOracleComp.lowerWith I (lim a) (hn a)) :
-    IsOraclePPTOn ea ec fun a =>
-      ProbOracleComp.lowerWith I (lim a)
-        (match o a with | some (b₁, b₂) => hs a b₁ b₂ | none => hn a) :=
-  (I.isOraclePPTOn_lowerWith_optionCases (encProd eb₁ eb₂) d (hs := fun a q => hs a q.1 q.2)
-    ho hys hyn).congr fun a _ _ _ => by rcases o a with _ | ⟨_, _⟩ <;> rfl
+      ProbOracleComp.lowerWith I (lim a) ((o a).elim (hn a) (hs a)) :=
+  (IsOraclePPTOn.optionElim ho hyn hys).of_eq fun a =>
+    (ProbOracleComp.lowerWith_option_elim I (lim a) (o a) (hn a) (hs a)).symm
 
 /-- Jointly branching a lowered `WordInterface E` program on two `encSilentOption`-encoded options
-preserves uniform strict oracle PPT using any fallback values `d₁ : β₁` and `d₂ : β₂`. -/
+preserves uniform strict oracle PPT. -/
 theorem WordInterface.isOraclePPTOn_lowerWith_optionCases2 {ι α β₁ β₂ γ : Type} {E : ι → Type}
-    (I : WordInterface E) {ea : α ↪ List Bool} (eb₁ : β₁ ↪ List Bool) (eb₂ : β₂ ↪ List Bool)
-    {ec : γ ↪ List Bool} {lim : α → ℕ} (d₁ : β₁) (d₂ : β₂)
+    (I : WordInterface E) {ea : α ↪ List Bool} (eb₁ : β₁ ↪ List Bool)
+    (eb₂ : β₂ ↪ List Bool) {ec : γ ↪ List Bool} {lim : α → ℕ}
     {o₁ : α → Option β₁} {o₂ : α → Option β₂}
     {hs : α → β₁ → β₂ → ProbOracleComp E γ} {hn : α → ProbOracleComp E γ}
     (ho₁ : ComputableInPolyTime o₁ ea (encSilentOption eb₁))
@@ -257,19 +225,14 @@ theorem WordInterface.isOraclePPTOn_lowerWith_optionCases2 {ι α β₁ β₂ γ
     (hyn : IsOraclePPTOn ea ec fun a => ProbOracleComp.lowerWith I (lim a) (hn a)) :
     IsOraclePPTOn ea ec fun a =>
       ProbOracleComp.lowerWith I (lim a)
-        (Option.casesOn (o₁ a) (hn a) fun b₁ => Option.casesOn (o₂ a) (hn a) (hs a b₁)) := by
-  have hg₁ : ComputableInPolyTime (fun a => (o₁ a).getD d₁) ea eb₁ :=
-    (ComputableInPolyTime.optionElimWithInput ho₁ (.const d₁) (.snd ea eb₁)).of_enc_eq
-      fun a => by cases o₁ a <;> rfl
-  have hg₂ : ComputableInPolyTime (fun a => (o₂ a).getD d₂) ea eb₂ :=
-    (ComputableInPolyTime.optionElimWithInput ho₂ (.const d₂) (.snd ea eb₂)).of_enc_eq
-      fun a => by cases o₂ a <;> rfl
-  have hpair : ComputableInPolyTime (fun a => (a, ((o₁ a).getD d₁, (o₂ a).getD d₂)))
-      ea (encProd ea (encProd eb₁ eb₂)) :=
-    ComputableInPolyTime.id'.prod (hg₁.prod hg₂)
-  exact (I.isOraclePPTOn_lowerWith_cond (c := fun a => (o₁ a).isSome && (o₂ a).isSome)
-    (by realize_ppt) (hys.preprocess hpair) hyn).congr fun a _ _ _ => by
-      cases o₁ a <;> cases o₂ a <;> rfl
+        ((o₁ a).elim (hn a) fun b₁ => (o₂ a).elim (hn a) (hs a b₁)) := by
+  have hreas : ComputableInPolyTime (fun q : (α × β₁) × β₂ => (q.1.1, (q.1.2, q.2)))
+      (encProd (encProd ea eb₁) eb₂) (encProd ea (encProd eb₁ eb₂)) := by
+    realize_ppt
+  refine I.isOraclePPTOn_lowerWith_optionCases eb₁ ho₁ ?_ hyn
+  exact I.isOraclePPTOn_lowerWith_optionCases eb₂
+    (ho₂.comp (ComputableInPolyTime.fst ea eb₁))
+    (hys.preprocess hreas) (hyn.preprocess (ComputableInPolyTime.fst ea eb₁))
 
 /-- Left-folding a fixed list of monadic steps over a `WordInterface E` preserves uniform strict
 oracle PPT. -/

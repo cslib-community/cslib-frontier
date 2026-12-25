@@ -106,7 +106,6 @@ theorem unary_succ_binary {κ : α → ℕ}
   binary_add' (unary_to_binary.comp hκ) (const 1)
 
 /-- Compare a binary `encNat` value against `κ + 1` with `κ` encoded in unary. -/
-@[fun_prop]
 theorem binary_lt_unary_succ {t κ : α → ℕ}
     (ht : ComputableInPolyTime t input encNat)
     (hκ : ComputableInPolyTime κ input encUnary) :

@@ -408,9 +408,9 @@ private theorem oppt_guardedAnd {n : ℕ} [NeZero n]
            | none => pure (AuthGMWNetR.ack, x.state)
          else pure (AuthGMWNetR.ack, x.state)) := by
   refine oppt_guardedNet hp hg ?_
-  refine ((subIface n).isOraclePPTOn_lowerWith_optionPairCases encNat encNat (0, 0) (hs := body)
-    (computable_ctx_and n) hbody oppt_ack).congr fun x _ _ _ => ?_
-  cases wireOpAsAnd ((x.state.party x.args.p1).wireCmdAt x.capVal x.args.w) <;> rfl
+  option_match_to_elim
+  exact (subIface n).isOraclePPTOn_lowerWith_optionCases (encProd encNat encNat)
+    (hs := fun x q => body x q.1 q.2) (computable_ctx_and n) hbody oppt_ack
 
 private theorem oppt_guardedInput {n : ℕ} [NeZero n]
     {P : NetCtx n → Prop} [∀ x, Decidable (P x)] {g : NetCtx n → Bool}
@@ -428,9 +428,9 @@ private theorem oppt_guardedInput {n : ℕ} [NeZero n]
            | none => pure (AuthGMWNetR.ack, x.state)
          else pure (AuthGMWNetR.ack, x.state)) := by
   refine oppt_guardedNet hp hg ?_
-  refine ((subIface n).isOraclePPTOn_lowerWith_optionCases (encFinEnum (Fin n)) 0
-    (computable_ctx_in n) hbody oppt_ack).congr fun x _ _ _ => ?_
-  cases wireOpAsInput ((x.state.party x.args.p1).wireCmdAt x.capVal x.args.w) <;> rfl
+  option_match_to_elim
+  exact (subIface n).isOraclePPTOn_lowerWith_optionCases (encFinEnum (Fin n))
+    (computable_ctx_in n) hbody oppt_ack
 
 private theorem oppt_guardedAndUnit {n : ℕ} [NeZero n]
     {P : NetCtx n → Prop} [∀ x, Decidable (P x)] {g : NetCtx n → Bool}
@@ -466,10 +466,10 @@ private theorem oppt_optAck {n : ℕ} [NeZero n] {α β : Type}
       (encProd (encProd ea eb) encBool) (encProd ea encBool) := by realize_ppt
   have hNone : ComputableInPolyTime (fun p : α × β => (AuthGMWNetR.ack, st p.1))
       (encProd ea eb) (encNetOut n) := by realize_ppt
-  exact ((subIface n).isOraclePPTOn_lowerWith_optionCases encBool false
+  option_match_to_elim
+  exact (subIface n).isOraclePPTOn_lowerWith_optionCases encBool
     (o := fun p : α × β => f p.2) (by realize_ppt) (hsome.preprocess hPre)
-    ((subIface n).isOraclePPTOn_lowerWith_pure (lim := fun p => lim p.1) hNone)).congr
-      fun p _ _ _ => by cases f p.2 <;> rfl
+    ((subIface n).isOraclePPTOn_lowerWith_pure (lim := fun p => lim p.1) hNone)
 
 private theorem oppt_guardedAndCollect {n : ℕ} [NeZero n]
     {P : NetCtx n → Prop} [∀ x, Decidable (P x)] {g : NetCtx n → Bool}
@@ -555,9 +555,9 @@ private theorem oppt_gateOpen {n : ℕ} [NeZero n] {γ : Type} {ec : γ ↪ List
         (match mpGMWGateOpen x.param.secParam (gp x) x.args.w x.args.op with
           | some (ids, exp) => hs x ids exp
           | none => hn x) := by
-  refine ((subIface n).isOraclePPTOn_lowerWith_optionPairCases (encList encNat) encBool ([], false)
-    (computable_ctx_gateOpen n hgp) hys hyn).congr fun x _ _ _ => ?_
-  rcases mpGMWGateOpen x.param.secParam (gp x) x.args.w x.args.op with _ | ⟨_, _⟩ <;> rfl
+  option_match_to_elim
+  exact (subIface n).isOraclePPTOn_lowerWith_optionCases (encProd (encList encNat) encBool)
+    (hs := fun x q => hs x q.1 q.2) (computable_ctx_gateOpen n hgp) hys hyn
 
 private theorem oppt_wireOpCases {n : ℕ} [NeZero n] {γ : Type} {ec : γ ↪ List Bool}
     {fIn : NetCtx n → Fin n → ProbOracleComp (AuthGMWSubSpec n) γ}
@@ -576,12 +576,11 @@ private theorem oppt_wireOpCases {n : ℕ} [NeZero n] {γ : Type} {ec : γ ↪ L
           | none => match wireOpAsAnd (some x.args.op) with
             | some (w₁, w₂) => fAnd x w₁ w₂
             | none => fOther x) := by
-  refine ((subIface n).isOraclePPTOn_lowerWith_optionCases (encFinEnum (Fin n)) 0
-    (computable_ctx_opIn n) hIn ?_).congr fun x _ _ _ => by
-      cases wireOpAsInput (some x.args.op) <;> rfl
-  refine ((subIface n).isOraclePPTOn_lowerWith_optionPairCases encNat encNat (0, 0)
-    (computable_ctx_opAnd n) hAnd hOther).congr fun x _ _ _ => by
-      rcases wireOpAsAnd (some x.args.op) with _ | ⟨_, _⟩ <;> rfl
+  option_match_to_elim
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases (encFinEnum (Fin n))
+    (computable_ctx_opIn n) hIn ?_
+  exact (subIface n).isOraclePPTOn_lowerWith_optionCases (encProd encNat encNat)
+    (hs := fun x q => fAnd x q.1 q.2) (computable_ctx_opAnd n) hAnd hOther
 
 private theorem oppt_netInitZero (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
@@ -786,60 +785,37 @@ private theorem oppt_netSyncRespond (n : ℕ) [NeZero n] :
         (netSyncRespond x.param.secParam x.capVal x.param.corrupted
           x.args.sk x.args.bit x.state) := by
   simp only [netSyncRespond, qPair_eq_or, dite_eq_ite]
+  option_match_to_elim
   refine (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
     ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_
       ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)))
     ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
-  refine ((subIface n).isOraclePPTOn_lowerWith_optionCases encBool false
-    (o := fun x : NetCtx n => x.state.pub.syncChallenge.lookup x.args.sk) (by realize_ppt) ?_
-    ?_).congr fun a _ _ _ => by cases a.state.pub.syncChallenge.lookup a.args.sk <;> rfl
-  · exact (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
-      ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
-      ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
-        (oppt_qMH_drop (by realize_ppt) (by realize_ppt) (by realize_ppt)
-          (oppt_qPairOr_drop (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-            ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))
-        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)))
-  · exact (subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases encBool (by realize_ppt) ?_
+    ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+  exact (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+    ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
+      (oppt_qMH_drop (by realize_ppt) (by realize_ppt) (by realize_ppt)
+        (oppt_qPairOr_drop (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+          ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))
+      ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)))
 
 private theorem oppt_netSyncVerify (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
       ProbOracleComp.lowerWith (subIface n) x.param.replyBound
         (netSyncVerify x.param.secParam x.capVal x.param.corrupted x.args.sk x.state) := by
   simp only [netSyncVerify, qPair_eq_or, dite_eq_ite]
+  option_match_to_elim
   refine (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
     ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_ oppt_ack)
     oppt_ack
-  let body (x : NetCtx n) (ch z : Bool) := do
-    let rm ← authGMWQueryMH x.args.sk.verifier
-      (.queryOpen x.args.sk.sender (mpGMWSyncCheckIds x.param.secParam x.args.sk.wire
-        x.args.sk.verifier x.args.sk.kind x.args.sk.round ch))
-    let rp ← qPairOr x.args.sk.verifier x.args.sk.sender (.queryOpen
-      (mpGMWPairCheckIds x.param.secParam x.args.sk.wire x.args.sk.kind x.args.sk.round ch))
-    if decide (rm = some (MultiHComOutput.openedLin x.args.sk.sender
-        (mpGMWSyncCheckIds x.param.secParam x.args.sk.wire x.args.sk.verifier
-          x.args.sk.kind x.args.sk.round ch) z)) &&
-        decide (rp = some (HComMulOutput.openedLin (mpGMWPairCheckIds x.param.secParam
-          x.args.sk.wire x.args.sk.kind x.args.sk.round ch) z)) then
-      pure (AuthGMWNetR.ack, x.state.updParty x.args.sk.verifier
-        { x.state.party x.args.sk.verifier with
-          syncVerified := x.args.sk :: (x.state.party x.args.sk.verifier).syncVerified })
-    else pure (AuthGMWNetR.ack, x.state)
-  have h0 : IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
-      ProbOracleComp.lowerWith (subIface n) x.param.replyBound
-        (Option.casesOn (x.state.pub.syncChallenge.lookup x.args.sk) (pure (.ack, x.state))
-          fun ch => Option.casesOn (x.state.pub.syncResponse.lookup x.args.sk)
-            (pure (.ack, x.state)) (body x ch)) := by
-    refine (subIface n).isOraclePPTOn_lowerWith_optionCases2 encBool encBool false false
-      (by realize_ppt) (by realize_ppt) ?_ oppt_ack
-    exact oppt_qMH (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      (oppt_qPairOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-        ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
-          ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
-          ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))
-  exact h0.congr fun x _ _ _ => by
-    cases x.state.pub.syncChallenge.lookup x.args.sk <;>
-      cases x.state.pub.syncResponse.lookup x.args.sk <;> rfl
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases2 encBool encBool
+    (by realize_ppt) (by realize_ppt) ?_ oppt_ack
+  exact oppt_qMH (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (oppt_qPairOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))
 
 private theorem oppt_checkPeerWire (n : ℕ) [NeZero n] (i j : Fin n) (hne : i ≠ j) :
     IsOraclePPTOn (encNetCtx n) encBool fun x : NetCtx n =>

@@ -487,14 +487,13 @@ private theorem oppt_netCommitData (n : ℕ) [NeZero n] :
         (netCommitData x.param.secParam x.capVal x.param.corrupted x.args.p1 x.args.slot
           x.state) := by
   dsimp only [netCommitData]
+  option_match_to_elim
   refine (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_ oppt_ack
-  refine ((subIface n).isOraclePPTOn_lowerWith_optionCases encBool false
-    (o := fun x : NetCtx n => (x.state.party x.args.p1).localBit.lookup x.args.slot) ?_ ?_
-    oppt_ack).congr fun x _ _ _ => by
-      cases (x.state.party x.args.p1).localBit.lookup x.args.slot <;> rfl
-  · realize_ppt
-  · exact oppt_qAllPeers_then (by realize_ppt) (by realize_ppt) (by realize_ppt)
-      ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases encBool
+    (o := fun x : NetCtx n => (x.state.party x.args.p1).localBit.lookup x.args.slot)
+    (by realize_ppt) ?_ oppt_ack
+  exact oppt_qAllPeers_then (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
 
 private theorem oppt_netCommitMask (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
@@ -543,12 +542,11 @@ private theorem oppt_netRespondCheck (n : ℕ) [NeZero n] :
         (netRespondCheck x.param.secParam x.capVal x.param.corrupted
           x.args.ck x.args.bit x.state) := by
   dsimp only [netRespondCheck]
+  option_match_to_elim
   refine (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_
     ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
-  refine ((subIface n).isOraclePPTOn_lowerWith_optionCases encBool false
-    (o := fun x : NetCtx n => x.state.pub.challenge.lookup x.args.ck) ?_ ?_ ?_).congr
-    fun x _ _ _ => by cases x.state.pub.challenge.lookup x.args.ck <;> rfl
-  · realize_ppt
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases encBool
+    (o := fun x : NetCtx n => x.state.pub.challenge.lookup x.args.ck) (by realize_ppt) ?_ ?_
   · exact (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
       ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
       ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
@@ -562,40 +560,17 @@ private theorem oppt_netVerifyCheck (n : ℕ) [NeZero n] :
       ProbOracleComp.lowerWith (subIface n) x.param.replyBound
         (netVerifyCheck x.param.secParam x.capVal x.param.corrupted x.args.vk x.state) := by
   simp only [netVerifyCheck, qPairSub_eq_or, dite_eq_ite]
+  option_match_to_elim
   refine (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt) ?_ oppt_ack
   refine (subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_ oppt_ack
-  let body (x : NetCtx n) (ch z : Bool) :
-      ProbOracleComp (MultiHComSubSpec n) (MultiHComNetR × MultiHComHybridWordState n) :=
-    if x.args.vk.verifier ∈ x.param.corrupted then
-      pure (MultiHComNetR.ack,
-        { x.state with
-          pub := { x.state.pub with pubVer := x.args.vk :: x.state.pub.pubVer } })
-    else do
-      let r ← qPairSubOr x.args.vk.verifier x.args.vk.check.sender
-        (.queryOpen (multiHComCheckIds x.param.secParam x.args.vk.check.id
-          x.args.vk.check.challenger x.args.vk.check.round ch))
-      if r = some (HComOutput.openedLin (multiHComCheckIds x.param.secParam x.args.vk.check.id
-          x.args.vk.check.challenger x.args.vk.check.round ch) z) then
-        pure (MultiHComNetR.ack,
-          { x.state with
-            pub := { x.state.pub with pubVer := x.args.vk :: x.state.pub.pubVer } })
-      else pure (MultiHComNetR.ack, x.state)
-  have h0 : IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
-      ProbOracleComp.lowerWith (subIface n) x.param.replyBound
-        (Option.casesOn (x.state.pub.challenge.lookup x.args.vk.check) (pure (.ack, x.state))
-          fun ch => Option.casesOn (x.state.pub.response.lookup x.args.vk.check)
-            (pure (.ack, x.state)) (body x ch)) := by
-    refine (subIface n).isOraclePPTOn_lowerWith_optionCases2 encBool encBool false false
-      (by realize_ppt) (by realize_ppt) ?_ oppt_ack
-    exact (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
-      ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
-      (oppt_qPairSubOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-        ((subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
-          ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
-          ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))
-  exact h0.congr fun x _ _ _ => by
-    cases x.state.pub.challenge.lookup x.args.vk.check <;>
-      cases x.state.pub.response.lookup x.args.vk.check <;> rfl
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases2 encBool encBool
+    (by realize_ppt) (by realize_ppt) ?_ oppt_ack
+  exact (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+    ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+    (oppt_qPairSubOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      ((subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))
+        ((subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt))))
 
 private theorem oppt_netDeliverCommit (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encNetCtx n) (encNetOut n) fun x : NetCtx n =>
@@ -622,18 +597,16 @@ private theorem oppt_netDeliverOpen (n : ℕ) [NeZero n] :
         (netDeliverOpen x.param.secParam x.param.corrupted
           x.args.p1 x.args.p2 x.args.ids x.state) := by
   simp only [netDeliverOpen, qPairSub_eq_or, dite_eq_ite]
+  option_match_to_elim
   refine (subIface n).isOraclePPTOn_lowerWith_ite (by realize_ppt)
     ((subIface n).isOraclePPTOn_lowerWith_cond (by realize_ppt)
       (oppt_qPairSubOr (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) ?_)
       oppt_ack)
     oppt_ack
-  refine ((subIface n).isOraclePPTOn_lowerWith_optionCases encBool false
+  refine (subIface n).isOraclePPTOn_lowerWith_optionCases encBool
     (o := fun p : NetCtx n × Option HComOutput =>
       extractPairOpened (p.1.args.ids.map (multiHComDataSlot n p.1.param.secParam)) p.2)
-    ?_ ?_ ?_).congr fun p _ _ _ => by
-      cases extractPairOpened (p.1.args.ids.map (multiHComDataSlot n p.1.param.secParam)) p.2 <;>
-        rfl
-  · realize_ppt
+    (by realize_ppt) ?_ ?_
   · exact (subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)
   · exact (subIface n).isOraclePPTOn_lowerWith_pure (by realize_ppt)
 
