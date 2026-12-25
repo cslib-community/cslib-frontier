@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalButterflyWidthNetwork
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RelayOldChecks
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeWireWords
+public import CslibFrontier.Foundations.Data.BitString.Block
 
 /-!
 # The relay request of an owner reads its four ports
@@ -26,7 +27,6 @@ clock, on the padded level, is one.
 
 ## Main definitions
 
-* `Cslib.Circuits.Frontier.ShrinkPacking.Recipe.portTape`: four port words side by side.
 * `Cslib.Circuits.Frontier.ShrinkPacking.Recipe.paddedPorts`: the four port words of a padded
   assignment at a butterfly position.
 * `Cslib.Circuits.Frontier.ShrinkPacking.Recipe.relayLead`: the literal relay request of a
@@ -35,9 +35,9 @@ clock, on the padded level, is one.
 ## Main results
 
 * `Cslib.Circuits.Frontier.ShrinkPacking.Recipe.levelRec_paddedButterfly`: the received bits of
-  a padded butterfly position are its port tape.
+  a padded butterfly position are its four ports side by side (`BitString.blocksEquiv`).
 * `Cslib.Circuits.Frontier.ShrinkPacking.Recipe.portRelay_accepts`: at a nonzero cursor, the
-  relay verifier accepts the relay lead followed by the framed port tape exactly when the padded
+  relay verifier accepts the relay lead followed by the four framed ports exactly when the padded
   clock's tensor is one.
 
 ## References
@@ -55,24 +55,6 @@ open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.Compi
 open Butterfly Butterfly.Clock Butterfly.Layers SlotDirection BinaryLane
 open Butterfly.PhysicalBucket (inputPortSize)
 open Turing Turing.MultiTapeTM Universal
-
-/-- Four port words of width `D` side by side: bit `j` is bit `j % D` of port `j / D`. -/
-def portTape {D : ℕ} (ports : Fin 4 → BitString D) : BitString (4 * D) :=
-  fun j => ports j.divNat j.modNat
-
-/-- Bit `i * D + j` of the port tape is bit `j` of port `i`. -/
-theorem portTape_apply {D : ℕ} (ports : Fin 4 → BitString D) (i : Fin 4) (j : Fin D)
-    (lt : i.val * D + j.val < 4 * D) : portTape ports ⟨i.val * D + j.val, lt⟩ = ports i j := by
-  have index : (⟨i.val * D + j.val, lt⟩ : Fin (4 * D)) = Fin.mkDivMod i j :=
-    Fin.ext (by simp only [Fin.mkDivMod, Nat.mkDivMod_def, Nat.mul_comm])
-  rw [index, portTape, Fin.divNat_mkDivMod, Fin.modNat_mkDivMod]
-
-/-- The listed port tape is the four listed ports in order. -/
-private theorem ofFn_portTape {D : ℕ} (ports : Fin 4 → BitString D) :
-    List.ofFn (portTape ports) = (List.ofFn fun i => List.ofFn (ports i)).flatten := by
-  rw [List.ofFn_mul]
-  exact congrArg List.flatten (congrArg List.ofFn (funext fun i =>
-    congrArg List.ofFn (funext fun j => portTape_apply ports i j _)))
 
 /-- The four port words of a padded assignment at a butterfly position, in the order of
 `Butterfly.packetArc`: outgoing stay, outgoing flip, incoming stay, incoming flip. -/
@@ -118,12 +100,13 @@ private theorem ofFn_paddedPorts {h d D : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ d)
 
 /-- **The received bits of a padded butterfly position are its four ports.** Padding slots have
 width zero, so the departures and arrivals of the position list exactly the outgoing stay,
-outgoing flip, incoming stay and incoming flip words, each of width `D`. -/
+outgoing flip, incoming stay and incoming flip words, each of width `D`, as the four blocks of
+`BitString.blocksEquiv`. -/
 theorem levelRec_paddedButterfly {h d D : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ d)
     (words : (a : BinaryLane.Arc h d h) → BitString (paddedButterflyWidth D a))
     (pos : Butterfly.Position h) :
     levelRec (paddedButterflyLevel hh d) (numberedButterflyPosition h pos) words =
-      List.ofFn (portTape (paddedPorts hd words pos)) := by
+      List.ofFn (BitString.blocksEquiv.symm (paddedPorts hd words pos)) := by
   let L := paddedButterflyLevel hh d
   let u := numberedButterflyPosition h pos
   let g (s : Fin d ⊕ Fin d) : List Bool := List.ofFn (words (L.halfArc u s))
@@ -147,7 +130,7 @@ theorem levelRec_paddedButterfly {h d D : ℕ} (hh : 2 ≤ h) (hd : 2 ≤ d)
     · exact congrArg List.flatten (congrArg List.ofFn (funext fun i =>
         ofFn_words_congr words (congrArg (L.halfArc u) (finSumFinEquiv_symm_apply_natAdd i))))
   rw [split, flatten_ofFn_two hd _ (fun i => empty (.inl i)),
-    flatten_ofFn_two hd _ (fun i => empty (.inr i)), ofFn_portTape]
+    flatten_ofFn_two hd _ (fun i => empty (.inr i)), BitString.ofFn_blocksEquiv_symm]
   simp only [List.ofFn_succ, List.ofFn_zero, List.flatten_cons, List.flatten_nil,
     List.append_nil, List.append_assoc, ofFn_paddedPorts hh hd]
   rfl
@@ -160,10 +143,10 @@ initial registers of the relay scan as its only words. -/
   RelayScan.requestEncoding
     (W, 55 * inputPortSize h low r k w + 58, List.ofFn (RelayScan.initial L (fun _ => 0)).regs)
 
-/-- The relay lead followed by the framed port tape is the relay request of the four ports. -/
+/-- The relay lead followed by the four framed ports is the relay request of the ports. -/
 private theorem relayLead_append {h low r k w W : ℕ} (pos : Position h)
     (ports : Fin 4 → BitString (inputPortSize h low r k w)) :
-    relayLead h low r k w pos W ++ (List.ofFn (portTape ports)).flatMap
+    relayLead h low r k w pos W ++ (List.ofFn (BitString.blocksEquiv.symm ports)).flatMap
         (fun b => if b then delimit (encNat 1) else delimit (encNat 0)) =
       RelayScan.requestEncoding (W, 55 * inputPortSize h low r k w + 58, relayWords pos ports) := by
   have framed (bits : List Bool) : encList encNat (bits.map Bool.toNat) =
@@ -171,12 +154,12 @@ private theorem relayLead_append {h low r k w W : ℕ} (pos : Position h)
     change (bits.map Bool.toNat).flatMap (delimit ∘ encNat) = _
     rw [List.flatMap_map]
     exact congrArg (List.flatMap · bits) (funext fun b => by cases b <;> rfl)
-  rw [ofFn_portTape, List.ofFn_eq_map, ← List.flatMap_def]
+  rw [BitString.ofFn_blocksEquiv_symm, List.ofFn_eq_map, ← List.flatMap_def]
   simp only [RelayScan.requestEncoding, relayWords, encProd_apply, encList_append,
     relayLead, List.append_assoc, ← framed, List.map_flatMap, List.map_ofFn]
   rfl
 
-/-- **The relay request on the port tape checks the relay factor.** Let `tm` decide the port
+/-- **The relay request on the four ports checks the relay factor.** Let `tm` decide the port
 checks from `threshold ≤ n` on, and let `v` be a position at a nonzero cursor with a padded
 assignment `words`. Let the end of the four port buffers,
 `relayBase + 4 * inputPortSize h low r k w`, plus `2 * (h + low)` fit in the private word width
@@ -199,8 +182,9 @@ theorem portRelay_accepts {tapes : ℕ} {Q : Type} [Fintype Q] (e : Q ↪ ℕ)
     (room : Fits W (relayBase + 4 * inputPortSize h low r k w + 2 * (h + low)))
     (clock : 55 * inputPortSize h low r k w + 58 ≤ n ^ 2) (width : W + 1 ≤ n) :
     requestAccepts bucket (desc e eBit tm) (n ^ 20)
-        (true, relayLead h low r k w v W ++ (List.ofFn (portTape (paddedPorts hd words v))).flatMap
-          (fun b => if b then delimit (encNat 1) else delimit (encNat 0))) = true ↔
+        (true, relayLead h low r k w v W ++
+          (List.ofFn (BitString.blocksEquiv.symm (paddedPorts hd words v))).flatMap
+            (fun b => if b then delimit (encNat 1) else delimit (encNat 0))) = true ↔
       (paddedButterflyNetwork hh hd (ordinalEquiv h low _)
         (Neighbors.mask (physicalSchedule h low r k w)) (fun _ _ => true)
         (FreeInput.localFactor (physicalSchedule h low r k w) (physicalRows pre cap.le start)
