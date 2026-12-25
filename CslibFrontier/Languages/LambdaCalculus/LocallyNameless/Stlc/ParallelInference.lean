@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 import Mathlib.Tactic.GCongr
 public import CslibFrontier.Algorithms.PRAM.Unification.BinaryFinish
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.IndexedPrincipalTyping
+public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.OpenTyping
 public import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.ParallelSetup
 
 /-!
@@ -46,8 +47,8 @@ universe u
 
 variable {n M P w : ℕ} {rule : WriteRule} {Base : Type*}
 
-/-- Zero identifies a variable and one identifies an arrow. Rigid symbols
-in the ambient language need no code unless a descriptor uses them. -/
+/-- Zero identifies a variable and one identifies an arrow. Atoms in
+the type language have no separate tag in the binary graph. -/
 private theorem arrowTagEncoding (Base : Type*) (rows : Fin n → ScopedRow n) :
     TagEncoding (graph Base rows) (tag rows) where
   zero := tag_eq_zero_iff rows
@@ -94,8 +95,8 @@ abbrev InferenceResult (layout : InferenceLayout n M) (Base : Type*)
 @[expose] def InferenceLayout.Accepts (layout : InferenceLayout n M) (memory : Memory M w) : Prop :=
   (memory layout.finish.peel.flagRoot).val = 0
 
-/-- Acceptance gives a principal typing. A type over any metavariable carrier
-is a typing of the input precisely when it is a substitution instance. -/
+/-- On acceptance, a type over any carrier of unknowns is a typing of
+the input precisely when it is an instance of the principal type. -/
 theorem InferenceResult.principal {layout : InferenceLayout n M}
     {rows : Fin n → ScopedRow n} {memory : Memory M w} {waves : ℕ}
     (result : InferenceResult layout Base rows memory waves)
@@ -106,16 +107,16 @@ theorem InferenceResult.principal {layout : InferenceLayout n M}
       let principal := principalTypes Base rows h (ScopedRow.resultPort row)
       Typing [] t principal ∧ ∀ {Meta : Type u} (A : Ty (Base ⊕ Meta)),
         Typing [] t A ↔ ∃ σ : Classes Base rows → Ty (Base ⊕ Meta),
-          principal.liftTypes (Sum.elim (fun b => .base (.inl b)) σ) = A := by
+          principal.subst σ = A := by
   let h := wellFounded_child (result.accepts.mp accepted)
   have typing := source.typing_of_indexed_principalTypes h
   refine ⟨h, typing, fun _ => ⟨fun ht => source.indexed_principalTypes_factor_typing covers h ht,
     ?_⟩⟩
   rintro ⟨σ, rfl⟩
-  exact typing.liftTypes (Sum.elim (fun b => .base (.inl b)) σ)
+  exact typing.liftTypes (Ty.subst σ ∘ Ty.base)
 
 /-- The returned label column locates the principal type of every numerical port
-in the descriptor table. Readback names residual metavariables by their label
+in the descriptor table. Readback names the remaining unknowns by their label
 addresses, with distinct addresses for distinct canonical classes. -/
 theorem InferenceResult.readback_matches_principalTypes {layout : InferenceLayout n M}
     {rows : Fin n → ScopedRow n} {memory : Memory M w} {waves : ℕ}
@@ -129,8 +130,7 @@ theorem InferenceResult.readback_matches_principalTypes {layout : InferenceLayou
       layout.finish.round.graph.components.ReadsFlatLabels memory labels ∧
       (∀ i, address (Quotient.mk _ i) = labels i) ∧
       ∀ p, typeTermEquiv.symm (returned.readback dag (labels (port p))) =
-        (principalTypes Base rows h p).liftTypes
-          (Sum.elim (fun b => .base (.inl b)) (fun c => .base (.inr (address c)))) := by
+        (principalTypes Base rows h p).subst (fun c => .base (.inr (address c))) := by
   obtain ⟨labels, address, dag, flat, atLabel, readback⟩ := result.readback h
   refine ⟨labels, address, dag, flat, atLabel, ?_⟩
   intro p
@@ -139,19 +139,9 @@ theorem InferenceResult.readback_matches_principalTypes {layout : InferenceLayou
     principalTypes, portTypes, Equiv.apply_symm_apply]
   simp only [typeTermEquiv_meta, TermRewriting.relabel_eq_subst]
 
-/-- Apply substitution to the recursive equation list for all slots at once. -/
-private theorem satisfies_liftTypes {Var X Y Vertex : Type*} [DecidableEq Var] {t : Term Var}
-    {port : TypeSlot t → Vertex} {v : Vertex → Ty X}
-    (valid : (TypeAssignment.ofSlots t (v ∘ port)).Satisfies [] []) (f : X → Ty Y) :
-    (TypeAssignment.ofSlots t ((fun i => (v i).liftTypes f) ∘ port)).Satisfies [] [] := by
-  have solves := (solvesTypeConstraints_iff_satisfies v (free := fun _ => none)
-    (Γ := []) (fun _ => rfl) t [] port).mpr valid
-  exact (solvesTypeConstraints_iff_satisfies _ (free := fun _ => none)
-    (Γ := []) (fun _ => rfl) t [] port).mp (solves.liftTypes f)
-
-/-- The labels and ordered descriptors in an accepted memory give a simultaneous
-typing of all source occurrences and binders. The joint typings are exactly its
-substitution instances, using the same substitution at every slot. -/
+/-- The labels and ordered descriptors in an accepted memory give a joint
+principal assignment for the empty stack. `IsPrincipalAssignment.assignment_iff`
+recovers simultaneous typings by substitution at all slots. -/
 theorem InferenceResult.joint_readback {layout : InferenceLayout n M}
     {rows : Fin n → ScopedRow n} {mem : Memory M w} {waves : ℕ}
     (result : InferenceResult layout Base rows mem waves)
@@ -163,42 +153,26 @@ theorem InferenceResult.joint_readback {layout : InferenceLayout n M}
     ∃ (labels : Fin (3 * n) → Fin (3 * n)) (dag : WellFounded returned.Child),
       let ty := fun p => typeTermEquiv.symm (returned.readback dag (labels (port p)))
       layout.finish.round.graph.components.ReadsFlatLabels mem labels ∧
-      (TypeAssignment.ofSlots t (ty ∘ source.ports)).Satisfies [] [] ∧
-      ∀ {Meta : Type u} (a : TypeAssignment (Base ⊕ Meta) t), a.Satisfies [] [] ↔
-        ∃ σ : Fin (3 * n) → Ty (Base ⊕ Meta), ∀ s,
-          (ty (source.ports s)).liftTypes (Sum.elim (fun b => .base (.inl b)) σ) = a.atSlot s := by
+      IsPrincipalAssignment ([] : List (Ty (Base ⊕ Empty))) t [] (ty ∘ source.ports) := by
   dsimp only
   have h := wellFounded_child (result.accepts.mp accepted)
   obtain ⟨labels, addr, dag, flat, _, read⟩ := result.readback_matches_principalTypes h
-  let R := decodeBinaryGraph (L := typeLanguage Base) layout.finish.peel.binary mem
-    TypeSymbol.arrow
-  let ty := fun p => typeTermEquiv.symm (R.readback dag (labels (port p)))
-  have valid : (TypeAssignment.ofSlots t (ty ∘ source.ports)).Satisfies [] [] := by
-    unfold ty R
-    rw [funext read]
-    apply satisfies_liftTypes
-    exact (source.satisfies_ofSlots_iff_constraints covers.symm.subset _).mpr
+  refine ⟨labels, dag, flat, ⟨Empty.elim, rfl⟩, ?_, ?_⟩
+  · rw [funext read]
+    have base := (source.satisfies_ofSlots_iff_constraints covers.symm.subset _).mpr
       (principalTypes_solves rows h)
-  refine ⟨labels, dag, flat, valid, ?_⟩
-  intro Meta a
-  constructor
-  · intro sat
+    simpa only [TypeAssignment.atSlot_ofSlots, Function.comp_def, List.map_nil] using
+      base.subst (fun c => .base (Sum.inr (addr c)))
+  · rintro _ a ⟨_, rfl⟩ sat
     obtain ⟨σ, factor⟩ := source.indexed_principalTypes_factor_assignment covers h sat
-    refine ⟨Function.extend addr σ (fun _ => a.root), fun s => ?_⟩
-    rw [read, Ty.liftTypes_liftTypes, ← factor s]
+    let fallback := fun _ : Fin (3 * n) => a.root
+    refine ⟨Function.extend addr σ fallback, rfl, fun s => ?_⟩
+    rw [Function.comp_apply, read, Ty.subst_subst, ← factor s]
     congr 1
-    funext x
-    cases x with
-    | inl b => rfl
-    | inr c => exact addr.injective.extend_apply σ (fun _ => a.root) c
-  · rintro ⟨σ, atSlots⟩
-    let f : Base ⊕ Fin (3 * n) → Ty (Base ⊕ Meta) := Sum.elim (fun b => .base (.inl b)) σ
-    have eq : (fun p => (ty p).liftTypes f) ∘ source.ports = a.atSlot := funext atSlots
-    have lifted := satisfies_liftTypes valid f
-    rwa [eq, TypeAssignment.ofSlots_atSlot] at lifted
+    exact funext (fun c => addr.injective.extend_apply σ fallback c)
 
 /-- Success bounds the peeling count by the maximum quotient height plus one. -/
-private theorem InferenceResult.waves_le_height {layout : InferenceLayout n M}
+theorem InferenceResult.waves_le_height {layout : InferenceLayout n M}
     {rows : Fin n → ScopedRow n} {memory : Memory M w} {waves d : ℕ}
     (result : InferenceResult layout Base rows memory waves)
     (h : WellFounded (quotient Base rows).Child)
@@ -245,10 +219,9 @@ private theorem wellFounded_iff_principalDepth_lt_top {Var : Type*} {row : Fin n
     obtain ⟨_, model, _⟩ := (numeric_iff_model rows τ).mp solves
     exact wellFounded_child model.closure_clashFree_acyclic.2
 
-private theorem phase_bounds {Var : Type*} {row : Fin n} {t : Term Var}
-    {rows : Fin n → ScopedRow n} (source : ResolvedLayout rows [] row t)
-    (covers : source.preorder.Perm (List.finRange n))
-    {d : ℕ} (bound : 3 * n ≤ d ∨ principalDepth t ≤ d) :
+private theorem phase_bounds {rows : Fin n → ScopedRow n} {d : ℕ}
+    (bound : 3 * n ≤ d ∨ ∃ h : WellFounded (quotient Base rows).Child,
+      ∀ q, (quotient Base rows).height h q ≤ d) :
     (graph Base rows).rounds (requests rows) (min d (3 * n)) =
       (graph Base rows).closure (requests rows) ∧
     (∀ {layout : InferenceLayout n M} {m : Memory M w} {waves : ℕ},
@@ -258,15 +231,41 @@ private theorem phase_bounds {Var : Type*} {row : Fin n} {t : Term Var}
     exact ⟨by simpa using (graph Base rows).rounds_eq_closure_card (requests rows),
       fun {_ _ _} result => (result.waveBound.trans size).trans (Nat.le_succ d)⟩
   rw [min_eq_left (le_of_not_ge size)]
-  have depth := bound.resolve_left size
-  have h := (wellFounded_iff_principalDepth_lt_top (Base := Base) source covers).mpr
-    (depth.trans_lt (ENat.natCast_lt_top d))
-  let : Fintype (Classes Base rows) := Fintype.ofFinite _
-  rw [← source.indexedGraph_height_sup_eq covers h, ENat.natCast_le_natCast] at depth
-  have heights (q : Classes Base rows) : (quotient Base rows).height h q ≤ d :=
-    (Finset.le_sup (f := (quotient Base rows).height h) (Finset.mem_univ q)).trans depth
+  obtain ⟨h, heights⟩ := bound.resolve_left size
   exact ⟨rounds_eq_closure_of_height_bound (graph_clashFree Base rows _) h heights,
     fun {_ _ _} result => result.waves_le_height h heights⟩
+
+/-- Solve an arbitrary table of binary rows. The vertex count always suffices.
+A height bound on an acyclic quotient bounds both saturation and peeling. -/
+theorem InferenceLayout.binary_spec (layout : InferenceLayout n M)
+    (kernels : layout.finish.round.Kernels rule P w) (lanes : 16 * (n + 1) ≤ P)
+    (worker : 2 ^ layout.finish.round.exponent ≤ P)
+    {rows : Fin n → ScopedRow n} (memory : Memory M w)
+    (encoded : layout.compiler.Encodes memory rows)
+    (width : M ≤ 2 ^ w) (Base : Type*) {d : ℕ}
+    (bound : 3 * n ≤ d ∨ ∃ h : WellFounded (quotient Base rows).Child,
+      ∀ q, (quotient Base rows).height h q ≤ d) :
+    (layout.program kernels).FramedSpec rule memory Set.univ
+      (layout.limit kernels d (d + 1)) (fun m =>
+        ∃ waves, InferenceResult layout Base rows m waves) := by
+  obtain ⟨stable, wavesLe⟩ := phase_bounds (M := M) (w := w) bound
+  obtain ⟨ready, setup, _, cost, label, labels, initial, data, running, clash⟩ :=
+    layout.setup_spec lanes kernels memory encoded width Base
+  have eq := packedInputs_label rows label (fun _ => 0)
+  obtain ⟨waves, out, solved, _, solveCost, result⟩ :=
+    layout.finish.solve_spec (graph Base rows) TypeSymbol.arrow (graph_binary Base rows)
+      (requests rows) rule kernels worker ready.memory width _
+      (packed rows label (fun _ => 0)) (arrowTagEncoding Base rows) data
+      (by rw [eq]; exact labels) (by rw [eq]; exact initial) running clash
+      (Nat.add_le_add_right (min_le_right _ _) 1) stable
+  refine ⟨_, Program.run_seq setup solved, fun a h => (h (Set.mem_univ a)).elim,
+    (Usage.thenDo_mono cost solveCost).trans ?_, waves, result⟩
+  unfold InferenceLayout.limit FinishLayout.limit
+  have hw := wavesLe result
+  gcongr
+  · exact min_le_left _ _
+  · exact ⟨Nat.add_le_add_left (Nat.mul_le_mul_right _ hw) _,
+      Nat.add_le_add_left (Nat.mul_le_mul_right _ hw) _, le_rfl⟩
 
 /-- The vertex count bounds the number of strict rounds for any input.
 A bound on principal depth suffices for both phases on a well-typed input.
@@ -283,25 +282,18 @@ theorem InferenceLayout.program_spec (layout : InferenceLayout n M)
       (layout.limit kernels d (d + 1)) (fun m =>
         (layout.Accepts m ↔ principalDepth t < ⊤) ∧
         ∃ waves, InferenceResult layout Base rows m waves) := by
-  obtain ⟨stable, wavesLe⟩ := phase_bounds (Base := Base) (M := M) (w := w) source covers bound
-  obtain ⟨ready, setup, _, cost, label, labels, initial, data, running, clash⟩ :=
-    layout.setup_spec lanes kernels memory encoded width Base
-  have eq := packedInputs_label rows label (fun _ => 0)
-  obtain ⟨waves, out, solved, _, solveCost, result⟩ :=
-    layout.finish.solve_spec (graph Base rows) TypeSymbol.arrow (graph_binary Base rows)
-      (requests rows) rule kernels worker ready.memory width _
-      (packed rows label (fun _ => 0)) (arrowTagEncoding Base rows) data
-      (by rw [eq]; exact labels) (by rw [eq]; exact initial) running clash
-      (Nat.add_le_add_right (min_le_right _ _) 1) stable
-  refine ⟨_, Program.run_seq setup solved, fun a h => (h (Set.mem_univ a)).elim,
-    (Usage.thenDo_mono cost solveCost).trans ?_, ?_, waves, result⟩
-  · unfold InferenceLayout.limit FinishLayout.limit
-    have hw := wavesLe result
-    gcongr
-    · exact min_le_left _ _
-    · exact ⟨Nat.add_le_add_left (Nat.mul_le_mul_right _ hw) _,
-        Nat.add_le_add_left (Nat.mul_le_mul_right _ hw) _, le_rfl⟩
-  · rw [InferenceLayout.Accepts, result.accepts,
+  refine (layout.binary_spec kernels lanes worker memory encoded width Base
+    (d := d) (bound.imp_right ?_)).map ?_
+  · intro depth
+    have h := (wellFounded_iff_principalDepth_lt_top (Base := Base) source covers).mpr
+      (depth.trans_lt (ENat.natCast_lt_top d))
+    let : Fintype (Classes Base rows) := Fintype.ofFinite _
+    rw [← source.indexedGraph_height_sup_eq covers h, ENat.natCast_le_natCast] at depth
+    exact ⟨h, fun q =>
+      (Finset.le_sup (f := (quotient Base rows).height h) (Finset.mem_univ q)).trans depth⟩
+  · rintro m ⟨waves, result⟩
+    refine ⟨?_, waves, result⟩
+    rw [InferenceLayout.Accepts, result.accepts,
       ← wellFounded_iff_principalDepth_lt_top (Base := Base) source covers]
     exact ⟨wellFounded_child, fun h => ⟨h.transGen.irrefl.irrefl⟩⟩
 

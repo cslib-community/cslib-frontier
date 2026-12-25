@@ -59,8 +59,10 @@ primary-source internal PDF section/theorem locators, or `register_result` entri
 
 * `Cslib.Crypto.RLWE.TFHE.IsNegacyclicLUT`, `Cslib.Crypto.RLWE.TFHE.testPoly`: negacyclic lookup
   table predicate and test-polynomial encoding.
-* `Cslib.Crypto.RLWE.TFHE.IsBootstrappingKey`, `Cslib.Crypto.RLWE.TFHE.blindRotate`: RGSW
-  bootstrapping-key predicate and `n`-step CMux blind rotation.
+* `Cslib.Crypto.RLWE.TFHE.IsBootstrappingKey`, `Cslib.Crypto.RLWE.TFHE.blindRotateAcc`,
+  `Cslib.Crypto.RLWE.TFHE.blindRotateAccImpl`, `Cslib.Crypto.RLWE.TFHE.blindRotate`: RGSW
+  bootstrapping-key predicate and `n`-step CMux blind rotation (from an encrypted accumulator,
+  with a materialized `Vector`-backed compiler implementation, or from a trivial test polynomial).
 * `Cslib.Crypto.RLWE.TFHE.LWECiphertext`, `Cslib.Crypto.RLWE.TFHE.LWECiphertext.phase`,
   `Cslib.Crypto.RLWE.TFHE.sampleExtract`: structured scalar LWE ciphertext, phase, and RLWE-to-LWE
   sample extraction.
@@ -75,16 +77,23 @@ primary-source internal PDF section/theorem locators, or `register_result` entri
 
 * `Cslib.Crypto.RLWE.TFHE.coeffs_zero_negacyclicMonomial_mul_testPoly`: negacyclic test-polynomial
   rotation places `f x` at coefficient `0`.
-* `Cslib.Crypto.RLWE.TFHE.phase_blindRotate`,
-  `Cslib.Crypto.RLWE.TFHE.phase_blindRotate_testPoly_coeff0`: `n`-step CMux blind-rotation phase
-  and purely additive noise bound `≤ n * (2 * ℓ * d * (2 ^ b_g - 1) * B_rgsw)`.
+* `Cslib.Crypto.RLWE.TFHE.blindRotateAcc_eq`,
+  `Cslib.Crypto.RLWE.TFHE.blindRotateAcc_eq_blindRotateAccImpl`,
+  `Cslib.Crypto.RLWE.TFHE.negacyclicMonomial_val_add`,
+  `Cslib.Crypto.RLWE.TFHE.phase_blindRotateAcc`, `Cslib.Crypto.RLWE.TFHE.phase_blindRotate`,
+  `Cslib.Crypto.RLWE.TFHE.phase_blindRotate_testPoly_coeff0`: `n`-step CMux blind-rotation defining
+  equation, `@[csimp]` materialized accumulator equivalence, modular monomial-exponent addition,
+  encrypted-accumulator phase/noise bound, and trivial-accumulator phase/noise bound
+  `≤ n * (2 * ℓ * d * (2 ^ b_g - 1) * B_rgsw)`.
 * `Cslib.Crypto.RLWE.TFHE.phase_sampleExtract`: exact RLWE-to-LWE sample-extraction phase identity.
-* `Cslib.Crypto.RLWE.TFHE.phase_lweKeySwitch`, `Cslib.Crypto.RLWE.TFHE.abs_lweKSNoise_le`: exact
-  LWE key-switching phase identity and sharp noise bound `≤ d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks`.
+* `Cslib.Crypto.RLWE.TFHE.radix_recompose_zmod`, `Cslib.Crypto.RLWE.TFHE.phase_lweKeySwitch`,
+  `Cslib.Crypto.RLWE.TFHE.abs_lweKSNoise_le`: base-`2^b` `ZMod q` radix recomposition, exact
+  LWE key-switching phase identity, and sharp noise bound `≤ d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks`.
 * `Cslib.Crypto.RLWE.TFHE.phase_lweModSwitch_error_le`: scalar LWE modulus-switching rounding bound
   `≤ (1 + BitString.weight s_in) / 2`.
-* `Cslib.Crypto.RLWE.TFHE.phase_pbs`, `Cslib.Crypto.RLWE.TFHE.pbs_correct`,
-  `Cslib.Crypto.RLWE.TFHE.pbs_correct_of_scaled`, `Cslib.Crypto.RLWE.TFHE.pbs_decode_correct`:
+* `Cslib.Crypto.RLWE.TFHE.exists_offset_mod_eq`, `Cslib.Crypto.RLWE.TFHE.phase_pbs`,
+  `Cslib.Crypto.RLWE.TFHE.pbs_correct`, `Cslib.Crypto.RLWE.TFHE.pbs_correct_of_scaled`,
+  `Cslib.Crypto.RLWE.TFHE.pbs_decode_correct`: wrapped mod-`M` rational-to-integer offset lemma,
   end-to-end programmable bootstrapping correctness, input-independent output noise bound, and
   rounded `ZMod.modulusSwitch p` decoding correctness.
 
@@ -167,15 +176,67 @@ theorem coeffs_zero_negacyclicMonomial_mul_testPoly {d q : ℕ} [NeZero d]
     (bk : Fin n → RGSWCiphertext d q ℓ) (e₀ e₁ : Fin n → Fin ℓ → Negacyclic ℤ d) : Prop :=
   ∀ i : Fin n, IsRGSW b_g S (if s_in i then 1 else 0) (bk i) (e₀ i) (e₁ i)
 
-/-- **`n`-step CMux blind rotation (`blindRotate`)**: initializes the accumulator to
-`⟨0, X^{-b} * tv⟩` and folds `rgswCMux b_g ℓ (bk i) acc (acc.mulConst (X^{a_i}))` over
-`i : Fin n`. -/
+/-- **`n`-step CMux blind rotation from an encrypted accumulator (`blindRotateAcc`)**: initializes
+the accumulator to `acc₀.mulConst (X^{-b})` and folds
+`rgswCMux b_g ℓ (bk i) acc (acc.mulConst (X^{a_i}))` over `i : Fin n`. -/
+def blindRotateAcc {d q ℓ n : ℕ} (b_g : ℕ)
+    (bk : Fin n → RGSWCiphertext d q ℓ) (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d))
+    (acc₀ : Ciphertext d q) : Ciphertext d q :=
+  Fin.foldl n
+    (fun acc i => rgswCMux b_g ℓ (bk i) acc (acc.mulConst (negacyclicMonomial (a i).val)))
+    (acc₀.mulConst (negacyclicMonomial (2 * d - b.val)))
+
+/-- Defining equation of `blindRotateAcc`. -/
+theorem blindRotateAcc_eq {d q ℓ n : ℕ} (b_g : ℕ)
+    (bk : Fin n → RGSWCiphertext d q ℓ) (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d))
+    (acc₀ : Ciphertext d q) :
+    blindRotateAcc b_g bk a b acc₀ =
+      Fin.foldl n
+        (fun acc i => rgswCMux b_g ℓ (bk i) acc (acc.mulConst (negacyclicMonomial (a i).val)))
+        (acc₀.mulConst (negacyclicMonomial (2 * d - b.val))) := by
+  rfl
+
+private def materializePoly {R : Type*} {d : ℕ} (p : Negacyclic R d) : Negacyclic R d :=
+  Negacyclic.ofCoeffs (Vector.ofFn p.coeffs).get
+
+private theorem materializePoly_eq {R : Type*} {d : ℕ} (p : Negacyclic R d) :
+    materializePoly p = p :=
+  Negacyclic.ext (funext fun j => Vector.getElem_ofFn j.isLt)
+
+private def materializeCiphertext {d q : ℕ} (ct : Ciphertext d q) : Ciphertext d q :=
+  ⟨materializePoly ct.mask, materializePoly ct.body⟩
+
+private theorem materializeCiphertext_eq {d q : ℕ} (ct : Ciphertext d q) :
+    materializeCiphertext ct = ct := by
+  cases ct
+  simp only [materializeCiphertext, materializePoly_eq]
+
+/-- Materialized `Vector`-backed compiler implementation of `blindRotateAcc`: tabulates the
+`Negacyclic (ZMod q) d` mask and body coefficients of the initial accumulator, each step's
+monomial-rotated candidate, and each `rgswCMux` output into `Vector (ZMod q) d` arrays so every
+round executes once in `O(ℓ * d ^ 2)` time without building exponential closure trees across `n`. -/
+def blindRotateAccImpl {d q ℓ n : ℕ} (b_g : ℕ)
+    (bk : Fin n → RGSWCiphertext d q ℓ) (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d))
+    (acc₀ : Ciphertext d q) : Ciphertext d q :=
+  Fin.foldl n
+    (fun acc i =>
+      let accRot := materializeCiphertext (acc.mulConst (negacyclicMonomial (a i).val))
+      materializeCiphertext (rgswCMux b_g ℓ (bk i) acc accRot))
+    (materializeCiphertext (acc₀.mulConst (negacyclicMonomial (2 * d - b.val))))
+
+/-- Compiled code replaces `blindRotateAcc` with `blindRotateAccImpl`, avoiding exponential
+`Negacyclic` closure blowup across `n` steps in `blindRotateAcc`, `blindRotate`, and `pbs`. -/
+@[csimp] theorem blindRotateAcc_eq_blindRotateAccImpl :
+    @blindRotateAcc = @blindRotateAccImpl := by
+  funext d q ℓ n b_g bk a b acc₀
+  simp only [blindRotateAcc, blindRotateAccImpl, materializeCiphertext_eq]
+
+/-- **`n`-step CMux blind rotation (`blindRotate`)**: delegates to `blindRotateAcc` on the trivial
+accumulator `⟨0, tv⟩`. -/
 def blindRotate {d q ℓ n : ℕ} (b_g : ℕ)
     (bk : Fin n → RGSWCiphertext d q ℓ) (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d))
     (tv : Negacyclic (ZMod q) d) : Ciphertext d q :=
-  Fin.foldl n
-    (fun acc i => rgswCMux b_g ℓ (bk i) acc (acc.mulConst (negacyclicMonomial (a i).val)))
-    ⟨0, negacyclicMonomial (2 * d - b.val) * tv⟩
+  blindRotateAcc b_g bk a b ⟨0, tv⟩
 
 theorem blindRotate_eq {d q ℓ n : ℕ} (b_g : ℕ)
     (bk : Fin n → RGSWCiphertext d q ℓ) (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d))
@@ -184,7 +245,7 @@ theorem blindRotate_eq {d q ℓ n : ℕ} (b_g : ℕ)
       Fin.foldl n
         (fun acc i => rgswCMux b_g ℓ (bk i) acc (acc.mulConst (negacyclicMonomial (a i).val)))
         ⟨0, negacyclicMonomial (2 * d - b.val) * tv⟩ := by
-  rfl
+  simp [blindRotate, blindRotateAcc_eq, Ciphertext.mulConst]
 
 /-- Multiplying `X^{-x}` by `X^y` in `Negacyclic (ZMod q) d` produces `X^{-(x - y)}` modulo
 `2 * d`. -/
@@ -199,6 +260,90 @@ theorem negacyclicMonomial_step_exp {d q : ℕ} [NeZero d] (x y : ZMod (2 * d)) 
         by simp [Nat.cast_sub (ZMod.val_lt _).le, sub_eq_add_neg, add_comm])
   rw [← negacyclicMonomial_add, ← negacyclicMonomial_mod_two_mul, hmod,
     negacyclicMonomial_mod_two_mul]
+
+/-- Multiplying `X^x` by `X^y` in `Negacyclic (ZMod q) d` produces `X^{x + y}` modulo `2 * d`. -/
+theorem negacyclicMonomial_val_add {d q : ℕ} (x y : ZMod (2 * d)) :
+    negacyclicMonomial (R := ZMod q) (d := d) x.val *
+      negacyclicMonomial (R := ZMod q) (d := d) y.val =
+      negacyclicMonomial (R := ZMod q) (d := d) (x + y).val := by
+  by_cases hd : d = 0
+  · subst hd
+    ext i
+    exact i.elim0
+  let : NeZero (2 * d) := ⟨by omega⟩
+  rw [← negacyclicMonomial_add, ← negacyclicMonomial_mod_two_mul,
+    ← negacyclicMonomial_mod_two_mul (x + y).val]
+  congr 1
+  have h := congrArg ZMod.val (show ((x.val + y.val : ℕ) : ZMod (2 * d)) = x + y by simp)
+  rw [ZMod.val_natCast] at h
+  exact h.trans (Nat.mod_eq_of_lt (ZMod.val_lt _)).symm
+
+/-- **`n`-step encrypted-accumulator blind-rotation phase and noise bound
+(`phase_blindRotateAcc`)**: if `acc₀` encrypts `tv` with initial noise `‖e₀_init‖_∞ ≤ B_init`,
+blind-rotating `acc₀` over `(a, b)` under a valid bootstrapping key `bk` for binary secret `s_in`
+produces an RLWE encryption of `X^{-(b - a ⬝ᵥ binarySecret (2 * d) s_in)} * tv` with additive noise
+`‖e_br‖_∞ ≤ B_init + n * (2 * ℓ * d * (2 ^ b_g - 1) * B_rgsw)`. -/
+theorem phase_blindRotateAcc {d q ℓ n : ℕ} [NeZero q]
+    (b_g B_rgsw B_init : ℕ) (hq : q ≤ 2 ^ (ℓ * b_g))
+    (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)
+    (bk : Fin n → RGSWCiphertext d q ℓ) (e₀ e₁ : Fin n → Fin ℓ → Negacyclic ℤ d)
+    (hbk : IsBootstrappingKey b_g S s_in bk e₀ e₁)
+    (he₀ : ∀ k j i, |(e₀ k j).coeffs i| ≤ B_rgsw)
+    (he₁ : ∀ k j i, |(e₁ k j).coeffs i| ≤ B_rgsw)
+    (a : Fin n → ZMod (2 * d)) (b : ZMod (2 * d))
+    (acc₀ : Ciphertext d q) (tv : Negacyclic (ZMod q) d) (e₀_init : Negacyclic ℤ d)
+    (hacc₀ : acc₀.phase S = tv + castPoly e₀_init)
+    (he₀_init : ∀ i : Fin d, |e₀_init.coeffs i| ≤ B_init) :
+    ∃ e_br : Negacyclic ℤ d,
+      (blindRotateAcc b_g bk a b acc₀).phase S =
+        negacyclicMonomial (2 * d - (b - a ⬝ᵥ binarySecret (2 * d) s_in).val) * tv +
+          castPoly e_br ∧
+      ∀ i : Fin d,
+        |e_br.coeffs i| ≤ B_init + n * (2 * ℓ * d * (2 ^ b_g - 1 : ℕ) * B_rgsw) := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · exact ⟨0, Negacyclic.ext (funext fun i => i.elim0), fun i => i.elim0⟩
+  have : NeZero d := ⟨hd.ne'⟩
+  induction n with
+  | zero =>
+    refine ⟨negacyclicMonomial (2 * d - b.val) * e₀_init, ?_, fun i => ?_⟩
+    · simp only [blindRotateAcc_eq, Fin.foldl_zero, Ciphertext.phase_mulConst, hacc₀, mul_add,
+        map_mul, mapPoly_negacyclicMonomial, dotProduct, Fin.sum_univ_zero, sub_zero]
+    · simpa only [Nat.cast_zero, zero_mul, add_zero] using
+        abs_negacyclicMonomial_mul_le _ he₀_init i
+  | succ k ih =>
+    obtain ⟨e_prev, hprev_ph, hprev_bd⟩ := ih (Fin.init s_in) (Fin.init bk) (Fin.init e₀)
+      (Fin.init e₁) (fun r => hbk r.castSucc) (fun r => he₀ r.castSucc) (fun r => he₁ r.castSucc)
+      (Fin.init a)
+    set acc := blindRotateAcc b_g (Fin.init bk) (Fin.init a) b acc₀
+    let acc₁ := acc.mulConst (negacyclicMonomial (a (Fin.last k)).val)
+    let e_rot :=
+      if s_in (Fin.last k) then negacyclicMonomial (a (Fin.last k)).val * e_prev else e_prev
+    set e_ext := rgswExtNoise b_g ℓ (acc₁ - acc) (e₀ (Fin.last k)) (e₁ (Fin.last k))
+    have hcmux := phase_rgswCMux_bool b_g ℓ B_rgsw hq S (s_in (Fin.last k)) (bk (Fin.last k))
+      (e₀ (Fin.last k)) (e₁ (Fin.last k)) (hbk (Fin.last k)) (he₀ (Fin.last k)) (he₁ (Fin.last k))
+      acc acc₁
+    have hdot : b - a ⬝ᵥ binarySecret (2 * d) s_in =
+        (b - Fin.init a ⬝ᵥ binarySecret (2 * d) (Fin.init s_in)) -
+          if s_in (Fin.last k) then a (Fin.last k) else 0 := by
+      cases h : s_in (Fin.last k) <;>
+        simp [dotProduct, Fin.sum_univ_castSucc, Fin.init, binarySecret, h, sub_add_eq_sub_sub]
+    refine ⟨e_rot + e_ext, ?_, fun i => ?_⟩
+    · rw [show blindRotateAcc b_g bk a b acc₀ = rgswCMux b_g ℓ (bk (Fin.last k)) acc acc₁ from
+        Fin.foldl_succ_last _ _, hcmux.1, hdot]
+      cases hbit : s_in (Fin.last k)
+      · simp only [e_rot, hbit, Bool.false_eq_true, ↓reduceIte, sub_zero, map_add]
+        rw [hprev_ph, add_assoc]
+      · simp only [e_rot, hbit, ↓reduceIte, acc₁, map_add, map_mul, mapPoly_negacyclicMonomial]
+        rw [Ciphertext.phase_mulConst, hprev_ph, mul_add, ← mul_assoc,
+          negacyclicMonomial_step_exp, add_assoc]
+    · have hbase : |e_rot.coeffs i| ≤
+          (B_init : ℤ) + (k : ℤ) * (2 * ℓ * d * (2 ^ b_g - 1 : ℕ) * B_rgsw) := by
+        cases hbit : s_in (Fin.last k)
+        · simpa only [e_rot, hbit, Bool.false_eq_true, ↓reduceIte] using hprev_bd i
+        · simpa only [e_rot, hbit, ↓reduceIte] using abs_negacyclicMonomial_mul_le _ hprev_bd i
+      rw [Negacyclic.coeffs_add, Pi.add_apply]
+      push_cast
+      linarith [abs_add_le (e_rot.coeffs i) (e_ext.coeffs i), hbase, hcmux.2 i]
 
 /-- **`n`-step CMux blind-rotation phase and purely additive noise bound (`phase_blindRotate`)**:
 blind-rotating `tv` over `(a, b)` under a valid bootstrapping key `bk` for binary secret `s_in`
@@ -217,44 +362,9 @@ theorem phase_blindRotate {d q ℓ n : ℕ} [NeZero q]
         negacyclicMonomial (2 * d - (b - a ⬝ᵥ binarySecret (2 * d) s_in).val) * tv +
           castPoly e_br ∧
       ∀ i : Fin d, |e_br.coeffs i| ≤ n * (2 * ℓ * d * (2 ^ b_g - 1 : ℕ) * B_rgsw) := by
-  rcases Nat.eq_zero_or_pos d with rfl | hd
-  · exact ⟨0, Negacyclic.ext (funext fun i => i.elim0), fun i => i.elim0⟩
-  have : NeZero d := ⟨hd.ne'⟩
-  induction n with
-  | zero => exact ⟨0, by simp [blindRotate_eq, Ciphertext.phase, dotProduct], fun _ => by simp⟩
-  | succ k ih =>
-    obtain ⟨e_prev, hprev_ph, hprev_bd⟩ := ih (Fin.init s_in) (Fin.init bk) (Fin.init e₀)
-      (Fin.init e₁) (fun r => hbk r.castSucc) (fun r => he₀ r.castSucc) (fun r => he₁ r.castSucc)
-      (Fin.init a)
-    set acc := blindRotate b_g (Fin.init bk) (Fin.init a) b tv
-    let acc₁ := acc.mulConst (negacyclicMonomial (a (Fin.last k)).val)
-    let e_rot :=
-      if s_in (Fin.last k) then negacyclicMonomial (a (Fin.last k)).val * e_prev else e_prev
-    set e_ext := rgswExtNoise b_g ℓ (acc₁ - acc) (e₀ (Fin.last k)) (e₁ (Fin.last k))
-    have hcmux := phase_rgswCMux_bool b_g ℓ B_rgsw hq S (s_in (Fin.last k)) (bk (Fin.last k))
-      (e₀ (Fin.last k)) (e₁ (Fin.last k)) (hbk (Fin.last k)) (he₀ (Fin.last k)) (he₁ (Fin.last k))
-      acc acc₁
-    have hdot : b - a ⬝ᵥ binarySecret (2 * d) s_in =
-        (b - Fin.init a ⬝ᵥ binarySecret (2 * d) (Fin.init s_in)) -
-          if s_in (Fin.last k) then a (Fin.last k) else 0 := by
-      cases h : s_in (Fin.last k) <;>
-        simp [dotProduct, Fin.sum_univ_castSucc, Fin.init, binarySecret, h, sub_add_eq_sub_sub]
-    refine ⟨e_rot + e_ext, ?_, fun i => ?_⟩
-    · rw [show blindRotate b_g bk a b tv = rgswCMux b_g ℓ (bk (Fin.last k)) acc acc₁ from
-        Fin.foldl_succ_last _ _, hcmux.1, hdot]
-      cases hbit : s_in (Fin.last k)
-      · simp only [e_rot, hbit, Bool.false_eq_true, ↓reduceIte, sub_zero, map_add]
-        rw [hprev_ph, add_assoc]
-      · simp only [e_rot, hbit, ↓reduceIte, acc₁, map_add, map_mul, mapPoly_negacyclicMonomial]
-        rw [Ciphertext.phase_mulConst, hprev_ph, mul_add, ← mul_assoc,
-          negacyclicMonomial_step_exp, add_assoc]
-    · have hbase : |e_rot.coeffs i| ≤ (k : ℤ) * (2 * ℓ * d * (2 ^ b_g - 1 : ℕ) * B_rgsw) := by
-        cases hbit : s_in (Fin.last k)
-        · simpa only [e_rot, hbit, Bool.false_eq_true, ↓reduceIte] using hprev_bd i
-        · simpa only [e_rot, hbit, ↓reduceIte] using abs_negacyclicMonomial_mul_le _ hprev_bd i
-      rw [Negacyclic.coeffs_add, Pi.add_apply]
-      push_cast
-      linarith [abs_add_le (e_rot.coeffs i) (e_ext.coeffs i), hbase, hcmux.2 i]
+  simpa only [blindRotate, Nat.cast_zero, zero_add] using
+    phase_blindRotateAcc b_g B_rgsw 0 hq S s_in bk e₀ e₁ hbk he₀ he₁ a b ⟨0, tv⟩ tv 0
+      (by simp [Ciphertext.phase]) (fun _ => by simp)
 
 /-- Blind rotation of `testPoly f` places `f (b - a ⬝ᵥ binarySecret (2 * d) s_in)` at coefficient
 `0` with purely additive noise `‖e_br‖_∞ ≤ n * (2 * ℓ * d * (2 ^ b_g - 1) * B_rgsw)`. -/
@@ -369,7 +479,8 @@ theorem lweKeySwitch_body {d n q ℓ_ks : ℕ} (b_ks : ℕ)
     (e_ksk : Fin d → Fin ℓ_ks → ℤ) : ℤ :=
   ∑ j : Fin d, ∑ r : Fin ℓ_ks, (Radix.digit (2 ^ b_ks) (a_in j).val r.val : ℤ) * e_ksk j r
 
-private theorem radix_recompose_zmod {q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q ≤ 2 ^ (ℓ * b))
+/-- Base-`2^b` radix recomposition modulo `q` when `q ≤ 2 ^ (ℓ * b)`. -/
+theorem radix_recompose_zmod {q : ℕ} [NeZero q] (b ℓ : ℕ) (hq : q ≤ 2 ^ (ℓ * b))
     (x : ZMod q) :
     (∑ r : Fin ℓ, (2 ^ (r.val * b) : ZMod q) * (Radix.digit (2 ^ b) x.val r.val : ZMod q)) = x := by
   have hlt : x.val < (2 ^ b) ^ ℓ :=
@@ -438,11 +549,11 @@ theorem lweModSwitch_body {n q : ℕ} (q' : ℕ) (ct : LWECiphertext n q) :
   rfl
 
 /-- **Scalar LWE modulus-switching phase rounding bound (`phase_lweModSwitch_error_le`)**:
-for `0 < q` and `0 < q'`, if `ct` has phase `(μ_q : ZMod q)` under binary secret `s_in`, then
-`lweModSwitch q' ct` has an integer phase representative `μ_ms` satisfying
+for `0 < q` and any `q'` (including `q' = 0`), if `ct` has phase `(μ_q : ZMod q)` under binary
+secret `s_in`, then `lweModSwitch q' ct` has an integer phase representative `μ_ms` satisfying
 `|μ_ms - (q' / q) * μ_q| ≤ (1 + BitString.weight s_in) / 2`. Obtained directly from
 `Cslib.Crypto.exists_moduleLWEModulusSwitch_phase_of_intCast` at polynomial degree `1`. -/
-theorem phase_lweModSwitch_error_le {n q q' : ℕ} (hq : 0 < q) (hq' : 0 < q')
+theorem phase_lweModSwitch_error_le {n q q' : ℕ} (hq : 0 < q)
     (s_in : Fin n → Bool) (ct : LWECiphertext n q) (μ_q : ℤ)
     (hct : ct.phase (binarySecret q s_in) = (μ_q : ZMod q)) :
     ∃ μ_ms : ℤ,
@@ -458,7 +569,7 @@ theorem phase_lweModSwitch_error_le {n q q' : ℕ} (hq : 0 < q) (hq' : 0 < q')
     funext fun i => by
       simpa only [Fin.eq_zero i, LWECiphertext.phase, Pi.sub_apply, hinner] using hct.symm
   obtain ⟨e', hph, hbd, _⟩ := Cslib.Crypto.exists_moduleLWEModulusSwitch_phase_of_intCast
-    hq hq' (fun j _ => ct.mask j, fun _ => ct.body) s_int (fun _ => μ_q) he
+    hq (fun j _ => ct.mask j, fun _ => ct.body) s_int (fun _ => μ_q) he
   exact ⟨e' 0,
     (by simpa only [LWECiphertext.phase, lweModSwitch, moduleLWEModulusSwitch, Pi.sub_apply, hinner]
       using congrFun hph 0),
@@ -510,8 +621,7 @@ theorem phase_pbs {d q ℓ ℓ_ks n : ℕ} [NeZero d] [NeZero q]
       (pbs b_g b_ks bk ksk f ct_in).phase (binarySecret q s_in) =
         f (μ_ms : ZMod (2 * d)) + (e_out : ZMod q) ∧
       |e_out| ≤ (pbsNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks : ℕ) := by
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q)
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_in ct_in μ_q hct
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q) s_in ct_in μ_q hct
   set ct_ms := lweModSwitch (2 * d) ct_in
   set acc := blindRotate b_g bk ct_ms.mask ct_ms.body (testPoly f)
   obtain ⟨e_br, hbr_ph, hbr_bd⟩ := phase_blindRotate_testPoly_coeff0 b_g B_rgsw hq_g S s_in bk
@@ -525,6 +635,21 @@ theorem phase_pbs {d q ℓ ℓ_ks n : ℕ} [NeZero d] [NeZero q]
   · have hks_bd := abs_lweKSNoise_le b_ks B_lweks (sampleExtract acc).mask e_ksk he_ksk
     simp only [pbsNoiseBound, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat] at hks_bd ⊢
     linarith [abs_sub (e_br.coeffs 0) (lweKSNoise b_ks (sampleExtract acc).mask e_ksk), hbr_bd 0]
+
+/-- Convert a modulus-switch rounding error `|μ_ms - x| ≤ err` and a wrapped mod-`M` input
+tolerance `∃ k_wrap, |x - (m.val + k_wrap * M)| ≤ tol` into a bounded integer offset `δ`
+satisfying `|δ| ≤ tol + err` and `(μ_ms : ZMod M) = m + δ`. -/
+theorem exists_offset_mod_eq {M : ℕ} [NeZero M] (μ_ms : ℤ) (m : ZMod M) (x tol err : ℚ)
+    (hms : |(μ_ms : ℚ) - x| ≤ err)
+    (htol : ∃ k_wrap : ℤ, |x - ((m.val : ℚ) + (k_wrap : ℚ) * (M : ℚ))| ≤ tol) :
+    ∃ δ : ℤ, |(δ : ℚ)| ≤ tol + err ∧ (μ_ms : ZMod M) = m + (δ : ZMod M) := by
+  obtain ⟨k_wrap, hk⟩ := htol
+  refine ⟨μ_ms - ((m.val : ℤ) + k_wrap * (M : ℤ)), ?_, ?_⟩
+  · rw [abs_le]
+    simp only [Int.cast_sub, Int.cast_add, Int.cast_natCast, Int.cast_mul]
+    constructor <;> linarith [abs_le.mp hms, abs_le.mp hk]
+  · simp only [Int.cast_sub, Int.cast_add, Int.cast_natCast, Int.cast_mul,
+      ZMod.natCast_zmod_val, ZMod.natCast_self, mul_zero, add_zero, add_sub_cancel]
 
 /-- **End-to-end TFHE programmable bootstrapping correctness (`pbs_correct`)**: given any input LWE
 ciphertext `ct_in` whose scaled phase `(2 * d / q) * μ_q` lies within tolerance `tol` of `m.val`,
