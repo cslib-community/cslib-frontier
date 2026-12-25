@@ -11,10 +11,11 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompactL
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalOwnerVerdict
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalBucketScalars
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalRecipeCount
-import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketInput
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RelayPortAccepts
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecipeVerdictPolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -34,8 +35,9 @@ cursor-zero owner sends a bucket lead `zeroLead c ℓ lits` at this lane `ℓ`, 
 `zeroLead` that the plan takes as a parameter. Any other owner sends the relay lead
 `Recipe.relayLeadC`, which depends only on its cursor: the framed unary width `2 * w + 16`, the
 framed binary clock `55 * inputPortSize + 58` and the initial registers of the physical relay
-layout (`RelayScan.physical`). That these leads are the leads of the butterfly owners of #8623 is
-part of the local proof of #8623.
+layout. It is the relay lead `Recipe.relayLead` at the row bus `115` of #8623
+(`Recipe.relayLeadC_eq_relayLead`), written as expressions in six scalars so that it is computed
+in polynomial time from the constants and a binary cursor.
 
 The compact local verdict decodes a recipe from a compact head
 (`Recipe.decodeCompactRecipe`), builds the owner plan of its old outputs, checks it with the
@@ -54,6 +56,7 @@ root-clock owner verdict (`Recipe.ownerVerdictRoot`) and verifies the claims wit
 
 ## Main results
 
+* `Recipe.relayLeadC_eq_relayLead`: the relay lead of a cursor is `Recipe.relayLead`.
 * `Recipe.ownerPlan_polyTime`: the owner plan is polynomial-time when the bucket lead is.
 * `Recipe.computableInPolyTime_compactLocalVerdict`: the compact local verdict is
   polynomial-time when the bucket lead is.
@@ -88,8 +91,9 @@ structure BucketConsts where
 
 /-- Encoding of the bucket constants: `h, low, k, w` in unary, the clock and advice lengths in
 binary, then the fixed row as raw bits. The relay lead needs `low` and `w` in unary, for its
-`2 ^ low` rows and its unary width `2 * w + 16`. The cursor-zero bucket lead reads the same
-encoding, and its register head holds `2 ^ (h + low)` and `2 ^ k`, so `h` and `k` are unary too. -/
+`2 ^ low` rows and its unary width `2 * w + 16`. The fields `h, k` (unary), `t`, the advice length
+and the fixed row are carried for the cursor-zero lead `zeroLead` of the owner plan, which reads
+the same encoding: the bucket lead of #8623 holds `2 ^ (h + low)` and `2 ^ k` as values. -/
 enc_structure eBucketConsts : BucketConsts where
   h : encUnary, low : encUnary, k : encUnary, w : encUnary, t : encNat,
   adviceLength : encNat, fixedRow : encBits
@@ -101,8 +105,9 @@ def relayBank (c : BucketConsts) (cursor : ℕ) : Fin 6 → ℕ :=
   ![c.h, c.low, c.k, c.w, cursor, 2 ^ c.low]
 
 /-- The 25 initial registers of the relay at a cursor, over the bank `relayBank`: the physical
-relay layout (`RelayScan.physical`) at base `26`, with row stride
-`tickWidth 115 k w + memoryWidth h low w`. -/
+relay layout (`RelayScan.physical`) at base `relayBase = 26`, with row stride
+`tickWidth 115 k w + memoryWidth h low w`. The row bus is fixed at `115`, the one #8623 uses;
+`Recipe.relayLead` takes it as an argument `r`. -/
 def relayHeadE : Fin 25 → BucketExpr 6 :=
   let vH : BucketExpr 6 := .var 0
   let vLow : BucketExpr 6 := .var 1
@@ -123,27 +128,23 @@ def relayHeadE : Fin 25 → BucketExpr 6 :=
 /-- The relay clock `55 * inputPortSize + 58`, where the port size is register `14`. -/
 def relayTicksE : BucketExpr 6 := 55 * relayHeadE 14 + 58
 
-section Checks
-
-variable (c : BucketConsts) (cursor : ℕ)
-
-local notation "B" => relayBank c cursor
-
-private example : (relayHeadE 1).eval B =
-    Butterfly.Clock.tickWidth 115 c.k c.w + Butterfly.Clock.memoryWidth c.h c.low c.w := rfl
-private example : (relayHeadE 4).eval B = Butterfly.SlotDirection.cells c.h c.low := rfl
-private example : (relayHeadE 14).eval B =
-    Butterfly.PhysicalBucket.inputPortSize c.h c.low 115 c.k c.w := rfl
-private example : relayTicksE.eval B =
-    55 * Butterfly.PhysicalBucket.inputPortSize c.h c.low 115 c.k c.w + 58 := rfl
-
-end Checks
-
 /-- **The relay lead at a cursor**: the framed unary width `2 * w + 16`, the framed binary clock
 and the listed initial registers. -/
 noncomputable def relayLeadC (c : BucketConsts) (cursor : ℕ) : List Bool :=
   delimit (encUnary (2 * c.w + 16)) ++ delimit (encNat (relayTicksE.eval (relayBank c cursor))) ++
     encList encNat (List.ofFn fun j => (relayHeadE j).eval (relayBank c cursor))
+
+open Butterfly in
+/-- **The relay lead of a cursor is the relay lead** `Recipe.relayLead` of its position, at the row
+bus `115` and with private width `2 * w + 16`. -/
+theorem relayLeadC_eq_relayLead (c : BucketConsts) (pos : Position c.h) :
+    relayLeadC c pos.1.val = relayLead c.h c.low 115 c.k c.w pos (2 * c.w + 16) := by
+  unfold relayLead relayLeadC
+  simp only [RelayScan.requestEncoding, encProd_apply, ← List.append_assoc]
+  refine congrArg₂ (· ++ ·) (congrArg₂ (· ++ ·) rfl rfl)
+    (congrArg (encList encNat) (congrArg List.ofFn (funext fun j => ?_)))
+  fin_cases j
+  all_goals first | rfl | exact (val_finRotate_symm pos.1).symm
 
 /-! ### The owner plan -/
 
