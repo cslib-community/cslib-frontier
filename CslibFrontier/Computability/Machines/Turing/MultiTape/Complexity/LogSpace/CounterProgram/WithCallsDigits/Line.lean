@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Term
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compare
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.SumTree
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Elementary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Product
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsForms
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
@@ -35,7 +37,7 @@ with calls (`Turing.CounterProgram.WithCalls`):
 
 * `Turing.CounterProgram.WithCalls.Digits.unitVarBody_digitProc`: the single-digit stream.
 * `Turing.CounterProgram.WithCalls.Digits.scaleBody_digitProc`: the scaled operand, with budget
-  `b + (v + 26) * D + 2182` at the places `J'` with `J' + v + 28 ≤ J`.
+  `b + (v + 26) * D + 2182` at the places `J'` with `J' + v + 26 ≤ J`.
 * `Turing.CounterProgram.WithCalls.Digits.digits_scale_val`: the digits of the expression are
   those answered by `scaleBody`.
 * `Turing.CounterProgram.WithCalls.Digits.scaleX_of_eq_zero`: the scaled zero stream is zero.
@@ -73,7 +75,7 @@ budget, if two local registers with values up to `V` fit, for a bound `V` of the
 flag and of the place register. -/
 theorem unitVarBody_digitProc {c pl fr pr J D b V : ℕ} {Ok : List ℕ → Prop}
     (hc : P.body c = unitVarBody pl fr pr) (hpl : pl ≠ fr ∧ pl ≠ pr)
-    (hV : ∀ g, Ok g → g.getD fr 0 ≤ V ∧ g.getD pr 0 ≤ V) (hJ : J + 7 ≤ V)
+    (hV : ∀ g, Ok g → g.getD fr 0 ≤ V ∧ g.getD pr 0 ≤ V) (hJ : J ≤ V) (h7 : 7 ≤ V)
     (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
     (hWV : 2 * (2 * (encNat V).length + 1) ≤ W) :
     DigitProc P w W G pl c Ok (unitVarX fr pr) J D b := by
@@ -149,8 +151,8 @@ with zero, shifted and clipped by `v`. -/
 /-- **A scaled operand.** If the bodies at the numbers `a` are the shift and clip by `v`, the
 average, the constants and the product, the operand answers a normalized stream `y`, and the
 constant read from global registers is at most one, then `a.self` answers `scaleX a v y` at the
-places up to `J'`, with `J' + v + 28 ≤ J`, within the budget `b + (v + 26) * D + 2182`. -/
-theorem scaleBody_digitProc {a : ScaleIdx} {pl v J J' D b B M V : ℕ} {Ok : List ℕ → Prop}
+places up to `J'`, with `J' + v + 26 ≤ J`, within the budget `b + (v + 26) * D + 2182`. -/
+theorem scaleBody_digitProc {a : ScaleIdx} {pl v J J' D b B V : ℕ} {Ok : List ℕ → Prop}
     {y : List ℕ → ℕ → ℤ}
     (hself : P.body a.self = clipBody pl a.avg v) (havg : P.body a.avg = avgBody pl a.mul a.zero)
     (hzero : P.body a.zero = constBody pl 0 1) (hmul : P.body a.mul = prodBody pl a.cst a.opnd)
@@ -159,36 +161,39 @@ theorem scaleBody_digitProc {a : ScaleIdx} {pl v J J' D b B M V : ℕ} {Ok : Lis
     (hyv : ∀ g, Ok g → |streamVal (y g)| ≤ 1)
     (hq : ∀ g, Ok g → 0 < g.getD a.den 0 ∧ g.getD a.num 0 ≤ g.getD a.den 0 ∧
       g.getD a.den 0 ≤ V)
-    (hJV : J ≤ V) (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D)
-    (hWB : 16 * (2 * B + 1) ≤ W) (hB : J / 4 + 24 ≤ B) (hM : J + 1024 ≤ 2 ^ M)
-    (hWM : 12 * (2 * M + 1) ≤ W) (hJ : J' + v + 28 ≤ J) :
+    (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D)
+    (hWB : 16 * (2 * B + 1) ≤ W) (hB : J / 4 + 24 ≤ B) (hJ : J' + v + 26 ≤ J) :
     DigitProc P w W G pl a.self Ok (scaleX a v y) J' D (b + (v + 26) * D + 2182) := by
+  have hM := add_1024_le_two_pow hB
+  have hWM : 12 * (2 * B + 1) ≤ W := by omega
+  have hWJ : 3 * (2 * (encNat (max J V)).length + 1) ≤ W := by
+    rcases le_total J V with h | h
+    · rwa [max_eq_right h]
+    · have := length_encNat_le_of_lt_two_pow (a := J) (p := B) (by omega)
+      rw [max_eq_left h]
+      omega
   have hc := constVarBody_digitProc (w := w) (D := D) (b := b) hcst hpl
-    (fun g hg => hq g hg) hJV (by omega) (fun _ hg _ hj => hy.width_write_le hg hj) hWV
+    (fun g hg => ⟨(hq g hg).1, (hq g hg).2.1, (hq g hg).2.2.trans (le_max_right _ _)⟩)
+    (le_max_left _ _) (by omega) (fun _ hg _ hj => hy.width_write_le hg hj) hWJ
   have hr : ∀ g, Ok g → |((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ))| ≤ 1 := fun g hg =>
     abs_natCast_div_le_one (hq g hg).2.1
   have hrs : ∀ g, Ok g → IsSignedStream
       (ratStream ((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ))) := fun g hg =>
     ratStream_isSignedStream (hr g hg)
   have hrv : ∀ g, Ok g →
-      |streamVal (ratStream ((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ)))| ≤ 1 := fun g hg => by
-    rw [streamVal_ratStream (hr g hg)]
-    exact_mod_cast hr g hg
+      |streamVal (ratStream ((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ)))| ≤ 1 := fun g hg =>
+    abs_streamVal_ratStream_le (hr g hg)
   have hm := prodBody_digitProc (J' := J' + v + 10) hmul hc hy hrs hys hrv hyv hD hWB hB
     (by omega)
   have hGm : ∀ g, Ok g → ∀ j ≤ J' + v + 10, width (write g pl j) ≤ G :=
     fun _ hg _ hj => hy.width_write_le hg (by omega)
-  have hMm : J' + v + 10 + 1024 ≤ 2 ^ M := by omega
+  have hMm : J' + v + 10 + 1024 ≤ 2 ^ B := by omega
   have hz := constBody_digitProc (w := w) (D := D) (b := b + 16 * D + 2000) (Ok := Ok)
     hzero one_pos zero_le_one (by omega) hGm hMm hWM
   have h01 : |((0 : ℕ) / (1 : ℕ) : ℚ)| ≤ 1 := by norm_num
   have hms : ∀ g, Ok g → IsSignedStream (diffDigit (mulApprox
-      (ratStream ((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ))) (y g))) := fun g hg => by
-    have h1 : |streamVal (ratStream ((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ))) *
-        streamVal (y g)| ≤ 1 := by
-      rw [abs_mul]
-      exact (mul_le_mul (hrv g hg) (hyv g hg) (abs_nonneg _) zero_le_one).trans (by norm_num)
-    exact diffDigit_isSignedStream h1 (mulApprox_isScaledApprox (hrs g hg) (hys g hg))
+      (ratStream ((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ))) (y g))) := fun g hg =>
+    isSignedStream_diffDigit_mulApprox (hrs g hg) (hys g hg) (hrv g hg) (hyv g hg)
   have hmv : ∀ g, Ok g → |streamVal (diffDigit (mulApprox
       (ratStream ((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ))) (y g)))| ≤ 1 := fun g hg => by
     have h1 : |streamVal (ratStream ((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ))) *
@@ -201,17 +206,9 @@ theorem scaleBody_digitProc {a : ScaleIdx} {pl v J J' D b B M V : ℕ} {Ok : Lis
     (fun _ _ => by rw [streamVal_ratStream h01]; norm_num) (by omega) hMm hWM (by omega)
   have has : ∀ g, Ok g → IsSignedStream (diffDigit (pairAvgApprox
       (diffDigit (mulApprox (ratStream ((g.getD a.num 0 : ℚ) / (g.getD a.den 0 : ℕ))) (y g)))
-      (ratStream ((0 : ℕ) / (1 : ℕ) : ℚ)))) := fun g hg => by
-    have hv : |((streamVal (diffDigit (mulApprox (ratStream ((g.getD a.num 0 : ℚ) /
-        (g.getD a.den 0 : ℕ))) (y g)))) + streamVal (ratStream ((0 : ℕ) / (1 : ℕ) : ℚ))) / 2| ≤
-        1 := by
-      rw [streamVal_ratStream h01, abs_div, abs_two]
-      have := hmv g hg
-      norm_num at this ⊢
-      linarith [abs_nonneg (streamVal (diffDigit (mulApprox (ratStream ((g.getD a.num 0 : ℚ) /
-        (g.getD a.den 0 : ℕ))) (y g))))]
-    exact diffDigit_isSignedStream hv
-      (pairAvgApprox_isScaledApprox (hms g hg) (ratStream_isSignedStream h01))
+      (ratStream ((0 : ℕ) / (1 : ℕ) : ℚ)))) := fun g hg =>
+    isSignedStream_diffDigit_pairAvgApprox (hms g hg) (ratStream_isSignedStream h01) (hmv g hg)
+      (abs_streamVal_ratStream_le h01)
   have hcl := clipBody_digitProc (J' := J') hself ha has (by omega)
     (by omega) hWM (by omega)
   refine hcl.mono ?_
@@ -221,7 +218,7 @@ theorem scaleBody_digitProc {a : ScaleIdx} {pl v J J' D b B M V : ℕ} {Ok : Lis
 /-- **The digits of a scaled expression** are those answered by `scaleBody`: the product digits
 of the constant `p / q ≤ 1` and the normalized expression `e`, averaged with the digits of zero,
 shifted and clipped by `v`. -/
-theorem digits_scale_val {ι : Type} (x : ι → ℕ → Dig) {p q : ℕ} (hpq : p ≤ q) (e : NumExpr ι)
+theorem digits_scale_val {ι : Type*} (x : ι → ℕ → Dig) {p q : ℕ} (hpq : p ≤ q) (e : NumExpr ι)
     (he : |streamVal fun j => (e.digits x j).val| ≤ 1) (v t : ℕ) :
     ((NumExpr.add v 1 (.mul (.const p q) e) (.const 0 1)).digits x t).val =
       diffDigit (shiftClipApprox v (diffDigit (pairAvgApprox
@@ -290,7 +287,6 @@ theorem baseTestBody_testProc {self cnt fk pl J n V : ℕ} {Ok : List ℕ → Pr
     {v : List ℕ → ℕ} (hb : P.body self = baseTestBody cnt fk)
     (hcnt : ValProc P w W G pl cnt Ok v J n) (hpl : pl ≠ fk)
     (hV : ∀ g, Ok g → v g ≤ V ∧ g.getD fk 0 ≤ V)
-    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
     (hWV : 2 * (2 * (encNat V).length + 1) ≤ W) :
     TestProc P w W G pl self Ok (fun g => decide (g.getD fk 0 < 2 ∧ g.getD fk 0 + v g = 2))
       J (n + 1) := by
@@ -300,14 +296,14 @@ theorem baseTestBody_testProc {self cnt fk pl J n V : ℕ} {Ok : List ℕ → Pr
   set k := g.getD fk 0 with hkdef
   have hk₀ : (write g pl t).getD fk 0 = k := by
     rw [getD_write, ite_eq_right_iff.2 fun h => absurd h hpl.symm]
+  obtain ⟨⟨g', r'⟩, hrun, hg', hv⟩ := hcnt g hg t ht _ rfl
   have hF : ∀ r : List ℕ, r.length ≤ 2 → (∀ v ∈ r, v ≤ V) → Fits W G (write g pl t, r) :=
-    fun r hl hr => ⟨hG g hg t ht, width_le_of_le hr ((Nat.mul_le_mul_right _ hl).trans hWV)⟩
-  obtain ⟨⟨g', r'⟩, hr, hg', hv⟩ := hcnt g hg t ht _ rfl
+    fun r hl hr => ⟨hrun.fits_start.1, width_le_of_le hr ((Nat.mul_le_mul_right _ hl).trans hWV)⟩
   dsimp only at hg' hv
   subst hg'
   have r₁ : P.Runs w W G (.call 0 cnt []) (write g pl t, []) (n + 1) (write g pl t, [v g]) := by
     have := Runs.call (P := P) (w := w) (i := 0) (p := cnt) (args := []) (r := []) (n := n + 1)
-      (hF _ (by simp) (by simp)) hr
+      (hF _ (by simp) (by simp)) hrun
       (by rw [hv]; exact hF _ (by simp [write]) (by simp [write, hvV]))
       (by simp [width]; omega)
     simpa [write, hv] using this

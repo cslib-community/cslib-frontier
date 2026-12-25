@@ -7,7 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Line
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compare
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Elementary
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Product
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumStream
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Term
 
 /-!
 # Fixed expressions as digit procedures
@@ -46,7 +50,7 @@ namespace Turing.CounterProgram.WithCalls.Digits
 
 open Cslib.SignedDigitStream MultiTapeTM
 
-variable {P : WithCalls} {w : List Bool} {W G : ℕ} {ι : Type}
+variable {P : WithCalls} {w : List Bool} {W G : ℕ} {ι : Type*}
 
 /-- `Compiled P pl ix lf π e`: the procedures numbered by `ix` answer the nodes of `e` placed at
 the path `π`, with the leaf `i` answered by the procedure `lf i`. -/
@@ -76,7 +80,7 @@ remainder below `q` must fit the registers. -/
   | .const _ q => constNeed q
   | .neg e => exprNeed e
   | .add v r a b => max (exprNeed a) (exprNeed b) + (v + 1 - r) + 10
-  | .mul a b => max (exprNeed a) (exprNeed b) + 18
+  | .mul a b => max (exprNeed a) (exprNeed b) + 16
   | .maximum a b => max (exprNeed a) (exprNeed b) + 5
   | .minimum a b => max (exprNeed a) (exprNeed b) + 5
   | .recip _ => 0
@@ -93,23 +97,6 @@ a place. -/
   | .minimum a b => max (exprCost D a) (exprCost D b) + 5 * D + 127
   | .recip _ => 0
 
-/-- A digit procedure answers at fewer places. -/
-theorem DigitProc.anti {pl d J J' D b : ℕ} {Ok : List ℕ → Prop} {x : List ℕ → ℕ → ℤ}
-    (h : DigitProc P w W G pl d Ok x J D b) (hJ : J' ≤ J) :
-    DigitProc P w W G pl d Ok x J' D b :=
-  fun g hg j hj => h g hg j (hj.trans hJ)
-
-/-- The digits of a valid expression have a value in `[-1, 1]`. -/
-theorem abs_streamVal_digits_le {x : List ℕ → ι → ℕ → Dig} {g : List ℕ} {e : NumExpr ι}
-    (h : e.Valid fun i => streamVal fun j => (x g i j).val) :
-    |streamVal fun j => (e.digits (x g) j).val| ≤ 1 := by
-  rw [NumExpr.streamVal_digits _ h]
-  exact NumExpr.abs_eval_le_one h
-
-private theorem abs_mul_le_one {a b : ℝ} (ha : |a| ≤ 1) (hb : |b| ≤ 1) : |a * b| ≤ 1 := by
-  rw [abs_mul]
-  exact (mul_le_mul ha hb (abs_nonneg _) zero_le_one).trans (by norm_num)
-
 /-- **The node of a constant** `p / q` with `p ≤ q` and `0 < q`, at the places `J'` that leave
 room for its remainder below `q`. -/
 theorem digitProc_const {pl J' D b M p q c : ℕ} {Ok : List ℕ → Prop} {x : List ℕ → ι → ℕ → Dig}
@@ -121,7 +108,7 @@ theorem digitProc_const {pl J' D b M p q c : ℕ} {Ok : List ℕ → Prop} {x : 
   have hq : q ≤ J' + constNeed q + 1023 := by unfold constNeed; omega
   have hr : |((p : ℚ) / (q : ℕ))| ≤ 1 := abs_natCast_div_le_one hpq
   refine ((constBody_digitProc (w := w) (D := D) (b := b) (Ok := Ok) hb hq0 hpq hq hG hM
-    hWM).anti (Nat.le_add_right J' _)).congr fun g _ => ?_
+    hWM).le (Nat.le_add_right J' _)).congr fun g _ => ?_
   funext t
   simp only [NumExpr.digits, ofApprox]
   exact (toDig_val (ratStream_isSignedStream hr t)).symm
@@ -167,12 +154,12 @@ theorem digitProc_add {v r q M : ℕ} (hrv : r ≤ v + 1) (hp : P.body p = clipB
 /-- **The node of a product** `mul a c`, from the procedures of the operands. -/
 theorem digitProc_mul {B : ℕ} (hp : P.body p = prodBody pl d₁ d₂)
     (ha : DigitProc P w W G pl d₁ Ok (fun g t => (a.digits (x g) t).val)
-      (J' + 18) D b₁)
+      (J' + 16) D b₁)
     (hc : DigitProc P w W G pl d₂ Ok (fun g t => (c.digits (x g) t).val)
-      (J' + 18) D b₂)
+      (J' + 16) D b₂)
     (hva : ∀ g, Ok g → |streamVal fun t => (a.digits (x g) t).val| ≤ 1)
     (hvc : ∀ g, Ok g → |streamVal fun t => (c.digits (x g) t).val| ≤ 1)
-    (hD : 8 ≤ D) (hWB : 16 * (2 * B + 1) ≤ W) (hB : (J' + 18) / 4 + 24 ≤ B) :
+    (hD : 8 ≤ D) (hWB : 16 * (2 * B + 1) ≤ W) (hB : (J' + 16) / 4 + 24 ≤ B) :
     DigitProc P w W G pl p Ok
       (fun g t => ((NumExpr.mul a c).digits (x g) t).val) J' D (max b₁ b₂ + 16 * D + 2000) := by
   have ha := ha.mono (le_max_left b₁ b₂)
@@ -180,8 +167,8 @@ theorem digitProc_mul {B : ℕ} (hp : P.body p = prodBody pl d₁ d₂)
   refine (prodBody_digitProc (J' := J') hp ha hc (fun _ _ => isSignedStream_val _)
     (fun _ _ => isSignedStream_val _) hva hvc hD hWB hB (by omega)).congr fun g hg => ?_
   funext t
-  exact (toDig_val (diffDigit_isSignedStream (abs_mul_le_one (hva g hg) (hvc g hg))
-    (mulApprox_isScaledApprox (isSignedStream_val _) (isSignedStream_val _)) t)).symm
+  exact (toDig_val (isSignedStream_diffDigit_mulApprox (isSignedStream_val _)
+    (isSignedStream_val _) (hva g hg) (hvc g hg) t)).symm
 
 /-- **The node of a maximum** `maximum a c`, from the procedures of the operands. -/
 theorem digitProc_maximum {M : ℕ} (hp : P.body p = selBody pl d₁ d₂ true)
@@ -230,31 +217,30 @@ with leaves `i` with `L i`, these leaves are digit procedures of their digits at
 `J` within the budget `D * t + b`, the expression is valid for the values of the leaves, and the
 places `J'` leave the room `exprNeed e`, then the root answers the digits of `e` at the places up
 to `J'` within the budget `D * t + (b + exprCost D e)`. -/
-theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι → ℕ}
+theorem Compiled.digitProc {pl J D b B : ℕ} {ix : List ℕ → ℕ} {lf : ι → ℕ}
     {Ok : List ℕ → Prop} {x : List ℕ → ι → ℕ → Dig} {L : ι → Prop}
     (hleaf : ∀ i, L i → DigitProc P w W G pl (lf i) Ok (fun g t => (x g i t).val) J D b)
     (hD : 8 ≤ D)
     (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
-    (hM : J + 1024 ≤ 2 ^ M) (hWM : 12 * (2 * M + 1) ≤ W) (hWB : 16 * (2 * B + 1) ≤ W)
-    (hB : J / 4 + 24 ≤ B) :
+    (hWB : 16 * (2 * B + 1) ≤ W) (hB : J / 4 + 24 ≤ B) :
     ∀ (e : NumExpr ι) (π : List ℕ) (J' : ℕ),
       e.Plain L →
       Compiled P pl ix lf π e →
       (∀ g, Ok g → e.Valid fun i => streamVal fun j => (x g i j).val) → J' + exprNeed e ≤ J →
       DigitProc P w W G pl (ix π) Ok (fun g t => (e.digits (x g) t).val) J' D
         (b + exprCost D e) := by
-  have hGJ : ∀ {J'}, J' ≤ J → ∀ g, Ok g → ∀ j ≤ J', width (write g pl j) ≤ G :=
-    fun hJ g hg j hj => hG g hg j (hj.trans hJ)
+  obtain ⟨hM, hWM⟩ : J + 1024 ≤ 2 ^ B ∧ 12 * (2 * B + 1) ≤ W := ⟨add_1024_le_two_pow hB, by omega⟩
   intro e
   induction e with
   | leaf i =>
     intro π J' hp hc _ hJ
     rw [show ix π = lf i from hc]
-    exact (hleaf i hp).anti (by simpa [exprNeed] using hJ)
+    exact (hleaf i hp).le (by simpa [exprNeed] using hJ)
   | const p q =>
     intro π J' _ hb hv hJ g hg
     obtain ⟨hpq, hq0⟩ : p ≤ q ∧ 0 < q := hv g hg
-    exact digitProc_const hb hpq hq0 (hGJ hJ) (by simp only [exprNeed] at hJ; omega) hWM g hg
+    exact digitProc_const hb hpq hq0 (fun g hg j hj => hG g hg j (hj.trans hJ))
+      (by simp only [exprNeed] at hJ; omega) hWM g hg
   | neg e ih =>
     intro π J' hp hc hv hJ
     obtain ⟨hb, hc⟩ := hc
@@ -269,8 +255,8 @@ theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι
     refine (digitProc_add hp.1 hc.1 hc.2.1
       (iha (0 :: π) _ hp.2.1 hc.2.2.1 (fun g hg => (hv g hg).1) (by omega))
       (ihc (1 :: π) _ hp.2.2 hc.2.2.2 (fun g hg => (hv g hg).2.1) (by omega))
-      (fun g hg => abs_streamVal_digits_le (hv g hg).1)
-      (fun g hg => abs_streamVal_digits_le (hv g hg).2.1)
+      (fun g hg => NumExpr.abs_streamVal_digits_le (hv g hg).1)
+      (fun g hg => NumExpr.abs_streamVal_digits_le (hv g hg).2.1)
       (by omega) (by omega) hWM).mono (by simp only [exprCost]; omega)
   | mul a c iha ihc =>
     intro π J' hp hc hv hJ
@@ -278,8 +264,8 @@ theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι
     refine (digitProc_mul hc.1
       (iha (0 :: π) _ hp.1 hc.2.1 (fun g hg => (hv g hg).1) (by omega))
       (ihc (1 :: π) _ hp.2 hc.2.2 (fun g hg => (hv g hg).2) (by omega))
-      (fun g hg => abs_streamVal_digits_le (hv g hg).1)
-      (fun g hg => abs_streamVal_digits_le (hv g hg).2)
+      (fun g hg => NumExpr.abs_streamVal_digits_le (hv g hg).1)
+      (fun g hg => NumExpr.abs_streamVal_digits_le (hv g hg).2)
       hD hWB (by omega)).mono (by simp only [exprCost]; omega)
   | maximum a c iha ihc =>
     intro π J' hp hc hv hJ
@@ -287,8 +273,8 @@ theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι
     refine (digitProc_maximum hc.1
       (iha (0 :: π) _ hp.1 hc.2.1 (fun g hg => (hv g hg).1) (by omega))
       (ihc (1 :: π) _ hp.2 hc.2.2 (fun g hg => (hv g hg).2) (by omega))
-      (fun g hg => abs_streamVal_digits_le (hv g hg).1)
-      (fun g hg => abs_streamVal_digits_le (hv g hg).2)
+      (fun g hg => NumExpr.abs_streamVal_digits_le (hv g hg).1)
+      (fun g hg => NumExpr.abs_streamVal_digits_le (hv g hg).2)
       (by omega) (by omega) hWM).mono (by simp only [exprCost]; omega)
   | minimum a c iha ihc =>
     intro π J' hp hc hv hJ
@@ -296,8 +282,8 @@ theorem Compiled.digitProc {pl J D b B M : ℕ} {ix : List ℕ → ℕ} {lf : ι
     refine (digitProc_minimum hc.1
       (iha (0 :: π) _ hp.1 hc.2.1 (fun g hg => (hv g hg).1) (by omega))
       (ihc (1 :: π) _ hp.2 hc.2.2 (fun g hg => (hv g hg).2) (by omega))
-      (fun g hg => abs_streamVal_digits_le (hv g hg).1)
-      (fun g hg => abs_streamVal_digits_le (hv g hg).2)
+      (fun g hg => NumExpr.abs_streamVal_digits_le (hv g hg).1)
+      (fun g hg => NumExpr.abs_streamVal_digits_le (hv g hg).2)
       (by omega) (by omega) hWM).mono (by simp only [exprCost]; omega)
   | recip a _ =>
     intro π J' hp
