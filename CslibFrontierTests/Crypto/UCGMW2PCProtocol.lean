@@ -1581,7 +1581,7 @@ private example :
       reqGet 5 reqs 1 = none ∧
       reqGet 5 reqs 2 = none ∧
       reqGet 5 reqs 3 = none :=
-  ⟨by decide, mulOTBackPort.queryDecoder.decode_enc _,
+  ⟨chalTripleDecoder.decode_enc _, mulOTBackPort.queryDecoder.decode_enc _,
     hcomMulSimWordStateDecoder.decode_enc _, rfl, rfl, rfl, rfl⟩
 
 -- `andSlotIsIdle` and `andSlotIsVerified` distinguish `.idle`, `.pending`, `.verified`, and
@@ -1730,5 +1730,40 @@ private example :
   refine ⟨hmem, hwf, rfl, ?_, rfl, ?_⟩ <;>
     simp [sF', s0, spGood, HComMulState.stepInput, HComMulState.cap, HComMulState.setMul,
       HComMulState.init, HComAndState.init, HCom2State.init, MulSpec.inBounds]
+
+-- Simulator entry-point `abortParty` guard through `(hComMulSimWord cap κ C).handle`: leaves
+-- both simulator and ideal state unchanged when `(sF.mulSlots mId).req p = none`, and marks
+-- both aborted when `(sF.mulSlots mId).req p = some sp` with `!delivered p`.
+private example :
+    let cap : ℕ → ℕ := fun _ => 3
+    let C : Finset (Fin 2) := {0}
+    let sim := hComMulSimWord cap 0 C
+    let s0 : sim.State := HComMulSimWordState.init 3 0
+    let sF0 : HComMulState := HComMulState.init 3 C
+    let sp : MulSpec := ⟨0, 1, 2, 0⟩
+    let sF1 : HComMulState := (HComMulState.stepInput 1 (.reqMul 0 sp) sF0).2
+    let s1' : HComMulSimWordState := { s0 with p1 := { s0.p1 with aborted := [0] } }
+    let sF1' := sF1.abortMulSlot 0 1
+    ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
+        ((sim.handle (.inr (.outer (.abortParty 0 1)))).run s0) sF0 =
+      PMF.pure ((.inr (.inl .ack), s0), sF0) ∧
+    ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
+        ((sim.handle (.inr (.outer (.abortParty 0 1)))).run s0) sF1 =
+      PMF.pure ((.inr (.inl .ack), s1'), sF1') ∧
+    (s1'.toSimState 3 0).hyb.p1.aborted 0 = true ∧
+    (sF1'.mulSlots 0).aborted 1 = true := by
+  intro cap C sim s0 sF0 sp sF1 s1' sF1'
+  have h1nmem : (1 : Fin 2) ∉ C := by decide
+  have hreq0 : (sF0.mulSlots 0).req 1 = none := by
+    simp [sF0, HComMulState.init]
+  have hreq1 : (sF1.mulSlots 0).req 1 = some sp := by
+    simp [sF1, sF0, sp, HComMulState.stepInput, HComMulState.cap, HComMulState.setMul,
+      HComMulState.init, HComAndState.init, HCom2State.init, MulSpec.inBounds]
+  have hndel1 : (sF1.mulSlots 0).delivered 1 = false := by
+    simp [sF1, sF0, sp, HComMulState.stepInput, HComMulState.cap, HComMulState.setMul,
+      HComMulState.init, HComAndState.init, HCom2State.init, MulSpec.inBounds]
+  refine ⟨handle_abortParty_absent cap 0 C 0 1 s0 rfl hreq0, ?_⟩
+  simpa [s1', sF1', cap, sim, s0, HComMulSimWordState.init] using
+    handle_abortParty_recorded cap 0 C 0 1 s0 h1nmem (by decide) rfl rfl hreq1 hndel1
 
 end HComMulSimWordTests

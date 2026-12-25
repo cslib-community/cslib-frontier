@@ -62,7 +62,7 @@ All definitions operate inside the two-party static-corruption pull-based word-p
 * [R. Canetti, M. Fischlin, *Universally Composable Commitments*][CanettiFischlin2001], Figure 2.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal
 
@@ -207,7 +207,7 @@ dec_structure encHComMulSimWordState hcomMulSimWordStateDecoder : HComMulSimWord
   hcom : hcomAndWordStateDecoder
 
 /-- Initial simulator word state for user capacity `c` and security parameter `κ`. -/
-def HComMulSimWordState.init (c κ : ℕ) : HComMulSimWordState :=
+@[expose] def HComMulSimWordState.init (c κ : ℕ) : HComMulSimWordState :=
   { hcom := HComAndWordState.init (c + c * mulSlotStride κ) }
 
 /-- Finite four-value summary of polling a single opening or OT delivery. -/
@@ -238,95 +238,95 @@ dec_inductive encHonestCheckRes honestCheckResDecoder honestCheckResEquiv : Hone
 /-! ### Pure lookup, bit-vector, layout, and `HComAndWordState` helpers -/
 
 /-- Look up `mId` in a request table, discarding entries outside `MulSpec.inBounds c`. -/
-def reqGet (c : ℕ) (l : List (ℕ × MulSpec)) (mId : ℕ) : Option MulSpec :=
+@[expose] def reqGet (c : ℕ) (l : List (ℕ × MulSpec)) (mId : ℕ) : Option MulSpec :=
   match l.lookup mId with
   | some sp => if sp.inBounds c then some sp else none
   | none => none
 
 /-- Classify an `Option HComAndOutput` opening poll into the finite `OpenPoll` summary. -/
-def classifyOpen : Option HComAndOutput → OpenPoll
+@[expose] def classifyOpen : Option HComAndOutput → OpenPoll
   | some (.openedLin _ b) => .opened b
   | some .aborted => .aborted
   | _ => .waiting
 
 /-- Classify an `Option (OTOutput (List Bool))` poll against expected width `L`. -/
-def classifyOT (L : ℕ) : Option (OTOutput (List Bool)) → OpenPoll
+@[expose] def classifyOT (L : ℕ) : Option (OTOutput (List Bool)) → OpenPoll
   | some (.delivered vs) => .opened (decide (vs.length = L))
   | some .aborted => .aborted
   | none => .waiting
 
 /-- Extract party `i`'s request from an `HComMulBackR.mulStatus` reply. -/
-def extractMulReq (r : HComMulBackR) (i : Fin 2) : Option MulSpec :=
+@[expose] def extractMulReq (r : HComMulBackR) (i : Fin 2) : Option MulSpec :=
   match r with
   | .mulStatus req _ _ _ => req i
   | _ => none
 
 /-- Derive corrupt receiver `1`'s `K`-bit OT mask slice from cached `(es, ys, as)` and `(v0, c')`.
 -/
-def deriveV (K : ℕ) (v0 c' : Bool) (tr : ChalTriple) : List Bool :=
+@[expose] def deriveV (K : ℕ) (v0 c' : Bool) (tr : ChalTriple) : List Bool :=
   (List.range K).map fun t =>
     ((tr.as.getD t false ^^ (tr.es.getD t false && v0)) ^^ (tr.ys.getD t false && c'))
 
 /-- Derive `K`-bit linear-check vector `A` from a delivered OT output `(c', vs)` and `(es, ys)`. -/
-def deriveA (K vShift : ℕ) (c' : Bool) (vs es ys : List Bool) : List Bool :=
+@[expose] def deriveA (K vShift : ℕ) (c' : Bool) (vs es ys : List Bool) : List Bool :=
   (List.range K).map fun t =>
     ((vs.getD (vShift + t + 1) false ^^ (es.getD t false && vs.getD 0 false)) ^^
       (ys.getD t false && c'))
 
 /-- Arithmetic progression `[base, base + stride, …, base + (K - 1) * stride]`. -/
-def strideSlots (base stride K : ℕ) : List ℕ :=
+@[expose] def strideSlots (base stride K : ℕ) : List ℕ :=
   (List.range K).map fun j => base + j * stride
 
 /-- Shifted `linY` opening list (`shift = 0` gives `linY1`, `shift = K` gives `linY2`). -/
-def linYShift (c κ mId j shift t : ℕ) (e : Bool) : List ℕ :=
+@[expose] def linYShift (c κ mId j shift t : ℕ) (e : Bool) : List ℕ :=
   slotMaskR c κ mId j (shift + t) :: (if e then [slotR c κ mId] else [])
 
 /-- Shifted `linA` opening list (`shift = 0` gives `linA1`, `shift = K` gives `linA2`). -/
-def linAShift (c κ mId j shift t : ℕ) (e : Bool) : List ℕ :=
+@[expose] def linAShift (c κ mId j shift t : ℕ) (e : Bool) : List ℕ :=
   slotMaskU c κ mId j (shift + t + 1) :: (if e then [slotMaskU c κ mId j 0] else [])
 
 /-- Check `l.lookup (mId, j) == some true` for all `j < K`. -/
-def allLookupTrue (l : List ((ℕ × ℕ) × Bool)) (mId K : ℕ) : Bool :=
+@[expose] def allLookupTrue (l : List ((ℕ × ℕ) × Bool)) (mId K : ℕ) : Bool :=
   (List.range K).foldl (fun acc j => acc && (l.lookup (mId, j) == some true)) true
 
 /-- Check `l.contains (mId, j)` for all `j < K`. -/
-def allContainsPair (l : List (ℕ × ℕ)) (mId K : ℕ) : Bool :=
+@[expose] def allContainsPair (l : List (ℕ × ℕ)) (mId K : ℕ) : Bool :=
   (List.range K).foldl (fun acc j => acc && l.contains (mId, j)) true
 
 /-- Clear `sender`'s abort flag on a scratch copy of `h` so `queryAnd` distinguishes `.idle` from
 `.aborted` via `HComAndWordState.stepBackdoor`. -/
-def clearBankAbort (h : HComAndWordState) (sender : Fin 2) : HComAndWordState :=
+@[expose] def clearBankAbort (h : HComAndWordState) (sender : Fin 2) : HComAndWordState :=
   let bk := h.hcom.bank sender
   { h with hcom := h.hcom.setBank sender { bk with aborted := false } }
 
 /-- Test whether `h.toHComAndState.andSlots sender idD = .idle` via `stepBackdoor`. -/
-def andSlotIsIdle (h : HComAndWordState) (sender : Fin 2) (idD : ℕ) : Bool :=
+@[expose] def andSlotIsIdle (h : HComAndWordState) (sender : Fin 2) (idD : ℕ) : Bool :=
   ((clearBankAbort h sender).stepBackdoor (.queryAnd sender idD)).1.isNone
 
 /-- Test whether `h.toHComAndState.andSlots sender idD` is `.verified _ _` via `stepBackdoor`
 (`abortAnd` leaves only `.verified` slots non-aborted). -/
-def andSlotIsVerified (h : HComAndWordState) (sender : Fin 2) (idD : ℕ) : Bool :=
+@[expose] def andSlotIsVerified (h : HComAndWordState) (sender : Fin 2) (idD : ℕ) : Bool :=
   ((h.stepBackdoor (.abortAnd sender idD)).2.stepBackdoor (.queryAnd sender idD)).1 !=
     some .aborted
 
 /-- Overwrite `k` consecutive slots `base, …, base + k - 1` in bank `sender` with `bs`. -/
-def setBitsRangeWord (sender : Fin 2) (base : ℕ) (bs : List Bool) (k : ℕ)
+@[expose] def setBitsRangeWord (sender : Fin 2) (base : ℕ) (bs : List Bool) (k : ℕ)
     (h : HComAndWordState) : HComAndWordState :=
   (List.range k).foldl (fun acc t => acc.setBankBit sender (base + t) (bs.getD t false)) h
 
 /-- Commit `false` to `k` consecutive slots `base, …, base + k - 1` via `stepInput`. -/
-def commitZerosRangeWord (party : Fin 2) (base k : ℕ) (h : HComAndWordState) :
+@[expose] def commitZerosRangeWord (party : Fin 2) (base k : ℕ) (h : HComAndWordState) :
     HComAndWordState :=
   (List.range k).foldl (fun acc t => (acc.stepInput party (.commit (base + t) false)).2) h
 
 /-- Poll commitment receipts for `k` consecutive slots `base, …, base + k - 1`. -/
-def pollRangeWord (party : Fin 2) (base k : ℕ) (h : HComAndWordState) : Bool :=
+@[expose] def pollRangeWord (party : Fin 2) (base k : ℕ) (h : HComAndWordState) : Bool :=
   (List.range k).foldl (fun acc t =>
     if !acc then false
     else (h.stepInput party (.queryCommit (base + t))).1 == some (.committed (base + t))) true
 
 /-- Record `k` shifted `(linY, linA)` linear-check openings in bank `0`. -/
-def setOpenedPairWord (c κ mId j shift : ℕ) (es ys as : List Bool) (k : ℕ)
+@[expose] def setOpenedPairWord (c κ mId j shift : ℕ) (es ys as : List Bool) (k : ℕ)
     (h : HComAndWordState) : HComAndWordState :=
   (List.range k).foldl (fun acc t =>
     let e := es.getD t false
@@ -334,20 +334,21 @@ def setOpenedPairWord (c κ mId j shift : ℕ) (es ys as : List Bool) (k : ℕ)
       0 (linAShift c κ mId j shift t e) (as.getD t false)) h
 
 /-- Record `k` Sub-check 2 `linB2` openings in bank `1`. -/
-def setOpenedB2Word (c κ mId j : ℕ) (es ys as : List Bool) (k : ℕ)
+@[expose] def setOpenedB2Word (c κ mId j : ℕ) (es ys as : List Bool) (k : ℕ)
     (h : HComAndWordState) : HComAndWordState :=
   (List.range k).foldl (fun acc t =>
     acc.setBankOpened 1 (linB2 c κ mId j t (es.getD t false) (ys.getD t false))
       (as.getD t false)) h
 
 /-- Open `k` Sub-check 2 `linB2` combinations in bank `1` via `stepInput`. -/
-def openB2Word (c κ mId j : ℕ) (es ys : List Bool) (k : ℕ)
+@[expose] def openB2Word (c κ mId j : ℕ) (es ys : List Bool) (k : ℕ)
     (h : HComAndWordState) : HComAndWordState :=
   (List.range k).foldl (fun acc t =>
     (acc.stepInput 1 (.openLin (linB2 c κ mId j t (es.getD t false) (ys.getD t false)))).2) h
 
 /-- Combine two `OpenPoll` results for one step of `checkRecvWord`. -/
-def checkRecvStep (acc : CheckLoopRes) (py pa : OpenPoll) (vNext v0 e ch : Bool) : CheckLoopRes :=
+@[expose] def checkRecvStep (acc : CheckLoopRes) (py pa : OpenPoll)
+    (vNext v0 e ch : Bool) : CheckLoopRes :=
   match acc with
   | .waiting => .waiting
   | .failed => .failed
@@ -359,7 +360,7 @@ def checkRecvStep (acc : CheckLoopRes) (py pa : OpenPoll) (vNext v0 e ch : Bool)
     | _, _ => .waiting
 
 /-- Word-state counterpart of `checkRecvPure` for shifted `(linYShift, linAShift)`. -/
-def checkRecvWord (c κ mId j shift : ℕ) (es vs : List Bool) (ch : Bool) (k : ℕ)
+@[expose] def checkRecvWord (c κ mId j shift : ℕ) (es vs : List Bool) (ch : Bool) (k : ℕ)
     (h : HComAndWordState) : CheckLoopRes :=
   (List.range k).foldl (fun acc t =>
     let e := es.getD t false
@@ -368,7 +369,7 @@ def checkRecvWord (c κ mId j shift : ℕ) (es vs : List Bool) (ch : Bool) (k : 
     checkRecvStep acc py pa (vs.getD (shift + t + 1) false) (vs.getD 0 false) e ch) (.passed [])
 
 /-- Combine two `OpenPoll` results for one step of `checkRecvHonestWord`. -/
-def checkRecvHonestStep (acc : HonestCheckRes) (py pa : OpenPoll) : HonestCheckRes :=
+@[expose] def checkRecvHonestStep (acc : HonestCheckRes) (py pa : OpenPoll) : HonestCheckRes :=
   match acc with
   | .waiting => .waiting
   | .failed => .failed
@@ -379,7 +380,7 @@ def checkRecvHonestStep (acc : HonestCheckRes) (py pa : OpenPoll) : HonestCheckR
     | _, _ => .waiting
 
 /-- Word-state counterpart of `checkRecvHonestPure` for shifted `(linYShift, linAShift)`. -/
-def checkRecvHonestWord (c κ mId j shift : ℕ) (es : List Bool) (k : ℕ)
+@[expose] def checkRecvHonestWord (c κ mId j shift : ℕ) (es : List Bool) (k : ℕ)
     (h : HComAndWordState) : HonestCheckRes :=
   (List.range k).foldl (fun acc t =>
     let e := es.getD t false
@@ -388,7 +389,7 @@ def checkRecvHonestWord (c κ mId j shift : ℕ) (es : List Bool) (k : ℕ)
     checkRecvHonestStep acc py pa) (.passed [] [])
 
 /-- Combine one `OpenPoll` result for `verifyB2SimWord`. -/
-def verifyB2Step (acc : CheckLoopRes) (pb : OpenPoll) (a : Bool) : CheckLoopRes :=
+@[expose] def verifyB2Step (acc : CheckLoopRes) (pb : OpenPoll) (a : Bool) : CheckLoopRes :=
   match acc with
   | .waiting => .waiting
   | .failed => .failed
@@ -399,7 +400,7 @@ def verifyB2Step (acc : CheckLoopRes) (pb : OpenPoll) (a : Bool) : CheckLoopRes 
     | .waiting => .waiting
 
 /-- Word-state counterpart of `verifyB2SimPure`. -/
-def verifyB2SimWord (c κ mId j : ℕ) (tr : ChalTriple) (k : ℕ)
+@[expose] def verifyB2SimWord (c κ mId j : ℕ) (tr : ChalTriple) (k : ℕ)
     (h : HComAndWordState) : CheckLoopRes :=
   (List.range k).foldl (fun acc t =>
     let pb := classifyOpen
@@ -411,7 +412,8 @@ def verifyB2SimWord (c κ mId j : ℕ) (tr : ChalTriple) (k : ℕ)
 
 /-- Interpret `ot` at session `sid` as a `FixedLenOTState` of width `mulOTLen κ`, normalizing any
 stored sender messages via `fitOTMessages`. -/
-def MulOTWordState.get (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) : FixedLenOTState where
+@[expose] def MulOTWordState.get (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
+    FixedLenOTState where
   msgLen := mulOTLen κ
   ot :=
     { senderMsgs := (ot.msgs.lookup sid).map (fitOTMessages (mulOTLen κ))
@@ -420,7 +422,7 @@ def MulOTWordState.get (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) : Fixed
       aborted := ot.abort.contains sid }
 
 /-- Receiver `1`'s observable output for session `sid` using `fitOTMessages`. -/
-def MulOTWordState.recvOut (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
+@[expose] def MulOTWordState.recvOut (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
     Option (OTOutput (List Bool)) :=
   if ot.abort.contains sid then some .aborted
   else if ot.deliv.contains sid then
@@ -430,14 +432,14 @@ def MulOTWordState.recvOut (κ : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
   else none
 
 /-- Public `OTStatus` flags for session `sid`. -/
-def MulOTWordState.statusOf (ot : MulOTWordState) (sid : MulOTSID) : OTStatus where
+@[expose] def MulOTWordState.statusOf (ot : MulOTWordState) (sid : MulOTSID) : OTStatus where
   senderReady := (ot.msgs.lookup sid).isSome
   receiverReady := (ot.choice.lookup sid).isSome
   delivered := ot.deliv.contains sid
   aborted := ot.abort.contains sid
 
 /-- Word-state counterpart of `multiOTStepIn` at security parameter `κ`. -/
-def MulOTWordState.stepIn (κ : ℕ) (i : Fin 2)
+@[expose] def MulOTWordState.stepIn (κ : ℕ) (i : Fin 2)
     (req : SubSessionInput MulOTSID (OTInput (List Bool))) (ot : MulOTWordState) :
     Option (OTOutput (List Bool)) × MulOTWordState :=
   if i = 0 then
@@ -457,7 +459,8 @@ def MulOTWordState.stepIn (κ : ℕ) (i : Fin 2)
     | .send _ => (none, ot)
 
 /-- Word-state counterpart of `multiOTStepBack`. -/
-def MulOTWordState.stepBack (q : SubSessionBackdoor MulOTSID OTBackdoor) (ot : MulOTWordState) :
+@[expose] def MulOTWordState.stepBack (q : SubSessionBackdoor MulOTSID OTBackdoor)
+    (ot : MulOTWordState) :
     OTBackdoorReply × MulOTWordState :=
   match q.query with
   | .query => (.status (ot.statusOf q.ssid), ot)
@@ -471,7 +474,7 @@ def MulOTWordState.stepBack (q : SubSessionBackdoor MulOTSID OTBackdoor) (ot : M
     else (.ack, ot)
 
 /-- Single-repetition body of `populateP1ChoicesWord`. -/
-def populateP1Step (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool) (ot : MulOTWordState)
+@[expose] def populateP1Step (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool) (ot : MulOTWordState)
     (acc : MulP1SimWord × HComAndWordState) (j : ℕ) : MulP1SimWord × HComAndWordState :=
   let L := mulOTLen κ
   let ch := cs.getD j false
@@ -485,14 +488,15 @@ def populateP1Step (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool) (ot : MulOTW
       recvV := ((mId, j), vs) :: acc.1.recvV }, h2)
 
 /-- Word-state counterpart of `populateP1Choices`. -/
-def populateP1ChoicesWord (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool) (ot : MulOTWordState)
+@[expose] def populateP1ChoicesWord (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool)
+    (ot : MulOTWordState)
     (k : ℕ) (st : MulP1SimWord × HComAndWordState) : MulP1SimWord × HComAndWordState :=
   (List.range k).foldl (populateP1Step c κ mId sp cs ot) st
 
 /-! ### State abstraction into `HComMulSimState` -/
 
 /-- Interpret `MulP0SimWord` as `MulP0State` at `(c, κ)`. -/
-def MulP0SimWord.toP0State (c κ : ℕ) (p : MulP0SimWord) : MulP0State where
+@[expose] def MulP0SimWord.toP0State (c κ : ℕ) (p : MulP0SimWord) : MulP0State where
   bits _ := none
   req mId := reqGet c p.req mId
   rBit mId := p.rBit.lookup mId
@@ -509,7 +513,7 @@ def MulP0SimWord.toP0State (c κ : ℕ) (p : MulP0SimWord) : MulP0State where
   aborted mId := p.aborted.contains mId
 
 /-- Interpret `MulP1SimWord` as `MulP1State` at capacity `c`. -/
-def MulP1SimWord.toP1State (c : ℕ) (p : MulP1SimWord) : MulP1State where
+@[expose] def MulP1SimWord.toP1State (c : ℕ) (p : MulP1SimWord) : MulP1State where
   bits _ := none
   req mId := reqGet c p.req mId
   choice mId j := p.choice.lookup (mId, j)
@@ -524,7 +528,8 @@ def MulP1SimWord.toP1State (c : ℕ) (p : MulP1SimWord) : MulP1State where
   aborted mId := p.aborted.contains mId
 
 /-- Interpret `HComMulSimWordState` as `HComMulSimState` at `(c, κ)`. -/
-def HComMulSimWordState.toSimState (c κ : ℕ) (s : HComMulSimWordState) : HComMulSimState where
+@[expose] def HComMulSimWordState.toSimState (c κ : ℕ) (s : HComMulSimWordState) :
+    HComMulSimState where
   hyb := { p0 := s.p0.toP0State c κ, p1 := s.p1.toP1State c }
   hcom := s.hcom.toHComAndState
   ot := s.ot.get κ
@@ -534,14 +539,15 @@ def HComMulSimWordState.toSimState (c κ : ℕ) (s : HComMulSimWordState) : HCom
 /-! ### Sampling and subroutine handlers -/
 
 /-- Return `bs` when `some bs`, or sample `uniformBits K` when `none`. -/
-def sampleOrPure (K : ℕ) (o : Option (List Bool)) :
+@[expose] def sampleOrPure (K : ℕ) (o : Option (List Bool)) :
     ProbOracleComp HComMulIdealNetSpec (List Bool) :=
   match o with
   | some bs => pure bs
   | none => ProbOracleComp.sample (uniformBits K)
 
 /-- Pure optional derivation of `A` from an already-delivered corrupt receiver OT session. -/
-def deriveA? (κ vShift : ℕ) (C : Finset (Fin 2)) (ot : MulOTWordState) (sid : MulOTSID)
+@[expose] def deriveA? (κ vShift : ℕ) (C : Finset (Fin 2)) (ot : MulOTWordState)
+    (sid : MulOTSID)
     (es ys : List Bool) : Option (List Bool) :=
   if (1 : Fin 2) ∈ C && ot.deliv.contains sid && !ot.abort.contains sid then
     match ot.choice.lookup sid, ot.msgs.lookup sid with
@@ -551,7 +557,7 @@ def deriveA? (κ vShift : ℕ) (C : Finset (Fin 2)) (ot : MulOTWordState) (sid :
   else none
 
 /-- Word-state handler for subroutine `0` (`fHComAnd`) party traffic. -/
-def simSub0PartyWord (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : HComAndInput)
+@[expose] def simSub0PartyWord (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : HComAndInput)
     (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec
       (RoutedNetR HComAndOutput (Option HComAndOutput) × HComMulSimWordState) :=
@@ -600,7 +606,7 @@ def simSub0PartyWord (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : HComAndInpu
       else pure (.inl (s.hcom.stepInput i (.queryAnd idA idB idD)).1, s)
 
 /-- Word-state handler for subroutine `0` (`fHComAnd`) backdoor traffic. -/
-def simSub0BackWord (c : ℕ) (C : Finset (Fin 2)) (bq : HComAndBackdoor)
+@[expose] def simSub0BackWord (c : ℕ) (C : Finset (Fin 2)) (bq : HComAndBackdoor)
     (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec
       (RoutedNetR HComAndOutput (Option HComAndOutput) × HComMulSimWordState) :=
@@ -651,7 +657,7 @@ def simSub0BackWord (c : ℕ) (C : Finset (Fin 2)) (bq : HComAndBackdoor)
     else pure (.inr none, { s with hcom := hcom' })
 
 /-- Word-state counterpart of `hComMulSimSub0`. -/
-def simSub0Word (c : ℕ) (C : Finset (Fin 2))
+@[expose] def simSub0Word (c : ℕ) (C : Finset (Fin 2))
     (subQ : RoutedNetQ 2 HComAndInput HComAndBackdoor) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec
       (RoutedNetR HComAndOutput (Option HComAndOutput) × HComMulSimWordState) :=
@@ -660,14 +666,14 @@ def simSub0Word (c : ℕ) (C : Finset (Fin 2))
   | .inr bq => simSub0BackWord c C bq s
 
 /-- Guard triggering lazy OT-output sampling on `.deliver` for session `sid`. -/
-def sub1LazyGuard (c κ : ℕ) (C : Finset (Fin 2)) (sid : MulOTSID)
+@[expose] def sub1LazyGuard (c κ : ℕ) (C : Finset (Fin 2)) (sid : MulOTSID)
     (s : HComMulSimWordState) : Bool :=
   decide ((0 : Fin 2) ∉ C) && decide ((1 : Fin 2) ∈ C) && decide (sid.mId < c) &&
     decide (sid.rep < mulCheckReps κ) && (reqGet c s.p0.req sid.mId == some sid.spec) &&
     (s.ot.msgs.lookup sid).isSome && !s.ot.deliv.contains sid && !s.ot.abort.contains sid
 
 /-- Word-state handler for subroutine `1` (multi-session string OT) backdoor traffic. -/
-def simSub1BackWord (c κ : ℕ) (C : Finset (Fin 2))
+@[expose] def simSub1BackWord (c κ : ℕ) (C : Finset (Fin 2))
     (bq : SubSessionBackdoor MulOTSID OTBackdoor) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec
       (RoutedNetR (OTOutput (List Bool)) OTBackdoorReply × HComMulSimWordState) :=
@@ -688,7 +694,7 @@ def simSub1BackWord (c κ : ℕ) (C : Finset (Fin 2))
     pure (.inr r.1, { s with ot := r.2 })
 
 /-- Word-state counterpart of `hComMulSimSub1`. -/
-def simSub1Word (c κ : ℕ) (C : Finset (Fin 2))
+@[expose] def simSub1Word (c κ : ℕ) (C : Finset (Fin 2))
     (subQ : RoutedNetQ 2 (SubSessionInput MulOTSID (OTInput (List Bool)))
       (SubSessionBackdoor MulOTSID OTBackdoor))
     (s : HComMulSimWordState) :
@@ -705,7 +711,7 @@ def simSub1Word (c κ : ℕ) (C : Finset (Fin 2))
 /-! ### Outer party-`0` word-state handlers -/
 
 /-- Word-state `initR` branch (honest party `0`). -/
-def simInitRWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+@[expose] def simInitRWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if (0 : Fin 2) ∉ C && mId < c && (s.p0.rBit.lookup mId).isNone && !s.p0.aborted.contains mId then
     do
@@ -721,7 +727,8 @@ def simInitRWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWo
   else pure (.ack, s)
 
 /-- Word-state `startOT0` branch (pure). -/
-def simStartOT0Pure (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMulSimWordState) :
+@[expose] def simStartOT0Pure (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
     HComMulSimWordState :=
   let K := mulCheckReps κ
   let L := mulOTLen κ
@@ -738,7 +745,7 @@ def simStartOT0Pure (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMul
   else s
 
 /-- Word-state `respondChal1` branch. -/
-def simRespondChal1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : List Bool)
+@[expose] def simRespondChal1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : List Bool)
     (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   let K := mulCheckReps κ
@@ -758,7 +765,8 @@ def simRespondChal1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : Li
   else pure (.ack, s)
 
 /-- Word-state `sendChal2` branch. -/
-def simSendChal2Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMulSimWordState) :
+@[expose] def simSendChal2Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   let K := mulCheckReps κ
   let L := mulOTLen κ
@@ -786,7 +794,8 @@ def simSendChal2Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMu
   else pure (.challenge none, s)
 
 /-- Word-state `verifyChal2` branch. -/
-def simVerifyChal2Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMulSimWordState) :
+@[expose] def simVerifyChal2Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   let K := mulCheckReps κ
   if (0 : Fin 2) ∉ C && mId < c && j < K && (s.p0.sessOk.lookup (mId, j)).isNone &&
@@ -806,7 +815,7 @@ def simVerifyChal2Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HCom
   else pure (.ack, s)
 
 /-- Word-state `openD` branch. -/
-def simOpenDWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+@[expose] def simOpenDWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if (0 : Fin 2) ∉ C && mId < c && (s.p0.beaverD.lookup mId).isNone &&
       !s.p0.aborted.contains mId && allLookupTrue s.p0.sessOk mId (mulCheckReps κ) &&
@@ -824,7 +833,7 @@ def simOpenDWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWo
   else pure (.ack, s)
 
 /-- Compute corrupt party `1`'s extracted Beaver share `V₁ ⊕ (d ∧ C₁)` in `commitU`. -/
-def extractShare1 (c κ mId : ℕ) (d : Bool) (h : HComAndWordState) : Bool :=
+@[expose] def extractShare1 (c κ mId : ℕ) (d : Bool) (h : HComAndWordState) : Bool :=
   let K := mulCheckReps κ
   let st := 2 * mulOTLen κ
   let bits := h.hcom.bank1.bits
@@ -833,7 +842,7 @@ def extractShare1 (c κ mId : ℕ) (d : Bool) (h : HComAndWordState) : Bool :=
   V1 ^^ (d && C1)
 
 /-- Word-state `commitU` branch. -/
-def simCommitUWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+@[expose] def simCommitUWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if (0 : Fin 2) ∉ C && mId < c && (s.p0.beaverU.lookup mId).isNone &&
       !s.p0.aborted.contains mId && (s.p0.rBit.lookup mId).isSome then
@@ -864,7 +873,7 @@ def simCommitUWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSim
   else pure (.ack, s)
 
 /-- Word-state `finish0` branch. -/
-def simFinish0Word (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+@[expose] def simFinish0Word (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if (0 : Fin 2) ∉ C && mId < c && (s.p0.outShare.lookup mId).isNone &&
       !s.p0.aborted.contains mId then
@@ -884,7 +893,8 @@ def simFinish0Word (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSim
 /-! ### Outer party-`1` word-state handlers -/
 
 /-- Word-state `startOT1` branch. -/
-def simStartOT1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMulSimWordState) :
+@[expose] def simStartOT1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if (1 : Fin 2) ∉ C && mId < c && j < mulCheckReps κ &&
       (s.p1.choice.lookup (mId, j)).isNone && !s.p1.aborted.contains mId then do
@@ -902,7 +912,8 @@ def simStartOT1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMul
   else pure (.ack, s)
 
 /-- Word-state `commitOT1` branch. -/
-def simCommitOT1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMulSimWordState) :
+@[expose] def simCommitOT1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   let L := mulOTLen κ
   if (1 : Fin 2) ∉ C && mId < c && j < mulCheckReps κ &&
@@ -925,7 +936,8 @@ def simCommitOT1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMu
   else pure (.ack, s)
 
 /-- Word-state `check0Com` branch. -/
-def simCheck0ComWord (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMulSimWordState) :
+@[expose] def simCheck0ComWord (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   let K := mulCheckReps κ
   let L := mulOTLen κ
@@ -949,7 +961,8 @@ def simCheck0ComWord (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMu
   else pure (.ack, s)
 
 /-- Word-state `sendChal1` branch. -/
-def simSendChal1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMulSimWordState) :
+@[expose] def simSendChal1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   let K := mulCheckReps κ
   if (1 : Fin 2) ∉ C && mId < c && j < K && !s.p1.aborted.contains mId then
@@ -964,7 +977,8 @@ def simSendChal1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMu
   else pure (.challenge none, s)
 
 /-- Collapse `CheckLoopRes` or `HonestCheckRes` into `OpenPoll` (`opened true` = passed). -/
-def check1Outcome (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (ch : Bool) (vs es : List Bool)
+@[expose] def check1Outcome (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (ch : Bool)
+    (vs es : List Bool)
     (h : HComAndWordState) : OpenPoll :=
   let K := mulCheckReps κ
   if (0 : Fin 2) ∈ C then
@@ -979,7 +993,8 @@ def check1Outcome (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (ch : Bool) (v
     | .failed => .aborted
 
 /-- Word-state `verifyChal1` branch. -/
-def simVerifyChal1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HComMulSimWordState) :
+@[expose] def simVerifyChal1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
+    (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if (1 : Fin 2) ∉ C && mId < c && j < mulCheckReps κ &&
       (s.p1.check1Ok.lookup (mId, j)).isNone && !s.p1.aborted.contains mId then
@@ -998,7 +1013,8 @@ def simVerifyChal1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (s : HCom
   else pure (.ack, s)
 
 /-- Pure Sub-check 2 outcome for `respondChal2`: `(status, updatedHCom)`. -/
-def check2Outcome (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (ch : Bool) (vs es : List Bool)
+@[expose] def check2Outcome (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (ch : Bool)
+    (vs es : List Bool)
     (h : HComAndWordState) : OpenPoll × HComAndWordState :=
   let K := mulCheckReps κ
   if (0 : Fin 2) ∈ C then
@@ -1013,7 +1029,7 @@ def check2Outcome (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (ch : Bool) (v
     | .failed => (.aborted, h)
 
 /-- Word-state `respondChal2` branch. -/
-def simRespondChal2Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : List Bool)
+@[expose] def simRespondChal2Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : List Bool)
     (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   let K := mulCheckReps κ
@@ -1037,7 +1053,7 @@ def simRespondChal2Word (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : Li
   else pure (.ack, s)
 
 /-- Word-state `openE` branch. -/
-def simOpenEWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+@[expose] def simOpenEWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if (1 : Fin 2) ∉ C && mId < c && (s.p1.beaverE.lookup mId).isNone &&
       !s.p1.aborted.contains mId && allLookupTrue s.p1.check2Ok mId (mulCheckReps κ) then
@@ -1054,7 +1070,7 @@ def simOpenEWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWo
   else pure (.ack, s)
 
 /-- Compute corrupt party `0`'s extracted Beaver share `U₀ ⊕ (e ∧ R₀) ⊕ (d ∧ e)` in `commitV`. -/
-def extractShare0 (c κ mId : ℕ) (d e : Bool) (h : HComAndWordState) : Bool :=
+@[expose] def extractShare0 (c κ mId : ℕ) (d e : Bool) (h : HComAndWordState) : Bool :=
   let K := mulCheckReps κ
   let bits := h.hcom.bank0.bits
   let R0 := (bits.lookup (slotR c κ mId)).getD false
@@ -1062,7 +1078,7 @@ def extractShare0 (c κ mId : ℕ) (d e : Bool) (h : HComAndWordState) : Bool :=
   (U0 ^^ (e && R0)) ^^ (d && e)
 
 /-- Word-state `commitV` branch. -/
-def simCommitVWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+@[expose] def simCommitVWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if (1 : Fin 2) ∉ C && mId < c && (s.p1.beaverV.lookup mId).isNone &&
       !s.p1.aborted.contains mId then
@@ -1093,14 +1109,14 @@ def simCommitVWord (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSim
   else pure (.ack, s)
 
 /-- Combine the two opening polls of `finish1` into `OpenPoll` (`opened true` = deliver). -/
-def finish1Poll (pd pw : OpenPoll) (e : Bool) : OpenPoll :=
+@[expose] def finish1Poll (pd pw : OpenPoll) (e : Bool) : OpenPoll :=
   match pd, pw with
   | .opened d, .opened w => if w == (d && e) then .opened true else .aborted
   | .aborted, _ | _, .aborted => .aborted
   | _, _ => .waiting
 
 /-- Word-state `finish1` branch. -/
-def simFinish1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
+@[expose] def simFinish1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if (1 : Fin 2) ∉ C && mId < c && (s.p1.outShare.lookup mId).isNone &&
       !s.p1.aborted.contains mId then
@@ -1120,7 +1136,7 @@ def simFinish1Word (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s : HComMulSim
   else pure (.ack, s)
 
 /-- Word-state `abortParty` branch for either party `p : Fin 2`. -/
-def simAbortPartyWord (c : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (p : Fin 2)
+@[expose] def simAbortPartyWord (c : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (p : Fin 2)
     (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if p = 0 then
@@ -1145,7 +1161,7 @@ def simAbortPartyWord (c : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (p : Fin 2)
     else pure (.ack, s)
 
 /-- Word-state dispatcher for outer `MulNetQ` scheduling queries. -/
-def simNetWord (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulSimWordState) :
+@[expose] def simNetWord (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   match q with
   | .initR mId => simInitRWord c κ C mId s
@@ -1168,7 +1184,7 @@ def simNetWord (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulSimWo
   | .abortParty mId p => simAbortPartyWord c C mId p s
 
 /-- Single-activation handler of `hComMulSimWord cap`. -/
-def simHandleWord (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+@[expose] def simHandleWord (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : RoutedNetQ 2 HComMulInput HComMulCompNetQ) (s : HComMulSimWordState) :
     ProbOracleComp HComMulIdealNetSpec
       (RoutedNetR HComMulOutput HComMulCompNetR × HComMulSimWordState) :=
@@ -1186,7 +1202,7 @@ end Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal
 namespace Cslib.Crypto.Protocols.UC
 
 /-- Word-state lazy straight-line simulator counterpart of `hComMulSim cap`. -/
-def hComMulSimWord (cap : ℕ → ℕ) :
+@[expose] def hComMulSimWord (cap : ℕ → ℕ) :
     Adversary 2
       (RoutedNetQ 2 HComMulInput HComMulCompNetQ)
       (RoutedNetR HComMulOutput HComMulCompNetR)

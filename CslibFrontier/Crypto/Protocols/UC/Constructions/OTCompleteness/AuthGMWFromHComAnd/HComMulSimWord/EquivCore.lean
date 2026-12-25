@@ -35,8 +35,10 @@ these lemmas in the follow-up equivalence module.
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal.idealWF_init`, `idealWF_stepInput`,
   `idealWF_stepBackdoor`, `idealWF_runWith`: initialization, single-step, and `runWith`
   preservation of `IdealWF` for `(fHComMul cap).toProtocol`.
-* `Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal.toSimState_init`: initial simulator word
-  state `HComMulSimWordState.init` abstracts to `HComMulSimState.init`.
+* `Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal.toSimState_init`,
+  `handle_abortParty_absent`, `handle_abortParty_recorded`: initial-state correspondence and
+  `hComMulSimWord` handler-level `abortParty` guard verification on absent and recorded
+  undelivered requests.
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal.andSlotIsIdle_eq`, `andSlotIsVerified_eq`,
   `setBitsRangeWord_eq`, `commitZerosRangeWord_eq`, `pollRangeWord_eq`, `setOpenedPairWord_eq`,
   `setOpenedB2Word_eq`, `openB2Word_eq`, `checkRecvWord_eq`, `checkRecvHonestWord_eq`,
@@ -76,11 +78,6 @@ request satisfies `MulSpec.inBounds c`. -/
 theorem idealWF_init (c : ℕ) (C : Finset (Fin 2)) : IdealWF c (HComMulState.init c C) :=
   ⟨rfl, fun _ _ _ h => by cases h⟩
 
-private theorem hcom_stepSender_cap (x : HComInput) (b : HComState) :
-    (b.stepSender x).2.cap = b.cap := by
-  cases x <;> dsimp only [HComState.stepSender] <;> split_ifs
-  all_goals rfl
-
 private theorem hcomAnd_stepInput_cap (i : Fin 2) (x : HComAndInput) (h : HComAndState) :
     ((h.stepInput i x).2.hcom.bank 0).cap = (h.hcom.bank 0).cap := by
   cases x with
@@ -88,7 +85,7 @@ private theorem hcomAnd_stepInput_cap (i : Fin 2) (x : HComAndInput) (h : HComAn
     dsimp only [HComAndState.stepInput, HCom2State.stepInput]
     by_cases hi : (0 : Fin 2) = i
     · subst hi
-      simpa only [Function.update_self] using hcom_stepSender_cap _ (h.hcom.bank 0)
+      simpa only [Function.update_self] using (h.hcom.bank 0).stepSender_cap _
     · simp only [Function.update_of_ne hi]
   | queryCommit _ | queryOpen _ => rfl
   | proveAnd _ _ _ => dsimp only [HComAndState.stepInput]; split_ifs <;> rfl
@@ -384,18 +381,6 @@ theorem andSlotIsVerified_eq (h : HComAndWordState) (sender : Fin 2) (idD : ℕ)
   cases hs : h.toHComAndState.andSlots sender idD <;>
     simp [HComAndState.setAnd, hs]
 
-/-- Bridges `HComAndWordState.setBankBit` to `HComAndState.setBit`. -/
-theorem toHComAndState_setBit (h : HComAndWordState) (sender : Fin 2) (id : ℕ) (b : Bool) :
-    (h.setBankBit sender id b).toHComAndState = h.toHComAndState.setBit sender id b :=
-  h.toHComAndState_setBankBit sender id b
-
-/-- Bridges `HComAndWordState.setBankOpened` to `HComAndState.setOpened`. -/
-theorem toHComAndState_setOpened (h : HComAndWordState) (sender : Fin 2)
-    (ids : List ℕ) (val : Bool) :
-    (h.setBankOpened sender ids val).toHComAndState =
-      h.toHComAndState.setOpened sender ids val :=
-  h.toHComAndState_setBankOpened sender ids val
-
 /-- `setBitsRangeWord` abstracts to `setBitsList`. -/
 theorem setBitsRangeWord_eq (sender : Fin 2) (base : ℕ) (slotFn : ℕ → ℕ)
     (bs : List Bool) (k : ℕ) (hfn : ∀ t < k, base + t = slotFn t) (h : HComAndWordState) :
@@ -406,8 +391,10 @@ theorem setBitsRangeWord_eq (sender : Fin 2) (base : ℕ) (slotFn : ℕ → ℕ)
   | succ k ih =>
     dsimp only [setBitsRangeWord] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      toHComAndState_setBit, ih (fun t ht => hfn t (Nat.lt_succ_of_lt ht)),
+      HComAndWordState.toHComAndState_setBankBit,
+      ih (fun t ht => hfn t (Nat.lt_succ_of_lt ht)),
       hfn k (Nat.lt_succ_self k), setBitsList]
+    rfl
 
 /-- `commitZerosRangeWord` abstracts to `commitListPure` on `List.replicate n false`. -/
 theorem commitZerosRangeWord_eq (party : Fin 2) (base : ℕ) (slotFn : ℕ → ℕ)
@@ -448,7 +435,9 @@ theorem setOpenedPairWord_eq (c κ mId j shift : ℕ) (es ys as : List Bool) (k 
   | succ k ih =>
     dsimp only [setOpenedPairWord] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      toHComAndState_setOpened, toHComAndState_setOpened, ih, setOpenedPairLoop]
+      HComAndWordState.toHComAndState_setBankOpened,
+      HComAndWordState.toHComAndState_setBankOpened, ih, setOpenedPairLoop]
+    rfl
 
 /-- `setOpenedB2Word` abstracts to `setOpenedB2Loop`. -/
 theorem setOpenedB2Word_eq (c κ mId j : ℕ) (es ys as : List Bool) (k : ℕ)
@@ -460,7 +449,8 @@ theorem setOpenedB2Word_eq (c κ mId j : ℕ) (es ys as : List Bool) (k : ℕ)
   | succ k ih =>
     dsimp only [setOpenedB2Word] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      toHComAndState_setOpened, ih, setOpenedB2Loop]
+      HComAndWordState.toHComAndState_setBankOpened, ih, setOpenedB2Loop]
+    rfl
 
 /-- `openB2Word` abstracts to `openB2Pure`. -/
 theorem openB2Word_eq (c κ mId j : ℕ) (es ys : List Bool) (k : ℕ)
@@ -659,7 +649,8 @@ theorem populateP1ChoicesWord_eq (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool
         (by
           simp only [Option.map_none, Option.map_some]
           rw [setBitsRangeWord_eq 1 _ (slotRecvV c κ mId k) _ _ (fun t _ => by simp [slotRecvV]),
-            toHComAndState_setBit])
+            HComAndWordState.toHComAndState_setBankBit]
+          rfl)
 
 /-- `sampleOrPure` on `deriveA?` agrees with `sampleOrDeriveA` on `ot.get κ sid`. -/
 theorem sampleOrPure_deriveA?_eq (κ vShift : ℕ) (C : Finset (Fin 2))
@@ -679,6 +670,129 @@ theorem toSimState_init (c κ : ℕ) :
   simp only [HComAndWordState.toHComAndState_init, List.lookup_nil, List.contains_nil,
     Bool.false_eq_true, ↓reduceIte, Option.map_none]
   rfl
+
+private theorem qIdealBack_runWith_aux (cap : ℕ → ℕ) (C : Finset (Fin 2))
+    (bq : HComMulBackdoor) (sF : HComMulState) {r : HComMulBackR} {sF' : HComMulState}
+    (hstep : sF.stepBackdoor bq = pure (r, sF')) :
+    ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C) (qIdealBack bq) sF =
+      PMF.pure (r, sF') := by
+  dsimp only [qIdealBack, queryNet, fHComMul]
+  rw [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, idealNetOracle_inr]
+  dsimp only
+  simp [hstep, StateT.run, ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_pure]
+
+private theorem qIdealBack_runWith (cap : ℕ → ℕ) (C : Finset (Fin 2))
+    (bq : HComMulBackdoor) (sF : (fHComMul cap).State) {r : HComMulBackR}
+    {sF' : (fHComMul cap).State} (hstep : HComMulState.stepBackdoor bq sF = pure (r, sF')) :
+    ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C) (qIdealBack bq) sF =
+      PMF.pure (r, sF') :=
+  qIdealBack_runWith_aux cap C bq sF hstep
+
+/-- Calling `hComMulSimWord`'s handler on `.abortParty mId p` when `(sF.mulSlots mId).req p = none`
+leaves both simulator word state `s` and ideal functionality state `sF` unchanged. -/
+theorem handle_abortParty_absent (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (mId : ℕ) (p : Fin 2) (s : HComMulSimWordState) {sF : HComMulState}
+    (hcap : sF.cap = cap κ) (hreq : (sF.mulSlots mId).req p = none) :
+    ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
+        (((hComMulSimWord cap κ C).handle (.inr (.outer (.abortParty mId p)))).run s) sF =
+      PMF.pure ((.inr (.inl .ack), s), sF) := by
+  suffices h : ∀ (s0 : (fHComMul cap).State),
+      HComMulState.cap s0 = cap κ → (HComMulState.mulSlots s0 mId).req p = none →
+      ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
+          (((hComMulSimWord cap κ C).handle (.inr (.outer (.abortParty mId p)))).run s) s0 =
+        PMF.pure ((.inr (.inl .ack), s), s0) from
+    h sF hcap hreq
+  intro s0 hcap0 hreq0
+  dsimp only [hComMulSimWord, simHandleWord, simNetWord, StateT.run]
+  rw [ProbOracleComp.runWith_map]
+  have hinner :
+      ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
+          (simAbortPartyWord (cap κ) C mId p s) s0 =
+        PMF.pure ((.ack, s), s0) := by
+    rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl <;>
+      dsimp only [simAbortPartyWord]
+    all_goals
+      try rw [ite_eq_left rfl]
+      try rw [ite_eq_right (by decide)]
+      split_ifs with hguard
+      · have hm : mId < HComMulState.cap s0 := by
+          rw [hcap0]
+          exact decide_eq_true_eq.mp
+            (Bool.and_eq_true _ _ |>.mp (Bool.and_eq_true _ _ |>.mp hguard).1).2
+        have hq : HComMulState.stepBackdoor (.queryMul mId) s0 =
+            pure (.mulStatus (HComMulState.mulSlots s0 mId).req
+              (HComMulState.mulSlots s0 mId).shares.isSome
+              (HComMulState.mulSlots s0 mId).delivered
+              (HComMulState.mulSlots s0 mId).aborted, s0) := by
+          simp [HComMulState.stepBackdoor, hm]; rfl
+        rw [ProbOracleComp.runWith_bind, qIdealBack_runWith cap C (.queryMul mId) s0 hq,
+          PMF.pure_bind]
+        simp [hreq0, ProbOracleComp.runWith_pure]
+      · rw [ProbOracleComp.runWith_pure]
+  rw [hinner, PMF.pure_map]
+  rfl
+
+/-- Calling `hComMulSimWord`'s handler on `.abortParty mId p` when `p ∉ C`, `mId < cap κ`, the
+simulator has not yet recorded an output share for `(p, mId)`, and `fHComMul` holds an undelivered
+request `some sp` marks `mId` aborted in both the simulator word state and `sF.abortMulSlot mId p`.
+-/
+theorem handle_abortParty_recorded (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (mId : ℕ) (p : Fin 2) (s : HComMulSimWordState) {sF : HComMulState} {sp : MulSpec}
+    (hp : p ∉ C) (hm : mId < cap κ) (hcap : sF.cap = cap κ)
+    (hout : (if p = 0 then s.p0.outShare.lookup mId else s.p1.outShare.lookup mId) = none)
+    (hreq : (sF.mulSlots mId).req p = some sp)
+    (hndel : (sF.mulSlots mId).delivered p = false) :
+    let s' : HComMulSimWordState :=
+      if p = 0 then { s with p0 := { s.p0 with aborted := mId :: s.p0.aborted } }
+      else { s with p1 := { s.p1 with aborted := mId :: s.p1.aborted } }
+    let sF' := sF.abortMulSlot mId p
+    ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
+        (((hComMulSimWord cap κ C).handle (.inr (.outer (.abortParty mId p)))).run s) sF =
+      PMF.pure ((.inr (.inl .ack), s'), sF') ∧
+      (if p = 0 then (s'.toSimState (cap κ) κ).hyb.p0.aborted mId
+        else (s'.toSimState (cap κ) κ).hyb.p1.aborted mId) = true ∧
+      (sF'.mulSlots mId).aborted p = true := by
+  intro s' sF'
+  refine ⟨?_, ?_, ?_⟩
+  · suffices h : ∀ (s0 s0' : (fHComMul cap).State),
+        HComMulState.cap s0 = cap κ → (HComMulState.mulSlots s0 mId).req p = some sp →
+        HComMulState.stepBackdoor (.abortMul mId p) s0 = pure (.ack, s0') →
+        ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
+            (((hComMulSimWord cap κ C).handle (.inr (.outer (.abortParty mId p)))).run s) s0 =
+          PMF.pure ((.inr (.inl .ack), s'), s0') by
+      have hmF : mId < sF.cap := hcap ▸ hm
+      exact h sF sF' hcap hreq (by simp [HComMulState.stepBackdoor, hmF, sF']; rfl)
+    intro s0 s0' hcap0 hreq0 ha
+    have hmF : mId < HComMulState.cap s0 := hcap0 ▸ hm
+    have hq : HComMulState.stepBackdoor (.queryMul mId) s0 =
+        pure (.mulStatus (HComMulState.mulSlots s0 mId).req
+          (HComMulState.mulSlots s0 mId).shares.isSome
+          (HComMulState.mulSlots s0 mId).delivered
+          (HComMulState.mulSlots s0 mId).aborted, s0) := by
+      simp [HComMulState.stepBackdoor, hmF]; rfl
+    dsimp only [hComMulSimWord, simHandleWord, simNetWord, StateT.run]
+    rw [ProbOracleComp.runWith_map]
+    have hinner :
+        ProbOracleComp.runWith (idealNetOracle (fHComMul cap) C)
+            (simAbortPartyWord (cap κ) C mId p s) s0 =
+          PMF.pure ((.ack, s'), s0') := by
+      rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl
+      all_goals
+        dsimp only [simAbortPartyWord] at hout ⊢
+        try rw [ite_eq_left rfl] at hout ⊢
+        try rw [ite_eq_right (by decide)] at hout ⊢
+        rw [ite_eq_left (by simp [hp, hm, hout])]
+        rw [ProbOracleComp.runWith_bind, qIdealBack_runWith cap C (.queryMul mId) s0 hq,
+          PMF.pure_bind]
+        simp only [hreq0, Option.isSome_some, ↓reduceIte, ProbOracleComp.runWith_bind,
+          qIdealBack_runWith cap C (.abortMul mId _) s0 ha, PMF.pure_bind,
+          ProbOracleComp.runWith_pure]
+        rfl
+    rw [hinner, PMF.pure_map]
+    rfl
+  · rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl <;>
+      simp [s', HComMulSimWordState.toSimState, MulP0SimWord.toP0State, MulP1SimWord.toP1State]
+  · simp [sF', HComMulState.abortMulSlot, HComMulState.setMul, hreq, hndel]
 
 end Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal
 

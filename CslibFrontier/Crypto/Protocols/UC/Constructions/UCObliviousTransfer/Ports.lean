@@ -101,18 +101,19 @@ dec_structure encOTStatus otStatusDecoder : OTStatus where
 
 /-! ### Finiteness witnesses for `fot Bool` port types -/
 
-/-- Equivalence between `OTInput Bool` and the binary-encoded sum
-`OTMessages Bool ⊕ Option Bool`. -/
-@[expose] port_equiv otInputBoolEquiv : OTInput Bool ≃ OTMessages Bool ⊕ Option Bool where
-  | .send msgs <=> .inl msgs
-  | .choose b <=> .inr (some b)
-  | .query <=> .inr none
+/-- Equivalence between `OTInput M` and `OTMessages M ⊕ Option Bool`. -/
+@[expose] def otInputEquiv (M : Type) : OTInput M ≃ OTMessages M ⊕ Option Bool :=
+  port_equiv% (OTInput M ≃ OTMessages M ⊕ Option Bool)
+    | .send msgs <=> .inl msgs
+    | .choose b <=> .inr (some b)
+    | .query <=> .inr none
 
-/-- Equivalence between `OTOutput Bool` and `Option Bool`
-(`delivered b ↦ some b`, `aborted ↦ none`). -/
-@[expose] port_equiv otOutputBoolEquiv : OTOutput Bool ≃ Option Bool where
-  | .delivered b <=> some b
-  | .aborted <=> none
+/-- Equivalence between `OTOutput M` and `Option M`
+(`delivered m ↦ some m`, `aborted ↦ none`). -/
+@[expose] def otOutputEquiv (M : Type) : OTOutput M ≃ Option M :=
+  port_equiv% (OTOutput M ≃ Option M)
+    | .delivered m <=> some m
+    | .aborted <=> none
 
 /-- Equivalence between `OTBackdoor` and `Option Bool` (`query ↦ none`, `deliver ↦ some false`,
 `abort ↦ some true`). -/
@@ -134,10 +135,10 @@ private theorem finite_otMessagesBool : Finite (OTMessages Bool) :=
 
 theorem finite_otInputBool : Finite (OTInput Bool) := by
   have := finite_otMessagesBool
-  exact Finite.of_equiv _ otInputBoolEquiv.symm
+  exact Finite.of_equiv _ (otInputEquiv Bool).symm
 
 theorem finite_otOutputBool : Finite (OTOutput Bool) :=
-  Finite.of_equiv _ otOutputBoolEquiv.symm
+  Finite.of_equiv _ (otOutputEquiv Bool).symm
 
 private theorem finite_otStatus : Finite OTStatus :=
   Finite.of_equiv (Bool × Bool × Bool × Bool)
@@ -152,13 +153,14 @@ theorem finite_otBackdoorReply : Finite OTBackdoorReply := by
 /-! ### Certified binary word ports for `fot Bool` and `pvwOTProtocol` -/
 
 /-- Certified binary word presentation of the two-party `fot Bool` party port. Built with
-`WordPort.party` over `otInputBoolEquiv` (`send msgs ↦ false :: encOTBoolMsgs msgs`,
-`choose b ↦ [true, true, b]`, `query ↦ [true]`) and `otOutputBoolEquiv` (`aborted ↦ []`,
+`WordPort.party` over `otInputEquiv Bool` (`send msgs ↦ false :: encOTBoolMsgs msgs`,
+`choose b ↦ [true, true, b]`, `query ↦ [true]`) and `otOutputEquiv Bool` (`aborted ↦ []`,
 `delivered b ↦ [true, b]`). -/
 @[expose] def fotBoolPartyPort : WordPort (Fin 2 × OTInput Bool) (Option (OTOutput Bool)) :=
   WordPort.party
-    (WordPort.ofEquiv otInputBoolEquiv (Decoder.sum otBoolMsgsDecoder (Decoder.option Decoder.bool))
-      otOutputBoolEquiv (Decoder.option Decoder.bool))
+    (WordPort.ofEquiv (otInputEquiv Bool)
+      (Decoder.sum otBoolMsgsDecoder (Decoder.option Decoder.bool))
+      (otOutputEquiv Bool) (Decoder.option Decoder.bool))
 
 /-- Certified binary word presentation of the pull-based `fot Bool` backdoor port: requests
 `query ↦ []`, `deliver ↦ [true, false]`, `abort ↦ [true, true]`, and replies `ack ↦ []`,

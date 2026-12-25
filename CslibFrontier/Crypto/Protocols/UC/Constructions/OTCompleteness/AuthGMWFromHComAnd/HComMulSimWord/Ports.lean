@@ -46,9 +46,9 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.encMulOTSID`, `mulOTSIDDecoder`: framed tuple encoding
   and total decoder for `MulOTSID`.
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.encOTBitsMsgs`, `otBitsMsgsDecoder`,
-  `otInputBitsEquiv`, `encOTBitsInput`, `otBitsInputDecoder`, `otOutputBitsEquiv`,
-  `encOTBitsOutput`, `otBitsOutputDecoder`, `fotBitsIn`: binary encodings, total decoders, and
-  single-session party word port for `OTInput (List Bool)` / `OTOutput (List Bool)`.
+  `encOTBitsInput`, `otBitsInputDecoder`, `encOTBitsOutput`, `otBitsOutputDecoder`, `fotBitsIn`:
+  binary encodings, total decoders, and single-session party word port for `OTInput (List Bool)` /
+  `OTOutput (List Bool)` (reusing `otInputEquiv` and `otOutputEquiv`).
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.mulOTPartyPort`, `mulOTBackPort`: two-party and
   backdoor word ports for `MulOTSID`-indexed multi-session string OT.
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.encMulNetQ`, `mulNetQDecoder`, `mulNetQEquiv`,
@@ -86,37 +86,23 @@ dec_structure encMulOTSID mulOTSIDDecoder : MulOTSID where
 dec_structure encOTBitsMsgs otBitsMsgsDecoder : OTMessages (List Bool) where
   m₀ : Decoder.bits, m₁ : Decoder.bits
 
-/-- Equivalence between `OTInput (List Bool)` and `OTMessages (List Bool) ⊕ Option Bool`, matching
-the tag layout of `otInputBoolEquiv`. -/
-@[expose] port_equiv otInputBitsEquiv :
-    OTInput (List Bool) ≃ OTMessages (List Bool) ⊕ Option Bool where
-  | .send msgs <=> .inl msgs
-  | .choose b <=> .inr (some b)
-  | .query <=> .inr none
-
-/-- Equivalence between `OTOutput (List Bool)` and `Option (List Bool)` (`delivered bs ↦ some bs`,
-`aborted ↦ none`), matching `otOutputBoolEquiv`. -/
-@[expose] port_equiv otOutputBitsEquiv : OTOutput (List Bool) ≃ Option (List Bool) where
-  | .delivered bs <=> some bs
-  | .aborted <=> none
-
-/-- Binary encoding of `OTInput (List Bool)` via `otInputBitsEquiv`:
+/-- Binary encoding of `OTInput (List Bool)` via `otInputEquiv (List Bool)`:
 `send msgs ↦ false :: encOTBitsMsgs msgs`, `choose b ↦ [true, true, b]`, `query ↦ [true]`. -/
 abbrev encOTBitsInput : OTInput (List Bool) ↪ List Bool :=
-  otInputBitsEquiv.toEmbedding.trans (encSum encOTBitsMsgs (encSilentOption encBool))
+  (otInputEquiv (List Bool)).toEmbedding.trans (encSum encOTBitsMsgs (encSilentOption encBool))
 
 /-- Total polynomial-time decoder for `encOTBitsInput`. -/
 @[expose] def otBitsInputDecoder : Decoder encOTBitsInput :=
-  (Decoder.sum otBitsMsgsDecoder (Decoder.option Decoder.bool)).mapEquiv otInputBitsEquiv
+  (Decoder.sum otBitsMsgsDecoder (Decoder.option Decoder.bool)).mapEquiv (otInputEquiv (List Bool))
 
-/-- Binary encoding of `OTOutput (List Bool)` via `otOutputBitsEquiv`:
+/-- Binary encoding of `OTOutput (List Bool)` via `otOutputEquiv (List Bool)`:
 `aborted ↦ []`, `delivered bs ↦ true :: bs`. -/
 abbrev encOTBitsOutput : OTOutput (List Bool) ↪ List Bool :=
-  otOutputBitsEquiv.toEmbedding.trans (encSilentOption encBits)
+  (otOutputEquiv (List Bool)).toEmbedding.trans (encSilentOption encBits)
 
 /-- Total polynomial-time decoder for `encOTBitsOutput`. -/
 @[expose] def otBitsOutputDecoder : Decoder encOTBitsOutput :=
-  (Decoder.option Decoder.bits).mapEquiv otOutputBitsEquiv
+  (Decoder.option Decoder.bits).mapEquiv (otOutputEquiv (List Bool))
 
 /-- Single-session per-party word port for `OTInput (List Bool) → OTOutput (List Bool)`. -/
 @[expose] def fotBitsIn : WordPort (OTInput (List Bool)) (OTOutput (List Bool)) :=
