@@ -773,12 +773,17 @@ private def d23 : schnorrDecodableGroups.Desc :=
 private def schnorrEntry23 (pk msg : List Bool) (r s : ℕ) : WordSchnorrBatchEntry :=
   ⟨pk, msg, encProd encBits encBits (r.bits, s.bits)⟩
 
--- Valid 2-entry `d23` Schnorr batch, forged response, and non-canonical `pk`/`R` rejections.
+-- Valid 2-entry `d23` Schnorr batch, forged response, and non-canonical `pk`/`R`/`z`/framing
+-- rejections.
 private example :
     let pk := (8 : ℕ).bits
     let e₀ := schnorrEntry23 pk [false] 4 5
     let e₁ := schnorrEntry23 pk [true] 16 10
     let eBadZ := schnorrEntry23 pk [true] 16 9
+    let eShiftZ := schnorrEntry23 pk [false] 4 16
+    let ePadZ : WordSchnorrBatchEntry := ⟨pk, [false], e₀.sig ++ [false]⟩
+    let eUnframed0 : WordSchnorrBatchEntry := ⟨pk, [false], []⟩
+    let eUnframed1 : WordSchnorrBatchEntry := ⟨pk, [false], [true]⟩
     let ePadR : WordSchnorrBatchEntry :=
       ⟨pk, [false], encProd encBits encBits ((4 : ℕ).bits ++ [false], (5 : ℕ).bits)⟩
     schnorrDecodableGroups.batchSchnorrCheck d23 [e₀, e₁]
@@ -795,12 +800,18 @@ private example :
       [schnorrEntry23 ((8 : ℕ).bits ++ [false]) [false] 4 5] [(1 : ℕ).bits] [1] = false ∧
     schnorrDecodableGroups.batchSchnorrCheck d23
       [schnorrEntry23 pk [false] 5 5] [(1 : ℕ).bits] [1] = false ∧
-    schnorrDecodableGroups.batchSchnorrCheck d23 [ePadR] [(1 : ℕ).bits] [1] = false := by
-  simp only [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, schnorrDecodableGroups_isElem]
+    schnorrDecodableGroups.batchSchnorrCheck d23 [ePadR] [(1 : ℕ).bits] [1] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23 [eShiftZ] [(1 : ℕ).bits] [1] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23 [ePadZ] [(1 : ℕ).bits] [1] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23 [eUnframed0] [(1 : ℕ).bits] [1] = false ∧
+    schnorrDecodableGroups.batchSchnorrCheck d23 [eUnframed1] [(1 : ℕ).bits] [1] = false := by
+  simp only [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, List.all_cons, List.all_nil,
+    DecodablePrimeOrderGroupFamily.isValidSchnorrBatchEntry, schnorrDecodableGroups_isElem,
+    PrimeOrderGroupFamily.isScalarWord]
   decide
 
 private instance instFintypePrimeCarrier (p : PrimeDesc) :
-    Fintype (primeDecodablePairing.G₀.Carrier p) :=
+    Fintype (biDecodablePrimePairing.G₀.Carrier p) :=
   @ZMod.fintype p.val ⟨p.property.ne_zero⟩
 
 -- Valid shared-PK BLS batch on `d7` (`sk = pk = 5`, hashes `[4, 6]`, sigs `[6, 2]`).
@@ -808,17 +819,19 @@ private example :
     let pk := (5 : ℕ).bits
     let e₀ : WordBLSBatchEntry := ⟨[false], (6 : ℕ).bits⟩
     let e₁ : WordBLSBatchEntry := ⟨[true], (2 : ℕ).bits⟩
-    primeDecodablePairing.batchBLSCheckShared d7 pk [e₀, e₁]
+    biDecodablePrimePairing.batchBLSCheckShared d7 pk [e₀, e₁]
       [(4 : ℕ).bits, (6 : ℕ).bits] [1, 3] = true := by
   let e₀ : WordBLSBatchEntry := ⟨[false], (6 : ℕ).bits⟩
   let e₁ : WordBLSBatchEntry := ⟨[true], (2 : ℕ).bits⟩
   have hval : ∀ k : ℕ, k < 7 → ((k : ZMod 7).val).bits = k.bits := fun k hk => by
     rw [ZMod.val_natCast_of_lt hk]
-  have h := primeDecodablePairing.batchBLSCheckShared_of_forall_verify d7 (5 : ZMod 7) [e₀, e₁]
-    (fun i => match i with | 0 => (4 : ZMod 7) | 1 => (6 : ZMod 7)) [1, 3] rfl (fun i => by
+  have h := biDecodablePrimePairing.batchBLSCheckShared_of_forall_verify d7 (5 : ZMod 7)
+    (by decide) [e₀, e₁] (fun i => match i with | 0 => (4 : ZMod 7) | 1 => (6 : ZMod 7)) [1, 3]
+    rfl (fun i => by
       fin_cases i
       · refine ⟨by decide, ?_⟩
-        simp only [primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+        simp only [biDecodablePrimePairing, BiDecodablePairingGroupFamily.ofDecodable,
+          primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
           primeDecodableFields, primeFields, PrimeOrderGroupFamily.self,
           Fin.getElem_fin, List.getElem_cons_zero, e₀, e₁]
         have : ZMod.val (4 : ZMod 7) = 4 := by decide
@@ -827,7 +840,8 @@ private example :
         simp only [*]
         decide
       · refine ⟨by decide, ?_⟩
-        simp only [primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+        simp only [biDecodablePrimePairing, BiDecodablePairingGroupFamily.ofDecodable,
+          primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
           primeDecodableFields, primeFields, PrimeOrderGroupFamily.self,
           Fin.getElem_fin, List.length_singleton, List.getElem_cons_succ, List.getElem_cons_zero,
           e₀, e₁]
@@ -836,63 +850,80 @@ private example :
         have : ZMod.val (1 : ZMod 7) = 1 := by decide
         simp only [*]
         decide)
-  have hpk : primeDecodablePairing.G₁.encode d7 (5 : ZMod 7) = (5 : ℕ).bits := hval 5 (by norm_num)
+  have hpk : biDecodablePrimePairing.G₁.encode d7 (5 : ZMod 7) = (5 : ℕ).bits :=
+    hval 5 (by norm_num)
   have hhs : (List.ofFn fun i : Fin [e₀, e₁].length =>
-      primeDecodablePairing.G₀.encode d7
+      biDecodablePrimePairing.G₀.encode d7
         (match i with | 0 => (4 : ZMod 7) | 1 => (6 : ZMod 7))) =
       [(4 : ℕ).bits, (6 : ℕ).bits] := by
     apply List.ext_getElem (by simp)
     intro i hi _
     match i with
     | 0 =>
-      simpa [primeDecodablePairing, primeDecodableFields, primeFields] using hval 4 (by norm_num)
+      simpa [biDecodablePrimePairing, primeDecodablePairing, primeDecodableFields, primeFields]
+        using hval 4 (by norm_num)
     | 1 =>
-      simpa [primeDecodablePairing, primeDecodableFields, primeFields] using hval 6 (by norm_num)
+      simpa [biDecodablePrimePairing, primeDecodablePairing, primeDecodableFields, primeFields]
+        using hval 6 (by norm_num)
     | n + 2 => simp at hi
   rw [hpk, hhs] at h
   exact h
 
--- Negative shared-PK BLS checks on `d7`: forged sig and non-canonical sigs/hashes.
+-- Negative shared-PK BLS checks on `d7`: forged sig, non-canonical sigs/hashes, identity `pk`,
+-- and non-subgroup/non-canonical `pk`.
 private example :
     let pk := (5 : ℕ).bits
     let e₀ : WordBLSBatchEntry := ⟨[false], (6 : ℕ).bits⟩
     let eBadSig : WordBLSBatchEntry := ⟨[true], (3 : ℕ).bits⟩
-    primeDecodablePairing.batchBLSCheckShared d7 pk [e₀, eBadSig]
+    biDecodablePrimePairing.batchBLSCheckShared d7 pk [e₀, eBadSig]
       [(4 : ℕ).bits, (6 : ℕ).bits] [1, 3] = false ∧
-    primeDecodablePairing.batchBLSCheckShared d7 pk [⟨[true], (7 : ℕ).bits⟩]
+    biDecodablePrimePairing.batchBLSCheckShared d7 pk [⟨[true], (7 : ℕ).bits⟩]
       [(6 : ℕ).bits] [1] = false ∧
-    primeDecodablePairing.batchBLSCheckShared d7 pk [⟨[true], (6 : ℕ).bits ++ [false]⟩]
+    biDecodablePrimePairing.batchBLSCheckShared d7 pk [⟨[true], (6 : ℕ).bits ++ [false]⟩]
       [(6 : ℕ).bits] [1] = false ∧
-    primeDecodablePairing.batchBLSCheckShared d7 pk [e₀] [(7 : ℕ).bits] [1] = false ∧
-    primeDecodablePairing.batchBLSCheckShared d7 pk [e₀]
-      [(4 : ℕ).bits ++ [false]] [1] = false := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    biDecodablePrimePairing.batchBLSCheckShared d7 pk [e₀] [(7 : ℕ).bits] [1] = false ∧
+    biDecodablePrimePairing.batchBLSCheckShared d7 pk [e₀]
+      [(4 : ℕ).bits ++ [false]] [1] = false ∧
+    biDecodablePrimePairing.batchBLSCheckShared d7 [] [⟨[false], []⟩]
+      [(4 : ℕ).bits] [1] = false ∧
+    biDecodablePrimePairing.batchBLSCheckShared d7 (7 : ℕ).bits [⟨[false], []⟩]
+      [(4 : ℕ).bits] [1] = false ∧
+    biDecodablePrimePairing.batchBLSCheckShared d7 ((5 : ℕ).bits ++ [false]) [e₀]
+      [(4 : ℕ).bits] [1] = false := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · refine Bool.eq_false_iff.mpr fun h => ?_
     let e₀ : WordBLSBatchEntry := ⟨[false], (6 : ℕ).bits⟩
     let eBadSig : WordBLSBatchEntry := ⟨[true], (3 : ℕ).bits⟩
-    have hval : ∀ k : ℕ, k < 7 → primeDecodablePairing.G₀.encode d7 (k : ZMod 7) = k.bits :=
+    have hval : ∀ k : ℕ, k < 7 → biDecodablePrimePairing.G₀.encode d7 (k : ZMod 7) = k.bits :=
       fun k hk => by
         change ((k : ZMod 7).val).bits = k.bits
         rw [ZMod.val_natCast_of_lt hk]
-    have hiff := primeDecodablePairing.batchBLSCheckShared_iff_batchVerifyPairingShared d7
-      (5 : ZMod 7) [e₀, eBadSig] [(4 : ℕ).bits, (6 : ℕ).bits] [1, 3] rfl rfl
+    have hiff := biDecodablePrimePairing.batchBLSCheckShared_iff_batchVerifyPairingShared d7
+      (5 : ZMod 7) (by decide) [e₀, eBadSig] [(4 : ℕ).bits, (6 : ℕ).bits] [1, 3] rfl rfl
       (fun i => match i with | 0 => (6 : ZMod 7) | 1 => (3 : ZMod 7))
       (fun i => match i with | 0 => (4 : ZMod 7) | 1 => (6 : ZMod 7))
       (fun i => by fin_cases i <;> exact hval _ (by norm_num))
       (fun i => by fin_cases i <;> exact hval _ (by norm_num))
     have hpair := hiff.mp h
     simp only [batchVerifyPairingShared, Fin.getElem_fin, Fin.val_cast,
+      biDecodablePrimePairing, BiDecodablePairingGroupFamily.ofDecodable,
       primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable] at hpair
     revert hpair
     decide
-  · have hbad : primeDecodablePairing.isElem₀ (d7, (7 : ℕ).bits) = false := by decide
-    simp [DecodablePairingGroupFamily.batchBLSCheckShared, hbad]
-  · have hbad : primeDecodablePairing.isElem₀ (d7, (6 : ℕ).bits ++ [false]) = false := by decide
-    simp [DecodablePairingGroupFamily.batchBLSCheckShared, hbad]
-  · have hbad : primeDecodablePairing.isElem₀ (d7, (7 : ℕ).bits) = false := by decide
-    simp [DecodablePairingGroupFamily.batchBLSCheckShared, hbad]
-  · have hbad : primeDecodablePairing.isElem₀ (d7, (4 : ℕ).bits ++ [false]) = false := by decide
-    simp [DecodablePairingGroupFamily.batchBLSCheckShared, hbad]
+  · have hbad : biDecodablePrimePairing.isElem₀ (d7, (7 : ℕ).bits) = false := by decide
+    simp [BiDecodablePairingGroupFamily.batchBLSCheckShared, hbad]
+  · have hbad : biDecodablePrimePairing.isElem₀ (d7, (6 : ℕ).bits ++ [false]) = false := by decide
+    simp [BiDecodablePairingGroupFamily.batchBLSCheckShared, hbad]
+  · have hbad : biDecodablePrimePairing.isElem₀ (d7, (7 : ℕ).bits) = false := by decide
+    simp [BiDecodablePairingGroupFamily.batchBLSCheckShared, hbad]
+  · have hbad : biDecodablePrimePairing.isElem₀ (d7, (4 : ℕ).bits ++ [false]) = false := by decide
+    simp [BiDecodablePairingGroupFamily.batchBLSCheckShared, hbad]
+  · exact biDecodablePrimePairing.batchBLSCheckShared_eq_false_of_invalid_pk d7
+      (Or.inr (by simp)) _ _ _
+  · exact biDecodablePrimePairing.batchBLSCheckShared_eq_false_of_invalid_pk d7
+      (Or.inl (by decide)) _ _ _
+  · exact biDecodablePrimePairing.batchBLSCheckShared_eq_false_of_invalid_pk d7
+      (Or.inl (by decide)) _ _ _
 
 private theorem nine_div_112_le_of_uniform_zero {α : Type} [Fintype α] [Nonempty α] {n : ℕ}
     (hcard : Fintype.card α = 7) {sample : ProbComp ℕ} {f : ℕ → α} (k : α → Game)
@@ -952,6 +983,8 @@ theorem exists_ppt_breaking_batchSchnorrSmall_d7 :
     rfl
   rw [heq]
   have hk0 : k 0 = PMF.pure true := by
+    have hval : primeDecodableFields.isValidSchnorrBatchEntry d7
+        ⟨[], [true], encProd encBits encBits ([], [])⟩ = true := by decide
     have hchk : ∀ c w : List Bool,
         primeDecodableFields.batchSchnorrCheck d7
           [⟨[], [true], encProd encBits encBits ([], [])⟩] [c] [ofBits w] = true := fun c w => by
@@ -966,9 +999,10 @@ theorem exists_ppt_breaking_batchSchnorrSmall_d7 :
       have hsmulG : primeSMul (d7, 0, (ZMod.val (1 : ZMod 7)).bits) = [] := by
         simpa only [primeDecodableFields, primeFields, Nat.cast_zero, zero_smul, h0] using
           primeDecodableFields.smul_encode d7 0 (1 : ZMod 7)
-      simp only [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, h0elem, List.zip_cons_cons,
-        List.zip_nil_right, List.length_singleton, decide_true, List.all_cons, List.all_nil,
-        Bool.and_self, Bool.true_and, List.foldl_cons, List.foldl_nil, Nat.zero_add]
+      simp only [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, h0elem, hval,
+        List.zip_cons_cons, List.zip_nil_right, List.length_singleton, decide_true,
+        List.all_cons, List.all_nil, Bool.and_self, Bool.true_and, List.foldl_cons,
+        List.foldl_nil, Nat.zero_add]
       change (primeSMul (d7, 0, (ZMod.val (1 : ZMod 7)).bits) ==
         primeAdd (d7, [], primeAdd (d7, primeSMul (d7, ofBits w, []),
           primeSMul (d7, ofBits w * ofBits c % 7, [])))) = true
@@ -976,10 +1010,11 @@ theorem exists_ppt_breaking_batchSchnorrSmall_d7 :
     have hbz : (0 : ℕ).bits = [] := rfl
     dsimp only [k]
     simp only [DecodablePrimeOrderGroupFamily.batchVerifySchnorrWordSmall, zero_smul, ZMod.val_zero,
-      hbz, List.length_singleton, OracleComp.replicate, List.replicate_succ, List.replicate_zero,
-      List.mapM_cons, List.mapM_nil, runWith_norm, pmf_norm, List.map_cons, List.map_nil,
-      List.all_cons, List.all_nil, List.any_cons, List.any_nil, List.contains_nil, Bool.not_false,
-      Bool.and_true, Bool.or_false, beq_self_eq_true, hchk, PMF.bind_const]
+      hbz, hval, List.length_singleton, OracleComp.replicate, List.replicate_succ,
+      List.replicate_zero, List.mapM_cons, List.mapM_nil, runWith_norm, pmf_norm, List.map_cons,
+      List.map_nil, List.all_cons, List.all_nil, List.any_cons, List.any_nil, List.contains_nil,
+      Bool.not_false, Bool.and_true, Bool.or_false, beq_self_eq_true, ↓reduceIte, hchk,
+      PMF.bind_const]
   exact nine_div_112_le_of_uniform_zero (ZMod.card 7) k
     (primeDecodableFields.advantage_bind_sampleExp_le n d7 k) hn 0 hk0
 
@@ -989,59 +1024,32 @@ theorem exists_ppt_breaking_batchBLS_d7 :
     ∃ A : ℕ → List Bool → FunctionOracleComp Bool (List WordBLSBatchEntry),
       IsOraclePPT (encList encWordBLSBatchEntry) A ∧
       ¬ Negligible fun n => Game.succProbability
-        (primeDecodablePairing.batchBLSGame n d7 3 (A n)) := by
+        (biDecodablePrimePairing.batchBLSGame n d7 3 (A n)) := by
+  have h0 : biDecodablePrimePairing.G₀.encode d7 0 = [] := by simp
+  have hlim : ∀ h : biDecodablePrimePairing.G₀.Carrier d7,
+      (biDecodablePrimePairing.G₀.encode d7 h).length ≤ 3 := fun h => by
+    let h' : ZMod d7.val := h
+    have hsz : h'.val.size ≤ 3 :=
+      Nat.size_le.mpr (lt_of_lt_of_le (ZMod.val_lt h') (by norm_num [d7]))
+    simpa [biDecodablePrimePairing, primeDecodablePairing, primeDecodableFields, primeFields, h',
+      Nat.size_eq_bits_len] using hsz
   refine ⟨batchBLSZeroSigForger [] [true], isOraclePPT_batchBLSZeroSigForger [] [true],
     not_negligible_of_eventually_ge (c := 9 / 112) (by norm_num)
       (Filter.eventually_atTop.mpr ⟨4, fun n hn => ?_⟩)⟩
-  let k : ZMod (primeDecodablePairing.G₁.toFamily.order d7) → Game := fun α =>
-    let pk := primeDecodablePairing.G₁.toFamily.encode d7
-      (α • primeDecodablePairing.G₁.toFamily.generator d7)
-    let entries : List WordBLSBatchEntry := [⟨[true], []⟩]
-    (ProbOracleComp.runWith
-      (fun q st => PMF.map (Prod.map (primeDecodablePairing.G₀.encode d7) id)
-        ((Protocols.ROMSignature.oracle (primeDecodablePairing.G₀.Carrier d7) q.2).run st))
-      (primeDecodablePairing.batchVerifyBLSWordShared n d7 3 pk entries) []).bind fun res =>
-        PMF.pure (res.1 && entries.any fun e => !([] : List (List Bool)).contains e.msg)
-  have heq : primeDecodablePairing.batchBLSGame n d7 3 (batchBLSZeroSigForger [] [true] n) =
-      (ProbComp.eval (primeDecodablePairing.G₁.toFamily.sampleExp n d7)).bind
-        fun s => k (s : ZMod _) := by
-    simp only [DecodablePairingGroupFamily.batchBLSGame, batchBLSZeroSigForger, runLoggedForger,
-      Protocols.ROMSignature.routeWordProgram, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, runWith_norm, pmf_norm]
-    rfl
-  rw [heq]
-  have hk0 : k 0 = PMF.pure true := by
-    have hchk : ∀ (h : primeDecodablePairing.G₀.Carrier d7) (w : ℕ),
-        primeDecodablePairing.batchBLSCheckShared d7 []
-          [⟨[true], []⟩] [List.take 3 (primeDecodablePairing.G₀.encode d7 h)] [w] = true := by
-      intro h w
-      let h' : ZMod d7.val := h
-      have hlen : (primeDecodablePairing.G₀.encode d7 h).length ≤ 3 := by
-        have hsz : h'.val.size ≤ 3 :=
-          Nat.size_le.mpr (lt_of_lt_of_le (ZMod.val_lt h') (by norm_num))
-        simpa [h', Nat.size_eq_bits_len] using hsz
-      rw [List.take_of_length_le hlen]
-      have his : primeDecodablePairing.isElem₀ (d7, primeDecodablePairing.G₀.encode d7 h) = true :=
-        congrArg Option.isSome (primeDecodablePairing.toDecodableG₀.decode_encode d7 h)
-      have h0elem : primeDecodablePairing.isElem₀ (d7, []) = true := by decide
-      have h0 : (ZMod.val (0 : ZMod 7)).bits = [] := by simp [ZMod.val_zero]
-      have hsmul0 : primeSMul (d7, w, []) = [] := by
-        simpa only [primeDecodableFields, primeFields, smul_zero, h0] using
-          primeDecodableFields.smul_encode d7 w (0 : ZMod 7)
-      have hadd0 : primeAdd (d7, [], []) = [] := by
-        simpa only [primeDecodableFields, primeFields, add_zero, h0] using
-          primeDecodableFields.add_encode d7 (0 : ZMod 7) (0 : ZMod 7)
-      simp [DecodablePairingGroupFamily.batchBLSCheckShared, his, h0elem,
-        show ofBits [] = 0 from rfl, show (0 : ℕ).bits = [] from rfl, primePairEncoded,
-        ofBits_bits, hsmul0, hadd0]
-    have hbz : (0 : ℕ).bits = [] := rfl
-    dsimp only [k]
-    simp only [DecodablePairingGroupFamily.batchVerifyBLSWordShared, zero_smul, ZMod.val_zero, hbz,
-      List.length_singleton, OracleComp.replicate, List.replicate_succ, List.replicate_zero,
-      List.mapM_cons, List.mapM_nil, runWith_norm, pmf_norm, List.any_cons, List.any_nil,
-      List.contains_nil, Bool.not_false, Bool.and_true, Bool.or_false, hchk, PMF.bind_const]
-  exact nine_div_112_le_of_uniform_zero (ZMod.card 7) k
-    (primeDecodablePairing.G₁.toFamily.advantage_bind_sampleExp_le n d7 k) hn 0 hk0
+  have h := biDecodablePrimePairing.inv_order_sub_le_succProbability_batchBLSGame_zeroSig n d7
+    (by decide) 3 hlim [true]
+  rw [h0] at h
+  have hpow : (1 / 2 ^ n : ℝ≥0) ≤ 1 / 16 := by
+    have h16 : (16 : ℝ≥0) ≤ 2 ^ n := by
+      exact_mod_cast (by simpa using Nat.pow_le_pow_right (by norm_num : 1 ≤ 2) hn : 2 ^ 4 ≤ 2 ^ n)
+    simpa [one_div] using inv_anti₀ (by norm_num : (0 : ℝ≥0) < 16) h16
+  have hord : biDecodablePrimePairing.G₀.order d7 = 7 := rfl
+  have h9 : (9 / 112 : ℝ≥0) ≤ (7 : ℝ≥0)⁻¹ - (1 / 2 ^ n : ℝ≥0) := by
+    refine le_trans ?_ (tsub_le_tsub_left hpow (7 : ℝ≥0)⁻¹)
+    rw [← NNReal.coe_le_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
+    norm_num
+  rw [hord] at h
+  exact h9.trans h
 
 private abbrev d37 : PrimeDesc := ⟨37, by decide⟩
 
@@ -1178,37 +1186,519 @@ example :
       norm_num
 
 example :
-    (9 / 112 : ℝ≥0) ≤ Game.succProbability (primeDecodablePairing.batchBLSGame 4 d7 3
+    (9 / 112 : ℝ≥0) ≤ Game.succProbability (biDecodablePrimePairing.batchBLSGame 4 d7 3
       (batchBLSZeroSigForger [] [true] 4)) ∧
     ¬ Game.SuccWithin
         (fun (A : ℕ → List Bool → FunctionOracleComp Bool (List WordBLSBatchEntry)) k =>
-          primeDecodablePairing.batchBLSGame k d7 3 (A k))
+          biDecodablePrimePairing.batchBLSGame k d7 3 (A k))
         (fun (_ b : ℕ) A => ∀ n pk, (A n pk).IsQueryBounded b)
         (fun (_ _ : ℕ) => (1 / 16 : ℝ≥0)) := by
-  have h0 : primeDecodablePairing.G₀.encode d7 0 = [] := by simp
-  have hord : primeDecodablePairing.G₀.order d7 = 7 := rfl
-  have hlim : ∀ h : primeDecodablePairing.G₀.Carrier d7,
-      (primeDecodablePairing.G₀.encode d7 h).length ≤ 3 := fun h => by
+  have h0 : biDecodablePrimePairing.G₀.encode d7 0 = [] := by simp
+  have hord : biDecodablePrimePairing.G₀.order d7 = 7 := rfl
+  have hlim : ∀ h : biDecodablePrimePairing.G₀.Carrier d7,
+      (biDecodablePrimePairing.G₀.encode d7 h).length ≤ 3 := fun h => by
     let h' : ZMod d7.val := h
     have hsz : h'.val.size ≤ 3 :=
       Nat.size_le.mpr (lt_of_lt_of_le (ZMod.val_lt h') (by norm_num [d7]))
-    simpa [primeDecodablePairing, primeDecodableFields, primeFields, h',
+    simpa [biDecodablePrimePairing, primeDecodablePairing, primeDecodableFields, primeFields, h',
       Nat.size_eq_bits_len] using hsz
   refine ⟨?_, ?_⟩
-  · have h := primeDecodablePairing.inv_order_sub_le_succProbability_batchBLSGame_zeroSig
-      4 d7 3 hlim [true]
+  · have h := biDecodablePrimePairing.inv_order_sub_le_succProbability_batchBLSGame_zeroSig
+      4 d7 (by decide) 3 hlim [true]
     rw [h0, hord] at h
     refine le_trans (le_of_eq ?_) h
     ext
     rw [NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
     norm_num
-  · refine primeDecodablePairing.not_batchBLS_succWithin_of_lt
-      (fun _ => d7) (fun _ => 3) (fun _ => hlim) 4 (0 : ℕ) [true] ?_ ?_
+  · refine biDecodablePrimePairing.not_batchBLS_succWithin_of_lt
+      (fun _ => d7) (fun _ => 3) (fun _ => hlim) 4 (0 : ℕ) [true] (by decide) ?_ ?_
     · intro n pk
       rw [h0]
       exact isQueryBounded_batchBLSZeroSigForger [] [true] n pk
     · rw [hord, ← NNReal.coe_lt_coe, NNReal.coe_sub (by rw [← NNReal.coe_le_coe]; norm_num)]
       norm_num
+
+-- Positive regression: honest `schnorrSignCoins` outputs satisfy `isValidSchnorrBatchEntry` and
+-- pass `batchSchnorrCheck` across every `DecodablePrimeOrderGroupFamily`.
+private example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (α r : ZMod (F.order d))
+    (msg c : List Bool) (w : ℕ) :
+    let pk := F.encode d (α • F.generator d)
+    let sig := encProd encBits encBits
+      (F.schnorrSignCoins (d, F.encScalar d α, msg, F.encScalar d r, c))
+    let e : WordSchnorrBatchEntry := ⟨pk, msg, sig⟩
+    F.isValidSchnorrBatchEntry d e = true ∧ F.batchSchnorrCheck d [e] [c] [w] = true := by
+  dsimp only
+  have hval : F.isValidSchnorrBatchEntry d
+      ⟨F.encode d (α • F.generator d), msg, encProd encBits encBits
+        (F.schnorrSignCoins (d, F.encScalar d α, msg, F.encScalar d r, c))⟩ = true := by
+    rw [PrimeOrderGroupFamily.schnorrSignCoins_encScalar, F.isValidSchnorrBatchEntry_eq_true_iff]
+    exact ⟨⟨α • F.generator d, rfl⟩, r • F.generator d, _, rfl⟩
+  refine ⟨hval, F.batchSchnorrCheck_of_forall_verify d _ [c] [w] rfl rfl fun i => ?_⟩
+  fin_cases i
+  refine ⟨hval, ?_⟩
+  simpa only [Fin.getElem_fin, Fin.val_cast, List.getElem_cons_zero,
+    (Decoder.bits.pair Decoder.bits).decode_enc]
+    using F.schnorrSigVerifyBits_schnorrSignCoins d α r msg c
+
+-- Negative regression (Part A): scalar-shift (`+ F.order d`), trailing-`false` padding, and
+-- unframed signatures are rejected across every `DecodablePrimeOrderGroupFamily` by
+-- `batchSchnorrCheck`, `batchVerifySchnorrWord`, and `batchVerifySchnorrWordSmall`.
+private example (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (n m ℓ : ℕ)
+    (e0 : WordSchnorrBatchEntry) (es : List WordSchnorrBatchEntry) (cs : List (List Bool))
+    (ws : List ℕ) (pk msg R z c : List Bool) (w : ℕ) :
+    let shift : WordSchnorrBatchEntry → WordSchnorrBatchEntry := fun e =>
+      let rs := (Decoder.bits.pair Decoder.bits).decode e.sig
+      { e with sig := encProd encBits encBits (rs.1, (ofBits rs.2 + F.order d).bits) }
+    let shifted := (e0 :: es).map shift
+    let ePad : WordSchnorrBatchEntry := ⟨pk, msg, encProd encBits encBits (R, z) ++ [false]⟩
+    let eRaw : WordSchnorrBatchEntry := ⟨pk, msg, []⟩
+    F.batchSchnorrCheck d shifted cs ws = false ∧
+    F.batchVerifySchnorrWord n d m shifted = pure false ∧
+    F.batchVerifySchnorrWordSmall d m ℓ shifted = pure false ∧
+    F.batchSchnorrCheck d [ePad] [c] [w] = false ∧
+    F.batchVerifySchnorrWord n d m [ePad] = pure false ∧
+    F.batchVerifySchnorrWordSmall d m ℓ [ePad] = pure false ∧
+    F.batchSchnorrCheck d [eRaw] [c] [w] = false ∧
+    F.batchVerifySchnorrWord n d m [eRaw] = pure false ∧
+    F.batchVerifySchnorrWordSmall d m ℓ [eRaw] = pure false := by
+  dsimp only
+  have hshiftBad : F.isValidSchnorrBatchEntry d
+      ⟨e0.pk, e0.msg, encProd encBits encBits
+        (((Decoder.bits.pair Decoder.bits).decode e0.sig).1,
+          (ofBits ((Decoder.bits.pair Decoder.bits).decode e0.sig).2 + F.order d).bits)⟩ =
+      false := by
+    have hsc : F.isScalarWord d
+        (ofBits ((Decoder.bits.pair Decoder.bits).decode e0.sig).2 + F.order d).bits = false :=
+      F.isScalarWord_of_le_ofBits d (by rw [ofBits_bits]; omega)
+    simp only [DecodablePrimeOrderGroupFamily.isValidSchnorrBatchEntry,
+      (Decoder.bits.pair Decoder.bits).decode_enc, hsc, Bool.and_false]
+  have hpadBad : F.isValidSchnorrBatchEntry d
+      ⟨pk, msg, encProd encBits encBits (R, z) ++ [false]⟩ = false := by
+    have hdec : (Decoder.bits.pair Decoder.bits).decode
+        (encProd encBits encBits (R, z) ++ [false]) = (R, z ++ [false]) := by
+      change (undelimit (encProd encBits encBits (R, z) ++ [false]),
+        dropDelimited (encProd encBits encBits (R, z) ++ [false])) = (R, z ++ [false])
+      rw [encProd_apply, List.append_assoc, undelimit_delimit_append, dropDelimited_delimit_append]
+      rfl
+    simp only [DecodablePrimeOrderGroupFamily.isValidSchnorrBatchEntry, hdec,
+      F.isScalarWord_append_false, Bool.and_false]
+  have hrawBad : F.isValidSchnorrBatchEntry d ⟨pk, msg, []⟩ = false := by
+    simp [DecodablePrimeOrderGroupFamily.isValidSchnorrBatchEntry, encProd_apply, delimit]
+  have hshiftEx : ∃ e ∈ (e0 :: es).map (fun e =>
+      let rs := (Decoder.bits.pair Decoder.bits).decode e.sig
+      { e with sig := encProd encBits encBits (rs.1, (ofBits rs.2 + F.order d).bits) }),
+      F.isValidSchnorrBatchEntry d e = false := ⟨_, List.mem_cons_self, hshiftBad⟩
+  exact ⟨F.batchSchnorrCheck_eq_false_of_not_isValid d _ cs ws hshiftEx,
+    F.batchVerifySchnorrWord_eq_pure_false_of_not_isValid n d m _ hshiftEx,
+    F.batchVerifySchnorrWordSmall_eq_pure_false_of_not_isValid d m ℓ _ hshiftEx,
+    F.batchSchnorrCheck_eq_false_of_not_isValid d _ [c] [w] ⟨_, List.mem_cons_self, hpadBad⟩,
+    F.batchVerifySchnorrWord_eq_pure_false_of_not_isValid n d m _ ⟨_, List.mem_cons_self, hpadBad⟩,
+    F.batchVerifySchnorrWordSmall_eq_pure_false_of_not_isValid d m ℓ _
+      ⟨_, List.mem_cons_self, hpadBad⟩,
+    F.batchSchnorrCheck_eq_false_of_not_isValid d _ [c] [w] ⟨_, List.mem_cons_self, hrawBad⟩,
+    F.batchVerifySchnorrWord_eq_pure_false_of_not_isValid n d m _ ⟨_, List.mem_cons_self, hrawBad⟩,
+    F.batchVerifySchnorrWordSmall_eq_pure_false_of_not_isValid d m ℓ _
+      ⟨_, List.mem_cons_self, hrawBad⟩⟩
+
+private abbrev OddPrimeDesc := { q : ℕ // q.Prime ∧ 2 < q }
+
+private def encOddPrimeDesc : OddPrimeDesc ↪ List Bool :=
+  ⟨fun d => encNat d.val, fun _ _ h => Subtype.ext (encNat.injective h)⟩
+
+private theorem computableInPolyTime_oddPrimeVal :
+    ComputableInPolyTime (fun d : OddPrimeDesc => d.val) encOddPrimeDesc encNat :=
+  ComputableInPolyTime.of_eq fun _ => rfl
+
+private theorem oddPrime_card_zmod (d : OddPrimeDesc) : Nat.card (ZMod d.val) = d.val := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  simp [Nat.card_eq_fintype_card, ZMod.card]
+
+private theorem oddPrime_one_ne_zero (d : OddPrimeDesc) : (1 : ZMod d.val) ≠ 0 := by
+  have : Fact d.val.Prime := ⟨d.property.1⟩
+  exact one_ne_zero
+
+private theorem cofactor2BatchSubgroup_encode_injective (d : OddPrimeDesc) :
+    Function.Injective (fun x : ZMod d.val => (2 * x.val).bits) := by
+  intro x y h
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hnat : 2 * x.val = 2 * y.val := encNat.injective h
+  exact ZMod.val_injective d.val (by omega)
+
+private theorem cofactor2BatchSubgroup_add_encode (d : OddPrimeDesc) (x y : ZMod d.val) :
+    ((ofBits (2 * x.val).bits + ofBits (2 * y.val).bits) % (2 * d.val)).bits =
+      (2 * (x + y).val).bits := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  simp only [ofBits_bits]
+  congr 1
+  rw [ZMod.val_add, ← Nat.mul_add, Nat.mul_mod_mul_left]
+
+private theorem cofactor2BatchSubgroup_smul_encode (d : OddPrimeDesc) (a : ℕ) (x : ZMod d.val) :
+    ((a * ofBits (2 * x.val).bits) % (2 * d.val)).bits =
+      (2 * ((a : ZMod d.val) • x).val).bits := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
+  congr 1
+  rw [show a * (2 * x.val) = 2 * (a * x.val) by ring, Nat.mul_mod_mul_left,
+    Nat.mul_mod a x.val d.val, Nat.mod_eq_of_lt (ZMod.val_lt x)]
+
+private theorem cofactor2BatchSubgroup_cpt_generator :
+    ComputableInPolyTime (fun d : OddPrimeDesc => (2 * (1 : ZMod d.val).val).bits)
+      encOddPrimeDesc encBits := by
+  have hgen : (fun d : OddPrimeDesc => (2 * (1 : ZMod d.val).val).bits) =
+      fun _ => (2 : ℕ).bits := by
+    funext d
+    have : Fact d.val.Prime := ⟨d.property.1⟩
+    rw [ZMod.val_one, mul_one]
+  rw [hgen]
+  exact ComputableInPolyTime.const _
+
+private theorem cofactor2BatchSubgroup_cpt_add :
+    ComputableInPolyTime
+      (fun p : OddPrimeDesc × List Bool × List Bool =>
+        ((ofBits p.2.1 + ofBits p.2.2) % (2 * p.1.val)).bits)
+      (encProd encOddPrimeDesc (encProd encBits encBits)) encBits := by
+  have _ := computableInPolyTime_oddPrimeVal
+  realize_ppt
+
+private theorem cofactor2BatchSubgroup_cpt_smul :
+    ComputableInPolyTime
+      (fun p : OddPrimeDesc × ℕ × List Bool =>
+        ((p.2.1 * ofBits p.2.2) % (2 * p.1.val)).bits)
+      (encProd encOddPrimeDesc (encProd encNat encBits)) encBits := by
+  have _ := computableInPolyTime_oddPrimeVal
+  realize_ppt
+
+private def cofactor2BatchDecode (d : OddPrimeDesc) (w : List Bool) : Option (ZMod d.val) :=
+  if decide (ofBits w < 2 * d.val) && decide (ofBits w % 2 = 0) && (encNat (ofBits w) == w) then
+    some ((ofBits w / 2 : ℕ) : ZMod d.val)
+  else none
+
+private theorem cofactor2BatchDecode_encode (d : OddPrimeDesc) (x : ZMod d.val) :
+    cofactor2BatchDecode d (2 * x.val).bits = some x := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hlt : 2 * x.val < 2 * d.val := Nat.mul_lt_mul_of_pos_left (ZMod.val_lt x) (by decide)
+  simp only [cofactor2BatchDecode, ofBits_bits, hlt, Nat.mul_mod_right, decide_true, encNat_apply,
+    beq_self_eq_true, Bool.and_self, ↓reduceIte, Nat.mul_div_cancel_left _ (by decide : 0 < 2),
+    ZMod.natCast_zmod_val]
+
+private theorem cofactor2BatchEncode_eq_of_decode {d : OddPrimeDesc} {w : List Bool}
+    {x : ZMod d.val} (h : cofactor2BatchDecode d w = some x) : w = (2 * x.val).bits := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  unfold cofactor2BatchDecode at h
+  split_ifs at h with hc
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, encNat_apply] at hc
+  obtain rfl := Option.some.inj h
+  have hdiv_lt : ofBits w / 2 < d.val := by omega
+  rw [ZMod.val_natCast_of_lt hdiv_lt, show 2 * (ofBits w / 2) = ofBits w by omega, hc.2]
+
+private theorem cofactor2BatchDecode_cpt_isElem :
+    ComputableInPolyTime (fun p : OddPrimeDesc × List Bool => (cofactor2BatchDecode p.1 p.2).isSome)
+      (encProd encOddPrimeDesc encBits) encBool := by
+  have hq : ComputableInPolyTime (fun p : OddPrimeDesc × List Bool => p.1.val)
+      (encProd encOddPrimeDesc encBits) encNat :=
+    computableInPolyTime_oddPrimeVal.comp (ComputableInPolyTime.fst _ _)
+  have hw : ComputableInPolyTime (fun p : OddPrimeDesc × List Bool => p.2)
+      (encProd encOddPrimeDesc encBits) encBits := ComputableInPolyTime.snd _ _
+  have hv : ComputableInPolyTime (fun p : OddPrimeDesc × List Bool => ofBits p.2)
+      (encProd encOddPrimeDesc encBits) encNat := ComputableInPolyTime.bitsToNat.comp hw
+  have hc1 := ComputableInPolyTime.binary_lt' hv
+    (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) hq)
+  have hc2 := ComputableInPolyTime.decide_eq'
+    (ComputableInPolyTime.binary_mod' hv (ComputableInPolyTime.const 2))
+    (ComputableInPolyTime.const 0)
+  have hc3 := ComputableInPolyTime.beq hv.encoding_comp hw
+  have hfn : (fun p : OddPrimeDesc × List Bool => (cofactor2BatchDecode p.1 p.2).isSome) =
+    (fun p : OddPrimeDesc × List Bool =>
+      decide (ofBits p.2 < 2 * p.1.val) && decide (ofBits p.2 % 2 = 0) &&
+        (encNat (ofBits p.2) == p.2)) := by
+    funext p
+    unfold cofactor2BatchDecode
+    cases h : decide (ofBits p.2 < 2 * p.1.val) && decide (ofBits p.2 % 2 = 0) &&
+      (encNat (ofBits p.2) == p.2) <;> simp
+  rw [hfn]
+  exact (hc1.bool_and' hc2).bool_and' hc3
+
+private def cofactor2BatchSubgroup : DecodablePrimeOrderGroupFamily where
+  Desc := OddPrimeDesc
+  encDesc := encOddPrimeDesc
+  order d := d.val
+  prime_order d := d.property.1
+  Carrier d := ZMod d.val
+  addCommGroup _ := inferInstance
+  module _ := inferInstance
+  generator _ := (1 : ZMod _)
+  card_carrier := oddPrime_card_zmod
+  generator_ne_zero := oddPrime_one_ne_zero
+  encode _ x := (2 * x.val).bits
+  encode_injective := cofactor2BatchSubgroup_encode_injective
+  add p := ((ofBits p.2.1 + ofBits p.2.2) % (2 * p.1.val)).bits
+  add_encode := cofactor2BatchSubgroup_add_encode
+  smul p := ((p.2.1 * ofBits p.2.2) % (2 * p.1.val)).bits
+  smul_encode := cofactor2BatchSubgroup_smul_encode
+  computableInPolyTime_order := computableInPolyTime_oddPrimeVal
+  computableInPolyTime_generator := cofactor2BatchSubgroup_cpt_generator
+  computableInPolyTime_add := cofactor2BatchSubgroup_cpt_add
+  computableInPolyTime_smul := cofactor2BatchSubgroup_cpt_smul
+  decode := cofactor2BatchDecode
+  decode_encode := cofactor2BatchDecode_encode
+  encode_eq_of_decode_eq_some := @cofactor2BatchEncode_eq_of_decode
+  computableInPolyTime_isElem := cofactor2BatchDecode_cpt_isElem
+
+private theorem cofactor2BatchGT_generator_ne_zero (d : OddPrimeDesc) :
+    (4 : ZMod (cofactor2BatchSubgroup.order d)) ≠ 0 := by
+  change (4 : ZMod d.val) ≠ 0
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  intro h
+  have h4 : ((4 : ℕ) : ZMod d.val).val = 0 := by simpa using congrArg ZMod.val h
+  rw [ZMod.val_natCast] at h4
+  have hodd : d.val % 2 = 1 :=
+    (Nat.Prime.eq_two_or_odd d.property.1).resolve_left (Nat.ne_of_gt d.property.2)
+  by_cases h3 : d.val = 3
+  · rw [h3] at h4
+    exact absurd h4 (by decide)
+  · have hgt : 4 < d.val := by
+      have := d.property.2
+      omega
+    rw [Nat.mod_eq_of_lt hgt] at h4
+    omega
+
+private theorem cofactor2BatchGT_encode_injective (d : OddPrimeDesc) :
+    Function.Injective (fun z : ZMod (cofactor2BatchSubgroup.order d) => z.val.bits) := by
+  intro x y h
+  have : NeZero (cofactor2BatchSubgroup.order d) :=
+    ⟨(cofactor2BatchSubgroup.prime_order d).ne_zero⟩
+  exact ZMod.val_injective _ (encNat.injective h)
+
+private theorem cofactor2BatchGT_add_encode (d : OddPrimeDesc)
+    (x y : ZMod (cofactor2BatchSubgroup.order d)) :
+    ((ofBits x.val.bits + ofBits y.val.bits) % cofactor2BatchSubgroup.order d).bits =
+      (x + y).val.bits := by
+  have : NeZero (cofactor2BatchSubgroup.order d) :=
+    ⟨(cofactor2BatchSubgroup.prime_order d).ne_zero⟩
+  simp [ofBits_bits, ZMod.val_add]
+
+private theorem cofactor2BatchGT_smul_encode (d : OddPrimeDesc) (a : ℕ)
+    (x : ZMod (cofactor2BatchSubgroup.order d)) :
+    ((a * ofBits x.val.bits) % cofactor2BatchSubgroup.order d).bits =
+      ((a : ZMod (cofactor2BatchSubgroup.order d)) • x).val.bits := by
+  have : NeZero (cofactor2BatchSubgroup.order d) :=
+    ⟨(cofactor2BatchSubgroup.prime_order d).ne_zero⟩
+  simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
+  congr 1
+  rw [Nat.mul_mod a x.val _, Nat.mod_eq_of_lt (ZMod.val_lt x)]
+
+private theorem cofactor2BatchGT_cpt_generator :
+    ComputableInPolyTime
+      (fun d : cofactor2BatchSubgroup.Desc =>
+        ((4 : ZMod (cofactor2BatchSubgroup.order d)).val).bits)
+      cofactor2BatchSubgroup.encDesc encBits := by
+  have hmod : ComputableInPolyTime
+      (fun d : cofactor2BatchSubgroup.Desc => 4 % cofactor2BatchSubgroup.order d)
+      cofactor2BatchSubgroup.encDesc encNat :=
+    ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 4)
+      cofactor2BatchSubgroup.computableInPolyTime_order
+  have hgen : (fun d : cofactor2BatchSubgroup.Desc =>
+      ((4 : ZMod (cofactor2BatchSubgroup.order d)).val).bits) =
+      fun d => encNat (4 % cofactor2BatchSubgroup.order d) := by
+    funext d
+    have : NeZero (cofactor2BatchSubgroup.order d) :=
+      ⟨(cofactor2BatchSubgroup.prime_order d).ne_zero⟩
+    change (((4 : ℕ) : ZMod (cofactor2BatchSubgroup.order d)).val).bits =
+      (4 % cofactor2BatchSubgroup.order d).bits
+    rw [ZMod.val_natCast]
+  rw [hgen]
+  exact hmod.encoding_comp
+
+private theorem cofactor2BatchGT_cpt_add :
+    ComputableInPolyTime
+      (fun p : cofactor2BatchSubgroup.Desc × List Bool × List Bool =>
+        ((ofBits p.2.1 + ofBits p.2.2) % cofactor2BatchSubgroup.order p.1).bits)
+      (encProd cofactor2BatchSubgroup.encDesc (encProd encBits encBits)) encBits := by
+  have _ := cofactor2BatchSubgroup.computableInPolyTime_order
+  realize_ppt
+
+private theorem cofactor2BatchGT_cpt_smul :
+    ComputableInPolyTime
+      (fun p : cofactor2BatchSubgroup.Desc × ℕ × List Bool =>
+        ((p.2.1 * ofBits p.2.2) % cofactor2BatchSubgroup.order p.1).bits)
+      (encProd cofactor2BatchSubgroup.encDesc (encProd encNat encBits)) encBits := by
+  have _ := cofactor2BatchSubgroup.computableInPolyTime_order
+  realize_ppt
+
+private def cofactor2BatchGT : cofactor2BatchSubgroup.toPrimeOrderGroupFamily.Companion where
+  Carrier d := ZMod (cofactor2BatchSubgroup.order d)
+  addCommGroup _ := inferInstance
+  module _ := inferInstance
+  generator _ := (4 : ZMod _)
+  card_carrier := oddPrime_card_zmod
+  generator_ne_zero := cofactor2BatchGT_generator_ne_zero
+  encode _ z := z.val.bits
+  encode_injective := cofactor2BatchGT_encode_injective
+  add p := ((ofBits p.2.1 + ofBits p.2.2) % cofactor2BatchSubgroup.order p.1).bits
+  add_encode := cofactor2BatchGT_add_encode
+  smul p := ((p.2.1 * ofBits p.2.2) % cofactor2BatchSubgroup.order p.1).bits
+  smul_encode := cofactor2BatchGT_smul_encode
+  computableInPolyTime_generator := cofactor2BatchGT_cpt_generator
+  computableInPolyTime_add := cofactor2BatchGT_cpt_add
+  computableInPolyTime_smul := cofactor2BatchGT_cpt_smul
+
+private def cofactor2BatchPairFn (d : OddPrimeDesc)
+    (x : cofactor2BatchSubgroup.Carrier d)
+    (y : cofactor2BatchSubgroup.toPrimeOrderGroupFamily.self.Carrier d) :
+    cofactor2BatchGT.Carrier d :=
+  let x' : ZMod (cofactor2BatchSubgroup.order d) := x
+  let y' : ZMod (cofactor2BatchSubgroup.order d) := y
+  ((x' * y') • (4 : ZMod (cofactor2BatchSubgroup.order d)) : cofactor2BatchGT.Carrier d)
+
+private theorem cofactor2BatchPairing_smul (d : OddPrimeDesc) (α β : ZMod d.val) :
+    cofactor2BatchPairFn d (α • (1 : ZMod d.val)) (β • (1 : ZMod d.val)) =
+      (α * β) • (4 : ZMod d.val) := by
+  change ((α • (1 : ZMod d.val)) * (β • (1 : ZMod d.val))) • (4 : ZMod d.val) =
+    (α * β) • (4 : ZMod d.val)
+  simp
+
+private theorem cofactor2BatchPairing_pair_encode (d : OddPrimeDesc)
+    (u : cofactor2BatchSubgroup.Carrier d)
+    (v : cofactor2BatchSubgroup.toPrimeOrderGroupFamily.self.Carrier d) :
+    ((ofBits (cofactor2BatchSubgroup.encode d u) *
+      ofBits (cofactor2BatchSubgroup.toPrimeOrderGroupFamily.self.encode d v)) %
+        cofactor2BatchSubgroup.order d).bits =
+      cofactor2BatchGT.encode d (cofactor2BatchPairFn d u v) := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  let u' : ZMod d.val := u
+  let v' : ZMod d.val := v
+  change ((ofBits (2 * u'.val).bits * ofBits (2 * v'.val).bits) % d.val).bits =
+    (((u' * v') • (4 : ZMod d.val)).val).bits
+  simp only [ofBits_bits, smul_eq_mul]
+  congr 1
+  have hcast : ((2 * u'.val * (2 * v'.val) : ℕ) : ZMod d.val) = u' * v' * (4 : ZMod d.val) := by
+    push_cast
+    simp only [ZMod.natCast_zmod_val]
+    ring
+  rw [← ZMod.val_natCast, hcast]
+
+private theorem cofactor2BatchPairing_cpt_pair :
+    ComputableInPolyTime
+      (fun p : cofactor2BatchSubgroup.Desc × List Bool × List Bool =>
+        ((ofBits p.2.1 * ofBits p.2.2) % cofactor2BatchSubgroup.order p.1).bits)
+      (encProd cofactor2BatchSubgroup.encDesc (encProd encBits encBits)) encBits := by
+  have _ := cofactor2BatchSubgroup.computableInPolyTime_order
+  realize_ppt
+
+private def cofactor2BatchPairing : BiDecodablePairingGroupFamily :=
+  let P0 : PairingGroupFamily :=
+    PairingGroupFamily.ofSmulGenerator cofactor2BatchSubgroup.toPrimeOrderGroupFamily
+      cofactor2BatchSubgroup.toPrimeOrderGroupFamily.self cofactor2BatchGT
+      cofactor2BatchPairFn
+      cofactor2BatchPairing_smul
+      (fun p => ((ofBits p.2.1 * ofBits p.2.2) % cofactor2BatchSubgroup.order p.1).bits)
+      cofactor2BatchPairing_pair_encode
+      cofactor2BatchPairing_cpt_pair
+  let Pdec : DecodablePairingGroupFamily :=
+    { toPairingGroupFamily := P0
+      decode₀ := cofactor2BatchSubgroup.decode
+      decode₀_encode := cofactor2BatchSubgroup.decode_encode
+      encode_eq_of_decode₀_eq_some := cofactor2BatchSubgroup.encode_eq_of_decode_eq_some
+      computableInPolyTime_isElem₀ := cofactor2BatchSubgroup.computableInPolyTime_isElem }
+  BiDecodablePairingGroupFamily.ofDecodable Pdec
+    cofactor2BatchSubgroup.decode cofactor2BatchSubgroup.decode_encode
+    cofactor2BatchSubgroup.encode_eq_of_decode_eq_some
+    cofactor2BatchSubgroup.computableInPolyTime_isElem
+
+-- Negative regression (Part B1): on the real cofactor-2 `BiDecodablePairingGroupFamily`, both
+-- the non-identity torsion key `pkTwist = q.bits` (which collapses raw `pairEncoded` to `0`) and
+-- the identity key `encode₁ d 0` are rejected by `batchBLSCheckShared` and
+-- `batchVerifyBLSWordShared` with zero oracle queries.
+private example (n : ℕ) (d : OddPrimeDesc) (limit : ℕ) (a : List Bool)
+    (entries : List WordBLSBatchEntry) (hs : List (List Bool)) (ws : List ℕ) :
+    let pkTwist := d.val.bits
+    let pkZero := cofactor2BatchPairing.G₁.encode d (0 : ZMod d.val)
+    pkTwist ≠ pkZero ∧
+    cofactor2BatchPairing.isElem₁ (d, pkTwist) = false ∧
+    cofactor2BatchPairing.pairEncoded (d, a, pkTwist) =
+      cofactor2BatchPairing.pairEncoded (d, cofactor2BatchPairing.G₀.encode d (0 : ZMod d.val),
+        cofactor2BatchPairing.G₁.encode d (cofactor2BatchPairing.G₁.generator d)) ∧
+    cofactor2BatchPairing.batchBLSCheckShared d pkTwist entries hs ws = false ∧
+    cofactor2BatchPairing.batchVerifyBLSWordShared n d limit pkTwist entries = pure false ∧
+    cofactor2BatchPairing.batchBLSCheckShared d pkZero entries hs ws = false ∧
+    cofactor2BatchPairing.batchVerifyBLSWordShared n d limit pkZero entries = pure false := by
+  dsimp only
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hodd : d.val % 2 = 1 :=
+    (Nat.Prime.eq_two_or_odd d.property.1).resolve_left (Nat.ne_of_gt d.property.2)
+  have htwistNe : d.val.bits ≠ cofactor2BatchPairing.G₁.encode d (0 : ZMod d.val) := fun h => by
+    have hv := congrArg ofBits h
+    change ofBits d.val.bits = ofBits (2 * (0 : ZMod d.val).val).bits at hv
+    simp only [ZMod.val_zero, mul_zero, ofBits_bits] at hv
+    exact d.property.1.ne_zero hv
+  have htwistNot : cofactor2BatchPairing.isElem₁ (d, d.val.bits) = false := by
+    change (if decide (ofBits d.val.bits < 2 * d.val) && decide (ofBits d.val.bits % 2 = 0) &&
+        (encNat (ofBits d.val.bits) == d.val.bits) then
+      some ((ofBits d.val.bits / 2 : ℕ) : ZMod d.val) else none).isSome = false
+    simp [ofBits_bits, hodd]
+  have htwistPair : cofactor2BatchPairing.pairEncoded (d, a, d.val.bits) =
+      cofactor2BatchPairing.pairEncoded (d, cofactor2BatchPairing.G₀.encode d (0 : ZMod d.val),
+        cofactor2BatchPairing.G₁.encode d (cofactor2BatchPairing.G₁.generator d)) := by
+    change ((ofBits a * ofBits d.val.bits) % d.val).bits =
+      ((ofBits (2 * (0 : ZMod d.val).val).bits *
+        ofBits (2 * (1 : ZMod d.val).val).bits) % d.val).bits
+    simp [ZMod.val_zero, ofBits_bits, show ofBits [] = 0 from rfl]
+  exact ⟨htwistNe, htwistNot, htwistPair,
+    cofactor2BatchPairing.batchBLSCheckShared_eq_false_of_invalid_pk d (Or.inl htwistNot)
+      entries hs ws,
+    cofactor2BatchPairing.batchVerifyBLSWordShared_eq_pure_false_of_invalid_pk n d limit
+      (Or.inl htwistNot) entries,
+    cofactor2BatchPairing.batchBLSCheckShared_eq_false_of_invalid_pk d (Or.inr rfl) entries hs ws,
+    cofactor2BatchPairing.batchVerifyBLSWordShared_eq_pure_false_of_invalid_pk n d limit
+      (Or.inr rfl) entries⟩
+
+-- Negative regression (Part B2): on the real cofactor-2 `BiDecodablePairingGroupFamily`, shifted
+-- non-subgroup keys `pkShift = ((2 * u + q) % (2 * q)).bits` alias raw `pairEncoded` of
+-- `encode₁ d u`, yet are rejected by `batchBLSCheckShared` and `batchVerifyBLSWordShared`.
+private example (n : ℕ) (d : OddPrimeDesc) (limit : ℕ) (u : ZMod d.val) (a : List Bool)
+    (entries : List WordBLSBatchEntry) (hs : List (List Bool)) (ws : List ℕ) :
+    let pkShift := ((2 * u.val + d.val) % (2 * d.val)).bits
+    pkShift ≠ cofactor2BatchPairing.G₁.encode d u ∧
+    cofactor2BatchPairing.isElem₁ (d, pkShift) = false ∧
+    cofactor2BatchPairing.pairEncoded (d, a, pkShift) =
+      cofactor2BatchPairing.pairEncoded (d, a, cofactor2BatchPairing.G₁.encode d u) ∧
+    cofactor2BatchPairing.batchBLSCheckShared d pkShift entries hs ws = false ∧
+    cofactor2BatchPairing.batchVerifyBLSWordShared n d limit pkShift entries = pure false := by
+  dsimp only
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hodd : d.val % 2 = 1 :=
+    (Nat.Prime.eq_two_or_odd d.property.1).resolve_left (Nat.ne_of_gt d.property.2)
+  have hmodOdd : (2 * u.val + d.val) % (2 * d.val) % 2 = 1 := by
+    rw [Nat.mod_mod_of_dvd _ ⟨d.val, rfl⟩]
+    omega
+  have hshiftNot : cofactor2BatchPairing.isElem₁ (d, ((2 * u.val + d.val) % (2 * d.val)).bits) =
+      false := by
+    change (if decide (ofBits ((2 * u.val + d.val) % (2 * d.val)).bits < 2 * d.val) &&
+        decide (ofBits ((2 * u.val + d.val) % (2 * d.val)).bits % 2 = 0) &&
+        (encNat (ofBits ((2 * u.val + d.val) % (2 * d.val)).bits) ==
+          ((2 * u.val + d.val) % (2 * d.val)).bits) then
+      some ((ofBits ((2 * u.val + d.val) % (2 * d.val)).bits / 2 : ℕ) : ZMod d.val) else
+        none).isSome = false
+    simp [ofBits_bits, hmodOdd]
+  have hshiftNe : ((2 * u.val + d.val) % (2 * d.val)).bits ≠
+      cofactor2BatchPairing.G₁.encode d u := fun h => by
+    have his : cofactor2BatchPairing.isElem₁ (d, cofactor2BatchPairing.G₁.encode d u) = true :=
+      cofactor2BatchPairing.G₁Dec.isElem_encode d u
+    rw [← h, hshiftNot] at his
+    cases his
+  have hshiftPair : cofactor2BatchPairing.pairEncoded
+        (d, a, ((2 * u.val + d.val) % (2 * d.val)).bits) =
+      cofactor2BatchPairing.pairEncoded (d, a, cofactor2BatchPairing.G₁.encode d u) := by
+    change ((ofBits a * ofBits ((2 * u.val + d.val) % (2 * d.val)).bits) % d.val).bits =
+      ((ofBits a * ofBits (2 * u.val).bits) % d.val).bits
+    simp only [ofBits_bits]
+    congr 1
+    rw [Nat.mul_mod, Nat.mod_mod_of_dvd _ ⟨2, by ring⟩, Nat.add_mod_right, ← Nat.mul_mod]
+  exact ⟨hshiftNe, hshiftNot, hshiftPair,
+    cofactor2BatchPairing.batchBLSCheckShared_eq_false_of_invalid_pk d (Or.inl hshiftNot)
+      entries hs ws,
+    cofactor2BatchPairing.batchVerifyBLSWordShared_eq_pure_false_of_invalid_pk n d limit
+      (Or.inl hshiftNot) entries⟩
 
 end WordBatchVerify
 
