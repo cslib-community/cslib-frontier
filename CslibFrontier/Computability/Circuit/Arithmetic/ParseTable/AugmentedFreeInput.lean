@@ -162,9 +162,10 @@ private theorem augSliceGateDesc_polyTime {g : γ → ℕ} (hg : ComputableInPol
   have hD := augmentedDagSlice_polyTime emit addr sel cmp family alu p dst hw hn ht hpc hadv hbase
     haddrs hvals
   exact gateDescBounded_polyTime hD (dag_cache_polyTime hD)
-    (augOutSteps_polyTime (eClockLeaves_progLen_polyTime ho) (eClockLeaves_progLen_polyTime hwr)
-      (unary_to_binary.comp hw) hn ht hadv)
-    (nodeCount_polyTime hD) (eAugDag_root_polyTime hD) hg
+    (augOutSteps_polyTime (unary_to_binary.comp (eClockLeaves_progLen_polyTime ho))
+      (unary_to_binary.comp (eClockLeaves_progLen_polyTime hwr)) (unary_to_binary.comp hw) hn ht
+      hadv)
+    (dag_nodes_length_polyTime hD) (eAugDag_root_polyTime hD) hg
 
 /-- `augSliceTerminalPort` is polynomial-time, with `w` in unary and the other numbers and the
 advice slice in binary. -/
@@ -180,8 +181,9 @@ private theorem augSliceTerminalPort_polyTime {wireCount wire : γ → ℕ}
   have hD := augmentedDagSlice_polyTime emit addr sel cmp family alu p dst hw hn ht hpc hadv hbase
     haddrs hvals
   exact terminalPortBounded_polyTime hD (dag_cache_polyTime hD) (dag_allGates_polyTime hD)
-    (augOutSteps_polyTime (eClockLeaves_progLen_polyTime ho) (eClockLeaves_progLen_polyTime hwr)
-      (unary_to_binary.comp hw) hn ht hadv)
+    (augOutSteps_polyTime (unary_to_binary.comp (eClockLeaves_progLen_polyTime ho))
+      (unary_to_binary.comp (eClockLeaves_progLen_polyTime hwr)) (unary_to_binary.comp hw) hn ht
+      hadv)
     (augPreCap_polyTime ho hwr (const r) hw hn ht hpc hadv)
     (augPreSteps_polyTime ho hwr (const r) hw hn ht hpc hadv)
     (augRemBound_polyTime ho hwr (const r) hw hn ht hpc hadv) (eAugDag_root_polyTime hD) hwc hwire
@@ -201,8 +203,9 @@ private theorem augSlicePairWords_polyTime {inp wireCount k : γ → ℕ}
   have hD := augmentedDagSlice_polyTime emit addr sel cmp family alu p dst hw hn ht hpc hadv hbase
     haddrs hvals
   exact pairWordsBounded_polyTime hD (dag_cache_polyTime hD) (dag_allGates_polyTime hD)
-    (augOutSteps_polyTime (eClockLeaves_progLen_polyTime ho) (eClockLeaves_progLen_polyTime hwr)
-      (unary_to_binary.comp hw) hn ht hadv)
+    (augOutSteps_polyTime (unary_to_binary.comp (eClockLeaves_progLen_polyTime ho))
+      (unary_to_binary.comp (eClockLeaves_progLen_polyTime hwr)) (unary_to_binary.comp hw) hn ht
+      hadv)
     (augPreCap_polyTime ho hwr (const r) hw hn ht hpc hadv)
     (augPreSteps_polyTime ho hwr (const r) hw hn ht hpc hadv)
     (augRemBound_polyTime ho hwr (const r) hw hn ht hpc hadv) hinp (eAugDag_root_polyTime hD) hwc
@@ -309,10 +312,11 @@ pin of a free input or free output. -/
 
 /-- Band 5 of the free input, the template literals of the checker and processor rows. A cell of
 a processor row is `processorRowLiteral`. A checker row holds its header bits, then twelve cells
-for each of its vertices `v`: a one, the eight bits of the local truth table of `v` (`Kind.mask`
-of its gate, read from the gate slice of the record, or a fixed mask for inputs, outputs and
-links), its input pin and its output pin (zero where `v` has none) and a zero; the cells after the
-last vertex are zero. -/
+for each of its vertices `v`: a one, the eight bits of the local truth table of `v`, its input
+pin and its output pin (zero where `v` has none) and a zero; the cells after the last vertex are
+zero. The truth table is the `Kind.mask` that `circuitKind` gives `v`: `Kind.copyOutput` for an
+input, `Kind.gate` of its opcode for a gate, read from the gate slice of the record,
+`Kind.copyBoundary` for an output and `Kind.junction` for a link. -/
 @[expose] def evalAugBand5 (checkerHdr procHdr : List Bool) (x : FreeWindowParams)
     (inputs Csize wireCount V checkerCount litBase a : ℕ) : ℕ :=
   let W := x.w + 1
@@ -334,14 +338,14 @@ last vertex are zero. -/
       if f = 0 then 1
       else if f ≤ 8 then
         let mask :=
-          if v < inputs then 165
+          if v < inputs then Kind.copyOutput.mask
           else if v < inputs + Csize then
             match augSliceGateDesc emit addr sel cmp family alu x.w x.n x.t p x.pc dst x.adviceLen
                 x.baseG x.addrsG x.valsG (v - inputs) with
             | some (op, _) => (Kind.gate op).mask
             | none => 0
-          else if v < wireCount then 153
-          else 129
+          else if v < wireCount then Kind.copyBoundary.mask
+          else Kind.junction.mask
         (mask.testBit (f - 1)).toNat
       else if f = 9 then
         if v < inputs then
