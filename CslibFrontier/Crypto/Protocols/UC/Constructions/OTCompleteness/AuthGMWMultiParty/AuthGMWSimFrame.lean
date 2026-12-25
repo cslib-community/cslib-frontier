@@ -1311,12 +1311,8 @@ theorem PivotStable.of_updParty_coins {ω ω' : Coins n κ c} (hI : Inv κ c C h
     (hsc : i = pivot C hH → ∀ w,
       (s.st.party i).shareCommitted w = true → p'.shareCommitted w = true)
     (hrd : i = pivot C hH → p'.ready = (s.st.party i).ready)
-    (hss : i = pivot C hH → ∀ w t,
-      (s.st.party i).sacStarted (w, t) = true → p'.sacStarted (w, t) = true)
     (hsp : i = pivot C hH → ∀ w t,
       (s.st.party i).sacProdCommitted (w, t) = true → p'.sacProdCommitted (w, t) = true)
-    (hcc : i = pivot C hH → ∀ w t,
-      (s.st.party i).sacCoinCommitted (w, t) = true → p'.sacCoinCommitted (w, t) = true)
     (hsn : i = pivot C hH → p'.openSent = (s.st.party i).openSent)
     (hsm : i = pivot C hH → ∀ sk,
       (s.st.party i).syncMaskCommitted sk = true → p'.syncMaskCommitted sk = true)
@@ -1403,7 +1399,7 @@ theorem PivotStable.of_updParty_no_reveal {ω ω' : Coins n κ c} (hI : Inv κ c
     (hωC : ∀ u t, (s.st.party (pivot C hH)).sacCoinCommitted (u, t) = true → ∀ hu ht,
       ω' (.sacCoin ⟨u, hu⟩ ⟨t, ht⟩) = ω (.sacCoin ⟨u, hu⟩ ⟨t, ht⟩)) :
     PivotStable κ c C (pivot C hH) s s' sF sF ω ω' :=
-  PivotStable.of_updParty_coins hI hm hst hpO hwc hs hsc hrd hss hsp hcc hsn hsm hωP hωS
+  PivotStable.of_updParty_coins hI hm hst hpO hwc hs hsc hrd hsp hsn hsm hωP hωS
     (fun w t hss0 => by
       have hdo' : (s'.st.party (pivot C hH)).sacDOpened = (s.st.party (pivot C hH)).sacDOpened :=
         hst ▸ updParty_proj_at AuthGMWPartyState.sacDOpened hdo
@@ -1728,8 +1724,8 @@ private example (w : ℕ) :
       (by simp [simSac, hss0]),
     PivotStable.of_updParty_coins hI (.of_eq rfl rfl) hstEq rfl
       (fun _ _ _ h => h) (fun _ _ h => h) (fun _ _ h => h) (fun _ => rfl) (fun _ _ _ h => h)
-      (fun _ _ _ h => h) (fun _ _ _ h => h) (fun _ => rfl) (fun _ _ h => h)
-      (fun _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ h => by cases h) (fun _ _ h => by cases h)⟩
+      (fun _ => rfl) (fun _ _ h => h) (fun _ _ => rfl) (fun _ _ _ _ => rfl)
+      (fun _ _ h => by cases h) (fun _ _ h => by cases h)⟩
 
 end Witnesses
 
