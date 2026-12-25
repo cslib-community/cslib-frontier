@@ -145,4 +145,14 @@ example : (⟨[], []⟩ : Graph) ∉ (GapSimpleMaxCut (97 / 105) (923 / 1000)).n
     SimpleMaxCut.card_edgeFinset_eq_length ⟨[], []⟩ (by decide) (by decide)
   simp [GapSimpleMaxCut, h]
 
+-- `GapSimpleMaxCut_mem_PromiseP_of_approx` handles `s < 0` and `ρ ≤ 0` without sign hypotheses.
+example : GapSimpleMaxCut 1 (-1) ∈ PromiseP encGraph :=
+  GapSimpleMaxCut_mem_PromiseP_of_approx (cut := fun _ => 0) (ρ := 0) (by norm_num)
+    (ComputableInPolyTime.const 0) (fun _ => Nat.zero_le _) (fun _ => by simp)
+
+example : GapSimpleMaxCut (-1) 0 ∈ PromiseP encGraph :=
+  GapSimpleMaxCut_mem_PromiseP_of_approx (cut := fun _ => 0) (ρ := -1) (by norm_num)
+    (ComputableInPolyTime.const 0) (fun _ => Nat.zero_le _)
+    (fun G => by linarith [Nat.cast_nonneg (α := ℝ) (SimpleMaxCut.maxCut G)])
+
 end CslibFrontierTests.SimpleMaxCut

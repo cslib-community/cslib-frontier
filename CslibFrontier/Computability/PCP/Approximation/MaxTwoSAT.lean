@@ -80,7 +80,7 @@ theorem unsatVal_formula_toMaxTwoSAT {φ : CNF ℕ} (h3 : ∀ c ∈ φ, c.length
     rw [hlen, div_le_iff₀ (by positivity)]
     cast_linarith [countUnsat_add_countP_eval φ τ,
       countUnsat_add_countP_eval (toMaxTwoSAT φ).formula σ]
-  · have hσ := countP_formula_toMaxTwoSAT_le h3 σ
+  · have hσ := countP_formula_toMaxTwoSAT_le φ σ
     have hτ := (le_div_iff₀ hn).1 (φ.unsatVal_le fun v => σ (2 * v))
     rw [hlen, le_div_iff₀ (by positivity)]
     cast_linarith [countUnsat_add_countP_eval φ fun v => σ (2 * v),
@@ -136,7 +136,7 @@ theorem P_eq_NP_of_maxTwoSAT_approx {A : CNF ℕ → List ℕ} {ρ : ℝ} (hρ :
   obtain ⟨hsρ, hsc⟩ := lt_min_iff.1 hs'
   let P : GapKSATSpec := ⟨2, 7 / 10, s, by linarith, hsc, by norm_num⟩
   exact (GapKSAT_npHard (P := P) le_rfl le_rfl hs).P_eq_NP_of_mem_PromiseP
-    (gapMax_restrict_mem_PromiseP_of_approx (by linarith) hsc (by norm_num) hsρ
+    (gapMax_restrict_mem_PromiseP_of_approx (by linarith) hsρ
       (by polytime) (unary_to_binary.comp (by polytime))
       (fun φ _ => CNF.unsatVal_le φ _)
       (fun _ _ hpos => CNF.length_pos_of_unsatVal_pos hpos) happrox) enc

@@ -277,15 +277,18 @@ private theorem MaxTwoSAT.sum_zipIdx_six_add (τ : ℕ → Bool) (φ : CNF ℕ) 
 
 /-- An assignment `σ` of the reduced formula satisfies at most six clauses per gadget, and one
 more for each source clause satisfied by the values of the doubled variables. -/
-theorem countP_formula_toMaxTwoSAT_le {φ : CNF ℕ} (h3 : ∀ c ∈ φ, c.length = 3) (σ : ℕ → Bool) :
+theorem countP_formula_toMaxTwoSAT_le (φ : CNF ℕ) (σ : ℕ → Bool) :
     (toMaxTwoSAT φ).formula.countP (Clause.eval σ) ≤
       6 * φ.length + φ.countP (Clause.eval fun v => σ (2 * v)) := by
-  rw [toMaxTwoSAT_of_length h3, List.countP_flatMap, ← sum_zipIdx_six_add]
-  refine List.sum_le_sum fun ⟨c, j⟩ hp => ?_
-  obtain ⟨a, b, d, rfl⟩ := List.length_eq_three.1 (h3 c (List.fst_mem_of_mem_zipIdx hp))
-  dsimp only [Function.comp_apply]
-  rw [countP_clauseGadget σ _ fun _ => rfl]
-  simpa [Clause.eval_cons, Bool.or_assoc] using gadgetScore_le _ _ _ (σ (2 * j + 1))
+  by_cases h3 : ∀ c ∈ φ, c.length = 3
+  · rw [toMaxTwoSAT_of_length h3, List.countP_flatMap, ← sum_zipIdx_six_add]
+    refine List.sum_le_sum fun ⟨c, j⟩ hp => ?_
+    obtain ⟨a, b, d, rfl⟩ := List.length_eq_three.1 (h3 c (List.fst_mem_of_mem_zipIdx hp))
+    dsimp only [Function.comp_apply]
+    rw [countP_clauseGadget σ _ fun _ => rfl]
+    simpa [Clause.eval_cons, Bool.or_assoc] using gadgetScore_le _ _ _ (σ (2 * j + 1))
+  · have hred : toMaxTwoSAT φ = ⟨[[]], 1⟩ := ite_eq_right (by simpa using h3)
+    simp [hred]
 
 /-- Every assignment `τ` of the source extends to an assignment of the reduced formula attaining
 the bound of `countP_formula_toMaxTwoSAT_le`: the fresh variable of a gadget takes the majority of
@@ -319,7 +322,7 @@ theorem mem_MaxTwoSAT_toMaxTwoSAT_iff (φ : CNF ℕ) :
     constructor
     · rintro ⟨-, σ, hσ⟩
       refine ⟨h3, fun v => σ (2 * v), (heval _).2 (le_antisymm List.countP_le_length ?_)⟩
-      have := countP_formula_toMaxTwoSAT_le h3 σ
+      have := countP_formula_toMaxTwoSAT_le φ σ
       omega
     · rintro ⟨-, τ, hτ⟩
       obtain ⟨σ, hσ⟩ := exists_countP_formula_toMaxTwoSAT_eq h3 τ

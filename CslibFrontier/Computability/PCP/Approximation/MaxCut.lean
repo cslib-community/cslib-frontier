@@ -28,7 +28,7 @@ of `Cslib.Complexity.SimpleMaxCut`, read as simple graphs on their declared vert
 Let `φ` have `n` clauses with at most two literals each. The vertex `0` is a reference vertex, and
 the literals of variable `i` are the two vertices `2 * i + 2` and `2 * i + 3`. A literal is read as
 true when its vertex is separated from the reference vertex. Each clause `a ∨ b` contributes seven
-unit edges (`SimpleMaxCut.twoClauseEdges`):
+unit edges:
 
 * the triangle on `a`, `b` and the reference vertex, which has two crossing edges when `a` or `b`
   is true and none otherwise;
@@ -126,19 +126,19 @@ private def firstVertex (c : Clause ℕ) : ℕ :=
 reference vertex `0`, and two parallel edges for the variable of each literal. The literals `a` and
 `b` are the first and the last one, which agree in a clause of one literal; in the empty clause the
 triangle consists of loops at `0`. -/
-def twoClauseEdges (c : Clause ℕ) : List (ℕ × ℕ) :=
+private def twoClauseEdges (c : Clause ℕ) : List (ℕ × ℕ) :=
   [(firstVertex c, firstVertex c.reverse), (firstVertex c, 0), (firstVertex c.reverse, 0),
     variableEdge (firstLiteral c), variableEdge (firstLiteral c),
     variableEdge (firstLiteral c.reverse), variableEdge (firstLiteral c.reverse)]
 
 /-- The multigraph of a formula with at most two literals per clause. -/
-def twoSATEdges (φ : CNF ℕ) : List (ℕ × ℕ) := φ.flatMap twoClauseEdges
+private def twoSATEdges (φ : CNF ℕ) : List (ℕ × ℕ) := φ.flatMap twoClauseEdges
 
-/-- The simple graph of a formula with at most two literals per clause: every edge of `twoSATEdges`
-is subdivided into three. -/
+/-- The simple graph of a formula with at most two literals per clause: each of the seven edges
+per clause is subdivided into three. -/
 def twoSATGraph (φ : CNF ℕ) : Graph := subdivide (twoSATEdges φ)
 
-theorem length_twoSATEdges (φ : CNF ℕ) : (twoSATEdges φ).length = 7 * φ.length := by
+private theorem length_twoSATEdges (φ : CNF ℕ) : (twoSATEdges φ).length = 7 * φ.length := by
   rw [twoSATEdges, List.length_flatMap_of_forall_length_eq (k := 7) fun _ _ => rfl, mul_comm]
 
 /-- The graph of a formula has `21` edges per clause. -/
@@ -220,7 +220,8 @@ private theorem crossCount_twoSATEdges {φ : CNF ℕ} (h2 : ∀ c ∈ φ, c.leng
 /-- **Correctness of the multigraph**: if every clause has at most two literals, the multigraph has
 a cut of `K` edges exactly when some assignment `τ` satisfies
 `K + 2 * φ.countUnsat τ ≤ 6 * φ.length`. -/
-theorem exists_le_crossCount_twoSATEdges_iff {φ : CNF ℕ} (h2 : ∀ c ∈ φ, c.length ≤ 2) {K : ℕ} :
+private theorem exists_le_crossCount_twoSATEdges_iff {φ : CNF ℕ} (h2 : ∀ c ∈ φ, c.length ≤ 2)
+    {K : ℕ} :
     (∃ side : ℕ → Bool, K ≤ crossCount (twoSATEdges φ) side) ↔
       ∃ τ : ℕ → Bool, K + 2 * φ.countUnsat τ ≤ 6 * φ.length := by
   constructor
@@ -326,34 +327,46 @@ theorem GapSimpleMaxCut_npHard {c s : ℝ} (hc : c ≤ 97 / 105) (hs : 155 / 168
 
 /-- **An approximation algorithm for MAX CUT separates the gap problem.** If a polynomial-time
 function `cut` satisfies `ρ * maxCut G ≤ cut G ≤ maxCut G` on every graph, then
-`GapSimpleMaxCut c s` is decided in polynomial time for all thresholds with `0 ≤ s < ρ * c`: accept
-when `cut G` is at least the proportion `q` of the edges, for a rational `q` between `s` and
-`ρ * c`. -/
-theorem GapSimpleMaxCut_mem_PromiseP_of_approx {cut : Graph → ℕ} {ρ c s : ℝ} (hρ : 0 ≤ ρ)
-    (hs : 0 ≤ s) (hsρ : s < ρ * c) (hcut : ComputableInPolyTime cut encGraph encNat)
-    (hle : ∀ G, cut G ≤ maxCut G) (happrox : ∀ G, ρ * maxCut G ≤ cut G) :
-    GapSimpleMaxCut c s ∈ PromiseP encGraph := by
-  obtain ⟨a, b, hb, hsq, hqρ⟩ := exists_nat_div_nat_btwn (hs.trans_lt hsρ) hsρ
-  have hbR : (0 : ℝ) < b := Nat.cast_pos.2 hb
-  have hedges := computableInPolyTime_two_mul_card_edgeFinset
-  have hdecider : ComputableInPolyTime
-      (fun G => decide (a * (2 * G.induced.edgeFinset.card) ≤ 2 * b * cut G)) encGraph encBool := by
-    fun_prop
-  have hiff (G : Graph) : a * (2 * G.induced.edgeFinset.card) ≤ 2 * b * cut G ↔
-      (a : ℝ) / b * G.induced.edgeFinset.card ≤ cut G := by
-    rw [div_mul_eq_mul_div, div_le_iff₀ hbR, ← Nat.cast_le (α := ℝ)]
-    push_cast
-    constructor <;> intro h <;> linarith
-  refine mem_PromiseP_iff.2 ⟨_, hdecider, fun G hG => ?_, fun G ⟨hval, hlt⟩ => ?_⟩
-  · refine decide_eq_true ((hiff G).2 (le_trans ?_ (happrox G)))
-    have h1 := mul_le_mul_of_nonneg_right hqρ.le
-      (Nat.cast_nonneg (α := ℝ) G.induced.edgeFinset.card)
-    have h2 := mul_le_mul_of_nonneg_left (PromiseProblem.mem_yes_gapMax.1 hG) hρ
-    linarith
-  · refine decide_eq_false fun h => ?_
+`GapSimpleMaxCut c s` is decided in polynomial time for all thresholds with `s < ρ * c`: when
+`0 ≤ s` and `0 ≤ ρ`, accept when `cut G` is at least the proportion `q` of the edges for a
+rational `q` between `s` and `ρ * c`; otherwise no graph is a no-instance and the constant `true`
+decides the problem. -/
+theorem GapSimpleMaxCut_mem_PromiseP_of_approx {cut : Graph → ℕ} {ρ c s : ℝ} (hsρ : s < ρ * c)
+    (hcut : ComputableInPolyTime cut encGraph encNat) (hle : ∀ G, cut G ≤ maxCut G)
+    (happrox : ∀ G, ρ * maxCut G ≤ cut G) : GapSimpleMaxCut c s ∈ PromiseP encGraph := by
+  by_cases hnonneg : 0 ≤ s ∧ 0 ≤ ρ
+  · obtain ⟨hs, hρ⟩ := hnonneg
+    obtain ⟨a, b, hb, hsq, hqρ⟩ := exists_nat_div_nat_btwn (hs.trans_lt hsρ) hsρ
+    have hbR : (0 : ℝ) < b := Nat.cast_pos.2 hb
+    have hedges := computableInPolyTime_two_mul_card_edgeFinset
+    have hdecider : ComputableInPolyTime
+        (fun G => decide (a * (2 * G.induced.edgeFinset.card) ≤ 2 * b * cut G)) encGraph
+        encBool := by
+      fun_prop
+    have hiff (G : Graph) : a * (2 * G.induced.edgeFinset.card) ≤ 2 * b * cut G ↔
+        (a : ℝ) / b * G.induced.edgeFinset.card ≤ cut G := by
+      rw [div_mul_eq_mul_div, div_le_iff₀ hbR, ← Nat.cast_le (α := ℝ)]
+      push_cast
+      constructor <;> intro h <;> linarith
+    refine mem_PromiseP_iff.2 ⟨_, hdecider, fun G hG => ?_, fun G ⟨hval, hlt⟩ => ?_⟩
+    · refine decide_eq_true ((hiff G).2 (le_trans ?_ (happrox G)))
+      have h1 := mul_le_mul_of_nonneg_right hqρ.le
+        (Nat.cast_nonneg (α := ℝ) G.induced.edgeFinset.card)
+      have h2 := mul_le_mul_of_nonneg_left (PromiseProblem.mem_yes_gapMax.1 hG) hρ
+      linarith
+    · refine decide_eq_false fun h => ?_
+      have hpos : (0 : ℝ) < G.induced.edgeFinset.card :=
+        (Nat.cast_nonneg _).lt_of_ne fun h0 => by simp [← h0] at hlt
+      cast_linarith [(hiff G).1 h, hle G, mul_lt_mul_of_pos_right hsq hpos]
+  · refine mem_PromiseP_iff.2 ⟨fun _ => true, ComputableInPolyTime.const true,
+      fun _ _ => rfl, fun G ⟨hval, hlt⟩ => False.elim ?_⟩
     have hpos : (0 : ℝ) < G.induced.edgeFinset.card :=
       (Nat.cast_nonneg _).lt_of_ne fun h0 => by simp [← h0] at hlt
-    cast_linarith [(hiff G).1 h, hle G, mul_lt_mul_of_pos_right hsq hpos]
+    by_cases hs : s < 0
+    · nlinarith [Nat.cast_nonneg (α := ℝ) (maxCut G)]
+    · have hρ : ρ ≤ 0 := not_lt.1 fun h => hnonneg ⟨not_lt.1 hs, h.le⟩
+      have hc : 0 < c := lt_of_le_of_lt (not_lt.1 hs) (lt_of_mul_lt_mul_right hlt hpos.le)
+      nlinarith [not_lt.1 hs]
 
 /-- **Unweighted MAX CUT has no polynomial-time approximation algorithm of ratio above `775 / 776`
 unless `P = NP`.** If a polynomial-time algorithm `A` outputs, on every graph `G`, a list of
@@ -372,7 +385,7 @@ theorem P_eq_NP_of_simpleMaxCut_approx {A : Graph → List ℕ} {ρ : ℝ} (hρ 
       (encProd encGraph (encList encNat)) := by
     polytime
   exact (GapSimpleMaxCut_npHard le_rfl hs hsc).P_eq_NP_of_mem_PromiseP
-    (GapSimpleMaxCut_mem_PromiseP_of_approx (by linarith) (by linarith) hsρ
+    (GapSimpleMaxCut_mem_PromiseP_of_approx hsρ
       (computableInPolyTime_card_interedges.comp hpair) (fun _ => le_maxCut_iff.2 ⟨_, le_rfl⟩)
       happrox) enc
 

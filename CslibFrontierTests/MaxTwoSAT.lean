@@ -128,6 +128,14 @@ example : (⟨[[]], 1⟩ : MaxTwoSATInstance) ∉ MaxTwoSAT := by
   rintro ⟨-, σ, hσ⟩
   simp at hσ
 
+-- `countP_formula_toMaxTwoSAT_le` also holds without a width-3 assumption (on a 2-CNF clause).
+example :
+    (toMaxTwoSAT [[(0, true), (1, true)]]).formula.countP (Clause.eval fun _ => true) ≤
+      6 * ([[(0, true), (1, true)]] : CNF ℕ).length +
+        ([[(0, true), (1, true)]] : CNF ℕ).countP
+          (Clause.eval fun v => (fun _ : ℕ => true) (2 * v)) :=
+  countP_formula_toMaxTwoSAT_le _ _
+
 /-! ### The gap problem -/
 
 /-- MAX 2-SAT with completeness `7 / 10` and soundness `69 / 100`. -/
