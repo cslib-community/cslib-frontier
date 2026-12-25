@@ -71,12 +71,17 @@ permutation during rehashing:
   `canonical_two_delta_mul_depth_le_nFloor`, `canonical_levels_mul_nFloor_le_two_sum`: canonical
   schedule, workspace, and subtree-capacity bounds across `ValidRegime`.
 * `realizes_buildSlotDecodeCfgGen`, `buildSlotDecodeCfg_canonical_spec`,
-  `canonical_slotDecodeLayout`: `Realizes .exact` (`work = 0`), canonical `Memory.FramedTriple`
-  (`cost ≤ 48`, read-only `∅`), and `SlotDecodeLayout` certificate.
+  `canonical_extTab_end_le_forest`, `canonical_slotDecodeLayout`: `Realizes .exact` (`work = 0`),
+  canonical `Memory.FramedTriple` (`cost ≤ 48`, read-only `∅`), external-table pre-forest
+  containment, and `SlotDecodeLayout` certificate.
 * `poolSlotValid_of_rep`, `canonical_slotCode_parts_lt_shiftBits`, `ExtTabValid.len_le_cap`,
-  `validActiveSlotCode_and_bounds_of_canonical`, `decodeSlotOff_disj_of_canonical_ne`: root-pool
-  slot validity, component-width bounds, external-table capacity bound, active-code validity and
-  range containment, and pairwise ordered disjointness of decoded `valLowBitsOf h`-bit slices.
+  `leafSlot_bounds`, `validActiveSlotCode_and_bounds_of_canonical`,
+  `decodeSlotOff_disj_of_canonical_ne`: root-pool slot validity, component-width bounds,
+  external-table capacity bound, leaf-slot index and prefix bounds, active-code validity and range
+  containment, and pairwise ordered disjointness of decoded `valLowBitsOf h`-bit slices.
+* `exists_canonical_desc_witness`: closed existence witness at `U = V = 2 ^ (2 * L)` with
+  `4 ≤ depth`, `1 ≤ valLowBitsOf h`, full-layout frontier, `Memory.WellFormed`, populated
+  `LevelDescTableRep`, and zeroed post-forest bitstream.
 
 ## References
 
@@ -559,6 +564,26 @@ theorem buildSlotDecodeCfg_canonical_spec
     rw [ite_eq_left h1, Nat.shiftRight_eq_div_pow]
     rfl
 
+/-- The canonical external strict-ancestor slot table (`workMaxSubtreeItems P` records of
+`4 * descFieldBits P` bits starting at `workRootOverflowSlotsOffOf P`) ends at or before
+`forestBitOffOf P`. -/
+theorem canonical_extTab_end_le_forest {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    let P := canonicalSchedule h
+    workRootOverflowSlotsOffOf P + workMaxSubtreeItems P * (4 * descFieldBits P) ≤
+      forestBitOffOf P := by
+  intro P
+  have hext_mul : workMaxSubtreeItems P * (4 * descFieldBits P) ≤
+      P.numNodes 1 * (2 * descFieldBits P + 1) := calc
+    workMaxSubtreeItems P * (4 * descFieldBits P)
+        = 2 * workMaxSubtreeItems P * (2 * descFieldBits P) := by ring
+    _ ≤ P.numNodes 1 * (2 * descFieldBits P) :=
+          Nat.mul_le_mul_right _ (canonical_two_mul_workMax_le_numNodes_one h)
+    _ ≤ P.numNodes 1 * (2 * descFieldBits P + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
+  have hext_fbo : workRootOverflowSlotsOffOf P + P.numNodes 1 * (2 * descFieldBits P + 1) ≤
+      forestBitOffOf P := Nat.add_le_add_right (Nat.le_add_right _ _) _
+  exact (Nat.add_le_add_left hext_mul _).trans hext_fbo
+
 /-- Canonical `SlotDecodeLayout` certificate for `mkCanonicalSlotDecodeCfg`. -/
 theorem canonical_slotDecodeLayout
     {U V n R p_min q_min p_max q_max w base lvl0 rootU1 u₀ : ℕ}
@@ -576,22 +601,13 @@ theorem canonical_slotDecodeLayout
   have hid_le : P.idBits lvl0 ≤ w := (canonical_idBits_le_descFieldBits h h1 hℓ₀).2.trans hfbw
   have h3sb : 3 * (P.idBits lvl0 / 4) ≤ w := by omega
   have hfbo_tb : forestBitOffOf P ≤ layoutTotalBits h := (forestBitOff_lt_layoutTotalBits h).le
-  have hext_mul : workMaxSubtreeItems P * (4 * descFieldBits P) ≤
-      P.numNodes 1 * (2 * descFieldBits P + 1) := calc
-    workMaxSubtreeItems P * (4 * descFieldBits P)
-        = 2 * workMaxSubtreeItems P * (2 * descFieldBits P) := by ring
-    _ ≤ P.numNodes 1 * (2 * descFieldBits P) :=
-          Nat.mul_le_mul_right _ (canonical_two_mul_workMax_le_numNodes_one h)
-    _ ≤ P.numNodes 1 * (2 * descFieldBits P + 1) := Nat.mul_le_mul_left _ (Nat.le_succ _)
-  have hext_fbo : workRootOverflowSlotsOffOf P + P.numNodes 1 * (2 * descFieldBits P + 1) ≤
-      forestBitOffOf P := Nat.add_le_add_right (Nat.le_add_right _ _) _
   exact
     { pool_valid := { hv_rf.pool with hV_vb := Nat.zero_le _ }
       three_shiftBits_le := h3sb
       descFieldBits_pos := hfb1
       descFieldBits_le := hfbw
       desc_bd := (desc_row_le_forest h le_rfl).trans hfbo_tb
-      extTab_bd := (Nat.add_le_add_left hext_mul _).trans (hext_fbo.trans hfbo_tb)
+      extTab_bd := (canonical_extTab_end_le_forest h).trans hfbo_tb
       rootU1_lt := hru
       fit_totalBits := hfit_tb
       streamEnd_le_frontier := hv_rf.frontier_le }
@@ -794,13 +810,17 @@ private theorem innerSlot_bounds {U V n R p_min q_min p_max q_max j u sl : ℕ}
       innerLevelBase h j + u * stride + sl * slotB + Nat.clog 2 (P.quotUniv j) := rfl
   omega
 
-private theorem leafSlot_bounds {U V n R p_min q_min p_max q_max u sl : ℕ}
+/-- Every leaf spillover slot `(u, sl)` with `u < P.numNodes P.depth` and `sl < leafN P` has
+linear index below `P.numNodes P.depth * leafN P`, and its `valLowBitsOf h`-bit prefix ends
+strictly before `layoutTotalBits h`. -/
+theorem leafSlot_bounds {U V n R p_min q_min p_max q_max u sl : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hu : u < (canonicalSchedule h).numNodes (canonicalSchedule h).depth)
     (hsl : sl < leafN (canonicalSchedule h)) :
     let P := canonicalSchedule h
     u * leafN P + sl < P.numNodes P.depth * leafN P ∧
-      leafSlotOff h u sl + valLowBitsOf h < layoutTotalBits h := by
+      leafSlotsBaseOffOf h + (u * leafN P + sl) * Spillover.memBits (leafX P) (leafN P) +
+        valLowBitsOf h < layoutTotalBits h := by
   intro P
   let mSp := Spillover.memBits (leafX P) (leafN P)
   have hidx : u * leafN P + sl < P.numNodes P.depth * leafN P :=
@@ -1238,17 +1258,22 @@ theorem decodeSlotOff_disj_of_canonical_ne
 
 /-! ## Section 5: Closed Non-Vacuity Witnesses -/
 
-private theorem exists_witness_desc_state :
+/-- Closed existence witness at the weak boundary `U = V = 2 ^ (2 * L)` and `n = R = 2 ^ L` with
+`4 ≤ depth`, `1 ≤ valLowBitsOf h`, and a `w`-bit well-formed memory state covering
+`totalSpaceWords h w`, holding a populated canonical `LevelDescTableRep`, and reading `0` on every
+bitstream slice starting at or above `forestBitOffOf P`. -/
+theorem exists_canonical_desc_witness :
     ∃ (L : ℕ) (h : ValidRegime (2 ^ (2 * L)) (2 ^ (2 * L)) (2 ^ L) (2 ^ L) 1 1 1 1)
       (s : Memory.State),
       let w := 2 * L
       let P := canonicalSchedule h
       let tl := canonicalTreeLayout h w 0
-      1 ≤ valLowBitsOf h ∧ 0 + totalSpaceWords h w ≤ s.frontier ∧
+      4 ≤ P.depth ∧ 1 ≤ valLowBitsOf h ∧ 0 + totalSpaceWords h w ≤ s.frontier ∧
+      Memory.WellFormed w s ∧
       LevelDescTableRep P (canonicalLayoutOffsets P) tl.mm.streamBase tl.dfs.descBaseOff
         tl.dfs.descFieldBits w P.cap s.mem ∧
       (∀ off wd, forestBitOffOf P ≤ off → readBitsAt tl.mm.streamBase off wd w s.mem = 0) := by
-  obtain ⟨L, h₀, _, _⟩ := exists_validRegime_four_le_depth
+  obtain ⟨L, h₀, _, hd4⟩ := exists_validRegime_four_le_depth
   let w := 2 * L
   let h : ValidRegime (2 ^ w) (2 ^ w) (2 ^ L) (2 ^ L) 1 1 1 1 :=
     { h₀ with val_pos := Nat.one_le_two_pow }
@@ -1292,7 +1317,7 @@ private theorem exists_witness_desc_state :
         rw [← hprev ℓ hlt, encLevelDesc_readLevelDescPure]
         dsimp only at hkeep ⊢
         exact hkeep _ _ (Or.inl (by stride_omega))
-  obtain ⟨s, hfr_eq, _, hprev, hzero⟩ := hbuild (P.depth + 1) le_rfl
+  obtain ⟨s, hfr_eq, hwf, hprev, hzero⟩ := hbuild (P.depth + 1) le_rfl
   have hln_pos : 1 ≤ leafN P := P.nLow_pos le_rfl
   have h2nl : 2 * leafN P < 2 ^ w := two_mul_leafN_lt_univ h
   have hvb : P.valBound = 2 ^ w := canonicalSchedule_valBound h
@@ -1303,7 +1328,9 @@ private theorem exists_witness_desc_state :
       change 1 ≤ Spillover.memBits (leafX P) (leafN P)
       rw [Spillover.memBits_eq_log_div]
       exact (Nat.le_log_iff_pow_le Nat.one_lt_two (by omega)).mpr hdiv2⟩
-  exact ⟨L, h, s, hlv1, (Nat.zero_add _).le.trans_eq hfr_eq.symm,
+  exact ⟨L, h, s,
+    hd4.trans_eq ((canonicalSchedule_depth h₀).trans (canonicalSchedule_depth h).symm),
+    hlv1, (Nat.zero_add _).le.trans_eq hfr_eq.symm, hwf,
     fun ℓ hℓ => hprev ℓ (Nat.lt_succ_of_le hℓ), hzero⟩
 
 /-- Closed, unconditional witness at the weak boundary `U = V = 2 ^ w` and `ℓ₀ = 2` exercising
@@ -1325,7 +1352,7 @@ private example :
       BuildSlotDecodeCfgPre w inp s ∧
       Memory.FramedTriple w s (buildSlotDecodeCfgGenProg inp) 48 ∅
         (fun r t => r = dec ∧ t = s) := by
-  obtain ⟨L, h, s, hlv1, hfr, hdesc, _⟩ := exists_witness_desc_state
+  obtain ⟨L, h, s, _, hlv1, hfr, _, hdesc, _⟩ := exists_canonical_desc_witness
   let P := canonicalSchedule h
   have h12 : 1 ≤ 2 := by decide
   obtain ⟨hpre, hft⟩ := buildSlotDecodeCfg_canonical_spec (rootU1 := 0) (u₀ := 0)
@@ -1352,7 +1379,7 @@ private example :
       ValidActiveSlotCode w (layoutTotalBits h) dec s.mem c₀ ∧
       ValidActiveSlotCode w (layoutTotalBits h) dec s.mem c₁ ∧
       decodeSlotOff dec s.mem c₀ ≠ decodeSlotOff dec s.mem c₁ := by
-  obtain ⟨L, h, s, hlv1, hfr, hdesc, hzero⟩ := exists_witness_desc_state
+  obtain ⟨L, h, s, _, hlv1, hfr, _, hdesc, hzero⟩ := exists_canonical_desc_witness
   let w := 2 * L
   let P := canonicalSchedule h
   let tl := canonicalTreeLayout h w 0

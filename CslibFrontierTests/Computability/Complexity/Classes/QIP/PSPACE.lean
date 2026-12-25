@@ -24,8 +24,6 @@ Concrete positive, negative, and boundary witnesses exercising the exported API 
 `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE` (and the newly exposed entry lemmas of
 `QIP.PerfectCompleteness` and `QIP.UniformOracle`) without `import all`:
 
-* boundary checks that `interactionAcceptProb` measures the verifier's private qubit rather than the
-  shared message register, and values and inverses of the `QIP.RegisterPacking` indexings;
 * executable `decide` checks of oracle metadata and accepting-state indices across `0`-message
   (padded to `2` then `4` messages) and `4`-message (lifted to `6` messages, past `QIP(3)`)
   full-input-generated verifiers via `InputUniformInteractiveVerifier.toMultiRoundOracle`, plus
@@ -182,34 +180,6 @@ private theorem idleVerifier_acceptProb (r w : ℕ) (x : List Bool) {p : ℕ}
   change measureProb (ket (inputState N x)) (accepting N) = _
   rw [measureProb_ket]
   simp only [mem_accepting (show 0 < N by omega), inputState]
-
-/-- `interactionAcceptProb` measures the verifier's private qubit, not the shared message register:
-with one private and one message qubit and empty circuits, a `true` message bit alone is rejected
-and a `true` private bit is accepted. -/
-example :
-    interactionAcceptProb 1 1 Nat.one_pos [] [] (p := 0) (fun i => decide (i.val = 1))
-      Fin.elim0 = 0 ∧
-    interactionAcceptProb 1 1 Nat.one_pos [] [] (p := 0) (fun i => decide (i.val = 0))
-      Fin.elim0 = 1 := by
-  constructor <;>
-  · rw [interactionAcceptProb_eq_accepting]
-    change measureProb (Circuit.eval [] (ket _)) _ = _
-    rw [Circuit.eval_nil, measureProb_ket]
-    simp [mem_accepting]
-
-/-- The shared register packings place each flag in a low-order bit and the first register in the
-lower-order digit, in both directions and at nonzero register indices. -/
-example :
-    let eV := Equiv.refl (Fin 4)
-    let eM := Equiv.refl (Fin 2)
-    (packTwoLowBits eV (true, false, 1)).val = 5 ∧
-    (packTwoLowBits eV).symm 6 = (false, true, 1) ∧
-    (packLowBitProd eV eM (false, 1, 1)).val = 10 ∧
-    (packLowBitProd eV eM).symm 11 = (true, 1, 1) := by
-  intro eV eM
-  rw [packTwoLowBits_apply_val, packTwoLowBits_symm_apply, packLowBitProd_apply_val,
-    packLowBitProd_symm_apply]
-  decide
 
 /-- Executable metadata and accepting-predicate checks for `0`-message (padded) and `4`-message
 (unpadded, above `QIP(3)`) full-input-generated verifiers under

@@ -10,11 +10,11 @@ import CslibFrontier.Computability.Complexity.Classes.QMIP
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontierTests.QMA
 
-/-! Quantum interactive proofs: a direct one-message verifier where acceptance depends on the
-prover's action, languages in `QIP` via `QMA ⊆ QIP`, the interactive verifier of a `QMA` verifier
-on the empty input (where qubit `0` is a witness qubit) and on a no-instance against provers with
-arbitrary finite private workspace, and two-prover `QMIP` wire indexing, two-prover exchange, and
-`QIP ⊆ QMIP`. -/
+/-! Quantum interactive proofs: fixed-instance verifier-private output qubit boundary checks, a
+direct one-message verifier where acceptance depends on the prover's action, languages in `QIP`
+via `QMA ⊆ QIP`, the interactive verifier of a `QMA` verifier on the empty input (where qubit `0`
+is a witness qubit) and on a no-instance against provers with arbitrary finite private workspace,
+and two-prover `QMIP` wire indexing, two-prover exchange, and `QIP ⊆ QMIP`. -/
 
 namespace CslibFrontierTests.QuantumInteractiveProofs
 
@@ -105,6 +105,20 @@ example : verifier.acceptProb [] (p := 0) (fun _ => 1) = 0 := by
     rw [mem_accepting (by decide)]
     decide
   simp only [hnot, ↓reduceIte]
+
+/-- `interactionAcceptProb` measures the verifier's private qubit, not the shared message register:
+with one private and one message qubit and empty circuits, a `true` message bit alone is rejected
+and a `true` private bit is accepted. -/
+example :
+    interactionAcceptProb 1 1 Nat.one_pos [] [] (p := 0) (fun i => decide (i.val = 1))
+      Fin.elim0 = 0 ∧
+    interactionAcceptProb 1 1 Nat.one_pos [] [] (p := 0) (fun i => decide (i.val = 0))
+      Fin.elim0 = 1 := by
+  constructor <;>
+  · rw [interactionAcceptProb_eq_accepting]
+    change measureProb (Circuit.eval [] (ket _)) _ = _
+    rw [Circuit.eval_nil, measureProb_ket]
+    simp [mem_accepting]
 
 /-! ### `QMA ⊆ QIP` and boundary witnesses -/
 

@@ -500,8 +500,8 @@ theorem lweEvalLUT_phase_and_error_le {d q ℓ_g ℓ_ks n : ℕ} [NeZero d] [NeZ
       Int.cast_sub]
   have hks_bd : |(e_ks : ℝ)| ≤ ((d * ℓ_ks * (2 ^ b_ks - 1 : ℕ) * B_lweks : ℕ) : ℝ) := by
     exact_mod_cast abs_lweKSNoise_le b_ks B_lweks ct.mask e_ksk he_ksk
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q)
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_in ct_in (μ_q - e_ks) hks_ph
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ :=
+    phase_lweModSwitch_error_le (NeZero.pos q) s_in ct_in (μ_q - e_ks) hks_ph
   have hms_real : |(μ_ms : ℝ) - (2 * d : ℝ) / q * ((μ_q : ℝ) - (e_ks : ℝ))| ≤
       (1 + (BitString.weight s_in : ℝ)) / 2 := by
     have hq_cast : ((μ_ms : ℚ) - (2 * d : ℚ) / q * ((μ_q - e_ks : ℤ) : ℚ)) =
@@ -816,7 +816,7 @@ private def witConst (c : ℤ) : Negacyclic ℤ 8 :=
   Negacyclic.ofCoeffs fun r => if r.val = 0 then c else 0
 private def witS : Negacyclic (ZMod witQ) 8 := 1 + negacyclicX
 private def witKSK (s_in' : Negacyclic (ZMod witQ) 8) : KeySwitchKey 8 witQ 37 :=
-  ⟨fun j => ⟨1, 1 * witS + (2 ^ (j.val * 1) : ZMod witQ) • s_in' + castPoly (witConst 1)⟩⟩
+  kskEncrypt 1 witS s_in' (fun _ => 1) (fun _ => witConst 1)
 private def witRot : Fin (2 ^ 3 / 2) → KeySwitchKey 8 witQ 37 :=
   fun k => witKSK (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) witS)
 private def witCK : KeySwitchKey 8 witQ 37 :=
@@ -901,9 +901,8 @@ private theorem witFlat (r : Fin 8) (δ : ℤ) (hδ : |(δ : ℝ)| ≤ 3) :
 private theorem witQ_odd : Odd witQ := ⟨2 ^ 35, by norm_num [witQ]⟩
 
 private theorem witKSK_valid (s' : Negacyclic (ZMod witQ) 8) :
-    IsKSK 1 witS s' (witKSK s') (fun _ => witConst 1) := fun _ => by
-  simp only [witKSK, Ciphertext.phase, one_mul]
-  ring
+    IsKSK 1 witS s' (witKSK s') (fun _ => witConst 1) :=
+  isKSK_kskEncrypt 1 witS s' (fun _ => 1) (fun _ => witConst 1)
 
 private theorem witRot_valid :
     letI : NeZero witQ := neZero_of_odd witQ_odd

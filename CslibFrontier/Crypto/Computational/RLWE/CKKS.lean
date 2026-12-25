@@ -8,39 +8,41 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Crypto.Computational.RLWE.AsymModSwitch
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding
 public import CslibFrontier.Crypto.Computational.RLWE.CenterLift
 public import CslibFrontier.Crypto.Computational.RLWE.RankOne
 public import CslibFrontier.Crypto.Computational.RLWE.Tensor
 public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
 
-import CslibFrontier.Crypto.Computational.SIS.ModulusSwitch
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
 /-!
 # CKKS Approximate Arithmetic Homomorphic Encryption
 
 Formalizes symmetric encryption, approximate decryption, leveled homomorphic evaluation, diagonal
-linear transforms and homomorphic-sine bootstrapping modular-reduction bounds, and single-ciphertext
+linear transforms, real-input scalar analytic `EvalMod` error-budget steps, and single-ciphertext
 indistinguishability for a Cheon–Kim–Kim–Song (CKKS)–style approximate Ring-LWE homomorphic
 encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 ≤ m`), stacked on
 `CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding`:
 
-1. **Centered lift, encryption, decryption, and single-gate bounds**
-   (`centerLiftPoly_castPoly_eq_of_real`, `encrypt`, `decrypt`, `rescale`, `rotate`, with the shared
-   `Cslib.Crypto.RLWE.mulRelin`): additive phase and canonical-embedding error
-   (`add_phase_and_error_le`), relinearized multiplication error (`mulRelin_error_le`), modulus
-   rescaling via `ZMod.modulusSwitch` (`rescale_phase_error_le`), cyclic `+1` slot rotation
-   (`rotate_phase_and_error_le`), combined multiplication-relinearization-rescaling
-   (`mulRescale_phase_and_error_le`), and end-to-end leveled circuit approximate evaluation
-   (`LeveledParams`, `Circuit`, `circuit_eval_phase_and_error_le`, `approx_eval_error_le`).
-2. **Diagonal homomorphic linear transforms and homomorphic-sine modular reduction**
+1. **Encryption, decryption, and single-gate bounds** (`encrypt`, `decrypt`, `rescale`, `rotate`,
+   with shared `Cslib.Crypto.RLWE.mulRelin` and `CKKS.centerLiftPoly_castPoly_eq_of_real`):
+   additive phase and canonical-embedding error (`add_phase_and_error_le`), relinearized
+   multiplication error (`mulRelin_error_le`), modulus rescaling via `ZMod.modulusSwitch`
+   (`rescale_phase_error_le`), cyclic `+1` slot rotation (`rotate_phase_and_error_le`), combined
+   multiplication-relinearization-rescaling (`mulRescale_phase_and_error_le`), and end-to-end
+   leveled circuit approximate evaluation (`LeveledParams`, `Circuit`,
+   `circuit_eval_phase_and_error_le`, `approx_eval_error_le`).
+2. **Diagonal homomorphic linear transforms and real-input scalar analytic `EvalMod` steps**
    (`diagMatVec`, `diagLinear`, `diagMatVec_eq_mulVec`,
    `canonicalEmbed_diagTransform_eq_mulVec`, `diagLinear_phase_and_error_le`, `scaledSin`,
    `doubleAngleStep`, `scaled_sine_mod_approx_le`, `abs_scaledSin_sub_le`,
    `doubleAngleStep_iter_cos_shift_eq_sin`, `doubleAngleStep_iter_error_le`,
-   `bootstrap_modReduce_error_le`): `CoeffToSlot` / `SlotToCoeff` diagonal linear-transform algebra
-   and real/complex analytic `EvalMod` bootstrapping modular-reduction error bounds.
+   `evalMod_realScalar_error_le`): `CoeffToSlot` / `SlotToCoeff` diagonal linear-transform algebra
+   and real-input (`x_c2s, y₀ : ℝ`) scalar analytic `EvalMod` modular-reduction error-budget steps
+   (only the compared output `out_eval : ℂ` is complex, and no `Ciphertext`/`diagLinear`/
+   `SlotToCoeff` bridge is proved in this module).
 3. **Single-ciphertext indistinguishability from rank-1 Module-LWE** (`ciphertextLaw`,
    `ciphertextLaw_eq_encrypt`, `oneTime_advantage_le`, `encodedEnsemble`,
    `oneTime_indistinguishable_of_moduleLWEWith`, `oneTime_indistinguishable_of_moduleLWE`): concrete
@@ -76,7 +78,7 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 �
 * `Cslib.Crypto.RLWE.CKKS.scaled_sine_mod_approx_le`, `Cslib.Crypto.RLWE.CKKS.abs_scaledSin_sub_le`,
   `Cslib.Crypto.RLWE.CKKS.doubleAngleStep_iter_cos_shift_eq_sin`,
   `Cslib.Crypto.RLWE.CKKS.doubleAngleStep_iter_error_le`,
-  `Cslib.Crypto.RLWE.CKKS.bootstrap_modReduce_error_le`.
+  `Cslib.Crypto.RLWE.CKKS.evalMod_realScalar_error_le`.
 * `Cslib.Crypto.RLWE.CKKS.ciphertextLaw_eq_encrypt`, `Cslib.Crypto.RLWE.CKKS.oneTime_advantage_le`,
   `Cslib.Crypto.RLWE.CKKS.oneTime_indistinguishable_of_moduleLWEWith`,
   `Cslib.Crypto.RLWE.CKKS.oneTime_indistinguishable_of_moduleLWE`.
@@ -85,20 +87,31 @@ encryption scheme [CheonKimKimSong2017] over `Negacyclic (ZMod q) (2 ^ m)` (`1 �
 
 * `[CheonKimKimSong2017]`, `[CheonHanKimKimSong2018]`, `[LeeLeeLeeKimNo2021]`, and
   `[LeeLeeKimKimNoKang2022]` are cited as background context; no internal section or theorem
-  locators have been independently verified against the published PDFs, and no `register_result`
-  claim is made.
+  locators have been independently verified against the published PDFs. Only the leveled evaluation
+  and one-time confidentiality theorems (`approx_eval_error_le`, `oneTime_advantage_le`,
+  `oneTime_indistinguishable_of_moduleLWEWith`) have a `.recorded` entry in
+  `CslibFrontierResults.Entries.CryptoAtlasLattices`; no `register_result` claim is made for
+  the diagonal-transform or scalar `EvalMod` steps.
 * Material differences from `[CheonKimKimSong2017]`: (1) `encrypt` is symmetric rather than
   public-key encryption; (2) `relin`, `mulRelin`, `rotate`, and `diagLinear` use base-`2^b` gadget
   key-switching (`polyDecomp` from `KeySwitch`) rather than special-modulus (`P * q_L`)
   modulus-raising key-switching; (3) input encoding (`encode`) uses deterministic coefficientwise
-  rounding; (4) all evaluation and bootstrapping error bounds are deterministic worst-case bounds.
-* In this module, bootstrapping results cover the diagonal linear transform
-  (`CoeffToSlot`/`SlotToCoeff` algebraic layer) and real/complex analytic modular-reduction
-  approximation bounds (`EvalMod` error budget), not bootstrapping circular security; homomorphic
-  baby-step / giant-step Chebyshev polynomial evaluation lives in
-  `CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev`, and modulus raising and the concrete
+  rounding; (4) all evaluation and analytic `EvalMod` error bounds are deterministic worst-case
+  bounds.
+* In this module, bootstrapping-related components cover only the diagonal linear transform
+  (`diagLinear`, `CoeffToSlot`/`SlotToCoeff` algebraic layer) and real-input scalar analytic
+  `EvalMod` modular-reduction error-budget steps (`scaledSin`, `doubleAngleStep`,
+  `evalMod_realScalar_error_le`), not ciphertext-level bootstrapping or bootstrapping circular
+  security. In particular, `scaledSin`, `doubleAngleStep`, `x_c2s`, and `y₀` are restricted to `ℝ`
+  (only the compared output `out_eval : ℂ` is complex), no `Ciphertext`, `diagLinear`,
+  `Circuit.evalCt`, `decrypt`, or `SlotToCoeff` bridge is proved here, and on complex CKKS slots
+  with nonzero imaginary error any imaginary-part amplification of complex `sin` (which fails
+  `1`-Lipschitzness off `ℝ`) must be absorbed into the caller-supplied `ε_eval` premise.
+  Homomorphic baby-step / giant-step Chebyshev polynomial evaluation lives in
+  `CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev`, modulus raising and the concrete
   Vandermonde `CoeffToSlot` / `SlotToCoeff` transforms live in
-  `CslibFrontier.Crypto.Computational.RLWE.CKKS.ModRaise`.
+  `CslibFrontier.Crypto.Computational.RLWE.CKKS.ModRaise`, and the four-stage ciphertext-level
+  bootstrapping pipeline lives in `CslibFrontier.Crypto.Computational.RLWE.CKKS.Bootstrap`.
 * Security results prove **single-ciphertext, fixed-two-message symmetric eavesdropping
   indistinguishability** against uniform strict-PPT word distinguishers, with no public key, no
   evaluation keys in the adversary view, no chosen-plaintext oracle, and no adversary message
@@ -128,16 +141,6 @@ namespace Cslib.Crypto.RLWE.CKKS
 section
 
 open Cslib Cslib.Crypto Cslib.Crypto.RLWE
-
-/-! ### Centered Integer Lift -/
-
-/-- Real-guard form of `centerLiftPoly_castPoly_eq`: if `∀ i, |(v.coeffs i : ℝ)| < q / 2`,
-then `centerLiftPoly (castPoly v) = v`. -/
-theorem centerLiftPoly_castPoly_eq_of_real {d q : ℕ} {v : Negacyclic ℤ d}
-    (hv : ∀ i : Fin d, |(v.coeffs i : ℝ)| < (q : ℝ) / 2) :
-    centerLiftPoly (castPoly (q := q) v) = v :=
-  centerLiftPoly_castPoly_eq fun i => by
-    exact_mod_cast (show (2 : ℝ) * |(v.coeffs i : ℝ)| < q by linarith [hv i])
 
 /-! ### Encryption, Decryption, Addition, Multiplication, Rescaling, and Rotation -/
 
@@ -184,15 +187,6 @@ theorem norm_embedInt_ks_le {d b ℓ B_ksk : ℕ} (hd : d ≠ 0) (e_ks : Negacyc
   simpa only [Nat.cast_mul, mul_assoc] using norm_embedInt_le hd e_ks
     (B := ((ℓ * d * (2 ^ b - 1) * B_ksk : ℕ) : ℝ)) (fun i => by exact_mod_cast hbd i) j
 
-private theorem norm_mul_approx_add_le {a b x y k : ℂ} {M₁ M₂ E₁ E₂ K : ℝ}
-    (hM₁ : ‖a‖ ≤ M₁) (hM₂ : ‖b‖ ≤ M₂) (hE₁ : ‖x - a‖ ≤ E₁) (hE₂ : ‖y - b‖ ≤ E₂)
-    (hK : ‖k‖ ≤ K) : ‖x * y + k - a * b‖ ≤ M₁ * E₂ + M₂ * E₁ + E₁ * E₂ + K := by
-  have hm {u v : ℂ} {U V : ℝ} (hu : ‖u‖ ≤ U) (hv : ‖v‖ ≤ V) : ‖u * v‖ ≤ U * V :=
-    (norm_mul u v).le.trans (mul_le_mul hu hv (norm_nonneg _) ((norm_nonneg _).trans hu))
-  rw [show x * y + k - a * b = a * (y - b) + b * (x - a) + (x - a) * (y - b) + k by ring]
-  exact norm_add_le_of_le (norm_add_le_of_le (norm_add_le_of_le (hm hM₁ hE₂) (hm hM₂ hE₁))
-    (hm hE₁ hE₂)) hK
-
 /-- CKKS multiplication + relinearization error bound:
 `‖σ(e_mul) j‖ ≤ ‖σ(m₁) j‖ * B₂ + ‖σ(m₂) j‖ * B₁ + B₁ * B₂ + d * ℓ * d * (2^b - 1) * B_ksk`. -/
 theorem mulRelin_error_le {d q : ℕ} [NeZero q] (hd : d ≠ 0) (b ℓ B_ksk : ℕ)
@@ -225,20 +219,21 @@ theorem mulRelin_error_le {d q : ℕ} [NeZero q] (hd : d ≠ 0) (b ℓ B_ksk : �
     ring
 
 /-- CKKS rescaling from modulus `q` to modulus `q'`: coefficientwise nearest-integer scaling via
-`ZMod.modulusSwitch`. -/
-def rescale {d : ℕ} (q q' : ℕ) (ct : Ciphertext d q) : Ciphertext d q' where
-  mask := Negacyclic.ofCoeffs fun i => ZMod.modulusSwitch q' (ct.mask.coeffs i)
-  body := Negacyclic.ofCoeffs fun i => ZMod.modulusSwitch q' (ct.body.coeffs i)
+`ciphertextModSwitch` (`ZMod.modulusSwitch`). -/
+def rescale {d : ℕ} (q q' : ℕ) (ct : Ciphertext d q) : Ciphertext d q' :=
+  ciphertextModSwitch q' ct
 
 @[simp] theorem rescale_mask_coeffs {d : ℕ} (q q' : ℕ) (ct : Ciphertext d q) (i : Fin d) :
-    (rescale q q' ct).mask.coeffs i = ZMod.modulusSwitch q' (ct.mask.coeffs i) := by rfl
+    (rescale q q' ct).mask.coeffs i = ZMod.modulusSwitch q' (ct.mask.coeffs i) :=
+  polyModSwitch_coeffs q' ct.mask i
 
 @[simp] theorem rescale_body_coeffs {d : ℕ} (q q' : ℕ) (ct : Ciphertext d q) (i : Fin d) :
-    (rescale q q' ct).body.coeffs i = ZMod.modulusSwitch q' (ct.body.coeffs i) := by rfl
+    (rescale q q' ct).body.coeffs i = ZMod.modulusSwitch q' (ct.body.coeffs i) :=
+  polyModSwitch_coeffs q' ct.body i
 
 /-- CKKS rescaling phase and `ℓ₁`-sharp error bound, derived from
-`exists_moduleLWEModulusSwitch_phase_of_intCast`: rescaling `ct` from `q` to `q'` maps phase `v`
-to `v' = (q' / q) • v + e_rs` (exact over `ℝ`) with coefficient error
+`ciphertextModSwitch_phase_error_le`: rescaling `ct` from `q` to `q'` maps phase `v` to
+`v' = (q' / q) • v + e_rs` (exact over `ℝ`) with coefficient error
 `|e_rs.coeffs i| ≤ (1 + ∑ l, |s.coeffs l|) / 2` and canonical-embedding error
 `‖σ(e_rs) j‖ ≤ d * (1 + ∑ l, |s.coeffs l|) / 2`. -/
 theorem rescale_phase_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
@@ -252,37 +247,15 @@ theorem rescale_phase_error_le {d q q' : ℕ} [NeZero q] (hd : d ≠ 0)
       (∀ j : Fin (d / 2),
         ‖canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j‖ ≤
           (d : ℝ) * ((1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2)) := by
-  by_cases hq' : q' = 0
-  · subst hq'
-    have h0 (p : Negacyclic (ZMod q) d) :
-        Negacyclic.ofCoeffs (fun i => ZMod.modulusSwitch 0 (p.coeffs i)) = 0 :=
-      Negacyclic.ext (funext fun i => by simp [ZMod.modulusSwitch])
-    have hnn : 0 ≤ (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by positivity
-    exact ⟨0, 0, by simp [Ciphertext.phase, rescale, h0], by simp, fun _ => by simpa using hnn,
-      fun _ => by simpa using mul_nonneg (Nat.cast_nonneg d) hnn⟩
-  · have hc {q₀} (p : Negacyclic ℤ d) :
-        (castPoly (q := q₀) p).coeffs = fun l => (p.coeffs l : ZMod q₀) :=
-      funext fun _ => by simp [castPoly]
-    obtain ⟨e', he'_ph, he'_near, _⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast
-      (NeZero.pos q) (Nat.pos_of_ne_zero hq') (fun _ : Fin 1 => ct.mask.coeffs, ct.body.coeffs)
-      (fun _ : Fin 1 => s.coeffs) v.coeffs (funext fun i => by
-        simpa only [Ciphertext.phase, Negacyclic.coeffs_sub, Negacyclic.coeffs_mul, Pi.sub_apply,
-          hc, innerPoly, Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] using
-          congrArg (fun p : Negacyclic (ZMod q) d => p.coeffs i) hph.symm)
-    let e_rs : Negacyclic ℝ d := mapPoly (Int.castRingHom ℝ) (Negacyclic.ofCoeffs e') -
-      ((q' : ℝ) / (q : ℝ)) • mapPoly (Int.castRingHom ℝ) v
-    have he_coeff (i : Fin d) : |e_rs.coeffs i| ≤ (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by
-      have hq := he'_near i
-      simp only [Finset.univ_unique, Fin.default_eq_zero, Finset.sum_singleton] at hq
-      rw [show e_rs.coeffs i = (((e' i : ℚ) - (q' : ℚ) / (q : ℚ) * (v.coeffs i : ℚ) : ℚ) : ℝ)
-        by simp [e_rs], ← Rat.cast_abs]
-      exact_mod_cast hq
-    refine ⟨Negacyclic.ofCoeffs e', e_rs, Negacyclic.ext (funext fun i => by
-      simpa only [moduleLWEModulusSwitch, rescale, Ciphertext.phase, Negacyclic.coeffs_sub,
-        Negacyclic.coeffs_mul, Pi.sub_apply, hc, innerPoly, Finset.univ_unique,
-        Fin.default_eq_zero, Finset.sum_singleton] using congrFun he'_ph i),
-      by simp [e_rs], he_coeff,
-      fun j => norm_canonicalEmbed_le d hd _ (fun k => by simpa using he_coeff k) j⟩
+  obtain ⟨v', hv'_ph, hv'_near⟩ := ciphertextModSwitch_phase_error_le (q' := q')
+    (NeZero.pos q) s ct v hph
+  obtain ⟨e_rs, hrs, hco, hemb⟩ := exists_rescale_real_error_le hd q q' v' v hv'_near
+  have hB : (((1 + ∑ l : Fin d, |(s.coeffs l : ℚ)|) / 2 : ℚ) : ℝ) =
+      (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) / 2 := by
+    push_cast
+    rfl
+  exact ⟨v', e_rs, hv'_ph, hrs, fun i => (hco i).trans_eq hB,
+    fun j => (hemb j).trans_eq (by rw [hB])⟩
 
 /-- CKKS cyclic 1-slot homomorphic rotation via `automorphKeySwitch` with `k = 5`. -/
 def rotate {d q : ℕ} (b ℓ : ℕ)
@@ -340,12 +313,8 @@ theorem decrypt_approx_error_le {d q : ℕ} (hd : d ≠ 0) {Δ : ℝ} (hΔ : 0 <
     (herr : ∀ j : Fin (d / 2), ‖embedInt hd v j - (Δ : ℂ) * target j‖ ≤ B)
     (j : Fin (d / 2)) :
     ‖decrypt hd Δ s ct j - target j‖ ≤ B / Δ := by
-  rw [decrypt, hph, centerLiftPoly_castPoly_eq_of_real hnowrap,
-    show decode hd Δ v j - target j = ((Δ : ℂ)⁻¹) * (embedInt hd v j - (Δ : ℂ) * target j) by
-      rw [decode_apply, ← embedInt_apply, mul_sub,
-        inv_mul_cancel_left₀ (Complex.ofReal_ne_zero.mpr hΔ.ne')],
-    norm_mul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ, inv_mul_eq_div]
-  exact div_le_div_of_nonneg_right (herr j) hΔ.le
+  rw [decrypt, hph, centerLiftPoly_castPoly_eq_of_real hnowrap]
+  exact norm_decode_sub_le hd hΔ v target j (herr j)
 
 /-- Parameters for a leveled CKKS circuit with modulus chain `q`, scale chain `Δ`, base-`2^b`
 key-switching gadget `(b, ksLen, kskBound)`, secret bound `secretBound`, and fresh noise bound
@@ -459,9 +428,7 @@ theorem Circuit.norm_evalPlain_le {m : ℕ} (hm : 1 ≤ m)
   induction c with
   | input ℓ idx => exact hin ℓ idx
   | add _ _ ih₁ ih₂ => exact fun j => (norm_add_le _ _).trans (add_le_add (ih₁ j) (ih₂ j))
-  | mulRescale _ _ ih₁ ih₂ =>
-    exact fun j => (norm_mul _ _).le.trans
-      (mul_le_mul (ih₁ j) (ih₂ j) (norm_nonneg _) ((norm_nonneg _).trans (ih₁ j)))
+  | mulRescale _ _ ih₁ ih₂ => exact fun j => norm_mul_le_of_le (ih₁ j) (ih₂ j)
   | rotate _ ih => exact fun _ => ih _
 
 /-- Minimal validity predicate for leveled CKKS evaluation using only secret-key coefficient
@@ -617,18 +584,14 @@ theorem approx_eval_error_le {m ℓ : ℕ} (hm : 1 ≤ m) (P : LeveledParams m)
   have : NeZero (P.q ℓ) := ⟨(P.q_pos ℓ).ne'⟩
   obtain ⟨v, hph, herr⟩ :=
     circuit_eval_phase_and_error_le hm P s rlk rotk inputs inMag inCt hkeys hinCt hinMag c
-  refine decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ) (castPoly s) _ v
+  exact decrypt_approx_error_le (pow_ne_zero m two_ne_zero) (P.Δ_pos ℓ) (castPoly s) _ v
     (c.evalPlain hm inputs) hph
-    (fun i => (abs_coeffs_int_le_of_embedInt hm v (fun j' => ?_) i).trans_lt hnowrap) herr j
-  have hpl : ‖(P.Δ ℓ : ℂ) * c.evalPlain hm inputs j'‖ ≤ P.Δ ℓ * c.plainBound inMag := by
-    simpa [abs_of_pos (P.Δ_pos ℓ)] using
-      mul_le_mul_of_nonneg_left (c.norm_evalPlain_le hm inputs inMag hinMag j') (P.Δ_pos ℓ).le
-  linarith [norm_sub_norm_le (embedInt (pow_ne_zero m two_ne_zero) v j')
-    ((P.Δ ℓ : ℂ) * c.evalPlain hm inputs j'), herr j']
+    (fun i => (abs_coeffs_int_le_of_approx hm (P.Δ_pos ℓ).le v (c.evalPlain hm inputs)
+      (c.norm_evalPlain_le hm inputs inMag hinMag) herr i).trans_lt hnowrap) herr j
 
 end
 
-/-! ## Diagonal Linear Transforms and Homomorphic-Sine Modular Reduction -/
+/-! ## Diagonal Linear Transforms and Real-Input Scalar `EvalMod` Steps -/
 
 section
 
@@ -854,16 +817,25 @@ theorem doubleAngleStep_iter_error_le :
         (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (by norm_num) (Nat.sub_le r 1))
           ((abs_nonneg _).trans hy)).trans htop) htop
 
-/-! ### Combined CKKS Homomorphic-Sine Modular-Reduction Error Bound -/
+/-! ### Real-Input Scalar Analytic `EvalMod` Error-Budget Step -/
 
-/-- Combined CKKS homomorphic-sine modular-reduction error bound: for any `x = m + k * q` with
-`|m| ≤ ε` (`0 < q`), `CoeffToSlot` slot value `x_c2s` with `|x_c2s - x| ≤ ε_c2s`, depth-`r`
-double-angle approximation `y₀` of `cos ((2 * π * x_c2s / q - π / 2) / 2 ^ r)` within `δ₀`
-(`r ≠ 0 → 5 ^ (r - 1) * δ₀ ≤ 1 / 2`), and `EvalMod` evaluation error `ε_eval` around the
-scaled double-angle output, the `EvalMod` slot output satisfies:
-`‖out_eval - m‖ ≤ (2 * π^2 / (3 * q^2)) * ε^3 + (q / (2 * π)) * (5^r * δ₀) + ε_c2s + ε_eval`.
--/
-theorem bootstrap_modReduce_error_le
+/-- Intermediate real-input scalar analytic `EvalMod` error-budget step (not a ciphertext-level
+bootstrapping theorem; no `Ciphertext`, `diagLinear`, `Circuit.evalCt`, `decrypt`, or `SlotToCoeff`
+bridge is proved here).
+
+For real scalars `x = m + k * q` with `|m| ≤ ε` (`0 < q`), a real-only perturbed input
+`x_c2s : ℝ` with `|x_c2s - x| ≤ ε_c2s`, a real-only depth-`r` double-angle initial value `y₀ : ℝ`
+approximating `Real.cos ((2 * π * x_c2s / q - π / 2) / 2 ^ r)` within `δ₀`
+(`r ≠ 0 → 5 ^ (r - 1) * δ₀ ≤ 1 / 2`), and a complex output `out_eval : ℂ` within `ε_eval` of the
+real scaled double-angle iterate `(q / (2 * π)) * doubleAngleStep^[r] y₀`, the scalar triangle
+inequality gives:
+`‖out_eval - (m : ℂ)‖ ≤ (2 * π^2 / (3 * q^2)) * ε^3 + (q / (2 * π)) * (5^r * δ₀) + ε_c2s + ε_eval`.
+
+Both `x_c2s` and `y₀` are strictly real (`ℝ`): on complex CKKS slots (`ℂ`) with nonzero imaginary
+part, `z ↦ (q / (2 * π)) * Complex.sin (2 * π * z / q)` is not `1`-Lipschitz (for `z = I`,
+`‖(q / (2 * π)) * Complex.sin (2 * π * I / q)‖ = (q / (2 * π)) * Real.sinh (2 * π / q) > 1`), so
+any imaginary-part amplification must be absorbed into `ε_eval` by the caller. -/
+theorem evalMod_realScalar_error_le
     {q m ε x x_c2s ε_c2s y₀ δ₀ ε_eval : ℝ} {k : ℤ} {r : ℕ}
     {out_eval : ℂ}
     (hq : 0 < q) (hx : x = m + (k : ℝ) * q) (hm : |m| ≤ ε)

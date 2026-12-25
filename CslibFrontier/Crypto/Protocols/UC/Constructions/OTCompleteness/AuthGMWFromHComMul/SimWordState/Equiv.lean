@@ -83,15 +83,12 @@ private theorem agmwSimStepBackdoorWord_computeMul (s : HComMulWordState) (mId :
       (s.hcomAnd.hcom.bank j).bits.lookup id := HComMulWordState.toHComMulState_bank_bits s
   have hr : ∀ j, (s.toHComMulState.mulSlots mId).req j =
       if j = 0 then s.req0.lookup mId else s.req1.lookup mId := fun j => by fin_cases j <;> rfl
-  have ha : ∀ j, (s.toHComMulState.mulSlots mId).aborted j =
-      if j = 0 then s.flags.abort0.contains mId else s.flags.abort1.contains mId := fun _ => rfl
   have hsh : (s.toHComMulState.mulSlots mId).shares = s.flags.shares.lookup mId := rfl
   dsimp only [agmwSimStepBackdoorWord, agmwSimStepBackdoor, agmwSimComputeMulWord, Prod.map]
-  simp only [HComMulWordState.toHComMulState_cap, hb, hr, ha, hsh, HCom2WordState.bank,
-    ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide]
+  simp only [HComMulWordState.toHComMulState_cap, HComMulWordState.toHComMulState_canComputeMul,
+    hb, hr, hsh, HCom2WordState.bank, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide]
   by_cases hlt : mId < s.cap
-  · by_cases hrest : ((s.flags.shares.lookup mId).isNone &&
-        !(s.flags.abort0.contains mId && s.flags.abort1.contains mId)) = true
+  · by_cases hrest : ((s.flags.shares.lookup mId).isNone && s.canComputeMul mId) = true
     · simp only [hlt, decide_true, Bool.true_and, hrest, ↓reduceIte]
       rcases s.req0.lookup mId with _ | sp0 <;> rcases s.req1.lookup mId with _ | sp1 <;> try rfl
       by_cases heq : sp0 = sp1
@@ -149,7 +146,8 @@ private theorem wf_agmwSetBankOpenedWord {hm : HComMulWordState} (hwf : hm.WF) (
   refine hwf mId sp j h1 ?_
   rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
     rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;>
-    simpa [agmwSetBankOpenedWord, HCom2WordState.setBank, HCom2WordState.bank] using h2
+    simpa [agmwSetBankOpenedWord, HComAndWordState.setBankOpened, HCom2WordState.setBankOpened,
+      HCom2WordState.setBank, HCom2WordState.bank] using h2
 
 private theorem wf_agmwSimProveAndWord {hm : HComMulWordState} (hwf : hm.WF) (i : Fin 2)
     (idA idB idD : ℕ) : (agmwSimProveAndWord i idA idB idD hm).WF := by

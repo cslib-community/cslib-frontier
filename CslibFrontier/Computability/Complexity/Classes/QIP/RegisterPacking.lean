@@ -111,4 +111,20 @@ def packLowBitProd (eV : VReg ≃ Fin dV) (eM : MReg ≃ Fin dM) :
   rw [packLowBitProd, packLowBit_symm_apply]
   rfl
 
+/-- The shared register packings place each flag in a low-order bit and the first register in the
+lower-order digit, in both directions and at nonzero register indices. -/
+private example :
+    let eV := Equiv.refl (Fin 4)
+    let eM := Equiv.refl (Fin 2)
+    (packLowBit eV (true, 2)).val = 5 ∧
+    (packLowBit eV).symm 4 = (false, 2) ∧
+    (packTwoLowBits eV (true, false, 1)).val = 5 ∧
+    (packTwoLowBits eV).symm 6 = (false, true, 1) ∧
+    (packLowBitProd eV eM (false, 1, 1)).val = 10 ∧
+    (packLowBitProd eV eM).symm 11 = (true, 1, 1) := by
+  intro eV eM
+  rw [packLowBit_apply_val, packLowBit_symm_apply, packTwoLowBits_apply_val,
+    packTwoLowBits_symm_apply, packLowBitProd_apply_val, packLowBitProd_symm_apply]
+  decide
+
 end Cslib.Quantum

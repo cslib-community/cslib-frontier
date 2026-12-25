@@ -354,9 +354,12 @@ private theorem halveVEquiv_symm {VReg : Type u} {dV : ℕ} (eV : VReg ≃ Fin d
   simp only [packLowBit_symm_apply, packTwoLowBits_symm_apply, Nat.div_div_eq_div_mul]
 
 private theorem halveMEquiv_symm {VReg MReg : Type u} {dV dM : ℕ}
-    (eV : VReg ≃ Fin dV) (eM : MReg ≃ Fin dM) (hdV : 0 < dV) (y : Fin (2 * (dV * dM))) :
+    (eV : VReg ≃ Fin dV) (eM : MReg ≃ Fin dM) (y : Fin (2 * (dV * dM))) :
     (halveMEquiv eV eM).symm y =
-      (decide (y.val % 2 = 1), eV.symm ⟨y.val / 2 % dV, Nat.mod_lt _ hdV⟩,
+      (decide (y.val % 2 = 1),
+        eV.symm ⟨y.val / 2 % dV, Nat.mod_lt _ (Nat.pos_of_ne_zero fun h => by
+          have hy := y.isLt
+          simp [h] at hy)⟩,
         eM.symm ⟨y.val / 2 / dV, Nat.div_lt_of_lt_mul (by omega)⟩) :=
   packLowBitProd_symm_apply eV eM y
 
@@ -521,7 +524,7 @@ private theorem unhalveStepZero_spec {m dV dM : ℕ} {VReg MReg : Type u}
   have hrv : rV.val / 8 < dV := by omega
   have hrmm : rM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
   have hcmm : cM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
-  rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm _ _ hdV, halveMEquiv_symm _ _ hdV,
+  rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm, halveMEquiv_symm,
     halveVerifier_step_zero_apply]
   dsimp only [unhalveStepZero, HalveSideCoords.decode]
   refine rqMatches_ite (by
@@ -577,7 +580,7 @@ private theorem unhalveStepSucc_spec {m dV dM : ℕ} {VReg MReg : Type u}
   have hcv : cV.val / 8 < dV := by omega
   have hrmm : rM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
   have hcmm : cM.val / 2 / dV < dM := Nat.div_lt_of_lt_mul (by omega)
-  rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm _ _ hdV, halveMEquiv_symm _ _ hdV,
+  rw [halveVEquiv_symm, halveVEquiv_symm, halveMEquiv_symm, halveMEquiv_symm,
     halveVerifier_step_succ_apply V hm t ht]
   dsimp only [unhalveStepSucc, HalveSideCoords.decode]
   rw [unhalve_flip_eq V eV eM hacc (decide (rV.val % 2 = 1)) t.val ⟨_, hrv⟩ ⟨_, hrmm⟩]

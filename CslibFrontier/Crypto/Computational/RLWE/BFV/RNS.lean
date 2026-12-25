@@ -296,8 +296,7 @@ private theorem two_abs_lift_le (B : RNSBasis k) (x : Negacyclic (ZMod B.Q) d)
     {α : Negacyclic ℤ d} (hα : ∀ j, |α.coeffs j| ≤ (k / 2 : ℕ)) (j : Fin d) :
     2 * |(centerLiftPoly x + (B.Q : ℤ) • α).coeffs j| ≤ ((k + 1) * B.Q : ℕ) := by
   have : NeZero B.Q := ⟨B.Q_ne_zero⟩
-  have h1 := abs_centerLiftPoly_le x j
-  have hQ2 : (2 : ℤ) * ((B.Q / 2 : ℕ) : ℤ) ≤ B.Q := by exact_mod_cast Nat.mul_div_le B.Q 2
+  have h1 := two_mul_abs_centerLiftPoly_le x j
   have hk2 : (2 : ℤ) * ((k / 2 : ℕ) : ℤ) ≤ k := by exact_mod_cast Nat.mul_div_le k 2
   have hab := abs_add_le ((centerLiftPoly x).coeffs j) ((B.Q : ℤ) * α.coeffs j)
   rw [abs_mul, Nat.abs_cast] at hab
@@ -444,7 +443,8 @@ private theorem exists_centered_phase {B : RNSBasis k} {t prec B_s B₁ B₂ : �
         (show B.Q / 2 ≤ B₁ + B₂ by omega).trans <| Nat.le_mul_of_pos_left (B₁ + B₂) <|
           Nat.mul_pos j.pos <| Nat.add_pos_left
             (Nat.mul_pos (NeZero.pos t) (show 0 < (d * B_s + 3) / 2 by omega)) (t - 1)
-    simp only [← Int.cast_abs, rnsTensorNoiseBound, tensorNoiseBound, add_assoc]
+    simp only [← Int.cast_abs, rnsTensorNoiseBound, tensorNoiseBound, scaledProdNoiseBound,
+      add_assoc]
     exact le_add_of_le_of_nonneg (by simpa only [Int.cast_natCast, Int.cast_mul, Int.cast_add,
       Nat.cast_mul, Nat.cast_add] using (Int.cast_le (R := ℚ)).mpr hq) (by positivity)
 
@@ -679,16 +679,12 @@ private def basisP : RNSBasis 2 where
 remain the independent `decide` checks). -/
 private example :
     let s : Negacyclic ℤ 1 := 1
-    let rlk : Fin 2 → ∀ j : Fin 2, Ciphertext 1 (basisQ.q j) := fun i j =>
-      ⟨1, 1 + (basisQ.cofactor i • (castPoly s : Negacyclic (ZMod (basisQ.q j)) 1) ^ 2 +
-        castPoly 1)⟩
+    let rlk := rnsRelinKeyOfErr basisQ (fun _ => castPoly s) (fun _ _ => 1) (fun _ => 1)
     let rct := rnsEncrypt 2 basisQ (fun _ => castPoly s) (fun _ => 1) 1 1
     IsRNSRelinKey basisQ (fun _ => castPoly s) rlk (fun _ => 1) ∧
       rnsDecrypt basisQ 2 6 (fun _ => castPoly s) (rnsMul basisQ basisP 3 2 6 rlk rct rct) = 1 := by
-  have hrlk : IsRNSRelinKey basisQ (fun _ => castPoly (1 : Negacyclic ℤ 1))
-      (fun i j => ⟨1, 1 + (basisQ.cofactor i • (castPoly (1 : Negacyclic ℤ 1)) ^ 2 + castPoly 1)⟩)
-      (fun _ => 1) := fun i j => by
-    simp only [Ciphertext.phase, map_one, one_mul, add_sub_cancel_left]
+  have hrlk := isRNSRelinKey_rnsRelinKeyOfErr basisQ (fun _ => castPoly (1 : Negacyclic ℤ 1))
+    (fun _ _ => 1) (fun _ => 1)
   refine ⟨hrlk, ?_⟩
   have hQ : basisQ.Q = 10403 := by decide
   have hP : basisP.Q = 190087 := by decide
@@ -706,6 +702,6 @@ private example :
     (by rw [hQ, hP]; decide) (by rw [hQ]; decide) (by rw [hP]; decide) (by decide)
     (by rw [hQ, hP]; norm_num) (by norm_num) 1 hone _ (fun _ => 1) hrlk (fun _ => hone)
     _ _ 1 1 1 1 hph hph hone hone
-    (by rw [hQ, hsum]; norm_num [rnsTensorNoiseBound, tensorNoiseBound])
+    (by rw [hQ, hsum]; norm_num [rnsTensorNoiseBound, tensorNoiseBound, scaledProdNoiseBound])
 
 end Cslib.Crypto.RLWE.BFV
