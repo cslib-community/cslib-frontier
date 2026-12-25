@@ -65,7 +65,7 @@ as `Dag.OutPreBound` does, since a lookup through a substitution node may answer
 * `preExecBound_wire`, `preExecBound_subst`: one step suffices for a non-degenerate map whose
   fanout (`WireExpr.fanout`, `SubstExpr.candFanout`) is at most `cap`.
 * `preExecBound_wire_of_eq`: one step suffices at a wiring whose capped preimages
-  (`wirePreimagesBounded`) are its preimages, at most `cap` of them.
+  (`wirePreimagesBounded`) are its preimages.
 * `preExecBound_pi`: one step suffices when `Dag.OutPreBound` holds at `cap` and `members`
   agrees with `DagCodeFamilyPrev.inputMembers` on the input wires.
 * `preExecBound_balanced_pos`: one step suffices at a balanced node of at least one member with
@@ -470,22 +470,22 @@ theorem preExecBound_leaf {outSteps cap i n : ℕ} {cd : List (Op × List ℕ) �
     simp only [Dag.outPreimagesDesc, hx, Option.some.injEq] at hres
     simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx, hres]
 
-/-- At a wiring with wire map `e` whose capped preimages below `m` are its preimages, at most
-`cap` of them, one step suffices. -/
+/-- At a wiring with wire map `e` whose capped preimages below `m` are its preimages, one step
+suffices. -/
 theorem preExecBound_wire_of_eq {outSteps cap i n m : ℕ} {e : WireExpr}
     (hx : D.nodes[i]? = some (.wire n m e))
-    (heq : ∀ w, wirePreimagesBounded e cap w m = e.preimages w m)
-    (hlen : ∀ w, (e.preimages w m).length ≤ cap) : PreExecBound members D K outSteps cap i 1 :=
+    (heq : ∀ w, wirePreimagesBounded e cap w m = e.preimages w m) :
+    PreExecBound members D K outSteps cap i 1 :=
   PreExecBound.of_not_short hD hB hK le_rfl fun f w wireCap ks hi _ hwc _ _ hwCap hsh =>
-    PreReturns.of_ret hD hB hK hi hwc le_rfl (by simp only [Dag.outPreimagesDesc, hx]) (hlen w)
+    PreReturns.of_ret hD hB hK hi hwc le_rfl (by simp only [Dag.outPreimagesDesc, hx])
+      (heq w ▸ length_wirePreimagesBounded_le e cap w m)
       (by simp only [preRunStep, preCallStep, hwCap, hsh, Bool.false_eq_true, ↓reduceIte, hx, heq])
 
 /-- At a wiring with a non-degenerate wire map `e` with `e.fanout ≤ cap`, one step suffices. -/
 theorem preExecBound_wire {outSteps cap i n m : ℕ} {e : WireExpr}
     (hx : D.nodes[i]? = some (.wire n m e)) (hnd : e.Nondeg) (hfan : e.fanout ≤ cap) :
     PreExecBound members D K outSteps cap i 1 :=
-  preExecBound_wire_of_eq hD hB hK hx (fun w => wirePreimagesBounded_eq hnd hfan w m)
-    fun w => (WireExpr.length_preimages_le hnd w m).trans hfan
+  preExecBound_wire_of_eq hD hB hK hx fun w => wirePreimagesBounded_eq hnd hfan w m
 
 /-- At a substitution with a non-degenerate map `ρ` with `ρ.candFanout ≤ cap`, one step
 suffices. -/

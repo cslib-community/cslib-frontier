@@ -51,11 +51,13 @@ polynomial-time.
 * `Cslib.Circuits.Boolean.mem_preimages_of_mem_wirePreimagesBounded`: for every `f` and `cap`,
   the capped preimages are preimages.
 * `Cslib.Circuits.Boolean.wirePreimagesBounded_cond_eq`: for a `cond` map that never reaches its
-  second branch, injective below `m`, the capped preimages are the preimages, even when the second
-  branch is degenerate.
+  second branch below `m`, with a non-degenerate first branch, fanout at most `cap` and injective
+  below `m`, the capped preimages are the preimages, even when the second branch is degenerate.
 * `Cslib.Circuits.Boolean.wireCandsBounded_polyTime`,
   `Cslib.Circuits.Boolean.wirePreimagesBounded_polyTime`: both are polynomial-time under
   `eWireExpr`, a unary cap and binary `y` and `n`.
+* `Cslib.Circuits.Boolean.length_wirePreimagesBounded_le`: the capped preimages have at most
+  `cap` entries.
 * `Cslib.Circuits.Boolean.size_le_of_mem_wireCandsBounded`: the capped candidates have bit size at
   most `y`'s plus a term polynomial in the cap and the encoded length of `f`.
 -/
@@ -384,6 +386,12 @@ theorem length_wireCandsBounded_le (f : WireExpr) (cap y n : ℕ) :
     (wireCandsBounded f cap y n).length ≤ cap :=
   (wCandRun_capped (wireToFlat f) cap y n).1
 
+/-- The capped preimages have at most `cap` entries. -/
+theorem length_wirePreimagesBounded_le (f : WireExpr) (cap y n : ℕ) :
+    (wirePreimagesBounded f cap y n).length ≤ cap :=
+  (List.dedup_sublist _).length_le.trans
+    ((List.length_filter_le _ _).trans (length_wireCandsBounded_le f cap y n))
+
 /-- The capped candidates have bit size at most `y`'s plus
 `4 * |eWireExpr f| * (cap + 1) * (|eWireExpr f| + 7)`. -/
 theorem size_le_of_mem_wireCandsBounded {f : WireExpr} {cap y n v : ℕ}
@@ -633,20 +641,11 @@ theorem mem_preimages_of_mem_wirePreimagesBounded {f : WireExpr} {cap y n j : �
   simp only [wirePreimagesBounded, List.mem_dedup, List.mem_filter, decide_eq_true_eq] at h
   exact WireExpr.mem_preimages.2 h.2
 
--- Two lists without repetition with the same members, at most one of them, are equal.
-private theorem eq_of_mem_iff_of_subsingleton {l₁ l₂ : List ℕ} (h₁ : l₁.Nodup) (h₂ : l₂.Nodup)
-    (hmem : ∀ j, j ∈ l₁ ↔ j ∈ l₂) (hsub : ∀ a ∈ l₁, ∀ b ∈ l₁, a = b) : l₁ = l₂ := by
-  have hp := (List.perm_ext_iff_of_nodup h₁ h₂).2 hmem
-  rcases l₁ with _ | ⟨a, _ | ⟨b, t⟩⟩
-  · exact (List.nil_perm.1 hp).symm
-  · exact List.singleton_perm.1 hp
-  · exact absurd (hsub a (by simp) b (by simp) ▸ List.mem_cons_self ..) (List.nodup_cons.1 h₁).1
-
-/-- A wire map `cond R c lo hi` with `0 < R ≤ c` never reaches `hi`. If `lo` is non-degenerate,
-the map is injective below `m` and its fanout is at most `cap`, the capped preimages below `m`
-are the preimages, whatever `hi` is. -/
-theorem wirePreimagesBounded_cond_eq {R c m cap : ℕ} {lo hi : WireExpr} (hR : 0 < R) (hc : R ≤ c)
-    (hlo : lo.Nondeg) (hcap : (WireExpr.cond R c lo hi).fanout ≤ cap)
+/-- A wire map `cond R c lo hi` with `j % R < c` for every `j < m` never reaches `hi` below `m`.
+If `lo` is non-degenerate, the map is injective below `m` and its fanout is at most `cap`, the
+capped preimages below `m` are the preimages, whatever `hi` is. -/
+theorem wirePreimagesBounded_cond_eq {R c m cap : ℕ} {lo hi : WireExpr}
+    (hlt : ∀ j < m, j % R < c) (hlo : lo.Nondeg) (hcap : (WireExpr.cond R c lo hi).fanout ≤ cap)
     (hinj : ∀ a < m, ∀ b < m, (WireExpr.cond R c lo hi).eval a = (WireExpr.cond R c lo hi).eval b →
       a = b) (y : ℕ) :
     wirePreimagesBounded (.cond R c lo hi) cap y m = (WireExpr.cond R c lo hi).preimages y m := by
@@ -654,15 +653,16 @@ theorem wirePreimagesBounded_cond_eq {R c m cap : ℕ} {lo hi : WireExpr} (hR : 
       j ∈ (WireExpr.cond R c lo hi).preimages y m := by
     refine ⟨mem_preimages_of_mem_wirePreimagesBounded, fun h => ?_⟩
     obtain ⟨hj, he⟩ := WireExpr.mem_preimages.1 h
-    have hlt : j % R < c := (Nat.mod_lt j hR).trans_le hc
-    simp only [WireExpr.eval, hlt, ↓reduceIte] at he
+    simp only [WireExpr.eval, hlt j hj, ↓reduceIte] at he
     simp only [wirePreimagesBounded, List.mem_dedup, List.mem_filter, decide_eq_true_eq,
       wireCandsBounded_eq_target hcap, wCandTarget, wCandTarget_eq_cands lo hlo, List.mem_append]
-    exact ⟨Or.inl (lo.mem_cands hj he), hj, by simp only [WireExpr.eval, hlt, ↓reduceIte, he]⟩
-  refine eq_of_mem_iff_of_subsingleton (List.nodup_dedup _) (List.nodup_dedup _) hmem
-    fun a ha b hb => ?_
-  obtain ⟨haM, hay⟩ := WireExpr.mem_preimages.1 ((hmem a).1 ha)
-  obtain ⟨hbM, hby⟩ := WireExpr.mem_preimages.1 ((hmem b).1 hb)
-  exact hinj a haM b hbM (hay.trans hby.symm)
+    exact ⟨Or.inl (lo.mem_cands hj he), hj, by simp only [WireExpr.eval, hlt j hj, ↓reduceIte, he]⟩
+  have hp := (List.perm_ext_iff_of_nodup (List.nodup_dedup _)
+    (WireExpr.nodup_preimages _ y m)).2 hmem
+  have hle := WireExpr.length_preimages_le_one hinj y
+  rcases hl : (WireExpr.cond R c lo hi).preimages y m with _ | ⟨a, _ | ⟨b, l⟩⟩
+  · rw [hl] at hp; exact List.perm_nil.1 hp
+  · rw [hl] at hp; exact hp.eq_singleton
+  · simp [hl] at hle
 
 end Cslib.Circuits.Boolean

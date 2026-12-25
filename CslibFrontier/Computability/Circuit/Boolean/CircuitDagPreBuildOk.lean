@@ -681,8 +681,7 @@ private theorem preNodeOk_unlayerGather {i k n r : ℕ}
   rcases Nat.eq_zero_or_pos r with rfl | hr
   · exact ⟨by rw [dagOutSteps_of_getElem? hD hx]; exact le_rfl,
       (Dag.outPreBound_wire_inj hx hinj).length_le, preExecBound_wire_of_eq hD hB hK hx
-        (wirePreimagesBounded_cond_eq (by omega) le_rfl (by simp [WireExpr.Nondeg]) hfan hinj)
-        fun w => (WireExpr.length_preimages_le_one hinj w).trans (by omega)⟩
+        (wirePreimagesBounded_cond_eq (fun j _ => by omega) (by simp [WireExpr.Nondeg]) hfan hinj)⟩
   · exact preNodeOk_wire_inj hD hB hK members outSteps cap hx
       (DagSort.nondeg_unlayerGatherExpr hr) hfan hinj
 
