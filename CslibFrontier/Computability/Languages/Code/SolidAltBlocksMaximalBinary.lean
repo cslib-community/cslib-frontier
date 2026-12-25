@@ -1186,6 +1186,122 @@ private theorem eq_of_setOf_right_eq {n n' : ℕ} (hn : 1 < n)
   simp only [Set.mem_ofPred_eq, Matrix.cons_val_zero, Matrix.cons_val_one] at h₁ h₂
   omega
 
+/-- `NonExtendableType.maximalHolds_of_maximal` for type `FF`. -/
+private theorem maximalHolds_of_maximal_FF (hab : a ≠ b) (hmax : Maximal IsSolid C)
+    (hC : C ⊆ twoOrFourBlocks a b) (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
+    (h₂ : SolidityCondition a b (blockShapes a b C) f g) (h₃ : UniqueWords a b C f g)
+    (hτ : NonExtendableType.FF.Holds (blockShapes a b C) f g) :
+    NonExtendableType.FF.MaximalHolds (blockShapes a b C) f g := by
+  have hSol := (solidityConditionAt_one_iff hab).1 (h₂ 1)
+  have hgal := galConv_of_maximal hab hmax hC h₁ h₂ h₃
+  have hpos := fun x (hx : x ∈ blockShapes a b C 1) => h₁ 1 x hx
+  obtain ⟨hN₀, hf₀, hg₀, hN₁, -⟩ := hτ
+  have hr : ∀ x, x ∈ blockShapes a b C 1 ↔
+      0 < x 0 ∧ x 0 < g 0 Fin.elim0 ∧ 0 < x 1 ∧ x 1 < f 0 Fin.elim0 := by
+    rw [hN₁]; exact fun x => Iff.rfl
+  have h2 : ∀ n m, 0 < n → 0 < m → altBlockWord a b n [] m ∈ C →
+      n = f 0 Fin.elim0 ∧ m = g 0 Fin.elim0 :=
+    fun n m hn hm hw => (h₃.shape_two hab h₁ hn hm hw).2
+  have hg : ∀ x ∈ blockShapes a b C 1, g 1 x ≤ g 0 Fin.elim0 := fun x hx =>
+    le_of_maximal_g hab hmax hC h₁ h₂ h₃ (fun y hy => ((hr y).1 hy).2.1) hx
+      fun n m hn hm hw => by
+        obtain ⟨rfl, rfl⟩ := h2 n m hn hm hw
+        have := (hr x).1 hx
+        omega
+  have hf : ∀ x ∈ blockShapes a b C 1, f 1 x ≤ f 0 Fin.elim0 := fun x hx =>
+    le_of_maximal_f hab hmax hC h₁ h₂ h₃ (fun y hy => ((hr y).1 hy).2.2.2) hx
+      fun n m hn hm hw => by
+        obtain ⟨rfl, rfl⟩ := h2 n m hn hm hw
+        have := (hr x).1 hx
+        omega
+  have hv : ∀ x ∈ blockShapes a b C 1, g 1 x < g 0 Fin.elim0 →
+      ![g 1 x, x 1] ∈ blockShapes a b C 1 := fun x hx h => by
+    have := (hr x).1 hx
+    have := hpos x hx
+    simp only [hr, Matrix.cons_val_zero, Matrix.cons_val_one]
+    omega
+  refine ⟨⟨monotone_f_of_galConv hSol hgal fun x hx y hy h => ?_,
+    monotone_g_of_galConv hSol hgal fun x hx y hy h => ?_⟩, fun x hx => ⟨fun hne => ?_,
+      fun hemp => ?_, hf x hx, hg x hx⟩⟩
+  · have := hf x hx
+    have := hpos y hy
+    simp only [hr, Matrix.cons_val_zero, Matrix.cons_val_one]
+    omega
+  · have := hg x hx
+    have := hpos y hy
+    simp only [hr, Matrix.cons_val_zero, Matrix.cons_val_one]
+    omega
+  · obtain ⟨l, hl, hlt⟩ := hne
+    refine isLeast_g_of_galConv hSol hgal hx (hv x hx ?_)
+    have h₁ := (hr _).1 hl
+    have h₂ : ¬ l < g 1 x := fun h => by have := hgal _ hl x hx (by simpa using h); omega
+    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, not_lt] at h₁ h₂
+    omega
+  · by_contra hne
+    have := isLeast_g_of_galConv hSol hgal hx (hv x hx (lt_of_le_of_ne (hg x hx) hne))
+    rw [hemp] at this
+    exact this.1
+
+/-- `NonExtendableType.maximalHolds_of_maximal` for type `IF`. -/
+private theorem maximalHolds_of_maximal_IF (hab : a ≠ b) (hmax : Maximal IsSolid C)
+    (hC : C ⊆ twoOrFourBlocks a b) (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
+    (h₂ : SolidityCondition a b (blockShapes a b C) f g) (h₃ : UniqueWords a b C f g)
+    (hτ : NonExtendableType.IF.Holds (blockShapes a b C) f g) :
+    NonExtendableType.IF.MaximalHolds (blockShapes a b C) f g := by
+  have hSol := (solidityConditionAt_one_iff hab).1 (h₂ 1)
+  have hgal := galConv_of_maximal hab hmax hC h₁ h₂ h₃
+  have hpos := fun x (hx : x ∈ blockShapes a b C 1) => h₁ 1 x hx
+  obtain ⟨hN₀, ⟨m, hm, hN₁, -⟩, -⟩ := hτ
+  have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔ 0 < j ∧ j < m ∧ 0 < i := by
+    rw [hN₁]; simp
+  have hg : ∀ x ∈ blockShapes a b C 1, g 1 x ≤ m := fun x hx =>
+    le_of_maximal_g hab hmax hC h₁ h₂ h₃ (fun y hy => by rw [hN₁] at hy; exact hy.2.1) hx
+      fun n m hn hm hw => by
+        have := (h₃.shape_two hab h₁ hn hm hw).1
+        rw [hN₀] at this
+        exact this.elim
+  refine ⟨⟨monotone_f_of_galConv hSol hgal fun x hx y hy h => ?_,
+    monotone_g_of_galConv hSol hgal fun x hx y hy h => ?_⟩, m, hN₁, fun x hx => ⟨?_, hg x hx⟩,
+      fun j hj hjm => ?_⟩
+  · exact (hr _ _).2 ⟨one_pos, hm, (hpos y hy).1⟩
+  · exact (hr _ _).2 ⟨(hpos y hy).2, by have := hg x hx; omega, one_pos⟩
+  · have := hx
+    rw [hN₁] at this
+    exact isLeast_f_of_galConv hSol hgal hx ((hr _ _).2 ⟨this.1, this.2.1, (hpos x hx).1⟩)
+  · exact tendsto_g_nhds_of_galConv hSol (fun l hl => (hr _ _).2 ⟨hj, hjm, hl⟩)
+      ((hr _ _).2 ⟨by omega, by omega, one_pos⟩) hm
+      fun l hl => hg _ ((hr _ _).2 ⟨hj, hjm, hl⟩)
+
+/-- `NonExtendableType.maximalHolds_of_maximal` for type `FI`. -/
+private theorem maximalHolds_of_maximal_FI (hab : a ≠ b) (hmax : Maximal IsSolid C)
+    (hC : C ⊆ twoOrFourBlocks a b) (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
+    (h₂ : SolidityCondition a b (blockShapes a b C) f g) (h₃ : UniqueWords a b C f g)
+    (hτ : NonExtendableType.FI.Holds (blockShapes a b C) f g) :
+    NonExtendableType.FI.MaximalHolds (blockShapes a b C) f g := by
+  have hSol := (solidityConditionAt_one_iff hab).1 (h₂ 1)
+  have hgal := galConv_of_maximal hab hmax hC h₁ h₂ h₃
+  have hpos := fun x (hx : x ∈ blockShapes a b C 1) => h₁ 1 x hx
+  obtain ⟨hN₀, ⟨n, hn, hN₁, -⟩, -⟩ := hτ
+  have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔ 0 < j ∧ 0 < i ∧ i < n := by
+    rw [hN₁]; simp
+  have hf : ∀ x ∈ blockShapes a b C 1, f 1 x ≤ n := fun x hx =>
+    le_of_maximal_f hab hmax hC h₁ h₂ h₃ (fun y hy => by rw [hN₁] at hy; exact hy.2.2) hx
+      fun n m hn hm hw => by
+        have := (h₃.shape_two hab h₁ hn hm hw).1
+        rw [hN₀] at this
+        exact this.elim
+  refine ⟨⟨monotone_f_of_galConv hSol hgal fun x hx y hy h => ?_,
+    monotone_g_of_galConv hSol hgal fun x hx y hy h => ?_⟩, n, hN₁, fun x hx => ⟨?_, hf x hx⟩,
+      fun i hi hin => ?_⟩
+  · exact (hr _ _).2 ⟨one_pos, (hpos y hy).1, by have := hf x hx; omega⟩
+  · exact (hr _ _).2 ⟨(hpos y hy).2, one_pos, hn⟩
+  · have := hx
+    rw [hN₁] at this
+    exact isLeast_g_of_galConv hSol hgal hx ((hr _ _).2 ⟨(hpos x hx).2, this.2.1, this.2.2⟩)
+  · exact tendsto_f_nhds_of_galConv hSol (fun l hl => (hr _ _).2 ⟨hl, hi, hin⟩)
+      ((hr _ _).2 ⟨one_pos, by omega, by omega⟩) hn
+      fun l hl => hf _ ((hr _ _).2 ⟨hl, hi, hin⟩)
+
 /-- The "only if" direction of Theorem 11.9: for a maximal solid code, the conditions of
 `NonExtendableType.MaximalHolds` hold for its type. -/
 theorem NonExtendableType.maximalHolds_of_maximal (hab : a ≠ b) (hmax : Maximal IsSolid C)
@@ -1198,53 +1314,7 @@ theorem NonExtendableType.maximalHolds_of_maximal (hab : a ≠ b) (hmax : Maxima
   have hpos := fun x (hx : x ∈ blockShapes a b C 1) => h₁ 1 x hx
   cases τ with
   | O => trivial
-  | FF =>
-    obtain ⟨hN₀, hf₀, hg₀, hN₁, -⟩ := hτ
-    have hr : ∀ x, x ∈ blockShapes a b C 1 ↔
-        0 < x 0 ∧ x 0 < g 0 Fin.elim0 ∧ 0 < x 1 ∧ x 1 < f 0 Fin.elim0 := by
-      rw [hN₁]; exact fun x => Iff.rfl
-    have h2 : ∀ n m, 0 < n → 0 < m → altBlockWord a b n [] m ∈ C →
-        n = f 0 Fin.elim0 ∧ m = g 0 Fin.elim0 :=
-      fun n m hn hm hw => (h₃.shape_two hab h₁ hn hm hw).2
-    have hg : ∀ x ∈ blockShapes a b C 1, g 1 x ≤ g 0 Fin.elim0 := fun x hx =>
-      le_of_maximal_g hab hmax hC h₁ h₂ h₃ (fun y hy => ((hr y).1 hy).2.1) hx
-        fun n m hn hm hw => by
-          obtain ⟨rfl, rfl⟩ := h2 n m hn hm hw
-          have := (hr x).1 hx
-          omega
-    have hf : ∀ x ∈ blockShapes a b C 1, f 1 x ≤ f 0 Fin.elim0 := fun x hx =>
-      le_of_maximal_f hab hmax hC h₁ h₂ h₃ (fun y hy => ((hr y).1 hy).2.2.2) hx
-        fun n m hn hm hw => by
-          obtain ⟨rfl, rfl⟩ := h2 n m hn hm hw
-          have := (hr x).1 hx
-          omega
-    have hv : ∀ x ∈ blockShapes a b C 1, g 1 x < g 0 Fin.elim0 →
-        ![g 1 x, x 1] ∈ blockShapes a b C 1 := fun x hx h => by
-      have := (hr x).1 hx
-      have := hpos x hx
-      simp only [hr, Matrix.cons_val_zero, Matrix.cons_val_one]
-      omega
-    refine ⟨⟨monotone_f_of_galConv hSol hgal fun x hx y hy h => ?_,
-      monotone_g_of_galConv hSol hgal fun x hx y hy h => ?_⟩, fun x hx => ⟨fun hne => ?_,
-        fun hemp => ?_, hf x hx, hg x hx⟩⟩
-    · have := hf x hx
-      have := hpos y hy
-      simp only [hr, Matrix.cons_val_zero, Matrix.cons_val_one]
-      omega
-    · have := hg x hx
-      have := hpos y hy
-      simp only [hr, Matrix.cons_val_zero, Matrix.cons_val_one]
-      omega
-    · obtain ⟨l, hl, hlt⟩ := hne
-      refine isLeast_g_of_galConv hSol hgal hx (hv x hx ?_)
-      have h₁ := (hr _).1 hl
-      have h₂ : ¬ l < g 1 x := fun h => by have := hgal _ hl x hx (by simpa using h); omega
-      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, not_lt] at h₁ h₂
-      omega
-    · by_contra hne
-      have := isLeast_g_of_galConv hSol hgal hx (hv x hx (lt_of_le_of_ne (hg x hx) hne))
-      rw [hemp] at this
-      exact this.1
+  | FF => exact maximalHolds_of_maximal_FF hab hmax hC h₁ h₂ h₃ hτ
   | II =>
     obtain ⟨-, hN₁, -⟩ := hτ
     have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔ 0 < j ∧ 0 < i := by
@@ -1259,48 +1329,83 @@ theorem NonExtendableType.maximalHolds_of_maximal (hab : a ≠ b) (hmax : Maxima
         fun M => (hr _ _).2 ⟨one_pos, by omega⟩
     · exact tendsto_g_of_galConv hSol (fun l hl => (hr _ _).2 ⟨hj, hl⟩)
         fun M => (hr _ _).2 ⟨by omega, one_pos⟩
-  | IF =>
-    obtain ⟨hN₀, ⟨m, hm, hN₁, -⟩, -⟩ := hτ
-    have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔ 0 < j ∧ j < m ∧ 0 < i := by
-      rw [hN₁]; simp
-    have hg : ∀ x ∈ blockShapes a b C 1, g 1 x ≤ m := fun x hx =>
-      le_of_maximal_g hab hmax hC h₁ h₂ h₃ (fun y hy => by rw [hN₁] at hy; exact hy.2.1) hx
-        fun n m hn hm hw => by
-          have := (h₃.shape_two hab h₁ hn hm hw).1
-          rw [hN₀] at this
-          exact this.elim
-    refine ⟨⟨monotone_f_of_galConv hSol hgal fun x hx y hy h => ?_,
-      monotone_g_of_galConv hSol hgal fun x hx y hy h => ?_⟩, m, hN₁, fun x hx => ⟨?_, hg x hx⟩,
-        fun j hj hjm => ?_⟩
-    · exact (hr _ _).2 ⟨one_pos, hm, (hpos y hy).1⟩
-    · exact (hr _ _).2 ⟨(hpos y hy).2, by have := hg x hx; omega, one_pos⟩
-    · have := hx
-      rw [hN₁] at this
-      exact isLeast_f_of_galConv hSol hgal hx ((hr _ _).2 ⟨this.1, this.2.1, (hpos x hx).1⟩)
-    · exact tendsto_g_nhds_of_galConv hSol (fun l hl => (hr _ _).2 ⟨hj, hjm, hl⟩)
-        ((hr _ _).2 ⟨by omega, by omega, one_pos⟩) hm
-        fun l hl => hg _ ((hr _ _).2 ⟨hj, hjm, hl⟩)
-  | FI =>
-    obtain ⟨hN₀, ⟨n, hn, hN₁, -⟩, -⟩ := hτ
-    have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔ 0 < j ∧ 0 < i ∧ i < n := by
-      rw [hN₁]; simp
-    have hf : ∀ x ∈ blockShapes a b C 1, f 1 x ≤ n := fun x hx =>
-      le_of_maximal_f hab hmax hC h₁ h₂ h₃ (fun y hy => by rw [hN₁] at hy; exact hy.2.2) hx
-        fun n m hn hm hw => by
-          have := (h₃.shape_two hab h₁ hn hm hw).1
-          rw [hN₀] at this
-          exact this.elim
-    refine ⟨⟨monotone_f_of_galConv hSol hgal fun x hx y hy h => ?_,
-      monotone_g_of_galConv hSol hgal fun x hx y hy h => ?_⟩, n, hN₁, fun x hx => ⟨?_, hf x hx⟩,
-        fun i hi hin => ?_⟩
-    · exact (hr _ _).2 ⟨one_pos, (hpos y hy).1, by have := hf x hx; omega⟩
-    · exact (hr _ _).2 ⟨(hpos y hy).2, one_pos, hn⟩
-    · have := hx
-      rw [hN₁] at this
-      exact isLeast_g_of_galConv hSol hgal hx ((hr _ _).2 ⟨(hpos x hx).2, this.2.1, this.2.2⟩)
-    · exact tendsto_f_nhds_of_galConv hSol (fun l hl => (hr _ _).2 ⟨hl, hi, hin⟩)
-        ((hr _ _).2 ⟨one_pos, by omega, by omega⟩) hn
-        fun l hl => hf _ ((hr _ _).2 ⟨hl, hi, hin⟩)
+  | IF => exact maximalHolds_of_maximal_IF hab hmax hC h₁ h₂ h₃ hτ
+  | FI => exact maximalHolds_of_maximal_FI hab hmax hC h₁ h₂ h₃ hτ
+
+/-- The "if" direction of Theorem 11.9 for type `FF`. -/
+private theorem maximal_of_maximalHolds_FF (hab : a ≠ b) (hX : ∀ c : α, c = a ∨ c = b)
+    (hC : C ⊆ twoOrFourBlocks a b) (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
+    (h₂ : SolidityCondition a b (blockShapes a b C) f g) (h₃ : UniqueWords a b C f g)
+    (hτ : NonExtendableType.FF.Holds (blockShapes a b C) f g)
+    (hτ' : NonExtendableType.FF.MaximalHolds (blockShapes a b C) f g) : Maximal IsSolid C := by
+  have hmax := (maximal_isSolid_twoOrFourBlocks_iff hab hC).2 ⟨f, g, h₁, h₂, h₃, _, hτ⟩
+  have hpos := fun x (hx : x ∈ blockShapes a b C 1) => h₁ 1 x hx
+  obtain ⟨hN₀, -, -, hN₁, -⟩ := hτ
+  obtain ⟨hmono, hform⟩ := hτ'
+  have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔
+      0 < j ∧ j < g 0 Fin.elim0 ∧ 0 < i ∧ i < f 0 Fin.elim0 := by
+    rw [hN₁]; simp
+  refine maximal_isSolid_of_galConv_two hab hX hmax h₃
+    (h₃.mem_zero (z := Fin.elim0) (hN₀ ▸ trivial))
+    (fun j i hj hi => by rw [hr]; omega) (fun x hx y hy hxy => ?_)
+    (fun x hx => ⟨(hform x hx).2.2.1, (hform x hx).2.2.2⟩)
+  have hz : ![x 0, y 1] ∈ blockShapes a b C 1 := by
+    have hx' : ![x 0, x 1] ∈ blockShapes a b C 1 := by rwa [pair_eta]
+    have hy' : ![y 0, y 1] ∈ blockShapes a b C 1 := by rwa [pair_eta]
+    rw [hr] at hx' hy' ⊢
+    omega
+  refine le_of_lowerBounds_g hmono hx hz hxy ?_
+  by_cases hne : {l | ![l, y 1] ∈ blockShapes a b C 1 ∧ y 1 < f 1 ![l, y 1]}.Nonempty
+  · exact ((hform y hy).1 hne).2
+  · rw [Set.not_nonempty_iff_eq_empty.1 hne]
+    simp
+
+/-- The "if" direction of Theorem 11.9 for type `IF`. -/
+private theorem maximal_of_maximalHolds_IF (hab : a ≠ b) (hX : ∀ c : α, c = a ∨ c = b)
+    (hC : C ⊆ twoOrFourBlocks a b) (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
+    (h₂ : SolidityCondition a b (blockShapes a b C) f g) (h₃ : UniqueWords a b C f g)
+    (hτ : NonExtendableType.IF.Holds (blockShapes a b C) f g)
+    (hτ' : NonExtendableType.IF.MaximalHolds (blockShapes a b C) f g) : Maximal IsSolid C := by
+  have hmax := (maximal_isSolid_twoOrFourBlocks_iff hab hC).2 ⟨f, g, h₁, h₂, h₃, _, hτ⟩
+  have hpos := fun x (hx : x ∈ blockShapes a b C 1) => h₁ 1 x hx
+  obtain ⟨-, ⟨m, hm, hN₁, hinf⟩, -⟩ := hτ
+  obtain ⟨hmono, m', hN₁', hform, -⟩ := hτ'
+  obtain rfl := eq_of_setOf_left_eq hm (hN₁.symm.trans hN₁')
+  have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔ 0 < j ∧ j < m ∧ 0 < i := by
+    rw [hN₁]; simp
+  refine maximal_isSolid_of_galConv_left hab hX hmax h₃ (Q := fun j => j < m)
+    (fun j i hj hi => by rw [hr]; simp [hj, hi]) hm (fun x hx y hy hxy => ?_)
+    (fun x hx j' _ hj' => (hj'.trans_le (hform x hx).2)) (fun p j i q hp hj hi hq hjm => ?_)
+  · refine le_of_isLeast_f hmono hy ?_ hxy (hform x hx).1
+    have : ![x 0, x 1] ∈ blockShapes a b C 1 := by rwa [pair_eta]
+    exact (hr _ _).2 ⟨((hr _ _).1 this).1, ((hr _ _).1 this).2.1, (pos_of_mem_one hy).2⟩
+  · obtain ⟨_, ⟨y, hy, rfl, hgy⟩, hpy⟩ := hinf.exists_gt p
+    have hw := h₃.mem_one hy
+    exact prefixHit_four_tail hp (hpos y hy).1 hw hpy.le (by omega)
+
+/-- The "if" direction of Theorem 11.9 for type `FI`. -/
+private theorem maximal_of_maximalHolds_FI (hab : a ≠ b) (hX : ∀ c : α, c = a ∨ c = b)
+    (hC : C ⊆ twoOrFourBlocks a b) (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
+    (h₂ : SolidityCondition a b (blockShapes a b C) f g) (h₃ : UniqueWords a b C f g)
+    (hτ : NonExtendableType.FI.Holds (blockShapes a b C) f g)
+    (hτ' : NonExtendableType.FI.MaximalHolds (blockShapes a b C) f g) : Maximal IsSolid C := by
+  have hmax := (maximal_isSolid_twoOrFourBlocks_iff hab hC).2 ⟨f, g, h₁, h₂, h₃, _, hτ⟩
+  have hpos := fun x (hx : x ∈ blockShapes a b C 1) => h₁ 1 x hx
+  obtain ⟨-, ⟨n, hn, hN₁, hinf⟩, -⟩ := hτ
+  obtain ⟨hmono, n', hN₁', hform, -⟩ := hτ'
+  obtain rfl := eq_of_setOf_right_eq hn (hN₁.symm.trans hN₁')
+  have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔ 0 < j ∧ 0 < i ∧ i < n := by
+    rw [hN₁]; simp
+  refine maximal_isSolid_of_galConv_right hab hX hmax h₃ (Q := fun i => i < n)
+    (fun j i hj hi => by rw [hr]; simp [hj, hi]) hn (fun x hx y hy hxy => ?_)
+    (fun x hx i _ hi => ((hform x hx).2.trans (not_lt.1 hi)))
+    (fun p j i e hp hj hi he hin => ?_)
+  · refine le_of_lowerBounds_g hmono hx ?_ hxy (hform y hy).1.2
+    have : ![y 0, y 1] ∈ blockShapes a b C 1 := by rwa [pair_eta]
+    exact (hr _ _).2 ⟨(pos_of_mem_one hx).1, ((hr _ _).1 this).2.1, ((hr _ _).1 this).2.2⟩
+  · obtain ⟨_, ⟨y, hy, rfl, hfy⟩, hey⟩ := hinf.exists_gt e
+    have hw := h₃.mem_one hy
+    exact suffixHit_four_head he (hpos y hy).2 hw (by omega) hey.le
 
 /-- The "if" direction of Theorem 11.9. -/
 private theorem maximal_of_maximalHolds (hab : a ≠ b) (hX : ∀ c : α, c = a ∨ c = b)
@@ -1318,26 +1423,7 @@ private theorem maximal_of_maximalHolds (hab : a ≠ b) (hX : ∀ c : α, c = a 
       (fun j i hj hi => ?_) (fun x hx => ?_) (fun x hx => ?_) <;>
       rw [hN₁ 1 le_rfl] at * <;> simp_all
     omega
-  | FF =>
-    obtain ⟨hN₀, -, -, hN₁, -⟩ := hτ
-    obtain ⟨hmono, hform⟩ := hτ'
-    have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔
-        0 < j ∧ j < g 0 Fin.elim0 ∧ 0 < i ∧ i < f 0 Fin.elim0 := by
-      rw [hN₁]; simp
-    refine maximal_isSolid_of_galConv_two hab hX hmax h₃
-      (h₃.mem_zero (z := Fin.elim0) (hN₀ ▸ trivial))
-      (fun j i hj hi => by rw [hr]; omega) (fun x hx y hy hxy => ?_)
-      (fun x hx => ⟨(hform x hx).2.2.1, (hform x hx).2.2.2⟩)
-    have hz : ![x 0, y 1] ∈ blockShapes a b C 1 := by
-      have hx' : ![x 0, x 1] ∈ blockShapes a b C 1 := by rwa [pair_eta]
-      have hy' : ![y 0, y 1] ∈ blockShapes a b C 1 := by rwa [pair_eta]
-      rw [hr] at hx' hy' ⊢
-      omega
-    refine le_of_lowerBounds_g hmono hx hz hxy ?_
-    by_cases hne : {l | ![l, y 1] ∈ blockShapes a b C 1 ∧ y 1 < f 1 ![l, y 1]}.Nonempty
-    · exact ((hform y hy).1 hne).2
-    · rw [Set.not_nonempty_iff_eq_empty.1 hne]
-      simp
+  | FF => exact maximal_of_maximalHolds_FF hab hX hC h₁ h₂ h₃ hτ hτ'
   | II =>
     obtain ⟨-, hN₁, -⟩ := hτ
     obtain ⟨hmono, hform, -⟩ := hτ'
@@ -1348,37 +1434,8 @@ private theorem maximal_of_maximalHolds (hab : a ≠ b) (hX : ∀ c : α, c = a 
       (fun _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ h => (h trivial).elim)
     exact le_of_lowerBounds_g hmono hx ((hr _ _).2 ⟨(pos_of_mem_one hx).1,
       (pos_of_mem_one hy).2⟩) hxy (hform y hy).2
-  | IF =>
-    obtain ⟨-, ⟨m, hm, hN₁, hinf⟩, -⟩ := hτ
-    obtain ⟨hmono, m', hN₁', hform, -⟩ := hτ'
-    obtain rfl := eq_of_setOf_left_eq hm (hN₁.symm.trans hN₁')
-    have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔ 0 < j ∧ j < m ∧ 0 < i := by
-      rw [hN₁]; simp
-    refine maximal_isSolid_of_galConv_left hab hX hmax h₃ (Q := fun j => j < m)
-      (fun j i hj hi => by rw [hr]; simp [hj, hi]) hm (fun x hx y hy hxy => ?_)
-      (fun x hx j' _ hj' => (hj'.trans_le (hform x hx).2)) (fun p j i q hp hj hi hq hjm => ?_)
-    · refine le_of_isLeast_f hmono hy ?_ hxy (hform x hx).1
-      have : ![x 0, x 1] ∈ blockShapes a b C 1 := by rwa [pair_eta]
-      exact (hr _ _).2 ⟨((hr _ _).1 this).1, ((hr _ _).1 this).2.1, (pos_of_mem_one hy).2⟩
-    · obtain ⟨_, ⟨y, hy, rfl, hgy⟩, hpy⟩ := hinf.exists_gt p
-      have hw := h₃.mem_one hy
-      exact prefixHit_four_tail hp (hpos y hy).1 hw hpy.le (by omega)
-  | FI =>
-    obtain ⟨-, ⟨n, hn, hN₁, hinf⟩, -⟩ := hτ
-    obtain ⟨hmono, n', hN₁', hform, -⟩ := hτ'
-    obtain rfl := eq_of_setOf_right_eq hn (hN₁.symm.trans hN₁')
-    have hr : ∀ j i, ![j, i] ∈ blockShapes a b C 1 ↔ 0 < j ∧ 0 < i ∧ i < n := by
-      rw [hN₁]; simp
-    refine maximal_isSolid_of_galConv_right hab hX hmax h₃ (Q := fun i => i < n)
-      (fun j i hj hi => by rw [hr]; simp [hj, hi]) hn (fun x hx y hy hxy => ?_)
-      (fun x hx i _ hi => ((hform x hx).2.trans (not_lt.1 hi)))
-      (fun p j i e hp hj hi he hin => ?_)
-    · refine le_of_lowerBounds_g hmono hx ?_ hxy (hform y hy).1.2
-      have : ![y 0, y 1] ∈ blockShapes a b C 1 := by rwa [pair_eta]
-      exact (hr _ _).2 ⟨(pos_of_mem_one hx).1, ((hr _ _).1 this).2.1, ((hr _ _).1 this).2.2⟩
-    · obtain ⟨_, ⟨y, hy, rfl, hfy⟩, hey⟩ := hinf.exists_gt e
-      have hw := h₃.mem_one hy
-      exact suffixHit_four_head he (hpos y hy).2 hw (by omega) hey.le
+  | IF => exact maximal_of_maximalHolds_IF hab hX hC h₁ h₂ h₃ hτ hτ'
+  | FI => exact maximal_of_maximalHolds_FI hab hX hC h₁ h₂ h₃ hτ hτ'
 
 /-- **[JurgensenKonstantinidis1997, §11, Theorem 11.9, pp. 593–594]** Let `a ≠ b` be the only
 letters of the alphabet (`X = {0, 1}` in the source, with `0 = a`, `1 = b`) and
