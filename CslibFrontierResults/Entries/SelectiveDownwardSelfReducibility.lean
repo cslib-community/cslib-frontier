@@ -74,12 +74,27 @@ register_result "downward-self-reducible-pspace-and-psel-eq-p" where
     and PSPACE locator), Selman1979 (credited for disjunctive self-reducible PSel collapse in \
     BuhrmanTorenvliet1996 p. 211; abstract and bibliography only), and \
     HemaspaandraTorenvliet2003 (§§5.3–5.4, pp. 85–93; contents and index pp. 87–88 only)."
-  review := .recorded
-  reviewNote := "Updated sources (BuhrmanTorenvliet1996, Balcazar1988, MeyerPaterson1979) and \
-    scope to record the strict length-decreasing specialization, off-path bitstring padding, \
+  review := .externalAgentReviewed
+  reviewNote := "Independent outside-authoring-fleet 6-point primary-source check by a separate \
+    non-author Codex agent on 2026-12-25 (agent review, not human review, 0 human reviews), \
+    passing at commit dd184eff601498e610091e1a8bc3526c2ee34d59 on PR #22284 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22284#issuecomment-8065288910; \
+    initial 6-point mapping at 0a803fbeeece6d253339b4eb8564a10b071ba036 in \
+    https://github.com/cslib-community/cslib-frontier/pull/22284#issuecomment-8060426505 and \
+    follow-up at 312eca2d09bf8203bc0b93afd744d2f28dcd8251 in \
+    https://github.com/cslib-community/cslib-frontier/pull/22284#issuecomment-8062926038): \
+    verified BuhrmanTorenvliet1996 (JCSS 53(2), Intro p. 210, Defs. 1, 2, 4 p. 211, Cor. 5 \
+    p. 213; https://pure.uva.nl/ws/files/1214231/1723_19642y.pdf), Balcazar1988 (SCT 1988, \
+    §1 p. 40; \
+    https://upcommons.upc.edu/server/api/core/bitstreams/d76f10d3-afb8-4a19-addf-4a8402e486d4/content#page=1 \
+    and DOI metadata https://api.crossref.org/works/10.1109/sct.1988.5261), and \
+    MeyerPaterson1979 (MIT/LCS/TM-126, Defs. 4–5 p. 4 / PDF p. 5; \
+    https://www.dcs.warwick.ac.uk/people/academic/Mike.Paterson/papers/MIT-LCS-TM-126.pdf#page=5) \
+    covering the strict length-decreasing specialization, off-path bitstring padding, \
     range-decidable transport extension, and arbitrary-encoding OR/AND folds; uninspected \
-    Balcazar1990, Selman1979, and HemaspaandraTorenvliet2003 kept in scope as background only. \
-    Kept at .recorded pending follow-up independent non-author primary-source check."
+    Balcazar1990, Selman1979, and HemaspaandraTorenvliet2003 remain background only. All Lean \
+    definitions, theorem statements, and proof bodies in CslibFrontier/ are unchanged since \
+    0a803fbeeece6d253339b4eb8564a10b071ba036."
 
 register_result "psel-ptt-dtt-ctt-closure" where
   title := "P-selective sets are closed under positive, disjunctive, and conjunctive truth-table \
@@ -129,12 +144,23 @@ register_result "psel-ptt-dtt-ctt-closure" where
     formalized here. Uninspected background references: Selman1979 (for SAT ∈ PSel ⇒ SAT ∈ P; \
     abstract and bibliography only) and HemaspaandraTorenvliet2003 (§§5.3–5.4, pp. 85–93; \
     contents and index pp. 87–88 only)."
-  review := .recorded
-  reviewNote := "Updated sources (Selman1982 Definition 3 and Theorem 6(iii)–(iv)) and scope to \
-    credit the bitstring positive truth-table closure and NP collapse to Selman1982 (explicitly \
+  review := .externalAgentReviewed
+  reviewNote := "Independent outside-authoring-fleet 6-point primary-source check by a separate \
+    non-author Codex agent on 2026-12-25 (agent review, not human review, 0 human reviews), \
+    passing at commit dd184eff601498e610091e1a8bc3526c2ee34d59 on PR #22284 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22284#issuecomment-8065288910; \
+    initial 6-point mapping at 0a803fbeeece6d253339b4eb8564a10b071ba036 in \
+    https://github.com/cslib-community/cslib-frontier/pull/22284#issuecomment-8060426505 and \
+    follow-up at 312eca2d09bf8203bc0b93afd744d2f28dcd8251 in \
+    https://github.com/cslib-community/cslib-frontier/pull/22284#issuecomment-8062926038): \
+    verified Selman1982 (Information and Control 52(1), Def. 3 pp. 41–42 and Thm. 6(iii)–(iv) \
+    pp. 43–44; https://www.scribd.com/document/951545789/Complexity-theory-Alan-Selman) for \
+    bitstring positive truth-table closure of PSel and the NP collapse (explicitly \
     distinguishing Theorem 6(iv)'s printed NP-completeness statement from its proof-level \
-    SAT-to-selective positive truth-table hardness argument), describe \
-    BuhrmanTorenvlietVanEmdeBoas1993 (Theorem 1, Corollary 7) as the stronger positive adaptive \
-    Turing theorem, and keep uninspected Selman1979 and HemaspaandraTorenvliet2003 in scope as \
-    background only. Kept at .recorded pending follow-up independent non-author primary-source \
-    check."
+    SAT-to-selective positive truth-table hardness argument), and verified \
+    BuhrmanTorenvlietVanEmdeBoas1993 (DOI record \
+    https://www.sciencedirect.com/science/article/pii/002001909390146Z; Theorem 1, Corollary \
+    7) as the stronger positive adaptive Turing theorem, while uninspected Selman1979 and \
+    HemaspaandraTorenvliet2003 remain background only. All Lean definitions, theorem \
+    statements, and proof bodies in CslibFrontier/ are unchanged since \
+    0a803fbeeece6d253339b4eb8564a10b071ba036."
