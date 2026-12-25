@@ -58,12 +58,12 @@ payoff with total true social welfare minus `W*₋ᵢ`.
 
 This module implements the finite-horizon per-period Dynamic Pivot mechanism with periodic ex-post
 incentive compatibility and fixed-delay conditional-utility comparisons over adaptive post-entry
-reporting strategies. Related work in [ParkesSingh2003] (§3 delayed VCG Def. 3 / Theorem 1,
-NeurIPS PDF p. 5, and §4 online VCG Def. 5 / Theorem 3, NeurIPS PDF p. 7) and [Parkes2007]
-(§16.4.2, Auction 4 / Eq. (16.21) and Theorem 16.28, pp. 433-434) instead uses a single charge at
-the horizon or commitment/departure period, a one-time report of arrival/departure types, and
-arrival independence or MDP stalling to prove BNIC over type priors (remaining NRTV Ch. 16 gaps
-tracked in #7789).
+reporting strategies. Related work proves BNIC over type priors using one-time reports of
+arrival/departure types and single charges: [ParkesSingh2003] charges at the horizon in delayed VCG
+(§3, Def. 3 / Theorem 1, NeurIPS PDF p. 5) and at commitment in online VCG (§4, Def. 5 / Theorem 3,
+NeurIPS PDF p. 7) using a correct MDP with stalling, whereas [Parkes2007] (§16.4.2, Auction 4 /
+Eq. (16.21) and Theorem 16.28, pp. 433-434) collects its single payment at reported departure and
+uses both stalling and arrival independence (remaining NRTV Ch. 16 gaps tracked in #7789).
 
 ## Main definitions
 
@@ -122,11 +122,12 @@ tracked in #7789).
   fixed `d` periods under any Bellman-optimal without-`i` action rule (in particular
   `optimalActionWithout`) and then playing any adaptive post-entry strategy `ρᵢ` cannot strictly
   improve conditional expected discounted true utility over immediate truthful participation,
-  unconditionally on valuation signs (related work: [ParkesSingh2003], §3 delayed VCG Def. 3 /
-  Theorem 1, NeurIPS PDF p. 5, and §4 online VCG Def. 5 / Theorem 3, NeurIPS PDF p. 7;
-  [Parkes2007], §16.4.2, Auction 4 / Theorem 16.28, pp. 433-434, which use a single charge at the
-  horizon/commitment period, a one-time report of arrival/departure types, and arrival independence
-  or MDP stalling to prove BNIC).
+  unconditionally on valuation signs (related work proving BNIC with one-time arrival/departure
+  reports: [ParkesSingh2003] charges at the horizon in §3 delayed VCG Def. 3 / Theorem 1, NeurIPS
+  PDF p. 5, and at commitment in §4 online VCG Def. 5 / Theorem 3, NeurIPS PDF p. 7, using a
+  correct MDP with stalling; [Parkes2007], §16.4.2, Auction 4 / Theorem 16.28, pp. 433-434,
+  collects its single payment at reported departure and uses both stalling and arrival
+  independence).
 
 ## References
 
@@ -391,9 +392,10 @@ variable {ι S₀ : Type*} {Θ : ι → Type*} {K : Type*}
 /-- Per-period dynamic marginal-externality (dynamic pivot / dynamic VCG) payment charged to agent
 `i` when action `k` is chosen at `(t, h + 1, s₀)` and other agents reported `θOthers`
 ([BergemannValimaki2010], Cowles DP 1672-R §4, eqs. (11)-(13), p. 15; Econometrica Def. 4
-numbering not verified; cf. [Parkes2007], §16.4.3, p. 435, for per-period payments, and related
-single-charge horizon/commitment-period VCG payments in [ParkesSingh2003], §3 Def. 3 and §4 Def. 5,
-NeurIPS PDF pp. 5, 7, and [Parkes2007], §16.4.2, Auction 4 / Eq. (16.21), p. 433). -/
+numbering not verified; cf. [Parkes2007], §16.4.3, p. 435, for per-period payments; related
+single-charge VCG payments appear at the horizon in [ParkesSingh2003], §3 Def. 3 (NeurIPS PDF
+p. 5), at commitment in [ParkesSingh2003], §4 Def. 5 (NeurIPS PDF p. 7), and at reported departure
+in [Parkes2007], §16.4.2, Auction 4 / Eq. (16.21), p. 433). -/
 @[expose] noncomputable def pivotPayment (env : DynamicEnv ι S₀ Θ K) (i : ι)
     (t h : ℕ) (s₀ : S₀) (θOthers : OthersProfile Θ i) (k : K) : ℝ :=
   env.optimalValueWithout i t (h + 1) s₀ θOthers -
@@ -406,11 +408,10 @@ NeurIPS PDF pp. 5, 7, and [Parkes2007], §16.4.2, Auction 4 / Eq. (16.21), p. 43
 
 /-- The Dynamic Pivot (Dynamic VCG) Mechanism ([BergemannValimaki2010], Cowles DP 1672-R §4,
 eqs. (11)-(13), p. 15; Econometrica Def. 4 numbering not verified; cf. [Parkes2007], §16.4.3,
-p. 435, for per-period payments, and
-§16.4.2, Auction 4 / Eq. (16.21), p. 433, for the related departure-time lump-sum mechanism): at
-`(t, h + 1, s₀)` and reported profile `θRep`, selects the Bellman welfare-maximizing action
-`env.optimalAction t h s₀ θRep` and charges each agent `i` its dynamic marginal externality
-`env.pivotPayment` computed from `omitAgent i θRep`. -/
+p. 435, for per-period payments, and §16.4.2, Auction 4 / Eq. (16.21), p. 433, for the related
+reported-departure lump-sum mechanism): at `(t, h + 1, s₀)` and reported profile `θRep`, selects
+the Bellman welfare-maximizing action `env.optimalAction t h s₀ θRep` and charges each agent `i`
+its dynamic marginal externality `env.pivotPayment` computed from `omitAgent i θRep`. -/
 @[expose] noncomputable def dynamicPivotMechanism (env : DynamicEnv ι S₀ Θ K) :
     DynamicMechanism ι S₀ Θ K where
   action t h s₀ θRep := env.optimalAction t h s₀ θRep
@@ -591,12 +592,12 @@ theorem expectedUtility_truthfulProfile (env : DynamicEnv ι S₀ Θ K) (i : ι)
 Cowles DP 1672-R Theorem 1, p. 16; cf. [Parkes2007], §16.4.3, p. 435): when all agents `j ≠ i`
 report truthfully, truthful reporting (`truthfulProfile`) maximizes agent `i`'s expected discounted
 true utility over *every* adaptive reporting strategy `ρᵢ` at every period, remaining horizon,
-history, public state, and realized private type profile. Related work in [ParkesSingh2003]
-(§3 delayed VCG Def. 3 / Theorem 1, NeurIPS PDF p. 5, and §4 online VCG Def. 5 / Theorem 3,
-NeurIPS PDF p. 7) and [Parkes2007] (§16.4.2, Auction 4 / Eq. (16.21) and Theorem 16.28,
-pp. 433-434) instead uses a single charge at the horizon or commitment/departure period, a one-time
-report of arrival/departure types, and arrival independence or MDP stalling to prove BNIC over
-type priors (#7789). -/
+history, public state, and realized private type profile. Related work proves BNIC over type priors
+with one-time arrival/departure reports: [ParkesSingh2003] charges at the horizon in delayed VCG
+(§3, Def. 3 / Theorem 1, NeurIPS PDF p. 5) and at commitment in online VCG (§4, Def. 5 / Theorem 3,
+NeurIPS PDF p. 7) using a correct MDP with stalling, whereas [Parkes2007] (§16.4.2, Auction 4 /
+Eq. (16.21) and Theorem 16.28, pp. 433-434) collects its single payment at reported departure and
+uses both stalling and arrival independence (#7789). -/
 theorem isTruthful (env : DynamicEnv ι S₀ Θ K) :
     env.IsPeriodicExPostIC env.dynamicPivotMechanism := by
   intro i ρᵢ t h hist s₀ θ
@@ -694,11 +695,12 @@ expected discounted true utility at most immediate truthful participation, uncon
 valuation signs, because `pivotPayment` vanishes along every without-`i` Bellman maximizer
 (`pivotPayment_eq_zero_of_qValue_eq`).
 
-Related work: [ParkesSingh2003] (§3 delayed VCG Def. 3 / Theorem 1, NeurIPS PDF p. 5, and §4
-online VCG Def. 5 / Theorem 3, NeurIPS PDF p. 7) and [Parkes2007] (§16.4.2, Auction 4 /
-Eq. (16.21) and Theorem 16.28, pp. 433-434) use a single charge at the horizon/commitment period,
-a one-time report of arrival/departure types, and arrival independence / MDP stalling to prove
-BNIC, whereas this theorem uses a per-period pivot charge and compares conditional utilities for a
+Related work: with one-time reports of arrival/departure types, [ParkesSingh2003] charges at the
+horizon in delayed VCG (§3, Def. 3 / Theorem 1, NeurIPS PDF p. 5) and at commitment in online VCG
+(§4, Def. 5 / Theorem 3, NeurIPS PDF p. 7) using a correct MDP with stalling to prove BNIC, while
+[Parkes2007] (§16.4.2, Auction 4 / Eq. (16.21) and Theorem 16.28, pp. 433-434) collects its single
+payment at reported departure and uses both stalling and arrival independence to prove BNIC. By
+contrast, this theorem uses a per-period pivot charge and compares conditional utilities for a
 fixed arrival delay and an adaptive post-entry strategy (#7789). -/
 theorem delayedUtilityWith_le_truthful (env : DynamicEnv ι S₀ Θ K) (i : ι)
     (actWithout : ℕ → ℕ → S₀ → OthersProfile Θ i → K)
@@ -765,11 +767,12 @@ theorem delayedUtilityWith_le_truthful (env : DynamicEnv ι S₀ Θ K) (i : ι)
 discounted true utilities under per-period pivot charges for a fixed arrival delay `d` and an
 adaptive post-entry strategy `ρᵢ`.
 
-Related work: [ParkesSingh2003] (§3 delayed VCG Def. 3 / Theorem 1, NeurIPS PDF p. 5, and §4
-online VCG Def. 5 / Theorem 3, NeurIPS PDF p. 7) and [Parkes2007] (§16.4.2, Auction 4 /
-Eq. (16.21) and Theorem 16.28, pp. 433-434) use a single charge at the horizon/commitment period,
-a one-time report of arrival/departure types, and arrival independence / MDP stalling to prove
-BNIC (#7789). -/
+Related work: with one-time reports of arrival/departure types, [ParkesSingh2003] charges at the
+horizon in delayed VCG (§3, Def. 3 / Theorem 1, NeurIPS PDF p. 5) and at commitment in online VCG
+(§4, Def. 5 / Theorem 3, NeurIPS PDF p. 7) using a correct MDP with stalling to prove BNIC, while
+[Parkes2007] (§16.4.2, Auction 4 / Eq. (16.21) and Theorem 16.28, pp. 433-434) collects its single
+payment at reported departure and uses both stalling and arrival independence to prove BNIC
+(#7789). -/
 theorem delayedUtility_le_truthful (env : DynamicEnv ι S₀ Θ K) (i : ι)
     (ρᵢ : ReportStrategy ι S₀ Θ K i) (d t h : ℕ)
     (hist : List (HistoryStep ι S₀ Θ K)) (s₀ : S₀) (θ : (j : ι) → Θ j) :
