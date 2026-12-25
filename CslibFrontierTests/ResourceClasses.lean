@@ -4,12 +4,16 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Complexity.AcceptCount.Unique
 import CslibFrontier.Computability.Complexity.Classes.Measure.DTIME
+import CslibFrontier.Computability.Complexity.Classes.NP.WitnessTree
 import CslibFrontier.Computability.Complexity.Classes.PH.Collapse
 import CslibFrontier.Computability.Complexity.Classes.Selective.Chain
 import CslibFrontier.Computability.Complexity.Classes.Selective.Downward
 import CslibFrontier.Computability.Complexity.Classes.Selective.LeftCut
 import CslibFrontier.Computability.Complexity.Classes.Selective.TruthTable
+import CslibFrontier.Computability.Complexity.Problems.SAT.Disjunction
+import CslibFrontier.Computability.Complexity.Problems.SAT.LeftSet
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Finset.Tournament
@@ -152,6 +156,53 @@ example : SAT.orCNF 2 [[[(0, true)], [(0, false)]], [[(1, true)]]] ∈ SAT ∧
         Cslib.Logic.PL.Literal.eval, h] at hσ
   exact ⟨h1, h1empty, h2, h3⟩
 
+example : (encCNF (SAT.orCNF (SAT.freshVar sampleCNF) [sampleCNF, sampleCNF])).length + 1 ≤
+    2 ^ 1 * ((encCNF sampleCNF).length + 1) * (8 * (2 * (encCNF sampleCNF).length + 2 + 1) + 20) :=
+  SAT.length_encCNF_orCNF_le (SAT.size_freshVar_le sampleCNF) (by decide) fun _ hψ => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hψ
+    rcases hψ with rfl | rfl <;> exact le_rfl
+
+example : SAT.units (sampleCNF.vars.zip [true, true, true, true]) ++ sampleCNF ∈ SAT ∧
+    (sampleCNF, [true, true, true, true]) ∈ SAT.witnessTree.prefixSet := by
+  have hpref : SAT.units (sampleCNF.vars.zip [true, true, true, true]) ++ sampleCNF ∈ SAT :=
+    ⟨fun _ => true, by decide⟩
+  exact ⟨hpref, (SAT.units_zip_append_mem_SAT_iff (by decide)).mp hpref⟩
+
+example : ∀ y : List Bool, y.length = 1 → y.headD false = true →
+    y = [true] := by
+  intro y hy hV
+  exact eq_of_acceptCount_le_one (a := ()) (V := fun p : Unit × List Bool => p.2.headD false)
+    (acceptCount_le_one (a := ()) fun u v hu hv hVu hVv => by
+      rcases u with _ | ⟨a, _ | ⟨_, _⟩⟩ <;> simp at hu
+      rcases v with _ | ⟨b, _ | ⟨_, _⟩⟩ <;> simp at hv
+      simp_all)
+    hy hV rfl rfl
+
+example :
+    WitnessTree.acceptsWith (fun _ : Bool => 1)
+      (fun p : Bool × List Bool => p.1 && p.2.getD 0 false)
+      (fun l => l.filter (·.all id)) true = true ∧
+    WitnessTree.acceptsWith (fun _ : Bool => 1)
+      (fun p : Bool × List Bool => p.1 && p.2.getD 0 false)
+      (fun l => l.filter (·.all id)) false = false := by
+  let T : WitnessTree encBool {true} :=
+    ⟨fun _ => 1, fun p => p.1 && p.2.getD 0 false, ComputableInPolyTime.const 1,
+      ComputableInPolyTime.bool_and.comp ((ComputableInPolyTime.fst _ _).prod
+        (ComputableInPolyTime.bitsGetDWithInput (ComputableInPolyTime.snd _ _)
+          (ComputableInPolyTime.const 0) false)),
+      fun x => ⟨fun hx => ⟨[true], rfl, by rw [Set.mem_singleton_iff] at hx; subst hx; rfl⟩,
+        fun ⟨w, hw, hV⟩ => by
+          rcases x with _ | _ <;> rcases w with _ | ⟨b, _ | _⟩ <;> simp_all⟩⟩
+  have hiff : ∀ x, WitnessTree.acceptsWith T.len T.verify
+      (fun l => l.filter (·.all id)) x = true ↔ x ∈ ({true} : Set Bool) := fun x =>
+    T.acceptsWith_iff_of_exists_mem_prune (fun _ _ hu => (List.mem_filter.mp hu).1)
+      fun {_} _ {_} _ ⟨u, hu, hlen, w, hw, hV, t, hwt⟩ => by
+        refine ⟨u, List.mem_filter.mpr ⟨hu, ?_⟩, hlen, w, hw, hV, t, hwt⟩
+        rcases x with _ | _ <;> rcases w with _ | ⟨b, _ | _⟩ <;>
+          rcases u with _ | ⟨c, _ | _⟩ <;> simp_all [T]
+  exact ⟨(hiff true).mpr rfl, Bool.eq_false_iff.mpr fun h => by
+    simpa using (hiff false).mp h⟩
+
 example : ¬ PolyMembershipComparable (fun _ => 0) encBool {true} ∧
     PolyMembershipComparable (fun _ => 1) encBool {true} ∧
     PolyMembershipComparable (fun _ => 2) encBool {true} := by
@@ -210,12 +261,14 @@ example {β : Type} {encB : β ↪ List Bool} {B : Set β} (hB : B ∈ PSel encB
     (PolyTimeBTTReducible encCNF encB SAT B → P enc = NP enc) ∧
     (PolyTimeBTTReducible encCNF encB UNSAT B → P enc = NP enc) ∧
     (PolyTimeTruthTableReducible encCNF encB SAT B →
-      P enc = UP enc ∧ NP enc = RP enc ∧ PH enc = SigmaP 2 enc ∧
-        SAT ∈ Circuits.Boolean.PPolyOn encCNF) :=
+      P enc = UP enc ∧ PromiseUSAT ∈ PromiseP encCNF ∧ NP enc = RP enc ∧
+        PH enc = SigmaP 2 enc ∧ SAT ∈ Circuits.Boolean.PPolyOn encCNF) :=
   ⟨fun hab h => P_eq_NP_of_mem_PSel_of_sublinearTT hab h hB enc,
     fun h => P_eq_NP_of_mem_PSel_of_btt h hB enc,
     fun h => P_eq_NP_of_mem_PSel_of_UNSAT_btt h hB enc,
-    fun h => ⟨P_eq_UP_of_SAT_tt_mem_PSel h hB enc, NP_eq_RP_of_SAT_tt_mem_PSel h hB enc,
+    fun h => ⟨P_eq_UP_of_SAT_tt_mem_PSel h hB enc,
+      PromiseUSAT_mem_PromiseP_of_SAT_tt_mem_PSel h hB,
+      NP_eq_RP_of_SAT_tt_mem_PSel h hB enc,
       PH_eq_SigmaP_two_of_SAT_tt_mem_PSel h hB enc, h.mem_PPolyOn_of_mem_PSel hB⟩⟩
 
 end Selective

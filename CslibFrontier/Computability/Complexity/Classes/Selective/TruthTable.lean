@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
-public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.RP
 public import CslibFrontier.Computability.Complexity.Classes.Selective
@@ -16,17 +15,22 @@ public import CslibFrontier.Computability.Complexity.Classes.UP
 public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Complexity.Problems.USAT
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
+import CslibFrontier.Computability.Complexity.AcceptCount.Unique
 import CslibFrontier.Computability.Complexity.Classes.PH.KarpLipton
 import CslibFrontier.Computability.Complexity.Classes.Selective.Chain
 import CslibFrontier.Computability.Complexity.Classes.Selective.Ko
 import CslibFrontier.Computability.Complexity.Classes.Sparse.Meyer
-import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani
+import CslibFrontier.Computability.Complexity.Classes.ValiantVazirani.Collapse
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
+import CslibFrontier.Computability.Complexity.Problems.SAT.Disjunction
 import CslibFrontier.Computability.Complexity.Problems.SAT.LeftSet
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Complexity.Reduction.Turing
+import CslibFrontier.Computability.Complexity.Problems.SAT.Units
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
+import CslibFrontier.Foundations.Data.List.SumBounds
 import CslibFrontier.Tactic.PolyTime
 import Cslib.Foundations.Data.Polynomial.Monotone
 
@@ -66,7 +70,6 @@ without claiming verified primary-source theorem/page correspondences:
 * `Cslib.Complexity.PolyMembershipComparable`: Ogihara's `g`-membership comparability.
 * `Cslib.Complexity.PolyTimeSublinearTTReducible`: truth-table reduction with query bound
   `r x ^ b ≤ C * (|encA x| + 1) ^ a`.
-* `Cslib.Complexity.SAT.orCNF`: linear-size Tseitin-selector CNF disjunction.
 
 ## Main results
 
@@ -79,7 +82,10 @@ without claiming verified primary-source theorem/page correspondences:
   `Cslib.Complexity.P_eq_NP_of_mem_PSel_of_btt`,
   `Cslib.Complexity.P_eq_NP_of_mem_PSel_of_UNSAT_btt`: sublinear and bounded truth-table hardness
   for `NP` or `coNP` implies `P = NP`.
-* `Cslib.Complexity.P_eq_UP_of_SAT_tt_mem_PSel`, `Cslib.Complexity.NP_eq_RP_of_SAT_tt_mem_PSel`,
+* `Cslib.Complexity.P_eq_UP_of_SAT_tt_mem_PSel`,
+  `Cslib.Complexity.PromiseUSAT_mem_PromiseP_of_SAT_tt_mem_PSel`,
+  `Cslib.Complexity.NP_eq_RP_of_SAT_tt_mem_PSel`,
+  `Cslib.Complexity.PolyTimeTruthTableReducible.mem_PPolyOn_of_mem_PSel`,
   `Cslib.Complexity.PH_eq_SigmaP_two_of_SAT_tt_mem_PSel`: unbounded truth-table collapses.
 
 ## References
@@ -253,18 +259,6 @@ theorem trueVec_mem_batchCandidates {α β : Type*} {L : Set α} {B : Set β}
     exact ⟨fun ⟨_, hB⟩ => hget ▸ hB, fun hB => ⟨hlt, hget.symm ▸ hB⟩⟩
   rw [hans, Bool.eq_iff_iff, decide_eq_true_eq, hred xs[m]]
 
-private theorem computableInPolyTime_sum_map_unary {α γ : Type} {encIn : γ ↪ List Bool}
-    {encA : α ↪ List Bool} {l : γ → List α} {f : α → ℕ}
-    (hl : ComputableInPolyTime l encIn (encList encA))
-    (hf : ComputableInPolyTime f encA encUnary) :
-    ComputableInPolyTime (fun x => ((l x).map f).sum) encIn encUnary := by
-  have hrep : ComputableInPolyTime
-      (fun x => (l x).flatMap fun a => List.replicate (f a) true) encIn (encList encBool) :=
-    ComputableInPolyTime.flatMapWithInput hl
-      (ComputableInPolyTime.replicate (by polytime) (by polytime))
-  exact ((ComputableInPolyTime.length_list encBool).comp hrep).of_enc_eq fun x => by
-    simp [List.length_flatMap]
-
 private theorem computableInPolyTime_batchQueries {α β : Type} {encA : α ↪ List Bool}
     {encB : β ↪ List Bool} {r : α → ℕ} {q : α × ℕ → β}
     (hr : ComputableInPolyTime r encA encUnary)
@@ -305,24 +299,17 @@ theorem computableInPolyTime_batchCandidates {α β : Type} {encA : α ↪ List 
         d (p.2.1, cutAnswers (batchOrder r q g p.1.1) ((p.1.1.take p.2.2).map r).sum
           (r p.2.1) p.1.2))
       (encProd (encProd (encList encA) encUnary) (encProd encA encUnary)) encBool := by
-    let encL := encProd (encList encA) encUnary
-    let encR := encProd encA encUnary
-    have hxs : ComputableInPolyTime (fun p : (List α × ℕ) × (α × ℕ) => p.1.1)
-        (encProd encL encR) (encList encA) :=
-      (ComputableInPolyTime.fst (encList encA) encUnary).comp (ComputableInPolyTime.fst encL encR)
-    have ht : ComputableInPolyTime (fun p : (List α × ℕ) × (α × ℕ) => p.1.2)
-        (encProd encL encR) encUnary :=
-      (ComputableInPolyTime.snd (encList encA) encUnary).comp (ComputableInPolyTime.fst encL encR)
-    have hx : ComputableInPolyTime (fun p : (List α × ℕ) × (α × ℕ) => p.2.1)
-        (encProd encL encR) encA :=
-      (ComputableInPolyTime.fst encA encUnary).comp (ComputableInPolyTime.snd encL encR)
-    have hm : ComputableInPolyTime (fun p : (List α × ℕ) × (α × ℕ) => p.2.2)
-        (encProd encL encR) encUnary :=
-      (ComputableInPolyTime.snd encA encUnary).comp (ComputableInPolyTime.snd encL encR)
-    have htake := ComputableInPolyTime.listTakeWithInput hxs hm
-    have hoff := computableInPolyTime_sum_map_unary htake hr
-    have hca := computableInPolyTime_cutAnswers (hord.comp hxs) hoff (hr.comp hx) ht
-    exact hd.comp (hx.prod hca)
+    have hoff : ComputableInPolyTime
+        (fun p : (List α × ℕ) × (α × ℕ) => ((p.1.1.take p.2.2).map r).sum)
+        (encProd (encProd (encList encA) encUnary) (encProd encA encUnary)) encUnary :=
+      ComputableInPolyTime.unary_sum.comp
+        (ComputableInPolyTime.mapWithInput
+          (ComputableInPolyTime.listTakeWithInput (by polytime) (by polytime))
+          (hr.comp (by polytime)))
+    exact hd.comp ((by polytime : ComputableInPolyTime
+        (fun p : (List α × ℕ) × (α × ℕ) => p.2.1) _ encA).prod
+      (computableInPolyTime_cutAnswers (hord.comp (by polytime)) hoff (hr.comp (by polytime))
+        (by polytime)))
   have hvec : ComputableInPolyTime
       (fun p : List α × ℕ => batchCutVec r d (batchOrder r q g p.1) p.1 p.2)
       (encProd (encList encA) encUnary) encBits := by
@@ -330,11 +317,10 @@ theorem computableInPolyTime_batchCandidates {α β : Type} {encA : α ↪ List 
     exact (bits_encList_polyTime encBool).2.comp
       (ComputableInPolyTime.mapWithInput ((ComputableInPolyTime.zipIdx encA).comp (by polytime))
         hcut)
-  have hcnt : ComputableInPolyTime (fun xs : List α => (batchOrder r q g xs).length + 1)
-      (encList encA) encUnary :=
-    ComputableInPolyTime.unary_add.comp
-      (((ComputableInPolyTime.length_list encUnary).comp hord).prod (ComputableInPolyTime.const 1))
-  exact ComputableInPolyTime.listTabulate hcnt hvec
+  exact ComputableInPolyTime.listTabulate
+    (ComputableInPolyTime.unary_add.comp
+      (((ComputableInPolyTime.length_list encUnary).comp hord).prod (ComputableInPolyTime.const 1)))
+    hvec
 
 /-! ### Membership comparability and sublinear truth-table reductions -/
 
@@ -358,29 +344,16 @@ private theorem le_maxEncodedLen_of_mem {α : Type*} (enc : α ↪ List Bool) {x
       · exact h2 y hy'
   exact (hgen xs 0).2 x hx
 
-private theorem exists_eq_maxEncodedLen_of_ne_nil {α : Type*} (enc : α ↪ List Bool) :
-    ∀ {xs : List α}, xs ≠ [] → ∃ x ∈ xs, maxEncodedLen enc xs = (enc x).length
-  | [], h => (h rfl).elim
-  | y :: rest, _ => by
-    by_cases hr : rest = []
-    · subst hr; exact ⟨y, List.mem_cons_self, by simp [maxEncodedLen]⟩
-    · obtain ⟨z, hz, hzeq⟩ := exists_eq_maxEncodedLen_of_ne_nil enc hr
-      have hfold : ∀ (l' : List α) (a b : ℕ),
-          l'.foldl (fun m x => max m (enc x).length) (max a b) =
-            max a (l'.foldl (fun m x => max m (enc x).length) b) := fun l' => by
-        induction l' with
-        | nil => intros; rfl
-        | cons w ws ihw =>
-          intro a b
-          simp only [List.foldl_cons, max_assoc]
-          exact ihw a (max b (enc w).length)
-      have hmax_cons : maxEncodedLen enc (y :: rest) =
-          max (enc y).length (maxEncodedLen enc rest) := by
-        simpa [maxEncodedLen] using hfold rest (enc y).length 0
-      rw [hmax_cons, hzeq]
-      rcases le_total (enc y).length (enc z).length with hle' | hle'
-      · exact ⟨z, List.mem_cons_of_mem _ hz, max_eq_right hle'⟩
-      · exact ⟨y, List.mem_cons_self, max_eq_left hle'⟩
+private theorem maxEncodedLen_le {α : Type*} (enc : α ↪ List Bool) {xs : List α} {B : ℕ}
+    (h : ∀ x ∈ xs, (enc x).length ≤ B) : maxEncodedLen enc xs ≤ B := by
+  have hgen : ∀ (l : List α) (init : ℕ), init ≤ B → (∀ x ∈ l, (enc x).length ≤ B) →
+      l.foldl (fun m x => max m (enc x).length) init ≤ B := fun l => by
+    induction l with
+    | nil => exact fun _ h0 _ => h0
+    | cons a l ih =>
+      exact fun init h0 hl => ih _ (max_le h0 (hl a List.mem_cons_self))
+        fun x hx => hl x (List.mem_cons_of_mem _ hx)
+  exact hgen xs 0 (Nat.zero_le B) h
 
 /-- **Ogihara's `g`-membership comparability** [Ogihara1995]: a polynomial-time function
 `f : List α → List Bool` rules out one length-`xs.length` membership vector for every list `xs`
@@ -510,7 +483,9 @@ theorem PSel.polyMembershipComparable_two {α : Type} {enc : α ↪ List Bool} {
 
 /-- A polynomial-time truth-table reduction from `L` to `B` whose query count satisfies
 `(r x) ^ b ≤ C * ((encA x).length + 1) ^ a` (`O(n^{a/b})` queries). When `a < b`, this is a
-strictly sublinear polynomial query bound. -/
+strictly sublinear polynomial query bound. When `b = 0`, `(r x) ^ 0 = 1`, so the bound holds
+trivially with `C ≥ 1` for every polynomial-time truth-table reduction (and similarly `a ≥ b` allows
+superlinear bounds); the collapse theorems below explicitly guard `a < b` (so `1 ≤ b`). -/
 @[expose] def PolyTimeSublinearTTReducible {α β : Type} (a b : ℕ) (encA : α ↪ List Bool)
     (encB : β ↪ List Bool) (L : Set α) (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β) (d : α × List Bool → Bool) (C : ℕ),
@@ -559,27 +534,6 @@ theorem PolyTimeBTTReducible.polyTimeSublinearTTReducible {α β : Type}
 
 /-! ### Sublinear truth-table reductions to `P`-selective sets yield `c log n`-MC (`c < 1`) -/
 
-private theorem exists_missed_of_length_lt {α : Type*} {scan cands : List α}
-    (hnodup : scan.Nodup) (hlt : cands.length < scan.length) :
-    ∃ v ∈ scan, v ∉ cands := by
-  classical
-  by_contra hall
-  push Not at hall
-  have hsub : scan.toFinset ⊆ cands.toFinset := fun v hv =>
-    List.mem_toFinset.mpr (hall v (List.mem_toFinset.mp hv))
-  have hcard : scan.length ≤ cands.length := calc
-    scan.length = scan.toFinset.card := (List.toFinset_card_of_nodup hnodup).symm
-    _ ≤ cands.toFinset.card := Finset.card_le_card hsub
-    _ ≤ cands.length := List.toFinset_card_le cands
-  omega
-
-private theorem succ_le_two_pow (n : ℕ) : n + 1 ≤ 2 ^ n := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [Nat.pow_succ]
-    omega
-
 private theorem pow_le_two_pow_add_sq {m : ℕ} (hm : 1 ≤ m) (k : ℕ) :
     (k + 1) ^ m ≤ 2 ^ (k + m * m) := by
   set q := k / m
@@ -588,76 +542,52 @@ private theorem pow_le_two_pow_add_sq {m : ℕ} (hm : 1 ≤ m) (k : ℕ) :
     have hmod : k % m < m := Nat.mod_lt k (by omega)
     rw [Nat.mul_add_one]
     omega
-  have h2 : m ≤ 2 ^ m := Nat.lt_two_pow_self.le
-  have h3 : q + 1 ≤ 2 ^ q := succ_le_two_pow q
-  have hbase : k + 1 ≤ 2 ^ (q + m) := calc
-    k + 1 ≤ m * (q + 1) := h1
-    _ ≤ 2 ^ m * 2 ^ q := Nat.mul_le_mul h2 h3
-    _ = 2 ^ (q + m) := by rw [← Nat.pow_add, Nat.add_comm]
+  have hbase : k + 1 ≤ 2 ^ (q + m) :=
+    h1.trans ((Nat.mul_le_mul Nat.lt_two_pow_self.le Nat.lt_two_pow_self).trans_eq
+      (by rw [← Nat.pow_add, Nat.add_comm]))
   calc (k + 1) ^ m ≤ (2 ^ (q + m)) ^ m := Nat.pow_le_pow_left hbase m
     _ = 2 ^ (q * m + m * m) := by rw [← Nat.pow_mul, Nat.add_mul]
     _ ≤ 2 ^ (k + m * m) := Nat.pow_le_pow_right (by decide)
       (Nat.add_le_add_right (by rw [Nat.mul_comm]; exact Nat.mul_div_le k m) _)
-
-private theorem sum_map_le_length_mul_max {α : Type*} (r : α → ℕ) (xs : List α) :
-    ∃ R : ℕ, (xs.map r).sum ≤ xs.length * R ∧ (R = 0 ∨ ∃ x ∈ xs, r x = R) := by
-  induction xs with
-  | nil => exact ⟨0, by simp, .inl rfl⟩
-  | cons x rest ih =>
-    obtain ⟨R, hsum, hR⟩ := ih
-    refine ⟨max (r x) R, ?_, ?_⟩
-    · simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
-      have h1 : r x ≤ max (r x) R := le_max_left _ _
-      have h2 : rest.length * R ≤ rest.length * max (r x) R :=
-        Nat.mul_le_mul_left _ (le_max_right _ _)
-      omega
-    · rcases le_total (r x) R with hle | hle
-      · rw [max_eq_right hle]
-        exact hR.imp id fun ⟨y, hy, hyR⟩ => ⟨y, List.mem_cons_of_mem _ hy, hyR⟩
-      · rw [max_eq_left hle]
-        exact .inr ⟨x, List.mem_cons_self, rfl⟩
 
 private theorem sublinear_sum_lt_two_pow {a b C k N M : ℕ} (hab : a < b)
     (hMb : (M + 1) ^ b ≤ (k + 1) ^ b * ((C + 1) * (N + 1) ^ a))
     (hk : (2 * a * Nat.log 2 (N + 1) + (4 * b * b + 2 * (C + 1) + 2 * a)) / (2 * b - 1) + 1 ≤ k) :
     M + 1 < 2 ^ k := by
   have hb1 : 1 ≤ b := by omega
-  have hsq : ((M + 1) ^ b) ^ 2 ≤ (k + 1) ^ (2 * b) * ((C + 1) ^ 2 * (N + 1) ^ (2 * a)) := by
-    calc ((M + 1) ^ b) ^ 2
-        ≤ ((k + 1) ^ b * ((C + 1) * (N + 1) ^ a)) ^ 2 := Nat.pow_le_pow_left hMb 2
+  have hsq : (M + 1) ^ (2 * b) ≤ (k + 1) ^ (2 * b) * ((C + 1) ^ 2 * (N + 1) ^ (2 * a)) := by
+    calc (M + 1) ^ (2 * b) = ((M + 1) ^ b) ^ 2 := by rw [← Nat.pow_mul, Nat.mul_comm]
+      _ ≤ ((k + 1) ^ b * ((C + 1) * (N + 1) ^ a)) ^ 2 := Nat.pow_le_pow_left hMb 2
       _ = (k + 1) ^ (2 * b) * ((C + 1) ^ 2 * (N + 1) ^ (2 * a)) := by
           simp only [Nat.mul_pow, ← Nat.pow_mul, Nat.mul_comm b 2, Nat.mul_comm a 2]
-  have hpowk : (k + 1) ^ (2 * b) ≤ 2 ^ (k + 4 * b * b) := by
-    convert pow_le_two_pow_add_sq (m := 2 * b) (by omega) k using 2; ring
-  have hpowC : (C + 1) ^ 2 < 2 ^ (2 * (C + 1)) := calc
-    (C + 1) ^ 2 < (2 ^ (C + 1)) ^ 2 := Nat.pow_lt_pow_left Nat.lt_two_pow_self (by decide)
-    _ = 2 ^ (2 * (C + 1)) := by rw [← Nat.pow_mul, Nat.mul_comm]
-  have hpowN : (N + 1) ^ (2 * a) ≤ 2 ^ (2 * a * Nat.log 2 (N + 1) + 2 * a) := calc
-    (N + 1) ^ (2 * a) ≤ (2 ^ (Nat.log 2 (N + 1) + 1)) ^ (2 * a) :=
-        Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by decide) (N + 1)).le _
-    _ = 2 ^ (2 * a * Nat.log 2 (N + 1) + 2 * a) := by
-        rw [← Nat.pow_mul, Nat.mul_comm, Nat.mul_add_one]
+  have hpowk : (k + 1) ^ (2 * b) ≤ 2 ^ (k + 4 * b * b) :=
+    (pow_le_two_pow_add_sq (by omega : 1 ≤ 2 * b) k).trans_eq (by congr 1; ring)
+  have hpowC : (C + 1) ^ 2 < 2 ^ (2 * (C + 1)) :=
+    (Nat.pow_lt_pow_left (Nat.lt_two_pow_self (n := C + 1)) (by decide)).trans_eq
+      (by rw [← Nat.pow_mul, Nat.mul_comm])
+  have hpowN : (N + 1) ^ (2 * a) ≤ 2 ^ (2 * a * Nat.log 2 (N + 1) + 2 * a) :=
+    (Nat.pow_le_pow_left (Nat.lt_pow_succ_log_self (by decide : 1 < 2) (N + 1)).le _).trans_eq
+      (by rw [← Nat.pow_mul, Nat.mul_comm, Nat.mul_add_one])
   have hexp : k + 4 * b * b + 2 * (C + 1) + (2 * a * Nat.log 2 (N + 1) + 2 * a) ≤ 2 * b * k := by
     set X := 2 * a * Nat.log 2 (N + 1) + (4 * b * b + 2 * (C + 1) + 2 * a)
     have hmul : X < (2 * b - 1) * (X / (2 * b - 1) + 1) := by
-      have hdm : (2 * b - 1) * (X / (2 * b - 1)) + X % (2 * b - 1) = X :=
-        Nat.div_add_mod X (2 * b - 1)
+      have hdm := Nat.div_add_mod X (2 * b - 1)
       have hmod := Nat.mod_lt X (by omega : 0 < 2 * b - 1)
       rw [Nat.mul_add_one]; omega
     have hle : X ≤ (2 * b - 1) * k := (Nat.le_of_lt hmul).trans (Nat.mul_le_mul_left _ hk)
     have hsplit : (2 * b - 1) * k + k = 2 * b * k := by
       rw [← Nat.add_one_mul, Nat.sub_add_cancel (by omega)]
     omega
-  have hfinal : (M + 1) ^ (2 * b) < (2 ^ k) ^ (2 * b) := calc
-    (M + 1) ^ (2 * b) = ((M + 1) ^ b) ^ 2 := by rw [← Nat.pow_mul, Nat.mul_comm]
-    _ ≤ (k + 1) ^ (2 * b) * ((C + 1) ^ 2 * (N + 1) ^ (2 * a)) := hsq
-    _ < 2 ^ (k + 4 * b * b) * (2 ^ (2 * (C + 1)) * 2 ^ (2 * a * Nat.log 2 (N + 1) + 2 * a)) :=
-        Nat.mul_lt_mul_of_le_of_lt' hpowk
-          (Nat.mul_lt_mul_of_lt_of_le' hpowC hpowN (by positivity)) (by positivity)
-    _ = 2 ^ (k + 4 * b * b + 2 * (C + 1) + (2 * a * Nat.log 2 (N + 1) + 2 * a)) := by
-        simp only [← Nat.pow_add, Nat.add_assoc]
-    _ ≤ 2 ^ (2 * b * k) := Nat.pow_le_pow_right (by decide) hexp
-    _ = (2 ^ k) ^ (2 * b) := by rw [← Nat.pow_mul, Nat.mul_comm]
+  have hfinal : (M + 1) ^ (2 * b) < (2 ^ k) ^ (2 * b) := by
+    calc (M + 1) ^ (2 * b)
+        ≤ (k + 1) ^ (2 * b) * ((C + 1) ^ 2 * (N + 1) ^ (2 * a)) := hsq
+      _ < 2 ^ (k + 4 * b * b) * (2 ^ (2 * (C + 1)) * 2 ^ (2 * a * Nat.log 2 (N + 1) + 2 * a)) :=
+          Nat.mul_lt_mul_of_le_of_lt' hpowk
+            (Nat.mul_lt_mul_of_lt_of_le' hpowC hpowN (by positivity)) (by positivity)
+      _ = 2 ^ (k + 4 * b * b + 2 * (C + 1) + (2 * a * Nat.log 2 (N + 1) + 2 * a)) := by
+          simp only [← Nat.pow_add, Nat.add_assoc]
+      _ ≤ 2 ^ (2 * b * k) := Nat.pow_le_pow_right (by decide) hexp
+      _ = (2 ^ k) ^ (2 * b) := by rw [← Nat.pow_mul, Nat.mul_comm]
   by_contra hge
   push Not at hge
   exact Nat.not_lt_of_ge (Nat.pow_le_pow_left hge (2 * b)) hfinal
@@ -678,34 +608,17 @@ private theorem computableInPolyTime_sublinearAvoid {α β : Type} {encA : α �
     (hg : ComputableInPolyTime g (encProd encB encB) encBool) :
     ComputableInPolyTime (sublinearAvoid r q d g) (encList encA) encBits := by
   have hcands := computableInPolyTime_batchCandidates hr hq hd hg
-  have hscan : ComputableInPolyTime
-      (fun xs : List α => (List.range ((batchCandidates r q d g xs).length + 1)).map
-        (lowBits xs.length))
-      (encList encA) (encList encBits) := by
-    have hlow : ComputableInPolyTime (fun p : List α × ℕ => lowBits p.1.length p.2)
-        (encProd (encList encA) encUnary) encBits :=
-      ComputableInPolyTime.bitsLow (by polytime)
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))
-    exact ComputableInPolyTime.listTabulate (by polytime) hlow
-  have htest : ComputableInPolyTime
-      (fun p : List α × List Bool =>
-        !((batchCandidates r q d g p.1).any fun c => decide (c = p.2)))
-      (encProd (encList encA) encBits) encBool := by
-    have heq : ComputableInPolyTime
-        (fun p : (List α × List Bool) × List Bool => decide (p.2 = p.1.2))
-        (encProd (encProd (encList encA) encBits) encBits) encBool :=
-      ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd _ _)
-        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))
-    have hany := ComputableInPolyTime.anyWithInput
+  refine ComputableInPolyTime.optionGetDWithInput (ComputableInPolyTime.findWithInput ?_ ?_) ?_
+  · exact ComputableInPolyTime.listTabulate (by polytime)
+      (ComputableInPolyTime.bitsLow (by polytime)
+        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _)))
+  · exact ComputableInPolyTime.bool_not.comp (ComputableInPolyTime.anyWithInput
       (test := fun (p : List α × List Bool) (c : List Bool) => decide (c = p.2))
-      (hcands.comp (ComputableInPolyTime.fst _ _)) heq
-    exact ComputableInPolyTime.bool_not.comp hany
-  have hfall : ComputableInPolyTime (fun xs : List α => List.replicate xs.length false)
-      (encList encA) encBits :=
-    (bits_encList_polyTime encBool).2.comp
+      (hcands.comp (ComputableInPolyTime.fst _ _))
+      (ComputableInPolyTime.decide_eq' (ComputableInPolyTime.snd _ _)
+        ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _))))
+  · exact (bits_encList_polyTime encBool).2.comp
       (ComputableInPolyTime.replicate (by polytime) (ComputableInPolyTime.const false))
-  exact ComputableInPolyTime.optionGetDWithInput
-    (ComputableInPolyTime.findWithInput hscan htest) hfall
 
 /-- **Sublinear truth-table reductions to `P`-selective sets yield `c log n`-membership
 comparability (`c < 1`)** [Ogihara1995]. -/
@@ -722,38 +635,46 @@ theorem PolyTimeSublinearTTReducible.mem_sublogMC_of_mem_PSel {α β : Type} {a 
     computableInPolyTime_sublinearAvoid hr hq hd hg, fun xs hxs => ?_⟩
   set N := maxEncodedLen encA xs
   set M := (xs.map r).sum
-  obtain ⟨R, hMle, hR⟩ := sum_map_le_length_mul_max r xs
-  have hR_pow : (max R 1) ^ b ≤ (C + 1) * (N + 1) ^ a := by
-    rcases Nat.eq_zero_or_pos R with rfl | hRpos
-    · simp only [max_eq_right (Nat.zero_le 1), one_pow]
-      exact Nat.one_le_iff_ne_zero.mpr (by positivity)
-    · rw [max_eq_left hRpos]
-      obtain ⟨x, hx, rfl⟩ := hR.resolve_left (by omega)
-      exact (hbound x).trans (Nat.mul_le_mul (Nat.le_succ C)
-        (Nat.pow_le_pow_left (Nat.add_le_add_right (le_maxEncodedLen_of_mem encA hx) 1) a))
   have hMb : (M + 1) ^ b ≤ (xs.length + 1) ^ b * ((C + 1) * (N + 1) ^ a) := by
-    have h1 : M + 1 ≤ (xs.length + 1) * max R 1 := by
-      have hm1 : 1 ≤ max R 1 := le_max_right R 1
-      have hRm : R ≤ max R 1 := le_max_left R 1
-      calc M + 1 ≤ xs.length * R + 1 := Nat.add_le_add_right hMle 1
-        _ ≤ xs.length * max R 1 + max R 1 := Nat.add_le_add (Nat.mul_le_mul_left _ hRm) hm1
-        _ = (xs.length + 1) * max R 1 := by rw [Nat.add_one_mul]
-    calc (M + 1) ^ b ≤ ((xs.length + 1) * max R 1) ^ b := Nat.pow_le_pow_left h1 b
-      _ = (xs.length + 1) ^ b * (max R 1) ^ b := Nat.mul_pow _ _ _
-      _ ≤ (xs.length + 1) ^ b * ((C + 1) * (N + 1) ^ a) := Nat.mul_le_mul_left _ hR_pow
-  have hMlt : M + 1 < 2 ^ xs.length := sublinear_sum_lt_two_pow hab hMb hxs
+    by_cases hxs_nil : xs = []
+    · subst hxs_nil
+      simp only [M, List.map_nil, List.sum_nil, List.length_nil, Nat.zero_add, one_pow, one_mul]
+      exact Nat.one_le_iff_ne_zero.mpr (by positivity)
+    · obtain ⟨x₀, hx₀_fin, hmax⟩ := Finset.exists_max_image xs.toFinset r
+        ⟨xs.head hxs_nil, List.mem_toFinset.mpr (List.head_mem hxs_nil)⟩
+      have hMle : M ≤ xs.length * r x₀ :=
+        List.sum_map_le_length_mul fun x hx => hmax x (List.mem_toFinset.mpr hx)
+      have hR_pow : (max (r x₀) 1) ^ b ≤ (C + 1) * (N + 1) ^ a := by
+        rcases Nat.eq_zero_or_pos (r x₀) with hr0 | hrpos
+        · simp only [hr0, max_eq_right (Nat.zero_le 1), one_pow]
+          exact Nat.one_le_iff_ne_zero.mpr (by positivity)
+        · rw [max_eq_left hrpos]
+          exact (hbound x₀).trans (Nat.mul_le_mul (Nat.le_succ C) (Nat.pow_le_pow_left
+            (Nat.add_le_add_right
+              (le_maxEncodedLen_of_mem encA (List.mem_toFinset.mp hx₀_fin)) 1) a))
+      have h1 : M + 1 ≤ (xs.length + 1) * max (r x₀) 1 := by
+        nlinarith [le_max_right (r x₀) 1, le_max_left (r x₀) 1]
+      calc (M + 1) ^ b ≤ ((xs.length + 1) * max (r x₀) 1) ^ b := Nat.pow_le_pow_left h1 b
+        _ = (xs.length + 1) ^ b * (max (r x₀) 1) ^ b := Nat.mul_pow _ _ _
+        _ ≤ (xs.length + 1) ^ b * ((C + 1) * (N + 1) ^ a) := Nat.mul_le_mul_left _ hR_pow
   set cands := batchCandidates r q d g xs
   set scan := (List.range (cands.length + 1)).map (lowBits xs.length)
   have hnodup : scan.Nodup := List.Nodup.map_on (fun j₁ hj₁ j₂ hj₂ heq => by
+    have hMlt : M + 1 < 2 ^ xs.length := sublinear_sum_lt_two_pow hab hMb hxs
     rw [List.mem_range, length_batchCandidates] at hj₁ hj₂
     rw [← ofBits_lowBits (by omega : j₁ < 2 ^ xs.length),
       ← ofBits_lowBits (by omega : j₂ < 2 ^ xs.length), heq]) List.nodup_range
-  obtain ⟨v₀, hv₀_mem, hv₀_not⟩ :=
-    exists_missed_of_length_lt (cands := cands) hnodup (by simp [scan])
+  obtain ⟨v₀, hv₀_mem, hv₀_not⟩ := Finset.exists_mem_notMem_of_card_lt_card
+    (s := cands.toFinset) (t := scan.toFinset) (by
+      rw [List.toFinset_card_of_nodup hnodup]
+      refine (List.toFinset_card_le cands).trans_lt ?_
+      dsimp only [scan, cands]
+      rw [List.length_map, List.length_range]
+      exact Nat.lt_succ_self _)
   have hsome : (scan.find? fun v => !(cands.any fun c => decide (c = v))).isSome = true :=
-    List.find?_isSome.mpr ⟨v₀, hv₀_mem, by
+    List.find?_isSome.mpr ⟨v₀, List.mem_toFinset.mp hv₀_mem, by
       simp only [Bool.not_eq_true', List.any_eq_false, decide_eq_true_eq]
-      exact fun c hc hcv => hv₀_not (hcv ▸ hc)⟩
+      exact fun c hc hcv => hv₀_not (List.mem_toFinset.mpr (hcv ▸ hc))⟩
   obtain ⟨v, hv_eq⟩ := Option.isSome_iff_exists.mp hsome
   have hv_not_mem : v ∉ cands := fun hv => by
     have htest := List.find?_some hv_eq
@@ -762,148 +683,18 @@ theorem PolyTimeSublinearTTReducible.mem_sublogMC_of_mem_PSel {α β : Type} {a 
   have hv_len : v.length = xs.length := by
     obtain ⟨j, -, rfl⟩ := List.mem_map.mp (List.mem_of_find?_eq_some hv_eq)
     exact length_lowBits _ _
-  have havoid_eq : sublinearAvoid r q d g xs = v := by
-    dsimp only [sublinearAvoid]
-    change (scan.find? fun v => !(cands.any fun c => decide (c = v))).getD _ = v
-    rw [hv_eq]; rfl
+  have havoid_eq : sublinearAvoid r q d g xs = v :=
+    congrArg (·.getD (List.replicate xs.length false)) hv_eq
   rw [havoid_eq]
   exact ⟨hv_len, fun heq => hv_not_mem (heq ▸ trueVec_mem_batchCandidates hsel hL xs)⟩
 
-/-! ### Linear-size CNF disjunction and Ogihara's `c log n`-MC collapse -/
+/-! ### Ogihara's `c log n`-MC collapse -/
 
 namespace SAT
-
-/-- Fresh variable strictly exceeding every variable occurring in `φ`. -/
-private def freshVar (φ : CNF ℕ) : ℕ := φ.vars.sum + 1
-
-private theorem lt_freshVar {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.vars) : v < freshVar φ :=
-  Nat.lt_succ_of_le (List.le_sum_of_mem hv)
-
-private theorem size_freshVar_le (φ : CNF ℕ) : (freshVar φ).size ≤ 2 * (encCNF φ).length + 2 := by
-  have hsum : φ.vars.sum.size ≤ (encCNF φ).length + φ.vars.length.size :=
-    Nat.size_sum_le fun v hv => by
-      simpa [encNat_apply, Nat.size_eq_bits_len] using length_encNat_le_of_mem_vars hv
-  have hvl : φ.vars.length.size ≤ (encCNF φ).length :=
-    (Nat.size_le.mpr Nat.lt_two_pow_self).trans (length_vars_le φ)
-  have hadd := Nat.size_add_le φ.vars.sum 1
-  have h1 : (1 : ℕ).size = 1 := by decide
-  rw [freshVar]
-  omega
-
-/-- Linear-size Tseitin-selector disjunction of a list of CNF formulas `fs`, using fresh selector
-variables `selBase + 0, ..., selBase + (fs.length - 1)`. -/
-@[expose] def orCNF (selBase : ℕ) (fs : List (CNF ℕ)) : CNF ℕ :=
-  ((List.range fs.length).map fun i => (selBase + i, true)) ::
-    fs.zipIdx.flatMap fun p => p.1.map fun c => (selBase + p.2, false) :: c
-
-/-- `SAT.orCNF selBase fs` is satisfiable iff some formula in `fs` is satisfiable, provided
-`selBase` exceeds every variable of every formula in `fs`. -/
-theorem orCNF_mem_SAT_iff {selBase : ℕ} {fs : List (CNF ℕ)}
-    (hfresh : ∀ ψ ∈ fs, ∀ v ∈ ψ.vars, v < selBase) :
-    orCNF selBase fs ∈ SAT ↔ ∃ ψ ∈ fs, ψ ∈ SAT := by
-  constructor
-  · rintro ⟨σ, hσ⟩
-    rw [orCNF, CNF.eval_cons, Bool.and_eq_true, Clause.eval_eq_true_iff,
-      CNF.eval_flatMap_eq_true_iff] at hσ
-    obtain ⟨⟨l, hl, hlt⟩, hblocks⟩ := hσ
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hl
-    have hi' : i < fs.length := List.mem_range.mp hi
-    refine ⟨fs[i], List.getElem_mem hi', σ, (CNF.eval_eq_true_iff σ _).mpr fun c hc => ?_⟩
-    have hmem : (fs[i], i) ∈ fs.zipIdx := List.mem_iff_getElem.mpr
-      ⟨i, by simpa using hi', by simp⟩
-    have hblock := (CNF.eval_eq_true_iff σ _).mp (hblocks (fs[i], i) hmem)
-    have hcl := hblock ((selBase + i, false) :: c) (List.mem_map.mpr ⟨c, hc, rfl⟩)
-    rw [Clause.eval_cons, Literal.eval_mk, hlt] at hcl
-    simpa using hcl
-  · rintro ⟨ψ, hψ, σ, hσ⟩
-    obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hψ
-    let σ' : ℕ → Bool := fun v => if v < selBase then σ v else decide (v = selBase + i)
-    refine ⟨σ', ?_⟩
-    rw [orCNF, CNF.eval_cons, Bool.and_eq_true, Clause.eval_eq_true_iff,
-      CNF.eval_flatMap_eq_true_iff]
-    refine ⟨⟨(selBase + i, true),
-      List.mem_map.mpr ⟨i, List.mem_range.mpr hi, rfl⟩, by simp [σ']⟩, fun p hp => ?_⟩
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
-    have hj' : j < fs.length := by simpa using hj
-    simp only [List.getElem_zipIdx, Nat.zero_add, CNF.eval_map_eq_true_iff, Clause.eval_cons,
-      Literal.eval_mk, Bool.or_eq_true, beq_iff_eq]
-    intro c hc
-    by_cases hji : j = i
-    · subst hji
-      right
-      have hagree : ∀ v ∈ fs[j].vars, σ' v = σ v := fun v hv => by
-        simp [σ', hfresh fs[j] (List.getElem_mem hj') v hv]
-      have heval : fs[j].eval σ' = true := (CNF.eval_congr hagree).trans hσ
-      exact (CNF.eval_eq_true_iff σ' _).mp heval c hc
-    · left
-      simp [σ', hji]
-
-private theorem computableInPolyTime_orCNF {γ : Type} {encIn : γ ↪ List Bool}
-    {selBase : γ → ℕ} {fs : γ → List (CNF ℕ)}
-    (hsel : ComputableInPolyTime selBase encIn encNat)
-    (hfs : ComputableInPolyTime fs encIn (encList encCNF)) :
-    ComputableInPolyTime (fun x => orCNF (selBase x) (fs x)) encIn encCNF := by
-  have hcl0 : ComputableInPolyTime
-      (fun x => (List.range (fs x).length).map fun i => (selBase x + i, true))
-      encIn (encClause encNat) :=
-    ComputableInPolyTime.listTabulate ((ComputableInPolyTime.length_list encCNF).comp hfs)
-      ((ComputableInPolyTime.binary_add' (hsel.comp (ComputableInPolyTime.fst _ _))
-        (ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd _ _))).prod
-        (ComputableInPolyTime.const true))
-  have hblocks : ComputableInPolyTime
-      (fun x => (fs x).zipIdx.flatMap fun p => p.1.map fun c => (selBase x + p.2, false) :: c)
-      encIn encCNF := by
-    refine ComputableInPolyTime.flatMapWithInput
-      ((ComputableInPolyTime.zipIdx encCNF).comp hfs) ?_
-    have hlit : ComputableInPolyTime
-        (fun p : (γ × (CNF ℕ × ℕ)) × Clause ℕ => (selBase p.1.1 + p.1.2.2, false))
-        (encProd (encProd encIn (encProd encCNF encUnary)) (encClause encNat))
-        (encProd encNat encBool) :=
-      (ComputableInPolyTime.binary_add' (hsel.comp (by polytime))
-        (ComputableInPolyTime.unary_to_binary.comp (by polytime))).prod
-        (ComputableInPolyTime.const false)
-    exact ComputableInPolyTime.mapWithInput (by polytime)
-      (ComputableInPolyTime.cons' hlit (by polytime))
-  exact SAT.computableInPolyTime_cons hcl0 hblocks
 
 /-- Formula obtained by fixing the first `u.length` occurrences of `φ` to the bits of `u`. -/
 private def prefixFormula (φ : CNF ℕ) (u : List Bool) : CNF ℕ :=
   units (φ.vars.zip u) ++ φ
-
-private theorem prefixFormula_mem_SAT_iff {φ : CNF ℕ} {u : List Bool}
-    (hu : u.length ≤ φ.vars.length) :
-    prefixFormula φ u ∈ SAT ↔ (φ, u) ∈ witnessTree.prefixSet := by
-  have hsv : ∀ {w : List Bool},
-      strictVerifier (φ, w) = true ↔ ∃ σ, φ.eval σ = true ∧ w = φ.vars.map σ := by
-    intro w
-    simp only [strictVerifier, Bool.and_eq_true, decide_eq_true_eq]
-    refine ⟨fun ⟨hV, hw⟩ => ⟨assignment φ w, hV, hw⟩, ?_⟩
-    rintro ⟨σ, hσ, rfl⟩
-    have hcongr : ∀ v ∈ φ.vars, assignment φ (φ.vars.map σ) v = σ v :=
-      fun _ hv => assignment_vars_map φ σ hv
-    exact ⟨(CNF.eval_congr hcongr).trans hσ,
-      List.map_congr_left fun v hv => (hcongr v hv).symm⟩
-  simp only [WitnessTree.prefixSet, witnessTree_len, witnessTree_verify, Set.mem_ofPred_eq,
-    hsv, and_iff_right hu, prefixFormula, mem_SAT, CNF.Satisfiable, eval_units_append]
-  constructor
-  · rintro ⟨σ, hzip, hσ⟩
-    refine ⟨φ.vars.map σ, List.length_map .., ⟨σ, hσ, rfl⟩, (φ.vars.map σ).drop u.length, ?_⟩
-    have htake : (φ.vars.map σ).take u.length = u := by
-      refine List.ext_getElem (by simp [hu]) fun i hi _ => ?_
-      have hzi : i < (φ.vars.zip u).length := by simp; omega
-      simpa [List.getElem_zip] using hzip _ (List.getElem_mem hzi)
-    conv_lhs => arg 1; rw [← htake]
-    exact List.take_append_drop u.length (φ.vars.map σ)
-  · rintro ⟨_, -, ⟨σ, hσ, rfl⟩, t, ht⟩
-    refine ⟨σ, fun l hl => ?_, hσ⟩
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hl
-    have hi' : i < u.length := by simp at hi; omega
-    have htake : (φ.vars.map σ).take u.length = u := by rw [← ht, List.take_left]
-    have := congrArg (·[i]?) htake
-    simp only [List.getElem?_take_of_lt hi', List.getElem?_map,
-      List.getElem?_eq_getElem (hi'.trans_le hu), List.getElem?_eq_getElem hi',
-      Option.map_some, Option.some.injEq] at this
-    simpa [List.getElem_zip] using this
 
 private theorem vars_prefixFormula_subset (φ : CNF ℕ) (u : List Bool) {v : ℕ}
     (hv : v ∈ (prefixFormula φ u).vars) : v ∈ φ.vars := by
@@ -916,156 +707,37 @@ private theorem vars_prefixFormula_subset (φ : CNF ℕ) (u : List Bool) {v : �
 private theorem length_encCNF_prefixFormula_le (φ : CNF ℕ) (u : List Bool) :
     (encCNF (prefixFormula φ u)).length ≤ 20 * ((encCNF φ).length + 1) ^ 2 := by
   rw [prefixFormula, length_encCNF_append]
-  have h1 : (encCNF (units (φ.vars.zip u))).length ≤
-      (φ.vars.zip u).length * (8 * (encCNF φ).length + 11) :=
-    length_encCNF_units_le fun l hl => (List.of_mem_zip hl).1
+  have h1 := length_encCNF_units_le (φ := φ) (answers := φ.vars.zip u)
+    fun l hl => (List.of_mem_zip hl).1
   have h2 : (φ.vars.zip u).length ≤ (encCNF φ).length := by
     rw [List.length_zip]
     exact (Nat.min_le_left _ _).trans (length_vars_le φ)
-  have h3 : (φ.vars.zip u).length * (8 * (encCNF φ).length + 11) ≤
-      (encCNF φ).length * (8 * (encCNF φ).length + 11) := Nat.mul_le_mul_right _ h2
-  set L := (encCNF φ).length
-  have hsq : L * (8 * L + 11) + L ≤ 20 * (L + 1) ^ 2 := by
-    have : (L + 1) ^ 2 = L * L + 2 * L + 1 := by ring
-    nlinarith
-  omega
-
-private theorem length_encCNF_map_cons_le (lit : Literal ℕ) (ψ : CNF ℕ) :
-    (encCNF (ψ.map (lit :: ·))).length ≤
-      (encCNF ψ).length * (4 * (encProd encNat encBool lit).length + 3) := by
-  have hmap : (encCNF (ψ.map (lit :: ·))).length =
-      (encCNF ψ).length + ψ.length * (4 * (encProd encNat encBool lit).length + 2) := by
-    induction ψ with
-    | nil => simp [encCNF]
-    | cons c rest ih =>
-      simp only [List.map_cons, encCNF, encList_cons, List.length_append, length_delimit,
-        List.length_cons] at ih ⊢
-      have := ih
-      ring_nf at this ⊢
-      omega
-  have hlen : ψ.length ≤ (encCNF ψ).length := length_le_length_encList _ ψ
-  rw [hmap]
-  have := Nat.mul_le_mul_right (4 * (encProd encNat encBool lit).length + 2) hlen
+  have h3 := Nat.mul_le_mul_right (8 * (encCNF φ).length + 11) h2
   nlinarith
-
-private theorem length_encCNF_orCNF_blocks_le {φ : CNF ℕ} {fs : List (CNF ℕ)} {B : ℕ}
-    (hψ : ∀ ψ ∈ fs, (encCNF ψ).length ≤ 20 * ((encCNF φ).length + 1) ^ 2)
-    (hlit : ∀ i < fs.length, (encProd encNat encBool (freshVar φ + i, false)).length ≤ B) :
-    (encCNF (fs.zipIdx.flatMap fun p => p.1.map fun c =>
-      (freshVar φ + p.2, false) :: c)).length ≤
-      fs.length * (20 * ((encCNF φ).length + 1) ^ 2 * (4 * B + 3)) := by
-  have hflat : ∀ (l : List (CNF ℕ × ℕ)),
-      (∀ p ∈ l, p.1 ∈ fs ∧ p.2 < fs.length) →
-      (encCNF (l.flatMap fun p => p.1.map fun c => (freshVar φ + p.2, false) :: c)).length ≤
-        l.length * (20 * ((encCNF φ).length + 1) ^ 2 * (4 * B + 3)) := fun l => by
-    induction l with
-    | nil => intro _; simp [encCNF]
-    | cons p rest ih =>
-      intro hp
-      rw [List.flatMap_cons, length_encCNF_append, List.length_cons, Nat.succ_mul]
-      obtain ⟨hp1, hp2⟩ := hp p List.mem_cons_self
-      have h1 := length_encCNF_map_cons_le (freshVar φ + p.2, false) p.1
-      have h2 : (encCNF p.1).length * (4 * (encProd encNat encBool
-          (freshVar φ + p.2, false)).length + 3) ≤
-          20 * ((encCNF φ).length + 1) ^ 2 * (4 * B + 3) :=
-        Nat.mul_le_mul (hψ p.1 hp1) (by have := hlit p.2 hp2; omega)
-      have h3 := ih fun q hq => hp q (List.mem_cons_of_mem _ hq)
-      omega
-  simpa [List.length_zipIdx] using hflat fs.zipIdx fun p hp => by
-    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
-    have hj' : j < fs.length := by simpa using hj
-    exact ⟨by simp, by simpa using hj'⟩
-
-private theorem length_encCNF_orCNF_le {φ : CNF ℕ} {fs : List (CNF ℕ)} {k : ℕ}
-    (hlen : fs.length ≤ 2 ^ k)
-    (hψ : ∀ ψ ∈ fs, (encCNF ψ).length ≤ 20 * ((encCNF φ).length + 1) ^ 2) :
-    (encCNF (orCNF (freshVar φ) fs)).length + 1 ≤
-      2 ^ (k + 10) * ((encCNF φ).length + k + 1) ^ 3 := by
-  set L := (encCNF φ).length
-  set B := 8 * (L + k + 1)
-  have hlit_le : ∀ i < fs.length, ∀ pol : Bool,
-      (encProd encNat encBool (freshVar φ + i, pol)).length ≤ B := fun i hi pol => by
-    have hisz : i.size ≤ k := Nat.size_le.mpr (hi.trans_le hlen)
-    have hfsz := size_freshVar_le φ
-    have hadd := Nat.size_add_le (freshVar φ) i
-    simp only [length_encProd, encNat_apply, encBool_apply, List.length_singleton,
-      Nat.size_eq_bits_len]
-    omega
-  have hcl0 : (encList (encProd encNat encBool)
-      ((List.range fs.length).map fun i => (freshVar φ + i, true))).length ≤
-      fs.length * (2 * B + 1) := by
-    refine (length_encList_le _ _ (b := B) fun l hl => ?_).trans (by simp)
-    obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hl
-    exact hlit_le i (List.mem_range.mp hi) true
-  have hblocks := length_encCNF_orCNF_blocks_le hψ fun i hi => hlit_le i hi false
-  have h0' : 2 * (encList (encProd encNat encBool)
-      ((List.range fs.length).map fun i => (freshVar φ + i, true))).length ≤
-      2 ^ k * (4 * B + 2) := calc
-    2 * _ ≤ 2 * (fs.length * (2 * B + 1)) := Nat.mul_le_mul_left 2 hcl0
-    _ ≤ 2 * (2 ^ k * (2 * B + 1)) := Nat.mul_le_mul_left 2 (Nat.mul_le_mul_right _ hlen)
-    _ = 2 ^ k * (4 * B + 2) := by ring
-  have h1' : (encCNF (fs.zipIdx.flatMap fun p => p.1.map fun c =>
-      (freshVar φ + p.2, false) :: c)).length ≤
-      2 ^ k * (20 * (L + 1) ^ 2 * (4 * B + 3)) :=
-    hblocks.trans (Nat.mul_le_mul_right _ hlen)
-  have htot : (encCNF (orCNF (freshVar φ) fs)).length + 1 ≤
-      2 ^ k * (4 * B + 3 + 20 * (L + 1) ^ 2 * (4 * B + 3) + 2) := by
-    rw [orCNF, encCNF, encList_cons, List.length_append, length_delimit]
-    have h2k : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-    change 2 * _ + 1 + (encCNF _).length + 1 ≤ _
-    nlinarith
-  have hpoly : 4 * B + 3 + 20 * (L + 1) ^ 2 * (4 * B + 3) + 2 ≤ 1024 * (L + k + 1) ^ 3 := by
-    have h1 : 4 * B + 3 ≤ 35 * (L + k + 1) := by dsimp [B]; omega
-    have h2 : 1 + 20 * (L + 1) ^ 2 ≤ 21 * (L + k + 1) ^ 2 := by nlinarith
-    have h3 : (L + k + 1) ^ 3 = (L + k + 1) * (L + k + 1) ^ 2 := by ring
-    nlinarith
-  calc (encCNF (orCNF (freshVar φ) fs)).length + 1
-      ≤ 2 ^ k * (4 * B + 3 + 20 * (L + 1) ^ 2 * (4 * B + 3) + 2) := htot
-    _ ≤ 2 ^ k * (1024 * (L + k + 1) ^ 3) := Nat.mul_le_mul_left _ hpoly
-    _ = 2 ^ (k + 10) * (L + k + 1) ^ 3 := by rw [Nat.pow_add]; ring
-
-private theorem acceptsWith_iff_of_exists_mem_prune {α : Type} {enc : α ↪ List Bool} {A : Set α}
-    (T : WitnessTree enc A) {prune : List (List Bool) → List (List Bool)} {x : α}
-    (hsub : ∀ l, ∀ u ∈ prune l, u ∈ l)
-    (hkeep : ∀ {k : ℕ}, k ≤ T.len x → ∀ {l : List (List Bool)},
-      (∀ u ∈ l, u.length = k) →
-        (∃ u ∈ l, (x, u) ∈ T.prefixSet) → ∃ u ∈ prune l, (x, u) ∈ T.prefixSet) :
-    WitnessTree.acceptsWith T.len T.verify prune x = true ↔ x ∈ A := by
-  have hinv : ∀ k ≤ T.len x,
-      (∀ u ∈ WitnessTree.searchWith prune k, u.length = k) ∧
-      (x ∈ A → ∃ u ∈ WitnessTree.searchWith prune k, (x, u) ∈ T.prefixSet) := by
-    intro k hk
-    induction k with
-    | zero =>
-      refine ⟨by simp [WitnessTree.searchWith], fun hx => ?_⟩
-      obtain ⟨w, hw, hV⟩ := (T.mem_iff x).mp hx
-      exact ⟨[], by simp [WitnessTree.searchWith], Nat.zero_le _, w, hw, hV, List.nil_prefix⟩
-    | succ k ih =>
-      obtain ⟨hlen, hex⟩ := ih (Nat.le_of_succ_le hk)
-      have hexp_len : ∀ u ∈ WitnessTree.expand (WitnessTree.searchWith prune k),
-          u.length = k + 1 := fun u hu => by
-        simp only [WitnessTree.expand, List.mem_flatMap, List.mem_cons, List.not_mem_nil,
-          or_false] at hu
-        obtain ⟨a, ha, rfl | rfl⟩ := hu <;> simp [hlen a ha]
-      simp only [WitnessTree.searchWith, Function.iterate_succ_apply']
-      refine ⟨fun u hu => hexp_len u (hsub _ u hu), fun hx => ?_⟩
-      obtain ⟨u, hu, hupref⟩ := hex hx
-      obtain ⟨b, hb⟩ := T.exists_child_mem_prefixSet hupref (hlen u hu ▸ hk)
-      refine hkeep hk hexp_len ⟨u ++ [b], ?_, hb⟩
-      simp only [WitnessTree.expand, List.mem_flatMap]
-      exact ⟨u, hu, by cases b <;> simp⟩
-  obtain ⟨hlen, hex⟩ := hinv (T.len x) le_rfl
-  rw [WitnessTree.acceptsWith, List.any_eq_true]
-  refine ⟨fun ⟨w, hw, hV⟩ => (T.mem_iff x).mpr ⟨w, hlen w hw, hV⟩, fun hx => ?_⟩
-  obtain ⟨u, hu, -, w, hw, hV, t, rfl⟩ := hex hx
-  have ht : t = [] := List.eq_nil_of_length_eq_zero (by have := hlen u hu; simp at hw; omega)
-  exact ⟨u, hu, by simpa [ht] using hV⟩
 
 /-- The `t`-th bit-group disjunction over the first `limit` prefixes of `l`. -/
 private def ogiharaGroupCNF (φ : CNF ℕ) (limit : ℕ) (l : List (List Bool)) (t : ℕ) : CNF ℕ :=
   let group := ((l.take limit).zipIdx.filter fun p => p.2.testBit t).map
     fun p => prefixFormula φ p.1
   orCNF (freshVar φ) group
+
+private theorem length_encCNF_ogiharaGroupCNF_le (φ : CNF ℕ) (k : ℕ) (l : List (List Bool))
+    (t : ℕ) :
+    (encCNF (ogiharaGroupCNF φ (2 ^ k) l t)).length + 1 ≤
+      2 ^ (k + 10) * ((encCNF φ).length + k + 1) ^ 3 := by
+  have hlen : (((l.take (2 ^ k)).zipIdx.filter fun p => p.2.testBit t).map
+      fun p => prefixFormula φ p.1).length ≤ 2 ^ k := by
+    rw [List.length_map]; exact (List.length_filter_le _ _).trans (by simp)
+  have hle := length_encCNF_orCNF_le (size_freshVar_le φ) hlen fun ψ hψ => by
+    obtain ⟨p, -, rfl⟩ := List.mem_map.mp hψ; exact length_encCNF_prefixFormula_le φ p.1
+  have hmul : ∀ L : ℕ, (20 * (L + 1) ^ 2 + 1) * (8 * (2 * L + 2 + k) + 20) ≤
+      2 ^ 10 * (L + k + 1) ^ 3 := fun L => by
+    have h1 : 20 * (L + 1) ^ 2 + 1 ≤ 21 * (L + k + 1) ^ 2 := by nlinarith [Nat.le_add_right L k]
+    have h2 : 8 * (2 * L + 2 + k) + 20 ≤ 36 * (L + k + 1) := by omega
+    have hcube : (L + k + 1) ^ 3 = (L + k + 1) ^ 2 * (L + k + 1) := by ring
+    nlinarith
+  exact (hle.trans_eq (Nat.mul_assoc _ _ _)).trans ((Nat.mul_le_mul_left _
+    (hmul (encCNF φ).length)).trans_eq (by rw [← Nat.mul_assoc, ← Nat.pow_add]))
 
 /-- One Ogihara elimination step: if `l.length ≥ limit`, drop the index identified by the
 membership-comparability oracle `f` on the `k` bit-group disjunctions. -/
@@ -1131,15 +803,6 @@ private theorem ogiharaPrune_mem {f : List (CNF ℕ) → List Bool} {φ : CNF �
     {l : List (List Bool)} {u : List Bool} (hu : u ∈ ogiharaPrune f φ k limit l) : u ∈ l :=
   ogiharaPruneOne_iterate_mem l.length u hu
 
-private theorem mem_eraseIdx_append {α : Type*} {l : List α} {idx j₀ : ℕ}
-    (hidx : idx < l.length) (hne : idx ≠ j₀) : l[idx] ∈ l.take j₀ ++ l.drop (j₀ + 1) := by
-  rcases lt_or_gt_of_ne hne with hlt | hgt
-  · exact List.mem_append_left _ (List.mem_iff_getElem.mpr
-      ⟨idx, by rw [List.length_take]; omega, by simp⟩)
-  · exact List.mem_append_right _ (List.mem_iff_getElem.mpr
-      ⟨idx - (j₀ + 1), by rw [List.length_drop]; omega, by
-        rw [List.getElem_drop]; congr 1; omega⟩)
-
 private theorem ogiharaGroupCNF_mem_SAT_iff_testBit {φ : CNF ℕ} {k j₀ t : ℕ}
     {l : List (List Bool)} (hj₀ : j₀ < l.length) (hj₀2k : j₀ < 2 ^ k)
     (hulen : ∀ u ∈ l, u.length ≤ φ.vars.length)
@@ -1158,24 +821,22 @@ private theorem ogiharaGroupCNF_mem_SAT_iff_testBit {φ : CNF ℕ} {k j₀ t : �
       rw [List.length_zipIdx, List.length_take] at hm'; omega
     simp only [List.getElem_zipIdx, List.getElem_take, Nat.zero_add, Prod.mk.injEq] at hm_eq
     rcases hm_eq with ⟨rfl, rfl⟩
-    have hmeq : m' = j₀ := huniq m' hm_lt.2
-      ((prefixFormula_mem_SAT_iff (hulen _ (List.getElem_mem hm_lt.2))).mp hψ_sat)
-    subst hmeq
-    exact hm_bit
+    exact (huniq m' hm_lt.2
+      ((units_zip_append_mem_SAT_iff (hulen _ (List.getElem_mem hm_lt.2))).mp hψ_sat)) ▸ hm_bit
   · intro htb
-    refine ⟨prefixFormula φ l[j₀], List.mem_map.mpr ⟨(l[j₀], j₀), List.mem_filter.mpr ⟨?_, ?_⟩,
-      rfl⟩, (prefixFormula_mem_SAT_iff (hulen _ (List.getElem_mem hj₀))).mpr hpref⟩
-    · exact List.mem_iff_getElem.mpr ⟨j₀, by rw [List.length_zipIdx, List.length_take]; omega,
-        by simp⟩
-    · exact htb
+    refine ⟨prefixFormula φ l[j₀], List.mem_map.mpr ⟨(l[j₀], j₀), List.mem_filter.mpr
+      ⟨List.mem_iff_getElem.mpr ⟨j₀, by rw [List.length_zipIdx, List.length_take]; omega,
+        by simp⟩, htb⟩, rfl⟩,
+      (units_zip_append_mem_SAT_iff (hulen _ (List.getElem_mem hj₀))).mpr hpref⟩
 
 private theorem ogiharaPruneOne_preserves_prefix {f : List (CNF ℕ) → List Bool}
-    {g : ℕ → ℕ} {φ : CNF ℕ} {k : ℕ} (hk : 1 ≤ k)
+    {g : ℕ → ℕ} {φ : CNF ℕ} {k B : ℕ}
     (hf : ∀ xs : List (CNF ℕ), g (maxEncodedLen encCNF xs) ≤ xs.length →
       (f xs).length = xs.length ∧
         f xs ≠ (letI := Classical.propDecidable; xs.map fun ψ => decide (ψ ∈ SAT)))
     {l : List (List Bool)} (hulen : ∀ u ∈ l, u.length ≤ φ.vars.length)
-    (hgc : ∀ t < k, g (encCNF (ogiharaGroupCNF φ (2 ^ k) l t)).length ≤ k)
+    (hB : ∀ t < k, (encCNF (ogiharaGroupCNF φ (2 ^ k) l t)).length + 1 ≤ B) (hB1 : 1 ≤ B)
+    (hg : ∀ N, N + 1 ≤ B → g N ≤ k)
     (hex : ∃ u ∈ l, (φ, u) ∈ witnessTree.prefixSet) :
     ∃ u ∈ ogiharaPruneOne f φ k (2 ^ k) l, (φ, u) ∈ witnessTree.prefixSet := by
   classical
@@ -1183,34 +844,34 @@ private theorem ogiharaPruneOne_preserves_prefix {f : List (CNF ℕ) → List Bo
   split_ifs with hle
   · set queries := (List.range k).map (ogiharaGroupCNF φ (2 ^ k) l)
     have hq_len : queries.length = k := by simp [queries]
-    have hq_ne : queries ≠ [] := fun h => by simp [h] at hq_len; omega
-    obtain ⟨ψ, hψ, hmeq⟩ := exists_eq_maxEncodedLen_of_ne_nil encCNF hq_ne
-    have hmax_g : g (maxEncodedLen encCNF queries) ≤ queries.length := by
-      rw [hmeq, hq_len]
+    have hmax_le : maxEncodedLen encCNF queries ≤ B - 1 := maxEncodedLen_le encCNF fun ψ hψ => by
       obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hψ
-      exact hgc t (List.mem_range.mp ht)
-    obtain ⟨hv_len, hv_ne⟩ := hf queries hmax_g
-    have hlt2k : ofBits (f queries) < 2 ^ k := by
-      have := ofBits_lt_two_pow (f queries); rwa [hv_len, hq_len] at this
-    have hj_eq : min (2 ^ k - 1) (ofBits (f queries)) = ofBits (f queries) :=
-      min_eq_right (by omega)
-    set j₀ := ofBits (f queries)
+      exact Nat.le_sub_one_of_lt (hB t (List.mem_range.mp ht))
+    obtain ⟨hv_len, hv_ne⟩ := hf queries ((hg _ (by omega)).trans_eq hq_len.symm)
+    have hlt2k := (hv_len.trans hq_len) ▸ ofBits_lt_two_pow (f queries)
+    let j₀ := ofBits (f queries)
     dsimp only
-    rw [hj_eq]
+    rw [min_eq_right (by omega)]
     by_contra hnone
     push Not at hnone
-    have huniq : ∀ idx (hidx : idx < l.length),
-        (φ, l[idx]) ∈ witnessTree.prefixSet → idx = j₀ := fun idx hidx hpref =>
-      by_contra fun hne => hnone l[idx] (mem_eraseIdx_append hidx hne) hpref
+    have huniq : ∀ idx (hidx : idx < l.length), (φ, l[idx]) ∈ witnessTree.prefixSet → idx = j₀ :=
+      fun idx hidx hpref => by_contra fun hne => hnone l[idx] (by
+        have hj₀_lt : j₀ < l.length := hlt2k.trans_le hle
+        rw [← List.eraseIdx_eq_take_drop_succ]
+        rcases lt_or_gt_of_ne hne with hlt | hgt
+        · exact List.mem_iff_getElem.mpr ⟨idx, by rw [List.length_eraseIdx_of_lt hj₀_lt]; omega,
+            by rw [List.getElem_eraseIdx_of_lt _ hlt]⟩
+        · exact List.mem_iff_getElem.mpr ⟨idx - 1,
+            by rw [List.length_eraseIdx_of_lt hj₀_lt]; omega,
+            by rw [List.getElem_eraseIdx_of_ge _ (Nat.le_sub_one_of_lt hgt)]; congr 1; omega⟩) hpref
     obtain ⟨u₀, hu₀_mem, hu₀_pref⟩ := hex
     obtain ⟨idx, hidx, rfl⟩ := List.getElem_of_mem hu₀_mem
-    have hidx_eq := huniq idx hidx hu₀_pref
-    subst hidx_eq
+    obtain rfl := huniq idx hidx hu₀_pref
     refine hv_ne (List.ext_getElem (by simp [hv_len]) fun t ht _ => ?_)
-    have ht_k : t < k := by rwa [hv_len, hq_len] at ht
-    rw [List.getElem_map, Bool.eq_iff_iff, decide_eq_true_eq]
-    have hqt : queries[t]'(by rwa [hq_len]) = ogiharaGroupCNF φ (2 ^ k) l t := by simp [queries]
-    rw [hqt, ogiharaGroupCNF_mem_SAT_iff_testBit hidx hlt2k hulen hu₀_pref huniq]
+    have ht_k : t < k := by omega
+    rw [List.getElem_map, Bool.eq_iff_iff, decide_eq_true_eq,
+      show queries[t]'(by omega) = ogiharaGroupCNF φ (2 ^ k) l t from by simp [queries],
+      ogiharaGroupCNF_mem_SAT_iff_testBit hidx hlt2k hulen hu₀_pref huniq]
     change (f queries)[t] = true ↔ (ofBits (f queries)).testBit t = true
     rw [ofBits_eq_lsbValue, testBit_lsbValue, List.getD_eq_getElem _ _ ht]
   · exact hex
@@ -1222,77 +883,53 @@ private theorem ogihara_const_cube {a b C : ℕ} :
     let d₂ := a * (13 + Ec) + C + b + 1
     (d₁ + d₂ + 1) ^ 3 < 2 ^ Ec := by
   intro M₀ Ec d₁ d₂
-  have hM0 : 4 ≤ M₀ := by omega
-  have hd_le : d₁ + d₂ + 1 ≤ M₀ * (Ec + 1) := by
-    have h1 : a ≤ M₀ := by omega
-    have h2 : 16 * a + b + C + 3 ≤ M₀ := by omega
-    have : d₁ + d₂ + 1 = a * Ec + (16 * a + b + C + 3) := by dsimp [d₁, d₂]; ring
-    nlinarith
+  have hM0 : 4 ≤ M₀ ∧ a ≤ M₀ := by dsimp [M₀]; omega
+  have h2 : d₁ + d₂ + 1 = a * Ec + (16 * a + b + C + 3) := by dsimp [d₁, d₂]; ring
+  have h3 : 16 * a + b + C + 3 ≤ M₀ := by dsimp [M₀]; omega
   have hconst_base : d₁ + d₂ + 1 < 2 ^ (2 * M₀ + 4) := by
     have h2M : M₀ ≤ 2 ^ M₀ := Nat.lt_two_pow_self.le
-    calc d₁ + d₂ + 1 ≤ M₀ * (Ec + 1) := hd_le
-      _ ≤ M₀ * (10 * M₀) := Nat.mul_le_mul_left _ (by omega)
-      _ < 16 * (M₀ * M₀) := by nlinarith
-      _ ≤ 2 ^ 4 * (2 ^ M₀ * 2 ^ M₀) := Nat.mul_le_mul (by decide) (Nat.mul_le_mul h2M h2M)
-      _ = 2 ^ (2 * M₀ + 4) := by
-        simp only [← Nat.pow_add]
-        ring_nf
-  calc (d₁ + d₂ + 1) ^ 3 < (2 ^ (2 * M₀ + 4)) ^ 3 :=
-        Nat.pow_lt_pow_left hconst_base (by decide)
-    _ = 2 ^ Ec := by
-        rw [← Nat.pow_mul]
-        congr 1
-        dsimp [Ec]
-        ring
+    calc d₁ + d₂ + 1 ≤ M₀ * (Ec + 1) := by nlinarith
+      _ ≤ 10 * (M₀ * M₀) := by dsimp [Ec]; nlinarith
+      _ < 2 ^ 4 * (2 ^ M₀ * 2 ^ M₀) :=
+          (by nlinarith : 10 * (M₀ * M₀) < 16 * (M₀ * M₀)).trans_le
+            (Nat.mul_le_mul (by decide) (Nat.mul_le_mul h2M h2M))
+      _ = 2 ^ (2 * M₀ + 4) := by simp only [← Nat.pow_add]; ring_nf
+  exact (Nat.pow_lt_pow_left hconst_base (by decide)).trans_eq
+    (by rw [← Nat.pow_mul]; congr 1; dsimp [Ec]; ring)
 
-private theorem ogihara_param_bound {a b C : ℕ} (hab : a < b) (L : ℕ) :
+private theorem ogihara_param_bound {a b C : ℕ} (hab : a < b) (L N : ℕ) :
     let M₀ := 16 * a + b + C + 4
     let Ec := 6 * M₀ + 12
     let d₁ := 3 * a + 1
     let d₂ := a * (13 + Ec) + C + b + 1
     let k := d₁ * Nat.log 2 (L + 2) + d₂
-    ∀ N : ℕ, N + 1 ≤ 2 ^ (k + 10) * (L + k + 1) ^ 3 →
-      (a * Nat.log 2 (N + 1) + C) / b + 1 ≤ k := by
-  intro M₀ Ec d₁ d₂ k N hN
-  have hconst_cube : (d₁ + d₂ + 1) ^ 3 < 2 ^ Ec := ogihara_const_cube
+    N + 1 ≤ 2 ^ (k + 10) * (L + k + 1) ^ 3 → (a * Nat.log 2 (N + 1) + C) / b + 1 ≤ k := by
+  intro M₀ Ec d₁ d₂ k hN
   have hLk_le : L + k + 1 ≤ (d₁ + d₂ + 1) * (L + 2) := by
     have hlog : Nat.log 2 (L + 2) ≤ L + 2 := Nat.log_le_self 2 (L + 2)
-    have : L + k + 1 ≤ (L + 2) + d₁ * (L + 2) + d₂ * (L + 2) := by
-      dsimp [k]
-      nlinarith
-    linarith
+    dsimp [k]; nlinarith
   have hL2 : (L + 2) ^ 3 < 2 ^ (3 * Nat.log 2 (L + 2) + 3) := calc
     (L + 2) ^ 3 < (2 ^ (Nat.log 2 (L + 2) + 1)) ^ 3 :=
       Nat.pow_lt_pow_left (Nat.lt_pow_succ_log_self (by decide) (L + 2)) (by decide)
-    _ = 2 ^ (3 * Nat.log 2 (L + 2) + 3) := by
-      rw [← Nat.pow_mul]
-      congr 1
-      ring
+    _ = 2 ^ (3 * Nat.log 2 (L + 2) + 3) := by rw [← Nat.pow_mul]; ring
   have hN_lt : N + 1 < 2 ^ (k + 13 + 3 * Nat.log 2 (L + 2) + Ec) := calc
     N + 1 ≤ 2 ^ (k + 10) * (L + k + 1) ^ 3 := hN
     _ ≤ 2 ^ (k + 10) * ((d₁ + d₂ + 1) * (L + 2)) ^ 3 :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hLk_le 3)
-    _ = 2 ^ (k + 10) * ((d₁ + d₂ + 1) ^ 3 * (L + 2) ^ 3) := by rw [Nat.mul_pow]
-    _ < 2 ^ (k + 10) * (2 ^ Ec * 2 ^ (3 * Nat.log 2 (L + 2) + 3)) :=
-        Nat.mul_lt_mul_of_pos_left (Nat.mul_lt_mul'' hconst_cube hL2) (by positivity)
-    _ = 2 ^ (k + 13 + 3 * Nat.log 2 (L + 2) + Ec) := by
-        simp only [← Nat.pow_add]
-        congr 1
-        ring
-  have hlogN : Nat.log 2 (N + 1) ≤ k + 13 + 3 * Nat.log 2 (L + 2) + Ec :=
-    (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero N) hN_lt).le
+    _ < 2 ^ (k + 10) * (2 ^ Ec * 2 ^ (3 * Nat.log 2 (L + 2) + 3)) := by
+        rw [Nat.mul_pow]
+        exact Nat.mul_lt_mul_of_pos_left
+          (Nat.mul_lt_mul'' ogihara_const_cube hL2) (by positivity)
+    _ = 2 ^ (k + 13 + 3 * Nat.log 2 (L + 2) + Ec) := by simp only [← Nat.pow_add]; congr 1; ring
+  have hlogN := (Nat.log_lt_of_lt_pow (Nat.succ_ne_zero N) hN_lt).le
   have hmul : a * Nat.log 2 (N + 1) + C + b ≤ b * k := by
     have h1 : a * Nat.log 2 (N + 1) ≤ a * k + 3 * a * Nat.log 2 (L + 2) + a * (13 + Ec) := by
-      have := Nat.mul_le_mul_left a hlogN
-      linarith
+      have := Nat.mul_le_mul_left a hlogN; linarith
     have hlog_mul : 3 * a * Nat.log 2 (L + 2) ≤ d₁ * Nat.log 2 (L + 2) :=
       Nat.mul_le_mul_right _ (by dsimp [d₁]; omega)
-    have hk_ge : 3 * a * Nat.log 2 (L + 2) + a * (13 + Ec) + C + b ≤ k := by
-      dsimp [k, d₂]
-      omega
+    have hk_ge : 3 * a * Nat.log 2 (L + 2) + a * (13 + Ec) + C + b ≤ k := by dsimp [k, d₂]; omega
     have h2 : k ≤ (b - a) * k := Nat.le_mul_of_pos_left k (by omega)
-    have hsplit : a * k + (b - a) * k = b * k := by
-      rw [← Nat.add_mul, Nat.add_sub_cancel' hab.le]
+    have hsplit : a * k + (b - a) * k = b * k := by rw [← Nat.add_mul, Nat.add_sub_cancel' hab.le]
     omega
   calc (a * Nat.log 2 (N + 1) + C) / b + 1
       = (a * Nat.log 2 (N + 1) + C + b) / b := (Nat.add_div_right _ (by omega)).symm
@@ -1301,18 +938,16 @@ private theorem ogihara_param_bound {a b C : ℕ} (hab : a < b) (L : ℕ) :
 
 private theorem computableInPolyTime_pow_log (d₁ d₂ : ℕ) :
     ComputableInPolyTime (fun L : ℕ => 2 ^ (d₁ * Nat.log 2 (L + 2) + d₂)) encUnary encUnary := by
-  have hbase : ComputableInPolyTime (fun L : ℕ => 2 ^ Nat.log 2 (L + 2)) encUnary encUnary := by
-    have hmin : ComputableInPolyTime
-        (fun L : ℕ => min (L + 2) (2 ^ Nat.log 2 (L + 2))) encUnary encUnary :=
-      ComputableInPolyTime.binary_min_unary' (by polytime)
-        (ComputableInPolyTime.binary_two_pow.comp
-          (ComputableInPolyTime.unary_log_two.comp (by polytime)))
-    exact hmin.of_enc_eq fun L => congrArg encUnary
-      (min_eq_right (Nat.pow_log_le_self 2 (Nat.succ_ne_zero _))).symm
-  have hfull : ComputableInPolyTime
-      (fun L : ℕ => 2 ^ d₂ * (2 ^ Nat.log 2 (L + 2)) ^ d₁) encUnary encUnary := by polytime
-  exact hfull.of_enc_eq fun L => congrArg encUnary (by
-    rw [Nat.pow_add, Nat.mul_comm (2 ^ d₂), ← Nat.pow_mul, Nat.mul_comm d₁])
+  have hmin : ComputableInPolyTime
+      (fun L : ℕ => min (L + 2) (2 ^ Nat.log 2 (L + 2))) encUnary encUnary :=
+    ComputableInPolyTime.binary_min_unary' (by polytime)
+      (ComputableInPolyTime.binary_two_pow.comp
+        (ComputableInPolyTime.unary_log_two.comp (by polytime)))
+  have hbase := hmin.of_enc_eq fun L =>
+    congrArg encUnary (min_eq_right (Nat.pow_log_le_self 2 (Nat.succ_ne_zero _))).symm
+  exact (by polytime : ComputableInPolyTime
+    (fun L : ℕ => 2 ^ d₂ * (2 ^ Nat.log 2 (L + 2)) ^ d₁) encUnary encUnary).of_enc_eq fun L =>
+      congrArg encUnary (by rw [Nat.pow_add, Nat.mul_comm (2 ^ d₂), ← Nat.pow_mul, Nat.mul_comm d₁])
 
 private theorem computableInPolyTime_ogiharaGroupCNF :
     ComputableInPolyTime
@@ -1320,50 +955,28 @@ private theorem computableInPolyTime_ogiharaGroupCNF :
         ogiharaGroupCNF p.1.1.1 p.1.1.2.2 p.1.2 p.2)
       (encProd (encProd (encProd encCNF (encProd encUnary encUnary)) (encList encBits)) encUnary)
       encCNF := by
-  let encP := encProd encCNF (encProd encUnary encUnary)
-  let encIn := encProd encP (encList encBits)
-  let encArg := encProd encIn encUnary
+  let T := ((CNF ℕ × (ℕ × ℕ)) × List (List Bool)) × ℕ
+  let encArg :=
+    encProd (encProd (encProd encCNF (encProd encUnary encUnary)) (encList encBits)) encUnary
+  let encRow := encProd encArg (encProd encBits encUnary)
   have hpref : ComputableInPolyTime
-      (fun p : CNF ℕ × List Bool => prefixFormula p.1 p.2)
-      (encProd encCNF encBits) encCNF := by
-    have hbits : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.2)
+      (fun p : CNF ℕ × List Bool => prefixFormula p.1 p.2) (encProd encCNF encBits) encCNF := by
+    have : ComputableInPolyTime (fun p : CNF ℕ × List Bool => p.2)
         (encProd encCNF encBits) (encList encBool) :=
       ComputableInPolyTime.bitsToList.comp (by fun_prop)
     fun_prop [prefixFormula, units, encCNF]
-  have hφ : ComputableInPolyTime (fun p : ((CNF ℕ × (ℕ × ℕ)) × List (List Bool)) × ℕ => p.1.1.1)
-      encArg encCNF := by polytime
-  have hlim : ComputableInPolyTime
-      (fun p : ((CNF ℕ × (ℕ × ℕ)) × List (List Bool)) × ℕ => p.1.1.2.2) encArg encUnary := by
-    polytime
-  have hl : ComputableInPolyTime (fun p : ((CNF ℕ × (ℕ × ℕ)) × List (List Bool)) × ℕ => p.1.2)
-      encArg (encList encBits) := by polytime
-  have htake : ComputableInPolyTime
-      (fun p : ((CNF ℕ × (ℕ × ℕ)) × List (List Bool)) × ℕ => (p.1.2.take p.1.1.2.2).zipIdx)
-      encArg (encList (encProd encBits encUnary)) :=
-    (ComputableInPolyTime.zipIdx encBits).comp (ComputableInPolyTime.listTakeWithInput hl hlim)
-  have hfilt : ComputableInPolyTime
-      (fun p : (((CNF ℕ × (ℕ × ℕ)) × List (List Bool)) × ℕ) × (List Bool × ℕ) =>
-        p.2.2.testBit p.1.2)
-      (encProd encArg (encProd encBits encUnary)) encBool :=
-    ComputableInPolyTime.binary_testBit
-      (ComputableInPolyTime.unary_to_binary.comp (by polytime)) (by polytime)
-  have hpair : ComputableInPolyTime
-      (fun p : (((CNF ℕ × (ℕ × ℕ)) × List (List Bool)) × ℕ) × (List Bool × ℕ) =>
-        (p.1.1.1.1, p.2.1))
-      (encProd encArg (encProd encBits encUnary)) (encProd encCNF encBits) := by polytime
-  have hlist : ComputableInPolyTime
-      (fun p : ((CNF ℕ × (ℕ × ℕ)) × List (List Bool)) × ℕ =>
-        (((p.1.2.take p.1.1.2.2).zipIdx.filter fun q => q.2.testBit p.2)).map
-          fun q => prefixFormula p.1.1.1 q.1)
-      encArg (encList encCNF) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.filterWithInput htake hfilt)
-      (hpref.comp hpair)
-  have hfresh : ComputableInPolyTime
-      (fun p : ((CNF ℕ × (ℕ × ℕ)) × List (List Bool)) × ℕ => freshVar p.1.1.1) encArg encNat :=
-    (ComputableInPolyTime.binary_add'
-      (ComputableInPolyTime.binary_sum.comp SAT.computableInPolyTime_vars)
-      (ComputableInPolyTime.const 1)).comp hφ
-  exact computableInPolyTime_orCNF hfresh hlist
+  have htake := (ComputableInPolyTime.zipIdx encBits).comp (ComputableInPolyTime.listTakeWithInput
+    (by polytime : ComputableInPolyTime (fun p : T => p.1.2) encArg (encList encBits))
+    (by polytime : ComputableInPolyTime (fun p : T => p.1.1.2.2) encArg encUnary))
+  have hfilt := ComputableInPolyTime.binary_testBit
+    (ComputableInPolyTime.unary_to_binary.comp
+      (by polytime : ComputableInPolyTime (fun p : T × (List Bool × ℕ) => p.2.2) encRow encUnary))
+    (by polytime : ComputableInPolyTime (fun p : T × (List Bool × ℕ) => p.1.2) encRow encUnary)
+  have hpair : ComputableInPolyTime (fun p : T × (List Bool × ℕ) => (p.1.1.1.1, p.2.1))
+      encRow (encProd encCNF encBits) := by polytime
+  exact computableInPolyTime_orCNF (computableInPolyTime_freshVar.comp (by polytime))
+    (ComputableInPolyTime.mapWithInput (ComputableInPolyTime.filterWithInput htake hfilt)
+      (hpref.comp hpair))
 
 private theorem computableInPolyTime_ogiharaPruneOne {f : List (CNF ℕ) → List Bool}
     (hf : ComputableInPolyTime f (encList encCNF) encBits) :
@@ -1372,44 +985,22 @@ private theorem computableInPolyTime_ogiharaPruneOne {f : List (CNF ℕ) → Lis
         ogiharaPruneOne f p.1.1 p.1.2.1 p.1.2.2 p.2)
       (encProd (encProd encCNF (encProd encUnary encUnary)) (encList encBits))
       (encList encBits) := by
-  let encP := encProd encCNF (encProd encUnary encUnary)
-  let encIn := encProd encP (encList encBits)
-  have hk : ComputableInPolyTime (fun p : (CNF ℕ × (ℕ × ℕ)) × List (List Bool) => p.1.2.1)
-      encIn encUnary := by polytime
-  have hlim : ComputableInPolyTime (fun p : (CNF ℕ × (ℕ × ℕ)) × List (List Bool) => p.1.2.2)
-      encIn encUnary := by polytime
-  have hl : ComputableInPolyTime (fun p : (CNF ℕ × (ℕ × ℕ)) × List (List Bool) => p.2)
-      encIn (encList encBits) := by polytime
-  have hqs : ComputableInPolyTime
-      (fun p : (CNF ℕ × (ℕ × ℕ)) × List (List Bool) =>
-        (List.range p.1.2.1).map (ogiharaGroupCNF p.1.1 p.1.2.2 p.2))
-      encIn (encList encCNF) :=
-    ComputableInPolyTime.listTabulate hk computableInPolyTime_ogiharaGroupCNF
-  have hj : ComputableInPolyTime
-      (fun p : (CNF ℕ × (ℕ × ℕ)) × List (List Bool) =>
-        min (p.1.2.2 - 1) (ofBits (f ((List.range p.1.2.1).map
-          (ogiharaGroupCNF p.1.1 p.1.2.2 p.2)))))
-      encIn encUnary :=
-    ComputableInPolyTime.binary_min_unary'
-      (ComputableInPolyTime.unary_sub.comp (hlim.prod (ComputableInPolyTime.const 1)))
-      (ComputableInPolyTime.bitsToNat.comp (hf.comp hqs))
-  have hdel : ComputableInPolyTime
-      (fun p : (CNF ℕ × (ℕ × ℕ)) × List (List Bool) =>
-        let j := min (p.1.2.2 - 1) (ofBits (f ((List.range p.1.2.1).map
-          (ogiharaGroupCNF p.1.1 p.1.2.2 p.2))))
-        p.2.take j ++ p.2.drop (j + 1))
-      encIn (encList encBits) :=
-    ComputableInPolyTime.listAppend'
-      (ComputableInPolyTime.listTakeWithInput hl hj)
-      (ComputableInPolyTime.listDropWithInput hl
-        (ComputableInPolyTime.unary_add.comp (hj.prod (ComputableInPolyTime.const 1))))
-  have hcond : ComputableInPolyTime
-      (fun p : (CNF ℕ × (ℕ × ℕ)) × List (List Bool) => decide (p.1.2.2 ≤ p.2.length))
-      encIn encBool :=
-    ComputableInPolyTime.unary_le.comp
-      (hlim.prod ((ComputableInPolyTime.length_list encBits).comp hl))
-  exact (ComputableInPolyTime.ite' hcond hdel hl).of_enc_eq fun p => by
-    simp [ogiharaPruneOne]
+  let T := (CNF ℕ × (ℕ × ℕ)) × List (List Bool)
+  let encIn := encProd (encProd encCNF (encProd encUnary encUnary)) (encList encBits)
+  have hlim : ComputableInPolyTime (fun p : T => p.1.2.2) encIn encUnary := by polytime
+  have hl : ComputableInPolyTime (fun p : T => p.2) encIn (encList encBits) := by polytime
+  have hqs := ComputableInPolyTime.listTabulate
+    (by polytime : ComputableInPolyTime (fun p : T => p.1.2.1) encIn encUnary)
+    (g := fun p t => ogiharaGroupCNF p.1.1 p.1.2.2 p.2 t) computableInPolyTime_ogiharaGroupCNF
+  have hj := ComputableInPolyTime.binary_min_unary'
+    (ComputableInPolyTime.unary_sub.comp (hlim.prod (ComputableInPolyTime.const 1)))
+    (ComputableInPolyTime.bitsToNat.comp (hf.comp hqs))
+  have hdel := ComputableInPolyTime.listAppend' (ComputableInPolyTime.listTakeWithInput hl hj)
+    (ComputableInPolyTime.listDropWithInput hl
+      (ComputableInPolyTime.unary_add.comp (hj.prod (ComputableInPolyTime.const 1))))
+  exact (ComputableInPolyTime.ite' (ComputableInPolyTime.unary_le.comp
+    (hlim.prod ((ComputableInPolyTime.length_list encBits).comp hl))) hdel hl).of_enc_eq
+    fun p => by simp [ogiharaPruneOne]
 
 private theorem computableInPolyTime_ogiharaPrune {f : List (CNF ℕ) → List Bool}
     (hf : ComputableInPolyTime f (encList encCNF) encBits) :
@@ -1419,10 +1010,9 @@ private theorem computableInPolyTime_ogiharaPrune {f : List (CNF ℕ) → List B
       (encProd (encProd encCNF (encProd encUnary encUnary)) (encList encBits))
       (encList encBits) := by
   let encP := encProd encCNF (encProd encUnary encUnary)
-  let encIn := encProd encP (encList encBits)
   have hexp : ComputableInPolyTime
       (fun p : (CNF ℕ × (ℕ × ℕ)) × List (List Bool) => WitnessTree.expand p.2)
-      encIn (encList encBits) := by
+      (encProd encP (encList encBits)) (encList encBits) := by
     unfold WitnessTree.expand
     exact ComputableInPolyTime.flatMapWithInput (ComputableInPolyTime.snd encP _) (by polytime)
   have hsub_len : ∀ (p : CNF ℕ × (ℕ × ℕ)) (l : List (List Bool)) (i : ℕ),
@@ -1432,25 +1022,15 @@ private theorem computableInPolyTime_ogiharaPrune {f : List (CNF ℕ) → List B
     | zero => exact le_rfl
     | succ i ih =>
       rw [Function.iterate_succ_apply']
-      refine le_trans ?_ ih
+      refine (length_encList_sublist encBits ?_).trans ih
       set cur := (ogiharaPruneOne f p.1 p.2.1 p.2.2)^[i] l
-      unfold ogiharaPruneOne
-      split_ifs
-      · set j := min (p.2.2 - 1) (ofBits (f ((List.range p.2.1).map
-            (ogiharaGroupCNF p.1 p.2.2 cur))))
-        rw [encList_append, List.length_append]
-        have hdrop : (encList encBits (cur.drop (j + 1))).length ≤
-            (encList encBits (cur.drop j)).length := by
-          rcases lt_or_ge j cur.length with hlt | hge
-          · rw [List.drop_eq_getElem_cons hlt, encList_cons, List.length_append]
-            exact Nat.le_add_left _ _
-          · rw [List.drop_of_length_le hge, List.drop_of_length_le (by omega)]
-        calc (encList encBits (cur.take j)).length + (encList encBits (cur.drop (j + 1))).length
-            ≤ (encList encBits (cur.take j)).length + (encList encBits (cur.drop j)).length :=
-              Nat.add_le_add_left hdrop _
-          _ = (encList encBits cur).length := by
-              rw [← List.length_append, ← encList_append, List.take_append_drop]
-      · exact le_rfl
+      unfold ogiharaPruneOne; split_ifs
+      · set j := min (p.2.2 - 1)
+            (ofBits (f ((List.range p.2.1).map (ogiharaGroupCNF p.1 p.2.2 cur))))
+        have hdrop : (cur.drop (j + 1)).Sublist (cur.drop j) := by
+          rw [← List.drop_drop]; exact List.drop_sublist 1 (cur.drop j)
+        simpa [List.take_append_drop] using (List.Sublist.refl (cur.take j)).append hdrop
+      · exact List.Sublist.refl cur
   exact ComputableInPolyTime.iterateWith (par := Prod.fst)
     (count := fun p => (WitnessTree.expand p.2).length) (init := fun p => WitnessTree.expand p.2)
     (step := fun par s => ogiharaPruneOne f par.1 par.2.1 par.2.2 s)
@@ -1473,26 +1053,17 @@ private theorem ogiharaPrune_preserves_prefix {a b C : ℕ} (hab : a < b)
     let k := (3 * a + 1) * Nat.log 2 ((encCNF φ).length + 2) + (a * (13 + Ec) + C + b + 1)
     ∃ u ∈ ogiharaPrune f φ k (2 ^ k) l, (φ, u) ∈ witnessTree.prefixSet := by
   intro M₀ Ec k
-  have hk1 : 1 ≤ k := by dsimp [k]; omega
   have hkeep : ∀ t : ℕ, ∃ u ∈ (ogiharaPruneOne f φ k (2 ^ k))^[t] l,
       (φ, u) ∈ witnessTree.prefixSet := fun t => by
     induction t with
     | zero => exact hex
     | succ t ih =>
       rw [Function.iterate_succ_apply']
-      refine ogiharaPruneOne_preserves_prefix
-        (g := fun N => (a * Nat.log 2 (N + 1) + C) / b + 1) hk1 hspec
+      exact ogiharaPruneOne_preserves_prefix hspec
         (fun u hu => (hlen u (ogiharaPruneOne_iterate_mem t u hu)).le.trans hdepth)
-        (fun r _ => ?_) ih
-      refine ogihara_param_bound hab (encCNF φ).length _ (length_encCNF_orCNF_le ?_ ?_)
-      · calc (((((ogiharaPruneOne f φ k (2 ^ k))^[t] l).take (2 ^ k)).zipIdx.filter
-              fun p => p.2.testBit r).map fun p => prefixFormula φ p.1).length
-            ≤ (((((ogiharaPruneOne f φ k (2 ^ k))^[t] l).take (2 ^ k)).zipIdx)).length := by
-              rw [List.length_map]; exact List.length_filter_le _ _
-          _ ≤ 2 ^ k := by rw [List.length_zipIdx]; exact List.length_take_le _ _
-      · intro ψ hψ
-        obtain ⟨p, -, rfl⟩ := List.mem_map.mp hψ
-        exact length_encCNF_prefixFormula_le φ p.1
+        (fun r _ => length_encCNF_ogiharaGroupCNF_le φ k _ r)
+        (Nat.mul_pos (Nat.two_pow_pos _) (Nat.pow_pos (Nat.succ_pos _)))
+        (fun N hN => ogihara_param_bound hab _ N hN) ih
   exact hkeep l.length
 
 /-- **Ogihara's `c log n`-MC collapse**: if `SAT` is `c log n`-membership comparable for a constant
@@ -1528,7 +1099,7 @@ theorem mem_P_of_sublogMC {a b C : ℕ} (hab : a < b)
       hpar (computableInPolyTime_ogiharaPrune hf)
       (fun _ _ _ hu => ogiharaPrune_mem hu) hwidth fun φ l =>
         (ogiharaPrune_length_le Nat.one_le_two_pow l).trans (Nat.sub_le _ 1)
-  refine ⟨_, hacc_pt, fun φ => (acceptsWith_iff_of_exists_mem_prune witnessTree
+  refine ⟨_, hacc_pt, fun φ => (WitnessTree.acceptsWith_iff_of_exists_mem_prune witnessTree
     (fun _ _ hu => ogiharaPrune_mem hu) fun {depth} hdepth {l} hlen hex =>
       ogiharaPrune_preserves_prefix hab hspec φ (by simpa [witnessTree_len] using hdepth) hlen
         hex).symm⟩
@@ -1614,28 +1185,6 @@ private theorem witnessBit_mem_NP {α : Type} {enc : α ↪ List Bool} {p : Poly
     exact ⟨w.take (p.eval (enc a).length), by rw [List.length_take, hw, Nat.min_eq_left hle],
       hVw.1, hVw.2⟩
 
-private theorem eq_of_acceptCount_le_one {α : Type} {V : α × List Bool → Bool} {a : α} {m : ℕ}
-    (hle1 : acceptCount V a m ≤ 1) {w₀ w : List Bool}
-    (hw₀_len : w₀.length = m) (hw₀_V : V (a, w₀) = true)
-    (hw_len : w.length = m) (hw_V : V (a, w) = true) : w = w₀ := by
-  by_contra hne
-  let f₀ : Fin m → Bool := fun i => w₀[i.val]'(by omega)
-  let f₁ : Fin m → Bool := fun i => w[i.val]'(by omega)
-  have hf0 : List.ofFn f₀ = w₀ := List.ext_getElem (by simp [hw₀_len]) fun _ _ _ => by simp [f₀]
-  have hf1 : List.ofFn f₁ = w := List.ext_getElem (by simp [hw_len]) fun _ _ _ => by simp [f₁]
-  have hne_f : f₁ ≠ f₀ := fun h => hne (by rw [← hf1, ← hf0, h])
-  have hsub : ({f₀, f₁} : Finset (Fin m → Bool)) ⊆
-      Finset.univ.filter fun u : Fin m → Bool => V (a, List.ofFn u) = true := by
-    intro u hu
-    rcases Finset.mem_insert.mp hu with rfl | hu'
-    · exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rwa [hf0]⟩
-    · rw [Finset.mem_singleton.mp hu']
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ _, by rwa [hf1]⟩
-  have hcard : 2 ≤ acceptCount V a m := by
-    change 2 ≤ (Finset.univ.filter fun u : Fin m → Bool => V (a, List.ofFn u) = true).card
-    simpa [Finset.card_pair hne_f.symm] using Finset.card_le_card hsub
-  omega
-
 /-- **Toda's `P = UP` collapse**: if `SAT` reduces via an unbounded polynomial-time truth-table
 reduction to a `P`-selective set, then every language in `UP` lies in `P` [Toda1991Selective]. -/
 theorem UP.mem_P_of_SAT_tt_mem_PSel {α β : Type} {enc : α ↪ List Bool} {encB : β ↪ List Bool}
@@ -1670,7 +1219,7 @@ theorem UP.mem_P_of_SAT_tt_mem_PSel {α β : Type} {enc : α ↪ List Bool} {enc
       simp only [batch, List.getElem_map, List.getElem_range]
       rw [Bool.eq_iff_iff, decide_eq_true_eq]
       refine ⟨fun ⟨w, hw, hVw, hbit⟩ => ?_, fun hbit => ⟨w₀, hw₀_len, hw₀_V, ?_⟩⟩
-      · rw [eq_of_acceptCount_le_one (hle1 a) hw₀_len hw₀_V hw hVw] at hbit
+      · rw [← eq_of_acceptCount_le_one (hle1 a) hw₀_len hw₀_V hw hVw] at hbit
         rwa [List.getD_eq_getElem _ _ (by omega : i < w₀.length)] at hbit
       · rwa [List.getD_eq_getElem _ _ (by omega : i < w₀.length)]
     exact List.any_eq_true.mpr
@@ -1691,10 +1240,10 @@ theorem P_eq_UP_of_SAT_tt_mem_PSel {α β : Type} {encB : β ↪ List Bool} {B :
   Set.Subset.antisymm P_subset_UP fun _ hL => UP.mem_P_of_SAT_tt_mem_PSel hL hred hB
 
 /-- **Toda's `PromiseUSAT` solver**: if `SAT` is `≤ₜₜᵖ`-reducible to a `P`-selective set, then
-`PromiseUSAT` admits a deterministic polynomial-time solver [Toda1991Selective]. -/
-theorem exists_polyTime_solver_PromiseUSAT_of_SAT_tt_mem_PSel {β : Type} {encB : β ↪ List Bool}
+`PromiseUSAT ∈ PromiseP encCNF` [Toda1991Selective]. -/
+theorem PromiseUSAT_mem_PromiseP_of_SAT_tt_mem_PSel {β : Type} {encB : β ↪ List Bool}
     {B : Set β} (hred : PolyTimeTruthTableReducible encCNF encB SAT B) (hB : B ∈ PSel encB) :
-    ∃ f : CNF ℕ → Bool, ComputableInPolyTime f encCNF encBool ∧ PromiseUSAT.SolvedBy f := by
+    PromiseUSAT ∈ PromiseP encCNF := by
   classical
   obtain ⟨r, q, d, ⟨hr, hq, hd⟩, hSAT⟩ := hred
   obtain ⟨g, hg, hsel⟩ := mem_PSel_iff_bool.1 hB
@@ -1709,7 +1258,8 @@ theorem exists_polyTime_solver_PromiseUSAT_of_SAT_tt_mem_PSel {β : Type} {encB 
     ComputableInPolyTime.anyWithInput
       ((computableInPolyTime_batchCandidates hr hq hd hg).comp hbatch)
       SAT.computableInPolyTime_verifier
-  refine ⟨f, hf, solvedBy_PromiseUSAT_iff.mpr ⟨fun φ hφ => ?_, fun φ hfT => ?_⟩⟩
+  refine mem_PromiseP_iff.mpr
+    ⟨f, hf, solvedBy_PromiseUSAT_iff.mpr ⟨fun φ hφ => ?_, fun φ hfT => ?_⟩⟩
   · obtain ⟨σ, hσ, huniq⟩ := hφ
     have hvec : (batch φ).map (fun ψ => decide (ψ ∈ SAT)) = φ.vars.map σ := by
       simp only [batch, List.map_map]
@@ -1730,54 +1280,16 @@ theorem exists_polyTime_solver_PromiseUSAT_of_SAT_tt_mem_PSel {β : Type} {encB 
 then `NP = RP` for every encoding [Toda1991Selective], [ValiantVazirani1986]. -/
 theorem NP_eq_RP_of_SAT_tt_mem_PSel {α β : Type} {encB : β ↪ List Bool} {B : Set β}
     (hred : PolyTimeTruthTableReducible encCNF encB SAT B) (hB : B ∈ PSel encB)
-    (enc : α ↪ List Bool) : NP enc = RP enc := by
-  obtain ⟨f, hf, hsol⟩ := exists_polyTime_solver_PromiseUSAT_of_SAT_tt_mem_PSel hred hB
-  let fBits (w : List Bool) : Bool := f (cnfDecoder.decode w)
-  have hfBits : ComputableInPolyTime fBits encBits encBool :=
-    hf.comp cnfDecoder.computableInPolyTime
-  let Asol : Set (List Bool) := {w | fBits w = true}
-  have hAsol : Asol ∈ P encBits := ⟨fBits, hfBits, fun _ => Iff.rfl⟩
-  have hsolA : PromiseUSAT.SolvedBy fun φ =>
-      @decide (encCNF φ ∈ Asol) (Classical.propDecidable _) := by
-    convert hsol using 1
-    funext φ
-    rw [Bool.eq_iff_iff, @decide_eq_true_eq _ (Classical.propDecidable _)]
-    simp [Asol, fBits, cnfDecoder.decode_enc]
-  refine Set.Subset.antisymm (fun L hL => ?_) RP_subset_NP
-  obtain ⟨p, V, hV, hdec⟩ := NP_subset_RPWithOracle_of_solvedBy hsolA enc hL
-  exact ⟨p, V, hV.computableInPolyTime hAsol, hdec⟩
-
-/-- **Truth-table reductions enter `P` with an oracle**: if `L ≤ₜₜᵖ B` and `L_B` agrees with `B`
-on `encB`, then `L ∈ P^{L_B}`. -/
-theorem PolyTimeTruthTableReducible.mem_PWithOracle {α β : Type} {encA : α ↪ List Bool}
-    {encB : β ↪ List Bool} {L : Set α} {B : Set β} {L_B : Set (List Bool)}
-    (hred : PolyTimeTruthTableReducible encA encB L B) (hLB : ∀ b, b ∈ B ↔ encB b ∈ L_B) :
-    L ∈ PWithOracle L_B encA := by
-  classical
-  obtain ⟨r, q, d, ⟨hr, hq, hd⟩, hL⟩ := hred
-  have hbatch : ComputableInPolyTime
-      (fun a => (List.range (r a)).map fun i => encB (q (a, i))) encA (encList encBits) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hr) hq.encoding_comp
-  have hans := (computableInPolyTimeWithOracle_map_mem L_B).preprocess hbatch
-  refine ⟨fun a => d (a, truthTableAnswers (q ⁻¹' B) r a), ?_, hL⟩
-  convert hans.map_with (g := fun a ans => d (a, ans)) hd using 2 with a
-  rw [truthTableAnswers_eq_map_range, List.map_map]
-  refine congrArg (fun ans => d (a, ans)) (List.map_congr_left fun i _ => ?_)
-  simp only [Function.comp_apply, Set.mem_preimage]
-  rw [Bool.eq_iff_iff, decide_eq_true_eq, decide_eq_true_eq]
-  exact hLB (q (a, i))
+    (enc : α ↪ List Bool) : NP enc = RP enc :=
+  NP_eq_RP_of_PromiseUSAT_mem_PromiseP (PromiseUSAT_mem_PromiseP_of_SAT_tt_mem_PSel hred hB) enc
 
 /-- **`P`-selective sets only truth-table absorb `P/poly` languages**: if `L ≤ₜₜᵖ B` and
 `B ∈ PSel`, then `L ∈ P/poly` [Ko1983]. -/
 theorem PolyTimeTruthTableReducible.mem_PPolyOn_of_mem_PSel {α β : Type} {encA : α ↪ List Bool}
     {encB : β ↪ List Bool} {L : Set α} {B : Set β}
     (hred : PolyTimeTruthTableReducible encA encB L B) (hB : B ∈ PSel encB) :
-    L ∈ PPolyOn encA := by
-  obtain ⟨L_B, hLB_pp, hLB_iff⟩ := PSel_subset_PPolyOn hB
-  obtain ⟨S, hS, hLBS⟩ :=
-    mem_PPolyOn_iff_exists_mem_SPARSE_mem_PWithOracle.mp (mem_PPolyOn_encBits_iff.mpr hLB_pp)
-  exact PWithOracle_subset_PPolyOn hS encA
-    (PWithOracle_subset_of_mem_PWithOracle hLBS encA (hred.mem_PWithOracle hLB_iff))
+    L ∈ PPolyOn encA :=
+  hred.mem_PPolyOn (PSel_subset_PPolyOn hB)
 
 /-- **Ko + Karp–Lipton (`PH = Σ₂^P`)**: if `SAT` is `≤ₜₜᵖ`-reducible to a `P`-selective set, then
 the polynomial hierarchy collapses to its second level for every encoding [Ko1983],
