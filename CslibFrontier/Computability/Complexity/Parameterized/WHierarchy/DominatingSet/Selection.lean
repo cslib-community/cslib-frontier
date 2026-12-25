@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.Clique.OfAdj
 public import CslibFrontier.Computability.Complexity.Problems.DominatingSet
+import CslibFrontier.Computability.Complexity.Problems.Graph.OfAdj
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Tactic.PolyTime
 
@@ -22,11 +22,12 @@ problem has a solution (`DominatingSet.selectionGraph_mem_iff`). Its vertices ar
 which are pairwise adjacent, and two copies of every constraint, adjacent to the candidates that
 meet it.
 
-For every label some constraint must be met only by the candidates of the label. Its two copies
-need a selected vertex each, and those of different labels need different ones. With as many
-vertices as labels, one vertex then serves both copies, so it is a candidate. This use of two
-copies replaces the usual gadget that forces a vertex in every group of candidates; the formulation
-is this library's.
+Given a nonempty, duplicate-free list of labels, every label must have a distinguished
+constraint that is pairwise distinct across labels and met only by candidates of that label. Its two
+copies need a selected vertex each, and distinct constraints of different labels keep those vertices
+distinct across labels. With as many vertices as labels, one vertex then serves both copies, so it
+is a candidate. This use of two copies replaces the usual gadget that forces a vertex in every group
+of candidates; the formulation is this library's.
 
 ## Main definitions
 
@@ -195,10 +196,12 @@ private theorem exists_selection {vs : List V} {cs : List C} {meets : C → V �
   · cases h
   · exact Sum.inl.inj (Option.some.inj h) ▸ hm
 
-/-- **Selection as domination.** Let every label `l` have a constraint `own l` that only candidates
-of label `l` meet. The selection graph has a dominating set with as many vertices as there are
-labels exactly when one candidate of every label can be selected so that every constraint is met by
-a selected candidate. -/
+/-- **Selection as domination.** Given a nonempty, duplicate-free list of labels `labels`
+(`labels ≠ []`, `labels.Nodup`) such that every label `l` has a distinguished constraint
+`own l ∈ cs`, pairwise distinct across labels (`Function.Injective own`), that only candidates of
+label `l` meet, the selection graph has a dominating set with as many vertices as there are labels
+(`labels.length`) exactly when one candidate of every label can be selected so that every
+constraint is met by a selected candidate. -/
 theorem selectionGraph_mem_iff {vs : List V} {cs : List C} {meets : C → V → Bool}
     {labels : List L} {label : V → L} {own : L → C} (hne : labels ≠ []) (hnd : labels.Nodup)
     (hinj : Function.Injective own) (hown : ∀ l ∈ labels, own l ∈ cs)

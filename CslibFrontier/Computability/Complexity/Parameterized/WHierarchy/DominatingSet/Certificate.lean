@@ -55,7 +55,16 @@ open WeftOne (encClaimList)
 
 /-! ### Light wires -/
 
-/-- Whether wire `w` has weft at most one and depth at most `d`. -/
+/-- Whether wire `w` is a valid wire index (`w < n + gates.length`) of weft at most one and depth
+at most `d`.
+
+Intended for well-formed gate lists (`Program.IsCodeFrom Unbounded.signature n 0 gates`, see
+`lightWire_iff`). On malformed wire references (such as self-references, forward references, or
+out-of-range arguments inside a gate), `Circuit.rawDepthWithTable` and `Circuit.rawDepthTable`
+default unavailable table lookups via `table.getD · 0` to `0` (unlike `WeftOne.smallDepths`, which
+defaults unavailable wire lookups to `d + 1`), so e.g. `lightWire 1 0 [(.not, [0])] 0 = true`
+because the self-reference reads the unavailable wire `0` at depth/weft `0`. Out-of-range queried
+wires `w ≥ n + gates.length` are still rejected. -/
 @[expose]
 def lightWire (d n : ℕ) (gates : List (Unbounded.Op × List ℕ)) (w : ℕ) : Bool :=
   decide (w < n + gates.length) &&

@@ -488,7 +488,7 @@ private theorem exists_claimable {g : Op × List ℕ} (hg : 2 < g.1.arity) :
 claims whose checks have weft at most `t` and are no deeper than the wire, such that with any
 correct claims including them, Kleene evaluation of the gates with the claimed ones replaced knows
 the wire. -/
-theorem exists_claims {t n : ℕ} {gates : List (Op × List ℕ)}
+private theorem exists_claims {t n : ℕ} {gates : List (Op × List ℕ)}
     (h : Program.IsCodeFrom signature n 0 gates) {x : List Bool} (hx : x.length = n) {w : ℕ}
     (hw : w < n + gates.length)
     (hwd : (evalCode (depthInterpretation (largeGateCost signature)) 0 (List.replicate n 0)

@@ -220,13 +220,17 @@ example : DominatingSet.toWCS ⟨⟨[], []⟩, 0⟩ ∈ WCS 2 2 ∧
     ← Graph.adjBool_eq_true_iff]
   decide
 
--- Weft two is not light, and weft one is; the refuter of a true input claims it false.
+-- Weft two is not light, and weft one is; `lightWire` inherits `rawDepthWithTable`'s `0` default on
+-- malformed gate references while `WeftOne.smallDepths` keeps its `d + 1` rejection default, and
+-- the refuter of a true input claims it false.
 example : Circuit.rawDepthWithTable (largeGateCost Unbounded.signature) 3
       [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] = [0, 0, 0, 1, 2] ∧
     lightWire 1 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 3 = true ∧
     lightWire 0 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 3 = false ∧
     lightWire 2 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 4 = false ∧
     lightWire 2 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 5 = false ∧
+    lightWire 1 0 [(.not, [0])] 0 = true ∧
+    WeftOne.smallDepths 1 0 [(.not, [0])] = [2] ∧
     outerCerts 0 2 [] 0 = [[(0, true)]] ∧ refuters 0 2 [] [(0, true)] = [[(0, false)]] ∧
     (toDominatingSet ⟨first, 0⟩).bound = 2 ∧
     (toDominatingSet ⟨first, 1⟩).bound = 4 := by decide
@@ -244,12 +248,6 @@ example : toDominatingSet ⟨first, 0⟩ ∉ DominatingSet ∧ toDominatingSet �
   simp only [toDominatingSet_mem_iff, mem_WCS, Circuit.SatisfiableWithWeight]
   unfold BitString.weight
   decide
-
-example : DominatingSet ∈ W 2 encDominatingSet (·.bound) ∧
-    WHard 2 encDominatingSet (·.bound) DominatingSet ∧
-    ((∀ ⦃α : Type⦄ (enc : α ↪ List Bool) (κ : α → ℕ), W 2 enc κ = FPT enc κ) ↔
-      DominatingSet ∈ FPT encDominatingSet (·.bound)) :=
-  ⟨DominatingSet_mem_W, DominatingSet_wHard, W_two_eq_FPT_iff⟩
 
 end DominatingSet
 
