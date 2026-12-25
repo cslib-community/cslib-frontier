@@ -6,6 +6,7 @@ Authors: Mayank Rathee
 
 module
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 public import CslibFrontier.Crypto.Protocols.FRI.BatchSoundness
 import CslibFrontier.Crypto.Protocols.FRI.Concrete
 import CslibFrontier.Crypto.Protocols.FRI.SmallPrimeFields
@@ -71,12 +72,14 @@ Exercises every public definition and theorem of
    `smoothBatchRound0GapBound_of_johnson`, `smoothBatchRound0Escape_of_johnson` (`< 1 / 10 ^ 8`),
    and `smoothBatchRound0Escape_of_johnson_eta` (`< 1 / 100`) over `𝔽_{65537^4}`.
 5. **Suite 5 (`GoldilocksExt2`, `BabyBearExt4`, `KoalaBearExt4`, `N = 2 ^ 14, d = 17, m = 14,
-   q = 123`, `friBatchBCS_romSoundness_succWithin_of_{unique,johnson_eta}` & `FieldCodecs`).**
+   q = 123`, `friBatchBCS_romSoundness_succWithin_of_{unique,johnson_eta}` & local fixed-width
+   extension codecs reusing `FRI.decZMod`).**
    Instantiates concrete `Game.SuccWithin` compiled batched BCS-FRI ROM soundness on
    `mkBatchCheater` and `not_mem_batchProximityLang_of_monomial_term`, verifying
    `WithinBCSProverQueries`, out-of-language statements, and `< 1` total `bcsROMError` at
    `σ = 256` in both the unique-decoding (`e = 57343`) and conjecture-free Johnson
-   (`e = 82575, η = 1 / 100`) regimes, plus `KoalaBearExt4` codec wiring.
+   (`e = 82575, η = 1 / 100`) regimes, plus `KoalaBearExt4` codec wiring and permissive-decoder
+   boundary witnesses.
 -/
 
 namespace CslibFrontierTests.Crypto.FRIBatchSoundness
@@ -912,12 +915,111 @@ end ExtensionFieldGF65537_4
 section SmallPrimeBCSROM
 
 open Cslib.Crypto
+open CslibFrontierTests.Crypto.FRI (dim0_of_stepLog_one)
 
-private theorem dim0_of_stepLog_one_bcs {F : Type} [Field F] {params : FRISmoothParams F}
-    (hstep : params.stepLog = fun _ => 1) (hk : params.kFinal = 1) :
-    params.dim 0 = 2 ^ params.m := by
-  simp only [FRISmoothParams.dim, FRISmoothParams.totalLog, FRISmoothParams.cumLog, hk, hstep,
-    friCumLog_const_one le_rfl, friCumLog_zero, Nat.sub_zero, one_mul]
+/-! Local fixed-width little-endian `List Bool` encoders and permissive left-inverse decoders
+reusing `Cslib.Crypto.Protocols.FRI.decZMod` (`(Turing.MultiTapeTM.ofBits bs : ZMod p)`).
+These decoders are deliberately permissive: they accept arbitrary-length `List Bool` inputs
+without length rejection, reduce decoded limb values modulo `p`, and pass the remaining suffix
+after fixed `w`-bit slices to the final limb; their formal contract is `Function.LeftInverse` on
+the encoder image whenever `p ≤ 2 ^ w`, matching `friBatchBCS_romSoundness_succWithin_of_*`. -/
+
+private def encodeZModLE (w p : ℕ) (x : ZMod p) : List Bool :=
+  Cslib.BitString.lowBits w x.val
+
+private theorem encodeZModLE_length (w p : ℕ) (x : ZMod p) :
+    (encodeZModLE w p x).length = w :=
+  Cslib.BitString.length_lowBits w x.val
+
+private theorem decZMod_encodeZModLE {w p : ℕ} [NeZero p] (hp : p ≤ 2 ^ w) :
+    Function.LeftInverse (decZMod p) (encodeZModLE w p) := fun x => by
+  simp only [decZMod, encodeZModLE,
+    Turing.MultiTapeTM.ofBits_lowBits (lt_of_lt_of_le (ZMod.val_lt x) hp), ZMod.natCast_zmod_val]
+
+private theorem take_drop_append_chunk {α : Type*} (a b : List α) {k : ℕ} (ha : a.length = k) :
+    (a ++ b).take k = a ∧ (a ++ b).drop k = b :=
+  ⟨List.take_left' ha, List.drop_left' ha⟩
+
+private def encodeQuadraticAlgebraLE (w p : ℕ) {a b : ZMod p}
+    (x : QuadraticAlgebra (ZMod p) a b) : List Bool :=
+  encodeZModLE w p x.re ++ encodeZModLE w p x.im
+
+private def decodeQuadraticAlgebraLE (w p : ℕ) {a b : ZMod p} (bs : List Bool) :
+    QuadraticAlgebra (ZMod p) a b :=
+  ⟨decZMod p (bs.take w), decZMod p (bs.drop w)⟩
+
+private theorem encodeQuadraticAlgebraLE_length (w p : ℕ) {a b : ZMod p}
+    (x : QuadraticAlgebra (ZMod p) a b) :
+    (encodeQuadraticAlgebraLE w p x).length = 2 * w := by
+  simp only [encodeQuadraticAlgebraLE, List.length_append, encodeZModLE_length]
+  omega
+
+private theorem decodeQuadraticAlgebraLE_leftInverse {w p : ℕ} [NeZero p] {a b : ZMod p}
+    (hp : p ≤ 2 ^ w) :
+    Function.LeftInverse (decodeQuadraticAlgebraLE w p (a := a) (b := b))
+      (encodeQuadraticAlgebraLE w p (a := a) (b := b)) := fun x => by
+  obtain ⟨ht, hd⟩ := take_drop_append_chunk (encodeZModLE w p x.re) (encodeZModLE w p x.im)
+    (encodeZModLE_length w p x.re)
+  exact QuadraticAlgebra.ext
+    (by simpa only [decodeQuadraticAlgebraLE, encodeQuadraticAlgebraLE, ht] using
+      decZMod_encodeZModLE hp x.re)
+    (by simpa only [decodeQuadraticAlgebraLE, encodeQuadraticAlgebraLE, hd] using
+      decZMod_encodeZModLE hp x.im)
+
+private def encodeBinomialExt4LE (w p : ℕ) {W : ZMod p}
+    (x : BinomialExt4 (ZMod p) W) : List Bool :=
+  encodeZModLE w p x.c0 ++ (encodeZModLE w p x.c1 ++
+    (encodeZModLE w p x.c2 ++ encodeZModLE w p x.c3))
+
+private def decodeBinomialExt4LE (w p : ℕ) {W : ZMod p} (bs : List Bool) :
+    BinomialExt4 (ZMod p) W :=
+  let bs1 := bs.drop w
+  let bs2 := bs1.drop w
+  let bs3 := bs2.drop w
+  ⟨decZMod p (bs.take w), decZMod p (bs1.take w), decZMod p (bs2.take w), decZMod p bs3⟩
+
+private theorem encodeBinomialExt4LE_length (w p : ℕ) {W : ZMod p}
+    (x : BinomialExt4 (ZMod p) W) :
+    (encodeBinomialExt4LE w p x).length = 4 * w := by
+  simp only [encodeBinomialExt4LE, List.length_append, encodeZModLE_length]
+  omega
+
+private theorem decodeBinomialExt4LE_leftInverse {w p : ℕ} [NeZero p] {W : ZMod p}
+    (hp : p ≤ 2 ^ w) :
+    Function.LeftInverse (decodeBinomialExt4LE w p (W := W))
+      (encodeBinomialExt4LE w p (W := W)) := fun x => by
+  obtain ⟨ht0, hd0⟩ := take_drop_append_chunk (encodeZModLE w p x.c0)
+    (encodeZModLE w p x.c1 ++ (encodeZModLE w p x.c2 ++ encodeZModLE w p x.c3))
+    (encodeZModLE_length w p x.c0)
+  obtain ⟨ht1, hd1⟩ := take_drop_append_chunk (encodeZModLE w p x.c1)
+    (encodeZModLE w p x.c2 ++ encodeZModLE w p x.c3) (encodeZModLE_length w p x.c1)
+  obtain ⟨ht2, hd2⟩ := take_drop_append_chunk (encodeZModLE w p x.c2)
+    (encodeZModLE w p x.c3) (encodeZModLE_length w p x.c2)
+  exact BinomialExt4.ext
+    (by simpa only [decodeBinomialExt4LE, encodeBinomialExt4LE, ht0] using
+      decZMod_encodeZModLE hp x.c0)
+    (by simpa only [decodeBinomialExt4LE, encodeBinomialExt4LE, hd0, ht1] using
+      decZMod_encodeZModLE hp x.c1)
+    (by simpa only [decodeBinomialExt4LE, encodeBinomialExt4LE, hd0, hd1, ht2] using
+      decZMod_encodeZModLE hp x.c2)
+    (by simpa only [decodeBinomialExt4LE, encodeBinomialExt4LE, hd0, hd1, hd2] using
+      decZMod_encodeZModLE hp x.c3)
+
+-- Permissive-decoder and fixed-width length boundary witnesses: non-canonical lengths decode
+-- without error, canonical words round-trip when `p ≤ 2 ^ w`, and both extension codecs emit
+-- fixed 128-bit leaf payloads for `GoldilocksExt2` and `BabyBearExt4`.
+example : decodeQuadraticAlgebraLE 2 3 (a := (2 : ZMod 3)) (b := 0) [] = 0 := by decide
+
+example :
+    decodeBinomialExt4LE 2 3 (W := (2 : ZMod 3))
+      (encodeBinomialExt4LE 2 3 (⟨1, 2, 0, 1⟩ : BinomialExt4 (ZMod 3) 2)) = ⟨1, 2, 0, 1⟩ := by
+  decide
+
+example (x : GoldilocksExt2) (y : BabyBearExt4) :
+    (encodeQuadraticAlgebraLE 64 Cslib.Crypto.Protocols.FRI.goldilocksP x).length = 128 ∧
+      (encodeBinomialExt4LE 32 babyBearP y).length = 128 :=
+  ⟨encodeQuadraticAlgebraLE_length 64 Cslib.Crypto.Protocols.FRI.goldilocksP x,
+   encodeBinomialExt4LE_length 32 babyBearP y⟩
 
 private theorem withinBCSProverQueries_mkBatchCheater {F : Type} [Field F] [DecidableEq F]
     (params : FRISmoothParams F) (t : ℕ) (encSym : F → List Bool)
@@ -1001,7 +1103,7 @@ example :
           (params.batchProximityLang 6 57343) (P 256) 256) ≤ bound ∧
       bound < 1 := by
   intro params badStmt P bud bound
-  have hdim : params.dim 0 = 2 ^ 14 := dim0_of_stepLog_one_bcs rfl rfl
+  have hdim : params.dim 0 = 2 ^ 14 := dim0_of_stepLog_one rfl rfl
   have hadm := withinBCSProverQueries_mkBatchCheater params 6
     (encodeQuadraticAlgebraLE 64 Cslib.Crypto.Protocols.FRI.goldilocksP) badStmt 256
   have hsucc := friBatchBCS_romSoundness_succWithin_of_unique params 6 (e := 57343)
@@ -1058,7 +1160,7 @@ example :
           (params.batchProximityLang 5 82575) (P 256) 256) ≤ bound ∧
       bound < 1 := by
   intro params badStmt P bud bound
-  have hdim : params.dim 0 = 2 ^ 14 := dim0_of_stepLog_one_bcs rfl rfl
+  have hdim : params.dim 0 = 2 ^ 14 := dim0_of_stepLog_one rfl rfl
   have hrate : (((2 ^ 14 : ℕ) : ℝ) / (2 ^ 17 : ℝ)) = 1 / 8 := by norm_num
   have he : ((82575 : ℕ) : ℝ) / (2 ^ params.d : ℝ) ≤
       1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) - 1 / 100 := by
@@ -1133,7 +1235,7 @@ example :
           ((((2 ^ 17 - 57343 - 1 : ℕ) : ℝ≥0) / ((2 ^ 17 : ℕ) : ℝ≥0)) ^ 123))) := by
   intro params
   exact friBatchBCS_romSoundness_succWithin_of_unique params 5 (e := 57343)
-    (by rw [dim0_of_stepLog_one_bcs rfl rfl]; decide)
+    (by rw [dim0_of_stepLog_one rfl rfl]; decide)
     (decodeBinomialExt4LE_leftInverse (w := 32) (p := koalaBearP)
       (W := (koalaBearW : ZMod koalaBearP)) (by decide))
 
