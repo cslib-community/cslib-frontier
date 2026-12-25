@@ -7,9 +7,14 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Contribution
-public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Copy
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescriptorDigits
+public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.PortDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Decode
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Compile
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.WithCallsDigits.Line
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Contribution
+import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.Copy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # The contribution of a descriptor as a digit procedure
@@ -116,21 +121,28 @@ theorem gatedTerm_digitProc {self tst : ℕ} {a : TermIdx} {pl J J' D b B V n : 
     (hregs : ∀ g, Ok g → T g → g.getD a.num 0 = num g ∧ g.getD a.den 0 = den g ∧
       g.getD a.flag 0 = if neg g then 1 else 0)
     (hq : ∀ g, Ok g → T g → 0 < den g ∧ num g ≤ den g ∧ den g ≤ V)
-    (hJV : J + 1 ≤ V) (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D)
-    (hW : 16 * (2 * B + 1) ≤ W) (hB : J / 4 + 24 ≤ B) (hJ : J' + 16 ≤ J)
-    (hW12 : 2 * (encNat 12).length + 1 ≤ W) :
+    (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D)
+    (hW : 16 * (2 * B + 1) ≤ W) (hB : J / 4 + 24 ≤ B) (hJ : J' + 16 ≤ J) :
     DigitProc P w W G pl self Ok (fun g t =>
       (if T g then (termExpr (neg g) (num g) (den g)).digits (fun _ => z g) t else zeroDig).val)
       J' D (max (b + 16 * D + 2008) n + 4) := by
-  have ht := termBody_digitProc (Ok := fun g => Ok g ∧ T g) (J' := J') hterm hneg hmul hcst hpl
-    hz (fun g _ => isSignedStream_val (z g)) (fun g hg => hzv g hg.1 hg.2)
+  have hM := add_1024_le_two_pow hB
+  have hWJ : 3 * (2 * (encNat (max J V)).length + 1) ≤ W := by
+    rcases le_total J V with h | h
+    · rwa [max_eq_right h]
+    · have := Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow (a := J) (p := B) (by omega)
+      rw [max_eq_left h]
+      omega
+  have ht := termBody_digitProc (Ok := fun g => Ok g ∧ T g) (J' := J') (V := max J V) hterm hneg
+    hmul hcst hpl hz (fun g _ => isSignedStream_val (z g)) (fun g hg => hzv g hg.1 hg.2)
     (fun g hg => by
       obtain ⟨h1, h2, h3⟩ := hregs g hg.1 hg.2
       obtain ⟨q1, q2, q3⟩ := hq g hg.1 hg.2
-      refine ⟨h2 ▸ q1, h1 ▸ h2 ▸ q2, h2 ▸ q3, ?_⟩
+      have hVm := le_max_right J V
+      refine ⟨h2 ▸ q1, h1 ▸ h2 ▸ q2, h2 ▸ q3.trans hVm, ?_⟩
       rw [h3]
       split <;> omega)
-    (by omega) hWV hD hW hB hJ
+    (le_max_left _ _) hWJ hD hW hB hJ
   have ht' : DigitProc P w W G pl a.self (fun g => Ok g ∧ T g)
       (fun g t => ((termExpr (neg g) (num g) (den g)).digits (fun _ => z g) t).val) J' D
       (b + 16 * D + 2008) := ht.congr fun g hg => by
@@ -139,8 +151,9 @@ theorem gatedTerm_digitProc {self tst : ℕ} {a : TermIdx} {pl J J' D b B V n : 
     rw [termExpr_digits_val (hq g hg.1 hg.2).2.1 (z g) (hzv g hg.1 hg.2) t]
     simp only [termX, h1, h2, h3]
     cases neg g <;> simp
-  refine (gateBody_digitProc hself htst ht' (fun g _ _ => isSignedStream_val _) hW12).congr
-    fun g _ => ?_
+  have h12 : (encNat 12).length = 4 := by decide
+  refine (gateBody_digitProc hself htst ht' (fun g _ _ => isSignedStream_val _)
+    (by omega)).congr fun g _ => ?_
   funext t
   split <;> simp [zeroDig]
 
@@ -164,29 +177,31 @@ theorem contributionDigits_digitProc {m : ℕ} {self tst : ℕ} {a : TermIdx} {p
     (hzv : ∀ g, Ok g → (dsc g).encodedEndpoint read.basePort p τ rounds N M d P' σ
       read.position x = some y → ν = (dsc g).kind.signal →
       |streamVal fun t => ((dsc g).portDigits read c p τ rounds N M d P' σ x t).val| ≤ 1)
-    (hregs : ∀ g, Ok g → g.getD a.num 0 = (dsc g).scaleNum P' τ.frame.a d ∧
+    (hregs : ∀ g, Ok g → (dsc g).encodedEndpoint read.basePort p τ rounds N M d P' σ
+      read.position x = some y → ν = (dsc g).kind.signal →
+      g.getD a.num 0 = (dsc g).scaleNum P' τ.frame.a d ∧
       g.getD a.den 0 = (dsc g).scaleDen ζBits margin P' τ.frame.a p.walk M d ∧
       g.getD a.flag 0 = if (dsc g).negativeTerm τ.frame.a d then 1 else 0)
-    (hq : ∀ g, Ok g → 0 < (dsc g).scaleDen ζBits margin P' τ.frame.a p.walk M d ∧
+    (hq : ∀ g, Ok g → (dsc g).encodedEndpoint read.basePort p τ rounds N M d P' σ
+      read.position x = some y → ν = (dsc g).kind.signal →
+      0 < (dsc g).scaleDen ζBits margin P' τ.frame.a p.walk M d ∧
       (dsc g).scaleNum P' τ.frame.a d ≤ (dsc g).scaleDen ζBits margin P' τ.frame.a p.walk M d ∧
       (dsc g).scaleDen ζBits margin P' τ.frame.a p.walk M d ≤ V)
-    (hJV : J + 1 ≤ V) (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D)
-    (hW : 16 * (2 * B + 1) ≤ W) (hB : J / 4 + 24 ≤ B) (hJ : J' + 16 ≤ J)
-    (hW12 : 2 * (encNat 12).length + 1 ≤ W) :
+    (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D)
+    (hW : 16 * (2 * B + 1) ≤ W) (hB : J / 4 + 24 ≤ B) (hJ : J' + 16 ≤ J) :
     DigitProc P w W G pl self Ok (fun g t => ((dsc g).contributionDigits read p τ rounds N M d P'
       ζBits c margin σ x y ν t).val) J' D (max (b + 16 * D + 2008) n + 4) := by
   refine (gatedTerm_digitProc hself htst hterm hneg hmul hcst hpl
     (hz.of_imp fun g hg => ⟨hg.1, of_decide_eq_true hg.2⟩)
     (fun g hg hT => hzv g hg (of_decide_eq_true hT).1 (of_decide_eq_true hT).2)
-    (fun g hg _ => hregs g hg) (fun g hg _ => hq g hg) hJV hWV hD hW hB hJ
-    hW12).congr fun g _ => ?_
+    (fun g hg hT => hregs g hg (of_decide_eq_true hT).1 (of_decide_eq_true hT).2)
+    (fun g hg hT => hq g hg (of_decide_eq_true hT).1 (of_decide_eq_true hT).2) hWV hD hW hB
+    hJ).congr fun g _ => ?_
   funext t
   by_cases h : (dsc g).encodedEndpoint read.basePort p τ rounds N M d P' σ read.position x =
       some y ∧ ν = (dsc g).kind.signal
-  · rw [(dsc g).contributionDigits_of_ends read p τ rounds N M d P' ζBits c margin σ x y ν h,
-      ite_eq_left (decide_eq_true h)]
-  · rw [(dsc g).contributionDigits_of_not_ends read p τ rounds N M d P' ζBits c margin σ x y ν h,
-      ite_eq_right (fun h' => h (of_decide_eq_true h'))]
+  · rw [Desc.contributionDigits, ite_eq_left h, ite_eq_left (decide_eq_true h)]
+  · rw [Desc.contributionDigits, ite_eq_right h, ite_eq_right (fun h' => h (of_decide_eq_true h'))]
 
 /-! ### The line chosen by the kind -/
 
@@ -194,7 +209,7 @@ theorem contributionDigits_digitProc {m : ℕ} {self tst : ℕ} {a : TermIdx} {p
 which flag the exact, the product and the copy kinds, choose among the procedures `de`, `dp`,
 `dc` and `dr` of the exact, the product, the copy and the other kinds. If each answers the
 digits `x` for its kinds, the root `self` answers `x`. -/
-theorem lineDispatch_digitProc {m : ℕ} {self s₁ s₂ fe fp fc de dp dc dr pl J D b V : ℕ}
+theorem lineDispatch_digitProc {m : ℕ} {self s₁ s₂ fe fp fc de dp dc dr pl J D b : ℕ}
     {Ok : List ℕ → Prop} {x : List ℕ → ℕ → ℤ} (κ : List ℕ → DescKind (Fin (m + 1)))
     (hself : P.body self = rangeBody fe 0 s₁ de) (h₁ : P.body s₁ = rangeBody fp 0 s₂ dp)
     (h₂ : P.body s₂ = rangeBody fc 0 dr dc) (hpl : pl ≠ fe ∧ pl ≠ fp ∧ pl ≠ fc)
@@ -206,10 +221,9 @@ theorem lineDispatch_digitProc {m : ℕ} {self s₁ s₂ fe fp fc de dp dc dr pl
     (hc : DigitProc P w W G pl dc (fun g => Ok g ∧ (κ g).isCopy) x J D b)
     (hr : DigitProc P w W G pl dr
       (fun g => Ok g ∧ κ g ≠ .exact ∧ κ g ≠ .product ∧ (κ g).isCopy = false) x J D b)
-    (hx : ∀ g, Ok g → IsSignedStream (x g)) (hV : 12 ≤ V)
-    (hWV : 2 * (encNat V).length + 1 ≤ W) :
+    (hx : ∀ g, Ok g → IsSignedStream (x g)) (hW : 2 * (encNat 12).length + 1 ≤ W) :
     DigitProc P w W G pl self Ok x J D (b + 12) := by
-  have hf1 : ∀ g, Ok g → ∀ f ∈ [fe, fp, fc], g.getD f 0 ≤ V := fun g hg f hf => by
+  have hf1 : ∀ g, Ok g → ∀ f ∈ [fe, fp, fc], g.getD f 0 ≤ 12 := fun g hg f hf => by
     obtain ⟨h1, h2, h3⟩ := hflags g hg
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
     rcases hf with rfl | rfl | rfl
@@ -242,7 +256,7 @@ theorem lineDispatch_digitProc {m : ℕ} {self s₁ s₂ fe fp fc de dp dc dr pl
         · rw [h3, hk] at hg
           exact absurd hg.2 (by simp)
         · rfl)
-      (fun g hg => hx g hg.1.1) (fun g hg => hf1 g hg.1.1 fc (by simp)) hV hWV
+      (fun g hg => hx g hg.1.1) (fun g hg => hf1 g hg.1.1 fc (by simp)) le_rfl hW
   have k₁ : DigitProc P w W G pl s₁ (fun g => Ok g ∧ g.getD fe 0 ≤ 0) x J D (b + 4 + 4) :=
     rangeBody_digitProc h₁ hpl.2.1 k₂
       ((hp.mono (Nat.le_add_right b 4)).of_imp fun g hg => by
@@ -251,7 +265,7 @@ theorem lineDispatch_digitProc {m : ℕ} {self s₁ s₂ fe fp fc de dp dc dr pl
         by_contra h
         rw [h2, ite_eq_right h] at hg
         exact absurd hg.2 (by simp))
-      (fun g hg => hx g hg.1) (fun g hg => hf1 g hg.1 fp (by simp)) hV hWV
+      (fun g hg => hx g hg.1) (fun g hg => hf1 g hg.1 fp (by simp)) le_rfl hW
   exact (rangeBody_digitProc hself hpl.1 k₁
     ((he.mono (by omega)).of_imp fun g hg => by
       obtain ⟨h1, -, -⟩ := hflags g hg.1
@@ -259,7 +273,7 @@ theorem lineDispatch_digitProc {m : ℕ} {self s₁ s₂ fe fp fc de dp dc dr pl
       by_contra h
       rw [h1, ite_eq_right h] at hg
       exact absurd hg.2 (by simp))
-    hx (fun g hg => hf1 g hg fe (by simp)) hV hWV).mono (by omega)
+    hx (fun g hg => hf1 g hg fe (by simp)) le_rfl hW).mono (by omega)
 
 /-! ### Exact lines -/
 
@@ -267,20 +281,19 @@ theorem lineDispatch_digitProc {m : ℕ} {self s₁ s₂ fe fp fc de dp dc dr pl
 base port, answered by `cnt`, and the exponent `k g` in the global register `fk`, and then the
 single digit (`unitVarBody`) with the flag `fe` set, at the place `pr`, which is `c` or `c - 3`
 by the exponent. -/
-theorem exactLine_digitProc {self tst u cnt pl fe fk pr c J D b nc V : ℕ} {Ok : List ℕ → Prop}
+theorem exactLine_digitProc {self tst u cnt pl fe fk pr c J D nc V : ℕ} {Ok : List ℕ → Prop}
     {k n : List ℕ → ℕ} (hself : P.body self = gateBody tst u)
     (htst : P.body tst = baseTestBody cnt fk) (hu : P.body u = unitVarBody pl fe pr)
     (hcnt : ValProc P w W G pl cnt Ok n J nc) (hpl : pl ≠ fe ∧ pl ≠ fk ∧ pl ≠ pr)
     (hregs : ∀ g, Ok g → g.getD fe 0 = 1 ∧ g.getD fk 0 = k g ∧
       g.getD pr 0 = if k g = 0 then c else c - 3)
-    (hV : ∀ g, Ok g → n g ≤ V ∧ k g ≤ V) (hc : c ≤ V) (hJ : J + 7 ≤ V)
-    (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
-    (hWV : 2 * (2 * (encNat V).length + 1) ≤ W) (hW12 : 2 * (encNat 12).length + 1 ≤ W) :
+    (hV : ∀ g, Ok g → n g ≤ V ∧ k g ≤ V) (hc : c ≤ V) (hJ : J ≤ V) (h7 : 7 ≤ V)
+    (hWV : 2 * (2 * (encNat V).length + 1) ≤ W) :
     DigitProc P w W G pl self Ok (fun g t => (exactBinDigit c (k g) (n g) t).val) J D
-      (max b (nc + 1) + 4) := by
+      (nc + 5) := by
   have ht := baseTestBody_testProc htst hcnt hpl.2.1
     (fun g hg => ⟨(hV g hg).1, (hregs g hg).2.1 ▸ (hV g hg).2⟩) hWV
-  have hd := unitVarBody_digitProc (P := P) (w := w) (D := D) (b := b)
+  have hd := unitVarBody_digitProc (P := P) (w := w) (D := D) (b := 0)
     (Ok := fun g => Ok g ∧ decide (g.getD fk 0 < 2 ∧ g.getD fk 0 + n g = 2) = true) hu
     ⟨hpl.1, hpl.2.2⟩
     (fun g hg => by
@@ -288,9 +301,16 @@ theorem exactLine_digitProc {self tst u cnt pl fe fk pr c J D b nc V : ℕ} {Ok 
       rw [h1, h3]
       constructor
       · omega
-      · split <;> omega) (by omega) (by omega) (fun g hg => hG g hg.1) hWV
-  refine (gateBody_digitProc hself ht hd (fun g _ _ t => by
-    simp only [unitVarX]; split <;> simp [IsSignedDigit]) hW12).congr fun g hg => ?_
+      · split <;> omega) hJ h7
+    (fun g hg j hj => by
+      obtain ⟨_, hr, -⟩ := hcnt g hg.1 j hj _ rfl
+      exact hr.fits_start.1) hWV
+  have h12 : (encNat 12).length = 4 := by decide
+  have h7' : (encNat 7).length ≤ (encNat V).length := length_encNat_mono h7
+  have h7l : (encNat 7).length = 3 := by decide
+  refine ((gateBody_digitProc hself ht hd (fun g _ _ t => by
+    simp only [unitVarX]; split <;> simp [IsSignedDigit]) (by omega)).mono
+    (by omega)).congr fun g hg => ?_
   funext t
   obtain ⟨h1, h2, h3⟩ := hregs g hg
   rw [exactBinDigit_val]
@@ -312,30 +332,31 @@ theorem productLine_digitProc {a : ScaleIdx} {pl c P' l J J' D b B V : ℕ} {Ok 
     (hy : DigitProc P w W G pl a.opnd Ok (fun g t => (((pos g).map fun z =>
       NumExpr.digits (fun b => if b then right g z else left g) (.mul (.leaf false) (.leaf true))
         t).getD zeroDig).val) J D b)
-    (hvL : ∀ g, Ok g → |streamVal fun t => (left g t).val| ≤ 1)
-    (hvR : ∀ g z, Ok g → |streamVal fun t => (right g z t).val| ≤ 1)
+    (hvL : ∀ g z, Ok g → pos g = some z → |streamVal fun t => (left g t).val| ≤ 1)
+    (hvR : ∀ g z, Ok g → pos g = some z → |streamVal fun t => (right g z t).val| ≤ 1)
     (hq : ∀ g, Ok g → g.getD a.num 0 = P' ^ 4 ∧ g.getD a.den 0 = (2 ^ l * sideData P' l) ^ 4)
     (hden : 0 < 2 ^ l * sideData P' l) (hmid : P' ^ 4 ≤ (2 ^ l * sideData P' l) ^ 4)
     (hV : (2 ^ l * sideData P' l) ^ 4 ≤ V)
     (hWV : 3 * (2 * (encNat V).length + 1) ≤ W) (hD : 8 ≤ D) (hWB : 16 * (2 * B + 1) ≤ W)
-    (hB : J / 4 + 24 ≤ B) (hJ : J' + c + 29 ≤ J) :
+    (hB : J / 4 + 24 ≤ B) (hJ : J' + c + 27 ≤ J) :
     DigitProc P w W G pl a.self Ok (fun g t => (((pos g).map fun z =>
       productDigits c P' l (left g) (right g z)).getD (fun _ => zeroDig) t).val) J' D
       (b + (c + 27) * D + 2182) := by
-  have hmv : ∀ g, Ok g → ∀ z, |streamVal fun t => (NumExpr.digits
+  have hmv : ∀ g, Ok g → ∀ z, pos g = some z → |streamVal fun t => (NumExpr.digits
       (fun b => if b then right g z else left g) (.mul (.leaf false) (.leaf true)) t).val| ≤ 1 :=
-    fun g hg z => by
+    fun g hg z hz => by
       have hv : (NumExpr.mul (.leaf false) (.leaf true) : NumExpr Bool).Valid
           fun i => streamVal fun j => ((if i then right g z else left g) j).val :=
-        ⟨by simpa [NumExpr.Valid] using hvL g hg, by simpa [NumExpr.Valid] using hvR g z hg⟩
+        ⟨by simpa [NumExpr.Valid] using hvL g z hg hz,
+          by simpa [NumExpr.Valid] using hvR g z hg hz⟩
       rw [NumExpr.streamVal_digits _ hv]
       exact NumExpr.abs_eval_le_one hv
   have hs := scaleBody_digitProc (J' := J') hself havg hzero hmul hcst hpl hy
     (fun g _ => isSignedStream_val _)
     (fun g hg => by
-      rcases pos g with _ | z
+      rcases hp : pos g with _ | z
       · simp [zeroDig, streamVal]
-      · exact hmv g hg z)
+      · exact hmv g hg z hp)
     (fun g hg => by
       obtain ⟨h1, h2⟩ := hq g hg
       rw [h1, h2]
@@ -347,10 +368,9 @@ theorem productLine_digitProc {a : ScaleIdx} {pl c P' l J J' D b B V : ℕ} {Ok 
   · rw [scaleX_of_eq_zero a (c + 1) (funext fun t => by simp [hp, zeroDig])]
     simp [zeroDig]
   · simp only [Option.map_some, Option.getD_some]
-    rw [productDigits_val c P' l hmid _ _ (hmv g hg z) t]
+    rw [show (productDigits c P' l (left g) (right g z) t).val = _ from
+      digits_scale_val _ hmid _ (hmv g hg z hp) (c + 1) t]
     simp only [scaleX, h1, h2, hp, Option.map_some, Option.getD_some]
-    push_cast
-    rfl
 
 /-! ### Lines of the other kinds -/
 
@@ -385,7 +405,7 @@ theorem otherLine_digitProc {m self tst dr pl J D b n : ℕ} {Ok : List ℕ → 
 /-- **A copy line** branches on the global register `fz`, which flags the copies other than the
 primary one, between the two compiled copy expressions, with the value leaves answered by `lv`
 and the detector leaves `l` by `ld l`. -/
-theorem copyLine_digitProc {self fz pl J J' D b B V lv : ℕ} {ix₀ ix₁ : List ℕ → ℕ}
+theorem copyLine_digitProc {self fz pl J J' D b B lv : ℕ} {ix₀ ix₁ : List ℕ → ℕ}
     {ld : ℕ → ℕ} {Ok : List ℕ → Prop} {value : List ℕ → ℕ → Dig}
     {detector : List ℕ → ℕ → ℕ → Dig} {primary : List ℕ → Bool} (rounds : ℕ)
     (hself : P.body self = rangeBody fz 0 (ix₀ []) (ix₁ []))
@@ -398,9 +418,7 @@ theorem copyLine_digitProc {self fz pl J J' D b B V lv : ℕ} {ix₀ ix₁ : Lis
     (hvn : ∀ g, Ok g → |streamVal fun t => (value g t).val| ≤ 1)
     (hdn : ∀ g, Ok g → primary g = false → ∀ l < rounds,
       |streamVal fun t => (detector g l t).val| ≤ 1)
-    (hD : 8 ≤ D) (hG : ∀ g, Ok g → ∀ j ≤ J, width (write g pl j) ≤ G)
-    (hWB : 16 * (2 * B + 1) ≤ W) (hB : J / 4 + 24 ≤ B) (hV : 12 ≤ V)
-    (hWV : 2 * (encNat V).length + 1 ≤ W)
+    (hD : 8 ≤ D) (hWB : 16 * (2 * B + 1) ≤ W) (hB : J / 4 + 24 ≤ B)
     (hJ : J' + max (exprNeed (copyExpr true rounds)) (exprNeed (copyExpr false rounds)) ≤ J) :
     DigitProc P w W G pl self Ok
       (fun g t => (copyDigits (primary g) rounds (value g) (detector g) t).val) J' D
@@ -411,17 +429,17 @@ theorem copyLine_digitProc {self fz pl J J' D b B V lv : ℕ} {ix₀ ix₁ : Lis
     rw [hfz g hg] at h; cases hq : primary g <;> simp_all
   have c₀ := copyDigits_digitProc (Ok := fun g => Ok g ∧ g.getD fz 0 ≤ 0) (detector := detector)
     true rounds h₀ (hvalue.of_imp fun g hg => hg.1) (fun h => absurd h (by simp))
-    (fun g hg => hvn g hg.1) (fun h => absurd h (by simp)) hD (fun g hg => hG g hg.1)
-    hWB hB (J' := J') (by omega)
+    (fun g hg => hvn g hg.1) (fun h => absurd h (by simp)) hD hWB hB (J' := J') (by omega)
   have c₁ := copyDigits_digitProc (Ok := fun g => Ok g ∧ 0 < g.getD fz 0) (detector := detector)
     false rounds h₁ (hvalue.of_imp fun g hg => hg.1)
     (fun _ l hl => (hdet l hl).of_imp fun g hg => ⟨hg.1, hp₁ g hg.1 hg.2⟩)
-    (fun g hg => hvn g hg.1) (fun _ g hg l hl => hdn g hg.1 (hp₁ g hg.1 hg.2) l hl) hD
-    (fun g hg => hG g hg.1) hWB hB (J' := J') (by omega)
-  have hfV : ∀ g, Ok g → g.getD fz 0 ≤ V := fun g hg => by rw [hfz g hg]; split <;> omega
+    (fun g hg => hvn g hg.1) (fun _ g hg l hl => hdn g hg.1 (hp₁ g hg.1 hg.2) l hl) hD hWB hB
+    (J' := J') (by omega)
+  have hfV : ∀ g, Ok g → g.getD fz 0 ≤ 12 := fun g hg => by rw [hfz g hg]; split <;> omega
+  have h12 : (encNat 12).length = 4 := by decide
   refine rangeBody_digitProc hself hpl
     ((c₀.mono (by omega)).congr fun g hg => by rw [hp₀ g hg.1 hg.2])
     ((c₁.mono (by omega)).congr fun g hg => by rw [hp₁ g hg.1 hg.2])
-    (fun g _ => isSignedStream_val _) hfV hV hWV
+    (fun g _ => isSignedStream_val _) hfV le_rfl (by omega)
 
 end Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
