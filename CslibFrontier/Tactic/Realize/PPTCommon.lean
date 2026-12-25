@@ -37,9 +37,10 @@ leaf/coercion/combinator/finite-factoring steps, and oracle `Sum.elim` lowering.
   `normNoZeta`, `prepareAndNormalizeGoal`: goal, program, and hypothesis normalizers preserving
   `let` bindings for sharing.
 * `Cslib.Tactic.Realize.PPTCommon.extractProjPath`, `mkTupleArgMVar`, `peelOrShareLet`,
-  `peelAndRefresh`, `applyCertWithArg`, `applyThmProgFirst`, `tryApplyOrPreprocess`,
-  `tryLocalCall`, `tryFunPropHead`, `tryPolyTimeIdentity`, `tryPolyTimeEncodingComp`,
-  `tryPolyTimeCoercions`, `tryPolyTimePrimHead`, `tryPolyTimeFiniteFactor`, `tryOracleSumElim`:
+  `peelAndRefresh`, `collectGoalMVars`, `hasFreshUnassignedMVars`, `applyCertWithArg`,
+  `applyThmProgFirst`, `tryApplyOrPreprocess`, `tryLocalCall`, `tryFunPropHead`,
+  `tryPolyTimeIdentity`, `tryPolyTimeEncodingComp`, `tryPolyTimeCoercions`,
+  `tryPolyTimePrimHead`, `tryPolyTimeFiniteFactor`, `tryOracleSumElim`:
   shared syntax-directed lowering steps.
 -/
 
@@ -182,10 +183,10 @@ def proofUsesGlobalRawTidy (prf : Expr) : MetaM Bool := do
   for c in prf.getUsedConstants do
     if isRawFamilyName c then return true
     if mayUseRaw env rawModules c then
-      if let some info := env.find? c then
-        let rawConcl ← withReducible <| forallTelescopeReducing info.type fun _ concl => do
-          if ← isProp concl then rawTransitionPremise concl else pure false
-        if rawConcl then return true
+      let some info := env.find? c | return true
+      let rawConcl ← withReducible <| forallTelescopeReducing info.type fun _ concl => do
+        if ← isProp concl then rawTransitionPremise concl else pure false
+      if rawConcl then return true
   return false
 
 /-- Whether a definition's lambda- and `let`-stripped body directly wraps
@@ -521,16 +522,19 @@ def normCertProg (e : Expr) : MetaM Expr := do
 
 /-- Extract the `Prod.fst` (`false`) / `Prod.snd` (`true`) projection path rooted at `root`,
 returning `none` when `e` is not a pure `Prod` projection chain of `root`. -/
-def extractProjPath (root : FVarId) : Expr → Option (List Bool)
-  | .fvar fv => if fv == root then some [] else none
-  | .mdata _ b => extractProjPath root b
-  | .proj ``Prod 0 b => (extractProjPath root b).map (· ++ [false])
-  | .proj ``Prod 1 b => (extractProjPath root b).map (· ++ [true])
-  | .app f a =>
-    if f.isAppOfArity ``Prod.fst 2 then (extractProjPath root a).map (· ++ [false])
-    else if f.isAppOfArity ``Prod.snd 2 then (extractProjPath root a).map (· ++ [true])
-    else none
-  | _ => none
+def extractProjPath (root : FVarId) (e : Expr) : Option (List Bool) :=
+  let rec go (cur : Expr) (acc : List Bool) : Option (List Bool) :=
+    match cur with
+    | .fvar fv => if fv == root then some acc else none
+    | .mdata _ b => go b acc
+    | .proj ``Prod 0 b => go b (false :: acc)
+    | .proj ``Prod 1 b => go b (true :: acc)
+    | .app f a =>
+      if f.isAppOfArity ``Prod.fst 2 then go a (false :: acc)
+      else if f.isAppOfArity ``Prod.snd 2 then go a (true :: acc)
+      else none
+    | _ => none
+  go e []
 
 /-- Collect all distinct `Prod` projection paths of `root` occurring in `e`. -/
 private partial def collectProjPaths (root : FVarId) (e : Expr) (acc : Array (List Bool) := #[]) :
@@ -636,12 +640,44 @@ private partial def headBetaMData (e : Expr) : Expr :=
 def recordFailOn (hint : IO.Ref (Option String)) (t : Expr) : MetaM Unit := do
   if (← hint.get).isNone then hint.set (some (← ppExpr t).pretty)
 
+/-- Collect unassigned non-delayed metavariables in `goal`'s target and non-implementation-detail
+local declarations. -/
+def collectGoalMVars (goal : MVarId) : MetaM (Array MVarId) :=
+  goal.withContext do
+    let mut mvs ← getMVarsNoDelayed (← goal.getType)
+    for decl in ← getLCtx do
+      if decl.isImplementationDetail then continue
+      for mv in ← getMVarsNoDelayed decl.type do
+        unless mvs.contains mv do mvs := mvs.push mv
+      if let some val := decl.value? then
+        for mv in ← getMVarsNoDelayed val do
+          unless mvs.contains mv do mvs := mvs.push mv
+    return mvs
+
+/-- Whether `e` (after `instantiateMVars`) contains any unassigned non-delayed metavariable not
+reachable from `preMVars`. -/
+def hasFreshUnassignedMVars (preMVars : Array MVarId) (e : Expr) : MetaM Bool := do
+  let e ← instantiateMVars e
+  unless e.hasExprMVar do return false
+  let eMVars ← getMVarsNoDelayed e
+  if eMVars.isEmpty then return false
+  let mut allowed : Std.HashSet MVarId := {}
+  for pm in preMVars do
+    for mv in ← getMVarsNoDelayed (mkMVar pm) do
+      allowed := allowed.insert mv
+  for mv in eMVars do
+    if !allowed.contains mv && !(← mv.isAssignedOrDelayedAssigned) then
+      return true
+  return false
+
 /-- Apply certificate `h` to `goal` directly or via `spec.compRule` (`preprocess` / `comp'`) with
 an automatically inferred path-guided argument map `arg : dom → certDom` (splitting only `Prod`
 coordinates actually projected by `h` so opaque tuple aliases stay intact). -/
 def applyCertWithArg (goal : MVarId) (h : Expr) (spec : PredSpec)
     (recSolve : MVarId → MetaM Unit) (unfoldWrappers : Expr → MetaM Expr := pure)
     (checkOut : Bool := false) : MetaM Unit := do
+  let preMVars := (← collectGoalMVars goal) ++ (← getMVarsNoDelayed h) ++
+    (← getMVarsNoDelayed (← inferType h))
   let target := (← whnfR (← instantiateMVars (← goal.getType))).consumeMData
   let hty ← flattenStructMatches
     (← whnfR (← unfoldWrappers (← instantiateMVars (← inferType h)))).consumeMData
@@ -684,6 +720,8 @@ def applyCertWithArg (goal : MVarId) (h : Expr) (spec : PredSpec)
     #[dom, certDom, arg, target.getAppArgs[spec.encInIdx]!, hty.getAppArgs[spec.encInIdx]!]
   if ← withNewMCtxDepth (withReducible (isDefEq argGoalTy target)) then throwError "no progress"
   let argGoal ← solveMVar recSolve argGoalTy
+  if ← hasFreshUnassignedMVars preMVars argGoal then
+    throwError "cert arg proof has unassigned metavariables"
   if checkOut && argGoal.hasExprMVar && !(← instantiateMVars target).hasExprMVar then
     throwError "cert arg proof has unassigned metavariables"
   let prf ← instantiateMVars (← mkAppM spec.compRule #[h, argGoal])
@@ -691,6 +729,8 @@ def applyCertWithArg (goal : MVarId) (h : Expr) (spec : PredSpec)
       !(← instantiateMVars target).hasExprMVar then
     throwError "cert proof has unassigned metavariables"
   unless ← isDefEq (← inferType prf) target do throwError "cert result mismatch"
+  if ← hasFreshUnassignedMVars preMVars prf then
+    throwError "cert proof has unassigned metavariables"
   goal.assign prf
 
 /-- Try to discharge `goal` by matching a local certificate hypothesis with the same program head
@@ -939,6 +979,7 @@ def tryApplyOrPreprocess (goal : MVarId) (mkProof : MetaM Expr) (spec : PredSpec
       applyThmProgFirst goal (← mkProof) spec solveSgs unfoldWrappers progFirstOnlyOracleOrPPT
   then return true
   tryMeta do
+    let preMVars ← collectGoalMVars goal
     let proof ← mkProof
     let (mvars, _, concl) ← forallMetaTelescope (← instantiateMVars (← inferType proof))
     let concl ← unfoldWrappers concl
@@ -946,6 +987,8 @@ def tryApplyOrPreprocess (goal : MVarId) (mkProof : MetaM Expr) (spec : PredSpec
       throwError "pred mismatch"
     applyCertWithArg goal (mkAppN proof mvars) spec recSolve unfoldWrappers checkOut
     solveSgs (mvars.toList.map (·.mvarId!))
+    if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+      throwError "cert proof has unassigned metavariables"
 
 /-- Apply one registered `@[fun_prop]` theorem for the head constant of `prog` (or its reducible
 WHNF head when no direct theorem is registered), handing all subgoals back to `solveSgs` /
@@ -1159,10 +1202,13 @@ def tryPolyTimePrimHead (goal : MVarId) (outTy encOut body : Expr) (xFVar? : Opt
     tryMeta do applyCertWithArg goal (← mkH) polyTimeSpec recSolve
   let tryCompConst (c : Name) : MetaM Bool :=
     tryMeta do
+      let preMVars ← collectGoalMVars goal
       let e ← mkConstWithFreshMVarLevels c
       let (mvs, _, _) ← forallMetaTelescope (← inferType e)
       applyCertWithArg goal (mkAppN e mvs) polyTimeSpec recSolve
       solveSgs (mvs.toList.map (·.mvarId!))
+      if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+        throwError "cert proof has unassigned metavariables"
   if body.isAppOf `Turing.MultiTapeTM.Decoder.decode && body.getAppNumArgs ≥ 3 then
     let dec := body.getAppArgs[2]!
     if !(xFVar?.any (dec.containsFVar ·)) then
@@ -1228,8 +1274,9 @@ private partial def collectFiniteSubterms (x : FVarId) (inner : Array FVarId) (e
       return false
     if ← isProp ty then return false
     return (← synthInstance? (← mkAppM `Finite #[ty])).isSome
-  if isProdProjOf x e && (← isFin) then
-    return some (if acc.any (· == e) then acc else acc.push e)
+  if isProdProjOf x e then
+    if ← isFin then
+      return some (if acc.any (· == e) then acc else acc.push e)
   if !capturesInner && e == .fvar x then return none
   let descend : MetaM (Option (Array Expr)) := match e with
     | .app f a => do

@@ -39,8 +39,9 @@ finite-subterm factoring, and uses a bounded leaf `fun_prop` fallback.
   `encList`/`encBits` and synthesize `ListEncoding`/`SizedListEncoding`.
 * `Cslib.Tactic.PolyTime.Internal.proveMainGoal`: top-level `ComputableInPolyTime` entry point
   with certified-program folding, completeness retry, and raw-tidy boundary enforcement.
-* `Cslib.Tactic.PolyTime.Internal.plain_unary_to_binary` / `plain_getElem?_list`: plain coercion
-  and list-lookup helper certificates registered for deterministic search.
+* `Cslib.Tactic.PolyTime.Internal.plain_unary_to_binary` / `plain_getElem?_list`: plain
+  unary-to-binary coercion helper and list-lookup helper certificate (with only
+  `plain_getElem?_list` registered in `certificateExt` for search).
 * `Cslib.Tactic.prepareCertificateGoal`: the preparation shared by efficiency tactics.
 
 ## References
@@ -56,17 +57,18 @@ namespace Cslib.Tactic.PolyTime
 
 open Lean Meta Elab Tactic Turing.MultiTapeTM Cslib.Tactic.Realize.PPTCommon
 
-/-- Recover an unknown element encoding from a known canonical list representation before
-synthesizing its interface. An arbitrary list representation must determine it independently. -/
+/-- Recover an unknown element encoding from `encList`/`encBits` or by unifying against a
+registered global `ListEncoding`/`SizedListEncoding` instance when the list representation has no
+metavariables, then synthesize the target interface. -/
 def Internal.synthListInterface (goal : MVarId) : MetaM Unit := goal.withContext do
   let target ← instantiateMVars (← goal.getType)
-  unless target.isAppOf ``ListEncoding || target.isAppOf ``SizedListEncoding do
+  unless target.isAppOfArity ``ListEncoding 3 || target.isAppOfArity ``SizedListEncoding 3 do
     throwError "expected a list interface"
   let element := target.getAppArgs[1]!
   let list ← whnfR target.getAppArgs[2]!
   if element.isMVar then
-    if list.isAppOf ``encList then
-      unless ← isDefEq element list.getAppArgs.back! do throwError "incompatible element encoding"
+    if list.isAppOfArity ``encList 2 then
+      unless ← isDefEq element list.getAppArgs[1]! do throwError "incompatible element encoding"
     else if list.isConstOf ``encBits then
       unless ← isDefEq element (mkConst ``encBool) do throwError "incompatible bit encoding"
     else if !list.hasExprMVar then
@@ -151,16 +153,28 @@ private def proveCompGoal (recSolve : MVarId → MetaM Unit)
     (dom outTy prog encIn encOut : Expr) : MetaM Expr := do
   solveMVar recSolve (← mkAppOptM ``ComputableInPolyTime #[dom, outTy, prog, encIn, encOut])
 
-/-- Try resolving an unassigned metavariable dropped from a goal's local context (e.g. `Fin ?m`).
-For `Prop` types, any matching local hypothesis suffices; for non-`Prop` data types, require a
-unique compatible local candidate (up to definitional equality) so distinct values are never
-silently guessed. -/
-private def tryResolveDroppedMVar (mv : MVarId) : MetaM Bool := do
-  if ← mv.isAssigned then return true
+/-- Try resolving a `.natural` unassigned metavariable dropped from a goal's local context or
+target (e.g. `Fin ?m`), skipping delayed-assigned, read-only, synthetic-opaque, or sibling-goal
+metavariables. For `Prop` types, any matching local hypothesis suffices; for non-`Prop` data types,
+require a unique compatible local candidate (up to definitional equality) so distinct values are
+never silently guessed, and assign via `isDefEq`. -/
+private def tryResolveDroppedMVar (mv : MVarId)
+    (restMVars : Std.HashSet MVarId := {}) : MetaM Bool := do
+  if (← mv.isAssignedOrDelayedAssigned) || (← mv.isReadOnlyOrSyntheticOpaque) ||
+      restMVars.contains mv then
+    return false
   mv.withContext do
     let target ← instantiateMVars (← mv.getType)
     if ← isProp target then
-      return ← tryMeta mv.assumption
+      let mut decls : Array LocalDecl := #[]
+      for decl in ← getLCtx do
+        if !decl.isImplementationDetail then decls := decls.push decl
+      for decl in decls.reverse do
+        if ← tryMeta do
+            unless ← isDefEq (mkMVar mv) decl.toExpr do throwError ""
+            unless ← mv.isAssignedOrDelayedAssigned do throwError ""
+        then return true
+      return false
     let mut matched? : Option Expr := none
     for decl in ← getLCtx do
       if decl.isImplementationDetail then continue
@@ -172,8 +186,8 @@ private def tryResolveDroppedMVar (mv : MVarId) : MetaM Bool := do
           matched? := some decl.toExpr
     let some cand := matched? | return false
     tryMeta do
-      unless ← isDefEq (← inferType cand) target do throwError ""
-      mv.assign cand
+      unless ← isDefEq (mkMVar mv) cand do throwError ""
+      unless ← mv.isAssignedOrDelayedAssigned do throwError ""
 
 /-- Try closing a quantified side goal (including conjunctions of growth bounds with an open
 `?growth` metavariable) by directly applying a local hypothesis before or after `simp`. -/
@@ -200,7 +214,9 @@ private def tryApplyLocalBound (goal : MVarId) : MetaM Bool :=
     let some g := res? | return
     unless ← tryClose g do throwError "no matching local bound"
 
-/-- Discharge a non-`ComputableInPolyTime` side goal (growth bounds, `PolyBounded`, `≤`, `P`). -/
+/-- Discharge a non-`ComputableInPolyTime` side goal (growth bounds, `PolyBounded`, `≤`, `P`),
+avoiding `mkAuxTheorem` wrappers so proof terms survive nested `withEnv` scopes inside `ppt` and
+remain fully visible to `proofUsesGlobalRawTidy`. -/
 private def dischargeSideGoal (goal : MVarId) : MetaM Unit := goal.withContext do
   if ← goal.isAssigned then return
   let ty ← instantiateMVars (← goal.getType)
@@ -212,22 +228,68 @@ private def dischargeSideGoal (goal : MVarId) : MetaM Unit := goal.withContext d
   for r in #[``Nat.le_refl, ``Eq.refl] do
     if ← tryMeta (do unless (← goal.applyConst r).isEmpty do throwError "") then return
   if ← tryApplyLocalBound goal then return
-  let runTactic (stx : TSyntax `tactic) : MetaM Bool :=
-    tryMeta do
-      let rem ← (Lean.Elab.Tactic.run goal <| Term.withoutErrToSorry <| withoutRecover <|
-        Cslib.Tactic.withoutEncodingGuard do evalTactic stx).run'
-      unless rem.isEmpty do throwError "side goal remained"
+  if ← tryMeta (do let (_, g) ← goal.intros; g.assumption) then return
+  unless ← rawTransitionPremise ty do
+    let preMVars ← collectGoalMVars goal
+    let checkSideProof : MetaM Unit := do
+      if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+        throwError "side-goal tactic leaked unassigned metavariables"
       if ← proofUsesGlobalRawTidy (mkMVar goal) then
         throwError "side-goal tactic used global raw tidy rule"
-  if ← runTactic (← `(tactic| fun_prop (config := { maxSteps := 64 }))) then return
-  if ← runTactic (← `(tactic| solve
-      | (intros; assumption)
-      | (intros; omega)
-      | (intros; simp_all; all_goals first | assumption | omega | trivial)
-      | (intros; simp_all; constructor <;> omega)
-      | (intro _ b; cases b <;> simp_all <;> omega))) then return
-  if !(← instantiateMVars (← goal.getType)).hasExprMVar then
-    if ← runTactic (← `(tactic| grind)) then return
+    let closeOmega (g : MVarId) : MetaM Unit := g.withContext do
+      if ← tryMeta (withReducibleAndInstances g.assumption) then return
+      let some g ← g.falseOrByContra | return
+      g.withContext do
+        let g' ← mkFreshExprSyntheticOpaqueMVar (← g.getType)
+        Lean.Elab.Tactic.Omega.omega (← getLocalHyps).toList g'.mvarId!
+        g.assign (← instantiateMVars g')
+    let runSide (tac : TacticM Unit) : MetaM Bool :=
+      tryMeta do
+        let rem ← (Lean.Elab.Tactic.run goal <| Term.withoutErrToSorry <| withoutRecover <|
+          Cslib.Tactic.withoutEncodingGuard tac).run'
+        unless rem.isEmpty do throwError "side goal remained"
+        checkSideProof
+    if ← runSide (do evalTactic (← `(tactic| fun_prop (config := { maxSteps := 64 })))) then return
+    if ← tryMeta (Cslib.Tactic.withoutEncodingGuard do
+        let (_, g) ← goal.intros
+        closeOmega g
+        checkSideProof) then
+      return
+    if ← runSide (do
+        evalTactic (← `(tactic| (intros; simp_all)))
+        for g in ← getGoals do
+          if ← g.isAssignedOrDelayedAssigned then continue
+          let ok ←
+            if ← tryMeta (withReducibleAndInstances g.assumption) then pure true
+            else if ← tryMeta (closeOmega g) then pure true
+            else do
+              let s ← saveState
+              try
+                let rem ← evalTacticAt (← `(tactic| trivial)) g
+                if rem.isEmpty then pure true else s.restore; pure false
+              catch ex =>
+                if ex.isInterrupt || ex.isRuntime then throw ex
+                s.restore
+                pure false
+          unless ok do throwError "unsolved after simp_all"
+        setGoals []) then
+      return
+    if ← runSide (do
+        evalTactic (← `(tactic| (intros; simp_all; constructor)))
+        for g in ← getGoals do
+          unless ← g.isAssignedOrDelayedAssigned do closeOmega g
+        setGoals []) then
+      return
+    if ← runSide (do
+        evalTactic (← `(tactic| (intro _ b; cases b <;> simp_all)))
+        for g in ← getGoals do
+          unless ← g.isAssignedOrDelayedAssigned do closeOmega g
+        setGoals []) then
+      return
+    if !(← instantiateMVars (← goal.getType)).hasExprMVar then
+      if ← runSide (do
+          Lean.Elab.Tactic.grind (← getMainGoal) { abstractProof := false } false #[] none) then
+        return
   throwError "polytime: could not discharge side goal{indentExpr ty}"
 
 /-- Try each compatible local `ComputableInPolyTime` certificate for `goal` before falling back to
@@ -255,6 +317,7 @@ private def tryCertCandidatesThen (goal : MVarId) (recSolve : MVarId → MetaM U
         if certHead == head || (headName?.isSome && certHeadName? == headName?) ||
             (certHead.isLambda && head.isLambda) || !isFVarProg then
           localCands := localCands.push decl.toExpr
+  let preMVars ← collectGoalMVars goal
   let matchedLocalRef ← IO.mkRef false
   for h in localCands.reverse do
     if ← tryMeta do
@@ -262,6 +325,8 @@ private def tryCertCandidatesThen (goal : MVarId) (recSolve : MVarId → MetaM U
         else applyCertWithArg goal h polyTimeSpec recSolve
         matchedLocalRef.set true
         cont
+        if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+          throwError "fresh unassigned metavariable"
     then return true
   if isFVarProg && (← matchedLocalRef.get) then
     return false
@@ -329,37 +394,46 @@ private partial def solveEagerThenRest (recSolve : MVarId → MetaM Unit)
           (← isClass? ty).isSome || !(← isProp ty) ||
           (← eg.withContext (isConstCompWithMVarOut ty)) then
         solveEagerThenRest recSolve more (#[eg] ++ rest) parentMVars
-      else if ty.isAppOfArity ``ComputableInPolyTime 5 &&
-          (← instantiateMVars ty.getAppArgs[4]!).hasExprMVar then
-        if ← tryCertCandidatesThen eg recSolve
-            (solveEagerThenRest recSolve more rest parentMVars) then
-          return
-        if let some htestG ← rest.findM? fun g => do
-            if ← g.isAssigned then return false
-            let t ← g.getTag
-            return t == `htest || (`htest).isSuffixOf t then
-          let okCbFirst ← htestG.withContext do
-            let cbTy := (← instantiateMVars (← htestG.getType)).consumeMData
-            unless cbTy.isAppOfArity ``ComputableInPolyTime 5 do return false
-            let mut cbCands : Array Expr := #[]
-            for decl in ← getLCtx do
-              if decl.isImplementationDetail then continue
-              let dty := (← whnfR (← instantiateMVars decl.type).consumeMData).consumeMData
-              if dty.isAppOfArity ``ComputableInPolyTime 5 then
-                cbCands := cbCands.push decl.toExpr
-            for h in cbCands.reverse do
-              if ← tryMeta do
-                  if ← withReducible (isDefEq (← inferType h) cbTy) then htestG.assign h
-                  else applyCertWithArg htestG h polyTimeSpec recSolve
-                  recSolve eg
-                  solveEagerThenRest recSolve more rest parentMVars
-              then return true
-            return false
-          if okCbFirst then return
-        throwError "polytime: could not solve eager premise and remaining obligations"
       else
-        recSolve eg
-        solveEagerThenRest recSolve more rest parentMVars
+        let hasOpenEncOut ←
+          if ty.isAppOfArity ``ComputableInPolyTime 5 then
+            pure (← instantiateMVars ty.getAppArgs[4]!).hasExprMVar
+          else pure false
+        if hasOpenEncOut then
+          if ← tryCertCandidatesThen eg recSolve
+              (solveEagerThenRest recSolve more rest parentMVars) then
+            return
+          if let some htestG ← rest.findM? fun g => do
+              if ← g.isAssigned then return false
+              let t ← g.getTag
+              return t == `htest || (`htest).isSuffixOf t then
+            let okCbFirst ← htestG.withContext do
+              let cbPreMVars ← collectGoalMVars htestG
+              let egPreMVars ← collectGoalMVars eg
+              let cbTy := (← instantiateMVars (← htestG.getType)).consumeMData
+              unless cbTy.isAppOfArity ``ComputableInPolyTime 5 do return false
+              let mut cbCands : Array Expr := #[]
+              for decl in ← getLCtx do
+                if decl.isImplementationDetail then continue
+                let dty := (← whnfR (← instantiateMVars decl.type).consumeMData).consumeMData
+                if dty.isAppOfArity ``ComputableInPolyTime 5 then
+                  cbCands := cbCands.push decl.toExpr
+              for h in cbCands.reverse do
+                if ← tryMeta do
+                    if ← withReducible (isDefEq (← inferType h) cbTy) then htestG.assign h
+                    else applyCertWithArg htestG h polyTimeSpec recSolve
+                    recSolve eg
+                    solveEagerThenRest recSolve more rest parentMVars
+                    if (← hasFreshUnassignedMVars cbPreMVars (mkMVar htestG)) ||
+                        (← hasFreshUnassignedMVars egPreMVars (mkMVar eg)) then
+                      throwError "fresh unassigned metavariable"
+                then return true
+              return false
+            if okCbFirst then return
+          throwError "polytime: could not solve eager premise and remaining obligations"
+        else
+          recSolve eg
+          solveEagerThenRest recSolve more rest parentMVars
 
 /-- Solve subgoals produced by rule application, ordering eager premises first (with backtracking
 over competing local certificates when an eager premise determines an open output encoding),
@@ -425,19 +499,21 @@ private def tryPolyLocalCall (goal : MVarId) (target prog : Expr)
         else
           fallbackCandidates := fallbackCandidates.push decl.toExpr
     else if dty.isForall then
-      let (_, _, concl) ← forallMetaTelescope dty
-      let conclW := (← whnfR concl).consumeMData
-      if conclW.isAppOfArity ``ComputableInPolyTime 5 then
+      let headCompat ← withoutModifyingState do
+        let (_, _, concl) ← forallMetaTelescope dty
+        let conclW := (← whnfR concl).consumeMData
+        unless conclW.isAppOfArity ``ComputableInPolyTime 5 do return false
         let impProg ← unwrapProgram conclW.getAppArgs[2]!
         let impHeadName? ← lambdaBoundedTelescope impProg 1 fun _ b => do
           let b := b.consumeMData
           if b.getAppFn.isMVar then return none
           return (← programHeadName? b).map Prod.fst
-        let headCompat := match impHeadName?, headName? with
+        return match impHeadName?, headName? with
           | some ih, some th => ih == th
           | _, _ => true
-        if headCompat then impCandidates := impCandidates.push decl.toExpr
+      if headCompat then impCandidates := impCandidates.push decl.toExpr
   let parentMVars ← getMVars target
+  let preMVars ← collectGoalMVars goal
   for h in exactCandidates.reverse do
     if ← tryMeta (do
         if ← withReducible (isDefEq (← inferType h) target) then goal.assign h
@@ -449,9 +525,15 @@ private def tryPolyLocalCall (goal : MVarId) (target prog : Expr)
         for sg in sgs do
           if !(← sg.isAssigned) then discard <| tryMeta (withReducible sg.assumption)
         solveSubgoals recSolve sgs #[] parentMVars
+        if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+          throwError "fresh unassigned metavariable"
     then return true
   for h in headCandidates.reverse do
-    if ← tryMeta (applyCertWithArg goal h polyTimeSpec recSolve) then return true
+    if ← tryMeta do
+        applyCertWithArg goal h polyTimeSpec recSolve
+        if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+          throwError "fresh unassigned metavariable"
+    then return true
   let env ← getEnv
   let isProdHead := head.isConstOf ``Prod.fst || head.isConstOf ``Prod.snd ||
     (match head with | .proj ``Prod _ _ => true | _ => false)
@@ -526,8 +608,10 @@ private def tryProgramCertificates (goal : MVarId) (recSolve : MVarId → MetaM 
   let certs := (Cslib.Tactic.certificateExt.getState env).getD key #[]
   let mut tried := tried
   let parentMVars ← getMVars target
-  let targetEncOutMVar := target.isAppOfArity ``ComputableInPolyTime 5 &&
-    (← instantiateMVars target.getAppArgs[4]!).hasExprMVar
+  let targetEncOutMVar ←
+    if target.isAppOfArity ``ComputableInPolyTime 5 then
+      pure (← instantiateMVars target.getAppArgs[4]!).hasExprMVar
+    else pure false
   for (certName, eager) in certs.reverse do
     if certName == ``ComputableInPolyTime.foldlWithInput_of_bounded_growth ||
         certName == ``ComputableInPolyTime.iterateWithInput_of_bounded_growth then
@@ -601,11 +685,12 @@ private def tryPolyFunPropHead (goal : MVarId) (recSolve : MVarId → MetaM Unit
   for thm in orderedThms do
     let thmName := thm.thmOrigin.name
     if tried.contains thmName then continue
+    let some info := env.find? thmName | continue
     if mayUseRaw env rawModules thmName then
-      if let some info := env.find? thmName then
-        if ← typeHasRawPremise info.type then continue
+      if ← typeHasRawPremise info.type then continue
     filtered := filtered.push thm
   let parentMVars ← getMVars target
+  let preMVars ← collectGoalMVars goal
   let mut appliedInPass1 : NameSet := {}
   for thm in filtered do
     let appliedRef ← IO.mkRef false
@@ -625,6 +710,8 @@ private def tryPolyFunPropHead (goal : MVarId) (recSolve : MVarId → MetaM Unit
         if hasPolyPremise then throwError "composition rule"
         applyCertWithArg goal (mkAppN proof mvars) polyTimeSpec recSolve
         solveSubgoals recSolve (mvars.toList.map (·.mvarId!)) #[] parentMVars
+        if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+          throwError "fresh unassigned metavariable"
     then return (true, tried)
   let isClassProj := (env.getProjectionFnInfo? headName).any (·.fromClass)
   if allowFallback && filtered.size ≤ 4 && !isClassProj && !isUpstreamConst env headName then
@@ -848,7 +935,7 @@ private def tryConstLeaf (goal : MVarId) (outTy encOut : Expr)
         solveSubgoals recSolve (← goal.applyConst ``ComputableInPolyTime.const)
   return false
 
-/-- Resolve `Prod.fst`/`Prod.snd` projection chains directly in `O(d)` via `extractProjPath`,
+/-- Resolve `Prod.fst`/`Prod.snd` projection chains directly along `extractProjPath`,
 falling back to `fst'`/`snd'` and guarded `fstWithEncoding`/`sndWithEncoding`. -/
 private def tryProjResolution (goal : MVarId) (target dom outTy encIn encOut body : Expr)
     (xFVar? : Option FVarId) (recSolve : MVarId → MetaM Unit) : MetaM Bool := do
@@ -982,6 +1069,7 @@ private def tryReduceHeadStep (goal : MVarId) (target prog : Expr)
 private def tryPiApplyStep (goal : MVarId) (prog encOut body : Expr) (xFVar? : Option FVarId)
     (recSolve : MVarId → MetaM Unit) : MetaM Bool := do
   if !(xFVar?.any (body.appArg!.containsFVar ·)) then
+    let preMVars ← collectGoalMVars goal
     if ← tryMeta do
         let argExpr ← lambdaTelescope prog fun xs b => do
           let b := b.consumeMData
@@ -989,6 +1077,8 @@ private def tryPiApplyStep (goal : MVarId) (prog encOut body : Expr) (xFVar? : O
           pure b.appArg!
         applyCertWithArg goal (← mkAppM ``ComputableInPolyTime.pi_apply #[encOut, argExpr])
           polyTimeSpec recSolve
+        if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+          throwError "fresh unassigned metavariable"
     then return true
     let dpiNm := `Turing.MultiTapeTM.ComputableInPolyTime.dpi_apply
     if (← getEnv).contains dpiNm then
@@ -998,6 +1088,8 @@ private def tryPiApplyStep (goal : MVarId) (prog encOut body : Expr) (xFVar? : O
           let (mvs, _, _) ← forallMetaTelescope (← inferType e)
           applyCertWithArg goal (mkAppN e mvs) polyTimeSpec recSolve
           solveSubgoals recSolve (mvs.toList.map (·.mvarId!))
+          if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+            throwError "fresh unassigned metavariable"
       then return true
   tryRuleOn recSolve goal ``ComputableInPolyTime.pi_apply'
 
@@ -1026,32 +1118,34 @@ private def tryLeafAndNormFallback (goal : MVarId) (target body : Expr)
     let normCfg : Simp.Config :=
       { zeta := false, zetaDelta := false, zetaHave := false,
         letToHave := true, decide := false, proj := false }
-    let (normRes, _) ← Simp.main target (← Simp.mkContext (config := normCfg))
-    if normRes.expr != target then
-      if ← tryMeta do
-          unless ← withNewMCtxDepth (isDefEq target normRes.expr) do throwError ""
-          recAfterNorm (← goal.replaceTargetDefEq normRes.expr)
-      then return true
-  if allowSimp && !(← instantiateMVars target.getAppArgs[2]!).hasExprMVar then
-    return ← tryMeta do
-      let goalMVars ← getMVars target
-      let erased := #[`List.headD_eq_head?_getD, `List.all_eq_true, `List.isEmpty_iff] ++
-        (← Cslib.Tactic.foldedEncodingSimpLemmas goal)
-      let rem ← (Lean.Elab.Tactic.run goal <| Term.withoutErrToSorry <| withoutRecover do
-        let ctx ← Simp.mkContext (simpTheorems := #[← getSimpTheorems])
-          (congrTheorems := ← getSimpCongrTheorems)
-        let mut thms := ctx.simpTheorems
-        for nm in erased do thms := thms.map (·.eraseCore (.decl nm))
-        let (res?, _) ← Lean.Meta.simpTarget goal (ctx.setSimpTheorems thms) #[← Simp.getSimprocs]
-        match res? with
-        | none =>
-          if ← goalMVars.anyM fun m => not <$> m.isAssignedOrDelayedAssigned then
-            throwError "simp dropped goal metavariables"
-          setGoals []
-        | some g' =>
-          if (← g'.getType) == target then throwError "unchanged"
-          setGoals [g']).run'
-      for g' in rem do recAfterSimp g'
+    if ← tryMeta do
+        let (normRes, _) ← Simp.main target (← Simp.mkContext (config := normCfg))
+        unless normRes.expr != target do throwError ""
+        unless ← withNewMCtxDepth (isDefEq target normRes.expr) do throwError ""
+        recAfterNorm (← goal.replaceTargetDefEq normRes.expr)
+    then return true
+  if allowSimp then
+    if !(← instantiateMVars target.getAppArgs[2]!).hasExprMVar then
+      return ← tryMeta do
+        let goalMVars ← getMVars target
+        let erased := #[`List.headD_eq_head?_getD, `List.all_eq_true, `List.isEmpty_iff] ++
+          (← Cslib.Tactic.foldedEncodingSimpLemmas goal)
+        let rem ← (Lean.Elab.Tactic.run goal <| Term.withoutErrToSorry <| withoutRecover do
+          let ctx ← Simp.mkContext (simpTheorems := #[← getSimpTheorems])
+            (congrTheorems := ← getSimpCongrTheorems)
+          let mut thms := ctx.simpTheorems
+          for nm in erased do thms := thms.map (·.eraseCore (.decl nm))
+          let (res?, _) ←
+            Lean.Meta.simpTarget goal (ctx.setSimpTheorems thms) #[← Simp.getSimprocs]
+          match res? with
+          | none =>
+            if ← goalMVars.anyM fun m => not <$> m.isAssignedOrDelayedAssigned then
+              throwError "simp dropped goal metavariables"
+            setGoals []
+          | some g' =>
+            if (← g'.getType) == target then throwError "unchanged"
+            setGoals [g']).run'
+        for g' in rem do recAfterSimp g'
   return false
 
 /-- Main syntax-directed `ComputableInPolyTime` prover. -/
@@ -1256,22 +1350,34 @@ def Internal.proveMainGoal (goal : MVarId)
       continue
     if localHeads.contains n || !((fnThms.getD n {}).getD ``ComputableInPolyTime #[]).isEmpty then
       blocked := blocked.push n
+  let preMVars ← collectGoalMVars goal
+  let validateProof : MetaM Unit := do
+    if ← hasFreshUnassignedMVars preMVars (mkMVar goal) then
+      if let some ref := hintRef? then ref.set none
+      throwError "polytime: proof contains fresh unassigned metavariables"
+    if ← proofUsesGlobalRawTidy (mkMVar goal) then
+      if let some ref := hintRef? then ref.set none
+      throwError "polytime: proof referenced global raw tidy calculus"
   let saved ← saveState
   try
     Cslib.Tactic.withEncodingGuard (extraBlocked := blocked) do
       proveGoal hintRef? 64 true goal
+    validateProof
   catch ex =>
     if ex.isInterrupt || ex.isRuntime then throw ex
+    saved.restore
     if !blocked.isEmpty then
-      saved.restore
       if let some ref := hintRef? then ref.set none
-      Cslib.Tactic.withEncodingGuard do
-        proveGoal hintRef? 64 true goal
+      try
+        Cslib.Tactic.withEncodingGuard do
+          proveGoal hintRef? 64 true goal
+        validateProof
+      catch ex2 =>
+        if ex2.isInterrupt || ex2.isRuntime then throw ex2
+        saved.restore
+        throw ex2
     else
       throw ex
-  if ← proofUsesGlobalRawTidy (mkMVar goal) then
-    if let some ref := hintRef? then ref.set none
-    throwError "polytime: proof referenced global raw tidy calculus"
 
 end Cslib.Tactic.PolyTime
 
@@ -1355,15 +1461,16 @@ encoding metavariables. -/
     | `(tactic| polytime [$hints,*]) => hints.getElems
     | _ => #[]
   withMainContext do prepareCertificateGoal hints (zetaReduceGoal := false)
-  let main ← getMainGoal
-  let rest := (← getGoals).tail!
+  let goals ← getGoals
+  let some main := goals.head? | return
+  let rest := goals.tail!
   let lctxMVars ← main.withContext do
     let mut mvs : Array MVarId := #[]
     for decl in ← getLCtx do
       unless decl.isImplementationDetail do
-        mvs := mvs ++ (← getMVars decl.type)
+        mvs := mvs ++ (← getMVarsNoDelayed decl.type)
         if let some val := decl.value? then
-          mvs := mvs ++ (← getMVars val)
+          mvs := mvs ++ (← getMVarsNoDelayed val)
     return mvs
   let hintRef ← IO.mkRef (none : Option (Nat × String))
   try
@@ -1374,10 +1481,17 @@ encoding metavariables. -/
       throwError "polytime could not certify a subterm:\n  {hint}"
     else
       throw ex
-  let targetMVars ← main.withContext do getMVars (← main.getType)
+  let openRest ← rest.filterM fun g => return !(← g.isAssignedOrDelayedAssigned)
+  let mut restMVars : Std.HashSet MVarId := {}
+  for g in openRest do
+    restMVars := restMVars.insert g
+    for dep in ← g.getMVarDependencies do
+      restMVars := restMVars.insert dep
+  let targetMVars ← main.withContext do getMVarsNoDelayed (← main.getType)
   for mv in lctxMVars ++ targetMVars do
-    if !(← mv.isAssigned) then
-      discard <| tryResolveDroppedMVar mv
-  setGoals rest
+    if !(← mv.isAssignedOrDelayedAssigned) && !(← mv.isReadOnlyOrSyntheticOpaque) &&
+        !restMVars.contains mv then
+      discard <| tryResolveDroppedMVar mv restMVars
+  setGoals openRest
 
 end Cslib.Tactic.PolyTime

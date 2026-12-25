@@ -327,4 +327,59 @@ example : True := by
 
 end
 
+-- Regression (Blocker 1): `ppt`'s `withEnv`-scoped Aesop fallback (`Internal.pptPlainPolytime` ->
+-- `dischargeSideGoal`) discharges `omega` and `grind` side goals inline without emitting dropped
+-- `_proof_*` auxiliary theorems, while keeping inline `grind` proof constants subject to
+-- `proofUsesGlobalRawTidy` and skipping global search on raw transition premises.
+section
+
+@[irreducible] private def guardedId (P : Prop) [Decidable P] (word : List Bool) : List Bool :=
+  if P then word else word
+
+@[local aesop unsafe 50% apply (rule_sets := [PolyTime]) (index := [unindexed ])]
+private theorem guardedId_polytime {P : Prop} [Decidable P] (_hP : P) :
+    ComputableInPolyTime (fun word => guardedId P word) encBits encBits := by
+  unfold guardedId
+  simpa [ite_eq_left_iff.mpr fun h => (h _hP).elim] using
+    (ComputableInPolyTime.id' : ComputableInPolyTime (fun w => w) encBits encBits)
+
+example (n : ℕ) :
+    IsPPTOn encBits encBits (consume (guardedId (n + 1 ≤ 2 * n + 1))) ∧
+    IsPPTOn encBits encBits
+      (consume (fun word => word.foldl (fun acc b => if b then acc.tail else acc) word)) := by
+  refine ⟨by ppt, by ppt⟩
+
+example (u : ℕ → ℕ) (a b c d : ℕ) [Decidable (u a = d)]
+    (hor : a = b ∨ a = c) (hb : u b = d) (hc : u c = d) :
+    IsPPTOn encBits encBits (consume (guardedId (u a = d))) := by
+  ppt
+
+private def RawGrindWitness : Prop := True
+
+@[local grind .]
+private theorem rawOnlyReverse_tidy_grind :
+    RawAliasFull rawOnlyReverse encBits encBits :=
+  rawOnlyReverse_tidy
+
+@[local grind .]
+private theorem rawGrindWitness_of_raw
+    (_h : RawAliasFull rawOnlyReverse encBits encBits) : RawGrindWitness :=
+  trivial
+
+@[local aesop unsafe 50% apply (rule_sets := [PolyTime]) (index := [unindexed ])]
+private theorem rawOnlyReverse_of_witness (_h : RawGrindWitness) :
+    ComputableInPolyTime rawOnlyReverse encBits encBits :=
+  rawAlias_toPlain rawOnlyReverse_tidy
+
+example : RawGrindWitness := rawGrindWitness_of_raw rawOnlyReverse_tidy_grind
+
+example : True := by
+  fail_if_success
+    have : ComputableInPolyTime rawOnlyReverse encBits encBits := by polytime
+  fail_if_success
+    have : IsPPTOn encBits encBits (consume rawOnlyReverse) := by ppt
+  trivial
+
+end
+
 end CslibFrontierTests.PPTPlainSource
