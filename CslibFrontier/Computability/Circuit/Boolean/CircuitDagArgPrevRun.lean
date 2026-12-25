@@ -888,12 +888,12 @@ private theorem argPrevStep_call_node (hD : D.ChildrenEarlier) (hB : D.WiresBoun
 
 /-- Under `ArgPrevRunOk`, on a `Dag` whose children precede their parents, with bounded wires and
 a valid cache `K`, let `S ≥ 4 * cap + 5`. A call on node `i` with node fuel `fuel ≤ D.nodes.length`,
-where `fuel = 0` or `i < fuel`, returns the answer and the remaining budget of `Dag.argPrevDesc`
-with the `Dag.allGates` table, output fuel `D.nodes.length` and fallback budget `4`, within `S`
-steps per unit of budget spent, plus one. -/
+where `i < fuel` if `fuel ≠ 0` and `i < D.nodes.length`, returns the answer and the remaining budget
+of `Dag.argPrevDesc` with the `Dag.allGates` table, output fuel `D.nodes.length` and fallback budget
+`4`, within `S` steps per unit of budget spent, plus one. -/
 theorem argPrevStep_call_exact (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
     (hok : ArgPrevRunOk members D K outSteps cap preSteps) (hS : 4 * cap + 5 ≤ S) :
-    ∀ fuel rem i w k ks, fuel ≤ D.nodes.length → (fuel = 0 ∨ i < fuel) →
+    ∀ fuel rem i w k ks, fuel ≤ D.nodes.length → (fuel ≠ 0 → i < D.nodes.length → i < fuel) →
       ArgPrevReturns members ⟨D, K, D.allGates, outSteps, cap, preSteps⟩ S rem ks
         (.call fuel rem i w k ks) (D.argPrevDesc K D.allGates D.nodes.length 4 fuel rem i w k) := by
   intro fuel
@@ -912,17 +912,18 @@ theorem argPrevStep_call_exact (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (h
         simp only [Dag.argPrevDesc, ite_eq_right hk0, hx]
         exact ArgPrevReturns.done (by simp [argPrevStep, argPrevCallStep, hk0, hx])
       | some node =>
+        have hi := hif f.succ_ne_zero (List.getElem?_eq_some_iff.1 hx).1
         exact argPrevStep_call_node hD hB hK hok hS hk0 hx (by omega)
           (fun j hj => (hD.lt hx hj).trans_le (by omega))
-          (fun j hj rem u lim ks => ih rem j u lim ks (by omega) (Or.inr hj))
+          (fun j hj rem u lim ks => ih rem j u lim ks (by omega) fun _ _ => hj)
 
 /-- Under `ArgPrevRunOk`, on a `Dag` whose children precede their parents, with bounded wires and
 a valid cache, `argPrevBounded` with the `Dag.allGates` table and node fuel
-`fuel ≤ D.nodes.length`, where `fuel = 0` or `i < fuel`, gives the answer of `Dag.argPrevDesc` with
-output fuel `D.nodes.length` and fallback budget `4`. -/
+`fuel ≤ D.nodes.length`, where `i < fuel` if `fuel ≠ 0` and `i < D.nodes.length`, gives the answer
+of `Dag.argPrevDesc` with output fuel `D.nodes.length` and fallback budget `4`. -/
 theorem argPrevBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
     (hok : ArgPrevRunOk members D K outSteps cap preSteps) {fuel rem i w k : ℕ}
-    (hfLen : fuel ≤ D.nodes.length) (hif : fuel = 0 ∨ i < fuel) :
+    (hfLen : fuel ≤ D.nodes.length) (hif : fuel ≠ 0 → i < D.nodes.length → i < fuel) :
     argPrevBounded members D K D.allGates outSteps cap preSteps fuel rem i w k =
       (D.argPrevDesc K D.allGates D.nodes.length 4 fuel rem i w k).1 := by
   obtain ⟨-, s, hs, hrun⟩ := argPrevStep_call_exact hD hB hK hok le_rfl fuel rem i w k [] hfLen hif

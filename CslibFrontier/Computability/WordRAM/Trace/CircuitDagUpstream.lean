@@ -371,21 +371,25 @@ def pairWordsBounded (members : F → ℕ → ℕ → ℕ → List ℕ) (D : Dag
 variable [DagCodeFamilyPrev F] {members : F → ℕ → ℕ → ℕ → List ℕ} {D : Dag WireExpr SubstExpr F}
   {K : DagCache} {outSteps cap preSteps : ℕ}
 
-/-- Under `ArgPrevRunOk` and `PreExecBound` at node `i < D.nodes.length`, on a `Dag` whose
-children precede their parents, with bounded wires and a valid cache, `prevConsumerBounded` with
-the `Dag.allGates` table gives the answer of `Dag.prevConsumerWith` at fallback budget `4`. -/
+/-- Under `ArgPrevRunOk` and `PreExecBound` at node `i`, on a `Dag` whose children precede their
+parents, with bounded wires and a valid cache, `prevConsumerBounded` with the `Dag.allGates` table
+gives the answer of `Dag.prevConsumerWith` at fallback budget `4`. -/
 theorem prevConsumerBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
     (hok : ArgPrevRunOk members D K outSteps cap preSteps) {rem i w k : ℕ}
-    (hPre : PreExecBound members D K outSteps cap i preSteps) (hi : i < D.nodes.length) :
+    (hPre : PreExecBound members D K outSteps cap i preSteps) :
     prevConsumerBounded members D K D.allGates outSteps cap preSteps rem i w k =
       (D.prevConsumerWith K D.allGates 4 rem i w k).1 := by
-  have args (j : ℕ) := argPrevBounded_eq hD hB hK hok (rem := rem) (w := w) (k := j) le_rfl
-    (Or.inr hi)
+  have args (j : ℕ) := argPrevBounded_eq hD hB hK hok (fuel := D.nodes.length) (rem := rem)
+    (i := i) (w := w) (k := j) le_rfl fun _ h => h
   unfold prevConsumerBounded Dag.prevConsumerWith
   dsimp only
-  split_ifs
+  split_ifs with _ hlim
   · exact args k
   · exact args _
+  -- Past the end, node `i` has no outputs, so this branch is not taken.
+  have hi : i < D.nodes.length := by
+    by_contra! h
+    simp [(hK i).2.1, D.code_of_getElem?_eq_none (List.getElem?_eq_none h)] at hlim
   rw [outPreimagesBounded_eq hPre hi le_rfl]
   rcases D.outPreimagesDesc K D.allGates D.nodes.length i w with _ | os
   · rfl
@@ -399,11 +403,11 @@ theorem prevConsumerBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (h
 table gives the answer of `Dag.upstreamWith` at fallback budget `4`. -/
 theorem upstreamBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
     (hok : ArgPrevRunOk members D K outSteps cap preSteps) {rem i wireCount w k : ℕ}
-    (hPre : PreExecBound members D K outSteps cap i preSteps) (hi : i < D.nodes.length) :
+    (hPre : PreExecBound members D K outSteps cap i preSteps) :
     upstreamBounded members D K D.allGates outSteps cap preSteps rem i wireCount w k =
       (D.upstreamWith K D.allGates 4 rem i wireCount w k).1 := by
   unfold upstreamBounded Dag.upstreamWith
-  rw [prevConsumerBounded_eq hD hB hK hok hPre hi]
+  rw [prevConsumerBounded_eq hD hB hK hok hPre]
   dsimp only
   cases (D.prevConsumerWith K D.allGates 4 rem i w k).1 <;> rfl
 
@@ -411,19 +415,24 @@ theorem upstreamBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : 
 `Dag.allGates` table gives the answer of `Dag.terminalPortWith` at fallback budget `4`. -/
 theorem terminalPortBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
     (hok : ArgPrevRunOk members D K outSteps cap preSteps) {rem i wireCount w : ℕ}
-    (hPre : PreExecBound members D K outSteps cap i preSteps) (hi : i < D.nodes.length) :
+    (hPre : PreExecBound members D K outSteps cap i preSteps) :
     terminalPortBounded members D K D.allGates outSteps cap preSteps rem i wireCount w =
       (D.terminalPortWith K D.allGates 4 rem i wireCount w).1 :=
-  upstreamBounded_eq hD hB hK hok hPre hi
+  upstreamBounded_eq hD hB hK hok hPre
 
 /-- Under the conditions of `prevConsumerBounded_eq`, `pairWordsBounded` with the `Dag.allGates`
 table gives the four words of `Dag.pairWordsWith` at fallback budget `4`. -/
 theorem pairWordsBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK : K.Valid D)
     (hok : ArgPrevRunOk members D K outSteps cap preSteps) {rem n i wireCount k : ℕ}
-    (hPre : PreExecBound members D K outSteps cap i preSteps) (hi : i < D.nodes.length) :
+    (hPre : PreExecBound members D K outSteps cap i preSteps) :
     pairWordsBounded members D K D.allGates outSteps cap preSteps rem n i wireCount k =
       (D.pairWordsWith K D.allGates 4 rem n i wireCount k).1.map fun v =>
         (v 0, v 1, v 2, v 3) := by
+  by_cases hi : i < D.nodes.length
+  swap
+  · -- Past the end, node `i` has empty code and so no consumers.
+    have hn := D.code_of_getElem?_eq_none (List.getElem?_eq_none (Nat.le_of_not_gt hi))
+    simp [pairWordsBounded, Dag.pairWordsWith, dagCat, (hK i).2.2, (hK i).2.1, hn, Circuit.argSlots]
   have hOS := hok.outSteps_le i hi
   unfold pairWordsBounded Dag.pairWordsWith dagCat
   dsimp only
@@ -435,14 +444,14 @@ theorem pairWordsBounded_eq (hD : D.ChildrenEarlier) (hB : D.WiresBounded) (hK :
     rcases (D.gateDesc K D.nodes.length i g).bind fun x => x.2[a]? with _ | w
     · rfl
     dsimp only
-    rw [upstreamBounded_eq hD hB hK hok hPre hi]
+    rw [upstreamBounded_eq hD hB hK hok hPre]
     cases (D.upstreamWith K D.allGates 4 rem i wireCount w k).1 <;> simp [dagConsumerOwner]
   · dsimp only
     rw [outDescBounded_eq hD hB hK hi hOS]
     rcases D.outDesc K D.nodes.length i (k - K.arity i) with _ | w
     · rfl
     dsimp only
-    rw [upstreamBounded_eq hD hB hK hok hPre hi]
+    rw [upstreamBounded_eq hD hB hK hok hPre]
     cases (D.upstreamWith K D.allGates 4 rem i wireCount w k).1 <;> simp [dagConsumerOwner]
   · rfl
 
