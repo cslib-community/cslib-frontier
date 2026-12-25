@@ -49,6 +49,9 @@ identities for the elementary signed-digit stream operations of
 
 ## Main results
 
+* `Cslib.SignedDigitStream.abs_streamVal_ratStream_le`,
+  `Cslib.SignedDigitStream.abs_natCast_div_le_one`: rational streams of constants in `[-1, 1]`,
+  such as `p / q` with `p ≤ q`, have values in `[-1, 1]`.
 * `Cslib.SignedDigitStream.intPrefix_emod_eq_windowPrefix_emod`: low-residue locality.
 * `Cslib.SignedDigitStream.cmpPrefix_eq_clamp_sub`, `Cslib.SignedDigitStream.cmpPrefix_pos_iff`:
   exactness of the 27-state prefix comparison automaton.
@@ -58,6 +61,8 @@ identities for the elementary signed-digit stream operations of
   `Cslib.SignedDigitStream.shiftClipApprox_isScaledApprox`,
   `Cslib.SignedDigitStream.zeroPaddedRankApprox_isScaledApprox`: `< 2` scaled approximation
   bounds.
+* `Cslib.SignedDigitStream.isSignedStream_diffDigit_pairAvgApprox`: the average of two normalized
+  streams has signed difference digits.
 * `Cslib.SignedDigitStream.bufferedTest_eq_true_of_two_mul_lt`,
   `Cslib.SignedDigitStream.bufferedTest_eq_false_of_le`: soundness of buffered margin tests.
 
@@ -139,6 +144,16 @@ theorem ratStream_isSignedStream {r : ℚ} (hr : |r| ≤ 1) : IsSignedStream (ra
 
 theorem streamVal_ratStream {r : ℚ} (hr : |r| ≤ 1) : streamVal (ratStream r) = (r : ℝ) :=
   streamVal_diffDigit (mod_cast hr) (ratApprox_isScaledApprox r)
+
+/-- The stream of a rational constant in `[-1, 1]` has a value in `[-1, 1]`. -/
+theorem abs_streamVal_ratStream_le {r : ℚ} (hr : |r| ≤ 1) : |streamVal (ratStream r)| ≤ 1 := by
+  rw [streamVal_ratStream hr]
+  exact_mod_cast hr
+
+/-- A quotient `p / q` of natural numbers with `p ≤ q` is in `[-1, 1]` (also for `q = 0`). -/
+theorem abs_natCast_div_le_one {p q : ℕ} (hpq : p ≤ q) : |((p : ℚ) / (q : ℕ))| ≤ 1 := by
+  rw [abs_of_nonneg (by positivity)]
+  exact div_le_one_of_le₀ (by exact_mod_cast hpq) (Nat.cast_nonneg q)
 
 end RationalStreams
 
@@ -266,6 +281,16 @@ theorem pairAvgApprox_isScaledApprox {x y : ℕ → ℤ}
     have := abs_sub_le_iff.mp (abs_streamVal_sub_streamPrefix_le hy (t + 4))
     rw [abs_sub_le_iff]
     constructor <;> linarith
+
+/-- The difference digits of the average approximation of two signed-digit streams with values in
+`[-1, 1]` are signed digits. -/
+theorem isSignedStream_diffDigit_pairAvgApprox {x y : ℕ → ℤ} (hx : IsSignedStream x)
+    (hy : IsSignedStream y) (hvx : |streamVal x| ≤ 1) (hvy : |streamVal y| ≤ 1) :
+    IsSignedStream (diffDigit (pairAvgApprox x y)) := by
+  have h : |(streamVal x + streamVal y) / 2| ≤ 1 := by
+    rw [abs_div, abs_two]
+    linarith [abs_add_le (streamVal x) (streamVal y)]
+  exact diffDigit_isSignedStream h (pairAvgApprox_isScaledApprox hx hy)
 
 theorem pairAvgApprox_emod {x y : ℕ → ℤ} (t q : ℕ) :
     pairAvgApprox x y t % (2 : ℤ) ^ q =

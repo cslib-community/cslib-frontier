@@ -13,11 +13,13 @@ import CslibFrontier.Probability.Minimax
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
-# Blackwell's approachability theorem
+# Finite-horizon Blackwell approachability for convex sets
 
-Formalizes **Blackwell's approachability theorem** [Blackwell1956] for vector-valued repeated
-games with finite action sets `I, J` and payoff matrix `m : I → J → E` into a real inner product
-space `E`, targeting a nonempty complete convex set `S : Set E`.
+Formalizes **finite-horizon pointwise-in-`T` `L²`/`L¹`/Markov Blackwell approachability** for
+convex sets (after [Blackwell1956]) in vector-valued repeated games with finite action sets
+`I, J` and deterministic vector payoffs `m : I → J → E` into a real inner product space `E`,
+targeting a nonempty complete convex set `S : Set E`, against deterministic adaptive adversaries
+`adv : List I → J`.
 
 In the classic characterization (`satisfiesResponseCondition_iff_halfspace`), the following two
 conditions on `(m, S)` are equivalent (without assuming finite dimensionality or completeness of
@@ -44,16 +46,22 @@ We establish both quantitative directions of approachability:
   nonempty complete convex `S` containing `s₀` with `‖v t - s₀‖ ≤ R`, the rate is `2 * R / √T`
   (works even for unbounded `S`, such as the nonpositive orthant). When `S` is a convex cone,
   Moreau scaling removes the reference offset and improves the rate to `R / √T`.
-* **Randomized pure-action play against adaptive adversaries** (`ApproachStrategy`,
-  `expectHistory`, `blackwell_expect_dist_sq_le`, `blackwell_expect_dist_le`,
-  `blackwell_prob_dist_ge_le`): against *any* adaptive adversary `adv : List I → J` observing the
-  learner's realized pure actions `h : List I` (stored most-recent-first), an explicit Blackwell
-  strategy achieves `𝔼[dist(x̄_T, S) ^ 2] ≤ 4 * R ^ 2 / T`, `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T`, and the
-  Markov tail `Pr[dist(x̄_T, S) ≥ ε] ≤ 4 * R ^ 2 / (T * ε ^ 2)`.
-* **Necessity (non-approachability)** (`exists_nonapproachable_dist_ge`): if
-  `¬ SatisfiesResponseCondition m S`, some stationary mixed adversary `q ∈ Δ(J)` forces
-  `dist(vecAvg_T, S) ≥ δ > 0` uniformly across *all* horizons `T ≥ 1` and *all* learner sequences
-  `p : ℕ → I → ℝ` in `Δ(I)`.
+* **Finite-horizon randomized pure-action play against deterministic adaptive adversaries**
+  (`ApproachStrategy`, `expectHistory`, `blackwell_expect_dist_sq_le`, `blackwell_expect_dist_le`,
+  `blackwell_prob_dist_ge_le`): against *any* deterministic adaptive adversary `adv : List I → J`
+  observing the learner's realized pure actions `h : List I` (stored most-recent-first) with
+  deterministic vector payoffs `m : I → J → E`, any supporting-halfspace strategy (in particular
+  the non-constructive `FeedbackRule` from `exists_approachStrategy_of_response`) achieves the
+  pointwise-in-`T` finite-horizon bounds `𝔼[dist(x̄_T, S) ^ 2] ≤ 4 * R ^ 2 / T`,
+  `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T`, and the Markov tail
+  `Pr[dist(x̄_T, S) ≥ ε] ≤ 4 * R ^ 2 / (T * ε ^ 2)` for each fixed `T ≥ 1`.
+* **Finite-horizon necessity (non-approachability)** (`exists_nonapproachable_dist_ge`,
+  `exists_adaptive_nonapproachable_expect_dist_ge`): if `¬ SatisfiesResponseCondition m S`, some
+  stationary mixed adversary `q ∈ Δ(J)` and gap `δ > 0` force both the open-loop expected-payoff
+  lower bound `dist(vecAvg_T, S) ≥ δ` across all sequences `p : ℕ → I → ℝ` in `Δ(I)` and, via
+  convexity of `distToSet S` (`convexOn_univ_distToSet`) and Jensen's inequality, the causal
+  adaptive `L¹` lower bound `𝔼[dist(x̄_T, S)] ≥ δ` across all horizons `T ≥ 1` and all causal
+  randomized strategies `JointStrategy I J` over `List (I × J)` (including `FeedbackRule I E`).
 
 ## Main definitions
 
@@ -73,6 +81,12 @@ We establish both quantitative directions of approachability:
   realized action histories of length `T`.
 * `Cslib.MachineLearning.OnlineLearning.Blackwell.sumPayoff`: realized cumulative vector payoff
   along a reverse-ordered history `h : List I`.
+* `Cslib.MachineLearning.OnlineLearning.Blackwell.JointStrategy`,
+  `Cslib.MachineLearning.OnlineLearning.Blackwell.expectJointHistory`,
+  `Cslib.MachineLearning.OnlineLearning.Blackwell.expectJointHistoryVec`,
+  `Cslib.MachineLearning.OnlineLearning.Blackwell.sumJointPayoff`,
+  `Cslib.MachineLearning.OnlineLearning.Blackwell.marginalProb`: causal adaptive randomized
+  strategies over realized joint play `List (I × J)` against stationary `q ∈ Δ(J)`.
 
 ## Main results
 
@@ -85,12 +99,45 @@ We establish both quantitative directions of approachability:
   for complete convex cones.
 * `Cslib.MachineLearning.OnlineLearning.Blackwell.blackwell_expect_dist_sq_le`,
   `Cslib.MachineLearning.OnlineLearning.Blackwell.blackwell_expect_dist_le`,
-  `Cslib.MachineLearning.OnlineLearning.Blackwell.blackwell_prob_dist_ge_le`: adaptive randomized
-  approachability (squared, `L¹`, and Markov probability bounds).
+  `Cslib.MachineLearning.OnlineLearning.Blackwell.blackwell_prob_dist_ge_le`: finite-horizon
+  pointwise-in-`T` `L²`, `L¹`, and Markov probability bounds against deterministic adaptive
+  adversaries with deterministic payoffs.
 * `Cslib.MachineLearning.OnlineLearning.Blackwell.exists_approachStrategy_of_response`:
-  existence of a Blackwell-approachable randomized strategy under `SatisfiesResponseCondition`.
-* `Cslib.MachineLearning.OnlineLearning.Blackwell.exists_nonapproachable_dist_ge`:
-  necessity converse when `SatisfiesResponseCondition` fails.
+  non-constructive existence of a stationary `FeedbackRule` achieving finite-horizon
+  pointwise-in-`T` `L²`/`L¹`/Markov Blackwell approachability for convex sets against deterministic
+  adaptive adversaries with deterministic payoffs under `SatisfiesResponseCondition`.
+* `Cslib.MachineLearning.OnlineLearning.Blackwell.exists_nonapproachable_dist_ge`,
+  `Cslib.MachineLearning.OnlineLearning.Blackwell.exists_adaptive_nonapproachable_expect_dist_ge`:
+  open-loop expected-payoff and causal adaptive `L¹` finite-horizon necessity converses (after
+  [Blackwell1956]) when `SatisfiesResponseCondition` fails.
+
+## Scope and deviations from Blackwell (1956)
+
+Four material deviations separate the finite-horizon theorems in this module from the classical
+infinite-horizon statement of [Blackwell1956]:
+
+1. **Pointwise-in-`T` finite-horizon `L²`/`L¹`/Markov bounds (not uniform almost-sure
+   approachability):** the forward bounds hold for each fixed horizon `T ≥ 1`
+   (`𝔼[dist(x̄_T, S) ^ 2]`, `𝔼[dist(x̄_T, S)]`, and `Pr[dist(x̄_T, S) ≥ ε]`), rather than uniform
+   almost-sure / pathwise tail approachability `Pr[∃ t ≥ N₀, dist(x̄_t, S) ≥ ε] < ε` over an
+   infinite-horizon play space.
+2. **Deterministic adaptive adversaries and deterministic vector payoffs (sufficiency):** in the
+   sufficiency bounds, the adversary is a deterministic map `adv : List I → J` of past realized
+   learner actions and the payoff matrix `m : I → J → E` yields deterministic vectors, rather than
+   randomized adversaries and random vector-valued payoffs.
+3. **Non-constructive feedback rule:** `exists_approachStrategy_of_response` selects `rule.prob`
+   via `Classical.choose` from `halfspace_of_response` (von Neumann minimax) and
+   `metricProjection`, rather than constructing an explicit computable strategy.
+4. **Open-loop expected-payoff vs adaptive `L¹` vs infinite-horizon almost-sure necessity:**
+   `exists_nonapproachable_dist_ge` (after [Blackwell1956]) lower-bounds the distance of the
+   deterministic time-averaged bilinear payoff `vecAvg (fun t => bilinearPayoff m (p t) q) T` for
+   open-loop sequences `p : ℕ → I → ℝ` in `Δ(I)`. From this, convexity of `distToSet S` and
+   Jensen's inequality yield `exists_adaptive_nonapproachable_expect_dist_ge` (after
+   [Blackwell1956]), proving `δ ≤ 𝔼[distToSet S (T⁻¹ • ∑_{t < T} m i_t j_t)]` for all causal
+   adaptive randomized strategies `List (I × J) → Δ(I)` (including `ApproachStrategy` and
+   `FeedbackRule`) against stationary `q ∈ Δ(J)`. Unlike [Blackwell1956], which constructs an
+   infinite-horizon play measure and proves almost-sure pathwise non-approachability, both
+   necessity theorems here are pointwise-in-`T` finite-horizon bounds.
 
 ## References
 
@@ -351,10 +398,13 @@ theorem satisfiesResponseCondition_iff_halfspace [Nonempty I]
     (sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hp_half j) (hq0 j)).trans_eq
       (by rw [← sum_mul, hq1, one_mul])]
 
-/-- **Necessity of Blackwell's condition** [Blackwell1956]: if `¬ SatisfiesResponseCondition m S`
-for a nonempty complete convex set `S`, then there exist a stationary mixed adversary strategy
-`q ∈ Δ(J)` and a gap `δ > 0` such that *every* horizon `T ≥ 1` and *every* sequence of mixed row
-strategies `p t ∈ Δ(I)` has `δ ≤ distToSet S (vecAvg (fun t => bilinearPayoff m (p t) q) T)`. -/
+/-- **Open-loop expected-payoff finite-horizon necessity** (after [Blackwell1956]): if
+`¬ SatisfiesResponseCondition m S` for a nonempty complete convex set `S`, then there exist a
+stationary mixed adversary strategy `q ∈ Δ(J)` and a gap `δ > 0` such that *every* horizon `T ≥ 1`
+and *every* open-loop sequence of mixed row strategies `p t ∈ Δ(I)` has
+`δ ≤ distToSet S (vecAvg (fun t => bilinearPayoff m (p t) q) T)`. For causal adaptive randomized
+learners over realized joint play histories `List (I × J)`, see
+`exists_adaptive_nonapproachable_expect_dist_ge`. -/
 theorem exists_nonapproachable_dist_ge [Nonempty I] {m : I → J → E} {S : Set E}
     (hSne : S.Nonempty) (hSc : IsComplete S) (hScvx : Convex ℝ S)
     (hfail : ¬ SatisfiesResponseCondition m S) :
@@ -564,9 +614,11 @@ private theorem blackwell_expect_sum_dist_sq_le {S : Set E} (hc : IsComplete S) 
       rw [expectHistory_add, expectHistory_const] at hmono
       cast_linarith
 
-/-- **Randomized adaptive Blackwell squared-distance bound** [Blackwell1956]: if at every nonempty
-history `h`, `strat.prob h` places the expected vector payoff inside the supporting halfspace at
-`s = metricProjection S (h.length⁻¹ • sumPayoff m adv h)`, then for all `T ≥ 1`,
+/-- **Finite-horizon pointwise-in-`T` `L²` Blackwell squared-distance bound** (after
+[Blackwell1956]): against a deterministic adaptive adversary `adv : List I → J` and deterministic
+vector payoffs `m : I → J → E`, if at every nonempty history `h`, `strat.prob h` places the
+expected vector payoff inside the supporting halfspace at
+`s = metricProjection S (h.length⁻¹ • sumPayoff m adv h)`, then for every fixed horizon `T ≥ 1`,
 `𝔼[distToSet S (T⁻¹ • sumPayoff m adv h) ^ 2] ≤ (2 * R) ^ 2 / T`. -/
 theorem blackwell_expect_dist_sq_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
     {s₀ : E} (hs₀ : s₀ ∈ S) (m : I → J → E) {R : ℝ} (hRnn : 0 ≤ R)
@@ -587,7 +639,8 @@ theorem blackwell_expect_dist_sq_le {S : Set E} (hc : IsComplete S) (hS : Convex
   rw [le_div_iff₀' hTpos]
   exact le_of_mul_le_mul_left (by simpa only [distToSet, mul_pow] using hmul) hTpos
 
-/-- `L¹` expected distance bound `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T` via Cauchy–Schwarz/Jensen. -/
+/-- Finite-horizon pointwise-in-`T` `L¹` expected distance bound `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T`
+via Cauchy–Schwarz/Jensen against deterministic adaptive adversaries with deterministic payoffs. -/
 theorem blackwell_expect_dist_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
     {s₀ : E} (hs₀ : s₀ ∈ S) (m : I → J → E) {R : ℝ} (hRnn : 0 ≤ R)
     (hR : ∀ i j, ‖m i j - s₀‖ ≤ R)
@@ -605,8 +658,9 @@ theorem blackwell_expect_dist_le {S : Set E} (hc : IsComplete S) (hS : Convex �
   exact (sq_expectHistory_le strat T [] _).trans
     (blackwell_expect_dist_sq_le hc hS hs₀ m hRnn hR strat adv hstep T hT)
 
-/-- Markov / Chebyshev tail probability bound `Pr[dist(x̄_T, S) ≥ ε] ≤ (2 * R) ^ 2 / (T * ε ^ 2)`
-for adaptive randomized Blackwell play. -/
+/-- Finite-horizon pointwise-in-`T` Markov / Chebyshev tail probability bound
+`Pr[dist(x̄_T, S) ≥ ε] ≤ (2 * R) ^ 2 / (T * ε ^ 2)` against deterministic adaptive adversaries with
+deterministic payoffs. -/
 theorem blackwell_prob_dist_ge_le {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S)
     {s₀ : E} (hs₀ : s₀ ∈ S) (m : I → J → E) {R : ℝ} (hRnn : 0 ≤ R)
     (hR : ∀ i j, ‖m i j - s₀‖ ≤ R)
@@ -642,15 +696,23 @@ structure FeedbackRule (I E : Type*) [Fintype I] where
   nonneg _ i := rule.nonneg _ i
   sum_eq_one _ := rule.sum_eq_one _
 
-/-- **Blackwell's approachability theorem (existence / sufficiency)** [Blackwell1956]:
-for any nonempty complete convex set `S`, finite action game `m : I → J → E`, and `s₀ ∈ S` with
-`‖m i j - s₀‖ ≤ R`, if `SatisfiesResponseCondition m S` holds, then there exists a single
-adversary-independent feedback rule `rule : FeedbackRule I E` such that against *every* adaptive
-adversary `adv : List I → J`, *every* horizon `T ≥ 1`, and *every* `ε > 0`:
+/-- **Finite-horizon pointwise-in-`T` `L²`/`L¹`/Markov Blackwell approachability for convex sets**
+(after [Blackwell1956]): for any nonempty complete convex set `S`, finite action game with
+deterministic vector payoffs `m : I → J → E`, and `s₀ ∈ S` with `‖m i j - s₀‖ ≤ R`, if
+`SatisfiesResponseCondition m S` holds, then there exists a single adversary-independent feedback
+rule `rule : FeedbackRule I E` such that against *every* deterministic adaptive adversary
+`adv : List I → J`, *every* fixed horizon `T ≥ 1`, and *every* `ε > 0`:
 * `⟪y - s, m(rule.prob y, j) - s⟫ ≤ 0` for all `y : E`, `j : J` (`s = metricProjection S y`),
 * `𝔼[dist(x̄_T, S) ^ 2] ≤ (2 * R) ^ 2 / T`,
 * `𝔼[dist(x̄_T, S)] ≤ 2 * R / √T`, and
-* `Pr[dist(x̄_T, S) ≥ ε] ≤ (2 * R) ^ 2 / (T * ε ^ 2)`. -/
+* `Pr[dist(x̄_T, S) ≥ ε] ≤ (2 * R) ^ 2 / (T * ε ^ 2)`.
+
+Material deviations from [Blackwell1956]:
+1. Establishes pointwise-in-`T` finite-horizon `L²`/`L¹`/Markov bounds rather than uniform
+   almost-sure approachability `Pr[∃ t ≥ N₀, dist(x̄_t, S) ≥ ε] < ε`.
+2. Uses deterministic adaptive adversaries `adv : List I → J` and deterministic vector payoffs
+   `m : I → J → E` rather than randomized adversaries and random payoff distributions.
+3. Obtains `rule` non-constructively via `Classical.choose` (not an explicit strategy). -/
 theorem exists_approachStrategy_of_response [Fintype J] [Nonempty I]
     {S : Set E} (hc : IsComplete S) (hS : Convex ℝ S) {s₀ : E} (hs₀ : s₀ ∈ S)
     (m : I → J → E) {R : ℝ} (hRnn : 0 ≤ R) (hR : ∀ i j, ‖m i j - s₀‖ ≤ R)
@@ -689,5 +751,234 @@ theorem exists_approachStrategy_of_response [Fintype J] [Nonempty I]
        blackwell_prob_dist_ge_le hc hS hs₀ m hRnn hR (rule.toStrategy m adv) adv hs T hT hε⟩⟩
 
 end AdaptiveRandomized
+
+section JointNonapproachability
+
+variable {I J E : Type*} [Fintype I] [Fintype J]
+  [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+
+/-- A causal adaptive randomized learner observing the reverse-ordered realized joint action
+history `h : List (I × J)` (stored most-recent-first) and selecting mixed row weights on `I`. -/
+structure JointStrategy (I J : Type*) [Fintype I] where
+  /-- Mixed action weights `prob h : I → ℝ` played after observing joint history `h`. -/
+  prob : List (I × J) → I → ℝ
+  /-- Every probability weight is nonnegative. -/
+  nonneg : ∀ h i, 0 ≤ prob h i
+  /-- Weights sum to `1` at every joint history. -/
+  sum_eq_one : ∀ h, ∑ i, prob h i = 1
+
+omit [Fintype J] in
+/-- Lift a row-history `ApproachStrategy I` to a `JointStrategy I J` by projecting joint histories
+to realized row actions. -/
+@[expose] def ApproachStrategy.toJointStrategy (strat : ApproachStrategy I) :
+    JointStrategy I J where
+  prob h := strat.prob (h.map Prod.fst)
+  nonneg _ i := strat.nonneg _ i
+  sum_eq_one _ := strat.sum_eq_one _
+
+/-- Cumulative realized vector payoff along a reverse-ordered joint play history
+`h : List (I × J)`. -/
+@[expose] def sumJointPayoff (m : I → J → E) : List (I × J) → E
+  | [] => 0
+  | (i, j) :: rest => sumJointPayoff m rest + m i j
+
+omit [Fintype I] [Fintype J] [InnerProductSpace ℝ E] in
+@[simp] theorem sumJointPayoff_nil (m : I → J → E) : sumJointPayoff m [] = 0 := rfl
+
+omit [Fintype I] [Fintype J] [InnerProductSpace ℝ E] in
+@[simp] theorem sumJointPayoff_cons (m : I → J → E) (p : I × J) (h : List (I × J)) :
+    sumJointPayoff m (p :: h) = sumJointPayoff m h + m p.1 p.2 := rfl
+
+omit [Fintype J] [InnerProductSpace ℝ E] in
+/-- Lift a stationary `FeedbackRule I E` to a causal `JointStrategy I J` selecting mixed row
+weights from the current empirical average vector payoff `(h.length : ℝ)⁻¹ • sumJointPayoff m h`. -/
+@[expose] noncomputable def FeedbackRule.toJointStrategy (rule : FeedbackRule I E)
+    (m : I → J → E) : JointStrategy I J where
+  prob h := rule.prob ((h.length : ℝ)⁻¹ • sumJointPayoff m h)
+  nonneg _ i := rule.nonneg _ i
+  sum_eq_one _ := rule.sum_eq_one _
+
+/-- Exact `t`-round scalar expectation of `f : List (I × J) → ℝ` under joint randomized play of
+`strat : JointStrategy I J` against a stationary mixed adversary `q : J → ℝ`, starting from prefix
+history `h : List (I × J)` (stored most-recent-first). -/
+@[expose] noncomputable def expectJointHistory (strat : JointStrategy I J) (q : J → ℝ) :
+    ℕ → List (I × J) → (List (I × J) → ℝ) → ℝ
+  | 0, h, f => f h
+  | t + 1, h, f =>
+      ∑ i : I, ∑ j : J, (strat.prob h i * q j) * expectJointHistory strat q t ((i, j) :: h) f
+
+/-- Exact `t`-round vector expectation of `g : List (I × J) → E` under joint randomized play of
+`strat : JointStrategy I J` against a stationary mixed adversary `q : J → ℝ`. -/
+@[expose] noncomputable def expectJointHistoryVec (strat : JointStrategy I J) (q : J → ℝ) :
+    ℕ → List (I × J) → (List (I × J) → E) → E
+  | 0, h, g => g h
+  | t + 1, h, g =>
+      ∑ i : I, ∑ j : J, (strat.prob h i * q j) • expectJointHistoryVec strat q t ((i, j) :: h) g
+
+private theorem sum_prob_mul_eq_one (strat : JointStrategy I J) {q : J → ℝ}
+    (hq1 : ∑ j, q j = 1) (h : List (I × J)) :
+    ∑ i : I, ∑ j : J, strat.prob h i * q j = 1 := by
+  simp only [← mul_sum, hq1, mul_one, strat.sum_eq_one]
+
+theorem expectJointHistory_const (strat : JointStrategy I J) {q : J → ℝ}
+    (hq1 : ∑ j, q j = 1) (t : ℕ) (h : List (I × J)) (c : ℝ) :
+    expectJointHistory strat q t h (fun _ => c) = c := by
+  induction t generalizing h with
+  | zero => rfl
+  | succ t ih =>
+    simp only [expectJointHistory, ih, ← sum_mul, sum_prob_mul_eq_one strat hq1, one_mul]
+
+private theorem expectJointHistory_sum {κ : Type*} (strat : JointStrategy I J) (q : J → ℝ)
+    (t : ℕ) (h : List (I × J)) (s : Finset κ) (f : κ → List (I × J) → ℝ) :
+    expectJointHistory strat q t h (fun x => ∑ k ∈ s, f k x) =
+      ∑ k ∈ s, expectJointHistory strat q t h (f k) := by
+  induction t generalizing h with
+  | zero => rfl
+  | succ t ih =>
+    simp only [expectJointHistory, ih, mul_sum]
+    rw [eq_comm, Finset.sum_comm]
+    exact sum_congr rfl fun i _ => Finset.sum_comm
+
+theorem expectJointHistory_nonneg (strat : JointStrategy I J) {q : J → ℝ}
+    (hq0 : ∀ j, 0 ≤ q j) (t : ℕ) (h : List (I × J))
+    {f : List (I × J) → ℝ} (hf : ∀ x, 0 ≤ f x) :
+    0 ≤ expectJointHistory strat q t h f := by
+  induction t generalizing h with
+  | zero => exact hf h
+  | succ t ih =>
+    exact sum_nonneg fun i _ => sum_nonneg fun j _ =>
+      mul_nonneg (mul_nonneg (strat.nonneg h i) (hq0 j)) (ih ((i, j) :: h))
+
+private theorem expectJointHistoryVec_add (strat : JointStrategy I J) (q : J → ℝ)
+    (t : ℕ) (h : List (I × J)) (f g : List (I × J) → E) :
+    expectJointHistoryVec strat q t h (fun x => f x + g x) =
+      expectJointHistoryVec strat q t h f + expectJointHistoryVec strat q t h g := by
+  induction t generalizing h with
+  | zero => rfl
+  | succ t ih => simp only [expectJointHistoryVec, ih, smul_add, sum_add_distrib]
+
+private theorem expectJointHistoryVec_smul (strat : JointStrategy I J) (q : J → ℝ)
+    (t : ℕ) (h : List (I × J)) (c : ℝ) (g : List (I × J) → E) :
+    expectJointHistoryVec strat q t h (fun x => c • g x) =
+      c • expectJointHistoryVec strat q t h g := by
+  induction t generalizing h with
+  | zero => rfl
+  | succ t ih => simp only [expectJointHistoryVec, ih, smul_sum, smul_comm _ c]
+
+private theorem expectJointHistoryVec_smul_const (strat : JointStrategy I J) (q : J → ℝ)
+    (t : ℕ) (h : List (I × J)) (f : List (I × J) → ℝ) (v : E) :
+    expectJointHistoryVec strat q t h (fun x => f x • v) =
+      expectJointHistory strat q t h f • v := by
+  induction t generalizing h with
+  | zero => rfl
+  | succ t ih => simp only [expectJointHistoryVec, expectJointHistory, ih, sum_smul, mul_smul]
+
+private theorem expectJointHistoryVec_sum {κ : Type*} (strat : JointStrategy I J) (q : J → ℝ)
+    (t : ℕ) (h : List (I × J)) (s : Finset κ) (g : κ → List (I × J) → E) :
+    expectJointHistoryVec strat q t h (fun x => ∑ k ∈ s, g k x) =
+      ∑ k ∈ s, expectJointHistoryVec strat q t h (g k) := by
+  induction t generalizing h with
+  | zero => rfl
+  | succ t ih =>
+    simp only [expectJointHistoryVec, ih, smul_sum]
+    rw [eq_comm, Finset.sum_comm]
+    exact sum_congr rfl fun i _ => Finset.sum_comm
+
+private theorem expectJointHistoryVec_succ_right (strat : JointStrategy I J) (q : J → ℝ)
+    (t : ℕ) (h : List (I × J)) (g : List (I × J) → E) :
+    expectJointHistoryVec strat q (t + 1) h g =
+      expectJointHistoryVec strat q t h
+        (fun x => ∑ i : I, ∑ j : J, (strat.prob x i * q j) • g ((i, j) :: x)) := by
+  induction t generalizing h with
+  | zero => rfl
+  | succ t ih =>
+    exact sum_congr rfl fun i _ => sum_congr rfl fun j _ =>
+      congrArg ((strat.prob h i * q j) • ·) (ih ((i, j) :: h))
+
+/-- Marginal row distribution `p_t(i) = 𝔼[strat.prob h_t i]` at round `t` starting from prefix `h`
+under joint randomized play against stationary `q`. -/
+@[expose] noncomputable def marginalProb (strat : JointStrategy I J) (q : J → ℝ)
+    (t : ℕ) (h : List (I × J)) (i : I) : ℝ :=
+  expectJointHistory strat q t h (fun x => strat.prob x i)
+
+theorem marginalProb_nonneg (strat : JointStrategy I J) {q : J → ℝ}
+    (hq0 : ∀ j, 0 ≤ q j) (t : ℕ) (h : List (I × J)) (i : I) :
+    0 ≤ marginalProb strat q t h i :=
+  expectJointHistory_nonneg strat hq0 t h fun x => strat.nonneg x i
+
+theorem sum_marginalProb_eq_one (strat : JointStrategy I J) {q : J → ℝ}
+    (hq1 : ∑ j, q j = 1) (t : ℕ) (h : List (I × J)) :
+    ∑ i : I, marginalProb strat q t h i = 1 := by
+  simp only [marginalProb, ← expectJointHistory_sum, strat.sum_eq_one,
+    expectJointHistory_const strat hq1]
+
+theorem expectJointHistoryVec_sumJointPayoff (m : I → J → E) (strat : JointStrategy I J)
+    {q : J → ℝ} (hq1 : ∑ j, q j = 1) (T : ℕ) :
+    expectJointHistoryVec strat q T [] (sumJointPayoff m) =
+      ∑ t ∈ range T, bilinearPayoff m (marginalProb strat q t []) q := by
+  induction T with
+  | zero => simp [expectJointHistoryVec]
+  | succ t ih =>
+    rw [expectJointHistoryVec_succ_right, sum_range_succ, ← ih]
+    have hstep (x : List (I × J)) :
+        (∑ i : I, ∑ j : J, (strat.prob x i * q j) • sumJointPayoff m ((i, j) :: x)) =
+          sumJointPayoff m x + bilinearPayoff m (strat.prob x) q := by
+      simp only [sumJointPayoff_cons, smul_add, sum_add_distrib, ← sum_smul,
+        sum_prob_mul_eq_one strat hq1, one_smul, bilinearPayoff]
+    simp only [hstep, expectJointHistoryVec_add, bilinearPayoff_eq_sum_row,
+      expectJointHistoryVec_sum, expectJointHistoryVec_smul_const, marginalProb]
+
+/-- Jensen's inequality for `expectJointHistory`: for any convex function `φ : E → ℝ` on
+`Set.univ`, `φ (𝔼[g]) ≤ 𝔼[φ ∘ g]`. -/
+theorem convexOn_expectJointHistory_le {φ : E → ℝ} (hφ : ConvexOn ℝ Set.univ φ)
+    (strat : JointStrategy I J) {q : J → ℝ} (hq0 : ∀ j, 0 ≤ q j) (hq1 : ∑ j, q j = 1)
+    (t : ℕ) (h : List (I × J)) (g : List (I × J) → E) :
+    φ (expectJointHistoryVec strat q t h g) ≤
+      expectJointHistory strat q t h (fun x => φ (g x)) := by
+  induction t generalizing h with
+  | zero => exact le_rfl
+  | succ t ih =>
+    simp only [expectJointHistoryVec, expectJointHistory, mul_smul, ← smul_sum]
+    refine (hφ.map_sum_le (t := univ) (w := strat.prob h)
+      (p := fun i => ∑ j : J, q j • expectJointHistoryVec strat q t ((i, j) :: h) g)
+      (fun i _ => strat.nonneg h i) (strat.sum_eq_one h) fun _ _ => Set.mem_univ _).trans ?_
+    refine sum_le_sum fun i _ => ?_
+    simpa only [smul_eq_mul, mul_sum, mul_assoc] using mul_le_mul_of_nonneg_left
+      ((hφ.map_sum_le (t := univ) (w := q)
+        (p := fun j => expectJointHistoryVec strat q t ((i, j) :: h) g)
+        (fun j _ => hq0 j) hq1 fun _ _ => Set.mem_univ _).trans
+        (sum_le_sum fun j _ => by
+          simpa only [smul_eq_mul] using mul_le_mul_of_nonneg_left (ih ((i, j) :: h)) (hq0 j)))
+      (strat.nonneg h i)
+
+/-- **Adaptive `L¹` finite-horizon necessity of Blackwell's condition** (after [Blackwell1956]):
+if `¬ SatisfiesResponseCondition m S` for a nonempty complete convex set `S`, then there exist a
+stationary mixed adversary strategy `q ∈ Δ(J)` and a gap `δ > 0` such that for *every* horizon
+`T ≥ 1` and *every* causal adaptive randomized learner `strat : JointStrategy I J` observing the
+full realized joint play history `List (I × J)` (including `rule.toJointStrategy m` for every
+`rule : FeedbackRule I E` and `s.toJointStrategy` for every `s : ApproachStrategy I`),
+`δ ≤ 𝔼[distToSet S ((T : ℝ)⁻¹ • sumJointPayoff m h)]`. -/
+theorem exists_adaptive_nonapproachable_expect_dist_ge [Nonempty I] {m : I → J → E} {S : Set E}
+    (hSne : S.Nonempty) (hSc : IsComplete S) (hScvx : Convex ℝ S)
+    (hfail : ¬ SatisfiesResponseCondition m S) :
+    ∃ (q : J → ℝ) (δ : ℝ),
+      (∀ j, 0 ≤ q j) ∧ ∑ j, q j = 1 ∧ 0 < δ ∧
+      ∀ (T : ℕ), 0 < T →
+        ∀ (strat : JointStrategy I J),
+          δ ≤ expectJointHistory strat q T []
+            (fun h => distToSet S ((T : ℝ)⁻¹ • sumJointPayoff m h)) := by
+  obtain ⟨q, δ, hq0, hq1, hδ, hopen⟩ := exists_nonapproachable_dist_ge hSne hSc hScvx hfail
+  refine ⟨q, δ, hq0, hq1, hδ, fun T hT strat => ?_⟩
+  have hmarg := hopen T hT (fun t => marginalProb strat q t [])
+    fun t _ => ⟨marginalProb_nonneg strat hq0 t [], sum_marginalProb_eq_one strat hq1 t []⟩
+  have hmean : expectJointHistoryVec strat q T []
+      (fun h => (T : ℝ)⁻¹ • sumJointPayoff m h) =
+      vecAvg (fun t => bilinearPayoff m (marginalProb strat q t []) q) T := by
+    rw [expectJointHistoryVec_smul, expectJointHistoryVec_sumJointPayoff m strat hq1 T, vecAvg]
+  exact (hmean ▸ hmarg).trans
+    (convexOn_expectJointHistory_le (convexOn_univ_distToSet hSne hSc hScvx)
+      strat hq0 hq1 T [] _)
+
+end JointNonapproachability
 
 end Cslib.MachineLearning.OnlineLearning.Blackwell

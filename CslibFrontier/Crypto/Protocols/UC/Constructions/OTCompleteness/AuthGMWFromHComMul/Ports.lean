@@ -34,7 +34,7 @@ These codecs live in this library's static-corruption, two-party, pull-based wor
 `CslibFrontier/Crypto/Protocols/UC/PPT.lean`). Because `AGMWPartyState` and `AuthGMWState` store
 `ℕ`-indexed functions, strict-PPT certificates are proved in `AuthGMWFromHComMul.WordState` for the
 association-list word-state counterparts `authGMW2HybridWord`, `authGMW2WordProtocol`, and
-`fAuthGMW2Word` rather than directly on `authGMW2Protocol` / `fAuthGMW 2`. No equivalence with
+`fAuthGMWWord 2` rather than directly on `authGMW2Protocol` / `fAuthGMW 2`. No equivalence with
 interactive Turing machine UC [Canetti2020] is claimed.
 
 ## Main definitions
@@ -53,7 +53,10 @@ interactive Turing machine UC [Canetti2020] is claimed.
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Section 7.5.2.3 (pp. 705–707): malicious Boolean-circuit evaluation from authenticated shares.
+  Section 7.5.2.3 (pp. 705-706, Construction 7.5.10): semi-honest multi-party Boolean-circuit
+  evaluation background; Sections 7.5.3-7.5.4 treat malicious security via the GMW zero-knowledge
+  compiler (this construction instead evaluates Boolean circuits via committed authenticated
+  shares).
 -/
 
 public section
@@ -98,9 +101,9 @@ abbrev encAGMWNetR : AGMWNetR ↪ List Bool :=
 
 /-- Total word port for the unrouted composed network `(AGMWCompNetQ, AGMWCompNetR)` of
 `authGMW2Protocol`, combining `agmwNetPort` with the routed `fHComMul` sub-network port
-`WordPort.sum hcomMulPartyPort hcomMulBackPort`. -/
+`hcomMulIdealNetPort`. -/
 @[reducible, expose] def agmwCompNetPort : WordPort AGMWCompNetQ AGMWCompNetR :=
-  WordPort.sum agmwNetPort (WordPort.sum hcomMulPartyPort hcomMulBackPort)
+  WordPort.sum agmwNetPort hcomMulIdealNetPort
 
 /-- Total word port for the statically routed real network `(AGMWRealQ, AGMWRealR)` of
 `authGMW2Protocol`, definitionally equal to
