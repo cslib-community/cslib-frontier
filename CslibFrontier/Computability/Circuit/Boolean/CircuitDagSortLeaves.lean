@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPrevConsumer
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagPureBuilder
+import CslibFrontier.Computability.Circuit.Boolean.CompareSwapCode
 import CslibFrontier.Computability.Circuit.Encoding.EntryLookup
 
 /-!
@@ -43,6 +44,8 @@ wire of those two records is read by an argument slot of that leaf.
 * `Dag.buildSortTraceAux_sortLeafSpec`: both sort roots of depth `d ≥ 1`, built from two
   comparator nodes that are marked in `Dag.allGates` and read every input wire below `r + r`,
   satisfy `Dag.SortLeafSpec` and are marked in `Dag.allGates`.
+* `Dag.buildSortTrace_sortLeafSpec`: the root of `DagState.buildSortTrace` of depth `d ≥ 1`
+  satisfies `Dag.SortLeafSpec`.
 -/
 
 public section
@@ -670,5 +673,26 @@ theorem buildSortTraceAux_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutp
     obtain ⟨⟨hL, hGL⟩, hR, hGR⟩ := ih hInPrev hprev
     exact ⟨⟨hT.sortLeafSpec hD hA hK hL hR hGL hGR, hT.allGates hD hGL hGR⟩,
       hF.sortLeafSpec hD hA hK hL hR hGL hGR, hF.allGates hD hGL hGR⟩
+
+/-- **Leaves of a traced sorter.** Let `D` have its children before their parents and satisfy
+`Dag.GateOutputArities`, let `K` be a valid cache for it, and let `0 < r` and `1 ≤ d`. If the state
+after `DagState.buildSortTrace` of depth `d` on records of `r` wires sits in `D`, then its root
+satisfies `Dag.SortLeafSpec` at depth `d` on records of `r` wires. -/
+theorem buildSortTrace_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutputArities)
+    {K : DagCache} (hK : K.Valid D) {k r d : ℕ} {key : Fin k → Fin r} (hr : 0 < r) (hd : 1 ≤ d)
+    {st : DagState WireExpr S F} (hIn : (st.buildSortTrace key d).1.InDag D) :
+    SortLeafSpec D K r d (st.buildSortTrace key d).2 := by
+  dsimp only [DagState.buildSortTrace] at hIn ⊢
+  have hIn2 : (st.push _ |>.1.push _).1.InDag D :=
+    ((PureBuilder.buildSortTraceAux r _ _ d).extends _).inDag hIn
+  peel_pushes hIn2 => [hcmpT, hcmpF]
+  exact (buildSortTraceAux_sortLeafSpec hD hA hK hr
+    (allGates_leaf hD hcmpT (bitonicSortTraceCircuit.le_of_mem_comparator_code_snd key true))
+    (allGates_leaf hD hcmpF (bitonicSortTraceCircuit.le_of_mem_comparator_code_snd key false))
+    (fun _ hu => by
+      rw [hD.code_eq hcmpT]; exact bitonicSortTraceCircuit.mem_argWires_pair_code _ true hu)
+    (fun _ hu => by
+      rw [hD.code_eq hcmpF]; exact bitonicSortTraceCircuit.mem_argWires_pair_code _ false hu)
+    hd rfl hIn).1.1
 
 end Cslib.Circuits.Boolean.Dag
