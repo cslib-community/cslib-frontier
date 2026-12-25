@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulPorts
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulReal
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Ports
+public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.SubSessionPorts
 
@@ -25,7 +25,7 @@ real and ideal networks consumed by the word-state simulator `hComMulSimWord`
 Existing codecs are reused without duplication: `hcomMulPartyPort`, `hcomMulBackPort`, and
 `mulSpecDecoder` from `AuthGMWFromHComAnd.HComMulPorts`, `hcomAndPartyPort` and `hcomAndBackPort`
 from `Functionality.HomomorphicCommitment.Ports`, `fotBoolBackPort` (for the message-independent
-`OTBackdoor` / `OTBackdoorReply` wire interface) from `UCObliviousTransfer.Ports`,
+`OTBackdoor` / `OTBackdoorReply` wire interface) from `ObliviousTransfer.Ports`,
 `subSessionInputPort` / `subSessionBackdoorPort` from `UC.SubSessionPorts`, and
 `WordPort.hetMultiNet` from `UC.PPT.HetMultiSession`. Slot, session, and repetition indices use
 binary `encNat` (`Decoder.nat`), party indices in `Fin 2` use unary `encFinEnum (Fin 2)`
