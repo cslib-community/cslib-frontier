@@ -9,10 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Berge
+public import CslibFrontier.Foundations.Analysis.Brouwer.Contractible
 public import CslibFrontier.Foundations.Analysis.Brouwer.NoRetraction
 public import CslibFrontier.Foundations.Analysis.Kakutani
-import Mathlib.Analysis.Convex.Basic
-import Mathlib.Analysis.Normed.Order.Lattice
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -25,9 +24,12 @@ import Mathlib.Tactic.Ring
   2-simplex `Fin 2 → ℝ`.
 * Brouwer on compact convex sets (`Cslib.Brouwer.exists_isFixedPt_of_isCompact_convex`): linear
   contraction directly on `Icc (-1 : ℝ) 1 : Set ℝ`.
-* No retraction (`Cslib.Brouwer.not_exists_retraction_frontier`): the square `[0, 1] ^ 2` and the
-  one-point space do not retract onto their frontiers, while a point of the line, which has empty
-  interior, does.
+* No retraction and topological consequences (`Cslib.Brouwer.not_exists_retraction_frontier`,
+  `Cslib.Brouwer.not_exists_retraction_sphere`, `Cslib.Brouwer.not_contractibleSpace_sphere`,
+  `Cslib.Brouwer.subset_image_of_eqOn_frontier`): non-retraction witnesses for `[0, 1] ^ 2`, the
+  unit disk, and `Fin 0 → ℝ`, non-contractibility of `S¹` and square frontier (contrasting `R = 0`),
+  frontier-fixing coverage on a non-convex annulus, and a point retraction when `interior` is
+  empty.
 * Concrete Berge witness: maximizing `u x y = x * y` over `Γ x = [0, 1]` yields continuous value
   `maxValue Γ u x = max x 0`, and its maximizer correspondence is upper hemicontinuous.
 * Convex and strictly quasiconcave Berge witness: maximizing `-(y - x)^2` over `[0, 1]` yields
@@ -269,6 +271,42 @@ theorem not_exists_retraction_square :
   refine Cslib.Brouwer.not_exists_retraction_frontier isCompact_Icc (convex_Icc 0 1) ?_
   rw [← pi_univ_Icc, interior_pi_set finite_univ]
   exact ⟨fun _ => 1 / 2, fun _ _ => by norm_num [interior_Icc]⟩
+
+/-- Nondegenerate unit disk in `ℝ²`: its sphere is nonempty (`(fun _ => 1) ∈ sphere 0 1`) and
+does not admit a retraction. -/
+theorem not_exists_retraction_unit_disk :
+    (Metric.sphere (0 : Fin 2 → ℝ) 1).Nonempty ∧
+      ¬ ∃ r : (Fin 2 → ℝ) → Fin 2 → ℝ, ContinuousOn r (Metric.closedBall 0 1) ∧
+        MapsTo r (Metric.closedBall 0 1) (Metric.sphere 0 1) ∧
+        ∀ x ∈ Metric.sphere 0 1, r x = x :=
+  ⟨⟨fun _ => 1, by simp⟩, Cslib.Brouwer.not_exists_retraction_sphere 0 one_pos⟩
+
+/-- The unit circle in `ℝ²` is not contractible. -/
+theorem not_contractibleSpace_circle : ¬ ContractibleSpace ↥(Metric.sphere (0 : Fin 2 → ℝ) 1) :=
+  Cslib.Brouwer.not_contractibleSpace_sphere 0 one_pos
+
+/-- The boundary of the unit square in `ℝ²` is not contractible. -/
+theorem not_contractibleSpace_square_frontier :
+    ¬ ContractibleSpace ↥(frontier (Icc (0 : Fin 2 → ℝ) 1)) := by
+  refine Cslib.Brouwer.not_contractibleSpace_frontier isCompact_Icc (convex_Icc 0 1) ?_
+  rw [← pi_univ_Icc, interior_pi_set finite_univ]
+  exact ⟨fun _ => 1 / 2, fun _ _ => by norm_num [interior_Icc]⟩
+
+/-- The positive-radius hypothesis on `not_contractibleSpace_sphere` is needed: a sphere of
+radius `0` is a singleton and hence contractible. -/
+theorem contractibleSpace_sphere_zero : ContractibleSpace ↥(Metric.sphere (0 : Fin 2 → ℝ) 0) := by
+  rw [Metric.sphere_zero]
+  infer_instance
+
+/-- Any continuous self-map on a compact non-convex annulus fixing its frontier covers the
+annulus. -/
+theorem annulus_subset_image_of_eqOn_frontier {f : (Fin 2 → ℝ) → Fin 2 → ℝ}
+    (hc : ContinuousOn f (Metric.closedBall 0 2 \ Metric.ball 0 1))
+    (hfix : ∀ x ∈ frontier (Metric.closedBall 0 2 \ Metric.ball 0 1), f x = x) :
+    Metric.closedBall 0 2 \ Metric.ball 0 1 ⊆
+      f '' (Metric.closedBall 0 2 \ Metric.ball 0 1) :=
+  Cslib.Brouwer.subset_image_of_eqOn_frontier
+    ((isCompact_closedBall (0 : Fin 2 → ℝ) 2).diff Metric.isOpen_ball) hc hfix
 
 /-- In dimension `0` the ball is a point and its sphere is empty. -/
 theorem not_exists_retraction_zero_dim :

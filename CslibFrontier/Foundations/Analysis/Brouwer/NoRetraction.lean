@@ -20,12 +20,13 @@ import Mathlib.Analysis.Normed.Module.RCLike.Real
 /-!
 # The no-retraction theorem
 
-A compact convex set `K` with nonempty interior in a finite-dimensional real normed space does not
-retract onto its frontier: no map that is continuous on `K` sends `K` into `frontier K` and fixes
-every point of `frontier K`.
+A compact convex set `K` with nonempty interior in a real normed space does not retract onto its
+frontier: no map that is continuous on `K` sends `K` into `frontier K` and fixes every point of
+`frontier K`.
 
 The proof is the usual reduction to Brouwer's fixed-point theorem
-(`Cslib.Brouwer.exists_isFixedPt_of_isCompact_convex`). Fix an interior point `c`. Given a
+(`Cslib.Brouwer.exists_isFixedPt_of_isCompact_convex`), after noting that compactness and nonempty
+interior imply `FiniteDimensional ℝ E`. Fix an interior point `c`. Given a
 retraction `r`, send `x` to the frontier point opposite to `r x` as seen from `c`, which is computed
 with the Minkowski gauge of `K` around `c`. This is a continuous self-map of `K`. A fixed point lies
 on the frontier, so `r` fixes it, and it is then opposite to itself, which is impossible.
@@ -54,13 +55,17 @@ private theorem gauge_sub_eq_one_iff {K : Set E} (hconv : Convex ℝ K) {c : E}
     ← Homeomorph.coe_addLeft, ← Homeomorph.preimage_frontier]
   simp
 
-/-- **No-retraction theorem**: a compact convex set with nonempty interior in a finite-dimensional
-real normed space does not retract onto its frontier. -/
-theorem not_exists_retraction_frontier [FiniteDimensional ℝ E] {K : Set E} (hcomp : IsCompact K)
+/-- **No-retraction theorem**: a compact convex set with nonempty interior in a real normed space
+does not retract onto its frontier. -/
+theorem not_exists_retraction_frontier {K : Set E} (hcomp : IsCompact K)
     (hconv : Convex ℝ K) (hint : (interior K).Nonempty) :
     ¬ ∃ r : E → E, ContinuousOn r K ∧ MapsTo r K (frontier K) ∧ ∀ x ∈ frontier K, r x = x := by
   rintro ⟨r, hr, hmaps, hfix⟩
   obtain ⟨c, hc⟩ := hint
+  obtain ⟨ε, hε, hball⟩ :=
+    Metric.nhds_basis_closedBall.mem_iff.mp (mem_interior_iff_mem_nhds.mp hc)
+  have : FiniteDimensional ℝ E := FiniteDimensional.of_isCompact_closedBall ℝ hε
+    (hcomp.of_isClosed_subset isClosed_closedBall hball)
   let S : Set E := (c + ·) ⁻¹' K
   have h0 : S ∈ 𝓝 0 := (continuous_const_add c).continuousAt.preimage_mem_nhds
     (by simpa using mem_interior_iff_mem_nhds.mp hc)
