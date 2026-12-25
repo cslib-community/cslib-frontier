@@ -1719,14 +1719,13 @@ private example :
         (3, ⟨5, 1, 2, 3⟩), (3, ⟨1, 2, 3, 4⟩)]
     chalTripleDecoder.decode (encChalTriple ⟨[true], [false], [true]⟩) =
         ⟨[true], [false], [true]⟩ ∧
-      HComMulSimWord.mulOTBackPort.queryDecoder.decode
-        (HComMulSimWord.mulOTBackPort.query bOT) = bOT ∧
+      mulOTBackPort.queryDecoder.decode (mulOTBackPort.query bOT) = bOT ∧
       hcomMulSimWordStateDecoder.decode (encHComMulSimWordState st) = st ∧
       reqGet 5 reqs 0 = some ⟨1, 2, 3, 4⟩ ∧
       reqGet 5 reqs 1 = none ∧
       reqGet 5 reqs 2 = none ∧
       reqGet 5 reqs 3 = none :=
-  ⟨chalTripleDecoder.decode_enc _, HComMulSimWord.mulOTBackPort.queryDecoder.decode_enc _,
+  ⟨chalTripleDecoder.decode_enc _, mulOTBackPort.queryDecoder.decode_enc _,
     hcomMulSimWordStateDecoder.decode_enc _, rfl, rfl, rfl, rfl⟩
 
 -- `andSlotIsIdle` and `andSlotIsVerified` distinguish `.idle`, `.pending`, `.verified`, and
@@ -1776,7 +1775,7 @@ private example :
     rfl
   refine ⟨by decide, by decide, by decide, by decide, by decide, ?_, by decide⟩
   simp [ot0, ot1, ot2, ot3, MulOTWordState.recvOut, MulOTWordState.stepIn,
-    MulOTWordState.stepBack, mulOTLen, mulCheckReps, hsel, fitBits]
+    MulOTWordState.stepBack, mulOTLen, mulCheckReps, hsel, BitString.listRow]
 
 -- `extractShare0` and `extractShare1` compute the expected Beaver shares from non-empty
 -- multi-repetition (`κ = 1`, `mulCheckReps 1 = 2`) bank-`0` and bank-`1` bits.

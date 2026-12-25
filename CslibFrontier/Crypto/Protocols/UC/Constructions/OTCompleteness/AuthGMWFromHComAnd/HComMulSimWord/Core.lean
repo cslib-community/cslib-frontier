@@ -162,9 +162,6 @@ dec_structure encMulP1SimWord mulP1SimWordDecoder : MulP1SimWord where
   outShare : (Decoder.list (Decoder.nat.pair Decoder.bool)),
   aborted : (Decoder.list Decoder.nat)
 
-export _root_.Cslib.Crypto.Protocols.UC (MulOTWordState encMulOTWordState encMulOTWordStateFields
-  encMulOTWordState_apply mulOTWordStateDecoder)
-
 /-- Association-list word state for `hComMulSimWord`, placing `hcom` last so it is unframed. -/
 structure HComMulSimWordState : Type where
   /-- Simulated local state of party `0`. -/

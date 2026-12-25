@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.Ports
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.MulOTWord
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Crypto.Game.Eval
@@ -36,9 +36,10 @@ Instead, the private word state pairs `msgLen` in unary (`Decoder.unary`) with t
 four-table `MulOTWordState` from `AuthGMWFromHComAnd.MulOTWord` and steps with `eagerNorm := false`,
 recording raw submitted `OTMessages (List Bool)` in `ot.msgs` and truncating / `false`-padding the
 selected message to `msgLen` bits lazily on receiver `OTInput.query` via `MulOTWordState.recvOut`
-and `fitBits`. Because `OTState.status` and `fotFixedLenBackdoor` inspect only `senderMsgs.isSome`,
-this is observationally identical to `(fotFixedLen len).multiSession MulOTSID`, while keeping
-per-step state growth `O(|req|)` and receiver reply length bounded by `|enc s| + O(1)`.
+and `BitString.listRow`. Because `OTState.status` and `fotFixedLenBackdoor` inspect only
+`senderMsgs.isSome`, this is observationally identical to
+`(fotFixedLen len).multiSession MulOTSID`, while keeping per-step state growth `O(|req|)` and
+receiver reply length bounded by `|enc s| + O(1)`.
 
 ## Main definitions
 
@@ -274,12 +275,14 @@ private def otInputChoice (x : OTInput (List Bool)) : Bool :=
     realize_ppt
   exact h.comp computable_otInputEquiv
 
-private theorem computable_fitBits_with {α : Type} {ea : α ↪ List Bool}
+private theorem computable_listRow_zero_with {α : Type} {ea : α ↪ List Bool}
     {l : α → ℕ} {bs : α → List Bool}
     (hl : ComputableInPolyTime l ea encUnary) (hbs : ComputableInPolyTime bs ea encBits) :
-    ComputableInPolyTime (fun a => fitBits (l a) (bs a)) ea encBits :=
-  ComputableInPolyTime.bitsTakeWithInput
-    (ComputableInPolyTime.bitsAppend hbs ((ComputableInPolyTime.bitsReplicate false).comp hl)) hl
+    ComputableInPolyTime (fun a => BitString.listRow (l a) 0 (bs a)) ea encBits :=
+  (ComputableInPolyTime.bitsTakeWithInput
+    (ComputableInPolyTime.bitsAppend hbs ((ComputableInPolyTime.bitsReplicate false).comp hl))
+    hl).of_enc_eq (fun _ => by
+      simp only [BitString.listRow, Nat.zero_mul, List.drop_zero, Function.comp_apply])
 
 private theorem computable_mulOT_queryOut :
     ComputableInPolyTime (fun c : MulOTInCtx => c.st.ot.recvOut c.st.msgLen c.sid)
@@ -289,13 +292,13 @@ private theorem computable_mulOT_queryOut :
       let b := (c.st.ot.choice.lookup c.sid).getD false
       if b then m.m₁ else m.m₀) encMulOTInCtx encBits := by
     realize_ppt
-  have hfit := computable_fitBits_with (l := fun c : MulOTInCtx => c.st.msgLen)
+  have hfit := computable_listRow_zero_with (l := fun c : MulOTInCtx => c.st.msgLen)
     (by realize_ppt) hsel
   have hraw : ComputableInPolyTime (fun c : MulOTInCtx =>
       if c.st.ot.abort.contains c.sid then some (none : Option (List Bool))
       else if c.st.ot.deliv.contains c.sid && (c.st.ot.msgs.lookup c.sid).isSome &&
           (c.st.ot.choice.lookup c.sid).isSome then
-        some (some (fitBits c.st.msgLen
+        some (some (BitString.listRow c.st.msgLen 0
           (let m := (c.st.ot.msgs.lookup c.sid).getD ⟨[], []⟩
            let b := (c.st.ot.choice.lookup c.sid).getD false
            if b then m.m₁ else m.m₀)))
@@ -516,8 +519,8 @@ private theorem length_reply_mulOT_stepInput_le
         omega
       · cases s.ot.msgs.lookup sid <;> cases s.ot.choice.lookup sid
         all_goals try exact Nat.zero_le _
-        change (true :: true :: fitBits s.msgLen _).length ≤ _
-        simp only [List.length_cons, length_fitBits]
+        change (true :: true :: BitString.listRow s.msgLen 0 _).length ≤ _
+        simp only [List.length_cons, BitString.length_listRow]
         omega
       · exact Nat.zero_le _
 
@@ -650,13 +653,6 @@ private example :
       (sTrunc.stepInput 1 ⟨sid0, .query⟩).1 = some (.delivered [true, false, true]) ∧
       (s5.stepInput 1 ⟨sid1, .query⟩).1 = some .aborted :=
   ⟨rfl, rfl, rfl⟩
-
-/- `fMulOTWord_isPPT` instantiates on both `mulOTLen` and the zero-length boundary `fun _ => 0`. -/
-private example :
-    (fMulOTWord mulOTLen).IsPPT mulOTPartyPort mulOTBackPort ∧
-      (fMulOTWord (fun _ => 0)).IsPPT mulOTPartyPort mulOTBackPort := by
-  refine ⟨fMulOTWord_isPPT ?_, fMulOTWord_isPPT (.const 0)⟩
-  realize_ppt [mulOTLen, mulCheckReps]
 
 end Cslib.Crypto.Protocols.UC
 

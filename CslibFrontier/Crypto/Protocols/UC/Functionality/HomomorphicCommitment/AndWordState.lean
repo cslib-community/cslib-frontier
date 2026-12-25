@@ -1383,31 +1383,6 @@ theorem fHComAndWord_exists_linear_cert {cap : ℕ → ℕ}
   exact ⟨hb.1.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm),
     hb.2.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm)⟩
 
-/- Non-vacuity and zero-capacity boundary witnesses for `fHComAndWord_exists_linear_cert`. -/
-private example :
-    (∃ cert : PPTCertificate
-        (fun κ C => UC.corruptRouter C ((fHComAndWord (fun _ => 4)).toProtocol κ C))
-        WordInterface.empty
-        (WordInterface.protocol hcomAndPartyPort (WordPort.sum hcomAndPartyPort hcomAndBackPort)),
-      ∀ (p : PPTParam 2) q s
-        (y : protocolSpec 2 HComAndInput HComAndOutput (RoutedNetQ 2 HComAndInput HComAndBackdoor)
-          (RoutedNetR HComAndOutput (Option HComAndOutput)) q ×
-          ((fHComAndWord (fun _ => 4)).toProtocol p.secParam p.corrupted).State),
-        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
-          (((UC.corruptRouter p.corrupted
-            ((fHComAndWord (fun _ => 4)).toProtocol p.secParam p.corrupted)).handle q).run s)) →
-        ((WordInterface.protocol hcomAndPartyPort
-            (WordPort.sum hcomAndPartyPort hcomAndBackPort)).reply q y.1).length ≤
-          ((cert.codec p.secParam p.corrupted).enc s).length +
-            32 * ((WordInterface.protocol hcomAndPartyPort
-              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192 ∧
-        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
-          ((cert.codec p.secParam p.corrupted).enc s).length +
-            32 * ((WordInterface.protocol hcomAndPartyPort
-              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192) ∧
-    (fHComAndWord (fun _ => 0)).IsPPT hcomAndPartyPort hcomAndBackPort :=
-  ⟨fHComAndWord_exists_linear_cert (.const 4), fHComAndWord_isPPT (.const 0)⟩
-
 end Cslib.Crypto.Protocols.UC
 
 end

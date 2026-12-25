@@ -26,7 +26,7 @@ Existing codecs are reused without duplication: `hcomMulPartyPort`, `hcomMulBack
 from `Functionality.HomomorphicCommitment.Ports`, `encMulOTSID`, `mulOTSIDDecoder`,
 `encOTBitsMsgs`, `otBitsMsgsDecoder`, `encOTBitsInput`, `otBitsInputDecoder`, `encOTBitsOutput`,
 `otBitsOutputDecoder`, `fotBitsIn`, `mulOTPartyPort`, and `mulOTBackPort` from
-`AuthGMWFromHComAnd.MulOTWord` (re-exported under `Cslib.Crypto.Protocols.UC.HComMulSimWord`), and
+`AuthGMWFromHComAnd.MulOTWord`, and
 `WordPort.hetMultiNet` from `UC.PPT.HetMultiSession`. Slot, session, and repetition indices use
 binary `encNat` (`Decoder.nat`), party indices in `Fin 2` use unary `encFinEnum (Fin 2)`
 (`WordPort.finDecoder 2`), and bit-string messages and challenges use raw `encBits`
@@ -43,16 +43,6 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.encMulOTSID`, `mulOTSIDDecoder`: framed tuple encoding
-  and total decoder for `MulOTSID` (re-exported in `HComMulSimWord`).
-* `Cslib.Crypto.Protocols.UC.encOTBitsMsgs`, `otBitsMsgsDecoder`,
-  `encOTBitsInput`, `otBitsInputDecoder`, `encOTBitsOutput`, `otBitsOutputDecoder`, `fotBitsIn`:
-  binary encodings, total decoders, and single-session party word port for `OTInput (List Bool)` /
-  `OTOutput (List Bool)` (reusing `otInputEquiv` and `otOutputEquiv`, re-exported in
-  `HComMulSimWord`).
-* `Cslib.Crypto.Protocols.UC.mulOTPartyPort`, `mulOTBackPort`: two-party and
-  backdoor word ports for `MulOTSID`-indexed multi-session string OT (re-exported in
-  `HComMulSimWord`).
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.encMulNetQ`, `mulNetQDecoder`, `mulNetQEquiv`,
   `encMulNetR`, `mulNetRDecoder`, `mulNetREquiv`, `mulNetPort`: binary encodings, total decoders,
   sum equivalences, and word port for `(MulNetQ, MulNetR)`.
@@ -75,13 +65,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC.HComMulSimWord
 
 open Turing.MultiTapeTM
-
-/-! ### Re-exported `MulOTSID` and `List Bool` string-OT ports -/
-
-export _root_.Cslib.Crypto.Protocols.UC (encMulOTSID encMulOTSIDFields encMulOTSID_apply
-  mulOTSIDDecoder encOTBitsMsgs encOTBitsMsgsFields encOTBitsMsgs_apply otBitsMsgsDecoder
-  encOTBitsInput otBitsInputDecoder encOTBitsOutput otBitsOutputDecoder fotBitsIn mulOTPartyPort
-  mulOTBackPort)
 
 /-! ### Codecs for the outer scheduling network `(MulNetQ, MulNetR)` -/
 

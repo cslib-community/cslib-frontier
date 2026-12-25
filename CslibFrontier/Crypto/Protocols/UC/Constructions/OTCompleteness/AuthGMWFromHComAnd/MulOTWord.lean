@@ -31,7 +31,7 @@ and `HComMulProtocolWord` (#1212).
   simulator `HComMulSimWord` passes `eagerNorm = true` (`L = mulOTLen κ`) for eager normalized
   writes, while `fMulOTWord` (`HComMulProtocolWord.MultiOT`) passes `eagerNorm = false` so raw
   submitted sender messages satisfy the request-only additive growth bound and normalize lazily on
-  receiver `query` via `fitBits`.
+  receiver `query` via `BitString.listRow L 0`.
 
 ## Model boundary
 
@@ -50,17 +50,14 @@ model (`CslibFrontier/Crypto/Protocols/UC/WordInterface.lean`,
   `OTOutput (List Bool)`.
 * `Cslib.Crypto.Protocols.UC.mulOTPartyPort`, `mulOTBackPort`: two-party and backdoor word ports for
   `MulOTSID`-indexed multi-session string OT.
-* `Cslib.Crypto.Protocols.UC.fitBits`, `MulOTWordState`, `encMulOTWordState`,
-  `mulOTWordStateDecoder`: shared width-normalization helper, four-table OT word state, and framing
-  codecs.
+* `Cslib.Crypto.Protocols.UC.MulOTWordState`, `encMulOTWordState`,
+  `mulOTWordStateDecoder`: four-table OT word state and framing codecs.
 * `Cslib.Crypto.Protocols.UC.MulOTWordState.toSession`, `MulOTWordState.recvOut`,
   `MulOTWordState.statusOf`, `MulOTWordState.stepIn`, `MulOTWordState.stepBack`: session
   interpretation, receiver query output, status query, and parameterized step transitions.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.length_fitBits`, `fitBits_eq_ofFn`: length and `BitString.ofList`
-  correspondence for `fitBits`.
 * `Cslib.Crypto.Protocols.UC.MulOTWordState.recvOut_eq_receiverOutput`,
   `MulOTWordState.stepIn_toSession`, `MulOTWordState.stepBack_toSession`: exact single-step
   refinement laws against `fotFixedLenInput` and `fotFixedLenBackdoor` for both eager and lazy
@@ -129,20 +126,6 @@ for the message-independent `OTBackdoor` / `OTBackdoorReply` interface. -/
 
 /-! ### Shared four-table `MulOTWordState`, transitions, and refinement core -/
 
-/-- Truncate or `false`-pad a bit list `bs` to exact length `l`. -/
-@[expose] def fitBits (l : ℕ) (bs : List Bool) : List Bool :=
-  (bs ++ List.replicate l false).take l
-
-/-- `fitBits l bs` always has length `l`. -/
-theorem length_fitBits (l : ℕ) (bs : List Bool) : (fitBits l bs).length = l := by
-  simp only [fitBits, List.length_take, List.length_append, List.length_replicate]
-  omega
-
-/-- `fitBits l bs` agrees with `List.ofFn (BitString.ofList l bs)`. -/
-theorem fitBits_eq_ofFn (l : ℕ) (bs : List Bool) :
-    fitBits l bs = List.ofFn (BitString.ofList l bs) :=
-  (BitString.ofFn_ofList_eq_take l bs).symm
-
 /-- Split prepend-only four-table association-list word state for `MulOTSID → FixedLenOTState`. -/
 structure MulOTWordState : Type where
   /-- Sender message pairs keyed by `MulOTSID`. -/
@@ -174,13 +157,13 @@ sender messages via `fitOTMessages L`. -/
       aborted := ot.abort.contains sid }
 
 /-- Receiver `1`'s observable output for session `sid` at width `L`, normalizing lazily via
-`fitBits`. -/
+`BitString.listRow`. -/
 @[expose] def MulOTWordState.recvOut (L : ℕ) (ot : MulOTWordState) (sid : MulOTSID) :
     Option (OTOutput (List Bool)) :=
   if ot.abort.contains sid then some .aborted
   else if ot.deliv.contains sid then
     match ot.msgs.lookup sid, ot.choice.lookup sid with
-    | some msgs, some b => some (.delivered (fitBits L (msgs.select b)))
+    | some msgs, some b => some (.delivered (BitString.listRow L 0 (msgs.select b)))
     | _, _ => none
   else none
 
@@ -239,7 +222,7 @@ theorem MulOTWordState.recvOut_eq_receiverOutput (L : ℕ) (ot : MulOTWordState)
     | some msgs =>
       cases ot.choice.lookup sid with
       | none => rfl
-      | some b => simp only [Option.map_some, fitOTMessages_select, fitBits_eq_ofFn]
+      | some b => simp only [Option.map_some, fitOTMessages_select, BitString.listRow_zero]
   · rfl
 
 private theorem fitOTMessages_if_eager (L : ℕ) (eagerNorm : Bool) (msgs : OTMessages (List Bool)) :
