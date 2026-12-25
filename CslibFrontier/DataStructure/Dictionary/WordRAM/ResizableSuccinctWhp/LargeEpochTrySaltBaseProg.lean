@@ -52,11 +52,11 @@ and a closed non-vacuity witness.
 ## Implementation notes
 
 * `setScalarMeta`, `writeMeta_scalar_step`, `fastWriteMeta_client_ok`, `tryRoleProg`,
-  `tryRoleProg_ft`, `realizesBounded_tryRole`, `trySalt_inv_of_reset`, `OneSlotPoolState`,
+  `tryRoleProg_ft`, `realizesBounded_tryRole`, `OneSlotPoolState`,
   `OneSlotPoolState.toFastEpochInv`, `FastEpochInv.exists_one_slot_pool`, and
   `FastEpochInv.exists_one_slot_witness` are exported so sibling salt-search and drain modules
   (`LargeEpochTrySaltCommitProg`, `LargeEpochDrainTryOpsProg`, `LargeEpochDrainOldInsertProg`) can
-  share try-salt metadata updates, role rotation, 3-tier preservation, and 1-slot non-vacuity
+  share try-salt metadata updates, role rotation, and 1-slot non-vacuity
   witnesses without duplicating proofs.
 
 ## References
@@ -172,52 +172,6 @@ theorem FastEpochInvGen.of_drainHalf_meta {b dp' ta' tb' ts' tp' ti' : ℕ}
           hfm.symm ▸ hother b' hb' _ (shadowRoleOf_lt_and_ne _).1 hne sm' hrep_s,
           hfm.symm ▸ hv_s, by simpa only [hfm] using heq_s⟩,
       hfm.symm ▸ htry_le, fun hta1 => htry_t (by simpa only [hfm] using hta1)⟩⟩
-
-/-- Shared 3-tier `FastEpochInvGen` preservation theorem across candidate salt-search transitions
-with preserved non-try tiers and an arbitrary valid `FastTrySaltInv` on `t` (`100%` of seeds). -/
-theorem trySalt_inv_of_reset {b : ℕ} {curTr oldTr : BufTrie}
-    {mapCur mapOld : ℕ → Option (ℕ × ℕ)} {mapBTree : ℕ → ℕ → Option ℕ}
-    {hsalt : ∀ b' < numBucketsWhp fl.N, (extractFastMeta fl s.mem).bktSalt b' < sMaxWhp fl.c fl.N}
-    {hsalt₁ : ∀ b' < numBucketsWhp fl.N, (extractFastMeta fl t.mem).bktSalt b' < sMaxWhp fl.c fl.N}
-    (hv : fl.Valid w s.frontier)
-    (hinv : FastEpochInvGen slackCur fl bp slack θ_bkt θ_fp s.mem s_abs)
-    (htiers : FastEpochTiers slackCur fl bp θ_bkt θ_fp s.mem hsalt curTr oldTr mapCur mapOld
-      mapBTree)
-    (hS : ∀ a ∈ S, TrySaltMemBound fl a) (hmod : Memory.Modifies S s t)
-    (hsl : BktSlotsPres fl 5 s.mem t.mem) (hb : b < numBucketsWhp fl.N)
-    (hsub : (extractFastMeta fl s.mem).subStep < qEpochWhp fl.N / 2)
-    (_hsc0 : (extractFastMeta fl s.mem).shadowCode b = 0)
-    (hother : BtOtherPres fl b (tryRoleOf ((extractFastMeta fl s.mem).curRole b)) s.mem t.mem)
-    (hcb : (extractFastMeta fl t.mem).curBufRole = (extractFastMeta fl s.mem).curBufRole)
-    (hss : (extractFastMeta fl t.mem).subStep = (extractFastMeta fl s.mem).subStep)
-    (hdp : (extractFastMeta fl t.mem).drainPos = (extractFastMeta fl s.mem).drainPos)
-    (hbs : (extractFastMeta fl t.mem).bktSalt = (extractFastMeta fl s.mem).bktSalt)
-    (hfm_b : ∀ b',
-      (extractFastMeta fl t.mem).shadowCode b' = (extractFastMeta fl s.mem).shadowCode b' ∧
-      (extractFastMeta fl t.mem).shadowIns b' = (extractFastMeta fl s.mem).shadowIns b' ∧
-      (extractFastMeta fl t.mem).curIns b' = (extractFastMeta fl s.mem).curIns b' ∧
-      (extractFastMeta fl t.mem).curRole b' = (extractFastMeta fl s.mem).curRole b')
-    (hfm_tb : (extractFastMeta fl t.mem).tryAct = 1 ∧ (extractFastMeta fl t.mem).tryBkt = b)
-    (hbm' : ∀ b' < numBucketsWhp fl.N,
-      FastBucketMetaBounds (extractFastMeta fl t.mem) fl.c fl.N b')
-    (htry_t : FastTrySaltInv fl bp θ_bkt θ_fp t.mem hsalt₁ mapBTree) :
-    FastEpochInvGen slackCur fl bp slack θ_bkt θ_fp t.mem s_abs := by
-  obtain ⟨_, _, _, hdp_le, hscan, _⟩ := (ite_eq_left hsub).mp htiers.old_half
-  have hfm : extractFastMeta fl t.mem = { extractFastMeta fl s.mem with
-      drainPos := (extractFastMeta fl s.mem).drainPos, tryAct := 1, tryBkt := b,
-      trySalt := (extractFastMeta fl t.mem).trySalt,
-      tryPos := (extractFastMeta fl t.mem).tryPos,
-      tryIns := (extractFastMeta fl t.mem).tryIns } := by
-    cases ht : extractFastMeta fl t.mem
-    simp only [ht] at hcb hss hdp hbs hfm_b hfm_tb
-    simp only [FastEpochMeta.mk.injEq, hcb, hss, hdp, hbs, hfm_tb, true_and]
-    exact ⟨funext fun x => hfm_b x |> fun ⟨_, _, _, h⟩ => h,
-      funext fun x => hfm_b x |> fun ⟨_, _, h, _⟩ => h,
-      funext fun x => hfm_b x |> fun ⟨_, h, _, _⟩ => h,
-      funext fun x => (hfm_b x).1⟩
-  exact hinv.of_drainHalf_meta hv htiers hmod hS hsl hb hsub hother hfm hdp_le hscan
-    (fun b' hb' => by simpa only [hfm_b b', hfm_tb] using (hbm' b' hb').idle_curIns_lt) le_rfl
-    fun _ => htry_t
 
 end TrySaltFrameCtx
 
