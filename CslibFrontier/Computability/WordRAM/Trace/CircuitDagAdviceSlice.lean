@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.CircuitDagSortLeaves
+public import CslibFrontier.Computability.WordRAM.Trace.CanonicalConsumer
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagAugmentedGraph
+import CslibFrontier.Computability.WordRAM.Trace.CircuitDagConsumerOrder
 
 /-!
 # Advice-slice ranges of the augmented circuit DAG
@@ -42,7 +44,14 @@ computed on any slice, for instance on the empty one.
 * `augmentedDagSlice_traceCheck`: the advice check node of `augmentedDagSlice` sits at
   `augmentedDagAdviceSubIdx t p + 12 + 39 * d` and composes the memory checker
   `DagState.buildTraceCheck` with the substitution node.
+* `augmentedDagSlice_realizes_clock`: node `augmentedDagAdviceSubIdx t p - 3` realizes the event
+  circuitry of the public clock.
+* `augmentedDagSlice_sortLeafSpec`: from depth one on, the sorter of the advice checker satisfies
+  `Dag.SortLeafSpec`.
+* `augmentedDagSlice_sameExcept`: two slices give the same nodes except for the substitution.
 * `augmentedDagSlice_cache_eq`: all slices give the same root and cache.
+* `augmentedDagSlice_cache_root`: at the root of every slice, the cache counts the gates of
+  `augmentedGraphCircuit`, and its argument slots and outputs are the consumers of that circuit.
 * `augmentedDagSlice_adviceSliceRange_eq`: all slices give the same gate and link ranges.
 * `adviceGateSliceRange_len_le`, `adviceLinkSliceRange_len_le`: the range of a window of `cnt`
   gates has at most `2 * cnt + 2` rows, and the range of a window of `cnt` argument slots at most
@@ -122,8 +131,9 @@ variable (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
 
 /-- `augmentedDagSlice` is a list of nodes that does not depend on the slice, with the advice
 substitution of the slice at `augmentedDagAdviceSubIdx t p`, followed by the `11 + 39 * d` nodes
-of the memory checker and the advice check node. The nodes up to the substitution form a valid
-state. -/
+of the memory checker and the advice check node. The nodes before the substitution hold the
+public clock's event circuitry at node `augmentedDagAdviceSubIdx t p - 3`, and with the
+substitution they form a valid state. -/
 private theorem augmentedDagSlice_eq_append (adviceLen : ℕ) :
     let W := w + 1
     let d := Nat.clog 2 (adviceLen + t)
@@ -131,6 +141,9 @@ private theorem augmentedDagSlice_eq_append (adviceLen : ℕ) :
     let mid := arity d * (((W + 1) + d) + (((W + 1) + (W + W)) + 1))
     ∃ (pre trace rest : List (DagNode WireExpr SubstExpr AugFamily)) (tc root : ℕ),
       pre.length = augmentedDagAdviceSubIdx t p ∧ trace.length = 11 + 39 * d ∧
+      (⟨pre⟩ : DagState WireExpr SubstExpr AugFamily).Has (augmentedDagAdviceSubIdx t p - 3)
+        (EventOutput.circuitry emit addr sel cmp family alu W (busWidth r W pc t) t
+          (PublicBuses.word_le_busWidth r W pc t) p) ∧
       ∀ base addrs vals,
         let x : DagNode WireExpr SubstExpr AugFamily :=
           .subst inp mid (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base addrs vals)
@@ -145,7 +158,7 @@ private theorem augmentedDagSlice_eq_append (adviceLen : ℕ) :
   choose tAttach rAttach hAttach using @PureBuilder.buildAttachWriterInput SubstExpr AugFamily
   choose tWriter rWriter hWriter using @PureBuilder.buildAugmentedWriterCheck
   simp only at hTrace hEvent hAttach hWriter
-  obtain ⟨-, v1, -, hlen1⟩ := buildEventCircuitryRaw_spec empty_valid emit addr sel cmp family
+  obtain ⟨-, v1, hclk, hlen1⟩ := buildEventCircuitryRaw_spec empty_valid emit addr sel cmp family
     alu W (busWidth r W pc t) t (PublicBuses.word_le_busWidth r W pc t) p
   set s1 := (empty : DagState WireExpr SubstExpr AugFamily).buildEventCircuitryRaw r W
     (busWidth r W pc t) t (ClockLeaves.ofFamilies emit addr sel cmp family alu W
@@ -162,12 +175,21 @@ private theorem augmentedDagSlice_eq_append (adviceLen : ℕ) :
     obtain ⟨v4, -⟩ := push_subst v3 _ _
       (DagWires.eval_adviceSubstSliceExpr (W + 1) W adviceLen t base addrs vals)
     simpa only [push, pre, List.append_assoc, List.cons_append, List.nil_append] using v4
-  refine ⟨pre, tTrace d (W + 1) W (pre.length + 1), ?rest, rTrace d (W + 1) W (pre.length + 1),
-    ?root, ?pre, ?trace, fun base addrs vals => ⟨hV base addrs vals, ?tc, ?raw⟩⟩
-  case pre =>
+  have hpre : pre.length = augmentedDagAdviceSubIdx t p := by
     simp only [pre, List.length_append, List.length_cons, List.length_nil, hlen1, empty,
       augmentedDagAdviceSubIdx]
     omega
+  refine ⟨pre, tTrace d (W + 1) W (pre.length + 1), ?rest, rTrace d (W + 1) W (pre.length + 1),
+    ?root, hpre, ?trace, ?clk, fun base addrs vals => ⟨hV base addrs vals, ?tc, ?raw⟩⟩
+  case clk =>
+    have hcl : s1.2 + 1 = s1.1.nodes.length := by
+      dsimp only [s1, buildEventCircuitryRaw]
+      simp only [push_index, push_length]
+    have hidx : augmentedDagAdviceSubIdx t p - 3 = s1.2 := by
+      simp only [pre, List.length_append, List.length_cons, List.length_nil] at hpre
+      omega
+    rw [hidx]
+    exact (show s1.1.Extends ⟨pre⟩ from List.prefix_append _ _).has hclk
   case trace =>
     have h5 := (buildTraceCheck_spec (hV 0 [] []) d (W + 1) W).2.2.2
     rw [hTrace] at h5
@@ -186,7 +208,7 @@ private theorem augmentedDagSlice_eq_append (adviceLen : ℕ) :
 /-- Two slices give the same root, and the same nodes except for the advice substitution at
 `augmentedDagAdviceSubIdx t p`, which substitutes by `DagWires.adviceSubstSliceExpr` of the
 slice. -/
-private theorem augmentedDagSlice_sameExcept
+theorem augmentedDagSlice_sameExcept
     (adviceLen base₁ base₂ : ℕ) (addrs₁ vals₁ addrs₂ vals₂ : List ℕ) :
     let D₁ := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
       adviceLen base₁ addrs₁ vals₁
@@ -202,7 +224,7 @@ private theorem augmentedDagSlice_sameExcept
         (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base₁ addrs₁ vals₁)) ∧
       D₂.nodes[subIdx]? = some (.subst inp mid
         (DagWires.adviceSubstSliceExpr (W + 1) W adviceLen t base₂ addrs₂ vals₂)) := by
-  obtain ⟨pre, trace, rest, tc, root, hpre, -, h⟩ :=
+  obtain ⟨pre, trace, rest, tc, root, hpre, -, -, h⟩ :=
     augmentedDagSlice_eq_append emit addr sel cmp family alu w n t p pc dst adviceLen
   dsimp only at h ⊢
   rw [(h base₁ addrs₁ vals₁).2.2, (h base₂ addrs₂ vals₂).2.2, ← hpre]
@@ -221,6 +243,28 @@ theorem augmentedDagSlice_cache_eq
   obtain ⟨hroot, hne, h₁, h₂⟩ := augmentedDagSlice_sameExcept emit addr sel cmp family alu
     w n t p pc dst adviceLen base₁ base₂ addrs₁ vals₁ addrs₂ vals₂
   exact ⟨hroot, (cache_allGates_eq_of_subst_diff hne h₁ h₂).1⟩
+
+/-- **The root of every slice.** At the root of `augmentedDagSlice` on any slice of
+`advice.length` rows, the cache counts the gates of `augmentedGraphCircuit`, and its argument
+slots and outputs together are as many as the consumers of that circuit. -/
+theorem augmentedDagSlice_cache_root (s : Registers r)
+    (advice : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1)))) (h : WriterFits r (w + 1) n t)
+    (base : ℕ) (addrs vals : List ℕ) :
+    let D := augmentedDagSlice emit addr sel cmp family alu w n t p s.pc dst advice.length base
+      addrs vals
+    let C := augmentedGraphCircuit emit addr sel cmp family alu w n t p s advice dst h
+    D.cache.size D.root = C.size ∧
+      D.cache.arity D.root + D.cache.outputCount D.root =
+        (PairSweep.orderedConsumers C).length := by
+  obtain ⟨hroot, hcache⟩ := augmentedDagSlice_cache_eq emit addr sel cmp family alu w n t p s.pc
+    dst advice.length base 0 addrs vals (advice.map (·.1.val)) (advice.map (·.2.val))
+  have hcode := (augmentedDag_realizes emit addr sel cmp family alu w n t p s advice dst h).code
+  dsimp only [augmentedDag] at hcode ⊢
+  rw [hroot, hcache, (Dag.cache_valid _ _).1, (Dag.cache_valid _ _).2.1,
+    (Dag.cache_valid _ _).2.2, hcode, Circuit.length_code_fst,
+    ← List.length_map (f := PairSweep.rawConsumer _),
+    PairSweep.map_rawConsumer_orderedConsumers]
+  simp [Circuit.code]
 
 /-- All slices give `augmentedDagSlice` the same gate and link ranges, for every `subIdx`. -/
 theorem augmentedDagSlice_adviceSliceRange_eq
@@ -270,7 +314,7 @@ theorem augmentedDagSlice_traceCheck (adviceLen base : ℕ) (addrs vals : List �
     ∃ (s₄ s₅ : DagState WireExpr SubstExpr AugFamily) (tc : ℕ), s₄.Valid ∧
       s₄.buildTraceCheck d (W + 1) W = (s₅, tc) ∧
       D.nodes[sub + 12 + 39 * d]? = some (.comp (t * (W + 1 + W + 1)) tc sub) ∧ s₅.InDag D := by
-  obtain ⟨pre, trace, rest, tc, root, hpre, htrace, h⟩ :=
+  obtain ⟨pre, trace, rest, tc, root, hpre, htrace, -, h⟩ :=
     augmentedDagSlice_eq_append emit addr sel cmp family alu w n t p pc dst adviceLen
   dsimp only at h ⊢
   obtain ⟨hV, htc, hD⟩ := h base addrs vals
@@ -284,10 +328,24 @@ theorem augmentedDagSlice_traceCheck (adviceLen base : ℕ) (addrs vals : List �
   · rw [hD]
     simp [DagState.InDag]
 
+/-- Node `augmentedDagAdviceSubIdx t p - 3` of `augmentedDagSlice` realizes the event circuitry of
+the public clock. -/
+theorem augmentedDagSlice_realizes_clock (adviceLen base : ℕ) (addrs vals : List ℕ) :
+    let D := augmentedDagSlice emit addr sel cmp family alu w n t p pc dst adviceLen base addrs vals
+    let W := w + 1
+    D.Realizes (augmentedDagAdviceSubIdx t p - 3) (EventOutput.circuitry emit addr sel cmp family
+      alu W (busWidth r W pc t) t (PublicBuses.word_le_busWidth r W pc t) p) := by
+  obtain ⟨pre, trace, rest, tc, root, -, -, hclk, h⟩ :=
+    augmentedDagSlice_eq_append emit addr sel cmp family alu w n t p pc dst adviceLen
+  dsimp only at h ⊢
+  rw [(h base addrs vals).2.2]
+  exact toDag_realizes ((show (⟨pre⟩ : DagState WireExpr SubstExpr AugFamily).Extends ⟨_⟩ from
+    List.prefix_append _ _).has hclk) root
+
 /-- When `1 ≤ Nat.clog 2 (adviceLen + t)`, the sorter of the advice checker of `augmentedDagSlice`
 satisfies `Dag.SortLeafSpec`. It does in the state after the memory checker, which is valid, so it
 does in the whole DAG. -/
-private theorem augmentedDagSlice_sortLeafSpec {adviceLen base : ℕ} {addrs vals : List ℕ}
+theorem augmentedDagSlice_sortLeafSpec {adviceLen base : ℕ} {addrs vals : List ℕ}
     (hd : 1 ≤ Nat.clog 2 (adviceLen + t)) {D : Dag WireExpr SubstExpr AugFamily}
     (hDeq : augmentedDagSlice emit addr sel cmp family alu w n t p pc dst
       adviceLen base addrs vals = D) :

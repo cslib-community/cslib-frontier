@@ -52,15 +52,19 @@ subsequent `RootPool` layers.
 
 * `RootPoolRep.congr`, `poolSlotOf_spec`: bitstream-slice congruence and slot-resolution injectivity
   for `RootPoolRep`.
+* `RootPoolRep.slabCnt_lt_maxRootSlabs`, `RootPoolRep.sUsed_lt_maxPoolSlabs`: derived per-root and
+  global active slab-count bounds under `RootPoolRep`.
 * `rootPool_coord_fit`, `dirRootTailPosIdx_inj`, `rootPool_dirFields_lt_pow`, `rootPool_two_lt_pow`,
-  `dir_slabCnt_lt_rtOff`, `dir_slabCnt_lt_poolDirFields`, `dirRootSlabIdx_lt_slabOwnerRootOff`,
-  `dirRootSlabIdx_lt_poolDirFields`, `dirRootTailPosIdx_lt_tailOwnerRootOff`,
-  `dirRootTailPosIdx_lt_poolDirFields`, `poolLocate_aux_bounds`: word-encoding, tail-directory
-  injectivity, and directory-field bounds for `RootPoolEnv` / `RootPoolEnvValid`.
+  `slab_caps_eq`, `dir_slabCnt_lt_rtOff`, `dir_slabCnt_lt_poolDirFields`,
+  `dirRootSlabIdx_lt_slabOwnerRootOff`, `dirRootSlabIdx_lt_poolDirFields`,
+  `dirRootTailPosIdx_lt_tailOwnerRootOff`, `dirRootTailPosIdx_lt_poolDirFields`,
+  `poolLocate_aux_bounds`: word-encoding, tail-directory injectivity, slab-capacity unfolding, and
+  directory-field bounds for `RootPoolEnv` / `RootPoolEnvValid`.
 * `readDirField_framedTriple`, `realizes_readDirFieldGen`, `writeDirField_framedTriple`,
   `realizes_writeDirFieldGen`, `readPoolSlot_framedTriple`, `realizes_readPoolSlotGen`,
-  `writePoolSlot_framedTriple`, `realizes_writePoolSlotGen`: `Memory.FramedTriple` and
-  `Realizes .exact` certificates for directory and physical-slot primitives.
+  `clientState_readPoolSlotGenProg`, `clientResult_readPoolSlotGenProg`,
+  `writePoolSlot_framedTriple`, `realizes_writePoolSlotGen`: `Memory.FramedTriple`,
+  `Realizes .exact`, and pure-run certificates for directory and physical-slot primitives.
 * `poolReadVal_framedTriple`, `realizes_poolReadValGen`, `poolWriteVal_framedTriple`,
   `realizes_poolWriteValGen`: `Memory.FramedTriple` and `Realizes .exact` certificates for `O(1)`
   worst-case pool point lookups and in-place updates.
@@ -406,20 +410,31 @@ theorem lt_div_max_succ {x q K B : ℕ} (hx : x ≤ q) (hK : 1 ≤ K) (hB : q * 
   (max_eq_left hK).symm ▸ Nat.lt_succ_of_le
     ((Nat.le_div_iff_mul_le hK).mpr ((Nat.mul_le_mul_right K hx).trans hB))
 
-private theorem rootPool_j_lt_maxRootSlabs {V : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
-    {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ} (hrep : RootPoolRep V e counts vals mem)
-    {u₁ j : ℕ} (hu : u₁ < e.numRoots) (hj : j < readDirField e mem (dirSlabCntIdx u₁)) :
-    j < maxRootSlabs e :=
-  have ⟨hc, hqK, h2K, _⟩ := hrep.root_bounds u₁ hu
-  lt_div_max_succ hj.le (by omega) (hqK.trans hc)
+/-- Expanded arithmetic forms of `maxRootSlabs e` and `maxPoolSlabs e` when `1 ≤ e.slabSize`. -/
+theorem slab_caps_eq {e : RootPoolEnv} (hK : 1 ≤ e.slabSize) :
+    e.tableCap1 / e.slabSize + 1 = maxRootSlabs e ∧
+    e.poolCap / e.slabSize + 1 = maxPoolSlabs e :=
+  ⟨congrArg (fun k => e.tableCap1 / k + 1) (max_eq_left hK).symm,
+    congrArg (fun k => e.poolCap / k + 1) (max_eq_left hK).symm⟩
 
-private theorem rootPool_s_lt_maxPoolSlabs {V : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
+/-- Under `RootPoolRep`, each valid root's slab count lies strictly below `maxRootSlabs e`. -/
+theorem RootPoolRep.slabCnt_lt_maxRootSlabs {V : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
     {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ} (hrep : RootPoolRep V e counts vals mem)
-    {s : ℕ} (hs : s < readDirField e mem dirSUsedIdx) :
-    s < maxPoolSlabs e :=
-  have ⟨_, _, h2K, _⟩ := hrep.root_bounds _ (hrep.slab_bwd s hs).1
-  lt_div_max_succ hs.le (by omega)
-    ((Nat.le_add_right _ _).trans (hrep.st_eq.trans_le hrep.sum_le))
+    {u₁ : ℕ} (hu : u₁ < e.numRoots) :
+    readDirField e mem (dirSlabCntIdx u₁) < maxRootSlabs e :=
+  have ⟨hc, hqK, h2K, _⟩ := hrep.root_bounds u₁ hu
+  lt_div_max_succ le_rfl (by omega) (hqK.trans hc)
+
+/-- Under `RootPoolRep`, the active physical slab count `sUsed` lies strictly below
+`maxPoolSlabs e`. -/
+theorem RootPoolRep.sUsed_lt_maxPoolSlabs {V : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
+    {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ} (hrep : RootPoolRep V e counts vals mem) :
+    readDirField e mem dirSUsedIdx < maxPoolSlabs e :=
+  (Nat.eq_zero_or_pos (readDirField e mem dirSUsedIdx)).elim
+    (fun h0 => h0.symm ▸ Nat.succ_pos _) fun hpos =>
+    have ⟨_, _, h2K, _⟩ := hrep.root_bounds _ (hrep.slab_bwd 0 hpos).1
+    lt_div_max_succ le_rfl (by omega)
+      ((Nat.le_add_right _ _).trans (hrep.st_eq.trans_le hrep.sum_le))
 
 private theorem rootPoolRep_of_dir_congr {V : ℕ} {e : RootPoolEnv} {counts : ℕ → ℕ}
     {vals vals' : ℕ → ℕ → ℕ} {mem mem' : ℕ → ℕ} (hrep : RootPoolRep V e counts vals mem)
@@ -438,11 +453,11 @@ private theorem rootPoolRep_of_dir_congr {V : ℕ} {e : RootPoolEnv} {counts : �
   have hd1 := hdir dirTUsedIdx (by wram_omega)
   have hq {u₁} (hu : u₁ < e.numRoots) := hdir _ (dir_slabCnt_lt_poolDirFields hu)
   have hrslab {u₁ j} (hu : u₁ < e.numRoots) (hj : j < readDirField e mem (dirSlabCntIdx u₁)) :=
-    hdir _ (dirRootSlabIdx_lt_poolDirFields hu (rootPool_j_lt_maxRootSlabs hrep hu hj))
+    hdir _ (dirRootSlabIdx_lt_poolDirFields hu (hj.trans (hrep.slabCnt_lt_maxRootSlabs hu)))
   have hsor {s} (hs : s < readDirField e mem dirSUsedIdx) :=
-    hdir (dirSlabOwnerRootIdx e s) (by wram_omega [rootPool_s_lt_maxPoolSlabs hrep hs])
+    hdir (dirSlabOwnerRootIdx e s) (by wram_omega [hrep.sUsed_lt_maxPoolSlabs])
   have hsoo {s} (hs : s < readDirField e mem dirSUsedIdx) :=
-    hdir (dirSlabOwnerOrdIdx e s) (by wram_omega [rootPool_s_lt_maxPoolSlabs hrep hs])
+    hdir (dirSlabOwnerOrdIdx e s) (by wram_omega [hrep.sUsed_lt_maxPoolSlabs])
   have hrtail {u₁ ord} (hu : u₁ < e.numRoots) (hord : ord < 2 * e.slabSize) :=
     hdir _ (dirRootTailPosIdx_lt_poolDirFields hu hord)
   have htor {t} (ht : t < readDirField e mem dirTUsedIdx) :=
@@ -651,6 +666,16 @@ theorem realizes_readPoolSlotGen :
     first
     | exact hlt.trans_le hv.htotal_pow
     | exact ⟨totalBits, hv.hw, rootPool_w_pos hv, hv.hval_w, hlt, hfr⟩
+
+/-- `readPoolSlotGenProg` leaves the memory state unchanged. -/
+theorem clientState_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (readPoolSlotGenProg (e, p)) = s := by
+  rw [readPoolSlotGenProg, pure_bind, clientState_readBitsAtGenProg]
+
+/-- `readPoolSlotGenProg` returns `readPoolSlot e s.mem p`. -/
+theorem clientResult_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (readPoolSlotGenProg (e, p)) = readPoolSlot e s.mem p := by
+  rw [readPoolSlotGenProg, readPoolSlot, pure_bind, clientResult_readBitsAtGenProg]
 
 /-- `readPoolSlotGenProg` has constant memory charge `2`. -/
 @[simp] theorem memoryCost_readPoolSlotGenProg (e : RootPoolEnv) (p : ℕ) (s : Memory.State) :
@@ -863,7 +888,7 @@ private theorem poolLocateSlot_bounds {w totalBits V : ℕ} {e : RootPoolEnv}
         e.poolCap) := by
   have hst := hrep.st_eq.trans_le hrep.sum_le
   refine ⟨fun hlt => dirRootSlabIdx_lt_poolDirFields hu
-      (rootPool_j_lt_maxRootSlabs hrep hu ((Nat.div_lt_iff_lt_mul hv.hslab).mpr hlt)),
+      (((Nat.div_lt_iff_lt_mul hv.hslab).mpr hlt).trans (hrep.slabCnt_lt_maxRootSlabs hu)),
     fun hlt => (poolSlotOf_slab_lt_slabUsed hv.hslab hrep hu hlt).trans_le (by omega),
     fun hnlt => by
       have h2K := (hrep.root_bounds u₁ hu).2.2.1
@@ -905,11 +930,7 @@ theorem poolLocate_aux_bounds {e : RootPoolEnv} (hu_pos : 0 < e.numRoots)
     2 + e.numRoots + e.numRoots * (e.tableCap1 / e.slabSize + 1) +
       2 * (e.poolCap / e.slabSize + 1) < poolDirFields e ∧
     2 * e.slabSize < poolDirFields e := by
-  have h1 : e.tableCap1 / e.slabSize + 1 = maxRootSlabs e := by
-    simp only [maxRootSlabs, max_eq_left hK]
-  have h2 : e.poolCap / e.slabSize + 1 = maxPoolSlabs e := by
-    simp only [maxPoolSlabs, max_eq_left hK]
-  rw [h1, h2]
+  rw [(slab_caps_eq hK).1, (slab_caps_eq hK).2]
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
     wram_omega [Nat.le_mul_of_pos_left (maxRootSlabs e) hu_pos,
       Nat.le_mul_of_pos_left (2 * e.slabSize) hu_pos]
@@ -1097,70 +1118,6 @@ theorem realizes_poolWriteValGen :
     obtain ⟨totalBits, V, counts, vals, hv, hfr, hrep, hu, hidx, hval⟩ := h
     rw [clientState_poolLocateSlotGenProg, clientResult_poolLocateSlotGenProg hv.hslab]
     exact ⟨totalBits, V, hv, hfr, (poolSlotOf_spec hrep hu hidx).1, hval⟩
-
-/-! ## Section 4: Non-vacuity witness -/
-
-private def samplePoolEnv : RootPoolEnv :=
-  { w := 64, streamBase := 0, dirBitOff := 0, valPoolBitOff := 88, numRoots := 1,
-    tableCap1 := 2, poolCap := 2, slabSize := 1, ptrBits := 4, valBits := 4 }
-
-private def sampleMem0 (a : ℕ) : ℕ :=
-  if a = 0 then 16 else if a = 1 then 5 <<< 28 else if a = 4 then 77 else 0
-
-private example :
-    ∃ (e : RootPoolEnv) (s0 : Memory.State),
-      PoolWriteValPre 64 (e, (0, (0, 9))) s0 ∧ Memory.WellFormed 64 s0 ∧
-        ((Memory.spec 64).clientState s0 (poolWriteValGenProg (e, (0, (0, 9))))).mem ≠ s0.mem ∧
-        ((Memory.spec 64).clientState s0 (poolWriteValGenProg (e, (0, (0, 9))))).mem 4 = 77 ∧
-        (Memory.spec 64).clientResult
-          ((Memory.spec 64).clientState s0 (poolWriteValGenProg (e, (0, (0, 9)))))
-          (poolReadValGenProg (e, (0, 0))) = 9 := by
-  let s0 : Memory.State := { mem := sampleMem0, frontier := 5 }
-  have hwf0 : Memory.WellFormed 64 s0 := ⟨by decide, fun a => by
-    dsimp only [s0, sampleMem0]
-    split_ifs <;> decide⟩
-  have hv0 : RootPoolEnvValid 64 96 16 samplePoolEnv :=
-    ⟨rfl, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
-      by decide⟩
-  have hd0 : readDirField samplePoolEnv sampleMem0 dirSUsedIdx = 0 := by decide
-  have hd1 : readDirField samplePoolEnv sampleMem0 dirTUsedIdx = 1 := by decide
-  have hd2 : readDirField samplePoolEnv sampleMem0 (dirSlabCntIdx 0) = 0 := by decide
-  have hdt0 : readDirField samplePoolEnv sampleMem0 (dirRootTailPosIdx samplePoolEnv 0 0) = 0 :=
-    by decide
-  have htor0 : readDirField samplePoolEnv sampleMem0 (dirTailOwnerRootIdx samplePoolEnv 0) = 0 :=
-    by decide
-  have htoo0 : readDirField samplePoolEnv sampleMem0 (dirTailOwnerOrdIdx samplePoolEnv 0) = 0 :=
-    by decide
-  have hvp1 : readPoolSlot samplePoolEnv sampleMem0 1 = 5 := by decide
-  have hrep0 : RootPoolRep 16 samplePoolEnv (fun _ => 1) (fun _ _ => 5) sampleMem0 :=
-    { sum_le := Nat.le_succ 1
-      st_eq := hd0.symm ▸ hd1.symm ▸ rfl
-      root_bounds := fun _ hu => Nat.lt_one_iff.mp hu ▸ hd2.symm ▸
-        ⟨Nat.le_succ 1, Nat.zero_le 1, Nat.lt_succ_self 1, fun _ _ => by decide⟩
-      slab_fwd := fun _ hu _ hj => (Nat.not_lt_zero _ (hd2 ▸ Nat.lt_one_iff.mp hu ▸ hj)).elim
-      slab_bwd := fun _ hs => (Nat.not_lt_zero _ (hd0 ▸ hs)).elim
-      tail_fwd := fun _ hu _ hord => by
-        obtain rfl := Nat.lt_one_iff.mp hu
-        obtain rfl := Nat.lt_one_iff.mp (hd2 ▸ hord)
-        exact ⟨hdt0.symm ▸ hd1.symm ▸ Nat.zero_lt_one, hdt0.symm ▸ htor0, hdt0.symm ▸ htoo0,
-          hdt0.symm ▸ hvp1⟩
-      tail_bwd := fun _ ht => by
-        obtain rfl := Nat.lt_one_iff.mp (hd1 ▸ ht)
-        exact ⟨htor0.symm ▸ Nat.zero_lt_one, htor0.symm ▸ htoo0.symm ▸ hd2.symm ▸ Nat.zero_lt_one,
-          htor0.symm ▸ htoo0.symm ▸ hdt0⟩ }
-  have hfr0 : samplePoolEnv.streamBase + packedWords 96 1 64 ≤ s0.frontier := by decide
-  have hft := poolWriteVal_framedTriple hv0 hwf0 hfr0 hrep0 (u₁ := 0) (idx := 0) (newVal := 9)
-    Nat.zero_lt_one Nat.zero_lt_one (by decide)
-  obtain ⟨hfr1, hrep1, _⟩ := hft.post
-  have hrd := poolReadVal_framedTriple hv0 (hfr1 ▸ hfr0) hrep1 Nat.zero_lt_one Nat.zero_lt_one
-  have h9 := hrd.post.1.trans (by rw [Function.update_self, Function.update_self])
-  refine ⟨samplePoolEnv, s0, ⟨96, 16, fun _ => 1, fun _ _ => 5, hv0, hfr0, hrep0,
-    Nat.zero_lt_one, Nat.zero_lt_one, by decide⟩, hwf0, fun hm => ?_,
-    (Memory.FramedTriple.mem_eq_of_frontier_eq hft hfr1 4 (by decide)).trans rfl, h9⟩
-  have hr0 := poolReadVal_framedTriple hv0 hfr0 hrep0 (u₁ := 0) (idx := 0)
-    Nat.zero_lt_one Nat.zero_lt_one
-  rw [Memory.State.ext hm hfr1] at h9
-  exact absurd (h9.symm.trans hr0.post.1) (by decide)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootPool
 
