@@ -744,7 +744,7 @@ theorem sliceItems_canonical_props {j rIdx : ℕ} (c : SubtreeLoopCtx h) (hU : U
       ((Finset.card_image_of_injective _ hinj_k).trans (Finset.card_fin _))
   have hmem_act (i : Fin (hi - lo)) : keyAt i ∈ (c.seeds memLv).activeAt c.S j hjd vCur :=
     Eq.mp (congrArg (keyAt i ∈ ·) himg_sl) (Finset.mem_image_of_mem keyAt (Finset.mem_univ i))
-  obtain ⟨hfb1, hfbw⟩ := canonical_descFieldBits_bounds h hU
+  obtain ⟨_, hfbw⟩ := canonical_descFieldBits_bounds h hU
   have hid_fb := (canonical_idBits_le_descFieldBits h h1j hjd).2
   let proj := fun x => ((c.seeds memLv).primCoordAt j hjd x).2
   refine ⟨hnk, hlo_act.trans_eq hcard, hcard.symm.le.trans hhi_act,
@@ -769,7 +769,7 @@ theorem sliceItems_canonical_props {j rIdx : ℕ} (c : SubtreeLoopCtx h) (hU : U
   rw [← hoff] at hf0 hf1
   exact ⟨(readBitsAt_low_bits (streamBase := (canonicalTreeLayout h c.w c.base).mm.streamBase)
       (off := workSubtreeItemsOffOf P + lo * stride + i.val * stride) (mem := memZ)
-      (lt_of_lt_of_le Nat.one_pos (hfb1.trans hfbw)) hid_fb hfbw).trans
+      hid_fb hfbw).trans
     ((congrArg (· % 2 ^ P.idBits j) hf0).trans
       (Nat.mod_eq_of_lt (primXL_lt h1j (proj (c.origKey (σ₀ ki)))))), hf1⟩
 

@@ -120,16 +120,17 @@ theorem readBitsAt_congr_of_slice {base₁ off₁ base₂ off₂ len relOff subL
     getLimb_packLimbs_of_lt 1 (f := fun j => readBitsAt base₂ (off₂ + j) 1 w mem₂)
       (by omega : relOff + i < len) (readBitsAt_lt _ _ 1 _ _)]
 
-/-- Reading the first `k` bits of an `m`-bit `readBitsAt` slice (`k ≤ m ≤ w`, `0 < w`) equals the
-`m`-bit read reduced modulo `2 ^ k`. -/
+/-- Reading the first `k` bits of an `m`-bit `readBitsAt` slice (`k ≤ m ≤ w`) equals the `m`-bit
+read reduced modulo `2 ^ k`. -/
 theorem readBitsAt_low_bits {streamBase off k m w : ℕ} {mem : ℕ → ℕ}
-    (hw : 0 < w) (hkm : k ≤ m) (hmw : m ≤ w) :
+    (hkm : k ≤ m) (hmw : m ≤ w) :
     readBitsAt streamBase off k w mem = readBitsAt streamBase off m w mem % 2 ^ k := by
   apply Nat.eq_of_testBit_eq
   intro r
   rw [Nat.testBit_mod_two_pow]
   by_cases hr : r < k
-  · rw [decide_eq_true hr, Bool.true_and, readBitsAt, readBitsAt,
+  · have hw : 0 < w := Nat.zero_lt_of_lt (hr.trans_le (hkm.trans hmw))
+    rw [decide_eq_true hr, Bool.true_and, readBitsAt, readBitsAt,
       testBit_readBitSlice (Nat.mod_lt off hw) (hkm.trans hmw) mem hr,
       testBit_readBitSlice (Nat.mod_lt off hw) hmw mem (hr.trans_le hkm)]
   · rw [decide_eq_false hr, Bool.false_and]

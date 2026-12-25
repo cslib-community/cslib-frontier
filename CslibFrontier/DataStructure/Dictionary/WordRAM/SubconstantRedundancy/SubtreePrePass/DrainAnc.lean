@@ -11,7 +11,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreePrePass.Base
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Delete
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Init
 import CslibFrontier.Tactic.StrideOmega.Facts
 import CslibFrontier.Tactic.ValidProg.Cost
@@ -21,31 +20,30 @@ import CslibFrontier.Tactic.ValidProg.Cost
 
 Original formalization infrastructure toward `#5349` ([LiLiangYuZhou2024], `arXiv:2310.20536v1`,
 Section 5.5, Algorithm 4). Provides the three single-key Word-RAM subroutines and supporting
-waiting-list and root-metadata invariants used to drain a rebuilt subtree root's waiting list at
-level `2 ≤ ℓ₀ ≤ depth`, each with its own minimal precondition and frame:
+waiting-list invariants used to drain a rebuilt subtree root's waiting list at level
+`2 ≤ ℓ₀ ≤ depth`, each with its own minimal precondition and frame:
 
-1. **Root-metadata agreement and pool low-bit readback**: `RootMetaAgrees` and
-   `rootMeta_agrees_of_base` preserve count, active keys, active quotients, and the B+-tree slice
-   when `[fe.forestBitOff, rootPoolOff fe)` is unchanged (even after a `poolPushBack` mutates the
-   shared root value pool); `decodePoolSlotOff_lowBits_of_rep` reads the low `valLowBitsOf h` bits
-   of a live pool slot via `DfsCoordSpec.readBitsAt_low_bits`.
-2. **Active waiting-list invariants**: `WaitListActiveInv` (with `WaitListActiveInv.remove`),
+1. **Active waiting-list invariants**: `WaitListActiveInv` (with `WaitListActiveInv.remove`),
    `AncWaitAt` (with `AncWaitAt.congr`, `AncWaitAt.congr_of_wait_ne`, and `AncWaitAt.of_empty`),
    and `AncWaitDisj` (with `AncWaitDisj.of_outside`) track filtered strict-ancestor waiting lists
    in exact `List.filter` order relative to an entry memory `mem_in`.
-3. **Early-exit strict-ancestor waiting-list walk (`drainAncWalkGenProg`)**: a `Realizes.while₀`
+2. **Early-exit strict-ancestor waiting-list walk (`drainAncWalkGenProg`)**: a `Realizes.while₀`
    loop walking a popped key `y` (`1 ≤ sl y < ℓ₀`) from `ℓ₀ - 1` down to `sl y`, removing `y` from
    every intermediate waiting list `sl y < m < ℓ₀` and stopping on the first miss or at level `1`
    (`cost ≤ 170 * (ℓ₀ - 1)`, pre-forest frontier and frame, no `TreeMemRep`, `ClmulTabRep`, or
    `V ≤ 2 ^ w` bound, no dummy reads).
-4. **Read-only strict-ancestor slot locator (`drainLocateAncGenProg`)**: defines the `67`-word
+3. **Read-only strict-ancestor slot locator (`drainLocateAncGenProg`)**: defines the `67`-word
    `DrainWaitEnv`, `mkDrainWaitEnv`, `canonicalDrainWaitEnv`, and `DrainBaseCtx` (with
    `DrainBaseCtx.of_frame`), and locates `(sExt, quot, val)` for `y` at level `m = 1` (via
-   `mkRootSliceEnvGenProg`, `btreeLookupGenProg`, `RootStorage.readRootKeyQuotGenProg`, and
-   `poolReadValGenProg`) or `2 ≤ m < ℓ₀` (via `buildNodeInnerEnvGenProg`, `innerLocateGenProg`, and
-   `innerQueryGenProg`), with empty frame `∅`, `cost ≤ 272`, and unconditional `1 ≤ memoryCost`.
-5. **External-slot write, downward step, and item emit (`drainWriteAndEmitGenProg`)**: writes
-   `⟨m, sExt, 1, if m = 1 then idM else 0⟩` at `extTab[idxExt]`, packs the external slot code
+   `mkRootSliceEnvGenProg`, `btreeLookupGenProg`, `RootStorage.readRootQuotGenProg`, and
+   `poolReadValGenProg`, transporting root metadata across `[fe.forestBitOff, rootPoolOff fe)` via
+   `RootStorage.pool_write_frame`) or `2 ≤ m < ℓ₀` (via `buildNodeInnerEnvGenProg`,
+   `innerLocateGenProg`, and `innerQueryGenProg`), with empty frame `∅`, `cost ≤ 270`, and
+   unconditional `1 ≤ memoryCost`.
+4. **External-slot write, downward step, and item emit (`drainWriteAndEmitGenProg`)**: writes
+   `⟨m, sExt, 1, if m = 1 then idM else 0⟩` at `extTab[idxExt]` (where `hasOld = 1` marks any
+   previously occupied, vacated external slot, as opposed to `0` for a freshly appended slot, and
+   `oldId1` is read only when `jExt = 1 ∧ hasOld = 1`), packs the external slot code
    `packSlotCode (P.idBits ℓ₀ / 4) (P.depth + 1) 0 idxExt`, steps `y`'s coordinate from `m` down to
    `ℓ₀` via `stepCoordDownLoopGenProg`, and emits `y` at `buf[emitIdx]` via `emitCoordItemGenProg`
    (`cost ≤ 136 + idCompressorCostBound P ℓ₀ P.cap + drainStepDownCost P m ℓ₀`, deriving
@@ -54,8 +52,6 @@ level `2 ≤ ℓ₀ ≤ depth`, each with its own minimal precondition and frame
 
 ## Main definitions
 
-* `SubtreePrePass.RootMetaAgrees`: per-root agreement of count, active keys, active quotients, and
-  extracted B+-tree slice between two memories.
 * `SubtreePrePass.WaitListActiveInv`, `SubtreePrePass.AncWaitAt`, `SubtreePrePass.AncWaitDisj`:
   active waiting-list domain/lookup invariant modulo a drained set `D`, strict-ancestor filtered
   waiting-list invariant, and disjointness from all strict-ancestor waiting-list slices.
@@ -74,14 +70,12 @@ level `2 ≤ ℓ₀ ≤ depth`, each with its own minimal precondition and frame
 * `SubtreePrePass.DrainEmitArg`, `SubtreePrePass.encDrainEmitArg`,
   `SubtreePrePass.drainStepDownCost`, `SubtreePrePass.drainWriteAndEmitGenProg`,
   `SubtreePrePass.DrainWriteAndEmitPre`, `SubtreePrePass.DrainWriteEmitPost`: 8-word emit argument
-  record, faithful register encoding, exact downward-step cost sum, non-exposed write-and-emit
-  program, non-exposed safety precondition, and framed postcondition (reusing `Ops.queryModSet` as
-  the modifies footprint).
+  record, faithful register encoding, worst-case memory-cost bound sum for the downward step,
+  non-exposed write-and-emit program, non-exposed safety precondition, and framed postcondition
+  (reusing `Ops.queryModSet` as the modifies footprint).
 
 ## Main results
 
-* `rootMeta_agrees_of_base`, `decodePoolSlotOff_lowBits_of_rep`: root-metadata slice congruence on
-  `[fe.forestBitOff, rootPoolOff fe)` and low-bit readback at `decodePoolSlotOff`.
 * `WaitListActiveInv.remove`, `AncWaitAt.congr`, `AncWaitAt.congr_of_wait_ne`,
   `AncWaitAt.of_empty`, `AncWaitDisj.of_outside`: single-key removal, bitstream-slice and
   distinct-level waiting-list congruence, empty-drained-set initialization, and
@@ -90,7 +84,7 @@ level `2 ≤ ℓ₀ ≤ depth`, each with its own minimal precondition and frame
   pre-forest `Memory.FramedTriple` (`cost ≤ 170 * (ℓ₀ - 1)`) for `drainAncWalkGenProg`.
 * `realizes_drainLocateAncGen`, `memoryCost_drainLocateAnc_pos`, `DrainBaseCtx.of_frame`,
   `drainLocateAnc_spec`: `Realizes .exact` (`work = 0`), unconditional positive memory cost,
-  context transport across pre-forest writes, and read-only `Memory.FramedTriple` (`cost ≤ 272`)
+  context transport across pre-forest writes, and read-only `Memory.FramedTriple` (`cost ≤ 270`)
   for `drainLocateAncGenProg`.
 * `realizes_drainWriteAndEmitGen`, `drainWriteAndEmit_spec`: `Realizes .exact` (`work = 0`) and
   canonical `Memory.FramedTriple`
@@ -106,15 +100,14 @@ level `2 ≤ ℓ₀ ≤ depth`, each with its own minimal precondition and frame
 * `DrainBaseCtx.vals_agree` states agreement against `readPoolSlot` of `s_base.mem` (which uniquely
   determines any `RootPoolRep` value array via `RootPool.poolSlotOf_spec`), avoiding
   `Classical.choose` in public statements.
-* `drainLocateAncGenProg` calls `RootStorage.readRootKeyQuotGenProg` (ignoring the returned key)
-  in the root branch and `innerLocateGenProg` followed by `innerQueryGenProg` in the inner branch,
-  reusing their existing `Realizes .exact` and `Memory.FramedTriple` certificates (avoiding manual
-  inner-slot offset arithmetic) and providing `memoryCost_readRootKeyQuotGenProg` for
-  `memoryCost_drainLocateAnc_pos`.
-* Section 6 records two unconditional closed `private example` witnesses built from
+* `drainLocateAncGenProg` calls `RootStorage.readRootQuotGenProg` in the root branch and
+  `innerLocateGenProg` followed by `innerQueryGenProg` in the inner branch, reusing their existing
+  `Realizes .exact` and `Memory.FramedTriple` certificates (avoiding manual inner-slot offset
+  arithmetic) and providing `memoryCost_readRootQuotGenProg` for `memoryCost_drainLocateAnc_pos`.
+* Section 5 records two unconditional closed `private example` witnesses built from
   `SubtreeHarvest.exists_canonical_desc_witness`: the first runs `rootInitAllGenProg_framedTriple`
-  and `poolPushBack_framedTriple` to exercise `rootMeta_agrees_of_base`,
-  `decodePoolSlotOff_lowBits_of_rep`, `readRootKeyQuot_framedTriple`, and
+  and `poolPushBack_framedTriple` to exercise `RootStorage.pool_write_frame`,
+  `SubtreeHarvest.decodePoolSlotOff_lowBits_of_rep`, `RootStorage.readRootQuot_framedTriple`, and
   `memoryCost_drainLocateAnc_pos`; the second runs `initClmulTabGenProg_framedTriple` to exercise
   `drainAncWalk_spec` (at the `ℓ₀ = 2`, `sl y = 1` zero-iteration boundary) and
   `drainWriteAndEmit_spec` (at `ℓ₀ = 2`, `m = 1`, performing one downward coordinate step).
@@ -158,64 +151,7 @@ open Cslib.Tactic
 
 variable {U V n R p_min q_min p_max q_max : ℕ}
 
-/-! ## Section 1: Root-Metadata Agreement and Pool Low-Bit Readback -/
-
-/-- Agreement of root `u₁`'s active count, active dense keys, active dense quotients, and extracted
-B+-tree slice between `mem` and a base memory `mem_b`. -/
-structure RootMetaAgrees (fe : RootForestEnv) (mem_b mem : ℕ → ℕ) (u₁ : ℕ) : Prop where
-  /-- Active dense-array count agrees. -/
-  count_eq : readRootCount fe mem u₁ = readRootCount fe mem_b u₁
-  /-- Every active local key below `readRootCount fe mem_b u₁` agrees. -/
-  key_eq : ∀ idx < readRootCount fe mem_b u₁,
-    readRootKey fe mem u₁ idx = readRootKey fe mem_b u₁ idx
-  /-- Every active local quotient below `readRootCount fe mem_b u₁` agrees. -/
-  quot_eq : ∀ idx < readRootCount fe mem_b u₁,
-    readRootQuot fe mem u₁ idx = readRootQuot fe mem_b u₁ idx
-  /-- Extracted B+-tree slice of root `u₁` agrees. -/
-  slice_eq : extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice mem =
-    extractBTreeSlice (rootSliceEnv fe u₁) fe.nSlice mem_b
-
-/-- Preserving all bitstream slices in `[fe.forestBitOff, rootPoolOff fe)` preserves
-`RootMetaAgrees` for every root `u₁ < fe.numRoots`, even when the shared root value pool changes. -/
-theorem rootMeta_agrees_of_base {u₁ : ℕ} {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {fe : RootForestEnv} {vals_b : ℕ → ℕ → ℕ} {mem_b mem : ℕ → ℕ}
-    (hcore : RootForestCoreRep h fe vals_b mem_b) (hu₁ : u₁ < fe.numRoots)
-    (heq : ∀ off wd, fe.forestBitOff ≤ off → off + wd ≤ rootPoolOff fe →
-      readBitsAt fe.streamBase off wd fe.w mem = readBitsAt fe.streamBase off wd fe.w mem_b) :
-    RootMetaAgrees fe mem_b mem u₁ := by
-  obtain ⟨h01, h12, h23, h34, _⟩ := rootOff_le fe
-  have hc_tc := rootCount_le_tc hcore hu₁
-  have hsl_end : rootSlicesOff fe + u₁ * oneSliceBits fe + oneSliceBits fe ≤ rootKeyArrOff fe :=
-    (Nat.add_assoc _ _ _).le.trans (Nat.add_le_add_left (StrideOmega.mul_add_le_of_lt hu₁) _)
-  exact
-    { count_eq := rootHdr_read_congr (hidx := 2 * u₁) (by omega)
-        fun o wd ha hb => heq o wd ha (hb.trans (h12.trans (h23.trans h34)))
-      key_eq := fun _ hi => rootArr_read_congr hu₁ (hi.trans_le hc_tc)
-        fun o wd ha hb => heq o wd ((h01.trans h12).trans ha) (hb.trans h34)
-      quot_eq := fun _ hi => rootArr_read_congr hu₁ (hi.trans_le hc_tc)
-        fun o wd ha hb => heq o wd ((h01.trans (h12.trans h23)).trans ha) hb
-      slice_eq := extractBTreeSlice_congr fun o wd ha hb =>
-        heq o wd (h01.trans ((Nat.le_add_right _ _).trans ha))
-          (hb.trans (hsl_end.trans (h23.trans h34))) }
-
-/-- Under `RootPoolRep` on the canonical root pool, the low `valLowBitsOf h` bits at
-`decodePoolSlotOff` equal `vals u sExt % 2 ^ valLowBitsOf h`. -/
-theorem decodePoolSlotOff_lowBits_of_rep {w base u sExt : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {counts : ℕ → ℕ} {vals : ℕ → ℕ → ℕ} {mem : ℕ → ℕ}
-    (hw : 0 < w) (hV : V ≤ 2 ^ w)
-    (hrep : RootPoolRep V (rootPoolEnv (canonicalTreeLayout h w base).fe) counts vals mem)
-    (hu : u < (canonicalSchedule h).numNodes 1) (hsExt : sExt < counts u) :
-    readBitsAt (canonicalTreeLayout h w base).mm.streamBase
-      (decodePoolSlotOff (rootPoolEnv (canonicalTreeLayout h w base).fe) u sExt mem)
-      (valLowBitsOf h) w mem = vals u sExt % 2 ^ valLowBitsOf h := by
-  have hvb_w : Nat.clog 2 (canonicalSchedule h).valBound ≤ w :=
-    Nat.clog_le_of_le_pow ((canonicalSchedule_valBound h).trans_le hV)
-  obtain ⟨_, hrd, _⟩ := poolSlotOf_spec hrep hu hsExt
-  exact (readBitsAt_low_bits hw (valLowBitsOf_le h).1 hvb_w).trans
-    (congrArg (· % 2 ^ valLowBitsOf h) hrd)
-
-/-! ## Section 2: Active Waiting-List Invariants -/
+/-! ## Section 1: Active Waiting-List Invariants -/
 
 /-- Domain and parent-ID lookup invariant for node `(m, u)`'s waiting list after removing the
 drained key set `D` from the keys of `activeAt S_dom m hmd u` stored strictly above level `m`. -/
@@ -404,7 +340,7 @@ theorem AncWaitDisj.of_outside {off width : ℕ} (hℓ₀ : ℓ₀ ≤ (canonica
 
 end AncWait
 
-/-! ## Section 3: Early-Exit Strict-Ancestor Waiting-List Walk (`drainAncWalkGenProg`) -/
+/-! ## Section 2: Early-Exit Strict-Ancestor Waiting-List Walk (`drainAncWalkGenProg`) -/
 
 /-- Three-word output of `drainAncWalkGenProg` (and locator input to `drainLocateAncGenProg`):
 reached storage level `lvl`, key ID `idVal` at `lvl`, and ancestor node index `node` (populated
@@ -544,9 +480,6 @@ theorem realizes_drainAncWalkGen :
     have h1w : 1 < 2 ^ w := Nat.one_lt_two_pow (Nat.one_le_iff_ne_zero.mp hw1)
     first | exact hws | wram_omega
 
-private theorem walk_rank_le (k : ℕ) : (if (if k = 1 then 0 else 1) = 1 then k else 0) ≤ k := by
-  split_ifs <;> omega
-
 private structure DrainWalkInv (h : ValidRegime U V n R p_min q_min p_max q_max) (w base ℓ₀ : ℕ)
     (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) (seeds : (canonicalSchedule h).SeedAssignment)
     (S_dom D_prev : Finset (Fin (canonicalSchedule h).paddedUniv))
@@ -648,7 +581,7 @@ private theorem drainAncWalkStep_spec {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h
     DrainAncWalkStepPre w (env, ⟨act, one, m, idV, nd⟩) t ∧
     Memory.FramedTriple w t (drainAncWalkStepProg (env, ⟨act, one, m, idV, nd⟩)) 170
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
-      (fun st' t' => t'.frontier = t.frontier ∧
+      (fun st' t' =>
         DrainWalkInv h w base ℓ₀ hℓ₀ seeds S_dom D_prev sl u₀ y hsl1 mem_in s₀ st' t' ∧
         (if st'.active = 1 then st'.lvl else 0) < (if act = 1 then m else 0)) := by
   intro P tl env
@@ -692,10 +625,11 @@ private theorem drainAncWalkStep_spec {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h
       obtain ⟨⟨⟩, _, _, _, hrm_eq, _, ⟨hfr₄, hrep₄, hfrm₄⟩, hwf₄⟩ := ((waitRemove_framedTriple
         (w := w) rfl hi.wf hrep_m hwbd_f hfr_t idM).wellFormed hi.wf).exists_eq
       framed_walk
-      refine ⟨hfr₄, .mk_step hi.one_eq (Nat.le_sub_one_of_lt hsl)
+      refine ⟨.mk_step hi.one_eq (Nat.le_sub_one_of_lt hsl)
         ((Nat.sub_le m 1).trans_lt hm_lt) (hfr₄.trans hi.fr_eq) hwf₄ (fun j h2j hj_lt => ?_)
-        (fun o wd hd => (hfrm₄ o wd (hd m h2m hm_lt)).trans (hi.outside_eq o wd hd)),
-        (walk_rank_le (m - 1)).trans_lt (lt_of_lt_of_eq (by omega) (ite_eq_left hact).symm)⟩
+        (fun o wd hd => (hfrm₄ o wd (hd m h2m hm_lt)).trans (hi.outside_eq o wd hd)), by
+          dsimp only
+          split_ifs <;> omega⟩
       rcases eq_or_ne j m with rfl | hjm
       · simpa only [show j - 1 < j by omega, ↓reduceIte] using
           ancWaitAt_of_remove hinv_m hent_m (hinj j h2j hj_lt) hy_m hrep₄
@@ -704,7 +638,7 @@ private theorem drainAncWalkStep_spec {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h
     · rw [Option.not_isSome_iff_eq_none.mp (mt (wl.isSome_lookup_iff idM).mp
         (hinv_m.notMem_of_le (hinj m h2m hm_lt) hy_m (Nat.le_of_not_lt hsl)))] at hout₃
       simp only [hout₃, ↓reduceIte]
-      exact .pure ⟨rfl, ⟨hi.one_eq, hi.sl_le, hm_lt, rfl, (absurd · Nat.zero_ne_one),
+      exact .pure ⟨⟨hi.one_eq, hi.sl_le, hm_lt, rfl, (absurd · Nat.zero_ne_one),
         fun _ => ⟨Nat.le_antisymm (Nat.le_of_not_lt hsl) hi.sl_le, fun _ => rfl⟩,
         hi.fr_eq, hi.wf, hi.anc_ok, hi.outside_eq⟩,
         lt_of_lt_of_eq (Nat.zero_lt_of_lt h2m) (ite_eq_left hact).symm⟩
@@ -749,7 +683,8 @@ theorem drainAncWalk_spec (hU : U ≤ 2 ^ w)
   have hinv₀ : I init s₀ := DrainWalkInv.mk_step rfl (Nat.le_sub_one_of_lt hsl_lt) (by omega) rfl
     hwf₀ (fun j h2j hj => by
       simpa only [show ¬ ℓ₀ - 1 < j by omega, ↓reduceIte] using hanc₀ j h2j hj) (fun _ _ _ => rfl)
-  have hrk₀ : (if init.active = 1 then init.lvl else 0) ≤ ℓ₀ - 1 := walk_rank_le (ℓ₀ - 1)
+  have hrk₀ : (if init.active = 1 then init.lvl else 0) ≤ ℓ₀ - 1 := by
+    split_ifs <;> simp only [init, le_refl, Nat.zero_le]
   have hpf := canonical_preForest_ctx h hU
   obtain ⟨hsafe, hvh, hng, hi_end, hmod, hcost⟩ := boundedWhile_spec drainWalkGuard
     drainAncWalkStepProg DrainAncWalkStepPre w env 170 I
@@ -759,10 +694,9 @@ theorem drainAncWalk_spec (hU : U ≤ 2 ^ w)
     (fun ⟨_, _, _, _, _⟩ _ hi hg => by
       obtain ⟨hsp, hft⟩ := drainAncWalkStep_spec hU (canonical_region_order h) hpf
         (hfr₀.trans_eq hi.fr_eq.symm) hdesc₀ hwp hinj hy_act hy_not_D hi (hg.trans hi.one_eq)
-      obtain ⟨hv, hc, hfr, hm, hq⟩ := hft.realization_of_frontier_eq
-      exact ⟨hsp, hv, hc, ⟨hfr.ge, fun x _ hx => by_contra fun hn => hx (hm x hn)⟩, hq⟩)
+      exact ⟨hsp, framedTriple_iff_realization.mp hft⟩)
     (ℓ₀ - 1) init s₀ hinv₀ hrk₀
-  refine ⟨⟨pos_of_packedWords_le hwf₀ hfr₀, hsafe⟩, ?_⟩
+  refine ⟨⟨hpf.w_pos, hsafe⟩, ?_⟩
   simp only [drainAncWalkGenProg, drainAncWalkLoopProg, bind_pure_comp]
   refine FramedTriple.map (fun r : DrainWalkState => DrainWalkOut.mk r.lvl r.idVal r.node)
     (Memory.FramedTriple.mono ((framedTriple_iff_realization (c := 170 * (ℓ₀ - 1))
@@ -786,7 +720,7 @@ theorem drainAncWalk_spec (hU : U ≤ 2 ^ w)
 
 end WalkSpec
 
-/-! ## Section 4: `DrainWaitEnv` and Read-Only Ancestor Locator (`drainLocateAncGenProg`) -/
+/-! ## Section 3: `DrainWaitEnv` and Read-Only Ancestor Locator (`drainLocateAncGenProg`) -/
 
 /-- `67`-word shared runtime environment for subtree-root waiting-list draining (`RootForestEnv`
 [14] + `WaitEnvParams` [5] + `InnerEnvParams` [6] + `workPathOff` [1] + `SlotDecodeCfg` [24] +
@@ -847,9 +781,9 @@ private def drainLocateRootProg : DrainWaitEnv × ℕ → Memory.Prog DrainLocOu
   | (env, id1) => do
     let se ← mkRootSliceEnvGenProg (env.fe, env.dec.rootU1)
     let lk ← btreeLookupGenProg (se, id1)
-    let kq ← readRootKeyQuotGenProg (env.fe, (env.dec.rootU1, lk.2))
+    let q1 ← readRootQuotGenProg (env.fe, (env.dec.rootU1, lk.2))
     let v1 ← poolReadValGenProg (env.dec.pool, (env.dec.rootU1, lk.2))
-    pure ⟨lk.2, kq.2, v1⟩
+    pure ⟨lk.2, q1, v1⟩
 
 private def DrainLocateRootPre (w : ℕ) : DrainWaitEnv × ℕ → Memory.State → Prop
   | (env, id1), s =>
@@ -860,7 +794,7 @@ private def DrainLocateRootPre (w : ℕ) : DrainWaitEnv × ℕ → Memory.State 
     let lk := (Memory.spec 0).clientResult s₁ p_bt
     let s₂ := (Memory.spec 0).clientState s₁ p_bt
     let s₃ := (Memory.spec 0).clientState s₂
-      (readRootKeyQuotGenProg (env.fe, (env.dec.rootU1, lk.2)))
+      (readRootQuotGenProg (env.fe, (env.dec.rootU1, lk.2)))
     MkRootSliceEnvPre w (env.fe, env.dec.rootU1) s ∧
     BTreeQueryPre w (se, id1) s₁ ∧
     RootLocalSlotPre w (env.fe, (env.dec.rootU1, lk.2)) s₂ ∧
@@ -870,11 +804,11 @@ private theorem realizes_drainLocateRoot :
     Realizes .exact drainLocateRootProg WordEncoding.encode WordEncoding.encode
       DrainLocateRootPre (fun _ _ => 0) := by
   realize [realizes_mkRootSliceEnvGen, realizes_btreeLookupGen,
-    realizes_readRootKeyQuotGen, realizes_poolReadValGen]
+    realizes_readRootQuotGen, realizes_poolReadValGen]
   all_goals
     rcases d with ⟨env, id1⟩
-    obtain ⟨hse, hbt, hrkq, hpv⟩ := h
-    first | exact hse | exact hbt | exact hrkq | exact hpv
+    obtain ⟨hse, hbt, hrq, hpv⟩ := h
+    first | exact hse | exact hbt | exact hrq | exact hpv
 
 private def drainLocateInnerProg : DrainWaitEnv × DrainWalkOut → Memory.Prog DrainLocOut
   | (env, loc) => do
@@ -904,7 +838,7 @@ private theorem realizes_drainLocateInner :
 
 /-- Non-exposed read-only strict-ancestor slot locator: dispatches on `loc.lvl = 1` to look up
 `(sExt, quot, val)` in root `env.dec.rootU1` or inner table `(loc.lvl, loc.node)`
-(`cost ≤ 272` canonically). -/
+(`cost ≤ 270` canonically). -/
 def drainLocateAncGenProg : DrainWaitEnv × DrainWalkOut → Memory.Prog DrainLocOut
   | (env, loc) =>
     if loc.lvl = 1 then drainLocateRootProg (env, loc.idVal)
@@ -939,7 +873,7 @@ theorem memoryCost_drainLocateAnc_pos (d : DrainWaitEnv × DrainWalkOut) (s : Me
   split_ifs
   · dsimp only [drainLocateRootProg]
     rw [mkRootSliceEnvGenProg_eq, pure_bind]
-    prog_cost [memoryCost_readRootKeyQuotGenProg]
+    prog_cost [memoryCost_readRootQuotGenProg]
   · obtain ⟨_, hmc, _⟩ := buildNodeInnerEnv_state_and_cost env.ip loc.lvl loc.node s
     dsimp only [drainLocateInnerProg]
     prog_cost
@@ -1059,7 +993,7 @@ private theorem drainLocateRoot_spec {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h)
     let env := canonicalDrainWaitEnv h w base ℓ₀ h1_lt.le u₀
     let id1 := st_base.seeds.idAt 1 le_rfl (h1_lt.le.trans hℓ₀) y
     DrainLocateRootPre w (env, id1.val) s ∧
-    Memory.FramedTriple w s (drainLocateRootProg (env, id1.val)) 272 ∅
+    Memory.FramedTriple w s (drainLocateRootProg (env, id1.val)) 270 ∅
       (DrainLocPost h w base ℓ₀ 1 hℓ₀ le_rfl h1_lt st_base vals_pre u₀ y vy s_base.mem s) := by
   intro env id1
   let u₁ := (canonicalSchedule h).ancestorAt h1_lt.le u₀
@@ -1067,7 +1001,7 @@ private theorem drainLocateRoot_spec {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h)
   have hv_rf := canonical_rootForestEnvValid (base := base) h hctx.u_le hctx.v_le
     (hctx.fr_base.trans_eq hctx.agrees.fr_eq.symm)
   obtain ⟨_, hcore_b, hq_tbl⟩ := hctx.rep_base.rootRep
-  have hmeta := rootMeta_agrees_of_base hcore_b hu₁ hctx.forest_eq
+  obtain ⟨_, _, hsl_eq, hkq_eq⟩ := pool_write_frame hv_rf.w_eq hctx.forest_eq
   rw [TreeSchedule.TreeState.nodeQuery_one] at hq_y
   have hqm := hq_tbl u₁ id1
   rw [hq_y] at hqm
@@ -1080,12 +1014,12 @@ private theorem drainLocateRoot_spec {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h)
     (by simpa only [rootCountsOf, ite_eq_left hu₁] using hs_cnt)
   have hv_eq := (hctx.vals_agree sExt hs_cnt).trans (hrd_b.trans hv_b)
   have hsl_rep := validRootSlice_toBTreeSliceRep u₁.val hcore_b.fe_eq
-    (hcore_b.insCount_le u₁.val hu₁) (hmeta.slice_eq.symm ▸ hcore_b.slice_valid u₁.val hu₁)
+    (hcore_b.insCount_le u₁.val hu₁) ((hsl_eq u₁.val hu₁).symm ▸ hcore_b.slice_valid u₁.val hu₁)
   obtain ⟨_, _, hr₁, hs₁, hbt_eq, _, ht₁, hr₁'⟩ :=
     (btreeLookupGenProg_framedTriple (hv_rf.slice hu₁) hsl_rep id1.isLt).exists_eq
   simp only [ht₁, hr₁', hmap] at hbt_eq
-  have hrkq_ft := readRootKeyQuot_framedTriple hv_rf hu₁ hs_tc
-  have hs₂ := (clientState_width w _ s).symm.trans hrkq_ft.post.2
+  have hrq_ft := readRootQuot_framedTriple hv_rf hu₁ hs_tc
+  have hs₂ := (clientState_width w _ s).symm.trans hrq_ft.post.2
   have hpv_ft := poolReadVal_framedTriple hv_rf.pool hv_rf.frontier_le hctx.pool_rep hu₁ hs_cp
   refine ⟨?_, ?_⟩
   · dsimp only [DrainLocateRootPre, env, canonicalDrainWaitEnv, mkDrainWaitEnv,
@@ -1100,7 +1034,7 @@ private theorem drainLocateRoot_spec {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h)
   · dsimp only [drainLocateRootProg]
     rw [mkRootSliceEnvGenProg_eq, pure_bind]
     framed_walk
-    exact ⟨rfl, (hmeta.quot_eq sExt hs_cnt).trans hq_b, hv_eq,
+    exact ⟨rfl, (hkq_eq u₁.val hu₁ sExt hs_tc).2.trans hq_b, hv_eq,
       fun _ => ⟨hs_cnt, hmap, hv_eq⟩, fun h2 => absurd h2 (by decide)⟩
 
 private theorem drainLocateInner_spec {m : ℕ} {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth}
@@ -1117,7 +1051,7 @@ private theorem drainLocateInner_spec {m : ℕ} {hℓ₀ : ℓ₀ ≤ (canonical
     let uM := (canonicalSchedule h).ancestorAt hm_lt.le u₀
     let idM := st_base.seeds.idAt m h1m (hm_lt.le.trans hℓ₀) y
     DrainLocateInnerPre w (env, ⟨m, idM.val, uM.val⟩) s ∧
-    Memory.FramedTriple w s (drainLocateInnerProg (env, ⟨m, idM.val, uM.val⟩)) 272 ∅
+    Memory.FramedTriple w s (drainLocateInnerProg (env, ⟨m, idM.val, uM.val⟩)) 270 ∅
       (DrainLocPost h w base ℓ₀ m hℓ₀ h1m hm_lt st_base vals_pre u₀ y vy s_base.mem s) := by
   intro h1m env uM idM
   let tl := canonicalTreeLayout h w base
@@ -1140,7 +1074,6 @@ private theorem drainLocateInner_spec {m : ℕ} {hℓ₀ : ℓ₀ ≤ (canonical
   have hsl_i := (StorageTableMeta.locateSlot_eq_some_iff _ idM i₀).mp hloc
   obtain ⟨hie_pre, hie_ft⟩ := buildNodeInnerEnv_of_base hctx.u_le hctx.v_le hctx.fr_base
     hctx.rep_base hctx.agrees h2m hmlt_d uM
-  obtain ⟨_, _, hr₁, hs₁, hie_eq, _, hr₁', ht₁⟩ := hie_ft.exists_eq
   obtain ⟨_, _, _, hs₂, hlk_eq, _, ht₂, hr₂'⟩ :=
     (innerLocate_framedTriple (w := w) rfl hir_s.metaRep hmbd hfr_st idM).exists_eq
   dsimp only [nodeInnerTableEnv] at hr₂'
@@ -1152,21 +1085,21 @@ private theorem drainLocateInner_spec {m : ℕ} {hℓ₀ : ℓ₀ ≤ (canonical
         dsimp only [nodeInnerTableEnv] at hr
         rwa [hq_y] at hr) ht
   refine ⟨?_, ?_⟩
-  · dsimp only [DrainLocateInnerPre, env, canonicalDrainWaitEnv, mkDrainWaitEnv]
+  · obtain ⟨_, _, hr₁, hs₁, _, _, hr₁', ht₁⟩ := hie_ft.exists_eq
+    dsimp only [DrainLocateInnerPre, env, canonicalDrainWaitEnv, mkDrainWaitEnv]
     rw [hr₁.trans hr₁', hs₁.trans ht₁, hs₂.trans ht₂]
     exact ⟨hie_pre, ⟨_, _, rfl, idM.isLt, hir_s.metaRep, hmbd, hfr_st⟩,
       ⟨_, _, rfl, idM.isLt, hir_s.metaRep, hir_s.quotBits_le_w, hir_s.valBits_le_w,
         hmbd, hp_hi.trans_lt hro.sl_lt_tb, hfit_tb, hfr_st⟩⟩
-  · clear hie_eq
-    dsimp only [drainLocateInnerProg]
+  · dsimp only [drainLocateInnerProg]
     framed_walk
     exact ⟨rfl, rfl, rfl, fun h1 => absurd h1 (Nat.ne_of_gt h2m), fun _ => ⟨i₀.isLt, hsl_i,
-      (readBitsAt_low_bits (pos_of_packedWords_le hctx.agrees.wf hfr_st) (valLowBitsOf_le h).1
-        hir_b.valBits_le_w).trans (congrArg (· % 2 ^ valLowBitsOf h) ((hir_b.val_eq i₀
+      (readBitsAt_low_bits (valLowBitsOf_le h).1 hir_b.valBits_le_w).trans
+        (congrArg (· % 2 ^ valLowBitsOf h) ((hir_b.val_eq i₀
           (Option.isSome_iff_exists.mpr ⟨idM, hsl_i⟩)).trans (congrArg (fun p => p.2.val) hqv)))⟩⟩
 
 /-- Canonical read-only specification for `drainLocateAncGenProg`: establishes `DrainLocateAncPre`
-and an empty-frame `Memory.FramedTriple` (`cost ≤ 272`) for any key `y` stored at strict-ancestor
+and an empty-frame `Memory.FramedTriple` (`cost ≤ 270`) for any key `y` stored at strict-ancestor
 level `1 ≤ m < ℓ₀`. -/
 theorem drainLocateAnc_spec {m : ℕ}
     (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth) (h1m : 1 ≤ m) (hm_lt : m < ℓ₀)
@@ -1182,7 +1115,7 @@ theorem drainLocateAnc_spec {m : ℕ}
     (hnode : 2 ≤ m → loc.node = ((canonicalSchedule h).ancestorAt hm_lt.le u₀).val) :
     let env := canonicalDrainWaitEnv h w base ℓ₀ (h1m.trans hm_lt.le) u₀
     DrainLocateAncPre w (env, loc) s ∧
-    Memory.FramedTriple w s (drainLocateAncGenProg (env, loc)) 272 ∅
+    Memory.FramedTriple w s (drainLocateAncGenProg (env, loc)) 270 ∅
       (DrainLocPost h w base ℓ₀ m hℓ₀ h1m hm_lt st_base vals_pre u₀ y vy s_base.mem s) := by
   intro env
   have hw1 : 1 ≤ w := (canonical_preForest_ctx h hctx.u_le).w_pos
@@ -1200,7 +1133,7 @@ theorem drainLocateAnc_spec {m : ℕ}
 
 end LocateSpec
 
-/-! ## Section 5: External-Slot Write, Downward Step, and Emit (`drainWriteAndEmitGenProg`) -/
+/-! ## Section 4: External-Slot Write, Downward Step, and Emit (`drainWriteAndEmitGenProg`) -/
 
 /-- Eight-word per-item argument record for `drainWriteAndEmitGenProg` (`5` scalar words plus
 `LevelCoordWord` [3]). -/
@@ -1226,17 +1159,18 @@ word_enc_structure encDrainEmitArg : DrainEmitArg where
 
 instance : WordEncoding DrainEmitArg := ⟨8, encDrainEmitArg⟩
 
-/-- Exact worst-case memory-cost sum for stepping one coordinate forward from level `m` to `ℓ₀`
+/-- Worst-case memory-cost bound sum for stepping one coordinate forward from level `m` to `ℓ₀`
 via `SubtreeHarvest.stepCoordDownLoopGenProg`. -/
 @[expose] def drainStepDownCost (P : TreeSchedule) (m ℓ₀ : ℕ) : ℕ :=
   ∑ j ∈ Finset.Ico m ℓ₀,
     (96 + (routerRoundCostBound P j P.cap + idCompressorCostBound P (j + 1) P.cap))
 
-/-- Non-exposed parameter-free `Memory.Prog` recording an external strict-ancestor slot at
-`extTab[a.idxExt]`, packing its external slot code, stepping `a.coord` down from `a.lvl` to
-`emitEnv.lvl0`, and emitting the primitive item tuple at `buf[a.emitIdx]`, returning
-`a.emitIdx + 1` (`cost ≤ 136 + idCompressorCostBound P ℓ₀ P.cap + drainStepDownCost P m ℓ₀`
-canonically). -/
+/-- Non-exposed parameter-free `Memory.Prog` recording a vacated external strict-ancestor slot at
+`extTab[a.idxExt]` (setting `hasOld = 1` for any previously occupied slot, with `oldId1` populated
+and read only when `jExt = 1 ∧ hasOld = 1`), packing its external slot code, stepping `a.coord`
+down from `a.lvl` to `emitEnv.lvl0`, and emitting the primitive item tuple at `buf[a.emitIdx]`,
+returning `a.emitIdx + 1`
+(`cost ≤ 136 + idCompressorCostBound P ℓ₀ P.cap + drainStepDownCost P m ℓ₀` canonically). -/
 def drainWriteAndEmitGenProg : (SlotDecodeCfg × EmitCoordEnv) × DrainEmitArg → Memory.Prog ℕ
   | ((dec, emitEnv), a) => do
     writeExtEntryGenProg
@@ -1293,7 +1227,9 @@ structure DrainWriteEmitPost (h : ValidRegime U V n R p_min q_min p_max q_max)
     let P := canonicalSchedule h
     EmittedItemAt h w base ℓ₀ hℓ₀ seeds u₀ s'.mem emitIdx y
       (packSlotCode (P.idBits ℓ₀ / 4) (P.depth + 1) 0 idxExt) vy
-  /-- External-table entry `idxExt` stores `⟨m, sExt, 1, if m = 1 then idM else 0⟩`. -/
+  /-- External-table entry `idxExt` stores `⟨m, sExt, 1, if m = 1 then idM else 0⟩`, where
+  `hasOld = 1` marks any previously occupied external slot and `oldId1` is read only when
+  `jExt = 1 ∧ hasOld = 1`. -/
   ext_eq :
     let P := canonicalSchedule h
     let dec :=
@@ -1434,7 +1370,7 @@ theorem drainWriteAndEmit_spec {w base ℓ₀ m idxExt emitIdx sExt : ℕ}
           (hrd₂ o wd)).trans hp₁.read_eq,
       fun o wd hb he => (hp₃.outside_eq o wd hb).trans ((hrd₂ o wd).trans (hp₁.outside_eq o wd he))⟩
 
-/-! ## Section 6: Closed Non-Vacuity Witnesses -/
+/-! ## Section 5: Closed Non-Vacuity Witnesses -/
 
 private example :
     ∃ (L : ℕ) (h : ValidRegime (2 ^ (2 * L)) (2 ^ (2 * L)) (2 ^ L) (2 ^ L) 1 1 1 1)
@@ -1444,12 +1380,14 @@ private example :
       let tl := canonicalTreeLayout h w 0
       let u₀ : Fin (P.numNodes 2) := ⟨0, P.numNodes_pos 2⟩
       let env := canonicalDrainWaitEnv h w 0 2 (by decide) u₀
-      RootMetaAgrees tl.fe s₁.mem s₂.mem 0 ∧
+      extractBTreeSlice (rootSliceEnv tl.fe 0) tl.fe.nSlice s₂.mem =
+        extractBTreeSlice (rootSliceEnv tl.fe 0) tl.fe.nSlice s₁.mem ∧
+      readRootQuot tl.fe s₂.mem 0 0 = readRootQuot tl.fe s₁.mem 0 0 ∧
       readBitsAt tl.mm.streamBase
         (decodePoolSlotOff (rootPoolEnv tl.fe) 0 0 s₂.mem) (valLowBitsOf h) w s₂.mem =
         1 % 2 ^ valLowBitsOf h ∧
-      (Memory.spec w).clientResult s₂ (readRootKeyQuotGenProg (tl.fe, (0, 0))) =
-        (readRootKey tl.fe s₂.mem 0 0, readRootQuot tl.fe s₂.mem 0 0) ∧
+      (Memory.spec w).clientResult s₂ (readRootQuotGenProg (tl.fe, (0, 0))) =
+        readRootQuot tl.fe s₂.mem 0 0 ∧
       1 ≤ memoryCost (drainLocateAncGenProg (env, ⟨1, 0, 0⟩)) s₂ ∧
       1 ≤ memoryCost (drainLocateAncGenProg (env, ⟨2, 0, 0⟩)) s₂ := by
   obtain ⟨L, h, s₀, _, _, hfr₀, hwf₀, _, _⟩ := exists_canonical_desc_witness
@@ -1476,13 +1414,14 @@ private example :
         simp only [hcnt0, Finset.sum_const_zero, Nat.zero_add]
         exact hpc1)
       (Nat.one_lt_two_pow hw_pos.ne')).exists_eq
-  have hlow := decodePoolSlotOff_lowBits_of_rep (u := 0) (sExt := 0) hw_pos le_rfl hpool₂
+  have hlow := decodePoolSlotOff_lowBits_of_rep (u := 0) (sExt := 0) le_rfl hpool₂
     (P.numNodes_pos 1) (by simpa only [Function.update_self] using Nat.zero_lt_one)
   simp only [Function.update_self] at hlow
-  have hrkq := readRootKeyQuot_framedTriple (hv₁.of_frontier hfr₂.ge) (P.numNodes_pos 1) htc1
-  exact ⟨L, h, s₁, s₂,
-    rootMeta_agrees_of_base hcore₁ (P.numNodes_pos 1) fun o wd _ hb => hout₂ o wd (Or.inl hb),
-    hlow, hrkq.post.1,
+  have hrq := readRootQuot_framedTriple (hv₁.of_frontier hfr₂.ge) (P.numNodes_pos 1) htc1
+  obtain ⟨_, _, hsl_eq, hkq_eq⟩ :=
+    pool_write_frame hv₁.w_eq fun o wd _ hb => hout₂ o wd (Or.inl hb)
+  exact ⟨L, h, s₁, s₂, hsl_eq 0 (P.numNodes_pos 1), (hkq_eq 0 (P.numNodes_pos 1) 0 htc1).2,
+    hlow, hrq.post.1,
     memoryCost_drainLocateAnc_pos _ s₂, memoryCost_drainLocateAnc_pos _ s₂⟩
 
 private example :

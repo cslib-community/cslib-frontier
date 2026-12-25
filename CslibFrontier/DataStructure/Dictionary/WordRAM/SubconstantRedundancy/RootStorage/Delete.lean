@@ -20,17 +20,11 @@ Word-RAM realization step extending `...RootStorage.Query` toward `#5349` ([LiLi
 
 ## Main definitions
 
-* `RootStorage.readRootKeyQuotGenProg`: non-exposed parameter-free reader returning the dense
-  `(key, quot)` pair at local slot `(u₁, idx)` (`cost ≤ 4`).
 * `RootStorage.rootDeleteGenProg`: parameter-free (`¬ReadsWidth`) `O(1)`-amortized level-1 root
   swap-with-last deletion program (`⟨1, qDel, vDel⟩` on hit, `⟨0, 0, 0⟩` on miss).
 
 ## Main results
 
-* `RootStorage.memoryCost_readRootKeyQuotGenProg`, `RootStorage.readRootKeyQuot_framedTriple`,
-  `RootStorage.realizes_readRootKeyQuotGen`: exact `memoryCost` equation (`4` memory calls),
-  read-only `Memory.FramedTriple` (`cost ≤ 4`), and `Realizes .exact` (`work = 0`) certificate for
-  `readRootKeyQuotGenProg`.
 * `RootStorage.rootDeleteGenProg_framedTriple`, `RootStorage.realizes_rootDeleteGen`:
   amortized `Memory.FramedTriple` (`cost ≤ 36 * fe.slabSize + 852`, `memoryCost` potential
   bound `+ 1044`) and `Realizes .exact` certificates, lifting the `memoryCost` bounds to
@@ -210,9 +204,7 @@ private theorem realizes_rootKeyQuotOff :
     dsimp only [oneSliceBits, rootKeyArrOff, rootSlicesOff, rootHdrBits, Fits] at *
     omega
 
-/-- Non-exposed parameter-free reader returning `(readRootKey fe mem u₁ idx,
-readRootQuot fe mem u₁ idx)` for dense local slot `(u₁, idx)` (`cost ≤ 4`). -/
-def readRootKeyQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
+private def readRootKeyQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog (ℕ × ℕ)
   | (fe, (u₁, idx)) => do
     let (kOff, qOff) ← rootKeyQuotOffProg (fe, (u₁, idx))
     let k ← readBitsAtGenProg ⟨fe.streamBase, kOff, fe.fpBits, fe.w⟩
@@ -243,12 +235,6 @@ private theorem clientResult_readRootKeyQuotGenProg (fe : RootForestEnv) (u₁ i
     clientResult_readBitsAtGenProg, StateTransitionSpec.clientResult_pure, readRootKey,
     readRootQuot]
 
-/-- Exact memory operation count for `readRootKeyQuotGenProg` (`4` memory calls). -/
-theorem memoryCost_readRootKeyQuotGenProg (d : RootForestEnv × (ℕ × ℕ)) (s : Memory.State) :
-    memoryCost (readRootKeyQuotGenProg d) s = 4 := by
-  simp only [readRootKeyQuotGenProg, rootKeyQuotOffProg_eq, pure_bind, memoryCost_bind',
-    memoryCost_readBitsAtGenProg, memoryCost_pure]
-
 private theorem clientState_writeRootKeyQuotGenProg (fe : RootForestEnv) (u₁ idx k q : ℕ)
     (s : Memory.State) :
     (Memory.spec 0).clientState s (writeRootKeyQuotGenProg (fe, (u₁, idx, k, q))) =
@@ -258,8 +244,7 @@ private theorem clientState_writeRootKeyQuotGenProg (fe : RootForestEnv) (u₁ i
   simp only [writeRootKeyQuotGenProg, rootKeyQuotOffProg_eq, pure_bind,
     StateTransitionSpec.clientState_bind, clientState_writeBitsAtGenProg]
 
-/-- Uniform `Realizes .exact` certificate (`work = 0`) for `readRootKeyQuotGenProg`. -/
-theorem realizes_readRootKeyQuotGen :
+private theorem realizes_readRootKeyQuotGen :
     Realizes .exact readRootKeyQuotGenProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
   realize [realizes_rootKeyQuotOff, realizes_readBitsAtGen] <;>
     try rw [clientState_rootKeyQuotOffProg, clientResult_rootKeyQuotOffProg]
@@ -278,8 +263,7 @@ private theorem realizes_writeRootKeyQuotGen :
     exact match h with
       | ⟨_, _, hv, hu, hidx⟩ => (rootKeyQuotSlot_bounds (hv.of_frontier le_rfl) hu hidx).2.2.2
 
-/-- Read-only `Memory.FramedTriple` specification (`cost ≤ 4`) for `readRootKeyQuotGenProg`. -/
-theorem readRootKeyQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe : RootForestEnv}
+private theorem readRootKeyQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe : RootForestEnv}
     {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) (hu : u₁ < fe.numRoots)
     (hidx : idx < fe.tableCap1) :
     Memory.FramedTriple w s (readRootKeyQuotGenProg (fe, (u₁, idx))) 4 ∅ fun r t =>
@@ -438,7 +422,7 @@ private theorem rootDeleteSwapMid_framedTriple {w totalBits u₁ idx lastIdx vLa
   refine ((swapMidPool_framedTriple hv hwf hpool hu (hc_u.symm ▸ hidx_lt) hvLast).mono le_rfl
     fun _ s1 ⟨hvDel, hwf1, hfr1, hpool1, hpot1, hdis1⟩ => ?_).bind_same (c₁ := 14) (c₂ := 286)
   have hv1 := hv.of_frontier hfr1.ge
-  have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl (h.trans (Nat.le_add_right _ _)))
+  have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl (h.trans (Nat.le_add_right _ _)))
   have hkq1 := hP.2.2.2 u₁ hu lastIdx hlast_tc
   refine (((readRootKeyQuot_framedTriple hv1 hu hlast_tc).mono le_rfl fun _ t₁ ⟨hkq_r, hs1⟩ =>
     ?_).bind (c₁ := 4) (c₂ := 282)).frame_mono (Set.empty_union _).subset
@@ -512,7 +496,7 @@ private theorem realizes_rootDeleteSwapMidGen :
     obtain ⟨_, _, hfr1, _, _, hdis1⟩ := clientState_width _ _ _ ▸
       (swapMidPool_framedTriple hv hmem hp hu (hc_u.symm ▸ hi) hvL).post
     have hv1 := hv.of_frontier hfr1.ge
-    have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl (h.trans (Nat.le_add_right _ _)))
+    have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (.inl (h.trans (Nat.le_add_right _ _)))
     have hkq1 := hP.2.2.2 _ hu _ hlast
     rw [clientState_readRootKeyQuotGenProg, clientResult_readRootKeyQuotGenProg,
       clientState_writeRootKeyQuotGenProg, clientState_mkRootSliceEnvGenProg,
@@ -903,7 +887,7 @@ private theorem rootDeleteHit_framedTriple {w totalBits u₁ k idx : ℕ} {fe : 
     (Nat.zero_lt_of_lt hidx_cnt)) Set.Subset.rfl
     fun _ s1 ⟨hvL, hfr1, hwf1, hpot1, hpool1, hdis1⟩ _ hmc1 => ?_
   have hv1 := hv.of_frontier hfr1.ge
-  have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl h)
+  have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl h)
   rw [hvL] at hmc1 ⊢
   refine ftBind (c₂ := 278)
     (hitMid_framedTriple hcore hv1 hwf1 hu hidx_cnt hpool1 hP.2.1 hP.2.2.1 hP.2.2.2) Set.Subset.rfl
@@ -966,7 +950,7 @@ private theorem hit_mid_post {w totalBits u₁ k idx : ℕ} {fe : RootForestEnv}
       (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
       (Nat.zero_lt_of_lt hidx_cnt)).post
   have hv1 := hv.of_frontier hfr1.ge
-  have hP := pool_write_frame hv.w_eq fun _ _ h => hdis1 _ _ (Or.inl h)
+  have hP := pool_write_frame hv.w_eq fun _ _ _ h => hdis1 _ _ (Or.inl h)
   obtain ⟨_, _, hfr2, _, _, _, _, hsl2, _, _⟩ := clientState_width w _ _ ▸
     (hitMid_framedTriple hcore hv1 hwf1 hu hidx_cnt hpool1 hP.2.1 hP.2.2.1 hP.2.2.2).post
   dsimp only [s2]
@@ -1009,7 +993,7 @@ private theorem realizes_rootDeleteHitGen : Realizes .exact rootDeleteHitGenProg
         (rootPoolPtrBounds_of_valid hv) hcore.pool hu (rootCountsOf_eq_of hu).symm
         (Nat.zero_lt_of_lt hidx)).post
     have hv1 := hv.of_frontier hfr1.ge
-    have hP := pool_write_frame rfl fun _ _ h => hdis1 _ _ (Or.inl h)
+    have hP := pool_write_frame rfl fun _ _ _ h => hdis1 _ _ (Or.inl h)
     have hlast := Nat.sub_lt (Nat.zero_lt_of_lt hidx) Nat.one_pos
     exact ⟨t, V, hv1, hidx, hc_tc, fun hlt => ⟨t, V, _, vals, hv1, hpool1, hu, by omega,
       hlast.trans_le hc_tc, Function.update_self .., hvL ▸ (hcore.pool.root_bounds _ hu).2.2.2 _
