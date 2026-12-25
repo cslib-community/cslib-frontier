@@ -292,18 +292,18 @@ private theorem eventCircuitryPreSteps_polyTime {L : γ → ClockLeaves} {r w k 
     OutputBuses.packetWidth]
   fun_prop
 
-/-- `augOutSteps` is polynomial-time, with the program lengths of the leaves in unary, `w`, `n`,
-`t` and `adviceLen` in binary, and the result in unary. -/
+/-- `augOutSteps` is polynomial-time, with the program lengths of the leaves, `w`, `n`, `t` and
+`adviceLen` in binary, and the result in unary. -/
 theorem augOutSteps_polyTime {origL writL : γ → ClockLeaves} {w n t adviceLen : γ → ℕ}
-    (horig : ComputableInPolyTime (fun z => (origL z).progLen) encIn encUnary)
-    (hwrit : ComputableInPolyTime (fun z => (writL z).progLen) encIn encUnary)
+    (horig : ComputableInPolyTime (fun z => (origL z).progLen) encIn encNat)
+    (hwrit : ComputableInPolyTime (fun z => (writL z).progLen) encIn encNat)
     (hw : ComputableInPolyTime w encIn encNat) (hn : ComputableInPolyTime n encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat)
     (hadv : ComputableInPolyTime adviceLen encIn encNat) :
     ComputableInPolyTime
       (fun z => augOutSteps (origL z) (writL z) (w z) (n z) (t z) (adviceLen z))
       encIn encUnary := by
-  dsimp only [augOutSteps]
+  dsimp only [augOutSteps, pcBits]
   fun_prop
 
 variable {origL writL : γ → ClockLeaves} {r w n t pc adviceLen : γ → ℕ}
