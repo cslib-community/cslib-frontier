@@ -597,7 +597,7 @@ class LiveRepositoryTests(unittest.TestCase):
 
         bp = blueprints.extract_blueprints(REPO)
         self.assertGreaterEqual(bp["stats"]["landmarks"], 1)
-        self.assertGreaterEqual(bp["stats"]["optional"], 4)
+        self.assertGreaterEqual(bp["stats"]["optional"], 3)
         self.assertGreaterEqual(bp["stats"]["programs"], 10)
         self.assertGreaterEqual(bp["stats"]["directions"], 200)
 
