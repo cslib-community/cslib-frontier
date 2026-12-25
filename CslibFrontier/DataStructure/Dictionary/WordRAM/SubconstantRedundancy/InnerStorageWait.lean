@@ -1048,26 +1048,6 @@ def waitRemoveGenProg : (WaitListEnv × ℕ) → Memory.Prog Unit
       let valsWord' ← wordDeleteAtGenProg ((e.idPrevBits, r.idx), valsWord)
       waitWrite3Prog e (r.cnt - 1) keysWord' valsWord'
 
-private theorem filter_ne_eq_eraseIdx_of_nodup_fst {α β : Type*} [DecidableEq α] :
-    ∀ (l : List (α × β)) (k : α) (j₀ : ℕ) (hj₀ : j₀ < l.length),
-      (l.map Prod.fst).Nodup → (l[j₀]).1 = k → (l.filter fun p => p.1 != k) = l.eraseIdx j₀
-  | [], _, _, hj₀, _, _ => nomatch hj₀
-  | p :: ps, k, 0, _, hnd, h0 => by
-    rw [List.map_cons, List.nodup_cons] at hnd
-    have hnot : ∀ q ∈ ps, (q.1 != k) = true := fun q hq =>
-      bne_iff_ne.mpr fun heq => hnd.1 (h0 ▸ heq ▸ List.mem_map_of_mem hq)
-    have hp1 : p.1 = k := h0
-    simp only [List.filter_cons, hp1, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-      List.eraseIdx_zero, List.tail_cons, List.filter_eq_self.mpr hnot]
-  | p :: ps, k, j + 1, hj, hnd, hj_eq => by
-    rw [List.map_cons, List.nodup_cons] at hnd
-    have hmem : k ∈ ps.map Prod.fst :=
-      hj_eq ▸ List.mem_map_of_mem (List.getElem_mem (Nat.lt_of_succ_lt_succ hj))
-    have hp_ne : (p.1 != k) = true := bne_iff_ne.mpr fun hp => hnd.1 (hp ▸ hmem)
-    simp only [List.filter_cons, hp_ne, ↓reduceIte, List.eraseIdx_cons_succ]
-    exact congrArg (p :: ·)
-      (filter_ne_eq_eraseIdx_of_nodup_fst ps k j (Nat.lt_of_succ_lt_succ hj) hnd.2 hj_eq)
-
 private theorem waitEraseIdx_rep {e : WaitListEnv}
     {wl : WaitingList e.idCurBits e.idPrevBits e.cap} {s : Memory.State}
     (hrep : WaitingListRep e wl s.mem) {wl' : WaitingList e.idCurBits e.idPrevBits e.cap}
@@ -1161,13 +1141,12 @@ theorem waitRemove_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
     set vw := readBitsAt e.streamBase (waitValsOff e) (e.cap * e.idPrevBits) e.w s.mem
     set kw' := wordDeleteAt (e.idCurBits + 4) j₀ kw
     set vw' := wordDeleteAt e.idPrevBits j₀ vw
-    have hentries : (wl.remove k).entries = wl.entries.eraseIdx j₀ := by
-      rw [WaitingList.entries_remove]
-      exact filter_ne_eq_eraseIdx_of_nodup_fst wl.entries k j₀ hj₀ wl.nodup_fst
-        (Fin.ext (by
-          have hkl := hrep.key_lane_eq j₀ hj₀
-          rw [hmj] at hkl
-          omega))
+    have hkj : (wl.entries[j₀]).1 = k := Fin.ext (by
+      have hkl := hrep.key_lane_eq j₀ hj₀
+      rw [hmj] at hkl
+      omega)
+    have hentries : (wl.remove k).entries = wl.entries.eraseIdx j₀ :=
+      hkj ▸ wl.entries_remove_eq_eraseIdx hj₀
     have hrw := waitEraseIdx_rep (wl' := wl.remove k) hrep hj₀ hentries
     exact (waitWrite3_framedTriple rfl hw_pos hwf hrep.cntBits_le_w hrep.cap_keys_mul_le_w
       hrep.cap_vals_mul_le_w hbd hfr (wl.entries.length - 1) kw' vw').mono le_rfl
