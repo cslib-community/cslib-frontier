@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Trace.CircuitDagArgPrevPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.WordRAM.Trace.CircuitDagCachePolyTime
 import CslibFrontier.Foundations.Data.Nat.BinarySize
