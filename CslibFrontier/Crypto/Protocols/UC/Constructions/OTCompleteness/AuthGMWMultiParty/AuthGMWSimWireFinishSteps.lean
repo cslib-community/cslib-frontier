@@ -44,13 +44,6 @@ variable {n : ℕ} {cap : ℕ → ℕ} {κ c : ℕ} {C : Finset (Fin n)}
 
 /-! ### Shared helpers -/
 
-private theorem hmOpenLin_eq {hs : HComMulState} {role : Fin 2} {ids : List ℕ} {v : Bool}
-    (hall : (hs.hcomAnd.hcom.bank role).allCommitted ids = true)
-    (hv : xorBits (hs.hcomAnd.hcom.bank role).bits ids = v) :
-    hmStep role (.openLin ids) hs = hmSetOpened hs role ids v := by
-  subst hv
-  exact congrArg Prod.snd (HComMulState.stepInput_openLin_eq hall)
-
 private abbrev finishParty (w : ℕ) (sh : Bool) (cr : ℕ × Fin n → Bool)
     (p : AuthGMWPartyState n) : AuthGMWPartyState n :=
   { p with
@@ -1427,7 +1420,7 @@ private theorem finishAnd_snap (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
       (mh := mkRealMH κ c C (pivot C hH) s sF ω) crR shR
       (mkRealMH_meta κ c C (pivot C hH) s sF ω i).1 (mkRealMH_bits_isSome _ _ _ _ _ _ _ i)).2.2.2.2
       (pR.locAnd w) (mkRealMH_locAnd hI ω hi hst hwc) rfl
-    exact hxor ▸ congrArg Prod.snd (MultiHComState.stepInput_openLin_eq hall)
+    exact mhOpenLin_eq hall hxor
   · simp only [mkRealSnap, applyPairPeers_comp]
     refine (hS.mkRealHM_applyPairPeers hI (by dsimp only [s']) fun e rl hri => ?_).symm
     rw [liftEdge_commit_slot _ _ _ _ _ _ _ _ _ _ _ .share trivial (by simp) (by simp) shS shR
