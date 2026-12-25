@@ -80,17 +80,6 @@ private theorem length_fitBits (l : ℕ) (bs : List Bool) : (fitBits l bs).lengt
   simp only [fitBits, List.length_take, List.length_append, List.length_replicate]
   omega
 
-private theorem fitBits_eq_ofFn_ofList (l : ℕ) (bs : List Bool) :
-    fitBits l bs = List.ofFn (BitString.ofList l bs) := by
-  apply List.ext_getElem (by rw [length_fitBits, List.length_ofFn])
-  intro i _ h2
-  rw [List.length_ofFn] at h2
-  simp only [fitBits, List.getElem_take, List.getElem_ofFn, BitString.ofList, List.getD]
-  by_cases hi : i < bs.length
-  · rw [List.getElem_append_left hi, List.getElem?_eq_getElem hi, Option.getD_some]
-  · rw [List.getElem_append_right (Nat.le_of_not_lt hi), List.getElem_replicate,
-      List.getElem?_eq_none (Nat.le_of_not_lt hi), Option.getD_none]
-
 private structure MulOTWordState : Type where
   msgLen : ℕ := 0
   senderMsgs : List (MulOTSID × OTMessages (List Bool)) := []
@@ -184,7 +173,8 @@ private theorem queryOut_eq_receiverOutput (s : MulOTWordState) (sid : MulOTSID)
       cases s.receiverChoice.lookup sid with
       | none => rfl
       | some b =>
-        simp only [Option.map_some, fitOTMessages_select, fitBits_eq_ofFn_ofList]
+        simp only [Option.map_some, fitOTMessages_select, fitBits,
+          ← BitString.ofFn_ofList_eq_take]
   · rfl
 
 private theorem toSession_cons_sender (s : MulOTWordState) (sid : MulOTSID)
@@ -230,61 +220,40 @@ private theorem stepInput_toSession (s : MulOTWordState) (i : Fin 2)
     ((s.stepInput i req).1, (s.stepInput i req).2.toSession) =
       multiOTStepIn i req s.toSession := by
   rcases req with ⟨sid, inp⟩
-  dsimp only [MulOTWordState.stepInput, multiOTStepIn, fotFixedLenInput]
-  by_cases hi : i = 0
-  · subst hi
-    simp only [↓reduceIte]
-    cases inp with
-    | send msgs =>
-      have hnone : ((s.toSession sid).ot.senderMsgs).isNone = (s.senderMsgs.lookup sid).isNone := by
-        simp [MulOTWordState.toSession]
-      rw [hnone]
-      split_ifs
-      · exact Prod.ext rfl (toSession_cons_sender s sid msgs)
-      · exact Prod.ext rfl (Function.update_eq_self sid s.toSession).symm
-    | choose _ | query => exact Prod.ext rfl (Function.update_eq_self sid s.toSession).symm
-  · simp only [hi, ↓reduceIte]
-    cases inp with
-    | send _ => exact Prod.ext rfl (Function.update_eq_self sid s.toSession).symm
-    | choose b =>
-      dsimp only [MulOTWordState.toSession]
-      by_cases hc : (s.receiverChoice.lookup sid).isNone = true
-      · simp only [hc, ↓reduceIte]
-        exact Prod.ext rfl (toSession_cons_choice s sid b)
-      · simp only [hc]
-        exact Prod.ext rfl (Function.update_eq_self sid s.toSession).symm
-    | query =>
-      exact Prod.ext (queryOut_eq_receiverOutput s sid)
-        (Function.update_eq_self sid s.toSession).symm
+  have hupd : Function.update s.toSession sid (s.toSession sid) = s.toSession :=
+    Function.update_eq_self sid s.toSession
+  fin_cases i <;> cases inp <;>
+    simp only [MulOTWordState.stepInput, multiOTStepIn, fotFixedLenInput, MulOTWordState.toSession,
+      Fin.zero_eta, Fin.mk_one, ↓reduceIte, Fin.isValue, one_ne_zero, Option.isNone_map,
+      queryOut_eq_receiverOutput]
+  all_goals try exact Prod.ext rfl hupd.symm
+  · split_ifs
+    · exact Prod.ext rfl (toSession_cons_sender s sid _)
+    · exact Prod.ext rfl hupd.symm
+  · by_cases hc : (s.receiverChoice.lookup sid).isNone = true
+    · simp only [hc, ↓reduceIte, toSession_cons_choice, MulOTWordState.toSession]
+    · simp only [hc]
+      exact Prod.ext rfl hupd.symm
 
 private theorem stepBackdoor_toSession (s : MulOTWordState)
     (req : SubSessionBackdoor MulOTSID OTBackdoor) :
     ((s.stepBackdoor req).1, (s.stepBackdoor req).2.toSession) =
       multiOTStepBack req s.toSession := by
   rcases req with ⟨sid, q⟩
-  have hsome : ((s.toSession sid).ot.senderMsgs).isSome = (s.senderMsgs.lookup sid).isSome := by
-    simp [MulOTWordState.toSession]
-  dsimp only [MulOTWordState.stepBackdoor, multiOTStepBack, fotFixedLenBackdoor]
-  cases q with
-  | query =>
-    refine Prod.ext ?_ (Function.update_eq_self sid s.toSession).symm
-    simp [OTState.status, MulOTWordState.toSession]
-  | deliver =>
-    rw [hsome]
-    dsimp only [MulOTWordState.toSession]
-    by_cases hc : ((s.senderMsgs.lookup sid).isSome && (s.receiverChoice.lookup sid).isSome &&
-        !s.aborted.contains sid) = true
-    · simp only [hc, ↓reduceIte]
-      exact Prod.ext rfl (toSession_cons_delivered s sid)
-    · simp only [hc]
-      exact Prod.ext rfl (Function.update_eq_self sid s.toSession).symm
-  | abort =>
-    dsimp only [MulOTWordState.toSession]
-    by_cases hc : (!s.delivered.contains sid) = true
-    · simp only [hc, ↓reduceIte]
-      exact Prod.ext rfl (toSession_cons_aborted s sid)
-    · simp only [hc]
-      exact Prod.ext rfl (Function.update_eq_self sid s.toSession).symm
+  have hupd : Function.update s.toSession sid (s.toSession sid) = s.toSession :=
+    Function.update_eq_self sid s.toSession
+  cases q <;>
+    simp only [MulOTWordState.stepBackdoor, multiOTStepBack, fotFixedLenBackdoor,
+      MulOTWordState.toSession, OTState.status, Option.isSome_map]
+  · exact Prod.ext rfl hupd.symm
+  · split_ifs
+    · exact Prod.ext rfl (toSession_cons_delivered s sid)
+    · exact Prod.ext rfl hupd.symm
+  · by_cases hd : s.delivered.contains sid = true
+    · simp only [hd, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      exact Prod.ext rfl (by rw [← hd]; exact hupd.symm)
+    · have hnf : (!s.delivered.contains sid) = true := by rw [Bool.eq_false_iff.mpr hd]; rfl
+      simp only [hnf, ↓reduceIte, toSession_cons_aborted, MulOTWordState.toSession]
 
 private def eagerMulOT (len : ℕ → ℕ) :
     Protocol 2 (SubSessionInput MulOTSID (OTInput (List Bool))) (OTOutput (List Bool))
@@ -347,27 +316,18 @@ private theorem eval_exec_multiSession_fotFixedLen_eq_eager (len : ℕ → ℕ) 
       obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := s)).mp hs
       rfl)
     (fun κ C q s hs => by
-      rcases q with ⟨i, req⟩ | req
-      · simp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fotFixedLen,
+      rcases q with ⟨i, req⟩ | req <;>
+        simp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fotFixedLen,
           eagerMulOT, StateT.run, hs, lazySessionStep_pure rfl (fun _ => rfl),
           ProbOracleComp.sample_pure, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map,
-          multiOTStepIn, fun_getD_update]
-      · simp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fotFixedLen,
-          eagerMulOT, StateT.run, hs, lazySessionStep_pure rfl (fun _ => rfl),
-          ProbOracleComp.sample_pure, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map,
-          multiOTStepBack, fun_getD_update])
+          multiOTStepIn, multiOTStepBack, fun_getD_update])
     (fun κ C q s hs y hy => by
-      rcases q with ⟨i, req⟩ | req
-      · simp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fotFixedLen,
+      rcases q with ⟨i, req⟩ | req <;>
+        (simp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fotFixedLen,
           StateT.run, lazySessionStep_pure rfl (fun _ => rfl), ProbOracleComp.sample_pure,
           Machine.closeEval_pure] at hy
-        obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := y)).mp hy
-        exact hs
-      · simp only [IdealFunctionality.toProtocol, IdealFunctionality.multiSession, fotFixedLen,
-          StateT.run, lazySessionStep_pure rfl (fun _ => rfl), ProbOracleComp.sample_pure,
-          Machine.closeEval_pure] at hy
-        obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := y)).mp hy
-        exact hs)
+         obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := y)).mp hy
+         exact hs))
     (fun _ (_ : Unit) _ => True)
   exact Game.advantage_eq_zero_iff.mp (nonpos_iff_eq_zero.mp (hInd κ () ⟨C, Z, z⟩ trivial))
 

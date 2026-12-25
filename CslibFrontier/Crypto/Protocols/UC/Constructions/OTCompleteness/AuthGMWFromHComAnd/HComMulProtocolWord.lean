@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.Hybrid
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.NetPPT
-import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -80,7 +79,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM Cslib.Probability Cslib.BitString HComMulProtoWordInternal
 
-/-! ### Binary `encNat` length helpers and lowered-support predicate -/
+/-! ### Binary `encNat` length helpers and `StateFits` support -/
 
 private theorem len_encMulSpec_le {c : ℕ} {sp : MulSpec} (h : sp.inBounds c = true) :
     (encMulSpec sp).length ≤ 7 * (encNat c).length + 3 := by
@@ -94,30 +93,10 @@ private theorem len_encMulSpec_le {c : ℕ} {sp : MulSpec} (h : sp.inBounds c = 
 private theorem len_encFin2_le (i : Fin 2) : (encFinEnum (Fin 2) i).length ≤ 1 := by
   fin_cases i <;> decide
 
-private def LowOut {α : Type} (lim : ℕ) (P : α → Prop) (prog : ProbOracleComp MulPartySpec α) :
-    Prop :=
-  ∀ y ∈ OracleComp.support (mulLow lim prog), P y
-
-private theorem LowOut.pure {α : Type} {lim : ℕ} {P : α → Prop} {a : α} (ha : P a) :
-    LowOut lim P (Pure.pure a) := by
-  intro y hy
-  simp only [mulLow, ProbOracleComp.lowerWith_pure] at hy
-  exact OracleComp.eq_of_mem_supportWith_pure hy ▸ ha
-
-private theorem LowOut.bind {α β : Type} {lim : ℕ} {P : β → Prop}
-    {m : ProbOracleComp MulPartySpec α} {k : α → ProbOracleComp MulPartySpec β}
-    (hk : ∀ a, LowOut lim P (k a)) : LowOut lim P (m >>= k) := by
-  intro y hy
-  simp only [mulLow, ProbOracleComp.lowerWith_bind] at hy
-  obtain ⟨a, _, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-  exact hk a y hy'
-
-private theorem LowOut.bind_uniformBits {β : Type} {lim n : ℕ} {P : β → Prop}
+private theorem allOut_bind_uniformBits {β : Type} {n : ℕ} {P : β → Prop}
     {k : List Bool → ProbOracleComp MulPartySpec β}
-    (hk : ∀ bs, bs.length = n → LowOut lim P (k bs)) :
-    LowOut lim P (ProbOracleComp.sample (uniformBits n) >>= k) := by
-  intro y hy
-  simp only [mulLow, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample] at hy
+    (hk : ∀ bs, bs.length = n → AllOut P (k bs)) :
+    AllOut P (ProbOracleComp.sample (uniformBits n) >>= k) := fun y hy => by
   obtain ⟨bs, hbs, hy'⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
   rw [uniformBits, ProbOracleComp.sample_map] at hbs
   obtain ⟨r, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hbs
@@ -160,63 +139,92 @@ private theorem stateFits_p1_abort {c κ mId : ℕ} (s : HComMulHybridWordState)
     StateFits c κ s { s with p1 := { s.p1 with aborted := mId :: s.p1.aborted } } :=
   stateFits_p1 s (by dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm])
 
-private theorem lowOut_partyHandle_grow (lim c κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2)
-    (x : HComMulInput) (s : HComMulHybridWordState) :
-    LowOut lim (fun r => StateFits c κ s r.2) (hComMulPartyHandleWord c C i x s) := by
+private theorem stateFits_commit_p0 {c κ id : ℕ} (b : Bool) (s : HComMulHybridWordState)
+    (hid : (encNat id).length ≤ (encNat c).length) :
+    StateFits c κ s { s with p0 := { s.p0 with bits := (id, b) :: s.p0.bits } } :=
+  stateFits_p0 s (by dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hid])
+
+private theorem stateFits_commit_p1 {c κ id : ℕ} (b : Bool) (s : HComMulHybridWordState)
+    (hid : (encNat id).length ≤ (encNat c).length) :
+    StateFits c κ s { s with p1 := { s.p1 with bits := (id, b) :: s.p1.bits } } :=
+  stateFits_p1 s (by dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hid])
+
+private theorem stateFits_req_p0 {c κ mId : ℕ} {sp : MulSpec} (s : HComMulHybridWordState)
+    (hm : (encNat mId).length ≤ (encNat c).length)
+    (hsp : (encMulSpec sp).length ≤ 7 * (encNat c).length + 3) :
+    StateFits c κ s { s with p0 := { s.p0 with req := (mId, sp) :: s.p0.req } } :=
+  stateFits_p0 s (by dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hsp])
+
+private theorem stateFits_req_p1 {c κ mId : ℕ} {sp : MulSpec} (s : HComMulHybridWordState)
+    (hm : (encNat mId).length ≤ (encNat c).length)
+    (hsp : (encMulSpec sp).length ≤ 7 * (encNat c).length + 3) :
+    StateFits c κ s { s with p1 := { s.p1 with req := (mId, sp) :: s.p1.req } } :=
+  stateFits_p1 s (by dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hsp])
+
+private theorem allOut_partyHandle_commit (c κ : ℕ) (i : Fin 2) (id : ℕ) (b : Bool)
+    (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2)
+      (hComMulPartyHandleWord c ∅ i (.commit id b) s) := by
   dsimp only [hComMulPartyHandleWord]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  fin_cases i
+  · simp only [Fin.zero_eta, ↓reduceIte]
+    split_ifs with hcond
+    · have hid := length_encNat_mono (of_decide_eq_true ((Bool.and_eq_true _ _).mp hcond).1).le
+      exact allOut_bind fun _ => allOut_pure (stateFits_commit_p0 b s hid)
+    · exact allOut_pure (stateFits_self c κ s)
+  · simp only [Fin.mk_one, show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
+    split_ifs with hcond
+    · have hid := length_encNat_mono (of_decide_eq_true ((Bool.and_eq_true _ _).mp hcond).1).le
+      exact allOut_bind fun _ => allOut_pure (stateFits_commit_p1 b s hid)
+    · exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_partyHandle_reqMul (c κ : ℕ) (i : Fin 2) (mId : ℕ) (sp : MulSpec)
+    (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2)
+      (hComMulPartyHandleWord c ∅ i (.reqMul mId sp) s) := by
+  dsimp only [hComMulPartyHandleWord]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  split_ifs with hcond _ _ _
+  · obtain ⟨hm, hsp⟩ := (Bool.and_eq_true _ _).mp hcond
+    exact allOut_pure (stateFits_req_p0 s (length_encNat_mono (of_decide_eq_true hm).le)
+      (len_encMulSpec_le hsp))
+  · exact allOut_pure (stateFits_self c κ s)
+  · obtain ⟨hm, hsp⟩ := (Bool.and_eq_true _ _).mp hcond
+    exact allOut_pure (stateFits_req_p1 s (length_encNat_mono (of_decide_eq_true hm).le)
+      (len_encMulSpec_le hsp))
+  · exact allOut_pure (stateFits_self c κ s)
+  · exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_partyHandle (c κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2)
+    (x : HComMulInput) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (hComMulPartyHandleWord c C i x s) := by
   by_cases hiC : i ∈ C
-  · simp only [hiC, ↓reduceIte]
-    exact LowOut.pure (stateFits_self c κ s)
-  simp only [hiC, ↓reduceIte]
+  · dsimp only [hComMulPartyHandleWord]
+    simp only [hiC, ↓reduceIte]
+    exact allOut_pure (stateFits_self c κ s)
+  have heq : hComMulPartyHandleWord c C i x s = hComMulPartyHandleWord c ∅ i x s := by
+    simp [hComMulPartyHandleWord, hiC]
+  rw [heq]
   cases x with
-  | commit id b =>
-    dsimp only
-    by_cases hi0 : i = 0
-    · simp only [hi0, ↓reduceIte]
-      split_ifs with hcond
-      · have hid := length_encNat_mono
-          (of_decide_eq_true ((Bool.and_eq_true _ _).mp hcond).1).le
-        exact LowOut.bind fun _ => LowOut.pure (stateFits_p0 s (by
-          dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hid]))
-      · exact LowOut.pure (stateFits_self c κ s)
-    · simp only [hi0, ↓reduceIte]
-      split_ifs with hcond
-      · have hid := length_encNat_mono
-          (of_decide_eq_true ((Bool.and_eq_true _ _).mp hcond).1).le
-        exact LowOut.bind fun _ => LowOut.pure (stateFits_p1 s (by
-          dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hid]))
-      · exact LowOut.pure (stateFits_self c κ s)
-  | reqMul mId sp =>
-    dsimp only
-    split_ifs with hcond _ _ _
-    · obtain ⟨hm, hsp⟩ := (Bool.and_eq_true _ _).mp hcond
-      have hm' := length_encNat_mono (of_decide_eq_true hm).le
-      have hsp' := len_encMulSpec_le hsp
-      exact LowOut.pure (stateFits_p0 s (by
-        dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm', hsp']))
-    · exact LowOut.pure (stateFits_self c κ s)
-    · obtain ⟨hm, hsp⟩ := (Bool.and_eq_true _ _).mp hcond
-      have hm' := length_encNat_mono (of_decide_eq_true hm).le
-      have hsp' := len_encMulSpec_le hsp
-      exact LowOut.pure (stateFits_p1 s (by
-        dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm', hsp']))
-    · exact LowOut.pure (stateFits_self c κ s)
-    · exact LowOut.pure (stateFits_self c κ s)
+  | commit id b => exact allOut_partyHandle_commit c κ i id b s
+  | reqMul mId sp => exact allOut_partyHandle_reqMul c κ i mId sp s
   | _ =>
-    dsimp only
+    dsimp only [hComMulPartyHandleWord]
+    simp only [Finset.notMem_empty, ↓reduceIte]
     repeat' (first
-      | exact LowOut.pure (stateFits_self c κ s)
-      | refine LowOut.bind fun _ => ?_
+      | exact allOut_pure (stateFits_self c κ s)
+      | refine allOut_bind fun _ => ?_
       | split)
 
 private theorem len_j_le_kappa {κ j : ℕ} (hj : j < mulCheckReps κ) : (encNat j).length ≤ κ :=
   (length_encNat_le_self j).trans (by dsimp only [mulCheckReps] at hj; omega)
 
-private theorem lowOut_beaver_commit {lim c κ : ℕ} (s : HComMulHybridWordState)
+private theorem allOut_beaver_commit {c κ : ℕ} (s : HComMulHybridWordState)
     (party : Fin 2) (qOpen : HComAndInput) (c1 c2 : Bool → HComAndInput)
     (stOk : Bool → HComMulHybridWordState) (stAb : HComMulHybridWordState)
     (hok : ∀ b, StateFits c κ s (stOk b)) (hab : StateFits c κ s stAb) :
-    LowOut lim (fun r : MulNetR × HComMulHybridWordState => StateFits c κ s r.2) (do
+    AllOut (fun r : MulNetR × HComMulHybridWordState => StateFits c κ s r.2) (do
       let o ← qHComAnd party qOpen
       match o with
       | some (.openedLin _ b) =>
@@ -225,427 +233,368 @@ private theorem lowOut_beaver_commit {lim c κ : ℕ} (s : HComMulHybridWordStat
         pure (.ack, stOk b)
       | some .aborted => pure (.ack, stAb)
       | _ => pure (.ack, s)) := by
-  refine LowOut.bind fun o => ?_
+  refine allOut_bind fun o => ?_
   rcases o with _ | (_ | ⟨_, b⟩ | _ | _)
-  · exact LowOut.pure (stateFits_self c κ s)
-  · exact LowOut.pure (stateFits_self c κ s)
-  · exact LowOut.bind fun _ => LowOut.bind fun _ => LowOut.pure (hok b)
-  · exact LowOut.pure (stateFits_self c κ s)
-  · exact LowOut.pure hab
+  · exact allOut_pure (stateFits_self c κ s)
+  · exact allOut_pure (stateFits_self c κ s)
+  · exact allOut_bind fun _ => allOut_bind fun _ => allOut_pure (hok b)
+  · exact allOut_pure (stateFits_self c κ s)
+  · exact allOut_pure hab
 
-private theorem lowOut_netP0_ot_grow (lim c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .initR _ | .startOT0 _ _ | .respondChal1 _ _ _ => True
-      | _ => False) :
-    LowOut lim (fun r => StateFits c κ s r.2) (hComMulNetP0Word c κ ∅ q s) := by
+private theorem allOut_mulNetInitRWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetInitRWord c κ mId s) := by
+  dsimp only [mulNetInitRWord]
+  split_ifs with h
+  · have hm := length_encNat_mono (of_decide_eq_true ((Bool.and_eq_true _ _).mp
+      ((Bool.and_eq_true _ _).mp ((Bool.and_eq_true _ _).mp h).1).1).1).le
+    exact allOut_bind fun _ => allOut_bind fun _ => allOut_pure (stateFits_p0 s (by
+      dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm]))
+  · exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_mulNetStartOT0Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetStartOT0Word c κ mId j s) := by
   have hK : mulCheckReps κ = κ + 1 := rfl
   have hL : mulOTLen κ = 2 * (κ + 1) + 1 := rfl
-  cases q with
-  | initR mId =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte, mulNetInitRWord]
-    split_ifs with h
+  dsimp only [mulNetStartOT0Word]
+  split_ifs with h
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    have hm := length_encNat_mono h.1.1.1.le
+    have hj := len_j_le_kappa h.1.1.2
+    cases lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId
+    all_goals try exact allOut_pure (stateFits_self c κ s)
+    exact allOut_bind_uniformBits fun rM hr => allOut_bind_uniformBits fun uM hu =>
+      allOut_bind fun _ => allOut_bind fun _ => allOut_bind fun _ => allOut_pure (stateFits_p0 s (by
+        dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hj, hr, hu, hK, hL]))
+  · exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_mulNetRespondChal1Word (c κ mId j : ℕ) (es : List Bool)
+    (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetRespondChal1Word c κ mId j es s) := by
+  dsimp only [mulNetRespondChal1Word]
+  split_ifs with h
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    have hm := length_encNat_mono h.1.1.1.1.1.le
+    have hj := len_j_le_kappa h.1.1.1.1.2
+    exact allOut_bind fun _ => allOut_pure (stateFits_p0 s (by
+      dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hj]))
+  · exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_mulNetSendChal2Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetSendChal2Word c κ mId j s) := by
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  dsimp only [mulNetSendChal2Word]
+  split_ifs with h
+  · cases s.p0.chal2.lookup (mId, j)
     · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.le
-      exact LowOut.bind fun _ => LowOut.bind fun _ => LowOut.pure (stateFits_p0 s (by
+      have hm := length_encNat_mono h.1.1.le
+      have hj := len_j_le_kappa h.1.2
+      refine allOut_bind fun _ => allOut_bind fun _ =>
+        allOut_ite ?_ (allOut_pure (stateFits_self c κ s))
+      exact allOut_bind_uniformBits fun es hes => allOut_bind fun _ => allOut_pure (stateFits_p0 s
+        (by dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hj, hes, hK]))
+    · exact allOut_pure (stateFits_self c κ s)
+  all_goals
+    first
+    | exact allOut_pure (stateFits_self c κ s)
+    | (cases s.p0.chal2.lookup (mId, j) <;> exact allOut_pure (stateFits_self c κ s))
+
+private theorem allOut_mulNetVerifyChal2Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetVerifyChal2Word c κ mId j s) := by
+  dsimp only [mulNetVerifyChal2Word]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.1.le
+  have hj := len_j_le_kappa h.1.1.2
+  cases s.p0.rBit.lookup mId <;> cases s.p0.otData.lookup (mId, j) <;>
+    cases s.p0.chal2.lookup (mId, j)
+  all_goals try exact allOut_pure (stateFits_self c κ s)
+  refine allOut_bind fun r => ?_
+  cases r with
+  | waiting => exact allOut_pure (stateFits_self c κ s)
+  | passed _ | failed =>
+    exact allOut_pure (stateFits_p0 s (by
+      dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hj]))
+
+private theorem allOut_mulNetOpenDWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetOpenDWord c κ mId s) := by
+  dsimp only [mulNetOpenDWord]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.1.le
+  cases lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId
+  all_goals try exact allOut_pure (stateFits_self c κ s)
+  rename_i sp _
+  dsimp only
+  cases s.p0.bits.lookup sp.idA <;> dsimp only
+  · exact allOut_pure (stateFits_self c κ s)
+  · exact allOut_bind fun _ => allOut_pure (stateFits_p0 s (by
+      dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm]))
+
+private theorem allOut_mulNetCommitUWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetCommitUWord c κ mId s) := by
+  dsimp only [mulNetCommitUWord]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.le
+  cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId <;>
+    cases s.p0.beaverD.lookup mId
+  all_goals try exact allOut_pure (stateFits_self c κ s)
+  rename_i sp _ _
+  have hu := length_encNat_mono (mulSpec_bounds (lookupMulReq_inBounds hreq)).2.2.1.le
+  dsimp only; split_ifs
+  · exact allOut_beaver_commit s 0 _ _ _ _ _
+      (fun _ => stateFits_p0 s (by
+        dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hu]))
+      (stateFits_p0_abort s hm)
+  · exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_mulNetFinish0Word (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetFinish0Word c κ mId s) := by
+  dsimp only [mulNetFinish0Word]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.le
+  cases lookupMulReq c s.p0.req mId <;> cases s.p0.beaverD.lookup mId <;>
+    cases s.p0.beaverU.lookup mId
+  all_goals try exact allOut_pure (stateFits_self c κ s)
+  refine allOut_bind fun ov => ?_
+  rcases ov with _ | (_ | ⟨_, _ | _⟩ | _ | _)
+  all_goals first
+    | exact allOut_pure (stateFits_self c κ s)
+    | exact allOut_pure (stateFits_p0 s (by
         dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | startOT0 mId j =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte, mulNetStartOT0Word]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.le
-      have hj := len_j_le_kappa h.1.1.2
-      cases lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      exact LowOut.bind_uniformBits fun rM hr => LowOut.bind_uniformBits fun uM hu =>
-        LowOut.bind fun _ => LowOut.bind fun _ => LowOut.bind fun _ =>
-          LowOut.pure (stateFits_p0 s (by
-            dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hj, hr, hu, hK, hL]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | respondChal1 mId j es =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte, mulNetRespondChal1Word]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.1.1.le
-      have hj := len_j_le_kappa h.1.1.1.1.2
-      exact LowOut.bind fun _ => LowOut.pure (stateFits_p0 s (by
-        dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hj]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | _ => exact hq.elim
 
-private theorem lowOut_netP0_chal_grow (lim c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .sendChal2 _ _ | .verifyChal2 _ _ => True
-      | _ => False) :
-    LowOut lim (fun r => StateFits c κ s r.2) (hComMulNetP0Word c κ ∅ q s) := by
-  have hK : mulCheckReps κ = κ + 1 := rfl
+private theorem allOut_mulNetAbort0Word (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetAbort0Word c mId s) := by
+  dsimp only [mulNetAbort0Word]
+  split_ifs with h
+  · exact allOut_pure (stateFits_p0_abort s (length_encNat_mono
+      (of_decide_eq_true ((Bool.and_eq_true _ _).mp h).1).le))
+  · exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_netP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
+    (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (hComMulNetP0Word c κ C q s) := by
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · dsimp only [hComMulNetP0Word]; simp only [h0, ↓reduceIte]
+    cases q <;> exact allOut_pure (stateFits_self c κ s)
+  simp only [hComMulNetP0Word, h0, ↓reduceIte]
   cases q with
-  | sendChal2 mId j =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte, mulNetSendChal2Word]
-    cases s.p0.chal2.lookup (mId, j) with
-    | some _ =>
-      dsimp only
-      split_ifs <;> exact LowOut.pure (stateFits_self c κ s)
-    | none =>
-      dsimp only
-      split_ifs with h <;> try exact LowOut.pure (stateFits_self c κ s)
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.le
-      have hj := len_j_le_kappa h.1.2
-      refine LowOut.bind fun _ => LowOut.bind fun _ => ?_
-      split_ifs
-      · exact LowOut.bind_uniformBits fun es hes => LowOut.bind fun _ =>
-          LowOut.pure (stateFits_p0 s (by
-            dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hj, hes, hK]))
-      · exact LowOut.pure (stateFits_self c κ s)
-  | verifyChal2 mId j =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte, mulNetVerifyChal2Word]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.le
-      have hj := len_j_le_kappa h.1.1.2
-      cases s.p0.rBit.lookup mId <;> cases s.p0.otData.lookup (mId, j) <;>
-        cases s.p0.chal2.lookup (mId, j)
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      refine LowOut.bind fun r => ?_
-      cases r with
-      | waiting => exact LowOut.pure (stateFits_self c κ s)
-      | passed _ | failed => exact LowOut.pure (stateFits_p0 s (by
-          dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hj]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | _ => exact hq.elim
+  | initR mId => exact allOut_mulNetInitRWord c κ mId s
+  | startOT0 mId j => exact allOut_mulNetStartOT0Word c κ mId j s
+  | respondChal1 mId j es => exact allOut_mulNetRespondChal1Word c κ mId j es s
+  | sendChal2 mId j => exact allOut_mulNetSendChal2Word c κ mId j s
+  | verifyChal2 mId j => exact allOut_mulNetVerifyChal2Word c κ mId j s
+  | openD mId => exact allOut_mulNetOpenDWord c κ mId s
+  | commitU mId => exact allOut_mulNetCommitUWord c κ mId s
+  | finish0 mId => exact allOut_mulNetFinish0Word c κ mId s
+  | abortParty mId _ => exact allOut_mulNetAbort0Word c κ mId s
+  | _ => exact allOut_pure (stateFits_self c κ s)
 
-private theorem lowOut_netP0_late_grow (lim c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .initR _ | .startOT0 _ _ | .respondChal1 _ _ _ | .sendChal2 _ _ | .verifyChal2 _ _ => False
-      | _ => True) :
-    LowOut lim (fun r => StateFits c κ s r.2) (hComMulNetP0Word c κ ∅ q s) := by
-  cases q with
-  | initR _ | startOT0 _ _ | respondChal1 _ _ _ | sendChal2 _ _ | verifyChal2 _ _ => exact hq.elim
-  | openD mId =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte, mulNetOpenDWord]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.le
-      cases lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      rename_i sp _
-      dsimp only
-      cases s.p0.bits.lookup sp.idA
-      · exact LowOut.pure (stateFits_self c κ s)
-      · exact LowOut.bind fun _ => LowOut.pure (stateFits_p0 s (by
-          dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | commitU mId =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte, mulNetCommitUWord]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.le
-      cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId <;>
-        cases s.p0.beaverD.lookup mId
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      rename_i sp _ _
-      have hu := length_encNat_mono (mulSpec_bounds (lookupMulReq_inBounds hreq)).2.2.1.le
-      dsimp only; split_ifs
-      · exact lowOut_beaver_commit s 0 _ _ _ _ _
-          (fun _ => stateFits_p0 s (by
-            dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm, hu]))
-          (stateFits_p0_abort s hm)
-      · exact LowOut.pure (stateFits_self c κ s)
-    · exact LowOut.pure (stateFits_self c κ s)
-  | finish0 mId =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte, mulNetFinish0Word]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.le
-      cases lookupMulReq c s.p0.req mId <;> cases s.p0.beaverD.lookup mId <;>
-        cases s.p0.beaverU.lookup mId
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      refine LowOut.bind fun ov => ?_
-      rcases ov with _ | (_ | ⟨_, _ | _⟩ | _ | _)
-      all_goals first
-        | exact LowOut.pure (stateFits_self c κ s)
-        | exact LowOut.pure (stateFits_p0 s (by
-            dsimp only [mulHalfGrowth]; enc_len [encMulP0WordState_apply, hm]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | abortParty mId _ =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte, mulNetAbort0Word]
-    split_ifs with h
-    · have hm := length_encNat_mono (of_decide_eq_true ((Bool.and_eq_true _ _).mp h).1).le
-      exact LowOut.pure (stateFits_p0_abort s hm)
-    · exact LowOut.pure (stateFits_self c κ s)
-  | _ =>
-    simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte]
-    exact LowOut.pure (stateFits_self c κ s)
+private theorem allOut_mulNetStartOT1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetStartOT1Word c κ mId j s) := by
+  dsimp only [mulNetStartOT1Word]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.1.le
+  have hj := len_j_le_kappa h.1.1.2
+  cases lookupMulReq c s.p1.req mId
+  · exact allOut_pure (stateFits_self c κ s)
+  · exact allOut_bind fun _ => allOut_bind fun _ => allOut_pure (stateFits_p1 s (by
+      dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj]))
 
-private theorem lowOut_netP1_ot_grow (lim c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .startOT1 _ _ | .commitOT1 _ _ | .check0Com _ _ => True
-      | _ => False) :
-    LowOut lim (fun r => StateFits c κ s r.2) (hComMulNetP1Word c κ ∅ q s) := by
+private theorem allOut_mulNetCommitOT1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetCommitOT1Word c κ mId j s) := by
   have hL : mulOTLen κ = 2 * (κ + 1) + 1 := rfl
-  cases q with
-  | startOT1 mId j =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetStartOT1Word]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.le
-      have hj := len_j_le_kappa h.1.1.2
-      cases lookupMulReq c s.p1.req mId
-      · exact LowOut.pure (stateFits_self c κ s)
-      · exact LowOut.bind fun _ => LowOut.bind fun _ => LowOut.pure (stateFits_p1 s (by
-          dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | commitOT1 mId j =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetCommitOT1Word]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.le
-      have hj := len_j_le_kappa h.1.1.2
-      cases lookupMulReq c s.p1.req mId <;> cases s.p1.choice.lookup (mId, j)
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      refine LowOut.bind fun out => ?_
-      rcases out with _ | (vs | _)
-      · exact LowOut.pure (stateFits_self c κ s)
-      · dsimp only; split_ifs with hvs
-        · exact LowOut.bind fun _ => LowOut.bind fun _ => LowOut.pure (stateFits_p1 s (by
-            dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj, hvs, hL]))
-        · exact LowOut.pure (stateFits_self c κ s)
-      · exact LowOut.pure (stateFits_p1_abort s hm)
-    · exact LowOut.pure (stateFits_self c κ s)
-  | check0Com mId j =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetCheck0ComWord]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.1.le
-      have hj := len_j_le_kappa h.1.1.1.2
-      refine LowOut.bind fun _ => LowOut.bind fun _ => LowOut.bind fun _ => ?_
-      split_ifs
-      · exact LowOut.pure (stateFits_p1 s (by
-          dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj]))
-      · exact LowOut.pure (stateFits_self c κ s)
-    · exact LowOut.pure (stateFits_self c κ s)
-  | _ => exact hq.elim
+  dsimp only [mulNetCommitOT1Word]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.1.le
+  have hj := len_j_le_kappa h.1.1.2
+  cases lookupMulReq c s.p1.req mId <;> cases s.p1.choice.lookup (mId, j)
+  all_goals try exact allOut_pure (stateFits_self c κ s)
+  refine allOut_bind fun out => ?_
+  rcases out with _ | (vs | _) <;> try exact allOut_pure (stateFits_self c κ s)
+  · dsimp only; split_ifs with hvs
+    · exact allOut_bind fun _ => allOut_bind fun _ => allOut_pure (stateFits_p1 s (by
+        dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj, hvs, hL]))
+    · exact allOut_pure (stateFits_self c κ s)
+  · exact allOut_pure (stateFits_p1_abort s hm)
 
-private theorem lowOut_netP1_chal_grow (lim c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .sendChal1 _ _ | .verifyChal1 _ _ | .respondChal2 _ _ _ => True
-      | _ => False) :
-    LowOut lim (fun r => StateFits c κ s r.2) (hComMulNetP1Word c κ ∅ q s) := by
+private theorem allOut_mulNetCheck0ComWord (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetCheck0ComWord c κ mId j s) := by
+  dsimp only [mulNetCheck0ComWord]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.1.1.le
+  have hj := len_j_le_kappa h.1.1.1.2
+  exact allOut_bind fun _ => allOut_bind fun _ => allOut_bind fun _ =>
+    allOut_ite (allOut_pure (stateFits_p1 s (by
+      dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj])))
+      (allOut_pure (stateFits_self c κ s))
+
+private theorem allOut_mulNetSendChal1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetSendChal1Word c κ mId j s) := by
   have hK : mulCheckReps κ = κ + 1 := rfl
-  cases q with
-  | sendChal1 mId j =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetSendChal1Word]
-    cases s.p1.chal1.lookup (mId, j) with
-    | some _ =>
-      dsimp only
-      split_ifs <;> exact LowOut.pure (stateFits_self c κ s)
-    | none =>
-      dsimp only
-      split_ifs with h <;> try exact LowOut.pure (stateFits_self c κ s)
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  dsimp only [mulNetSendChal1Word]
+  split_ifs with h
+  · cases s.p1.chal1.lookup (mId, j)
+    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
       have hm := length_encNat_mono h.1.1.le
       have hj := len_j_le_kappa h.1.2
-      exact LowOut.bind_uniformBits fun es hes => LowOut.pure (stateFits_p1 s (by
+      exact allOut_bind_uniformBits fun es hes => allOut_pure (stateFits_p1 s (by
         dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj, hes, hK]))
-  | verifyChal1 mId j =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetVerifyChal1Word]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.le
-      have hj := len_j_le_kappa h.1.1.2
-      cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;>
-        cases s.p1.chal1.lookup (mId, j)
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      refine LowOut.bind fun r => ?_
-      cases r with
-      | waiting => exact LowOut.pure (stateFits_self c κ s)
-      | passed _ | failed => exact LowOut.pure (stateFits_p1 s (by
-          dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | respondChal2 mId j es =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetRespondChal2Word]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.1.1.le
-      have hj := len_j_le_kappa h.1.1.1.1.2
-      cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j)
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      refine LowOut.bind fun r => ?_
-      cases r with
-      | waiting => exact LowOut.pure (stateFits_self c κ s)
-      | passed _ => exact LowOut.bind fun _ => LowOut.pure (stateFits_p1 s (by
-          dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj]))
-      | failed => exact LowOut.pure (stateFits_p1 s (by
-          dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | _ => exact hq.elim
+    · exact allOut_pure (stateFits_self c κ s)
+  all_goals
+    first
+    | exact allOut_pure (stateFits_self c κ s)
+    | (cases s.p1.chal1.lookup (mId, j) <;> exact allOut_pure (stateFits_self c κ s))
 
-private theorem lowOut_finish1_reply {lim c κ : ℕ} (s sOk sAb : HComMulHybridWordState)
+private theorem allOut_mulNetVerifyChal1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetVerifyChal1Word c κ mId j s) := by
+  dsimp only [mulNetVerifyChal1Word]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.1.le
+  have hj := len_j_le_kappa h.1.1.2
+  cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;>
+    cases s.p1.chal1.lookup (mId, j)
+  all_goals try exact allOut_pure (stateFits_self c κ s)
+  refine allOut_bind fun r => ?_
+  cases r with
+  | waiting => exact allOut_pure (stateFits_self c κ s)
+  | passed _ | failed =>
+    exact allOut_pure (stateFits_p1 s (by
+      dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj]))
+
+private theorem allOut_mulNetRespondChal2Word (c κ mId j : ℕ) (es : List Bool)
+    (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetRespondChal2Word c κ mId j es s) := by
+  dsimp only [mulNetRespondChal2Word]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.1.1.1.le
+  have hj := len_j_le_kappa h.1.1.1.1.2
+  cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j)
+  all_goals try exact allOut_pure (stateFits_self c κ s)
+  refine allOut_bind fun r => ?_
+  cases r with
+  | waiting => exact allOut_pure (stateFits_self c κ s)
+  | passed _ =>
+    exact allOut_bind fun _ => allOut_pure (stateFits_p1 s (by
+      dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj]))
+  | failed =>
+    exact allOut_pure (stateFits_p1 s (by
+      dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hj]))
+
+private theorem allOut_mulNetOpenEWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetOpenEWord c κ mId s) := by
+  dsimp only [mulNetOpenEWord]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.1.le
+  rcases lookupMulReq c s.p1.req mId with _ | sp <;> dsimp only
+  · exact allOut_pure (stateFits_self c κ s)
+  · cases s.p1.bits.lookup sp.idB <;> dsimp only
+    · exact allOut_pure (stateFits_self c κ s)
+    · exact allOut_bind fun _ => allOut_pure (stateFits_p1 s (by
+        dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm]))
+
+private theorem allOut_mulNetCommitVWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetCommitVWord c κ mId s) := by
+  dsimp only [mulNetCommitVWord]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.le
+  cases hreq : lookupMulReq c s.p1.req mId <;> cases s.p1.beaverE.lookup mId
+  all_goals try exact allOut_pure (stateFits_self c κ s)
+  rename_i sp _
+  have hv := length_encNat_mono (mulSpec_bounds (lookupMulReq_inBounds hreq)).2.2.2.le
+  dsimp only; split_ifs
+  · exact allOut_beaver_commit s 1 _ _ _ _ _
+      (fun _ => stateFits_p1 s (by
+        dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hv]))
+      (stateFits_p1_abort s hm)
+  · exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_finish1_reply {c κ : ℕ} (s sOk sAb : HComMulHybridWordState)
     (od ou : Option HComAndOutput) (e : Bool)
     (hok : StateFits c κ s sOk) (hab : StateFits c κ s sAb) :
-    LowOut lim (fun r : MulNetR × HComMulHybridWordState => StateFits c κ s r.2)
-      (match od, ou with
+    AllOut (fun r : MulNetR × HComMulHybridWordState => StateFits c κ s r.2)
+      ((match od, ou with
       | some (.openedLin _ d), some (.openedLin _ w) =>
         if w == (d && e) then pure (.ack, sOk) else pure (.ack, sAb)
       | some .aborted, _ | _, some .aborted => pure (.ack, sAb)
-      | _, _ => pure (.ack, s)) := by
-  rcases od with _ | o1 <;> rcases ou with _ | o2
-  · exact LowOut.pure (stateFits_self c κ s)
-  · cases o2 with | aborted => exact LowOut.pure hab | _ => exact LowOut.pure (stateFits_self c κ s)
-  · cases o1 with | aborted => exact LowOut.pure hab | _ => exact LowOut.pure (stateFits_self c κ s)
-  · cases o1 with
-    | aborted => exact LowOut.pure hab
-    | openedLin _ _ =>
-      cases o2 with
-      | openedLin _ _ =>
-        dsimp only
-        split_ifs
-        · exact LowOut.pure hok
-        · exact LowOut.pure hab
-      | aborted => exact LowOut.pure hab
-      | _ => exact LowOut.pure (stateFits_self c κ s)
-    | _ =>
-      cases o2 with
-      | aborted => exact LowOut.pure hab
-      | _ => exact LowOut.pure (stateFits_self c κ s)
+      | _, _ => pure (.ack, s)) :
+        ProbOracleComp MulPartySpec (MulNetR × HComMulHybridWordState)) := by
+  rcases od with _ | (_ | _ | _ | _) <;> rcases ou with _ | (_ | _ | _ | _) <;>
+    first
+    | exact allOut_pure hab
+    | exact allOut_pure (stateFits_self c κ s)
+    | exact allOut_ite (allOut_pure hok) (allOut_pure hab)
 
-private theorem lowOut_netP1_late_grow (lim c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .startOT1 _ _ | .commitOT1 _ _ | .check0Com _ _ | .sendChal1 _ _
-      | .verifyChal1 _ _ | .respondChal2 _ _ _ => False
-      | _ => True) :
-    LowOut lim (fun r => StateFits c κ s r.2) (hComMulNetP1Word c κ ∅ q s) := by
-  cases q with
-  | startOT1 _ _ | commitOT1 _ _ | check0Com _ _ | sendChal1 _ _
-  | verifyChal1 _ _ | respondChal2 _ _ _ => exact hq.elim
-  | openE mId =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetOpenEWord]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.1.le
-      cases lookupMulReq c s.p1.req mId with
-      | none => exact LowOut.pure (stateFits_self c κ s)
-      | some sp =>
-        dsimp only
-        cases s.p1.bits.lookup sp.idB
-        · exact LowOut.pure (stateFits_self c κ s)
-        · exact LowOut.bind fun _ => LowOut.pure (stateFits_p1 s (by
-            dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm]))
-    · exact LowOut.pure (stateFits_self c κ s)
-  | commitV mId =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetCommitVWord]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.le
-      cases hreq : lookupMulReq c s.p1.req mId <;> cases s.p1.beaverE.lookup mId
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      rename_i sp _
-      have hv := length_encNat_mono (mulSpec_bounds (lookupMulReq_inBounds hreq)).2.2.2.le
-      dsimp only; split_ifs
-      · exact lowOut_beaver_commit s 1 _ _ _ _ _
-          (fun _ => stateFits_p1 s (by
-            dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm, hv]))
-          (stateFits_p1_abort s hm)
-      · exact LowOut.pure (stateFits_self c κ s)
-    · exact LowOut.pure (stateFits_self c κ s)
-  | finish1 mId =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetFinish1Word]
-    split_ifs with h
-    · simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have hm := length_encNat_mono h.1.1.le
-      cases lookupMulReq c s.p1.req mId <;> cases s.p1.beaverE.lookup mId <;>
-        cases s.p1.beaverV.lookup mId
-      all_goals try exact LowOut.pure (stateFits_self c κ s)
-      rename_i _ _ v
-      have hout : StateFits c κ s
-          { s with p1 := { s.p1 with outShare := (mId, v) :: s.p1.outShare } } :=
-        stateFits_p1 s (by dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm])
-      exact LowOut.bind fun od => LowOut.bind fun ou =>
-        lowOut_finish1_reply s _ _ od ou _ hout (stateFits_p1_abort s hm)
-    · exact LowOut.pure (stateFits_self c κ s)
-  | abortParty mId _ =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte, mulNetAbort1Word]
-    split_ifs with h
-    · have hm := length_encNat_mono (of_decide_eq_true ((Bool.and_eq_true _ _).mp h).1).le
-      exact LowOut.pure (stateFits_p1_abort s hm)
-    · exact LowOut.pure (stateFits_self c κ s)
-  | _ =>
-    simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte]
-    exact LowOut.pure (stateFits_self c κ s)
+private theorem allOut_mulNetFinish1Word (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetFinish1Word c κ mId s) := by
+  dsimp only [mulNetFinish1Word]
+  split_ifs with h <;> try exact allOut_pure (stateFits_self c κ s)
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  have hm := length_encNat_mono h.1.1.le
+  cases lookupMulReq c s.p1.req mId <;> cases s.p1.beaverE.lookup mId <;>
+    cases s.p1.beaverV.lookup mId
+  all_goals try exact allOut_pure (stateFits_self c κ s)
+  rename_i _ _ v
+  have hout : StateFits c κ s
+      { s with p1 := { s.p1 with outShare := (mId, v) :: s.p1.outShare } } :=
+    stateFits_p1 s (by dsimp only [mulHalfGrowth]; enc_len [encMulP1WordState_apply, hm])
+  exact allOut_bind fun od => allOut_bind fun ou =>
+    allOut_finish1_reply s _ _ od ou _ hout (stateFits_p1_abort s hm)
 
-private theorem lowOut_netHandle_grow (lim c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
+private theorem allOut_mulNetAbort1Word (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (mulNetAbort1Word c mId s) := by
+  dsimp only [mulNetAbort1Word]
+  split_ifs with h
+  · exact allOut_pure (stateFits_p1_abort s (length_encNat_mono
+      (of_decide_eq_true ((Bool.and_eq_true _ _).mp h).1).le))
+  · exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_netP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
     (s : HComMulHybridWordState) :
-    LowOut lim (fun r => StateFits c κ s r.2) (hComMulNetHandleWord c κ C q s) := by
-  have hp0 : ∀ q', LowOut lim (fun r => StateFits c κ s r.2) (hComMulNetP0Word c κ C q' s) := by
-    intro q'
-    by_cases h0 : (0 : Fin 2) ∈ C
-    · simp only [hComMulNetP0Word, h0, ↓reduceIte]
-      cases q' <;> exact LowOut.pure (stateFits_self c κ s)
-    · rw [show hComMulNetP0Word c κ C q' s = hComMulNetP0Word c κ ∅ q' s by
-        simp [hComMulNetP0Word, h0]]
-      cases q' with
-      | initR _ | startOT0 _ _ | respondChal1 _ _ _ =>
-        exact lowOut_netP0_ot_grow lim c κ s _ trivial
-      | sendChal2 _ _ | verifyChal2 _ _ =>
-        exact lowOut_netP0_chal_grow lim c κ s _ trivial
-      | _ => exact lowOut_netP0_late_grow lim c κ s _ trivial
-  have hp1 : ∀ q', LowOut lim (fun r => StateFits c κ s r.2) (hComMulNetP1Word c κ C q' s) := by
-    intro q'
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [hComMulNetP1Word, h1, ↓reduceIte]
-      cases q' <;> exact LowOut.pure (stateFits_self c κ s)
-    · rw [show hComMulNetP1Word c κ C q' s = hComMulNetP1Word c κ ∅ q' s by
-        simp [hComMulNetP1Word, h1]]
-      cases q' with
-      | startOT1 _ _ | commitOT1 _ _ | check0Com _ _ =>
-        exact lowOut_netP1_ot_grow lim c κ s _ trivial
-      | sendChal1 _ _ | verifyChal1 _ _ | respondChal2 _ _ _ =>
-        exact lowOut_netP1_chal_grow lim c κ s _ trivial
-      | _ => exact lowOut_netP1_late_grow lim c κ s _ trivial
+    AllOut (fun r => StateFits c κ s r.2) (hComMulNetP1Word c κ C q s) := by
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · dsimp only [hComMulNetP1Word]; simp only [h1, ↓reduceIte]
+    cases q <;> exact allOut_pure (stateFits_self c κ s)
+  simp only [hComMulNetP1Word, h1, ↓reduceIte]
+  cases q with
+  | startOT1 mId j => exact allOut_mulNetStartOT1Word c κ mId j s
+  | commitOT1 mId j => exact allOut_mulNetCommitOT1Word c κ mId j s
+  | check0Com mId j => exact allOut_mulNetCheck0ComWord c κ mId j s
+  | sendChal1 mId j => exact allOut_mulNetSendChal1Word c κ mId j s
+  | verifyChal1 mId j => exact allOut_mulNetVerifyChal1Word c κ mId j s
+  | respondChal2 mId j es => exact allOut_mulNetRespondChal2Word c κ mId j es s
+  | openE mId => exact allOut_mulNetOpenEWord c κ mId s
+  | commitV mId => exact allOut_mulNetCommitVWord c κ mId s
+  | finish1 mId => exact allOut_mulNetFinish1Word c κ mId s
+  | abortParty mId _ => exact allOut_mulNetAbort1Word c κ mId s
+  | _ => exact allOut_pure (stateFits_self c κ s)
+
+private theorem allOut_netHandle (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
+    (s : HComMulHybridWordState) :
+    AllOut (fun r => StateFits c κ s r.2) (hComMulNetHandleWord c κ C q s) := by
   cases q with
   | initR _ | startOT0 _ _ | respondChal1 _ _ _ | sendChal2 _ _ | verifyChal2 _ _
   | openD _ | commitU _ | finish0 _ =>
-    dsimp only [hComMulNetHandleWord]
-    exact hp0 _
+    simp only [hComMulNetHandleWord]
+    exact allOut_netP0 c κ C _ s
   | startOT1 _ _ | commitOT1 _ _ | check0Com _ _ | sendChal1 _ _ | verifyChal1 _ _
   | respondChal2 _ _ _ | openE _ | commitV _ | finish1 _ =>
-    dsimp only [hComMulNetHandleWord]
-    exact hp1 _
+    simp only [hComMulNetHandleWord]
+    exact allOut_netP1 c κ C _ s
   | abortParty mId p =>
     fin_cases p
-    · exact hp0 (.abortParty mId 0)
-    · exact hp1 (.abortParty mId 1)
+    · exact allOut_netP0 c κ C (.abortParty mId 0) s
+    · exact allOut_netP1 c κ C (.abortParty mId 1) s
 
 /-! ### `PPTCertificate` and `IsPPT` for `hComMulHybridWord` and `hComMulWordIdealSubs` -/
-
-private theorem call_to_handler (ch : Type) [Finite ch] :
-    ComputableInPolyTime
-      (fun c : WordCodec.Call 2 ch =>
-        (c.param, (c.request.channel, c.request.payload), c.stateWord))
-      (WordCodec.callEnc (ch := ch) 2)
-      (encHandlerCall (encPPTParam 2) (encFinite ch) encBits) :=
-  .of_eq fun _ => rfl
-
-private theorem call_param_pt (ch : Type) [Finite ch] :
-    ComputableInPolyTime WordCodec.Call.param (WordCodec.callEnc (ch := ch) 2) (encPPTParam 2) :=
-  (ComputableInPolyTime.fst _ _).comp (call_to_handler ch)
-
-private theorem call_ch_pt (ch : Type) [Finite ch] :
-    ComputableInPolyTime (fun c : WordCodec.Call 2 ch => c.request.channel)
-      (WordCodec.callEnc (ch := ch) 2) (encFinite ch) :=
-  (ComputableInPolyTime.fst _ _).comp
-    ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp (call_to_handler ch)))
-
-private theorem call_pay_pt (ch : Type) [Finite ch] :
-    ComputableInPolyTime (fun c : WordCodec.Call 2 ch => c.request.payload)
-      (WordCodec.callEnc (ch := ch) 2) encBits :=
-  (ComputableInPolyTime.snd _ _).comp
-    ((ComputableInPolyTime.fst _ _).comp ((ComputableInPolyTime.snd _ _).comp (call_to_handler ch)))
-
-private theorem call_sw_pt (ch : Type) [Finite ch] :
-    ComputableInPolyTime WordCodec.Call.stateWord (WordCodec.callEnc (ch := ch) 2) encBits :=
-  (ComputableInPolyTime.snd _ _).comp ((ComputableInPolyTime.snd _ _).comp (call_to_handler ch))
 
 private theorem hComMulHybridWord_handle_oppt {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
@@ -670,8 +619,9 @@ private theorem hComMulHybridWord_handle_oppt {cap : ℕ → ℕ}
            hComMulPartyHandleWord (cap call.param.secParam) call.param.corrupted q.1 q.2
              (hcomMulHybridWordStateDecoder.decode call.stateWord)) :=
     ((oppt_hComMulPartyHandleWord hcap).preprocess (input := eC)
-      (((call_param_pt iE.Channel).prod (hsd.comp (call_sw_pt iE.Channel))).prod
-        (hpd.comp (call_pay_pt iE.Channel)))).map
+      (((WordCodec.call_param_pt (n := 2) (ch := iE.Channel)).prod
+        (hsd.comp (WordCodec.call_sw_pt (n := 2) (ch := iE.Channel)))).prod
+        (hpd.comp (WordCodec.call_pay_pt (n := 2) (ch := iE.Channel))))).map
       (((ComputableInPolyTime.of_eq fun _ => rfl :
           ComputableInPolyTime hcomMulPartyPort.reply hcomMulPartyPort.reply encBits).comp
         (.fst _ _)).prod (hencS.comp (.snd _ _)))
@@ -682,8 +632,9 @@ private theorem hComMulHybridWord_handle_oppt {cap : ℕ → ℕ}
             (mulNetPort.queryDecoder.decode call.request.payload)
             (hcomMulHybridWordStateDecoder.decode call.stateWord)) :=
     ((oppt_hComMulNetHandleWord hcap).preprocess (input := eC)
-      (((call_param_pt iE.Channel).prod (hsd.comp (call_sw_pt iE.Channel))).prod
-        (hnd.comp (call_pay_pt iE.Channel)))).map
+      (((WordCodec.call_param_pt (n := 2) (ch := iE.Channel)).prod
+        (hsd.comp (WordCodec.call_sw_pt (n := 2) (ch := iE.Channel)))).prod
+        (hnd.comp (WordCodec.call_pay_pt (n := 2) (ch := iE.Channel))))).map
       (((ComputableInPolyTime.of_eq fun _ => rfl :
           ComputableInPolyTime mulNetPort.reply mulNetPort.reply encBits).comp
         (.fst _ _)).prod (hencS.comp (.snd _ _)))
@@ -702,7 +653,8 @@ private theorem hComMulHybridWord_handle_oppt {cap : ℕ → ℕ}
             (hComMulNetHandleWord (cap call.param.secParam) call.param.secParam call.param.corrupted
               (mulNetPort.queryDecoder.decode call.request.payload)
               (hcomMulHybridWordStateDecoder.decode call.stateWord)))
-    (call_ch_pt iE.Channel) fun ch => by rcases ch with ⟨⟩ | ⟨⟩; exacts [hInl, hInr]
+    (WordCodec.call_ch_pt (n := 2) (ch := iE.Channel)) fun ch => by
+      rcases ch with ⟨⟩ | ⟨⟩; exacts [hInl, hInr]
   refine (hcall.preprocess (WordCodec.callEnc_of_handler 2)).congr
     fun ⟨p, ⟨ch, w⟩, sw⟩ _ _ _ => ?_
   rcases ch with ⟨⟩ | ⟨⟩ <;> rfl
@@ -743,19 +695,15 @@ private theorem hComMulHybridWordCert_preserve (cap : ℕ → ℕ) (p : PPTParam
   · dsimp only [wordHandle, WordCodec.ofDecoder, hComMulHybridWord, StateT.run,
       WordInterface.protocol, WordInterface.sum, WordInterface.net] at s hres
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    have hg : StateFits (cap p.secParam) p.secParam
-        (hcomMulHybridWordStateDecoder.decode (encHComMulHybridWordState s)) y.2 :=
-      lowOut_partyHandle_grow p.replyBound (cap p.secParam) p.secParam p.corrupted _ _ _ y hy
-    rw [hcomMulHybridWordStateDecoder.decode_enc s] at hg
-    exact hg
+    have hg := allOut_partyHandle (cap p.secParam) p.secParam p.corrupted _ _ _ y
+      (ProbOracleComp.support_lowerWith_subset _ _ _ hy)
+    rwa [hcomMulHybridWordStateDecoder.decode_enc s] at hg
   · dsimp only [wordHandle, WordCodec.ofDecoder, hComMulHybridWord, StateT.run,
       WordInterface.protocol, WordInterface.sum, WordInterface.net] at s hres
     obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    have hg : StateFits (cap p.secParam) p.secParam
-        (hcomMulHybridWordStateDecoder.decode (encHComMulHybridWordState s)) y.2 :=
-      lowOut_netHandle_grow p.replyBound (cap p.secParam) p.secParam p.corrupted _ _ y hy
-    rw [hcomMulHybridWordStateDecoder.decode_enc s] at hg
-    exact hg
+    have hg := allOut_netHandle (cap p.secParam) p.secParam p.corrupted _ _ y
+      (ProbOracleComp.support_lowerWith_subset _ _ _ hy)
+    rwa [hcomMulHybridWordStateDecoder.decode_enc s] at hg
 
 private noncomputable def hComMulHybridWordCert {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
@@ -789,258 +737,11 @@ theorem hComMulWordIdealSubs_isPPT {cap : ℕ → ℕ}
   · obtain ⟨c1⟩ := fMulOTWord_isPPT (computable_mulOTLen_unary .id')
     exact ⟨c1.toProtocol⟩
 
-/-! ### Two-session `SSP.parFinDep` `PPTCertificate` with linear growth -/
-
-private def fin2PiCodec {S : Fin 2 → Type} (c0 : WordCodec (S 0)) (c1 : WordCodec (S 1)) :
-    WordCodec ((j : Fin 2) → S j) where
-  enc :=
-    ⟨fun s => encProd c0.enc c1.enc (s 0, s 1), fun s t h => by
-      obtain ⟨h0, h1⟩ := Prod.mk.inj ((encProd c0.enc c1.enc).injective h)
-      funext j
-      fin_cases j
-      · exact h0
-      · exact h1⟩
-  decode w := fun
-    | 0 => c0.decode (undelimit w)
-    | 1 => c1.decode (dropDelimited w)
-  decode_enc s := by
-    funext j
-    fin_cases j <;>
-      simp [encProd_apply, undelimit_delimit_append, dropDelimited_delimit_append,
-        c0.decode_enc, c1.decode_enc]
-
-private theorem fin2PiCodec_enc_update_zero {S : Fin 2 → Type}
-    (c0 : WordCodec (S 0)) (c1 : WordCodec (S 1)) (s : (j : Fin 2) → S j) (v : S 0) :
-    (fin2PiCodec c0 c1).enc (Function.update s 0 v) = encProd c0.enc c1.enc (v, s 1) := by
-  change encProd c0.enc c1.enc (Function.update s 0 v 0, Function.update s 0 v 1) = _
-  rw [Function.update_self, Function.update_of_ne (by decide : (1 : Fin 2) ≠ 0)]
-
-private theorem fin2PiCodec_enc_update_one {S : Fin 2 → Type}
-    (c0 : WordCodec (S 0)) (c1 : WordCodec (S 1)) (s : (j : Fin 2) → S j) (v : S 1) :
-    (fin2PiCodec c0 c1).enc (Function.update s 1 v) = encProd c0.enc c1.enc (s 0, v) := by
-  change encProd c0.enc c1.enc (Function.update s 1 v 0, Function.update s 1 v 1) = _
-  rw [Function.update_self, Function.update_of_ne (by decide : (0 : Fin 2) ≠ 1)]
-
-private theorem fin2PiCodec_len_zero {S : Fin 2 → Type}
-    (c0 : WordCodec (S 0)) (c1 : WordCodec (S 1)) (s : (j : Fin 2) → S j) (v : S 0)
-    {k : ℕ} (hv : (c0.enc v).length ≤ (c0.enc (s 0)).length + k) :
-    (c0.enc (s 0)).length ≤ ((fin2PiCodec c0 c1).enc s).length ∧
-      ((fin2PiCodec c0 c1).enc (Function.update s 0 v)).length ≤
-        ((fin2PiCodec c0 c1).enc s).length + 2 * k := by
-  rw [fin2PiCodec_enc_update_zero]
-  change (c0.enc (s 0)).length ≤ (encProd c0.enc c1.enc (s 0, s 1)).length ∧
-    (encProd c0.enc c1.enc (v, s 1)).length ≤ (encProd c0.enc c1.enc (s 0, s 1)).length + 2 * k
-  constructor <;> enc_len [hv]
-
-private theorem fin2PiCodec_len_one {S : Fin 2 → Type}
-    (c0 : WordCodec (S 0)) (c1 : WordCodec (S 1)) (s : (j : Fin 2) → S j) (v : S 1)
-    {k : ℕ} (hv : (c1.enc v).length ≤ (c1.enc (s 1)).length + k) :
-    (c1.enc (s 1)).length ≤ ((fin2PiCodec c0 c1).enc s).length ∧
-      ((fin2PiCodec c0 c1).enc (Function.update s 1 v)).length ≤
-        ((fin2PiCodec c0 c1).enc s).length + k := by
-  rw [fin2PiCodec_enc_update_one]
-  change (c1.enc (s 1)).length ≤ (encProd c0.enc c1.enc (s 0, s 1)).length ∧
-    (encProd c0.enc c1.enc (s 0, v)).length ≤ (encProd c0.enc c1.enc (s 0, s 1)).length + k
-  constructor <;> enc_len [hv]
-
-private theorem parFin2_handle_oppt {ι : Fin 2 → Type} {E : (j : Fin 2) → ι j → Type}
-    {M : (j : Fin 2) → ℕ → Finset (Fin 2) → Machine OracleSpec.empty (E j)}
-    {iE : (j : Fin 2) → WordInterface (E j)}
-    (d0 : PPTCertificate (M 0) WordInterface.empty (iE 0))
-    (d1 : PPTCertificate (M 1) WordInterface.empty (iE 1)) :
-    IsOraclePPTOn
-      (encHandlerCall (encPPTParam 2) (encFinite (SSP.depSessionInterface iE).Channel) encBits)
-      (encProd encBits encBits)
-      (fun x => wordHandle (fun κ C => SSP.parFinDep fun j => M j κ C)
-        WordInterface.empty (SSP.depSessionInterface iE)
-        (fun κ C => fin2PiCodec (d0.codec κ C) (d1.codec κ C)) x.1 x.2.1 x.2.2) := by
-  let iOut := SSP.depSessionInterface iE
-  let eC := WordCodec.callEnc (ch := iOut.Channel) 2
-  let branch : iOut.Channel → WordCodec.Call 2 iOut.Channel →
-      FunctionOracleComp Empty (List Bool × List Bool)
-    | ⟨0, c0⟩ => fun call =>
-      (fun res => (res.1, encProd encBits encBits
-        (res.2, (d1.codec call.param.secParam call.param.corrupted).enc
-          ((d1.codec call.param.secParam call.param.corrupted).decode
-            (dropDelimited call.stateWord))))) <$>
-        wordHandle (M 0) WordInterface.empty (iE 0) d0.codec call.param
-          (c0, call.request.payload) (undelimit call.stateWord)
-    | ⟨1, c1⟩ => fun call =>
-      (fun res => (res.1, encProd encBits encBits
-        ((d0.codec call.param.secParam call.param.corrupted).enc
-          ((d0.codec call.param.secParam call.param.corrupted).decode
-            (undelimit call.stateWord)), res.2))) <$>
-        wordHandle (M 1) WordInterface.empty (iE 1) d1.codec call.param
-          (c1, call.request.payload) (dropDelimited call.stateWord)
-  have hpar := call_param_pt iOut.Channel
-  have hpay := call_pay_pt iOut.Channel
-  have hsw := call_sw_pt iOut.Channel
-  have hund : ComputableInPolyTime undelimit encBits encBits := by realize_ppt
-  have hdrp : ComputableInPolyTime dropDelimited encBits encBits := by realize_ppt
-  have hencP : ComputableInPolyTime (encProd encBits encBits) (encProd encBits encBits) encBits :=
-    .of_eq fun _ => rfl
-  let fC := ComputableInPolyTime.fst eC (encProd encBits encBits)
-  let fR := ComputableInPolyTime.snd eC (encProd encBits encBits)
-  have hcall := IsOraclePPTOn.finite_cases (tagEncoding := encFinite iOut.Channel)
-    (tag := fun call : WordCodec.Call 2 iOut.Channel => call.request.channel)
-    (branch := branch) (call_ch_pt iOut.Channel) fun ⟨j, cj⟩ => by
-      fin_cases j
-      · have hrun := d0.handle.preprocess (input := eC)
-          (hpar.prod (((ComputableInPolyTime.const cj).prod hpay).prod (hund.comp hsw)))
-        have hother := d1.normalize.comp ((hpar.comp fC).prod (hdrp.comp (hsw.comp fC)))
-        exact hrun.map_with (output := encProd encBits encBits)
-          (((ComputableInPolyTime.fst _ _).comp fR).prod
-            (hencP.comp (((ComputableInPolyTime.snd _ _).comp fR).prod hother)))
-      · have hrun := d1.handle.preprocess (input := eC)
-          (hpar.prod (((ComputableInPolyTime.const cj).prod hpay).prod (hdrp.comp hsw)))
-        have hother := d0.normalize.comp ((hpar.comp fC).prod (hund.comp (hsw.comp fC)))
-        exact hrun.map_with (output := encProd encBits encBits)
-          (((ComputableInPolyTime.fst _ _).comp fR).prod
-            (hencP.comp (hother.prod ((ComputableInPolyTime.snd _ _).comp fR))))
-  refine (hcall.preprocess (WordCodec.callEnc_of_handler 2)).congr
-    fun ⟨p, ⟨⟨j, cj⟩, w⟩, sw⟩ _ h st => congrArg (fun m => ProbOracleComp.runWith h m st) ?_
-  let c0 := d0.codec p.secParam p.corrupted
-  let c1 := d1.codec p.secParam p.corrupted
-  let sd := (fin2PiCodec (S := fun k => (M k p.secParam p.corrupted).State) c0 c1).decode sw
-  fin_cases j
-  all_goals
-    dsimp only [branch, wordHandle, SSP.parFinDep, SSP.depSessionInterface, StateT.run,
-      ProbOracleComp.lowerWith]
-    refine (Functor.map_map _ _ _).trans ?_
-    simp only [ProbOracleComp.simulate_map, Functor.map_map]
-  · exact congrArg (· <$> _) (funext fun a =>
-      Prod.ext rfl (fin2PiCodec_enc_update_zero c0 c1 sd a.2).symm)
-  · exact congrArg (· <$> _) (funext fun a =>
-      Prod.ext rfl (fin2PiCodec_enc_update_one c0 c1 sd a.2).symm)
-
-private theorem parFin2Cert_init {ι : Fin 2 → Type} {E : (j : Fin 2) → ι j → Type}
-    {M : (j : Fin 2) → ℕ → Finset (Fin 2) → Machine OracleSpec.empty (E j)}
-    {iE : (j : Fin 2) → WordInterface (E j)}
-    (d0 : PPTCertificate (M 0) WordInterface.empty (iE 0))
-    (d1 : PPTCertificate (M 1) WordInterface.empty (iE 1)) :
-    IsPPTOn (encPPTParam 2) encBits (fun p : PPTParam 2 =>
-      (fin2PiCodec (d0.codec p.secParam p.corrupted) (d1.codec p.secParam p.corrupted)).enc <$>
-        (SSP.parFinDep fun j => M j p.secParam p.corrupted).init) := by
-  have h0 := d0.init
-  have h1 := d1.init
-  refine (by realize_ppt : IsPPTOn (encPPTParam 2) encBits fun p => do
-    let w0 ← (d0.codec p.secParam p.corrupted).enc <$> (M 0 p.secParam p.corrupted).init
-    let w1 ← (d1.codec p.secParam p.corrupted).enc <$> (M 1 p.secParam p.corrupted).init
-    return encProd encBits encBits (w0, w1)).congr fun p => ?_
-  dsimp only [SSP.parFinDep]
-  simp only [OracleComp.pi_succ, OracleComp.pi_zero, map_pure, ProbComp.eval_bind,
-    ProbComp.eval_map, ProbComp.eval_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
-    Function.comp_def]
-  rfl
-
-private theorem parFin2Cert_preserve {ι : Fin 2 → Type} {E : (j : Fin 2) → ι j → Type}
-    {M : (j : Fin 2) → ℕ → Finset (Fin 2) → Machine OracleSpec.empty (E j)}
-    {iE : (j : Fin 2) → WordInterface (E j)}
-    (d0 : PPTCertificate (M 0) WordInterface.empty (iE 0))
-    (d1 : PPTCertificate (M 1) WordInterface.empty (iE 1))
-    (p : PPTParam 2) (req : (SSP.depSessionInterface iE).Channel × List Bool)
-    (s : (j : Fin 2) → (M j p.secParam p.corrupted).State) (res : List Bool × List Bool)
-    (hres : res ∈ OracleComp.support (wordHandle (fun κ C => SSP.parFinDep fun j => M j κ C)
-      WordInterface.empty (SSP.depSessionInterface iE)
-      (fun κ C => fin2PiCodec (d0.codec κ C) (d1.codec κ C)) p req
-      ((fin2PiCodec (d0.codec p.secParam p.corrupted)
-        (d1.codec p.secParam p.corrupted)).enc s))) :
-    res.2.length ≤
-      ((fin2PiCodec (d0.codec p.secParam p.corrupted)
-        (d1.codec p.secParam p.corrupted)).enc s).length +
-        (2 * d0.growth p req.2 + d1.growth p req.2) := by
-  rcases req with ⟨⟨j, cj⟩, w⟩
-  let c := fin2PiCodec (S := fun k => (M k p.secParam p.corrupted).State)
-    (d0.codec p.secParam p.corrupted) (d1.codec p.secParam p.corrupted)
-  let s' := c.decode (c.enc s)
-  have hcs : (c.enc s').length = (c.enc s).length :=
-    congrArg (fun t => (c.enc t).length) (c.decode_enc s)
-  fin_cases j
-  · dsimp only [wordHandle, SSP.parFinDep, SSP.depSessionInterface, StateT.run,
-      ProbOracleComp.lowerWith] at hres
-    simp only [Fin.zero_eta, ProbOracleComp.simulate_map, Functor.map_map] at hres
-    obtain ⟨⟨r0, s0'⟩, hmem, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    have h0 : ((iE 0).reply _ r0, (d0.codec p.secParam p.corrupted).enc s0') ∈
-        OracleComp.support (wordHandle (M 0) WordInterface.empty (iE 0) d0.codec p (cj, w)
-          ((d0.codec p.secParam p.corrupted).enc (s' 0))) := by
-      dsimp only [wordHandle, StateT.run, ProbOracleComp.lowerWith]
-      rw [(d0.codec p.secParam p.corrupted).decode_enc]
-      exact OracleComp.mem_supportWith_map_iff.mpr ⟨(r0, s0'), hmem, rfl⟩
-    have hp := d0.preserve p (cj, w) (s' 0) _ h0
-    have hu := (fin2PiCodec_len_zero (S := fun k => (M k p.secParam p.corrupted).State)
-      (d0.codec p.secParam p.corrupted) (d1.codec p.secParam p.corrupted) s' s0' hp).2
-    exact le_trans hu (by
-      change (c.enc s').length + 2 * d0.growth p w ≤
-        (c.enc s).length + (2 * d0.growth p w + d1.growth p w)
-      omega)
-  · dsimp only [wordHandle, SSP.parFinDep, SSP.depSessionInterface, StateT.run,
-      ProbOracleComp.lowerWith] at hres
-    simp only [Fin.mk_one, ProbOracleComp.simulate_map, Functor.map_map] at hres
-    obtain ⟨⟨r1, s1'⟩, hmem, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    have h1 : ((iE 1).reply _ r1, (d1.codec p.secParam p.corrupted).enc s1') ∈
-        OracleComp.support (wordHandle (M 1) WordInterface.empty (iE 1) d1.codec p (cj, w)
-          ((d1.codec p.secParam p.corrupted).enc (s' 1))) := by
-      dsimp only [wordHandle, StateT.run, ProbOracleComp.lowerWith]
-      rw [(d1.codec p.secParam p.corrupted).decode_enc]
-      exact OracleComp.mem_supportWith_map_iff.mpr ⟨(r1, s1'), hmem, rfl⟩
-    have hp := d1.preserve p (cj, w) (s' 1) _ h1
-    have hu := (fin2PiCodec_len_one (S := fun k => (M k p.secParam p.corrupted).State)
-      (d0.codec p.secParam p.corrupted) (d1.codec p.secParam p.corrupted) s' s1' hp).2
-    exact le_trans hu (by
-      change (c.enc s').length + d1.growth p w ≤
-        (c.enc s).length + (2 * d0.growth p w + d1.growth p w)
-      omega)
-
-private noncomputable def parFin2Cert {ι : Fin 2 → Type} {E : (j : Fin 2) → ι j → Type}
-    {M : (j : Fin 2) → ℕ → Finset (Fin 2) → Machine OracleSpec.empty (E j)}
-    {iE : (j : Fin 2) → WordInterface (E j)}
-    (d0 : PPTCertificate (M 0) WordInterface.empty (iE 0))
-    (d1 : PPTCertificate (M 1) WordInterface.empty (iE 1)) :
-    PPTCertificate (fun κ C => SSP.parFinDep fun j => M j κ C)
-      WordInterface.empty (SSP.depSessionInterface iE) where
-  codec κ C := fin2PiCodec (d0.codec κ C) (d1.codec κ C)
-  init := parFin2Cert_init d0 d1
-  handle := parFin2_handle_oppt d0 d1
-  normalize := WordCodec.normalize_prod
-    (fun p : PPTParam 2 => d0.codec p.secParam p.corrupted)
-    (fun p : PPTParam 2 => d1.codec p.secParam p.corrupted) d0.normalize d1.normalize
-  growth p w := 2 * d0.growth p w + d1.growth p w
-  growth_poly := ((PolyBounded.const 2).mul d0.growth_poly).add d1.growth_poly
-  preserve := parFin2Cert_preserve d0 d1
-
 /-! ### Per-activation `requestCost` bounds for `hComMulHybridWord` -/
 
 private noncomputable abbrev mulSubIface :=
   SSP.depSessionInterface fun j =>
     WordInterface.exec (hcomMulSubPartyPort j) (hcomMulSubRoutedNetPort j)
-
-private theorem isCostBounded_liftHetMultiParty {α : Type}
-    {prog : ProbOracleComp MulPartySpec α} {B : ℕ}
-    (hB : OracleComp.IsCostBounded mulPartyIface.requestCost prog B) :
-    OracleComp.IsCostBounded mulSubIface.requestCost
-      (liftHetMultiParty (NQ := fun j => RoutedNetQ 2 (HComMulSubIn j) (HComMulIdealNQ j))
-        (NR := fun j => RoutedNetR (HComMulSubOut j) (HComMulIdealNR j)) prog) B := by
-  induction prog generalizing B with
-  | pure a => exact .pure a B
-  | liftBind op cont ih =>
-    obtain ⟨hle, hcont⟩ := OracleComp.IsCostBounded.liftBind_iff.mp hB
-    rcases op with k | c
-    · dsimp only [liftHetMultiParty, OracleComp.interpret, OracleComp.sumHandler]
-      refine (OracleComp.IsCostBounded.liftBind (cost := mulSubIface.requestCost)
-        (Sum.inl k) (fun r => liftHetMultiParty (cont r))
-        (B - mulPartyIface.requestCost (Sum.inl k)) fun r => ih r (hcont r)).mono ?_
-      have heq : mulSubIface.requestCost (Sum.inl k) = mulPartyIface.requestCost (Sum.inl k) := rfl
-      rw [heq]
-      omega
-    · dsimp only [liftHetMultiParty, OracleComp.interpret, OracleComp.sumHandler,
-        ProbOracleComp.query]
-      refine (OracleComp.IsCostBounded.liftBind (cost := mulSubIface.requestCost)
-        (Sum.inr ⟨c.session, Sum.inl (c.party, c.input)⟩) (fun r => liftHetMultiParty (cont r))
-        (B - mulPartyIface.requestCost (Sum.inr c)) fun r => ih r (hcont r)).mono ?_
-      have heq : mulSubIface.requestCost (Sum.inr ⟨c.session, Sum.inl (c.party, c.input)⟩) =
-          mulPartyIface.requestCost (Sum.inr c) := rfl
-      rw [heq]
-      omega
 
 private theorem cb_sample_zero {α : Type} (p : ProbComp α) :
     OracleComp.IsCostBounded mulPartyIface.requestCost
@@ -1370,8 +1071,7 @@ private theorem cb_partyHandle (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : H
         ((hcomMulPartyPort.query (i, x)).length + 16) := fun y hy => by
     refine cb_qHComAnd i y ?_
     have hq : (encHComMulInput x).length ≤ (hcomMulPartyPort.query (i, x)).length := by
-      change _ ≤ (encProd (encFinEnum (Fin 2)) encHComMulInput (i, x)).length
-      enc_len
+      change _ ≤ (encProd (encFinEnum (Fin 2)) encHComMulInput (i, x)).length; enc_len
     omega
   dsimp only [hComMulPartyHandleWord]
   by_cases hiC : i ∈ C
@@ -1379,166 +1079,17 @@ private theorem cb_partyHandle (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : H
   simp only [hiC, ↓reduceIte]
   cases x with
   | commit _ _ | openLin _ | queryCommit _ | queryOpen _ | proveAnd _ _ _ | queryAnd _ _ _ =>
-    dsimp only
-    split_ifs <;> try exact .pure _ _
+    dsimp only; split_ifs <;> try exact .pure _ _
     all_goals
       refine ((hle _ ?_).bind (m := 0) fun _ => .pure _ _).mono (by omega)
       rw [encHComAndInput_apply, encHComMulInput_apply]
       enc_len [encHComAndInput_toSum, encHComMulInput_toSum]
   | reqMul _ _ => dsimp only; split_ifs <;> exact .pure _ _
-  | queryMul _ =>
-    dsimp only
-    repeat' (first | exact .pure _ _ | split)
+  | queryMul _ => dsimp only; repeat' (first | exact .pure _ _ | split)
 
-private theorem cb_netP0_ot (c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .initR _ | .startOT0 _ _ | .respondChal1 _ _ _ => True
-      | _ => False) :
-    OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetP0Word c κ ∅ q s)
-      (mulNetBudget c κ) := by
-  let S := slotCost (encNat (c + c * mulSlotStride κ)).length
-  have hK : mulCheckReps κ = κ + 1 := rfl
-  have hL : mulOTLen κ = 2 * (κ + 1) + 1 := rfl
-  simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte]
-  cases q with
-  | initR mId =>
-    dsimp only [mulNetInitRWord]; split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ((cb_sample_zero _).bind fun _ =>
-      (cb_commit 0 _ (slotR_lt h.1.1.1)).bind (m := 0) fun _ => .pure _ _).mono
-      (by simpa [mulNetBudget, S] using Nat.mul_le_mul_right S (by omega : 1 ≤ 16 * κ + 32))
-  | startOT0 mId j =>
-    dsimp only [mulNetStartOT0Word]; split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId
-    all_goals try exact .pure _ _
-    refine cb_bind_uniformBits _ fun rM _ => cb_bind_uniformBits _ fun uM hu => ?_
-    have hsend (r : Bool) :
-        (encOTBitsInput (.send ⟨uM, List.zipWith (· ^^ ·) uM (r :: rM)⟩)).length ≤
-          6 * κ + 16 := by
-      have hz : (List.zipWith (· ^^ ·) uM (r :: rM)).length ≤ uM.length := by simp
-      change (encSum encOTBitsMsgs (encSilentOption encBool) (.inl _)).length ≤ _
-      enc_len [encOTBitsMsgs_apply, hu, hz, hL]
-    refine ((cb_commitList 0 _ rM _ fun t ht => slotMaskR_lt h.1.1.1 h.1.1.2 ht).bind fun _ =>
-      (cb_commitList 0 _ uM _ fun t ht => slotMaskU_lt h.1.1.1 h.1.1.2 ht).bind fun _ =>
-        (cb_qOT 0 _ (lookupMulReq_inBounds hreq) h.1.1.1 h.1.1.2 (hsend _)).bind (m := 0)
-          fun _ => .pure _ _).mono ?_
-    change (2 * mulCheckReps κ) * S + (mulOTLen κ * S + ((κ + 5) * S + 0)) ≤ (16 * κ + 32) * S
-    rw [Nat.add_zero, ← Nat.add_mul, ← Nat.add_mul]
-    exact Nat.mul_le_mul_right S (by omega)
-  | respondChal1 mId j es =>
-    dsimp only [mulNetRespondChal1Word]; split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    exact ((cb_openCheckPair _ _ es _
-        (fun t ht => linY1_bounds h.1.1.1.1.1 h.1.1.1.1.2 ht)
-        (fun t ht => linA1_bounds h.1.1.1.1.1 h.1.1.1.1.2 ht)).bind (m := 0)
-      fun _ => .pure _ _).mono (by rw [Nat.add_zero]; exact Nat.mul_le_mul_right S (by omega))
-  | _ => exact hq.elim
-
-private theorem cb_netP0_chal (c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .sendChal2 _ _ | .verifyChal2 _ _ => True
-      | _ => False) :
-    OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetP0Word c κ ∅ q s)
-      (mulNetBudget c κ) := by
-  let S := slotCost (encNat (c + c * mulSlotStride κ)).length
-  have hK : mulCheckReps κ = κ + 1 := rfl
-  have hL : mulOTLen κ = 2 * (κ + 1) + 1 := rfl
-  simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte]
-  cases q with
-  | sendChal2 mId j =>
-    dsimp only [mulNetSendChal2Word]
-    cases s.p0.chal2.lookup (mId, j) <;> dsimp only <;> split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    refine ((cb_queryCommit 0 (slotChoiceC_lt h.1.1 h.1.2)).bind fun _ =>
-      (cb_pollCommits 0 _ _ fun t ht => slotRecvV_lt h.1.1 h.1.2 ht).bind
-        (m := 2 * mulCheckReps κ * S) fun _ => ?_).mono ?_
-    · split_ifs <;> try exact .pure _ _
-      exact cb_bind_uniformBits _ fun es _ =>
-        ((cb_openCheckPair _ _ es _ (fun t ht => linY2_bounds h.1.1 h.1.2 ht)
-          (fun t ht => linA2_bounds h.1.1 h.1.2 ht)).bind (m := 0) fun _ => .pure _ _).mono
-          (by rw [Nat.add_zero])
-    · change S + (mulOTLen κ * S + 2 * mulCheckReps κ * S) ≤ (16 * κ + 32) * S
-      calc S + (mulOTLen κ * S + 2 * mulCheckReps κ * S)
-          = (1 + mulOTLen κ + 2 * mulCheckReps κ) * S := by ring
-        _ ≤ (16 * κ + 32) * S := Nat.mul_le_mul_right S (by omega)
-  | verifyChal2 mId j =>
-    dsimp only [mulNetVerifyChal2Word]; split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases s.p0.rBit.lookup mId <;> cases s.p0.otData.lookup (mId, j) <;>
-      cases s.p0.chal2.lookup (mId, j)
-    all_goals try exact .pure _ _
-    exact ((cb_verifyB2 h.1.1.1 h.1.1.2 _ _ _ _ _ le_rfl).bind (m := 0) fun r => by
-      cases r <;> exact .pure _ _).mono
-        (by rw [Nat.add_zero]; exact Nat.mul_le_mul_right S (by omega))
-  | _ => exact hq.elim
-
-private theorem cb_netP0_late (c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .initR _ | .startOT0 _ _ | .respondChal1 _ _ _ | .sendChal2 _ _ | .verifyChal2 _ _ => False
-      | _ => True) :
-    OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetP0Word c κ ∅ q s)
-      (mulNetBudget c κ) := by
-  let S := slotCost (encNat (c + c * mulSlotStride κ)).length
-  have hK : mulCheckReps κ = κ + 1 := rfl
-  simp only [hComMulNetP0Word, Finset.notMem_empty, ↓reduceIte]
-  cases q with
-  | initR _ | startOT0 _ _ | respondChal1 _ _ _ | sendChal2 _ _ | verifyChal2 _ _ => exact hq.elim
-  | openD mId =>
-    dsimp only [mulNetOpenDWord]; split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId
-    all_goals try exact .pure _ _
-    rename_i sp _
-    dsimp only
-    cases s.p0.bits.lookup sp.idA <;> try exact .pure _ _
-    have ⟨hl, hmem⟩ := linD_bounds (κ := κ) h.1.1.1 (mulSpec_bounds (lookupMulReq_inBounds hreq)).1
-    exact ((cb_openLin3 0 _ hl hmem).bind (m := 0) fun _ => .pure _ _).mono
-      (by simpa [mulNetBudget, S] using Nat.mul_le_mul_right S (by omega : 1 ≤ 16 * κ + 32))
-  | commitU mId =>
-    dsimp only [mulNetCommitUWord]; split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId <;>
-      cases s.p0.beaverD.lookup mId
-    all_goals try exact .pure _ _
-    rename_i sp _ _
-    obtain ⟨_, hb, hu, _⟩ := mulSpec_bounds (lookupMulReq_inBounds hreq)
-    dsimp only; split_ifs <;> try exact .pure _ _
-    have ⟨hEl, hEm⟩ := linE_bounds (κ := κ) h.1.1 hb
-    refine ((cb_queryOpen_le 0 _ hEl hEm).bind (m := (mulCheckReps κ + 4) * S) fun oe => ?_).mono ?_
-    · rcases oe with _ | (_ | ⟨_, e⟩ | _ | _) <;> try exact .pure _ _
-      have ⟨hUl, hUm⟩ := linCheckU_bounds (κ := κ) h.1.1 hu e
-      exact ((cb_commit 0 _ (show sp.idU < c + c * mulSlotStride κ by omega)).bind fun _ =>
-        (cb_openLin_le 0 _ hUl hUm).bind (m := 0) fun _ => .pure _ _).mono (by
-          change S + ((mulCheckReps κ + 2 + 1) * S + 0) ≤ (mulCheckReps κ + 4) * S
-          exact le_of_eq (by ring))
-    · change (mulCheckReps κ + 1 + 1) * S + (mulCheckReps κ + 4) * S ≤ (16 * κ + 32) * S
-      rw [← Nat.add_mul]; exact Nat.mul_le_mul_right S (by omega)
-  | finish0 mId =>
-    dsimp only [mulNetFinish0Word]; split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.beaverD.lookup mId <;>
-      cases s.p0.beaverU.lookup mId
-    all_goals try exact .pure _ _
-    rename_i sp d _
-    have ⟨hVl, hVm⟩ := linCheckV_bounds (κ := κ) h.1.1
-      (mulSpec_bounds (lookupMulReq_inBounds hreq)).2.2.2 d
-    exact ((cb_queryOpen_le 0 _ hVl hVm).bind (m := 0) fun ov => by
-      rcases ov with _ | (_ | ⟨_, _ | _⟩ | _ | _) <;> exact .pure _ _).mono
-      (by rw [Nat.add_zero]; exact Nat.mul_le_mul_right S (by omega))
-  | abortParty _ _ => dsimp only [mulNetAbort0Word]; split_ifs <;> exact .pure _ _
-  | _ => exact .pure _ _
-
-private theorem cb_netP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulHybridWordState) :
-    OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetP0Word c κ C q s)
-      (mulNetBudget c κ) := by
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · simp only [hComMulNetP0Word, h0, ↓reduceIte]; cases q <;> exact .pure _ _
-  rw [show hComMulNetP0Word c κ C q s = hComMulNetP0Word c κ ∅ q s by simp [hComMulNetP0Word, h0]]
-  cases q with
-  | initR _ | startOT0 _ _ | respondChal1 _ _ _ => exact cb_netP0_ot c κ s _ trivial
-  | sendChal2 _ _ | verifyChal2 _ _ => exact cb_netP0_chal c κ s _ trivial
-  | _ => exact cb_netP0_late c κ s _ trivial
+private theorem mulNetBudget_le {c κ a : ℕ} (h : a ≤ 16 * κ + 32) :
+    a * slotCost (encNat (c + c * mulSlotStride κ)).length ≤ mulNetBudget c κ :=
+  Nat.mul_le_mul_right _ h
 
 private theorem sc_one_add_le {a b S : ℕ} (h : 1 + a ≤ b) : S + a * S ≤ b * S := by
   calc S + a * S = (1 + a) * S := by ring
@@ -1548,195 +1099,321 @@ private theorem sc_one_add_zero_le {a b S : ℕ} (h : 1 + a ≤ b) : S + (a * S 
   rw [Nat.add_zero]
   exact sc_one_add_le h
 
-private theorem cb_netP1_ot (c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .startOT1 _ _ | .commitOT1 _ _ | .check0Com _ _ => True
-      | _ => False) :
-    OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetP1Word c κ ∅ q s)
+private theorem cb_mulNetInitRWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetInitRWord c κ mId s)
+      (mulNetBudget c κ) := by
+  dsimp only [mulNetInitRWord]
+  split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  exact ((cb_sample_zero _).bind fun _ =>
+    (cb_commit 0 _ (slotR_lt h.1.1.1)).bind (m := 0) fun _ => .pure _ _).mono
+    (by simpa [mulNetBudget] using Nat.mul_le_mul_right _ (by omega : 1 ≤ 16 * κ + 32))
+
+private theorem cb_mulNetStartOT0Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetStartOT0Word c κ mId j s)
+      (mulNetBudget c κ) := by
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  have hL : mulOTLen κ = 2 * (κ + 1) + 1 := rfl
+  dsimp only [mulNetStartOT0Word]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId <;> try exact .pure _ _
+  refine cb_bind_uniformBits _ fun rM _ => cb_bind_uniformBits _ fun uM hu => ?_
+  have hsend (r : Bool) :
+      (encOTBitsInput (.send ⟨uM, List.zipWith (· ^^ ·) uM (r :: rM)⟩)).length ≤ 6 * κ + 16 := by
+    have hz : (List.zipWith (· ^^ ·) uM (r :: rM)).length ≤ uM.length := by simp
+    change (encSum encOTBitsMsgs (encSilentOption encBool) (.inl _)).length ≤ _
+    enc_len [encOTBitsMsgs_apply, hu, hz, hL]
+  refine ((cb_commitList 0 _ rM _ fun t ht => slotMaskR_lt h.1.1.1 h.1.1.2 ht).bind fun _ =>
+    (cb_commitList 0 _ uM _ fun t ht => slotMaskU_lt h.1.1.1 h.1.1.2 ht).bind fun _ =>
+      (cb_qOT 0 _ (lookupMulReq_inBounds hreq) h.1.1.1 h.1.1.2 (hsend _)).bind (m := 0)
+        fun _ => .pure _ _).mono ?_
+  rw [Nat.add_zero, ← Nat.add_mul, ← Nat.add_mul]; exact mulNetBudget_le (by omega)
+
+private theorem cb_mulNetRespondChal1Word (c κ mId j : ℕ) (es : List Bool)
+    (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetRespondChal1Word c κ mId j es s)
+      (mulNetBudget c κ) := by
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  dsimp only [mulNetRespondChal1Word]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  exact ((cb_openCheckPair _ _ es _
+      (fun t ht => linY1_bounds h.1.1.1.1.1 h.1.1.1.1.2 ht)
+      (fun t ht => linA1_bounds h.1.1.1.1.1 h.1.1.1.1.2 ht)).bind (m := 0)
+    fun _ => .pure _ _).mono (by rw [Nat.add_zero]; exact mulNetBudget_le (by omega))
+
+private theorem cb_mulNetSendChal2Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetSendChal2Word c κ mId j s)
       (mulNetBudget c κ) := by
   let S := slotCost (encNat (c + c * mulSlotStride κ)).length
   have hK : mulCheckReps κ = κ + 1 := rfl
   have hL : mulOTLen κ = 2 * (κ + 1) + 1 := rfl
-  simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte]
-  cases q with
-  | startOT1 mId j =>
-    dsimp only [mulNetStartOT1Word]
-    split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases hreq : lookupMulReq c s.p1.req mId <;> try exact .pure _ _
-    refine ((cb_sample_zero _).bind fun ch =>
-      (cb_qOT 1 (.choose ch) (lookupMulReq_inBounds hreq) h.1.1.1 h.1.1.2 ?_).bind (m := 0)
-        fun _ => .pure _ _).mono (by
-          rw [Nat.zero_add, Nat.add_zero]
-          exact Nat.mul_le_mul_right S (by omega))
-    cases ch
-    all_goals
-      change 3 ≤ _
-      omega
-  | commitOT1 mId j =>
-    dsimp only [mulNetCommitOT1Word]
-    split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases hreq : lookupMulReq c s.p1.req mId <;> cases s.p1.choice.lookup (mId, j)
-    all_goals try exact .pure _ _
-    refine ((cb_qOT 1 .query (lookupMulReq_inBounds hreq) h.1.1.1 h.1.1.2 (by
-        change 1 ≤ _
-        omega)).bind (m := (mulOTLen κ + 1) * S) fun out => ?_).mono ?_
-    · rcases out with _ | (vs | _) <;> try exact .pure _ _
-      dsimp only
-      split_ifs <;> try exact .pure _ _
-      exact ((cb_commit 1 _ (slotChoiceC_lt h.1.1.1 h.1.1.2)).bind fun _ =>
-        (cb_commitList 1 _ vs _ fun t ht => slotRecvV_lt h.1.1.1 h.1.1.2 ht).bind (m := 0)
-          fun _ => .pure _ _).mono (sc_one_add_zero_le (b := mulOTLen κ + 1) (by omega))
-    · change (κ + 5) * S + (mulOTLen κ + 1) * S ≤ (16 * κ + 32) * S
-      rw [← Nat.add_mul]
-      exact Nat.mul_le_mul_right S (by omega)
-  | check0Com mId j =>
-    dsimp only [mulNetCheck0ComWord]
-    split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    refine ((cb_queryCommit 1 (slotR_lt h.1.1.1.1)).bind fun _ =>
-      (cb_pollCommits 1 _ _ fun t ht => slotMaskR_lt h.1.1.1.1 h.1.1.1.2 ht).bind fun _ =>
-        (cb_pollCommits 1 _ _ fun t ht => slotMaskU_lt h.1.1.1.1 h.1.1.1.2 ht).bind (m := 0)
-          fun _ => by split_ifs <;> exact .pure _ _).mono ?_
-    change S + (2 * mulCheckReps κ * S + (mulOTLen κ * S + 0)) ≤ (16 * κ + 32) * S
-    calc S + (2 * mulCheckReps κ * S + (mulOTLen κ * S + 0))
-        = (1 + 2 * mulCheckReps κ + mulOTLen κ) * S := by ring
-      _ ≤ (16 * κ + 32) * S := Nat.mul_le_mul_right S (by omega)
-  | _ => exact hq.elim
+  dsimp only [mulNetSendChal2Word]
+  cases s.p0.chal2.lookup (mId, j) <;> dsimp only <;> split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  refine ((cb_queryCommit 0 (slotChoiceC_lt h.1.1 h.1.2)).bind fun _ =>
+    (cb_pollCommits 0 _ _ fun t ht => slotRecvV_lt h.1.1 h.1.2 ht).bind
+      (m := 2 * mulCheckReps κ * S) fun _ => ?_).mono
+      (by rw [← Nat.add_mul]; exact sc_one_add_le (b := 16 * κ + 32) (by omega))
+  split_ifs <;> try exact .pure _ _
+  exact cb_bind_uniformBits _ fun es _ =>
+    ((cb_openCheckPair _ _ es _ (fun t ht => linY2_bounds h.1.1 h.1.2 ht)
+      (fun t ht => linA2_bounds h.1.1 h.1.2 ht)).bind (m := 0) fun _ => .pure _ _).mono
+      (by rw [Nat.add_zero])
 
-private theorem cb_netP1_chal (c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .sendChal1 _ _ | .verifyChal1 _ _ | .respondChal2 _ _ _ => True
-      | _ => False) :
-    OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetP1Word c κ ∅ q s)
+private theorem cb_mulNetVerifyChal2Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetVerifyChal2Word c κ mId j s)
+      (mulNetBudget c κ) := by
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  dsimp only [mulNetVerifyChal2Word]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases s.p0.rBit.lookup mId <;> cases s.p0.otData.lookup (mId, j) <;>
+    cases s.p0.chal2.lookup (mId, j) <;> try exact .pure _ _
+  exact ((cb_verifyB2 h.1.1.1 h.1.1.2 _ _ _ _ _ le_rfl).bind (m := 0) fun r => by
+    cases r <;> exact .pure _ _).mono (by rw [Nat.add_zero]; exact mulNetBudget_le (by omega))
+
+private theorem cb_mulNetOpenDWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetOpenDWord c κ mId s)
+      (mulNetBudget c κ) := by
+  dsimp only [mulNetOpenDWord]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId <;> try exact .pure _ _
+  rename_i sp _
+  dsimp only
+  cases s.p0.bits.lookup sp.idA <;> try exact .pure _ _
+  have ⟨hl, hmem⟩ := linD_bounds (κ := κ) h.1.1.1 (mulSpec_bounds (lookupMulReq_inBounds hreq)).1
+  exact ((cb_openLin3 0 _ hl hmem).bind (m := 0) fun _ => .pure _ _).mono
+    (by simpa [mulNetBudget] using Nat.mul_le_mul_right _ (by omega : 1 ≤ 16 * κ + 32))
+
+private theorem cb_mulNetCommitUWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetCommitUWord c κ mId s)
       (mulNetBudget c κ) := by
   let S := slotCost (encNat (c + c * mulSlotStride κ)).length
   have hK : mulCheckReps κ = κ + 1 := rfl
-  simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte]
-  cases q with
-  | sendChal1 mId j =>
-    dsimp only [mulNetSendChal1Word]
-    cases s.p1.chal1.lookup (mId, j) <;> dsimp only <;> split_ifs <;> try exact .pure _ _
-    exact cb_bind_uniformBits _ fun _ _ => .pure _ _
-  | verifyChal1 mId j =>
-    dsimp only [mulNetVerifyChal1Word]; split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;>
-      cases s.p1.chal1.lookup (mId, j)
-    all_goals try exact .pure _ _
-    exact ((cb_checkRecv _ _ 0 _ _ _ _
-        (fun t ht => linY1_bounds h.1.1.1 h.1.1.2 ht)
-        (fun t ht => linA1_bounds h.1.1.1 h.1.1.2 ht)).bind (m := 0) fun r => by
-      cases r <;> exact .pure _ _).mono
-        (by rw [Nat.add_zero]; exact Nat.mul_le_mul_right S (by omega))
-  | respondChal2 mId j es =>
-    dsimp only [mulNetRespondChal2Word]; split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j)
-    all_goals try exact .pure _ _
-    refine ((cb_checkRecv _ _ _ es _ _ _
-        (fun t ht => linY2_bounds h.1.1.1.1.1 h.1.1.1.1.2 ht)
-        (fun t ht => linA2_bounds h.1.1.1.1.1 h.1.1.1.1.2 ht)).bind
-      (m := mulCheckReps κ * S) fun r => ?_).mono ?_
-    · rcases r with _ | ys | _ <;> try exact .pure _ _
-      exact ((cb_openB2 h.1.1.1.1.1 h.1.1.1.1.2 es ys _ le_rfl).bind (m := 0)
-        fun _ => .pure _ _).mono (by rw [Nat.add_zero])
-    · change 2 * mulCheckReps κ * S + mulCheckReps κ * S ≤ (16 * κ + 32) * S
-      rw [← Nat.add_mul]; exact Nat.mul_le_mul_right S (by omega)
-  | _ => exact hq.elim
+  dsimp only [mulNetCommitUWord]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.rBit.lookup mId <;>
+    cases s.p0.beaverD.lookup mId <;> try exact .pure _ _
+  rename_i sp _ _
+  obtain ⟨_, hb, hu, _⟩ := mulSpec_bounds (lookupMulReq_inBounds hreq)
+  dsimp only; split_ifs <;> try exact .pure _ _
+  have ⟨hEl, hEm⟩ := linE_bounds (κ := κ) h.1.1 hb
+  refine ((cb_queryOpen_le 0 _ hEl hEm).bind (m := (mulCheckReps κ + 4) * S) fun oe => ?_).mono
+    (by rw [← Nat.add_mul]; exact mulNetBudget_le (by omega))
+  rcases oe with _ | (_ | ⟨_, e⟩ | _ | _) <;> try exact .pure _ _
+  have ⟨hUl, hUm⟩ := linCheckU_bounds (κ := κ) h.1.1 hu e
+  exact ((cb_commit 0 _ (show sp.idU < c + c * mulSlotStride κ by omega)).bind fun _ =>
+    (cb_openLin_le 0 _ hUl hUm).bind (m := 0) fun _ => .pure _ _).mono
+    (sc_one_add_zero_le (b := mulCheckReps κ + 4) (by omega))
 
-private theorem cb_netP1_late (c κ : ℕ) (s : HComMulHybridWordState) (q : MulNetQ)
-    (hq : match q with
-      | .startOT1 _ _ | .commitOT1 _ _ | .check0Com _ _ | .sendChal1 _ _
-      | .verifyChal1 _ _ | .respondChal2 _ _ _ => False
-      | _ => True) :
-    OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetP1Word c κ ∅ q s)
+private theorem cb_mulNetFinish0Word (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetFinish0Word c κ mId s)
+      (mulNetBudget c κ) := by
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  dsimp only [mulNetFinish0Word]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases hreq : lookupMulReq c s.p0.req mId <;> cases s.p0.beaverD.lookup mId <;>
+    cases s.p0.beaverU.lookup mId <;> try exact .pure _ _
+  rename_i sp d _
+  have ⟨hVl, hVm⟩ := linCheckV_bounds (κ := κ) h.1.1
+    (mulSpec_bounds (lookupMulReq_inBounds hreq)).2.2.2 d
+  exact ((cb_queryOpen_le 0 _ hVl hVm).bind (m := 0) fun ov => by
+    rcases ov with _ | (_ | ⟨_, _ | _⟩ | _ | _) <;> exact .pure _ _).mono
+    (by rw [Nat.add_zero]; exact mulNetBudget_le (by omega))
+
+private theorem cb_mulNetAbort0Word (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetAbort0Word c mId s)
+      (mulNetBudget c κ) := by
+  dsimp only [mulNetAbort0Word]; split_ifs <;> exact .pure _ _
+
+private theorem cb_netP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetP0Word c κ C q s)
+      (mulNetBudget c κ) := by
+  by_cases h0 : (0 : Fin 2) ∈ C
+  · simp only [hComMulNetP0Word, h0, ↓reduceIte]; cases q <;> exact .pure _ _
+  · simp only [hComMulNetP0Word, h0, ↓reduceIte]; cases q with
+    | initR mId => exact cb_mulNetInitRWord c κ mId s
+    | startOT0 mId j => exact cb_mulNetStartOT0Word c κ mId j s
+    | respondChal1 mId j es => exact cb_mulNetRespondChal1Word c κ mId j es s
+    | sendChal2 mId j => exact cb_mulNetSendChal2Word c κ mId j s
+    | verifyChal2 mId j => exact cb_mulNetVerifyChal2Word c κ mId j s
+    | openD mId => exact cb_mulNetOpenDWord c κ mId s
+    | commitU mId => exact cb_mulNetCommitUWord c κ mId s
+    | finish0 mId => exact cb_mulNetFinish0Word c κ mId s
+    | abortParty mId _ => exact cb_mulNetAbort0Word c κ mId s
+    | _ => exact .pure _ _
+
+private theorem cb_mulNetStartOT1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetStartOT1Word c κ mId j s)
+      (mulNetBudget c κ) := by
+  dsimp only [mulNetStartOT1Word]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases hreq : lookupMulReq c s.p1.req mId <;> try exact .pure _ _
+  refine ((cb_sample_zero _).bind fun ch =>
+    (cb_qOT 1 (.choose ch) (lookupMulReq_inBounds hreq) h.1.1.1 h.1.1.2 ?_).bind (m := 0)
+      fun _ => .pure _ _).mono
+    (by rw [Nat.zero_add, Nat.add_zero]; exact mulNetBudget_le (by omega))
+  cases ch <;> (change 3 ≤ _; omega)
+
+private theorem cb_mulNetCommitOT1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetCommitOT1Word c κ mId j s)
+      (mulNetBudget c κ) := by
+  let S := slotCost (encNat (c + c * mulSlotStride κ)).length
+  have hL : mulOTLen κ = 2 * (κ + 1) + 1 := rfl
+  dsimp only [mulNetCommitOT1Word]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases hreq : lookupMulReq c s.p1.req mId <;> cases s.p1.choice.lookup (mId, j) <;>
+    try exact .pure _ _
+  refine ((cb_qOT 1 .query (lookupMulReq_inBounds hreq) h.1.1.1 h.1.1.2
+      (by change 1 ≤ _; omega)).bind (m := (mulOTLen κ + 1) * S) fun out => ?_).mono
+    (by rw [← Nat.add_mul]; exact mulNetBudget_le (by omega))
+  rcases out with _ | (vs | _) <;> try exact .pure _ _
+  dsimp only; split_ifs <;> try exact .pure _ _
+  exact ((cb_commit 1 _ (slotChoiceC_lt h.1.1.1 h.1.1.2)).bind fun _ =>
+    (cb_commitList 1 _ vs _ fun t ht => slotRecvV_lt h.1.1.1 h.1.1.2 ht).bind (m := 0)
+      fun _ => .pure _ _).mono (sc_one_add_zero_le (b := mulOTLen κ + 1) (by omega))
+
+private theorem cb_mulNetCheck0ComWord (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetCheck0ComWord c κ mId j s)
+      (mulNetBudget c κ) := by
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  have hL : mulOTLen κ = 2 * (κ + 1) + 1 := rfl
+  dsimp only [mulNetCheck0ComWord]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  exact ((cb_queryCommit 1 (slotR_lt h.1.1.1.1)).bind fun _ =>
+    (cb_pollCommits 1 _ _ fun t ht => slotMaskR_lt h.1.1.1.1 h.1.1.1.2 ht).bind fun _ =>
+      (cb_pollCommits 1 _ _ fun t ht => slotMaskU_lt h.1.1.1.1 h.1.1.1.2 ht).bind (m := 0)
+        fun _ => by split_ifs <;> exact .pure _ _).mono
+    (by rw [Nat.add_zero, ← Nat.add_mul]; exact sc_one_add_le (b := 16 * κ + 32) (by omega))
+
+private theorem cb_mulNetSendChal1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetSendChal1Word c κ mId j s)
+      (mulNetBudget c κ) := by
+  dsimp only [mulNetSendChal1Word]
+  cases s.p1.chal1.lookup (mId, j) <;> dsimp only <;> split_ifs <;> try exact .pure _ _
+  exact cb_bind_uniformBits _ fun _ _ => .pure _ _
+
+private theorem cb_mulNetVerifyChal1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetVerifyChal1Word c κ mId j s)
+      (mulNetBudget c κ) := by
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  dsimp only [mulNetVerifyChal1Word]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;>
+    cases s.p1.chal1.lookup (mId, j) <;> try exact .pure _ _
+  exact ((cb_checkRecv _ _ 0 _ _ _ _
+      (fun t ht => linY1_bounds h.1.1.1 h.1.1.2 ht)
+      (fun t ht => linA1_bounds h.1.1.1 h.1.1.2 ht)).bind (m := 0) fun r => by
+    cases r <;> exact .pure _ _).mono (by rw [Nat.add_zero]; exact mulNetBudget_le (by omega))
+
+private theorem cb_mulNetRespondChal2Word (c κ mId j : ℕ) (es : List Bool)
+    (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetRespondChal2Word c κ mId j es s)
       (mulNetBudget c κ) := by
   let S := slotCost (encNat (c + c * mulSlotStride κ)).length
   have hK : mulCheckReps κ = κ + 1 := rfl
-  simp only [hComMulNetP1Word, Finset.notMem_empty, ↓reduceIte]
-  cases q with
-  | startOT1 _ _ | commitOT1 _ _ | check0Com _ _ | sendChal1 _ _
-  | verifyChal1 _ _ | respondChal2 _ _ _ => exact hq.elim
-  | openE mId =>
-    dsimp only [mulNetOpenEWord]
-    split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases hreq : lookupMulReq c s.p1.req mId <;> try exact .pure _ _
-    rename_i sp
-    dsimp only
-    cases s.p1.bits.lookup sp.idB <;> try exact .pure _ _
-    have ⟨hl, hmem⟩ := linE_bounds (κ := κ) h.1.1.1
-      (mulSpec_bounds (lookupMulReq_inBounds hreq)).2.1
-    exact ((cb_openLin_le 1 _ hl hmem).bind (m := 0) fun _ => .pure _ _).mono
-      (le_trans (Nat.add_zero _).le (Nat.mul_le_mul_right S (by omega)))
-  | commitV mId =>
-    dsimp only [mulNetCommitVWord]
-    split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases hreq : lookupMulReq c s.p1.req mId <;> cases s.p1.beaverE.lookup mId
-    all_goals try exact .pure _ _
-    rename_i sp _
-    obtain ⟨ha, _, _, hv⟩ := mulSpec_bounds (lookupMulReq_inBounds hreq)
-    dsimp only
-    split_ifs <;> try exact .pure _ _
-    have ⟨hDl, hDm⟩ := linD_bounds (κ := κ) h.1.1 ha
-    refine ((cb_queryOpen3 1 _ hDl hDm).bind (m := (2 * mulCheckReps κ + 3) * S) fun od => ?_).mono
-      ?_
-    · rcases od with _ | (_ | ⟨_, d⟩ | _ | _) <;> try exact .pure _ _
-      have ⟨hVl, hVm⟩ := linCheckV_bounds (κ := κ) h.1.1 hv d
-      exact ((cb_commit 1 _ (show sp.idV < c + c * mulSlotStride κ by omega)).bind fun _ =>
-        (cb_openLin_le 1 _ hVl hVm).bind (m := 0) fun _ => .pure _ _).mono
-          (sc_one_add_zero_le (b := 2 * mulCheckReps κ + 3) (by omega))
-    · exact sc_one_add_le (b := 16 * κ + 32) (by omega)
-  | finish1 mId =>
-    dsimp only [mulNetFinish1Word]
-    split_ifs with h <;> try exact .pure _ _
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-    cases hreq : lookupMulReq c s.p1.req mId <;> cases s.p1.beaverE.lookup mId <;>
-      cases s.p1.beaverV.lookup mId
-    all_goals try exact .pure _ _
-    rename_i sp e _
-    obtain ⟨ha, _, hu, _⟩ := mulSpec_bounds (lookupMulReq_inBounds hreq)
-    have ⟨hDl, hDm⟩ := linD_bounds (κ := κ) h.1.1 ha
-    have ⟨hUl, hUm⟩ := linCheckU_bounds (κ := κ) h.1.1 hu e
-    refine ((cb_queryOpen3 1 _ hDl hDm).bind fun _ =>
-      (cb_queryOpen_le 1 _ hUl hUm).bind (m := 0) fun _ => by
-        repeat' (first | exact .pure _ _ | split)).mono ?_
-    exact sc_one_add_zero_le (b := 16 * κ + 32) (by omega)
-  | abortParty _ _ =>
-    dsimp only [mulNetAbort1Word]
-    split_ifs <;> exact .pure _ _
-  | _ => exact .pure _ _
+  dsimp only [mulNetRespondChal2Word]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;> try exact .pure _ _
+  refine ((cb_checkRecv _ _ _ es _ _ _
+      (fun t ht => linY2_bounds h.1.1.1.1.1 h.1.1.1.1.2 ht)
+      (fun t ht => linA2_bounds h.1.1.1.1.1 h.1.1.1.1.2 ht)).bind
+    (m := mulCheckReps κ * S) fun r => ?_).mono
+    (by rw [← Nat.add_mul]; exact mulNetBudget_le (by omega))
+  rcases r with _ | ys | _ <;> try exact .pure _ _
+  exact ((cb_openB2 h.1.1.1.1.1 h.1.1.1.1.2 es ys _ le_rfl).bind (m := 0)
+    fun _ => .pure _ _).mono (by rw [Nat.add_zero])
+
+private theorem cb_mulNetOpenEWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetOpenEWord c κ mId s)
+      (mulNetBudget c κ) := by
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  dsimp only [mulNetOpenEWord]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases hreq : lookupMulReq c s.p1.req mId <;> try exact .pure _ _
+  rename_i sp
+  dsimp only
+  cases s.p1.bits.lookup sp.idB <;> try exact .pure _ _
+  have ⟨hl, hmem⟩ := linE_bounds (κ := κ) h.1.1.1 (mulSpec_bounds (lookupMulReq_inBounds hreq)).2.1
+  exact ((cb_openLin_le 1 _ hl hmem).bind (m := 0) fun _ => .pure _ _).mono
+    (by rw [Nat.add_zero]; exact mulNetBudget_le (by omega))
+
+private theorem cb_mulNetCommitVWord (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetCommitVWord c κ mId s)
+      (mulNetBudget c κ) := by
+  let S := slotCost (encNat (c + c * mulSlotStride κ)).length
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  dsimp only [mulNetCommitVWord]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases hreq : lookupMulReq c s.p1.req mId <;> cases s.p1.beaverE.lookup mId <;> try exact .pure _ _
+  rename_i sp _
+  obtain ⟨ha, _, _, hv⟩ := mulSpec_bounds (lookupMulReq_inBounds hreq)
+  dsimp only; split_ifs <;> try exact .pure _ _
+  have ⟨hDl, hDm⟩ := linD_bounds (κ := κ) h.1.1 ha
+  refine ((cb_queryOpen3 1 _ hDl hDm).bind (m := (2 * mulCheckReps κ + 3) * S) fun od => ?_).mono
+    (sc_one_add_le (b := 16 * κ + 32) (by omega))
+  rcases od with _ | (_ | ⟨_, d⟩ | _ | _) <;> try exact .pure _ _
+  have ⟨hVl, hVm⟩ := linCheckV_bounds (κ := κ) h.1.1 hv d
+  exact ((cb_commit 1 _ (show sp.idV < c + c * mulSlotStride κ by omega)).bind fun _ =>
+    (cb_openLin_le 1 _ hVl hVm).bind (m := 0) fun _ => .pure _ _).mono
+    (sc_one_add_zero_le (b := 2 * mulCheckReps κ + 3) (by omega))
+
+private theorem cb_mulNetFinish1Word (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetFinish1Word c κ mId s)
+      (mulNetBudget c κ) := by
+  have hK : mulCheckReps κ = κ + 1 := rfl
+  dsimp only [mulNetFinish1Word]; split_ifs with h <;> try exact .pure _ _
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+  cases hreq : lookupMulReq c s.p1.req mId <;> cases s.p1.beaverE.lookup mId <;>
+    cases s.p1.beaverV.lookup mId <;> try exact .pure _ _
+  rename_i sp e _
+  obtain ⟨ha, _, hu, _⟩ := mulSpec_bounds (lookupMulReq_inBounds hreq)
+  have ⟨hDl, hDm⟩ := linD_bounds (κ := κ) h.1.1 ha
+  have ⟨hUl, hUm⟩ := linCheckU_bounds (κ := κ) h.1.1 hu e
+  exact ((cb_queryOpen3 1 _ hDl hDm).bind fun _ =>
+    (cb_queryOpen_le 1 _ hUl hUm).bind (m := 0) fun _ => by
+      repeat' (first | exact .pure _ _ | split)).mono
+    (sc_one_add_zero_le (b := 16 * κ + 32) (by omega))
+
+private theorem cb_mulNetAbort1Word (c κ mId : ℕ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (mulNetAbort1Word c mId s)
+      (mulNetBudget c κ) := by
+  dsimp only [mulNetAbort1Word]; split_ifs <;> exact .pure _ _
+
+private theorem cb_netP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ) (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetP1Word c κ C q s)
+      (mulNetBudget c κ) := by
+  by_cases h1 : (1 : Fin 2) ∈ C
+  · simp only [hComMulNetP1Word, h1, ↓reduceIte]; cases q <;> exact .pure _ _
+  · simp only [hComMulNetP1Word, h1, ↓reduceIte]; cases q with
+    | startOT1 mId j => exact cb_mulNetStartOT1Word c κ mId j s
+    | commitOT1 mId j => exact cb_mulNetCommitOT1Word c κ mId j s
+    | check0Com mId j => exact cb_mulNetCheck0ComWord c κ mId j s
+    | sendChal1 mId j => exact cb_mulNetSendChal1Word c κ mId j s
+    | verifyChal1 mId j => exact cb_mulNetVerifyChal1Word c κ mId j s
+    | respondChal2 mId j es => exact cb_mulNetRespondChal2Word c κ mId j es s
+    | openE mId => exact cb_mulNetOpenEWord c κ mId s
+    | commitV mId => exact cb_mulNetCommitVWord c κ mId s
+    | finish1 mId => exact cb_mulNetFinish1Word c κ mId s
+    | abortParty mId _ => exact cb_mulNetAbort1Word c κ mId s
+    | _ => exact .pure _ _
 
 private theorem cb_netHandle (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
     (s : HComMulHybridWordState) :
     OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulNetHandleWord c κ C q s)
       (mulNetBudget c κ) := by
-  have hp1 : ∀ q', OracleComp.IsCostBounded mulPartyIface.requestCost
-      (hComMulNetP1Word c κ C q' s) (mulNetBudget c κ) := fun q' => by
-    by_cases h1 : (1 : Fin 2) ∈ C
-    · simp only [hComMulNetP1Word, h1, ↓reduceIte]; cases q' <;> exact .pure _ _
-    · rw [show hComMulNetP1Word c κ C q' s = hComMulNetP1Word c κ ∅ q' s by
-        simp [hComMulNetP1Word, h1]]
-      cases q' with
-      | startOT1 _ _ | commitOT1 _ _ | check0Com _ _ => exact cb_netP1_ot c κ s _ trivial
-      | sendChal1 _ _ | verifyChal1 _ _ | respondChal2 _ _ _ => exact cb_netP1_chal c κ s _ trivial
-      | _ => exact cb_netP1_late c κ s _ trivial
   cases q with
   | initR _ | startOT0 _ _ | respondChal1 _ _ _ | sendChal2 _ _ | verifyChal2 _ _
   | openD _ | commitU _ | finish0 _ =>
-    dsimp only [hComMulNetHandleWord]
+    simp only [hComMulNetHandleWord]
     exact cb_netP0 c κ C _ s
   | startOT1 _ _ | commitOT1 _ _ | check0Com _ _ | sendChal1 _ _ | verifyChal1 _ _
   | respondChal2 _ _ _ | openE _ | commitV _ | finish1 _ =>
-    dsimp only [hComMulNetHandleWord]
-    exact hp1 _
+    simp only [hComMulNetHandleWord]
+    exact cb_netP1 c κ C _ s
   | abortParty mId p =>
     fin_cases p
     · exact cb_netP0 c κ C (.abortParty mId 0) s
-    · exact hp1 (.abortParty mId 1)
+    · exact cb_netP1 c κ C (.abortParty mId 1) s
 
 /-! ### Composed strict-PPT certificate `hComMulWordProtocol_isPPT` -/
 
@@ -1778,7 +1455,7 @@ private theorem cb_pkgWrap_hComMulHybridWord (cap : ℕ → ℕ) (p : PPTParam 2
   rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
   · dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
       pkgMultiHybridWrap, hComMulHybridWord, StateT.run]
-    refine (isCostBounded_liftHetMultiParty
+    refine (isCostBounded_liftHetMultiParty hcomMulSubPartyPort hcomMulSubRoutedNetPort
       (cb_partyHandle (cap p.secParam) p.corrupted _ _ s)).mono ?_
     simp only [hComMulCompBudget, Prod.mk.eta]
     omega
@@ -1790,7 +1467,7 @@ private theorem cb_pkgWrap_hComMulHybridWord (cap : ℕ → ℕ) (p : PPTParam 2
       dsimp only [hComMulHybridWord, StateT.run]
       rw [liftHetMultiParty_map]
       refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-      refine (isCostBounded_liftHetMultiParty
+      refine (isCostBounded_liftHetMultiParty hcomMulSubPartyPort hcomMulSubRoutedNetPort
         (cb_netHandle (cap p.secParam) p.secParam p.corrupted nq s)).mono ?_
       dsimp only [hComMulCompBudget]
       omega
@@ -1810,6 +1487,17 @@ private theorem cb_pkgWrap_hComMulHybridWord (cap : ℕ → ℕ) (p : PPTParam 2
       rw [hq]
       omega
 
+private theorem length_fin2PiCodec_enc {S : Fin 2 → Type}
+    (c0 : WordCodec (S 0)) (c1 : WordCodec (S 1)) (s : (j : Fin 2) → S j) :
+    ((fin2PiCodec c0 c1).enc s).length =
+      (2 * (c0.enc (s 0)).length + 1) + (2 * (c1.enc (s 1)).length + 1) := by
+  let c : (j : Fin 2) → WordCodec (S j) := fun j => match j with
+    | ⟨0, _⟩ => c0
+    | ⟨1, _⟩ => c1
+  change (encFinFn 2 encBits fun j => (c j).enc (s j)).length = _
+  rw [length_encFinFn, Fin.sum_univ_two]
+  rfl
+
 /-- In the composed two-party word-port UC model over `(hcomMulPartyPort, hcomMulCompNetPort)`,
 `hComMulWordProtocol cap` is uniform strict PPT whenever `cap` is computable in polynomial time
 from unary `κ` to binary `encNat`. -/
@@ -1821,8 +1509,10 @@ theorem hComMulWordProtocol_isPPT {cap : ℕ → ℕ}
   let M := fun (j : Fin 2) κ C => corruptRouter C (hComMulWordIdealSubs cap j κ C)
   let iE := fun j : Fin 2 =>
     WordInterface.exec (hcomMulSubPartyPort j) (hcomMulSubRoutedNetPort j)
+  let d0' : PPTCertificate (M 0) WordInterface.empty (iE 0) := d0
+  let d1' : PPTCertificate (M 1) WordInterface.empty (iE 1) := d1
   let d : PPTCertificate (fun κ C => SSP.parFinDep fun j => M j κ C)
-      WordInterface.empty (SSP.depSessionInterface iE) := parFin2Cert (M := M) (iE := iE) d0 d1
+      WordInterface.empty (SSP.depSessionInterface iE) := parFin2Cert d0' d1'
   let a := (hComMulHybridWordCert hcap).hetMultiHybridWrap hcomMulSubRoutedNetPort
   refine a.isPPT_comp_of_steady d (fun p b w => ?_) (hComMulCompBudget cap)
     (computable_hComMulCompBudget hcap) (cb_pkgWrap_hComMulHybridWord cap)
@@ -1834,29 +1524,46 @@ theorem hComMulWordProtocol_isPPT {cap : ℕ → ℕ}
     rw [ProbOracleComp.simulate_map] at hy
     obtain ⟨⟨rj, sj'⟩, hmem, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
     let R := ((d.codec p.secParam p.corrupted).enc s).length
+    have hR : ((d0.codec p.secParam p.corrupted).enc (s 0)).length ≤ R ∧
+        ((d1.codec p.secParam p.corrupted).enc (s 1)).length ≤ R := by
+      have hlen : R = (2 * ((d0'.codec p.secParam p.corrupted).enc (s 0)).length + 1) +
+          (2 * ((d1'.codec p.secParam p.corrupted).enc (s 1)).length + 1) := by
+        dsimp only [R, d]
+        rw [parFin2Cert_codec]
+        exact length_fin2PiCodec_enc (S := fun j => (M j p.secParam p.corrupted).State)
+          (d0'.codec p.secParam p.corrupted) (d1'.codec p.secParam p.corrupted) s
+      change ((d0'.codec p.secParam p.corrupted).enc (s 0)).length ≤ R ∧
+        ((d1'.codec p.secParam p.corrupted).enc (s 1)).length ≤ R
+      omega
+    have hs0 := hR.1
+    have hs1 := hR.2
     fin_cases j
     · obtain ⟨hrep, hst⟩ := hd0 p qj (s 0) (rj, sj') hmem
       let L := ((WordInterface.protocol hcomAndPartyPort
         (hcomAndPartyPort.sum hcomAndBackPort)).request qj).length
-      obtain ⟨hs0, hu0⟩ := fin2PiCodec_len_zero (S := fun k => (M k p.secParam p.corrupted).State)
-        (d0.codec p.secParam p.corrupted) (d1.codec p.secParam p.corrupted) s sj'
-        (k := 32 * L + 192) (le_trans hst (Nat.add_assoc _ _ _).le)
-      have hs0' : ((d0.codec p.secParam p.corrupted).enc (s 0)).length ≤ R := hs0
+      have hu0 : ((d.codec p.secParam p.corrupted).enc (Function.update s 0 sj')).length ≤
+          R + 2 * (32 * L + 192) := by
+        dsimp only [R, d]
+        rw [parFin2Cert_codec]
+        exact length_finPiCodec_update_le (S := fun k => (M k p.secParam p.corrupted).State)
+          _ s 0 sj' (le_trans hst (Nat.add_assoc _ _ _).le)
       have hrep' : ((d0.codec p.secParam p.corrupted).enc (s 0)).length + 32 * L + 192 ≤
           R + 384 * (L + 1) := by omega
-      exact ⟨le_trans hrep hrep',
-        le_trans hu0 (Nat.add_le_add_left (show 2 * (32 * L + 192) ≤ 384 * (L + 1) by omega) R)⟩
+      have hu0' : R + 2 * (32 * L + 192) ≤ R + 384 * (L + 1) := by omega
+      exact ⟨le_trans hrep hrep', le_trans hu0 hu0'⟩
     · obtain ⟨hrep, hst⟩ := hd1 p qj (s 1) (rj, sj') hmem
       let L := ((WordInterface.protocol mulOTPartyPort
         (mulOTPartyPort.sum mulOTBackPort)).request qj).length
-      obtain ⟨hs1, hu1⟩ := fin2PiCodec_len_one (S := fun k => (M k p.secParam p.corrupted).State)
-        (d0.codec p.secParam p.corrupted) (d1.codec p.secParam p.corrupted) s sj'
-        (k := 16 * L + 64) (le_trans hst (Nat.add_assoc _ _ _).le)
-      have hs1' : ((d1.codec p.secParam p.corrupted).enc (s 1)).length ≤ R := hs1
+      have hu1 : ((d.codec p.secParam p.corrupted).enc (Function.update s 1 sj')).length ≤
+          R + 2 * (16 * L + 64) := by
+        dsimp only [R, d]
+        rw [parFin2Cert_codec]
+        exact length_finPiCodec_update_le (S := fun k => (M k p.secParam p.corrupted).State)
+          _ s 1 sj' (le_trans hst (Nat.add_assoc _ _ _).le)
       have hrep' : ((d1.codec p.secParam p.corrupted).enc (s 1)).length + 16 * L + 64 ≤
           R + 384 * (L + 1) := by omega
-      exact ⟨le_trans hrep hrep',
-        le_trans hu1 (Nat.add_le_add_left (show 16 * L + 64 ≤ 384 * (L + 1) by omega) R)⟩
+      have hu1' : R + 2 * (16 * L + 64) ≤ R + 384 * (L + 1) := by omega
+      exact ⟨le_trans hrep hrep', le_trans hu1 hu1'⟩
 
 /-! ### Checked non-vacuity and boundary witnesses -/
 

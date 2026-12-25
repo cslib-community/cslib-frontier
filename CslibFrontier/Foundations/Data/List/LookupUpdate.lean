@@ -26,6 +26,10 @@ import CslibFrontier.Foundations.Data.List.Lookup
   `List.lookup` via `Function.update`.
 * `Cslib.ForMathlib.List.contains_cons_eq_functionUpdate`: extending a list updates
   `List.contains` via `Function.update`.
+* `Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate`: extending a pair-keyed association
+  list updates curried `List.lookup` via nested `Function.update`.
+* `Cslib.ForMathlib.List.contains_cons_pair_eq_functionUpdate`: extending a pair list updates
+  curried `List.contains` via nested `Function.update`.
 * `Cslib.ForMathlib.List.lookup_upsertAssoc`: lookup law for `upsertAssoc`.
 * `Cslib.ForMathlib.List.lookup_map_pair`: key-dependent value projection commutes with
   `List.lookup`.
@@ -57,6 +61,30 @@ theorem Cslib.ForMathlib.List.contains_cons_eq_functionUpdate {α : Type*} [BEq 
     (fun x => (k :: l).contains x) = Function.update (fun x => l.contains x) k true := by
   funext x
   by_cases h : x = k <;> simp [Function.update, h]
+
+/-- Looking up a pair key in an association list extended by `((k₁, k₂), v)` equals a nested
+curried `Function.update`. -/
+theorem Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate {α β γ : Type*}
+    [BEq α] [LawfulBEq α] [DecidableEq α] [BEq β] [LawfulBEq β] [DecidableEq β]
+    (k₁ : α) (k₂ : β) (v : γ) (l : List ((α × β) × γ)) :
+    (fun a b => (((k₁, k₂), v) :: l).lookup (a, b)) =
+      Function.update (fun a b => l.lookup (a, b)) k₁
+        (Function.update (fun b => l.lookup (k₁, b)) k₂ (some v)) := by
+  funext a b
+  rw [congrFun (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate (k₁, k₂) v l) (a, b)]
+  by_cases ha : a = k₁ <;> by_cases hb : b = k₂ <;> simp [Function.update, ha, hb]
+
+/-- Containment of a pair key in a list extended by `(k₁, k₂)` equals a nested curried
+`Function.update` to `true`. -/
+theorem Cslib.ForMathlib.List.contains_cons_pair_eq_functionUpdate {α β : Type*}
+    [BEq α] [LawfulBEq α] [DecidableEq α] [BEq β] [LawfulBEq β] [DecidableEq β]
+    (k₁ : α) (k₂ : β) (l : List (α × β)) :
+    (fun a b => ((k₁, k₂) :: l).contains (a, b)) =
+      Function.update (fun a b => l.contains (a, b)) k₁
+        (Function.update (fun b => l.contains (k₁, b)) k₂ true) := by
+  funext a b
+  rw [congrFun (Cslib.ForMathlib.List.contains_cons_eq_functionUpdate (k₁, k₂) l) (a, b)]
+  by_cases ha : a = k₁ <;> by_cases hb : b = k₂ <;> simp [Function.update, ha, hb]
 
 /-- Upsert `(k, v)` into an association list in place: replaces the first entry with key `k`,
 or appends `(k, v)` at the end when `k` is absent, preserving insertion order without growing

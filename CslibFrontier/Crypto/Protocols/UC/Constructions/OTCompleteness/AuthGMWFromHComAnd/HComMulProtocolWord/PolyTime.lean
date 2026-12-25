@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.Hybrid
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -150,7 +151,7 @@ theorem computable_mulOTLen_unary {α : Type} {ea : α ↪ List Bool} {κ : α �
     (ComputableInPolyTime.unary_mul' (.const 2) (computable_mulCheckReps_unary hκ)) (.const 1)
 
 /-- `mulSlotStride` is polynomial-time from unary `κ` to binary `encNat`. -/
-theorem computable_mulSlotStride_bin {α : Type} {ea : α ↪ List Bool} {κ : α → ℕ}
+private theorem computable_mulSlotStride_bin {α : Type} {ea : α ↪ List Bool} {κ : α → ℕ}
     (hκ : ComputableInPolyTime κ ea encUnary) :
     ComputableInPolyTime (fun x => mulSlotStride (κ x)) ea encNat :=
   ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.unary_add' (.const 1)
@@ -289,7 +290,7 @@ theorem computable_linA2_with {α : Type} {ea : α ↪ List Bool}
     (slotListOpt he (computable_slotMaskU_with hc hκ hm hj (.const 0)))
 
 /-- `linB2` is polynomial-time with binary `c, mId, j` and unary `κ, t`. -/
-theorem computable_linB2_with {α : Type} {ea : α ↪ List Bool}
+private theorem computable_linB2_with {α : Type} {ea : α ↪ List Bool}
     {c κ mId j t : α → ℕ} {e y : α → Bool}
     (hc : ComputableInPolyTime c ea encNat) (hκ : ComputableInPolyTime κ ea encUnary)
     (hm : ComputableInPolyTime mId ea encNat) (hj : ComputableInPolyTime j ea encNat)
@@ -378,15 +379,8 @@ private theorem foldl_and_range (f : ℕ → Bool) (k : ℕ) :
     rw [List.range_succ, List.map_append, List.map_singleton, List.foldl_append, List.foldl_cons,
       List.foldl_nil, ih, allNat]
 
-private theorem foldl_and_map_eq_all {β : Type} (l : List β) (f : β → Bool) (acc : Bool) :
-    (l.map f).foldl (· && ·) acc = (acc && l.all f) := by
-  induction l generalizing acc with
-  | nil => cases acc <;> rfl
-  | cons x xs ih =>
-    simp only [List.map_cons, List.foldl_cons, List.all_cons, ih, Bool.and_assoc]
-
 /-- `xorRange` over a unary count and binary-indexed predicate is polynomial-time. -/
-theorem computable_xorRange_with {α : Type} {ea : α ↪ List Bool}
+private theorem computable_xorRange_with {α : Type} {ea : α ↪ List Bool}
     {f : α → ℕ → Bool} {k : α → ℕ}
     (hk : ComputableInPolyTime k ea encUnary)
     (hf : ComputableInPolyTime (fun p : α × ℕ => f p.1 p.2) (encProd ea encNat) encBool) :
@@ -413,7 +407,7 @@ theorem computable_slotListAll_with {α : Type} {ea : α ↪ List Bool}
     ComputableInPolyTime (fun a => (l a).all (f a)) ea encBool :=
   (ComputableInPolyTime.bitsFoldlWithInput (· && ·)
     (ComputableInPolyTime.mapToBitsWithInput hl hf) (.const true)).of_enc_eq fun a => by
-      simp only [foldl_and_map_eq_all, Bool.true_and]
+      simp only [List.foldl_map, foldl_and_eq_and_all, Bool.true_and]
 
 /-- `p0XorUWord` is polynomial-time with binary `mId` and unary `K`. -/
 theorem computable_p0XorUWord_with {α : Type} {ea : α ↪ List Bool}
@@ -1071,25 +1065,15 @@ private theorem verifyB2Loop_succ (c κ mId j : ℕ) (R : Bool) (rMasks uMasks e
     verifyB2Loop c κ mId j R rMasks uMasks es (t + 1) =
       verifyB2Loop c κ mId j R rMasks uMasks es t >>=
         verifyB2Step c κ mId j R rMasks uMasks es t := by
-  dsimp only [verifyB2Loop, verifyB2Step]
-  congr 1
-  funext prev
+  refine congrArg (_ >>= ·) (funext fun prev => ?_)
   cases prev with
   | waiting | failed => rfl
   | passed _ =>
-    dsimp only [verifyB2Step]
-    congr 1
-    funext ob
-    cases ob with
-    | none => rfl
-    | some o =>
-      cases o with
-      | openedLin _ b =>
-        simp only [verifyB2Combine, andOutOpenedBit, Option.isSome_some, Option.getD_some,
-          ↓reduceIte]
-        cases b <;> cases uMasks.getD (mulCheckReps κ + t + 1) false <;>
-          cases es.getD t false <;> cases uMasks.getD 0 false <;> rfl
-      | _ => rfl
+    refine congrArg (_ >>= ·) (funext fun ob => ?_)
+    rcases ob with _ | (_ | ⟨_, b⟩ | _ | _) <;> try rfl
+    simp only [verifyB2Combine, andOutOpenedBit, Option.isSome_some, Option.getD_some,
+      List.getD_eq_getElem?_getD, beq_iff_eq, ↓reduceIte]
+    split_ifs <;> rfl
 
 private theorem verifyB2Step_grow (lim c κ mId j : ℕ) (R : Bool) (rMasks uMasks es : List Bool)
     (t : ℕ) (prev v : CheckLoopRes)
@@ -1098,18 +1082,14 @@ private theorem verifyB2Step_grow (lim c κ mId j : ℕ) (R : Bool) (rMasks uMas
   cases prev with
   | waiting | failed =>
     simp only [verifyB2Step, mulLow, ProbOracleComp.lowerWith_pure] at hv
-    rw [OracleComp.eq_of_mem_supportWith_pure hv]
-    omega
+    rw [OracleComp.eq_of_mem_supportWith_pure hv]; omega
   | passed _ =>
     simp only [verifyB2Step, mulLow, ProbOracleComp.lowerWith_bind,
       ProbOracleComp.lowerWith_pure] at hv
     obtain ⟨ob, _, hv1⟩ := OracleComp.mem_supportWith_bind_iff.mp hv
-    rw [OracleComp.eq_of_mem_supportWith_pure hv1]
-    dsimp only [verifyB2Combine]
-    split_ifs <;>
-      simp only [length_encCheckLoopRes_passed, length_encCheckLoopRes_failed,
-        length_encCheckLoopRes_waiting, List.length_nil] <;>
-      omega
+    rw [OracleComp.eq_of_mem_supportWith_pure hv1]; dsimp only [verifyB2Combine]
+    split_ifs <;> simp only [length_encCheckLoopRes_passed, length_encCheckLoopRes_failed,
+      length_encCheckLoopRes_waiting, List.length_nil] <;> omega
 
 /-- `verifyB2Loop` is uniform strict oracle PPT over `mulPartyIface`. -/
 theorem mulOppt_verifyB2Loop {α : Type} {ea : α ↪ List Bool}

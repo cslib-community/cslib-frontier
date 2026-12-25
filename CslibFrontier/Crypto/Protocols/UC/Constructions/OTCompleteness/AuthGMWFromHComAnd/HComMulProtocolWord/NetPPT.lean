@@ -29,9 +29,8 @@ Internal proof-support module (privately imported by `AuthGMWFromHComAnd.HComMul
 
 * `Cslib.Crypto.Protocols.UC.HComMulProtoWordInternal.oppt_hComMulPartyHandleWord`: uniform strict
   oracle-PPT certificate for `hComMulPartyHandleWord`.
-* `Cslib.Crypto.Protocols.UC.HComMulProtoWordInternal.oppt_hComMulNetP0Word`,
-  `oppt_hComMulNetP1Word`, `oppt_hComMulNetHandleWord`: uniform strict oracle-PPT certificates for
-  the isolated party-`0`, party-`1`, and combined outer-network handlers.
+* `Cslib.Crypto.Protocols.UC.HComMulProtoWordInternal.oppt_hComMulNetHandleWord`: uniform strict
+  oracle-PPT certificate for the combined outer-network handler `hComMulNetHandleWord`.
 
 ## References
 
@@ -1440,7 +1439,7 @@ private theorem oppt_p1Branch (t : Fin 11) :
 
 /-- Isolated party-`0` outer-network handler `hComMulNetP0Word` is uniform strict oracle PPT over
 `mulPartyIface`. -/
-theorem oppt_hComMulNetP0Word {cap : ℕ → ℕ}
+private theorem oppt_hComMulNetP0Word {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     IsOraclePPTOn encMulNetCall encMulNetOut fun x =>
       mulLow x.1.1.replyBound
@@ -1472,7 +1471,7 @@ theorem oppt_hComMulNetP0Word {cap : ℕ → ℕ}
 
 /-- Isolated party-`1` outer-network handler `hComMulNetP1Word` is uniform strict oracle PPT over
 `mulPartyIface`. -/
-theorem oppt_hComMulNetP1Word {cap : ℕ → ℕ}
+private theorem oppt_hComMulNetP1Word {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     IsOraclePPTOn encMulNetCall encMulNetOut fun x =>
       mulLow x.1.1.replyBound

@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
+import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 
 /-!
@@ -689,44 +690,6 @@ private theorem lookupMulReq_eq_lookup {c : ℕ} {l : List (ℕ × MulSpec)} (hw
     have hb : sp.inBounds c = true := hwf (mId, sp) (List.mem_of_lookup_eq_some hl)
     simp [hb]
 
-private theorem lookup_cons_nat {α : Type} (l : List (ℕ × α)) (k : ℕ) (v : α) :
-    (fun x => ((k, v) :: l).lookup x) = Function.update (fun x => l.lookup x) k (some v) := by
-  funext x
-  by_cases hx : x = k
-  · subst hx
-    simp
-  · simp [List.lookup_cons, hx, beq_false_of_ne hx]
-
-private theorem contains_cons_nat (l : List ℕ) (k : ℕ) :
-    (fun x => (k :: l).contains x) = Function.update (fun x => l.contains x) k true := by
-  funext x
-  by_cases hx : x = k <;> simp [hx]
-
-private theorem lookup_cons_pair {α : Type} (l : List ((ℕ × ℕ) × α)) (m j : ℕ) (v : α) :
-    (fun a b => (((m, j), v) :: l).lookup (a, b)) =
-      Function.update (fun a b => l.lookup (a, b)) m
-        (Function.update (fun b => l.lookup (m, b)) j (some v)) := by
-  funext a b
-  by_cases ha : a = m
-  · subst ha
-    by_cases hb : b = j
-    · subst hb
-      simp
-    · have hne : (a, b) ≠ (a, j) := fun h => hb (Prod.mk.inj h).2
-      simp [List.lookup_cons, hb, beq_false_of_ne hne]
-  · have hne : (a, b) ≠ (m, j) := fun h => ha (Prod.mk.inj h).1
-    simp [List.lookup_cons, ha, beq_false_of_ne hne]
-
-private theorem contains_cons_pair (l : List (ℕ × ℕ)) (m j : ℕ) :
-    (fun a b => ((m, j) :: l).contains (a, b)) =
-      Function.update (fun a b => l.contains (a, b)) m
-        (Function.update (fun b => l.contains (m, b)) j true) := by
-  funext a b
-  by_cases ha : a = m
-  · subst ha
-    by_cases hb : b = j <;> simp [hb]
-  · simp [ha]
-
 private structure MapToState {α : Type}
     (p : ProbOracleComp MulPartySpec (α × HComMulHybridWordState))
     (q : ProbOracleComp MulPartySpec (α × HComMulHybridState)) : Prop where
@@ -769,12 +732,12 @@ private theorem toState_partyHandle (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (
     cases x with
     | commit _ _ =>
       exact .ite (.bind _ fun _ => .pure _ (by
-        simp only [HComMulHybridWordState.toState, MulP0WordState.toState,
-          MulP1WordState.toState, lookup_cons_nat])) (.pure _ rfl)
+        simp only [HComMulHybridWordState.toState, MulP0WordState.toState, MulP1WordState.toState,
+          Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate])) (.pure _ rfl)
     | reqMul _ _ =>
       exact .ite (.ite (.pure _ (by
-        simp only [HComMulHybridWordState.toState, MulP0WordState.toState,
-          MulP1WordState.toState, lookup_cons_nat])) (.pure _ rfl)) (.pure _ rfl)
+        simp only [HComMulHybridWordState.toState, MulP0WordState.toState, MulP1WordState.toState,
+          Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate])) (.pure _ rfl)) (.pure _ rfl)
     | queryMul mId =>
       refine .ite ?_ (.pure _ rfl)
       cases s.p0.outShare.lookup mId <;> exact .pure _ rfl
@@ -783,12 +746,12 @@ private theorem toState_partyHandle (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (
     cases x with
     | commit _ _ =>
       exact .ite (.bind _ fun _ => .pure _ (by
-        simp only [HComMulHybridWordState.toState, MulP0WordState.toState,
-          MulP1WordState.toState, lookup_cons_nat])) (.pure _ rfl)
+        simp only [HComMulHybridWordState.toState, MulP0WordState.toState, MulP1WordState.toState,
+          Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate])) (.pure _ rfl)
     | reqMul _ _ =>
       exact .ite (.ite (.pure _ (by
-        simp only [HComMulHybridWordState.toState, MulP0WordState.toState,
-          MulP1WordState.toState, lookup_cons_nat])) (.pure _ rfl)) (.pure _ rfl)
+        simp only [HComMulHybridWordState.toState, MulP0WordState.toState, MulP1WordState.toState,
+          Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate])) (.pure _ rfl)) (.pure _ rfl)
     | queryMul mId =>
       refine .ite ?_ (.pure _ rfl)
       cases s.p1.outShare.lookup mId <;> exact .pure _ rfl
@@ -799,7 +762,14 @@ private theorem toState_p0_abort (s : HComMulHybridWordState) (mId : ℕ) :
       HComMulHybridWordState).toState =
       { p0 := { s.p0.toState with aborted := Function.update s.p0.toState.aborted mId true }
         p1 := s.p1.toState } := by
-  simp only [HComMulHybridWordState.toState, MulP0WordState.toState, contains_cons_nat]
+  simp only [HComMulHybridWordState.toState, MulP0WordState.toState,
+    Cslib.ForMathlib.List.contains_cons_eq_functionUpdate]
+
+private theorem MapToState.pureP0 {α : Type} (r : α) (s : HComMulHybridWordState)
+    {p0' : MulP0WordState} {t0 : MulP0State} (h : p0'.toState = t0) :
+    MapToState (Pure.pure (r, { s with p0 := p0' }))
+      (Pure.pure (r, { p0 := t0, p1 := s.p1.toState })) :=
+  MapToState.pure r (congrArg (fun x => ({ p0 := x, p1 := s.p1.toState } : HComMulHybridState)) h)
 
 private theorem MapToState.pureP1 {α : Type} (r : α) (s : HComMulHybridWordState)
     {p1' : MulP1WordState} {t1 : MulP1State} (h : p1'.toState = t1) :
@@ -812,271 +782,331 @@ private theorem toState_p1_abort (s : HComMulHybridWordState) (mId : ℕ) :
       HComMulHybridWordState).toState =
       { p0 := s.p0.toState
         p1 := { s.p1.toState with aborted := Function.update s.p1.toState.aborted mId true } } := by
-  simp only [HComMulHybridWordState.toState, MulP1WordState.toState, contains_cons_nat]
+  simp only [HComMulHybridWordState.toState, MulP1WordState.toState,
+    Cslib.ForMathlib.List.contains_cons_eq_functionUpdate]
 
-private theorem toState_netP0_early (c κ : ℕ) (s : HComMulHybridWordState) (hwf : s.WF c)
-    (q : MulNetQ) (hq : match q with
-      | .initR _ | .startOT0 _ _ | .respondChal1 _ _ _ | .sendChal2 _ _ | .verifyChal2 _ _ => True
-      | _ => False) :
-    Prod.map id HComMulHybridWordState.toState <$> hComMulNetP0Word c κ ∅ q s =
-      hComMulNetP0 c κ ∅ q s.toState := by
-  have hreq := lookupMulReq_eq_lookup hwf.1
+private theorem toState_mulNetInitRWord (c κ mId : ℕ) (s : HComMulHybridWordState) (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetInitRWord c κ mId s =
+      hComMulNetP0 c κ ∅ (.initR mId) s.toState := by
   refine MapToState.eq ?_
-  dsimp only [hComMulNetP0Word, hComMulNetP0, mulNetInitRWord, mulNetStartOT0Word,
-    mulNetRespondChal1Word, mulNetSendChal2Word, mulNetVerifyChal2Word,
-    HComMulHybridWordState.toState, MulP0WordState.toState]
-  simp only [Finset.notMem_empty, ↓reduceIte, hreq]
-  cases q with
-  | initR mId =>
-    exact .ite (.bind _ fun _ => .bind _ fun _ => .pure _ (by
-      simp only [HComMulHybridWordState.toState, MulP0WordState.toState, lookup_cons_nat]))
-      (.pure _ rfl)
-  | startOT0 mId j =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p0.req.lookup mId <;> cases s.p0.rBit.lookup mId <;> try exact .pure _ rfl
-    exact .bind _ fun _ => .bind _ fun _ => .bind _ fun _ => .bind _ fun _ => .bind _ fun _ =>
-      .pure _ (by
-        simp only [HComMulHybridWordState.toState, MulP0WordState.toState, lookup_cons_pair])
-  | respondChal1 mId j es =>
-    exact .ite (.bind _ fun _ => .pure _ (by
-      simp only [HComMulHybridWordState.toState, MulP0WordState.toState, contains_cons_pair]))
-      (.pure _ rfl)
-  | sendChal2 mId j =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p0.chal2.lookup (mId, j) with
-    | some _ => exact .pure _ rfl
-    | none =>
-      exact .ite (.bind _ fun _ => .bind _ fun _ => .ite
-        (.bind _ fun _ => .bind _ fun _ => .pure _ (by
-          simp only [HComMulHybridWordState.toState, MulP0WordState.toState, lookup_cons_pair]))
-        (.pure _ rfl)) (.pure _ rfl)
-  | verifyChal2 mId j =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p0.rBit.lookup mId <;> rcases s.p0.otData.lookup (mId, j) with _ | ⟨_, _⟩ <;>
-      cases s.p0.chal2.lookup (mId, j) <;> try exact .pure _ rfl
-    refine .bind _ fun r => ?_
-    cases r with
-    | waiting => exact .pure _ rfl
-    | passed _ => exact .pure _ (by
-        simp only [HComMulHybridWordState.toState, MulP0WordState.toState, lookup_cons_pair])
-    | failed => exact .pure _ (by
-        simp only [HComMulHybridWordState.toState, MulP0WordState.toState, lookup_cons_pair,
-          contains_cons_nat])
-  | _ => exact hq.elim
+  dsimp only [mulNetInitRWord, hComMulNetP0, HComMulHybridWordState.toState, MulP0WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.1]
+  exact .ite (.bind _ fun _ => .bind _ fun _ => .pureP0 _ s (by
+    simp only [MulP0WordState.toState, Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate]))
+    (.pure _ rfl)
 
-private theorem toState_netP0_late (c κ : ℕ) (s : HComMulHybridWordState) (hwf : s.WF c)
-    (q : MulNetQ) (hq : match q with
-      | .initR _ | .startOT0 _ _ | .respondChal1 _ _ _ | .sendChal2 _ _ | .verifyChal2 _ _ => False
-      | _ => True) :
-    Prod.map id HComMulHybridWordState.toState <$> hComMulNetP0Word c κ ∅ q s =
-      hComMulNetP0 c κ ∅ q s.toState := by
-  have hreq := lookupMulReq_eq_lookup hwf.1
+private theorem toState_mulNetStartOT0Word (c κ mId j : ℕ) (s : HComMulHybridWordState)
+    (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetStartOT0Word c κ mId j s =
+      hComMulNetP0 c κ ∅ (.startOT0 mId j) s.toState := by
   refine MapToState.eq ?_
-  dsimp only [hComMulNetP0Word, hComMulNetP0, mulNetOpenDWord, mulNetCommitUWord,
-    mulNetFinish0Word, mulNetAbort0Word, p0XorUWord, p0XorU,
-    HComMulHybridWordState.toState, MulP0WordState.toState]
-  simp only [Finset.notMem_empty, ↓reduceIte, hreq]
-  cases q with
-  | initR _ | startOT0 _ _ | respondChal1 _ _ _ | sendChal2 _ _ | verifyChal2 _ _ => exact hq.elim
-  | openD mId =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p0.req.lookup mId with
-    | none => exact .pure _ rfl
-    | some sp =>
-      cases s.p0.rBit.lookup mId <;> dsimp only <;>
-        cases s.p0.bits.lookup sp.idA <;> try exact .pure _ rfl
-      exact .bind _ fun _ => .pure _ (by
-        simp only [HComMulHybridWordState.toState, MulP0WordState.toState, lookup_cons_nat])
-  | commitU mId =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p0.req.lookup mId <;> cases s.p0.rBit.lookup mId <;>
-      cases s.p0.beaverD.lookup mId <;> try exact .pure _ rfl
-    refine .ite (.bind _ fun oe => ?_) (.pure _ rfl)
-    rcases oe with _ | o
-    · exact .pure _ rfl
-    · cases o with
-      | openedLin _ _ => exact .bind _ fun _ => .bind _ fun _ => .pure _ (by
-          simp only [HComMulHybridWordState.toState, MulP0WordState.toState, lookup_cons_nat])
-      | aborted => exact .pure _ (toState_p0_abort s mId)
-      | _ => exact .pure _ rfl
-  | finish0 mId =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p0.req.lookup mId <;> cases s.p0.beaverD.lookup mId <;>
-      cases s.p0.beaverU.lookup mId <;> try exact .pure _ rfl
-    refine .bind _ fun ov => ?_
-    rcases ov with _ | o
-    · exact .pure _ rfl
-    · cases o with
-      | openedLin _ b =>
-        cases b
-        · exact .pure _ (by
-            simp only [HComMulHybridWordState.toState, MulP0WordState.toState, lookup_cons_nat])
-        · exact .pure _ (toState_p0_abort s mId)
-      | aborted => exact .pure _ (toState_p0_abort s mId)
-      | _ => exact .pure _ rfl
-  | abortParty mId _ => exact .ite (.pure _ (toState_p0_abort s mId)) (.pure _ rfl)
-  | _ => exact .pure _ rfl
+  dsimp only [mulNetStartOT0Word, hComMulNetP0, HComMulHybridWordState.toState,
+    MulP0WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.1]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p0.req.lookup mId <;> cases s.p0.rBit.lookup mId <;> try exact .pure _ rfl
+  exact .bind _ fun _ => .bind _ fun _ => .bind _ fun _ => .bind _ fun _ => .bind _ fun _ =>
+    .pureP0 _ s (by
+      simp only [MulP0WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate])
+
+private theorem toState_mulNetRespondChal1Word (c κ mId j : ℕ) (es : List Bool)
+    (s : HComMulHybridWordState) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetRespondChal1Word c κ mId j es s =
+      hComMulNetP0 c κ ∅ (.respondChal1 mId j es) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetRespondChal1Word, hComMulNetP0, HComMulHybridWordState.toState,
+    MulP0WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  exact .ite (.bind _ fun _ => .pureP0 _ s (by
+    simp only [MulP0WordState.toState, Cslib.ForMathlib.List.contains_cons_pair_eq_functionUpdate]))
+    (.pure _ rfl)
+
+private theorem toState_mulNetSendChal2Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetSendChal2Word c κ mId j s =
+      hComMulNetP0 c κ ∅ (.sendChal2 mId j) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetSendChal2Word, hComMulNetP0, HComMulHybridWordState.toState,
+    MulP0WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p0.chal2.lookup (mId, j) with
+  | some _ => exact .pure _ rfl
+  | none =>
+    exact .ite (.bind _ fun _ => .bind _ fun _ => .ite
+      (.bind _ fun _ => .bind _ fun _ => .pureP0 _ s (by
+        simp only [MulP0WordState.toState,
+          Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate]))
+      (.pure _ rfl)) (.pure _ rfl)
+
+private theorem toState_mulNetVerifyChal2Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetVerifyChal2Word c κ mId j s =
+      hComMulNetP0 c κ ∅ (.verifyChal2 mId j) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetVerifyChal2Word, hComMulNetP0, HComMulHybridWordState.toState,
+    MulP0WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p0.rBit.lookup mId <;> rcases s.p0.otData.lookup (mId, j) with _ | ⟨_, _⟩ <;>
+    cases s.p0.chal2.lookup (mId, j) <;> try exact .pure _ rfl
+  refine .bind _ fun r => ?_
+  cases r with
+  | waiting => exact .pure _ rfl
+  | passed _ => exact .pureP0 _ s (by
+      simp only [MulP0WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate])
+  | failed => exact .pureP0 _ s (by
+      simp only [MulP0WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate,
+        Cslib.ForMathlib.List.contains_cons_eq_functionUpdate])
+
+private theorem toState_mulNetOpenDWord (c κ mId : ℕ) (s : HComMulHybridWordState) (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetOpenDWord c κ mId s =
+      hComMulNetP0 c κ ∅ (.openD mId) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetOpenDWord, hComMulNetP0, HComMulHybridWordState.toState, MulP0WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.1]
+  refine .ite ?_ (.pure _ rfl)
+  rcases s.p0.req.lookup mId with _ | sp
+  · exact .pure _ rfl
+  · cases s.p0.rBit.lookup mId <;> dsimp only <;>
+      cases s.p0.bits.lookup sp.idA <;> try exact .pure _ rfl
+    exact .bind _ fun _ => .pureP0 _ s (by
+      simp only [MulP0WordState.toState, Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate])
+
+private theorem toState_mulNetCommitUWord (c κ mId : ℕ) (s : HComMulHybridWordState)
+    (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetCommitUWord c κ mId s =
+      hComMulNetP0 c κ ∅ (.commitU mId) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetCommitUWord, hComMulNetP0, p0XorUWord, p0XorU, HComMulHybridWordState.toState,
+    MulP0WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.1]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p0.req.lookup mId <;> cases s.p0.rBit.lookup mId <;>
+    cases s.p0.beaverD.lookup mId <;> try exact .pure _ rfl
+  refine .ite (.bind _ fun oe => ?_) (.pure _ rfl)
+  rcases oe with _ | (_ | _ | _ | _) <;> try exact .pure _ rfl
+  · exact .bind _ fun _ => .bind _ fun _ => .pureP0 _ s (by
+      simp only [MulP0WordState.toState, Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate])
+  · exact .pure _ (toState_p0_abort s mId)
+
+private theorem toState_mulNetFinish0Word (c κ mId : ℕ) (s : HComMulHybridWordState)
+    (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetFinish0Word c κ mId s =
+      hComMulNetP0 c κ ∅ (.finish0 mId) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetFinish0Word, hComMulNetP0, HComMulHybridWordState.toState,
+    MulP0WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.1]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p0.req.lookup mId <;> cases s.p0.beaverD.lookup mId <;>
+    cases s.p0.beaverU.lookup mId <;> try exact .pure _ rfl
+  refine .bind _ fun ov => ?_
+  rcases ov with _ | (_ | ⟨_, _ | _⟩ | _ | _) <;> try exact .pure _ rfl
+  · exact .pureP0 _ s (by
+      simp only [MulP0WordState.toState, Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate])
+  · exact .pure _ (toState_p0_abort s mId)
+  · exact .pure _ (toState_p0_abort s mId)
+
+private theorem toState_mulNetAbort0Word (c κ mId : ℕ) (p : Fin 2) (s : HComMulHybridWordState) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetAbort0Word c mId s =
+      hComMulNetP0 c κ ∅ (.abortParty mId p) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetAbort0Word, hComMulNetP0, HComMulHybridWordState.toState,
+    MulP0WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  exact .ite (.pure _ (toState_p0_abort s mId)) (.pure _ rfl)
 
 private theorem toState_netP0 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
     (s : HComMulHybridWordState) (hwf : s.WF c) :
     Prod.map id HComMulHybridWordState.toState <$> hComMulNetP0Word c κ C q s =
       hComMulNetP0 c κ C q s.toState := by
   by_cases h0 : (0 : Fin 2) ∈ C
-  · dsimp only [hComMulNetP0Word, hComMulNetP0]
-    simp only [h0, ↓reduceIte]
-    cases q <;> simp
-  · have hL : hComMulNetP0Word c κ C q s = hComMulNetP0Word c κ ∅ q s := by
-      simp [hComMulNetP0Word, h0]
-    have hR : hComMulNetP0 c κ C q s.toState = hComMulNetP0 c κ ∅ q s.toState := by
-      simp [hComMulNetP0, h0]
-    rw [hL, hR]
+  · dsimp only [hComMulNetP0Word, hComMulNetP0]; simp only [h0, ↓reduceIte]; cases q <;> simp
+  · simp only [hComMulNetP0Word, hComMulNetP0, h0, ↓reduceIte]
     cases q with
-    | initR _ | startOT0 _ _ | respondChal1 _ _ _ | sendChal2 _ _ | verifyChal2 _ _ =>
-      exact toState_netP0_early c κ s hwf _ trivial
-    | _ => exact toState_netP0_late c κ s hwf _ trivial
+    | initR mId => exact toState_mulNetInitRWord c κ mId s hwf
+    | startOT0 mId j => exact toState_mulNetStartOT0Word c κ mId j s hwf
+    | respondChal1 mId j es => exact toState_mulNetRespondChal1Word c κ mId j es s
+    | sendChal2 mId j => exact toState_mulNetSendChal2Word c κ mId j s
+    | verifyChal2 mId j => exact toState_mulNetVerifyChal2Word c κ mId j s
+    | openD mId => exact toState_mulNetOpenDWord c κ mId s hwf
+    | commitU mId => exact toState_mulNetCommitUWord c κ mId s hwf
+    | finish0 mId => exact toState_mulNetFinish0Word c κ mId s hwf
+    | abortParty mId p => exact toState_mulNetAbort0Word c κ mId p s
+    | _ => simp
 
-private theorem toState_netP1_early (c κ : ℕ) (s : HComMulHybridWordState) (hwf : s.WF c)
-    (q : MulNetQ) (hq : match q with
-      | .startOT1 _ _ | .commitOT1 _ _ | .check0Com _ _ | .sendChal1 _ _
-      | .verifyChal1 _ _ | .respondChal2 _ _ _ => True
-      | _ => False) :
-    Prod.map id HComMulHybridWordState.toState <$> hComMulNetP1Word c κ ∅ q s =
-      hComMulNetP1 c κ ∅ q s.toState := by
-  have hreq := lookupMulReq_eq_lookup hwf.2
+private theorem toState_mulNetStartOT1Word (c κ mId j : ℕ) (s : HComMulHybridWordState)
+    (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetStartOT1Word c κ mId j s =
+      hComMulNetP1 c κ ∅ (.startOT1 mId j) s.toState := by
   refine MapToState.eq ?_
-  dsimp only [hComMulNetP1Word, hComMulNetP1, mulNetStartOT1Word, mulNetCommitOT1Word,
-    mulNetCheck0ComWord, mulNetSendChal1Word, mulNetVerifyChal1Word, mulNetRespondChal2Word,
-    HComMulHybridWordState.toState, MulP1WordState.toState]
-  simp only [Finset.notMem_empty, ↓reduceIte, hreq]
-  cases q with
-  | startOT1 mId j =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p1.req.lookup mId <;> try exact .pure _ rfl
-    exact .bind _ fun _ => .bind _ fun _ => .pure _ (by
-      simp only [HComMulHybridWordState.toState, MulP1WordState.toState, lookup_cons_pair])
-  | commitOT1 mId j =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p1.req.lookup mId <;> cases s.p1.choice.lookup (mId, j) <;> try exact .pure _ rfl
-    refine .bind _ fun out => ?_
-    rcases out with _ | o
-    · exact .pure _ rfl
-    · cases o with
-      | delivered _ =>
-        exact .ite (.bind _ fun _ => .bind _ fun _ => .pure _ (by
-          simp only [HComMulHybridWordState.toState, MulP1WordState.toState, lookup_cons_pair]))
-          (.pure _ rfl)
-      | aborted => exact .pure _ (toState_p1_abort s mId)
-  | check0Com mId j =>
-    exact .ite (.bind _ fun _ => .bind _ fun _ => .bind _ fun _ => .ite (.pure _ (by
-      simp only [HComMulHybridWordState.toState, MulP1WordState.toState, contains_cons_pair]))
-      (.pure _ rfl)) (.pure _ rfl)
-  | sendChal1 mId j =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p1.chal1.lookup (mId, j) with
-    | some _ => exact .pure _ rfl
-    | none =>
-      exact .ite (.bind _ fun _ =>
-        .pureP1 _ s (by simp only [MulP1WordState.toState, lookup_cons_pair])) (.pure _ rfl)
-  | verifyChal1 mId j =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;>
-      cases s.p1.chal1.lookup (mId, j) <;> try exact .pure _ rfl
-    refine .bind _ fun r => ?_
-    cases r with
-    | waiting => exact .pure _ rfl
-    | passed _ =>
-      exact .pureP1 _ s (by simp only [MulP1WordState.toState, lookup_cons_pair])
-    | failed =>
-      exact .pureP1 _ s (by simp only [MulP1WordState.toState, lookup_cons_pair, contains_cons_nat])
-  | respondChal2 mId j es =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;>
-      try exact .pure _ rfl
-    refine .bind _ fun r => ?_
-    cases r with
-    | waiting => exact .pure _ rfl
-    | passed _ =>
-      exact .bind _ fun _ => .pureP1 _ s (by simp only [MulP1WordState.toState, lookup_cons_pair])
-    | failed =>
-      exact .pureP1 _ s (by simp only [MulP1WordState.toState, lookup_cons_pair, contains_cons_nat])
-  | _ => exact hq.elim
+  dsimp only [mulNetStartOT1Word, hComMulNetP1, HComMulHybridWordState.toState,
+    MulP1WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.2]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p1.req.lookup mId <;> try exact .pure _ rfl
+  exact .bind _ fun _ => .bind _ fun _ => .pureP1 _ s (by
+    simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate])
 
-private theorem toState_netP1_late (c κ : ℕ) (s : HComMulHybridWordState) (hwf : s.WF c)
-    (q : MulNetQ) (hq : match q with
-      | .startOT1 _ _ | .commitOT1 _ _ | .check0Com _ _ | .sendChal1 _ _
-      | .verifyChal1 _ _ | .respondChal2 _ _ _ => False
-      | _ => True) :
-    Prod.map id HComMulHybridWordState.toState <$> hComMulNetP1Word c κ ∅ q s =
-      hComMulNetP1 c κ ∅ q s.toState := by
-  have hreq := lookupMulReq_eq_lookup hwf.2
+private theorem toState_mulNetCommitOT1Word (c κ mId j : ℕ) (s : HComMulHybridWordState)
+    (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetCommitOT1Word c κ mId j s =
+      hComMulNetP1 c κ ∅ (.commitOT1 mId j) s.toState := by
   refine MapToState.eq ?_
-  dsimp only [hComMulNetP1Word, hComMulNetP1, mulNetOpenEWord, mulNetCommitVWord,
-    mulNetFinish1Word, mulNetAbort1Word, p1XorCWord, p1XorC, p1XorVWord, p1XorV,
+  dsimp only [mulNetCommitOT1Word, hComMulNetP1, HComMulHybridWordState.toState,
+    MulP1WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.2]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p1.req.lookup mId <;> cases s.p1.choice.lookup (mId, j) <;> try exact .pure _ rfl
+  refine .bind _ fun out => ?_
+  rcases out with _ | (_ | _) <;> try exact .pure _ rfl
+  · exact .ite (.bind _ fun _ => .bind _ fun _ => .pureP1 _ s (by
+      simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate]))
+      (.pure _ rfl)
+  · exact .pure _ (toState_p1_abort s mId)
+
+private theorem toState_mulNetCheck0ComWord (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetCheck0ComWord c κ mId j s =
+      hComMulNetP1 c κ ∅ (.check0Com mId j) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetCheck0ComWord, hComMulNetP1, HComMulHybridWordState.toState,
+    MulP1WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  exact .ite (.bind _ fun _ => .bind _ fun _ => .bind _ fun _ => .ite (.pureP1 _ s (by
+    simp only [MulP1WordState.toState, Cslib.ForMathlib.List.contains_cons_pair_eq_functionUpdate]))
+    (.pure _ rfl)) (.pure _ rfl)
+
+private theorem toState_mulNetSendChal1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetSendChal1Word c κ mId j s =
+      hComMulNetP1 c κ ∅ (.sendChal1 mId j) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetSendChal1Word, hComMulNetP1, HComMulHybridWordState.toState,
+    MulP1WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p1.chal1.lookup (mId, j) with
+  | some _ => exact .pure _ rfl
+  | none =>
+    exact .ite (.bind _ fun _ => .pureP1 _ s (by
+      simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate]))
+      (.pure _ rfl)
+
+private theorem toState_mulNetVerifyChal1Word (c κ mId j : ℕ) (s : HComMulHybridWordState) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetVerifyChal1Word c κ mId j s =
+      hComMulNetP1 c κ ∅ (.verifyChal1 mId j) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetVerifyChal1Word, hComMulNetP1, HComMulHybridWordState.toState,
+    MulP1WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;>
+    cases s.p1.chal1.lookup (mId, j) <;> try exact .pure _ rfl
+  refine .bind _ fun r => ?_
+  cases r with
+  | waiting => exact .pure _ rfl
+  | passed _ => exact .pureP1 _ s (by
+      simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate])
+  | failed => exact .pureP1 _ s (by
+      simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate,
+        Cslib.ForMathlib.List.contains_cons_eq_functionUpdate])
+
+private theorem toState_mulNetRespondChal2Word (c κ mId j : ℕ) (es : List Bool)
+    (s : HComMulHybridWordState) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetRespondChal2Word c κ mId j es s =
+      hComMulNetP1 c κ ∅ (.respondChal2 mId j es) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetRespondChal2Word, hComMulNetP1, HComMulHybridWordState.toState,
+    MulP1WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p1.choice.lookup (mId, j) <;> cases s.p1.recvV.lookup (mId, j) <;> try exact .pure _ rfl
+  refine .bind _ fun r => ?_
+  cases r with
+  | waiting => exact .pure _ rfl
+  | passed _ => exact .bind _ fun _ => .pureP1 _ s (by
+      simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate])
+  | failed => exact .pureP1 _ s (by
+      simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_pair_eq_functionUpdate,
+        Cslib.ForMathlib.List.contains_cons_eq_functionUpdate])
+
+private theorem toState_mulNetOpenEWord (c κ mId : ℕ) (s : HComMulHybridWordState) (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetOpenEWord c κ mId s =
+      hComMulNetP1 c κ ∅ (.openE mId) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetOpenEWord, hComMulNetP1, p1XorCWord, p1XorC, HComMulHybridWordState.toState,
+    MulP1WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.2]
+  refine .ite ?_ (.pure _ rfl)
+  rcases s.p1.req.lookup mId with _ | sp <;> dsimp only
+  · exact .pure _ rfl
+  · cases s.p1.bits.lookup sp.idB <;> dsimp only <;> try exact .pure _ rfl
+    exact .bind _ fun _ => .pureP1 _ s (by
+      simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate])
+
+private theorem toState_mulNetCommitVWord (c κ mId : ℕ) (s : HComMulHybridWordState)
+    (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetCommitVWord c κ mId s =
+      hComMulNetP1 c κ ∅ (.commitV mId) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetCommitVWord, hComMulNetP1, p1XorCWord, p1XorC, p1XorVWord, p1XorV,
     HComMulHybridWordState.toState, MulP1WordState.toState]
-  simp only [Finset.notMem_empty, ↓reduceIte, hreq]
-  cases q with
-  | startOT1 _ _ | commitOT1 _ _ | check0Com _ _ | sendChal1 _ _
-  | verifyChal1 _ _ | respondChal2 _ _ _ => exact hq.elim
-  | openE mId =>
-    refine .ite ?_ (.pure _ rfl)
-    rcases s.p1.req.lookup mId with _ | sp
-    · exact .pure _ rfl
-    · dsimp only
-      cases s.p1.bits.lookup sp.idB <;> try exact .pure _ rfl
-      exact .bind _ fun _ => .pure _ (by
-        simp only [HComMulHybridWordState.toState, MulP1WordState.toState, lookup_cons_nat])
-  | commitV mId =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p1.req.lookup mId <;> cases s.p1.beaverE.lookup mId <;> try exact .pure _ rfl
-    refine .ite (.bind _ fun od => ?_) (.pure _ rfl)
-    rcases od with _ | o
-    · exact .pure _ rfl
-    · cases o with
-      | openedLin _ _ => exact .bind _ fun _ => .bind _ fun _ => .pure _ (by
-          simp only [HComMulHybridWordState.toState, MulP1WordState.toState, lookup_cons_nat])
-      | aborted => exact .pure _ (toState_p1_abort s mId)
-      | _ => exact .pure _ rfl
-  | finish1 mId =>
-    refine .ite ?_ (.pure _ rfl)
-    cases s.p1.req.lookup mId <;> cases s.p1.beaverE.lookup mId <;>
-      cases s.p1.beaverV.lookup mId <;> try exact .pure _ rfl
-    refine .bind _ fun od => .bind _ fun ou => ?_
-    have hab := MapToState.pure MulNetR.ack (toState_p1_abort s mId)
-    rcases od with _ | o1 <;> rcases ou with _ | o2
-    · exact .pure _ rfl
-    · cases o2 with | aborted => exact hab | _ => exact .pure _ rfl
-    · cases o1 with | aborted => exact hab | _ => exact .pure _ rfl
-    · cases o1 with
-      | aborted => exact hab
-      | openedLin _ _ =>
-        cases o2 with
-        | openedLin _ _ =>
-          exact .ite (.pure _ (by
-            simp only [HComMulHybridWordState.toState, MulP1WordState.toState, lookup_cons_nat]))
-            hab
-        | aborted => exact hab
-        | _ => exact .pure _ rfl
-      | _ => cases o2 with | aborted => exact hab | _ => exact .pure _ rfl
-  | abortParty mId _ => exact .ite (.pure _ (toState_p1_abort s mId)) (.pure _ rfl)
-  | _ => exact .pure _ rfl
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.2]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p1.req.lookup mId <;> cases s.p1.beaverE.lookup mId <;> try exact .pure _ rfl
+  refine .ite (.bind _ fun od => ?_) (.pure _ rfl)
+  rcases od with _ | (_ | _ | _ | _) <;> try exact .pure _ rfl
+  · exact .bind _ fun _ => .bind _ fun _ => .pureP1 _ s (by
+      simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate])
+  · exact .pure _ (toState_p1_abort s mId)
+
+private theorem toState_mulNetFinish1Word (c κ mId : ℕ) (s : HComMulHybridWordState)
+    (hwf : s.WF c) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetFinish1Word c κ mId s =
+      hComMulNetP1 c κ ∅ (.finish1 mId) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetFinish1Word, hComMulNetP1, HComMulHybridWordState.toState,
+    MulP1WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte, lookupMulReq_eq_lookup hwf.2]
+  refine .ite ?_ (.pure _ rfl)
+  cases s.p1.req.lookup mId <;> cases s.p1.beaverE.lookup mId <;>
+    cases s.p1.beaverV.lookup mId <;> try exact .pure _ rfl
+  refine .bind _ fun od => .bind _ fun ou => ?_
+  have hab := MapToState.pure MulNetR.ack (toState_p1_abort s mId)
+  rcases od with _ | (_ | _ | _ | _) <;> rcases ou with _ | (_ | _ | _ | _) <;>
+    first
+    | exact hab
+    | exact .ite (.pureP1 _ s (by
+        simp only [MulP1WordState.toState, Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate]))
+        hab
+    | exact .pure _ rfl
+
+private theorem toState_mulNetAbort1Word (c κ mId : ℕ) (p : Fin 2) (s : HComMulHybridWordState) :
+    Prod.map id HComMulHybridWordState.toState <$> mulNetAbort1Word c mId s =
+      hComMulNetP1 c κ ∅ (.abortParty mId p) s.toState := by
+  refine MapToState.eq ?_
+  dsimp only [mulNetAbort1Word, hComMulNetP1, HComMulHybridWordState.toState,
+    MulP1WordState.toState]
+  simp only [Finset.notMem_empty, ↓reduceIte]
+  exact .ite (.pure _ (toState_p1_abort s mId)) (.pure _ rfl)
 
 private theorem toState_netP1 (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
     (s : HComMulHybridWordState) (hwf : s.WF c) :
     Prod.map id HComMulHybridWordState.toState <$> hComMulNetP1Word c κ C q s =
       hComMulNetP1 c κ C q s.toState := by
   by_cases h1 : (1 : Fin 2) ∈ C
-  · dsimp only [hComMulNetP1Word, hComMulNetP1]
-    simp only [h1, ↓reduceIte]
-    cases q <;> simp
-  · have hL : hComMulNetP1Word c κ C q s = hComMulNetP1Word c κ ∅ q s := by
-      simp [hComMulNetP1Word, h1]
-    have hR : hComMulNetP1 c κ C q s.toState = hComMulNetP1 c κ ∅ q s.toState := by
-      simp [hComMulNetP1, h1]
-    rw [hL, hR]
+  · dsimp only [hComMulNetP1Word, hComMulNetP1]; simp only [h1, ↓reduceIte]; cases q <;> simp
+  · simp only [hComMulNetP1Word, hComMulNetP1, h1, ↓reduceIte]
     cases q with
-    | startOT1 _ _ | commitOT1 _ _ | check0Com _ _ | sendChal1 _ _
-    | verifyChal1 _ _ | respondChal2 _ _ _ => exact toState_netP1_early c κ s hwf _ trivial
-    | _ => exact toState_netP1_late c κ s hwf _ trivial
+    | startOT1 mId j => exact toState_mulNetStartOT1Word c κ mId j s hwf
+    | commitOT1 mId j => exact toState_mulNetCommitOT1Word c κ mId j s hwf
+    | check0Com mId j => exact toState_mulNetCheck0ComWord c κ mId j s
+    | sendChal1 mId j => exact toState_mulNetSendChal1Word c κ mId j s
+    | verifyChal1 mId j => exact toState_mulNetVerifyChal1Word c κ mId j s
+    | respondChal2 mId j es => exact toState_mulNetRespondChal2Word c κ mId j es s
+    | openE mId => exact toState_mulNetOpenEWord c κ mId s hwf
+    | commitV mId => exact toState_mulNetCommitVWord c κ mId s hwf
+    | finish1 mId => exact toState_mulNetFinish1Word c κ mId s hwf
+    | abortParty mId p => exact toState_mulNetAbort1Word c κ mId p s
+    | _ => simp
 
 private theorem toState_netHandle (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
     (s : HComMulHybridWordState) (hwf : s.WF c) :
@@ -1139,8 +1169,7 @@ private theorem allOut_partyHandle_wf (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2)
     RunWF c (hComMulPartyHandleWord c C i x s) := by
   dsimp only [hComMulPartyHandleWord]
   by_cases hiC : i ∈ C
-  · simp only [hiC, ↓reduceIte]
-    exact .pure hwf
+  · simp only [hiC, ↓reduceIte]; exact .pure hwf
   simp only [hiC, ↓reduceIte]
   cases x with
   | reqMul mId sp =>
@@ -1150,15 +1179,11 @@ private theorem allOut_partyHandle_wf (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2)
       simp only [hcond, ↓reduceIte]
       exact .ite (.ite (.pure ⟨hwf.1.cons hsp, hwf.2⟩) (.pure hwf))
         (.ite (.pure ⟨hwf.1, hwf.2.cons hsp⟩) (.pure hwf))
-    · simp only [hcond]
-      exact .pure hwf
+    · simp only [hcond]; exact .pure hwf
   | _ =>
     dsimp only
     repeat' (first
-      | refine RunWF.ite ?_ ?_
-      | refine RunWF.bind fun _ => ?_
-      | exact RunWF.pure hwf
-      | split)
+      | refine RunWF.ite ?_ ?_ | refine RunWF.bind fun _ => ?_ | exact RunWF.pure hwf | split)
 
 private theorem allOut_netP0_wf (c κ : ℕ) (C : Finset (Fin 2)) (q : MulNetQ)
     {s : HComMulHybridWordState} (hwf : s.WF c) :
@@ -1234,31 +1259,6 @@ private theorem pkgWrap_hComMulHybridWord_handle_map (cap : ℕ → ℕ)
     simp only [bind_pure_comp, Functor.map_map]
     rfl
 
-private theorem mem_runFrom_map_fst {ι R1 R2 S : Type} {E : ι → Type}
-    (M : Machine OracleSpec.empty E) (g : R1 → R2) (p : ProbOracleComp E (R1 × S))
-    (sub : M.State) {r2 : R2} {s' : S} {sub' : M.State}
-    (h : ((r2, s'), sub') ∈
-      (Machine.closeEval (M.runFrom ((fun a => (g a.1, a.2)) <$> p) sub)).support) :
-    ∃ r1, ((r1, s'), sub') ∈ (Machine.closeEval (M.runFrom p sub)).support := by
-  rw [Machine.runFrom_map, Machine.closeEval_map, PMF.mem_support_map_iff] at h
-  obtain ⟨⟨⟨r1, s0⟩, sub0⟩, hm, heq⟩ := h
-  cases heq
-  exact ⟨r1, hm⟩
-
-private theorem comp_step_map {ι R S1 S2 : Type} {E : ι → Type}
-    (M : Machine OracleSpec.empty E) (f : S1 → S2)
-    {p1 : ProbOracleComp E (R × S1)} {p2 : ProbOracleComp E (R × S2)}
-    (hp : p2 = Prod.map id f <$> p1) (sub : M.State) :
-    (Machine.closeEval (Equiv.prodAssoc R S1 M.State <$> M.runFrom p1 sub)).bind
-        (fun y => (PMF.pure (f y.2.1, y.2.2)).map (y.1, ·)) =
-      Machine.closeEval (Equiv.prodAssoc R S2 M.State <$> M.runFrom p2 sub) := by
-  rw [hp, Machine.runFrom_map, Machine.closeEval_map, Machine.closeEval_map,
-    Machine.closeEval_map]
-  simp only [PMF.pure_map, PMF.map_comp]
-  change PMF.map _ (PMF.map _ _) = _
-  rw [PMF.map_comp]
-  rfl
-
 private theorem composeHetFamily_keep_wf (cap : ℕ → ℕ) {NQ NR : Fin 2 → Type}
     (σ : (j : Fin 2) → Protocol 2 (HComMulSubIn j) (HComMulSubOut j) (NQ j) (NR j))
     (κ : ℕ) (C : Finset (Fin 2))
@@ -1270,30 +1270,32 @@ private theorem composeHetFamily_keep_wf (cap : ℕ → ℕ) {NQ NR : Fin 2 → 
     (hy : y ∈ (Machine.closeEval
       (((composeHetFamily (hComMulHybridWord cap) σ κ C).handle q).run s)).support) :
     HComMulHybridWordState.WF (cap κ) y.2.1 := by
-  dsimp only [composeHetFamily, pkgComposeHetFamily, Machine.comp] at s y hwf hy ⊢
   rcases s with ⟨sw, sub⟩
-  dsimp only [StateT.run] at hy
+  dsimp only [composeHetFamily, pkgComposeHetFamily, Machine.comp, StateT.run] at hwf hy ⊢
   rw [Machine.closeEval_map] at hy
   obtain ⟨⟨⟨_, sw'⟩, sub'⟩, hmem, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hy
   rw [← heq]
+  change HComMulHybridWordState.WF (cap κ) sw'
   rcases q with ⟨i, x⟩ | (nq | ⟨j, sq⟩)
   · exact (allOut_partyHandle_wf (cap κ) C i x hwf).run _ _ _ sub (_, sub') hmem
   · have houter :
         (pkgMultiHybridWrap (hetReplyPkg 2 HComMulSubOut NR).inj
           (hComMulHybridWord cap κ C)).handle (.inr (.outer nq)) sw =
           (fun a => (Sum.inl a.1, a.2)) <$>
-            liftHetMultiParty (hComMulNetHandleWord (cap κ) κ C nq sw) :=
-      (congrArg liftHetMultiParty
-        (StateT.run_map Sum.inl ((hComMulHybridWord cap κ C).handle (.inr nq)) sw)).trans
-        (liftHetMultiParty_map _ _)
+            liftHetMultiParty (hComMulNetHandleWord (cap κ) κ C nq sw) := by
+      change (((pkgMultiHybridWrap (hetReplyPkg 2 HComMulSubOut NR).inj
+        (hComMulHybridWord cap κ C)).handle (.inr (.outer nq))).run sw) = _
+      dsimp only [pkgMultiHybridWrap]
+      simp only [StateT.run_map]
+      dsimp only [hComMulHybridWord, StateT.run]
+      rw [liftHetMultiParty_map]
     rw [houter] at hmem
-    obtain ⟨r1, hmem0⟩ := mem_runFrom_map_fst _ Sum.inl _ sub hmem
+    obtain ⟨r1, hmem0⟩ := Machine.mem_runFrom_map_fst _ Sum.inl _ sub hmem
     exact (allOut_netHandle_wf (cap κ) κ C nq hwf).run _ _ _ sub ((r1, sw'), sub') hmem0
-  · dsimp only [pkgMultiHybridWrap, StateT.lift] at hmem
-    simp only [bind_pure_comp, Machine.runFrom_map, Machine.closeEval_map] at hmem
-    obtain ⟨_, _, heq0⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    have hsw : sw = sw' := congrArg (fun z => z.1.2) heq0
-    exact hsw ▸ hwf
+  · simp only [pkgMultiHybridWrap, StateT.lift, bind_pure_comp, Machine.runFrom_map,
+      Machine.closeEval_map] at hmem
+    obtain ⟨⟨w1, w2⟩, _, heq0⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
+    exact (Prod.mk.inj (Prod.mk.inj heq0).1).2 ▸ hwf
 
 /-- Exact UC execution equivalence when replacing `hComMulHybrid cap` by `hComMulHybridWord cap`
 over any two-session subroutine protocol family `σ`. -/
@@ -1333,7 +1335,7 @@ theorem eval_exec_composeHetFamily_hComMulHybridWord_eq (cap : ℕ → ℕ)
         (hetReplyPkg 2 HComMulSubOut NR).inj κ C q sw hwf
       dsimp only [composeHetFamily, pkgComposeHetFamily, Machine.comp, StateT.run] at hs1 ⊢
       rw [PMF.pure_bind]
-      exact comp_step_map (hetSessionRouter C fun j => σ j κ C)
+      exact Machine.comp_step_map (hetSessionRouter C fun j => σ j κ C)
         HComMulHybridWordState.toState hs1 sub)
     (fun κ C q s hwf y hy => composeHetFamily_keep_wf cap σ κ C q s hwf y hy)
     (fun _ (_ : Unit) _ => True)

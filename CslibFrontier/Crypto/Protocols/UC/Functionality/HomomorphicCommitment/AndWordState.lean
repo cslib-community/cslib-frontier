@@ -1335,15 +1335,6 @@ theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
     (fHComAndWord cap).IsPPT hcomAndPartyPort hcomAndBackPort :=
   ⟨fHComAndWordCert hcap⟩
 
-private theorem eq_of_mem_support_lowerWith_map_sample_pure {α β : Type} (lim : ℕ)
-    (f : α → β) (a : α) {y : β}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
-      (f <$> ProbOracleComp.sample (pure a)))) : y = f a := by
-  rw [ProbOracleComp.sample_pure, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map,
-    ProbOracleComp.simulate_pure] at hy
-  obtain ⟨x, hx, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
-  rw [OracleComp.eq_of_mem_supportWith_pure hx]
-
 private theorem length_corruptRouter_fHComAndWord_party_le {cap : ℕ → ℕ} (p : PPTParam 2)
     (i : Fin 2) (x : HComAndInput) (s : HComAndWordState)
     (r : Option HComAndOutput) (s' : HComAndWordState)
@@ -1384,7 +1375,7 @@ private theorem length_corruptRouter_fHComAndWord_net_le {cap : ℕ → ℕ} (p 
     · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol,
         fHComAndWord] at hy
       simp only [hi, ↓reduceIte, StateT.run_map] at hy
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_mem_support_lowerWith_map_sample_pure _ _ _ hy)
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
       have hrep := length_encHComAndWordState_reply_stepInput_le (i, x) s
       have hst := length_encHComAndWordState_stepInput_le (i, x) s
       dsimp only at hrep hst
@@ -1396,9 +1387,10 @@ private theorem length_corruptRouter_fHComAndWord_net_le {cap : ℕ → ℕ} (p 
       have hnone : ((WordPort.sum hcomAndPartyPort hcomAndBackPort).reply (.inl none)).length = 1 :=
         rfl
       exact ⟨by omega, by omega⟩
-  · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComAndWord] at hy
-    rw [StateT.run_map] at hy
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (eq_of_mem_support_lowerWith_map_sample_pure _ _ _ hy)
+  · dsimp only [UC.corruptRouter, UC.routeNet, IdealFunctionality.toProtocol, fHComAndWord,
+      Functor.map, StateT.map, StateT.run] at hy
+    rw [ProbOracleComp.sample_pure, pure_bind] at hy
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
     have hrep := length_encHComAndWordState_reply_stepBackdoor_le bq s
     have hst := length_encHComAndWordState_stepBackdoor_le bq s
     simp only [WordPort.sum, encSum_inr, List.length_cons]
