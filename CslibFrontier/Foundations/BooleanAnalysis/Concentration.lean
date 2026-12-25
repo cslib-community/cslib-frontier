@@ -28,7 +28,7 @@ most `I[f] / (t + 1)`
 `ε`-concentrated up to degree `I[f] / ε` (`BitString.sum_fourierCoeff_sq_le_of_totalInfluence_le`)
 [O'Donnell, Proposition 3.2][ODonnell2014].
 
-**Noise sensitivity.** For a Boolean function read as signs `F` and a noise rate `0 ≤ δ ≤ 1/2`,
+**Noise sensitivity.** For a Boolean function read as signs `F` and a noise rate `0 < δ ≤ 1/2`,
 `NS_δ[f] = ∑_S (1 - (1 - 2 δ) ^ |S|) / 2 F̂(S) ^ 2` (`BitString.noiseSensitivity_eq_sum`), and
 above degree `1 / δ` each factor is at least `(1 - e⁻²) / 2 ≥ 1 / 3`.
 Parity on `n + 1` bits at rate `1 / n` approaches this lower bound.
@@ -150,7 +150,7 @@ theorem le_of_sum_fourierCoeff_sq_le_mul_noiseSensitivity {C : ℝ}
   filter_upwards [eventually_ge_atTop 2] with n hn
   have hp := h n hn (parityOn univ)
   rw [noiseSensitivity_eq_sum] at hp
-  simp [fourierCoeff_signVal_parityOn, ite_pow, mul_ite] at hp
-  simpa only [pow_succ, neg_mul, ← sub_eq_add_neg, div_eq_mul_inv] using hp
+  simpa [fourierCoeff_signVal_parityOn, ite_pow, mul_ite, pow_succ, div_eq_mul_inv,
+    sub_eq_add_neg] using hp
 
 end Cslib.BitString
