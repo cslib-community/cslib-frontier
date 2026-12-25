@@ -1125,13 +1125,23 @@ def simAbortPartyWord (c : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (p : Fin 2)
     ProbOracleComp HComMulIdealNetSpec (MulNetR × HComMulSimWordState) :=
   if p = 0 then
     if (0 : Fin 2) ∉ C && mId < c && (s.p0.outShare.lookup mId).isNone then do
-      let _ ← qIdealBack (.abortMul mId 0)
-      return (.ack, { s with p0 := { s.p0 with aborted := mId :: s.p0.aborted } })
+      match ← qIdealBack (.queryMul mId) with
+      | .mulStatus req _ _ _ =>
+        if (req 0).isSome then
+          let _ ← qIdealBack (.abortMul mId 0)
+          return (.ack, { s with p0 := { s.p0 with aborted := mId :: s.p0.aborted } })
+        else return (.ack, s)
+      | _ => return (.ack, s)
     else pure (.ack, s)
   else
     if (1 : Fin 2) ∉ C && mId < c && (s.p1.outShare.lookup mId).isNone then do
-      let _ ← qIdealBack (.abortMul mId 1)
-      return (.ack, { s with p1 := { s.p1 with aborted := mId :: s.p1.aborted } })
+      match ← qIdealBack (.queryMul mId) with
+      | .mulStatus req _ _ _ =>
+        if (req 1).isSome then
+          let _ ← qIdealBack (.abortMul mId 1)
+          return (.ack, { s with p1 := { s.p1 with aborted := mId :: s.p1.aborted } })
+        else return (.ack, s)
+      | _ => return (.ack, s)
     else pure (.ack, s)
 
 /-- Word-state dispatcher for outer `MulNetQ` scheduling queries. -/

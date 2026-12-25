@@ -173,7 +173,7 @@ theorem idealWF_stepBackdoor {c : ℕ} {s : HComMulState} (hs : IdealWF c s)
     dsimp only [HComMulState.stepBackdoor] at h
     split_ifs at h <;> exact idealWF_of_mem_pure h hs
   | abortMul _ _ =>
-    dsimp only [HComMulState.stepBackdoor] at h
+    dsimp only [HComMulState.stepBackdoor, HComMulState.abortMulSlot] at h
     split_ifs at h
     · exact idealWF_of_mem_pure h (idealWF_setMul_sameReq hs rfl)
     all_goals exact idealWF_of_mem_pure h hs
