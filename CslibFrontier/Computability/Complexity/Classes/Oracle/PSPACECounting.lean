@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Tim Huber. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Tim Huber
 -/
 
 module
@@ -17,7 +17,8 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Relativized counting classes inside `PSPACE^A`
 
-Whenever an oracle language `B` lies in `PSPACE^A` (`B ∈ PSPACEWithOracle A encBits`), deterministic
+Library formulations over the oracle Turing machine setup of [AroraBarak09, Section 3.4]: whenever
+an oracle language `B` lies in `PSPACE^A` (`B ∈ PSPACEWithOracle A encBits`), deterministic
 polynomial space, majority polynomial time, and parity polynomial time relative to `B` all lie
 inside `PSPACE^A`:
 
@@ -30,10 +31,15 @@ inside `PSPACE^A`:
 3. `⊕P^B ⊆ PSPACE^A` (`Cslib.Complexity.ParityPWithOracle_subset_PSPACEWithOracle`), proved by
    lifting the `P^B` parity verifier into `PSPACE^A` and reading bit `0` of the streamed count.
 
-Together with `Cslib.Complexity.exists_oracle_parityPWithPPOracle_not_subset` in
-`CslibFrontier.Computability.Complexity.Classes.Oracle.PPParityP`, these inclusions supply the
-`PP^{⊕P^A} ⊆ PSPACE^A` and `⊕P^{PP^A} ⊆ PSPACE^A` halves of [Fortnow, Section 4.1,
-p. 19][Fortnow2026Oracle].
+These general `B ∈ PSPACE^A` theorems are library formulations rather than verbatim statements from
+[AroraBarak09] or [Fortnow2026Oracle]. They generalize the empty-base-oracle bound
+`Cslib.Complexity.PPWithOracle_subset_PSPACE`, the `PP` containment relative to a `PSPACE^A` oracle
+and the `⊕P^A` bound in [Fortnow2026Oracle, Section 4.1, p. 19], and the relativized inclusion used
+for the composed `⊕P^{PP^A}` bound in [Fortnow2026Oracle, Lemma 4.3, p. 20]. Together with
+`Cslib.Complexity.exists_oracle_parityPWithPPOracle_not_subset` in
+`CslibFrontier.Computability.Complexity.Classes.Oracle.PPParityP`, they supply the
+`PP^{⊕P^A} ⊆ PSPACE^A` and `⊕P^{PP^A} ⊆ PSPACE^A` combinators used in
+[Fortnow2026Oracle, Section 4.1, p. 19; Lemma 4.3, p. 20].
 
 ## Main results
 
@@ -46,8 +52,10 @@ p. 19][Fortnow2026Oracle].
 ## References
 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 3.4][AroraBarak09]
+  (oracle Turing machine setup)
 * [L. Fortnow, *Resolving the Open Oracle Questions of Worlds to Die Harder For*, Section 4.1,
-  p. 19][Fortnow2026Oracle]
+  p. 19, and Lemma 4.3, p. 20][Fortnow2026Oracle] (`PP` containment relative to a `PSPACE^A` oracle,
+  `⊕P^A` bound, and composed `⊕P^{PP^A}` bound)
 -/
 
 public section
@@ -56,17 +64,19 @@ namespace Cslib.Complexity
 
 open _root_.Turing.MultiTapeTM
 
-/-- **`PSPACE^B ⊆ PSPACE^A` for `B ∈ PSPACE^A`** [AroraBarak09, Section 3.4; Fortnow2026Oracle,
-Section 4.1, p. 19]: simulating each query of a `PSPACE^B` machine with the `PSPACE^A` decider for
-`B` remains within polynomial space relative to `A`. -/
+/-- **`PSPACE^B ⊆ PSPACE^A` for `B ∈ PSPACE^A`** (library formulation over the oracle Turing
+machine setup of [AroraBarak09, Section 3.4]): simulating each query of a `PSPACE^B` machine with
+the `PSPACE^A` decider for `B` remains within polynomial space relative to `A`. -/
 theorem PSPACEWithOracle_subset_PSPACEWithOracle {α : Type} {A B : Set (List Bool)}
     (hB : B ∈ PSPACEWithOracle A encBits) (enc : α ↪ List Bool) :
     PSPACEWithOracle B enc ⊆ PSPACEWithOracle A enc := fun _ ⟨f, hf, hL⟩ =>
   ⟨f, hf.of_mem_PSPACEWithOracle hB, hL⟩
 
-/-- **`PP^B ⊆ PSPACE^A` for `B ∈ PSPACE^A`** [Fortnow2026Oracle, Section 4.1, p. 19]: the `P^B`
-majority verifier embeds into `PSPACE^A` via `hB`, and streaming its `2 ^ p(|enc a|)` witnesses
-compares twice the acceptance count against `2 ^ p(|enc a|)` in `PSPACE^A`. -/
+/-- **`PP^B ⊆ PSPACE^A` for `B ∈ PSPACE^A`** (library formulation; generalizes the `PP` containment
+relative to a `PSPACE^A` oracle in [Fortnow2026Oracle, Section 4.1, p. 19] and the empty-base-oracle
+bound `PPWithOracle_subset_PSPACE`): the `P^B` majority verifier embeds into `PSPACE^A` via `hB`,
+and streaming its `2 ^ p(|enc a|)` witnesses compares twice the acceptance count against
+`2 ^ p(|enc a|)` in `PSPACE^A`. -/
 theorem PPWithOracle_subset_PSPACEWithOracle {α : Type} {A B : Set (List Bool)}
     (hB : B ∈ PSPACEWithOracle A encBits) (enc : α ↪ List Bool) :
     PPWithOracle B enc ⊆ PSPACEWithOracle A enc := by
@@ -82,9 +92,11 @@ theorem PPWithOracle_subset_PSPACEWithOracle {α : Type} {A B : Set (List Bool)}
     fun a => ?_⟩
   simp only [hL a, r, decide_eq_true_eq, Nat.two_mul]
 
-/-- **`⊕P^B ⊆ PSPACE^A` for `B ∈ PSPACE^A`** [Fortnow2026Oracle, Section 4.1, p. 19]: the `P^B`
-counting verifier embeds into `PSPACE^A` via `hB`, and streaming its `2 ^ p(|enc a|)` witnesses
-reads bit `0` of the acceptance count in `PSPACE^A`. -/
+/-- **`⊕P^B ⊆ PSPACE^A` for `B ∈ PSPACE^A`** (library formulation; generalizes the `⊕P^A` bound in
+[Fortnow2026Oracle, Section 4.1, p. 19] and supplies the relativized inclusion used for the composed
+`⊕P^{PP^A}` bound in [Fortnow2026Oracle, Lemma 4.3, p. 20]): the `P^B` counting verifier embeds into
+`PSPACE^A` via `hB`, and streaming its `2 ^ p(|enc a|)` witnesses reads bit `0` of the acceptance
+count in `PSPACE^A`. -/
 theorem ParityPWithOracle_subset_PSPACEWithOracle {α : Type} {A B : Set (List Bool)}
     (hB : B ∈ PSPACEWithOracle A encBits) (enc : α ↪ List Bool) :
     ParityPWithOracle B enc ⊆ PSPACEWithOracle A enc := by

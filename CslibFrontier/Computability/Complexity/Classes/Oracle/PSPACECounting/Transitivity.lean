@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Tim Huber. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Tim Huber
 -/
 
 module
@@ -41,6 +41,7 @@ into a single `MultiTapePTM` witnessing `ComputableInPolySpaceWithOracle A`.
 ## References
 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 3.4][AroraBarak09]
+  (oracle Turing machine setup)
 -/
 
 namespace Cslib.Complexity

@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Tim Huber. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Tim Huber
 -/
 
 module
@@ -42,6 +42,10 @@ Correctness of the final count reuses `Cslib.Complexity.streamAcceptCount_eq_acc
 ## References
 
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 3.4][AroraBarak09]
+  (oracle Turing machine setup)
+* [L. Fortnow, *Resolving the Open Oracle Questions of Worlds to Die Harder For*, Section 4.1,
+  p. 19, and Lemma 4.3, p. 20][Fortnow2026Oracle] (background motivation for relativized `PP` and
+  `⊕P` containments inside `PSPACE^A`)
 -/
 
 namespace Cslib.Complexity
