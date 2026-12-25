@@ -42,10 +42,6 @@ namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
 open Cslib.SignedDigitStream Cslib.RowCompression NormalizedMoments
 open Cslib.LogSpaceDerandomization.FourthRootHierarchyParams
-open Turing.CounterProgram Turing.CounterProgram.WithCalls Turing.CounterProgram.WithCalls.Digits
-
-attribute [-simp] List.getD_eq_getElem?_getD
-attribute [local simp] List.getD_cons_succ List.getD_cons_zero
 
 section Task
 
@@ -54,21 +50,21 @@ variable {P : ℕ} [NeZero P] (read : DescriptorRead concreteParams.m) (p : Esti
   (x : ZMod P)
 
 /-- The candidates of the group `j`: the list before the group, followed by the new terms. -/
-@[expose] noncomputable def encodedCand (j : ℕ) : ℕ → Option (ZMod P) :=
+noncomputable def encodedCand (j : ℕ) : ℕ → Option (ZMod P) :=
   candPos (CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j)
     (encodedGroupDigits read p N ζBits ηBits c margin τ M σ x j).position
     ((encodedCandidateRow read p N τ M σ x).term j)
 
 /-- **The old entry** at the representative of the candidate `c'` of the group `j`: the entry of
 the list before the group, or the default; zero without a representative. -/
-@[expose] noncomputable def encodedOldEntry (j c' : ℕ) (ν : Fin 2) : ℕ → Dig :=
+noncomputable def encodedOldEntry (j c' : ℕ) (ν : Fin 2) : ℕ → Dig :=
   ((encodedGroupDigits read p N ζBits ηBits c margin τ M σ x j).representatives
     (encodedCandidateRow read p N τ M σ x) concreteParams.K M j c').elim (fun _ => zeroDig) fun y =>
     (encodedGroupDigits read p N ζBits ηBits c margin τ M σ x j).lookup
       (CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j) y ν
 
 /-- The default digits after the group `j`. -/
-@[expose] noncomputable def encodedDefault (j : ℕ) : ℕ → Dig :=
+noncomputable def encodedDefault (j : ℕ) : ℕ → Dig :=
   (encodedGroupDigits read p N ζBits ηBits c margin τ M σ x (j + 1)).defaultDigit
 
 open Classical in
