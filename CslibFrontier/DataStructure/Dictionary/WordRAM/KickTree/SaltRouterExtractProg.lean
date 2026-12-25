@@ -50,9 +50,6 @@ The total memory cost is at most `9 * bktTableCells #items + 14` (`O(1 + #items 
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.sPrefActivePageCount_congr_outside_aux27`:
-  `vbaActivePageCount` of `sPrefVBAParams` is preserved across memories agreeing outside
-  `Aux27Footprint`.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.extractSPrefPre_mkSlotPayloadCtx`: constructor
   for `ExtractSPrefPre` on `mkSlotPayloadCtx` from large-regime bounds and arena fit/frontier.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.realizesBounded_extractSPrefSlots`:
@@ -79,17 +76,18 @@ The total memory cost is at most `9 * bktTableCells #items + 14` (`O(1 + #items 
   `SeedPrefixRep` and universe bounds on `U` and `V` are not required.
 * `ExtractSPrefPost.outside` records unbounded equality outside `Aux27Footprint` (not gated by
   `a < s₀.frontier`) so `FramedTriple.call` continuations can pass it directly to
-  `slotDecodeInvs_of_outside_aux27` and `sPrefActivePageCount_congr_outside_aux27`.
+  `slotDecodeInvs_of_outside_aux27` and `sPrefActivePageCount_congr_outside_aux27` from
+  `SaltBuildBaseProg`.
 * A closed source-level `private example` builds on `SaltBuildEnv.exists_init_witness` with an
   all-zero initial memory: it checks `ExtractSPrefPre` (via `extractSPrefPre_mkSlotPayloadCtx`),
   exercises `extractSPrefSlotsProg_framedTriple` on the empty Mode-0 bucket at slot `0`
   (`cnt = 0`), writes the Mode-1 singleton `{(1, 0)}` (word `3`) at slot `0` via
   `srWriteSPrefEntryProg_framedTriple` while preserving `FRTablesRep`, and on the resulting state
   exercises both the Mode-1 kept branch (`skipR = 0`, yielding `cnt = 1`, staged cell `1`, and
-  unchanged `vbaActivePageCount` via `sPrefActivePageCount_congr_outside_aux27`) and the Mode-1
-  skipped branch (`skipR = 1`, yielding `cnt = 0`). It does not invoke native compiled execution,
-  out-of-bounds guard-failure branches, or a collision-free multi-key (`m ≥ 2`) Mode-2 bucket
-  under `Seed 25`.
+  unchanged `vbaActivePageCount` via `sPrefActivePageCount_congr_outside_aux27` from
+  `SaltBuildBaseProg`) and the Mode-1 skipped branch (`skipR = 1`, yielding `cnt = 0`). It does not
+  invoke native compiled execution, out-of-bounds guard-failure branches, or a collision-free
+  multi-key (`m ≥ 2`) Mode-2 bucket under `Seed 25`.
 
 ## References
 
@@ -117,21 +115,7 @@ open Finset
 
 attribute [local wram_arith] offAuxRegion headerWords
 
-/-! ### 1. `AuxRegion 27` framing, input encoding, and safety precondition -/
-
-/-- `vbaActivePageCount` of the canonical `sPrefVBAParams` instance (`AuxRegion 21`) is preserved
-across any two memories agreeing outside `Aux27Footprint`. -/
-theorem sPrefActivePageCount_congr_outside_aux27 {c U V w k n_max base : ℕ} {m₁ m₂ : ℕ → ℕ}
-    (hth : kickThreshold c ≤ n_max) (hn : n_max < 2 ^ w)
-    (hfit : Fits w (base + totalSpace (largeParams c U V w k n_max)))
-    (hout : ∀ a ∉ Aux27Footprint (mkSlotRouterCtx c w n_max base), m₁ a = m₂ a) :
-    vbaActivePageCount (sPrefVBAParams (mkSlotPayloadCtx c U V w k n_max base)) m₁ =
-      vbaActivePageCount (sPrefVBAParams (mkSlotPayloadCtx c U V w k n_max base)) m₂ :=
-  vbaActivePageCount_congr (sPrefVBAEnv_mkSlotPayloadCtx hth hn hfit) fun a ⟨_, hhi⟩ =>
-    hout a fun hin => by
-      simp only [Aux27Footprint, Set.mem_Ico, sPrefVBAParams, mkSlotPayloadCtx, mkFRTablesParams,
-        mkSlotRouterCtx, SlotRouterCtx.offReg] at hhi hin
-      omega
+/-! ### 1. Input encoding and safety precondition -/
 
 /-- Flat input record `(fc, sPref, skipR, pcx)` for `extractSPrefSlotsProg`. -/
 structure ExtractSPrefInput where
@@ -174,11 +158,10 @@ private theorem aux27_stage_bounds {c U V w k n_max base : ℕ}
       Fits w (base + (mkSlotRouterCtx c w n_max base).offReg 27 +
         packedWords cap (ptrBits n_max) w) := by
   obtain ⟨hpw, hfit27, _, _⟩ := aux27_cap_fit hth hn (fits_hSpace_of_totalSpace hfit)
-  have hbkt := bktCapKick_le_z2CapKick hth
-  have hmono := packedWords_mono (k₁ := ptrBits n_max) (k₂ := ptrBits n_max) (w := w)
-    (show z2PageCells n_max + bktCapKick n_max ≤ z2PageCells n_max + z2CapKick c n_max + 2
-      by omega) le_rfl
-  exact ⟨hmono.trans hpw, hfit27.of_le (Nat.add_le_add_left hmono _)⟩
+  have hmono := packedWords_mono (w := w) ((Nat.add_le_add_left (bktCapKick_le_z2CapKick hth)
+    (z2PageCells n_max)).trans (Nat.le_add_right _ 2)) (Nat.le_refl (ptrBits n_max))
+  dsimp only [mkSlotRouterCtx, SlotRouterCtx.offReg] at hfit27 ⊢
+  exact ⟨hmono.trans hpw, by fits⟩
 
 /-- Construct `ExtractSPrefPre w (mkSlotPayloadCtx ...) s` whenever
 `base + totalSpace (largeParams ...)` fits in `w` bits and lies at or below `s.frontier`. -/
