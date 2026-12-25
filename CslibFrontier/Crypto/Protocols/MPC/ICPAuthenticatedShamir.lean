@@ -42,11 +42,10 @@ multiplication (all tracked under `#10426`).
    - **Honest-party acceptance (`icAuth_honest_always_accepted`):** under `2 * t + 1 ≤ n` and
      `|C| ≤ t`, every honest party `i ∉ C` is accepted despite arbitrary corrupt verification votes.
    - **Reconstruction soundness against two-round rushing active coalitions
-     (`icAuthProbAuth_reconstruct_sound_le`, `icAuthProb_reconstruct_sound_le`,
-     `icAuthAuth_reconstruct_sound_le`, `icAuth_reconstruct_sound_le`):** even against a stateful
-     randomized (`ProbComp`) two-round rushing adversary whose round-1 corrupt openings depend on
-     coalition `C`'s sharing-phase view and all honest round-1 broadcast openings, and whose
-     round-2 corrupt verification votes additionally depend on all honest round-2 broadcast
+     (`icAuthProbAuth_reconstruct_sound_le`, `icAuthProb_reconstruct_sound_le`):** even against a
+     stateful randomized (`ProbComp`) two-round rushing adversary whose round-1 corrupt openings
+     depend on coalition `C`'s sharing-phase view and all honest round-1 broadcast openings, and
+     whose round-2 corrupt verification votes additionally depend on all honest round-2 broadcast
      verification votes, reconstruction fails with probability at most
      `t * (n - t) / (|F| - 1)`.
    - **Exact sharing-phase privacy (`icAuth_view_eq_sim`, `icAuth_privacy`):** coalition `C`'s
@@ -93,7 +92,6 @@ multiplication (all tracked under `#10426`).
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProbTranscript`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProbAuthRun`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProbRun`,
-  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthAuthRun`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthRun`: threshold-`t + 1` verification
   and deterministic or `ProbComp` reconstruction experiments.
 
@@ -101,18 +99,16 @@ multiplication (all tracked under `#10426`).
 
 * `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_acceptedSet_authorized`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_accepted_forgery_with_of_ne`,
-  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_accepted_forgery_of_ne`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_corrupt_forgery_of_ne`:
   accepted-set authorization and corrupt forgery extraction lemmas.
 * `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_honest_always_accepted`: every honest
   party is accepted whenever `2 * t + 1 ≤ n` and `|C| ≤ t`.
 * `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProbAuthRun_ne_le_of_honestKeyEvent`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProbAuth_reconstruct_sound_le`,
-  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProb_reconstruct_sound_le`,
-  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthAuth_reconstruct_sound_le`,
-  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_reconstruct_sound_le`:
+  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProb_reconstruct_sound_le`:
   `t * (n - t) / (|F| - 1)` active reconstruction soundness against stateful randomized
-  (`ProbComp`) and deterministic two-round rushing coalitions.
+  (`ProbComp`) two-round rushing coalitions (covering deterministic `ICAuthAdversary` strategies
+  via `ICAuthAdversary.toProbAdversary`).
 * `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_view_eq_sim`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_privacy`: exact `t`-privacy of
   `icAuthShare`.
@@ -328,15 +324,6 @@ stateful randomized (`ProbComp`) two-round rushing adversary. -/
     ((icAuthProbTranscript C adv st).eval).map fun tv =>
       icAuthReconstruct params tv.2 tv.1
 
-/-- Deterministic active reconstruction experiment on an honest-dealer authenticated sharing
-`icAuthVectors (Shamir.share params r s)`. -/
-@[expose] noncomputable def icAuthAuthRun {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {n : ℕ} (params : Shamir.Params F (Fin n))
-    (C : Finset (Fin n)) (adv : ICAuthAdversary F n C)
-    (r : Shamir.Randomness params) (s : F) : PMF F :=
-  (icAuthVectors (Shamir.share params r s)).map fun st =>
-    icAuthReconstruct params (icAuthVotes C adv st) (icAuthOpenSigs C adv st)
-
 /-- Honest-dealer ICP-authenticated Shamir sharing + deterministic active reconstruction
 experiment. -/
 @[expose] noncomputable def icAuthRun {F : Type} [Field F] [Fintype F] [DecidableEq F]
@@ -354,15 +341,6 @@ pure transcript `(icAuthOpenSigs C adv st, icAuthVotes C adv st)`. -/
       PMF.pure (icAuthOpenSigs C adv st, icAuthVotes C adv st) := by
   simp only [icAuthProbTranscript, ICAuthAdversary.toProbAdversary, pure_bind, ProbComp.eval_pure]
   rfl
-
-/-- Running `icAuthProbAuthRun` on an embedded deterministic `ICAuthAdversary` agrees with
-`icAuthAuthRun`. -/
-@[simp] theorem icAuthProbAuthRun_toProbAdversary
-    {F : Type} [Field F] [Fintype F] [DecidableEq F] {n : ℕ}
-    (params : Shamir.Params F (Fin n)) (C : Finset (Fin n)) (adv : ICAuthAdversary F n C)
-    (r : Shamir.Randomness params) (s : F) :
-    icAuthProbAuthRun params C adv.toProbAdversary r s = icAuthAuthRun params C adv r s := by
-  simp [icAuthProbAuthRun, icAuthAuthRun, PMF.map, Function.comp_def]
 
 /-- Running `icAuthProbRun` on an embedded deterministic `ICAuthAdversary` agrees with
 `icAuthRun`. -/
@@ -471,22 +449,6 @@ theorem icAuth_accepted_forgery_with_of_ne {F : Type} [Field F] [DecidableEq F]
     exact hiNe (by simp [oS, icAuthOpenSigsWith, st, icAuthStateOf, h])
   exact ⟨i, hiA, hiC, hiNe⟩
 
-/-- Whenever active reconstruction fails (`≠ s`) under honest majority and `|C| ≤ t`, some
-corrupt party `i ∈ C` is accepted (`i ∈ icAuthAcceptedSet`) with an altered opened share
-`(oS i).val ≠ Shamir.share params r s i`. -/
-theorem icAuth_accepted_forgery_of_ne {F : Type} [Field F] [DecidableEq F]
-    {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
-    (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
-    (adv : ICAuthAdversary F n C) (r : Shamir.Randomness params) (s : F)
-    (y : Fin n → Fin n → F) (b : Fin n × Fin n → Fˣ)
-    (hne : icAuthReconstruct params
-        (icAuthVotes C adv (icAuthStateOf (Shamir.share params r s) y b))
-        (icAuthOpenSigs C adv (icAuthStateOf (Shamir.share params r s) y b)) ≠ s) :
-    let st := icAuthStateOf (Shamir.share params r s) y b
-    ∃ i ∈ icAuthAcceptedSet params (icAuthVotes C adv st),
-      i ∈ C ∧ (icAuthOpenSigs C adv st i).val ≠ Shamir.share params r s i :=
-  icAuth_accepted_forgery_with_of_ne params h2t C hC r s y b _ _ hne
-
 private theorem icAuth_corrupt_forgery_with_of_ne {F : Type} [Field F] [DecidableEq F]
     {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
     (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
@@ -546,14 +508,14 @@ sharing-phase view and all honest round-1 broadcast openings are independent of 
 unit keys `{p : Fin n × Fin n // p.2 ∉ C}`, conditioning on `(y, b_C)` and round-1 corrupt
 openings fixes all broadcast openings `oS` before honest-verifier keys are sampled. Thus, if every
 reconstruction failure (`≠ s`) implies a bad event `Bad y oS` depending only on honest-verifier
-keys and holding with probability at most `q` (`0 ≤ q`) under uniform `b : Fin n × Fin n → Fˣ`,
+keys and holding with probability at most `q` under uniform `b : Fin n × Fin n → Fˣ`,
 then `icAuthProbAuthRun params C adv r s` fails with probability at most `q`. -/
 theorem icAuthProbAuthRun_ne_le_of_honestKeyEvent
     {F : Type} [Field F] [Fintype F] [DecidableEq F]
     {n : ℕ} (params : Shamir.Params F (Fin n)) (C : Finset (Fin n))
     (adv : ICAuthProbAdversary F n C) (r : Shamir.Randomness params) (s : F)
     (Bad : (Fin n → Fin n → F) → (Fin n → BatchSignature F n) → Set (Fin n × Fin n → Fˣ))
-    {q : ℝ} (hq : 0 ≤ q)
+    {q : ℝ}
     (hIndep : ∀ y oS {b₁ b₂ : Fin n × Fin n → Fˣ},
       (∀ p : Fin n × Fin n, p.2 ∉ C → b₁ p = b₂ p) → (b₁ ∈ Bad y oS ↔ b₂ ∈ Bad y oS))
     (hFail : ∀ y b (cSigs : (i : C) → BatchSignature F n) (cVotes : (j : C) → Fin n → Bool),
@@ -565,6 +527,7 @@ theorem icAuthProbAuthRun_ne_le_of_honestKeyEvent
     ((icAuthProbAuthRun params C adv r s).toOuterMeasure {s' | s' ≠ s}).toReal ≤ q := by
   let sh := Shamir.share params r s
   let eC := Equiv.piEquivPiSubtypeProd (fun p : Fin n × Fin n => p.2 ∈ C) (fun _ => Fˣ)
+  have hq : 0 ≤ q := ENNReal.toReal_nonneg.trans (hBound 0 fun _ => ⟨0, 0⟩)
   refine (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hq).mp ?_
   rw [icAuthProbAuthRun, icAuthVectors, PMF.bind_map, ← PMF.uniformOfFintype_prod, PMF.bind_bind]
   refine PMF.toOuterMeasure_bind_le _ _ _ fun y => ?_
@@ -630,7 +593,6 @@ theorem icAuthProbAuth_reconstruct_sound_le {F : Type} [Field F] [Fintype F] [De
   let sh := Shamir.share params r s
   have h1 : 1 < Fintype.card F := Fintype.one_lt_card_iff.mpr ⟨0, 1, zero_ne_one⟩
   have hne : Fintype.card F - 1 ≠ 0 := by omega
-  have h1R : (1 : ℝ) < Fintype.card F := by exact_mod_cast h1
   let badPair (y : Fin n → Fin n → F) (oS : Fin n → BatchSignature F n)
       (ij : Fin n × Fin n) : Set (Fin n × Fin n → Fˣ) :=
     {b | (oS ij.1).val ≠ sh ij.1 ∧
@@ -639,7 +601,6 @@ theorem icAuthProbAuth_reconstruct_sound_le {F : Type} [Field F] [Fintype F] [De
       Set (Fin n × Fin n → Fˣ) :=
     ⋃ ij ∈ C ×ˢ Cᶜ, badPair y oS ij
   refine icAuthProbAuthRun_ne_le_of_honestKeyEvent params C adv r s Bad
-    (div_nonneg (Nat.cast_nonneg _) (by linarith))
     (fun y oS {b₁ b₂} hEq => by
       simp only [Bad, Set.mem_iUnion₂, Finset.mem_product, Finset.mem_compl]
       exact exists_congr fun ij => exists_congr fun hij => by
@@ -671,21 +632,6 @@ theorem icAuthProbAuth_reconstruct_sound_le {F : Type} [Field F] [Fintype F] [De
   rw [div_eq_mul_inv, ← Nat.cast_one (R := ℝ), ← Nat.cast_sub (le_of_lt h1)]
   ennreal_to_real using hle
 
-/-- **Fixed-Randomness Robust Reconstruction Soundness (deterministic two-round rushing,
-`t < n / 2`)**: for any fixed degree-`t` Shamir randomness `r` and secret `s`, authenticating
-`Shamir.share params r s` with honest-dealer `ICSignature` check vectors recovers `s` except with
-probability at most `t * (n - t) / (|F| - 1)` against any deterministic two-round rushing active
-coalition `|C| ≤ t` (`2 * t + 1 ≤ n`). See `icAuthProbAuth_reconstruct_sound_le` for stateful
-randomized (`ProbComp`) coalitions. -/
-theorem icAuthAuth_reconstruct_sound_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
-    (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
-    (adv : ICAuthAdversary F n C) (r : Shamir.Randomness params) (s : F) :
-    ((icAuthAuthRun params C adv r s).toOuterMeasure {s' | s' ≠ s}).toReal ≤
-      ((params.threshold * (n - params.threshold) : ℕ) : ℝ) / ((Fintype.card F : ℝ) - 1) := by
-  rw [← icAuthProbAuthRun_toProbAdversary]
-  exact icAuthProbAuth_reconstruct_sound_le params h2t C hC adv.toProbAdversary r s
-
 /-- **Honest-Dealer ICP-Authenticated Shamir Reconstruction Soundness (`ProbComp` two-round
 rushing, `t < n / 2`)**: under honest majority `2 * t + 1 ≤ n`, against any stateful randomized
 (`ProbComp`) two-round rushing active coalition `C` of size `≤ t`, `icAuthProbRun` recovers the
@@ -706,20 +652,6 @@ theorem icAuthProb_reconstruct_sound_le {F : Type} [Field F] [Fintype F] [Decida
     (PMF.toOuterMeasure_bind_le _ _ _ fun r =>
       (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hq).mpr
         (icAuthProbAuth_reconstruct_sound_le params h2t C hC adv r s))
-
-/-- **Honest-Dealer ICP-Authenticated Shamir Reconstruction Soundness (deterministic two-round
-rushing, `t < n / 2`)**: under honest majority `2 * t + 1 ≤ n`, against any deterministic
-two-round rushing active coalition `C` of size `≤ t`, `icAuthRun` recovers the exact secret `s`
-except with probability at most `t * (n - t) / (|F| - 1)`. See `icAuthProb_reconstruct_sound_le`
-for stateful randomized (`ProbComp`) coalitions. -/
-theorem icAuth_reconstruct_sound_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
-    (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
-    (adv : ICAuthAdversary F n C) (s : F) :
-    ((icAuthRun params C adv s).toOuterMeasure {s' | s' ≠ s}).toReal ≤
-      ((params.threshold * (n - params.threshold) : ℕ) : ℝ) / ((Fintype.card F : ℝ) - 1) := by
-  rw [← icAuthProbRun_toProbAdversary]
-  exact icAuthProb_reconstruct_sound_le params h2t C hC adv.toProbAdversary s
 
 /-- Bijection masking all honest-party check vectors held by corrupt verifiers `j ∈ C`. -/
 private def icAuthMaskEquiv {F : Type} [Field F] {n : ℕ} (C : Finset (Fin n)) (sh : Fin n → F) :

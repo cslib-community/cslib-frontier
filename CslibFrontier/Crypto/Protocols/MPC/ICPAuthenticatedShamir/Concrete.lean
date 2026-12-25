@@ -29,7 +29,7 @@ amplification, exact single-forger reconstruction success probability, threshold
 concrete `Game.IndistinguishableWithin` / `Game.SuccWithin` security, and asymptotic recovery:
 
 1. **Coalition-size soundness amplification (`icAuthProb_reconstruct_sound_choose_le`,
-   `icAuth_reconstruct_sound_choose_le`, `icAuthReconstruct_succWithin_of_card`):**
+   `icAuthReconstruct_succWithin_of_card`):**
    Under honest majority `2 * t + 1 ≤ n` and `c = |C| ≤ t`, any corrupt party can obtain at most
    `c` self-votes from `C` and must therefore forge check vectors against at least `t + 1 - c`
    independent honest verifiers in `Cᶜ`. Unioning over `(i, J)` with `i ∈ C` and
@@ -57,7 +57,7 @@ concrete `Game.IndistinguishableWithin` / `Game.SuccWithin` security, and asympt
      `1 - (1 - (|F| - 1)⁻¹) ^ (n - t)` (refutable against smaller `Game.SuccWithin` bounds via
      `Game.SuccWithin.not_of_lt`). Because only one corrupt party cheats rather than all `t` corrupt
      parties, this single-forger attack leaves a union-bound factor-of-`t` gap relative to
-     `icAuth_reconstruct_sound_le` when `t ≥ 2`, and for `t = 1, n ≥ 3` lies strictly below the
+     `icAuthProb_reconstruct_sound_le` when `t ≥ 2`, and for `t = 1, n ≥ 3` lies strictly below the
      union bound `(n - t) / (|F| - 1)` (for example `7 / 16 < 1 / 2` over `ZMod 5` with `n = 3,
      t = 1`).
    - `succProbability_icAuthReconstructGame_shiftForgeAdv_above_threshold`: for `t + 1 ≤ |C|`,
@@ -105,7 +105,6 @@ deterministic two-round rushing `ICAuthAdversary` strategies embed via
 
 * `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProbAuth_reconstruct_sound_choose_le`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthProb_reconstruct_sound_choose_le`,
-  `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuth_reconstruct_sound_choose_le`,
   `Cslib.Crypto.Protocols.MPC.ICPAuthenticatedShamir.icAuthReconstruct_succWithin_of_card`:
   honest-verifier threshold amplification bound
   `c * (n - c).choose (t + 1 - c) / (|F| - 1) ^ (t + 1 - c)` (vanishing at `c = 0`).
@@ -197,7 +196,6 @@ theorem icAuthProbAuth_reconstruct_sound_choose_le
   let Bad (y : Fin n → Fin n → F) (oS : Fin n → ICSignature.BatchSignature F n) :=
     ⋃ iJ ∈ C ×ˢ Cᶜ.powersetCard k, badSub y oS iJ
   refine icAuthProbAuthRun_ne_le_of_honestKeyEvent params C adv r s Bad
-    (div_nonneg (Nat.cast_nonneg _) (pow_nonneg (sub_nonneg.mpr (Nat.one_le_cast.mpr h1.le)) _))
     (fun y oS {b₁ b₂} hEq => by
       simp only [Bad, Set.mem_iUnion₂, Finset.mem_product, badSub, Set.mem_ofPred_eq]
       exact exists_congr fun iJ => exists_congr fun hiJ => and_congr_right' <|
@@ -261,19 +259,6 @@ theorem icAuthProb_reconstruct_sound_choose_le {F : Type} [Field F] [Fintype F] 
     (PMF.toOuterMeasure_bind_le _ _ _ fun r =>
       (ENNReal.le_ofReal_iff_toReal_le (PMF.toOuterMeasure_ne_top _ _) hq).mpr
         (icAuthProbAuth_reconstruct_sound_choose_le params h2t C hC adv r s))
-
-/-- **Honest-Verifier Threshold Amplification (deterministic two-round rushing, `2t + 1 ≤ n`,
-`|C| ≤ t`):** specialization of `icAuthProb_reconstruct_sound_choose_le` to deterministic two-round
-rushing `ICAuthAdversary` strategies. -/
-theorem icAuth_reconstruct_sound_choose_le {F : Type} [Field F] [Fintype F] [DecidableEq F]
-    {n : ℕ} (params : Shamir.Params F (Fin n)) (h2t : 2 * params.threshold + 1 ≤ n)
-    (C : Finset (Fin n)) (hC : C.card ≤ params.threshold)
-    (adv : ICAuthAdversary F n C) (s : F) :
-    ((icAuthRun params C adv s).toOuterMeasure {s' | s' ≠ s}).toReal ≤
-      ((C.card * (n - C.card).choose (params.threshold + 1 - C.card) : ℕ) : ℝ) /
-        ((Fintype.card F : ℝ) - 1) ^ (params.threshold + 1 - C.card) := by
-  rw [← icAuthProbRun_toProbAdversary]
-  exact icAuthProb_reconstruct_sound_choose_le params h2t C hC adv.toProbAdversary s
 
 end Amplification
 

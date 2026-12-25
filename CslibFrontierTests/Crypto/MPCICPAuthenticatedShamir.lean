@@ -26,9 +26,10 @@ Non-redundant finite witnesses for
    - Concrete **cheating-event satisfiability witness**: when unit keys satisfy `b (0, 1) = 1`
      and `b (0, 2) = 1`, party `0` shifts its share from `0` to `1` with mask `-1`, passing both
      honest verifiers and forcing `icAuthReconstruct` to output a nonzero secret (`≠ 0`) on a
-     supported outcome of `icAuthAuthRun`.
+     supported outcome of `icAuthProbAuthRun`.
 2. **`icAuthWitness13_sound_lt_one` (`ZMod 13`, `n = 5, t = 2`, `2 * t + 1 ≤ n < 3 * t + 1`):**
-   - Evaluates `icAuth_reconstruct_sound_le` to a concrete `< 1` regime (`≤ 6 / 12 = 1 / 2 < 1`).
+   - Evaluates `icAuthProb_reconstruct_sound_le` to a concrete `< 1` regime
+     (`≤ 6 / 12 = 1 / 2 < 1`).
 3. **Concrete-security amplification, single-forger success probability, threshold breaks, and
    asymptotics:**
    - Single-corrupt honest-verifier threshold amplification (`1 / 24` over `ZMod 13`, `n = 5, t = 2`
@@ -85,8 +86,8 @@ def icAuthParams13 : Shamir.Params (ZMod 13) (Fin 5) where
 - With `bBad (0, 1) = 2`, party `0`'s shift forgery fails honest verifier `1`
   (`icAuthAccepted = false`) and `icAuthReconstruct` recovers the exact secret `0`.
 - With `bGood _ = 1`, party `0`'s shift forgery fools both honest verifiers `1, 2`
-  (`icAuthAccepted = true`) and yields a supported output of `icAuthAuthRun` strictly different from
-  the dealt secret `0`. -/
+  (`icAuthAccepted = true`) and yields a supported output of `icAuthProbAuthRun` strictly different
+  from the dealt secret `0`. -/
 theorem icAuthWitness5_forgery_satisfiability_and_rejection :
     let C : Finset (Fin 3) := {0}
     let sh : Fin 3 → ZMod 5 := Shamir.share icAuthParams5 0 0
@@ -104,7 +105,7 @@ theorem icAuthWitness5_forgery_satisfiability_and_rejection :
       icAuthReconstruct icAuthParams5 (icAuthVotes C adv stBad) (icAuthOpenSigs C adv stBad) = 0 ∧
       icAuthAccepted icAuthParams5 (icAuthVotes C adv stGood) 0 = true ∧
       icAuthReconstruct icAuthParams5 (icAuthVotes C adv stGood) (icAuthOpenSigs C adv stGood) ≠ 0 ∧
-      ∃ s' ∈ (icAuthAuthRun icAuthParams5 C adv 0 0).support, s' ≠ 0 := by
+      ∃ s' ∈ (icAuthProbAuthRun icAuthParams5 C adv.toProbAdversary 0 0).support, s' ≠ 0 := by
   intro C sh y bGood u2 bBad adv stGood stBad
   have hsh : sh = 0 := funext fun i => Shamir.share_zero icAuthParams5 i
   have hstBad : stBad = icAuthStateOf 0 y bBad := by simp only [stBad, hsh]
@@ -150,17 +151,18 @@ theorem icAuthWitness5_forgery_satisfiability_and_rejection :
   refine ⟨hstBad ▸ by decide, hstBad ▸ by decide, hRecBad, hstGood ▸ by decide, hRecGood,
     icAuthReconstruct icAuthParams5 (icAuthVotes C adv stGood) (icAuthOpenSigs C adv stGood), ?_,
     hRecGood⟩
-  rw [icAuthAuthRun, icAuthVectors, PMF.map_comp, PMF.mem_support_map_iff]
-  refine ⟨(y, bGood), (PMF.mem_support_iff _ _).mpr ?_, rfl⟩
-  rw [Cslib.Probability.PMF.uniformOfFintype_apply]
-  exact ENNReal.inv_ne_zero.mpr (ENNReal.natCast_ne_top _)
+  rw [icAuthProbAuthRun, icAuthVectors, PMF.bind_map, PMF.mem_support_bind_iff]
+  refine ⟨(y, bGood), Cslib.Probability.PMF.mem_support_uniformOfFintype _, ?_⟩
+  rw [Function.comp_apply, eval_icAuthProbTranscript_toProbAdversary, PMF.pure_map,
+    PMF.mem_support_pure_iff]
 
 /-- Concrete `n = 5, t = 2` soundness bound evaluation over `ZMod 13` (`|Fˣ| = 12`):
 failure probability is `≤ 6 / 12 = 1 / 2 < 1` (strictly in the non-vacuous `< 1` regime). -/
 theorem icAuthWitness13_sound_lt_one (C : Finset (Fin 5)) (hC : C.card ≤ 2)
-    (adv : ICAuthAdversary (ZMod 13) 5 C) (s : ZMod 13) :
-    ((icAuthRun icAuthParams13 C adv s).toOuterMeasure {s' | s' ≠ s}).toReal ≤ (1 : ℝ) / 2 := by
-  have h := icAuth_reconstruct_sound_le icAuthParams13 (by decide) C hC adv s
+    (adv : ICAuthProbAdversary (ZMod 13) 5 C) (s : ZMod 13) :
+    ((icAuthProbRun icAuthParams13 C adv s).toOuterMeasure
+      {s' | s' ≠ s}).toReal ≤ (1 : ℝ) / 2 := by
+  have h := icAuthProb_reconstruct_sound_le icAuthParams13 (by decide) C hC adv s
   rw [ZMod.card 13] at h
   change _ ≤ ((2 * (5 - 2) : ℕ) : ℝ) / ((13 : ℝ) - 1) at h
   exact h.trans (by norm_num)
@@ -180,11 +182,12 @@ private def icAuthParamsNoHM : Shamir.Params (ZMod 5) (Fin 2) where
 /-- Concrete coalition-size amplification (`n = 5, t = 2` over `ZMod 13`, `|C| = 1`): failure
 probability drops by `12x` from `1 / 2` to `1 * 6 / 12 ^ 2 = 1 / 24`. -/
 example :
-    ((icAuthRun icAuthParams13 ({0} : Finset (Fin 5))
-        (icAuthShiftForgeAdv ({0} : Finset (Fin 5)) 0) 0).toOuterMeasure
+    ((icAuthProbRun icAuthParams13 ({0} : Finset (Fin 5))
+        (icAuthShiftForgeAdv ({0} : Finset (Fin 5)) 0).toProbAdversary 0).toOuterMeasure
         {s' | s' ≠ 0}).toReal ≤ (1 : ℝ) / 24 := by
-  have h := icAuth_reconstruct_sound_choose_le icAuthParams13 (by decide) ({0} : Finset (Fin 5))
-    (by decide) (icAuthShiftForgeAdv ({0} : Finset (Fin 5)) 0) 0
+  have h := icAuthProb_reconstruct_sound_choose_le icAuthParams13 (by decide)
+    ({0} : Finset (Fin 5)) (by decide)
+    (icAuthShiftForgeAdv ({0} : Finset (Fin 5)) 0).toProbAdversary 0
   rw [ZMod.card 13] at h
   have hcard : ({0} : Finset (Fin 5)).card = 1 := by decide
   rw [hcard] at h
@@ -547,12 +550,10 @@ private lemma icAuthAcceptedSet_forgeSigs13 (sh : Fin 5 → ZMod 13)
       fun p hp => hb p hp 3 (by decide)
     have hv4 := icAuthHonestVotes_forgeSigs13 sh y b ⟨4, by decide⟩ i
       fun p hp => hb p hp 4 (by decide)
-    have h0C : (0 : Fin 5) ∈ icAuthC13 := by decide
-    have h1C : (1 : Fin 5) ∈ icAuthC13 := by decide
     have h2C : (2 : Fin 5) ∉ icAuthC13 := by decide
     have h3C : (3 : Fin 5) ∉ icAuthC13 := by decide
     have h4C : (4 : Fin 5) ∉ icAuthC13 := by decide
-    simp only [icAuthVotesWith, h0C, h1C, h2C, h3C, h4C, ↓reduceDIte, hv2, hv3, hv4, hi,
+    simp only [icAuthVotesWith, mem0_C13, mem1_C13, h2C, h3C, h4C, ↓reduceDIte, hv2, hv3, hv4, hi,
       not_true_eq_false, false_or, decide_eq_true_eq]
     rfl
 
@@ -678,11 +679,10 @@ private lemma icAuthAccepted_forgeSigs13_corruptVotes (r : Shamir.Randomness icA
         (if b (i, 2) = 1 then 1 else 0) +
         (if b (i, 3) = 1 then 1 else 0) +
         (if b (i, 4) = 1 then 1 else 0) := by
+  rw [hvotes] at hne
   obtain ⟨i, hiAcc, hiC, _⟩ :=
-    icAuth_accepted_forgery_of_ne icAuthParams13 (by decide) icAuthC13 (by decide) adv r s y b hne
-  change i ∈ icAuthAcceptedSet icAuthParams13 _ at hiAcc
-  rw [hvotes] at hiAcc
-  dsimp only [icAuthOpenSigs] at hiAcc
+    icAuth_accepted_forgery_with_of_ne icAuthParams13 (by decide) icAuthC13 (by decide) r s y b
+      _ cV hne
   rw [hadv, icAuthAcceptedSet_forgeSigs13 _ y b hb cV, Finset.mem_filter] at hiAcc
   exact ⟨i, hiC, hiAcc.2.resolve_left (not_not.mpr hiC)⟩
 
