@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.BlumComplexity.Basic
+public import Mathlib.Order.PartialSups
 import CslibFrontier.Computability.BlumComplexity.Cancellation
 import Mathlib.Algebra.Order.SuccPred.PartialSups
 import Mathlib.Order.SuccPred.Nat
@@ -174,7 +175,7 @@ private theorem exists_index (T : ℕ → ℕ → ℕ) (c : Code) (N : ℕ)
 
 /-- The partial suprema `max (T 0 n) … (T i n)` of a uniformly computable family are uniformly
 computable. -/
-private theorem computable_partialSups {T : ℕ → ℕ → ℕ} (hT : Computable₂ T) :
+theorem computable_partialSups {T : ℕ → ℕ → ℕ} (hT : Computable₂ T) :
     Computable₂ fun i n => partialSups (fun k => T k n) i := by
   refine (Computable.nat_rec (f := fun p : ℕ × ℕ => p.1) (g := fun p => T 0 p.2)
     (h := fun p q => max q.2 (T (q.1 + 1) p.2)) Computable.fst

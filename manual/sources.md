@@ -2071,7 +2071,8 @@ Cited in [`ToeplitzPacking.lean`](../CslibFrontier/Computability/Circuit/Linear/
 
 Manuel Blum.
 *A Machine-Independent Theory of the Complexity of Recursive Functions*.
-Journal of the ACM 14(2), 322–336, 1967. https://doi.org/10.1145/321386.321395 . Bibliographic metadata checked on 2026-11-07; the manual attributes only the two axioms, recursive relatedness and the speed-up theorem to this paper.
+Journal of the ACM 14(2), 322–336, 1967. https://doi.org/10.1145/321386.321395 . Bibliographic metadata checked on 2026-11-07; the manual attributes only the two axioms, recursive relatedness, the speed-up theorem and the compression theorem to this paper.
+The number and exact wording of the compression theorem have not been checked there.
 The manual also mentions the customary attribution of the measure-independent theorem on arbitrarily complex functions to this paper (and to Rabin, 1960); that attribution and any theorem locator are unverified.
 
 <a id="blumfurstkearnslipton93"></a>
