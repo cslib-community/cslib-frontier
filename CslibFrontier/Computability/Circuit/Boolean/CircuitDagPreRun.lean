@@ -21,9 +21,14 @@ the nodes. `preRunStep` performs the same search one step at a time, with the wo
 done kept on an explicit stack of `PreCont` frames. A state is a call `.call fuel i w ks` (list
 the outputs of node `i` carrying wire `w` with node fuel `fuel`, then pass the list to the frames
 `ks`), a return `.ret val ks`, or `.fail`. A call reads the answer at a leaf-like node, or calls
-a child after pushing the frames that shift, join or collect the child's answer. Every list that
-is returned is checked against a length cap `cap`, and every wire that enters a call against a
-wire cap, so the size of each state stays bounded.
+a child after pushing the frames that shift, join or collect the child's answer. The lists that
+a step builds are checked against a length cap `cap` (a composition accumulator against
+`cap * cap`), and every wire that enters a call against a wire cap. Some steps pass on a returned
+list unchecked: a return with an empty stack keeps it, `PreCont.appSecond` stores it in
+`PreCont.appJoin`, and `PreCont.compCollect` stores its tail in `PreCont.compNext`. So the caps
+bound the states of a run from a call with an empty stack, as in `outPreimagesBounded`: from a
+state whose lists and wires are within the caps, a step gives another such state with at most one
+more frame.
 
 The machine differs from `Dag.outPreimagesDesc` in three places, each of which keeps a step cheap.
 Wire and substitution nodes use the capped preimage searches `wirePreimagesBounded` and
@@ -243,7 +248,8 @@ def preCallStep (members : F → ℕ → ℕ → ℕ → List ℕ) (par : PrePar
   else .fail
 
 /-- One step of the output-preimage machine. A failed search clears the stack, and a list is
-passed to the top frame. -/
+passed to the top frame. Some steps pass a list on without checking it, so the caps of `par` bound
+the next state only when they bound this one. -/
 def preRunStep (members : F → ℕ → ℕ → ℕ → List ℕ) (par : PrePar F) : PreState → PreState
   | .fail => .fail
   | .ret none _ => .ret none []
