@@ -5,6 +5,8 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conjecture
+import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.GraphProblems
+import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.NumberSetProblems
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 
 /-!
@@ -17,6 +19,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 * Concrete runs of the SAT padding: the padding clause, read-back, and the preservation of
   satisfiability on a satisfiable and an unsatisfiable formula.
 * Client use of the SAT-variant isomorphisms through transitivity.
+* Concrete runs of the graph, number and set paddings, with the boundary cases that explain the
+  undeclared vertex and the positivity of the recorded number, and client use of the resulting
+  isomorphisms.
 -/
 
 open Turing.MultiTapeTM Cslib.Complexity Cslib.Logic.PL
@@ -155,5 +160,60 @@ example (h : BermanHartmanisConjecture) :
       (cnfDecoder.decode ⁻¹' ThreeSAT) :=
   h _ _ (CookLevin.SAT_npComplete.preimage_decode cnfDecoder)
     (ThreeSAT_npComplete.preimage_decode cnfDecoder)
+
+/-! ### Concrete runs of the graph, number and set paddings -/
+
+/-- Padding a graph records `5` as a loop at the undeclared vertex `1 + 2 + 5`. -/
+example : (⟨[1, 2], [(1, 2)]⟩ : Graph).pad 5 = ⟨[1, 2], [(8, 8), (1, 2)]⟩ ∧
+    ((⟨[1, 2], [(1, 2)]⟩ : Graph).pad 5).unpad = 5 := by
+  decide
+
+/-- A loop at the declared vertex `5` is a directed Hamiltonian cycle, so a directed padding must
+avoid the declared vertices. -/
+example : (⟨[5], [(5, 5)]⟩ : Graph) ∈ DirHamCycle :=
+  ⟨[5], by simp, by simp, by simp, by simp⟩
+
+/-- `Graph.pad` does avoid them: recording `5` creates no directed Hamiltonian cycle. -/
+example : (⟨[5], []⟩ : Graph).pad 5 ∉ DirHamCycle := by
+  rintro ⟨p, -, hp, hne, hch⟩
+  obtain ⟨a, l, rfl⟩ := List.exists_cons_of_ne_nil hne
+  have ha : a = 5 := by simpa using hp a
+  cases l <;> simp [ha, Graph.pad] at hch
+
+/-- Padding a subset-sum instance records `2` as a number above the target. -/
+example : SubsetSum.pad ⟨[3, 4], 7⟩ 2 = ⟨[9, 3, 4], 7⟩ ∧
+    SubsetSum.unpad ⟨[9, 3, 4], 7⟩ = 2 := by
+  decide
+
+/-- Padding preserves a solvable and an unsolvable subset-sum instance. -/
+example : SubsetSum.pad ⟨[3, 4], 7⟩ 2 ∈ SubsetSum ∧ SubsetSum.pad ⟨[1], 2⟩ 1 ∉ SubsetSum := by
+  rw [SubsetSum.pad_mem_iff (by decide), SubsetSum.pad_mem_iff (by decide)]
+  constructor
+  · exact mem_SubsetSum_iff_sublist.2 ⟨[3, 4], .refl _, rfl⟩
+  · rw [mem_SubsetSum_iff_sublist]
+    rintro ⟨s, hs, hsum⟩
+    rcases List.sublist_singleton.1 hs with rfl | rfl <;> simp at hsum
+
+/-- Recording `0` could create a solution, so the recorded number must be positive. -/
+example : SubsetSum.pad ⟨[1], 2⟩ 0 ∈ SubsetSum :=
+  mem_SubsetSum_iff_sublist.2 ⟨[2], by decide, rfl⟩
+
+/-- The partition, knapsack, cut, hitting-set and exact-cover paddings, and their read-back. -/
+example : Partition.pad [1, 3] 2 = [6, 6, 1, 3] ∧ Partition.unpad [6, 6, 1, 3] = 2 ∧
+    Knapsack.pad ⟨[⟨1, 1⟩], 1, 1⟩ 2 = ⟨[⟨2, 0⟩, ⟨1, 1⟩], 1, 1⟩ ∧
+    MaxCut.pad ⟨[⟨0, 1, 3⟩], 3⟩ 2 = ⟨[⟨2, 2, 0⟩, ⟨0, 1, 3⟩], 3⟩ ∧
+    HittingSet.pad ⟨⟨[1, 2], [[1, 2]]⟩, 1⟩ 2 = ⟨⟨[5, 1, 2], [[1, 2]]⟩, 1⟩ ∧
+    HittingSet.unpad ⟨⟨[5, 1, 2], [[1, 2]]⟩, 1⟩ = 2 ∧
+    ThreeExactCover.pad [[0, 1, 2]] 2 = [[5, 6, 7], [0, 1, 2]] ∧
+    ThreeExactCover.unpad [[5, 6, 7], [0, 1, 2]] = 2 := by
+  decide
+
+/-- `Clique` and `SubsetSum` are polynomial-time isomorphic, through `SAT`. -/
+example : PolyTimeIsomorphic encCliqueInstance encSubsetSum Clique SubsetSum :=
+  polyTimeIsomorphic_SAT_Clique.symm.trans polyTimeIsomorphic_SAT_SubsetSum
+
+/-- `HamCycle` and `ThreeExactCover` are in `P` together, from the isomorphisms. -/
+example : HamCycle ∈ P encGraph ↔ ThreeExactCover ∈ P encNatSetList :=
+  (polyTimeIsomorphic_SAT_HamCycle.symm.trans polyTimeIsomorphic_SAT_ThreeExactCover).mem_P_iff
 
 end CslibFrontierTests.BermanHartmanis
