@@ -18,7 +18,7 @@ import CslibFrontier.Tactic.EncLen
 # Encoded-State Growth and Request-Cost Bounds for `authGMWHybridWord`
 
 Proves the two quantitative bounds consumed privately by `AuthGMWMultiParty.AuthGMWWordState` to
-certify `authGMWHybridWord` and compose it via `PPTCertificate.isPPT_comp_of_steady_budget` (#1212):
+certify `authGMWHybridWord` and compose it via `StepPolyBounded.isPPT_comp` (#1212):
 
 1. **Steady additive state growth** (`length_partyStep_hybrid_le`, `length_netHandleWord_le`): every
    party or outer-network activation increases `(encHybridState n st).length` by at most
@@ -28,9 +28,9 @@ certify `authGMWHybridWord` and compose it via `PPTCertificate.isPPT_comp_of_ste
    every subroutine query issued by `netHandleWord κ c C q st` references slot and multiplication
    IDs strictly below `mpGMWMultiStride n κ * c` or `1 + mpGMWPairStride κ * c` and opening lists of
    length at most `n + 3`. Combining the per-query cost bound `singleQueryCostBound n κ c` (via
-   `OracleComp.QueriesSatisfy` and `OracleComp.IsQueryBounded.isCostBounded_mul`) with the existing
-   call-count bound `authGMWHybrid_polyBounded` (transferred along `map_netHandleWord`) yields
-   `IsCostBounded (subIface n).requestCost (netHandleWord κ c C q st) (netCostBound n κ c)`.
+   `ProbOracleComp.QueriesSatisfy` and `OracleComp.IsQueryBounded.isCostBounded_mul`) with the
+   existing call-count bound `authGMWHybrid_polyBounded` (transferred along `map_netHandleWord`)
+   yields `IsCostBounded (subIface n).requestCost (netHandleWord κ c C q st) (netCostBound n κ c)`.
 
 All declarations live in `Cslib.Crypto.Protocols.UC.AuthGMWWordState` in this library's fixed-`n`,
 static-corruption, pull-based word-port UC model; no equivalence with interactive Turing machine UC
@@ -642,19 +642,13 @@ private theorem cost_pair_le {n κ c : ℕ} [NeZero n] (i : Fin n) {x : HComMulI
 
 private abbrev SubQueriesLe {n : ℕ} [NeZero n] {α : Type} (Q : ℕ)
     (prog : ProbOracleComp (AuthGMWSubSpec n) α) : Prop :=
-  OracleComp.QueriesSatisfy (fun q => (subIface n).requestCost q ≤ Q) prog
+  ProbOracleComp.QueriesSatisfy (fun q => (subIface n).requestCost (.inr q) ≤ Q) prog
 
 private theorem sq_bind {n : ℕ} [NeZero n] {α β : Type} {Q : ℕ}
     {m : ProbOracleComp (AuthGMWSubSpec n) α}
     {k : α → ProbOracleComp (AuthGMWSubSpec n) β}
     (hm : SubQueriesLe Q m) (hk : ∀ a, SubQueriesLe Q (k a)) : SubQueriesLe Q (m >>= k) :=
   hm.bind hk
-
-private theorem sq_sample {n : ℕ} [NeZero n] {α : Type} {Q : ℕ} (m : ProbComp α) :
-    SubQueriesLe (n := n) Q (ProbOracleComp.sample m) := by
-  induction m with
-  | pure a => exact .pure a
-  | liftBind k _ ih => exact OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨Nat.zero_le Q, ih⟩
 
 private theorem sq_ite {n : ℕ} [NeZero n] {α : Type} {Q : ℕ} {P : Prop} [Decidable P]
     {t e : ProbOracleComp (AuthGMWSubSpec n) α}
@@ -675,12 +669,12 @@ private theorem sq_dite {n : ℕ} [NeZero n] {α : Type} {Q : ℕ} {P : Prop} [D
 
 private theorem sq_qMH {n κ c : ℕ} [NeZero n] (i : Fin n) {x : MultiHComInput n}
     (hx : GoodMH n κ c x) : SubQueriesLe (singleQueryCostBound n κ c) (authGMWQueryMH i x) :=
-  OracleComp.QueriesSatisfy.query (cost_mh_le i hx)
+  .query (cost_mh_le i hx)
 
 private theorem sq_qPair {n κ c : ℕ} [NeZero n] (i j : Fin n) (hne : i ≠ j) {x : HComMulInput}
     (hx : GoodPair n κ c x) :
     SubQueriesLe (singleQueryCostBound n κ c) (authGMWQueryPair i j hne x) :=
-  OracleComp.QueriesSatisfy.query (cost_pair_le i hx)
+  .query (cost_pair_le i hx)
 
 private theorem sq_foldlM {n : ℕ} [NeZero n] {ι β : Type} {Q : ℕ} (xs : List ι) (init : β)
     {step : β → ι → ProbOracleComp (AuthGMWSubSpec n) β}
@@ -895,7 +889,7 @@ private theorem sq_netSacA {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n)
     rcases hg with ⟨⟨⟨⟨hw, ht⟩, _⟩, _⟩, _⟩
     cases ha : wireOpAsAnd ((st.party i).wireCmdAt c w) <;> try exact .pure _
     obtain ⟨_, h2⟩ := wireOpAsAnd_wireCmdAt_lt ha
-    exact sq_bind (sq_sample _) fun _ => sq_bind (sq_qMH i (len_ms_le hw ht)) fun _ =>
+    exact sq_bind (.sample _) fun _ => sq_bind (sq_qMH i (len_ms_le hw ht)) fun _ =>
       sq_bind (sq_forPeers i fun j h =>
         sq_bind (sq_qPair i j h (len_ps_le hw ht)) fun _ =>
         sq_bind (sq_qPair i j h ⟨len_mid_le hw ht, len_ps_le hw ht, len_ps_le h2 trivial,
@@ -925,7 +919,7 @@ private theorem sq_netSacA {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n)
         sq_bind (sq_qMH i (len_ms_le hw ht)) fun _ =>
         sq_bind (sq_qMH i (len_ms_le hw ht)) fun _ => .pure _
     · split_ifs <;> try exact .pure _
-      exact sq_bind (sq_sample _) fun _ => sq_bind (sq_qMH i (len_ms_le hw ht)) fun _ => .pure _
+      exact sq_bind (.sample _) fun _ => sq_bind (sq_qMH i (len_ms_le hw ht)) fun _ => .pure _
 
 private theorem sq_netSacB {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n)
     (w t : ℕ) (st : HybridState n) :
@@ -994,7 +988,7 @@ private theorem sq_netSync {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n)
     split_ifs with hne hg <;> try exact .pure _
     simp only [Bool.and_eq_true] at hg
     obtain ⟨hw, hr, hk, _, _⟩ := syncKey_valid_parts hg.1.1.2
-    exact sq_bind (sq_sample _) fun _ =>
+    exact sq_bind (.sample _) fun _ =>
       sq_bind (sq_qMH sk.sender (len_ms_le hw ⟨hk, hr⟩)) fun _ =>
       sq_bind (sq_qPair sk.sender sk.verifier hne (len_ps_le hw ⟨hk, hr⟩)) fun _ => .pure _
   · dsimp only [netSyncChallenge]
@@ -1005,7 +999,7 @@ private theorem sq_netSync {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n)
       sq_bind (sq_qMH sk.verifier (len_ms_le hw ⟨hk, hr⟩)) fun _ =>
       sq_bind (sq_qPair sk.verifier sk.sender hne (len_ps_le hw hp)) fun _ =>
       sq_bind (sq_qPair sk.verifier sk.sender hne (len_ps_le hw ⟨hk, hr⟩)) fun _ => ?_
-    split_ifs <;> first | exact .pure _ | exact sq_bind (sq_sample _) fun _ => .pure _
+    split_ifs <;> first | exact .pure _ | exact sq_bind (.sample _) fun _ => .pure _
   · dsimp only [netSyncRespond]
     refine sq_dite (fun hne => sq_ite (fun hg => ?_) (fun _ => .pure _)) (fun _ => .pure _)
     simp only [Bool.and_eq_true] at hg
@@ -1129,7 +1123,9 @@ theorem isCostBounded_netHandleWord {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finse
     | .startOpen i w r => (sq_netOpen κ c C i r w st).1
     | .sendOpen s w r => (sq_netOpen κ c C s r w st).2.1
     | .finalizeOpen w r => (sq_netOpen κ c C r r w st).2.2
-    | .abort => .pure _) fun _ h => h
+    | .abort => .pure _) fun
+    | .inl _, _ => Nat.zero_le _
+    | .inr _, h => h
 
 end Cslib.Crypto.Protocols.UC.AuthGMWWordState
 

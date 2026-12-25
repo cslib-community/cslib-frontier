@@ -39,12 +39,12 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
   documented `#1212` `i ∈ C` boundary.
 * All-corrupt exact simulation (`eval_exec_authGMW_allCorrupt`) for `n = 0` (`C = ∅`) and
   `n = 3, C = Finset.univ`, against arbitrary environments.
-* Association-list word-state functionality and protocol equivalence (`fAuthGMWWord`,
-  `fAuthGMWWord_isPPT`, `eval_exec_fAuthGMWWord_eq`, `eval_exec_authGMWWordProtocol_eq`,
-  `authGMWRealNetPort`) plus concrete `C = ∅` `.abort` no-op and `openReady` latch checks, and
-  umbrella strict-PPT certificates (`authGMWSubFamilyWord_isPPT`, `authGMWHybridWord_isPPT`,
-  `authGMWWordProtocol_isPPT`, and `corruptRouter` lift) across `n = 0, 1, 2, 3` and
-  empty/partial/full corruption sets.
+* Association-list word-state execution equivalence (`eval_exec_fAuthGMWWord_eq`,
+  `eval_exec_authGMWWordProtocol_eq`) across `n = 0, 1, 2, 3` and empty, partial, and full
+  corruption sets, plus concrete `C = ∅` `.abort` no-op and `openReady` latch checks.
+* Strict-PPT certificates at `n = 1, 2, 3` (total party word ports need `n ≥ 1`):
+  `fAuthGMWWord_isPPT`, `authGMWSubFamilyWord_isPPT`, `authGMWHybridWord_isPPT`,
+  `authGMWWordProtocol_isPPT`, and its `corruptRouter` lift onto `authGMWRealNetPort`.
 -/
 
 set_option linter.privateModule false
