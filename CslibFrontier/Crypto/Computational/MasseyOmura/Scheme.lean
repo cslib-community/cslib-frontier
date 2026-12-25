@@ -129,7 +129,7 @@ Relative to that patent embodiment, this formalization makes three explicit choi
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.masseyOmuraTranscript_pass1_ne_zero`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.eval_masseyOmuraTranscript_decide_pass1_eq_zero`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.masseyOmuraTranscript_nontrivial`: identity
-  rejection, non-identity first-pass separation, and nontrivial masking without cleartext or
+  rejection, non-identity first-pass separation, and no pass-1/pass-3 cleartext and no
   adjacent-pass collisions for `2 < F.order d`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isPPTOn_masseyOmuraMitMChallenge`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.masseyOmuraMitM_recovers_exact`: uniform strict-PPT
@@ -703,9 +703,11 @@ theorem eval_masseyOmuraTranscript_decide_pass1_eq_zero (n : ℕ) (d : F.Desc)
   simp [hne]
 
 /-- Over any odd-order group (`2 < F.order d`) and nonzero plaintext `m ≠ 0`, every supported
-outcome of `masseyOmuraTranscript` succeeds (`some t`) without cleartext leaks or adjacent-pass
-collisions: `t.pass1 ≠ F.encode d m`, `t.pass3 ≠ F.encode d m`, `t.pass1 ≠ t.pass2`, and
-`t.pass2 ≠ t.pass3`. -/
+outcome of `masseyOmuraTranscript` succeeds (`some t`) with neither pass 1 nor pass 3 equal to the
+plaintext word and no adjacent-pass collision: `t.pass1 ≠ F.encode d m`,
+`t.pass3 ≠ F.encode d m`, `t.pass1 ≠ t.pass2`, and `t.pass2 ≠ t.pass3`. Pass 2 is not covered: it
+equals `F.encode d m` whenever `eA * eB ≡ 1 [MOD F.order d]`, which always happens at
+`F.order d = 3`. -/
 theorem masseyOmuraTranscript_nontrivial (n : ℕ) (d : F.Desc) (hq : 2 < F.order d)
     {m : F.Carrier d} (hm : m ≠ 0) {t? : Option (Transcript (List Bool))}
     (ht : t? ∈ (ProbComp.eval (F.masseyOmuraTranscript n d (F.encode d m))).support) :
