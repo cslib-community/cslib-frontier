@@ -51,13 +51,15 @@ shift, ask the digit of `d` and move it back. -/
 variable {P : WithCalls} {w : List Bool} {W G : ℕ}
 
 /-- **The delay by a computed shift** answers the digits of `x` delayed by `f a b` places, for the
-values `a`, `b` of the global registers `ra`, `rb` and the function `f` that the primitive `sh`
-computes. The two values, the shift and the places up to `J` are below `2 ^ s`; the global
-registers of the requests fit since `d` answers them (`DigitProc.width_write_le`). -/
+values `a`, `b` of the global registers `ra`, `rb` and a function `f` that the primitive `sh`
+computes on these two values at the admitted registers (`hsh`). The two values, the shift and the
+places up to `J` are below `2 ^ s`; the global registers of the requests fit since `d` answers
+them (`DigitProc.width_write_le`). -/
 theorem delayVarBody_digitProc {p pl d sh ra rb J D b s : ℕ} {Ok : List ℕ → Prop}
     {x : List ℕ → ℕ → Dig} {f : ℕ → ℕ → ℕ} (hp : P.body p = delayVarBody pl d sh ra rb)
     (hd : DigitProc P w W G pl d Ok (fun g t => (x g t).val) J D b)
-    (hsh : ∀ z, (P.prim sh).f z = f (z.1.getD 0 0) (z.1.getD 1 0))
+    (hsh : ∀ g, Ok g → (P.prim sh).f ([g.getD ra 0, g.getD rb 0], w) =
+      f (g.getD ra 0) (g.getD rb 0))
     (hg : ∀ g, Ok g → g.getD ra 0 < 2 ^ s ∧ g.getD rb 0 < 2 ^ s ∧
       f (g.getD ra 0) (g.getD rb 0) < 2 ^ s)
     (hra : ra ≠ pl) (hrb : rb ≠ pl) (hJ : J < 2 ^ s) (hs : 16 ≤ 2 ^ s)
@@ -72,8 +74,9 @@ theorem delayVarBody_digitProc {p pl d sh ra rb J D b s : ℕ} {Ok : List ℕ �
   set k := f a (g.getD rb 0)
   have htJ : t < 2 ^ s := by omega
   have s0 : width (write g pl t) ≤ G := hd.width_write_le hOk ht
-  have hF : ∀ g₁ r, width g₁ ≤ G → Small 3 s r → Fits W G (g₁, r) :=
-    fun _ _ h₁ h₂ => ⟨h₁, h₂.width_le.trans hW⟩
+  have hF : ∀ g₁ r, width g₁ ≤ G → Small 3 s r → Fits W G (g₁, r) := fun _ _ => fits_of_small hW
+  have hz : (P.prim sh).f ([Expr.reg 0, Expr.reg 1].map (·.eval [a, g.getD rb 0, t]), w) = k :=
+    hsh g hOk
   have e : ∀ i, i ≠ pl → (write g pl t).getD i 0 = g.getD i 0 := fun _ h => getD_write_ne h
   have hpre : ∀ {rest : Stmt} {y : List ℕ × List ℕ},
       P.Runs w W G rest (write g pl t, [a, k, t]) (D * t + (b + 3 * (2 * s + 1) + 1)) y →
@@ -89,9 +92,9 @@ theorem delayVarBody_digitProc {p pl d sh ra rb J D b s : ℕ} {Ok : List ℕ �
     have hq := Runs.prim (P := P) (w := w) (n := D * t + (b + 3 * (2 * s + 1) + 1)) (i := 1)
       (k := sh) (args := [.reg 0, .reg 1]) (g := write g pl t) (r := [a, g.getD rb 0, t])
       (hF _ _ s0 ⟨by simp, by simp [htJ, ha, hb']⟩) (by
-        rw [hsh]
+        rw [hz]
         exact hF _ _ s0 (show Small 3 s [a, k, t] from ⟨by simp, by simp [htJ, ha, hk]⟩))
-    rw [hsh] at hq
+    rw [hz] at hq
     exact hq
   have hr3 : Small 3 s [a, k, t] := ⟨by simp, by simp [htJ, ha, hk]⟩
   by_cases htk : t < k
