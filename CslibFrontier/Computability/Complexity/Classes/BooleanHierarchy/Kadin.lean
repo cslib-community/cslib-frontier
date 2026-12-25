@@ -736,8 +736,8 @@ theorem SigmaP_three_eq_PiP_three_of_coBH_subset_BH {k : ℕ}
   (PiP_eq_SigmaP_of_PiP_subset_SigmaP (PiP_three_subset_SigmaP_three_of_coBH_subset_BH h)).symm
 
 /-- **Kadin's theorem** [Kadin][Kadin1988]: if `coBH encBits k ⊆ BH encBits k`, the polynomial
-hierarchy collapses to `Σ₃ᴾ`. The deeper collapse into `P^{NP^{NP}[O(log n)]} ⊆ Δ₃ᴾ`, due to later
-work, is not formalized; see the module documentation. -/
+hierarchy collapses to `Σ₃ᴾ`. For the deeper collapse into `Θ₃ᴾ = P^{NP^{NP}[O(log n)]} ⊆ Δ₃ᴾ`,
+see `CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.ChangKadin`. -/
 theorem PH_eq_SigmaP_three_of_coBH_subset_BH {k : ℕ}
     (h : coBH encBits k ⊆ BH encBits k) :
     PH enc = SigmaP 3 enc :=
@@ -746,8 +746,9 @@ theorem PH_eq_SigmaP_three_of_coBH_subset_BH {k : ℕ}
       (coBH_subset_BH_of_coBH_encBits_subset_BH_encBits h)
 
 /-- **Kadin's theorem** [Kadin][Kadin1988]: if `coBH encBits k ⊆ BH encBits k`, the polynomial
-hierarchy collapses to `Σ₃ᴾ ∩ Π₃ᴾ`. The deeper collapse into `P^{NP^{NP}[O(log n)]} ⊆ Δ₃ᴾ`, due to
-later work, is not formalized; see the module documentation. -/
+hierarchy collapses to `Σ₃ᴾ ∩ Π₃ᴾ`. For the deeper collapse into
+`Θ₃ᴾ = P^{NP^{NP}[O(log n)]} ⊆ Δ₃ᴾ`, see
+`CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.ChangKadin`. -/
 theorem PH_eq_SigmaP_three_inter_PiP_three_of_coBH_subset_BH {k : ℕ}
     (h : coBH encBits k ⊆ BH encBits k) :
     PH enc = SigmaP 3 enc ∩ PiP 3 enc := by

@@ -111,44 +111,17 @@ example (h0 : coBH encBits 0 ⊆ BH encBits 0) (h1 : coNP encBits ⊆ NP encBits
   obtain ⟨S₁, hS₁, h₁⟩ := exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH hBH1
   exact ⟨⟨S₀, hS₀, h₀ encBits⟩, ⟨S₁, hS₁, h₁ encBits⟩⟩
 
-/-- Unconditional identifications and inclusions for `Θₖᴾ` and `Δₖᴾ`:
-`Θ₂ᴾ = PNPLog`, `Θ₃ᴾ = P^{NP^{NP}[O(log n)]} = P^{NP^{SAT}[O(log n)]} ⊆ Δ₃ᴾ ⊆ Σ₃ᴾ ∩ Π₃ᴾ`. -/
+/-- Direct unfolding check at callers: `Θ₃ᴾ = P^{NP^{SAT}[O(log n)]}` and
+`Δ₃ᴾ = P^{NP^{SAT}}` follow by unfolding `ThetaP`/`DeltaP` with `SigmaP_two_eq_NPWithOracle_SAT`. -/
 example :
-    ThetaP 2 encBits = PNPLog encBits ∧
-      ThetaP 3 encBits =
-        (⋃ A ∈ (⋃ B ∈ NP encBits, NPWithOracle B encBits),
-          ⋃ c : ℕ, PWithOracleQueries A (fun n => c * Nat.log 2 n + c) encBits) ∧
-      ThetaP 3 encBits =
-        (⋃ A ∈ NPWithOracle (encCNF '' SAT) encBits,
-          ⋃ c : ℕ, PWithOracleQueries A (fun n => c * Nat.log 2 n + c) encBits) ∧
-      DeltaP 3 encBits =
-        (⋃ A ∈ (⋃ B ∈ NP encBits, NPWithOracle B encBits), PWithOracle A encBits) ∧
-      ThetaP 3 encBits ⊆ DeltaP 3 encBits ∧
-      DeltaP 3 encBits ⊆ SigmaP 3 encBits ∩ PiP 3 encBits :=
-  ⟨ThetaP_two encBits, ThetaP_three_eq_iUnion_NPWithOracle encBits,
-    ThetaP_three_eq_iUnion_NPWithOracle_SAT encBits,
-    DeltaP_three_eq_iUnion_NPWithOracle encBits,
-    ThetaP_subset_DeltaP 3 encBits, DeltaP_succ_subset_SigmaP_inter_PiP 2 encBits⟩
-
-/-- Concrete membership check: `sampleE ∈ NP ⊆ Σ₂ᴾ ⊆ Θ₃ᴾ ⊆ Δ₃ᴾ`, and `Θ₃ᴾ` is closed under
-complement. -/
-example :
-    sampleE ∈ ThetaP 3 (encProd encBits encBits) ∧
-      sampleEᶜ ∈ ThetaP 3 (encProd encBits encBits) ∧
-      sampleE ∈ DeltaP 3 (encProd encBits encBits) := by
-  have hS2 : sampleE ∈ SigmaP 2 (encProd encBits encBits) :=
-    SigmaP_subset_SigmaP_succ 1 (SigmaP_one ▸ sampleE_mem_NP)
-  have hT3 : sampleE ∈ ThetaP 3 (encProd encBits encBits) :=
-    SigmaP_union_PiP_subset_ThetaP_succ 2 _ (Or.inl hS2)
-  exact ⟨hT3, compl_mem_ThetaP hT3, ThetaP_subset_DeltaP 3 _ hT3⟩
-
-/-- Base-level (`k = 0`) inclusion: the difference hierarchy over `Σ₀ᴾ = P` and `Σ₀ᴾ ∪ Π₀ᴾ` lie
-in `Θ₁ᴾ` without any `1 ≤ k` side condition. -/
-example (m : ℕ) :
-    differenceHierarchy (SigmaP 0 encBits) m ⊆ ThetaP 1 encBits ∧
-      SigmaP 0 encBits ∪ PiP 0 encBits ⊆ ThetaP 1 encBits :=
-  ⟨differenceHierarchy_SigmaP_subset_ThetaP_succ 0 encBits m,
-    SigmaP_union_PiP_subset_ThetaP_succ 0 encBits⟩
+    ThetaP 3 encBits =
+      (⋃ A ∈ NPWithOracle (encCNF '' SAT) encBits,
+        ⋃ c : ℕ, PWithOracleQueries A (fun n => c * Nat.log 2 n + c) encBits) ∧
+    DeltaP 3 encBits =
+      (⋃ A ∈ NPWithOracle (encCNF '' SAT) encBits, PWithOracle A encBits) := by
+  refine ⟨?_, ?_⟩
+  · rw [ThetaP, SigmaP_two_eq_NPWithOracle_SAT encBits]
+  · rw [DeltaP, SigmaP_two_eq_NPWithOracle_SAT encBits]
 
 /-- Deeper Boolean-hierarchy collapse from `coBH encBits k ⊆ BH encBits k`: `PH` collapses to
 `differenceHierarchy (SigmaP 2) (2 * k - 1)`, the Boolean closure of `Σ₂ᴾ`,
@@ -165,13 +138,19 @@ example {k : ℕ} (h : coBH encBits k ⊆ BH encBits k) :
     PH_eq_DeltaP_three_of_coBH_subset_BH h encBits,
     PH_subset_PWithOracleQueries_SigmaSAT_two_of_coBH_subset_BH h encBits⟩
 
-/-- Deeper collapse from `BH (k + 1) = BH k` and `DP = coDP`. -/
-example {k : ℕ} (hBH : BH encBits (k + 1) = BH encBits k) (hDP : DP encBits = coDP encBits) :
+/-- Deeper collapse from `BH (k + 1) = BH k` into `Θ₃ᴾ` and `Δ₃ᴾ`. -/
+example {k : ℕ} (hBH : BH encBits (k + 1) = BH encBits k) :
+    PH encBits = ThetaP 3 encBits ∧ PH encBits ⊆ DeltaP 3 encBits :=
+  ⟨PH_eq_ThetaP_three_of_BH_succ_eq hBH encBits,
+    (PH_eq_ThetaP_three_of_BH_succ_eq hBH encBits).subset.trans (ThetaP_subset_DeltaP 3 encBits)⟩
+
+/-- Deeper collapse from `DP = coDP` into `Θ₃ᴾ`, `Δ₃ᴾ`, and `P^{Σ₂SAT[3]}`. -/
+example (hDP : DP encBits = coDP encBits) :
     PH encBits = ThetaP 3 encBits ∧ PH encBits = DeltaP 3 encBits ∧
       PH encBits ⊆ PWithOracleQueries (encQBF '' SigmaSAT 2) (fun _ => 3) encBits := by
   have hcoDP : coBH encBits 2 ⊆ BH encBits 2 := by rw [coBH_two, BH_two, hDP]
-  exact ⟨PH_eq_ThetaP_three_of_BH_succ_eq hBH encBits,
-    PH_eq_DeltaP_three_of_DP_eq_coDP hDP encBits,
+  exact ⟨PH_eq_ThetaP_three_of_DP_eq_coDP hDP encBits,
+    PH_eq_DeltaP_three_of_coBH_subset_BH hcoDP encBits,
     PH_subset_PWithOracleQueries_SigmaSAT_two_of_coBH_subset_BH hcoDP encBits⟩
 
 /-- Deeper collapse from `SATUNSAT ∈ coDP` into `Θ₃ᴾ` and `Δ₃ᴾ`. -/

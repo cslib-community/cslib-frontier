@@ -8,10 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.BooleanHierarchy.Kadin
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.BoundedQuery
+public import CslibFrontier.Computability.Complexity.Classes.PH.Delta
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Oracle
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Lowness
 import CslibFrontier.Computability.Complexity.Reduction.Word
 import CslibFrontier.Tactic.PolyTime
 
@@ -38,16 +37,11 @@ in [Hemaspaandra, Hemaspaandra and Hempel][HemaspaandraHemaspaandraHempel1999]).
 ## Proof overview
 
 1. **Deterministic and logarithmic-query levels (`DeltaP`, `ThetaP`):**
-   `DeltaP (k + 1) enc = ⋃ A ∈ SigmaP k encBits, PWithOracle A enc` (`Δₖ₊₁ᴾ = P^{Σₖᴾ}`) and
-   `ThetaP (k + 1) enc = ⋃ A ∈ SigmaP k encBits, ⋃ c, P^{A[c log₂ n + c]}`
-   (`Θₖ₊₁ᴾ = P^{Σₖᴾ[O(log n)]}`). By `Cslib.Complexity.SigmaP_two_eq_NPWithOracle_SAT` and
-   `Cslib.Complexity.SigmaP_succ_eq_iUnion_NPWithOracle`, `ThetaP 3` is `P^{NP^{NP}[O(log n)]}` and
-   `DeltaP 3` is `P^{NP^{NP}}`. Using the `Σₖ`-complete bit-string oracle `encQBF '' SigmaSAT k`
-   (`Cslib.Complexity.image_SigmaSAT_sigmaPComplete`), every `m`-level nested difference over `Σₖ`
-   is decided with `m` oracle queries
+   `CslibFrontier.Computability.Complexity.Classes.PH.Delta` defines `DeltaP` and `ThetaP` and
+   shows that every `m`-level nested difference over `Σ₂ᴾ` is decided with `m` queries to the
+   `Σ₂ᴾ`-complete bit-string oracle `encQBF '' SigmaSAT 2`
    (`Cslib.Complexity.SigmaPComplete.differenceHierarchy_SigmaP_subset_PWithOracleQueries`),
-   giving `⋃ m, differenceHierarchy (SigmaP k enc) m ⊆ ThetaP (k + 1) enc ⊆ DeltaP (k + 1) enc`
-   and `DeltaP (k + 1) enc ⊆ Σₖ₊₁ ∩ Πₖ₊₁`.
+   giving `⋃ m, differenceHierarchy (SigmaP 2 enc) m ⊆ ThetaP 3 enc ⊆ DeltaP 3 enc ⊆ PH enc`.
 
 2. **Alternating `BH` form and `Π₁`-checkable hard sequences:**
    Unpacking a `BH k` language into a decreasing chain of `k` `NP` sets and reversing the chain
@@ -66,33 +60,19 @@ in [Hemaspaandra, Hemaspaandra and Hempel][HemaspaandraHemaspaandraHempel1999]).
    unconditionally. Telescoping the chain places `A` in
    `differenceHierarchy (SigmaP 2 enc) (2 * k - 1)`.
 
-## Main definitions
-
-* `Cslib.Complexity.DeltaP`: the deterministic levels `Δ₀ᴾ = P` and `Δ_{k+1}ᴾ = P^{Σₖᴾ}`.
-* `Cslib.Complexity.ThetaP`: the logarithmic-query levels `Θ₀ᴾ = P` and
-  `Θ_{k+1}ᴾ = P^{Σₖᴾ[O(log n)]}`.
-
 ## Main results
 
-* `Cslib.Complexity.ThetaP_two`, `Cslib.Complexity.ThetaP_three_eq_iUnion_NPWithOracle`,
-  `Cslib.Complexity.ThetaP_three_eq_iUnion_NPWithOracle_SAT`,
-  `Cslib.Complexity.DeltaP_three_eq_iUnion_NPWithOracle`,
-  `Cslib.Complexity.DeltaP_three_eq_iUnion_NPWithOracle_SAT`: identifications
-  `Θ₂ᴾ = P^{NP[O(log n)]}`, `Θ₃ᴾ = P^{NP^{NP}[O(log n)]}`, and `Δ₃ᴾ = P^{NP^{NP}}`.
-* `Cslib.Complexity.ThetaP_subset_DeltaP`, `Cslib.Complexity.DeltaP_succ_subset_SigmaP_inter_PiP`,
-  `Cslib.Complexity.ThetaP_succ_subset_SigmaP_inter_PiP`,
-  `Cslib.Complexity.differenceHierarchy_SigmaP_subset_ThetaP_succ`,
-  `Cslib.Complexity.iUnion_differenceHierarchy_SigmaP_subset_ThetaP_succ`: unconditional inclusions
-  into `Θₖ₊₁ᴾ ⊆ Δₖ₊₁ᴾ ⊆ Σₖ₊₁ᴾ ∩ Πₖ₊₁ᴾ`.
 * `Cslib.Complexity.SigmaP_three_subset_differenceHierarchy_SigmaP_two_of_coBH_subset_BH`:
   `coBH k ⊆ BH k → Σ₃ᴾ ⊆ differenceHierarchy (SigmaP 2) (2 * k - 1)`.
 * `Cslib.Complexity.PH_eq_differenceHierarchy_SigmaP_two_of_coBH_subset_BH`,
   `Cslib.Complexity.PH_eq_iUnion_differenceHierarchy_SigmaP_two_of_coBH_subset_BH`,
   `Cslib.Complexity.PH_subset_PWithOracleQueries_SigmaSAT_two_of_coBH_subset_BH`,
   `Cslib.Complexity.PH_eq_ThetaP_three_of_coBH_subset_BH`,
-  `Cslib.Complexity.PH_subset_ThetaP_three_of_coBH_subset_BH`,
   `Cslib.Complexity.PH_eq_DeltaP_three_of_coBH_subset_BH`,
-  `Cslib.Complexity.PH_subset_DeltaP_three_of_coBH_subset_BH`: deeper collapses of `PH` from
+  `Cslib.Complexity.PH_eq_ThetaP_three_of_BH_succ_eq`,
+  `Cslib.Complexity.PH_eq_ThetaP_three_of_DP_eq_coDP`,
+  `Cslib.Complexity.DPComplete.PH_eq_ThetaP_three_of_mem_coDP`,
+  `Cslib.Complexity.PH_eq_ThetaP_three_of_SATUNSAT_mem_coDP`: deeper collapses of `PH` from
   `coBH encBits k ⊆ BH encBits k`, together with corollaries from `BH (k + 1) = BH k`,
   `DP = coDP`, and `SATUNSAT ∈ coDP`.
 
@@ -108,7 +88,7 @@ in [Hemaspaandra, Hemaspaandra and Hempel][HemaspaandraHemaspaandraHempel1999]).
 * [K. W. Wagner, *Bounded Query Classes*][Wagner1990]
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity
 
@@ -116,207 +96,7 @@ open Turing.MultiTapeTM ComputableInPolyTime Polynomial
 
 variable {α β : Type} {enc : α ↪ List Bool}
 
-/-! ### Deterministic and logarithmic-query levels of the polynomial hierarchy -/
-
-/-- Level `k` of the deterministic polynomial hierarchy: `Δ₀ᴾ = P` and
-`Δ_{k+1}ᴾ = P^{Σₖᴾ} = ⋃ A ∈ Σₖᴾ, P^A`. In particular, `DeltaP 2 = P^{NP}` and
-`DeltaP 3 = P^{Σ₂ᴾ} = P^{NP^{NP}}`. -/
-def DeltaP : ℕ → (α ↪ List Bool) → Set (Set α)
-  | 0, enc => P enc
-  | k + 1, enc => ⋃ A ∈ SigmaP k encBits, PWithOracle A enc
-
-/-- Level `k` of the logarithmic-query polynomial hierarchy: `Θ₀ᴾ = P` and
-`Θ_{k+1}ᴾ = P^{Σₖᴾ[O(log n)]} = ⋃ A ∈ Σₖᴾ, ⋃ c, P^{A[c log₂ n + c]}`. In particular,
-`ThetaP 2 = PNPLog = P^{NP[O(log n)]}` and
-`ThetaP 3 = P^{Σ₂ᴾ[O(log n)]} = P^{NP^{NP}[O(log n)]}`. -/
-def ThetaP : ℕ → (α ↪ List Bool) → Set (Set α)
-  | 0, enc => P enc
-  | k + 1, enc =>
-    ⋃ A ∈ SigmaP k encBits, ⋃ c : ℕ, PWithOracleQueries A (fun n => c * Nat.log 2 n + c) enc
-
-@[simp]
-theorem DeltaP_zero (enc : α ↪ List Bool) : DeltaP 0 enc = P enc := rfl
-
-theorem DeltaP_succ (k : ℕ) (enc : α ↪ List Bool) :
-    DeltaP (k + 1) enc = ⋃ A ∈ SigmaP k encBits, PWithOracle A enc := rfl
-
-@[simp]
-theorem ThetaP_zero (enc : α ↪ List Bool) : ThetaP 0 enc = P enc := rfl
-
-theorem ThetaP_succ (k : ℕ) (enc : α ↪ List Bool) :
-    ThetaP (k + 1) enc =
-      ⋃ A ∈ SigmaP k encBits, ⋃ c : ℕ, PWithOracleQueries A (fun n => c * Nat.log 2 n + c) enc :=
-  rfl
-
-/-- **`Δ₂ᴾ = P^{NP}`.** -/
-theorem DeltaP_two (enc : α ↪ List Bool) :
-    DeltaP 2 enc = ⋃ A ∈ NP encBits, PWithOracle A enc := by
-  simp only [DeltaP, SigmaP_one]
-
-/-- **`Δ₃ᴾ = P^{NP^{NP}}`** (union over all `NP` oracles). -/
-theorem DeltaP_three_eq_iUnion_NPWithOracle (enc : α ↪ List Bool) :
-    DeltaP 3 enc = ⋃ A ∈ (⋃ B ∈ NP encBits, NPWithOracle B encBits), PWithOracle A enc := by
-  rw [DeltaP_succ, SigmaP_succ_eq_iUnion_NPWithOracle 1 encBits]
-  simp only [SigmaP_one]
-
-/-- **`Δ₃ᴾ = P^{NP^{SAT}}`**, using the CNF `SAT` oracle. -/
-theorem DeltaP_three_eq_iUnion_NPWithOracle_SAT (enc : α ↪ List Bool) :
-    DeltaP 3 enc = ⋃ A ∈ NPWithOracle (encCNF '' SAT) encBits, PWithOracle A enc := by
-  rw [DeltaP_succ, SigmaP_two_eq_NPWithOracle_SAT encBits]
-
-/-- **`Θ₂ᴾ = P^{NP[O(log n)]}` (`PNPLog`).** -/
-theorem ThetaP_two (enc : α ↪ List Bool) : ThetaP 2 enc = PNPLog enc := by
-  simp only [ThetaP, PNPLog, SigmaP_one]
-
-/-- **`Θ₃ᴾ = P^{NP^{NP}[O(log n)]}`** (union over all `NP` oracles). -/
-theorem ThetaP_three_eq_iUnion_NPWithOracle (enc : α ↪ List Bool) :
-    ThetaP 3 enc =
-      ⋃ A ∈ (⋃ B ∈ NP encBits, NPWithOracle B encBits),
-        ⋃ c : ℕ, PWithOracleQueries A (fun n => c * Nat.log 2 n + c) enc := by
-  rw [ThetaP_succ, SigmaP_succ_eq_iUnion_NPWithOracle 1 encBits]
-  simp only [SigmaP_one]
-
-/-- **`Θ₃ᴾ = P^{NP^{SAT}[O(log n)]}`**, using the CNF `SAT` oracle. -/
-theorem ThetaP_three_eq_iUnion_NPWithOracle_SAT (enc : α ↪ List Bool) :
-    ThetaP 3 enc =
-      ⋃ A ∈ NPWithOracle (encCNF '' SAT) encBits,
-        ⋃ c : ℕ, PWithOracleQueries A (fun n => c * Nat.log 2 n + c) enc := by
-  rw [ThetaP_succ, SigmaP_two_eq_NPWithOracle_SAT encBits]
-
-/-- **`Θₖᴾ ⊆ Δₖᴾ`** at every level `k`. -/
-theorem ThetaP_subset_DeltaP : ∀ (k : ℕ) (enc : α ↪ List Bool), ThetaP k enc ⊆ DeltaP k enc
-  | 0, _ => subset_rfl
-  | _ + 1, _ => fun _ hL => by
-    obtain ⟨A, hA, hLA⟩ := Set.mem_iUnion₂.mp hL
-    obtain ⟨_, hLc⟩ := Set.mem_iUnion.mp hLA
-    exact Set.mem_iUnion₂.mpr ⟨A, hA, PWithOracleQueries_subset_PWithOracle hLc⟩
-
-/-- **`Δₖ₊₁ᴾ ⊆ Σₖ₊₁ᴾ ∩ Πₖ₊₁ᴾ`.** -/
-theorem DeltaP_succ_subset_SigmaP_inter_PiP (k : ℕ) (enc : α ↪ List Bool) :
-    DeltaP (k + 1) enc ⊆ SigmaP (k + 1) enc ∩ PiP (k + 1) enc :=
-  iUnion_PWithOracle_subset_SigmaP_succ_inter_PiP_succ k enc
-
-/-- **`Θₖ₊₁ᴾ ⊆ Σₖ₊₁ᴾ ∩ Πₖ₊₁ᴾ`.** -/
-theorem ThetaP_succ_subset_SigmaP_inter_PiP (k : ℕ) (enc : α ↪ List Bool) :
-    ThetaP (k + 1) enc ⊆ SigmaP (k + 1) enc ∩ PiP (k + 1) enc :=
-  (ThetaP_subset_DeltaP (k + 1) enc).trans (DeltaP_succ_subset_SigmaP_inter_PiP k enc)
-
-/-- **`Δₖᴾ ⊆ PH`.** -/
-theorem DeltaP_subset_PH : ∀ (k : ℕ) (enc : α ↪ List Bool), DeltaP k enc ⊆ PH enc
-  | 0, _ => P_subset_PH
-  | k + 1, enc =>
-    (DeltaP_succ_subset_SigmaP_inter_PiP k enc).trans
-      (Set.inter_subset_left.trans (SigmaP_subset_PH (k + 1)))
-
-/-- **`Θₖᴾ ⊆ PH`.** -/
-theorem ThetaP_subset_PH (k : ℕ) (enc : α ↪ List Bool) : ThetaP k enc ⊆ PH enc :=
-  (ThetaP_subset_DeltaP k enc).trans (DeltaP_subset_PH k enc)
-
-/-- **`Δₖᴾ` is closed under complement.** -/
-theorem compl_mem_DeltaP : ∀ {k : ℕ} {L : Set α}, L ∈ DeltaP k enc → Lᶜ ∈ DeltaP k enc
-  | 0, _, hL => compl_mem_P hL
-  | _ + 1, _, hL => by
-    obtain ⟨A, hA, hLA⟩ := Set.mem_iUnion₂.mp hL
-    exact Set.mem_iUnion₂.mpr ⟨A, hA, compl_mem_PWithOracle hLA⟩
-
-/-- **`Θₖᴾ` is closed under complement.** -/
-theorem compl_mem_ThetaP : ∀ {k : ℕ} {L : Set α}, L ∈ ThetaP k enc → Lᶜ ∈ ThetaP k enc
-  | 0, _, hL => compl_mem_P hL
-  | _ + 1, _, hL => by
-    obtain ⟨A, hA, hLA⟩ := Set.mem_iUnion₂.mp hL
-    obtain ⟨c, hLc⟩ := Set.mem_iUnion.mp hLA
-    exact Set.mem_iUnion₂.mpr ⟨A, hA, Set.mem_iUnion.mpr ⟨c, compl_mem_PWithOracleQueries hLc⟩⟩
-
-/-- One query to a `Σₖ`-complete bit-string oracle decides every language in `Σₖ`. -/
-theorem SigmaPComplete.SigmaP_subset_PWithOracleQueries {k : ℕ} {O : Set (List Bool)}
-    (hO : SigmaPComplete k encBits O) (enc : α ↪ List Bool) :
-    SigmaP k enc ⊆ PWithOracleQueries O (fun _ => 1) enc := by
-  intro L hL
-  obtain ⟨f, hf, hfL⟩ := hO.2 enc L hL
-  exact mem_PWithOracleQueries_of_reduction hf hfL
-
-/-- **`m` queries to a `Σₖ`-complete oracle decide level `m` of the difference hierarchy over
-`Σₖ`.** -/
-theorem SigmaPComplete.differenceHierarchy_SigmaP_subset_PWithOracleQueries {k : ℕ}
-    {O : Set (List Bool)} (hO : SigmaPComplete k encBits O) (enc : α ↪ List Bool) (m : ℕ) :
-    differenceHierarchy (SigmaP k enc) m ⊆ PWithOracleQueries O (fun _ => m) enc := by
-  induction m with
-  | zero =>
-    rintro L rfl
-    exact P_subset_PWithOracleQueries O _ enc empty_mem_P
-  | succ m ih =>
-    rintro _ ⟨B, hB, D, hD, rfl⟩
-    exact PWithOracleQueries_mono (fun _ => by omega)
-      (inter_mem_PWithOracleQueries (hO.SigmaP_subset_PWithOracleQueries enc hB)
-        (compl_mem_PWithOracleQueries (ih hD)))
-
-/-- Level `m` of the difference hierarchy over `Σₖ` lies in `Θₖ₊₁ᴾ = P^{Σₖᴾ[O(log n)]}` for
-every `k : ℕ`. -/
-theorem differenceHierarchy_SigmaP_subset_ThetaP_succ (k : ℕ) (enc : α ↪ List Bool) (m : ℕ) :
-    differenceHierarchy (SigmaP k enc) m ⊆ ThetaP (k + 1) enc := by
-  cases k with
-  | zero =>
-    have h0 : differenceHierarchy (SigmaP 0 enc) m ⊆ PWithOracleQueries ∅ (fun _ => 0) enc := by
-      induction m with
-      | zero =>
-        rintro L rfl
-        exact P_subset_PWithOracleQueries ∅ _ enc empty_mem_P
-      | succ m ih =>
-        rintro _ ⟨B, hB, D, hD, rfl⟩
-        exact PWithOracleQueries_mono (fun _ => by omega)
-          (inter_mem_PWithOracleQueries
-            (P_subset_PWithOracleQueries ∅ (fun _ => 0) enc (SigmaP_zero ▸ hB))
-            (compl_mem_PWithOracleQueries (ih hD)))
-    intro L hL
-    have hempty : (∅ : Set (List Bool)) ∈ SigmaP 0 encBits := SigmaP_zero ▸ empty_mem_P
-    exact Set.mem_iUnion₂.mpr ⟨∅, hempty,
-      Set.mem_iUnion.mpr ⟨0, PWithOracleQueries_mono (fun _ => by omega) (h0 hL)⟩⟩
-  | succ k' =>
-    have hO := image_SigmaSAT_sigmaPComplete (k := k' + 1) (Nat.succ_pos k')
-    intro L hL
-    exact Set.mem_iUnion₂.mpr ⟨encQBF '' SigmaSAT (k' + 1), hO.1,
-      Set.mem_iUnion.mpr ⟨m, PWithOracleQueries_mono (fun _ => by omega)
-        (hO.differenceHierarchy_SigmaP_subset_PWithOracleQueries enc m hL)⟩⟩
-
-/-- The full Boolean hierarchy (Boolean closure) over `Σₖ` lies in `Θₖ₊₁ᴾ = P^{Σₖᴾ[O(log n)]}`
-for every `k : ℕ`. -/
-theorem iUnion_differenceHierarchy_SigmaP_subset_ThetaP_succ (k : ℕ) (enc : α ↪ List Bool) :
-    (⋃ m, differenceHierarchy (SigmaP k enc) m) ⊆ ThetaP (k + 1) enc :=
-  Set.iUnion_subset fun m => differenceHierarchy_SigmaP_subset_ThetaP_succ k enc m
-
-/-- **`Σₖ ∪ Πₖ ⊆ Θₖ₊₁ᴾ`** for every `k : ℕ`. -/
-theorem SigmaP_union_PiP_subset_ThetaP_succ (k : ℕ) (enc : α ↪ List Bool) :
-    SigmaP k enc ∪ PiP k enc ⊆ ThetaP (k + 1) enc := by
-  rintro L (hL | hL)
-  · exact differenceHierarchy_SigmaP_subset_ThetaP_succ k enc 1
-      (by rwa [differenceHierarchy_one])
-  · have hLc : Lᶜ ∈ ThetaP (k + 1) enc :=
-      differenceHierarchy_SigmaP_subset_ThetaP_succ k enc 1
-        (by rw [differenceHierarchy_one]; exact compl_mem_SigmaP_of_mem_PiP hL)
-    simpa only [compl_compl] using compl_mem_ThetaP hLc
-
 /-! ### Alternating union/difference normal form for `BH` -/
-
-private theorem diff_and_union_mem_differenceHierarchy {γ : Type*} {C : Set (Set γ)}
-    (hU : ∀ A ∈ C, ∀ B ∈ C, A ∪ B ∈ C) :
-    ∀ {r : ℕ} {D B : Set γ}, D ∈ differenceHierarchy C r → B ∈ C →
-      (Even r → D \ B ∈ differenceHierarchy C r ∧ D ∪ B ∈ differenceHierarchy C (r + 1)) ∧
-      (¬ Even r → D ∪ B ∈ differenceHierarchy C r ∧ D \ B ∈ differenceHierarchy C (r + 1))
-  | 0, _, B, hD, hB => by
-    obtain rfl : _ = (∅ : Set γ) := hD
-    refine ⟨fun _ => ⟨by simp, ⟨B, hB, ∅, rfl, by simp⟩⟩,
-      fun h => (h ⟨0, rfl⟩).elim⟩
-  | r + 1, _, B, ⟨A, hA, D, hD, rfl⟩, hB => by
-    have ih := diff_and_union_mem_differenceHierarchy hU hD hB
-    have hdiff : (A \ D) \ B = A \ (D ∪ B) := by ext x; simp; tauto
-    have hunion : (A \ D) ∪ B = (A ∪ B) \ (D \ B) := by ext x; simp; tauto
-    refine ⟨fun hr => ?_, fun hr => ?_⟩
-    · have hro : ¬ Even r := by simpa [Nat.even_add_one] using hr
-      exact ⟨hdiff ▸ ⟨A, hA, D ∪ B, (ih.2 hro).1, rfl⟩,
-        hunion ▸ ⟨A ∪ B, hU A hA B hB, D \ B, (ih.2 hro).2, rfl⟩⟩
-    · have hre : Even r := by simpa [Nat.even_add_one] using hr
-      exact ⟨hunion ▸ ⟨A ∪ B, hU A hA B hB, D \ B, (ih.1 hre).1, rfl⟩,
-        hdiff ▸ ⟨A, hA, D ∪ B, (ih.1 hre).2, rfl⟩⟩
 
 /-- Nested difference `G 0 \ (G 1 \ (… \ (G (r - 1) \ X)…))`. -/
 private def nestedDiffWith {γ : Type*} : ℕ → (ℕ → Set γ) → Set γ → Set γ
@@ -443,11 +223,9 @@ private theorem blChain_mem_BH {enc : α ↪ List Bool} {m : Polynomial ℕ}
         BH (encProd enc encBits) r :=
       (polyTimeReducible_drop (N := fun a => m.eval (enc a).length) (by polytime) _).mem_BH
         (blChain_mem_BH hE r)
-    have hstep := diff_and_union_mem_differenceHierarchy
-      (fun _ h₁ _ h₂ => union_mem_NP h₁ h₂) htail hpos
     by_cases hr : Even r
-    · simpa only [blChain, BH, hr, ↓reduceIte] using (hstep.1 hr).2
-    · simpa only [blChain, BH, hr, ↓reduceIte] using (hstep.2 hr).2
+    · simpa only [blChain, hr, ↓reduceIte] using union_mem_BH_of_mem_NP htail hpos
+    · simpa only [blChain, hr, ↓reduceIte] using diff_mem_BH_of_mem_NP htail hpos
 
 /-- The remaining `k - j` layers of `altEval k F`. -/
 private def tailEval (k : ℕ) (F : ℕ → Set (α × List Bool)) (j : ℕ) : Set (α × List Bool) :=
@@ -821,28 +599,14 @@ theorem PH_eq_ThetaP_three_of_coBH_subset_BH {k : ℕ}
       (differenceHierarchy_SigmaP_subset_ThetaP_succ 2 enc (2 * k - 1)))
     (ThetaP_subset_PH 3 enc)
 
-/-- Inclusion form of `Cslib.Complexity.PH_eq_ThetaP_three_of_coBH_subset_BH`:
-`coBH encBits k ⊆ BH encBits k → PH ⊆ Θ₃ᴾ`. -/
-theorem PH_subset_ThetaP_three_of_coBH_subset_BH {k : ℕ}
-    (h : coBH encBits k ⊆ BH encBits k) (enc : α ↪ List Bool) :
-    PH enc ⊆ ThetaP 3 enc :=
-  (PH_eq_ThetaP_three_of_coBH_subset_BH h enc).subset
-
 /-- **Deeper Boolean-hierarchy collapse into `Δ₃ᴾ = P^{NP^{NP}}`** [ChangKadin1996]: if
 `coBH encBits k ⊆ BH encBits k`, then `PH = Δ₃ᴾ`. -/
 theorem PH_eq_DeltaP_three_of_coBH_subset_BH {k : ℕ}
     (h : coBH encBits k ⊆ BH encBits k) (enc : α ↪ List Bool) :
     PH enc = DeltaP 3 enc :=
   Set.Subset.antisymm
-    ((PH_subset_ThetaP_three_of_coBH_subset_BH h enc).trans (ThetaP_subset_DeltaP 3 enc))
+    ((PH_eq_ThetaP_three_of_coBH_subset_BH h enc).subset.trans (ThetaP_subset_DeltaP 3 enc))
     (DeltaP_subset_PH 3 enc)
-
-/-- Inclusion form of `Cslib.Complexity.PH_eq_DeltaP_three_of_coBH_subset_BH`:
-`coBH encBits k ⊆ BH encBits k → PH ⊆ Δ₃ᴾ`. -/
-theorem PH_subset_DeltaP_three_of_coBH_subset_BH {k : ℕ}
-    (h : coBH encBits k ⊆ BH encBits k) (enc : α ↪ List Bool) :
-    PH enc ⊆ DeltaP 3 enc :=
-  (PH_eq_DeltaP_three_of_coBH_subset_BH h enc).subset
 
 /-- If `BH encBits (k + 1) = BH encBits k`, then `PH = Θ₃ᴾ = P^{NP^{NP}[O(log n)]}`. -/
 theorem PH_eq_ThetaP_three_of_BH_succ_eq {k : ℕ}
@@ -850,23 +614,11 @@ theorem PH_eq_ThetaP_three_of_BH_succ_eq {k : ℕ}
     PH enc = ThetaP 3 enc :=
   PH_eq_ThetaP_three_of_coBH_subset_BH (BH_succ_eq_iff_coBH_subset.mp h) enc
 
-/-- If `BH encBits (k + 1) = BH encBits k`, then `PH = Δ₃ᴾ = P^{NP^{NP}}`. -/
-theorem PH_eq_DeltaP_three_of_BH_succ_eq {k : ℕ}
-    (h : BH encBits (k + 1) = BH encBits k) (enc : α ↪ List Bool) :
-    PH enc = DeltaP 3 enc :=
-  PH_eq_DeltaP_three_of_coBH_subset_BH (BH_succ_eq_iff_coBH_subset.mp h) enc
-
 /-- If `DP encBits = coDP encBits`, then `PH = Θ₃ᴾ = P^{NP^{NP}[O(log n)]}`. -/
 theorem PH_eq_ThetaP_three_of_DP_eq_coDP (h : DP encBits = coDP encBits)
     (enc : α ↪ List Bool) :
     PH enc = ThetaP 3 enc :=
   PH_eq_ThetaP_three_of_coBH_subset_BH (k := 2) (by rw [coBH_two, BH_two, h]) enc
-
-/-- If `DP encBits = coDP encBits`, then `PH = Δ₃ᴾ = P^{NP^{NP}}`. -/
-theorem PH_eq_DeltaP_three_of_DP_eq_coDP (h : DP encBits = coDP encBits)
-    (enc : α ↪ List Bool) :
-    PH enc = DeltaP 3 enc :=
-  PH_eq_DeltaP_three_of_coBH_subset_BH (k := 2) (by rw [coBH_two, BH_two, h]) enc
 
 /-- If a `DP`-complete problem belongs to `coDP`, then `PH = Θ₃ᴾ = P^{NP^{NP}[O(log n)]}`. -/
 theorem DPComplete.PH_eq_ThetaP_three_of_mem_coDP {encB : β ↪ List Bool} {B : Set β}
