@@ -12,11 +12,11 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 
 | Kind | Total | Not reusable | Not reusable % | Formalizable | Covered | Source corrected | Partial | Source issue | Not located | Covered / Formalizable % | Covered / Total % |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Definition | 150 | 14 | 9.3% | 136 | 83 | 0 | 30 | 0 | 23 | **61.0%** | 55.3% |
-| Theorem | 309 | 9 | 2.9% | 300 | 129 | 4 | 75 | 0 | 92 | **44.3%** | 43.0% |
+| Definition | 150 | 14 | 9.3% | 136 | 84 | 0 | 29 | 0 | 23 | **61.8%** | 56.0% |
+| Theorem | 309 | 9 | 2.9% | 300 | 130 | 4 | 74 | 0 | 92 | **44.7%** | 43.4% |
 | Lemma | 142 | 76 | 53.5% | 66 | 33 | 0 | 14 | 0 | 19 | **50.0%** | 23.2% |
-| Exercise | 440 | 115 | 26.1% | 325 | 67 | 0 | 39 | 0 | 219 | **20.6%** | 15.2% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **312** | **4** | **158** | **0** | **353** | **38.2%** | **30.4%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 73 | 0 | 38 | 0 | 214 | **22.5%** | 16.6% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **320** | **4** | **155** | **0** | **348** | **39.2%** | **31.1%** |
 
 ### Rationale for non-reusable items
 
@@ -32,7 +32,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 68 | 0 | 17 | 21 | **64.2%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 76 | 0 | 14 | 16 | **71.7%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 27 | 0 | 22 | 26 | **36.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **68 covered** (64.2% of formalizable; 68 direct, 0 source corrected), 17 partial, 21 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **76 covered** (71.7% of formalizable; 76 direct, 0 source corrected), 14 partial, 16 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -137,7 +137,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **68 covered** (64.2% of 
 | 2.15, Example 2.15 (Influences of dictator, OR, majority) | Lemma | 46 | **Partial.** `Cslib.BitString.influence_chi` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean) covers dictators/parities; explicit OR and exact binomial `Maj_n` influence formulas are not packaged here (leading `Maj_n` total influence is in [MajorityInfluence.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityInfluence.lean)). |
 | 2.16, Definition 2.16 (Discrete derivative operator D_i) | Definition | 47 | **Covered.** `Cslib.BitString.derivative` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean). |
 | 2.17, Definition 2.17 (Influence of real-valued functions) | Definition | 47 | **Covered.** `Cslib.BitString.influence` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean). |
-| 2.18, Definition 2.18 (Relevant coordinate) | Definition | 47 | **Partial.** `Cslib.BitString.influence_signVal_ne_zero_iff` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean) covers Boolean functions; the real-valued equivalence `Inf_i[f] > 0` iff `i` is relevant is not packaged separately. |
+| 2.18, Definition 2.18 (Relevant coordinate) | Definition | 47 | **Covered.** `Cslib.BitString.influence_signVal_ne_zero_iff` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean) covers Boolean functions, and `Cslib.BitString.influence_pos_iff_exists_update_ne` in [InfluenceIdentities.lean](../CslibFrontier/Foundations/BooleanAnalysis/InfluenceIdentities.lean) (registered `odonnell-real-relevant-coordinate`) gives `0 < Inf_i[f] ↔ ∃ x, f(x^{⊕i}) ≠ f(x)` for all real functions. |
 | 2.19, Proposition 2.19 (Fourier expansion of discrete derivative) | Theorem | 47 | **Covered.** `Cslib.BitString.derivative_eq_sum` and `Cslib.BitString.fourierCoeff_derivative` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean). |
 | 2.20, Theorem 2.20 (Fourier formula for influence) | Theorem | 48 | **Covered.** `Cslib.BitString.influence_eq_sum_fourierCoeff_sq` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean). |
 | 2.21, Proposition 2.21 (Influence equals singleton Fourier coeff for monotone f) | Theorem | 48 | **Covered.** `Cslib.BitString.influence_eq_fourierCoeff_singleton_of_monotone` in [Monotone.lean](../CslibFrontier/Foundations/BooleanAnalysis/Monotone.lean). |
@@ -156,7 +156,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **68 covered** (64.2% of 
 | 2.34, Definition 2.34 (Discrete gradient operator) | Definition | 51 | **Covered.** `Cslib.BitString.gradient` and `Cslib.BitString.sum_gradient_signVal_sq` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean). |
 | 2.35, Proposition 2.35 (Total influence equals expected squared gradient norm) | Theorem | 51 | **Covered.** `Cslib.BitString.totalInfluence_eq_expect_sum_gradient_sq` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean). |
 | 2.36, Definition 2.36 (Laplacian operator L) | Definition | 51 | **Covered.** `Cslib.BitString.laplacian` in [CoordinateOperators.lean](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateOperators.lean). |
-| 2.37, Proposition 2.37 (Formulas for Laplacian L) | Theorem | 51 | **Partial.** `Cslib.BitString.fourierCoeff_laplacian` and `Cslib.BitString.expect_mul_laplacian` in [CoordinateOperators.lean](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateOperators.lean) cover the Fourier and quadratic-form identities; the pointwise `L f(x) = f(x) sens_f(x)` bullet is not stated separately. |
+| 2.37, Proposition 2.37 (Formulas for Laplacian L) | Theorem | 51 | **Covered.** `Cslib.BitString.fourierCoeff_laplacian` and `Cslib.BitString.expect_mul_laplacian` in [CoordinateOperators.lean](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateOperators.lean) cover the Fourier and quadratic-form identities, and `Cslib.BitString.laplacian_signVal` in [InfluenceIdentities.lean](../CslibFrontier/Foundations/BooleanAnalysis/InfluenceIdentities.lean) (registered `odonnell-laplacian-pointwise-sensitivity`) gives the pointwise `L f(x) = f(x) sens_f(x)` formula. |
 | 2.38, Theorem 2.38 (Fourier formula for total influence) | Theorem | 52 | **Covered.** `Cslib.BitString.totalInfluence_eq_sum_card_mul_fourierCoeff_sq` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean). |
 | 2 §2.3 (Poincaré), Poincaré Inequality | Theorem | 52 | **Covered.** `Cslib.BitString.expect_sub_expect_sq_le_totalInfluence` in [Influence.lean](../CslibFrontier/Foundations/BooleanAnalysis/Influence.lean) and the equality characterization `Cslib.BitString.totalInfluence_eq_expect_sub_expect_sq_iff_mem_lowDegree` in [FourierDegree.lean](../CslibFrontier/Foundations/BooleanAnalysis/FourierDegree.lean). |
 | 2.39, Theorem 2.39 (Edge-Isoperimetric Inequality for the hypercube) | Theorem | 52 | **Covered.** `Cslib.BitString.two_mul_min_mul_logb_inv_le_totalInfluence` in [EdgeIsoperimetry.lean](../CslibFrontier/Foundations/BooleanAnalysis/EdgeIsoperimetry.lean) (registered `odonnell-edge-isoperimetric-inequality`). |
@@ -194,17 +194,17 @@ Audited 122 items (106 formalizable, 16 not reusable): **68 covered** (64.2% of 
 | Ex. 2.8, Fourier-free proof that Inf_i[f] ≤ Var[f] | Exercise | 61 | **Covered.** `Cslib.BitString.influence_signVal_le_two_mul_min` and `Cslib.BitString.influence_signVal_le_expect_sub_expect_sq` in [Pivotal.lean](../CslibFrontier/Foundations/BooleanAnalysis/Pivotal.lean) (registered `odonnell-coordinate-influence-variance`). |
 | Ex. 2.9, Influences of a concrete 6-voter weighted majority | Exercise | 61 | **Not reusable.** Concrete numerical drill on one fixed 6-variable weighted majority (EEC voting weights) with no reusable theorem. |
 | Ex. 2.10, b-pivotal coordinates and half-influence identity | Exercise | 61 | **Covered.** `Cslib.BitString.influence_signVal_eq_two_mul_expect_pivotal` and `Cslib.BitString.totalInfluence_signVal_eq_two_mul_expect_pivotal` in [Pivotal.lean](../CslibFrontier/Foundations/BooleanAnalysis/Pivotal.lean) (registered `odonnell-directed-pivotality`). |
-| Ex. 2.11, Nonzero f̂(S) implies every i in S is relevant | Exercise | 62 | **Not located.** Direct consequence of Theorem 2.20 (`influence_eq_sum_fourierCoeff_sq`), not stated as a standalone lemma. |
-| Ex. 2.12, Expected influence and total influence of a random function | Exercise | 62 | **Not located.** Expectation of influences for uniformly random Boolean functions is not located. |
+| Ex. 2.11, Nonzero f̂(S) implies every i in S is relevant | Exercise | 62 | **Covered.** `Cslib.BitString.exists_update_ne_of_fourierCoeff_ne_zero` in [InfluenceIdentities.lean](../CslibFrontier/Foundations/BooleanAnalysis/InfluenceIdentities.lean) (registered `odonnell-nonzero-fourier-implies-relevant`). |
+| Ex. 2.12, Expected influence and total influence of a random function | Exercise | 62 | **Covered.** `Cslib.BitString.expect_influence_signVal` and `Cslib.BitString.expect_totalInfluence_signVal` in [InfluenceIdentities.lean](../CslibFrontier/Foundations/BooleanAnalysis/InfluenceIdentities.lean) (registered `odonnell-random-boolean-influence-expectation`). |
 | Ex. 2.13, Asymptotics and influences of Tribes_{w, 2^w} | Exercise | 62 | **Partial.** Exact expectation, influence, and total influence for general `tribes w s` are in [Tribes.lean](../CslibFrontier/Foundations/BooleanAnalysis/Tribes.lean) (`Cslib.BitString.expect_bitVal_tribes`) and [TribesInfluence.lean](../CslibFrontier/Foundations/BooleanAnalysis/TribesInfluence.lean) (`Cslib.BitString.influence_tribes`, `Cslib.BitString.totalInfluence_tribes`), without the specific `s = 2^w` asymptotic specialization. |
-| Ex. 2.14, Pointwise derivative contraction under absolute value | Exercise | 62 | **Not located.** `abs(D_i (abs f)) ≤ abs(D_i f)` and resulting influence inequalities are not located. |
+| Ex. 2.14, Pointwise derivative contraction under absolute value | Exercise | 62 | **Covered.** `Cslib.BitString.abs_derivative_abs_le`, `Cslib.BitString.influence_abs_le`, and `Cslib.BitString.totalInfluence_abs_le` in [InfluenceIdentities.lean](../CslibFrontier/Foundations/BooleanAnalysis/InfluenceIdentities.lean) (registered `odonnell-derivative-abs-contraction`). |
 | Ex. 2.15, Prove Proposition 2.24 | Exercise | 62 | **Not reusable.** Proof-completion exercise duplicating Proposition 2.24 with no separate reusable statement. |
 | Ex. 2.16, Prove Proposition 2.26 | Exercise | 62 | **Not reusable.** Proof-completion exercise duplicating Proposition 2.26 with no separate reusable statement. |
 | Ex. 2.17, Prove Proposition 2.37 | Exercise | 62 | **Not reusable.** Proof-completion exercise duplicating Proposition 2.37 with no separate reusable statement. |
 | Ex. 2.18, Laplacian as derivative of noise operator at ρ = 1 | Exercise | 62 | **Not located.** Pointwise derivative `L f(x) = d/dρ T_ρ f(x)` at `ρ = 1` is not stated (Gaussian analogue is in [OrnsteinUhlenbeck.lean](../CslibFrontier/Foundations/Probability/Gaussian/OrnsteinUhlenbeck.lean)). |
-| Ex. 2.19, Covariance of shifted derivatives for non-dependent coordinates | Exercise | 62 | **Not located.** Identity `E[x_i x_j f g] = E[D_j f D_i g]` is not located. |
-| Ex. 2.20, Second moment of sensitivity equals second spectral moment | Exercise | 62 | **Not located.** Identity `E[sens_f(x)^2] = E[card(S)^2]` (and third-moment counterexample) is not located. |
-| Ex. 2.21, Influence via conditional variance and Efron-Stein form | Exercise | 62 | **Partial.** Uniform-product Efron-Stein variance inequality is `Fintype.expect_sq_sub_expect_le_sum_expect_sq_sub_update` in [EfronStein.lean](../CslibFrontier/Foundations/Probability/EfronStein.lean), without the Boolean `Var_i f` wrapper. |
+| Ex. 2.19, Covariance of shifted derivatives for non-dependent coordinates | Exercise | 62 | **Covered.** `Cslib.BitString.expect_chi_mul_chi_mul_eq_expect_derivative_mul` in [InfluenceIdentities.lean](../CslibFrontier/Foundations/BooleanAnalysis/InfluenceIdentities.lean) (registered `odonnell-shifted-derivative-covariance`). |
+| Ex. 2.20, Second moment of sensitivity equals second spectral moment | Exercise | 62 | **Covered.** `Cslib.BitString.expect_sensitivity_sq_eq_sum_card_sq` and the 3-bit `AND` third-moment counterexample `Cslib.BitString.exists_expect_sensitivity_cube_ne_sum_card_cube` in [InfluenceIdentities.lean](../CslibFrontier/Foundations/BooleanAnalysis/InfluenceIdentities.lean) (registered `odonnell-sensitivity-second-moment`). |
+| Ex. 2.21, Influence via conditional variance and Efron-Stein form | Exercise | 62 | **Covered.** `Cslib.BitString.coordVar`, `Cslib.BitString.coordVar_eq_derivative_sq`, `Cslib.BitString.influence_eq_expect_coordVar`, and `Cslib.BitString.influence_eq_half_expect_restrict_sub_sq` in [InfluenceIdentities.lean](../CslibFrontier/Foundations/BooleanAnalysis/InfluenceIdentities.lean) (registered `odonnell-influence-conditional-variance`), alongside `Fintype.expect_sq_sub_expect_le_sum_expect_sq_sub_update` in [EfronStein.lean](../CslibFrontier/Foundations/Probability/EfronStein.lean). |
 | Ex. 2.22, Exact binomial formula and asymptotics for Inf_i[Maj_n] | Exercise | 62 | **Partial.** `Cslib.BitString.fourierCoeff_signVal_majority_singleton` in [MajorityFourier.lean](../CslibFrontier/Foundations/BooleanAnalysis/MajorityFourier.lean) gives the exact singleton Fourier coefficient (which equals `Inf_i[Maj_n]` by monotonicity); the explicit `O(n^{-3/2})` Stirling expansion is not formalized. |
 | Ex. 2.23, Total influence at most √n for monotone and unate functions | Exercise | 63 | **Covered.** `Cslib.BitString.IsUnate.totalInfluence_le_sqrt_card` and `Cslib.BitString.totalInfluence_le_sqrt_card_of_monotone` in [Monotone.lean](../CslibFrontier/Foundations/BooleanAnalysis/Monotone.lean) (registered `odonnell-unate-total-influence`). |
 | Ex. 2.24, O(1/n) quantitative rate in Proposition 2.58 | Exercise | 63 | **Partial.** `Cslib.BitString.card_mul_levelWeight_one_le_of_fourierCoeff_singleton_eq` in [Majority.lean](../CslibFrontier/Foundations/BooleanAnalysis/Majority.lean) proves the exact finite bound `n W^1[f] ≤ E[abs(∑ x_i)]^2`; the `O(n^{-1})` rate remains open. |
