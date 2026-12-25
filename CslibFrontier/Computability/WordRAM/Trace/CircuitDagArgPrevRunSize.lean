@@ -239,16 +239,6 @@ private theorem lt_of_map_listPrevIdx? {l : List ℕ} {P : ℕ → Bool} {off le
   have := (listPrevIdx?_eq_some_iff.mp hit).1.trans_le (Nat.min_le_right _ _)
   omega
 
-private theorem mem_of_foldr_max_eq_some {l : List (Option ℕ)} {v : ℕ}
-    (h : l.foldr max none = some v) : some v ∈ l := by
-  induction l with
-  | nil => cases h
-  | cons a l ih =>
-    rw [List.foldr_cons] at h
-    rcases a with _ | a <;> rcases hl : l.foldr max none with _ | b <;> rw [hl] at h ih <;>
-      simp_all [max_def]
-    split_ifs at h <;> simp_all
-
 section Call
 
 variable {par : ArgPrevPar AugFamily} {s U B rem : ℕ} {ks : List ArgPrevCont}
@@ -432,10 +422,10 @@ private theorem ArgStateOk.callStep (hU : (encList eAugNode par.dag.nodes).lengt
     split_ifs <;> try exact ret trivial
     · exact ret (ResultBound.ofOption (fun _ h => lt_of_map_listPrevIdx? h) hk)
     · refine ret (ResultBound.ofOption (fun v h => ?_) hk)
-      obtain ⟨t, _, hv⟩ := List.mem_map.mp (mem_of_foldr_max_eq_some h)
-      split at hv
-      · cases hv
-      · exact lt_of_map_listPrevIdx? hv
+      obtain ⟨t, _, i, hi, hvi⟩ := exists_mem_foldr_max_map_iff.mp ⟨v, h, le_rfl⟩
+      split at hi
+      · cases hi
+      · exact hvi.trans_lt (lt_of_map_listPrevIdx? hi)
 
 end Call
 
