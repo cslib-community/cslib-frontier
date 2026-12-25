@@ -22,9 +22,9 @@ the index `i` from a global register `ia`.
 The digit at the place `t` is decoded (`Turing.CounterProgram.WithCalls.Digits.decodeCode`) from
 the `k`-th largest prefixes through `t + 4` and `t + 3` modulo `256`. For each of these places
 `K`, the procedure searches the first *witness*: an index `i` whose prefix `p i` is reached or
-exceeded by at least `k` prefixes and exceeded by fewer than `k`. Its prefix is the `k`-th largest
-(`Cslib.ForMathlib.Finset.kthLargest_eq_max_of_witness`), and without a witness the `k`-th
-largest is `0` (`Cslib.ForMathlib.Finset.kthLargest_eq_zero_of_forall_not_witness`). The two
+exceeded by at least `k` prefixes and exceeded by fewer than `k`. The zero-padded `k`-th largest
+is then `max 0 (p i)` (`Cslib.ForMathlib.Finset.kthLargest_eq_max_of_witness`), and without a
+witness it is `0` (`Cslib.ForMathlib.Finset.kthLargest_eq_zero_of_forall_not_witness`). The two
 counts compare `p i` with every `p v` by the comparison automaton
 (`Turing.CounterProgram.WithCalls.Digits.cmpBody`), which asks the operand at `i` directly and
 the operand at `v` through a swap of the index registers
@@ -41,8 +41,8 @@ are in `WithCallsDigits.RankParts`.
 
 ## Main definitions
 
-* `Turing.CounterProgram.WithCalls.Digits.rankBody`: the rank procedure, built from the witness
-  test `witTest` and the search `rankAt`.
+* `Turing.CounterProgram.WithCalls.Digits.rankBody`: the rank procedure, built from a private
+  witness test and search.
 
 ## Main results
 
@@ -63,14 +63,14 @@ variable {P : WithCalls} {w : List Bool} {W G : ℕ}
 /-- The comparison test of the counts: ask the comparison `c` of the operands at the indices in
 local registers `6` and `9` at the place in local register `4`, and leave `q` minus its code in
 local register `10`. -/
-@[expose] def cmpTest (pl ia ib c q : ℕ) : Stmt :=
+private def cmpTest (pl ia ib c q : ℕ) : Stmt :=
   .seq (callAt pl ia ib 6 9 10 c) (.assign 10 (.sub (.const q) (.reg 10)))
 
 /-- The witness test at the index in local register `6`: count into local register `8` the
 operands that its operand does not exceed, and into local register `11` those that exceed it, and
 leave in local register `7` the value `1` if the first count is at least `k` (local register `3`)
 and the second is below `k`, else `0`. -/
-@[expose] def witTest (pl ia ib c : ℕ) : Stmt :=
+private def witTest (pl ia ib c : ℕ) : Stmt :=
   .seq (.countSat 8 9 10 (.reg 2) (.reg 2) (cmpTest pl ia ib c 14)) <|
   .seq (.countSat 11 9 10 (.reg 2) (.reg 2) (cmpTest pl ia ib c 13))
     (.assign 7 (.mul (.sub (.const 1) (.sub (.reg 3) (.reg 8)))
@@ -79,7 +79,7 @@ and the second is below `k`, else `0`. -/
 /-- The positive part of the `k`-th largest prefix through the place `t + off` modulo `256`, into
 local register `R`: search the first witness and ask the positive part of its prefix, or `0`
 without a witness. -/
-@[expose] def rankAt (pl ia ib c r off R : ℕ) : Stmt :=
+private def rankAt (pl ia ib c r off R : ℕ) : Stmt :=
   .seq (.assign 4 (.add (.reg 1) (.const off))) <|
   .seq (.search 5 6 7 (.reg 2) (witTest pl ia ib c)) <|
   .ite (.reg 5) (.reg 2)
@@ -89,7 +89,7 @@ without a witness. -/
 operands at the indices `i < n`, where `k` and `n` are in global registers `rk` and `rn`. It
 computes the positive parts of the `k`-th largest prefixes through `t + 4` and `t + 3` modulo
 `256` by `rankAt` and decodes the digit from them. -/
-@[expose] def rankBody (pl ia ib rk rn c r : ℕ) : Stmt :=
+def rankBody (pl ia ib rk rn c r : ℕ) : Stmt :=
   .seq (.seq (.load 1 pl) <| .seq (.load 2 rn) <| .seq (.load 3 rk) <| .seq (.load 14 ia)
     (.load 15 ib)) <| .seq (rankAt pl ia ib c r 4 12) <| .seq (rankAt pl ia ib c r 3 13) <|
   .seq (.assign 0 (.reg 1)) <| .seq (.assign 1 (.div (.reg 12) (.const 16))) <|
@@ -106,7 +106,7 @@ private theorem loads_runs {pl ia ib rk rn t N L M : ℕ} {g : List ℕ} (hsg : 
       r₀.getD 3 0 = g.getD rk 0 ∧ r₀.getD 14 0 = g.getD ia 0 ∧ r₀.getD 15 0 = g.getD ib 0 := by
   have s0 : Small L M (write g pl t) := hsg.write hpl ht
   have hF : ∀ r₁, Small 16 M r₁ → Fits W G (write g pl t, r₁) :=
-    fun _ h => ⟨s0.width_le.trans hG, h.width_le.trans hW⟩
+    fun _ h => fits_of_small hW (s0.width_le.trans hG) h
   have hgd : ∀ j, j ≠ pl → (write g pl t).getD j 0 = g.getD j 0 := fun j hj => getD_write_ne hj
   have q0 : Small 16 M ([] : List ℕ) := ⟨by simp, by simp⟩
   have q1 := q0.write (i := 1) (v := t) (by norm_num) ht
@@ -133,7 +133,7 @@ private theorem decode_runs {g r : List ℕ} {t m₁ m₀ N L M : ℕ} (hsg : Sm
       .seq (.assign 2 (.div (.reg 13) (.const 16))) (.assign 0 decodeExpr)) (g, r) N (g, r') ∧
       r'.getD 0 0 = decodeCode m₁ m₀ t := by
   have hF : ∀ r₁, Small 16 M r₁ → Fits W G (g, r₁) :=
-    fun _ h => ⟨hsg.width_le.trans hG, h.width_le.trans hW⟩
+    fun _ h => fits_of_small hW (hsg.width_le.trans hG) h
   have q6 := hrs.write (i := 0) (v := t) (by norm_num) ht
   have q7 := q6.write (i := 1) (v := m₁) (by norm_num) hm₁
   have q8 := q7.write (i := 2) (v := m₀) (by norm_num) hm₀
@@ -171,7 +171,7 @@ private theorem Frame.of_eq {rn ia ib t k K : ℕ} {g rr r' : List ℕ}
 private theorem fits_write {g : List ℕ} {pl t L M : ℕ} (hsg : Small L M g) (hpl : pl < L)
     (ht : t < 2 ^ M) (hW : 16 * (2 * M + 1) ≤ W) (hG : L * (2 * M + 1) ≤ G) :
     ∀ r₁, Small 16 M r₁ → Fits W G (write g pl t, r₁) :=
-  fun _ h => ⟨(hsg.write hpl ht).width_le.trans hG, h.width_le.trans hW⟩
+  fun _ h => fits_of_small hW ((hsg.write hpl ht).width_le.trans hG) h
 
 section Rank
 
@@ -263,7 +263,7 @@ private theorem count_triple {g : List ℕ} (hOkg : Ok g) {t k K i q cr : ℕ} {
   have hn := hsg.getD_lt rn
   have s0 : Small L M (write g pl t) := hsg.write hpl (hfr.1 ▸ hrs.getD_lt 1)
   have hF : ∀ r₁, Small 16 M r₁ → Fits W G (write g pl t, r₁) :=
-    fun _ h => ⟨s0.width_le.trans hG, h.width_le.trans hW⟩
+    fun _ h => fits_of_small hW (s0.width_le.trans hG) h
   have hcnt := Triple.countSat (P := P) (w := w) (W := W) (G := G)
     (n := D * t + (b + 5 * D + 19 * (2 * M + 1) + 49)) (pre := (· = (write g pl t, rr)))
     (s := cmpTest pl ia ib c q) (m := g.getD rn 0) (S := g.getD rn 0)
@@ -445,8 +445,9 @@ private theorem rankAt_triple (hr : P.body r = posBody pl d) {g : List ℕ} (hOk
 places up to `J' ≤ J - 5`, where `0 < k` and `n` are in global registers `rk` and `rn`. The operand
 `d` reads its index from global register `ia`; at the global registers with indices `a, a' < n` in
 `ia` and `ib` it answers the normalized stream `x g a` at the places up to `J`. The comparisons `c`
-and the positive parts `r` ask `d` and the swap `e` (`swapBody`). The global registers have at most
-`L` entries below `2 ^ M`. The budget is `D * t + (b + 5 D + 19 (2 M + 1) + 49)`. -/
+and the positive parts `r` ask `d` and the swap `e` (`swapBody`). The operand values are at most
+`1` (`streamVal (x g a) ≤ 1`). The global registers have at most `L` entries below `2 ^ M`. The
+saved-local-register budget of `Runs` is `D * t + b + 5 * D + 19 * (2 * M + 1) + 49`. -/
 theorem rankBody_digitProc {p rk J' : ℕ} (hr : P.body r = posBody pl d)
     (hp : P.body p = rankBody pl ia ib rk rn c r) (hk : ∀ g, Ok g → 0 < g.getD rk 0)
     (hvx : ∀ g, Ok g → ∀ a < g.getD rn 0, streamVal (x g a) ≤ 1) (hrk : rk ≠ pl)
