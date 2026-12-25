@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 
@@ -22,9 +23,8 @@ import CslibFrontier.Tactic.RealizePPT
 Defines framed binary encodings and total `Decoder` codecs for the grouped association-list word
 states of `authGMWHybridWord` (`WireState`, `SacState`, `OpenState`, `PartyState`, `PubState`,
 `HybridState`) reusing `Decoder.finFn` for canonical-order `Fin n` party tables, together with the
-polynomial-time (`@[fun_prop]`) state-accessor, slot-layout, `MultiHComInput` constructor,
-reply-extractor, and party-step lemmas consumed by `AuthGMWWordState.NetPPT` and
-`AuthGMWMultiParty.AuthGMWWordState` (#1212).
+`scoped fun_prop` state-accessor, slot-layout, reply-extractor, and public party-step lemmas
+consumed by `AuthGMWWordState.NetPPT` and `AuthGMWMultiParty.AuthGMWWordState` (#1212).
 
 All declarations live in `Cslib.Crypto.Protocols.UC.AuthGMWWordState` and operate in this library's
 fixed-`n`, static-corruption, pull-based word-port UC model; no equivalence with interactive Turing
@@ -56,35 +56,6 @@ public section
 namespace Cslib.Crypto.Protocols.UC.AuthGMWWordState
 
 open Turing.MultiTapeTM
-
-/-! ### Shared encoding abbreviations -/
-
-/-- Framed list of binary `encNat` slot indices. -/
-abbrev encNatList : List ℕ ↪ List Bool := encList encNat
-
-/-- Silent-option encoding of a single bit. -/
-abbrev encOptBool : Option Bool ↪ List Bool := encSilentOption encBool
-
-/-- Silent-option encoding of `AuthGMWWireOp n`. -/
-abbrev encOptWireOp (n : ℕ) : Option (AuthGMWWireOp n) ↪ List Bool :=
-  encSilentOption (encAuthGMWWireOp n)
-
-/-- Silent-option encoding of `MultiHComOutput n`. -/
-abbrev encOptMHOut (n : ℕ) : Option (MultiHComOutput n) ↪ List Bool :=
-  encSilentOption (encMultiHComOutput n)
-
-/-- Silent-option encoding of `HComMulOutput`. -/
-abbrev encOptMulOut : Option HComMulOutput ↪ List Bool :=
-  encSilentOption encHComMulOutput
-
-/-- Canonical-order `Fin n → Bool` row encoding used for `WireState.crossShare`. -/
-abbrev encBoolRow (n : ℕ) : (Fin n → Bool) ↪ List Bool := encFinFn n encBool
-
-/-- Finite encoding of a static corruption set `Finset (Fin n)`. -/
-noncomputable abbrev encCorrupt (n : ℕ) : Finset (Fin n) ↪ List Bool := encFinite (Finset (Fin n))
-
-/-- Unary `Fin n` party-index encoding. -/
-abbrev encPartyIdx (n : ℕ) : Fin n ↪ List Bool := encFinEnum (Fin n)
 
 /-! ### Grouped word-state encodings and total decoders -/
 
@@ -208,106 +179,75 @@ theorem computable_authGMWPairCap {cap : ℕ → ℕ}
     realize_ppt [mpGMWPairStride]
   exact hmul.comp (ComputableInPolyTime.unary_to_binary.prod hcap)
 
-/-- Testing `i ∈ C` on a finite corruption set is polynomial-time. -/
-@[fun_prop] theorem computable_fin_mem_finset {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {C : γ → Finset (Fin n)} {i : γ → Fin n}
-    (hC : ComputableInPolyTime C encIn (encCorrupt n))
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n)) :
-    ComputableInPolyTime (fun a => decide (i a ∈ C a)) encIn encBool :=
-  (ComputableInPolyTime.of_finite (fun x : Finset (Fin n) × Fin n => decide (x.2 ∈ x.1))).comp
-    (hC.prod hi)
-
-/-- Testing `i ∉ C` on a finite corruption set is polynomial-time. -/
-@[fun_prop] theorem computable_fin_notMem_finset {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {C : γ → Finset (Fin n)} {i : γ → Fin n}
-    (hC : ComputableInPolyTime C encIn (encCorrupt n))
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n)) :
-    ComputableInPolyTime (fun a => decide (i a ∉ C a)) encIn encBool :=
-  (ComputableInPolyTime.of_finite (fun x : Finset (Fin n) × Fin n => decide (x.2 ∉ x.1))).comp
-    (hC.prod hi)
-
 /-- `pairRoleOf` is computable in polynomial time for fixed `n`. -/
-@[fun_prop] theorem computable_pairRoleOf {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_pairRoleOf {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {i j : γ → Fin n}
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n))
-    (hj : ComputableInPolyTime j encIn (encPartyIdx n)) :
-    ComputableInPolyTime (fun a => pairRoleOf (i a) (j a)) encIn (encPartyIdx 2) :=
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
+    (hj : ComputableInPolyTime j encIn (encFinEnum (Fin n))) :
+    ComputableInPolyTime (fun a => pairRoleOf (i a) (j a)) encIn (encFinEnum (Fin 2)) :=
   (ComputableInPolyTime.of_finite (fun x : Fin n × Fin n => pairRoleOf x.1 x.2)).comp
     (hi.prod hj)
 
 /-- `xorPeers` is computable in polynomial time for fixed `n`. -/
-@[fun_prop] theorem computable_xorPeers {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_xorPeers {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {i : γ → Fin n} {f : γ → Fin n → Bool}
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n))
-    (hf : ComputableInPolyTime f encIn (encBoolRow n)) :
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
+    (hf : ComputableInPolyTime f encIn (encFinFn n encBool)) :
     ComputableInPolyTime (fun a => xorPeers (i a) (f a)) encIn encBool :=
   (ComputableInPolyTime.of_finite (fun x : Fin n × (Fin n → Bool) => xorPeers x.1 x.2)).comp
     (hi.prod hf)
 
-private theorem computable_unary_succ_bin {γ : Type} {encIn : γ ↪ List Bool} {κ : γ → ℕ}
-    (hκ : ComputableInPolyTime κ encIn encUnary) :
-    ComputableInPolyTime (fun a => κ a + 1) encIn encNat :=
-  (by realize_ppt : ComputableInPolyTime (fun k : ℕ => k + 1) encNat encNat).comp
-    (ComputableInPolyTime.unary_to_binary.comp hκ)
-
-/-- Comparing a binary `encNat` round index against `κ + 1` (unary `κ`) is polynomial-time. -/
-@[fun_prop] theorem computable_lt_unary_succ {γ : Type} {encIn : γ ↪ List Bool} {t κ : γ → ℕ}
-    (ht : ComputableInPolyTime t encIn encNat)
-    (hκ : ComputableInPolyTime κ encIn encUnary) :
-    ComputableInPolyTime (fun a => decide (t a < κ a + 1)) encIn encBool :=
-  ComputableInPolyTime.binary_lt' ht (computable_unary_succ_bin hκ)
-
 /-! ### Polynomial-time `HybridState` accessors and updaters -/
 
 /-- Reading party `i`'s word state from `HybridState n` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_party_apply {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {st : γ → HybridState n} {i : γ → Fin n}
+@[scoped fun_prop] theorem computable_hybrid_party_apply {n : ℕ} {γ : Type}
+    {encIn : γ ↪ List Bool} {st : γ → HybridState n} {i : γ → Fin n}
     (hst : ComputableInPolyTime st encIn (encHybridState n))
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n)) :
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n))) :
     ComputableInPolyTime (fun a => (st a).party (i a)) encIn (encPartyState n) :=
   ComputableInPolyTime.finFn_apply' (encHybridState_party_polyTime n hst) hi
 
 /-- `HybridState.updParty` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_updParty {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_hybrid_updParty {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {st : γ → HybridState n} {i : γ → Fin n} {p : γ → PartyState n}
     (hst : ComputableInPolyTime st encIn (encHybridState n))
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n))
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
     (hp : ComputableInPolyTime p encIn (encPartyState n)) :
     ComputableInPolyTime (fun a => (st a).updParty (i a) (p a)) encIn (encHybridState n) := by
   realize_ppt [HybridState.updParty]
 
 /-- `HybridState.updWire` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_updWire {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_hybrid_updWire {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {st : γ → HybridState n} {i : γ → Fin n} {ws : γ → WireState n}
     (hst : ComputableInPolyTime st encIn (encHybridState n))
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n))
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
     (hws : ComputableInPolyTime ws encIn (encWireState n)) :
     ComputableInPolyTime (fun a => (st a).updWire (i a) (ws a)) encIn (encHybridState n) := by
   realize_ppt [HybridState.updWire]
 
 /-- `HybridState.updSac` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_updSac {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_hybrid_updSac {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {st : γ → HybridState n} {i : γ → Fin n} {sc : γ → SacState}
     (hst : ComputableInPolyTime st encIn (encHybridState n))
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n))
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
     (hsc : ComputableInPolyTime sc encIn encSacState) :
     ComputableInPolyTime (fun a => (st a).updSac (i a) (sc a)) encIn (encHybridState n) := by
   realize_ppt [HybridState.updSac]
 
 /-- `HybridState.updOpen` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_updOpen {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_hybrid_updOpen {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {st : γ → HybridState n} {i : γ → Fin n} {os : γ → OpenState n}
     (hst : ComputableInPolyTime st encIn (encHybridState n))
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n))
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
     (hos : ComputableInPolyTime os encIn (encOpenState n)) :
     ComputableInPolyTime (fun a => (st a).updOpen (i a) (os a)) encIn (encHybridState n) := by
   realize_ppt [HybridState.updOpen]
 
 /-- `HybridState.updShare` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_updShare {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_hybrid_updShare {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {st : γ → HybridState n} {i : γ → Fin n} {w : γ → ℕ} {sh : γ → Bool}
     (hst : ComputableInPolyTime st encIn (encHybridState n))
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n))
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
     (hw : ComputableInPolyTime w encIn encNat)
     (hsh : ComputableInPolyTime sh encIn encBool) :
     ComputableInPolyTime (fun a => (st a).updShare (i a) (w a) (sh a))
@@ -315,7 +255,7 @@ private theorem computable_unary_succ_bin {γ : Type} {encIn : γ ↪ List Bool}
   realize_ppt [HybridState.updShare]
 
 /-- `HybridState.updSyncCh` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_updSyncCh {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_hybrid_updSyncCh {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {st : γ → HybridState n} {sk : γ → AuthGMWSyncKey n} {b : γ → Bool}
     (hst : ComputableInPolyTime st encIn (encHybridState n))
     (hsk : ComputableInPolyTime sk encIn (encAuthGMWSyncKey n))
@@ -324,7 +264,7 @@ private theorem computable_unary_succ_bin {γ : Type} {encIn : γ ↪ List Bool}
   realize_ppt [HybridState.updSyncCh]
 
 /-- `HybridState.updSyncResp` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_updSyncResp {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_hybrid_updSyncResp {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {st : γ → HybridState n} {sk : γ → AuthGMWSyncKey n} {b : γ → Bool}
     (hst : ComputableInPolyTime st encIn (encHybridState n))
     (hsk : ComputableInPolyTime sk encIn (encAuthGMWSyncKey n))
@@ -333,20 +273,20 @@ private theorem computable_unary_succ_bin {γ : Type} {encIn : γ ↪ List Bool}
   realize_ppt [HybridState.updSyncResp]
 
 /-- `HybridState.updOpenReady` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_updOpenReady {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {st : γ → HybridState n} {i : γ → Fin n} {w : γ → ℕ} {r : γ → Fin n}
+@[scoped fun_prop] theorem computable_hybrid_updOpenReady {n : ℕ} {γ : Type}
+    {encIn : γ ↪ List Bool} {st : γ → HybridState n} {i : γ → Fin n} {w : γ → ℕ} {r : γ → Fin n}
     (hst : ComputableInPolyTime st encIn (encHybridState n))
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n))
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
     (hw : ComputableInPolyTime w encIn encNat)
-    (hr : ComputableInPolyTime r encIn (encPartyIdx n)) :
+    (hr : ComputableInPolyTime r encIn (encFinEnum (Fin n))) :
     ComputableInPolyTime (fun a => (st a).updOpenReady (i a) (w a) (r a))
       encIn (encHybridState n) := by
   realize_ppt [HybridState.updOpenReady]
 
 /-- `HybridState.setReadyAll` is polynomial-time for fixed `n`. -/
-@[fun_prop] theorem computable_hybrid_setReadyAll {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {C : γ → Finset (Fin n)} {w : γ → ℕ} {st : γ → HybridState n}
-    (hC : ComputableInPolyTime C encIn (encCorrupt n))
+@[scoped fun_prop] theorem computable_hybrid_setReadyAll {n : ℕ} {γ : Type}
+    {encIn : γ ↪ List Bool} {C : γ → Finset (Fin n)} {w : γ → ℕ} {st : γ → HybridState n}
+    (hC : ComputableInPolyTime C encIn (encFinite (Finset (Fin n))))
     (hw : ComputableInPolyTime w encIn encNat)
     (hst : ComputableInPolyTime st encIn (encHybridState n)) :
     ComputableInPolyTime (fun a => (st a).setReadyAll (C a) (w a)) encIn (encHybridState n) := by
@@ -358,14 +298,14 @@ private theorem computable_unary_succ_bin {γ : Type} {encIn : γ ↪ List Bool}
           { p with wire := { p.wire with ready := w a :: p.wire.ready } })
       encIn (encFinFn n (encPartyState n)) :=
     ComputableInPolyTime.finFn fun i => by
-      have hi : ComputableInPolyTime (fun _ : γ => i) encIn (encPartyIdx n) := .const i
+      have hi : ComputableInPolyTime (fun _ : γ => i) encIn (encFinEnum (Fin n)) := .const i
       realize_ppt
   exact encHybridState_mk_polyTime n hpt (encHybridState_pub_polyTime n hst)
 
 /-- `HybridState.setAbortAll` (with `C.Nonempty` gating) is polynomial-time for fixed `n`. -/
-@[fun_prop] theorem computable_hybrid_setAbortAll {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {C : γ → Finset (Fin n)} {st : γ → HybridState n}
-    (hC : ComputableInPolyTime C encIn (encCorrupt n))
+@[scoped fun_prop] theorem computable_hybrid_setAbortAll {n : ℕ} {γ : Type}
+    {encIn : γ ↪ List Bool} {C : γ → Finset (Fin n)} {st : γ → HybridState n}
+    (hC : ComputableInPolyTime C encIn (encFinite (Finset (Fin n))))
     (hst : ComputableInPolyTime st encIn (encHybridState n)) :
     ComputableInPolyTime (fun a => (st a).setAbortAll (C a)) encIn (encHybridState n) := by
   have hne : ComputableInPolyTime (fun a => decide (C a).Nonempty) encIn encBool :=
@@ -375,7 +315,7 @@ private theorem computable_unary_succ_bin {γ : Type} {encIn : γ ↪ List Bool}
     else { (st a).party i with openSt := { ((st a).party i).openSt with aborted := true } }
   have hpt : ComputableInPolyTime partyFn encIn (encFinFn n (encPartyState n)) :=
     ComputableInPolyTime.finFn fun i => by
-      have hi : ComputableInPolyTime (fun _ : γ => i) encIn (encPartyIdx n) := .const i
+      have hi : ComputableInPolyTime (fun _ : γ => i) encIn (encFinEnum (Fin n)) := .const i
       realize_ppt
   have hset : ComputableInPolyTime
       (fun a => ({ party := partyFn a, pub := (st a).pub } : HybridState n))
@@ -387,32 +327,22 @@ private theorem computable_unary_succ_bin {γ : Type} {encIn : γ ↪ List Bool}
 /-! ### Polynomial-time wire-command, sync, and barrier predicates -/
 
 /-- `PartyState.wireCmdAt` is polynomial-time. -/
-@[fun_prop] theorem computable_wireCmdAt {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_wireCmdAt {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {c : γ → ℕ} {p : γ → PartyState n} {w : γ → ℕ}
     (hc : ComputableInPolyTime c encIn encNat)
     (hp : ComputableInPolyTime p encIn (encPartyState n))
     (hw : ComputableInPolyTime w encIn encNat) :
-    ComputableInPolyTime (fun a => (p a).wireCmdAt (c a) (w a)) encIn (encOptWireOp n) := by
+    ComputableInPolyTime (fun a => (p a).wireCmdAt (c a) (w a))
+      encIn (encSilentOption (encAuthGMWWireOp n)) := by
   have hlk : ComputableInPolyTime (fun a => (p a).wire.wireCmd.lookup (w a))
-      encIn (encOptWireOp n) := by realize_ppt
+      encIn (encSilentOption (encAuthGMWWireOp n)) := by realize_ppt
   have hbody : ComputableInPolyTime
       (fun z : γ × AuthGMWWireOp n => if z.2.inBounds (c z.1) then some z.2 else none)
-      (encProd encIn (encAuthGMWWireOp n)) (encOptWireOp n) := by
+      (encProd encIn (encAuthGMWWireOp n)) (encSilentOption (encAuthGMWWireOp n)) := by
     realize_ppt
   exact (ComputableInPolyTime.optionElimWithInput hlk (.const none) hbody).of_enc_eq fun a => by
     dsimp only [PartyState.wireCmdAt]
     cases (p a).wire.wireCmd.lookup (w a) <;> rfl
-
-/-- Equality test `o = some op` on `Option (AuthGMWWireOp n)` is polynomial-time. -/
-@[fun_prop] theorem computable_optWireOp_eq_some {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {o : γ → Option (AuthGMWWireOp n)} {op : γ → AuthGMWWireOp n}
-    (ho : ComputableInPolyTime o encIn (encOptWireOp n))
-    (hop : ComputableInPolyTime op encIn (encAuthGMWWireOp n)) :
-    ComputableInPolyTime (fun a => decide (o a = some (op a))) encIn encBool := by
-  have ht : ComputableInPolyTime (fun a => (some (op a) : Option (AuthGMWWireOp n)))
-      encIn (encOptWireOp n) := by realize_ppt
-  exact (ComputableInPolyTime.beq ho ht).of_enc_eq fun _ =>
-    congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
 
 private theorem optElim_none {γ α β : Type} {eg : γ ↪ List Bool} {ea : α ↪ List Bool}
     {eb : β ↪ List Bool} {o : γ → Option α} {f : γ × α → Option β}
@@ -423,22 +353,22 @@ private theorem optElim_none {γ α β : Type} {eg : γ ↪ List Bool} {ea : α 
   ComputableInPolyTime.optionElimWithInput (body := fun a x => f (a, x)) ho (.const none) hf
 
 /-- `wireOpAsInput` is polynomial-time. -/
-@[fun_prop] theorem computable_wireOpAsInput {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_wireOpAsInput {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {o : γ → Option (AuthGMWWireOp n)}
-    (ho : ComputableInPolyTime o encIn (encOptWireOp n)) :
+    (ho : ComputableInPolyTime o encIn (encSilentOption (encAuthGMWWireOp n))) :
     ComputableInPolyTime (fun a => wireOpAsInput (o a))
-      encIn (encSilentOption (encPartyIdx n)) := by
+      encIn (encSilentOption (encFinEnum (Fin n))) := by
   have hbody := authGMWWireOp_elim_poly n (eg := encIn)
-    (ed := encSilentOption (encPartyIdx n))
+    (ed := encSilentOption (encFinEnum (Fin n)))
     (fI := fun _ owner => some owner) (fG := fun _ _ => none)
     (by realize_ppt) (.const none)
   exact (optElim_none ho hbody).of_enc_eq fun a => by
     rcases o a with _ | (_ | _) <;> rfl
 
 /-- `wireOpAsAnd` is polynomial-time. -/
-@[fun_prop] theorem computable_wireOpAsAnd {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_wireOpAsAnd {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {o : γ → Option (AuthGMWWireOp n)}
-    (ho : ComputableInPolyTime o encIn (encOptWireOp n)) :
+    (ho : ComputableInPolyTime o encIn (encSilentOption (encAuthGMWWireOp n))) :
     ComputableInPolyTime (fun a => wireOpAsAnd (o a))
       encIn (encSilentOption (encProd encNat encNat)) := by
   have hbody := authGMWWireOp_cases_poly n (eg := encIn)
@@ -450,14 +380,14 @@ private theorem optElim_none {γ α β : Type} {eg : γ ↪ List Bool} {ea : α 
     rcases o a with _ | (_ | (_ | _ | _ | _)) <;> rfl
 
 /-- `localShareWord` is polynomial-time. -/
-@[fun_prop] theorem computable_localShareWord {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_localShareWord {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {i : γ → Fin n} {sh : γ → List (ℕ × Bool)} {op : γ → AuthGMWWireOp n}
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n))
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
     (hsh : ComputableInPolyTime sh encIn (encList (encProd encNat encBool)))
     (hop : ComputableInPolyTime op encIn (encAuthGMWWireOp n)) :
     ComputableInPolyTime (fun a => localShareWord (i a) (sh a) (op a)) encIn encBool :=
   ((authGMWWireOp_cases_poly n
-      (eg := encProd (encPartyIdx n) (encList (encProd encNat encBool))) (ed := encBool)
+      (eg := encProd (encFinEnum (Fin n)) (encList (encProd encNat encBool))) (ed := encBool)
       (fI := fun _ _ => false)
       (fC := fun s b => if s.1.val = 0 then b else false)
       (fN := fun s w₁ =>
@@ -496,12 +426,12 @@ private theorem computable_syncKind_nat {γ : Type} {encIn : γ ↪ List Bool}
     (g0 := fun _ => true) (g1 := fun _ => true) (g2 := fun _ => true)
     (g3 := fun p : ℕ × ℕ => decide (p.2 < p.1))
     (.const true) (.const true) (.const true) (by realize_ppt)
-  exact (helim.comp ((computable_unary_succ_bin hκ).prod hk)).of_enc_eq fun a => by
+  exact (helim.comp ((ComputableInPolyTime.unary_succ_binary hκ).prod hk)).of_enc_eq fun a => by
     dsimp only [Function.comp_apply]
     cases k a <;> rfl
 
 /-- `AuthGMWSyncKey.valid` is polynomial-time for unary `κ` and binary `c`. -/
-@[fun_prop] theorem computable_syncKey_valid {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_syncKey_valid {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {κ c : γ → ℕ} {sk : γ → AuthGMWSyncKey n}
     (hκ : ComputableInPolyTime κ encIn encUnary)
     (hc : ComputableInPolyTime c encIn encNat)
@@ -510,7 +440,7 @@ private theorem computable_syncKind_nat {γ : Type} {encIn : γ ↪ List Bool}
   realize_ppt [AuthGMWSyncKey.valid]
 
 /-- `syncSlotReady` is polynomial-time. -/
-@[fun_prop] theorem computable_syncSlotReady {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_syncSlotReady {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {c : γ → ℕ} {p : γ → PartyState n} {w : γ → ℕ} {k : γ → AuthGMWSyncKind}
     (hc : ComputableInPolyTime c encIn encNat)
     (hp : ComputableInPolyTime p encIn (encPartyState n))
@@ -534,11 +464,11 @@ private theorem computable_syncKind_nat {γ : Type} {encIn : γ ↪ List Bool}
     cases k a <;> rfl
 
 /-- `syncLocalBit` is polynomial-time. -/
-@[fun_prop] theorem computable_syncLocalBit {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_syncLocalBit {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {p : γ → PartyState n} {w : γ → ℕ} {v : γ → Fin n} {k : γ → AuthGMWSyncKind}
     (hp : ComputableInPolyTime p encIn (encPartyState n))
     (hw : ComputableInPolyTime w encIn encNat)
-    (hv : ComputableInPolyTime v encIn (encPartyIdx n))
+    (hv : ComputableInPolyTime v encIn (encFinEnum (Fin n)))
     (hk : ComputableInPolyTime k encIn encAuthGMWSyncKind) :
     ComputableInPolyTime (fun a => syncLocalBit (p a) (w a) (v a) (k a)) encIn encBool := by
   have helim := encAuthGMWSyncKind_elim_polyTime (encP := encIn) (encE := encBool)
@@ -553,12 +483,12 @@ private theorem computable_syncKind_nat {γ : Type} {encIn : γ ↪ List Bool}
     cases k a <;> rfl
 
 /-- `allSyncVerified` is polynomial-time for unary `κ`. -/
-@[fun_prop] theorem computable_allSyncVerified {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_allSyncVerified {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {κ : γ → ℕ} {p : γ → PartyState n} {s v : γ → Fin n} {k : γ → AuthGMWSyncKind} {w : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary)
     (hp : ComputableInPolyTime p encIn (encPartyState n))
-    (hs : ComputableInPolyTime s encIn (encPartyIdx n))
-    (hv : ComputableInPolyTime v encIn (encPartyIdx n))
+    (hs : ComputableInPolyTime s encIn (encFinEnum (Fin n)))
+    (hv : ComputableInPolyTime v encIn (encFinEnum (Fin n)))
     (hk : ComputableInPolyTime k encIn encAuthGMWSyncKind)
     (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => allSyncVerified (κ a) (p a) (s a) (v a) (k a) (w a))
@@ -567,7 +497,7 @@ private theorem computable_syncKind_nat {γ : Type} {encIn : γ ↪ List Bool}
     (ComputableInPolyTime.range_binary' (by realize_ppt)) (by realize_ppt)
 
 /-- `allSacVerified` is polynomial-time for unary `κ`. -/
-@[fun_prop] theorem computable_allSacVerified {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_allSacVerified {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {κ : γ → ℕ} {p : γ → PartyState n} {w : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary)
     (hp : ComputableInPolyTime p encIn (encPartyState n))
@@ -577,14 +507,14 @@ private theorem computable_syncKind_nat {γ : Type} {encIn : γ ↪ List Bool}
     (ComputableInPolyTime.range_binary' (by realize_ppt)) (by realize_ppt)
 
 /-- `allOpenStarted` (on `PubState.openReady`) is polynomial-time for fixed `n`. -/
-@[fun_prop] theorem computable_allOpenStarted {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+@[scoped fun_prop] theorem computable_allOpenStarted {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     {pub : γ → PubState n} {w : γ → ℕ} {r : γ → Fin n}
     (hpub : ComputableInPolyTime pub encIn (encPubState n))
     (hw : ComputableInPolyTime w encIn encNat)
-    (hr : ComputableInPolyTime r encIn (encPartyIdx n)) :
+    (hr : ComputableInPolyTime r encIn (encFinEnum (Fin n))) :
     ComputableInPolyTime (fun a => allOpenStarted (pub a) (w a) (r a)) encIn encBool :=
   ComputableInPolyTime.allConst (List.finRange n) fun k _ => by
-    have hk : ComputableInPolyTime (fun _ : γ => k) encIn (encPartyIdx n) := .const k
+    have hk : ComputableInPolyTime (fun _ : γ => k) encIn (encFinEnum (Fin n)) := .const k
     realize_ppt
 
 /-! ### Polynomial-time slot, multiplication-ID, spec, and opening-list layout -/
@@ -633,51 +563,52 @@ section Slots
 variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {κ w : γ → ℕ}
 
 /-- `mpGMWMultiSlot n κ w .share` is polynomial-time. -/
-@[fun_prop] theorem computable_ms_share
+@[scoped fun_prop] theorem computable_ms_share
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMultiSlot n (κ a) (w a) .share) encIn encNat :=
   computable_multiSlot_of_off hκ hw (.const 0)
 
 /-- `mpGMWMultiSlot n κ w .locAnd` is polynomial-time. -/
-@[fun_prop] theorem computable_ms_locAnd
+@[scoped fun_prop] theorem computable_ms_locAnd
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMultiSlot n (κ a) (w a) .locAnd) encIn encNat :=
   computable_multiSlot_of_off hκ hw (.const 1)
 
 /-- `mpGMWMultiSlot n κ w (.cross j)` is polynomial-time. -/
-@[fun_prop] theorem computable_ms_cross {j : γ → Fin n}
+@[scoped fun_prop] theorem computable_ms_cross {j : γ → Fin n}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
-    (hj : ComputableInPolyTime j encIn (encPartyIdx n)) :
+    (hj : ComputableInPolyTime j encIn (encFinEnum (Fin n))) :
     ComputableInPolyTime (fun a => mpGMWMultiSlot n (κ a) (w a) (.cross (j a))) encIn encNat :=
   computable_multiSlot_of_off hκ hw (by realize_ppt [AuthGMWMultiSlot.offset])
 
 /-- `mpGMWMultiSlot n κ w (.sacMask t)` is polynomial-time. -/
-@[fun_prop] theorem computable_ms_sacMask {t : γ → ℕ}
+@[scoped fun_prop] theorem computable_ms_sacMask {t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMultiSlot n (κ a) (w a) (.sacMask (t a))) encIn encNat :=
   computable_multiSlot_of_off hκ hw (by realize_ppt [AuthGMWMultiSlot.offset])
 
 /-- `mpGMWMultiSlot n κ w (.sacProd t)` is polynomial-time. -/
-@[fun_prop] theorem computable_ms_sacProd {t : γ → ℕ}
+@[scoped fun_prop] theorem computable_ms_sacProd {t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMultiSlot n (κ a) (w a) (.sacProd (t a))) encIn encNat := by
-  have hs := computable_unary_succ_bin hκ
+  have hs := ComputableInPolyTime.unary_succ_binary hκ
   exact computable_multiSlot_of_off hκ hw (by realize_ppt [AuthGMWMultiSlot.offset])
 
 /-- `mpGMWMultiSlot n κ w (.sacCoin t)` is polynomial-time. -/
-@[fun_prop] theorem computable_ms_sacCoin {t : γ → ℕ}
+@[scoped fun_prop] theorem computable_ms_sacCoin {t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMultiSlot n (κ a) (w a) (.sacCoin (t a))) encIn encNat := by
-  have hs := computable_unary_succ_bin hκ
+  have hs := ComputableInPolyTime.unary_succ_binary hκ
   exact computable_multiSlot_of_off hκ hw (by realize_ppt [AuthGMWMultiSlot.offset])
 
 /-- `mpGMWMultiSlot n κ w (.mask v k r)` is polynomial-time. -/
-@[fun_prop] theorem computable_ms_mask {v : γ → Fin n} {k : γ → AuthGMWSyncKind} {r : γ → ℕ}
+@[scoped fun_prop] theorem computable_ms_mask {v : γ → Fin n} {k : γ → AuthGMWSyncKind}
+    {r : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
-    (hv : ComputableInPolyTime v encIn (encPartyIdx n))
+    (hv : ComputableInPolyTime v encIn (encFinEnum (Fin n)))
     (hk : ComputableInPolyTime k encIn encAuthGMWSyncKind)
     (hr : ComputableInPolyTime r encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMultiSlot n (κ a) (w a) (.mask (v a) (k a) (r a)))
@@ -686,13 +617,13 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {κ w : γ → ℕ}
   exact computable_multiSlot_of_off hκ hw (by realize_ppt [AuthGMWMultiSlot.offset])
 
 /-- `mpGMWMultiSlot n κ w (k.multiSlot v)` is polynomial-time. -/
-@[fun_prop] theorem computable_ms_syncKind {v : γ → Fin n} {k : γ → AuthGMWSyncKind}
+@[scoped fun_prop] theorem computable_ms_syncKind {v : γ → Fin n} {k : γ → AuthGMWSyncKind}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
-    (hv : ComputableInPolyTime v encIn (encPartyIdx n))
+    (hv : ComputableInPolyTime v encIn (encFinEnum (Fin n)))
     (hk : ComputableInPolyTime k encIn encAuthGMWSyncKind) :
     ComputableInPolyTime (fun a => mpGMWMultiSlot n (κ a) (w a) ((k a).multiSlot (v a)))
       encIn encNat := by
-  have helim := encAuthGMWSyncKind_elim_polyTime (encP := encPartyIdx n) (encE := encNat)
+  have helim := encAuthGMWSyncKind_elim_polyTime (encP := encFinEnum (Fin n)) (encE := encNat)
     (g0 := fun _ => 0) (g1 := fun _ => 1)
     (g2 := fun p : Fin n × Unit => 2 + p.1.val)
     (g3 := fun p : Fin n × ℕ => (n + 2) + p.2)
@@ -702,7 +633,7 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {κ w : γ → ℕ}
   cases k a <;> rfl
 
 /-- `mpGMWPairSlot κ w .share` is polynomial-time. -/
-@[fun_prop] theorem computable_ps_share
+@[scoped fun_prop] theorem computable_ps_share
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWPairSlot (κ a) (w a) .share) encIn encNat :=
   computable_pairSlot_of_off hκ hw (.const 0)
@@ -713,7 +644,7 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {κ w : γ → ℕ}
   computable_pairSlot_of_off hκ hw (.const 1)
 
 /-- `mpGMWPairSlot κ w .locAnd` is polynomial-time. -/
-@[fun_prop] theorem computable_ps_locAnd
+@[scoped fun_prop] theorem computable_ps_locAnd
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWPairSlot (κ a) (w a) .locAnd) encIn encNat :=
   computable_pairSlot_of_off hκ hw (.const 2)
@@ -729,19 +660,19 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {κ w : γ → ℕ}
   computable_pairSlot_of_off hκ hw (.const 4)
 
 /-- `mpGMWPairSlot κ w .cross` is polynomial-time. -/
-@[fun_prop] theorem computable_ps_cross
+@[scoped fun_prop] theorem computable_ps_cross
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWPairSlot (κ a) (w a) .cross) encIn encNat :=
   computable_pairSlot_of_off hκ hw (.const 5)
 
 @[local fun_prop] private theorem computable_ps_pad {r : γ → Fin 2}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
-    (hr : ComputableInPolyTime r encIn (encPartyIdx 2)) :
+    (hr : ComputableInPolyTime r encIn (encFinEnum (Fin 2))) :
     ComputableInPolyTime (fun a => mpGMWPairSlot (κ a) (w a) (.pad (r a))) encIn encNat :=
   computable_pairSlot_of_off hκ hw (by realize_ppt [AuthGMWPairSlot.offset])
 
 /-- `mpGMWPairSlot κ w (.sacMask t)` is polynomial-time. -/
-@[fun_prop] theorem computable_ps_sacMask {t : γ → ℕ}
+@[scoped fun_prop] theorem computable_ps_sacMask {t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWPairSlot (κ a) (w a) (.sacMask (t a))) encIn encNat :=
@@ -751,27 +682,27 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {κ w : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWPairSlot (κ a) (w a) (.sacMulAY (t a))) encIn encNat := by
-  have hs := computable_unary_succ_bin hκ
+  have hs := ComputableInPolyTime.unary_succ_binary hκ
   exact computable_pairSlot_of_off hκ hw (by realize_ppt [AuthGMWPairSlot.offset])
 
 @[local fun_prop] private theorem computable_ps_sacMulYA {t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWPairSlot (κ a) (w a) (.sacMulYA (t a))) encIn encNat := by
-  have hs := computable_unary_succ_bin hκ
+  have hs := ComputableInPolyTime.unary_succ_binary hκ
   exact computable_pairSlot_of_off hκ hw (by realize_ppt [AuthGMWPairSlot.offset])
 
 /-- `mpGMWPairSlot κ w (.mask k r)` is polynomial-time. -/
-@[fun_prop] theorem computable_ps_mask {k : γ → AuthGMWSyncKind} {r : γ → ℕ}
+@[scoped fun_prop] theorem computable_ps_mask {k : γ → AuthGMWSyncKind} {r : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (hk : ComputableInPolyTime k encIn encAuthGMWSyncKind)
     (hr : ComputableInPolyTime r encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWPairSlot (κ a) (w a) (.mask (k a) (r a))) encIn encNat := by
-  have hs := computable_unary_succ_bin hκ
+  have hs := ComputableInPolyTime.unary_succ_binary hκ
   exact computable_pairSlot_of_off hκ hw (by realize_ppt [AuthGMWPairSlot.offset])
 
 /-- `mpGMWPairSlot κ w k.pairSlot` is polynomial-time. -/
-@[fun_prop] theorem computable_ps_syncKind {k : γ → AuthGMWSyncKind}
+@[scoped fun_prop] theorem computable_ps_syncKind {k : γ → AuthGMWSyncKind}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (hk : ComputableInPolyTime k encIn encAuthGMWSyncKind) :
     ComputableInPolyTime (fun a => mpGMWPairSlot (κ a) (w a) (k a).pairSlot) encIn encNat :=
@@ -779,164 +710,167 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {κ w : γ → ℕ}
     ((computable_syncKind_nat 0 2 5 8 hk).of_enc_eq fun a => by cases k a <;> rfl)
 
 /-- `mpGMWMulId κ w .input` is polynomial-time. -/
-@[fun_prop] theorem computable_mid_input
+@[scoped fun_prop] theorem computable_mid_input
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMulId (κ a) (w a) .input) encIn encNat :=
   computable_mulId_of_off hκ hw (.const 0)
 
 /-- `mpGMWMulId κ w .ab` is polynomial-time. -/
-@[fun_prop] theorem computable_mid_ab
+@[scoped fun_prop] theorem computable_mid_ab
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMulId (κ a) (w a) .ab) encIn encNat :=
   computable_mulId_of_off hκ hw (.const 1)
 
 /-- `mpGMWMulId κ w .ba` is polynomial-time. -/
-@[fun_prop] theorem computable_mid_ba
+@[scoped fun_prop] theorem computable_mid_ba
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMulId (κ a) (w a) .ba) encIn encNat :=
   computable_mulId_of_off hκ hw (.const 2)
 
 /-- `mpGMWMulId κ w (.pad r)` is polynomial-time. -/
-@[fun_prop] theorem computable_mid_pad {r : γ → Fin 2}
+@[scoped fun_prop] theorem computable_mid_pad {r : γ → Fin 2}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
-    (hr : ComputableInPolyTime r encIn (encPartyIdx 2)) :
+    (hr : ComputableInPolyTime r encIn (encFinEnum (Fin 2))) :
     ComputableInPolyTime (fun a => mpGMWMulId (κ a) (w a) (.pad (r a))) encIn encNat :=
   computable_mulId_of_off hκ hw (by realize_ppt [AuthGMWMulId.offset])
 
 /-- `mpGMWMulId κ w (.sacAY t)` is polynomial-time. -/
-@[fun_prop] theorem computable_mid_sacAY {t : γ → ℕ}
+@[scoped fun_prop] theorem computable_mid_sacAY {t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMulId (κ a) (w a) (.sacAY (t a))) encIn encNat :=
   computable_mulId_of_off hκ hw (by realize_ppt [AuthGMWMulId.offset])
 
 /-- `mpGMWMulId κ w (.sacYA t)` is polynomial-time. -/
-@[fun_prop] theorem computable_mid_sacYA {t : γ → ℕ}
+@[scoped fun_prop] theorem computable_mid_sacYA {t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWMulId (κ a) (w a) (.sacYA (t a))) encIn encNat := by
-  have hs := computable_unary_succ_bin hκ
+  have hs := ComputableInPolyTime.unary_succ_binary hκ
   exact computable_mulId_of_off hκ hw (by realize_ppt [AuthGMWMulId.offset])
 
 /-- `mpGMWSpecIn` is polynomial-time. -/
-@[fun_prop] theorem computable_specIn
+@[scoped fun_prop] theorem computable_specIn
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWSpecIn (κ a) (w a)) encIn encMulSpec := by
   realize_ppt [mpGMWSpecIn, mpGMWPairZero]
 
 /-- `mpGMWSpecAB` is polynomial-time. -/
-@[fun_prop] theorem computable_specAB {w₁ w₂ : γ → ℕ}
+@[scoped fun_prop] theorem computable_specAB {w₁ w₂ : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (h1 : ComputableInPolyTime w₁ encIn encNat) (h2 : ComputableInPolyTime w₂ encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWSpecAB (κ a) (w a) (w₁ a) (w₂ a)) encIn encMulSpec := by
   realize_ppt [mpGMWSpecAB]
 
 /-- `mpGMWSpecBA` is polynomial-time. -/
-@[fun_prop] theorem computable_specBA {w₁ w₂ : γ → ℕ}
+@[scoped fun_prop] theorem computable_specBA {w₁ w₂ : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (h1 : ComputableInPolyTime w₁ encIn encNat) (h2 : ComputableInPolyTime w₂ encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWSpecBA (κ a) (w a) (w₁ a) (w₂ a)) encIn encMulSpec := by
   realize_ppt [mpGMWSpecBA]
 
 /-- `mpGMWSpecPad` is polynomial-time. -/
-@[fun_prop] theorem computable_specPad {r : γ → Fin 2}
+@[scoped fun_prop] theorem computable_specPad {r : γ → Fin 2}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
-    (hr : ComputableInPolyTime r encIn (encPartyIdx 2)) :
+    (hr : ComputableInPolyTime r encIn (encFinEnum (Fin 2))) :
     ComputableInPolyTime (fun a => mpGMWSpecPad (κ a) (w a) (r a)) encIn encMulSpec := by
   realize_ppt [mpGMWSpecPad, mpGMWPairZero]
 
 /-- `mpGMWSpecSacAY` is polynomial-time. -/
-@[fun_prop] theorem computable_specSacAY {w₂ t : γ → ℕ}
+@[scoped fun_prop] theorem computable_specSacAY {w₂ t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (h2 : ComputableInPolyTime w₂ encIn encNat) (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWSpecSacAY (κ a) (w a) (w₂ a) (t a)) encIn encMulSpec := by
   realize_ppt [mpGMWSpecSacAY]
 
 /-- `mpGMWSpecSacYA` is polynomial-time. -/
-@[fun_prop] theorem computable_specSacYA {w₂ t : γ → ℕ}
+@[scoped fun_prop] theorem computable_specSacYA {w₂ t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (h2 : ComputableInPolyTime w₂ encIn encNat) (ht : ComputableInPolyTime t encIn encNat) :
     ComputableInPolyTime (fun a => mpGMWSpecSacYA (κ a) (w a) (w₂ a) (t a)) encIn encMulSpec := by
   realize_ppt [mpGMWSpecSacYA]
 
 /-- `mpGMWSyncCheckIds` is polynomial-time. -/
-@[fun_prop] theorem computable_syncCheckIds {v : γ → Fin n} {k : γ → AuthGMWSyncKind}
+@[scoped fun_prop] theorem computable_syncCheckIds {v : γ → Fin n} {k : γ → AuthGMWSyncKind}
     {t : γ → ℕ} {ch : γ → Bool}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
-    (hv : ComputableInPolyTime v encIn (encPartyIdx n))
+    (hv : ComputableInPolyTime v encIn (encFinEnum (Fin n)))
     (hk : ComputableInPolyTime k encIn encAuthGMWSyncKind)
     (ht : ComputableInPolyTime t encIn encNat) (hch : ComputableInPolyTime ch encIn encBool) :
     ComputableInPolyTime (fun a => mpGMWSyncCheckIds (κ a) (w a) (v a) (k a) (t a) (ch a))
-      encIn encNatList := by
+      encIn (encList encNat) := by
   realize_ppt [mpGMWSyncCheckIds]
 
 /-- `mpGMWPairCheckIds` is polynomial-time. -/
-@[fun_prop] theorem computable_pairCheckIds {k : γ → AuthGMWSyncKind} {t : γ → ℕ} {ch : γ → Bool}
+@[scoped fun_prop] theorem computable_pairCheckIds {k : γ → AuthGMWSyncKind} {t : γ → ℕ}
+    {ch : γ → Bool}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (hk : ComputableInPolyTime k encIn encAuthGMWSyncKind)
     (ht : ComputableInPolyTime t encIn encNat) (hch : ComputableInPolyTime ch encIn encBool) :
     ComputableInPolyTime (fun a => mpGMWPairCheckIds (κ a) (w a) (k a) (t a) (ch a))
-      encIn encNatList := by
+      encIn (encList encNat) := by
   realize_ppt [mpGMWPairCheckIds]
 
 /-- `mpGMWSacCoinIds` is polynomial-time. -/
-@[fun_prop] theorem computable_sacCoinIds {t : γ → ℕ}
+@[scoped fun_prop] theorem computable_sacCoinIds {t : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (ht : ComputableInPolyTime t encIn encNat) :
-    ComputableInPolyTime (fun a => mpGMWSacCoinIds n (κ a) (w a) (t a)) encIn encNatList := by
+    ComputableInPolyTime (fun a => mpGMWSacCoinIds n (κ a) (w a) (t a))
+      encIn (encList encNat) := by
   realize_ppt [mpGMWSacCoinIds]
 
 /-- `mpGMWSacDIds` is polynomial-time. -/
-@[fun_prop] theorem computable_sacDIds {w₁ t : γ → ℕ} {e : γ → Bool}
+@[scoped fun_prop] theorem computable_sacDIds {w₁ t : γ → ℕ} {e : γ → Bool}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (h1 : ComputableInPolyTime w₁ encIn encNat) (ht : ComputableInPolyTime t encIn encNat)
     (he : ComputableInPolyTime e encIn encBool) :
     ComputableInPolyTime (fun a => mpGMWSacDIds n (κ a) (w a) (w₁ a) (t a) (e a))
-      encIn encNatList := by
+      encIn (encList encNat) := by
   realize_ppt [mpGMWSacDIds]
 
 /-- `mpGMWSacVIds` is polynomial-time. -/
-@[fun_prop] theorem computable_sacVIds {w₂ t : γ → ℕ} {e d : γ → Bool}
+@[scoped fun_prop] theorem computable_sacVIds {w₂ t : γ → ℕ} {e d : γ → Bool}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
     (h2 : ComputableInPolyTime w₂ encIn encNat) (ht : ComputableInPolyTime t encIn encNat)
     (he : ComputableInPolyTime e encIn encBool) (hd : ComputableInPolyTime d encIn encBool) :
     ComputableInPolyTime (fun a => mpGMWSacVIds n (κ a) (w a) (w₂ a) (t a) (e a) (d a))
-      encIn encNatList := by
+      encIn (encList encNat) := by
   have h : ComputableInPolyTime (fun a =>
       mpGMWMultiSlot n (κ a) (w a) (.sacProd (t a)) ::
         (if e a then
           mpGMWMultiSlot n (κ a) (w a) .share ::
             (if d a then [mpGMWMultiSlot n (κ a) (w₂ a) .share] else [])
         else if d a then [mpGMWMultiSlot n (κ a) (w₂ a) .share] else []))
-      encIn encNatList := by realize_ppt
+      encIn (encList encNat) := by realize_ppt
   exact h.of_enc_eq fun a => by
     dsimp only [mpGMWSacVIds]
     cases e a <;> cases d a <;> rfl
 
 /-- `mpGMWPairLinIn` is polynomial-time. -/
-@[fun_prop] theorem computable_pairLinIn
+@[scoped fun_prop] theorem computable_pairLinIn
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
-    ComputableInPolyTime (fun a => mpGMWPairLinIn (κ a) (w a)) encIn encNatList := by
+    ComputableInPolyTime (fun a => mpGMWPairLinIn (κ a) (w a)) encIn (encList encNat) := by
   realize_ppt [mpGMWPairLinIn]
 
 /-- `mpGMWPairLinCross` is polynomial-time. -/
-@[fun_prop] theorem computable_pairLinCross
+@[scoped fun_prop] theorem computable_pairLinCross
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat) :
-    ComputableInPolyTime (fun a => mpGMWPairLinCross (κ a) (w a)) encIn encNatList := by
+    ComputableInPolyTime (fun a => mpGMWPairLinCross (κ a) (w a)) encIn (encList encNat) := by
   realize_ppt [mpGMWPairLinCross]
 
 /-- `mpGMWPairLinOpen` is polynomial-time. -/
-@[fun_prop] theorem computable_pairLinOpen {r : γ → Fin 2}
+@[scoped fun_prop] theorem computable_pairLinOpen {r : γ → Fin 2}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
-    (hr : ComputableInPolyTime r encIn (encPartyIdx 2)) :
-    ComputableInPolyTime (fun a => mpGMWPairLinOpen (κ a) (w a) (r a)) encIn encNatList := by
+    (hr : ComputableInPolyTime r encIn (encFinEnum (Fin 2))) :
+    ComputableInPolyTime (fun a => mpGMWPairLinOpen (κ a) (w a) (r a))
+      encIn (encList encNat) := by
   realize_ppt [mpGMWPairLinOpen]
 
 /-- `mpGMWLinAnd` is polynomial-time for fixed `n`. -/
-@[fun_prop] theorem computable_linAnd {i : γ → Fin n}
+@[scoped fun_prop] theorem computable_linAnd {i : γ → Fin n}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hw : ComputableInPolyTime w encIn encNat)
-    (hi : ComputableInPolyTime i encIn (encPartyIdx n)) :
-    ComputableInPolyTime (fun a => mpGMWLinAnd (κ a) (w a) (i a)) encIn encNatList := by
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n))) :
+    ComputableInPolyTime (fun a => mpGMWLinAnd (κ a) (w a) (i a)) encIn (encList encNat) := by
   refine hi.finite_cases (branch := fun i₀ a => mpGMWLinAnd (κ a) (w a) i₀) fun i₀ => ?_
   have htail := ComputableInPolyTime.mapConst ((List.finRange n).filter (· ≠ i₀))
     (f := fun a j => mpGMWMultiSlot n (κ a) (w a) (.cross j)) fun j _ =>
@@ -944,14 +878,15 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {κ w : γ → ℕ}
   realize_ppt [mpGMWLinAnd]
 
 /-- `mpGMWGateOpen` is polynomial-time. -/
-@[fun_prop] theorem computable_gateOpen {i : γ → Fin n} {op : γ → AuthGMWWireOp n}
-    (hκ : ComputableInPolyTime κ encIn encUnary) (hi : ComputableInPolyTime i encIn (encPartyIdx n))
+@[scoped fun_prop] theorem computable_gateOpen {i : γ → Fin n} {op : γ → AuthGMWWireOp n}
+    (hκ : ComputableInPolyTime κ encIn encUnary)
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
     (hw : ComputableInPolyTime w encIn encNat)
     (hop : ComputableInPolyTime op encIn (encAuthGMWWireOp n)) :
     ComputableInPolyTime (fun a => mpGMWGateOpen (κ a) (i a) (w a) (op a))
-      encIn (encSilentOption (encProd encNatList encBool)) := by
+      encIn (encSilentOption (encProd (encList encNat) encBool)) := by
   have helim := authGMWWireOp_cases_poly n (eg := encIn)
-    (ed := encSilentOption (encProd encNatList encBool))
+    (ed := encSilentOption (encProd (encList encNat) encBool))
     (fI := fun _ _ => none)
     (fC := fun a b =>
       some ([mpGMWMultiSlot n (κ a) (w a) .share], if (i a).val = 0 then b else false))
@@ -969,59 +904,19 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool} {κ w : γ → ℕ}
 
 end Slots
 
-/-! ### `MultiHComInput` constructors, output extractors, and equality checks -/
+/-! ### Subroutine reply extractors -/
 
 section SubIO
 
 variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
 
-/-- `MultiHComInput.commit` is polynomial-time. -/
-@[fun_prop] theorem computable_mhIn_commit {id : γ → ℕ} {b : γ → Bool}
-    (hid : ComputableInPolyTime id encIn encNat) (hb : ComputableInPolyTime b encIn encBool) :
-    ComputableInPolyTime (fun a => (MultiHComInput.commit (id a) (b a) : MultiHComInput n))
-      encIn (encMultiHComInput n) :=
-  (by realize_ppt : ComputableInPolyTime
-    (fun a => (.inl (id a, b a) :
-      (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ)))))
-    encIn (encMultiHComInputPayload n)).of_enc_eq fun _ => rfl
-
-/-- `MultiHComInput.openLin` is polynomial-time. -/
-@[fun_prop] theorem computable_mhIn_openLin {ids : γ → List ℕ}
-    (hids : ComputableInPolyTime ids encIn encNatList) :
-    ComputableInPolyTime (fun a => (MultiHComInput.openLin (ids a) : MultiHComInput n))
-      encIn (encMultiHComInput n) :=
-  (by realize_ppt : ComputableInPolyTime
-    (fun a => (.inr (.inl (ids a)) :
-      (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ)))))
-    encIn (encMultiHComInputPayload n)).of_enc_eq fun _ => rfl
-
-/-- `MultiHComInput.queryCommit` is polynomial-time. -/
-@[fun_prop] theorem computable_mhIn_queryCommit {s : γ → Fin n} {id : γ → ℕ}
-    (hs : ComputableInPolyTime s encIn (encPartyIdx n))
-    (hid : ComputableInPolyTime id encIn encNat) :
-    ComputableInPolyTime (fun a => MultiHComInput.queryCommit (s a) (id a))
-      encIn (encMultiHComInput n) :=
-  (by realize_ppt : ComputableInPolyTime
-    (fun a => (.inr (.inr (.inl (s a, id a))) :
-      (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ)))))
-    encIn (encMultiHComInputPayload n)).of_enc_eq fun _ => rfl
-
-/-- `MultiHComInput.queryOpen` is polynomial-time. -/
-@[fun_prop] theorem computable_mhIn_queryOpen {s : γ → Fin n} {ids : γ → List ℕ}
-    (hs : ComputableInPolyTime s encIn (encPartyIdx n))
-    (hids : ComputableInPolyTime ids encIn encNatList) :
-    ComputableInPolyTime (fun a => MultiHComInput.queryOpen (s a) (ids a))
-      encIn (encMultiHComInput n) :=
-  (by realize_ppt : ComputableInPolyTime
-    (fun a => (.inr (.inr (.inr (s a, ids a))) :
-      (ℕ × Bool) ⊕ (List ℕ ⊕ ((Fin n × ℕ) ⊕ (Fin n × List ℕ)))))
-    encIn (encMultiHComInputPayload n)).of_enc_eq fun _ => rfl
-
 /-- `authGMWExtractMulShare` is polynomial-time. -/
-@[fun_prop] theorem computable_extractMulShare {res : γ → Option HComMulOutput}
-    (hres : ComputableInPolyTime res encIn encOptMulOut) :
-    ComputableInPolyTime (fun a => authGMWExtractMulShare (res a)) encIn encOptBool := by
-  have helim := encHComMulOutput_elim_polyTime (encP := encIn) (encE := encOptBool)
+@[scoped fun_prop] theorem computable_extractMulShare {res : γ → Option HComMulOutput}
+    (hres : ComputableInPolyTime res encIn (encSilentOption encHComMulOutput)) :
+    ComputableInPolyTime (fun a => authGMWExtractMulShare (res a))
+      encIn (encSilentOption encBool) := by
+  have helim := encHComMulOutput_elim_polyTime (encP := encIn)
+    (encE := encSilentOption encBool)
     (g0 := fun _ => none) (g1 := fun _ => none) (g2 := fun _ => none)
     (g3 := fun p : γ × (ℕ × Bool) => some p.2.2) (g4 := fun _ => none)
     (.const none) (.const none) (.const none) (by realize_ppt) (.const none)
@@ -1029,12 +924,14 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     rcases res a with _ | (_ | _ | _ | _ | _) <;> rfl
 
 /-- `authGMWExtractPairOpened` is polynomial-time. -/
-@[fun_prop] theorem computable_extractPairOpened {ids : γ → List ℕ}
+@[scoped fun_prop] theorem computable_extractPairOpened {ids : γ → List ℕ}
     {res : γ → Option HComMulOutput}
-    (hids : ComputableInPolyTime ids encIn encNatList)
-    (hres : ComputableInPolyTime res encIn encOptMulOut) :
-    ComputableInPolyTime (fun a => authGMWExtractPairOpened (ids a) (res a)) encIn encOptBool := by
-  have helim := encHComMulOutput_elim_polyTime (encP := encIn) (encE := encOptBool)
+    (hids : ComputableInPolyTime ids encIn (encList encNat))
+    (hres : ComputableInPolyTime res encIn (encSilentOption encHComMulOutput)) :
+    ComputableInPolyTime (fun a => authGMWExtractPairOpened (ids a) (res a))
+      encIn (encSilentOption encBool) := by
+  have helim := encHComMulOutput_elim_polyTime (encP := encIn)
+    (encE := encSilentOption encBool)
     (g0 := fun _ => none)
     (g1 := fun p : γ × (List ℕ × Bool) => if p.2.1 = ids p.1 then some p.2.2 else none)
     (g2 := fun _ => none) (g3 := fun _ => none) (g4 := fun _ => none)
@@ -1043,23 +940,23 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
     rcases res a with _ | (_ | _ | _ | _ | _) <;> rfl
 
 /-- `authGMWExtractMultiOpened` is polynomial-time. -/
-@[fun_prop] theorem computable_extractMultiOpened {s : γ → Fin n} {ids : γ → List ℕ}
+@[scoped fun_prop] theorem computable_extractMultiOpened {s : γ → Fin n} {ids : γ → List ℕ}
     {res : γ → Option (MultiHComOutput n)}
-    (hs : ComputableInPolyTime s encIn (encPartyIdx n))
-    (hids : ComputableInPolyTime ids encIn encNatList)
-    (hres : ComputableInPolyTime res encIn (encOptMHOut n)) :
+    (hs : ComputableInPolyTime s encIn (encFinEnum (Fin n)))
+    (hids : ComputableInPolyTime ids encIn (encList encNat))
+    (hres : ComputableInPolyTime res encIn (encSilentOption (encMultiHComOutput n))) :
     ComputableInPolyTime (fun a => authGMWExtractMultiOpened (s a) (ids a) (res a))
-      encIn encOptBool := by
+      encIn (encSilentOption encBool) := by
   have h12 := ComputableInPolyTime.sumElimSnd
     (eg := encIn)
-    (ea := encProd (encPartyIdx n) (encProd encNatList encBool))
-    (eb := encUnit) (ed := encOptBool)
+    (ea := encProd (encFinEnum (Fin n)) (encProd (encList encNat) encBool))
+    (eb := encUnit) (ed := encSilentOption encBool)
     (left := fun a (y : Fin n × List ℕ × Bool) =>
       if y.1 = s a && y.2.1 = ids a then some y.2.2 else none)
     (right := fun _ _ => none) (by realize_ppt) (.const none)
   have h012 := ComputableInPolyTime.sumElimSnd
-    (eg := encIn) (ea := encProd (encPartyIdx n) encNat)
-    (ed := encOptBool)
+    (eg := encIn) (ea := encProd (encFinEnum (Fin n)) encNat)
+    (ed := encSilentOption encBool)
     (left := fun _ _ => none)
     (right := fun a y => Sum.elim
       (fun z : Fin n × List ℕ × Bool => if z.1 = s a && z.2.1 = ids a then some z.2.2 else none)
@@ -1072,28 +969,6 @@ variable {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
   exact (optElim_none hres (h012.comp hto)).of_enc_eq
     fun a => by rcases res a with _ | (_ | _ | _) <;> rfl
 
-/-- Equality test `res = some target` on `Option (MultiHComOutput n)` is polynomial-time. -/
-@[fun_prop] theorem computable_mhOut_eq_some {res : γ → Option (MultiHComOutput n)}
-    {target : γ → MultiHComOutput n}
-    (hres : ComputableInPolyTime res encIn (encOptMHOut n))
-    (ht : ComputableInPolyTime target encIn (encMultiHComOutput n)) :
-    ComputableInPolyTime (fun a => decide (res a = some (target a))) encIn encBool := by
-  have hs : ComputableInPolyTime (fun a => (some (target a) : Option (MultiHComOutput n)))
-      encIn (encOptMHOut n) := by realize_ppt
-  exact (ComputableInPolyTime.beq hres hs).of_enc_eq fun _ =>
-    congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-
-/-- Equality test `res = some target` on `Option HComMulOutput` is polynomial-time. -/
-@[fun_prop] theorem computable_mulOut_eq_some {res : γ → Option HComMulOutput}
-    {target : γ → HComMulOutput}
-    (hres : ComputableInPolyTime res encIn encOptMulOut)
-    (ht : ComputableInPolyTime target encIn encHComMulOutput) :
-    ComputableInPolyTime (fun a => decide (res a = some (target a))) encIn encBool := by
-  have hs : ComputableInPolyTime (fun a => (some (target a) : Option HComMulOutput))
-      encIn encOptMulOut := by realize_ppt
-  exact (ComputableInPolyTime.beq hres hs).of_enc_eq fun _ =>
-    congrArg encBool (Bool.eq_iff_iff.mpr (by simp))
-
 end SubIO
 
 /-! ### Polynomial-time party-port transition -/
@@ -1105,7 +980,7 @@ private structure PartyStepCtx (n : ℕ) : Type where
 
 private enc_structure encPartyStepCtx (n : ℕ) : PartyStepCtx n where
   capVal : encNat,
-  party : (encPartyIdx n),
+  party : (encFinEnum (Fin n)),
   state : (encPartyState n)
 
 /-- `PartyState.stepInput` is computable in polynomial time over `authGMWPartyPort n` for every
@@ -1116,7 +991,7 @@ theorem computable_partyStepInput (n : ℕ) [NeZero n] :
         p.1.2.stepInput p.1.1 p.2.1 p.2.2)
       (encProd (encProd encNat (encPartyState n)) (authGMWPartyPort n).query)
       (encProd (authGMWPartyPort n).reply (encPartyState n)) := by
-  let K := encSilentOption (encSum encUnit encOptBool)
+  let K := encSilentOption (encSum encUnit (encSilentOption encBool))
   have hstep := authGMWInput_elim_poly n (eg := encPartyStepCtx n)
     (ed := encProd K (encPartyState n))
     (fun t x =>
@@ -1151,7 +1026,7 @@ theorem computable_partyStepInput (n : ℕ) [NeZero n] :
       (fun p : (ℕ × PartyState n) × (Fin n × AuthGMWInput n) =>
         ((⟨p.1.1, p.2.1, p.1.2⟩ : PartyStepCtx n), p.2.2))
       (encProd (encProd encNat (encPartyState n))
-        (encProd (encPartyIdx n) (authGMWInputPort n).query))
+        (encProd (encFinEnum (Fin n)) (authGMWInputPort n).query))
       (encProd (encPartyStepCtx n) (authGMWInputPort n).query) := by realize_ppt
   have hmap := ((computable_authGMWOutKeyToOutput n).comp (.fst K (encPartyState n))).prod
     (.snd _ _)

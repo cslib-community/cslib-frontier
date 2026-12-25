@@ -8,13 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 
 /-!
-# Polynomial-time monadic bind on optional values
+# Polynomial-time monadic bind and option equality
 
-Supplies `ComputableInPolyTime.optionBindWithInput` and `ComputableInPolyTime.optionBind` for
-`Option.bind` under `Turing.MultiTapeTM.encSilentOption`, retaining captured inputs and requiring
-no `Inhabited` instance on the payload type.
+Supplies `ComputableInPolyTime.optionBindWithInput`, `ComputableInPolyTime.optionBind`, and
+`ComputableInPolyTime.optionEqSome` for `Option` values under
+`Turing.MultiTapeTM.encSilentOption`, retaining captured inputs and requiring no `Inhabited`
+instance on the payload type.
 
 ## Main results
 
@@ -22,6 +24,8 @@ no `Inhabited` instance on the payload type.
   with a polynomial-time continuation that retains the original input.
 * `Turing.MultiTapeTM.ComputableInPolyTime.optionBind`: bind a computed optional value with a
   polynomial-time continuation.
+* `Turing.MultiTapeTM.ComputableInPolyTime.optionEqSome`: decide `o a = some (t a)` under
+  `Turing.MultiTapeTM.encSilentOption`.
 -/
 
 public section
@@ -48,5 +52,13 @@ theorem optionBind {value : α → Option β} {f : β → Option γ}
     (hf : ComputableInPolyTime f encB (encSilentOption encC)) :
     ComputableInPolyTime (fun a => (value a).bind f) encA (encSilentOption encC) :=
   optionBindWithInput hvalue (hf.comp (snd encA encB))
+
+/-- Deciding `o a = some (t a)` under `encSilentOption` is polynomial-time. -/
+@[fun_prop]
+theorem optionEqSome [DecidableEq β] {o : α → Option β} {t : α → β}
+    (ho : ComputableInPolyTime o encA (encSilentOption encB))
+    (ht : ComputableInPolyTime t encA encB) :
+    ComputableInPolyTime (fun a => decide (o a = some (t a))) encA encBool :=
+  decide_eq' ho ((optionSome encB).comp ht)
 
 end Turing.MultiTapeTM.ComputableInPolyTime
