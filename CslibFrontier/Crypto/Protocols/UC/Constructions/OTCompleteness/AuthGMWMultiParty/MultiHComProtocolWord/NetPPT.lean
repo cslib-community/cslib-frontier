@@ -7,24 +7,21 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocolWord.Hybrid
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocolWord.Ports
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComSimWord.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # State Word Codecs and Oracle-PPT Step Certificates for `multiHComHybridWord`
 
-Defines total `Decoder` codecs for `Fin m`-indexed tables (`finFnDecoder`),
-`MultiHComPartyWordState n`, `MultiHComPubWordState n`, and `MultiHComHybridWordState n`, together
-with polynomial-time / strict oracle-PPT step certificates (`computable_multiHComPairCap`,
-`computable_partyStepInput`, `oppt_netHandleWord`) consumed by
+Defines total `Decoder` codecs for `MultiHComPartyWordState n`, `MultiHComPubWordState n`, and
+`MultiHComHybridWordState n`, together with polynomial-time / strict oracle-PPT step certificates
+(`computable_multiHComPairCap`, `computable_partyStepInput`, `oppt_netHandleWord`) consumed by
 `AuthGMWMultiParty.MultiHComProtocolWord` and `MultiHComProtocolWord.SubPPT` (#1212).
 
 All declarations live in `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord` in this library's
@@ -33,7 +30,6 @@ machine UC [Canetti2020] is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.finFnDecoder`: total decoder for `encFinFn`.
 * `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.encMaskKey`, `encMultiHComPartyWordState`,
   `multiHComPartyWordStateDecoder`, `encMultiHComPubWordState`, `multiHComPubWordStateDecoder`,
   `encMultiHComHybridWordState`, `multiHComHybridWordStateDecoder`: framed binary encodings and
@@ -43,8 +39,6 @@ machine UC [Canetti2020] is claimed.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.length_encFinFn_update_le`: additive length
-  growth of `encFinFn` under a single-entry `Function.update`.
 * `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.computable_multiHComPairCap`: polynomial-time
   closure of `multiHComPairCap n cap`.
 * `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.computable_partyStepInput`: polynomial-time
@@ -63,57 +57,7 @@ namespace Cslib.Crypto.Protocols.UC.MultiHComProtocolWord
 
 open Turing.MultiTapeTM Cslib.Probability
 
-/-! ### Canonical-order finite-table decoder and state codecs -/
-
-private theorem computable_finFnDecode (m : ℕ) {α : Type} {enc : α ↪ List Bool} (d : Decoder enc) :
-    ∃ deg exp, ComputableInDegree
-      (fun w : List Bool => fun i : Fin m => ((Decoder.list d).decode w).getD i.val (d.decode []))
-      encBits (encFinFn m enc) deg exp :=
-  (ComputableInPolyTime.finFn fun i =>
-    ComputableInPolyTime.listGetDWithInput (Decoder.list d).computableInPolyTime
-      (.const i.val) (d.decode [])).exists_degree
-
-/-- Total computable decoder for canonical-order `Fin m` tables encoded by `encFinFn m enc`,
-padding missing entries with `d.decode []`. -/
-@[expose] def finFnDecoder (m : ℕ) {α : Type} {enc : α ↪ List Bool} (d : Decoder enc) :
-    Decoder (encFinFn m enc) where
-  decode w i := ((Decoder.list d).decode w).getD i.val (d.decode [])
-  decode_enc f := by
-    funext i
-    simp only [encFinFn_apply, (Decoder.list d).decode_enc, List.getD_eq_getElem?_getD,
-      List.getElem?_ofFn, i.isLt, ↓reduceDIte, Option.getD_some]
-  computable := by exact computable_finFnDecode m d
-
-/-- Updating one entry of a `Fin m` table encoded by `encFinFn` increases its encoded length by at
-most twice that entry's length growth. -/
-theorem length_encFinFn_update_le {m : ℕ} {α : Type} (enc : α ↪ List Bool)
-    (f : Fin m → α) (j : Fin m) (v : α) {δ : ℕ}
-    (h : (enc v).length ≤ (enc (f j)).length + δ) :
-    (encFinFn m enc (Function.update f j v)).length ≤ (encFinFn m enc f).length + 2 * δ := by
-  rw [length_encFinFn, length_encFinFn, ← Finset.add_sum_erase _ _ (Finset.mem_univ j),
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ j)]
-  have heq : ∑ i ∈ Finset.univ.erase j, (2 * (enc (Function.update f j v i)).length + 1) =
-      ∑ i ∈ Finset.univ.erase j, (2 * (enc (f i)).length + 1) :=
-    Finset.sum_congr rfl fun i hi => by
-      simp only [Function.update_of_ne (Finset.ne_of_mem_erase hi)]
-  rw [heq, Function.update_self]
-  omega
-
-/-- Updating a computed index of an `encFinFn` table is computable in polynomial time. -/
-@[fun_prop] theorem computable_finFn_update {m : ℕ} {α γ : Type}
-    {enc : α ↪ List Bool} {encIn : γ ↪ List Bool}
-    {f : γ → Fin m → α} {j : γ → Fin m} {v : γ → α}
-    (hf : ComputableInPolyTime f encIn (encFinFn m enc))
-    (hj : ComputableInPolyTime j encIn (encFinEnum (Fin m)))
-    (hv : ComputableInPolyTime v encIn enc) :
-    ComputableInPolyTime (fun a => Function.update (f a) (j a) (v a)) encIn (encFinFn m enc) :=
-  hj.finite_cases (branch := fun j₀ a => Function.update (f a) j₀ (v a)) fun j₀ =>
-    ComputableInPolyTime.finFn fun i => by
-      by_cases h : i = j₀
-      · subst h
-        exact hv.of_enc_eq fun _ => by simp only [Function.update_self]
-      · exact ((ComputableInPolyTime.finFn_apply enc i).comp hf).of_enc_eq fun _ => by
-          simp only [Function.comp_apply, Function.update_of_ne h]
+/-! ### State encodings and total decoders -/
 
 /-- Framed binary encoding of a mask key `(id, challenger, round) : ℕ × Fin n × ℕ`. -/
 abbrev encMaskKey (n : ℕ) : (ℕ × Fin n × ℕ) ↪ List Bool :=
@@ -174,28 +118,27 @@ enc_structure encMultiHComHybridWordState (n : ℕ) : MultiHComHybridWordState n
 /-- Total decoder for `encMultiHComHybridWordState n` (`n ≥ 1`). -/
 @[expose] def multiHComHybridWordStateDecoder (n : ℕ) [NeZero n] :
     Decoder (encMultiHComHybridWordState n) :=
-  ((finFnDecoder n (multiHComPartyWordStateDecoder n)).pair
+  ((Decoder.finFn n (multiHComPartyWordStateDecoder n)).pair
     (multiHComPubWordStateDecoder n)).map
     (fun ⟨pt, pub⟩ => ⟨pt, pub⟩) (fun st => (st.party, st.pub))
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Finite-channel (`Fin (pairCount n)`) word interface for `MultiHComSubSpec n`. -/
 noncomputable abbrev subIface (n : ℕ) [NeZero n] : WordInterface (MultiHComSubSpec n) :=
-  hetMultiPartyInterface fun _ : Fin (pairCount n) => multiHComSubPartyPort n
+  hetMultiPartyInterface fun _ : Fin (pairCount n) => WordPort.party hcomIn
 
 /-! ### Polynomial-time state accessors, slot layout, and predicates -/
 
-/-- Reading party `i`'s word state from `MultiHComHybridWordState n` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_party_apply {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {st : γ → MultiHComHybridWordState n} {i : γ → Fin n}
+@[local fun_prop] private theorem computable_hybrid_party_apply {n : ℕ} {γ : Type}
+    {encIn : γ ↪ List Bool} {st : γ → MultiHComHybridWordState n} {i : γ → Fin n}
     (hst : ComputableInPolyTime st encIn (encMultiHComHybridWordState n))
     (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n))) :
     ComputableInPolyTime (fun a => (st a).party (i a)) encIn (encMultiHComPartyWordState n) :=
   ComputableInPolyTime.finFn_apply' (encMultiHComHybridWordState_party_polyTime n hst) hi
 
-/-- Updating party `i`'s word state in `MultiHComHybridWordState n` is polynomial-time. -/
-@[fun_prop] theorem computable_hybrid_updParty {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
-    {st : γ → MultiHComHybridWordState n} {i : γ → Fin n} {p : γ → MultiHComPartyWordState n}
+@[local fun_prop] private theorem computable_hybrid_updParty {n : ℕ} {γ : Type}
+    {encIn : γ ↪ List Bool} {st : γ → MultiHComHybridWordState n} {i : γ → Fin n}
+    {p : γ → MultiHComPartyWordState n}
     (hst : ComputableInPolyTime st encIn (encMultiHComHybridWordState n))
     (hi : ComputableInPolyTime i encIn (encFinEnum (Fin n)))
     (hp : ComputableInPolyTime p encIn (encMultiHComPartyWordState n)) :
@@ -218,10 +161,6 @@ noncomputable abbrev subIface (n : ℕ) [NeZero n] : WordInterface (MultiHComSub
     ComputableInPolyTime (fun a => decide (i a ∉ C a)) encIn encBool :=
   (ComputableInPolyTime.of_finite (fun x : Finset (Fin n) × Fin n => decide (x.2 ∉ x.1))).comp
     (hC.prod hi)
-
-@[local fun_prop] private theorem computable_finVal_bin {n : ℕ} :
-    ComputableInPolyTime (fun i : Fin n => i.val) (encFinEnum (Fin n)) encNat :=
-  .of_finite _
 
 @[local fun_prop] private theorem computable_hybrid_setAbortAll {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {C : γ → Finset (Fin n)} {sender : γ → Fin n}
@@ -260,8 +199,9 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
 @[local fun_prop] private theorem computable_dataSlot_unary {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {κ id : γ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary) (hid : ComputableInPolyTime id encIn encNat) :
-    ComputableInPolyTime (fun a => multiHComDataSlot n (κ a) (id a)) encIn encNat :=
-  (computable_dataSlot_bin n).comp ((ComputableInPolyTime.unary_to_binary.comp hκ).prod hid)
+    ComputableInPolyTime (fun a => multiHComDataSlot n (κ a) (id a)) encIn encNat := by
+  have hκ' : ComputableInPolyTime κ encIn encNat := ComputableInPolyTime.unary_to_binary.comp hκ
+  realize_ppt [multiHComDataSlot]
 
 @[local fun_prop] private theorem computable_map_dataSlot {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {κ : γ → ℕ} {ids : γ → List ℕ}
@@ -310,24 +250,12 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
     ComputableInPolyTime.binary_lt' (encCheckKey_round_polyTime n hck) hκb
   realize_ppt [CheckKey.valid]
 
-private theorem computable_all_const {ι γ : Type} {encIn : γ ↪ List Bool}
-    (l : List ι) {f : γ → ι → Bool}
-    (hf : ∀ i ∈ l, ComputableInPolyTime (fun x => f x i) encIn encBool) :
-    ComputableInPolyTime (fun x => l.all (f x)) encIn encBool := by
-  induction l with
-  | nil => exact .const true
-  | cons a rest ih =>
-    have ha := hf a List.mem_cons_self
-    have hr := ih fun i hi => hf i (List.mem_cons_of_mem a hi)
-    exact (by realize_ppt : ComputableInPolyTime (fun x => f x a && rest.all (f x))
-      encIn encBool).of_enc_eq fun _ => rfl
-
 @[local fun_prop] private theorem computable_allAckMask {n : ℕ} {γ : Type}
     {encIn : γ ↪ List Bool} {pub : γ → MultiHComPubWordState n} {ck : γ → CheckKey n}
     (hpub : ComputableInPolyTime pub encIn (encMultiHComPubWordState n))
     (hck : ComputableInPolyTime ck encIn (encCheckKey n)) :
     ComputableInPolyTime (fun a => (pub a).allAckMask (ck a)) encIn encBool := by
-  refine computable_all_const (List.finRange n) fun j _ => ?_
+  refine ComputableInPolyTime.allConst (List.finRange n) fun j _ => ?_
   have hj : ComputableInPolyTime (fun _ : γ => j) encIn (encFinEnum (Fin n)) := .const j
   realize_ppt
 
@@ -342,7 +270,7 @@ private theorem computable_all_const {ι γ : Type} {encIn : γ ↪ List Bool}
       encIn encBool := by
   have hrange : ComputableInPolyTime (fun a => List.range (κ a + 1)) encIn (encList encNat) :=
     ComputableInPolyTime.range_binary' (by realize_ppt)
-  refine computable_all_const (List.finRange n) fun j _ => ?_
+  refine ComputableInPolyTime.allConst (List.finRange n) fun j _ => ?_
   have hj : ComputableInPolyTime (fun _ : γ => j) encIn (encFinEnum (Fin n)) := .const j
   have hinner : ComputableInPolyTime (fun a =>
       (List.finRange n).all fun k =>
@@ -350,7 +278,7 @@ private theorem computable_all_const {ι γ : Type} {encIn : γ ↪ List Bool}
         else (List.range (κ a + 1)).all fun t =>
           (pub a).pubAckMask.contains ⟨j, ⟨sender a, id a, k, t⟩⟩ &&
             (pub a).pubVer.contains ⟨j, ⟨sender a, id a, k, t⟩⟩) encIn encBool := by
-    refine computable_all_const (List.finRange n) fun k _ => ?_
+    refine ComputableInPolyTime.allConst (List.finRange n) fun k _ => ?_
     have hk : ComputableInPolyTime (fun _ : γ => k) encIn (encFinEnum (Fin n)) := .const k
     have hrounds : ComputableInPolyTime (fun a =>
         (List.range (κ a + 1)).all fun t =>
@@ -485,14 +413,15 @@ private theorem oppt_qPairSub_fixed {n : ℕ} [NeZero n] {α γ : Type}
       ProbOracleComp.lowerWith (subIface n) (lim p.1) (k p.1 p.2)) :
     IsOraclePPTOn ea ec fun a =>
       ProbOracleComp.lowerWith (subIface n) (lim a) (qPairSub i j hne (qx a) >>= k a) := by
-  let dec := (multiHComSubPartyPort n).replyDecoder
+  let dec := (WordPort.party (n := n) hcomIn).replyDecoder
   have hreq : ComputableInPolyTime
       (fun a => (subIface n).request ⟨findPair i j hne, i, qx a⟩) ea encBits :=
     ((ComputableInPolyTime.const (encIn := ea) (encOut := encFinEnum (Fin n)) i).prod
       hqx).encoding_comp
   have hprep : ComputableInPolyTime (fun p : α × List Bool => (p.1, dec.decode p.2))
-      (encProd ea encBits) (encProd ea (encSilentOption encHComOutput)) :=
-    (ComputableInPolyTime.fst ea encBits).prod (dec.computableInPolyTime.comp (.snd ea encBits))
+      (encProd ea encBits) (encProd ea (encSilentOption encHComOutput)) := by
+    have _ := dec.computableInPolyTime
+    realize_ppt
   refine ((subIface n).isOraclePPTOn_lowerWith_queryBind
     (q := fun a => ⟨findPair i j hne, i, qx a⟩)
     (k := fun a w => k a (dec.decode w))
