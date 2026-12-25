@@ -101,6 +101,9 @@ end Poll
 
 /-! ### Encoded state length -/
 
+private theorem length_encBool (b : Bool) : (encBool b).length = 1 := by
+  cases b <;> rfl
+
 private theorem length_encHComHybridWordState (s : HComHybridWordState) :
     (encHComHybridWordState s).length =
       4 * (encList (encProd encNat encBool) s.sender.bits).length +
@@ -113,9 +116,15 @@ private theorem length_encHComHybridWordState (s : HComHybridWordState) :
       2 * (encSilentOption (encProd (encList encBits) (encList encBits)) s.receiver.chal).length +
       2 * (encList (encProd encNat encBool) s.receiver.recvD).length +
       2 * (encList (encProd (encList encNat) encBool) s.receiver.recvOpen).length + 19 := by
-  have h (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
   enc_len [encHComHybridWordState_apply, encHComHybridWordStateFields, encHComSenderWordState_apply,
-    encHComSenderWordStateFields, encHComReceiverWordState_apply, encHComReceiverWordStateFields, h]
+    encHComSenderWordStateFields, encHComReceiverWordState_apply, encHComReceiverWordStateFields,
+    length_encBool]
+
+private theorem length_encList_cons_prod {α β : Type} (eA : α ↪ List Bool) (eB : β ↪ List Bool)
+    (a : α) (b : β) (l : List (α × β)) :
+    (encList (encProd eA eB) ((a, b) :: l)).length =
+      (encList (encProd eA eB) l).length + 4 * (eA a).length + 2 * (eB b).length + 3 := by
+  enc_len [encList_cons]
 
 /-! ### Growth of the deterministic transitions -/
 
@@ -126,29 +135,20 @@ variable (c κ : ℕ) (C : Finset (Fin 2)) (s : HComHybridWordState)
 private theorem growth_stepParty (i : Fin 2) (x : HComInput) :
     (encHComHybridWordState (s.stepParty c C i x).2).length ≤
       (encHComHybridWordState s).length + 16 * (hcomPartyPort.query (i, x)).length + 20 := by
-  have hb (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
-  dsimp only [HComHybridWordState.stepParty]
-  split_ifs
-  · exact Nat.le_add_right_of_le (Nat.le_add_right _ _)
-  · cases x with
-    | commit id b =>
-      have hid := length_encNat_commit_le_hcomPartyPort i id b
-      dsimp only [HComSenderWordState.stepInput]
-      split_ifs
-      · rw [length_encHComHybridWordState, length_encHComHybridWordState, encList_cons]
-        dsimp only
-        enc_len [hb]
-      · exact Nat.le_add_right_of_le (Nat.le_add_right _ _)
-    | openLin ids =>
-      have hids := length_encList_openLin_le_hcomPartyPort i ids
-      dsimp only [HComSenderWordState.stepInput]
-      split_ifs
-      · rw [length_encHComHybridWordState, length_encHComHybridWordState, encList_cons]
-        dsimp only
-        enc_len [hb]
-      · exact Nat.le_add_right_of_le (Nat.le_add_right _ _)
-    | queryCommit _ | queryOpen _ => exact Nat.le_add_right_of_le (Nat.le_add_right _ _)
-  all_goals exact Nat.le_add_right_of_le (Nat.le_add_right _ _)
+  have h0 : (encHComHybridWordState s).length ≤ _ + 16 * (hcomPartyPort.query (i, x)).length + 20 :=
+    Nat.le_add_right_of_le (Nat.le_add_right _ _)
+  dsimp only [HComHybridWordState.stepParty, HComSenderWordState.stepInput]
+  repeat' split_ifs
+  all_goals first | with_reducible exact h0 | rcases x with ⟨id, b⟩ | ⟨ids⟩ | _ | _
+  all_goals dsimp only
+  all_goals first | with_reducible exact h0 | split_ifs
+  all_goals try with_reducible exact h0
+  · have hq := length_encNat_commit_le_hcomPartyPort i id b
+    simp only [length_encHComHybridWordState, length_encList_cons_prod, length_encBool]
+    omega
+  · have hq := length_encList_openLin_le_hcomPartyPort i ids
+    simp only [length_encHComHybridWordState, length_encList_cons_prod, length_encBool]
+    omega
 
 private theorem growth_netSendSetupResponse (es : List (List Bool)) :
     (encHComHybridWordState (s.netSendSetupResponse c κ C es).2).length ≤
@@ -175,29 +175,23 @@ private theorem growth_netSendCommit (id : ℕ) :
     (encHComHybridWordState (s.netSendCommit C id).2).length ≤
       (encHComHybridWordState s).length + (16 * (encNat id).length + 20) := by
   have h0 := Nat.le_add_right (encHComHybridWordState s).length (16 * (encNat id).length + 20)
-  have hb (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
   dsimp only [HComHybridWordState.netSendCommit]
   repeat' split
-  all_goals dsimp only
   all_goals first
     | with_reducible exact h0
-    | rw [length_encHComHybridWordState, length_encHComHybridWordState, encList_cons]
-      dsimp only
-      enc_len [hb]
+    | simp only [length_encHComHybridWordState, length_encList_cons_prod, length_encBool]
+      omega
 
 private theorem growth_netRecvCommit (id : ℕ) (d : Bool) :
     (encHComHybridWordState (s.netRecvCommit c C id d).2).length ≤
       (encHComHybridWordState s).length + (8 * (encNat id).length + 10) := by
   have h0 := Nat.le_add_right (encHComHybridWordState s).length (8 * (encNat id).length + 10)
-  have hb : (encBool d).length = 1 := by cases d <;> rfl
   dsimp only [HComHybridWordState.netRecvCommit]
   repeat' split
-  all_goals dsimp only
   all_goals first
     | with_reducible exact h0
-    | rw [length_encHComHybridWordState, length_encHComHybridWordState, encList_cons]
-      dsimp only
-      enc_len [hb]
+    | simp only [length_encHComHybridWordState, length_encList_cons_prod, length_encBool]
+      omega
 
 private theorem growth_netSendOpen (ids : List ℕ) :
     (encHComHybridWordState (s.netSendOpen κ C ids).2).length ≤
@@ -205,33 +199,23 @@ private theorem growth_netSendOpen (ids : List ℕ) :
         (8 * (encList encNat ids).length + 16 * κ + 18) := by
   have h0 := Nat.le_add_right (encHComHybridWordState s).length
     (8 * (encList encNat ids).length + 16 * κ + 18)
-  have hb (b : Bool) : (encBool b).length = 1 := by cases b <;> rfl
   have ht (m0s : List (List Bool)) : (mkOpenTag κ m0s ids).length = 4 * κ := by simp [mkOpenTag]
   dsimp only [HComHybridWordState.netSendOpen]
   repeat' split
-  all_goals dsimp only
   all_goals first
     | with_reducible exact h0
-    | rw [length_encHComHybridWordState, length_encHComHybridWordState, encList_cons]
-      dsimp only
-      enc_len [hb, ht]
+    | enc_len [length_encHComHybridWordState, length_encList_cons_prod, length_encBool, ht]
 
 private theorem growth_netRecvOpen (ids : List ℕ) (y : Bool) (tag : List Bool) :
     (encHComHybridWordState (s.netRecvOpen κ C ids y tag).2).length ≤
       (encHComHybridWordState s).length + (8 * (encList encNat ids).length + 10) := by
   have h0 := Nat.le_add_right (encHComHybridWordState s).length
     (8 * (encList encNat ids).length + 10)
-  have hb : (encBool y).length = 1 := by cases y <;> rfl
   dsimp only [HComHybridWordState.netRecvOpen]
   repeat' split
-  all_goals dsimp only
   all_goals first
     | with_reducible exact h0
-    | rw [length_encHComHybridWordState, length_encHComHybridWordState, encList_cons]
-      dsimp only
-      enc_len [hb]
-    | rw [length_encHComHybridWordState, length_encHComHybridWordState]
-      dsimp only
+    | simp only [length_encHComHybridWordState, length_encList_cons_prod, length_encBool]
       omega
 
 end Steps
@@ -285,13 +269,11 @@ private theorem growth_netSendSetupChallenge
   have h0 := Nat.le_add_right (encHComHybridWordState s).length
     (4 * (4 * κ * (2 * R + 1)) + 2 * (κ * (2 * c + 1)) + 4)
   rcases WordInterface.mem_lowerWith_ite hy with ⟨_, hy⟩ | ⟨_, hy⟩
-  · cases WordInterface.eq_of_mem_lowerWith_pure hy
-    exact h0
+  · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ h0
   · cases hc : s.receiver.chal <;> simp only [hc] at hy
     case some => exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ h0
     rcases WordInterface.mem_lowerWith_ite hy with ⟨_, hy⟩ | ⟨_, hy⟩
-    · cases WordInterface.eq_of_mem_lowerWith_pure hy
-      exact h0
+    · exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ h0
     · obtain ⟨res, hres, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
       cases res with
       | ready qs =>
@@ -300,17 +282,11 @@ private theorem growth_netSendSetupChallenge
         obtain ⟨hlen, hmem⟩ := poll_ready_bound I hR hres
         have hq' : _ ≤ 4 * κ * _ := length_encList_le_mul encBits hlen hmem
         have he' := length_encList_of_mem_lowerWith_replicate I he
-        rw [length_encHComHybridWordState, length_encHComHybridWordState, hc]
-        dsimp only
-        enc_len [hq', he']
+        enc_len [length_encHComHybridWordState, hc, hq', he']
       | aborted =>
         cases WordInterface.eq_of_mem_lowerWith_pure hy
-        rw [length_encHComHybridWordState, length_encHComHybridWordState, hc]
-        dsimp only
-        omega
-      | pending =>
-        cases WordInterface.eq_of_mem_lowerWith_pure hy
-        exact h0
+        simp only [length_encHComHybridWordState, hc, le_add_iff_nonneg_right, zero_le]
+      | pending => exact WordInterface.eq_of_mem_lowerWith_pure hy ▸ h0
 
 end Lowered
 
@@ -329,52 +305,29 @@ private theorem growth_netHandle (I : WordInterface StringOTDynSpec) {lim R : �
       (encHComHybridWordState s).length + 16 * (hComNetPort.query nq).length +
         64 * ((κ + 1) * (c + κ + R + 1)) := by
   have hB : κ + 1 ≤ (κ + 1) * (c + κ + R + 1) := Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
-  cases nq with
-  | startCommitterSetup =>
-    have h := growth_netStartCommitterSetup I c κ C s hy
-    have hm : (4 * κ + 1) * (2 * (c + κ) + 1) ≤ 4 * 2 * ((κ + 1) * (c + κ + R + 1)) :=
+  rcases nq with _ | _ | _ | es | r | id | ⟨id, m⟩ | ids | ⟨ids, b, ok⟩
+  · have hm : (4 * κ + 1) * (2 * (c + κ) + 1) ≤ 4 * 2 * ((κ + 1) * (c + κ + R + 1)) :=
       mul_le_budget (by omega) (by omega)
-    omega
-  | startVerifierSetup =>
-    have h := growth_netStartVerifierSetup I κ C s hy
-    omega
-  | sendSetupChallenge =>
-    have h := growth_netSendSetupChallenge I c κ C s hR hy
-    have hq : 4 * κ * (2 * R + 1) ≤ 4 * 2 * ((κ + 1) * (c + κ + R + 1)) :=
+    exact (growth_netStartCommitterSetup I c κ C s hy).trans (by omega)
+  · exact (growth_netStartVerifierSetup I κ C s hy).trans (by omega)
+  · have hq : 4 * κ * (2 * R + 1) ≤ 4 * 2 * ((κ + 1) * (c + κ + R + 1)) :=
       mul_le_budget (by omega) (by omega)
     have he : κ * (2 * c + 1) ≤ 1 * 2 * ((κ + 1) * (c + κ + R + 1)) :=
       mul_le_budget (by omega) (by omega)
-    omega
-  | sendSetupResponse es =>
-    have h := growth_netSendSetupResponse c κ C s es
-    have hm : κ * (8 * κ + 3) ≤ 1 * 8 * ((κ + 1) * (c + κ + R + 1)) :=
+    exact (growth_netSendSetupChallenge I c κ C s hR hy).trans (by omega)
+  all_goals cases WordInterface.eq_of_mem_lowerWith_pure hy
+  · have hm : κ * (8 * κ + 3) ≤ 1 * 8 * ((κ + 1) * (c + κ + R + 1)) :=
       mul_le_budget (by omega) (by omega)
-    cases WordInterface.eq_of_mem_lowerWith_pure hy
-    omega
-  | verifySetup resp =>
-    have h := growth_netVerifySetup c κ C s resp
-    cases WordInterface.eq_of_mem_lowerWith_pure hy
-    omega
-  | sendCommit id =>
-    have h := growth_netSendCommit C s id
-    have hq := length_sendCommit_le_hComNetPort id
-    cases WordInterface.eq_of_mem_lowerWith_pure hy
-    omega
-  | recvCommit id d =>
-    have h := growth_netRecvCommit c C s id d
-    have hq := length_recvCommit_le_hComNetPort id d
-    cases WordInterface.eq_of_mem_lowerWith_pure hy
-    omega
-  | sendOpen ids =>
-    have h := growth_netSendOpen κ C s ids
-    have hq := length_sendOpen_le_hComNetPort ids
-    cases WordInterface.eq_of_mem_lowerWith_pure hy
-    omega
-  | recvOpen ids b tag =>
-    have h := growth_netRecvOpen κ C s ids b tag
-    have hq := length_recvOpen_le_hComNetPort ids b tag
-    cases WordInterface.eq_of_mem_lowerWith_pure hy
-    omega
+    exact (growth_netSendSetupResponse c κ C s es).trans (by omega)
+  · exact (growth_netVerifySetup c κ C s r).trans (by omega)
+  · have hq := length_sendCommit_le_hComNetPort id
+    exact (growth_netSendCommit C s id).trans (by omega)
+  · have hq := length_recvCommit_le_hComNetPort id m
+    exact (growth_netRecvCommit c C s id m).trans (by omega)
+  · have hq := length_sendOpen_le_hComNetPort ids
+    exact (growth_netSendOpen κ C s ids).trans (by omega)
+  · have hq := length_recvOpen_le_hComNetPort ids b ok
+    exact (growth_netRecvOpen κ C s ids b ok).trans (by omega)
 
 /-- **Single-activation state growth:** from every word state `s`, reachable or not, each possible
 outcome of one activation of `hComHybrid0Word cap` on query `q` lengthens the encoded state by at

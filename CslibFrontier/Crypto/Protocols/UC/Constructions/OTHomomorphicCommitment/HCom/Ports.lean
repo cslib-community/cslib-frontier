@@ -25,11 +25,8 @@ Every slot index `id : ℕ` uses binary `encNat` (`Decoder.nat`), every linear-c
 `ids : List ℕ` uses framed `encList encNat`, and every bit string uses `encBits`. Party inputs and
 outputs reuse `hcomPartyPort`.
 
-The length lemmas are in two groups. The payload lemmas bound the slot indices that a commit or
-opening query carries by the length of the encoded query. The reply lemmas bound the challenge,
-setup-response, and opening replies of an honest execution by explicit polynomials in `κ` and
-`cap κ`; the hypotheses of `length_hComNetPort_challenge_le` are the shape of the honest challenge
-matrix.
+The length lemmas bound the slot indices that a commit or opening query carries by the length of
+the encoded query, and bound the encoded honest setup response by an explicit polynomial in `κ`.
 
 ## Main definitions
 
@@ -47,10 +44,8 @@ matrix.
   `Cslib.Crypto.Protocols.UC.length_sendOpen_le_hComNetPort`,
   `Cslib.Crypto.Protocols.UC.length_recvOpen_le_hComNetPort`: payload bounds for the queries whose
   slot indices the parties store.
-* `Cslib.Crypto.Protocols.UC.length_encSetupResp_mkSetupResp_le`,
-  `Cslib.Crypto.Protocols.UC.length_hComNetPort_challenge_le`,
-  `Cslib.Crypto.Protocols.UC.length_hComNetPort_setupResp_le`,
-  `Cslib.Crypto.Protocols.UC.length_hComNetPort_openMsg_le`: length bounds for honest replies.
+* `Cslib.Crypto.Protocols.UC.length_encSetupResp_mkSetupResp_le`: encoded-length bound for the
+  honest setup response.
 
 ## References
 
@@ -134,17 +129,7 @@ theorem length_recvOpen_le_hComNetPort (ids : List ℕ) (y : Bool) (tag : List B
   rw [encHComNetQ_apply]
   enc_len [encHComNetQ_toSum]
 
-/-! ### Honest reply length bounds -/
-
-/-- A challenge reply of at most `κ` vectors of at most `c` bits each has at most
-`κ * (2 * c + 1) + 2` bits. -/
-theorem length_hComNetPort_challenge_le {c κ : ℕ} {es : List (List Bool)} (hlen : es.length ≤ κ)
-    (helem : ∀ e ∈ es, e.length ≤ c) :
-    (hComNetPort.reply (.challenge (some es))).length ≤ κ * (2 * c + 1) + 2 := by
-  have h : (encList encBits es).length ≤ κ * (2 * c + 1) := length_encList_le_mul encBits hlen helem
-  change (encHComNetR (.challenge (some es))).length ≤ _
-  rw [encHComNetR_apply]
-  enc_len [encHComNetR_toSum, h]
+/-! ### Honest setup-response length bound -/
 
 /-- The honest setup response encodes in at most `κ * (8 * κ + 3) + 1` bits, independently of
 `cap`. -/
@@ -159,25 +144,6 @@ theorem length_encSetupResp_mkSetupResp_le (c κ : ℕ) (r : List Bool) (m0s es 
   have hk : κ * (8 * κ + 3) = κ * (2 * (4 * κ) + 1) + 2 * κ := by ring
   rw [encSetupResp_apply, hk]
   enc_len [encSetupRespFields, h, hy]
-
-/-- The honest setup-response reply has at most `κ * (8 * κ + 3) + 4` bits. -/
-theorem length_hComNetPort_setupResp_le (c κ : ℕ) (r : List Bool) (m0s es : List (List Bool)) :
-    (hComNetPort.reply (.setupResp (some (mkSetupResp c κ r m0s es)))).length ≤
-      κ * (8 * κ + 3) + 4 := by
-  have h := length_encSetupResp_mkSetupResp_le c κ r m0s es
-  change (encHComNetR (.setupResp (some (mkSetupResp c κ r m0s es)))).length ≤ _
-  rw [encHComNetR_apply]
-  enc_len [encHComNetR_toSum, h]
-
-/-- The honest opening reply has at most `4 * κ + 8` bits, independently of `cap` and of the opened
-index list. -/
-theorem length_hComNetPort_openMsg_le (κ : ℕ) (m0s : List (List Bool)) (ids : List ℕ) (y : Bool) :
-    (hComNetPort.reply (.openMsg (some (y, mkOpenTag κ m0s ids)))).length ≤ 4 * κ + 8 := by
-  have ht : (mkOpenTag κ m0s ids).length = 4 * κ := by simp [mkOpenTag]
-  have hy : (encBool y).length = 1 := by cases y <;> rfl
-  change (encHComNetR (.openMsg (some (y, mkOpenTag κ m0s ids)))).length ≤ _
-  rw [encHComNetR_apply]
-  enc_len [encHComNetR_toSum, ht, hy]
 
 end Cslib.Crypto.Protocols.UC
 
