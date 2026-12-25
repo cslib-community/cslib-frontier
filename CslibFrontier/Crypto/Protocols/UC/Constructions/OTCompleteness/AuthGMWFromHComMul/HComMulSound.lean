@@ -805,7 +805,7 @@ theorem pubEq_simStepBackdoor {h : Fin 2} {s₁ s₂ : HComMulState}
     split_ifs <;> exact ⟨rfl, hp, hcb, hcm⟩
   | abortMul mId i =>
     dsimp only [agmwSimStepBackdoor]
-    rw [hp.cap_eq, hp.mul_deliv mId]
+    rw [hp.cap_eq, hp.mul_req mId, hp.mul_deliv mId]
     split_ifs
     · exact ⟨rfl, pubEq_setMul hp mId (ha := by simp [hp.mul_abort mId]), hcb, hcm.setMul mId⟩
     all_goals exact ⟨rfl, hp, hcb, hcm⟩
