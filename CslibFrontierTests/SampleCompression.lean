@@ -12,8 +12,9 @@ import CslibFrontier.MachineLearning.PACLearning.Compression.Agnostic
 import CslibFrontier.MachineLearning.PACLearning.Compression.MistakeBound
 import CslibFrontier.MachineLearning.PACLearning.Compression.MoranYehudayoff
 import CslibFrontier.MachineLearning.PACLearning.Compression.Order
+import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.ExpectedErrorLowerBound
+import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.OrientationAndLearner
 import CslibFrontier.MachineLearning.PACLearning.ListDSVandermonde.SampleCompression
-import Mathlib.Tactic.Ring
 
 /-!
 # Concrete sample compression scheme and non-compressibility tests
@@ -398,5 +399,77 @@ example :
     norm_num [Finset.sum_range_succ, hch] at hb
 
 end ListCompression
+
+section ListExpectedError
+
+open MeasureTheory
+open scoped ENNReal
+
+/-- Geometric probability mass function on `ℕ` with `geomNatPMF n = (1 / 2) ^ (n + 1)` and full
+countable support `Set.univ`. -/
+private noncomputable def geomNatPMF : PMF ℕ :=
+  ⟨fun n => ((2 : ℝ≥0∞)⁻¹) ^ (n + 1), by
+    have hsum : ∑' n : ℕ, ((2 : ℝ≥0∞)⁻¹) ^ (n + 1) = 1 := by
+      simp_rw [pow_succ']
+      rw [ENNReal.tsum_mul_left, ENNReal.tsum_geometric]
+      have hsub : (1 : ℝ≥0∞) - (2 : ℝ≥0∞)⁻¹ = (2 : ℝ≥0∞)⁻¹ :=
+        ENNReal.sub_eq_of_eq_add (by simp only [ne_eq, ENNReal.inv_eq_top, OfNat.ofNat_ne_zero,
+          not_false_eq_true]) ENNReal.inv_two_add_inv_two.symm
+      rw [hsub, inv_inv]
+      exact ENNReal.inv_mul_cancel (by norm_num) (by norm_num)
+    exact hsum ▸ CompleteLattice.summable.hasSum⟩
+
+private theorem geomNatPMF_pos (n : ℕ) : 0 < geomNatPMF n := by
+  change (0 : ℝ≥0∞) < ((2 : ℝ≥0∞)⁻¹) ^ (n + 1)
+  exact ENNReal.pow_pos (ENNReal.inv_pos.mpr ENNReal.ofNat_ne_top) _
+
+-- Positive upper-bound witness on infinite-support `geomNatPMF : PMF ℕ` for `lowerSetClass ℕ`
+-- (`HasListDSDimLe 1 1`), plus the `L = 1` bridge to measure-theoretic `error`.
+example :
+    geomNatPMF.support = Set.univ ∧
+    (∃ A : LabeledSample ℕ Bool 3 → ℕ → Finset Bool,
+      (∀ S x, (A S x).card ≤ 1) ∧
+      ∀ c ∈ lowerSetClass ℕ, discreteExpectedListError geomNatPMF A c ≤ (1 : ℝ) / 4) ∧
+    discreteExpectedListError geomNatPMF (fun (_ : LabeledSample ℕ Bool 3) _ => {false})
+        (fun _ => false) =
+      (∫⁻ _S : LabeledSample ℕ Bool 3,
+        error (geomNatPMF.map fun x => (x, false)).toMeasure (fun _ => false)
+        ∂Measure.pi (fun _ : Fin 3 =>
+          (geomNatPMF.map fun x => (x, false)).toMeasure)).toReal := by
+  refine ⟨Set.eq_univ_iff_forall.mpr fun n =>
+      (geomNatPMF.mem_support_iff n).mpr (geomNatPMF_pos n).ne', ?_, ?_⟩
+  · obtain ⟨A, hAcard, hAerr⟩ := exists_listOneInclusionLearner_expectedError_le
+      (L := 1) (d := 1) (m := 3) (by decide) (lowerSetClass ℕ)
+      (dsDim_le_of_unlabeledCompression lowerSetUnlabeled)
+    refine ⟨A, hAcard, fun c hc => ?_⟩
+    have h := hAerr c hc geomNatPMF
+    norm_num at h
+    exact h
+  · exact discreteExpectedListError_singleton_eq_lintegral_error geomNatPMF
+      (fun (_ : LabeledSample ℕ Bool 3) _ => false) (fun _ => false)
+
+-- Concrete lower-bound witness on `W = {0, 1}` confirming both `discreteExpectedListError ≥ 1 / 8`
+-- and vanishing probability mass `p 2 = 0` outside `W`.
+example :
+    ∃ (p : PMF ℕ) (c : ℕ → Bool),
+      p.support ⊆ (({0, 1} : Finset ℕ) : Set ℕ) ∧
+      p 2 = 0 ∧
+      (1 : ℝ) / 8 ≤
+        discreteExpectedListError p (fun (_ : LabeledSample ℕ Bool 1) _ => {false}) c := by
+  have hW : ListDSShatters 1 (Set.univ : ConceptClass ℕ Bool) {0, 1} :=
+    ⟨Finset.univ, isListPseudoCube_univ (L := 1) (by decide), fun f _ =>
+      ⟨fun n => if h : n ∈ ({0, 1} : Finset ℕ) then f ⟨n, h⟩ else false, Set.mem_univ _,
+        fun x => by simp only [x.property, ↓reduceDIte]⟩⟩
+  obtain ⟨p, c, _, hsupp, hge⟩ := listPseudoCube_expectedError_lowerBound hW (by decide)
+    (le_rfl : 1 ≤ 1) (by decide) (fun (_ : LabeledSample ℕ Bool 1) _ => {false})
+    (fun _ _ => by decide)
+  have h2 : p 2 = 0 := (p.apply_eq_zero_iff 2).mpr fun h => by
+    have hm := hsupp h
+    simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff, Set.mem_singleton_iff,
+      OfNat.ofNat_ne_zero, OfNat.ofNat_ne_one, or_self] at hm
+  norm_num at hge
+  exact ⟨p, c, hsupp, h2, hge⟩
+
+end ListExpectedError
 
 end CslibFrontierTests.SampleCompression

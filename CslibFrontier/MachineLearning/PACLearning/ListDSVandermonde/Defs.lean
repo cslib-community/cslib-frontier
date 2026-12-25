@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.PACLearning.DSDimension
+public import CslibFrontier.Probability.IID
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
-public import Mathlib.Basic.Real.Basic
-import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Tactic.Ring
+import CslibFrontier.Probability.PMF.ToMeasure
 
 /-!
 # List-DS Dimension, Vandermonde Duality, and Multiclass Compression Definitions
@@ -30,7 +28,8 @@ obstruction.
 - `ListDSShatters L C W`, `HasListDSDimLe L d C`: `L`-list DS shattering and dimension bound.
 - `activeLabels`, `coordLabels`, `dropCoord`: label alphabets and coordinate projections.
 - `listOneInclusionExcess L C`: total `L`-list one-inclusion hypergraph excess.
-- `discreteExpectedListError D p A c`: expected `L`-list error under a discrete distribution.
+- `discreteExpectedListError p A c`: expected `L`-list error under an arbitrary discrete
+  distribution `p : PMF α`.
 - `listHammingBall m q d L`: generalized Hamming ball `B_{d, L}(m, q)`.
 - `UnorderedListCompressionScheme`, `UnlabeledListCompressionScheme`: list compression schemes.
 - `dsOneObstruction`, `IsSubtreeSet`: 5-concept `DS = 1` obstruction and induced subtree sets.
@@ -38,9 +37,11 @@ obstruction.
 ## Main results
 
 - `isListPseudoCube_one_iff_isPseudoCube`, `listDSShatters_one_iff_dsShatters`,
-  `hasListDSDimLe_one_iff_dsDim_le`: exact bridges between `L = 1` list-DS notions and canonical
-  `IsPseudoCube`, `DSShatters`, and `dsDim` from
-  `CslibFrontier/MachineLearning/PACLearning/DSDimension.lean`.
+  `hasListDSDimLe_one_iff_dsDim_le`, `discreteExpectedListError_singleton_eq_lintegral_error`:
+  exact bridges between `L = 1` list-DS notions and canonical `IsPseudoCube`, `DSShatters`,
+  `dsDim`, and measure-theoretic `error`.
+- `discreteExpectedListError_eq_toReal_tsum`, `discreteExpectedListError_eq_sum_of_support_subset`:
+  `ENNReal`-sum and finite-support reduction lemmas for `discreteExpectedListError`.
 - `listDSShatters_map_of_embedding`: transfer of `L`-DS shattering along coordinate embeddings.
 - `IsListPseudoCube.image_dropCoord`, `IsListPseudoCube.pow_card_le_card`: coordinate projection
   and `(L + 1) ^ |ι|` lower bound on `(L + 1)`-pseudo-cube cardinality.
@@ -57,6 +58,7 @@ obstruction.
 public section
 
 open Finset BigOperators
+open scoped ENNReal
 
 namespace Cslib.MachineLearning.PACLearning
 
@@ -152,14 +154,72 @@ theorem card_attach_filter {α : Type*} (s : Finset α) (P : α → Prop) [Decid
     Function.Embedding.coeFn_mk]
   exact ⟨fun ⟨y, hy, hyx⟩ => hyx ▸ ⟨y.property, hy⟩, fun ⟨hx, hP⟩ => ⟨⟨x, hx⟩, hP, rfl⟩⟩
 
-/-- Expected `L`-list error of a deterministic learner `A` on target `c` under a discrete
-distribution `p : α → ℝ` supported on `D : Finset α`. -/
+/-- Expected `L`-list error of a deterministic learner `A` on target `c` under an arbitrary
+discrete probability distribution `p : PMF α`, drawing `m` i.i.d. training points from
+`Cslib.Probability.PMF.iid p m` and an independent test point from `p`. -/
 @[expose] noncomputable def discreteExpectedListError {α β : Type*} {m : ℕ}
-    (D : Finset α) (p : α → ℝ)
-    (A : LabeledSample α β m → α → Finset β) (c : α → β) : ℝ :=
+    (p : PMF α) (A : LabeledSample α β m → α → Finset β) (c : α → β) : ℝ :=
   open Classical in
-  ∑ x : Fin m → D, (∏ j : Fin m, p (x j).val) *
-    ∑ z ∈ D, p z * if c z ∈ A (fun j => ((x j).val, c (x j).val)) z then 0 else 1
+  ∑' x : Fin m → α, (Cslib.Probability.PMF.iid p m x).toReal *
+    ∑' z : α, (p z).toReal * if c z ∈ A (fun j => (x j, c (x j))) z then 0 else 1
+
+/-- `ENNReal`-sum representation of `discreteExpectedListError`. -/
+theorem discreteExpectedListError_eq_toReal_tsum {α β : Type*} {m : ℕ}
+    (p : PMF α) (A : LabeledSample α β m → α → Finset β) (c : α → β) :
+    discreteExpectedListError p A c =
+      (open Classical in
+        ∑' x : Fin m → α, Cslib.Probability.PMF.iid p m x *
+          ∑' z : α,
+            p z * if c z ∈ A (fun j => (x j, c (x j))) z then (0 : ℝ≥0∞) else 1).toReal := by
+  classical
+  have hinner_le (x : Fin m → α) :
+      (∑' z : α, p z * if c z ∈ A (fun j => (x j, c (x j))) z then (0 : ℝ≥0∞) else 1) ≤ 1 := by
+    calc _ ≤ ∑' z : α, p z := tsum_le_tsum fun z => by split_ifs <;> simp
+      _ = 1 := p.tsum_coe
+  have hinner_eq (x : Fin m → α) :
+      (∑' z : α, p z * if c z ∈ A (fun j => (x j, c (x j))) z then (0 : ℝ≥0∞) else 1).toReal =
+        ∑' z : α, (p z).toReal * if c z ∈ A (fun j => (x j, c (x j))) z then (0 : ℝ) else 1 := by
+    rw [ENNReal.tsum_toReal_eq fun z =>
+      ENNReal.mul_ne_top (p.apply_ne_top z) (by split_ifs <;> simp)]
+    refine tsum_congr fun z => ?_
+    rw [ENNReal.toReal_mul]
+    split_ifs <;> simp
+  unfold discreteExpectedListError
+  rw [ENNReal.tsum_toReal_eq fun x => ENNReal.mul_ne_top
+    ((Cslib.Probability.PMF.iid p m).apply_ne_top x)
+    (ne_top_of_le_ne_top ENNReal.one_ne_top (hinner_le x))]
+  refine tsum_congr fun x => ?_
+  rw [ENNReal.toReal_mul, hinner_eq x]
+
+/-- When `p : PMF α` is supported inside a finite set `W : Finset α`,
+`discreteExpectedListError p A c` reduces to a finite sum over `Fin m → W` and `W`. -/
+theorem discreteExpectedListError_eq_sum_of_support_subset {α β : Type*} {m : ℕ}
+    {p : PMF α} {W : Finset α} (hsupp : p.support ⊆ (W : Set α))
+    (A : LabeledSample α β m → α → Finset β) (c : α → β) :
+    discreteExpectedListError p A c =
+      open Classical in
+      ∑ x : Fin m → W, (∏ j : Fin m, (p (x j).val).toReal) *
+        ∑ z ∈ W, (p z).toReal *
+          if c z ∈ A (fun j => ((x j).val, c (x j).val)) z then 0 else 1 := by
+  classical
+  have hzero (z : α) (hz : z ∉ W) : p z = 0 :=
+    (p.apply_eq_zero_iff z).mpr fun h => hz (hsupp h)
+  let emb : (Fin m → W) ↪ (Fin m → α) :=
+    ⟨fun x j => (x j).val, fun _ _ h => funext fun j => Subtype.ext (congrFun h j)⟩
+  unfold discreteExpectedListError
+  rw [tsum_eq_sum (s := Finset.univ.map emb) fun x hx => ?_]
+  · rw [Finset.sum_map]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    rw [Cslib.Probability.PMF.iid_apply, ENNReal.toReal_prod]
+    congr 1
+    exact tsum_eq_sum fun z hz => by rw [hzero z hz, ENNReal.toReal_zero, zero_mul]
+  · have hnot : ¬ ∀ j : Fin m, x j ∈ W := fun hall =>
+      hx (Finset.mem_map.mpr ⟨fun j => ⟨x j, hall j⟩, Finset.mem_univ _, rfl⟩)
+    obtain ⟨j, hj⟩ := not_forall.mp hnot
+    have hiid0 : Cslib.Probability.PMF.iid p m x = 0 := by
+      rw [Cslib.Probability.PMF.iid_apply]
+      exact Finset.prod_eq_zero (Finset.mem_univ j) (hzero (x j) hj)
+    rw [hiid0, ENNReal.toReal_zero, zero_mul]
 
 /-- Generalized Hamming ball `B_{d, L}(m, q) = {f : Fin m → Fin q | |{i | L ≤ f i}| ≤ d}`. -/
 @[expose] def listHammingBall (m q d L : ℕ) : Finset (Fin m → Fin q) :=
@@ -240,6 +300,75 @@ theorem listDSShatters_one_iff_dsShatters {α β : Type*} {C : ConceptClass α �
 theorem hasListDSDimLe_one_iff_dsDim_le {α β : Type*} {d : ℕ} {C : ConceptClass α β} :
     HasListDSDimLe 1 d C ↔ dsDim C ≤ d := by
   simp only [HasListDSDimLe, dsDim_le_iff, listDSShatters_one_iff_dsShatters, Nat.cast_le]
+
+/-- `L = 1` bridge to measure-theoretic `error`: on any measurable spaces with measurable
+singletons, `discreteExpectedListError p (fun S x => {h S x}) c` coincides with the expected
+0-1 `error` of `h` under the realizable joint distribution
+`D = (p.map fun x => (x, c x)).toMeasure`. -/
+theorem discreteExpectedListError_singleton_eq_lintegral_error {α β : Type*}
+    [MeasurableSpace α] [MeasurableSpace β] [MeasurableSingletonClass α]
+    [MeasurableSingletonClass β] {m : ℕ} (p : PMF α) (h : Learner α β m) (c : α → β) :
+    discreteExpectedListError p (fun S x => {h S x}) c =
+      (∫⁻ S, error (p.map fun x => (x, c x)).toMeasure (h S)
+        ∂MeasureTheory.Measure.pi (fun _ : Fin m =>
+          (p.map fun x => (x, c x)).toMeasure)).toReal := by
+  classical
+  let q : PMF (α × β) := p.map fun x => (x, c x)
+  have hpi : ∀ n : ℕ, MeasureTheory.Measure.pi (fun _ : Fin n => q.toMeasure) =
+      (Cslib.Probability.PMF.iid q n).toMeasure := fun n => by
+    induction n with
+    | zero =>
+      refine MeasureTheory.Measure.pi_eq fun s _ => ?_
+      rw [show Set.univ.pi s = Set.univ from Set.eq_univ_iff_forall.mpr fun _ i _ => i.elim0,
+        MeasureTheory.measure_univ]
+      simp only [Finset.univ_eq_empty, Finset.prod_empty]
+    | succ n ih =>
+      refine MeasureTheory.Measure.pi_eq fun s hs => ?_
+      rw [Cslib.Probability.PMF.iid, Cslib.Probability.PMF.monad_bind_eq_bind,
+        q.toMeasure_bind_apply _ _ (MeasurableSet.univ_pi hs)]
+      have hterm (a : α × β) :
+          q a * ((Cslib.Probability.PMF.iid q n).map (Fin.cons a)).toMeasure (Set.univ.pi s) =
+            (s 0).indicator (fun z => q z) a * ∏ j : Fin n, q.toMeasure (s j.succ) := by
+        have hcons : Measurable (@Fin.cons n (fun _ => α × β) a) :=
+          measurable_pi_iff.mpr fun i => by
+            cases i using Fin.cases with
+            | zero => exact measurable_const
+            | succ j => exact measurable_pi_apply j
+        rw [← PMF.toMeasure_map _ _ hcons,
+          MeasureTheory.Measure.map_apply hcons (MeasurableSet.univ_pi hs)]
+        by_cases ha : a ∈ s 0
+        · have hpre : Fin.cons a ⁻¹' Set.univ.pi s = Set.univ.pi (fun j : Fin n => s j.succ) :=
+            Set.ext fun v => ⟨fun hv j _ => hv j.succ trivial,
+              fun hv i _ => Fin.cases ha (fun j => hv j trivial) i⟩
+          rw [hpre, ← ih, MeasureTheory.Measure.pi_pi, Set.indicator_of_mem ha]
+        · rw [show Fin.cons a ⁻¹' Set.univ.pi s = ∅ from
+            Set.eq_empty_iff_forall_notMem.mpr fun v hv => ha (hv 0 trivial),
+            MeasureTheory.measure_empty, Set.indicator_of_notMem ha, mul_zero, zero_mul]
+      simp_rw [hterm]
+      rw [ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply,
+        ← q.toMeasure_apply_eq_toOuterMeasure_apply (hs 0), Fin.prod_univ_succ]
+  have herr (S : LabeledSample α β m) :
+      error q.toMeasure (h S) =
+        ∑' z : α, p z * if c z ∈ ({h S z} : Finset β) then (0 : ℝ≥0∞) else 1 := by
+    rw [error, PMF.toMeasure_apply_eq_toOuterMeasure, PMF.toOuterMeasure_map_apply,
+      PMF.toOuterMeasure_apply]
+    refine tsum_congr fun z => ?_
+    simp only [Set.indicator_apply, Set.mem_preimage, Set.mem_ofPred_eq, Finset.mem_singleton]
+    by_cases hcz : c z = h S z
+    · simp only [hcz, ne_eq, not_true_eq_false, ↓reduceIte, mul_zero]
+    · simp only [hcz, ne_eq, Ne.symm hcz, not_false_eq_true, ↓reduceIte, mul_one]
+  let φ : (Fin m → α) → LabeledSample α β m := fun x j => (x j, c (x j))
+  rw [discreteExpectedListError_eq_toReal_tsum, hpi m,
+    (Cslib.Probability.PMF.iid q m).toMeasure_eq_sum, MeasureTheory.lintegral_sum_measure]
+  congr 1
+  simp_rw [MeasureTheory.lintegral_smul_measure, MeasureTheory.lintegral_dirac, smul_eq_mul,
+    show Cslib.Probability.PMF.iid q m = (Cslib.Probability.PMF.iid p m).map φ from
+      Cslib.Probability.PMF.iid_map p (fun x => (x, c x)) m,
+    PMF.map_apply, ← ENNReal.tsum_mul_right]
+  rw [tsum_comm]
+  refine tsum_congr fun x => ?_
+  rw [tsum_eq_single (φ x) fun S hS => by simp only [hS, ↓reduceIte, zero_mul],
+    ite_eq_left rfl, herr (φ x)]
 
 /-! ### Shared combinatorial and pseudo-cube helpers -/
 
