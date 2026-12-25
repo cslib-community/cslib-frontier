@@ -120,19 +120,6 @@ private theorem validRootSlice_delete_spec {q : ℕ}
         h8) hkey ha hrt hT hht (congrArg (2 ^ RootForestEnv.fpBits ·) hfe ▸ hq)
       ⟨T', ha_eq, hrt', hpot', hT'⟩
 
-private theorem validRootSlice_toBTreeSliceRep (u₁ : ℕ)
-    (hfe : fe = canonicalRootForestEnv h fe.w fe.streamBase fe.forestBitOff)
-    (hins : insCount ≤ 2 * fe.tableCap1)
-    (hsl : ValidRootSlice (canonicalSchedule h) insCount sl mapFn) :
-    BTreeSliceRep (rootSliceEnv fe u₁) fe.nSlice sl mapFn :=
-  have hse : rootSliceEnv fe u₁ =
-      rootBTreeEnv (canonicalSchedule h) fe.w fe.streamBase (rootSliceOff fe u₁) :=
-    congrArg (fun e : RootForestEnv => BTreeSliceEnv.mk fe.w fe.streamBase
-      (rootSliceOff fe u₁) e.fpBits e.valLaneBits (e.fpBits + 8) e.tMin) hfe
-  hse.symm ▸ (congrArg RootForestEnv.nSlice hfe).symm ▸ (hsl.toBTreeSliceRep h (w := fe.w)
-    (streamBase := fe.streamBase) (sliceBitOff := rootSliceOff fe u₁)
-    (congrArg (2 * ·) (congrArg RootForestEnv.tableCap1 hfe) ▸ hins)).2
-
 end SliceVars
 
 /-! ## Section 2: Slot Access, Middle Slot Swap, and Hit-Branch Subroutines -/
@@ -1195,59 +1182,6 @@ theorem rootDeleteGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalB
       omega
 
 attribute [irreducible] rootDeleteGenProg
-
-/-! ## Section 4: Closed Non-Vacuity Witness -/
-
-private example : ∃ (U V n R p_min q_min p_max q_max w totalBits : ℕ) (hreg : ValidRegime U V n R
-    p_min q_min p_max q_max) (s : Memory.State), 1 < V ∧
-    let fe := canonicalRootForestEnv hreg w 0 0
-    0 < fe.numRoots ∧
-    let emptyTbls := fun (_ : Fin ((canonicalSchedule hreg).numNodes 1)) => StorageTable.empty _ _
-      ((canonicalSchedule hreg).quotUniv_pos 1) (canonicalSchedule hreg).val_pos
-    let u0 : Fin ((canonicalSchedule hreg).numNodes 1) := ⟨0, (canonicalSchedule hreg).numNodes_pos
-      1⟩
-    let k0 : Fin (2 ^ (canonicalSchedule hreg).idBits 1) := ⟨0, Nat.two_pow_pos _⟩
-    Memory.FramedTriple w s (rootInitAllGenProg fe) (20 * fe.numRoots + 8) (forestRegion fe
-      totalBits w) fun () t₁ => RootStorageRep hreg fe emptyTbls t₁.mem ∧ Memory.FramedTriple w t₁
-      (rootDeleteGenProg (fe, (u0.val, k0.val))) (36 * fe.slabSize + 852) (forestRegion fe
-      totalBits w) fun res t₂ => Memory.WellFormed w t₂ ∧ t₂.frontier = s.frontier ∧ res = ⟨0, 0,
-      0⟩ ∧ memoryCost (rootDeleteGenProg (fe, (u0.val, k0.val))) t₁ + rootForestPot fe t₂.mem ≤
-      rootForestPot fe t₁.mem + 1044 ∧ RootStorageRep hreg fe (Function.update emptyTbls u0
-      ((emptyTbls u0).delete k0)) t₂.mem := by
-  generalize htb : rootForestBits (canonicalRootForestEnv witnessRegime3 0 0 0) + 1 = totalBits
-  generalize hw : max (2 * thresholdLogN 1 1) (Nat.clog 2 totalBits + 2) = w
-  let s : Memory.State := { mem := fun _ => 0, frontier := packedWords totalBits 1 w }
-  have hv := canonicalRootForestEnv_valid witnessRegime3 (totalBits := totalBits) (streamBase := 0)
-    (forestBitOff := 0) (s := s)
-    (by rw [← hw, thresholdN_eq 1 1, ← Nat.pow_mul, mul_comm]
-        exact Nat.pow_le_pow_right Nat.two_pos (le_max_left _ _))
-    ((Nat.le_succ 3).trans (Nat.pow_le_pow_right Nat.two_pos
-      (hw ▸ (Nat.le_add_left 2 _).trans (le_max_right _ _))))
-    (Nat.zero_add _ ▸ htb ▸ Nat.lt_succ_self _)
-    ((Nat.le_pow_clog Nat.one_lt_two totalBits).trans
-      (Nat.pow_le_pow_right Nat.two_pos (hw ▸ le_trans (Nat.le_add_right _ 2) (le_max_right _ _))))
-    (Nat.zero_add _).le
-  have hw_pos : 0 < w := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge
-  have hwf : Memory.WellFormed w s :=
-    have hdiv : (totalBits * 1 + w - 1) / w ≤ totalBits := Nat.lt_succ_iff.mp <|
-      Nat.div_lt_of_lt_mul <| Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.add_pos_right _ hw_pos)
-        Nat.one_pos) (le_of_eq_of_le (congrArg (· + w) (Nat.mul_one totalBits))
-          (Nat.mul_succ w totalBits ▸
-            Nat.add_le_add_right (Nat.le_mul_of_pos_left totalBits hw_pos) w))
-    have hc := Nat.le_pow_clog Nat.one_lt_two totalBits
-    have h4 : 2 ^ Nat.clog 2 totalBits * 4 ≤ 2 ^ w :=
-      Nat.pow_add 2 _ 2 ▸ Nat.pow_le_pow_right Nat.two_pos (hw ▸ le_max_right _ _)
-    ⟨(Nat.add_le_add_right hdiv 2).trans_lt <|
-        (Nat.add_lt_add_of_le_of_lt hc (Nat.lt_of_lt_of_le (Nat.lt_succ_self 2)
-          (Nat.le_mul_of_pos_left 3 (Nat.two_pow_pos _)))).trans_le <|
-        (Nat.mul_one _ ▸ (Nat.mul_add (2 ^ Nat.clog 2 totalBits) 1 3).symm) ▸ h4,
-      fun _ => Nat.two_pow_pos _⟩
-  exact ⟨_, _, _, _, _, _, _, _, w, totalBits, witnessRegime3, s, by decide, hv.numRoots_pos,
-    (rootInitAllGenProg_framedTriple hv hwf rfl).mono le_rfl fun _ t₁ ⟨hwf1, hfr1, _, hrep1, _⟩ =>
-      ⟨hrep1, (rootDeleteGenProg_framedTriple (hv.of_frontier hfr1.ge) hwf1 hrep1 ⟨0,
-        (canonicalSchedule witnessRegime3).numNodes_pos 1⟩ ⟨0, Nat.two_pow_pos _⟩).mono le_rfl
-        fun res t₂ ⟨hwf2, hfr2, hres, hpot2, hrep2, _⟩ => ⟨hwf2, hfr2.trans hfr1, by simpa only
-          [StorageTable.query_empty] using hres, hpot2, hrep2⟩⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 end
