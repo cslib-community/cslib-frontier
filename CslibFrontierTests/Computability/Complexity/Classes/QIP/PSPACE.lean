@@ -7,10 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Countable
@@ -21,7 +19,7 @@ import Mathlib.Tactic.NormNum
 
 Concrete positive, negative, and boundary witnesses exercising the exported API of
 `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE` (and the newly exposed entry lemmas of
-`QIP.PerfectCompleteness` and `QIP.UniformOracle`) without `import all`:
+`QIP.PerfectCompleteness` and `QIP.ExactEntry`) without `import all`:
 
 * executable `decide` checks of oracle metadata and accepting-state indices across `0`-message
   (padded to `2` then `4` messages) and `4`-message (lifted to `6` messages, past `QIP(3)`)
@@ -301,6 +299,62 @@ example :
   have hne : (fun _ : Fin 1 => true) ≠ fun _ => false := fun h =>
     Bool.noConfusion (congrFun h 0)
   simpa [Circuit.ofPhaseCodes, hne] using ho
+
+/-- External-module check of `QIP.ExactEntry` exports (`PhaseGateCode.entryNum`, `entrySqrt2Exp`,
+`matrix_apply_eq_entryNum`, `QIPSqrt2Entry.toComplex`, and `QIPSqrt2Entry.roundToFp_eq`) on
+1-qubit `S` and `H` gates without `import all`. -/
+example :
+    let s0 : PhaseGateCode := ⟨true, ⟨false, 0, []⟩⟩
+    let h0 : PhaseGateCode := ⟨false, ⟨true, 0, []⟩⟩
+    let eS : QIPSqrt2Entry :=
+      ⟨PhaseGateCode.entryNum 1 [s0] [true] [true], PhaseGateCode.entrySqrt2Exp 1 [s0]⟩
+    let eH : QIPSqrt2Entry :=
+      ⟨PhaseGateCode.entryNum 1 [h0] [true] [true], PhaseGateCode.entrySqrt2Exp 1 [h0]⟩
+    eS = ⟨⟨0, 2⟩, 2⟩ ∧
+    eH = ⟨⟨-1, 0⟩, 1⟩ ∧
+    eS.toComplex = Complex.I ∧
+    eH.roundToFp 4 = ⟨-12, 0⟩ := by
+  intro s0 h0 eS eH
+  have hs : eS = ⟨⟨0, 2⟩, 2⟩ := by decide
+  have hh : eH = ⟨⟨-1, 0⟩, 1⟩ := by decide
+  refine ⟨hs, hh, ?_, ?_⟩
+  · have hwf : ∀ g ∈ [s0], g.WellFormed 1 := fun g hg => by
+      rw [List.mem_singleton.mp hg]
+      decide
+    let x1 : Fin 1 → Bool := fun _ => true
+    have hm := (PhaseGateCode.matrix_apply_eq_entryNum hwf x1 x1).symm
+    have heval : ((Circuit.ofPhaseCodes 1 [s0]).matrix : Matrix (Fin 1 → Bool) (Fin 1 → Bool) ℂ)
+        x1 x1 = Complex.I := by
+      simp [s0, Circuit.ofPhaseCodes, PhaseGateCode.toPlacedGate?,
+        PlacedGate.ctrlPhase_matrix_apply, x1]
+    have hof : List.ofFn x1 = [true] := by decide
+    dsimp only [eS]
+    rw [QIPSqrt2Entry.toComplex]
+    dsimp only
+    rw [← hof, hm, heval]
+  · have hmul : (11 : ℝ) * Real.sqrt 2 < 16 := by
+      have hsq : 11 / 8 < Real.sqrt 2 := Real.lt_sqrt_of_sq_lt (by norm_num)
+      nlinarith [Real.sq_sqrt zero_le_two]
+    have hhi : -16 / Real.sqrt 2 < -11 := by
+      have hdiv : 11 < 16 / Real.sqrt 2 := (lt_div_iff₀ (by positivity : 0 < Real.sqrt 2)).mpr hmul
+      rw [neg_div]
+      linarith
+    have hlo : (-12 : ℝ) ≤ -16 / Real.sqrt 2 := by
+      have hsq : 4 / 3 < Real.sqrt 2 := Real.lt_sqrt_of_sq_lt (by norm_num)
+      have hdiv : 16 / Real.sqrt 2 ≤ 12 := (div_le_iff₀ (by positivity : 0 < Real.sqrt 2)).mpr
+        (by linarith)
+      rw [neg_div]
+      linarith
+    rw [hh, QIPSqrt2Entry.roundToFp_eq, QIPSqrt2Entry.toComplex, ← Complex.ofReal_pow,
+      Complex.div_ofReal_re, Complex.div_ofReal_im, GaussianInt.re_toComplex,
+      GaussianInt.im_toComplex]
+    congr 1
+    · rw [Int.floor_eq_iff]
+      push_cast
+      rw [pow_one]
+      have hre : (-1 : ℝ) / Real.sqrt 2 * 16 = -16 / Real.sqrt 2 := by ring
+      exact ⟨by linarith, by linarith⟩
+    · simp
 
 /-- Positive witnesses: `TQBF ∈ QIP encQBF`, a `4`-message uniform verifier for first-bit acceptance
 placed in `PSPACE encBits` via `QIP_eq_PSPACE`, and a strict promise problem with an off-promise

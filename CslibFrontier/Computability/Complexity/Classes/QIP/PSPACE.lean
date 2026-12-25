@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP
+public import CslibFrontier.Computability.Complexity.Classes.QIP.ExactEntry
 public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.CompressOracle
 public import CslibFrontier.Computability.Complexity.Classes.QIP.InputUniform
 public import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
 public import CslibFrontier.Computability.Complexity.Classes.QIP.RegisterPacking
-public import CslibFrontier.Computability.Complexity.Classes.QIP.UniformOracle
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
@@ -61,7 +61,10 @@ a promise problem `X` with completeness `2 / 3` and soundness `1 / 3` (equivalen
    `(V.exchangeTurns x ++ [V.finalTurn x]).getD t []`, whose exact `GaussianInt / (√2) ^ h` entries
    are computed in polynomial space by reusing `Cslib.Quantum.PhaseGateCode.entryNum` and
    `Cslib.Quantum.PhaseGateCode.entrySqrt2Exp` ([Aharonov2003], [FortnowRogers1999]), with initial
-   basis index `v0 = 0` (`Cslib.Quantum.InputUniformInteractiveVerifier.toMultiRoundOracle`).
+   basis index `v0 = 0`, using `Cslib.Quantum.PhaseGateCode.entryNum` and
+   `Cslib.Quantum.PhaseGateCode.entrySqrt2Exp` from
+   `CslibFrontier.Computability.Complexity.Classes.QIP.ExactEntry` ([Aharonov2003],
+   [FortnowRogers1999]) (`Cslib.Quantum.InputUniformInteractiveVerifier.toMultiRoundOracle`).
 2. **Perfect completeness at threshold `1 / 2`.** `Cslib.Quantum.toPerfectCompleteness` at
    `a = 1 / 2` turns completeness `≥ 2 / 3 ≥ 1 / 2` into exact completeness `1` and soundness
    `≤ 1 / 3` into soundness `≤ 1 - (1 / 2 - 1 / 3) ^ 2 = 35 / 36`. Because its final-step rotation

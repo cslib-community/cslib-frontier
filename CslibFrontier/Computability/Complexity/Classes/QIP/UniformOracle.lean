@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP
-public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.CompressOracle
 public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Space
 public import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
 public import CslibFrontier.Foundations.Data.BitString.Counter
@@ -17,11 +16,10 @@ public import CslibFrontier.Foundations.Data.BitString.List.Binary
 
 import CslibFrontier.Computability.Circuit.Quantum.Input
 import CslibFrontier.Computability.Circuit.Quantum.PathSum
-import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
+import CslibFrontier.Computability.Complexity.Classes.QIP.ExactEntry
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.PadToThree
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
-import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -57,13 +55,13 @@ reuse:
 1. Aharonov's real simulation `Cslib.Quantum.PhaseGateCode.toRealCodes` ([Aharonov2003]), which
    expresses the real and imaginary parts of every matrix entry as amplitudes of a Hadamard–Toffoli
    circuit on one extra qubit;
-2. the path-sum identity `Cslib.Quantum.run_ofCodes_apply`, `Cslib.Complexity.pathGap_mem_GapP`
-   ([FortnowRogers1999]), and `Cslib.Complexity.GapP.computableInPolySpace`, giving the exact
-   integer numerator `g` of `g / √(2 ^ h)` in deterministic polynomial space;
-3. the exact integer rounding `Cslib.Quantum.QIPSqrt2Entry.roundToFp` of `g / (√2) ^ h` shared with
-   round compression (`QIP.FixedPointMMWU.CompressOracle`), for both even and odd `h`, matching
-   `Cslib.Matrix.GaussianDyadic.fpRoundMatrix` and `Cslib.Quantum.QIP3FixedPointInput.ofVerifier`
-   entry-for-entry;
+2. the shared exact path-sum entry `Cslib.Quantum.PhaseGateCode.entryNum` and
+   `Cslib.Quantum.PhaseGateCode.entrySqrt2Exp` (`[Aharonov2003]`, `[FortnowRogers1999]`, via
+   `CslibFrontier.Computability.Complexity.Classes.QIP.ExactEntry`);
+3. the shared exact integer rounding `Cslib.Quantum.QIPSqrt2Entry.roundToFp` of `g / (√2) ^ h`
+   (`CslibFrontier.Computability.Complexity.Classes.QIP.ExactEntry`), for both even and odd `h`,
+   matching `Cslib.Matrix.GaussianDyadic.fpRoundMatrix` and
+   `Cslib.Quantum.QIP3FixedPointInput.ofVerifier` entry-for-entry;
 4. the exact value-preserving `0`-to-`2` and `2`-to-`3` message paddings (plus dropping an empty
    initial verifier turn for prover-first `3`-message protocols) and `QIPVerifier.reindex` along
    least-significant-bit-first `Cslib.BitString.equivFin`, composed with the fixed-point MMWU solver
@@ -81,14 +79,12 @@ both promise problems and languages. Following
 encoded by an empty initial verifier turn `[]`; `messageCount` counts `[]` as `0`, `[[]]` as `1`,
 `[g₀]` (`g₀ ≠ []`) as `2`, and `[[], g₁]` as `3`. Uniform `QIP(m) = QIP(3)` round reduction and
 gate compilation are outside the scope of this module; full polynomial-round `QIP = PSPACE` is
-proved in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE` using the exact
-`PhaseGateCode.entryNum` and `PhaseGateCode.entrySqrt2Exp` interface exported here.
+proved in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE` using the shared exact
+`PhaseGateCode.entryNum` and `PhaseGateCode.entrySqrt2Exp` interface from
+`CslibFrontier.Computability.Complexity.Classes.QIP.ExactEntry`.
 
 ## Main definitions
 
-* `Cslib.Quantum.PhaseGateCode.entryNum`, `Cslib.Quantum.PhaseGateCode.entrySqrt2Exp`: exact
-  Gaussian-integer numerator and `√2` denominator exponent of a single matrix entry of
-  `Circuit.ofPhaseCodes m gs`.
 * `Cslib.Quantum.PhaseGateCode.fpRoundEntry`: computable exact `p`-bit Gaussian-dyadic rounding of a
   single matrix entry of `Circuit.ofPhaseCodes m gs`.
 * `Cslib.Quantum.UniformInteractiveVerifier.messageCount`: message count of a uniform verifier at
@@ -104,12 +100,6 @@ proved in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE` using the 
 
 ## Main results
 
-* `Cslib.Quantum.PhaseGateCode.matrix_apply_eq_entryNum`,
-  `Cslib.Quantum.PhaseGateCode.computableInPolySpace_entryNum`,
-  `Cslib.Quantum.PhaseGateCode.computableInPolySpace_entrySqrt2Exp`: exactness and polynomial-space
-  computability of `entryNum` and `entrySqrt2Exp`.
-* `Cslib.Quantum.PhaseGateCode.computableInPolySpace_exactEntry`: polynomial-space computability of
-  the exact entry as a `QIPSqrt2Entry`.
 * `Cslib.Quantum.PhaseGateCode.fpRoundEntry_eq_fpRoundMatrix`: exact equality of `fpRoundEntry` with
   `fpRoundMatrix` on well-formed `PhaseGateCode` lists.
 * `Cslib.Quantum.PhaseGateCode.computableInPolySpace_fpRoundEntry`: polynomial-space computability
@@ -148,22 +138,10 @@ open Cslib.Quantum.Parallelization.Internal
 
 /-! ### Exact `p`-bit rounded matrix entries of `PhaseGateCode` circuits -/
 
-/-- Exact Gaussian-integer numerator of the `(row, col)` entry of `Circuit.ofPhaseCodes m gs` over
-`(√2) ^ PhaseGateCode.entrySqrt2Exp m gs`, obtained by applying `PhaseGateCode.toRealCodes` on
-encoding qubit `m` and taking `pathGap` for the real and imaginary branches. -/
-def PhaseGateCode.entryNum (m : ℕ) (gs : List PhaseGateCode) (row col : List Bool) : GaussianInt :=
-  let rgs := PhaseGateCode.toRealCodes m gs
-  ⟨pathGap rgs (col ++ [false]) (row ++ [false]),
-   pathGap rgs (col ++ [false]) (row ++ [true])⟩
-
-/-- Exponent `h` in the exact `(√2) ^ h` denominator of `Circuit.ofPhaseCodes m gs` matrix entries
-produced by `PhaseGateCode.toRealCodes` on encoding qubit `m`. -/
-def PhaseGateCode.entrySqrt2Exp (m : ℕ) (gs : List PhaseGateCode) : ℕ :=
-  hadamardCount (PhaseGateCode.toRealCodes m gs)
-
 /-- Computable exact `p`-bit Gaussian-dyadic rounding of the `(row, col)` entry of
 `Circuit.ofPhaseCodes m gs`: `QIPSqrt2Entry.roundToFp` applied to the exact entry given by
-`PhaseGateCode.entryNum` and `PhaseGateCode.entrySqrt2Exp`.
+`PhaseGateCode.entryNum` and `PhaseGateCode.entrySqrt2Exp`
+(`CslibFrontier.Computability.Complexity.Classes.QIP.ExactEntry`).
 
 For well-formed `gs` and `m`-bit `row`, `col`, this equals `fpRoundMatrix` exactly
 (`PhaseGateCode.fpRoundEntry_eq_fpRoundMatrix`). -/
@@ -171,53 +149,6 @@ def PhaseGateCode.fpRoundEntry (m : ℕ) (gs : List PhaseGateCode) (p : ℕ)
     (row col : List Bool) : GaussianInt :=
   QIPSqrt2Entry.roundToFp p
     ⟨PhaseGateCode.entryNum m gs row col, PhaseGateCode.entrySqrt2Exp m gs⟩
-
-private theorem ofFn_snoc {m : ℕ} (x : Fin m → Bool) (b : Bool) :
-    List.ofFn (Fin.snoc x b) = List.ofFn x ++ [b] := by
-  rw [List.ofFn_succ', List.concat_eq_append]
-  simp [Fin.snoc_castSucc, Fin.snoc_last]
-
-/-- **Exactness of `PhaseGateCode.entryNum` and `PhaseGateCode.entrySqrt2Exp`**: for well-formed
-phase-gate codes on `m` qubits, every matrix entry of `Circuit.ofPhaseCodes m gs` equals
-`entryNum / (√2) ^ entrySqrt2Exp`. -/
-theorem PhaseGateCode.matrix_apply_eq_entryNum {m : ℕ} {gs : List PhaseGateCode}
-    (hgs : ∀ g ∈ gs, g.WellFormed m) (row col : Fin m → Bool) :
-    ((Circuit.ofPhaseCodes m gs).matrix : Matrix _ _ ℂ) row col =
-      (PhaseGateCode.entryNum m gs (List.ofFn row) (List.ofFn col) : ℂ) /
-        ((Real.sqrt 2 : ℝ) : ℂ) ^ PhaseGateCode.entrySqrt2Exp m gs := by
-  set rgs := PhaseGateCode.toRealCodes m gs
-  set z : ℂ := ((Circuit.ofPhaseCodes m gs).matrix : Matrix _ _ ℂ) row col
-  have hpart (b : Bool) :
-      (if b then z.im else z.re) =
-        (pathGap rgs (List.ofFn col ++ [false]) (List.ofFn row ++ [b]) : ℝ) /
-          Real.sqrt 2 ^ hadamardCount rgs := by
-    have hsim := congrArg (fun ψ : Qubits (m + 1) => ψ.ofLp (Fin.snoc row b))
-      ((PhaseGateCode.realSimulates_toRealCodes hgs).run_snoc_false col)
-    have hcol_eq : ((Circuit.ofPhaseCodes m gs).run col).ofLp row = z :=
-      Circuit.eval_ket_apply _ col row
-    rw [realEncode_apply_snoc, hcol_eq] at hsim
-    have hrun := run_ofCodes_apply rgs (PhaseGateCode.wellFormed_toRealCodes hgs)
-      (Fin.snoc col false) (Fin.snoc row b)
-    rw [ofFn_snoc, ofFn_snoc] at hrun
-    have hre := congrArg Complex.re (hsim.symm.trans hrun)
-    have hlhs : (if b then (z.im : ℂ) else (z.re : ℂ)).re = if b then z.im else z.re := by
-      cases b <;> simp
-    have hrhs :
-        ((pathGap rgs (List.ofFn col ++ [false]) (List.ofFn row ++ [b]) : ℂ) *
-          (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ hadamardCount rgs).re =
-        (pathGap rgs (List.ofFn col ++ [false]) (List.ofFn row ++ [b]) : ℝ) *
-          (Real.sqrt 2)⁻¹ ^ hadamardCount rgs := by
-      rw [← Complex.ofReal_intCast, ← Complex.ofReal_pow, ← Complex.ofReal_mul, Complex.ofReal_re]
-    rw [hlhs, hrhs] at hre
-    rw [hre, inv_pow, div_eq_mul_inv]
-  have hden : ((Real.sqrt 2 : ℝ) : ℂ) ^ PhaseGateCode.entrySqrt2Exp m gs =
-      ((Real.sqrt 2 ^ hadamardCount rgs : ℝ) : ℂ) :=
-    (Complex.ofReal_pow _ _).symm
-  apply Complex.ext
-  · rw [hden, Complex.div_ofReal_re, GaussianInt.re_toComplex]
-    simpa [PhaseGateCode.entryNum, rgs] using hpart false
-  · rw [hden, Complex.div_ofReal_im, GaussianInt.im_toComplex]
-    simpa [PhaseGateCode.entryNum, rgs] using hpart true
 
 /-- **Exactness of `PhaseGateCode.fpRoundEntry`**: for well-formed phase-gate codes on `m` qubits,
 `fpRoundEntry` computes the exact `fpRoundMatrix p` entry of `Circuit.ofPhaseCodes m gs`. -/
@@ -228,82 +159,6 @@ theorem PhaseGateCode.fpRoundEntry_eq_fpRoundMatrix {m : ℕ} {gs : List PhaseGa
   rw [PhaseGateCode.fpRoundEntry, QIPSqrt2Entry.roundToFp_eq, QIPSqrt2Entry.toComplex,
     ← PhaseGateCode.matrix_apply_eq_entryNum hgs]
   rfl
-
-/-- **Polynomial-space computability of `PhaseGateCode.entryNum`**: when the unary width `m`, gate
-list `gs`, and basis words `row`, `col` are computable in polynomial space, `entryNum` is computable
-in polynomial space. -/
-theorem PhaseGateCode.computableInPolySpace_entryNum {α : Type} {enc : α ↪ List Bool}
-    {m : α → ℕ} {gs : α → List PhaseGateCode} {row col : α → List Bool}
-    (hm : ComputableInPolySpace m enc encUnary)
-    (hgs : ComputableInPolySpace gs enc (encList encPhaseGateCode))
-    (hrow : ComputableInPolySpace row enc encBits)
-    (hcol : ComputableInPolySpace col enc encBits) :
-    ComputableInPolySpace
-      (fun a => PhaseGateCode.entryNum (m a) (gs a) (row a) (col a))
-      enc encGaussianInt := by
-  have hrgs : ComputableInPolySpace (fun a => PhaseGateCode.toRealCodes (m a) (gs a))
-      enc (encList encGateCode) :=
-    (ComputableInPolySpace.of_polyTime
-      (PhaseGateCode.computableInPolyTime_toRealCodes (.fst _ _) (.snd _ _))).comp (hm.prod hgs)
-  have hsnoc (b : Bool) : ComputableInPolySpace (fun w : List Bool => w ++ [b]) encBits encBits :=
-    .of_polyTime (by polytime)
-  have hgap : ComputableInPolySpace
-      (fun t : List GateCode × List Bool × List Bool => pathGap t.1 t.2.1 t.2.2)
-      (encProd (encList encGateCode) (encProd encBits encBits)) encIntBin :=
-    Cslib.Complexity.GapP.computableInPolySpace
-      (Cslib.Complexity.pathGap_mem_GapP (by polytime) (by polytime) (by polytime))
-  have hcolF := (hsnoc false).comp hcol
-  have hcoord (b : Bool) := hgap.comp (hrgs.prod (hcolF.prod ((hsnoc b).comp hrow)))
-  have hmk : ComputableInPolySpace (fun z : ℤ × ℤ => (⟨z.1, z.2⟩ : GaussianInt))
-      (encProd encIntBin encIntBin) encGaussianInt :=
-    .of_polyTime (by polytime)
-  exact (hmk.comp ((hcoord false).prod (hcoord true))).congr fun _ => rfl
-
-/-- **Polynomial-space computability of `PhaseGateCode.entrySqrt2Exp`** in unary, for
-polynomial-space unary width `m` and gate list `gs`. -/
-theorem PhaseGateCode.computableInPolySpace_entrySqrt2Exp {α : Type} {enc : α ↪ List Bool}
-    {m : α → ℕ} {gs : α → List PhaseGateCode}
-    (hm : ComputableInPolySpace m enc encUnary)
-    (hgs : ComputableInPolySpace gs enc (encList encPhaseGateCode)) :
-    ComputableInPolySpace
-      (fun a => PhaseGateCode.entrySqrt2Exp (m a) (gs a))
-      enc encUnary := by
-  have hrgs : ComputableInPolySpace (fun a => PhaseGateCode.toRealCodes (m a) (gs a))
-      enc (encList encGateCode) :=
-    (ComputableInPolySpace.of_polyTime
-      (PhaseGateCode.computableInPolyTime_toRealCodes (.fst _ _) (.snd _ _))).comp (hm.prod hgs)
-  have hcnt : ComputableInPolyTime (fun l : List GateCode => hadamardCount l)
-      (encList encGateCode) encUnary := by
-    simp only [hadamardCount_eq_countP]
-    polytime
-  exact (ComputableInPolySpace.of_polyTime hcnt).comp hrgs
-
-section ExactEntry
-
-attribute [local irreducible] encGaussianInt encNat encIntBin
-
-/-- **Polynomial-space computability of the exact entry** with numerator `PhaseGateCode.entryNum`
-and denominator exponent `PhaseGateCode.entrySqrt2Exp`, in the binary encoding of
-`QIPSqrt2Entry`. -/
-theorem PhaseGateCode.computableInPolySpace_exactEntry {α : Type} {enc : α ↪ List Bool}
-    {m : α → ℕ} {gs : α → List PhaseGateCode} {row col : α → List Bool}
-    (hm : ComputableInPolySpace m enc encUnary)
-    (hgs : ComputableInPolySpace gs enc (encList encPhaseGateCode))
-    (hrow : ComputableInPolySpace row enc encBits)
-    (hcol : ComputableInPolySpace col enc encBits) :
-    ComputableInPolySpace
-      (fun a => QIPSqrt2Entry.mk (PhaseGateCode.entryNum (m a) (gs a) (row a) (col a))
-        (PhaseGateCode.entrySqrt2Exp (m a) (gs a)))
-      enc encQIPSqrt2Entry := by
-  have hexp := (ComputableInPolySpace.of_polyTime ComputableInPolyTime.unary_to_binary).comp
-    (PhaseGateCode.computableInPolySpace_entrySqrt2Exp hm hgs)
-  have hmk : ComputableInPolyTime (fun p : GaussianInt × ℕ => QIPSqrt2Entry.mk p.1 p.2)
-      (encProd encGaussianInt encNat) encQIPSqrt2Entry := by
-    polytime
-  exact (ComputableInPolySpace.of_polyTime hmk).comp
-    ((PhaseGateCode.computableInPolySpace_entryNum hm hgs hrow hcol).prod hexp)
-
-end ExactEntry
 
 /-- **Polynomial-space computability of `PhaseGateCode.fpRoundEntry`**: when the unary width `m`,
 gate list `gs`, binary precision `p`, and basis words `row`, `col` are computable in polynomial
@@ -389,24 +244,6 @@ private theorem qipUnitaryValue_dropInitStep {VReg MReg : Type*}
       ⟨P.p0, unitaryEquiv (P.turn ⟨0, by decide⟩) (ket (V.m0, P.p0)),
         by rw [LinearIsometryEquiv.norm_map, norm_ket], fun _ => P.turn ⟨1, by decide⟩⟩
     exact (acceptProb_dropInitStep V h0 Q P rfl rfl).symm ▸ acceptProb_le_qipUnitaryValue _ Q
-
-/-- Two `QIPVerifier`s with equal message counts and matching `v0`, `m0`, `acc`, and `step` fields
-have the same `qipUnitaryValue`. -/
-theorem qipUnitaryValue_eq_of_fields {m₁ m₂ : ℕ} {VReg MReg : Type*}
-    [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
-    (hm : m₁ = m₂) (V₁ : QIPVerifier m₁ VReg MReg) (V₂ : QIPVerifier m₂ VReg MReg)
-    (hv0 : V₁.v0 = V₂.v0) (hm0 : V₁.m0 = V₂.m0) (hacc : V₁.acc = V₂.acc)
-    (hstep : ∀ (i : ℕ) (h₁ : i < m₁ / 2 + 1) (h₂ : i < m₂ / 2 + 1),
-      V₁.step ⟨i, h₁⟩ = V₂.step ⟨i, h₂⟩) :
-    qipUnitaryValue V₁ = qipUnitaryValue V₂ := by
-  subst hm
-  congr 1
-  rcases V₁ with ⟨v₁, k₁, a₁, s₁⟩
-  rcases V₂ with ⟨v₂, k₂, a₂, s₂⟩
-  dsimp only at hv0 hm0 hacc hstep
-  subst hv0 hm0 hacc
-  congr 1
-  exact funext fun ⟨i, hi⟩ => hstep i hi hi
 
 private noncomputable def twoStepVerifier (m v w : ℕ) (x : List Bool)
     (g0 g1 : List PhaseGateCode) : QIPVerifier m (Fin v → Bool) (Fin w → Bool) where
@@ -1134,7 +971,7 @@ private theorem sum_ofFn_eq_sumBits :
   | 0, f => by simp [sumBits]
   | k + 1, f => by
     rw [sum_bitString_succ]
-    simp only [ofFn_snoc, sumBits]
+    simp only [List.ofFn_succ', List.concat_eq_append, Fin.snoc_castSucc, Fin.snoc_last, sumBits]
     exact sum_ofFn_eq_sumBits k fun w => f (w ++ [false]) + f (w ++ [true])
 
 private theorem pathGap_eq_sumBits (gs : List GateCode) (x y : List Bool) :

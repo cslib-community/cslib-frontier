@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Complexity.Classes.QIP.ExactEntry
 public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Space
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 
@@ -46,7 +47,10 @@ padded identity branch `.mkConst false 0` in `unhalveStepSucc`), `±1 / √2`, o
 The privately imported
 `CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Internal.CompressOracle` iterates
 this reduction `O(log m)` times in polynomial time (plus at most one call to the base
-accepting-state predicate at the bottom halving layer) and rounds the resulting exact amplitude
+accepting-state predicate at the bottom halving layer) and
+`Cslib.Quantum.QIPSqrt2Entry.roundToFp`
+(`CslibFrontier.Computability.Complexity.Classes.QIP.ExactEntry`) rounds the resulting exact
+amplitude
 `g / (√2) ^ h` to the exact componentwise floor `⌊Re/Im · 2 ^ p⌋` via `Nat.sqrt`. This reproduces
 `Cslib.Quantum.QIP3FixedPointInput.ofVerifier` at any polynomially bounded precision `p`, with no
 polynomial value bound required on `h` (exponents at least the bit length of
@@ -69,9 +73,6 @@ are carried out in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`.
 
 * `Cslib.Quantum.QIPEntryQuery`, `Cslib.Quantum.encQIPEntryQuery`: binary-encoded multi-round
   verifier-step entry coordinates `(stepIdx, rowV, rowM, colV, colM)`.
-* `Cslib.Quantum.QIPSqrt2Entry`, `Cslib.Quantum.encQIPSqrt2Entry`,
-  `Cslib.Quantum.QIPSqrt2Entry.toComplex`, `Cslib.Quantum.QIPSqrt2Entry.roundToFp`: exact
-  amplitudes `num / (√2) ^ sqrt2Exp` and their exact `2 ^ (-p)` componentwise floor rounding.
 * `Cslib.Quantum.compressedDimV`, `Cslib.Quantum.compressedDimM`, `Cslib.Quantum.compressedV0`,
   `Cslib.Quantum.compressedAcc`: register dimensions, initial private-state index, and
   accepting-state predicate of the `3`-message compressed verifier.
@@ -85,9 +86,6 @@ are carried out in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`.
 
 ## Main results
 
-* `Cslib.Quantum.QIPSqrt2Entry.roundToFp_eq`,
-  `Cslib.Quantum.QIPSqrt2Entry.computableInPolySpace_roundToFp`: `roundToFp p e` computes the exact
-  componentwise floor `⟨⌊e.toComplex.re * 2 ^ p⌋, ⌊e.toComplex.im * 2 ^ p⌋⟩` in polynomial space.
 * `Cslib.Quantum.computableInPolySpace_compressedDimV`,
   `Cslib.Quantum.computableInPolySpace_compressedDimM`: polynomial-space computability of the
   compressed binary register dimensions.
@@ -142,42 +140,6 @@ structure QIPEntryQuery where
 `colM` in declaration order, each encoded with `encNat`. -/
 enc_structure encQIPEntryQuery : QIPEntryQuery where
   stepIdx : encNat, rowV : encNat, rowM : encNat, colV : encNat, colM : encNat
-
-/-- Exact complex amplitude `num / (√2) ^ sqrt2Exp` with Gaussian-integer numerator and natural
-power-of-`√2` denominator. -/
-structure QIPSqrt2Entry where
-  /-- Gaussian-integer numerator. -/
-  num : GaussianInt
-  /-- Exponent `h` in the denominator `(√2) ^ h`. -/
-  sqrt2Exp : ℕ
-  deriving @[expose] DecidableEq, Inhabited
-
-/-- Right-nested framed binary encoding of `QIPSqrt2Entry`: `num` via `encGaussianInt`, then
-`sqrt2Exp` via `encNat`. -/
-enc_structure encQIPSqrt2Entry : QIPSqrt2Entry where
-  num : encGaussianInt, sqrt2Exp : encNat
-
-/-- Exact complex value `num / (√2) ^ sqrt2Exp` represented by `e`. -/
-@[expose] noncomputable def QIPSqrt2Entry.toComplex (e : QIPSqrt2Entry) : ℂ :=
-  (e.num : ℂ) / ((Real.sqrt 2 : ℝ) : ℂ) ^ e.sqrt2Exp
-
-/-- Exact componentwise `2 ^ (-p)` floor rounding of `e.toComplex`, matching the entrywise formula
-of `Cslib.Matrix.GaussianDyadic.fpRoundMatrix`. -/
-def QIPSqrt2Entry.roundToFp (p : ℕ) (e : QIPSqrt2Entry) : GaussianInt :=
-  ⟨floorMulTwoPowDivSqrt2 e.num.re p e.sqrt2Exp,
-    floorMulTwoPowDivSqrt2 e.num.im p e.sqrt2Exp⟩
-
-/-- `QIPSqrt2Entry.roundToFp` computes the exact componentwise floor of `e.toComplex * 2 ^ p`. -/
-theorem QIPSqrt2Entry.roundToFp_eq (p : ℕ) (e : QIPSqrt2Entry) :
-    e.roundToFp p = ⟨⌊e.toComplex.re * (2 : ℝ) ^ p⌋, ⌊e.toComplex.im * (2 : ℝ) ^ p⌋⟩ := by
-  have hden : ((Real.sqrt 2 : ℝ) : ℂ) ^ e.sqrt2Exp = (((Real.sqrt 2) ^ e.sqrt2Exp : ℝ) : ℂ) :=
-    (Complex.ofReal_pow _ _).symm
-  have hre : e.toComplex.re = (e.num.re : ℝ) / (Real.sqrt 2) ^ e.sqrt2Exp := by
-    rw [QIPSqrt2Entry.toComplex, hden, Complex.div_ofReal_re, GaussianInt.re_toComplex]
-  have him : e.toComplex.im = (e.num.im : ℝ) / (Real.sqrt 2) ^ e.sqrt2Exp := by
-    rw [QIPSqrt2Entry.toComplex, hden, Complex.div_ofReal_im, GaussianInt.im_toComplex]
-  rw [QIPSqrt2Entry.roundToFp, hre, him, floorMulTwoPowDivSqrt2_eq_floor,
-    floorMulTwoPowDivSqrt2_eq_floor]
 
 private def applyReducedEntry (rq : ReducedQuery) (e : QIPSqrt2Entry) : QIPSqrt2Entry :=
   match rq.kind with
@@ -910,22 +872,6 @@ private theorem applyReducedEntry_pt :
     fun k => ?_).of_enc_eq fun _ => rfl
   cases k <;> polytime [applyReducedEntry]
 
-/-- **Polynomial-space computability of `QIPSqrt2Entry.roundToFp`** for a polynomial-space exact
-entry `e` and binary scale `2 ^ p`, with no polynomial value bound on the exponent `sqrt2Exp`. -/
-theorem QIPSqrt2Entry.computableInPolySpace_roundToFp {α : Type} {enc : α ↪ List Bool}
-    {e : α → QIPSqrt2Entry} {p : α → ℕ}
-    (he : ComputableInPolySpace e enc encQIPSqrt2Entry)
-    (htwoP : ComputableInPolySpace (fun a => 2 ^ p a) enc encNat) :
-    ComputableInPolySpace (fun a => (e a).roundToFp (p a)) enc encGaussianInt := by
-  have hnum := (ComputableInPolySpace.of_polyTime (encQIPSqrt2Entry_num_polyTime .id')).comp he
-  have hh := (ComputableInPolySpace.of_polyTime (encQIPSqrt2Entry_sqrt2Exp_polyTime .id')).comp he
-  have hre := floorMulTwoPowDivSqrt2_ps
-    ((ComputableInPolySpace.of_polyTime gaussianInt_re).comp hnum) htwoP hh
-  have him := floorMulTwoPowDivSqrt2_ps
-    ((ComputableInPolySpace.of_polyTime gaussianInt_im).comp hnum) htwoP hh
-  exact (ComputableInPolySpace.of_polyTime
-    (gaussianInt_mk (fst encIntBin encIntBin) (snd encIntBin encIntBin))).comp (hre.prod him)
-
 private theorem compressStep_ps {α : Type} {enc : α ↪ List Bool}
     (O : QIPMultiRoundOracle enc) {p : α → ℕ}
     (hp : ComputableInPolySpace p enc encNat)
@@ -1089,72 +1035,7 @@ theorem compressToThreeOracle_approximates {α : Type} {enc : α ↪ List Bool}
 
 end OracleLift
 
-/-! ### Inline Boundary Witnesses for Rounding and Query Reduction -/
-
-/-- Even, odd, negative (exact and inexact), zero, and large-exponent `roundToFp` evaluations via
-`QIPSqrt2Entry.roundToFp_eq`. -/
-private example :
-    (QIPSqrt2Entry.mk ⟨3, -1⟩ 2).roundToFp 1 = ⟨3, -1⟩ ∧
-    (QIPSqrt2Entry.mk ⟨-1, 0⟩ 2).roundToFp 0 = ⟨-1, 0⟩ ∧
-    (QIPSqrt2Entry.mk ⟨3, -3⟩ 3).roundToFp 2 = ⟨4, -5⟩ ∧
-    (QIPSqrt2Entry.mk ⟨1, -1⟩ 1).roundToFp 4 = ⟨11, -12⟩ ∧
-    (QIPSqrt2Entry.mk ⟨1, -1⟩ 20).roundToFp 2 = ⟨0, -1⟩ := by
-  have hsq : (Real.sqrt 2) ^ 2 = 2 := Real.sq_sqrt zero_le_two
-  have h3_lo : (4 : ℝ) < 3 * Real.sqrt 2 := by
-    linarith [Real.lt_sqrt_of_sq_lt (show ((4 / 3 : ℝ) ^ 2) < 2 by norm_num)]
-  have h3_hi : 3 * Real.sqrt 2 < 5 := by
-    linarith [(Real.sqrt_lt' (by norm_num)).mpr (by norm_num : (2 : ℝ) < (5 / 3) ^ 2)]
-  have h8_lo : (11 : ℝ) < 8 * Real.sqrt 2 := by
-    linarith [Real.lt_sqrt_of_sq_lt (show ((11 / 8 : ℝ) ^ 2) < 2 by norm_num)]
-  have h8_hi : 8 * Real.sqrt 2 < 12 := by
-    linarith [(Real.sqrt_lt' (by norm_num)).mpr (by norm_num : (2 : ℝ) < (12 / 8) ^ 2)]
-  have hcube : (Real.sqrt 2) ^ 3 = 2 * Real.sqrt 2 := by
-    rw [pow_succ, hsq]
-  have h20 : (Real.sqrt 2) ^ 20 = 1024 := by
-    rw [show (Real.sqrt 2) ^ 20 = ((Real.sqrt 2) ^ 2) ^ 10 by ring, hsq]
-    norm_num
-  have h3_val : (3 : ℝ) * 2 ^ 2 / (Real.sqrt 2) ^ 3 = 3 * Real.sqrt 2 := by
-    rw [hcube]
-    field_simp
-    exact hsq.symm
-  have h1_val : (1 : ℝ) * 2 ^ 4 / (Real.sqrt 2) ^ 1 = 8 * Real.sqrt 2 := by
-    rw [pow_one]
-    field_simp
-    rw [hsq]
-    norm_num
-  have hre_im (a b : ℤ) (h p : ℕ) :
-      (QIPSqrt2Entry.mk ⟨a, b⟩ h).roundToFp p =
-        ⟨⌊(a : ℝ) * (2 : ℝ) ^ p / (Real.sqrt 2) ^ h⌋,
-         ⌊(b : ℝ) * (2 : ℝ) ^ p / (Real.sqrt 2) ^ h⌋⟩ := by
-    rw [QIPSqrt2Entry.roundToFp_eq, QIPSqrt2Entry.toComplex, ← Complex.ofReal_pow,
-      Complex.div_ofReal_re, Complex.div_ofReal_im, GaussianInt.re_toComplex,
-      GaussianInt.im_toComplex, div_mul_eq_mul_div, div_mul_eq_mul_div]
-  simp only [hre_im]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> congr 1 <;> rw [Int.floor_eq_iff] <;> push_cast
-  · rw [hsq]
-    norm_num
-  · rw [hsq]
-    norm_num
-  · rw [hsq]
-    norm_num
-  · rw [hsq]
-    norm_num
-  · rw [h3_val]
-    constructor <;> linarith
-  · rw [show (-3 : ℝ) * 2 ^ 2 / (Real.sqrt 2) ^ 3 = -(3 * Real.sqrt 2) by
-      rw [← h3_val]
-      ring]
-    constructor <;> linarith
-  · rw [h1_val]
-    constructor <;> linarith
-  · rw [show (-1 : ℝ) * 2 ^ 4 / (Real.sqrt 2) ^ 1 = -(8 * Real.sqrt 2) by
-      rw [← h1_val]
-      ring]
-    constructor <;> linarith
-  · rw [h20]
-    norm_num
-  · rw [h20]
-    norm_num
+/-! ### Inline Boundary Witnesses for Query Reduction -/
 
 /-- Concrete `compressedDimV`, `compressedDimM`, and `compressedAcc` evaluations across
 `m ∈ {0, 1, 2, 3, 4, 6}` (including the `m = 1` vs `m = 2` vs `m ≥ 4` acceptance branches). -/
