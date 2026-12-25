@@ -56,7 +56,7 @@ cache.
   and the sorter that drops its controls have budgets quadratic in `d` and answers of at most one
   output, when `4 * max r 1 ≤ cap` for records of width `r`.
 * `buildUnsort_preNodeOk`: the reversed traced sorter of depth `d` has budgets quadratic in `d` and
-  answers of at most one output, when `6 * width + 6 ≤ cap` for records of positive width `width`.
+  answers of at most one output, when `6 * width + 6 ≤ cap` for records of width `width`.
 -/
 
 public section
@@ -282,15 +282,15 @@ theorem preNodeOk_pi (members : F → ℕ → ℕ → ℕ → List ℕ) (outStep
   ⟨by rw [dagOutSteps_of_getElem? hD hx]; exact le_rfl,
    hOut.length_le, preExecBound_pi hD hB hK hx hmem (hOut.mono hBcap)⟩
 
-/-- A balanced tree of `k ≥ 1` copies of a family whose output count `B` is at most `cap` has its
-output descent as descent budget, output bound `B` and machine budget one, when its output descent
-fits in `outSteps`. -/
+/-- A balanced tree of `k ≥ 1` copies of a family, with at most `cap` outputs, has its output
+descent as descent budget, its output count as output bound and machine budget one, when its
+output descent fits in `outSteps`. -/
 theorem preNodeOk_balanced (members : F → ℕ → ℕ → ℕ → List ℕ) (outSteps cap : ℕ)
-    {i n op unit k B : ℕ} {fam : F} (hx : D.nodes[i]? = some (.balanced n op unit k fam))
-    (hk : 1 ≤ k) (hout : K.outputCount i ≤ B) (hcap : B ≤ cap) (hOS : dagOutSteps D i ≤ outSteps) :
-    PreNodeOk members D K outSteps cap i (dagOutSteps D i) B 1 :=
-  ⟨le_rfl, ((Dag.outPreBound_balanced hx hk).mono hout).length_le,
-    preExecBound_balanced_pos hD hB hK hx hk (hout.trans hcap) hOS⟩
+    {i n op unit k : ℕ} {fam : F} (hx : D.nodes[i]? = some (.balanced n op unit k fam))
+    (hk : 1 ≤ k) (hcap : K.outputCount i ≤ cap) (hOS : dagOutSteps D i ≤ outSteps) :
+    PreNodeOk members D K outSteps cap i (dagOutSteps D i) (K.outputCount i) 1 :=
+  ⟨le_rfl, (Dag.outPreBound_balanced hx hk).length_le,
+    preExecBound_balanced_pos hD hB hK hx hk hcap hOS⟩
 
 /-- A parallel pair adds two to the larger descent and machine budgets of its children, and its
 answers have at most the larger output bound of the children. -/
@@ -669,9 +669,26 @@ theorem buildBitonicSort_preNodeOk {k r d : ℕ} {key : Fin k → Fin r}
 
 /-! ### Reversed layers and pairings of halves -/
 
+-- The gather wiring of a reversed layer has budgets one, one and one, also at width 0, where its
+-- slope-zero pieces lie in a branch that no output reaches.
+private theorem preNodeOk_unlayerGather {i k n r : ℕ}
+    (hx : D.nodes[i]? = some (.wire k (n * (2 + (r + r))) (DagSort.unlayerGatherExpr n r)))
+    (hcap : 6 * r + 6 ≤ cap) : PreNodeOk members D K outSteps cap i 1 1 1 := by
+  have hinj : ∀ a < n * (2 + (r + r)), ∀ b < n * (2 + (r + r)),
+      (DagSort.unlayerGatherExpr n r).eval a = (DagSort.unlayerGatherExpr n r).eval b → a = b :=
+    fun _ ha _ hb h => DagSort.injOn_eval_unlayerGatherExpr n r ha hb h
+  have hfan := (fanout_unlayerGatherExpr n r).trans hcap
+  rcases Nat.eq_zero_or_pos r with rfl | hr
+  · exact ⟨by rw [dagOutSteps_of_getElem? hD hx]; exact le_rfl,
+      (Dag.outPreBound_wire_inj hx hinj).length_le, preExecBound_wire_of_eq hD hB hK hx
+        (wirePreimagesBounded_cond_eq (by omega) le_rfl (by simp [WireExpr.Nondeg]) hfan hinj)
+        fun w => (WireExpr.length_preimages_le_one hinj w).trans (by omega)⟩
+  · exact preNodeOk_wire_inj hD hB hK members outSteps cap hx
+      (DagSort.nondeg_unlayerGatherExpr hr) hfan hinj
+
 -- A reversed comparator layer adds a constant to the budgets of its switch `sw`.
 private theorem buildUnlayer_preNodeOk {r n sw osS psS : ℕ} {st : DagState WireExpr SubstExpr F}
-    (hr : 0 < r) (hcap : 6 * r + 6 ≤ cap) (hOS : osS + 8 ≤ outSteps) (hPS : psS + 7 ≤ preSteps)
+    (hcap : 6 * r + 6 ≤ cap) (hOS : osS + 8 ≤ outSteps) (hPS : psS + 7 ≤ preSteps)
     (hIn : (st.buildUnlayer r n sw).1.InDag D)
     (hAll : AllPreNodesOk members D K st.nodes.length outSteps cap preSteps)
     (hNSsw : D.noSubst.getD sw false = true) (hAGsw : D.allGates.getD sw false = true)
@@ -680,8 +697,7 @@ private theorem buildUnlayer_preNodeOk {r n sw osS psS : ℕ} {st : DagState Wir
       D.noSubst.getD (st.buildUnlayer r n sw).2 false = true ∧
       PreNodeOk members D K outSteps cap (st.buildUnlayer r n sw).2 (osS + 8) 1 (psS + 7) := by
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
-  have hN1 := preNodeOk_wire hD hB hK members outSteps cap h1x
-    (DagSort.nondeg_unlayerGatherExpr (n := n) hr) ((fanout_unlayerGatherExpr n r).trans (by omega))
+  have hN1 := preNodeOk_unlayerGather hD hB hK (members := members) (outSteps := outSteps) h1x hcap
   have hN2 := preNodeOk_replicate hD hB hK h2x hSw
   have hN3 :=
     preNodeOk_comp_allGates hD hB hK h3x (Dag.allGates_replicate hD h2x hAGsw) hN2 hN1.outS
@@ -783,7 +799,7 @@ private theorem buildUnchain_preNodeOk {a b n r fst snd osF osS psF psS : ℕ}
     hN4 ?_ ?_).push_self hN5 ?_ ?_ <;> omega
 
 -- The induction behind `buildUnsort_preNodeOk`, over the reversed merge and sort roots.
-private theorem buildUnsortAux_preNodeOk {r sw : ℕ} (hr : 0 < r) (hcap : 6 * r + 6 ≤ cap)
+private theorem buildUnsortAux_preNodeOk {r sw : ℕ} (hcap : 6 * r + 6 ≤ cap)
     (hNSsw : D.noSubst.getD sw false = true) (hAGsw : D.allGates.getD sw false = true)
     (hSw : PreNodeOk members D K outSteps cap sw 1 1 1) :
     ∀ d (st : DagState WireExpr SubstExpr F),
@@ -810,9 +826,9 @@ private theorem buildUnsortAux_preNodeOk {r sw : ℕ} (hr : 0 < r) (hcap : 6 * r
     have hIn0 := ((PureBuilder.buildUnlayer ..).extends _).inDag hIn1
     have hsq : 12 * (d + 1) * (d + 1) = 12 * d * d + 24 * d + 12 := by ring
     have hsq' : 33 * (d + 1) * (d + 1) = 33 * d * d + 66 * d + 33 := by ring
-    obtain ⟨hA0, hNSum, hNSus, hNum, hNus⟩ := buildUnsortAux_preNodeOk hr hcap hNSsw hAGsw hSw d
+    obtain ⟨hA0, hNSum, hNSus, hNum, hNus⟩ := buildUnsortAux_preNodeOk hcap hNSsw hAGsw hSw d
       st (by omega) (by omega) hIn0 hAll
-    obtain ⟨hA1, hNSul, hNul⟩ := buildUnlayer_preNodeOk hD hB hK hr hcap (by omega) (by omega)
+    obtain ⟨hA1, hNSul, hNul⟩ := buildUnlayer_preNodeOk hD hB hK hcap (by omega) (by omega)
       hIn1 hA0 hNSsw hAGsw hSw
     obtain ⟨hA2, hNSuhm, hNuhm⟩ := buildUnhalves_preNodeOk hD hB hK (by omega) (by omega)
       (by omega) hIn2 hA1 hNSum hNSum hNum hNum
@@ -827,12 +843,12 @@ private theorem buildUnsortAux_preNodeOk {r sw : ℕ} (hr : 0 < r) (hcap : 6 * r
 
 /-- **The reversed traced sorter.** Let `D` and `K` be as in `buildSortTrace_preNodeOk`, and let
 every node of the state `st` meet the global budgets `outSteps` and `preSteps`. If the state after
-`DagState.buildUnsort` for records of positive width `width` and depth `d` sits in `D`,
+`DagState.buildUnsort` for records of width `width` and depth `d` sits in `D`,
 `6 * width + 6 ≤ cap`, and the global budgets are at least `12 * d * d + 28 * d + 1` and
 `(33 * d * d + 85 * d) / 2 + 1`, every appended node meets them, and the reversed sorter has these
 budgets and answers of at most one output. -/
 theorem buildUnsort_preNodeOk {width d : ℕ} {st : DagState WireExpr SubstExpr F}
-    (hw : 0 < width) (hcap : 6 * width + 6 ≤ cap)
+    (hcap : 6 * width + 6 ≤ cap)
     (hOS : 12 * d * d + 28 * d + 1 ≤ outSteps) (hPS : (33 * d * d + 85 * d) / 2 + 1 ≤ preSteps)
     (hIn : (st.buildUnsort width d).1.InDag D)
     (hAll : AllPreNodesOk members D K st.nodes.length outSteps cap preSteps) :
@@ -844,7 +860,7 @@ theorem buildUnsort_preNodeOk {width d : ℕ} {st : DagState WireExpr SubstExpr 
   peel_pushes hIn1 => [h1x]
   have hN1 := preNodeOk_leaf_nodup hD hB hK members outSteps cap h1x
     (compareSwapCircuit.nodup_switch_code_snd width) (by omega)
-  obtain ⟨hA2, -, -, -, hNus⟩ := buildUnsortAux_preNodeOk hD hB hK hw hcap (noSubst_leaf hD h1x)
+  obtain ⟨hA2, -, -, -, hNus⟩ := buildUnsortAux_preNodeOk hD hB hK hcap (noSubst_leaf hD h1x)
     (Dag.allGates_leaf hD h1x (compareSwapCircuit.le_of_mem_switch_code_snd width)) hN1 d _ hOS
     hPS hIn (hAll.push_self hN1 (by omega) (by omega))
   exact ⟨hA2, hNus⟩

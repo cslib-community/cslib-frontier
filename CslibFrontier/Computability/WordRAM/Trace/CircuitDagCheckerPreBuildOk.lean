@@ -35,7 +35,7 @@ The checkers append no `pi` node, so their lemmas hold for every query.
 
 ## Main results
 
-* `buildCompactLookup_preNodeOk`: the instruction lookup of sorting depth `d ≥ 1` has budgets
+* `buildCompactLookup_preNodeOk`: the instruction lookup of sorting depth `d` has budgets
   `37 * d * d + 78 * d + 33`, `1` and `(103 * d * d + 225 * d) / 2 + 34`.
 * `buildAugmentedWriterCheck_preNodeOk`: the augmented writer's checker of sorting depth `k` is
   marked in `Dag.allGates` and has budgets `25 * k * k + 54 * k + 28`, `1` and `5`.
@@ -138,7 +138,7 @@ private theorem buildBroadcast_preNodeOk {count k width : ℕ}
     hN12 ?_ ?_ <;> omega
 
 private theorem buildRouteValues_preNodeOk {k d width : ℕ}
-    {st : DagState WireExpr SubstExpr AugFamily} (hw : 0 < width)
+    {st : DagState WireExpr SubstExpr AugFamily}
     (hcap : max (4 * (k + 1 + width)) (6 * width + 6) ≤ cap)
     (hOS : 37 * d * d + 78 * d + 27 ≤ outSteps)
     (hPS : (103 * d * d + 225 * d) / 2 + 29 ≤ preSteps)
@@ -169,7 +169,7 @@ private theorem buildRouteValues_preNodeOk {k d width : ℕ}
   have hN5 := preNodeOk_idE hD hB hK AugFamily.inputMembersBounded outSteps cap h5x (by omega)
   have hN6 := (preNodeOk_parallel hD hB hK h6x hN5 hN4).mono le_rfl (max_self 1).le le_rfl
   have hN7 := preNodeOk_comp_one hD hB hK h7x hN6 hNsrt (by omega)
-  obtain ⟨hA8, hNus⟩ := buildUnsort_preNodeOk hD hB hK (width := width) (d := d) hw (by omega)
+  obtain ⟨hA8, hNus⟩ := buildUnsort_preNodeOk hD hB hK (width := width) (d := d) (by omega)
     (by omega) (by omega) hIn
     ((((((hA2.push_self hN3 (by omega) (by omega)).push_self hN4 (by omega) (by omega)).push_self
       hN5 (by omega) (by omega)).push_self hN6 (by omega) (by omega)).push_self hN7 (by omega)
@@ -214,7 +214,7 @@ theorem buildCompactLookup_preNodeOk {w ticks progLen : ℕ} {opcodes argsA args
     ((candFanout_compactLookupSubstExpr w ticks progLen opcodes argsA argsB argsC).trans
       (by omega))
   obtain ⟨hA2, hNrt⟩ := buildRouteValues_preNodeOk hD hB hK (k := k) (d := d) (width := v)
-    (by omega) (by omega) (by omega) (by omega) hIn (hAll.push_self hN1 (by omega) (by omega))
+    (by omega) (by omega) (by omega) hIn (hAll.push_self hN1 (by omega) (by omega))
   have hN4 := preNodeOk_idE hD hB hK AugFamily.inputMembersBounded outSteps cap h4x (by omega)
   rcases Nat.eq_zero_or_pos d with hd | hd
   · -- At depth zero there are no requests, so the substitution has no inputs and the final
@@ -268,7 +268,7 @@ private theorem buildTraceCheck_preNodeOk {d a w : ℕ} {st : DagState WireExpr 
       Nat.log_pow Nat.one_lt_two, dagOutSteps_of_getElem? hD h4x]
     split_ifs <;> omega)
   have hN6 := (preNodeOk_balanced hD hB hK members outSteps cap h6x (Nat.two_pow_pos d)
-    hAdjOut.le (by omega) (by omega)).mono hOSadj le_rfl le_rfl
+    (by omega) (by omega)).mono hOSadj hAdjOut.le le_rfl
   have hAGadj := Dag.allGates_balanced hD h6x (fun h0 => absurd h0 (Nat.two_pow_pos d).ne')
     (fun _ w0 hw0 => by
       simp only [DagCodeFamily.member, AugFamily.memberCode, List.mem_singleton] at hw0
