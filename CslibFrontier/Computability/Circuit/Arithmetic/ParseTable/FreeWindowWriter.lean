@@ -27,25 +27,24 @@ record to its evaluator as the bits `eFreeWindowParamsBin`, which encode the win
 binary.
 
 `WriteFreeWindow.code` writes these bits on the word RAM. It runs `ComputeWindowRanges.code` to
-get the eight range words of the lane, then `EmitFreeWindow.code`, which copies the precomputed
-bits of the nine shared parameters and writes each lane field with the writers of
-`WriteDelimitedNat` and `WriteNatList`. The advice addresses of a slice are consecutive, so they
-are written from the slice range, and the advice values and query words are read from memory.
+get the eight range words of the lane, then copies the precomputed bits of the nine shared
+parameters and writes each lane field with the writers of `WriteDelimitedNat` and `WriteNatList`.
+The advice addresses of a slice are consecutive, so they are written from the slice range, and
+the advice values and query words are read from memory.
 
 ## Main definitions
 
 * `FreeWindowParams`: the record of one lane, and `eFreeWindowParamsBin` its encoding.
 * `freeWindowConstPrefix`: the encoding of the nine parameters shared by all lanes.
 * `FreeWindowParams.HasRanges`: the lane fields of a record match eight range words.
-* `EmitFreeWindow.code`: write the record from the range words.
 * `WriteFreeWindow.code`: compute the range words of a lane, then write its record.
 
 ## Main results
 
 * `eFreeWindowParamsBin_eq`: the encoding is the shared prefix followed by the lane fields.
-* `EmitFreeWindow.exec`, `WriteFreeWindow.exec`: the programs write `eFreeWindowParamsBin` of
-  the record at the output cursor, advance the cursor past it and keep the memory outside the
-  output (and, for `WriteFreeWindow`, outside the range frame).
+* `WriteFreeWindow.exec`: the program writes `eFreeWindowParamsBin` of the record at the output
+  cursor, advances the cursor past it and keeps the memory outside the output and the range
+  frame.
 -/
 
 public section
@@ -152,16 +151,30 @@ structure FreeWindowParams.HasRanges (win : FreeWindowParams) (r : WindowRanges)
   /-- The number of query words. -/
   query : win.querySlice.length = r.qLen
 
+/-- A block that `WriteFreeWindow.code` reads: `xs` is stored at `a`, outside
+`[dst0, dst0 + len)` and the range frame `[out0, out0 + 8)`, and its end fits a word. -/
+structure WriteFreeWindow.Source (w out0 dst0 len a : ℕ) (xs : List ℕ) (mem : ℕ → ℕ) : Prop where
+  /-- The block holds `xs`. -/
+  holds : Block.HoldsList a xs mem
+  /-- The block lies outside `[dst0, dst0 + len)`. -/
+  apart : a + xs.length ≤ dst0 ∨ dst0 + len ≤ a
+  /-- The end of the block fits a word. -/
+  fits : Fits w (a + xs.length)
+  /-- The block lies outside the range frame. -/
+  apartFrame : a + xs.length ≤ out0 ∨ out0 + 8 ≤ a
+
 namespace EmitFreeWindow
 
+open WriteFreeWindow (Source)
+
 /-- Address of the `WindowConfig` header. -/
-abbrev cfgBase : Fin 19 := 0
+private abbrev cfgBase : Fin 19 := 0
 /-- Address of the eight range words. -/
-abbrev outFrame : Fin 19 := 1
+private abbrev outFrame : Fin 19 := 1
 /-- Output cursor. -/
-abbrev dst : Fin 19 := 2
+private abbrev dst : Fin 19 := 2
 /-- Address of the advice values: the values of a slice starting at `b` are at `inputBase + b`. -/
-abbrev inputBase : Fin 19 := 3
+private abbrev inputBase : Fin 19 := 3
 private abbrev tmp : Fin 19 := 4
 private abbrev tmp2 : Fin 19 := 5
 private abbrev mBase : Fin 19 := 6
@@ -207,36 +220,12 @@ private def queryStep : Code .exact 19 :=
       tmp ← #7; tmp ← outFrame + tmp; sub2 ← *tmp])
     (WriteNatList.code.rename (bank (by decide)))
 
-private def part1 : Code .exact 19 :=
-  .seq stepPrefix <| .seq (natStep 0) <| .seq (natStep 1) <| .seq (natStep 2) (rangeStep 2 3)
-
-private def part2 : Code .exact 19 :=
-  .seq (valsStep 2 3) <| .seq (natStep 4) <| .seq (rangeStep 4 5) <|
-    .seq (valsStep 4 5) <| .seq queryStep ram_exact[dst ← subDst]
-
 /-- Write `eFreeWindowParamsBin` at `dst` from the header at `cfgBase`, the eight range words at
 `outFrame` and the advice values at `inputBase`. -/
-def code : Code .exact 19 :=
-  .seq part1 part2
-
-/-- Steps of `code` for a shared prefix of `prefLen` bits and record `win`. -/
-@[expose] def ticks (prefLen : ℕ) (win : FreeWindowParams) : ℕ :=
-  7 * prefLen +
-    8 * (win.first.bits.length + win.count.bits.length + win.baseL.bits.length +
-      win.baseG.bits.length) +
-    ((win.addrsL ++ win.valsL ++ win.addrsG ++ win.valsG).map
-      fun v => 12 * v.bits.length + 11).sum +
-    (win.querySlice.map fun v => 8 * v.bits.length + 12).sum + 110
-
-/-- A block that `code` reads: `xs` is stored at `a`, outside `[dst0, dst0 + len)`, and its
-end fits a word. -/
-structure Source (w dst0 len a : ℕ) (xs : List ℕ) (mem : ℕ → ℕ) : Prop where
-  /-- The block holds `xs`. -/
-  holds : Block.HoldsList a xs mem
-  /-- The block lies outside the output. -/
-  apart : a + xs.length ≤ dst0 ∨ dst0 + len ≤ a
-  /-- The end of the block fits a word. -/
-  fits : Fits w (a + xs.length)
+private def code : Code .exact 19 :=
+  .seq stepPrefix <| .seq (natStep 0) <| .seq (natStep 1) <| .seq (natStep 2) <|
+    .seq (rangeStep 2 3) <| .seq (valsStep 2 3) <| .seq (natStep 4) <| .seq (rangeStep 4 5) <|
+    .seq (valsStep 4 5) <| .seq queryStep ram_exact[dst ← subDst]
 
 /-- The registers that the steps keep, and the bits `acc` written so far at `dst0`. -/
 private structure State (cfg0 out0 inp0 q0 dst0 : ℕ) (mem : ℕ → ℕ) (acc : List Bool)
@@ -292,7 +281,7 @@ private theorem Frame.read {w cfg0 out0 inp0 q0 dst0 L k v : ℕ} {words : List 
 /-- While less than the output is written, a source block keeps its contents. -/
 private theorem State.source {w cfg0 out0 inp0 q0 dst0 L a : ℕ} {mem : ℕ → ℕ}
     {acc : List Bool} {xs : List ℕ} {z : Data 19} (h : State cfg0 out0 inp0 q0 dst0 mem acc z)
-    (hL : acc.length ≤ L) (src : Source w dst0 L a xs mem) : Block.HoldsList a xs z.mem :=
+    (hL : acc.length ≤ L) (src : Source w out0 dst0 L a xs mem) : Block.HoldsList a xs z.mem :=
   src.holds.frame fun b h1 h2 => h.frame b (by rcases src.apart with e | e <;> omega)
 
 /-- Read `mBase`, then copy the shared prefix from `p0` to `dst0`. -/
@@ -301,11 +290,11 @@ private theorem stepPrefix_exec {w cfg0 out0 inp0 dst0 p0 q0 : ℕ} {pre : List 
     (hDst : x.regs dst = dst0) (hInp : x.regs inputBase = inp0)
     (hPtr : x.mem cfg0 = p0) (hLen : x.mem (cfg0 + 1) = pre.length)
     (hQ : x.mem (cfg0 + 19) = q0) (hFitCfg : Fits w (cfg0 + 19))
-    (hPre : Source w dst0 pre.length p0 (pre.map Bool.toNat) x.mem)
+    (hPre : Source w out0 dst0 pre.length p0 (pre.map Bool.toNat) x.mem)
     (hFitD : Fits w (dst0 + pre.length)) :
     ∃ z, ExecWithin w stepPrefix x z (7 * pre.length + 13) ∧
       State cfg0 out0 inp0 q0 dst0 x.mem pre z := by
-  obtain ⟨holds, apart, fitP⟩ := hPre
+  obtain ⟨holds, apart, fitP, -⟩ := hPre
   simp only [List.length_map] at apart fitP
   have h1 : Fits w 1 := by fits
   unfold stepPrefix
@@ -317,19 +306,14 @@ private theorem stepPrefix_exec {w cfg0 out0 inp0 dst0 p0 q0 : ℕ} {pre : List 
   have out' : z.regs subDst = dst0 := out
   have len'' : z.regs sub2 = pre.length := len'
   wram_exec [out', len'', hFitD]
-  have keep (i : Fin 19) (hi : ∀ j : Fin 7, bank (by decide) j ≠ i) := regs i hi
   have bits : Block.HoldsList dst0 (pre.map Bool.toNat) z.mem := fun i => by
     have hi : i.val < pre.length := by simpa using i.isLt
     change z.mem (dst0 + i.val) = _
     rw [img, ArrayCopy.copyPrefix_read hi]
     exact holds.get i.val i.isLt
-  refine ⟨?_, ?_, ?_, ?_, by wram_simp, by wram_simp [bits], fun a ha => ?_⟩
-  · wram_simp [keep cfgBase (by decide), hCfg]
-  · wram_simp [keep outFrame (by decide), hOut]
-  · wram_simp [keep inputBase (by decide), hInp]
-  · wram_simp [keep mBase (by decide)]
-  · wram_simp [img]
-    exact ArrayCopy.copyPrefix_outside (by omega)
+  refine ⟨?_, ?_, ?_, ?_, by wram_simp, by wram_simp [bits],
+    fun a ha => by wram_simp [img]; exact ArrayCopy.copyPrefix_outside (by omega)⟩ <;>
+    wram_simp <;> exact (regs _ (by decide)).trans (by wram_simp [hCfg, hOut, hInp])
 
 /-- Write the number in range word `slot`. -/
 private theorem natStep_exec {w cfg0 out0 inp0 q0 dst0 L v : ℕ} {words : List ℕ}
@@ -377,7 +361,7 @@ private theorem valsStep_exec {w cfg0 out0 inp0 q0 dst0 L b : ℕ} {words : List
     {mem : ℕ → ℕ} {acc : List Bool} {xs : List ℕ} (F : Frame w out0 dst0 L words mem)
     (sBase sLen : ℕ) (z : Data 19) (hS : State cfg0 out0 inp0 q0 dst0 mem acc z)
     (hb : words[sBase]? = some b) (hn : words[sLen]? = some xs.length)
-    (hXs : Source w dst0 L (inp0 + b) xs mem) (half : ∀ v ∈ xs, Fits w (v / 2))
+    (hXs : Source w out0 dst0 L (inp0 + b) xs mem) (half : ∀ v ∈ xs, Fits w (v / 2))
     (hLe : (acc ++ delimit (encList encNat xs)).length ≤ L) :
     ∃ y, ExecWithin w (valsStep sBase sLen) z y
         ((xs.map fun v => 12 * v.bits.length + 11).sum + 13) ∧
@@ -403,7 +387,7 @@ private theorem queryStep_exec {w cfg0 out0 inp0 q0 dst0 L qOff : ℕ} {words : 
     {mem : ℕ → ℕ} {acc : List Bool} {xs : List ℕ} (F : Frame w out0 dst0 L words mem)
     (z : Data 19) (hS : State cfg0 out0 inp0 q0 dst0 mem acc z)
     (hOff : words[6]? = some qOff) (hn : words[7]? = some xs.length)
-    (hXs : Source w dst0 L (q0 + qOff) xs mem) (half : ∀ v ∈ xs, Fits w (v / 2))
+    (hXs : Source w out0 dst0 L (q0 + qOff) xs mem) (half : ∀ v ∈ xs, Fits w (v / 2))
     (hLe : (acc ++ encList encNat xs).length ≤ L) :
     ∃ y, ExecWithin w queryStep z y ((xs.map fun v => 8 * v.bits.length + 12).sum + 10) ∧
       State cfg0 out0 inp0 q0 dst0 mem (acc ++ encList encNat xs) y := by
@@ -421,88 +405,9 @@ private theorem queryStep_exec {w cfg0 out0 inp0 q0 dst0 L qOff : ℕ} {words : 
   refine ⟨by omega, hS.advance ?_ ?_ ?_ ?_ hd (by simpa using bits) frame⟩ <;>
     exact (regs _ (by decide)).trans (by wram_simp [hS.cfg, hS.out, hS.inp, hS.query])
 
-/-- Setting the output register keeps the state. -/
-private theorem State.set_dst {cfg0 out0 inp0 q0 dst0 : ℕ} {mem : ℕ → ℕ} {acc : List Bool}
-    {z : Data 19} (h : State cfg0 out0 inp0 q0 dst0 mem acc z) (v : ℕ) :
-    State cfg0 out0 inp0 q0 dst0 mem acc (z.set dst v) :=
-  ⟨by wram_simp [h.cfg], by wram_simp [h.out], by wram_simp [h.inp], by wram_simp [h.query],
-    by wram_simp [h.cur], by wram_simp [h.bits], fun a ha => by wram_simp [h.frame a ha]⟩
-
-/-- The prefix, then the window and the link addresses, from range words `0` to `3`. -/
-private theorem part1_exec {w cfg0 out0 inp0 dst0 p0 q0 L f c bL bG qOff : ℕ} {pre : List Bool}
-    {vL vG qs : List ℕ} (x : Data 19) (hCfg : x.regs cfgBase = cfg0)
-    (hOut : x.regs outFrame = out0) (hDst : x.regs dst = dst0) (hInp : x.regs inputBase = inp0)
-    (hPtr : x.mem cfg0 = p0) (hLen : x.mem (cfg0 + 1) = pre.length)
-    (hQ : x.mem (cfg0 + 19) = q0) (hFitCfg : Fits w (cfg0 + 19))
-    (F : Frame w out0 dst0 L [f, c, bL, vL.length, bG, vG.length, qOff, qs.length] x.mem)
-    (hPre : Source w dst0 pre.length p0 (pre.map Bool.toNat) x.mem)
-    (hF : Fits w (f / 2)) (hC : Fits w (c / 2)) (hL : Fits w (bL + vL.length))
-    (hLe : (pre ++ delimit (encNat f) ++ delimit (encNat c) ++ delimit (encNat bL) ++
-      delimit (encList encNat (List.range' bL vL.length))).length ≤ L) :
-    ∃ z, ExecWithin w part1 x z (7 * pre.length + 13 + (8 * f.bits.length + 9) +
-        (8 * c.bits.length + 9) + (8 * bL.bits.length + 9) +
-        (((List.range' bL vL.length).map fun v => 12 * v.bits.length + 11).sum + 12)) ∧
-      State cfg0 out0 inp0 q0 dst0 x.mem (pre ++ delimit (encNat f) ++ delimit (encNat c) ++
-        delimit (encNat bL) ++ delimit (encList encNat (List.range' bL vL.length))) z := by
-  simp only [List.length_append] at hLe
-  obtain ⟨z0, r0, s0⟩ := stepPrefix_exec x hCfg hOut hDst hInp hPtr hLen hQ hFitCfg hPre
-    (by fits [F.room])
-  obtain ⟨z1, r1, s1⟩ := natStep_exec F 0 z0 s0 rfl hF
-    (by simp only [List.length_append]; omega)
-  obtain ⟨z2, r2, s2⟩ := natStep_exec F 1 z1 s1 rfl hC
-    (by simp only [List.length_append]; omega)
-  obtain ⟨z3, r3, s3⟩ := natStep_exec F 2 z2 s2 rfl
-    (hL.of_le ((Nat.div_le_self ..).trans (Nat.le_add_right ..)))
-    (by simp only [List.length_append]; omega)
-  obtain ⟨z4, r4, s4⟩ := rangeStep_exec F 2 3 z3 s3 rfl rfl hL
-    (by simp only [List.length_append]; omega)
-  exact ⟨z4, (r0.seq (r1.seq (r2.seq (r3.seq r4)))).mono (by omega), s4⟩
-
-/-- The link values, the gate slice, the gate values and the query words, then the cursor. -/
-private theorem part2_exec {w cfg0 out0 inp0 dst0 q0 L f c bL bG qOff : ℕ} {mem : ℕ → ℕ}
-    {acc : List Bool} {vL vG qs : List ℕ} (z : Data 19)
-    (hS : State cfg0 out0 inp0 q0 dst0 mem acc z)
-    (F : Frame w out0 dst0 L [f, c, bL, vL.length, bG, vG.length, qOff, qs.length] mem)
-    (hVL : Source w dst0 L (inp0 + bL) vL mem) (hVG : Source w dst0 L (inp0 + bG) vG mem)
-    (hQs : Source w dst0 L (q0 + qOff) qs mem) (half : ∀ v ∈ vL ++ vG ++ qs, Fits w (v / 2))
-    (hLe : (acc ++ delimit (encList encNat vL) ++ delimit (encNat bG) ++
-      delimit (encList encNat (List.range' bG vG.length)) ++ delimit (encList encNat vG) ++
-      encList encNat qs).length ≤ L) :
-    ∃ y, ExecWithin w part2 z y (((vL.map fun v => 12 * v.bits.length + 11).sum + 13) +
-        ((8 * bG.bits.length + 9) +
-        ((((List.range' bG vG.length).map fun v => 12 * v.bits.length + 11).sum + 12) +
-        (((vG.map fun v => 12 * v.bits.length + 11).sum + 13) +
-        (((qs.map fun v => 8 * v.bits.length + 12).sum + 10) + 1))))) ∧
-      y.regs dst = dst0 + (acc ++ delimit (encList encNat vL) ++ delimit (encNat bG) ++
-        delimit (encList encNat (List.range' bG vG.length)) ++ delimit (encList encNat vG) ++
-        encList encNat qs).length ∧
-      State cfg0 out0 inp0 q0 dst0 mem (acc ++ delimit (encList encNat vL) ++
-        delimit (encNat bG) ++ delimit (encList encNat (List.range' bG vG.length)) ++
-        delimit (encList encNat vG) ++ encList encNat qs) y := by
-  simp only [List.length_append] at hLe
-  simp only [List.mem_append, or_imp, forall_and] at half
-  have hG := hVG.fits
-  obtain ⟨z5, r5, s5⟩ := valsStep_exec F 2 3 z hS rfl rfl hVL half.1.1
-    (by simp only [List.length_append]; omega)
-  obtain ⟨z6, r6, s6⟩ := natStep_exec F 4 z5 s5 rfl
-    (hG.of_le ((Nat.div_le_self ..).trans (by omega))) (by simp only [List.length_append]; omega)
-  obtain ⟨z7, r7, s7⟩ := rangeStep_exec F 4 5 z6 s6 rfl rfl (by fits [hG])
-    (by simp only [List.length_append]; omega)
-  obtain ⟨z8, r8, s8⟩ := valsStep_exec F 4 5 z7 s7 rfl rfl hVG half.1.2
-    (by simp only [List.length_append]; omega)
-  obtain ⟨z9, r9, s9⟩ := queryStep_exec F z8 s8 rfl rfl hQs half.2
-    (by simp only [List.length_append]; omega)
-  exact ⟨_, r5.seq (r6.seq (r7.seq (r8.seq (r9.seq ExecWithin.copy)))),
-    by wram_simp [s9.cur], s9.set_dst _⟩
-
-/-- `code` writes `eFreeWindowParamsBin win` at `dst0` in `ticks prefBits.length win` steps,
-leaves `dst` just past it and changes no memory cell outside it. Header words `0`, `1` and `19`
-at `cfg0` are the address of the shared prefix `prefBits`, its length and the address `mBase` of
-the query words. The eight words at `out0` are range words `r` that match the lane fields of
-`win`, and the advice values of a slice starting at `b` are at `inp0 + b`. The prefix lies
-outside the part of the output it is copied to; the values, the query words and the range words
-lie outside the output. -/
-theorem exec {w cfg0 out0 inp0 dst0 prefPtr mBase : ℕ} {prefBits : List Bool}
+/-- `code` writes `eFreeWindowParamsBin win` at `dst0` from range words `r` that match `win`,
+leaves `dst` just past it and changes no memory cell outside it. -/
+private theorem exec {w cfg0 out0 inp0 dst0 prefPtr mBase : ℕ} {prefBits : List Bool}
     {win : FreeWindowParams} {r : WindowRanges} (x : Data 19)
     (hCfg : x.regs cfgBase = cfg0) (hOut : x.regs outFrame = out0)
     (hDst : x.regs dst = dst0) (hInp : x.regs inputBase = inp0)
@@ -513,40 +418,61 @@ theorem exec {w cfg0 out0 inp0 dst0 prefPtr mBase : ℕ} {prefBits : List Bool}
     (hRanges : Block.HoldsList out0
       [r.first, r.count, r.baseL, r.lenL, r.baseG, r.lenG, r.qOff, r.qLen] x.mem)
     (hWin : win.HasRanges r)
-    (hPref : Source w dst0 prefBits.length prefPtr (prefBits.map Bool.toNat) x.mem)
-    (hValsL : Source w dst0 (eFreeWindowParamsBin win).length (inp0 + r.baseL) win.valsL x.mem)
-    (hValsG : Source w dst0 (eFreeWindowParamsBin win).length (inp0 + r.baseG) win.valsG x.mem)
-    (hQuery : Source w dst0 (eFreeWindowParamsBin win).length (mBase + r.qOff) win.querySlice
+    (hPref : Source w out0 dst0 prefBits.length prefPtr (prefBits.map Bool.toNat) x.mem)
+    (hValsL : Source w out0 dst0 (eFreeWindowParamsBin win).length (inp0 + r.baseL) win.valsL
       x.mem)
+    (hValsG : Source w out0 dst0 (eFreeWindowParamsBin win).length (inp0 + r.baseG) win.valsG
+      x.mem)
+    (hQuery : Source w out0 dst0 (eFreeWindowParamsBin win).length (mBase + r.qOff)
+      win.querySlice x.mem)
     (hApart : out0 + 8 ≤ dst0 ∨ dst0 + (eFreeWindowParamsBin win).length ≤ out0)
-    (hFitCfg : Fits w (cfg0 + 19)) (hFitOut : Fits w (out0 + 7))
+    (hFitCfg : Fits w (cfg0 + 20)) (hFitOut : Fits w (out0 + 8))
     (hFitFirst : Fits w (r.first / 2)) (hFitCount : Fits w (r.count / 2))
     (half : ∀ v ∈ win.valsL ++ win.valsG ++ win.querySlice, Fits w (v / 2))
     (room : Fits w (dst0 + (eFreeWindowParamsBin win).length)) :
-    ∃ y, ExecWithin w code x y (ticks prefBits.length win) ∧
+    ∃ y, ExecWithin w code x y (7 * prefBits.length +
+        8 * (win.first.bits.length + win.count.bits.length + win.baseL.bits.length +
+          win.baseG.bits.length) +
+        ((win.addrsL ++ win.valsL ++ win.addrsG ++ win.valsG).map
+          fun v => 12 * v.bits.length + 11).sum +
+        (win.querySlice.map fun v => 8 * v.bits.length + 12).sum + 110) ∧
       y.regs dst = dst0 + (eFreeWindowParamsBin win).length ∧
       Block.HoldsList dst0 ((eFreeWindowParamsBin win).map Bool.toNat) y.mem ∧
       ∀ a, a < dst0 ∨ dst0 + (eFreeWindowParamsBin win).length ≤ a → y.mem a = x.mem a := by
-  have hBin : eFreeWindowParamsBin win = prefBits ++ delimit (encNat r.first) ++
-      delimit (encNat r.count) ++ delimit (encNat r.baseL) ++
-      delimit (encList encNat (List.range' r.baseL win.valsL.length)) ++
-      delimit (encList encNat win.valsL) ++ delimit (encNat r.baseG) ++
-      delimit (encList encNat (List.range' r.baseG win.valsG.length)) ++
-      delimit (encList encNat win.valsG) ++ encList encNat win.querySlice := by
-    rw [eFreeWindowParamsBin_eq, ← hPrefEq, hWin.first, hWin.count, hWin.baseL, hWin.addrsL,
-      hWin.baseG, hWin.addrsG, hWin.valsL, hWin.valsG]
+  have hBin := eFreeWindowParamsBin_eq win
+  rw [← hPrefEq, hWin.first, hWin.count, hWin.baseL, hWin.addrsL, hWin.baseG, hWin.addrsG,
+    ← hWin.valsL, ← hWin.valsG] at hBin
   rw [← hWin.valsL, ← hWin.valsG, ← hWin.query] at hRanges
   have hTot := congrArg List.length hBin
   simp only [List.length_append] at hTot
-  have F : Frame w out0 dst0 _ _ x.mem := ⟨hRanges, rfl, hApart, hFitOut, room⟩
-  obtain ⟨z, run1, s1⟩ := part1_exec x hCfg hOut hDst hInp hPtr hLen hMBase hFitCfg F hPref
-    hFitFirst hFitCount (by fits [hValsL.fits]) (by simp only [List.length_append]; omega)
-  obtain ⟨y, run2, hy, s2⟩ := part2_exec z s1 F hValsL hValsG hQuery half
+  simp only [List.mem_append, or_imp, forall_and] at half
+  have F : Frame w out0 dst0 _ _ x.mem := ⟨hRanges, rfl, hApart, by fits [hFitOut], room⟩
+  obtain ⟨z0, r0, s0⟩ := stepPrefix_exec x hCfg hOut hDst hInp hPtr hLen hMBase
+    (by fits [hFitCfg]) hPref (by fits [room])
+  obtain ⟨z1, r1, s1⟩ := natStep_exec F 0 z0 s0 rfl hFitFirst
     (by simp only [List.length_append]; omega)
-  rw [← hBin] at hy s2
-  refine ⟨y, (run1.seq run2).mono ?_, hy, s2.bits, s2.frame⟩
-  rw [ticks, hWin.first, hWin.count, hWin.baseL, hWin.baseG, hWin.addrsL, hWin.addrsG,
-    ← hWin.valsL, ← hWin.valsG]
+  obtain ⟨z2, r2, s2⟩ := natStep_exec F 1 z1 s1 rfl hFitCount
+    (by simp only [List.length_append]; omega)
+  obtain ⟨z3, r3, s3⟩ := natStep_exec F 2 z2 s2 rfl (by fits [hValsL.fits])
+    (by simp only [List.length_append]; omega)
+  obtain ⟨z4, r4, s4⟩ := rangeStep_exec F 2 3 z3 s3 rfl rfl (by fits [hValsL.fits])
+    (by simp only [List.length_append]; omega)
+  obtain ⟨z5, r5, s5⟩ := valsStep_exec F 2 3 z4 s4 rfl rfl hValsL half.1.1
+    (by simp only [List.length_append]; omega)
+  obtain ⟨z6, r6, s6⟩ := natStep_exec F 4 z5 s5 rfl (by fits [hValsG.fits])
+    (by simp only [List.length_append]; omega)
+  obtain ⟨z7, r7, s7⟩ := rangeStep_exec F 4 5 z6 s6 rfl rfl (by fits [hValsG.fits])
+    (by simp only [List.length_append]; omega)
+  obtain ⟨z8, r8, s8⟩ := valsStep_exec F 4 5 z7 s7 rfl rfl hValsG half.1.2
+    (by simp only [List.length_append]; omega)
+  obtain ⟨z9, r9, s9⟩ := queryStep_exec F z8 s8 rfl rfl hQuery half.2
+    (by simp only [List.length_append]; omega)
+  rw [← hBin] at s9
+  refine ⟨_, (r0.seq <| r1.seq <| r2.seq <| r3.seq <| r4.seq <| r5.seq <| r6.seq <| r7.seq <|
+    r8.seq <| r9.seq .copy).mono ?_, by wram_simp [s9.cur], by wram_simp [s9.bits],
+    fun a ha => by wram_simp [s9.frame a ha]⟩
+  rw [hWin.first, hWin.count, hWin.baseL, hWin.baseG, hWin.addrsL, hWin.addrsG, ← hWin.valsL,
+    ← hWin.valsG]
   simp only [List.map_append, List.sum_append]
   omega
 
@@ -579,14 +505,12 @@ def code : Code .exact 23 :=
 
 /-- Steps of `code` for `dSub1` table rows, a shared prefix of `prefLen` bits and record `win`. -/
 @[expose] def ticks (dSub1 prefLen : ℕ) (win : FreeWindowParams) : ℕ :=
-  68 * dSub1 + 330 + EmitFreeWindow.ticks prefLen win + 3
-
-/-- A block that `code` reads: an `EmitFreeWindow.Source` that also lies outside the range
-frame `[out0, out0 + 8)`. -/
-structure Source (w out0 dst0 len a : ℕ) (xs : List ℕ) (mem : ℕ → ℕ) : Prop
-    extends EmitFreeWindow.Source w dst0 len a xs mem where
-  /-- The block lies outside the range frame. -/
-  apartFrame : a + xs.length ≤ out0 ∨ out0 + 8 ≤ a
+  68 * dSub1 + 7 * prefLen +
+    8 * (win.first.bits.length + win.count.bits.length + win.baseL.bits.length +
+      win.baseG.bits.length) +
+    ((win.addrsL ++ win.valsL ++ win.addrsG ++ win.valsG).map
+      fun v => 12 * v.bits.length + 11).sum +
+    (win.querySlice.map fun v => 8 * v.bits.length + 12).sum + 443
 
 /-- `code` writes `eFreeWindowParamsBin win` at `dst0`, for the range words
 `r = cfg.ranges argTbl gateTbl ℓ` of lane `ℓ`, in `ticks cfg.dSub1 prefBits.length win` steps,
@@ -639,25 +563,21 @@ theorem exec {w cfg0 out0 inp0 dst0 ℓ : ℕ} {cfg : WindowConfig}
       hDisjArg, hDisjGate, hFit, hFitN]
     with z1 ⟨⟨hCfg1, hOut1, hO, hFr1⟩, regs1⟩
   have src {a len : ℕ} {xs : List ℕ} (h : Source w out0 dst0 len a xs x.mem) :
-      EmitFreeWindow.Source w dst0 len a xs z1.mem :=
+      Source w out0 dst0 len a xs z1.mem :=
     ⟨h.holds.frame fun b h1 h2 => hFr1 b (by rcases h.apartFrame with e | e <;> omega), h.apart,
-      h.fits⟩
+      h.fits, h.apartFrame⟩
   have head (k : ℕ) (hk : k < 20) : z1.mem (cfg0 + k) = cfg.toList[k]'(by simpa
       [WindowConfig.toList] using hk) :=
     (hFr1 _ (by omega)).trans (hCfgMem.get k _)
-  have hFitFirst : Fits w (r.first / 2) :=
-    hFit.fitLit.of_le (by dsimp only [r, WindowConfig.ranges]; omega)
-  have hFitCount : Fits w (r.count / 2) :=
-    hFit.fitLit.of_le (by dsimp only [r, WindowConfig.ranges]; omega)
-  have hFit19 : Fits w (cfg0 + 19) := by fits [hFit.fitCfg]
-  have hFit7 : Fits w (out0 + 7) := by fits [hFit.fitOut]
   wram_exec [regs1, hCfg1, hOut1, hDst, hInp]
   wram_call (EmitFreeWindow.exec (w := w) (prefBits := prefBits) (win := win) (r := r)
       (cfg0 := cfg0) (out0 := out0) (inp0 := inp0) (dst0 := dst0) (prefPtr := cfg.winConstPtr)
-      (mBase := cfg.mBase)) renamed (Fin.castLE_injective _)
+      (mBase := cfg.mBase)
+      (hFitFirst := hFit.fitLit.of_le (by dsimp only [r, WindowConfig.ranges]; omega))
+      (hFitCount := hFit.fitLit.of_le (by dsimp only [r, WindowConfig.ranges]; omega)))
+      renamed (Fin.castLE_injective _)
     [hPrefEq, head 0 (by omega), (head 1 (by omega)).trans hPrefLen, head 19 (by omega), hO, hWin,
-      src hPref, src hValsL, src hValsG, src hQuery, hApart,
-      hFit19, hFit7, hFitFirst, hFitCount, half, room]
+      src hPref, src hValsL, src hValsG, src hQuery, hApart, hFit.fitCfg, hFit.fitOut, half, room]
     with z3 ⟨⟨hDy3, hBits3, hFr3⟩, regs3⟩
   wram_exec [regs3, hDy3]
   wram_simp [ticks]
