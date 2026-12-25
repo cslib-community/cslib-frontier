@@ -16,32 +16,31 @@ import CslibFrontier.Foundations.Analysis.Brouwer.NoRetraction
 -/
 
 register_result "brouwer-no-retraction" where
-  title := "No-retraction theorem for compact convex sets and closed balls, with sphere \
+  title := "No-retraction theorem for compact sets and closed balls, with sphere \
     non-contractibility and frontier-fixing surjectivity"
   topic := "topology"
   original := true
   sources := []
   theorems := [
+    Cslib.Brouwer.subset_image_of_eqOn_frontier,
     Cslib.Brouwer.not_exists_retraction_frontier,
     Cslib.Brouwer.not_exists_retraction_sphere
   ]
   corollaries := [
     Cslib.Brouwer.not_contractibleSpace_frontier,
-    Cslib.Brouwer.not_contractibleSpace_sphere,
-    Cslib.Brouwer.subset_image_of_eqOn_frontier
+    Cslib.Brouwer.not_contractibleSpace_sphere
   ]
   review := .recorded
   reviewNote := "Classical topology theorems recorded with original := true and sources := [] \
     because no external reference source was consulted during formalization. Not yet reviewed by \
     a non-author."
-  scope := "Formalizes the no-retraction theorem for any compact convex subset with nonempty \
-    interior in a real normed space (deriving finite-dimensionality locally from compactness and \
-    nonempty interior via ClosedBall compactness, Cslib.Brouwer.not_exists_retraction_frontier) \
-    and for positive-radius closed balls in finite-dimensional real normed spaces \
-    (Cslib.Brouwer.not_exists_retraction_sphere), reduced to \
-    Cslib.Brouwer.exists_isFixedPt_of_isCompact_convex via the Minkowski gauge. Downstream \
-    consequences in Brouwer/Contractible.lean establish non-contractibility of the frontier of a \
-    compact convex set with nonempty interior (not_contractibleSpace_frontier) and of \
-    positive-radius spheres (not_contractibleSpace_sphere), and show that any continuous map on a \
-    compact (not necessarily convex) set fixing its frontier pointwise covers the set \
-    (subset_image_of_eqOn_frontier)."
+  scope := "Formalizes frontier-fixing surjectivity (Cslib.Brouwer.subset_image_of_eqOn_frontier) \
+    and the no-retraction theorem for any compact subset with nonempty interior in a real normed \
+    space (Cslib.Brouwer.not_exists_retraction_frontier), as well as for positive-radius closed \
+    balls in finite-dimensional real normed spaces (Cslib.Brouwer.not_exists_retraction_sphere), \
+    deriving finite-dimensionality locally from compactness and nonempty interior via ClosedBall \
+    compactness and reducing via Cslib.Brouwer.surjective_of_eq_id_off_bounded without assuming \
+    convexity. Downstream consequences in Brouwer/Contractible.lean establish non-contractibility \
+    of the frontier of any compact set with nonempty interior (not_contractibleSpace_frontier, \
+    via Tietze extension, Urysohn's lemma, and subset_image_of_eqOn_frontier) and of \
+    positive-radius spheres (not_contractibleSpace_sphere)."

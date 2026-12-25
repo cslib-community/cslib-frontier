@@ -8,31 +8,30 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/Topology/MetricSpace/Brouwer.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.Convex.Basic
 public import Mathlib.Analysis.Normed.Module.Basic
 public import Mathlib.LinearAlgebra.FiniteDimensional.Defs
 public import Mathlib.Topology.Homotopy.Contractible
 import CslibFrontier.Foundations.Analysis.Brouwer.NoRetraction
-import Mathlib.Analysis.Convex.Gauge
-import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Analysis.Normed.Module.FiniteDimension
 import Mathlib.Analysis.Normed.Module.RCLike.Real
-import Mathlib.Topology.Piecewise
+import Mathlib.Topology.Algebra.Module.FiniteDimension
+import Mathlib.Topology.TietzeExtension
+import Mathlib.Topology.UrysohnsLemma
 
 /-!
 # Topological consequences of the no-retraction theorem
 
-Using the no-retraction theorems from `CslibFrontier.Foundations.Analysis.Brouwer.NoRetraction`,
-we establish standard topological consequences:
+Using `Cslib.Brouwer.subset_image_of_eqOn_frontier` from
+`CslibFrontier.Foundations.Analysis.Brouwer.NoRetraction`, we establish standard topological
+consequences:
 
-* `Cslib.Brouwer.not_contractibleSpace_frontier`: the frontier of a compact convex set with
-  nonempty interior in a real normed space is not contractible (reduced to
-  `not_exists_retraction_frontier` via the cone quotient map `[0, 1] × frontier K → K`).
+* `Cslib.Brouwer.not_contractibleSpace_frontier`: the frontier of a compact set with nonempty
+  interior in a real normed space is not contractible (proved by pasting a nullhomotopy of the
+  identity on `frontier K` with a constant map on `{1} × K`, extending to `[0, 1] × K` via
+  Tietze's extension theorem, separating the preimage of an interior point from `frontier K` via
+  Urysohn's lemma, and applying `Cslib.Brouwer.subset_image_of_eqOn_frontier`).
 * `Cslib.Brouwer.not_contractibleSpace_sphere`: a sphere of positive radius in a
   finite-dimensional real normed space is not contractible.
-* `Cslib.Brouwer.subset_image_of_eqOn_frontier`: any continuous map defined on a compact set `K`
-  in a real normed space that fixes `frontier K` pointwise covers `K` (including non-convex `K`, by
-  extending via `id` outside `K` and projecting radially onto a large enclosing sphere).
 -/
 
 public section
@@ -43,154 +42,74 @@ namespace Cslib.Brouwer
 
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 
-private theorem coneQuotient_surjective {K : Set E} (hcomp : IsCompact K) (hconv : Convex ℝ K)
-    {c : E} (hc : c ∈ interior K) (h0 : (c + ·) ⁻¹' K ∈ 𝓝 0)
-    (hSb : Bornology.IsVonNBounded ℝ ((c + ·) ⁻¹' K)) (p₀ : ↥(frontier K)) :
-    Function.Surjective (fun p : unitInterval × ↥(frontier K) =>
-      (⟨(p.1 : ℝ) • c + (1 - (p.1 : ℝ)) • p.2.val,
-        hconv (interior_subset hc) (hcomp.isClosed.frontier_subset p.2.property)
-          p.1.property.1 (sub_nonneg.2 p.1.property.2) (add_sub_cancel _ _)⟩ : ↥K)) := by
-  rintro ⟨x, hx⟩
-  by_cases hxc : x = c
-  · exact ⟨(1, p₀), Subtype.ext (by simp [hxc])⟩
-  · set μ : ℝ := gauge ((c + ·) ⁻¹' K) (x - c)
-    have hμpos : 0 < μ := (gauge_pos (absorbent_nhds_zero h0) hSb).2 (sub_ne_zero.2 hxc)
-    have hμle : μ ≤ 1 := gauge_le_one_of_mem (by simpa)
-    have hyfr : c + μ⁻¹ • (x - c) ∈ frontier K := by
-      have hg : gauge ((c + ·) ⁻¹' K) ((c + μ⁻¹ • (x - c)) - c) = 1 := by
-        rw [add_sub_cancel_left, gauge_smul_of_nonneg (inv_nonneg.2 hμpos.le), smul_eq_mul,
-          inv_mul_cancel₀ hμpos.ne']
-      rw [gauge_eq_one_iff_mem_frontier (hconv.translate_preimage_right c) h0,
-        ← Homeomorph.coe_addLeft, ← Homeomorph.preimage_frontier] at hg
-      simpa using hg
-    refine ⟨(⟨1 - μ, sub_nonneg.2 hμle, sub_le_self _ hμpos.le⟩,
-      ⟨c + μ⁻¹ • (x - c), hyfr⟩), Subtype.ext ?_⟩
-    simp only [sub_sub_cancel, smul_add, smul_smul, mul_inv_cancel₀ hμpos.ne', one_smul, sub_smul]
-    abel
-
-private theorem coneQuotient_fibers {K : Set E} (hconv : Convex ℝ K) {c : E}
-    (h0 : (c + ·) ⁻¹' K ∈ 𝓝 0)
-    {p₀ : ↥(frontier K)} (H : (ContinuousMap.id ↥(frontier K)).Homotopy (.const _ p₀))
-    {p₁ p₂ : unitInterval × ↥(frontier K)}
-    (heq : (p₁.1 : ℝ) • c + (1 - (p₁.1 : ℝ)) • p₁.2.val =
-      (p₂.1 : ℝ) • c + (1 - (p₂.1 : ℝ)) • p₂.2.val) :
-    H p₁ = H p₂ := by
-  have hsub : (1 - (p₁.1 : ℝ)) • (p₁.2.val - c) = (1 - (p₂.1 : ℝ)) • (p₂.2.val - c) := by
-    have h := congrArg (· - c) heq
-    calc (1 - (p₁.1 : ℝ)) • (p₁.2.val - c)
-        = ((p₁.1 : ℝ) • c + (1 - (p₁.1 : ℝ)) • p₁.2.val) - c := by module
-      _ = ((p₂.1 : ℝ) • c + (1 - (p₂.1 : ℝ)) • p₂.2.val) - c := h
-      _ = (1 - (p₂.1 : ℝ)) • (p₂.2.val - c) := by module
-  have hgauge (y : ↥(frontier K)) : gauge ((c + ·) ⁻¹' K) (y.val - c) = 1 := by
-    rw [gauge_eq_one_iff_mem_frontier (hconv.translate_preimage_right c) h0,
-      ← Homeomorph.coe_addLeft, ← Homeomorph.preimage_frontier]
-    simp [y.property]
-  have ht : p₁.1 = p₂.1 := by
-    have hg := congrArg (gauge ((c + ·) ⁻¹' K)) hsub
-    rw [gauge_smul_of_nonneg (sub_nonneg.2 p₁.1.property.2),
-      gauge_smul_of_nonneg (sub_nonneg.2 p₂.1.property.2),
-      hgauge p₁.2, hgauge p₂.2, smul_eq_mul, smul_eq_mul, mul_one, mul_one] at hg
-    exact Subtype.ext (by linarith)
-  by_cases h1 : p₁.1 = 1
-  · have h2 : p₂.1 = 1 := ht.symm.trans h1
-    calc H p₁ = H (1, p₁.2) := by rw [← h1]
-      _ = p₀ := H.apply_one p₁.2
-      _ = H (1, p₂.2) := (H.apply_one p₂.2).symm
-      _ = H p₂ := by rw [← h2]
-  · have hne : 1 - (p₁.1 : ℝ) ≠ 0 := sub_ne_zero.2 fun h => h1 (Subtype.ext h.symm)
-    rw [← ht] at hsub
-    have hy : p₁.2 = p₂.2 := Subtype.ext (sub_left_inj.1 ((smul_right_inj hne).1 hsub))
-    rw [Prod.ext ht hy]
-
-/-- The frontier of a compact convex set with nonempty interior in a real normed space is not
+/-- The frontier of a compact set with nonempty interior in a real normed space is not
 contractible. -/
-theorem not_contractibleSpace_frontier {K : Set E} (hcomp : IsCompact K) (hconv : Convex ℝ K)
+theorem not_contractibleSpace_frontier {K : Set E} (hcomp : IsCompact K)
     (hint : (interior K).Nonempty) : ¬ ContractibleSpace ↥(frontier K) := by
   classical
   intro _
   obtain ⟨c, hc⟩ := hint
   obtain ⟨p₀, ⟨H⟩⟩ := id_nullhomotopic ↥(frontier K)
-  have h0 : (c + ·) ⁻¹' K ∈ 𝓝 0 := (continuous_const_add c).continuousAt.preimage_mem_nhds
-    (by rw [add_zero]; exact mem_interior_iff_mem_nhds.mp hc)
-  have hSb : Bornology.IsVonNBounded ℝ ((c + ·) ⁻¹' K) := (NormedSpace.isVonNBounded_iff ℝ).2
-    ((Homeomorph.addLeft c).isCompact_preimage.2 hcomp).isBounded
-  let q : unitInterval × ↥(frontier K) → ↥K := fun p =>
-    ⟨(p.1 : ℝ) • c + (1 - (p.1 : ℝ)) • p.2.val,
-      hconv (interior_subset hc) (hcomp.isClosed.frontier_subset p.2.property)
-        p.1.property.1 (sub_nonneg.2 p.1.property.2) (add_sub_cancel _ _)⟩
-  have hq_cont : Continuous q := Continuous.subtype_mk (by fun_prop) _
-  have hq_surj : Function.Surjective q := coneQuotient_surjective hcomp hconv hc h0 hSb p₀
-  have : CompactSpace ↥(frontier K) := isCompact_iff_compactSpace.mp
-    (hcomp.of_isClosed_subset isClosed_frontier hcomp.isClosed.frontier_subset)
-  have hquot : Topology.IsQuotientMap q := .of_surjective_continuous hq_surj hq_cont
-  let r₀ : ↥K → ↥(frontier K) := fun x => H (Function.surjInv hq_surj x)
-  have hr₀_eq (p : unitInterval × ↥(frontier K)) : r₀ (q p) = H p :=
-    coneQuotient_fibers hconv h0 H (congrArg Subtype.val (Function.surjInv_eq hq_surj (q p)))
-  have hr₀ : Continuous r₀ := hquot.continuous_iff.mpr <| by
-    simpa only [Function.comp_def, hr₀_eq] using H.continuous
-  let r : E → E := fun x => if hx : x ∈ K then (r₀ ⟨x, hx⟩).val else x
-  refine not_exists_retraction_frontier hcomp hconv ⟨c, hc⟩ ⟨r, ?_, ?_, ?_⟩
-  · have hdom : K.domRestrict r = Subtype.val ∘ r₀ := funext fun x => by
-      simp [r, x.property]
-    rw [continuousOn_iff_continuous_domRestrict, hdom]
-    exact continuous_subtypeVal.comp hr₀
-  · intro x hx
-    have hrx : r x = (r₀ ⟨x, hx⟩).val := by simp [r, hx]
-    rw [hrx]
-    exact (r₀ ⟨x, hx⟩).property
-  · intro x hx
+  obtain ⟨ε, hε, hball⟩ := Metric.nhds_basis_closedBall.mem_iff.mp (mem_interior_iff_mem_nhds.mp hc)
+  have : FiniteDimensional ℝ E := FiniteDimensional.of_isCompact_closedBall ℝ hε
+    (hcomp.of_isClosed_subset isClosed_closedBall hball)
+  have : TietzeExtension E :=
+    .of_homeo (Module.finBasis ℝ E).equivFun.toContinuousLinearEquiv.toHomeomorph
+  have : CompactSpace ↥K := isCompact_iff_compactSpace.mp hcomp
+  let frK : Set ↥K := Subtype.val ⁻¹' frontier K
+  have hfrK : IsClosed frK := isClosed_frontier.preimage continuous_subtypeVal
+  let s₁ : Set (unitInterval × ↥K) := univ ×ˢ frK
+  let s₂ : Set (unitInterval × ↥K) := ({1} : Set unitInterval) ×ˢ univ
+  let h₀ : unitInterval × ↥K → E := fun p =>
+    if hx : p.2.val ∈ frontier K then (H (p.1, ⟨p.2.val, hx⟩)).val else p₀.val
+  have h₀_one {p : unitInterval × ↥K} (hp : p.1 = 1) : h₀ p = p₀.val := by
+    dsimp only [h₀]
+    split_ifs with hx
+    · rw [hp, H.apply_one]; rfl
+    · rfl
+  have hs₁_cont : ContinuousOn h₀ s₁ := continuousOn_iff_continuous_domRestrict.mpr <| by
+    have hdom : s₁.domRestrict h₀ = fun p => (H (p.val.1, ⟨p.val.2.val, p.property.2⟩)).val :=
+      funext fun p => dite_eq_left p.property.2
+    exact hdom ▸ by fun_prop
+  have hs₂_cont : ContinuousOn h₀ s₂ :=
+    (continuousOn_const : ContinuousOn (fun _ => p₀.val) s₂).congr fun _ hp => h₀_one hp.1
+  let hS : C(↥(s₁ ∪ s₂), E) := ⟨(s₁ ∪ s₂).domRestrict h₀,
+    continuousOn_iff_continuous_domRestrict.mp (hs₁_cont.union_of_isClosed hs₂_cont
+      (isClosed_univ.prod hfrK) (isClosed_singleton.prod isClosed_univ))⟩
+  obtain ⟨G, hG⟩ := hS.exists_restrict_eq
+    ((isClosed_univ.prod hfrK).union (isClosed_singleton.prod isClosed_univ))
+  have hG_fr (t : unitInterval) (x : ↥K) (hx : x.val ∈ frontier K) :
+      G (t, x) = (H (t, ⟨x.val, hx⟩)).val := by
+    simpa [hS, h₀, hx] using DFunLike.congr_fun hG ⟨(t, x), Or.inl ⟨mem_univ _, hx⟩⟩
+  have hG_one (x : ↥K) : G (1, x) = p₀.val :=
+    (DFunLike.congr_fun hG ⟨(1, x), Or.inr ⟨rfl, mem_univ _⟩⟩).trans (h₀_one rfl)
+  let F : Set ↥K := Prod.snd '' {p : unitInterval × ↥K | G p = c}
+  have hF_closed : IsClosed F :=
+    ((isClosed_singleton.preimage G.continuous).isCompact.image continuous_snd).isClosed
+  have hF_disj : Disjoint F frK := Set.disjoint_left.2 fun x ⟨⟨t, _⟩, hGc, rfl⟩ hxfr =>
+    ((hGc ▸ hG_fr t x hxfr ▸ (H (t, ⟨x.val, hxfr⟩)).property : c ∈ frontier K)).2 hc
+  obtain ⟨ψ₀, hψ₀, hψ₁, hψ_mem⟩ :=
+    exists_continuous_zero_one_of_isClosed hfrK hF_closed hF_disj.symm
+  let ψ : C(↥K, unitInterval) := ⟨fun x => ⟨ψ₀ x, hψ_mem x⟩, ψ₀.continuous.subtype_mk _⟩
+  let f : E → E := fun x => if hx : x ∈ K then G (ψ ⟨x, hx⟩, ⟨x, hx⟩) else x
+  have hf_cont : ContinuousOn f K := continuousOn_iff_continuous_domRestrict.mpr <| by
+    have hdom : K.domRestrict f = fun x => G (ψ x, x) := funext fun x => by simp [f, x.property]
+    exact hdom ▸ G.continuous.comp (ψ.continuous.prodMk continuous_id)
+  have hf_fix : ∀ x ∈ frontier K, f x = x := fun x hx => by
     have hxK : x ∈ K := hcomp.isClosed.frontier_subset hx
-    have hxq : (⟨x, hxK⟩ : ↥K) = q (0, ⟨x, hx⟩) := Subtype.ext (by simp [q])
-    have hfix : r₀ ⟨x, hxK⟩ = ⟨x, hx⟩ := by
-      rw [hxq, hr₀_eq]
-      exact H.apply_zero ⟨x, hx⟩
-    simp [r, hxK, hfix]
+    have hψx : ψ ⟨x, hxK⟩ = 0 := Subtype.ext (hψ₀ hx)
+    simp [f, hxK, hψx, hG_fr 0 ⟨x, hxK⟩ hx, H.apply_zero]
+  obtain ⟨x, hxK, hfx⟩ := subset_image_of_eqOn_frontier hcomp hf_cont hf_fix (interior_subset hc)
+  have hψx : ψ ⟨x, hxK⟩ = 1 :=
+    Subtype.ext (hψ₁ ⟨(ψ ⟨x, hxK⟩, ⟨x, hxK⟩), by simpa [f, hxK] using hfx, rfl⟩)
+  exact p₀.property.2 ((by simpa [f, hxK, hψx, hG_one] using hfx.symm : c = p₀.val) ▸ hc)
 
 /-- A sphere of positive radius in a finite-dimensional real normed space is not contractible. -/
 theorem not_contractibleSpace_sphere [FiniteDimensional ℝ E] (c : E) {R : ℝ} (hR : 0 < R) :
     ¬ ContractibleSpace ↥(sphere c R) := by
   have : ProperSpace E := FiniteDimensional.proper ℝ E
   rw [← frontier_closedBall c hR.ne']
-  exact not_contractibleSpace_frontier (isCompact_closedBall c R) (convex_closedBall c R)
+  exact not_contractibleSpace_frontier (isCompact_closedBall c R)
     ⟨c, ball_subset_interior_closedBall (mem_ball_self hR)⟩
-
-/-- Any continuous map defined on a compact set `K` in a real normed space that fixes `frontier K`
-pointwise covers `K`. -/
-theorem subset_image_of_eqOn_frontier {K : Set E} (hcomp : IsCompact K) {f : E → E}
-    (hc : ContinuousOn f K) (hfix : ∀ x ∈ frontier K, f x = x) : K ⊆ f '' K := by
-  classical
-  intro y hy
-  by_contra hyf
-  have hyi : y ∈ interior K := by_contra fun h => hyf ⟨y, hy, hfix y ⟨subset_closure hy, h⟩⟩
-  obtain ⟨ε, hε, hball⟩ :=
-    Metric.nhds_basis_closedBall.mem_iff.mp (mem_interior_iff_mem_nhds.mp hyi)
-  have : FiniteDimensional ℝ E := FiniteDimensional.of_isCompact_closedBall ℝ hε
-    (hcomp.of_isClosed_subset isClosed_closedBall hball)
-  have : ProperSpace E := FiniteDimensional.proper ℝ E
-  obtain ⟨R, hR, hKR⟩ := hcomp.isBounded.subset_ball_lt 0 y
-  let g : E → E := fun x => if x ∈ K then f x else x
-  have hg : Continuous g := continuous_if (fun x hx => hfix x (by simpa using hx))
-    (by simpa [hcomp.isClosed.closure_eq] using hc) continuousOn_id
-  have hgne : ∀ x, g x ≠ y := fun x => by
-    by_cases hx : x ∈ K
-    · simp only [g, hx, ↓reduceIte]
-      exact fun h => hyf ⟨x, hx, h⟩
-    · simp only [g, hx, ↓reduceIte]
-      exact fun h => hx (h ▸ hy)
-  let r : E → E := fun x => y + (R / dist (g x) y) • (g x - y)
-  refine not_exists_retraction_sphere y hR ⟨r, ?_, ?_, ?_⟩
-  · exact Continuous.continuousOn <| continuous_const.add <|
-      (continuous_const.div (hg.dist continuous_const) fun x => dist_ne_zero.2 (hgne x)).smul
-        (hg.sub continuous_const)
-  · intro x _
-    simp only [r, mem_sphere_iff_norm, add_sub_cancel_left, norm_smul, Real.norm_eq_abs,
-      abs_of_pos (div_pos hR (dist_pos.2 (hgne x)))]
-    rw [← dist_eq_norm, div_mul_cancel₀ _ (dist_ne_zero.2 (hgne x))]
-  · intro x hx
-    have hxK : x ∉ K := fun h => (mem_ball.1 (hKR h)).ne (mem_sphere.1 hx)
-    have hgx : g x = x := by simp [g, hxK]
-    have hdist : dist x y = R := mem_sphere.1 hx
-    dsimp only [r]
-    rw [hgx, hdist, div_self hR.ne', one_smul, add_sub_cancel]
 
 end Cslib.Brouwer
