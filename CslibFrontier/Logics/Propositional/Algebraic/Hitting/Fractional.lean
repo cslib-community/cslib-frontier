@@ -8,10 +8,10 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Certificate
 public import Mathlib.Data.Nat.Size
 import CslibFrontier.Foundations.Data.Nat.BinarySize
-import CslibFrontier.Foundations.Data.Nat.SizeListProd
+import CslibFrontier.Foundations.Data.Nat.SizeList
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Foundations.Data.Rat.ClearDenom
-import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Unary
+import CslibFrontier.Logics.Propositional.Algebraic.Hitting.OfNSR
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Normed.Group.AddCircle
 
@@ -152,7 +152,7 @@ private theorem ratBitCost_le_of_forall_seminorm {L : List (WeightedClause ℚ V
         exact hDw t ht, add_zero] at h
       exact le_antisymm h (apply_nonneg _ _)
     obtain ⟨n, hn⟩ := denSeminorm_eq_zero_iff.1 h0
-    exact Cslib.ForMathlib.Rat.den_dvd_of_mul_eq_intCast hD hn
+    exact Cslib.ForMathlib.Rat.den_dvd_of_mul_eq_intCast hn
   have habs : |c| ≤ 1 + N := by
     have h := hc (normAddGroupSeminorm ℚ)
     simp only [coe_normAddGroupSeminorm, norm_one] at h
@@ -166,7 +166,7 @@ private theorem ratBitCost_le_of_forall_seminorm {L : List (WeightedClause ℚ V
       cast_linarith
     exact_mod_cast hc'
   have hN : Nat.size (1 + N) ≤ (L.map fun t => Nat.size t.weight.num.natAbs).sum + 1 :=
-    size_one_add_sum_le L fun t => t.weight.num.natAbs
+    Cslib.ForMathlib.Nat.size_one_add_sum_le L fun t => t.weight.num.natAbs
   have hDs : Nat.size D ≤ (L.map fun t => Nat.size t.weight.den).sum + 1 := by
     have h := Cslib.ForMathlib.Nat.size_list_prod_le (L.map fun t => t.weight.den)
     rw [List.map_map] at h
@@ -209,15 +209,9 @@ theorem exists_nsr_ratBitCost_of_isWeightedRefutation {φ : CNF V}
       NS.IsProof (φ.toPCRPolys ℚ) P 1 ∧ 2 * NS.degree (φ.toPCRPolys ℚ) P ≤ 3 * W + 2 ∧
       (∀ i, (∃ K ∈ φ, (φ.toPCRPolys ℚ).get i = K.toPCRPoly ℚ) → ∀ m, (P i).coeff m ∈ A) ∧
       coeffCost ratBitCost P ≤ (2 * ratSize L + 3) * (L.length + (L.length + 1) ^ 2) := by
-  obtain ⟨P, h1, -, h3, h4, h5, h6⟩ := exists_nsr_cost_of_isWeightedRefutation hL hW A hA
-    (0 : AddGroupSeminorm ℚ) nzCount nzCount_zero nzCount_add_le (M := 1)
-    fun x _ => nzCount_le_one x
+  obtain ⟨P, h1, h3, h4, h5, hcount⟩ :=
+    exists_nsr_card_support_of_isWeightedRefutation hL hW A hA
   refine ⟨P, h1, h3, h4, ?_⟩
-  have hcount : ∑ i, (P i).support.card ≤ L.length + (L.length + 1) ^ 2 := by
-    rw [← coeffCost_nzCount]
-    have := sum_nzCount_le L
-    rw [one_mul] at h6
-    omega
   exact (coeffCost_le_mul_card ratBitCost P fun i m =>
     ratBitCost_le_of_forall_seminorm fun μ => h5 μ i m).trans (Nat.mul_le_mul_left _ hcount)
 

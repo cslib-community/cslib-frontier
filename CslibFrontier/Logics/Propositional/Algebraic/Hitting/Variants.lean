@@ -6,6 +6,7 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Unary
+import CslibFrontier.Foundations.Data.Nat.SizeList
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -72,14 +73,8 @@ theorem exists_nsr_monomials_of_isWeightedRefutation {φ : CNF V}
       NS.IsProof (φ.toPCRPolys R) P 1 ∧ 2 * NS.degree (φ.toPCRPolys R) P ≤ 3 * W + 2 ∧
       (∀ i, (∃ K ∈ φ, (φ.toPCRPolys R).get i = K.toPCRPoly R) → ∀ m, (P i).coeff m ∈ A) ∧
       ∑ i, (P i).support.card ≤ L.length + (L.length + 1) ^ 2 := by
-  obtain ⟨P, h1, -, h3, h4, -, h6⟩ := exists_nsr_cost_of_isWeightedRefutation hL hW A hA
-    (0 : AddGroupSeminorm R) nzCount nzCount_zero nzCount_add_le (M := 1)
-    fun x _ => nzCount_le_one x
-  refine ⟨P, h1, h3, h4, ?_⟩
-  rw [← coeffCost_nzCount]
-  have h7 := sum_nzCount_le L
-  rw [one_mul] at h6
-  omega
+  obtain ⟨P, h1, h3, h4, -, h6⟩ := exists_nsr_card_support_of_isWeightedRefutation hL hW A hA
+  exact ⟨P, h1, h3, h4, h6⟩
 
 /-- **Theorem 3.4**, item 1, of [Braulov, Filmus, Smal][BraulovFilmusSmal2026], from
 Nullstellensatz to hitting refutations, over every nontrivial commutative ring (in particular
@@ -263,7 +258,7 @@ theorem exists_nsr_binary_of_isWeightedRefutation {φ : CNF V} {L : List (Weight
       have := natAbs_le_of_norm_le hx
       omega
     have h2 := bitCost_le_of_natAbs_le h1
-    have h3 := size_one_add_sum_le L fun t => t.weight.natAbs
+    have h3 := Cslib.ForMathlib.Nat.size_one_add_sum_le L fun t => t.weight.natAbs
     have h4 : (L.map fun t => Nat.size t.weight.natAbs).sum ≤ binarySize L :=
       List.sum_le_sum fun t _ => size_le_bitCost t.weight
     have h5 : Nat.size (1 + unarySize L) ≤ binarySize L + 1 := by
