@@ -43,14 +43,16 @@ equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.HComMulSimWord.encMulOTSID`, `mulOTSIDDecoder`: framed tuple encoding
-  and total decoder for `MulOTSID`.
-* `Cslib.Crypto.Protocols.UC.HComMulSimWord.encOTBitsMsgs`, `otBitsMsgsDecoder`,
+* `Cslib.Crypto.Protocols.UC.encMulOTSID`, `mulOTSIDDecoder`: framed tuple encoding
+  and total decoder for `MulOTSID` (re-exported in `HComMulSimWord`).
+* `Cslib.Crypto.Protocols.UC.encOTBitsMsgs`, `otBitsMsgsDecoder`,
   `encOTBitsInput`, `otBitsInputDecoder`, `encOTBitsOutput`, `otBitsOutputDecoder`, `fotBitsIn`:
   binary encodings, total decoders, and single-session party word port for `OTInput (List Bool)` /
-  `OTOutput (List Bool)` (reusing `otInputEquiv` and `otOutputEquiv`).
-* `Cslib.Crypto.Protocols.UC.HComMulSimWord.mulOTPartyPort`, `mulOTBackPort`: two-party and
-  backdoor word ports for `MulOTSID`-indexed multi-session string OT.
+  `OTOutput (List Bool)` (reusing `otInputEquiv` and `otOutputEquiv`, re-exported in
+  `HComMulSimWord`).
+* `Cslib.Crypto.Protocols.UC.mulOTPartyPort`, `mulOTBackPort`: two-party and
+  backdoor word ports for `MulOTSID`-indexed multi-session string OT (re-exported in
+  `HComMulSimWord`).
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.encMulNetQ`, `mulNetQDecoder`, `mulNetQEquiv`,
   `encMulNetR`, `mulNetRDecoder`, `mulNetREquiv`, `mulNetPort`: binary encodings, total decoders,
   sum equivalences, and word port for `(MulNetQ, MulNetR)`.
