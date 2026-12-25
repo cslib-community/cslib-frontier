@@ -54,7 +54,7 @@ variable {V : Type*} {R : Type*} [CommRing R]
 
 /-- The value of a polynomial at the truth values of an assignment: the sum of the coefficients of
 the monomials all of whose variables are true. -/
-theorem eval_toPolyAssignment (σ : V → Bool) (p : MvPolynomial (Literal V) R) :
+private theorem eval_toPolyAssignment (σ : V → Bool) (p : MvPolynomial (Literal V) R) :
     MvPolynomial.eval (Literal.toPolyAssignment R σ) p =
       ∑ m ∈ p.support, p.coeff m *
         if ∀ l ∈ m.support, Literal.eval σ l = true then 1 else 0 := by
@@ -90,7 +90,7 @@ theorem length_multiplierTerms (K : Clause V) (p : MvPolynomial (Literal V) R) :
 
 /-- The weakening of `K` by the negations of the variables of `m` is falsified exactly when `K`
 is falsified and every variable of `m` is true. -/
-theorem eval_append_negate_eq_false_iff (σ : V → Bool) (K : Clause V) (m : Literal V →₀ ℕ) :
+private theorem eval_append_negate_eq_false_iff (σ : V → Bool) (K : Clause V) (m : Literal V →₀ ℕ) :
     (K ++ m.support.toList.map fun l => l.negate).eval σ = false ↔
       K.eval σ = false ∧ ∀ l ∈ m.support, Literal.eval σ l = true := by
   rw [Clause.eval_append, Bool.or_eq_false_iff]
@@ -128,11 +128,7 @@ section Sums
 
 variable {V : Type*} {R : Type*} [AddMonoid R]
 
-theorem weightSum_append (L₁ L₂ : List (WeightedClause R V)) (σ : V → Bool) :
-    weightSum (L₁ ++ L₂) σ = weightSum L₁ σ + weightSum L₂ σ := by
-  simp [weightSum, List.map_append, List.sum_append]
-
-theorem weightSum_flatMap {ι : Type*} (l : List ι) (f : ι → List (WeightedClause R V))
+private theorem weightSum_flatMap {ι : Type*} (l : List ι) (f : ι → List (WeightedClause R V))
     (σ : V → Bool) :
     weightSum (l.flatMap f) σ = (l.map fun a => weightSum (f a) σ).sum := by
   induction l with

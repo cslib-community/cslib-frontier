@@ -139,6 +139,38 @@ theorem weight_eq_one_of_mem_map {R : Type*} [One R] {L : List (Clause V)}
 
 end Definitions
 
+section Sums
+
+variable {V : Type*} {R : Type*} [AddMonoid R]
+
+theorem weightSum_append (L₁ L₂ : List (WeightedClause R V)) (σ : V → Bool) :
+    weightSum (L₁ ++ L₂) σ = weightSum L₁ σ + weightSum L₂ σ := by
+  simp [weightSum, List.map_append, List.sum_append]
+
+end Sums
+
+section Tautologies
+
+variable {V : Type*} [DecidableEq V]
+
+/-- Dropping the terms whose clause is a tautology does not change the weighted number of
+falsified terms, since a tautology is never falsified. -/
+theorem weightSum_filter {R : Type*} [AddMonoid R] (L : List (WeightedClause R V)) (σ : V → Bool) :
+    weightSum (L.filter fun t => !Clause.isTautology t.clause) σ = weightSum L σ := by
+  induction L with
+  | nil => rfl
+  | cons t L ih =>
+    cases hD : Clause.isTautology t.clause
+    · simp only [weightSum, List.filter_cons, hD, Bool.not_false, ↓reduceIte, List.map_cons,
+        List.sum_cons] at ih ⊢
+      rw [ih]
+    · have := eval_eq_true_of_isTautology hD σ
+      simp only [weightSum, List.filter_cons, hD, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+        List.map_cons, List.sum_cons, this, zero_add] at ih ⊢
+      exact ih
+
+end Tautologies
+
 section Cubes
 
 variable {V : Type*} [DecidableEq V]

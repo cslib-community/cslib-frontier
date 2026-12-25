@@ -68,19 +68,19 @@ variable {R : Type*} [Zero R]
 open scoped Classical in
 /-- Cost `1` for a nonzero coefficient and `0` for zero: the cost of a family of multipliers is its
 number of monomials. -/
-noncomputable def nzCount (a : R) : ℕ := if a = 0 then 0 else 1
+private noncomputable def nzCount (a : R) : ℕ := if a = 0 then 0 else 1
 
-theorem nzCount_zero : nzCount (0 : R) = 0 := by simp [nzCount]
+private theorem nzCount_zero : nzCount (0 : R) = 0 := by simp [nzCount]
 
-theorem nzCount_le_one (a : R) : nzCount a ≤ 1 := by
+private theorem nzCount_le_one (a : R) : nzCount a ≤ 1 := by
   unfold nzCount
   split_ifs <;> omega
 
-theorem nzCount_eq_one {a : R} (h : a ≠ 0) : nzCount a = 1 := by simp [nzCount, h]
+private theorem nzCount_eq_one {a : R} (h : a ≠ 0) : nzCount a = 1 := by simp [nzCount, h]
 
 variable {V : Type*}
 
-theorem sum_nzCount_le (L : List (WeightedClause R V)) :
+private theorem sum_nzCount_le (L : List (WeightedClause R V)) :
     (L.map fun t => nzCount t.weight).sum ≤ L.length := by
   induction L with
   | nil => simp
@@ -89,7 +89,7 @@ theorem sum_nzCount_le (L : List (WeightedClause R V)) :
     have := nzCount_le_one t.weight
     omega
 
-theorem sum_nzCount_eq {L : List (WeightedClause R V)} (h : ∀ t ∈ L, t.weight ≠ 0) :
+private theorem sum_nzCount_eq {L : List (WeightedClause R V)} (h : ∀ t ∈ L, t.weight ≠ 0) :
     (L.map fun t => nzCount t.weight).sum = L.length := by
   induction L with
   | nil => simp
@@ -105,7 +105,7 @@ section NzCountAdd
 
 variable {R : Type*} [AddZeroClass R]
 
-theorem nzCount_add_le (a b : R) : nzCount (a + b) ≤ nzCount a + nzCount b := by
+private theorem nzCount_add_le (a b : R) : nzCount (a + b) ≤ nzCount a + nzCount b := by
   unfold nzCount
   split_ifs <;> first | omega | (exfalso; simp_all)
 
@@ -115,7 +115,7 @@ section CostPoly
 
 variable {R : Type*} [CommSemiring R]
 
-theorem coeffCost_nzCount {ι σ : Type*} [Fintype ι] (P : ι → MvPolynomial σ R) :
+private theorem coeffCost_nzCount {ι σ : Type*} [Fintype ι] (P : ι → MvPolynomial σ R) :
     coeffCost nzCount P = ∑ i, (P i).support.card := by
   unfold coeffCost polyCost
   refine Finset.sum_congr rfl fun i _ => ?_
@@ -179,10 +179,10 @@ def unarySize (L : List (WeightedClause ℤ V)) : ℕ := (L.map fun t => t.weigh
 /-- The binary size of the weights of a list of integer terms. -/
 def binarySize (L : List (WeightedClause ℤ V)) : ℕ := (L.map fun t => bitCost t.weight).sum
 
-theorem normAddGroupSeminorm_int (a : ℤ) : normAddGroupSeminorm ℤ a = (a.natAbs : ℝ) := by
+private theorem normAddGroupSeminorm_int (a : ℤ) : normAddGroupSeminorm ℤ a = (a.natAbs : ℝ) := by
   rw [coe_normAddGroupSeminorm, Int.norm_eq_abs, Nat.cast_natAbs, Int.cast_abs]
 
-theorem sum_normAddGroupSeminorm_eq_unarySize (L : List (WeightedClause ℤ V)) :
+private theorem sum_normAddGroupSeminorm_eq_unarySize (L : List (WeightedClause ℤ V)) :
     (L.map fun t => normAddGroupSeminorm ℤ t.weight).sum = (unarySize L : ℝ) := by
   induction L with
   | nil => simp [unarySize]
@@ -190,7 +190,7 @@ theorem sum_normAddGroupSeminorm_eq_unarySize (L : List (WeightedClause ℤ V)) 
     simp only [unarySize, List.map_cons, List.sum_cons, Nat.cast_add] at ih ⊢
     rw [ih, normAddGroupSeminorm_int]
 
-theorem unarySize_eq_length {L : List (WeightedClause ℤ V)}
+private theorem unarySize_eq_length {L : List (WeightedClause ℤ V)}
     (h : ∀ t ∈ L, t.weight = 1 ∨ t.weight = -1) : unarySize L = L.length := by
   induction L with
   | nil => rfl
@@ -220,7 +220,7 @@ a weighted hitting refutation of `φ` with `s` terms of width at most `W` and un
 gives a Nullstellensatz refutation over twin variables of degree at most `(3 * W + 2) / 2` and
 unary size at most `N + (N + 1) * (s + 1) ^ 2`, with coefficients of the multipliers of the clause
 polynomials in `A` if the weights are. -/
-theorem exists_nsr_unary_of_isWeightedRefutation {φ : CNF V} {L : List (WeightedClause ℤ V)}
+private theorem exists_nsr_unary_of_isWeightedRefutation {φ : CNF V} {L : List (WeightedClause ℤ V)}
     (hL : IsWeightedRefutation φ L) {W : ℕ} (hW : ∀ t ∈ L, t.clause.width ≤ W)
     (A : Subsemiring ℤ) (hA : ∀ t ∈ L, t.weight ∈ A) :
     ∃ P : Fin (φ.toPCRPolys ℤ).length → MvPolynomial (Literal V) ℤ,

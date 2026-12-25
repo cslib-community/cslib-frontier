@@ -45,6 +45,11 @@ ring. Proof sizes and degrees use the existing `PC.IsProof`, `PC.size` and `PC.d
 
 * `Cslib.Logic.PL.Clause.card_support_toPCRPoly_le`: a clause polynomial has at most one monomial.
 * `Cslib.Logic.PL.Clause.totalDegree_toPCRPoly_le`: its degree is bounded by clause width.
+* `Cslib.Logic.PL.Clause.toPCRPoly_eq_monomial`, `Cslib.Logic.PL.Clause.card_support_toPCRPoly`,
+  `Cslib.Logic.PL.Clause.totalDegree_toPCRPoly`: it is the monomial of the complementary variables
+  with coefficient `1`, so over a nontrivial semiring it has exactly one monomial, of degree the
+  clause width. The two bounds above hold over every semiring, the trivial one included; reach for
+  the exact forms when a lower bound is needed.
 * `Cslib.Logic.PL.Clause.eval_toPCRPoly`: its value is zero for a satisfied clause and one
   otherwise.
 * `Cslib.Logic.PL.CNF.eval_eq_true_iff_forall_eval_toPCRPolys_eq_zero`: exact assignment semantics.

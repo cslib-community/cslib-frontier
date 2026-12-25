@@ -47,7 +47,10 @@ namespace Cslib.Logic.PL.Hitting
 section Costs
 
 /-- The binary size of an integer coefficient: `Nat.size |a| + 1` for `a ≠ 0`, the bit size
-`⌈log₂(1 + |a|)⌉ + ⌈log₂(1 + 1)⌉` of `a / 1` in the source, and nothing for `0`. -/
+`⌈log₂(1 + |a|)⌉ + ⌈log₂(1 + 1)⌉` of `a / 1` in the source, and nothing for `0`. On nonzero
+integers this is the per-coefficient charge `Nat.log 2 |a| + 2` of
+`Cslib.Logic.PL.Ineq.coefficientBits`, which charges `2` for `0`; the cost of the
+coefficients of a Nullstellensatz refutation needs `0` to cost nothing. -/
 def bitCost (a : ℤ) : ℕ := if a = 0 then 0 else Nat.size a.natAbs + 1
 
 theorem bitCost_zero : bitCost 0 = 0 := by simp [bitCost]
@@ -123,7 +126,7 @@ def unitTerms : List (WeightedClause ℤ V) → List (WeightedClause ℤ V)
   | [] => []
   | t :: L => List.replicate t.weight.natAbs ⟨Int.sign t.weight, t.clause⟩ ++ unitTerms L
 
-theorem weightSum_replicate (n : ℕ) (s : ℤ) (D : Clause V) (σ : V → Bool) :
+private theorem weightSum_replicate (n : ℕ) (s : ℤ) (D : Clause V) (σ : V → Bool) :
     weightSum (List.replicate n (⟨s, D⟩ : WeightedClause ℤ V)) σ =
       n * (if D.eval σ then 0 else s) := by
   simp [weightSum, List.map_replicate, List.sum_replicate]

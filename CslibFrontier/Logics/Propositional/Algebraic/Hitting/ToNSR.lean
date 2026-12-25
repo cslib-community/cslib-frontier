@@ -57,22 +57,6 @@ section
 
 variable {V : Type*} [DecidableEq V]
 
-/-- Dropping the terms whose clause is a tautology does not change the weighted number of
-falsified terms, since a tautology is never falsified. -/
-theorem weightSum_filter {R : Type*} [AddMonoid R] (L : List (WeightedClause R V)) (σ : V → Bool) :
-    weightSum (L.filter fun t => !Clause.isTautology t.clause) σ = weightSum L σ := by
-  induction L with
-  | nil => rfl
-  | cons t L ih =>
-    cases hD : Clause.isTautology t.clause
-    · simp only [weightSum, List.filter_cons, hD, Bool.not_false, ↓reduceIte, List.map_cons,
-        List.sum_cons] at ih ⊢
-      rw [ih]
-    · have := eval_eq_true_of_isTautology hD σ
-      simp only [weightSum, List.filter_cons, hD, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-        List.map_cons, List.sum_cons, this, zero_add] at ih ⊢
-      exact ih
-
 /-- Dropping the terms whose clause is a tautology keeps a weighted hitting refutation. -/
 theorem IsWeightedRefutation.filter_isTautology {R : Type*} [AddMonoidWithOne R] {φ : CNF V}
     {L : List (WeightedClause R V)} (h : IsWeightedRefutation φ L) :
