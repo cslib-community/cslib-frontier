@@ -724,7 +724,7 @@ theorem stepAndPushWait_seeds_spec
         rfl hp₁.wf hwl₁ hwe_fbo hfr₁_f cnext.id cm.id hwl_len hwl_fresh)).exists_eq
   have halt_we : altSeedRegionOffOf P ≤ we.waitBitOff :=
     ro.alt_w.trans (waitSlice_bounds_canonical P w tl.mm.streamBase (m + 1) h2 hm cnext.node).1
-  have hsd₃ := ready_of_scratch_stream_mod hp₁.ready hU ((Nat.le_add_right _ _).trans hfr₁_f)
+  have hsd₃ := ready_of_scratch_stream_mod hp₁.ready ((Nat.le_add_right _ _).trans hfr₁_f)
     (hmod₃.mono Set.subset_union_right) fun _ _ hhi => hout₃ _ _ (Or.inl (hhi.trans halt_we))
   have hwp_def : (⟨(descEnvOf tl).sc.streamBase, (descEnvOf tl).sc.w, (descEnvOf tl).descBaseOff,
       (descEnvOf tl).descFieldBits, tl.dfs.depth⟩ : WaitEnvParams) = waitParamsOf tl := rfl
@@ -927,7 +927,7 @@ private example :
       (nodeWaitEnv P w tl.mm.streamBase (m + 1) cnext.node.val).waitBitOff :=
     (canonical_region_order h).alt_w.trans
       (waitSlice_bounds_canonical P w tl.mm.streamBase (m + 1) h2 hm cnext.node).1
-  have hsd₂ := ready_of_scratch_stream_mod hsd₁ le_rfl (hsb₀.trans_eq hfr₁.symm)
+  have hsd₂ := ready_of_scratch_stream_mod hsd₁ (hsb₀.trans_eq hfr₁.symm)
     (hmod₂.mono Set.subset_union_right)
     fun _ _ hhi => hp₂.outside_eq _ _ (Or.inl (hhi.trans halt_we))
   let wl := WaitingList.empty (P.idBits (m + 1)) (P.idBits m) (P.waitCap (m + 1))

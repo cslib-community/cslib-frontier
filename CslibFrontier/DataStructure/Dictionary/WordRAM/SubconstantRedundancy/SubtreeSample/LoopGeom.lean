@@ -34,8 +34,9 @@ hash-seed slices toward `#5349` ([LiLiangYuZhou2024], Section 5.5, Algorithm 4).
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.inSubtree_iff_range`:
   arithmetic characterization of `P.InSubtree ℓ₀ u₀ j v` as the contiguous node interval
   `[subtreeBase P ℓ₀ u₀.val j, subtreeBase P ℓ₀ u₀.val j + subtreeCount P ℓ₀ j)`.
-* `extractAllSeeds_eq_of_treeMemRep`: at `useAlt = 0`, `extractAllSeeds` recovers `st.seeds` from
-  `TreeMemRep`.
+* `extractAllSeeds_eq_of_treeMemRep`, `extractAllSeeds_congr_reads`: at `useAlt = 0`,
+  `extractAllSeeds` recovers `st.seeds` from `TreeMemRep`, and `extractAllSeeds` depends only on
+  bitstream reads inside the active seed region at any word width.
 * `seedNodeBitOff_bounds`, `seedNodeBitOff_disjoint`, `seedRegion_le_waitRegion`,
   `workRadixArr_le_forest`, `seedNodeBitOff_add_le_workSubtreeItemsOffOf`,
   `workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf`: offset monotonicity chains, seed-slice
@@ -159,6 +160,23 @@ theorem seedNodeBitOff_bounds (P : TreeSchedule) (useAlt : ℕ) {ℓ : ℕ} (h�
   · dsimp only [seedNodeBitOff, seedLevelBaseOff, altSeedBaseOffOf] at hB ⊢
     simp only [ha, ↓reduceIte]
     exact ⟨Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ _), hB⟩
+
+/-- `extractAllSeeds` depends only on bitstream reads inside the active seed region selected by
+`useAlt` (`[seedRegionOffOf, altSeedRegionOffOf)` for `useAlt = 0`,
+`[altSeedRegionOffOf, waitRegionOffOf)` otherwise), at any word width. -/
+theorem extractAllSeeds_congr_reads (P : TreeSchedule)
+    {useAlt streamBase n_clmul w : ℕ} {mem mem' : ℕ → ℕ}
+    (heq : ∀ off width,
+      (if useAlt = 0 then seedRegionOffOf P else altSeedRegionOffOf P) ≤ off →
+      off + width ≤ (if useAlt = 0 then altSeedRegionOffOf P else waitRegionOffOf P) →
+      Bitstream.readBitsAt streamBase off width w mem' =
+        Bitstream.readBitsAt streamBase off width w mem) :
+    extractAllSeeds P useAlt streamBase n_clmul w mem' =
+      extractAllSeeds P useAlt streamBase n_clmul w mem := by
+  ext ℓ hℓ u
+  obtain ⟨hlo_b, hhi_b⟩ := seedNodeBitOff_bounds P useAlt hℓ u.val u.isLt
+  exact extractNodeSeed_congr_reads P fun off width hlo hhi =>
+    heq off width (hlo_b.trans hlo) (hhi.trans hhi_b)
 
 /-- Pairwise disjointness of node hash-seed bit intervals for distinct `(ℓ, u)` pairs at
 `0 ≤ ℓ ≤ depth`. -/

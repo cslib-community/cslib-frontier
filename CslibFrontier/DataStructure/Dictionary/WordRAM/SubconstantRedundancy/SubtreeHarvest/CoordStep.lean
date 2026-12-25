@@ -131,11 +131,11 @@ theorem SeedsAndDescReady.of_treeMemRep {U V n R p_min q_min p_max q_max w base 
   ⟨hrep.clmulRep, hrep.descRep, extractAllSeeds_eq_of_treeMemRep hrep⟩
 
 /-- `SeedsAndDescReady` is preserved whenever `ClmulTabRep` holds in `mem'` and every bitstream
-slice ending at or before `altSeedRegionOffOf P` agrees between `mem'` and `mem`. -/
+slice ending at or before `altSeedRegionOffOf P` agrees in `mem'` and `mem`, at any word width. -/
 theorem SeedsAndDescReady.congr {U V n R p_min q_min p_max q_max w base : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {seeds : (canonicalSchedule h).SeedAssignment} {mem mem' : ℕ → ℕ}
-    (hsd : SeedsAndDescReady h w base seeds mem) (hU : U ≤ 2 ^ w)
+    (hsd : SeedsAndDescReady h w base seeds mem)
     (hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
       (clmulChunkBits (canonicalSchedule h).cap) w mem')
     (hframe : ∀ off width, off + width ≤ altSeedRegionOffOf (canonicalSchedule h) →
@@ -144,16 +144,16 @@ theorem SeedsAndDescReady.congr {U V n R p_min q_min p_max q_max w base : ℕ}
     SeedsAndDescReady h w base seeds mem' := by
   obtain ⟨hds, hsa, _, _⟩ := seedRegion_le_waitRegion (canonicalSchedule h)
   refine ⟨hcl, hsd.descRep.congr fun off _ hhi => hframe off _ (hhi.trans (hds.trans hsa)), ?_⟩
-  exact (extractAllSeeds_congr_nonseed (useAlt := 0) h hU fun pos _ hhi =>
-    hframe pos 1 (show pos < altSeedRegionOffOf (canonicalSchedule h) from hhi)).trans hsd.seeds_eq
+  exact (extractAllSeeds_congr_reads (canonicalSchedule h) (useAlt := 0)
+    fun off width _ hhi => hframe off width hhi).trans hsd.seeds_eq
 
 /-- `SeedsAndDescReady` is preserved across any `Memory.Modifies S s s'` transition whose footprint
 `S` is disjoint from the `clmul` table `[clmulBase, clmulBase + clmulWords P w)` and that leaves
-every bitstream slice ending at or before `altSeedRegionOffOf P` unchanged. -/
+every bitstream slice ending at or before `altSeedRegionOffOf P` unchanged, at any word width. -/
 theorem SeedsAndDescReady.of_modifies {U V n R p_min q_min p_max q_max w base : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {seeds : (canonicalSchedule h).SeedAssignment} {S : Set ℕ} {s s' : Memory.State}
-    (hsd : SeedsAndDescReady h w base seeds s.mem) (hU : U ≤ 2 ^ w)
+    (hsd : SeedsAndDescReady h w base seeds s.mem)
     (hfr : (canonicalTreeLayout h w base).mm.streamBase ≤ s.frontier)
     (hmod : Memory.Modifies S s s')
     (hdisj : Disjoint S (Set.Ico (canonicalTreeLayout h w base).dfs.sc.clmulBase
@@ -162,17 +162,35 @@ theorem SeedsAndDescReady.of_modifies {U V n R p_min q_min p_max q_max w base : 
       readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s'.mem =
         readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s.mem) :
     SeedsAndDescReady h w base seeds s'.mem := by
-  obtain ⟨hfb1, hfb_w⟩ := canonical_descFieldBits_bounds h hU
-  exact hsd.congr hU (hsd.clmulRep.congr (hfb1.trans hfb_w) fun a ha1 ha2 =>
-    hmod.2 a (ha2.trans_le hfr) fun haS => Set.disjoint_left.mp hdisj haS ⟨ha1, ha2⟩) hframe
+  let P := canonicalSchedule h
+  have heq : ∀ a, (canonicalTreeLayout h w base).dfs.sc.clmulBase ≤ a →
+      a < (canonicalTreeLayout h w base).dfs.sc.clmulBase + clmulWords P w →
+      s'.mem a = s.mem a :=
+    fun a ha1 ha2 => hmod.2 a (ha2.trans_le hfr) fun haS =>
+      Set.disjoint_left.mp hdisj haS ⟨ha1, ha2⟩
+  have hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
+      (clmulChunkBits P.cap) w s'.mem := by
+    rcases Nat.eq_zero_or_pos w with rfl | hw
+    · intro i hi
+      have h0 := hsd.clmulRep i hi
+      rw [FourRussians.StorageBackend.bitPacked_read] at h0 ⊢
+      rw [← h0]
+      have hwo : wordOffset (2 * clmulChunkBits P.cap) 0 i = 0 := by
+        simp only [wordOffset, Nat.div_zero, Nat.zero_mul, Nat.add_zero]
+      have hpw : 2 ≤ clmulWords P 0 := Nat.le_add_left 2 _
+      dsimp only [readPacked, clmulLayout]
+      rw [hwo]
+      exact readBitSlice_congr (heq _ (by omega) (by omega)) (heq _ (by omega) (by omega))
+    · exact hsd.clmulRep.congr hw heq
+  exact hsd.congr hcl hframe
 
 /-- Preserve `SeedsAndDescReady` across any write confined to the scratch slice and a bitstream word
 slice `[streamBase, hi)` whenever all bitstream reads ending at or before `altSeedRegionOffOf P` are
-unchanged. -/
+unchanged, at any word width. -/
 theorem ready_of_scratch_stream_mod {U V n R p_min q_min p_max q_max w base hi : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {seeds : (canonicalSchedule h).SeedAssignment} {s s' : Memory.State}
-    (hsd : SeedsAndDescReady h w base seeds s.mem) (hU : U ≤ 2 ^ w)
+    (hsd : SeedsAndDescReady h w base seeds s.mem)
     (hfr : (canonicalTreeLayout h w base).mm.streamBase ≤ s.frontier)
     (hmod : Memory.Modifies
       (Set.Ico base (base + scratchWords (canonicalSchedule h) w) ∪
@@ -181,7 +199,7 @@ theorem ready_of_scratch_stream_mod {U V n R p_min q_min p_max q_max w base hi :
       readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s'.mem =
         readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s.mem) :
     SeedsAndDescReady h w base seeds s'.mem := by
-  refine hsd.of_modifies hU hfr hmod (Set.disjoint_left.mpr fun _ ha1 ha2 => ?_) hframe
+  refine hsd.of_modifies hfr hmod (Set.disjoint_left.mpr fun _ ha1 ha2 => ?_) hframe
   have hcl : (canonicalTreeLayout h w base).dfs.sc.clmulBase =
       base + scratchWords (canonicalSchedule h) w := rfl
   have hsb : (canonicalTreeLayout h w base).mm.streamBase =
@@ -253,7 +271,7 @@ private theorem lift_seeds_post {U V n R p_min q_min p_max q_max w base : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {seeds : (canonicalSchedule h).SeedAssignment} {s t : Memory.State}
     {α : Type} {expected r : α}
-    (hU : U ≤ 2 ^ w) (hsd : SeedsAndDescReady h w base seeds s.mem)
+    (hsd : SeedsAndDescReady h w base seeds s.mem)
     (hp : SeedEvalPost (canonicalSchedule h) w (forestBitOffOf (canonicalSchedule h))
       (canonicalTreeLayout h w base).mm.streamBase
       (canonicalTreeLayout h w base).dfs.sc.clmulBase base (canonicalSchedule h).cap s
@@ -265,7 +283,7 @@ private theorem lift_seeds_post {U V n R p_min q_min p_max q_max w base : ℕ}
       forestBitOffOf (canonicalSchedule h) :=
     ro.alt_w.trans (ro.w_m.trans (ro.m_s3.trans (ro.s3_l2.trans (ro.l2_lsh.trans
       (ro.lsh_lt_wth.le.trans ((Nat.le_add_right _ _).trans ro.wth_fbo.le))))))
-  exact ⟨hres, hfr', hwf', hsd.congr hU hrdy'.htab fun _ _ hle =>
+  exact ⟨hres, hfr', hwf', hsd.congr hrdy'.htab fun _ _ hle =>
     readBitsAt_congr_of_add_le (Nat.zero_lt_of_lt hrdy'.h2bTri_lt) (hle.trans halt_fbo) hst⟩
 
 /-! ## Section 2: Single-Edge Seed-Only Coordinate Steps -/
@@ -295,7 +313,7 @@ theorem stepGlobalCoordFwd_seeds_spec
       (SeedsCoordPost h w base seeds s ⟨c_next.node.val, c_next.id.val, c_next.quot.val⟩) := by
   obtain ⟨hpre, hft⟩ := stepGlobalCoordFwd_raw_spec hU hfr hwf hsd.clmulRep hsd.descRep h1 hm
     (seed_eq_of_ready hsd hm.le) (seed_eq_of_ready hsd hm) cm
-  exact ⟨hpre, hft.mono le_rfl fun _ _ => lift_seeds_post hU hsd⟩
+  exact ⟨hpre, hft.mono le_rfl fun _ _ => lift_seeds_post hsd⟩
 
 /-- Seed-only `Memory.FramedTriple` specification for `stepGlobalCoordInvGenProg`: inverts
 `cnext : P.LevelCoord (m + 1)` (`1 ≤ m < depth`) back to `(seeds.stepCoordEquiv h1 hm).symm cnext`
@@ -322,7 +340,7 @@ theorem stepGlobalCoordInv_seeds_spec
       (SeedsCoordPost h w base seeds s ⟨cm.node.val, cm.id.val, cm.quot.val⟩) := by
   obtain ⟨hpre, hft⟩ := stepGlobalCoordInv_raw_spec hU hfr hwf hsd.clmulRep hsd.descRep h1 hm
     (seed_eq_of_ready hsd hm.le) (seed_eq_of_ready hsd hm) cnext
-  exact ⟨hpre, hft.mono le_rfl fun _ _ => lift_seeds_post hU hsd⟩
+  exact ⟨hpre, hft.mono le_rfl fun _ _ => lift_seeds_post hsd⟩
 
 /-! ## Section 3: Multi-Level Upward and Downward Coordinate Loops -/
 
@@ -745,7 +763,7 @@ private theorem uncompress_id_at_node
     {U V n R p_min q_min p_max q_max w base k : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {seeds : (canonicalSchedule h).SeedAssignment} {s₀ : Memory.State}
-    (hU : U ≤ 2 ^ w) (hwf₀ : Memory.WellFormed w s₀)
+    (hwf₀ : Memory.WellFormed w s₀)
     (hsd₀ : SeedsAndDescReady h w base seeds s₀.mem)
     (hrdy : SeedEvalReady (canonicalSchedule h) w (forestBitOffOf (canonicalSchedule h))
       (canonicalTreeLayout h w base).mm.streamBase
@@ -800,7 +818,7 @@ private theorem uncompress_id_at_node
   refine hid_ft.call (c₂ := 0)
     (canonical_scratchSafe_sub rfl (hrdy.hid_tri_ready (k + 1) (Nat.succ_pos k) hk))
     fun ⟨primL, _⟩ _ hpost _ => ?_
-  have hsp := lift_seeds_post hU hsd₀ hpost
+  have hsp := lift_seeds_post hsd₀ hpost
   have hpl : primL = pL.val := by
     have h1 := congrArg Prod.fst hsp.result_eq
     dsimp only at h1
@@ -851,7 +869,7 @@ theorem coordToPrimAt_seeds_spec
         ← seeds.primCoordAt_one hℓ₀ x, seeds.primOneToCoordOneEquiv_apply, hp,
         FeistelPerm.feistelPair]
     obtain ⟨hbp_pre, hbp_ft⟩ := buildPrimZeroOne_raw_spec hU hfr hsd₀.descRep
-    obtain ⟨hid_pre, hid_ft⟩ := uncompress_id_at_node hU hwf₀ hsd₀ hrdy hℓ₀ x 0 hp (hq_eq ▸ hq_fit)
+    obtain ⟨hid_pre, hid_ft⟩ := uncompress_id_at_node hwf₀ hsd₀ hrdy hℓ₀ x 0 hp (hq_eq ▸ hq_fit)
     have hbp_res := (clientResult_width w _ s₀).symm.trans hbp_ft.post.1
     refine ⟨⟨fun _ => ⟨hbp_pre, ?_⟩, fun hn => (hn le_rfl).elim⟩, ?_⟩
     · dsimp only [arg]
@@ -881,7 +899,7 @@ theorem coordToPrimAt_seeds_spec
       (hand.trans hrem_val)
     have hqp_eq : c0.quot.val >>> P.remBits (m₀ + 1) = cm.quot.val := by rw [hq_val, hshr]
     obtain ⟨hbe_pre, hbe_ft⟩ := buildEdgeStepCoord_raw_spec hU hfr hsd₀.descRep h1m hℓ₀
-    obtain ⟨hid_pre, hid_ft⟩ := uncompress_id_at_node hU hwf₀ hsd₀ hrdy hℓ₀ x cm.quot.val hp
+    obtain ⟨hid_pre, hid_ft⟩ := uncompress_id_at_node hwf₀ hsd₀ hrdy hℓ₀ x cm.quot.val hp
       (Nat.lt_of_le_of_lt (hrem_eq.symm.le.trans Nat.and_le_left) hq_fit)
     have hbe_res := (clientResult_width w _ s₀).symm.trans hbe_ft.post.1
     refine ⟨⟨fun hle => absurd hle (show ¬ m₀ + 1 + 1 ≤ 1 by omega), fun _ => ⟨hbe_pre, ?_⟩⟩, ?_⟩
@@ -1146,7 +1164,7 @@ private example :
       omega
   have hsd' : SeedsAndDescReady h w 0 seeds
       ((Memory.spec w).clientState s (stepGlobalCoordFwdGenProg a1)).mem :=
-    hsd.of_modifies le_rfl (hsb₀.trans_eq hfr₁.symm) hf_ft.modifies
+    hsd.of_modifies (hsb₀.trans_eq hfr₁.symm) hf_ft.modifies
       (Set.disjoint_left.mpr fun a ha1 ha2 => by
         have h1' : a < 0 + scratchWords P w := (Set.mem_Ico.mp ha1).2
         have h2' : tl.dfs.sc.clmulBase ≤ a := (Set.mem_Ico.mp ha2).1
