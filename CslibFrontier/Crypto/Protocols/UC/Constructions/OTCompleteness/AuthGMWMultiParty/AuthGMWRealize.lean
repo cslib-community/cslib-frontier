@@ -25,13 +25,19 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMul
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 
 /-!
-# Call-Bounded Statistical UC Realization Steps for `n`-Party `authGMWProtocol`
+# Intermediate Synchronous-Barrier UC Realization Steps for Multi-Party Authenticated GMW
 
-Intermediate `#1212` realization step module: assembles the all-corrupt simulation identity
-`eval_exec_authGMW_allCorrupt` (`AuthGMWRealStepEval.lean`) and the nonempty-honest single-step
-simulation discharges for `authGMWProtocol n cap` and its straight-line dummy-adversary simulator
-`authGMWSim n cap` (call budget `authGMWSimBudget n = n + 2`) into unconditional concrete and
-asymptotic call-bounded statistical UC realization of `fAuthGMW n cap` for arbitrary fixed party
+Intermediate `#1212` synchronous-barrier step module (`authGMWProtocol n cap` is an intermediate
+synchronous-barrier, `C`-branching, and shared-transcript `#1212` stand-in that falls short of a
+distributed, party-local, `C`-independent UC realization because `authGMWHybrid` retains monolithic
+`finalizeWire` and `C.Nonempty`-gated `abort` barriers, `i ∈ C` branching in
+`authGMWPartyCanFinalize`, implicit `mpGMWPairLinIn` relay in `authGMWCheckPeerWire`, and shared
+write-once `AuthGMWHybridState.pub` transcript; `#1212` remains open). This module assembles the
+all-corrupt simulation identity `eval_exec_authGMW_allCorrupt` (`AuthGMWRealStepEval.lean`) and
+the nonempty-honest single-step simulation discharges for `authGMWProtocol n cap` and its
+straight-line dummy-adversary simulator `authGMWSim n cap` (call budget
+`authGMWSimBudget n = n + 2`) into intermediate synchronous-barrier concrete and asymptotic
+call-bounded statistical UC realization steps targeting `fAuthGMW n cap` for arbitrary fixed party
 count `n : ℕ` and arbitrary static corruption set `C : Finset (Fin n)`.
 
 ## Security guarantees, hybrid-model idealizations, and scope
@@ -76,13 +82,14 @@ count `n : ℕ` and arbitrary static corruption set `C : Finset (Fin n)`.
 
 * `Cslib.Crypto.Protocols.UC.advantage_authGMW_dummy_le`: concrete dummy-adversary distinguishing
   advantage bound `≤ cap κ * (C.card * (n - C.card) * (κ + 5)) * 2⁻¹ ^ (κ + 1)`.
-* `Cslib.Crypto.Protocols.UC.authGMWProtocol_realizesWithin_fAuthGMW`: concrete call-bounded
-  statistical UC realization step with black-box simulator overhead
-  `compSimPoly (Polynomial.C (authGMWSimBudget n))` and error
+* `Cslib.Crypto.Protocols.UC.realizesWithin_authGMW_of_syncBarrier`: intermediate synchronous-
+  barrier step proving concrete call-bounded statistical UC realization of `fAuthGMW n cap` with
+  black-box simulator overhead `compSimPoly (Polynomial.C (authGMWSimBudget n))` and error
   `cap κ * (n * (n - 1) * (κ + 5)) * 2⁻¹ ^ (κ + 1)`.
-* `Cslib.Crypto.Protocols.UC.authGMWProtocol_realizes_fAuthGMW`: unconditional asymptotic
-  call-bounded statistical UC realization step `Realizes (authGMWProtocol n cap) (fAuthGMW n cap)`
-  for every fixed `n : ℕ` and `PolynomiallyBounded cap`.
+* `Cslib.Crypto.Protocols.UC.realizes_authGMW_of_syncBarrier`: intermediate synchronous-barrier
+  step proving asymptotic call-bounded statistical UC realization
+  `Realizes (authGMWProtocol n cap) (fAuthGMW n cap)` for every fixed `n : ℕ` and
+  `PolynomiallyBounded cap`.
 
 ## References
 
@@ -101,7 +108,7 @@ namespace Cslib.Crypto.Protocols.UC
 open AuthGMWSim Cslib.Probability
 open scoped NNReal ENNReal
 
-/-! ### Nonempty honest-set simulation and UC realization -/
+/-! ### Nonempty honest-set simulation and synchronous-barrier UC steps -/
 
 private theorem closeTo_exec_authGMW_someHonest {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ)
     {C : Finset (Fin n)} (hH : (Finset.univ \ C).Nonempty)
@@ -190,16 +197,19 @@ theorem advantage_authGMW_dummy_le (n : ℕ) (cap : ℕ → ℕ) (C : Finset (Fi
     rw [eval_exec_authGMW_allCorrupt cap κ hall Z z, Game.advantage_self]
     exact zero_le
 
-/-- Intermediate `#1212` step (inheriting `authGMWHybrid`'s synchronous `finalizeWire` and
-`C.Nonempty`-gated `abort` barriers, `i ∈ C` branching in `authGMWPartyCanFinalize`, implicit
-`mpGMWPairLinIn` relay in `authGMWCheckPeerWire`, and shared `AuthGMWHybridState.pub` sync/open
-transcript over `(fMultiHCom n (authGMWMultiCap n cap), fHComMul (authGMWPairCap cap))`;
-call-bounded only, with no strict-PPT `Computational.EmulatesOn` or ITM UC claim): concrete
-unconditional call-bounded statistical UC realization of `fAuthGMW n cap` by
-`authGMWProtocol n cap` with straight-line black-box simulator call overhead
+/-- Intermediate synchronous-barrier step of `#1212` (`authGMWProtocol n cap` is an intermediate
+synchronous-barrier, `C`-branching, and shared-transcript `#1212` stand-in that falls short of a
+distributed, party-local, `C`-independent UC realization: it inherits `authGMWHybrid`'s
+synchronous `finalizeWire` and `C.Nonempty`-gated `abort` barriers, `i ∈ C` branching in
+`authGMWPartyCanFinalize`, implicit `mpGMWPairLinIn` relay in `authGMWCheckPeerWire`, and shared
+`AuthGMWHybridState.pub` sync/open transcript over
+`(fMultiHCom n (authGMWMultiCap n cap), fHComMul (authGMWPairCap cap))`; `#1212` remains open and
+no strict-PPT `Computational.EmulatesOn` or ITM UC claim is made): concrete unconditional
+call-bounded statistical UC realization step for `fAuthGMW n cap` via `authGMWProtocol n cap`
+with straight-line black-box simulator call overhead
 `compSimPoly (Polynomial.C (authGMWSimBudget n))` and environment-independent statistical error
 `cap κ * (n * (n - 1) * (κ + 5)) * 2⁻¹ ^ (κ + 1)` for every fixed `n : ℕ` and `cap : ℕ → ℕ`. -/
-theorem authGMWProtocol_realizesWithin_fAuthGMW (n : ℕ) (cap : ℕ → ℕ) :
+theorem realizesWithin_authGMW_of_syncBarrier (n : ℕ) (cap : ℕ → ℕ) :
     RealizesWithin (authGMWProtocol n cap) (fAuthGMW n cap)
       (compSimPoly (Polynomial.C (authGMWSimBudget n)))
       (fun _ _ κ =>
@@ -219,17 +229,20 @@ theorem authGMWProtocol_realizesWithin_fAuthGMW (n : ℕ) (cap : ℕ → ℕ) :
   exact mul_le_mul_of_nonneg_right
     (mul_le_mul_of_nonneg_left (Nat.cast_le.mpr hmul) zero_le) zero_le
 
-/-- Intermediate `#1212` step (inheriting `authGMWHybrid`'s synchronous `finalizeWire` and
-`C.Nonempty`-gated `abort` barriers, `i ∈ C` branching in `authGMWPartyCanFinalize`, implicit
-`mpGMWPairLinIn` relay in `authGMWCheckPeerWire`, and shared `AuthGMWHybridState.pub` sync/open
-transcript over `(fMultiHCom n (authGMWMultiCap n cap), fHComMul (authGMWPairCap cap))`;
-call-bounded only, with no strict-PPT `Computational.EmulatesOn` or ITM UC claim): unconditional
-asymptotic call-bounded statistical UC realization of `fAuthGMW n cap` by `authGMWProtocol n cap`
-for every fixed `n : ℕ` and polynomially bounded capacity `cap : ℕ → ℕ`, with zero computational
+/-- Intermediate synchronous-barrier step of `#1212` (`authGMWProtocol n cap` is an intermediate
+synchronous-barrier, `C`-branching, and shared-transcript `#1212` stand-in that falls short of a
+distributed, party-local, `C`-independent UC realization: it inherits `authGMWHybrid`'s
+synchronous `finalizeWire` and `C.Nonempty`-gated `abort` barriers, `i ∈ C` branching in
+`authGMWPartyCanFinalize`, implicit `mpGMWPairLinIn` relay in `authGMWCheckPeerWire`, and shared
+`AuthGMWHybridState.pub` sync/open transcript over
+`(fMultiHCom n (authGMWMultiCap n cap), fHComMul (authGMWPairCap cap))`; `#1212` remains open and
+no strict-PPT `Computational.EmulatesOn` or ITM UC claim is made): unconditional asymptotic
+call-bounded statistical UC realization step for `fAuthGMW n cap` via `authGMWProtocol n cap` for
+every fixed `n : ℕ` and polynomially bounded capacity `cap : ℕ → ℕ`, with zero computational
 assumptions and arbitrary static corruption sets `C : Finset (Fin n)`. -/
-theorem authGMWProtocol_realizes_fAuthGMW (n : ℕ) {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
+theorem realizes_authGMW_of_syncBarrier (n : ℕ) {cap : ℕ → ℕ} (hcap : PolynomiallyBounded cap) :
     Realizes (authGMWProtocol n cap) (fAuthGMW n cap) := by
-  refine (authGMWProtocol_realizesWithin_fAuthGMW n cap).emulates fun _ _ => ?_
+  refine (realizesWithin_authGMW_of_syncBarrier n cap).emulates fun _ _ => ?_
   have hpb : PolynomiallyBounded (fun κ : ℕ => cap κ * (n * (n - 1) * (κ + 5))) :=
     hcap.mul (by fun_prop)
   simpa only [Nat.cast_mul, pow_succ, inv_pow, ← mul_assoc] using
