@@ -19,7 +19,7 @@ import Mathlib.Tactic.NormNum.Prime
 Validates `Cslib.Crypto.ShamirIBS` on concrete `ZMod 35` witnesses (`desc35`), concrete fork
 extraction and `eval_shamirForkPass` execution, an unconditional Bertrand-prime family client
 of both `RSAUnitOneWay.shamirIBSEufIdCma` and `RSAOneWay.shamirIBSEufIdCma`, and the explicit
-non-vacuity refutation `not_eufIdCma_rsa35` using a bounded-prefix oracle-PPT forger.
+non-vacuity refutation `not_eufIdCma_rsa35` via `not_eufIdCma_of_bounded_totient`.
 -/
 
 set_option linter.privateModule false
@@ -75,16 +75,16 @@ example :
     (forkExtractKeyWord 35 5 1 3 t s1 s2) ^ 5 ≡ 4 [MOD 35] := by
   intro sk t s1 s2
   have hv1 : verifyWord desc35.publicKey 4 1 (encodeSig (t, s1)) = true :=
-    verifyWord_signCoreWord_extractKey desc35 (by decide) (by decide) (by decide) (by decide)
+    verifyWord_signCoreWord_extractKey desc35 (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide)
   have hv2 : verifyWord desc35.publicKey 4 3 (encodeSig (t, s2)) = true :=
-    verifyWord_signCoreWord_extractKey desc35 (by decide) (by decide) (by decide) (by decide)
+    verifyWord_signCoreWord_extractKey desc35 (by decide) (by decide) (by decide)
       (by decide) (by decide) (by decide)
   have hmod : desc35.modulus = 35 := rfl
   have he : desc35.e = 5 := rfl
   simp only [verifyWord, hmod, he, decodeSig_encodeSig, Bool.and_eq_true,
     decide_eq_true_eq, beq_iff_eq, powMod_of_ne_zero (by decide : (35 : ℕ) ≠ 0)] at hv1 hv2
-  rcases hv1 with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, ht⟩, hs1⟩, heq1⟩
+  rcases hv1 with ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, _⟩, ht⟩, hs1⟩, heq1⟩
   rcases hv2 with ⟨⟨_, hs2⟩, heq2⟩
   have h1 : s1 ^ 5 ≡ 4 * t ^ 1 [MOD 35] := by
     rw [Nat.ModEq]
@@ -95,16 +95,18 @@ example :
   exact (forkExtractKeyWord_pow_modEq (by decide) (by decide) (by decide) ht hs1 hs2
     (by decide) h1 h2).2
 
-/-- Negative boundary checks on `desc35`: wrong challenge, tampered signature, trailing `true` or
-`false` bits, internal non-canonical padding on `t`, empty wire, wrong public key, degenerate
-moduli `N = 0, 1`, degenerate exponents `e = 0, 1`, zero challenge `c = 0`, trivial identity
-`idVal = 1`, trivial commitment `t = 1` (nonce `r = 1`), shifted/zero/non-unit identities, and
-out-of-range or non-unit `(t, s)` all fail verification, while `nontrivialUnit` avoids `1`. -/
+/-- Boundary checks on `desc35`: wrong challenge, tampered signature, trailing `true` or `false`
+bits, internal non-canonical padding on `t`, empty wire, wrong public key, degenerate moduli
+`N = 0, 1`, degenerate exponents `e = 0, 1`, zero challenge `c = 0`, trivial commitment `t = 1`
+(including `(1, 1)` on `idVal = 1` and nonce `r = 1`), shifted/zero/non-unit identities, and
+out-of-range or non-unit `(t, s)` all fail verification, while honest signing on `idVal = 1` with
+nontrivial nonce `r = 2` succeeds and `nontrivialUnit` avoids `1`. -/
 example :
     let t := commitWord 35 5 2
     let s := respondWord 35 (extractKeyWord desc35 4) 2 3
     let sig := signCoreWord desc35.modulus desc35.e (extractKeyWord desc35 4) 2 3
     verifyWord desc35.publicKey 4 3 sig = true ∧
+      verifyWord desc35.publicKey 1 3 (signCoreWord 35 5 (extractKeyWord desc35 1) 2 3) = true ∧
       verifyWord desc35.publicKey 4 2 sig = false ∧
       verifyWord desc35.publicKey 4 3 (encodeSig (t, 1)) = false ∧
       verifyWord desc35.publicKey 4 3 (sig ++ [true]) = false ∧
@@ -120,7 +122,6 @@ example :
       verifyWord ⟨35, 0⟩ 4 3 sig = false ∧
       verifyWord desc35.publicKey 4 0 sig = false ∧
       verifyWord desc35.publicKey 1 3 (encodeSig (1, 1)) = false ∧
-      verifyWord desc35.publicKey 1 3 (encodeSig (powMod 35 2 5, powMod 35 2 3)) = false ∧
       verifyWord desc35.publicKey 4 3 (signCoreWord 35 5 (extractKeyWord desc35 4) 1 3) = false ∧
       verifyWord desc35.publicKey (4 + 35) 3 sig = false ∧
       verifyWord desc35.publicKey 0 3 sig = false ∧
@@ -173,10 +174,11 @@ example (pk : RSAPublicKey) (idVal c t s : ℕ) (sig : List Bool)
     exact hnc hcan
   exact ⟨h1, verifyWord_encodeSig_append_false pk idVal c t s⟩
 
-/-- Universal end-to-end positive completeness, full-support `sampleNonceWord` alignment,
-trailing-`false` malleability rejection, and wire-level uniqueness (`verifyWord_eq_of_commit_eq`)
-across every valid `RSADesc` with `1 < desc.e`. -/
-example (desc : RSADesc) (he : 1 < desc.e) {idVal n r : ℕ} (hid_gt : 1 < idVal)
+/-- Universal end-to-end positive completeness (across every canonical unit identity, including
+`idVal = 1`), full-support `sampleNonceWord` alignment, trailing-`false` malleability rejection,
+and wire-level uniqueness (`verifyWord_eq_of_commit_eq`) across every valid `RSADesc` with
+`1 < desc.e`. -/
+example (desc : RSADesc) (he : 1 < desc.e) {idVal n r : ℕ}
     (hid_lt : idVal < desc.modulus) (hid : Nat.Coprime idVal desc.modulus)
     (hr : r ∈ (ProbComp.eval (sampleNonceWord n desc.modulus)).support) {c : ℕ} (hc : 0 < c)
     (sig' : List Bool) (hver' : verifyWord desc.publicKey idVal c sig' = true)
@@ -187,39 +189,62 @@ example (desc : RSADesc) (he : 1 < desc.e) {idVal n r : ℕ} (hid_gt : 1 < idVal
       verifyWord desc.publicKey idVal c (sig ++ [false]) = false ∧
       sig' = sig := by
   intro sig
-  have h2 : 2 < desc.modulus := by
-    have hp2 := desc.hp.two_le
-    have hq2 := desc.hq.two_le
-    rcases lt_or_gt_of_ne desc.hpq with h | h <;> nlinarith
-  obtain ⟨hr_gt, hr_lt, hr_cop⟩ := mem_support_sampleNonceWord h2 hr
+  obtain ⟨hr_gt, hr_lt, hr_cop⟩ := mem_support_sampleNonceWord (two_lt_modulus desc) hr
   have hhon : verifyWord desc.publicKey idVal c sig = true :=
-    verifyWord_signCoreWord_of_mem_support_sampleNonceWord desc he hid_gt hid_lt hid hr hc
+    verifyWord_signCoreWord_of_mem_support_sampleNonceWord desc he hid_lt hid hr hc
   have hpad : verifyWord desc.publicKey idVal c (sig ++ [false]) = false :=
     verifyWord_encodeSig_append_false desc.publicKey idVal c _ _
   have ht_eq : (decodeSig sig').1 = (decodeSig sig).1 := by
     simpa only [sig, signCoreWord, decodeSig_encodeSig] using ht'
   exact ⟨hr_gt, hr_lt, hr_cop, hhon, hpad, verifyWord_eq_of_commit_eq desc hver' hhon ht_eq⟩
 
+/-- Universal honest signing oracle completeness: for every `desc : RSADesc` with `1 < desc.e`,
+every `(id, msg)` query to `realShamirOracle (.sign, ...)` from the initial oracle state emits a
+signature that verifies to `PMF.pure true` against `realH1Query` and `realH2Query` across all unit
+identities (including `H₁(id) = 1`). -/
+example (desc : RSADesc) (he : 1 < desc.e) (n w : ℕ) (id msg : List Bool)
+    {sig : List Bool} {st' : ShamirOracleState desc.modulus}
+    (hmem : (sig, st') ∈ (realShamirOracle n w desc (.sign, encProd encBits encBits (id, msg))
+      ⟨[], [], [], []⟩).support) :
+    ((realH1Query desc.modulus id st'.h1Table).bind fun (u, _) =>
+      (realH2Query w (hashPoint id (decodeSig sig).1 msg) st'.h2Table).map fun (chBits, _) =>
+        verifyWord desc.publicKey (zmodUnitToNat u) (challengeVal chBits) sig) =
+      PMF.pure true := by
+  have : NeZero desc.modulus := ⟨desc.modulus_pos.ne'⟩
+  simp only [realShamirOracle, (Decoder.bits.pair Decoder.bits).decode_enc (id, msg), realH1Query,
+    realH2Query, memoize, List.lookup_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    PMF.bind_bind, PMF.pure_bind, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hmem
+  rcases hmem with ⟨u, _, r, hr, chBits, _, rfl, rfl⟩
+  have hver := verifyWord_signCoreWord_of_mem_support_sampleNonceWord desc he
+    (zmodUnitToNat_lt u) (coprime_zmodUnitToNat u) hr (challengeVal_pos chBits)
+  have ht :
+      (decodeSig (signCoreWord desc.modulus desc.e (extractKeyWord desc (zmodUnitToNat u)) r
+        (challengeVal chBits))).1 = commitWord desc.modulus desc.e r := by
+    simp only [signCoreWord, decodeSig_encodeSig]
+  simp only [realH1Query, realH2Query, memoize, List.lookup_cons_self, ht, PMF.monad_pure_eq_pure,
+    PMF.pure_bind, PMF.pure_map, hver]
+
 /-- Universal negative regression witnesses for degenerate exponents (`pk.e ≤ 1`), zero challenges
-(`c = 0`), identity `idVal ≤ 1`, trivial commitment `t ≤ 1`, and non-identity nonce sampling
-(`1 ∉ support(sampleNonceWord n N)` for `2 < N`). -/
-example (pk : RSAPublicKey) (desc : RSADesc) (n N idVal c r s : ℕ) (sig : List Bool)
+(`c = 0`), trivial commitments (`t ≤ 1`, including `(1, 1)` on `idVal = 1`), and non-identity nonce
+sampling (`1 ∉ support(sampleNonceWord n N)` for `2 < N`). -/
+example (pk : RSAPublicKey) (desc : RSADesc) (n N idVal c s : ℕ) (sig : List Bool)
     (hN2 : 2 < N) :
     1 ∉ (ProbComp.eval (sampleNonceWord n N)).support ∧
       verifyWord ⟨N, 1⟩ idVal c (encodeSig (1, idVal)) = false ∧
       verifyWord ⟨N, 0⟩ idVal c sig = false ∧
       verifyWord pk idVal 0 sig = false ∧
       verifyWord desc.publicKey 1 c (encodeSig (1, 1)) = false ∧
-      verifyWord desc.publicKey 1 c
-        (encodeSig (powMod desc.modulus r desc.e, powMod desc.modulus r c)) = false ∧
-      verifyWord pk idVal c (encodeSig (1, s)) = false := by
+      verifyWord pk idVal c (encodeSig (1, s)) = false ∧
+      verifyWord pk idVal c (encodeSig (0, s)) = false := by
   refine ⟨fun h1 => (mem_support_sampleNonceWord hN2 h1).1.ne' rfl,
     verifyWord_of_e_le_one le_rfl _ _ _, verifyWord_of_e_le_one (Nat.zero_le 1) _ _ _,
     by simp only [verifyWord, Nat.lt_irrefl, decide_false, Bool.and_false, Bool.false_and],
-    by simp only [verifyWord, Nat.lt_irrefl, decide_false, Bool.and_false, Bool.false_and],
-    by simp only [verifyWord, Nat.lt_irrefl, decide_false, Bool.and_false, Bool.false_and],
     by simp only [verifyWord, decodeSig_encodeSig, Nat.lt_irrefl, decide_false, Bool.and_false,
-      Bool.false_and]⟩
+      Bool.false_and],
+    by simp only [verifyWord, decodeSig_encodeSig, Nat.lt_irrefl, decide_false, Bool.and_false,
+      Bool.false_and],
+    by simp only [verifyWord, decodeSig_encodeSig, show ¬ (1 < 0) by decide, decide_false,
+      Bool.and_false, Bool.false_and]⟩
 
 /-- Universal rejection of out-of-range and shifted identities (`idVal ≥ pk.N`, including
 `idVal + k * pk.N` for `k > 0`), non-unit identities, and degenerate moduli (`pk.N ≤ 1`, including
@@ -234,7 +259,7 @@ example (pk : RSAPublicKey) (e idVal k c : ℕ) (hk : 0 < k) (sig : List Bool) :
   have hge : ∀ x, pk.N ≤ x → verifyWord pk x c sig = false := fun x hx => by
     rw [Bool.eq_false_iff]
     intro h
-    obtain ⟨_, _, _, _, _, hlt, _⟩ := (verifyWord_eq_true_iff_verify pk x c sig).mp h
+    obtain ⟨_, _, _, _, hlt, _⟩ := (verifyWord_eq_true_iff_verify pk x c sig).mp h
     omega
   have hshift : verifyWord pk (idVal + k * pk.N) c sig = false := by
     by_cases hN : pk.N = 0
@@ -246,7 +271,7 @@ example (pk : RSAPublicKey) (e idVal k c : ℕ) (hk : 0 < k) (sig : List Bool) :
   have hcop : ¬ Nat.Coprime idVal pk.N → verifyWord pk idVal c sig = false := fun hnc => by
     rw [Bool.eq_false_iff]
     intro h
-    obtain ⟨_, _, _, _, _, _, _, _, _, hid, _, _, _⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, hid, _, _, _⟩ :=
       (verifyWord_eq_true_iff_verify pk idVal c sig).mp h
     exact hnc hid
   have hdeg : ∀ (pk' : RSAPublicKey) (s' : List Bool), pk'.N ≤ 1 →
@@ -425,127 +450,19 @@ example (h : RSAOneWay bertrandRSAGen) :
 
 /-! ### Unconditional non-vacuity refutation on fixed `ZMod 35` -/
 
-private noncomputable def constKeyForger :
-    ℕ → List Bool → FunctionOracleComp ShamirOracleOp (List Bool × List Bool × List Bool) :=
-  fun _ _ => do
-    let uBits ← List.take 64 <$> ProbOracleComp.query (ShamirOracleOp.hashId, ([] : List Bool))
-    (fun chBits => ([], [], encodeSig (commitWord 35 5 2,
-      respondWord 35 (powMod 35 (Decoder.nat.decode uBits) 5) 2 (challengeVal chBits)))) <$>
-      (List.take 2 <$> ProbOracleComp.query (ShamirOracleOp.hashMsg,
-        hashPoint [] (commitWord 35 5 2) []))
-
-private theorem isOraclePPT_constKeyForger : IsOraclePPT encShamirForgery constKeyForger := by
-  let E0 := encProd encUnary encBits
-  let E1 := encProd E0 encBits
-  let E2 := encProd E1 encBits
-  have hq1 : IsOraclePPTOn E0 encBits (fun _ =>
-      List.take 64 <$> ProbOracleComp.query (ShamirOracleOp.hashId, ([] : List Bool))) :=
-    IsOraclePPTOn.query_take_with (opEncoding := encShamirOracleOp)
-      (ComputableInPolyTime.const ShamirOracleOp.hashId)
-      (ComputableInPolyTime.const ([] : List Bool))
-      (ComputableInPolyTime.const 64)
-  have hq2 : IsOraclePPTOn E1 encBits (fun _ =>
-      List.take 2 <$> ProbOracleComp.query (ShamirOracleOp.hashMsg,
-        hashPoint [] (commitWord 35 5 2) [])) :=
-    IsOraclePPTOn.query_take_with (opEncoding := encShamirOracleOp)
-      (ComputableInPolyTime.const ShamirOracleOp.hashMsg)
-      (ComputableInPolyTime.const (hashPoint [] (commitWord 35 5 2) []))
-      (ComputableInPolyTime.const 2)
-  have hu : ComputableInPolyTime (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-      Decoder.nat.decode p.1.2) E2 encNat :=
-    (Decoder.computableInPolyTime Decoder.nat).comp (by fun_prop)
-  have hsk : ComputableInPolyTime (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-      powMod 35 (Decoder.nat.decode p.1.2) 5) E2 encNat :=
-    computableInPolyTime_powMod (ComputableInPolyTime.const 35) hu (ComputableInPolyTime.const 5)
-  have hc : ComputableInPolyTime (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-      challengeVal p.2) E2 encNat :=
-    computableInPolyTime_challengeVal (by fun_prop)
-  have hs : ComputableInPolyTime (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-      respondWord 35 (powMod 35 (Decoder.nat.decode p.1.2) 5) 2 (challengeVal p.2)) E2 encNat :=
-    computableInPolyTime_respondWord (ComputableInPolyTime.const 35) hsk
-      (ComputableInPolyTime.const 2) hc
-  have hsig : ComputableInPolyTime (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-      encodeSig (commitWord 35 5 2,
-        respondWord 35 (powMod 35 (Decoder.nat.decode p.1.2) 5) 2 (challengeVal p.2))) E2 encBits :=
-    computableInPolyTime_encodeSig.comp
-      ((ComputableInPolyTime.const (commitWord 35 5 2)).prod hs)
-  have hout : ComputableInPolyTime (fun p : ((ℕ × List Bool) × List Bool) × List Bool =>
-      (([] : List Bool), ([] : List Bool),
-        encodeSig (commitWord 35 5 2,
-          respondWord 35 (powMod 35 (Decoder.nat.decode p.1.2) 5) 2 (challengeVal p.2))))
-      E2 encShamirForgery :=
-    (ComputableInPolyTime.const ([] : List Bool)).prod
-      ((ComputableInPolyTime.const ([] : List Bool)).prod hsig)
-  exact hq1.bind_with (hq2.map_with hout)
-
-private theorem shamirIBSEufIdCmaGame_rsa35_constKeyForger_ge (n : ℕ) :
-    (24 : ℝ≥0)⁻¹ ≤ Game.succProbability
-      (shamirIBSEufIdCmaGame (fun _ => PMF.pure desc35) (fun _ => 2) constKeyForger n) := by
-  have hle : (24 : ℝ≥0∞)⁻¹ ≤
-      shamirIBSEufIdCmaGame (fun _ => PMF.pure desc35) (fun _ => 2) constKeyForger n true := by
-    dsimp only [shamirIBSEufIdCmaGame, constKeyForger, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure]
-    rw [PMF.pure_bind, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_query, PMF.bind_map]
-    simp only [realShamirOracle, realH1Query, memoize, List.lookup_nil,
-      Function.comp_def, Prod.map, id_eq, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.pure_bind]
-    rw [PMF.bind_apply, tsum_fintype]
-    let u2 : (ZMod desc35.modulus)ˣ := ZMod.unitOfCoprime 2 (by decide)
-    refine le_trans ?_ (Finset.single_le_sum (f := fun u : (ZMod desc35.modulus)ˣ =>
-      PMF.uniformOfFintype (ZMod desc35.modulus)ˣ u * _) (fun _ _ => zero_le) (Finset.mem_univ u2))
-    have hcard : Fintype.card (ZMod desc35.modulus)ˣ = 24 := by
-      rw [ZMod.card_units_eq_totient]; decide
-    rw [PMF.uniformOfFintype_apply, hcard, Nat.cast_ofNat]
-    have hlenU : (encNat (zmodUnitToNat u2)).length ≤ 64 := by
-      have hlt : zmodUnitToNat u2 < 2 ^ 64 := (zmodUnitToNat_lt u2).trans (by decide)
-      rw [encNat_apply, Nat.size_eq_bits_len]
-      exact Nat.size_le.mpr hlt
-    rw [List.take_of_length_le hlenU, Decoder.nat.decode_enc, ProbOracleComp.runWith_map,
-      ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, PMF.bind_map]
-    simp only [realShamirOracle, realH2Query, memoize, List.lookup_nil,
-      Function.comp_def, Prod.map, id_eq, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.pure_bind, shamirFinishCheck, BitString.uniformList, PMF.map]
-    refine (mul_one _).symm.le.trans (mul_le_mul_of_nonneg_left ?_ zero_le)
-    refine le_of_eq ((by simp : (1 : ℝ≥0∞) = (PMF.pure true : PMF Bool) true).trans
-      (congrArg (fun m : PMF Bool => m true) ?_))
-    rw [← PMF.bind_const (PMF.uniformOfFintype (BitString 2)) (PMF.pure true)]
-    refine congrArg (PMF.bind _) (funext fun ch => ?_)
-    have hlenC : (List.ofFn ch).length ≤ 2 := by simp
-    rw [List.take_of_length_le hlenC]
-    have hu2 : zmodUnitToNat u2 = 2 := by decide
-    have hver : verifyWord desc35.publicKey (zmodUnitToNat u2) (challengeVal (List.ofFn ch))
-        (encodeSig (commitWord 35 5 2, respondWord 35 (powMod 35 (zmodUnitToNat u2) 5) 2
-          (challengeVal (List.ofFn ch)))) = true :=
-      verifyWord_signCoreWord_extractKey desc35 (by decide) (by rw [hu2]; decide)
-        (zmodUnitToNat_lt u2) (coprime_zmodUnitToNat u2) (by decide) (by decide)
-        (challengeVal_pos _)
-    simp only [decodeSig_encodeSig, realH1Query, memoize, List.lookup_cons, beq_self_eq_true,
-      PMF.monad_pure_eq_pure, PMF.pure_bind, hver, List.contains_nil, Bool.not_false,
-      Bool.and_true]
-  simpa only [ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat] using
-    ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) hle
-
 /-- Unconditional non-vacuity check: `ShamirIBS.EUFIDCMA` fails on the small fixed `ZMod 35`
-instance because `constKeyForger` extracts identity keys directly modulo `35`. -/
-theorem not_eufIdCma_rsa35 : ¬ EUFIDCMA (fun _ => PMF.pure desc35) (fun _ => 2) := fun hsec =>
-  not_negligible_const (by norm_num : (24 : ℝ≥0)⁻¹ ≠ 0)
-    (negligible_of_le (hsec constKeyForger isOraclePPT_constKeyForger)
-      shamirIBSEufIdCmaGame_rsa35_constKeyForger_ge)
-
-private theorem shamirConcreteError_lt_one_sample :
-    shamirConcreteError 1 7 15 ((2 ^ 11 : ℝ≥0)⁻¹) < 1 := by
-  refine shamirConcreteError_lt_one (by decide) (by decide) ?_
-  norm_num
-
-/-- Zero-query refutation of `EUFIDCMA` on `desc35` via `not_eufIdCma_of_bounded_totient`. -/
-private example :
-    ¬ EUFIDCMA (fun _ => PMF.pure desc35) (fun _ => 2) :=
+instance via `0`-query `zeroQueryNegOneForger` (`not_eufIdCma_of_bounded_totient`). -/
+theorem not_eufIdCma_rsa35 : ¬ EUFIDCMA (fun _ => PMF.pure desc35) (fun _ => 2) :=
   not_eufIdCma_of_bounded_totient (fun _ => 2) 24
     (Filter.Eventually.of_forall fun _ desc hdesc => by
       simp only [PMF.mem_support_pure_iff] at hdesc
       subst hdesc
       exact ⟨by decide, by decide⟩).frequently
+
+private theorem shamirConcreteError_lt_one_sample :
+    shamirConcreteError 1 7 15 ((2 ^ 11 : ℝ≥0)⁻¹) < 1 := by
+  refine shamirConcreteError_lt_one (by decide) (by decide) ?_
+  norm_num
 
 private theorem not_eufIdCma_bertrand_const_challenge :
     ¬ EUFIDCMA bertrandRSAGen (fun _ => 2) :=
@@ -582,15 +499,16 @@ private example
       subst hdesc
       exact le_rfl
 
-/-- Positive regression check on `verifyWord_simSignCoreWord` and `nontrivialUnit_zmodUnitToNat`. -/
+/-- Positive regression check on `verifyWord_simSignCoreWord` (across all unit secrets `u`,
+including `u = 1`) and `nontrivialUnit_zmodUnitToNat`. -/
 private example (desc : RSADesc) (he : 2 ≤ desc.e) {c : ℕ} (hc : Nat.Coprime c desc.e)
-    {u r : (ZMod desc.modulus)ˣ} (hu : u ≠ 1)
+    (u : (ZMod desc.modulus)ˣ) {u' r : (ZMod desc.modulus)ˣ} (hu' : u' ≠ 1)
     (hr : r * u ^ (-(BinaryGcd.modInv c desc.e : ℤ)) ≠ 1) :
-    nontrivialUnit desc.modulus (zmodUnitToNat u) = zmodUnitToNat u ∧
+    nontrivialUnit desc.modulus (zmodUnitToNat u') = zmodUnitToNat u' ∧
       verifyWord desc.publicKey (zmodUnitToNat (u ^ desc.e)) c
         (simSignCoreWord desc.modulus desc.e (zmodUnitToNat (u ^ desc.e))
           (zmodUnitToNat r) c) = true :=
-  ⟨nontrivialUnit_zmodUnitToNat hu, verifyWord_simSignCoreWord desc he hc hu hr⟩
+  ⟨nontrivialUnit_zmodUnitToNat hu', verifyWord_simSignCoreWord desc he hc u hr⟩
 
 private example {εRSA : ℕ → Probability.ControlTime.ControlProfile → ℝ≥0}
     (hrsa : Game.SuccWithin (rsaInversionGame bertrandRSAGen) WithinRSAInversionControl εRSA)
