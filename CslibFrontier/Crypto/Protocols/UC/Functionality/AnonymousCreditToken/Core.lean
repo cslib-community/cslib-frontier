@@ -656,7 +656,8 @@ theorem fact_polyBounded (n : ℕ) (maxCredit ctxBound : ℕ → ℕ) :
 
 /-! ### Credit conservation, `(V4)` range, and single-use consumption invariant -/
 
-private theorem sum_map_set {α : Type} (f : α → ℕ) (l : List α) {idx : ℕ} {old new : α}
+/-- Replacing element `idx` in a list shifts `(l.map f).sum` by `f new - f old`. -/
+theorem sum_map_set {α : Type} (f : α → ℕ) (l : List α) {idx : ℕ} {old new : α}
     (h : l[idx]? = some old) :
     ((l.set idx new).map f).sum + f old = (l.map f).sum + f new := by
   induction l generalizing idx with
