@@ -8,6 +8,7 @@ module
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
 import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Decomposition
+import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Fractional
 import CslibFrontier.Logics.Propositional.Algebraic.Hitting.ToNSR
 import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Variants
 
@@ -166,11 +167,43 @@ register_result "hitting-nullstellensatz-variants" where
     Widths are numbers of distinct literals of the weakenings; a weakening may be a tautology, an \
     extension of the source's definition, which the conversions drop. Items 4 and 5 of Theorem 3.4 \
     (fractional and signed fractional hitting against Nullstellensatz refutations over ℚ in the \
-    bit size of fractions) are not part of this entry. Their direction from hitting to \
-    Nullstellensatz is not proved: over ℚ with the nonnegative rationals as subsemiring, the \
-    monomial-count theorems give only the number of monomials and the nonnegativity of the \
-    clause-polynomial multipliers, not a bound on bit size. Their direction from Nullstellensatz \
-    to hitting is Cslib.Logic.PL.Hitting.exists_isWeightedRefutation_of_nsr (outside this entry), \
-    which bounds the cost of the weights by that of the multipliers for every cost of coefficients \
-    and keeps the nonnegativity. The source is arXiv v1 only (22 Dec 2026), unrefereed; its AI \
-    Methodology section reports AI assistance in proof development and writing."
+    bit size of fractions) are the entry hitting-nullstellensatz-fractional. The source is arXiv \
+    v1 only (22 Dec 2026), unrefereed; its AI Methodology section reports AI assistance in proof \
+    development and writing."
+
+register_result "hitting-nullstellensatz-fractional" where
+  title := "Braulov–Filmus–Smal: fractional and signed fractional hitting refutations against \
+    Nullstellensatz refutations over ℚ in the bit size of fractions"
+  topic := "proof complexity"
+  sources := [
+    { paper := BraulovFilmusSmal2026,
+      theorem := "Theorem 3.4, items 4 and 5",
+      locator := "arXiv:2612.37676v1, Section 3 (bit size of Section 2.2)" }
+  ]
+  theorems := [
+    Cslib.Logic.PL.Hitting.exists_nsr_ratBitCost_of_isWeightedRefutation,
+    Cslib.Logic.PL.Hitting.exists_isWeightedRefutation_of_nsr_ratBitCost
+  ]
+  review := .recorded
+  scope := "The bit size of a rational q = a / b in lowest terms is \
+    Cslib.Logic.PL.Hitting.ratBitCost q = Nat.size |a| + Nat.size b, the source's bit(a/b) = \
+    ⌈log₂(1 + |a|)⌉ + ⌈log₂(1 + b)⌉. Only nonzero weights and nonzero coefficients are charged, as \
+    in the source. The bit size of a weighted hitting refutation over ℚ \
+    (Cslib.Logic.PL.Hitting.IsWeightedRefutation, nonzero rational weights) is the sum of the bit \
+    sizes of its weights (Cslib.Logic.PL.Hitting.ratSize), and that of a Nullstellensatz \
+    refutation over twin variables over ℚ (Cslib.Logic.PL.NS.IsProof, an exact identity, from \
+    Cslib.Logic.PL.CNF.toPCRPolys: the clause polynomials ∏_{l ∈ C} X l.negate, the \
+    complementarity axioms x_v + x̄_v - 1 and the Boolean axioms X l ^ 2 - X l) is the sum of the \
+    bit sizes of the nonzero coefficients of all its multipliers (Cslib.Logic.PL.Hitting.coeffCost \
+    ratBitCost). A weighted hitting refutation over ℚ with s terms, width at most W and bit size B \
+    gives a refutation over ℚ of bit size at most (2 B + 3)(s + (s + 1)^2) and degree at most (3 W \
+    + 2) / 2, and conversely a refutation over ℚ of bit size S and degree d gives a weighted \
+    hitting refutation of bit size at most S and width at most d. In both directions the \
+    coefficients of the clause-polynomial multipliers lie in a subsemiring A of ℚ when the weights \
+    do, and conversely: with A the nonnegative rationals this is item 4 (fractional hitting \
+    refutations against refutations whose clause-polynomial multipliers have nonnegative \
+    coefficients), and with A = ⊤ item 5 (signed fractional hitting refutations). The bounds do \
+    not depend on the number of variables. Widths are numbers of distinct literals of the \
+    weakenings; a weakening may be a tautology, an extension of the source's definition, which the \
+    conversions drop. The source is arXiv v1 only (22 Dec 2026), unrefereed; its AI Methodology \
+    section reports AI assistance in proof development and writing."

@@ -29,13 +29,8 @@ Section 2.2 of the source:
 
 This file proves Theorem 3.3 and items 1–3 of Theorem 3.4, in both directions with explicit bounds;
 the size of a Nullstellensatz refutation is the cost of the coefficients of its multipliers
-(`Cslib.Logic.PL.Hitting.coeffCost`). Items 4 and 5 are not proved in the direction from hitting to
-Nullstellensatz refutations: over `ℚ` with the nonnegative rationals as subsemiring of weights,
-`Cslib.Logic.PL.Hitting.exists_nsr_monomials_of_isWeightedRefutation` bounds the number of
-monomials and keeps the nonnegativity, but nothing here bounds the bit size of the coefficients.
-In the other direction `Cslib.Logic.PL.Hitting.exists_isWeightedRefutation_of_nsr` bounds the cost
-of the weights by that of the multipliers for every cost, in particular for the bit size of
-fractions, and keeps the nonnegativity.
+(`Cslib.Logic.PL.Hitting.coeffCost`). Items 4 and 5 are in
+`CslibFrontier.Logics.Propositional.Algebraic.Hitting.Fractional`.
 
 ## Main results
 
@@ -59,69 +54,6 @@ fractions, and keeps the nonnegativity.
 namespace Cslib.Logic.PL.Hitting
 
 open MvPolynomial
-
-section NzCount
-
-variable {R : Type*} [Zero R]
-
-open scoped Classical in
-/-- Cost `1` for a nonzero coefficient and `0` for zero: the cost of a family of multipliers is its
-number of monomials. -/
-private noncomputable def nzCount (a : R) : ℕ := if a = 0 then 0 else 1
-
-private theorem nzCount_zero : nzCount (0 : R) = 0 := by simp [nzCount]
-
-private theorem nzCount_le_one (a : R) : nzCount a ≤ 1 := by
-  unfold nzCount
-  split_ifs <;> omega
-
-private theorem nzCount_eq_one {a : R} (h : a ≠ 0) : nzCount a = 1 := by simp [nzCount, h]
-
-variable {V : Type*}
-
-private theorem sum_nzCount_le (L : List (WeightedClause R V)) :
-    (L.map fun t => nzCount t.weight).sum ≤ L.length := by
-  induction L with
-  | nil => simp
-  | cons t L ih =>
-    simp only [List.map_cons, List.sum_cons, List.length_cons]
-    have := nzCount_le_one t.weight
-    omega
-
-private theorem sum_nzCount_eq {L : List (WeightedClause R V)} (h : ∀ t ∈ L, t.weight ≠ 0) :
-    (L.map fun t => nzCount t.weight).sum = L.length := by
-  induction L with
-  | nil => simp
-  | cons t L ih =>
-    have ih' := ih fun t' ht' => h t' (List.mem_cons_of_mem _ ht')
-    simp only [List.map_cons, List.sum_cons, List.length_cons, ih']
-    rw [nzCount_eq_one (h t List.mem_cons_self)]
-    omega
-
-end NzCount
-
-section NzCountAdd
-
-variable {R : Type*} [AddZeroClass R]
-
-private theorem nzCount_add_le (a b : R) : nzCount (a + b) ≤ nzCount a + nzCount b := by
-  unfold nzCount
-  split_ifs <;> first | omega | (exfalso; simp_all)
-
-end NzCountAdd
-
-section CostPoly
-
-variable {R : Type*} [CommSemiring R]
-
-private theorem coeffCost_nzCount {ι σ : Type*} [Fintype ι] (P : ι → MvPolynomial σ R) :
-    coeffCost nzCount P = ∑ i, (P i).support.card := by
-  unfold coeffCost polyCost
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [Finset.card_eq_sum_ones]
-  exact Finset.sum_congr rfl fun m hm => nzCount_eq_one (mem_support_iff.1 hm)
-
-end CostPoly
 
 section General
 
