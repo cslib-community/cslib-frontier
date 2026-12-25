@@ -408,19 +408,12 @@ open scoped ENNReal
 /-- Geometric probability mass function on `ℕ` with `geomNatPMF n = (1 / 2) ^ (n + 1)` and full
 countable support `Set.univ`. -/
 private noncomputable def geomNatPMF : PMF ℕ :=
-  ⟨fun n => ((2 : ℝ≥0∞)⁻¹) ^ (n + 1), by
-    have hsum : ∑' n : ℕ, ((2 : ℝ≥0∞)⁻¹) ^ (n + 1) = 1 := by
-      simp_rw [pow_succ']
-      rw [ENNReal.tsum_mul_left, ENNReal.tsum_geometric]
-      have hsub : (1 : ℝ≥0∞) - (2 : ℝ≥0∞)⁻¹ = (2 : ℝ≥0∞)⁻¹ :=
-        ENNReal.sub_eq_of_eq_add (by simp only [ne_eq, ENNReal.inv_eq_top, OfNat.ofNat_ne_zero,
-          not_false_eq_true]) ENNReal.inv_two_add_inv_two.symm
-      rw [hsub, inv_inv]
-      exact ENNReal.inv_mul_cancel (by norm_num) (by norm_num)
-    exact hsum ▸ CompleteLattice.summable.hasSum⟩
+  ⟨fun n => (2⁻¹ : ℝ≥0∞) ^ (n + 1), CompleteLattice.summable.hasSum_iff.mpr (by
+    rw [ENNReal.tsum_geometric_add_one, ENNReal.one_sub_inv_two, inv_inv]
+    exact ENNReal.inv_mul_cancel (by norm_num) ENNReal.ofNat_ne_top)⟩
 
 private theorem geomNatPMF_pos (n : ℕ) : 0 < geomNatPMF n := by
-  change (0 : ℝ≥0∞) < ((2 : ℝ≥0∞)⁻¹) ^ (n + 1)
+  change (0 : ℝ≥0∞) < (2⁻¹ : ℝ≥0∞) ^ (n + 1)
   exact ENNReal.pow_pos (ENNReal.inv_pos.mpr ENNReal.ofNat_ne_top) _
 
 -- Positive upper-bound witness on infinite-support `geomNatPMF : PMF ℕ` for `lowerSetClass ℕ`
@@ -447,6 +440,27 @@ example :
     exact h
   · exact discreteExpectedListError_singleton_eq_lintegral_error geomNatPMF
       (fun (_ : LabeledSample ℕ Bool 3) _ => false) (fun _ => false)
+
+-- Nonzero-error witness for `discreteExpectedListError_singleton_eq_lintegral_error`: predicting
+-- constant `false` on `c x = decide (x = 0)` under `geomNatPMF` evaluates to `1 / 2` on both sides.
+example :
+    let c : ℕ → Bool := fun x => decide (x = 0)
+    discreteExpectedListError geomNatPMF (fun (_ : LabeledSample ℕ Bool 3) _ => {false}) c =
+        (∫⁻ _S : LabeledSample ℕ Bool 3,
+          error (geomNatPMF.map fun x => (x, c x)).toMeasure (fun _ => false)
+          ∂Measure.pi (fun _ : Fin 3 => (geomNatPMF.map fun x => (x, c x)).toMeasure)).toReal ∧
+      discreteExpectedListError geomNatPMF (fun (_ : LabeledSample ℕ Bool 3) _ => {false}) c =
+        (1 : ℝ) / 2 := by
+  intro c
+  refine ⟨discreteExpectedListError_singleton_eq_lintegral_error geomNatPMF
+      (fun (_ : LabeledSample ℕ Bool 3) _ => false) c, ?_⟩
+  rw [discreteExpectedListError_eq_toReal_tsum, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul,
+    tsum_eq_single 0 fun z hz => by
+      simp only [c, hz, decide_false, Finset.mem_singleton, ↓reduceIte, mul_zero]]
+  rw [ite_eq_right (by decide : ¬ c 0 ∈ ({false} : Finset Bool)), mul_one]
+  change ((2⁻¹ : ℝ≥0∞) ^ (0 + 1)).toReal = (1 : ℝ) / 2
+  rw [zero_add, pow_one, ENNReal.toReal_inv]
+  norm_num
 
 -- Concrete lower-bound witness on `W = {0, 1}` confirming both `discreteExpectedListError ≥ 1 / 8`
 -- and vanishing probability mass `p 2 = 0` outside `W`.

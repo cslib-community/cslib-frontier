@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.MachineLearning.PACLearning.DSDimension
 public import CslibFrontier.Probability.IID
 public import Mathlib.Combinatorics.SimpleGraph.Acyclic
+import CslibFrontier.Probability.IID.Fintype
 import CslibFrontier.Probability.PMF.ToMeasure
 
 /-!
@@ -314,39 +315,6 @@ theorem discreteExpectedListError_singleton_eq_lintegral_error {α β : Type*}
           (p.map fun x => (x, c x)).toMeasure)).toReal := by
   classical
   let q : PMF (α × β) := p.map fun x => (x, c x)
-  have hpi : ∀ n : ℕ, MeasureTheory.Measure.pi (fun _ : Fin n => q.toMeasure) =
-      (Cslib.Probability.PMF.iid q n).toMeasure := fun n => by
-    induction n with
-    | zero =>
-      refine MeasureTheory.Measure.pi_eq fun s _ => ?_
-      rw [show Set.univ.pi s = Set.univ from Set.eq_univ_iff_forall.mpr fun _ i _ => i.elim0,
-        MeasureTheory.measure_univ]
-      simp only [Finset.univ_eq_empty, Finset.prod_empty]
-    | succ n ih =>
-      refine MeasureTheory.Measure.pi_eq fun s hs => ?_
-      rw [Cslib.Probability.PMF.iid, Cslib.Probability.PMF.monad_bind_eq_bind,
-        q.toMeasure_bind_apply _ _ (MeasurableSet.univ_pi hs)]
-      have hterm (a : α × β) :
-          q a * ((Cslib.Probability.PMF.iid q n).map (Fin.cons a)).toMeasure (Set.univ.pi s) =
-            (s 0).indicator (fun z => q z) a * ∏ j : Fin n, q.toMeasure (s j.succ) := by
-        have hcons : Measurable (@Fin.cons n (fun _ => α × β) a) :=
-          measurable_pi_iff.mpr fun i => by
-            cases i using Fin.cases with
-            | zero => exact measurable_const
-            | succ j => exact measurable_pi_apply j
-        rw [← PMF.toMeasure_map _ _ hcons,
-          MeasureTheory.Measure.map_apply hcons (MeasurableSet.univ_pi hs)]
-        by_cases ha : a ∈ s 0
-        · have hpre : Fin.cons a ⁻¹' Set.univ.pi s = Set.univ.pi (fun j : Fin n => s j.succ) :=
-            Set.ext fun v => ⟨fun hv j _ => hv j.succ trivial,
-              fun hv i _ => Fin.cases ha (fun j => hv j trivial) i⟩
-          rw [hpre, ← ih, MeasureTheory.Measure.pi_pi, Set.indicator_of_mem ha]
-        · rw [show Fin.cons a ⁻¹' Set.univ.pi s = ∅ from
-            Set.eq_empty_iff_forall_notMem.mpr fun v hv => ha (hv 0 trivial),
-            MeasureTheory.measure_empty, Set.indicator_of_notMem ha, mul_zero, zero_mul]
-      simp_rw [hterm]
-      rw [ENNReal.tsum_mul_right, ← PMF.toOuterMeasure_apply,
-        ← q.toMeasure_apply_eq_toOuterMeasure_apply (hs 0), Fin.prod_univ_succ]
   have herr (S : LabeledSample α β m) :
       error q.toMeasure (h S) =
         ∑' z : α, p z * if c z ∈ ({h S z} : Finset β) then (0 : ℝ≥0∞) else 1 := by
@@ -358,7 +326,9 @@ theorem discreteExpectedListError_singleton_eq_lintegral_error {α β : Type*}
     · simp only [hcz, ne_eq, not_true_eq_false, ↓reduceIte, mul_zero]
     · simp only [hcz, ne_eq, Ne.symm hcz, not_false_eq_true, ↓reduceIte, mul_one]
   let φ : (Fin m → α) → LabeledSample α β m := fun x j => (x j, c (x j))
-  rw [discreteExpectedListError_eq_toReal_tsum, hpi m,
+  rw [discreteExpectedListError_eq_toReal_tsum,
+    ← Cslib.Probability.PMF.toMeasure_piFintype (fun _ : Fin m => q),
+    ← Cslib.Probability.PMF.iid_eq_piFintype,
     (Cslib.Probability.PMF.iid q m).toMeasure_eq_sum, MeasureTheory.lintegral_sum_measure]
   congr 1
   simp_rw [MeasureTheory.lintegral_smul_measure, MeasureTheory.lintegral_dirac, smul_eq_mul,
