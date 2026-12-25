@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Machine.Combinators
+import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Continuation-passing Hoare runner for closed UC interactive machines
@@ -26,8 +27,6 @@ single-step introduction rules (`of_eq`, `of_pmf_bind`, `query_bind_of_eq`,
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.Machine.closeEval_runFrom_query`: closed evaluation of a single query
-  activation against `M`.
 * `Cslib.Crypto.Protocols.UC.Machine.RunsTo.eval_run_of_init_pure`: reduces `(M.run program).eval =
   PMF.pure true` to `M.RunsTo s₀ program (fun y => y.1 = true)` under deterministic initialization.
 * `Cslib.Crypto.Protocols.UC.Machine.RunsTo.pure`,
@@ -47,11 +46,6 @@ namespace Cslib.Crypto.Protocols.UC.Machine
 
 variable {ιE : Type} {E : ιE → Type} {α β ι : Type}
 
-/-- Closed evaluation of a single query activation `M.runFrom (ProbOracleComp.query q) s`. -/
-theorem closeEval_runFrom_query (M : Machine OracleSpec.empty E) (q : ιE) (s : M.State) :
-    closeEval (M.runFrom (ProbOracleComp.query q) s) = closeEval ((M.handle q).run s) :=
-  congrArg closeEval (runFrom_query M q s)
-
 /-- Continuation-passing Hoare triple for a closed interactive machine `M`: running `program` from
 state `s` reaches outputs and final states satisfying `Q` with total probability `1`. -/
 structure RunsTo (M : Machine OracleSpec.empty E) (s : M.State) (program : ProbOracleComp E α)
@@ -68,8 +62,8 @@ theorem RunsTo.eval_run_of_init_pure {M : Machine OracleSpec.empty E} {s₀ : M.
     {program : ProbOracleComp E Bool} (hinit : M.init.eval = PMF.pure s₀)
     (h : M.RunsTo s₀ program fun y => y.1 = true) :
     (M.run program).eval = PMF.pure true := by
-  rw [eval_run_eq_bind_closeEval, hinit, PMF.pure_bind]
-  exact h.run (fun y => PMF.pure y.1) fun _ hy => hy ▸ rfl
+  rw [Machine.eval_run_of_init_pure M program hinit, ← PMF.bind_pure_comp]
+  exact h.run (PMF.pure ∘ Prod.fst) fun _ hy => congrArg PMF.pure hy
 
 /-- Pure-return rule for `RunsTo`. -/
 theorem RunsTo.pure {M : Machine OracleSpec.empty E} {s : M.State} {a : α}
@@ -105,11 +99,10 @@ theorem RunsTo.of_pmf_bind {M : Machine OracleSpec.empty E} {s : M.State}
     (hQ : ∀ x ∈ μ.support, Q (g x)) :
     M.RunsTo s p Q :=
   ⟨fun f hf => by
-    rw [heq, PMF.bind_bind, ← PMF.bindOnSupport_eq_bind μ]
-    refine (congrArg _ (funext fun x => funext fun hx => ?_)).trans
-      ((PMF.bindOnSupport_eq_bind μ _).trans (PMF.bind_const μ (PMF.pure true)))
-    rw [PMF.pure_bind]
-    exact hf (g x) (hQ x hx)⟩
+    rw [heq, PMF.bind_bind]
+    exact Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun x hx => by
+      rw [PMF.pure_bind]
+      exact hf (g x) (hQ x hx)⟩
 
 /-- Steps a deterministic single-query activation `(M.handle q).run s` to `(r, s')` before
 continuing with `k r` from `s'`. -/
@@ -118,11 +111,9 @@ theorem RunsTo.query_bind_of_eq {M : Machine OracleSpec.empty E} {q : ιE} {s s'
     (heq : closeEval ((M.handle q).run s) = PMF.pure (r, s'))
     (hk : M.RunsTo s' (k r) Q) :
     M.RunsTo s (ProbOracleComp.query q >>= k) Q :=
-  RunsTo.bind (Q := fun y => y = (r, s'))
-    (RunsTo.of_eq ((closeEval_runFrom_query M q s).trans heq) rfl)
-    fun _ _ hy => by
-      rcases Prod.mk.inj hy with ⟨rfl, rfl⟩
-      exact hk
+  ⟨fun f hf => by
+    rw [closeEval_runFrom_query_pure M q s r s' k heq]
+    exact hk.run f hf⟩
 
 /-- Steps a probabilistic single-query activation `(M.handle q).run s` whose closed evaluation is
 `μ.bind (fun x => PMF.pure (g x))` before continuing with `k (g x).1` from `(g x).2`. -/
@@ -132,12 +123,11 @@ theorem RunsTo.query_bind_of_pmf_bind {M : Machine OracleSpec.empty E} {q : ιE}
     (heq : closeEval ((M.handle q).run s) = μ.bind fun x => PMF.pure (g x))
     (hk : ∀ x ∈ μ.support, M.RunsTo (g x).2 (k (g x).1) Q) :
     M.RunsTo s (ProbOracleComp.query q >>= k) Q :=
-  RunsTo.bind (Q := fun y => ∃ x ∈ μ.support, y = g x)
-    (RunsTo.of_pmf_bind μ g ((closeEval_runFrom_query M q s).trans heq)
-      fun x hx => ⟨x, hx, rfl⟩)
-    fun _ _ ⟨x, hx, hy⟩ => by
-      rcases Prod.mk.inj hy with ⟨rfl, rfl⟩
-      exact hk x hx
+  ⟨fun f hf => by
+    rw [closeEval_runFrom_query_bind, heq, PMF.bind_bind, PMF.bind_bind]
+    exact Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun x hx => by
+      rw [PMF.pure_bind]
+      exact (hk x hx).run f hf⟩
 
 /-- Postcondition weakening rule for `RunsTo`. -/
 theorem RunsTo.mono {M : Machine OracleSpec.empty E} {s : M.State}
