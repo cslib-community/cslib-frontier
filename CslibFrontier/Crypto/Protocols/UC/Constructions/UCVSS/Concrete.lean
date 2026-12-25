@@ -28,9 +28,12 @@ call-bounded, static-corruption, pull-only UC execution model (`ConcreteCalls.le
   `0`-error realization/composition theorems against `fvssCommitted` (via `vssSim` in
   `CslibFrontier/Crypto/Protocols/UC/Constructions/UCVSS/Realize.lean`) are new formalizations in
   this library for the call-bounded UC framework (`ConcreteCalls`), complementing `[Canetti2020]`,
-  `[Shamir1979]`, and Feldman's VSS scheme in `[BonehShoup2023]` (Section 22.5.2). Call budgets
-  count external oracle queries and private random samples only; local computation and message
-  sizes remain unbounded.
+  `[Shamir1979]`, and Feldman's VSS scheme (P. Feldman, *A Practical Scheme for Non-interactive
+  Verifiable Secret Sharing*, SFCS 1987, pp. 427-438, doi:10.1109/sfcs.1987.4; using the Shamir
+  interpolation-in-the-exponent and linearity identities of `[BonehShoup2023]`, Section 22.1.1,
+  Lemma 22.1 and Corollary 22.2, pp. 928-929, and Section 22.5.2, pp. 977-978). Call budgets count
+  external oracle queries and private random samples only; local computation and message sizes
+  remain unbounded.
 
 ## Model and scope
 
