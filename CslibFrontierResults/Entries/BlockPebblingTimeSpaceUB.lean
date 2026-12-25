@@ -14,8 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space.Bl
 -/
 
 register_result "block-pebbling-transducer-time-space-ub" where
-  title := "Block-pebbling O(t / log₂ t) workspace simulation for multi-bit deterministic \
-    multi-tape Turing machine transducers"
+  title := "Block-pebbling O(M / (log₂ M + 1) + 1) workspace simulation (M = max |encIn a| \
+    (t a)) for multi-bit deterministic multi-tape Turing machine transducers"
   topic := "space complexity"
   sources := [
     { paper := HopcroftPaulValiant1977, theorem := unverified, locator := unverified }
@@ -35,6 +35,11 @@ register_result "block-pebbling-transducer-time-space-ub" where
   scope := "Extends the Hopcroft–Paul–Valiant descending-DAG block-pebbling time-to-space \
     simulation from Boolean language recognition to arbitrary multi-bit deterministic multi-tape \
     Turing machine transducers f : α → β with injective encodings encIn, encOut and per-input \
-    clocks t : α → ℕ (requiring neither |encIn a| ≤ t a nor time-constructibility). Streams \
-    arbitrarily long outputs bit-by-bit onto the uncharged write-only output tape via a \
-    virtual-input QueryMachine and an amortized linear-time output-bit probe."
+    clocks t : α → ℕ (requiring neither |encIn a| ≤ t a nor time-constructibility). The proved \
+    work-tape bound is O(M / (Nat.log2 M + 1) + 1) with M = max (encIn a).length (t a) (resp. \
+    max n (t n) or max (encIn a).length (T a)), reducing to O(t / (log₂ t + 1)) when \
+    |encIn a| ≤ O(t a) and dominated by O(|encIn a| / (log₂ |encIn a| + 1)) when t a is smaller. \
+    Streams arbitrarily long outputs bit-by-bit onto the uncharged write-only output tape via a \
+    virtual-input QueryMachine and an amortized linear-time output-bit probe; \
+    computableInSpace_div_log_of_length_le produces a charged ComputableInSpaceWithOutput \
+    certificate under hlen : (fun a => (encOut (f a)).length) ≼ fun a => M / (Nat.log2 M + 1)."

@@ -50,10 +50,11 @@ The machine constructions live in two focused submodules under
   ([Williams2025]), while `Cslib.Complexity.DTIME_subset_DSPACE_div_log_via_pebbling` (in
   `CslibFrontier/Computability/Complexity/Classes/Space/HopcroftPaulValiant.lean`) establishes the
   pure-pebbling `DTIME ⊆ DSPACE` decision inclusion under `∀ n, n ≤ t n`.
-* By contrast, the theorems here give sublinear-in-time `MultiTapeTM` workspace bounds for
-  **multi-bit transducers** `f : α → β` (streaming arbitrarily long outputs up to `t a` onto the
-  uncharged write-only output tape): an evaluator-generic reduction (`exists_space_of_evaluator`)
-  together with TreeEval-free Hopcroft–Paul–Valiant pebbling instantiations (`exists_space_div_log`,
+* By contrast, the theorems here give `MultiTapeTM` workspace bounds sublinear in `max |x| t`
+  (hence sublinear in time whenever `|x| ≤ O(t)`) for **multi-bit transducers** `f : α → β`
+  (streaming arbitrarily long outputs up to `t a` onto the uncharged write-only output tape): an
+  evaluator-generic reduction (`exists_space_of_evaluator`) together with TreeEval-free
+  Hopcroft–Paul–Valiant pebbling instantiations (`exists_space_div_log`,
   `ComputableInTimeAndSpaceOfLength.exists_space_div_log`, `ComputableInO.exists_space_div_log`,
   and output-charged `computableInSpace_div_log_of_length_le`).
 
@@ -84,8 +85,8 @@ The machine constructions live in two focused submodules under
 * `Turing.MultiTapeTM.ComputableInO.exists_space_div_log`: uncharged asymptotic workspace
   `O(max |x| T / (log₂ (max |x| T) + 1))` for arbitrary multi-bit transducers.
 * `Turing.MultiTapeTM.ComputableInTimeAndSpace.computableInSpace_div_log_of_length_le`: charged
-  `ComputableInSpaceWithOutput` certificate whenever `|encOut (f a)|` is bounded by the `t / log₂ t`
-  budget.
+  `ComputableInSpaceWithOutput` certificate whenever `|encOut (f a)|` is bounded up to a constant
+  by the `max |x| t / (log₂ (max |x| t) + 1)` budget.
 
 ## References
 
@@ -331,7 +332,8 @@ theorem ComputableInTimeAndSpace.exists_space_blockPebbling
     hE_p, fun a N_virt T_probe hNV hmax =>
       driver_space_le_blockPebblingSpace k' K_p P (encIn a).length N_virt T_probe _ hNV hmax⟩
 
-/-- **Hopcroft–Paul–Valiant `O(t / log₂ t)` transducer space upper bound on `MultiTapeTM`.**
+/-- **Hopcroft–Paul–Valiant `O(max |x| t / (log₂ (max |x| t) + 1) + 1)` transducer space upper
+bound on `MultiTapeTM`.**
 Every deterministic computation `ComputableInTimeAndSpace f encIn encOut t s` (for arbitrary output
 type `β` and encoding `encOut`, without time-constructibility or `|encIn a| ≤ t a`) admits a
 `MultiTapeTM` simulator using at most
@@ -375,7 +377,8 @@ theorem ComputableInTimeAndSpaceOfLength.exists_space_div_log
     (s := fun n => c * (max n (t n) / (Nat.log2 (max n (t n)) + 1) + 1)) h₁
   exact ⟨c, t', ht'⟩
 
-/-- **Uncharged asymptotic `O(T / log₂ T)` workspace for multi-bit transducers.** -/
+/-- **Uncharged asymptotic `O(max |encIn a| (T a) / (Nat.log2 (max |encIn a| (T a)) + 1))`
+workspace for multi-bit transducers** (reducing to `O(T / log₂ T)` when `|encIn a| ≤ O(T a)`). -/
 theorem ComputableInO.exists_space_div_log
     {α β : Type*} {f : α → β} {encIn : α ↪ List Bool} {encOut : β ↪ List Bool}
     {T S : α → ℕ}
