@@ -151,9 +151,53 @@ theorem uniform_noOverflow_two_instances (HP : FourthRootHierarchyParams 16 1 16
         clippedError_self, le_rfl])
       y hy
 
+private lemma fullRate_firstOverflow {P J : ℕ} [Fact P.Prime] {V : Type} [Fintype V]
+    (HP : FourthRootHierarchyParams 16 1 16 32 8) (hK : HP.K ≤ Fintype.card V)
+    (ζ : ℝ) {scale : ℝ} (hs : 0 < scale)
+    (D : ZMod P) (ident : V → ZMod P)
+    (r : HierarchyParams.HierarchyTask.Request 0 (Fin J) (ZMod P)) (hrate : r.terminal.rate = 1)
+    (σ : HierarchyParams.H4RankEnvironment.Environment P J) (x : V) :
+    let s := ({z | r.terminal.retains (HierarchyParams.H4RankEnvironment.channels D) σ
+      (ident z)} : Finset V)
+    let signals := HierarchyParams.H4RankEnvironment.requestSignals ζ D ident r
+      (fun _ _ _ => scale) 0 σ x
+    s = univ ∧
+      IsFirstOverflow s (fun _ => HP.K) (fun _ => HP.K) (dyadicFloor scale 1) 0
+        ⟨0, signals⟩ 0 := by
+  classical
+  have hs_univ :
+      ({z | r.terminal.retains (HierarchyParams.H4RankEnvironment.channels D) σ
+        (ident z)} : Finset V) = univ := by
+    ext z
+    simp only [mem_filter, mem_univ, true_and, iff_true,
+      HierarchyParams.CorrectionRowTask.Channel.retains,
+      HierarchyParams.H4RankEnvironment.channels, hrate,
+      HierarchyParams.H4RankEnvironment.semanticSide, Real.one_rpow, mul_one, Nat.ceil_natCast]
+    exact HierarchyParams.H4RankEnvironment.full_retains _ _
+  refine ⟨hs_univ, fun _ hi => (Nat.not_lt_zero _ hi).elim, ?_⟩
+  have hfloor_lt : dyadicFloor scale 1 0 < scale := by
+    simp only [dyadicFloor, dyadicSlack, Nat.zero_add, Nat.sub_self, pow_zero, pow_one]
+    linarith
+  have hcard : HP.K ≤ #{y ∈ ({z | r.terminal.retains
+      (HierarchyParams.H4RankEnvironment.channels D) σ (ident z)} : Finset V) |
+      dyadicFloor scale 1 0 < entrySize (HierarchyParams.H4RankEnvironment.requestSignals
+        ζ D ident r (fun _ _ _ => scale) 0 σ x y)} := by
+    rw [hs_univ, filter_true_of_mem, card_univ]
+    · exact hK
+    · intro y _
+      refine hfloor_lt.trans_le ?_
+      have h0 : HierarchyParams.H4RankEnvironment.requestSignals ζ D ident r
+          (fun _ _ _ => scale) 0 σ x y 0 = scale := by
+        simp only [HierarchyParams.H4RankEnvironment.requestSignals, ↓reduceIte, hrate, div_one]
+      exact h0.symm.trans_le (apply_le_entrySize _ 0)
+  have hrank := (lt_kthLargest_iff (rank_pos HP) (dyadicFloor_nonneg hs.le 1 0)).mpr hcard
+  refine hrank.trans_le ?_
+  simp only [stepThreshold, inputRow, iterate_zero, Pi.zero_apply, add_zero, threshold]
+  exact (le_max_right _ _).trans (le_max_right _ _)
+
 /-- Extracting `Ctail` and `Cpre` once from `normalizedRequest_sharp_firstOverflow` yields a single
-pair of constants that specializes to both `(P = 2, J = 2, V = Fin 1)` and
-`(P = 3, J = 3, V = Fin 4)`. -/
+pair of constants that applies to genuinely inhabited first-overflow configurations on both
+`(P = 2, J = 2, V = Fin HP.K)` and `(P = 3, J = 3, V = Fin (HP.K + 1))`. -/
 theorem uniform_firstOverflow_two_instances (HP : FourthRootHierarchyParams 16 1 16 32 8) :
     let scale := min (HP.η / 2) (HP.toHierarchyParams.atomCap / 10000)
     let ζ := scale / 4
@@ -163,66 +207,52 @@ theorem uniform_firstOverflow_two_instances (HP : FourthRootHierarchyParams 16 1
       ⟨.row 0 .base, ⟨0, 1, []⟩, ⟨1, 1, []⟩, ⟨1, 1, []⟩⟩
     haveI : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
     haveI : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+    Nonempty (HierarchyParams.H4RankEnvironment.Environment 2 2) ∧
+    Nonempty (HierarchyParams.H4RankEnvironment.Environment 3 3) ∧
+    Nonempty (Fin HP.K) ∧
     ∃ Ctail Cpre : ℝ, 0 ≤ Ctail ∧ 0 ≤ Cpre ∧
-      (∀ (raw prep trueRaw truePrep :
-          HierarchyParams.H4RankEnvironment.Environment 2 2 → Matrix (Fin 1) (Fin 1) ℝ)
-        (σ : HierarchyParams.H4RankEnvironment.Environment 2 2) (x : Fin 1) (n : ℕ → ℕ)
-        (Δ : ℕ → Fin 1 → Fin 2 → ℝ) (m j : ℕ), j < m →
-        let s := ({z | r2.terminal.retains (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 2))
-          σ ((fun _ : Fin 1 => (0 : ZMod 2)) z)} : Finset (Fin 1))
+      (∀ (σ : HierarchyParams.H4RankEnvironment.Environment 2 2) (x : Fin HP.K),
+        let s := ({z | r2.terminal.retains
+          (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 2))
+          σ ((fun _ : Fin HP.K => (0 : ZMod 2)) z)} : Finset (Fin HP.K))
         let signals := HierarchyParams.H4RankEnvironment.requestSignals ζ (0 : ZMod 2)
-          (fun _ : Fin 1 => (0 : ZMod 2)) r2 raw prep σ x
-        let truth := HierarchyParams.H4RankEnvironment.requestSignals ζ (0 : ZMod 2)
-          (fun _ : Fin 1 => (0 : ZMod 2)) r2 trueRaw truePrep σ x
-        IsFirstOverflow s n (fun _ => HP.K) (dyadicFloor scale m) Δ ⟨0, signals⟩ j →
-        (∀ y ∈ s, 0 ≤ trueRaw σ x y / r2.terminal.rate) →
-        (∀ τ a b, truePrep τ a b ∈ Set.Icc 0 1) →
-        (∀ i, j ≤ i → i < m → HP.K ≤ n i) →
-        ∀ ε : ℕ → ℝ, (∀ i < m, 0 ≤ ε i) →
-        (∀ i < j, ∀ y ∈ s, scale / 2 ≤ truth y 0 →
-          clippedError (truth y 0) (truth y 1) (uncompressedRow Δ signals (i + 1) y) ≤ ε i) →
-        (∀ i, j ≤ i → i < m → ∀ y ∈ s,
-          clippedError (truth y 0) (truth y 1) (uncompressedRow Δ signals (i + 1) y) ≤ ε i) →
-        ∀ y ∈ s,
-        let a := iterate s n (fun _ => HP.K) (dyadicFloor scale m) Δ ⟨0, signals⟩ m
-        |(if r2.usage.retains (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 2)) σ 0 then
-            output HP ζ (a.row y 0) (a.row y 1) (firstRank s HP.K a.defaultValue a.row)
-          else 0) ^ (4⁻¹ : ℝ) -
-          HierarchyParams.H4RankEnvironment.normalizedRequest (0 : ZMod 2)
-            (fun _ : Fin 1 => (0 : ZMod 2)) r2 HP.toHierarchyParams.atomCutoff HP.ρ HP.K
-            trueRaw truePrep σ x y ^ (4⁻¹ : ℝ)| ≤
-          Cpre * ∑ i ∈ range j, dyadicFloor scale m i * ε i +
-            Ctail * ∑ i ∈ Ico j m, 28 ^ (m - i) * ε i) ∧
-      (∀ (raw prep trueRaw truePrep :
-          HierarchyParams.H4RankEnvironment.Environment 3 3 → Matrix (Fin 4) (Fin 4) ℝ)
-        (σ : HierarchyParams.H4RankEnvironment.Environment 3 3) (x : Fin 4) (n : ℕ → ℕ)
-        (Δ : ℕ → Fin 4 → Fin 2 → ℝ) (m j : ℕ), j < m →
-        let s := ({z | r3.terminal.retains (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 3))
-          σ (z.val : ZMod 3)} : Finset (Fin 4))
+          (fun _ : Fin HP.K => (0 : ZMod 2)) r2 (fun _ _ _ => scale) 0 σ x
+        let a := iterate s (fun _ => HP.K) (fun _ => HP.K) (dyadicFloor scale 1) 0
+          ⟨0, signals⟩ 1
+        IsFirstOverflow s (fun _ => HP.K) (fun _ => HP.K) (dyadicFloor scale 1) 0
+          ⟨0, signals⟩ 0 ∧
+        ∀ (ε : ℕ → ℝ), (∀ i < 1, 0 ≤ ε i) → ∀ y : Fin HP.K,
+          y ∈ s ∧
+          |(if r2.usage.retains (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 2))
+              σ 0 then
+              output HP ζ (a.row y 0) (a.row y 1) (firstRank s HP.K a.defaultValue a.row)
+            else 0) ^ (4⁻¹ : ℝ) -
+            HierarchyParams.H4RankEnvironment.normalizedRequest (0 : ZMod 2)
+              (fun _ : Fin HP.K => (0 : ZMod 2)) r2 HP.toHierarchyParams.atomCutoff HP.ρ HP.K
+              (fun _ _ _ => scale) 0 σ x y ^ (4⁻¹ : ℝ)| ≤
+            Cpre * ∑ i ∈ range 0, dyadicFloor scale 1 i * ε i +
+              Ctail * ∑ i ∈ Ico 0 1, 28 ^ (1 - i) * ε i) ∧
+      (∀ (σ : HierarchyParams.H4RankEnvironment.Environment 3 3) (x : Fin (HP.K + 1)),
+        let s := ({z | r3.terminal.retains
+          (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 3))
+          σ (z.val : ZMod 3)} : Finset (Fin (HP.K + 1)))
         let signals := HierarchyParams.H4RankEnvironment.requestSignals ζ (0 : ZMod 3)
-          (fun v : Fin 4 => (v.val : ZMod 3)) r3 raw prep σ x
-        let truth := HierarchyParams.H4RankEnvironment.requestSignals ζ (0 : ZMod 3)
-          (fun v : Fin 4 => (v.val : ZMod 3)) r3 trueRaw truePrep σ x
-        IsFirstOverflow s n (fun _ => HP.K) (dyadicFloor scale m) Δ ⟨0, signals⟩ j →
-        (∀ y ∈ s, 0 ≤ trueRaw σ x y / r3.terminal.rate) →
-        (∀ τ a b, truePrep τ a b ∈ Set.Icc 0 1) →
-        (∀ i, j ≤ i → i < m → HP.K ≤ n i) →
-        ∀ ε : ℕ → ℝ, (∀ i < m, 0 ≤ ε i) →
-        (∀ i < j, ∀ y ∈ s, scale / 2 ≤ truth y 0 →
-          clippedError (truth y 0) (truth y 1) (uncompressedRow Δ signals (i + 1) y) ≤ ε i) →
-        (∀ i, j ≤ i → i < m → ∀ y ∈ s,
-          clippedError (truth y 0) (truth y 1) (uncompressedRow Δ signals (i + 1) y) ≤ ε i) →
-        ∀ y ∈ s,
-        let a := iterate s n (fun _ => HP.K) (dyadicFloor scale m) Δ ⟨0, signals⟩ m
-        |(if r3.usage.retains (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 3)) σ
-            (y.val : ZMod 3) then
-            output HP ζ (a.row y 0) (a.row y 1) (firstRank s HP.K a.defaultValue a.row)
-          else 0) ^ (4⁻¹ : ℝ) -
-          HierarchyParams.H4RankEnvironment.normalizedRequest (0 : ZMod 3)
-            (fun v : Fin 4 => (v.val : ZMod 3)) r3 HP.toHierarchyParams.atomCutoff HP.ρ HP.K
-            trueRaw truePrep σ x y ^ (4⁻¹ : ℝ)| ≤
-          Cpre * ∑ i ∈ range j, dyadicFloor scale m i * ε i +
-            Ctail * ∑ i ∈ Ico j m, 28 ^ (m - i) * ε i) := by
+          (fun v : Fin (HP.K + 1) => (v.val : ZMod 3)) r3 (fun _ _ _ => scale) 0 σ x
+        let a := iterate s (fun _ => HP.K) (fun _ => HP.K) (dyadicFloor scale 1) 0
+          ⟨0, signals⟩ 1
+        IsFirstOverflow s (fun _ => HP.K) (fun _ => HP.K) (dyadicFloor scale 1) 0
+          ⟨0, signals⟩ 0 ∧
+        ∀ (ε : ℕ → ℝ), (∀ i < 1, 0 ≤ ε i) → ∀ y : Fin (HP.K + 1),
+          y ∈ s ∧
+          |(if r3.usage.retains (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 3))
+              σ (y.val : ZMod 3) then
+              output HP ζ (a.row y 0) (a.row y 1) (firstRank s HP.K a.defaultValue a.row)
+            else 0) ^ (4⁻¹ : ℝ) -
+            HierarchyParams.H4RankEnvironment.normalizedRequest (0 : ZMod 3)
+              (fun v : Fin (HP.K + 1) => (v.val : ZMod 3)) r3 HP.toHierarchyParams.atomCutoff
+              HP.ρ HP.K (fun _ _ _ => scale) 0 σ x y ^ (4⁻¹ : ℝ)| ≤
+            Cpre * ∑ i ∈ range 0, dyadicFloor scale 1 i * ε i +
+              Ctail * ∑ i ∈ Ico 0 1, 28 ^ (1 - i) * ε i) := by
   classical
   let scale := min (HP.η / 2) (HP.toHierarchyParams.atomCap / 10000)
   let ζ := scale / 4
@@ -239,14 +269,47 @@ theorem uniform_firstOverflow_two_instances (HP : FourthRootHierarchyParams 16 1
   obtain ⟨Cp, hCp, hbound⟩ := hfo scale hs le_rfl
   have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
   have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-  exact ⟨Ct, Cp, hCt, hCp,
-    fun raw prep trueRaw truePrep σ x n Δ m j hj hover hd hc hn ε hε hp ht y hy =>
-      hbound (P := 2) (J := 2) (V := Fin 1) (0 : ZMod 2) (fun _ => 0)
-        ⟨.row 0 .base, ⟨0, 1, []⟩, ⟨1, 1, []⟩, ⟨1, 1, []⟩⟩ ⟨by decide, rfl, rfl⟩
-        raw prep trueRaw truePrep σ x n Δ m j hj hover hd hc hn ε hε hp ht y hy,
-    fun raw prep trueRaw truePrep σ x n Δ m j hj hover hd hc hn ε hε hp ht y hy =>
-      hbound (P := 3) (J := 3) (V := Fin 4) (0 : ZMod 3) (fun v => (v.val : ZMod 3))
-        ⟨.row 0 .base, ⟨0, 1, []⟩, ⟨1, 1, []⟩, ⟨1, 1, []⟩⟩ ⟨by decide, rfl, rfl⟩
-        raw prep trueRaw truePrep σ x n Δ m j hj hover hd hc hn ε hε hp ht y hy⟩
+  refine ⟨inferInstance, inferInstance, ⟨⟨0, rank_pos HP⟩⟩, Ct, Cp, hCt, hCp, fun σ x => ?_,
+    fun σ x => ?_⟩
+  · have ⟨hs_univ, hover⟩ := fullRate_firstOverflow (P := 2) (J := 2) (V := Fin HP.K) HP
+      (by simp only [Fintype.card_fin, le_rfl]) ζ hs (0 : ZMod 2) (fun _ => 0)
+      ⟨.row 0 .base, ⟨0, 1, []⟩, ⟨1, 1, []⟩, ⟨1, 1, []⟩⟩ rfl σ x
+    refine ⟨hover, fun ε hε y => ?_⟩
+    have hy : y ∈ ({z | (⟨.row 0 .base, ⟨0, 1, []⟩, ⟨1, 1, []⟩, ⟨1, 1, []⟩⟩ :
+        HierarchyParams.HierarchyTask.Request 0 (Fin 2) (ZMod 2)).terminal.retains
+        (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 2)) σ 0} : Finset (Fin HP.K)) := by
+      rw [hs_univ]
+      exact mem_univ y
+    refine ⟨hy, hbound (P := 2) (J := 2) (V := Fin HP.K) (0 : ZMod 2) (fun _ => 0)
+      ⟨.row 0 .base, ⟨0, 1, []⟩, ⟨1, 1, []⟩, ⟨1, 1, []⟩⟩ ⟨by decide, rfl, rfl⟩
+      (fun _ _ _ => scale) 0 (fun _ _ _ => scale) 0 σ x (fun _ => HP.K) 0 1 0 Nat.zero_lt_one
+      hover (fun _ _ => by simp only [div_one]; exact hs.le)
+      (fun _ _ _ => ⟨le_rfl, zero_le_one⟩) (fun _ _ _ => le_rfl) ε hε
+      (fun _ hi => (Nat.not_lt_zero _ hi).elim)
+      (fun i _ hi y _ => by
+        simp only [uncompressedRow, Pi.zero_apply, sum_const_zero, add_zero, clippedError_self]
+        exact hε i hi)
+      y hy⟩
+  · have ⟨hs_univ, hover⟩ := fullRate_firstOverflow (P := 3) (J := 3) (V := Fin (HP.K + 1)) HP
+      (by simp only [Fintype.card_fin]; omega) ζ hs (0 : ZMod 3) (fun v => (v.val : ZMod 3))
+      ⟨.row 0 .base, ⟨0, 1, []⟩, ⟨1, 1, []⟩, ⟨1, 1, []⟩⟩ rfl σ x
+    refine ⟨hover, fun ε hε y => ?_⟩
+    have hy : y ∈ ({z | (⟨.row 0 .base, ⟨0, 1, []⟩, ⟨1, 1, []⟩, ⟨1, 1, []⟩⟩ :
+        HierarchyParams.HierarchyTask.Request 0 (Fin 3) (ZMod 3)).terminal.retains
+        (HierarchyParams.H4RankEnvironment.channels (0 : ZMod 3)) σ
+        (z.val : ZMod 3)} : Finset (Fin (HP.K + 1))) := by
+      rw [hs_univ]
+      exact mem_univ y
+    refine ⟨hy, hbound (P := 3) (J := 3) (V := Fin (HP.K + 1)) (0 : ZMod 3)
+      (fun v => (v.val : ZMod 3))
+      ⟨.row 0 .base, ⟨0, 1, []⟩, ⟨1, 1, []⟩, ⟨1, 1, []⟩⟩ ⟨by decide, rfl, rfl⟩
+      (fun _ _ _ => scale) 0 (fun _ _ _ => scale) 0 σ x (fun _ => HP.K) 0 1 0 Nat.zero_lt_one
+      hover (fun _ _ => by simp only [div_one]; exact hs.le)
+      (fun _ _ _ => ⟨le_rfl, zero_le_one⟩) (fun _ _ _ => le_rfl) ε hε
+      (fun _ hi => (Nat.not_lt_zero _ hi).elim)
+      (fun i _ hi y _ => by
+        simp only [uncompressedRow, Pi.zero_apply, sum_const_zero, add_zero, clippedError_self]
+        exact hε i hi)
+      y hy⟩
 
 end NormalizedAtomSharpTests
