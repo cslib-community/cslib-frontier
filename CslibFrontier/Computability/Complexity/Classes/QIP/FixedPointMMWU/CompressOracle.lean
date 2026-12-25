@@ -26,8 +26,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Polynomial-Space Entry-Oracle Lift Through `QIP` Round Compression
 
-This module is an unregistered, oracle-parameterized intermediate step toward `QIP = PSPACE`
-(`ROADMAP.md`). It lifts any polynomial-space entry oracle supplying exact `GaussianInt / (√2) ^ h`
+This module provides the oracle-parameterized round-compression step used to prove `QIP = PSPACE`
+in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`. It lifts any polynomial-space entry
+oracle supplying exact `GaussianInt / (√2) ^ h`
 matrix entries of an `m`-message finite-dimensional `Cslib.Quantum.QIPVerifier` (`1 ≤ m`) directly
 through the iterated round-halving verifier `Cslib.Quantum.compressToThreeVerifier`
 (`CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization`, after [KitaevWatrous2000]
@@ -57,10 +58,11 @@ a polynomially many-message (`1 ≤ m`), perfectly complete verifier family in
 inverse-polynomial gap (polynomially bounded `qip3FpGapInv 1 s`) and a polynomial-space exact
 entry oracle (`Cslib.Quantum.QIPMultiRoundOracle`) representing the verifier wherever `0 ≤ s`.
 
-This module does **not** prove uniform `Cslib.Complexity.QIP ⊆ Cslib.Complexity.PSPACE` or
+This module does **not** itself prove uniform `Cslib.Complexity.QIP ⊆ Cslib.Complexity.PSPACE` or
 `QIP = PSPACE`: constructing a `Cslib.Quantum.QIPMultiRoundOracle` from
-`Cslib.Quantum.UniformInteractiveVerifier` circuits, padding `0`-message verifiers, and reducing
-imperfect completeness to perfect completeness remain outside this module.
+`Cslib.Quantum.InputUniformInteractiveVerifier` circuits, padding `0`-message verifiers, reducing
+imperfect completeness to perfect completeness at threshold `1 / 2`, and assembling `QIP = PSPACE`
+are carried out in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`.
 
 ## Main definitions
 
@@ -1227,7 +1229,8 @@ section Containment
 attribute [local irreducible] encNat encRat qip3FpPrecision qip3FpGapInv
 
 /-- **Promise-`PSPACE` containment from a multi-round `QIP` entry oracle** (an oracle-parameterized
-intermediate step toward `QIP = PSPACE` in `ROADMAP.md`; does not construct the oracle from uniform
+step used for `QIP = PSPACE` in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`; does
+not itself construct the oracle from uniform
 circuits or reduce imperfect completeness to `1`): if a promise problem `X` is separated by a
 family of `O.messages a`-message verifiers `V a` (`1 ≤ O.messages a`, with `O.messages`
 polynomially bounded) with perfect completeness `qipUnitaryValue (V a) = 1` on `X.yes` and

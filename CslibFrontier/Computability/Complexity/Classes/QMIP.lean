@@ -102,11 +102,11 @@ private theorem proverWires_singleProver (V : UniformInteractiveVerifier) (n p :
   · change ((V.proverWires n p (Fin.castAdd p k) : Fin _).val) =
       ((singleProver V).proverWires n p 0 (Fin.castAdd p k)).val
     rw [UniformMultiproverVerifier.proverWires_castAdd]
-    simp [UniformInteractiveVerifier.proverWires]
+    simp [UniformInteractiveVerifier.proverWires, interactionProverWires]
   · change ((V.proverWires n p (Fin.natAdd (V.messageWidth n) r) : Fin _).val) =
       ((singleProver V).proverWires n p 0 (Fin.natAdd (V.messageWidth n) r)).val
     rw [UniformMultiproverVerifier.proverWires_natAdd]
-    simp [UniformInteractiveVerifier.proverWires]
+    simp [UniformInteractiveVerifier.proverWires, interactionProverWires]
 
 private theorem interaction_singleProver (V : UniformInteractiveVerifier) (n p : ℕ)
     (s : V.Strategy n p) :
@@ -120,7 +120,7 @@ private theorem interaction_singleProver (V : UniformInteractiveVerifier) (n p :
     rfl
   have hP := proverWires_singleProver V n p
   simp only [UniformMultiproverVerifier.interaction, UniformInteractiveVerifier.interaction,
-    Circuit.mapWires_append, Circuit.mapWires_mapWires]
+    interactionCircuit, Circuit.mapWires_append, Circuit.mapWires_mapWires]
   congr 1
   simp only [Circuit.mapWires, List.map_flatten, List.map_ofFn]
   refine congrArg List.flatten (congrArg List.ofFn (funext fun j => ?_))
@@ -130,7 +130,7 @@ private theorem interaction_singleProver (V : UniformInteractiveVerifier) (n p :
   · change _ = (Circuit.mapWires (V.verifierWires n p) _).mapWires e
     rw [Circuit.mapWires_mapWires, hV]
     rfl
-  · simp [PlacedGate.mapWires, hP]
+  · simp [PlacedGate.mapWires, ← hP, UniformInteractiveVerifier.proverWires]
 
 private theorem embedState_cast_eq (V : UniformInteractiveVerifier) (x : List Bool) {p : ℕ}
     (state : Qubits (1 * p)) :
@@ -311,7 +311,7 @@ private theorem exists_singleProver_strategy (V : UniformInteractiveVerifier) (x
       Fin.natAddEmb (V.privateWidth x.length + V.messageWidth x.length) := by
     ext i
     simp only [Function.Embedding.trans_apply, UniformInteractiveVerifier.proverWires,
-      blockEmb_apply_val, Fin.natAddEmb_apply, Fin.val_natAdd]
+      interactionProverWires, blockEmb_apply_val, Fin.natAddEmb_apply, Fin.val_natAdd]
     omega
   have hm : 0 < V.privateWidth x.length + V.messageWidth x.length :=
     Nat.lt_of_lt_of_le (V.privateWidth_pos x.length) (Nat.le_add_right _ _)

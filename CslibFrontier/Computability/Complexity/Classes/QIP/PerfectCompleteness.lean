@@ -15,7 +15,8 @@ import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Intern
 /-!
 # Single-Instance Finite-Dimensional Perfect Completeness for QIP Verifiers
 
-Single-instance finite-dimensional step toward `QIP = PSPACE` (`ROADMAP.md`) and uniform
+Single-instance finite-dimensional step supporting `QIP = PSPACE` (proved in
+`CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`) and uniform
 `QIP(m, a, b) ⊆ QIP(3, 1, ε)` (related prior issue #12378, marked not planned on 2026-12-21);
 this module does not prove uniform gate compilation over `UniformInteractiveVerifier`, the
 uniform complexity-class statement `QIP(3) = QIP`, or `QIP ⊆ PSPACE`. It formalizes, for one

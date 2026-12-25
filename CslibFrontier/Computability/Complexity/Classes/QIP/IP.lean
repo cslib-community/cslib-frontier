@@ -23,8 +23,9 @@ import Mathlib.Tactic.Linarith
 /-!
 # `AM[poly] ⊆ QIP`, `IP ⊆ QIP`, and `PSPACE ⊆ QIP`
 
-This module proves intermediate inclusions toward the open `QIP = PSPACE` landmark
-(`ROADMAP.md`): every polynomial-round public-coin Arthur–Merlin game
+This module proves the classical-to-quantum inclusions supplying the `PSPACE ⊆ QIP` direction of
+`QIP = PSPACE` (`CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`): every
+polynomial-round public-coin Arthur–Merlin game
 (`Cslib.Complexity.AMPolyGameClass`, `Cslib.Complexity.AMPolyRounds`) is simulated by a
 polynomial-time uniform quantum interactive proof (`Cslib.Quantum.UniformInteractiveVerifier`) over
 a single-qubit message register, giving:
@@ -39,9 +40,11 @@ a single-qubit message register, giving:
   `Cslib.Complexity.AMPolyRounds_subset_QIP`), proved directly from the library's uniform quantum
   interactive proof model [Watrous2008, §VI.1, pp. 25–26].
 
-These results are unregistered intermediate milestone steps (not recorded in
-`CslibFrontierResults/`) on the path to `QIP = PSPACE`; the reverse inclusion `QIP ⊆ PSPACE`
-remains open.
+The matching upper bound and full equalities `Cslib.Complexity.QIP_eq_PSPACE` and
+`Cslib.Complexity.PromiseQIP_eq_promiseClass_PSPACE` (along with the full-input-generated
+counterparts `Cslib.Complexity.QIPInput_eq_PSPACE` and
+`Cslib.Complexity.PromiseQIPInput_eq_promiseClass_PSPACE`) are proved in
+`CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`.
 
 ## Model conventions
 
@@ -1005,9 +1008,10 @@ private theorem interaction_ofAMGame_eq (strategy : (ofAMGame g hg F).Strategy n
       simp [ofAMGame]
     rw [hturn, liftV_map_ofAMGame g hg F n p hwf_i, exchangeTurnCodes, Circuit.ofCodes_append]
     split_ifs <;> simp
-  rw [interaction]
+  rw [interaction, interactionCircuit]
   dsimp only
-  rw [hfn, finalTurn_mapWires_eq, ← List.append_assoc, flatten_regroup (amL g n)
+  rw [← verifierWires, ← proverWires, hfn, finalTurn_mapWires_eq, ← List.append_assoc,
+    flatten_regroup (amL g n)
     (fun i => Circuit.ofCodes (amN g hg F n p)
       (recordCodes n (amM g F n) i ((bitPattern (g n)).getD i .verifier)))
     (fun i => Circuit.ofCodes (amN g hg F n p)
@@ -1040,7 +1044,7 @@ private theorem preservesWire_roundCircuit (strategy : (ofAMGame g hg F).Strateg
       · rw [hpl] at hc
         simp at hc
   · refine preservesWire_placedGate fun j => ?_
-    simp only [proverWires, blockEmb_apply_val]
+    simp only [proverWires, interactionProverWires, blockEmb_apply_val]
     have hi := i.isLt
     omega
   · refine preservesWire_ofCodes fun c hc => ?_
@@ -1212,7 +1216,7 @@ private theorem soundness_step_verifier (strategy : (ofAMGame g hg F).Strategy n
     ⟨_, strategy ((⟨i, hi⟩ : Fin (amL g n)).cast (length_exchangeTurns_ofAMGame g hg F n).symm),
       (ofAMGame g hg F).proverWires n p⟩
   have hpg : ∀ j, amW0 g F n + amL g n ≤ (pg.wires j : ℕ) := fun j => by
-    simp only [pg, proverWires, blockEmb_apply_val]
+    simp only [pg, proverWires, interactionProverWires, blockEmb_apply_val]
     omega
   have hφ₁ (z : Fin (amN g hg F n p) → Bool) (hz : φ₁.ofLp z ≠ 0) :=
     valid_after_clear g hg F n p hi hφ z hz
@@ -1269,7 +1273,7 @@ private theorem soundness_step_prover (strategy : (ofAMGame g hg F).Strategy n p
     ⟨_, strategy ((⟨i, hi⟩ : Fin (amL g n)).cast (length_exchangeTurns_ofAMGame g hg F n).symm),
       (ofAMGame g hg F).proverWires n p⟩
   have hpg : ∀ j, amW0 g F n + amL g n ≤ (pg.wires j : ℕ) := fun j => by
-    simp only [pg, proverWires, blockEmb_apply_val]
+    simp only [pg, proverWires, interactionProverWires, blockEmb_apply_val]
     omega
   set φ₂ := pg.eval φ₁
   set φ₃ := (Circuit.ofCodes (amN g hg F n p) [⟨false, n + i, [amM g F n]⟩]).eval φ₂
@@ -1804,8 +1808,8 @@ theorem acceptProb_ofAMGame_le (g : ℕ → GameShape)
   have hMeq := amM_eq g F x.length
   have hN := amN_eq g hg F x.length p
   have ho_lt : x.length + amL g x.length + 1 < amN g hg F x.length p := by omega
-  rw [acceptProb, Circuit.run, interaction_ofAMGame_eq, Circuit.eval_append,
-    measureProb_eval_swapCodes (by omega) ho_lt]
+  rw [acceptProb, interactionAcceptProb, ← interaction, Circuit.run, interaction_ofAMGame_eq,
+    Circuit.eval_append, measureProb_eval_swapCodes (by omega) ho_lt]
   have hinit := inputState_valid (L := amL g x.length) (W0 := amW0 g F x.length)
     (N := amN g hg F x.length p) x (by omega) (by omega)
   have hbound := soundness_tail g hg F x.length p strategy rfl (amL g x.length) []
@@ -1837,8 +1841,8 @@ theorem exists_strategy_ofAMGame (g : ℕ → GameShape)
   have hN := amN_eq g hg F x.length (transcriptLength (g x.length))
   have ho_lt : x.length + amL g x.length + 1 <
       amN g hg F x.length (transcriptLength (g x.length)) := by omega
-  rw [acceptProb, Circuit.run, interaction_ofAMGame_eq, Circuit.eval_append,
-    measureProb_eval_swapCodes (by omega) ho_lt]
+  rw [acceptProb, interactionAcceptProb, ← interaction, Circuit.run, interaction_ofAMGame_eq,
+    Circuit.eval_append, measureProb_eval_swapCodes (by omega) ho_lt]
   have hinit : HonestBasis x.length (amL g x.length) (amW0 g F x.length)
       (amN g hg F x.length (transcriptLength (g x.length))) 0 x [] (inputState _ x) :=
     ⟨inputState_valid x (by omega) (by omega), fun _ hj => absurd hj (Nat.not_lt_zero _),
@@ -1892,7 +1896,7 @@ theorem AMPolyGameClass_subset_QIP (π : ℕ → List GamePlayer) :
     linarith
 
 /-- **`AM[k(n)] ⊆ QIP`**: every alternating polynomial-round Arthur–Merlin class is contained in
-`QIP` (unregistered intermediate step toward `QIP = PSPACE`). -/
+`QIP`. -/
 theorem AMPolyRounds_subset_QIP (k : ℕ → ℕ) : AMPolyRounds enc k ⊆ QIP enc :=
   AMPolyGameClass_subset_QIP _
 
@@ -1900,8 +1904,9 @@ theorem AMPolyRounds_subset_QIP (k : ℕ → ℕ) : AMPolyRounds enc k ⊆ QIP e
 `Cslib.Complexity.IP_subset_AMPolyRounds`
 (`CslibFrontier.Computability.Complexity.Classes.IP.Games.Oracle`, following
 [GoldwasserSipser1986], §4.2, pp. 64–67 as mapped in
-`CslibFrontier.Computability.Complexity.Classes.IP.Games.PolyRounds`). This is an unregistered
-intermediate step toward `QIP = PSPACE` (`ROADMAP.md`), where `QIP ⊆ PSPACE` remains open. -/
+`CslibFrontier.Computability.Complexity.Classes.IP.Games.PolyRounds`). Combined with
+`PSPACE_subset_IP`, this supplies the `PSPACE ⊆ QIP` direction of `QIP = PSPACE`
+(`CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`). -/
 theorem IP_subset_QIP : IP enc ⊆ QIP enc := by
   intro A hA
   obtain ⟨k, _, hk⟩ := IP_subset_AMPolyRounds hA
@@ -1909,8 +1914,10 @@ theorem IP_subset_QIP : IP enc ⊆ QIP enc := by
 
 /-- **`PSPACE ⊆ QIP`**: every language in `PSPACE` has a quantum interactive proof, via Shamir's
 theorem `Cslib.Complexity.PSPACE_subset_IP`
-(`CslibFrontier.Computability.Complexity.Classes.IP.Shamir`, [Shamir1992]). This is an unregistered
-intermediate step toward `QIP = PSPACE` (`ROADMAP.md`), where `QIP ⊆ PSPACE` remains open. -/
+(`CslibFrontier.Computability.Complexity.Classes.IP.Shamir`, [Shamir1992]). The matching upper bound
+and full equalities `Cslib.Complexity.QIP_eq_PSPACE` and
+`Cslib.Complexity.PromiseQIP_eq_promiseClass_PSPACE` are proved in
+`CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`. -/
 theorem PSPACE_subset_QIP : PSPACE enc ⊆ QIP enc :=
   fun _ hA => IP_subset_QIP (PSPACE_subset_IP enc hA)
 

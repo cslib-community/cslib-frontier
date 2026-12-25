@@ -827,8 +827,8 @@ private theorem firstBitVerifier_qipUnitaryValue (x : List Bool) :
   have hacc (p : ℕ) (s : firstBitVerifier.Strategy x.length p) :
       firstBitVerifier.acceptProb x s = if x.headD false then 1 else 0 := by
     have hinter : firstBitVerifier.interaction x.length s = [] := rfl
-    unfold UniformInteractiveVerifier.acceptProb
-    rw [hinter, Circuit.run, Circuit.eval_nil]
+    unfold UniformInteractiveVerifier.acceptProb interactionAcceptProb
+    rw [← UniformInteractiveVerifier.interaction, hinter, Circuit.run, Circuit.eval_nil]
     change measureProb (ket (inputState (x.length + 1 + 0 + p) x))
       (accepting (x.length + 1 + 0 + p)) = _
     rw [measureProb_ket]

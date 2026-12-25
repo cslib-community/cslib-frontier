@@ -24,15 +24,21 @@ This module defines polynomial-time quantum interactive verifiers whose register
 `Cslib.Quantum.PhaseGateCode` circuit turns are generated directly from the **full binary input**
 `x : List Bool` (encoded with `encBits`) rather than from the unary input length `x.length`,
 starting every register in the all-zero basis state `|0…0⟩` with no `x.length ≤ privateWidth x`
-requirement. This matches the polynomial-time-generated verifier convention of
-[JainJiUpadhyayWatrous2011, §1.2 and §2.4] and [Watrous2008, §VI.1] over the `PhaseGateCode` gate
-set (Hadamard, NOT, CNOT, Toffoli, `S = diag(1, i)`, controlled-`S`, and their inverses, which
-contains Toffoli, Hadamard, and `S`).
+requirement. Full-word polynomial-time circuit generation follows
+[JainJiUpadhyayWatrous2011, §2.4] (see also §1.2) over the `PhaseGateCode` gate set (Hadamard, NOT,
+CNOT, Toffoli, `S = diag(1, i)`, controlled-`S`, and their inverses, which contains Toffoli,
+Hadamard, and `S`); by contrast, [Watrous2008, §VI.1] describes the length-indexed convention with
+an output qubit, formalized by `Cslib.Quantum.UniformInteractiveVerifier` in
+`CslibFrontier.Computability.Circuit.Quantum.Interactive`.
 
-As in `Cslib.Quantum.UniformInteractiveVerifier`, each turn in `exchangeTurns x` is followed by an
-arbitrary finite-dimensional prover unitary on the shared message register and the prover's private
-register, a prover-first (odd-message) protocol uses an empty initial verifier turn, and the final
-verifier turn ends by measuring qubit `0` of the verifier's private register.
+Both verifier models share the fixed-instance wire embeddings, alternating circuit, and measurement
+semantics (`Cslib.Quantum.interactionVerifierWires`, `Cslib.Quantum.interactionProverWires`,
+`Cslib.Quantum.interactionCircuit`, and `Cslib.Quantum.interactionAcceptProb`) from
+`CslibFrontier.Computability.Circuit.Quantum.Interactive`, instantiated here at the all-zero
+initial basis state `fun _ => false`. Each turn in `exchangeTurns x` is followed by an arbitrary
+finite-dimensional prover unitary on the shared message register and the prover's private register,
+a prover-first (odd-message) protocol uses an empty initial verifier turn, and the final verifier
+turn ends by measuring qubit `0` of the verifier's private register.
 
 * **Single-instance `QIPVerifier` bridge.** Fixing any input `x`, `V.toQIPVerifier x` delegates
   directly to `Cslib.Quantum.UniformInteractiveVerifier.toQIPVerifier` on the empty input `[]`
@@ -44,10 +50,11 @@ verifier turn ends by measuring qubit `0` of the verifier's private register.
   `Cslib.Quantum.inputPrepCodes x` (a NOT gate on every wire `i < x.length` with `x[i] = true`,
   built from `Cslib.Quantum.GateCode.flipCodes`) to the first verifier turn, preserving acceptance
   probability exactly against every finite-dimensional prover strategy and giving
-  `PromiseQIP enc ⊆ PromiseQIPInput enc` and `QIP enc ⊆ QIPInput enc`.
+  `PromiseQIP enc ⊆ PromiseQIPInput enc`.
 
-The reverse inclusions and exact equalities `PromiseQIPInput enc = PromiseQIP enc =
-promiseClass (PSPACE enc)` and `QIPInput enc = QIP enc = PSPACE enc` are proved in
+The direct upper bound `PromiseQIPInput enc ⊆ promiseClass (PSPACE enc)` and the four class
+equalities `PromiseQIPInput enc = promiseClass (PSPACE enc)`, `QIPInput enc = PSPACE enc`,
+`PromiseQIP enc = promiseClass (PSPACE enc)`, and `QIP enc = PSPACE enc` are proved in
 `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE`.
 
 ## Main definitions
@@ -75,13 +82,11 @@ promiseClass (PSPACE enc)` and `QIPInput enc = QIP enc = PSPACE enc` are proved 
 * `Cslib.Quantum.UniformInteractiveVerifier.acceptProb_toInputUniform`: exact preservation of
   acceptance probability against every finite-dimensional prover strategy.
 * `Cslib.Complexity.mem_PromiseQIPInput_iff_qipUnitaryValue`,
-  `Cslib.Complexity.mem_PromiseQIPInput_iff_qipChannelValue`,
-  `Cslib.Complexity.mem_QIPInput_iff_qipUnitaryValue`,
-  `Cslib.Complexity.mem_QIPInput_iff_qipChannelValue`: unitary-value and CPTP-channel-value
-  characterizations of `PromiseQIPInput` and `QIPInput`.
-* `Cslib.Complexity.PromiseQIP_subset_PromiseQIPInput`,
-  `Cslib.Complexity.QIP_subset_QIPInput`: length-uniform `QIP` embeds into full-input-generated
-  `QIPInput`.
+  `Cslib.Complexity.mem_PromiseQIPInput_iff_qipChannelValue`: unitary-value and CPTP-channel-value
+  characterizations of `PromiseQIPInput` (and, definitionally via `PromiseProblem.ofSet`, of
+  `QIPInput`).
+* `Cslib.Complexity.PromiseQIP_subset_PromiseQIPInput`: length-uniform `PromiseQIP` embeds into
+  full-input-generated `PromiseQIPInput`.
 
 ## References
 
@@ -133,37 +138,35 @@ abbrev Strategy (x : List Bool) (p : ℕ) :=
 /-- Verifier-private and message qubits form the initial block of the joint register. -/
 @[expose] def verifierWires (x : List Bool) (p : ℕ) :
     Fin (V.privateWidth x + V.messageWidth x) ↪ Fin (V.privateWidth x + V.messageWidth x + p) :=
-  Fin.castAddEmb p
+  interactionVerifierWires (V.privateWidth x) (V.messageWidth x) p
 
 /-- Message and prover-private qubits form the final block of the joint register. -/
 @[expose] def proverWires (x : List Bool) (p : ℕ) :
     Fin (V.messageWidth x + p) ↪ Fin (V.privateWidth x + V.messageWidth x + p) :=
-  blockEmb (V.privateWidth x) (Nat.add_assoc _ _ _).ge
+  interactionProverWires (V.privateWidth x) (V.messageWidth x) p
 
 /-- Execute the protocol on input `x` using one shared message register. Each exchange turn is
 followed by the corresponding prover response; the final verifier turn comes last. -/
 @[expose] noncomputable def interaction (x : List Bool) {p : ℕ} (strategy : V.Strategy x p) :
     Circuit (V.privateWidth x + V.messageWidth x + p) :=
-  let verifierTurn := fun gs => (Circuit.ofPhaseCodes _ gs).mapWires (V.verifierWires x p)
-  (List.ofFn fun i : Fin (V.exchangeTurns x).length =>
-    verifierTurn (V.exchangeTurns x)[i] ++ [⟨_, strategy i, V.proverWires x p⟩]).flatten ++
-    verifierTurn (V.finalTurn x)
+  interactionCircuit (V.privateWidth x) (V.messageWidth x) (V.exchangeTurns x) (V.finalTurn x)
+    strategy
 
 /-- Acceptance probability on input `x` against `strategy`: run `V.interaction x strategy` from the
 all-zero basis state and measure qubit `0` of the verifier's private register. -/
 @[expose] noncomputable def acceptProb (x : List Bool) {p : ℕ} (strategy : V.Strategy x p) : ℝ :=
-  measureProb ((V.interaction x strategy).run (fun _ => false)) (accepting _)
+  interactionAcceptProb (V.privateWidth x) (V.messageWidth x) (V.exchangeTurns x) (V.finalTurn x)
+    (fun _ => false) strategy
 
 /-- The acceptance probability is nonnegative. -/
 theorem acceptProb_nonneg (x : List Bool) {p : ℕ} (strategy : V.Strategy x p) :
     0 ≤ V.acceptProb x strategy :=
-  measureProb_nonneg _ _
+  interactionAcceptProb_nonneg _ _ _ _ _ _
 
 /-- The acceptance probability is at most `1`. -/
 theorem acceptProb_le_one (x : List Bool) {p : ℕ} (strategy : V.Strategy x p) :
-    V.acceptProb x strategy ≤ 1 := by
-  refine (measureProb_le_measureProb_univ _ _).trans_eq ?_
-  rw [measureProb_univ, Circuit.norm_run, one_pow]
+    V.acceptProb x strategy ≤ 1 :=
+  interactionAcceptProb_le_one _ _ _ _ _ _
 
 /-! ### Per-instance bridge to `QIPVerifier` -/
 
@@ -196,7 +199,7 @@ private theorem inputState_nil (m : ℕ) : inputState m [] = fun _ => false :=
 
 private theorem freeze_acceptProb (x : List Bool) {p : ℕ} (strategy : V.Strategy x p) :
     (V.freeze x).acceptProb [] strategy = V.acceptProb x strategy := by
-  change measureProb ((V.interaction x strategy).run (inputState _ [])) (accepting _) = _
+  dsimp only [UniformInteractiveVerifier.acceptProb, acceptProb, freeze, List.length_nil]
   rw [inputState_nil]
   rfl
 
@@ -438,30 +441,30 @@ of `exchangeTurns x.length` when nonempty, or `finalTurn x.length` when empty). 
     (V.toInputUniform.exchangeTurns x).length = (V.exchangeTurns x.length).length := by
   cases h : V.exchangeTurns x.length <;> simp [toInputUniform, h]
 
-private theorem interaction_prepend_first {m p w : ℕ} (eV : Fin m ↪ Fin (m + p))
-    (eP : Fin (w + p) ↪ Fin (m + p)) (prep : List PhaseGateCode)
+private theorem interactionCircuit_prepend_first (v w : ℕ) {p : ℕ} (prep : List PhaseGateCode)
     (ts : List (List PhaseGateCode)) (fin : List PhaseGateCode)
     (strategy : Fin ts.length → Gate (w + p)) :
-    let vTurn : List PhaseGateCode → Circuit (m + p) :=
-      fun gs => (Circuit.ofPhaseCodes m gs).mapWires eV
     let ts' := if ts.isEmpty then [] else (prep ++ ts.headD []) :: ts.tail
     let fin' := if ts.isEmpty then prep ++ fin else fin
     have hlen : ts'.length = ts.length := by cases ts <;> simp [ts']
-    (List.ofFn fun i : Fin ts'.length =>
-        vTurn ts'[i] ++ [⟨w + p, strategy (i.cast hlen), eP⟩]).flatten ++ vTurn fin' =
-      vTurn prep ++ ((List.ofFn fun i : Fin ts.length =>
-        vTurn ts[i] ++ [⟨w + p, strategy i, eP⟩]).flatten ++ vTurn fin) := by
-  intro vTurn ts' fin' hlen
-  have hvApp (a b : List PhaseGateCode) : vTurn (a ++ b) = vTurn a ++ vTurn b := by
-    simp only [vTurn, Circuit.ofPhaseCodes, List.filterMap_append, Circuit.mapWires_append]
+    interactionCircuit v w ts' fin' (fun i => strategy (i.cast hlen)) =
+      (Circuit.ofPhaseCodes (v + w) prep).mapWires (interactionVerifierWires v w p) ++
+        interactionCircuit v w ts fin strategy := by
+  intro ts' fin' hlen
+  have hvApp (a b : List PhaseGateCode) :
+      (Circuit.ofPhaseCodes (v + w) (a ++ b)).mapWires (interactionVerifierWires v w p) =
+        (Circuit.ofPhaseCodes (v + w) a).mapWires (interactionVerifierWires v w p) ++
+          (Circuit.ofPhaseCodes (v + w) b).mapWires (interactionVerifierWires v w p) := by
+    simp only [Circuit.ofPhaseCodes, List.filterMap_append, Circuit.mapWires_append]
   cases ts with
   | nil =>
-    simp only [ts', fin', List.isEmpty_nil, ↓reduceIte, List.length_nil, List.ofFn_zero,
-      List.flatten_nil, List.nil_append, hvApp]
+    simp only [interactionCircuit, ts', fin', List.isEmpty_nil, ↓reduceIte, List.length_nil,
+      List.ofFn_zero, List.flatten_nil, List.nil_append, hvApp]
   | cons g₀ rest =>
-    simp only [ts', fin', List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.headD_cons,
-      List.tail_cons, List.length_cons, List.ofFn_succ, List.flatten_cons, Fin.getElem_fin,
-      Fin.val_zero, Fin.val_succ, List.getElem_cons_zero, List.getElem_cons_succ, List.append_assoc]
+    simp only [interactionCircuit, ts', fin', List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
+      List.headD_cons, List.tail_cons, List.length_cons, List.ofFn_succ, List.flatten_cons,
+      Fin.getElem_fin, Fin.val_zero, Fin.val_succ, List.getElem_cons_zero, List.getElem_cons_succ,
+      List.append_assoc]
     exact (congrArg (· ++ _) (hvApp prep g₀)).trans (List.append_assoc _ _ _)
 
 /-- **Exact embedding into full-input-generated verifiers**: `V.toInputUniform` accepts with the
@@ -472,21 +475,14 @@ theorem acceptProb_toInputUniform (V : UniformInteractiveVerifier) (x : List Boo
     V.toInputUniform.acceptProb x
         (fun i => strategy (i.cast (V.length_toInputUniform_exchangeTurns x))) =
       V.acceptProb x strategy := by
-  have hint :
-      V.toInputUniform.interaction x
-          (fun i => strategy (i.cast (V.length_toInputUniform_exchangeTurns x))) =
-        (Circuit.ofPhaseCodes _ (inputPrepCodes x)).mapWires (V.verifierWires x.length p) ++
-          V.interaction x.length strategy :=
-    interaction_prepend_first (V.verifierWires x.length p) (V.proverWires x.length p)
-      (inputPrepCodes x) (V.exchangeTurns x.length) (V.finalTurn x.length) strategy
+  have hint := interactionCircuit_prepend_first (V.privateWidth x.length) (V.messageWidth x.length)
+    (inputPrepCodes x) (V.exchangeTurns x.length) (V.finalTurn x.length) strategy
   have hle : x.length ≤ V.privateWidth x.length + V.messageWidth x.length :=
     (V.le_privateWidth x.length).trans (Nat.le_add_right _ _)
-  refine congrArg (fun ψ => measureProb ψ
-    (accepting (V.privateWidth x.length + V.messageWidth x.length + p))) ?_
-  refine (congrArg (fun C : Circuit (V.privateWidth x.length + V.messageWidth x.length + p) =>
-    C.eval (ket fun _ => false)) hint).trans ?_
-  rw [Circuit.eval_append, verifierWires, eval_mapWires_inputPrepCodes p hle]
-  rfl
+  dsimp only [InputUniformInteractiveVerifier.acceptProb, UniformInteractiveVerifier.acceptProb,
+    interactionAcceptProb, Circuit.run, toInputUniform]
+  dsimp only at hint
+  rw [hint, Circuit.eval_append, interactionVerifierWires, eval_mapWires_inputPrepCodes p hle]
 
 end UniformInteractiveVerifier
 
@@ -537,22 +533,6 @@ theorem mem_PromiseQIPInput_iff_qipChannelValue {X : PromiseProblem α} :
   rw [mem_PromiseQIPInput_iff_qipUnitaryValue]
   simp_rw [qipValue_channel_eq_unitary]
 
-/-- Language-level `qipUnitaryValue` characterization of `QIPInput`. -/
-theorem mem_QIPInput_iff_qipUnitaryValue {A : Set α} :
-    A ∈ QIPInput enc ↔
-      ∃ V : InputUniformInteractiveVerifier,
-        (∀ a ∈ A, 2 / 3 ≤ qipUnitaryValue (V.toQIPVerifier (enc a))) ∧
-        (∀ a ∉ A, qipUnitaryValue (V.toQIPVerifier (enc a)) ≤ 1 / 3) :=
-  mem_PromiseQIPInput_iff_qipUnitaryValue
-
-/-- Language-level `qipChannelValue` characterization of `QIPInput`. -/
-theorem mem_QIPInput_iff_qipChannelValue {A : Set α} :
-    A ∈ QIPInput enc ↔
-      ∃ V : InputUniformInteractiveVerifier,
-        (∀ a ∈ A, 2 / 3 ≤ qipChannelValue (V.toQIPVerifier (enc a))) ∧
-        (∀ a ∉ A, qipChannelValue (V.toQIPVerifier (enc a)) ≤ 1 / 3) :=
-  mem_PromiseQIPInput_iff_qipChannelValue
-
 /-- Every length-uniform promise quantum interactive proof is a full-input-generated promise quantum
 interactive proof, via `UniformInteractiveVerifier.toInputUniform`. -/
 theorem PromiseQIP_subset_PromiseQIPInput : PromiseQIP enc ⊆ PromiseQIPInput enc := by
@@ -564,9 +544,5 @@ theorem PromiseQIP_subset_PromiseQIPInput : PromiseQIP enc ⊆ PromiseQIPInput e
   · exact (V.acceptProb_toInputUniform (enc a)
       (fun i => s (i.cast (V.length_toInputUniform_exchangeTurns (enc a)).symm))).trans_le
       (hno a ha p _)
-
-/-- Every length-uniform quantum interactive proof language lies in `QIPInput`. -/
-theorem QIP_subset_QIPInput : QIP enc ⊆ QIPInput enc :=
-  fun _ hA => PromiseQIP_subset_PromiseQIPInput hA
 
 end Cslib.Complexity

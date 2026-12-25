@@ -71,7 +71,7 @@ reuse:
 
 ## Scope
 
-This is an unregistered intermediate step toward `QIP = PSPACE` (`ROADMAP.md`, following the
+This is an intermediate step supporting `QIP = PSPACE` (following the
 Jain–Ji–Upadhyay–Watrous `QIP(3) ⊆ PSPACE` step). It defines bounded-message classes
 `Cslib.Complexity.PromiseQIPMessages` and `Cslib.Complexity.QIPMessages` (leaving the unbounded
 polynomial-round `Cslib.Complexity.PromiseQIP` and `Cslib.Complexity.QIP` in
@@ -80,8 +80,9 @@ both promise problems and languages. Following
 `CslibFrontier.Computability.Circuit.Quantum.Interactive`, a prover-first (odd-message) protocol is
 encoded by an empty initial verifier turn `[]`; `messageCount` counts `[]` as `0`, `[[]]` as `1`,
 `[g₀]` (`g₀ ≠ []`) as `2`, and `[[], g₁]` as `3`. Uniform `QIP(m) = QIP(3)` round reduction and
-gate compilation (and hence full `Cslib.Complexity.QIP ⊆ Cslib.Complexity.PSPACE`) are outside the
-scope of this module.
+gate compilation are outside the scope of this module; full polynomial-round `QIP = PSPACE` is
+proved in `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE` using the exact
+`PhaseGateCode.entryNum` and `PhaseGateCode.entrySqrt2Exp` interface exported here.
 
 ## Main definitions
 

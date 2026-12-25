@@ -25,8 +25,9 @@ Concrete positive, negative, and boundary witnesses exercising the exported API 
 `QIP.PerfectCompleteness` and `QIP.UniformOracle`) without `import all`:
 
 * executable `decide` checks of oracle metadata and accepting-state indices across `0`-message
-  (padded to `2` then `4` messages) and `4`-message (lifted to `6` messages, past `QIP(3)`) uniform
-  verifiers;
+  (padded to `2` then `4` messages) and `4`-message (lifted to `6` messages, past `QIP(3)`)
+  full-input-generated verifiers via `InputUniformInteractiveVerifier.toMultiRoundOracle`, plus
+  nonzero initial-index packing under `toPerfectCompletenessHalf`;
 * positive and negative exact matrix-entry checks for early, middle (flag-XOR and `v`/`w` swap), and
   final (`±1 / √2` Hadamard rotation) steps of `toPerfectCompletenessHalf`, plus `0`-message
   identity padding and `PhaseGateCode.matrix_apply_eq_entryNum`;
@@ -35,13 +36,14 @@ Concrete positive, negative, and boundary witnesses exercising the exported API 
   instance);
 * full-input-generated verifier witnesses (`InputUniformInteractiveVerifier`): a genuinely
   input-dependent `1`-private-qubit verifier (emitting a NOT gate on qubit `0` iff
-  `x.headD false = true`, with `privateWidth x = 1 < x.length` on length-`2` inputs) tested at `0`
-  and `2` messages on same-length yes/no instances (including executable `decide` oracle metadata,
-  exact step entries, and `QIPInput` / `PromiseQIPInput` membership), plus `toInputUniform`
-  agreement on `0`-message and `4`-message `UniformInteractiveVerifier` instances;
+  `x.headD false = true`, with `privateWidth x = 1 < x.length` on length-`2` inputs) tested at `0`,
+  `2`, and `4` messages on same-length yes/no instances (including executable `decide` oracle
+  metadata, exact step entries, and `QIPInput` / `PromiseQIPInput` membership), plus
+  `toInputUniform` agreement on `0`-message and `4`-message `UniformInteractiveVerifier` instances;
 * negative class-membership witnesses: languages outside `QIP encBits` and `QIPInput encBits` (and
   their promise problems outside `PromiseQIP encBits` and `PromiseQIPInput encBits`) via
-  `QIP_subset_PSPACE`, `QIPInput_eq_QIP`, and countability of decidable sets.
+  `QIP_eq_PSPACE`, `QIPInput_eq_PSPACE`, `PromiseQIP_eq_promiseClass_PSPACE`,
+  `PromiseQIPInput_eq_promiseClass_PSPACE`, and countability of decidable sets.
 -/
 
 set_option linter.privateModule false
@@ -69,24 +71,42 @@ private def idleVerifier (r w : ℕ) : UniformInteractiveVerifier where
     · simp [List.eq_of_mem_replicate hmem] at hg
     · simp [List.mem_singleton.mp hmem] at hg
 
-private theorem idleVerifier_toPadded_step_apply (r w : ℕ) (x : List Bool)
-    (t : Fin (2 * (idleVerifier r w).paddedRounds x.length / 2 + 1))
-    (u c : Fin (2 ^ (idleVerifier r w).privateWidth x.length) ×
-      Fin (2 ^ (idleVerifier r w).messageWidth x.length)) :
-    (((idleVerifier r w).toPaddedVerifierFin x).step t : Matrix _ _ ℂ) u c =
+/-- Full-input-generated verifier with `r` empty exchange turns, an empty final turn, `v + 1`
+private qubits, and `w` message qubits, used to exercise the direct `toMultiRoundOracle` and
+`toPerfectCompletenessHalf` surfaces with distinct private and message dimensions. -/
+private def idleInputVerifier (r v w : ℕ) : InputUniformInteractiveVerifier where
+  privateWidth _ := v + 1
+  messageWidth _ := w
+  exchangeTurns _ := List.replicate r []
+  finalTurn _ := []
+  computableInPolyTime_privateWidth := .const (v + 1)
+  computableInPolyTime_messageWidth := .const w
+  computableInPolyTime_exchangeTurns := .const (List.replicate r [])
+  computableInPolyTime_finalTurn := .const []
+  privateWidth_pos _ := Nat.succ_pos v
+  wellFormed _ gs hgs g hg := by
+    rcases List.mem_append.mp hgs with hmem | hmem
+    · simp [List.eq_of_mem_replicate hmem] at hg
+    · simp [List.mem_singleton.mp hmem] at hg
+
+private theorem idleInputVerifier_toPadded_step_apply (r v w : ℕ) (x : List Bool)
+    (t : Fin (2 * (idleInputVerifier r v w).paddedRounds x / 2 + 1))
+    (u c : Fin (2 ^ (idleInputVerifier r v w).privateWidth x) ×
+      Fin (2 ^ (idleInputVerifier r v w).messageWidth x)) :
+    (((idleInputVerifier r v w).toPaddedVerifierFin x).step t : Matrix _ _ ℂ) u c =
       if u = c then 1 else 0 := by
-  have hget : ((idleVerifier r w).exchangeTurns x.length ++
-      [(idleVerifier r w).finalTurn x.length]).getD t.val [] = [] := by
+  have hget : ((idleInputVerifier r v w).exchangeTurns x ++
+      [(idleInputVerifier r v w).finalTurn x]).getD t.val [] = [] := by
     rw [List.getD_eq_getElem?_getD]
-    cases h : ((idleVerifier r w).exchangeTurns x.length ++
-        [(idleVerifier r w).finalTurn x.length])[t.val]? with
+    cases h : ((idleInputVerifier r v w).exchangeTurns x ++
+        [(idleInputVerifier r v w).finalTurn x])[t.val]? with
     | none => rfl
     | some gs =>
       have hmem := List.mem_of_getElem? h
       rcases List.mem_append.mp hmem with hm | hm
       · exact List.eq_of_mem_replicate hm
       · exact List.mem_singleton.mp hm
-  rw [UniformInteractiveVerifier.toPaddedVerifierFin_step_apply, hget]
+  rw [InputUniformInteractiveVerifier.toPaddedVerifierFin_step_apply, hget]
   simp only [Circuit.ofPhaseCodes, List.filterMap_nil, Circuit.matrix_nil, OneMemClass.coe_one,
     Matrix.one_apply]
   refine if_congr ?_ rfl rfl
@@ -147,7 +167,7 @@ private theorem idleVerifier_acceptProb (r w : ℕ) (x : List Bool) {p : ℕ}
       ∃ U : Gate (w + p),
         g = ⟨w + p, U, blockEmb (x.length + 1) (Nat.add_assoc _ w p).ge⟩ := by
     intro g hg
-    unfold UniformInteractiveVerifier.interaction at hg
+    unfold UniformInteractiveVerifier.interaction interactionCircuit at hg
     rcases List.mem_append.mp hg with hfl | hfin
     · exact mem_emptyRounds_proverOnly _ rfl strategy g hfl
     · simp only [idleVerifier, Circuit.ofPhaseCodes, List.filterMap_nil, Circuit.mapWires,
@@ -161,27 +181,41 @@ private theorem idleVerifier_acceptProb (r w : ℕ) (x : List Bool) {p : ℕ}
   simp only [mem_accepting (show 0 < N by omega), inputState]
 
 /-- Executable metadata and accepting-predicate checks for `0`-message (padded) and `4`-message
-(unpadded, above `QIP(3)`) verifiers under `toMultiRoundOracle` and `toPerfectCompletenessHalf`. -/
+(unpadded, above `QIP(3)`) full-input-generated verifiers under
+`InputUniformInteractiveVerifier.toMultiRoundOracle` and `toPerfectCompletenessHalf`, including
+nonzero `v0` / `m0` packing on a shifted `QIPMultiRoundOracle`. -/
 example :
-    let O0 := (idleVerifier 0 0).toMultiRoundOracle encBits
+    let O0 := (idleInputVerifier 0 0 0).toMultiRoundOracle encBits
     let P0 := O0.toPerfectCompletenessHalf
-    let O2 := (idleVerifier 2 1).toMultiRoundOracle encBits
+    let O2 := (idleInputVerifier 2 1 1).toMultiRoundOracle encBits
     let P2 := O2.toPerfectCompletenessHalf
+    let O2' : QIPMultiRoundOracle encBits :=
+      { O2 with
+        v0 := fun _ => 1
+        m0 := fun _ => 1
+        v0_lt := fun _ => show 1 < 4 by decide
+        m0_lt := fun _ => show 1 < 2 by decide
+        computableInPolySpace_v0 := .of_polyTime (.const 1)
+        computableInPolySpace_m0 := .of_polyTime (.const 1) }
+    let P2' := O2'.toPerfectCompletenessHalf
     O0.messages [] = 2 ∧ P0.messages [] = 4 ∧
     P0.dimV [] = 8 ∧ P0.dimM [] = 4 ∧
-    P0.v0 [true] = 4 ∧ P0.m0 [true] = 2 ∧
+    P0.v0 [true] = 0 ∧ P0.m0 [true] = 0 ∧
     O2.messages [true] = 4 ∧ P2.messages [true] = 6 ∧
     P2.dimV [true] = 16 ∧ P2.dimM [true] = 16 ∧
+    P2.v0 [true] = 0 ∧ P2.m0 [true] = 0 ∧
+    P2'.v0 [true] = 4 ∧ P2'.m0 [true] = 10 ∧
     P2.acc [true] 0 = true ∧ P2.acc [true] 4 = true ∧
     P2.acc [true] 1 = false ∧ P2.acc [true] 2 = false ∧ P2.acc [true] 3 = false := by
   decide
 
 /-- Positive and negative exact oracle-entry checks on the `0`-message padded identity step
-(`t = 1`) and on the `6`-message `toPerfectCompletenessHalf` oracle across early (`t = 0`), middle
+(`t = 1`) and on the `6`-message `toPerfectCompletenessHalf` oracle (lifted from the direct
+`4`-message `InputUniformInteractiveVerifier.toMultiRoundOracle`) across early (`t = 0`), middle
 (`t = 2`, flag-XOR and `v`/`w` swap), and final (`t = 3`, `±1 / √2` Hadamard rotation) steps. -/
 example :
-    let O0 := (idleVerifier 0 0).toMultiRoundOracle encBits
-    let P2 := ((idleVerifier 2 1).toMultiRoundOracle encBits).toPerfectCompletenessHalf
+    let O0 := (idleInputVerifier 0 0 0).toMultiRoundOracle encBits
+    let P2 := ((idleInputVerifier 2 1 1).toMultiRoundOracle encBits).toPerfectCompletenessHalf
     (O0.step [] ⟨1, 0, 0, 0, 0⟩).toComplex = 1 ∧
     (O0.step [] ⟨1, 1, 0, 0, 0⟩).toComplex = 0 ∧
     (P2.step [true] ⟨0, 4, 9, 4, 9⟩).toComplex = 1 ∧
@@ -191,17 +225,17 @@ example :
     (P2.step [true] ⟨3, 1, 8, 1, 9⟩).toComplex = -(1 / ((Real.sqrt 2 : ℝ) : ℂ)) ∧
     (P2.step [true] ⟨3, 0, 8, 1, 9⟩).toComplex = 1 / ((Real.sqrt 2 : ℝ) : ℂ) ∧
     (P2.step [true] ⟨3, 2, 8, 1, 9⟩).toComplex = 0 := by
-  have h0 := (idleVerifier 0 0).toMultiRoundOracle_represents encBits []
-  have h2base := (idleVerifier 2 1).toMultiRoundOracle_represents encBits [true]
-  have h2 := ((idleVerifier 2 1).toMultiRoundOracle encBits).toPerfectCompletenessHalf_represents
-    h2base
-  let V2 : QIPVerifier 4 (Fin 4) (Fin 2) := (idleVerifier 2 1).toPaddedVerifierFin [true]
+  have h0 := (idleInputVerifier 0 0 0).toMultiRoundOracle_represents encBits []
+  have h2base := (idleInputVerifier 2 1 1).toMultiRoundOracle_represents encBits [true]
+  have h2 := QIPMultiRoundOracle.toPerfectCompletenessHalf_represents _ h2base
+  let V2 : QIPVerifier 4 (Fin 4) (Fin 2) := (idleInputVerifier 2 1 1).toPaddedVerifierFin [true]
   have hV2_step (t : Fin (4 / 2 + 1)) (u c : Fin 4 × Fin 2) :
       (V2.step t : Matrix _ _ ℂ) u c = if u = c then 1 else 0 :=
-    idleVerifier_toPadded_step_apply 2 1 [true] t u c
+    idleInputVerifier_toPadded_step_apply 2 1 1 [true] t u c
   have hacc1 : (1 : Fin 4) ∈ V2.acc := by
     have ha := h2base.acc_eq ⟨1, by decide⟩
-    have ht : ((idleVerifier 2 1).toMultiRoundOracle encBits).acc [true] 1 = true := by decide
+    have ht : ((idleInputVerifier 2 1 1).toMultiRoundOracle encBits).acc [true] 1 = true := by
+      decide
     dsimp only at ha
     rw [ht] at ha
     exact @of_decide_eq_true _ _ ha.symm
@@ -230,12 +264,12 @@ example :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact (h0.step_eq ⟨1, by decide⟩ (⟨0, by decide⟩, ⟨0, by decide⟩)
       (⟨0, by decide⟩, ⟨0, by decide⟩)).trans
-      ((idleVerifier_toPadded_step_apply 0 0 [] ⟨1, by decide⟩
+      ((idleInputVerifier_toPadded_step_apply 0 0 0 [] ⟨1, by decide⟩
         (⟨0, by decide⟩, ⟨0, by decide⟩) (⟨0, by decide⟩, ⟨0, by decide⟩)).trans
         (ite_eq_left rfl))
   · exact (h0.step_eq ⟨1, by decide⟩ (⟨1, by decide⟩, ⟨0, by decide⟩)
       (⟨0, by decide⟩, ⟨0, by decide⟩)).trans
-      ((idleVerifier_toPadded_step_apply 0 0 [] ⟨1, by decide⟩
+      ((idleInputVerifier_toPadded_step_apply 0 0 0 [] ⟨1, by decide⟩
         (⟨1, by decide⟩, ⟨0, by decide⟩) (⟨0, by decide⟩, ⟨0, by decide⟩)).trans
         (ite_eq_right fun h => absurd (congrArg (fun p => p.1.val) h) (by decide)))
   · exact (hle 0 (by decide) 4 9 4 9).trans (by simp [hV2_step])
@@ -267,7 +301,7 @@ example :
   simpa [Circuit.ofPhaseCodes, hne] using ho
 
 /-- Positive witnesses: `TQBF ∈ QIP encQBF`, a `4`-message uniform verifier for first-bit acceptance
-placed in `PSPACE encBits` via `QIP_subset_PSPACE`, and a strict promise problem with an off-promise
+placed in `PSPACE encBits` via `QIP_eq_PSPACE`, and a strict promise problem with an off-promise
 instance (`[]`) in both `PromiseQIP encBits` and `promiseClass (PSPACE encBits)`. -/
 example :
     let firstBit : Set (List Bool) := {x | x.getD 0 false = true}
@@ -288,7 +322,7 @@ example :
     · have hf : x.getD 0 false = false := Bool.eq_false_iff.mpr hx
       rw [idleVerifier_acceptProb, encBits_apply, hf]
       norm_num
-  have hfb_ps : firstBit ∈ PSPACE encBits := QIP_subset_PSPACE hfb_qip
+  have hfb_ps : firstBit ∈ PSPACE encBits := QIP_eq_PSPACE.subset hfb_qip
   have hX_ps : X ∈ promiseClass (PSPACE encBits) :=
     ⟨firstBit, hfb_ps, by simp [X, firstBit], by simp [X, firstBit]⟩
   exact ⟨QIP_eq_PSPACE.symm ▸ TQBF_mem_PSPACE, hfb_qip, hfb_ps,
@@ -376,21 +410,25 @@ private theorem headFlipVerifier_acceptProb (r w : ℕ) (x : List Bool) {p : ℕ
     change (∑ y : Fin N → Bool, _) = 1
     rw [hflip, measureProb_compl, hnorm, one_pow, hψ0, sub_zero]
 
-/-- Executable `decide` checks for `headFlipVerifier` at `0` and `2` messages: its generated gate
-list genuinely depends on the bits of `x` (not just `x.length`), uses `privateWidth = 1 < 2` on
+/-- Executable `decide` checks for `headFlipVerifier` at `0`, `2`, and `4` messages: its generated
+gate list genuinely depends on the bits of `x` (not just `x.length`), uses `privateWidth = 1 < 2` on
 length-`2` inputs, and starts `toMultiRoundOracle` at `v0 = 0`, `m0 = 0`. -/
 example :
     let V0 := headFlipVerifier 0 0
     let V1 := headFlipVerifier 1 1
+    let V2 := headFlipVerifier 2 1
     let O0 := V0.toMultiRoundOracle encBits
     let O1 := V1.toMultiRoundOracle encBits
+    let O2 := V2.toMultiRoundOracle encBits
     V0.finalTurn [true, false] ≠ V0.finalTurn [false, false] ∧
     V1.finalTurn [true, false] ≠ V1.finalTurn [false, false] ∧
+    V2.finalTurn [true, false] ≠ V2.finalTurn [false, false] ∧
     V0.privateWidth [true, false] < ([true, false] : List Bool).length ∧
     O0.messages [true, false] = 2 ∧ O0.dimV [true, false] = 2 ∧ O0.dimM [true, false] = 1 ∧
     O0.v0 [true, false] = 0 ∧ O0.m0 [true, false] = 0 ∧
     O1.messages [false, false] = 2 ∧ O1.dimV [false, false] = 2 ∧ O1.dimM [false, false] = 2 ∧
-    O1.v0 [true, false] = 0 ∧ O1.acc [true, false] 1 = true ∧ O1.acc [true, false] 0 = false := by
+    O1.v0 [true, false] = 0 ∧ O1.acc [true, false] 1 = true ∧ O1.acc [true, false] 0 = false ∧
+    O2.messages [true, false] = 4 ∧ O2.toPerfectCompletenessHalf.messages [true, false] = 6 := by
   decide
 
 /-- Exact oracle-entry checks for `headFlipVerifier 0 0` on same-length inputs `[true, false]` (NOT
@@ -482,7 +520,7 @@ example :
       norm_num
   have hX : X ∈ PromiseQIPInput encBits := by
     rw [PromiseQIPInput_eq_promiseClass_PSPACE]
-    exact ⟨firstBit, QIPInput_subset_PSPACE hfb, by simp [X, firstBit], by simp [X, firstBit]⟩
+    exact ⟨firstBit, QIPInput_eq_PSPACE.subset hfb, by simp [X, firstBit], by simp [X, firstBit]⟩
   refine ⟨headFlipVerifier_acceptProb 0 0 [true, false] (p := 0) Fin.elim0,
     headFlipVerifier_acceptProb 0 0 [false, false] (p := 0) Fin.elim0,
     fun _ s => headFlipVerifier_acceptProb 1 1 [true, false] s,
@@ -499,7 +537,7 @@ private theorem exists_not_mem_QIP :
     ∃ A : Set (List Bool), A ∉ QIP encBits ∧ PromiseProblem.ofSet A ∉ PromiseQIP encBits := by
   have hcnt : (QIP encBits).Countable := by
     refine (countable_setOf_isDecidable encBits).mono fun A hA => ?_
-    obtain ⟨f, ⟨_, _, _, hf, _⟩, hAf⟩ := QIP_subset_PSPACE hA
+    obtain ⟨f, ⟨_, _, _, hf, _⟩, hAf⟩ := QIP_eq_PSPACE.subset hA
     exact isDecidable_iff.mpr ⟨f, hf.isComputable, hAf⟩
   have hempty : (∅ : Set (List Bool)) ∈ QIP encBits := by
     rw [QIP_eq_PSPACE]
@@ -516,8 +554,8 @@ private theorem exists_not_mem_QIP :
     exact iff_not_self hiff
   exact ⟨D, hD, hD⟩
 
-/-- Negative witness: `QIP encBits` is countable (via `QIP_subset_PSPACE` and countability of
-decidable sets), so some language lies outside `QIP encBits` and its promise problem lies outside
+/-- Negative witness: `QIP encBits` is countable (via `QIP_eq_PSPACE` and countability of decidable
+sets), so some language lies outside `QIP encBits` and its promise problem lies outside
 `PromiseQIP encBits`. -/
 example :
     ∃ A : Set (List Bool), A ∉ QIP encBits ∧ PromiseProblem.ofSet A ∉ PromiseQIP encBits :=
@@ -528,6 +566,8 @@ example :
 example :
     ∃ A : Set (List Bool),
       A ∉ QIPInput encBits ∧ PromiseProblem.ofSet A ∉ PromiseQIPInput encBits := by
-  simpa only [QIPInput_eq_QIP, PromiseQIPInput_eq_PromiseQIP] using exists_not_mem_QIP
+  rw [PromiseQIPInput_eq_promiseClass_PSPACE, ← PromiseQIP_eq_promiseClass_PSPACE,
+    QIPInput_eq_PSPACE, ← QIP_eq_PSPACE]
+  exact exists_not_mem_QIP
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.PSPACE
