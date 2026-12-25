@@ -78,6 +78,8 @@ completeness `1` and permits repeated literals in a clause). For Håstad's stron
 * `Cslib.Complexity.GapLin_npHard_of_lt`: NP-hardness of `GapLin (1 - δ) (1 / 2 + ε)`.
 * `Cslib.Complexity.GapMaxExactThreeSAT_npHard`: NP-hardness of
   `GapMaxExactThreeSAT (1 - δ) (7 / 8 + ε)`.
+* `Cslib.Complexity.gapMax_restrict_mem_PromiseP_of_approx`: an approximation algorithm decides
+  the gap problem of a maximization objective.
 * `Cslib.Complexity.P_eq_NP_of_maxExactThreeLin_approx`: `[Hastad2001]` Theorem 5.4,
   inapproximability of MAX-E3LIN-2 beyond `1 / 2` (factor `2 - ε`).
 * `Cslib.Complexity.P_eq_NP_of_maxExactThreeSAT_approx`: `[Hastad2001]` Theorem 6.1,
@@ -351,7 +353,7 @@ private theorem exists_gap_params_of_gt {t ρ : ℝ} (ht0 : 0 ≤ t) (ht1 : t < 
 /-- Generic rational-threshold decider turning a polynomial-time `ρ`-approximation algorithm into a
 `PromiseP` decider for a restricted `gapMax (1 - uval)` problem when `0 ≤ s < c ≤ 1` and
 `s < ρ * c`. -/
-private theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Bool}
+theorem gapMax_restrict_mem_PromiseP_of_approx {α : Type} {enc : α ↪ List Bool}
     {P : α → Prop} {len u : α → ℕ} {uval : α → ℝ} {ρ c s : ℝ}
     (hs0 : 0 ≤ s) (hsc : s < c) (hc1 : c ≤ 1) (hsρc : s < ρ * c)
     (hlen : ComputableInPolyTime len enc encNat)
