@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP
 public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.CompressOracle
+public import CslibFrontier.Computability.Complexity.Classes.QIP.InputUniform
 public import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
 public import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
 public import CslibFrontier.Computability.Complexity.Classes.Space
@@ -33,31 +34,40 @@ import Mathlib.Tactic.NormNum
 # `QIP = PSPACE`
 
 This module proves the Jain–Ji–Upadhyay–Watrous theorem `QIP = PSPACE`
-([JainJiUpadhyayWatrous2011]) for both languages and promise problems, over every `α : Type` and
-every injective binary encoding `enc : α ↪ List Bool`:
+([JainJiUpadhyayWatrous2011, §1.2 and §§3–4]) for both languages and promise problems, over every
+`α : Type` and every injective binary encoding `enc : α ↪ List Bool`, for both
+**full-input-generated** verifiers (`Cslib.Quantum.InputUniformInteractiveVerifier`, matching
+[JainJiUpadhyayWatrous2011, §2.4]) and **length-uniform** verifiers
+(`Cslib.Quantum.UniformInteractiveVerifier`), together with their exact equivalence:
 
+* `Cslib.Complexity.PromiseQIPInput_subset_promiseClass_PSPACE` and
+  `Cslib.Complexity.QIPInput_subset_PSPACE` (direct upper bound for full-input-generated verifiers);
 * `Cslib.Complexity.PromiseQIP_subset_promiseClass_PSPACE` and
-  `Cslib.Complexity.QIP_subset_PSPACE` (`QIP ⊆ PSPACE`);
+  `Cslib.Complexity.QIP_subset_PSPACE` (`QIP ⊆ PSPACE`, via `PromiseQIP_subset_PromiseQIPInput`);
 * `Cslib.Complexity.promiseClass_PSPACE_subset_PromiseQIP` (lifting
   `Cslib.Complexity.PSPACE_subset_QIP` from `CslibFrontier.Computability.Complexity.Classes.QIP.IP`,
   which composes Shamir's `PSPACE ⊆ IP` [Shamir1992] with `IP ⊆ AM[poly]` [GoldwasserSipser1986]);
-* `Cslib.Complexity.PromiseQIP_eq_promiseClass_PSPACE` and `Cslib.Complexity.QIP_eq_PSPACE`.
+* `Cslib.Complexity.PromiseQIPInput_eq_promiseClass_PSPACE`, `Cslib.Complexity.QIPInput_eq_PSPACE`,
+  `Cslib.Complexity.PromiseQIP_eq_promiseClass_PSPACE`, and `Cslib.Complexity.QIP_eq_PSPACE`;
+* `Cslib.Complexity.PromiseQIPInput_eq_PromiseQIP` and `Cslib.Complexity.QIPInput_eq_QIP`.
 
 ## Proof architecture
 
-Given a uniform verifier `V : Cslib.Quantum.UniformInteractiveVerifier` separating a promise problem
-`X` with completeness `2 / 3` and soundness `1 / 3` (equivalently in terms of `qipUnitaryValue` or
-general finite-dimensional CPTP-channel provers via
-`Cslib.Complexity.mem_PromiseQIP_iff_qipUnitaryValue` and
-`Cslib.Complexity.mem_PromiseQIP_iff_qipChannelValue`):
+Given a full-input-generated verifier `V : Cslib.Quantum.InputUniformInteractiveVerifier` separating
+a promise problem `X` with completeness `2 / 3` and soundness `1 / 3` (equivalently in terms of
+`qipUnitaryValue` or general finite-dimensional CPTP-channel provers via
+`Cslib.Complexity.mem_PromiseQIPInput_iff_qipUnitaryValue` and
+`Cslib.Complexity.mem_PromiseQIPInput_iff_qipChannelValue`):
 
 1. **Zero-message padding and exact multi-round oracle.** `V.toPaddedVerifierFin x` pads `0`-message
    instances to `2` messages via `Cslib.Quantum.padZeroToTwo` (so every instance has
-   `2 * V.paddedRounds x.length ≥ 2` messages) and reindexes qubit registers onto `Fin (2 ^ v)` and
+   `2 * V.paddedRounds x ≥ 2` messages) and reindexes qubit registers onto `Fin (2 ^ v)` and
    `Fin (2 ^ w)` via `Cslib.BitString.equivFin`. Every step circuit is
-   `(V.exchangeTurns n ++ [V.finalTurn n]).getD t []`, whose exact `GaussianInt / (√2) ^ h` entries
+   `(V.exchangeTurns x ++ [V.finalTurn x]).getD t []`, whose exact `GaussianInt / (√2) ^ h` entries
    are computed in polynomial space by reusing `Cslib.Quantum.PhaseGateCode.entryNum` and
-   `Cslib.Quantum.PhaseGateCode.entrySqrt2Exp` ([Aharonov2003], [FortnowRogers1999]).
+   `Cslib.Quantum.PhaseGateCode.entrySqrt2Exp` ([Aharonov2003], [FortnowRogers1999]), with initial
+   basis index `v0 = 0` (and shared private helpers also build the direct `v0 = lsbValue (enc a)`
+   oracle `Cslib.Quantum.UniformInteractiveVerifier.toMultiRoundOracle`).
 2. **Perfect completeness at threshold `1 / 2`.** `Cslib.Quantum.toPerfectCompleteness` at
    `a = 1 / 2` turns completeness `≥ 2 / 3 ≥ 1 / 2` into exact completeness `1` and soundness
    `≤ 1 / 3` into soundness `≤ 1 - (1 / 2 - 1 / 3) ^ 2 = 35 / 36`. Because its final-step rotation
@@ -69,17 +79,24 @@ general finite-dimensional CPTP-channel provers via
    `Cslib.Complexity.mem_promiseClass_PSPACE_of_qipMultiRoundOracle` ([KitaevWatrous2000],
    [Watrous2008], [AroraHazanKale2012], [JainJiUpadhyayWatrous2011]) with constant soundness
    threshold `35 / 36 < 1` places `X` in `promiseClass (PSPACE enc)`.
+4. **Equivalence with length-uniform `QIP`.** Combining
+   `promiseClass (PSPACE enc) ⊆ PromiseQIP enc ⊆ PromiseQIPInput enc ⊆ promiseClass (PSPACE enc)`
+   (using `Cslib.Complexity.PromiseQIP_subset_PromiseQIPInput` from `QIP.InputUniform`) closes the
+   cycle for both promise problems and languages.
 
 ## Model and scope
 
-`Cslib.Complexity.PromiseQIP` and `Cslib.Complexity.QIP` are stated at universe `α : Type` with
-standard thresholds `2 / 3` and `1 / 3`, polynomial-time uniform verifier circuits generated from
-the unary input length over `Cslib.Quantum.PhaseGateCode` (Hadamard, NOT, CNOT, Toffoli, `S`,
-controlled-`S`, and their inverses), and unrestricted finite-dimensional prover strategies.
-`Cslib.Complexity.PSPACE` is total deterministic decision by a single native multi-tape Turing
-machine in polynomial space. Equivalence to arbitrary elementary universal gate sets
-(Solovay–Kitaev), uniform `QIP(m) = QIP(3)` gate compilation, and general inverse-polynomial-gap
-multi-round thresholds are outside the scope of this module.
+All classes are stated at universe `α : Type` with standard thresholds `2 / 3` and `1 / 3`, verifier
+circuits over `Cslib.Quantum.PhaseGateCode` (Hadamard, NOT, CNOT, Toffoli, `S`, controlled-`S`, and
+their inverses, containing the Toffoli, Hadamard, and `S` gates of [JainJiUpadhyayWatrous2011]), and
+unrestricted finite-dimensional prover strategies. `Cslib.Complexity.PromiseQIPInput` and
+`Cslib.Complexity.QIPInput` generate unary widths and gate lists in polynomial time from the full
+input `x : List Bool` and start in the all-zero state (with no `x.length ≤ privateWidth x` bound);
+`Cslib.Complexity.PromiseQIP` and `Cslib.Complexity.QIP` generate them from unary `x.length` and
+supply `x` in `inputState`. `Cslib.Complexity.PSPACE` is total deterministic decision by a single
+native multi-tape Turing machine in polynomial space. Equivalence to arbitrary elementary universal
+gate sets (Solovay–Kitaev), uniform `QIP(m) = QIP(3)` gate compilation, and general
+inverse-polynomial-gap multi-round thresholds are outside the scope of this module.
 
 ## Main definitions
 
@@ -94,24 +111,37 @@ multi-round thresholds are outside the scope of this module.
   `Cslib.Quantum.UniformInteractiveVerifier.toPaddedVerifierFin`,
   `Cslib.Quantum.UniformInteractiveVerifier.paddedStepEntry`,
   `Cslib.Quantum.UniformInteractiveVerifier.toMultiRoundOracle`: `0`-to-`2`-padded `Fin`-indexed
-  verifier and its exact polynomial-space `QIPMultiRoundOracle`.
+  verifier and its exact polynomial-space `QIPMultiRoundOracle` for length-uniform verifiers.
+* `Cslib.Quantum.InputUniformInteractiveVerifier.paddedRounds`,
+  `Cslib.Quantum.InputUniformInteractiveVerifier.toPaddedVerifierFin`,
+  `Cslib.Quantum.InputUniformInteractiveVerifier.paddedStepEntry`,
+  `Cslib.Quantum.InputUniformInteractiveVerifier.toMultiRoundOracle`: `0`-to-`2`-padded
+  `Fin`-indexed verifier and its exact polynomial-space `QIPMultiRoundOracle` for
+  full-input-generated verifiers.
 
 ## Main results
 
 * `Cslib.Quantum.qipUnitaryValue_toPerfectCompletenessHalfFin`,
   `Cslib.Quantum.QIPMultiRoundOracle.toPerfectCompletenessHalf_represents`: value preservation and
   exact oracle representation for the `a = 1 / 2` perfect-completeness lift.
-* `Cslib.Quantum.UniformInteractiveVerifier.toPaddedVerifierFin_step_apply`,
-  `Cslib.Quantum.UniformInteractiveVerifier.qipUnitaryValue_toPaddedVerifierFin`,
+* `Cslib.Quantum.UniformInteractiveVerifier.qipUnitaryValue_toPaddedVerifierFin`,
   `Cslib.Quantum.UniformInteractiveVerifier.toMultiRoundOracle_represents`,
   `Cslib.Quantum.UniformInteractiveVerifier.polyBounded_paddedRounds`: value preservation, exact
-  oracle representation, and polynomial round bound for `toPaddedVerifierFin` and
-  `toMultiRoundOracle`.
-* `Cslib.Complexity.PromiseQIP_subset_promiseClass_PSPACE`,
+  oracle representation, and polynomial round bound for length-uniform verifiers.
+* `Cslib.Quantum.InputUniformInteractiveVerifier.qipUnitaryValue_toPaddedVerifierFin`,
+  `Cslib.Quantum.InputUniformInteractiveVerifier.toMultiRoundOracle_represents`,
+  `Cslib.Quantum.InputUniformInteractiveVerifier.polyBounded_paddedRounds`: value preservation,
+  exact oracle representation, and polynomial round bound for full-input-generated verifiers.
+* `Cslib.Complexity.PromiseQIPInput_subset_promiseClass_PSPACE`,
+  `Cslib.Complexity.PromiseQIPInput_eq_promiseClass_PSPACE`,
+  `Cslib.Complexity.PromiseQIPInput_eq_PromiseQIP`,
+  `Cslib.Complexity.PromiseQIP_subset_promiseClass_PSPACE`,
   `Cslib.Complexity.promiseClass_PSPACE_subset_PromiseQIP`,
-  `Cslib.Complexity.PromiseQIP_eq_promiseClass_PSPACE`: `PromiseQIP = promiseClass PSPACE`.
-* `Cslib.Complexity.QIP_subset_PSPACE`, `Cslib.Complexity.QIP_eq_PSPACE`: `QIP ⊆ PSPACE` and
-  `QIP = PSPACE`.
+  `Cslib.Complexity.PromiseQIP_eq_promiseClass_PSPACE`:
+  `PromiseQIPInput = PromiseQIP = promiseClass PSPACE`.
+* `Cslib.Complexity.QIPInput_subset_PSPACE`, `Cslib.Complexity.QIPInput_eq_PSPACE`,
+  `Cslib.Complexity.QIPInput_eq_QIP`, `Cslib.Complexity.QIP_subset_PSPACE`,
+  `Cslib.Complexity.QIP_eq_PSPACE`: `QIPInput = QIP = PSPACE`.
 
 ## References
 
@@ -506,6 +536,203 @@ theorem QIPMultiRoundOracle.toPerfectCompletenessHalf_represents {α : Type} {en
       refine if_congr ?_ (toComplex_rotHalf _ _) (by simp [QIPSqrt2Entry.toComplex])
       simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc, Fin.ext_iff]
 
+/-! ### Shared padded `Fin`-indexed multi-round verifier and oracle helpers -/
+
+private def paddedTurnOf (ts : List (List PhaseGateCode)) (fin : List PhaseGateCode) (t : ℕ) :
+    List PhaseGateCode :=
+  (ts ++ [fin]).getD t []
+
+private theorem wellFormed_paddedTurnOf {m : ℕ} {ts : List (List PhaseGateCode)}
+    {fin : List PhaseGateCode} (hwf : ∀ gs ∈ ts ++ [fin], ∀ g ∈ gs, g.WellFormed m) (t : ℕ) :
+    ∀ g ∈ paddedTurnOf ts fin t, g.WellFormed m := by
+  unfold paddedTurnOf
+  rw [List.getD_eq_getElem?_getD]
+  by_cases ht : t < (ts ++ [fin]).length
+  · rw [List.getElem?_eq_getElem ht, Option.getD_some]
+    exact hwf _ (List.getElem_mem ht)
+  · rw [List.getElem?_eq_none (not_lt.mp ht), Option.getD_none]
+    simp
+
+private noncomputable def paddedVerifierOf (v w : ℕ) (v0 : Fin v → Bool)
+    (ts : List (List PhaseGateCode)) (fin : List PhaseGateCode) :
+    QIPVerifier (2 * max ts.length 1) (Fin v → Bool) (Fin w → Bool) where
+  v0 := v0
+  m0 := fun _ => false
+  acc := accepting v
+  step t := turnUnitary v w (paddedTurnOf ts fin t.val)
+
+private noncomputable def paddedVerifierFinOf (v w : ℕ) (v0 : Fin v → Bool)
+    (ts : List (List PhaseGateCode)) (fin : List PhaseGateCode) :
+    QIPVerifier (2 * max ts.length 1) (Fin (2 ^ v)) (Fin (2 ^ w)) :=
+  (paddedVerifierOf v w v0 ts fin).reindex (BitString.equivFin v) (BitString.equivFin w)
+
+private theorem qipUnitaryValue_paddedVerifierFinOf (v w : ℕ) (v0 : Fin v → Bool)
+    (ts : List (List PhaseGateCode)) (fin : List PhaseGateCode)
+    (W : QIPVerifier (2 * ts.length) (Fin v → Bool) (Fin w → Bool))
+    (hv0 : W.v0 = v0) (hm0 : W.m0 = fun _ => false) (hacc : W.acc = accepting v)
+    (hstep_lt : ∀ (i : Fin (2 * ts.length / 2 + 1)) (hi : i.val < ts.length),
+      W.step i = turnUnitary v w (ts[i.val]'hi))
+    (hstep_last :
+      W.step ⟨ts.length, by rw [Nat.mul_div_right _ two_pos]; exact lt_add_one _⟩ =
+        turnUnitary v w fin) :
+    qipUnitaryValue (paddedVerifierFinOf v w v0 ts fin) = qipUnitaryValue W := by
+  rw [paddedVerifierFinOf, qipUnitaryValue_reindex]
+  by_cases h0 : ts.length = 0
+  · have hnil : ts = [] := List.eq_nil_of_length_eq_zero h0
+    let V0 : QIPVerifier 0 (Fin v → Bool) (Fin w → Bool) :=
+      ⟨v0, fun _ => false, accepting v, fun _ => turnUnitary v w fin⟩
+    have h1 : qipUnitaryValue (paddedVerifierOf v w v0 ts fin) =
+        qipUnitaryValue (padZeroToTwo V0) := by
+      refine qipUnitaryValue_eq_of_fields (by simp [h0]) _ _
+        (padZeroToTwo_v0 V0).symm (padZeroToTwo_m0 V0).symm
+        (padZeroToTwo_acc V0).symm fun i _ h₂ => ?_
+      match i, h₂ with
+      | 0, _ => simp [paddedVerifierOf, paddedTurnOf, hnil, V0]
+      | 1, _ =>
+        change turnUnitary v w (paddedTurnOf ts fin 1) = (padZeroToTwo V0).step 1
+        rw [padZeroToTwo_step_one]
+        simp [paddedTurnOf, hnil, turnUnitary_nil]
+    rw [h1, qipUnitaryValue_padZeroToTwo]
+    refine qipUnitaryValue_eq_of_fields (by simp [h0]) V0 W hv0.symm hm0.symm hacc.symm
+      fun i h₁ _ => ?_
+    have hi : i = 0 := by omega
+    subst hi
+    simp only [h0] at hstep_last
+    exact hstep_last.symm
+  · have hpr : 2 * max ts.length 1 = 2 * ts.length := by omega
+    refine qipUnitaryValue_eq_of_fields hpr _ _ hv0.symm hm0.symm hacc.symm fun i _ h₂ => ?_
+    dsimp only [paddedVerifierOf, paddedTurnOf]
+    rw [List.getD_eq_getElem?_getD]
+    by_cases hlt : i < ts.length
+    · rw [hstep_lt ⟨i, h₂⟩ hlt,
+        List.getElem?_eq_getElem (by
+          rw [List.length_append]
+          omega), Option.getD_some, List.getElem_append_left hlt]
+    · have heq : i = ts.length := by
+        rw [Nat.mul_div_right _ two_pos] at h₂
+        omega
+      subst heq
+      rw [hstep_last, List.getElem?_eq_getElem (by simp),
+        Option.getD_some, List.getElem_append_right le_rfl]
+      simp
+
+private def paddedStepEntryOf (v w : ℕ) (ts : List (List PhaseGateCode))
+    (fin : List PhaseGateCode) (q : QIPEntryQuery) : QIPSqrt2Entry :=
+  let gs := paddedTurnOf ts fin q.stepIdx
+  let row := BitString.lowBits v q.rowV ++ BitString.lowBits w q.rowM
+  let col := BitString.lowBits v q.colV ++ BitString.lowBits w q.colM
+  ⟨PhaseGateCode.entryNum (v + w) gs row col, PhaseGateCode.entrySqrt2Exp (v + w) gs⟩
+
+private theorem computableInPolyTime_maxLenOne {γ : Type} {encIn : γ ↪ List Bool}
+    {ts : γ → List (List PhaseGateCode)}
+    (hts : ComputableInPolyTime ts encIn (encList (encList encPhaseGateCode))) :
+    ComputableInPolyTime (fun x => max (ts x).length 1) encIn encUnary := by
+  have hlen := ComputableInPolyTime.length_list' hts
+  refine (ComputableInPolyTime.ite_decide
+    (ComputableInPolyTime.decide_eq' hlen (.const 0)) (.const 1) hlen).of_enc_eq fun x => ?_
+  apply congrArg encUnary
+  split_ifs <;> omega
+
+private theorem computableInPolySpace_twoMul_maxLenOne {γ : Type} {encIn : γ ↪ List Bool}
+    {ts : γ → List (List PhaseGateCode)}
+    (hts : ComputableInPolyTime ts encIn (encList (encList encPhaseGateCode))) :
+    ComputableInPolySpace (fun x => 2 * max (ts x).length 1) encIn encNat := by
+  have hr := ComputableInPolyTime.unary_to_binary.comp (computableInPolyTime_maxLenOne hts)
+  exact .of_polyTime (by polytime)
+
+private theorem computableInPolyTime_paddedTurnOf {γ : Type} {encIn : γ ↪ List Bool}
+    {ts : γ → List (List PhaseGateCode)} {fin : γ → List PhaseGateCode} {t : γ → ℕ}
+    (hts : ComputableInPolyTime ts encIn (encList (encList encPhaseGateCode)))
+    (hfin : ComputableInPolyTime fin encIn (encList encPhaseGateCode))
+    (ht : ComputableInPolyTime t encIn encNat) :
+    ComputableInPolyTime (fun x => paddedTurnOf (ts x) (fin x) (t x))
+      encIn (encList encPhaseGateCode) := by
+  have hall : ComputableInPolyTime (fun x => ts x ++ [fin x])
+      encIn (encList (encList encPhaseGateCode)) := by
+    polytime
+  have hlenU := ComputableInPolyTime.length_list' hall
+  have hlenB := ComputableInPolyTime.unary_to_binary.comp hlenU
+  have hidxB : ComputableInPolyTime
+      (fun x => if t x < (ts x ++ [fin x]).length then t x else (ts x ++ [fin x]).length)
+      encIn encNat := by
+    polytime
+  have hidxU := ComputableInPolyTime.binary_to_unary_bounded hidxB hlenU fun x => by
+    split_ifs <;> omega
+  refine (ComputableInPolyTime.listGetDWithInput hall hidxU []).of_enc_eq fun x => ?_
+  apply congrArg (encList encPhaseGateCode)
+  dsimp only [paddedTurnOf]
+  split_ifs with hlt
+  · rfl
+  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (not_lt.mp hlt)]
+
+private theorem lowBitsPair_pt :
+    ComputableInPolyTime
+      (fun p : (ℕ × ℕ) × (ℕ × ℕ) =>
+        BitString.lowBits p.1.1 p.2.1 ++ BitString.lowBits p.1.2 p.2.2)
+      (encProd (encProd encUnary encUnary) (encProd encNat encNat)) encBits := by
+  polytime
+
+section PaddedStepPolySpace
+
+attribute [local irreducible] encGaussianInt encNat encIntBin
+
+private theorem computableInPolySpace_paddedStepEntryOf {α : Type} (enc : α ↪ List Bool)
+    {v w : α → ℕ} {ts : α → List (List PhaseGateCode)} {fin : α → List PhaseGateCode}
+    (hv₀ : ComputableInPolyTime v enc encUnary)
+    (hw₀ : ComputableInPolyTime w enc encUnary)
+    (hts₀ : ComputableInPolyTime ts enc (encList (encList encPhaseGateCode)))
+    (hfin₀ : ComputableInPolyTime fin enc (encList encPhaseGateCode)) :
+    ComputableInPolySpace
+      (fun aq : α × QIPEntryQuery =>
+        paddedStepEntryOf (v aq.1) (w aq.1) (ts aq.1) (fin aq.1) aq.2)
+      (encProd enc encQIPEntryQuery) encQIPSqrt2Entry := by
+  have ha := ComputableInPolyTime.fst enc encQIPEntryQuery
+  have hq := ComputableInPolyTime.snd enc encQIPEntryQuery
+  have hv := hv₀.comp ha
+  have hw := hw₀.comp ha
+  have hvw := ComputableInPolySpace.of_polyTime (ComputableInPolyTime.unary_add' hv hw)
+  have hgs := ComputableInPolySpace.of_polyTime
+    (computableInPolyTime_paddedTurnOf (hts₀.comp ha) (hfin₀.comp ha)
+      (encQIPEntryQuery_stepIdx_polyTime hq))
+  have hrow := lowBitsPair_pt.comp
+    ((hv.prod hw).prod ((encQIPEntryQuery_rowV_polyTime hq).prod
+      (encQIPEntryQuery_rowM_polyTime hq)))
+  have hcol := lowBitsPair_pt.comp
+    ((hv.prod hw).prod ((encQIPEntryQuery_colV_polyTime hq).prod
+      (encQIPEntryQuery_colM_polyTime hq)))
+  have hnum := PhaseGateCode.computableInPolySpace_entryNum hvw hgs
+    (.of_polyTime hrow) (.of_polyTime hcol)
+  have hexp := (ComputableInPolySpace.of_polyTime ComputableInPolyTime.unary_to_binary).comp
+    (PhaseGateCode.computableInPolySpace_entrySqrt2Exp hvw hgs)
+  have hmk : ComputableInPolyTime (fun p : GaussianInt × ℕ => QIPSqrt2Entry.mk p.1 p.2)
+      (encProd encGaussianInt encNat) encQIPSqrt2Entry := by polytime
+  exact ((ComputableInPolySpace.of_polyTime hmk).comp (hnum.prod hexp)).congr fun _ => rfl
+
+end PaddedStepPolySpace
+
+private theorem paddedVerifierFinOf_acc_eq {v w : ℕ} (hv0 : 0 < v) (v0 : Fin v → Bool)
+    (ts : List (List PhaseGateCode)) (fin : List PhaseGateCode) (k : Fin (2 ^ v)) :
+    k.val.testBit 0 = decide (k ∈ (paddedVerifierFinOf v w v0 ts fin).acc) := by
+  have hmem : k ∈ (paddedVerifierFinOf v w v0 ts fin).acc ↔ k.val.testBit 0 = true := by
+    change k ∈ (accepting v).map (BitString.equivFin v).toEmbedding ↔ _
+    rw [mem_map_equiv, mem_accepting hv0, BitString.equivFin_symm_apply]
+  rw [show k.val.testBit 0 = decide (k.val.testBit 0 = true) by cases k.val.testBit 0 <;> rfl]
+  exact decide_eq_decide.mpr hmem.symm
+
+private theorem paddedStepEntryOf_toComplex {v w : ℕ} (v0 : Fin v → Bool)
+    {ts : List (List PhaseGateCode)} {fin : List PhaseGateCode}
+    (hwf : ∀ gs ∈ ts ++ [fin], ∀ g ∈ gs, g.WellFormed (v + w))
+    (t : Fin (2 * max ts.length 1 / 2 + 1)) (r c : Fin (2 ^ v) × Fin (2 ^ w)) :
+    (paddedStepEntryOf v w ts fin ⟨t.val, r.1.val, r.2.val, c.1.val, c.2.val⟩).toComplex =
+      ((paddedVerifierFinOf v w v0 ts fin).step t : Matrix _ _ ℂ) r c := by
+  rcases r with ⟨rV, rM⟩
+  rcases c with ⟨cV, cM⟩
+  dsimp only [paddedStepEntryOf, QIPSqrt2Entry.toComplex]
+  rw [BitString.lowBits_eq_ofFn_equivFin_symm, BitString.lowBits_eq_ofFn_equivFin_symm,
+    BitString.lowBits_eq_ofFn_equivFin_symm, BitString.lowBits_eq_ofFn_equivFin_symm,
+    ← List.ofFn_fin_append, ← List.ofFn_fin_append]
+  exact (PhaseGateCode.matrix_apply_eq_entryNum (wellFormed_paddedTurnOf hwf t.val) _ _).symm
+
 /-! ### Padded `Fin`-indexed multi-round verifier and oracle for `UniformInteractiveVerifier` -/
 
 namespace UniformInteractiveVerifier
@@ -515,36 +742,14 @@ namespace UniformInteractiveVerifier
 @[expose] def paddedRounds (V : UniformInteractiveVerifier) (n : ℕ) : ℕ :=
   max (V.exchangeTurns n).length 1
 
-private def paddedTurn (V : UniformInteractiveVerifier) (n t : ℕ) : List PhaseGateCode :=
-  (V.exchangeTurns n ++ [V.finalTurn n]).getD t []
-
-private theorem wellFormed_paddedTurn (V : UniformInteractiveVerifier) (n t : ℕ) :
-    ∀ g ∈ V.paddedTurn n t, g.WellFormed (V.privateWidth n + V.messageWidth n) := by
-  unfold paddedTurn
-  rw [List.getD_eq_getElem?_getD]
-  by_cases ht : t < (V.exchangeTurns n ++ [V.finalTurn n]).length
-  · rw [List.getElem?_eq_getElem ht, Option.getD_some]
-    exact V.wellFormed n _ (List.getElem_mem ht)
-  · rw [List.getElem?_eq_none (not_lt.mp ht), Option.getD_none]
-    simp
-
-private noncomputable def toPaddedVerifier (V : UniformInteractiveVerifier) (x : List Bool) :
-    QIPVerifier (2 * V.paddedRounds x.length)
-      (Fin (V.privateWidth x.length) → Bool) (Fin (V.messageWidth x.length) → Bool) where
-  v0 := inputState (V.privateWidth x.length) x
-  m0 := fun _ => false
-  acc := accepting (V.privateWidth x.length)
-  step t := turnUnitary (V.privateWidth x.length) (V.messageWidth x.length)
-    (V.paddedTurn x.length t.val)
-
 /-- Compile `V` on input `x` into a `Fin`-indexed verifier with `2 * V.paddedRounds x.length ≥ 2`
 messages (padding `0`-message instances by an identity final turn, matching `padZeroToTwo`), using
 least-significant-bit-first `BitString.equivFin` indexing. -/
 noncomputable def toPaddedVerifierFin (V : UniformInteractiveVerifier) (x : List Bool) :
     QIPVerifier (2 * V.paddedRounds x.length)
       (Fin (2 ^ V.privateWidth x.length)) (Fin (2 ^ V.messageWidth x.length)) :=
-  (V.toPaddedVerifier x).reindex
-    (BitString.equivFin (V.privateWidth x.length)) (BitString.equivFin (V.messageWidth x.length))
+  paddedVerifierFinOf (V.privateWidth x.length) (V.messageWidth x.length)
+    (inputState (V.privateWidth x.length) x) (V.exchangeTurns x.length) (V.finalTurn x.length)
 
 /-- Matrix entries of `V.toPaddedVerifierFin x` in terms of the step circuit
 `(V.exchangeTurns x.length ++ [V.finalTurn x.length]).getD t.val []`. -/
@@ -563,149 +768,23 @@ theorem toPaddedVerifierFin_step_apply (V : UniformInteractiveVerifier) (x : Lis
 including `0`-message instances. -/
 theorem qipUnitaryValue_toPaddedVerifierFin (V : UniformInteractiveVerifier) (x : List Bool) :
     qipUnitaryValue (V.toPaddedVerifierFin x) = qipUnitaryValue (V.toQIPVerifier x) := by
-  rw [toPaddedVerifierFin, qipUnitaryValue_reindex]
-  let n := x.length
-  let v := V.privateWidth n
-  let w := V.messageWidth n
-  by_cases h0 : (V.exchangeTurns n).length = 0
-  · have hnil : V.exchangeTurns n = [] := List.eq_nil_of_length_eq_zero h0
-    let V0 : QIPVerifier 0 (Fin v → Bool) (Fin w → Bool) :=
-      ⟨inputState v x, fun _ => false, accepting v, fun _ =>
-        turnUnitary v w (V.finalTurn n)⟩
-    have h1 : qipUnitaryValue (V.toPaddedVerifier x) = qipUnitaryValue (padZeroToTwo V0) := by
-      refine qipUnitaryValue_eq_of_fields (by simp [paddedRounds, h0, n]) _ _
-        (padZeroToTwo_v0 V0).symm (padZeroToTwo_m0 V0).symm
-        (padZeroToTwo_acc V0).symm fun i _ h₂ => ?_
-      match i, h₂ with
-      | 0, _ => simp [toPaddedVerifier, paddedTurn, hnil, V0, v, w, n]
-      | 1, _ =>
-        change turnUnitary v w (V.paddedTurn n 1) = (padZeroToTwo V0).step 1
-        rw [padZeroToTwo_step_one]
-        simp [paddedTurn, hnil, turnUnitary_nil]
-    rw [h1, qipUnitaryValue_padZeroToTwo]
-    refine qipUnitaryValue_eq_of_fields (by simp [h0, n]) V0 (V.toQIPVerifier x)
-      (V.toQIPVerifier_v0 x).symm (V.toQIPVerifier_m0 x).symm (V.toQIPVerifier_acc x).symm
-      fun i h₁ _ => ?_
-    have hi : i = 0 := by omega
-    subst hi
-    have hlast := V.toQIPVerifier_step_last x
-    simp only [h0, n] at hlast
-    exact hlast.symm
-  · have hpr : 2 * V.paddedRounds x.length = 2 * (V.exchangeTurns x.length).length := by
-      dsimp only [paddedRounds, n] at h0 ⊢
-      omega
-    refine qipUnitaryValue_eq_of_fields hpr _ _
-      (V.toQIPVerifier_v0 x).symm (V.toQIPVerifier_m0 x).symm (V.toQIPVerifier_acc x).symm
-      fun i _ h₂ => ?_
-    dsimp only [toPaddedVerifier, paddedTurn]
-    rw [List.getD_eq_getElem?_getD]
-    by_cases hlt : i < (V.exchangeTurns x.length).length
-    · rw [V.toQIPVerifier_step_lt x ⟨i, h₂⟩ hlt,
-        List.getElem?_eq_getElem (by
-          rw [List.length_append]
-          omega), Option.getD_some, List.getElem_append_left hlt]
-      rfl
-    · have heq : i = (V.exchangeTurns x.length).length := by
-        rw [Nat.mul_div_right _ two_pos] at h₂
-        omega
-      subst heq
-      rw [V.toQIPVerifier_step_last x, List.getElem?_eq_getElem (by simp),
-        Option.getD_some, List.getElem_append_right le_rfl]
-      simp [turnUnitary]
+  exact qipUnitaryValue_paddedVerifierFinOf _ _ _ _ _ (V.toQIPVerifier x)
+    (V.toQIPVerifier_v0 x) (V.toQIPVerifier_m0 x) (V.toQIPVerifier_acc x)
+    (V.toQIPVerifier_step_lt x) (V.toQIPVerifier_step_last x)
 
 /-- Exact `GaussianInt / (√2) ^ h` entry of step `q.stepIdx` of `V.toPaddedVerifierFin` at input
 length `n` (characterized on in-bounds queries by `toMultiRoundOracle_represents`). -/
 def paddedStepEntry (V : UniformInteractiveVerifier) (n : ℕ) (q : QIPEntryQuery) :
     QIPSqrt2Entry :=
-  let v := V.privateWidth n
-  let w := V.messageWidth n
-  let gs := V.paddedTurn n q.stepIdx
-  let row := BitString.lowBits v q.rowV ++ BitString.lowBits w q.rowM
-  let col := BitString.lowBits v q.colV ++ BitString.lowBits w q.colM
-  ⟨PhaseGateCode.entryNum (v + w) gs row col, PhaseGateCode.entrySqrt2Exp (v + w) gs⟩
-
-private theorem computableInPolyTime_paddedRounds (V : UniformInteractiveVerifier) :
-    ComputableInPolyTime V.paddedRounds encUnary encUnary := by
-  have hlen := ComputableInPolyTime.length_list' V.computableInPolyTime_exchangeTurns
-  refine (ComputableInPolyTime.ite_decide
-    (ComputableInPolyTime.decide_eq' hlen (.const 0)) (.const 1) hlen).of_enc_eq fun n => ?_
-  apply congrArg encUnary
-  dsimp only [paddedRounds]
-  split_ifs <;> omega
+  paddedStepEntryOf (V.privateWidth n) (V.messageWidth n) (V.exchangeTurns n) (V.finalTurn n) q
 
 /-- `V.paddedRounds (enc a).length` is polynomially bounded in `(enc a).length`. -/
 theorem polyBounded_paddedRounds (V : UniformInteractiveVerifier) {α : Type}
     (enc : α ↪ List Bool) :
     PolyBounded (fun a => (enc a).length) fun a => V.paddedRounds (enc a).length := by
-  simpa [encUnary_apply] using
-    (V.computableInPolyTime_paddedRounds.comp (.encoding_length enc)).polyBounded_length
-
-private theorem computableInPolyTime_paddedTurn (V : UniformInteractiveVerifier)
-    {γ : Type} {encIn : γ ↪ List Bool} {n t : γ → ℕ}
-    (hn : ComputableInPolyTime n encIn encUnary) (ht : ComputableInPolyTime t encIn encNat) :
-    ComputableInPolyTime (fun x => V.paddedTurn (n x) (t x)) encIn (encList encPhaseGateCode) := by
-  have hts := V.computableInPolyTime_exchangeTurns.comp hn
-  have hfin := V.computableInPolyTime_finalTurn.comp hn
-  have hall : ComputableInPolyTime
-      (fun x => V.exchangeTurns (n x) ++ [V.finalTurn (n x)])
-      encIn (encList (encList encPhaseGateCode)) := by
-    polytime
-  have hlenU := ComputableInPolyTime.length_list' hall
-  have hlenB := ComputableInPolyTime.unary_to_binary.comp hlenU
-  have hidxB : ComputableInPolyTime
-      (fun x =>
-        if t x < (V.exchangeTurns (n x) ++ [V.finalTurn (n x)]).length then t x
-        else (V.exchangeTurns (n x) ++ [V.finalTurn (n x)]).length)
-      encIn encNat := by
-    polytime
-  have hidxU := ComputableInPolyTime.binary_to_unary_bounded hidxB hlenU fun x => by
-    split_ifs <;> omega
-  refine (ComputableInPolyTime.listGetDWithInput hall hidxU []).of_enc_eq fun x => ?_
-  apply congrArg (encList encPhaseGateCode)
-  dsimp only [paddedTurn]
-  split_ifs with hlt
-  · rfl
-  · simp [List.getD_eq_getElem?_getD, List.getElem?_eq_none (not_lt.mp hlt)]
-
-private theorem lowBitsPair_pt :
-    ComputableInPolyTime
-      (fun p : (ℕ × ℕ) × (ℕ × ℕ) =>
-        BitString.lowBits p.1.1 p.2.1 ++ BitString.lowBits p.1.2 p.2.2)
-      (encProd (encProd encUnary encUnary) (encProd encNat encNat)) encBits := by
-  polytime
-
-section PaddedStepPolySpace
-
-attribute [local irreducible] encGaussianInt encNat encIntBin
-
-private theorem computableInPolySpace_paddedStepEntry (V : UniformInteractiveVerifier)
-    {α : Type} (enc : α ↪ List Bool) :
-    ComputableInPolySpace
-      (fun aq : α × QIPEntryQuery => V.paddedStepEntry (enc aq.1).length aq.2)
-      (encProd enc encQIPEntryQuery) encQIPSqrt2Entry := by
-  have ha := ComputableInPolyTime.fst enc encQIPEntryQuery
-  have hq := ComputableInPolyTime.snd enc encQIPEntryQuery
-  have hn := (ComputableInPolyTime.encoding_length enc).comp ha
-  have hv := V.computableInPolyTime_privateWidth.comp hn
-  have hw := V.computableInPolyTime_messageWidth.comp hn
-  have hvw := ComputableInPolySpace.of_polyTime (ComputableInPolyTime.unary_add' hv hw)
-  have hgs := ComputableInPolySpace.of_polyTime
-    (V.computableInPolyTime_paddedTurn hn (encQIPEntryQuery_stepIdx_polyTime hq))
-  have hrow := lowBitsPair_pt.comp
-    ((hv.prod hw).prod ((encQIPEntryQuery_rowV_polyTime hq).prod
-      (encQIPEntryQuery_rowM_polyTime hq)))
-  have hcol := lowBitsPair_pt.comp
-    ((hv.prod hw).prod ((encQIPEntryQuery_colV_polyTime hq).prod
-      (encQIPEntryQuery_colM_polyTime hq)))
-  have hnum := PhaseGateCode.computableInPolySpace_entryNum hvw hgs
-    (.of_polyTime hrow) (.of_polyTime hcol)
-  have hexp := (ComputableInPolySpace.of_polyTime ComputableInPolyTime.unary_to_binary).comp
-    (PhaseGateCode.computableInPolySpace_entrySqrt2Exp hvw hgs)
-  have hmk : ComputableInPolyTime (fun p : GaussianInt × ℕ => QIPSqrt2Entry.mk p.1 p.2)
-      (encProd encGaussianInt encNat) encQIPSqrt2Entry := by polytime
-  exact ((ComputableInPolySpace.of_polyTime hmk).comp (hnum.prod hexp)).congr fun _ => rfl
-
-end PaddedStepPolySpace
+  simpa [encUnary_apply, paddedRounds] using
+    ((computableInPolyTime_maxLenOne V.computableInPolyTime_exchangeTurns).comp
+      (.encoding_length enc)).polyBounded_length
 
 /-- **Exact polynomial-space multi-round entry oracle for a uniform interactive verifier**,
 representing `V.toPaddedVerifierFin (enc a)` on every instance `a`
@@ -724,9 +803,9 @@ for external `module` callers. -/
   acc _ k := k.testBit 0
   step a q := V.paddedStepEntry (enc a).length q
   computableInPolySpace_messages := by
-    have hr := ComputableInPolyTime.unary_to_binary.comp
-      (V.computableInPolyTime_paddedRounds.comp (.encoding_length enc))
-    exact .of_polyTime (by polytime)
+    have h := computableInPolySpace_twoMul_maxLenOne
+      (V.computableInPolyTime_exchangeTurns.comp (.encoding_length enc))
+    exact h.congr fun _ => rfl
   computableInPolySpace_dimV := by
     exact .of_polyTime (ComputableInPolyTime.binary_two_pow.comp
       (V.computableInPolyTime_privateWidth.comp (.encoding_length enc)))
@@ -740,7 +819,13 @@ for external `module` callers. -/
   computableInPolySpace_acc := by
     exact .of_polyTime (ComputableInPolyTime.binary_testBit_binary (.snd _ _) (.const 0))
   computableInPolySpace_step := by
-    exact V.computableInPolySpace_paddedStepEntry enc
+    have hn := ComputableInPolyTime.encoding_length enc
+    have h := computableInPolySpace_paddedStepEntryOf enc
+      (V.computableInPolyTime_privateWidth.comp hn)
+      (V.computableInPolyTime_messageWidth.comp hn)
+      (V.computableInPolyTime_exchangeTurns.comp hn)
+      (V.computableInPolyTime_finalTurn.comp hn)
+    exact h.congr fun _ => rfl
 
 /-- **Exactness of `toMultiRoundOracle`**: `V.toMultiRoundOracle enc` represents
 `V.toPaddedVerifierFin (enc a)` on every instance `a`. -/
@@ -754,32 +839,131 @@ theorem toMultiRoundOracle_represents (V : UniformInteractiveVerifier) {α : Typ
     rw [← BitString.lsbValue_ofFn, ofFn_inputState (V.le_privateWidth _),
       BitString.lsbValue_append, BitString.lsbValue_replicate_false, mul_zero, add_zero]
   m0_eq := by
-    simp [toMultiRoundOracle, toPaddedVerifierFin, toPaddedVerifier, QIPVerifier.reindex]
+    simp [toMultiRoundOracle, toPaddedVerifierFin, paddedVerifierFinOf, paddedVerifierOf,
+      QIPVerifier.reindex]
   acc_eq k := by
-    dsimp only [toMultiRoundOracle] at k ⊢
-    have hv0 : 0 < V.privateWidth (enc a).length := V.privateWidth_pos _
-    have hmem : k ∈ (V.toPaddedVerifierFin (enc a)).acc ↔ k.val.testBit 0 = true := by
-      change k ∈ (accepting (V.privateWidth (enc a).length)).map
-        (BitString.equivFin (V.privateWidth (enc a).length)).toEmbedding ↔ _
-      rw [mem_map_equiv, mem_accepting hv0, BitString.equivFin_symm_apply]
-    rw [show k.val.testBit 0 = decide (k.val.testBit 0 = true) by cases k.val.testBit 0 <;> rfl]
-    exact decide_eq_decide.mpr hmem.symm
+    exact paddedVerifierFinOf_acc_eq (V.privateWidth_pos _) _ _ _ k
   step_eq t r c := by
-    dsimp only [toMultiRoundOracle] at t r c ⊢
-    rcases r with ⟨rV, rM⟩
-    rcases c with ⟨cV, cM⟩
-    rw [toPaddedVerifierFin_step_apply]
-    dsimp only [paddedStepEntry, QIPSqrt2Entry.toComplex]
-    rw [BitString.lowBits_eq_ofFn_equivFin_symm, BitString.lowBits_eq_ofFn_equivFin_symm,
-      BitString.lowBits_eq_ofFn_equivFin_symm, BitString.lowBits_eq_ofFn_equivFin_symm,
-      ← List.ofFn_fin_append, ← List.ofFn_fin_append]
-    exact (PhaseGateCode.matrix_apply_eq_entryNum (V.wellFormed_paddedTurn _ t.val) _ _).symm
+    exact paddedStepEntryOf_toComplex _ (V.wellFormed _) t r c
 
 end UniformInteractiveVerifier
 
+/-! ### Padded `Fin`-indexed verifier and oracle for `InputUniformInteractiveVerifier` -/
+
+namespace InputUniformInteractiveVerifier
+
+/-- Exchange-round count of `V` on input `x`, padded from `0` to `1` so that
+`2 * V.paddedRounds x ≥ 2` always holds. -/
+@[expose] def paddedRounds (V : InputUniformInteractiveVerifier) (x : List Bool) : ℕ :=
+  max (V.exchangeTurns x).length 1
+
+/-- Compile a full-input-generated verifier `V` on input `x` into a `Fin`-indexed verifier with
+`2 * V.paddedRounds x ≥ 2` messages (padding `0`-message instances by an identity final turn,
+matching `padZeroToTwo`), starting in the all-zero basis state and indexed via
+`BitString.equivFin`. -/
+noncomputable def toPaddedVerifierFin (V : InputUniformInteractiveVerifier) (x : List Bool) :
+    QIPVerifier (2 * V.paddedRounds x)
+      (Fin (2 ^ V.privateWidth x)) (Fin (2 ^ V.messageWidth x)) :=
+  paddedVerifierFinOf (V.privateWidth x) (V.messageWidth x)
+    (fun _ => false) (V.exchangeTurns x) (V.finalTurn x)
+
+/-- Matrix entries of `V.toPaddedVerifierFin x` in terms of the step circuit
+`(V.exchangeTurns x ++ [V.finalTurn x]).getD t.val []`. -/
+theorem toPaddedVerifierFin_step_apply (V : InputUniformInteractiveVerifier) (x : List Bool)
+    (t : Fin (2 * V.paddedRounds x / 2 + 1))
+    (r c : Fin (2 ^ V.privateWidth x) × Fin (2 ^ V.messageWidth x)) :
+    ((V.toPaddedVerifierFin x).step t : Matrix _ _ ℂ) r c =
+      ((Circuit.ofPhaseCodes (V.privateWidth x + V.messageWidth x)
+        ((V.exchangeTurns x ++ [V.finalTurn x]).getD t.val [])).matrix : Matrix _ _ ℂ)
+        (Fin.append ((BitString.equivFin _).symm r.1) ((BitString.equivFin _).symm r.2))
+        (Fin.append ((BitString.equivFin _).symm c.1) ((BitString.equivFin _).symm c.2)) := by
+  rfl
+
+/-- `toPaddedVerifierFin` preserves `qipUnitaryValue (V.toQIPVerifier x)` for every input `x`,
+including `0`-message instances. -/
+theorem qipUnitaryValue_toPaddedVerifierFin (V : InputUniformInteractiveVerifier) (x : List Bool) :
+    qipUnitaryValue (V.toPaddedVerifierFin x) = qipUnitaryValue (V.toQIPVerifier x) := by
+  exact qipUnitaryValue_paddedVerifierFinOf _ _ _ _ _ (V.toQIPVerifier x)
+    (V.toQIPVerifier_v0 x) (V.toQIPVerifier_m0 x) (V.toQIPVerifier_acc x)
+    (V.toQIPVerifier_step_lt x) (V.toQIPVerifier_step_last x)
+
+/-- Exact `GaussianInt / (√2) ^ h` entry of step `q.stepIdx` of `V.toPaddedVerifierFin x`
+(characterized on in-bounds queries by `toMultiRoundOracle_represents`). -/
+def paddedStepEntry (V : InputUniformInteractiveVerifier) (x : List Bool) (q : QIPEntryQuery) :
+    QIPSqrt2Entry :=
+  paddedStepEntryOf (V.privateWidth x) (V.messageWidth x) (V.exchangeTurns x) (V.finalTurn x) q
+
+/-- `V.paddedRounds (enc a)` is polynomially bounded in `(enc a).length`. -/
+theorem polyBounded_paddedRounds (V : InputUniformInteractiveVerifier) {α : Type}
+    (enc : α ↪ List Bool) :
+    PolyBounded (fun a => (enc a).length) fun a => V.paddedRounds (enc a) := by
+  have henc : ComputableInPolyTime enc enc encBits := .of_eq fun _ => rfl
+  simpa [encUnary_apply, paddedRounds] using
+    ((computableInPolyTime_maxLenOne V.computableInPolyTime_exchangeTurns).comp
+      henc).polyBounded_length
+
+/-- **Exact polynomial-space multi-round entry oracle for a full-input-generated interactive
+verifier**, representing `V.toPaddedVerifierFin (enc a)` on every instance `a`
+(`toMultiRoundOracle_represents`). Exposed so `messages`, `dimV`, and `dimM` reduce definitionally
+for external `module` callers. -/
+@[expose] def toMultiRoundOracle (V : InputUniformInteractiveVerifier) {α : Type}
+    (enc : α ↪ List Bool) : QIPMultiRoundOracle enc where
+  messages a := 2 * V.paddedRounds (enc a)
+  dimV a := 2 ^ V.privateWidth (enc a)
+  dimM a := 2 ^ V.messageWidth (enc a)
+  v0 _ := 0
+  m0 _ := 0
+  v0_lt _ := Nat.two_pow_pos _
+  m0_lt _ := Nat.two_pow_pos _
+  acc _ k := k.testBit 0
+  step a q := V.paddedStepEntry (enc a) q
+  computableInPolySpace_messages := by
+    have henc : ComputableInPolyTime enc enc encBits := .of_eq fun _ => rfl
+    have h := computableInPolySpace_twoMul_maxLenOne
+      (V.computableInPolyTime_exchangeTurns.comp henc)
+    exact h.congr fun _ => rfl
+  computableInPolySpace_dimV := by
+    exact .of_polyTime (ComputableInPolyTime.binary_two_pow.comp
+      (V.computableInPolyTime_privateWidth.comp (.of_eq fun _ => rfl)))
+  computableInPolySpace_dimM := by
+    exact .of_polyTime (ComputableInPolyTime.binary_two_pow.comp
+      (V.computableInPolyTime_messageWidth.comp (.of_eq fun _ => rfl)))
+  computableInPolySpace_v0 := by
+    exact .of_polyTime (.const 0)
+  computableInPolySpace_m0 := by
+    exact .of_polyTime (.const 0)
+  computableInPolySpace_acc := by
+    exact .of_polyTime (ComputableInPolyTime.binary_testBit_binary (.snd _ _) (.const 0))
+  computableInPolySpace_step := by
+    have henc : ComputableInPolyTime enc enc encBits := .of_eq fun _ => rfl
+    have h := computableInPolySpace_paddedStepEntryOf enc
+      (V.computableInPolyTime_privateWidth.comp henc)
+      (V.computableInPolyTime_messageWidth.comp henc)
+      (V.computableInPolyTime_exchangeTurns.comp henc)
+      (V.computableInPolyTime_finalTurn.comp henc)
+    exact h.congr fun _ => rfl
+
+/-- **Exactness of `toMultiRoundOracle`**: `V.toMultiRoundOracle enc` represents
+`V.toPaddedVerifierFin (enc a)` on every instance `a`. -/
+theorem toMultiRoundOracle_represents (V : InputUniformInteractiveVerifier) {α : Type}
+    (enc : α ↪ List Bool) (a : α) :
+    (V.toMultiRoundOracle enc).Represents a (V.toPaddedVerifierFin (enc a)) where
+  v0_eq := by
+    simp [toMultiRoundOracle, toPaddedVerifierFin, paddedVerifierFinOf, paddedVerifierOf,
+      QIPVerifier.reindex]
+  m0_eq := by
+    simp [toMultiRoundOracle, toPaddedVerifierFin, paddedVerifierFinOf, paddedVerifierOf,
+      QIPVerifier.reindex]
+  acc_eq k := by
+    exact paddedVerifierFinOf_acc_eq (V.privateWidth_pos _) _ _ _ k
+  step_eq t r c := by
+    exact paddedStepEntryOf_toComplex _ (V.wellFormed _) t r c
+
+end InputUniformInteractiveVerifier
+
 end Cslib.Quantum
 
-/-! ### `QIP = PSPACE` and `PromiseQIP = promiseClass PSPACE` -/
+/-! ### `QIPInput = QIP = PSPACE` and `PromiseQIPInput = PromiseQIP = promiseClass PSPACE` -/
 
 namespace Cslib.Complexity
 
@@ -787,18 +971,17 @@ open Cslib.Quantum Turing.MultiTapeTM
 
 variable {α : Type} {enc : α ↪ List Bool}
 
-/-- **`PromiseQIP ⊆ promiseClass PSPACE`** ([JainJiUpadhyayWatrous2011]): every promise problem with
-a polynomial-time uniform quantum interactive proof (completeness `2 / 3`, soundness `1 / 3`) is
-separated by a language in `PSPACE`. -/
-theorem PromiseQIP_subset_promiseClass_PSPACE :
-    PromiseQIP enc ⊆ promiseClass (PSPACE enc) := by
+/-- **`PromiseQIPInput ⊆ promiseClass PSPACE`** ([JainJiUpadhyayWatrous2011]): every promise problem
+with a full-input-generated polynomial-time quantum interactive proof (completeness `2 / 3`,
+soundness `1 / 3`) is separated by a language in `PSPACE`. -/
+theorem PromiseQIPInput_subset_promiseClass_PSPACE :
+    PromiseQIPInput enc ⊆ promiseClass (PSPACE enc) := by
   intro X hX
-  obtain ⟨V, hyes, hno⟩ := mem_PromiseQIP_iff_qipUnitaryValue.mp hX
+  obtain ⟨V, hyes, hno⟩ := mem_PromiseQIPInput_iff_qipUnitaryValue.mp hX
   let O := (V.toMultiRoundOracle enc).toPerfectCompletenessHalf
   have hr_poly := V.polyBounded_paddedRounds enc
   have hm_poly : PolyBounded (fun a => (enc a).length) O.messages := by
-    change PolyBounded (fun a => (enc a).length)
-      (fun a => 2 * V.paddedRounds (enc a).length + 2)
+    change PolyBounded (fun a => (enc a).length) (fun a => 2 * V.paddedRounds (enc a) + 2)
     growth_poly
   refine mem_promiseClass_PSPACE_of_qipMultiRoundOracle O
     (fun a => by
@@ -817,7 +1000,7 @@ theorem PromiseQIP_subset_promiseClass_PSPACE :
   · refine (qipUnitaryValue_toPerfectCompletenessHalfFin (V.toPaddedVerifierFin (enc a))).trans ?_
     refine qipUnitaryValue_toPerfectCompleteness_eq_one _ ?_ (1 / 2)
       (by norm_num) (by norm_num) ?_
-    · have h1 : 1 ≤ V.paddedRounds (enc a).length := le_max_right _ _
+    · have h1 : 1 ≤ V.paddedRounds (enc a) := le_max_right _ _
       omega
     · rw [V.qipUnitaryValue_toPaddedVerifierFin]
       linarith [hyes a ha]
@@ -828,6 +1011,13 @@ theorem PromiseQIP_subset_promiseClass_PSPACE :
       exact hno a ha
     exact (toPerfectCompleteness_soundness _ (1 / 2) (by norm_num) (by norm_num)
       hle (by norm_num)).2.trans (by norm_num)
+
+/-- **`PromiseQIP ⊆ promiseClass PSPACE`** ([JainJiUpadhyayWatrous2011]): every promise problem with
+a polynomial-time uniform quantum interactive proof (completeness `2 / 3`, soundness `1 / 3`) is
+separated by a language in `PSPACE`. -/
+theorem PromiseQIP_subset_promiseClass_PSPACE :
+    PromiseQIP enc ⊆ promiseClass (PSPACE enc) :=
+  PromiseQIP_subset_PromiseQIPInput.trans PromiseQIPInput_subset_promiseClass_PSPACE
 
 /-- **`promiseClass PSPACE ⊆ PromiseQIP`**: every promise problem separated by a `PSPACE` language
 admits a polynomial-time uniform quantum interactive proof, via `PSPACE_subset_QIP`. -/
@@ -843,6 +1033,25 @@ theorem PromiseQIP_eq_promiseClass_PSPACE :
     PromiseQIP enc = promiseClass (PSPACE enc) :=
   PromiseQIP_subset_promiseClass_PSPACE.antisymm promiseClass_PSPACE_subset_PromiseQIP
 
+/-- **`PromiseQIPInput = promiseClass PSPACE`** ([JainJiUpadhyayWatrous2011]): full-input-generated
+promise quantum interactive proofs coincide with promise problems separated by `PSPACE`
+languages. -/
+theorem PromiseQIPInput_eq_promiseClass_PSPACE :
+    PromiseQIPInput enc = promiseClass (PSPACE enc) :=
+  PromiseQIPInput_subset_promiseClass_PSPACE.antisymm
+    (promiseClass_PSPACE_subset_PromiseQIP.trans PromiseQIP_subset_PromiseQIPInput)
+
+/-- Full-input-generated and length-uniform promise quantum interactive proofs over `PhaseGateCode`
+coincide. -/
+theorem PromiseQIPInput_eq_PromiseQIP : PromiseQIPInput enc = PromiseQIP enc :=
+  PromiseQIPInput_eq_promiseClass_PSPACE.trans PromiseQIP_eq_promiseClass_PSPACE.symm
+
+/-- **`QIPInput ⊆ PSPACE`** ([JainJiUpadhyayWatrous2011]): every language with a
+full-input-generated polynomial-time quantum interactive proof is decidable in deterministic
+polynomial space. -/
+theorem QIPInput_subset_PSPACE : QIPInput enc ⊆ PSPACE enc :=
+  fun _ hA => ofSet_mem_promiseClass.mp (PromiseQIPInput_subset_promiseClass_PSPACE hA)
+
 /-- **`QIP ⊆ PSPACE`** ([JainJiUpadhyayWatrous2011]): every language with a polynomial-time uniform
 quantum interactive proof is decidable in deterministic polynomial space. -/
 theorem QIP_subset_PSPACE : QIP enc ⊆ PSPACE enc :=
@@ -853,5 +1062,16 @@ languages in deterministic polynomial space, for every injective binary encoding
 `enc : α ↪ List Bool`. -/
 theorem QIP_eq_PSPACE : QIP enc = PSPACE enc :=
   QIP_subset_PSPACE.antisymm PSPACE_subset_QIP
+
+/-- **`QIPInput = PSPACE`** ([JainJiUpadhyayWatrous2011]): full-input-generated quantum interactive
+proofs decide exactly the languages in deterministic polynomial space, for every injective binary
+encoding `enc : α ↪ List Bool`. -/
+theorem QIPInput_eq_PSPACE : QIPInput enc = PSPACE enc :=
+  QIPInput_subset_PSPACE.antisymm (PSPACE_subset_QIP.trans QIP_subset_QIPInput)
+
+/-- Full-input-generated and length-uniform quantum interactive proofs over `PhaseGateCode` decide
+the exact same languages. -/
+theorem QIPInput_eq_QIP : QIPInput enc = QIP enc :=
+  QIPInput_eq_PSPACE.trans QIP_eq_PSPACE.symm
 
 end Cslib.Complexity

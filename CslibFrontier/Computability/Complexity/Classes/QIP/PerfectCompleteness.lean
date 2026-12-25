@@ -50,11 +50,10 @@ verifier with completeness `1` and soundness `(1 - (a - b)² / (m + 2)²) ^ k`.
 
 ## Main results
 
-* `Cslib.Quantum.toPerfectCompleteness_v0`, `Cslib.Quantum.toPerfectCompleteness_m0`,
-  `Cslib.Quantum.mem_toPerfectCompleteness_acc`,
+* `Cslib.Quantum.mem_toPerfectCompleteness_acc`,
   `Cslib.Quantum.toPerfectCompleteness_step_le_apply`,
-  `Cslib.Quantum.toPerfectCompleteness_step_last_apply`: initial-state, accepting-set, and exact
-  matrix-entry formulas for `toPerfectCompleteness`.
+  `Cslib.Quantum.toPerfectCompleteness_step_last_apply`: accepting-set and exact matrix-entry
+  formulas for `toPerfectCompleteness`.
 * `Cslib.Quantum.toPerfectCompleteness_completeness`: exact acceptance
   `(√(a t p) + √((1 - a)(1 - t p)))²` from any prover for `V` (`1 ≤ m`).
 * `Cslib.Quantum.toPerfectCompleteness_perfect`,

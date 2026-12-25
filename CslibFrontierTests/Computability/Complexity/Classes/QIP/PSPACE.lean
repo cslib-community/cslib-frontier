@@ -7,10 +7,12 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE
 import CslibFrontier.Computability.Complexity.Classes.QIP.UniformOracle
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Basic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Countable
 import Mathlib.Tactic.NormNum
@@ -31,8 +33,15 @@ Concrete positive, negative, and boundary witnesses exercising the exported API 
 * positive class-membership witnesses (`TQBF ∈ QIP encQBF`, a direct `4`-message uniform verifier
   for first-bit acceptance lifted to `PSPACE`, and a strict promise problem with an off-promise
   instance);
-* negative class-membership witness: a language outside `QIP encBits` (and its promise problem
-  outside `PromiseQIP encBits`) via `QIP_subset_PSPACE` and countability of decidable sets.
+* full-input-generated verifier witnesses (`InputUniformInteractiveVerifier`): a genuinely
+  input-dependent `1`-private-qubit verifier (emitting a NOT gate on qubit `0` iff
+  `x.headD false = true`, with `privateWidth x = 1 < x.length` on length-`2` inputs) tested at `0`
+  and `2` messages on same-length yes/no instances (including executable `decide` oracle metadata,
+  exact step entries, and `QIPInput` / `PromiseQIPInput` membership), plus `toInputUniform`
+  agreement on `0`-message and `4`-message `UniformInteractiveVerifier` instances;
+* negative class-membership witnesses: languages outside `QIP encBits` and `QIPInput encBits` (and
+  their promise problems outside `PromiseQIP encBits` and `PromiseQIPInput encBits`) via
+  `QIP_subset_PSPACE`, `QIPInput_eq_QIP`, and countability of decidable sets.
 -/
 
 set_option linter.privateModule false
@@ -91,53 +100,63 @@ private theorem idleVerifier_toPadded_step_apply (r w : ℕ) (x : List Bool)
   · rintro rfl
     rfl
 
+private theorem measureProb_eval_proverOnly {v w p : ℕ} (hv : 0 < v)
+    (C : Circuit (v + w + p))
+    (hC : ∀ g ∈ C, ∃ U : Gate (w + p), g = ⟨w + p, U, blockEmb v (Nat.add_assoc v w p).ge⟩)
+    (φ : Qubits (v + w + p)) :
+    measureProb (Circuit.eval C φ) (accepting (v + w + p)) =
+      measureProb φ (accepting (v + w + p)) := by
+  let e : Fin (w + p) ↪ Fin (v + w + p) := blockEmb v (Nat.add_assoc v w p).ge
+  induction C generalizing φ with
+  | nil => rw [Circuit.eval_nil]
+  | cons g C ih =>
+    obtain ⟨U, rfl⟩ := hC g List.mem_cons_self
+    rw [Circuit.eval_cons, ih (fun g' hg' => hC g' (List.mem_cons_of_mem _ hg'))]
+    refine measureProb_unitaryEquiv_place_of_agreeOff e U φ fun y z hyz => ?_
+    have h0 : 0 < v + w + p := by omega
+    rw [mem_accepting h0, mem_accepting h0]
+    have hne : ∀ i : Fin (w + p), e i ≠ ⟨0, h0⟩ := fun i hi => by
+      have hval := congrArg Fin.val hi
+      simp only [e, blockEmb_apply_val] at hval
+      omega
+    rw [hyz ⟨0, h0⟩ hne]
+
+private theorem mem_emptyRounds_proverOnly {v w p r : ℕ}
+    (ts : List (List PhaseGateCode)) (hts : ts = List.replicate r [])
+    (strategy : Fin ts.length → Gate (w + p)) :
+    let eV : Fin (v + w) ↪ Fin (v + w + p) := Fin.castAddEmb p
+    let eP : Fin (w + p) ↪ Fin (v + w + p) := blockEmb v (Nat.add_assoc v w p).ge
+    ∀ g ∈ (List.ofFn fun i : Fin ts.length =>
+        (Circuit.ofPhaseCodes (v + w) ts[i]).mapWires eV ++ [⟨w + p, strategy i, eP⟩]).flatten,
+      ∃ U : Gate (w + p), g = ⟨w + p, U, eP⟩ := by
+  subst hts
+  intro eV eP g hg
+  obtain ⟨l, hl, hgl⟩ := List.mem_flatten.mp hg
+  obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hl
+  have hi : (List.replicate r [])[i] = [] := List.eq_of_mem_replicate (List.getElem_mem i.isLt)
+  rw [hi] at hgl
+  simp only [Circuit.ofPhaseCodes, List.filterMap_nil, Circuit.mapWires, List.map_nil,
+    List.nil_append, List.mem_singleton] at hgl
+  exact ⟨strategy i, hgl⟩
+
 private theorem idleVerifier_acceptProb (r w : ℕ) (x : List Bool) {p : ℕ}
     (strategy : (idleVerifier r w).Strategy x.length p) :
     (idleVerifier r w).acceptProb x strategy = if x.getD 0 false then 1 else 0 := by
   let N := x.length + 1 + w + p
-  let e : Fin (w + p) ↪ Fin N := (idleVerifier r w).proverWires x.length p
-  have hpres (U : Gate (w + p)) (φ : Qubits N) :
-      measureProb (unitaryEquiv (place e U) φ) (accepting N) = measureProb φ (accepting N) := by
-    refine measureProb_unitaryEquiv_place_of_agreeOff e U φ fun y z hyz => ?_
-    have h0 : 0 < N := by omega
-    rw [mem_accepting h0, mem_accepting h0]
-    have hne : ∀ i : Fin (w + p), e i ≠ ⟨0, h0⟩ := fun i hi => by
-      have hv := congrArg Fin.val hi
-      simp only [e, UniformInteractiveVerifier.proverWires, idleVerifier,
-        blockEmb_apply_val] at hv
-      omega
-    rw [hyz ⟨0, h0⟩ hne]
-  have hlist : ∀ (C : Circuit N), (∀ g ∈ C, ∃ U : Gate (w + p), g = ⟨w + p, U, e⟩) →
-      ∀ φ : Qubits N, measureProb (Circuit.eval C φ) (accepting N) =
-        measureProb φ (accepting N) := by
-    intro C hC
-    induction C with
-    | nil =>
-      intro φ
-      rw [Circuit.eval_nil]
-    | cons g C ih =>
-      intro φ
-      obtain ⟨U, rfl⟩ := hC g List.mem_cons_self
-      rw [Circuit.eval_cons, ih (fun g' hg' => hC g' (List.mem_cons_of_mem _ hg'))]
-      exact hpres U φ
   have hmem : ∀ g ∈ (idleVerifier r w).interaction x.length strategy,
-      ∃ U : Gate (w + p), g = ⟨w + p, U, e⟩ := by
+      ∃ U : Gate (w + p),
+        g = ⟨w + p, U, blockEmb (x.length + 1) (Nat.add_assoc _ w p).ge⟩ := by
     intro g hg
     unfold UniformInteractiveVerifier.interaction at hg
     rcases List.mem_append.mp hg with hfl | hfin
-    · obtain ⟨l, hl, hgl⟩ := List.mem_flatten.mp hfl
-      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hl
-      have hi : ((idleVerifier r w).exchangeTurns x.length)[i] = [] :=
-        List.eq_of_mem_replicate (List.getElem_mem i.isLt)
-      rw [hi] at hgl
-      simp only [Circuit.ofPhaseCodes, List.filterMap_nil, Circuit.mapWires, List.map_nil,
-        List.nil_append, List.mem_singleton] at hgl
-      exact ⟨strategy i, hgl⟩
+    · exact mem_emptyRounds_proverOnly _ rfl strategy g hfl
     · simp only [idleVerifier, Circuit.ofPhaseCodes, List.filterMap_nil, Circuit.mapWires,
         List.map_nil] at hfin
       exact absurd hfin List.not_mem_nil
-  refine (hlist ((idleVerifier r w).interaction x.length strategy) hmem
+  refine (measureProb_eval_proverOnly (v := x.length + 1) (w := w) (p := p)
+    (Nat.succ_pos x.length) ((idleVerifier r w).interaction x.length strategy) hmem
     (ket (inputState N x))).trans ?_
+  change measureProb (ket (inputState N x)) (accepting N) = _
   rw [measureProb_ket]
   simp only [mem_accepting (show 0 < N by omega), inputState]
 
@@ -276,10 +295,201 @@ example :
     by simp [X, PromiseProblem.promise],
     PromiseQIP_eq_promiseClass_PSPACE.symm ▸ hX_ps, hX_ps⟩
 
-/-- Negative witness: `QIP encBits` is countable (via `QIP_subset_PSPACE` and countability of
-decidable sets), so some language lies outside `QIP encBits` and its promise problem lies outside
-`PromiseQIP encBits`. -/
+/-- Genuinely input-dependent full-input-generated verifier on a single private qubit (even when
+`x.length > 1`), `w` message qubits, and `r` empty exchange turns: its final turn emits a NOT gate
+on qubit `0` iff `x.headD false = true`, and is empty otherwise. -/
+private def headFlipVerifier (r w : ℕ) : InputUniformInteractiveVerifier where
+  privateWidth _ := 1
+  messageWidth _ := w
+  exchangeTurns _ := List.replicate r []
+  finalTurn x := if x.headD false then [⟨false, ⟨false, 0, []⟩⟩] else []
+  computableInPolyTime_privateWidth := .const 1
+  computableInPolyTime_messageWidth := .const w
+  computableInPolyTime_exchangeTurns := .const (List.replicate r [])
+  computableInPolyTime_finalTurn := by
+    have hbit : ComputableInPolyTime (fun x : List Bool => x.headD false) encBits encBool :=
+      (ComputableInPolyTime.bitsGetDWithInput (.of_eq fun _ => rfl) (.const 0) false).of_enc_eq
+        fun x => by cases x <;> rfl
+    exact ComputableInPolyTime.ite hbit
+      (.const ([⟨false, ⟨false, 0, []⟩⟩] : List PhaseGateCode)) (.const [])
+  privateWidth_pos _ := Nat.one_pos
+  wellFormed x gs hgs g hg := by
+    rcases List.mem_append.mp hgs with hmem | hmem
+    · simp [List.eq_of_mem_replicate hmem] at hg
+    · rw [List.mem_singleton.mp hmem] at hg
+      by_cases h : x.headD false = true
+      · rw [ite_eq_left h, List.mem_singleton] at hg
+        subst hg
+        simp [PhaseGateCode.WellFormed, GateCode.WellFormed]
+      · rw [ite_eq_right h] at hg
+        exact absurd hg List.not_mem_nil
+
+private theorem headFlipVerifier_acceptProb (r w : ℕ) (x : List Bool) {p : ℕ}
+    (strategy : (headFlipVerifier r w).Strategy x p) :
+    (headFlipVerifier r w).acceptProb x strategy = if x.headD false then 1 else 0 := by
+  let N := 1 + w + p
+  let rounds : Circuit N :=
+    (List.ofFn fun i : Fin ((headFlipVerifier r w).exchangeTurns x).length =>
+      (Circuit.ofPhaseCodes (1 + w) ((headFlipVerifier r w).exchangeTurns x)[i]).mapWires
+        ((headFlipVerifier r w).verifierWires x p) ++
+        [⟨w + p, strategy i, (headFlipVerifier r w).proverWires x p⟩]).flatten
+  let ψ : Qubits N := Circuit.eval rounds (ket fun _ => false)
+  have hψ0 : measureProb ψ (accepting N) = 0 := by
+    refine (measureProb_eval_proverOnly Nat.one_pos rounds
+      (mem_emptyRounds_proverOnly _ rfl strategy) (ket fun _ => false)).trans ?_
+    rw [measureProb_ket]
+    simp [mem_accepting (show 0 < 1 + w + p by omega)]
+  have hnorm : ‖ψ‖ = 1 := Circuit.norm_run rounds (fun _ => false)
+  change measureProb (Circuit.eval (rounds ++
+    (Circuit.ofPhaseCodes (1 + w) ((headFlipVerifier r w).finalTurn x)).mapWires
+      (Fin.castAddEmb p)) (ket fun _ => false)) (accepting N) = _
+  rw [Circuit.eval_append]
+  cases h : x.headD false
+  · simp only [headFlipVerifier, h, Bool.false_eq_true, ↓reduceIte, Circuit.ofPhaseCodes,
+      List.filterMap_nil, Circuit.mapWires_nil, Circuit.eval_nil]
+    exact hψ0
+  · have hwf1 : ∀ g ∈ ([⟨false, 0, []⟩] : List GateCode), g.WellFormed (1 + w) := by
+      simp [GateCode.WellFormed]
+    have hmap :
+        (Circuit.ofPhaseCodes (1 + w) [⟨false, ⟨false, 0, []⟩⟩]).mapWires (Fin.castAddEmb p) =
+          Circuit.ofCodes N [⟨false, 0, []⟩] := by
+      have hsh := Circuit.ofCodes_map_shift (o := 0) (N := N) (by omega : 0 + (1 + w) ≤ N) hwf1
+      rw [show GateCode.shift 0 = id from funext GateCode.shift_zero, List.map_id] at hsh
+      have hemb : blockEmb 0 (by omega : 0 + (1 + w) ≤ N) = Fin.castAddEmb p :=
+        Function.Embedding.ext fun i => Fin.ext (by rw [blockEmb_apply_val]; rfl)
+      rw [hemb] at hsh
+      exact hsh.symm
+    have hcl : GateCode.IsClassical N [⟨false, 0, []⟩] := by
+      intro g hg
+      rw [List.mem_singleton.mp hg]
+      exact ⟨rfl, by simp [GateCode.WellFormed, N]⟩
+    simp only [headFlipVerifier, h, ↓reduceIte, hmap]
+    rw [Circuit.measureProb_eval_ofCodes hcl]
+    have hflip :
+        (∑ y : Fin N → Bool,
+          if GateCode.classicalRun [⟨false, 0, []⟩] y ∈ accepting N then ‖ψ.ofLp y‖ ^ 2 else 0) =
+        measureProb ψ (accepting N)ᶜ := by
+      rw [measureProb, ← Finset.sum_filter]
+      refine Finset.sum_congr (Finset.ext fun y => ?_) fun _ _ => rfl
+      have h0 : 0 < N := by omega
+      simp [mem_accepting h0, GateCode.classicalStep, h0]
+    change (∑ y : Fin N → Bool, _) = 1
+    rw [hflip, measureProb_compl, hnorm, one_pow, hψ0, sub_zero]
+
+/-- Executable `decide` checks for `headFlipVerifier` at `0` and `2` messages: its generated gate
+list genuinely depends on the bits of `x` (not just `x.length`), uses `privateWidth = 1 < 2` on
+length-`2` inputs, and starts `toMultiRoundOracle` at `v0 = 0`, `m0 = 0`. -/
 example :
+    let V0 := headFlipVerifier 0 0
+    let V1 := headFlipVerifier 1 1
+    let O0 := V0.toMultiRoundOracle encBits
+    let O1 := V1.toMultiRoundOracle encBits
+    V0.finalTurn [true, false] ≠ V0.finalTurn [false, false] ∧
+    V1.finalTurn [true, false] ≠ V1.finalTurn [false, false] ∧
+    V0.privateWidth [true, false] < ([true, false] : List Bool).length ∧
+    O0.messages [true, false] = 2 ∧ O0.dimV [true, false] = 2 ∧ O0.dimM [true, false] = 1 ∧
+    O0.v0 [true, false] = 0 ∧ O0.m0 [true, false] = 0 ∧
+    O1.messages [false, false] = 2 ∧ O1.dimV [false, false] = 2 ∧ O1.dimM [false, false] = 2 ∧
+    O1.v0 [true, false] = 0 ∧ O1.acc [true, false] 1 = true ∧ O1.acc [true, false] 0 = false := by
+  decide
+
+/-- Semantic and oracle-entry checks for `headFlipVerifier` at `0` and `2` messages on same-length
+yes (`[true, false]`) and no (`[false, false]`) instances, plus `QIPInput` / `PromiseQIPInput`
+membership and `toInputUniform` agreement on `0`-message and `4`-message `idleVerifier`s. -/
+example :
+    let V0 := headFlipVerifier 0 0
+    let V1 := headFlipVerifier 1 1
+    let O0 := V0.toMultiRoundOracle encBits
+    let firstBit : Set (List Bool) := {x | x.headD false = true}
+    let X : PromiseProblem (List Bool) :=
+      ⟨{[true, false]}, {[false, false]}, Set.disjoint_singleton.mpr (by decide)⟩
+    V0.acceptProb [true, false] (p := 0) Fin.elim0 = 1 ∧
+    V0.acceptProb [false, false] (p := 0) Fin.elim0 = 0 ∧
+    (∀ (p : ℕ) (s : V1.Strategy [true, false] p), V1.acceptProb [true, false] s = 1) ∧
+    (∀ (p : ℕ) (s : V1.Strategy [false, false] p), V1.acceptProb [false, false] s = 0) ∧
+    (O0.step [true, false] ⟨0, 1, 0, 0, 0⟩).toComplex = 1 ∧
+    (O0.step [false, false] ⟨0, 1, 0, 0, 0⟩).toComplex = 0 ∧
+    firstBit ∈ QIPInput encBits ∧
+    X ∈ PromiseQIPInput encBits ∧
+    TQBF ∈ QIPInput encQBF ∧
+    (idleVerifier 0 0).toInputUniform.acceptProb [true, false] (p := 0)
+      (fun i => Fin.elim0 (i.cast ((idleVerifier 0 0).length_toInputUniform_exchangeTurns _))) = 1 ∧
+    (∀ (p : ℕ) (s : (idleVerifier 2 1).Strategy 2 p),
+      (idleVerifier 2 1).toInputUniform.acceptProb [true, false]
+        (fun i => s (i.cast ((idleVerifier 2 1).length_toInputUniform_exchangeTurns _))) = 1 ∧
+      (idleVerifier 2 1).toInputUniform.acceptProb [false, true]
+        (fun i => s (i.cast ((idleVerifier 2 1).length_toInputUniform_exchangeTurns _))) = 0) := by
+  intro V0 V1 O0 firstBit X
+  have hne : (Cslib.BitString.equivFin 1).symm 1 0 ≠ (Cslib.BitString.equivFin 1).symm 0 0 := by
+    intro heq
+    have hfun : (Cslib.BitString.equivFin 1).symm 1 = (Cslib.BitString.equivFin 1).symm 0 :=
+      funext fun j => by
+        fin_cases j
+        exact heq
+    exact absurd (Equiv.injective _ hfun) (by decide)
+  have hO0_t : (O0.step [true, false] ⟨0, 1, 0, 0, 0⟩).toComplex = 1 := by
+    refine ((V0.toMultiRoundOracle_represents encBits [true, false]).step_eq
+      ⟨0, by decide⟩ (⟨1, by decide⟩, ⟨0, by decide⟩)
+      (⟨0, by decide⟩, ⟨0, by decide⟩)).trans ?_
+    refine (V0.toPaddedVerifierFin_step_apply (encBits [true, false]) ⟨0, by decide⟩
+      (⟨1, by decide⟩, ⟨0, by decide⟩) (⟨0, by decide⟩, ⟨0, by decide⟩)).trans ?_
+    have hcl : GateCode.IsClassical 1 [⟨false, 0, []⟩] := by
+      intro g hg
+      rw [List.mem_singleton.mp hg]
+      exact ⟨rfl, by simp [GateCode.WellFormed]⟩
+    let r1 : Fin 1 → Bool :=
+      Fin.append ((Cslib.BitString.equivFin 1).symm 1) ((Cslib.BitString.equivFin 0).symm 0)
+    let c0 : Fin 1 → Bool :=
+      Fin.append ((Cslib.BitString.equivFin 1).symm 0) ((Cslib.BitString.equivFin 0).symm 0)
+    refine (Circuit.eval_ket_apply (Circuit.ofCodes 1 [⟨false, 0, []⟩]) c0 r1).symm.trans ?_
+    rw [Circuit.eval_ofCodes_ket hcl, ket_apply]
+    refine ite_eq_left (funext fun i => ?_)
+    fin_cases i
+    have hr1 : r1 0 = (Cslib.BitString.equivFin 1).symm 1 0 := Fin.append_left _ _ 0
+    have hc0 : c0 0 = (Cslib.BitString.equivFin 1).symm 0 0 := Fin.append_left _ _ 0
+    have hstep : GateCode.classicalRun [⟨false, 0, []⟩] c0 0 = !c0 0 := by
+      simp [GateCode.classicalStep]
+    change r1 0 = GateCode.classicalRun [⟨false, 0, []⟩] c0 0
+    rw [hstep, hr1, hc0]
+    cases h1 : (Cslib.BitString.equivFin 1).symm 1 0 <;>
+      cases h2 : (Cslib.BitString.equivFin 1).symm 0 0 <;> simp_all
+  have hO0_f : (O0.step [false, false] ⟨0, 1, 0, 0, 0⟩).toComplex = 0 := by
+    refine ((V0.toMultiRoundOracle_represents encBits [false, false]).step_eq
+      ⟨0, by decide⟩ (⟨1, by decide⟩, ⟨0, by decide⟩)
+      (⟨0, by decide⟩, ⟨0, by decide⟩)).trans ?_
+    refine (V0.toPaddedVerifierFin_step_apply (encBits [false, false]) ⟨0, by decide⟩
+      (⟨1, by decide⟩, ⟨0, by decide⟩) (⟨0, by decide⟩, ⟨0, by decide⟩)).trans ?_
+    simp only [V0, headFlipVerifier, encBits_apply, List.replicate_zero, List.nil_append,
+      List.headD_cons, Bool.false_eq_true, ↓reduceIte, List.getD_cons_zero,
+      Circuit.ofPhaseCodes, List.filterMap_nil, Circuit.matrix_nil, OneMemClass.coe_one,
+      Matrix.one_apply]
+    refine ite_eq_right fun h => hne ?_
+    exact (Fin.append_left _ _ (0 : Fin 1)).symm.trans
+      ((congrFun h (Fin.castAdd 0 0)).trans (Fin.append_left _ _ (0 : Fin 1)))
+  have hfb : firstBit ∈ QIPInput encBits := by
+    refine ⟨headFlipVerifier 1 1, fun x hx => ⟨0, fun _ => 1, ?_⟩, fun x hx _ s => ?_⟩
+    · change x.headD false = true at hx
+      rw [encBits_apply, headFlipVerifier_acceptProb, hx]
+      norm_num
+    · have hf : x.headD false = false := Bool.eq_false_iff.mpr hx
+      rw [headFlipVerifier_acceptProb, encBits_apply, hf]
+      norm_num
+  have hX : X ∈ PromiseQIPInput encBits := by
+    rw [PromiseQIPInput_eq_promiseClass_PSPACE]
+    exact ⟨firstBit, QIPInput_subset_PSPACE hfb, by simp [X, firstBit], by simp [X, firstBit]⟩
+  refine ⟨headFlipVerifier_acceptProb 0 0 [true, false] (p := 0) Fin.elim0,
+    headFlipVerifier_acceptProb 0 0 [false, false] (p := 0) Fin.elim0,
+    fun _ s => headFlipVerifier_acceptProb 1 1 [true, false] s,
+    fun _ s => headFlipVerifier_acceptProb 1 1 [false, false] s,
+    hO0_t, hO0_f, hfb, hX, QIPInput_eq_PSPACE.symm ▸ TQBF_mem_PSPACE, ?_, fun _ s => ⟨?_, ?_⟩⟩
+  · exact ((idleVerifier 0 0).acceptProb_toInputUniform [true, false] (p := 0) Fin.elim0).trans
+      (idleVerifier_acceptProb 0 0 [true, false] (p := 0) Fin.elim0)
+  · rw [(idleVerifier 2 1).acceptProb_toInputUniform [true, false] s, idleVerifier_acceptProb]
+    rfl
+  · rw [(idleVerifier 2 1).acceptProb_toInputUniform [false, true] s, idleVerifier_acceptProb]
+    rfl
+
+private theorem exists_not_mem_QIP :
     ∃ A : Set (List Bool), A ∉ QIP encBits ∧ PromiseProblem.ofSet A ∉ PromiseQIP encBits := by
   have hcnt : (QIP encBits).Countable := by
     refine (countable_setOf_isDecidable encBits).mono fun A hA => ?_
@@ -299,5 +509,19 @@ example :
       rw [List.length_replicate, hn]
     exact iff_not_self hiff
   exact ⟨D, hD, hD⟩
+
+/-- Negative witness: `QIP encBits` is countable (via `QIP_subset_PSPACE` and countability of
+decidable sets), so some language lies outside `QIP encBits` and its promise problem lies outside
+`PromiseQIP encBits`. -/
+example :
+    ∃ A : Set (List Bool), A ∉ QIP encBits ∧ PromiseProblem.ofSet A ∉ PromiseQIP encBits :=
+  exists_not_mem_QIP
+
+/-- Negative witness for full-input-generated verifiers: some language lies outside
+`QIPInput encBits` and its promise problem lies outside `PromiseQIPInput encBits`. -/
+example :
+    ∃ A : Set (List Bool),
+      A ∉ QIPInput encBits ∧ PromiseProblem.ofSet A ∉ PromiseQIPInput encBits := by
+  simpa only [QIPInput_eq_QIP, PromiseQIPInput_eq_PromiseQIP] using exists_not_mem_QIP
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.PSPACE
