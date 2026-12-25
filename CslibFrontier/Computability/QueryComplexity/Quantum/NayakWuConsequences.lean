@@ -49,8 +49,11 @@ state (`measureProb ... (univ.filter ...)`, connected to `Cslib.Quantum.measureO
   `Cslib.Quantum.one_sub_mul_kthSmallest_le_of_involution`,
   `Cslib.Quantum.kthSmallest_lower_bound`).
   An algorithm returning only an index `i : ι` rather than the value `X i` satisfies the same
-  bound on `T + 1` (`Cslib.Quantum.one_sub_mul_kthSmallest_index_le`,
-  `Cslib.Quantum.kthSmallest_index_lower_bound`).
+  bounds on `T + 1` for arbitrary unitary oracles (`Cslib.Quantum.one_sub_mul_kthSmallest_index_le`,
+  `Cslib.Quantum.kthSmallest_index_lower_bound`) and involutive-difference oracles
+  (`Cslib.Quantum.one_sub_mul_kthSmallest_index_le_of_involution`,
+  `Cslib.Quantum.kthSmallest_involution_index_lower_bound`), without any computational-basis
+  readout premise on the oracle step.
 * **Approximate median** ([NayakWu1999], Corollary 1.6): for `0 < δ < 1` and `1 ≤ n`, outputting a
   `δ`-approximate median (`Cslib.Quantum.IsApproxMedian`) of `X : ι → α` requires
   `(1 - 2√(ε(1-ε))) min (1 / δ) n ≤ 24 T` (`≤ 12 T` for involutive-difference oracles, and
@@ -86,7 +89,10 @@ one query.
   `Cslib.Quantum.approxCount_lower_bound`: Theorem 1.11 of [NayakWu1999].
 * `Cslib.Quantum.one_sub_mul_kthSmallest_le`,
   `Cslib.Quantum.one_sub_mul_kthSmallest_le_of_involution`,
-  `Cslib.Quantum.kthSmallest_lower_bound`, `Cslib.Quantum.one_sub_mul_kthSmallest_index_le`:
+  `Cslib.Quantum.kthSmallest_lower_bound`, `Cslib.Quantum.one_sub_mul_kthSmallest_index_le`,
+  `Cslib.Quantum.one_sub_mul_kthSmallest_index_le_of_involution`,
+  `Cslib.Quantum.kthSmallest_index_lower_bound`,
+  `Cslib.Quantum.kthSmallest_involution_index_lower_bound`:
   Theorem 1.5 of [NayakWu1999].
 * `Cslib.Quantum.one_sub_mul_median_le`, `Cslib.Quantum.one_sub_mul_median_le_of_involution`,
   `Cslib.Quantum.median_lower_bound`, `Cslib.Quantum.one_sub_mul_median_index_le`: Corollary 1.6 of

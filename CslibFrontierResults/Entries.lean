@@ -5570,14 +5570,15 @@ register_result "nayak-wu-kth-smallest" where
     Cslib.Quantum.one_sub_mul_kthSmallest_le,
     Cslib.Quantum.kthSmallest_lower_bound,
     Cslib.Quantum.kthSmallest_involution_lower_bound,
-    Cslib.Quantum.kthSmallest_index_lower_bound
+    Cslib.Quantum.kthSmallest_index_lower_bound,
+    Cslib.Quantum.kthSmallest_involution_index_lower_bound
   ]
   scope := "T-query value-query quantum algorithm over a finite index type and linearly ordered \
     alphabet returning an element within rank distance < Δ of k (or any relaxed value) with \
     failure probability at most ε <= 1/2, for 1 <= k <= n, 1 <= Δ, 4Δ <= n. Proves explicit \
     constants 32T (576T at ε = 1/3), 16T (288T) for involutive-difference oracle steps, and \
-    the same bound on T + 1 for index-returning algorithms. Comparison-tree oracles are not \
-    formalized."
+    the same bounds on T + 1 for index-returning algorithms without computational-basis \
+    readout assumptions. Comparison-tree oracles are not formalized."
 
 register_result "nayak-wu-median" where
   title := "Nayak–Wu: quantum query lower bound for approximate median"

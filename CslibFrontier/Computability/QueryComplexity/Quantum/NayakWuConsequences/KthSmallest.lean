@@ -28,9 +28,13 @@ for index-returning algorithms.
   two-valued, general linear-order, and involutive-difference oracle settings.
 * `Cslib.Quantum.kthSmallest_lower_bound`, `Cslib.Quantum.kthSmallest_involution_lower_bound`:
   bounded-error (`ε = 1 / 3`) forms of Theorem 1.5 (`576 * T` and `288 * T`).
-* `Cslib.Quantum.one_sub_mul_kthSmallest_index_le`, `Cslib.Quantum.kthSmallest_index_lower_bound`,
-  `Cslib.Quantum.one_sub_mul_kthSmallest_perm_index_le`: `T + 1` lower bounds for index-returning
-  value-query algorithms.
+* `Cslib.Quantum.one_sub_mul_kthSmallest_index_le`,
+  `Cslib.Quantum.one_sub_mul_kthSmallest_index_le_of_involution`,
+  `Cslib.Quantum.kthSmallest_index_lower_bound`,
+  `Cslib.Quantum.kthSmallest_involution_index_lower_bound`,
+  `Cslib.Quantum.one_sub_mul_kthSmallest_perm_index_le`: `T + 1` lower bounds (`32 (T + 1)` /
+  `576 (T + 1)` for arbitrary unitary value oracles and `16 (T + 1)` / `288 (T + 1)` for
+  involutive-difference oracles) for index-returning value-query algorithms.
 
 ## References
 
@@ -267,18 +271,31 @@ theorem kthSmallest_involution_lower_bound {ι V W α : Type*}
       hΔ_hi (fun X hX => measureProb_isApproxKthSmallestRelaxed_ge step U ψ₀ T out X (hgood X hX))
       (by norm_num))).trans_eq (by ring)
 
-/-- **Theorem 1.5 (index-returning value-query algorithm)** ([NayakWu1999]): a `T`-query
-algorithm returning an index `idx p : ι` whose value `X (idx p)` approximates the `k`-th smallest
-element is simulated in `T + 1` queries via `Cslib.Quantum.exists_sim_index_to_value`, giving
-`(1 - 2√(ε(1-ε))) (√(|ι| / Δ) + √(k (|ι| - k)) / Δ) ≤ 32 (T + 1)`. -/
+private theorem isApproxKthSmallestRelaxed_embedSeq {ι α : Type*} [Fintype ι] [LinearOrder α]
+    {n : ℕ} (e : ι ≃ Fin n) {a₀ a₁ : α} (ha : a₀ < a₁) (b : BitString n)
+    {k : ℕ} {Δ : ℝ} (y : Bool)
+    (h : IsApproxKthSmallestRelaxed (embedSeq e a₀ a₁ b) k Δ (if y then a₁ else a₀)) :
+    IsApproxKthSmallestRelaxed b k Δ y := by
+  have hcard : Fintype.card ι = Fintype.card (Fin n) := Fintype.card_congr e
+  have hlt : #{j : Fin n | b j < y} =
+      #{i : ι | embedSeq e a₀ a₁ b i < if y then a₁ else a₀} :=
+    (card_equiv e fun i => by
+      cases hb : b (e i) <;> cases y <;> simp [embedSeq, hb, ha, ha.not_gt]).symm
+  have hgt : #{j : Fin n | y < b j} =
+      #{i : ι | (if y then a₁ else a₀) < embedSeq e a₀ a₁ b i} :=
+    (card_equiv e fun i => by
+      cases hb : b (e i) <;> cases y <;> simp [embedSeq, hb, ha, ha.not_gt]).symm
+  simpa only [IsApproxKthSmallestRelaxed, hcard, hlt, hgt] using h
+
+/-- **Theorem 1.5 (index-returning value-query algorithm, arbitrary unitary oracle)**
+([NayakWu1999]): a `T`-query algorithm returning an index `idx p : ι` whose value `X (idx p)`
+approximates the `k`-th smallest element on all `{a₀, a₁}`-valued inputs (`a₀ < a₁`) satisfies
+`(1 - 2√(ε(1-ε))) (√(|ι| / Δ) + √(k (|ι| - k)) / Δ) ≤ 32 (T + 1)` (in fact `≤ 16 (2 T + 1)`),
+for every unitary oracle step `step` without computational-basis readout assumptions. -/
 theorem one_sub_mul_kthSmallest_index_le {ι V W α : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (v₀ : V) (read : V → α) (a₀ a₁ : α) (ha : a₀ < a₁)
-    (hread₀ : (open Classical in
-      measureProb (step a₀ (ket v₀)) (univ.filter fun v => read v = a₀)) = 1)
-    (hread₁ : (open Classical in
-      measureProb (step a₁ (ket v₀)) (univ.filter fun v => read v = a₁)) = 1)
+    (a₀ a₁ : α) (ha : a₀ < a₁)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
     (T : ℕ) (idx : ι × V × W → ι) {k : ℕ} {Δ ε : ℝ}
     (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
@@ -290,23 +307,60 @@ theorem one_sub_mul_kthSmallest_index_le {ι V W α : Type*}
         (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
       32 * ((T : ℝ) + 1) := by
   classical
-  exact index_to_value_bound_of_twoValues step v₀ read a₀ a₁
-    hread₀ hread₁ U hψ₀ T idx
-    (fun X y => IsApproxKthSmallestRelaxed X k Δ y) hgood
-    fun U' _ hnorm' out' hgood' =>
-      one_sub_mul_kthSmallest_twoValues_le step U' hnorm' (T + 1) out' a₀ a₁ ha hk1 hkn
-        hΔ_lo hΔ_hi hgood' hε
+  let e := Fintype.equivFin ι
+  obtain ⟨Vsim, φ₀, hφ₀, hsim⟩ := exists_sim_value e step a₀ a₁ U ψ₀ T
+  exact index_to_bool_value_bound_of_sim e step a₀ a₁ U T idx Vsim φ₀ (2 * T) (hφ₀.trans hψ₀)
+    hsim (fun X y => IsApproxKthSmallestRelaxed X k Δ y)
+    (fun b y => IsApproxKthSmallestRelaxed b k Δ y)
+    (fun b y => isApproxKthSmallestRelaxed_embedSeq e ha b y) hgood
+    fun π hR U' _ hnorm' out' hgood' => by
+      have hbound := one_sub_mul_kthSmallest_le_of_involution (permStep π) U' hnorm'
+        (2 * T + 1) out' false true (by decide) hR hk1
+        (by simpa [Fintype.card_fin] using hkn) hΔ_lo (by simpa [Fintype.card_fin] using hΔ_hi)
+        (fun b _ => hgood' b) hε
+      simp only [Fintype.card_fin, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
+        Nat.cast_one] at hbound
+      linarith
 
-/-- Bounded-error (`ε = 1 / 3`) form of Theorem 1.5 for index-returning algorithms:
-`√(|ι| / Δ) + √(k (|ι| - k)) / Δ ≤ 576 (T + 1)`. -/
+/-- **Theorem 1.5 (index-returning value-query algorithm, involutive-difference oracle)**
+([NayakWu1999]): when `(step a₀).symm.trans (step a₁)` is an involution, a `T`-query
+index-returning algorithm satisfies
+`(1 - 2√(ε(1-ε))) (√(|ι| / Δ) + √(k (|ι| - k)) / Δ) ≤ 16 (T + 1)`. -/
+theorem one_sub_mul_kthSmallest_index_le_of_involution {ι V W α : Type*}
+    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (a₀ a₁ : α) (ha : a₀ < a₁)
+    (hR : ∀ φ, ((step a₀).symm.trans (step a₁)) (((step a₀).symm.trans (step a₁)) φ) = φ)
+    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
+    (T : ℕ) (idx : ι × V × W → ι) {k : ℕ} {Δ ε : ℝ}
+    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
+    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - ε ≤ (open Classical in
+      measureProb (runValue step U ψ₀ X T)
+        (univ.filter fun p => IsApproxKthSmallestRelaxed X k Δ (X (idx p)))))
+    (hε : 2 * ε ≤ 1) :
+    (1 - 2 * √(ε * (1 - ε))) *
+        (√((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ) ≤
+      16 * ((T : ℝ) + 1) := by
+  classical
+  let e := Fintype.equivFin ι
+  obtain ⟨Vsim, φ₀, hφ₀, hsim⟩ := exists_sim_involution e step a₀ a₁ hR U ψ₀ T
+  exact index_to_bool_value_bound_of_sim e step a₀ a₁ U T idx Vsim φ₀ T (hφ₀.trans hψ₀)
+    hsim (fun X y => IsApproxKthSmallestRelaxed X k Δ y)
+    (fun b y => IsApproxKthSmallestRelaxed b k Δ y)
+    (fun b y => isApproxKthSmallestRelaxed_embedSeq e ha b y) hgood
+    fun π hRπ U' _ hnorm' out' hgood' => by
+      have hbound := one_sub_mul_kthSmallest_le_of_involution (permStep π) U' hnorm'
+        (T + 1) out' false true (by decide) hRπ hk1
+        (by simpa [Fintype.card_fin] using hkn) hΔ_lo (by simpa [Fintype.card_fin] using hΔ_hi)
+        (fun b _ => hgood' b) hε
+      simpa only [Fintype.card_fin, Nat.cast_add, Nat.cast_one] using hbound
+
+/-- Bounded-error (`ε = 1 / 3`) form of Theorem 1.5 for index-returning algorithms with an
+arbitrary unitary oracle: `√(|ι| / Δ) + √(k (|ι| - k)) / Δ ≤ 576 (T + 1)`. -/
 theorem kthSmallest_index_lower_bound {ι V W α : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
     (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
-    (v₀ : V) (read : V → α) (a₀ a₁ : α) (ha : a₀ < a₁)
-    (hread₀ : (open Classical in
-      measureProb (step a₀ (ket v₀)) (univ.filter fun v => read v = a₀)) = 1)
-    (hread₁ : (open Classical in
-      measureProb (step a₁ (ket v₀)) (univ.filter fun v => read v = a₁)) = 1)
+    (a₀ a₁ : α) (ha : a₀ < a₁)
     (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
     (T : ℕ) (idx : ι × V × W → ι) {k : ℕ} {Δ : ℝ}
     (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
@@ -315,11 +369,31 @@ theorem kthSmallest_index_lower_bound {ι V W α : Type*}
         (univ.filter fun p => IsApproxKthSmallest X k Δ (X (idx p))))) :
     √((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ ≤ 576 * ((T : ℝ) + 1) :=
   (kthSmallest_one_third_of_le (by linarith only [hΔ_lo])
-    (one_sub_mul_kthSmallest_index_le step v₀ read a₀ a₁ ha hread₀ hread₁ U hψ₀ T idx
+    (one_sub_mul_kthSmallest_index_le step a₀ a₁ ha U hψ₀ T idx
       hk1 hkn hΔ_lo hΔ_hi (fun X hX => measureProb_isApproxKthSmallestRelaxed_ge step U ψ₀ T
         (fun p => X (idx p)) X (hgood X hX)) (by norm_num))).trans_eq (by ring)
 
-/-- Specialization of `one_sub_mul_kthSmallest_index_le` to permutation oracles `permStep π`. -/
+/-- Bounded-error (`ε = 1 / 3`) form of Theorem 1.5 for index-returning algorithms with an
+involutive-difference oracle: `√(|ι| / Δ) + √(k (|ι| - k)) / Δ ≤ 288 (T + 1)`. -/
+theorem kthSmallest_involution_index_lower_bound {ι V W α : Type*}
+    [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
+    (step : α → (EuclideanSpace ℂ V ≃ₗᵢ[ℂ] EuclideanSpace ℂ V))
+    (a₀ a₁ : α) (ha : a₀ < a₁)
+    (hR : ∀ φ, ((step a₀).symm.trans (step a₁)) (((step a₀).symm.trans (step a₁)) φ) = φ)
+    (U : ℕ → ValueState ι V W →ₗᵢ[ℂ] ValueState ι V W) {ψ₀ : ValueState ι V W} (hψ₀ : ‖ψ₀‖ = 1)
+    (T : ℕ) (idx : ι × V × W → ι) {k : ℕ} {Δ : ℝ}
+    (hk1 : 1 ≤ k) (hkn : k ≤ Fintype.card ι) (hΔ_lo : 1 ≤ Δ) (hΔ_hi : 4 * Δ ≤ Fintype.card ι)
+    (hgood : ∀ X : ι → α, (∀ i, X i = a₀ ∨ X i = a₁) → 1 - (1 / 3 : ℝ) ≤ (open Classical in
+      measureProb (runValue step U ψ₀ X T)
+        (univ.filter fun p => IsApproxKthSmallest X k Δ (X (idx p))))) :
+    √((Fintype.card ι : ℝ) / Δ) + √((k : ℝ) * (Fintype.card ι - k)) / Δ ≤ 288 * ((T : ℝ) + 1) :=
+  (kthSmallest_one_third_of_le (by linarith only [hΔ_lo])
+    (one_sub_mul_kthSmallest_index_le_of_involution step a₀ a₁ ha hR U hψ₀ T idx
+      hk1 hkn hΔ_lo hΔ_hi (fun X hX => measureProb_isApproxKthSmallestRelaxed_ge step U ψ₀ T
+        (fun p => X (idx p)) X (hgood X hX)) (by norm_num))).trans_eq (by ring)
+
+/-- Direct permutation-oracle form of `one_sub_mul_kthSmallest_index_le` via
+`Cslib.Quantum.exists_sim_index_to_value_perm`. -/
 theorem one_sub_mul_kthSmallest_perm_index_le {ι V W α : Type*}
     [Fintype ι] [Fintype V] [Fintype W] [LinearOrder α]
     (π : α → Equiv.Perm V) (v₀ : V) (a₀ a₁ : α) (ha : a₀ < a₁) (hne : π a₀ v₀ ≠ π a₁ v₀)

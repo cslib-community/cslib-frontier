@@ -595,6 +595,146 @@ example : min (1 / (1 / 3 : ℝ)) (Fintype.card (Fin 3)) ≤ 432 * ((0 : ℕ) + 
     zeroQueryAlg norm_unif3Init 0 (fun p => p.1) (δ := 1 / 3) (by simp) (by norm_num)
     (by norm_num) (fun X _ => zeroQuery_median_good X)
 
+/-! ### Phase-oracle and `T = 0` index-returning witness (`n = 6, k = 3, Δ = 3/2`) -/
+
+/-- `phaseStep` cannot be distinguished by any single computational-basis state `ket v₀` and
+classical readout `read : Bool → Bool`. -/
+theorem phaseStep_no_basis_read (v₀ : Bool) (read : Bool → Bool) :
+    ¬ ((open Classical in
+          measureProb (phaseStep false (ket v₀)) (univ.filter fun v => read v = false)) = 1 ∧
+        (open Classical in
+          measureProb (phaseStep true (ket v₀)) (univ.filter fun v => read v = true)) = 1) := by
+  classical
+  rintro ⟨h0, h1⟩
+  have heq : ∀ b, ‖(phaseStep true (ket v₀)).ofLp b‖ ^ 2 =
+      ‖(phaseStep false (ket v₀)).ofLp b‖ ^ 2 :=
+    fun b => by cases v₀ <;> cases b <;> simp [phaseStep_apply, ket_apply]
+  have hp : ∀ S, measureProb (phaseStep true (ket v₀)) S =
+      measureProb (phaseStep false (ket v₀)) S :=
+    fun S => sum_congr rfl fun b _ => heq b
+  have hk : phaseStep false (ket v₀) = ket v₀ := by
+    ext b
+    simp [phaseStep_apply]
+  rw [hp, hk, measureProb_ket] at h1
+  rw [hk, measureProb_ket] at h0
+  split_ifs at h0 h1 <;> simp_all
+
+/-- Uniform superposition over `Fin 6` in `ValueState (Fin 6) Bool Unit`. -/
+noncomputable def unif6Init : ValueState (Fin 6) Bool Unit :=
+  ((1 / Real.sqrt 6 : ℝ) : ℂ) • ∑ i : Fin 6, ket (i, false, ())
+
+theorem norm_unif6Init : ‖unif6Init‖ = 1 := by
+  have hsum : ‖∑ i : Fin 6, (ket (i, false, ()) : ValueState (Fin 6) Bool Unit)‖ = Real.sqrt 6 := by
+    have hsq : ‖∑ i : Fin 6, (ket (i, false, ()) : ValueState (Fin 6) Bool Unit)‖ ^ 2 = 6 := by
+      rw [EuclideanSpace.norm_sq_eq]
+      simp_rw [Fintype.sum_prod_type]
+      have hcoord : ∀ (i : Fin 6) (b : Bool) (u : Unit),
+          (∑ j : Fin 6, (ket (j, false, ()) : ValueState (Fin 6) Bool Unit)).ofLp (i, b, u) =
+            if b then 0 else 1 := fun i b u => by
+        rw [WithLp.ofLp_sum, Finset.sum_apply]
+        cases b <;> simp [ket_apply]
+      simp [hcoord]
+    have hsqrt : Real.sqrt 6 ^ 2 = 6 := Real.sq_sqrt (by norm_num)
+    nlinarith [norm_nonneg (∑ i : Fin 6, (ket (i, false, ()) : ValueState (Fin 6) Bool Unit)),
+      Real.sqrt_nonneg 6]
+  rw [unif6Init, norm_smul, Complex.norm_real, hsum, Real.norm_of_nonneg (by positivity),
+    one_div_mul_cancel (by positivity)]
+
+/-- `0`-query random-index `phaseStep` algorithm succeeds on `IsApproxKthSmallest X 3 (3 / 2)`
+with probability at least `2 / 3` on every `X : Fin 6 → Bool`. -/
+theorem zeroQuery_phaseStep_kthSmallest_good (X : Fin 6 → Bool) :
+    1 - (1 / 3 : ℝ) ≤ (open Classical in
+      measureProb (runValue phaseStep (fun _ => LinearIsometry.id) unif6Init X 0)
+        (univ.filter fun p : Fin 6 × Bool × Unit => IsApproxKthSmallest X 3 (3 / 2) (X p.1))) := by
+  classical
+  change 1 - (1 / 3 : ℝ) ≤ measureProb unif6Init _
+  have hpart := card_bool_part X
+  simp only [Fintype.card_fin] at hpart
+  have hlt_true : #{i : Fin 6 | X i < true} = #{i : Fin 6 | X i = false} :=
+    congrArg card (filter_congr fun i _ => by cases X i <;> simp)
+  have hlt_false : #{i : Fin 6 | X i < false} = 0 := by
+    rw [card_eq_zero, filter_eq_empty_iff]
+    intro i _
+    cases X i <;> simp
+  have hle_false : #{i : Fin 6 | X i ≤ false} = #{i : Fin 6 | X i = false} :=
+    congrArg card (filter_congr fun i _ => by cases X i <;> simp)
+  have hgood_t (ht : 3 ≤ #{i : Fin 6 | X i = true}) : IsApproxKthSmallest X 3 (3 / 2) true :=
+    ⟨4, by omega, by simp, by norm_num, by norm_num, by omega, by simp⟩
+  have hgood_f (hf : 2 ≤ #{i : Fin 6 | X i = false}) : IsApproxKthSmallest X 3 (3 / 2) false :=
+    ⟨2, by omega, by simp, by norm_num, by norm_num, by omega, by omega⟩
+  have hset : 4 ≤ #{i : Fin 6 | IsApproxKthSmallest X 3 (3 / 2) (X i)} := by
+    by_cases ht : 4 ≤ #{i : Fin 6 | X i = true}
+    · exact ht.trans (card_le_card fun i hi =>
+        mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hi).2 ▸ hgood_t (by omega)⟩)
+    · by_cases hf : 4 ≤ #{i : Fin 6 | X i = false}
+      · exact hf.trans (card_le_card fun i hi =>
+          mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hi).2 ▸ hgood_f (by omega)⟩)
+      · have hall : (univ.filter fun i : Fin 6 => IsApproxKthSmallest X 3 (3 / 2) (X i)) = univ :=
+          eq_univ_iff_forall.mpr fun i => mem_filter.mpr ⟨mem_univ _, by
+            cases hxi : X i
+            · exact hgood_f (by omega)
+            · exact hgood_t (by omega)⟩
+        rw [hall, card_univ, Fintype.card_fin]
+        omega
+  have hsub : (univ.filter fun i : Fin 6 => IsApproxKthSmallest X 3 (3 / 2) (X i)).map
+      ⟨fun i => (i, false, ()), fun a b hab => by cases hab; rfl⟩ ⊆
+      univ.filter fun p : Fin 6 × Bool × Unit => IsApproxKthSmallest X 3 (3 / 2) (X p.1) := by
+    intro p hp
+    rcases mem_map.mp hp with ⟨i, hi, rfl⟩
+    exact mem_filter.mpr ⟨mem_univ _, (mem_filter.mp hi).2⟩
+  have hmeas : measureProb unif6Init
+      ((univ.filter fun i : Fin 6 => IsApproxKthSmallest X 3 (3 / 2) (X i)).map
+        ⟨fun i => (i, false, ()), fun a b hab => by cases hab; rfl⟩) =
+      (#{i : Fin 6 | IsApproxKthSmallest X 3 (3 / 2) (X i)} : ℝ) / 6 := by
+    rw [measureProb, sum_map]
+    have hterm (i : Fin 6) : ‖unif6Init.ofLp (i, false, ())‖ ^ 2 = (1 / 6 : ℝ) := by
+      have hamp : unif6Init.ofLp (i, false, ()) = ((1 / Real.sqrt 6 : ℝ) : ℂ) := by
+        rw [unif6Init, PiLp.smul_apply, smul_eq_mul, WithLp.ofLp_sum, Finset.sum_apply]
+        simp [ket_apply]
+      rw [hamp, Complex.norm_real, Real.norm_of_nonneg (by positivity), div_pow, one_pow,
+        Real.sq_sqrt (by norm_num)]
+    refine Eq.trans (Finset.sum_congr rfl fun i _ => hterm i) ?_
+    simp [div_eq_mul_inv]
+  have hmono := measureProb_mono unif6Init hsub
+  rw [hmeas] at hmono
+  have h4 : (4 : ℝ) ≤ #{i : Fin 6 | IsApproxKthSmallest X 3 (3 / 2) (X i)} := by
+    exact_mod_cast hset
+  linarith
+
+-- `phaseStep` instantiation of `kthSmallest_index_lower_bound` and
+-- `kthSmallest_involution_index_lower_bound` at `T = 0`, confirming both that `phaseStep` is
+-- accepted without basis-readout premises and that the `+ 1` shift is necessary (`4 > 0`).
+example :
+    √((Fintype.card (Fin 6) : ℝ) / (3 / 2 : ℝ)) +
+        √((3 : ℕ) * ((Fintype.card (Fin 6) : ℝ) - 3)) / (3 / 2 : ℝ) ≤ 576 * ((0 : ℕ) + 1 : ℝ) ∧
+    √((Fintype.card (Fin 6) : ℝ) / (3 / 2 : ℝ)) +
+        √((3 : ℕ) * ((Fintype.card (Fin 6) : ℝ) - 3)) / (3 / 2 : ℝ) ≤ 288 * ((0 : ℕ) + 1 : ℝ) ∧
+    ¬ (√((Fintype.card (Fin 6) : ℝ) / (3 / 2 : ℝ)) +
+        √((3 : ℕ) * ((Fintype.card (Fin 6) : ℝ) - 3)) / (3 / 2 : ℝ) ≤ 576 * ((0 : ℕ) : ℝ)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · exact kthSmallest_index_lower_bound phaseStep false true (by decide)
+      (fun _ => LinearIsometry.id) norm_unif6Init 0 (fun p => p.1) (k := 3) (Δ := 3 / 2)
+      (by omega) (by simp) (by norm_num) (by norm_num)
+      (fun X _ => zeroQuery_phaseStep_kthSmallest_good X)
+  · have hphase_inv (φ : EuclideanSpace ℂ Bool) :
+        ((phaseStep false).symm.trans (phaseStep true))
+          (((phaseStep false).symm.trans (phaseStep true)) φ) = φ := by
+      have hfs (ψ : EuclideanSpace ℂ Bool) : (phaseStep false).symm ψ = ψ :=
+        (phaseStep false).symm_apply_eq.mpr <| by
+          ext c
+          simp [phaseStep_apply]
+      ext b
+      cases b <;> simp [hfs, phaseStep_apply]
+    exact kthSmallest_involution_index_lower_bound phaseStep false true (by decide)
+      hphase_inv (fun _ => LinearIsometry.id) norm_unif6Init 0 (fun p => p.1) (k := 3) (Δ := 3 / 2)
+      (by omega) (by simp) (by norm_num) (by norm_num)
+      (fun X _ => zeroQuery_phaseStep_kthSmallest_good X)
+  · have hpos : (0 : ℝ) < √((Fintype.card (Fin 6) : ℝ) / (3 / 2 : ℝ)) :=
+      Real.sqrt_pos.2 (by norm_num)
+    have hnn : 0 ≤ √((3 : ℕ) * ((Fintype.card (Fin 6) : ℝ) - 3)) / (3 / 2 : ℝ) := by positivity
+    simp only [Nat.cast_zero, mul_zero, not_le]
+    linarith
+
 
 end
 end CslibFrontierTests.QuantumNayakWu
