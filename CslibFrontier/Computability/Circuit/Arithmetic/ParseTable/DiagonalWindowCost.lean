@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.FreeWindowLane
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalJobLaneWriter
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.FreeWindowBounds
-import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.FreeWindowRangeSums
 
 /-!
 # The cost of the window records of the diagonal verifier
@@ -25,12 +24,7 @@ and it has at most `rV + 2` initial registers. `DiagonalWindowRoom` adds lengths
 `2 ^ low` literals of a lane for its slices and query words, and `diagonal_window_bounds` proves
 it for the record of every lane. Under the bit bounds, `diagonal_window_cost_le` bounds the charge
 of one record by `(wc + 1) * (2968 * (wc + 1) + 562 * G + 149 * Q)`, for `G` advice rows and `Q`
-query words. Over the `2 ^ h` lanes, `WindowConfig.sum_ranges_lenL_le`,
-`WindowConfig.sum_ranges_lenG_le` and `WindowConfig.sum_ranges_qLen_le` bound the link rows by
-`L + 4 * 2 ^ h`, the gate rows by `n * L + 2 * 2 ^ h` (when the gate offset of the header is at
-least `2 ^ low`) and the query words by `qSpan`, for advice of length `L` and `qSpan` query
-literals. So `diagonal_all_windows_le` charges all window records
-at most `(wc + 1) * ((2968 * (wc + 1) + 3372) * 2 ^ h + 562 * (n + 1) * L + 149 * qSpan)`.
+query words.
 
 ## Main definitions
 
@@ -47,8 +41,6 @@ at most `(wc + 1) * ((2968 * (wc + 1) + 3372) * 2 ^ h + 562 * (n + 1) * L + 149 
   of every lane has the room `DiagonalWindowRoom`.
 * `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.diagonal_window_cost_le`: the charge of one
   window record is linear in the advice rows and query words it reads.
-* `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.diagonal_all_windows_le`: the charge of the
-  window records of all lanes.
 -/
 
 public section
@@ -57,7 +49,6 @@ namespace Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
 
 open Cslib.WordRAM Cslib.WordRAM.RegisterTrace.Compiler Cslib.WordRAM.RegisterTrace.Jobs
 open Cslib.WordRAM.Probe.NativeTraceCheck Cslib.WordRAM.RegisterTrace.Compiler.Butterfly
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords
 
 /-- The charge of the directory gather for one entry `ow` of a lane: the steps
 `WriteLocalJobLane.seedTicks` of writing it, for `d` sorter rows and a shared prefix of `pref`
@@ -234,72 +225,5 @@ theorem diagonal_window_cost_le {rV wc d pref : ℕ} {x : FreeWindowParams}
     Nat.mul_le_mul_right _ (by omega)
   simp only [diagonalWindowCost, WriteLocalJobLane.seedTicks]
   nlinarith only [hb, hticks, hf, hp', hd, hLG, hQ]
-
-section Lanes
-
-variable (emit : EventOutput.Family) (addr : PublicWiring.AddressFamily)
-  (sel : PublicWiring.SelectFamily) (cmp : RowAdjacency.Family)
-  (family : PublicControl.Family) (alu : ExactArithmetic.Family)
-  {rV : ℕ} (w n t : ℕ) (p : List (Instruction .exact rV)) (pc : ℕ) (dst : Fin 23)
-
-/-- **The charge of all window records.** If the window records of the `2 ^ h` lanes have the bit
-bounds `DiagonalWindowSizes rV wc`, the gate offset of `freeWindowConfig` is at least `2 ^ low`,
-`2 ≤ L + t`, `rV ≤ wc`, there are at most `wc + 1` sorter rows `d`, and the prefix length `pref` is
-at most that of the records, then the gather charges at most
-`(wc + 1) * ((2968 * (wc + 1) + 3372) * 2 ^ h + 562 * (n + 1) * L + 149 * qSpan)` for the window
-records of all `2 ^ h` lanes, for advice of length `L` and `qSpan = counterSpan (n * 2) sz n` query
-literals. -/
-theorem diagonal_all_windows_le (origStartRow : List ℕ)
-    (adviceV : List (Fin (2 ^ ((w + 1) + 1)) × Fin (2 ^ (w + 1)))) (headLen R wc sz h low clock
-      mLit : ℕ) (ν : Param (n * 2) sz n →₀ ℕ) {d pref : ℕ}
-    (hg : 2 ^ low ≤ (freeWindowConfig emit addr sel cmp family alu w n t p pc dst headLen
-      adviceV.length R sz h low clock mLit 0 0 0 0 0).gOff)
-    (ht : 2 ≤ adviceV.length + t) (hr : rV ≤ wc) (hd : d ≤ wc + 1)
-    (hf : pref ≤ (freeWindowConstPrefix w n t pc origStartRow adviceV.length R sz wc).length)
-    (hwin : ∀ ℓ : Fin (2 ^ h), DiagonalWindowSizes rV wc
-      (freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow adviceV headLen
-        R wc sz h low clock mLit ν ℓ)) :
-    ∑ ℓ : Fin (2 ^ h), diagonalWindowCost d pref (some (freeWindowForLane emit addr sel cmp
-        family alu w n t p pc dst origStartRow adviceV headLen R wc sz h low clock mLit ν ℓ)) ≤
-      (wc + 1) * ((2968 * (wc + 1) + 3372) * 2 ^ h + 562 * (n + 1) * adviceV.length +
-        149 * counterSpan (n * 2) sz n) := by
-  let win := freeWindowForLane emit addr sel cmp family alu w n t p pc dst origStartRow adviceV
-    headLen R wc sz h low clock mLit ν
-  let cfg := freeWindowConfig emit addr sel cmp family alu w n t p pc dst headLen adviceV.length
-    R sz h low clock mLit 0 0 0 0 0
-  let argTbl := windowArgTable emit addr sel cmp family alu w n t p pc dst adviceV.length
-  let gateTbl := windowGateTable emit addr sel cmp family alu w n t p pc dst adviceV.length
-  let res (ℓ : ℕ) := cfg.ranges argTbl gateTbl ℓ
-  have lane (ℓ : ℕ) : (win ℓ).addrsL.length + (win ℓ).addrsG.length ≤ (res ℓ).lenL + (res ℓ).lenG ∧
-      (win ℓ).querySlice.length ≤ (res ℓ).qLen := by
-    obtain ⟨-, -, -, hL, -, hG, hQ, -⟩ := ranges_eq_freeWindowForLane emit addr sel cmp family alu
-      w n t p pc dst origStartRow adviceV headLen R wc sz h low clock mLit ν ℓ 0 0 0 0 0 ht
-    exact ⟨(congrArg₂ _ hL hG).le, hQ.le⟩
-  have hcost (ℓ : Fin (2 ^ h)) : diagonalWindowCost d pref (some (win ℓ)) ≤ (wc + 1) *
-      (2968 * (wc + 1) + 562 * ((res ℓ).lenL + (res ℓ).lenG) + 149 * (res ℓ).qLen) := by
-    have hv : (win ℓ).valsL.length ≤ (win ℓ).addrsL.length ∧
-        (win ℓ).valsG.length ≤ (win ℓ).addrsG.length := by
-      simp only [win, freeWindowForLane, List.length_take, List.length_drop, List.length_map,
-        le_refl, and_self]
-    refine (diagonal_window_cost_le (hwin ℓ) hr hd hf hv.1 hv.2).trans
-      (Nat.mul_le_mul_left _ ?_)
-    obtain ⟨h1, h2⟩ := lane ℓ
-    dsimp only [win] at h1 h2
-    omega
-  have hL := cfg.sum_ranges_lenL_le argTbl gateTbl (2 ^ h)
-  have hG := cfg.sum_ranges_lenG_le argTbl gateTbl (2 ^ h) hg
-  have hQ := cfg.sum_ranges_qLen_le argTbl gateTbl (2 ^ h)
-  refine (Finset.sum_le_sum fun ℓ _ => hcost ℓ).trans ?_
-  rw [← Finset.mul_sum]
-  refine Nat.mul_le_mul_left _ ?_
-  simp only [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, smul_eq_mul]
-  change _ ≤ adviceV.length + 4 * 2 ^ h at hL
-  change _ ≤ n * adviceV.length + 2 * 2 ^ h at hG
-  change _ ≤ counterSpan (n * 2) sz n at hQ
-  dsimp only [res]
-  nlinarith only [hL, hG, hQ]
-
-end Lanes
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob
