@@ -55,8 +55,6 @@ a simple fixed-width key split instead needs a supported real-key length contrac
 * `Cslib.Crypto.Encryption.hybridKEMCCAContinuation`: both adaptive hybrid phases.
 * `Cslib.Crypto.Encryption.hybridToKEMCCA`: the fixed-bit KEM reduction.
 * `Cslib.Crypto.Encryption.hybridToKEMCCAHiddenBit`: the single reduction for the factor-two bound.
-* `Cslib.Crypto.Encryption.HybridCCAReductions`: a KEM distinguisher and a one-time symmetric
-  adversary with the concrete `2 * KEM advantage + symmetric CCA advantage` bound.
 
 ## Main results
 
@@ -65,10 +63,8 @@ a simple fixed-width key split instead needs a supported real-key length contrac
 * `Cslib.Crypto.Encryption.advantage_hybridCCA_le_two_mul_oneTime`,
   `Cslib.Crypto.Encryption.exists_hybridCCA_explicit_reductions`: explicit combined concrete
   `2 * KEM + one-time DEM` bound directly on `hybridToKEMCCAHiddenBit` and
-  `hybridToOneTimeCCAAdversary`, quantifying the polynomial length bounds before `∀ adversary`.
-* `Cslib.Crypto.Encryption.exists_hybridCCA_reductions`: backward-compatible `Nonempty`
-  `HybridCCAReductions` wrapper exposing `IsOraclePPT` after fixing `adversary` (a step toward
-  Exercise 12.5(a)).
+  `hybridToOneTimeCCAAdversary`, quantifying the polynomial length bounds before `∀ adversary`
+  (a step toward Exercise 12.5(a)).
 * `Cslib.Crypto.Encryption.hybrid_indcca2On`: n-bit-message adaptive CCA security (a step toward
   Exercise 12.5(a)).
 * `Cslib.Crypto.Encryption.isPPTOn_hybridCCAGame`: native honest-game runtime.
@@ -475,14 +471,14 @@ theorem advantage_hybridCCA_le_two_mul (E : SymmetricCipher)
   simpa only [eval_kemCCARealGame_hybridToKEMCCA E _ _ _ _ _ _ _ _ _ hcorrect hbound,
     eval_kemCCAIdealGame_hybridToKEMCCA E _ _ _ _ _ _ _ _ _ _ hlaw hbound] using h
 
-/-- Combined concrete KEM–DEM adaptive CCA bound directly on the explicit reductions
+/-- Combined concrete KEM-DEM adaptive CCA bound directly on the explicit reductions
 `hybridToKEMCCAHiddenBit` and `hybridToOneTimeCCAAdversary`: composes
 `advantage_hybridCCA_le_two_mul` with `eval_hybridDEMGame` for explicit length-bound schedules
 `(decBound, ctBound, symBound)` at security parameter `n`. Callers retain the exact reduction
-identities directly (without passing through `Nonempty HybridCCAReductions`) and can pair them
-with `isOraclePPT_hybridToKEMCCAHiddenBit`, `isOraclePPT_hybridToOneTimeCCAAdversary`, and the
-external query-count bounds `isQueryBounded_hybridToKEMCCAHiddenBit` /
-`isQueryBounded_hybridToOneTimeCCAAdversary` (in `CompositionCCA.Concrete`). -/
+identities directly and can pair them with `isOraclePPT_hybridToKEMCCAHiddenBit`,
+`isOraclePPT_hybridToOneTimeCCAAdversary`, and the external query-count bounds
+`isQueryBounded_hybridToKEMCCAHiddenBit` / `isQueryBounded_hybridToOneTimeCCAAdversary` (in
+`CompositionCCA.Concrete`). -/
 theorem advantage_hybridCCA_le_two_mul_oneTime (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool)
     (keyLen : ℕ → ℕ) (F : ℕ → List Bool → List Bool)
@@ -526,18 +522,17 @@ theorem advantage_hybridCCA_le_two_mul_oneTime (E : SymmetricCipher)
     advantage_hybridCCA_le_two_mul E ctSpace keyLen F keyGen encaps decaps decBound adversary n
       hlaw hcorrect hdec
 
-/-- Adversary-independent explicit KEM–DEM adaptive CCA reductions: existentially fixes the
+/-- Adversary-independent explicit KEM-DEM adaptive CCA reductions: existentially fixes the
 polynomial-time length-bound schedules `(decBound, ctBound, symBound)` and their length-bound
 witnesses **before** quantifying over `adversary : WordCCA2Adversary`, exposing the concrete
 reduction identities `hybridToKEMCCAHiddenBit` and `hybridToOneTimeCCAAdversary`, their
 `IsOraclePPT` certificates whenever `adversary.IsPPT`, and the combined concrete
 `2 * KEM + one-time DEM` advantage bound at every `n` (for arbitrary `adversary`).
 
-Prefer this theorem or `advantage_hybridCCA_le_two_mul_oneTime` over the `Nonempty` wrapper
-`exists_hybridCCA_reductions` whenever reduction identities, uniform scheme-level length bounds,
-or query-count preservation (`isQueryBounded_hybridToKEMCCAHiddenBit` /
-`isQueryBounded_hybridToOneTimeCCAAdversary` in `CompositionCCA.Concrete`) are needed. Like
-`hybrid_indcca2On`, the KEM games still give the distinguisher `pk` (#5293). -/
+Callers needing external query-count preservation can pair the returned reductions with
+`isQueryBounded_hybridToKEMCCAHiddenBit` / `isQueryBounded_hybridToOneTimeCCAAdversary` (in
+`CompositionCCA.Concrete`). Like `hybrid_indcca2On`, the KEM games still give the distinguisher
+`pk`, so this is a step toward [BonehShoup2023], Exercise 12.5(a) (#5293). -/
 theorem exists_hybridCCA_explicit_reductions (E : SymmetricCipher)
     {ctSpace : ℕ → List Bool → Bool}
     {keyLen : ℕ → ℕ} {F : ℕ → List Bool → List Bool}
@@ -658,115 +653,14 @@ theorem hybrid_indcca2On (E : SymmetricCipher)
     INDCCA2On (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits encBits keyGen
       (hybridEncrypt (fun n pk => (fun kc => (F n kc.1, kc.2)) <$> encaps n pk) E.encrypt)
       (hybridDecrypt ctSpace (fun n sk ct => (decaps n sk ct).map (F n)) E.decrypt) := by
-  intro adversary hA
-  obtain ⟨decBound, hdecPoly, hdec⟩ := exists_decryption_length_bound hkeyGen hdecaps
-  obtain ⟨ctBound, hctPoly, hct⟩ := E.exists_ciphertext_length_bound_of_length_eq
-  obtain ⟨symBound, hsymPoly, hsym⟩ := E.exists_decryption_length_bound
-  have := hkem _ (isOraclePPT_hybridToKEMCCAHiddenBit E hctSpace hF hdecPoly hA)
-  have := hdem (hybridToOneTimeCCAAdversary E ctSpace keyGen
-      (fun n pk => (fun kc => (F n kc.1, kc.2)) <$> encaps n pk)
-      (fun n sk ct => (decaps n sk ct).map (F n)) ctBound symBound adversary)
-    (isOraclePPT_hybridToOneTimeCCAAdversary E hctSpace hkeyGen
-      (by ppt) (by fun_prop) hctPoly hsymPoly hA)
-  negligible using fun n =>
-    advantage_hybridCCA_le_two_mul_oneTime E ctSpace keyLen F keyGen encaps decaps decBound
-      ctBound symBound adversary n (hlaw n) (hcorrect n) (hdec n) (hct n) (hsym n)
-
-/-- Bundled pair of reductions for the postprocessed KEM–DEM hybrid against a fixed `adversary`, in
-the library's games: a KEM CCA distinguisher `kem` and a one-time symmetric CCA adversary `dem`,
-both carrying `IsOraclePPT` certificates, such that at every `n` the hybrid's `n`-bit-message CCA
-advantage is at most twice `kem`'s advantage between `kemCCARealGame` and `kemCCAIdealGame` on
-`ctSpace` plus `dem`'s advantage in `E.ccaOneTimeGame`. Both `kemCCAContinuation` and
-`hybridDecrypt` reject KEM ciphertexts outside `ctSpace`, and `E.ccaOneTimeGame` rejects decryption
-queries outside `E.ctSpace` (`decrypt_eq_none_of_ctSpace_eq_false`).
-
-Note that wrapping this structure in `Nonempty` (as in `exists_hybridCCA_reductions`) exposes only
-existential `IsOraclePPT` certificates after fixing `adversary` and hides the reduction identities,
-query bounds, and adversary-independent length-bound clocks. Callers needing the explicit
-reductions `hybridToKEMCCAHiddenBit` and `hybridToOneTimeCCAAdversary`, scheme-level length bounds
-quantified before `∀ adversary`, or query-count preservation should use
-`advantage_hybridCCA_le_two_mul_oneTime` or `exists_hybridCCA_explicit_reductions` (together with
-`isQueryBounded_hybridToKEMCCAHiddenBit` / `isQueryBounded_hybridToOneTimeCCAAdversary` in
-`CompositionCCA.Concrete`). The KEM games still give the distinguisher `pk`, so this is a step
-toward the concrete bound of [BonehShoup2023], Exercise 12.5(a), not that bound (#5293). -/
-structure HybridCCAReductions (E : SymmetricCipher) (ctSpace : ℕ → List Bool → Bool)
-    (keyLen : ℕ → ℕ) (F : ℕ → List Bool → List Bool)
-    (keyGen : ℕ → ProbComp (List Bool × List Bool))
-    (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
-    (decaps : ℕ → List Bool → List Bool → Option (List Bool))
-    (adversary : WordCCA2Adversary) where
-  /-- The KEM CCA distinguisher. -/
-  kem : OracleDistinguisher
-  /-- The one-time symmetric CCA adversary. -/
-  dem : CCAAdversary
-  /-- `kem` is oracle PPT. -/
-  kem_isOraclePPT : IsOraclePPT encBool kem
-  /-- `dem` is oracle PPT. -/
-  dem_isOraclePPT : IsOraclePPT encBool dem
-  /-- The hybrid advantage is at most twice the KEM advantage plus the symmetric advantage. -/
-  advantage_le : ∀ n,
-    let encaps' := fun n pk => (fun kc => (F n kc.1, kc.2)) <$> encaps n pk
-    let decaps' := fun n sk ct => (decaps n sk ct).map (F n)
-    Game.advantage
-      (ProbComp.eval (cca2GameOn
-        (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
-        (hybridEncrypt encaps' E.encrypt)
-        (hybridDecrypt ctSpace decaps' E.decrypt) adversary false n))
-      (ProbComp.eval (cca2GameOn
-        (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
-        (hybridEncrypt encaps' E.encrypt)
-        (hybridDecrypt ctSpace decaps' E.decrypt) adversary true n)) ≤
-      2 * Game.advantage (ProbComp.eval (kemCCARealGame ctSpace keyGen encaps decaps kem n))
-        (ProbComp.eval (kemCCAIdealGame ctSpace keyLen keyGen encaps decaps kem n)) +
-      Game.advantage (ProbComp.eval (E.ccaOneTimeGame dem false n))
-        (ProbComp.eval (E.ccaOneTimeGame dem true n))
-
-/-- Backward-compatible `Nonempty` wrapper yielding `HybridCCAReductions` for a fixed PPT
-`adversary`, with hybrid advantage at most twice the KEM advantage plus the symmetric advantage at
-every `n`: a step toward the concrete bound of [BonehShoup2023], Exercise 12.5(a), not the cited
-result, because the KEM games on its right-hand side give the distinguisher `pk` (#5293).
-
-Because the return type is `Nonempty (HybridCCAReductions ...)`, this theorem exposes only
-existential `IsOraclePPT` certificates after fixing `adversary`, without exposing the reduction
-identities (`hybridToKEMCCAHiddenBit` and `hybridToOneTimeCCAAdversary`), external query bounds,
-or elementary-wrapper runtime bounds before `∀ adversary`. For the explicit combined concrete bound
-and adversary-independent length-bound schedules before `∀ adversary`, use
-`advantage_hybridCCA_le_two_mul_oneTime` or `exists_hybridCCA_explicit_reductions` (pairing them
-with `isQueryBounded_hybridToKEMCCAHiddenBit` and `isQueryBounded_hybridToOneTimeCCAAdversary` in
-`CompositionCCA.Concrete`).
-
-The KEM advantage is measured in `kemCCARealGame` and `kemCCAIdealGame` on `ctSpace`, which reject
-queries outside `ctSpace` (`C_kem`) with `[]` and give the distinguisher `(pk, (k, ct))`, whereas
-the exercise's KEM challenger sends only the key and encapsulation (printed p. 513). The symmetric
-advantage is measured in `E.ccaOneTimeGame`, which rejects decryption queries outside `E.ctSpace`
-with `[]` (`decrypt_eq_none_of_ctSpace_eq_false`). The hybrid game on the left likewise rejects KEM
-components outside `ctSpace` and DEM components outside `E.ctSpace`. No security assumption is
-needed for this quantitative statement. -/
-theorem exists_hybridCCA_reductions (E : SymmetricCipher)
-    {ctSpace : ℕ → List Bool → Bool}
-    {keyLen : ℕ → ℕ} {F : ℕ → List Bool → List Bool}
-    {keyGen : ℕ → ProbComp (List Bool × List Bool)}
-    {encaps : ℕ → List Bool → ProbComp (List Bool × List Bool)}
-    {decaps : ℕ → List Bool → List Bool → Option (List Bool)}
-    (hctSpace : ComputableInPolyTime (fun p : ℕ × List Bool => ctSpace p.1 p.2)
-      (encProd encUnary encBits) encBool)
-    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
-    (hencaps : IsPPTOn (encProd encUnary encBits) (encProd encBits encBits)
-      (fun p => encaps p.1 p.2))
-    (hdecaps : ComputableInPolyTime (fun ⟨n, sk, ct⟩ => decaps n sk ct)
-      (encKeyedInput encBits) (encSilentOption encBits))
-    (hF : ComputableInPolyTime (fun p : ℕ × List Bool => F p.1 p.2)
-      (encProd encUnary encBits) encBits)
-    (hlaw : ∀ n, (BitString.uniformList (keyLen n)).map (F n) = ProbComp.eval (E.keyGen n))
-    (hcorrect : ∀ n keys, keys ∈ (ProbComp.eval (keyGen n)).support →
-      ∀ kc ∈ (ProbComp.eval (encaps n keys.1)).support, decaps n keys.2 kc.2 = some kc.1)
-    (adversary : WordCCA2Adversary) (hA : adversary.IsPPT) :
-    Nonempty (HybridCCAReductions E ctSpace keyLen F keyGen encaps decaps adversary) := by
-  obtain ⟨decBound, ctBound, symBound, -, -, -, -, -, -, hred⟩ :=
+  obtain ⟨_, _, _, -, -, -, -, -, -, hred⟩ :=
     exists_hybridCCA_explicit_reductions E hctSpace hkeyGen hencaps hdecaps hF hlaw hcorrect
+  intro adversary hA
   obtain ⟨hPPT, hadv⟩ := hred adversary
   obtain ⟨hKemPPT, hDemPPT⟩ := hPPT hA
-  exact ⟨⟨_, _, hKemPPT, hDemPPT, hadv⟩⟩
+  have := hkem _ hKemPPT
+  have := hdem _ hDemPPT
+  negligible using hadv
 
 /-- Native runtime of the actual postprocessed hybrid game, including both decryption phases.
 No security or key-distribution assumption is required for runtime. -/
