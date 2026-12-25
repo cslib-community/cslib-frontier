@@ -24,11 +24,14 @@ import Mathlib.Tactic.Linarith
 /-!
 # Undirected connectivity in `RL` by a random walk
 
-Aleliunas, Karp, Lipton, Lovász and Rackoff [AleliunasEtAl1979] decide undirected `s`–`t`
-connectivity in randomized logarithmic space by a random walk from `s`: if `t` is reachable, the
-walk visits it within polynomially many steps with constant probability, and otherwise never. This
-module carries the proof out for the native fair-coin machines of `Cslib.Complexity.RL`. It does
-not use Reingold's deterministic algorithm (`Cslib.Complexity.USTCON_mem_L`).
+Aleliunas, Karp, Lipton, Lovász and Rackoff [AleliunasEtAl1979] (see also Arora and Barak,
+Theorem 7.19 [AroraBarak09]) decide undirected `s`–`t` connectivity in randomized logarithmic
+space by a random walk from `s`: if `t` is reachable, the walk visits it within polynomially many
+steps with constant probability, and otherwise never. This module proves the theorem for the
+native fair-coin machines of `Cslib.Complexity.RL` without using Reingold's deterministic
+algorithm (`Cslib.Complexity.USTCON_mem_L`). As an implementation difference from the source
+walk on raw vertex neighborhoods, the Lean walk samples self-loop-padded ports of uniform degree
+`D = 2 ^ ⌈log₂ n⌉` and uses its own `4 n³` step bound and `1 / 2` success threshold.
 
 The walk moves on the self-loop-padded regular multigraph
 `Cslib.Complexity.USTCONInstance.toRotationMap` of degree `D = 2 ^ ⌈log₂ n⌉`, so a uniform port
@@ -50,8 +53,10 @@ of `t` is at most `(n - 1) D n ≤ 2 n³` when `t` is reachable
 ## References
 
 * [R. Aleliunas, R. M. Karp, R. J. Lipton, L. Lovász, C. Rackoff, *Random Walks, Universal
-  Traversal Sequences, and the Complexity of Maze Problems*][AleliunasEtAl1979]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.7][AroraBarak09]
+  Traversal Sequences, and the Complexity of Maze Problems* (UC Berkeley Memo UCB/ERL M79/54,
+  pp. 2 and 6)][AleliunasEtAl1979]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.7,
+  Theorem 7.19, p. 139][AroraBarak09]
 -/
 
 public section
@@ -400,10 +405,13 @@ private theorem walkNQM_next_inSpace : ComputableInSpaceWithOutput walkNQM.next
     (encProd encWalkRegs encReadChoice) encWalkRegs
     fun p => (encProd encWalkRegs encReadChoice p).length).of_enc_eq fun ⟨_, _, _⟩ => rfl
 
-/-- **Undirected `s`–`t` connectivity is in `RL`, by a random walk** [AleliunasEtAl1979]: a logspace
-fair-coin machine that walks `4 n³` random steps from `s` and accepts when it visits `t` halts on
-every branch, accepts connected instances with probability at least `1 / 2`, and never accepts
-disconnected ones. The proof does not use Reingold's theorem that `USTCON` is in `L`. -/
+/-- **Undirected `s`–`t` connectivity is in `RL`, by a random walk** (matching Arora and Barak,
+§7.7, Theorem 7.19, p. 139 [AroraBarak09], and [AleliunasEtAl1979]): a logspace fair-coin
+machine walks `4 n³` steps from `s` on self-loop-padded ports of degree `2 ^ ⌈log₂ n⌉` (an
+implementation difference from raw-neighborhood walks with textbook step and success constants)
+and accepts when it visits `t`. It halts on every branch, accepts connected instances with
+probability at least `1 / 2`, and never accepts disconnected ones, without using Reingold's
+theorem that `USTCON` is in `L`. -/
 theorem USTCON_mem_RL_via_randomWalk : USTCON ∈ RL encUSTCON := by
   obtain ⟨k, State, hfin, M, c, hM⟩ := exists_acceptCoins_div_eq_nqmProb (Q := walkNQM)
     (by space [walkNQM]) walkNQM_next_inSpace (by space [walkNQM]) (by space [walkNQM])

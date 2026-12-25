@@ -23,9 +23,12 @@ import Mathlib.Tactic.Linarith
 /-!
 # Two-sided error amplification for `BPL`
 
-The error of a logspace fair-coin machine with bounded two-sided error is reduced by repeating the
-machine on fresh coins and taking the majority vote [Arora and Barak, Section 7.4.1][AroraBarak09].
-The number of repetitions may be polynomial in the input length `n`: a single machine loops over
+This module adapts the majority-vote error-reduction argument of Arora and Barak
+(Lemma 7.9 and Theorem 7.10, pp. 132–133, proved there for `BPP`, alongside the constant-error
+`BPL` remark in §7.7, p. 139) [AroraBarak09] to native read-once logspace fair-coin machines
+with quantified polynomial error bounds `1 / 2 - 1 / q(n)` and `2 ^ (-p(n))`: a single machine
+repeats the given machine on fresh coins and takes the majority vote.
+The number of repetitions may be polynomial in the input length `n`: the machine loops over
 the trials, and between two coins it stores only the compact configuration ID of the current trial
 (`Turing.MultiTapeNTM.ConfigurationGraph`), the coins left in the trial, the trials left and the
 number of accepting trials, each a number of `O(log n)` bits.
@@ -53,8 +56,8 @@ class is the same for every error between an inverse exponential `2 ^ (-p(n))` a
 
 ## References
 
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Sections 7.4.1 and
-  7.7][AroraBarak09]
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.4.1 (Lemma 7.9
+  and Theorem 7.10, pp. 132–133) and Section 7.7 (p. 139)][AroraBarak09]
 -/
 
 public section
@@ -477,8 +480,10 @@ private theorem exists_polyClock_of_mem_BPLWithError {ε : α → ℝ} (h : A �
   · rw [heq, mul_right_comm]
     exact mul_le_mul_of_nonneg_right (hnot ha) hpos'.le
 
-/-- **Two-sided error amplification in logspace** [Arora and Barak, Section 7.4.1][AroraBarak09]:
-error `1 / 2 - 1 / q(n)` is reduced to `2 ^ (-p(n))`, for polynomially bounded `p` and `q > 0`, by
+/-- **Two-sided error amplification in logspace** (native read-once adaptation of the `BPP`
+majority-amplification argument in Arora and Barak, §7.4.1, Lemma 7.9 and Theorem 7.10,
+pp. 132–133, with constant-error `BPL` discussed in §7.7, p. 139 [AroraBarak09]): error
+`1 / 2 - 1 / q(n)` is reduced to `2 ^ (-p(n))`, for polynomially bounded `p` and `q > 0`, by
 the majority vote of polynomially many trials counted in logarithmic space. -/
 theorem BPLWithError.amplify {p q : ℕ → ℕ} (hp : PolynomiallyBounded p)
     (hq : PolynomiallyBounded q) (hq₀ : ∀ n, 0 < q n)
@@ -552,11 +557,12 @@ theorem BPLWithError_const_eq_BPL {ε : ℝ} (hε₀ : 0 < ε) (hε : ε < 1 / 2
     (fun _ => hp.le) fun _ => ?_
   cast_linarith
 
-/-- **Inverse-exponential two-sided error for `BPL`** [Arora and Barak, Section
-7.4.1][AroraBarak09]: for every polynomially bounded `p ≥ 2`, a language is in `BPL` exactly when
-some logspace fair-coin machine that halts on every branch rejects members on at most a
-`2 ^ (-p(n))` fraction of the coin strings and accepts non-members on at most a `2 ^ (-p(n))`
-fraction. -/
+/-- **Inverse-exponential two-sided error for `BPL`** (quantified native read-once adaptation
+beyond the `BPP` majority theorem in Arora and Barak, §7.4.1, Lemma 7.9 / Theorem 7.10,
+pp. 132–133, and the constant-error `BPL` remark in §7.7, p. 139 [AroraBarak09]): for every
+polynomially bounded `p ≥ 2`, a language is in `BPL` exactly when some logspace fair-coin
+machine that halts on every branch rejects members on at most a `2 ^ (-p(n))` fraction of the
+coin strings and accepts non-members on at most a `2 ^ (-p(n))` fraction. -/
 theorem mem_BPL_iff_error_le_two_pow {p : ℕ → ℕ} (hp : PolynomiallyBounded p)
     (hp₂ : ∀ n, 2 ≤ p n) :
     A ∈ BPL enc ↔
