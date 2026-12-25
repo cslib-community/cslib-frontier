@@ -149,6 +149,25 @@ Verbatim from [BonehShoup2023], Exercise 12.27 (printed pp. 521–522):
   `cramerShoupADEncryptProb`, and `cramerShoupEncryptProb` to the ideal games with an additional
   `5 * q⁻¹ + 8 / 2 ^ n` statistical loss per challenge bit (`10 * q⁻¹ + 16 / 2 ^ n` across both
   bits).
+* **Hardened non-degenerate sampling and non-identity validation (deviation from Exercise 12.27)**:
+  in [BonehShoup2023], Section 12.5.3 (printed p. 489) and Exercise 12.27 (printed pp. 521-522),
+  all seven key exponents and the encryption exponent $\beta$ are uniform on $\mathbb{Z}_q$ (in
+  [CramerShoup2003], Section 6.1, Figure 1, the base exponent is uniform on $\mathbb{Z}_q^*$ while
+  the six secret exponents and the encryption exponent are uniform on $\mathbb{Z}_q$), encryption
+  performs no public-key check, and decryption outputs $e / (v^\sigma w^\tau)$ whenever the tag
+  equation holds without rejecting identity components $v = 0$ or $w = 0$ (so textbook decryption
+  accepts honest $\beta = 0$ ciphertexts). The library's scheme hardens all three algorithms:
+  `cramerShoupDecrypt` and `decodeCramerShoup` reject `v = 0` or `w = 0`; `cramerShoupKeyGenProb`
+  samples nonzero `a` via `sampleNonzeroExp` and conditions the three secret-key pairs via
+  `sampleCramerShoupNonzeroSK` so all four public-key elements `(u, h, h₁, h₂)` are non-identity
+  for every prime order `q ≥ 2`; `cramerShoupADEncryptProb` and `cramerShoupEncryptProb` validate
+  canonical public-key framing and non-identity components via `isWellFormedCramerShoupPublicKey`
+  (returning `[]` on malformed or degenerate public keys) and sample nonzero `b` via
+  `sampleNonzeroExp`; and `cramerShoupADDecryptOpt` and `cramerShoupDecryptOpt` validate canonical
+  `skBits` framing, canonical ranges, and non-degeneracy (`isValidCramerShoupSK`). The five
+  nonzero draws (`a`, the three projected-key offsets, and `b`) produce the `5 * q⁻¹` per-bit
+  statistical term (`10 * q⁻¹` across both challenge bits) when bridging the native games to the
+  exact-uniform ideal games.
 * **Keyed hash and fixed group family in the native theorems**: the ideal-game theorems
   (`DDH.cramerShoupADGroupIdealINDCCA2`, `DDH.cramerShoupGroupIdealINDCCA2`) hold for an arbitrary
   setup law `setup : ℕ → PMF F.Desc`, and their collision-resistance premise is stated for that
@@ -1264,7 +1283,12 @@ accepts (encoded group-element triples with any associated-data word); and a pos
 `m n ≤ F.order (d n)` with `1 / m n` negligible. Key generation draws the hash key and publishes
 it in the public key, as in [CramerShoup2003], Section 6.1, Figure 1. The group at parameter `n`
 is the fixed description `d n`; it is not sampled. [CramerShoup2003], Theorem 1, assumes only
-target collision resistance of the keyed hash. -/
+target collision resistance of the keyed hash. Unlike Exercise 12.27 (and [CramerShoup2003],
+Section 6.1, Figure 1), this hardened variant conditions `a`, the projected public-key elements,
+and `b` to be nonzero/non-identity, returns `[]` on malformed or degenerate public keys, and
+rejects `v = 0` or `w = 0` (and malformed or degenerate `skBits`) in decryption; see "Hardened
+non-degenerate sampling and non-identity validation" under "Scope and Quantitative Adaptation" in
+the module docstring. -/
 theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     {F : PrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}
@@ -1358,7 +1382,12 @@ accepts (encoded group-element triples with empty associated data); and a positi
 `m n ≤ F.order (d n)` with `1 / m n` negligible. Key generation draws the hash key and publishes
 it in the public key, as in [CramerShoup2003], Section 6.1, Figure 1. The group at parameter `n`
 is the fixed description `d n`; it is not sampled. [CramerShoup2003], Theorem 1, assumes only
-target collision resistance of the keyed hash. -/
+target collision resistance of the keyed hash. Unlike Exercise 12.27 (and [CramerShoup2003],
+Section 6.1, Figure 1), this hardened variant conditions `a`, the projected public-key elements,
+and `b` to be nonzero/non-identity, returns `[]` on malformed or degenerate public keys, and
+rejects `v = 0` or `w = 0` (and malformed or degenerate `skBits`) in decryption; see "Hardened
+non-degenerate sampling and non-identity validation" under "Scope and Quantitative Adaptation" in
+the module docstring. -/
 theorem DDH.indcca2On_cramerShoup
     {F : PrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}

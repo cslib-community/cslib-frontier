@@ -529,9 +529,13 @@ theorem cramerShoupEncrypt_cramerShoupPublicKey (H : F.Desc × List Bool → Lis
     projHash2_smul_generator]
 
 /-- Algebraic Multiplicative Cramer-Shoup decryption $D(sk, (v, w, e, z'), ad)$
-([BonehShoup2023], Exercise 12.27, printed p. 522): reject identity components `v = 0` or `w = 0`,
-check $f'_{\sigma_1,\tau_1,\sigma_2,\tau_2}(v, w, \rho) = z'$ where $\rho = H'(v, w, e, ad)$, and
-if all pass output `some (e - f_{σ,τ}(v, w))`. -/
+(after [BonehShoup2023], Exercise 12.27, printed p. 522, with non-identity ciphertext rejection):
+reject identity components `v = 0` or `w = 0`, check
+$f'_{\sigma_1,\tau_1,\sigma_2,\tau_2}(v, w, \rho) = z'$ where $\rho = H'(v, w, e, ad)$, and if
+all pass output `some (e - f_{σ,τ}(v, w))`. Rejecting `v = 0` or `w = 0` is a library-hardening
+deviation from Exercise 12.27, whose textbook decryption outputs $e / (v^\sigma w^\tau)$ whenever
+the tag equation holds without rejecting identity components (and therefore accepts honest
+$\beta = 0$ ciphertexts). -/
 def cramerShoupDecrypt
     (H : F.Desc × List Bool → List Bool) (d : F.Desc)
     (sk : CramerShoupSK (ZMod (F.order d)))
@@ -678,15 +682,19 @@ theorem encodeCramerShoupChallenge_encode (H : F.Desc × List Bool → List Bool
     encodeProjHash2_encode, encodeCramerShoupTuple, cramerShoupHashMod,
     encodeCramerShoupCiphertext, CramerShoupCiphertext.map]
 
-/-- Word-level Cramer-Shoup decryption ([BonehShoup2023], Section 12.5.3, Remark 12.3, and
-Exercise 12.27, printed pp. 489, 493, 522): given `(d, sk, ct, ad)`, unpack
-`parts := decodeCramerShoupCiphertextWords ct`, check canonical framing
+/-- Word-level Cramer-Shoup decryption (after [BonehShoup2023], Section 12.5.3, Remark 12.3, and
+Exercise 12.27, printed pp. 489, 493, 522, with non-identity ciphertext rejection): given
+`(d, sk, ct, ad)`, unpack `parts := decodeCramerShoupCiphertextWords ct`, check canonical framing
 `encCramerShoupCiphertextWords parts == ct`, check group membership
 `isElem (d, parts.v) && isElem (d, parts.w) && isElem (d, parts.e)`, reject identity ciphertext
 components `(parts.v != F.encode d 0) && (parts.w != F.encode d 0)`, and check
 `encodeProjHash2 d s₁ t₁ s₂ t₂ r parts.v parts.w == parts.z'` where
 `r = ofBits (H (d, encBits4 (parts.v, parts.w, parts.e, ad)))`; if all pass, return
-`some (encode (e - f_{s,t}(v, w)))`, else `none`. -/
+`some (encode (e - f_{s,t}(v, w)))`, else `none`. As in `cramerShoupDecrypt`, rejecting
+`parts.v == F.encode d 0` or `parts.w == F.encode d 0` is a library-hardening deviation beyond
+Exercise 12.27 (and Remark 12.3, which specifies group-membership verification on `v` and `w`),
+whose textbook decryption outputs $e / (v^\sigma w^\tau)$ without rejecting identity
+components. -/
 def decodeCramerShoup (H : F.Desc × List Bool → List Bool)
     (isElem : F.Desc × List Bool → Bool) (d : F.Desc)
     (sk : CramerShoupSK ℕ) (ct ad : List Bool) : Option (List Bool) :=

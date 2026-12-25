@@ -48,12 +48,16 @@ Section 12.5.3, Theorem 12.9, printed pp. 488–493][BonehShoup2023]:
    keyed hash**: `cramerShoupValid`, `isValidCramerShoupSK`, `isWellFormedCramerShoupPublicKey`,
    `cramerShoupKeyGenProb`, `cramerShoupADEncryptProb`, `cramerShoupEncryptProb`,
    `cramerShoupADDecryptOpt`, and `cramerShoupDecryptOpt`, together with their
-   `ComputableInPolyTime` and `IsPPTOn` certificates. Key generation draws a uniform
-   `keyLen n`-bit hash key `hk` and publishes it in the public key ([CramerShoup2003], Section 6.1,
-   Figure 1), sampling a nonzero base exponent `a` and non-degenerate projected secret-key pairs so
-   that all four public-key elements `(u, h, h₁, h₂)` are non-identity for every prime order
-   `q ≥ 2`; encryption validates public-key framing and non-identity components and samples a
-   nonzero exponent `b`; decryption validates canonical `skBits` framing, canonical ranges, and
+   `ComputableInPolyTime` and `IsPPTOn` certificates. Following [CramerShoup2003], Section 6.1,
+   Figure 1, key generation draws a uniform `keyLen n`-bit hash key `hk`, publishes it in the
+   public key, and samples a nonzero base exponent `a` (approximating Figure 1's
+   $w \in \mathbb{Z}_q^*$ via `sampleNonzeroExp`, whereas [BonehShoup2023], Section 12.5.3, draws
+   uniformly from $\mathbb{Z}_q$). As library-hardening additions beyond Figure 1 (whose six secret
+   exponents and encryption exponent are uniform on $\mathbb{Z}_q$ and whose encryption performs no
+   public-key check), key generation conditions the three secret-key pairs so all four public-key
+   elements `(u, h, h₁, h₂)` are non-identity for every prime order `q ≥ 2`, encryption validates
+   public-key framing and non-identity components (returning `[]` on failure) and samples a nonzero
+   exponent `b`, and decryption validates canonical `skBits` framing, canonical ranges, and
    non-degeneracy before delegating to `decodeCramerShoup`. The algorithms run the word-level
    scheme over the parameters `(d n, hk)` of `F.withKey`, and the hash `H` reads both the group and
    the key. `isElemWithKey` and `cramerShoupPkHashKey` read the group and the key back.
@@ -912,7 +916,8 @@ def isValidCramerShoupSK (d : F.Desc) (sk : CramerShoupSK ℕ) : Bool :=
 
 /-- Validate a keyed Cramer-Shoup public-key word `pk` for group `d`: `pk` is canonically
 framed under `(d, cramerShoupPkHashKey pk)` and none of its four components `(u, h, h₁, h₂)` is
-the identity encoding `F.encode d 0`. -/
+the identity encoding `F.encode d 0`. This predicate checks canonical framing and non-identity
+components only; it does not check group membership of `(u, h, h₁, h₂)`. -/
 def isWellFormedCramerShoupPublicKey (d : F.Desc) (pk : List Bool) : Bool :=
   let hk := cramerShoupPkHashKey pk
   let pkWords := decodeCramerShoupPublicKeyWords (dropDelimited pk)
@@ -982,12 +987,19 @@ theorem isWellFormedCramerShoupPublicKey_of_mem_support
   exact ⟨⟨⟨hsmul_ne ha0, hproj_ne hproj⟩, hproj_ne hproj₁⟩, hproj_ne hproj₂⟩
 
 /-- Probabilistic polynomial-time Cramer-Shoup key generation with a hash key, for a group family
-`d : ℕ → F.Desc` and key length `keyLen` ([CramerShoup2003], Section 6.1, Figure 1): draw a
+`d : ℕ → F.Desc` and key length `keyLen` (after [CramerShoup2003], Section 6.1, Figure 1): draw a
 uniform `keyLen n`-bit hash key `hk`, sample a nonzero base exponent `a` via `sampleNonzeroExp`,
 and sample a non-degenerate 6-exponent secret key via `sampleCramerShoupNonzeroSK` so that all
 four public-key elements `(u, h, h₁, h₂)` are non-identity for every prime order `q ≥ 2`. The
 public key word encodes `(d n, hk)` and the four group elements; the secret key word is `hk`
-framed, followed by the six secret exponents. -/
+framed, followed by the six secret exponents. In [CramerShoup2003], Section 6.1, Figure 1, key
+generation samples a group description, draws `hk` and a nonzero base exponent
+$w \in \mathbb{Z}_q^*$ (whereas [BonehShoup2023], Section 12.5.3, p. 489, draws
+$\alpha \in \mathbb{Z}_q$ uniformly), draws the six secret exponents uniformly from
+$\mathbb{Z}_q$, and computes the public group elements by raw group operations; here the group is
+fixed to `d n` (omitted from `skBits`), `a` uses the fair-coin nonzero sampler
+`sampleNonzeroExp`, and conditioning the three secret-key pairs via `sampleCramerShoupNonzeroSK`
+so `(h, h₁, h₂)` are also non-identity is a library-hardening addition. -/
 noncomputable def cramerShoupKeyGenProb (d : ℕ → F.Desc) (keyLen : ℕ → ℕ) (n : ℕ) :
     ProbComp (List Bool × List Bool) := do
   let hk ← BitString.sampleList (keyLen n)
@@ -998,11 +1010,16 @@ noncomputable def cramerShoupKeyGenProb (d : ℕ → F.Desc) (keyLen : ℕ → �
     encProd encBits encCramerShoupSK (hk, sk))
 
 /-- Probabilistic polynomial-time Cramer-Shoup encryption with associated data, for a group family
-`d : ℕ → F.Desc` and a keyed hash `H` ([CramerShoup2003], Section 6.1, Figure 1): validate
-canonical public-key framing and non-identity public-key elements via
-`isWellFormedCramerShoupPublicKey` (returning `[]` on malformed or degenerate public keys), read
-the hash key from the public key, and encrypt over `(d n, hk)` using a nonzero exponent from
-`sampleNonzeroExp`. -/
+`d : ℕ → F.Desc` and a keyed hash `H` (after [CramerShoup2003], Section 6.1, Figure 1, and
+[BonehShoup2023], Exercise 12.27): validate canonical public-key framing and non-identity
+public-key elements via `isWellFormedCramerShoupPublicKey` (returning `[]` on malformed or
+degenerate public keys), read the hash key `hk` from the public key, and encrypt over `(d n, hk)`
+using a nonzero exponent `b` from `sampleNonzeroExp`. In [CramerShoup2003], Section 6.1, Figure 1
+(which has no associated data; hashing `encAD ad` follows [BonehShoup2023], Exercise 12.27),
+encryption assumes a valid public key, draws the encryption exponent uniformly from
+$\mathbb{Z}_q$, and performs the raw group and keyed-hash operations; validating `pk` with
+`isWellFormedCramerShoupPublicKey`, returning `[]` on malformed or degenerate public keys, and
+sampling nonzero `b` via `sampleNonzeroExp` are library-hardening additions. -/
 noncomputable def cramerShoupADEncryptProb
     {AD : Type} (encAD : AD ↪ List Bool)
     (H : F.withKey.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
@@ -1015,8 +1032,9 @@ noncomputable def cramerShoupADEncryptProb
     return []
 
 /-- Probabilistic polynomial-time Cramer-Shoup encryption with a keyed hash (associated-data-free
-specialization `ad = []`), validating the public key via `isWellFormedCramerShoupPublicKey` and
-sampling a nonzero exponent via `sampleNonzeroExp`. -/
+specialization `ad = []` of `cramerShoupADEncryptProb`), with the same library-hardening additions
+beyond [CramerShoup2003], Section 6.1, Figure 1 (`isWellFormedCramerShoupPublicKey` with `[]` on
+malformed or degenerate public keys, and nonzero `b` via `sampleNonzeroExp`). -/
 noncomputable def cramerShoupEncryptProb
     (H : F.withKey.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
     (n : ℕ) (pk m : List Bool) : ProbComp (List Bool) := do
