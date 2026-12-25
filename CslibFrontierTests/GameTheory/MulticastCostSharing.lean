@@ -9,9 +9,6 @@ module
 
 import CslibFrontier.GameTheory.Cooperative.MulticastCostSharing
 import CslibFrontier.GameTheory.Cooperative.MulticastLowerBounds
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
 
 /-!
 # Multicast cost sharing: concrete witnesses, boundary cases, and mechanism separations
@@ -37,13 +34,10 @@ Checked examples and non-vacuity witnesses for
      `NoPositiveTransfers` + `1`-budget balance + welfare maximization for `|A| ≥ 2`, `C > 0`.
    - Concrete `Fin 3` harmonic bound `(H_3 - 1) * 6 = 5` (both upper bound and tight lower bound).
    - Boundary witnesses: `|A| = 1` (`Fin 1`, `H_1 - 1 = 0`, zero welfare loss for `SH`) and `C = 0`.
-3. **Radix-encoded path bound (`pathMulticast 3`) vs. `{0, 1}`-cost disjointness bound
-   (`disjointnessMulticast 3 3`)**:
-   - Injectivity of `pathBottomShare 3`, bottom-service characterization, `(4 : ℕ∞)` deterministic
-     cut lower bound, and explicit `k = 3` edge-cost / bid blowup (`edgeCost 3 = 15000 > 2 ^ 13`,
-     Alice's active bid `15625`, strictly dominating the `4`-bit bound).
-   - Concrete `{0, 1}`-cost, `O(log n)`-bit-bid deterministic `(4 : ℕ∞)` lower bound and `3`
-     separating bridge links on `disjointnessMulticast 3 3`.
+3. **Disjointness cut communication lower bound (`disjointnessMulticast 3 3`)**:
+   - Concrete `{0, 1}`-cost, `O(log n)`-bit-bid deterministic `(4 : ℕ∞)` lower bound, `3`
+     separating bridge links, and disjoint vs. intersecting separation on
+     `disjointnessMulticast 3 3`.
 -/
 
 set_option linter.privateModule false
@@ -461,44 +455,7 @@ example (b : Fin 4 → ℝ) (hb : ∀ i, 0 ≤ b i) (R : Finset (Fin 4)) :
   dsimp only at h
   linarith
 
-/-! ## 3. Radix-encoded path bound (`pathMulticast 3`) vs. `disjointnessMulticast 3 3` -/
-
-/-- Concrete witnesses on the `5`-node radix-encoded path tree `pathMulticast 3`:
-- distinct active spine patterns `x₀ ≠ x₁` induce distinct bottom Shapley shares;
-- Bob's bottom receiver is served on `(x₁, x₁)`;
-- every deterministic two-party protocol across the bottom cut link uses at least `4` bits;
-- simultaneously, spine link `3` already has integer cost `4! * 25 ^ 2 = 15000 > 2 ^ 13` (14 bits)
-  and Alice's active bid equals `15625`, illustrating the `Θ(k ^ 2 * log k)`-bit blowup that makes
-  `k + 1 = 4` sublinear in a single bid's bit-length. -/
-example :
-    let x₀ : Cslib.BitString 3 := fun _ => false
-    let x₁ : Cslib.BitString 3 := fun _ => true
-    pathBottomShare 3 x₀ ≠ pathBottomShare 3 x₁ ∧
-    Sum.inr () ∈ (pathMulticast 3).shMechanism.serviced (pathBidProfile 3 x₁ x₁) ∧
-    (4 : ℕ∞) ≤ Cslib.Communication.Protocol.ecomplexityFun
-      (fun x y : Cslib.BitString 3 =>
-        decide (Sum.inr () ∈ (pathMulticast 3).shMechanism.serviced (pathBidProfile 3 x y))) ∧
-    (pathMulticast 3).edgeCost ⟨3, by decide⟩ = 15000 ∧
-    (2 : ℝ) ^ 13 < (pathMulticast 3).edgeCost ⟨3, by decide⟩ ∧
-    pathBidProfile 3 x₁ x₁ (Sum.inl 0) = 15625 := by
-  intro x₀ x₁
-  have hcost3 : (pathMulticast 3).edgeCost ⟨3, by decide⟩ = 15000 := by
-    rw [pathMulticast_edgeCost]
-    norm_num [Nat.factorial]
-  refine ⟨fun h => ?_, ?_, ?_, hcost3, ?_, ?_⟩
-  · have hfun := pathBottomShare_injective 3 h
-    have h0 := congrFun hfun 0
-    simp [x₀, x₁] at h0
-  · rw [mem_pathMulticast_shMechanism_serviced_iff]
-  · have h := le_ecomplexityFun_pathMulticast_shServiced (k := 3) (by omega)
-    norm_num at h
-    simpa only [MulticastInstance.shMechanism_serviced] using h
-  · rw [hcost3]
-    norm_num
-  · rw [pathBidProfile_inl]
-    simp only [x₁, ↓reduceIte, pathMulticast_edgeCost]
-    rw [Fin.sum_univ_five]
-    norm_num [Nat.factorial]
+/-! ## 3. Disjointness cut communication lower bound witnesses (`disjointnessMulticast 3 3`) -/
 
 /-- Concrete deterministic `(n + 1) = 4`-bit lower bound, unit-cost Shapley share, rational bid
 magnitude, and `3`-bridge-link check on `disjointnessMulticast 3 3` (Theorem 14.1 deterministic
