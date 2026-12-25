@@ -5944,6 +5944,15 @@ Frieda Granot and Jadranka Skorin-Kapov.
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
 Cited as background context for convex-QP extensions of Tardos variable fixing in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean).
 
+<a id="grassikhovratovichschofnegger2023"></a>
+## grassikhovratovichschofnegger2023
+
+Lorenzo Grassi, Dmitry Khovratovich and Markus Schofnegger.
+"Poseidon2: A Faster Version of the Poseidon Hash Function."
+*Progress in Cryptology — AFRICACRYPT 2023*, Lecture Notes in Computer Science 14064, 177–203, Springer, 2023 (bibliography key `GrassiKhovratovichSchofnegger2023`; https://doi.org/10.1007/978-3-031-37679-5_8 ; IACR Cryptology ePrint Archive, Paper 2023/323, https://eprint.iacr.org/2023/323 ).
+Bibliographic metadata only; the primary PDF was not inspected locally so no internal section or theorem locators were verified firsthand (locator not verified).
+Cited in [Poseidon2.lean](../CslibFrontier/Crypto/Primitives/Hash/Poseidon2.lean) for the Poseidon2 permutation architecture on width `t = 4k` (external and internal round structure, the `4 × 4` matrix `M_4`, external linear layer `M_E`, internal linear layer `M_I`, and power S-box `x ↦ x^d`); the alternative Plonky3-style row-circulant block `applyM4Circ` is outside the paper's `M_4` definition, and the explicit inverse formulas, bijectivity proofs, and sponge lifting via [Bertoni et al.](#bertonidaemenpeetersvanassche2008) are original to the module.
+
 <a id="gray1978"></a>
 ## gray1978
 
@@ -9280,7 +9289,8 @@ James L. Massey and Jimmy K. Omura.
 "Method and Apparatus for Maintaining the Privacy of Digital Messages Conveyed by Public Transmission."
 US Patent 4,567,600, issued January 28, 1986. https://patents.google.com/patent/US4567600A/en . Key `MasseyOmura1986`.
 Figure 1 and the detailed description describe the three-pass inverse-exponent algebra in a finite-field multiplicative embodiment (`GF(2^m)*`, preferring prime `2^m - 1`), assuming message headers identify the sender, excluding both field `0` and field `1` (the multiplicative identity), and using approximately equidistributed paired exponent generation.
-That algebraic core maps to `Cslib.Crypto.Protocols.MasseyOmura.run` and `decrypt_run` in [MasseyOmura.lean](../CslibFrontier/Crypto/Protocols/MasseyOmura.lean); [Scheme.lean](../CslibFrontier/Crypto/Computational/MasseyOmura/Scheme.lean) lifts it to any `PrimeOrderGroupFamily` (additive `F.Carrier d` whose group identity `0` corresponds to multiplicative field `1`; honest decryption covers `0`, while `masseyOmuraRun_zero` and `masseyOmuraTranscript_pass1_ne_zero` record the `0` fixed point vs. nonzero plaintext separation), replaces paired exponent generation with independent bounded clamped draws (`sampleExp` + `unitOrOne` + `BinaryGcd.modInv`), and models an unauthenticated channel (`masseyOmuraMitM_recovers_exact` shows probability-`1` active recovery).
+That algebraic core maps to `Cslib.Crypto.Protocols.MasseyOmura.run` and `decrypt_run` in [MasseyOmura.lean](../CslibFrontier/Crypto/Protocols/MasseyOmura.lean); [Scheme.lean](../CslibFrontier/Crypto/Computational/MasseyOmura/Scheme.lean) keeps key generation and local pass-1 masking over any `PrimeOrderGroupFamily` while lifting the validated wire passes (`masseyOmuraPass2`, `masseyOmuraPass3`, `masseyOmuraRun`, and `masseyOmuraDecrypt`) to a `DecodablePrimeOrderGroupFamily` (additive `F.Carrier d` whose group identity `0` corresponds to multiplicative field `1`).
+As an explicit library-hardening modeling choice beyond the original patent, incoming wire words undergo canonical subgroup-membership (`F.isElem (d, w)`) and non-identity (`w != F.encode d 0`) checks (`masseyOmuraDecrypt_run` returns `none` at `m = 0` and `some (F.encode d m)` for nonzero `m`, `masseyOmuraRun_zero` states `F.masseyOmuraRun d eA eB dA (F.encode d 0) = none`, and `masseyOmuraTranscript_pass1_ne_zero` records nonzero pass-1 separation); the module also replaces paired exponent generation with independent bounded clamped draws (`sampleExp` + `unitOrOne` + `BinaryGcd.modInv`) and models an unauthenticated channel (`masseyOmuraMitM_recovers_exact` shows probability-`1` active recovery on nonzero plaintexts and `none` at `m = 0`).
 
 <a id="mathlib"></a>
 ## mathlib
