@@ -389,12 +389,15 @@ private theorem eq_dropped_coord_of_coset_const {n d : ℕ} {orig u x x₀ : Fin
   rw [hagree i]
 
 /-- Single regularisation step for `QuadraticVariety`: if `W.carrier.Nonempty` and
-`¬ W.RankAtLeast R`, then some sub-variety `W'` has `W'.quadCount + 1 = W.quadCount`,
-`W'.linCodim ≤ W.linCodim + R`, `W'.carrier.Nonempty`, and `δ_W(A) ≤ δ_{W'}(A)`. -/
+`¬ W.RankAtLeast R`, then some sub-variety `W'` has `W'.carrier.Nonempty`,
+`W'.carrier ⊆ W.carrier`, `W'.dir ≤ W.dir`, `W'.quadCount + 1 = W.quadCount`,
+`W'.linCodim ≤ W.linCodim + R`, and `δ_W(A) ≤ δ_{W'}(A)`. -/
 private theorem regularisation_single_step {n R : ℕ} (W : QuadraticVariety n)
     (A : Finset (Fin n → ZMod 2)) (hW : W.carrier.Nonempty) (hlow : ¬ W.RankAtLeast R) :
     ∃ W' : QuadraticVariety n,
       W'.carrier.Nonempty ∧
+      W'.carrier ⊆ W.carrier ∧
+      W'.dir ≤ W.dir ∧
       W'.quadCount + 1 = W.quadCount ∧
       W'.linCodim ≤ W.linCodim + R ∧
       relDensity W.carrier A ≤ relDensity W'.carrier A := by
@@ -437,7 +440,7 @@ private theorem regularisation_single_step {n R : ℕ} (W : QuadraticVariety n)
           (mem_filter.mp hx₀K).2 fun i => (hrest i).trans (hx₀W'.2 _).symm).trans (hx₀W'.2 j₀)
       · obtain ⟨i, rfl⟩ := Fin.exists_succAbove_eq hj
         exact hrest i
-    refine ⟨W', hcar_eq ▸ ⟨x₀, hx₀⟩, rfl, ?_, hcar_eq ▸ hdens⟩
+    refine ⟨W', hcar_eq ▸ ⟨x₀, hx₀⟩, hcar_eq ▸ inter_subset_left, hKV, rfl, ?_, hcar_eq ▸ hdens⟩
     have hcod1 := W0.linCodim_add_finrank
     have hcod2 := W'.linCodim_add_finrank
     dsimp only [W0, W'] at hcod1 hcod2 ⊢
@@ -445,25 +448,31 @@ private theorem regularisation_single_step {n R : ℕ} (W : QuadraticVariety n)
 
 /-- **Lemma 4.6 (`lem:regularisation`) of TR26-360**:
 for every nonempty `QuadraticVariety` `W` of complexity `(d₁, d₂)` and every target rank `R : ℕ`,
-there exists a nonempty sub-variety `W'` with `W'.quadCount ≤ d₂`,
-`W'.linCodim ≤ d₁ + (d₂ - W'.quadCount) * R`, `W'.RankAtLeast R`, and `δ_W(A) ≤ δ_{W'}(A)`. -/
+there exists a nonempty sub-variety `W'` with `W'.carrier ⊆ W.carrier`, `W'.dir ≤ W.dir`,
+`W'.quadCount ≤ d₂`, `W'.linCodim ≤ d₁ + (d₂ - W'.quadCount) * R`, `W'.RankAtLeast R`, and
+`δ_W(A) ≤ δ_{W'}(A)`. -/
 theorem regularisation_step {n R : ℕ} (W : QuadraticVariety n) (A : Finset (Fin n → ZMod 2))
     (hW : W.carrier.Nonempty) :
     ∃ W' : QuadraticVariety n,
       W'.carrier.Nonempty ∧
+      W'.carrier ⊆ W.carrier ∧
+      W'.dir ≤ W.dir ∧
       W'.quadCount ≤ W.quadCount ∧
       W'.linCodim ≤ W.linCodim + (W.quadCount - W'.quadCount) * R ∧
       W'.RankAtLeast R ∧
       relDensity W.carrier A ≤ relDensity W'.carrier A := by
   induction hm : W.quadCount generalizing W with
   | zero =>
-    exact ⟨W, hW, hm.le, by simp [hm], QuadraticVariety.rankAtLeast_of_quadCount_zero hm R, le_rfl⟩
+    exact ⟨W, hW, Subset.rfl, le_rfl, hm.le, by simp [hm],
+      QuadraticVariety.rankAtLeast_of_quadCount_zero hm R, le_rfl⟩
   | succ m ih =>
     by_cases hr : W.RankAtLeast R
-    · exact ⟨W, hW, hm.le, by simp [hm], hr, le_rfl⟩
-    · obtain ⟨U₁, hU₁_ne, hq1, hl1, hd1⟩ := regularisation_single_step W A hW hr
-      obtain ⟨W', hW'_ne, hq2, hl2, hr2, hd2⟩ := ih U₁ hU₁_ne (by omega)
-      refine ⟨W', hW'_ne, by omega, ?_, hr2, hd1.trans hd2⟩
+    · exact ⟨W, hW, Subset.rfl, le_rfl, hm.le, by simp [hm], hr, le_rfl⟩
+    · obtain ⟨U₁, hU₁_ne, hU₁_sub, hU₁_dir, hq1, hl1, hd1⟩ :=
+        regularisation_single_step W A hW hr
+      obtain ⟨W', hW'_ne, hW'_sub, hW'_dir, hq2, hl2, hr2, hd2⟩ := ih U₁ hU₁_ne (by omega)
+      refine ⟨W', hW'_ne, hW'_sub.trans hU₁_sub, hW'_dir.trans hU₁_dir, by omega, ?_, hr2,
+        hd1.trans hd2⟩
       have hmul : (m + 1 - W'.quadCount) * R = R + (m - W'.quadCount) * R := by
         rw [show m + 1 - W'.quadCount = 1 + (m - W'.quadCount) by omega, add_mul, one_mul]
       omega

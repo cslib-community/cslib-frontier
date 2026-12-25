@@ -668,7 +668,7 @@ theorem quadratic_uniformity_of_relative_u3_inverse {C₀ k₀ C n : ℕ}
           simpa [U₁, QuadraticVariety.carrier_addQuad] using hUb_dens
         let R := C * (U₁.quadCount + K)
         have hR_le : R ≤ Rmax := Nat.mul_le_mul_left C (by omega)
-        obtain ⟨U₂, hU₂_ne, hU₂_q, hU₂_l, hU₂_r, hU₂_d⟩ :=
+        obtain ⟨U₂, hU₂_ne, _, _, hU₂_q, hU₂_l, hU₂_r, hU₂_d⟩ :=
           regularisation_step (R := R) U₁ A hU₁_ne
         have hU₂_rank : U₂.RankAtLeast (C * (U₂.quadCount + K)) :=
           hU₂_r.mono (Nat.mul_le_mul_left C (Nat.add_le_add_right hU₂_q K))
