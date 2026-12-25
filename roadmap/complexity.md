@@ -55,7 +55,8 @@ Containments, separations, closure properties, complete problems and reductions 
   The parity-logspace application needs native path counting and complement closure.
 - **Selectivity and downward self-reducibility:** downward self-reducible sets lie in PSPACE, self-reducible P-selective sets lie in P, and P-selective sets are not `≤ₜₜᵖ`-hard for NP unless P = NP.
 - **Low and high hierarchies in NP** (Schöning): sparse NP sets lie in `Low₂` (Ko and Schöning), and so does graph isomorphism, via graph non-isomorphism in AM.
-- **Immunity**: core sizes (Juedes–Lutz), `DTIME(t)`-bi-immunity for constructible `t`, further Balcázar–Schöning results, almost-everywhere hardness, and Mayordomo's measure results.
+- **Immunity**: core density (Orponen–Schöning) and core sizes (Juedes–Lutz).
+  Also `DTIME(t)`-bi-immunity for constructible `t`, further Balcázar–Schöning results, almost-everywhere hardness, and Mayordomo's measure results.
 - **Exponential-time complete problems**: succinct circuit value for `EXP` and succinct SAT for `NEXP`, generalized games complete for `EXP`, and the isomorphism and density structure of `E`-complete sets.
 - **Circle-graph `[1, 2]`-domination NP-completeness**: prove Theorem 2 of Alambardar Meybodi and Poureidi (DMTCS 26:3 #6, 2024) for the encoded circle-graph `[1, 2]`-domination decision problem by certifying `ComputableInPolyTime` for the encoded `EUThreeSAT` reduction (`reductionGraph`, `reductionBound`) and proving `NP` membership and `NP`-completeness.
 

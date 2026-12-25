@@ -32,6 +32,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
 import CslibFrontier.Computability.Complexity.Problems.TQBF.Paddable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.CourseOfValues
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.UnboundedSearch
 import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
@@ -41,10 +42,29 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # Core density, almost polynomial time (`APT`), and maximal cores
 
-This module formalizes the core-density theory of Orponen and Schöning [OrponenSchoening1986],
-connecting sparse vs. non-sparse polynomial complexity cores to the class `APT` of problems
-decidable in almost polynomial time (originally introduced by Meyer and Paterson), `P`-printable
-and tally sets, paddability, and maximal complexity cores.
+This module provides an independent native formulation of core density, almost polynomial time
+(`APT`), `P`-printable and tally sets, paddability, and maximal complexity cores in the library's
+binary `MultiTapeTM` / arbitrary-encoding (`enc : α ↪ List Bool`) model, inspired by themes from
+[Orponen and Schöning][OrponenSchoening1986] (with `APT` classically due to Meyer and Paterson).
+
+Material formal-setting differences from classical paper accounts:
+
+* `Cslib.Complexity.APT`, `Cslib.Complexity.notMem_APT_iff_exists_notMem_SPARSE_isPolyTimeCore`,
+  `Cslib.Complexity.Paddable.mem_P_of_mem_APT`, and `Cslib.Complexity.IsMaximalCore` are stated
+  over arbitrary injective binary encodings `enc : α ↪ List Bool` (using binary multi-tape
+  Turing machines with finite state sets), while `Cslib.Complexity.IsPPrintable` and
+  `Cslib.Complexity.DenseCore` are specialized to bit strings (`encBits`) with unary lengths and
+  stage indices (`encUnary`).
+* `Cslib.Complexity.Paddable.not_isMaximalCore_P` explicitly requires a total polynomial-time
+  `Decoder enc` (as used by `Cslib.Complexity.Paddable.polyTimeIsomorphic`).
+* `Cslib.Complexity.IsMaximalCore` is formulated class-generically over any `C : Set (Set α)`, and
+  `Cslib.Complexity.DenseCore.selected` obtains an `E`-decidable non-sparse `P`-complexity core
+  by delayed diagonalization over `Cslib.Complexity.RecursiveCore.requirement`s rather than
+  mirroring a specific paper construction.
+
+Primary-source theorem numbers, page locators, and exact correspondence with
+[OrponenSchoening1986] have not yet been verified against the original text, and no source
+coverage is claimed.
 
 ## Main definitions
 
@@ -67,9 +87,8 @@ and tally sets, paddability, and maximal complexity cores.
   `Cslib.Complexity.exists_mem_APT_notMem_P`: every decidable tally set is in `APT`, and
   `P ⊊ APT` is witnessed unconditionally in `EXP ∩ TALLY`.
 * `Cslib.Complexity.notMem_APT_iff_exists_notMem_SPARSE_isPolyTimeCore`,
-  `Cslib.Complexity.mem_APT_iff_forall_isPolyTimeCore_mem_SPARSE`: **Orponen–Schöning core
-  density theorem** — a decidable problem lies outside `APT` iff it has a non-sparse polynomial
-  complexity core.
+  `Cslib.Complexity.mem_APT_iff_forall_isPolyTimeCore_mem_SPARSE`: **core-density equivalence** —
+  a decidable problem lies outside `APT` iff it has a non-sparse polynomial complexity core.
 * `Cslib.Complexity.exists_mem_E_notMem_SPARSE_isComplexityCore_P_of_notMem_APT`: for decidable
   bit-string problems outside `APT`, there is an `E`-decidable non-sparse `P`-complexity core.
 * `Cslib.Complexity.Paddable.not_isImmune_P`, `Cslib.Complexity.Paddable.mem_P_of_mem_APT`,
@@ -102,7 +121,7 @@ variable {α : Type} {enc : α ↪ List Bool} {A X S T : Set α}
 
 /-- **Almost polynomial time (`APT`)**: problems decidable by a binary multi-tape Turing machine
 with finitely many states that halts within a polynomially bounded number of steps on all but a
-sparse set of instances [OrponenSchoening1986]. -/
+sparse set of instances. -/
 def APT (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State),
     (∀ a, tm.Computes (enc a) [indicator A a]) ∧
@@ -241,8 +260,7 @@ theorem compl_mem_APT (hA : A ∈ APT enc) : Aᶜ ∈ APT enc := by
   refine mem_APT_iff_exists_mem_P_compl_mem_SPARSE.mpr ⟨hdec.compl, B₀, B₁, hB₀, hB₁, h0,
     by rwa [compl_compl], by rwa [Set.union_comm]⟩
 
-/-- **Every polynomial complexity core of a problem in `APT` is sparse**
-[OrponenSchoening1986]. -/
+/-- **Every polynomial complexity core of a problem in `APT` is sparse.** -/
 theorem IsPolyTimeCore.mem_SPARSE_of_mem_APT (h : IsPolyTimeCore enc A X) (hA : A ∈ APT enc) :
     X ∈ SPARSE enc := by
   obtain ⟨k, State, _, tm, htm, p, hp, hS⟩ := hA
@@ -266,6 +284,12 @@ most `n`. -/
 def IsPPrintable (S : Set (List Bool)) : Prop :=
   ∃ g : ℕ → List (List Bool), ComputableInPolyTime g encUnary (encList encBits) ∧
     ∀ n w, w ∈ g n ↔ w ∈ S ∧ w.length ≤ n
+
+theorem isPPrintable_iff {S : Set (List Bool)} :
+    IsPPrintable S ↔
+      ∃ g : ℕ → List (List Bool), ComputableInPolyTime g encUnary (encList encBits) ∧
+        ∀ n w, w ∈ g n ↔ w ∈ S ∧ w.length ≤ n :=
+  Iff.rfl
 
 /-- **Every `P`-printable set is in `P`.** -/
 theorem IsPPrintable.mem_P {S : Set (List Bool)} (hS : IsPPrintable S) : S ∈ P encBits := by
@@ -376,7 +400,7 @@ theorem exists_mem_APT_notMem_P :
 
 end PPrintable
 
-/-! ### Orponen–Schöning core density theorem (arbitrary encodings) -/
+/-! ### Core density theorem (arbitrary encodings) -/
 
 section CoreDensityGeneral
 
@@ -415,9 +439,8 @@ private theorem exists_exhaustion_P {α : Type} (enc : α ↪ List Bool) (A : Se
   · exact .inl (Finset.le_sup (f := g₁) (Finset.mem_range.mpr hn) (by simpa [g₁, hsub] using hx))
   · exact .inr (Finset.le_sup (f := g₀) (Finset.mem_range.mpr hn) (by simpa [g₀, hsub] using hx))
 
-/-- **Orponen–Schöning core density (class-level, general encoding)**: if no pair of
-polynomial-time subsets `B₁ ⊆ A` and `B₀ ⊆ Aᶜ` has co-sparse union, then `A` has a non-sparse
-complexity core for `P`. -/
+/-- **Core density (class-level, general encoding)**: if no pair of polynomial-time subsets
+`B₁ ⊆ A` and `B₀ ⊆ Aᶜ` has co-sparse union, then `A` has a non-sparse complexity core for `P`. -/
 theorem exists_notMem_SPARSE_isComplexityCore_P
     (h : ∀ B₁ B₀ : Set α, B₁ ∈ P enc → B₀ ∈ P enc → B₁ ⊆ A → B₀ ⊆ Aᶜ →
       (B₁ ∪ B₀)ᶜ ∉ SPARSE enc) :
@@ -455,8 +478,8 @@ theorem exists_notMem_SPARSE_isComplexityCore_P
     by_contra hkn
     exact hFsub n hxn (hk n (not_lt.mp hkn) hxB)
 
-/-- **Orponen–Schöning core density theorem** [OrponenSchoening1986]: a decidable problem lies
-outside `APT` exactly when it has a non-sparse polynomial complexity core. -/
+/-- **Core density theorem** (independent native formulation): a decidable problem lies outside
+`APT` exactly when it has a non-sparse polynomial complexity core. -/
 theorem notMem_APT_iff_exists_notMem_SPARSE_isPolyTimeCore (hA : IsDecidable A enc) :
     A ∉ APT enc ↔ ∃ X : Set α, X ∉ SPARSE enc ∧ IsPolyTimeCore enc A X := by
   constructor
@@ -467,8 +490,8 @@ theorem notMem_APT_iff_exists_notMem_SPARSE_isPolyTimeCore (hA : IsDecidable A e
   · rintro ⟨X, hXns, hcore⟩ hAPT
     exact hXns (hcore.mem_SPARSE_of_mem_APT hAPT)
 
-/-- **Dual form of Orponen–Schöning**: a decidable problem lies in `APT` iff every one of its
-polynomial complexity cores is sparse. -/
+/-- **Dual core-density characterization of `APT`**: a decidable problem lies in `APT` iff every
+one of its polynomial complexity cores is sparse. -/
 theorem mem_APT_iff_forall_isPolyTimeCore_mem_SPARSE (hA : IsDecidable A enc) :
     A ∈ APT enc ↔ ∀ X : Set α, IsPolyTimeCore enc A X → X ∈ SPARSE enc := by
   rw [← not_iff_not, notMem_APT_iff_exists_notMem_SPARSE_isPolyTimeCore hA]
@@ -684,15 +707,28 @@ private theorem selects_eq_true_iff {n : ℕ} : selects d n = true ↔
   simp only [selects, stageBit, length_table, List.all_eq_true, List.mem_range, Bool.or_eq_true,
     Bool.not_eq_true']
 
+private theorem isDecidable_of_runBool
+    (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) :
+    IsDecidable A encBits := by
+  classical
+  refine isDecidable_iff_isComputable_indicator.mpr
+    (isComputable_of_first_unboundedSearch (g := fun w t => runBool d w t) (by fun_prop)
+      fun w => ?_)
+  obtain ⟨T, hT⟩ := hc w
+  have hex : ∃ t, (runBool d w t).isSome := ⟨T, by simp [hT T le_rfl]⟩
+  refine ⟨Nat.find hex, fun s hs => Option.not_isSome_iff_eq_none.mp (Nat.find_min hex hs), ?_⟩
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (Nat.find_spec hex)
+  simpa [RecursiveCore.runBool_sound_of_complete hc hb] using hb
+
 private theorem not_reqTarget_of_refuted
-    (hs : ∀ w t b, runBool d w t = some b → b = indicator A w) {q n : ℕ}
+    (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) {q n : ℕ}
     (h : refuted d q n = true) : ¬ reqTarget A q := by
   intro ht
   obtain ⟨m, -, hm⟩ := List.any_eq_true.mp h
   obtain ⟨hm₁, hm₂⟩ := Bool.and_eq_true_iff.mp hm
   have hwm : word m ∈ RecursiveCore.requirement (q / 2) := (RecursiveCore.memReq_iff.mp hm₁).2
   have hdec : (!decide (q % 2 = 1)) = indicator A (word m) :=
-    hs _ _ _ (RecursiveCore.decAt_eq_true_iff.mp hm₂)
+    RecursiveCore.runBool_sound_of_complete hc (RecursiveCore.decAt_eq_true_iff.mp hm₂)
   unfold reqTarget at ht
   by_cases hmod : q % 2 = 1
   · simp only [hmod, ↓reduceIte] at ht
@@ -721,7 +757,7 @@ private theorem exists_refuted
   simpa only [word_index, hind] using hT n (by omega)
 
 /-- **When `A ∉ APT`, the delayed-diagonalization core is not sparse.** -/
-theorem notMem_SPARSE_selected (hdec : IsDecidable A encBits)
+theorem notMem_SPARSE_selected
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
     (hA : A ∉ APT encBits) : selected d ∉ SPARSE encBits := by
   classical
@@ -767,15 +803,14 @@ theorem notMem_SPARSE_selected (hdec : IsDecidable A encBits)
     mem_SPARSE_of_subset hcover
       (union_mem_SPARSE hsp ((Set.finite_lt_nat N).image word).mem_SPARSE)
   exact hA (mem_APT_iff_exists_mem_P_compl_mem_SPARSE.mpr
-    ⟨hdec, B₁, B₀, hB₁P, hB₀P, hB₁sub, hB₀sub, hS⟩)
+    ⟨isDecidable_of_runBool hc, B₁, B₀, hB₁P, hB₀P, hB₁sub, hB₀sub, hS⟩)
 
 /-- **When `A ∉ APT`, the delayed-diagonalization set is a complexity core of `A` for `P`.** -/
-theorem isComplexityCore_selected (hdec : IsDecidable A encBits)
-    (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
+theorem isComplexityCore_selected
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
     (hA : A ∉ APT encBits) : IsComplexityCore (P encBits) A (selected d) := by
   classical
-  have hns := notMem_SPARSE_selected hdec hc hA
+  have hns := notMem_SPARSE_selected hc hA
   refine isComplexityCore_iff.mpr fun B hB hBA => ?_
   obtain ⟨e, -, rfl⟩ := RecursiveCore.exists_requirement_eq hB 0
   let q := if RecursiveCore.requirement e ⊆ A then 2 * e + 1 else 2 * e
@@ -799,7 +834,7 @@ theorem isComplexityCore_selected (hdec : IsDecidable A encBits)
   have hNi : N ≤ index w := not_lt.mp fun h => hw.2 (index w) h (word_index w)
   have hq : q < level (table d (index w)) := Nat.lt_of_succ_le (hN (index w) hNi)
   rcases selects_eq_true_iff.mp hwS q hq with href | hmem
-  · exact not_reqTarget_of_refuted hs href hqt
+  · exact not_reqTarget_of_refuted hc href hqt
   · have hlt := hL w.length hw.1
     have hidx := word_index w ▸ two_pow_length_word_le (index w)
     rw [hq_div, word_index, Bool.eq_false_iff, Ne, RecursiveCore.memReq_iff] at hmem
@@ -809,16 +844,16 @@ end Correctness
 
 end DenseCore
 
-/-- **Orponen–Schöning `E`-decidable dense core** [OrponenSchoening1986]: every decidable
-bit-string problem outside `APT` has an `E`-decidable non-sparse `P`-complexity core (which is in
-particular a polynomial complexity core via `IsComplexityCore.isPolyTimeCore`). -/
+/-- **`E`-decidable dense core**: every decidable bit-string problem outside `APT` has an
+`E`-decidable non-sparse `P`-complexity core (which is in particular a polynomial complexity core
+via `IsComplexityCore.isPolyTimeCore`). -/
 theorem exists_mem_E_notMem_SPARSE_isComplexityCore_P_of_notMem_APT {A : Set (List Bool)}
     (hdec : IsDecidable A encBits) (hA : A ∉ APT encBits) :
     ∃ X ∈ E encBits, X ∉ SPARSE encBits ∧ IsComplexityCore (P encBits) A X := by
-  obtain ⟨d, hs, hc⟩ := (isDecidable_iff_isComputable_indicator.mp hdec).exists_runBool
+  obtain ⟨d, -, hc⟩ := (isDecidable_iff_isComputable_indicator.mp hdec).exists_runBool
   exact ⟨DenseCore.selected d, DenseCore.selected_mem_E d,
-    DenseCore.notMem_SPARSE_selected hdec hc hA,
-    DenseCore.isComplexityCore_selected hdec hs hc hA⟩
+    DenseCore.notMem_SPARSE_selected hc hA,
+    DenseCore.isComplexityCore_selected hc hA⟩
 
 /-! ### Paddability, `APT`, and `TQBF` -/
 
@@ -931,17 +966,12 @@ private theorem Paddable.mem_P_of_exists_mem_P_compl_mem_SPARSE (hA : Paddable e
   rw [heq]
   exact union_mem_P (diff_mem_P hA'P hdiff2.mem_P) hdiff1.mem_P
 
-/-- **Paddable sets in `APT` are already in `P`** [OrponenSchoening1986]. -/
+/-- **Paddable sets in `APT` are already in `P`.** -/
 theorem Paddable.mem_P_of_mem_APT (hA : Paddable encA A) (hAPT : A ∈ APT encA) : A ∈ P encA := by
   obtain ⟨-, B₁, B₀, hB₁, -, h1, h0, hS⟩ := mem_APT_iff_exists_mem_P_compl_mem_SPARSE.mp hAPT
   exact hA.mem_P_of_exists_mem_P_compl_mem_SPARSE hB₁ h1 h0 hS
 
-/-- **Paddable problems outside `P` lie outside `APT`.** -/
-theorem Paddable.notMem_APT (hA : Paddable encA A) (hnotP : A ∉ P encA) : A ∉ APT encA :=
-  fun hAPT => hnotP (hA.mem_P_of_mem_APT hAPT)
-
-/-- **Every paddable problem outside `P` has a non-sparse polynomial complexity core**
-[OrponenSchoening1986]. -/
+/-- **Every paddable problem outside `P` has a non-sparse polynomial complexity core.** -/
 theorem Paddable.exists_notMem_SPARSE_isPolyTimeCore (hA : Paddable encA A) (hnotP : A ∉ P encA) :
     ∃ X : Set α, X ∉ SPARSE encA ∧ IsPolyTimeCore encA A X := by
   obtain ⟨X, hns, hcore⟩ := exists_notMem_SPARSE_isComplexityCore_P fun B₁ B₀ h1 _ s1 s0 hS =>
@@ -977,9 +1007,8 @@ section PolyMaximalCores
 
 variable {α : Type*} {C : Set (Set α)} {A X : Set α}
 
-/-- `X` is a **maximal complexity core** of `A` for `C` [OrponenSchoening1986] when `X` is a
-complexity core of `A` for `C` and every complexity core `Y` of `A` for `C` is covered by `X` up
-to a finite set. -/
+/-- `X` is a **maximal complexity core** of `A` for `C` when `X` is a complexity core of `A` for
+`C` and every complexity core `Y` of `A` for `C` is covered by `X` up to a finite set. -/
 def IsMaximalCore (C : Set (Set α)) (A X : Set α) : Prop :=
   IsComplexityCore C A X ∧ ∀ Y : Set α, IsComplexityCore C A Y → (Y \ X).Finite
 
@@ -992,30 +1021,6 @@ theorem IsBiImmune.isMaximalCore_univ (h : IsBiImmune C A) : IsMaximalCore C A S
   ⟨(isBiImmune_iff_isComplexityCore_univ.mp h).2.2,
     fun _ _ => by simpa only [Set.sdiff_univ] using Set.finite_empty⟩
 
-private noncomputable def diagList {S : ℕ → Set α}
-    (hstep : ∀ n (L : List α), ∃ y, y ∈ S n ∧ y ∉ L) : ℕ → List α
-  | 0 => []
-  | n + 1 =>
-    let prev := diagList hstep n
-    prev ++ [Classical.choose (hstep n prev)]
-
-private theorem exists_injective_diagonal {S : ℕ → Set α} (hinf : ∀ n, (S n).Infinite) :
-    ∃ f : ℕ → α, Function.Injective f ∧ ∀ n, f n ∈ S n := by
-  have hstep (n : ℕ) (L : List α) : ∃ y, y ∈ S n ∧ y ∉ L :=
-    ((hinf n).sdiff L.finite_toSet).nonempty
-  let f : ℕ → α := fun n => Classical.choose (hstep n (diagList hstep n))
-  have hdiag (n : ℕ) : diagList hstep n = (List.range n).map f := by
-    induction n with
-    | zero => rfl
-    | succ n ih => simp only [diagList, ih, List.range_succ, List.map_append, List.map_singleton, f]
-  have hspec (n : ℕ) : f n ∈ S n ∧ f n ∉ diagList hstep n :=
-    Classical.choose_spec (hstep n (diagList hstep n))
-  refine ⟨f, fun i j hij => ?_, fun n => (hspec n).1⟩
-  rcases lt_trichotomy i j with hlt | rfl | hgt
-  · exact absurd (hdiag j ▸ List.mem_map.mpr ⟨i, List.mem_range.mpr hlt, hij⟩) (hspec j).2
-  · rfl
-  · exact absurd (hdiag i ▸ List.mem_map.mpr ⟨j, List.mem_range.mpr hgt, hij.symm⟩) (hspec i).2
-
 end PolyMaximalCores
 
 variable {α : Type} {enc : α ↪ List Bool} {A X : Set α}
@@ -1027,9 +1032,9 @@ theorem isMaximalCore_P_iff_of_mem_P (hA : A ∈ P enc) :
     ⟨isComplexityCore_of_finite hX, fun Y hY =>
       (hY.finite_of_mem hA (compl_mem_P hA)).subset Set.sdiff_subset⟩⟩
 
-/-- **Characterization of maximal `P`-cores** [OrponenSchoening1986]: `X` is a maximal complexity
-core of `A` for `P` iff `X` is a `P`-core of `A` and its complement is covered by polynomial-time
-subsets `B₁ ⊆ A` and `B₀ ⊆ Aᶜ`. -/
+/-- **Characterization of maximal `P`-cores**: `X` is a maximal complexity core of `A` for `P` iff
+`X` is a `P`-core of `A` and its complement is covered by polynomial-time subsets `B₁ ⊆ A` and
+`B₀ ⊆ Aᶜ`. -/
 theorem isMaximalCore_P_iff_exists_union_compl :
     IsMaximalCore (P enc) A X ↔ IsComplexityCore (P enc) A X ∧
       ∃ B₁ B₀ : Set α, B₁ ∈ P enc ∧ B₀ ∈ P enc ∧ B₁ ⊆ A ∧ B₀ ⊆ Aᶜ ∧ Xᶜ ⊆ B₁ ∪ B₀ := by
@@ -1053,21 +1058,28 @@ theorem isMaximalCore_P_iff_exists_union_compl :
         · exact .inl (.inr ⟨⟨hx, hB⟩, hxA⟩)
         · exact .inr (.inr ⟨⟨hx, hB⟩, hxA⟩)
     obtain ⟨U₁, U₀, hU₁, hU₀, hcov⟩ := exists_exhaustion_P enc A
-    obtain ⟨f, hfinj, hfmem⟩ := exists_injective_diagonal (S := fun n => Xᶜ \ (U₁ n ∪ U₀ n))
-      fun n => hinf (U₁ n) (U₀ n) (hU₁ n).1 (hU₀ n).1 (hU₁ n).2 (hU₀ n).2
-    have hYcore : IsComplexityCore (P enc) A (Set.range f) := by
+    choose x hx using fun n =>
+      (hinf (U₁ n) (U₀ n) (hU₁ n).1 (hU₀ n).1 (hU₁ n).2 (hU₀ n).2).nonempty
+    have hYcore : IsComplexityCore (P enc) A (Set.range x) := by
       refine isComplexityCore_iff.mpr fun B hB hBA => ?_
       obtain ⟨k, hk⟩ := hcov B hB hBA
-      refine ((Finset.range (k + 1)).finite_toSet.image f).subset fun _ ⟨hxB, n, hn⟩ => ?_
-      subst hn
-      refine ⟨n, Finset.mem_range.mpr ?_, rfl⟩
-      by_contra hkn
-      exact (hfmem n).2 (hk n (not_lt.mp hkn) hxB)
-    have hYdiff : Set.range f \ X = Set.range f :=
-      Set.ext fun x => ⟨fun h => h.1, fun hx => ⟨hx, fun hxX => by
-        obtain ⟨n, rfl⟩ := hx
-        exact (hfmem n).1 hxX⟩⟩
-    exact (Set.infinite_range_of_injective hfinj) (hYdiff ▸ hmax (Set.range f) hYcore)
+      refine ((Finset.range (k + 1)).finite_toSet.image x).subset fun _ ⟨hxB, n, hn⟩ =>
+        ⟨n, Finset.mem_range.mpr (by_contra fun hkn =>
+          (hx n).2 (hk n (not_lt.mp hkn) (hn ▸ hxB))), hn⟩
+    have hYinf : (Set.range x).Infinite := fun hfin' => by
+      obtain ⟨k₁, hk₁⟩ := hcov _ (hfin'.subset Set.inter_subset_left).mem_P
+        (.inl Set.inter_subset_right)
+      obtain ⟨k₀, hk₀⟩ := hcov _ (hfin'.subset Set.inter_subset_left).mem_P
+        (.inr Set.inter_subset_right)
+      let n := max k₁ k₀ + 1
+      by_cases hxA : x n ∈ A
+      · exact (hx n).2 (hk₁ n (by omega) ⟨Set.mem_range_self n, hxA⟩)
+      · exact (hx n).2 (hk₀ n (by omega) ⟨Set.mem_range_self n, hxA⟩)
+    have hYdiff : Set.range x \ X = Set.range x :=
+      Set.ext fun y => ⟨fun h => h.1, fun hy => ⟨hy, fun hyX => by
+        obtain ⟨n, rfl⟩ := hy
+        exact (hx n).1 hyX⟩⟩
+    exact hYinf (hYdiff ▸ hmax (Set.range x) hYcore)
   · rintro ⟨hcore, B₁, B₀, hB₁, hB₀, h1, h0, hcov⟩
     refine ⟨hcore, fun Y hY =>
       ((isComplexityCore_iff.mp hY B₁ hB₁ (.inl h1)).union
@@ -1109,8 +1121,7 @@ private theorem exists_cylinder_ray_hit {e : α ≃ α × List Bool}
   · by_contra hx
     exact hnone k (hcov hx)
 
-/-- **Paddable problems outside `P` (over a decodable encoding) have no maximal `P`-core**
-[OrponenSchoening1986]. -/
+/-- **Paddable problems outside `P` (over a decodable encoding) have no maximal `P`-core.** -/
 theorem Paddable.not_isMaximalCore_P (hA : Paddable enc A) (DA : Decoder enc) (hnotP : A ∉ P enc)
     (X : Set α) : ¬ IsMaximalCore (P enc) A X := by
   intro hmax
@@ -1159,7 +1170,7 @@ theorem Paddable.not_isMaximalCore_P (hA : Paddable enc A) (DA : Decoder enc) (h
   exact ⟨fun ha => (hhit a).resolve_right fun hB0 => h0 hB0 (hm.mpr ha),
     fun hB1 => hm.mp (h1 hB1)⟩
 
-/-- **Under `P ≠ NP`, `SAT` has no maximal `P`-core** [OrponenSchoening1986]. -/
+/-- **Under `P ≠ NP`, `SAT` has no maximal `P`-core.** -/
 theorem SAT.not_exists_isMaximalCore_of_P_ne_NP (hne : P encBits ≠ NP encBits) :
     ¬ ∃ X : Set (CNF ℕ), IsMaximalCore (P encCNF) SAT X := by
   rintro ⟨X, hX⟩

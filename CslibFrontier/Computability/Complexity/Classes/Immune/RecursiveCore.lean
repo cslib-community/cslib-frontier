@@ -268,6 +268,16 @@ theorem decAt_eq_true_iff {n m : ℕ} {b : Bool} :
   rw [decAt]
   exact decide_eq_true_iff
 
+/-- **Soundness of `runBool` from completeness**: if clocked runs eventually output
+`indicator A w`, any halted `runBool` output equals `indicator A w`. -/
+theorem runBool_sound_of_complete
+    (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
+    {w : List Bool} {t : ℕ} {b : Bool} (h : runBool d w t = some b) :
+    b = indicator A w := by
+  obtain ⟨T, hT⟩ := hc w
+  exact Option.some.inj ((runBool_mono (le_max_left t T) h).symm.trans
+    (hT (max t T) (le_max_right t T)))
+
 /-- **Soundness of `decAt`**: a halted decider answer matches `indicator A`. -/
 theorem decAt_sound (hs : ∀ w t b, runBool d w t = some b → b = indicator A w) {n m : ℕ}
     {b : Bool} (h : decAt d n m b = true) : b = indicator A (word m) :=

@@ -13,8 +13,8 @@ public import CslibFrontier.Computability.Complexity.Classes.Ladner.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Complexity.Problems.TQBF
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Clocked
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.SpaceBudget
 import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.Decidable
+import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.Padding
 import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.Separation
 import CslibFrontier.Computability.Complexity.Classes.Immune.RecursiveCore
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
@@ -23,24 +23,24 @@ import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Complexity.Classes.Space.Closure
 import CslibFrontier.Computability.Complexity.Classes.Space.Countable
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryBitwise
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Fold
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 import CslibFrontier.Foundations.Data.List.Finset
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.Set.Finite.List
 
 /-!
 # Polynomial-space complexity cores
 
-This module extends the complexity-core theory of `Immune.Core`, `Immune.PolyTimeCore`, and
-`Immune.RecursiveCore` from polynomial time (`P`) to polynomial space (`PSPACE`).
+This module is an independent native extension of the complexity-core theory of `Immune.Core`,
+`Immune.PolyTimeCore`, and `Immune.RecursiveCore` from polynomial time (`P`) to polynomial space
+(`PSPACE`) in the library's binary `MultiTapeTM` / arbitrary-encoding model. No primary-source
+theorem or page correspondence is claimed; the references below provide background literature.
 
 A set `X` is a **polynomial-space complexity core** of `A` (`Cslib.Complexity.IsPolySpaceCore`)
 when every multi-tape Turing machine with binary alphabet and finitely many states deciding `A`
@@ -73,8 +73,7 @@ space-budgeted universal simulations constructs an `EXPSPACE` **selector**
 ## Main definitions
 
 * `Cslib.Complexity.IsPolySpaceCore`: machine-level polynomial-space complexity core.
-* `Cslib.Complexity.RecursiveSpaceCore.spaceBudget`,
-  `Cslib.Complexity.RecursiveSpaceCore.requirement`,
+* `Cslib.Complexity.RecursiveSpaceCore.requirement`,
   `Cslib.Complexity.RecursiveSpaceCore.selected`, `Cslib.Complexity.RecursiveSpaceCore.core`:
   space-budgeted `PSPACE` requirements, the `EXPSPACE` delayed-diagonalization selector, and the
   resulting decidable proper core `A ∩ selected d`.
@@ -357,17 +356,14 @@ open Ladner
 open Cslib.ForMathlib.List (courseOfValues courseOfValues_succ courseOfValues_eq
   length_courseOfValues)
 
-/-- The space budget `(2 * l + 2) ^ e` of requirement `e` on inputs of length `l`. -/
-def spaceBudget (e l : ℕ) : ℕ := (2 * l + 2) ^ e
-
 /-- **Space requirement `e`**: the problem of bit strings accepted by the machine with index `e`
-within configuration budget `spaceBudget e |w|` and time clock `2 ^ spaceBudget e |w|`. -/
+within configuration budget `clock e |w|` (`(2 * |w| + 2) ^ e`) and time clock `2 ^ clock e |w|`. -/
 def requirement (e : ℕ) : Set (List Bool) :=
   {w | budgetedUniversal (decodeDesc (undelimit (word e)), w.map eBit,
-      2 ^ spaceBudget e w.length, spaceBudget e w.length) = ([eBit true], true)}
+      2 ^ clock e w.length, clock e w.length) = ([eBit true], true)}
 
-/-- Membership in space requirement `e`, known at stage `n`: the budget `spaceBudget e |w|` is at
-most `n`, and the space-budgeted universal simulation accepts. -/
+/-- Membership in space requirement `e`, known at stage `n`: the budget `clock e |w|` is at most
+`n`, and the space-budgeted universal simulation accepts. -/
 def memReq (e n : ℕ) (w : List Bool) : Bool :=
   decide (capPow (2 * w.length + 2) e (n + 1) ≤ n) &&
     decide (budgetedUniversal (decodeDesc (undelimit (word e)), w.map eBit,
@@ -375,26 +371,26 @@ def memReq (e n : ℕ) (w : List Bool) : Bool :=
       capPow (2 * w.length + 2) e (n + 1)) = ([eBit true], true))
 
 theorem memReq_iff {e n : ℕ} {w : List Bool} :
-    memReq e n w = true ↔ spaceBudget e w.length ≤ n ∧ w ∈ requirement e := by
-  simp only [memReq, requirement, Set.mem_ofPred_eq, capPow, spaceBudget, Bool.and_eq_true]
+    memReq e n w = true ↔ clock e w.length ≤ n ∧ w ∈ requirement e := by
+  simp only [memReq, requirement, Set.mem_ofPred_eq, capPow, clock, Bool.and_eq_true]
   by_cases hc : (2 * w.length + 2) ^ e ≤ n
   · simp [Nat.min_eq_left (Nat.le_succ_of_le hc), hc]
   · simp [hc]
 
 /-- **Every space requirement is in `PSPACE`.** -/
 theorem requirement_mem_PSPACE (e : ℕ) : requirement e ∈ PSPACE encBits := by
-  have hbud : ComputableInPolyTime (fun w : List Bool => spaceBudget e w.length)
-      encBits encUnary := by unfold spaceBudget; fun_prop
-  have hpow : ComputableInPolyTime (fun w : List Bool => 2 ^ spaceBudget e w.length)
+  have hbud : ComputableInPolyTime (fun w : List Bool => clock e w.length)
+      encBits encUnary := by unfold clock; fun_prop
+  have hpow : ComputableInPolyTime (fun w : List Bool => 2 ^ clock e w.length)
       encBits encNat := ComputableInPolyTime.binary_two_pow.comp hbud
   have hin : ComputableInPolyTime
       (fun w : List Bool => (decodeDesc (undelimit (word e)), w.map eBit,
-        2 ^ spaceBudget e w.length, spaceBudget e w.length)) encBits eInS := by
+        2 ^ clock e w.length, clock e w.length)) encBits eInS := by
     unfold eInS
     fun_prop
   have hsim : ComputableInPolySpace
       (fun w : List Bool => budgetedUniversal (decodeDesc (undelimit (word e)), w.map eBit,
-        2 ^ spaceBudget e w.length, spaceBudget e w.length)) encBits eOut :=
+        2 ^ clock e w.length, clock e w.length)) encBits eOut :=
     computableInPolySpace_budgetedUniversal.comp (.of_polyTime hin)
   have hdec : ComputableInPolyTime (fun p : List ℕ × Bool => decide (p = ([eBit true], true)))
       eOut encBool := by unfold eOut; fun_prop
@@ -411,18 +407,17 @@ theorem exists_requirement_eq {B : Set (List Bool)} (hB : B ∈ PSPACE encBits) 
   obtain ⟨K, hK⟩ := exists_budget_poly_bound eS tm c d
   obtain ⟨e, he, hdesc⟩ := exists_index_ge (desc eS eBit tm) (N + (K + K) + (d + 1))
   refine ⟨e, by omega, Set.ext fun w => ?_⟩
-  have hle : K * (w.length + 1) ^ (d + 1) + K ≤ spaceBudget e w.length := by
+  have hle : K * (w.length + 1) ^ (d + 1) + K ≤ clock e w.length := by
     have h1 := le_clock (c := K + K) (e := d + 1) (i := e) (by omega) w.length
     have h2 : 1 ≤ (w.length + 1) ^ (d + 1) := Nat.one_le_pow _ _ (Nat.succ_pos _)
-    change _ ≤ clock e w.length
     nlinarith
   obtain ⟨htime, hcfg⟩ := hK w (s w) (hcd w)
   have hts : tm.ComputesInTimeAndSpace w [f w] (t w) (s w) := by
     simpa only [encBits_apply, encBool_apply] using htm w
-  have htime' : (w.length + 2) * storageBound Bool State k (s w) ≤ 2 ^ spaceBudget e w.length :=
+  have htime' : (w.length + 2) * storageBound Bool State k (s w) ≤ 2 ^ clock e w.length :=
     htime.trans (Nat.pow_le_pow_right (by norm_num) hle)
-  have hcfg' : cfgSpace (desc eS eBit tm) (w.map eBit) (2 ^ spaceBudget e w.length) ≤
-      spaceBudget e w.length := (hcfg hts.2.2 _).trans hle
+  have hcfg' : cfgSpace (desc eS eBit tm) (w.map eBit) (2 ^ clock e w.length) ≤
+      clock e w.length := (hcfg hts.2.2 _).trans hle
   obtain ⟨hhalt, hout⟩ := hts.of_card.runFrom_of_le htime'
   simp only [requirement, Set.mem_ofPred_eq, hdesc,
     budgetedUniversal_desc eS eBit tm w _ _ hcfg', hout, List.map_singleton,
@@ -431,48 +426,32 @@ theorem exists_requirement_eq {B : Set (List Bool)} (hB : B ∈ PSPACE encBits) 
 
 /-! #### Polynomial-space loop combinators for stages -/
 
+private theorem fold_or_eq_any_min {n : ℕ} (f : ℕ → Bool) :
+    ∀ m ≤ n, m.fold (fun i _ acc => acc || f (min n i)) false = (List.range m).any f
+  | 0, _ => by simp
+  | m + 1, hm => by
+    rw [Nat.fold_succ, fold_or_eq_any_min f m (by omega), Nat.min_eq_right (by omega),
+      List.range_succ, List.any_append, List.any_cons, List.any_nil, Bool.or_false]
+
 private theorem computableInPolySpace_anyRange {α : Type} [Inhabited α] {encIn : α ↪ List Bool}
     {N : α → ℕ} {p : α × ℕ → Bool}
     (hN : ComputableInPolyTime N encIn encUnary)
     (hp : ComputableInPolySpace p (encProd encIn encUnary) encBool) :
     ComputableInPolySpace (fun a => (List.range (N a)).any fun i => p (a, i)) encIn encBool := by
-  let encS := encProd (encProd encIn encUnary) encBool
-  let step : (α × ℕ) × Bool → (α × ℕ) × Bool :=
-    fun s => ((s.1.1, s.1.2 + 1), s.2 || p s.1)
-  have hstep : ComputableInPolySpace step encS encS := by
-    have h1 : ComputableInPolyTime (fun s : (α × ℕ) × Bool => (s.1.1, s.1.2 + 1))
-        encS (encProd encIn encUnary) := by fun_prop
-    have h2 : ComputableInPolySpace (fun s : (α × ℕ) × Bool => (s.2, p s.1))
-        encS (encProd encBool encBool) :=
-      (ComputableInPolySpace.of_polyTime (by fun_prop)).prod
-        (hp.comp (.of_polyTime (by fun_prop)))
+  have hstep : ComputableInPolySpace
+      (fun q : α × ℕ × Bool => q.2.2 || p (q.1, min (N q.1) q.2.1))
+      (encProd encIn (encProd encNat encBool)) encBool := by
     have hor : ComputableInPolyTime (fun q : Bool × Bool => q.1 || q.2)
         (encProd encBool encBool) encBool := by fun_prop
-    exact (ComputableInPolySpace.of_polyTime h1).prod
-      ((ComputableInPolySpace.of_polyTime hor).comp h2)
-  have hiter_eq (a : α) : ∀ k, step^[k] ((a, 0), false) =
-      ((a, k), (List.range k).any fun i => p (a, i)) := by
-    intro k
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      rw [Function.iterate_succ_apply', ih, List.range_succ, List.any_append, List.any_cons,
-        List.any_nil, Bool.or_false]
+    exact (ComputableInPolySpace.of_polyTime hor).comp
+      ((ComputableInPolySpace.of_polyTime (by polytime)).prod
+        (hp.comp (ComputableInPolySpace.of_polyTime (by polytime))))
   have hN_nat : ComputableInPolyTime N encIn encNat :=
     ComputableInDegree.unaryToNat.computableInPolyTime.comp hN
-  have hinit : ComputableInPolySpace (fun a : α => ((a, 0), false)) encIn encS :=
-    ComputableInPolySpace.of_polyTime (by fun_prop)
-  have hB : PolyBounded (fun a => (encIn a).length)
-      (fun a => 4 * (encIn a).length + 2 * N a + 10) := by
-    have := hN.polyBounded
-    growth_poly
-  have hloop := ComputableInPolySpace.iterate hN_nat hinit hstep hB fun a k hk => by
-    rw [hiter_eq]
-    simp only [encS, length_encProd, encUnary_apply, encBool_apply, List.length_replicate,
-      List.length_singleton]
-    omega
-  exact ((ComputableInPolySpace.of_polyTime (ComputableInPolyTime.snd _ _)).comp hloop).congr
-    fun a => by rw [hiter_eq]
+  exact (ComputableInPolySpace.natFold (step := fun a i acc => acc || p (a, min (N a) i))
+    (init := fun _ => false) (count := N) (bound := fun _ => 1) hN_nat
+    (ComputableInPolySpace.of_polyTime (by polytime)) hstep ⟨fun _ => 1, .const 1, fun _ => le_rfl⟩
+    (fun _ _ _ => by simp)).congr fun a => fold_or_eq_any_min (fun i => p (a, i)) (N a) le_rfl
 
 private theorem computableInPolySpace_bitsCourseOfValues {step : List Bool → Bool}
     (hstep : ComputableInPolySpace step encBits encBool) :
@@ -606,49 +585,8 @@ private theorem setOf_index_mem_EXPSPACE_of_computableInPolySpace {sel : ℕ →
     fun p => ((List.range (2 * p.2)).find? fun j => decide (word j = p.1)).elim 0 id
   have hfind : ComputableInPolyTime findIdx (encProd encBits encUnary) encUnary := by
     unfold findIdx; fun_prop
-  obtain ⟨S, hSpoly, hSspace⟩ := (hsel.comp (.of_polyTime hfind)).exists_inSpace
-  obtain ⟨cS, dS, hSle⟩ := hSpoly.exists_le
-  have h2pow : ComputableInOWithOutput (fun y : List Bool => 2 ^ y.length) encBits encNat
-      (fun y => y.length) (fun y => y.length) :=
-    (ComputableInDegree.two_pow_length encBits).inO_one.of_enc_eq fun _ => rfl
-  have hpad : ComputableInOWithOutput (fun y : List Bool => (y, 2 ^ y.length))
-      encBits (encProd encBits encUnary)
-      (fun y => y.length + (y.length + 2 ^ y.length))
-      (fun y => y.length + (y.length + 2 ^ y.length)) :=
-    (ComputableInOWithOutput.of_eq (f := id) fun _ => rfl).prod
-      (ComputableInOWithOutput.natToUnary.comp h2pow)
-  obtain ⟨t1, c1, hc1, -⟩ := hSspace.comp (.of_inO hpad)
-  have hbound (y : List Bool) :
-      c1 * (y.length + (y.length + 2 ^ y.length) + S (y, 2 ^ y.length) + 1) ≤
-        c1 * (cS + 1) * (4 ^ dS + 4) * 2 ^ ((dS + 1) * y.length) := by
-    have hlt := Nat.lt_two_pow_self (n := y.length)
-    have hpos := Nat.one_le_two_pow (n := y.length)
-    have hlen : (encProd encBits encUnary (y, 2 ^ y.length)).length + 1 ≤ 4 * 2 ^ y.length := by
-      enc_len
-    have hle1 : 2 ^ y.length ≤ 2 ^ ((dS + 1) * y.length) :=
-      Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    have hle2 : 2 ^ (dS * y.length) ≤ 2 ^ ((dS + 1) * y.length) :=
-      Nat.pow_le_pow_right (by norm_num) (by nlinarith)
-    have hSy : S (y, 2 ^ y.length) ≤ cS * 4 ^ dS * 2 ^ ((dS + 1) * y.length) :=
-      calc S (y, 2 ^ y.length)
-          ≤ cS * (4 * 2 ^ y.length) ^ dS :=
-            (hSle _).trans (Nat.mul_le_mul_left cS (Nat.pow_le_pow_left hlen dS))
-        _ = cS * 4 ^ dS * 2 ^ (dS * y.length) := by
-            rw [mul_pow, ← pow_mul, mul_comm y.length dS, mul_assoc]
-        _ ≤ cS * 4 ^ dS * 2 ^ ((dS + 1) * y.length) := Nat.mul_le_mul_left _ hle2
-    have hcoef : cS * 4 ^ dS + 4 ≤ (cS + 1) * (4 ^ dS + 4) := by
-      rw [add_mul, mul_add, one_mul, ← add_assoc]
-      exact Nat.add_le_add_right ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)) 4
-    have hinner : y.length + (y.length + 2 ^ y.length) + S (y, 2 ^ y.length) + 1 ≤
-        (cS + 1) * (4 ^ dS + 4) * 2 ^ ((dS + 1) * y.length) := by nlinarith
-    have hmul := Nat.mul_le_mul_left c1 hinner
-    linarith [show c1 * ((cS + 1) * (4 ^ dS + 4) * 2 ^ ((dS + 1) * y.length)) =
-      c1 * (cS + 1) * (4 ^ dS + 4) * 2 ^ ((dS + 1) * y.length) by ring]
-  have hdec : {y : List Bool | sel (findIdx (y, 2 ^ y.length)) = true} ∈
-      DSPACE encBits fun n => 2 ^ ((dS + 1) * n) :=
-    mem_DSPACE_iff.mpr ⟨c1 * (cS + 1) * (4 ^ dS + 4), 0, t1,
-      decidableInTimeAndSpace_iff.mpr ⟨_, hc1.mono (fun _ => le_rfl) fun y => by
-        simpa only [encBits_apply, Nat.add_zero] using hbound y, fun _ => Iff.rfl⟩⟩
+  have hmem := setOf_mem_EXPSPACE_of_computableInPolySpace_pad
+    (hsel.comp (.of_polyTime hfind)) ComputableInPolyTime.length_bits
   have heq : {y : List Bool | sel (index y) = true} =
       {y : List Bool | sel (findIdx (y, 2 ^ y.length)) = true} := by
     ext y
@@ -657,8 +595,7 @@ private theorem setOf_index_mem_EXPSPACE_of_computableInPolySpace {sel : ℕ →
       rw [pow_succ] at this
       omega
     simp only [Set.mem_ofPred_eq, findIdx, find?_word_eq hy, Option.elim_some, id_eq]
-  rw [heq]
-  exact DSPACE_two_pow_subset_EXPSPACE (h := fun n => (dS + 1) * n) (by fun_prop) hdec
+  rwa [heq]
 
 /-- **The selected words form a problem in `EXPSPACE`.** -/
 theorem selected_mem_EXPSPACE : selected d ∈ EXPSPACE encBits :=
@@ -703,30 +640,34 @@ private theorem selects_eq_true_iff {n : ℕ} : selects d n = true ↔
   simp only [selects, stageBit, length_table, Bool.not_eq_true', List.any_eq_false,
     List.mem_range, Bool.not_eq_false, Bool.or_eq_true]
 
-private theorem not_subset_of_refuted (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
+private theorem not_subset_of_refuted
+    (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
     {e n : ℕ} (h : refuted d e n = true) : ¬ requirement e ⊆ A := by
   intro hsub
   obtain ⟨m, -, hm⟩ := List.any_eq_true.mp h
   obtain ⟨hm₁, hm₂⟩ := Bool.and_eq_true_iff.mp hm
-  exact indicator_eq_false_iff.mp (RecursiveCore.decAt_sound hs hm₂).symm
+  exact indicator_eq_false_iff.mp
+    (RecursiveCore.decAt_sound (fun _ _ _ => RecursiveCore.runBool_sound_of_complete hc) hm₂).symm
     (hsub (memReq_iff.mp hm₁).2)
 
 private theorem exists_refuted (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
     {e : ℕ} (h : ¬ requirement e ⊆ A) : ∃ N, ∀ n ≥ N, refuted d e n = true := by
   obtain ⟨w, hwB, hwA⟩ := Set.not_subset.mp h
   obtain ⟨T, hT⟩ := RecursiveCore.decAt_complete hc (index w)
-  refine ⟨T + index w + 1 + spaceBudget e w.length, fun n hn => List.any_eq_true.mpr
+  refine ⟨T + index w + 1 + clock e w.length, fun n hn => List.any_eq_true.mpr
     ⟨index w, List.mem_range.mpr (by omega), ?_⟩⟩
   rw [Bool.and_eq_true, word_index, memReq_iff]
   refine ⟨⟨by omega, hwB⟩, ?_⟩
   simpa only [word_index, indicator_eq_false_iff.mpr hwA] using hT n (by omega)
 
-private theorem coreCount_le (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
+private theorem coreCount_le
+    (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
     {S : Finset ℕ} (hS : ∀ m, word m ∈ core d A → m ∈ S) (n : ℕ) :
     RecursiveCore.coreCount d (table d n) ≤ S.card :=
   (coreCount_table n).symm ▸ (List.nodup_range.filter _).length_le_card_of_subset fun m hm => by
     obtain ⟨-, h1, h2⟩ := by simpa only [List.mem_filter, Bool.and_eq_true] using hm
-    exact hS m ⟨indicator_eq_true_iff.mp (RecursiveCore.decAt_sound hs h2).symm,
+    exact hS m ⟨indicator_eq_true_iff.mp
+      (RecursiveCore.decAt_sound (fun _ _ _ => RecursiveCore.runBool_sound_of_complete hc) h2).symm,
       by simpa [selected] using h1⟩
 
 private theorem exists_card_le_coreCount
@@ -743,7 +684,7 @@ private theorem exists_card_le_coreCount
     indicator_eq_true_iff.mpr hA ▸ hT m n (by omega)⟩
 
 /-- **The core is a complexity core of `A` for `PSPACE`.** -/
-theorem isComplexityCore_core (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
+theorem isComplexityCore_core
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) :
     IsComplexityCore (PSPACE encBits) A (core d A) := by
   rw [isComplexityCore_iff]
@@ -758,7 +699,7 @@ theorem isComplexityCore_core (hs : ∀ w t b, runBool d w t = some b → b = in
       ⟨index w, by simpa using hw, word_index w⟩)
   obtain ⟨F, hFsub, hFcard⟩ := hcore.exists_subset_card_eq (e + 1)
   obtain ⟨N, hN⟩ := exists_card_le_coreCount hc F fun m hm => hFsub hm
-  have hbud : PolynomiallyBounded (spaceBudget e) := by unfold spaceBudget; fun_prop
+  have hbud : PolynomiallyBounded (clock e) := by unfold clock; fun_prop
   obtain ⟨L, hL⟩ := Filter.eventually_atTop.mp hbud.eventually_lt_two_pow
   refine hinf (((List.finite_length_lt Bool L).union
     ((Set.finite_lt_nat N).image word)).subset fun w ⟨hwB, hwA, hwY⟩ => ?_)
@@ -769,14 +710,14 @@ theorem isComplexityCore_core (hs : ∀ w t b, runBool d w t = some b → b = in
   have he : e < RecursiveCore.coreCount d (table d (index w)) := by
     have := hN (index w) hNi; omega
   rcases (selects_eq_true_iff.mp hwY) e he with href | hmem
-  · exact not_subset_of_refuted hs href hBA
+  · exact not_subset_of_refuted hc href hBA
   · have hlt := hL w.length hw.1
     have hidx' := word_index w ▸ two_pow_length_word_le (index w)
     rw [word_index, Bool.eq_false_iff, Ne, memReq_iff] at hmem
     exact hmem ⟨by omega, hwB⟩
 
 /-- **The `PSPACE` core is infinite when `A ∉ PSPACE`.** -/
-theorem infinite_core (hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
+theorem infinite_core
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
     (hA : A ∉ PSPACE encBits) : (core d A).Infinite := by
   classical
@@ -799,7 +740,7 @@ theorem infinite_core (hs : ∀ w t b, runBool d w t = some b → b = indicator 
       obtain ⟨e, he, hnref, hmem⟩ : ∃ e < RecursiveCore.coreCount d (table d (index w)),
           ¬ refuted d e (index w) = true ∧ memReq e (index w) w = true := by
         simpa [selected, selects_eq_true_iff, word_index] using hw.1 hwA
-      have heS : e < S.card := he.trans_le (coreCount_le hs hS _)
+      have heS : e < S.card := he.trans_le (coreCount_le hc hS _)
       by_cases hsub : requirement e ⊆ A
       · exact hwU (Finset.le_sup (f := requirement)
           (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr heS, hsub⟩) (memReq_iff.mp hmem).2)
@@ -818,10 +759,10 @@ complexity cores.** -/
 theorem exists_infinite_isDecidable_isPolySpaceCore {A : Set (List Bool)}
     (hdec : IsDecidable A encBits) (hA : A ∉ PSPACE encBits) :
     ∃ X ⊆ A, X.Infinite ∧ IsDecidable X encBits ∧ IsPolySpaceCore encBits A X := by
-  obtain ⟨d, hs, hc⟩ := (isDecidable_iff_isComputable_indicator.mp hdec).exists_runBool
+  obtain ⟨d, -, hc⟩ := (isDecidable_iff_isComputable_indicator.mp hdec).exists_runBool
   exact ⟨RecursiveSpaceCore.core d A, RecursiveSpaceCore.core_subset d A,
-    RecursiveSpaceCore.infinite_core hs hc hA, RecursiveSpaceCore.isDecidable_core d hdec,
-    (RecursiveSpaceCore.isComplexityCore_core hs hc).isPolySpaceCore⟩
+    RecursiveSpaceCore.infinite_core hc hA, RecursiveSpaceCore.isDecidable_core d hdec,
+    (RecursiveSpaceCore.isComplexityCore_core hc).isPolySpaceCore⟩
 
 /-- **A decidable problem is outside `PSPACE` exactly when it has an infinite decidable
 polynomial-space complexity core inside it.** -/
