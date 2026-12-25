@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic
-import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.AnyOrderGenerator
 import CslibFrontier.Computability.Complexity.FineGrained.Padding
+import CslibFrontier.Computability.Complexity.PerfectHashFamily
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Tactic.PolyTime
 
@@ -24,7 +24,7 @@ colorings in the family has a colorful path on `k` vertices
 coding by Alon, Yuster and Zwick [AlonYusterZwick1995] [CyganEtAl2015].
 
 The decider `Cslib.Complexity.longPathBool` lists `Cslib.perfectHashFamily n k`, for `n` the length
-of the vertex list, by `Cslib.Circuits.Arithmetic.genPerfectHashFamily` and runs
+of the vertex list, by `Cslib.Complexity.genPerfectHashFamily` and runs
 `Cslib.Complexity.colorfulPathBool` on each coloring. The family has at most `n * 2 ^ (25 * k)`
 members (`Cslib.card_perfectHashFamily_le`).
 
@@ -57,7 +57,7 @@ public section
 
 namespace Cslib.Complexity
 
-open Turing.MultiTapeTM Circuits.Arithmetic
+open Turing.MultiTapeTM
 
 /-- **Derandomized color coding** [AlonYusterZwick1995] [CyganEtAl2015]: for a perfect hash family
 `P` of colorings of the positions in the vertex list of `G` by `k` colors, `G` has a path on `k`
