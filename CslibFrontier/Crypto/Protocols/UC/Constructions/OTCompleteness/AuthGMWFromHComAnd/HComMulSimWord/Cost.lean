@@ -62,11 +62,10 @@ private theorem cost_ite {α : Type} {P : Prop} [Decidable P]
 
 private theorem cost_qIdealParty (i : Fin 2) (x : HComMulInput) :
     (qIdealParty i x).IsCostBounded idealCost ((encHComMulInput x).length + 6) := by
-  have hi := length_fin2_le i
   refine ((isCostBounded_query (spec := HComMulIdealNetSpec) _ (.inl (i, x))).bind_zero_right
     fun r => by cases r <;> exact .pure _ 0).mono ?_
   change (false :: encProd (encFinEnum (Fin 2)) encHComMulInput (i, x)).length + 1 ≤ _
-  enc_len
+  enc_len [encFinEnum_fin_apply]
 
 private theorem cost_qIdealBack (bq : HComMulBackdoor) :
     (qIdealBack bq).IsCostBounded idealCost ((encHComMulBackdoor bq).length + 2) :=
@@ -82,12 +81,11 @@ private theorem cost_qIdealHComBack (bq : HComAndBackdoor) :
 
 private theorem cost_qCommit_le {c κ id : ℕ} (p : Fin 2) (hid : id < c) :
     (qIdealHComBack (.hcom ⟨p, .queryCommit id⟩)).IsCostBounded idealCost (slotBits c κ + 12) := by
-  have := length_fin2_le p
   have := length_lt_c_le_slotBits (κ := κ) hid
   refine (cost_qIdealHComBack _).mono ?_
   rw [encHComAndBackdoor_apply]
-  enc_len [encHComAndBackdoor_toSum, encHCom2Backdoor_apply, encHComBackdoor_apply,
-    encHComBackdoor_toSum]
+  enc_len [encFinEnum_fin_apply, encHComAndBackdoor_toSum, encHCom2Backdoor_apply,
+    encHComBackdoor_apply, encHComBackdoor_toSum]
 
 /-- Every multiplication-slot backdoor request at an in-range `mId` costs at most
 `2 * slotBits c κ + 12`. -/
@@ -97,11 +95,10 @@ private theorem cost_mulBack_le {c κ mId : ℕ} (hm : mId < c) (p : Fin 2) (b :
       (qIdealBack bq).IsCostBounded idealCost (2 * slotBits c κ + 12) := by
   intro bq hbq
   have := length_lt_c_le_slotBits (κ := κ) hm
-  have := length_fin2_le p
   refine (cost_qIdealBack _).mono ?_
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hbq
   rcases hbq with rfl | rfl | rfl | rfl | rfl <;> rw [encHComMulBackdoor_apply] <;>
-    enc_len [encHComMulBackdoor_toSum]
+    enc_len [encFinEnum_fin_apply, encHComMulBackdoor_toSum]
 
 private theorem cost_reqMul_le {c κ mId : ℕ} {sp : MulSpec} (p : Fin 2)
     (hm : mId < c) (hsp : sp.inBounds c = true) :
@@ -139,11 +136,10 @@ private theorem cost_sub0Party (c κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x 
     · rw [encHComMulInput_apply, encHComAndInput_apply]
       enc_len [encHComMulInput_toSum, encHComAndInput_toSum]
     · have := length_lt_c_le_slotBits (κ := κ) (by simp_all : idD < c)
-      have := length_fin2_le (1 - i)
       refine ((cost_qIdealHComBack (.queryAnd (1 - i) idD)).bind_zero_right fun _ =>
         cost_ite (fun _ => .pure _ 0) (.pure _ 0)).mono ?_
       rw [encHComAndBackdoor_apply]
-      enc_len [encHComAndBackdoor_toSum]
+      enc_len [encFinEnum_fin_apply, encHComAndBackdoor_toSum]
 
 private theorem cost_sub0Back (c κ : ℕ) (C : Finset (Fin 2)) (bq : HComAndBackdoor)
     (s : HComMulSimWordState) :

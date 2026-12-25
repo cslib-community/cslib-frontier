@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
+import CslibFrontier.Foundations.Data.List.RangeFold
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -49,6 +50,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal
 
 open Turing.MultiTapeTM Cslib.Probability Cslib.BitString
+open Cslib.ForMathlib.List (foldl_range_growth)
 
 /-! ### Core size metrics and binary-natural length helpers -/
 
@@ -61,12 +63,6 @@ abbrev slen (s : HComMulSimWordState) : ℕ := (encHComMulSimWordState s).length
 /-- Per-activation additive state-growth budget (independent of `PPTParam.replyBound`). -/
 @[expose] def netGrowth (c κ : ℕ) : ℕ :=
   8192 * mulCheckReps κ * mulCheckReps κ * (slotBits c κ + 1)
-
-/-- Every party index encodes in at most one bit. -/
-theorem length_fin2_le (i : Fin 2) : (encFinEnum (Fin 2) i).length ≤ 1 := by
-  have h : (encFinEnum (Fin 2) i).length < 2 := by
-    simpa only [Nat.card_fin] using length_encFinEnum_lt i
-  omega
 
 private theorem length_encNat_le_slotBits {c κ x : ℕ} (h : x ≤ c + c * mulSlotStride κ) :
     (encNat x).length ≤ slotBits c κ :=
@@ -203,11 +199,10 @@ local macro "slen_omega" : tactic =>
 private theorem length_stepInput_commit_le (h : HComAndWordState) (i : Fin 2) (id : ℕ) (b : Bool) :
     (encHComAndWordState (h.stepInput i (.commit id b)).2).length ≤
       (encHComAndWordState h).length + 64 * (encNat id).length + 384 := by
-  have hi := length_fin2_le i
   have hq : (hcomAndPartyPort.query (i, .commit id b)).length ≤ 2 * (encNat id).length + 6 := by
     change (encProd (encFinEnum (Fin 2)) encHComAndInput (i, .commit id b)).length ≤ _
     rw [length_encProd, encHComAndInput_apply]
-    enc_len [encHComAndInput_toSum]
+    enc_len [encFinEnum_fin_apply, encHComAndInput_toSum]
   have hs := length_encHComAndWordState_stepInput_le (i, .commit id b) h
   dsimp only at hs
   omega
@@ -216,12 +211,11 @@ private theorem length_stepInput_commit_le (h : HComAndWordState) (i : Fin 2) (i
 private theorem length_stepInput_openLin_le (h : HComAndWordState) (i : Fin 2) (ids : List ℕ) :
     (encHComAndWordState (h.stepInput i (.openLin ids)).2).length ≤
       (encHComAndWordState h).length + 32 * (encList encNat ids).length + 352 := by
-  have hi := length_fin2_le i
   have hq : (hcomAndPartyPort.query (i, .openLin ids)).length ≤
       (encList encNat ids).length + 5 := by
     change (encProd (encFinEnum (Fin 2)) encHComAndInput (i, .openLin ids)).length ≤ _
     rw [length_encProd, encHComAndInput_apply]
-    enc_len [encHComAndInput_toSum]
+    enc_len [encFinEnum_fin_apply, encHComAndInput_toSum]
   have hs := length_encHComAndWordState_stepInput_le (i, .openLin ids) h
   dsimp only at hs
   omega
@@ -249,17 +243,6 @@ private theorem length_linB2_le {c κ mId j t B : ℕ} (e y : Bool)
   cases e <;> cases y <;>
     enc_len [linB2, ↓reduceIte, Bool.false_eq_true, List.nil_append, List.append_nil,
       List.singleton_append]
-
-private theorem foldl_range_growth {α : Type} (sz : α → ℕ) (step : α → ℕ → α)
-    {k d : ℕ} (hstep : ∀ acc t, t < k → sz (step acc t) ≤ sz acc + d) (init : α) :
-    sz ((List.range k).foldl step init) ≤ sz init + k * d := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil, Nat.succ_mul]
-    have h1 := ih fun acc t ht => hstep acc t (Nat.lt_succ_of_lt ht)
-    have h2 := hstep ((List.range k).foldl step init) k (Nat.lt_succ_self k)
-    omega
 
 private theorem length_setBitsRangeWord_le (sender : Fin 2) (base : ℕ) (bs : List Bool)
     (k : ℕ) {B : ℕ} (hB : ∀ t < k, (encNat (base + t)).length ≤ B) (h : HComAndWordState) :
