@@ -6,6 +6,7 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Terms
+import CslibFrontier.Foundations.Data.MvPolynomial.CoeffSumBounds
 
 /-!
 # Coefficient cost of a family of multipliers
@@ -28,7 +29,7 @@ accounting of the certificates of `Cslib.Logic.PL.Hitting.exists_clause_certific
 
 ## Main results
 
-* `Cslib.Logic.PL.Hitting.polyCost_add_le`, `Cslib.Logic.PL.Hitting.coeffCost_sum_le`:
+* `Cslib.Logic.PL.Hitting.coeffCost_add_le`, `Cslib.Logic.PL.Hitting.coeffCost_sum_le`:
   subadditivity.
 * `Cslib.Logic.PL.Hitting.polyCost_toPoly_le`: the cost of the polynomial of a table is at most the
   number of nonzero entries times a bound on the cost of an entry.
@@ -62,21 +63,8 @@ theorem polyCost_zero : polyCost ν (0 : MvPolynomial σ R) = 0 := by
   simp [polyCost]
 
 private theorem polyCost_add_le (h0 : ν 0 = 0) (hadd : ∀ a b, ν (a + b) ≤ ν a + ν b)
-    (p q : MvPolynomial σ R) : polyCost ν (p + q) ≤ polyCost ν p + polyCost ν q := by
-  classical
-  unfold polyCost
-  have hp : ∑ m ∈ p.support, ν (p.coeff m) = ∑ m ∈ p.support ∪ q.support, ν (p.coeff m) :=
-    Finset.sum_subset Finset.subset_union_left fun m _ hm => by
-      rw [mem_support_iff, not_not] at hm
-      rw [hm, h0]
-  have hq : ∑ m ∈ q.support, ν (q.coeff m) = ∑ m ∈ p.support ∪ q.support, ν (q.coeff m) :=
-    Finset.sum_subset Finset.subset_union_right fun m _ hm => by
-      rw [mem_support_iff, not_not] at hm
-      rw [hm, h0]
-  rw [hp, hq, ← Finset.sum_add_distrib]
-  refine (Finset.sum_le_sum_of_subset support_add).trans (Finset.sum_le_sum fun m _ => ?_)
-  simp only [AddMonoidAlgebra.coeff_add]
-  exact hadd _ _
+    (p q : MvPolynomial σ R) : polyCost ν (p + q) ≤ polyCost ν p + polyCost ν q :=
+  Cslib.ForMathlib.MvPolynomial.sum_add_le_of_subadditive h0 hadd p q
 
 theorem polyCost_monomial_le (m : σ →₀ ℕ) (a : R) :
     polyCost ν (monomial m a) ≤ ν a := by
@@ -164,14 +152,17 @@ theorem l1_single_le (μ : AddGroupSeminorm R) (c : PartialAssignment V) (w : R)
   · intro h
     exact absurd (Finset.mem_univ c) h
 
-theorem l1_termTable_le (μ : AddGroupSeminorm R) (L : List (R × Clause V)) :
-    l1 μ (termTable L) ≤ (L.map fun ⟨w, _⟩ => μ w).sum := by
+theorem l1_termTable_le (μ : AddGroupSeminorm R) (L : List (WeightedClause R V)) :
+    l1 μ (termTable L) ≤ (L.map fun t => μ t.weight).sum := by
   induction L with
   | nil => simp [termTable, l1]
   | cons t L ih =>
-    obtain ⟨w, D⟩ := t
     simp only [termTable, List.map_cons, List.sum_cons]
-    exact (l1_add_le μ _ _).trans (add_le_add (l1_single_le μ _ w) ih)
+    exact (l1_add_le μ _ _).trans (add_le_add (l1_single_le μ _ t.weight) ih)
+
+theorem l1_oneSubTable_le (μ : AddGroupSeminorm R) (L : List (WeightedClause R V)) :
+    l1 μ (oneSubTable L) ≤ μ 1 + (L.map fun t => μ t.weight).sum :=
+  (l1_sub_le μ _ _).trans (add_le_add (l1_single_le μ _ _) (l1_termTable_le μ L))
 
 end L1
 

@@ -17,8 +17,16 @@ A *hitting refutation* of a CNF formula `φ` is a list of weakenings `D₁, …,
 such that every assignment falsifies exactly one of them (equivalently, the subcubes of assignments
 falsifying the `D_i` partition the Boolean cube). The *weighted* version attaches a nonzero weight
 `w_i` to each `D_i` and asks that, at every assignment, the weights of the falsified weakenings sum
-to `1` [Braulov, Filmus, Smal, Definition 2.1][BraulovFilmusSmal2026]. Its *size* is the number of
-terms and its *width* is the largest number of distinct literals of a `D_i`.
+to `1` [Braulov, Filmus, Smal, Definition 2.1][BraulovFilmusSmal2026]. A term `(w_i, D_i)` is a
+`Cslib.Logic.PL.Hitting.WeightedClause`. The bounds of this directory are stated in the number `s`
+of terms and the *width*, the largest number of distinct literals of a `D_i`; the source measures a
+weighted refutation by the total bit length of its weights (and a mod `p` one by its number of
+terms), and the variants of its Theorem 3.4 are stated in those measures.
+
+The source's clauses have no complementary pair of literals. Here a weakening may contain one: such
+a tautological term is never falsified, so it contributes `0` to `weightSum` at every assignment,
+and the conversions to Nullstellensatz refutations drop it. Allowing it is an extension of the
+source's definition.
 
 The Nullstellensatz refutations over twin variables of the source are Nullstellensatz refutations
 (`Cslib.Logic.PL.NS.IsProof`) from `Cslib.Logic.PL.CNF.toPCRPolys`: the clause polynomials
@@ -35,7 +43,10 @@ assignments that agree with it are those that falsify the clause
 
 ## Main definitions
 
+* `Cslib.Logic.PL.Hitting.WeightedClause`: a term of a weighted hitting refutation.
 * `Cslib.Logic.PL.Hitting.IsWeightedRefutation`: weighted hitting refutation.
+* `Cslib.Logic.PL.Hitting.IsRefutation`: hitting refutation, a weighted one with all weights `1`
+  (`Cslib.Logic.PL.Hitting.IsRefutation.isWeightedRefutation`).
 * `Cslib.Logic.PL.Hitting.cubeOf`: the partial assignment falsifying a clause.
 
 ## Main results
@@ -60,22 +71,63 @@ section Definitions
 
 variable {V : Type*}
 
-/-- The weighted number of terms of `L` whose clause is falsified by `σ`: the sum of the weights of
-the terms `(w, D)` with `D` falsified. -/
-def weightSum {R : Type*} [AddMonoid R] (L : List (R × Clause V)) (σ : V → Bool) : R :=
-  (L.map fun ⟨w, D⟩ => if D.eval σ then 0 else w).sum
+/-- A term of a weighted hitting refutation: a clause with a weight. -/
+structure WeightedClause (R : Type*) (V : Type*) where
+  /-- The weight of the term. -/
+  weight : R
+  /-- The clause of the term. -/
+  clause : Clause V
 
-/-- A **weighted hitting refutation** of `φ` over `R`: a list of terms `(w, D)` with nonzero weight
-`w` and `D` a weakening of a clause of `φ` (every literal of the clause occurs in `D`), such that
-at every assignment the weights of the falsified clauses sum to `1`. -/
+/-- The weighted number of terms of `L` whose clause is falsified by `σ`: the sum of the weights of
+the terms whose clause is falsified. -/
+def weightSum {R : Type*} [AddMonoid R] (L : List (WeightedClause R V)) (σ : V → Bool) : R :=
+  (L.map fun t => if t.clause.eval σ then 0 else t.weight).sum
+
+/-- A **weighted hitting refutation** of `φ` over `R`: a list of terms with nonzero weights whose
+clauses are weakenings of clauses of `φ` (every literal of the clause of `φ` occurs in the term's
+clause), such that at every assignment the weights of the falsified clauses sum to `1`. A clause may
+be a tautology, an extension of the source's definition (see the module documentation). -/
 structure IsWeightedRefutation {R : Type*} [AddMonoidWithOne R] (φ : CNF V)
-    (L : List (R × Clause V)) : Prop where
+    (L : List (WeightedClause R V)) : Prop where
   /-- Every weight is nonzero. -/
-  weight_ne_zero : ∀ w D, (w, D) ∈ L → w ≠ 0
+  weight_ne_zero : ∀ t ∈ L, t.weight ≠ 0
   /-- Every clause is a weakening of an input clause. -/
-  weakens : ∀ w D, (w, D) ∈ L → ∃ C ∈ φ, ∀ l ∈ C, l ∈ D
+  weakens : ∀ t ∈ L, ∃ C ∈ φ, ∀ l ∈ C, l ∈ t.clause
   /-- At every assignment the falsified terms have total weight `1`. -/
   weightSum_eq_one : ∀ σ, weightSum L σ = 1
+
+/-- A **hitting refutation** of `φ`: a list of weakenings of clauses of `φ` such that every
+assignment falsifies exactly one of them. -/
+structure IsRefutation (φ : CNF V) (L : List (Clause V)) : Prop where
+  /-- Every clause is a weakening of an input clause. -/
+  weakens : ∀ D ∈ L, ∃ C ∈ φ, ∀ l ∈ C, l ∈ D
+  /-- Every assignment falsifies exactly one clause. -/
+  countP_eq_one : ∀ σ : V → Bool, L.countP (fun D => !D.eval σ) = 1
+
+theorem weightSum_map_one {R : Type*} [AddMonoidWithOne R] (L : List (Clause V)) (σ : V → Bool) :
+    weightSum (L.map fun D => (⟨1, D⟩ : WeightedClause R V)) σ =
+      (L.countP fun D => !D.eval σ : ℕ) := by
+  induction L with
+  | nil => simp [weightSum]
+  | cons D L ih =>
+    unfold weightSum at ih ⊢
+    simp only [List.map_cons, List.sum_cons, ih, List.countP_cons]
+    cases h : D.eval σ <;> simp [add_comm]
+
+/-- A hitting refutation is a weighted hitting refutation with all weights `1`, over every
+ring in which `1 ≠ 0`. -/
+theorem IsRefutation.isWeightedRefutation {R : Type*} [AddMonoidWithOne R] [NeZero (1 : R)]
+    {φ : CNF V} {L : List (Clause V)} (h : IsRefutation φ L) :
+    IsWeightedRefutation φ (L.map fun D => (⟨1, D⟩ : WeightedClause R V)) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro t ht
+    obtain ⟨D, -, rfl⟩ := List.mem_map.1 ht
+    exact one_ne_zero
+  · intro t ht
+    obtain ⟨D, hD, rfl⟩ := List.mem_map.1 ht
+    exact h.weakens D hD
+  · intro σ
+    rw [weightSum_map_one, h.countP_eq_one σ, Nat.cast_one]
 
 end Definitions
 

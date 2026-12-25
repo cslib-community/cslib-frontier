@@ -8,6 +8,8 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Cost
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Proof
 import CslibFrontier.Tactic.TotalDegree
+import CslibFrontier.Foundations.Data.List.Filter
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
 public import Mathlib.Algebra.MvPolynomial.CommRing
 
 /-!
@@ -65,50 +67,38 @@ private theorem complementAxiom_ne_toPCRPoly (k : V) (K : Clause V) :
     simp [PCR.complementAxiom, coeff_X, coeff_one, hne.symm]
   exact hne (Finset.card_le_one.1 h1 _ hm1 _ hm2)
 
+omit [DecidableEq V] in
+/-- Distinct variables have distinct complementarity axioms. -/
+private theorem complementAxiom_injective :
+    Function.Injective fun k : V => (PCR.complementAxiom k : MvPolynomial (Literal V) R) := by
+  classical
+  intro k k' h
+  dsimp only at h
+  have h1 := congrArg (fun p : MvPolynomial (Literal V) R => p.coeff (Finsupp.single (k, true) 1)) h
+  simpa [PCR.complementAxiom, coeff_one] using h1
+
 end Complementarity
 
 section ClauseTerms
 
 variable {V : Type*} [DecidableEq V] {R : Type*} [CommRing R]
 
-/-- The distinct literals of a weakening `D` of `K` are those of `K` and those of `D` not in `K`. -/
-private theorem toFinset_eq_union {K D : Clause V} (h : ∀ l ∈ K, l ∈ D) :
-    D.toFinset = K.toFinset ∪ (D.filter fun l => l ∉ K).toFinset := by
-  ext l
-  simp only [List.mem_toFinset, Finset.mem_union, List.mem_filter, decide_eq_true_eq]
-  constructor
-  · intro hl
-    by_cases hlK : l ∈ K
-    · exact Or.inl hlK
-    · exact Or.inr ⟨hl, hlK⟩
-  · rintro (hl | ⟨hl, -⟩)
-    · exact h l hl
-    · exact hl
-
-private theorem disjoint_toFinset_filter (K D : Clause V) :
-    Disjoint K.toFinset (D.filter fun l => l ∉ K).toFinset := by
-  rw [Finset.disjoint_left]
-  intro l hl hl'
-  simp only [List.mem_toFinset, List.mem_filter, decide_eq_true_eq] at hl hl'
-  exact hl'.2 hl
+private theorem toFinset_subset {K D : Clause V} (h : ∀ l ∈ K, l ∈ D) :
+    K.toFinset ⊆ D.toFinset :=
+  fun l hl => List.mem_toFinset.2 (h l (List.mem_toFinset.1 hl))
 
 /-- A weakening `D` of `K` has the clause polynomial of `K` as a factor, the other factor being the
 clause polynomial of the literals of `D` not in `K`. -/
 private theorem toPCRPoly_eq_mul {K D : Clause V} (h : ∀ l ∈ K, l ∈ D) :
-    D.toPCRPoly R = K.toPCRPoly R * Clause.toPCRPoly (D.filter fun l => l ∉ K) R := by
+    D.toPCRPoly R = K.toPCRPoly R * Clause.toPCRPoly (D.filter fun l => !K.any (· == l)) R := by
   rw [Clause.toPCRPoly_eq_prod, Clause.toPCRPoly_eq_prod, Clause.toPCRPoly_eq_prod,
-    toFinset_eq_union h, Finset.prod_union (disjoint_toFinset_filter K D)]
-
-/-- The clause polynomial is a monomial with coefficient `1`. -/
-private theorem toPCRPoly_eq_monomial (K : Clause V) :
-    K.toPCRPoly R = monomial (∑ l ∈ K.toFinset, Finsupp.single l.negate 1) 1 := by
-  rw [monomial_sum_one]
-  exact Finset.prod_congr rfl fun l _ => rfl
+    List.toFinset_filter_not_mem, mul_comm, Finset.prod_sdiff (toFinset_subset h)]
 
 private theorem width_eq_add {K D : Clause V} (h : ∀ l ∈ K, l ∈ D) :
-    D.width = K.width + Clause.width (D.filter fun l => l ∉ K) := by
+    D.width = K.width + Clause.width (D.filter fun l => !K.any (· == l)) := by
   unfold Clause.width
-  rw [toFinset_eq_union h, Finset.card_union_of_disjoint (disjoint_toFinset_filter K D)]
+  rw [List.toFinset_filter_not_mem, add_comm,
+    Finset.card_sdiff_add_card_eq_card (toFinset_subset h)]
 
 end ClauseTerms
 
@@ -119,83 +109,104 @@ variable {V : Type*} [Fintype V] [DecidableEq V] {R : Type*} [CommRing R]
 /-- **The clause part.** The sum `∑ w_i · χ̂_{D_i}` of the terms of a list, each a weakening of an
 input clause of `φ` of width at most `W`, has a Nullstellensatz certificate from
 `φ.toPCRPolys R` with at most one monomial per term and degree at most `W`. If every weight lies in
-the subsemiring `A`, the coefficients of the multipliers of the clause polynomials lie in `A`. -/
+the subsemiring `A`, the coefficients of the multipliers of the clause polynomials lie in `A`. The
+multipliers of the other inputs are zero, and in every seminorm every coefficient is at most the
+sum of the seminorms of the weights. -/
 theorem exists_clause_certificate (φ : CNF V) {W : ℕ} (A : Subsemiring R) :
-    ∀ L : List (R × Clause V),
-      (∀ w D, (w, D) ∈ L → ∃ K ∈ φ, ∀ l ∈ K, l ∈ D) → (∀ w D, (w, D) ∈ L → D.width ≤ W) →
-      (∀ w D, (w, D) ∈ L → w ∈ A) →
+    ∀ L : List (WeightedClause R V),
+      (∀ t ∈ L, ∃ K ∈ φ, ∀ l ∈ K, l ∈ t.clause) → (∀ t ∈ L, t.clause.width ≤ W) →
+      (∀ t ∈ L, t.weight ∈ A) →
       ∃ P : Fin (φ.toPCRPolys R).length → MvPolynomial (Literal V) R,
-        NS.IsProof (φ.toPCRPolys R) P (L.map fun ⟨w, D⟩ => C w * D.toPCRPoly R).sum ∧
+        NS.IsProof (φ.toPCRPolys R) P (L.map fun t => C t.weight * t.clause.toPCRPoly R).sum ∧
         NS.size (φ.toPCRPolys R) P ≤ L.length ∧ NS.degree (φ.toPCRPolys R) P ≤ W ∧
         (∀ i, (∃ K ∈ φ, (φ.toPCRPolys R).get i = K.toPCRPoly R) → ∀ m, (P i).coeff m ∈ A) ∧
+        (∀ i, (¬ ∃ K ∈ φ, (φ.toPCRPolys R).get i = K.toPCRPoly R) → P i = 0) ∧
+        (∀ μ : AddGroupSeminorm R, ∀ i m, μ ((P i).coeff m) ≤ (L.map fun t => μ t.weight).sum) ∧
         ∀ ν : R → ℕ, ν 0 = 0 → (∀ a b, ν (a + b) ≤ ν a + ν b) →
-          coeffCost ν P ≤ (L.map fun ⟨w, _⟩ => ν w).sum := by
+          coeffCost ν P ≤ (L.map fun t => ν t.weight).sum := by
   intro L
   induction L with
   | nil =>
     intro _ _ _
-    refine ⟨fun _ => 0, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨fun _ => 0, ?_, ?_, ?_, ?_, fun _ _ => rfl, ?_, ?_⟩
     · simpa using NS.IsProof.zero (φ.toPCRPolys R)
     · simp [NS.size_zero]
     · simp [NS.degree_zero]
     · intro i _ m
       simp
+    · intro μ i m
+      simp
     · intro ν _ _
       simp [coeffCost, polyCost_zero]
   | cons t L ih =>
-    obtain ⟨w, D⟩ := t
     intro hweak hW hA
-    obtain ⟨P', hP', hs', hd', hc', hν'⟩ := ih
-      (fun w' D' h => hweak w' D' (List.mem_cons_of_mem _ h))
-      (fun w' D' h => hW w' D' (List.mem_cons_of_mem _ h))
-      (fun w' D' h => hA w' D' (List.mem_cons_of_mem _ h))
-    obtain ⟨K, hK, hKD⟩ := hweak w D List.mem_cons_self
+    obtain ⟨P', hP', hs', hd', hc', hz', hμ', hν'⟩ := ih
+      (fun t' h => hweak t' (List.mem_cons_of_mem _ h))
+      (fun t' h => hW t' (List.mem_cons_of_mem _ h))
+      (fun t' h => hA t' (List.mem_cons_of_mem _ h))
+    obtain ⟨K, hK, hKD⟩ := hweak t List.mem_cons_self
     obtain ⟨i0, hi0⟩ := List.mem_iff_get.1 (CNF.toPCRPoly_mem_toPCRPolys (R := R) hK)
-    set p : MvPolynomial (Literal V) R := C w * Clause.toPCRPoly (D.filter fun l => l ∉ K) R with hp
+    set E : Clause V := t.clause.filter fun l => !K.any (· == l) with hE
+    set p : MvPolynomial (Literal V) R := C t.weight * E.toPCRPoly R with hp
     have hsingle := NS.IsProof.single_mul (φ.toPCRPolys R) i0 p
     rw [hi0] at hsingle
-    have hmul : K.toPCRPoly R * p = C w * D.toPCRPoly R := by
+    have hmul : K.toPCRPoly R * p = C t.weight * t.clause.toPCRPoly R := by
       rw [hp, toPCRPoly_eq_mul hKD]
       ring
-    have hP := hsingle.add hP'
-    have hpmono : p = monomial (∑ l ∈ (D.filter fun l => l ∉ K).toFinset,
-        Finsupp.single l.negate 1) w := by
-      rw [hp, toPCRPoly_eq_monomial, C_mul_monomial, mul_one]
+    have hpmono : p = monomial (∑ l ∈ E.toFinset, Finsupp.single l.negate 1) t.weight := by
+      rw [hp, Clause.toPCRPoly_eq_monomial, C_mul_monomial, mul_one]
+    have hcoeff : ∀ i m, ((Pi.single i0 p : Fin (φ.toPCRPolys R).length →
+        MvPolynomial (Literal V) R) i).coeff m = 0 ∨
+        ((Pi.single i0 p : Fin (φ.toPCRPolys R).length → MvPolynomial (Literal V) R) i).coeff m =
+          t.weight := by
+      intro i m
+      by_cases hii : i = i0
+      · subst hii
+        rw [Pi.single_eq_same, hpmono, coeff_monomial]
+        split_ifs
+        · exact Or.inr rfl
+        · exact Or.inl rfl
+      · rw [Pi.single_eq_of_ne hii]
+        exact Or.inl (by simp)
     refine ⟨fun i =>
       (Pi.single i0 p : Fin (φ.toPCRPolys R).length → MvPolynomial (Literal V) R) i + P' i,
-      ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp only [List.map_cons, List.sum_cons]
       rw [← hmul]
-      exact hP
+      exact hsingle.add hP'
     · refine (NS.size_add_le _ _ _).trans ?_
       rw [NS.size_single, hi0]
       have h1 := Clause.card_support_toPCRPoly_le (R := R) K
       have h2 : p.support.card ≤ 1 := by
         rw [hpmono]
-        exact (Finset.card_le_card support_monomial_subset).trans (by simp)
+        exact card_support_monomial_le_one _ _
       have := Nat.mul_le_mul h1 h2
       simp only [List.length_cons]
       omega
     · refine (NS.degree_add_le _ _ _).trans (max_le ((NS.degree_single_le _ i0 p).trans ?_) hd')
       rw [hi0]
       have h0 := Clause.totalDegree_toPCRPoly_le (R := R) K
-      have h3 : p.totalDegree ≤ Clause.width (D.filter fun l => l ∉ K) := by
+      have h3 : p.totalDegree ≤ E.width := by
         rw [hp]
         total_degree [Clause.totalDegree_toPCRPoly_le]
-      have h4 := width_eq_add hKD
-      have h5 := hW w D List.mem_cons_self
+      have h4 : t.clause.width = K.width + E.width := width_eq_add hKD
+      have h5 := hW t List.mem_cons_self
       omega
     · intro i hi m
       simp only [AddMonoidAlgebra.coeff_add]
       refine A.add_mem ?_ (hc' i hi m)
-      by_cases hii : i = i0
-      · subst hii
-        rw [Pi.single_eq_same, hpmono, coeff_monomial]
-        split_ifs
-        · exact hA w D List.mem_cons_self
-        · exact A.zero_mem
-      · rw [Pi.single_eq_of_ne hii]
-        simp
+      rcases hcoeff i m with h | h <;> rw [h]
+      · exact A.zero_mem
+      · exact hA t List.mem_cons_self
+    · intro i hi
+      have hne : i ≠ i0 := fun h' => hi ⟨K, hK, by rw [h']; exact hi0⟩
+      dsimp only
+      rw [Pi.single_eq_of_ne hne, hz' i hi, add_zero]
+    · intro μ i m
+      simp only [AddMonoidAlgebra.coeff_add, List.map_cons, List.sum_cons]
+      refine (map_add_le_add μ _ _).trans (add_le_add ?_ (hμ' μ i m))
+      rcases hcoeff i m with h | h <;> rw [h]
+      · simp
     · intro ν h0 hadd
       refine (coeffCost_add_le h0 hadd
         (Pi.single i0 p : Fin (φ.toPCRPolys R).length → MvPolynomial (Literal V) R) P').trans ?_
@@ -215,6 +226,8 @@ theorem exists_comp_certificate [Nontrivial R] (φ : CNF V) (Q : V → PartialAs
       NS.size (φ.toPCRPolys R) P ≤ 3 * ∑ k, sparsity (Q k) ∧
       NS.degree (φ.toPCRPolys R) P ≤ 1 + d ∧
       (∀ i, (∃ K ∈ φ, (φ.toPCRPolys R).get i = K.toPCRPoly R) → P i = 0) ∧
+      (∀ μ : AddGroupSeminorm R, ∀ {B : ℝ}, 0 ≤ B → (∀ k c, μ (Q k c) ≤ B) →
+        ∀ i m, μ ((P i).coeff m) ≤ B) ∧
       ∀ (ν : R → ℕ), ν 0 = 0 → (∀ a b, ν (a + b) ≤ ν a + ν b) → ∀ {M : ℕ},
         (∀ k c, Q k c ≠ 0 → ν (Q k c) ≤ M) → coeffCost ν P ≤ M * ∑ k, sparsity (Q k) := by
   have hidx : ∀ k, ∃ i, (φ.toPCRPolys R).get i = PCR.complementAxiom k := fun k =>
@@ -222,7 +235,7 @@ theorem exists_comp_certificate [Nontrivial R] (φ : CNF V) (Q : V → PartialAs
   choose idx hidx using hidx
   refine ⟨fun i => ∑ k,
       (Pi.single (idx k) (toPoly (Q k)) :
-        Fin (φ.toPCRPolys R).length → MvPolynomial (Literal V) R) i, ?_, ?_, ?_, ?_, ?_⟩
+        Fin (φ.toPCRPolys R).length → MvPolynomial (Literal V) R) i, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · refine NS.IsProof.sum (F := φ.toPCRPolys R) Finset.univ
       (P := fun k => Pi.single (idx k) (toPoly (Q k)))
       (q := fun k => PCR.complementAxiom k * toPoly (Q k)) fun k _ => ?_
@@ -246,6 +259,17 @@ theorem exists_comp_certificate [Nontrivial R] (φ : CNF V) (Q : V → PartialAs
       subst hik
       exact complementAxiom_ne_toPCRPoly k K ((hidx k).symm.trans hK)
     · exact Pi.single_eq_of_ne hik _
+  · intro μ B hB hQB i m
+    dsimp only
+    have hinj : Function.Injective idx := fun k k' h => complementAxiom_injective (R := R)
+      (by dsimp only; rw [← hidx k, ← hidx k', h])
+    by_cases hi : ∃ k, idx k = i
+    · obtain ⟨k, rfl⟩ := hi
+      rw [Finset.sum_eq_single k (fun k' _ hk' => Pi.single_eq_of_ne (hinj.ne hk').symm _)
+        (by simp), Pi.single_eq_same]
+      exact seminorm_coeff_toPoly_le μ hB (hQB k) m
+    · rw [Finset.sum_eq_zero fun k _ => Pi.single_eq_of_ne (fun h => hi ⟨k, h.symm⟩) _]
+      simpa using hB
   · intro ν h0 hadd M hM
     refine (coeffCost_sum_le h0 hadd Finset.univ fun k =>
       (Pi.single (idx k) (toPoly (Q k)) :

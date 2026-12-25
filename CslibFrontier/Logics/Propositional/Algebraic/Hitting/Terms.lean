@@ -88,6 +88,52 @@ theorem cubePoly_eq_monomial (c : PartialAssignment V) :
   refine Finset.prod_congr rfl fun v _ => ?_
   cases c v <;> simp [X]
 
+omit [DecidableEq V] in
+/-- Distinct partial assignments have distinct monomials. -/
+theorem cubePoly_exponent_injective : Function.Injective fun c : PartialAssignment V =>
+    ∑ v, (c v).elim 0 fun b => Finsupp.single ((v, b) : Literal V) 1 := by
+  classical
+  intro c c' h
+  dsimp only at h
+  have key : ∀ (d : PartialAssignment V) (v : V) (b : Bool),
+      (∑ u, (d u).elim 0 fun b' => Finsupp.single ((u, b') : Literal V) 1) (v, b) =
+        if d v = some b then 1 else 0 := by
+    intro d v b
+    rw [_root_.sum_apply, Finset.sum_eq_single v]
+    · cases d v with
+      | none => simp
+      | some b' =>
+        rw [Option.elim, Finsupp.single_apply]
+        simp [eq_comm]
+    · intro u _ hu
+      cases d u <;> simp [hu]
+    · simp
+  funext v
+  refine Option.ext fun b => ?_
+  have hb := key c v b
+  rw [h, key c' v b] at hb
+  by_cases h1 : c v = some b <;> by_cases h2 : c' v = some b <;> simp_all
+
+/-- Every coefficient of the polynomial of a table is an entry of the table or zero, so a bound on
+the entries in a seminorm bounds every coefficient. -/
+theorem seminorm_coeff_toPoly_le (μ : AddGroupSeminorm R) {Q : PartialAssignment V → R} {B : ℝ}
+    (hB : 0 ≤ B) (hQ : ∀ c, μ (Q c) ≤ B) (m : Literal V →₀ ℕ) : μ ((toPoly Q).coeff m) ≤ B := by
+  have h : (toPoly Q).coeff m = ∑ c, if m = (∑ v, (c v).elim 0 fun b =>
+      Finsupp.single ((v, b) : Literal V) 1) then Q c else 0 := by
+    unfold toPoly
+    rw [coeff_sum]
+    refine Finset.sum_congr rfl fun c _ => ?_
+    rw [cubePoly_eq_monomial, C_mul_monomial, mul_one, coeff_monomial]
+  rw [h]
+  by_cases hm : ∃ c₀ : PartialAssignment V,
+      m = ∑ v, (c₀ v).elim 0 fun b => Finsupp.single ((v, b) : Literal V) 1
+  · obtain ⟨c₀, rfl⟩ := hm
+    rw [Finset.sum_eq_single c₀ (fun c _ hc => ite_eq_right_iff.2 fun h' =>
+      absurd (cubePoly_exponent_injective h').symm hc) (by simp)]
+    simpa using hQ c₀
+  · rw [Finset.sum_eq_zero fun c _ => ite_eq_right_iff.2 fun h' => absurd ⟨c, h'⟩ hm, map_zero]
+    exact hB
+
 /-- The polynomial of a table has at most as many monomials as the table has nonzero entries. -/
 theorem card_support_toPoly_le (Q : PartialAssignment V → R) :
     (toPoly Q).support.card ≤ sparsity Q := by
@@ -127,60 +173,94 @@ theorem totalDegree_toPoly_le {Q : PartialAssignment V → R} {d : ℕ}
 
 /-- The table of a list of weighted clauses: the sum over the terms `(w, D)` of the table with the
 single entry `w` at the partial assignment of `D`. -/
-def termTable : List (R × Clause V) → PartialAssignment V → R
+def termTable : List (WeightedClause R V) → PartialAssignment V → R
   | [] => 0
-  | (w, D) :: L => Pi.single (cubeOf D) w + termTable L
+  | t :: L => Pi.single (cubeOf t.clause) t.weight + termTable L
 
 section TermTable
 
-variable {L : List (R × Clause V)}
+variable {L : List (WeightedClause R V)}
 
-theorem toPoly_termTable (hL : ∀ w D, (w, D) ∈ L → Clause.isTautology D = false) :
-    toPoly (termTable L) = (L.map fun ⟨w, D⟩ => C w * D.toPCRPoly R).sum := by
+theorem toPoly_termTable (hL : ∀ t ∈ L, Clause.isTautology t.clause = false) :
+    toPoly (termTable L) = (L.map fun t => C t.weight * t.clause.toPCRPoly R).sum := by
   induction L with
   | nil => simp [termTable, toPoly]
   | cons t L ih =>
-    obtain ⟨w, D⟩ := t
     simp only [termTable, toPoly_add, toPoly_single, List.map_cons, List.sum_cons]
-    rw [cubePoly_cubeOf (hL w D List.mem_cons_self),
-      ih fun w' D' h => hL w' D' (List.mem_cons_of_mem _ h)]
+    rw [cubePoly_cubeOf (hL t List.mem_cons_self),
+      ih fun t' h => hL t' (List.mem_cons_of_mem _ h)]
 
-theorem val_termTable (hL : ∀ w D, (w, D) ∈ L → Clause.isTautology D = false) (σ : V → Bool) :
+theorem val_termTable (hL : ∀ t ∈ L, Clause.isTautology t.clause = false) (σ : V → Bool) :
     val (termTable L) σ = weightSum L σ := by
   induction L with
   | nil => simp [termTable, weightSum, val]
   | cons t L ih =>
-    obtain ⟨w, D⟩ := t
-    have ih' := ih fun w' D' h => hL w' D' (List.mem_cons_of_mem _ h)
+    have ih' := ih fun t' h => hL t' (List.mem_cons_of_mem _ h)
     simp only [termTable, val_add, val_single, weightSum, List.map_cons, List.sum_cons] at ih' ⊢
     rw [ih']
-    have hh := agrees_cubeOf_iff (hL w D List.mem_cons_self) σ
-    cases hD : D.eval σ
+    have hh := agrees_cubeOf_iff (hL t List.mem_cons_self) σ
+    cases hD : t.clause.eval σ
     · simp [hh.2 hD]
-    · have : ¬ (cubeOf D).Agrees σ := fun h => by simpa [hD] using hh.1 h
+    · have : ¬ (cubeOf t.clause).Agrees σ := fun h => by simpa [hD] using hh.1 h
       simp [this]
 
 theorem sparsity_termTable_le : sparsity (termTable L) ≤ L.length := by
   induction L with
   | nil => simp [termTable, sparsity]
   | cons t L ih =>
-    obtain ⟨w, D⟩ := t
     simp only [termTable, List.length_cons]
-    have := sparsity_single_le (cubeOf D) w
+    have := sparsity_single_le (cubeOf t.clause) t.weight
     exact (sparsity_add_le _ _).trans (by omega)
 
 theorem ne_zero_termTable {c : PartialAssignment V} (h : termTable L c ≠ 0) :
-    ∃ w D, (w, D) ∈ L ∧ c = cubeOf D := by
+    ∃ t ∈ L, c = cubeOf t.clause := by
   induction L with
   | nil => simp [termTable] at h
   | cons t L ih =>
-    obtain ⟨w, D⟩ := t
     simp only [termTable, Pi.add_apply] at h
-    by_cases hc : c = cubeOf D
-    · exact ⟨w, D, List.mem_cons_self, hc⟩
+    by_cases hc : c = cubeOf t.clause
+    · exact ⟨t, List.mem_cons_self, hc⟩
     · rw [Pi.single_eq_of_ne hc, zero_add] at h
-      obtain ⟨w', D', hmem, rfl⟩ := ih h
-      exact ⟨w', D', List.mem_cons_of_mem _ hmem, rfl⟩
+      obtain ⟨t', hmem, rfl⟩ := ih h
+      exact ⟨t', List.mem_cons_of_mem _ hmem, rfl⟩
+
+/-- The table of `1 - ∑ w_i χ̂_{D_i}` for a list of terms `(w_i, D_i)`: the entry `1` at the
+partial assignment fixing nothing, minus the table of the terms. -/
+noncomputable def oneSubTable (L : List (WeightedClause R V)) : PartialAssignment V → R :=
+  Pi.single PartialAssignment.empty 1 - termTable L
+
+theorem toPoly_oneSubTable (hL : ∀ t ∈ L, Clause.isTautology t.clause = false) :
+    toPoly (oneSubTable L) = 1 - (L.map fun t => C t.weight * t.clause.toPCRPoly R).sum := by
+  rw [oneSubTable, toPoly_sub, toPoly_single, toPoly_termTable hL]
+  simp [cubePoly]
+
+/-- The table of `1 - ∑ w_i χ̂_{D_i}` vanishes at every valid assignment when the weights of the
+falsified terms sum to `1` at every assignment. -/
+theorem vanishes_oneSubTable (hL : ∀ t ∈ L, Clause.isTautology t.clause = false)
+    (h1 : ∀ σ, weightSum L σ = 1) : Vanishes (oneSubTable L) := fun σ => by
+  rw [oneSubTable, val_sub, val_single, val_termTable hL, h1]
+  simp
+
+/-- The partial assignments with a nonzero entry in the table of `1 - ∑ w_i χ̂_{D_i}` fix at most
+as many variables as the widest clause has distinct literals. -/
+theorem card_support_le_of_oneSubTable_ne_zero
+    (hL : ∀ t ∈ L, Clause.isTautology t.clause = false) {W : ℕ}
+    (hW : ∀ t ∈ L, t.clause.width ≤ W) {c : PartialAssignment V}
+    (hc : oneSubTable L c ≠ 0) : c.support.card ≤ W := by
+  by_cases hce : c = PartialAssignment.empty
+  · simp [hce]
+  · rw [oneSubTable, Pi.sub_apply, Pi.single_eq_of_ne hce, zero_sub, neg_ne_zero] at hc
+    obtain ⟨t, ht, rfl⟩ := ne_zero_termTable hc
+    rw [card_support_cubeOf (hL t ht)]
+    exact hW t ht
+
+theorem sparsity_oneSubTable_le : sparsity (oneSubTable L) ≤ L.length + 1 := by
+  have h1 := sparsity_sub_le (Pi.single PartialAssignment.empty 1 : PartialAssignment V → R)
+    (termTable L)
+  have h2 := sparsity_single_le (PartialAssignment.empty : PartialAssignment V) (1 : R)
+  have h3 := sparsity_termTable_le (L := L)
+  rw [oneSubTable]
+  omega
 
 end TermTable
 
