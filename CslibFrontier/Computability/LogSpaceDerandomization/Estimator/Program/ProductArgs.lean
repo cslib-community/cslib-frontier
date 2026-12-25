@@ -237,7 +237,7 @@ theorem productArgsClearBody_setGlobals {rounds cl pl J n V L : ℕ} {A AL AR : 
       ∀ q ∈ loadStoreWrites (productArgsIns A R) (productArgsStores rounds AL AR) g, q.2 ≤ V)
     (hout : ∀ o ∈ productArgsOutputs AL AR, o < L) (hpl : pl < L)
     (hplO : pl ∉ productArgsOutputs AL AR) (hJ : J ≤ V)
-    (hG : L * (2 * (encNat V).length + 1) ≤ G) (hW : 2 * (2 * (encNat V).length + 1) ≤ W) :
+    (hG : L * (2 * (encNat V).length + 1) ≤ G) (hW : 2 * (encNat V).length + 1 ≤ W) :
     SetGlobals P w W G pl cl Ok (productArgsAt rounds A AL AR R) (fun g => g) J n := by
   have hkeys : ∀ g, (loadStoreWrites (productArgsIns A R) (productArgsStores rounds AL AR)
       g).map Prod.fst = productArgsOutputs AL AR := fun g => by
@@ -267,7 +267,7 @@ theorem productArgsClearBody_setGlobals {rounds cl pl J n V L : ℕ} {A AL AR : 
       · exact forall_mem_writes (p := (· ≤ V)) (Nat.zero_le _) hV hq
       · simp [loadStoreWrites])
     (by simpa using hout) hpl (by simp) (by simpa [Function.comp_def] using hplO) hJ hG
-    (by simpa using (Nat.mul_le_mul_right _ (show 1 ≤ 2 by norm_num)).trans hW) g hg
+    (by simpa using hW) g hg
   simpa only [hback g hg] using h
 
 /-! ### The product line on the calls of the registers -/
