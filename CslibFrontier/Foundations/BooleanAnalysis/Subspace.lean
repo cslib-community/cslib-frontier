@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.Data.BitString.Support.Equiv
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
-import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Foundations.BooleanAnalysis.InnerProduct
 import Mathlib.Algebra.BigOperators.Field
 
 /-!
@@ -46,11 +46,6 @@ open scoped Classical BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
-/-- A character indexed by a bit vector reads the sign of the binary dot product. -/
-theorem chi_supportEquiv (w x : ι → Bool) :
-    chi ℝ (supportEquiv w) x = signVal (x ⬝ᵥ w) := by
-  rw [chi_eq_signVal_parityOn, supportEquiv_apply, dotProduct_eq_parityOn]
-
 section Affine
 
 open Matrix
@@ -69,8 +64,8 @@ theorem fourierCoeff_mulVec_add (f : (κ → Bool) → ℝ) (M : Matrix κ ι Bo
     rw [← sum_fourierCoeff_mul_chi f (M *ᵥ x + a)]
     refine sum_congr rfl fun T _ => ?_
     obtain ⟨w, rfl⟩ := supportEquiv.surjective T
-    rw [Equiv.symm_apply_apply, chi_add, chi_supportEquiv w (M *ᵥ x), chi_supportEquiv _ x,
-      dotProduct_comm (M *ᵥ x), dotProduct_mulVec, dotProduct_comm x]
+    rw [Equiv.symm_apply_apply, chi_add, supportEquiv_apply, supportEquiv_apply,
+      ← signVal_dotProduct, ← signVal_dotProduct (w ᵥ* M), dotProduct_mulVec]
     ac_rfl
   simp only [fourierCoeff, he, sum_mul, mul_assoc, expect_sum_comm, sum_filter, ← mul_expect,
     expect_chi_mul_chi, mul_ite, mul_one, mul_zero]
@@ -134,8 +129,9 @@ theorem expect_chi_submodule [Fintype H] (w : ι → Bool) :
       change signVal b = 1 ↔ b = false
       cases b <;> norm_num
     simp only [AddChar.ext_iff, ψ, AddChar.compAddMonoidHom_apply, coe_chiChar,
-      LinearMap.toAddMonoidHom_coe, Submodule.subtype_apply, chi_supportEquiv, AddChar.zero_apply,
-      hs, Subtype.forall, mem_orthogonal]
+      LinearMap.toAddMonoidHom_coe, Submodule.subtype_apply, supportEquiv_apply,
+      ← signVal_dotProduct, AddChar.zero_apply, hs, Subtype.forall, mem_orthogonal,
+      dotProduct_comm w]
   change 𝔼 x : H, ψ x = _
   have hn : (Fintype.card H : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
   simp only [Fintype.expect_eq_sum_div_card, AddChar.sum_eq_ite, he, ite_div, div_self hn,
@@ -174,7 +170,8 @@ theorem sum_chi_mul_chi_orthogonal (a x : ι → Bool) :
     div_eq_iff (pow_ne_zero _ two_ne_zero), ite_mul, one_mul, zero_mul] at h
   rw [sum_orthogonal]
   refine (sum_congr rfl fun w _ => ?_).trans h
-  rw [← chi_add, add_comm a x, chi_supportEquiv, chi_supportEquiv, dotProduct_comm]
+  rw [← chi_add, add_comm a x, supportEquiv_apply, supportEquiv_apply,
+    ← signVal_dotProduct, ← signVal_dotProduct, dotProduct_comm]
 
 /-- **Coset indicator coefficients** [O'Donnell, Propositions 3.11 and 3.12][ODonnell2014].
 For codimension `k`, nonzero coefficients are signed multiples `±1 / 2 ^ k`, giving
