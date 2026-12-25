@@ -45,6 +45,8 @@ structural preimage bounds of wire expressions.
 * `Dag.realizes_rowPins`, `Dag.realizes_prefixPins`, `Dag.realizes_headerPins`,
   `Dag.realizes_regPins`, `Dag.realizes_probePins`: the wiring nodes.
 * `DagWires.eval_readTraceExpr`, `DagWires.eval_commandExpr`: the checker substitutions.
+* `DagWires.exists_readTraceExpr_eval_eq_inr`, `DagWires.exists_commandExpr_eval_eq_inr`: every
+  read row and every command row outputs both constants in its tag and address columns.
 -/
 
 @[expose] public section
@@ -343,5 +345,57 @@ theorem eval_commandExpr {a w d u n : ℕ} (src : Fin d → Fin (2 ^ a)) {srcE :
   intro s
   rw [eval_comp, eval_digits_add_mul (by omega)]
   simpa [eval_affine] using hsrc p
+
+/-- Read row `j` of `readTraceExpr a w u base` has the address `base + j`. If that address is
+positive and below `2 ^ a`, the row outputs each constant `b` in its tag or address columns:
+`false` as its tag, `true` as a set address bit. -/
+theorem exists_readTraceExpr_eval_eq_inr {a w u base j : ℕ} (hpos : 0 < base + j)
+    (hlt : base + j < 2 ^ a) (b : Bool) :
+    ∃ col < 1 + a,
+      (readTraceExpr a w u base).eval (col + ((a + (w + 1)) + 1) * (u + j)) = .inr b := by
+  set R := (a + (w + 1)) + 1
+  have skip (col : ℕ) : col + R * (u + j) = u * R + (col + R * j) := by ring
+  unfold readTraceExpr; dsimp only
+  cases b with
+  | false =>
+    refine ⟨0, by omega, ?_⟩
+    rw [skip, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_of_lt (by omega)]
+    rfl
+  | true =>
+    obtain ⟨bit, htest⟩ := Nat.exists_testBit_of_ne_zero (x := base + j) (by omega)
+    have hbit : bit < a := (Nat.pow_lt_pow_iff_right (by decide)).1
+      ((Nat.ge_two_pow_of_testBit htest).trans_lt hlt)
+    refine ⟨1 + (a - 1 - bit), by omega, ?_⟩
+    rw [skip, SubstExpr.eval_cond_zero_add, SubstExpr.eval_cond_add (by omega),
+      SubstExpr.eval_cond_of_lt (by omega), SubstExpr.eval_bit,
+      eval_digits_add_mul (by omega), eval_digits_add_mul (by omega)]
+    simp [eval_affine, Nat.add_comm j base, show a - 1 - (a - 1 - bit) = bit by omega, htest]
+
+/-- Command row `j < d` of `commandExpr a w d u src` has the source address `src.eval j`. If
+`1 ≤ a` and that address is below `2 ^ (a - 1)`, the row outputs each constant `b` in its tag or
+address columns: `true` as its tag, `false` as its top address bit. -/
+theorem exists_commandExpr_eval_eq_inr {a w d u j : ℕ} {src : WireExpr} (ha : 1 ≤ a)
+    (hj : j < d) (hsrc : src.eval j < 2 ^ (a - 1)) (b : Bool) :
+    ∃ col < 1 + a, (commandExpr a w d u src).eval (col + ((a + (w + 1)) + 1) * j) = .inr b := by
+  set R := (a + (w + 1)) + 1
+  have hlt {col : ℕ} (hc : col < R) : col + R * j < d * R :=
+    (Nat.add_comm _ _).trans_lt (Nat.mul_add_lt_mul_of_lt_of_lt hj hc)
+  have hlt' {col : ℕ} (hc : col < R) : col + R * j < (d + u) * R :=
+    (hlt hc).trans_le (Nat.mul_le_mul_right R (Nat.le_add_right d u))
+  unfold commandExpr; dsimp only
+  cases b with
+  | true =>
+    refine ⟨0, by omega, ?_⟩
+    rw [SubstExpr.eval_cond_zero_of_lt (hlt' (by omega)),
+      SubstExpr.eval_cond_zero_of_lt (hlt (by omega)), SubstExpr.eval_cond_of_lt (by omega)]
+    rfl
+  | false =>
+    refine ⟨1, by omega, ?_⟩
+    rw [SubstExpr.eval_cond_zero_of_lt (hlt' (by omega)),
+      SubstExpr.eval_cond_zero_of_lt (hlt (by omega)), show 1 = 1 + 0 from rfl,
+      SubstExpr.eval_cond_add (by omega), SubstExpr.eval_cond_of_lt (by omega),
+      SubstExpr.eval_bit, eval_comp, eval_digits_add_mul (by omega),
+      eval_digits_add_mul (by omega)]
+    simp [eval_affine, Nat.testBit_lt_two_pow hsrc]
 
 end Cslib.WordRAM.RegisterTrace.Compiler.DagWires

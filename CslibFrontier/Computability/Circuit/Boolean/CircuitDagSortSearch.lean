@@ -52,6 +52,8 @@ hits and searches that must hit.
 
 ## Main results
 
+* `Dag.argPrevPredDesc_comp_arity_zero`: at a composition whose earlier part has no argument
+  slots and is unmarked, a search step passes to the later part on the image of the interval.
 * `Dag.buildSortTraceAux_one_predSearchHits`: at both sort roots of the traced sorter of depth one,
   built from two leaf comparators that read every input wire and are marked in `Dag.allGates`,
   the search over every interval meets `Dag.PredSearchHits` for the input wires below `r + r`.
@@ -80,9 +82,11 @@ variable {F : Type*} [DagCodeFamily F]
 
 variable [DagCodeFamilySums F]
 
--- At a composition whose earlier part `c` has no argument slots and is not marked, the search
--- traces the predicate through the outputs of `c` into the later part `d`.
-private theorem argPrevPredDesc_comp_arity_zero {D : Dag WireExpr SubstExpr F} {K : DagCache}
+/-- At a composition whose earlier part `c` has no argument slots and is not marked in `AG`, one
+step of `Dag.argPrevPredDesc` on a nonempty interval with a positive limit traces the predicate
+through the outputs of `c` into the later part `d`, on the image `Dag.childSupportImage` of the
+interval. -/
+theorem argPrevPredDesc_comp_arity_zero {D : Dag WireExpr SubstExpr F} {K : DagCache}
     {AG : List Bool} {outFuel fuel budget i n d c target lo hi lim : ℕ} {steps : List PredStep}
     (hx : D.nodes[i]? = some (.comp n d c)) (hAc : K.arity c = 0)
     (hAG : AG.getD c false = false) (hlim : 0 < lim) (hlo : lo < hi) :
