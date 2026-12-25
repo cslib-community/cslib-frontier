@@ -49,20 +49,11 @@ open Cslib.DataStructure.Dictionary.KickTree BitPackedArray FourRussians Intrusi
 
 private theorem mem_dropLast_iff_of_nodup {L : List ℕ} {x : ℕ} (hnd : L.Nodup) (hne : L ≠ []) :
     x ∈ L.dropLast ↔ x ∈ L ∧ x ≠ L.getD (L.length - 1) 0 := by
-  have hcat := List.dropLast_concat_getLast hne
-  rw [← hcat] at hnd
-  obtain ⟨_, _, hdisj⟩ := List.nodup_append.mp hnd
-  have hlast : L.getD (L.length - 1) 0 = L.getLast hne := by
-    rw [List.getD_eq_getElem?_getD,
-      List.getElem?_eq_getElem (Nat.sub_lt (List.length_pos_iff.mpr hne) Nat.one_pos),
-      Option.getD_some, List.getLast_eq_getElem]
-  rw [hlast]
-  constructor
-  · intro hx
-    exact ⟨hcat ▸ List.mem_append_left _ hx, hdisj x hx _ (List.mem_singleton.mpr rfl)⟩
-  · rintro ⟨hx, hnx⟩
-    rw [← hcat, List.mem_append, List.mem_singleton] at hx
-    exact hx.resolve_right hnx
+  rw [List.getD_eq_getElem?_getD,
+    List.getElem?_eq_getElem (Nat.sub_lt (List.length_pos_iff.mpr hne) Nat.one_pos),
+    Option.getD_some, ← List.getLast_eq_getElem hne]
+  exact ⟨fun hx => ⟨List.dropLast_subset L hx, List.Pairwise.rel_dropLast_getLast hnd hx⟩,
+    fun ⟨hx, hnx⟩ => List.mem_dropLast_of_mem_of_ne_getLast hx hnx⟩
 
 private theorem ClassPageChain.dropLast {prevOf : ℕ → ℕ} :
     ∀ {L : List ℕ} {tailLoc : ℕ}, 2 ≤ L.length → ClassPageChain prevOf L tailLoc →
