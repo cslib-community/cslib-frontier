@@ -15,6 +15,7 @@ import CslibFrontier.Computability.Complexity.Problems.Clique.OfAdj
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.TwoPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.SingleTape
+import CslibFrontier.Foundations.Data.Nat.LeastGreatest
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -232,8 +233,51 @@ private theorem traceTape_eq_of_ne (x : List ℕ) (rs : ℕ → SingleTapeNTMTra
     · rw [traceTape, Function.update_of_ne (hne b (by omega) (by omega)).symm]
       exact ih (by omega) fun u hau hub => hne u hau (by omega)
 
+private theorem traceTape_eq_initCell (x : List ℕ) (rs : ℕ → SingleTapeNTMTransition)
+    (k t : ℕ) (h : ℕ → ℕ) (hpos : ∀ u ≤ t, tracePos rs u = (h u : ℤ) - k)
+    (hne : ∀ u < t, h u ≠ h t) :
+    traceTape x rs t (tracePos rs t) = initCell x k (h t) := by
+  rw [initCell_eq_tapeOfList, ← hpos t le_rfl, traceTape_eq_of_ne x rs (Nat.zero_le t), traceTape]
+  intro u _ hut
+  have := hne u hut
+  have := hpos u hut.le
+  have := hpos t le_rfl
+  omega
+
+private theorem traceTape_eq_write (x : List ℕ) (rs : ℕ → SingleTapeNTMTransition)
+    (k p t : ℕ) (h : ℕ → ℕ) (hlt : p < t)
+    (hpos : ∀ u ≤ t, tracePos rs u = (h u : ℤ) - k)
+    (heq : h p = h t) (hne : ∀ u, p < u → u < t → h u ≠ h t) :
+    traceTape x rs t (tracePos rs t) = (rs p).write := by
+  have hp := hpos p hlt.le
+  have ht := hpos t le_rfl
+  rw [traceTape_eq_of_ne x rs (a := p + 1) hlt, traceTape,
+    show tracePos rs p = tracePos rs t by omega, Function.update_self]
+  intro u hpu hut
+  have := hne u hpu hut
+  have := hpos u hut.le
+  omega
+
 private theorem vadj_self (M : SingleTapeNTMDesc) (v : StepVertex) : vadj M v v = false := by
   simp [vadj]
+
+private theorem validActive_eq_true_iff {M : SingleTapeNTMDesc} {x : List ℕ} {k t h p : ℕ}
+    {r : SingleTapeNTMTransition} :
+    validActive M x k t h p r = true ↔
+      1 ≤ h ∧ (t = 0 → h = k ∧ r.state = M.start) ∧
+        (t + 1 = k → r.nextState ∈ M.accept) ∧ (p = t → r.read = initCell x k h) := by
+  simp only [validActive, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+    decide_eq_true_eq, decide_eq_false_iff_not, imp_iff_not_or, and_assoc]
+
+private theorem activeCompat_eq_true_iff {v w : StepVertex} :
+    activeCompat v w = true ↔
+      (v.time + 1 = w.time → w.rule.state = v.rule.nextState ∧
+          w.head = moveNat v.head v.rule.move) ∧
+        (w.prev = w.time → v.head ≠ w.head) ∧
+        (v.time = w.prev → v.head = w.head ∧ w.rule.read = v.rule.write) ∧
+        (w.prev < v.time → v.head ≠ w.head) := by
+  simp only [activeCompat, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
+    decide_eq_true_eq, decide_eq_false_iff_not, imp_iff_not_or, and_assoc]
 
 private theorem mem_vertices_iff {M : SingleTapeNTMDesc} {x : List ℕ} {k : ℕ} {v : StepVertex} :
     v ∈ vertices M x k ↔
@@ -252,6 +296,13 @@ private theorem mem_vertices_iff {M : SingleTapeNTMDesc} {x : List ℕ} {k : ℕ
   · rintro (⟨rfl, ht, hh, hp, hr, hv⟩ | ⟨rfl, ht, hpos, rfl, rfl, rfl⟩)
     · exact .inl ⟨t, ht, h, hh, p, Nat.lt_succ_iff.mpr hp, r, ⟨hr, hv⟩, rfl, rfl, rfl, rfl, rfl⟩
     · exact .inr ⟨t, ⟨ht, hpos⟩, rfl, rfl, rfl, rfl, rfl⟩
+
+private theorem active_slot_spec {M : SingleTapeNTMDesc} {x : List ℕ} {k t : ℕ} {v : StepVertex}
+    (hv : v ∈ vertices M x k ∧ v.time = t) (ha : v.active = true) :
+    v.prev ≤ t ∧ v.rule ∈ M.transitions ∧ validActive M x k t v.head v.prev v.rule = true := by
+  rcases mem_vertices_iff.mp hv.1 with ⟨_, _, _, hp, hr, hva⟩ | ⟨hf, _⟩
+  · exact ⟨hv.2 ▸ hp, hr, hv.2 ▸ hva⟩
+  · simp [ha] at hf
 
 /-! ### Completeness: accepting run to clique -/
 
@@ -320,29 +371,20 @@ private theorem traceVertex_mem {M : SingleTapeNTMDesc} {x : List ℕ} {k m t : 
     (hrs : ∀ j < m, rs j ∈ M.transitions ∧ (rs j).state = (traceCfg M.start x rs j).state ∧
       (rs j).read = (traceCfg M.start x rs j).tape.head) :
     traceVertex rs k m t ∈ vertices M x k := by
-  rw [mem_vertices_iff]
   dsimp only [traceVertex]
   split_ifs with htm
-  · obtain ⟨hcast, hge1, hlt2⟩ := shiftedHead_spec rs ht
+  · obtain ⟨_, hge1, hlt2⟩ := shiftedHead_spec rs ht
     obtain ⟨hple, hpeq, _⟩ := lastVisit_spec (shiftedHead rs k) t
-    refine .inl ⟨rfl, ht, hlt2, hple, (hrs t htm).1, ?_⟩
-    simp only [validActive, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
-      decide_eq_true_eq, decide_eq_false_iff_not]
-    refine ⟨⟨⟨hge1, ?_⟩, ?_⟩, ?_⟩
-    · rcases eq_or_ne t 0 with rfl | hne
-      · exact .inr ⟨by simp [shiftedHead, tracePos], (hrs 0 htm).2.1⟩
-      · exact .inl hne
-    · exact (eq_or_ne (t + 1) k).elim (fun h => .inr (by rwa [show t = m - 1 by omega])) .inl
-    · rcases eq_or_ne (lastVisit (shiftedHead rs k) t) t with heq | hne
-      · refine .inr ?_
-        rw [(hrs t htm).2.2, (traceCfg_represents M.start x rs t).head,
-          traceTape_eq_of_ne x rs (Nat.zero_le t), traceTape,
-          initCell_eq_tapeOfList, hcast, add_sub_cancel_right]
-        intro u _ hut hpos
-        have hu := (shiftedHead_spec rs (hut.trans ht)).1
-        exact hpeq heq u hut (by omega)
-      · exact .inl hne
-  · exact .inr ⟨rfl, ht, show 0 < t by omega, rfl, rfl, rfl⟩
+    refine mem_vertices_iff.mpr (.inl ⟨rfl, ht, hlt2, hple, (hrs t htm).1, by
+      dsimp only
+      refine validActive_eq_true_iff.mpr ⟨hge1,
+        fun h0 => h0 ▸ ⟨by simp [shiftedHead, tracePos], (hrs 0 hm0).2.1⟩,
+        fun _ => (show t = m - 1 by omega) ▸ hlast, fun heq => ?_⟩
+      rw [(hrs t htm).2.2, (traceCfg_represents M.start x rs t).head]
+      exact traceTape_eq_initCell x rs k t (shiftedHead rs k)
+        (fun u hu => by have := (shiftedHead_spec rs (Nat.lt_of_le_of_lt hu ht)).1; omega)
+        (hpeq heq)⟩)
+  · exact mem_vertices_iff.mpr (.inr ⟨rfl, ht, show 0 < t by omega, rfl, rfl, rfl⟩)
 
 private theorem traceVertex_vadj {M : SingleTapeNTMDesc} {x : List ℕ} {k m s t : ℕ}
     (hst : s < t) (htk : t < k) {rs : ℕ → SingleTapeNTMTransition}
@@ -352,34 +394,23 @@ private theorem traceVertex_vadj {M : SingleTapeNTMDesc} {x : List ℕ} {k m s t
     vadj M (traceVertex rs k m s) (traceVertex rs k m t) = true := by
   dsimp only [traceVertex]
   split_ifs with hsm htm htm
-  · obtain ⟨hcs, hge1, _⟩ := shiftedHead_spec rs (hst.trans htk)
+  · obtain ⟨_, hge1, _⟩ := shiftedHead_spec rs (hst.trans htk)
     obtain ⟨hct, _, _⟩ := shiftedHead_spec rs htk
     obtain ⟨_, hpeq, hplt⟩ := lastVisit_spec (shiftedHead rs k) t
-    simp only [vadj, hst, decide_true, ↓reduceIte, Bool.true_and, activeCompat, Bool.and_eq_true,
-      Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not]
-    refine ⟨⟨⟨?_, ?_⟩, ?_⟩, ?_⟩
-    · rcases eq_or_ne (s + 1) t with rfl | hne
-      · refine .inr ⟨(hrs (s + 1) htm).2.1, ?_⟩
-        have hmv := natCast_moveNat hge1 (rs s).move
-        simp only [tracePos] at hct
-        omega
-      · exact .inl hne
-    · exact (eq_or_ne (lastVisit (shiftedHead rs k) t) t).elim (fun h => .inr (hpeq h s hst)) .inl
-    · rcases eq_or_ne s (lastVisit (shiftedHead rs k) t) with heq | hne
-      · obtain ⟨hhs, hno⟩ := hplt (heq ▸ hst)
-        rw [← heq] at hhs hno
-        have hps : tracePos rs s = tracePos rs t := by omega
-        refine .inr ⟨hhs, ?_⟩
-        rw [(hrs t htm).2.2, (traceCfg_represents M.start x rs t).head,
-          traceTape_eq_of_ne x rs (a := s + 1) (by omega), traceTape,
-          ← hps, Function.update_self]
-        intro u hsu hut hpu
-        have hu := (shiftedHead_spec rs (hut.trans htk)).1
-        exact hno u (by omega) hut (by omega)
-      · exact .inl hne
-    · by_cases hps : lastVisit (shiftedHead rs k) t < s
-      · exact .inr ((hplt (hps.trans hst)).2 s hps hst)
-      · exact .inl hps
+    simp only [vadj, hst, decide_true, ↓reduceIte, Bool.true_and, activeCompat_eq_true_iff]
+    refine ⟨fun hst1 => ?_, fun h => hpeq h s hst, fun hsp => ?_,
+      fun h => (hplt (h.trans hst)).2 s h hst⟩
+    · subst hst1
+      have hmv := natCast_moveNat hge1 (rs s).move
+      simp only [tracePos] at hct
+      exact ⟨(hrs (s + 1) htm).2.1, by omega⟩
+    · obtain ⟨hhs, hno⟩ := hplt (hsp ▸ hst)
+      rw [← hsp] at hhs hno
+      refine ⟨hhs, ?_⟩
+      rw [(hrs t htm).2.2, (traceCfg_represents M.start x rs t).head]
+      exact traceTape_eq_write x rs k s t (shiftedHead rs k) hst
+        (fun u hu => by have := (shiftedHead_spec rs (Nat.lt_of_le_of_lt hu htk)).1; omega)
+        hhs hno
   · simp only [vadj, hst, decide_true, ↓reduceIte, Bool.false_eq_true, Bool.true_and,
       Bool.or_eq_true, Bool.not_eq_true', decide_eq_true_eq, decide_eq_false_iff_not]
     exact (eq_or_ne (s + 1) t).elim (fun h => .inr (by rwa [show s = m - 1 by omega])) .inl
@@ -392,26 +423,21 @@ private theorem clique_of_trace {M : SingleTapeNTMDesc} {x : List ℕ} {k m : �
     (hrs : ∀ t < m, rs t ∈ M.transitions ∧ (rs t).state = (traceCfg M.start x rs t).state ∧
       (rs t).read = (traceCfg M.start x rs t).tape.head) :
     (⟨Graph.ofAdj (vertices M x k) (vadj M), k⟩ : CliqueInstance) ∈ Clique := by
-  have hlast : (rs (m - 1)).nextState ∈ M.accept := by
-    have hm : m = (m - 1) + 1 := by omega
-    rwa [hm] at hacc
+  have hlast : (rs (m - 1)).nextState ∈ M.accept := (show m = (m - 1) + 1 by omega) ▸ hacc
   have htime : ∀ t, (traceVertex rs k m t).time = t := fun t => by
-    dsimp only [traceVertex]
-    split_ifs <;> rfl
-  rw [Graph.mem_Clique_ofAdj_iff_entries (vadj_self M)]
-  refine ⟨(Finset.range k).image (traceVertex rs k m), ?_, ?_, ?_⟩
-  · rw [Finset.card_image_of_injective _ fun a b hab => by
-      simpa [htime] using congrArg StepVertex.time hab, Finset.card_range]
-  · intro w hw
-    obtain ⟨t, ht, rfl⟩ := Finset.mem_image.mp hw
-    exact traceVertex_mem hm0 hmk (Finset.mem_range.mp ht) hlast hrs
-  · intro a ha b hb hab
-    obtain ⟨s, hs, rfl⟩ := Finset.mem_image.mp ha
-    obtain ⟨t, ht, rfl⟩ := Finset.mem_image.mp hb
-    have hne : s ≠ t := fun h => hab (congrArg (traceVertex rs k m) h)
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · simp [traceVertex_vadj hlt (Finset.mem_range.mp ht) hlast hrs]
-    · simp [traceVertex_vadj hgt (Finset.mem_range.mp hs) hlast hrs]
+    unfold traceVertex; split_ifs <;> rfl
+  refine (Graph.mem_Clique_ofAdj_iff_entries (vadj_self M)).mpr
+    ⟨(Finset.range k).image (traceVertex rs k m), ?_, ?_, ?_⟩
+  · rw [Finset.card_image_of_injective _ fun a b h => by
+      simpa [htime] using congrArg StepVertex.time h, Finset.card_range]
+  · simp only [Finset.mem_image, Finset.mem_range, forall_exists_index, and_imp]
+    rintro _ t ht rfl
+    exact traceVertex_mem hm0 hmk ht hlast hrs
+  · simp only [Finset.mem_image, Finset.mem_range, forall_exists_index, and_imp, Bool.or_eq_true]
+    rintro _ s hs rfl _ t ht rfl hab
+    exact (lt_or_gt_of_ne fun h => hab (congrArg _ h)).elim
+      (fun hlt => .inl (traceVertex_vadj hlt ht hlast hrs))
+      (fun hgt => .inr (traceVertex_vadj hgt hs hlast hrs))
 
 /-! ### Soundness: clique to accepting run -/
 
@@ -421,55 +447,34 @@ private theorem exists_slot_family {M : SingleTapeNTMDesc} {x : List ℕ} {k : �
       ∀ s t, s < t → t < k → vadj M (v s) (v t) = true := by
   classical
   obtain ⟨T, hcard, hmem, hadj⟩ := (Graph.mem_Clique_ofAdj_iff_entries (vadj_self M)).mp hcl
-  have hsub : T.image StepVertex.time ⊆ Finset.range k := by
-    intro t ht
-    obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp ht
-    rcases mem_vertices_iff.mp (hmem w hw) with ⟨_, hlt, _⟩ | ⟨_, hlt, _⟩ <;>
-      exact Finset.mem_range.mpr hlt
-  have hinj : Set.InjOn StepVertex.time T := by
-    intro a ha b hb hab
-    by_contra hne
-    have h := hadj a ha b hb hne
-    simp [vadj, hab] at h
-  have himg : T.image StepVertex.time = Finset.range k :=
-    Finset.eq_of_subset_of_card_le hsub
-      (by rw [Finset.card_image_of_injOn hinj, hcard, Finset.card_range])
-  have hex : ∀ t, ∃ w, t < k → w ∈ T ∧ w.time = t := fun t => by
-    by_cases ht : t < k
-    · have : t ∈ T.image StepVertex.time := himg.symm ▸ Finset.mem_range.mpr ht
-      obtain ⟨w, hw, hwt⟩ := Finset.mem_image.mp this
-      exact ⟨w, fun _ => ⟨hw, hwt⟩⟩
-    · exact ⟨⟨0, 0, 0, false, dummyRule⟩, fun h => (ht h).elim⟩
-  choose v hv using hex
+  have hinj : Set.InjOn StepVertex.time T := fun a ha b hb hab => by_contra fun hne => by
+    simpa [vadj, hab] using hadj a ha b hb hne
+  have himg : T.image StepVertex.time = Finset.range k := Finset.eq_of_subset_of_card_le
+    (Finset.image_subset_iff.mpr fun w hw =>
+      Finset.mem_range.mpr ((mem_vertices_iff.mp (hmem w hw)).elim (·.2.1) (·.2.1)))
+    (by rw [Finset.card_image_of_injOn hinj, hcard, Finset.card_range])
+  let v : ℕ → StepVertex := fun t => if ht : t < k then
+    (Finset.mem_image.mp (himg.symm ▸ Finset.mem_range.mpr ht)).choose
+  else ⟨0, 0, 0, false, dummyRule⟩
+  have hv : ∀ t < k, v t ∈ T ∧ (v t).time = t := fun t ht => by
+    simpa [v, ht] using (Finset.mem_image.mp (himg.symm ▸ Finset.mem_range.mpr ht)).choose_spec
   refine ⟨v, fun t ht => ⟨hmem _ (hv t ht).1, (hv t ht).2⟩, fun s t hst htk => ?_⟩
-  obtain ⟨hsT, hst'⟩ := hv s (hst.trans htk)
-  obtain ⟨htT, htt'⟩ := hv t htk
-  have hne : v s ≠ v t := fun h => by have := congrArg StepVertex.time h; omega
-  have h := Bool.or_eq_true_iff.mp (hadj _ hsT _ htT hne)
-  rcases h with h | h
-  · exact h
-  · simp [vadj, hst', htt', show ¬ t < s by omega] at h
+  have hne : v s ≠ v t := fun h => Nat.ne_of_lt hst
+    (by rw [← (hv s (hst.trans htk)).2, ← (hv t htk).2, h])
+  simpa [vadj, (hv s (hst.trans htk)).2, (hv t htk).2, hst, show ¬ t < s by omega] using
+    hadj _ (hv s (hst.trans htk)).1 _ (hv t htk).1 hne
 
 private theorem active_prefix_pos {M : SingleTapeNTMDesc} {x : List ℕ} {k m : ℕ}
     {v : ℕ → StepVertex} (htime : ∀ t < m, (v t).time = t)
     (hval : ∀ t < m, validActive M x k t (v t).head (v t).prev (v t).rule = true)
     (hcmp : ∀ s t, s < t → t < m → activeCompat (v s) (v t) = true) :
     ∀ t < m, tracePos (fun j => (v j).rule) t = ((v t).head : ℤ) - k
-  | 0, h0 => by
-    have hva := hval 0 h0
-    simp only [validActive, decide_true, Bool.not_true, Bool.false_or, Bool.and_eq_true,
-      decide_eq_true_eq] at hva
-    simp [tracePos, hva.1.1.2.1]
+  | 0, h0 => by simp [tracePos, ((validActive_eq_true_iff.mp (hval 0 h0)).2.1 rfl).1]
   | t + 1, ht => by
-    have hva := hval t (by omega)
-    have hge1 : 1 ≤ (v t).head := by
-      simp only [validActive, Bool.and_eq_true, decide_eq_true_eq] at hva
-      exact hva.1.1.1
-    have hc := hcmp t (t + 1) (Nat.lt_succ_self t) ht
-    simp only [activeCompat, htime t (by omega), htime (t + 1) ht, decide_true,
-      Bool.not_true, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at hc
-    rw [tracePos, active_prefix_pos htime hval hcmp t (by omega), hc.1.1.1.2,
-      natCast_moveNat hge1]
+    have hge1 := (validActive_eq_true_iff.mp (hval t (by omega))).1
+    have hc := (activeCompat_eq_true_iff.mp (hcmp t (t + 1) (Nat.lt_succ_self t) ht)).1
+      (by simp [htime t (by omega), htime (t + 1) ht])
+    rw [tracePos, active_prefix_pos htime hval hcmp t (by omega), hc.2, natCast_moveNat hge1]
     omega
 
 private theorem active_prefix_read {M : SingleTapeNTMDesc} {x : List ℕ} {k m t : ℕ}
@@ -480,36 +485,17 @@ private theorem active_prefix_read {M : SingleTapeNTMDesc} {x : List ℕ} {k m t
     (v t).rule.read =
       traceTape x (fun i => (v i).rule) t (tracePos (fun i => (v i).rule) t) := by
   rcases Nat.eq_or_lt_of_le hple with hpeq | hplt
-  · simp only [validActive, hpeq, decide_true, Bool.not_true, Bool.false_or, Bool.and_eq_true,
-      decide_eq_true_eq] at hva
-    rw [hva.2, initCell_eq_tapeOfList, ← hpos t ht,
-      traceTape_eq_of_ne x (fun i => (v i).rule) (Nat.zero_le t), traceTape]
-    intro u _ hut hpu
-    have hc := hcmp u t hut ht
-    simp only [activeCompat, htime t ht, hpeq, decide_true, Bool.not_true,
-      Bool.false_or, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hc
-    have hu := hpos u (hut.trans ht)
-    have ht' := hpos t ht
-    exact hc.1.1.2 (by omega)
-  · have hcp := hcmp (v t).prev t hplt ht
-    simp only [activeCompat, htime (v t).prev (hplt.trans ht), decide_true, Bool.not_true,
-      Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at hcp
-    have hpp : tracePos (fun i => (v i).rule) (v t).prev = tracePos (fun i => (v i).rule) t := by
-      have hp' := hpos (v t).prev (hplt.trans ht)
-      have ht' := hpos t ht
-      have hheq := hcp.1.2.1
-      omega
-    rw [traceTape_eq_of_ne x (fun i => (v i).rule) (a := (v t).prev + 1) (by omega),
-      traceTape, ← hpp, Function.update_self]
-    · exact hcp.1.2.2
-    · intro u hpu hut hup
-      have hcu := hcmp u t hut ht
-      have hlt : (v t).prev < u := by omega
-      simp only [activeCompat, htime u (hut.trans ht), hlt, decide_true, Bool.not_true,
-        Bool.false_or, Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at hcu
-      have hu := hpos u (hut.trans ht)
-      have ht' := hpos t ht
-      exact hcu.2 (by omega)
+  · rw [(validActive_eq_true_iff.mp hva).2.2.2 hpeq]
+    exact (traceTape_eq_initCell x _ k t _ (fun u hu => hpos u (Nat.lt_of_le_of_lt hu ht))
+      fun u hut => (activeCompat_eq_true_iff.mp (hcmp u t hut ht)).2.1
+        (by rw [htime t ht, hpeq])).symm
+  · have hcp := (activeCompat_eq_true_iff.mp (hcmp (v t).prev t hplt ht)).2.2.1
+      (htime (v t).prev (hplt.trans ht))
+    rw [hcp.2]
+    exact (traceTape_eq_write x _ k (v t).prev t _ hplt
+      (fun u hu => hpos u (Nat.lt_of_le_of_lt hu ht)) hcp.1 fun u hpu hut =>
+        (activeCompat_eq_true_iff.mp (hcmp u t hut ht)).2.2.2
+          (by rw [htime u (hut.trans ht)]; omega)).symm
 
 private theorem accepts_of_active_prefix {M : SingleTapeNTMDesc} {x : List ℕ} {k m : ℕ}
     (hm0 : 0 < m) (hmk : m ≤ k) {v : ℕ → StepVertex}
@@ -521,82 +507,43 @@ private theorem accepts_of_active_prefix {M : SingleTapeNTMDesc} {x : List ℕ} 
   let rs : ℕ → SingleTapeNTMTransition := fun t => (v t).rule
   have htime : ∀ t < m, (v t).time = t := fun t ht => (hv t (ht.trans_le hmk)).2
   have hval : ∀ t < m, (v t).prev ≤ t ∧ rs t ∈ M.transitions ∧
-      validActive M x k t (v t).head (v t).prev (rs t) = true := by
-    intro t ht
-    obtain ⟨hm', htm⟩ := hv t (ht.trans_le hmk)
-    rcases mem_vertices_iff.mp hm' with ⟨_, _, _, hp, hr, hva⟩ | ⟨hf, _⟩
-    · rw [htm] at hp hva
-      exact ⟨hp, hr, hva⟩
-    · simp [hact t ht] at hf
+      validActive M x k t (v t).head (v t).prev (rs t) = true :=
+    fun t ht => active_slot_spec (hv t (ht.trans_le hmk)) (hact t ht)
   have hcmp : ∀ s t, s < t → t < m → activeCompat (v s) (v t) = true := fun s t hst htm => by
     simpa [vadj, htime s (hst.trans htm), htime t htm, hst,
       hact s (hst.trans htm), hact t htm] using hadj s t hst (htm.trans_le hmk)
   have hpos := active_prefix_pos htime (fun t ht => (hval t ht).2.2) hcmp
-  have hrun : ∀ t ≤ m, RelatesInSteps M.Step (Cfg.mk₁ M.start x) (traceCfg M.start x rs t) t := by
-    intro t
-    induction t with
-    | zero => intro _; exact .refl _
-    | succ t ih =>
-      intro ht
-      have htm : t < m := ht
-      have hst : (rs t).state = (traceCfg M.start x rs t).state := by
-        cases t with
-        | zero =>
-          have hva := (hval 0 htm).2.2
-          simp only [validActive, decide_true, Bool.not_true, Bool.false_or, Bool.and_eq_true,
-            decide_eq_true_eq] at hva
-          exact hva.1.1.2.2
-        | succ s =>
-          have hc := hcmp s (s + 1) (Nat.lt_succ_self s) htm
-          simp only [activeCompat, htime s (by omega), htime (s + 1) htm, decide_true,
-            Bool.not_true, Bool.false_or, Bool.and_eq_true, decide_eq_true_eq] at hc
-          exact hc.1.1.1.1
-      have hrd := active_prefix_read htm htime (hval t htm).1 (hval t htm).2.2 hcmp hpos
-      exact (ih htm.le).tail _ _ _ _
-        ⟨rs t, (hval t htm).2.1, hst, hrd.trans (traceCfg_represents M.start x rs t).head.symm, rfl⟩
-  refine ⟨traceCfg M.start x rs m, ⟨m, hmk, hrun m le_rfl⟩, ?_⟩
-  have hm : m = (m - 1) + 1 := by omega
-  rwa [hm]
+  have hrun : ∀ t ≤ m, RelatesInSteps M.Step (Cfg.mk₁ M.start x) (traceCfg M.start x rs t) t :=
+    Nat.rec (fun _ => .refl _) fun t ih ht => by
+      have hst : (rs t).state = (traceCfg M.start x rs t).state := match t with
+        | 0 => ((validActive_eq_true_iff.mp (hval 0 ht).2.2).2.1 rfl).2
+        | s + 1 => ((activeCompat_eq_true_iff.mp (hcmp s (s + 1) (by omega) ht)).1
+          (by simp [htime s (by omega), htime (s + 1) ht])).1
+      exact (ih (by omega)).tail _ _ _ _ ⟨rs t, (hval t ht).2.1, hst,
+        (active_prefix_read ht htime (hval t ht).1 (hval t ht).2.2 hcmp hpos).trans
+          (traceCfg_represents M.start x rs t).head.symm, rfl⟩
+  exact ⟨traceCfg M.start x rs m, ⟨m, hmk, hrun m le_rfl⟩,
+    (show m = (m - 1) + 1 by omega) ▸ hacc⟩
 
 private theorem accepts_of_clique {M : SingleTapeNTMDesc} {x : List ℕ} {k : ℕ} (hk : 0 < k)
     (hcl : (⟨Graph.ofAdj (vertices M x k) (vadj M), k⟩ : CliqueInstance) ∈ Clique) :
     M.AcceptsWithin x k := by
-  classical
   obtain ⟨v, hv, hadj⟩ := exists_slot_family hcl
-  have hex : ∃ t, ¬ (t < k ∧ (v t).active = true) := ⟨k, by simp⟩
-  let m := Nat.find hex
-  have hmk : m ≤ k := Nat.find_min' hex (by simp)
-  have hact : ∀ t < m, (v t).active = true := fun t ht =>
-    (not_not.mp (Nat.find_min hex ht)).2
-  have hv0 : (v 0).active = true := by
-    obtain ⟨hm0, ht0⟩ := hv 0 hk
-    rcases mem_vertices_iff.mp hm0 with ⟨ha, _⟩ | ⟨_, _, hpos, _⟩
-    · exact ha
-    · omega
-  have hm0 : 0 < m := by
-    by_contra h
-    have hm_eq : m = 0 := by omega
-    have hns := Nat.find_spec hex
-    rw [show Nat.find hex = 0 from hm_eq] at hns
-    exact hns ⟨hk, hv0⟩
+  obtain ⟨m, hmk, hm_spec, hm_min⟩ :=
+    Nat.exists_least_le (P := fun t => ¬ (t < k ∧ (v t).active = true)) (b := k) (by simp)
+  have hact : ∀ t < m, (v t).active = true := fun t ht => (not_not.mp (hm_min t ht)).2
+  have hm0 : 0 < m := Nat.pos_of_ne_zero fun h => hm_spec <| h ▸ ⟨hk,
+    (mem_vertices_iff.mp (hv 0 hk).1).elim (·.1) fun hf => False.elim <| by
+      have := (hv 0 hk).2; omega⟩
   have hacc : (v (m - 1)).rule.nextState ∈ M.accept := by
-    rcases Nat.eq_or_lt_of_le hmk with hmeq | hmlt
-    · obtain ⟨hm', ht'⟩ := hv (m - 1) (by omega)
-      rcases mem_vertices_iff.mp hm' with ⟨_, _, _, _, _, hva⟩ | ⟨hf, _⟩
-      · have htk : (v (m - 1)).time + 1 = k := by omega
-        simp only [validActive, htk, decide_true, Bool.not_true, Bool.false_or, Bool.and_eq_true,
-          decide_eq_true_eq] at hva
-        exact hva.1.2
-      · simp [hact (m - 1) (by omega)] at hf
-    · have hmf : (v m).active = false := by
-        have hns := Nat.find_spec hex
-        cases h : (v m).active
-        · rfl
-        · exact (hns ⟨hmlt, h⟩).elim
-      have h := hadj (m - 1) m (by omega) hmlt
-      have hsucc : (m - 1) + 1 = m := by omega
+    rcases Nat.eq_or_lt_of_le hmk with rfl | hmlt
+    · exact (validActive_eq_true_iff.mp
+        (active_slot_spec (hv (m - 1) (by omega)) (hact (m - 1) (by omega))).2.2).2.2.1
+        (by omega)
+    · have hmf : (v m).active = false := Bool.eq_false_iff.mpr fun h => hm_spec ⟨hmlt, h⟩
       simpa [vadj, (hv (m - 1) (by omega)).2, (hv m hmlt).2, hact (m - 1) (by omega), hmf,
-        hsucc, show m - 1 < m by omega] using h
+        show m - 1 < m by omega, show m - 1 + 1 = m by omega] using
+        hadj (m - 1) m (by omega) hmlt
   exact accepts_of_active_prefix hm0 hmk hv hadj hact hacc
 
 /-- **Correctness of `ShortTMAcceptance.toClique`.** -/
@@ -604,28 +551,22 @@ theorem toClique_mem_Clique_iff (a : ShortTMAcceptanceInstance) :
     toClique a ∈ Clique ↔ a ∈ ShortTMAcceptance := by
   rcases a with ⟨M, x, k⟩
   simp only [toClique, toCliqueAux, mem_ShortTMAcceptance]
-  by_cases hstart : M.start ∈ M.accept
-  · simp only [hstart, decide_true, ↓reduceIte, mem_Clique_iff_mk]
-    exact ⟨fun _ => ⟨Cfg.mk₁ M.start x, (RelatesWithinSteps.refl _).mono (Nat.zero_le _), hstart⟩,
+  split_ifs with hstart hk
+  · simp only [decide_eq_true_eq] at hstart
+    simp only [mem_Clique_iff_mk]
+    exact ⟨fun _ => (M.acceptsWithin_zero_iff x |>.mpr hstart).mono (Nat.zero_le k),
       fun _ => ⟨∅, by simp, by simp⟩⟩
-  · simp only [hstart, decide_false, Bool.false_eq_true, ↓reduceIte]
-    by_cases hk : k = 0
-    · subst hk
-      simp only [decide_true, ↓reduceIte, SingleTapeNTMDesc.acceptsWithin_zero_iff, hstart,
-        iff_false]
-      intro hcl
-      have := Graph.le_card_of_mem_Clique hcl
-      simp at this
-    · simp only [hk, decide_false, Bool.false_eq_true, ↓reduceIte]
-      refine ⟨accepts_of_clique (Nat.pos_of_ne_zero hk), ?_⟩
-      rintro ⟨c', ⟨m, hmk, hrun⟩, hacc⟩
-      have hm0 : 0 < m := by
-        by_contra h
-        obtain rfl : m = 0 := by omega
-        cases hrun.zero
-        exact hstart hacc
-      obtain ⟨rs, rfl, hrs⟩ := exists_trace_of_relatesInSteps M x hrun
-      exact clique_of_trace hm0 hmk hacc hrs
+  · simp only [decide_eq_true_eq] at hstart hk
+    subst hk
+    simp only [SingleTapeNTMDesc.acceptsWithin_zero_iff, hstart, iff_false]
+    exact fun h => absurd (Graph.le_card_of_mem_Clique h) (by simp)
+  · simp only [decide_eq_true_eq] at hstart hk
+    refine ⟨accepts_of_clique (Nat.pos_of_ne_zero hk), ?_⟩
+    rintro ⟨c', ⟨m, hmk, hrun⟩, hacc⟩
+    have hm0 : 0 < m := Nat.pos_of_ne_zero fun hm => by
+      subst hm; cases hrun.zero; exact hstart hacc
+    obtain ⟨rs, rfl, hrs⟩ := exists_trace_of_relatesInSteps M x hrun
+    exact clique_of_trace hm0 hmk hacc hrs
 
 /-! ### FPT-time computability -/
 
