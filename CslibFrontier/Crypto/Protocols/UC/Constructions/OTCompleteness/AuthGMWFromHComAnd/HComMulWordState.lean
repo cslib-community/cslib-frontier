@@ -1738,28 +1738,23 @@ theorem fHComMulWord_exists_linear_cert {cap : ℕ → ℕ}
       ((ComputableInPolyTime.fst _ _).comp hcomMulPartyPort.queryDecoder.computableInPolyTime)
   let baseCert := (fHComMulWordCert hcap).toProtocol
   refine ⟨baseCert.routeCorrupt hparty, fun p q s y hy => ?_⟩
-  have hb := baseCert.routeCorrupt_step_bounds hparty (fun _ L => 64 * L + 256)
-    (fun _ _ => by omega) (fun _ => by decide)
-    (fun p i x s r s' hr => by
-      dsimp only [baseCert, IdealFunctionality.PPTCertificate.toProtocol,
-        IdealFunctionality.toProtocol, fHComMulWord, StateT.run] at hr
+  have hb := routeCorrupt_step_bounds ((fHComMulWord cap).toProtocol p.secParam p.corrupted)
+    p.corrupted WordInterface.empty p.replyBound hcomMulPartyPort hcomMulBackPort
+    (fun s => (encHComMulWordState s).length) (fun L => 64 * L + 256)
+    (fun _ => by omega) (by decide) hy
+    (fun i x _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run] at hr
       rw [ProbOracleComp.sample_pure] at hr
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
-      have hcodec : (baseCert.codec p.secParam p.corrupted).enc s = encHComMulWordState s := rfl
-      rw [hcodec]
       exact ⟨le_trans (HComMulWordState.length_reply_stepInput_le i x s) (by omega),
         le_trans (HComMulWordState.length_stepInput_le (i, x) s) (by omega)⟩)
-    (fun p bq s r s' hr => by
-      dsimp only [baseCert, IdealFunctionality.PPTCertificate.toProtocol,
-        IdealFunctionality.toProtocol, fHComMulWord, StateT.run] at hr
+    (fun bq _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fHComMulWord, StateT.run] at hr
       rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample] at hr
       obtain ⟨u, hu⟩ := mem_support_stepBackdoor hr
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj hu
-      have hcodec : (baseCert.codec p.secParam p.corrupted).enc s = encHComMulWordState s := rfl
-      rw [hcodec]
       exact ⟨le_trans (HComMulWordState.length_reply_stepBackdoorWith_le u bq s) (by omega),
         le_trans (HComMulWordState.length_stepBackdoorWith_le u bq s) (by omega)⟩)
-    p q s y hy
   exact ⟨hb.1.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm),
     hb.2.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm)⟩
 
