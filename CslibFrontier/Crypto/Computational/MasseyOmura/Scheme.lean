@@ -312,7 +312,9 @@ time. -/
     IsPPTOn enc encMOKeyPairs (fun a => F.masseyOmuraSampleKeys (n a) (d a)) := by
   realize_ppt [masseyOmuraSampleKeys]
 
-/-- Pass 1 (Alice → Bob): mask the encoded plaintext word with Alice's encryption exponent `eA`. -/
+/-- Pass 1 (Alice → Bob): mask the encoded plaintext word with Alice's encryption exponent `eA`.
+The input `msgWord` is assumed to be a canonical group encoding `F.encode d m` (as in
+`masseyOmuraRun_encode_eq` and `masseyOmuraDecrypt_run`). -/
 @[expose] def masseyOmuraPass1 (d : F.Desc) (eA : ℕ) (msgWord : List Bool) : List Bool :=
   F.smul (d, eA, msgWord)
 
@@ -338,10 +340,6 @@ open PrimeOrderGroupFamily Probability Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.MasseyOmura (Transcript)
 
 variable (F : DecodablePrimeOrderGroupFamily)
-
-attribute [local program_certificate]
-  PrimeOrderGroupFamily.isPPTOn_masseyOmuraKeyGen
-  PrimeOrderGroupFamily.isPPTOn_masseyOmuraSampleKeys
 
 /-! ### Subgroup- and non-identity-validated three-pass transitions -/
 
@@ -570,7 +568,8 @@ theorem masseyOmuraDecrypt_run (d : F.Desc) {eA dA eB dB : ℕ}
 
 /-- Full randomized strict-PPT execution of the Massey-Omura protocol returning `some ⟨t, pt⟩`
 with the public transcript and Bob's decrypted word when validation succeeds, and `none`
-otherwise. -/
+otherwise. For completeness (`masseyOmuraExec_complete`), `msgWord` is assumed to be a canonical
+group encoding `F.encode d m`. -/
 @[expose] noncomputable def masseyOmuraExec (n : ℕ) (d : F.Desc) (msgWord : List Bool) :
     ProbComp (Option MasseyOmuraExecOutput) := do
   let keys ← F.masseyOmuraSampleKeys n d

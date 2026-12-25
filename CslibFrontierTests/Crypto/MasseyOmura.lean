@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Computational.MasseyOmura.Scheme
 
@@ -217,28 +216,6 @@ example :
 
 /-! #### Negative regression checks: twist parity oracle, zero-residue, and identity -/
 
-private theorem schnorr_twist_isElem_false (d : SchnorrGroup.Desc) (hq : 2 < d.order) :
-    schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
-  have hp2 : 2 < d.modulus := by
-    have h1 := d.one_lt_generator
-    have h2 := d.generator_lt
-    omega
-  have hqOdd : Odd d.order := d.prime_order.odd_of_ne_two hq.ne'
-  rw [schnorrDecodableGroups_isElem]
-  simp only [SchnorrGroup.isElem, ofBits_bits, Bool.and_eq_false_iff, decide_eq_false_iff_not]
-  refine Or.inr fun ⟨_, _, hpow⟩ => ?_
-  have hcast : (((d.modulus - 1) ^ d.order % d.modulus : ℕ) : ZMod d.modulus) =
-      (-1 : ZMod d.modulus) := by
-    rw [ZMod.natCast_mod, Nat.cast_pow, Nat.cast_sub (by omega : 1 ≤ d.modulus), ZMod.natCast_self,
-      zero_sub, Nat.cast_one, hqOdd.neg_one_pow]
-  rw [hpow, Nat.cast_one] at hcast
-  have h20 : ((2 : ℕ) : ZMod d.modulus) = 0 := by
-    calc ((2 : ℕ) : ZMod d.modulus) = (1 : ZMod d.modulus) + 1 := by norm_cast
-      _ = 1 + (-1) := by rw [← hcast]
-      _ = 0 := add_neg_cancel 1
-  have hdvd : d.modulus ∣ 2 := (ZMod.natCast_eq_zero_iff 2 d.modulus).mp h20
-  exact Nat.not_lt.mpr (Nat.le_of_dvd (by omega) hdvd) hp2
-
 /-- Universal identity rejection across every `DecodablePrimeOrderGroupFamily`: `F.encode d 0` is
 deterministically rejected (`none`) across `masseyOmuraPass2`, `masseyOmuraPass3`,
 `masseyOmuraDecrypt`, `masseyOmuraRun`, `masseyOmuraMitMChallenge`, and `masseyOmuraMitM`. -/
@@ -279,7 +256,7 @@ example (n : ℕ) (d : SchnorrGroup.Desc) (hq : 2 < d.order)
       ProbComp.eval (schnorrDecodableGroups.masseyOmuraMitMChallenge n d uTwist) =
         PMF.pure none := by
   have htw : schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false :=
-    schnorr_twist_isElem_false d hq
+    schnorrDecodableGroups_isElem_modulus_sub_one_false d hq
   have hnil : schnorrDecodableGroups.isElem (d, []) = false := by
     rw [schnorrDecodableGroups_isElem]
     have h0 : ofBits [] = 0 := rfl
