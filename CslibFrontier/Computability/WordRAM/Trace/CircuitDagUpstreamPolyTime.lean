@@ -123,7 +123,7 @@ theorem argPrevBounded_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily} {K
 /-! ### The consumer, upstream, terminal-port and pair-word queries -/
 
 /-- The node count of a computed DAG is polynomial-time in unary. -/
-private theorem nodeCount_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily}
+theorem nodeCount_polyTime {D : γ → Dag WireExpr SubstExpr AugFamily}
     (hD : ComputableInPolyTime D encIn eAugDag) :
     ComputableInPolyTime (fun x => (D x).nodes.length) encIn encUnary :=
   (ComputableInPolyTime.length eAugNode (encL := encList eAugNode)).comp
