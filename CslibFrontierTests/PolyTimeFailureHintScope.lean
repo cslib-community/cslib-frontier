@@ -135,22 +135,37 @@ example (outerMissing innerMissing : List Bool → Bool) :
         saved.restore
     unless propMsg.contains "expected a polynomial-time goal" do
       throwError "expected non-polytime target rejection, got:\n{propMsg}"
-    -- Resource-limit and interrupt exceptions raised during tactic execution remain untouched.
-    let raises : Array (TacticM Unit × (Exception → Bool)) := #[
-      ((do Core.throwMaxHeartbeat `polytimeV2 `maxHeartbeats 1000), Exception.isMaxHeartbeat),
-      (throwMaxRecDepthAt (← getRef), Exception.isMaxRecDepth),
-      (throwInterruptException, Exception.isInterrupt)]
-    for (raise, isExpected) in raises do
-      let .error original ← observeAll raise | throwError "expected exception"
-      let .error caught ← observeAll do
-          try raise
-          catch ex =>
-            if ex.isInterrupt || ex.isRuntime then throw ex
-            throwError "wrapped"
-        | throwError "expected rethrown exception"
-      unless isExpected caught &&
-          (← caught.toMessageData.toString) == (← original.toMessageData.toString) do
-        throwError "resource or interrupt exception was altered"
+    -- Genuine resource-limit exceptions triggered directly inside `polytime` and
+    -- `Internal.proveMainGoal` must propagate unchanged rather than being caught or rewritten
+    -- into subterm hints.
+    let runUnderBudget (withBudget : TacticM Unit → TacticM Unit) (action : TacticM Unit) :
+        TacticM (Except Exception Unit) := do
+      let saved ← saveState
+      try observeAll (withBudget action)
+      finally saved.restore
+    let hbBudget (act : TacticM Unit) : TacticM Unit :=
+      Core.withCurrHeartbeats <|
+        withTheReader Core.Context (fun ctx => { ctx with maxHeartbeats := 1 }) act
+    let recBudget (act : TacticM Unit) : TacticM Unit :=
+      withTheReader Core.Context (fun ctx => { ctx with maxRecDepth := ctx.currRecDepth + 2 }) act
+    for (label, withBudget, isExpected) in #[
+        ("maxHeartbeats", hbBudget, Exception.isMaxHeartbeat),
+        ("maxRecDepth", recBudget, Exception.isMaxRecDepth)] do
+      let .error caughtTac ← runUnderBudget withBudget do
+          let g ← mkFreshExprSyntheticOpaqueMVar outerGoalTy
+          setGoals [g.mvarId!]
+          evalTactic (← `(tactic| polytime))
+        | throwError "expected {label} exception from polytime"
+      let tacMsg ← caughtTac.toMessageData.toString
+      unless isExpected caughtTac && !tacMsg.contains "polytime could not certify a subterm" do
+        throwError "polytime altered {label} exception:\n{tacMsg}"
+      let .error caughtMain ← runUnderBudget withBudget do
+          let g ← mkFreshExprSyntheticOpaqueMVar outerGoalTy
+          Internal.proveMainGoal g.mvarId!
+        | throwError "expected {label} exception from Internal.proveMainGoal"
+      let mainMsg ← caughtMain.toMessageData.toString
+      unless isExpected caughtMain do
+        throwError "Internal.proveMainGoal altered {label} exception:\n{mainMsg}"
     evalTactic (← `(tactic| rfl))
 
 end CslibFrontierTests.PolyTimeFailureHintScope

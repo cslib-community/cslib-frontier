@@ -11,13 +11,15 @@ import all CslibFrontier.Tactic.PolyTime.PlainBoundary
 
 /-! # Shared classification and filtered-table caching for plain search
 
-`polytime` and `ppt` classify each imported rule once per file (#1155), not once per call, and
-cache the filtered `fun_prop` theorem and property tables once per invocation across constructor
-leaves, fast-path fallback, and Aesop search nodes (#5976). These controls check that shared
-classification gives the answers a fresh one gives, that local attribute changes keep each call's
-outcome, that per-invocation filtered tables survive backtracking and invalidate on mid-tactic
-environment changes, that the per-call cost stays below its old floor, and that `ppt` failures
-name the subterm they could not certify.
+`PlainBoundary` (used by `ppt`, `realize_ppt`, and shared `funPropWithPlainBoundary`) classifies
+each imported rule once per file (#1155), not once per call, and caches the filtered `fun_prop`
+theorem and property tables once per invocation across constructor leaves, fast-path fallback, and
+Aesop search nodes (#5976). Meanwhile `polytime` runs its syntax-directed engine directly under the
+same plain raw-tidy boundary. These controls check that shared classification gives the answers a
+fresh one gives, that local attribute changes keep each `polytime` call's outcome, that
+per-invocation filtered tables survive backtracking and invalidate on mid-tactic environment
+changes, that repeated `polytime` calls stay well below their old heartbeat floor, and that `ppt`
+failures name the subterm they could not certify.
 -/
 
 open Lean Meta Elab Tactic Turing.MultiTapeTM Cslib.Tactic.PolyTime
@@ -61,9 +63,8 @@ local allow_unused_tactic expectSharedClassifications expectInvocationClassifica
 variable {α β : Type} {input : α ↪ List Bool} {enc : β ↪ List Bool}
 
 set_option maxHeartbeats 20000 in
--- Each call pays only for its own search once imported rules are classified. Classifying them
--- on every call made these eight calls cost about 36,000 heartbeats; with shared classification
--- they cost about 5,400, or 11,400 when this proof is the first to classify them.
+-- Regression budget: eight `polytime` calls must stay well within 20,000 heartbeats total
+-- (historically ~36,000 before shared classification and ~5,400-11,400 under Aesop).
 example (f g : List Bool → List Bool)
     (hf : ComputableInPolyTime f encBits encBits)
     (hg : ComputableInPolyTime g encBits encBits) :

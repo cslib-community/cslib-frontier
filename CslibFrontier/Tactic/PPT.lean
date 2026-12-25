@@ -1290,14 +1290,11 @@ private meta def runPPTFastThenFallback (fallback : TacticM Unit) : TacticM Unit
 
 open Lean Meta Elab Tactic in
 /-- Close plain deterministic `ComputableInPolyTime` subgoals inside `ppt`'s Aesop search using
-the syntax-directed `polytime` engine (preserving the global raw-tidy boundary). -/
+the syntax-directed `polytime` engine (enforcing the global raw-tidy boundary). -/
 @[aesop unsafe 95% tactic (rule_sets := [PPT])
   (index := [target Turing.MultiTapeTM.ComputableInPolyTime _ _ _])]
-meta def Internal.pptPlainPolytimeV2 : TacticM Unit := withMainContext do
-  let goal ← getMainGoal
-  Cslib.Tactic.PolyTime.V2.proveMainGoal goal
-  if ← Cslib.Tactic.PolyTime.V2.proofUsesGlobalRawTidy (mkMVar goal) then
-    throwError "ppt: plain proof referenced global raw tidy calculus"
+meta def Internal.pptPlainPolytime : TacticM Unit := withMainContext do
+  Cslib.Tactic.PolyTime.Internal.proveMainGoal (← getMainGoal)
   replaceMainGoal []
 
 open Lean Meta Elab Tactic in

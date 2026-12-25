@@ -688,7 +688,7 @@ example (pred : ℕ × ℕ → Bool)
   polytime
 
 -- Regression: upstream constants such as `BEq.beq`, `Decidable.decide`, and `List.idxOf` stay
--- unfoldable inside `certifiedProgramConstants`, so `List.idxOf` on a product type still unifies
+-- unfoldable inside `Internal.proveMainGoal`, so `List.idxOf` on a product type still unifies
 -- `instBEqProd` with `instBEqOfDecidableEq` alongside `==` and `decide (...)`.
 example :
     ComputableInPolyTime

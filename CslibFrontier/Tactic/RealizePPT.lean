@@ -95,40 +95,6 @@ section Meta
 
 open Lean Meta Elab Tactic Cslib.Tactic.Realize.PPTCommon
 
-/-- Collect finite-typed subterms covering all occurrences of `x`, preferring `Prod` projection
-chains (bottom-up on compound expressions). -/
-private meta partial def collectFiniteSubterms (x : FVarId) (inner : Array FVarId) (e : Expr)
-    (acc : Array Expr) (isRoot : Bool := false) : MetaM (Option (Array Expr)) := do
-  let e := e.consumeMData
-  unless e.containsFVar x do return some acc
-  let capturesInner := inner.any fun fv => e.containsFVar fv
-  let isFin : MetaM Bool := do
-    if isRoot || capturesInner || e == .fvar x then return false
-    let ty ← instantiateMVars (← inferType e)
-    if ty.hasExprMVar || ty.containsFVar x || inner.any fun fv => ty.containsFVar fv then
-      return false
-    return (← synthInstance? (← mkAppM ``Finite #[ty])).isSome
-  if isProdProjOf x e && (← isFin) then
-    return some (if acc.any (· == e) then acc else acc.push e)
-  if !capturesInner && e == .fvar x then return none
-  let descend : MetaM (Option (Array Expr)) := match e with
-    | .app f a => do
-      let some acc ← collectFiniteSubterms x inner f acc | return none
-      collectFiniteSubterms x inner a acc
-    | .lam n d b bi => do
-      let some acc ← collectFiniteSubterms x inner d acc | return none
-      withLocalDecl n bi d fun fv =>
-        collectFiniteSubterms x (inner.push fv.fvarId!) (b.instantiate1 fv) acc
-    | .letE n t v b _ => do
-      let some acc ← collectFiniteSubterms x inner v acc | return none
-      withLocalDeclD n t fun fv =>
-        collectFiniteSubterms x (inner.push fv.fvarId!) (b.instantiate1 fv) acc
-    | .proj _ _ s => collectFiniteSubterms x inner s acc
-    | _ => return none
-  if let some acc' ← descend then return some acc'
-  if ← isFin then return some (if acc.any (· == e) then acc else acc.push e)
-  return none
-
 private meta def runPlainFunProp (goal : MVarId) (maxSteps : Nat := 128) : MetaM Unit := do
   let rem ← (Lean.Elab.Tactic.run goal <| Term.withoutErrToSorry <| withoutRecover do
     Cslib.Tactic.PolyTime.Internal.funPropWithPlainBoundary maxSteps).run'
@@ -153,58 +119,15 @@ private meta def solveSubgoals (recSolve : MVarId → MetaM Unit) (sgs : List MV
     if let some inst ← synthInstance? ty then dg.assign inst
     else throwError "realize_ppt: undetermined parameter{indentExpr ty}"
 
-private meta def compRuleTable (encOut : Expr) : Array (Name × Array Name) :=
+private meta def realizeExtraRules (encOut : Expr) :
+    Array (Name × Array Name × Array Name) :=
   let bits := encOut.isConstOf ``encBits
-  let bitsOrMVar := bits || encOut.hasExprMVar
-  let natOrMVar := encOut.isConstOf ``encNat || encOut.hasExprMVar
-  let unaryOrMVar := encOut.isConstOf ``encUnary || encOut.hasExprMVar
-  let natPair (u b : Name) :=
-    (if unaryOrMVar then #[u] else #[]) ++ (if natOrMVar then #[b] else #[])
-  let bitsOrList (b l : Name) :=
-    (if bitsOrMVar then #[b] else #[]) ++ (if !bits then #[l] else #[])
   let sumRules := if encOut.hasExprMVar then #[] else
-    #[(``Sum.inl, #[``Internal.sumInlComp]), (``Sum.inr, #[``Internal.sumInrComp])]
-  #[ (``Prod.mk, #[``ComputableInPolyTime.prod]),
-     (``ite, #[``ComputableInPolyTime.ite, ``ComputableInPolyTime.ite_decide]),
-     (``and, #[``ComputableInPolyTime.bool_and']),
-     (``or, #[``ComputableInPolyTime.bool_or']),
-     (``BEq.beq, #[``ComputableInPolyTime.beq]),
-     (``HAdd.hAdd, natPair ``ComputableInPolyTime.unary_add' ``ComputableInPolyTime.binary_add'),
-     (``HSub.hSub, natPair ``ComputableInPolyTime.unary_sub' ``ComputableInPolyTime.binary_sub'),
-     (``HMul.hMul, natPair ``ComputableInPolyTime.unary_mul' ``ComputableInPolyTime.binary_mul'),
-     (``HDiv.hDiv, natPair ``ComputableInPolyTime.unary_div' ``ComputableInPolyTime.binary_div'),
-     (``HMod.hMod, natPair ``ComputableInPolyTime.unary_mod' ``ComputableInPolyTime.binary_mod'),
-     (``Option.elim, #[``ComputableInPolyTime.optionElimWithInput]),
-     (``Option.map, #[``ComputableInPolyTime.optionMapWithInput]),
-     (``Option.getD, #[``ComputableInPolyTime.optionGetDWithInput]),
-     (``Sum.elim, #[``ComputableInPolyTime.sumElimWithInput]),
-     (``List.map, bitsOrList ``ComputableInPolyTime.mapToBitsWithInput
-       ``ComputableInPolyTime.mapWithInput),
-     (``List.flatMap, bitsOrList ``ComputableInPolyTime.flatMapToBitsWithInput
-       ``ComputableInPolyTime.flatMapWithInput),
-     (``List.filter, if !bits then #[``ComputableInPolyTime.filterWithInput] else #[]),
-     (``List.find?, #[``ComputableInPolyTime.findWithInput]),
-     (``List.reverse, bitsOrList ``ComputableInPolyTime.bitsReverseWithInput
-       ``ComputableInPolyTime.listReverseWithInput),
-     (``List.all, #[``ComputableInPolyTime.allWithInput]),
-     (``List.any, #[``ComputableInPolyTime.bitsAnyWithInput,
-       ``ComputableInPolyTime.anyWithInput]),
-     (``List.contains, #[``ComputableInPolyTime.contains]),
-     (``List.count, if unaryOrMVar then #[``ComputableInPolyTime.bitsCountWithInput] else #[]),
-     (``List.getD, #[``ComputableInPolyTime.bitsGetDWithInput,
-       ``ComputableInPolyTime.listGetDWithInput]),
-     (``List.zip, #[``Internal.zipWithInput]),
-     (``List.range, if !bits then #[``ComputableInPolyTime.unary_range'] else #[]),
-     (``List.take, bitsOrList ``ComputableInPolyTime.bitsTakeWithInput
-       ``ComputableInPolyTime.listTakeWithInput),
-     (``List.drop, bitsOrList ``ComputableInPolyTime.bitsDropWithInput
-       ``ComputableInPolyTime.listDropWithInput),
-     (``HAppend.hAppend, bitsOrList ``ComputableInPolyTime.bitsAppend
-       ``ComputableInPolyTime.listAppend'),
-     (``List.append, bitsOrList ``ComputableInPolyTime.bitsAppend
-       ``ComputableInPolyTime.listAppend'),
-     (``List.cons, bitsOrList ``ComputableInPolyTime.bitsCons
-       ``ComputableInPolyTime.cons') ] ++ sumRules
+    #[(``Sum.inl, #[``Internal.sumInlComp], #[]), (``Sum.inr, #[``Internal.sumInrComp], #[])]
+  #[ (``ite, #[``ComputableInPolyTime.ite, ``ComputableInPolyTime.ite_decide], #[]),
+     (``List.zip, #[``Internal.zipWithInput], #[]),
+     (``List.range, if !bits then #[``ComputableInPolyTime.unary_range'] else #[], #[]) ] ++
+    sumRules
 
 private meta def tryRuleOn (recSolve : MVarId → MetaM Unit) (g : MVarId) (r : Name) : MetaM Bool :=
   tryMeta do solveSubgoals recSolve (← g.applyConst r)
@@ -264,150 +187,12 @@ private meta def provePPTGoal (goal : MVarId) (hint : IO.Ref (Option String))
   recordFailOn hint target
   throwError "realize_ppt: cannot certify{indentExpr target}"
 
-private meta def tryPolyTimeId (goal : MVarId) (target encOut : Expr)
-    (hint : IO.Ref (Option String)) (recSolve : MVarId → MetaM Unit) : MetaM Unit := do
-  if ← tryMeta do
-      solveSubgoals recSolve (← goal.applyConst ``ComputableInPolyTime.id')
-  then return
-  if ← tryMeta do
-      unless ← withReducible (isDefEq target.getAppArgs[3]! (mkConst ``encBits)) do
-        throwError "not encBits"
-      unless ← withReducible (isDefEq encOut (← mkAppM ``encList #[mkConst ``encBool])) do
-        throwError "not encList encBool"
-      goal.assign (mkConst ``ComputableInPolyTime.bitsToList)
-  then return
-  if ← tryMeta do
-      unless ← withReducible (isDefEq target.getAppArgs[3]! (mkConst ``encUnary)) do
-        throwError "not encUnary"
-      unless ← withReducible (isDefEq encOut (mkConst ``encNat)) do
-        throwError "not encNat"
-      goal.assign (mkConst ``ComputableInPolyTime.unary_to_binary)
-  then return
-  recordFailOn hint target
-  throwError "realize_ppt: encoding mismatch on identity{indentExpr target}"
-
-private meta def tryPolyTimeBitsList (goal : MVarId) (target dom outTy encOut : Expr)
-    (recSolve : MVarId → MetaM Unit) : MetaM Bool := do
-  unless outTy.isAppOfArity ``List 1 && outTy.getAppArgs[0]!.isConstOf ``Bool &&
-      encOut.isAppOfArity ``encList 2 do
-    return false
-  tryMeta do
-    unless ← isDefEq encOut.getAppArgs[1]! (mkConst ``encBool) do throwError "not bool"
-    let hBits ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
-      #[dom, outTy, target.getAppArgs[2]!, target.getAppArgs[3]!, mkConst ``encBits])
-    recSolve hBits.mvarId!
-    let prf ← mkAppM ``ComputableInPolyTime.comp'
-      #[mkConst ``ComputableInPolyTime.bitsToList, ← instantiateMVars hBits]
-    unless ← withReducible (isDefEq (← inferType prf) target) do throwError "mismatch"
-    goal.assign prf
-
-private meta def tryPolyTimeEncodingComp (goal : MVarId) (target dom prog encOut : Expr)
-    (recSolve : MVarId → MetaM Unit) : MetaM Bool := do
-  unless encOut.isConstOf ``encBits do return false
-  tryMeta do
-    let (encArg, innerTy, innerFn) ← lambdaTelescope prog fun xs b => do
-      let b := b.consumeMData
-      unless xs.size == 1 && b.isAppOfArity ``DFunLike.coe 6 do throwError "not coe"
-      let e := b.getAppArgs[4]!
-      if e.containsFVar xs[0]!.fvarId! || e.isConstOf ``encBits then throwError "skip"
-      let eTy ← whnfR (← inferType e)
-      unless eTy.isAppOfArity ``Function.Embedding 2 do throwError "not emb"
-      return (e, eTy.getAppArgs[0]!, ← mkLambdaFVars xs b.getAppArgs[5]!)
-    let hInner ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
-      #[dom, innerTy, innerFn, target.getAppArgs[3]!, encArg])
-    recSolve hInner.mvarId!
-    let prf ← mkAppM ``ComputableInPolyTime.encoding_comp #[← instantiateMVars hInner]
-    unless ← isDefEq (← inferType prf) target do throwError "encoding_comp mismatch"
-    goal.assign prf
-
-private meta def tryPolyTimePrimHead (goal : MVarId) (encOut body : Expr)
-    (xFVar? : Option FVarId) (recSolve : MVarId → MetaM Unit) : MetaM Bool := do
-  let tryRule := tryRuleOn recSolve goal
-  let tryRules := tryRulesOn recSolve goal
-  let tryComp1 (mkH : MetaM Expr) : MetaM Bool :=
-    tryMeta do applyCertWithArg goal (← mkH) polyTimeSpec recSolve
-  if body.isAppOf ``Decoder.decode then
-    if ← tryComp1 (mkAppM ``Decoder.computableInPolyTime #[body.getAppArgs[2]!]) then return true
-  if body.isAppOf ``not then
-    if ← tryComp1 (pure (mkConst ``ComputableInPolyTime.bool_not)) then return true
-  if body.isAppOf ``xor then
-    if ← tryComp1 (pure (mkConst ``ComputableInPolyTime.bool_xor)) then return true
-  if body.isAppOf ``Option.some then
-    if ← tryComp1 (mkAppOptM ``ComputableInPolyTime.optionSome #[none, none]) then return true
-  if body.isAppOf ``List.length then
-    if ← tryRule ``ComputableInPolyTime.length_bits_comp then return true
-    if ← tryComp1 (mkAppOptM ``ComputableInPolyTime.length_list #[none, none]) then return true
-  if body.isAppOf ``List.tail then
-    let bits := encOut.isConstOf ``encBits
-    if bits || encOut.hasExprMVar then
-      if ← tryComp1 (pure (mkConst ``ComputableInPolyTime.bitsTail)) then return true
-    if !bits then
-      if ← tryComp1 (mkAppOptM ``ComputableInPolyTime.listTail #[none, none]) then return true
-  if body.isAppOfArity ``List.replicate 3 &&
-      (encOut.isConstOf ``encBits || encOut.hasExprMVar) then
-    let bit := body.getAppArgs[2]!
-    if !(xFVar?.any (bit.containsFVar ·)) then
-      if ← tryComp1 (mkAppM ``ComputableInPolyTime.bitsReplicate #[bit]) then return true
-  if body.isAppOf ``decide then
-    let p := body.getAppArgs[0]!.consumeMData
-    for (h, rs) in #[(``And, #[``ComputableInPolyTime.decide_and]),
-        (``Or, #[``ComputableInPolyTime.decide_or]),
-        (``Not, #[``ComputableInPolyTime.decide_not]),
-        (``Eq, #[``ComputableInPolyTime.decide_eq']),
-        (``Ne, #[``ComputableInPolyTime.decide_ne]),
-        (``Membership.mem, #[``ComputableInPolyTime.decide_mem]),
-        (``LT.lt, #[``ComputableInPolyTime.unary_lt', ``ComputableInPolyTime.binary_lt']),
-        (``LE.le, #[``ComputableInPolyTime.unary_le', ``ComputableInPolyTime.binary_le'])] do
-      if p.isAppOf h then if ← tryRules rs then return true
-  for (head, rs) in compRuleTable encOut do
-    if body.isAppOf head then if ← tryRules rs then return true
-  return false
-
-private meta def tryPolyTimeFiniteFactor (goal : MVarId) (target dom prog : Expr)
-    (recSolve : MVarId → MetaM Unit) : MetaM Bool :=
-  tryMeta do
-    if (← instantiateMVars (target.getAppArgs[4]!)).hasExprMVar then throwError "mvar"
-    let (tupleTy, fTuple, gFin) ← lambdaTelescope prog fun xs body => do
-      unless xs.size == 1 do throwError "not unary"
-      let some subs ← collectFiniteSubterms xs[0]!.fvarId! #[] body.consumeMData #[] true
-        | throwError "non-finite"
-      if subs.isEmpty then throwError "empty"
-      let mut tupleExpr := subs.back!
-      for i in [1:subs.size] do
-        tupleExpr ← mkAppM ``Prod.mk #[subs[subs.size - 1 - i]!, tupleExpr]
-      if tupleExpr == body.consumeMData then throwError "trivial"
-      let tupleTy ← inferType tupleExpr
-      let _ ← synthInstance (← mkAppM ``Finite #[tupleTy])
-      let fTuple ← mkLambdaFVars xs tupleExpr
-      let gFin ← withLocalDeclD `t tupleTy fun t => do
-        let mut cur := t
-        let mut b := body.consumeMData
-        for i in [:subs.size] do
-          let proj ← if i + 1 == subs.size then pure cur else mkAppM ``Prod.fst #[cur]
-          b := b.replace fun s => if s == subs[i]! then some proj else none
-          if i + 1 < subs.size then cur ← mkAppM ``Prod.snd #[cur]
-        mkLambdaFVars #[t] b
-      return (tupleTy, fTuple, gFin)
-    let encMid ← mkFreshExprMVar (← mkAppM ``Function.Embedding
-      #[tupleTy, mkApp (mkConst ``List [Level.zero]) (mkConst ``Bool)])
-    let hTuple ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
-      #[dom, tupleTy, fTuple, target.getAppArgs[3]!, encMid])
-    recSolve hTuple.mvarId!
-    let encMid ← instantiateMVars encMid
-    if encMid.hasExprMVar then throwError "undetermined encMid"
-    let hFin ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
-      #[tupleTy, target.getAppArgs[1]!, gFin, encMid, target.getAppArgs[4]!])
-    solveSubgoals recSolve (← hFin.mvarId!.applyConst ``ComputableInPolyTime.of_finite)
-    let prf ← mkAppM ``ComputableInPolyTime.comp'
-      #[← instantiateMVars hFin, ← instantiateMVars hTuple]
-    unless ← isDefEq (← inferType prf) target do throwError "finite mismatch"
-    goal.assign prf
-
 private meta def provePolyTimeGoal (goal : MVarId) (hint : IO.Ref (Option String))
     (recSolve : MVarId → MetaM Unit) : MetaM Unit := do
   let some (goal, target) ← peelAndRefresh goal polyTimeSpec recSolve | return
   let tryRule := tryRuleOn recSolve goal
   let dom := target.getAppArgs[0]!
+  let encIn := target.getAppArgs[3]!
   let encOut := (← whnfR (← instantiateMVars target.getAppArgs[4]!)).consumeMData
   let prog ← Core.betaReduce (← etaExpand target.getAppArgs[2]!)
   let (isId, isConst, xFVar?, body) ← lambdaTelescope prog fun xs b => do
@@ -415,7 +200,10 @@ private meta def provePolyTimeGoal (goal : MVarId) (hint : IO.Ref (Option String
     pure (xs.size == 1 && b == xs[0]!, xs.size == 1 && !b.containsFVar xs[0]!.fvarId!,
       if xs.size == 1 then some xs[0]!.fvarId! else none, b)
   let outTy ← whnfR (← instantiateMVars target.getAppArgs[1]!)
-  if isId then tryPolyTimeId goal target encOut hint recSolve; return
+  if isId then
+    if ← tryPolyTimeIdentity goal encIn encOut tryRule then return
+    recordFailOn hint target
+    throwError "realize_ppt: encoding mismatch on identity{indentExpr target}"
   if isConst then
     if !encOut.hasExprMVar then if ← tryRule ``ComputableInPolyTime.const then return
     else if outTy.isConstOf ``Bool then
@@ -424,7 +212,8 @@ private meta def provePolyTimeGoal (goal : MVarId) (hint : IO.Ref (Option String
           solveSubgoals recSolve (← goal.applyConst ``ComputableInPolyTime.const)
       then return
   if ← tryLocalCall goal polyTimeSpec recSolve then return
-  if ← tryPolyTimeBitsList goal target dom outTy encOut recSolve then return
+  if ← tryPolyTimeCoercions goal target dom outTy encIn encOut true false false
+      recSolve recSolve then return
   for (projFn, idx, rule) in #[(``Prod.fst, 0, ``ComputableInPolyTime.fst'),
       (``Prod.snd, 1, ``ComputableInPolyTime.snd')] do
     let isRawProj := match body with | .proj ``Prod i _ => i == idx | _ => false
@@ -434,23 +223,18 @@ private meta def provePolyTimeGoal (goal : MVarId) (hint : IO.Ref (Option String
         if ← lambdaTelescope prog fun xs b =>
             pure (xs.size == 1 && isProdProjOf xs[0]!.fvarId! b) then
           throwError "realize_ppt: projection encoding mismatch{indentExpr target}"
-  if ← tryPolyTimeEncodingComp goal target dom prog encOut recSolve then return
-  if ← tryPolyTimePrimHead goal encOut body xFVar? recSolve then return
+  if ← tryPolyTimeEncodingComp goal target dom prog encIn encOut recSolve
+      (allowMVarOut := false) then return
+  if ← tryPolyTimePrimHead goal outTy encOut body xFVar? recSolve (fun r _ => tryRule r)
+      (solveSubgoals recSolve) (includeFlatMapToBits := true)
+      (extraRules := realizeExtraRules encOut) then return
   if ← tryFunPropHead goal polyTimeSpec recSolve (solveSubgoals recSolve)
       (progFirstOnlyOracleOrPPT := true) then return
-  if outTy.isConstOf ``Nat && encOut.isConstOf ``encNat then
-    if ← tryMeta do
-        let hUnary ← mkFreshExprMVar (← mkAppOptM ``ComputableInPolyTime
-          #[dom, outTy, target.getAppArgs[2]!, target.getAppArgs[3]!, mkConst ``encUnary])
-        recSolve hUnary.mvarId!
-        let prf ← mkAppM ``ComputableInPolyTime.comp'
-          #[mkConst ``ComputableInPolyTime.unary_to_binary, ← instantiateMVars hUnary]
-        unless ← withReducible (isDefEq (← inferType prf) target) do throwError "mismatch"
-        goal.assign prf
-    then return
+  if ← tryPolyTimeCoercions goal target dom outTy encIn encOut false false true
+      recSolve recSolve then return
   if (← synthInstance? (← mkAppM ``Finite #[dom])).isSome then
     if ← tryRule ``ComputableInPolyTime.of_finite then return
-  if ← tryPolyTimeFiniteFactor goal target dom prog recSolve then return
+  if ← tryPolyTimeFiniteFactor goal target dom prog recSolve (solveSubgoals recSolve) then return
   if ← tryMeta (runPlainFunProp goal 48) then return
   recordFailOn hint target
   throwError "realize_ppt: cannot certify{indentExpr target}"
