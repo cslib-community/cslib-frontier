@@ -13,15 +13,18 @@ import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Decomposition
 /-!
 # From hitting refutations to Nullstellensatz refutations over twin variables
 
-A weighted hitting refutation of `φ` with `s` terms and width `W` gives a Nullstellensatz refutation
-from `φ.toPCRPolys R` (the clause polynomials, the complementarity axioms and the Boolean axioms) of
-size at most `3 * (s + 1) ^ 2` and degree at most `(3 * W + 2) / 2`, in which every coefficient of
-every multiplier is, in every seminorm `μ`, at most `μ 1` plus the sum of the `μ` of the weights.
-The multipliers of the clause polynomials have coefficients that are sums of the weights, so they
-lie in any subsemiring that contains all the weights. For a hitting refutation (all weights `1`)
-over `ℤ` this is Corollary 3.2 of [Braulov, Filmus, Smal][BraulovFilmusSmal2026]: every
-coefficient has magnitude at most `s + 1`, and the multipliers of the clause polynomials have
-nonnegative coefficients.
+Corollary 3.2 of [Braulov, Filmus, Smal][BraulovFilmusSmal2026]: a hitting refutation of `φ` with
+`s` clauses and width `W` gives a Nullstellensatz refutation over `ℤ` from `φ.toPCRPolys ℤ` (the
+clause polynomials, the complementarity axioms and the Boolean axioms) of size at most
+`3 * (s + 1) ^ 2` and degree at most `(3 * W + 2) / 2`, in which every coefficient has magnitude at
+most `s + 1` and the multipliers of the clause polynomials have nonnegative coefficients.
+
+The proof works for weighted hitting refutations over any nontrivial commutative ring, and this
+file states that extension as well (the source treats weighted refutations separately, in its
+Theorem 3.4): every coefficient of every multiplier is, in every seminorm `μ`, at most `μ 1` plus
+the sum of the `μ` of the weights, the multipliers of the clause polynomials have coefficients in
+any subsemiring that contains all the weights, and the cost of the coefficients is bounded for
+every subadditive cost.
 
 The proof writes `1 - ∑ w_i · χ̂_{D_i}` as a table of coefficients on partial assignments
 (`Cslib.Logic.PL.Hitting.oneSubTable`) that vanishes at every valid assignment, applies the
@@ -32,11 +35,11 @@ complementarity axioms (`Cslib.Logic.PL.Hitting.exists_comp_certificate`), and w
 
 ## Main results
 
-* `Cslib.Logic.PL.Hitting.exists_nsr_of_isWeightedRefutation`: Corollary 3.2 for weighted hitting
+* `Cslib.Logic.PL.Hitting.exists_nsr_of_isRefutation`: Corollary 3.2.
+* `Cslib.Logic.PL.Hitting.exists_nsr_of_isWeightedRefutation`: its extension to weighted hitting
   refutations over a nontrivial commutative ring, with the coefficient bound in every seminorm.
 * `Cslib.Logic.PL.Hitting.exists_nsr_cost_of_isWeightedRefutation`: the same with a bound on the
   cost of the coefficients for every subadditive cost (unary, binary or monomial-count size).
-* `Cslib.Logic.PL.Hitting.exists_nsr_of_isRefutation`: Corollary 3.2.
 
 ## References
 
@@ -84,8 +87,9 @@ section
 
 variable {V : Type*} [Fintype V] [DecidableEq V] {R : Type*} [CommRing R] [Nontrivial R]
 
-/-- **Corollary 3.2** of [Braulov, Filmus, Smal][BraulovFilmusSmal2026] for weighted hitting
-refutations, with the cost of the coefficients. A weighted hitting refutation of `φ` over `R` with
+/-- An extension of Corollary 3.2 of [Braulov, Filmus, Smal][BraulovFilmusSmal2026] to weighted
+hitting refutations, with the cost of the coefficients (the source treats weighted refutations in
+its Theorem 3.4). A weighted hitting refutation of `φ` over `R` with
 `s` terms, each of width at most `W`, gives a Nullstellensatz refutation over twin variables of
 size at most `3 * (s + 1) ^ 2` and of degree at most `(3 * W + 2) / 2`. If all weights lie in a
 subsemiring `A` of `R`, the multipliers of the clause polynomials have all coefficients in `A`. In
@@ -172,12 +176,13 @@ theorem exists_nsr_cost_of_isWeightedRefutation {φ : CNF V} {L : List (Weighted
     · exact (hν2 ν h0 hadd hQM).trans
         (Nat.mul_le_mul_left M ((Nat.le_add_right _ _).trans hspm))
 
-/-- **Corollary 3.2** of [Braulov, Filmus, Smal][BraulovFilmusSmal2026] for weighted hitting
-refutations. A weighted hitting refutation of `φ` over `R` with `s` terms, each of width at most
-`W`, gives a Nullstellensatz refutation over twin variables of size at most `3 * (s + 1) ^ 2` and
-of degree at most `(3 * W + 2) / 2`. If all weights lie in a subsemiring `A` of `R`, the
-multipliers of the clause polynomials have all coefficients in `A`. In every seminorm `μ`, every
-coefficient of every multiplier is at most `μ 1` plus the sum of the `μ` of the weights. -/
+/-- An extension of Corollary 3.2 of [Braulov, Filmus, Smal][BraulovFilmusSmal2026] to weighted
+hitting refutations (the source treats weighted refutations in its Theorem 3.4). A weighted
+hitting refutation of `φ` over `R` with `s` terms, each of width at most `W`, gives a
+Nullstellensatz refutation over twin variables of size at most `3 * (s + 1) ^ 2` and of degree at
+most `(3 * W + 2) / 2`. If all weights lie in a subsemiring `A` of `R`, the multipliers of the
+clause polynomials have all coefficients in `A`. In every seminorm `μ`, every coefficient of every
+multiplier is at most `μ 1` plus the sum of the `μ` of the weights. -/
 theorem exists_nsr_of_isWeightedRefutation {φ : CNF V} {L : List (WeightedClause R V)}
     (hL : IsWeightedRefutation φ L) {W : ℕ} (hW : ∀ t ∈ L, t.clause.width ≤ W)
     (A : Subsemiring R) (hA : ∀ t ∈ L, t.weight ∈ A) :

@@ -6,6 +6,7 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Basic
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
 
 /-!
 # The table of a list of weighted clauses
@@ -152,7 +153,7 @@ theorem card_support_toPoly_le (Q : PartialAssignment V → R) :
       ≤ ∑ _c ∈ Finset.univ.filter (fun c => Q c ≠ 0), 1 := by
         refine Finset.sum_le_sum fun c _ => ?_
         rw [cubePoly_eq_monomial, C_mul_monomial, mul_one]
-        exact (Finset.card_le_card support_monomial_subset).trans (by simp)
+        exact card_support_monomial_le_one _ _
     _ = (Finset.univ.filter fun c => Q c ≠ 0).card := by simp
 
 /-- The polynomial of a table has degree at most `d` when every partial assignment with a nonzero

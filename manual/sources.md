@@ -2653,7 +2653,8 @@ Definition 2.1 takes clauses without complementary literals; here a weakening ma
 `exists_nsr_of_isRefutation` is Corollary 3.2: for a hitting refutation with `s` clauses, over `ℤ`, every coefficient has magnitude at most `s + 1` and the multipliers of the clause polynomials have nonnegative coefficients.
 `NS.size` is the sum over the input polynomials of the product of their support size and that of their multiplier, which is at least the total sparsity of the multipliers, so the sparsity bound of the source follows.
 The weighted statements extend the corollary to weighted refutations over any nontrivial commutative ring; the source treats weighted refutations in Theorem 3.4.
-The entry `hitting-nullstellensatz-simulation` of the result registry records Corollary 3.2 (`exists_nsr_of_isRefutation`); its `reviewNote` records the independent check of Section 3, p. 11 (an agent check, not human review). The weighted extensions are not registered.
+The entry `hitting-nullstellensatz-simulation` of the result registry records Corollary 3.2 (`exists_nsr_of_isRefutation`); its `reviewNote` records the independent check of Section 3, p. 11 (an agent check, not human review).
+The weighted extensions are not registered.
 
 <a id="bravermancohengarg2020"></a>
 ## bravermancohengarg2020
