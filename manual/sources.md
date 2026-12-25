@@ -12734,6 +12734,7 @@ Michael Sipser.
 Cengage Learning, 2013.
 Cited for Definition 2.8 (Chomsky normal form: rules `A → BC` and `A → a`, with `S → ε` permitted for the start variable `S`, and `S` forbidden on every right-hand side; the library's `ChomskyNormalFormGrammar` imposes the latter restriction only when `S → ε` is present) and Theorem 7.16 ("Every context-free language is a member of P", proved by the CYK dynamic program).
 Both locators were checked against secondary course material, not the printed book.
+Also cited for Theorem 4.9 ("Every context-free language is decidable") in [P/ContextFree.lean](../CslibFrontier/Computability/Complexity/Classes/P/ContextFree.lean); that locator was checked through a web search, not the printed book.
 Also cited for §5.2 and Theorem 5.15 (Post's correspondence problem is undecidable, proved through the modified problem MPCP by a reduction from `A_TM`).
 That locator was checked against secondary summaries, not the printed book.
 
