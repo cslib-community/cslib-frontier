@@ -94,9 +94,7 @@ theorem PreNodeOk.mono {outSteps cap i os₁ os₂ B₁ B₂ ps₁ ps₂ : ℕ}
     PreNodeOk members D K outSteps cap i os₂ B₂ ps₂ :=
   ⟨h.outS.trans hos, fun f w os hf hfn he => (h.preB f w os hf hfn he).trans hB, h.exec.mono hps⟩
 
-/-- Pushing a node that meets the global budgets onto a state whose nodes meet them gives a state
-whose nodes meet them. -/
-theorem AllPreNodesOk.push {s s' : DagState WireExpr SubstExpr F}
+private theorem AllPreNodesOk.push {s s' : DagState WireExpr SubstExpr F}
     {x : DagNode WireExpr SubstExpr F} {i outSteps cap preSteps os B ps : ℕ}
     (hAll : AllPreNodesOk members D K s.nodes.length outSteps cap preSteps)
     (hp : s.push x = (s', i)) (hNew : PreNodeOk members D K outSteps cap i os B ps)
@@ -120,9 +118,8 @@ private theorem AllPreNodesOk.push_self {s : DagState WireExpr SubstExpr F}
     AllPreNodesOk members D K (s.push x).1.nodes.length outSteps cap preSteps :=
   hAll.push rfl hNew hos hps
 
-/-- Without substitutions below node `i`, every lookup at `i` answers, so the output bound of
-`PreNodeOk` is the total bound `Dag.OutPreBound`. -/
-theorem PreNodeOk.outPreBound {outSteps cap i os B ps : ℕ}
+-- Without substitutions below `i`, every lookup at `i` answers, so the bound is total.
+private theorem PreNodeOk.outPreBound {outSteps cap i os B ps : ℕ}
     (h : PreNodeOk members D K outSteps cap i os B ps) (hns : D.noSubst.getD i false = true) :
     D.OutPreBound K i B := by
   intro fuel w hi hf
@@ -301,12 +298,12 @@ theorem preNodeOk_replicate {i n k c osC Bc psC : ℕ}
         | (cases he; simp)
 
 /-- An append of parts with output bounds `Bc` and `Bd`, `Bc + Bd ≤ cap`, has output bound
-`Bc + Bd`; it adds two to the larger descent budget and four to the sum of the machine budgets. -/
+`Bc + Bd`; it adds two to the larger descent budget and three to the sum of the machine budgets. -/
 theorem preNodeOk_append {i n c d osC osD Bc Bd psC psD : ℕ}
     (hx : D.nodes[i]? = some (.append n c d))
     (hC : PreNodeOk members D K outSteps cap c osC Bc psC)
     (hD' : PreNodeOk members D K outSteps cap d osD Bd psD) (hBcap : Bc + Bd ≤ cap) :
-    PreNodeOk members D K outSteps cap i (max osC osD + 2) (Bc + Bd) (psC + psD + 4) := by
+    PreNodeOk members D K outSteps cap i (max osC osD + 2) (Bc + Bd) (psC + psD + 3) := by
   have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
   have hdLt : d < i := hD.lt hx (by simp [DagNode.children])
   have hLen : ∀ fuel w osL, i < fuel → fuel ≤ D.nodes.length →
@@ -328,8 +325,8 @@ theorem preNodeOk_append {i n c d osC osD Bc Bd psC psD : ℕ}
             first | exact hD'.preB f _ right (by omega) (by omega) hright | (cases hright; simp)
         rw [List.length_append, List.length_map]; exact Nat.add_le_add hLc hLd
       · cases he
-  refine ⟨?_, hLen, (preExecBound_append hD hB hK hx hC.exec hD'.exec
-    fun f w os h₁ h₂ _ h₃ => (hLen f w os h₁ h₂ h₃).trans hBcap).mono (by omega)⟩
+  refine ⟨?_, hLen, preExecBound_append hD hB hK hx hC.exec hD'.exec
+    fun f w os h₁ h₂ _ h₃ => (hLen f w os h₁ h₂ h₃).trans hBcap⟩
   rw [dagOutSteps_of_getElem? hD hx]; simp only [dagOutStepsStep]
   have := hC.outS; have := hD'.outS; omega
 
@@ -355,13 +352,13 @@ theorem preNodeOk_comp_allGates {i n d c osD osC Bd psD : ℕ}
 
 /-- A composition whose earlier part `c` has output bound `Bc ≥ 1` and whose later part `d` has
 output bound `Bd`, with `Bc * Bd ≤ cap`, has output bound `Bc * Bd`. It adds two to the sum of the
-descent budgets, and its machine budget is that of `c` plus `Bc` lookups in `d`, plus four. -/
+descent budgets, and its machine budget is that of `c` plus `Bc` lookups in `d`, plus two. -/
 theorem preNodeOk_comp {i n d c osD osC Bd Bc psD psC : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c))
     (hD' : PreNodeOk members D K outSteps cap d osD Bd psD)
     (hC : PreNodeOk members D K outSteps cap c osC Bc psC) (hpos : 1 ≤ Bc)
     (hcap : Bc * Bd ≤ cap) :
-    PreNodeOk members D K outSteps cap i (osD + osC + 2) (Bc * Bd) (psC + Bc * (psD + 1) + 4) := by
+    PreNodeOk members D K outSteps cap i (osD + osC + 2) (Bc * Bd) (psC + Bc * (psD + 1) + 2) := by
   have hdLt : d < i := hD.lt hx (by simp [DagNode.children])
   have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
   have hLen : ∀ fuel w osL, i < fuel → fuel ≤ D.nodes.length →
@@ -385,23 +382,24 @@ theorem preNodeOk_comp {i n d c osD osC Bd Bc psD psC : ℕ}
     fun f w os h₁ h₂ h₃ => (hLen f w os h₁ h₂ h₃).trans hcap).mono ?_⟩
   · rw [dagOutSteps_of_getElem? hD hx]; simp only [dagOutStepsStep]
     have := hD'.outS; have := hC.outS; omega
-  · rw [max_eq_left hpos]; omega
+  · rw [max_eq_left hpos]
 
 /-- A composition whose answers have at most `B ≤ cap` outputs has output bound `B`, when its
 earlier part `c` has output bound `Bc` and its later part `d` has descent budget `osD` and machine
 budget `psD`. It adds two to the sum of the descent budgets, and its machine budget is that of `c`
-plus `max Bc 1` lookups in `d`, plus four. -/
+plus `max Bc 1` lookups in `d`, plus two. -/
 theorem preNodeOk_comp_of_out {i n d c osD osC Bc B psD psC : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c)) (hDo : dagOutSteps D d ≤ osD)
     (hDe : PreExecBound members D K outSteps cap d psD)
     (hC : PreNodeOk members D K outSteps cap c osC Bc psC)
-    (hOut : D.OutPreBound K i B) (hBcap : B ≤ cap) :
-    PreNodeOk members D K outSteps cap i (osD + osC + 2) B (psC + max Bc 1 * (psD + 1) + 4) :=
+    (hOut : ∀ fuel w osL, i < fuel → fuel ≤ D.nodes.length →
+      D.outPreimagesDesc K D.allGates fuel i w = some osL → osL.length ≤ B) (hBcap : B ≤ cap) :
+    PreNodeOk members D K outSteps cap i (osD + osC + 2) B (psC + max Bc 1 * (psD + 1) + 2) :=
   ⟨by rw [dagOutSteps_of_getElem? hD hx]; simp only [dagOutStepsStep]
       have := hC.outS; omega,
-   preLenBound_of_out hOut,
-   (preExecBound_comp hD hB hK hx hC.exec hDe hC.preB
-     (preLenBound_of_out (hOut.mono hBcap))).mono (by omega)⟩
+   hOut,
+   preExecBound_comp hD hB hK hx hC.exec hDe hC.preB
+     fun f w os h₁ h₂ h₃ => (hOut f w os h₁ h₂ h₃).trans hBcap⟩
 
 private theorem preNodeOk_idE (members : F → ℕ → ℕ → ℕ → List ℕ) (outSteps cap : ℕ) {i n m : ℕ}
     (hx : D.nodes[i]? = some (.wire n m idE)) (hcap : 1 ≤ cap) :
@@ -419,7 +417,7 @@ private theorem preNodeOk_comp_one {i n d c osD osC Bd psD psC : ℕ}
     (hx : D.nodes[i]? = some (.comp n d c))
     (hD' : PreNodeOk members D K outSteps cap d osD Bd psD)
     (hC : PreNodeOk members D K outSteps cap c osC 1 psC) (hcap : Bd ≤ cap) :
-    PreNodeOk members D K outSteps cap i (osD + osC + 2) Bd (psC + psD + 5) := by
+    PreNodeOk members D K outSteps cap i (osD + osC + 2) Bd (psC + psD + 3) := by
   simpa only [one_mul, ← Nat.add_assoc] using
     preNodeOk_comp hD hB hK hx hD' hC le_rfl (by simpa using hcap)
 
@@ -602,17 +600,17 @@ theorem buildSortTrace_preNodeOk {k r d : ℕ} {key : Fin k → Fin r}
   exact ⟨hA3, hNsT⟩
 
 /-- **The bitonic sorter.** Under the conditions of `buildSortTrace_preNodeOk`, with global budgets
-of at least `25 * d * d + 50 * d + 4` and `35 * d * d + 70 * d + 7`, every node that
+of at least `25 * d * d + 50 * d + 4` and `35 * d * d + 70 * d + 5`, every node that
 `DagState.buildBitonicSort` appends meets them, and the sorter has these budgets and answers of at
 most one output. -/
 theorem buildBitonicSort_preNodeOk {k r d : ℕ} {key : Fin k → Fin r}
     {st : DagState WireExpr SubstExpr F} (hcap : 4 * max r 1 ≤ cap)
-    (hOS : 25 * d * d + 50 * d + 4 ≤ outSteps) (hPS : 35 * d * d + 70 * d + 7 ≤ preSteps)
+    (hOS : 25 * d * d + 50 * d + 4 ≤ outSteps) (hPS : 35 * d * d + 70 * d + 5 ≤ preSteps)
     (hIn : (st.buildBitonicSort key d).1.InDag D)
     (hAll : AllPreNodesOk members D K st.nodes.length outSteps cap preSteps) :
     AllPreNodesOk members D K (st.buildBitonicSort key d).1.nodes.length outSteps cap preSteps ∧
       PreNodeOk members D K outSteps cap (st.buildBitonicSort key d).2
-        (25 * d * d + 50 * d + 4) 1 (35 * d * d + 70 * d + 7) := by
+        (25 * d * d + 50 * d + 4) 1 (35 * d * d + 70 * d + 5) := by
   peel_pushes hIn => [h2x, h3x]
   obtain ⟨hA1, hNsrt⟩ :=
     buildSortTrace_preNodeOk hD hB hK (d := d) hcap (by omega) (by omega) hIn hAll
@@ -627,17 +625,17 @@ theorem buildBitonicSort_preNodeOk {k r d : ℕ} {key : Fin k → Fin r}
 switch node `sw` be free of substitutions, marked in `Dag.allGates`, with answers of at most one
 output and budgets `osS` and `psS`, and let every node of the state `st` meet the global budgets. If
 the state after `DagState.buildUnlayer` for records of positive width `r` sits in `D`,
-`6 * r + 6 ≤ cap`, and the global budgets are at least `osS + 8` and `psS + 9`, every appended node
-meets them, and the layer is free of substitutions and has budgets `osS + 8`, `1` and `psS + 9`. -/
+`6 * r + 6 ≤ cap`, and the global budgets are at least `osS + 8` and `psS + 7`, every appended node
+meets them, and the layer is free of substitutions and has budgets `osS + 8`, `1` and `psS + 7`. -/
 theorem buildUnlayer_preNodeOk {r n sw osS psS : ℕ} {st : DagState WireExpr SubstExpr F}
-    (hr : 0 < r) (hcap : 6 * r + 6 ≤ cap) (hOS : osS + 8 ≤ outSteps) (hPS : psS + 9 ≤ preSteps)
+    (hr : 0 < r) (hcap : 6 * r + 6 ≤ cap) (hOS : osS + 8 ≤ outSteps) (hPS : psS + 7 ≤ preSteps)
     (hIn : (st.buildUnlayer r n sw).1.InDag D)
     (hAll : AllPreNodesOk members D K st.nodes.length outSteps cap preSteps)
     (hNSsw : D.noSubst.getD sw false = true) (hAGsw : D.allGates.getD sw false = true)
     (hSw : PreNodeOk members D K outSteps cap sw osS 1 psS) :
     AllPreNodesOk members D K (st.buildUnlayer r n sw).1.nodes.length outSteps cap preSteps ∧
       D.noSubst.getD (st.buildUnlayer r n sw).2 false = true ∧
-      PreNodeOk members D K outSteps cap (st.buildUnlayer r n sw).2 (osS + 8) 1 (psS + 9) := by
+      PreNodeOk members D K outSteps cap (st.buildUnlayer r n sw).2 (osS + 8) 1 (psS + 7) := by
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x]
   have hN1 := preNodeOk_wire hD hB hK members outSteps cap h1x
     (DagSort.nondeg_unlayerGatherExpr (n := n) hr) ((fanout_unlayerGatherExpr n r).trans (by omega))
@@ -657,11 +655,11 @@ theorem buildUnlayer_preNodeOk {r n sw osS psS : ℕ} {st : DagState WireExpr Su
 halves `l` and `rt` be free of substitutions with answers of at most one output and budgets
 `osL`, `psL` and `osR`, `psR`, and let every node of the state `st` meet the global budgets. If the
 state after `DagState.buildUnhalves` sits in `D`, `2 ≤ cap`, and the global budgets are at least
-`max osL osR + 8` and `max psL psR + 18`, every appended node meets them, and the pairing is free
+`max osL osR + 8` and `max psL psR + 14`, every appended node meets them, and the pairing is free
 of substitutions, has these budgets and answers of at most one output. -/
 theorem buildUnhalves_preNodeOk {a b n r l rt osL osR psL psR : ℕ}
     {st : DagState WireExpr SubstExpr F}
-    (hcap : 2 ≤ cap) (hOS : max osL osR + 8 ≤ outSteps) (hPS : max psL psR + 18 ≤ preSteps)
+    (hcap : 2 ≤ cap) (hOS : max osL osR + 8 ≤ outSteps) (hPS : max psL psR + 14 ≤ preSteps)
     (hIn : (st.buildUnhalves a b n r l rt).1.InDag D)
     (hAll : AllPreNodesOk members D K st.nodes.length outSteps cap preSteps)
     (hNSl : D.noSubst.getD l false = true) (hNSr : D.noSubst.getD rt false = true)
@@ -671,7 +669,7 @@ theorem buildUnhalves_preNodeOk {a b n r l rt osL osR psL psR : ℕ}
         preSteps ∧
       D.noSubst.getD (st.buildUnhalves a b n r l rt).2 false = true ∧
       PreNodeOk members D K outSteps cap (st.buildUnhalves a b n r l rt).2
-        (max osL osR + 8) 1 (max psL psR + 18) := by
+        (max osL osR + 8) 1 (max psL psR + 14) := by
   dsimp only [DagState.buildUnhalves] at hIn ⊢
   peel_pushes hIn => [h1x, h2x, h3x, h4x, h5x, h6x, h7x]
   have hN1 := preNodeOk_wire_inj hD hB hK members outSteps cap h1x
@@ -686,7 +684,7 @@ theorem buildUnhalves_preNodeOk {a b n r l rt osL osR psL psR : ℕ}
   have hNSrc := noSubst_comp hD h4x hNSr (noSubst_wire hD h2x)
   have hdisjPre (wire : ℕ) (_ : wire < (a + b) * 2 + (n + n) * r) :=
     DagSort.preimages_selectExpr_eq_nil_or a b n r wire
-  have hN5 : PreNodeOk members D K outSteps cap _ (max osL osR + 5) 1 (max psL psR + 12) :=
+  have hN5 : PreNodeOk members D K outSteps cap _ (max osL osR + 5) 1 (max psL psR + 10) :=
     ⟨by
       rw [dagOutSteps_of_getElem? hD h5x]
       simp only [dagOutStepsStep]
