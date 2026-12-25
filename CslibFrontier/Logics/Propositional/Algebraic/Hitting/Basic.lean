@@ -8,6 +8,7 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Succinct
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingList
+import CslibFrontier.Logics.Propositional.CNF.Eval
 
 /-!
 # Weighted hitting refutations and the partial assignments of clauses
@@ -115,26 +116,20 @@ private theorem cubeOf_ne_none_iff {D : Clause V} {v : V} :
         · exact absurd hb ht
       simp [cubeOf, ht, hf] at hnone
 
-omit [DecidableEq V] in
-private theorem eval_eq_false_iff (D : Clause V) (σ : V → Bool) :
-    D.eval σ = false ↔ ∀ l ∈ D, Literal.eval σ l = false := by
-  simp [Clause.eval]
-
 /-- The assignments that agree with the partial assignment of a clause that is not a tautology
 are those that falsify the clause. -/
 theorem agrees_cubeOf_iff {D : Clause V} (hD : Clause.isTautology D = false) (σ : V → Bool) :
     (cubeOf D).Agrees σ ↔ D.eval σ = false := by
-  rw [eval_eq_false_iff]
+  rw [Clause.eval_eq_false_iff]
   constructor
   · rintro h ⟨v, b⟩ hl
-    have h2 := h v (!b) (cubeOf_of_mem hD hl)
-    cases b <;> simp_all [Literal.eval]
+    exact h v (!b) (cubeOf_of_mem hD hl)
   · intro h v b hvb
     by_cases hv : ∃ b', (v, b') ∈ D
     · obtain ⟨b', hb'⟩ := hv
-      rw [cubeOf_of_mem hD hb'] at hvb
-      have := h _ hb'
-      cases b' <;> cases hσ : σ v <;> simp_all [Literal.eval]
+      rw [cubeOf_of_mem hD hb', Option.some.injEq] at hvb
+      rw [← hvb]
+      exact h _ hb'
     · push Not at hv
       rw [cubeOf_eq_none hv] at hvb
       exact absurd hvb (by simp)
