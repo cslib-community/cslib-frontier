@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed
-import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.RealizePPT
 
