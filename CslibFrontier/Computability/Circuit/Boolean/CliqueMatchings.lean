@@ -7,19 +7,20 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
+public import Cslib.Foundations.Data.BitString
 public import CslibFrontier.Init
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Fintype.Prod
 public import Mathlib.Data.Fintype.Sigma
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Order.Filter.AtTopBot.Defs
+import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.Fin.CardFilter
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Foundations.Data.Nat.Choose.Lower
 import CslibFrontier.Foundations.Data.Nat.Choose.Two
 import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
-import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.DeriveFintype
 import Mathlib.Tactic.Ring
@@ -32,15 +33,16 @@ It uses words of length `k` over `2 * k` symbols. A matching fixes a pair of dis
 per coordinate. Orienting each pair gives two words differing everywhere. Two different
 orientations give an equal coordinate on crossing, so no crossed pair belongs to any matching.
 
-Each position also carries one of `2 ^ k ≤ 2 * l` colours, and each matching shifts the colours
-on either side by its own mask, so the endpoints on one side of a matching have distinct colours.
+Each position also carries one of `2 ^ k ≤ 2 * l` colours, a `k`-bit string. A matching adds a
+mask of its own to the numeral `BitString.indexBits i` of each orientation `i` on either side, so
+the endpoints on one side of a matching have distinct colours.
 A clique then pays for colours rather than positions, which keeps it of size `O(l)`.
 This replaces the random colouring of [Nunley, §13][Nunley2026] by an explicit one.
 
 ## Main definitions
 
-* `Position k` is a word on either side together with its colour. A `Matching k` has a pair of
-  letters for every coordinate and a colour shift for each side.
+* `Position k` is a word on either side together with its colour in `BitString k`. A `Matching k`
+  has a pair of letters for every coordinate and a colour mask for each side.
 * `left` and `right` give the endpoints of the edges retained for each block.
 
 ## Main results
@@ -99,37 +101,35 @@ abbrev Point (k : ℕ) := Fin k → Fin (2 * k)
 /-- Each matching fixes an unordered pair of letters for every coordinate. -/
 abbrev Index (k : ℕ) := Fin k → {p : Fin (2 * k) × Fin (2 * k) // p.1 < p.2}
 
-/-- A colour: one bit per coordinate. -/
-abbrev Color (k : ℕ) := Fin k → Bool
-
 /-- A position on either side: a word together with a colour. -/
 structure Position (k : ℕ) where
   /-- The word. -/
   word : Point k
   /-- The colour, which a clique pays for. -/
-  color : Color k
+  color : BitString k
   deriving Fintype
 
-/-- A matching: letter pairs together with a colour shift for each side. -/
+/-- A matching: letter pairs together with a colour mask for each side. -/
 structure Matching (k : ℕ) where
   /-- The pair of letters at each coordinate. -/
   letters : Index k
-  /-- The colour shift of the left endpoints. -/
-  leftShift : Color k
-  /-- The colour shift of the right endpoints. -/
-  rightShift : Color k
+  /-- The colour mask of the left endpoints. -/
+  leftShift : BitString k
+  /-- The colour mask of the right endpoints. -/
+  rightShift : BitString k
   deriving Fintype
 
 /-- The number of words. -/
 private theorem point_card (k : ℕ) : card (Point k) = (2 * k) ^ k := by
   simp [Point]
 
-private theorem position_card (k : ℕ) : card (Position k) = card (Point k) * card (Color k) := by
+private theorem position_card (k : ℕ) :
+    card (Position k) = card (Point k) * card (BitString k) := by
   rw [← card_prod]
   exact card_congr ⟨fun ⟨w, x⟩ => (w, x), fun ⟨w, x⟩ => ⟨w, x⟩, fun _ => rfl, fun _ => rfl⟩
 
 private theorem matching_card (k : ℕ) :
-    card (Matching k) = card (Index k) * (card (Color k) * card (Color k)) := by
+    card (Matching k) = card (Index k) * (card (BitString k) * card (BitString k)) := by
   rw [← card_prod, ← card_prod]
   exact card_congr ⟨fun ⟨j, x, y⟩ => (j, x, y), fun ⟨j, x, y⟩ => ⟨j, x, y⟩, fun _ => rfl,
     fun _ => rfl⟩
@@ -167,31 +167,27 @@ theorem density {l : ℕ} (hl : 0 < l) :
       _ = 4 * l * card (Index k) := by ring
   rw [position_card, matching_card]
   calc
-    (card (Point k) * card (Color k)) ^ 2 =
-        card (Point k) ^ 2 * (card (Color k) * card (Color k)) := by
+    (card (Point k) * card (BitString k)) ^ 2 =
+        card (Point k) ^ 2 * (card (BitString k) * card (BitString k)) := by
       ring
-    _ ≤ 4 * l * card (Index k) * (card (Color k) * card (Color k)) := Nat.mul_le_mul_right _ words
-    _ = 4 * l * (card (Index k) * (card (Color k) * card (Color k))) := by ring
-
-private noncomputable def code (l : ℕ) : Fin l ↪ (Fin (Nat.clog 2 l) → Bool) :=
-  Classical.choice (Function.Embedding.nonempty_of_card_le (by
-    simpa using Nat.le_pow_clog (by decide : 1 < 2) l))
+    _ ≤ 4 * l * card (Index k) * (card (BitString k) * card (BitString k)) :=
+      Nat.mul_le_mul_right _ words
+    _ = 4 * l * (card (Index k) * (card (BitString k) * card (BitString k))) := by ring
 
 section Endpoints
 
 variable {l : ℕ}
 
-/-- Flip the colour bits selected by the code of flag `i`. -/
-private noncomputable def tint (x : Color (Nat.clog 2 l)) (i : Fin l) : Color (Nat.clog 2 l) :=
-  fun t => xor (x t) (code l i t)
+/-- The left endpoint orients each letter pair by the numeral of `i`, and its colour is that
+numeral plus the left mask. -/
+def left (j : Matching (Nat.clog 2 l)) (i : Fin l) : Position (Nat.clog 2 l) :=
+  ⟨fun t => letter (j.letters t) (BitString.indexBits i t), j.leftShift + BitString.indexBits i⟩
 
-/-- The left endpoint uses the orientation assigned to flag `i` and the left colour shift. -/
-noncomputable def left (j : Matching (Nat.clog 2 l)) (i : Fin l) : Position (Nat.clog 2 l) :=
-  ⟨fun t => letter (j.letters t) (code l i t), tint j.leftShift i⟩
-
-/-- The right endpoint uses the opposite orientation and the right colour shift. -/
-noncomputable def right (j : Matching (Nat.clog 2 l)) (i : Fin l) : Position (Nat.clog 2 l) :=
-  ⟨fun t => letter (j.letters t) (!(code l i t)), tint j.rightShift i⟩
+/-- The right endpoint uses the opposite orientation, and its colour is the numeral of `i` plus
+the right mask. -/
+def right (j : Matching (Nat.clog 2 l)) (i : Fin l) : Position (Nat.clog 2 l) :=
+  ⟨fun t => letter (j.letters t) (!(BitString.indexBits i t)),
+    j.rightShift + BitString.indexBits i⟩
 
 /-- Each ordered pair of endpoints occurs at most once across all matchings. -/
 theorem edge_injective :
@@ -200,13 +196,12 @@ theorem edge_injective :
   rintro ⟨⟨j, x, y⟩, i⟩ ⟨⟨j', x', y'⟩, i'⟩ h
   simp only [left, right, Prod.mk.injEq, Position.mk.injEq] at h
   obtain ⟨⟨hx, cx⟩, hy, cy⟩ := h
-  have he (t : Fin (Nat.clog 2 l)) : (j t, code l i t) = (j' t, code l i' t) :=
+  have he (t : Fin (Nat.clog 2 l)) :
+      (j t, BitString.indexBits i t) = (j' t, BitString.indexBits i' t) :=
     orient_injective _ (Subtype.ext (Prod.ext (congrFun hx t) (congrFun hy t)))
   obtain rfl : j = j' := funext fun t => (Prod.mk.inj (he t)).1
-  obtain rfl : i = i' := (code l).injective (funext fun t => (Prod.mk.inj (he t)).2)
-  have shift {z z' : Color (Nat.clog 2 l)} (h : tint z i = tint z' i) : z = z' :=
-    funext fun t => by simpa [tint] using congrFun h t
-  rw [shift cx, shift cy]
+  obtain rfl : i = i' := BitString.indexBits_injective (funext fun t => (Prod.mk.inj (he t)).2)
+  rw [add_right_cancel cx, add_right_cancel cy]
 
 /-- Crossing distinct orientations forces equality of the letters somewhere.
 This excludes the crossed edge even from every other matching. -/
@@ -216,26 +211,24 @@ theorem crossed (j : Matching (Nat.clog 2 l)) {i i' : Fin l} (h : i ≠ i')
   intro he
   obtain ⟨hx, hy⟩ := Prod.mk.inj he
   apply h
-  apply (code l).injective
+  apply BitString.indexBits_injective
   funext t
   have hne : (left j i).word t ≠ (right j i').word t := by
     rw [hx, hy]
     exact opposite _ _
   simp only [left, right] at hne
-  cases h₁ : code l i t <;> cases h₂ : code l i' t <;> simp [h₁, h₂] at hne ⊢
-
-private theorem tint_injective (x : Color (Nat.clog 2 l)) : Function.Injective (tint x) :=
-  fun i i' h => (code l).injective (funext fun t => by simpa [tint] using congrFun h t)
+  cases h₁ : BitString.indexBits i t <;> cases h₂ : BitString.indexBits i' t <;>
+    simp [h₁, h₂] at hne ⊢
 
 /-- The left endpoints of a matching have distinct colours. -/
 theorem left_colors (j : Matching (Nat.clog 2 l)) :
     Function.Injective (Position.color ∘ left j) :=
-  tint_injective j.leftShift
+  fun _ _ h => BitString.indexBits_injective (add_left_cancel h)
 
 /-- The right endpoints of a matching have distinct colours. -/
 theorem right_colors (j : Matching (Nat.clog 2 l)) :
     Function.Injective (Position.color ∘ right j) :=
-  tint_injective j.rightShift
+  fun _ _ h => BitString.indexBits_injective (add_left_cancel h)
 
 end Endpoints
 
@@ -247,7 +240,7 @@ private theorem eventually_position_card_pow_le (a : ℕ) :
   let k := Nat.clog 2 l
   have hk : 3 ≤ k := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr hl
   have hcard : card (Position k) ≤ 2 ^ (2 * k ^ 2) := by
-    rw [position_card, point_card, show card (Color k) = 2 ^ k by simp [Color]]
+    rw [position_card, point_card, BitString.card]
     calc
       (2 * k) ^ k * 2 ^ k ≤ (2 ^ k) ^ k * 2 ^ (k ^ 2) :=
         Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.two_mul_lt_two_pow hk).le _)
@@ -287,16 +280,15 @@ private theorem side_fits {m d r : ℕ} (hm : 3 ≤ m) (hd : 0 < d)
     _ = m ^ (2 * d) := (pow_mul _ _ _).symm
 
 private theorem side_bounds {l : ℕ} (hl : 1 < l) :
-    l < card (Position (Nat.clog 2 l)) ∧ card (Color (Nat.clog 2 l)) ≤ 2 * l ∧
+    l < card (Position (Nat.clog 2 l)) ∧ card (BitString (Nat.clog 2 l)) ≤ 2 * l ∧
     card (Matching (Nat.clog 2 l)) ≤ card (Position (Nat.clog 2 l)) ^ 2 := by
   have hk := Nat.clog_pos (by decide : 1 < 2) hl
-  have color : card (Color (Nat.clog 2 l)) = 2 ^ Nat.clog 2 l := by simp [Color]
-  refine ⟨?_, color ▸ Nat.pow_clog_le_mul Nat.one_lt_two (by omega), ?_⟩
+  refine ⟨?_, BitString.card ▸ Nat.pow_clog_le_mul Nat.one_lt_two (by omega), ?_⟩
   · have hp : l ≤ card (Point (Nat.clog 2 l)) := by
       rw [point_card]
       exact (Nat.le_pow_clog (by decide : 1 < 2) l).trans (Nat.pow_le_pow_left (by omega) _)
-    have hc : 2 ≤ card (Color (Nat.clog 2 l)) := by
-      rw [color]
+    have hc : 2 ≤ card (BitString (Nat.clog 2 l)) := by
+      rw [BitString.card]
       exact Nat.le_self_pow hk.ne' 2
     rw [position_card, Nat.mul_comm]
     exact lt_of_lt_of_le (by omega) (Nat.mul_le_mul hc hp)
@@ -361,7 +353,7 @@ theorem parameters (d e C : ℕ) (hd : 0 < d) :
       let N := m.choose 2
       let l := d * (Nat.log 2 N + 1)
       let D := card (Position (Nat.clog 2 l))
-      let E := card (Color (Nat.clog 2 l))
+      let E := card (BitString (Nat.clog 2 l))
       let J := card (Matching (Nat.clog 2 l))
       ∃ a : ℕ, 1 < l ∧ 0 < a ∧ E ≤ 2 * l ∧
         3 * a * D + J * ((l + 1) ^ e * C + 2 * E + 1) ≤ m / 2 ∧

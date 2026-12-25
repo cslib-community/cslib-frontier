@@ -112,8 +112,8 @@ code builds on the signed decomposition, sampling and threshold constructions in
    a quarter of all possible edges. Each position also carries an h-bit
    colour, and each matching shifts the colours of its left and right
    endpoints by two masks of its own, so each side of a matching has
-   distinct colours. A clique then pays for at most 2^h ≤ 2l colours
-   rather than for every position, as in [Nunley v1, §13](https://hexagonmath.org/pdf/2612.04373v1).
+   distinct colours. A clique then pays for at most 2^h ≤ 2l colours on
+   each side rather than for every position, as in [Nunley v1, §13](https://hexagonmath.org/pdf/2612.04373v1).
    Certificate parts choose one symbol
    each and check pairwise compatibility and required input bits. With
    polynomially many parts (here at most (l+1)^3) and a fixed alphabet the
