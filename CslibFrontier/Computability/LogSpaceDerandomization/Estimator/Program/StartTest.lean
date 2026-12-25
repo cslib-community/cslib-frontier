@@ -44,9 +44,11 @@ The frame of the procedure has nine local registers: the result, the two codes o
 source bit (then the countdown of the places), the two Horner values below `2 ^ (precision + 5)`,
 the port, and the saved place and port registers. With `s` a bound on the widths of the port, the
 saved registers and `precision + 5`, its width is at most `9 * (2 * s + 1)`: `O(s)` bits. The
-place and port registers are saved and restored only on the scan branch, so their bounds are
-needed only there. The procedure requires two budgets: the frame of the source test plus the
-budget of the source test, and the scan
+place and port registers are saved and restored only on the scan branch, so their bounds, like
+the premises of the scan itself (`2 ≤ D`, the cutoff `precision + 1 ≤ J`, distinct place and port
+registers and `precision + 5 ≤ s`), are needed only there; the rejections need only the port and
+the source bit below `2 ^ s`. The procedure requires two budgets: the frame of the source test
+plus the budget of the source test, and the scan
 `D * (precision + 1) + (α * M + c₀) + 5 * (2 * s + 1) + 13`, where `α * M + c₀` is the budget of
 the digit procedures at the budget `M` of the root row. No term depends on the rank of the row, and
 no endpoint is held.
@@ -162,8 +164,11 @@ private def startStep (m : ℕ) : Stmt :=
   .seq (.assign 4 (.mod (.add (.mul (.const 2) (.reg 4)) (.reg 1)) (.const m)))
     (.assign 5 (.mod (.add (.mul (.const 2) (.reg 5)) (.reg 2)) (.const m)))
 
-/-- `1` if the value of `a` is below that of `b`, and `0` otherwise. -/
-private def ltExpr (a b : Expr) : Expr := .sub (.sub b a) (.sub (.sub b a) (.const 1))
+/-- The decision of the start test: local register `0`, which holds `0`, becomes `1` exactly when
+`c₁ < a * u` and `b * v < c₂` for the numbers `u` and `v` in local registers `4` and `5`. -/
+private def startDecide (a b c₁ c₂ : ℕ) : Stmt :=
+  .ite (.const c₁) (.mul (.const a) (.reg 4))
+    (.ite (.mul (.const b) (.reg 5)) (.const c₂) (.assign 0 (.const 1)) .skip) .skip
 
 /-- The scan of the start test, with the port in local register `6`: save the place and port
 registers, put the port in the port register, scan the places `0, …, K` of the entry and rank
@@ -174,10 +179,8 @@ private def startScan (pl entry rank port K E : ℕ) : Stmt :=
   .seq (.store pl (.const 0)) <| .seq (.assign 3 (.const (K + 1))) <|
   .seq (scanLoop pl entry rank (startStep (2 ^ (K + 5)))) <|
   .seq (.store pl (.reg 7)) <| .seq (.store port (.reg 8)) <|
-  .assign 0 (.mul (ltExpr (.const (3 * 2 ^ K + 16384 * 2 ^ E * (6 * (2 ^ (K + 1) - 1))))
-      (.mul (.const (16384 * 2 ^ E)) (.reg 4)))
-    (ltExpr (.mul (.const (409600 * 2 ^ E)) (.reg 5))
-      (.const (2 ^ K + 409600 * 2 ^ E * (6 * (2 ^ (K + 1) - 1))))))
+  startDecide (16384 * 2 ^ E) (409600 * 2 ^ E) (3 * 2 ^ K + 16384 * 2 ^ E * (6 * (2 ^ (K + 1) - 1)))
+    (2 ^ K + 409600 * 2 ^ E * (6 * (2 ^ (K + 1) - 1)))
 
 /-- **The start test by port, as a procedure.** Called with a port `i`, it asks the source test
 `src`, compares `i` with `bound`, and scans the entry operand of `i` and the final rank at the
@@ -188,12 +191,6 @@ def startTestBody (src entry rank pl port bound K E : ℕ) : Stmt :=
   .seq (.assign 6 (.reg 0)) <| .seq (.assign 0 (.const 0)) <| .seq (.call 3 src []) <|
   .ite (.reg 3) (.const 1) .skip <|
   .ite (.reg 6) (.const bound) (startScan pl entry rank port K E) .skip
-
-/-- The value of `ltExpr a b` is the indicator of `a < b`. -/
-private theorem eval_ltExpr (a b : Expr) (r : List ℕ) :
-    (ltExpr a b).eval r = if a.eval r < b.eval r then 1 else 0 := by
-  simp only [ltExpr, Expr.eval]
-  split_ifs <;> omega
 
 /-- The modulus `2 ^ (K + 5)` of the scan exceeds the bound `12 * 2 ^ (K + 1)` of the Horner
 values (`codeHorner_add_le`). -/
@@ -222,6 +219,21 @@ section Proc
 attribute [local simp] List.getD_cons_zero List.getD_cons_succ
 
 variable {Q : WithCalls} {w : List Bool} {W G : ℕ}
+
+/-- The decision of the start test ends with the indicator of both thresholds in local
+register `0`. -/
+private theorem startDecide_runs {a b c₁ c₂ r₁ r₂ r₃ u v n : ℕ} {g t : List ℕ}
+    (h₀ : Fits W G (g, 0 :: r₁ :: r₂ :: r₃ :: u :: v :: t))
+    (h₁ : Fits W G (g, 1 :: r₁ :: r₂ :: r₃ :: u :: v :: t)) :
+    Q.Runs w W G (startDecide a b c₁ c₂) (g, 0 :: r₁ :: r₂ :: r₃ :: u :: v :: t) n
+      (g, (if c₁ < a * u ∧ b * v < c₂ then 1 else 0) :: r₁ :: r₂ :: r₃ :: u :: v :: t) := by
+  by_cases hu : c₁ < a * u
+  · by_cases hv : b * v < c₂
+    · exact runs_of_end_eq (.ite_lt (by simpa [Expr.eval]) (.ite_lt (by simpa [Expr.eval])
+        (runs_assign_eq h₀ h₁ rfl))) (by simp [hu, hv])
+    · exact runs_of_end_eq (.ite_lt (by simpa [Expr.eval]) (.ite_ge (by simpa [Expr.eval] using hv)
+        (.skip h₀))) (by simp [hv])
+  · exact runs_of_end_eq (.ite_ge (by simpa [Expr.eval] using hu) (.skip h₀)) (by simp [hu])
 
 /-- **The loop of the start test.** On the digits of the signed streams `x g₁` and `y g₁`, the scan
 of the places `0, …, K` with the step `startStep` ends with the numbers of the codes of both
@@ -275,17 +287,19 @@ registers. Then the start test, called with `i`, returns `1` exactly when `xb = 
 and the prefixes of `x` and `y` through the place `K`, scaled by `2 ^ E`, pass the thresholds of
 the exposure test; it restores the global registers. Its frame has nine local registers below
 `2 ^ s`. Its budget covers the source test plus its frame (`hnX`) and, when the scan is reached,
-the scan `D * (K + 1) + b + 5 * (2 * s + 1) + 13`. The premises of the scan (`hscan`), including
-the place and port registers, are needed only when the source bit is `1` and `i < bound`. -/
+the scan `D * (K + 1) + b + 5 * (2 * s + 1) + 13`. The rejections need only the port and the
+source bit below `2 ^ s`; the premises of the scan (`hscan`), from `2 ≤ D`, `K + 1 ≤ J` and
+`K + 5 ≤ s` to the place and port registers, are needed only when the source bit is `1` and
+`i < bound`. -/
 theorem startTest_triple {src entry rank pl port bound K E J D b : ℕ} {Ok : List ℕ → Prop}
     {x y : List ℕ → ℕ → ℤ} (he : DigitProc Q w W G pl entry Ok x J D b)
-    (hr : DigitProc Q w W G pl rank Ok y J D b) (hD : 2 ≤ D) (hKJ : K + 1 ≤ J)
-    (hpp : pl ≠ port) {g : List ℕ} {i xb nX nA s : ℕ} (hxb : xb ≤ 1)
+    (hr : DigitProc Q w W G pl rank Ok y J D b) {g : List ℕ} {i xb nX nA s : ℕ} (hxb : xb ≤ 1)
     (hsrc : Q.Triple w W G nX (· = (g, [])) (Q.body src)
       fun z => z.1 = g ∧ z.2.getD 0 0 = xb)
-    (hs : K + 5 ≤ s) (hi : i < 2 ^ s) (hW : 9 * (2 * s + 1) ≤ W)
+    (hbit : 1 < 2 ^ s) (hi : i < 2 ^ s) (hW : 9 * (2 * s + 1) ≤ W)
     (hnX : width [0, 0, 0, 0, 0, 0, i] + 1 + nX ≤ nA)
-    (hscan : xb = 1 → i < bound → pl < g.length ∧ port < g.length ∧ Ok (write g port i) ∧
+    (hscan : xb = 1 → i < bound → 2 ≤ D ∧ K + 1 ≤ J ∧ pl ≠ port ∧ K + 5 ≤ s ∧
+      pl < g.length ∧ port < g.length ∧ Ok (write g port i) ∧
       IsSignedStream (x (write g port i)) ∧ IsSignedStream (y (write g port i)) ∧
       g.getD pl 0 < 2 ^ s ∧ g.getD port 0 < 2 ^ s ∧ width (write g port i) ≤ G ∧
       D * (K + 1) + b + 5 * (2 * s + 1) + 13 ≤ nA) :
@@ -302,8 +316,6 @@ theorem startTest_triple {src entry rank pl port bound K E J D b : ℕ} {Ok : Li
   have hg : width g ≤ G := hr₂.fits_start.1
   have hf {g' : List ℕ} (hg' : width g' ≤ G) {r : List ℕ} (hl : r.length ≤ 9)
       (hr : ∀ v ∈ r, v < 2 ^ s) : Fits W G (g', r) := fits_of_small hW hg' ⟨hl, hr⟩
-  have h2 : 2 < 2 ^ s :=
-    Nat.lt_two_pow_self.trans_le (Nat.pow_le_pow_right (by norm_num) (by omega))
   have hA : Q.Runs w W G (.assign 6 (.reg 0)) (g, [i]) nA (g, [i, 0, 0, 0, 0, 0, i]) :=
     runs_assign_eq (hf hg (by simp) (by bound_entries)) (hf hg (by simp) (by bound_entries)) rfl
   have hB : Q.Runs w W G (.assign 0 (.const 0)) (g, [i, 0, 0, 0, 0, 0, i]) nA
@@ -325,7 +337,7 @@ theorem startTest_triple {src entry rank pl port bound K E J D b : ℕ} {Ok : Li
   · exact ⟨_, .seq hA (.seq hB (.seq hC (.ite_ge (by simp [Expr.eval]) (.ite_ge
       (by simpa [Expr.eval] using hb) (.skip (hf hg (by simp) (by bound_entries))))))), rfl,
       by simp [Nat.not_lt.mpr hb]⟩
-  obtain ⟨hpl, hport, hOk, hx, hy, hp₀, ho₀, hg₁, hnS⟩ := hscan rfl hb
+  obtain ⟨hD, hKJ, hpp, hs, hpl, hport, hOk, hx, hy, hp₀, ho₀, hg₁, hnS⟩ := hscan rfl hb
   have hm := (twelve_mul_lt K).trans_le (Nat.pow_le_pow_right (by norm_num) hs)
   have hK := Nat.lt_two_pow_self (n := K + 1)
   have hHe := codeHorner_add_le hx (K + 1)
@@ -340,10 +352,9 @@ theorem startTest_triple {src entry rank pl port bound K E J D b : ℕ} {Ok : Li
     (.seq (.store ?_ ?_) (.seq (.assign ?_ ?_) (.seq (runs_of_start_eq (startLoop_runs he hr hD
       hKJ hOk hx hy hs (t := [i, g.getD pl 0, g.getD port 0]) ⟨by simp, by bound_entries⟩ hW
       hnS) ?_)
-    (.seq (.store ?_ ?_) (.seq (.store ?_ ?_) (.assign ?_ ?_))))))))))))), ?_, ?_⟩
+    (.seq (.store ?_ ?_) (.seq (.store ?_ ?_) (startDecide_runs ?_ ?_))))))))))))), ?_, ?_⟩
   all_goals try simp only [write, Expr.eval, List.headD_cons, List.tail_cons, List.tail_nil,
-    List.getD_cons_zero, List.getD_cons_succ, hback₁, hback, eval_ltExpr, ite_zero_mul_ite_zero,
-    mul_one]
+    List.getD_cons_zero, List.getD_cons_succ, hback₁, hback]
   all_goals first
     | refine hf hg (by simp) ?_
     | refine hf hg₁ (by simp) ?_
@@ -351,34 +362,36 @@ theorem startTest_triple {src entry rank pl port bound K E J D b : ℕ} {Ok : Li
     | simp [hb]
   all_goals simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
     and_true]
-  all_goals and_intros <;> first | assumption | omega | (split_ifs <;> omega)
+  all_goals and_intros <;> first | assumption | omega
 
 open Classical in
 /-- **The start test of the capped descent, as a procedure.** Let `de` and `dr` be the entry
 operand and final rank procedures of W8 (`EntryOperandProc`, `FinalRankProc`), and let `src`
 return the source test of the root row at the cursor `x`. When the cursor is a source and the port
-`i` is in range, let the global registers `g` with `i` in the port argument register store the call
-of the root row at port `i` (`A.call … = root.call i`) and the cursor `x`. Then `startTestBody`,
-called with `i`, returns the start test `capAdmits root x i` of the tour of the capped move, and
-restores the global registers. The procedure holds no endpoint: the entry at the endpoint of `i` is
-read by ordinal at `x`. Its frame has nine local registers below `2 ^ s`. Its budget covers the
-source test plus its frame and, on the scan branch,
+`i` is in range, let the scan premises hold (`2 ≤ D`, `precision + 1 ≤ J`, `pl ≠ A.port`,
+`precision + 5 ≤ s`) and let the global registers `g` with `i` in the port argument register store
+the call of the root row at port `i` (`A.call … = root.call i`) and the cursor `x`. Then
+`startTestBody`, called with `i`, returns the start test `capAdmits root x i` of the tour of the
+capped move, and restores the global registers. The procedure holds no endpoint: the entry at the
+endpoint of `i` is read by ordinal at `x`. Its frame has nine local registers below `2 ^ s`; the
+rejections need only the port and the source bit below `2 ^ s`. Its budget covers the source test
+plus its frame and, on the scan branch,
 `D * (precision + 1) + (α * M + c₀) + 5 * (2 * s + 1) + 13` at the budget `M` of the root row. -/
 theorem startTest_capAdmits {Q : WithCalls} {w : List Bool} {W G pl de dr src : ℕ}
     {Ok : List ℕ → Prop} {Y : RowCallIdx} {A : RowArgIdx} {read : DescriptorRead concreteParams.m}
     {p : EstimatorParams} {J D α c₀ N ζBits ηBits c margin precision : ℕ}
     (he : EntryOperandProc P Q w W G pl de Ok Y A read p J D α c₀ N ζBits ηBits c margin)
     (hr : FinalRankProc P Q w W G pl dr Ok Y A read p J D α c₀ N ζBits ηBits c margin)
-    (hD : 2 ≤ D) (hKJ : precision + 1 ≤ J) (hpp : pl ≠ A.port) {g : List ℕ}
-    (root : DescentRow P) {x i nX nA s : ℕ}
+    {g : List ℕ} (root : DescentRow P) {x i nX nA s : ℕ}
     (hsrc : Q.Triple w W G nX (· = (g, [])) (Q.body src) fun z => z.1 = g ∧
       z.2.getD 0 0 = (decide (root.task.frame.X (copyBase P concreteParams) root.env
         (x : ZMod P))).toNat)
-    (hs : precision + 5 ≤ s) (hi : i < 2 ^ s) (hW : 9 * (2 * s + 1) ≤ W)
+    (hbit : 1 < 2 ^ s) (hi : i < 2 ^ s) (hW : 9 * (2 * s + 1) ≤ W)
     (hnX : width [0, 0, 0, 0, 0, 0, i] + 1 + nX ≤ nA)
     (hscan : root.task.frame.X (copyBase P concreteParams) root.env (x : ZMod P) →
       i < min N (compatibleCapacity concreteParams.K 1 0) →
-      pl < g.length ∧ A.port < g.length ∧ Ok (write g A.port i) ∧
+      2 ≤ D ∧ precision + 1 ≤ J ∧ pl ≠ A.port ∧ precision + 5 ≤ s ∧ pl < g.length ∧
+      A.port < g.length ∧ Ok (write g A.port i) ∧
       A.call concreteParams.m Y (write g A.port i) = root.call i ∧
       Y.curAt (write g A.port i) = (x : ZMod P).val ∧ g.getD pl 0 < 2 ^ s ∧
       g.getD A.port 0 < 2 ^ s ∧ width (write g A.port i) ≤ G ∧
@@ -392,16 +405,17 @@ theorem startTest_capAdmits {Q : WithCalls} {w : List Bool} {W G pl de dr src : 
       g'.getD A.budget 0 = root.budget := by
     have := congrArg RowCallData.clock hcall
     simpa [RowArgIdx.call, RowCall.ofArgs, DescentRow.call] using this
-  refine (startTest_triple (he root.budget) (hr root.budget) hD hKJ hpp
-    (Bool.toNat_le _) hsrc hs hi hW hnX fun hX hb => ?_).conseq (fun _ h => h)
+  refine (startTest_triple (he root.budget) (hr root.budget)
+    (Bool.toNat_le _) hsrc hbit hi hW hnX fun hX hb => ?_).conseq (fun _ h => h)
     fun z ⟨h₁, h₂⟩ => ⟨h₁, ?_⟩
-  · obtain ⟨hpl, hport, hOk, hcall, -, hp₀, ho₀, hg₁, hnS⟩ := hscan (by simpa using hX) hb
-    exact ⟨hpl, hport, ⟨hOk, hM hcall⟩, isSignedStream_val _, isSignedStream_val _, hp₀, ho₀, hg₁,
-      hnS⟩
+  · obtain ⟨hD, hKJ, hpp, hs, hpl, hport, hOk, hcall, -, hp₀, ho₀, hg₁, hnS⟩ :=
+      hscan (by simpa using hX) hb
+    exact ⟨hD, hKJ, hpp, hs, hpl, hport, ⟨hOk, hM hcall⟩, isSignedStream_val _,
+      isSignedStream_val _, hp₀, ho₀, hg₁, hnS⟩
   rw [h₂, capAdmits_eq_read]
   by_cases hX : root.task.frame.X (copyBase P concreteParams) root.env (x : ZMod P)
   · by_cases hb : i < min N (compatibleCapacity concreteParams.K 1 0)
-    · obtain ⟨-, -, -, hcall, hcur, -⟩ := hscan hX hb
+    · obtain ⟨-, -, -, -, -, -, -, hcall, hcur, -⟩ := hscan hX hb
       rw [lt_min_iff] at hb
       rw [hcall, hcur]
       simp only [CorrectionAdmits, entry_admits_iff (isSignedStream_val _),
