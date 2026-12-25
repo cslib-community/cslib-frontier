@@ -172,8 +172,8 @@ theorem succWithin_cksWordDecryptErrorGame {gen : ℕ → ProbComp ModulusDesc}
 /-- **Concrete bounded-word QR reduction bound**: whenever `gen n` outputs Blum moduli whose prime
 factors each have at least `n` bits (`n ≤ d.p.size ∧ n ≤ d.q.size`, so `N = d.p * d.q` has at least
 `2 * n - 1` bits for `n ≥ 1`) and `valid` caps challenge word pairs at `maxLen n` equal-length bits
-on supported keys, the bitwise IND-CPA advantage of `adversary` is at most `dyadicSize (maxLen n)`
-times `2 * QR_adv + 15 / 2 ^ n` for
+on supported keys, the bitwise IND-CPA advantage of `adversary` is at most
+`dyadicSize (maxLen n) * (2 * QR_adv + 15 / 2 ^ n)` for
 `qrDistinguisher (Encryption.bitwiseToSingle valid encrypt maxLen adversary)`. -/
 theorem advantage_wordGameOn_le_qr {gen : ℕ → ProbComp ModulusDesc}
     {valid : ℕ → List Bool → List Bool → List Bool → Bool} {maxLen : ℕ → ℕ} {n : ℕ}

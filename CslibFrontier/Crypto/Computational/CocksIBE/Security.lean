@@ -1026,11 +1026,11 @@ private theorem length_publicKey_le {p q a B : ℕ} (hp : p.size ≤ B) (hq : q.
 (after Clifford Cocks, *An Identity Based Encryption Scheme Based on Quadratic Residues*, IMA 2001;
 single-identity public-key encryption via `Encryption.WordINDCPA`, not full multi-identity IBE
 security under `Encryption.IBESemanticOn` / `Encryption.IBESelectiveOn`, which remains open in
-`#5293`). Whenever `gen n` draws Blum moduli whose prime factors each have bit length between `n`
-and `sizeBound n` (`n ≤ d.p.size ∧ n ≤ d.q.size` and
-`d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n`, so `N = d.p * d.q` has at least `2 * n - 1`
-bits for `n ≥ 1`), `(keyGen gen, encryptWord)` satisfies `Encryption.WordINDCPA` from
-`QuadraticResiduosityHard`. -/
+`#5293`). Whenever `sizeBound` is polynomially bounded (`PolynomiallyBounded sizeBound`) and
+`gen n` draws Blum moduli whose prime factors each have bit length between `n` and `sizeBound n`
+(`n ≤ d.p.size ∧ n ≤ d.q.size` and `d.p.size ≤ sizeBound n ∧ d.q.size ≤ sizeBound n`, so
+`N = d.p * d.q` has at least `2 * n - 1` bits for `n ≥ 1`), `(keyGen gen, encryptWord)` satisfies
+`Encryption.WordINDCPA` from `QuadraticResiduosityHard`. -/
 theorem wordINDCPA_cocksPKE {gen : ℕ → ProbComp ModulusDesc}
     {sizeBound : ℕ → ℕ} (hbound : PolynomiallyBounded sizeBound)
     (hblum : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q)
