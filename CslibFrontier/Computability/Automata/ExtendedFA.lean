@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import Mathlib.Computability.DFA
 public import Mathlib.Computability.RegularExpressions
 
@@ -273,7 +274,7 @@ inductive NormState (State : Type u) : Type u
 open Classical in
 /-- Step (1) of state elimination [Yu1997, p. 75]: a new starting state `s'` with
 `δ(s', s) = λ` and a new final state `f'` with `δ(q, f') = λ` for each `q ∈ F`. -/
-noncomputable def normalize : ExtendedFA (NormState State) Symbol where
+@[expose] noncomputable def normalize : ExtendedFA (NormState State) Symbol where
   label p r := match p, r with
     | .start, .old q => if q = A.start then 1 else 0
     | .old p, .old r => A.label p r
@@ -377,20 +378,22 @@ theorem matches'_toRegex [Finite State] : A.toRegex.matches' = A.language := by
 open Classical in
 /-- Every DFA is an EFA [Yu1997, p. 77]: the label from `p` to `q` is the sum of the letters `a`
 with `δ(p, a) = q`. -/
-noncomputable def ofDFA [Fintype Symbol] {σ : Type u} (M : DFA Symbol σ) :
+@[expose] noncomputable def ofDFA [Finite Symbol] {σ : Type u} (M : DFA Symbol σ) :
     ExtendedFA σ Symbol where
-  label p q := ((Finset.univ.filter fun a ↦ M.step p a = q).toList.map char).sum
+  label p q :=
+    haveI := Fintype.ofFinite Symbol
+    ((Finset.univ.filter fun a ↦ M.step p a = q).toList.map char).sum
   start := M.start
   accept := M.accept
 
-theorem mem_label_ofDFA [Fintype Symbol] {σ : Type u} (M : DFA Symbol σ) {p q : σ}
+theorem mem_label_ofDFA [Finite Symbol] {σ : Type u} (M : DFA Symbol σ) {p q : σ}
     {u : List Symbol} : u ∈ ((ofDFA M).label p q).matches' ↔ ∃ a, M.step p a = q ∧ u = [a] := by
   simp only [ofDFA, eq_comm, mem_sum_matches', List.mem_map, Finset.mem_toList,
     Finset.mem_filter, Finset.mem_univ, true_and, ↓existsAndEq, and_true, matches']
   rfl
 
 /-- The EFA of a DFA accepts the language of the DFA. -/
-theorem language_ofDFA [Fintype Symbol] {σ : Type u} (M : DFA Symbol σ) :
+theorem language_ofDFA [Finite Symbol] {σ : Type u} (M : DFA Symbol σ) :
     (ofDFA M).language = M.accepts := by
   have key : ∀ {p r : σ} {w : List Symbol}, (ofDFA M).Run p w r ↔ M.evalFrom p w = r := by
     intro p r w
@@ -411,9 +414,9 @@ theorem language_ofDFA [Fintype Symbol] {σ : Type u} (M : DFA Symbol σ) :
   exact ⟨fun ⟨_, hf, h⟩ ↦ h ▸ hf, fun h ↦ ⟨_, h, rfl⟩⟩
 
 /-- State elimination applied to a finite DFA returns a regular expression for its language
-[Yu1997, p. 77]: a constructive proof of the automaton-to-expression direction of Kleene's
-theorem. -/
-theorem matches'_toRegex_ofDFA [Fintype Symbol] {σ : Type u} [Finite σ] (M : DFA Symbol σ) :
+[Yu1997, p. 77]: a state-elimination proof of the automaton-to-expression direction of
+Kleene's theorem. -/
+theorem matches'_toRegex_ofDFA [Finite Symbol] {σ : Type u} [Finite σ] (M : DFA Symbol σ) :
     (ofDFA M).toRegex.matches' = M.accepts := by
   rw [matches'_toRegex, language_ofDFA]
 
