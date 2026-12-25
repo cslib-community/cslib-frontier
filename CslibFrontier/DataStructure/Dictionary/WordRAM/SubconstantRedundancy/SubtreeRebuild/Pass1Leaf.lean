@@ -67,9 +67,6 @@ ancestor walks), each paired with a uniform parameter-free `Realizes .exact` cer
 
 ## Main results
 
-* `SubtreeRebuild.ready_of_scratch_stream_mod`: preserves `SeedsAndDescReady` across writes
-  confined to the scratch and pre-forest bitstream slices when reads below `altSeedRegionOffOf`
-  are unchanged.
 * `SubtreeRebuild.realizes_chooseTabOff`, `SubtreeRebuild.chooseTabOff_canonical_spec`: exact
   realization and cost-`0` canonical `Memory.FramedTriple` for `chooseTabOffProg`.
 * `SubtreeRebuild.realizes_leafFinishGroup`, `SubtreeRebuild.leafFinishGroup_raw_spec`: exact
@@ -83,8 +80,6 @@ ancestor walks), each paired with a uniform parameter-free `Realizes .exact` cer
 * `SubtreeRebuild.realizes_stepAndPushWait`, `SubtreeRebuild.one_le_memoryCost_stepAndPushWait`,
   `SubtreeRebuild.stepAndPushWait_seeds_spec`: exact realization, positive memory-cost lower bound,
   and `SeedsAndDescReady`-based `Memory.FramedTriple` for `stepAndPushWaitProg`.
-* `SubtreeRebuild.exists_ready_of_desc`: initializes the `clmul` table to obtain
-  `SeedsAndDescReady` from `LevelDescTableRep`, preserving the frontier and all bitstream reads.
 
 ## Implementation notes
 
@@ -115,9 +110,7 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.InnerStorageWait
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
@@ -130,32 +123,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 
 /-! ## Shared Framing Helpers -/
-
-/-- Preserve `SeedsAndDescReady` across any write confined to the scratch slice and the pre-forest
-bitstream slice whenever all bitstream reads ending at or before `altSeedRegionOffOf P` are
-unchanged. -/
-theorem ready_of_scratch_stream_mod {U V n R p_min q_min p_max q_max w base : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max}
-    {seeds : (canonicalSchedule h).SeedAssignment} {s s' : Memory.State}
-    (hsd : SeedsAndDescReady h w base seeds s.mem) (hU : U ≤ 2 ^ w)
-    (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hmod : Memory.Modifies
-      (Set.Ico base (base + scratchWords (canonicalSchedule h) w) ∪
-        Set.Ico (canonicalTreeLayout h w base).mm.streamBase
-          ((canonicalTreeLayout h w base).mm.streamBase +
-            packedWords (forestBitOffOf (canonicalSchedule h)) 1 w)) s s')
-    (hframe : ∀ off width, off + width ≤ altSeedRegionOffOf (canonicalSchedule h) →
-      readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s'.mem =
-        readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s.mem) :
-    SeedsAndDescReady h w base seeds s'.mem := by
-  refine hsd.of_modifies hU hfr hmod (Set.disjoint_left.mpr fun _ ha1 ha2 => ?_) hframe
-  have hcl : (canonicalTreeLayout h w base).dfs.sc.clmulBase =
-      base + scratchWords (canonicalSchedule h) w := rfl
-  have hsb : (canonicalTreeLayout h w base).mm.streamBase =
-      (canonicalTreeLayout h w base).dfs.sc.clmulBase + clmulWords (canonicalSchedule h) w := rfl
-  rcases ha1 with hsc | hst
-  · exact Nat.not_lt_of_ge (hcl ▸ ha2.1) hsc.2
-  · exact Nat.not_lt_of_ge (hsb.symm.le.trans hst.1) ha2.2
 
 private theorem readBitsAt_eq_of_below_stream {α : Type} {w c lo hi sb : ℕ}
     {s : Memory.State} {p : Memory.Prog α} {Q : α → Memory.State → Prop}
@@ -1100,34 +1067,6 @@ private theorem exists_filled_strided {w sb off₀ k stride : ℕ} (hw : 0 < w)
     · exact (readBitsAt_writeBitsAt_of_disjoint hw (hd m (Nat.lt_succ_self m)) _ _).trans
         (hout off wd fun i hi => hd i (Nat.lt_succ_of_lt hi))
 
-/-- Initialize the `clmul` table in any well-formed state carrying `LevelDescTableRep` to obtain
-`SeedsAndDescReady` for the extracted primary-bank seeds, preserving the frontier and every
-bitstream read at `streamBase`. -/
-theorem exists_ready_of_desc {U V n R p_min q_min p_max q_max w base : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {s₀ : Memory.State}
-    (hfr₀ : base + totalSpaceWords h w ≤ s₀.frontier)
-    (hwf₀ : Memory.WellFormed w s₀)
-    (hdesc₀ : LevelDescTableRep (canonicalSchedule h)
-      (canonicalLayoutOffsets (canonicalSchedule h))
-      (canonicalTreeLayout h w base).mm.streamBase
-      (canonicalTreeLayout h w base).dfs.descBaseOff
-      (canonicalTreeLayout h w base).dfs.descFieldBits w (canonicalSchedule h).cap s₀.mem) :
-    let P := canonicalSchedule h
-    let sb := (canonicalTreeLayout h w base).mm.streamBase
-    ∃ (s₁ : Memory.State) (seeds : P.SeedAssignment),
-      s₁.frontier = s₀.frontier ∧ Memory.WellFormed w s₁ ∧
-      SeedsAndDescReady h w base seeds s₁.mem ∧
-      ∀ off wd, readBitsAt sb off wd w s₁.mem = readBitsAt sb off wd w s₀.mem := by
-  intro P sb
-  let tl := canonicalTreeLayout h w base
-  have hinit := initClmulTabGenProg_framedTriple (w := w) (clmulBase := tl.dfs.sc.clmulBase)
-    (b_tri := clmulChunkBits P.cap) hwf₀
-    ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀))
-  obtain ⟨hfr₁, hwf₁, hcl₁⟩ := hinit.post
-  have hst := readBitsAt_eq_of_below_stream (sb := sb) hinit le_rfl hfr₁
-  exact ⟨_, extractAllSeeds P 0 sb P.cap w _, hfr₁, hwf₁,
-    ⟨hcl₁, hdesc₀.congr fun _ _ _ => hst _ _, rfl⟩, hst⟩
-
 private theorem exists_canonical_minimap_tables {U V n R p_min q_min p_max q_max w sb : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) {s₀ : Memory.State}
     (hwf₀ : Memory.WellFormed w s₀)
@@ -1336,7 +1275,8 @@ private example :
   let w := 2 * L
   let P := canonicalSchedule h
   let tl := canonicalTreeLayout h w 0
-  obtain ⟨s₁, seeds, hfr₁, hwf₁, hsd₁, -⟩ := exists_ready_of_desc hfr₀ hwf₀ hdesc₀
+  obtain ⟨s₁, seeds, hfr₁, hwf₁, hsd₁, -⟩ := exists_ready_of_desc
+    ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)) hwf₀ hdesc₀
   have hfr₁_t := hfr₀.trans_eq hfr₁.symm
   let x : Fin P.paddedUniv :=
     ⟨0, Nat.mul_pos (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)) P.quotOne_pos⟩

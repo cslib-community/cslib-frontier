@@ -10,9 +10,10 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Pass1Leaf
 public import CslibFrontier.Foundations.Data.Finset.Rank
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Query
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.LoopDensity
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -29,9 +30,7 @@ levels):
 2. `SubtreeWaitInv` and `SubtreeWaitRow`: prefix-push waiting-list invariant (matching the
    reverse-filtered `List.finRange` order of `LeafSort.rawWaitFromSorted`) and contiguous
    per-level waiting-list row invariant with skip transport.
-3. `canonical_coord_lt_descFieldBits`: `descFieldBits` bounds for every component of a canonical
-   `LevelCoord` (without requiring `U ≤ 2 ^ w`).
-4. `pass1InnerOverflowProg`: invokes `stepAndPushWaitProg` at level `j` (`2 ≤ j ≤ depth`) and
+3. `pass1InnerOverflowProg`: invokes `stepAndPushWaitProg` at level `j` (`2 ≤ j ≤ depth`) and
    rewrites item `idx` with its level-`(j - 1)` coordinates, storing `f1 = 0` when `lvl0 < j` and
    `f1 = packSlotCode qB (depth + 1) 0 extCur` (incrementing `extCur`) otherwise, with a uniform
    `Realizes .exact` certificate (`work = 0`), a single-node `Memory.FramedTriple`
@@ -68,7 +67,6 @@ levels):
   `SubtreeRebuild.subtreeWaitInv_push`, `SubtreeRebuild.subtreeWaitRow_skip`: empty, skip, and push
   transitions for `SubtreeWaitInv`, and contiguous waiting-list row transport across non-overflow
   steps.
-* `SubtreeRebuild.canonical_coord_lt_descFieldBits`: canonical `LevelCoord` field-width bounds.
 * `SubtreeRebuild.realizes_pass1InnerOverflow`,
   `SubtreeRebuild.one_le_memoryCost_pass1InnerOverflow`,
   `SubtreeRebuild.pass1InnerOverflow_seeds_spec`,
@@ -81,9 +79,10 @@ levels):
 `pass1InnerOverflow_row_spec` takes `lvl0 ≤ j` and derives the external-slot width bound
 automatically when `lvl0 = j` from `subtreeCount P j j = 1` and the single-fiber `waitCap j`
 bound, so both leaf and inner Pass-1 scans share one overflow-step proof. Two closing unconditional
-`private example`s exercise (1) `FiberCursorInv` (`zero`, `skip`, `step`), `pass1ExtCount`
-(`zero`, `skip`), and both branches of `resetCursor_framedTriple`, and (2) at `U = 2 ^ (2 * L)`
-(built from `SubtreeHarvest.exists_canonical_desc_witness` and `exists_ready_of_desc`, without
+`private example`s exercise (1) `FiberCursorInv` (`zero`, `skip`, and both the same-fiber and reset
+branches of `step`), `pass1ExtCount` (`zero`, `skip`), and both branches of
+`resetCursor_framedTriple`, and (2) at `U = 2 ^ (2 * L)` (built from
+`SubtreeHarvest.exists_canonical_desc_witness` and `SubtreeHarvest.exists_ready_of_desc`, without
 `TreeMemRep`), `pass1InnerOverflow_row_spec` for every `2 ≤ j ≤ P.depth` and `lvl0 ≤ j` (both
 `lvl0 < j` and `lvl0 = j`), `pass1InnerOverflow_seeds_spec` for every `lvl0' ≤ P.depth`,
 `one_le_memoryCost_pass1InnerOverflow`, `SubtreeWaitInv` (`empty`, `skip`, `push`), and
@@ -115,26 +114,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm
 
 /-! ## Section 1: Monotone-Fiber Cursor, `resetCursorProg`, and External-Slot Counter -/
 
-private theorem filter_val_lt_succ_of_mem {len k : ℕ} {S : Finset (Fin len)}
-    (hk : k < len) (hmem : (⟨k, hk⟩ : Fin len) ∈ S) :
-    S.filter (fun i => i.val < k + 1) = insert ⟨k, hk⟩ (S.filter fun i => i.val < k) := by
-  ext i
-  simp only [Finset.mem_filter, Finset.mem_insert]
-  refine ⟨fun ⟨hi, hlt⟩ => ?_, fun h => ?_⟩
-  · rcases Nat.lt_or_eq_of_le (Nat.lt_succ_iff.mp hlt) with h1 | h2
-    · exact Or.inr ⟨hi, h1⟩
-    · exact Or.inl (Fin.ext h2)
-  · rcases h with rfl | ⟨hi, hlt⟩
-    · exact ⟨hmem, Nat.lt_succ_self k⟩
-    · exact ⟨hi, Nat.lt_succ_of_lt hlt⟩
-
-private theorem filter_val_lt_succ_of_notMem {len k : ℕ} {S : Finset (Fin len)}
-    (hk : k < len) (hnot : (⟨k, hk⟩ : Fin len) ∉ S) :
-    S.filter (fun i => i.val < k + 1) = S.filter (fun i => i.val < k) :=
-  Finset.filter_congr fun i hi =>
-    ⟨fun hlt => Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hlt)
-      fun he => hnot ((Fin.ext he : i = ⟨k, hk⟩) ▸ hi), Nat.lt_succ_of_lt⟩
-
 /-- Monotone-scan cursor invariant maintaining `(curU, placedU)` after scanning indices `< k` of
 `U` under a key function `f : Fin len → ℕ`. -/
 structure FiberCursorInv {len : ℕ} (U : Finset (Fin len)) (f : Fin len → ℕ)
@@ -160,8 +139,8 @@ theorem fiberCursorInv_skip {len k curU placedU : ℕ} {U : Finset (Fin len)} {f
   ⟨fun i hi hlt => hinv.max_le i hi (Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hlt)
       fun he => hnot ((Fin.ext he : i = ⟨k, hk⟩) ▸ hi)),
    hinv.cur_le.imp id fun ⟨i, hi, hlt, hf⟩ => ⟨i, hi, Nat.lt_succ_of_lt hlt, hf⟩,
-   by rw [filter_val_lt_succ_of_notMem hk fun hm => hnot (Finset.mem_filter.mp hm).1,
-     hinv.count_eq]⟩
+   by rw [Fin.card_filter_val_lt_succ hk,
+     ite_eq_right fun hm => hnot (Finset.mem_filter.mp hm).1, Nat.add_zero, hinv.count_eq]⟩
 
 /-- Stepping a `FiberCursorInv` across `kFin = ⟨k, hk⟩ ∈ U` for `f` monotone on `U` computes the
 exact `Finset.orderedRank` of `kFin` inside its fiber, bounds it by `k`, and advances the cursor to
@@ -195,13 +174,12 @@ theorem fiberCursorInv_step {len k curU placedU : ℕ} {U : Finset (Fin len)} {f
     rw [hp0, Finset.orderedRank]
     exact (Finset.card_le_card fun i hi => Finset.mem_Iio.mpr (Finset.mem_filter.mp hi).2).trans_eq
       (Fin.card_Iio kFin)
-  have hnot : kFin ∉ F.filter fun i => i.val < k := fun hm =>
-    Nat.lt_irrefl k (Finset.mem_filter.mp hm).2
   refine ⟨hp0, hp0_le, fun i hiU hilt => hmono hiU hmem (Fin.le_def.mpr (Nat.lt_succ_iff.mp hilt)),
     Or.inr ⟨kFin, hmem, Nat.lt_succ_self k, rfl⟩, ?_⟩
   change placed0 + 1 = (F.filter fun i => i.val < k + 1).card
-  rw [filter_val_lt_succ_of_mem (S := F) hk (Finset.mem_filter.mpr ⟨hmem, rfl⟩),
-    Finset.card_insert_of_notMem hnot, hfilt_eq, hp0, Finset.orderedRank]
+  rw [Fin.card_filter_val_lt_succ hk,
+    ite_eq_left (show ⟨k, hk⟩ ∈ F from Finset.mem_filter.mpr ⟨hmem, rfl⟩),
+    hfilt_eq, hp0, Finset.orderedRank]
 
 /-- Return `cnt` when `a = b` and `0` otherwise (`0` memory calls), letting Pass-1 scan steps reset
 their per-fiber counter without duplicating the downstream branch continuation. -/
@@ -243,7 +221,7 @@ theorem pass1ExtCount_skip {len k : ℕ} (lvl0 j : ℕ) {ov : Finset (Fin len)}
     (hk : k < len) (hnot : (⟨k, hk⟩ : Fin len) ∉ ov) :
     pass1ExtCount lvl0 j ov (k + 1) = pass1ExtCount lvl0 j ov k := by
   dsimp only [pass1ExtCount]
-  rw [filter_val_lt_succ_of_notMem hk hnot]
+  rw [Fin.card_filter_val_lt_succ hk, ite_eq_right hnot, Nat.add_zero]
 
 /-! ## Section 2: Prefix-Push Waiting-List and Row Invariants -/
 
@@ -251,30 +229,17 @@ private theorem filter_finRange_lt_succ_of_mem {len k : ℕ} {S : Finset (Fin le
     (hk : k < len) (hmem : (⟨k, hk⟩ : Fin len) ∈ S) :
     (List.finRange len).filter (fun i => decide (i ∈ S ∧ i.val < k + 1)) =
       (List.finRange len).filter (fun i => decide (i ∈ S ∧ i.val < k)) ++ [⟨k, hk⟩] := by
-  have hkl : k < (List.finRange len).length := (List.length_finRange (n := len)).symm ▸ hk
-  have hgk : (List.finRange len)[k] = ⟨k, hk⟩ :=
-    Fin.ext (by simp only [List.getElem_finRange, Fin.val_cast])
-  have hsplit : List.finRange len =
-      (List.finRange len).take k ++ ⟨k, hk⟩ :: (List.finRange len).drop (k + 1) := by
-    rw [← hgk, ← List.drop_eq_getElem_cons hkl, List.take_append_drop]
-  have hdrop (b : ℕ) (hb : b ≤ k + 1) :
-      ((List.finRange len).drop (k + 1)).filter (fun i => decide (i ∈ S ∧ i.val < b)) = [] :=
-    List.filter_eq_nil_iff.mpr fun i hi => by
-      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hi
-      simp only [List.getElem_drop, List.getElem_finRange, Fin.val_cast, decide_eq_true_eq, not_and]
-      omega
-  have htake : ((List.finRange len).take k).filter (fun i => decide (i ∈ S ∧ i.val < k + 1)) =
-      ((List.finRange len).take k).filter (fun i => decide (i ∈ S ∧ i.val < k)) :=
-    List.filter_congr fun i hi => by
-      obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp hi
-      have hjk : j < k := hj.trans_le (List.length_take_le k _)
-      simp only [List.getElem_take, List.getElem_finRange, Fin.val_cast, hjk,
-        Nat.lt_succ_of_lt hjk]
-  conv_lhs => rw [hsplit]
-  conv_rhs => rw [hsplit]
-  simp only [List.filter_append, List.filter_cons, htake, hdrop (k + 1) le_rfl,
-    hdrop k (Nat.le_succ k), hmem, Nat.lt_succ_self, Nat.lt_irrefl, and_self, and_false,
-    decide_true, decide_false, ↓reduceIte, Bool.false_eq_true, List.append_nil]
+  apply ((List.sortedLT_finRange len).pairwise.filter _).sortedLT.eq_of_mem_iff
+    (List.pairwise_append.mpr ⟨(List.sortedLT_finRange len).pairwise.filter _,
+      List.pairwise_singleton _ _, fun a ha b hb => by
+        rw [List.mem_singleton.mp hb]
+        exact (of_decide_eq_true (List.mem_filter.mp ha).2).2⟩).sortedLT
+  intro i
+  simp only [List.mem_append, List.mem_filter, List.mem_finRange, true_and, decide_eq_true_eq,
+    List.mem_singleton, Nat.lt_succ_iff_lt_or_eq, Fin.ext_iff]
+  exact ⟨fun ⟨hi, h⟩ => h.imp (And.intro hi) id,
+    fun h => h.elim (fun ⟨hi, hlt⟩ => ⟨hi, Or.inl hlt⟩)
+      fun he => ⟨(Fin.ext he : i = ⟨k, hk⟩).symm ▸ hmem, Or.inr he⟩⟩
 
 /-- Waiting-list invariant after pushing all overflow indices in `ov` with `i.val < kBound` in
 increasing index order at level `j` (`2 ≤ j ≤ P.depth`). -/
@@ -322,10 +287,11 @@ theorem subtreeWaitInv_skip {P : TreeSchedule} {g : P.SeedAssignment} {len j k :
     {wl : WaitingList (P.idBits j) (P.idBits (j - 1)) (P.waitCap j)}
     (hinv : SubtreeWaitInv g xk j h2 hj ov k wl) :
     SubtreeWaitInv g xk j h2 hj ov (k + 1) wl := by
-  have hfeq := filter_val_lt_succ_of_notMem hk hnot
-  have hiff (i : Fin len) (hi : i ∈ ov) : i.val < k + 1 ↔ i.val < k := by
-    have hm := Finset.ext_iff.mp hfeq i
-    simpa only [Finset.mem_filter, hi, true_and] using hm
+  have hiff (i : Fin len) (hi : i ∈ ov) : i.val < k + 1 ↔ i.val < k :=
+    ⟨fun hlt => Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hlt)
+      fun he => hnot ((Fin.ext he : i = ⟨k, hk⟩) ▸ hi), Nat.lt_succ_of_lt⟩
+  have hfeq : ov.filter (fun i => i.val < k + 1) = ov.filter (fun i => i.val < k) :=
+    Finset.filter_congr hiff
   have hleq : (List.finRange len).filter (fun i => decide (i ∈ ov ∧ i.val < k + 1)) =
       (List.finRange len).filter (fun i => decide (i ∈ ov ∧ i.val < k)) :=
     List.filter_congr fun i _ => decide_eq_decide.mpr (and_congr_right (hiff i))
@@ -349,21 +315,27 @@ theorem subtreeWaitInv_push {P : TreeSchedule} {g : P.SeedAssignment} {len j k :
           (g.idAt (j - 1) (Nat.le_sub_of_add_le h2) ((Nat.sub_le j 1).trans hj) (xk kFin))
           hlen hfresh) := by
   intro kFin
-  have hins := filter_val_lt_succ_of_mem hk hmem
-  have hnot : kFin ∉ ov.filter fun i => i.val < k := fun hm =>
-    Nat.lt_irrefl k (Finset.mem_filter.mp hm).2
+  have hcard : (ov.filter fun i => i.val < k + 1).card =
+      (ov.filter fun i => i.val < k).card + 1 := by
+    rw [Fin.card_filter_val_lt_succ hk, ite_eq_left hmem]
   have hlen_ok : wl.entries.length + 1 ≤ P.waitCap j := by
     have hle := Finset.card_le_card (Finset.filter_subset (fun i : Fin len => i.val < k + 1) ov)
-    rw [hins, Finset.card_insert_of_notMem hnot, ← hinv.len_eq] at hle
+    rw [hcard, ← hinv.len_eq] at hle
     exact hle.trans hcap
   have hfresh_ok : g.idAt j (Nat.le_of_succ_le h2) hj (xk kFin) ∉ wl.dom := by
     rw [hinv.dom_eq, Finset.mem_image]
     rintro ⟨i, hif, heq⟩
     obtain ⟨hi_ov, hilt⟩ := Finset.mem_filter.mp hif
     exact Nat.ne_of_lt hilt (congrArg Fin.val (hinj hi_ov hmem heq))
+  have hins : ov.filter (fun i => i.val < k + 1) =
+      insert kFin (ov.filter fun i => i.val < k) := by
+    ext i
+    simp only [Finset.mem_filter, Finset.mem_insert, Nat.lt_succ_iff_lt_or_eq, Fin.ext_iff, kFin]
+    exact ⟨fun ⟨hi, h⟩ => h.elim (fun hlt => Or.inr ⟨hi, hlt⟩) Or.inl,
+      fun h => h.elim (fun he => ⟨(Fin.ext he : i = ⟨k, hk⟩).symm ▸ hmem, Or.inr he⟩)
+        fun ⟨hi, hlt⟩ => ⟨hi, Or.inl hlt⟩⟩
   refine ⟨hlen_ok, hfresh_ok,
-    by rw [WaitingList.entries_push, List.length_cons, hinv.len_eq, hins,
-      Finset.card_insert_of_notMem hnot],
+    by rw [WaitingList.entries_push, List.length_cons, hinv.len_eq, hcard],
     by rw [WaitingList.dom_push, hinv.dom_eq, hins, Finset.image_insert],
     fun i hi hlt => ?_, ?_⟩
   · by_cases hik : i = kFin
@@ -435,36 +407,12 @@ private theorem subtreeWaitRow_push_at {P : TreeSchedule} {g : P.SeedAssignment}
       (Nat.add_lt_add_left hr baseU)
     refine ⟨wl, hrep.congr fun off wd hlo hhi => hframe off wd (hhi.trans hrow_hi) ?_,
       subtreeWaitInv_skip hk (hnot r hr hrr) hinv⟩
-    have hlo' : waitBaseOffOf P j + (baseU + r) * nodeWaitSliceBits P j ≤ off := hlo
-    have hhi' : off + wd ≤ waitBaseOffOf P j + (baseU + r) * nodeWaitSliceBits P j +
-        nodeWaitSliceBits P j := hhi
-    change off + wd ≤ waitBaseOffOf P j + (baseU + rK) * nodeWaitSliceBits P j ∨
-      waitBaseOffOf P j + (baseU + rK) * nodeWaitSliceBits P j + nodeWaitSliceBits P j ≤ off
-    rcases Nat.lt_or_gt_of_ne hrr with hlt | hgt
-    · exact Or.inl (by stride_omega)
-    · exact Or.inr (by stride_omega)
+    exact UpdateOps.level_slot_disj (baseOf := waitBaseOffOf P) (strideOf := nodeWaitSliceBits P)
+      (j := j) (ℓ := j) (v := baseU + r) (u := baseU + rK)
+      (fun hlt => absurd hlt (Nat.lt_irrefl j)) (fun hgt => absurd hgt (Nat.lt_irrefl j))
+      (fun _ he => hrr (Nat.add_left_cancel he)) hlo hhi
 
-/-! ## Section 3: Coordinate Field-Width and Waiting-List Offset Bounds -/
-
-/-- Every component `(id, quot, node)` of a canonical `LevelCoord m` (`1 ≤ m ≤ depth`) fits
-strictly inside a `descFieldBits P`-bit item-buffer field. -/
-theorem canonical_coord_lt_descFieldBits {U V n R p_min q_min p_max q_max m : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max)
-    (h1 : 1 ≤ m) (hm : m ≤ (canonicalSchedule h).depth)
-    (c : (canonicalSchedule h).LevelCoord m) :
-    let fb := descFieldBits (canonicalSchedule h)
-    c.id.val < 2 ^ fb ∧ c.quot.val < 2 ^ fb ∧ c.node.val < 2 ^ fb := by
-  let P := canonicalSchedule h
-  have hU_fb : U ≤ 2 ^ descFieldBits P :=
-    (canonicalSchedule_univ h).symm.trans_le (Nat.le_pow_clog Nat.one_lt_two P.univ)
-  obtain ⟨hq_bd, -⟩ := canonical_quot_and_xR_bounds h hU_fb h1 hm
-  have hn_lt : c.node.val < n :=
-    (c.node.isLt.trans_le (P.numNodes_le_cap hm)).trans_eq (canonicalSchedule_cap h)
-  exact ⟨c.id.isLt.trans_le
-      (Nat.pow_le_pow_right Nat.two_pos (canonical_idBits_le_descFieldBits h h1 hm).2),
-    (hq_bd c.quot).1,
-    (hn_lt.trans_le ((Nat.le_mul_of_pos_left n Nat.two_pos).trans
-      h.two_mul_n_le_univ)).trans_le hU_fb⟩
+/-! ## Section 3: Waiting-List Offset Bounds -/
 
 private theorem canonical_wait_bounds_items {U V n R p_min q_min p_max q_max w sb j : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hctx : CanonicalPreForestCtx h w)
@@ -559,13 +507,6 @@ theorem one_le_memoryCost_pass1InnerOverflow (a : Pass1OverflowArgs) (s : Memory
   dsimp only [pass1InnerOverflowProg]
   rw [memoryCost_bind']
   exact (one_le_memoryCost_stepAndPushWait _ s).trans (Nat.le_add_right _ _)
-
-private abbrev pass1ModSet {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (w base : ℕ) : Set ℕ :=
-  Set.Ico base (base + scratchWords (canonicalSchedule h) w) ∪
-    Set.Ico (canonicalTreeLayout h w base).mm.streamBase
-      ((canonicalTreeLayout h w base).mm.streamBase +
-        packedWords (forestBitOffOf (canonicalSchedule h)) 1 w)
 
 private theorem pass1InnerOverflowProg_eq (a : Pass1OverflowArgs) :
     let code := if a.lvl0 < a.level then 0 else packSlotCode a.qB (a.sw.depth + 1) 0 a.extCur
@@ -725,7 +666,7 @@ theorem pass1InnerOverflow_seeds_spec
         if lvl0 < m + 1 then 0 else packSlotCode (P.idBits lvl0 / 4) (P.depth + 1) 0 extCur,
         cm.quot.val, cm.node.val, (readItemTuple buf s.mem k).f4, (readItemTuple buf s.mem k).f5⟩)
       rfl hfb_w rfl hbd₁ hp₁.wf hfr₁_f ⟨hid_lt, hcode_lt, hq_lt, hn_lt, hf4_lt, hf5_lt⟩).frame_mono
-      (S' := pass1ModSet h w base) Set.subset_union_right).exists_eq
+      (S' := Ops.queryModSet h w base) Set.subset_union_right).exists_eq
   obtain ⟨-, hwe_it, -, halt_it⟩ := canonical_wait_bounds_items (sb := tl.mm.streamBase)
     h hctx h2j hj (seeds.nodeAt (m + 1) hj x)
   refine ⟨?_, ?_⟩
@@ -814,7 +755,7 @@ theorem pass1InnerOverflow_row_spec
     (hwf : Memory.WellFormed w s)
     (hsd : SeedsAndDescReady h w base seeds s.mem)
     (h2j : 2 ≤ j) (hj : j ≤ (canonicalSchedule h).depth)
-    (hlvl0_j : lvl0 ≤ j) (hu₀ : subRoot < (canonicalSchedule h).numNodes lvl0)
+    (hlvl0_j : lvl0 ≤ j)
     (hlen : len ≤ workMaxSubtreeItems (canonicalSchedule h)) (hk : k < len)
     (hov_range : ∀ i ∈ ov,
       let P := canonicalSchedule h
@@ -888,6 +829,8 @@ theorem pass1InnerOverflow_row_spec
     (hk.trans_le hlen) (xk kF) (hn_eq.symm ▸ hwl_rep) hwl_len hwl_fr hext_bd ht_coord
   obtain ⟨-, -, hlvl_it, -⟩ := canonical_wait_bounds_items (sb := tl.mm.streamBase)
     h (canonical_preForest_ctx h hU) h2j hj (seeds.nodeAt j hj (xk kF))
+  have hu₀ : subRoot < P.numNodes lvl0 := Nat.lt_of_mul_lt_mul_right (hk_lo.trans_lt
+    ((seeds.nodeAt j hj (xk kF)).isLt.trans_eq (numNodes_eq_mul_two_pow_cumBranchFrom P hlvl0_j)))
   have hwHi_it : waitBaseOffOf P j + (b + c) * nodeWaitSliceBits P j ≤ workSubtreeItemsOffOf P :=
     (Nat.add_le_add_left (Nat.mul_le_mul_right _
       (subtreeBase_add_count_le P hlvl0_j ⟨subRoot, hu₀⟩)) _).trans hlvl_it
@@ -910,27 +853,30 @@ theorem pass1InnerOverflow_row_spec
   · dsimp only [pass1ExtCount]
     split_ifs
     · rfl
-    · rw [eq_comm, filter_val_lt_succ_of_mem hk hk_ov]
-      exact Finset.card_insert_of_notMem fun hm => Nat.lt_irrefl k (Finset.mem_filter.mp hm).2
+    · rw [Fin.card_filter_val_lt_succ hk, ite_eq_left hk_ov]
   · rw [pass1ExtCount, hrk_eq]
     split_ifs <;> rfl
 
 /-! ## Section 5: Non-Vacuity Witness -/
 
-/-- Unconditional closed witness exercising `FiberCursorInv` (`zero`, `skip`, `step`),
-`pass1ExtCount` (`zero`, `skip`), and both branches of `resetCursor_framedTriple`. -/
+/-- Unconditional closed witness exercising `FiberCursorInv` (`zero`, `skip`, and both the
+same-fiber and reset branches of `step`), `pass1ExtCount` (`zero`, `skip`), and both branches of
+`resetCursor_framedTriple`. -/
 private example :
     let s : Memory.State := { mem := fun _ => 0, frontier := 0 }
-    FiberCursorInv (Finset.univ : Finset (Fin 1)) (fun _ => 0) 1 0 1 ∧
+    FiberCursorInv (Finset.univ : Finset (Fin 2)) Fin.val 1 0 1 ∧
+    FiberCursorInv (Finset.univ : Finset (Fin 2)) Fin.val 2 1 1 ∧
     FiberCursorInv (∅ : Finset (Fin 1)) (fun _ => 0) 1 0 0 ∧
     pass1ExtCount 2 2 (∅ : Finset (Fin 1)) 1 = 0 ∧
     Memory.FramedTriple 4 s (resetCursorProg ((1, 1), 3)) 0 ∅ (fun r t => r = 3 ∧ t = s) ∧
     Memory.FramedTriple 4 s (resetCursorProg ((2, 1), 3)) 0 ∅ (fun r t => r = 0 ∧ t = s) := by
   intro s
-  obtain ⟨-, -, hcur₁⟩ := fiberCursorInv_step (f := fun _ : Fin 1 => 0)
-    (monotone_const.monotoneOn _) Nat.one_pos (Finset.mem_univ _)
+  have hmono : MonotoneOn (Fin.val : Fin 2 → ℕ) (Finset.univ : Finset (Fin 2)) :=
+    fun _ _ _ _ hij => hij
+  obtain ⟨-, -, hcur₁⟩ := fiberCursorInv_step hmono Nat.two_pos (Finset.mem_univ _)
     (fiberCursorInv_zero Finset.univ _)
-  exact ⟨hcur₁,
+  obtain ⟨-, -, hcur₂⟩ := fiberCursorInv_step hmono Nat.one_lt_two (Finset.mem_univ _) hcur₁
+  exact ⟨hcur₁, hcur₂,
     fiberCursorInv_skip Nat.one_pos (Finset.notMem_empty _) (fiberCursorInv_zero ∅ _),
     (pass1ExtCount_skip 2 2 Nat.one_pos (Finset.notMem_empty _)).trans (pass1ExtCount_zero 2 2 ∅),
     (resetCursor_framedTriple 1 1 3 s).mono le_rfl fun _ _ ⟨hr, ht⟩ =>
@@ -977,7 +923,8 @@ private example :
   let P := canonicalSchedule h
   let sb := (canonicalTreeLayout h w 0).mm.streamBase
   have hctx := canonical_preForest_ctx (w := w) h le_rfl
-  obtain ⟨s₁, seeds, hfr₁, hwf₁, hsd₁, -⟩ := exists_ready_of_desc hfr₀ hwf₀ hdesc₀
+  obtain ⟨s₁, seeds, hfr₁, hwf₁, hsd₁, -⟩ := exists_ready_of_desc
+    ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)) hwf₀ hdesc₀
   refine ⟨L, h, seeds, hd4, fun lvl0 j h2j hj hlvl0_j => ?_⟩
   let b := subtreeBase P lvl0 0 j
   let c := subtreeCount P lvl0 j
@@ -1018,8 +965,8 @@ private example :
   have hcap : (Finset.univ : Finset (Fin 1)).card ≤ P.waitCap j := (Finset.card_fin 1).le.trans
     ((delta_pos_of_le_depth h hj).trans (Nat.le_mul_of_pos_left _ Nat.two_pos))
   obtain ⟨hpre, hft⟩ := pass1InnerOverflow_row_spec (w := w) (lvl0 := lvl0) (subRoot := 0)
-    (xk := fun _ => x) (ov := Finset.univ) le_rfl hfr₃_t hwf₃ hsd₃ h2j hj hlvl0_j
-    (P.numNodes_pos lvl0) hctx.wm_pos Nat.one_pos (fun _ _ => ⟨(hb0.trans hxn.symm).le,
+    (xk := fun _ => x) (ov := Finset.univ) le_rfl hfr₃_t hwf₃ hsd₃ h2j hj hlvl0_j hctx.wm_pos
+    Nat.one_pos (fun _ _ => ⟨(hb0.trans hxn.symm).le,
       (hxn.trans hb0.symm).trans_lt (Nat.lt_add_of_pos_right hc_pos)⟩) (Finset.mem_univ _)
     (fun a _ a' _ _ => Subsingleton.elim a a') ((Finset.card_filter_le _ _).trans hcap) (hrow0 _) ht
   obtain ⟨_, hwl0, hwi0⟩ := hrow0 (fun _ => Finset.univ) 0 hc_pos
