@@ -7,8 +7,8 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Languages.Probabilistic.Oracle.Interaction
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
-public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Invariant
@@ -24,57 +24,36 @@ When an adaptive probabilistic program interacts with a two-channel oracle
 `memoize dist` and whose left channel (such as a simulated signing or decryption oracle) only
 writes cache keys satisfying an invariant `leftPred : Query → Prop`, pre-seeding a single entry
 `(q₀, c₁)` with `leftPred q₀` can be unprogrammed to an empty-cache logged execution
-(`twoChannelLogHandler`) at additive cost equal to the probability that a direct right-channel
-query hits `tag q₀` (`twoChannelUnprogram_le`, `twoChannelUnprogram_append_le`), while an already
-unprogrammed empty-cache execution satisfies the corresponding single-factor bound directly
-(`twoChannelUnprogrammed_nil_le`), and an unused initial entry before a `c₁`-independent
-`twoChannelLazyHandler` run drops directly to `[]` (`twoChannelLazyHandler_discard_init`).
+(`twoChannelLogHandler`) at additive cost equal to twice the probability that a direct
+right-channel query hits `tag q₀` (`twoChannelUnprogram_append_le`).
 
 Averaging any `k * Pr[m ∈ roTags] + ε` bound over `(m, aux) ← D` when `D` has statistical
 conditional min-entropy `Pr[m | aux] ≤ δ` and the adversary makes at most `Qro` direct
-right-channel queries yields `k * Qro * δ + ε` (`twoChannelLog_hit_tsum_le`,
-`twoChannelLog_avg_condMinEnt_le`).
+right-channel queries yields `k * Qro * δ + ε` (`twoChannelLog_avg_condMinEnt_le`). Combining
+these with stateless lazy-to-overwrite random-oracle programming (`twoChannelLazyHandler`) yields
+end-to-end bounds for both unused initial entries (`twoChannelLazy_bind_discard_unprogrammed_le`)
+and programmed initial entries (`twoChannelLazy_bind_unprogram_le`).
 
 ## Main definitions
 
 * `Cslib.RandomOracle.twoChannelLogHandler`: unprogrammed two-channel handler logging `tag q` on
-  every direct right-channel random-oracle query while leaving left-channel queries unlogged.
-* `Cslib.RandomOracle.twoChannelRealStep`, `Cslib.RandomOracle.twoChannelIdealStep`: flagged real
-  and ideal transition steps for identical-until-bad single-point unprogramming.
-* `Cslib.RandomOracle.twoChannelLazyHandler`, `Cslib.RandomOracle.twoChannelOverwriteHandler`:
-  stateless two-channel lazy and fresh-overwrite random-oracle programming handlers.
+  every direct right-channel random-oracle query while leaving left-channel queries unlogged
+  (`twoChannelLogHandler_inl`, `twoChannelLogHandler_inr`).
+* `Cslib.RandomOracle.twoChannelLazyHandler`: stateless two-channel lazy random-oracle programming
+  handler (`twoChannelLazyHandler_inl`, `twoChannelLazyHandler_inr`).
 
 ## Main results
 
-* `Cslib.RandomOracle.memoize_map_cache_of_lookup`: cache-mapping intertwining law for `memoize`.
-* `Cslib.RandomOracle.runWith_twoChannelLogHandler_map_fst`: forgetting the direct-query tag log
-  recovers the underlying two-channel handler.
-* `Cslib.RandomOracle.twoChannelRealStep_map_cache`,
-  `Cslib.RandomOracle.twoChannel_identicalUntilBad`,
-  `Cslib.RandomOracle.twoChannelIdealStep_bad_mem`: real-cache coupling, `IdenticalUntilBad`, and
-  bad-event tag membership.
-* `Cslib.RandomOracle.twoChannelLogHandler_cache_inv`,
-  `Cslib.RandomOracle.twoChannelLog_ideal_le`,
-  `Cslib.RandomOracle.twoChannelUnprogrammed_nil_le`,
-  `Cslib.RandomOracle.twoChannelUnprogram_le`,
-  `Cslib.RandomOracle.twoChannelUnprogram_append_le`: ideal-world freshness and single-point
-  unprogramming bounds.
-* `Cslib.RandomOracle.twoChannelLogHandler_length_le`,
-  `Cslib.RandomOracle.twoChannelLog_hit_tsum_le`,
-  `Cslib.RandomOracle.twoChannelLog_avg_condMinEnt_le`,
-  `Cslib.RandomOracle.twoChannelBind_unprogrammed_nil_le`,
-  `Cslib.RandomOracle.twoChannelBind_unprogram_append_le`: direct-query log length bound, tag-hit
-  sum bound, statistical conditional-min-entropy averaging, and end-to-end `PMF.bind` unprogramming
-  bounds.
-* `Cslib.RandomOracle.twoChannelLazyHandler_cache_step`,
-  `Cslib.RandomOracle.twoChannelOverwriteHandler_cache_step`,
-  `Cslib.RandomOracle.twoChannelOverwriteHandler_append`,
-  `Cslib.RandomOracle.closeTo_runWith_twoChannelLazy_overwrite_choose_two`,
-  `Cslib.RandomOracle.twoChannelLazyHandler_discard_init`,
-  `Cslib.RandomOracle.twoChannelLazy_bind_discard_unprogrammed_le`,
-  `Cslib.RandomOracle.twoChannelLazy_bind_unprogram_le`: stateless lazy/overwrite programming step
-  invariants, unused-initial-entry dropping via `runWith_memoize_discard_prog`, and end-to-end
-  lazy-programming plus single-point unprogramming bounds.
+* `Cslib.RandomOracle.twoChannelUnprogram_append_le`: single-point append-unprogramming bound from
+  `[(q₀, c₁)]` to an empty-cache logged execution under `twoChannelLogHandler`.
+* `Cslib.RandomOracle.twoChannelLog_avg_condMinEnt_le`: statistical conditional-min-entropy
+  averaging of direct-query tag-hit bounds under a right-channel query budget.
+* `Cslib.RandomOracle.twoChannelLazy_bind_discard_unprogrammed_le`: unused-initial-entry dropping
+  (via `runWith_memoize_discard_prog`) and conditional-min-entropy averaging for `c₁`-independent
+  `twoChannelLazyHandler` executions.
+* `Cslib.RandomOracle.twoChannelLazy_bind_unprogram_le`: end-to-end bound combining stateless
+  lazy-to-overwrite random-oracle programming with single-point append-unprogramming and
+  conditional-min-entropy query-hit averaging.
 -/
 
 public section
@@ -121,7 +100,7 @@ noncomputable def twoChannelLogHandler
 
 /-- Forgetting the direct-query tag log of `twoChannelLogHandler` recovers any two-channel handler
 `fullH` whose left channel is `leftH` and right channel is `memoize dist`. -/
-theorem runWith_twoChannelLogHandler_map_fst
+private theorem runWith_twoChannelLogHandler_map_fst
     (dist : Query → PMF Digest) (tag : Query → Tag)
     (fullH : (q : Req ⊕ Query) → StateT (List (Query × Digest)) PMF
       (((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) q))
@@ -142,7 +121,7 @@ theorem runWith_twoChannelLogHandler_map_fst
 
 /-- Mapping the cache of `memoize dist q` by `f` commutes with `memoize` whenever `f` preserves
 `lookup q` and commutes with prepending `(q, c)` on a cache miss. -/
-theorem memoize_map_cache_of_lookup
+private theorem memoize_map_cache_of_lookup
     (dist : Query → PMF Digest) (f : List (Query × Digest) → List (Query × Digest))
     (q : Query) (cache : List (Query × Digest))
     (hlk : (f cache).lookup q = cache.lookup q)
@@ -157,29 +136,27 @@ theorem memoize_map_cache_of_lookup
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind, hcons h]
 
 /-- Flagged real step wrapping `leftH`: returns `c₁` and latches `true` whenever a direct `.inr q`
-query satisfies `latch q cache`, otherwise evaluates `memoize dist q`. -/
-noncomputable def twoChannelRealStep
+query hits an unassigned target key `q₀`, otherwise evaluates `memoize dist q`. -/
+private noncomputable def twoChannelRealStep
     (dist : Query → PMF Digest) (tag : Query → Tag)
     (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
-    (latch : Query → List (Query × Digest) → Bool) (c₁ : Digest) :
+    (q₀ : Query) (c₁ : Digest) :
     (q : Req ⊕ Query) → List (Query × Digest) × List Tag →
       PMF ((((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) q) ×
         ((List (Query × Digest) × List Tag) × Bool))
   | .inl req, (cache, log) =>
       (leftH req cache).map fun (ans, cache') => (ans, ((cache', log), false))
   | .inr q, (cache, log) =>
-      if latch q cache then
+      if decide (q = q₀ ∧ cache.lookup q₀ = none) then
         PMF.pure (c₁, ((cache, tag q :: log), true))
       else
         (memoize dist q cache).map fun (c, cache') => (c, ((cache', tag q :: log), false))
 
 /-- Flagged ideal step with the same `(reply, (cache', log'))` marginal as
-`twoChannelLogHandler dist tag leftH`, latching `true` on the same `latch q cache` event as
-`twoChannelRealStep`. -/
-noncomputable def twoChannelIdealStep
+`twoChannelLogHandler dist tag leftH`, latching `true` on the first direct `.inr q₀` miss. -/
+private noncomputable def twoChannelIdealStep
     (dist : Query → PMF Digest) (tag : Query → Tag)
-    (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
-    (latch : Query → List (Query × Digest) → Bool) :
+    (leftH : Req → StateT (List (Query × Digest)) PMF Ans) (q₀ : Query) :
     (q : Req ⊕ Query) → List (Query × Digest) × List Tag →
       PMF ((((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) q) ×
         ((List (Query × Digest) × List Tag) × Bool))
@@ -187,51 +164,50 @@ noncomputable def twoChannelIdealStep
       (leftH req cache).map fun (ans, cache') => (ans, ((cache', log), false))
   | .inr q, (cache, log) =>
       (memoize dist q cache).map fun (c, cache') =>
-        (c, ((cache', tag q :: log), latch q cache))
+        (c, ((cache', tag q :: log), decide (q = q₀ ∧ cache.lookup q₀ = none)))
 
-/-- Mapping the cache of `withBadFlag (twoChannelRealStep dist tag leftH latch c₁)` by `f`
-recovers `ProbOracleComp.runWith fullH prog [(q₀, c₁)]` whenever `f [] = [(q₀, c₁)]`, `leftH`
-intertwines `fullH (.inl ·)` along `f`, `latch` hits look up to `some c₁`, and `latch` misses
-commute with `lookup` and cons. -/
-theorem twoChannelRealStep_map_cache
+/-- Appending `[(q₀, c₁)]` to the cache of `withBadFlag (twoChannelRealStep ...)` recovers
+`ProbOracleComp.runWith fullH prog [(q₀, c₁)]` whenever `fullH (.inl ·)` commutes with appending
+`[(q₀, c₁)]`. -/
+private theorem twoChannelRealStep_map_cache
     (dist : Query → PMF Digest) (tag : Query → Tag)
     (fullH : (q : Req ⊕ Query) → StateT (List (Query × Digest)) PMF
       (((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) q))
     (hright : ∀ q, fullH (.inr q) = memoize dist q)
-    (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
-    (latch : Query → List (Query × Digest) → Bool) (q₀ : Query) (c₁ : Digest)
-    (f : List (Query × Digest) → List (Query × Digest))
-    (hf_nil : f [] = [(q₀, c₁)])
-    (hleft : ∀ req cache, (leftH req cache).map (Prod.map id f) = fullH (.inl req) (f cache))
-    (hlatch_true : ∀ q cache, latch q cache = true → (f cache).lookup q = some c₁)
-    (hlatch_false : ∀ q cache, latch q cache = false →
-      (f cache).lookup q = cache.lookup q ∧
-        (cache.lookup q = none → ∀ c, f ((q, c) :: cache) = (q, c) :: f cache))
+    (q₀ : Query) (c₁ : Digest)
+    (hleft_append : ∀ req cache,
+      (fullH (.inl req) cache).map (Prod.map id (· ++ [(q₀, c₁)])) =
+        fullH (.inl req) (cache ++ [(q₀, c₁)]))
     (prog : ProbOracleComp ((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) α) :
     (ProbOracleComp.runWith
-        (OracleComp.withBadFlag (twoChannelRealStep dist tag leftH latch c₁))
-        prog (([], []), false)).map (Prod.map id fun ((cache, _), _) => f cache) =
+        (OracleComp.withBadFlag
+          (twoChannelRealStep (Ans := Ans) dist tag (fun req => fullH (.inl req)) q₀ c₁))
+        prog (([], []), false)).map (Prod.map id fun ((cache, _), _) => cache ++ [(q₀, c₁)]) =
       ProbOracleComp.runWith fullH prog [(q₀, c₁)] := by
-  rw [← hf_nil]
   refine ProbOracleComp.runWith_map_state _ _
     (fun st : (List (Query × Digest) × List Tag) × Bool =>
-      match st with | ((cache, _), _) => f cache)
+      match st with | ((cache, _), _) => cache ++ [(q₀, c₁)])
     (fun req ⟨⟨cache, _⟩, _⟩ => ?_) prog (([], []), false)
   rcases req with req | q
   · dsimp only [OracleComp.withBadFlag, twoChannelRealStep]
     simp only [PMF.map_comp]
-    exact hleft req cache
+    exact hleft_append req cache
   · dsimp only [OracleComp.withBadFlag, twoChannelRealStep]
     simp only [hright, PMF.map_comp]
-    cases h : latch q cache
+    cases h : decide (q = q₀ ∧ cache.lookup q₀ = none)
     · simp only [Bool.false_eq_true, ↓reduceIte, PMF.map_comp]
-      exact memoize_map_cache_of_lookup dist f q cache (hlatch_false q cache h).1
-        (hlatch_false q cache h).2
-    · simp [memoize_of_some _ _ _ _ (hlatch_true q cache h), PMF.monad_pure_eq_pure]
+      refine memoize_map_cache_of_lookup dist (· ++ [(q₀, c₁)]) q cache ?_ fun _ _ => rfl
+      cases hlk : cache.lookup q with
+      | some _ => simp [List.lookup_append, hlk]
+      | none => simp [List.lookup_append, List.lookup_cons, hlk,
+          beq_eq_false_iff_ne.mpr fun e : q = q₀ => of_decide_eq_false h ⟨e, e ▸ hlk⟩]
+    · have hlk : (cache ++ [(q₀, c₁)]).lookup q = some c₁ := by
+        simp [List.lookup_append, (of_decide_eq_true h).1, (of_decide_eq_true h).2]
+      simp [memoize_of_some _ _ _ _ hlk, PMF.monad_pure_eq_pure]
 
 /-- Direct right-channel queries logged by `twoChannelLogHandler` are bounded by any external cost
 budget `Qro` charging at least `1` per `.inr` query. -/
-theorem twoChannelLogHandler_length_le
+private theorem twoChannelLogHandler_length_le
     (dist : Query → PMF Digest) (tag : Query → Tag)
     (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
     {rightCost : Req ⊕ Query → ℕ} (hrc : ∀ q, 1 ≤ rightCost (.inr q))
@@ -254,7 +230,7 @@ theorem twoChannelLogHandler_length_le
 /-- Every cache entry written by `twoChannelLogHandler dist tag leftH` starting from `([], [])`
 either satisfies `leftPred` (when `leftH` only adds `leftPred` entries) or has its `tag` recorded
 in `roTags`. -/
-theorem twoChannelLogHandler_cache_inv
+private theorem twoChannelLogHandler_cache_inv
     (dist : Query → PMF Digest) (tag : Query → Tag) (leftPred : Query → Prop)
     (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
     (hleft : ∀ req cache ans cache', (ans, cache') ∈ (leftH req cache).support →
@@ -281,34 +257,32 @@ theorem twoChannelLogHandler_cache_inv
 
 /-- `withBadFlag (twoChannelRealStep ...)` and `withBadFlag (twoChannelIdealStep ...)` are
 `IdenticalUntilBad` with respect to `OracleComp.FlagBad`. -/
-theorem twoChannel_identicalUntilBad
+private theorem twoChannel_identicalUntilBad
     (dist : Query → PMF Digest) (tag : Query → Tag)
     (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
-    (latch : Query → List (Query × Digest) → Bool) (c₁ : Digest) :
+    (q₀ : Query) (c₁ : Digest) :
     ProbOracleComp.IdenticalUntilBad
-      (OracleComp.withBadFlag (twoChannelRealStep dist tag leftH latch c₁))
-      (OracleComp.withBadFlag (twoChannelIdealStep dist tag leftH latch))
+      (OracleComp.withBadFlag (twoChannelRealStep dist tag leftH q₀ c₁))
+      (OracleComp.withBadFlag (twoChannelIdealStep dist tag leftH q₀))
       OracleComp.FlagBad :=
   ProbOracleComp.identicalUntilBad_withBadFlag _ _ fun req ⟨cache, _⟩ _ _ => by
     rcases req with _ | q
     · rfl
     · dsimp only [twoChannelRealStep, twoChannelIdealStep]
-      cases latch q cache <;> simp [PMF.pure_apply, PMF.map_apply]
+      cases decide (q = q₀ ∧ cache.lookup q₀ = none) <;> simp [PMF.pure_apply, PMF.map_apply]
 
 /-- Whenever `FlagBad` holds after running `withBadFlag (twoChannelIdealStep ...)` from
-`(([], []), false)` and every `latch` hit has tag `m`, `m` belongs to `roTags`. -/
-theorem twoChannelIdealStep_bad_mem
-    (dist : Query → PMF Digest) (tag : Query → Tag) (m : Tag)
-    (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
-    (latch : Query → List (Query × Digest) → Bool)
-    (hlatch : ∀ q cache, latch q cache = true → tag q = m)
+`(([], []), false)`, `tag q₀` belongs to `roTags`. -/
+private theorem twoChannelIdealStep_bad_mem
+    (dist : Query → PMF Digest) (tag : Query → Tag)
+    (leftH : Req → StateT (List (Query × Digest)) PMF Ans) (q₀ : Query)
     (prog : ProbOracleComp ((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) α)
     {out : α} {cache : List (Query × Digest)} {roTags : List Tag} {b : Bool}
     (hy : (out, ((cache, roTags), b)) ∈ (ProbOracleComp.runWith
-        (OracleComp.withBadFlag (twoChannelIdealStep dist tag leftH latch)) prog
+        (OracleComp.withBadFlag (twoChannelIdealStep dist tag leftH q₀)) prog
         (([], []), false)).support) :
-    OracleComp.FlagBad ((cache, roTags), b) → m ∈ roTags :=
-  ProbOracleComp.runWith_invariant _ (fun ((_, roTags), b) => b = true → m ∈ roTags)
+    OracleComp.FlagBad ((cache, roTags), b) → tag q₀ ∈ roTags :=
+  ProbOracleComp.runWith_invariant _ (fun ((_, roTags), b) => b = true → tag q₀ ∈ roTags)
     (fun req ⟨⟨cache, _⟩, _⟩ hs _ ⟨⟨_, _⟩, _⟩ hstep => by
       rcases req with _ | q <;>
         dsimp only [OracleComp.withBadFlag, twoChannelIdealStep] at hstep <;>
@@ -317,28 +291,24 @@ theorem twoChannelIdealStep_bad_mem
       · simpa using hs
       · exact fun hb => (Bool.or_eq_true_iff.mp hb).elim
           (fun hb => List.mem_cons_of_mem _ (hs hb))
-          (fun hhit => hlatch q cache hhit ▸ List.mem_cons_self))
+          (fun hhit => congrArg tag (of_decide_eq_true hhit).1 ▸ List.mem_cons_self))
     prog (([], []), false) (fun h => Bool.noConfusion h) out ((cache, roTags), b) hy
 
 /-- Ideal-world win bound under `twoChannelLogHandler`: whenever `m ∉ roTags`, every query `q` with
-`¬ leftPred q` and `tag q = m` misses `cache` (and hence `mapCache cache`), so any continuation
-`finish` bounded by `ε` on fresh target queries succeeds with probability at most
-`Pr[m ∈ roTags] + ε`. -/
-theorem twoChannelLog_ideal_le
+`¬ leftPred q` and `tag q = m` misses `cache`, so any continuation `finish` bounded by `ε` on fresh
+target queries succeeds with probability at most `Pr[m ∈ roTags] + ε`. -/
+private theorem twoChannelLog_ideal_le
     (dist : Query → PMF Digest) (tag : Query → Tag) (leftPred : Query → Prop) (m : Tag)
     (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
     (hleft : ∀ req cache ans cache', (ans, cache') ∈ (leftH req cache).support →
       ∀ e ∈ cache', e ∈ cache ∨ leftPred e.1)
-    (mapCache : List (Query × Digest) → List (Query × Digest))
-    (hmap_none : ∀ cache q, ¬ leftPred q → tag q = m → cache.lookup q = none →
-      (mapCache cache).lookup q = none)
     (finish : α × List (Query × Digest) → PMF Bool) {ε : ℝ≥0∞}
-    (hfinish : ∀ out cache',
-      (∀ q, ¬ leftPred q → tag q = m → cache'.lookup q = none) →
-      finish (out, cache') true ≤ ε)
+    (hfinish : ∀ out cache,
+      (∀ q, ¬ leftPred q → tag q = m → cache.lookup q = none) →
+      finish (out, cache) true ≤ ε)
     (prog : ProbOracleComp ((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) α) :
     ((ProbOracleComp.runWith (twoChannelLogHandler dist tag leftH) prog ([], [])).bind
-        fun (out, (cache, _)) => finish (out, mapCache cache)) true ≤
+        fun (out, (cache, _)) => finish (out, cache)) true ≤
       (ProbOracleComp.runWith (twoChannelLogHandler dist tag leftH) prog ([], [])).toOuterMeasure
         (Set.ofPred fun (_, (_, roTags)) => m ∈ roTags) + ε := by
   classical
@@ -353,7 +323,7 @@ theorem twoChannelLog_ideal_le
   by_cases hhit : m ∈ roTags
   · exact (PMF.coe_le_one _ _).trans (by simp [hhit])
   · simp only [hhit, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
-    refine hfinish out (mapCache cache) fun q hnp htag => hmap_none cache q hnp htag <|
+    refine hfinish out cache fun q hnp htag =>
       List.lookup_eq_none_iff.mpr fun e he => bne_iff_ne.mpr fun hqe => ?_
     rcases twoChannelLogHandler_cache_inv dist tag leftPred leftH hleft prog hy e he with
       hlp | hmem
@@ -362,7 +332,7 @@ theorem twoChannelLog_ideal_le
 
 /-- Unprogrammed empty-cache win bound for a two-channel handler `fullH`: starting from `[]`,
 `((ProbOracleComp.runWith fullH prog []).bind finish) true` is at most `Pr[m ∈ roTags] + ε`. -/
-theorem twoChannelUnprogrammed_nil_le
+private theorem twoChannelUnprogrammed_nil_le
     (dist : Query → PMF Digest) (tag : Query → Tag) (leftPred : Query → Prop) (m : Tag)
     (fullH : (q : Req ⊕ Query) → StateT (List (Query × Digest)) PMF
       (((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) q))
@@ -382,75 +352,7 @@ theorem twoChannelUnprogrammed_nil_le
   rw [← runWith_twoChannelLogHandler_map_fst (Ans := Ans) dist tag fullH (fun _ => rfl) hright prog
     [] [], PMF.bind_map]
   exact twoChannelLog_ideal_le (Ans := Ans) dist tag leftPred m (fun req => fullH (.inl req)) hleft
-    id (fun _ _ _ _ h => h) finish hfinish prog
-
-/-- Pointwise single-point unprogramming bound: pre-seeding `[(q₀, c₁)]` under a two-channel
-handler `fullH` coupled via `(leftH, latch, mapCache)` yields win probability at most
-`2 * Pr[m ∈ roTags] + ε`, where the logged ideal execution is independent of `(q₀, c₁)`. -/
-theorem twoChannelUnprogram_le
-    (dist : Query → PMF Digest) (tag : Query → Tag) (leftPred : Query → Prop)
-    (q₀ : Query) (c₁ : Digest) (m : Tag)
-    (fullH : (q : Req ⊕ Query) → StateT (List (Query × Digest)) PMF
-      (((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) q))
-    (hright : ∀ q, fullH (.inr q) = memoize dist q)
-    (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
-    (hleft : ∀ req cache ans cache', (ans, cache') ∈ (leftH req cache).support →
-      ∀ e ∈ cache', e ∈ cache ∨ leftPred e.1)
-    (latch : Query → List (Query × Digest) → Bool)
-    (hlatch : ∀ q cache, latch q cache = true → tag q = m)
-    (mapCache : List (Query × Digest) → List (Query × Digest))
-    (hf_nil : mapCache [] = [(q₀, c₁)])
-    (hleft_map : ∀ req cache,
-      (leftH req cache).map (Prod.map id mapCache) = fullH (.inl req) (mapCache cache))
-    (hlatch_true : ∀ q cache, latch q cache = true → (mapCache cache).lookup q = some c₁)
-    (hlatch_false : ∀ q cache, latch q cache = false →
-      (mapCache cache).lookup q = cache.lookup q ∧
-        (cache.lookup q = none → ∀ c, mapCache ((q, c) :: cache) = (q, c) :: mapCache cache))
-    (hmap_none : ∀ cache q, ¬ leftPred q → tag q = m → cache.lookup q = none →
-      (mapCache cache).lookup q = none)
-    (finish : α × List (Query × Digest) → PMF Bool) {ε : ℝ≥0∞}
-    (hfinish : ∀ out cache',
-      (∀ q, ¬ leftPred q → tag q = m → cache'.lookup q = none) →
-      finish (out, cache') true ≤ ε)
-    (prog : ProbOracleComp ((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) α) :
-    ((ProbOracleComp.runWith fullH prog [(q₀, c₁)]).bind finish) true ≤
-      (2 : ℝ≥0∞) * (ProbOracleComp.runWith (twoChannelLogHandler dist tag leftH) prog
-          ([], [])).toOuterMeasure
-        (Set.ofPred fun (_, (_, roTags)) => m ∈ roTags) + ε := by
-  let μI := ProbOracleComp.runWith
-    (OracleComp.withBadFlag (twoChannelIdealStep dist tag leftH latch)) prog (([], []), false)
-  let cont : α × ((List (Query × Digest) × List Tag) × Bool) → PMF Bool :=
-    fun (out, ((cache, _), _)) => finish (out, mapCache cache)
-  have hIUB := twoChannel_identicalUntilBad dist tag leftH latch c₁
-  have hdrop := ProbOracleComp.runWith_withBadFlag_map_fst
-    (twoChannelIdealStep dist tag leftH latch) (twoChannelLogHandler dist tag leftH)
-    (fun req ⟨_, _⟩ => by
-      rcases req with _ | _ <;>
-        simp [twoChannelIdealStep, PMF.map_comp, Function.comp_def])
-    prog ([], []) false
-  have hbad_le : (ProbOracleComp.runWith
-        (OracleComp.withBadFlag (twoChannelRealStep dist tag leftH latch c₁)) prog
-        (([], []), false)).toOuterMeasure {r | OracleComp.FlagBad r.2} ≤
-      (ProbOracleComp.runWith (twoChannelLogHandler dist tag leftH) prog ([], [])).toOuterMeasure
-        (Set.ofPred fun (_, (_, roTags)) => m ∈ roTags) := by
-    rw [hIUB.bad_eq, ← hdrop, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply,
-      PMF.toOuterMeasure_apply]
-    refine tsum_le_tsum fun ⟨out, ⟨cache, roTags⟩, b⟩ => ?_
-    by_cases hy : (out, ((cache, roTags), b)) ∈ μI.support
-    · by_cases hb : OracleComp.FlagBad ((cache, roTags), b)
-      · simp [Set.indicator, ite_eq_left hb,
-          twoChannelIdealStep_bad_mem dist tag m leftH latch hlatch prog hy hb]
-      · simp [Set.indicator, hb]
-    · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hy, μI]
-  have hideal := (show (μI.bind cont) true =
-      ((ProbOracleComp.runWith (twoChannelLogHandler dist tag leftH) prog ([], [])).bind
-        fun (out, (cache, _)) => finish (out, mapCache cache)) true by
-      rw [← hdrop, PMF.bind_map]; rfl).trans_le
-    (twoChannelLog_ideal_le dist tag leftPred m leftH hleft mapCache hmap_none finish hfinish prog)
-  rw [← twoChannelRealStep_map_cache dist tag fullH hright leftH latch q₀ c₁ mapCache hf_nil
-    hleft_map hlatch_true hlatch_false prog, PMF.bind_map]
-  exact ((hIUB.bind_apply_le prog (([], []), false) cont true).trans
-    (add_le_add hideal hbad_le)).trans_eq (by rw [two_mul, add_right_comm])
+    finish hfinish prog
 
 /-- Single-point append-unprogramming bound: for an overwrite-style two-channel handler `fullH`
 whose left channel commutes with appending `[(q₀, c₁)]` and only writes `leftPred` keys (with
@@ -476,27 +378,49 @@ theorem twoChannelUnprogram_append_le
       (2 : ℝ≥0∞) * (ProbOracleComp.runWith
           (twoChannelLogHandler (Ans := Ans) dist tag (fun req => fullH (.inl req))) prog
           ([], [])).toOuterMeasure
-        (Set.ofPred fun (_, (_, roTags)) => tag q₀ ∈ roTags) + ε :=
-  twoChannelUnprogram_le (Ans := Ans) dist tag leftPred q₀ c₁ (tag q₀) fullH hright
-    (fun req => fullH (.inl req)) hleft
-    (fun q s => decide (q = q₀ ∧ s.lookup q₀ = none))
-    (fun _ _ h => congrArg tag (of_decide_eq_true h).1)
-    (· ++ [(q₀, c₁)]) rfl hleft_append
-    (fun _ _ h => by simp [List.lookup_append, (of_decide_eq_true h).1, (of_decide_eq_true h).2])
-    (fun q cache h => ⟨by
-      cases hlk : cache.lookup q with
-      | some _ => simp [List.lookup_append, hlk]
-      | none => simp [List.lookup_append, List.lookup_cons, hlk,
-          beq_eq_false_iff_ne.mpr fun e => of_decide_eq_false h ⟨e, e ▸ hlk⟩],
-      fun _ _ => rfl⟩)
-    (fun _ q hnp _ hn => by
-      simp [List.lookup_append, List.lookup_cons, hn,
-        beq_eq_false_iff_ne.mpr fun e : q = q₀ => hnp (e ▸ hq₀)])
-    finish hfinish prog
+        (Set.ofPred fun (_, (_, roTags)) => tag q₀ ∈ roTags) + ε := by
+  let leftH : Req → StateT (List (Query × Digest)) PMF Ans := fun req => fullH (.inl req)
+  let μLog := ProbOracleComp.runWith (twoChannelLogHandler dist tag leftH) prog ([], [])
+  let μI := ProbOracleComp.runWith
+    (OracleComp.withBadFlag (twoChannelIdealStep dist tag leftH q₀)) prog (([], []), false)
+  let cont : α × ((List (Query × Digest) × List Tag) × Bool) → PMF Bool :=
+    fun (out, ((cache, _), _)) => finish (out, cache ++ [(q₀, c₁)])
+  have hIUB := twoChannel_identicalUntilBad dist tag leftH q₀ c₁
+  have hdrop : μI.map (Prod.map id Prod.fst) = μLog := ProbOracleComp.runWith_withBadFlag_map_fst
+    (twoChannelIdealStep dist tag leftH q₀) (twoChannelLogHandler dist tag leftH)
+    (fun req ⟨_, _⟩ => by cases req <;> simp [twoChannelIdealStep, PMF.map_comp, Function.comp_def])
+    prog ([], []) false
+  have hbad_le : (ProbOracleComp.runWith (OracleComp.withBadFlag
+        (twoChannelRealStep dist tag leftH q₀ c₁)) prog (([], []), false)).toOuterMeasure
+        {r | OracleComp.FlagBad r.2} ≤
+      μLog.toOuterMeasure (Set.ofPred fun (_, (_, roTags)) => tag q₀ ∈ roTags) := by
+    rw [hIUB.bad_eq, ← hdrop, PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply,
+      PMF.toOuterMeasure_apply]
+    refine tsum_le_tsum fun ⟨out, ⟨cache, roTags⟩, b⟩ => ?_
+    by_cases hy : (out, ((cache, roTags), b)) ∈ μI.support
+    · by_cases hb : OracleComp.FlagBad ((cache, roTags), b)
+      · simp [Set.indicator, ite_eq_left hb, μI,
+          twoChannelIdealStep_bad_mem dist tag leftH q₀ prog hy hb]
+      · simp [Set.indicator, hb]
+    · simp [Set.indicator, (PMF.apply_eq_zero_iff _ _).mpr hy, μI]
+  have hcont : μI.bind cont =
+      μLog.bind fun (out, (cache, _)) => finish (out, cache ++ [(q₀, c₁)]) := by
+    rw [← hdrop, PMF.bind_map]
+    rfl
+  have hideal := (congrArg (· true) hcont).trans_le
+    (twoChannelLog_ideal_le dist tag leftPred (tag q₀) leftH hleft
+      (fun (out, cache) => finish (out, cache ++ [(q₀, c₁)]))
+      (fun out cache hnone => hfinish out _ fun q hnp htag => by
+        simp [List.lookup_append, List.lookup_cons, hnone q hnp htag,
+          beq_eq_false_iff_ne.mpr fun e : q = q₀ => hnp (e ▸ hq₀)]) prog)
+  rw [← twoChannelRealStep_map_cache (Ans := Ans) dist tag fullH hright q₀ c₁ hleft_append prog,
+    PMF.bind_map]
+  exact ((hIUB.bind_apply_le prog (([], []), false) cont true).trans
+    (add_le_add hideal hbad_le)).trans_eq (by rw [two_mul, add_right_comm])
 
 /-- The sum of single-tag query-hit probabilities under `twoChannelLogHandler` is bounded by any
 external right-channel query budget `Qro` charging at least `1` per `.inr` query. -/
-theorem twoChannelLog_hit_tsum_le
+private theorem twoChannelLog_hit_tsum_le
     (dist : Query → PMF Digest) (tag : Query → Tag)
     (leftH : Req → StateT (List (Query × Digest)) PMF Ans)
     {rightCost : Req ⊕ Query → ℕ} (hrc : ∀ q, 1 ≤ rightCost (.inr q))
@@ -563,7 +487,7 @@ theorem twoChannelLog_avg_condMinEnt_le {Aux : Type}
 /-- Averaging an unprogrammed empty-cache two-channel execution over `(m, aux) ← D` and an
 `m`-independent coin draw `s ← coins` yields win probability at most `Qro * δ + ε` under
 statistical conditional min-entropy `Pr[m | aux] ≤ δ` and direct right-channel budget `Qro`. -/
-theorem twoChannelBind_unprogrammed_nil_le {Aux Coins : Type}
+private theorem twoChannelBind_unprogrammed_nil_le {Aux Coins : Type}
     (dist : Query → PMF Digest) (tag : Query → Tag) (leftPred : Query → Prop)
     (D : PMF (Tag × Aux)) {δ : ℝ≥0∞}
     (hD : ∀ aux m, D (m, aux) ≤ δ * (D.map Prod.snd) aux)
@@ -599,7 +523,7 @@ theorem twoChannelBind_unprogrammed_nil_le {Aux Coins : Type}
 /-- Averaging a single-point programmed two-channel execution over `(m, aux) ← D`,
 `c₁ ← dist₀`, and `s ← coins` after a `CloseTo` hop of cost `err` from `realH` to an
 overwrite-style handler `simH` yields win probability at most `2 * Qro * δ + err + ε`. -/
-theorem twoChannelBind_unprogram_append_le {Aux Coins : Type}
+private theorem twoChannelBind_unprogram_append_le {Aux Coins : Type}
     (dist : Query → PMF Digest) (tag : Query → Tag) (leftPred : Query → Prop)
     (D : PMF (Tag × Aux)) {δ : ℝ≥0∞}
     (hD : ∀ aux m, D (m, aux) ≤ δ * (D.map Prod.snd) aux)
@@ -696,7 +620,7 @@ noncomputable def twoChannelLazyHandler {Coins : Type}
 /-- Stateless two-channel fresh-overwrite programming handler: left requests draw
 `r ← samplePre req` and `c ← dist` independently and prepend `(point req r, c)` to the cache;
 right requests evaluate `memoize (fun _ => dist) q`. -/
-noncomputable def twoChannelOverwriteHandler {Coins : Type}
+private noncomputable def twoChannelOverwriteHandler {Coins : Type}
     (dist : PMF Digest) (samplePre : Req → PMF Coins)
     (point : Req → Coins → Query) (reply : Req → Coins → Digest → Ans) :
     (q : Req ⊕ Query) → StateT (List (Query × Digest)) PMF
@@ -708,7 +632,7 @@ noncomputable def twoChannelOverwriteHandler {Coins : Type}
 
 /-- Every cache entry written by `twoChannelLazyHandler` on `.inl req` either already belonged to
 `cache` or satisfies `leftPred` whenever `∀ req r, leftPred (point req r)`. -/
-theorem twoChannelLazyHandler_cache_step {Coins : Type}
+private theorem twoChannelLazyHandler_cache_step {Coins : Type}
     (dist : PMF Digest) (leftPred : Query → Prop) (samplePre : Req → PMF Coins)
     (point : Req → Coins → Query) (hpoint : ∀ req r, leftPred (point req r))
     (reply : Req → Coins → Digest → Ans)
@@ -728,7 +652,7 @@ theorem twoChannelLazyHandler_cache_step {Coins : Type}
 
 /-- Every cache entry written by `twoChannelOverwriteHandler` on `.inl req` either already belonged
 to `cache` or satisfies `leftPred` whenever `∀ req r, leftPred (point req r)`. -/
-theorem twoChannelOverwriteHandler_cache_step {Coins : Type}
+private theorem twoChannelOverwriteHandler_cache_step {Coins : Type}
     (dist : PMF Digest) (leftPred : Query → Prop) (samplePre : Req → PMF Coins)
     (point : Req → Coins → Query) (hpoint : ∀ req r, leftPred (point req r))
     (reply : Req → Coins → Digest → Ans)
@@ -744,7 +668,7 @@ theorem twoChannelOverwriteHandler_cache_step {Coins : Type}
 
 /-- `twoChannelOverwriteHandler` commutes on `.inl req` with appending any suffix `tail` to the
 association-list cache. -/
-theorem twoChannelOverwriteHandler_append {Coins : Type}
+private theorem twoChannelOverwriteHandler_append {Coins : Type}
     (dist : PMF Digest) (samplePre : Req → PMF Coins)
     (point : Req → Coins → Query) (reply : Req → Coins → Digest → Ans)
     (req : Req) (cache tail : List (Query × Digest)) :
@@ -757,7 +681,7 @@ theorem twoChannelOverwriteHandler_append {Coins : Type}
 `closeTo_runWith_lazyProgramHandler_overwriteProgramHandler_choose_two`: replacing
 `twoChannelLazyHandler` by `twoChannelOverwriteHandler` changes the joint `(α × cache)` law by at
 most `(q_S * cache.length + q_S * q_H + q_S.choose 2) * δ_sign`. -/
-theorem closeTo_runWith_twoChannelLazy_overwrite_choose_two {Coins : Type}
+private theorem closeTo_runWith_twoChannelLazy_overwrite_choose_two {Coins : Type}
     (dist : PMF Digest) (samplePre : Req → PMF Coins)
     (point : Req → Coins → Query) (reply : Req → Coins → Digest → Ans)
     {δ_sign : ℝ≥0∞} (hminEnt : ∀ req q, ((samplePre req).map (point req)) q ≤ δ_sign)
@@ -776,14 +700,8 @@ theorem closeTo_runWith_twoChannelLazy_overwrite_choose_two {Coins : Type}
     dist (fun _ : Req => true) (fun _ h (_ : Unit) => Bool.noConfusion h)
     samplePre point (fun req r c (_ : Unit) => (reply req r c, ()))
     (fun req _ q => hminEnt req q)
-    (hqS.of_le fun x => by
-      rcases x with _ | x
-      · rfl
-      · exact hlc x)
-    (hqH.of_le fun x => by
-      rcases x with _ | x
-      · rfl
-      · exact hrc x) cache ()).map (fun (a, (s, _)) => (a, s))
+    (hqS.of_le (Sum.rec (fun _ => le_rfl) hlc))
+    (hqH.of_le (Sum.rec (fun _ => le_rfl) hrc)) cache ()).map (fun (a, (s, _)) => (a, s))
   rwa [ProbOracleComp.runWith_map_state _
       (twoChannelLazyHandler dist samplePre point reply) Prod.fst
       (fun req ⟨s, _⟩ => by
@@ -831,7 +749,7 @@ private theorem runWith_twoChannelLazySim {Coins : Type} [Fintype Coins] [Nonemp
 /-- Pre-seeding an unused initial random-oracle entry `[(q₀, c₁)]` with `c₁ ← dist` before a
 `c₁`-independent `twoChannelLazyHandler` execution followed by any `memoize`-simulated
 post-processing `finish` equals running from `[]` (via `runWith_memoize_discard_prog`). -/
-theorem twoChannelLazyHandler_discard_init {Coins : Type} [Fintype Coins] [Nonempty Coins]
+private theorem twoChannelLazyHandler_discard_init {Coins : Type} [Fintype Coins] [Nonempty Coins]
     (dist : PMF Digest) (point : Req → Coins → Query) (reply : Req → Coins → Digest → Ans)
     (q₀ : Query)
     (prog : ProbOracleComp ((fun _ : Req => Ans) ⊕ₒ fun _ : Query => Digest) α)
