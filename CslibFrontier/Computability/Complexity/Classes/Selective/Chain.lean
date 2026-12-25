@@ -8,10 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Selective
-public import CslibFrontier.Computability.Complexity.Classes.Selective.Selman
+public import CslibFrontier.Computability.Complexity.Problems.SAT
 public import CslibFrontier.Computability.Complexity.Reduction.TruthTableVariants
+import CslibFrontier.Computability.Complexity.Classes.Selective.Selman
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
+import CslibFrontier.Foundations.Data.List.Sort
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -115,82 +117,6 @@ theorem selectorCovers_iff {α : Type*} {A : Set α} {g : α × α → Bool}
     x ∈ A ↔ y ∈ A :=
   ⟨selectorCovers_mem hsel hyx, selectorCovers_mem hsel hxy⟩
 
-/-- Insertion into a chain preserves `List.IsChain` for every total decidable relation, without
-requiring transitivity. -/
-private theorem isChain_orderedInsert_of_total {α : Type*} (r : α → α → Prop) [DecidableRel r]
-    (htotal : ∀ x y, r x y ∨ r y x) (a : α) :
-    ∀ {l : List α}, l.IsChain r → (l.orderedInsert r a).IsChain r
-  | [], _ => by simp
-  | [b], _ => by
-    by_cases hab : r a b
-    · simp [hab]
-    · simp [hab, (htotal a b).resolve_left hab]
-  | b :: c :: xs, hl => by
-    have hbc : r b c := (List.isChain_cons_cons.mp hl).1
-    have hcxs : (c :: xs).IsChain r := (List.isChain_cons_cons.mp hl).2
-    by_cases hab : r a b
-    · rw [List.orderedInsert_cons, ite_eq_left hab]
-      exact List.isChain_cons_cons.mpr ⟨hab, hl⟩
-    · have hba : r b a := (htotal a b).resolve_left hab
-      rw [List.orderedInsert_cons, ite_eq_right hab]
-      have htail : ((c :: xs).orderedInsert r a).IsChain r :=
-        isChain_orderedInsert_of_total r htotal a hcxs
-      by_cases hac : r a c
-      · rw [List.orderedInsert_cons, ite_eq_left hac] at htail ⊢
-        exact List.isChain_cons_cons.mpr ⟨hba, htail⟩
-      · rw [List.orderedInsert_cons, ite_eq_right hac] at htail ⊢
-        exact List.isChain_cons_cons.mpr ⟨hbc, htail⟩
-
-/-- Insertion sort produces a `List.IsChain` for every total decidable relation, without
-requiring transitivity. -/
-theorem isChain_insertionSort_of_total {α : Type*} (r : α → α → Prop) [DecidableRel r]
-    (htotal : ∀ x y, r x y ∨ r y x) (l : List α) :
-    (l.insertionSort r).IsChain r := by
-  induction l with
-  | nil => simp
-  | cons a xs ih =>
-    rw [List.insertionSort_cons]
-    exact isChain_orderedInsert_of_total r htotal a ih
-
-/-- Along a chain for a relation that propagates a predicate `P` backward, a false head forces
-every tail element to be false. -/
-private theorem not_of_isChain_of_not_head {α : Type*} {r : α → α → Prop} {P : α → Prop}
-    (hstep : ∀ x y, r x y → P y → P x) :
-    ∀ {a : α} {xs : List α}, (a :: xs).IsChain r → ¬ P a → ∀ x ∈ xs, ¬ P x
-  | _, [], _, _, _, hx => nomatch hx
-  | a, b :: ys, hch, hna, x, hx => by
-    have hab : r a b := (List.isChain_cons_cons.mp hch).1
-    have hbys : (b :: ys).IsChain r := (List.isChain_cons_cons.mp hch).2
-    have hnb : ¬ P b := fun hb => hna (hstep a b hab hb)
-    rcases List.mem_cons.mp hx with rfl | hmem
-    · exact hnb
-    · exact not_of_isChain_of_not_head hstep hbys hnb x hmem
-
-/-- **Cut existence along a covering chain.** If `l` is a chain for a relation `r` that propagates
-`P` backward, then `P` holds on an initial prefix `0, ..., k - 1` of `l` and fails thereafter. -/
-theorem exists_cut_of_isChain {α : Type*} {r : α → α → Prop} {P : α → Prop}
-    (hstep : ∀ x y, r x y → P y → P x) :
-    ∀ l : List α, l.IsChain r →
-      ∃ k ≤ l.length, ∀ i (hi : i < l.length), P l[i] ↔ i < k
-  | [], _ => ⟨0, le_rfl, fun _ hi => (Nat.not_lt_zero _ hi).elim⟩
-  | a :: xs, hch => by
-    classical
-    by_cases ha : P a
-    · obtain ⟨k, hk, hcut⟩ := exists_cut_of_isChain hstep xs (List.isChain_cons.mp hch).2
-      refine ⟨k + 1, Nat.succ_le_succ hk, fun i hi => ?_⟩
-      cases i with
-      | zero => simp [ha]
-      | succ j =>
-        simpa using hcut j (Nat.lt_of_succ_lt_succ hi)
-    · refine ⟨0, Nat.zero_le _, fun i hi => ?_⟩
-      cases i with
-      | zero => simp [ha]
-      | succ j =>
-        have hj : j < xs.length := Nat.lt_of_succ_lt_succ hi
-        have hnj : ¬ P xs[j] :=
-          not_of_isChain_of_not_head hstep hch ha xs[j] (List.getElem_mem hj)
-        simp [hnj]
-
 /-! ### Selector chains and selector index orders -/
 
 /-- Order a finite list of instances into a covering chain via `List.insertionSort` with respect
@@ -206,14 +132,14 @@ theorem perm_selectorChain {α : Type*} (g : α × α → Bool) (l : List α) :
 /-- `selectorChain g l` is a covering chain, even when `selectorCovers g` is not transitive. -/
 theorem isChain_selectorChain {α : Type*} (g : α × α → Bool) (l : List α) :
     (selectorChain g l).IsChain (fun x y => selectorCovers g x y = true) :=
-  isChain_insertionSort_of_total _ (selectorCovers_total g) l
+  Cslib.ForMathlib.List.isChain_insertionSort_of_total _ (selectorCovers_total g) l
 
 /-- Every selector chain admits a prefix cut separating members of `A` from non-members. -/
 theorem exists_cut_selectorChain {α : Type*} {A : Set α} {g : α × α → Bool}
     (hsel : ∀ x y, x ∈ A ∨ y ∈ A → (if g (x, y) then x else y) ∈ A) (l : List α) :
     ∃ k ≤ (selectorChain g l).length,
       ∀ i (hi : i < (selectorChain g l).length), (selectorChain g l)[i] ∈ A ↔ i < k :=
-  exists_cut_of_isChain (fun _ _ hcov hy => selectorCovers_mem hsel hcov hy)
+  Cslib.ForMathlib.List.exists_cut_of_isChain (fun _ _ hcov hy => selectorCovers_mem hsel hcov hy)
     (selectorChain g l) (isChain_selectorChain g l)
 
 /-- `selectorChain` is computable in polynomial time whenever `g` and the input list are. -/
@@ -331,8 +257,9 @@ theorem exists_cut_selectorIndexOrder {α β : Type*} {B : Set β} {g : β × β
   classical
   have hch : (selectorIndexOrder g q r a).IsChain
       (fun i j => selectorCovers g (q (a, i)) (q (a, j)) = true) :=
-    isChain_insertionSort_of_total _ (fun i j => selectorCovers_total g _ _) _
-  obtain ⟨k, hk, hcut⟩ := exists_cut_of_isChain (P := fun i => q (a, i) ∈ B)
+    Cslib.ForMathlib.List.isChain_insertionSort_of_total _ (fun i j => selectorCovers_total g _ _) _
+  obtain ⟨k, hk, hcut⟩ := Cslib.ForMathlib.List.exists_cut_of_isChain
+    (P := fun i => q (a, i) ∈ B)
     (fun _ _ hcov hy => selectorCovers_mem hsel hcov hy) _ hch
   rw [length_selectorIndexOrder] at hk
   refine ⟨k, hk, ?_⟩
@@ -417,15 +344,8 @@ theorem selectorLoser_mem_cons {α : Type*} (g : α × α → Bool) (a : α) (l 
 /-- If some element of `a :: l` lies outside `A`, then `selectorLoser g a l ∉ A`. -/
 theorem selectorLoser_notMem {α : Type*} {A : Set α} {g : α × α → Bool}
     (hsel : ∀ x y, x ∈ A ∨ y ∈ A → (if g (x, y) then x else y) ∈ A)
-    (a : α) (l : List α) (h : ∃ x ∈ a :: l, x ∉ A) : selectorLoser g a l ∉ A := by
-  have hcompl : ∀ x y, x ∈ Aᶜ ∨ y ∈ Aᶜ → (if !g (x, y) then x else y) ∈ Aᶜ := by
-    intro x y hxy
-    by_cases hgb : g (x, y) = true
-    · simpa [hgb] using fun hy : y ∈ A =>
-        hxy.elim (· (by simpa [hgb] using hsel x y (.inr hy))) (· hy)
-    · simpa [hgb] using fun hx : x ∈ A =>
-        hxy.elim (· hx) (· (by simpa [hgb] using hsel x y (.inl hx)))
-  exact selectorWinner_mem (A := Aᶜ) hcompl a l h
+    (a : α) (l : List α) (h : ∃ x ∈ a :: l, x ∉ A) : selectorLoser g a l ∉ A :=
+  selectorWinner_mem (A := Aᶜ) (boolSelector_compl hsel) a l h
 
 /-- `selectorWinner` is computable in polynomial time. -/
 theorem computableInPolyTime_selectorWinner {α γ : Type} {encIn : γ ↪ List Bool}
@@ -549,8 +469,9 @@ theorem PolyTimePTTReducible.mem_PSel {α β : Type} {encA : α ↪ List Bool} {
   have hch : ord.IsChain
       (fun i j => selectorCovers g (pttPairQuery r q ((x, y), i))
         (pttPairQuery r q ((x, y), j)) = true) :=
-    isChain_insertionSort_of_total _ (fun i j => selectorCovers_total g _ _) _
-  obtain ⟨k, hk, hcut⟩ := exists_cut_of_isChain (P := fun i => pttPairQuery r q ((x, y), i) ∈ B)
+    Cslib.ForMathlib.List.isChain_insertionSort_of_total _ (fun i j => selectorCovers_total g _ _) _
+  obtain ⟨k, hk, hcut⟩ := Cslib.ForMathlib.List.exists_cut_of_isChain
+    (P := fun i => pttPairQuery r q ((x, y), i) ∈ B)
     (fun _ _ hcov hy => selectorCovers_mem hsel hcov hy) _ hch
   have hlen : ord.length = r x + r y :=
     length_selectorIndexOrder g (pttPairQuery r q) (fun xy => r xy.1 + r xy.2) (x, y)

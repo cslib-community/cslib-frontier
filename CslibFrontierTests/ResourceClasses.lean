@@ -12,13 +12,14 @@ import CslibFrontier.Computability.Complexity.Classes.Selective.LeftCut
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Finset.Tournament
+import CslibFrontier.Logics.Propositional.Resolution
 
 /-!
 # Concrete boundary and counterexample tests for complexity classes
 
 Tests `truncateBlocks`, standard enumeration and the `allIn` p-martingale, P-selectivity
 (`¬IsSelector`, `leftCut`, cyclic tournament, `selectorChain`), and downward self-reducibility
-(`SAT.substCNF`, `SAT ∈ PSPACE`).
+(`CNF.restrict`, `SAT ∈ PSPACE`).
 -/
 
 namespace CslibFrontierTests.ResourceClasses
@@ -118,8 +119,9 @@ example : selectorCovers cyclicSel 1 0 = true ∧ selectorCovers cyclicSel 2 1 =
 private def sampleCNF : Cslib.Logic.PL.CNF ℕ :=
   [[(0, true), (1, false)], [(0, false), (1, true)]]
 
-example : SAT.substCNF 0 true sampleCNF = [[(1, true)]] ∧
-    (encCNF (SAT.substCNF 0 true sampleCNF)).length < (encCNF sampleCNF).length :=
+example : Cslib.Logic.PL.CNF.restrict sampleCNF 0 true = [[(1, true)]] ∧
+    (encCNF (Cslib.Logic.PL.CNF.restrict sampleCNF 0 true)).length <
+      (encCNF sampleCNF).length :=
   ⟨by decide, by decide⟩
 
 example : SAT ∈ PSPACE encCNF := SAT.downwardSelfReducible.mem_PSPACE

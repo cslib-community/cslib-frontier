@@ -61,9 +61,10 @@ register_result "psel-ptt-dtt-ctt-closure" where
   corollaries := [
     Cslib.Complexity.SAT.mem_P_of_polyTimePTTReducible_mem_PSel
   ]
-  scope := "Unconditional over every pair of instance encodings encA, encB. Uses total \
-    non-transitive selector covering chains (selectorChain, selectorIndexOrder) without assuming \
-    Inhabited or a decoder."
+  scope := "Unconditional over every pair of instance encodings encA, encB. Proves the \
+    Buhrman–Torenvliet–van Emde Boas positive truth-table closure theorem (textbook presentation \
+    in HemaspaandraTorenvliet2003) using total non-transitive selector covering chains \
+    (selectorChain, selectorIndexOrder) without assuming Inhabited or a decoder."
   review := .recorded
   reviewNote := "Pending independent non-author source check of theorem numbers in Selman1979 and \
-    HemaspaandraTorenvliet2003."
+    HemaspaandraTorenvliet2003 (which presents the Buhrman–Torenvliet–van Emde Boas PTT closure)."

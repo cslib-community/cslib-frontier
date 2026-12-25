@@ -15,7 +15,10 @@ public import CslibFrontier.Computability.Complexity.Reduction.TuringAutoreducib
 import CslibFrontier.Computability.Complexity.Classes.Selective.Chain
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Extension
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Filter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Logics.Propositional.CNF.Johnson.PolyTime
+import CslibFrontier.Logics.Propositional.CNF.Restrict
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -53,9 +56,8 @@ specializations:
      (`Cslib.Complexity.mem_P_iff_downwardSelfReducible_and_mem_PSel`).
 3. **`SAT` is disjunctively downward self-reducible**
    (`Cslib.Complexity.SAT.disjunctiveDownwardSelfReducible`,
-   `Cslib.Complexity.SAT.downwardSelfReducible`), via literal substitution
-   `Cslib.Complexity.SAT.substCNF`, which deletes satisfied clauses and false literal occurrences
-   and therefore strictly shrinks `encCNF`.
+   `Cslib.Complexity.SAT.downwardSelfReducible`), via `Cslib.Logic.PL.CNF.restrict`, which deletes
+   satisfied clauses and false literal occurrences and therefore strictly shrinks `encCNF`.
 
 ## Main definitions
 
@@ -63,7 +65,6 @@ specializations:
 * `Cslib.Complexity.DisjunctiveDownwardSelfReducible`,
   `Cslib.Complexity.ConjunctiveDownwardSelfReducible`: disjunctive and conjunctive downward
   self-reducibility.
-* `Cslib.Complexity.SAT.substCNF`: literal substitution on CNF formulas.
 
 ## Main results
 
@@ -190,24 +191,6 @@ theorem disjunctiveDownwardSelfReducible_iff_conjunctive_compl {α : Type} {enc 
       exact not_iff_not.mp (by simpa using ha)
     · simpa [not_forall] using not_congr ha
 
-private theorem mem_queriesWith_queryWords_local
-    (answer : Unit × List Bool → List Bool) (words : List (List Bool))
-    {q : Unit × List Bool} (hq : q ∈ OracleComp.queriesWith answer (queryWords words)) :
-    q.2 ∈ words :=
-  let rec go : ∀ (ws : List (List Bool)) (acc : List Bool),
-      q ∈ OracleComp.queriesWith answer (OracleComp.iterate ws.length queryWordsStep (ws, acc)) →
-        q.2 ∈ ws
-    | [], _, h => by simp at h
-    | w :: rest, acc, h => by
-      rw [List.length_cons, OracleComp.iterate_succ_bind, OracleComp.queriesWith_bind] at h
-      rcases List.mem_append.mp h with h₁ | h₂
-      · simp only [queryWordsStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-          List.headD_cons, OracleComp.queriesWith_map, OracleComp.queriesWith_query,
-          List.mem_singleton] at h₁
-        simp [h₁]
-      · exact List.mem_cons_of_mem w (go rest _ h₂)
-  go words [] (by simpa [queryWords, OracleComp.queriesWith_map] using hq)
-
 private theorem downwardSelfReducible_of_nonadaptive {α : Type} {enc : α ↪ List Bool}
     {A : Set α} {r : α → ℕ} {q : α × ℕ → α} {base : α → Bool} {comb : List Bool → Bool}
     (hr : ComputableInPolyTime r enc encUnary)
@@ -241,7 +224,7 @@ private theorem downwardSelfReducible_of_nonadaptive {α : Type} {enc : α ↪ L
     · rw [OracleComp.queriesWith_map] at hqr
       obtain ⟨i, hi, hqi⟩ := by
         simpa only [words, List.mem_map, List.mem_range] using
-          mem_queriesWith_queryWords_local (languageOracle (enc '' A)) (words a) hqr
+          mem_queriesWith_queryWords (languageOracle (enc '' A)) (words a) hqr
       exact ⟨q (a, i), hqi.symm, hlen a i hi⟩
   · rw [hA a]
     unfold prog
@@ -356,17 +339,6 @@ private theorem pendingRequest_mem_queriesWith_run {k : ℕ} {Control : Type}
   simp only [MultiTapePTM.run, MultiTapePTM.runFrom, OracleComp.queriesWith_map]
   exact pendingRequest_mem_queriesWith_runConfigFrom machine ans hi _ _
     (MultiTapeMachine.FiniteConfig.represents_init _ _) hpend
-
-private theorem input_iterate_answerStep_eq {k : ℕ} {Control : Type}
-    (machine : MultiTapePTM k Bool Control Unit) (ans : Unit × List Bool → List Bool)
-    (x : List Bool) (m : ℕ) :
-    (((machine.answerStep ans)^[m]
-      (MultiTapeMachine.FiniteConfig.init machine.initial x)).tapes.input) = x := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [Function.iterate_succ_apply', MultiTapePTM.answerStep]
-    split <;> first | exact ih | (split <;> exact ih)
 
 private theorem answerStep_languageOracle_eq {k : ℕ} {Control : Type} (A : Set (List Bool))
     (machine : MultiTapePTM k Bool Control Unit)
@@ -511,82 +483,6 @@ private theorem dsrEvalState_enc_le {k : ℕ} {Control : Type} [Finite Control]
       (Nat.mul_le_mul_right _ hlen)
   enc_len [length_encProd, encBool_apply]
 
-/-- Helper for a single local (non-query) step inside `dsrEvalStep_correct`. -/
-private theorem dsrEvalStep_local_advance {k : ℕ} {Control : Type} {A : Set (List Bool)}
-    (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ)
-    {w : List Bool} {n i : ℕ} (hi : i < c * (n + 1) ^ d)
-    (hpend : (machine.pendingQuery ((machine.answerStep (languageOracle A))^[i]
-      (MultiTapeMachine.FiniteConfig.init machine.initial w))).isSome ≠ true)
-    (rest : List (MultiTapeMachine.FiniteConfig k Bool Control Unit × ℕ)) (res : Bool) :
-    dsrEvalStep machine c d
-      (((machine.answerStep (languageOracle A))^[i]
-          (MultiTapeMachine.FiniteConfig.init machine.initial w),
-        c * (n + 1) ^ d - i) :: rest, res) =
-      (((machine.answerStep (languageOracle A))^[i + 1]
-          (MultiTapeMachine.FiniteConfig.init machine.initial w),
-        c * (n + 1) ^ d - (i + 1)) :: rest, res) := by
-  have hrem_pos : c * (n + 1) ^ d - i ≠ 0 := by omega
-  have hstep : machine.localStep ((machine.answerStep (languageOracle A))^[i]
-      (MultiTapeMachine.FiniteConfig.init machine.initial w)) =
-      (machine.answerStep (languageOracle A))^[i + 1]
-        (MultiTapeMachine.FiniteConfig.init machine.initial w) := by
-    rw [Function.iterate_succ_apply', answerStep_languageOracle_eq, ite_eq_right hpend]
-  simp only [dsrEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.headD_cons,
-    List.tail_cons, ite_eq_right hrem_pos, ite_eq_right hpend, hstep]
-  rw [show c * (n + 1) ^ d - i - 1 = c * (n + 1) ^ d - (i + 1) by omega]
-
-open Classical in
-/-- Helper for a single recursive-query step inside `dsrEvalStep_correct`. -/
-private theorem dsrEvalStep_query_advance {α : Type} {enc : α ↪ List Bool} {A : Set α}
-    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ)
-    {program : α → WordQueryComp Unit Bool}
-    (htree : ∀ a, machine.run (pure false) (fun op word => OracleComp.query (op, word))
-      (c * ((enc a).length + 1) ^ d) (enc a) = encBool <$> program a)
-    (hdec : ∀ a, a ∈ A ↔
-      OracleComp.interpret (m := Id) (languageOracle (enc '' A)) (program a) = true)
-    {a b : α} {n i : ℕ} (hi : i < c * (n + 1) ^ d)
-    (hpend : (machine.pendingQuery ((machine.answerStep (languageOracle (enc '' A)))^[i]
-      (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)))).isSome = true)
-    (hb_eq : machine.pendingRequest ((machine.answerStep (languageOracle (enc '' A)))^[i]
-      (MultiTapeMachine.FiniteConfig.init machine.initial (enc a))) = enc b)
-    (hb_lt : (enc b).length < (enc a).length)
-    (rest : List (MultiTapeMachine.FiniteConfig k Bool Control Unit × ℕ)) (res : Bool) :
-    let ans : Unit × List Bool → List Bool := languageOracle (enc '' A)
-    let parent := ((machine.answerStep ans)^[i]
-      (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)), c * (n + 1) ^ d - i)
-    let childInit := (MultiTapeMachine.FiniteConfig.init machine.initial (enc b),
-      c * ((enc b).length + 1) ^ d)
-    let childFinal := ((machine.answerStep ans)^[c * ((enc b).length + 1) ^ d]
-      (MultiTapeMachine.FiniteConfig.init machine.initial (enc b)), 0)
-    dsrEvalStep machine c d (parent :: rest, res) = (childInit :: parent :: rest, res) ∧
-    dsrEvalStep machine c d (childFinal :: parent :: rest, res) =
-      (((machine.answerStep ans)^[i + 1]
-          (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)),
-        c * (n + 1) ^ d - (i + 1)) :: rest, res) := by
-  dsimp only
-  have hrem_pos : c * (n + 1) ^ d - i ≠ 0 := by omega
-  have hinp := input_iterate_answerStep_eq machine (languageOracle (enc '' A)) (enc a) i
-  refine ⟨by simp only [dsrEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
-    List.headD_cons, List.tail_cons, ite_eq_right hrem_pos, hpend, hb_eq, hinp, hb_lt], ?_⟩
-  have hout_b : decide (((machine.answerStep (languageOracle (enc '' A)))^[c *
-        ((enc b).length + 1) ^ d]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (enc b))).tapes.output = [true]) =
-      decide (enc b ∈ enc '' A) := by
-    rw [decide_answerStep_output machine c d htree hdec b, Bool.eq_iff_iff, decide_eq_true_eq,
-      decide_eq_true_eq, enc.injective.mem_set_image]
-  have hrec : machine.receiveBit ((machine.answerStep (languageOracle (enc '' A)))^[i]
-      (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)),
-      decide (((machine.answerStep (languageOracle (enc '' A)))^[c *
-        ((enc b).length + 1) ^ d]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (enc b))).tapes.output = [true])) =
-      (machine.answerStep (languageOracle (enc '' A)))^[i + 1]
-        (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)) := by
-    rw [hout_b, Function.iterate_succ_apply', answerStep_languageOracle_eq, ite_eq_left hpend,
-      hb_eq]
-  simp only [dsrEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.headD_cons,
-    List.tail_cons]
-  exact congrArg (fun p => (p :: rest, res)) (Prod.ext hrec (by omega))
-
 private theorem dsrEvalStep_spaceBound_cfg {k : ℕ} {Control : Type} {A : Set (List Bool)}
     (machine : MultiTapePTM k Bool Control Unit) {w : List Bool} {n C i : ℕ}
     (hw : w.length = n) (hi : i ≤ C) :
@@ -598,21 +494,6 @@ private theorem dsrEvalStep_spaceBound_cfg {k : ℕ} {Control : Type} {A : Set (
     funext fun q => (languageOracle_apply A q).symm
   rw [hans] at h
   exact h.mono (by rw [hw]) hi le_rfl
-
-private theorem dsrEvalStep_time_bound {n clockN M : ℕ} (hM : clockN + 2 ≤ M)
-    {t : ℕ} (ht : t ≤ clockN * (if n = 0 then 1 else M ^ n + 1)) :
-    t + 1 ≤ M ^ (n + 1) := by
-  cases n with
-  | zero => simp only [ite_true, mul_one, Nat.zero_add, pow_one] at ht ⊢; omega
-  | succ m =>
-    simp only [Nat.succ_ne_zero, ite_false] at ht
-    have hMn : M ≤ M ^ (m + 1) :=
-      (pow_one M).symm.trans_le (Nat.pow_le_pow_right (by omega) (Nat.succ_pos m))
-    calc t + 1 ≤ clockN * M ^ (m + 1) + (clockN + 1) := by linarith
-      _ ≤ clockN * M ^ (m + 1) + M ^ (m + 1) := by omega
-      _ = (clockN + 1) * M ^ (m + 1) := by ring
-      _ ≤ M * M ^ (m + 1) := Nat.mul_le_mul_right _ (by omega)
-      _ = M ^ (m + 2) := by ring
 
 /-- Predicate packaging the transition equation and stack space invariant for `dsrEvalStep`. -/
 private def dsrEvalInv {α : Type} {enc : α ↪ List Bool} {A : Set α}
@@ -640,128 +521,107 @@ private theorem dsrEvalInv_singleton_frame {α : Type} {enc : α ↪ List Bool} 
   ⟨[_], rfl, by simp, fun f hf =>
     List.mem_singleton.mp hf ▸ ⟨dsrEvalStep_spaceBound_cfg machine ha hr, Nat.sub_le _ _⟩⟩
 
-/-- Query-step splice in `dsrEvalStep_clock_ind`, combining the prefix run, recursive child run,
-and child pop. -/
+open Classical in
+/-- Recursive query step in `dsrEvalStep_correct`: push child frame, splice child DFS run, pop child
+output back into parent, and preserve the stack-space invariant. -/
 private theorem dsrEvalStep_query_step {α : Type} {enc : α ↪ List Bool} {A : Set α}
-    {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ)
-    {n M i t₁ t_b : ℕ} {a b : α} (ha : (enc a).length = n) (hM : c * (n + 1) ^ d + 2 ≤ M)
-    (hi : i + 1 ≤ c * (n + 1) ^ d) (hm_lt : (enc b).length < n)
-    (rest : List (MultiTapeMachine.FiniteConfig k Bool Control Unit × ℕ)) (res : Bool)
-    (ht₁ : t₁ ≤ i * (if n = 0 then 1 else M ^ n + 1)) (ht_b : t_b + 1 ≤ M ^ ((enc b).length + 1))
-    (hinv₁ : dsrEvalInv (enc := enc) (A := A) machine c d n i t₁ a rest res)
-    (hpush : dsrEvalStep machine c d
-        (((machine.answerStep (languageOracle (enc '' A)))^[i]
-          (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)),
-          c * (n + 1) ^ d - i) :: rest, res) =
-        ((MultiTapeMachine.FiniteConfig.init machine.initial (enc b),
-          c * ((enc b).length + 1) ^ d) ::
-          ((machine.answerStep (languageOracle (enc '' A)))^[i]
-            (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)),
-            c * (n + 1) ^ d - i) :: rest, res))
-    (hinv_b : dsrEvalInv (enc := enc) (A := A) machine c d (enc b).length
-        (c * ((enc b).length + 1) ^ d) t_b b
-        (((machine.answerStep (languageOracle (enc '' A)))^[i]
-          (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)),
-          c * (n + 1) ^ d - i) :: rest) res)
-    (hpop : dsrEvalStep machine c d
-        (((machine.answerStep (languageOracle (enc '' A)))^[c * ((enc b).length + 1) ^ d]
-          (MultiTapeMachine.FiniteConfig.init machine.initial (enc b)), 0) ::
-          ((machine.answerStep (languageOracle (enc '' A)))^[i]
-            (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)),
-            c * (n + 1) ^ d - i) :: rest, res) =
-        (((machine.answerStep (languageOracle (enc '' A)))^[i + 1]
-          (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)),
-          c * (n + 1) ^ d - (i + 1)) :: rest, res)) :
-    ∃ t : ℕ, t ≤ (i + 1) * (if n = 0 then 1 else M ^ n + 1) ∧
-      dsrEvalInv (enc := enc) (A := A) machine c d n (i + 1) t a rest res := by
-  obtain ⟨heq₁, hsp₁⟩ := hinv₁
-  obtain ⟨heq_b, hsp_b⟩ := hinv_b
-  rw [Nat.sub_self] at heq_b
-  let clock : ℕ → ℕ := fun m => c * (m + 1) ^ d
-  let cfgOf (r : ℕ) := (machine.answerStep (languageOracle (enc '' A)))^[r]
-    (MultiTapeMachine.FiniteConfig.init machine.initial (enc a))
-  have hcm : clock (enc b).length ≤ clock n :=
-    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hm_lt.le 1) d)
-  have hpow : M ^ ((enc b).length + 1) ≤ M ^ n := Nat.pow_le_pow_right (by omega) hm_lt
-  refine ⟨t₁ + 1 + t_b + 1,
-    by rw [ite_eq_right (by omega : n ≠ 0)] at ht₁ ⊢; rw [Nat.succ_mul]; omega,
-    by rw [show t₁ + 1 + t_b + 1 = 1 + (t_b + (1 + t₁)) by omega,
-        Function.iterate_add_apply, Function.iterate_add_apply,
-        Function.iterate_add_apply, heq₁, Function.iterate_one, hpush, heq_b, hpop],
-    fun j hj => ?_⟩
-  rcases le_or_gt j t₁ with hj₁ | hj₁
-  · exact hsp₁ j hj₁
-  · rcases le_or_gt j (t₁ + 1 + t_b) with hj₂ | hj₂
-    · rw [show j = (j - (t₁ + 1)) + (1 + t₁) by omega, Function.iterate_add_apply,
-        Function.iterate_add_apply, heq₁, Function.iterate_one, hpush]
-      obtain ⟨ex, hex_eq, hex_len, hex_sp⟩ := hsp_b (j - (t₁ + 1)) (by omega)
-      refine ⟨ex ++ [(cfgOf i, clock n - i)], by simpa [List.append_assoc] using hex_eq,
-        by simp; omega, fun f hf => ?_⟩
-      rcases List.mem_append.mp hf with hf₁ | hf₂
-      · exact ⟨(hex_sp f hf₁).1.mono hm_lt.le hcm le_rfl, (hex_sp f hf₁).2.trans hcm⟩
-      · exact List.mem_singleton.mp hf₂ ▸
-          ⟨dsrEvalStep_spaceBound_cfg machine ha (Nat.le_of_succ_le hi), Nat.sub_le _ _⟩
-    · rw [show j = 1 + (t_b + (1 + t₁)) by omega, Function.iterate_add_apply,
-        Function.iterate_add_apply, Function.iterate_add_apply, heq₁, Function.iterate_one,
-        hpush, heq_b, hpop]
-      exact dsrEvalInv_singleton_frame (A := A) machine c d ha hi rest
-
-/-- Inner clock-step induction for `dsrEvalStep_correct`, given the strong IH on shorter inputs. -/
-private theorem dsrEvalStep_clock_ind {α : Type} {enc : α ↪ List Bool} {A : Set α}
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ)
     {program : α → WordQueryComp Unit Bool}
     (htree : ∀ a, machine.run (pure false) (fun op word => OracleComp.query (op, word))
       (c * ((enc a).length + 1) ^ d) (enc a) = encBool <$> program a)
-    (hshort : ∀ a, ∀ q ∈ OracleComp.queriesWith (languageOracle (enc '' A)) (program a),
-      ∃ b : α, q.2 = enc b ∧ (enc b).length < (enc a).length)
     (hdec : ∀ a, a ∈ A ↔
       OracleComp.interpret (m := Id) (languageOracle (enc '' A)) (program a) = true)
-    {n M : ℕ} {a : α} (ha : (enc a).length = n) (hM : c * (n + 1) ^ d + 2 ≤ M)
-    (ih : ∀ m < n, ∀ b : α, (enc b).length = m → c * (m + 1) ^ d + 2 ≤ M →
-      ∀ (rest : List (MultiTapeMachine.FiniteConfig k Bool Control Unit × ℕ)) (res : Bool),
-        ∃ t : ℕ, t + 1 ≤ M ^ (m + 1) ∧
-          dsrEvalInv (enc := enc) (A := A) machine c d m (c * (m + 1) ^ d) t b rest res)
-    (rest : List (MultiTapeMachine.FiniteConfig k Bool Control Unit × ℕ)) (res : Bool) :
-    ∀ i ≤ c * (n + 1) ^ d, ∃ t : ℕ,
-      t ≤ i * (if n = 0 then 1 else M ^ n + 1) ∧
-      dsrEvalInv (enc := enc) (A := A) machine c d n i t a rest res := by
-  classical
-  let clock : ℕ → ℕ := fun m => c * (m + 1) ^ d
+    {n M i t₁ t_b : ℕ} {a b : α} (ha : (enc a).length = n) (hM : c * (n + 1) ^ d + 2 ≤ M)
+    (hi : i + 1 ≤ c * (n + 1) ^ d)
+    (hpend : (machine.pendingQuery ((machine.answerStep (languageOracle (enc '' A)))^[i]
+      (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)))).isSome = true)
+    (hb_eq : machine.pendingRequest ((machine.answerStep (languageOracle (enc '' A)))^[i]
+      (MultiTapeMachine.FiniteConfig.init machine.initial (enc a))) = enc b)
+    (hb_lt : (enc b).length < (enc a).length)
+    (rest : List (MultiTapeMachine.FiniteConfig k Bool Control Unit × ℕ)) (res : Bool)
+    (ht₁ : t₁ ≤ i * (if n = 0 then 1 else M ^ n + 1)) (ht_b : t_b + 1 ≤ M ^ ((enc b).length + 1))
+    (hinv₁ : dsrEvalInv (enc := enc) (A := A) machine c d n i t₁ a rest res)
+    (hinv_b : dsrEvalInv (enc := enc) (A := A) machine c d (enc b).length
+      (c * ((enc b).length + 1) ^ d) t_b b
+      (((machine.answerStep (languageOracle (enc '' A)))^[i]
+        (MultiTapeMachine.FiniteConfig.init machine.initial (enc a)),
+        c * (n + 1) ^ d - i) :: rest) res) :
+    ∃ t : ℕ, t ≤ (i + 1) * (if n = 0 then 1 else M ^ n + 1) ∧
+      dsrEvalInv (enc := enc) (A := A) machine c d n (i + 1) t a rest res := by
   let ans : Unit × List Bool → List Bool := languageOracle (enc '' A)
-  let cfgOf (i : ℕ) :=
-    (machine.answerStep ans)^[i] (MultiTapeMachine.FiniteConfig.init machine.initial (enc a))
-  have hcm : ∀ {m₁ m₂}, m₁ ≤ m₂ → clock m₁ ≤ clock m₂ := fun hle =>
-    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hle 1) d)
-  intro i hi
-  induction i with
-  | zero =>
-    exact ⟨0, Nat.zero_le _, rfl, fun j hj =>
-      Nat.le_zero.mp hj ▸ dsrEvalInv_singleton_frame (A := A) machine c d ha (Nat.zero_le _) rest⟩
-  | succ i ihi =>
-    obtain ⟨t₁, ht₁, hinv₁⟩ := ihi (Nat.le_of_succ_le hi)
-    by_cases hpend : (machine.pendingQuery (cfgOf i)).isSome = true
-    · have hmem_q : ((), machine.pendingRequest (cfgOf i)) ∈
-          OracleComp.queriesWith ans (program a) := by
-        have h1 := pendingRequest_mem_queriesWith_run machine ans (enc a) (ha ▸ hi) hpend
-        rwa [htree a, OracleComp.queriesWith_map] at h1
-      obtain ⟨b, hb_eq, hb_lt⟩ := hshort a _ hmem_q
-      have hm_lt : (enc b).length < n := ha ▸ hb_lt
-      obtain ⟨hpush, hpop⟩ :=
-        dsrEvalStep_query_advance machine c d htree hdec hi hpend hb_eq hb_lt rest res
-      obtain ⟨t_b, ht_b, hinv_b⟩ := ih (enc b).length hm_lt b rfl
-        ((Nat.add_le_add_right (hcm hm_lt.le) 2).trans hM) ((cfgOf i, clock n - i) :: rest) res
-      exact dsrEvalStep_query_step machine c d ha hM hi hm_lt rest res
-        ht₁ ht_b hinv₁ hpush hinv_b hpop
-    · obtain ⟨heq₁, hsp₁⟩ := hinv₁
-      have hloc := dsrEvalStep_local_advance machine c d hi hpend rest res
-      refine ⟨t₁ + 1, by split_ifs at ht₁ ⊢ <;> [omega;
-          (rw [Nat.succ_mul]; have := Nat.le_add_left 1 (M ^ n); omega)],
-        by rw [show t₁ + 1 = 1 + t₁ by omega, Function.iterate_add_apply, heq₁,
-          Function.iterate_one, hloc], fun j hj => ?_⟩
-      rcases le_or_gt j t₁ with hj₁ | hj₁
-      · exact hsp₁ j hj₁
-      · rw [show j = 1 + t₁ by omega, Function.iterate_add_apply, heq₁, Function.iterate_one, hloc]
-        exact dsrEvalInv_singleton_frame (A := A) machine c d ha hi rest
+  let clock : ℕ → ℕ := fun m => c * (m + 1) ^ d
+  let cfgOf (r : ℕ) := (machine.answerStep ans)^[r]
+    (MultiTapeMachine.FiniteConfig.init machine.initial (enc a))
+  have hm_lt : (enc b).length < n := ha ▸ hb_lt
+  have hpush : dsrEvalStep machine c d ((cfgOf i, clock n - i) :: rest, res) =
+      ((MultiTapeMachine.FiniteConfig.init machine.initial (enc b),
+        clock (enc b).length) :: (cfgOf i, clock n - i) :: rest, res) := by
+    simp only [dsrEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.headD_cons,
+      List.tail_cons, ite_eq_right (Nat.sub_ne_zero_of_lt hi), hpend, hb_eq,
+      machine.input_iterate_answerStep, hb_lt, cfgOf, clock, ans]
+  have hpop : dsrEvalStep machine c d
+      (((machine.answerStep ans)^[clock (enc b).length]
+          (MultiTapeMachine.FiniteConfig.init machine.initial (enc b)), 0) ::
+        (cfgOf i, clock n - i) :: rest, res) =
+      ((cfgOf (i + 1), clock n - (i + 1)) :: rest, res) := by
+    dsimp only [cfgOf, ans, clock]
+    simp only [dsrEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
+      List.headD_cons, List.tail_cons]
+    refine congrArg (fun p => (p :: rest, res)) (Prod.ext ?_ (Nat.sub_sub _ _ _))
+    change machine.receiveBit (_, decide (((machine.answerStep (languageOracle (enc '' A)))^[c *
+      ((enc b).length + 1) ^ d] (MultiTapeMachine.FiniteConfig.init machine.initial
+      (enc b))).tapes.output = [true])) = _
+    rw [decide_answerStep_output machine c d htree hdec b,
+      decide_eq_decide.mpr enc.injective.mem_set_image.symm, Function.iterate_succ_apply',
+      answerStep_languageOracle_eq, ite_eq_left hpend, hb_eq]
+  obtain ⟨heq₁, hsp₁⟩ := hinv₁
+  obtain ⟨heq_b, hsp_b⟩ := hinv_b
+  rw [Nat.sub_self] at heq_b
+  have hcm : clock (enc b).length ≤ clock n :=
+    Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hm_lt.le 1) d)
+  have hpow : M ^ ((enc b).length + 1) ≤ M ^ n := Nat.pow_le_pow_right (by omega) hm_lt
+  have heq_all : (dsrEvalStep machine c d)^[t₁ + 1 + t_b + 1]
+      ((MultiTapeMachine.FiniteConfig.init machine.initial (enc a), c * (n + 1) ^ d) ::
+        rest, res) = ((cfgOf (i + 1), clock n - (i + 1)) :: rest, res) := by
+    rw [show t₁ + 1 + t_b + 1 = 1 + (t_b + (1 + t₁)) by omega, Function.iterate_add_apply,
+      Function.iterate_add_apply, Function.iterate_add_apply, heq₁, Function.iterate_one]
+    dsimp only [cfgOf, clock, ans] at hpush hpop ⊢
+    rw [hpush, heq_b, hpop]
+  refine ⟨t₁ + 1 + t_b + 1, ?_, heq_all, fun j hj => ?_⟩
+  · rw [ite_eq_right (by omega : n ≠ 0)] at ht₁ ⊢
+    rw [Nat.succ_mul]
+    omega
+  rcases le_or_gt j t₁ with hj₁ | hj₁
+  · exact hsp₁ j hj₁
+  · rcases le_or_gt j (t₁ + 1 + t_b) with hj₂ | hj₂
+    · rw [show j = (j - (t₁ + 1)) + (1 + t₁) by omega, Function.iterate_add_apply,
+        Function.iterate_add_apply, heq₁, Function.iterate_one]
+      dsimp only [cfgOf, clock, ans] at hpush ⊢
+      rw [hpush]
+      obtain ⟨ex, hex_eq, hex_len, hex_sp⟩ := hsp_b (j - (t₁ + 1)) (by omega)
+      refine ⟨ex ++ [(cfgOf i, clock n - i)], by simpa [List.append_assoc] using hex_eq,
+        by simp [Nat.add_le_add_right (hex_len.trans hm_lt) 1], fun f hf => ?_⟩
+      rcases List.mem_append.mp hf with hf₁ | hf₂
+      · exact ⟨(hex_sp f hf₁).1.mono hm_lt.le hcm le_rfl, (hex_sp f hf₁).2.trans hcm⟩
+      · exact List.mem_singleton.mp hf₂ ▸
+          ⟨dsrEvalStep_spaceBound_cfg machine ha (Nat.le_of_succ_le hi), Nat.sub_le _ _⟩
+    · rw [show j = t₁ + 1 + t_b + 1 by omega, heq_all]
+      exact dsrEvalInv_singleton_frame (A := A) machine c d ha hi rest
+
+private theorem dsrEvalStep_time_bound {n clockN M : ℕ} (hM : clockN + 2 ≤ M)
+    {t : ℕ} (ht : t ≤ clockN * (if n = 0 then 1 else M ^ n + 1)) :
+    t + 1 ≤ M ^ (n + 1) := by
+  cases n with
+  | zero => simp only [ite_true, mul_one, Nat.zero_add, pow_one] at ht ⊢; omega
+  | succ m =>
+    simp only [Nat.succ_ne_zero, ite_false] at ht
+    have hMn : M ≤ M ^ (m + 1) :=
+      (pow_one M).symm.trans_le (Nat.pow_le_pow_right (by omega) (Nat.succ_pos m))
+    calc t + 1 ≤ clockN * M ^ (m + 1) + (clockN + 1) := by linarith
+      _ ≤ clockN * M ^ (m + 1) + M ^ (m + 1) := by omega
+      _ = (clockN + 1) * M ^ (m + 1) := by ring
+      _ ≤ M * M ^ (m + 1) := Nat.mul_le_mul_right _ (by omega)
+      _ = M ^ (m + 2) := by ring
 
 /-- Strong-induction correctness, step bound, and stack-space bound for `dsrEvalStep`. -/
 private theorem dsrEvalStep_correct {α : Type} {enc : α ↪ List Bool} {A : Set α}
@@ -778,12 +638,63 @@ private theorem dsrEvalStep_correct {α : Type} {enc : α ↪ List Bool} {A : Se
       ∀ (rest : List (MultiTapeMachine.FiniteConfig k Bool Control Unit × ℕ)) (res : Bool),
         ∃ t : ℕ, t + 1 ≤ M ^ (n + 1) ∧
           dsrEvalInv (enc := enc) (A := A) machine c d n (c * (n + 1) ^ d) t a rest res := by
+  classical
   intro n
   induction n using Nat.strongRecOn with
   | ind n ih =>
     intro a ha M hM rest res
-    obtain ⟨t, ht, hinv⟩ := dsrEvalStep_clock_ind machine c d htree hshort hdec ha hM
-      (fun m hm b hb hMb => ih m hm b hb M hMb) rest res (c * (n + 1) ^ d) le_rfl
+    let clock : ℕ → ℕ := fun m => c * (m + 1) ^ d
+    let ans : Unit × List Bool → List Bool := languageOracle (enc '' A)
+    let cfgOf (i : ℕ) :=
+      (machine.answerStep ans)^[i] (MultiTapeMachine.FiniteConfig.init machine.initial (enc a))
+    have hcm : ∀ {m₁ m₂}, m₁ ≤ m₂ → clock m₁ ≤ clock m₂ := fun hle =>
+      Nat.mul_le_mul_left c (Nat.pow_le_pow_left (Nat.add_le_add_right hle 1) d)
+    have hclock_ind : ∀ i ≤ clock n, ∃ t : ℕ, t ≤ i * (if n = 0 then 1 else M ^ n + 1) ∧
+        dsrEvalInv (enc := enc) (A := A) machine c d n i t a rest res := by
+      intro i hi
+      induction i with
+      | zero =>
+        exact ⟨0, Nat.zero_le _, rfl, fun j hj => Nat.le_zero.mp hj ▸
+          dsrEvalInv_singleton_frame (A := A) machine c d ha (Nat.zero_le _) rest⟩
+      | succ i ihi =>
+        obtain ⟨t₁, ht₁, hinv₁⟩ := ihi (Nat.le_of_succ_le hi)
+        by_cases hpend : (machine.pendingQuery (cfgOf i)).isSome = true
+        · have hmem_q : ((), machine.pendingRequest (cfgOf i)) ∈
+              OracleComp.queriesWith ans (program a) := by
+            have h1 := pendingRequest_mem_queriesWith_run machine ans (enc a) (ha ▸ hi) hpend
+            rwa [htree a, OracleComp.queriesWith_map] at h1
+          obtain ⟨b, hb_eq, hb_lt⟩ := hshort a _ hmem_q
+          have hm_lt : (enc b).length < n := ha ▸ hb_lt
+          obtain ⟨t_b, ht_b, hinv_b⟩ := ih (enc b).length hm_lt b rfl M
+            ((Nat.add_le_add_right (hcm hm_lt.le) 2).trans hM) ((cfgOf i, clock n - i) :: rest) res
+          exact dsrEvalStep_query_step machine c d htree hdec ha hM hi hpend hb_eq hb_lt
+            rest res ht₁ ht_b hinv₁ hinv_b
+        · obtain ⟨heq₁, hsp₁⟩ := hinv₁
+          have hloc : dsrEvalStep machine c d ((cfgOf i, clock n - i) :: rest, res) =
+              ((cfgOf (i + 1), clock n - (i + 1)) :: rest, res) := by
+            have hrem : clock n - i ≠ 0 := Nat.sub_ne_zero_of_lt hi
+            have hstep : machine.localStep (cfgOf i) = cfgOf (i + 1) := by
+              dsimp only [cfgOf, ans] at hpend ⊢
+              rw [Function.iterate_succ_apply', answerStep_languageOracle_eq, ite_eq_right hpend]
+            simp only [dsrEvalStep, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte,
+              List.headD_cons, List.tail_cons, ite_eq_right hrem, ite_eq_right hpend, hstep, cfgOf,
+              clock, ans]
+            exact congrArg (fun p => (p :: rest, res)) (Prod.ext rfl (Nat.sub_sub _ _ _))
+          have heq_all : (dsrEvalStep machine c d)^[t₁ + 1]
+              ((MultiTapeMachine.FiniteConfig.init machine.initial (enc a), c * (n + 1) ^ d) ::
+                rest, res) =
+              ((cfgOf (i + 1), clock n - (i + 1)) :: rest, res) := by
+            rw [show t₁ + 1 = 1 + t₁ by omega, Function.iterate_add_apply, heq₁,
+              Function.iterate_one]
+            exact hloc
+          refine ⟨t₁ + 1, by split_ifs at ht₁ ⊢ <;> [omega;
+              (rw [Nat.succ_mul]; have := Nat.le_add_left 1 (M ^ n); omega)],
+            heq_all, fun j hj => ?_⟩
+          rcases le_or_gt j t₁ with hj₁ | hj₁
+          · exact hsp₁ j hj₁
+          · rw [show j = t₁ + 1 by omega, heq_all]
+            exact dsrEvalInv_singleton_frame (A := A) machine c d ha hi rest
+    obtain ⟨t, ht, hinv⟩ := hclock_ind (clock n) le_rfl
     exact ⟨t, dsrEvalStep_time_bound hM ht, hinv⟩
 
 private theorem dsrEvalStep_output_and_space {α : Type} {enc : α ↪ List Bool} {A : Set α}
@@ -883,16 +794,64 @@ theorem DownwardSelfReducible.mem_PSPACE {α : Type} {enc : α ↪ List Bool} {A
 
 /-! ### Part 2a: Disjunctive and conjunctive downward self-reducible `P`-selective sets -/
 
-/-- One compression step for a disjunctively downward self-reducible `P`-selective set:
-state is `((decided, answer), current)`. -/
+/-- Any polynomial-time step `x ↦ ((decided, answer), next)` that fixes already-decided states
+via an outer wrapper and otherwise either decides `x ∈ A` directly or moves to a strictly shorter
+equivalent instance `next` decides `A` in polynomial time within `(enc x).length + 1` iterations. -/
+private theorem mem_P_of_shrinkingStep {α : Type} {enc : α ↪ List Bool} {A : Set α}
+    (step : α → (Bool × Bool) × α)
+    (hstep_pt : ComputableInPolyTime step enc (encProd (encProd encBool encBool) enc))
+    (hspec : ∀ x, let s' := step x
+      (s'.1.1 = true → s'.2 = x ∧ (x ∈ A ↔ s'.1.2 = true)) ∧
+      (s'.1.1 = false → (enc s'.2).length < (enc x).length ∧ (x ∈ A ↔ s'.2 ∈ A))) :
+    A ∈ P enc := by
+  let encSt := encProd (encProd encBool encBool) enc
+  let iterStep : (Bool × Bool) × α → (Bool × Bool) × α := fun s => if s.1.1 then s else step s.2
+  have hinv : ∀ (x : α) (i : ℕ), let s := iterStep^[i] ((false, false), x)
+      (enc s.2).length ≤ (enc x).length ∧
+      (s.1.1 = true → (x ∈ A ↔ s.1.2 = true)) ∧
+      (s.1.1 = false → (enc s.2).length + i ≤ (enc x).length ∧ (x ∈ A ↔ s.2 ∈ A)) := by
+    intro x i
+    induction i with
+    | zero => exact ⟨le_rfl, fun h => by simp at h, fun _ => ⟨by simp, Iff.rfl⟩⟩
+    | succ i ih =>
+      rw [Function.iterate_succ_apply']
+      set s := iterStep^[i] ((false, false), x)
+      obtain ⟨hsz, hd_ok, hu_ok⟩ := ih
+      by_cases hd : s.1.1 = true
+      · have hfix : iterStep s = s := by simp [iterStep, hd]
+        rw [hfix]
+        exact ⟨hsz, hd_ok, fun hf => by simp [hd] at hf⟩
+      · have hdF : s.1.1 = false := Bool.eq_false_iff.mpr hd
+        obtain ⟨_, hiff⟩ := hu_ok hdF
+        have hstep_eq : iterStep s = step s.2 := by simp [iterStep, hdF]
+        obtain ⟨hd', hu'⟩ := hspec s.2
+        rw [hstep_eq]
+        cases hflag : (step s.2).1.1
+        · obtain ⟨hlt, hiff'⟩ := hu' hflag
+          exact ⟨by omega, fun h => by simp [hflag] at h, fun _ => ⟨by omega, hiff.trans hiff'⟩⟩
+        · obtain ⟨heq, hiff'⟩ := hd' hflag
+          exact ⟨by rw [heq]; exact hsz, fun _ => hiff.trans hiff', fun h => by simp [hflag] at h⟩
+  have hit : ComputableInPolyTime (fun x => iterStep^[(enc x).length + 1] ((false, false), x))
+      enc encSt := by
+    have hiter_pt : ComputableInPolyTime iterStep encSt encSt := by unfold iterStep; polytime
+    refine ComputableInPolyTime.iterate (by polytime) (by polytime) hiter_pt
+      (bound := fun x => 9 + (enc x).length) (by growth_poly) fun x i _ => ?_
+    have hsz := (hinv x i).1
+    enc_len [encSt, length_encProd, encBool_apply]
+  refine ⟨fun x => (iterStep^[(enc x).length + 1] ((false, false), x)).1.2,
+    (by polytime : ComputableInPolyTime (fun s : (Bool × Bool) × α => s.1.2) encSt encBool).comp
+      hit, fun x => ?_⟩
+  obtain ⟨_, hd_ok, hu_ok⟩ := hinv x ((enc x).length + 1)
+  cases hflag : (iterStep^[(enc x).length + 1] ((false, false), x)).1.1
+  · exact absurd (hu_ok hflag).1 (by omega)
+  · exact hd_ok hflag
+
+/-- One compression step for a disjunctively downward self-reducible `P`-selective set. -/
 private def disjStep {α : Type} (r : α → ℕ) (q : α × ℕ → α) (base : α → Bool)
-    (g : α × α → Bool) (s : (Bool × Bool) × α) : (Bool × Bool) × α :=
-  if s.1.1 then s
-  else if r s.2 = 0 then ((true, base s.2), s.2)
-  else
-    let a := s.2
-    let tail := (List.range (r a - 1)).map fun i => q (a, i + 1)
-    ((false, false), selectorWinner g (q (a, 0)) tail)
+    (g : α × α → Bool) (a : α) : (Bool × Bool) × α :=
+  if r a = 0 then ((true, base a), a)
+  else ((false, false),
+    selectorWinner g (q (a, 0)) ((List.range (r a - 1)).map fun i => q (a, i + 1)))
 
 private theorem computableInPolyTime_disjStep {α : Type} {enc : α ↪ List Bool}
     {r : α → ℕ} {q : α × ℕ → α} {base : α → Bool} {g : α × α → Bool}
@@ -900,82 +859,16 @@ private theorem computableInPolyTime_disjStep {α : Type} {enc : α ↪ List Boo
     (hq : ComputableInPolyTime q (encProd enc encUnary) enc)
     (hbase : ComputableInPolyTime base enc encBool)
     (hg : ComputableInPolyTime g (encProd enc enc) encBool) :
-    ComputableInPolyTime (disjStep r q base g)
-      (encProd (encProd encBool encBool) enc) (encProd (encProd encBool encBool) enc) := by
-  let encSt := encProd (encProd encBool encBool) enc
-  have hcur : ComputableInPolyTime (fun s : (Bool × Bool) × α => s.2) encSt enc :=
-    ComputableInPolyTime.snd _ _
-  have hq0 : ComputableInPolyTime (fun s : (Bool × Bool) × α => q (s.2, 0)) encSt enc := by
-    polytime
+    ComputableInPolyTime (disjStep r q base g) enc (encProd (encProd encBool encBool) enc) := by
+  have hq0 : ComputableInPolyTime (fun a : α => q (a, 0)) enc enc := by polytime
   have htail : ComputableInPolyTime
-      (fun s : (Bool × Bool) × α => (List.range (r s.2 - 1)).map fun i => q (s.2, i + 1))
-      encSt (encList enc) := by
-    have hrange : ComputableInPolyTime (fun s : (Bool × Bool) × α => List.range (r s.2 - 1))
-        encSt (encList encUnary) := by polytime
-    have hfn : ComputableInPolyTime (fun p : ((Bool × Bool) × α) × ℕ => q (p.1.2, p.2 + 1))
-        (encProd encSt encUnary) enc := by polytime
-    exact ComputableInPolyTime.mapWithInput hrange hfn
-  have hwin : ComputableInPolyTime
-      (fun s : (Bool × Bool) × α =>
-        selectorWinner g (q (s.2, 0)) ((List.range (r s.2 - 1)).map fun i => q (s.2, i + 1)))
-      encSt enc :=
-    computableInPolyTime_selectorWinner hg hq0 htail
+      (fun a : α => (List.range (r a - 1)).map fun i => q (a, i + 1)) enc (encList enc) :=
+    ComputableInPolyTime.mapWithInput (by polytime)
+      (by polytime : ComputableInPolyTime (fun p : α × ℕ => q (p.1, p.2 + 1))
+        (encProd enc encUnary) enc)
+  have _ := computableInPolyTime_selectorWinner hg hq0 htail
   unfold disjStep
   polytime
-
-private theorem disjStep_invariant {α : Type} {enc : α ↪ List Bool} {A : Set α}
-    {r : α → ℕ} {q : α × ℕ → α} {base : α → Bool} {g : α × α → Bool}
-    (hlen : ∀ a i, i < r a → (enc (q (a, i))).length < (enc a).length)
-    (hA : ∀ a, a ∈ A ↔ if r a = 0 then base a = true else ∃ i < r a, q (a, i) ∈ A)
-    (hsel : ∀ x y, (x ∈ A ∨ y ∈ A) → (if g (x, y) then x else y) ∈ A)
-    (a : α) (i : ℕ) :
-    let s := (disjStep r q base g)^[i] ((false, false), a)
-    (enc s.2).length ≤ (enc a).length ∧
-    (s.1.1 = true → (a ∈ A ↔ s.1.2 = true)) ∧
-    (s.1.1 = false → (enc s.2).length + i ≤ (enc a).length ∧ (a ∈ A ↔ s.2 ∈ A)) := by
-  induction i with
-  | zero => exact ⟨le_rfl, fun h => by simp at h, fun _ => ⟨by simp, Iff.rfl⟩⟩
-  | succ i ih =>
-    rw [Function.iterate_succ_apply']
-    set s := (disjStep r q base g)^[i] ((false, false), a)
-    obtain ⟨hsz, hdec, hundec⟩ := ih
-    by_cases hd : s.1.1 = true
-    · have hfix : disjStep r q base g s = s := by simp [disjStep, hd]
-      rw [hfix]
-      exact ⟨hsz, hdec, fun hf => by simp [hd] at hf⟩
-    · have hdF : s.1.1 = false := Bool.eq_false_iff.mpr hd
-      obtain ⟨hdist, hiff⟩ := hundec hdF
-      by_cases hr0 : r s.2 = 0
-      · have hst : disjStep r q base g s = ((true, base s.2), s.2) := by
-          simp [disjStep, hdF, hr0]
-        rw [hst]
-        refine ⟨hsz, fun _ => hiff.trans (by simpa [hr0] using hA s.2),
-          fun hf => by simp at hf⟩
-      · let tail := (List.range (r s.2 - 1)).map fun j => q (s.2, j + 1)
-        let win := selectorWinner g (q (s.2, 0)) tail
-        have hst : disjStep r q base g s = ((false, false), win) := by
-          simp only [disjStep, hdF, Bool.false_eq_true, ↓reduceIte, hr0, tail, win]
-        have hmem : ∃ j < r s.2, win = q (s.2, j) := by
-          rcases List.mem_cons.mp (selectorWinner_mem_cons g (q (s.2, 0)) tail) with h0 | htl
-          · exact ⟨0, Nat.pos_of_ne_zero hr0, h0⟩
-          · obtain ⟨j, hj, hjeq⟩ := List.mem_map.mp htl
-            have hjr := List.mem_range.mp hj
-            exact ⟨j + 1, by omega, hjeq.symm⟩
-        obtain ⟨j, hj, hwin_eq⟩ := hmem
-        have hlt : (enc win).length < (enc s.2).length := hwin_eq ▸ hlen s.2 j hj
-        have hwin_iff : s.2 ∈ A ↔ win ∈ A := by
-          rw [hA s.2, ite_eq_right hr0]
-          refine ⟨fun ⟨m, hm, hmA⟩ => selectorWinner_mem hsel (q (s.2, 0)) tail ?_,
-            fun hw => ⟨j, hj, hwin_eq ▸ hw⟩⟩
-          cases m with
-          | zero => exact ⟨q (s.2, 0), List.mem_cons_self, hmA⟩
-          | succ m =>
-            exact ⟨q (s.2, m + 1), List.mem_cons_of_mem _
-              (List.mem_map.mpr ⟨m, List.mem_range.mpr (by omega), rfl⟩), hmA⟩
-        rw [hst]
-        dsimp only
-        exact ⟨by omega, fun hf => by simp at hf,
-          fun _ => ⟨by omega, hiff.trans hwin_iff⟩⟩
 
 /-- **Disjunctively downward self-reducible `P`-selective sets lie in `P`**, for every encoding:
 at each step, fold the selector over the strictly shorter queries to keep a single equivalent
@@ -985,26 +878,29 @@ theorem DisjunctiveDownwardSelfReducible.mem_P_of_mem_PSel {α : Type} {enc : α
     A ∈ P enc := by
   obtain ⟨r, q, base, ⟨hr, hq, hbase⟩, hlen, hA⟩ := hdown
   obtain ⟨g, hg, hsel⟩ := mem_PSel_iff_bool.1 hPSel
-  let encSt := encProd (encProd encBool encBool) enc
-  let step := disjStep r q base g
-  have hinv := disjStep_invariant hlen hA hsel
-  have hit : ComputableInPolyTime (fun a => step^[(enc a).length + 1] ((false, false), a))
-      enc encSt := by
-    refine ComputableInPolyTime.iterate
-      (by polytime : ComputableInPolyTime (fun a => (enc a).length + 1) enc encUnary)
-      (by polytime : ComputableInPolyTime (fun a => ((false, false), a)) enc encSt)
-      (computableInPolyTime_disjStep hr hq hbase hg)
-      (bound := fun a => 9 + (enc a).length) (by growth_poly) fun a i _ => ?_
-    have hsz := (hinv a i).1
-    dsimp only [step]
-    enc_len [encSt, length_encProd, encBool_apply]
-  refine ⟨fun a => (step^[(enc a).length + 1] ((false, false), a)).1.2,
-    (by polytime : ComputableInPolyTime (fun s : (Bool × Bool) × α => s.1.2) encSt encBool).comp
-      hit, fun a => ?_⟩
-  obtain ⟨_, hdec, hundec⟩ := hinv a ((enc a).length + 1)
-  cases hflag : (step^[(enc a).length + 1] ((false, false), a)).1.1
-  · exact absurd (hundec hflag).1 (by omega)
-  · exact hdec hflag
+  refine mem_P_of_shrinkingStep (disjStep r q base g)
+    (computableInPolyTime_disjStep hr hq hbase hg) fun a => ?_
+  by_cases hr0 : r a = 0
+  · simp [disjStep, hr0, hA a]
+  · let tail := (List.range (r a - 1)).map fun j => q (a, j + 1)
+    let win := selectorWinner g (q (a, 0)) tail
+    have hmem : ∃ j < r a, win = q (a, j) := by
+      rcases List.mem_cons.mp (selectorWinner_mem_cons g (q (a, 0)) tail) with h0 | htl
+      · exact ⟨0, Nat.pos_of_ne_zero hr0, h0⟩
+      · obtain ⟨j, hj, hjeq⟩ := List.mem_map.mp htl
+        have hjr := List.mem_range.mp hj
+        exact ⟨j + 1, by omega, hjeq.symm⟩
+    obtain ⟨j, hj, hwin_eq⟩ := hmem
+    have hwin_iff : a ∈ A ↔ win ∈ A := by
+      rw [hA a, ite_eq_right hr0]
+      refine ⟨fun ⟨m, hm, hmA⟩ => selectorWinner_mem hsel (q (a, 0)) tail ?_,
+        fun hw => ⟨j, hj, hwin_eq ▸ hw⟩⟩
+      cases m with
+      | zero => exact ⟨q (a, 0), List.mem_cons_self, hmA⟩
+      | succ m =>
+        exact ⟨q (a, m + 1), List.mem_cons_of_mem _
+          (List.mem_map.mpr ⟨m, List.mem_range.mpr (by omega), rfl⟩), hmA⟩
+    simp [disjStep, hr0, tail, win, hwin_eq ▸ hlen a j hj, hwin_iff]
 
 /-- **Conjunctively downward self-reducible `P`-selective sets lie in `P`**, for every encoding,
 by De Morgan duality with `DisjunctiveDownwardSelfReducible.mem_P_of_mem_PSel`. -/
@@ -1166,12 +1062,8 @@ private theorem btSimRun_eq_of_agree {k : ℕ} {Control : Type}
       (MultiTapeMachine.FiniteConfig.init machine.initial x, [])
     dsimp only [btSimStep]
     split_ifs with hp hlt
-    · have hmem_succ : machine.pendingRequest s.1 ∈
-          ((btSimStep machine O₁ x)^[i + 1]
-            (MultiTapeMachine.FiniteConfig.init machine.initial x, [])).2 := by
-        rw [Function.iterate_succ_apply']
-        simp [btSimStep, hp, hlt, s]
-      rw [hagree _ (btSimStep_qs_mono machine O₁ x hi hmem_succ)]
+    · rw [hagree _ (btSimStep_qs_mono machine O₁ x hi
+        (by rw [Function.iterate_succ_apply']; simp [btSimStep, hp, hlt, s]))]
     · rfl
     · rfl
 
@@ -1223,64 +1115,49 @@ private theorem btSimRun_out_eq_true_iff_of_agree {k : ℕ} {Control : Type} {A 
     (fun a => htree a) (fun a => by simpa [Set.image_id] using hdec a) x
   simpa [btSimRun, T, hcfg_eq T le_rfl, Set.image_id] using congrArg (· = true) hout
 
-/-- One Buhrman–Torenvliet compression step on bitstrings: state is `((decided, answer), x)`. -/
+/-- One Buhrman–Torenvliet compression step on bitstrings: returns `((true, ans), x)` when
+`x ∈ A` is decided directly, or `((false, false), q)` for a strictly shorter equivalent word `q`. -/
 private def btStep {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Unit)
-    (c d : ℕ) (g : List Bool × List Bool → Bool) (s : (Bool × Bool) × List Bool) :
+    (c d : ℕ) (g : List Bool × List Bool → Bool) (x : List Bool) :
     (Bool × Bool) × List Bool :=
-  if s.1.1 then s
+  let oC : List Bool → List Bool → Bool := fun u q => selectorCovers g q u
+  let oB : List Bool → List Bool → Bool := fun u q => !selectorCovers g u q
+  let runC := btSimRun machine c d oC x
+  if !decide (runC.1.tapes.output = [true]) then
+    let F := runC.2.filter (!oC x ·)
+    if F.isEmpty then ((true, false), x)
+    else ((false, false), selectorWinner g (F.headD []) F.tail)
   else
-    let x := s.2
-    let oC : List Bool → List Bool → Bool := fun u q => selectorCovers g q u
-    let oB : List Bool → List Bool → Bool := fun u q => !selectorCovers g u q
-    let runC := btSimRun machine c d oC x
-    if !decide (runC.1.tapes.output = [true]) then
-      let F := runC.2.filter (!oC x ·)
-      if F.isEmpty then ((true, false), x)
-      else ((false, false), selectorWinner g (F.headD []) F.tail)
+    let runB := btSimRun machine c d oB x
+    if decide (runB.1.tapes.output = [true]) then
+      let T := runB.2.filter (oB x ·)
+      if T.isEmpty then ((true, true), x)
+      else ((false, false), selectorLoser g (T.headD []) T.tail)
     else
-      let runB := btSimRun machine c d oB x
-      if decide (runB.1.tapes.output = [true]) then
-        let T := runB.2.filter (oB x ·)
-        if T.isEmpty then ((true, true), x)
-        else ((false, false), selectorLoser g (T.headD []) T.tail)
-      else
-        let D := runB.2.filter fun q => oC x q && !oB x q
-        if D.isEmpty then ((true, false), x)
-        else ((false, false), D.headD [])
+      let D := runB.2.filter fun q => oC x q && !oB x q
+      if D.isEmpty then ((true, false), x)
+      else ((false, false), D.headD [])
 
 private theorem computableInPolyTime_btStep {k : ℕ} {Control : Type} [Finite Control]
     (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ)
     {g : List Bool × List Bool → Bool}
     (hg : ComputableInPolyTime g (encProd encBits encBits) encBool) :
-    ComputableInPolyTime (btStep machine c d g)
-      (encProd (encProd encBool encBool) encBits) (encProd (encProd encBool encBool) encBits) := by
-  let encSt := encProd (encProd encBool encBool) encBits
+    ComputableInPolyTime (btStep machine c d g) encBits
+      (encProd (encProd encBool encBool) encBits) := by
   let oC : List Bool → List Bool → Bool := fun u q => selectorCovers g q u
   let oB : List Bool → List Bool → Bool := fun u q => !selectorCovers g u q
   have hoC : ComputableInPolyTime (fun p : List Bool × List Bool => oC p.1 p.2)
       (encProd encBits encBits) encBool := by unfold oC selectorCovers; polytime
   have hoB : ComputableInPolyTime (fun p : List Bool × List Bool => oB p.1 p.2)
       (encProd encBits encBits) encBool := by unfold oB selectorCovers; polytime
-  have hrunC := (computableInPolyTime_btSimRun machine c d hoC).comp
-    (ComputableInPolyTime.snd (encProd encBool encBool) encBits)
-  have hrunB := (computableInPolyTime_btSimRun machine c d hoB).comp
-    (ComputableInPolyTime.snd (encProd encBool encBool) encBits)
-  have hF : ComputableInPolyTime
-      (fun s : (Bool × Bool) × List Bool => (btSimRun machine c d oC s.2).2.filter (!oC s.2 ·))
-      encSt (encList encBits) :=
-    ComputableInPolyTime.filterWithInput ((ComputableInPolyTime.snd _ _).comp hrunC)
-      (by polytime)
-  have hT : ComputableInPolyTime
-      (fun s : (Bool × Bool) × List Bool => (btSimRun machine c d oB s.2).2.filter (oB s.2 ·))
-      encSt (encList encBits) :=
-    ComputableInPolyTime.filterWithInput ((ComputableInPolyTime.snd _ _).comp hrunB)
-      (by polytime)
-  have hD : ComputableInPolyTime
-      (fun s : (Bool × Bool) × List Bool =>
-        (btSimRun machine c d oB s.2).2.filter fun q => oC s.2 q && !oB s.2 q)
-      encSt (encList encBits) :=
-    ComputableInPolyTime.filterWithInput ((ComputableInPolyTime.snd _ _).comp hrunB)
-      (by polytime)
+  have hrunC := computableInPolyTime_btSimRun machine c d hoC
+  have hrunB := computableInPolyTime_btSimRun machine c d hoB
+  have hF := ComputableInPolyTime.filterWithInput (test := fun x q => !oC x q)
+    ((ComputableInPolyTime.snd _ _).comp hrunC) (by polytime)
+  have hT := ComputableInPolyTime.filterWithInput (test := oB)
+    ((ComputableInPolyTime.snd _ _).comp hrunB) hoB
+  have hD := ComputableInPolyTime.filterWithInput (test := fun x q => oC x q && !oB x q)
+    ((ComputableInPolyTime.snd _ _).comp hrunB) (by polytime)
   have _ := computableInPolyTime_selectorWinner hg
     (ComputableInPolyTime.listHeadDWithInput hF (ComputableInPolyTime.const []))
     ((ComputableInPolyTime.listTail encBits).comp hF)
@@ -1342,51 +1219,8 @@ private theorem btStep_spec_branch {k : ℕ} {Control : Type} {A T : Set (List B
     · simpa [hTA, w] using hTw
     · exact not_iff_not.mp (by simpa [hTA, w] using hTw)
 
-private theorem btStep_spec_outB_false {k : ℕ} {Control : Type} {A : Set (List Bool)}
-    (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ)
-    {g : List Bool × List Bool → Bool}
-    (hsel : ∀ u v, u ∈ A ∨ v ∈ A → (if g (u, v) then u else v) ∈ A) {x : List Bool}
-    (houtC : decide ((btSimRun machine c d (fun u q => selectorCovers g q u) x).1.tapes.output =
-      [true]) = true)
-    (houtB : decide ((btSimRun machine c d (fun u q => !selectorCovers g u q) x).1.tapes.output =
-      [true]) ≠ true) :
-    let oC : List Bool → List Bool → Bool := fun u q => selectorCovers g q u
-    let oB : List Bool → List Bool → Bool := fun u q => !selectorCovers g u q
-    let D := (btSimRun machine c d oB x).2.filter fun q => oC x q && !oB x q
-    let s' : (Bool × Bool) × List Bool :=
-      if D.isEmpty then ((true, false), x) else ((false, false), D.headD [])
-    (s'.1.1 = true → s'.2 = x ∧ (x ∈ A ↔ s'.1.2 = true)) ∧
-    (s'.1.1 = false → s'.2.length < x.length ∧ (x ∈ A ↔ s'.2 ∈ A)) := by
-  let oC : List Bool → List Bool → Bool := fun u q => selectorCovers g q u
-  let oB : List Bool → List Bool → Bool := fun u q => !selectorCovers g u q
-  let runB := btSimRun machine c d oB x
-  have hB_short : ∀ q ∈ runB.2, q.length < x.length :=
-    (btSimStep_invariants machine oB x (c * (x.length + 1) ^ d)).2.2
-  dsimp only
-  cases hD : runB.2.filter (fun q => oC x q && !oB x q) with
-  | nil =>
-    exfalso
-    have hagree : ∀ q ∈ runB.2, oC x q = oB x q := fun q hq => by
-      cases hbq : oB x q
-      · cases hcq : oC x q
-        · rfl
-        · have hmem : q ∈ runB.2.filter (fun q => oC x q && !oB x q) :=
-            List.mem_filter.mpr ⟨hq, by simp [hcq, hbq]⟩
-          rw [hD] at hmem; exact absurd hmem List.not_mem_nil
-      · have hncov : selectorCovers g x q ≠ true := by
-          intro ht; have : (!selectorCovers g x q) = true := hbq; rw [ht] at this; cases this
-        exact (selectorCovers_total g x q).resolve_left hncov
-    exact houtB
-      (by simpa [runB, oB, oC, btSimRun_eq_of_agree machine c d oB oC x hagree] using houtC)
-  | cons q₀ rest =>
-    refine ⟨fun h => by simp at h, fun _ => ?_⟩
-    have hmem_D : q₀ ∈ runB.2.filter (fun q => oC x q && !oB x q) := hD ▸ List.mem_cons_self
-    have hboth := (Bool.and_eq_true _ _).mp (List.mem_filter.mp hmem_D).2
-    exact ⟨hB_short _ (List.mem_filter.mp hmem_D).1,
-      (selectorCovers_iff hsel hboth.1 (by simpa [oB] using hboth.2)).symm⟩
-
-/-- Soundness of one Buhrman–Torenvliet step: from an undecided word `x`, `btStep` either decides
-`x ∈ A` directly or moves to a strictly shorter word `q` with `x ∈ A ↔ q ∈ A`. -/
+/-- Soundness of one Buhrman–Torenvliet step: `btStep machine c d g x` either decides `x ∈ A`
+directly or moves to a strictly shorter word `q` with `x ∈ A ↔ q ∈ A`. -/
 private theorem btStep_spec {k : ℕ} {Control : Type} {A : Set (List Bool)}
     (machine : MultiTapePTM k Bool Control Unit) (c d : ℕ)
     {program : List Bool → WordQueryComp Unit Bool}
@@ -1397,40 +1231,52 @@ private theorem btStep_spec {k : ℕ} {Control : Type} {A : Set (List Bool)}
     (hdec : ∀ x, x ∈ A ↔ OracleComp.interpret (m := Id) (languageOracle A) (program x) = true)
     {g : List Bool × List Bool → Bool}
     (hsel : ∀ u v, u ∈ A ∨ v ∈ A → (if g (u, v) then u else v) ∈ A) (x : List Bool) :
-    let s' := btStep machine c d g ((false, false), x)
+    let s' := btStep machine c d g x
     (s'.1.1 = true → s'.2 = x ∧ (x ∈ A ↔ s'.1.2 = true)) ∧
     (s'.1.1 = false → s'.2.length < x.length ∧ (x ∈ A ↔ s'.2 ∈ A)) := by
   let oC : List Bool → List Bool → Bool := fun u q => selectorCovers g q u
   let oB : List Bool → List Bool → Bool := fun u q => !selectorCovers g u q
-  dsimp only [btStep, Bool.false_eq_true, ↓reduceIte]
+  dsimp only [btStep]
   by_cases houtC : decide ((btSimRun machine c d oC x).1.tapes.output = [true]) = true
-  · dsimp only [oC] at houtC
-    simp only [houtC, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  · simp only [oC] at houtC; simp only [houtC, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     by_cases houtB : decide ((btSimRun machine c d oB x).1.tapes.output = [true]) = true
-    · dsimp only [oB] at houtB
-      simp only [houtB, ↓reduceIte]
-      have hselC : ∀ u v, u ∈ Aᶜ ∨ v ∈ Aᶜ → (if !g (u, v) then u else v) ∈ Aᶜ := by
-        intro u v huv; by_cases hgb : g (u, v) = true
-        · simpa [hgb] using fun hy : v ∈ A =>
-            huv.elim (· (by simpa [hgb] using hsel u v (.inr hy))) (· hy)
-        · simpa [hgb] using fun hx : u ∈ A =>
-            huv.elim (· hx) (· (by simpa [hgb] using hsel u v (.inl hx)))
+    · simp only [oB] at houtB; simp only [houtB, ↓reduceIte]
       have hspec := btStep_spec_branch (A := A) (T := Aᶜ) machine c d (O := oB)
-        (gT := fun p => !g p) (ans := true) hselC (fun z => by simp) (pred := fun q => oB x q)
-        (fun q => by simp [oB, selectorCovers, Bool.or_comm])
+        (gT := fun p => !g p) (ans := true) (boolSelector_compl hsel) (fun z => by simp)
+        (pred := fun q => oB x q) (fun q => by simp [oB, selectorCovers, Bool.or_comm])
         (fun q _ hqF hxNA => iff_of_false (by simp [hqF])
           (selectorCovers_notMem hsel (by simpa [oB] using hqF) hxNA))
-        (fun q hqT hdiff => fun hqA => hdiff (iff_of_true hqT hqA))
+        (fun q hqT hdiff hqA => hdiff (iff_of_true hqT hqA))
         (fun hxNA hagree => hxNA
           ((btSimRun_out_eq_true_iff_of_agree machine c d htree hshort hdec oB x hagree).mp houtB))
       simpa [selectorLoser, oB] using hspec
-    · dsimp only [oB] at houtB
-      rw [ite_eq_right houtB]
-      exact btStep_spec_outB_false machine c d hsel houtC houtB
+    · rw [ite_eq_right houtB]
+      let runB := btSimRun machine c d oB x
+      cases hD : runB.2.filter (fun q => oC x q && !oB x q) with
+      | nil =>
+        exfalso
+        have hagree : ∀ q ∈ runB.2, oC x q = oB x q := fun q hq => by
+          by_cases hbq : oB x q = true
+          · exact ((selectorCovers_total g x q).resolve_left (by simpa [oB] using hbq)).trans
+              hbq.symm
+          · have hbqF : oB x q = false := Bool.eq_false_iff.mpr hbq
+            have hcqF : oC x q = false := Bool.eq_false_iff.mpr fun hcq => by
+              have hmem : q ∈ runB.2.filter (fun q => oC x q && !oB x q) :=
+                List.mem_filter.mpr ⟨hq, by simp [hcq, hbqF]⟩
+              rw [hD] at hmem; exact List.not_mem_nil hmem
+            exact hcqF.trans hbqF.symm
+        exact houtB (by simpa [runB, oB, oC, btSimRun_eq_of_agree machine c d oB oC x hagree]
+          using houtC)
+      | cons q₀ _ =>
+        refine ⟨fun h => by simp at h, fun _ => ?_⟩
+        have hmem_D : q₀ ∈ runB.2.filter (fun q => oC x q && !oB x q) := hD ▸ List.mem_cons_self
+        have hboth := (Bool.and_eq_true _ _).mp (List.mem_filter.mp hmem_D).2
+        exact ⟨(btSimStep_invariants machine oB x (c * (x.length + 1) ^ d)).2.2 _
+            (List.mem_filter.mp hmem_D).1,
+          (selectorCovers_iff hsel hboth.1 (by simpa [oB] using hboth.2)).symm⟩
   · have houtCF : decide ((btSimRun machine c d oC x).1.tapes.output = [true]) = false :=
       Bool.eq_false_iff.mpr houtC
-    dsimp only [oC] at houtC houtCF
-    simp only [houtCF, Bool.not_false, ↓reduceIte]
+    simp only [oC] at houtC houtCF; simp only [houtCF, Bool.not_false, ↓reduceIte]
     exact btStep_spec_branch (A := A) (T := A) machine c d (O := oC) (gT := g) (ans := false)
       hsel (fun z => by simp) (pred := fun q => !oC x q) (fun _ => rfl)
       (fun q _ hqF hxA => iff_of_true (by simpa using hqF)
@@ -1448,52 +1294,9 @@ theorem DownwardSelfReducible.mem_P_of_mem_PSel {A : Set (List Bool)}
   obtain ⟨program, hcert, hshort, hdec⟩ := downwardSelfReducible_bits_iff.mp hdown
   obtain ⟨k, Control, hfin, machine, c, d, htree⟩ := exists_ptm_tree_eq hcert
   obtain ⟨g, hg, hsel⟩ := mem_PSel_iff_bool.1 hPSel
-  let encSt := encProd (encProd encBool encBool) encBits
-  let step := btStep machine c d g
-  have hinv : ∀ (x : List Bool) (i : ℕ),
-      let s := step^[i] ((false, false), x)
-      s.2.length ≤ x.length ∧
-      (s.1.1 = true → (x ∈ A ↔ s.1.2 = true)) ∧
-      (s.1.1 = false → s.2.length + i ≤ x.length ∧ (x ∈ A ↔ s.2 ∈ A)) := by
-    intro x i
-    induction i with
-    | zero => exact ⟨le_rfl, fun h => by simp at h, fun _ => ⟨by simp, Iff.rfl⟩⟩
-    | succ i ih =>
-      rw [Function.iterate_succ_apply']
-      set s := step^[i] ((false, false), x)
-      obtain ⟨hsz, hd_ok, hu_ok⟩ := ih
-      by_cases hd : s.1.1 = true
-      · have hfix : step s = s := by simp [step, btStep, hd]
-        rw [hfix]
-        exact ⟨hsz, hd_ok, fun hf => by simp [hd] at hf⟩
-      · have hdF : s.1.1 = false := Bool.eq_false_iff.mpr hd
-        obtain ⟨hdist, hiff⟩ := hu_ok hdF
-        have hstep_eq : step s = btStep machine c d g ((false, false), s.2) := by
-          simp [step, btStep, hdF]
-        rw [hstep_eq]
-        obtain ⟨hd', hu'⟩ := btStep_spec machine c d htree hshort hdec hsel s.2
-        cases hflag : (btStep machine c d g ((false, false), s.2)).1.1
-        · obtain ⟨hlt, hiff'⟩ := hu' hflag
-          exact ⟨by omega, fun h => by simp [hflag] at h, fun _ => ⟨by omega, hiff.trans hiff'⟩⟩
-        · obtain ⟨heq, hiff'⟩ := hd' hflag
-          exact ⟨by rw [heq]; exact hsz, fun _ => hiff.trans hiff',
-            fun h => by simp [hflag] at h⟩
-  have hit : ComputableInPolyTime (fun x : List Bool => step^[x.length + 1] ((false, false), x))
-      encBits encSt := by
-    refine ComputableInPolyTime.iterate
-      (by polytime : ComputableInPolyTime (fun x : List Bool => x.length + 1) encBits encUnary)
-      (by polytime : ComputableInPolyTime (fun x : List Bool => ((false, false), x)) encBits encSt)
-      (computableInPolyTime_btStep machine c d hg)
-      (bound := fun x => 9 + x.length) (by growth_poly) fun x i _ => ?_
-    have hsz := (hinv x i).1
-    enc_len [encSt, length_encProd, encBool_apply, encBits_apply]
-  refine ⟨fun x => (step^[x.length + 1] ((false, false), x)).1.2,
-    (by polytime : ComputableInPolyTime (fun s : (Bool × Bool) × List Bool => s.1.2)
-      encSt encBool).comp hit, fun x => ?_⟩
-  obtain ⟨_, hd_ok, hu_ok⟩ := hinv x (x.length + 1)
-  cases hflag : (step^[x.length + 1] ((false, false), x)).1.1
-  · exact absurd (hu_ok hflag).1 (by omega)
-  · exact hd_ok hflag
+  exact mem_P_of_shrinkingStep (btStep machine c d g)
+    (computableInPolyTime_btStep machine c d hg)
+    (btStep_spec machine c d htree hshort hdec hsel)
 
 /-- Exact bitstring characterization: `P` is the intersection of downward self-reducible sets and
 `P`-selective sets. -/
@@ -1607,173 +1410,80 @@ theorem DownwardSelfReducible.mem_P_of_mem_PSel_of_range_mem_P {α : Type} {enc 
 
 namespace SAT
 
-/-- Substitute `v := val` into a single clause: drop the clause if `(v, val)` occurs in it, and
-otherwise delete all occurrences of `v`. -/
-@[expose] def substClause (v : ℕ) (val : Bool) (c : Clause ℕ) : Option (Clause ℕ) :=
-  if c.any fun l => decide (l.1 = v ∧ l.2 = val) then none
-  else some (c.filter fun l => decide (l.1 ≠ v))
-
-/-- Substitute `v := val` into a CNF formula, dropping satisfied clauses and false occurrences of
-`v`. -/
-@[expose] def substCNF (v : ℕ) (val : Bool) (φ : CNF ℕ) : CNF ℕ :=
-  φ.flatMap fun c =>
-    if c.any fun l => decide (l.1 = v ∧ l.2 = val) then []
-    else [c.filter fun l => decide (l.1 ≠ v)]
-
-/-- Evaluating `substCNF v val φ` under `σ` agrees with evaluating `φ` under
-`Function.update σ v val`. -/
-theorem eval_substCNF (v : ℕ) (val : Bool) (φ : CNF ℕ) (σ : ℕ → Bool) :
-    (substCNF v val φ).eval σ = φ.eval (Function.update σ v val) := by
-  classical
-  induction φ with
-  | nil => rfl
-  | cons c rest ih =>
-    change (CNF.eval σ ((if c.any fun l => decide (l.1 = v ∧ l.2 = val) then []
-        else [c.filter fun l => decide (l.1 ≠ v)]) ++ substCNF v val rest)) =
-      (c.eval (Function.update σ v val) && CNF.eval (Function.update σ v val) rest)
-    rw [CNF.eval_append, ih]
-    by_cases hsat : (c.any fun l => decide (l.1 = v ∧ l.2 = val)) = true
-    · obtain ⟨l, hl, hlv⟩ := List.any_eq_true.mp hsat
-      obtain ⟨hl1, hl2⟩ := of_decide_eq_true hlv
-      have hc_true : c.eval (Function.update σ v val) = true := by
-        rw [Clause.eval_eq_true_iff]
-        exact ⟨l, hl, by simp [hl1, hl2]⟩
-      rw [ite_eq_left hsat, hc_true]
-      rfl
-    · have hflt : Clause.eval σ (c.filter fun l => decide (l.1 ≠ v)) =
-          c.eval (Function.update σ v val) := by
-        rw [Bool.eq_iff_iff, Clause.eval_eq_true_iff, Clause.eval_eq_true_iff]
-        constructor
-        · rintro ⟨l, hl, hleval⟩
-          obtain ⟨hlc, hne⟩ := List.mem_filter.mp hl
-          have hne' : l.1 ≠ v := of_decide_eq_true hne
-          exact ⟨l, hlc, by simpa [Literal.eval, Function.update, hne'] using hleval⟩
-        · rintro ⟨l, hlc, hleval⟩
-          have hne : l.1 ≠ v := fun heq => by
-            have hval : l.2 = val := by
-              simpa [Literal.eval, Function.update, heq] using hleval.symm
-            exact hsat (List.any_eq_true.mpr ⟨l, hlc, decide_eq_true ⟨heq, hval⟩⟩)
-          exact ⟨l, List.mem_filter.mpr ⟨hlc, decide_eq_true hne⟩,
-            by simpa [Literal.eval, Function.update, hne] using hleval⟩
-      rw [ite_eq_right hsat, CNF.eval_cons, CNF.eval_nil, Bool.and_true, hflt]
-
-private theorem length_encList_filter_lt {α : Type} (encA : α ↪ List Bool) (p : α → Bool)
-    {l : List α} {a : α} (ha : a ∈ l) (hpa : p a = false) :
-    (encList encA (l.filter p)).length < (encList encA l).length := by
-  induction l with
-  | nil => exact nomatch ha
-  | cons b xs ih =>
-    simp only [List.filter_cons]
-    rcases List.mem_cons.mp ha with rfl | hmem
-    · simp only [hpa, Bool.false_eq_true, ↓reduceIte]
-      have := ComputableInDegree.length_encList_filter_le encA p xs
-      enc_len [encList_cons]
-    · have hlt := ih hmem
-      split_ifs <;> enc_len [encList_cons]
-
-private theorem length_encCNF_substCNF_le (v : ℕ) (val : Bool) (φ : CNF ℕ) :
-    (encCNF (substCNF v val φ)).length ≤ (encCNF φ).length := by
-  induction φ with
-  | nil => rfl
-  | cons c rest ih =>
-    simp only [substCNF, List.flatMap_cons]
-    split_ifs
-    · change (encCNF (substCNF v val rest)).length ≤ (encCNF (c :: rest)).length
-      enc_len [encCNF, encList_cons] at ih ⊢
-    · change (encCNF ((c.filter fun l => decide (l.1 ≠ v)) :: substCNF v val rest)).length ≤
-        (encCNF (c :: rest)).length
-      have hflt := ComputableInDegree.length_encList_filter_le (encProd encNat encBool)
-        (fun l : Literal ℕ => decide (l.1 ≠ v)) c
-      enc_len [encCNF, encList_cons] at ih ⊢
-
-/-- Substituting any variable that actually occurs in `φ` strictly decreases `(encCNF φ).length`. -/
-theorem length_encCNF_substCNF_lt {v : ℕ} (val : Bool) {φ : CNF ℕ} (hv : v ∈ φ.vars) :
-    (encCNF (substCNF v val φ)).length < (encCNF φ).length := by
-  obtain ⟨l, hl, rfl⟩ := List.mem_map.mp hv
-  obtain ⟨c, hc, hlc⟩ := List.mem_flatten.mp hl
+/-- Restricting a CNF formula along any variable occurring in it strictly decreases
+`(encCNF φ).length`. -/
+private theorem length_encCNF_restrict_lt {v : ℕ} (val : Bool) {φ : CNF ℕ} (hv : v ∈ φ.vars) :
+    (encCNF (CNF.restrict φ v val)).length < (encCNF φ).length := by
+  obtain ⟨c, hc, p, hpc⟩ := CNF.mem_vars.mp hv
   induction φ with
   | nil => exact nomatch hc
   | cons c₀ rest ih =>
-    simp only [substCNF, List.flatMap_cons]
-    rcases List.mem_cons.mp hc with hcc | hrest
-    · subst hcc
-      split_ifs
-      · change (encCNF (substCNF l.1 val rest)).length < (encCNF (c :: rest)).length
-        have hle := length_encCNF_substCNF_le l.1 val rest
-        enc_len [encCNF, encList_cons] at hle ⊢
-      · change (encCNF ((c.filter fun x => decide (x.1 ≠ l.1)) ::
-            substCNF l.1 val rest)).length < (encCNF (c :: rest)).length
-        have hflt := length_encList_filter_lt (encProd encNat encBool)
-          (fun x : Literal ℕ => decide (x.1 ≠ l.1)) hlc (by simp)
-        have hle := length_encCNF_substCNF_le l.1 val rest
-        enc_len [encCNF, encList_cons] at hle ⊢
-    · have hlt : (encCNF (substCNF l.1 val rest)).length < (encCNF rest).length :=
-        ih (List.mem_flatten.mpr ⟨c, hrest, hlc⟩)
-          (List.mem_map.mpr ⟨l, List.mem_flatten.mpr ⟨c, hrest, hlc⟩, rfl⟩) hrest
-      split_ifs
-      · change (encCNF (substCNF l.1 val rest)).length < (encCNF (c₀ :: rest)).length
-        enc_len [encCNF, encList_cons] at hlt ⊢
-      · change (encCNF ((c₀.filter fun x => decide (x.1 ≠ l.1)) ::
-            substCNF l.1 val rest)).length < (encCNF (c₀ :: rest)).length
-        have hflt := ComputableInDegree.length_encList_filter_le (encProd encNat encBool)
-          (fun x : Literal ℕ => decide (x.1 ≠ l.1)) c₀
-        enc_len [encCNF, encList_cons] at hlt ⊢
+    have hrest_le : (encCNF (CNF.restrict rest v val)).length ≤ (encCNF rest).length :=
+      CNF.length_encList_restrict_le encNat v val rest
+    by_cases hvc₀ : (v, val) ∈ c₀
+    · have hrec : CNF.restrict (c₀ :: rest) v val = CNF.restrict rest v val := by
+        simp [CNF.restrict, hvc₀]
+      rw [hrec]
+      enc_len [encCNF, encList_cons] at hrest_le ⊢
+    · obtain ⟨p', hp'F, hrec⟩ : ∃ p' : Literal ℕ → Bool, p' (v, !val) = false ∧
+          CNF.restrict (c₀ :: rest) v val = c₀.filter p' :: CNF.restrict rest v val :=
+        ⟨fun x => !decide (x = (v, !val)), by simp, by simp [CNF.restrict, hvc₀]⟩
+      rw [hrec]
+      by_cases hnv : (v, !val) ∈ c₀
+      · have hflt := length_encList_filter_add_le (encProd encNat encBool) p' hnv hp'F
+        enc_len [encCNF, encList_cons, encClause] at hflt hrest_le ⊢
+      · have hne : c₀ ≠ c := fun h => by
+          subst h; cases Bool.eq_or_eq_not p val <;> simp_all
+        have hc_rest : c ∈ rest := (List.mem_cons.mp hc).resolve_left hne.symm
+        have hlt := ih (CNF.mem_vars.mpr ⟨c, hc_rest, p, hpc⟩) hc_rest
+        have hc₀_le : (encClause encNat (c₀.filter p')).length ≤ (encClause encNat c₀).length :=
+          length_encList_sublist (encProd encNat encBool) List.filter_sublist
+        enc_len [encCNF, encList_cons, encClause] at hlt hc₀_le ⊢
 
 /-- **`SAT` is disjunctively downward self-reducible**: variable-free formulas are decided
-directly, and any formula with a variable `v` is satisfiable iff `substCNF v true φ` or
-`substCNF v false φ` is satisfiable, both having strictly shorter `encCNF` encodings. -/
+directly, and any formula with a variable `v` is satisfiable iff `CNF.restrict φ v false` or
+`CNF.restrict φ v true` is satisfiable, both having strictly shorter `encCNF` encodings. -/
 theorem disjunctiveDownwardSelfReducible : DisjunctiveDownwardSelfReducible encCNF SAT := by
   let r (φ : CNF ℕ) : ℕ := if φ.vars.isEmpty then 0 else 2
-  let q (p : CNF ℕ × ℕ) : CNF ℕ := substCNF (p.1.vars.headD 0) (p.2 == 0) p.1
+  let q (p : CNF ℕ × ℕ) : CNF ℕ := CNF.restrict p.1 (p.1.vars.headD 0) (p.2 == 0)
   let base (φ : CNF ℕ) : Bool := φ.isEmpty
   have hr : ComputableInPolyTime r encCNF encUnary := by
     have _ := computableInPolyTime_vars
     polytime [r]
-  have hbase : ComputableInPolyTime base encCNF encBool := by
-    polytime [base, encCNF]
+  have hbase : ComputableInPolyTime base encCNF encBool := by polytime [base, encCNF]
   have hq : ComputableInPolyTime q (encProd encCNF encUnary) encCNF := by
     have _ := computableInPolyTime_vars
-    polytime [q, substCNF, encCNF]
+    have _ := CNF.computableInPolyTime_restrict encNat
+    polytime [q, encCNF]
   refine ⟨r, q, base, ⟨hr, hq, hbase⟩, fun φ i hi => ?_, fun φ => ?_⟩
   · have hne : φ.vars ≠ [] := fun hem => by simp [r, hem] at hi
     have hv : φ.vars.headD 0 ∈ φ.vars := by
       cases hvs : φ.vars with
       | nil => exact absurd hvs hne
       | cons v _ => simp
-    exact length_encCNF_substCNF_lt (i == 0) hv
+    exact length_encCNF_restrict_lt (i == 0) hv
   · by_cases hvars : φ.vars.isEmpty = true
     · have hem : φ.vars = [] := List.isEmpty_iff.mp hvars
-      have hclauses : ∀ c ∈ φ, c = [] := fun c hc => by
-        cases c with
-        | nil => rfl
-        | cons l ls =>
-          have : l.1 ∈ φ.vars := List.mem_map.mpr ⟨l, List.mem_flatten.mpr ⟨l :: ls, hc,
-            List.mem_cons_self⟩, rfl⟩
-          simp [hem] at this
-      simp only [r, hvars, ↓reduceIte, base]
+      simp only [r, hvars, ↓reduceIte, base, mem_SAT]
+      refine ⟨fun hsat => ?_, fun his => by
+        rw [List.isEmpty_iff.mp his]; exact ⟨fun _ => false, rfl⟩⟩
       cases φ with
-      | nil => simp [mem_SAT, CNF.Satisfiable]
+      | nil => rfl
       | cons c rest =>
-        rw [hclauses c List.mem_cons_self]
-        simp [mem_SAT, CNF.Satisfiable]
-    · simp only [r, hvars, Bool.false_eq_true, ↓reduceIte, OfNat.ofNat_ne_zero]
-      constructor
-      · rintro ⟨σ, hσ⟩
-        let v := φ.vars.headD 0
-        have hupd : Function.update σ v (σ v) = σ := Function.update_eq_self v σ
-        cases hval : σ v
-        · exact ⟨1, by omega, σ, by
-            change (substCNF v false φ).eval σ = true
-            rw [eval_substCNF, show Function.update σ v false = σ from hval ▸ hupd]
-            exact hσ⟩
-        · exact ⟨0, by omega, σ, by
-            change (substCNF v true φ).eval σ = true
-            rw [eval_substCNF, show Function.update σ v true = σ from hval ▸ hupd]
-            exact hσ⟩
-      · rintro ⟨i, _, σ, hσ⟩
-        rw [show q (φ, i) = substCNF (φ.vars.headD 0) (i == 0) φ from rfl,
-          eval_substCNF] at hσ
-        exact ⟨Function.update σ (φ.vars.headD 0) (i == 0), hσ⟩
+        exfalso
+        cases c with
+        | nil => exact absurd hsat (by simp [CNF.Satisfiable])
+        | cons l _ =>
+          have hmem : l.1 ∈ ([] : List ℕ) :=
+            hem ▸ CNF.mem_vars.mpr ⟨_, List.mem_cons_self, l.2, List.mem_cons_self⟩
+          exact List.not_mem_nil hmem
+    · simp only [r, hvars, Bool.false_eq_true, ↓reduceIte, OfNat.ofNat_ne_zero, mem_SAT]
+      rw [CNF.satisfiable_iff_restrict φ (φ.vars.headD 0)]
+      refine ⟨fun h => h.elim (fun h0 => ⟨1, by omega, h0⟩) (fun h1 => ⟨0, by omega, h1⟩), ?_⟩
+      rintro ⟨i, _, hi⟩
+      by_cases h0 : (i == 0) = true
+      · exact Or.inr (by simpa [q, h0] using hi)
+      · exact Or.inl (by simpa [q, h0] using hi)
 
 /-- **`SAT` is downward self-reducible.** -/
 theorem downwardSelfReducible : DownwardSelfReducible encCNF SAT :=
