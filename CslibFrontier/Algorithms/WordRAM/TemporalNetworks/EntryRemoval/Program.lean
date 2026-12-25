@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Memory.Copy
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
-import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -232,7 +231,7 @@ def diag (q : Lay × ℕ) : Memory.Prog Unit := do
   let (l, x) := q
   Memory.write (l.P + x * l.n + x) 0
 
-/-- is `x` unfinished with all negative steps finished? -/
+/-- Keeps `ok`, unless there is a negative step to `z` and `z` is not finished. -/
 def readyStep (q : ((Lay × ℕ) × ℕ) × ℕ) : Memory.Prog ℕ := do
   let (((l, _), z), ok) := q
   let a ← Memory.read (l.rowN + z)
@@ -509,13 +508,13 @@ private theorem realizes_maxP : Realizes .exact (fun q : ℕ × ℕ => maxP q.1 
   realize
   all_goals grind [Fits]
 
-private theorem realizes_leP : Realizes .exact (fun q : ℕ × ℕ => leP q.1 q.2)
+theorem realizes_leP : Realizes .exact (fun q : ℕ × ℕ => leP q.1 q.2)
     WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 4) (fun _ _ => 0) := by
   unfold leP cle
   realize
   all_goals grind [Fits]
 
-private theorem realizes_addP : Realizes .exact (fun q : ℕ × ℕ × ℕ => addP q.1 q.2.1 q.2.2)
+theorem realizes_addP : Realizes .exact (fun ((c, a, b) : ℕ × ℕ × ℕ) => addP c a b)
     WordEncoding.encode WordEncoding.encode (fun w _ _ => Fits w 4) (fun _ _ => 0) := by
   unfold addP
   realize [signedAddProg_realizes] with hv

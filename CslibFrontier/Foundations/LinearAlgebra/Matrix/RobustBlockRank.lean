@@ -16,6 +16,7 @@ import CslibFrontier.Foundations.LinearAlgebra.Matrix.TwoErrorMinor
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Hadamard
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Analysis.InnerProductSpace.PiL2
+import Mathlib.Analysis.Matrix.Normed
 import Mathlib.Analysis.MeanInequalities
 
 /-!
@@ -119,54 +120,33 @@ theorem det_sq_le_sum_sq_div_pow {s : ℕ} (A : Matrix (Fin s) (Fin s) ℝ) :
           Real.rpow_one]
     _ ≤ ((∑ i, z i) / s) ^ s := pow_le_pow_left₀ (by positivity) amgm s
 
-/-- For `g ≥ 0` and an injective `e`, the sum of `g ∘ e` is at most the sum of `g`. -/
-private theorem sum_comp_le_sum {α β : Type*} [Fintype α] [Fintype β] {e : α → β}
-    (he : Function.Injective e) {g : β → ℝ} (hg : ∀ x, 0 ≤ g x) :
-    ∑ a, g (e a) ≤ ∑ x, g x := by
-  classical
-  rw [← sum_image fun a _ b _ h => he h]
-  exact sum_le_sum_of_subset_of_nonneg (subset_univ _) fun x _ _ => hg x
-
+open scoped Matrix.Norms.Frobenius in
 /-- A square submatrix of `1 - E`, with injective row and column choices and `s > 0` rows, has
 determinant of absolute value at most `(1 + √(‖E‖_F ^ 2 / s)) ^ s`. -/
 private theorem abs_det_submatrix_one_sub_le (E : Matrix ι ι ℝ) {s : ℕ} (hs : 0 < s)
     {rr cc : Fin s → ι} (hrr : Function.Injective rr) (hcc : Function.Injective cc) :
     |((1 - E).submatrix rr cc).det| ≤ (1 + √((∑ i, ∑ j, E i j ^ 2) / s)) ^ s := by
-  set δ : Fin s × Fin s → ℝ := fun p => if rr p.1 = cc p.2 then 1 else 0
-  set e : Fin s × Fin s → ℝ := fun p => E (rr p.1) (cc p.2)
   set F := ∑ i, ∑ j, E i j ^ 2
-  have hδ : ∑ p, δ p ^ 2 ≤ s := by
-    rw [Fintype.sum_prod_type]
-    calc ∑ i, ∑ j, δ (i, j) ^ 2 ≤ ∑ _i : Fin s, (1 : ℝ) := sum_le_sum fun i _ => by
-          simp only [δ, ite_pow, one_pow, zero_pow two_ne_zero, sum_boole]
-          exact_mod_cast card_le_one.2 fun a ha b hb => hcc (by
-            simp only [mem_filter] at ha hb
-            rw [← ha.2, ← hb.2])
+  have hδ : ∑ i, ∑ j, (1 : Matrix ι ι ℝ) (rr i) (cc j) ^ 2 ≤ s := by
+    calc ∑ i, ∑ j, (1 : Matrix ι ι ℝ) (rr i) (cc j) ^ 2 ≤ ∑ _i : Fin s, (1 : ℝ) :=
+          sum_le_sum fun i _ => by
+            simp only [Matrix.one_apply, ite_pow, one_pow, zero_pow two_ne_zero, sum_boole]
+            exact_mod_cast card_le_one.2 fun a ha b hb => hcc (by
+              simp only [mem_filter] at ha hb
+              rw [← ha.2, ← hb.2])
       _ = s := by simp
-  have he : ∑ p, e p ^ 2 ≤ F := by
-    rw [Fintype.sum_prod_type]
-    calc ∑ i, ∑ j, e (i, j) ^ 2 ≤ ∑ i, ∑ y, E (rr i) y ^ 2 :=
-          sum_le_sum fun i _ => sum_comp_le_sum hcc fun y => sq_nonneg (E (rr i) y)
-      _ ≤ F := sum_comp_le_sum hrr fun x => sum_nonneg fun y _ => sq_nonneg (E x y)
-  have hF : 0 ≤ F := sum_nonneg fun i _ => sum_nonneg fun j _ => sq_nonneg _
+  have he : ∑ i, ∑ j, E (rr i) (cc j) ^ 2 ≤ F := by
+    simp only [F, ← Fintype.sum_prod_type']
+    exact sum_le_sum_of_injOn (fun p => (rr p.1, cc p.2))
+      (fun x _ y _ h => Prod.ext (hrr (Prod.ext_iff.1 h).1) (hcc (Prod.ext_iff.1 h).2))
+      (subset_univ _) (fun _ _ => le_rfl) fun _ _ _ => sq_nonneg _
   have hfro : ∑ i, ∑ j, ((1 - E).submatrix rr cc) i j ^ 2 ≤ (√s + √F) ^ 2 := by
-    have hcs := Real.sum_mul_le_sqrt_mul_sqrt univ δ (fun p => -e p)
-    simp only [neg_sq] at hcs
-    have hexp : ∑ i, ∑ j, ((1 - E).submatrix rr cc) i j ^ 2 =
-        ∑ p, δ p ^ 2 + 2 * ∑ p, δ p * -e p + ∑ p, e p ^ 2 := by
-      rw [← Fintype.sum_prod_type', mul_sum, ← sum_add_distrib, ← sum_add_distrib]
-      refine sum_congr rfl fun p _ => ?_
-      simp only [submatrix_apply, δ, e]
-      rw [Matrix.sub_apply, Matrix.one_apply]
-      split_ifs <;> ring
-    have h1 : √(∑ p, δ p ^ 2) ≤ √s := Real.sqrt_le_sqrt hδ
-    have h2 : √(∑ p, e p ^ 2) ≤ √F := Real.sqrt_le_sqrt he
-    have hsq1 := Real.sq_sqrt (sum_nonneg fun p (_ : p ∈ univ) => sq_nonneg (δ p))
-    have hsq2 := Real.sq_sqrt (sum_nonneg fun p (_ : p ∈ univ) => sq_nonneg (e p))
-    rw [hexp]
-    nlinarith [Real.sqrt_nonneg (∑ p, δ p ^ 2), Real.sqrt_nonneg (∑ p, e p ^ 2),
-      Real.sqrt_nonneg (s : ℝ), Real.sqrt_nonneg F, Real.sq_sqrt (Nat.cast_nonneg (α := ℝ) s),
-      Real.sq_sqrt hF]
+    have hn (A : Matrix (Fin s) (Fin s) ℝ) : ‖A‖ = √(∑ i, ∑ j, A i j ^ 2) := by
+      simp only [frobenius_norm_def, Real.norm_eq_abs, sq_abs, Real.rpow_two, Real.sqrt_eq_rpow]
+    have htri := norm_sub_le ((1 : Matrix ι ι ℝ).submatrix rr cc) (E.submatrix rr cc)
+    rw [hn, hn, hn] at htri
+    rw [← Real.sqrt_le_left (by positivity)]
+    exact htri.trans (add_le_add (Real.sqrt_le_sqrt hδ) (Real.sqrt_le_sqrt he))
   have hs' : (0 : ℝ) < s := by exact_mod_cast hs
   have hc : (√s + √F) ^ 2 / s = (1 + √(F / s)) ^ 2 := by
     rw [Real.sqrt_div' _ hs'.le]

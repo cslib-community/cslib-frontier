@@ -67,7 +67,7 @@ of perfect matchings) enter only through the truth of `x_i`:
 eight-variable graph `witness8` meets the hypotheses with `r = 1` and `L = 4`. A closed
 instance shows that all the hypotheses of the headline hold together.
 
-The transport results start from an equilibrium. For finitely many players,
+The transport results start from an equilibrium.
 `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_one` obtains one
 from `Extensive.exists_isBehaviorNash` and bounds the sum of the two reporting probabilities.
 
@@ -192,6 +192,81 @@ theorem Protocol.prefix_finalFrom (P : Protocol ι Msg Str) (F : CNF (Fin N))
   P.finalFrom_of_step F (fun t => s.prog <+: t.prog ∧ s.args <+: t.args)
     (fun _ _ h hs => ⟨h.1.trans (prefix_fst_of_step hs), h.2.trans (prefix_of_step hs)⟩)
     n s z ⟨List.prefix_refl _, List.prefix_refl _⟩
+
+/-- The program and argument transcripts together determine every choice along a path. -/
+theorem Protocol.finalFrom_injective (P : Protocol ι Msg Str) (F : CNF (Fin N))
+    (n : ℕ) (s : Transcripts N Msg) : Function.Injective (P.finalFrom F n s) := by
+  induction n generalizing s with
+  | zero =>
+    intro x y _
+    cases x
+    cases y
+    rfl
+  | succ n ih =>
+    change Function.Injective (nodeFinal F (P.op s.prog) s (P.treeFrom F n) (P.finalFrom F n))
+    generalize P.op s.prog = op
+    have ha (t v : Transcripts N Msg) (x : Terminal (P.treeFrom F n t))
+        (y : Terminal (P.treeFrom F n v)) (h : P.finalFrom F n t x = P.finalFrom F n v y) :
+        v.prog <+: (P.finalFrom F n t x).prog ∧ v.args <+: (P.finalFrom F n t x).args :=
+      h.symm ▸ P.prefix_finalFrom F n v y
+    cases op with
+    | judge idx => exact ih _
+    | stop reward rep =>
+      intro x y _
+      cases x
+      cases y
+      rfl
+    | sample k prob hprob =>
+      intro x y h
+      cases x with | chance a x =>
+      cases y with | chance b y =>
+      have he := eq_of_append_singleton_prefix (P.prefix_finalFrom F n _ x).1
+        (ha _ _ x y h).1
+      have : a = b := by simpa using he
+      subst b
+      rw [ih _ h]
+    | ask j req note idx =>
+      cases req with
+      | argument =>
+        intro x y h
+        cases x with | decision a x =>
+        cases y with | decision b y =>
+        have he := eq_of_append_singleton_prefix (P.prefix_finalFrom F n _ x).2
+          (ha _ _ x y h).2
+        change a = b at he
+        subst b
+        rw [ih _ h]
+      | message S hS =>
+        intro x y h
+        cases x with | decision a x =>
+        cases y with | decision b y =>
+        have he := eq_of_append_singleton_prefix (P.prefix_finalFrom F n _ x).1
+          (ha _ _ x y h).1
+        have : a = b := Subtype.ext (by simpa using he)
+        subst b
+        rw [ih _ h]
+
+/-- The final transcripts recover the root draw as well as the subsequent path. -/
+theorem Protocol.final_injective (P : Protocol ι Msg Str) (F : CNF (Fin N))
+    {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {user : Lit N → ℝ} (hu : IsMixedStrategy user) :
+    Function.Injective (P.final F hq0 hq1 hu) := by
+  intro x y h
+  cases x with | chance a x =>
+  cases y with | chance b y =>
+  change P.finalFrom F P.depth (rootState a) x = P.finalFrom F P.depth (rootState b) y at h
+  have hx := P.prefix_finalFrom F P.depth (rootState a) x
+  have hy := P.prefix_finalFrom F P.depth (rootState b) y
+  rw [← h] at hy
+  have he : a = b := by
+    cases a <;> cases b
+    · rfl
+    · have he := eq_of_append_singleton_prefix (l := []) hx.1 hy.1
+      contradiction
+    · have he := eq_of_append_singleton_prefix (l := []) hx.1 hy.1
+      contradiction
+    · exact congrArg some (eq_of_append_singleton_prefix (l := []) hx.2 hy.2)
+  subst b
+  rw [P.finalFrom_injective F _ _ h]
 
 section PerfectInformation
 
@@ -983,7 +1058,7 @@ here. The deviations of `Protocol.exists_iso_target_subtrees` and of
 The theorem starts from an equilibrium and returns one with the same report probabilities at
 every target except `¬x_i`, where the reports take the input's distribution after `x_i`. The
 caller supplies the particular equilibrium whose report probabilities are to be preserved.
-The theorem applies to any type of players. With finitely many players,
+The theorem applies to any type of players.
 `Extensive.exists_isBehaviorNash` supplies an equilibrium. The example with `askOnce` on
 `witness8` below gives an explicit equilibrium and shows that the hypotheses hold together. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq [Fintype κ] {r L : ℕ}
@@ -1014,9 +1089,10 @@ Sections 3.3 and 3.6): under the hypotheses of
 users ask `x_i`, from a behavior Nash equilibrium there is a behavior Nash equilibrium at which the
 distribution of reports after `¬x_i` is the distribution after `x_i`. This is the form in which the
 source ends Section 3.3. If users never ask `x_i`, the strategies after `¬x_i` are carried to the
-subtree after `x_i`, which then carries no weight. This result takes an equilibrium as input
-because it allows any type of players, and `Extensive.exists_isBehaviorNash` requires finitely
-many. -/
+subtree after `x_i`, which then carries no weight. This result takes an equilibrium as input,
+as `Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_eq` does;
+`Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_one` supplies one from
+`Extensive.exists_isBehaviorNash`. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_false_eq_true [Fintype κ]
     {r L : ℕ} (hr : 1 ≤ r)
     (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
@@ -1149,7 +1225,7 @@ theorem det_parityCoeffMatrix_ne_zero_iff_odd {V : Type*} [Fintype V] [Decidable
   simp only [hterm]
 
 
-/-! ### A numerical bound for finite player sets -/
+/-! ### A numerical bound -/
 
 /-- A step toward #17396 for a given graph. Under the two boundary conditions, a perfect
 information protocol using at most `L` arguments after `x_i` (including the target) has a behavior
@@ -1157,7 +1233,7 @@ Nash equilibrium with identical report laws after the two opposite targets. At t
 the probability of reporting `1` after `x_i` and that of reporting `0` after its negation sum to
 at most one. The claim about the reports does not require that the all-true solution be unique. -/
 theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_one
-    [Fintype κ] [Finite ι] {r L : ℕ} (hr : 1 ≤ r)
+    [Fintype κ] {r L : ℕ} (hr : 1 ≤ r)
     (h1 : ∀ C : Finset κ, #C ≤ r → #(parityBoundary (fun c => {i | G c i}) C) ≠ 1)
     (h2 : ∀ C : Finset κ, r < #C → #C ≤ 2 * r → L ≤ #(parityBoundary (fun c => {i | G c i}) C))
     {P : Protocol ι Msg Str}
@@ -1185,7 +1261,7 @@ theorem Protocol.IsPerfectInformation.exists_isBehaviorNash_reportProb_add_le_on
 /-! ### The eight-variable witness -/
 
 -- With a unique all-true solution the two terms are probabilities of correct answers.
-example [Finite ι] {P : Protocol ι Msg Str}
+example {P : Protocol ι Msg Str}
     (hP : P.IsPerfectInformation) {i : Fin 8}
     (hlen : ∀ z : Terminal (P.treeFrom (parityCNF witness8 true) P.depth
         (rootState (some (i, true)))),

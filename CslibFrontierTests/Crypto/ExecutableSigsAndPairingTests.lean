@@ -9,22 +9,16 @@ module
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Crypto.Computational.BBSPlusSig
 import CslibFrontier.Crypto.Computational.BBSPlusSig.Concrete
 import CslibFrontier.Crypto.Computational.BBSPlusSig.Credential
-import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure
-import CslibFrontier.Crypto.Computational.BBSPlusSig.SelectiveDisclosure.Concrete
 import CslibFrontier.Crypto.Computational.BBSSig
-import CslibFrontier.Crypto.Computational.BonehBoyenSig
 import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
-import CslibFrontier.Crypto.Primitives.ChameleonHashConcrete
+import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
 import CslibFrontier.Crypto.Primitives.ChameleonSignature
 import CslibFrontier.Crypto.Protocols.BlindSchnorr
 import CslibFrontier.Crypto.Protocols.ChaumBlindRSA
-import CslibFrontier.Init
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.Pairing
-import CslibFrontierTests.Crypto.PrimeFieldGroups
 
 /-!
 # Executable signature, blind-signature, and chameleon-hash tests
@@ -265,19 +259,27 @@ private abbrev zmod7DecodablePairing : DecodablePairingGroupFamily :=
     (primeDecodablePairing.computableInPolyTime_pairEncoded.comp
       ((ComputableInPolyTime.const d7).prod (ComputableInPolyTime.snd _ _)))
 
+private abbrev zmod7BiDecodablePairing : BiDecodablePairingGroupFamily :=
+  BiDecodablePairingGroupFamily.ofDecodable zmod7DecodablePairing
+    (fun _ => primeDecode d7)
+    (fun _ x => primeDecode_encode d7 x)
+    (fun h => primeEncode_eq_of_decode_eq_some h)
+    (primeDecodableFields.computableInPolyTime_isElem.comp
+      ((ComputableInPolyTime.const d7).prod (ComputableInPolyTime.snd _ _)))
+
 example (n : ℕ) :
     let setup : ℕ → PMF Unit := fun _ => PMF.pure ()
     let qMax := Probability.ControlTime.stepEnvelope (fun _ => 0) (bbsPKUpper 3 3 0 0 2 0)
-    Game.succProbability (bbsVectorEufCmaGame zmod7DecodablePairing setup 2 bbsEchoForger n) ≤
+    Game.succProbability (bbsVectorEufCmaGame zmod7BiDecodablePairing setup 2 bbsEchoForger n) ≤
       ((4 * qMax + 6 : ℕ) : ℝ≥0) *
-        Game.succProbability (qsdhGame zmod7DecodablePairing.toPairingGroupFamily
+        Game.succProbability (qsdhGame zmod7BiDecodablePairing.toPairingGroupFamily
           (fun _ => qMax + 1) setup
-          (bbsToQSDHAdversary zmod7DecodablePairing 2 bbsEchoForger) n) +
+          (bbsToQSDHAdversary zmod7BiDecodablePairing 2 bbsEchoForger) n) +
       ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0) *
-        Game.succProbability (qsdhGame zmod7DecodablePairing.toPairingGroupFamily (fun _ => 0)
-          setup (qsdhGuessGen zmod7DecodablePairing.toPairingGroupFamily) n) +
+        Game.succProbability (qsdhGame zmod7BiDecodablePairing.toPairingGroupFamily (fun _ => 0)
+          setup (qsdhGuessGen zmod7BiDecodablePairing.toPairingGroupFamily) n) +
       bbsConcreteSlack 2 qMax n :=
-  succProbability_bbsVectorEufCmaGame_le_of_queryBounded zmod7DecodablePairing
+  succProbability_bbsVectorEufCmaGame_le_of_queryBounded zmod7BiDecodablePairing
     (fun _ => PMF.pure ()) 2 n (c₀ := 3) (c₁ := 3) (d₀ := 0) (d₁ := 0) (L := 0)
     (fun _ _ u => by
       simp only [pow_zero, mul_one]
@@ -285,7 +287,8 @@ example (n : ℕ) :
     (fun _ _ u => by
       simp only [pow_zero, mul_one]
       fin_cases u <;> decide)
-    (fun _ _ => by simp [zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+    (fun _ _ => by simp [zmod7BiDecodablePairing, BiDecodablePairingGroupFamily.ofDecodable,
+      zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
       zmod7DecodableFields, encUnit])
     (fun _ => 0) bbsEchoForger fun _ _ => OracleComp.IsCostBounded.pure _ 0
 
@@ -293,19 +296,19 @@ example (n : ℕ) :
     ∃ t : ℕ → ℕ → ℕ, PolyBounded (fun p : ℕ × ℕ => p.1 + p.2) (Function.uncurry t) ∧
       let setup : ℕ → PMF Unit := fun _ => PMF.pure ()
       let qMax := Probability.ControlTime.stepEnvelope (t n) (bbsPKUpper 3 3 0 0 2 0)
-      Game.succProbability (bbsVectorEufCmaGame zmod7DecodablePairing setup 2 bbsEchoForger n) ≤
+      Game.succProbability (bbsVectorEufCmaGame zmod7BiDecodablePairing setup 2 bbsEchoForger n) ≤
         ((4 * qMax + 6 : ℕ) : ℝ≥0) *
-          Game.succProbability (qsdhGame zmod7DecodablePairing.toPairingGroupFamily
+          Game.succProbability (qsdhGame zmod7BiDecodablePairing.toPairingGroupFamily
             (fun _ => qMax + 1) setup
-            (bbsToQSDHAdversary zmod7DecodablePairing 2 bbsEchoForger) n) +
+            (bbsToQSDHAdversary zmod7BiDecodablePairing 2 bbsEchoForger) n) +
         ((qMax * qMax + 6 * qMax + 2 : ℕ) : ℝ≥0) *
-          Game.succProbability (qsdhGame zmod7DecodablePairing.toPairingGroupFamily (fun _ => 0)
-            setup (qsdhGuessGen zmod7DecodablePairing.toPairingGroupFamily) n) +
+          Game.succProbability (qsdhGame zmod7BiDecodablePairing.toPairingGroupFamily (fun _ => 0)
+            setup (qsdhGuessGen zmod7BiDecodablePairing.toPairingGroupFamily) n) +
         bbsConcreteSlack 2 qMax n := by
   obtain ⟨t, ht, hcomp⟩ :=
     isOraclePPT_iff_exists_polyBounded_computesOracleInTime.mp isPPT_bbsEchoForger
   refine ⟨t, ht, ?_⟩
-  exact succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTime zmod7DecodablePairing
+  exact succProbability_bbsVectorEufCmaGame_le_of_computesOracleInTime zmod7BiDecodablePairing
     (fun _ => PMF.pure ()) 2 n (c₀ := 3) (c₁ := 3) (d₀ := 0) (d₁ := 0) (L := 0)
     (fun _ _ u => by
       simp only [pow_zero, mul_one]
@@ -313,11 +316,12 @@ example (n : ℕ) :
     (fun _ _ u => by
       simp only [pow_zero, mul_one]
       fin_cases u <;> decide)
-    (fun _ _ => by simp [zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+    (fun _ _ => by simp [zmod7BiDecodablePairing, BiDecodablePairingGroupFamily.ofDecodable,
+      zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
       zmod7DecodableFields, encUnit])
     hcomp
 
-example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
+example (P : BiDecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r : ℕ)
     (hdescBound : ∃ upper : ℕ → ℕ, PolynomiallyBounded upper ∧
       ∀ n, ∀ d ∈ (setup n).support, (P.G₀.encDesc d).length ≤ upper n)
     (ε : (ℕ → ℕ) → ℕ → Probability.ControlTime.ControlProfile → ℝ≥0)
@@ -336,23 +340,24 @@ example (P : DecodablePairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) (r :
       isPPT_bbsEchoForger⟩
 
 example :
-    (¬ Game.SuccWithin (bbsVectorEufCmaGame primeDecodablePairing (fun _ => PMF.pure d7) 2)
+    (¬ Game.SuccWithin (bbsVectorEufCmaGame biDecodablePrimePairing (fun _ => PMF.pure d7) 2)
       Game.WithinAllQueries (fun _ _ => (1 / 64 : ℝ≥0))) ∧
     (∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
       ¬ Negligible fun n =>
         Game.succProbability
-          (bbsVectorEufCmaGame primeDecodablePairing (fun _ => PMF.pure d7) 2 A n)) := by
-  refine ⟨?_, not_bbsVectorEufCma_of_const_setup primeDecodablePairing d7 2⟩
-  refine not_bbsVectorEufCma_succWithin_of_zeroKeyGuess primeDecodablePairing
+          (bbsVectorEufCmaGame biDecodablePrimePairing (fun _ => PMF.pure d7) 2 A n)) := by
+  refine ⟨?_, not_bbsVectorEufCma_of_const_setup biDecodablePrimePairing d7 2⟩
+  refine not_bbsVectorEufCma_succWithin_of_zeroKeyGuess biDecodablePrimePairing
     (fun _ => PMF.pure d7) 2 (n₀ := 4) (res₀ := 0)
     (isQueryBounded_bbsZeroKeyGuessForger 2 4) (ε := fun _ _ => (1 / 64 : ℝ≥0)) ?_
   have hguess :
-      Game.succProbability (qsdhGame primeDecodablePairing.toPairingGroupFamily (fun _ => 0)
-        (fun _ => PMF.pure d7) (qsdhGuessGen primeDecodablePairing.toPairingGroupFamily) 4) =
+      Game.succProbability (qsdhGame biDecodablePrimePairing.toPairingGroupFamily (fun _ => 0)
+        (fun _ => PMF.pure d7) (qsdhGuessGen biDecodablePrimePairing.toPairingGroupFamily) 4) =
         (7 : ℝ≥0)⁻¹ := by
     rw [← ENNReal.coe_inj, Game.coe_succProbability_ennreal,
       qsdhGame_qsdhGuessGen_apply_true, tsum_eq_single d7]
-    · simp [primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+    · simp [biDecodablePrimePairing, BiDecodablePairingGroupFamily.ofDecodable,
+        primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
         primeDecodableFields, primeFields, d7, ENNReal.coe_inv]
     · intro d' hd'
       simp [hd']
@@ -360,47 +365,49 @@ example :
   norm_num
 
 example (setup : ℕ → PMF PrimeDesc) :
-    (¬ Game.SuccWithin (bbsVectorEufCmaGame zmod7DecodablePairing (fun _ => PMF.pure ()) 2)
+    (¬ Game.SuccWithin (bbsVectorEufCmaGame zmod7BiDecodablePairing (fun _ => PMF.pure ()) 2)
       Game.WithinAllQueries (fun _ _ => (1 / 2 : ℝ≥0))) ∧
     IsOraclePPT (encProd encBits encBits)
-      (bbsZeroQueryDLogForger zmod7DecodablePairing.toPairingGroupFamily PartialDecoder.unit 2
+      (bbsZeroQueryDLogForger zmod7BiDecodablePairing.toPairingGroupFamily PartialDecoder.unit 2
         fun _ w => ofBits w) ∧
     (∃ A : Forger, IsOraclePPT (encProd encBits encBits) A ∧
       ¬ Negligible fun n =>
-        Game.succProbability (bbsVectorEufCmaGame primeDecodablePairing setup 2 A n)) := by
+        Game.succProbability (bbsVectorEufCmaGame biDecodablePrimePairing setup 2 A n)) := by
   let solveU : Unit → List Bool → ℕ := fun _ w => ofBits w
   have hpolyU : ComputableInPolyTime (fun p : Unit × List Bool => solveU p.1 p.2)
       (encProd encUnit encBits) encNat :=
     Decoder.nat.computableInPolyTime.comp (ComputableInPolyTime.snd encUnit encBits)
   have hsolveU : ∀ d ∈ (PMF.pure ()).support,
-      ∀ x : ZMod (zmod7DecodablePairing.G₀.order d),
-        (solveU d (zmod7DecodablePairing.G₁.encode d
-          (x • zmod7DecodablePairing.G₁.generator d)) :
-          ZMod (zmod7DecodablePairing.G₀.order d)) = x := by
+      ∀ x : ZMod (zmod7BiDecodablePairing.G₀.order d),
+        (solveU d (zmod7BiDecodablePairing.G₁.encode d
+          (x • zmod7BiDecodablePairing.G₁.generator d)) :
+          ZMod (zmod7BiDecodablePairing.G₀.order d)) = x := by
     intro d _ x
-    simp [solveU, zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+    simp [solveU, zmod7BiDecodablePairing, BiDecodablePairingGroupFamily.ofDecodable,
+      zmod7DecodablePairing, DecodablePairingGroupFamily.ofDecodable,
       zmod7DecodableFields, PrimeOrderGroupFamily.self, ofBits_bits]
   let solveP : PrimeDesc → List Bool → ℕ := fun _ w => ofBits w
   have hpolyP : ComputableInPolyTime (fun p : PrimeDesc × List Bool => solveP p.1 p.2)
       (encProd encPrime encBits) encNat :=
     Decoder.nat.computableInPolyTime.comp (ComputableInPolyTime.snd encPrime encBits)
   have hsolveP : ∀ n, ∀ d ∈ (setup n).support,
-      ∀ x : ZMod (primeDecodablePairing.G₀.order d),
-        (solveP d (primeDecodablePairing.G₁.encode d
-          (x • primeDecodablePairing.G₁.generator d)) :
-          ZMod (primeDecodablePairing.G₀.order d)) = x := by
+      ∀ x : ZMod (biDecodablePrimePairing.G₀.order d),
+        (solveP d (biDecodablePrimePairing.G₁.encode d
+          (x • biDecodablePrimePairing.G₁.generator d)) :
+          ZMod (biDecodablePrimePairing.G₀.order d)) = x := by
     intro _ d _ x
     have : NeZero d.val := ⟨d.property.ne_zero⟩
-    simp [solveP, primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
+    simp [solveP, biDecodablePrimePairing, BiDecodablePairingGroupFamily.ofDecodable,
+      primeDecodablePairing, DecodablePairingGroupFamily.ofDecodable,
       primeDecodableFields, primeFields, PrimeOrderGroupFamily.self, ofBits_bits]
-  exact ⟨not_bbsVectorEufCma_succWithin_of_zeroQueryDLog zmod7DecodablePairing PartialDecoder.unit
+  exact ⟨not_bbsVectorEufCma_succWithin_of_zeroQueryDLog zmod7BiDecodablePairing PartialDecoder.unit
       (fun _ => PMF.pure ()) 2 solveU (n₀ := 0) (res₀ := 0)
-      (isQueryBounded_bbsZeroQueryDLogForger zmod7DecodablePairing.toPairingGroupFamily
+      (isQueryBounded_bbsZeroQueryDLogForger zmod7BiDecodablePairing.toPairingGroupFamily
         PartialDecoder.unit 2 solveU 0)
       hsolveU (by norm_num),
-    isOraclePPT_bbsZeroQueryDLogForger zmod7DecodablePairing.toPairingGroupFamily
+    isOraclePPT_bbsZeroQueryDLogForger zmod7BiDecodablePairing.toPairingGroupFamily
       PartialDecoder.unit 2 solveU hpolyU,
-    not_bbsVectorEufCma_of_zeroQueryDLog primeDecodablePairing setup 2 solveP hpolyP hsolveP⟩
+    not_bbsVectorEufCma_of_zeroQueryDLog biDecodablePrimePairing setup 2 solveP hpolyP hsolveP⟩
 
 end ConcreteExamples
 
@@ -756,20 +763,20 @@ example :
 private abbrev credTestG₀ : ZMod 7 := 1
 private abbrev credTestH₀ : ZMod 7 := 3
 private abbrev credTestH : Fin 2 → ZMod 7 := ![2, 5]
-private abbrev credTestPK : ZMod 7 := (3 : ZMod 7) • primeDecodablePairing.G₁.generator d7
+private abbrev credTestPK : ZMod 7 := (3 : ZMod 7) • biDecodablePrimePairing.G₁.generator d7
 private abbrev credTestD : Finset (Fin 2) := {0}
 private abbrev credTestMsg : Fin 2 → ZMod 7 := ![2, 5]
 
 private def credTestPKWord : List Bool :=
-  encPKPayloadWord ⟨⟨primeDecodablePairing.G₀.encode d7 credTestG₀,
-    primeDecodablePairing.G₀.encode d7 credTestH₀,
-    List.ofFn fun i => primeDecodablePairing.G₀.encode d7 (credTestH i)⟩,
-    primeDecodablePairing.G₁.encode d7 credTestPK⟩
+  encPKPayloadWord ⟨⟨biDecodablePrimePairing.G₀.encode d7 credTestG₀,
+    biDecodablePrimePairing.G₀.encode d7 credTestH₀,
+    List.ofFn fun i => biDecodablePrimePairing.G₀.encode d7 (credTestH i)⟩,
+    biDecodablePrimePairing.G₁.encode d7 credTestPK⟩
 
 /-- Concrete word-level selective-disclosure verification, freshness, and extraction checks on
-`primeDecodablePairing` at `d7` (`q = 7`, `r = 2`). -/
+`biDecodablePrimePairing` at `d7` (`q = 7`, `r = 2`). -/
 example :
-    let params := toBBSParams primeDecodablePairing.toPairingGroupFamily d7 2
+    let params := toBBSParams biDecodablePrimePairing.toPairingGroupFamily d7 2
       credTestG₀ credTestH₀ credTestH
     let sig : Sig (ZMod 7) 7 := signVal params 3 credTestMsg 2 1
     let w : Witness (ZMod 7) 7 2 := ⟨sig, credTestMsg⟩
@@ -781,63 +788,67 @@ example :
       ⟨blindedA, linearMap params credTestPK credTestD blindedA ρ⟩
     let z₁ : Response 7 credTestD := ρ + (1 : ZMod 7) • witnessToResponse credTestD w r₂
     let z₂ : Response 7 credTestD := ρ + (4 : ZMod 7) • witnessToResponse credTestD w r₂
-    let commW := encodeCredCommitment primeDecodablePairing.toPairingGroupFamily d7 comm
+    let commW := encodeCredCommitment biDecodablePrimePairing.toPairingGroupFamily d7 comm
     let z₁W := encodeCredResponse credTestD z₁
     let z₂W := encodeCredResponse credTestD z₂
     let forg : CredTwoTranscriptForgeryWord :=
       ⟨finsetToMask credTestD, encodeDisclosedNats credTestD disclosed, commW, 1, z₁W, 4, z₂W⟩
     let qFresh := [encodeMsgVector (q := 7) ![4, 5]]
     let qMatch := [encodeMsgVector (q := 7) ![2, 6]]
-    bbsCredPairingCheck primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord
+    bbsCredPairingCheck biDecodablePrimePairing.toPairingGroupFamily d7 2 credTestPKWord
         forg.disclosedNats commW 1 z₁W = true ∧
-      bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord forg.mask forg.disclosedNats
-        commW 1 z₁W = true ∧
-      bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord forg.mask forg.disclosedNats
-        commW 4 z₂W = true ∧
+      bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord forg.mask
+        forg.disclosedNats commW 1 z₁W = true ∧
+      bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord forg.mask
+        forg.disclosedNats commW 4 z₂W = true ∧
       maskToFinset 2 forg.mask = credTestD ∧
-      bbsCredTwoTranscriptUnforgeWin primeDecodablePairing d7 2 credTestPKWord forg qFresh = true ∧
-      bbsCredTwoTranscriptUnforgeWin primeDecodablePairing d7 2 credTestPKWord forg qMatch = false ∧
+      bbsCredTwoTranscriptUnforgeWin biDecodablePrimePairing d7 2 credTestPKWord forg qFresh =
+        true ∧
+      bbsCredTwoTranscriptUnforgeWin biDecodablePrimePairing d7 2 credTestPKWord forg qMatch =
+        false ∧
       bbsCredFresh 2 [false, false] [0, 0] qFresh = false ∧
       bbsCredFresh 2 [false, false] [0, 0] [] = true ∧
-      bbsCredExtractWord primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord forg =
-        (encodeMsgVector credTestMsg, encSigPayloadWord ⟨primeDecodablePairing.G₀.encode d7 sig.A,
-          sig.e.val, sig.s.val⟩) ∧
-      bbsVectorVerify primeDecodablePairing d7 2 credTestPKWord
-        (bbsCredExtractWord primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord forg).1
-        (bbsCredExtractWord primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord forg).2 =
-          true := by
+      bbsCredExtractWord biDecodablePrimePairing.toPairingGroupFamily d7 2 credTestPKWord forg =
+        (encodeMsgVector credTestMsg,
+          encSigPayloadWord ⟨biDecodablePrimePairing.G₀.encode d7 sig.A, sig.e.val, sig.s.val⟩) ∧
+      bbsVectorVerify biDecodablePrimePairing d7 2 credTestPKWord
+        (bbsCredExtractWord biDecodablePrimePairing.toPairingGroupFamily d7 2
+          credTestPKWord forg).1
+        (bbsCredExtractWord biDecodablePrimePairing.toPairingGroupFamily d7 2
+          credTestPKWord forg).2 = true := by
   intro params sig w disclosed r₂ ρ blindedA comm z₁ z₂ commW z₁W z₂W forg qFresh qMatch
-  have hp1 : bbsCredPairingCheck primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord
+  have hpkNe : credTestPK ≠ 0 := by decide
+  have hp1 : bbsCredPairingCheck biDecodablePrimePairing.toPairingGroupFamily d7 2 credTestPKWord
       forg.disclosedNats commW 1 z₁W = true :=
-    (bbsCredPairingCheck_encode_iff primeDecodablePairing.toPairingGroupFamily d7 2 credTestG₀
+    (bbsCredPairingCheck_encode_iff biDecodablePrimePairing.toPairingGroupFamily d7 2 credTestG₀
       credTestH₀ credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr
       (by decide +kernel)
-  have hv1 : bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord forg.mask
+  have hv1 : bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord forg.mask
       forg.disclosedNats commW 1 z₁W = true := by
-    refine (bbsCredVerifyTranscript_encode_iff primeDecodablePairing d7 2 credTestG₀ credTestH₀
-      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr ?_
+    refine (bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀ credTestH₀
+      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr ⟨hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq]
     decide +kernel
-  have hv2 : bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord forg.mask
+  have hv2 : bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord forg.mask
       forg.disclosedNats commW 4 z₂W = true := by
-    refine (bbsCredVerifyTranscript_encode_iff primeDecodablePairing d7 2 credTestG₀ credTestH₀
-      credTestH credTestPK credTestD disclosed comm (4 : ZMod 7) z₂).mpr ?_
+    refine (bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀ credTestH₀
+      credTestH credTestPK credTestD disclosed comm (4 : ZMod 7) z₂).mpr ⟨hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq]
     decide +kernel
   have hextrEq : extract params credTestD (Function.Embedding.refl _) ⟨credTestPK, disclosed⟩ comm
       (1 : ZMod 7) z₁ (4 : ZMod 7) z₂ = w := by decide +kernel
-  have hextr : bbsCredExtractWord primeDecodablePairing.toPairingGroupFamily d7 2 credTestPKWord
+  have hextr : bbsCredExtractWord biDecodablePrimePairing.toPairingGroupFamily d7 2 credTestPKWord
       forg = (encodeMsgVector credTestMsg,
-        encSigPayloadWord ⟨primeDecodablePairing.G₀.encode d7 sig.A, sig.e.val, sig.s.val⟩) := by
-    have h := bbsCredExtractWord_encode primeDecodablePairing.toPairingGroupFamily d7 2 credTestG₀
+        encSigPayloadWord ⟨biDecodablePrimePairing.G₀.encode d7 sig.A, sig.e.val, sig.s.val⟩) := by
+    have h := bbsCredExtractWord_encode biDecodablePrimePairing.toPairingGroupFamily d7 2 credTestG₀
       credTestH₀ credTestH credTestPK credTestD disclosed comm (by decide : (1 : ZMod 7) ≠ 4) z₁ z₂
     rw [hextrEq] at h
     exact h
-  have hvecV : bbsVectorVerify primeDecodablePairing d7 2 credTestPKWord
-      (encodeMsgVector credTestMsg) (encSigPayloadWord ⟨primeDecodablePairing.G₀.encode d7 sig.A,
+  have hvecV : bbsVectorVerify biDecodablePrimePairing d7 2 credTestPKWord
+      (encodeMsgVector credTestMsg) (encSigPayloadWord ⟨biDecodablePrimePairing.G₀.encode d7 sig.A,
         sig.e.val, sig.s.val⟩) = true :=
-    (bbsVectorVerify_encode_iff primeDecodablePairing d7 2 credTestG₀ credTestH₀ credTestH
-      credTestPK credTestMsg sig).mpr (verify_signVal params 3 credTestMsg 2 1 (by decide))
+    (bbsVectorVerify_encode_iff biDecodablePrimePairing d7 2 credTestG₀ credTestH₀ credTestH
+      credTestPK credTestMsg sig).mpr ⟨hpkNe, verify_signVal params 3 credTestMsg 2 1 (by decide)⟩
   refine ⟨hp1, hv1, hv2, maskToFinset_finsetToMask credTestD, ?_, ?_, ?_, rfl, hextr, ?_⟩
   · have hfr : bbsCredFresh 2 forg.mask forg.disclosedNats qFresh = true := by
       simp only [bbsCredFresh, qFresh, List.all_cons, List.all_nil, Bool.and_true]
@@ -860,10 +871,10 @@ example :
     exact hvecV
 
 /-- Negative boundary checks for word-level selective-disclosure verification on
-`primeDecodablePairing` at `d7`: tampered `GT` commitment, nonzero undisclosed slot, non-canonical
-`G₀` word, and out-of-range challenge `≥ q` are all rejected. -/
+`biDecodablePrimePairing` at `d7`: tampered `GT` commitment, nonzero undisclosed slot,
+non-canonical `G₀` word, and out-of-range challenge `≥ q` are all rejected. -/
 example :
-    let params := toBBSParams primeDecodablePairing.toPairingGroupFamily d7 2
+    let params := toBBSParams biDecodablePrimePairing.toPairingGroupFamily d7 2
       credTestG₀ credTestH₀ credTestH
     let sig : Sig (ZMod 7) 7 := signVal params 3 credTestMsg 2 1
     let w : Witness (ZMod 7) 7 2 := ⟨sig, credTestMsg⟩
@@ -874,38 +885,40 @@ example :
     let comm : Commitment (ZMod 7) (ZMod 7) :=
       ⟨blindedA, linearMap params credTestPK credTestD blindedA ρ⟩
     let z₁ : Response 7 credTestD := ρ + (1 : ZMod 7) • witnessToResponse credTestD w r₂
-    let commW := encodeCredCommitment primeDecodablePairing.toPairingGroupFamily d7 comm
+    let commW := encodeCredCommitment biDecodablePrimePairing.toPairingGroupFamily d7 comm
     let z₁W := encodeCredResponse credTestD z₁
     let mask := finsetToMask credTestD
     let discNats := encodeDisclosedNats credTestD disclosed
-    bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord mask discNats
-        ⟨commW.blindedAWord, primeDecodablePairing.GT.encode d7 (comm.comm + 1)⟩ 1 z₁W = false ∧
-      bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord mask [2, 1]
+    bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord mask discNats
+        ⟨commW.blindedAWord, biDecodablePrimePairing.GT.encode d7 (comm.comm + 1)⟩ 1 z₁W = false ∧
+      bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord mask [2, 1]
         commW 1 z₁W = false ∧
-      bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord mask discNats
+      bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord mask discNats
         ⟨(7 : ℕ).bits, commW.commWord⟩ 1 z₁W = false ∧
-      bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord mask discNats
+      bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord mask discNats
         commW 7 z₁W = false := by
   intro params sig w disclosed r₂ ρ blindedA comm z₁ commW z₁W mask discNats
-  have hv1 : bbsCredVerifyTranscript primeDecodablePairing d7 2 credTestPKWord mask discNats
+  have hpkNe : credTestPK ≠ 0 := by decide
+  have hv1 : bbsCredVerifyTranscript biDecodablePrimePairing d7 2 credTestPKWord mask discNats
       commW 1 z₁W = true := by
-    refine (bbsCredVerifyTranscript_encode_iff primeDecodablePairing d7 2 credTestG₀ credTestH₀
-      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr ?_
+    refine (bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀ credTestH₀
+      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mpr ⟨hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq]
     decide +kernel
   refine ⟨?_, ?_, ?_, ?_⟩
   · refine Bool.eq_false_iff.mpr fun htrue => ?_
-    have h1 := (bbsCredVerifyTranscript_encode_iff primeDecodablePairing d7 2 credTestG₀ credTestH₀
-      credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mp hv1
-    have h2 := (bbsCredVerifyTranscript_encode_iff primeDecodablePairing d7 2 credTestG₀ credTestH₀
-      credTestH credTestPK credTestD disclosed ⟨blindedA, comm.comm + 1⟩ (1 : ZMod 7) z₁).mp htrue
+    have h1 := ((bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀
+      credTestH₀ credTestH credTestPK credTestD disclosed comm (1 : ZMod 7) z₁).mp hv1).2
+    have h2 := ((bbsCredVerifyTranscript_encode_iff biDecodablePrimePairing d7 2 credTestG₀
+      credTestH₀ credTestH credTestPK credTestD disclosed ⟨blindedA, comm.comm + 1⟩
+      (1 : ZMod 7) z₁).mp htrue).2
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq] at h1 h2
     have heq := add_right_cancel (h1.symm.trans h2)
     simp at heq
   · simp only [bbsCredVerifyTranscript, bbsCredTranscriptWellFormed, credTestPKWord,
       pkPayloadDecoder.decode_enc]
     simp [mask, finsetToMask, maskedZeroCheck]
-  · have hno : primeDecodablePairing.isElem₀ (d7, (7 : ℕ).bits) = false := by
+  · have hno : biDecodablePrimePairing.isElem₀ (d7, (7 : ℕ).bits) = false := by
       change (primeDecode d7 (7 : ℕ).bits).isSome = false
       decide
     simp only [bbsCredVerifyTranscript, bbsCredTranscriptWellFormed, credTestPKWord,
@@ -913,7 +926,8 @@ example :
     simp [hno]
   · simp only [bbsCredVerifyTranscript, bbsCredTranscriptWellFormed, credTestPKWord,
       pkPayloadDecoder.decode_enc]
-    simp [primeDecodablePairing, d7]
+    simp [biDecodablePrimePairing, BiDecodablePairingGroupFamily.ofDecodable,
+      primeDecodablePairing, d7]
 
 private def zmod7CredForgerFromInput (inp : List Bool) : CredTwoTranscriptForgeryWord :=
   match pkPayloadDecoder.decode (dropDelimited inp) with
@@ -923,7 +937,7 @@ private def zmod7CredForgerFromInput (inp : List Bool) : CredTwoTranscriptForger
     ⟨[true, false], [0, 0], ⟨pk.triple.g₀Word, []⟩,
      0, ⟨0, 0, 0, [0, 0]⟩, 1, ⟨eNat, 0, 0, [0, 0]⟩⟩
 
-/-- Concrete adaptive `1`-query DLog two-transcript credential forger on `zmod7DecodablePairing`
+/-- Concrete adaptive `1`-query DLog two-transcript credential forger on `zmod7BiDecodablePairing`
 (`q = 7`, `r = 2`): queries the credential-issuance oracle on `![1, 1]`, reads `x` from `pkWord`,
 and emits two accepting selective-disclosure transcripts (`c₁ = 0`, `c₂ = 1`) disclosing attribute
 `0 = 0` for the fresh credential on `![0, 0]`. -/
@@ -950,39 +964,42 @@ private theorem isOraclePPT_zmod7RealCredForger :
   exact (hq.bind_with hpost.isPPTOn.isOraclePPTOn).isOraclePPT
 
 private theorem bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger (g₀ h₀ : ZMod 7)
-    (h : Fin 2 → ZMod 7) (x : ZMod 7) :
-    let pkWord := encPKPayloadWord ⟨⟨zmod7DecodablePairing.G₀.encode () g₀,
-      zmod7DecodablePairing.G₀.encode () h₀,
-      List.ofFn fun i => zmod7DecodablePairing.G₀.encode () (h i)⟩,
-      zmod7DecodablePairing.G₁.encode () (x • zmod7DecodablePairing.G₁.generator ())⟩
-    let eNat := (7 + 1 - ofBits (zmod7DecodablePairing.G₁.encode ()
-      (x • zmod7DecodablePairing.G₁.generator ())) % 7) % 7
+    (h : Fin 2 → ZMod 7) (x : ZMod 7) (hx : x ≠ 0) :
+    let pkWord := encPKPayloadWord ⟨⟨zmod7BiDecodablePairing.G₀.encode () g₀,
+      zmod7BiDecodablePairing.G₀.encode () h₀,
+      List.ofFn fun i => zmod7BiDecodablePairing.G₀.encode () (h i)⟩,
+      zmod7BiDecodablePairing.G₁.encode () (x • zmod7BiDecodablePairing.G₁.generator ())⟩
+    let eNat := (7 + 1 - ofBits (zmod7BiDecodablePairing.G₁.encode ()
+      (x • zmod7BiDecodablePairing.G₁.generator ())) % 7) % 7
     let forg : CredTwoTranscriptForgeryWord :=
-      ⟨[true, false], [0, 0], ⟨zmod7DecodablePairing.G₀.encode () g₀, []⟩,
+      ⟨[true, false], [0, 0], ⟨zmod7BiDecodablePairing.G₀.encode () g₀, []⟩,
        0, ⟨0, 0, 0, [0, 0]⟩, 1, ⟨eNat, 0, 0, [0, 0]⟩⟩
-    bbsCredTwoTranscriptUnforgeWin zmod7DecodablePairing () 2 pkWord forg
+    bbsCredTwoTranscriptUnforgeWin zmod7BiDecodablePairing () 2 pkWord forg
       [encodeMsgVector (q := 7) ![1, 1]] = true := by
   intro pkWord eNat forg
   let D : Finset (Fin 2) := {0}
-  let params := toBBSParams zmod7DecodablePairing.toPairingGroupFamily () 2 g₀ h₀ h
-  let pk₁ := x • zmod7DecodablePairing.G₁.generator ()
+  let params := toBBSParams zmod7BiDecodablePairing.toPairingGroupFamily () 2 g₀ h₀ h
+  let pk₁ := x • zmod7BiDecodablePairing.G₁.generator ()
+  have hpkNe : pk₁ ≠ 0 := fun h0 =>
+    hx (zmod7BiDecodablePairing.G₁.toFamily.smul_generator_injective ()
+      (by simpa only [zero_smul] using h0))
   let disclosed : ↥D → ZMod 7 := fun _ => 0
   let comm : Commitment (ZMod 7) (ZMod 7) := ⟨g₀, 0⟩
   let u₀ : Response 7 D := 0
   let u₁ : Response 7 D := ⟨1 - x, 0, 0, 0⟩
   have hmask : ([true, false] : List Bool) = finsetToMask D := by decide
   have hdisc : ([0, 0] : List ℕ) = encodeDisclosedNats D disclosed := by decide
-  have hcomm : CredCommitmentWord.mk (zmod7DecodablePairing.G₀.encode () g₀) [] =
-      encodeCredCommitment zmod7DecodablePairing.toPairingGroupFamily () comm := rfl
+  have hcomm : CredCommitmentWord.mk (zmod7BiDecodablePairing.G₀.encode () g₀) [] =
+      encodeCredCommitment zmod7BiDecodablePairing.toPairingGroupFamily () comm := rfl
   have hz₀ : CredResponseWord.mk 0 0 0 [0, 0] = encodeCredResponse D u₀ := by
     simp [encodeCredResponse, u₀, D]
   have heVal : eNat = (1 - x).val := by
-    have hx : ofBits (zmod7DecodablePairing.G₁.encode () pk₁) = x.val := by
+    have hxBits : ofBits (zmod7BiDecodablePairing.G₁.encode () pk₁) = x.val := by
       simp [pk₁, ofBits_bits]
     have hlt : x.val < 7 := ZMod.val_lt x
     have hcast : (eNat : ZMod 7) = 1 - x := by
       dsimp only [eNat]
-      rw [hx, Nat.mod_eq_of_lt hlt, ZMod.natCast_mod, Nat.cast_sub (by omega)]
+      rw [hxBits, Nat.mod_eq_of_lt hlt, ZMod.natCast_mod, Nat.cast_sub (by omega)]
       simp only [Nat.reduceAdd, Nat.cast_ofNat, ZMod.natCast_val, ZMod.cast_id', id_eq,
         sub_left_inj]
       decide
@@ -990,20 +1007,20 @@ private theorem bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger (g₀ h₀ : 
   have hz₁ : CredResponseWord.mk eNat 0 0 [0, 0] = encodeCredResponse D u₁ := by
     rw [heVal]
     simp [encodeCredResponse, u₁, D]
-  have hv0 : bbsCredVerifyTranscript zmod7DecodablePairing () 2 pkWord forg.mask forg.disclosedNats
-      forg.comm forg.c₁Nat forg.z₁ = true := by
+  have hv0 : bbsCredVerifyTranscript zmod7BiDecodablePairing () 2 pkWord forg.mask
+      forg.disclosedNats forg.comm forg.c₁Nat forg.z₁ = true := by
     dsimp only [forg]
     rw [hz₀, hmask, hdisc, hcomm]
-    refine (bbsCredVerifyTranscript_encode_iff zmod7DecodablePairing () 2 g₀ h₀ h pk₁ D disclosed
-      comm (0 : ZMod 7) u₀).mpr ?_
+    refine (bbsCredVerifyTranscript_encode_iff zmod7BiDecodablePairing () 2 g₀ h₀ h pk₁ D disclosed
+      comm (0 : ZMod 7) u₀).mpr ⟨hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq, u₀, comm, map_zero,
       Function.Embedding.refl_apply, zero_smul, add_zero]
-  have hv1 : bbsCredVerifyTranscript zmod7DecodablePairing () 2 pkWord forg.mask forg.disclosedNats
-      forg.comm forg.c₂Nat forg.z₂ = true := by
+  have hv1 : bbsCredVerifyTranscript zmod7BiDecodablePairing () 2 pkWord forg.mask
+      forg.disclosedNats forg.comm forg.c₂Nat forg.z₂ = true := by
     dsimp only [forg]
     rw [hz₁, hmask, hdisc, hcomm]
-    refine (bbsCredVerifyTranscript_encode_iff zmod7DecodablePairing () 2 g₀ h₀ h pk₁ D disclosed
-      comm (1 : ZMod 7) u₁).mpr ?_
+    refine (bbsCredVerifyTranscript_encode_iff zmod7BiDecodablePairing () 2 g₀ h₀ h pk₁ D disclosed
+      comm (1 : ZMod 7) u₁).mpr ⟨hpkNe, ?_⟩
     simp only [Accepts, sigmaProtocol, decide_eq_true_eq, Function.Embedding.refl_apply, one_smul,
       comm, zero_add]
     refine (linearMap_eq_target_iff params D ⟨pk₁, disclosed⟩ g₀ u₁).mpr ?_
@@ -1028,24 +1045,24 @@ private theorem bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger (g₀ h₀ : 
    probability `1` by `bbsCredNoPairingForger 2` (and fails asymptotic unforgeability).
 2. The real game `bbsCredTwoTranscriptUnforgeFixed` (with full pairing verification and adaptive
    query logging) is non-vacuous: `zmod7RealCredForger` is `IsOraclePPT` and wins with exact
-   probability `1` on `zmod7DecodablePairing`, forcing `bbsCredForgerToVectorForger` to win
+   probability `1` on `zmod7BiDecodablePairing`, forcing `bbsCredForgerToVectorForger` to win
    `bbsVectorEufCmaFixed` with exact probability `1` via
    `bbsCredTwoTranscriptUnforgeFixed_mass_le`. -/
 example (n : ℕ) :
-    Game.succProbability (bbsCredTwoTranscriptUnforgeNoPairingGame primeDecodablePairing
+    Game.succProbability (bbsCredTwoTranscriptUnforgeNoPairingGame biDecodablePrimePairing
       (fun _ => PMF.pure d7) 2 (bbsCredNoPairingForger 2) n) = 1 ∧
     (¬ ∀ A : CredTwoTranscriptForger, IsOraclePPT encCredTwoTranscriptForgeryWord A →
       Negligible fun k =>
         Game.succProbability
-          (bbsCredTwoTranscriptUnforgeNoPairingGame primeDecodablePairing
+          (bbsCredTwoTranscriptUnforgeNoPairingGame biDecodablePrimePairing
             (fun _ => PMF.pure d7) 2 A k)) ∧
     IsOraclePPT encCredTwoTranscriptForgeryWord zmod7RealCredForger ∧
     Game.succProbability
-      (bbsCredTwoTranscriptUnforgeFixed zmod7DecodablePairing () 2 zmod7RealCredForger n) = 1 ∧
-    Game.succProbability (bbsVectorEufCmaFixed zmod7DecodablePairing () 2
-      (bbsCredForgerToVectorForger zmod7DecodablePairing.toPairingGroupFamily 2
+      (bbsCredTwoTranscriptUnforgeFixed zmod7BiDecodablePairing () 2 zmod7RealCredForger n) = 1 ∧
+    Game.succProbability (bbsVectorEufCmaFixed zmod7BiDecodablePairing () 2
+      (bbsCredForgerToVectorForger zmod7BiDecodablePairing.toPairingGroupFamily 2
         zmod7RealCredForger) n) = 1 := by
-  have hrealPure : bbsCredTwoTranscriptUnforgeFixed zmod7DecodablePairing () 2
+  have hrealPure : bbsCredTwoTranscriptUnforgeFixed zmod7BiDecodablePairing () 2
       zmod7RealCredForger n = PMF.pure true := by
     dsimp only [bbsCredTwoTranscriptUnforgeFixed]
     rw [bbsVectorKeyGen_eval_eq, PMF.bind_map]
@@ -1059,27 +1076,195 @@ example (n : ℕ) :
       ProbOracleComp.runWith_pure, zmod7CredForgerFromInput, dropDelimited_encProd_encBits,
       pkPayloadDecoder.decode_enc]
     refine (congrArg (PMF.bind _) (funext fun _ => ?_)).trans (PMF.bind_const _ _)
+    let x : ZMod 7 := if (zs 2 : ZMod 7) = 0 then 1 else (zs 2 : ZMod 7)
+    have hx : x ≠ 0 := by
+      dsimp only [x]
+      split_ifs with h0
+      · decide
+      · exact h0
     exact congrArg PMF.pure (bbsCredTwoTranscriptUnforgeWin_zmod7RealCredForger
-      ((zs 0 : ZMod 7) • zmod7DecodablePairing.G₀.generator ())
-      ((zs 1 : ZMod 7) • zmod7DecodablePairing.G₀.generator ())
+      ((zs 0 : ZMod 7) • zmod7BiDecodablePairing.G₀.generator ())
+      ((zs 1 : ZMod 7) • zmod7BiDecodablePairing.G₀.generator ())
       (fun i : Fin 2 => (zs ⟨i.val + 3, by omega⟩ : ZMod 7) •
-        zmod7DecodablePairing.G₀.generator ())
-      (zs 2 : ZMod 7))
+        zmod7BiDecodablePairing.G₀.generator ())
+      x hx)
   have hreal1 : Game.succProbability
-      (bbsCredTwoTranscriptUnforgeFixed zmod7DecodablePairing () 2 zmod7RealCredForger n) = 1 := by
+      (bbsCredTwoTranscriptUnforgeFixed zmod7BiDecodablePairing () 2 zmod7RealCredForger n) =
+        1 := by
     simp [hrealPure, Game.succProbability]
-  have hvec1 : Game.succProbability (bbsVectorEufCmaFixed zmod7DecodablePairing () 2
-      (bbsCredForgerToVectorForger zmod7DecodablePairing.toPairingGroupFamily 2
+  have hvec1 : Game.succProbability (bbsVectorEufCmaFixed zmod7BiDecodablePairing () 2
+      (bbsCredForgerToVectorForger zmod7BiDecodablePairing.toPairingGroupFamily 2
         zmod7RealCredForger) n) = 1 := by
     refine le_antisymm (Game.succProbability_le_one _) ?_
     rw [← hreal1]
     exact ENNReal.toNNReal_mono (PMF.apply_ne_top _ _)
-      (bbsCredTwoTranscriptUnforgeFixed_mass_le zmod7DecodablePairing () 2 zmod7RealCredForger n)
-  exact ⟨succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one primeDecodablePairing
+      (bbsCredTwoTranscriptUnforgeFixed_mass_le zmod7BiDecodablePairing () 2 zmod7RealCredForger n)
+  exact ⟨succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one biDecodablePrimePairing
       (fun _ => PMF.pure d7) 2 n,
-    not_bbsCredTwoTranscriptUnforgeNoPairing_negligible primeDecodablePairing
+    not_bbsCredTwoTranscriptUnforgeNoPairing_negligible biDecodablePrimePairing
       (fun _ => PMF.pure d7) 2,
     isOraclePPT_zmod7RealCredForger, hreal1, hvec1⟩
+
+/-! ### Cofactor-2 `G₁` subgroup and non-identity key validation regressions -/
+
+/-- Positive and negative `G₁` subgroup and non-identity regressions on `cofactor2PairingFamily`
+for every odd prime `q > 2`:
+1. Honest non-identity public keys pass `bbsVectorVerify` for honest `signVal`.
+2. Non-subgroup torsion keys (`cofactor2TorsionWord d`, `≠ encode₁ d 0`), non-subgroup shifted keys
+   (`cofactor2ShiftedWord d x`), and the canonical identity key (`encode₁ d 0`) are unconditionally
+   rejected by `bbsVectorVerify`, `bbsCredTranscriptWellFormed`, `bbsCredVerifyTranscript`, and
+   `bbsCredTwoTranscriptUnforgeWin`. -/
+example (d : Cofactor2OddPrime) (r : ℕ) (g₀ h₀ : ZMod d.val) (h : Fin r → ZMod d.val)
+    (x : ZMod d.val) (hx : x ≠ 0) (m : Fin r → ZMod d.val) (e s : ZMod d.val)
+    (hxe : x + e ≠ 0) (triple : GroupTripleWord) (msgWord sigWord : List Bool)
+    (mask : List Bool) (disclosedNats : List ℕ) (comm : CredCommitmentWord)
+    (cNat : ℕ) (z : CredResponseWord) (forg : CredTwoTranscriptForgeryWord)
+    (queried : List (List Bool)) :
+    let params := toBBSParams cofactor2PairingFamily.toPairingGroupFamily d r g₀ h₀ h
+    let pkHonest := encPKPayloadWord ⟨⟨cofactor2PairingFamily.G₀.encode d g₀,
+      cofactor2PairingFamily.G₀.encode d h₀,
+      List.ofFn fun i => cofactor2PairingFamily.G₀.encode d (h i)⟩,
+      cofactor2PairingFamily.G₁.encode d (x • cofactor2PairingFamily.G₁.generator d)⟩
+    let sig := signVal params x m e s
+    let pkTwist := encPKPayloadWord ⟨triple, cofactor2TorsionWord d⟩
+    let pkShift := encPKPayloadWord ⟨triple, cofactor2ShiftedWord d x⟩
+    let pkZero := encPKPayloadWord ⟨triple, cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val)⟩
+    bbsVectorVerify cofactor2PairingFamily d r pkHonest (encodeMsgVector m)
+        (encSigPayloadWord ⟨cofactor2PairingFamily.G₀.encode d sig.A, sig.e.val, sig.s.val⟩) =
+          true ∧
+      bbsVectorVerify cofactor2PairingFamily d r pkTwist msgWord sigWord = false ∧
+      bbsVectorVerify cofactor2PairingFamily d r pkShift msgWord sigWord = false ∧
+      bbsVectorVerify cofactor2PairingFamily d r pkZero msgWord sigWord = false ∧
+      bbsCredTranscriptWellFormed cofactor2PairingFamily d r pkTwist mask disclosedNats comm
+        cNat z = false ∧
+      bbsCredVerifyTranscript cofactor2PairingFamily d r pkTwist mask disclosedNats comm
+        cNat z = false ∧
+      bbsCredTwoTranscriptUnforgeWin cofactor2PairingFamily d r pkTwist forg queried = false ∧
+      bbsCredVerifyTranscript cofactor2PairingFamily d r pkShift mask disclosedNats comm
+        cNat z = false ∧
+      bbsCredTranscriptWellFormed cofactor2PairingFamily d r pkZero mask disclosedNats comm
+        cNat z = false ∧
+      bbsCredVerifyTranscript cofactor2PairingFamily d r pkZero mask disclosedNats comm
+        cNat z = false ∧
+      bbsCredTwoTranscriptUnforgeWin cofactor2PairingFamily d r pkZero forg queried = false := by
+  have : Fact d.val.Prime := ⟨d.property.1⟩
+  intro params pkHonest sig pkTwist pkShift pkZero
+  have htorFalse := (cofactor2TorsionWord_spec d).2
+  have hshiftFalse := (cofactor2ShiftedWord_spec d x).2
+  have hpkNe : x • cofactor2PairingFamily.G₁.generator d ≠ 0 := fun h0 =>
+    hx (cofactor2PairingFamily.G₁.toFamily.smul_generator_injective d
+      (by simpa only [zero_smul] using h0))
+  have hpos : bbsVectorVerify cofactor2PairingFamily d r pkHonest (encodeMsgVector m)
+      (encSigPayloadWord ⟨cofactor2PairingFamily.G₀.encode d sig.A, sig.e.val, sig.s.val⟩) =
+        true :=
+    (bbsVectorVerify_encode_iff cofactor2PairingFamily d r g₀ h₀ h
+      (x • cofactor2PairingFamily.G₁.generator d) m sig).mpr
+      ⟨hpkNe, verify_signVal params x m e s hxe⟩
+  have hvecRej : ∀ xW : List Bool,
+      (cofactor2PairingFamily.isElem₁ (d, xW) &&
+        (xW != cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val))) = false →
+      bbsVectorVerify cofactor2PairingFamily d r (encPKPayloadWord ⟨triple, xW⟩)
+        msgWord sigWord = false := fun xW hbad =>
+    Bool.eq_false_iff.mpr fun htrue => by
+      obtain ⟨pk, pk₁, hpkEq, hxW, his₁, hpkNe'⟩ :=
+        bbsVectorVerify_xWord_valid cofactor2PairingFamily d r _ _ _ htrue
+      obtain rfl := encPKPayloadWord.injective hpkEq
+      dsimp only at hxW his₁
+      have hneW : (xW != cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val)) = true :=
+        bne_iff_ne.mpr (hxW.symm ▸ (cofactor2PairingFamily.G₁.encode_injective d).ne hpkNe')
+      rw [his₁, hneW] at hbad
+      cases hbad
+  have hwfRej : ∀ (xW : List Bool) (mk : List Bool) (dn : List ℕ) (cm : CredCommitmentWord)
+      (cN : ℕ) (resp : CredResponseWord),
+      (cofactor2PairingFamily.isElem₁ (d, xW) &&
+        (xW != cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val))) = false →
+      bbsCredTranscriptWellFormed cofactor2PairingFamily d r (encPKPayloadWord ⟨triple, xW⟩)
+        mk dn cm cN resp = false := by
+    intro xW mk dn cm cN resp hbad
+    unfold bbsCredTranscriptWellFormed
+    rw [pkPayloadDecoder.decode_enc]
+    rcases Bool.and_eq_false_iff.mp hbad with h1 | h2
+    · simp only [h1, Bool.and_false, Bool.false_and]
+    · simp only [h2, Bool.and_false, Bool.false_and]
+  have hbadTor : (cofactor2PairingFamily.isElem₁ (d, cofactor2TorsionWord d) &&
+      (cofactor2TorsionWord d != cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val))) = false := by
+    simp only [htorFalse, Bool.false_and]
+  have hbadShift : (cofactor2PairingFamily.isElem₁ (d, cofactor2ShiftedWord d x) &&
+      (cofactor2ShiftedWord d x != cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val))) =
+        false := by
+    simp only [hshiftFalse, Bool.false_and]
+  have hbadZero : (cofactor2PairingFamily.isElem₁
+        (d, cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val)) &&
+      (cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val) !=
+        cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val))) = false := by
+    simp only [bne_self_eq_false, Bool.and_false]
+  refine ⟨hpos, hvecRej _ hbadTor, hvecRej _ hbadShift, hvecRej _ hbadZero,
+    hwfRej _ _ _ _ _ _ hbadTor, ?_, ?_, ?_, hwfRej _ _ _ _ _ _ hbadZero, ?_, ?_⟩
+  · simp only [bbsCredVerifyTranscript, pkTwist, hwfRej _ _ _ _ _ _ hbadTor, Bool.false_and]
+  · simp only [bbsCredTwoTranscriptUnforgeWin, bbsCredVerifyTranscript, pkTwist,
+      hwfRej _ _ _ _ _ _ hbadTor, Bool.false_and, Bool.and_false]
+  · simp only [bbsCredVerifyTranscript, pkShift, hwfRej _ _ _ _ _ _ hbadShift, Bool.false_and]
+  · simp only [bbsCredVerifyTranscript, pkZero, hwfRej _ _ _ _ _ _ hbadZero, Bool.false_and]
+  · simp only [bbsCredTwoTranscriptUnforgeWin, bbsCredVerifyTranscript, pkZero,
+      hwfRej _ _ _ _ _ _ hbadZero, Bool.false_and, Bool.and_false]
+
+/-- Positive selective-disclosure presentation on `cofactor2PairingFamily` at `q = 7`: an honest
+non-identity key passes `bbsCredVerifyTranscript` and `bbsCredTwoTranscriptUnforgeWin`. -/
+example :
+    let d7Odd : Cofactor2OddPrime := ⟨7, by decide, by decide⟩
+    let params := toBBSParams cofactor2PairingFamily.toPairingGroupFamily d7Odd 2 1 3 ![2, 5]
+    let pk : ZMod 7 := (3 : ZMod 7) • cofactor2PairingFamily.G₁.generator d7Odd
+    let pkWord := encPKPayloadWord ⟨⟨cofactor2PairingFamily.G₀.encode d7Odd 1,
+      cofactor2PairingFamily.G₀.encode d7Odd 3,
+      List.ofFn fun i : Fin 2 =>
+        cofactor2PairingFamily.G₀.encode d7Odd ((![2, 5] : Fin 2 → ZMod 7) i)⟩,
+      cofactor2PairingFamily.G₁.encode d7Odd pk⟩
+    let sig : Sig (ZMod 7) 7 := signVal params 3 ![2, 5] 2 1
+    let w : Witness (ZMod 7) 7 2 := ⟨sig, ![2, 5]⟩
+    let disclosed : ↥credTestD → ZMod 7 := fun i => (![2, 5] : Fin 2 → ZMod 7) i.val
+    let r₂ : ZMod 7 := 4
+    let ρ : Response 7 credTestD := ⟨1, 2, 3, fun _ => 5⟩
+    let blindedA : ZMod 7 := sig.A + r₂ • (3 : ZMod 7)
+    let comm : Commitment (ZMod 7) (ZMod 7) :=
+      ⟨blindedA, linearMap params pk credTestD blindedA ρ⟩
+    let z₁ : Response 7 credTestD := ρ + (1 : ZMod 7) • witnessToResponse credTestD w r₂
+    let z₂ : Response 7 credTestD := ρ + (4 : ZMod 7) • witnessToResponse credTestD w r₂
+    let commW := encodeCredCommitment cofactor2PairingFamily.toPairingGroupFamily d7Odd comm
+    let forg : CredTwoTranscriptForgeryWord :=
+      ⟨finsetToMask credTestD, encodeDisclosedNats credTestD disclosed, commW, 1,
+       encodeCredResponse credTestD z₁, 4, encodeCredResponse credTestD z₂⟩
+    bbsCredVerifyTranscript cofactor2PairingFamily d7Odd 2 pkWord forg.mask forg.disclosedNats
+        commW 1 forg.z₁ = true ∧
+      bbsCredTwoTranscriptUnforgeWin cofactor2PairingFamily d7Odd 2 pkWord forg [] = true := by
+  intro d7Odd params pk pkWord sig w disclosed r₂ ρ blindedA comm z₁ z₂ commW forg
+  have hpkNe : pk ≠ 0 := by decide
+  have hrel : Rel params credTestD w ⟨pk, disclosed⟩ :=
+    ⟨verify_signVal params 3 ![2, 5] 2 1 (by decide), fun _ => rfl⟩
+  have hv1 : bbsCredVerifyTranscript cofactor2PairingFamily d7Odd 2 pkWord forg.mask
+      forg.disclosedNats commW 1 forg.z₁ = true := by
+    refine (bbsCredVerifyTranscript_encode_iff cofactor2PairingFamily d7Odd 2 1 3 ![2, 5] pk
+      credTestD disclosed comm (1 : ZMod 7) z₁).mpr ⟨hpkNe, ?_⟩
+    have hacc := sigmaProtocol_complete params credTestD (Function.Embedding.refl _) w
+      ⟨pk, disclosed⟩ hrel (1 : ZMod 7) (comm, z₁) (by
+        simp only [SigmaProtocol.transcript, sigmaProtocol, PMF.map_comp, Function.comp_def,
+          PMF.mem_support_map_iff]
+        exact ⟨(r₂, ρ), PMF.mem_support_uniformOfFintype _, rfl⟩)
+    simpa only [Accepts, sigmaProtocol, decide_eq_true_eq] using hacc
+  have hv2 : bbsCredVerifyTranscript cofactor2PairingFamily d7Odd 2 pkWord forg.mask
+      forg.disclosedNats commW 4 forg.z₂ = true := by
+    refine (bbsCredVerifyTranscript_encode_iff cofactor2PairingFamily d7Odd 2 1 3 ![2, 5] pk
+      credTestD disclosed comm (4 : ZMod 7) z₂).mpr ⟨hpkNe, ?_⟩
+    have hacc := sigmaProtocol_complete params credTestD (Function.Embedding.refl _) w
+      ⟨pk, disclosed⟩ hrel (4 : ZMod 7) (comm, z₂) (by
+        simp only [SigmaProtocol.transcript, sigmaProtocol, PMF.map_comp, Function.comp_def,
+          PMF.mem_support_map_iff]
+        exact ⟨(r₂, ρ), PMF.mem_support_uniformOfFintype _, rfl⟩)
+    simpa only [Accepts, sigmaProtocol, decide_eq_true_eq] using hacc
+  refine ⟨hv1, ?_⟩
+  simp only [bbsCredTwoTranscriptUnforgeWin, bbsCredFresh, List.all_nil, Bool.and_true]
+  rw [show forg.c₁Nat = 1 from rfl, show forg.c₂Nat = 4 from rfl,
+    show forg.comm = commW from rfl, hv1, hv2]
+  rfl
 
 end CslibFrontierTests.Crypto.BBSPlusCredential
 
@@ -1565,6 +1750,7 @@ section ChameleonHashSection
 namespace CslibFrontierTests.Crypto.ChameleonHash
 
 open Cslib Cslib.Crypto Cslib.Crypto.PrimeOrderGroupFamily
+open CslibFrontierTests.Crypto.Pairing (primeDecodableFields)
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 
 local instance : Fact (Nat.Prime 11) := ⟨by decide⟩
@@ -1837,29 +2023,292 @@ private def echoWordSig : WordSignatureScheme where
     simp [hσ]
 
 /-- Concrete word-level DL chameleon signature checks over `ZMod 7`: honest verification,
-online–offline adaptation to `1`, and rejection of tampered messages, tampered signatures,
+online-offline adaptation to `1`, and rejection of tampered messages, tampered signatures,
 non-canonical messages (`[false]`), and non-canonical randomness (`[false]`). -/
 theorem dlChameleonSig_zmod7_exec_and_boundaries :
-    let encPk := primeFields.encode p7 (3 : ZMod 7)
+    let encPk := primeDecodableFields.encode p7 (3 : ZMod 7)
     let sig0 := encProd encBits encBits
-      ([], primeFields.encodePedersenCommit (p7, encPk, 0, 0))
-    let sig1 := ChameleonSignature.dlChameleonSigAdapt primeFields p7 (3 : ℕ).bits [] [true] sig0
-    ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [] sig0 = true ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [true] sig1 =
+      ([], primeDecodableFields.encodePedersenCommit (p7, encPk, 0, 0))
+    let sig1 := ChameleonSignature.dlChameleonSigAdapt primeDecodableFields p7 (3 : ℕ).bits []
+      [true] sig0
+    ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] [] sig0 =
         true ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [false, true]
-        sig1 = false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [true]
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] [true]
+        sig1 = true ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk []
+        [false, true] sig1 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] [true]
         (encProd encBits encBits ([false, true], [true])) = false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] [false]
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] [false]
         sig0 = false ∧
-      ChameleonSignature.dlChameleonSigVerify primeFields echoWordSig p7 encPk [] []
-        (encProd encBits encBits ([false], primeFields.encodePedersenCommit (p7, encPk, 0, 0))) =
-        false := by
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] []
+        (encProd encBits encBits
+          ([false], primeDecodableFields.encodePedersenCommit (p7, encPk, 0, 0))) = false := by
   dsimp only
   simp only [ChameleonSignature.dlChameleonSigAdapt_encProd,
     ChameleonSignature.dlChameleonSigVerify_encProd, echoWordSig,
-    primeFields.encodePedersenCommit_encode, PrimeOrderGroupFamily.pedersenCommit]
+    primeDecodableFields.isElem_encode, primeDecodableFields.encodePedersenCommit_encode,
+    PrimeOrderGroupFamily.pedersenCommit]
+  decide
+
+/-- `delimit w` with its trailing `false` terminator omitted. -/
+private def delimitNoEnd (w : List Bool) : List Bool :=
+  w.flatMap fun b => [true, b]
+
+private theorem delimit_eq_delimitNoEnd_append_false (w : List Bool) :
+    delimit w = delimitNoEnd w ++ [false] :=
+  rfl
+
+private theorem decode_delimitNoEnd (w : List Bool) :
+    (Decoder.bits.pair Decoder.bits).decode (delimitNoEnd w) = (w, []) ∧
+      (Decoder.bits.pair Decoder.bits).decode (delimitNoEnd w ++ [true]) = (w, []) := by
+  induction w with
+  | nil => decide
+  | cons b ws ih =>
+    rcases ih with ⟨ih₁, ih₂⟩
+    simp only [Decoder.pair, Decoder.bits, id_eq, Prod.mk.injEq] at ih₁ ih₂ ⊢
+    exact ⟨⟨by simpa only [delimitNoEnd, List.flatMap_cons, List.cons_append, List.nil_append,
+        undelimit] using congrArg (b :: ·) ih₁.1, ih₁.2⟩,
+      ⟨by simpa only [delimitNoEnd, List.flatMap_cons, List.cons_append, List.nil_append,
+        undelimit] using congrArg (b :: ·) ih₂.1, ih₂.2⟩⟩
+
+/-- Regression theorem over every `DecodablePrimeOrderGroupFamily` and `WordSignatureScheme`:
+`dlChameleonSigVerify` rejects any non-element chameleon public key (`F.isElem (d, badPk) = false`),
+the identity chameleon public key `F.encode d 0`, and malformed non-canonical signature words
+`delimitNoEnd rWord` and `delimitNoEnd rWord ++ [true]`. -/
+theorem dlChameleonSigVerify_rejects_invalid_pk_and_delimitNoEnd
+    (F : DecodablePrimeOrderGroupFamily) (S : WordSignatureScheme) (d : F.Desc)
+    (encPk badPk spk m rWord sig : List Bool)
+    (hnotElem : F.isElem (d, badPk) = false) :
+    ChameleonSignature.dlChameleonSigVerify F S d badPk spk m sig = false ∧
+      ChameleonSignature.dlChameleonSigVerify F S d (F.encode d 0) spk m sig = false ∧
+      ChameleonSignature.dlChameleonSigVerify F S d encPk spk m (delimitNoEnd rWord) = false ∧
+      ChameleonSignature.dlChameleonSigVerify F S d encPk spk m (delimitNoEnd rWord ++ [true]) =
+        false := by
+  have hdec := decode_delimitNoEnd rWord
+  have hcanon : encProd encBits encBits (rWord, []) = delimitNoEnd rWord ++ [false] := by
+    simp only [encProd_apply, encBits_apply, List.append_nil, delimit_eq_delimitNoEnd_append_false]
+  have hne₁ :
+      encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode (delimitNoEnd rWord)) ≠
+        delimitNoEnd rWord := by
+    rw [hdec.1, hcanon]
+    intro h
+    have hlen := congrArg List.length h
+    simp only [List.length_append, List.length_cons, List.length_nil] at hlen
+    omega
+  have hne₂ :
+      encProd encBits encBits
+          ((Decoder.bits.pair Decoder.bits).decode (delimitNoEnd rWord ++ [true])) ≠
+        delimitNoEnd rWord ++ [true] := by
+    rw [hdec.2, hcanon]
+    intro h
+    have hlast := List.append_cancel_left h
+    cases hlast
+  exact ⟨ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false F S d badPk spk m sig
+      hnotElem,
+    ChameleonSignature.dlChameleonSigVerify_encode_zero F S d spk m sig,
+    ChameleonSignature.dlChameleonSigVerify_eq_false_of_ne_encProd F S d encPk spk m _ hne₁,
+    ChameleonSignature.dlChameleonSigVerify_eq_false_of_ne_encProd F S d encPk spk m _ hne₂⟩
+
+/-- Concrete non-vacuous `ZMod 7` regressions: under `echoWordSig`, canonical signatures that
+would otherwise pass verification fail when `encPk = primeDecodableFields.encode p7 0` (blocking
+trapdoor-free randomness malleability), and malformed `delimitNoEnd` / `delimitNoEnd ++ [true]`
+signature words fail even when the matching canonical `encProd encBits encBits (rWord, [])`
+signature verifies. -/
+theorem dlChameleonSig_zmod7_identity_pk_and_framing_regressions :
+    let encPk := primeDecodableFields.encode p7 (3 : ZMod 7)
+    let encPk0 := primeDecodableFields.encode p7 (0 : ZMod 7)
+    let sigZeroPk0 := encProd encBits encBits
+      ([], primeDecodableFields.encodePedersenCommit (p7, encPk0, 0, 0))
+    let sigZeroPk1 := encProd encBits encBits
+      ([true], primeDecodableFields.encodePedersenCommit (p7, encPk0, 0, 0))
+    let sigCanon0 := encProd encBits encBits ([], [])
+    let sigCanon1 := encProd encBits encBits ([true], [])
+    ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk0 [] []
+        sigZeroPk0 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk0 [] []
+          sigZeroPk1 = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] []
+          sigCanon0 = true ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] []
+          (delimitNoEnd []) = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk [] []
+          (delimitNoEnd [] ++ [true]) = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk []
+          [false, false, true] sigCanon1 = true ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk []
+          [false, false, true] (delimitNoEnd [true]) = false ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7 encPk []
+          [false, false, true] (delimitNoEnd [true] ++ [true]) = false := by
+  dsimp only
+  simp only [ChameleonSignature.dlChameleonSigVerify, echoWordSig,
+    primeDecodableFields.isElem_encode, primeDecodableFields.encodePedersenCommit_encode,
+    PrimeOrderGroupFamily.pedersenCommit]
+  decide
+
+/-- Concrete completeness check over `ZMod 7` exercising both `dlChameleonSigVerify_sign_keyGen`
+(fair-coin chameleon key generation emits canonical non-identity keys) and
+`dlChameleonSigVerify_sign` (canonical non-identity key verification) on nonempty supports. -/
+theorem dlChameleonSig_zmod7_sign_keyGen_verifies :
+    (∃ chPk td sig,
+      (chPk, td) ∈
+        (Cslib.ProbComp.eval (primeDecodableFields.dlChameleonWordKeyGenProb 2 p7)).support ∧
+      sig ∈ (Cslib.ProbComp.eval
+        (ChameleonSignature.dlChameleonSigSign primeDecodableFields echoWordSig 2 p7
+          (dropDelimited chPk) [] [])).support ∧
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7
+        (dropDelimited chPk) [] [] sig = true) ∧
+    (∀ sig ∈ (Cslib.ProbComp.eval
+        (ChameleonSignature.dlChameleonSigSign primeDecodableFields echoWordSig 2 p7
+          (primeDecodableFields.encode p7 (3 : ZMod 7)) [] [])).support,
+      ChameleonSignature.dlChameleonSigVerify primeDecodableFields echoWordSig p7
+        (primeDecodableFields.encode p7 (3 : ZMod 7)) [] [] sig = true) := by
+  have hkeys : (([], []) : List Bool × List Bool) ∈
+      (Cslib.ProbComp.eval (echoWordSig.keyGen 2)).support := by
+    simp only [echoWordSig, Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff]
+  have hm : primeDecodableFields.ValidPedersenMessage p7 [] := ⟨by decide, by decide⟩
+  have hpkElem : primeDecodableFields.isElem (p7, primeDecodableFields.encode p7 (3 : ZMod 7)) =
+      true :=
+    primeDecodableFields.isElem_encode p7 (3 : ZMod 7)
+  have hpkNe : primeDecodableFields.encode p7 (3 : ZMod 7) ≠
+      primeDecodableFields.encode p7 (0 : ZMod 7) := by
+    decide
+  obtain ⟨⟨chPk, td⟩, hch⟩ :=
+    (Cslib.ProbComp.eval (primeDecodableFields.dlChameleonWordKeyGenProb 2 p7)).support_nonempty
+  obtain ⟨sig, hsig⟩ :=
+    (Cslib.ProbComp.eval (ChameleonSignature.dlChameleonSigSign primeDecodableFields echoWordSig 2
+      p7 (dropDelimited chPk) [] [])).support_nonempty
+  exact ⟨⟨chPk, td, sig, hch, hsig,
+      ChameleonSignature.dlChameleonSigVerify_sign_keyGen primeDecodableFields echoWordSig hch hkeys
+        hm hsig⟩,
+    fun sig' hsig' =>
+      ChameleonSignature.dlChameleonSigVerify_sign primeDecodableFields echoWordSig hpkElem hpkNe
+        hkeys hm hsig'⟩
+
+/-- Concrete Schnorr group `(p = 7, q = 3, g = 2)` of prime order `3` inside `(ZMod 7)ˣ`. -/
+private abbrev schnorr7_3_2 : schnorrDecodableGroups.Desc :=
+  ⟨7, 3, 2, by decide, by decide, by decide, by decide, by decide⟩
+
+/-- Universal Schnorr-group subgroup and canonical-key validation regressions: for every
+`d : SchnorrGroup.Desc`, `dlChameleonSigVerify` rejects the zero-residue key `[]`, padded identity
+`[true, false]`, unreduced identity `(d.modulus + 1).bits`, and (whenever `d.order` is odd) the
+canonical reduced order-2 twist key `(d.modulus - 1).bits`. -/
+theorem dlChameleonSigVerify_schnorr_rejects_nonSubgroup_and_nonCanonical_pks
+    (S : WordSignatureScheme) (d : SchnorrGroup.Desc) (spk m sig : List Bool) :
+    ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups S d [] spk m sig = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups S d [true, false] spk m sig =
+        false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups S d (d.modulus + 1).bits spk m
+          sig = false ∧
+      (d.order % 2 = 1 →
+        ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups S d (d.modulus - 1).bits spk
+            m sig = false) := by
+  have h0 : schnorrDecodableGroups.isElem (d, []) = false := by
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, ofBits, List.foldr_nil,
+      lt_self_iff_false, false_and, decide_false, Bool.and_false]
+  have hpad : schnorrDecodableGroups.isElem (d, [true, false]) = false := by
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem]
+    have hneq : (encNat (ofBits [true, false]) == [true, false]) = false := by decide
+    simp only [hneq, Bool.false_and]
+  have hunred : schnorrDecodableGroups.isElem (d, (d.modulus + 1).bits) = false := by
+    have hnotlt : ¬ (d.modulus + 1 < d.modulus) := by omega
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, ofBits_bits, hnotlt, false_and,
+      and_false, decide_false, Bool.and_false]
+  refine ⟨ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false schnorrDecodableGroups
+      S d [] spk m sig h0,
+    ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false schnorrDecodableGroups
+      S d [true, false] spk m sig hpad,
+    ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false schnorrDecodableGroups
+      S d (d.modulus + 1).bits spk m sig hunred,
+    fun hodd => ?_⟩
+  have htwist : schnorrDecodableGroups.isElem (d, (d.modulus - 1).bits) = false := by
+    have hp3 : 3 ≤ d.modulus := by
+      have := d.one_lt_generator
+      have := d.generator_lt
+      omega
+    have hpowNe : (d.modulus - 1) ^ d.order % d.modulus ≠ 1 := by
+      intro hpow
+      have hcast : (((d.modulus - 1) ^ d.order : ℕ) : ZMod d.modulus) = 1 := by
+        rw [← ZMod.natCast_mod, hpow, Nat.cast_one]
+      have hsub : ((d.modulus - 1 : ℕ) : ZMod d.modulus) = -1 := by
+        rw [Nat.cast_sub (by omega), ZMod.natCast_self, zero_sub, Nat.cast_one]
+      rw [Nat.cast_pow, hsub, Odd.neg_one_pow (Nat.odd_iff.mpr hodd)] at hcast
+      have h2 : (2 : ZMod d.modulus) = 0 := by
+        rw [← one_add_one_eq_two]
+        exact (congrArg (1 + ·) hcast.symm).trans (add_neg_cancel 1)
+      have hdvd : d.modulus ∣ 2 := (ZMod.natCast_eq_zero_iff 2 d.modulus).mp (by simpa using h2)
+      have hle : d.modulus ≤ 2 := Nat.le_of_dvd (by decide) hdvd
+      omega
+    simp only [schnorrDecodableGroups_isElem, SchnorrGroup.isElem, ofBits_bits, hpowNe, and_false,
+      decide_false, Bool.and_false]
+  exact ChameleonSignature.dlChameleonSigVerify_eq_false_of_isElem_false schnorrDecodableGroups
+    S d (d.modulus - 1).bits spk m sig htwist
+
+/-- Concrete positive and negative Schnorr-group witness on `(7, 3, 2)` under `echoWordSig`:
+a canonical generator key (`2.bits`) verifies honestly, adapts from `m = 0` to `m = 1` via
+`dlChameleonSigAdapt`, and satisfies `dlChameleonSigVerify_sign_keyGen` on nonempty support,
+whereas all five invalid keys (`[]` zero residue, `[true]` identity, `[true, false]` padded
+identity, `(7 + 1).bits` unreduced identity, and `(7 - 1).bits` order-2 twist) are rejected even on
+matching canonical signatures whose underlying Pedersen commitments collide. -/
+theorem dlChameleonSig_schnorr7_3_2_positive_and_negative_witnesses :
+    let encPk := schnorrDecodableGroups.encode schnorr7_3_2
+      (schnorrDecodableGroups.generator schnorr7_3_2)
+    let sig0 := encProd encBits encBits
+      ([], schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, encPk, 0, 0))
+    let sig1 := ChameleonSignature.dlChameleonSigAdapt schnorrDecodableGroups schnorr7_3_2 [true]
+      [] [true] sig0
+    let sigZero := encProd encBits encBits ([true], [])
+    let sigId := encProd encBits encBits ([], [true])
+    let sigTwist2 := encProd encBits encBits ([false, true], [true])
+    (schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, [], 0, 1) = [] ∧
+      schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, [], 1, 1) = [] ∧
+      schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, (7 - 1).bits, 0, 0) = [true] ∧
+      schnorrDecodableGroups.encodePedersenCommit (schnorr7_3_2, (7 - 1).bits, 0, 2) = [true] ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          encPk [] [] sig0 = true ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          encPk [] [true] sig1 = true ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          encPk [] [false, true] sig1 = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          [] [] [true] sigZero = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          [true] [] [] sigId = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          [true, false] [] [] sigId = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          (7 + 1).bits [] [] sigId = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          (7 - 1).bits [] [] sigId = false ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+          (7 - 1).bits [] [] sigTwist2 = false) ∧
+    (∃ chPk td sig,
+      (chPk, td) ∈ (Cslib.ProbComp.eval
+        (schnorrDecodableGroups.dlChameleonWordKeyGenProb 2 schnorr7_3_2)).support ∧
+      sig ∈ (Cslib.ProbComp.eval
+        (ChameleonSignature.dlChameleonSigSign schnorrDecodableGroups echoWordSig 2 schnorr7_3_2
+          (dropDelimited chPk) [] [])).support ∧
+      ChameleonSignature.dlChameleonSigVerify schnorrDecodableGroups echoWordSig schnorr7_3_2
+        (dropDelimited chPk) [] [] sig = true) := by
+  dsimp only
+  have hkeys : (([], []) : List Bool × List Bool) ∈
+      (Cslib.ProbComp.eval (echoWordSig.keyGen 2)).support := by
+    simp only [echoWordSig, Cslib.ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff]
+  have hm : schnorrDecodableGroups.ValidPedersenMessage schnorr7_3_2 [] := ⟨by decide, by decide⟩
+  obtain ⟨⟨chPk, td⟩, hch⟩ := (Cslib.ProbComp.eval
+    (schnorrDecodableGroups.dlChameleonWordKeyGenProb 2 schnorr7_3_2)).support_nonempty
+  obtain ⟨sig, hsig⟩ := (Cslib.ProbComp.eval
+    (ChameleonSignature.dlChameleonSigSign schnorrDecodableGroups echoWordSig 2 schnorr7_3_2
+      (dropDelimited chPk) [] [])).support_nonempty
+  refine ⟨?_, ⟨chPk, td, sig, hch, hsig,
+    ChameleonSignature.dlChameleonSigVerify_sign_keyGen schnorrDecodableGroups echoWordSig hch hkeys
+      hm hsig⟩⟩
+  have hgen : schnorrDecodableGroups.encode schnorr7_3_2
+      (schnorrDecodableGroups.generator schnorr7_3_2) = [false, true] :=
+    SchnorrGroup.encode_generator schnorr7_3_2
+  simp only [ChameleonSignature.dlChameleonSigAdapt_encProd,
+    ChameleonSignature.dlChameleonSigVerify_encProd, echoWordSig,
+    schnorrDecodableGroups_isElem, hgen]
   decide
 
 end Concrete

@@ -7,15 +7,14 @@ Authors: Olivia Daniels, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
+import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.CrownKernel
+import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.NemhauserTrotter
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.Locality
-import CslibFrontier.Computability.Complexity.Problems.VertexCover.Approximation
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership -- shake: keep
 
 /-! Worked Vertex Cover tests: maximal-matching 2-approximation, crown decompositions, Buss
-polynomial kernel, and local AC⁰ boundaries. -/
+polynomial kernel, crown `3k`-vertex kernel, Nemhauser–Trotter `2k`-vertex kernel, and local AC⁰
+boundaries. -/
 
 set_option linter.privateModule false
 
@@ -162,6 +161,169 @@ example {γ : Type} {enc : γ ↪ List Bool} {x : γ → VertexCoverInstance} {G
   refine ⟨?_, ?_⟩ <;> fun_prop
 
 end BussKernel
+
+section CrownKernel
+
+open Cslib.Complexity Cslib.Complexity.VertexCover
+open Turing.MultiTapeTM
+
+/-- Four-vertex path with the middle edge listed first, so the greedy matching has size `1` while
+the bipartite matching between unmatched and matched vertices has size `2`. -/
+private def path4Mid : Graph := ⟨[0, 1, 2, 3], [(1, 2), (0, 1), (2, 3)]⟩
+
+/-- Disjoint union of a triangle `{10, 20, 30}` and a 3-leaf star centered at `40` (`7 > 3 * 2`
+vertices). -/
+private def triPlusStar : Graph :=
+  ⟨[10, 20, 30, 40, 50, 60, 70],
+    [(10, 20), (20, 30), (10, 30), (40, 50), (40, 60), (40, 70)]⟩
+
+/-- One edge plus two isolated vertices, with a duplicate vertex, a self-loop, a reversed duplicate
+edge, and an edge to an undeclared vertex (`4 > 3 * 1` distinct declared vertices). -/
+private def messyEdge : Graph :=
+  ⟨[10, 10, 20, 30, 40], [(10, 10), (10, 99), (10, 20), (20, 10)]⟩
+
+example :
+    findCrown ⟨[], []⟩ = ⟨[], [], []⟩ ∧
+    findCrown ⟨[5, 9], []⟩ = ⟨[5, 9], [], []⟩ ∧
+    findCrown starGraph = ⟨[30, 40], [10], [(10, 20)]⟩ ∧
+    findCrown path4Mid = ⟨[], [], [(0, 1), (3, 2)]⟩ := by decide +kernel
+
+example :
+    crownKernel ⟨⟨[], []⟩, 0⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨⟨[], []⟩, 1⟩ = Buss.noInstance ∧
+    crownKernel ⟨⟨[5, 9], []⟩, 0⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨⟨[10, 20, 30, 40], []⟩, 1⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨⟨[0, 1], [(0, 1)]⟩, 0⟩ = Buss.noInstance ∧
+    crownKernel ⟨⟨[10, 20], [(10, 20)]⟩, 2⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨starGraph, 1⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    crownKernel ⟨starGraph, 5⟩ = Buss.noInstance ∧
+    crownKernel ⟨path4Mid, 1⟩ = Buss.noInstance ∧
+    crownKernel ⟨messyEdge, 1⟩ = ⟨⟨[0, 1], [(0, 1)]⟩, 1⟩ := by decide +kernel
+
+example :
+    crownKernel ⟨triPlusStar, 2⟩ = ⟨⟨[0, 1, 2], [(0, 1), (0, 2), (1, 2)]⟩, 1⟩ ∧
+    crownKernel ⟨twoStars, 1⟩ = Buss.noInstance := by decide +kernel
+
+example :
+    (⟨starGraph, 1⟩ : VertexCoverInstance) ∈ VertexCover ∧
+    (⟨messyEdge, 1⟩ : VertexCoverInstance) ∈ VertexCover ∧
+    (⟨path4Mid, 1⟩ : VertexCoverInstance) ∉ VertexCover ∧
+    (⟨triPlusStar, 2⟩ : VertexCoverInstance) ∉ VertexCover ∧
+    (crownKernel ⟨triPlusStar, 2⟩).graph.vertices.length ≤ 3 * (crownKernel ⟨triPlusStar, 2⟩).k ∧
+    (encVertexCoverInstance (crownKernel ⟨triPlusStar, 2⟩)).length ≤
+      128 * (2 + 1) ^ 2 * (Nat.log2 (2 + 1) + 1) := by
+  refine ⟨(crownKernel_mem_iff _).mp ?_, (crownKernel_mem_iff _).mp ?_,
+    ?_, ?_, length_crownKernel_vertices_le_k _, length_encode_crownKernel_le _⟩
+  · exact (search_eq_true_iff _).mp (by decide +kernel)
+  · exact (search_eq_true_iff _).mp (by decide +kernel)
+  · rw [← crownKernel_mem_iff, show crownKernel ⟨path4Mid, 1⟩ = Buss.noInstance by decide +kernel]
+    exact Buss.noInstance_notMem
+  · rw [← crownKernel_mem_iff,
+      show crownKernel ⟨triPlusStar, 2⟩ = ⟨⟨[0, 1, 2], [(0, 1), (0, 2), (1, 2)]⟩, 1⟩ by
+        decide +kernel, ← search_eq_true_iff]
+    decide
+
+example {γ : Type} {enc : γ ↪ List Bool} {x : γ → VertexCoverInstance} {G : γ → Graph}
+    (hx : ComputableInPolyTime x enc encVertexCoverInstance)
+    (hG : ComputableInPolyTime G enc encGraph) :
+    ComputableInPolyTime (fun c => findCrown (G c)) enc Crown.encWitness ∧
+      ComputableInPolyTime (fun c => crownKernel (x c)) enc encVertexCoverInstance := by
+  refine ⟨?_, ?_⟩ <;> fun_prop
+
+end CrownKernel
+
+section NemhauserTrotter
+
+open Cslib.Complexity Cslib.Complexity.VertexCover
+open Turing.MultiTapeTM
+
+/-- Odd 5-cycle `C₅`: half-integral LP optimum puts every vertex in `half`. -/
+private def cycle5 : Graph :=
+  ⟨[0, 1, 2, 3, 4], [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)]⟩
+
+/-- Four-leaf star `K_{1,4}` centered at `10`. -/
+private def star4 : Graph :=
+  ⟨[10, 20, 30, 40, 50], [(10, 20), (10, 30), (10, 40), (10, 50)]⟩
+
+/-- Graph with only self-loops (ignored by `Graph.induced` and `VertexCover`). -/
+private def loopOnly : Graph := ⟨[0, 1], [(0, 0), (1, 1)]⟩
+
+/-- Triangle plus two-leaf star (6 vertices): `half` is the triangle, `one` is `40`. -/
+private def triPlusP3 : Graph :=
+  ⟨[10, 20, 30, 40, 50, 60], [(10, 20), (20, 30), (10, 30), (40, 50), (40, 60)]⟩
+
+example :
+    nemhauserTrotter ⟨[], []⟩ = ⟨[], [], []⟩ ∧
+    nemhauserTrotter loopOnly = ⟨[0, 1], [], []⟩ ∧
+    nemhauserTrotter cycle5 = ⟨[], [0, 1, 2, 3, 4], []⟩ ∧
+    nemhauserTrotter star4 = ⟨[20, 30, 40, 50], [], [10]⟩ ∧
+    nemhauserTrotter messyEdge = ⟨[30, 40], [10, 20], []⟩ ∧
+    nemhauserTrotter triPlusP3 = ⟨[50, 60], [10, 20, 30], [40]⟩ := by decide +kernel
+
+example :
+    nemhauserTrotterKernel ⟨⟨[], []⟩, 0⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    nemhauserTrotterKernel ⟨⟨[], []⟩, 1⟩ = Buss.noInstance ∧
+    nemhauserTrotterKernel ⟨loopOnly, 0⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    nemhauserTrotterKernel ⟨loopOnly, 2⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    nemhauserTrotterKernel ⟨loopOnly, 3⟩ = Buss.noInstance ∧
+    nemhauserTrotterKernel ⟨star4, 0⟩ = Buss.noInstance ∧
+    nemhauserTrotterKernel ⟨star4, 1⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    nemhauserTrotterKernel ⟨star4, 2⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    nemhauserTrotterKernel ⟨star4, 6⟩ = Buss.noInstance ∧
+    nemhauserTrotterKernel ⟨messyEdge, 0⟩ = Buss.noInstance ∧
+    nemhauserTrotterKernel ⟨messyEdge, 1⟩ = ⟨⟨[0, 1], [(0, 1)]⟩, 1⟩ := by decide +kernel
+
+example :
+    nemhauserTrotterKernel ⟨cycle5, 2⟩ = Buss.noInstance ∧
+    nemhauserTrotterKernel ⟨cycle5, 3⟩ =
+      ⟨⟨[0, 1, 2, 3, 4], [(0, 1), (1, 2), (2, 3), (0, 4), (3, 4)]⟩, 3⟩ ∧
+    nemhauserTrotterKernel ⟨cycle5, 5⟩ = ⟨⟨[], []⟩, 0⟩ ∧
+    nemhauserTrotterKernel ⟨cycle5, 6⟩ = Buss.noInstance ∧
+    nemhauserTrotterKernel ⟨triPlusP3, 2⟩ = Buss.noInstance ∧
+    nemhauserTrotterKernel ⟨triPlusP3, 3⟩ =
+      ⟨⟨[0, 1, 2], [(0, 1), (0, 2), (1, 2)]⟩, 2⟩ := by decide +kernel
+
+example :
+    (⟨star4, 1⟩ : VertexCoverInstance) ∈ VertexCover ∧
+    (⟨loopOnly, 0⟩ : VertexCoverInstance) ∈ VertexCover ∧
+    (⟨cycle5, 2⟩ : VertexCoverInstance) ∉ VertexCover ∧
+    (⟨cycle5, 3⟩ : VertexCoverInstance) ∈ VertexCover ∧
+    (⟨triPlusP3, 2⟩ : VertexCoverInstance) ∉ VertexCover ∧
+    (nemhauserTrotterKernel ⟨cycle5, 3⟩).graph.vertices.length ≤
+      2 * (nemhauserTrotterKernel ⟨cycle5, 3⟩).k ∧
+    (nemhauserTrotterKernel ⟨cycle5, 3⟩).graph.edges.length ≤ 3 * (2 * 3 - 1) ∧
+    (encVertexCoverInstance (nemhauserTrotterKernel ⟨cycle5, 3⟩)).length ≤
+      64 * (3 + 1) ^ 2 * (Nat.log2 (3 + 1) + 1) := by
+  have hK := isKernelization_nemhauserTrotterKernel
+  refine ⟨(nemhauserTrotterKernel_mem_iff _).mp ?_, (nemhauserTrotterKernel_mem_iff _).mp ?_,
+    ?_, (hK.mem_iff _).mp ?_, ?_, length_nemhauserTrotterKernel_vertices_le_k _,
+    length_nemhauserTrotterKernel_edges_le _, hK.length_le _⟩
+  · exact (search_eq_true_iff _).mp (by decide +kernel)
+  · exact (search_eq_true_iff _).mp (by decide +kernel)
+  · rw [← nemhauserTrotterKernel_mem_iff,
+      show nemhauserTrotterKernel ⟨cycle5, 2⟩ = Buss.noInstance by decide +kernel]
+    exact Buss.noInstance_notMem
+  · exact (search_eq_true_iff _).mp (by decide +kernel)
+  · rw [← nemhauserTrotterKernel_mem_iff,
+      show nemhauserTrotterKernel ⟨triPlusP3, 2⟩ = Buss.noInstance by decide +kernel]
+    exact Buss.noInstance_notMem
+
+example : 3 ≤ cycle5.vertexCoverNum := by
+  obtain ⟨S, -, hScov, hScard, -, -⟩ := exists_minCover_nemhauserTrotter cycle5
+  have hhalf := length_nemhauserTrotter_half_le_two_mul_card cycle5 fun u hu v hv hadj =>
+    hScov u (mem_vertices_of_mem_nemhauserTrotter_half hu)
+      v (mem_vertices_of_mem_nemhauserTrotter_half hv) hadj
+  have h5 : (nemhauserTrotter cycle5).half.length = 5 := by decide +kernel
+  omega
+
+example {γ : Type} {enc : γ ↪ List Bool} {x : γ → VertexCoverInstance} {G : γ → Graph}
+    (hx : ComputableInPolyTime x enc encVertexCoverInstance)
+    (hG : ComputableInPolyTime G enc encGraph) :
+    ComputableInPolyTime (fun c => nemhauserTrotter (G c)) enc NemhauserTrotter.encPartition ∧
+      ComputableInPolyTime (fun c => nemhauserTrotterKernel (x c)) enc encVertexCoverInstance := by
+  refine ⟨?_, ?_⟩ <;> fun_prop
+
+end NemhauserTrotter
 
 section Locality
 
