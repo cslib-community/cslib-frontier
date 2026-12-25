@@ -34,10 +34,11 @@ this formalization (neither [77] nor [84] was consulted).
 
 ## Construction
 
-Fix a letter `z` and `k ≥ 1`. The language `zeroRunCode z k m` consists of the words
-`zᵏ c v c'` with letters `c, c' ≠ z` and a word `v` of length `m` that has no infix `zᵏ`. All its
-words have length `m + k + 2`, and it is a solid code (`isSolid_zeroRunCode`): the only
-occurrence of `zᵏ` in a code word is its prefix, and a code word ends with a letter `≠ z`.
+Fix a letter `z` and `k ∈ ℕ`. The language `zeroRunCode z k m` consists of the words `zᵏ c v c'`
+with letters `c, c' ≠ z` and a word `v` of length `m` that has no infix `zᵏ` (so it is empty for
+`k = 0`). All its words have length `m + k + 2`, and it is a solid code (`isSolid_zeroRunCode`):
+the only occurrence of `zᵏ` in a code word is its prefix, and a code word ends with a letter
+`≠ z`.
 
 ## Counting
 
@@ -80,8 +81,8 @@ open Filter
 variable {α : Type*}
 
 /-- The words `zᵏ c v c'` with letters `c, c' ≠ z` and a word `v` of length `m` that has no
-infix `zᵏ`. For `k ≥ 1` this is a solid code of words of length `m + k + 2`
-(`isSolid_zeroRunCode`). -/
+infix `zᵏ`. It is a solid code of words of length `m + k + 2` (`isSolid_zeroRunCode`), empty
+for `k = 0`. -/
 def zeroRunCode (z : α) (k m : ℕ) : Set (List α) :=
   {w | ∃ c v c', c ≠ z ∧ c' ≠ z ∧ v.length = m ∧ ¬List.replicate k z <:+: v ∧
     w = List.replicate k z ++ c :: (v ++ [c'])}
@@ -118,7 +119,7 @@ private theorem replicate_append_ne {z c : α} {k : ℕ} (hc : c ≠ z) {y p q :
   simp only [List.cons_append, List.cons.injEq] at h''
   exact hc (h''.1 ▸ hd.2)
 
-theorem isSolid_zeroRunCode (z : α) {k : ℕ} (hk : 0 < k) (m : ℕ) :
+theorem isSolid_zeroRunCode (z : α) (k m : ℕ) :
     IsSolid (zeroRunCode z k m) := by
   refine ⟨fun h => ?_, fun x hx y hy hxy => hxy.eq_of_length (by
     rw [length_of_mem_zeroRunCode hx, length_of_mem_zeroRunCode hy]), ?_⟩
@@ -126,6 +127,8 @@ theorem isSolid_zeroRunCode (z : α) {k : ℕ} (hk : 0 < k) (m : ℕ) :
     simp at h
   rintro u₁ u₂ u₃ h₁ h₂ h₃ ⟨c₁, v₁, c₁', hc₁, hc₁', -, hv₁, he₁⟩
     ⟨c₂, v₂, c₂', hc₂, hc₂', -, hv₂, he₂⟩
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp at hv₁
   have hy : ¬List.replicate k z <:+: c₁ :: (v₁ ++ [c₁']) := by
     intro hi
     rcases List.infix_cons_iff.1 hi with hpre | hi
@@ -311,9 +314,13 @@ private theorem pow_le_ncard_avoidSet (z : α) {k : ℕ} (hk : 0 < k) {x : ℝ} 
 
 /-- `zeroRunCode z k m` has at least `(r - 1)² xᵐ` words when `1 < x ≤ r` and
 `r - 1 ≤ xᵏ (r - x)`, where `r` is the size of the alphabet. -/
-theorem pow_le_ncard_zeroRunCode (z : α) {k : ℕ} (hk : 0 < k) (m : ℕ) {x : ℝ} (hx : 1 < x)
+theorem pow_le_ncard_zeroRunCode (z : α) {k : ℕ} (m : ℕ) {x : ℝ} (hx : 1 < x)
     (hxr : x ≤ Fintype.card α) (hchar : (Fintype.card α : ℝ) - 1 ≤ x ^ k * (Fintype.card α - x)) :
     ((Fintype.card α : ℝ) - 1) ^ 2 * x ^ m ≤ (zeroRunCode z k m).ncard := by
+  have hk : 0 < k := Nat.pos_of_ne_zero fun h => by
+    subst h
+    simp only [pow_zero, one_mul] at hchar
+    linarith
   set φ : α × List α × α → List α := fun p => List.replicate k z ++ p.1 :: (p.2.1 ++ [p.2.2])
   have hinj : Function.Injective φ := by
     rintro ⟨c, v, c'⟩ ⟨d, v', d'⟩ h
@@ -605,7 +612,7 @@ theorem eventually_exists_isSolid_ncard_ge [Fintype α] (hα : 1 < Fintype.card 
     have : (k : ℝ) + 2 < n := by nlinarith
     exact_mod_cast this.le
   obtain ⟨hx₁, hxr, hchar⟩ := runDelta_admissible hR hk hku'
-  refine ⟨zeroRunCode z k (n - k - 2), isSolid_zeroRunCode z hk _, fun w hw => by
+  refine ⟨zeroRunCode z k (n - k - 2), isSolid_zeroRunCode z k _, fun w hw => by
     rw [length_of_mem_zeroRunCode hw]; omega, ?_⟩
   have hT : 0 ≤ R ^ n * Real.log R / (n * Real.exp (R * Real.log R / (R - 1))) := by positivity
   have hrpow : R ^ (R / (R - 1)) = Real.exp (R * Real.log R / (R - 1)) := by
@@ -618,14 +625,14 @@ theorem eventually_exists_isSolid_ncard_ge [Fintype α] (hα : 1 < Fintype.card 
         mul_le_mul_of_nonneg_right hloss' hT
     _ ≤ (R - 1) ^ 2 * ((1 - runDelta R k) * R) ^ (n - k - 2) :=
         le_pow_runDelta hR hk hkn' hku' h₁ h₂
-    _ ≤ _ := pow_le_ncard_zeroRunCode z hk _ hx₁ hxr hchar
+    _ ≤ _ := pow_le_ncard_zeroRunCode z _ hx₁ hxr hchar
 
 end Asymptotics
 
 /-- Non-vacuity of `pow_le_ncard_zeroRunCode`: over `Bool` with `k = 2`, the base `x = 3/2` is
 admissible, so `zeroRunCode false 2 m` has at least `(3/2)ᵐ` words. -/
 private example (m : ℕ) : ((3 : ℝ) / 2) ^ m ≤ (zeroRunCode false 2 m : Set (List Bool)).ncard := by
-  have := pow_le_ncard_zeroRunCode false (k := 2) (by norm_num) m (x := 3 / 2) (by norm_num)
+  have := pow_le_ncard_zeroRunCode false (k := 2) m (x := 3 / 2) (by norm_num)
     (by simp; norm_num) (by simp; norm_num)
   norm_num at this
   exact this
