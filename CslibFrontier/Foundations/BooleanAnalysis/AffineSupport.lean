@@ -218,7 +218,7 @@ private theorem abs_plane_score (u v w : ℝ) (hu : |u| = 1) (hv : |v| = 1) (hw 
     norm_num
 
 /-- The printed exercise needs to exclude the empty set. It is not a coset in the sense
-of [O'Donnell, §3.1][ODonnell2014], but its indicator has spectral norm zero. -/
+of [O'Donnell, §3.2, p. 72][ODonnell2014], but its indicator has spectral norm zero. -/
 theorem empty_not_coset_and_sum_abs_fourierCoeff_eq_zero :
     (¬ ∃ (H : Submodule Bool (ι → Bool)) (a : ι → Bool),
       ∀ x, x ∈ (∅ : Finset (ι → Bool)) ↔ x + a ∈ H) ∧
