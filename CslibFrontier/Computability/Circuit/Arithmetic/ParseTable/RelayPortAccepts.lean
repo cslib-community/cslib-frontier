@@ -61,7 +61,7 @@ def portTape {D : ℕ} (ports : Fin 4 → BitString D) : BitString (4 * D) :=
   fun j => ports j.divNat j.modNat
 
 /-- Bit `i * D + j` of the port tape is bit `j` of port `i`. -/
-private theorem portTape_apply {D : ℕ} (ports : Fin 4 → BitString D) (i : Fin 4) (j : Fin D)
+theorem portTape_apply {D : ℕ} (ports : Fin 4 → BitString D) (i : Fin 4) (j : Fin D)
     (lt : i.val * D + j.val < 4 * D) : portTape ports ⟨i.val * D + j.val, lt⟩ = ports i j := by
   have index : (⟨i.val * D + j.val, lt⟩ : Fin (4 * D)) = Fin.mkDivMod i j :=
     Fin.ext (by simp only [Fin.mkDivMod, Nat.mkDivMod_def, Nat.mul_comm])
@@ -82,7 +82,7 @@ def paddedPorts {h d D : ℕ} (hd : 2 ≤ d)
   fun i => readPaddedButterflyWord hd words (packetArc pos i)
 
 /-- Bit `j` of port `i` is the bit of the `i`-th packet arc at the slot numbered `j`. -/
-private theorem paddedPorts_apply {h d m : ℕ} {S : Type*} (hd : 2 ≤ d) (e : S ≃ Fin m)
+theorem paddedPorts_apply {h d m : ℕ} {S : Type*} (hd : 2 ≤ d) (e : S ≃ Fin m)
     (words : (a : BinaryLane.Arc h d h) → BitString (paddedButterflyWidth m a))
     (pos : Butterfly.Position h) (i : Fin 4) (j : Fin m) :
     paddedPorts hd words pos i j =
