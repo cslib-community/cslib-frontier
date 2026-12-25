@@ -46,15 +46,14 @@ one.
 * `NativeOwnerSchedule.SelectedBlocks.AllFollowGrid`: every selected refresh follows the fixed
   port grid.
 * `NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords`: a selection chosen from words with
-  fixed-grid certificates.
+  fixed-grid certificates; `ofMatchesGridWords_allFollowGrid` says its refreshes follow the grid.
 
 ## Main results
 
 * `BlockTables.BlockSelection.prepared_heq`: a block selection's contraction is its selection
   contraction, transported to the output network.
 * `NativeOwnerSchedule.SelectedBlocks.exists_of_matchesGridWords`: words with fixed-grid
-  certificates carry a selection whose refreshes all follow the fixed port grid, and
-  `NativeOwnerSchedule.SelectedBlocks.ofMatchesGridWords_allFollowGrid` says so of the chosen one.
+  certificates carry a selection whose refreshes all follow the fixed port grid.
 -/
 
 public section
@@ -137,11 +136,10 @@ selection contraction transported along the output equality of the selection. -/
     (shrinking : SelectedShrinks B.grid B.port suffix history.shrinking
       input choice.middle choice.tape)
     (old : RecordFamily (NumberedPosition n (laneBits B.port suffix B.degrees))) :
-    PreparedContraction input output history.place (history.terminalRecords old).Address := by
-  cases history with
-  | mk middle shrink restored =>
-    cases restored
-    exact (eq_of_heq choice.output).symm ▸
+    PreparedContraction input output history.place (history.terminalRecords old).Address :=
+  match F, history, output, choice, shrinking with
+  | _, ⟨_, _, rfl⟩, _, choice, shrinking =>
+    (eq_of_heq choice.output).symm ▸
       BlockVertexHistory.preparedFromSelection _ old choice.term shrinking
 
 /-- A block selection's prepared contraction is its selection contraction, transported to the
