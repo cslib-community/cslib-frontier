@@ -260,18 +260,13 @@ theorem exists_nsr_unary_nonneg_of_isRefutation {φ : CNF V} {Ds : List (Clause 
       NS.IsProof (φ.toPCRPolys ℤ) P 1 ∧ 2 * NS.degree (φ.toPCRPolys ℤ) P ≤ 3 * W + 2 ∧
       (∀ i, (∃ K ∈ φ, (φ.toPCRPolys ℤ).get i = K.toPCRPoly ℤ) → ∀ m, 0 ≤ (P i).coeff m) ∧
       coeffCost Int.natAbs P ≤ Ds.length + (Ds.length + 1) ^ 3 := by
-  have hmem : ∀ t ∈ Ds.map (fun D => (⟨1, D⟩ : WeightedClause ℤ V)),
-      t.weight = 1 ∧ t.clause ∈ Ds := by
-    intro t ht
-    obtain ⟨D, hD, rfl⟩ := List.mem_map.1 ht
-    exact ⟨rfl, hD⟩
   obtain ⟨P, h1, h2, h3, h4⟩ := exists_nsr_unary_of_isWeightedRefutation
-    (h.isWeightedRefutation (R := ℤ)) (fun t ht => hW t.clause (hmem t ht).2)
+    (h.isWeightedRefutation (R := ℤ)) (fun t ht => hW t.clause (weight_eq_one_of_mem_map ht).2)
     (Subsemiring.nonneg ℤ) fun t ht => by
-      rw [(hmem t ht).1]
+      rw [(weight_eq_one_of_mem_map ht).1]
       exact Subsemiring.mem_nonneg.2 zero_le_one
   have hu : unarySize (Ds.map fun D => (⟨1, D⟩ : WeightedClause ℤ V)) = Ds.length := by
-    rw [unarySize_eq_length fun t ht => Or.inl (hmem t ht).1, List.length_map]
+    rw [unarySize_eq_length fun t ht => Or.inl (weight_eq_one_of_mem_map ht).1, List.length_map]
   rw [hu, List.length_map] at h4
   exact ⟨P, h1, h2, fun i hi m => Subsemiring.mem_nonneg.1 (h3 i hi m),
     h4.trans (le_of_eq (by ring))⟩

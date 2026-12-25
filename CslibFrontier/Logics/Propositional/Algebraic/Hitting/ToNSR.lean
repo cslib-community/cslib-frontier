@@ -215,15 +215,10 @@ theorem exists_nsr_of_isRefutation {φ : CNF V} {Ds : List (Clause V)} (h : IsRe
       2 * NS.degree (φ.toPCRPolys ℤ) P ≤ 3 * W + 2 ∧
       (∀ i m, |(P i).coeff m| ≤ Ds.length + 1) ∧
       ∀ i, (∃ K ∈ φ, (φ.toPCRPolys ℤ).get i = K.toPCRPoly ℤ) → ∀ m, 0 ≤ (P i).coeff m := by
-  have hmem : ∀ t ∈ Ds.map (fun D => (⟨1, D⟩ : WeightedClause ℤ V)),
-      t.weight = 1 ∧ t.clause ∈ Ds := by
-    intro t ht
-    obtain ⟨D, hD, rfl⟩ := List.mem_map.1 ht
-    exact ⟨rfl, hD⟩
   obtain ⟨P, h1, h2, h3, h4, h5⟩ := exists_nsr_of_isWeightedRefutation
-    (h.isWeightedRefutation (R := ℤ)) (fun t ht => hW t.clause (hmem t ht).2)
+    (h.isWeightedRefutation (R := ℤ)) (fun t ht => hW t.clause (weight_eq_one_of_mem_map ht).2)
     (Subsemiring.nonneg ℤ) fun t ht => by
-      rw [(hmem t ht).1]
+      rw [(weight_eq_one_of_mem_map ht).1]
       exact Subsemiring.mem_nonneg.2 zero_le_one
   refine ⟨P, h1, by simpa using h2, h3, fun i m => ?_,
     fun i hi m => Subsemiring.mem_nonneg.1 (h4 i hi m)⟩

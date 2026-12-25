@@ -129,6 +129,14 @@ theorem IsRefutation.isWeightedRefutation {R : Type*} [AddMonoidWithOne R] [NeZe
   · intro σ
     rw [weightSum_map_one, h.countP_eq_one σ, Nat.cast_one]
 
+/-- A term of a list of clauses read with all weights `1` has weight `1` and a clause of the
+list. -/
+theorem weight_eq_one_of_mem_map {R : Type*} [One R] {L : List (Clause V)}
+    {t : WeightedClause R V} (ht : t ∈ L.map fun D => (⟨1, D⟩ : WeightedClause R V)) :
+    t.weight = 1 ∧ t.clause ∈ L := by
+  obtain ⟨D, hD, rfl⟩ := List.mem_map.1 ht
+  exact ⟨rfl, hD⟩
+
 end Definitions
 
 section Cubes
