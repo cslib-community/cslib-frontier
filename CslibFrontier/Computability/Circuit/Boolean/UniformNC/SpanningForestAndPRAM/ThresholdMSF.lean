@@ -583,42 +583,34 @@ private theorem thresholdUSTCON_reachable_imp {n : ℕ} (es : List (WeightedEdge
       (rawThresholdUSTCON es i).s (rawThresholdUSTCON es i).t →
       (strictLighterGraph es i).Reachable (es[i.val]).u (es[i.val]).v := by
   intro h
-  have hres : (strictLighterGraph es i).Reachable
-      (slotVertex es (rawThresholdUSTCON es i).s)
-      (slotVertex es (rawThresholdUSTCON es i).t) := by
-    refine h.map_of_adj_reachable (slotVertex es)
-      fun (a b : Fin (2 * (toRawEdges es).length)) hadj => ?_
-    have hadj' : thresholdAdj n (toRawEdges es) i.val a.val b.val = true := hadj
-    dsimp only [thresholdAdj] at hadj'
-    split_ifs at hadj' with hab hep hdiv
-    · have hslot : slotVertex es a = slotVertex es b :=
-        Fin.ext (by rw [slotVertex_val, slotVertex_val, hep])
-      rw [hslot]
-    · rw [Bool.and_eq_true] at hadj'
-      have hlen := length_toRawEdges es
-      let j : Fin es.length := ⟨a.val / 2, by omega⟩
-      have hraw_j : (toRawEdges es).getD (a.val / 2) ⟨0, 0, 0⟩ =
-          ⟨(es[j.val]).u.val, (es[j.val]).v.val, (es[j.val]).weight⟩ := rawEdges_getD es j
-      have hne_j : (es[j.val]).u ≠ (es[j.val]).v := fun h => by
-        obtain ⟨_, _, hne⟩ := of_decide_eq_true (hraw_j ▸ hadj'.1)
-        exact hne (congrArg Fin.val h)
-      have hlt_j : msfTieWeight es.length (es[j.val]).weight j.val <
-          msfTieWeight es.length (es[i.val]).weight i.val := by
-        have hlt := of_decide_eq_true hadj'.2
-        rw [hraw_j, rawEdges_getD es i] at hlt
-        simpa only [hlen] using hlt
-      refine SimpleGraph.Adj.reachable ?_
-      rw [strictLighterGraph_adj_iff]
-      refine ⟨fun h => hep (by rw [← slotVertex_val, ← slotVertex_val, h]),
-        j, hne_j, hlt_j, ?_⟩
-      dsimp only [slotVertex]
-      rcases Nat.mod_two_eq_zero_or_one a.val with ha0 | ha1 <;>
-        rcases Nat.mod_two_eq_zero_or_one b.val with hb0 | hb1
-      · omega
-      · exact Or.inl ⟨by simp [ha0, j], by simp [hb1, ← hdiv, j]⟩
-      · exact Or.inr ⟨by simp [hb0, ← hdiv, j], by simp [ha1, j]⟩
-      · omega
-  simpa only [rawThresholdUSTCON, slotVertex_even es i, slotVertex_odd es i] using hres
+  simpa only [rawThresholdUSTCON, slotVertex_even es i, slotVertex_odd es i] using
+    h.map_of_adj_reachable (slotVertex es)
+      fun (a b : Fin (2 * (toRawEdges es).length)) hadj => by
+      have hadj' : thresholdAdj n (toRawEdges es) i.val a.val b.val = true := hadj
+      dsimp only [thresholdAdj] at hadj'
+      split_ifs at hadj' with hab hep hdiv
+      · rw [Fin.ext (by rw [slotVertex_val, slotVertex_val, hep] :
+          (slotVertex es a).val = (slotVertex es b).val)]
+      · rw [Bool.and_eq_true] at hadj'
+        have hlen := length_toRawEdges es
+        let j : Fin es.length := ⟨a.val / 2, by omega⟩
+        have hraw_j : (toRawEdges es).getD (a.val / 2) ⟨0, 0, 0⟩ =
+            ⟨(es[j.val]).u.val, (es[j.val]).v.val, (es[j.val]).weight⟩ := rawEdges_getD es j
+        have hne_j : (es[j.val]).u ≠ (es[j.val]).v := fun h => by
+          obtain ⟨_, _, hne⟩ := of_decide_eq_true (hraw_j ▸ hadj'.1)
+          exact hne (congrArg Fin.val h)
+        have hlt_j : msfTieWeight es.length (es[j.val]).weight j.val <
+            msfTieWeight es.length (es[i.val]).weight i.val := by
+          simpa only [hraw_j, rawEdges_getD es i, hlen] using of_decide_eq_true hadj'.2
+        refine SimpleGraph.Adj.reachable ((strictLighterGraph_adj_iff ..).mpr
+          ⟨fun h => hep (by rw [← slotVertex_val, ← slotVertex_val, h]), j, hne_j, hlt_j, ?_⟩)
+        dsimp only [slotVertex]
+        rcases Nat.mod_two_eq_zero_or_one a.val with ha0 | ha1 <;>
+          rcases Nat.mod_two_eq_zero_or_one b.val with hb0 | hb1
+        · omega
+        · exact Or.inl ⟨by simp [ha0, j], by simp [hb1, ← hdiv, j]⟩
+        · exact Or.inr ⟨by simp [hb0, ← hdiv, j], by simp [ha1, j]⟩
+        · omega
 
 private theorem thresholdUSTCON_reachable_of {n : ℕ} (es : List (WeightedEdge n ℕ))
     (i : Fin es.length) :
@@ -630,13 +622,10 @@ private theorem thresholdUSTCON_reachable_of {n : ℕ} (es : List (WeightedEdge 
       slotVertex es a = slotVertex es b → (rawThresholdUSTCON es i).graph.Reachable a b := by
     intro a b h
     by_cases hab : a = b
-    · exact hab ▸ SimpleGraph.Reachable.rfl
+    · exact hab ▸ .rfl
     · refine SimpleGraph.Adj.reachable ?_
       change thresholdAdj n (toRawEdges es) i.val a.val b.val = true
-      have hep : rawEdgeEndpoint (toRawEdges es) a.val =
-          rawEdgeEndpoint (toRawEdges es) b.val := by
-        rw [← slotVertex_val, ← slotVertex_val, h]
-      simp [thresholdAdj, show a.val ≠ b.val from fun he => hab (Fin.ext he), hep]
+      simp [thresholdAdj, Fin.val_ne_of_ne hab, ← slotVertex_val, h]
   intro h
   refine Cslib.ForMathlib.SimpleGraph.Reachable.lift_of_connected_fibers h (slotVertex es)
     (slotVertex_even es i _) (slotVertex_odd es i _) heq_reach fun x y hadj => ?_
@@ -646,21 +635,14 @@ private theorem thresholdUSTCON_reachable_of {n : ℕ} (es : List (WeightedEdge 
   have huSlot : slotVertex es uSlot = (es[j.val]).u := slotVertex_even es j uSlot.isLt
   have hvSlot : slotVertex es vSlot = (es[j.val]).v := slotVertex_odd es j vSlot.isLt
   have huv_adj : (rawThresholdUSTCON es i).graph.Adj uSlot vSlot := by
-    change thresholdAdj n (toRawEdges es) i.val uSlot.val vSlot.val = true
-    dsimp only [thresholdAdj]
-    rw [ite_eq_right (show uSlot.val ≠ vSlot.val by
-          dsimp only [uSlot, vSlot]
-          omega)]
+    change thresholdAdj n (toRawEdges es) i.val (2 * j.val) (2 * j.val + 1) = true
+    simp only [thresholdAdj, show 2 * j.val ≠ 2 * j.val + 1 by omega, ↓reduceIte]
     split_ifs with h2 h3
     · rfl
-    · rw [show uSlot.val / 2 = j.val by
-          dsimp only [uSlot]
-          omega, Bool.and_eq_true, rawEdgeValid, rawEdgeLighter, rawEdges_getD es j,
-        rawEdges_getD es i, hlen, decide_eq_true_iff, decide_eq_true_iff]
+    · rw [show (2 * j.val) / 2 = j.val by omega, Bool.and_eq_true, rawEdgeValid, rawEdgeLighter,
+        rawEdges_getD es j, rawEdges_getD es i, hlen, decide_eq_true_iff, decide_eq_true_iff]
       exact ⟨⟨(es[j.val]).u.isLt, (es[j.val]).v.isLt, fun h => hne_j (Fin.ext h)⟩, hlt_j⟩
-    · exfalso
-      dsimp only [uSlot, vSlot] at h3
-      omega
+    · omega
   rcases hpair with ⟨hux, hvy⟩ | ⟨huy, hvx⟩
   · exact ⟨uSlot, vSlot, huSlot.trans hux, hvSlot.trans hvy, huv_adj.reachable⟩
   · exact ⟨vSlot, uSlot, hvSlot.trans hvx, huSlot.trans huy, huv_adj.symm.reachable⟩
