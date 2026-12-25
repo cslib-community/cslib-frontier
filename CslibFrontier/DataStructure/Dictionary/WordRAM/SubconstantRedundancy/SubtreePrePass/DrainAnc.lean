@@ -23,7 +23,8 @@ Section 5.5, Algorithm 4). Provides the three single-key Word-RAM subroutines an
 waiting-list invariants used to drain a rebuilt subtree root's waiting list at level
 `2 ≤ ℓ₀ ≤ depth`, each with its own minimal precondition and frame:
 
-1. **Active waiting-list invariants**: `WaitListActiveInv` (with `WaitListActiveInv.remove`),
+1. **Active waiting-list invariants**: `WaitListActiveInv` (with `WaitListActiveInv.remove`,
+   `WaitListActiveInv.pop`, and `WaitListActiveInv.eq_empty_of_nil`),
    `AncWaitAt` (with `AncWaitAt.congr`, `AncWaitAt.congr_of_wait_ne`, and `AncWaitAt.of_empty`),
    and `AncWaitDisj` (with `AncWaitDisj.of_outside`) track filtered strict-ancestor waiting lists
    in exact `List.filter` order relative to an entry memory `mem_in`.
@@ -76,16 +77,18 @@ waiting-list invariants used to drain a rebuilt subtree root's waiting list at l
 
 ## Main results
 
-* `WaitListActiveInv.remove`, `AncWaitAt.congr`, `AncWaitAt.congr_of_wait_ne`,
-  `AncWaitAt.of_empty`, `AncWaitDisj.of_outside`: single-key removal, bitstream-slice and
-  distinct-level waiting-list congruence, empty-drained-set initialization, and
-  outside-region disjointness for waiting-list invariants.
-* `realizes_drainAncWalkGen`, `drainAncWalk_spec`: `Realizes .exact` (`work = 0`) and canonical
-  pre-forest `Memory.FramedTriple` (`cost ≤ 170 * (ℓ₀ - 1)`) for `drainAncWalkGenProg`.
-* `realizes_drainLocateAncGen`, `memoryCost_drainLocateAnc_pos`, `DrainBaseCtx.of_frame`,
-  `drainLocateAnc_spec`: `Realizes .exact` (`work = 0`), unconditional positive memory cost,
-  context transport across pre-forest writes, and read-only `Memory.FramedTriple` (`cost ≤ 270`)
-  for `drainLocateAncGenProg`.
+* `WaitListActiveInv.remove`, `WaitListActiveInv.pop`, `WaitListActiveInv.eq_empty_of_nil`,
+  `AncWaitAt.congr`, `AncWaitAt.congr_of_wait_ne`, `AncWaitAt.of_empty`, `AncWaitDisj.of_outside`:
+  single-key removal, head pop, and exhaustion, plus bitstream-slice and distinct-level
+  waiting-list congruence, empty-drained-set initialization, and outside-region disjointness for
+  waiting-list invariants.
+* `realizes_drainAncWalkGen`, `DrainWalkPost.node_or_root`, `drainAncWalk_spec`: `Realizes .exact`
+  (`work = 0`), root-or-inner ancestor node resolution, and canonical pre-forest
+  `Memory.FramedTriple` (`cost ≤ 170 * (ℓ₀ - 1)`) for `drainAncWalkGenProg`.
+* `realizes_drainLocateAncGen`, `memoryCost_drainLocateAnc_pos`, `DrainLocPost.sExt_lt_tableCap`,
+  `DrainBaseCtx.of_frame`, `drainLocateAnc_spec`: `Realizes .exact` (`work = 0`), unconditional
+  positive memory cost, located-slot capacity bound, context transport across pre-forest writes,
+  and read-only `Memory.FramedTriple` (`cost ≤ 270`) for `drainLocateAncGenProg`.
 * `realizes_drainWriteAndEmitGen`, `drainWriteAndEmit_spec`: `Realizes .exact` (`work = 0`) and
   canonical `Memory.FramedTriple`
   (`cost ≤ 136 + idCompressorCostBound P ℓ₀ P.cap + drainStepDownCost P m ℓ₀`) for
@@ -198,6 +201,60 @@ theorem WaitListActiveInv.remove
       hxD (hinj (Finset.mem_filter.mp hx).1 hy_act he ▸ Finset.mem_insert_self y D)
     rw [wl.lookup_remove, Function.update_of_ne hid_ne]
     exact hinv.lookup_eq x hx fun hd => hxD (Finset.mem_insert_of_mem hd)
+
+/-- Popping a nonempty waiting list satisfying `WaitListActiveInv` yields a fresh waiting key
+`y ∉ D` whose `(idAt m y, idAt (m - 1) y)` pair is the popped head entry, splits `wl.entries` at
+that head, and advances `WaitListActiveInv` to `insert y D` under `idAt m` injectivity. -/
+theorem WaitListActiveInv.pop
+    (hinv : WaitListActiveInv seeds S_dom sl m h2m hmd u D wl)
+    (hinj : Set.InjOn (seeds.idAt m (Nat.one_le_of_lt h2m) hmd) (seeds.activeAt S_dom m hmd u))
+    (hne : wl.dom.Nonempty) :
+    ∃ (y : Fin P.paddedUniv) (wl' : WaitingList (P.idBits m) (P.idBits (m - 1)) (P.waitCap m)),
+      let idM := seeds.idAt m (Nat.one_le_of_lt h2m) hmd y
+      let idP := seeds.idAt (m - 1) (Nat.le_sub_one_of_lt h2m) ((Nat.sub_le m 1).trans hmd) y
+      y ∈ (seeds.activeAt S_dom m hmd u).filter (fun x => sl x < m) ∧
+      y ∉ D ∧
+      wl.pop hne = ((idM, idP), wl') ∧
+      wl.entries = (idM, idP) :: wl'.entries ∧
+      WaitListActiveInv seeds S_dom sl m h2m hmd u (insert y D) wl' := by
+  obtain ⟨y, hy_sd, hy_id⟩ := Finset.mem_image.mp (hinv.dom_eq ▸ wl.pop_fst_mem_dom hne)
+  obtain ⟨hy_W, hy_nD⟩ := Finset.mem_sdiff.mp hy_sd
+  have hy_prev := Option.some.inj
+    ((wl.lookup_pop_fst hne).symm.trans (hy_id ▸ hinv.lookup_eq y hy_W hy_nD))
+  have hpe : wl.popEntry hne = (seeds.idAt m (Nat.one_le_of_lt h2m) hmd y,
+      seeds.idAt (m - 1) (Nat.le_sub_one_of_lt h2m) ((Nat.sub_le m 1).trans hmd) y) :=
+    Prod.ext hy_id.symm hy_prev
+  have hpop := wl.pop_eq_head_remove hne
+  have hhd_eq : wl.entries.head (mt wl.entries_eq_nil_iff_dom_empty.mp hne.ne_empty) =
+      wl.popEntry hne := (congrArg Prod.fst hpop).symm
+  refine ⟨y, wl.remove (seeds.idAt m (Nat.one_le_of_lt h2m) hmd y), hy_W, hy_nD, ?_, ?_,
+    hinv.remove hinj (Finset.mem_filter.mp hy_W).1⟩
+  · dsimp only at hpop
+    rw [hpop, hhd_eq, hpe]
+  · have hnd := wl.nodup_fst
+    rcases hent : wl.entries with _ | ⟨hd, rest⟩
+    · exact absurd (wl.entries_eq_nil_iff_dom_empty.mp hent) hne.ne_empty
+    · have hhd : hd = (seeds.idAt m (Nat.one_le_of_lt h2m) hmd y,
+          seeds.idAt (m - 1) (Nat.le_sub_one_of_lt h2m) ((Nat.sub_le m 1).trans hmd) y) := by
+        simpa only [hent, List.head_cons, hpe] using hhd_eq
+      rw [wl.entries_remove, hent, hhd, List.filter_cons, bne_self_eq_false,
+        ite_eq_right Bool.false_ne_true, List.filter_eq_self.mpr]
+      rw [hent, hhd, List.map_cons, List.nodup_cons] at hnd
+      exact fun q hq => bne_iff_ne.mpr fun he => hnd.1 (List.mem_map.mpr ⟨q, hq, he⟩)
+
+/-- Once `wl.entries = []`, a waiting list satisfying `WaitListActiveInv` with `D` contained in the
+waiting set equals `WaitingList.empty` and has drained the entire waiting set. -/
+theorem WaitListActiveInv.eq_empty_of_nil
+    (hinv : WaitListActiveInv seeds S_dom sl m h2m hmd u D wl)
+    (hsub : D ⊆ (seeds.activeAt S_dom m hmd u).filter fun x => sl x < m)
+    (hnil : wl.entries = []) :
+    wl = WaitingList.empty (P.idBits m) (P.idBits (m - 1)) (P.waitCap m) ∧
+      D = (seeds.activeAt S_dom m hmd u).filter fun x => sl x < m :=
+  ⟨Eq.mpr (WaitingList.mk.injEq ..) (hnil.trans
+      ((WaitingList.empty _ _ _).entries_eq_nil_iff_dom_empty.mpr WaitingList.dom_empty).symm),
+    Finset.Subset.antisymm hsub (Finset.sdiff_eq_empty_iff_subset.mp
+      (Finset.image_eq_empty.mp (hinv.dom_eq.symm.trans
+        (wl.entries_eq_nil_iff_dom_empty.mp hnil))))⟩
 
 private theorem WaitListActiveInv.notMem_of_le
     (hinv : WaitListActiveInv seeds S_dom sl m h2m hmd u D wl)
@@ -526,6 +583,23 @@ structure DrainWalkPost (h : ValidRegime U V n R p_min q_min p_max q_max) (w bas
   outside_eq : ∀ off width, AncWaitDisj h w base ℓ₀ u₀ off width →
     readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w t.mem =
       readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s₀.mem
+
+/-- Resolve the level-`sl y` ancestor node index from `DrainWalkPost`, selecting root `u₁` when
+`out.lvl = 1` and `out.node` when `2 ≤ out.lvl`. -/
+theorem DrainWalkPost.node_or_root {w base ℓ₀ : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth} {seeds : (canonicalSchedule h).SeedAssignment}
+    {S_dom D_prev : Finset (Fin (canonicalSchedule h).paddedUniv)}
+    {sl : Fin (canonicalSchedule h).paddedUniv → ℕ} {u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)}
+    {y : Fin (canonicalSchedule h).paddedUniv} {hsl1 : 1 ≤ sl y} {hsl_lt : sl y < ℓ₀}
+    {mem_in : ℕ → ℕ} {s₀ t : Memory.State} {out : DrainWalkOut}
+    (hp : DrainWalkPost h w base ℓ₀ hℓ₀ seeds S_dom D_prev sl u₀ y hsl1 hsl_lt mem_in s₀ out t) :
+    (if out.lvl = 1 then ((canonicalSchedule h).ancestorAt (hsl1.trans hsl_lt.le) u₀).val
+      else out.node) = ((canonicalSchedule h).ancestorAt hsl_lt.le u₀).val := by
+  rw [hp.result_lvl]
+  split_ifs with hm1
+  · rw [TreeSchedule.ancestorAt_val, TreeSchedule.ancestorAt_val, hm1]
+  · exact hp.result_node (Nat.lt_of_le_of_ne hsl1 (Ne.symm hm1))
 
 section WalkSpec
 
@@ -954,6 +1028,24 @@ structure DrainLocPost (h : ValidRegime U V n R p_min q_min p_max q_max) (w base
         some (st_base.seeds.idAt m h1m (hm_lt.le.trans hℓ₀) y) ∧
       readBitsAt tl.mm.streamBase (ie.payloadBitOff + out.sExt * innerSlotBits ie + ie.quotBits)
         (valLowBitsOf h) w mem_base = vy.val % 2 ^ valLowBitsOf h
+
+/-- The located slot index `out.sExt` in `DrainLocPost` lies strictly below `P.tableCap m` whenever
+root `u₁`'s base active count is at most `P.tableCap 1`. -/
+theorem DrainLocPost.sExt_lt_tableCap {w base ℓ₀ m : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max}
+    {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth} {h1m : 1 ≤ m} {hm_lt : m < ℓ₀}
+    {st_base : (canonicalSchedule h).TreeState} {vals_pre : ℕ → ℕ → ℕ}
+    {u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)}
+    {y : Fin (canonicalSchedule h).paddedUniv} {vy : Fin (canonicalSchedule h).valBound}
+    {mem_base : ℕ → ℕ} {s t : Memory.State} {out : DrainLocOut}
+    (hloc : DrainLocPost h w base ℓ₀ m hℓ₀ h1m hm_lt st_base vals_pre u₀ y vy mem_base s out t)
+    (hcnt_tc : readRootCount (canonicalTreeLayout h w base).fe mem_base
+      ((canonicalSchedule h).ancestorAt (h1m.trans hm_lt.le) u₀).val ≤
+      (canonicalSchedule h).tableCap 1) :
+    out.sExt < (canonicalSchedule h).tableCap m := by
+  rcases eq_or_ne m 1 with rfl | hm1
+  · exact (hloc.lvl1_case rfl).1.trans_le hcnt_tc
+  · exact (hloc.inner_case (Nat.lt_of_le_of_ne h1m (Ne.symm hm1))).1
 
 section LocateSpec
 
