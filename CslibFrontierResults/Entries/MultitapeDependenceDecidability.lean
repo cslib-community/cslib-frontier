@@ -45,9 +45,10 @@ register_result "multitape-automaton-dependence-decidability" where
     notMem_iff_inter_pi_eq_empty is the statement before it on p. 579 (L is D-independent iff ω_D \
     ∩ Lⁿ = ∅ for an (n + 1)-dependence system D and a relation ω_D with the two listed conditions, \
     the second stated as Set.range t = L for dependent sets L with at most n elements), proved \
-    over any ambient type; D is a system of sets of words in X*, and a source system on nonempty \
-    words is recovered by also declaring every set containing λ dependent and accepting the tuples \
-    with an empty component; the computable definition \
+    over any ambient type; D is a system of sets of words in X*; for n ≥ 1 a source system on \
+    nonempty words is recovered by also declaring every set containing λ dependent and accepting \
+    the tuples with an empty component, and for n = 0 IsNDependenceSystem 1 D forces D = ∅, so no \
+    extension is needed; the computable definition \
     Cslib.Language.decidableNotMemAcceptsOfMultitape combines it with Theorem 9.3 to decide \
     D-independence of the language of a finite DFA. The chapter cites [62] (not consulted here) \
     and gives no proofs; the proofs are this formalization's own. Not covered: other abstract \

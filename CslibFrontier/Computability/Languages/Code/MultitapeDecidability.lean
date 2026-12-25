@@ -43,10 +43,13 @@ as for the decision procedures of Table 9.1. The second condition on `ω_D` (p. 
 `n` onto `k`; equivalently, the set is `Set.range t` for a tuple `t` in `ω_D`.
 
 Here `D` is a system of sets of words in `X*`, while the chapter's dependence systems consist of
-sets of nonempty words. A source system `D` is recovered by also declaring every set that contains
-`λ` dependent and adding to the automaton the finite-state relation "some component is empty", so
-that the second condition also covers these sets; the prefix-code example in the test file does
-exactly this.
+sets of nonempty words. For `n ≥ 1`, a source `(n + 1)`-dependence system `D` is recovered by also
+declaring every set that contains `λ` dependent (still an `(n + 1)`-dependence system, with the
+witness `{λ}`) and adding to the automaton the finite-state relation "some component is empty", so
+that the second condition also covers these sets. For `n = 0` no extension is needed:
+`IsNDependenceSystem 1 D` forces `D = ∅`, and the theorems here cover that case directly. The
+prefix-code example in the test file supplies the needed tuples for the sets containing `λ` in its
+own way: it accepts `(λ, λ)` and `(λ, w)` for `w ≠ λ`, and rejects `(w, λ)` for `w ≠ λ`.
 
 ## Main definitions
 
@@ -71,7 +74,7 @@ exactly this.
 
 The test file `CslibFrontierTests.Computability.Languages.RegularCodeProperties` instantiates
 Theorem 9.4 for prefix codes (a finite-state row of Table 9.2, `n = 2`) with a two-tape
-automaton for proper-prefix pairs, and runs both theorems on both outcomes.
+automaton for proper-prefix pairs and the pair `(λ, λ)`, and runs both theorems on both outcomes.
 
 ## References
 
