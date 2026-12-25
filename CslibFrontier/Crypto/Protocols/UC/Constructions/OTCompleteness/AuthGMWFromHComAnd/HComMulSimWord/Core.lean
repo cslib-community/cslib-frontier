@@ -36,9 +36,10 @@ decoded states):
 3. **Compact party-`0` OT marker and trailing `hcom`:** `hComMulSim` never reads `p0.bits` or
    `p1.bits` and only stores all-zero pairs in `p0.otData`, so `MulP0SimWord.otStarted` tracks only
    the started `(mId, j)` pairs. `hcom : HComAndWordState` is the trailing unframed field of
-   `HComMulSimWordState`. Because `HComAndWordState.toHComAndState` is unexposed, `andSlotIsIdle`
-   and `andSlotIsVerified` inspect AND-slot status via `HComAndWordState.stepBackdoor` on scratch
-   copies without modifying `AndWordState.lean`.
+   `HComMulSimWordState`. Although `HComAndWordState.toHComAndState_andSlots` is already public,
+   `andSlotIsIdle` and `andSlotIsVerified` inspect AND-slot status via
+   `HComAndWordState.stepBackdoor` on scratch copies as a polytime-reuse convenience without
+   modifying `AndWordState.lean`.
 
 ## Main definitions
 
@@ -293,7 +294,7 @@ def allContainsPair (l : List (ℕ × ℕ)) (mId K : ℕ) : Bool :=
   (List.range K).foldl (fun acc j => acc && l.contains (mId, j)) true
 
 /-- Clear `sender`'s abort flag on a scratch copy of `h` so `queryAnd` distinguishes `.idle` from
-`.aborted` without exposing `HComAndWordState.toHComAndState`. -/
+`.aborted` via `HComAndWordState.stepBackdoor`. -/
 def clearBankAbort (h : HComAndWordState) (sender : Fin 2) : HComAndWordState :=
   let bk := h.hcom.bank sender
   { h with hcom := h.hcom.setBank sender { bk with aborted := false } }

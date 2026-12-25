@@ -62,7 +62,8 @@ public section
 namespace Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal
 
 open Cslib.BitString
-open Cslib.ForMathlib.List (lookup_cons_eq_functionUpdate contains_cons_eq_functionUpdate)
+open Cslib.ForMathlib.List (lookup_cons_eq_functionUpdate contains_cons_eq_functionUpdate
+  lookup_pair_cons_eq_functionUpdate)
 
 /-! ### Reachable invariant on `HComMulState` -/
 
@@ -78,11 +79,6 @@ theorem idealWF_init (c : ℕ) (C : Finset (Fin 2)) : IdealWF c (HComMulState.in
 private theorem hcom_stepSender_cap (x : HComInput) (b : HComState) :
     (b.stepSender x).2.cap = b.cap := by
   cases x <;> dsimp only [HComState.stepSender] <;> split_ifs
-  all_goals rfl
-
-private theorem hcom_stepBackdoor_cap (q : HComBackdoor) (b : HComState) :
-    (b.stepBackdoor q).2.cap = b.cap := by
-  cases q <;> dsimp only [HComState.stepBackdoor] <;> split_ifs
   all_goals rfl
 
 private theorem hcomAnd_stepInput_cap (i : Fin 2) (x : HComAndInput) (h : HComAndState) :
@@ -101,23 +97,6 @@ private theorem hcomAnd_stepInput_cap (i : Fin 2) (x : HComAndInput) (h : HComAn
     cases h.andSlots (1 - i) idD <;> dsimp only
     split_ifs <;> rfl
 
-private theorem hcomAnd_stepBackdoor_cap (q : HComAndBackdoor) (h : HComAndState) :
-    ((h.stepBackdoor q).2.hcom.bank 0).cap = (h.hcom.bank 0).cap := by
-  cases q with
-  | hcom bq =>
-    dsimp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor]
-    by_cases hi : (0 : Fin 2) = bq.sender
-    · rw [hi, Function.update_self, hcom_stepBackdoor_cap]
-    · simp only [Function.update_of_ne hi]
-  | queryAnd sender idD | abortAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor]
-    cases h.andSlots sender idD <;> rfl
-  | deliverAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor]
-    split_ifs
-    · cases h.andSlots sender idD <;> rfl
-    · rfl
-
 private theorem idealWF_setMul_sameReq {c mId : ℕ} {s : HComMulState} {slot : MulSlot}
     (hs : IdealWF c s) (hreq : slot.req = (s.mulSlots mId).req) :
     IdealWF c (s.setMul mId slot) := by
@@ -131,15 +110,8 @@ private theorem idealWF_setMul_sameReq {c mId : ℕ} {s : HComMulState} {slot : 
     exact hs.2 m' i sp h
 
 private theorem idealWF_setBankBit {c : ℕ} {s : HComMulState} (hs : IdealWF c s)
-    (p : Fin 2) (id : ℕ) (b : Bool) : IdealWF c (s.setBankBit p id b) := by
-  refine ⟨?_, hs.2⟩
-  dsimp only [HComMulState.cap, HComMulState.setBankBit]
-  by_cases hp : (0 : Fin 2) = p
-  · subst hp
-    rw [Function.update_self]
-    exact hs.1
-  · rw [Function.update_of_ne hp]
-    exact hs.1
+    (p : Fin 2) (id : ℕ) (b : Bool) : IdealWF c (s.setBankBit p id b) :=
+  ⟨(s.setBankBit_bank_cap p id b 0).trans hs.1, hs.2⟩
 
 /-- `HComMulState.stepInput` preserves `IdealWF c`. -/
 theorem idealWF_stepInput {c : ℕ} {s : HComMulState} (hs : IdealWF c s)
@@ -196,7 +168,7 @@ theorem idealWF_stepBackdoor {c : ℕ} {s : HComMulState} (hs : IdealWF c s)
     (h : (r, s') ∈ (s.stepBackdoor q).eval.support) : IdealWF c s' := by
   cases q with
   | hcomAnd bq =>
-    exact idealWF_of_mem_pure h ⟨(hcomAnd_stepBackdoor_cap bq s.hcomAnd).trans hs.1, hs.2⟩
+    exact idealWF_of_mem_pure h ⟨(HComAndState.stepBackdoor_cap s.hcomAnd bq 0).trans hs.1, hs.2⟩
   | queryMul _ =>
     dsimp only [HComMulState.stepBackdoor] at h
     split_ifs at h <;> exact idealWF_of_mem_pure h hs
@@ -272,43 +244,6 @@ theorem idealWF_runWith {α : Type} (cap : ℕ → ℕ) (C : Finset (Fin 2)) {c 
 
 /-! ### Association-list update and pure helper laws -/
 
-/-- Prepending `((m, j), v)` to a `(ℕ × ℕ) × β` association list updates curried lookup. -/
-theorem lookup_cons_2d {β : Type} (m j : ℕ) (v : β) (l : List ((ℕ × ℕ) × β)) :
-    (fun m' j' => (((m, j), v) :: l).lookup (m', j')) =
-      Function.update (fun m' j' => l.lookup (m', j')) m
-        (Function.update (fun j' => l.lookup (m, j')) j (some v)) := by
-  funext m' j'
-  rw [congrFun (lookup_cons_eq_functionUpdate (m, j) v l) (m', j')]
-  by_cases hm : m' = m <;> by_cases hj : j' = j <;> simp [Function.update, hm, hj]
-
-/-- Prepending `((m, j), v)` and mapping `f` over lookup results updates curried lookup. -/
-theorem lookup_cons_2d_map {β γ : Type} (f : β → γ) (m j : ℕ) (v : β)
-    (l : List ((ℕ × ℕ) × β)) :
-    (fun m' j' => ((((m, j), v) :: l).lookup (m', j')).map f) =
-      Function.update (fun m' j' => (l.lookup (m', j')).map f) m
-        (Function.update (fun j' => (l.lookup (m, j')).map f) j (some (f v))) := by
-  funext m' j'
-  rw [congrFun (lookup_cons_eq_functionUpdate (m, j) v l) (m', j')]
-  by_cases hm : m' = m <;> by_cases hj : j' = j <;> simp [Function.update, hm, hj]
-
-/-- Prepending `(m, j)` to a `ℕ × ℕ` list updates curried `contains` to `true`. -/
-theorem contains_cons_2d (m j : ℕ) (l : List (ℕ × ℕ)) :
-    (fun m' j' => ((m, j) :: l).contains (m', j')) =
-      Function.update (fun m' j' => l.contains (m', j')) m
-        (Function.update (fun j' => l.contains (m, j')) j true) := by
-  funext m' j'
-  rw [congrFun (contains_cons_eq_functionUpdate (m, j) l) (m', j')]
-  by_cases hm : m' = m <;> by_cases hj : j' = j <;> simp [Function.update, hm, hj]
-
-/-- Prepending `(m, j)` updates the `MulP0SimWord.toP0State.otData` presence table. -/
-theorem otData_cons {β : Type} (v : β) (m j : ℕ) (l : List (ℕ × ℕ)) :
-    (fun m' j' => if ((m, j) :: l).contains (m', j') then some v else none) =
-      Function.update (fun m' j' => if l.contains (m', j') then some v else none) m
-        (Function.update (fun j' => if l.contains (m, j') then some v else none) j (some v)) := by
-  funext m' j'
-  rw [congrFun (contains_cons_eq_functionUpdate (m, j) l) (m', j')]
-  by_cases hm : m' = m <;> by_cases hj : j' = j <;> simp [Function.update, hm, hj]
-
 /-- Prepending an in-bounds `(m, sp)` updates `reqGet c` via `Function.update`. -/
 theorem reqGet_cons_of_inBounds {c : ℕ} (m : ℕ) {sp : MulSpec}
     (l : List (ℕ × MulSpec)) (hsp : sp.inBounds c = true) :
@@ -341,14 +276,6 @@ theorem linYShift_zero (c κ mId j : ℕ) : linYShift c κ mId j 0 = linY1 c κ 
 theorem linAShift_zero (c κ mId j : ℕ) : linAShift c κ mId j 0 = linA1 c κ mId j := by
   funext t e
   simp [linAShift, linA1]
-
-/-- `linYShift` at `shift = mulCheckReps κ` coincides with `linY2`. -/
-theorem linYShift_K (c κ mId j : ℕ) :
-    linYShift c κ mId j (mulCheckReps κ) = linY2 c κ mId j := rfl
-
-/-- `linAShift` at `shift = mulCheckReps κ` coincides with `linA2`. -/
-theorem linAShift_K (c κ mId j : ℕ) :
-    linAShift c κ mId j (mulCheckReps κ) = linA2 c κ mId j := rfl
 
 private theorem foldl_and_eq_allNat (f : ℕ → Bool) (k : ℕ) :
     (List.range k).foldl (fun acc j => acc && f j) true = allNat f k := by
@@ -471,7 +398,7 @@ theorem toHComAndState_setOpened (h : HComAndWordState) (sender : Fin 2)
 
 /-- `setBitsRangeWord` abstracts to `setBitsList`. -/
 theorem setBitsRangeWord_eq (sender : Fin 2) (base : ℕ) (slotFn : ℕ → ℕ)
-    (hfn : ∀ t, base + t = slotFn t) (bs : List Bool) (k : ℕ) (h : HComAndWordState) :
+    (bs : List Bool) (k : ℕ) (hfn : ∀ t < k, base + t = slotFn t) (h : HComAndWordState) :
     (setBitsRangeWord sender base bs k h).toHComAndState =
       setBitsList h.toHComAndState sender slotFn bs k := by
   induction k with
@@ -479,11 +406,12 @@ theorem setBitsRangeWord_eq (sender : Fin 2) (base : ℕ) (slotFn : ℕ → ℕ)
   | succ k ih =>
     dsimp only [setBitsRangeWord] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      toHComAndState_setBit, ih, hfn, setBitsList]
+      toHComAndState_setBit, ih (fun t ht => hfn t (Nat.lt_succ_of_lt ht)),
+      hfn k (Nat.lt_succ_self k), setBitsList]
 
 /-- `commitZerosRangeWord` abstracts to `commitListPure` on `List.replicate n false`. -/
 theorem commitZerosRangeWord_eq (party : Fin 2) (base : ℕ) (slotFn : ℕ → ℕ)
-    (hfn : ∀ t, base + t = slotFn t) (n k : ℕ) (h : HComAndWordState) :
+    (n k : ℕ) (hfn : ∀ t < k, base + t = slotFn t) (h : HComAndWordState) :
     (commitZerosRangeWord party base k h).toHComAndState =
       commitListPure party slotFn (List.replicate n false) k h.toHComAndState := by
   induction k with
@@ -491,21 +419,23 @@ theorem commitZerosRangeWord_eq (party : Fin 2) (base : ℕ) (slotFn : ℕ → �
   | succ k ih =>
     dsimp only [commitZerosRangeWord] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      stepInput_snd, ih, hfn, commitListPure]
+      stepInput_snd, ih (fun t ht => hfn t (Nat.lt_succ_of_lt ht)),
+      hfn k (Nat.lt_succ_self k), commitListPure]
     have hget : (List.replicate n false).getD k false = false := by
       by_cases hk : k < n <;> simp [List.getD, hk]
     rw [hget]
 
 /-- `pollRangeWord` agrees with `pollCommitsPure`. -/
 theorem pollRangeWord_eq (party : Fin 2) (base : ℕ) (slotFn : ℕ → ℕ)
-    (hfn : ∀ t, base + t = slotFn t) (k : ℕ) (h : HComAndWordState) :
+    (k : ℕ) (hfn : ∀ t < k, base + t = slotFn t) (h : HComAndWordState) :
     pollRangeWord party base k h = pollCommitsPure party slotFn k h.toHComAndState := by
   induction k with
   | zero => rfl
   | succ k ih =>
     dsimp only [pollRangeWord] at ih ⊢
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
-      ih, stepInput_fst, hfn, pollCommitsPure]
+      ih (fun t ht => hfn t (Nat.lt_succ_of_lt ht)), stepInput_fst,
+      hfn k (Nat.lt_succ_self k), pollCommitsPure]
 
 /-- `setOpenedPairWord` abstracts to `setOpenedPairLoop`. -/
 theorem setOpenedPairWord_eq (c κ mId j shift : ℕ) (es ys as : List Bool) (k : ℕ)
@@ -722,17 +652,14 @@ theorem populateP1ChoicesWord_eq (c κ mId : ℕ) (sp : MulSpec) (cs : List Bool
     rw [List.range_succ, List.foldl_append, List.foldl_cons, List.foldl_nil,
       populateP1Choices, ← ih]
     dsimp only [populateP1Step, MulOTWordState.get, OTMessages.select]
-    cases ot.msgs.lookup ⟨sp, mId, k⟩ with
-    | none =>
-      simp only [Option.map_none]
-      refine Prod.ext (by simp only [MulP1SimWord.toP1State, lookup_cons_2d]) ?_
-      rw [setBitsRangeWord_eq 1 _ (slotRecvV c κ mId k) (fun t => by simp [slotRecvV]),
-        toHComAndState_setBit]
-    | some msgs =>
-      simp only [Option.map_some]
-      refine Prod.ext (by simp only [MulP1SimWord.toP1State, lookup_cons_2d]) ?_
-      rw [setBitsRangeWord_eq 1 _ (slotRecvV c κ mId k) (fun t => by simp [slotRecvV]),
-        toHComAndState_setBit]
+    cases ot.msgs.lookup ⟨sp, mId, k⟩ <;>
+      exact Prod.ext
+        (by simp only [MulP1SimWord.toP1State, lookup_pair_cons_eq_functionUpdate,
+          Option.map_none, Option.map_some])
+        (by
+          simp only [Option.map_none, Option.map_some]
+          rw [setBitsRangeWord_eq 1 _ (slotRecvV c κ mId k) _ _ (fun t _ => by simp [slotRecvV]),
+            toHComAndState_setBit])
 
 /-- `sampleOrPure` on `deriveA?` agrees with `sampleOrDeriveA` on `ot.get κ sid`. -/
 theorem sampleOrPure_deriveA?_eq (κ vShift : ℕ) (C : Finset (Fin 2))
