@@ -129,14 +129,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.UpdateOps
 
 /-! ## Section 1: Arguments, Cost Bound, Programs, and Realizability -/
 
-private theorem workPathFieldPre_bounds {w : ℕ} {a : WorkPathFieldArgs} {s : Memory.State}
-    (hp : WorkPathFieldPre w a s) : 4 < 2 ^ w ∧ a.level + 1 < 2 ^ w := by
-  have h4 : 4 < 2 ^ w :=
-    Nat.lt_of_lt_of_le (by decide : 4 < 2 ^ 3) (Nat.pow_le_pow_right Nat.two_pos hp.three_le_w)
-  have hidx : a.level * 4 + a.field < 2 ^ w :=
-    ((Nat.le_mul_of_pos_right _ hp.fieldBits_pos).trans (Nat.le_add_left _ _)).trans_lt hp.fit_off
-  exact ⟨h4, by omega⟩
-
 private theorem workPathFieldPre_with_mem {w : ℕ} {a : WorkPathFieldArgs} {s : Memory.State}
     (hp : WorkPathFieldPre w a s) (mem' : ℕ → ℕ) :
     WorkPathFieldPre w a { mem := mem', frontier := s.frontier } :=
@@ -281,7 +273,7 @@ private theorem realizes_writeWorkPathTripleGen :
   realize [realizes_writeWorkPathFieldGen]
   all_goals
     obtain ⟨h1, h2, h3⟩ := h
-    have ⟨h4, _⟩ := workPathFieldPre_bounds h1
+    have ⟨h4, _⟩ := workPathFieldPre_arith h1
     repeat rw [clientState_writeWorkPathFieldGenProg]
     first
     | exact h1 | exact workPathFieldPre_with_mem h2 _ | exact workPathFieldPre_with_mem h3 _
@@ -330,7 +322,7 @@ private theorem realizes_delDownStepGen :
   all_goals
     rcases d with ⟨ns, st⟩
     obtain ⟨h1, hr, hwe, hlk, hwr, hpk⟩ := h
-    have ⟨h4, _⟩ := workPathFieldPre_bounds hr
+    have ⟨h4, _⟩ := workPathFieldPre_arith hr
     repeat rw [clientState_readWorkPathFieldGenProg] at *
     repeat rw [(buildNodeWaitEnv_state_and_cost _ _ _ _).1] at *
     try rw [clientState_waitPeekPrevGenProg]
@@ -382,7 +374,7 @@ private theorem realizes_delUpReadRowGen :
   all_goals
     rcases d with ⟨ns, ℓ⟩
     obtain ⟨h1, hp0, hc⟩ := h
-    have ⟨h4, _⟩ := workPathFieldPre_bounds (hc 0 (by decide))
+    have ⟨h4, _⟩ := workPathFieldPre_arith (hc 0 (by decide))
     repeat rw [clientState_readWorkPathFieldGenProg]
     first
     | exact h1 | exact hp0 | exact hc _ (by decide)
@@ -446,10 +438,12 @@ private theorem realizes_delUpStepGen :
     rcases d with ⟨env, st⟩
     obtain ⟨hr, hs, hrm, hrp⟩ := h
     have ⟨h1, _, hc⟩ := hr
-    have ⟨h4, hfit⟩ := workPathFieldPre_bounds (hc 0 (by decide))
+    obtain ⟨h4, hidx, _⟩ : 4 < 2 ^ w ∧ st.level * 4 + 0 < 2 ^ w ∧ _ :=
+      workPathFieldPre_arith (hc 0 (by decide))
     first
     | exact hr | exact h1 | exact hs | exact hrm ‹_› | exact (hrp ‹_›).1 | exact (hrp ‹_›).2
     | (change _ < 2 ^ w
+       have : (env, st).2.level = st.level := rfl
        omega)
 
 private def delUpLoopGenProg : (DelUpEnv × DelUpState) × ℕ → Memory.Prog DelUpState :=
@@ -916,45 +910,6 @@ private theorem DelStackOk.of_frame {lo m₀ : ℕ} {x : Fin (canonicalSchedule 
     (hslot _ 2 (hp.trans hm₀) (by decide)).trans r2,
     (hslot _ 3 (hp.trans hm₀) (by decide)).trans r3⟩
 
-private theorem workPath_read_of_scratch {s t : Memory.State}
-    (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hmod : Memory.Modifies (Set.Ico base (base + scratchWords (canonicalSchedule h) w)) s t) :
-    WorkPathSliceEq h w base s.mem t.mem := fun _ _ _ hhi =>
-  let ⟨hfb1, hfbw⟩ := canonical_descFieldBits_bounds h hU
-  readBitsAt_congr (hfb1.trans hfbw)
-    (((Nat.le_add_right _ _).trans hhi).trans_lt (forestBitOff_lt_layoutTotalBits h))
-    fun a ha1 ha2 => hmod.2 a (ha2.trans_le ((canonical_streamBase_add_eq h).trans_le hfr))
-      fun hc => Nat.not_lt.mpr ((Nat.le_add_right _ _).trans ha1) (Set.mem_Ico.mp hc).2
-
-private theorem writeWorkPathField_step {ℓ fld val : ℕ} {s : Memory.State} (hU : U ≤ 2 ^ w)
-    (hfr : (canonicalTreeLayout h w base).mm.streamBase +
-      packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier)
-    (hwf : Memory.WellFormed w s) (hrep : TreeMemRep h w base scheme st padCard s.mem)
-    (hℓ : ℓ ≤ (canonicalSchedule h).depth) (hfld : fld < 4)
-    (hval : val < 2 ^ descFieldBits (canonicalSchedule h)) :
-    let P := canonicalSchedule h
-    let tl := canonicalTreeLayout h w base
-    let ns := nodeSubEnvOf tl
-    let s' : Memory.State :=
-      { mem := writeBitsAt tl.mm.streamBase (workPathBitOff ns ℓ fld) (descFieldBits P) w s.mem val
-        frontier := s.frontier }
-    WorkPathFieldPre w ⟨ns, ℓ, fld⟩ s ∧
-    Memory.FramedTriple w s (writeWorkPathFieldGenProg (⟨ns, ℓ, fld⟩, val)) 4
-      (preForestSet h w base) (fun r t => r = () ∧ t = s') ∧
-    CanonicalCoordPost h w base padCard scheme st s () () s' ∧
-    wpRead h w base ℓ fld s'.mem = val ∧
-    ∀ j f, f < 4 → (ℓ ≠ j ∨ fld ≠ f) → wpRead h w base j f s'.mem = wpRead h w base j f s.mem :=
-  let ⟨hfb1, hfbw⟩ := canonical_descFieldBits_bounds h hU
-  let ⟨hlo, hhi, hrf⟩ := workPathBitOff_bounds h w base hℓ hfld
-  let ⟨hpre, hft⟩ := writeWorkPathField_spec hU hfr hwf hℓ hfld val
-  let ⟨hrep', hpot'⟩ := treeMemRep_of_workPath_write (val := val) hU hrep
-    ((Nat.le_add_right _ _).trans hlo) (hhi.trans hrf)
-  ⟨hpre, hft.mono le_rfl fun _ _ ht => ⟨rfl, ht⟩,
-    ⟨rfl, rfl, hwf.writeBitsAt hfbw val, hrep', hpot'⟩,
-    readBitsAt_writeBitsAt_self _ _ _ _ _ hval,
-    fun _ _ hf hne => readBitsAt_writeBitsAt_of_disjoint (hfb1.trans hfbw)
-      (workPathBitOff_disjoint (nodeSubEnvOf (canonicalTreeLayout h w base)) hfld hf hne) _ _⟩
-
 private theorem writeWorkPathTriple_spec {ℓ v1 v2 v3 : ℕ} {s : Memory.State} (hU : U ≤ 2 ^ w)
     (hfr : (canonicalTreeLayout h w base).mm.streamBase +
       packedWords (forestBitOffOf (canonicalSchedule h)) 1 w ≤ s.frontier)
@@ -970,10 +925,10 @@ private theorem writeWorkPathTriple_spec {ℓ v1 v2 v3 : ℕ} {s : Memory.State}
       wpRead h w base ℓ 3 t.mem = v3 ∧
       ∀ j f, f < 4 → (ℓ ≠ j ∨ f = 0) → wpRead h w base j f t.mem = wpRead h w base j f s.mem := by
   obtain ⟨hp1, hw1, hc1, hs1, hd1⟩ :=
-    writeWorkPathField_step hU hfr hwf hrep hℓ (fld := 1) (by decide) hv1
-  obtain ⟨hp2, hw2, hc2, hs2, hd2⟩ := writeWorkPathField_step hU
+    canonical_pathField_write hU hfr hwf hrep hℓ (fld := 1) (by decide) hv1
+  obtain ⟨hp2, hw2, hc2, hs2, hd2⟩ := canonical_pathField_write hU
     (hfr.trans_eq hc1.frontier_eq.symm) hc1.wf hc1.rep hℓ (fld := 2) (by decide) hv2
-  obtain ⟨hp3, hw3, hc3, hs3, hd3⟩ := writeWorkPathField_step hU
+  obtain ⟨hp3, hw3, hc3, hs3, hd3⟩ := canonical_pathField_write hU
     (hfr.trans_eq (hc2.frontier_eq.trans hc1.frontier_eq).symm) hc2.wf hc2.rep hℓ
     (fld := 3) (by decide) hv3
   refine ⟨⟨hp1, workPathFieldPre_with_mem hp2 s.mem, workPathFieldPre_with_mem hp3 s.mem⟩, ?_⟩
@@ -1350,7 +1305,7 @@ private theorem delUpStep_of_branch {m₀ k : ℕ} {x : Fin (canonicalSchedule h
   dsimp only [cm] at hsr
   obtain ⟨cBr, hcBr, hrem, hrep_p, htail⟩ := hbr sl' _ hpp (hfrm.trans_eq hsfr.symm)
     (hpost.trans ⟨rfl, hsfr, hswf, hsrep, hspot⟩)
-    (hsk.of_frame (workPath_read_of_scratch hU hfrm hsmod))
+    (hsk.of_frame fun _ _ _ hhi => readBitsAt_of_scratch_modifies hU hfrm hsmod hhi)
   have hde : (subQueryEnvOf (canonicalTreeLayout h w base)).descEnv =
       descEnvOf (canonicalTreeLayout h w base) := rfl
   have hns : (subQueryEnvOf (canonicalTreeLayout h w base)).ns =
