@@ -45,10 +45,11 @@ source bit (then the countdown of the places), the two Horner values below `2 ^ 
 the port, and the saved place and port registers. With `s` a bound on the widths of the port, the
 saved registers and `precision + 5`, its width is at most `9 * (2 * s + 1)`: `O(s)` bits. The
 place and port registers are saved and restored only on the scan branch, so their bounds, like
-the premises of the scan itself (`2 ≤ D`, the cutoff `precision + 1 ≤ J`, distinct place and port
-registers and `precision + 5 ≤ s`), are needed only there; the rejections need only the port and
-the source bit below `2 ^ s`. The procedure requires two budgets: the frame of the source test
-plus the budget of the source test, and the scan
+the premises of the scan itself (the digit procedures, `2 ≤ D`, the cutoff `precision + 1 ≤ J`,
+distinct place and port registers and `precision + 5 ≤ s`), are needed only there; the rejections
+need only the source test, the port and the returned source bit below `2 ^ s`. The procedure
+requires two budgets: the frame of the source test plus the budget of the source test, and the
+scan
 `D * (precision + 1) + (α * M + c₀) + 5 * (2 * s + 1) + 13`, where `α * M + c₀` is the budget of
 the digit procedures at the budget `M` of the root row. No term depends on the rank of the row, and
 no endpoint is held.
@@ -287,18 +288,18 @@ registers. Then the start test, called with `i`, returns `1` exactly when `xb = 
 and the prefixes of `x` and `y` through the place `K`, scaled by `2 ^ E`, pass the thresholds of
 the exposure test; it restores the global registers. Its frame has nine local registers below
 `2 ^ s`. Its budget covers the source test plus its frame (`hnX`) and, when the scan is reached,
-the scan `D * (K + 1) + b + 5 * (2 * s + 1) + 13`. The rejections need only the port and the
-source bit below `2 ^ s`; the premises of the scan (`hscan`), from `2 ≤ D`, `K + 1 ≤ J` and
-`K + 5 ≤ s` to the place and port registers, are needed only when the source bit is `1` and
-`i < bound`. -/
+the scan `D * (K + 1) + b + 5 * (2 * s + 1) + 13`. The rejections need only the source test, the
+port and the returned bit below `2 ^ s`; the premises of the scan (`hscan`), from the digit
+procedures, `2 ≤ D`, `K + 1 ≤ J` and `K + 5 ≤ s` to the place and port registers, are needed
+only when the source bit is `1` and `i < bound`. -/
 theorem startTest_triple {src entry rank pl port bound K E J D b : ℕ} {Ok : List ℕ → Prop}
-    {x y : List ℕ → ℕ → ℤ} (he : DigitProc Q w W G pl entry Ok x J D b)
-    (hr : DigitProc Q w W G pl rank Ok y J D b) {g : List ℕ} {i xb nX nA s : ℕ} (hxb : xb ≤ 1)
+    {x y : List ℕ → ℕ → ℤ} {g : List ℕ} {i xb nX nA s : ℕ} (hxb : xb ≤ 1)
     (hsrc : Q.Triple w W G nX (· = (g, [])) (Q.body src)
       fun z => z.1 = g ∧ z.2.getD 0 0 = xb)
-    (hbit : 1 < 2 ^ s) (hi : i < 2 ^ s) (hW : 9 * (2 * s + 1) ≤ W)
+    (hxs : xb < 2 ^ s) (hi : i < 2 ^ s) (hW : 9 * (2 * s + 1) ≤ W)
     (hnX : width [0, 0, 0, 0, 0, 0, i] + 1 + nX ≤ nA)
-    (hscan : xb = 1 → i < bound → 2 ≤ D ∧ K + 1 ≤ J ∧ pl ≠ port ∧ K + 5 ≤ s ∧
+    (hscan : xb = 1 → i < bound → DigitProc Q w W G pl entry Ok x J D b ∧
+      DigitProc Q w W G pl rank Ok y J D b ∧ 2 ≤ D ∧ K + 1 ≤ J ∧ pl ≠ port ∧ K + 5 ≤ s ∧
       pl < g.length ∧ port < g.length ∧ Ok (write g port i) ∧
       IsSignedStream (x (write g port i)) ∧ IsSignedStream (y (write g port i)) ∧
       g.getD pl 0 < 2 ^ s ∧ g.getD port 0 < 2 ^ s ∧ width (write g port i) ≤ G ∧
@@ -337,7 +338,7 @@ theorem startTest_triple {src entry rank pl port bound K E J D b : ℕ} {Ok : Li
   · exact ⟨_, .seq hA (.seq hB (.seq hC (.ite_ge (by simp [Expr.eval]) (.ite_ge
       (by simpa [Expr.eval] using hb) (.skip (hf hg (by simp) (by bound_entries))))))), rfl,
       by simp [Nat.not_lt.mpr hb]⟩
-  obtain ⟨hD, hKJ, hpp, hs, hpl, hport, hOk, hx, hy, hp₀, ho₀, hg₁, hnS⟩ := hscan rfl hb
+  obtain ⟨he, hr, hD, hKJ, hpp, hs, hpl, hport, hOk, hx, hy, hp₀, ho₀, hg₁, hnS⟩ := hscan rfl hb
   have hm := (twelve_mul_lt K).trans_le (Nat.pow_le_pow_right (by norm_num) hs)
   have hK := Nat.lt_two_pow_self (n := K + 1)
   have hHe := codeHorner_add_le hx (K + 1)
@@ -368,28 +369,30 @@ open Classical in
 /-- **The start test of the capped descent, as a procedure.** Let `de` and `dr` be the entry
 operand and final rank procedures of W8 (`EntryOperandProc`, `FinalRankProc`), and let `src`
 return the source test of the root row at the cursor `x`. When the cursor is a source and the port
-`i` is in range, let the scan premises hold (`2 ≤ D`, `precision + 1 ≤ J`, `pl ≠ A.port`,
-`precision + 5 ≤ s`) and let the global registers `g` with `i` in the port argument register store
-the call of the root row at port `i` (`A.call … = root.call i`) and the cursor `x`. Then
-`startTestBody`, called with `i`, returns the start test `capAdmits root x i` of the tour of the
-capped move, and restores the global registers. The procedure holds no endpoint: the entry at the
-endpoint of `i` is read by ordinal at `x`. Its frame has nine local registers below `2 ^ s`; the
-rejections need only the port and the source bit below `2 ^ s`. Its budget covers the source test
-plus its frame and, on the scan branch,
+`i` is in range, let the scan premises hold (the procedures `de` and `dr`, `2 ≤ D`,
+`precision + 1 ≤ J`, `pl ≠ A.port`, `precision + 5 ≤ s`) and let the global registers `g` with
+`i` in the port argument register store the call of the root row at port `i`
+(`A.call … = root.call i`) and the cursor `x`. Then `startTestBody`, called with `i`, returns the
+start test `capAdmits root x i` of the tour of the capped move, and restores the global
+registers. The procedure holds no endpoint: the entry at the endpoint of `i` is read by ordinal
+at `x`. Its frame has nine local registers below `2 ^ s`; the rejections need only the source
+test, the port and the returned bit below `2 ^ s`. Its budget covers the source test plus its
+frame and, on the scan branch,
 `D * (precision + 1) + (α * M + c₀) + 5 * (2 * s + 1) + 13` at the budget `M` of the root row. -/
 theorem startTest_capAdmits {Q : WithCalls} {w : List Bool} {W G pl de dr src : ℕ}
     {Ok : List ℕ → Prop} {Y : RowCallIdx} {A : RowArgIdx} {read : DescriptorRead concreteParams.m}
     {p : EstimatorParams} {J D α c₀ N ζBits ηBits c margin precision : ℕ}
-    (he : EntryOperandProc P Q w W G pl de Ok Y A read p J D α c₀ N ζBits ηBits c margin)
-    (hr : FinalRankProc P Q w W G pl dr Ok Y A read p J D α c₀ N ζBits ηBits c margin)
     {g : List ℕ} (root : DescentRow P) {x i nX nA s : ℕ}
     (hsrc : Q.Triple w W G nX (· = (g, [])) (Q.body src) fun z => z.1 = g ∧
       z.2.getD 0 0 = (decide (root.task.frame.X (copyBase P concreteParams) root.env
         (x : ZMod P))).toNat)
-    (hbit : 1 < 2 ^ s) (hi : i < 2 ^ s) (hW : 9 * (2 * s + 1) ≤ W)
+    (hxs : (decide (root.task.frame.X (copyBase P concreteParams) root.env
+      (x : ZMod P))).toNat < 2 ^ s) (hi : i < 2 ^ s) (hW : 9 * (2 * s + 1) ≤ W)
     (hnX : width [0, 0, 0, 0, 0, 0, i] + 1 + nX ≤ nA)
     (hscan : root.task.frame.X (copyBase P concreteParams) root.env (x : ZMod P) →
       i < min N (compatibleCapacity concreteParams.K 1 0) →
+      EntryOperandProc P Q w W G pl de Ok Y A read p J D α c₀ N ζBits ηBits c margin ∧
+      FinalRankProc P Q w W G pl dr Ok Y A read p J D α c₀ N ζBits ηBits c margin ∧
       2 ≤ D ∧ precision + 1 ≤ J ∧ pl ≠ A.port ∧ precision + 5 ≤ s ∧ pl < g.length ∧
       A.port < g.length ∧ Ok (write g A.port i) ∧
       A.call concreteParams.m Y (write g A.port i) = root.call i ∧
@@ -405,17 +408,22 @@ theorem startTest_capAdmits {Q : WithCalls} {w : List Bool} {W G pl de dr src : 
       g'.getD A.budget 0 = root.budget := by
     have := congrArg RowCallData.clock hcall
     simpa [RowArgIdx.call, RowCall.ofArgs, DescentRow.call] using this
-  refine (startTest_triple (he root.budget) (hr root.budget)
-    (Bool.toNat_le _) hsrc hbit hi hW hnX fun hX hb => ?_).conseq (fun _ h => h)
-    fun z ⟨h₁, h₂⟩ => ⟨h₁, ?_⟩
-  · obtain ⟨hD, hKJ, hpp, hs, hpl, hport, hOk, hcall, -, hp₀, ho₀, hg₁, hnS⟩ :=
+  refine (startTest_triple (Ok := fun g => Ok g ∧ g.getD A.budget 0 = root.budget) (J := J)
+    (D := D) (b := α * root.budget + c₀)
+    (x := fun g t => (entryOperandRead P read p N ζBits ηBits c margin
+      (A.call concreteParams.m Y g) (Y.curAt g) t).val)
+    (y := fun g t => (finalRankRead P read p N ζBits ηBits c margin
+      (A.call concreteParams.m Y g) (Y.curAt g) t).val)
+    (Bool.toNat_le _) hsrc hxs hi hW hnX fun hX hb => ?_).conseq
+    (fun _ h => h) fun z ⟨h₁, h₂⟩ => ⟨h₁, ?_⟩
+  · obtain ⟨he, hr, hD, hKJ, hpp, hs, hpl, hport, hOk, hcall, -, hp₀, ho₀, hg₁, hnS⟩ :=
       hscan (by simpa using hX) hb
-    exact ⟨hD, hKJ, hpp, hs, hpl, hport, ⟨hOk, hM hcall⟩, isSignedStream_val _,
-      isSignedStream_val _, hp₀, ho₀, hg₁, hnS⟩
+    exact ⟨he root.budget, hr root.budget, hD, hKJ, hpp, hs, hpl, hport, ⟨hOk, hM hcall⟩,
+      isSignedStream_val _, isSignedStream_val _, hp₀, ho₀, hg₁, hnS⟩
   rw [h₂, capAdmits_eq_read]
   by_cases hX : root.task.frame.X (copyBase P concreteParams) root.env (x : ZMod P)
   · by_cases hb : i < min N (compatibleCapacity concreteParams.K 1 0)
-    · obtain ⟨-, -, -, -, -, -, -, hcall, hcur, -⟩ := hscan hX hb
+    · obtain ⟨-, -, -, -, -, -, -, -, -, hcall, hcur, -⟩ := hscan hX hb
       rw [lt_min_iff] at hb
       rw [hcall, hcur]
       simp only [CorrectionAdmits, entry_admits_iff (isSignedStream_val _),
