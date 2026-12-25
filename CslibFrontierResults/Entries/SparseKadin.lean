@@ -38,8 +38,8 @@ register_result "kadin-sparse-conp-nps-collapse" where
     PH_eq_PNPLog_of_sparse
   ]
   review := .externalAgentReviewed
-  reviewNote := "Independent outside-authoring-fleet six-point primary-source check at commit \
-    04db2a3f56f25343c7f400111e31336a3c842276 on PR #22240 \
+  reviewNote := "Independent outside-authoring-fleet six-point primary-source check by a separate \
+    non-author Codex agent at commit 04db2a3f56f25343c7f400111e31336a3c842276 on PR #22240 \
     (https://github.com/cslib-community/cslib-frontier/pull/22240; agent review, not human \
     review, 0 human reviews): checked Kadin1988Thesis (Cornell CS Technical Report TR88-900, \
     March 1988, \
@@ -92,8 +92,8 @@ register_result "kadin-bh-collapse-sparse-oracle" where
     Cslib.Complexity.NPPoly_eq_iUnion_NPWithOracle_TALLY
   ]
   review := .externalAgentReviewed
-  reviewNote := "Independent outside-authoring-fleet six-point primary-source check at commit \
-    04db2a3f56f25343c7f400111e31336a3c842276 on PR #22240 \
+  reviewNote := "Independent outside-authoring-fleet six-point primary-source check by a separate \
+    non-author Codex agent at commit 04db2a3f56f25343c7f400111e31336a3c842276 on PR #22240 \
     (https://github.com/cslib-community/cslib-frontier/pull/22240; agent review, not human \
     review, 0 human reviews): checked Kadin1988Thesis (Cornell CS Technical Report TR88-900, \
     March 1988, \
