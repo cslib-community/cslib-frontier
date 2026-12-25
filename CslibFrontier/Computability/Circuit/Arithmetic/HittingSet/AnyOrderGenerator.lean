@@ -281,12 +281,6 @@ theorem length_genAnyOrderHittingSet_le (n w : ℕ) :
     (Nat.add_le_add_left (Finset.sum_le_sum fun r _ => ?_) 1)
   exact Nat.mul_le_mul_right _ (length_genPerfectHashFamily_le n r)
 
-private theorem two_pow_le_of_le_log_succ {w c : ℕ} (hc : c ≤ Nat.log 2 w + 1) :
-    2 ^ c ≤ 2 * (w + 1) := by
-  calc 2 ^ c ≤ 2 ^ (Nat.log 2 w + 1) := Nat.pow_le_pow_right (by decide) hc
-    _ = 2 * 2 ^ Nat.log 2 w := pow_succ' 2 _
-    _ ≤ 2 * (w + 1) := Nat.mul_le_mul_left 2 (Nat.pow_log_le_add_one 2 w)
-
 /-- Explicit closed-form polynomial bound on the number of points emitted by
 `genAnyOrderHittingSet n w`. -/
 theorem length_genAnyOrderHittingSet_le_poly (n w : ℕ) :

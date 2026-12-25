@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lex
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Sort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Prime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PrimeSearch
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -39,8 +39,9 @@ multi-tape deterministic polynomial-time certificate.
 
 ## Construction and encoding
 
-1. **Prime selection (`execHashPrime`):** computes `Cslib.hashPrime s` via bounded trial division
-   over `0, …, 2 * (s ^ 2 + 1)` (`execHashPrime_eq`, `computableInPolyTime_execHashPrime`).
+1. **Prime selection (`execHashPrime`):** computes `Cslib.hashPrime s` via the shared bounded
+   ascending prime search `Cslib.leastPrimeIn` over `[s ^ 2 + 2, 2 * (s ^ 2 + 1)]`
+   (`execHashPrime_eq`, `computableInPolyTime_execHashPrime`).
 2. **Perfect hash family enumeration (`genPerfectHashFamily`):** recursively enumerates
    `Cslib.perfectHashFamily n r` as length-`n` lists of natural numbers below `r`, matching
    `Cslib.perfectHashFamily_eq_empty`, `Cslib.perfectHashFamily_one`, and
@@ -63,6 +64,8 @@ multi-tape deterministic polynomial-time certificate.
 * `Cslib.Complexity.genPerfectHashFamily_eq_nil`, `Cslib.Complexity.genPerfectHashFamily_one`:
   base-case formulas for `n = 0 ∨ r = 0` and `r = 1`.
 * `Cslib.Complexity.getD_getD_genPerfectHashFamily_le`: coordinate upper bound `≤ r`.
+* `Cslib.Complexity.two_pow_le_of_le_log_succ`: `2 ^ c ≤ 2 * (w + 1)` whenever
+  `c ≤ Nat.log 2 w + 1`.
 
 ## Main results
 
@@ -89,33 +92,14 @@ open Cslib.ForMathlib.List (courseOfValues courseOfValuesVal getD_courseOfValues
 /-! ### Executable prime selection and perfect hash family -/
 
 /-- Executable bounded-search computation of `Cslib.hashPrime s`, the least prime strictly
-greater than `s ^ 2 + 1`. -/
+greater than `s ^ 2 + 1`, via `Cslib.leastPrimeIn`. -/
 def execHashPrime (s : ℕ) : ℕ :=
-  ((List.range (2 * (s ^ 2 + 1) + 1)).find? fun p =>
-    decide (s ^ 2 + 1 < p) && decide p.Prime).getD 0
+  Cslib.leastPrimeIn (s ^ 2 + 2) (2 * (s ^ 2 + 1))
 
 /-- `execHashPrime s` agrees with `Cslib.hashPrime s`. -/
-theorem execHashPrime_eq (s : ℕ) : execHashPrime s = Cslib.hashPrime s := by
-  unfold execHashPrime
-  have hmem : Cslib.hashPrime s ∈ List.range (2 * (s ^ 2 + 1) + 1) :=
-    List.mem_range.mpr (Nat.lt_succ_of_le (Cslib.hashPrime_spec s).2.2)
-  have hpred : (decide (s ^ 2 + 1 < Cslib.hashPrime s) &&
-      decide (Cslib.hashPrime s).Prime) = true := by
-    simp only [Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨(Cslib.hashPrime_spec s).2.1, (Cslib.hashPrime_spec s).1⟩
-  rcases hfind : (List.range (2 * (s ^ 2 + 1) + 1)).find?
-      (fun p => decide (s ^ 2 + 1 < p) && decide p.Prime) with _ | q
-  · exact absurd hpred (List.find?_eq_none.mp hfind _ hmem)
-  · simp only [Option.getD_some]
-    have hq := List.find?_some hfind
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hq
-    obtain ⟨_, i, hi, heq, hlt_min⟩ := List.find?_eq_some_iff_getElem.mp hfind
-    simp only [List.length_range, List.getElem_range] at hi heq hlt_min
-    subst heq
-    refine le_antisymm ?_ (Cslib.hashPrime_le_of_prime hq.2 hq.1)
-    by_contra! hlt
-    have hfalse := hlt_min (Cslib.hashPrime s) hlt
-    simp [hpred] at hfalse
+theorem execHashPrime_eq (s : ℕ) : execHashPrime s = Cslib.hashPrime s :=
+  Cslib.leastPrimeIn_eq_of_least (Cslib.hashPrime_spec s).1 (Cslib.hashPrime_spec s).2.1
+    (Cslib.hashPrime_spec s).2.2 fun _ hq hlt => Cslib.hashPrime_le_of_prime hq hlt
 
 /-- Evaluate the base-`p` linear hash map indexed by `idx` (using `D` digits) at `x`. -/
 private def evalLinearHash (p D idx x : ℕ) : ℕ :=
@@ -401,16 +385,21 @@ theorem getD_genPerfectHashFamily_eq_orderEmbOfFin (n k : ℕ)
   rw [← hφ_eq, List.getD_eq_getElem L [] (ha e)]
   rfl
 
+/-- Any exponent `c ≤ Nat.log 2 w + 1` satisfies `2 ^ c ≤ 2 * (w + 1)`. -/
+theorem two_pow_le_of_le_log_succ {w c : ℕ} (hc : c ≤ Nat.log 2 w + 1) :
+    2 ^ c ≤ 2 * (w + 1) := by
+  calc 2 ^ c ≤ 2 ^ (Nat.log 2 w + 1) := Nat.pow_le_pow_right (by decide) hc
+    _ = 2 * 2 ^ Nat.log 2 w := pow_succ' 2 _
+    _ ≤ 2 * (w + 1) := Nat.mul_le_mul_left 2 (Nat.pow_log_le_add_one 2 w)
+
 /-! ### Native multi-tape polynomial-time certificates -/
 
 /-- `execHashPrime` is computable in deterministic polynomial time on unary naturals. -/
 @[fun_prop]
 theorem computableInPolyTime_execHashPrime :
     ComputableInPolyTime execHashPrime encUnary encUnary := by
-  have _ : ComputableInPolyTime (fun q : ℕ × ℕ => decide q.2.Prime)
-      (encProd encUnary encUnary) encBool :=
-    ComputableInPolyTime.unary_decide_prime.comp (by polytime)
-  polytime [execHashPrime]
+  unfold execHashPrime
+  exact ComputableInPolyTime.unary_leastPrimeIn (by polytime) (by polytime)
 
 private theorem hashLog_eq_findGreatest (s q : ℕ) :
     Nat.log (execHashPrime s) q = Nat.findGreatest (fun k => execHashPrime s ^ k ≤ q) q := by
@@ -753,13 +742,9 @@ private theorem length_enc_phfTableRow_le (w s : ℕ) (hs : s < Nat.log 2 w + 1)
     refine (Cslib.hashPrime_spec t).2.2.trans ?_
     dsimp only [P]
     gcongr
-  have h2R : 2 ^ s ≤ 2 * M :=
-    (Nat.pow_le_pow_right (by decide) hs.le).trans <| by
-      rw [pow_succ']
-      exact Nat.mul_le_mul_left 2 (Nat.pow_log_le_add_one 2 w)
   have h2s : 2 ^ (25 * s) ≤ (2 * M) ^ 25 := by
     rw [mul_comm 25, pow_mul]
-    exact Nat.pow_le_pow_left h2R 25
+    exact Nat.pow_le_pow_left (two_pow_le_of_le_log_succ hs.le) 25
   refine length_encList_le_mul (encList encNat)
     ((length_genPerfectHashFamily_le _ _).trans (Nat.mul_le_mul hpP h2s)) fun l hl => ?_
   refine length_encList_le_mul encNat
