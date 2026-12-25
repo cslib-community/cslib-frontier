@@ -7,7 +7,8 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.EquivCore
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Core
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.EquivCore
 import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -22,9 +23,6 @@ invariant and component equivalences in `HComMulSimWord.EquivCore`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal.execMachine_hComMulSimWord_step`:
-  single-step `IdealWF` preservation and distributional step simulation of
-  `execMachine (fHComMul cap).toProtocol (hComMulSimWord cap)` against `hComMulSim cap`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_hComMulSimWord_eq`: exact distributional identity
   `(exec (fHComMul cap).toProtocol (hComMulSimWord cap) C Z κ z).eval =`
   `(exec (fHComMul cap).toProtocol (hComMulSim cap) C Z κ z).eval` for every capacity `cap`,
@@ -47,33 +45,10 @@ namespace Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal
 
 open Cslib.BitString
 open Cslib.ForMathlib.List (lookup_cons_eq_functionUpdate contains_cons_eq_functionUpdate
-  lookup_pair_cons_eq_functionUpdate)
+  lookup_pair_cons_eq_functionUpdate contains_pair_cons_eq_functionUpdate
+  lookup_pair_cons_map_eq_functionUpdate contains_pair_cons_ite_eq_functionUpdate)
 
-/-! ### Local association-list and shift helpers -/
-
-private theorem lookup_cons_2d_map {β γ : Type} (f : β → γ) (m j : ℕ) (v : β)
-    (l : List ((ℕ × ℕ) × β)) :
-    (fun m' j' => ((((m, j), v) :: l).lookup (m', j')).map f) =
-      Function.update (fun m' j' => (l.lookup (m', j')).map f) m
-        (Function.update (fun j' => (l.lookup (m, j')).map f) j (some (f v))) := by
-  funext m' j'
-  rw [congrFun (congrFun (lookup_pair_cons_eq_functionUpdate m j v l) m') j']
-  by_cases hm : m' = m <;> by_cases hj : j' = j <;> simp [Function.update, hm, hj]
-
-private theorem contains_cons_2d (m j : ℕ) (l : List (ℕ × ℕ)) :
-    (fun m' j' => ((m, j) :: l).contains (m', j')) =
-      Function.update (fun m' j' => l.contains (m', j')) m
-        (Function.update (fun j' => l.contains (m, j')) j true) :=
-  (congrArg Function.curry (contains_cons_eq_functionUpdate (m, j) l)).trans
-    (Function.curry_update (fun x => l.contains x) (m, j) true)
-
-private theorem otData_cons {β : Type} (v : β) (m j : ℕ) (l : List (ℕ × ℕ)) :
-    (fun m' j' => if ((m, j) :: l).contains (m', j') then some v else none) =
-      Function.update (fun m' j' => if l.contains (m', j') then some v else none) m
-        (Function.update (fun j' => if l.contains (m, j') then some v else none) j (some v)) := by
-  funext m' j'
-  rw [congrFun (contains_cons_eq_functionUpdate (m, j) l) (m', j')]
-  by_cases hm : m' = m <;> by_cases hj : j' = j <;> simp [Function.update, hm, hj]
+/-! ### Local shift helpers -/
 
 private theorem linYShift_K (c κ mId j : ℕ) :
     linYShift c κ mId j (mulCheckReps κ) = linY2 c κ mId j := rfl
@@ -248,9 +223,8 @@ private theorem runWith_sample_uniformBits_congr {α : Type} (cap : ℕ → ℕ)
         (ProbOracleComp.sample (uniformBits K) >>= kA) sF := by
   rw [ProbOracleComp.runWith_sample_bind, ProbOracleComp.runWith_sample_bind]
   refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun v hv => hk v ?_
-  rw [eval_uniformBits, uniformList, PMF.mem_support_map_iff] at hv
-  rcases hv with ⟨f, -, rfl⟩
-  exact List.length_ofFn
+  rw [eval_uniformBits] at hv
+  exact length_of_mem_support_uniformList hv
 
 private theorem runEq_sub1_back_default (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sF : HComMulState) (bq : SubSessionBackdoor MulOTSID OTBackdoor)
@@ -449,7 +423,7 @@ private theorem simEq_startOT0 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
       dsimp only [HComMulSimWordState.toSimState, MulP0SimWord.toP0State]
       rw [commitZerosRangeWord_eq 0 _ (slotMaskU c κ mId j) _ _ (fun t _ => by simp [slotMaskU]),
         commitZerosRangeWord_eq 0 _ (slotMaskR c κ mId j) _ _ (fun t _ => by simp [slotMaskR]),
-        ot_stepIn_snd, otData_cons]
+        ot_stepIn_snd, contains_pair_cons_ite_eq_functionUpdate]
     · exact simEq_pure rfl
 
 private theorem simEq_respondChal1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ) (es : List Bool)
@@ -474,8 +448,8 @@ private theorem simEq_respondChal1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : �
     rw [sampleOrPure_deriveA?_eq]
     refine simEq_bind _ fun as => simEq_pure ?_
     dsimp only [HComMulSimWordState.toSimState, MulP0SimWord.toP0State]
-    rw [setOpenedPairWord_eq, linYShift_zero, linAShift_zero, contains_cons_2d,
-      lookup_cons_2d_map]
+    rw [setOpenedPairWord_eq, linYShift_zero, linAShift_zero,
+      contains_pair_cons_eq_functionUpdate, lookup_pair_cons_map_eq_functionUpdate]
 
 private theorem simEq_sendChal2 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
     (s : HComMulSimWordState) :
@@ -509,7 +483,7 @@ private theorem simEq_sendChal2 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
         refine simEq_bind _ fun as => simEq_pure ?_
         dsimp only [HComMulSimWordState.toSimState, MulP0SimWord.toP0State]
         rw [setOpenedPairWord_eq, linYShift_K, linAShift_K, lookup_pair_cons_eq_functionUpdate,
-          lookup_cons_2d_map]
+          lookup_pair_cons_map_eq_functionUpdate]
 
 private theorem simEq_verifyChal2 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
     (s : HComMulSimWordState) :
@@ -720,15 +694,17 @@ private theorem simEq_check0Com (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
         { s.p1.toP1State c with
           ready0 := Function.update (s.p1.toP1State c).ready0 mId
             (Function.update ((s.p1.toP1State c).ready0 mId) j true) } := by
-      simp only [MulP1SimWord.toP1State, contains_cons_2d]
+      simp only [MulP1SimWord.toP1State, contains_pair_cons_eq_functionUpdate]
     refine simEq_ite ?_ (fun _ => ?_)
       (fun _ => simEq_pure (by
-        simp only [HComMulSimWordState.toSimState, MulP1SimWord.toP1State, contains_cons_2d]))
-    · rw [allContainsPair_eq, ← contains_cons_2d]
+        simp only [HComMulSimWordState.toSimState, MulP1SimWord.toP1State,
+          contains_pair_cons_eq_functionUpdate]))
+    · rw [allContainsPair_eq, ← contains_pair_cons_eq_functionUpdate]
     · cases reqGet c s.p1.req mId with
       | none =>
         exact simEq_pure (by
-          simp only [HComMulSimWordState.toSimState, MulP1SimWord.toP1State, contains_cons_2d])
+          simp only [HComMulSimWordState.toSimState, MulP1SimWord.toP1State,
+            contains_pair_cons_eq_functionUpdate])
       | some sp =>
         refine simEq_bind _ fun cs => simEq_pure ?_
         have hpop := populateP1ChoicesWord_eq c κ mId sp cs s.ot (mulCheckReps κ)
@@ -949,45 +925,31 @@ private theorem simEq_finish1 (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (s :
            exact hab)
   all_goals exact simEq_pure rfl
 
-private theorem simEq_abortParty0 (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
+private theorem simEq_abortParty (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ) (p : Fin 2)
     (s : HComMulSimWordState) :
-    SimEq c κ (simAbortPartyWord c C mId 0 s)
-      (hComMulSimNetP0 c κ C (.abortParty mId 0) (s.toSimState c κ)) := by
-  dsimp only [simAbortPartyWord, hComMulSimNetP0]
-  simp only [↓reduceIte]
-  by_cases h0 : (0 : Fin 2) ∈ C
-  · simp only [h0, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    exact simEq_pure rfl
-  simp only [h0, not_false_eq_true, decide_true, Bool.true_and, ↓reduceIte]
-  dsimp only [HComMulSimWordState.toSimState, MulP0SimWord.toP0State]
-  refine simEq_ite Iff.rfl (fun _ => ?_) (fun _ => simEq_pure rfl)
-  refine simEq_bind _ fun r => ?_
-  cases r with
-  | mulStatus req _ _ _ =>
-    refine simEq_ite Iff.rfl (fun _ => simEq_bind _ fun _ => simEq_pure (by
-      simp only [HComMulSimWordState.toSimState, MulP0SimWord.toP0State,
-        contains_cons_eq_functionUpdate])) (fun _ => simEq_pure rfl)
-  | _ => exact simEq_pure rfl
-
-private theorem simEq_abortParty1 (c κ : ℕ) (C : Finset (Fin 2)) (mId : ℕ)
-    (s : HComMulSimWordState) :
-    SimEq c κ (simAbortPartyWord c C mId 1 s)
-      (hComMulSimNetP1 c κ C (.abortParty mId 1) (s.toSimState c κ)) := by
-  dsimp only [simAbortPartyWord, hComMulSimNetP1]
-  simp only [show (1 : Fin 2) ≠ 0 by decide, ↓reduceIte]
-  by_cases h1 : (1 : Fin 2) ∈ C
-  · simp only [h1, not_true_eq_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    exact simEq_pure rfl
-  simp only [h1, not_false_eq_true, decide_true, Bool.true_and, ↓reduceIte]
-  dsimp only [HComMulSimWordState.toSimState, MulP1SimWord.toP1State]
-  refine simEq_ite Iff.rfl (fun _ => ?_) (fun _ => simEq_pure rfl)
-  refine simEq_bind _ fun r => ?_
-  cases r with
-  | mulStatus req _ _ _ =>
-    refine simEq_ite Iff.rfl (fun _ => simEq_bind _ fun _ => simEq_pure (by
-      simp only [HComMulSimWordState.toSimState, MulP1SimWord.toP1State,
-        contains_cons_eq_functionUpdate])) (fun _ => simEq_pure rfl)
-  | _ => exact simEq_pure rfl
+    SimEq c κ (simAbortPartyWord c C mId p s)
+      (if p = 0 then hComMulSimNetP0 c κ C (.abortParty mId 0) (s.toSimState c κ)
+      else hComMulSimNetP1 c κ C (.abortParty mId 1) (s.toSimState c κ)) := by
+  by_cases hp : p ∈ C
+  · rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl
+    all_goals
+      simp only [simAbortPartyWord, hComMulSimNetP0, hComMulSimNetP1,
+        show (1 : Fin 2) ≠ 0 by decide, hp, not_true_eq_false, decide_false, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte]
+      exact simEq_pure rfl
+  · rcases (by omega : p = 0 ∨ p = 1) with rfl | rfl
+    all_goals
+      simp only [simAbortPartyWord, hComMulSimNetP0, hComMulSimNetP1,
+        show (1 : Fin 2) ≠ 0 by decide, hp, not_false_eq_true, decide_true, Bool.true_and,
+        ↓reduceIte, HComMulSimWordState.toSimState, MulP0SimWord.toP0State,
+        MulP1SimWord.toP1State]
+      refine simEq_ite Iff.rfl (fun _ => simEq_bind _ fun r => ?_) (fun _ => simEq_pure rfl)
+      cases r with
+      | mulStatus req _ _ _ =>
+        refine simEq_ite Iff.rfl (fun _ => simEq_bind _ fun _ => simEq_pure (by
+          simp only [HComMulSimWordState.toSimState, MulP0SimWord.toP0State,
+            MulP1SimWord.toP1State, contains_cons_eq_functionUpdate])) (fun _ => simEq_pure rfl)
+      | _ => exact simEq_pure rfl
 
 /-! ### Top-level single-step simulation theorem -/
 
@@ -1021,8 +983,8 @@ private theorem runEq_simHandleWord (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
     | .commitV m => exact hO (simEq_commitV (cap κ) κ C m s)
     | .finish0 m => exact hO (simEq_finish0 (cap κ) κ C m s)
     | .finish1 m => exact hO (simEq_finish1 (cap κ) κ C m s)
-    | .abortParty m 0 => exact hO (simEq_abortParty0 (cap κ) κ C m s)
-    | .abortParty m 1 => exact hO (simEq_abortParty1 (cap κ) κ C m s)
+    | .abortParty m 0 => exact hO (simEq_abortParty (cap κ) κ C m 0 s)
+    | .abortParty m 1 => exact hO (simEq_abortParty (cap κ) κ C m 1 s)
   | .inr (.sub 0 (.inl (i, x))) =>
     let fS0 : RoutedNetR HComAndOutput (Option HComAndOutput) →
         RoutedNetR HComMulOutput HComMulCompNetR := fun r => .inr (.inr ⟨0, r⟩)
@@ -1036,9 +998,7 @@ private theorem runEq_simHandleWord (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (
         RoutedNetR HComMulOutput HComMulCompNetR := fun r => .inr (.inr ⟨1, r⟩)
     exact (runEq_sub1 cap κ C sF subQ s).map_fst fS1
 
-/-- Single-step invariant preservation and distributional simulation of
-`execMachine (fHComMul cap).toProtocol (hComMulSimWord cap)` against `hComMulSim cap`. -/
-theorem execMachine_hComMulSimWord_step (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+private theorem execMachine_hComMulSimWord_step (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (q : HComMulExecQ)
     (st : (execMachine (fHComMul cap).toProtocol (hComMulSimWord cap) κ C).State)
     (hst : IdealWF (cap κ) st.2) :

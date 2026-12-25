@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.GMW2PC.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulCompleteness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Equiv
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.EquivCore
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Completeness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.HComMulSound
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Realize
@@ -1767,14 +1768,11 @@ private example :
     handle_abortParty_recorded cap 0 C 0 1 s0 h1nmem (by decide) (by decide) rfl hreq1 hndel1
 
 -- External `module`-mode instantiations of `eval_exec_hComMulSimWord_eq` (including `cap = 0`
--- boundary and `cap κ = κ + 4` across all four static corruption sets) and
--- `execMachine_hComMulSimWord_step`.
+-- boundary and `cap κ = κ + 4` across all four static corruption sets).
 private example (cap : ℕ → ℕ)
     (Z : Environment 2 HComMulInput HComMulOutput
       (RoutedNetQ 2 HComMulInput HComMulCompNetQ) (RoutedNetR HComMulOutput HComMulCompNetR))
-    (κ : ℕ) (z : List Bool) (q : HComMulExecQ)
-    (st : (execMachine (fHComMul cap).toProtocol (hComMulSimWord cap) κ {0}).State)
-    (hst : IdealWF (cap κ) st.2) :
+    (κ : ℕ) (z : List Bool) :
     (∀ C : Finset (Fin 2),
       (exec (fHComMul cap).toProtocol (hComMulSimWord cap) C Z κ z).eval =
         (exec (fHComMul cap).toProtocol (hComMulSim cap) C Z κ z).eval) ∧
@@ -1785,22 +1783,10 @@ private example (cap : ℕ → ℕ)
     (exec (fHComMul fun n => n + 4).toProtocol (hComMulSimWord fun n => n + 4)
       ∅ Z 2 [true]).eval =
       (exec (fHComMul fun n => n + 4).toProtocol (hComMulSim fun n => n + 4)
-        ∅ Z 2 [true]).eval ∧
-    (∀ a st', (a, st') ∈ (Machine.closeEval
-      (((execMachine (fHComMul cap).toProtocol (hComMulSimWord cap) κ {0}).handle q).run
-        st)).support → IdealWF (cap κ) st'.2) ∧
-    (Machine.closeEval
-      (((execMachine (fHComMul cap).toProtocol (hComMulSimWord cap) κ {0}).handle q).run
-        st)).map (fun (a, st') =>
-          (a, Prod.map (HComMulSimWordState.toSimState (cap κ) κ) id st')) =
-      Machine.closeEval
-        (((execMachine (fHComMul cap).toProtocol (hComMulSim cap) κ {0}).handle q).run
-          (Prod.map (HComMulSimWordState.toSimState (cap κ) κ) id st)) :=
+        ∅ Z 2 [true]).eval :=
   ⟨fun C => eval_exec_hComMulSimWord_eq cap C Z κ z,
     eval_exec_hComMulSimWord_eq (fun _ => 0) Finset.univ Z 0 [],
-    eval_exec_hComMulSimWord_eq (fun n => n + 4) ∅ Z 2 [true],
-    (execMachine_hComMulSimWord_step cap κ {0} q st hst).1,
-    (execMachine_hComMulSimWord_step cap κ {0} q st hst).2⟩
+    eval_exec_hComMulSimWord_eq (fun n => n + 4) ∅ Z 2 [true]⟩
 
 -- Closed multi-step execution witness for OT simulation (`cap = fun _ => 3`, `C = {0}`, `κ = 0`):
 -- exercises honest `reqMul`, outer `startOT1`, and subroutine-`1` OT `send`/`deliver`/`query`
