@@ -47,7 +47,6 @@ proved here.
 
 * `DagPolyTime.augSliceGateDesc`, `DagPolyTime.augSliceTerminalPort`,
   `DagPolyTime.augSlicePairWords`: the sliced oracles.
-* `augOutputCount`: the number of outputs of `augmentedGraphCircuit`.
 * `evalAugFreeInput`: one cell of the free input, from the bands `evalAugBand1`, `evalAugBand2`,
   `evalAugBand3` and `evalAugBand5`.
 
@@ -236,18 +235,6 @@ open Circuits.Arithmetic.ParseTable.NativeLocalJob (FreeWindowParams eFreeWindow
 
 section Evaluator
 
-/-- The number of outputs of `PublicCount.augmentedGraphCircuit` for the word size `W = w + 1`, as
-in the type of `PublicCount.augmentedReadOutputIndex`: the `t * (r + 2) + t * outputWidth W + 1`
-outputs of the public clock, the outputs of the writer's clock, the final stream reads and one
-last output. -/
-@[expose] def augOutputCount (r W n t : ℕ) : ℕ :=
-  let o1 := t * ((r + 2) * 1)
-  let f1 := t * outputWidth W
-  let u := writerTicks W n t
-  let o2 := u * ((40 + 2) * 1)
-  let f2 := u * outputWidth W
-  (((o1 + f1 + 1) + (o2 + f2)) + StreamPipeline.bitCount W n t) + 1
-
 /-- Component `q` of a 4-tuple, for `q ∈ {0, 1, 2, 3}`, and the last component for `q > 3`. -/
 @[expose] def pickPairWord (tup : ℕ × ℕ × ℕ × ℕ) (q : ℕ) : ℕ :=
   let (a, b, c, d) := tup
@@ -370,9 +357,9 @@ and band 4 and the cells after band 6 are zero. -/
     0 [] []
   let K0 := D0.cache
   let inputs := augmentedInputWidth r W x.n x.t x.pc
-  let outputs := augOutputCount r W x.n x.t
+  let outputs := K0.outputCount D0.root
   let Csize := K0.size D0.root
-  let Lcount := K0.arity D0.root + K0.outputCount D0.root
+  let Lcount := K0.arity D0.root + outputs
   let wireCount := inputs + Csize + outputs
   let V := wireCount + Lcount
   let cap := x.n / 24
@@ -410,13 +397,6 @@ attribute [local fun_prop] binary_add' binary_sub' binary_mul' binary_div' binar
   binary_le' binary_max' augmentedFreeInputAt_polyTime augmentedFreeOutputAt_polyTime
   augmentedFreeInputCount_polyTime augmentedFreeSiteCount_polyTime augmentedInputWidth_polyTime
   augmentedInputPin_polyTime augmentedOutputPin_polyTime binary_testBit_binary
-
-private theorem augOutputCount_polyTime (r : ℕ) {w n t : γ → ℕ}
-    (hw : ComputableInPolyTime w encIn encNat) (hn : ComputableInPolyTime n encIn encNat)
-    (ht : ComputableInPolyTime t encIn encNat) :
-    ComputableInPolyTime (fun x => augOutputCount r (w x) (n x) (t x)) encIn encNat := by
-  unfold augOutputCount
-  fun_prop
 
 @[local fun_prop]
 private theorem boolToNat_polyTime {b : γ → Bool} (hb : ComputableInPolyTime b encIn encBool) :
@@ -599,9 +579,10 @@ theorem evalAugFreeInput_polyTime (emit : EventOutput.Family) (addr : PublicWiri
   have hK := dag_cache_polyTime hD
   have hroot := eAugDag_root_polyTime hD
   have hC := dagCache_size_polyTime hK hroot
-  have hL := binary_add' (dagCache_arity_polyTime hK hroot) (dagCache_outputCount_polyTime hK hroot)
+  have hO := dagCache_outputCount_polyTime hK hroot
+  have hL := binary_add' (dagCache_arity_polyTime hK hroot) hO
   have hinp := augmentedInputWidth_polyTime r hW hn ht hpc
-  have hwc := binary_add' (binary_add' hinp hC) (augOutputCount_polyTime r hW hn ht)
+  have hwc := binary_add' (binary_add' hinp hC) hO
   have hV := binary_add' hwc hL
   have hChk := binary_div' (binary_sub' (binary_add' hV (binary_div' hn (const 24))) (const 1))
       (binary_div' hn (const 24))
