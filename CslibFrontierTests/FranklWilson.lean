@@ -21,8 +21,8 @@ import Mathlib.Tactic.NormNum.Prime
   pairwise meeting in one point, is a nonuniform instance of the bound `∑_{i ≤ 1} C(4, i) = 5`.
 * The Frankl-Wilson graph for `p = 2`: `56 < R(9, 9)`; adjacency and recognition on names, the
   strict-sortedness test `Cslib.ForMathlib.List.isSortedLT`, concrete `p = 2` (`N = 56`)
-  logarithmic encoding-length and polylog runtime checks, and the `p = 1` (`Nat.log 2 1 = 0`)
-  boundary check.
+  logarithmic encoding-length and polylog runtime checks, and the `p = 0, 1` (`Nat.log 2 1 = 0`)
+  boundary checks.
 -/
 
 open Finset SimpleGraph Cslib.ForMathlib.SimpleGraph Cslib.ForMathlib.Fintype
@@ -172,63 +172,84 @@ example :
       q ≠ { q with second := [0, 1, 2] } := by
   decide
 
-/-! ### Logarithmic encoding-length bounds and `p = 1` boundary -/
+/-! ### Logarithmic encoding-length bounds and `p < 2` boundaries -/
 
 /-- Positive `p = 2` (`N = C(8, 3) = 56`, `Nat.log 2 56 = 5`) encoding-length check: concrete
-3-subsets of `Fin 8` satisfy `length_encList_subsetLabel_le`, `length_encProd_subsetLabel_le`, and
-`length_encFranklWilsonAdjQuery_le`, and instantiate the polylogarithmic-in-`N` bounds. -/
+3-subsets of `Fin 8` satisfy `length_encList_subsetLabel_le`,
+`length_encFranklWilsonLabelQuery_le`, and `length_encFranklWilsonAdjQuery_le`, and instantiate the
+polylogarithmic-in-`N` bounds. -/
 example :
     let s : {s : Finset (Fin (2 ^ 3)) // #s = 2 ^ 2 - 1} := ⟨{0, 5, 7}, by decide⟩
     let t : {s : Finset (Fin (2 ^ 3)) // #s = 2 ^ 2 - 1} := ⟨{0, 1, 2}, by decide⟩
     (2 ^ 3 : ℕ).choose (2 ^ 2 - 1) = 56 ∧
       Nat.log 2 ((2 ^ 3 : ℕ).choose (2 ^ 2 - 1)) = 5 ∧
       (encList encNat (subsetLabel s)).length ≤ 13 * Nat.log 2 ((2 ^ 3).choose (2 ^ 2 - 1)) ∧
-      (encProd encNat (encList encNat) (2, subsetLabel s)).length ≤
+      (encFranklWilsonLabelQuery (2, subsetLabel s)).length ≤
         15 * Nat.log 2 ((2 ^ 3).choose (2 ^ 2 - 1)) ∧
       (encFranklWilsonAdjQuery
         { prime := 2, first := subsetLabel s, second := subsetLabel t }).length ≤
         41 * Nat.log 2 ((2 ^ 3).choose (2 ^ 2 - 1)) ∧
       (∃ (c d k : ℕ) (State : Type) (_ : Finite State) (tm : Turing.MultiTapeTM k Bool State),
         tm.ComputesInTimeAndSpace
-          (encProd encNat (encList encNat) (2, subsetLabel s))
+          (encFranklWilsonLabelQuery (2, subsetLabel s))
           (encBool (franklWilsonIsLabel (2, subsetLabel s)))
           (c * 5 ^ d) (c * 5 ^ d)) := by
   intro s t
   have h56 : (2 ^ 3 : ℕ).choose (2 ^ 2 - 1) = 56 := by decide
   have hlog : Nat.log 2 ((2 ^ 3 : ℕ).choose (2 ^ 2 - 1)) = 5 := by rw [h56]; decide
   obtain ⟨c, d, k, State, hfin, tm, -, hpoly⟩ := franklWilsonIsLabel_polylog_on_labels
-  refine ⟨h56, hlog, length_encList_subsetLabel_le le_rfl s,
-    length_encProd_subsetLabel_le le_rfl s, length_encFranklWilsonAdjQuery_le le_rfl s t,
+  refine ⟨h56, hlog, length_encList_subsetLabel_le s,
+    length_encFranklWilsonLabelQuery_le le_rfl s, length_encFranklWilsonAdjQuery_le le_rfl s t,
     c, d, k, State, hfin, tm, ?_⟩
   simpa only [hlog] using hpoly 2 le_rfl s
 
-/-- Boundary check at `p = 1`: `N = C(1, 0) = 1` has `Nat.log 2 1 = 0`, whereas both encoded
-queries have strictly positive bit length (`3` and `4`), showing `2 ≤ p` is necessary for a pure
-multiplicative `c * Nat.log 2 N` bound. -/
+/-- Concrete `p = 2` bit-length `decide` checks on valid vertex labels `[0, 5, 7]` and `[0, 1, 2]`
+(`N = C(8, 3) = 56`, `Nat.log 2 56 = 5`), confirming exact encoded lengths lie well within the
+`13 * 5`, `15 * 5`, and `41 * 5` bounds. -/
 example :
-    let s : {s : Finset (Fin (1 ^ 3)) // #s = 1 ^ 2 - 1} := ⟨∅, by decide⟩
-    (1 ^ 3 : ℕ).choose (1 ^ 2 - 1) = 1 ∧
-      Nat.log 2 ((1 ^ 3 : ℕ).choose (1 ^ 2 - 1)) = 0 ∧
-      (encProd encNat (encList encNat) (1, subsetLabel s)).length = 3 ∧
+    franklWilsonIsLabel (2, [0, 5, 7]) = true ∧
+      franklWilsonIsLabel (2, [0, 1, 2]) = true ∧
+      (encList encNat [0, 5, 7]).length = 15 ∧
+      (encFranklWilsonLabelQuery (2, [0, 5, 7])).length = 20 ∧
       (encFranklWilsonAdjQuery
-        { prime := 1, first := subsetLabel s, second := subsetLabel s }).length = 4 ∧
-      ∀ c : ℕ, ¬ (encProd encNat (encList encNat) (1, subsetLabel s)).length ≤
+        { prime := 2, first := [0, 5, 7], second := [0, 1, 2] }).length = 45 := by
+  decide
+
+/-- Boundary check at `p = 0` and `p = 1`: `mul_log_le_log_choose_franklWilson` and
+`length_encList_subsetLabel_le` hold unconditionally, whereas at `p = 1` (`N = C(1, 0) = 1`,
+`Nat.log 2 1 = 0`) both encoded queries have strictly positive bit length (`3` and `4`), showing
+`2 ≤ p` is necessary for a pure multiplicative `c * Nat.log 2 N` query-length bound. -/
+example :
+    let s0 : {s : Finset (Fin (0 ^ 3)) // #s = 0 ^ 2 - 1} := ⟨∅, by decide⟩
+    let s1 : {s : Finset (Fin (1 ^ 3)) // #s = 1 ^ 2 - 1} := ⟨∅, by decide⟩
+    (0 ^ 2 - 1) * Nat.log 2 0 ≤ Nat.log 2 ((0 ^ 3).choose (0 ^ 2 - 1)) ∧
+      (1 ^ 2 - 1) * Nat.log 2 1 ≤ Nat.log 2 ((1 ^ 3).choose (1 ^ 2 - 1)) ∧
+      (encList encNat (subsetLabel s0)).length ≤ 13 * Nat.log 2 ((0 ^ 3).choose (0 ^ 2 - 1)) ∧
+      (encList encNat (subsetLabel s1)).length ≤ 13 * Nat.log 2 ((1 ^ 3).choose (1 ^ 2 - 1)) ∧
+      (1 ^ 3 : ℕ).choose (1 ^ 2 - 1) = 1 ∧
+      Nat.log 2 ((1 ^ 3 : ℕ).choose (1 ^ 2 - 1)) = 0 ∧
+      (encFranklWilsonLabelQuery (1, subsetLabel s1)).length = 3 ∧
+      (encFranklWilsonAdjQuery
+        { prime := 1, first := subsetLabel s1, second := subsetLabel s1 }).length = 4 ∧
+      ∀ c : ℕ, ¬ (encFranklWilsonLabelQuery (1, subsetLabel s1)).length ≤
         c * Nat.log 2 ((1 ^ 3).choose (1 ^ 2 - 1)) := by
-  intro s
-  have hsub : subsetLabel s = [] := by
-    have hmem : subsetLabel s ∈
+  intro s0 s1
+  have hsub : subsetLabel s1 = [] := by
+    have hmem : subsetLabel s1 ∈
         {l | isSubsetLabel { bound := 1 ^ 3, size := 1 ^ 2 - 1, entries := l } = true} := by
       rw [← range_subsetLabel]
-      exact ⟨s, rfl⟩
+      exact ⟨s1, rfl⟩
     simp only [Set.mem_ofPred_eq, isSubsetLabel, Bool.and_eq_true, decide_eq_true_eq] at hmem
     exact List.eq_nil_of_length_eq_zero hmem.1.1
   have h1 : (1 ^ 3 : ℕ).choose (1 ^ 2 - 1) = 1 := by decide
   have hlog : Nat.log 2 ((1 ^ 3 : ℕ).choose (1 ^ 2 - 1)) = 0 := by rw [h1]; decide
-  have hp : (encProd encNat (encList encNat) (1, subsetLabel s)).length = 3 := by
+  have hp : (encFranklWilsonLabelQuery (1, subsetLabel s1)).length = 3 := by
     rw [hsub]; decide
   have ha : (encFranklWilsonAdjQuery
-      { prime := 1, first := subsetLabel s, second := subsetLabel s }).length = 4 := by
+      { prime := 1, first := subsetLabel s1, second := subsetLabel s1 }).length = 4 := by
     rw [hsub]; decide
-  refine ⟨h1, hlog, hp, ha, fun c hc => ?_⟩
+  refine ⟨mul_log_le_log_choose_franklWilson 0, mul_log_le_log_choose_franklWilson 1,
+    length_encList_subsetLabel_le s0, length_encList_subsetLabel_le s1, h1, hlog, hp, ha,
+    fun c hc => ?_⟩
   rw [hp, hlog, Nat.mul_zero] at hc
   exact Nat.not_succ_le_zero 2 hc
