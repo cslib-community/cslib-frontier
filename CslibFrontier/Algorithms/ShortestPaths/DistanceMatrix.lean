@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.ShortestPaths.Potential
+public import CslibFrontier.Algorithms.ShortestPaths.TightenArc
 public import Mathlib.Algebra.Order.Monoid.Unbundled.WithTop
+import Mathlib.Algebra.Order.Monoid.Unbundled.MinMax
 
 /-!
 # Distance matrices
@@ -41,7 +43,7 @@ in `CslibFrontier.Algorithms.ShortestPaths.Semiring`.
 * `Cslib.Algorithms.ShortestPaths.IsDistanceMatrix.le_walkWeight`: distances below the entries of a
   matrix lie below the weights of its walks.
 * `Cslib.Algorithms.ShortestPaths.isDistanceMatrix_zeroDiag`: a matrix that satisfies the triangle
-  inequality holds distances once its diagonal is set to `0`.
+  inequality, without negative diagonal entries, holds distances once its diagonal is set to `0`.
 
 ## References
 
@@ -95,6 +97,31 @@ theorem isFeasiblePotential_distanceGraph_iff {D : V → V → WithTop G} {s : V
     simp only [distanceGraph, ← hw, WithTop.untop_coe] at this ⊢
     exact_mod_cast this
 
+/-- Adding `c` to all values keeps a potential feasible. -/
+theorem isFeasiblePotential_add_const_iff [IsOrderedCancelAddMonoid G] {D : V → V → WithTop G}
+    {s : V → G} (c : G) :
+    (distanceGraph D).IsFeasiblePotential (fun _ => True) (fun v => s v + c) ↔
+      (distanceGraph D).IsFeasiblePotential (fun _ => True) s := by
+  simp only [isFeasiblePotential_distanceGraph_iff, WithTop.coe_add,
+    add_right_comm _ (c : WithTop G), WithTop.add_le_add_iff_right WithTop.coe_ne_top]
+
+/-- The feasible potentials of a graph with one more arc. -/
+theorem isFeasiblePotential_tightenArc_iff [IsOrderedAddMonoid G] [DecidableEq V]
+    {D : V → V → WithTop G} {u v : V} {c : G} {s : V → G} :
+    (distanceGraph (tightenArc D u v c)).IsFeasiblePotential (fun _ => True) s ↔
+      (distanceGraph D).IsFeasiblePotential (fun _ => True) s ∧ s v ≤ s u + c := by
+  simp only [isFeasiblePotential_distanceGraph_iff]
+  constructor
+  · intro h
+    refine ⟨fun i j => (h i j).trans (add_le_add_right (tightenArc_le D u v _ i j) _), ?_⟩
+    exact_mod_cast (h u v).trans (add_le_add_right (tightenArc_apply_le D u v (c : WithTop G)) _)
+  · rintro ⟨h, hc⟩ i j
+    unfold tightenArc
+    split_ifs with hij
+    · rw [← min_add_add_left]
+      exact le_min (h i j) (by rw [hij.1, hij.2]; exact_mod_cast hc)
+    · exact h i j
+
 end Graph
 
 /-! ### Distances -/
@@ -124,18 +151,30 @@ structure IsShortestDistanceMatrix (D d : V → V → WithTop G) : Prop extends 
 theorem IsDistanceMatrix.flip (hd : IsDistanceMatrix d) : IsDistanceMatrix fun i j => d j i :=
   ⟨hd.self, fun i j k => (hd.tri j i k).trans_eq (add_comm _ _)⟩
 
+/-- Distances on a set `S` that lie below the entries of `D` lie below the weights of the walks in
+`S`. -/
+theorem IsDistanceMatrix.le_walkWeight_of_mem [IsOrderedAddMonoid G] {S : Set V}
+    {e : S → S → WithTop G} (he : IsDistanceMatrix e) (le : ∀ i j : S, e i j ≤ D i j) {y : S} :
+    ∀ {x : S} {p}, (∀ a ∈ p, a.val.2 ∈ S) → (distanceGraph D).IsWalk (fun _ => True) x y p →
+      e x y ≤ ((distanceGraph D).walkWeight p : G)
+  | x, [], _, h => by
+    obtain rfl : x = y := Subtype.ext h
+    simp [he.self]
+  | x, ⟨(_, v), _⟩ :: p, hS, ⟨h, _, hp⟩ => by
+    obtain rfl : _ = (x : V) := h
+    obtain ⟨hv, hS⟩ := List.forall_mem_cons.mp hS
+    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
+    exact (he.tri x y ⟨v, hv⟩).trans
+      (add_le_add (le x ⟨v, hv⟩) (he.le_walkWeight_of_mem le (x := ⟨v, hv⟩) hS hp))
+
 /-- Distances that lie below the entries of `D` lie below the weights of its walks. -/
 theorem IsDistanceMatrix.le_walkWeight [IsOrderedAddMonoid G] (hd : IsDistanceMatrix d)
-    (le : ∀ i j, d i j ≤ D i j) {y : V} :
-    ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True) x y p →
-      d x y ≤ ((distanceGraph D).walkWeight p : G)
-  | _, [], h => by
-    obtain rfl : _ = y := h
-    simp [hd.self]
-  | _, a :: p, ⟨h, _, hp⟩ => by
-    subst h
-    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
-    exact (hd.tri _ _ _).trans (add_le_add (le _ _) (hd.le_walkWeight le hp))
+    (le : ∀ i j, d i j ≤ D i j) {x y : V} {p}
+    (h : (distanceGraph D).IsWalk (fun _ => True) x y p) :
+    d x y ≤ ((distanceGraph D).walkWeight p : G) :=
+  IsDistanceMatrix.le_walkWeight_of_mem (S := .univ) (e := fun i j => d i j)
+    ⟨fun i => hd.self i, fun i j k => hd.tri i j k⟩ (fun i j => le i j) (x := ⟨x, trivial⟩)
+    (y := ⟨y, trivial⟩) (fun _ _ => trivial) h
 
 /-- No walk is shorter than the distance. -/
 theorem IsShortestDistanceMatrix.le_walkWeight [IsOrderedAddMonoid G]
@@ -143,6 +182,52 @@ theorem IsShortestDistanceMatrix.le_walkWeight [IsOrderedAddMonoid G]
     (h : (distanceGraph D).IsWalk (fun _ => True) x y p) :
     d x y ≤ ((distanceGraph D).walkWeight p : G) :=
   hd.toIsDistanceMatrix.le_walkWeight hd.le h
+
+/-- An arc that is not shorter than the distance between its ends gives no shortcut. -/
+theorem IsDistanceMatrix.le_add_add [IsOrderedAddMonoid G] (hd : IsDistanceMatrix d) {a b : V}
+    {c : WithTop G} (h : d a b ≤ c) (i j : V) : d i j ≤ d i a + c + d b j :=
+  (hd.tri i j b).trans (add_le_add_left ((hd.tri i b a).trans (add_le_add_right h _)) _)
+
+/-- Distances that lie below the entries of `D` lie below every matrix that its walks realize. -/
+theorem IsDistanceMatrix.le_of_isRealizedByWalks [IsOrderedAddMonoid G] {e : V → V → WithTop G}
+    (hd : IsDistanceMatrix d) (le : ∀ i j, d i j ≤ D i j) (he : IsRealizedByWalks D e) (i j : V) :
+    d i j ≤ e i j := by
+  cases hw : e i j with
+  | top => exact le_top
+  | coe w =>
+    obtain ⟨p, hp, rfl⟩ := he i j w hw
+    exact hd.le_walkWeight le hp
+
+/-- A graph has only one matrix of shortest distances. -/
+theorem IsShortestDistanceMatrix.unique [IsOrderedAddMonoid G] {e : V → V → WithTop G}
+    (hd : IsShortestDistanceMatrix D d) (he : IsShortestDistanceMatrix D e) : d = e :=
+  funext₂ fun i j => le_antisymm (hd.toIsDistanceMatrix.le_of_isRealizedByWalks hd.le he.walk i j)
+    (he.toIsDistanceMatrix.le_of_isRealizedByWalks he.le hd.walk i j)
+
+/-- Shortest distances read backwards are shortest distances of the reversed graph. -/
+theorem IsShortestDistanceMatrix.flip (hd : IsShortestDistanceMatrix D d) :
+    IsShortestDistanceMatrix (fun i j => D j i) fun i j => d j i where
+  toIsDistanceMatrix := hd.toIsDistanceMatrix.flip
+  le i j := hd.le j i
+  walk i j w hw := by
+    obtain ⟨p, hp, rfl⟩ := hd.walk j i w hw
+    clear hw
+    suffices ∀ {x y : V} (p), (distanceGraph D).IsWalk (fun _ => True) x y p →
+        ∃ q, (distanceGraph fun i j => D j i).IsWalk (fun _ => True) y x q ∧
+          (distanceGraph fun i j => D j i).walkWeight q = (distanceGraph D).walkWeight p from
+      this p hp
+    intro x y p
+    induction p generalizing x with
+    | nil => exact fun h => ⟨[], h.symm, rfl⟩
+    | cons e p ih =>
+      rintro ⟨rfl, -, hp⟩
+      obtain ⟨q, hq, h⟩ := ih hp
+      have he : (distanceGraph fun i j => D j i).IsWalk (fun _ => True) e.val.2 e.val.1
+          [⟨(e.val.2, e.val.1), e.property⟩] := ⟨rfl, trivial, rfl⟩
+      refine ⟨_, hq.append he, ?_⟩
+      rw [ArcGraph.walkWeight_append, h, ArcGraph.walkWeight_cons, ArcGraph.walkWeight_cons,
+        ArcGraph.walkWeight_nil, add_zero, add_comm]
+      rfl
 
 variable [IsOrderedAddMonoid G] {x y z : V} {a b : G}
 
@@ -192,8 +277,10 @@ theorem zero_le_diag (tri : ∀ i j k, D i j ≤ D i k + D k j) (i : V) : 0 ≤ 
 
 variable [DecidableEq V]
 
-/-- A matrix that satisfies the triangle inequality holds distances once its diagonal is `0`. -/
-theorem isDistanceMatrix_zeroDiag (tri : ∀ i j k, D i j ≤ D i k + D k j) :
+omit [IsOrderedCancelAddMonoid G] in
+/-- A matrix that satisfies the triangle inequality and has no negative diagonal entry holds
+distances once its diagonal is `0`. -/
+theorem isDistanceMatrix_zeroDiag (h0 : ∀ i, 0 ≤ D i i) (tri : ∀ i j k, D i j ≤ D i k + D k j) :
     IsDistanceMatrix (zeroDiag D) where
   self i := by simp [zeroDiag]
   tri i j k := by
@@ -203,15 +290,15 @@ theorem isDistanceMatrix_zeroDiag (tri : ∀ i j k, D i j ≤ D i k + D k j) :
     · simp [zeroDiag, hkj]
     simp only [zeroDiag, hik, hkj, ite_false]
     split_ifs with e
-    · exact e ▸ (zero_le_diag tri i).trans (tri i i k)
+    · exact e ▸ (h0 i).trans (tri i i k)
     · exact tri i j k
 
-/-- Setting the diagonal to `0` does not raise an entry. -/
-theorem zeroDiag_le (tri : ∀ i j k, D i j ≤ D i k + D k j) (i j : V) :
-    zeroDiag D i j ≤ D i j := by
+omit [IsOrderedCancelAddMonoid G] in
+/-- Setting the diagonal to `0` does not raise an entry, unless a diagonal entry is negative. -/
+theorem zeroDiag_le (h0 : ∀ i, 0 ≤ D i i) (i j : V) : zeroDiag D i j ≤ D i j := by
   unfold zeroDiag
   split_ifs with h
-  · exact h ▸ zero_le_diag tri i
+  · exact h ▸ h0 i
   · exact le_rfl
 
 end ZeroDiag

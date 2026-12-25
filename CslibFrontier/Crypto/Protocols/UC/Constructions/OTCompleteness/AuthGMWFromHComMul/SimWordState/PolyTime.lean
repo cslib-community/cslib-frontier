@@ -73,7 +73,15 @@ private abbrev low {α : Type} (b : ℕ) (p : ProbOracleComp AGMWIdealNetSpec α
       (encProd encHComMulWordState
         (encProd (encFinEnum (Fin 2)) (encProd (encList encNat) encBool)))
       encHComMulWordState := by
-  realize_ppt [agmwSetBankOpenedWord, HCom2WordState.setBank, HCom2WordState.bank]
+  have hset : ComputableInPolyTime
+      (fun p : HComMulWordState × Fin 2 × List ℕ × Bool =>
+        p.1.hcomAnd.setBankOpened p.2.1 p.2.2.1 p.2.2.2)
+      (encProd encHComMulWordState
+        (encProd (encFinEnum (Fin 2)) (encProd (encList encNat) encBool)))
+      encHComAndWordState :=
+    computable_hcomAndWord_setBankOpened
+      (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  realize_ppt [agmwSetBankOpenedWord]
 
 @[local fun_prop] private theorem computable_agmwSimCommitWord :
     ComputableInPolyTime (fun p : (Fin 2 × ℕ) × HComMulWordState =>
@@ -114,7 +122,7 @@ private abbrev encAndSum : (Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit)))
     ComputableInPolyTime (fun p : HComMulWordState × ℕ × Bool =>
         agmwSimComputeMulWord p.1 p.2.1 p.2.2)
       (encProd encHComMulWordState (encProd encNat encBool)) encHComMulWordState := by
-  realize_ppt [agmwSimComputeMulWord]
+  realize_ppt [agmwSimComputeMulWord, HComMulWordState.canComputeMul]
 
 private def cmArgs (q : HComMulBackdoor) : Option (ℕ × Bool) :=
   match q with
@@ -500,6 +508,7 @@ private theorem oppt_simAbort (C : Finset (Fin 2)) :
   · exact (authGMWIdealNetPort 2).lowerWith_pure (by realize_ppt)
   · exact oppt_qBack (by realize_ppt) (by realize_ppt) fun _ =>
       (authGMWIdealNetPort 2).lowerWith_pure (by realize_ppt)
+  · exact (authGMWIdealNetPort 2).lowerWith_pure (by realize_ppt)
 
 /-! ### Dispatch and per-activation certificate -/
 
