@@ -32,22 +32,9 @@ with any positive budget. This file bounds `Dag.argPrevDesc` at the roots of the
   the sliced advice checker is marked in `Dag.allGates`, lists at most one output for every wire,
   and its search costs `4 * RW * (49 * d + 79) + 2` steps with any positive budget, where `RW` is
   the width of a record row.
-* `BitonicSort.two_mul_add_two_le_arity`: the records of every comparator leaf of a sorter of
-  depth `d ≥ 1` lie below `BitonicSort.arity d`.
 -/
 
 public section
-
-namespace Cslib.BitonicSort
-
-/-- A sorter of depth `d ≥ 1` has `2 ^ (d - 1)` comparator leaves of two records each, so
-the records of leaf `q` end at most at `arity d`. -/
-theorem two_mul_add_two_le_arity {d q : ℕ} (hd : 1 ≤ d) (hq : q < 2 ^ (d - 1)) :
-    2 * q + 2 ≤ arity d := by
-  rw [arity_eq_two_pow, ← Nat.sub_add_cancel hd, Nat.pow_succ]
-  omega
-
-end Cslib.BitonicSort
 
 namespace Cslib.Circuits.Boolean.Dag
 
