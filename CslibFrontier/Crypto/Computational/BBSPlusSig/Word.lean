@@ -16,8 +16,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Computational.DiscreteLog.WordArithmetic
+import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -74,6 +76,7 @@ families (`DecodablePairingGroupFamily` for key generation and signing, and
   `Cslib.Crypto.BBSPlusSig.isPPTOn_bbsVectorSign`,
   `Cslib.Crypto.BBSPlusSig.computableInPolyTime_bbsVectorVerify`: efficiency certificates.
 * `Cslib.Crypto.BBSPlusSig.bbsSampleSignDenom_mem_support`,
+  `Cslib.Crypto.BBSPlusSig.closeTo_uniform_bbsSampleSignDenom`,
   `Cslib.Crypto.BBSPlusSig.bbsVectorKeyGen_eval_eq`,
   `Cslib.Crypto.BBSPlusSig.bbsVectorKeyGen_mem_support`,
   `Cslib.Crypto.BBSPlusSig.bbsVectorSign_eval_eq`,
@@ -168,6 +171,128 @@ theorem bbsSampleSignDenom_natCast_ne_zero (P : PairingGroupFamily) (n : ℕ) (d
   have hv := congrArg ZMod.val h0
   rw [ZMod.val_natCast_of_lt htLt, ZMod.val_zero] at hv
   omega
+
+private theorem zmodSubTwo_mem {q : ℕ} (hq : 2 < q) :
+    letI : NeZero q := ⟨by omega⟩
+    letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
+    ∀ a : ZMod (q - 2),
+      ((a.val + 2 : ℕ) : ZMod q) ∈ (Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1) := by
+  have : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
+  have : NeZero q := ⟨by omega⟩
+  have : Fact (1 < q) := ⟨by omega⟩
+  intro a
+  have hval : (((a.val + 2 : ℕ) : ZMod q)).val = a.val + 2 :=
+    ZMod.val_natCast_of_lt (Nat.add_lt_of_lt_sub (ZMod.val_lt a))
+  exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+    fun h => absurd (hval.symm.trans ((congrArg ZMod.val h).trans ZMod.val_zero)) (by omega),
+    fun h => absurd (hval.symm.trans ((congrArg ZMod.val h).trans (ZMod.val_one q))) (by omega)⟩
+
+private theorem zmodSubTwo_leftInv {q : ℕ} (hq : 2 < q) :
+    letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
+    ∀ a : ZMod (q - 2), (((((a.val + 2 : ℕ) : ZMod q).val - 2 : ℕ) : ZMod (q - 2))) = a := by
+  have : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
+  intro a
+  simp only [ZMod.val_natCast_of_lt (Nat.add_lt_of_lt_sub (ZMod.val_lt a)),
+    Nat.add_sub_cancel, ZMod.natCast_zmod_val]
+
+private theorem zmodSubTwo_rightInv {q : ℕ} (hq : 2 < q) :
+    letI : NeZero q := ⟨by omega⟩
+    letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
+    ∀ z : {z : ZMod q // z ∈ (Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1)},
+      (⟨(((((z.val.val - 2 : ℕ) : ZMod (q - 2))).val + 2 : ℕ) : ZMod q),
+        zmodSubTwo_mem hq _⟩ :
+        {z : ZMod q // z ∈ (Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1)}) = z := by
+  have : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
+  have : NeZero q := ⟨by omega⟩
+  intro z
+  obtain ⟨hz0, hz1⟩ := (Finset.mem_filter.mp z.property).2
+  have hv0 : z.val.val ≠ 0 := fun h => hz0 ((ZMod.val_eq_zero z.val).mp h)
+  have hv1 : z.val.val ≠ 1 := fun h => hz1 (by rw [← ZMod.natCast_zmod_val z.val, h, Nat.cast_one])
+  have := ZMod.val_lt z.val
+  exact Subtype.ext (by simp only [ZMod.val_natCast_of_lt (by omega : z.val.val - 2 < q - 2),
+    Nat.sub_add_cancel (by omega : 2 ≤ z.val.val), ZMod.natCast_zmod_val])
+
+private def zmodSubTwoEquiv {q : ℕ} (hq : 2 < q) :
+    letI : NeZero q := ⟨by omega⟩
+    letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
+    ZMod (q - 2) ≃ {z : ZMod q // z ∈ (Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1)} :=
+  letI : NeZero q := ⟨by omega⟩
+  letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
+  { toFun := fun a => ⟨((a.val + 2 : ℕ) : ZMod q), zmodSubTwo_mem hq a⟩
+    invFun := fun z => (((z.val.val - 2 : ℕ) : ZMod (q - 2)))
+    left_inv := zmodSubTwo_leftInv hq
+    right_inv := zmodSubTwo_rightInv hq }
+
+private theorem closeTo_uniform_zmodSubTwoFinset {q : ℕ} [NeZero q] (hgt : 2 < q)
+    {S : Finset (ZMod q)} (hS : S.Nonempty) (hcardS : S.card = q - 2) :
+    CloseTo (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFinset S hS)
+      (((2 / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞)) := by
+  refine CloseTo.of_one_sub_mul_le fun b => ?_
+  rw [PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply, ZMod.card, hcardS]
+  split_ifs with hb
+  · have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hqm0 : ((q - 2 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+    have hsub : 1 - (2 : ℝ≥0) / q = ((q - 2 : ℕ) : ℝ≥0) / q := tsub_eq_of_eq_add
+      (by rw [← add_div, show ((q - 2 : ℕ) : ℝ≥0) + 2 = q by
+        exact_mod_cast Nat.sub_add_cancel hgt.le, div_self hq0])
+    rw [← ENNReal.coe_one, ← ENNReal.coe_sub, ← ENNReal.coe_natCast (q - 2), ← ENNReal.coe_inv hqm0,
+      ← ENNReal.coe_mul, hsub, div_eq_mul_inv, mul_right_comm, mul_inv_cancel₀ hqm0, one_mul,
+      ENNReal.coe_inv hq0, ENNReal.coe_natCast]
+  · simp
+
+/-- Statistical closeness of `bbsSampleSignDenom` (cast to `ZMod q`) to `PMF.uniformOfFintype`:
+at most `1 / 2 ^ n` modular-sampling bias plus `2 / q` from excluding `{0, 1}` for odd prime
+`q > 2` (and trivially `≤ 1 ≤ 1 / 2 ^ n + 2 / 2` at `q = 2`). -/
+theorem closeTo_uniform_bbsSampleSignDenom (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
+    CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d)))
+      ((ProbComp.eval (bbsSampleSignDenom P n d)).map
+        (Nat.cast : ℕ → ZMod (P.G₀.order d)))
+      (1 / 2 ^ n + 2 / (P.G₀.order d : ℝ≥0) : ℝ≥0) := by
+  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  let q := P.G₀.order d
+  have hq2 : 2 ≤ q := hprime.elim.two_le
+  by_cases h2 : q = 2
+  · intro E
+    have hle1 : (PMF.uniformOfFintype (ZMod q)).toOuterMeasure E ≤ 1 := by
+      rw [PMF.toOuterMeasure_apply]
+      exact (tsum_le_tsum fun a => Set.indicator_le_self E _ a).trans_eq (PMF.tsum_coe _)
+    have h1 : (1 : ℝ≥0) ≤ 1 / 2 ^ n + 2 / (q : ℝ≥0) := by simp [show q = 2 from h2]
+    exact hle1.trans (le_add_of_le_right (by exact_mod_cast h1))
+  · have hgt : 2 < q := by omega
+    have : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hgt⟩
+    let S : Finset (ZMod q) := Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1
+    let e := zmodSubTwoEquiv hgt
+    have hcardS : S.card = q - 2 := by rw [← Fintype.card_coe S, ← Fintype.card_congr e, ZMod.card]
+    have hS : S.Nonempty := ⟨(e 0).val, (e 0).property⟩
+    have hbase := (closeTo_uniform_sampleModNat (n + (encNat q).length) (q - 2)).map
+      (Subtype.val ∘ e)
+    rw [← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv e,
+      Probability.PMF.uniformOfFintype_finset_map_val] at hbase
+    have hmap : ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat q).length) (q - 2))).map
+        (Nat.cast : ℕ → ZMod (q - 2))).map (Subtype.val ∘ e) =
+        (ProbComp.eval (bbsSampleSignDenom P n d)).map (Nat.cast : ℕ → ZMod q) := by
+      rw [PMF.map_comp, bbsSampleSignDenom, ProbComp.eval_map, PMF.map_comp]
+      simp only [show P.G₀.order d = q from rfl, beq_false_of_ne h2, Bool.false_eq_true,
+        ↓reduceIte, ← PMF.bind_pure_comp]
+      refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
+      simp only [ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
+      rcases hr with ⟨raw, _, rfl⟩
+      simp only [Function.comp_apply, e, zmodSubTwoEquiv, Equiv.coe_fn_mk,
+        ZMod.val_natCast_of_lt (Nat.mod_lt raw (by omega : 0 < q - 2))]
+    rw [hmap] at hbase
+    have hbound : (((q - 2 : ℕ) : ℝ≥0∞) / 2 ^ (n + (encNat q).length)) ≤
+        ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+      have h2le : q ≤ 2 ^ (encNat q).length := by
+        simpa only [encNat_apply, ← Nat.size_eq_bits_len] using (Nat.lt_size_self q).le
+      simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast,
+        ENNReal.coe_pow, ENNReal.coe_ofNat] using ENNReal.coe_le_coe.mpr
+        (show (((q - 2 : ℕ) : ℝ≥0) / 2 ^ (n + (encNat q).length)) ≤ 1 / 2 ^ n by
+          rw [Nat.add_comm n, pow_add, ← div_div]
+          exact div_le_div_of_nonneg_right
+            ((div_le_one (by positivity)).mpr (by exact_mod_cast (Nat.sub_le q 2).trans h2le))
+            (by positivity))
+    rw [ENNReal.coe_add, add_comm]
+    exact (closeTo_uniform_zmodSubTwoFinset hgt hS hcardS).trans (hbase.mono hbound)
 
 /-! ### Canonical word encodings and partial decoders -/
 
@@ -536,33 +661,6 @@ def bbsVectorVerify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (r : �
 
 /-! ### Completeness and verification equivalence -/
 
-/-- Boolean non-identity check on an encoded `G₀` group element agrees with `decide (u ≠ 0)`. -/
-theorem bne_encode₀_zero (P : PairingGroupFamily) (d : P.G₀.Desc) (u : P.G₀.Carrier d) :
-    (P.G₀.encode d u != P.G₀.encode d 0) = decide (u ≠ 0) := by
-  by_cases hu : u = 0
-  · simp [hu]
-  · rw [bne_iff_ne.mpr ((P.G₀.encode_injective d).ne hu), decide_eq_true hu]
-
-/-- Boolean non-identity membership check across `List.ofFn (P.G₀.encode d ∘ h)` agrees with
-`decide (∀ i, h i ≠ 0)`. -/
-theorem list_ofFn_isNonzeroElem₀_all (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    {r : ℕ} (h : Fin r → P.G₀.Carrier d) :
-    ((List.ofFn fun i : Fin r => P.G₀.encode d (h i)).all
-      (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) = decide (∀ i, h i ≠ 0) := by
-  have his : ∀ u : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d u) = true :=
-    P.toDecodableG₀.isElem_encode d
-  by_cases hall : ∀ i, h i ≠ 0
-  · rw [decide_eq_true hall, List.all_eq_true]
-    intro w hw
-    rcases List.mem_ofFn.mp hw with ⟨i, rfl⟩
-    rw [his, Bool.true_and, bne_encode₀_zero, decide_eq_true (hall i)]
-  · rw [decide_eq_false hall, Bool.eq_false_iff]
-    intro htrue
-    apply hall
-    intro i
-    have hi := List.all_eq_true.mp htrue _ (List.mem_ofFn.mpr ⟨i, rfl⟩)
-    rwa [his, Bool.true_and, bne_encode₀_zero, decide_eq_true_eq] at hi
-
 /-- Word-level verification on canonically encoded public key, `r`-message vector, and signature
 agrees with non-identity generator bases `(g₀ ≠ 0, h₀ ≠ 0, ∀ i, h i ≠ 0)`, non-identity `pk ≠ 0`,
 and algebraic `BBSPlusSig.Verify`. -/
@@ -587,11 +685,11 @@ theorem bbsVectorVerify_encode_iff (P : BiDecodablePairingGroupFamily) (d : P.G�
   have hallM := list_ofFn_zmodVal_all_lt m
   have his₀ : ∀ u : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d u) = true :=
     P.toDecodableG₀.isElem_encode d
+  have hallH :
+      ((List.ofFn fun i : Fin r => P.G₀.encode d (h i)).all
+        (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) = decide (∀ i, h i ≠ 0) :=
+    P.toDecodableG₀.list_ofFn_isNonzeroElem_all d h
   have his₁ : P.isElem₁ (d, P.G₁.encode d pk) = true := P.G₁Dec.isElem_encode d pk
-  have hpkBne : (P.G₁.encode d pk != P.G₁.encode d 0) = decide (pk ≠ 0) := by
-    by_cases hpk : pk = 0
-    · simp [hpk]
-    · rw [bne_iff_ne.mpr ((P.G₁.encode_injective d).ne hpk), decide_eq_true hpk]
   have hcomm := addScaledList_msgCommit P.toPairingGroupFamily d r g₀ h₀ h sig.s m
   have hrhs : P.G₁.add (d, P.G₁.encode d pk,
       P.G₁.smul (d, sig.e.val, P.G₁.encode d (P.G₁.generator d))) =
@@ -600,10 +698,10 @@ theorem bbsVectorVerify_encode_iff (P : BiDecodablePairingGroupFamily) (d : P.G�
   dsimp only [bbsVectorVerify]
   rw [hpkDec, hmDec, hsigDec]
   dsimp only
-  simp only [his₀, bne_encode₀_zero, list_ofFn_isNonzeroElem₀_all, List.length_ofFn,
-    beq_self_eq_true, his₁, hpkBne, hallM, ZMod.val_lt, decide_true, Bool.and_true,
-    Bool.true_and, ite_eq_iff, Bool.false_eq_true, and_false, or_false, Bool.and_eq_true,
-    decide_eq_true_eq, hcomm, hrhs, P.pairEncoded_encode, beq_iff_eq,
+  simp only [his₀, P.G₀.bne_encode_zero, hallH, List.length_ofFn,
+    beq_self_eq_true, his₁, P.G₁.toFamily.bne_encode_zero, hallM, ZMod.val_lt, decide_true,
+    Bool.and_true, Bool.true_and, ite_eq_iff, Bool.false_eq_true, and_false, or_false,
+    Bool.and_eq_true, decide_eq_true_eq, hcomm, hrhs, P.pairEncoded_encode, beq_iff_eq,
     (P.GT.encode_injective d).eq_iff]
   tauto
 
@@ -823,12 +921,16 @@ theorem bbsVectorSign_eval_eq (P : DecodablePairingGroupFamily) (n : ℕ)
   have hxPos : 0 < x.val := Nat.pos_of_ne_zero fun h0 => hx ((ZMod.val_eq_zero x).mp h0)
   have his₀ : ∀ u : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d u) = true :=
     P.toDecodableG₀.isElem_encode d
+  have hallH :
+      ((List.ofFn fun i : Fin r => P.G₀.encode d (h i)).all
+        (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) = decide (∀ i, h i ≠ 0) :=
+    P.toDecodableG₀.list_ofFn_isNonzeroElem_all d h
   have hmDec : natListDecoder.decode (encodeMsgVector m) =
       some (List.ofFn fun i => (m i).val) := natListDecoder.decode_enc _
   dsimp only [bbsVectorSign]
   rw [skPayloadDecoder.decode_enc, hmDec]
   dsimp only
-  simp only [his₀, bne_encode₀_zero, list_ofFn_isNonzeroElem₀_all, decide_eq_true hg₀,
+  simp only [his₀, P.G₀.bne_encode_zero, hallH, decide_eq_true hg₀,
     decide_eq_true hh₀, decide_eq_true hh, List.length_ofFn, beq_self_eq_true, hxPos,
     ZMod.val_lt x, decide_true, list_ofFn_zmodVal_all_lt m, Bool.and_self, ↓reduceIte,
     ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_map, Function.comp_def]

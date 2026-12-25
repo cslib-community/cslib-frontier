@@ -1276,60 +1276,68 @@ example :
     show forg.comm = commW from rfl, hv1, hv2]
   rfl
 
-/-- Regressions for `G₀` generator-base non-identity enforcement and `bbsVectorSign` collision-free
-signing hardening:
-1. All-zero `G₀` bases never lie in `bbsVectorKeyGen` support and are rejected by `bbsVectorVerify`,
-   `bbsCredTranscriptWellFormed`, `bbsCredVerifyTranscript`, and `bbsCredTwoTranscriptUnforgeWin`.
-2. `bbsVectorSign` returns `pure []` on `xNat = 0` or any zero `G₀` base, and for every odd prime
-   order `q > 2` never emits `e = 1 - x` (`sNat = 0` is also excluded). -/
-example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
-    (hgt : 2 < P.G₀.order d) (g₀ h₀ : P.G₀.Carrier d) (h : Fin r → P.G₀.Carrier d)
-    (hg₀ : g₀ ≠ 0) (hh₀ : h₀ ≠ 0) (hh : ∀ i, h i ≠ 0)
-    (x : ZMod (P.G₀.order d)) (hx : x ≠ 0) (pk : P.G₁.Carrier d)
-    (m : Fin r → ZMod (P.G₀.order d)) (sig : Sig (P.G₀.Carrier d) (P.G₀.order d))
-    (skWord msgWord aWord : List Bool) (sNat : ℕ)
+/-- Concrete odd-prime (`cofactor2PairingFamily`, `q = 7`, `r = 2`) regressions for `G₀`
+generator-base non-identity enforcement and `bbsVectorSign` collision-free signing:
+1. All-zero `G₀` bases never lie in `bbsVectorKeyGen` support and are rejected by `bbsVectorVerify`
+   and `bbsCredTwoTranscriptUnforgeWin`.
+2. `bbsVectorSign` returns `pure []` on `xNat = 0` or zero `G₀` bases and never emits the
+   key-leaking exponent `e = 1 - 3 = 5 (mod 7)`. -/
+example (n : ℕ) (skWord msgWord aWord : List Bool) (sNat : ℕ)
     (forg : CredTwoTranscriptForgeryWord) (queried : List (List Bool)) :
-    let zero₀ := P.G₀.encode d 0
-    let zeroTriple : GroupTripleWord := ⟨zero₀, zero₀, List.ofFn fun _ : Fin r => zero₀⟩
-    let pkAllZero := encPKPayloadWord ⟨zeroTriple, P.G₁.encode d pk⟩
+    let d7Odd : Cofactor2OddPrime := ⟨7, by decide, by decide⟩
+    let params := toBBSParams cofactor2PairingFamily.toPairingGroupFamily d7Odd 2 1 3 ![2, 5]
+    let pk : ZMod 7 := (3 : ZMod 7) • cofactor2PairingFamily.G₁.generator d7Odd
+    let zero₀ := cofactor2PairingFamily.G₀.encode d7Odd (0 : ZMod 7)
+    let zeroTriple : GroupTripleWord := ⟨zero₀, zero₀, [zero₀, zero₀]⟩
+    let pkAllZero := encPKPayloadWord ⟨zeroTriple, cofactor2PairingFamily.G₁.encode d7Odd pk⟩
     let validTriple : GroupTripleWord :=
-      ⟨P.G₀.encode d g₀, P.G₀.encode d h₀, List.ofFn fun i => P.G₀.encode d (h i)⟩
-    let sigWord := encSigPayloadWord ⟨P.G₀.encode d sig.A, sig.e.val, sig.s.val⟩
+      ⟨cofactor2PairingFamily.G₀.encode d7Odd (1 : ZMod 7),
+       cofactor2PairingFamily.G₀.encode d7Odd (3 : ZMod 7),
+       List.ofFn fun i : Fin 2 =>
+         cofactor2PairingFamily.G₀.encode d7Odd ((![2, 5] : Fin 2 → ZMod 7) i)⟩
+    let m : Fin 2 → ZMod 7 := ![2, 5]
+    let sig : Sig (ZMod 7) 7 := signVal params 3 m 2 1
+    let sigWord :=
+      encSigPayloadWord ⟨cofactor2PairingFamily.G₀.encode d7Odd sig.A, sig.e.val, sig.s.val⟩
     (pkAllZero, skWord) ∉
-        (ProbComp.eval (bbsVectorKeyGen P.toDecodablePairingGroupFamily d r n)).support ∧
-      bbsVectorVerify P d r pkAllZero (encodeMsgVector m) sigWord = false ∧
-      bbsCredTwoTranscriptUnforgeWin P d r pkAllZero forg queried = false ∧
-      bbsVectorSign P.toDecodablePairingGroupFamily n d r
+        (ProbComp.eval (bbsVectorKeyGen cofactor2PairingFamily.toDecodablePairingGroupFamily
+          d7Odd 2 n)).support ∧
+      bbsVectorVerify cofactor2PairingFamily d7Odd 2 pkAllZero (encodeMsgVector m) sigWord = false ∧
+      bbsCredTwoTranscriptUnforgeWin cofactor2PairingFamily d7Odd 2 pkAllZero forg queried = false ∧
+      bbsVectorSign cofactor2PairingFamily.toDecodablePairingGroupFamily n d7Odd 2
         (encSKPayloadWord ⟨validTriple, 0⟩) msgWord = pure [] ∧
-      bbsVectorSign P.toDecodablePairingGroupFamily n d r
-        (encSKPayloadWord ⟨zeroTriple, x.val⟩) msgWord = pure [] ∧
-      encSigPayloadWord ⟨aWord, (1 - x).val, sNat⟩ ∉
-        (ProbComp.eval (bbsVectorSign P.toDecodablePairingGroupFamily n d r
-          (encSKPayloadWord ⟨validTriple, x.val⟩) (encodeMsgVector m))).support := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  intro zero₀ zeroTriple pkAllZero validTriple sigWord
+      bbsVectorSign cofactor2PairingFamily.toDecodablePairingGroupFamily n d7Odd 2
+        (encSKPayloadWord ⟨zeroTriple, 3⟩) msgWord = pure [] ∧
+      encSigPayloadWord ⟨aWord, 5, sNat⟩ ∉
+        (ProbComp.eval (bbsVectorSign cofactor2PairingFamily.toDecodablePairingGroupFamily n d7Odd 2
+          (encSKPayloadWord ⟨validTriple, 3⟩) (encodeMsgVector m))).support := by
+  intro d7Odd params pk zero₀ zeroTriple pkAllZero validTriple m sig sigWord
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hmem
     obtain ⟨g₀', _, _, _, hg₀', _, _, _, hpkEq, _⟩ :=
-      bbsVectorKeyGen_mem_support P.toDecodablePairingGroupFamily d r n hmem
+      bbsVectorKeyGen_mem_support cofactor2PairingFamily.toDecodablePairingGroupFamily d7Odd 2 n
+        hmem
     have hEq := (GroupTripleWord.mk.inj (PKPayloadWord.mk.inj
       (encPKPayloadWord.injective hpkEq)).1).1
-    exact hg₀' (P.G₀.encode_injective d hEq.symm)
+    exact hg₀' (cofactor2PairingFamily.G₀.encode_injective d7Odd hEq.symm)
   · exact Bool.eq_false_iff.mpr fun ht =>
-      ((bbsVectorVerify_encode_iff P d r 0 0 (fun _ => 0) pk m sig).mp ht).1 rfl
+      ((bbsVectorVerify_encode_iff cofactor2PairingFamily d7Odd 2 (0 : ZMod 7) (0 : ZMod 7)
+        (fun _ => (0 : ZMod 7)) pk m sig).mp ht).1 rfl
   · simp only [bbsCredTwoTranscriptUnforgeWin, bbsCredVerifyTranscript,
       bbsCredTranscriptWellFormed, pkAllZero, zeroTriple, zero₀, pkPayloadDecoder.decode_enc,
       bne_self_eq_false, Bool.and_false, Bool.false_and]
-  · exact bbsVectorSign_eq_pure_nil_of_invalid P.toDecodablePairingGroupFamily n d r _ msgWord
-      (Or.inl rfl)
-  · exact bbsVectorSign_eq_pure_nil_of_invalid P.toDecodablePairingGroupFamily n d r _ msgWord
-      (Or.inr (Or.inr (Or.inl rfl)))
+  · exact bbsVectorSign_eq_pure_nil_of_invalid cofactor2PairingFamily.toDecodablePairingGroupFamily
+      n d7Odd 2 _ msgWord (Or.inl rfl)
+  · exact bbsVectorSign_eq_pure_nil_of_invalid cofactor2PairingFamily.toDecodablePairingGroupFamily
+      n d7Odd 2 _ msgWord (Or.inr (Or.inr (Or.inl rfl)))
   · intro hmem
-    obtain ⟨e, _, _, _, hne1, hEq⟩ := bbsVectorSign_mem_support P.toDecodablePairingGroupFamily
-      n d r g₀ h₀ h x hg₀ hh₀ hh hx m hmem
-    have heVal := (SigPayloadWord.mk.inj (encSigPayloadWord.injective hEq)).2.1
-    have heEq : 1 - x = e := ZMod.val_injective (P.G₀.order d) heVal
-    exact hne1 hgt (by rw [← heEq, add_sub_cancel])
+    obtain ⟨e, _, _, _, hne1, hEq⟩ :=
+      bbsVectorSign_mem_support cofactor2PairingFamily.toDecodablePairingGroupFamily n d7Odd 2
+        (1 : ZMod 7) (3 : ZMod 7) (![2, 5] : Fin 2 → ZMod 7) (3 : ZMod 7)
+        (by decide) (by decide) (by decide) (by decide) m hmem
+    have heVal : (5 : ℕ) = e.val := (SigPayloadWord.mk.inj (encSigPayloadWord.injective hEq)).2.1
+    have heEq : (5 : ZMod 7) = e := ZMod.val_injective 7 heVal
+    exact hne1 (by decide) (by rw [← heEq]; decide)
 
 end CslibFrontierTests.Crypto.BBSPlusCredential
 

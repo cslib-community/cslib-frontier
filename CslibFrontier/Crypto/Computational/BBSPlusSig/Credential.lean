@@ -65,9 +65,11 @@ games, reductions, and separation witnesses are library-level/original results.
      transcripts `(comm, c₁, z₁)` and `(comm, c₂, z₂)` with `c₁ ≠ c₂` such that no queried
      attribute vector agrees with the disclosed values on the disclosed subset (`bbsCredFresh`).
    * `bbsCredVerifyTranscript` checks canonical word structure (`bbsCredTranscriptWellFormed`,
-     including `P.isElem₁ (d, xWord)` and `xWord != P.G₁.encode d 0`) and the `GT` pairing
-     verification equation (`bbsCredPairingCheck`), agreeing with non-identity `pk ≠ 0` together
-     with `SelectiveDisclosure.sigmaProtocol.Accepts` on canonical encodings
+     including non-identity `G₀` generator bases `(g₀Word, h₀Word, hWords)` via `P.isElem₀` and
+     `!= P.G₀.encode d 0`, together with `P.isElem₁ (d, xWord)` and `xWord != P.G₁.encode d 0`)
+     and the `GT` pairing verification equation (`bbsCredPairingCheck`), agreeing with non-identity
+     bases `(g₀ ≠ 0, h₀ ≠ 0, ∀ i, h i ≠ 0)` and `pk ≠ 0` together with
+     `SelectiveDisclosure.sigmaProtocol.Accepts` on canonical encodings
      (`bbsCredVerifyTranscript_encode_iff`) without requiring a `GT` decoder.
    * `bbsCredExtractWord` implements the word-level counterpart of `SelectiveDisclosure.extract`
      in polynomial time (`computableInPolyTime_bbsCredExtractWord`), and
@@ -973,13 +975,13 @@ private theorem bbsCredTranscriptWellFormed_encode (P : BiDecodablePairingGroupF
   have heLt : (encodeCredResponse D z).eNat < P.G₀.order d := ZMod.val_lt z.e
   have hr₂Lt : (encodeCredResponse D z).r₂Nat < P.G₀.order d := ZMod.val_lt z.r₂
   have hs'Lt : (encodeCredResponse D z).s'Nat < P.G₀.order d := ZMod.val_lt z.s'
-  have hne : (P.G₁.encode d pk != P.G₁.encode d 0) = decide (pk ≠ 0) := by
-    by_cases hpk : pk = 0
-    · simp only [hpk, bne_self_eq_false, ne_eq, not_true_eq_false, decide_false]
-    · rw [bne_iff_ne.mpr ((P.G₁.encode_injective d).ne hpk), decide_eq_true hpk]
+  have hallH :
+      ((List.ofFn fun i : Fin r => P.G₀.encode d (h i)).all
+        (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) = decide (∀ i, h i ≠ 0) :=
+    P.toDecodableG₀.list_ofFn_isNonzeroElem_all d h
   simp only [bbsCredTranscriptWellFormed, pkWord, pkPayloadDecoder.decode_enc, his, his₁,
-    bne_encode₀_zero P.toPairingGroupFamily d, hne, List.length_ofFn, beq_self_eq_true,
-    list_ofFn_isNonzeroElem₀_all P.toDecodablePairingGroupFamily d h, length_finsetToMask,
+    P.G₀.bne_encode_zero d, P.G₁.toFamily.bne_encode_zero d, List.length_ofFn, beq_self_eq_true,
+    hallH, length_finsetToMask,
     length_encodeDisclosedNats, hallD, hmzD, encodeCredCommitment, ZMod.val_lt, heLt, hr₂Lt,
     hs'Lt, decide_true, length_encodeCredResponse_hiddenNats, hallZ, hmzZ, Bool.true_and,
     Bool.and_true, Bool.decide_and, Bool.and_assoc]
@@ -1622,10 +1624,8 @@ theorem succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one
     rw [PMF.mem_support_piFin_iff] at hzs
     have hnz : ∀ k : Fin (r + 3), (zs k : ZMod (P.G₀.order d)) ≠ 0 := fun k =>
       P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d (hzs k)
-    have hsmul₀ : ∀ {c : ZMod (P.G₀.order d)}, c ≠ 0 →
-        (P.G₀.encode d (c • P.G₀.generator d) != P.G₀.encode d 0) = true := fun hc =>
-      bne_iff_ne.mpr ((P.G₀.encode_injective d).ne fun h0 =>
-        hc (P.G₀.smul_generator_injective d (by simpa only [zero_smul] using h0)))
+    have hsmul₀ : ∀ {c : ZMod (P.G₀.order d)}, c ≠ 0 → c • P.G₀.generator d ≠ 0 := fun hc h0 =>
+      hc (P.G₀.smul_generator_injective d (by simpa only [zero_smul] using h0))
     have his : ∀ x : P.G₀.Carrier d, P.isElem₀ (d, P.G₀.encode d x) = true :=
       fun x => P.toDecodableG₀.isElem_encode d x
     let x : ZMod (P.G₀.order d) := (zs 2 : ZMod (P.G₀.order d))
@@ -1633,26 +1633,30 @@ theorem succProbability_bbsCredTwoTranscriptUnforgeNoPairingGame_eq_one
       (hnz 2) (P.G₁.toFamily.smul_generator_injective d (by simpa only [zero_smul] using h))
     have his₁ : P.isElem₁ (d, P.G₁.encode d (x • P.G₁.generator d)) = true :=
       P.G₁Dec.isElem_encode d _
-    have hne₁ : (P.G₁.encode d (x • P.G₁.generator d) != P.G₁.encode d 0) = true :=
-      bne_iff_ne.mpr ((P.G₁.encode_injective d).ne hpk0)
-    have hneG₀ := hsmul₀ (hnz 0)
-    have hneH₀ := hsmul₀ (hnz 1)
-    have hallH : (List.ofFn fun i : Fin r =>
-        P.G₀.encode d ((zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) •
-          P.G₀.generator d)).all
-        (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0)) = true := by
-      simp only [List.all_eq_true, List.mem_ofFn, Bool.and_eq_true]
-      rintro _ ⟨i, rfl⟩
-      exact ⟨his _, hsmul₀ (hnz ⟨i.val + 3, by omega⟩)⟩
+    have hallH :
+        ((List.ofFn fun i : Fin r =>
+          P.G₀.encode d ((zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) •
+            P.G₀.generator d)).all
+          (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) = true := by
+      have h1 :
+          ((List.ofFn fun i : Fin r =>
+            P.G₀.encode d ((zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) •
+              P.G₀.generator d)).all
+            (fun w => P.isElem₀ (d, w) && (w != P.G₀.encode d 0))) =
+          decide (∀ i : Fin r,
+            (zs ⟨i.val + 3, by omega⟩ : ZMod (P.G₀.order d)) • P.G₀.generator d ≠ 0) :=
+        P.toDecodableG₀.list_ofFn_isNonzeroElem_all d _
+      exact h1.trans (decide_eq_true fun i => hsmul₀ (hnz ⟨i.val + 3, by omega⟩))
     have hallZ : (List.replicate r 0).all (· < P.G₀.order d) = true := by
       simp [hqPos]
-    dsimp only [x] at his₁ hne₁
+    dsimp only [x] at his₁ hpk0
     simp only [Function.comp_def, bbsCredNoPairingForger, dropDelimited_encProd_encBits,
       pkPayloadDecoder.decode_enc, ProbOracleComp.runWith_pure, PMF.map, PMF.pure_bind,
       bbsCredTwoTranscriptUnforgeNoPairingWin, bbsCredFresh, bbsCredTranscriptWellFormed,
-      List.all_nil, his, his₁, hneG₀, hneH₀, hne₁, List.length_ofFn, beq_self_eq_true, hallH,
-      List.length_replicate, hallZ, maskedZeroCheck_replicate_zero, hqPos, h1lt, decide_true,
-      Bool.true_and]
+      List.all_nil, his, his₁, P.G₀.bne_encode_zero, P.G₁.toFamily.bne_encode_zero,
+      decide_eq_true (hsmul₀ (hnz 0)), decide_eq_true (hsmul₀ (hnz 1)), decide_eq_true hpk0,
+      List.length_ofFn, beq_self_eq_true, hallH, List.length_replicate, hallZ,
+      maskedZeroCheck_replicate_zero, hqPos, h1lt, decide_true, Bool.true_and]
     rfl
   simp [hpure, Game.succProbability]
 

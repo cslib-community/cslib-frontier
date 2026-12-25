@@ -10,15 +10,12 @@ module
 public import CslibFrontier.Crypto.Computational.BBSPlusSig.Security.Reduction
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
-import CslibFrontier.Crypto.Computational.UnitSampling
-import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.UniformRelabel
 
@@ -44,8 +41,6 @@ unused-nonce probability bounds.
 
 ## Main results
 
-* `Cslib.Crypto.BBSPlusSig.Internal.closeTo_uniform_bbsSampleSignDenom`: statistical distance
-  `1 / 2 ^ n + 2 / q` from uniform `ZMod q` to `bbsSampleSignDenom`.
 * `Cslib.Crypto.BBSPlusSig.Internal.bbsVectorEufCmaFixed_closeTo_uniform`: statistical distance
   from the real fixed-group EUF-CMA game to `bbsUniformWordGame`.
 * `Cslib.Crypto.BBSPlusSig.Internal.runWith_bbsTapeWord_eq_uniform`: exact equivalence between
@@ -255,69 +250,6 @@ instance (q r : ℕ) : Nonempty (BBSKeyTuple q r) := ⟨⟨0, 0, fun _ => 0⟩�
 
 /-! ### Statistical oracle hops from real EUF-CMA to uniform-nonce and tape games -/
 
-private theorem zmodSubTwo_mem {q : ℕ} [Fact q.Prime] (hq : 2 < q) :
-    letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-    ∀ a : ZMod (q - 2),
-      ((a.val + 2 : ℕ) : ZMod q) ∈ (Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1) := by
-  have : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-  have : NeZero q := ⟨by omega⟩
-  intro a
-  have hval : (((a.val + 2 : ℕ) : ZMod q)).val = a.val + 2 :=
-    ZMod.val_natCast_of_lt (Nat.add_lt_of_lt_sub (ZMod.val_lt a))
-  exact Finset.mem_filter.mpr ⟨Finset.mem_univ _,
-    fun h => absurd (hval.symm.trans ((congrArg ZMod.val h).trans ZMod.val_zero)) (by omega),
-    fun h => absurd (hval.symm.trans ((congrArg ZMod.val h).trans (ZMod.val_one q))) (by omega)⟩
-
-private theorem zmodSubTwo_leftInv {q : ℕ} [Fact q.Prime] (hq : 2 < q) :
-    letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-    ∀ a : ZMod (q - 2), (((((a.val + 2 : ℕ) : ZMod q).val - 2 : ℕ) : ZMod (q - 2))) = a := by
-  have : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-  intro a
-  simp only [ZMod.val_natCast_of_lt (Nat.add_lt_of_lt_sub (ZMod.val_lt a)),
-    Nat.add_sub_cancel, ZMod.natCast_zmod_val]
-
-private theorem zmodSubTwo_rightInv {q : ℕ} [Fact q.Prime] (hq : 2 < q) :
-    letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-    ∀ z : {z : ZMod q // z ∈ (Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1)},
-      (⟨(((((z.val.val - 2 : ℕ) : ZMod (q - 2))).val + 2 : ℕ) : ZMod q),
-        zmodSubTwo_mem hq _⟩ :
-        {z : ZMod q // z ∈ (Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1)}) = z := by
-  have : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-  have : NeZero q := ⟨by omega⟩
-  intro z
-  obtain ⟨hz0, hz1⟩ := (Finset.mem_filter.mp z.property).2
-  have hv0 : z.val.val ≠ 0 := fun h => hz0 ((ZMod.val_eq_zero z.val).mp h)
-  have hv1 : z.val.val ≠ 1 := fun h => hz1 (by rw [← ZMod.natCast_zmod_val z.val, h, Nat.cast_one])
-  have := ZMod.val_lt z.val
-  exact Subtype.ext (by simp only [ZMod.val_natCast_of_lt (by omega : z.val.val - 2 < q - 2),
-    Nat.sub_add_cancel (by omega : 2 ≤ z.val.val), ZMod.natCast_zmod_val])
-
-private def zmodSubTwoEquiv {q : ℕ} [Fact q.Prime] (hq : 2 < q) :
-    letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-    ZMod (q - 2) ≃ {z : ZMod q // z ∈ (Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1)} :=
-  letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-  { toFun := fun a => ⟨((a.val + 2 : ℕ) : ZMod q), zmodSubTwo_mem hq a⟩
-    invFun := fun z => (((z.val.val - 2 : ℕ) : ZMod (q - 2)))
-    left_inv := zmodSubTwo_leftInv hq
-    right_inv := zmodSubTwo_rightInv hq }
-
-private theorem closeTo_uniform_zmodSubTwoFinset {q : ℕ} [NeZero q] (hgt : 2 < q)
-    {S : Finset (ZMod q)} (hS : S.Nonempty) (hcardS : S.card = q - 2) :
-    CloseTo (PMF.uniformOfFintype (ZMod q)) (PMF.uniformOfFinset S hS)
-      (((2 / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞)) := by
-  refine CloseTo.of_one_sub_mul_le fun b => ?_
-  rw [PMF.uniformOfFinset_apply, PMF.uniformOfFintype_apply, ZMod.card, hcardS]
-  split_ifs with hb
-  · have hq0 : (q : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    have hqm0 : ((q - 2 : ℕ) : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-    have hsub : 1 - (2 : ℝ≥0) / q = ((q - 2 : ℕ) : ℝ≥0) / q := tsub_eq_of_eq_add
-      (by rw [← add_div, show ((q - 2 : ℕ) : ℝ≥0) + 2 = q by
-        exact_mod_cast Nat.sub_add_cancel hgt.le, div_self hq0])
-    rw [← ENNReal.coe_one, ← ENNReal.coe_sub, ← ENNReal.coe_natCast (q - 2), ← ENNReal.coe_inv hqm0,
-      ← ENNReal.coe_mul, hsub, div_eq_mul_inv, mul_right_comm, mul_inv_cancel₀ hqm0, one_mul,
-      ENNReal.coe_inv hq0, ENNReal.coe_natCast]
-  · simp
-
 section KeyAndGames
 
 variable (P : BiDecodablePairingGroupFamily)
@@ -426,92 +358,16 @@ noncomputable def bbsUniformWordGame (d : P.G₀.Desc) (r : ℕ) (adversary : Fo
       (adversary n (bbsAdvInput P.toPairingGroupFamily d pkWord)) []).map
       (bbsWinType P d r pkWord x isType1)
 
-/-- Statistical closeness of `bbsSampleSignDenom` (cast to `ZMod q`) to `PMF.uniformOfFintype`:
-at most `1 / 2 ^ n` modular-sampling bias plus `2 / q` from excluding `{0, 1}` for odd prime
-`q > 2` (and trivially `≤ 1 ≤ 1 / 2 ^ n + 2 / 2` at `q = 2`). -/
-theorem closeTo_uniform_bbsSampleSignDenom (n : ℕ) (d : P.G₀.Desc) :
-    CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d)))
-      ((ProbComp.eval (bbsSampleSignDenom P.toPairingGroupFamily n d)).map
-        (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-      (((1 / 2 ^ n + 2 / (P.G₀.order d : ℝ≥0) : ℝ≥0) : ℝ≥0∞)) := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  let q := P.G₀.order d
-  have hq2 : 2 ≤ q := hprime.elim.two_le
-  by_cases h2 : q = 2
-  · intro E
-    have hle1 : (PMF.uniformOfFintype (ZMod q)).toOuterMeasure E ≤ 1 := by
-      rw [PMF.toOuterMeasure_apply]
-      exact (tsum_le_tsum fun a => Set.indicator_le_self E _ a).trans_eq (PMF.tsum_coe _)
-    have h1 : (1 : ℝ≥0) ≤ 1 / 2 ^ n + 2 / (q : ℝ≥0) := by simp [show q = 2 from h2]
-    exact hle1.trans (le_add_of_le_right (by exact_mod_cast h1))
-  · have hgt : 2 < q := by omega
-    have : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hgt⟩
-    let S : Finset (ZMod q) := Finset.univ.filter fun z : ZMod q => z ≠ 0 ∧ z ≠ 1
-    let e := zmodSubTwoEquiv hgt
-    have hcardS : S.card = q - 2 := by rw [← Fintype.card_coe S, ← Fintype.card_congr e, ZMod.card]
-    have hS : S.Nonempty := ⟨(e 0).val, (e 0).property⟩
-    have hbase := (closeTo_uniform_sampleModNat (n + (encNat q).length) (q - 2)).map
-      (Subtype.val ∘ e)
-    rw [← PMF.map_comp, Probability.PMF.uniformOfFintype_map_equiv e,
-      Probability.PMF.uniformOfFintype_finset_map_val] at hbase
-    have hmap : ((ProbComp.eval (ProbComp.sampleModNat (n + (encNat q).length) (q - 2))).map
-        (Nat.cast : ℕ → ZMod (q - 2))).map (Subtype.val ∘ e) =
-        (ProbComp.eval (bbsSampleSignDenom P.toPairingGroupFamily n d)).map
-          (Nat.cast : ℕ → ZMod q) := by
-      rw [PMF.map_comp, bbsSampleSignDenom, ProbComp.eval_map, PMF.map_comp]
-      simp only [show P.G₀.order d = q from rfl, beq_false_of_ne h2, Bool.false_eq_true,
-        ↓reduceIte, ← PMF.bind_pure_comp]
-      refine PMF.bind_congr_on_support _ _ _ fun r hr => ?_
-      simp only [ProbComp.sampleModNat, ProbComp.eval_map, PMF.mem_support_map_iff] at hr
-      rcases hr with ⟨raw, _, rfl⟩
-      simp only [Function.comp_apply, e, zmodSubTwoEquiv, Equiv.coe_fn_mk,
-        ZMod.val_natCast_of_lt (Nat.mod_lt raw (by omega : 0 < q - 2))]
-    rw [hmap] at hbase
-    have hbound : (((q - 2 : ℕ) : ℝ≥0∞) / 2 ^ (n + (encNat q).length)) ≤
-        ((1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-      have h2le : q ≤ 2 ^ (encNat q).length := by
-        simpa only [encNat_apply, ← Nat.size_eq_bits_len] using (Nat.lt_size_self q).le
-      simpa only [ENNReal.coe_div (pow_ne_zero _ two_ne_zero), ENNReal.coe_natCast,
-        ENNReal.coe_pow, ENNReal.coe_ofNat] using ENNReal.coe_le_coe.mpr
-        (show (((q - 2 : ℕ) : ℝ≥0) / 2 ^ (n + (encNat q).length)) ≤ 1 / 2 ^ n by
-          rw [Nat.add_comm n, pow_add, ← div_div]
-          exact div_le_div_of_nonneg_right
-            ((div_le_one (by positivity)).mpr (by exact_mod_cast (Nat.sub_le q 2).trans h2le))
-            (by positivity))
-    rw [ENNReal.coe_add, add_comm]
-    exact (closeTo_uniform_zmodSubTwoFinset hgt hS hcardS).trans (hbase.mono hbound)
-
-private theorem closeTo_uniform_sampleNonzeroExp (n : ℕ) (d : P.G₀.Desc) :
-    CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d)))
-      ((ProbComp.eval (P.G₀.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-      (((1 / 2 ^ n + 1 / (P.G₀.order d : ℝ≥0) : ℝ≥0) : ℝ≥0∞)) := by
-  have hprime : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq0 : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr hprime.elim.ne_zero
-  refine ((closeTo_uniformOfFintype_zmod_units (P.G₀.order d)).trans
-    (P.G₀.closeTo_sampleNonzeroExp_units n d).symm).mono (le_of_eq ?_)
-  simp only [ENNReal.coe_add, add_comm, one_div, ENNReal.coe_inv hq0, ENNReal.coe_natCast]
-
 private theorem closeTo_sampleExp_sampleNonzeroExp (n : ℕ) (d : P.G₀.Desc) :
     CloseTo ((ProbComp.eval (P.G₀.sampleExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
       ((ProbComp.eval (P.G₀.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
       (((2 / 2 ^ n + 1 / (P.G₀.order d : ℝ≥0) : ℝ≥0) : ℝ≥0∞)) := by
   refine ((P.G₀.closeTo_uniform_sampleExp n d).symm.trans
-    (closeTo_uniform_sampleNonzeroExp P n d)).mono (le_of_eq ?_)
+    (P.G₀.closeTo_sampleNonzeroExp_uniform n d)).mono (le_of_eq ?_)
   rw [← ENNReal.coe_add]
   congr 1
+  rw [one_div]
   ring
-
-private theorem closeTo_replicateFin_sampleNonzeroExp (n : ℕ) (d : P.G₀.Desc) (m : ℕ) :
-    CloseTo (PMF.uniformOfFintype (Fin m → ZMod (P.G₀.order d)))
-      ((ProbComp.eval (OracleComp.replicateFin m (P.G₀.sampleNonzeroExp n d))).map
-        fun v i => (v i : ZMod (P.G₀.order d)))
-      ((((m : ℝ≥0) * (1 / 2 ^ n + 1 / (P.G₀.order d : ℝ≥0)) : ℝ≥0) : ℝ≥0∞)) := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  rw [← ProbComp.eval_pi_uniform (α := fun _ : Fin m => ZMod (P.G₀.order d)),
-    OracleComp.replicateFin_eq_pi, ← ProbComp.eval_pi_map, ProbComp.eval_pi_eq_piFin,
-    ProbComp.eval_pi_eq_piFin]
-  simpa only [ProbComp.eval_uniform, ProbComp.eval_map, ENNReal.coe_mul, ENNReal.coe_natCast] using
-    CloseTo.piFin fun _ : Fin m => closeTo_uniform_sampleNonzeroExp P n d
 
 private theorem bbsUniformFunctionOracle_closeTo_signing (n : ℕ) (d : P.G₀.Desc) (r : ℕ)
     (w : BBSKeyTuple (P.G₀.order d) r) (x : ZMod (P.G₀.order d))
@@ -553,7 +409,8 @@ private theorem bbsUniformFunctionOracle_closeTo_signing (n : ℕ) (d : P.G₀.D
       rw [← ENNReal.coe_add]
       congr 1
       ring
-    refine ((closeTo_uniform_bbsSampleSignDenom P n d).bind fun t ht => ?_).mono hsum.le
+    refine ((closeTo_uniform_bbsSampleSignDenom P.toPairingGroupFamily n d).bind
+      fun t ht => ?_).mono hsum.le
     simp only [PMF.mem_support_map_iff] at ht
     rcases ht with ⟨tNat, htNat, rfl⟩
     have hxe : x + ((tNat : ZMod q) - x) ≠ 0 := by
@@ -613,9 +470,13 @@ theorem bbsVectorEufCmaFixed_closeTo_uniform (n : ℕ) (d : P.G₀.Desc) (r Q : 
       ← OracleComp.replicateFin_eq_pi, PMF.bind_map, Function.comp_def, q]
     rfl
   rw [bbsUniformWordGame, hrhs]
-  refine ((closeTo_replicateFin_sampleNonzeroExp P n d (r + 3)).bind
+  refine ((P.G₀.closeTo_replicateFin_sampleNonzeroExp n d (r + 3)).bind
     (δ := (((Q : ℝ≥0) * (3 / 2 ^ n + 3 / (q : ℝ≥0)) : ℝ≥0) : ℝ≥0∞)) fun v hv => ?_).mono
-    (le_of_eq (by simp [ENNReal.coe_add, q]))
+    (le_of_eq (by
+      rw [← ENNReal.coe_add]
+      congr 1
+      simp only [one_div, q]
+      ring))
   simp only [PMF.mem_support_map_iff, OracleComp.replicateFin_eq_pi, ProbComp.eval_pi_eq_piFin,
     PMF.mem_support_piFin_iff] at hv
   rcases hv with ⟨zs, hzs, rfl⟩
