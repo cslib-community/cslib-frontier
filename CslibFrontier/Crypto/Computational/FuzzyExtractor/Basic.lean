@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Game.Experiment
-public import CslibFrontier.Probability.MinEntropy
+public import CslibFrontier.Probability.MinEntropy.Average
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 public import CslibFrontier.Probability.UniversalHash
 public import Mathlib.InformationTheory.Hamming
@@ -67,8 +67,6 @@ nonempty types `Key` and `Seed` generalize `{0,1}^ℓ` and `{0,1}^d`.
 * `Cslib.Crypto.FuzzyExtractor.ComputationallySecure`: its asymptotic form for a family of fuzzy
   extractors indexed by the security parameter, a set of source ensembles and a class of
   distinguisher families, with negligible advantage in place of the concrete bound.
-* `Cslib.Crypto.averageMinEntropy`: average conditional min-entropy `H̃_∞(X | Y)` of a discrete
-  joint distribution.
 * `Cslib.Crypto.SecureSketch`, `Cslib.Crypto.SketchHelper`,
   `Cslib.Crypto.SecureSketch.Secure`, `Cslib.Crypto.SecureSketch.IsAverageCaseExtractor`,
   `Cslib.Crypto.SecureSketch.sketchAndExtract`: syntax of a secure sketch (Definition 2.3,
@@ -96,10 +94,6 @@ nonempty types `Key` and `Seed` generalize `{0,1}^ℓ` and `{0,1}^d`.
 * `Cslib.Crypto.FuzzyExtractor.computationallySecure_iff`,
   `Cslib.Crypto.FuzzyExtractor.ComputationallySecure.of_computationallySecureFor`: asymptotic
   security as negligible advantage, and from negligible concrete bounds.
-* `Cslib.Crypto.le_averageMinEntropy_iff`, `Cslib.Crypto.averageMinEntropy_eq_neg_logb_conditional`,
-  `Cslib.Crypto.averageMinEntropy_map_const`, `Cslib.Crypto.averageMinEntropy_map_diag`:
-  characterization of average conditional min-entropy and its values on constant and identity
-  side information.
 * `Cslib.Crypto.SecureSketch.failProbability_reproduceGame_sketchAndExtract_le`,
   `Cslib.Crypto.SecureSketch.Correct.sketchAndExtract`,
   `Cslib.Crypto.SecureSketch.CorrectWithError.sketchAndExtract`,
@@ -439,170 +433,6 @@ end Asymptotic
 
 end FuzzyExtractor
 
-/-! ### Average conditional min-entropy -/
-
-/-- Average conditional min-entropy `H̃_∞(X | Y)` of a discrete joint distribution
-`XY : PMF (α × β)` ([DodisOstrovskyReyzinSmith2008], Section 2.4; [FullerMengReyzin2020],
-Section 2): `-log₂ (∑' y, ⨆ x, (XY (x, y)).toReal)`, which agrees with
-`-log₂ (∑' y, Pr[Y = y] · 2^(-H_∞(X | Y = y)))` (`averageMinEntropy_eq_neg_logb_conditional`). -/
-noncomputable def averageMinEntropy {α β : Type*} (XY : PMF (α × β)) : ℝ :=
-  -Real.logb 2 (∑' y : β, ⨆ x : α, (XY (x, y)).toReal)
-
-private theorem bddAbove_apply_toReal {α β : Type*} (XY : PMF (α × β)) (y : β) :
-    BddAbove (Set.range fun x : α => (XY (x, y)).toReal) :=
-  ⟨1, by rintro _ ⟨x, rfl⟩; exact PMF.toReal_apply_le_one XY (x, y)⟩
-
-private theorem iSup_apply_toReal_le_snd {α β : Type*} (XY : PMF (α × β)) (y : β) :
-    (⨆ x : α, (XY (x, y)).toReal) ≤ ((XY.map Prod.snd) y).toReal := by
-  have : Nonempty α := ⟨XY.support_nonempty.choose.1⟩
-  exact ciSup_le fun x =>
-    ENNReal.toReal_mono (PMF.apply_ne_top _ _) (PMF.le_map_apply XY Prod.snd (x, y))
-
-private theorem summable_iSup_apply_toReal {α β : Type*} (XY : PMF (α × β)) :
-    Summable fun y : β => ⨆ x : α, (XY (x, y)).toReal :=
-  (PMF.summable_toReal (XY.map Prod.snd)).of_nonneg_of_le
-    (fun _ => Real.iSup_nonneg fun _ => ENNReal.toReal_nonneg)
-    (iSup_apply_toReal_le_snd XY)
-
-private theorem tsum_iSup_apply_toReal_pos {α β : Type*} (XY : PMF (α × β)) :
-    0 < ∑' y : β, ⨆ x : α, (XY (x, y)).toReal := by
-  obtain ⟨⟨x₀, y₀⟩, h₀⟩ := XY.support_nonempty
-  have hpos : 0 < (XY (x₀, y₀)).toReal := ENNReal.toReal_pos h₀ (PMF.apply_ne_top _ _)
-  have hle₁ : (XY (x₀, y₀)).toReal ≤ ⨆ x : α, (XY (x, y₀)).toReal :=
-    le_ciSup (bddAbove_apply_toReal XY y₀) x₀
-  have hle₂ : (⨆ x : α, (XY (x, y₀)).toReal) ≤ ∑' y : β, ⨆ x : α, (XY (x, y)).toReal :=
-    (summable_iSup_apply_toReal XY).le_tsum y₀ fun _ _ =>
-      Real.iSup_nonneg fun _ => ENNReal.toReal_nonneg
-  exact lt_of_lt_of_le hpos (hle₁.trans hle₂)
-
-private theorem iSup_toReal_eq_rpow_neg_minEntropy {α : Type*} (p : PMF α) :
-    (⨆ a : α, (p a).toReal) = 2 ^ (-PMF.minEntropy p) := by
-  have : Nonempty α := ⟨p.support_nonempty.choose⟩
-  have hbdd : BddAbove (Set.range fun a : α => (p a).toReal) :=
-    ⟨1, by rintro _ ⟨a, rfl⟩; exact PMF.toReal_apply_le_one p a⟩
-  apply le_antisymm
-  · exact ciSup_le fun a => PMF.toReal_apply_le_rpow_neg_minEntropy p a
-  · obtain ⟨a₀, ha₀⟩ := p.support_nonempty
-    have hMpos : 0 < ⨆ a : α, (p a).toReal :=
-      lt_of_lt_of_le (ENNReal.toReal_pos ha₀ (PMF.apply_ne_top _ _)) (le_ciSup hbdd a₀)
-    have hlog : -Real.logb 2 (⨆ a : α, (p a).toReal) ≤ PMF.minEntropy p := by
-      rw [PMF.le_minEntropy_iff]
-      intro a
-      rw [neg_neg, Real.rpow_logb two_pos (by norm_num) hMpos]
-      exact le_ciSup hbdd a
-    calc (2 : ℝ) ^ (-PMF.minEntropy p)
-        ≤ 2 ^ (-(-Real.logb 2 (⨆ a : α, (p a).toReal))) :=
-          Real.rpow_le_rpow_of_exponent_le (by norm_num) (neg_le_neg hlog)
-      _ = ⨆ a : α, (p a).toReal := by
-          rw [neg_neg, Real.rpow_logb two_pos (by norm_num) hMpos]
-
-private theorem tsum_iSup_apply_toReal_eq_conditional {α β : Type*} (XY : PMF (α × β)) :
-    (∑' y : β, ⨆ x : α, (XY (x, y)).toReal) =
-      ∑' y : β, ((XY.map Prod.snd) y).toReal *
-        2 ^ (-PMF.minEntropy (PMF.conditionalSnd (XY.map Prod.swap) y)) := by
-  classical
-  have : Nonempty α := ⟨XY.support_nonempty.choose.1⟩
-  refine tsum_congr fun y => ?_
-  rw [← iSup_toReal_eq_rpow_neg_minEntropy, Real.mul_iSup_of_nonneg ENNReal.toReal_nonneg]
-  refine iSup_congr fun x => ?_
-  have hfst : (XY.map Prod.swap).map Prod.fst = XY.map Prod.snd := by
-    simp only [PMF.map_comp, Function.comp_def, Prod.fst_swap]
-  have hmul := PMF.marginal_mul_conditionalSnd (XY.map Prod.swap) y x
-  rw [hfst] at hmul
-  have hswap : (XY.map Prod.swap) (y, x) = XY (x, y) := by
-    rw [PMF.map_apply, tsum_eq_single (x, y)]
-    · simp only [Prod.swap_prod_mk, ↓reduceIte]
-    · intro p hp
-      have hne : (y, x) ≠ p.swap := fun h => hp (by
-        rcases p with ⟨a, b⟩
-        simp only [Prod.swap_prod_mk, Prod.mk.injEq] at h
-        exact Prod.ext h.2.symm h.1.symm)
-      simp only [hne, ↓reduceIte]
-  rw [hswap] at hmul
-  rw [← ENNReal.toReal_mul, hmul]
-
-/-- Average conditional min-entropy is at least `k` iff the optimal guessing probability
-`∑' y, ⨆ x, (XY (x, y)).toReal` is at most `2 ^ (-k)`. -/
-theorem le_averageMinEntropy_iff {α β : Type*} (XY : PMF (α × β)) {k : ℝ} :
-    k ≤ averageMinEntropy XY ↔ (∑' y : β, ⨆ x : α, (XY (x, y)).toReal) ≤ 2 ^ (-k) := by
-  rw [averageMinEntropy, le_neg, Real.logb_le_iff_le_rpow (by norm_num : (1 : ℝ) < 2)
-    (tsum_iSup_apply_toReal_pos XY)]
-
-/-- Textbook conditional-min-entropy formula: `averageMinEntropy XY` equals
-`-log₂ (∑' y, Pr[Y = y] · 2^(-H_∞(X | Y = y)))`. -/
-theorem averageMinEntropy_eq_neg_logb_conditional {α β : Type*} (XY : PMF (α × β)) :
-    averageMinEntropy XY =
-      -Real.logb 2 (∑' y : β, ((XY.map Prod.snd) y).toReal *
-        2 ^ (-PMF.minEntropy (PMF.conditionalSnd (XY.map Prod.swap) y))) := by
-  rw [averageMinEntropy, tsum_iSup_apply_toReal_eq_conditional]
-
-/-- Constant side information preserves min-entropy: `H̃_∞(W | b) = H_∞(W)`. -/
-theorem averageMinEntropy_map_const {α β : Type*} (W : PMF α) (b : β) :
-    averageMinEntropy (W.map fun a => (a, b)) = PMF.minEntropy W := by
-  classical
-  have happly (x : α) (y : β) :
-      ((W.map fun a => (a, b)) (x, y)).toReal = if y = b then (W x).toReal else 0 := by
-    have henn : (W.map fun a => (a, b)) (x, y) = if y = b then W x else 0 := by
-      rw [PMF.map_apply]
-      by_cases hy : y = b
-      · subst hy
-        rw [ite_eq_left rfl, tsum_eq_single x]
-        · simp only [↓reduceIte]
-        · intro a ha
-          simp only [Prod.mk.injEq, ha.symm, false_and, ↓reduceIte]
-      · rw [ite_eq_right hy]
-        exact tsum_eq_zero_iff.mpr fun a => by
-          simp only [Prod.mk.injEq, hy, and_false, ↓reduceIte]
-    rw [henn]
-    split_ifs <;> simp
-  have htsum : (∑' y : β, ⨆ x : α, ((W.map fun a => (a, b)) (x, y)).toReal) =
-      ⨆ x : α, (W x).toReal := by
-    have hcongr (y : β) : (⨆ x : α, ((W.map fun a => (a, b)) (x, y)).toReal) =
-        if y = b then ⨆ x : α, (W x).toReal else 0 := by
-      simp_rw [happly]
-      by_cases hy : y = b <;> simp [hy]
-    simp_rw [hcongr]
-    exact tsum_ite_eq b _
-  rw [averageMinEntropy, htsum, iSup_toReal_eq_rpow_neg_minEntropy,
-    Real.logb_rpow two_pos (by norm_num), neg_neg]
-
-/-- Revealing the source completely leaves zero average conditional min-entropy:
-`H̃_∞(W | W) = 0`. -/
-theorem averageMinEntropy_map_diag {α : Type*} (W : PMF α) :
-    averageMinEntropy (W.map fun a => (a, a)) = 0 := by
-  classical
-  have happly (x y : α) :
-      ((W.map fun a => (a, a)) (x, y)).toReal = if x = y then (W y).toReal else 0 := by
-    have henn : (W.map fun a => (a, a)) (x, y) = if x = y then W y else 0 := by
-      rw [PMF.map_apply]
-      by_cases hxy : x = y
-      · subst hxy
-        rw [ite_eq_left rfl, tsum_eq_single x]
-        · simp only [↓reduceIte]
-        · intro a ha
-          simp only [Prod.mk.injEq, ha.symm, and_self, ↓reduceIte]
-      · rw [ite_eq_right hxy]
-        exact tsum_eq_zero_iff.mpr fun a => by
-          have hne : (x, y) ≠ (a, a) := fun h => hxy (by
-            simp only [Prod.mk.injEq] at h
-            exact h.1.trans h.2.symm)
-          simp only [hne, ↓reduceIte]
-    rw [henn]
-    split_ifs <;> simp
-  have hsup (y : α) : (⨆ x : α, ((W.map fun a => (a, a)) (x, y)).toReal) = (W y).toReal := by
-    simp_rw [happly]
-    have : Nonempty α := ⟨y⟩
-    apply le_antisymm
-    · exact ciSup_le fun x => by by_cases hx : x = y <;> simp [hx, ENNReal.toReal_nonneg]
-    · have hbdd : BddAbove (Set.range fun x : α => if x = y then (W y).toReal else 0) :=
-        ⟨(W y).toReal, by
-          rintro _ ⟨x, rfl⟩
-          by_cases hx : x = y <;> simp [hx, ENNReal.toReal_nonneg]⟩
-      simpa only [↓reduceIte] using le_ciSup hbdd y
-  rw [averageMinEntropy]
-  simp_rw [hsup]
-  rw [PMF.tsum_toReal, Real.logb_one, neg_zero]
-
 /-! ### Secure sketches and the sketch-and-extract construction (Section 2.2) -/
 
 /-- Syntax of a secure sketch `(SS, Rec)` over `M` with sketch type `Sketch`
@@ -730,7 +560,8 @@ noncomputable def jointSketch (ss : SecureSketch M Sketch) (W : PMF M) : PMF (M 
 item 4): for every source `W : PMF M` with min-entropy at least `m`, the average conditional
 min-entropy of `W` given `SS(W)` is at least `mTilde`. -/
 def Secure (ss : SecureSketch M Sketch) (m mTilde : ℝ) : Prop :=
-  ∀ W : PMF M, m ≤ PMF.minEntropy W → mTilde ≤ averageMinEntropy (ss.jointSketch W)
+  ∀ W : PMF M, m ≤ PMF.minEntropy W →
+    mTilde ≤ PMF.averageMinEntropy ((ss.jointSketch W).map Prod.swap)
 
 /-- The real average-case extractor distribution `(ext(X, U_d), ⟨Y, U_d⟩)` on a joint source
 `(X, Y) : PMF (M × Sketch)` (used in [FullerMengReyzin2020], Definition 2.4). -/
@@ -750,66 +581,71 @@ noncomputable def extractorIdealLaw [Fintype Seed] [Nonempty Seed] [Fintype Key]
   let u ← PMF.uniformOfFintype Key
   pure (u, ⟨s, x⟩)
 
-/-- An `(mTilde, ε)`-average-case extractor ([FullerMengReyzin2020], Definition 2.4) over
-side-information type `Sketch`: for every joint distribution `XY : PMF (M × Sketch)` with average
-conditional min-entropy at least `mTilde`, `extractorRealLaw ext XY` is within statistical
-distance `ε` (`CloseTo`) of `extractorIdealLaw XY`. Generalizes `{0,1}^d → {0,1}^ℓ` and finite
-`M, Sketch` to arbitrary finite nonempty `Seed, Key` and discrete `M, Sketch`. -/
+/-- An `(mTilde, ε)`-average-case extractor ([FullerMengReyzin2020], Definition 2.4;
+[DodisOstrovskyReyzinSmith2008], Definition 2.4): for every side-information type `Sketch` and
+every joint distribution `XY : PMF (M × Sketch)` with average conditional min-entropy at least
+`mTilde`, `extractorRealLaw ext XY` is within statistical distance `ε` (`CloseTo`) of
+`extractorIdealLaw XY`. Generalizes `{0,1}^d → {0,1}^ℓ` to arbitrary finite nonempty `Seed, Key`
+and arbitrary discrete `M` and `Sketch`. -/
 def IsAverageCaseExtractor [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
-    (ext : M → Seed → Key) (Sketch : Type) (mTilde : ℝ) (ε : ℝ≥0) : Prop :=
-  ∀ XY : PMF (M × Sketch), mTilde ≤ averageMinEntropy XY →
+    (ext : M → Seed → Key) (mTilde : ℝ) (ε : ℝ≥0) : Prop :=
+  ∀ (Sketch : Type) (XY : PMF (M × Sketch)),
+    mTilde ≤ PMF.averageMinEntropy (XY.map Prod.swap) →
     CloseTo (extractorRealLaw ext XY) (extractorIdealLaw XY) ε
 
 /-- **Generalized leftover hash lemma** ([DodisOstrovskyReyzinSmith2008], Lemma 2.4): any
 two-universal hash family `hash : Seed → M → Key` under the uniform seed is an
-`(mTilde, √(|Key| · 2 ^ (-mTilde)) / 2)`-average-case extractor for every finite
-side-information type `Sketch`. -/
+`(mTilde, √(|Key| · 2 ^ (-mTilde)) / 2)`-average-case extractor over arbitrary (possibly
+infinite) side-information types `Sketch`. -/
 theorem isAverageCaseExtractor_of_isTwoUniversal
-    [Finite M] [Finite Sketch] [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
+    [Finite M] [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
     {hash : Seed → M → Key} (hhash : IsTwoUniversal (PMF.uniformOfFintype Seed) hash)
     (mTilde : ℝ) :
-    IsAverageCaseExtractor (fun w x => hash x w) Sketch mTilde
+    IsAverageCaseExtractor (fun w x => hash x w) mTilde
       (Real.toNNReal (Real.sqrt (Fintype.card Key * 2 ^ (-mTilde)) / 2)) := by
-  let _ : Fintype Sketch := Fintype.ofFinite Sketch
-  intro XY hXY
+  intro Sketch XY hXY
   let joint : PMF (Sketch × M) := XY.map Prod.swap
-  let toHelper : Sketch × Seed × Key → Key × SketchHelper Sketch Seed :=
-    fun ⟨s, x, k⟩ => (k, ⟨s, x⟩)
-  have hreal : (joint.bind fun pair =>
-      (PMF.uniformOfFintype Seed).map fun x => (pair.1, x, hash x pair.2)).map toHelper =
-      extractorRealLaw (fun w x => hash x w) XY := by
-    simp only [joint, toHelper, extractorRealLaw, pmf_norm, PMF.map, Function.comp_def,
-      Prod.fst_swap, Prod.snd_swap]
-  have hideal : ((joint.map Prod.fst).bind fun info => ((PMF.uniformOfFintype Seed).bind
-      fun x => (PMF.uniformOfFintype Key).map (x, ·)).map (info, ·)).map toHelper =
-      extractorIdealLaw XY := by
-    simp only [joint, toHelper, extractorIdealLaw, pmf_norm, PMF.map, Function.comp_def,
-      Prod.fst_swap]
-  have hsum : (∑ s : Sketch, ((joint.map Prod.fst) s).toReal *
-      PMF.collisionProbability (PMF.conditionalSnd joint s)) ≤ 2 ^ (-mTilde) := by
-    have hfst : joint.map Prod.fst = XY.map Prod.snd := by
-      simp only [joint, PMF.map_comp, Function.comp_def, Prod.fst_swap]
-    calc ∑ s : Sketch, ((joint.map Prod.fst) s).toReal *
-          PMF.collisionProbability (PMF.conditionalSnd joint s)
-        ≤ ∑ s : Sketch, ((joint.map Prod.fst) s).toReal *
-          2 ^ (-PMF.minEntropy (PMF.conditionalSnd joint s)) :=
-          Finset.sum_le_sum fun s _ => mul_le_mul_of_nonneg_left
-            (PMF.collisionProbability_le_rpow_neg_minEntropy _) ENNReal.toReal_nonneg
-      _ = ∑' s : Sketch, ((XY.map Prod.snd) s).toReal *
-          2 ^ (-PMF.minEntropy (PMF.conditionalSnd (XY.map Prod.swap) s)) := by
-          rw [hfst, tsum_fintype]
-      _ = ∑' s : Sketch, ⨆ w : M, (XY (w, s)).toReal :=
-          (tsum_iSup_apply_toReal_eq_conditional XY).symm
-      _ ≤ 2 ^ (-mTilde) := (le_averageMinEntropy_iff XY).mp hXY
-  have hdist := (hhash.leftover_hash_joint joint).trans (show
-      Real.sqrt (Fintype.card Key *
-        ∑ s : Sketch, ((joint.map Prod.fst) s).toReal *
-          PMF.collisionProbability (PMF.conditionalSnd joint s)) / 2 ≤
-      ((Real.toNNReal (Real.sqrt (Fintype.card Key * 2 ^ (-mTilde)) / 2) : ℝ≥0) : ℝ) by
-    rw [Real.coe_toNNReal _ (by positivity)]
-    gcongr)
-  rw [← hreal, ← hideal]
-  exact (closeTo_of_dist_le hdist).map toHelper
+  let side : PMF Sketch := joint.map Prod.fst
+  let seed : PMF Seed := PMF.uniformOfFintype Seed
+  let idealSeedKey : PMF (Seed × Key) :=
+    seed.bind fun x => (PMF.uniformOfFintype Key).map (x, ·)
+  let toHelper (s : Sketch) : Seed × Key → Key × SketchHelper Sketch Seed :=
+    fun ⟨x, k⟩ => (k, ⟨s, x⟩)
+  let scale : ℝ := Real.sqrt (Fintype.card Key) / 2
+  have hreal : side.bind (fun s => (seededHash seed (PMF.conditionalSnd joint s) hash).map
+      (toHelper s)) = extractorRealLaw (fun w x => hash x w) XY := by
+    have h1 := congrArg (fun p => p.map fun ⟨s, x, k⟩ => (k, SketchHelper.mk s x))
+      (bind_conditionalSnd_seededHash joint seed hash)
+    simpa only [side, joint, seed, toHelper, extractorRealLaw, pmf_norm, PMF.map, Function.comp_def,
+      Prod.fst_swap, Prod.snd_swap] using h1
+  have hideal : side.bind (fun s => idealSeedKey.map (toHelper s)) = extractorIdealLaw XY := by
+    simp only [side, joint, seed, idealSeedKey, toHelper, extractorIdealLaw, pmf_norm, PMF.map,
+      Function.comp_def, Prod.fst_swap]
+  have hclose : CloseTo (extractorRealLaw (fun w x => hash x w) XY) (extractorIdealLaw XY)
+      (∑' s : Sketch, side s * ENNReal.ofReal
+        (scale * Real.sqrt (PMF.collisionProbability (PMF.conditionalSnd joint s)))) := by
+    rw [← hreal, ← hideal]
+    refine CloseTo.bind_right_tsum side fun s _ =>
+      (closeTo_of_dist_le_ofReal ?_).map (toHelper s)
+    refine (hhash.leftover_hash (PMF.conditionalSnd joint s)).trans_eq ?_
+    rw [Real.sqrt_mul (Nat.cast_nonneg _), div_mul_eq_mul_div]
+  refine hclose.mono ?_
+  calc ∑' s : Sketch, side s * ENNReal.ofReal
+        (scale * Real.sqrt (PMF.collisionProbability (PMF.conditionalSnd joint s)))
+      = ENNReal.ofReal scale * ∑' s : Sketch, side s *
+          ENNReal.ofReal (Real.sqrt (PMF.collisionProbability (PMF.conditionalSnd joint s))) := by
+        rw [← ENNReal.tsum_mul_left]
+        refine tsum_congr fun s => ?_
+        rw [ENNReal.ofReal_mul (by positivity : 0 ≤ scale), mul_left_comm]
+    _ ≤ ENNReal.ofReal scale *
+          ENNReal.ofReal (Real.sqrt (2 ^ (-PMF.averageMinEntropy joint))) := by
+        gcongr
+        exact PMF.tsum_mul_ofReal_sqrt_collisionProbability_conditionalSnd_le joint
+    _ = ENNReal.ofReal (Real.sqrt (Fintype.card Key * 2 ^ (-PMF.averageMinEntropy joint)) / 2) := by
+        rw [← ENNReal.ofReal_mul (by positivity : 0 ≤ scale), div_mul_eq_mul_div,
+          ← Real.sqrt_mul (Nat.cast_nonneg _)]
+    _ ≤ ENNReal.ofReal (Real.sqrt (Fintype.card Key * 2 ^ (-mTilde)) / 2) :=
+        ENNReal.ofReal_le_ofReal (by gcongr; norm_num)
 
 /-- The real distribution of `ss.sketchAndExtract ext` on `W` is the average-case extractor real
 law on `(W, SS(W))`. -/
@@ -855,11 +691,11 @@ fuzzy extractor with statistical security `(m, ε)` (Definition 2.1 item 4). -/
 theorem Secure.sketchAndExtract_statisticallySecure
     [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
     {ss : SecureSketch M Sketch} {ext : M → Seed → Key} {m mTilde : ℝ} {ε : ℝ≥0}
-    (hss : ss.Secure m mTilde) (hext : IsAverageCaseExtractor ext Sketch mTilde ε) :
+    (hss : ss.Secure m mTilde) (hext : IsAverageCaseExtractor ext mTilde ε) :
     (ss.sketchAndExtract ext).StatisticallySecure m ε := by
   intro W hW
   rw [realDistribution_sketchAndExtract, idealDistribution_sketchAndExtract]
-  exact hext (ss.jointSketch W) (hss W hW)
+  exact hext Sketch (ss.jointSketch W) (hss W hW)
 
 /-- Concrete computational security of `sketchAndExtract` ([FullerMengReyzin2020], Lemma 2.5
 and Definition 2.2, item 4): combining an `(m, mTilde)`-secure sketch `ss` with an
@@ -868,7 +704,7 @@ min-entropy at least `m`, against every distinguisher class `Admissible`. -/
 theorem Secure.sketchAndExtract_computationallySecureFor
     [Fintype Seed] [Nonempty Seed] [Fintype Key] [Nonempty Key]
     {ss : SecureSketch M Sketch} {ext : M → Seed → Key} {m mTilde : ℝ} {ε : ℝ≥0}
-    (hss : ss.Secure m mTilde) (hext : IsAverageCaseExtractor ext Sketch mTilde ε)
+    (hss : ss.Secure m mTilde) (hext : IsAverageCaseExtractor ext mTilde ε)
     (Admissible : (Key → SketchHelper Sketch Seed → Experiment) → Prop) :
     (ss.sketchAndExtract ext).ComputationallySecureFor
       {W : PMF M | m ≤ PMF.minEntropy W} Admissible ε :=
