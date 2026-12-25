@@ -48,8 +48,8 @@ of the step as eliminators, as `CircuitDagPreRunPolyTime` does for the output-pr
   `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.eArgPrevState`,
   `Cslib.WordRAM.RegisterTrace.Compiler.DagPolyTime.eArgPrevPar`: encodings of the frames, states
   and parameters of the machine. Fuels, node indices, the cap and the step budgets of the searches
-  are unary; the remaining budget, wires, cutoffs, interval bounds, offsets and argument counts are
-  binary.
+  are unary; the remaining budget, the mode, wires, cutoffs, interval bounds, offsets and argument
+  counts are binary.
 
 ## Main results
 
@@ -66,7 +66,7 @@ open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime
 
 /-! ### Encodings -/
 
-/-- Encoding of `ArgPrevCont`: fuels, node indices and the mode in unary; wires, cutoffs, offsets,
+/-- Encoding of `ArgPrevCont`: fuels and node indices in unary; the mode, wires, cutoffs, offsets,
 interval bounds, argument counts and gate counts in binary; lists of members and outputs entry by
 entry in binary; and the answer so far by `ePrevResult`. -/
 enc_inductive eArgPrevCont : ArgPrevCont where
@@ -74,7 +74,7 @@ enc_inductive eArgPrevCont : ArgPrevCont where
   | appFallback : encUnary, encUnary, encNat, encNat
   | compList : encUnary, encUnary, encUnary, encNat, encNat, encNat, ePrevResult, (encList encNat)
   | balOpList : encUnary, encUnary, encUnary, encNat, encNat, encNat, encNat, (encList encNat),
-      encUnary, encNat, encNat, encNat, encUnary, ePrevResult, (encList encNat)
+      encNat, encNat, encNat, encNat, encUnary, ePrevResult, (encList encNat)
   | balLeftFallback : encUnary, encUnary, encUnary, encNat, encNat, encNat, encNat, (encList encNat)
 
 attribute [nolint defsWithUnderscore] eArgPrevCont_toSum eArgPrevCont_elim
@@ -476,7 +476,7 @@ private theorem argPrevCont_cases_polyTime {β : Type} {encB : β ↪ List Bool}
         p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 p.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2)
       (encProd encIn (encProd encUnary (encProd encUnary (encProd encUnary (encProd encNat
         (encProd encNat (encProd encNat (encProd encNat (encProd (encList encNat)
-        (encProd encUnary (encProd encNat (encProd encNat (encProd encNat (encProd encUnary
+        (encProd encNat (encProd encNat (encProd encNat (encProd encNat (encProd encUnary
         (encProd ePrevResult (encList encNat)))))))))))))))) encB)
     (hLeft : ComputableInPolyTime (fun p : γ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × List ℕ =>
       fLeft p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2.1 p.2.2.2.2.2.2.1
