@@ -93,17 +93,46 @@ theorem decidable_accepts_witnesses :
       (fun _ => 0, fun _ _ => (0, 0)) (fun _ => false)) = true := by
   decide
 
-/-- Concrete `blockInfluence`, monotonicity, subadditivity, and junta-distance witnesses. -/
+/-- Concrete `blockInfluence` values (`1` on `{0}`, `0` on `{1}` for `dict0`), singleton
+influence bridge, monotonicity, subadditivity, and junta-distance witnesses. -/
 theorem blockInfluence_and_juntaDist_witnesses :
+    blockInfluence ({0} : Finset (Fin 2)) dict0 = 1 ∧
+    blockInfluence ({1} : Finset (Fin 2)) dict0 = 0 ∧
+    blockInfluence ({0} : Finset (Fin 2)) dict0 = influence 0 (fun x => signVal (dict0 x)) ∧
     blockInfluence ({0} : Finset (Fin 2)) dict0 ≤ blockInfluence (univ : Finset (Fin 2)) dict0 ∧
     blockInfluence (({0} : Finset (Fin 2)) ∪ {1}) xor2 ≤
       blockInfluence ({0} : Finset (Fin 2)) xor2 + blockInfluence ({1} : Finset (Fin 2)) xor2 ∧
     ∃ g : BitString 2 → Bool, DependsOn g (({0} : Finset (Fin 2)) : Set (Fin 2)) ∧
       (hammingDist dict0 g : ℝ) / 2 ^ Fintype.card (Fin 2) ≤
-        blockInfluence ({0} : Finset (Fin 2))ᶜ dict0 := by
+        blockInfluence ({0} : Finset (Fin 2))ᶜ dict0 / 2 := by
+  have hdict0_0 : blockInfluence ({0} : Finset (Fin 2)) dict0 = 1 := by
+    unfold blockInfluence dict0
+    let e : BitString 2 ≃ Bool × Bool :=
+      { toFun := fun x => (x 0, x 1)
+        invFun := fun p => ![p.1, p.2]
+        left_inv := fun x => funext fun i => by fin_cases i <;> rfl
+        right_inv := fun ⟨_, _⟩ => rfl }
+    have hexp (f : BitString 2 → ℝ) :
+        (𝔼 x : BitString 2, f x) =
+          (f ![false, false] + f ![false, true] + f ![true, false] + f ![true, true]) / 4 := by
+      rw [Fintype.expect_eq_sum_div_card,
+        Fintype.sum_equiv e f (fun p => f ![p.1, p.2]) fun x => congrArg f (e.left_inv x).symm,
+        Fintype.sum_prod_type]
+      simp only [Fintype.sum_bool, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
+      norm_num
+      ring
+    simp only [hexp, Finset.piecewise, mem_singleton, ↓reduceIte, Matrix.cons_val_zero]
+    norm_num
+  have hdict0_1 : blockInfluence ({1} : Finset (Fin 2)) dict0 = 0 := by
+    unfold blockInfluence dict0
+    have hconst (x y : BitString 2) :
+        (if x 0 = ({1} : Finset (Fin 2)).piecewise y x 0 then (0 : ℝ) else 1) = 0 := by
+      have h01 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
+      simp only [Finset.piecewise, h01, ↓reduceIte]
+    simp only [hconst, Fintype.expect_const, mul_zero]
   obtain ⟨_, hmono, _⟩ := blockInfluence_fourier_and_subadditive dict0 {0} univ
   obtain ⟨_, _, hsub⟩ := blockInfluence_fourier_and_subadditive xor2 {0} {1}
-  exact ⟨hmono (subset_univ _), hsub,
+  exact ⟨hdict0_0, hdict0_1, blockInfluence_singleton dict0 0, hmono (subset_univ _), hsub,
     exists_dependsOn_relDist_le_blockInfluence_compl dict0 {0}⟩
 
 /-- Sum over `BitString 2` as the sum over its four explicit bitstrings. -/
@@ -156,7 +185,7 @@ private theorem xor2_far_from_one_junta (g : BitString 2 → Bool) (hg : IsJunta
 theorem juntaTest_and_partition_witnesses :
     let r := ⌈64 * ((((1 : ℕ) : ℝ) + 1) ^ 2) / (1 / 2 : ℝ)⌉₊
     let s := ⌈512 * ((((1 : ℕ) : ℝ) + 1) ^ 2) * (r : ℝ) / (1 / 2 : ℝ)⌉₊
-    let θ := (1 / 2 : ℝ) / (32 * (((1 : ℕ) : ℝ) + 1) * (r : ℝ))
+    let θ := (1 / 2 : ℝ) / (16 * (((1 : ℕ) : ℝ) + 1) * (r : ℝ))
     (3 / 4 : ℝ) ≤ (𝔼 π : Fin 2 → Fin r,
       if 1 + 1 ≤ #{b : Fin r | θ ≤ blockInfluence (univ.filter (π · = b)) xor2} then 1 else 0) ∧
     (juntaTest (Fin 2) 1 r s).acceptProb dict0 = 1 ∧
