@@ -12,6 +12,9 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.ProofOfKnowledge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.LinearSigmaProtocol.Concrete
 import CslibFrontier.Crypto.Game.Linear
+import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.SqrtExpect
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.Rewinding
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -54,7 +57,8 @@ the group order `q` with `schnorrExtractWord`.
   `DiscreteLog.negligible_schnorrProbImpersonationGame`): sampling the key with the strict-PPT
   key generator `schnorrSigKeyGen`, the challenge with `familySampleExp`, and verifying with
   `encodeSchnorrVerify` (`schnorrProbImpersonationGame`), every uniform strict PPT prover succeeds
-  with probability at most `1 / m + 2 / 2 ^ n + √ε'` (negligible under `DiscreteLog`). This is
+  with probability at most `(∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n + √ε'`
+  (negligible under `DiscreteLog`, with no uniform group-order lower-bound floor). This is
   key-only direct-attack impersonation security (without transcript eavesdropping); for `k`-bit
   challenges and eavesdropping security see `negligible_schnorrDirectProbGame` and
   `negligible_schnorrEavesdropProbGame` in `CslibFrontier.Crypto.Computational.SchnorrEavesdrop`.
@@ -403,80 +407,99 @@ private theorem schnorrExtractionGame_le_dlog (A : MaliciousProver (ℕ × F.Des
     simp [h, hα]
   · simp [Game.succProbability, h]
 
-private noncomputable def schnorrIdealKeyFairChallengeGame (setup : ℕ → PMF F.Desc)
-    (A : MaliciousProver (ℕ × F.Desc)) (n : ℕ) : Game := do
-  let d ← setup n
-  let α ← PMF.uniformOfFintype (ZMod (F.order d))
-  ProbComp.eval (F.schnorrProbAcceptExperiment A n d (F.encode d (α • F.generator d)))
-
-private theorem succProbability_schnorrIdealKeyFairChallengeGame_le (setup : ℕ → PMF F.Desc)
-    (A : MaliciousProver (ℕ × F.Desc)) (n m : ℕ) (hm0 : 0 < m)
-    (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
-    (Game.succProbability (F.schnorrIdealKeyFairChallengeGame setup A n) : ℝ) ≤
-      1 / m + 1 / 2 ^ n +
-        √(Game.succProbability (F.discreteLogGame setup (F.schnorrPoKToDLogSolver A) n)) := by
-  let G (d : F.Desc) : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-    ProbComp.eval (F.schnorrProbAcceptExperiment A n d (F.encode d (α • F.generator d)))
-  refine (Rewinding.le_add_sqrt_of_sq_sub_mul_le (κ := 1 / m + 1 / 2 ^ n) (by positivity) <|
-    Game.sq_sub_mul_le_bind (setup n) G _ fun d hd => by
-      have hsq := sq_sub_mul_le_bind_extractionGame
-        F.efficientSpecialSoundness_schnorr.specialSoundness
-        F.extractorRealizedBy_schnorrExtractWord (fun i => F.familySampleExp i.1 i.2)
-        (F.schnorrCanonicalizeProver A) (n, d)
-        ((PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d)) fun c => by
-          simpa only [ZMod.card, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow,
-            NNReal.coe_ofNat] using
-            ((F.closeTo_uniform_familySampleExp n d).toReal_apply_le_of_uniformOfFintype c).trans
-              (add_le_add_left (ZMod.card (F.order d) ▸ one_div_le_one_div_of_le (by positivity)
-                (Nat.cast_le.mpr (hm d hd))) _)
-      simp only [PMF.bind_map, Function.comp_def,
-        ← F.eval_schnorrProbAcceptExperiment_eq_acceptanceGame A n d,
-        F.extractionGame_schnorrCanonicalize A n d] at hsq
-      exact hsq.trans <| NNReal.coe_le_coe.mpr <| Game.succProbability_bind_mono_on_support _
-        fun α _ => F.schnorrExtractionGame_le_dlog A n d α).trans_eq ?_
-  simp only [discreteLogGame, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
-
-/-- **Quantitative fair-coin random-key direct-impersonation reduction to `discreteLogGame`.** When
-every group in `(setup n).support` has order at least `m > 0`, a word-level prover's success
-probability in `F.schnorrProbImpersonationGame setup A n` (using `schnorrSigKeyGen`,
-`familySampleExp`, and `encodeSchnorrVerify`) is at most `1 / m + 2 / 2 ^ n + √ε'`, where `ε'` is
-the discrete-logarithm success probability of `F.schnorrPoKToDLogSolver A`. -/
+/-- **Quantitative fair-coin random-key direct-impersonation reduction to `discreteLogGame`.**
+Across any setup distribution `setup`, a word-level prover's success probability in
+`F.schnorrProbImpersonationGame setup A n` (using `schnorrSigKeyGen`, `familySampleExp`, and
+`encodeSchnorrVerify`) is at most `(∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n +
+√ε'`, where `ε'` is the discrete-logarithm success probability of `F.schnorrPoKToDLogSolver A`. -/
 theorem succProbability_schnorrProbImpersonationGame_le (setup : ℕ → PMF F.Desc)
-    (A : MaliciousProver (ℕ × F.Desc)) (n m : ℕ) (hm0 : 0 < m)
-    (hm : ∀ d ∈ (setup n).support, m ≤ F.order d) :
+    (A : MaliciousProver (ℕ × F.Desc)) (n : ℕ) :
     (Game.succProbability (F.schnorrProbImpersonationGame setup A n) : ℝ) ≤
-      1 / m + 2 / 2 ^ n +
+      (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n +
         √(Game.succProbability (F.discreteLogGame setup (F.schnorrPoKToDLogSolver A) n)) := by
-  have hadv : Game.advantage (F.schnorrProbImpersonationGame setup A n)
-      (F.schnorrIdealKeyFairChallengeGame setup A n) ≤ 1 / 2 ^ n := by
-    simp only [schnorrProbImpersonationGame, schnorrProbImpersonationExperiment,
-      schnorrIdealKeyFairChallengeGame, pmf_norm]
+  let g (d : F.Desc) : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+    ProbComp.eval (F.schnorrProbAcceptExperiment A n d (F.encode d (α • F.generator d)))
+  let dl (d : F.Desc) : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+    (ProbComp.eval (F.schnorrPoKToDLogSolver A n (d, F.encode d (α • F.generator d)))).bind
+      fun guess => PMF.pure (decide ((ofBits guess : ZMod (F.order d)) = α))
+  have hadv : Game.advantage (F.schnorrProbImpersonationGame setup A n) ((setup n).bind g) ≤
+      1 / 2 ^ n := by
+    simp only [schnorrProbImpersonationGame, schnorrProbImpersonationExperiment, g, pmf_norm]
     peel_binds d
     exact F.advantage_bind_schnorrSigKeyGen_le n d fun pk _ =>
       ProbComp.eval (F.schnorrProbAcceptExperiment A n d pk)
+  have hpoint (d : F.Desc) :
+      (g d true).toReal ≤ 1 / F.order d + 1 / 2 ^ n + √(dl d true).toReal := by
+    have h := F.le_add_sqrt_bind_schnorrExtractionGame A n d
+      ((PMF.uniformOfFintype (ZMod (F.order d))).map (· • F.generator d))
+    simp only [PMF.bind_map, Function.comp_def, Game.coe_succProbability] at h
+    have hdl_le := Game.succProbability_bind_mono_on_support
+      (PMF.uniformOfFintype (ZMod (F.order d))) fun α _ =>
+        F.schnorrExtractionGame_le_dlog A n d α
+    have hsqrt := Real.sqrt_le_sqrt
+      (by simpa only [Game.coe_succProbability] using NNReal.coe_le_coe.mpr hdl_le)
+    linarith
+  have hsum {f : F.Desc → ℝ} (h0 : ∀ d, 0 ≤ f d) (h1 : ∀ d, f d ≤ 1) :
+      Summable fun d => ((setup n) d).toReal * f d :=
+    (Probability.PMF.summable_toReal (setup n)).of_nonneg_of_le
+      (fun d => mul_nonneg ENNReal.toReal_nonneg (h0 d))
+      (fun d => mul_le_of_le_one_right ENNReal.toReal_nonneg (h1 d))
+  have hinv_s := hsum (f := fun d => (1 / F.order d : ℝ)) (fun _ => by positivity)
+    fun d => div_le_one_of_le₀ (by exact_mod_cast (F.prime_order d).one_le) (by positivity)
+  have h2_s := hsum (f := fun _ => (1 / 2 ^ n : ℝ)) (fun _ => by positivity)
+    fun _ => div_le_one_of_le₀ (one_le_pow₀ (by norm_num)) (by positivity)
+  have hsq_s := hsum (f := fun d => √(dl d true).toReal) (fun _ => Real.sqrt_nonneg _)
+    fun d => Real.sqrt_le_one.mpr (Probability.PMF.toReal_apply_le_one _ _)
+  have hjensen := Probability.PMF.tsum_mul_sqrt_le_sqrt_tsum (setup n) 1
+    (fun _ => ENNReal.toReal_nonneg) fun d => Probability.PMF.toReal_apply_le_one (dl d) true
+  have hinv_eq : ((∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal : ℝ) =
+      ∑' d, ((setup n) d).toReal * (1 / F.order d) := by
+    change (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toReal = _
+    rw [ENNReal.tsum_toReal_eq fun d => ENNReal.mul_ne_top (PMF.apply_ne_top _ _)
+      (ENNReal.inv_ne_top.mpr (by exact_mod_cast (F.prime_order d).ne_zero))]
+    exact tsum_congr fun d => by simp [ENNReal.toReal_mul, ENNReal.toReal_inv, one_div]
   have hswap := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr hadv)
-  have hmid := F.succProbability_schnorrIdealKeyFairChallengeGame_le setup A n m hm0 hm
+  simp only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat,
+    Game.coe_succProbability] at hswap
+  have htsum := Summable.tsum_le_tsum (fun d => by
+      have := mul_le_mul_of_nonneg_left (hpoint d) (ENNReal.toReal_nonneg (a := setup n d))
+      linarith) (hsum (fun _ => ENNReal.toReal_nonneg)
+        fun d => Probability.PMF.toReal_apply_le_one (g d) true)
+    ((hinv_s.add h2_s).add hsq_s)
+  rw [(hinv_s.add h2_s).tsum_add hsq_s, hinv_s.tsum_add h2_s, tsum_mul_right,
+    Probability.PMF.tsum_toReal, one_mul, ← Probability.PMF.bind_apply_toReal_tsum] at htsum
+  change ((F.schnorrProbImpersonationGame setup A n) true).toReal ≤
+    ((∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal : ℝ) + 2 / 2 ^ n +
+      √(((setup n).bind dl) true).toReal
+  rw [hinv_eq, Probability.PMF.bind_apply_toReal_tsum]
   have h2 : (1 / 2 ^ n + 1 / 2 ^ n : ℝ) = 2 / 2 ^ n := by ring
-  simp only [NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat] at hswap
   linarith
 
-/-- **Random-key direct-impersonation security of fair-coin Schnorr under `DiscreteLog`.** When
-every group in `(setup n).support` has order at least `m n > 0` with `1 / m n` negligible, every
+/-- **Random-key direct-impersonation security of fair-coin Schnorr under `DiscreteLog`.** Every
 uniform strict PPT word-level prover `A` (with no auxiliary input) succeeds in
 `F.schnorrProbImpersonationGame setup A n` (sampling keys via `schnorrSigKeyGen`, challenges via
 `familySampleExp`, and verifying via `encodeSchnorrVerify`) with negligible probability under
-`F.DiscreteLog setup`. This states key-only direct-attack unforgeability rather than per-statement
-proof-of-knowledge extraction (see `sq_sub_mul_le_schnorrExtractionGame` and
-`le_add_sqrt_schnorrExtractionGame`). -/
+`F.DiscreteLog setup`, with no separate group-order lower-bound hypothesis. This states key-only
+direct-attack unforgeability rather than per-statement proof-of-knowledge extraction (see
+`sq_sub_mul_le_schnorrExtractionGame` and `le_add_sqrt_schnorrExtractionGame`). -/
 theorem DiscreteLog.negligible_schnorrProbImpersonationGame {F : PrimeOrderGroupFamily}
     {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
-    {m : ℕ → ℕ} (hm0 : ∀ n, 0 < m n) (hm : ∀ n, ∀ d ∈ (setup n).support, m n ≤ F.order d)
-    (hinv : Negligible fun n => (1 / m n : ℝ≥0))
     {A : MaliciousProver (ℕ × F.Desc)} (hA : A.IsPPT (encProd encUnary F.encDesc)) :
     Negligible fun n => Game.succProbability (F.schnorrProbImpersonationGame setup A n) := by
+  have hinv : Negligible fun n => (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal := by
+    have hzero : IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
+        (fun _ : ℕ × F.Desc × List Bool => (pure [] : ProbComp (List Bool))) :=
+      (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+    refine (hDL (fun _ _ => pure []) hzero).congr fun n => ?_
+    rw [Game.succProbability, discreteLogGame, PMF.monad_bind_eq_bind, PMF.bind_apply]
+    congr 1
+    refine tsum_congr fun d => congrArg (setup n d * ·) ?_
+    simp only [ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind,
+      show (ofBits [] : ZMod (F.order d)) = 0 from Nat.cast_zero, PMF.bind_apply]
+    rw [tsum_eq_single (0 : ZMod (F.order d)) fun α hα => by simp [Ne.symm hα]]
+    simp [PMF.uniformOfFintype_apply, ZMod.card]
   have hdl := hDL _ (F.isPPTOn_schnorrPoKToDLogSolver hA)
-  negligible using fun n =>
-    F.succProbability_schnorrProbImpersonationGame_le setup A n (m n) (hm0 n) (hm n)
+  negligible using fun n => F.succProbability_schnorrProbImpersonationGame_le setup A n
 
 /-! ### Composed fair-coin Schnorr protocols (`andProof`, `schnorrOrProbFamily`,
   `parallelRepetition`) -/

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.SchnorrProofOfKnowledge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -28,8 +27,8 @@ Single-instance acceptance experiments and sharp challenge-guessing / witness-kn
   (`succProbability_schnorrAcceptGame_zeroGuess`), strictly positive acceptance
   probability in `schnorrProbImpersonationExperiment`
   (`pos_succProbability_schnorrProbImpersonationExperiment_zeroGuess`), and at least
-  `(M : ℝ≥0)⁻¹ - (2 ^ n : ℝ≥0)⁻¹` in `schnorrProbImpersonationGame`
-  (`inv_sub_le_succProbability_schnorrProbImpersonationGame_zeroGuess`).
+  `(M : ℝ≥0)⁻¹` in `schnorrProbImpersonationGame` for every security parameter `n`
+  (`inv_le_succProbability_schnorrProbImpersonationGame_zeroGuess`).
 * `schnorrWitnessProver α₀` achieves exact acceptance probability `1` on `α₀ d • F.generator d`
   in both `schnorrAcceptGame` (`succProbability_schnorrAcceptGame_witness`) and
   `schnorrProbAcceptExperiment` (`succProbability_schnorrProbAcceptExperiment_witness`).
@@ -49,7 +48,7 @@ Single-instance acceptance experiments and sharp challenge-guessing / witness-kn
 * `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_schnorrAcceptGame_zeroGuess`: exact
   `(F.order d : ℝ≥0)⁻¹` cheating acceptance probability on `u ≠ 0`.
 * `PrimeOrderGroupFamily.pos_succProbability_schnorrProbImpersonationExperiment_zeroGuess`,
-  `PrimeOrderGroupFamily.inv_sub_le_succProbability_schnorrProbImpersonationGame_zeroGuess`:
+  `PrimeOrderGroupFamily.inv_le_succProbability_schnorrProbImpersonationGame_zeroGuess`:
   non-vacuity and concrete lower-bound witnesses for `schnorrProbImpersonationExperiment` and
   `schnorrProbImpersonationGame`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.succProbability_schnorrAcceptGame_witness`,
@@ -181,49 +180,46 @@ theorem pos_succProbability_schnorrProbImpersonationExperiment_zeroGuess
     h0_pos.trans_le (F.familySampleExp_zero_le_schnorrProbImpersonationExperiment_zeroGuess d n)
   exact ENNReal.toNNReal_pos htrue_pos.ne' (PMF.apply_ne_top _ _)
 
+private theorem inv_order_le_familySampleExp_zero (n : ℕ) (d : F.Desc) :
+    (F.order d : ℝ≥0∞)⁻¹ ≤ ProbComp.eval (F.familySampleExp n d) 0 := by
+  let q := F.order d
+  let M := 2 ^ (n + (encNat q).length)
+  have : NeZero M := ⟨pow_ne_zero _ two_ne_zero⟩
+  have hqR : (0 : ℝ) < q := Nat.cast_pos.mpr (F.prime_order d).pos
+  have hMR : (0 : ℝ) < M := Nat.cast_pos.mpr (Nat.pow_pos two_pos)
+  have hlaw : ProbComp.eval (F.familySampleExp n d) =
+      (PMF.uniformOfFintype (Fin M)).map fun x => (x.val : ZMod q) := by
+    simp only [familySampleExp, sampleExp, ProbComp.eval_map, ProbComp.eval_sampleModNat,
+      PMF.map_comp, Function.comp_def, ZMod.natCast_mod, M, q]
+  have hdiv : M = q * (M / q) + M % q := (Nat.div_add_mod M q).symm
+  have hreal : (q : ℝ)⁻¹ ≤ (ProbComp.eval (F.familySampleExp n d) 0).toReal := by
+    rw [hlaw, Probability.PMF.toReal_map_natCast_apply M q 0, ZMod.val_zero, le_div_iff₀ hMR,
+      inv_mul_eq_div, div_le_iff₀ hqR]
+    split_ifs with hrem
+    · have hlt : M % q < q := Nat.mod_lt M (F.prime_order d).pos
+      exact_mod_cast (by nlinarith : M ≤ (M / q + 1) * q)
+    · rw [Nat.eq_zero_of_not_pos hrem, add_zero] at hdiv
+      simp only [add_zero]
+      exact_mod_cast (by nlinarith : M ≤ (M / q) * q)
+  change (q : ℝ≥0∞)⁻¹ ≤ ProbComp.eval (F.familySampleExp n d) 0
+  rw [← ENNReal.ofReal_toReal (PMF.apply_ne_top _ _), ← ENNReal.ofReal_natCast q,
+    ← ENNReal.ofReal_inv_of_pos hqR]
+  exact ENNReal.ofReal_le_ofReal hreal
+
 /-- Across any setup producing groups of order at most `M`, `F.schnorrZeroGuessProver` wins the
 fair-coin direct-impersonation game `F.schnorrProbImpersonationGame setup` with probability at
-least `(M : ℝ≥0)⁻¹ - (2 ^ n : ℝ≥0)⁻¹`. -/
-theorem inv_sub_le_succProbability_schnorrProbImpersonationGame_zeroGuess (setup : ℕ → PMF F.Desc)
+least `(M : ℝ≥0)⁻¹` for every security parameter `n` (including `n = 0`). -/
+theorem inv_le_succProbability_schnorrProbImpersonationGame_zeroGuess (setup : ℕ → PMF F.Desc)
     {n M : ℕ} (hM : ∀ d ∈ (setup n).support, F.order d ≤ M) :
-    (M : ℝ≥0)⁻¹ - (2 ^ n : ℝ≥0)⁻¹ ≤
+    (M : ℝ≥0)⁻¹ ≤
       Game.succProbability
         (F.schnorrProbImpersonationGame setup F.schnorrZeroGuessProver n) := by
-  refine Game.le_succProbability_iff_le_apply_true.mpr ?_
-  simp only [schnorrProbImpersonationGame, PMF.monad_bind_eq_bind]
+  refine Game.le_succProbability_iff_le_apply_true.mpr (ENNReal.coe_inv_le.trans ?_)
+  simp only [schnorrProbImpersonationGame, PMF.monad_bind_eq_bind, ENNReal.coe_natCast]
   refine Probability.PMF.le_bind_apply_on_support _ fun d hd => ?_
-  have hclose : CloseTo
-      ((PMF.uniformOfFintype (ZMod (F.order d))).map fun c => decide (c = 0))
-      ((ProbComp.eval (F.familySampleExp n d)).map fun c => decide (c = 0))
-      (1 / 2 ^ n : ℝ≥0) :=
-    (F.closeTo_uniform_familySampleExp n d).map _
-  have hunif : Game.succProbability
-      ((PMF.uniformOfFintype (ZMod (F.order d))).map fun c => decide (c = 0)) =
-      (F.order d : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, PMF.map_apply,
-      tsum_eq_single (0 : ZMod (F.order d)) fun c hc => by simp [hc]]
-    simp [PMF.uniformOfFintype_apply, ZMod.card, ENNReal.toNNReal_inv]
-  have hfair : Game.succProbability
-      ((ProbComp.eval (F.familySampleExp n d)).map fun c => decide (c = 0)) =
-      (ProbComp.eval (F.familySampleExp n d) 0).toNNReal := by
-    rw [Game.succProbability, PMF.map_apply,
-      tsum_eq_single (0 : ZMod (F.order d)) fun c hc => by simp [hc]]
-    simp
-  have hadv := Game.closeTo_iff_advantage_le.mp hclose
-  have hle_nn : (F.order d : ℝ≥0)⁻¹ - (2 ^ n : ℝ≥0)⁻¹ ≤
-      (ProbComp.eval (F.familySampleExp n d) 0).toNNReal := by
-    have hsucc := Game.succProbability_le_add_of_advantage_le hadv
-    rw [hunif, hfair, one_div] at hsucc
-    exact tsub_le_iff_right.mpr hsucc
-  have hinv_le : (M : ℝ≥0)⁻¹ ≤ (F.order d : ℝ≥0)⁻¹ := by
-    rcases eq_or_ne M 0 with rfl | hM0
-    · exact absurd (Nat.le_zero.mp (hM d hd)) (F.prime_order d).ne_zero
-    · exact inv_anti₀ (Nat.cast_pos.mpr (F.prime_order d).pos) (Nat.cast_le.mpr (hM d hd))
-  have hsub_le : ((M : ℝ≥0)⁻¹ - (2 ^ n : ℝ≥0)⁻¹ : ℝ≥0) ≤
-      (ProbComp.eval (F.familySampleExp n d) 0).toNNReal :=
-    (tsub_le_tsub_right hinv_le _).trans hle_nn
-  exact ((ENNReal.coe_le_coe.mpr hsub_le).trans (ENNReal.coe_toNNReal_le_self)).trans
-    (F.familySampleExp_zero_le_schnorrProbImpersonationExperiment_zeroGuess d n)
+  exact (ENNReal.inv_le_inv.mpr (Nat.cast_le.mpr (hM d hd))).trans
+    ((F.inv_order_le_familySampleExp_zero n d).trans
+      (F.familySampleExp_zero_le_schnorrProbImpersonationExperiment_zeroGuess d n))
 
 /-- Deterministic zero-nonce witness-knowing prover for Schnorr's protocol given witness family
 `α₀` (committing deterministically to `0`). -/

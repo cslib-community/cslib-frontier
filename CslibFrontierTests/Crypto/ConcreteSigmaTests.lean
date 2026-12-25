@@ -126,11 +126,18 @@ example :
     schnorrGroups.pos_succProbability_schnorrProbImpersonationExperiment_zeroGuess d23 0,
     ?_, schnorrGroups.succProbability_schnorrProbAcceptExperiment_witness (fun _ => 7) d23 0⟩
   intro hsucc
-  have hle := (schnorrGroups.inv_sub_le_succProbability_schnorrProbImpersonationGame_zeroGuess
-    (fun _ => PMF.pure d23) (n := 5) (M := 11) fun d hd => by
+  have hle := (schnorrGroups.inv_le_succProbability_schnorrProbImpersonationGame_zeroGuess
+    (fun _ => PMF.pure d23) (n := 0) (M := 11) fun d hd => by
       rw [(PMF.mem_support_pure_iff _ _).mp hd]; exact le_rfl).trans
-    (hsucc 5 () schnorrGroups.schnorrZeroGuessProver rfl)
-  exact (not_lt_of_ge hle (lt_tsub_iff_right.mpr (by norm_num))).elim
+    (hsucc 0 () schnorrGroups.schnorrZeroGuessProver rfl)
+  exact (not_lt_of_ge hle (by norm_num)).elim
+
+/-- Floor-free `DiscreteLog` security for `schnorrProbImpersonationGame` requires only `hDL` and
+`hA` (no group-order lower-bound floor). -/
+example {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc} (hDL : F.DiscreteLog setup)
+    {A : MaliciousProver (ℕ × F.Desc)} (hA : A.IsPPT (encProd encUnary F.encDesc)) :
+    Negligible fun n => Game.succProbability (F.schnorrProbImpersonationGame setup A n) :=
+  DiscreteLog.negligible_schnorrProbImpersonationGame hDL hA
 
 /-- Point-level canonical (`encScalar d23 7`) vs non-canonical (`(18 : ℕ).bits` and `[false]`)
 response separation between `encodeSchnorrVerify` and `AcceptsWord` on `d23`. -/
