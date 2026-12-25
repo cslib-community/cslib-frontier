@@ -36,8 +36,7 @@ auxiliary wires in exact counting.
 * `Cslib.Complexity.CircuitCounting.computableInPolyTime_toCSP`,
   `Cslib.Complexity.CircuitCounting.computableInPolyTime_toCNF`,
   `Cslib.Complexity.CircuitCounting.computableInPolyTime_freeShift`,
-  `Cslib.Complexity.CircuitCounting.computableInPolyTime_toSatCNF`,
-  `Cslib.Complexity.CircuitCounting.computableInPolyTime_satFreeShift`:
+  `Cslib.Complexity.CircuitCounting.computableInPolyTime_toSatCNF`:
   polynomial-time compilation of circuits into reachable-wire CSP and CNF with exact multiplicity
   shift.
 -/
@@ -158,12 +157,5 @@ public theorem computableInPolyTime_toSatCNF [Finite σ.Op] (encOp : σ.Op ↪ L
     ComputableInPolyTime (fun c : Σ n, Circuit σ n 1 => Compiler.toSatCNF c.2 I)
       (Circuit.encCircuit encOp 1) encCNF :=
   computableInPolyTime_toCNF encOp I (fun _ b => b)
-
-/-- Computing `Compiler.satFreeShift c.2 I` in unary takes polynomial time. -/
-public theorem computableInPolyTime_satFreeShift [Finite σ.Op] (encOp : σ.Op ↪ List Bool)
-    (I : Interpretation σ Bool) :
-    ComputableInPolyTime (fun c : Σ n, Circuit σ n 1 => Compiler.satFreeShift c.2 I)
-      (Circuit.encCircuit encOp 1) encUnary :=
-  computableInPolyTime_freeShift encOp I (fun _ b => b)
 
 end Cslib.Complexity.CircuitCounting

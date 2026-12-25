@@ -405,8 +405,7 @@ theorem length_toCNF_le_size {c : Circuit σ n m} (I : Interpretation σ Bool)
   unfold reachGateCountCode
   apply Nat.mul_le_mul_left
   apply Nat.add_le_add_right
-  rw [List.countP_eq_length_filter]
-  exact (List.length_filter_le _ _).trans_eq (by simp)
+  exact List.countP_le_length.trans_eq (by simp)
 
 end StructuralBounds
 

@@ -8,17 +8,18 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Frontier.Compiler.CNF
-public import CslibFrontier.Computability.PCP.WrappedDeBruijnSATCircuits
+public import CslibFrontier.Computability.PCP.BinaryAffineTapeCircuit
+public import CslibFrontier.Computability.PCP.WrappedDeBruijnSATVerifier
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
-public import CslibFrontier.Logics.Propositional.CNF.Gadgets
 import CslibFrontier.Computability.Circuit.Boolean.Formula
 import CslibFrontier.Computability.Circuit.Frontier.Compiler.PolyTime
 import CslibFrontier.Computability.Circuit.Program  -- shake: keep (provides fanInAtMost_iff)
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Foundations.Data.List.Counting
+import CslibFrontier.Foundations.Data.List.Filter
+import CslibFrontier.Foundations.Data.List.FixedWidth
 import CslibFrontier.Foundations.Data.List.Lookup
-import CslibFrontier.Foundations.Data.List.RowMajor
+import CslibFrontier.Logics.Propositional.CNF.Gadgets
 import CslibFrontier.Logics.Propositional.CNF.PolyTimeWithInput
 
 /-!
@@ -63,10 +64,22 @@ def wrappedDeBruijnProofReply (width : ℕ) (σ : WrappedDeBruijnProofBit → Bo
     (request : AffineProximityWordOp Bool Bool × List Bool) : List Bool :=
   BinaryAffinePairedTapePlan.unpackReply width (proofBlock width σ request)
 
-private def proofWire (plan : BinaryAffinePairedTapePlan) (i : ℕ) :
-    WrappedDeBruijnProofBit :=
-  let blockWidth := 2 * plan.comparisons.modulusTail.length
-  ⟨plan.requests.getD (i / blockWidth) (.inl (.inl ()), []), i % blockWidth⟩
+private def proofWireInRequests (requests : List (AffineProximityWordOp Bool Bool × List Bool))
+    (width i : ℕ) : WrappedDeBruijnProofBit :=
+  let blockWidth := 2 * width
+  ⟨requests.getD (i / blockWidth) (.inl (.inl ()), []), i % blockWidth⟩
+
+private abbrev proofWire (plan : BinaryAffinePairedTapePlan) : ℕ → WrappedDeBruijnProofBit :=
+  proofWireInRequests plan.requests plan.comparisons.modulusTail.length
+
+-- Two occurrences of a nonempty label address share the same bit within their blocks.
+private example :
+    let key : AffineProximityWordOp Bool Bool × List Bool := (.inl (.inl ()), [true])
+    let requests := [(.inr (.inl ()), []), (.inr (.inr (.inl ())), []), key, key]
+    proofWireInRequests requests 2 9 = ⟨key, 1⟩ ∧
+      proofWireInRequests requests 2 13 = ⟨key, 1⟩ ∧
+      proofWireInRequests requests 2 8 = ⟨key, 0⟩ := by
+  decide
 
 private theorem inputBits_eq_blocks (plan : BinaryAffinePairedTapePlan)
     (σ : WrappedDeBruijnProofBit → Bool) :
@@ -87,17 +100,16 @@ private theorem inputBits_eq_blocks (plan : BinaryAffinePairedTapePlan)
     (Nat.div_lt_iff_lt_mul hw).mpr hi'
   have hb : i % (2 * width) < 2 * width := Nat.mod_lt _ hw
   rw [List.getElem_ofFn]
-  have h := List.getElem?_flatMap_mul_add plan.requests (proofBlock width σ) (2 * width)
-    (fun q _ => hlen q) hq hb
-  rw [Nat.div_add_mod' i (2 * width)] at h
-  rw [List.getElem?_eq_getElem hright,
+  have h := Cslib.ForMathlib.List.getElem?_flatMap_of_forall_length_eq
+    plan.requests (proofBlock width σ) (fun q _ => hlen q) i
+  rw [dite_eq_left hq, List.getElem?_eq_getElem hright,
     List.getElem?_eq_getElem (by rw [hlen]; exact hb), Option.some.injEq] at h
   rw [h]
   let bits := List.ofFn fun j : Fin (2 * width) => σ ⟨plan.requests[i / (2 * width)], j.val⟩
   have hbit : i % (2 * width) < bits.length := List.length_ofFn.symm ▸ hb
   change σ (proofWire plan i) = bits[i % (2 * width)]'hbit
   dsimp only [bits]
-  simp only [List.getElem_ofFn, proofWire, width, List.getD_eq_getElem _ _ hq]
+  simp only [List.getElem_ofFn, proofWire, proofWireInRequests, width, List.getD_eq_getElem _ _ hq]
 
 /-- Compile one tape circuit to width-three clauses. Input variables share the block name
 of their proof request, and each gate keeps its own auxiliary wire number. -/
@@ -127,7 +139,8 @@ private theorem computableInPolyTime_proofWire :
     ((.inl (.inl ()), []) : AffineProximityWordOp Bool Bool × List Bool)
     (BinaryAffinePairedTapePlan.computableInPolyTime_requests.comp hp)
     (binary_div' hi hw₂)) (binary_mod' hi hw₂)
-  exact h.of_enc_eq fun _ => by simp only [Function.uncurry, proofWire, Function.comp_apply]
+  exact h.of_enc_eq fun _ => by
+    simp only [Function.uncurry, proofWire, proofWireInRequests, Function.comp_apply]
 
 private theorem computableInPolyTime_wrappedDeBruijnSATClauseGadget
     (circuits : (φ : CNF ℕ) → (tape : List Bool) →
@@ -343,14 +356,7 @@ theorem countRejected_le_countUnsat_wrappedDeBruijnSATGluedCNF (φ : CNF ℕ)
   rw [wrappedDeBruijnSATGluedCNF, CNF.countUnsat_glue]
   change (enumList (wrappedDeBruijnSATVerifierTapeLength φ)).countP rejects ≤
     ((enumList (wrappedDeBruijnSATVerifierTapeLength φ)).map localCount).sum
-  induction enumList (wrappedDeBruijnSATVerifierTapeLength φ) with
-  | nil => simp
-  | cons tape tapes ih =>
-    simp only [List.countP_cons, List.map_cons, List.sum_cons]
-    split
-    · have := hoff tape ‹_›
-      omega
-    · omega
+  exact List.countP_le_sum_map fun tape _ => hoff tape
 
 /-- Every clause in the glued formula has width at most three. -/
 theorem length_le_three_of_mem_wrappedDeBruijnSATGluedCNF {φ : CNF ℕ}

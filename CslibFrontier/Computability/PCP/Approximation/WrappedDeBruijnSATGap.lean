@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
 import CslibFrontier.Computability.PCP.WrappedDeBruijnSATClauseGadgets
+import CslibFrontier.Computability.PCP.WrappedDeBruijnSATCircuits
 import CslibFrontier.Logics.Propositional.CNF.PolyTime
 
 /-!
