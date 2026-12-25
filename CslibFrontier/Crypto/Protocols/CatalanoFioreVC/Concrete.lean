@@ -153,82 +153,25 @@ theorem exists_withinRSAInversionControl_positionBindingToRSA {primes : ℕ → 
     ProbComp.eval_bind, ProbComp.eval_pure]
   exact (PMF.bind_pure_comp _ _).symm
 
-private theorem keepPrepPostSteps_comp_le {c₁ d₁ c₂ d₂ : ℕ}
-    (hd₁ : 1 ≤ d₁) (hd₂ : 1 ≤ d₂) (t : ℕ → ℕ) (m : ℕ) :
-    let c := c₁ * (c₂ + 1) ^ d₁ + c₂ * (c₁ + 8) ^ d₂ + 2 * c₁ + 20
-    let d := d₁ * d₂
-    keepPrepPostSteps c₂ d₂ (keepPrepPostSteps c₁ d₁ t) m ≤ keepPrepPostSteps c d t m := by
-  intro c d
-  set g₂ := gluePoly c₂ d₂ m
-  set g₁ := gluePoly c₁ d₁ g₂
-  set g := gluePoly c d m
-  have hg₂_le : g₂ ≤ g := gluePoly_mono
-    ((Nat.le_mul_of_pos_right c₂ (Nat.one_le_pow d₂ (c₁ + 8) (by omega))).trans
-      (by dsimp only [c]; omega))
-    (Nat.le_mul_of_pos_left d₂ hd₁) le_rfl
-  have hg₁_le : g₁ ≤ g := by
-    have hstep : g₂ + 1 ≤ (c₂ + 1) * (m + 1) ^ d₂ := by
-      rw [add_mul, one_mul]
-      exact Nat.add_le_add_left (Nat.one_le_pow d₂ (m + 1) (Nat.succ_pos m)) _
-    calc g₁ = c₁ * (g₂ + 1) ^ d₁ := rfl
-      _ ≤ c₁ * ((c₂ + 1) * (m + 1) ^ d₂) ^ d₁ :=
-        Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left hstep d₁)
-      _ = c₁ * (c₂ + 1) ^ d₁ * (m + 1) ^ d := by
-        rw [mul_pow, ← pow_mul, mul_comm d₂ d₁, mul_assoc]
-      _ ≤ c * (m + 1) ^ d := Nat.mul_le_mul_right _ (by dsimp only [c]; omega)
-  set K := keepPrepSteps c d t m
-  set K₁ := keepPrepSteps c₁ d₁ t g₂
-  have hK₁_le : K₁ ≤ K := Nat.add_le_add_right
-    (Nat.add_le_add (Nat.mul_le_mul_left 3 hg₁_le) (stepEnvelope_mono t hg₁_le)) 4
-  have hK_pow₁ : K + 1 ≤ (K + 1) ^ d₁ := Nat.le_self_pow (by omega) (K + 1)
-  have hpow₁_le : (K + 1) ^ d₁ ≤ (K + 1) ^ d :=
-    Nat.pow_le_pow_right (Nat.succ_pos K) (Nat.le_mul_of_pos_right d₁ hd₂)
-  have h1pow₁ : 1 ≤ (K + 1) ^ d₁ := Nat.one_le_pow d₁ (K + 1) (Nat.succ_pos K)
-  have hP₁ : keepPrepPostSteps c₁ d₁ t g₂ ≤ (c₁ + 6) * (K + 1) ^ d₁ := by
-    have h1 := Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left (Nat.add_le_add_right hK₁_le 1) d₁)
-    calc keepPrepPostSteps c₁ d₁ t g₂ = 2 * K₁ + c₁ * (K₁ + 1) ^ d₁ + 4 := rfl
-      _ ≤ 2 * (K + 1) ^ d₁ + c₁ * (K + 1) ^ d₁ + 4 * (K + 1) ^ d₁ := by omega
-      _ = (c₁ + 6) * (K + 1) ^ d₁ := by ring
-  set K₂ := keepPrepSteps c₂ d₂ (keepPrepPostSteps c₁ d₁ t) m
-  have hK₂_succ : K₂ + 1 ≤ (c₁ + 8) * (K + 1) ^ d₁ := by
-    have hse := stepEnvelope_le (T := keepPrepPostSteps c₁ d₁ t) (m := g₂)
-      fun k hk => keepPrepPostSteps_mono c₁ d₁ t hk
-    have hg3 : 3 * g₂ + 4 ≤ K := by dsimp only [K, keepPrepSteps]; omega
-    calc K₂ + 1 = 3 * g₂ + stepEnvelope (keepPrepPostSteps c₁ d₁ t) g₂ + 4 + 1 := rfl
-      _ ≤ (K + 1) ^ d₁ + (c₁ + 6) * (K + 1) ^ d₁ + (K + 1) ^ d₁ := by omega
-      _ = (c₁ + 8) * (K + 1) ^ d₁ := by ring
-  have hpow₂ : (K₂ + 1) ^ d₂ ≤ (c₁ + 8) ^ d₂ * (K + 1) ^ d :=
-    (Nat.pow_le_pow_left hK₂_succ d₂).trans_eq (by rw [mul_pow, ← pow_mul])
-  have hK₂d := (Nat.le_succ K₂).trans (hK₂_succ.trans (Nat.mul_le_mul_left _ hpow₁_le))
-  have hm := Nat.mul_le_mul_left c₂ hpow₂
-  calc keepPrepPostSteps c₂ d₂ (keepPrepPostSteps c₁ d₁ t) m
-      = 2 * K₂ + c₂ * (K₂ + 1) ^ d₂ + 4 := rfl
-    _ ≤ 2 * ((c₁ + 8) * (K + 1) ^ d) + c₂ * ((c₁ + 8) ^ d₂ * (K + 1) ^ d) +
-          4 * (K + 1) ^ d := by omega
-    _ = (2 * (c₁ + 8) + c₂ * (c₁ + 8) ^ d₂ + 4) * (K + 1) ^ d := by ring
-    _ ≤ c * (K + 1) ^ d := Nat.mul_le_mul_right _ (by dsimp only [c]; omega)
-    _ ≤ keepPrepPostSteps c d t m := by dsimp only [keepPrepPostSteps, seqTime, gluePoly, K]; omega
-
 /-- **Adversary-independent finite-control lift for `unitRSAToRSA ∘ positionBindingToRSA`:**
-whenever `primes` is computable in polynomial time, universal `keepPrepPostControlProfile`
-overheads lift every `WithinPositionBindingControl` adversary to a `WithinRSAInversionControl`
-inverter for `unitRSAToRSA (positionBindingToRSA primes A)`. -/
+whenever `primes` is computable in polynomial time, universal nested `keepPrepPostControlProfile`
+overheads `(k₁, s₁, c₁, d₁)` and `(k₂, s₂, c₂, d₂)` lift every `WithinPositionBindingControl`
+adversary to a `WithinRSAInversionControl` inverter for
+`unitRSAToRSA (positionBindingToRSA primes A)`. -/
 theorem exists_withinRSAInversionControl_unitRSAToRSA_positionBindingToRSA
     {primes : ℕ → List ℕ} (hprimes : ComputableInPolyTime primes encUnary (encList encNat)) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ,
+      1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
       ∀ (n : ℕ) (B : ControlProfile) (A : PositionBindingAdversary),
         WithinPositionBindingControl n B A →
-        WithinRSAInversionControl n (keepPrepPostControlProfile kGlue sGlue c d B)
+        WithinRSAInversionControl n
+          (keepPrepPostControlProfile k₂ s₂ c₂ d₂ (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B))
           (unitRSAToRSA (positionBindingToRSA primes A)) := by
-  obtain ⟨k₁, s₁, c₁, d₁, -, hd₁, hlift₁⟩ :=
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hlift₁⟩ :=
     exists_withinRSAInversionControl_positionBindingToRSA hprimes
-  obtain ⟨k₂, s₂, c₂, d₂, -, hd₂, hlift₂⟩ := exists_withinRSAInversionControl_unitRSAToRSA
-  let c := c₁ * (c₂ + 1) ^ d₁ + c₂ * (c₁ + 8) ^ d₂ + 2 * c₁ + 20
-  let d := d₁ * d₂
-  refine ⟨k₁ + k₂, s₁ + s₂, c, d, by dsimp only [c]; omega, Nat.mul_pos hd₁ hd₂, fun n B A hA => ?_⟩
-  exact (hlift₂ n _ _ (hlift₁ n B A hA)).mono (by dsimp only [keepPrepPostControlProfile]; omega)
-    (by dsimp only [keepPrepPostControlProfile]; omega) fun x =>
-      keepPrepPostSteps_comp_le hd₁ hd₂ B.profile (encRSAInput x).length
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hlift₂⟩ := exists_withinRSAInversionControl_unitRSAToRSA
+  exact ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hA =>
+    hlift₂ n _ _ (hlift₁ n B A hA)⟩
 
 /-- **Concrete `Game.SuccWithin` position-binding bound from `rsaUnitInversionGame`:** there exist
 reduction overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`) depending only on `primes` (hoisted
@@ -256,14 +199,16 @@ theorem succWithin_positionBindingGame_of_rsaUnitControlWithin
         (hlift n B A hA)) zero_le)
 
 /-- **Concrete `Game.SuccWithin` position-binding bound from `rsaInversionGame`:** there exist
-reduction overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`) depending only on `primes` (hoisted
-ahead of `gen` and `εRSA`) such that whenever `primes n` yields distinct primes coprime to
-`desc.totient`, every `WithinRSAInversionControl` bound `εRSA` on `rsaInversionGame` lifts to
-`WithinPositionBindingControl` with factor `(primes n).length` and `keepPrepPostControlProfile`
-overheads. -/
+nested reduction overheads `(k₁, s₁, c₁, d₁)` and `(k₂, s₂, c₂, d₂)`
+(`1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂`) depending only on `primes` (hoisted ahead of `gen` and
+`εRSA`) such that whenever `primes n` yields distinct primes coprime to `desc.totient`, every
+`WithinRSAInversionControl` bound `εRSA` on `rsaInversionGame` lifts to
+`WithinPositionBindingControl` with factor `(primes n).length` and composed
+`keepPrepPostControlProfile` overheads. -/
 theorem succWithin_positionBindingGame_of_rsaControlWithin
     {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat)) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ,
+      1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
       ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
         Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen primes))
           WithinRSAInversionControl εRSA →
@@ -271,14 +216,16 @@ theorem succWithin_positionBindingGame_of_rsaControlWithin
         (∀ n, ∀ desc ∈ (gen n).support, ∀ e ∈ primes n, Nat.Coprime e desc.totient) →
         Game.SuccWithin (positionBindingGame (rsaVCSetup gen primes))
           WithinPositionBindingControl fun n B =>
-            ((primes n).length : ℝ≥0) * εRSA n (keepPrepPostControlProfile kGlue sGlue c d B) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ :=
+            ((primes n).length : ℝ≥0) *
+              εRSA n (keepPrepPostControlProfile k₂ s₂ c₂ d₂
+                (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B)) := by
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hlift⟩ :=
     exists_withinRSAInversionControl_unitRSAToRSA_positionBindingToRSA hprimes_pt
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun gen εRSA hRSA hnd hprimes hcop n B A hA => ?_⟩
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun gen εRSA hRSA hnd hprimes hcop n B A hA => ?_⟩
   exact (succProbability_positionBindingGame_le_rsaInversionGame gen primes A n (hnd n)
     (hprimes n) (hcop n)).trans (mul_le_mul_of_nonneg_left
-      (hRSA n (keepPrepPostControlProfile kGlue sGlue c d B)
-        (unitRSAToRSA (positionBindingToRSA primes A)) (hlift n B A hA)) zero_le)
+      (hRSA n _ (unitRSAToRSA (positionBindingToRSA primes A)) (hlift n B A hA)) zero_le)
 
 /-- **Per-PPT-adversary existential-profile corollary from `rsaUnitInversionGame`
 (`rsaGenWithExponents`):** for any polytime `primes` and uniform strict-PPT

@@ -946,14 +946,16 @@ example :
           Game.SuccWithin (positionBindingGame (guoVCSetup setup (fun _ => es35)))
             WithinPositionBindingControl fun n B =>
               εSRSA n (keepPrepPostControlProfile kGlue sGlue c d B)) ∧
-      (∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
+      (∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ, 1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
         ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
           Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen (fun _ => es35)))
             WithinRSAInversionControl εRSA →
           (∀ n, ∀ desc ∈ (gen n).support, ∀ e ∈ es35, Nat.Coprime e desc.totient) →
           Game.SuccWithin (positionBindingGame (rsaVCSetup gen (fun _ => es35)))
             WithinPositionBindingControl fun n B =>
-              (es35.length : ℝ≥0) * εRSA n (keepPrepPostControlProfile kGlue sGlue c d B)) := by
+              (es35.length : ℝ≥0) *
+                εRSA n (keepPrepPostControlProfile k₂ s₂ c₂ d₂
+                  (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B))) := by
   have hpt : Turing.MultiTapeTM.ComputableInPolyTime (fun _ : ℕ => es35)
       Turing.MultiTapeTM.encUnary (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat) := by
     fun_prop
@@ -964,11 +966,12 @@ example :
   obtain ⟨B, hB, hw⟩ := exists_withinControlProfile_of_isPPTOn isPPT_trivialOneEquivocator
   obtain ⟨kS, sS, cS, dS, hcS, hdS, hSRSA⟩ :=
     succWithin_positionBindingGame_of_strongRSAControlWithin hpt
-  obtain ⟨kR, sR, cR, dR, hcR, hdR, hRSA⟩ :=
+  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hRSA⟩ :=
     succWithin_positionBindingGame_of_rsaControlWithin hpt
   exact ⟨⟨B, hB, hw⟩,
     ⟨kS, sS, cS, dS, hcS, hdS, fun setup _ h => hSRSA setup h hnd hpr⟩,
-    ⟨kR, sR, cR, dR, hcR, hdR, fun gen _ h hcop => hRSA gen h hnd hpr hcop⟩⟩
+    ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+      fun gen _ h hcop => hRSA gen h hnd hpr hcop⟩⟩
 
 -- Exact `= 1` known-order break on fixed `(35, 2)` and concrete `WithinPositionBindingControl`
 -- refutation strictly below `1`.
@@ -1134,8 +1137,8 @@ example {A : PositionBindingAdversary} (hA : A.IsPPT) :
     ⟨B₂, hB₂, hw₂, fun gen _ h n hcop => hb₂ gen h n hnd hpr hcop⟩,
     ⟨B₃, hB₃, hw₃, fun setup _ h n => hb₃ setup h n hnd hpr⟩⟩
 
--- Anti-trivialization / hoisting boundary witness: because `B` and `(kGlue, sGlue, c, d)` are
--- fixed ahead of `gen`/`setup` and `ε`, thresholded concrete error surfaces
+-- Anti-trivialization / hoisting boundary witness for the per-PPT-adversary corollaries: because
+-- `B₁` and `B₂` are fixed ahead of `gen`/`setup` and `ε`, thresholded concrete error surfaces
 -- `ε n B' := if B'.profile n ≤ T then ε0 else 1` cannot be dodged by picking a larger profile
 -- after `ε`, and are concretely refuted on `desc35` and `⟨35, 2⟩`.
 example :
@@ -1176,7 +1179,10 @@ example :
         simp only [le_refl, ↓reduceIte, es35, List.length_cons, List.length_nil]
         norm_num,
       fun hRSA => ?_⟩,
-    ⟨B₂, by simp only [le_refl, ↓reduceIte]; norm_num, fun hSRSA => ?_⟩⟩
+    ⟨B₂, by
+        simp only [le_refl, ↓reduceIte]
+        norm_num,
+      fun hSRSA => ?_⟩⟩
   · have hle := hb₁ (fun _ => PMF.pure desc35) hRSA 0 hnd hpr hcop
     have hfl := succProbability_positionBindingGame_trivialOne_ge_of_totient_le
       (fun _ => PMF.pure desc35) (fun _ => es35) 0 24 (by decide) (by decide) fun desc hd => by
