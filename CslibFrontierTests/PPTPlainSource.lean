@@ -274,36 +274,57 @@ example (h : RawAliasFull rawOnlyReverse encBits encBits →
     exact consume_ppt (rawAlias_toPlain rawOnlyReverse_tidy) |>.preprocess
       (ComputableInPolyTime.fst encBits encBool)
 
--- Forced production dispatch retains every compatible supplied callback encoding, and without
--- local callback evidence the ordinary generic scan alternative remains available.
-private meta def scanTwoLocalCallbacks : Aesop.RuleTac := fun input => do
-  let result ← Cslib.Tactic.applyScanWithLocalCallback {
-    predicate := ``ComputableInPolyTime
-    compositionRule := ``ComputableInPolyTime.comp
-    argumentBinder := `g
-    certificateBinder := `hf
-  } ``ComputableInPolyTime.anyWithInput input
-  unless result.applications.size ≥ 2 do
-    throwError "both compatible callback applications must survive"
-  return result
-
+-- Live `polytime` list-scan dispatch backtracks across competing local list certificates when only
+-- one callback encoding (`clear hb` or `clear hu`) is available, allows a supplied callback to
+-- guide compound scans (`List.range`), and leaves generic scan rules available without local
+-- callbacks.
 example (test : List Bool × Bool × ℕ → Bool) (list : List Bool × Bool → List ℕ)
-    (_hu : ComputableInPolyTime test (encProd encBits (encProd encBool encUnary)) encBool)
-    (_hb : ComputableInPolyTime test (encProd encBits (encProd encBool encNat)) encBool)
-    (_hlu : ComputableInPolyTime list (encProd encBits encBool) (encList encUnary))
-    (_hlb : ComputableInPolyTime list (encProd encBits encBool) (encList encNat)) :
+    (hu : ComputableInPolyTime test (encProd encBits (encProd encBool encUnary)) encBool)
+    (hb : ComputableInPolyTime test (encProd encBits (encProd encBool encNat)) encBool)
+    (hlu : ComputableInPolyTime list (encProd encBits encBool) (encList encUnary))
+    (hlb : ComputableInPolyTime list (encProd encBits encBool) (encList encNat)) :
     ComputableInPolyTime
       (fun pair : List Bool × Bool => (list pair).any fun i => test (pair.1, pair.2, i))
       (encProd encBits encBool) encBool ∧
     ComputableInPolyTime
+      (fun pair : List Bool × Bool => (list pair).any fun i => test (pair.1, pair.2, i))
+      (encProd encBits encBool) encBool ∧
+    ComputableInPolyTime
+      (fun pair : List Bool × Bool => (list pair).any fun i => test (pair.1, pair.2, i))
+      (encProd encBits encBool) encBool ∧
+    ComputableInPolyTime
+      (fun pair : (List Bool × Bool) × ℕ =>
+        (List.range pair.2).any fun i => test (pair.1.1, pair.1.2, i))
+      (encProd (encProd encBits encBool) encUnary) encBool ∧
+    ComputableInPolyTime
       (fun word : List Bool => [false, true].any fun bit => bit && word.isEmpty)
       encBits encBool := by
-  refine ⟨?_, ?_⟩
-  · run_tac Cslib.Tactic.PolyTime.Internal.withPlainRuleCache do
-      Lean.Elab.Tactic.evalTactic (← `(tactic|
-        aesop (rule_sets := [-builtin, -default])
-          (add unsafe 100% tactic scanTwoLocalCallbacks)))
-  · clear test list _hu _hb _hlu _hlb
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · clear hb
     polytime
+  · clear hu
+    polytime
+  · polytime
+  · clear hu hlu hlb
+    polytime
+  · clear test list hu hb hlu hlb
+    polytime
+
+-- Explicitly `index := [unindexed]` apply rules in `[PolyTime]` remain subject to the plain
+-- raw-tidy premise boundary.
+section
+
+@[local aesop safe apply (rule_sets := [PolyTime]) (index := [unindexed ])]
+private theorem unindexedRawLeak
+    (hraw : RawAliasFull rawOnlyReverse encBits encBits) :
+    ComputableInPolyTime rawOnlyReverse encBits encBits :=
+  rawAlias_toPlain hraw
+
+example : True := by
+  fail_if_success
+    have : ComputableInPolyTime rawOnlyReverse encBits encBits := by polytime
+  trivial
+
+end
 
 end CslibFrontierTests.PPTPlainSource
