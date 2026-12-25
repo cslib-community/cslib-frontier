@@ -11,8 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Computational.RLWE.CKKS.Embedding
 public import CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic
 
-import CslibFrontier.Crypto.Computational.RLWE.CKKS
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -31,13 +29,13 @@ residues without reconstructing elements of `ZMod B.Q`:
 
 1. **Encryption and addition** (`rnsEncrypt`, `rnsAdd`): limbwise RLWE encryption and componentwise
    addition over `B`.
-2. **Relinearized multiplication** (`rnsMulRelin`, `rnsMulRelinError`): limbwise `RLWE.tensorMul`
-   followed by the shared `Cslib.Crypto.RLWE.rnsRelin` using centered CRT digits without a special
-   modulus, parameterized by arbitrary per-operand complex targets `w₁, w₂` so non-uniform RNS
-   scaling factors `Δ_ℓ` are supported directly.
+2. **Relinearized multiplication** (`Cslib.Crypto.RLWE.rnsMulRelin`, `rnsMulRelinError`):
+   limbwise `RLWE.tensorMul` followed by the shared `Cslib.Crypto.RLWE.rnsRelin` using centered CRT
+   digits without a special modulus, parameterized by arbitrary per-operand complex targets `w₁, w₂`
+   so non-uniform RNS scaling factors `Δ_ℓ` are supported directly.
 3. **Prime-dropping rescaling** (`rnsRescale`, `rnsRescaleNoise`, `rnsMulRescale`,
    `rnsMulRescaleError`): drops `q_last = B.q (Fin.last k)` from `B : RNSBasis (k + 1)` to `B.init`
-   via `Cslib.Crypto.RLWE.bgvRNSModDownPoly B.init 1 q_last`, dividing the phase by `q_last` with
+   via `Cslib.Crypto.RLWE.bgvRNSModDownCt B 1`, dividing the phase by `q_last` with
    coefficient error at most `(1 / 2) * (1 + ∑ l, |s_l|)` (requiring no `‖p‖_∞ < B.Q / 2` bound).
 4. **Approximate decryption** (`rnsDecrypt`, `rnsDecrypt_approx_error_le`,
    `rnsDecrypt_rnsMulRescale`): CRT-lifts the limb phases and decodes at scale `Δ` (kept unexposed,
@@ -51,7 +49,7 @@ This module contrasts with:
 * `CslibFrontier.Crypto.Computational.RLWE.BFV.RNS`: full-RNS exact BFV over the same
   `∀ i, Ciphertext d (B.q i)` representation and shared `Cslib.Crypto.RLWE.rnsRelin`.
 * `CslibFrontier.Crypto.Computational.RLWE.RNSArithmetic`: scalar and polynomial RNS bases, CRT
-  equivalences, `bgvRNSModDownPoly`, and `rnsRelin` primitives.
+  equivalences, `bgvRNSModDownCt`, `bgvRNSModDownPoly`, `rnsRelin`, and `rnsMulRelin`.
 
 Full-RNS CKKS supports arbitrary per-level scaling factors `Δ_ℓ` because `rnsRescale` divides by the
 dropped prime `B.q (Fin.last k)`. All bounds are deterministic worst-case bounds. Limbwise Galois
@@ -63,10 +61,10 @@ No `CslibFrontierResults/` entry is claimed.
 
 * `Cslib.Crypto.RLWE.CKKS.rnsEncrypt`: limbwise symmetric CKKS encryption over `RNSBasis k`.
 * `Cslib.Crypto.RLWE.CKKS.rnsAdd`: limbwise homomorphic addition of RNS-CKKS ciphertexts.
-* `Cslib.Crypto.RLWE.CKKS.rnsMulRelin`, `Cslib.Crypto.RLWE.CKKS.rnsMulRelinError`: pure-RNS
-  multiplication with relinearization and its canonical-embedding `ℓ_∞` error bound.
+* `Cslib.Crypto.RLWE.CKKS.rnsMulRelinError`: canonical-embedding `ℓ_∞` error bound for pure-RNS
+  multiplication with relinearization (`Cslib.Crypto.RLWE.rnsMulRelin`).
 * `Cslib.Crypto.RLWE.CKKS.rnsRescale`, `Cslib.Crypto.RLWE.CKKS.rnsRescaleNoise`: pure-RNS
-  prime-dropping rescaling via `bgvRNSModDownPoly` and its additive canonical-embedding rounding
+  prime-dropping rescaling via `bgvRNSModDownCt` and its additive canonical-embedding rounding
   noise.
 * `Cslib.Crypto.RLWE.CKKS.rnsMulRescale`, `Cslib.Crypto.RLWE.CKKS.rnsMulRescaleError`: combined
   multiplication, relinearization, and prime-dropping rescaling with its canonical-embedding `ℓ_∞`
@@ -125,12 +123,6 @@ open Cslib Cslib.Crypto.RLWE Finset
     (rct₁ rct₂ : ∀ i : Fin k, Ciphertext d (B.q i)) : ∀ i : Fin k, Ciphertext d (B.q i) :=
   fun i => rct₁ i + rct₂ i
 
-/-- Pure-RNS CKKS multiplication: limbwise `tensorMul` followed by shared `RLWE.rnsRelin`. -/
-@[expose] def rnsMulRelin {k d : ℕ} (B : RNSBasis k)
-    (rlk : Fin k → ∀ j : Fin k, Ciphertext d (B.q j))
-    (rct₁ rct₂ : ∀ i : Fin k, Ciphertext d (B.q i)) : ∀ j : Fin k, Ciphertext d (B.q j) :=
-  rnsRelin B rlk fun i => tensorMul (rct₁ i) (rct₂ i)
-
 /-- Canonical-embedding `ℓ_∞` error bound for `rnsMulRelin` given target magnitude bounds `M₁, M₂`,
 input error bounds `E₁, E₂`, and relinearization-key error bound `B_ksk`. -/
 @[expose] noncomputable def rnsMulRelinError {k : ℕ} (B : RNSBasis k) (d : ℕ)
@@ -139,14 +131,10 @@ input error bounds `E₁, E₂`, and relinearization-key error bound `B_ksk`. -/
     (d : ℝ) ^ 2 * ((∑ i : Fin k, B.q i / 2 : ℕ) : ℝ) * (B_ksk : ℝ)
 
 /-- Pure-RNS prime-dropping rescaling from `B : RNSBasis (k + 1)` to `B.init : RNSBasis k`,
-dividing by `B.q (Fin.last k)` via `bgvRNSModDownPoly B.init 1 (B.q (Fin.last k))`. -/
+dividing by `B.q (Fin.last k)` via `bgvRNSModDownCt B 1`. -/
 @[expose] def rnsRescale {k d : ℕ} (B : RNSBasis (k + 1))
     (rct : ∀ i : Fin (k + 1), Ciphertext d (B.q i)) : ∀ i : Fin k, Ciphertext d (B.init.q i) :=
-  let a' := bgvRNSModDownPoly B.init 1 (B.q (Fin.last k))
-    (fun i => (rct i.castSucc).mask) (rct (Fin.last k)).mask
-  let b' := bgvRNSModDownPoly B.init 1 (B.q (Fin.last k))
-    (fun i => (rct i.castSucc).body) (rct (Fin.last k)).body
-  fun i => ⟨a' i, b' i⟩
+  bgvRNSModDownCt B 1 rct
 
 /-- Additive canonical-embedding `ℓ_∞` rounding noise `(d / 2) * (1 + ∑ l, |s_l|)` of
 `rnsRescale`. -/
@@ -233,20 +221,13 @@ theorem rnsMulRelin_phase_and_error_le {k d : ℕ} (hd : d ≠ 0) (B : RNSBasis 
     fun i => tensorMul (rct₁ i) (rct₂ i)
   refine ⟨p₁ * p₂ + e_ks, fun i => ?_, fun j => ?_⟩
   · rw [rnsMulRelin, hks_ph i, phase_tensorMul, hph₁ i, hph₂ i, map_add, map_mul]
-  · have hm {u v : ℂ} {U V : ℝ} (hu : ‖u‖ ≤ U) (hv : ‖v‖ ≤ V) : ‖u * v‖ ≤ U * V :=
-      (norm_mul u v).le.trans (mul_le_mul hu hv (norm_nonneg _) ((norm_nonneg _).trans hu))
-    have hks_emb := norm_embedInt_le hd e_ks
+  · have hks_emb := norm_embedInt_le hd e_ks
       (B := ((d * (∑ i : Fin k, B.q i / 2) * B_ksk : ℕ) : ℝ))
       (fun r => by
         rw [← Int.cast_abs]
         simpa only [Int.cast_natCast] using (Int.cast_le (R := ℝ)).mpr (hks_bd r)) j
-    rw [show embedInt hd (p₁ * p₂ + e_ks) j - w₁ j * w₂ j =
-        w₁ j * (embedInt hd p₂ j - w₂ j) + w₂ j * (embedInt hd p₁ j - w₁ j) +
-          (embedInt hd p₁ j - w₁ j) * (embedInt hd p₂ j - w₂ j) + embedInt hd e_ks j by
-      simp only [map_add, map_mul, Pi.add_apply, Pi.mul_apply]
-      ring]
-    refine (norm_add_le_of_le (norm_add_le_of_le (norm_add_le_of_le
-      (hm (hM₁ j) (hE₂ j)) (hm (hM₂ j) (hE₁ j))) (hm (hE₁ j) (hE₂ j))) hks_emb).trans ?_
+    simp only [map_add, map_mul, Pi.add_apply, Pi.mul_apply]
+    refine (norm_mul_approx_add_le (hM₁ j) (hM₂ j) (hE₁ j) (hE₂ j) hks_emb).trans ?_
     simp only [rnsMulRelinError, Nat.cast_mul]
     linarith [show (d : ℝ) * ((d : ℝ) * ((∑ i : Fin k, B.q i / 2 : ℕ) : ℝ) * (B_ksk : ℝ)) =
       (d : ℝ) ^ 2 * ((∑ i : Fin k, B.q i / 2 : ℕ) : ℝ) * (B_ksk : ℝ) by ring]
@@ -262,58 +243,12 @@ theorem rnsRescale_phase_and_coeff_error_le {k d : ℕ} (B : RNSBasis (k + 1))
       ∀ r : Fin d,
         |(p'.coeffs r : ℝ) - (p.coeffs r : ℝ) / (B.q (Fin.last k) : ℝ)| ≤
           (1 / 2 : ℝ) * (1 + ∑ l : Fin d, |(s.coeffs l : ℝ)|) := by
-  have : NeZero B.Q := ⟨B.Q_ne_zero⟩
-  set q_last := B.q (Fin.last k)
-  let liftPoly (f : ∀ i : Fin (k + 1), Negacyclic (ZMod (B.q i)) d) : Negacyclic ℤ d :=
-    centerLiftPoly ((rnsPolyEquiv B d).symm f)
-  have hlift (f : ∀ i : Fin (k + 1), Negacyclic (ZMod (B.q i)) d) (i : Fin (k + 1)) :
-      castPoly (q := B.q i) (liftPoly f) = f i := by
-    rw [← rnsPolyEquiv_castPoly B, castPoly_centerLiftPoly, RingEquiv.apply_symm_apply]
-  let a_int := liftPoly fun i => (rct i).mask
-  let b_int := liftPoly fun i => (rct i).body
-  have hphQ : castPoly (q := B.Q) (b_int - a_int * s) = castPoly (q := B.Q) p := by
-    apply (rnsPolyEquiv B d).injective
-    funext i
-    rw [rnsPolyEquiv_castPoly, rnsPolyEquiv_castPoly, map_sub, map_mul, hlift _ i, hlift _ i]
-    exact hph i
-  obtain ⟨u, hu⟩ := exists_quot_of_castPoly_eq B.Q (b_int - a_int * s) p hphQ
-  obtain ⟨ha_eq, hb_eq, -, herr_q⟩ := bgvRNSModDownPoly_phase_error_le B.init 1 q_last
-    (B.q_pos (Fin.last k)) B.coprime_init_Q_last (Nat.coprime_one_left q_last) a_int b_int s
-  let a' := bgvRNSModDownPolyInt 1 q_last a_int
-  let b' := bgvRNSModDownPolyInt 1 q_last b_int
-  refine ⟨b' - a' * s - (B.init.Q : ℤ) • u, fun i => ?_, fun r => ?_⟩
-  · have hmod (f : ∀ l : Fin (k + 1), Negacyclic (ZMod (B.q l)) d)
-        (heq : bgvRNSModDownPoly B.init 1 q_last (fun l => castPoly (liftPoly f))
-          (castPoly (liftPoly f)) =
-          rnsPolyEquiv B.init d (castPoly (bgvRNSModDownPolyInt 1 q_last (liftPoly f)))) :
-        bgvRNSModDownPoly B.init 1 q_last (fun l => f l.castSucc) (f (Fin.last k)) i =
-          castPoly (bgvRNSModDownPolyInt 1 q_last (liftPoly f)) :=
-      (congrArg₂ (fun g h => bgvRNSModDownPoly B.init 1 q_last g h i)
-        (funext fun l => (hlift f l.castSucc).symm :
-          ((fun l : Fin k => f l.castSucc) : ∀ l, Negacyclic (ZMod (B.init.q l)) d) = _)
-        (hlift f (Fin.last k)).symm).trans
-        ((congrFun heq i).trans (rnsPolyEquiv_castPoly B.init _ i))
-    change bgvRNSModDownPoly B.init 1 q_last
-        (fun l => (rct l.castSucc).body) (rct (Fin.last k)).body i -
-      bgvRNSModDownPoly B.init 1 q_last
-        (fun l => (rct l.castSucc).mask) (rct (Fin.last k)).mask i * castPoly s = _
-    rw [hmod _ ha_eq, hmod _ hb_eq, map_sub, map_sub, map_mul, castPoly_Q_smul B.init u i, sub_zero]
-  · have hq_ne : (q_last : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (B.q_ne_zero (Fin.last k))
-    have hsplit : ((b_int - a_int * s).coeffs r : ℝ) =
-        (p.coeffs r : ℝ) + (B.init.Q : ℝ) * (q_last : ℝ) * (u.coeffs r : ℝ) := by
-      have hZ := congrArg (fun g : Negacyclic ℤ d => g.coeffs r) hu
-      rw [Negacyclic.coeffs_add, Pi.add_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
-        smul_eq_mul, B.Q_eq_init_mul_last, Nat.cast_mul] at hZ
-      exact_mod_cast hZ
-    have heq_r : ((b' - a' * s - (B.init.Q : ℤ) • u).coeffs r : ℝ) - (p.coeffs r : ℝ) / q_last =
-        ((b' - a' * s).coeffs r : ℝ) - ((b_int - a_int * s).coeffs r : ℝ) / q_last := by
-      rw [hsplit, Negacyclic.coeffs_sub, Pi.sub_apply, Int.cast_sub, Negacyclic.coeffs_smul,
-        Pi.smul_apply, smul_eq_mul, Int.cast_mul, Int.cast_natCast]
-      field_simp
-      ring
-    simpa only [heq_r, a', b', q_last, Rat.cast_abs, Rat.cast_sub, Rat.cast_intCast, Rat.cast_div,
-      Rat.cast_natCast, Rat.cast_mul, Rat.cast_ofNat, Rat.cast_add, Rat.cast_one, Rat.cast_sum,
-      Nat.cast_one] using (Rat.cast_le (K := ℝ)).mpr (herr_q r)
+  obtain ⟨p', hp', -, herr_q⟩ := bgvRNSModDownCt_phase_and_error_le B 1 s
+    (Nat.coprime_one_left _) rct p hph
+  refine ⟨p', hp', fun r => ?_⟩
+  simpa only [Rat.cast_abs, Rat.cast_sub, Rat.cast_intCast, Rat.cast_div, Rat.cast_natCast,
+    Rat.cast_mul, Rat.cast_ofNat, Rat.cast_add, Rat.cast_one, Rat.cast_sum, Nat.cast_one] using
+    (Rat.cast_le (K := ℝ)).mpr (herr_q r)
 
 /-- Canonical-embedding phase-scaling error bound for `rnsRescale`: scales target `w` by
 `1 / B.q (Fin.last k)` with error at most `E / B.q (Fin.last k) + rnsRescaleNoise s`. -/
@@ -376,9 +311,9 @@ theorem rnsMulRescale_phase_and_error_le {k d : ℕ} (hd : d ≠ 0) (B : RNSBasi
     rlk e_rlk hrlk he_rlk rct₁ rct₂ p₁ p₂ w₁ w₂ hph₁ hph₂ hM₁ hM₂ hE₁ hE₂
   exact rnsRescale_phase_and_error_le hd B s _ p_mul (fun j => w₁ j * w₂ j) hp_mul he_mul
 
-/-- Approximate decryption error bound for `rnsDecrypt`, reusing `CKKS.decrypt_approx_error_le`:
-if every limb has phase `castPoly p` with `‖p‖_∞ < B.Q / 2` and `‖σ(p) j - Δ * z j‖ ≤ E` for
-`Δ > 0`, then `‖rnsDecrypt hd B Δ s rct j - z j‖ ≤ E / Δ`. -/
+/-- Approximate decryption error bound for `rnsDecrypt`: if every limb has phase `castPoly p`
+with `‖p‖_∞ < B.Q / 2` and `‖σ(p) j - Δ * z j‖ ≤ E` for `Δ > 0`, then
+`‖rnsDecrypt hd B Δ s rct j - z j‖ ≤ E / Δ`. -/
 theorem rnsDecrypt_approx_error_le {k d : ℕ} (hd : d ≠ 0) (B : RNSBasis k) {Δ E : ℝ} (hΔ : 0 < Δ)
     (s : ∀ i : Fin k, Negacyclic (ZMod (B.q i)) d)
     (rct : ∀ i : Fin k, Ciphertext d (B.q i)) (p : Negacyclic ℤ d) (z : Fin (d / 2) → ℂ)
@@ -387,15 +322,9 @@ theorem rnsDecrypt_approx_error_le {k d : ℕ} (hd : d ≠ 0) (B : RNSBasis k) {
     (herr : ∀ j : Fin (d / 2), ‖embedInt hd p j - (Δ : ℂ) * z j‖ ≤ E)
     (j : Fin (d / 2)) :
     ‖rnsDecrypt hd B Δ s rct j - z j‖ ≤ E / Δ := by
-  let ctQ : Ciphertext d B.Q := ⟨0, (rnsPolyEquiv B d).symm fun i => (rct i).phase (s i)⟩
-  have hphQ_eq : ctQ.phase 0 = (rnsPolyEquiv B d).symm fun i => (rct i).phase (s i) := by
-    simp [ctQ, Ciphertext.phase]
-  have hphQ : ctQ.phase 0 = castPoly p := by
-    apply (rnsPolyEquiv B d).injective
-    funext i
-    rw [hphQ_eq, RingEquiv.apply_symm_apply, rnsPolyEquiv_castPoly, hph i]
-  simpa only [rnsDecrypt, decrypt_apply, hphQ_eq] using
-    decrypt_approx_error_le hd hΔ 0 ctQ p z hphQ hnowrap herr j
+  rw [rnsDecrypt, rnsPolyEquiv_symm_eq_castPoly B _ p hph,
+    centerLiftPoly_castPoly_eq_of_real hnowrap]
+  exact norm_decode_sub_le hd hΔ p z j (herr j)
 
 /-- End-to-end approximate decryption bound for `rnsMulRescale` at output scale
 `Δ_out = Δ₁ * Δ₂ / B.q (Fin.last k)` for power-of-two ring dimension `2 ^ m`. (Existence of a slot
@@ -438,15 +367,10 @@ theorem rnsDecrypt_rnsMulRescale {k m : ℕ} (B : RNSBasis (k + 1)) (s : Negacyc
       simp only [Δ_out]
       push_cast
       ring] using he' i
-  refine rnsDecrypt_approx_error_le (pow_ne_zero m two_ne_zero) B.init hΔ_out _ _ p'
-    (fun i => z₁ i * z₂ i) hp' (fun r => (abs_coeffs_int_le_of_embedInt hm p' (fun i => ?_) r
-      ).trans_lt hnowrap) herr j
-  have hM12 (l : Fin (2 ^ m / 2)) : ‖z₁ l * z₂ l‖ ≤ M₁ * M₂ :=
-    (norm_mul _ _).le.trans (mul_le_mul (hM₁ l) (hM₂ l) (norm_nonneg _)
-      ((norm_nonneg _).trans (hM₁ l)))
-  have hpl := hscale Δ_out hΔ_out (fun l => z₁ l * z₂ l) (M₁ * M₂) hM12 i
-  linarith [norm_sub_norm_le (embedInt (pow_ne_zero m two_ne_zero) p' i)
-    ((Δ_out : ℂ) * (z₁ i * z₂ i)), herr i]
+  exact rnsDecrypt_approx_error_le (pow_ne_zero m two_ne_zero) B.init hΔ_out _ _ p'
+    (fun i => z₁ i * z₂ i) hp'
+    (fun r => (abs_coeffs_int_le_of_approx hm hΔ_out.le p' (fun i => z₁ i * z₂ i)
+      (fun l => norm_mul_le_of_le (hM₁ l) (hM₂ l)) herr r).trans_lt hnowrap) herr j
 
 /-! ### Witnesses -/
 
@@ -552,13 +476,13 @@ private example :
   refine ⟨by decide, fun i => ?_, fun r => by fin_cases r <;> (simp only [p, p']; norm_num)⟩
   match i with
   | 0 =>
-    dsimp only [rnsRescale, bgvRNSModDownPoly, bgvRNSModDown, bgvRNSModDownDelta, rct_rs,
-      rnsEncrypt, RNSBasis.init]
+    dsimp only [rnsRescale, bgvRNSModDownCt, bgvRNSModDownPoly, bgvRNSModDown, bgvRNSModDownDelta,
+      rct_rs, rnsEncrypt, RNSBasis.init]
     simp only [Nat.cast_one, hinv11, mul_one, hql, m0]
     decide
   | 1 =>
-    dsimp only [rnsRescale, bgvRNSModDownPoly, bgvRNSModDown, bgvRNSModDownDelta, rct_rs,
-      rnsEncrypt, RNSBasis.init]
+    dsimp only [rnsRescale, bgvRNSModDownCt, bgvRNSModDownPoly, bgvRNSModDown, bgvRNSModDownDelta,
+      rct_rs, rnsEncrypt, RNSBasis.init]
     simp only [Nat.cast_one, hinv11, mul_one, hql, m1]
     decide
 

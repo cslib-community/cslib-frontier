@@ -149,7 +149,8 @@ private theorem wf_agmwSetBankOpenedWord {hm : HComMulWordState} (hwf : hm.WF) (
   refine hwf mId sp j h1 ?_
   rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
     rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;>
-    simpa [agmwSetBankOpenedWord, HCom2WordState.setBank, HCom2WordState.bank] using h2
+    simpa [agmwSetBankOpenedWord, HComAndWordState.setBankOpened, HCom2WordState.setBankOpened,
+      HCom2WordState.setBank, HCom2WordState.bank] using h2
 
 private theorem wf_agmwSimProveAndWord {hm : HComMulWordState} (hwf : hm.WF) (i : Fin 2)
     (idA idB idD : ℕ) : (agmwSimProveAndWord i idA idB idD hm).WF := by
@@ -522,10 +523,14 @@ private theorem agmwSimNetWord_map (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
   | sendOpen w r => exact agmwSimNetWord_map_sendOpen c C w r s
   | finalizeOpen w r => exact agmwSimNetWord_map_finalizeOpen c C w r s
   | abort =>
+    have hne : ((0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C) ↔ C.Nonempty := Fin.exists_fin_two.symm
     dsimp only [agmwSimNetWord, agmwSimNet, agmwSimAbortWord]
-    split_ifs
-    · rw [map_pure]
-    · simp only [map_bind, map_pure, AGMWSimWordState.toAGMWSimState, toAGMW2HybridState_setAbort]
+    by_cases h : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∈ C
+    · rw [ite_eq_left h, ite_eq_left (hne.mp h)]
+      split_ifs
+      · rw [map_pure]
+      · simp only [map_bind, map_pure, AGMWSimWordState.toAGMWSimState, toAGMW2HybridState_setAbort]
+    · rw [ite_eq_right h, ite_eq_right (mt hne.mpr h), map_pure]
 
 /-! ### Handler and execution equivalence -/
 

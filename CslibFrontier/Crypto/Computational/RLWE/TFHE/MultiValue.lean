@@ -259,7 +259,7 @@ extracts and key-switches each output. Under direct call-by-value evaluation, sa
 
 /-- Phase and noise bound for the single shared `mvBlindRotate`, returning one mod-switched integer
 phase `μ_ms` and one blind-rotation noise polynomial `e_br`. -/
-theorem mvBlindRotate_phase {d q ℓ n : ℕ} [NeZero d] [NeZero q] (b_g B_rgsw : ℕ)
+theorem mvBlindRotate_phase {d q ℓ n : ℕ} [NeZero q] (b_g B_rgsw : ℕ)
     (hq_g : q ≤ 2 ^ (ℓ * b_g)) (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)
     (bk : Fin n → RGSWCiphertext d q ℓ) (e₀ e₁ : Fin n → Fin ℓ → Negacyclic ℤ d)
     (hbk : IsBootstrappingKey b_g S s_in bk e₀ e₁)
@@ -274,8 +274,7 @@ theorem mvBlindRotate_phase {d q ℓ n : ℕ} [NeZero d] [NeZero q] (b_g B_rgsw 
         negacyclicMonomial (2 * d - (μ_ms : ZMod (2 * d)).val) * mvInitPoly d q scale +
           castPoly e_br ∧
       ∀ i : Fin d, |e_br.coeffs i| ≤ n * (2 * ℓ * d * (2 ^ b_g - 1 : ℕ) * B_rgsw) := by
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q)
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_in ct_in μ_q hct
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q) s_in ct_in μ_q hct
   set ct_ms := lweModSwitch (2 * d) ct_in
   obtain ⟨e_br, hbr_ph, hbr_bd⟩ := phase_blindRotate b_g B_rgsw hq_g S s_in bk e₀ e₁ hbk he₀ he₁
     ct_ms.mask ct_ms.body (mvInitPoly d q scale)
@@ -379,20 +378,13 @@ theorem mvPBS_correct {d q ℓ ℓ_ks n k : ℕ} [NeZero d] (hq_odd : Odd q)
       |e_out r| ≤
         (mvPBSNoiseBound n d b_g ℓ B_rgsw b_ks ℓ_ks B_lweks (polyL1Norm (mvFactorPoly (gs r))) :
           ℕ) := by
-  obtain ⟨k_wrap, htol⟩ := htol
   obtain ⟨μ_ms, e_out, _, hms_bd, hph⟩ := mvPBS_phase hq_odd b_g b_ks B_rgsw B_lweks hq_g hq_ks S
     s_in bk e₀ e₁ hbk he₀ he₁ ksk e_ksk hksk he_ksk scale gs hgs ct_in μ_q hct
-  let δ : ℤ := μ_ms - ((m.val : ℤ) + k_wrap * ((2 * d : ℕ) : ℤ))
-  have hδ : |(δ : ℚ)| ≤ tol + (1 + (BitString.weight s_in : ℚ)) / 2 := by
-    have hms := abs_le.mp hms_bd
-    have ht := abs_le.mp htol
-    rw [abs_le]
-    simp only [δ, Int.cast_sub, Int.cast_add, Int.cast_natCast, Int.cast_mul, Nat.cast_mul,
-      Nat.cast_ofNat]
-    constructor <;> linarith
-  have hwrap : (μ_ms : ZMod (2 * d)) = m + (δ : ZMod (2 * d)) := by
-    simp only [δ, Int.cast_sub, Int.cast_add, Int.cast_natCast, Int.cast_mul, ZMod.natCast_zmod_val,
-      ZMod.natCast_self, mul_zero, add_zero, add_sub_cancel]
+  have : NeZero (2 * d) := ⟨Nat.mul_ne_zero (by decide) (NeZero.ne d)⟩
+  obtain ⟨δ, hδ, hwrap⟩ := exists_offset_mod_eq μ_ms m
+    ((2 * d : ℚ) / q * μ_q) tol ((1 + (BitString.weight s_in : ℚ)) / 2)
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using hms_bd)
+    (by simpa only [Nat.cast_mul, Nat.cast_ofNat] using htol)
   refine ⟨e_out, fun r => ?_⟩
   have hr := hph r
   rwa [hwrap, hflat r δ hδ] at hr
