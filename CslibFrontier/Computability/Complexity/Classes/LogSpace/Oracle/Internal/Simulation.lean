@@ -117,9 +117,47 @@ private theorem detIter_eq_of_hit_ge {M : MultiTapeMachine k Bool State Unit Set
     Function.iterate_add_apply]
   exact Function.iterate_fixed (detStep_fixed_of_ge M c w hge) _
 
+private theorem fits_init (M : MultiTapeMachine k Bool State Unit Set) (c : ℕ) (w : List Bool) :
+    Fits (oracleRadix State c w) (registers (FiniteCfg.init (k := k) M.initial w)) := by
+  have hD : 2 ≤ radixExponent State c := by
+    simp only [radixExponent]
+    omega
+  have hbase : w.length + 2 ≤ oracleRadix State c w :=
+    (pow_one (w.length + 2)).symm.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
+  have h3 : 3 < oracleRadix State c w := (by decide : 3 < 2 ^ 2).trans_le
+    ((Nat.pow_le_pow_left (by omega) 2).trans (Nat.pow_le_pow_right (by omega) hD))
+  intro r
+  cases r with
+  | inputPos => exact (FiniteCfg.init (k := k) M.initial w).inputPos.isLt.trans_le hbase
+  | control => exact ((Fintype.equivFin (Option State) (some M.initial)).isLt.trans
+      (Nat.lt_of_succ_lt (card_succ_lt_radix c w.length)))
+  | output => exact (outputCode_lt _).trans h3
+  | head _ =>
+    simp only [registers]
+    exact (symbolCode_lt _).trans h3
+  | left _ | right _ =>
+    change 0 < oracleRadix State c w
+    omega
+
+omit [Fintype State] in
+private theorem oracleAccepts_of_rep_halted {M : MultiTapeMachine k Bool State Unit Set}
+    {O : Set (List Bool)} {w : List Bool}
+    {cfg : MultiTapeMachine.Config k Bool State Unit w} {v : FiniteCfg k Bool State}
+    {ans : Option Bool} (hreach : Relation.ReflTransGen (OracleStep M O) (M.initialConfig w) cfg)
+    (hrep : OracleViewRep v ans cfg) (hs : v.state = none) (hout : v.output = [true]) :
+    OracleAccepts M O w := by
+  obtain ⟨p, hhead, hlast⟩ := relSeries_of_reflTransGen hreach
+  refine ⟨⟨p, hhead⟩, ?_, ?_⟩
+  · change p.last.tapes.Halted
+    rw [hlast]
+    exact hrep.tapes.state.symm.trans hs
+  · change p.last.tapes.output = [true]
+    rw [hlast]
+    exact MultiTapeNTM.outputClass_eq_true_iff.mp (hrep.tapes.output.symm.trans hout)
+
 /-! ### Soundness of deterministic query simulation and `MacroEdge` -/
 
-theorem oracleView_step_from_detStep {M : MultiTapeMachine k Bool State Unit Set}
+private theorem oracleView_step_from_detStep {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool} {v : FiniteCfg k Bool State} {ans : Option Bool}
     {cfg : MultiTapeMachine.Config k Bool State Unit w}
     (hrep : OracleViewRep v ans cfg) (hf : Fits (oracleRadix State c w) (registers v))
@@ -164,7 +202,7 @@ theorem oracleView_step_from_detStep {M : MultiTapeMachine k Bool State Unit Set
       rw [hd] at hlt
       omega
 
-theorem sound_det_trace {M : MultiTapeMachine k Bool State Unit Set}
+private theorem sound_det_trace {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool} (m : ℕ)
     {v₀ : FiniteCfg k Bool State} {ans : Option Bool}
     {cfg₀ : MultiTapeMachine.Config k Bool State Unit w}
@@ -195,50 +233,32 @@ theorem sound_det_trace {M : MultiTapeMachine k Bool State Unit Set}
     simp only [Config.step, hbuf, List.range_succ, List.flatMap_append, List.flatMap_singleton,
       hid, hemit, List.append_assoc]
 
-theorem detStep_ne_two_mul_V_of_running {M : MultiTapeMachine k Bool State Unit Set}
+private theorem detStep_ne_two_mul_V_of_running {M : MultiTapeMachine k Bool State Unit Set}
     {c : ℕ} {w : List Bool} {v : FiniteCfg k Bool State} {ans : Option Bool} {q : State}
     (hw : v.input = w) (hf : Fits (oracleRadix State c w) (registers v)) (hs : v.state = some q) :
     detStep M c w (oracleID (oracleRadix State c w) v ans) ≠ 2 * oracleV k State c w := by
-  set u := oracleID (oracleRadix State c w) v ans
-  have hltV : ¬ oracleV k State c w ≤ u := Nat.not_le_of_gt (oracleID_lt hf ans)
-  have hnh : isHaltedID k State c w u = false := isHaltedID_eq_false_of_some hf hs
-  simp only [detStep, hltV, decide_false, Bool.false_eq_true, ↓reduceIte, hnh]
-  suffices ∀ l : List (OracleObs k State × MultiTapeMachine.Action k Bool State Unit),
-      l.foldr (fun entry rest =>
-        if matchesObs c w u entry.1 then
-          match entry.2 with
-          | .query _ _ => oracleV k State c w + u
-          | .step a _ amov =>
-            if decide (amov () = 0) && fitsNextFn c a w u then nextOracleID c a w u
-            else 2 * oracleV k State c w + 1
-        else rest) (2 * oracleV k State c w + 1) ≠ 2 * oracleV k State c w from
-    this (uniqueEntries M)
-  intro l
-  induction l with
-  | nil => simp
-  | cons e t ih =>
-    rcases e with ⟨o, act⟩
-    simp only [List.foldr_cons]
-    split_ifs with hm
-    · cases act with
-      | query _ _ =>
-        have hltU : u < oracleV k State c w := oracleID_lt hf ans
-        change oracleV k State c w + u ≠ 2 * oracleV k State c w
+  by_cases hex : ∃ act, M.tr q v.inputSymbol v.workTapeSymbols (fun _ => ans) = {act}
+  · obtain ⟨act, htr⟩ := hex
+    rw [(detStep_oracleID_running hw hf hs htr).1]
+    cases act with
+    | query _ _ =>
+      dsimp only
+      have hlt : oracleID (oracleRadix State c w) v ans < oracleV k State c w :=
+        oracleID_lt hf ans
+      omega
+    | step a _ amov =>
+      dsimp only
+      split_ifs with hft
+      · have hfs := (fitsNextFn_eq hw hf ans a).mp ((Bool.and_eq_true _ _).mp hft).2
+        rw [nextOracleID_eq hw hf ans a]
+        have hltS : oracleID (oracleRadix State c w) (v.step a).summarizeOutput ans <
+            oracleV k State c w := oracleID_lt hfs ans
         omega
-      | step a _ amov =>
-        dsimp only
-        split_ifs with hft
-        · have hfs := (fitsNextFn_eq hw hf ans a).mp ((Bool.and_eq_true _ _).mp hft).2
-          change nextOracleID c a w u ≠ 2 * oracleV k State c w
-          rw [nextOracleID_eq hw hf ans a]
-          have hltS : oracleID (oracleRadix State c w) (v.step a).summarizeOutput ans <
-              oracleV k State c w := oracleID_lt hfs ans
-          omega
-        · change 2 * oracleV k State c w + 1 ≠ 2 * oracleV k State c w
-          omega
-    · exact ih
+      · omega
+  · rw [detStep_eq_two_mul_V_add_one_of_no_unique hw hf hs hex]
+    omega
 
-theorem exists_unique_query_of_detStep_range {M : MultiTapeMachine k Bool State Unit Set}
+private theorem exists_unique_query_of_detStep_range {M : MultiTapeMachine k Bool State Unit Set}
     {c : ℕ} {w : List Bool} {v : FiniteCfg k Bool State} {ans : Option Bool}
     (hw : v.input = w) (hf : Fits (oracleRadix State c w) (registers v))
     (hge : oracleV k State c w ≤ detStep M c w (oracleID (oracleRadix State c w) v ans))
@@ -270,7 +290,7 @@ theorem exists_unique_query_of_detStep_range {M : MultiTapeMachine k Bool State 
       rw [hd] at hlt
       omega
 
-theorem frozenReceiveID_eq_of_unique_query {M : MultiTapeMachine k Bool State Unit Set}
+private theorem frozenReceiveID_eq_of_unique_query {M : MultiTapeMachine k Bool State Unit Set}
     {c : ℕ} {w : List Bool} {v : FiniteCfg k Bool State} {ans : Option Bool} {q nxt : State}
     (hw : v.input = w) (hf : Fits (oracleRadix State c w) (registers v)) (hs : v.state = some q)
     (htr : M.tr q v.inputSymbol v.workTapeSymbols (fun _ => ans) = {.query () nxt}) (b : Bool) :
@@ -293,7 +313,7 @@ theorem frozenReceiveID_eq_of_unique_query {M : MultiTapeMachine k Bool State Un
   rw [ho, htr] at ht
   exact Prod.ext ho (Set.singleton_eq_singleton_iff.mp ht).symm
 
-theorem detQueryWord_eq_of_stop {M : MultiTapeMachine k Bool State Unit Set}
+private theorem detQueryWord_eq_of_stop {M : MultiTapeMachine k Bool State Unit Set}
     {c : ℕ} {w : List Bool} {b₀ : Bool} {u₁ m : ℕ}
     (hu₁ : u₁ < oracleV k State c w) (hm : m ≤ oracleV k State c w)
     (hem : emitAt M c w ((detStep M c w)^[m] u₁) = [])
@@ -320,35 +340,7 @@ theorem detQueryWord_eq_of_stop {M : MultiTapeMachine k Bool State Unit Set}
       exact emitAt_of_ge M c w hgej
   rw [hnil, List.append_nil]
 
-/-- If a reachable configuration view maps under `detStep` to the accepting sink `2 * V`, then
-`M` accepts `w` with oracle `O`. -/
-theorem oracleAccepts_of_detStep_eq_two_mul_V {M : MultiTapeMachine k Bool State Unit Set}
-    {O : Set (List Bool)} {c : ℕ} {w : List Bool}
-    {cfgM : MultiTapeMachine.Config k Bool State Unit w} {vM : FiniteCfg k Bool State}
-    {ans : Option Bool}
-    (hreach : Relation.ReflTransGen (OracleStep M O) (M.initialConfig w) cfgM)
-    (hrepM : OracleViewRep vM ans cfgM) (hfM : Fits (oracleRadix State c w) (registers vM))
-    (he : detStep M c w (oracleID (oracleRadix State c w) vM ans) = 2 * oracleV k State c w) :
-    OracleAccepts M O w := by
-  cases hsM : vM.state with
-  | none =>
-    have hd := (detStep_oracleID_halted (M := M) (ans := ans) hfM hsM).1
-    rw [he] at hd
-    have hout : vM.output = [true] := by
-      by_contra hne
-      simp only [hne, ↓reduceIte] at hd
-      omega
-    obtain ⟨p, hhead, hlast⟩ := relSeries_of_reflTransGen hreach
-    refine ⟨⟨p, hhead⟩, ?_, ?_⟩
-    · change p.last.tapes.Halted
-      rw [hlast]
-      exact hrepM.tapes.state.symm.trans hsM
-    · change p.last.tapes.output = [true]
-      rw [hlast]
-      exact MultiTapeNTM.outputClass_eq_true_iff.mp (hrepM.tapes.output.symm.trans hout)
-  | some qM => exact (detStep_ne_two_mul_V_of_running hrepM.tapes.input hfM hsM he).elim
-
-theorem macroEdge_sound_queryPhase {M : MultiTapeMachine k Bool State Unit Set}
+private theorem macroEdge_sound_queryPhase {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool} {u' : ℕ} {b₀ : Bool}
     {cfg₁ : MultiTapeMachine.Config k Bool State Unit w} {v₁ : FiniteCfg k Bool State}
     {ans : Option Bool}
@@ -393,33 +385,42 @@ theorem macroEdge_sound_queryPhase {M : MultiTapeMachine k Bool State Unit Set}
     rw [← hidM, ← Function.iterate_succ_apply' (detStep M c w), show (t₀ - 1).succ = t₀ by omega]
   rcases hrest with ⟨he, rfl⟩ | ⟨hge, hlt2, hbr⟩
   · rw [hend, ← hstepM] at he
-    exact .inl ⟨rfl, oracleAccepts_of_detStep_eq_two_mul_V (hreach₁.trans hreachM) hrepM hfM he⟩
+    cases hsM : vM.state with
+    | none =>
+      have hd := (detStep_oracleID_halted (M := M) (ans := ans) hfM hsM).1
+      rw [he] at hd
+      have hout : vM.output = [true] := by
+        by_contra hne
+        simp only [hne, ↓reduceIte] at hd
+        omega
+      exact .inl ⟨rfl, oracleAccepts_of_rep_halted (hreach₁.trans hreachM) hrepM hsM hout⟩
+    | some qM => exact (detStep_ne_two_mul_V_of_running hrepM.tapes.input hfM hsM he).elim
   · rw [hend, ← hstepM] at hge hlt2 hbr
     obtain ⟨qM, nxt, hsM, htrQ⟩ :=
       exists_unique_query_of_detStep_range hrepM.tapes.input hfM hge hlt2
     obtain ⟨hdQ, heQ⟩ := detStep_oracleID_running hrepM.tapes.input hfM hsM htrQ
     have hsub : detStep M c w (oracleID (oracleRadix State c w) vM ans) - V =
         oracleID (oracleRadix State c w) vM ans := by
-      dsimp only at hdQ
-      rw [hdQ]
-      exact Nat.add_sub_cancel_left _ _
+      rw [show detStep M c w (oracleID (oracleRadix State c w) vM ans) =
+        V + oracleID (oracleRadix State c w) vM ans from hdQ, Nat.add_sub_cancel_left]
     have hqword : detQueryWord M c b₀ w u₁ = (cfgM.channels ()).queryBuffer := by
       rw [hbufM, hbuf₁, List.singleton_append]
-      exact detQueryWord_eq_of_stop hu₁_lt (by omega) (by rw [hidM]; exact heQ)
-        (by rw [show t₀ - 1 + 1 = t₀ by omega]; exact ht₀_ge)
-    rcases hbr with ⟨hu', hmemO⟩ | ⟨hu', hmemO⟩
-    · refine .inr ⟨_, _, _, (hreach₁.trans hreachM).tail (oracleStep_of_query hrepM hsM
-        (htrQ ▸ Set.mem_singleton _) (by simp [← hqword, hmemO])), by simp [Config.receive],
-        hrepM.receive nxt true, fits_withState hfM nxt, ?_⟩
-      rw [hu', hsub]
-      exact frozenReceiveID_eq_of_unique_query hrepM.tapes.input hfM hsM htrQ true
-    · refine .inr ⟨_, _, _, (hreach₁.trans hreachM).tail (oracleStep_of_query hrepM hsM
-        (htrQ ▸ Set.mem_singleton _) (by simp [← hqword, hmemO])), by simp [Config.receive],
-        hrepM.receive nxt false, fits_withState hfM nxt, ?_⟩
-      rw [hu', hsub]
-      exact frozenReceiveID_eq_of_unique_query hrepM.tapes.input hfM hsM htrQ false
+      exact detQueryWord_eq_of_stop hu₁_lt (by omega) (hidM ▸ heQ)
+        ((show t₀ - 1 + 1 = t₀ by omega) ▸ ht₀_ge)
+    have hbr' : ∃ b : Bool, (b = true ↔ detQueryWord M c b₀ w u₁ ∈ O) ∧
+        u' = frozenReceiveID M c b w
+          (detStep M c w (oracleID (oracleRadix State c w) vM ans) - V) := by
+      rcases hbr with ⟨hu', hmemO⟩ | ⟨hu', hmemO⟩
+      · exact ⟨true, by simp [hmemO], hu'⟩
+      · exact ⟨false, by simp [hmemO], hu'⟩
+    obtain ⟨b, hb, hu'⟩ := hbr'
+    refine .inr ⟨_, _, _, (hreach₁.trans hreachM).tail (oracleStep_of_query hrepM hsM
+      (htrQ ▸ Set.mem_singleton _) (by simp [← hqword, hb])), by simp [Config.receive],
+      hrepM.receive nxt b, fits_withState hfM nxt, ?_⟩
+    rw [hu', hsub]
+    exact frozenReceiveID_eq_of_unique_query hrepM.tapes.input hfM hsM htrQ b
 
-theorem macroEdge_sound {M : MultiTapeMachine k Bool State Unit Set}
+private theorem macroEdge_sound {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool} {u u' : ℕ}
     {cfg : MultiTapeMachine.Config k Bool State Unit w} {v : FiniteCfg k Bool State}
     {ans : Option Bool}
@@ -442,11 +443,7 @@ theorem macroEdge_sound {M : MultiTapeMachine k Bool State Unit Set}
     simp only [isHaltedAcceptID, oracleReg_eq_readRegisters, oracleID_div_three,
       readRegisters_vertexID hf, registers, Bool.and_eq_true, decide_eq_true_eq,
       stateCode_injective.eq_iff, outputCode_eq_one_iff] at hacc
-    obtain ⟨p, hhead, hlast⟩ := relSeries_of_reflTransGen hreach
-    refine ⟨⟨p, hhead⟩, ?_, ?_⟩
-    · change p.last.tapes.Halted; rw [hlast]; exact hrep.tapes.state.symm.trans hacc.1.2
-    · change p.last.tapes.output = [true]; rw [hlast]
-      exact MultiTapeNTM.outputClass_eq_true_iff.mp (hrep.tapes.output.symm.trans hacc.2)
+    exact oracleAccepts_of_rep_halted hreach hrep hacc.1.2 hacc.2
   · obtain ⟨q, hs, htr⟩ := (actionEnabled_oracleID hrep.tapes.input hf ans act).mp hen
     cases act with
     | query u₀ nxt =>
@@ -480,27 +477,13 @@ theorem macroEdge_sound {M : MultiTapeMachine k Bool State Unit Set}
         exact macroEdge_sound_queryPhase (hreach.tail hst1)
           (by simp [Config.step, hbuf, hq]) hrep1 hf1 hrest
 
-theorem accepts_of_macroReachable {M : MultiTapeMachine k Bool State Unit Set}
+private theorem accepts_of_macroReachable {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool}
     (h : Relation.ReflTransGen (fun u v => u < oracleV k State c w + 1 ∧
       v < oracleV k State c w + 1 ∧ MacroEdge M O c w u v)
       (oracleID (oracleRadix State c w) (FiniteCfg.init (k := k) M.initial w) none)
       (oracleV k State c w)) :
     OracleAccepts M O w := by
-  have hfit0 : Fits (oracleRadix State c w) (registers (FiniteCfg.init (k := k) M.initial w)) := by
-    have hD : 2 ≤ radixExponent State c := by simp only [radixExponent]; omega
-    have hbase : w.length + 2 ≤ oracleRadix State c w :=
-      (pow_one (w.length + 2)).symm.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
-    have h3 : 3 < oracleRadix State c w := (by decide : 3 < 2 ^ 2).trans_le
-      ((Nat.pow_le_pow_left (by omega) 2).trans (Nat.pow_le_pow_right (by omega) hD))
-    intro r
-    cases r with
-    | inputPos => exact (FiniteCfg.init (k := k) M.initial w).inputPos.isLt.trans_le hbase
-    | control => exact ((Fintype.equivFin (Option State) (some M.initial)).isLt.trans
-        (Nat.lt_of_succ_lt (card_succ_lt_radix c w.length)))
-    | output => exact (outputCode_lt _).trans h3
-    | head _ => simp only [registers]; exact (symbolCode_lt _).trans h3
-    | left _ | right _ => change 0 < oracleRadix State c w; omega
   suffices ∀ u, Relation.ReflTransGen (fun x y => x < oracleV k State c w + 1 ∧
       y < oracleV k State c w + 1 ∧ MacroEdge M O c w x y)
       (oracleID (oracleRadix State c w) (FiniteCfg.init (k := k) M.initial w) none) u →
@@ -518,7 +501,7 @@ theorem accepts_of_macroReachable {M : MultiTapeMachine k Bool State Unit Set}
   intro u hu
   induction hu with
   | refl => exact .inr ⟨M.initialConfig w, FiniteCfg.init (k := k) M.initial w, none, .refl, rfl,
-      oracleViewRep_init M w, hfit0, rfl⟩
+      oracleViewRep_init M w, fits_init M c w, rfl⟩
   | @tail x y _ hxy ih =>
     rcases ih with ⟨rfl, hacc⟩ | ⟨cfg, v, ans, hreach, hbuf, hrep, hf, rfl⟩
     · rcases hxy.2.2 with ⟨hbad, -⟩ | ⟨act, hen, -⟩
@@ -528,7 +511,7 @@ theorem accepts_of_macroReachable {M : MultiTapeMachine k Bool State Unit Set}
 
 /-! ### Completeness via Ruzzo–Simon–Tompa determinism and query-phase length bound -/
 
-theorem exists_oracleView_of_path {M : MultiTapeMachine k Bool State Unit Set}
+private theorem exists_oracleView_of_path {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool}
     (hs : OracleRunsInSpace M O w (c * (Nat.log2 w.length + 1)))
     (p : OracleComputationPath M O w) :
@@ -570,7 +553,7 @@ theorem exists_oracleView_of_path {M : MultiTapeMachine k Bool State Unit Set}
         exact ⟨_, some b, by rw [RelSeries.last_snoc]; exact hrep.receive nxt b⟩
 
 omit [Fintype State] in
-theorem oracleStep_fixed_of_halted {M : MultiTapeMachine k Bool State Unit Set}
+private theorem oracleStep_fixed_of_halted {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {w : List Bool} {p : OracleRunPath M O w}
     (i : Fin (p.length + 1)) (hh : (p i).tapes.Halted) : p.last = p i := by
   suffices ∀ d (hd : i.val + d < p.length + 1), p ⟨i.val + d, hd⟩ = p i by
@@ -590,7 +573,7 @@ theorem oracleStep_fixed_of_halted {M : MultiTapeMachine k Bool State Unit Set}
     exact oracleStep_eq_of_none hst hh
 
 omit [Fintype State] in
-theorem transport_nonquery_segment {M : MultiTapeMachine k Bool State Unit Set}
+private theorem transport_nonquery_segment {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {w : List Bool} {ans : Option Bool}
     (r : OracleRunPath M O w) (v : Fin (r.length + 1) → FiniteCfg k Bool State)
     (hrep : ∀ i, OracleViewRep (v i) ans (r i))
@@ -628,7 +611,7 @@ theorem transport_nonquery_segment {M : MultiTapeMachine k Bool State Unit Set}
       by rw [RelSeries.last_snoc, hv_eq]; exact hlast.step a qsym amov ham⟩
 
 omit [Fintype State] in
-theorem pump_nonquery_cycle {M : MultiTapeMachine k Bool State Unit Set}
+private theorem pump_nonquery_cycle {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {w : List Bool} {v₀ : FiniteCfg k Bool State} {ans : Option Bool}
     (p₀ : OracleComputationPath M O w) (hp₀ : OracleViewRep v₀ ans p₀.last)
     (seg : OracleRunPath M O w) (vseg : Fin (seg.length + 1) → FiniteCfg k Bool State)
@@ -660,7 +643,7 @@ theorem pump_nonquery_cycle {M : MultiTapeMachine k Bool State Unit Set}
 omit [Fintype State] in
 /-- Along a non-query subsegment of a space-bounded run, the oracle answer remains constant and
 every configuration admits a matching view with that fixed answer bit. -/
-theorem nonquery_segment_views [Finite State] {M : MultiTapeMachine k Bool State Unit Set}
+private theorem nonquery_segment_views [Finite State] {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool}
     (hs : OracleRunsInSpace M O w (c * (Nat.log2 w.length + 1)))
     (p : OracleComputationPath M O w) {start stop : ℕ}
@@ -701,7 +684,7 @@ theorem nonquery_segment_views [Finite State] {M : MultiTapeMachine k Bool State
   cases ans' <;> cases hA : ans <;> rw [hA] at h <;>
     dsimp only [Option.toList] at h <;> cases h <;> exact ⟨v', hrep_seg⟩
 
-theorem nonquery_segment_length_le_V {M : MultiTapeMachine k Bool State Unit Set}
+private theorem nonquery_segment_length_le_V {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool}
     (hs : OracleRunsInSpace M O w (c * (Nat.log2 w.length + 1)))
     {T : ℕ} (hT : OracleRunsInTime M O w T)
@@ -762,7 +745,7 @@ theorem nonquery_segment_length_le_V {M : MultiTapeMachine k Bool State Unit Set
   rw [hqrep.tapes.state.trans (hT q ((Nat.le_mul_of_pos_right T (by omega)).trans hqlen))] at hsome
   cases hsome
 
-theorem det_trace_of_nonquery_prefix {M : MultiTapeMachine k Bool State Unit Set}
+private theorem det_trace_of_nonquery_prefix {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool}
     (hs : OracleRunsInSpace M O w (c * (Nat.log2 w.length + 1)))
     (p : OracleComputationPath M O w) {i₁ j : ℕ} (hi₁ : i₁ ≤ j) (hj : j ≤ p.toRunPath.length)
@@ -843,7 +826,7 @@ private theorem tr_eq_singleton_of_nonempty_buf {M : MultiTapeMachine k Bool Sta
         (by simpa [OracleComputationPath.last, RelSeries.last_take] using hbuf)
   exact Set.Subset.antisymm (fun x hx => hsub hx htr) (Set.singleton_subset_iff.mpr htr)
 
-theorem queryPhase_first_stop {M : MultiTapeMachine k Bool State Unit Set}
+private theorem queryPhase_first_stop {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool}
     (hs : OracleRunsInSpace M O w (c * (Nat.log2 w.length + 1)))
     {T : ℕ} (hT : OracleRunsInTime M O w T) (hdet : DeterministicWhileQuerying M O w)
@@ -925,47 +908,7 @@ theorem queryPhase_first_stop {M : MultiTapeMachine k Bool State Unit Set}
       fun m hm1 hmj => (hseg_step m hm1 hmj).2
   exact ⟨j, hj_le, vJ, hi1_le, hlen_le, hrepJ, hfJ, hidJ, hbufJ, hj_stop⟩
 
-/-- Halting-before-query branch of `complete_queryPhase_step`: reaching an accepting halted state
-during a query-writing phase produces a direct macro-edge to the accepting sink `oracleV`. -/
-theorem complete_queryPhase_halted {M : MultiTapeMachine k Bool State Unit Set}
-    {O : Set (List Bool)} {c : ℕ} {w : List Bool}
-    (p : OracleComputationPath M O w) (hp_out : p.last.tapes.output = [true])
-    {i j : ℕ} (hilt : i < p.toRunPath.length) (hj_le : j ≤ p.toRunPath.length)
-    (hlen_le : j - (i + 1) ≤ oracleV k State c w)
-    {v vJ : FiniteCfg k Bool State} {ans : Option Bool} {a : Turing.Action k Bool State}
-    {qsym : Unit → Option Bool} {amov : Unit → SignType} {b₀ : Bool}
-    (hrep : OracleViewRep v ans (p.toRunPath ⟨i, by omega⟩))
-    (hf : Fits (oracleRadix State c w) (registers v))
-    (hen : actionEnabled M c (.step a qsym amov) w (oracleID (oracleRadix State c w) v ans) = true)
-    (ham : amov () = 0) (hq : qsym () = some b₀)
-    (hf1 : Fits (oracleRadix State c w) (registers (v.step a).summarizeOutput))
-    (hrepJ : OracleViewRep vJ ans (p.toRunPath ⟨j, by omega⟩))
-    (hfJ : Fits (oracleRadix State c w) (registers vJ))
-    (hidJ : (detStep M c w)^[j - (i + 1)]
-      (oracleID (oracleRadix State c w) (v.step a).summarizeOutput ans) =
-      oracleID (oracleRadix State c w) vJ ans)
-    (hj_halt : (p.toRunPath ⟨j, by omega⟩).tapes.Halted) :
-    MacroEdge M O c w (oracleID (oracleRadix State c w) v ans) (oracleV k State c w) := by
-  set V := oracleV k State c w
-  set u₁ := oracleID (oracleRadix State c w) (v.step a).summarizeOutput ans
-  have houtJ : (p.toRunPath ⟨j, by omega⟩).tapes.output = [true] := by
-    rw [← oracleStep_fixed_of_halted ⟨j, by omega⟩ hj_halt]
-    exact hp_out
-  have hvJ_out : vJ.output = [true] := by
-    rw [hrepJ.tapes.output, houtJ]
-    rfl
-  have hdJ := (detStep_oracleID_halted (M := M) (ans := ans) hfJ
-    (hrepJ.tapes.state.trans hj_halt)).1
-  simp only [hvJ_out, ↓reduceIte] at hdJ
-  have hstepJ : (detStep M c w)^[j - (i + 1) + 1] u₁ = 2 * V := by
-    rw [Function.iterate_succ_apply', hidJ, hdJ]
-  have hend : detIter M c w u₁ (V + 1) = 2 * V :=
-    (detIter_eq_of_hit_ge (oracleID_lt hf1 ans) (by omega) (by rw [hstepJ]; omega)).trans hstepJ
-  refine .inr ⟨.step a qsym amov, hen, ham, (fitsNextFn_eq hrep.tapes.input hf ans a).mpr hf1, ?_⟩
-  rw [hq, nextOracleID_eq hrep.tapes.input hf ans a]
-  exact .inl ⟨hend, rfl⟩
-
-theorem complete_queryPhase_step {M : MultiTapeMachine k Bool State Unit Set}
+private theorem complete_queryPhase_step {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool}
     (hs : OracleRunsInSpace M O w (c * (Nat.log2 w.length + 1)))
     {T : ℕ} (hT : OracleRunsInTime M O w T) (hdet : DeterministicWhileQuerying M O w)
@@ -995,11 +938,23 @@ theorem complete_queryPhase_step {M : MultiTapeMachine k Bool State Unit Set}
   have hfit1 : fitsNextFn c a w (oracleID (oracleRadix State c w) v ans) = true :=
     (fitsNextFn_eq hrep.tapes.input hf ans a).mpr hf1
   rcases hj_stop with hj_halt | ⟨hj_lt, qJ, nxtJ, hsqJ, htrJ⟩
-  · exact .inl (complete_queryPhase_halted p hp_out hilt hj_le hlen_le hrep hf hen ham hq hf1 hrepJ
-      hfJ hidJ hj_halt)
-  · have hbufJ_ne : ((p.toRunPath ⟨j, by omega⟩).channels ()).queryBuffer ≠ [] := by
-      rw [hbufJ]
-      exact List.cons_ne_nil _ _
+  · have houtJ : (p.toRunPath ⟨j, by omega⟩).tapes.output = [true] :=
+      oracleStep_fixed_of_halted ⟨j, by omega⟩ hj_halt ▸ hp_out
+    have hvJ_out : vJ.output = [true] :=
+      hrepJ.tapes.output.trans (congrArg MultiTapeNTM.outputClass houtJ)
+    have hdJ := (detStep_oracleID_halted (M := M) (ans := ans) hfJ
+      (hrepJ.tapes.state.trans hj_halt)).1
+    simp only [hvJ_out, ↓reduceIte] at hdJ
+    have hstepJ : (detStep M c w)^[j - (i + 1) + 1] u₁ = 2 * V :=
+      (Function.iterate_succ_apply' _ _ _).trans (hidJ ▸ hdJ)
+    have hend : detIter M c w u₁ (V + 1) = 2 * V :=
+      (detIter_eq_of_hit_ge hu₁_lt (by omega) (hstepJ ▸ Nat.le_mul_of_pos_left V (by decide))).trans
+        hstepJ
+    refine .inl (.inr ⟨.step a qsym amov, hen, ham, hfit1, ?_⟩)
+    rw [hq, nextOracleID_eq hrep.tapes.input hf ans a]
+    exact .inl ⟨hend, rfl⟩
+  · have hbufJ_ne : ((p.toRunPath ⟨j, by omega⟩).channels ()).queryBuffer ≠ [] :=
+      hbufJ ▸ List.cons_ne_nil _ _
     have htrJ_eq := tr_eq_singleton_of_nonempty_buf hdet p hj_le hsqJ hbufJ_ne htrJ
     have hstepJ : OracleStep M O (p.toRunPath ⟨j, by omega⟩) (p.toRunPath ⟨j + 1, by omega⟩) :=
       p.toRunPath.step ⟨j, hj_lt⟩
@@ -1013,16 +968,14 @@ theorem complete_queryPhase_step {M : MultiTapeMachine k Bool State Unit Set}
     obtain ⟨hdJ, heJ⟩ := detStep_oracleID_running hrepJ.tapes.input hfJ
       (hrepJ.tapes.state.trans hsqJ) htrJV
     have hstepJ' : (detStep M c w)^[j - (i + 1) + 1] u₁ =
-        V + oracleID (oracleRadix State c w) vJ ans := by
-      rw [Function.iterate_succ_apply', hidJ]
-      exact hdJ
+        V + oracleID (oracleRadix State c w) vJ ans :=
+      (Function.iterate_succ_apply' _ _ _).trans (hidJ ▸ hdJ)
     have hend : detIter M c w u₁ (V + 1) = V + oracleID (oracleRadix State c w) vJ ans :=
-      (detIter_eq_of_hit_ge hu₁_lt (by omega) (by rw [hstepJ']; omega)).trans hstepJ'
+      (detIter_eq_of_hit_ge hu₁_lt (by omega) (hstepJ' ▸ Nat.le_add_right V _)).trans hstepJ'
     have hqword : detQueryWord M c b₀ w u₁ =
         ((p.toRunPath ⟨j, by omega⟩).channels ()).queryBuffer := by
       rw [hbufJ]
-      exact detQueryWord_eq_of_stop hu₁_lt hlen_le (by rw [hidJ]; exact heJ)
-        (by rw [hstepJ']; omega)
+      exact detQueryWord_eq_of_stop hu₁_lt hlen_le (hidJ ▸ heJ) (hstepJ' ▸ Nat.le_add_right V _)
     have hfr := frozenReceiveID_eq_of_unique_query hrepJ.tapes.input hfJ
       (hrepJ.tapes.state.trans hsqJ) htrJV bJ
     refine .inr ⟨j, by omega, { vJ with state := some nxtJ }, some bJ, hi1_le,
@@ -1030,12 +983,11 @@ theorem complete_queryPhase_step {M : MultiTapeMachine k Bool State Unit Set}
       .inr ⟨.step a qsym amov, hen, ham, hfit1, ?_⟩⟩
     rw [hq, nextOracleID_eq hrep.tapes.input hf ans a]
     have hltJ : oracleID (oracleRadix State c w) vJ ans < V := oracleID_lt hfJ ans
-    refine .inr ⟨by rw [hend]; omega, by rw [hend]; omega, ?_⟩
+    refine .inr ⟨hend ▸ Nat.le_add_right V _,
+      hend ▸ (two_mul V ▸ Nat.add_lt_add_left hltJ V), ?_⟩
     rw [hend, Nat.add_sub_cancel_left]
     cases bJ
-    · exact .inr ⟨hfr.symm, fun hmem => by
-        have := hbJ.mpr (hqword ▸ hmem)
-        cases this⟩
+    · exact .inr ⟨hfr.symm, fun hmem => absurd (hbJ.mpr (hqword ▸ hmem)) Bool.false_ne_true⟩
     · exact .inl ⟨hfr.symm, hqword.symm ▸ hbJ.mp rfl⟩
 
 private theorem isHaltedAcceptID_of_rep {c : ℕ} {w : List Bool} {v : FiniteCfg k Bool State}
@@ -1064,21 +1016,7 @@ private theorem macroEdge_of_empty_query {M : MultiTapeMachine k Bool State Unit
       fun hmem => by have := hb.mpr hmem; cases this⟩
   · exact .inl ⟨(receiveOracleID_eq hf ans nxt true).symm, hb.mp rfl⟩
 
-/-- Macro-edge completeness for a single non-query-emitting step (`qsym () = none`). -/
-theorem macroEdge_of_none_step {M : MultiTapeMachine k Bool State Unit Set}
-    {O : Set (List Bool)} {c : ℕ} {w : List Bool} {v : FiniteCfg k Bool State} {ans : Option Bool}
-    {a : Turing.Action k Bool State} {qsym : Unit → Option Bool} {amov : Unit → SignType}
-    (hw : v.input = w) (hf : Fits (oracleRadix State c w) (registers v))
-    (hf1 : Fits (oracleRadix State c w) (registers (v.step a).summarizeOutput))
-    (hen : actionEnabled M c (.step a qsym amov) w (oracleID (oracleRadix State c w) v ans) = true)
-    (ham : amov () = 0) (hq : qsym () = none) :
-    MacroEdge M O c w (oracleID (oracleRadix State c w) v ans)
-      (oracleID (oracleRadix State c w) (v.step a).summarizeOutput ans) :=
-  .inr ⟨.step a qsym amov, hen, ham, (fitsNextFn_eq hw hf ans a).mpr hf1, by
-    rw [hq]
-    exact (nextOracleID_eq hw hf ans a).symm⟩
-
-theorem macroEdge_complete_from {M : MultiTapeMachine k Bool State Unit Set}
+private theorem macroEdge_complete_from {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {c : ℕ} {w : List Bool}
     (hs : OracleRunsInSpace M O w (c * (Nat.log2 w.length + 1)))
     {T : ℕ} (hT : OracleRunsInTime M O w T) (hdet : DeterministicWhileQuerying M O w)
@@ -1108,9 +1046,7 @@ theorem macroEdge_complete_from {M : MultiTapeMachine k Bool State Unit Set}
     | some q =>
       have hilt : i < p.toRunPath.length := Nat.lt_of_le_of_ne hi fun h => by
         subst h
-        change p.last.tapes.state = some q at hst
-        rw [hp_halt] at hst
-        cases hst
+        exact absurd ((hp_halt : p.last.tapes.state = none).symm.trans hst) (by simp)
       have hstep : OracleStep M O (p.toRunPath ⟨i, by omega⟩) (p.toRunPath ⟨i + 1, by omega⟩) :=
         p.toRunPath.step ⟨i, hilt⟩
       obtain ⟨act, htr, hact⟩ := oracleStep_of_some hstep hst
@@ -1139,7 +1075,8 @@ theorem macroEdge_complete_from {M : MultiTapeMachine k Bool State Unit Set}
           exact (ih (p.toRunPath.length - (i + 1)) (by omega) (i + 1) (by omega) le_rfl
             (by simp [hact, Config.step, hbuf, hq]) _ _ hrep1 hf1).head
             ⟨hltU.trans (Nat.lt_succ_self V), (oracleID_lt hf1 ans).trans (Nat.lt_succ_self V),
-              macroEdge_of_none_step hrep.tapes.input hf hf1 hen ham hq⟩
+              .inr ⟨.step a qsym amov, hen, ham, (fitsNextFn_eq hrep.tapes.input hf ans a).mpr hf1,
+                by rw [hq]; exact (nextOracleID_eq hrep.tapes.input hf ans a).symm⟩⟩
         | some b₀ =>
           rcases complete_queryPhase_step hs hT hdet p hp_halt hp_out hilt hrep hf hen ham hq hrep1
               hf1 (by simp [hact, Config.step, hbuf, hq]) with
@@ -1162,8 +1099,7 @@ theorem oracleAccepts_iff_macroReachable {M : MultiTapeMachine k Bool State Unit
       Relation.ReflTransGen (fun u v => u < N ∧ v < N ∧ MacroEdge M O c w u v)
         s (oracleV k State c w) := by
   have hfit0 : Fits (oracleRadix State c w) (registers (FiniteCfg.init (k := k) M.initial w)) :=
-    oracleView_fits hs ⟨RelSeries.singleton _ (M.initialConfig w), rfl⟩
-      (oracleViewRep_init M w).tapes
+    fits_init M c w
   constructor
   · rintro ⟨p, hp_halt, hp_out⟩
     obtain ⟨T, hT⟩ := ht

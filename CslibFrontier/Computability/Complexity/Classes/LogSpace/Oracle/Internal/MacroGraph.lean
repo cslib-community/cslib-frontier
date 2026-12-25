@@ -99,7 +99,7 @@ theorem mem_uniqueEntries {M : MultiTapeMachine k Bool State Unit Set}
     (o, act) ∈ uniqueEntries M ↔ M.tr o.state o.input o.workTapes (fun _ => o.ans) = {act} := by
   classical simp [uniqueEntries]
 
-theorem mem_obsForAction {M : MultiTapeMachine k Bool State Unit Set}
+private theorem mem_obsForAction {M : MultiTapeMachine k Bool State Unit Set}
     {act : MultiTapeMachine.Action k Bool State Unit} {o : OracleObs k State} :
     o ∈ obsForAction M act ↔ act ∈ M.tr o.state o.input o.workTapes (fun _ => o.ans) := by
   classical simp [obsForAction]
@@ -128,7 +128,7 @@ noncomputable def oracleInSymCode (k : ℕ) (State : Type) [Fintype State] (c : 
   let p := oracleReg k State c .inputPos w u
   if decide (p = 0) || decide (p = w.length + 1) then 0 else symbolCode w[p - 1]?
 
-theorem oracleInSymCode_eq {c : ℕ} {w : List Bool} {v : FiniteCfg k Bool State}
+private theorem oracleInSymCode_eq {c : ℕ} {w : List Bool} {v : FiniteCfg k Bool State}
     (hw : v.input = w) (hf : Fits (oracleRadix State c w) (registers v)) (ans : Option Bool) :
     oracleInSymCode k State c w (oracleID (oracleRadix State c w) v ans) =
       symbolCode v.inputSymbol := by
@@ -280,7 +280,7 @@ theorem emitAt_of_ge (M : MultiTapeMachine k Bool State Unit Set) (c : ℕ)
     (w : List Bool) {st : ℕ} (h : oracleV k State c w ≤ st) : emitAt M c w st = [] := by
   simp [emitAt, h]
 
-theorem detStep_lt (M : MultiTapeMachine k Bool State Unit Set) (c : ℕ)
+private theorem detStep_lt (M : MultiTapeMachine k Bool State Unit Set) (c : ℕ)
     (w : List Bool) {st : ℕ} (hst : st < 2 * oracleV k State c w + 2) :
     detStep M c w st < 2 * oracleV k State c w + 2 := by
   unfold detStep; dsimp only
@@ -326,7 +326,7 @@ theorem detStep_lt (M : MultiTapeMachine k Bool State Unit Set) (c : ℕ)
             omega
       · exact ih
 
-theorem detStep_iter_lt (M : MultiTapeMachine k Bool State Unit Set) (c : ℕ)
+private theorem detStep_iter_lt (M : MultiTapeMachine k Bool State Unit Set) (c : ℕ)
     (w : List Bool) {st : ℕ} (hst : st < 2 * oracleV k State c w + 2) (j : ℕ) :
     (detStep M c w)^[j] st < 2 * oracleV k State c w + 2 := by
   induction j with
@@ -787,7 +787,7 @@ private theorem computableInLogSpace_actionEnabled {α : Type} {enc : α ↪ Lis
     computableInLogSpace_matchesObs (enc := enc) c o
 
 /-- Logspace computability of the query-submission target ID `frozenReceiveID`. -/
-theorem computableInLogSpace_frozenReceiveID {α : Type} {enc : α ↪ List Bool}
+private theorem computableInLogSpace_frozenReceiveID {α : Type} {enc : α ↪ List Bool}
     (M : MultiTapeMachine k Bool State Unit Set) (c : ℕ) (b : Bool) :
     ComputableInLogSpace (fun p : α × ℕ => frozenReceiveID M c b (enc p.1) p.2)
       (encProd enc encUnary) encUnary := by
@@ -833,7 +833,7 @@ private theorem computableInLogSpace_triple_oracleV {α : Type} {enc : α ↪ Li
   exact (computableInLogSpace_oracleV (k := k) (State := State) c).comp h1
 
 /-- `NL` membership of a single query-writing deterministic macro-step action. -/
-theorem detQueryStep_mem_NL {α : Type} {enc : α ↪ List Bool}
+private theorem detQueryStep_mem_NL {α : Type} {enc : α ↪ List Bool}
     (M : MultiTapeMachine k Bool State Unit Set) {O : Set (List Bool)} (hO : O ∈ NL encBits)
     (c : ℕ) (a : Turing.Action k Bool State) (qsym : Unit → Option Bool) (amov : Unit → SignType)
     (b₀ : Bool) (ham : amov () = 0) (hq : qsym () = some b₀) :
@@ -897,7 +897,7 @@ theorem detQueryStep_mem_NL {α : Type} {enc : α ↪ List Bool}
     (union_mem_NL (inter_mem_NL (hsub true) hpos) (inter_mem_NL (hsub false) hneg)))
 
 /-- `NL` membership of a single fixed action's contribution to the macro-step edge relation. -/
-theorem actionMacroEdge_mem_NL {α : Type} {enc : α ↪ List Bool}
+private theorem actionMacroEdge_mem_NL {α : Type} {enc : α ↪ List Bool}
     (M : MultiTapeMachine k Bool State Unit Set) {O : Set (List Bool)} (hO : O ∈ NL encBits)
     (c : ℕ) (act : MultiTapeMachine.Action k Bool State Unit) :
     {(x, u, v) : α × ℕ × ℕ | ActionMacroEdge M O c act (enc x) u v} ∈
@@ -907,17 +907,14 @@ theorem actionMacroEdge_mem_NL {α : Type} {enc : α ↪ List Bool}
   cases act with
   | query u nxt =>
     cases u
-    by_cases hnil : ([] : List Bool) ∈ O
-    · have hr := computableInLogSpace_onEdgeAU
-        (computableInLogSpace_receiveOracleID (k := k) (enc := enc) c nxt true)
-      exact L_subset_NL ⟨fun p => actionEnabled M c (.query () nxt) (enc p.1) p.2.1 &&
-        decide (p.2.2 = receiveOracleID k c nxt true (enc p.1) p.2.1),
-        by logspace, fun ⟨_, _, _⟩ => by simp [ActionMacroEdge, hnil]⟩
-    · have hr := computableInLogSpace_onEdgeAU
-        (computableInLogSpace_receiveOracleID (k := k) (enc := enc) c nxt false)
-      exact L_subset_NL ⟨fun p => actionEnabled M c (.query () nxt) (enc p.1) p.2.1 &&
-        decide (p.2.2 = receiveOracleID k c nxt false (enc p.1) p.2.1),
-        by logspace, fun ⟨_, _, _⟩ => by simp [ActionMacroEdge, hnil]⟩
+    classical
+    obtain ⟨b, hb⟩ : ∃ b : Bool, b = true ↔ ([] : List Bool) ∈ O :=
+      ⟨decide (([] : List Bool) ∈ O), by simp⟩
+    have hr := computableInLogSpace_onEdgeAU
+      (computableInLogSpace_receiveOracleID (k := k) (enc := enc) c nxt b)
+    exact L_subset_NL ⟨fun p => actionEnabled M c (.query () nxt) (enc p.1) p.2.1 &&
+      decide (p.2.2 = receiveOracleID k c nxt b (enc p.1) p.2.1),
+      by logspace, fun ⟨_, _, _⟩ => by cases b <;> simp [ActionMacroEdge, ← hb]⟩
   | step a qsym amov =>
     by_cases ham : amov () = 0
     · cases hq : qsym () with

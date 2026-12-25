@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine
-public import CslibFrontier.Foundations.Semantics.LTS.RelSeries
+public import Mathlib.Order.RelSeries
 
 /-!
 # Native Ruzzo–Simon–Tompa oracle machines for `NL^O`
@@ -32,8 +32,9 @@ and `Oᶜ ∈ NL^O`.
   the all-branches halting convention of `Cslib.Complexity.NL`.
 * **Deterministic query writing (`Cslib.Complexity.DeterministicWhileQuerying`)**: whenever a
   reachable running configuration has a nonempty query buffer, its set of permitted actions is a
-  subsingleton, ruling out nondeterministic guessing onto the uncharged oracle tape
-  ([Ladner and Lynch][LadnerLynch1976]).
+  subsingleton, ruling out nondeterministic guessing onto the uncharged oracle tape of
+  [Ladner and Lynch][LadnerLynch1976] (following the Ruzzo–Simon–Tompa deterministic-query
+  restriction).
 
 ## Main definitions
 

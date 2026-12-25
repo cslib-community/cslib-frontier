@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Oracle.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Bounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Injective
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Injective
 import CslibFrontier.Foundations.Data.Nat.Log
 
 /-!
@@ -49,38 +49,9 @@ theorem oracleStep_of_some {M : MultiTapeMachine k Bool State Unit Set} {O : Set
   unfold OracleStep at h; rwa [hs] at h
 
 omit [Fintype State] in
-/-- Preservation of work-tape head and nonblank-cell invariants across one `.step` transition. -/
-theorem oracleStep_tape_bounds_step {k : ℕ} {State : Type}
-    {w : List Bool} {cfg : MultiTapeMachine.Config k Bool State Unit w}
-    {action : Turing.Action k Bool State} {qsym : Unit → Option Bool} {amov : Unit → SignType}
-    {V : Fin k → Finset ℤ} {V' : Fin k → Finset ℤ}
-    (hsub : ∀ i, V i ⊆ V' i)
-    (hlast : ∀ i, (Config.step cfg action qsym amov).tapes.workTapePos i ∈ V' i)
-    (huIcc : ∀ i, Set.uIcc 0 (cfg.tapes.workTapePos i) ⊆ (V i : Set ℤ))
-    (hnonblank : ∀ i z, cfg.tapes.workTapes i z ≠ none → z ∈ V i) :
-    (∀ i, Set.uIcc 0 ((Config.step cfg action qsym amov).tapes.workTapePos i) ⊆ (V' i : Set ℤ)) ∧
-    (∀ i z, (Config.step cfg action qsym amov).tapes.workTapes i z ≠ none → z ∈ V' i) := by
-  refine ⟨fun i z hz => ?_, fun i z hz => ?_⟩
-  · have hpos : (Config.step cfg action qsym amov).tapes.workTapePos i =
-        cfg.tapes.workTapePos i + ((action.workTapes i).2 : ℤ) := rfl
-    rw [hpos] at hz
-    by_cases hzc : z = cfg.tapes.workTapePos i + ((action.workTapes i).2 : ℤ)
-    · exact hzc ▸ hlast i
-    · refine hsub i (huIcc i ?_)
-      have hbd : -1 ≤ ((action.workTapes i).2 : ℤ) ∧ ((action.workTapes i).2 : ℤ) ≤ 1 := by
-        rcases (action.workTapes i).2 with _ | _ | _ <;> decide
-      simp only [Set.mem_uIcc] at hz ⊢
-      omega
-  · by_cases hzp : z = cfg.tapes.workTapePos i
-    · exact hsub i (huIcc i (hzp ▸ Set.right_mem_uIcc))
-    · refine hsub i (hnonblank i z ?_)
-      cases hw : (action.workTapes i).1 <;>
-        simpa [Config.step, Action.apply, hw, Function.update, hzp] using hz
-
-omit [Fintype State] in
 /-- Work-tape head bounds, nonblank-cell membership, and one-bit answer shape along any oracle
 run path from the initial configuration. -/
-theorem oracleRunPath_tape_bounds {M : MultiTapeMachine k Bool State Unit Set}
+private theorem oracleRunPath_tape_bounds {M : MultiTapeMachine k Bool State Unit Set}
     {O : Set (List Bool)} {w : List Bool} (p : OracleRunPath M O w)
     (hp : p.head = M.initialConfig w) :
     (∀ i : Fin k, Set.uIcc 0 (p.last.tapes.workTapePos i) ⊆
@@ -106,10 +77,9 @@ theorem oracleRunPath_tape_bounds {M : MultiTapeMachine k Bool State Unit Set}
       refine Finset.mem_image.mpr ⟨Fin.cast (by simp) j.castSucc, Finset.mem_univ _, ?_⟩
       rw [RelSeries.snoc_cast_castSucc]
     have hlastMem (i : Fin k) : c.tapes.workTapePos i ∈
-        oracleVisitedByTapeHead (p.snoc c hstep) i := by
-      refine Finset.mem_image.mpr ⟨Fin.last (p.snoc c hstep).length, Finset.mem_univ _, ?_⟩
-      change (p.snoc c hstep).last.tapes.workTapePos i = _
-      rw [RelSeries.last_snoc]
+        oracleVisitedByTapeHead (p.snoc c hstep) i :=
+      Finset.mem_image.mpr ⟨Fin.last (p.snoc c hstep).length, Finset.mem_univ _,
+        congrArg (fun t => t.tapes.workTapePos i) (RelSeries.last_snoc p c hstep)⟩
     cases hs : p.last.tapes.state with
     | none =>
       have heq := oracleStep_eq_of_none hstep hs
@@ -128,10 +98,26 @@ theorem oracleRunPath_tape_bounds {M : MultiTapeMachine k Bool State Unit Set}
           ⟨some b, by simp [Config.receive]⟩⟩
       | step action qsym amov =>
         subst hact
-        obtain ⟨hu', hnb'⟩ := oracleStep_tape_bounds_step hsub hlastMem huIcc hnonblank
-        exact ⟨fun i => by simpa [RelSeries.last_snoc] using hu' i,
-          fun i z => by simpa [RelSeries.last_snoc] using hnb' i z,
+        refine ⟨fun i z hz => ?_, fun i z hz => ?_,
           by simpa [RelSeries.last_snoc, Config.step] using hans⟩
+        · have hpos : ((p.snoc _ hstep).last.tapes.workTapePos i) =
+              p.last.tapes.workTapePos i + ((action.workTapes i).2 : ℤ) := by
+            rw [RelSeries.last_snoc]; rfl
+          rw [hpos] at hz
+          by_cases hzc : z = p.last.tapes.workTapePos i + ((action.workTapes i).2 : ℤ)
+          · exact hzc ▸ hlastMem i
+          · refine hsub i (huIcc i ?_)
+            have hbd : -1 ≤ ((action.workTapes i).2 : ℤ) ∧
+                ((action.workTapes i).2 : ℤ) ≤ 1 := by
+              rcases (action.workTapes i).2 with _ | _ | _ <;> decide
+            simp only [Set.mem_uIcc] at hz ⊢
+            omega
+        · rw [RelSeries.last_snoc] at hz
+          by_cases hzp : z = p.last.tapes.workTapePos i
+          · exact hsub i (huIcc i (hzp ▸ Set.right_mem_uIcc))
+          · refine hsub i (hnonblank i z ?_)
+            cases hw : (action.workTapes i).1 <;>
+              simpa [Config.step, Action.apply, hw, Function.update, hzp] using hz
 
 /-- Every view reachable under the logarithmic work-space bound fits below the fixed radix. -/
 theorem oracleView_fits {M : MultiTapeMachine k Bool State Unit Set}
@@ -142,7 +128,9 @@ theorem oracleView_fits {M : MultiTapeMachine k Bool State Unit Set}
     Fits (radix (radixExponent State c) w.length) (registers v) := by
   set S := c * (Nat.log2 w.length + 1)
   set B := radix (radixExponent State c) w.length
-  have hD : 2 ≤ radixExponent State c := by simp only [radixExponent]; omega
+  have hD : 2 ≤ radixExponent State c := by
+    simp only [radixExponent]
+    omega
   have hbase : w.length + 2 ≤ B :=
     (pow_one (w.length + 2)).symm.trans_le (Nat.pow_le_pow_right (by omega) (by omega))
   have hthree : 3 < B := (by decide : 3 < 2 ^ 2).trans_le
@@ -151,13 +139,17 @@ theorem oracleView_fits {M : MultiTapeMachine k Bool State Unit Set}
     have hlog : 2 ^ (Nat.log2 w.length + 1) ≤ (w.length + 2) ^ 2 :=
       (Nat.two_pow_log2_succ_le w.length).trans (by nlinarith)
     calc 3 ^ (4 * S + 1) ≤ 4 ^ (4 * S + 1) := Nat.pow_le_pow_left (by omega) _
-      _ = 2 ^ (8 * S + 2) := by rw [show (4 : ℕ) = 2 ^ 2 by decide, ← pow_mul]; congr 1; ring
+      _ = 2 ^ (8 * S + 2) := by
+          rw [show (4 : ℕ) = 2 ^ 2 by decide, ← pow_mul]
+          congr 1
+          ring
       _ ≤ 2 ^ ((8 * c + 2) * (Nat.log2 w.length + 1)) :=
           Nat.pow_le_pow_right (by omega) (by dsimp only [S]; nlinarith)
       _ = (2 ^ (Nat.log2 w.length + 1)) ^ (8 * c + 2) := by rw [← pow_mul, mul_comm]
       _ ≤ ((w.length + 2) ^ 2) ^ (8 * c + 2) := Nat.pow_le_pow_left hlog _
       _ ≤ B := by
-          rw [← pow_mul]; exact Nat.pow_le_pow_right (by omega) (by simp [radixExponent]; omega)
+          rw [← pow_mul]
+          exact Nat.pow_le_pow_right (by omega) (by simp only [radixExponent]; omega)
   obtain ⟨huIcc, hnonblank, -⟩ := oracleRunPath_tape_bounds p.toRunPath p.head_eq
   have hnatAbs (i : Fin k) {z : ℤ} (hz : z ∈ oracleVisitedByTapeHead p.toRunPath i) :
       z.natAbs < S := by
@@ -166,7 +158,7 @@ theorem oracleView_fits {M : MultiTapeMachine k Bool State Unit Set}
         (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)).trans (hs p).1
     obtain ⟨j, -, rfl⟩ := Finset.mem_image.mp hz
     have htake := (oracleRunPath_tape_bounds (p.toRunPath.take j)
-      (by rw [RelSeries.head_take]; exact p.head_eq)).1 i
+      ((RelSeries.head_take ..).trans p.head_eq)).1 i
     rw [RelSeries.last_take] at htake
     have hcard : (Finset.uIcc (0 : ℤ) ((p.toRunPath j).tapes.workTapePos i)).card ≤
         (oracleVisitedByTapeHead p.toRunPath i).card :=
@@ -174,9 +166,11 @@ theorem oracleView_fits {M : MultiTapeMachine k Bool State Unit Set}
         have hy' : y ∈ Set.uIcc (0 : ℤ) ((p.toRunPath j).tapes.workTapePos i) :=
           Finset.coe_uIcc (0 : ℤ) _ ▸ Finset.mem_coe.mpr hy
         obtain ⟨m, -, rfl⟩ := Finset.mem_image.mp (htake hy')
-        have hm := m.isLt; simp only [RelSeries.take_length] at hm
+        have hm := m.isLt
+        simp only [RelSeries.take_length] at hm
         exact Finset.mem_image.mpr ⟨⟨m.val, by omega⟩, Finset.mem_univ _, rfl⟩
-    rw [Int.card_uIcc, sub_zero] at hcard; omega
+    rw [Int.card_uIcc, sub_zero] at hcard
+    omega
   intro r
   cases r with
   | inputPos => exact v.inputPos.isLt.trans_le (hrep.input ▸ hbase)
