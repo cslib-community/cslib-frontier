@@ -27,16 +27,24 @@ of queries by `List.insertionSort` with respect to `selectorCovers g` produces a
 (`Cslib.Complexity.selectorChain`) whose members of `A` occupy a single prefix `0, ..., k - 1`
 (`Cslib.Complexity.exists_cut_selectorChain`).
 
-For a polynomial-time positive truth-table reduction to a `P`-selective set `B`, sorting the
-combined query batch of two inputs `(x, y)` collapses every monotone combiner to a monotone Boolean
-sequence over the `r x + r y + 1` possible cuts. Comparing these two monotone sequences in
-polynomial time yields a Boolean selector for the source language, showing that `PSel` is downward
-closed under polynomial-time positive, disjunctive, and conjunctive truth-table reductions
+For a deterministic polynomial-time positive truth-table reduction to a `P`-selective set `B`
+(unary query count `r` with no fixed constant bound, indexed queries `q`, and pointwise-monotone
+polynomial-time evaluator `d`, which is positive under inclusion of raw-word oracles for the fixed
+query batch), sorting the combined query batch of two inputs `(x, y)` collapses every monotone
+combiner to a monotone Boolean sequence over the `r x + r y + 1` possible cuts. Comparing these
+two monotone sequences in polynomial time yields a Boolean selector for the source language,
+showing that `PSel` is downward closed under polynomial-time positive, disjunctive (empty batch
+`false`), and conjunctive (empty batch `true`) truth-table reductions
 (`Cslib.Complexity.PolyTimePTTReducible.mem_PSel`,
 `Cslib.Complexity.PolyTimeDTTReducible.mem_PSel`,
-`Cslib.Complexity.PolyTimeCTTReducible.mem_PSel`) [HemaspaandraTorenvliet2003]. Combined with
-Selman's theorem (`Cslib.Complexity.SAT.mem_P_of_mem_PSel`) [Selman1979], no `P`-selective set is
-`≤ₚₜₜᵖ`-hard (or `≤_dtt^p`-hard or `≤_ctt^p`-hard) for `NP` unless `P = NP`.
+`Cslib.Complexity.PolyTimeCTTReducible.mem_PSel`), extending the bitstring positive truth-table
+closure of [Selman1982] (Definition 3, Theorem 6(iii)) to arbitrary encodings without `Inhabited` or
+decoder assumptions (the stronger positive adaptive Turing closure of
+[BuhrmanTorenvlietVanEmdeBoas1993], Theorem 1, is not formalized here). Combined with
+`Cslib.Complexity.SAT.mem_P_of_mem_PSel` [Selman1979] and Cook–Levin, no `P`-selective set is
+`≤ₚₜₜᵖ`-hard (or `≤_dtt^p`-hard or `≤_ctt^p`-hard) for `NP` unless `P = NP` ([Selman1982],
+Theorem 6(iv); cf. [BuhrmanTorenvlietVanEmdeBoas1993], Corollary 7 for positive adaptive Turing
+reductions).
 
 ## Main definitions
 
@@ -67,8 +75,10 @@ Selman's theorem (`Cslib.Complexity.SAT.mem_P_of_mem_PSel`) [Selman1979], no `P`
 
 * [A. L. Selman, *P-selective sets, tally languages, and the behavior of polynomial time
   reducibilities on NP*][Selman1979]
-* [L. A. Hemaspaandra and L. Torenvliet, *Theory of Semi-Feasible
-  Algorithms*][HemaspaandraTorenvliet2003]
+* [A. L. Selman, *Analogues of Semirecursive Sets and Effective Reducibilities to the Study of NP
+  Complexity*][Selman1982]
+* [H. Buhrman, L. Torenvliet, and P. van Emde Boas, *Twenty Questions to a
+  P-Selector*][BuhrmanTorenvlietVanEmdeBoas1993]
 -/
 
 public section
@@ -453,8 +463,10 @@ private theorem computableInPolyTime_pttSelector {α β : Type} {encA : α ↪ L
     (by polytime) (by polytime) (by polytime)
   exact ComputableInPolyTime.anyWithInput (by polytime) (by polytime)
 
-/-- **`PSel` is closed downward under unbounded polynomial-time positive truth-table reductions**
-(Buhrman–Torenvliet–van Emde Boas; see [HemaspaandraTorenvliet2003]). Sorting the combined queries
+/-- **`PSel` is closed downward under unbounded polynomial-time positive truth-table reductions**,
+extending [Selman1982] (Definition 3 and Theorem 6(iii), pp. 41–44) to arbitrary injective
+encodings without `Inhabited` or decoder assumptions (cf. [BuhrmanTorenvlietVanEmdeBoas1993],
+Theorem 1, p. 202, for the stronger positive adaptive Turing closure). Sorting the combined queries
 of two inputs `(x, y)` collapses both monotone combiners to monotone functions of the cut index
 `t ≤ r x + r y`, yielding a polynomial-time Boolean selector. -/
 theorem PolyTimePTTReducible.mem_PSel {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
@@ -528,8 +540,10 @@ theorem SAT.mem_P_of_polyTimePTTReducible_mem_PSel {β : Type} {encB : β ↪ Li
     SAT ∈ P encCNF :=
   SAT.mem_P_of_mem_PSel (hred.mem_PSel hB)
 
-/-- **No `P`-selective set is `≤ₚₜₜᵖ`-hard for `NP` unless `P = NP`** [Selman1979],
-[HemaspaandraTorenvliet2003]. -/
+/-- **No `P`-selective set is `≤ₚₜₜᵖ`-hard for `NP` unless `P = NP`**, extending [Selman1982]
+(Theorem 6(iv), pp. 43–44) to arbitrary encodings via `SAT.mem_P_of_mem_PSel` [Selman1979] and
+Cook–Levin (cf. [BuhrmanTorenvlietVanEmdeBoas1993], Corollary 7, p. 204, for positive adaptive
+Turing hardness). -/
 theorem P_eq_NP_of_mem_PSel_of_ptt {β : Type} {encB : β ↪ List Bool} {B : Set β}
     (hred : PolyTimePTTReducible encCNF encB SAT B) (hB : B ∈ PSel encB)
     {α : Type} (enc : α ↪ List Bool) :

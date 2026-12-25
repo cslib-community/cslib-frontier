@@ -26,42 +26,55 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Downward self-reducibility, `PSPACE`, and `P`-selective sets
 
-A set `A` is *downward self-reducible* (`Cslib.Complexity.DownwardSelfReducible`) when a
-polynomial-time deterministic oracle program decides `A` relative to `enc '' A` while every oracle
-query made on input `a` encodes an instance `b` of strictly smaller encoded length
-`(enc b).length < (enc a).length` [Balcazar1990], [HemaspaandraTorenvliet2003].
+A set `A` is *downward self-reducible* (`Cslib.Complexity.DownwardSelfReducible`) in the strict
+length-decreasing specialization when a deterministic, polynomially clocked multi-tape oracle
+program decides `A` relative to exact 1-bit membership in `enc '' A` while every oracle query made
+along the actual oracle run on input `a` encodes an instance `b` of strictly smaller encoded length
+`(enc b).length < (enc a).length` ([MeyerPaterson1979], Definitions 4–5; [BuhrmanTorenvliet1996],
+Definitions 1, 2, and 4). General order-parametric downward self-reducibility (allowing
+equal-length queries under a polynomial-time decidable, polynomially well-founded, length-related
+order) remains open.
 
-This module establishes the two central structural theorems relating downward self-reducibility to
-`PSPACE` and `P`-selectivity, together with concrete witnesses and disjunctive/conjunctive
-specializations:
+This module establishes the two central structural theorems relating strict length-decreasing
+downward self-reducibility to `PSPACE` and `P`-selectivity, together with concrete witnesses and
+disjunctive/conjunctive specializations:
 
 1. **Downward self-reducible sets lie in `PSPACE`**
-   (`Cslib.Complexity.DownwardSelfReducible.mem_PSPACE`): an explicit-stack depth-first evaluator
-   simulates the clocked oracle machine recursively whenever a query has strictly shorter length.
-   Recursion depth is at most `(enc a).length + 1`, so the stack occupies polynomial space and
-   terminates within `2 ^ ((clock L + 2) * (L + 1))` stack transitions.
+   (`Cslib.Complexity.DownwardSelfReducible.mem_PSPACE`, formalizing the classical DFS inclusion
+   stated in [Balcazar1988], p. 40 and [BuhrmanTorenvliet1996], p. 210): an explicit-stack
+   depth-first evaluator simulates the clocked oracle machine recursively whenever a query has
+   strictly shorter length. Recursion depth is at most `(enc a).length + 1`, so the stack occupies
+   polynomial space and terminates within `2 ^ ((clock L + 2) * (L + 1))` stack transitions.
 2. **Self-reducible `P`-selective sets lie in `P`**:
    * Disjunctively and conjunctively downward self-reducible `P`-selective sets lie in `P` for
      every encoding `enc` (`Cslib.Complexity.DisjunctiveDownwardSelfReducible.mem_P_of_mem_PSel`,
-     `Cslib.Complexity.ConjunctiveDownwardSelfReducible.mem_P_of_mem_PSel`), by iteratively
-     replacing the current instance with the selector winner or loser of its shorter queries.
-   * General (adaptive Turing) downward self-reducible `P`-selective sets lie in `P`
-     (`Cslib.Complexity.DownwardSelfReducible.mem_P_of_mem_PSel` on `encBits`, and
-     `Cslib.Complexity.DownwardSelfReducible.mem_P_of_mem_PSel_of_range_mem_P` for every encoding
-     whose range lies in `P`), via Buhrman–Torenvliet's two-oracle compression (`C(x)` and `B(x)`),
-     which in one polynomial-time step either decides `x ∈ A` directly or produces a strictly
-     shorter query `q` equivalent to `x` (`x ∈ A ↔ q ∈ A`).
-   * On `encBits`, this yields the exact characterization
-     `A ∈ P encBits ↔ DownwardSelfReducible encBits A ∧ A ∈ PSel encBits`
+     `Cslib.Complexity.ConjunctiveDownwardSelfReducible.mem_P_of_mem_PSel`), using strictly shorter
+     typed queries and a separate deterministic polynomial-time base check at zero queries, proved
+     directly via a selector fold and its complement dual independently of
+     `Set.range enc ∈ P encBits`.
+   * Strict length-decreasing adaptive downward self-reducible `P`-selective sets lie in `P`
+     (`Cslib.Complexity.DownwardSelfReducible.mem_P_of_mem_PSel` on `encBits`), specializing
+     [BuhrmanTorenvliet1996] (Corollary 5, p. 213) via two-oracle compression (`C(x)` and `B(x)`),
+     which answers off-path nondecreasing queries locally with `false` without altering the true run
+     and in one polynomial-time step either decides `x ∈ A` directly or produces a strictly shorter
+     query `q` equivalent to `x` (`x ∈ A ↔ q ∈ A`).
+   * As a library transport extension over arbitrary encodings whose range lies in `P`
+     (`Set.range enc ∈ P encBits`),
+     `Cslib.Complexity.DownwardSelfReducible.mem_P_of_mem_PSel_of_range_mem_P` lifts the typed
+     selector and self-reduction to all bitstrings by handling malformed encodings.
+   * On `encBits`, this yields the strict length-decreasing specialization of the exact
+     characterization `A ∈ P encBits ↔ DownwardSelfReducible encBits A ∧ A ∈ PSel encBits`
      (`Cslib.Complexity.mem_P_iff_downwardSelfReducible_and_mem_PSel`).
 3. **`SAT` is disjunctively downward self-reducible**
    (`Cslib.Complexity.SAT.disjunctiveDownwardSelfReducible`,
-   `Cslib.Complexity.SAT.downwardSelfReducible`), via `Cslib.Logic.PL.CNF.restrict`, which deletes
+   `Cslib.Complexity.SAT.downwardSelfReducible`), witnessing the classical branching construction
+   ([MeyerPaterson1979], Definition 5, p. 4) via `Cslib.Logic.PL.CNF.restrict`, which deletes
    satisfied clauses and false literal occurrences and therefore strictly shrinks `encCNF`.
 
 ## Main definitions
 
-* `Cslib.Complexity.DownwardSelfReducible`: adaptive polynomial-time downward self-reducibility.
+* `Cslib.Complexity.DownwardSelfReducible`: strict length-decreasing adaptive polynomial-time
+  downward self-reducibility.
 * `Cslib.Complexity.DisjunctiveDownwardSelfReducible`,
   `Cslib.Complexity.ConjunctiveDownwardSelfReducible`: disjunctive and conjunctive downward
   self-reducibility.
@@ -74,20 +87,21 @@ specializations:
   `Cslib.Complexity.ConjunctiveDownwardSelfReducible.mem_P_of_mem_PSel`: disjunctive and
   conjunctive downward self-reducible `P`-selective sets lie in `P` for every encoding.
 * `Cslib.Complexity.DownwardSelfReducible.mem_P_of_mem_PSel`,
-  `Cslib.Complexity.DownwardSelfReducible.mem_P_of_mem_PSel_of_range_mem_P`: general downward
-  self-reducible `P`-selective sets lie in `P`.
-* `Cslib.Complexity.mem_P_iff_downwardSelfReducible_and_mem_PSel`: `P = DSR ∩ PSel` on bitstrings.
+  `Cslib.Complexity.DownwardSelfReducible.mem_P_of_mem_PSel_of_range_mem_P`: strict
+  length-decreasing downward self-reducible `P`-selective sets lie in `P` on bitstrings (and on
+  arbitrary encodings via range-decidable transport).
+* `Cslib.Complexity.mem_P_iff_downwardSelfReducible_and_mem_PSel`: `P = DSR ∩ PSel` on bitstrings
+  (strict length-decreasing specialization).
 * `Cslib.Complexity.SAT.disjunctiveDownwardSelfReducible`,
   `Cslib.Complexity.SAT.downwardSelfReducible`: `SAT` is (disjunctively) downward self-reducible.
 
 ## References
 
-* [J. L. Balcázar, *Self-Reducibility*][Balcazar1990]
+* [A. R. Meyer and M. S. Paterson, *With What Frequency Are Apparently Intractable Problems
+  Difficult?*][MeyerPaterson1979]
+* [J. L. Balcázar, *Logspace Self-Reducibility*][Balcazar1988]
 * [H. Buhrman and L. Torenvliet, *P-Selective Self-Reducible Sets: A New Characterization of
   P*][BuhrmanTorenvliet1996]
-* [L. A. Hemaspaandra and L. Torenvliet, *Theory of Semi-Feasible
-  Algorithms*][HemaspaandraTorenvliet2003]
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09]
 -/
 
 public section
@@ -98,9 +112,12 @@ open Cslib.Logic.PL Cslib.Probability _root_.Turing _root_.Turing.MultiTapeTM
 
 /-! ### Definitions and basic closure properties -/
 
-/-- `A` is *downward self-reducible* with respect to `enc`: a deterministic polynomial-time oracle
-program decides `A` relative to `enc '' A` while every oracle request made on input `a` encodes
-an instance `b` of strictly shorter encoded length `(enc b).length < (enc a).length`. -/
+/-- `A` is *downward self-reducible* with respect to `enc` (strict length-decreasing
+specialization): a deterministic, polynomially clocked oracle program decides `A` relative to exact
+1-bit membership in `enc '' A` while every oracle request made along the actual oracle run on
+input `a` encodes an instance `b` of strictly shorter encoded length
+`(enc b).length < (enc a).length` (general length-related orders allowing equal-length queries are
+left open). -/
 @[expose] def DownwardSelfReducible {α : Type} (enc : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ program : α → WordQueryComp Unit Bool,
     IsOraclePolyTimeOn enc encBool program ∧
@@ -749,10 +766,11 @@ private theorem dsrEvalStep_output_and_space {α : Type} {enc : α ↪ List Bool
   · rw [hafter j hj]
     exact dsrEvalState_enc_le hcf (Nat.zero_le _) (fun _ hmem => nomatch hmem)
 
-/-- **Downward self-reducible sets lie in `PSPACE`** (Meyer–Paterson; Balcázar). An explicit-stack
-depth-first evaluator simulates the downward self-reduction recursively with stack depth at most
-`(enc a).length + 1`, requiring polynomial space and at most `2 ^ ((clock L + 2) * (L + 1))`
-steps. -/
+/-- **Downward self-reducible sets lie in `PSPACE`** (formalizing the classical DFS inclusion
+stated in [Balcazar1988], p. 40 and [BuhrmanTorenvliet1996], p. 210, under strict length descent;
+cf. [MeyerPaterson1979]). An explicit-stack depth-first evaluator simulates the downward
+self-reduction recursively with stack depth at most `(enc a).length + 1`, requiring polynomial
+workspace and at most `2 ^ ((clock L + 2) * (L + 1))` steps. -/
 theorem DownwardSelfReducible.mem_PSPACE {α : Type} {enc : α ↪ List Bool} {A : Set α}
     (h : DownwardSelfReducible enc A) : A ∈ PSPACE enc := by
   classical
@@ -870,9 +888,10 @@ private theorem computableInPolyTime_disjStep {α : Type} {enc : α ↪ List Boo
   unfold disjStep
   polytime
 
-/-- **Disjunctively downward self-reducible `P`-selective sets lie in `P`**, for every encoding:
-at each step, fold the selector over the strictly shorter queries to keep a single equivalent
-instance, terminating in at most `(enc a).length + 1` steps. -/
+/-- **Disjunctively downward self-reducible `P`-selective sets lie in `P`**, for every encoding
+(independently of `Set.range enc ∈ P encBits`): at each step, fold the selector over the strictly
+shorter queries to keep a single equivalent instance, terminating in at most `(enc a).length + 1`
+steps. -/
 theorem DisjunctiveDownwardSelfReducible.mem_P_of_mem_PSel {α : Type} {enc : α ↪ List Bool}
     {A : Set α} (hdown : DisjunctiveDownwardSelfReducible enc A) (hPSel : A ∈ PSel enc) :
     A ∈ P enc := by
@@ -902,8 +921,9 @@ theorem DisjunctiveDownwardSelfReducible.mem_P_of_mem_PSel {α : Type} {enc : α
           (List.mem_map.mpr ⟨m, List.mem_range.mpr (by omega), rfl⟩), hmA⟩
     simp [disjStep, hr0, tail, win, hwin_eq ▸ hlen a j hj, hwin_iff]
 
-/-- **Conjunctively downward self-reducible `P`-selective sets lie in `P`**, for every encoding,
-by De Morgan duality with `DisjunctiveDownwardSelfReducible.mem_P_of_mem_PSel`. -/
+/-- **Conjunctively downward self-reducible `P`-selective sets lie in `P`**, for every encoding
+(independently of `Set.range enc ∈ P encBits`), by De Morgan duality with
+`DisjunctiveDownwardSelfReducible.mem_P_of_mem_PSel`. -/
 theorem ConjunctiveDownwardSelfReducible.mem_P_of_mem_PSel {α : Type} {enc : α ↪ List Bool}
     {A : Set α} (hdown : ConjunctiveDownwardSelfReducible enc A) (hPSel : A ∈ PSel enc) :
     A ∈ P enc := by
@@ -1286,9 +1306,11 @@ private theorem btStep_spec {k : ℕ} {Control : Type} {A : Set (List Bool)}
       (fun hxA hagree => houtC
         ((btSimRun_out_eq_true_iff_of_agree machine c d htree hshort hdec oC x hagree).mpr hxA))
 
-/-- **Downward self-reducible `P`-selective sets lie in `P`** (Buhrman–Torenvliet; see
-[HemaspaandraTorenvliet2003]). Iterating the two-oracle compression step `btStep` at most
-`x.length + 1` times decides `x ∈ A` in polynomial time. -/
+/-- **Strict length-decreasing downward self-reducible `P`-selective sets lie in `P`**
+([BuhrmanTorenvliet1996], Corollary 5, p. 213, specialized to strict length descent; general
+length-related orders allowing equal-length queries remain open). Iterating the two-oracle
+compression step `btStep` (which answers off-path nondecreasing queries locally with `false`
+without changing the true run) at most `x.length + 1` times decides `x ∈ A` in polynomial time. -/
 theorem DownwardSelfReducible.mem_P_of_mem_PSel {A : Set (List Bool)}
     (hdown : DownwardSelfReducible encBits A) (hPSel : A ∈ PSel encBits) : A ∈ P encBits := by
   obtain ⟨program, hcert, hshort, hdec⟩ := downwardSelfReducible_bits_iff.mp hdown
@@ -1298,8 +1320,9 @@ theorem DownwardSelfReducible.mem_P_of_mem_PSel {A : Set (List Bool)}
     (computableInPolyTime_btStep machine c d hg)
     (btStep_spec machine c d htree hshort hdec hsel)
 
-/-- Exact bitstring characterization: `P` is the intersection of downward self-reducible sets and
-`P`-selective sets. -/
+/-- Exact bitstring characterization (strict length-decreasing specialization of
+[BuhrmanTorenvliet1996], Corollary 5, p. 213): `P` is the intersection of downward self-reducible
+sets and `P`-selective sets. -/
 theorem mem_P_iff_downwardSelfReducible_and_mem_PSel {A : Set (List Bool)} :
     A ∈ P encBits ↔ DownwardSelfReducible encBits A ∧ A ∈ PSel encBits :=
   ⟨fun h => ⟨DownwardSelfReducible.of_mem_P h, P_subset_PSel h⟩,
@@ -1395,8 +1418,9 @@ theorem DownwardSelfReducible.image_of_range_mem_P {α : Type} {enc : α ↪ Lis
       rintro ⟨a, _, rfl⟩
       exact hv ((hV (enc a)).mp ⟨a, rfl⟩)
 
-/-- **General downward self-reducible `P`-selective sets lie in `P`** for every encoding whose
-range is decidable in `P`. -/
+/-- **Strict length-decreasing downward self-reducible `P`-selective sets lie in `P`** for an
+arbitrary encoding `enc` as a library transport extension via `Set.range enc ∈ P encBits` (handling
+malformed bitstrings outside `Set.range enc`). -/
 theorem DownwardSelfReducible.mem_P_of_mem_PSel_of_range_mem_P {α : Type} {enc : α ↪ List Bool}
     {A : Set α} (hdown : DownwardSelfReducible enc A) (hPSel : A ∈ PSel enc)
     (hrange : Set.range enc ∈ P encBits) : A ∈ P enc := by
@@ -1440,9 +1464,10 @@ private theorem length_encCNF_restrict_lt {v : ℕ} (val : Bool) {φ : CNF ℕ} 
           length_encList_sublist (encProd encNat encBool) List.filter_sublist
         enc_len [encCNF, encList_cons, encClause] at hlt hc₀_le ⊢
 
-/-- **`SAT` is disjunctively downward self-reducible**: variable-free formulas are decided
-directly, and any formula with a variable `v` is satisfiable iff `CNF.restrict φ v false` or
-`CNF.restrict φ v true` is satisfiable, both having strictly shorter `encCNF` encodings. -/
+/-- **`SAT` is disjunctively downward self-reducible** (matching the `SAT` branching construction
+in [MeyerPaterson1979], Definition 5, p. 4): variable-free formulas are decided directly, and any
+formula with a variable `v` is satisfiable iff `CNF.restrict φ v false` or `CNF.restrict φ v true`
+is satisfiable, both having strictly shorter `encCNF` encodings. -/
 theorem disjunctiveDownwardSelfReducible : DisjunctiveDownwardSelfReducible encCNF SAT := by
   let r (φ : CNF ℕ) : ℕ := if φ.vars.isEmpty then 0 else 2
   let q (p : CNF ℕ × ℕ) : CNF ℕ := CNF.restrict p.1 (p.1.vars.headD 0) (p.2 == 0)
