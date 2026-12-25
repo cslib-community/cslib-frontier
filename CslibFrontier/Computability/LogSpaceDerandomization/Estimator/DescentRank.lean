@@ -41,7 +41,7 @@ that of the group, and the route that a walk node calls has a smaller rank than 
   below the groups of a row.
 -/
 
-public section
+@[expose] public section
 
 namespace Cslib.LogSpaceDerandomization.HierarchyParams.H4RankEnvironment
 
@@ -80,7 +80,7 @@ def eRank : Node → ℕ ×ₗ ℕ
 /-- The nodes whose predecessor step runs the inverse route of a group: the walks after the first
 group of a row and the chosen nodes. The edge procedure at them ranks the predecessor step above
 the inverse route. -/
-@[expose] def routesBack : Node → Bool
+def routesBack : Node → Bool
   | .walk _ (_ + 1) _ | .chosen _ _ _ => true
   | _ => false
 

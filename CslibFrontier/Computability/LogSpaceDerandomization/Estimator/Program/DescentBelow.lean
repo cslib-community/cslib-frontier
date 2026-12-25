@@ -31,7 +31,6 @@ bounded there.
 
 ## Main results
 
-* `PositionDescent.below_step_need`: the need of the step procedure below a group.
 * `PositionDescent.below_nodeNeed`: the budget of the edge procedure at a legal node below a
   group, away from its entry nodes for the predecessor step, by the needs of the row procedures
   that the visit reaches.
@@ -102,7 +101,7 @@ row of `rs`, the step calls the route at a later group of that row (`hRoute`), a
 procedure from the group `ℓ` on (`hRow`), or a row procedure of a row opened there; if each of
 these, plus `β ≥ 32 α` times the slack of its group, needs at most `X`, the step needs at most
 `X` plus a constant. -/
-theorem below_step_need (hBud : D.Budgeted budget slack α) (hβ : 32 * α ≤ β) {k : Node}
+private theorem below_step_need (hBud : D.Budgeted budget slack α) (hβ : 32 * α ≤ β) {k : Node}
     (hk : D.NodeLegal root k) (hb : Below rs ℓ k) :
     16 * (2 * D.sCall k + 1) + 1 + stepNeed nRow nRoute k ≤ X + 32 * Nat.size D.tokens + 145 := by
   obtain ⟨c, ℓ', hbits, hX⟩ : ∃ c ℓ', k.callBits ≤ α * slack c ℓ' ∧
@@ -221,8 +220,7 @@ include hRow hRoute in
 /-- **The need of the edge procedure below a group**: at a legal node below the group `ℓ` of the
 row of `rs`, the step, and away from the entry nodes the predecessor procedure at each index, need
 at most `X` plus a constant, if the row procedures that a visit from that group reaches need at
-most `X` less `β ≥ 128 α` times the slack of their group (`PositionDescent.below_step_need`,
-`PositionDescent.below_pre_need`). -/
+most `X` less `β ≥ 128 α` times the slack of their group. -/
 theorem below_nodeNeed (hBud : D.Budgeted budget slack α) (hs0 : ∀ c, slack c 0 ≤ 1)
     (hs1 : ∀ c ℓ, slack c ℓ ≤ slack c (ℓ + 1)) (hs2 : ∀ c ℓ, slack c (ℓ + 1) ≤ 2 * slack c ℓ)
     (hβ : 128 * α ≤ β) {k : Node} {j : ℕ} (hk : D.NodeLegal root k) (hb : Below rs ℓ k)
