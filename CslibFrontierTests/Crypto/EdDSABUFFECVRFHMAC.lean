@@ -267,8 +267,7 @@ example :
   refine ⟨eddsa_mbs_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0),
     eddsa_ceo_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0),
     eddsa_deo_rom_le _ _ (OracleComp.IsCostBounded.pure _ 0), ?_⟩
-  simpa [dummyNR] using eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23))
-    (g := (1 : ZMod 23)) (by decide)
+  simpa [dummyNR] using eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
     (fun _ => (PMF.uniformOfFintype Bool).map fun m => (m, ())) (δ := (2 : ℝ≥0)⁻¹)
     (fun _ _ m => by
       have hmap : ((PMF.uniformOfFintype Bool).map fun b => (b, ())).map Prod.snd () = 1 := by
@@ -301,7 +300,10 @@ example :
     let D : ZMod 23 → PMF (ZMod 23 × Bool) :=
       fun pk₁ => (PMF.uniformOfFintype (ZMod 23)).map fun u => (u + pk₁, decide (pk₁ = 1))
     (Game.succProbability (eddsaNRGame (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23)
-        D cmaNRAdversary) : ℝ) ≤ 5 / 23 ∧ (5 / 23 : ℝ) < 1 := by
+        D cmaNRAdversary) : ℝ) ≤ 5 / 23 ∧
+      (Game.succProbability (eddsaNRGame (Function.Embedding.refl (ZMod 23)) (0 : ZMod 23)
+        D cmaNRAdversary) : ℝ) ≤ 5 / 23 ∧
+      (5 / 23 : ℝ) < 1 := by
   intro D
   have hD : ∀ (pk₁ : ZMod 23) (aux : Bool) (m : ZMod 23),
       ((D pk₁) (m, aux)).toNNReal ≤
@@ -337,10 +339,10 @@ example :
     (ProbOracleComp.isCostBounded_query ROMSignature.hashCost (Sum.inl _)).bind fun _ =>
       (ProbOracleComp.isCostBounded_query ROMSignature.hashCost (Sum.inr _)).bind fun _ =>
         OracleComp.IsCostBounded.pure _ 0
-  have hle := eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23)) (g := (1 : ZMod 23)) (by decide)
-    D hD hQs hQro
-  refine ⟨hle.trans_eq ?_, by norm_num⟩
-  norm_num [ZMod.card]
+  have hle₁ := eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23)) (1 : ZMod 23) D hD hQs hQro
+  have hle₀ := eddsa_nr_rom_le (Function.Embedding.refl (ZMod 23)) (0 : ZMod 23) D hD hQs hQro
+  exact ⟨hle₁.trans_eq (by norm_num [ZMod.card]), hle₀.trans_eq (by norm_num [ZMod.card]),
+    by norm_num⟩
 
 -- Unconditional parameter-hypothesis non-vacuity for `eufCma_eddsaNativeROMScheme` and
 -- `sufCma_eddsaStrictNativeROMScheme` via Bertrand primes over `primeFields`, plus concrete
