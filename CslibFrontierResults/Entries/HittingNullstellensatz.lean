@@ -26,17 +26,18 @@ register_result "hitting-dual-decomposition" where
     Cslib.Logic.PL.Hitting.exists_dual_decomposition
   ]
   review := .agentReviewed
-  reviewNote := "Independent agent source and statement audit by a fresh-context Claude Code \
-    agent on 2026-12-24 at commit cd6591b061 (not human review). Checked \
-    Cslib.Logic.PL.Hitting.exists_dual_decomposition and the definitions it uses (toPoly, \
-    cubePoly, val, Vanishes, sparsity, l1, Free, Supp, PartialAssignment.support and Agrees, \
-    Literal.toPolyAssignment) against Braulov–Filmus–Smal, Hitting is Nullstellensatz in \
-    Disguise, arXiv:2612.37676v1 (22 Dec 2026, https://arxiv.org/abs/2612.37676v1): Section 3, \
-    the definitions of succinct polynomials, valid assignments and sparsity, and Lemma 3.1 with \
-    its proof (read in the HTML rendering https://arxiv.org/html/2612.37676v1, which has no page \
-    numbers, through an automated fetch tool that returns paraphrases); the PDF, page numbers and \
-    the Lean proofs were not inspected, and the remark that the construction is algorithmic is \
-    not formalized."
+  reviewNote := "Independent agent source checks (not human review). A six-point check by Codex \
+    (AI agent, not an author) read Braulov–Filmus–Smal, Hitting is Nullstellensatz in Disguise, \
+    arXiv:2612.37676v1 (22 Dec 2026) directly in the PDF, Section 3, Lemma 3.1 (printed \
+    pp. 10–11, https://arxiv.org/pdf/2612.37676v1#page=10), against \
+    Cslib.Logic.PL.Hitting.exists_dual_decomposition at commit cd6591b061; it records that the \
+    algorithmic remark of the source is outside the formalization \
+    (https://github.com/cslib-community/cslib-frontier/issues/22133#issuecomment-8052751632). A \
+    second check by a fresh-context Claude Code agent on 2026-12-24 compared the same theorem \
+    and the definitions it uses (toPoly, cubePoly, val, Vanishes, sparsity, l1, Free, Supp, \
+    PartialAssignment.support and Agrees, Literal.toPolyAssignment) with the definitions of \
+    Section 3 and Lemma 3.1 in the HTML rendering (https://arxiv.org/html/2612.37676v1); it did \
+    not inspect the Lean proofs."
   scope := "A table of coefficients P on partial assignments of the variables (a multilinear \
     polynomial in the twin variables x_v = X (v, true), x̄_v = X (v, false) with no monomial \
     containing both, Cslib.Logic.PL.Hitting.toPoly) supported on a finite set S of variables, \
