@@ -39,6 +39,10 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
   `Cslib.Crypto.Protocols.UC.encPVWSendMsg`, `Cslib.Crypto.Protocols.UC.pvwSendMsgDecoder`,
   `Cslib.Crypto.Protocols.UC.encOTBoolMsgs`, `Cslib.Crypto.Protocols.UC.otBoolMsgsDecoder`,
   `Cslib.Crypto.Protocols.UC.encOTStatus`, `Cslib.Crypto.Protocols.UC.otStatusDecoder`.
+* `Cslib.Crypto.Protocols.UC.otInputEquiv`, `Cslib.Crypto.Protocols.UC.otOutputEquiv`,
+  `Cslib.Crypto.Protocols.UC.otInputBoolEquiv`, `Cslib.Crypto.Protocols.UC.otOutputBoolEquiv`,
+  `Cslib.Crypto.Protocols.UC.otBackdoorEquiv`, `Cslib.Crypto.Protocols.UC.otBackdoorReplyEquiv`:
+  message-parametric and Boolean/backdoor port equivalences for `fot`.
 * `Cslib.Crypto.Protocols.UC.fotBoolPartyPort`, `Cslib.Crypto.Protocols.UC.fotBoolBackPort`,
   `Cslib.Crypto.Protocols.UC.fotBoolIdealNetPort`, `Cslib.Crypto.Protocols.UC.pvwOTRawNetPort`,
   `Cslib.Crypto.Protocols.UC.pvwOTRealNetPort`.
@@ -49,6 +53,9 @@ word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equivalence with I
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.finite_otStatus`, `Cslib.Crypto.Protocols.UC.finite_otInputBool`,
+  `Cslib.Crypto.Protocols.UC.finite_otOutputBool`,
+  `Cslib.Crypto.Protocols.UC.finite_otBackdoorReply`: finiteness witnesses for `fot` port types.
 * `Cslib.Crypto.Protocols.UC.length_fotBoolPartyPort_reply_le`,
   `Cslib.Crypto.Protocols.UC.length_pvwOTRealNetPort_reply_le`: encoded reply-length bounds.
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_pvwOTNetQElim`: polynomial-time query case
@@ -99,20 +106,32 @@ dec_structure encOTStatus otStatusDecoder : OTStatus where
   senderReady : Decoder.bool, receiverReady : Decoder.bool,
   delivered : Decoder.bool, aborted : Decoder.bool
 
-/-! ### Finiteness witnesses for `fot Bool` port types -/
+/-! ### Shared port equivalences and finiteness witnesses for `fot` -/
+
+/-- Message-parametric equivalence between `OTInput M` and `OTMessages M ⊕ Option Bool`
+(`send msgs ↦ .inl msgs`, `choose b ↦ .inr (some b)`, `query ↦ .inr none`). -/
+@[expose] def otInputEquiv (M : Type) : OTInput M ≃ OTMessages M ⊕ Option Bool :=
+  port_equiv% (OTInput M ≃ OTMessages M ⊕ Option Bool)
+    | .send msgs <=> .inl msgs
+    | .choose b <=> .inr (some b)
+    | .query <=> .inr none
+
+/-- Message-parametric equivalence between `OTOutput M` and `Option M`
+(`delivered msg ↦ some msg`, `aborted ↦ none`). -/
+@[expose] def otOutputEquiv (M : Type) : OTOutput M ≃ Option M :=
+  port_equiv% (OTOutput M ≃ Option M)
+    | .delivered msg <=> some msg
+    | .aborted <=> none
 
 /-- Equivalence between `OTInput Bool` and the binary-encoded sum
-`OTMessages Bool ⊕ Option Bool`. -/
-@[expose] port_equiv otInputBoolEquiv : OTInput Bool ≃ OTMessages Bool ⊕ Option Bool where
-  | .send msgs <=> .inl msgs
-  | .choose b <=> .inr (some b)
-  | .query <=> .inr none
+`OTMessages Bool ⊕ Option Bool`, instantiating `otInputEquiv Bool`. -/
+@[expose] def otInputBoolEquiv : OTInput Bool ≃ OTMessages Bool ⊕ Option Bool :=
+  otInputEquiv Bool
 
 /-- Equivalence between `OTOutput Bool` and `Option Bool`
-(`delivered b ↦ some b`, `aborted ↦ none`). -/
-@[expose] port_equiv otOutputBoolEquiv : OTOutput Bool ≃ Option Bool where
-  | .delivered b <=> some b
-  | .aborted <=> none
+(`delivered b ↦ some b`, `aborted ↦ none`), instantiating `otOutputEquiv Bool`. -/
+@[expose] def otOutputBoolEquiv : OTOutput Bool ≃ Option Bool :=
+  otOutputEquiv Bool
 
 /-- Equivalence between `OTBackdoor` and `Option Bool` (`query ↦ none`, `deliver ↦ some false`,
 `abort ↦ some true`). -/
@@ -132,19 +151,23 @@ private theorem finite_otMessagesBool : Finite (OTMessages Bool) :=
     { toFun := fun p => ⟨p.1, p.2⟩, invFun := fun m => (m.m₀, m.m₁),
       left_inv := fun ⟨_, _⟩ => rfl, right_inv := fun ⟨_, _⟩ => rfl }
 
+/-- Finiteness witness for `OTInput Bool`. -/
 theorem finite_otInputBool : Finite (OTInput Bool) := by
   have := finite_otMessagesBool
   exact Finite.of_equiv _ otInputBoolEquiv.symm
 
+/-- Finiteness witness for `OTOutput Bool`. -/
 theorem finite_otOutputBool : Finite (OTOutput Bool) :=
   Finite.of_equiv _ otOutputBoolEquiv.symm
 
-private theorem finite_otStatus : Finite OTStatus :=
+/-- Finiteness witness for `OTStatus`. -/
+theorem finite_otStatus : Finite OTStatus :=
   Finite.of_equiv (Bool × Bool × Bool × Bool)
     { toFun := fun (a, b, c, d) => ⟨a, b, c, d⟩,
       invFun := fun s => (s.senderReady, s.receiverReady, s.delivered, s.aborted),
       left_inv := fun ⟨_, _, _, _⟩ => rfl, right_inv := fun ⟨_, _, _, _⟩ => rfl }
 
+/-- Finiteness witness for `OTBackdoorReply`. -/
 theorem finite_otBackdoorReply : Finite OTBackdoorReply := by
   have := finite_otStatus
   exact Finite.of_equiv _ otBackdoorReplyEquiv.symm
@@ -514,5 +537,32 @@ polynomial time. -/
     ((encPVWRecvMsg_b_polyTime hpk).beq
       (PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd ha
         (encPVWRecvMsg_a_polyTime hpk)))
+
+/-! ### Checked layout pins -/
+
+/- Encoded-word and equivalence pins for `otInputEquiv` / `otOutputEquiv` (at both `Bool` and
+`List Bool`), `fotBoolPartyPort`, `fotBoolBackPort`, and `fotBoolIdealNetPort`. -/
+private example :
+    otInputBoolEquiv = otInputEquiv Bool ∧
+      otOutputBoolEquiv = otOutputEquiv Bool ∧
+      otInputEquiv (List Bool) (.send ⟨[true], [false]⟩) = .inl ⟨[true], [false]⟩ ∧
+      otInputEquiv (List Bool) (.choose true) = .inr (some true) ∧
+      otInputEquiv (List Bool) .query = .inr none ∧
+      otOutputEquiv (List Bool) (.delivered [true, false]) = some [true, false] ∧
+      otOutputEquiv (List Bool) .aborted = none ∧
+      fotBoolPartyPort.query (0, .send ⟨false, true⟩) =
+        [false, false, true, false, false, true] ∧
+      fotBoolPartyPort.query (1, .choose true) = [true, true, false, true, true, true] ∧
+      fotBoolPartyPort.query (1, .query) = [true, true, false, true] ∧
+      fotBoolPartyPort.reply none = [] ∧
+      fotBoolPartyPort.reply (some .aborted) = [true] ∧
+      fotBoolPartyPort.reply (some (.delivered true)) = [true, true, true] ∧
+      fotBoolBackPort.query .query = [] ∧
+      fotBoolBackPort.query .deliver = [true, false] ∧
+      fotBoolBackPort.query .abort = [true, true] ∧
+      fotBoolIdealNetPort.reply (.inr (.status ⟨true, false, false, true⟩)) =
+        [true, true, true, true, false, true, false, false, true, false, false, true] := by
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  decide
 
 end Cslib.Crypto.Protocols.UC

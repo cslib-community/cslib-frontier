@@ -79,6 +79,8 @@ model (not Definition 6 of [Canetti2020]).
   `Cslib.Crypto.Protocols.UC.support_lowerWith_liftRightProgram`, and
   `Cslib.Crypto.Protocols.UC.support_lowerWith_liftSubNet`: `OracleComp.support` transport for
   party-port, right-side, and subroutine-network program lifting.
+* `Cslib.Crypto.Protocols.UC.PPTCertificate.routeCorrupt_step_bounds`: pointwise reply and
+  encoded-state length bound transport through `PPTCertificate.routeCorrupt`.
 * `Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.routeCorrupt`,
   `Cslib.Crypto.Protocols.UC.Protocol.IsPPT.corruptRouter`: static-corruption routing preserves
   strict PPT.
@@ -764,6 +766,150 @@ theorem Protocol.IsPPT.corruptRouter {n : ℕ} {In Out NetQ NetR : Type}
     Protocol.IsPPT (fun κ C => UC.corruptRouter C (π κ C))
       party (WordPort.sum party netPort) :=
   Machine.IsPPTFamily.routeCorrupt hparty h
+
+/-- Library infrastructure (no cited result): transport pointwise per-activation reply and
+encoded-state length bounds on `M` through `PPTCertificate.routeCorrupt`. Any additive bound
+`bound p L` satisfying `bound p L + 1 ≤ bound p (L + 1)` and covering `(party.reply none).length`
+at `L = 0` absorbs the `1`-bit `WordPort.sum` tag on routed requests and replies. -/
+theorem PPTCertificate.routeCorrupt_step_bounds
+    {n : ℕ} {ιI : Type} {I : ιI → Type} {In Out NetQ NetR : Type}
+    {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
+    {iI : WordInterface I}
+    {party : WordPort (Fin n × In) (Option Out)} {netPort : WordPort NetQ NetR}
+    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
+    (cert : PPTCertificate M iI (WordInterface.protocol party netPort))
+    (bound : PPTParam n → ℕ → ℕ)
+    (hsucc : ∀ p L, bound p L + 1 ≤ bound p (L + 1))
+    (hnone : ∀ p, (party.reply none).length ≤ bound p 0)
+    (hpartyStep : ∀ (p : PPTParam n) (i : Fin n) (x : In)
+      (s : (M p.secParam p.corrupted).State) (r : Option Out)
+      (s' : (M p.secParam p.corrupted).State),
+      (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
+        (((M p.secParam p.corrupted).handle (.inl (i, x))).run s)) →
+      (party.reply r).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length + bound p (party.query (i, x)).length ∧
+        ((cert.codec p.secParam p.corrupted).enc s').length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length + bound p (party.query (i, x)).length)
+    (hnetStep : ∀ (p : PPTParam n) (bq : NetQ)
+      (s : (M p.secParam p.corrupted).State) (r : NetR)
+      (s' : (M p.secParam p.corrupted).State),
+      (r, s') ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
+        (((M p.secParam p.corrupted).handle (.inr bq)).run s)) →
+      (netPort.reply r).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length + bound p (netPort.query bq).length ∧
+        ((cert.codec p.secParam p.corrupted).enc s').length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length + bound p (netPort.query bq).length)
+    (p : PPTParam n)
+    (q : (Fin n × In) ⊕ RoutedNetQ n In NetQ)
+    (s : (M p.secParam p.corrupted).State)
+    (y : protocolSpec n In Out (RoutedNetQ n In NetQ) (RoutedNetR Out NetR) q ×
+      (M p.secParam p.corrupted).State)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith iI p.replyBound
+      (((UC.routeCorrupt p.corrupted (M p.secParam p.corrupted)).handle q).run s))) :
+    ((WordInterface.protocol party (WordPort.sum party netPort)).reply q y.1).length ≤
+        (((cert.routeCorrupt hparty).codec p.secParam p.corrupted).enc s).length +
+          bound p
+            ((WordInterface.protocol party (WordPort.sum party netPort)).request q).length ∧
+      (((cert.routeCorrupt hparty).codec p.secParam p.corrupted).enc y.2).length ≤
+        (((cert.routeCorrupt hparty).codec p.secParam p.corrupted).enc s).length +
+          bound p
+            ((WordInterface.protocol party (WordPort.sum party netPort)).request q).length := by
+  dsimp only [PPTCertificate.routeCorrupt]
+  have hzero : ∀ L : ℕ, bound p 0 ≤ bound p L := by
+    intro L
+    induction L with
+    | zero => exact le_rfl
+    | succ k ih => exact ih.trans ((Nat.le_succ _).trans (hsucc p k))
+  rcases y with ⟨r, sy⟩
+  rcases q with ⟨i, x⟩ | (⟨i, x⟩ | bq)
+  · dsimp only [UC.routeCorrupt] at hy
+    by_cases hi : i ∈ p.corrupted
+    · simp only [hi, ↓reduceIte, StateT.run_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      have h0 := hnone p
+      have hz := hzero (party.query (i, x)).length
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, Sum.elim_inl]
+      exact ⟨by omega, Nat.le_add_right _ _⟩
+    · simp only [hi, ↓reduceIte] at hy
+      exact hpartyStep p i x s r sy hy
+  · dsimp only [UC.routeCorrupt, UC.routeNet] at hy
+    by_cases hi : i ∈ p.corrupted
+    · simp only [hi, ↓reduceIte, StateT.run_map] at hy
+      dsimp only [ProbOracleComp.lowerWith] at hy
+      rw [ProbOracleComp.simulate_map] at hy
+      obtain ⟨⟨r0, s'⟩, hr0, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+      obtain ⟨hrep, hst⟩ := hpartyStep p i x s r0 s' hr0
+      have hsuc := hsucc p (party.query (i, x)).length
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+        Sum.elim_inr, encSum_inl, List.length_cons]
+      exact ⟨by omega, by omega⟩
+    · simp only [hi, ↓reduceIte, StateT.run_pure] at hy
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hy)
+      have h0 := hnone p
+      have hz := hzero (party.query (i, x)).length
+      have hsuc := hsucc p (party.query (i, x)).length
+      simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+        Sum.elim_inr, encSum_inl, List.length_cons]
+      exact ⟨by omega, Nat.le_add_right _ _⟩
+  · dsimp only [UC.routeCorrupt, UC.routeNet] at hy
+    rw [StateT.run_map] at hy
+    dsimp only [ProbOracleComp.lowerWith] at hy
+    rw [ProbOracleComp.simulate_map] at hy
+    obtain ⟨⟨r0, s'⟩, hr0, heq⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
+    obtain ⟨hrep, hst⟩ := hnetStep p bq s r0 s' hr0
+    have hsuc := hsucc p (netPort.query bq).length
+    simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, WordPort.sum,
+      Sum.elim_inr, encSum_inr, List.length_cons]
+    exact ⟨by omega, by omega⟩
+
+/- Checked non-vacuity witness for `PPTCertificate.routeCorrupt_step_bounds` over `Machine.id`
+with non-empty oracle interface, exercising all routed channels and corruption branches. -/
+private example :
+    let boolPort : WordPort Bool Bool :=
+      { query := encBool, queryDecoder := Decoder.bool,
+        reply := encBool, replyDecoder := Decoder.bool }
+    let party : WordPort (Fin 2 × Bool) (Option Bool) := WordPort.party boolPort
+    let iU := WordInterface.protocol party boolPort
+    let iR := WordInterface.protocol party (WordPort.sum party boolPort)
+    ∃ cert : PPTCertificate
+        (fun (_ : ℕ) (C : Finset (Fin 2)) =>
+          UC.routeCorrupt C (Machine.id (protocolSpec 2 Bool Bool Bool Bool)))
+        iU iR,
+      ∀ (p : PPTParam 2) q s y,
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith iU p.replyBound
+          (((UC.routeCorrupt p.corrupted
+            (Machine.id (protocolSpec 2 Bool Bool Bool Bool))).handle q).run s)) →
+        (iR.reply q y.1).length ≤
+            ((cert.codec p.secParam p.corrupted).enc s).length + 2 * (iR.request q).length + 2 ∧
+          ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+            ((cert.codec p.secParam p.corrupted).enc s).length +
+              2 * (iR.request q).length + 2 := by
+  intro boolPort party iU iR
+  obtain ⟨cert⟩ := Machine.isPPTFamily_id (n := 2) iU
+  have hparty := WordPort.computable_partyIndex (n := 2) boolPort
+  refine ⟨cert.routeCorrupt hparty, fun p q s y hy => ?_⟩
+  have hb := cert.routeCorrupt_step_bounds hparty (fun _ L => 2 * L + 2)
+    (fun _ _ => by omega) (fun _ => by decide)
+    (fun p i x s r s' _ => by
+      have hr : (party.reply r).length ≤ 2 := by rcases r with _ | (_ | _) <;> decide
+      have hs : ((cert.codec p.secParam p.corrupted).enc s').length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length := by
+        cases s; cases s'; exact le_rfl
+      dsimp only [party, boolPort] at hr ⊢
+      omega)
+    (fun p bq s r s' _ => by
+      have hr : (boolPort.reply r).length ≤ 2 := by cases r <;> decide
+      have hs : ((cert.codec p.secParam p.corrupted).enc s').length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length := by
+        cases s; cases s'; exact le_rfl
+      dsimp only [boolPort] at hr ⊢
+      omega)
+    p q s y hy
+  dsimp only [iR, party, boolPort] at hb ⊢
+  exact ⟨by omega, by omega⟩
 
 /-! ### Hybrid wrapper (`hybridWrap`) -/
 
