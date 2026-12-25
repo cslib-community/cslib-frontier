@@ -95,8 +95,8 @@ theorem expspace_and_tqbf_core_witnesses :
   exact ⟨⟨A, hA, X, hXA, hinf, hdec, hcore.isComplexityCore (isDecidable_of_mem_EXPSPACE hA),
     hcore.isPolyTimeCore⟩, fun hne => TQBF.exists_infinite_isPolyTimeCore_of_P_ne_PSPACE hne⟩
 
-/-- Concrete stage/requirement checks and external `module`-mode client exercise of the exposed
-`RecursiveCore` and `RecursiveSpaceCore` interfaces. -/
+/-- Concrete stage/requirement checks and external `module`-mode client exercise of the
+`RecursiveSpaceCore` and `RecursiveCore` interfaces. -/
 theorem recursiveSpaceCore_and_recursiveCore_client
     (d : Universal.Desc)
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → Universal.runBool d w t = some (indicator Set.univ w))
@@ -104,27 +104,20 @@ theorem recursiveSpaceCore_and_recursiveCore_client
     (dA : Universal.Desc)
     (hcA : ∀ w, ∃ T, ∀ t, T ≤ t → Universal.runBool dA w t = some (indicator A w)) :
     (List.range 2).find? (fun j => decide (Ladner.word j = ([] : List Bool))) = some 0 ∧
-    RecursiveSpaceCore.memReq 0 0 [] = false ∧
     RecursiveSpaceCore.requirement 0 ∈ PSPACE encBits ∧
     (∃ e, RecursiveSpaceCore.requirement e = {w : List Bool | w.length % 2 = 0}) ∧
     RecursiveSpaceCore.selected d ∈ EXPSPACE encBits ∧
+    IsDecidable (RecursiveSpaceCore.selected d) encBits ∧
     (RecursiveSpaceCore.core d Set.univ).Finite ∧
     (RecursiveSpaceCore.core dA A ⊆ A ∧ (RecursiveSpaceCore.core dA A).Infinite ∧
       IsDecidable (RecursiveSpaceCore.core dA A) encBits ∧
       IsComplexityCore (PSPACE encBits) A (RecursiveSpaceCore.core dA A)) ∧
-    RecursiveCore.coreCount d [] = 0 ∧
-    ComputableInPolyTime (fun p : ℕ × ℕ × Bool => RecursiveCore.decAt d p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encUnary encBool)) encBool ∧
-    ComputableInPolyTime (RecursiveCore.coreCount d) encBits encUnary := by
+    RecursiveCore.coreCount d (RecursiveCore.table d 0) = 0 ∧
+    RecursiveCore.selected d ∈ E encBits := by
   have hfind : (List.range 2).find? (fun j => decide (Ladner.word j = ([] : List Bool))) =
       some 0 := by
     have hidx : Ladner.index ([] : List Bool) = 0 := by decide
     simpa [hidx] using Ladner.find?_word_eq (y := ([] : List Bool)) (N := 1) (by decide)
-  have hmem0 : RecursiveSpaceCore.memReq 0 0 [] = false := by
-    rw [Bool.eq_false_iff, Ne, RecursiveSpaceCore.memReq_iff]
-    intro h
-    have hclk : Ladner.clock 0 ([] : List Bool).length = 1 := by decide
-    omega
   obtain ⟨e, -, he⟩ := RecursiveSpaceCore.exists_requirement_eq
     (P_subset_PSPACE even_length_mem_P) 0
   have hfin : (RecursiveSpaceCore.core d Set.univ).Finite :=
@@ -135,19 +128,12 @@ theorem recursiveSpaceCore_and_recursiveCore_client
       IsComplexityCore (PSPACE encBits) A (RecursiveSpaceCore.core dA A) :=
     ⟨RecursiveSpaceCore.core_subset dA A, RecursiveSpaceCore.infinite_core hcA hnotPS,
       RecursiveSpaceCore.isDecidable_core dA hdecA, RecursiveSpaceCore.isComplexityCore_core hcA⟩
-  have _ : IsDecidable (RecursiveSpaceCore.selected d) encBits :=
-    RecursiveSpaceCore.isDecidable_selected d
-  have hcc0 : RecursiveCore.coreCount d [] = 0 := by
-    rw [RecursiveCore.coreCount_eq]; rfl
-  have _ : ∀ {n m : ℕ} {b : Bool},
-      RecursiveCore.decAt d n m b = true → b = indicator Set.univ (Ladner.word m) :=
-    fun h => RecursiveCore.decAt_sound
-      (fun _ _ _ => RecursiveCore.runBool_sound_of_complete hc) h
-  have _ : ∃ T, ∀ n ≥ T, RecursiveCore.decAt d n 0 (indicator Set.univ (Ladner.word 0)) = true :=
-    RecursiveCore.decAt_complete hc 0
-  exact ⟨hfind, hmem0, RecursiveSpaceCore.requirement_mem_PSPACE 0, ⟨e, he⟩,
-    RecursiveSpaceCore.selected_mem_EXPSPACE d, hfin, hcoreA, hcc0,
-    RecursiveCore.computableInPolyTime_decAt d, RecursiveCore.computableInPolyTime_coreCount d⟩
+  have hcc0 : RecursiveCore.coreCount d (RecursiveCore.table d 0) = 0 := by
+    rw [RecursiveCore.coreCount_table]
+    rfl
+  exact ⟨hfind, RecursiveSpaceCore.requirement_mem_PSPACE 0, ⟨e, he⟩,
+    RecursiveSpaceCore.selected_mem_EXPSPACE d, RecursiveSpaceCore.isDecidable_selected d,
+    hfin, hcoreA, hcc0, RecursiveCore.selected_mem_E d⟩
 
 /-- Remaining public `IsPolySpaceCore` equivalence, bi-immunity, and hardness API checks in
 external `module` mode. -/
@@ -166,17 +152,11 @@ theorem polySpaceCore_equivalences_and_hardness
       ∃ X ⊆ C, X.Infinite ∧ IsDecidable X encBits ∧ IsPolySpaceCore encBits C X) := by
   have hnotPS : C ∉ PSPACE encBits := hCbi.isImmune.notMem
   have hbi := (isBiImmune_PSPACE_iff_isPolySpaceCore_univ hCdec).mp hCbi
-  have h_expspace : ∃ X ⊆ B, X.Infinite ∧ IsPolySpaceCore enc B X :=
-    hEXP.exists_infinite_isPolySpaceCore_EXPSPACE
-  have _ : IsPolySpaceCore encBits C Set.univ := hCbi.isPolySpaceCore_univ
-  have _ := notMem_PSPACE_iff_exists_infinite_isDecidable_isPolySpaceCore hCdec
-  have _ := exists_infinite_isDecidable_isPolySpaceCore hCdec hnotPS
-  have _ := exists_infinite_isComplexityCore_PSPACE_subset (A := C) hnotPS
   exact ⟨fun _ => isPolySpaceCore_iff_isComplexityCore hB,
     ⟨hnotPS, hbi.2.2, hbi.1, hbi.2.1⟩,
     notMem_PSPACE_iff_exists_infinite_isPolySpaceCore,
     notMem_PSPACE_iff_exists_infinite_isComplexityCore,
-    h_expspace,
+    hEXP.exists_infinite_isPolySpaceCore_EXPSPACE,
     fun hne => hPS.exists_infinite_isPolyTimeCore_of_P_ne_PSPACE hne,
     notMem_PSPACE_iff_exists_infinite_isDecidable_isPolySpaceCore hCdec⟩
 

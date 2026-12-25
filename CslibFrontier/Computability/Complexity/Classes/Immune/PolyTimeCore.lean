@@ -151,6 +151,33 @@ theorem IsComplexityCore.isPolyTimeCore (h : IsComplexityCore (P enc) A X) :
   · exact .inl ⟨hb ▸ hmem, hxX⟩
   · exact .inr ⟨hb ▸ hmem, hxX⟩
 
+/-- Splicing a decider of `B` with a decider of `A` when `indicator A` is constant `b` on `B`
+produces a decider of `A` whose time and space on `B` scale linearly in the test's bounds plus
+`|enc x| + 1`. -/
+theorem exists_decider_ite_of_indicator_eq {β : Type} {enc : β ↪ List Bool}
+    {A B : Set β} (hA : IsDecidable A enc) {c : β → Bool} {Tc Sc : β → ℕ}
+    (hcO : ComputableInOWithOutput c enc encBool Tc Sc) (hcB : ∀ x, x ∈ B ↔ c x = true)
+    {b : Bool} (hBA : ∀ x ∈ B, indicator A x = b) :
+    ∃ (k k' : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k' Bool State),
+      (∀ a, tm.Computes (enc a) [indicator A a]) ∧
+      ∀ x ∈ B, tm.ComputesInTimeAndSpace (enc x) [indicator A x]
+        (k * (Tc x + (enc x).length + 1)) (k * (Sc x + (enc x).length + 1)) := by
+  obtain ⟨tA, sA, hAc⟩ := hA
+  have hAO : ComputableInOWithOutput (indicator A) enc encBool tA (fun a => tA a + sA a) :=
+    .of_bounds hAc 1 (fun _ => by omega) (fun _ => by omega) fun a =>
+      le_trans (hAc.length_le a) (by omega)
+  have hite := hcO.ite (ComputableInOWithOutput.const (encMid := encBool) b) hAO
+  have heq : (fun x => if c x then b else indicator A x) = indicator A := funext fun x => by
+    split_ifs with hx
+    · exact (hBA x ((hcB x).mpr hx)).symm
+    · rfl
+  rw [heq] at hite
+  obtain ⟨k, ⟨k', State, hfin, tm, htm⟩, -⟩ := hite
+  refine ⟨k, k', State, hfin, tm, fun a => (htm a).1, fun x hxB => ?_⟩
+  have hx := htm x
+  simp only [(hcB x).mp hxB, ↓reduceIte] at hx
+  exact hx
+
 /-- A problem in `P` on which the decidable problem `A` is constant, with value `b`, meets every
 polynomial complexity core of `A` in a finite set: deciding `B` first and answering `b` on it
 decides `A` within a polynomial time bound on `B`. -/
@@ -159,24 +186,12 @@ private theorem IsPolyTimeCore.finite_inter_of_indicator_eq {B : Set β}
     (hBA : ∀ x ∈ B, indicator A x = b) : (B ∩ X).Finite := by
   obtain ⟨c, hc, hcB⟩ := mem_P.mp hB
   obtain ⟨Tc, Sc, hTc, -, hcO⟩ := hc.exists_computableInO
-  obtain ⟨tA, sA, hAc⟩ := hA
-  have hAO : ComputableInOWithOutput (indicator A) enc encBool tA (fun a => tA a + sA a) :=
-    .of_bounds hAc 1 (fun _ => by omega) (fun _ => by omega) fun a =>
-      le_trans (hAc.length_le a) (by omega)
-  -- decide `B`, answer `b` on `B`, and run the decider of `A` elsewhere
-  have hite := hcO.ite (ComputableInOWithOutput.const (encMid := encBool) b) hAO
-  have heq : (fun x => if c x then b else indicator A x) = indicator A := funext fun x => by
-    split_ifs with hx
-    · exact (hBA x ((hcB x).mpr hx)).symm
-    · rfl
-  rw [heq] at hite
-  obtain ⟨k, ⟨k', State, _, tm, htm⟩, -⟩ := hite
+  obtain ⟨k, k', State, _, tm, htm, hBts⟩ := exists_decider_ite_of_indicator_eq hA hcO hcB hBA
   obtain ⟨c₁, d₁, hcd⟩ := hTc.exists_le
   -- on `B` the combined machine halts within `k (c₁ (n + 1) ^ d₁ + n + 1)` steps
   have hp : PolynomiallyBounded fun n => k * (c₁ * (n + 1) ^ d₁ + n + 1) := by fun_prop
-  refine (h k' State tm (fun a => (htm a).1) _ hp).subset fun x ⟨hxB, hxX⟩ =>
-    ⟨hxX, ((htm x).runFrom_of_le ?_).1⟩
-  simp only [(hcB x).mp hxB, ↓reduceIte]
+  refine (h k' State tm htm _ hp).subset fun x ⟨hxB, hxX⟩ =>
+    ⟨hxX, ((hBts x hxB).runFrom_of_le ?_).1⟩
   have := hcd x
   exact Nat.mul_le_mul_left k (by omega)
 
