@@ -9,15 +9,12 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompactLocalDecode
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.LocalOwnerVerdict
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeBucketHeadExpr
+public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalBucketScalars
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.NativeLocalRecipeCount
-public import CslibFrontier.Computability.WordRAM.Trace.ProgramTapeWords
+import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketInput
 import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.RecipeVerdictPolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimePiPrimitives
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -33,48 +30,45 @@ computes the leads from public data of polynomial size:
 * the shift bits, and the literal bits of the advice slice of each owner.
 
 The lane of an owner is `laneBase ⊕ shift`, the bitwise exclusive or `List.zipWith xor`. A
-cursor-zero owner sends the bucket lead `Recipe.bucketLeadC` at this lane: the framed unary width
-`2 * w + 16`, the framed binary clock `Recipe.bucketTicksExpr`, and the serialized bucket frame,
-whose head is `Recipe.bucketHeadList`. Any other owner sends the relay lead `Recipe.relayLeadC`,
-which depends only on its cursor. That these leads are the leads of the butterfly owners of #8623
-is part of the local proof of #8623.
+cursor-zero owner sends a bucket lead `zeroLead c ℓ lits` at this lane `ℓ`, for a lead function
+`zeroLead` that the plan takes as a parameter. Any other owner sends the relay lead
+`Recipe.relayLeadC`, which depends only on its cursor: the framed unary width `2 * w + 16`, the
+framed binary clock `55 * inputPortSize + 58` and the initial registers of the physical relay
+layout (`RelayScan.physical`). That these leads are the leads of the butterfly owners of #8623 is
+part of the local proof of #8623.
 
 The compact local verdict decodes a recipe from a compact head
 (`Recipe.decodeCompactRecipe`), builds the owner plan of its old outputs, checks it with the
 root-clock owner verdict (`Recipe.ownerVerdictRoot`) and verifies the claims with
-`Recipe.recipeVerdict`. Each step is polynomial-time, so the verdict is.
+`Recipe.recipeVerdict`. Each step is polynomial-time when the bucket lead is, so the verdict is.
 
 ## Main definitions
 
 * `Recipe.BucketConsts`, `Recipe.eBucketConsts`: the public constants and their encoding.
-* `Recipe.bucketLeadC`, `Recipe.relayLeadC`: the lead of a cursor-zero bucket at a lane, and the
-  relay lead of a cursor.
+* `Recipe.relayBank`, `Recipe.relayHeadE`, `Recipe.relayTicksE`: the scalars of a relay and its
+  registers and clock as expressions in them.
+* `Recipe.relayLeadC`: the relay lead of a cursor.
 * `Recipe.ownerLeads`: the tagged lead of each owner.
 * `Recipe.portPlan`, `Recipe.ownerPlan`: the templates of tagged leads on the old outputs of a
   recipe, and those of the owner leads.
 
 ## Main results
 
-* `Recipe.ownerPlan_polyTime`: the owner plan is polynomial-time.
+* `Recipe.ownerPlan_polyTime`: the owner plan is polynomial-time when the bucket lead is.
 * `Recipe.computableInPolyTime_compactLocalVerdict`: the compact local verdict is
-  polynomial-time.
+  polynomial-time when the bucket lead is.
 -/
 
 @[expose] public section
 
-open Cslib.BitString.TapeField
-
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInPolyTime Universal
-open Cslib.WordRAM Cslib.WordRAM.RegisterTrace Cslib.WordRAM.RegisterTrace.Compiler
-open Butterfly.Chronological.Fetch SixPartyLayout.NativeMotifInput
-open Cslib.Circuits.Arithmetic.ParseTable.RecordWords.NativeLinked (program)
-open BucketHead
+open Cslib.WordRAM.RegisterTrace.Compiler
 
-/-! ### The bucket lead -/
+/-! ### The public constants -/
 
-/-- The public constants of the cursor-zero bucket leads. -/
+/-- The public constants of the owner leads. -/
 structure BucketConsts where
   /-- The butterfly height. -/
   h : ℕ
@@ -93,76 +87,83 @@ structure BucketConsts where
   deriving DecidableEq, Repr
 
 /-- Encoding of the bucket constants: `h, low, k, w` in unary, the clock and advice lengths in
-binary, then the fixed row as raw bits. The dimensions are unary because the head uses the powers
-`2 ^ (h + low)`, `2 ^ w` and `2 ^ k`. -/
+binary, then the fixed row as raw bits. The relay lead needs `low` and `w` in unary, for its
+`2 ^ low` rows and its unary width `2 * w + 16`. The cursor-zero bucket lead reads the same
+encoding, and its register head holds `2 ^ (h + low)` and `2 ^ k`, so `h` and `k` are unary too. -/
 enc_structure eBucketConsts : BucketConsts where
   h : encUnary, low : encUnary, k : encUnary, w : encUnary, t : encNat,
   adviceLength : encNat, fixedRow : encBits
 
-/-- The thirteen scalars of the bucket at lane `ℓ`. -/
-def BucketConsts.base (c : BucketConsts) (ℓ : ℕ) : Fin 13 → ℕ :=
-  bucketBase c.h c.low c.k c.w c.t c.adviceLength ℓ
-
-/-- The nine cuts of a bucket frame with ports of `D` bits, a fixed row of `F` bits and `L`
-literal bits: the four ports at `0, D, 2D, 3D` of the hidden tape, the fixed row and the
-literal bits on the exterior tape, then three empty cuts. -/
-def bucketLeadCuts (D F L : ℕ) (i : Fin 9) : RawCut :=
-  if i.val < 4 then ⟨true, i.val * D, D, 0⟩
-  else if i.val = 4 then ⟨false, 0, F, 0⟩
-  else if i.val = 5 then ⟨false, F, L, 0⟩
-  else ⟨false, 0, 0, 0⟩
-
-/-- The serialized frame of the bucket at lane `ℓ` with literal bits `lits`: the gathered head,
-the nine cuts, no scratch, the program words, and the fixed row followed by `lits`. -/
-def bucketFrameC (c : BucketConsts) (ℓ : ℕ) (lits : List Bool) : RawFrame :=
-  ⟨bucketHeadList (c.base ℓ), bucketLeadCuts (portE.eval (c.base ℓ)) (rowE.eval (c.base ℓ))
-    lits.length, 0, ProgramTape.words (program.map Jobs.Instruction.native), c.fixedRow ++ lits⟩
-
-/-- **The lead of the cursor-zero bucket at lane `ℓ`** with literal bits `lits`: the framed unary
-width `2 * w + 16`, the framed binary clock, and the framed serialized frame. -/
-noncomputable def bucketLeadC (c : BucketConsts) (ℓ : ℕ) (lits : List Bool) : List Bool :=
-  delimit (encUnary (2 * c.w + 16)) ++ delimit (encNat (bucketTicksExpr.eval (c.base ℓ))) ++
-    delimit (RawFrame.encoding (bucketFrameC c ℓ lits))
-
 /-! ### The relay lead -/
 
-/-- The 25 initial registers of the relay at a cursor, over the bank `bucketBase` with the cursor
-in the lane slot: the physical relay layout at base `26`. -/
-def relayHeadE : Fin 25 → BucketExpr 13 :=
-  ![0, strideE, vRows, vH + vLow, cellsE, vLane, vLow, 0, 0, 0, 0, 0,
-    .ifZero vLane (vH - 1) (vLane - 1), 0, portE, 26 + 0 * portE, 26 + 1 * portE,
+/-- The six scalars of the relay at a cursor: `h, low, k, w`, the cursor and `2 ^ low`. -/
+def relayBank (c : BucketConsts) (cursor : ℕ) : Fin 6 → ℕ :=
+  ![c.h, c.low, c.k, c.w, cursor, 2 ^ c.low]
+
+/-- The 25 initial registers of the relay at a cursor, over the bank `relayBank`: the physical
+relay layout (`RelayScan.physical`) at base `26`, with row stride
+`tickWidth 115 k w + memoryWidth h low w`. -/
+def relayHeadE : Fin 25 → BucketExpr 6 :=
+  let vH : BucketExpr 6 := .var 0
+  let vLow : BucketExpr 6 := .var 1
+  let vK : BucketExpr 6 := .var 2
+  let vW : BucketExpr 6 := .var 3
+  let vCursor : BucketExpr 6 := .var 4
+  let vRows : BucketExpr 6 := .var 5
+  let probeE := ((vW + 1) + vW) + 1
+  let tickE := ((115 + 2) * vK + (vW + 1)) + (probeE + 3)
+  let memoryE := (vW + 1 + (vH + vLow)) + ((vW + 1 + (vW + vW)) + 1)
+  let cellsE := ((vH + vLow) * (vH + vLow) + 1) * vRows
+  let strideE := tickE + memoryE
+  let portE := (cellsE + vH) * strideE
+  ![0, strideE, vRows, vH + vLow, cellsE, vCursor, vLow, 0, 0, 0, 0, 0,
+    .ifZero vCursor (vH - 1) (vCursor - 1), 0, portE, 26 + 0 * portE, 26 + 1 * portE,
     26 + (2 + 0) * portE, 26 + (2 + 1) * portE, 1, 1, 0, 0, 0, 0]
 
-/-- The relay clock `55 * inputPortSize + 58`. -/
-def relayTicksE : BucketExpr 13 := 55 * portE + 58
+/-- The relay clock `55 * inputPortSize + 58`, where the port size is register `14`. -/
+def relayTicksE : BucketExpr 6 := 55 * relayHeadE 14 + 58
 
-private example (h low k w t A ℓ : ℕ) :
-    relayTicksE.eval (bucketBase h low k w t A ℓ) =
-      55 * Butterfly.PhysicalBucket.inputPortSize h low 115 k w + 58 := rfl
+section Checks
+
+variable (c : BucketConsts) (cursor : ℕ)
+
+local notation "B" => relayBank c cursor
+
+private example : (relayHeadE 1).eval B =
+    Butterfly.Clock.tickWidth 115 c.k c.w + Butterfly.Clock.memoryWidth c.h c.low c.w := rfl
+private example : (relayHeadE 4).eval B = Butterfly.SlotDirection.cells c.h c.low := rfl
+private example : (relayHeadE 14).eval B =
+    Butterfly.PhysicalBucket.inputPortSize c.h c.low 115 c.k c.w := rfl
+private example : relayTicksE.eval B =
+    55 * Butterfly.PhysicalBucket.inputPortSize c.h c.low 115 c.k c.w + 58 := rfl
+
+end Checks
 
 /-- **The relay lead at a cursor**: the framed unary width `2 * w + 16`, the framed binary clock
 and the listed initial registers. -/
 noncomputable def relayLeadC (c : BucketConsts) (cursor : ℕ) : List Bool :=
-  delimit (encUnary (2 * c.w + 16)) ++ delimit (encNat (relayTicksE.eval (c.base cursor))) ++
-    encList encNat (List.ofFn fun j => (relayHeadE j).eval (c.base cursor))
+  delimit (encUnary (2 * c.w + 16)) ++ delimit (encNat (relayTicksE.eval (relayBank c cursor))) ++
+    encList encNat (List.ofFn fun j => (relayHeadE j).eval (relayBank c cursor))
 
 /-! ### The owner plan -/
 
 /-- **The lead of an owner** with seed `(cursor, laneBase)` and literal bits `lits`, at the shift
-`shift`: at cursor zero the bucket lead at the lane `laneBase ⊕ shift` (bitwise, up to the shorter
-length), read as a binary number least significant bit first; elsewhere the relay lead of the
-cursor. -/
-noncomputable def ownerLead (c : BucketConsts) (shift : List Bool) (seed : ℕ × List Bool)
-    (lits : List Bool) : Bool × List Bool :=
+`shift`: at cursor zero the bucket lead `zeroLead c ℓ lits` at the lane `ℓ = laneBase ⊕ shift`
+(bitwise, up to the shorter length), read as a binary number least significant bit first;
+elsewhere the relay lead of the cursor. -/
+noncomputable def ownerLead (zeroLead : BucketConsts → ℕ → List Bool → List Bool)
+    (c : BucketConsts) (shift : List Bool) (seed : ℕ × List Bool) (lits : List Bool) :
+    Bool × List Bool :=
   if seed.1 = 0 then
-    (false, bucketLeadC c (BitString.lsbValue (List.zipWith xor seed.2 shift)) lits)
+    (false, zeroLead c (BitString.lsbValue (List.zipWith xor seed.2 shift)) lits)
   else (true, relayLeadC c seed.1)
 
 /-- **The leads of the owners**, in owner order: owner `i` has seed `seeds[i]` and literal bits
-`lits[i]` (empty when missing). -/
-noncomputable def ownerLeads (c : BucketConsts) (seeds : List (ℕ × List Bool)) (shift : List Bool)
+`lits[i]` (empty when missing), and cursor-zero owners send bucket leads `zeroLead`. -/
+noncomputable def ownerLeads (zeroLead : BucketConsts → ℕ → List Bool → List Bool)
+    (c : BucketConsts) (seeds : List (ℕ × List Bool)) (shift : List Bool)
     (lits : List (List Bool)) : List (Bool × List Bool) :=
-  seeds.zipIdx.map fun p => ownerLead c shift p.1 (lits.getD p.2 [])
+  seeds.zipIdx.map fun p => ownerLead zeroLead c shift p.1 (lits.getD p.2 [])
 
 /-- The bucket template of an owner: the literal lead, then its old output bit by bit. -/
 def portBucketTemplate (lead : List Bool) (reads : List Src) : OwnerTemplate :=
@@ -183,70 +184,47 @@ def portTemplate (lead : Bool × List Bool) (reads : List Src) : OwnerTemplate :
 def portPlan (leads : List (Bool × List Bool)) (R : LocalRecipe) : List OwnerTemplate :=
   List.ofFn fun i : Fin R.oldOut.length => portTemplate (leads.getD i (false, [])) R.oldOut[i]
 
-/-- **The owner plan** of a recipe: the port plan of the owner leads. -/
-noncomputable def ownerPlan (c : BucketConsts) (R : LocalRecipe) (seeds : List (ℕ × List Bool))
-    (shift : List Bool) (lits : List (List Bool)) : List OwnerTemplate :=
-  portPlan (ownerLeads c seeds shift lits) R
+/-- **The owner plan** of a recipe: the port plan of the owner leads, with bucket leads
+`zeroLead`. -/
+noncomputable def ownerPlan (zeroLead : BucketConsts → ℕ → List Bool → List Bool)
+    (c : BucketConsts) (R : LocalRecipe) (seeds : List (ℕ × List Bool)) (shift : List Bool)
+    (lits : List (List Bool)) : List OwnerTemplate :=
+  portPlan (ownerLeads zeroLead c seeds shift lits) R
 
 section PolyTime
 
 variable {γ : Type} {encIn : γ ↪ List Bool}
-
-/-- The nine cuts are polynomial-time in their binary sizes. -/
-private theorem bucketLeadCuts_polyTime {D F L : γ → ℕ}
-    (hD : ComputableInPolyTime D encIn encNat) (hF : ComputableInPolyTime F encIn encNat)
-    (hL : ComputableInPolyTime L encIn encNat) :
-    ComputableInPolyTime (fun a => bucketLeadCuts (D a) (F a) (L a)) encIn
-      (encPi RawCut.encoding) :=
-  pi fun i => by fin_cases i <;> polytime [bucketLeadCuts]
-
-/-- The thirteen scalars of computed constants and a computed binary lane are polynomial-time
-in binary. The dimensions `h, low, k, w` are unary in `eBucketConsts`, as the powers of two need. -/
-private theorem BucketConsts.base_polyTime {c : γ → BucketConsts} {ℓ : γ → ℕ}
-    (hc : ComputableInPolyTime c encIn eBucketConsts) (hℓ : ComputableInPolyTime ℓ encIn encNat)
-    (i : Fin 13) :
-    ComputableInPolyTime (fun a => (c a).base (ℓ a) i) encIn encNat := by
-  have := laneCarry_polyTime (eBucketConsts_h_polyTime hc) hℓ
-  fin_cases i <;> polytime [BucketConsts.base, bucketBase]
-
-/-- The bucket lead is polynomial-time on computed constants, lane and literal bits. -/
-private theorem bucketLeadC_polyTime {c : γ → BucketConsts} {ℓ : γ → ℕ} {lits : γ → List Bool}
-    (hc : ComputableInPolyTime c encIn eBucketConsts) (hℓ : ComputableInPolyTime ℓ encIn encNat)
-    (hlits : ComputableInPolyTime lits encIn encBits) :
-    ComputableInPolyTime (fun a => bucketLeadC (c a) (ℓ a) (lits a)) encIn encBits := by
-  have hb := BucketConsts.base_polyTime hc hℓ
-  have hcuts := bucketLeadCuts_polyTime (BucketExpr.eval_polyTime hb portE)
-    (BucketExpr.eval_polyTime hb rowE) (unary_to_binary.comp (length_bits_comp hlits))
-  have : ComputableInPolyTime (fun a => bucketHeadList ((c a).base (ℓ a))) encIn
-      (encList encNat) :=
-    ComputableInPolyTime.ofFn fun j => BucketExpr.eval_polyTime hb (bucketHeadExpr j)
-  have := BucketExpr.eval_polyTime hb bucketTicksExpr
-  polytime [bucketLeadC, bucketFrameC]
 
 /-- The relay lead is polynomial-time on computed constants and a computed binary cursor. -/
 private theorem relayLeadC_polyTime {c : γ → BucketConsts} {cursor : γ → ℕ}
     (hc : ComputableInPolyTime c encIn eBucketConsts)
     (hcursor : ComputableInPolyTime cursor encIn encNat) :
     ComputableInPolyTime (fun a => relayLeadC (c a) (cursor a)) encIn encBits := by
-  have hb := BucketConsts.base_polyTime hc hcursor
+  have hb (i : Fin 6) :
+      ComputableInPolyTime (fun a => relayBank (c a) (cursor a) i) encIn encNat := by
+    fin_cases i <;> polytime [relayBank]
   have hhead : ComputableInPolyTime
-      (fun a => List.ofFn fun j => (relayHeadE j).eval ((c a).base (cursor a))) encIn
+      (fun a => List.ofFn fun j => (relayHeadE j).eval (relayBank (c a) (cursor a))) encIn
       (encList encNat) :=
     ComputableInPolyTime.ofFn fun j => BucketExpr.eval_polyTime hb (relayHeadE j)
   have := BucketExpr.eval_polyTime hb relayTicksE
   polytime [relayLeadC]
 
 /-- The lead of an owner is polynomial-time on computed constants, shift, seed and literal
-bits. -/
-private theorem ownerLead_polyTime {c : γ → BucketConsts} {shift : γ → List Bool}
-    {seed : γ → ℕ × List Bool} {lits : γ → List Bool}
+bits, when the bucket lead is polynomial-time. -/
+private theorem ownerLead_polyTime {zeroLead : BucketConsts → ℕ → List Bool → List Bool}
+    {c : γ → BucketConsts} {shift : γ → List Bool} {seed : γ → ℕ × List Bool}
+    {lits : γ → List Bool}
+    (hzero : ComputableInPolyTime (fun p : BucketConsts × ℕ × List Bool =>
+      zeroLead p.1 p.2.1 p.2.2) (encProd eBucketConsts (encProd encNat encBits)) encBits)
     (hc : ComputableInPolyTime c encIn eBucketConsts)
     (hshift : ComputableInPolyTime shift encIn encBits)
     (hseed : ComputableInPolyTime seed encIn (encProd encNat encBits))
     (hlits : ComputableInPolyTime lits encIn encBits) :
-    ComputableInPolyTime (fun a => ownerLead (c a) (shift a) (seed a) (lits a)) encIn
+    ComputableInPolyTime (fun a => ownerLead zeroLead (c a) (shift a) (seed a) (lits a)) encIn
       (encProd encBool encBits) := by
-  have h0 := bucketLeadC_polyTime hc (bitsLsbValue (bitsZipWithInput xor hseed.snd' hshift)) hlits
+  have h0 := hzero.comp
+    (hc.prod ((bitsLsbValue (bitsZipWithInput xor hseed.snd' hshift)).prod hlits))
   have h1 := relayLeadC_polyTime hc hseed.fst'
   polytime [ownerLead]
 
@@ -273,15 +251,21 @@ private theorem portPlan_polyTime {leads : γ → List (Bool × List Bool)} {R :
   polytime
 
 /-- **The owner plan is polynomial-time** on computed constants, old outputs of the recipe,
-seeds, shift and literal bits. The recipe enters only through its old outputs `R.oldOut`. -/
-theorem ownerPlan_polyTime {c : γ → BucketConsts} {R : γ → LocalRecipe}
+seeds, shift and literal bits, when the bucket lead `zeroLead` is polynomial-time on its
+constants, binary lane and literal bits. The recipe enters only through its old outputs
+`R.oldOut`. -/
+theorem ownerPlan_polyTime {zeroLead : BucketConsts → ℕ → List Bool → List Bool}
+    {c : γ → BucketConsts} {R : γ → LocalRecipe}
     {seeds : γ → List (ℕ × List Bool)} {shift : γ → List Bool} {lits : γ → List (List Bool)}
+    (hzero : ComputableInPolyTime (fun p : BucketConsts × ℕ × List Bool =>
+      zeroLead p.1 p.2.1 p.2.2) (encProd eBucketConsts (encProd encNat encBits)) encBits)
     (hc : ComputableInPolyTime c encIn eBucketConsts)
     (hout : ComputableInPolyTime (fun a => (R a).oldOut) encIn eSrcLists)
     (hseeds : ComputableInPolyTime seeds encIn (encList (encProd encNat encBits)))
     (hshift : ComputableInPolyTime shift encIn encBits)
     (hlits : ComputableInPolyTime lits encIn (encList encBits)) :
-    ComputableInPolyTime (fun a => ownerPlan (c a) (R a) (seeds a) (shift a) (lits a)) encIn
+    ComputableInPolyTime
+      (fun a => ownerPlan zeroLead (c a) (R a) (seeds a) (shift a) (lits a)) encIn
       (encList eOwnerTemplate) :=
   portPlan_polyTime (by polytime [ownerLeads]) hout
 
@@ -290,14 +274,18 @@ theorem ownerPlan_polyTime {c : γ → BucketConsts} {R : γ → LocalRecipe}
 /-- **The compact local verdict is polynomial-time.** Let the unary fuel `root`, the binary
 clock `clockBin` and witness cap `capBin`, the compact head and its halo bits, the binary claims,
 the received bits, the bucket constants, the seeds, the shift, the literal bits and the guess be
-computed in polynomial time. The verdict decodes the recipe `R` of the compact head and its halo
-bits, builds the owner plan of `R` from the constants, seeds, shift and literal bits, and accepts
-when `Recipe.recipeVerdict` accepts with the root-clock owner verdict of that plan and the cap
-`min (root ^ 10) capBin`. It is polynomial-time. -/
+computed in polynomial time, and let the bucket lead `zeroLead` be polynomial-time on its
+constants, binary lane and literal bits. The verdict decodes the recipe `R` of the compact head
+and its halo bits, builds the owner plan of `R` from `zeroLead`, the constants, seeds, shift and
+literal bits, and accepts when `Recipe.recipeVerdict` accepts with the root-clock owner verdict
+of that plan and the cap `min (root ^ 10) capBin`. It is polynomial-time. -/
 theorem computableInPolyTime_compactLocalVerdict (cat : CompactCatalog) (bucket relay : Desc)
+    {zeroLead : BucketConsts → ℕ → List Bool → List Bool}
     {root clockBin capBin : γ → ℕ} {head : γ → CompactHead}
     {halo recv shift word : γ → List Bool} {claims : γ → List ℕ} {c : γ → BucketConsts}
     {seeds : γ → List (ℕ × List Bool)} {lits : γ → List (List Bool)}
+    (hzero : ComputableInPolyTime (fun p : BucketConsts × ℕ × List Bool =>
+      zeroLead p.1 p.2.1 p.2.2) (encProd eBucketConsts (encProd encNat encBits)) encBits)
     (hroot : ComputableInPolyTime root encIn encUnary)
     (hclock : ComputableInPolyTime clockBin encIn encNat)
     (hcap : ComputableInPolyTime capBin encIn encNat)
@@ -315,14 +303,15 @@ theorem computableInPolyTime_compactLocalVerdict (cat : CompactCatalog) (bucket 
         let R := decodeCompactRecipe cat (root x) (head x) (halo x)
         recipeVerdict R
           (ownerVerdictRoot bucket relay (clockBin x) (root x)
-            (ownerPlan (c x) R (seeds x) (shift x) (lits x)))
+            (ownerPlan zeroLead (c x) R (seeds x) (shift x) (lits x)))
           (min (root x ^ 10) (capBin x)) (claims x) (recv x) (word x))
       encIn encBool := by
   have hR := (computableInPolyTime_decodeCompactRecipe cat).comp (hroot.prod (hhead.prod hhalo))
   have := LocalRecipe.hidden_polyTime hR
   exact recipeVerdict_polyTime hR (by polytime) hclaims hrecv hword
     (ownerVerdictRoot_polyTime bucket relay hclock hroot
-      (ownerPlan_polyTime hc (LocalRecipe.oldOut_polyTime hR) hseeds hshift hlits) (by polytime))
+      (ownerPlan_polyTime hzero hc (LocalRecipe.oldOut_polyTime hR) hseeds hshift hlits)
+      (by polytime))
 
 end PolyTime
 
