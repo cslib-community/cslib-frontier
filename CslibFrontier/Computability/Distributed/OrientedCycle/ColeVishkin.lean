@@ -47,6 +47,8 @@ initial colouring with colours below `N` is assumed.
 
 ## Main results
 
+* `Cslib.Distributed.OrientedCycle.two_mul_add_testBit_ne`: model-independent bit-index/bit
+  properness for Cole–Vishkin steps.
 * `Cslib.Distributed.OrientedCycle.cvColor_ne`: one reduction step preserves properness.
 * `Cslib.Distributed.OrientedCycle.cvColor_lt`: colours below `M` become colours below
   `2 ⌈log₂ M⌉`.
@@ -113,19 +115,22 @@ theorem testBit_eq_of_lt_lowestDiffBit {a b i : ℕ} (hi : i < lowestDiffBit a b
 least differing bit position, plus the bit of `a` there [Cole and Vishkin][ColeVishkin1986]. -/
 @[expose] def cvColor (a b : ℕ) : ℕ := 2 * lowestDiffBit a b + (a.testBit (lowestDiffBit a b)).toNat
 
+/-- **Bit-index/bit properness**: if `a` and `b` differ at bit `i`, then
+`2 * i + (a.testBit i).toNat ≠ 2 * j + (b.testBit j).toNat` for every `j`. -/
+theorem two_mul_add_testBit_ne {a b i j : ℕ} (hbit : a.testBit i ≠ b.testBit i) :
+    2 * i + (a.testBit i).toNat ≠ 2 * j + (b.testBit j).toNat := by
+  intro h
+  have := Bool.toNat_le (a.testBit i)
+  have := Bool.toNat_le (b.testBit j)
+  have hi : i = j := by omega
+  subst hi
+  cases ha : a.testBit i <;> cases hb : b.testBit i <;> simp_all
+
 /-- **Cole–Vishkin properness.** If `a ≠ b`, then nodes coloured `a, b, c` in a row get different
 new colours: equal new colours would force the same bit position `i` and `a`, `b` to agree at
 `i`. -/
-theorem cvColor_ne {a b c : ℕ} (hab : a ≠ b) : cvColor a b ≠ cvColor b c := by
-  intro h
-  unfold cvColor at h
-  have := Bool.toNat_le (a.testBit (lowestDiffBit a b))
-  have := Bool.toNat_le (b.testBit (lowestDiffBit b c))
-  have hi : lowestDiffBit a b = lowestDiffBit b c := by omega
-  refine testBit_lowestDiffBit_ne hab ?_
-  rw [← hi] at h
-  cases ha : a.testBit (lowestDiffBit a b) <;> cases hb' : b.testBit (lowestDiffBit a b) <;>
-    simp_all
+theorem cvColor_ne {a b c : ℕ} (hab : a ≠ b) : cvColor a b ≠ cvColor b c :=
+  two_mul_add_testBit_ne (testBit_lowestDiffBit_ne hab)
 
 /-- Colours below `2 ^ L` give Cole–Vishkin colours below `2 L`. -/
 theorem cvColor_lt_of_lt_two_pow {a b L : ℕ} (hab : a ≠ b) (ha : a < 2 ^ L) (hb : b < 2 ^ L) :

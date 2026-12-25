@@ -9,6 +9,8 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+import Batteries.Data.Nat.Bitwise.Lemmas
+import CslibFrontier.Computability.Distributed.OrientedCycle.ColeVishkin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -17,26 +19,36 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.Nat.Power
 
 /-!
 # Polynomial-time Cole–Vishkin 9-coloring on equal-length orbits
 
-Given a polynomial-time fixed-point-free `f : α → α`, this module colors the equal-length subgraph
-`{a | (encA (f a)).length = (encA a).length}` with fewer than `9` colors in polynomial time via
-`2 * Nat.logStar (n + 1) + 1` shifted Cole–Vishkin rounds, keeping non-sink colors strictly
-positive and distinct from the reserved sink color `0`. This supplies the equal-length component
-for polynomial-time many-one mitoticity
-[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008].
+Given a polynomial-time map `f : α → α`, this module colors every vertex `a : α` using at most nine
+colors numbered `0`–`8` (`cvColor_lt_nine`) in `2 * Nat.logStar (n + 1) + 1` shifted Cole–Vishkin
+rounds. Active vertices—those satisfying the two equal-length edge conditions
+`(encA (f a)).length = (encA a).length` and `(encA (f (f a))).length = (encA (f a)).length`—receive
+strictly positive colors `1`–`8`, while vertices failing either condition act as sinks with color
+`0`. Whenever `f a ≠ a` at an active vertex `a`, `cvColor` assigns `a` and `f a` distinct colors
+(`cvColor_ne`).
+
+Shifting active colors by `+ 1` (`1`–`8` vs. sink `0`) adapts the Cole–Vishkin bit-reduction step
+([Cole and Vishkin][ColeVishkin1986]) so equal-length sinks remain isolated from active vertices in
+`CslibFrontier.Computability.Complexity.Reduction.Mitoticity`
+([Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], Theorem 3.1).
 
 ## Main results
 
-* `Cslib.Complexity.Mitoticity.cvColor`: polynomial-time 9-coloring on equal-length vertices.
+* `Cslib.Complexity.Mitoticity.cvColor`: polynomial-time coloring using at most nine colors numbered
+  `0`–`8` (`1`–`8` on active equal-length vertices, `0` on sinks).
 * `Cslib.Complexity.Mitoticity.cvColor_lt_nine`, `Cslib.Complexity.Mitoticity.cvColor_ne`:
-  color bound `< 9` and properness on equal-length orbits.
+  color bound `< 9` and edge-local properness whenever `f a ≠ a` at an active vertex.
 * `Cslib.Complexity.Mitoticity.computableInPolyTime_cvColor`: polynomial-time computability.
 
 ## References
 
+* [R. Cole and U. Vishkin, *Deterministic coin tossing with applications to optimal parallel list
+  ranking*][ColeVishkin1986]
 * [C. Gla{\ss}er, A. Pavan, A. L. Selman, L. Zhang, *Splitting NP-complete
   sets*][GlasserPavanSelmanZhang2008]
 -/
@@ -55,25 +67,12 @@ private def cvStep (a b : ℕ) : ℕ :=
   let i := Nat.log 2 (a ^^^ b)
   2 * i + (if a.testBit i then 1 else 0) + 1
 
-private theorem testBit_log_two {m : ℕ} (hm : m ≠ 0) : m.testBit (Nat.log 2 m) = true := by
-  rw [Nat.testBit_eq_decide_div_mod_eq]
-  have h1 := Nat.pow_log_le_self 2 hm
-  have h2 := Nat.lt_pow_succ_log_self Nat.one_lt_two m
-  have hdiv : m / 2 ^ Nat.log 2 m = 1 := by
-    rw [pow_succ'] at h2
-    exact Nat.div_eq_of_lt_le (by omega) (by omega)
-  simp [hdiv]
-
-private theorem xor_ne_zero_of_ne {a b : ℕ} (hab : a ≠ b) : a ^^^ b ≠ 0 := by
-  intro h
-  refine hab (Nat.eq_of_testBit_eq fun i => ?_)
-  have hi := congrArg (fun x => x.testBit i) h
-  rw [Nat.testBit_xor, Nat.zero_testBit] at hi
-  cases ha : a.testBit i <;> cases hb : b.testBit i <;> simp_all
-
 private theorem testBit_log_xor_ne {a b : ℕ} (hab : a ≠ b) :
     a.testBit (Nat.log 2 (a ^^^ b)) ≠ b.testBit (Nat.log 2 (a ^^^ b)) := by
-  have hbit := testBit_log_two (xor_ne_zero_of_ne hab)
+  have hxor : a ^^^ b ≠ 0 := mt Nat.xor_eq_zero_iff.mp hab
+  have hbit : (a ^^^ b).testBit (Nat.log 2 (a ^^^ b)) = true := by
+    rw [← Nat.log2_eq_log_two]
+    exact Nat.testBit_log2 hxor
   rw [Nat.testBit_xor] at hbit
   exact fun heq => by simp [heq] at hbit
 
@@ -82,16 +81,10 @@ private theorem cvStep_ne_zero (a b : ℕ) : cvStep a b ≠ 0 :=
 
 private theorem cvStep_ne_of_ne {a b c : ℕ} (hab : a ≠ b) :
     cvStep a b ≠ cvStep b c := by
+  have hto (p : Bool) : (if p = true then 1 else 0) = p.toNat := by cases p <;> rfl
   intro heq
-  dsimp only [cvStep] at heq
-  have hi : Nat.log 2 (a ^^^ b) = Nat.log 2 (b ^^^ c) := by
-    cases ha : a.testBit (Nat.log 2 (a ^^^ b)) <;>
-      cases hb : b.testBit (Nat.log 2 (b ^^^ c)) <;> simp_all <;> omega
-  have hb : a.testBit (Nat.log 2 (a ^^^ b)) = b.testBit (Nat.log 2 (a ^^^ b)) := by
-    rw [hi] at heq ⊢
-    cases ha : a.testBit (Nat.log 2 (b ^^^ c)) <;>
-      cases hb : b.testBit (Nat.log 2 (b ^^^ c)) <;> simp_all
-  exact testBit_log_xor_ne hab hb
+  apply Cslib.Distributed.OrientedCycle.two_mul_add_testBit_ne (testBit_log_xor_ne hab)
+  simpa only [cvStep, hto] using Nat.succ.inj heq
 
 private theorem cvStep_lt_two_mul_add_one {a b m : ℕ} (hm : 0 < m)
     (ha : a < 2 ^ m) (hb : b < 2 ^ m) : cvStep a b < 2 * m + 1 := by
@@ -116,26 +109,6 @@ private def cvBound (B : ℕ) : ℕ := 2 * Nat.clog 2 B + 1
 private theorem cvBound_mono : Monotone cvBound := fun _ _ h =>
   Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.clog_mono_right 2 h)) 1
 
-private theorem two_mul_add_five_le_two_pow (m : ℕ) (hm : 4 ≤ m) : 2 * m + 5 ≤ 2 ^ m := by
-  induction m with
-  | zero => omega
-  | succ k ih =>
-    by_cases hk : 4 ≤ k
-    · have := ih hk
-      rw [pow_succ']
-      omega
-    · have hk3 : k = 3 := by omega
-      subst hk3
-      decide
-
-private theorem two_mul_add_one_le_two_pow (m : ℕ) (hm : 3 ≤ m) : 2 * m + 1 ≤ 2 ^ m := by
-  by_cases h4 : 4 ≤ m
-  · have := two_mul_add_five_le_two_pow m h4
-    omega
-  · have hm3 : m = 3 := by omega
-    subst hm3
-    decide
-
 private theorem cvBound_two_steps (k : ℕ) (hk : 3 ≤ k) :
     cvBound (cvBound (Nat.twoTower (k + 1))) ≤ Nat.twoTower k := by
   have h1 : cvBound (Nat.twoTower (k + 1)) = 2 * Nat.twoTower k + 1 := by
@@ -151,8 +124,9 @@ private theorem cvBound_two_steps (k : ℕ) (hk : 3 ≤ k) :
     omega
   have hclog : Nat.clog 2 (2 * Nat.twoTower (j + 1) + 1) ≤ Nat.twoTower j + 2 :=
     (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr hpow
-  have h5 : 2 * Nat.twoTower j + 5 ≤ Nat.twoTower (j + 1) :=
-    two_mul_add_five_le_two_pow (Nat.twoTower j) h4
+  have h5 : 2 * Nat.twoTower j + 5 ≤ Nat.twoTower (j + 1) := by
+    rw [Nat.twoTower_succ]
+    nlinarith [Nat.sq_le_two_pow h4]
   dsimp only [cvBound]
   omega
 
@@ -245,23 +219,33 @@ private theorem cvColorAux_eq_zero_of_init_zero (r : ℕ) {a : α} (h0 : cvInit 
   | zero => exact h0
   | succ r ih => simp [cvColorAux, ih]
 
-private theorem cvColorAux_ne_zero (r : ℕ) {a : α} (hne : ∀ x, f x ≠ x)
+private theorem cvColorAux_ne_zero (r : ℕ) {a : α}
     (h1 : (encA (f a)).length = (encA a).length)
     (h2 : (encA (f (f a))).length = (encA (f a)).length) :
-    cvColorAux encA f r a ≠ 0 ∧ cvColorAux encA f r a ≠ cvColorAux encA f r (f a) := by
+    cvColorAux encA f r a ≠ 0 := by
   induction r generalizing a with
-  | zero => exact ⟨cvInit_ne_zero_of encA f h1 h2, cvInit_ne encA f (hne a) h1 h2⟩
+  | zero => exact cvInit_ne_zero_of encA f h1 h2
   | succ r ih =>
-    obtain ⟨ha0, hanef⟩ := ih h1 h2
+    simp only [cvColorAux, ih h1 h2, ↓reduceIte]
+    exact cvStep_ne_zero _ _
+
+private theorem cvColorAux_ne (r : ℕ) {a : α} (hne : f a ≠ a)
+    (h1 : (encA (f a)).length = (encA a).length)
+    (h2 : (encA (f (f a))).length = (encA (f a)).length) :
+    cvColorAux encA f r a ≠ cvColorAux encA f r (f a) := by
+  induction r with
+  | zero => exact cvInit_ne encA f hne h1 h2
+  | succ r ih =>
+    have ha0 := cvColorAux_ne_zero encA f r h1 h2
     simp only [cvColorAux, ha0, ↓reduceIte]
     by_cases h3 : (encA (f (f (f a)))).length = (encA (f (f a))).length
-    · obtain ⟨hfa0, -⟩ := ih h2 h3
+    · have hfa0 := cvColorAux_ne_zero encA f r h2 h3
       simp only [hfa0, ↓reduceIte]
-      exact ⟨cvStep_ne_zero _ _, cvStep_ne_of_ne hanef⟩
+      exact cvStep_ne_of_ne ih
     · have hfz : cvColorAux encA f r (f a) = 0 :=
         cvColorAux_eq_zero_of_init_zero encA f r (by simp [cvInit, h3])
       simp only [hfz, ↓reduceIte]
-      exact ⟨cvStep_ne_zero _ _, cvStep_ne_zero _ _⟩
+      exact cvStep_ne_zero _ _
 
 private theorem cvColorAux_lt_bound (r : ℕ) {a : α} :
     cvColorAux encA f r a < max 9 (cvBound^[r] (2 ^ ((encA a).length + 1))) := by
@@ -301,7 +285,10 @@ private def cvRound (l : List ℕ) : List ℕ :=
     let x := l.getD j 0
     if x = 0 then 0 else cvStep x (l.getD (j + 1) 0)
 
-/-- The polynomial-time 9-coloring on equal-length vertices. -/
+/-- Assigns each vertex a color numbered `0`–`8` via `2 * Nat.logStar (n + 1) + 1` shifted
+Cole–Vishkin rounds: active vertices satisfying `(encA (f a)).length = (encA a).length` and
+`(encA (f (f a))).length = (encA (f a)).length` receive positive colors `1`–`8`, while vertices
+failing either condition act as sinks with color `0`. -/
 def cvColor (a : α) : ℕ :=
   (cvRound^[cvRounds (encA a).length] (cvRow0 encA f a)).headD 0
 
@@ -422,20 +409,22 @@ private theorem cvColor_eq (a : α) :
   have hhead (l : List ℕ) : l.headD 0 = l.getD 0 0 := by cases l <;> rfl
   simpa only [cvColor, hhead, Function.iterate_zero, id_eq] using h
 
-/-- `cvColor` is always strictly less than `9`. -/
+/-- `cvColor` uses at most nine colors, numbered `0`–`8` (`cvColor encA f a < 9`). -/
 theorem cvColor_lt_nine (a : α) : cvColor encA f a < 9 := by
   rw [cvColor_eq]
   have hlt := cvColorAux_lt_bound encA f (cvRounds (encA a).length) (a := a)
   have h9 := cvBound_iterate_cvRounds_le_nine (encA a).length
   omega
 
-/-- Adjacent vertices on an equal-length orbit receive distinct colors under `cvColor`. -/
-theorem cvColor_ne {a : α} (hne : ∀ x, f x ≠ x)
+/-- Adjacent vertices on an equal-length edge receive distinct colors under `cvColor` whenever
+`f a ≠ a` and `a` is active (`(encA (f a)).length = (encA a).length` and
+`(encA (f (f a))).length = (encA (f a)).length`). -/
+theorem cvColor_ne {a : α} (hne : f a ≠ a)
     (h1 : (encA (f a)).length = (encA a).length)
     (h2 : (encA (f (f a))).length = (encA (f a)).length) :
     cvColor encA f a ≠ cvColor encA f (f a) := by
   rw [cvColor_eq, cvColor_eq, h1]
-  exact (cvColorAux_ne_zero encA f _ hne h1 h2).2
+  exact cvColorAux_ne encA f _ hne h1 h2
 
 /-! ### Polynomial-time certificate for `cvColor` -/
 
@@ -449,8 +438,10 @@ private theorem cvRound_lt_two_pow {m : ℕ} (hm : 3 ≤ m) {l : List ℕ}
   · have hmem (k : ℕ) (hk : k < l.length) : l.getD k 0 < 2 ^ m := by
       simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk, Option.getD_some]
       exact hl _ (List.getElem_mem hk)
-    exact (cvStep_lt_two_mul_add_one (by omega) (hmem j (by omega))
-      (hmem (j + 1) (by omega))).trans_le (two_mul_add_one_le_two_pow m hm)
+    exact Nat.lt_of_le_of_lt
+      (Nat.le_of_lt_succ (cvStep_lt_two_mul_add_one (by omega) (hmem j (by omega))
+        (hmem (j + 1) (by omega))))
+      (Nat.two_mul_lt_two_pow hm)
 
 private theorem computableInPolyTime_cvStep :
     ComputableInPolyTime (fun p : ℕ × ℕ => cvStep p.1 p.2) (encProd encNat encNat) encNat := by

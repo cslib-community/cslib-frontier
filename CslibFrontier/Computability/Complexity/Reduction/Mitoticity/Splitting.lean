@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conjecture
 public import CslibFrontier.Computability.Complexity.Reduction.Mitoticity
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
+import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 
 /-!
@@ -18,29 +19,44 @@ import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 
 Combines the equivalence between polynomial-time many-one autoreducibility and mitoticity
 (`CslibFrontier.Computability.Complexity.Reduction.Mitoticity`,
-[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]) with paddability and
-`NP`-completeness: every `Paddable` set is `PolyTimeManyOneAutoreducible` and (when not universal)
-`PolyTimeManyOneMitotic`; under `P ≠ NP` every `NP`-complete set and its complement each have at
-least two elements; and every `PolyTimeManyOneMitotic` `NP`-complete set (hence every
-`PolyTimeManyOneAutoreducible` or `Paddable` `NP`-complete set with nonempty complement, including
-`SAT` and `ThreeSAT` unconditionally, and all `NP`-complete bit-string sets under
-`BermanHartmanisConjecture`) splits via a `P`-separator into two disjoint `NP`-complete sets.
+[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], Theorem 3.1) with paddability and
+`NP`-completeness.
+
+Every `Paddable` set is `PolyTimeManyOneAutoreducible` and (when not universal)
+`PolyTimeManyOneMitotic`. Unconditionally—even if `P = NP`—every `NPHard` set and its complement
+are nonempty (`NPHard.nonempty`, `NPHard.compl_nonempty`, obtained by reducing `Set.univ` and `∅` on
+`Unit` via `NPHard.reduce`). Hence every `PolyTimeManyOneMitotic`, `PolyTimeManyOneAutoreducible`,
+or `Paddable` `NP`-complete set (including `SAT` and `ThreeSAT` unconditionally, and all
+`NP`-complete bit-string sets under `BermanHartmanisConjecture`) splits via a `P`-separator into
+two disjoint `NP`-complete sets.
+
+In [Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], Corollary 3.8 derives
+mitoticity for nontrivial `NP`-complete sets from Theorem 3.1 and the earlier theorem of Glaßer,
+Ogihara, Pavan, Selman, and Zhang that every nontrivial `NP`-complete set is many-one
+autoreducible, and Corollary 3.9 characterizes nontrivial `NP`-complete sets as unions of two
+disjoint `P`-separable `NP`-complete sets. Here nontriviality means at least two members and at
+least two nonmembers (under `P = NP` a singleton can be `NP`-complete and cannot split; under
+`P ≠ NP`, `NPComplete.nontrivial_of_P_ne_NP` discharges both bounds). Since that earlier general
+`NP`-completeness-to-autoreducibility theorem is not yet formalized, the splitting theorems here
+serve as derived corollaries and steps toward Corollaries 3.8–3.9.
 
 ## Main results
 
 * `Cslib.Complexity.Paddable.polyTimeManyOneAutoreducible`,
   `Cslib.Complexity.Paddable.polyTimeManyOneMitotic`: paddable sets are `m`-autoreducible and
   (when `Aᶜ.Nonempty`) `m`-mitotic.
-* `Cslib.Complexity.NPComplete.nontrivial_of_P_ne_NP`: nontriviality of `NP`-complete sets under
-  `P ≠ NP`.
+* `Cslib.Complexity.NPHard.nonempty`, `Cslib.Complexity.NPHard.compl_nonempty`: every `NP`-hard
+  set has nonempty domain and nonempty complement unconditionally.
+* `Cslib.Complexity.NPComplete.nontrivial_of_P_ne_NP`: nontriviality (`≥ 2` members and `≥ 2`
+  nonmembers) of `NP`-complete sets under `P ≠ NP`.
 * `Cslib.Complexity.NPComplete.exists_split_of_polyTimeManyOneMitotic`,
   `Cslib.Complexity.NPComplete.exists_split_of_polyTimeManyOneAutoreducible`,
-  `Cslib.Complexity.NPComplete.exists_split_of_polyTimeManyOneAutoreducible_of_P_ne_NP`,
   `Cslib.Complexity.NPComplete.exists_split_of_paddable`,
   `Cslib.Complexity.SAT_exists_split_NPComplete`,
   `Cslib.Complexity.ThreeSAT_exists_split_NPComplete`,
   `Cslib.Complexity.BermanHartmanisConjecture.NPComplete_exists_split`: `P`-separable splitting
-  of `NP`-complete sets into two disjoint `NP`-complete sets.
+  of `NP`-complete sets into two disjoint `NP`-complete sets (derived steps toward Corollaries
+  3.8–3.9).
 
 ## References
 
@@ -96,12 +112,22 @@ theorem Paddable.polyTimeManyOneMitotic (h : Paddable encA A) (hCompl : Aᶜ.Non
     PolyTimeManyOneMitotic encA A :=
   h.polyTimeManyOneAutoreducible.polyTimeManyOneMitotic hCompl
 
-/-! ### Nontriviality of `NP`-complete sets under `P ≠ NP` -/
+/-! ### Nonemptiness and nontriviality of `NP`-complete sets -/
 
-private theorem singleton_mem_P (encA : α ↪ List Bool) (a₀ : α) : ({a₀} : Set α) ∈ P encA := by
-  have henc : ComputableInPolyTime (fun a : α => encA a) encA encBits := .of_eq fun _ => rfl
-  refine ⟨fun a => decide (encA a = encA a₀), by fun_prop, fun a => ?_⟩
-  simp [encA.injective.eq_iff]
+/-- Every `NP`-hard set is nonempty, obtained by reducing `(Set.univ : Set Unit) ∈ NP encUnit` via
+`NPHard.reduce` and evaluating at `()`. This holds unconditionally, including when `P = NP`. -/
+theorem NPHard.nonempty {α : Type*} {encA : α ↪ List Bool} {A : Set α}
+    (hA : NPHard encA A) : A.Nonempty := by
+  obtain ⟨f, -, hf⟩ := hA.reduce (encA := encUnit) univ_mem_NP
+  exact ⟨f (), (hf ()).mp trivial⟩
+
+/-- Every `NP`-hard set has a nonempty complement, obtained by reducing `(∅ : Set Unit)` from
+`NP encUnit` via `NPHard.reduce` and evaluating at `()`. This holds unconditionally, including when
+`P = NP`. -/
+theorem NPHard.compl_nonempty {α : Type*} {encA : α ↪ List Bool} {A : Set α}
+    (hA : NPHard encA A) : Aᶜ.Nonempty := by
+  obtain ⟨f, -, hf⟩ := hA.reduce (encA := encUnit) empty_mem_NP
+  exact ⟨f (), fun h => (hf ()).mpr h⟩
 
 /-- Under `P ≠ NP`, an `NP`-complete set is neither empty, universal, a singleton, nor a
 co-singleton, so both it and its complement have at least two elements. -/
@@ -109,25 +135,17 @@ theorem NPComplete.nontrivial_of_P_ne_NP (hA : NPComplete encA A) (hPNP : P encA
     A.Nonempty ∧ Aᶜ.Nonempty ∧
       (∀ a ∈ A, ∃ y ∈ A, y ≠ a) ∧ (∀ a ∉ A, ∃ n ∉ A, n ≠ a) := by
   have hnotP : A ∉ P encA := fun hP => hPNP (hA.P_eq_NP_of_mem_P hP encA)
-  have hne_empty : A.Nonempty := by
-    by_contra h
-    rw [Set.not_nonempty_iff_eq_empty] at h
-    exact hnotP (h ▸ empty_mem_P)
-  have hne_compl : Aᶜ.Nonempty := by
-    by_contra h
-    rw [Set.not_nonempty_iff_eq_empty, Set.compl_empty_iff] at h
-    exact hnotP (h ▸ univ_mem_P)
-  refine ⟨hne_empty, hne_compl, fun a ha => ?_, fun a ha => ?_⟩
+  refine ⟨hA.2.nonempty, hA.2.compl_nonempty, fun a ha => ?_, fun a ha => ?_⟩
   · by_contra hno
     push Not at hno
     have hEq : A = {a} := Set.ext fun x => ⟨fun hx => hno x hx, fun hx => hx ▸ ha⟩
-    exact hnotP (hEq ▸ singleton_mem_P encA a)
+    exact hnotP (hEq ▸ (Set.finite_singleton a).mem_P)
   · by_contra hno
     push Not at hno
     have hEq : A = {a}ᶜ := Set.ext fun x => ⟨fun hx hxa => ha (hxa ▸ hx), fun hx => by
       by_contra hnx
       exact hx (hno x hnx)⟩
-    exact hnotP (hEq ▸ compl_mem_P (singleton_mem_P encA a))
+    exact hnotP (hEq ▸ compl_mem_P (Set.finite_singleton a).mem_P)
 
 /-! ### Splitting `NP`-complete sets -/
 
@@ -141,27 +159,20 @@ theorem NPComplete.exists_split_of_polyTimeManyOneMitotic (hA : NPComplete encA 
     ⟨inter_mem_NP hA.1 (P_subset_NP hS), hA.2.trans hA1⟩,
     ⟨Set.sdiff_eq A S ▸ inter_mem_NP hA.1 (P_subset_NP (compl_mem_P hS)), hA.2.trans hA2⟩⟩
 
-/-- **Every polynomial-time many-one autoreducible `NP`-complete set with nonempty complement splits
-via a `P`-separator into two disjoint `NP`-complete sets**
-[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]. -/
+/-- **Every polynomial-time many-one autoreducible `NP`-complete set splits via a `P`-separator
+into two disjoint `NP`-complete sets** (derived step toward Corollaries 3.8–3.9 of
+[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], using `NPHard.compl_nonempty`
+unconditionally). -/
 theorem NPComplete.exists_split_of_polyTimeManyOneAutoreducible (hA : NPComplete encA A)
-    (hauto : PolyTimeManyOneAutoreducible encA A) (hCompl : Aᶜ.Nonempty) :
+    (hauto : PolyTimeManyOneAutoreducible encA A) :
     ∃ S ∈ P encA, NPComplete encA (A ∩ S) ∧ NPComplete encA (A \ S) :=
-  hA.exists_split_of_polyTimeManyOneMitotic (hauto.polyTimeManyOneMitotic hCompl)
+  hA.exists_split_of_polyTimeManyOneMitotic (hauto.polyTimeManyOneMitotic hA.2.compl_nonempty)
 
-/-- Under `P ≠ NP`, every polynomial-time many-one autoreducible `NP`-complete set splits via a
-`P`-separator into two disjoint `NP`-complete sets. -/
-theorem NPComplete.exists_split_of_polyTimeManyOneAutoreducible_of_P_ne_NP (hA : NPComplete encA A)
-    (hauto : PolyTimeManyOneAutoreducible encA A) (hPNP : P encA ≠ NP encA) :
+/-- **Every paddable `NP`-complete set splits via a `P`-separator into two disjoint `NP`-complete
+sets** (derived from `Paddable.polyTimeManyOneMitotic` and `NPHard.compl_nonempty`). -/
+theorem NPComplete.exists_split_of_paddable (hA : NPComplete encA A) (hpad : Paddable encA A) :
     ∃ S ∈ P encA, NPComplete encA (A ∩ S) ∧ NPComplete encA (A \ S) :=
-  hA.exists_split_of_polyTimeManyOneAutoreducible hauto (hA.nontrivial_of_P_ne_NP hPNP).2.1
-
-/-- **Every paddable `NP`-complete set with nonempty complement splits via a `P`-separator into two
-disjoint `NP`-complete sets.** -/
-theorem NPComplete.exists_split_of_paddable (hA : NPComplete encA A) (hpad : Paddable encA A)
-    (hCompl : Aᶜ.Nonempty) :
-    ∃ S ∈ P encA, NPComplete encA (A ∩ S) ∧ NPComplete encA (A \ S) :=
-  hA.exists_split_of_polyTimeManyOneMitotic (hpad.polyTimeManyOneMitotic hCompl)
+  hA.exists_split_of_polyTimeManyOneMitotic (hpad.polyTimeManyOneMitotic hA.2.compl_nonempty)
 
 /-- `SAT` is polynomial-time many-one autoreducible. -/
 theorem SAT_polyTimeManyOneAutoreducible : PolyTimeManyOneAutoreducible encCNF SAT :=
@@ -169,9 +180,7 @@ theorem SAT_polyTimeManyOneAutoreducible : PolyTimeManyOneAutoreducible encCNF S
 
 /-- `SAT` is polynomial-time many-one mitotic. -/
 theorem SAT_polyTimeManyOneMitotic : PolyTimeManyOneMitotic encCNF SAT :=
-  SAT_paddable.polyTimeManyOneMitotic ⟨[[]], by
-    rintro ⟨σ, hσ⟩
-    simp [Cslib.Logic.PL.CNF.eval, Cslib.Logic.PL.Clause.eval] at hσ⟩
+  SAT_paddable.polyTimeManyOneMitotic CookLevin.SAT_npComplete.2.compl_nonempty
 
 /-- **`SAT` splits unconditionally via a `P`-separator into two disjoint `NP`-complete sets.** -/
 theorem SAT_exists_split_NPComplete :
@@ -184,9 +193,7 @@ theorem ThreeSAT_polyTimeManyOneAutoreducible : PolyTimeManyOneAutoreducible enc
 
 /-- `ThreeSAT` is polynomial-time many-one mitotic. -/
 theorem ThreeSAT_polyTimeManyOneMitotic : PolyTimeManyOneMitotic encCNF ThreeSAT :=
-  ThreeSAT_paddable.polyTimeManyOneMitotic ⟨[[]], fun h => by
-    obtain ⟨σ, hσ⟩ := h.2
-    simp [Cslib.Logic.PL.CNF.eval, Cslib.Logic.PL.Clause.eval] at hσ⟩
+  ThreeSAT_paddable.polyTimeManyOneMitotic ThreeSAT_npComplete.2.compl_nonempty
 
 /-- **`ThreeSAT` splits unconditionally via a `P`-separator into two disjoint `NP`-complete
 sets.** -/
@@ -202,9 +209,8 @@ theorem BermanHartmanisConjecture.NPComplete_exists_split (hBH : BermanHartmanis
     PolyTimeManyOneAutoreducible encBits L ∧ PolyTimeManyOneMitotic encBits L ∧
       ∃ S ∈ P encBits, NPComplete encBits (L ∩ S) ∧ NPComplete encBits (L \ S) := by
   have hpad : Paddable encBits L := (bermanHartmanisConjecture_iff_paddable.mp hBH) L hL
-  have hCompl : Lᶜ.Nonempty := (hL.nontrivial_of_P_ne_NP hBH.P_ne_NP.2).2.1
   have hauto := hpad.polyTimeManyOneAutoreducible
-  have hmit := hauto.polyTimeManyOneMitotic hCompl
+  have hmit := hauto.polyTimeManyOneMitotic hL.2.compl_nonempty
   exact ⟨hauto, hmit, hL.exists_split_of_polyTimeManyOneMitotic hmit⟩
 
 end Cslib.Complexity

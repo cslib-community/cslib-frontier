@@ -18,28 +18,40 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Polynomial-time many-one autoreducibility equals mitoticity
 
-For every set whose complement is nonempty, polynomial-time many-one autoreducibility implies
-polynomial-time many-one mitoticity
-[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]. Combined with the converse in
-`CslibFrontier.Computability.Complexity.Reduction.Autoreducibility` ([Ambos-Spies][AmbosSpies1984]),
-both notions coincide whenever `Aᶜ` has at least two elements. The `Aᶜ.Nonempty` hypothesis in
-the forward implication is sharp over carriers with at least two elements
-(`not_polyTimeManyOneMitotic_univ`), and `not_polyTimeManyOneMitotic_singleton` gives a
-boundary obstruction showing that singletons are never polynomial-time many-one mitotic.
+Formalizes Theorem 3.1 of [Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]
+(using Definitions 2.1–2.2 from
+`CslibFrontier.Computability.Complexity.Reduction.Autoreducibility`): for every set whose
+complement has at least two elements, polynomial-time many-one autoreducibility coincides with
+polynomial-time many-one mitoticity (`polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic`).
 
-Given a polynomial-time fixed-point-free autoreduction `f` with super-doubling polynomial length
-bound `p`, we partition `α` into three polynomial-time regions: (1) length-increasing edges colored
-by parity of the `p`-tower interval, (2) equal-length edges 9-colored by Cole–Vishkin in
-`2 * Nat.logStar (n + 1) + 1` rounds (`Mitoticity.ColeVishkin`), and (3) length-decreasing edges
-colored by descent parity to the first non-decreasing vertex. This yields a `P`-separator `S` and
-a polynomial-time `A`-preserving map that always flips `S`-membership.
+As an adaptation of Theorem 3.1, the forward implication
+(`PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic`)
+only requires a nonempty complement (`Aᶜ.Nonempty`), whereas the converse
+(`PolyTimeManyOneMitotic.polyTimeManyOneAutoreducible` in `Autoreducibility.lean`, following the
+construction credited historically to [Ambos-Spies][AmbosSpies1984]) requires two distinct
+nonmembers to supply a fixed-point-free fallback. The `Aᶜ.Nonempty` hypothesis is sharp over
+carriers with at least two elements (`not_polyTimeManyOneMitotic_univ` holds over any nonempty
+carrier), and `not_polyTimeManyOneMitotic_singleton` shows that singletons are never
+polynomial-time many-one mitotic.
+
+Following the separator-and-flip characterization of Proposition 3.2 in
+[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], given a polynomial-time
+fixed-point-free autoreduction `f` with super-doubling polynomial length bound `p`, we partition
+`α` into three polynomial-time regions: (1) length-increasing edges colored by parity of the
+`p`-tower interval, (2) equal-length edges colored with at most nine colors numbered `0`–`8` in
+`2 * Nat.logStar (n + 1) + 1` rounds by `Mitoticity.ColeVishkin.cvColor` (an algorithmic
+adaptation assigning `1`–`8` to active vertices satisfying `(encA (f a)).length = (encA a).length`
+and `(encA (f (f a))).length = (encA (f a)).length`, and `0` to equal-length sinks), and
+(3) length-decreasing edges colored by descent parity to the first non-decreasing vertex. This
+yields a `P`-separator `S` and a polynomial-time `A`-preserving map that flips `S`-membership.
 
 ## Main results
 
-* `Cslib.Complexity.PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic`: `m`-autoreducible with
-  `Aᶜ.Nonempty` implies `m`-mitotic.
+* `Cslib.Complexity.PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic`: adaptation of the
+  forward direction of Theorem 3.1 requiring only `Aᶜ.Nonempty`.
 * `Cslib.Complexity.polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic`: equivalence whenever
-  `Aᶜ` has at least two distinct elements.
+  `Aᶜ` has at least two distinct elements ([Glaßer, Pavan, Selman and
+  Zhang][GlasserPavanSelmanZhang2008], Theorem 3.1).
 * `Cslib.Complexity.not_polyTimeManyOneMitotic_univ`: sharpness obstruction for `Aᶜ.Nonempty`
   (`Set.univ` is never `m`-mitotic over a nonempty carrier).
 * `Cslib.Complexity.not_polyTimeManyOneMitotic_singleton`: boundary obstruction showing that
@@ -323,10 +335,11 @@ private theorem exists_flip_all_eq_len {p : ℕ → ℕ} {f : α → α} (hne : 
       cases k with
       | zero => rfl
       | succ k => exact hno (k + 1) (by omega) (by omega)
-    refine ⟨?_, by simpa [Function.iterate_succ_apply'] using cvColor_ne encA f hne h1 h2⟩
-    rw [← hse, sep_of_le encA p f h1.ge, sepE]
-    simp only [h1, h2, ↓reduceIte, Function.iterate_succ_apply']
-    rfl
+    refine ⟨?_, ?_⟩
+    · rw [← hse, sep_of_le encA p f h1.ge, sepE]
+      simp only [h1, h2, ↓reduceIte, Function.iterate_succ_apply']
+      rfl
+    · simpa only [Function.iterate_succ_apply'] using cvColor_ne encA f (hne (f^[k] a)) h1 h2
   cases hsa : sep encA p f a
   · have hdec : ∀ k ≤ 9, cvColor encA f (f^[k] a) + k ≤ cvColor encA f a := fun k hk => by
       induction k with
@@ -599,10 +612,11 @@ private theorem computableInPolyTime_flip {c d : ℕ} {f : α → α}
 /-! ### Main equivalence theorems -/
 
 /-- **Every polynomial-time many-one autoreducible set with nonempty complement is
-polynomial-time many-one mitotic** [Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008].
-The nonemptiness of `Aᶜ` is sharp over carriers with at least two elements (`Set.univ` is
-autoreducible yet not mitotic over such carriers; `not_polyTimeManyOneMitotic_univ` holds over
-any nonempty carrier). -/
+polynomial-time many-one mitotic** (an adaptation of
+[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], Theorem 3.1 and Proposition 3.2,
+sharpened to a single nonmember in the forward direction). The nonemptiness of `Aᶜ` is sharp over
+carriers with at least two elements (`Set.univ` is autoreducible yet not mitotic over such
+carriers; `not_polyTimeManyOneMitotic_univ` holds over any nonempty carrier). -/
 theorem PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic
     (h : PolyTimeManyOneAutoreducible encA A) (hCompl : Aᶜ.Nonempty) :
     PolyTimeManyOneMitotic encA A := by
@@ -634,8 +648,9 @@ theorem PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic
   · cases hsa : s a <;> simp [hsa, hn₀']
 
 /-- **Equivalence of polynomial-time many-one autoreducibility and mitoticity** for every set whose
-complement has at least two elements ([Ambos-Spies][AmbosSpies1984];
-[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]). -/
+complement has at least two elements
+([Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], Theorem 3.1; historical converse
+due to [Ambos-Spies][AmbosSpies1984]). -/
 theorem polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic
     {n₀ n₁ : α} (hn₀ : n₀ ∉ A) (hn₁ : n₁ ∉ A) (hne : n₀ ≠ n₁) :
     PolyTimeManyOneAutoreducible encA A ↔ PolyTimeManyOneMitotic encA A := by
