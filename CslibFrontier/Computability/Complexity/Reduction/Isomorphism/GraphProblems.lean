@@ -13,7 +13,8 @@ public import CslibFrontier.Computability.Complexity.Problems.DominatingSet
 public import CslibFrontier.Computability.Complexity.Problems.FeedbackArcSet
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
 public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Simple
-public import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
+public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Paddable
+import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
 import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.NatPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum -- shake: keep
@@ -111,7 +112,7 @@ theorem mem_edges_pad {G : Graph} {n u v : ℕ} (hn : 0 < n) (hu : u ∈ G.verti
     (u, v) ∈ (G.pad n).edges ↔ (u, v) ∈ G.edges := by
   simp only [pad, List.mem_cons, Prod.mk.injEq, or_iff_right_iff_imp]
   rintro ⟨rfl, -⟩
-  exact absurd hu (notMem_of_sum_lt (by lia))
+  exact absurd (List.le_sum_of_mem hu) (by lia)
 
 /-- Padding preserves the arc relation between declared vertices. -/
 theorem dirAdj_pad {G : Graph} {n : ℕ} (hn : 0 < n) : (G.pad n).DirAdj = G.DirAdj := by
@@ -309,6 +310,14 @@ theorem FeedbackArcSet_paddable : Paddable encFeedbackArcSet FeedbackArcSet :=
 Each combines paddability with `NP`-completeness by the Berman–Hartmanis theorem
 ([Berman and Hartmanis][BermanHartmanis1975], §III, Theorem 1 combined with Lemmas 3 and 5). -/
 
+/-- The total decoder of an instance encoded as `(Graph, ℕ)`. -/
+private def graphNatDecoder {α : Type} {encA : α ↪ List Bool} (mk : Graph → ℕ → α)
+    (graph : α → Graph) (num : α → ℕ)
+    (hmk : ∀ x, mk (graph x) (num x) = x := by exact fun _ => rfl)
+    (henc : ∀ p, encA (mk p.1 p.2) = encProd encGraph encNat p := by exact fun _ => rfl) :
+    Decoder encA :=
+  (Graph.decoder.pair .nat).map (Function.uncurry mk) (fun x => (graph x, num x)) hmk henc
+
 /-- The total decoder of `encPathInstance`. -/
 private def pathDecoder : Decoder encPathInstance :=
   (Graph.decoder.pair (.pair .nat .nat)).map (fun p => ⟨p.1, p.2.1, p.2.2⟩)
@@ -318,28 +327,24 @@ private def pathDecoder : Decoder encPathInstance :=
 theorem polyTimeIsomorphic_SAT_IndependentSet :
     PolyTimeIsomorphic encCNF encIndependentSetInstance SAT IndependentSet :=
   ((IndependentSet_npComplete.polyTimeIsomorphic_SAT_iff_paddable
-    ((Graph.decoder.pair .nat).map (fun p => ⟨p.1, p.2⟩) (fun x => (x.graph, x.m))
-      (fun _ => rfl) fun _ => rfl)).2 IndependentSet_paddable).symm
+    (graphNatDecoder (⟨·, ·⟩) (·.graph) (·.m))).2 IndependentSet_paddable).symm
 
 /-- `SAT` and `Clique` are polynomial-time isomorphic. -/
 theorem polyTimeIsomorphic_SAT_Clique : PolyTimeIsomorphic encCNF encCliqueInstance SAT Clique :=
   ((Clique_npComplete.polyTimeIsomorphic_SAT_iff_paddable
-    ((Graph.decoder.pair .nat).map (fun p => ⟨p.1, p.2⟩) (fun x => (x.graph, x.m))
-      (fun _ => rfl) fun _ => rfl)).2 Clique_paddable).symm
+    (graphNatDecoder (⟨·, ·⟩) (·.graph) (·.m))).2 Clique_paddable).symm
 
 /-- `SAT` and `VertexCover` are polynomial-time isomorphic. -/
 theorem polyTimeIsomorphic_SAT_VertexCover :
     PolyTimeIsomorphic encCNF encVertexCoverInstance SAT VertexCover :=
   ((VertexCover_npComplete.polyTimeIsomorphic_SAT_iff_paddable
-    ((Graph.decoder.pair .nat).map (fun p => ⟨p.1, p.2⟩) (fun x => (x.graph, x.k))
-      (fun _ => rfl) fun _ => rfl)).2 VertexCover_paddable).symm
+    (graphNatDecoder (⟨·, ·⟩) (·.graph) (·.k))).2 VertexCover_paddable).symm
 
 /-- `SAT` and `DominatingSet` are polynomial-time isomorphic. -/
 theorem polyTimeIsomorphic_SAT_DominatingSet :
     PolyTimeIsomorphic encCNF encDominatingSet SAT DominatingSet :=
   ((DominatingSet_npComplete.polyTimeIsomorphic_SAT_iff_paddable
-    ((Graph.decoder.pair .nat).map (fun p => ⟨p.1, p.2⟩) (fun x => (x.graph, x.bound))
-      (fun _ => rfl) fun _ => rfl)).2 DominatingSet_paddable).symm
+    (graphNatDecoder (⟨·, ·⟩) (·.graph) (·.bound))).2 DominatingSet_paddable).symm
 
 /-- `SAT` and `KColoring k` are polynomial-time isomorphic, for `3 ≤ k`. -/
 theorem polyTimeIsomorphic_SAT_KColoring {k : ℕ} (hk : 3 ≤ k) :
@@ -351,22 +356,19 @@ theorem polyTimeIsomorphic_SAT_KColoring {k : ℕ} (hk : 3 ≤ k) :
 theorem polyTimeIsomorphic_SAT_ChromaticNumber :
     PolyTimeIsomorphic encCNF encChromaticNumber SAT ChromaticNumber :=
   ((ChromaticNumber_npComplete.polyTimeIsomorphic_SAT_iff_paddable
-    ((Graph.decoder.pair .nat).map (fun p => ⟨p.1, p.2⟩) (fun x => (x.graph, x.colors))
-      (fun _ => rfl) fun _ => rfl)).2 ChromaticNumber_paddable).symm
+    (graphNatDecoder (⟨·, ·⟩) (·.graph) (·.colors))).2 ChromaticNumber_paddable).symm
 
 /-- `SAT` and `CliqueCover` are polynomial-time isomorphic. -/
 theorem polyTimeIsomorphic_SAT_CliqueCover :
     PolyTimeIsomorphic encCNF encCliqueCover SAT CliqueCover :=
   ((CliqueCover_npComplete.polyTimeIsomorphic_SAT_iff_paddable
-    ((Graph.decoder.pair .nat).map (fun p => ⟨p.1, p.2⟩) (fun x => (x.graph, x.cliques))
-      (fun _ => rfl) fun _ => rfl)).2 CliqueCover_paddable).symm
+    (graphNatDecoder (⟨·, ·⟩) (·.graph) (·.cliques))).2 CliqueCover_paddable).symm
 
 /-- `SAT` and `SimpleMaxCut` are polynomial-time isomorphic. -/
 theorem polyTimeIsomorphic_SAT_SimpleMaxCut :
     PolyTimeIsomorphic encCNF encSimpleMaxCut SAT SimpleMaxCut :=
   ((SimpleMaxCut_npComplete.polyTimeIsomorphic_SAT_iff_paddable
-    ((Graph.decoder.pair .nat).map (fun p => ⟨p.1, p.2⟩) (fun x => (x.graph, x.bound))
-      (fun _ => rfl) fun _ => rfl)).2 SimpleMaxCut_paddable).symm
+    (graphNatDecoder (⟨·, ·⟩) (·.graph) (·.bound))).2 SimpleMaxCut_paddable).symm
 
 /-- `SAT` and `HamPath` are polynomial-time isomorphic. -/
 theorem polyTimeIsomorphic_SAT_HamPath : PolyTimeIsomorphic encCNF encPathInstance SAT HamPath :=
@@ -402,14 +404,12 @@ theorem polyTimeIsomorphic_SAT_DirHamPathAny :
 theorem polyTimeIsomorphic_SAT_FeedbackVertexSet :
     PolyTimeIsomorphic encCNF encFeedbackVertexSet SAT FeedbackVertexSet :=
   ((FeedbackVertexSet_npComplete.polyTimeIsomorphic_SAT_iff_paddable
-    ((Graph.decoder.pair .nat).map (fun p => ⟨p.1, p.2⟩) (fun x => (x.graph, x.bound))
-      (fun _ => rfl) fun _ => rfl)).2 FeedbackVertexSet_paddable).symm
+    (graphNatDecoder (⟨·, ·⟩) (·.graph) (·.bound))).2 FeedbackVertexSet_paddable).symm
 
 /-- `SAT` and `FeedbackArcSet` are polynomial-time isomorphic. -/
 theorem polyTimeIsomorphic_SAT_FeedbackArcSet :
     PolyTimeIsomorphic encCNF encFeedbackArcSet SAT FeedbackArcSet :=
   ((FeedbackArcSet_npComplete.polyTimeIsomorphic_SAT_iff_paddable
-    ((Graph.decoder.pair .nat).map (fun p => ⟨p.1, p.2⟩) (fun x => (x.graph, x.bound))
-      (fun _ => rfl) fun _ => rfl)).2 FeedbackArcSet_paddable).symm
+    (graphNatDecoder (⟨·, ·⟩) (·.graph) (·.bound))).2 FeedbackArcSet_paddable).symm
 
 end Cslib.Complexity

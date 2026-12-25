@@ -20,10 +20,6 @@ a construction into paddability by bit strings, by recording `y : List Bool` as 
 little-endian binary digits are `y ++ [true]`. The final `true` makes the number positive and keeps
 the trailing zeros of `y`.
 
-A new label must often avoid the labels already present. A number above the sum of a list does not
-belong to it (`Cslib.Complexity.notMem_of_sum_lt`), and the sum, unlike a chosen fresh label, can be
-recomputed when the padding is read back.
-
 ## Main results
 
 * `Cslib.Complexity.Paddable.of_nat`: padding by positive numbers gives paddability.
@@ -63,9 +59,5 @@ theorem Paddable.of_nat {α : Type} {encA : α ↪ List Bool} {A : Set α} {pad 
       (count := fun a => (unpad a).bits.length - 1) (by fun_prop)).of_enc_eq fun a => ?_
     simp only [encBits_apply, List.dropLast_eq_take]
   · simp only [hdec _ _ (hpos y), hbits, List.dropLast_concat]
-
-/-- A number above the sum of a list does not belong to the list. -/
-theorem notMem_of_sum_lt {l : List ℕ} {m : ℕ} (h : l.sum < m) : m ∉ l :=
-  fun hm => (List.le_sum_of_mem hm).not_gt h
 
 end Cslib.Complexity
