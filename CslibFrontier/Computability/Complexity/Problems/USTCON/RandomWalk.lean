@@ -24,14 +24,17 @@ import Mathlib.Tactic.Linarith
 /-!
 # Undirected connectivity in `RL` by a random walk
 
-Aleliunas, Karp, Lipton, Lovász and Rackoff [AleliunasEtAl1979] (see also Arora and Barak,
-Theorem 7.19 [AroraBarak09]) decide undirected `s`–`t` connectivity in randomized logarithmic
-space by a random walk from `s`: if `t` is reachable, the walk visits it within polynomially many
-steps with constant probability, and otherwise never. This module proves the theorem for the
-native fair-coin machines of `Cslib.Complexity.RL` without using Reingold's deterministic
-algorithm (`Cslib.Complexity.USTCON_mem_L`). As an implementation difference from the source
-walk on raw vertex neighborhoods, the Lean walk samples self-loop-padded ports of uniform degree
-`D = 2 ^ ⌈log₂ n⌉` and uses its own `4 n³` step bound and `1 / 2` success threshold.
+Aleliunas, Karp, Lipton, Lovász and Rackoff (IEEE FOCS 1979 proceedings [AleliunasEtAl1979];
+preliminary UC Berkeley Memo UCB/ERL M79/54, Aug 1979, where Theorem 4 bounds cover time and the
+undirected reachability conclusion appears in the discussion on printed p. 2 and §6 on printed
+p. 6; see also Arora and Barak, §7.7, Theorem 7.19, p. 139 [AroraBarak09]) decide undirected `s`–`t`
+connectivity in randomized logarithmic space by a random walk from `s`: if `t` is reachable, the
+walk visits it within polynomially many steps with constant probability, and otherwise never. This
+module proves the theorem for the native fair-coin machines of `Cslib.Complexity.RL` without using
+Reingold's deterministic algorithm (`Cslib.Complexity.USTCON_mem_L`). As an implementation
+difference from the source walk on raw vertex neighborhoods, the Lean walk samples
+self-loop-padded ports of uniform degree `D = 2 ^ ⌈log₂ n⌉` and uses its own `4 n³` step bound
+and `1 / 2` success threshold.
 
 The walk moves on the self-loop-padded regular multigraph
 `Cslib.Complexity.USTCONInstance.toRotationMap` of degree `D = 2 ^ ⌈log₂ n⌉`, so a uniform port
@@ -52,11 +55,14 @@ of `t` is at most `(n - 1) D n ≤ 2 n³` when `t` is reachable
 
 ## References
 
-* [R. Aleliunas, R. M. Karp, R. J. Lipton, L. Lovász, C. Rackoff, *Random Walks, Universal
-  Traversal Sequences, and the Complexity of Maze Problems* (UC Berkeley Memo UCB/ERL M79/54,
-  pp. 2 and 6)][AleliunasEtAl1979]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Section 7.7,
   Theorem 7.19, p. 139][AroraBarak09]
+* [R. Aleliunas, R. M. Karp, R. J. Lipton, L. Lovász, C. Rackoff, *Random Walks, Universal
+  Traversal Sequences, and the Complexity of Maze Problems*, *20th Annual Symposium on Foundations
+  of Computer Science (FOCS 1979)*, IEEE, pp. 218–223][AleliunasEtAl1979] (historical credit;
+  preliminary UC Berkeley Memo UCB/ERL M79/54, Aug 1979: Theorem 4 bounds cover time, and the
+  undirected reachability conclusion appears in the discussion on printed p. 2 and §6 on printed
+  p. 6)
 -/
 
 public section
@@ -406,7 +412,9 @@ private theorem walkNQM_next_inSpace : ComputableInSpaceWithOutput walkNQM.next
     fun p => (encProd encWalkRegs encReadChoice p).length).of_enc_eq fun ⟨_, _, _⟩ => rfl
 
 /-- **Undirected `s`–`t` connectivity is in `RL`, by a random walk** (matching Arora and Barak,
-§7.7, Theorem 7.19, p. 139 [AroraBarak09], and [AleliunasEtAl1979]): a logspace fair-coin
+§7.7, Theorem 7.19, p. 139 [AroraBarak09]; historical credit: Aleliunas–Karp–Lipton–Lovász–Rackoff,
+IEEE FOCS 1979 proceedings [AleliunasEtAl1979] and UC Berkeley Memo UCB/ERL M79/54, discussion on
+printed p. 2 and §6 on printed p. 6, with Theorem 4 bounding cover time): a logspace fair-coin
 machine walks `4 n³` steps from `s` on self-loop-padded ports of degree `2 ^ ⌈log₂ n⌉` (an
 implementation difference from raw-neighborhood walks with textbook step and success constants)
 and accepts when it visits `t`. It halts on every branch, accepts connected instances with

@@ -32,15 +32,16 @@ register_result "bpl-two-sided-amplification" where
     Cslib.Complexity.mem_BPL_iff_error_le
   ]
   review := .externalAgentReviewed
-  reviewNote := "Independent outside-authoring-fleet primary-source check at commit \
+  reviewNote := "Primary-source check by Codex (independent non-author agent outside the \
+    authoring fleet; agent review, not human review, 0 human reviews) on 2026-12-25 at commit \
     acc2c87366a2b5c3bbcadfa225aca77d0f15e638 on PR #22237 \
-    (https://github.com/cslib-community/cslib-frontier/pull/22237; agent review, not human \
-    review, 0 human reviews): checked AroraBarak09 (2009, Ch. 7, \
-    https://doi.org/10.1017/CBO9780511804090.010, §7.4.1 Lemma 7.9 and Theorem 7.10 pp. 132–133 \
-    for BPP majority amplification and §7.7 p. 139 for constant-error BPL robustness), and \
-    reclassified the quantified native read-once logspace amplification as an independent \
-    adaptation (original := true). All Lean definitions, statements, and proofs in \
-    CslibFrontier/ are unchanged since acc2c87366a2b5c3bbcadfa225aca77d0f15e638."
+    (https://github.com/cslib-community/cslib-frontier/pull/22237#issuecomment-8054107467): \
+    checked AroraBarak09 (2009, Ch. 7, https://doi.org/10.1017/CBO9780511804090.010, \
+    §7.4.1 Lemma 7.9 and Theorem 7.10 pp. 132–133 for BPP majority amplification and \
+    §7.7 p. 139 for constant-error BPL robustness), and reclassified the quantified native \
+    read-once logspace amplification as an independent adaptation (original := true). All Lean \
+    definitions, statements, and proofs in CslibFrontier/ are unchanged since \
+    acc2c87366a2b5c3bbcadfa225aca77d0f15e638."
   scope := "Independent adaptation (original := true) to native read-once fair-coin multi-tape \
     Turing machines that halt on every branch and visit O(log n) work-tape cells on every \
     branch. Adapts the majority-amplification argument proved for BPP in AroraBarak09 (§7.4.1, \
@@ -58,29 +59,32 @@ register_result "akllr-ustcon-in-rl-random-walk" where
   sources := [
     { paper := AroraBarak09,
       theorem := "Theorem 7.19",
-      locator := "§7.7, p. 139" },
-    { paper := AleliunasEtAl1979,
-      theorem := "Theorem 4 (cover time) and randomized logspace undirected reachability",
-      locator := "UC Berkeley Memo UCB/ERL M79/54 (Aug 1979), printed pp. 2 and 6" }
+      locator := "§7.7, p. 139" }
   ]
   theorems := [
     Cslib.Complexity.USTCON_mem_RL_via_randomWalk
   ]
   review := .externalAgentReviewed
-  reviewNote := "Independent outside-authoring-fleet primary-source check at commit \
+  reviewNote := "Primary-source check by Codex (independent non-author agent outside the \
+    authoring fleet; agent review, not human review, 0 human reviews) on 2026-12-25 at commit \
     acc2c87366a2b5c3bbcadfa225aca77d0f15e638 on PR #22237 \
-    (https://github.com/cslib-community/cslib-frontier/pull/22237; agent review, not human \
-    review, 0 human reviews): verified AroraBarak09 (2009, §7.7, Theorem 7.19, p. 139, \
-    https://doi.org/10.1017/CBO9780511804090.010) and AleliunasEtAl1979 in UC Berkeley \
-    Technical Report UCB/ERL M79/54 (Aug 1979, \
-    https://www2.eecs.berkeley.edu/Pubs/TechRpts/1979/29132.html, printed pp. 2 and 6). \
-    IEEE FOCS 1979 proceedings pagination (pp. 218–223) was not separately checked and is \
-    retained as historical credit only. All Lean definitions, statements, and proofs in \
-    CslibFrontier/ are unchanged since acc2c87366a2b5c3bbcadfa225aca77d0f15e638."
+    (https://github.com/cslib-community/cslib-frontier/pull/22237#issuecomment-8054107467): \
+    verified AroraBarak09 (2009, §7.7, Theorem 7.19, p. 139, \
+    https://doi.org/10.1017/CBO9780511804090.010). Historical credit (omitted from sources \
+    since AleliunasEtAl1979 resolves to the IEEE FOCS 1979 proceedings edition, \
+    https://doi.org/10.1109/SFCS.1979.34, pp. 218–223, which was not separately checked): \
+    UC Berkeley Memo UCB/ERL M79/54 (Aug 1979, \
+    https://www2.eecs.berkeley.edu/Pubs/TechRpts/1979/Archive/ERL-m-79-54.pdf) was checked \
+    (Theorem 4 bounds cover time; the undirected reachability conclusion appears in the \
+    discussion on printed p. 2 / PDF p. 4 and §6 on printed p. 6 / PDF p. 8). All Lean \
+    definitions, statements, and proofs in CslibFrontier/ are unchanged since \
+    acc2c87366a2b5c3bbcadfa225aca77d0f15e638."
   scope := "Simple graphs given by the unary-header adjacency-matrix encoding encUSTCON. \
-    Matches AroraBarak09 (§7.7, Theorem 7.19, p. 139) and AleliunasEtAl1979 (UCB/ERL M79/54, \
-    printed pp. 2 and 6; IEEE FOCS 1979 proceedings pp. 218–223 retained as historical credit, \
-    not separately checked). Implementation difference: instead of walking on a raw graph's \
+    Matches AroraBarak09 (§7.7, Theorem 7.19, p. 139). Historical credit: Aleliunas–Karp–\
+    Lipton–Lovász–Rackoff, IEEE FOCS 1979 proceedings (AleliunasEtAl1979, pp. 218–223, not \
+    separately checked) and UC Berkeley Memo UCB/ERL M79/54 (Aug 1979; Theorem 4 bounds cover \
+    time; the undirected reachability conclusion appears in the discussion on printed p. 2 and \
+    §6 on printed p. 6). Implementation difference: instead of walking on a raw graph's \
     variable-degree neighbors or using the textbook step-count and error constants, the Lean \
     machine samples self-loop-padded ports of uniform degree D = 2^⌈log₂ n⌉ (drawing ⌈log₂ n⌉ \
     fair coins per step on USTCONInstance.toRotationMap) and walks its own fixed 4 n^3 steps \
