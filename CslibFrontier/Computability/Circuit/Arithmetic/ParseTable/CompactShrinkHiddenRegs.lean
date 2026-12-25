@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompactRegisterBuilder
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryRelativeArcOrder
+public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryMotifOrder
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeShrinkWord
 
 /-!
@@ -26,13 +26,13 @@ those values fit under the register cap).
 
 ## Main definitions
 
-* `BinaryLane.ShrinkVertexStep.motifAbArc`, `BinaryLane.ShrinkVertexStep.motifCdArc`: the input
-  arcs of the AB bundle and the CD wire of a motif.
+* `BinaryLane.ShrinkVertexStep.motifAbArc`: the input arcs of the AB bundle of a motif. The CD
+  wire of a motif is main's `BinaryLane.ShrinkVertexStep.motifArc`.
 * `BinaryLane.ShrinkVertexStep.ownerHalfArc`: the input arc of a half-wire of the fiber.
 * `BinaryLane.ShrinkVertexStep.emitMotifBatch`: for a family of motifs, the total width of each
   AB bundle, its AB demand and its grid copy count.
-* `BinaryLane.ShrinkVertexStep.emitShrinkFiberRegs`: the owner widths, the fiber width, the
-  offset of each half-wire and a zero register.
+* `BinaryLane.ShrinkVertexStep.emitShrinkFiberRegs`: the fiber width, the offset of each
+  half-wire and a zero register.
 * `BinaryLane.ShrinkVertexStep.emitShrinkPrivRegs`: the width and offset of each private word
   and the width of the whole hidden word.
 
@@ -65,21 +65,25 @@ def motifAbArc (m : step.geometry.Motif) (i : Fin (quarter (2 ^ j))) :
   let O := relativeBundleOrder step.geometry
   step.inputNumbering.edges.symm (O.abArc (O.motifOrder.symm m).1 i)
 
-/-- The numbered input arc corresponding to the CD wire of motif `m`. -/
-def motifCdArc (m : step.geometry.Motif) : Arc n (2 ^ j) (shrinkBits j r) :=
-  let O := relativeBundleOrder step.geometry
-  let bi := O.motifOrder.symm m
-  step.inputNumbering.edges.symm (O.cdArc bi.1 bi.2)
-
 private theorem demandAt_ab_eq {K : Type*} (N : A.Network K) (m : step.geometry.Motif) :
     (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .ab =
       balancedBlockSize
         (∑ i : Fin (quarter (2 ^ j)), N.width (step.motifAbArc m i))
         (3 * quarter (2 ^ j)) ((relativeBundleOrder step.geometry).motifOrder.symm m).2 := rfl
 
-private theorem demandAt_cd_eq {K : Type*} (N : A.Network K) (m : step.geometry.Motif) :
+/-- The CD demand of motif `m` is the width of its input arc `motifArc m`. -/
+theorem demandAt_cd_eq {K : Type*} (N : A.Network K) (m : step.geometry.Motif) :
     (relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width m .cd =
-      N.width (step.motifCdArc m) := rfl
+      N.width (step.motifArc m) :=
+  congrArg (fun a => N.width (step.inputNumbering.edges.symm a))
+    (congrArg Subtype.val ((relativeBundleOrder step.geometry).motifOrder.apply_symm_apply m))
+
+private theorem two_le_quarter (j : ℕ) : 2 ≤ quarter (2 ^ j) := by
+  have h1 := Nat.one_le_two_pow (n := j)
+  have h8 : 2 ^ 3 ≤ 2 ^ (2 * 2 ^ j + 1) := Nat.pow_le_pow_right (by decide) (by omega)
+  have hm := Nat.le_mul_of_pos_right (2 ^ (2 * 2 ^ j + 1)) h1
+  unfold quarter
+  omega
 
 /-- A supply width of a packed term on the grid is the grid copy count of its motif times the base
 power plus the selected payload word. -/
@@ -128,7 +132,7 @@ structure MotifBounds {K : Type*} (res power : ℕ) (N : A.Network K)
 width at most `W`. -/
 theorem motifBounds {K : Type*} (res power : ℕ) (N : A.Network K)
     (m : step.geometry.Motif) {W : ℕ}
-    (hab : ∀ i, N.width (step.motifAbArc m i) ≤ W) (hcd : N.width (step.motifCdArc m) ≤ W) :
+    (hab : ∀ i, N.width (step.motifAbArc m i) ≤ W) (hcd : N.width (step.motifArc m) ≤ W) :
     step.MotifBounds res power N m W := by
   have htotal : (∑ i, N.width (step.motifAbArc m i)) ≤ quarter (2 ^ j) * W := by
     simpa using Finset.sum_le_sum (s := Finset.univ) (fun i _ => hab i)
@@ -189,7 +193,7 @@ def emitMotifBatch : MotifBatchRegs c :=
     .balanced (r1.1 i) (3 * quarter (2 ^ j))
       ((relativeBundleOrder step.geometry).motifOrder.symm (motif i)).2.val) r1.2
   let r3 := emitFinRegs (fun i : Fin c =>
-    .gridCopies [r2.1 i, inReg (step.motifCdArc (motif i))] (power * res)) r2.2
+    .gridCopies [r2.1 i, inReg (step.motifArc (motif i))] (power * res)) r2.2
   ⟨r1.1, r2.1, r3.1, r3.2⟩
 
 /-- `emitMotifBatch` only appends to the program. -/
@@ -206,8 +210,8 @@ theorem emitMotifBatch_length :
 theorem emitMotifBatch_bounded {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
     (hab : ∀ i k, inReg (step.motifAbArc (motif i) k) ≤ M)
-    (hcd : ∀ i, inReg (step.motifCdArc (motif i)) ≤ M)
-    (hL : max (quarter (2 ^ j)) 2 ≤ L)
+    (hcd : ∀ i, inReg (step.motifArc (motif i)) ≤ M)
+    (hL : quarter (2 ^ j) ≤ L)
     (hM : max (prog.length + 3 * c) (max (3 * quarter (2 ^ j)) (power * res)) ≤ M) :
     let b := step.emitMotifBatch res power motif inReg prog
     (∀ g ∈ b.prog, g.Bounded M L B_bits) ∧
@@ -219,13 +223,14 @@ theorem emitMotifBatch_bounded {M L B_bits : ℕ}
   obtain ⟨hl, h3_le⟩ := emitFinRegs_le_of_length_le hl
   obtain ⟨hl, h2_le⟩ := emitFinRegs_le_of_length_le hl
   obtain ⟨-, h1_le⟩ := emitFinRegs_le_of_length_le hl
-  simp only [max_le_iff] at hL hM
+  simp only [max_le_iff] at hM
   obtain ⟨_, hq, hpr⟩ := hM
   refine ⟨?_, h1_le, h2_le, h3_le⟩
   iterate 3 refine emitFinRegs_bounded _ _ ?_ ?_
-  exacts [hp, fun i => .sum_ofFn hL.1 fun _ => hab i _, fun i => ⟨h1_le i, hq,
+  exacts [hp, fun i => .sum_ofFn hL fun _ => hab i _, fun i => ⟨h1_le i, hq,
     ((relativeBundleOrder step.geometry).motifOrder.symm (motif i)).2.isLt.le.trans hq⟩,
-    fun i => ⟨hL.2, List.forall_mem_cons.2 ⟨h2_le i, List.forall_mem_singleton.2 (hcd i)⟩, hpr⟩]
+    fun i => ⟨(two_le_quarter j).trans hL,
+      List.forall_mem_cons.2 ⟨h2_le i, List.forall_mem_singleton.2 (hcd i)⟩, hpr⟩]
 
 end MotifBatch
 
@@ -239,9 +244,9 @@ theorem emitMotifBatch_sound {K : Type*} (res power : ℕ) (N : A.Network K)
     (hinAb : ∀ i k, RegHolds bound halo prog (inReg (step.motifAbArc (motif i) k))
         (N.width (step.motifAbArc (motif i) k)) ∧
       N.width (step.motifAbArc (motif i) k) ≤ Wmax)
-    (hinCd : ∀ i, RegHolds bound halo prog (inReg (step.motifCdArc (motif i)))
-        (N.width (step.motifCdArc (motif i))) ∧
-      N.width (step.motifCdArc (motif i)) ≤ Wmax)
+    (hinCd : ∀ i, RegHolds bound halo prog (inReg (step.motifArc (motif i)))
+        (N.width (step.motifArc (motif i))) ∧
+      N.width (step.motifArc (motif i)) ≤ Wmax)
     (hbd : max (quarter (2 ^ j) * Wmax) (Wmax + 1) ≤ bound) :
     let b := step.emitMotifBatch res power motif inReg prog
     (∀ i, RegHolds bound halo b.prog (b.abTot i)
@@ -259,8 +264,11 @@ theorem emitMotifBatch_sound {K : Type*} (res power : ℕ) (N : A.Network K)
     (fun i => (hsize i).total.trans hbd.1) i
   have hr2 (i) := RegHolds.emitFinRegs_balanced (p := fun _ => 3 * quarter (2 ^ j))
     (idx := fun i => ((relativeBundleOrder step.geometry).motifOrder.symm (motif i)).2.val) hr1 i
-  have hr3 (i) := RegHolds.emitFinRegs_gridCopies_pair hr2
-    (fun i => (hinCd i).1.mono ((emitFinRegs_prefix ..).trans (emitFinRegs_prefix ..)))
+  have hcd (i) : RegHolds bound halo r2.2 (inReg (step.motifArc (motif i)))
+      ((relativeBundleOrder step.geometry).demandAt (step.inputNetwork N).width (motif i) .cd) := by
+    rw [step.demandAt_cd_eq N]
+    exact (hinCd i).1.mono ((emitFinRegs_prefix ..).trans (emitFinRegs_prefix ..))
+  have hr3 (i) := RegHolds.emitFinRegs_gridCopies_pair hr2 hcd
     (fun i => (hsize i).copies.trans hbd.2) i
   exact ⟨fun i => (hr1 i).mono ((emitFinRegs_prefix ..).trans (emitFinRegs_prefix ..)),
     fun i => (hr2 i).mono (emitFinRegs_prefix ..), hr3⟩
@@ -270,8 +278,6 @@ theorem emitMotifBatch_sound {K : Type*} (res power : ℕ) (N : A.Network K)
 /-- The registers emitted for the fiber of `oc` owners with `d + d` half-wires each, and the
 extended program. -/
 structure ShrinkFiberRegs (oc d : ℕ) where
-  /-- The width of each owner. -/
-  ownerW : Fin oc → ℕ
   /-- The fiber width. -/
   fiberW : ℕ
   /-- The offset of each half-wire, indexed by `finProdFinEquiv`. -/
@@ -291,8 +297,8 @@ variable (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   {oc : ℕ} (owners : {u // step.place u = v} ≃ Fin oc)
   (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ) (prog : List CompactReg)
 
-/-- Emit the owner widths, the fiber width, the half-wire offsets and a zero register for the
-fiber at `v`. -/
+/-- Emit the fiber width, the half-wire offsets and a zero register for the fiber at `v`. The
+owner widths, which the fiber width and the offsets sum, come first and are not returned. -/
 def emitShrinkFiberRegs : ShrinkFiberRegs oc (2 ^ j) :=
   let r1 := emitFinRegs (fun o : Fin oc =>
     .sum (List.ofFn fun i : Fin (2 ^ j + 2 ^ j) => inReg (step.ownerHalfArc v owners o i))) prog
@@ -303,7 +309,7 @@ def emitShrinkFiberRegs : ShrinkFiberRegs oc (2 ^ j) :=
       List.ofFn fun i' : Fin p.2.val =>
         inReg (step.ownerHalfArc v owners p.1 (Fin.castLE p.2.isLt.le i')))) r2.2
   let r0 := emitReg r3.2 (.const 0)
-  ⟨r1.1, r2.1, r3.1, r0.1, r0.2⟩
+  ⟨r2.1, r3.1, r0.1, r0.2⟩
 
 /-- `emitShrinkFiberRegs` only appends to the program. -/
 theorem emitShrinkFiberRegs_prefix :
@@ -399,8 +405,6 @@ theorem emitShrinkFiberRegs_sound {K : Type} (N : A.Network K)
 structure ShrinkPrivRegs (pc : ℕ) where
   /-- The width of each private word. -/
   privW : Fin pc → ℕ
-  /-- The total width of the private words. -/
-  privateW : ℕ
   /-- The offset of each private word in the hidden word. -/
   privOff : Fin pc → ℕ
   /-- The width of the hidden word. -/
@@ -421,8 +425,9 @@ variable (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r) {p
   (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
   (payReg : step.geometry.Motif → Supply → ℕ) (fiberWReg : ℕ) (prog : List CompactReg)
 
-/-- Emit the width and offset of each private word at `v`, their total width and the width of
-the hidden word, given the register `fiberWReg` of the fiber width. -/
+/-- Emit the width and offset of each private word at `v` and the width of the hidden word, given
+the register `fiberWReg` of the fiber width. The motif batch and the total width of the private
+words, from which these are computed, are not returned. -/
 def emitShrinkPrivRegs : ShrinkPrivRegs pc :=
   let b := step.emitMotifBatch res power (fun i : Fin pc => (privOrder.symm i).1.val.1) inReg prog
   let r1 := emitFinRegs (fun i : Fin pc =>
@@ -431,7 +436,7 @@ def emitShrinkPrivRegs : ShrinkPrivRegs pc :=
   let r3 := emitFinRegs (fun i : Fin pc =>
     .sum (fiberWReg :: List.ofFn fun i' : Fin i.val => r1.1 (Fin.castLE i.isLt.le i'))) r2.2
   let r4 := emitReg r3.2 (.sum [fiberWReg, r2.1])
-  ⟨r1.1, r2.1, r3.1, r4.1, r4.2⟩
+  ⟨r1.1, r3.1, r4.1, r4.2⟩
 
 /-- `emitShrinkPrivRegs` only appends to the program. -/
 theorem emitShrinkPrivRegs_prefix :
@@ -451,10 +456,10 @@ offset and hidden width registers. -/
 theorem emitShrinkPrivRegs_bounded {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
     (hab : ∀ i k, inReg (step.motifAbArc (privOrder.symm i).1.val.1 k) ≤ M)
-    (hcd : ∀ i, inReg (step.motifCdArc (privOrder.symm i).1.val.1) ≤ M)
+    (hcd : ∀ i, inReg (step.motifArc (privOrder.symm i).1.val.1) ≤ M)
     (hpay : ∀ i, payReg (privOrder.symm i).1.val.1 (privOrder.symm i).2.val ≤ M)
     (hfib : fiberWReg ≤ M)
-    (hL : max (quarter (2 ^ j)) (max pc 2) ≤ L)
+    (hL : max (quarter (2 ^ j)) pc ≤ L)
     (hM : max (prog.length + shrinkPrivRegCount pc)
       (max (3 * quarter (2 ^ j)) (max (power * res) power)) ≤ M) :
     let priv := step.emitShrinkPrivRegs res power v privOrder inReg payReg fiberWReg prog
@@ -469,10 +474,11 @@ theorem emitShrinkPrivRegs_bounded {M L B_bits : ℕ}
   have h2_le : r1.2.length ≤ M := (emitReg_prefix ..).length_le.trans hl2
   obtain ⟨hb, h1_le⟩ := emitFinRegs_le_of_length_le h2_le
   simp only [max_le_iff] at hL hM
-  obtain ⟨hq, hpc, htwo⟩ := hL
+  obtain ⟨hq, hpc⟩ := hL
+  have htwo := (two_le_quarter j).trans hq
   obtain ⟨_, hq', hpr, hpow⟩ := hM
   obtain ⟨hpB, _, _, hcop⟩ := step.emitMotifBatch_bounded res power
-    (fun i : Fin pc => (privOrder.symm i).1.val.1) inReg prog hp hab hcd (max_le hq htwo)
+    (fun i : Fin pc => (privOrder.symm i).1.val.1) inReg prog hp hab hcd hq
     (max_le ((step.emitMotifBatch_length ..).symm.trans_le hb) (max_le hq' hpr))
   exact ⟨emitReg_bounded (emitFinRegs_bounded _ _ (emitReg_bounded
     (emitFinRegs_bounded _ _ hpB fun i => ⟨hcop i, hpow, hpay i⟩)
@@ -504,9 +510,9 @@ theorem emitShrinkPrivRegs_sound {K : Type} [CommSemiring K] (S : ShrinkGrid K) 
     (hinAb : ∀ i k, RegHolds bound halo prog (inReg (step.motifAbArc (privOrder.symm i).1.val.1 k))
         (N.width (step.motifAbArc (privOrder.symm i).1.val.1 k)) ∧
       N.width (step.motifAbArc (privOrder.symm i).1.val.1 k) ≤ Wmax)
-    (hinCd : ∀ i, RegHolds bound halo prog (inReg (step.motifCdArc (privOrder.symm i).1.val.1))
-        (N.width (step.motifCdArc (privOrder.symm i).1.val.1)) ∧
-      N.width (step.motifCdArc (privOrder.symm i).1.val.1) ≤ Wmax)
+    (hinCd : ∀ i, RegHolds bound halo prog (inReg (step.motifArc (privOrder.symm i).1.val.1))
+        (N.width (step.motifArc (privOrder.symm i).1.val.1)) ∧
+      N.width (step.motifArc (privOrder.symm i).1.val.1) ≤ Wmax)
     (hpay : ∀ i, RegHolds bound halo prog
         (payReg (privOrder.symm i).1.val.1 (privOrder.symm i).2.val)
         ((grid.choice (privOrder.symm i).1.val.1).val (privOrder.symm i).2.val).val ∧
