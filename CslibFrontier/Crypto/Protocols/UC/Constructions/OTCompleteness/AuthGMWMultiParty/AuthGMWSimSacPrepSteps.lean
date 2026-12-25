@@ -287,25 +287,25 @@ private theorem sacPrep_pivot_snap {c : ℕ} (hI : Inv κ c C hH s sF)
       { s.st.party (pivot C hH) with
         sacStarted := ss, sacMask := sm, sacProdCommitted := spc, sacProd := sp,
         sacCoinCommitted := scc, sacCoinBit := scb } := by rw [hst, updParty_self]
-  have hsdo : ∀ u t, (s'.st.party (pivot C hH)).sacStarted (u, t) = false →
-      (s'.st.party (pivot C hH)).sacDOpened (u, t) = false := fun u t h => by
-    rw [hp0] at h ⊢
-    cases hs : (s.st.party (pivot C hH)).sacStarted (u, t)
-    · exact hI.pwf0.not_sacDOpen_of_not_ss hs
-    · exact absurd (hss u t hs) (Bool.eq_false_iff.mp h)
-  have hsco : ∀ u t, (s'.st.party (pivot C hH)).sacCoinCommitted (u, t) = false →
-      (s'.st.party (pivot C hH)).sacCoinOpened (u, t) = false := fun u t h => by
-    rw [hp0] at h ⊢
-    cases hc : (s.st.party (pivot C hH)).sacCoinCommitted (u, t)
-    · exact hI.pwf0.not_sacCoinOpen_of_not_cc hc
-    · exact absurd (hcc u t hc) (Bool.eq_false_iff.mp h)
+  have hback : ∀ {f0 f' g : ℕ × ℕ → Bool},
+      (∀ u t, f0 (u, t) = true → f' (u, t) = true) →
+      (∀ u t, f0 (u, t) = false → g (u, t) = false) →
+      ∀ u t, f' (u, t) = false → g (u, t) = false := fun {f0 _ _} hf hwf u t h => by
+    cases h0 : f0 (u, t)
+    · exact hwf u t h0
+    · exact absurd (hf u t h0) (Bool.eq_false_iff.mp h)
   refine RealSnap.ext (mkRealSt_updParty_pivot hst ?_).symm
     (hS.mkRealMH_commit hI hmh (fun _ => hbit hS) (fun h => absurd rfl h)).symm (hhm hS).symm
   dsimp only [mkRealParty]
   simp only [pivot_notMem hH, ↓reduceIte, hp0,
     hS.share0_fun_eq hI (by rw [hp0]) (fun _ h => hp0 ▸ hI.pwf0.not_ready_of_not_sc h),
     hS.locAnd0_fun_eq hI (by rw [hp0]), hS.cross0_fun_eq hI (by rw [hp0]),
-    hS.syncMask0_fun_eq hI (by rw [hp0]), hM hS hp0 hsdo, hP hS hp0, hC hS hp0 hsco]
+    hS.syncMask0_fun_eq hI (by rw [hp0]),
+    hM hS hp0 fun u t h => (congrArg (·.sacDOpened (u, t)) hp0).trans
+      (hback hss (fun _ _ => hI.pwf0.not_sacDOpen_of_not_ss) u t (hp0 ▸ h)),
+    hP hS hp0,
+    hC hS hp0 fun u t h => (congrArg (·.sacCoinOpened (u, t)) hp0).trans
+      (hback hcc (fun _ _ => hI.pwf0.not_sacCoinOpen_of_not_cc) u t (hp0 ▸ h))]
   exact hpR
 
 /-- Non-pivot real-snapshot assembly shared across `sacStart`, `sacFinishProd`, and
