@@ -382,7 +382,7 @@ private theorem run_nrSimOnline_eq_nrForkProgram (d : F.Desc) (msgWidth : ℕ)
         (fun ((msg, rs), table, log) =>
           ((oracle (BitString width) (F.nrRecoverCommitBits (d, pk, rs.1, rs.2))).run table).map
             fun (c, _) =>
-              F.nrIsScalarWord d rs.1 && F.nrIsScalarWord d rs.2 &&
+              F.isScalarWord d rs.1 && F.isScalarWord d rs.2 &&
                 F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) && !log.contains msg) =
       ((PMF.iid source qTotal).map List.ofFn).bind fun trs =>
         (interpret (fun _ => PMF.uniformOfFintype (BitString width))
@@ -417,7 +417,7 @@ private theorem run_nrSimOnline_eq_nrForkProgram (d : F.Desc) (msgWidth : ℕ)
       List (List Bool) → Game := fun x =>
     ((oracle (BitString width) (F.nrRecoverCommitBits (d, pk, x.1.2.1, x.1.2.2))).run x.2.1).map
       fun y =>
-        F.nrIsScalarWord d x.1.2.1 && F.nrIsScalarWord d x.1.2.2 &&
+        F.isScalarWord d x.1.2.1 && F.isScalarWord d x.1.2.2 &&
           F.nrSigVerifyBits (d, msgWidth, x.1.1, x.1.2.1, List.ofFn y.1) &&
           !x.2.2.contains x.1.1
   have hsub := congrArg (PMF.map fun x : (List Bool × List Bool × List Bool) × NRTypedState width =>
@@ -573,7 +573,7 @@ private theorem nrValidIndex_of_pos (d : F.Desc) (msgWidth : ℕ) {width Qro : �
     (hqidx : queries[idx]? =
       some (F.nrRecoverCommitBits (d, F.encode d (α • F.generator d), rs.1, rs.2)))
     (hc : c = answers ⟨idx, hidxQ⟩) :
-    let won := F.nrIsScalarWord d rs.1 && F.nrIsScalarWord d rs.2 &&
+    let won := F.isScalarWord d rs.1 && F.isScalarWord d rs.2 &&
       F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) && !log.contains msg
     (won = true → false = true ∨ (validIndex (Qro + 1) queries.length
         (if won = true then some idx else none)).isSome = true) ∧
@@ -829,7 +829,7 @@ private noncomputable def nrSimOnlineGame (d : F.Desc) {width : ℕ} (msgWidth :
       (A.forge (α • F.generator d) coins)).run ([], [])).bind fun ((msg, rs), table, log) =>
         ((oracle (BitString width) (F.nrRecoverCommitBits
           (d, F.encode d (α • F.generator d), rs.1, rs.2))).run table).map fun (c, _) =>
-            F.nrIsScalarWord d rs.1 && F.nrIsScalarWord d rs.2 &&
+            F.isScalarWord d rs.1 && F.isScalarWord d rs.2 &&
               F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c) && !log.contains msg
 
 private def nrForkGood (q : ℕ) {width Q : ℕ}
@@ -847,7 +847,7 @@ private theorem nrWordROMScheme_verify_post_eq (d : F.Desc) {width : ℕ} (msgWi
           PMF.pure (verified.1 && !(@List.contains (List Bool) instBEqOfDecidableEq log msg))) =
       ((oracle (BitString width) (F.nrRecoverCommitBits (d, F.encode d u, rs.1, rs.2))).run
         table).map fun c =>
-        F.nrIsScalarWord d rs.1 && F.nrIsScalarWord d rs.2 &&
+        F.isScalarWord d rs.1 && F.isScalarWord d rs.2 &&
           F.nrSigVerifyBits (d, msgWidth, msg, rs.1, List.ofFn c.1) && !log.contains msg := by
   simp only [nrWordROMScheme, List.contains_beq_congr instBEqOfDecidableEq List.instBEq]
   split_ifs with hsc

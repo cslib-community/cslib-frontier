@@ -56,8 +56,8 @@ message recovery in the random-oracle model over a `PrimeOrderGroupFamily`:
 
 ## Main definitions
 
-* `nrIsScalarWord`, `nrIsValidSigWord`, `nrDecodeSigPair`: canonical reduced scalar, pair-framed
-  signature-word validation, and strict signature-pair decoding.
+* `nrIsValidSigWord`, `nrDecodeSigPair`: pair-framed signature-word validation (using
+  `PrimeOrderGroupFamily.isScalarWord`) and strict signature-pair decoding.
 * `nrRecoverCommitBits`, `nrSignCoins`, `nrRecoverMsg`, `nrSigVerifyBits`: deterministic bit-level
   Nyberg–Rueppel arithmetic.
 * `nrROMSign`, `nrROMRecover`, `nrROMVerify`: native `FunctionOracleComp` algorithms.
@@ -99,98 +99,21 @@ abbrev encNRUnaryBitsPair : ℕ × List Bool × List Bool ↪ List Bool :=
 
 variable (F : PrimeOrderGroupFamily)
 
-/-! ### Canonical scalar and signature-word validation -/
-
-/-- Canonical reduced scalar word check: `scalarWord` equals the canonical binary encoding
-`(ofBits scalarWord % F.order d).bits`, equivalently `ofBits scalarWord < F.order d` and
-`(ofBits scalarWord).bits = scalarWord` (that is, `scalarWord ∈ Set.range (F.encScalar d)`). -/
-def nrIsScalarWord (d : F.Desc) (scalarWord : List Bool) : Bool :=
-  (ofBits scalarWord % F.order d).bits == scalarWord
-
-/-- Canonical reduced scalar words are exactly the images of `F.encScalar d`. -/
-theorem nrIsScalarWord_eq_true_iff (d : F.Desc) (w : List Bool) :
-    F.nrIsScalarWord d w = true ↔ ∃ a : ZMod (F.order d), w = F.encScalar d a := by
-  simp only [nrIsScalarWord, beq_iff_eq]
-  constructor
-  · intro h
-    refine ⟨(ofBits w : ZMod (F.order d)), ?_⟩
-    simpa only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast]
-      using h.symm
-  · rintro ⟨a, rfl⟩
-    simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits,
-      Nat.mod_eq_of_lt a.val_lt]
-
-/-- Every canonically encoded scalar `F.encScalar d a` passes `nrIsScalarWord`. -/
-@[simp]
-theorem nrIsScalarWord_encScalar (d : F.Desc) (a : ZMod (F.order d)) :
-    F.nrIsScalarWord d (F.encScalar d a) = true :=
-  (F.nrIsScalarWord_eq_true_iff d _).mpr ⟨a, rfl⟩
-
-/-- The empty word `[]` (`0`) is a canonical scalar word. -/
-@[simp]
-theorem nrIsScalarWord_nil (d : F.Desc) : F.nrIsScalarWord d [] = true := by
-  simpa only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_zero,
-    show (0 : ℕ).bits = [] from rfl] using F.nrIsScalarWord_encScalar d 0
-
-/-- A trailing-zero word `[false]` is never a canonical scalar word. -/
-@[simp]
-theorem nrIsScalarWord_false_singleton (d : F.Desc) :
-    F.nrIsScalarWord d [false] = false := by
-  simp [nrIsScalarWord, ofBits]
-
-/-- Canonical scalar words decode strictly below `F.order d` with canonical `Nat.bits` digits. -/
-theorem ofBits_lt_and_bits_of_nrIsScalarWord (d : F.Desc) {w : List Bool}
-    (h : F.nrIsScalarWord d w = true) :
-    ofBits w < F.order d ∧ (ofBits w).bits = w := by
-  obtain ⟨a, rfl⟩ := (F.nrIsScalarWord_eq_true_iff d w).mp h
-  simp only [encScalar, Function.Embedding.coeFn_mk, encNat_apply, ofBits_bits, a.val_lt,
-    and_self]
-
-/-- Appending a trailing `false` bit always fails `nrIsScalarWord`. -/
-theorem nrIsScalarWord_append_false (d : F.Desc) (w : List Bool) :
-    F.nrIsScalarWord d (w ++ [false]) = false := by
-  rw [Bool.eq_false_iff]
-  intro h
-  obtain ⟨_, hbits⟩ := F.ofBits_lt_and_bits_of_nrIsScalarWord d h
-  have hof : ofBits (w ++ [false]) = ofBits w := by simp [ofBits]
-  have hlen : (ofBits (w ++ [false])).bits.length ≤ w.length := by
-    rw [hof, Nat.size_eq_bits_len]
-    exact Nat.size_le.mpr (ofBits_lt_two_pow w)
-  have heq := congrArg List.length hbits
-  simp only [List.length_append, List.length_singleton] at heq
-  omega
-
-/-- Any scalar word decoding to at least `F.order d` fails `nrIsScalarWord`. -/
-theorem nrIsScalarWord_of_le_ofBits (d : F.Desc) {w : List Bool} (hge : F.order d ≤ ofBits w) :
-    F.nrIsScalarWord d w = false := by
-  rw [Bool.eq_false_iff]
-  intro h
-  exact Nat.not_lt.mpr hge (F.ofBits_lt_and_bits_of_nrIsScalarWord d h).1
-
-variable {F} in
-/-- `nrIsScalarWord` is computable in polynomial time. -/
-@[fun_prop]
-theorem computableInPolyTime_nrIsScalarWord {α : Type} {encIn : α ↪ List Bool}
-    {d : α → F.Desc} {w : α → List Bool}
-    (hd : ComputableInPolyTime d encIn F.encDesc)
-    (hw : ComputableInPolyTime w encIn encBits) :
-    ComputableInPolyTime (fun a => F.nrIsScalarWord (d a) (w a)) encIn encBool := by
-  have hmod := computableInPolyTime_mod_order_bits hd (ComputableInPolyTime.bitsToNat.comp hw)
-  exact (hmod.decide_eq' hw).of_enc_eq fun a => by simp [nrIsScalarWord, beq_eq_decide]
+/-! ### Canonical signature-word validation -/
 
 /-- Canonical Nyberg–Rueppel signature-word validation: `sig` is canonically framed by
-`encProd encBits encBits` and both decoded components `(rWord, sWord)` pass `nrIsScalarWord`. -/
+`encProd encBits encBits` and both decoded components `(rWord, sWord)` pass `isScalarWord`. -/
 def nrIsValidSigWord (d : F.Desc) (sig : List Bool) : Bool :=
   let rs := (Decoder.bits.pair Decoder.bits).decode sig
   (encProd encBits encBits rs == sig) &&
-    F.nrIsScalarWord d rs.1 && F.nrIsScalarWord d rs.2
+    F.isScalarWord d rs.1 && F.isScalarWord d rs.2
 
 /-- Canonical signature words are exactly `encProd encBits encBits (encScalar r, encScalar s)`. -/
 theorem nrIsValidSigWord_eq_true_iff (d : F.Desc) (sig : List Bool) :
     F.nrIsValidSigWord d sig = true ↔
       ∃ r s : ZMod (F.order d),
         sig = encProd encBits encBits (F.encScalar d r, F.encScalar d s) := by
-  simp only [nrIsValidSigWord, Bool.and_eq_true, beq_iff_eq, nrIsScalarWord_eq_true_iff]
+  simp only [nrIsValidSigWord, Bool.and_eq_true, beq_iff_eq, isScalarWord_eq_true_iff]
   constructor
   · rintro ⟨⟨hsig, ⟨r, hr⟩⟩, ⟨s, hs⟩⟩
     exact ⟨r, s, by rw [← hsig, ← hr, ← hs]⟩
@@ -198,10 +121,10 @@ theorem nrIsValidSigWord_eq_true_iff (d : F.Desc) (sig : List Bool) :
     simp only [Decoder.decode_enc]
     exact ⟨⟨trivial, r, rfl⟩, s, rfl⟩
 
-/-- On canonically framed pairs, `nrIsValidSigWord` reduces to `nrIsScalarWord` on both scalars. -/
+/-- On canonically framed pairs, `nrIsValidSigWord` reduces to `isScalarWord` on both scalars. -/
 theorem nrIsValidSigWord_encProd (d : F.Desc) (rWord sWord : List Bool) :
     F.nrIsValidSigWord d (encProd encBits encBits (rWord, sWord)) =
-      (F.nrIsScalarWord d rWord && F.nrIsScalarWord d sWord) := by
+      (F.isScalarWord d rWord && F.isScalarWord d sWord) := by
   simp only [nrIsValidSigWord, Decoder.decode_enc, beq_self_eq_true, Bool.true_and]
 
 variable {F} in
@@ -223,11 +146,11 @@ theorem computableInPolyTime_nrIsValidSigWord {α : Type} {encIn : α ↪ List B
       encIn encBool :=
     (hreenc.decide_eq' hsig).of_enc_eq fun a => congrArg encBool (by rw [beq_eq_decide])
   have _ : ComputableInPolyTime
-      (fun a => F.nrIsScalarWord (d a) ((Decoder.bits.pair Decoder.bits).decode (sig a)).1)
-      encIn encBool := computableInPolyTime_nrIsScalarWord hd hdec.fst'
+      (fun a => F.isScalarWord (d a) ((Decoder.bits.pair Decoder.bits).decode (sig a)).1)
+      encIn encBool := computableInPolyTime_isScalarWord hd hdec.fst'
   have _ : ComputableInPolyTime
-      (fun a => F.nrIsScalarWord (d a) ((Decoder.bits.pair Decoder.bits).decode (sig a)).2)
-      encIn encBool := computableInPolyTime_nrIsScalarWord hd hdec.snd'
+      (fun a => F.isScalarWord (d a) ((Decoder.bits.pair Decoder.bits).decode (sig a)).2)
+      encIn encBool := computableInPolyTime_isScalarWord hd hdec.snd'
   realize_ppt [nrIsValidSigWord]
 
 /-- Strict signature-pair decoder: returns `(rWord, sWord)` for canonically framed
@@ -243,13 +166,13 @@ theorem nrDecodeSigPair_encProd (rWord sWord : List Bool) :
   simp only [nrDecodeSigPair, Decoder.decode_enc, beq_self_eq_true, ↓reduceIte]
 
 /-- Scalar validity on `nrDecodeSigPair sig` coincides exactly with `nrIsValidSigWord d sig`. -/
-theorem nrIsScalarWord_nrDecodeSigPair (d : F.Desc) (sig : List Bool) :
-    (F.nrIsScalarWord d (nrDecodeSigPair sig).1 && F.nrIsScalarWord d (nrDecodeSigPair sig).2) =
+theorem isScalarWord_nrDecodeSigPair (d : F.Desc) (sig : List Bool) :
+    (F.isScalarWord d (nrDecodeSigPair sig).1 && F.isScalarWord d (nrDecodeSigPair sig).2) =
       F.nrIsValidSigWord d sig := by
   dsimp only [nrDecodeSigPair, nrIsValidSigWord]
   split_ifs with h
   · simp only [h, Bool.true_and]
-  · simp only [Bool.eq_false_iff.mpr h, Bool.false_and, nrIsScalarWord_false_singleton]
+  · simp only [Bool.eq_false_iff.mpr h, Bool.false_and, isScalarWord_false_singleton]
 
 /-- `nrDecodeSigPair` is computable in polynomial time. -/
 @[fun_prop]
@@ -341,11 +264,11 @@ theorem computableInPolyTime_nrSignCoins :
 
 /-- Bit-level message recovery from `(d, msgWidth, rWord, roOut)` (raw unguarded, omitting the
 `r ≠ 0` check of `Protocols.NybergRueppelSig.recover?`): reject non-canonical `rWord` failing
-`nrIsScalarWord`, otherwise compute `mVal = (r - roOut) mod q` and, if `mVal < 2 ^ msgWidth`,
+`isScalarWord`, otherwise compute `mVal = (r - roOut) mod q` and, if `mVal < 2 ^ msgWidth`,
 emit its `msgWidth`-bit word. -/
 def nrRecoverMsg (input : F.Desc × ℕ × List Bool × List Bool) : Option (List Bool) :=
   let (d, msgWidth, rWord, roOut) := input
-  if F.nrIsScalarWord d rWord then
+  if F.isScalarWord d rWord then
     let q := F.order d
     let mVal := (q + ofBits rWord % q - ofBits roOut % q) % q
     if mVal < 2 ^ msgWidth then some (Cslib.BitString.lowBits msgWidth mVal) else none
@@ -394,12 +317,12 @@ canonical scalar validity and `ZMod (F.order d)`. -/
 theorem nrRecoverMsg_eq_some_iff (d : F.Desc) {msgWidth : ℕ} (hmw : 2 ^ msgWidth ≤ F.order d)
     (msg rWord roOut : List Bool) :
     F.nrRecoverMsg (d, msgWidth, rWord, roOut) = some msg ↔
-      F.nrIsScalarWord d rWord = true ∧
+      F.isScalarWord d rWord = true ∧
         msg.length = msgWidth ∧
         (ofBits rWord : ZMod (F.order d)) - (ofBits roOut : ZMod (F.order d)) =
           (ofBits msg : ZMod (F.order d)) := by
   refine ⟨fun h => ?_, ?_⟩
-  · have hsc : F.nrIsScalarWord d rWord = true := by
+  · have hsc : F.isScalarWord d rWord = true := by
       simp only [nrRecoverMsg] at h
       split_ifs at h with hsc _
       exact hsc
@@ -633,7 +556,7 @@ noncomputable def nrWordROMScheme (d : F.Desc) (width msgWidth : ℕ) :
         query (F.encode d (k • F.generator d))
     else pure ([], [])
   verify u msg sig :=
-    if F.nrIsScalarWord d sig.1 && F.nrIsScalarWord d sig.2 then
+    if F.isScalarWord d sig.1 && F.isScalarWord d sig.2 then
       (fun c => F.nrSigVerifyBits (d, msgWidth, msg, sig.1, List.ofFn c)) <$>
         query (F.nrRecoverCommitBits (d, F.encode d u, sig.1, sig.2))
     else
@@ -664,7 +587,7 @@ theorem nrWordROMScheme_recover_of_sign (d : F.Desc) {width msgWidth : ℕ}
     ofBits_bits, ZMod.natCast_zmod_val, smul_smul, ← add_smul, sub_add_cancel, interp_norm,
     pmf_norm, run_oracle_of_lookup_eq_some hlu, PMF.mem_support_pure_iff] at hrec
   exact hrec ▸ (F.nrRecoverMsg_eq_some_iff d hmw msg _ _).mpr
-    ⟨F.nrIsScalarWord_encScalar d _, hmsg, by simp [ofBits_bits]⟩
+    ⟨F.isScalarWord_encScalar d _, hmsg, by simp [ofBits_bits]⟩
 
 /-- Honest Nyberg–Rueppel signatures on `msgWidth`-bit messages verify with probability `1` under
 the shared lazy random oracle whenever `2 ^ msgWidth ≤ F.order d`. -/
@@ -675,7 +598,7 @@ theorem nrWordROMScheme_correctOn (d : F.Desc) {width msgWidth : ℕ}
   obtain ⟨_, -, rfl, rfl, rfl⟩ := by
     simpa only [nrWordROMScheme, schnorrKeyGen, PMF.map_comp, PMF.mem_support_map_iff,
       Prod.mk.injEq] using hkey
-  have hcanon : F.nrIsScalarWord d rWord = true ∧ F.nrIsScalarWord d sWord = true := by
+  have hcanon : F.isScalarWord d rWord = true ∧ F.isScalarWord d sWord = true := by
     let k' : ZMod (F.order d) := k
     have hs : ((rWord, sWord), sigCache) ∈ ((interpret (oracle (BitString width))
         ((F.nrWordROMScheme d width msgWidth).sign (x, x • F.generator d) msg k')).run
@@ -683,7 +606,7 @@ theorem nrWordROMScheme_correctOn (d : F.Desc) {width msgWidth : ℕ}
     simp only [nrWordROMScheme, beq_iff_eq.mpr hmsg, ↓reduceIte, interp_norm, pmf_norm,
       nrSignCoins_encScalar, PMF.mem_support_map_iff, Prod.mk.injEq] at hs
     obtain ⟨_, _, ⟨rfl, rfl⟩, _⟩ := hs
-    exact ⟨F.nrIsScalarWord_encScalar d _, F.nrIsScalarWord_encScalar d _⟩
+    exact ⟨F.isScalarWord_encScalar d _, F.isScalarWord_encScalar d _⟩
   obtain ⟨⟨c, cache'⟩, hc, rfl⟩ := by
     simpa only [nrWordROMScheme, hcanon.1, hcanon.2, Bool.and_self, ↓reduceIte, nrSigVerifyBits,
       interp_norm, pmf_norm, PMF.mem_support_map_iff] using hverified
@@ -724,7 +647,7 @@ private theorem nrEncodedROMScheme_verify_encode (cm : CanonicalElemMembership F
     (F.nrEncodedROMScheme cm d width msgWidth keyLaw nonceLaw).verify (F.encode d u) msg sig =
       (F.nrWordROMScheme d width msgWidth).verify u msg (nrDecodeSigPair sig) := by
   simp only [nrEncodedROMScheme, nrWordROMScheme, cm.isElem_encode, Bool.true_and,
-    F.nrIsScalarWord_nrDecodeSigPair]
+    F.isScalarWord_nrDecodeSigPair]
   split_ifs with h
   · have hframe : encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode sig) == sig := by
       simp only [nrIsValidSigWord, Bool.and_eq_true] at h
@@ -885,10 +808,10 @@ private example (cm : CanonicalElemMembership F) (d : F.Desc) (width msgWidth : 
       F.nrROMVerify cm d width msgWidth pk msg
         (encProd encBits encBits (F.encScalar d r ++ [false], F.encScalar d s)) = pure false ∧
       F.nrROMVerify cm d width msgWidth pk msg [] = pure false := by
-  have hshift : F.nrIsScalarWord d (r.val + F.order d).bits = false :=
-    F.nrIsScalarWord_of_le_ofBits d (by rw [ofBits_bits]; omega)
-  have hpad : F.nrIsScalarWord d (F.encScalar d r ++ [false]) = false :=
-    F.nrIsScalarWord_append_false d _
+  have hshift : F.isScalarWord d (r.val + F.order d).bits = false :=
+    F.isScalarWord_of_le_ofBits d (by rw [ofBits_bits]; omega)
+  have hpad : F.isScalarWord d (F.encScalar d r ++ [false]) = false :=
+    F.isScalarWord_append_false d _
   have hframe : F.nrIsValidSigWord d [] = false := by
     simp [nrIsValidSigWord, encProd_apply, delimit]
   exact ⟨F.nrROMVerify_of_isElem_eq_false cm d width msgWidth hbad msg _,

@@ -54,10 +54,10 @@ private def schnorrCM : CanonicalElemMembership schnorrGroups :=
   schnorrDecodableGroups.toCanonicalElemMembership
 
 private def primeFieldsCM : CanonicalElemMembership primeFields where
-  isElem d w := primeFields.nrIsScalarWord d w
-  isElem_iff d w := primeFields.nrIsScalarWord_eq_true_iff d w
+  isElem d w := primeFields.isScalarWord d w
+  isElem_iff d w := primeFields.isScalarWord_eq_true_iff d w
   computableInPolyTime_isElem :=
-    primeFields.computableInPolyTime_nrIsScalarWord (by fun_prop) (by fun_prop)
+    primeFields.computableInPolyTime_isScalarWord (by fun_prop) (by fun_prop)
 
 example : 2 ^ 3 ≤ schnorrGroups.order d23 := by decide
 

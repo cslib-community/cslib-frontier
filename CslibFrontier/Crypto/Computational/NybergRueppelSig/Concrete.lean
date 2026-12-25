@@ -618,7 +618,7 @@ private theorem nrSigVerifyBits_zeroMsg_iff (F : PrimeOrderGroupFamily) (d : F.D
       apply List.ext_getElem (by simp [BitString.length_lowBits])
       intro i hi₁ hi₂
       simp [BitString.lowBits]
-    simp only [nrSigVerifyBits, nrRecoverMsg, F.nrIsScalarWord_nil, ↓reduceIte, hmval, hpos, hlow,
+    simp only [nrSigVerifyBits, nrRecoverMsg, F.isScalarWord_nil, ↓reduceIte, hmval, hpos, hlow,
       beq_self_eq_true]
 
 private theorem wordEufCmaGame_nrNativeROMScheme_eq (F : PrimeOrderGroupFamily)
@@ -660,7 +660,7 @@ private theorem verify_nrNativeROMScheme_zeroSig (F : PrimeOrderGroupFamily)
   have hdec : (Decoder.bits.pair Decoder.bits).decode (encProd encBits encBits ([], [])) =
       ([], []) := by decide
   simp only [nrNativeROMScheme, nrEncodedROMScheme, hpk, F.nrIsValidSigWord_encProd,
-    F.nrIsScalarWord_nil, Bool.and_self, ↓reduceIte, hdec,
+    F.isScalarWord_nil, Bool.and_self, ↓reduceIte, hdec,
     OracleComp.interpret_map, OracleComp.interpret_query, StateT.run_map]
   rfl
 
@@ -774,7 +774,7 @@ private theorem nrRecoverMsg_recovery_isSome_iff (F : PrimeOrderGroupFamily) (d 
   have hc_lt : ofBits (List.ofFn c) < q :=
     lt_of_lt_of_le (by rw [ofBits_ofFn]; exact (BitString.equivFin width c).isLt) hwq
   have hzeroR : ofBits ([] : List Bool) = 0 := rfl
-  simp only [nrRecoverMsg, F.nrIsScalarWord_nil, ↓reduceIte, hzeroR, Nat.zero_mod, Nat.add_zero]
+  simp only [nrRecoverMsg, F.isScalarWord_nil, ↓reduceIte, hzeroR, Nat.zero_mod, Nat.add_zero]
   by_cases hc0 : ofBits (List.ofFn c) = 0
   · have h0 : (BitString.equivFin width c).val = 0 := by rwa [← ofBits_ofFn]
     have hlt : 0 < 2 ^ msgWidth := Nat.one_le_two_pow

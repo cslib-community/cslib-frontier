@@ -419,7 +419,7 @@ theorem isPPTOn_nrForkRun {k : ℕ} {Control : Type} [Finite Control]
     (answers : List (List Bool)) (out : (List Bool × List Bool) × NRForkState) : NRForkOut :=
   let ((msg, sig), state) := out
   let rs := nrDecodeSigPair sig
-  let okSig := F.nrIsScalarWord d rs.1 && F.nrIsScalarWord d rs.2
+  let okSig := F.isScalarWord d rs.1 && F.isScalarWord d rs.2
   let point := F.nrRecoverCommitBits (d, pk, rs.1, rs.2)
   match state.table.find? (fun entry => entry.point == point) with
   | some entry =>
@@ -551,7 +551,7 @@ programmed signing entry. -/
     (cand : (List Bool × (List Bool × List Bool)) × NRTypedState width) :
     OracleComp (fun _ : List Bool => BitString width) (Option ℕ × NRTypedOutcome width) :=
   let ((msg, rs), st) := cand
-  let okSig := F.nrIsScalarWord d rs.1 && F.nrIsScalarWord d rs.2
+  let okSig := F.isScalarWord d rs.1 && F.isScalarWord d rs.2
   let point := F.nrRecoverCommitBits (d, pk, rs.1, rs.2)
   match st.table.find? (fun entry => entry.point == point) with
   | some entry =>
