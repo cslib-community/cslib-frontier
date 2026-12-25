@@ -11,8 +11,8 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
-import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
 import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
+import CslibFrontier.Foundations.BooleanAnalysis.NoiseContraction
 import CslibFrontier.Foundations.BooleanAnalysis.Variance
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.Holder
@@ -110,20 +110,6 @@ private theorem two_point_one_sub_sq_le {a b p q : ℝ} (hp : 0 ≤ p) (hq : 0 �
       p * q * (a - b) ^ 2 * (p * q * (a - b) ^ 2 + 2 * (p * a + q * b) ^ 2) by
     rw [show q = 1 - p by linarith]
     ring]
-
-/-- Monotonicity of `noiseOp ρ` for `|ρ| ≤ 1`. -/
-private theorem noiseOp_mono {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) {f g : (ι → Bool) → ℝ}
-    (hfg : ∀ x, f x ≤ g x) (x : ι → Bool) : noiseOp ρ f x ≤ noiseOp ρ g x :=
-  bernoulliAverage_mono (by linarith) (by linarith) fun _ => hfg _
-
-/-- Absolute value bound `|T_ρ f x| ≤ T_ρ |f| x` for `|ρ| ≤ 1`. -/
-private theorem abs_noiseOp_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1) (f : (ι → Bool) → ℝ)
-    (x : ι → Bool) : |noiseOp ρ f x| ≤ noiseOp ρ (fun y => |f y|) x := by
-  refine abs_le.mpr ⟨?_, noiseOp_mono hρ0 hρ1 (fun y => le_abs_self (f y)) x⟩
-  have h := noiseOp_mono hρ0 hρ1 (fun y => neg_abs_le (f y)) x
-  rw [show (fun y => -|f y|) = fun y => (-1 : ℝ) * |f y| from funext fun y => neg_eq_neg_one_mul _,
-    noiseOp_const_mul] at h
-  linarith
 
 /-- Euclidean Minkowski inequality for the probability averaging operator `T_ρ` (`|ρ| ≤ 1`). -/
 private theorem sqrt_sq_add_sq_noiseOp_le {ρ : ℝ} (hρ0 : -1 ≤ ρ) (hρ1 : ρ ≤ 1)
