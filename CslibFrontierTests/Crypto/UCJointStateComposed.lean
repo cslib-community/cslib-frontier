@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed
+import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
 import CslibFrontier.Tactic.RealizePPT
 
@@ -1140,13 +1141,6 @@ private theorem jucTwoSessionKeyEnv_isPPT :
     fun q => IsOraclePPTOn.query_take (iE.channel q) (.const (iE.request q)) hlim
   have hqKey := IsOraclePPTOn.query_take (Operation := iE.Channel)
     (iE.channel (.inr (.inr (.inr (.inr (.deliverKeyGen [])))))) hdeliv hlim
-  have seq {γ : Type} {encOut : γ ↪ List Bool}
-      {p₁ : EnvParam → ProbOracleComp (fun _ : iE.Channel × List Bool => List Bool) (List Bool)}
-      {p₂ : EnvParam → ProbOracleComp (fun _ : iE.Channel × List Bool => List Bool) γ}
-      (h₁ : IsOraclePPTOn encEnvParam encBits p₁) (h₂ : IsOraclePPTOn encEnvParam encOut p₂) :
-      IsOraclePPTOn encEnvParam encOut (fun e => p₁ e >>= fun _ => p₂ e) :=
-    h₁.bind_with (second := fun e _ => p₂ e)
-      (h₂.preprocess (ComputableInPolyTime.fst encEnvParam encBits))
   have _ : ComputableInPolyTime (fun k : List Bool => some (SigOutput.key k))
       encBits (jucPartyPort 2).reply :=
     (ComputableInPolyTime.bitsAppend (.const [true, false]) .id').of_enc_eq fun _ => rfl
@@ -1162,10 +1156,12 @@ private theorem jucTwoSessionKeyEnv_isPPT :
     (((hq (.inl ((0 : Fin 2), ⟨(1 : Fin 2), .pollKey⟩))).preprocess
       (ComputableInPolyTime.fst encEnvParam encBits)).bind_with
       (second := fun p w1 => pure (fin p.1 p.2 w1)) hfin.isOraclePPTOn)
-  exact (seq (hq (.inl ((0 : Fin 2), ⟨(0 : Fin 2), .keyGen⟩)))
-    (seq (hq (.inr (.inr (.inl (.key 0))))) (seq hqKey (seq (hq (.inr (.inr (.inl (.key 0)))))
-    (seq (hq (.inl ((0 : Fin 2), ⟨(1 : Fin 2), .keyGen⟩)))
-    (seq (hq (.inr (.inr (.inl (.key 1))))) htail)))))).congr fun e _ o t => by
+  exact ((hq (.inl ((0 : Fin 2), ⟨(0 : Fin 2), .keyGen⟩))).seq
+    ((hq (.inr (.inr (.inl (.key 0))))).seq
+      (hqKey.seq
+        ((hq (.inr (.inr (.inl (.key 0))))).seq
+          ((hq (.inl ((0 : Fin 2), ⟨(1 : Fin 2), .keyGen⟩))).seq
+            ((hq (.inr (.inr (.inl (.key 1))))).seq htail)))))).congr fun e _ o t => by
       apply congrArg (fun prog => ProbOracleComp.runWith o prog t)
       dsimp only [qProg, keyOf, fin]
       simp only [jucTwoSessionKeyEnv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,

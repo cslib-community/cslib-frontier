@@ -849,8 +849,6 @@ theorem isPPT_real_exec_jucSig_execCut (m : ℕ) [NeZero m] {Q R : Type} (contro
     (hZ : (jucSigExecCutSource m control).Tests (jucPartyPort m) control A C Z) :
     IsPPT encBool (fun κ z => exec (jucSigProtocol m) A C Z κ z) :=
   (isPPT_ideal_exec_jucSig_execCut m control hA C hZ).congr fun κ z =>
-    (congrArg ProbComp.eval (exec_compSim _ (jucSigSim m) A C Z κ z)).trans
-      ((eval_exec_jucSig_eq m C (absorbAdversary C A Z) κ z).symm.trans
-        (congrArg ProbComp.eval (exec_eq_exec_dummy _ A C Z κ z)).symm)
+    (eval_exec_jucSig_compSim_eq m A C Z κ z).symm
 
 end Cslib.Crypto.Protocols.UC
