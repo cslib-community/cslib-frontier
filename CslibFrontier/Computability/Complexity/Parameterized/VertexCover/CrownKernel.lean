@@ -133,14 +133,15 @@ namespace Crown
 
 @[expose] section
 
-/-- A crown `(crown, head)` of an encoded graph paired with a witness matching `matching`. -/
+/-- Crown-finder output record pairing vertex lists `crown` and `head` with a witness matching
+`matching`. -/
 @[ext]
 structure Witness where
-  /-- Distinct declared vertices forming the independent crown set. -/
+  /-- Crown vertex list (distinct declared vertices forming an independent set in `findCrown`). -/
   crown : List ℕ
-  /-- Distinct declared vertices forming the neighbourhood of `crown`. -/
+  /-- Head vertex list (distinct declared neighbours of `crown` in `findCrown`). -/
   head : List ℕ
-  /-- Declared edges with pairwise distinct endpoints witnessing the matching lower bound. -/
+  /-- Witness matching edges (declared edges with pairwise distinct endpoints in `findCrown`). -/
   matching : List (ℕ × ℕ)
   deriving DecidableEq, Repr, Inhabited
 
@@ -156,8 +157,10 @@ enc_structure encWitness : Witness where
 attribute [fun_prop] encWitness_crown_polyTime encWitness_head_polyTime
   encWitness_matching_polyTime encWitness_mk_polyTime
 
-/-- Row-major `s × s` adjacency matrix (`s = max I.length U.length`) of the bipartite graph between
-vertex lists `I` (left) and `U` (right) in `G`, padded with `false` outside `I` and `U`. -/
+/-- Row-major `s × s` Boolean matrix (`s = max I.length U.length`) whose `(i, j)` entry tests
+`G.adjBool (I.getD i 0) (U.getD j 0)` for positions `i < I.length` and `j < U.length`, padded with
+`false` outside `I` and `U`. When `I` and `U` are disjoint lists of distinct declared vertices,
+this is the bipartite adjacency matrix between `I` and `U` in `G.induced`. -/
 @[expose] def bipMatrix (G : Graph) (I U : List ℕ) : List Bool :=
   let s := max I.length U.length
   (List.range s).flatMap fun i =>
@@ -165,7 +168,8 @@ vertex lists `I` (left) and `U` (right) in `G`, padded with `false` outside `I` 
       decide (i < I.length) && decide (j < U.length) && G.adjBool (I.getD i 0) (U.getD j 0)
 
 /-- One synchronous alternating-reachability pass on left indices `0, …, s - 1`: keep every reached
-index `u`, and add `u` when matched in `M` to a right index adjacent to a reached left index. -/
+index `u` (`r.getD u false = true`), and add `u` whenever some pair `e ∈ M` has `e.1 = u` and
+`BipartitePerfectMatching.adj w s u' e.2 = true` for a reached left index `u' < s`. -/
 @[expose] def reachStep (w : List Bool) (s : ℕ) (M : List (ℕ × ℕ)) (r : List Bool) : List Bool :=
   (List.range s).map fun u =>
     r.getD u false ||
@@ -174,13 +178,19 @@ index `u`, and add `u` when matched in `M` to a right index adjacent to a reache
           (List.range s).any fun u' =>
             r.getD u' false && BipartitePerfectMatching.adj w s u' e.2
 
-/-- Boolean mask of left indices `u < s` reachable from an `M`-unmatched left index by an
-`M`-alternating path of at most `s` matched edges in the `s × s` matrix `w`. -/
+/-- Iterate `reachStep w s M` for `s` steps from the left indices `u < s` with no pair `e ∈ M`
+having `e.1 = u`. When `w` is an `s × s` row-major matrix and every pair in `M` has coordinates
+below `s`, this gives the Boolean mask of left indices `u < s` reachable from an `M`-unmatched
+left index by an `M`-alternating path of at most `s` matched edges in `w`. -/
 @[expose] def reachLeft (w : List Bool) (s : ℕ) (M : List (ℕ × ℕ)) : List Bool :=
   (reachStep w s M)^[s]
     ((List.range s).map fun u => !(M.any fun e => decide (e.1 = u)))
 
-/-- Convert a list `M` of index pairs in `I × U` to a duplicate-free list of vertex-label pairs. -/
+/-- Enumerate `(I.getD i 0, U.getD j 0)` over all in-range index pairs `(i, j) ∈ M` with
+`i < I.length` and `j < U.length`, in lexicographic index order. Each in-range index pair is
+visited once; the resulting vertex-label list is duplicate-free when `I.Nodup` and `U.Nodup`, and
+has pairwise distinct endpoints when in addition `I` and `U` are disjoint and `M` restricts to a
+matching on `{0, …, I.length - 1} × {0, …, U.length - 1}`. -/
 @[expose] def bipEdges (I U : List ℕ) (M : List (ℕ × ℕ)) : List (ℕ × ℕ) :=
   (List.range I.length).flatMap fun i =>
     ((List.range U.length).filter fun j => decide ((i, j) ∈ M)).map fun j =>
@@ -190,7 +200,7 @@ index `u`, and add `u` when matched in `M` to a right index adjacent to a reache
 -/
 @[ext]
 structure ReduceState where
-  /-- Remaining distinct declared vertices. -/
+  /-- Remaining vertex list (kept duplicate-free and declared along `reduce`). -/
   verts : List ℕ
   /-- Remaining vertex-cover target. -/
   k : ℕ
@@ -204,8 +214,13 @@ private enc_structure encReduceState : ReduceState where
   k : encUnary,
   ok : encBool
 
-/-- Relabel the induced subgraph of `G` on `vs` to `0, …, vs.length - 1`, listing each undirected
-edge once as `(i, j)` with `i < j`. -/
+/-- Construct the position-indexed graph on vertices `0, …, vs.length - 1` whose edges are all
+ordered index pairs `(i, j)` with `i < j < vs.length` and `G.adjBool (vs.getD i 0) (vs.getD j 0)`
+(note that `G.adjBool` reads `G.edges` even for labels outside `G.vertices`, e.g.
+`relabelGraph ⟨[], [(10, 20)]⟩ [10, 20]` has edge `(0, 1)`). When `vs` is a list of distinct
+declared vertices (`vs.Nodup` and `∀ v ∈ vs, v ∈ G.vertices`), this is the induced subgraph of
+`G.induced` on `vs` relabeled to `0, …, vs.length - 1`, listing each undirected edge once as
+`(i, j)` with `i < j`. -/
 @[expose] def relabelGraph (G : Graph) (vs : List ℕ) : Graph :=
   ⟨List.range vs.length,
     (List.range vs.length).flatMap fun j =>
@@ -234,9 +249,10 @@ collecting the `M₁`-alternating reachable subset of `I` and its neighbourhood 
 
 namespace Crown
 
-/-- One round of crown reduction on `G`: stop once rejected or `verts.length ≤ 3 * k`; otherwise
-run `findCrown` on the induced subgraph `⟨verts, G.edges⟩`, rejecting if its matching exceeds `k`
-and deleting `crown ∪ head` (decreasing `k` by `head.length`) otherwise. -/
+/-- One round of crown reduction on `G`: stop once `ok = false` or `verts.length ≤ 3 * k`;
+otherwise run `findCrown` on `⟨verts, G.edges⟩` (the induced subgraph on `verts` when
+`∀ v ∈ verts, v ∈ G.vertices`), rejecting to `⟨[], 0, false⟩` if its matching exceeds `k` and
+deleting `crown ∪ head` (decreasing `k` by `head.length`) otherwise. -/
 @[expose] def reduceStep (G : Graph) (st : ReduceState) : ReduceState :=
   if !st.ok || decide (st.verts.length ≤ 3 * st.k) then st
   else
