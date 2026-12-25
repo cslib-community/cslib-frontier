@@ -7,6 +7,7 @@ Authors: Olivia Daniels, Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.CrownKernel
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.NemhauserTrotter
 import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.Locality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership -- shake: keep

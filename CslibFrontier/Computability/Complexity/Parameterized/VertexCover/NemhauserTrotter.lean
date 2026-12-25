@@ -7,9 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.CrownKernel
+public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BipartiteMatching
+public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.KernelCommon
 public import Mathlib.Algebra.BigOperators.Group.Finset.Defs
 public import Mathlib.Data.Rat.Defs
+import CslibFrontier.Algorithms.Lean.MaxFlow.WeightedMatching
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Tactic.FinsetCard
@@ -19,13 +21,27 @@ import Mathlib.Tactic.Linarith
 /-!
 # Nemhauser–Trotter theorem and `2k`-vertex kernel for vertex cover
 
-This module gives the polynomial-time Nemhauser–Trotter tripartition `(V₀, V_{1/2}, V₁)`, the
-Nemhauser–Trotter persistence theorem with half-integral LP optimality, and the resulting
-`2k`-vertex polynomial-time kernelization of the encoded `Cslib.Complexity.VertexCover` problem
-parameterized by the target cover size `k`. It is an independent formulation in the library's
-multi-tape Turing machine and edge-list graph model, following the bipartite double-cover
-presentation of Nemhauser and Trotter's theorem via König's theorem ([CyganEtAl2015], [Koenig1931];
-cited without locators, as primary texts were not inspected for this module).
+This module gives the polynomial-time Nemhauser–Trotter tripartition `(V₀, V_{1/2}, V₁)`, LP
+optimality and persistence for the canonical half-integral optimum returned by
+`Cslib.Complexity.VertexCover.nemhauserTrotter`, and the resulting `2k`-vertex polynomial-time
+kernelization of the encoded `Cslib.Complexity.VertexCover` problem parameterized by the target
+cover size `k`.
+
+Our formulation sits in the library's multi-tape Turing machine and edge-list graph model, following
+the bipartite double-cover construction ([CyganEtAl2015, §2.5, Lemma 2.22, Proposition 2.24]) and
+König's matching–cover cardinality equality ([Koenig1931, p. 3 (English translation)]):
+
+* **Scope of the persistence theorems:** `[CyganEtAl2015, §2.5, eq. (2.2), Theorem 2.19]` states
+  persistence starting from an *arbitrary* optimal solution to the vertex-cover LP relaxation. Here
+  `nemhauserTrotter_persistence` and `exists_minCover_nemhauserTrotter` are scoped to the specific
+  canonical partition returned by `nemhauserTrotter G`. For example, on a single edge `{u, v}`,
+  `nemhauserTrotter G` assigns both endpoints to `half` (LP value `1 / 2`), whereas the general
+  textbook theorem also covers optimal solutions assigning `(1, 0)` or `(0, 1)`.
+* **Rational weights, exact-size semantics, and running time:** the LP relaxation uses rational
+  weights `ℕ → ℚ` (`IsFractionalCover`), `Cslib.Complexity.VertexCover` uses exact-size covers
+  (`|S| = k` rather than `≤ k`), and `isKernelization_nemhauserTrotterKernel` certifies a multi-tape
+  polynomial-time kernel ([CyganEtAl2015, §2.5, Theorem 2.21]) rather than the textbook's finer
+  running-time bound, which is a separate claim not formalized here.
 
 ## Construction
 
@@ -33,13 +49,13 @@ Given an encoded graph `G : Graph` with distinct declared vertices `V = G.distin
 length `n`, `Cslib.Complexity.VertexCover.nemhauserTrotter` computes:
 
 1. The `n × n` bipartite double cover `B(G)` with row-major adjacency matrix
-   `Cslib.Complexity.VertexCover.Crown.bipMatrix G V V`, joining left index `i` to right index `j`
-   when `G.toSimpleGraph.Adj (V.getD i 0) (V.getD j 0)`. Self-loops, duplicate vertex declarations,
+   `Cslib.Complexity.VertexCover.bipMatrix G V V`, joining left index `i` to right index `j` when
+   `G.toSimpleGraph.Adj (V.getD i 0) (V.getD j 0)`. Self-loops, duplicate vertex declarations,
    edge multiplicity/orientation, and edges touching undeclared vertices are therefore handled
    identically to `Cslib.Complexity.Graph.induced` and `Cslib.Complexity.VertexCover`.
 2. A maximum bipartite matching `M` of `B(G)` via
    `Cslib.Complexity.BipartitePerfectMatching.maximumMatching`, the `n`-step alternating
-   reachability mask `rL = Crown.reachLeft w n M` of left vertices reachable from `M`-unmatched left
+   reachability mask `rL = reachLeft w n M` of left vertices reachable from `M`-unmatched left
    vertices, and the corresponding right-neighbour mask
    `cR = NemhauserTrotter.reachRight w n rL`. Together `C_L = univ \ altLeft` and `C_R = altRight`
    form a stable König minimum vertex cover (`layerCover`) of `B(G)` with `|C_L| + |C_R| = |M|`.
@@ -56,9 +72,9 @@ rational vertex-cover LP relaxation and once to scaled integer weights) yields:
   `half`, `one`, satisfies the rational vertex-cover LP constraints, attains total value `|M| / 2`,
   and minimizes `∑ v ∈ V, y v` over all nonnegative fractional vertex covers `y : ℕ → ℚ` (and in
   particular is at most `|S|` for every integral vertex cover `S`).
-* **Persistence:** every vertex cover `S` of `G` can be replaced by `(S \ zero) ∪ one` without
-  increasing its cardinality, so `G` has a minimum vertex cover `S*` with
-  `one ⊆ S* ⊆ one ∪ half`, and `τ(G) = τ(G[half]) + |one|`.
+* **Computed-optimum persistence:** every vertex cover `S` of `G` can be replaced by
+  `(S \ zero) ∪ one` without increasing its cardinality, so `G` has a minimum vertex cover `S*`
+  with `one ⊆ S* ⊆ one ∪ half`, and `τ(G) = τ(G[half]) + |one|`.
 * **Half-size lower bound:** every vertex cover `R` of the induced subgraph on `half` satisfies
   `|half| ≤ 2 |R|`.
 
@@ -67,8 +83,7 @@ rational vertex-cover LP relaxation and once to scaled integer weights) yields:
 rejects to `Cslib.Complexity.VertexCover.Buss.noInstance` when `|one| > k` or
 `|half| > 2 (k - |one|)`, maps instances with `|half| ≤ k - |one|` to the trivial yes-instance
 `⟨⟨[], []⟩, 0⟩` (matching the exact-size convention of `Cslib.Complexity.VertexCover`), and
-otherwise outputs the densely relabeled induced subgraph
-`⟨Crown.relabelGraph G half, k - |one|⟩`.
+otherwise outputs the densely relabeled induced subgraph `⟨relabelGraph G half, k - |one|⟩`.
 
 ## Encoded size and scope
 
@@ -77,8 +92,8 @@ For every input `x` with target `k = x.k`, the output has at most `2 k` vertices
 length at most `64 (k + 1) ^ 2 (Nat.log2 (k + 1) + 1)` bits under `encVertexCoverInstance`. As in
 `CslibFrontier.Computability.Complexity.Parameterized.VertexCover.CrownKernel`, because `encGraph`
 uses binary vertex labels inside framed lists rather than an adjacency matrix, the bit-length bound
-is `O(k ^ 2 log k)` rather than `O(k ^ 2)`. The expansion lemma (`q`-expansions) is not formalized
-here.
+is `O(k ^ 2 log k)` rather than `O(k ^ 2)`. The expansion lemma (`q`-expansions) and the textbook's
+finer Word-RAM running time are not formalized here.
 
 The executable algorithm definitions are marked `@[expose]` so small instances can be evaluated by
 `decide +kernel` in tests.
@@ -108,8 +123,9 @@ The executable algorithm definitions are marked `@[expose]` so small instances c
 * `Cslib.Complexity.VertexCover.nemhauserTrotter_persistence`,
   `Cslib.Complexity.VertexCover.exists_minCover_nemhauserTrotter`,
   `Cslib.Complexity.VertexCover.length_nemhauserTrotter_half_le_two_mul_card`,
-  `Cslib.Complexity.VertexCover.vertexCoverNum_eq_nemhauserTrotter`: Nemhauser–Trotter persistence,
-  `one ⊆ S* ⊆ one ∪ half`, the `|half| ≤ 2 |R|` lower bound, and `τ(G) = τ(G[half]) + |one|`.
+  `Cslib.Complexity.VertexCover.vertexCoverNum_eq_nemhauserTrotter`: persistence for the
+  canonical `nemhauserTrotter G` optimum (`one ⊆ S* ⊆ one ∪ half`), the `|half| ≤ 2 |R|` lower
+  bound, and `τ(G) = τ(G[half]) + |one|`.
 * `Cslib.Complexity.VertexCover.computableInPolyTime_nemhauserTrotter`,
   `Cslib.Complexity.VertexCover.nemhauserTrotterKernel_mem_iff`,
   `Cslib.Complexity.VertexCover.length_nemhauserTrotterKernel_vertices_le`,
@@ -158,9 +174,9 @@ def reachRight (w : List Bool) (n : ℕ) (r : List Bool) : List Bool :=
     (List.range n).any fun i => r.getD i false && BipartitePerfectMatching.adj w n i j
 
 /-- Row-major `n × n` adjacency matrix of the bipartite double cover `B(G)` on `G.distinctVertices`,
-reusing `Crown.bipMatrix`. -/
+reusing `bipMatrix`. -/
 def doubleCover (G : Graph) : List Bool :=
-  Crown.bipMatrix G G.distinctVertices G.distinctVertices
+  bipMatrix G G.distinctVertices G.distinctVertices
 
 /-- Maximum matching computed on the bipartite double cover `B(G)` of `G`. -/
 def doubleCoverMatching (G : Graph) : List (ℕ × ℕ) :=
@@ -194,7 +210,7 @@ end NemhauserTrotter
 
 /-- **Nemhauser–Trotter decomposition**: runs `BipartitePerfectMatching.maximumMatching` on the
 bipartite double cover of `G.distinctVertices`, builds the stable König minimum vertex cover
-`(C_L, C_R)` via `Crown.reachLeft` and `NemhauserTrotter.reachRight`, and partitions
+`(C_L, C_R)` via `reachLeft` and `NemhauserTrotter.reachRight`, and partitions
 `G.distinctVertices` into `zero` (`∉ C_L, ∉ C_R`), `half` (`∈ C_L` xor `∈ C_R`), and `one`
 (`∈ C_L, ∈ C_R`). -/
 @[expose] def nemhauserTrotter (G : Graph) : NemhauserTrotter.Partition :=
@@ -202,7 +218,7 @@ bipartite double cover of `G.distinctVertices`, builds the stable König minimum
   let n := vs.length
   let w := NemhauserTrotter.doubleCover G
   let M := NemhauserTrotter.doubleCoverMatching G
-  let rL := Crown.reachLeft w n M
+  let rL := reachLeft w n M
   let cR := NemhauserTrotter.reachRight w n rL
   let idxs := List.range n
   { zero := (idxs.filter fun i => rL.getD i false && !(cR.getD i false)).map fun i => vs.getD i 0
@@ -219,7 +235,7 @@ bipartite double cover of `G.distinctVertices`, builds the stable König minimum
     if decide (p.one.length ≤ k') && decide (p.half.length ≤ 2 * (k' - p.one.length)) then
       let rem := k' - p.one.length
       if decide (p.half.length ≤ rem) then ⟨⟨[], []⟩, 0⟩
-      else ⟨Crown.relabelGraph x.graph p.half, rem⟩
+      else ⟨relabelGraph x.graph p.half, rem⟩
     else Buss.noInstance
   else Buss.noInstance
 
@@ -239,7 +255,7 @@ private abbrev dcMatch (G : Graph) : Finset (Fin (nVerts G) × Fin (nVerts G)) :
   edgeSet (nVerts G) (doubleCoverMatching G)
 
 private def dcReach (G : Graph) : List Bool :=
-  Crown.reachLeft (doubleCover G) G.distinctVertices.length (doubleCoverMatching G)
+  reachLeft (doubleCover G) G.distinctVertices.length (doubleCoverMatching G)
 
 private def dcRight (G : Graph) : List Bool :=
   reachRight (doubleCover G) G.distinctVertices.length (dcReach G)
@@ -257,13 +273,13 @@ private theorem adj_dcGraph {G : Graph} {i j : Fin (nVerts G)} :
   have hj : j.val < max G.distinctVertices.length G.distinctVertices.length := by
     rw [max_self]
     exact j.isLt
-  have h := Crown.adj_bipMatrix (G := G) (I := G.distinctVertices) (U := G.distinctVertices) hi hj
+  have h := adj_bipMatrix (G := G) (I := G.distinctVertices) (U := G.distinctVertices) hi hj
   rw [max_self] at h
   simp only [dcGraph, doubleCover, graph, h, i.isLt, j.isLt, true_and]
 
 private theorem getD_dcReach_iff (G : Graph) (i : Fin (nVerts G)) :
     (dcReach G).getD i.val false = false ↔ i ∈ (dcCover G).left := by
-  have hr := Crown.getD_reachLeft_iff (doubleCover G) (M := doubleCoverMatching G)
+  have hr := getD_reachLeft_iff (doubleCover G) (M := doubleCoverMatching G)
     (fun _ => lt_of_mem_maximumMatching) i
   simp only [dcCover, layerCover, Finset.mem_sdiff, Finset.mem_univ, true_and, dcReach, ← hr,
     Bool.eq_false_iff]
@@ -274,11 +290,11 @@ private theorem getD_dcRight_iff (G : Graph) (j : Fin (nVerts G)) :
   simp only [List.any_eq_true, Bool.and_eq_true, List.mem_range]
   constructor
   · rintro ⟨i, hi, hr, ha⟩
-    have hr' := (Crown.getD_reachLeft_iff (doubleCover G) (M := doubleCoverMatching G)
+    have hr' := (getD_reachLeft_iff (doubleCover G) (M := doubleCoverMatching G)
       (fun _ => lt_of_mem_maximumMatching) ⟨i, hi⟩).mp hr
     exact ⟨⟨i, hi⟩, hr', ha⟩
   · rintro ⟨i, hi, ha⟩
-    have hr' := (Crown.getD_reachLeft_iff (doubleCover G) (M := doubleCoverMatching G)
+    have hr' := (getD_reachLeft_iff (doubleCover G) (M := doubleCoverMatching G)
       (fun _ => lt_of_mem_maximumMatching) i).mpr hi
     exact ⟨i.val, i.isLt, hr', ha⟩
 
@@ -287,7 +303,7 @@ private theorem dc_konig (G : Graph) :
       Cslib.Algorithms.Lean.MaxFlow.IsMinVertexCover (dcGraph G) (dcCover G) ∧
       (dcCover G).left.card + (dcCover G).right.card = (dcMatch G).card := by
   obtain ⟨hmax, hstab, hno⟩ :=
-    Crown.stable_and_matched_maximumMatching (doubleCover G) (nVerts G)
+    stable_and_matched_maximumMatching (doubleCover G) (nVerts G)
   have hmk := isMaxMatching_isMinVertexCover_of_stable hmax.1 hstab hno
   exact ⟨hmk.1, hmk.2, size_layerCover_of_stable hmax.1 hstab hno⟩
 
@@ -341,31 +357,6 @@ private theorem getD_mem_one_iff (G : Graph) (i : Fin (nVerts G)) :
   rw [getD_mem_filter_map_vs, ← getD_dcReach_iff, ← getD_dcRight_iff]
   cases (dcReach G).getD i.val false <;> cases (dcRight G).getD i.val false <;> simp
 
-private theorem exists_fin_of_mem_vertices {G : Graph} {v : ℕ} (hv : v ∈ G.vertices) :
-    ∃ i : Fin (nVerts G), G.distinctVertices.getD i.val 0 = v := by
-  have hv' := Graph.mem_distinctVertices.mpr hv
-  exact ⟨⟨G.distinctVertices.idxOf v, List.idxOf_lt_length_iff.mpr hv'⟩, List.getD_idxOf hv' 0⟩
-
-private theorem card_filter_fin_eq (G : Graph) (S : Finset ℕ) (hS : ∀ v ∈ S, v ∈ G.vertices) :
-    (Finset.univ.filter fun i : Fin (nVerts G) => G.distinctVertices.getD i.val 0 ∈ S).card =
-      S.card := by
-  refine Finset.card_bij (fun i _ => G.distinctVertices.getD i.val 0)
-    (fun _ hi => (Finset.mem_filter.mp hi).2)
-    (fun i _ j _ h => Fin.ext (List.getD_inj_of_nodup G.nodup_distinctVertices 0 i.isLt j.isLt h))
-    (fun v hv => ?_)
-  obtain ⟨i, rfl⟩ := exists_fin_of_mem_vertices (hS v hv)
-  exact ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hv⟩, rfl⟩
-
-private theorem sum_vertices_eq_sum_fin {α : Type*} [AddCommMonoid α] (G : Graph) (f : ℕ → α) :
-    ∑ v ∈ G.vertices.toFinset, f v = ∑ i : Fin (nVerts G), f (G.distinctVertices.getD i.val 0) := by
-  symm
-  refine Finset.sum_bij (fun i _ => G.distinctVertices.getD i.val 0)
-    (fun i _ => List.mem_toFinset.mpr (Graph.mem_distinctVertices.mp (List.getD_mem 0 i.isLt)))
-    (fun i _ j _ h => Fin.ext (List.getD_inj_of_nodup G.nodup_distinctVertices 0 i.isLt j.isLt h))
-    (fun v hv => ?_) (fun _ _ => rfl)
-  obtain ⟨i, rfl⟩ := exists_fin_of_mem_vertices (List.mem_toFinset.mp hv)
-  exact ⟨i, Finset.mem_univ _, rfl⟩
-
 /-- Weak duality between any matching `M` and a vertex weight vector `f` covering every edge of `B`
 with weight sum at least `c`. -/
 private theorem card_matching_nsmul_le {n : ℕ} {B : Fin n × Fin n → Bool}
@@ -376,9 +367,7 @@ private theorem card_matching_nsmul_le {n : ℕ} {B : Fin n × Fin n → Bool}
     M.card • c ≤ (∑ i, f i) + (∑ i, f i) := by
   calc M.card • c = ∑ _e ∈ M, c := (Finset.sum_const c).symm
     _ ≤ ∑ e ∈ M, (f e.1 + f e.2) := Finset.sum_le_sum fun e he => hcov e.1 e.2 (hM.1 e he)
-    _ = (∑ e ∈ M, f e.1) + (∑ e ∈ M, f e.2) := Finset.sum_add_distrib
-    _ = (∑ i ∈ M.image Prod.fst, f i) + (∑ j ∈ M.image Prod.snd, f j) := by
-      rw [Finset.sum_image hM.injOn_fst, Finset.sum_image hM.injOn_snd]
+    _ = (∑ u ∈ matchedLeft M, f u) + (∑ v ∈ matchedRight M, f v) := hM.sum_potential_eq f f
     _ ≤ (∑ i, f i) + (∑ i, f i) := add_le_add
       (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun i _ _ => hf0 i)
       (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun i _ _ => hf0 i)
@@ -403,8 +392,14 @@ private theorem cover_weight_eq (G : Graph) (i : Fin (nVerts G)) :
 private theorem sum_indicator_finset (G : Graph) (S : Finset ℕ) (hS : ∀ v ∈ S, v ∈ G.vertices) :
     (∑ i : Fin (nVerts G), if G.distinctVertices.getD i.val 0 ∈ S then (1 : ℕ) else 0) =
       S.card := by
-  rw [← Finset.card_filter]
-  exact card_filter_fin_eq G S hS
+  simp only [← G.vertexEquiv_apply]
+  rw [Equiv.sum_comp G.vertexEquiv (fun v : {v // v ∈ G.vertices} =>
+    if (v : ℕ) ∈ S then (1 : ℕ) else 0), ← Finset.card_filter]
+  have hsub : (Finset.univ.filter fun v : {v // v ∈ G.vertices} => (v : ℕ) ∈ S) =
+      S.subtype (· ∈ G.vertices) := by
+    ext v
+    simp
+  rw [hsub, Finset.card_subtype, Finset.filter_eq_self.mpr hS]
 
 private theorem sum_indicator_part {G : Graph} {L : List ℕ}
     (hnd : L.Nodup) (hsub : ∀ v ∈ L, v ∈ G.vertices) :
@@ -458,8 +453,9 @@ theorem mem_vertices_of_mem_nemhauserTrotter_one {G : Graph} {v : ℕ}
 theorem mem_nemhauserTrotter_union {G : Graph} {v : ℕ} (hv : v ∈ G.vertices) :
     v ∈ (nemhauserTrotter G).zero ∨ v ∈ (nemhauserTrotter G).half ∨
       v ∈ (nemhauserTrotter G).one := by
-  obtain ⟨i, rfl⟩ := NemhauserTrotter.exists_fin_of_mem_vertices hv
-  rw [NemhauserTrotter.getD_mem_zero_iff, NemhauserTrotter.getD_mem_half_iff,
+  have hi : G.distinctVertices.getD (G.vertexEquiv.symm ⟨v, hv⟩).val 0 = v := by
+    rw [← G.vertexEquiv_apply, Equiv.apply_symm_apply]
+  rw [← hi, NemhauserTrotter.getD_mem_zero_iff, NemhauserTrotter.getD_mem_half_iff,
     NemhauserTrotter.getD_mem_one_iff]
   tauto
 
@@ -467,30 +463,33 @@ theorem mem_nemhauserTrotter_union {G : Graph} {v : ℕ} (hv : v ∈ G.vertices)
 theorem disjoint_nemhauserTrotter_zero_half (G : Graph) :
     Disjoint (nemhauserTrotter G).zero.toFinset (nemhauserTrotter G).half.toFinset := by
   refine Finset.disjoint_left.mpr fun v hz hh => ?_
-  obtain ⟨i, rfl⟩ := NemhauserTrotter.exists_fin_of_mem_vertices
-    (mem_vertices_of_mem_nemhauserTrotter_zero (List.mem_toFinset.mp hz))
-  rw [List.mem_toFinset, NemhauserTrotter.getD_mem_zero_iff] at hz
-  rw [List.mem_toFinset, NemhauserTrotter.getD_mem_half_iff] at hh
+  have hv : v ∈ G.vertices := mem_vertices_of_mem_nemhauserTrotter_zero (List.mem_toFinset.mp hz)
+  have hi : G.distinctVertices.getD (G.vertexEquiv.symm ⟨v, hv⟩).val 0 = v := by
+    rw [← G.vertexEquiv_apply, Equiv.apply_symm_apply]
+  rw [List.mem_toFinset, ← hi, NemhauserTrotter.getD_mem_zero_iff] at hz
+  rw [List.mem_toFinset, ← hi, NemhauserTrotter.getD_mem_half_iff] at hh
   tauto
 
 /-- The `zero` and `one` parts of `nemhauserTrotter G` are disjoint. -/
 theorem disjoint_nemhauserTrotter_zero_one (G : Graph) :
     Disjoint (nemhauserTrotter G).zero.toFinset (nemhauserTrotter G).one.toFinset := by
   refine Finset.disjoint_left.mpr fun v hz ho => ?_
-  obtain ⟨i, rfl⟩ := NemhauserTrotter.exists_fin_of_mem_vertices
-    (mem_vertices_of_mem_nemhauserTrotter_zero (List.mem_toFinset.mp hz))
-  rw [List.mem_toFinset, NemhauserTrotter.getD_mem_zero_iff] at hz
-  rw [List.mem_toFinset, NemhauserTrotter.getD_mem_one_iff] at ho
+  have hv : v ∈ G.vertices := mem_vertices_of_mem_nemhauserTrotter_zero (List.mem_toFinset.mp hz)
+  have hi : G.distinctVertices.getD (G.vertexEquiv.symm ⟨v, hv⟩).val 0 = v := by
+    rw [← G.vertexEquiv_apply, Equiv.apply_symm_apply]
+  rw [List.mem_toFinset, ← hi, NemhauserTrotter.getD_mem_zero_iff] at hz
+  rw [List.mem_toFinset, ← hi, NemhauserTrotter.getD_mem_one_iff] at ho
   exact hz.1 ho.1
 
 /-- The `half` and `one` parts of `nemhauserTrotter G` are disjoint. -/
 theorem disjoint_nemhauserTrotter_half_one (G : Graph) :
     Disjoint (nemhauserTrotter G).half.toFinset (nemhauserTrotter G).one.toFinset := by
   refine Finset.disjoint_left.mpr fun v hh ho => ?_
-  obtain ⟨i, rfl⟩ := NemhauserTrotter.exists_fin_of_mem_vertices
-    (mem_vertices_of_mem_nemhauserTrotter_half (List.mem_toFinset.mp hh))
-  rw [List.mem_toFinset, NemhauserTrotter.getD_mem_half_iff] at hh
-  rw [List.mem_toFinset, NemhauserTrotter.getD_mem_one_iff] at ho
+  have hv : v ∈ G.vertices := mem_vertices_of_mem_nemhauserTrotter_half (List.mem_toFinset.mp hh)
+  have hi : G.distinctVertices.getD (G.vertexEquiv.symm ⟨v, hv⟩).val 0 = v := by
+    rw [← G.vertexEquiv_apply, Equiv.apply_symm_apply]
+  rw [List.mem_toFinset, ← hi, NemhauserTrotter.getD_mem_half_iff] at hh
+  rw [List.mem_toFinset, ← hi, NemhauserTrotter.getD_mem_one_iff] at ho
   tauto
 
 /-- The three parts of `nemhauserTrotter G` partition the distinct declared vertices of `G`. -/
@@ -517,14 +516,18 @@ theorem length_nemhauserTrotter_sum (G : Graph) :
 theorem mem_nemhauserTrotter_one_of_mem_zero_adj {G : Graph} {u v : ℕ}
     (hu : u ∈ (nemhauserTrotter G).zero) (hv : v ∈ G.vertices)
     (hadj : G.toSimpleGraph.Adj u v) : v ∈ (nemhauserTrotter G).one := by
-  obtain ⟨i, rfl⟩ := NemhauserTrotter.exists_fin_of_mem_vertices
-    (mem_vertices_of_mem_nemhauserTrotter_zero hu)
-  obtain ⟨j, rfl⟩ := NemhauserTrotter.exists_fin_of_mem_vertices hv
-  obtain ⟨hiL, hiR⟩ := (NemhauserTrotter.getD_mem_zero_iff G i).mp hu
+  set i := G.vertexEquiv.symm ⟨u, mem_vertices_of_mem_nemhauserTrotter_zero hu⟩
+  set j := G.vertexEquiv.symm ⟨v, hv⟩
+  have hi : G.distinctVertices.getD i.val 0 = u := by
+    rw [← G.vertexEquiv_apply, Equiv.apply_symm_apply]
+  have hj : G.distinctVertices.getD j.val 0 = v := by
+    rw [← G.vertexEquiv_apply, Equiv.apply_symm_apply]
+  obtain ⟨hiL, hiR⟩ := (NemhauserTrotter.getD_mem_zero_iff G i).mp (hi ▸ hu)
   have hcov := (NemhauserTrotter.dc_konig G).2.1.1
-  have hjR := (hcov i j (NemhauserTrotter.adj_dcGraph.mpr hadj)).resolve_left hiL
-  have hjL := (hcov j i (NemhauserTrotter.adj_dcGraph.mpr hadj.symm)).resolve_right hiR
-  exact (NemhauserTrotter.getD_mem_one_iff G j).mpr ⟨hjL, hjR⟩
+  have hjR := (hcov i j (NemhauserTrotter.adj_dcGraph.mpr (hi ▸ hj ▸ hadj))).resolve_left hiL
+  have hjL :=
+    (hcov j i (NemhauserTrotter.adj_dcGraph.mpr (hi ▸ hj ▸ hadj.symm))).resolve_right hiR
+  exact hj ▸ (NemhauserTrotter.getD_mem_one_iff G j).mpr ⟨hjL, hjR⟩
 
 /-- The `zero` vertices form an independent set in `G.induced`. -/
 theorem isIndepSet_nemhauserTrotter_zero (G : Graph) :
@@ -537,7 +540,8 @@ theorem isIndepSet_nemhauserTrotter_zero (G : Graph) :
     (List.mem_toFinset.mpr hv') (List.mem_toFinset.mpr hv1)
 
 /-- Twice the size of `one` plus the size of `half` equals the maximum matching cardinality of the
-bipartite double cover `B(G)` (and hence the König minimum vertex cover size of `B(G)`). -/
+bipartite double cover `B(G)` (and hence the König minimum vertex cover size of `B(G)`,
+`[Koenig1931, p. 3 (English translation)]`; `[CyganEtAl2015, §2.5, Lemma 2.22]`). -/
 theorem two_mul_length_nemhauserTrotter_one_add_half (G : Graph) :
     2 * (nemhauserTrotter G).one.length + (nemhauserTrotter G).half.length =
       (BipartitePerfectMatching.edgeSet G.distinctVertices.length
@@ -611,7 +615,9 @@ theorem sum_lpValue_eq (G : Graph) :
   have h2 := two_mul_length_nemhauserTrotter_one_add_half G
   have hsum : 2 * ∑ v ∈ G.vertices.toFinset, NemhauserTrotter.lpValue (nemhauserTrotter G) v =
       ((2 * (nemhauserTrotter G).one.length + (nemhauserTrotter G).half.length : ℕ) : ℚ) := by
-    rw [NemhauserTrotter.sum_vertices_eq_sum_fin, Finset.mul_sum]
+    rw [Finset.sum_subtype G.vertices.toFinset (fun _ => List.mem_toFinset),
+      ← Equiv.sum_comp G.vertexEquiv, Finset.mul_sum]
+    simp only [G.vertexEquiv_apply]
     have hpt : ∀ i : Fin (NemhauserTrotter.nVerts G),
         2 * NemhauserTrotter.lpValue (nemhauserTrotter G) (G.distinctVertices.getD i.val 0) =
           (((if G.distinctVertices.getD i.val 0 ∈ (nemhauserTrotter G).one then (2 : ℕ) else 0) +
@@ -639,12 +645,16 @@ theorem sum_lpValue_eq (G : Graph) :
   rw [h2] at hsum
   linarith
 
-/-- **Half-integral LP optimality**: `NemhauserTrotter.lpValue (nemhauserTrotter G)` minimizes the
-vertex-cover LP objective over all feasible fractional vertex covers `y : ℕ → ℚ`. -/
+/-- **Half-integral LP optimality for `nemhauserTrotter G`**:
+`NemhauserTrotter.lpValue (nemhauserTrotter G)` minimizes the rational vertex-cover LP objective
+over all feasible fractional vertex covers `y : ℕ → ℚ`
+(`[CyganEtAl2015, §2.5, Proposition 2.24]`). -/
 theorem sum_lpValue_le (G : Graph) {y : ℕ → ℚ} (hy : NemhauserTrotter.IsFractionalCover G y) :
     ∑ v ∈ G.vertices.toFinset, NemhauserTrotter.lpValue (nemhauserTrotter G) v ≤
       ∑ v ∈ G.vertices.toFinset, y v := by
-  rw [sum_lpValue_eq, NemhauserTrotter.sum_vertices_eq_sum_fin]
+  rw [sum_lpValue_eq, Finset.sum_subtype G.vertices.toFinset (fun _ => List.mem_toFinset),
+    ← Equiv.sum_comp G.vertexEquiv]
+  simp only [G.vertexEquiv_apply]
   have h := NemhauserTrotter.card_matching_nsmul_le (NemhauserTrotter.dc_konig G).1.1
     (c := (1 : ℚ)) (f := fun i => y (G.distinctVertices.getD i.val 0))
     (fun i => hy.1 _ (Graph.mem_distinctVertices.mp (List.getD_mem 0 i.isLt)))
@@ -734,9 +744,11 @@ private theorem card_one_sdiff_le_zero_inter (G : Graph) {S : Finset ℕ}
     two_mul_length_nemhauserTrotter_one_add_half G] at hsum
   omega
 
-/-- **Nemhauser–Trotter persistence**: any vertex cover `S` of `G` can be replaced by
-`S' = (S \ zero) ∪ one`, which remains a vertex cover of `G`, avoids `zero`, contains `one`, and
-satisfies `S'.card ≤ S.card`. -/
+/-- **Persistence for the computed `nemhauserTrotter G` optimum**: for `(zero, half, one) =
+nemhauserTrotter G`, any vertex cover `S` of `G` can be replaced by `S' = (S \ zero) ∪ one`, which
+remains a vertex cover of `G`, avoids `zero`, contains `one`, and satisfies `S'.card ≤ S.card`.
+Specialized to the canonical partition returned by `nemhauserTrotter G`; `[CyganEtAl2015, §2.5,
+eq. (2.2), Theorem 2.19]` states persistence for an arbitrary optimal LP solution. -/
 theorem nemhauserTrotter_persistence (G : Graph) {S : Finset ℕ}
     (hS : ∀ u ∈ G.vertices, ∀ v ∈ G.vertices, G.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) :
     let p := nemhauserTrotter G
@@ -757,7 +769,10 @@ theorem nemhauserTrotter_persistence (G : Graph) {S : Finset ℕ}
     (fun h => Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨h, by simpa using huZ⟩))
     (fun h => Finset.mem_union_left _ (Finset.mem_sdiff.mpr ⟨h, by simpa using hvZ⟩))
 
-/-- There exists a minimum vertex cover `S*` of `G` with `one ⊆ S* ⊆ one ∪ half`. -/
+/-- **Persistence of the computed `nemhauserTrotter G` partition**: there exists a minimum vertex
+cover `S*` of `G` with `one ⊆ S* ⊆ one ∪ half` for `(zero, half, one) = nemhauserTrotter G`
+(specialized from `[CyganEtAl2015, §2.5, Theorem 2.19]` to the canonical half-integral optimum
+computed by `nemhauserTrotter G`). -/
 theorem exists_minCover_nemhauserTrotter (G : Graph) :
     ∃ S : Finset ℕ, (∀ v ∈ S, v ∈ G.vertices) ∧
       (∀ u ∈ G.vertices, ∀ v ∈ G.vertices, G.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) ∧
@@ -849,16 +864,9 @@ theorem length_nemhauserTrotter_half_le_two_mul_card (G : Graph) {R : Finset ℕ
   dsimp only [p] at hsum ⊢
   omega
 
-private theorem vertexCoverNum_le_card_vertices (G : Graph) :
-    G.induced.vertexCoverNum ≤ G.vertices.toFinset.card := by
-  refine SimpleGraph.vertexCoverNum_le_card_sub_one.trans ?_
-  rw [ENat.card_eq_coe_fintype_card, Graph.card_vertexSubtype]
-  exact tsub_le_self
-
 private theorem coe_vertexCoverNum (G : Graph) :
     (G.vertexCoverNum : ℕ∞) = G.induced.vertexCoverNum :=
-  ENat.natCast_toNat
-    (ne_top_of_le_ne_top (ENat.natCast_ne_top _) (vertexCoverNum_le_card_vertices G))
+  ENat.natCast_toNat SimpleGraph.vertexCoverNum_ne_top_of_finite
 
 private theorem isCover_half_sdiff_one {G : Graph} {S : Finset ℕ}
     (hS : ∀ u ∈ G.vertices, ∀ v ∈ G.vertices, G.toSimpleGraph.Adj u v → u ∈ S ∨ v ∈ S) :
@@ -903,7 +911,7 @@ theorem vertexCoverNum_eq_nemhauserTrotter (G : Graph) :
       rw [List.toFinset_card_of_nodup (nodup_nemhauserTrotter_one G), hRcard] at this
       exact this
     rw [← coe_vertexCoverNum ⟨p.half, G.edges⟩]
-    exact (Crown.mem_VertexCover_iff_vertexCoverNum_le.mp hmem).2.trans (by exact_mod_cast hle)
+    exact (mem_VertexCover_iff_vertexCoverNum_le.mp hmem).2.trans (by exact_mod_cast hle)
   · obtain ⟨S, -, hScov, hScard, hone, hsub⟩ := exists_minCover_nemhauserTrotter G
     have hmem : (⟨⟨p.half, G.edges⟩, (S \ p.one.toFinset).card⟩ : VertexCoverInstance) ∈
         VertexCover :=
@@ -916,7 +924,7 @@ theorem vertexCoverNum_eq_nemhauserTrotter (G : Graph) :
         Finset.card_sdiff_add_card_eq_card hone, hScard]
     have hτ : (⟨p.half, G.edges⟩ : Graph).induced.vertexCoverNum ≤
         ((S \ p.one.toFinset).card : ℕ∞) :=
-      (Crown.mem_VertexCover_iff_vertexCoverNum_le.mp hmem).2
+      (mem_VertexCover_iff_vertexCoverNum_le.mp hmem).2
     rw [← coe_vertexCoverNum G]
     exact (add_le_add hτ le_rfl).trans (by exact_mod_cast hadd.le)
 
@@ -930,10 +938,10 @@ open ComputableInPolyTime
 private theorem computableInPolyTime_doubleCover :
     ComputableInPolyTime doubleCover encGraph encBits := by
   have heq : doubleCover =
-      (fun p : Graph × List ℕ × List ℕ => Crown.bipMatrix p.1 p.2.1 p.2.2) ∘
+      (fun p : Graph × List ℕ × List ℕ => bipMatrix p.1 p.2.1 p.2.2) ∘
         fun G => (G, G.distinctVertices, G.distinctVertices) := rfl
   rw [heq]
-  exact Crown.computableInPolyTime_bipMatrix.comp (by fun_prop)
+  exact computableInPolyTime_bipMatrix.comp (by fun_prop)
 
 @[local fun_prop]
 private theorem computableInPolyTime_doubleCoverMatching :
@@ -948,10 +956,10 @@ private theorem computableInPolyTime_doubleCoverMatching :
 private theorem computableInPolyTime_dcReach :
     ComputableInPolyTime dcReach encGraph (encList encBool) := by
   have heq : dcReach =
-      (fun p : (List Bool × ℕ) × List (ℕ × ℕ) => Crown.reachLeft p.1.1 p.1.2 p.2) ∘
+      (fun p : (List Bool × ℕ) × List (ℕ × ℕ) => reachLeft p.1.1 p.1.2 p.2) ∘
         fun G => ((doubleCover G, G.distinctVertices.length), doubleCoverMatching G) := rfl
   rw [heq]
-  exact Crown.computableInPolyTime_reachLeft.comp (by fun_prop)
+  exact computableInPolyTime_reachLeft.comp (by fun_prop)
 
 @[local fun_prop]
 private theorem computableInPolyTime_dcRight :
@@ -1035,20 +1043,21 @@ theorem nemhauserTrotterKernel_mem_iff (x : VertexCoverInstance) :
     · obtain ⟨h1, -⟩ := by simpa using hok
       have hs : p.half.length ≤ x.k - p.one.length := of_decide_eq_true hsmall
       have hτh : (⟨p.half, x.graph.edges⟩ : Graph).induced.vertexCoverNum ≤ p.half.length := by
-        have h := vertexCoverNum_le_card_vertices ⟨p.half, x.graph.edges⟩
-        dsimp only at h
-        rwa [List.toFinset_card_of_nodup (nodup_nemhauserTrotter_half x.graph)] at h
+        refine SimpleGraph.vertexCoverNum_le_card_sub_one.trans ?_
+        rw [ENat.card_eq_coe_fintype_card, Graph.card_vertexSubtype,
+          List.toFinset_card_of_nodup (nodup_nemhauserTrotter_half x.graph)]
+        exact tsub_le_self
       have hsum : p.half.length + p.one.length ≤ x.k := by omega
       exact iff_of_true
         (mem_VertexCover_iff_exists_card_le.mpr ⟨by simp, ∅, by simp, by simp, by simp⟩)
-        (Crown.mem_VertexCover_iff_vertexCoverNum_le.mpr
+        (mem_VertexCover_iff_vertexCoverNum_le.mpr
           ⟨hkn, hτeq ▸ (add_le_add hτh le_rfl).trans (by exact_mod_cast hsum)⟩)
     · obtain ⟨h1, -⟩ := by simpa using hok
       have hlt : x.k - p.one.length < p.half.length :=
         not_le.mp (of_decide_eq_false (Bool.eq_false_iff.mpr hsmall))
-      rw [Crown.mem_VertexCover_iff_vertexCoverNum_le, Crown.mem_VertexCover_iff_vertexCoverNum_le,
-        Crown.vertexCoverNum_relabelGraph x.graph (nodup_nemhauserTrotter_half x.graph), hτeq]
-      simp only [Crown.relabelGraph, List.toFinset_range, Finset.card_range, hlt.le, hkn, true_and]
+      rw [mem_VertexCover_iff_vertexCoverNum_le, mem_VertexCover_iff_vertexCoverNum_le,
+        vertexCoverNum_relabelGraph x.graph (nodup_nemhauserTrotter_half x.graph), hτeq]
+      simp only [relabelGraph, List.toFinset_range, Finset.card_range, hlt.le, hkn, true_and]
       cases (⟨p.half, x.graph.edges⟩ : Graph).induced.vertexCoverNum with
       | top => simp
       | coe b =>
@@ -1067,7 +1076,7 @@ theorem nemhauserTrotterKernel_mem_iff (x : VertexCoverInstance) :
       exact Bool.and_eq_true_iff.mpr ⟨decide_eq_true (by omega), decide_eq_true (by omega)⟩
   · simp only [hcap]
     exact iff_of_false Buss.noInstance_notMem fun hx => hcap <| decide_eq_true <|
-      (cap_eq x).trans (min_eq_right (Crown.mem_VertexCover_iff_vertexCoverNum_le.mp hx).1)
+      (cap_eq x).trans (min_eq_right (mem_VertexCover_iff_vertexCoverNum_le.mp hx).1)
 
 /-- The Nemhauser–Trotter kernel has at most `2 k'` vertices, where `k'` is the output target. -/
 theorem length_nemhauserTrotterKernel_vertices_le_k (x : VertexCoverInstance) :
@@ -1076,7 +1085,7 @@ theorem length_nemhauserTrotterKernel_vertices_le_k (x : VertexCoverInstance) :
   dsimp only
   split_ifs with _ hok _
   · simp
-  · simp only [Crown.relabelGraph, List.length_range]
+  · simp only [relabelGraph, List.length_range]
     exact of_decide_eq_true (Bool.and_eq_true_iff.mp hok).2
   · simp [Buss.noInstance]
   · simp [Buss.noInstance]
@@ -1102,9 +1111,9 @@ theorem length_nemhauserTrotterKernel_edges_le (x : VertexCoverInstance) :
   split_ifs at hV ⊢ with _ _ _
   · simp
   · dsimp only at hV ⊢
-    rw [show (Crown.relabelGraph x.graph (nemhauserTrotter x.graph).half).vertices =
+    rw [show (relabelGraph x.graph (nemhauserTrotter x.graph).half).vertices =
       List.range (nemhauserTrotter x.graph).half.length from rfl, List.length_range] at hV
-    have hE := Crown.two_mul_length_relabelGraph_edges_le x.graph (nemhauserTrotter x.graph).half
+    have hE := two_mul_length_relabelGraph_edges_le x.graph (nemhauserTrotter x.graph).half
     have hmono : (nemhauserTrotter x.graph).half.length *
         ((nemhauserTrotter x.graph).half.length - 1) ≤ 2 * x.k * (2 * x.k - 1) := by gcongr
     rw [mul_assoc] at hmono
@@ -1140,20 +1149,21 @@ theorem length_encode_nemhauserTrotterKernel_le (x : VertexCoverInstance) :
         (Nat.sub_le (cap x) (nemhauserTrotter x.graph).one.length).trans (cap_le_snd x)
       have hV : (nemhauserTrotter x.graph).half.length ≤ 2 * x.k :=
         (of_decide_eq_true (Bool.and_eq_true_iff.mp hok).2).trans (Nat.mul_le_mul_left 2 hrem)
-      exact Crown.length_encode_kernel_branch_le x.graph (nemhauserTrotter x.graph).half
+      exact length_encode_kernel_branch_le x.graph (nemhauserTrotter x.graph).half
         hrem (by omega) (by nlinarith only [hV]) (by decide)
     · simp only [hok]
-      exact Crown.length_encode_noInstance_le (by decide)
+      exact length_encode_noInstance_le (by decide)
   · simp only [hcap]
-    exact Crown.length_encode_noInstance_le (by decide)
+    exact length_encode_noInstance_le (by decide)
 
 /-- **The Nemhauser–Trotter kernel is a kernelization of `VertexCover`** parameterized by the target
 size `k`, with encoded-size bound `64 (k + 1) ^ 2 (Nat.log2 (k + 1) + 1)` (and at most `2 k`
-vertices by `length_nemhauserTrotterKernel_vertices_le`). -/
+vertices by `length_nemhauserTrotterKernel_vertices_le`;
+`[CyganEtAl2015, §2.5, Theorem 2.21]`). -/
 theorem isKernelization_nemhauserTrotterKernel :
     IsKernelization encVertexCoverInstance (fun x => x.k) VertexCover nemhauserTrotterKernel
       fun k => 64 * (k + 1) ^ 2 * (Nat.log2 (k + 1) + 1) :=
-  Crown.isKernelization_of_encode_bound (by decide) computableInPolyTime_nemhauserTrotterKernel
+  isKernelization_of_encode_bound (by decide) computableInPolyTime_nemhauserTrotterKernel
     nemhauserTrotterKernel_mem_iff length_encode_nemhauserTrotterKernel_le
     nemhauserTrotterKernel_k_le
 
