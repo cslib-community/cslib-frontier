@@ -180,15 +180,14 @@ private theorem buildRouteValues_preNodeOk {k d width : ℕ}
 /-- **The instruction lookup.** Let `D` have its children before their parents and bounded wires,
 let `K` be a valid cache for it, and let every node of the state `st` meet the global budgets
 `outSteps` and `preSteps` of the machine with the query `AugFamily.inputMembersBounded`. Let
-`k = pcBits progLen`, `v = 5 + (w + (w + w))`, and let the sorting depth
-`d = batchLookupCircuit.depth ticks k` be at least one. If the state after
+`k = pcBits progLen`, `v = 5 + (w + (w + w))`, and let `d = batchLookupCircuit.depth ticks k` be
+the sorting depth. If the state after
 `DagState.buildCompactLookup` sits in `D`, `max (4 * (k + 1 + v)) (6 * v + 6) ≤ cap`, and the
 global budgets are at least `37 * d * d + 78 * d + 33` and `(103 * d * d + 225 * d) / 2 + 34`,
 every appended node meets them, and the lookup has these budgets and answers of at most one
 output. -/
 theorem buildCompactLookup_preNodeOk {w ticks progLen : ℕ} {opcodes argsA argsB argsC : List ℕ}
     {st : DagState WireExpr SubstExpr AugFamily}
-    (hd : 1 ≤ batchLookupCircuit.depth ticks (pcBits progLen))
     (hcap : max (4 * (pcBits progLen + 1 + (5 + (w + (w + w))))) (6 * (5 + (w + (w + w))) + 6) ≤
       cap)
     (hOS : let d := batchLookupCircuit.depth ticks (pcBits progLen)
@@ -206,7 +205,7 @@ theorem buildCompactLookup_preNodeOk {w ticks progLen : ℕ} {opcodes argsA args
   dsimp only [DagState.buildCompactLookup] at hIn hOS hPS ⊢
   set k := pcBits progLen
   set v := 5 + (w + (w + w))
-  set d := batchLookupCircuit.depth ticks k
+  set d := batchLookupCircuit.depth ticks k with hdd
   peel_pushes hIn => [h3x, h4x, h5x]
   have hIn1 := ((PureBuilder.buildRouteValues ..).extends _).inDag hIn
   peel_pushes hIn1 => [h1x]
@@ -216,12 +215,27 @@ theorem buildCompactLookup_preNodeOk {w ticks progLen : ℕ} {opcodes argsA args
       (by omega))
   obtain ⟨hA2, hNrt⟩ := buildRouteValues_preNodeOk hD hB hK (k := k) (d := d) (width := v)
     (by omega) (by omega) (by omega) (by omega) hIn (hAll.push_self hN1 (by omega) (by omega))
-  have hN3 := preNodeOk_comp_allGates hD hB hK h3x
-    (Dag.buildRouteValues_predSearchComplete hD hB hK hd hIn).1 hNrt hN1.outS
   have hN4 := preNodeOk_idE hD hB hK AugFamily.inputMembersBounded outSteps cap h4x (by omega)
-  have hN5 := preNodeOk_comp_one hD hB hK h5x hN4 hN3 (by omega)
-  exact ⟨((hA2.push_self hN3 (by omega) (by omega)).push_self hN4 (by omega) (by omega)).push_self
-    hN5 (by omega) (by omega), hN5.mono (by omega) le_rfl (by omega)⟩
+  rcases Nat.eq_zero_or_pos d with hd | hd
+  · -- At depth zero there are no requests, so the substitution has no inputs and the final
+    -- wiring no outputs.
+    have hpad := batchLookupCircuit.add_padding_eq_arity ticks k
+    rw [← hdd, hd, BitonicSort.arity_eq_two_pow, pow_zero] at hpad
+    have ht : ticks = 0 := by have := Nat.one_le_two_pow (n := k); omega
+    rw [ht, zero_mul] at h1x
+    have hN3 := preNodeOk_comp_max hD hB hK h3x hNrt (hN1.subst_zero h1x)
+      (by simp only [zero_mul, max_eq_left (Nat.zero_le 1)]; omega)
+      |>.mono (os₂ := 37 * d * d + 78 * d + 30) (B₂ := 1) (ps₂ := (103 * d * d + 225 * d) / 2 + 33)
+        (by omega) (by simp) (by rw [Nat.max_eq_right (Nat.zero_le 1), one_mul]; omega)
+    have hN5 := preNodeOk_comp_allGates hD hB hK h5x ((hD.allGates_eq h4x).trans
+      (by simp only [DagNode.allGatesStep, ht, zero_mul, beq_self_eq_true])) hN4 hN3.outS
+    exact ⟨((hA2.push_self hN3 (by omega) (by omega)).push_self hN4 (by omega) (by omega)).push_self
+      hN5 (by omega) (by omega), hN5.mono (by omega) le_rfl (by omega)⟩
+  · have hN3 := preNodeOk_comp_allGates hD hB hK h3x
+      (Dag.buildRouteValues_predSearchComplete hD hB hK hd hIn).1 hNrt hN1.outS
+    have hN5 := preNodeOk_comp_one hD hB hK h5x hN4 hN3 (by omega)
+    exact ⟨((hA2.push_self hN3 (by omega) (by omega)).push_self hN4 (by omega) (by omega)).push_self
+      hN5 (by omega) (by omega), hN5.mono (by omega) le_rfl (by omega)⟩
 
 /-! ### The memory checkers -/
 
@@ -253,9 +267,8 @@ private theorem buildTraceCheck_preNodeOk {d a w : ℕ} {st : DagState WireExpr 
     simp only [dagOutStepsStep, (Nat.two_pow_pos d).ne', ↓reduceIte, dagBalFuel,
       Nat.log_pow Nat.one_lt_two, dagOutSteps_of_getElem? hD h4x]
     split_ifs <;> omega)
-  have hN6 := (preNodeOk_balanced hD hB hK (members := members) (outSteps := outSteps)
-    (cap := cap) h6x (Nat.two_pow_pos d) hAdjOut.le (by omega) (by omega)).mono hOSadj le_rfl
-    le_rfl
+  have hN6 := (preNodeOk_balanced hD hB hK members outSteps cap h6x (Nat.two_pow_pos d)
+    hAdjOut.le (by omega) (by omega)).mono hOSadj le_rfl le_rfl
   have hAGadj := Dag.allGates_balanced hD h6x (fun h0 => absurd h0 (Nat.two_pow_pos d).ne')
     (fun _ w0 hw0 => by
       simp only [DagCodeFamily.member, AugFamily.memberCode, List.mem_singleton] at hw0

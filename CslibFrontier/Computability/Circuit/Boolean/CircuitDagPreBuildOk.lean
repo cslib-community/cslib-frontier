@@ -47,9 +47,11 @@ cache.
 
 * `preNodeOk_leaf`, `preNodeOk_leaf_nodup`, `preNodeOk_wire`, `preNodeOk_wire_inj`,
   `preNodeOk_subst`, `preNodeOk_propagate`, `preNodeOk_pi`: the bounds at nodes without children.
+* `PreNodeOk.subst_zero`: a substitution with no input wires answers with no outputs.
 * `preNodeOk_balanced`: the bounds at a balanced tree of copies of a family, at least one copy.
 * `preNodeOk_parallel`, `preNodeOk_replicate`, `preNodeOk_append`, `preNodeOk_comp_allGates`,
-  `preNodeOk_comp`, `preNodeOk_comp_of_out`: the bounds at a node from those at its children.
+  `preNodeOk_comp`, `preNodeOk_comp_max`, `preNodeOk_comp_of_out`: the bounds at a node from
+  those at its children.
 * `buildSortTrace_preNodeOk`, `buildBitonicSort_preNodeOk`: the traced bitonic sorter of depth `d`
   and the sorter that drops its controls have budgets quadratic in `d` and answers of at most one
   output, when `4 * max r 1 ≤ cap` for records of width `r`.
@@ -93,6 +95,19 @@ theorem PreNodeOk.mono {outSteps cap i os₁ os₂ B₁ B₂ ps₁ ps₂ : ℕ}
     (hos : os₁ ≤ os₂) (hB : B₁ ≤ B₂) (hps : ps₁ ≤ ps₂) :
     PreNodeOk members D K outSteps cap i os₂ B₂ ps₂ :=
   ⟨h.outS.trans hos, fun f w os hf hfn he => (h.preB f w os hf hfn he).trans hB, h.exec.mono hps⟩
+
+/-- A substitution with no input wires answers with no outputs, so its output bound drops to
+zero. -/
+theorem PreNodeOk.subst_zero {outSteps cap i m os B ps : ℕ} {ρ : SubstExpr}
+    (h : PreNodeOk members D K outSteps cap i os B ps) (hx : D.nodes[i]? = some (.subst 0 m ρ)) :
+    PreNodeOk members D K outSteps cap i os 0 ps :=
+  ⟨h.outS, fun fuel w osL hi _ he => by
+    cases fuel with
+    | zero => omega
+    | succ f =>
+      simp only [Dag.outPreimagesDesc, hx, Nat.not_lt_zero, ↓reduceIte, zero_add] at he
+      split_ifs at he
+      cases he; simp, h.exec⟩
 
 private theorem AllPreNodesOk.push {s s' : DagState WireExpr SubstExpr F}
     {x : DagNode WireExpr SubstExpr F} {i outSteps cap preSteps os B ps : ℕ}
@@ -270,9 +285,9 @@ theorem preNodeOk_pi (members : F → ℕ → ℕ → ℕ → List ℕ) (outStep
 /-- A balanced tree of `k ≥ 1` copies of a family whose output count `B` is at most `cap` has its
 output descent as descent budget, output bound `B` and machine budget one, when its output descent
 fits in `outSteps`. -/
-theorem preNodeOk_balanced {i n op unit k B : ℕ} {fam : F}
-    (hx : D.nodes[i]? = some (.balanced n op unit k fam)) (hk : 1 ≤ k)
-    (hout : K.outputCount i ≤ B) (hcap : B ≤ cap) (hOS : dagOutSteps D i ≤ outSteps) :
+theorem preNodeOk_balanced (members : F → ℕ → ℕ → ℕ → List ℕ) (outSteps cap : ℕ)
+    {i n op unit k B : ℕ} {fam : F} (hx : D.nodes[i]? = some (.balanced n op unit k fam))
+    (hk : 1 ≤ k) (hout : K.outputCount i ≤ B) (hcap : B ≤ cap) (hOS : dagOutSteps D i ≤ outSteps) :
     PreNodeOk members D K outSteps cap i (dagOutSteps D i) B 1 :=
   ⟨le_rfl, ((Dag.outPreBound_balanced hx hk).mono hout).length_le,
     preExecBound_balanced_pos hD hB hK hx hk (hout.trans hcap) hOS⟩
@@ -370,40 +385,6 @@ theorem preNodeOk_comp_allGates {i n d c osD osC Bd psD : ℕ}
       · exact hD'.preB f _ osL (by omega) (by omega) he
       · cases he; simp
 
-/-- A composition whose earlier part `c` has output bound `Bc ≥ 1` and whose later part `d` has
-output bound `Bd`, with `Bc * Bd ≤ cap`, has output bound `Bc * Bd`. It adds two to the sum of the
-descent budgets, and its machine budget is that of `c` plus `Bc` lookups in `d`, plus two. -/
-theorem preNodeOk_comp {i n d c osD osC Bd Bc psD psC : ℕ}
-    (hx : D.nodes[i]? = some (.comp n d c))
-    (hD' : PreNodeOk members D K outSteps cap d osD Bd psD)
-    (hC : PreNodeOk members D K outSteps cap c osC Bc psC) (hpos : 1 ≤ Bc)
-    (hcap : Bc * Bd ≤ cap) :
-    PreNodeOk members D K outSteps cap i (osD + osC + 2) (Bc * Bd) (psC + Bc * (psD + 1) + 2) := by
-  have hdLt : d < i := hD.lt hx (by simp [DagNode.children])
-  have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
-  have hLen : ∀ fuel w osL, i < fuel → fuel ≤ D.nodes.length →
-      D.outPreimagesDesc K D.allGates fuel i w = some osL → osL.length ≤ Bc * Bd := by
-    intro fuel w osL hi hfn he
-    cases fuel with
-    | zero => omega
-    | succ f =>
-      simp only [Dag.outPreimagesDesc, hx] at he
-      split_ifs at he
-      · exact (hD'.preB f _ osL (by omega) (by omega) he).trans (Nat.le_mul_of_pos_left _ hpos)
-      · cases he; simp
-      · split at he
-        · cases he
-        · rename_i xs hcv
-          obtain ⟨zs, hrv, rfl⟩ := Option.map_eq_some_iff.mp he
-          exact ((List.dedup_sublist zs).length_le.trans (length_outPreimagesCollect_le
-            (fun o os h => hD'.preB f o os (by omega) (by omega) h) xs zs hrv)).trans
-            (Nat.mul_le_mul_right Bd (hC.preB f w xs (by omega) (by omega) hcv))
-  refine ⟨?_, hLen, (preExecBound_comp hD hB hK hx hC.exec hD'.exec hC.preB
-    fun f w os h₁ h₂ h₃ => (hLen f w os h₁ h₂ h₃).trans hcap).mono ?_⟩
-  · rw [dagOutSteps_of_getElem? hD hx]; simp only [dagOutStepsStep]
-    have := hD'.outS; have := hC.outS; omega
-  · rw [max_eq_left hpos]
-
 /-- A composition whose answers have at most `B ≤ cap` outputs has output bound `B`, when its
 earlier part `c` has output bound `Bc` and its later part `d` has descent budget `osD` and machine
 budget `psD`. It adds two to the sum of the descent budgets, and its machine budget is that of `c`
@@ -420,6 +401,49 @@ theorem preNodeOk_comp_of_out {i n d c osD osC Bc B psD psC : ℕ}
    hOut,
    preExecBound_comp hD hB hK hx hC.exec hDe hC.preB
      fun f w os h₁ h₂ h₃ => (hOut f w os h₁ h₂ h₃).trans hBcap⟩
+
+/-- A composition whose earlier part `c` has output bound `Bc` and whose later part `d` has output
+bound `Bd`, with `max Bd (Bc * Bd) ≤ cap`, has output bound `max Bd (Bc * Bd)`. It adds two to the
+sum of the descent budgets, and its machine budget is that of `c` plus `max Bc 1` lookups in `d`,
+plus two. -/
+theorem preNodeOk_comp_max {i n d c osD osC Bd Bc psD psC : ℕ}
+    (hx : D.nodes[i]? = some (.comp n d c))
+    (hD' : PreNodeOk members D K outSteps cap d osD Bd psD)
+    (hC : PreNodeOk members D K outSteps cap c osC Bc psC) (hcap : max Bd (Bc * Bd) ≤ cap) :
+    PreNodeOk members D K outSteps cap i (osD + osC + 2) (max Bd (Bc * Bd))
+      (psC + max Bc 1 * (psD + 1) + 2) := by
+  have hdLt : d < i := hD.lt hx (by simp [DagNode.children])
+  have hcLt : c < i := hD.lt hx (by simp [DagNode.children])
+  refine preNodeOk_comp_of_out hD hB hK hx hD'.outS hD'.exec hC (fun fuel w osL hi hfn he => ?_)
+    hcap
+  cases fuel with
+  | zero => omega
+  | succ f =>
+    simp only [Dag.outPreimagesDesc, hx] at he
+    split_ifs at he
+    · exact (hD'.preB f _ osL (by omega) (by omega) he).trans (le_max_left _ _)
+    · cases he; simp
+    · split at he
+      · cases he
+      · rename_i xs hcv
+        obtain ⟨zs, hrv, rfl⟩ := Option.map_eq_some_iff.mp he
+        exact ((List.dedup_sublist zs).length_le.trans (length_outPreimagesCollect_le
+          (fun o os h => hD'.preB f o os (by omega) (by omega) h) xs zs hrv)).trans
+          ((Nat.mul_le_mul_right Bd (hC.preB f w xs (by omega) (by omega) hcv)).trans
+            (le_max_right _ _))
+
+/-- A composition whose earlier part `c` has output bound `Bc ≥ 1` and whose later part `d` has
+output bound `Bd`, with `Bc * Bd ≤ cap`, has output bound `Bc * Bd`. It adds two to the sum of the
+descent budgets, and its machine budget is that of `c` plus `Bc` lookups in `d`, plus two. -/
+theorem preNodeOk_comp {i n d c osD osC Bd Bc psD psC : ℕ}
+    (hx : D.nodes[i]? = some (.comp n d c))
+    (hD' : PreNodeOk members D K outSteps cap d osD Bd psD)
+    (hC : PreNodeOk members D K outSteps cap c osC Bc psC) (hpos : 1 ≤ Bc)
+    (hcap : Bc * Bd ≤ cap) :
+    PreNodeOk members D K outSteps cap i (osD + osC + 2) (Bc * Bd) (psC + Bc * (psD + 1) + 2) := by
+  have hmax : max Bd (Bc * Bd) = Bc * Bd := max_eq_right (Nat.le_mul_of_pos_left Bd hpos)
+  have h := preNodeOk_comp_max hD hB hK hx hD' hC (hmax.trans_le hcap)
+  rwa [hmax, max_eq_left hpos] at h
 
 /-- An identity wiring has budgets one, one and one when `1 ≤ cap`. -/
 theorem preNodeOk_idE (members : F → ℕ → ℕ → ℕ → List ℕ) (outSteps cap : ℕ) {i n m : ℕ}
