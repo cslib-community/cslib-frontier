@@ -5,8 +5,13 @@ Authors: Olivia Daniels
 -/
 module
 -- upstream: candidate
-public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.ToNSR
-public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Unary
+public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Certificate
+public import Mathlib.Data.Nat.Size
+import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Foundations.Data.Nat.SizeListProd
+import CslibFrontier.Foundations.Data.Rat.Basic
+import CslibFrontier.Foundations.Data.Rat.ClearDenom
+import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Unary
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Normed.Group.AddCircle
 
@@ -74,40 +79,19 @@ end BitSize
 
 section Sizes
 
-private theorem size_mul_le (a b : ℕ) : Nat.size (a * b) ≤ Nat.size a + Nat.size b := by
-  rw [Nat.size_le, pow_add]
-  exact Nat.mul_lt_mul'' (Nat.lt_size_self a) (Nat.lt_size_self b)
-
-private theorem size_prod_le (l : List ℕ) : Nat.size l.prod ≤ (l.map Nat.size).sum + 1 := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.prod_cons, List.map_cons, List.sum_cons]
-    have := size_mul_le a l.prod
-    omega
-
-/-- `|q|` times the denominator of `q` is the absolute value of its numerator. -/
-private theorem abs_mul_den (q : ℚ) : |q| * q.den = q.num.natAbs := by
-  rw [Nat.cast_natAbs, Int.cast_abs, ← Rat.mul_den_eq_num, abs_mul, Nat.abs_cast]
-
-private theorem abs_le_natAbs_num (q : ℚ) : |q| ≤ q.num.natAbs := by
-  rw [← abs_mul_den]
-  exact le_mul_of_one_le_right (abs_nonneg q) (by exact_mod_cast q.den_pos)
-
 /-- A rational whose denominator divides `D` and whose absolute value is at most `1 + N` has bit
 size at most `Nat.size (1 + N) + 2 * Nat.size D`. -/
 private theorem ratBitCost_le {c : ℚ} {D N : ℕ} (hD : 0 < D) (hden : c.den ∣ D)
     (habs : |c| ≤ 1 + N) : ratBitCost c ≤ Nat.size (1 + N) + 2 * Nat.size D := by
   have hden' : c.den ≤ D := Nat.le_of_dvd hD hden
   have hnum : c.num.natAbs ≤ (1 + N) * D := by
-    have h : (c.num.natAbs : ℚ) ≤ ((1 + N) * D : ℕ) := by
-      rw [← abs_mul_den]
-      push_cast
-      exact mul_le_mul habs (by exact_mod_cast hden') (by positivity) (by positivity)
-    exact_mod_cast h
+    have h := Cslib.ForMathlib.Rat.numerator_le_mul_den (abs_nonneg c) (n := 1 + N)
+      (by push_cast; exact habs)
+    rw [Rat.num_abs_eq_abs_num, Int.natAbs_abs, Rat.den_abs_eq_den] at h
+    exact h.trans (Nat.mul_le_mul_left _ hden')
   unfold ratBitCost
   have h3 := Nat.size_le_size hnum
-  have h4 := size_mul_le (1 + N) D
+  have h4 := Nat.size_mul_le (1 + N) D
   have h5 := Nat.size_le_size hden'
   omega
 
@@ -141,15 +125,6 @@ private theorem denSeminorm_eq_zero_iff {D : ℕ} {x : ℚ} :
   · rintro ⟨n, hn⟩
     exact ⟨n, by simp [hn]⟩
 
-private theorem den_dvd_of_mul_eq {D : ℕ} (hD : 0 < D) {x : ℚ} {n : ℤ} (h : (D : ℚ) * x = n) :
-    x.den ∣ D := by
-  have hx : x = Rat.divInt n D := by
-    rw [Rat.divInt_eq_div, Int.cast_natCast, eq_div_iff (by exact_mod_cast hD.ne'), mul_comm]
-    exact h
-  have h' := Rat.den_dvd n D
-  rw [← hx] at h'
-  exact_mod_cast h'
-
 end Denominators
 
 section Coefficients
@@ -161,17 +136,14 @@ the weights of `L` has bit size at most `2 * ratSize L + 3`. -/
 private theorem ratBitCost_le_of_forall_seminorm {L : List (WeightedClause ℚ V)} {c : ℚ}
     (hc : ∀ μ : AddGroupSeminorm ℚ, μ c ≤ μ 1 + (L.map fun t => μ t.weight).sum) :
     ratBitCost c ≤ 2 * ratSize L + 3 := by
-  set D := (L.map fun t => t.weight.den).prod with hDdef
+  set D := (L.map fun t => t.weight.den).prod
   set N := (L.map fun t => t.weight.num.natAbs).sum with hNdef
   have hD : 0 < D := List.prod_pos fun a ha => by
     obtain ⟨t, -, rfl⟩ := List.mem_map.1 ha
     exact t.weight.den_pos
-  have hDw : ∀ t ∈ L, denSeminorm D t.weight = 0 := fun t ht => by
-    obtain ⟨k, hk⟩ := List.dvd_prod (List.mem_map_of_mem (f := fun t => t.weight.den) ht)
-    refine denSeminorm_eq_zero_iff.2 ⟨k * t.weight.num, ?_⟩
-    rw [hDdef, hk]
-    push_cast
-    rw [mul_comm (t.weight.den : ℚ), mul_assoc, Rat.den_mul_eq_num]
+  have hDw : ∀ t ∈ L, denSeminorm D t.weight = 0 := fun t ht =>
+    denSeminorm_eq_zero_iff.2 ⟨_, Rat.clearDenom_entry
+      (List.dvd_prod (List.mem_map_of_mem (f := fun t => t.weight.den) ht))⟩
   have hden : c.den ∣ D := by
     have h0 : denSeminorm D c = 0 := by
       have h := hc (denSeminorm D)
@@ -180,7 +152,7 @@ private theorem ratBitCost_le_of_forall_seminorm {L : List (WeightedClause ℚ V
         exact hDw t ht, add_zero] at h
       exact le_antisymm h (apply_nonneg _ _)
     obtain ⟨n, hn⟩ := denSeminorm_eq_zero_iff.1 h0
-    exact den_dvd_of_mul_eq hD hn
+    exact Cslib.ForMathlib.Rat.den_dvd_of_mul_eq_intCast hD hn
   have habs : |c| ≤ 1 + N := by
     have h := hc (normAddGroupSeminorm ℚ)
     simp only [coe_normAddGroupSeminorm, norm_one] at h
@@ -188,7 +160,7 @@ private theorem ratBitCost_le_of_forall_seminorm {L : List (WeightedClause ℚ V
       rw [hNdef, Nat.cast_list_sum, List.map_map]
       refine List.sum_le_sum fun t _ => ?_
       rw [← Rat.norm_cast_real, Real.norm_eq_abs, ← Rat.cast_abs, Function.comp_apply]
-      exact_mod_cast abs_le_natAbs_num t.weight
+      exact_mod_cast Cslib.ForMathlib.Rat.abs_le_natAbs_num t.weight
     have hc' : ((|c| : ℚ) : ℝ) ≤ ((1 + N : ℚ) : ℝ) := by
       rw [Rat.cast_abs, ← Real.norm_eq_abs, Rat.norm_cast_real]
       cast_linarith
@@ -196,7 +168,7 @@ private theorem ratBitCost_le_of_forall_seminorm {L : List (WeightedClause ℚ V
   have hN : Nat.size (1 + N) ≤ (L.map fun t => Nat.size t.weight.num.natAbs).sum + 1 :=
     size_one_add_sum_le L fun t => t.weight.num.natAbs
   have hDs : Nat.size D ≤ (L.map fun t => Nat.size t.weight.den).sum + 1 := by
-    have h := size_prod_le (L.map fun t => t.weight.den)
+    have h := Cslib.ForMathlib.Nat.size_list_prod_le (L.map fun t => t.weight.den)
     rw [List.map_map] at h
     exact h
   have hsplit : ratSize L = (L.map fun t => Nat.size t.weight.num.natAbs).sum +
