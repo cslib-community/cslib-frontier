@@ -36,9 +36,10 @@ positions deleted, where any `l` consecutive positions contain at most `m` posit
 * `Channel.isOmegaCorrecting_deletion_zeros`, `Channel.not_isCorrecting_deletion_zeros`: the
   remark after Proposition 4.1: `{000000}` is `(δ(1, 6), ω)`-correcting but not
   `(δ(1, 6), *)`-correcting, so the hypothesis `|K| > 1` of Proposition 4.1 is needed.
-* `eraseFrom_eq_or_eraseIdx`, `exists_eraseFrom_eq_eraseIdxOpt`: if at most one of any `l`
-  consecutive positions is deleted, a word of length at most `l` loses at most one letter
-  (`eraseIdxOpt`).
+* `exists_eraseFrom_eq_eraseIdxOpt`: if at most one of any `l` consecutive positions is
+  deleted, a word of length at most `l` loses at most one letter (`eraseIdxOpt`).
+* `IsDeletion.exists_eraseFrom_take_eq`: deleting letters from a prefix of a right-infinite input
+  gives a prefix of the output.
 * `length_eraseFrom_add_ncard`, `IsWindowed.ncard_inter_Ico_le`: deleting the positions of `D`
   shortens a word by their number, and at most `m q` positions lie in `q l` consecutive ones.
 * `Channel.isStationary_deletion`, `Channel.preservesFiniteness_deletion`,
@@ -210,7 +211,7 @@ theorem IsWindowed.ncard_inter_Ico_le {m l : ℕ} {D : Set ℕ} (h : IsWindowed 
 
 /-- If at most one of any `l` consecutive positions is deleted, a word of length at most `l`
 loses at most one letter. -/
-theorem eraseFrom_eq_or_eraseIdx {l : ℕ} {D : Set ℕ} (hD : IsWindowed 1 l D) (k : ℕ)
+private theorem eraseFrom_eq_or_eraseIdx {l : ℕ} {D : Set ℕ} (hD : IsWindowed 1 l D) (k : ℕ)
     {w : List α} (hw : w.length ≤ l) :
     eraseFrom D k w = w ∨ ∃ i < w.length, k + i ∈ D ∧ eraseFrom D k w = w.eraseIdx i := by
   by_cases hi : ∃ i < w.length, k + i ∈ D
@@ -240,6 +241,35 @@ theorem exists_eraseFrom_eq_eraseIdxOpt {l : ℕ} {D : Set ℕ} (hD : IsWindowed
   rcases eraseFrom_eq_or_eraseIdx hD k hw with h | ⟨i, hi, hiD, h⟩
   · exact ⟨none, rfl, h, by simp⟩
   · exact ⟨some ⟨i, hi.trans_le hw⟩, by simpa using hi, h, by rintro _ ⟨⟩; exact hiD⟩
+
+/-- Deleting the letters at the positions of `D` from a prefix of an infinite input gives a
+prefix of the output. -/
+theorem IsDeletion.exists_eraseFrom_take_eq {D : Set ℕ} {s s' : ωSequence α}
+    (h : IsDeletion D (.inf s) (.inf s')) (N : ℕ) : ∃ k, eraseFrom D 0 (s.take N) = s'.take k := by
+  obtain ⟨g, hg, hrange, hs⟩ := h
+  suffices ∀ N, ∃ k, eraseFrom D 0 (s.take N) = s'.take k ∧ ∀ j, g j < N ↔ j < k from
+    (this N).imp fun _ => And.left
+  intro N
+  induction N with
+  | zero => exact ⟨0, by simp [take_zero], fun j => by simp⟩
+  | succ N ih =>
+    obtain ⟨k, hk, hgk⟩ := ih
+    rw [take_succ', eraseFrom_append, hk, length_take, zero_add]
+    by_cases hN : N ∈ D
+    · refine ⟨k, by rw [eraseFrom_cons_of_mem _ _ hN, eraseFrom_nil, List.append_nil],
+        fun j => ?_⟩
+      have hne : g j ≠ N := fun h => (hrange ▸ Set.mem_range_self j : g j ∈ Dᶜ) (h ▸ hN)
+      rw [← hgk j]
+      omega
+    · obtain ⟨m, hm⟩ : N ∈ Set.range g := hrange ▸ hN
+      have hmk : m = k := by
+        have h1 : ¬m < k := fun h => lt_irrefl N (hm ▸ (hgk m).mpr h)
+        have h2 : ¬k < m := fun h => lt_irrefl k ((hgk k).mp (hm ▸ hg h))
+        omega
+      subst hm hmk
+      refine ⟨m + 1, ?_, fun j => ?_⟩
+      · rw [eraseFrom_cons_of_notMem _ _ hN, eraseFrom_nil, ← hs m, concat_take_get]
+      · rw [Nat.lt_succ_iff, Nat.lt_succ_iff, hg.le_iff_le]
 
 namespace Channel
 

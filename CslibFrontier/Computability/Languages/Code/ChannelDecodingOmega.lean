@@ -27,8 +27,6 @@ claims of Example 4.3.
 ## Main results
 
 * `Channel.IsRightDecodableLeOmega.isRightDecodable`: the `≤ω` notion implies the `*` notion.
-* `IsDeletion.exists_eraseFrom_take_eq`: deleting letters from a prefix of a right-infinite input
-  gives a prefix of the output.
 * `Channel.isOmegaCorrecting_deletion_example43`: Example 4.3, first claim: `K` is
   `(δ(1, 4), ω)`-correcting. The source gives no proof; the argument here is original: reading
   two factorizations of a common output codeword by codeword, their positions in the output stay
@@ -71,35 +69,6 @@ open Cslib.ωSequence
 variable {α : Type*}
 
 /-! ### Deletions -/
-
-/-- Deleting the letters at the positions of `D` from a prefix of an infinite input gives a
-prefix of the output. -/
-theorem IsDeletion.exists_eraseFrom_take_eq {D : Set ℕ} {s s' : ωSequence α}
-    (h : IsDeletion D (.inf s) (.inf s')) (N : ℕ) : ∃ k, eraseFrom D 0 (s.take N) = s'.take k := by
-  obtain ⟨g, hg, hrange, hs⟩ := h
-  suffices ∀ N, ∃ k, eraseFrom D 0 (s.take N) = s'.take k ∧ ∀ j, g j < N ↔ j < k from
-    (this N).imp fun _ => And.left
-  intro N
-  induction N with
-  | zero => exact ⟨0, by simp [take_zero], fun j => by simp⟩
-  | succ N ih =>
-    obtain ⟨k, hk, hgk⟩ := ih
-    rw [take_succ', eraseFrom_append, hk, length_take, zero_add]
-    by_cases hN : N ∈ D
-    · refine ⟨k, by rw [eraseFrom_cons_of_mem _ _ hN, eraseFrom_nil, List.append_nil],
-        fun j => ?_⟩
-      have hne : g j ≠ N := fun h => (hrange ▸ Set.mem_range_self j : g j ∈ Dᶜ) (h ▸ hN)
-      rw [← hgk j]
-      omega
-    · obtain ⟨m, hm⟩ : N ∈ Set.range g := hrange ▸ hN
-      have hmk : m = k := by
-        have h1 : ¬m < k := fun h => lt_irrefl N (hm ▸ (hgk m).mpr h)
-        have h2 : ¬k < m := fun h => lt_irrefl k ((hgk k).mp (hm ▸ hg h))
-        omega
-      subst hm hmk
-      refine ⟨m + 1, ?_, fun j => ?_⟩
-      · rw [eraseFrom_cons_of_notMem _ _ hN, eraseFrom_nil, ← hs m, concat_take_get]
-      · rw [Nat.lt_succ_iff, Nat.lt_succ_iff, hg.le_iff_le]
 
 /-- If deleting the letters at the positions of `D` from the first `j` factors of `φ` gives the
 first `j` factors of `φ'`, for every `j`, and infinitely many positions are kept, then

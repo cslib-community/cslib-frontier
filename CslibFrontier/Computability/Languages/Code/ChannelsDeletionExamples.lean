@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsDeletion
-import CslibFrontier.Computability.Languages.Code.ChannelDecodingOmega
 import CslibFrontier.Computability.Languages.Code.ChannelsDeletionPChannel
 import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
 
