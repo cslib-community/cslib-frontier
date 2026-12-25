@@ -32,7 +32,8 @@ session `1`), and the composed protocol
 All six subroutine query loops (`commitListLoop`, `pollCommitsLoop`, `openCheckPairLoop`,
 `checkRecvLoop`, `openB2Loop`, `verifyB2Loop`), `qHComAnd`, `qOT`, `unifBool`, `uniformBits`,
 `allNat`, and `xorRange` are reused directly from `AuthGMWFromHComAnd.HComMulProtocol` and
-`AuthGMWFromHComAnd.HComMulLayout`.
+`AuthGMWFromHComAnd.HComMulLayout`, and `lookupMulReq` / `lookupMulReq_inBounds` are reused from
+`AuthGMWFromHComAnd.MulOTWord`.
 
 ## Off-invariant request sanitization (`lookupMulReq`)
 
@@ -50,8 +51,8 @@ agrees identically with `List.lookup`.
 * `Cslib.Crypto.Protocols.UC.MulP0WordState`, `MulP1WordState`, `HComMulHybridWordState`:
   prepend-only association-list states mirroring `MulP0State`, `MulP1State`, and
   `HComMulHybridState`.
-* `Cslib.Crypto.Protocols.UC.lookupMulReq`, `p0XorUWord`, `p1XorCWord`, `p1XorVWord`:
-  bounds-checked request lookup and XOR-accumulation helpers.
+* `Cslib.Crypto.Protocols.UC.p0XorUWord`, `p1XorCWord`, `p1XorVWord`:
+  XOR-accumulation helpers for `MulP0WordState` and `MulP1WordState`.
 * `Cslib.Crypto.Protocols.UC.hComMulPartyHandleWord`, `hComMulNetP0Word`, `hComMulNetP1Word`,
   `hComMulNetHandleWord`: isolated word-state party and outer-network handlers (with per-branch
   helpers `mulNet*Word`).
@@ -60,8 +61,6 @@ agrees identically with `List.lookup`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.lookupMulReq_inBounds`: every `some sp` returned by `lookupMulReq c`
-  satisfies `sp.inBounds c = true`.
 * `Cslib.Crypto.Protocols.UC.eval_exec_composeHetFamily_hComMulHybridWord_eq`: exact UC execution
   equivalence when replacing `hComMulHybrid cap` by `hComMulHybridWord cap` over any subroutine
   family `σ`.
@@ -74,8 +73,8 @@ All definitions and theorems operate in this library's two-party, static-corrupt
 model (`UC.Execution`, `UC.HetMultiSession`). This module covers the word-state hybrid definition,
 composed protocol, and exact UC execution equivalence against `hComMulHybrid` and
 `hComMulProtocol`; uniform strict-PPT certificates for `hComMulHybridWord`,
-`hComMulWordIdealSubs`, and `hComMulWordProtocol` follow in the next split PR under #1212. No
-equivalence with interactive Turing machine UC [Canetti2020] is claimed.
+`hComMulWordIdealSubs`, and `hComMulWordProtocol` follow in downstream strict-PPT modules under
+#1212. No equivalence with interactive Turing machine UC [Canetti2020] is claimed.
 
 ## References
 
@@ -158,26 +157,6 @@ structure HComMulHybridWordState : Type where
   /-- Local word state of party `1`. -/
   p1 : MulP1WordState := {}
   deriving DecidableEq, Repr
-
-/-- Bounds-checked request lookup: returns `l.lookup mId` only when the stored `MulSpec` satisfies
-`MulSpec.inBounds c`, sanitizing unreachable decoded states. -/
-@[expose] def lookupMulReq (c : ℕ) (l : List (ℕ × MulSpec)) (mId : ℕ) : Option MulSpec :=
-  match l.lookup mId with
-  | some sp => if sp.inBounds c then some sp else none
-  | none => none
-
-/-- Every specification returned by `lookupMulReq c` satisfies `MulSpec.inBounds c = true`. -/
-theorem lookupMulReq_inBounds {c : ℕ} {l : List (ℕ × MulSpec)} {mId : ℕ} {sp : MulSpec}
-    (h : lookupMulReq c l mId = some sp) : sp.inBounds c = true := by
-  dsimp only [lookupMulReq] at h
-  cases hl : l.lookup mId with
-  | none => simp [hl] at h
-  | some sp' =>
-    rw [hl] at h
-    by_cases hb : sp'.inBounds c = true
-    · simp only [hb, ↓reduceIte, Option.some.injEq] at h
-      exact h ▸ hb
-    · simp [hb] at h
 
 /-- XOR of party `0`'s `u_0^{(j)}` masks across `j < K` on `MulP0WordState`. -/
 @[expose] def p0XorUWord (p0 : MulP0WordState) (mId K : ℕ) : Bool :=

@@ -1692,7 +1692,7 @@ open Cslib.Crypto.Protocols.UC.HComMulSimWord
 open Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal
 
 -- External `module`-mode codec round-trips for `mulOTBackPort`, `chalTripleDecoder`, and
--- `hcomMulSimWordStateDecoder` together with `reqGet` bounds and head-shadowing filtering.
+-- `hcomMulSimWordStateDecoder` plus `lookupMulReq` bounds and head-shadowing filtering.
 private example :
     let sp : MulSpec := ⟨1, 2, 3, 4⟩
     let sid : MulOTSID := ⟨sp, 5, 2⟩
@@ -1722,10 +1722,10 @@ private example :
         ⟨[true], [false], [true]⟩ ∧
       mulOTBackPort.queryDecoder.decode (mulOTBackPort.query bOT) = bOT ∧
       hcomMulSimWordStateDecoder.decode (encHComMulSimWordState st) = st ∧
-      reqGet 5 reqs 0 = some ⟨1, 2, 3, 4⟩ ∧
-      reqGet 5 reqs 1 = none ∧
-      reqGet 5 reqs 2 = none ∧
-      reqGet 5 reqs 3 = none :=
+      lookupMulReq 5 reqs 0 = some ⟨1, 2, 3, 4⟩ ∧
+      lookupMulReq 5 reqs 1 = none ∧
+      lookupMulReq 5 reqs 2 = none ∧
+      lookupMulReq 5 reqs 3 = none :=
   ⟨chalTripleDecoder.decode_enc _, mulOTBackPort.queryDecoder.decode_enc _,
     hcomMulSimWordStateDecoder.decode_enc _, rfl, rfl, rfl, rfl⟩
 
@@ -2103,9 +2103,9 @@ namespace CslibFrontierTests.Crypto.HComMulWordHybridTests
 
 open Cslib Cslib.Crypto.Protocols.UC
 
-/-- Boundary and head-shadowing witnesses for the public `HComMulProtocolWord.Hybrid` helpers
-(`lookupMulReq`, `lookupMulReq_inBounds`, `p0XorUWord`, `p1XorCWord`, `p1XorVWord`), including
-zero-capacity filtering (`c = 0`). -/
+/-- Boundary and head-shadowing witnesses for shared request lookup (`lookupMulReq`,
+`lookupMulReq_inBounds`) and `HComMulProtocolWord.Hybrid` helpers (`p0XorUWord`, `p1XorCWord`,
+`p1XorVWord`), including zero-capacity filtering (`c = 0`). -/
 private example :
     let sp : MulSpec := ⟨0, 1, 2, 3⟩
     let reqs : List (ℕ × MulSpec) :=
