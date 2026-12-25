@@ -214,22 +214,15 @@ private theorem open_inv_of_updParty (hI : Inv κ c C hH s sF) {s' : AuthGMWSimS
     (fun _ _ _ => by rw [show sMid.mh = s.mh from hmh]) (fun e rl _ _ => hbits e rl) rfl
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-  have hpj : ∀ {α : Type} (f : AuthGMWPartyState n → α), f p' = f (s.st.party i) →
-      ∀ j, f ((s.st.updParty i p').party j) = f (s.st.party j) := updParty_proj s.st i p'
-  obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_mono hI hsub
-    (fun _ _ _ _ h => by rwa [hmh]) (fun e rl hrC _ _ h => by rwa [hhmOp e rl hrC])
-    (fun _ _ _ => rfl) (fun _ _ _ h => h) (fun j _ sk => congrFun (hpj (·.syncVerified) rfl j) sk)
-    (fun w => congrFun (hpj (·.ready) rfl (pivot C hH)) w)
-    (fun j _ w t => congrFun (hpj (·.sacCoinCommitted) rfl j) (w, t))
-    (fun w op h => (congrFun (hpj (·.wireCmd) rfl (pivot C hH)) w).trans h)
-    (fun w t => congrFun (hpj (·.sacCoinOpened) rfl (pivot C hH)) (w, t))
-    (fun w t => congrFun (hpj (·.sacDOpened) rfl (pivot C hH)) (w, t))
-    (fun w t => congrFun (hpj (·.sacVOpened) rfl (pivot C hH)) (w, t))
-    (fun w t => congrFun (hpj (·.sacVerified) rfl (pivot C hH)) (w, t))
-    (fun w t _ => congrFun (hpj (·.sacCoinBit) rfl (pivot C hH)) (w, t))
-    (fun w t _ => ⟨congrFun (hpj (·.sacCoinVal) rfl (pivot C hH)) (w, t), congrFun hpD _⟩)
-    (fun w t _ => ⟨congrFun (hpj (·.sacDVal) rfl (pivot C hH)) (w, t), congrFun hpV _⟩)
-  exact ⟨hsub, ⟨hideal, hmh.symm ▸ hI.mh, hhmS, hpwf, { hoccMid with }, { hnpMid with }, hss⟩, hbud⟩
+  obtain ⟨hssMid, hbudMid⟩ := syncSac_and_budget_of_updParty (s' := sMid) (sF' := sF') hI
+    { hsub with } (p' := p') rfl
+    (fun _ _ _ _ h => by dsimp only [sMid]; rwa [hmh])
+    (fun e rl hrC _ _ h => by dsimp only [sMid]; rwa [hhmOp e rl hrC])
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ _ _ h => h)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) hpD hpV
+  exact ⟨hsub, ⟨hideal, hmh.symm ▸ hI.mh, hhmS, hpwf, { hoccMid with }, { hnpMid with },
+    { hssMid with }⟩, hbudMid⟩
 
 private theorem open_snap_st {s' : AuthGMWSimState n} {sF' : AuthGMWState n}
     {ω₁ ω₂ : Coins n κ c} (hS : PivotStable κ c C (pivot C hH) s s' sF sF' ω₁ ω₂)
@@ -506,15 +499,10 @@ private theorem startOpen_corrupt (hI : Inv κ (cap κ) C hH s sF) {i : Fin n} (
           have hne : (j, u, r') ≠ (i, w, r) := fun h => hj ((Prod.mk.inj h).1 ▸ hi)
           simp [s', authGMWUpdOpenReady, Function.update_of_ne hne,
             hI.ideal.openReadyStarted j hj u r'] }
-    obtain ⟨hss, hbud⟩ := syncSac_and_budget_of_mono hI hsub
-      (fun _ _ _ _ h => h) (fun _ _ _ _ _ h => h) (fun _ _ _ => rfl) (fun _ _ _ h => h)
-      (fun _ _ _ => rfl) (fun _ => rfl) (fun _ _ _ _ => rfl) (fun _ _ h => h)
-      (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl) (fun _ _ => rfl)
-      (fun _ _ _ => rfl) (fun _ _ _ => ⟨rfl, rfl⟩) (fun _ _ _ => ⟨rfl, rfl⟩)
     have hInv' : Inv κ (cap κ) C hH s' sF :=
-      ⟨hideal, hI.mh, hI.hm, hI.pwf, { hI.occ with }, { hI.np with }, hss⟩
+      ⟨hideal, hI.mh, hI.hm, hI.pwf, { hI.occ with }, { hI.np with }, { hI.ss with }⟩
     refine step_net_det (s' := s') (sF' := sF) (rep := .ack) (fun ω => ?_)
-      (by simp only [simNet, simOpen, hi, ↓reduceIte, hg, simRun_map_pure, s']) hInv' hbud
+      (by simp only [simNet, simOpen, hi, ↓reduceIte, hg, simRun_map_pure, s']) hInv' le_rfl
     have hS : PivotStable κ (cap κ) C (pivot C hH) s s' sF sF ω ω :=
       { PivotStable.of_same_pivot hI (.refl s) rfl rfl rfl rfl
           (fun _ _ h => h) (fun _ _ _ => rfl) (fun _ _ _ _ _ => rfl) ω with sub := hsub }
@@ -685,11 +673,9 @@ private theorem sendOpen_real_openLin (hI : Inv κ c C hH s sF) (ω : Coins n κ
   have hsc := (hI.pwf sender hs).readyShareCom w hrd
   have hsb := hI.mkRealHM_share_bit ω hs (edgeParty_findPair_self hne) hsc
   rw [hsh] at hsb
-  have hstep := congrArg Prod.snd (HComMulState.stepInput_openLin_eq
-    (s := mkRealHMEdge κ c C (pivot C hH) s sF ω (findPair sender r hne))
-    (i := pairRoleOf sender r) (ids := mpGMWPairLinOpen κ w (pairRoleOf r sender))
-    (by simp [HComState.allCommitted, mpGMWPairLinOpen, hsb, hpad]))
-  simpa [hmStep, hmSetOpened, xorBits, mpGMWPairLinOpen, hsb, hpad] using hstep
+  exact hmOpenLin_eq
+    (by simp [HComState.allCommitted, mpGMWPairLinOpen, hsb, hpad])
+    (by simp [xorBits, mpGMWPairLinOpen, hsb, hpad])
 
 private theorem mkRealHM_pivot_pad_bit (hI : Inv κ c C hH s sF) (ω : Coins n κ c)
     {r : Fin n} (hne : pivot C hH ≠ r) {w : ℕ}
