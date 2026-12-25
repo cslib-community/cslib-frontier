@@ -37,4 +37,4 @@ register_result "circle-one-two-domination-np-complete" where
     distinct-variable formulas, and a fixed non-member on malformed inputs). The paper's \
     interval-graph algorithm (§2) is not formalized here. Positive and negative instance and \
     reduction witnesses are checked in \
-    CslibFrontierTests/Computability/Complexity/Problems/CircleOneTwoDomination.lean."
+    CslibFrontierTests/Computability/Complexity/Problems/GraphAndCSP.lean."

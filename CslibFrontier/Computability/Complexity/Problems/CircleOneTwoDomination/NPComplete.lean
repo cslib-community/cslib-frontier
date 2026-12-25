@@ -229,24 +229,6 @@ private theorem isOneTwoDomList_iff {G : Graph} {D : List ℕ}
   exact ⟨fun h => ⟨hsub, fun v hv hvD => (h v hv).resolve_left hvD⟩,
     fun h v hv => (em (v ∈ D)).imp_right (h.2 v hv)⟩
 
-private theorem toFinset_selectDistinct_map {l : List ℕ} {D : Finset ℕ} (hD : ∀ v ∈ D, v ∈ l) :
-    (selectDistinct l (l.map fun v => decide (v ∈ D))).toFinset = D := by
-  ext v
-  rw [List.mem_toFinset, mem_selectDistinct]
-  constructor
-  · rintro ⟨hv, hbit⟩
-    have hi : l.idxOf v < l.length := List.idxOf_lt_length_of_mem hv
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hi]), Option.getD_some,
-      List.getElem_map, List.getElem_idxOf hi] at hbit
-    exact of_decide_eq_true hbit
-  · intro hvD
-    have hv := hD v hvD
-    have hi : l.idxOf v < l.length := List.idxOf_lt_length_of_mem hv
-    refine ⟨hv, ?_⟩
-    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hi]), Option.getD_some,
-      List.getElem_map, List.getElem_idxOf hi]
-    exact decide_eq_true hvD
-
 private theorem verifierCheck_sound {x : CircleOneTwoDominationInstance} {w : Witness}
     (h : verifierCheck (x, w) = true) : x ∈ CircleOneTwoDomination := by
   simp only [verifierCheck, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -292,8 +274,8 @@ private theorem verifierCheck_complete {x : CircleOneTwoDominationInstance}
   obtain ⟨hG, D, hD, hDcard⟩ := hx
   obtain ⟨chords, hchord, hclen, hch⟩ := exists_chordPlacement_witness hG
   let mask := x.graph.vertices.map fun v => decide (v ∈ D)
-  have hsel : (selectDistinct x.graph.vertices mask).toFinset = D :=
-    toFinset_selectDistinct_map hD.1
+  have hsel : (selectDistinct x.graph.vertices mask).toFinset = D := by
+    simpa [mask] using toFinset_selectDistinct_map_append hD.1 []
   have hnd : (selectDistinct x.graph.vertices mask).Nodup := nodup_selectDistinct _ _
   have hsub : ∀ v ∈ selectDistinct x.graph.vertices mask, v ∈ x.graph.vertices :=
     fun _ hv => (mem_selectDistinct.mp hv).1
