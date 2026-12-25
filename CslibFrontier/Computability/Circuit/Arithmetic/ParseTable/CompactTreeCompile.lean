@@ -16,8 +16,8 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRe
 `Recipe.LocalData` describes a composite recipe as a tree whose leaves are stages and whose inner
 nodes rekey or append. `Recipe.LocalData.compileWith` compiles such a tree to the operations of a
 compact head (`Recipe.CompactOp`): it calls a leaf compiler `f` at every leaf path, which returns
-the leaf's operation and extends the register program, and emits the `rekey` and `append` nodes in
-postfix order (lower children first, then the upper child, then the node).
+the leaf's operation and a register program that the next call receives, and emits the `rekey` and
+`append` nodes in postfix order (lower children first, then the upper child, then the node).
 
 The compiled operations and registers depend only on the skeleton (`Recipe.LocalData.skel`) of
 the tree (`Recipe.LocalData.compileWith_congr_skel`). The soundness theorem
@@ -26,17 +26,19 @@ any local data `d'` with the same skeleton as the compiled tree, as long as ever
 yields the recipe of the leaf of `d'` at its path. So one compact head serves every tree of that
 skeleton.
 
-The size of the head is bounded without unary widths. `Recipe.LocalData.length_compileWith_fst`
-counts the operations, `Recipe.LocalData.length_compileWith_snd_le` the registers, and
-`Recipe.LocalData.compileWith_bounded` bounds every natural and list length in them
-(`Recipe.CompactReg.Bounded`, `Recipe.CompactOp.Bounded`) once the routes of the tree are bounded
-(`Recipe.LocalData.RoutesBounded`). Rekeyed and appended bundles have bounded routes when their
-address and owner families are small (`Recipe.Bundle.routesBounded_rekey`,
+The size of the head is bounded without encoding materialized widths in unary.
+`Recipe.LocalData.length_compileWith_fst` counts the operations,
+`Recipe.LocalData.length_compileWith_snd_le` the registers, and
+`Recipe.LocalData.compileWith_bounded` bounds every structural natural and list length in them,
+and the bit length of every binary constant (`Recipe.CompactReg.Bounded`,
+`Recipe.CompactOp.Bounded`), once the leaf compiler stays within its budget and the routes of the
+tree are bounded (`Recipe.LocalData.RoutesBounded`). Rekeyed and appended bundles have bounded
+routes when their address and owner families are small (`Recipe.Bundle.routesBounded_rekey`,
 `Recipe.Bundle.routesBounded_append`).
 
 ## Main definitions
 
-* `Recipe.LocalData.compileWith`, `Recipe.LocalData.compileWithList`: the tree compiler.
+* `Recipe.LocalData.compileWith`: the tree compiler.
 * `Recipe.LocalData.RoutesBounded`, `Recipe.LocalData.RoutesBoundedList`: every `rekey` and
   `append` node of a tree is a bounded compact operation.
 
@@ -47,13 +49,13 @@ address and owner families are small (`Recipe.Bundle.routesBounded_rekey`,
 * `Recipe.LocalData.compileWith_congr_skel`: trees with the same skeleton compile alike.
 * `Recipe.LocalData.compileWith_prefix`, `Recipe.LocalData.length_compileWith_fst`,
   `Recipe.LocalData.length_compileWith_snd_le`, `Recipe.LocalData.compileWith_bounded`: the
-  compiler extends the register program, emits one operation per node and a bounded number of
-  registers per leaf, and keeps everything bounded.
+  compiler extends the register program when the leaf compiler does, emits one operation per node
+  and a bounded number of registers per leaf, and keeps everything bounded.
 * `Recipe.Bundle.routesBounded_rekey`, `Recipe.Bundle.routesBounded_append`: bounded routes of
   rekeyed and appended bundles.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
@@ -61,10 +63,12 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.Recipe
 
 mutual
 
-/-- Compile local data to postfix `CompactOp`s and an extended register program, calling `f` at
-every leaf path: child `0` is the inner stage of a rekey and the upper stage of an append, and child
-`i + 1` is lower stage `i`, as in `LocalData.leafAt`. Lower children are compiled first, then the
-upper child, then the node. -/
+/-- Compile local data to postfix `CompactOp`s and a register program, calling `f` at every leaf
+path: child `0` is the inner stage of a rekey and the upper stage of an append, and child `i + 1` is
+lower stage `i`, as in `LocalData.leafAt`. Lower children are compiled first, then the upper child,
+then the node. The register program is threaded through the calls of `f` in that order, starting
+from `prog`, and the compiler returns the program of the last call. It extends `prog` when every
+call of `f` extends its input (`LocalData.compileWith_prefix`). -/
 def LocalData.compileWith (f : List ℕ → List CompactReg → CompactOp × List CompactReg) :
     LocalData → List CompactReg → List CompactOp × List CompactReg
   | .shrink _, prog => let r := f [] prog; ([r.1], r.2)
@@ -79,7 +83,8 @@ def LocalData.compileWith (f : List ℕ → List CompactReg → CompactOp × Lis
     (l.1 ++ u.1 ++ [.append lower.length route], u.2)
 
 /-- Compile a list of lower stages, starting at lower stage `i` (child `i + 1`). -/
-def LocalData.compileWithList (f : List ℕ → List CompactReg → CompactOp × List CompactReg) :
+private def LocalData.compileWithList
+    (f : List ℕ → List CompactReg → CompactOp × List CompactReg) :
     List LocalData → ℕ → List CompactReg → List CompactOp × List CompactReg
   | [], _, prog => ([], prog)
   | data :: rest, i, prog =>
@@ -92,7 +97,7 @@ end
 mutual
 
 /-- Every `rekey` and `append` node of local data is a `CompactOp.Bounded M L` operation. -/
-def LocalData.RoutesBounded (M L : ℕ) : LocalData → Prop
+@[expose] def LocalData.RoutesBounded (M L : ℕ) : LocalData → Prop
   | .shrink _ => True
   | .refresh _ => True
   | .identity _ _ => True
@@ -102,7 +107,7 @@ def LocalData.RoutesBounded (M L : ℕ) : LocalData → Prop
       (CompactOp.append lower.length route).Bounded M L
 
 /-- Every entry of a list of local data has `LocalData.RoutesBounded M L`. -/
-def LocalData.RoutesBoundedList (M L : ℕ) : List LocalData → Prop
+@[expose] def LocalData.RoutesBoundedList (M L : ℕ) : List LocalData → Prop
   | [] => True
   | data :: rest => data.RoutesBounded M L ∧ LocalData.RoutesBoundedList M L rest
 
@@ -118,9 +123,7 @@ private theorem LocalData.routesBoundedList_ofFn {M L m : ℕ} {g : Fin m → Lo
 
 mutual
 
-/-- **Trees with the same skeleton compile alike**: the compiled operations and registers depend
-only on the skeleton of the tree. -/
-theorem LocalData.compileWith_congr_skel
+private theorem LocalData.compileWith_congr_skel_aux
     (f : List ℕ → List CompactReg → CompactOp × List CompactReg) :
     ∀ (d d' : LocalData) (prog : List CompactReg),
       d.skel = d'.skel → d.compileWith f prog = d'.compileWith f prog
@@ -131,7 +134,7 @@ theorem LocalData.compileWith_congr_skel
     rcases d' with _ | _ | ⟨_, _⟩ | ⟨d₂, _⟩ | ⟨_, _, _⟩ <;>
       simp only [LocalData.skel, LocalData.rekey.injEq, reduceCtorEq] at h
     rcases h with ⟨hd, rfl⟩
-    simp only [LocalData.compileWith, compileWith_congr_skel (f <| 0 :: ·) d₁ d₂ prog hd]
+    simp only [LocalData.compileWith, compileWith_congr_skel_aux (f <| 0 :: ·) d₁ d₂ prog hd]
   | .append u₁ l₁ _, d', prog, h => by
     rcases d' with _ | _ | ⟨_, _⟩ | ⟨_, _⟩ | ⟨u₂, l₂, _⟩ <;>
       simp only [LocalData.skel, LocalData.append.injEq, reduceCtorEq] at h
@@ -140,7 +143,7 @@ theorem LocalData.compileWith_congr_skel
       simpa only [LocalData.length_skelList] using congrArg List.length hl
     simp only [LocalData.compileWith, hlen]
     rw [LocalData.compileWithList_congr_skel f l₁ l₂ 0 prog hl,
-      compileWith_congr_skel (f <| 0 :: ·) u₁ u₂ _ hu]
+      compileWith_congr_skel_aux (f <| 0 :: ·) u₁ u₂ _ hu]
 
 private theorem LocalData.compileWithList_congr_skel
     (f : List ℕ → List CompactReg → CompactOp × List CompactReg) :
@@ -152,22 +155,30 @@ private theorem LocalData.compileWithList_congr_skel
   | d :: l, d' :: l', i, prog, h => by
     simp only [LocalData.skelList, List.cons.injEq] at h
     simp only [LocalData.compileWithList,
-      compileWith_congr_skel (f <| (i + 1) :: ·) d d' prog h.1,
+      compileWith_congr_skel_aux (f <| (i + 1) :: ·) d d' prog h.1,
       LocalData.compileWithList_congr_skel f l l' (i + 1) _ h.2]
 
 end
 
+/-- **Trees with the same skeleton compile alike**: the compiled operations and registers depend
+only on the skeleton of the tree. -/
+theorem LocalData.compileWith_congr_skel
+    (f : List ℕ → List CompactReg → CompactOp × List CompactReg) :
+    ∀ (d d' : LocalData) (prog : List CompactReg),
+      d.skel = d'.skel → d.compileWith f prog = d'.compileWith f prog :=
+  LocalData.compileWith_congr_skel_aux f
+
 mutual
 
-/-- If the leaf compiler only extends the register program, so does the tree compiler. -/
-theorem LocalData.compileWith_prefix (f : List ℕ → List CompactReg → CompactOp × List CompactReg)
+private theorem LocalData.compileWith_prefix_aux
+    (f : List ℕ → List CompactReg → CompactOp × List CompactReg)
     (hf : ∀ p prog, prog <+: (f p prog).2) :
     ∀ (d : LocalData) (prog : List CompactReg), prog <+: (d.compileWith f prog).2
   | .shrink _, prog | .refresh _, prog | .identity _ _, prog => hf [] prog
-  | .rekey data _, prog => data.compileWith_prefix (f <| 0 :: ·) (hf <| 0 :: ·) prog
+  | .rekey data _, prog => data.compileWith_prefix_aux (f <| 0 :: ·) (hf <| 0 :: ·) prog
   | .append upper lower _, prog =>
     (LocalData.compileWithList_prefix f hf lower 0 prog).trans
-      (upper.compileWith_prefix (f <| 0 :: ·) (hf <| 0 :: ·) _)
+      (upper.compileWith_prefix_aux (f <| 0 :: ·) (hf <| 0 :: ·) _)
 
 private theorem LocalData.compileWithList_prefix
     (f : List ℕ → List CompactReg → CompactOp × List CompactReg)
@@ -176,26 +187,30 @@ private theorem LocalData.compileWithList_prefix
       prog <+: (LocalData.compileWithList f l i prog).2
   | [], _, prog => List.prefix_refl prog
   | data :: rest, i, prog =>
-    (data.compileWith_prefix (f <| (i + 1) :: ·) (hf <| (i + 1) :: ·) prog).trans
+    (data.compileWith_prefix_aux (f <| (i + 1) :: ·) (hf <| (i + 1) :: ·) prog).trans
       (LocalData.compileWithList_prefix f hf rest (i + 1) _)
 
 end
 
+/-- If the leaf compiler only extends the register program, so does the tree compiler. -/
+theorem LocalData.compileWith_prefix (f : List ℕ → List CompactReg → CompactOp × List CompactReg)
+    (hf : ∀ p prog, prog <+: (f p prog).2) :
+    ∀ (d : LocalData) (prog : List CompactReg), prog <+: (d.compileWith f prog).2 :=
+  LocalData.compileWith_prefix_aux f hf
+
 mutual
 
-/-- The tree compiler emits one operation per node. -/
-@[simp]
-theorem LocalData.length_compileWith_fst
+private theorem LocalData.length_compileWith_fst_aux
     (f : List ℕ → List CompactReg → CompactOp × List CompactReg) :
     ∀ (d : LocalData) (prog : List CompactReg), (d.compileWith f prog).1.length = d.nodeCount
   | .shrink _, _ | .refresh _, _ | .identity _ _, _ => rfl
   | .rekey data _, prog => by
     simp [LocalData.compileWith, LocalData.nodeCount,
-      LocalData.length_compileWith_fst (f <| 0 :: ·) data prog]
+      LocalData.length_compileWith_fst_aux (f <| 0 :: ·) data prog]
   | .append upper lower _, prog => by
     simp [LocalData.compileWith, LocalData.nodeCount, Nat.add_assoc,
       LocalData.length_compileWithList_fst f lower 0 prog,
-      LocalData.length_compileWith_fst (f <| 0 :: ·) upper]
+      LocalData.length_compileWith_fst_aux (f <| 0 :: ·) upper]
 
 private theorem LocalData.length_compileWithList_fst
     (f : List ℕ → List CompactReg → CompactOp × List CompactReg) :
@@ -204,26 +219,31 @@ private theorem LocalData.length_compileWithList_fst
   | [], _, _ => rfl
   | data :: rest, i, prog => by
     simp [LocalData.compileWithList, LocalData.nodeCountList,
-      LocalData.length_compileWith_fst (f <| (i + 1) :: ·) data prog,
+      LocalData.length_compileWith_fst_aux (f <| (i + 1) :: ·) data prog,
       LocalData.length_compileWithList_fst f rest (i + 1)]
 
 end
 
+/-- The tree compiler emits one operation per node. -/
+@[simp]
+theorem LocalData.length_compileWith_fst
+    (f : List ℕ → List CompactReg → CompactOp × List CompactReg) :
+    ∀ (d : LocalData) (prog : List CompactReg), (d.compileWith f prog).1.length = d.nodeCount :=
+  LocalData.length_compileWith_fst_aux f
+
 mutual
 
-/-- The tree compiler emits at most `C` registers per leaf when the leaf compiler emits at most
-`C`. -/
-theorem LocalData.length_compileWith_snd_le
+private theorem LocalData.length_compileWith_snd_le_aux
     (f : List ℕ → List CompactReg → CompactOp × List CompactReg)
     (C : ℕ) (hf : ∀ p prog, (f p prog).2.length ≤ prog.length + C) :
     ∀ (d : LocalData) (prog : List CompactReg),
       (d.compileWith f prog).2.length ≤ prog.length + d.leafCount * C
   | .shrink _, prog | .refresh _, prog | .identity _ _, prog => by
     simpa [LocalData.leafCount, LocalData.compileWith] using hf [] prog
-  | .rekey data _, prog => data.length_compileWith_snd_le (f <| 0 :: ·) C (hf <| 0 :: ·) prog
+  | .rekey data _, prog => data.length_compileWith_snd_le_aux (f <| 0 :: ·) C (hf <| 0 :: ·) prog
   | .append upper lower _, prog => by
     rw [LocalData.leafCount, Nat.add_mul, ← Nat.add_assoc]
-    exact (upper.length_compileWith_snd_le (f <| 0 :: ·) C (hf <| 0 :: ·) _).trans
+    exact (upper.length_compileWith_snd_le_aux (f <| 0 :: ·) C (hf <| 0 :: ·) _).trans
       (Nat.add_le_add_right (LocalData.length_compileWithList_snd_le f C hf lower 0 prog) _)
 
 private theorem LocalData.length_compileWithList_snd_le
@@ -237,17 +257,22 @@ private theorem LocalData.length_compileWithList_snd_le
     rw [LocalData.leafCountList, Nat.add_mul, ← Nat.add_assoc]
     exact (LocalData.length_compileWithList_snd_le f C hf rest (i + 1) _).trans
       (Nat.add_le_add_right
-        (data.length_compileWith_snd_le (f <| (i + 1) :: ·) C (hf <| (i + 1) :: ·) prog) _)
+        (data.length_compileWith_snd_le_aux (f <| (i + 1) :: ·) C (hf <| (i + 1) :: ·) prog) _)
 
 end
 
+/-- The tree compiler emits at most `C` registers per leaf when the leaf compiler emits at most
+`C`. -/
+theorem LocalData.length_compileWith_snd_le
+    (f : List ℕ → List CompactReg → CompactOp × List CompactReg)
+    (C : ℕ) (hf : ∀ p prog, (f p prog).2.length ≤ prog.length + C) :
+    ∀ (d : LocalData) (prog : List CompactReg),
+      (d.compileWith f prog).2.length ≤ prog.length + d.leafCount * C :=
+  LocalData.length_compileWith_snd_le_aux f C hf
+
 mutual
 
-/-- If the leaf compiler emits at most `C` registers and keeps registers and its operation
-bounded while the program, after `C` more registers, still has at most `M` registers, then the
-tree compiler keeps every register and operation bounded, for a tree with bounded routes and a
-program that leaves room for `C` registers per leaf. -/
-theorem LocalData.compileWith_bounded {M L B C : ℕ}
+private theorem LocalData.compileWith_bounded_aux {M L B C : ℕ}
     (f : List ℕ → List CompactReg → CompactOp × List CompactReg)
     (hf_len : ∀ p prog, (f p prog).2.length ≤ prog.length + C)
     (hf_bd : ∀ p prog, (∀ g ∈ prog, g.Bounded M L B) → prog.length + C ≤ M →
@@ -263,7 +288,7 @@ theorem LocalData.compileWith_bounded {M L B C : ℕ}
     have h := hf_bd [] prog hp (by simpa [LocalData.leafCount] using hlen)
     exact ⟨h.1, List.forall_mem_singleton.mpr h.2⟩
   | .rekey data _, prog, ⟨hd, hr⟩, hp, hlen => by
-    have ih := data.compileWith_bounded (f <| 0 :: ·) (hf_len <| 0 :: ·) (hf_bd <| 0 :: ·) prog
+    have ih := data.compileWith_bounded_aux (f <| 0 :: ·) (hf_len <| 0 :: ·) (hf_bd <| 0 :: ·) prog
       hd hp hlen
     exact ⟨ih.1, List.forall_mem_append.mpr ⟨ih.2, List.forall_mem_singleton.mpr hr⟩⟩
   | .append upper lower _, prog, ⟨hu, hl, hop⟩, hp, hlen => by
@@ -271,7 +296,7 @@ theorem LocalData.compileWith_bounded {M L B C : ℕ}
     have hl_len := LocalData.length_compileWithList_snd_le f C hf_len lower 0 prog
     have il := LocalData.compileWithList_bounded f hf_len hf_bd lower 0 prog hl hp
       (Nat.le_of_add_right_le hlen)
-    have iu := upper.compileWith_bounded (f <| 0 :: ·) (hf_len <| 0 :: ·) (hf_bd <| 0 :: ·) _ hu
+    have iu := upper.compileWith_bounded_aux (f <| 0 :: ·) (hf_len <| 0 :: ·) (hf_bd <| 0 :: ·) _ hu
       il.1 ((Nat.add_le_add_right hl_len _).trans hlen)
     exact ⟨iu.1, List.forall_mem_append.mpr
       ⟨List.forall_mem_append.mpr ⟨il.2, iu.2⟩, List.forall_mem_singleton.mpr hop⟩⟩
@@ -292,13 +317,30 @@ private theorem LocalData.compileWithList_bounded {M L B C : ℕ}
     rw [LocalData.leafCountList, Nat.add_mul, ← Nat.add_assoc] at hlen
     have hd_len :=
       data.length_compileWith_snd_le (f <| (i + 1) :: ·) C (hf_len <| (i + 1) :: ·) prog
-    have i1 := data.compileWith_bounded (f <| (i + 1) :: ·) (hf_len <| (i + 1) :: ·)
+    have i1 := data.compileWith_bounded_aux (f <| (i + 1) :: ·) (hf_len <| (i + 1) :: ·)
       (hf_bd <| (i + 1) :: ·) prog h1 hp (Nat.le_of_add_right_le hlen)
     have i2 := LocalData.compileWithList_bounded f hf_len hf_bd rest (i + 1) _ h2 i1.1
       ((Nat.add_le_add_right hd_len _).trans hlen)
     exact ⟨i2.1, List.forall_mem_append.mpr ⟨i1.2, i2.2⟩⟩
 
 end
+
+/-- If the leaf compiler emits at most `C` registers and keeps registers and its operation
+bounded while the program, after `C` more registers, still has at most `M` registers, then the
+tree compiler keeps every register and operation bounded, for a tree with bounded routes and a
+program that leaves room for `C` registers per leaf. -/
+theorem LocalData.compileWith_bounded {M L B C : ℕ}
+    (f : List ℕ → List CompactReg → CompactOp × List CompactReg)
+    (hf_len : ∀ p prog, (f p prog).2.length ≤ prog.length + C)
+    (hf_bd : ∀ p prog, (∀ g ∈ prog, g.Bounded M L B) → prog.length + C ≤ M →
+      (∀ g ∈ (f p prog).2, g.Bounded M L B) ∧ (f p prog).1.Bounded M L) :
+    ∀ (d : LocalData) (prog : List CompactReg),
+      d.RoutesBounded M L →
+      (∀ g ∈ prog, g.Bounded M L B) →
+      prog.length + d.leafCount * C ≤ M →
+      (∀ g ∈ (d.compileWith f prog).2, g.Bounded M L B) ∧
+      (∀ op ∈ (d.compileWith f prog).1, op.Bounded M L) :=
+  LocalData.compileWith_bounded_aux f hf_len hf_bd
 
 /-! ### Soundness of the tree compiler -/
 
