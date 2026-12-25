@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Complexity.Problems.STCON.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.MapRange
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.WalkTransport
 import CslibFrontier.Tactic.LogSpace
 
 /-!
@@ -242,41 +243,28 @@ private theorem reachable_toUSTCON_of_slotVertex_eq (I : UGAPInstance)
 theorem toUSTCON_mem_iff (I : UGAPInstance) :
     I.toUSTCON ∈ USTCON ↔ I ∈ UGAP := by
   constructor
-  · rintro ⟨p⟩
-    have hwalk : ∀ {a b : Fin I.toUSTCON.n}, I.toUSTCON.graph.Walk a b →
-        I.graph.Reachable (slotVertex I a.val) (slotVertex I b.val) := by
-      intro a b w
-      induction w with
-      | nil => exact .rfl
-      | @cons a b c hadj _ ih =>
-        exact (reachable_of_slotEdge a.isLt (Bool.and_eq_true_iff.mp hadj).2).trans ih
-    exact hwalk p
-  · rintro ⟨p⟩
-    have hwalk : ∀ {u v : ℕ}, I.graph.Walk u v → ∀ a b : Fin I.toUSTCON.n,
-        slotVertex I a.val = u → slotVertex I b.val = v → I.toUSTCON.graph.Reachable a b := by
-      intro u v w
-      induction w with
-      | nil => exact fun a b hau hbv => reachable_toUSTCON_of_slotVertex_eq I (hau.trans hbv.symm)
-      | @cons u w v hadj _ ih =>
-        intro a b hau hbv
-        obtain ⟨_, hmem⟩ := UGAPInstance.graph_adj.1 hadj
-        have hstep (i : ℕ) (hi : i < I.edges.length) :
-            I.toUSTCON.graph.Adj ⟨2 + 2 * i, by simp; omega⟩ ⟨2 + 2 * i + 1, by simp; omega⟩ := by
-          change (decide ((⟨2 + 2 * i, _⟩ : Fin I.toUSTCON.n) ≠ ⟨2 + 2 * i + 1, _⟩) &&
-            slotEdge I (2 + 2 * i) (2 + 2 * i + 1)) = true
-          simp only [Bool.and_eq_true, decide_eq_true_eq, slotEdge, Bool.or_eq_true, ne_eq,
-            Fin.mk.injEq]
-          exact ⟨by omega, Or.inr ⟨by omega, by omega, by omega⟩⟩
-        rcases hmem with h | h <;> obtain ⟨i, hi, hei⟩ := List.mem_iff_getElem.1 h
-        · exact (reachable_toUSTCON_of_slotVertex_eq I
-            (by rw [hau, slotVertex_even I hi, hei])).trans
-            ((hstep i hi).reachable.trans
-              (ih ⟨2 + 2 * i + 1, by simp; omega⟩ b (by rw [slotVertex_odd I hi, hei]) hbv))
-        · exact (reachable_toUSTCON_of_slotVertex_eq I
-            (by rw [hau, slotVertex_odd I hi, hei])).trans
-            ((hstep i hi).symm.reachable.trans
-              (ih ⟨2 + 2 * i, by simp; omega⟩ b (by rw [slotVertex_even I hi, hei]) hbv))
-    exact hwalk p I.toUSTCON.s I.toUSTCON.t rfl rfl
+  · intro h
+    exact h.map_of_adj_reachable (fun a => slotVertex I a.val) fun a _ hadj =>
+      reachable_of_slotEdge a.isLt (Bool.and_eq_true_iff.mp hadj).2
+  · intro h
+    refine Cslib.ForMathlib.SimpleGraph.Reachable.lift_of_connected_fibers h
+      (fun a : Fin I.toUSTCON.n => slotVertex I a.val) (by rfl) (by rfl)
+      (fun _ _ => reachable_toUSTCON_of_slotVertex_eq I) fun u v hadj => ?_
+    obtain ⟨_, hmem⟩ := UGAPInstance.graph_adj.1 hadj
+    have hstep (i : ℕ) (hi : i < I.edges.length) :
+        I.toUSTCON.graph.Adj ⟨2 + 2 * i, by simp; omega⟩ ⟨2 + 2 * i + 1, by simp; omega⟩ := by
+      change (decide ((⟨2 + 2 * i, _⟩ : Fin I.toUSTCON.n) ≠ ⟨2 + 2 * i + 1, _⟩) &&
+        slotEdge I (2 + 2 * i) (2 + 2 * i + 1)) = true
+      simp only [Bool.and_eq_true, decide_eq_true_eq, slotEdge, Bool.or_eq_true, ne_eq,
+        Fin.mk.injEq]
+      exact ⟨by omega, Or.inr ⟨by omega, by omega, by omega⟩⟩
+    rcases hmem with h | h <;> obtain ⟨i, hi, hei⟩ := List.mem_iff_getElem.1 h
+    · exact ⟨⟨2 + 2 * i, by simp; omega⟩, ⟨2 + 2 * i + 1, by simp; omega⟩,
+        by rw [slotVertex_even I hi, hei], by rw [slotVertex_odd I hi, hei],
+        (hstep i hi).reachable⟩
+    · exact ⟨⟨2 + 2 * i + 1, by simp; omega⟩, ⟨2 + 2 * i, by simp; omega⟩,
+        by rw [slotVertex_odd I hi, hei], by rw [slotVertex_even I hi, hei],
+        (hstep i hi).symm.reachable⟩
 
 private theorem computableInLogSpace_slotVertex :
     ComputableInLogSpace (fun p : UGAPInstance × ℕ => slotVertex p.1 p.2)
