@@ -333,8 +333,8 @@ Mohsen Alambardar Meybodi and Abolfazl Poureidi.
 "On `[1, 2]`-Domination in Interval and Circle Graphs."
 *Discrete Mathematics & Theoretical Computer Science* 26:3 #6, 1–24, 2024 (bibliography key `AlambardarMeybodiPoureidi2024`). https://doi.org/10.46298/dmtcs.13194 ; published PDF https://dmtcs.episciences.org/articles/14343/download ; preprint arXiv:2403.04694v4.
 Checked firsthand on 2026-12-01 UTC against the published DMTCS PDF (24 pages, SHA-256 `b6ed78eda37533a7026e3c1d18af5e5edbee0bcebd13ed7f4e42caa2e604ca33`): §1.1 (pp. 2–3: `[1, j]`-dominating set and circle-graph definitions), §3 (pp. 18–22: Theorem 2 on p. 18, the 34-vertex clause gadget with literal chords `t_j^l`, `f_j^l`, pairs `a_j^l`, `p_j^l`, selection chords `(u_{12}, w_{12})`, `(u_{13}, w_{13})`, `(u_{23}, w_{23})`, guards `g_1`, `g_2`, and claws `c_1`, `c_2` on pp. 18–20 and Figs. 10–12, the claw-anchored consistency chords `tf`, `ft`, `tt`, `ff` on pp. 20–21 and Fig. 13, Lemma 12 on pp. 21–22, and Lemma 13 on p. 22).
-Cited by [Gadget.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Gadget.lean) and [Proofs.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Proofs.lean) as an intermediate step toward Theorem 2, covering the combinatorial circle-graph gadget construction (§3, pp. 18–21, Figs. 10–13) and the two combinatorial reduction correctness directions on `CNF.IsExactThreeDistinct` (after §3, Lemmas 12–13, pp. 21–22: exact bound `7m + 2t` forward and `≤ 7m + 2t` reverse), not Theorem 2 (`NP`-completeness) itself.
-Those modules work strictly in the combinatorial CNF/graph model and make no claim about bit-string encodings, `ComputableInPolyTime`, or `NP` membership; the separate encoded Theorem 2 direction is recorded in [roadmap/complexity.md](../roadmap/complexity.md).
+Cited by [Gadget.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Gadget.lean) and [Proofs.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/Proofs.lean) for the combinatorial circle-graph gadget construction (§3, pp. 18–21, Figs. 10–13) and the two combinatorial reduction correctness directions on `CNF.IsExactThreeDistinct` (after §3, Lemmas 12–13, pp. 21–22: exact bound `7m + 2t` forward and `≤ 7m + 2t` reverse).
+Cited by [NPComplete.lean](../CslibFrontier/Computability/Complexity/Problems/CircleOneTwoDomination/NPComplete.lean) for Theorem 2 (`CircleOneTwoDomination_npComplete`), formalizing the encoded decision problem `CircleOneTwoDomination` under `encCircleOneTwoDomination` (`encGraph` and binary `encNat`), `NP` membership via canonical `[0, 2|V|)` chord placements (`CircleOneTwoDomination.mem_NP`), and `ComputableInPolyTime` certificates for the total guarded `EUThreeSAT` reduction (`CircleOneTwoDomination.toInstance`).
 
 <a id="albers1998"></a>
 ## albers1998
@@ -2628,6 +2628,23 @@ Gilles Brassard, Peter Høyer, Michele Mosca, and Alain Tapp.
 Checked §2 (pp. 5–7): good/bad subspace decomposition and `a = ⟨Ψ₁|Ψ₁⟩` (p. 5), iterate `Q = Q(A, χ) = -A S_0 A⁻¹ S_χ` (eq. (1), p. 5), Lemma 1 (pp. 5–6), eigenvectors `|Ψ_±⟩` and eigenvalues `e^{±i 2 θ_a}` with `sin²(θ_a) = a` and `0 ≤ θ_a ≤ π/2` (eqs. (3)–(6), p. 6), `j`-step rotation (eqs. (7)–(8), p. 7), and Theorem 2 (quadratic speedup with `m = ⌊π / (4 θ_a)⌋` achieving probability `≥ max(1 - a, a)`, p. 7).
 Checked §4 (pp. 15–20): Lemma 7 (`sin²` perturbation bound, p. 15), controlled-power operator `Λ_M(U)` (eq. (14), p. 15), Definition 8 (`|S_M(ω)⟩`, p. 16), Definition 9 (`d(ω₀, ω₁) = min_{z ∈ ℤ} |z + ω₁ - ω₀|`, p. 16), Lemma 10 (squared overlap, p. 16), Theorem 11 (phase estimation bounds `1 / (2 M Δ)²`, `1 - 1 / (2(k - 1))`, and `8 / π²`, pp. 17–18), algorithm `Est_Amp(A, χ, M)` and Figure 1 (pp. 18–19), and Theorem 12 (amplitude estimation error and exactness at `a = 0` and at `a = 1` for even `M`, pp. 19–20).
 Formalized in [AmplitudeAmplification.lean](../CslibFrontier/Foundations/Quantum/AmplitudeAmplification.lean) (vector-space invariant-plane rotation, §2 Lemma 1 and eq. (8), and randomized-round amplification bounds) and [AmplitudeEstimation.lean](../CslibFrontier/Algorithms/Quantum/AmplitudeEstimation.lean) inside `Cslib.Quantum` as unitary matrices acting on finite-dimensional `EuclideanSpace ℂ` using `Cslib.Quantum.qft` and `Cslib.distMul`, without claiming gate-level circuits or the query-count clause of Theorem 12 in a separate query machine; Theorem 11 (`k = 1`) and Theorem 12 are proved for all `M ≥ 1` (weakening the `M > 2` hypothesis in Theorem 11).
+
+<a id="braulovfilmussmal2026"></a>
+## braulovfilmussmal2026
+
+Grigorii Braulov, Yuval Filmus and Alexander V. Smal.
+*Hitting is Nullstellensatz in Disguise*.
+Preprint, arXiv:2612.37676 [cs.CC], submitted 22 December 2026, https://doi.org/10.48550/arXiv.2612.37676 (bibliography key `BraulovFilmusSmal2026`).
+The arXiv page names the licence CC BY 4.0.
+The preprint has not been peer reviewed, and its AI Methodology section discloses that OpenAI and Anthropic models were used to develop candidate proofs, check sources and draft the text, and that the authors are responsible for all statements.
+Section 3 was read on 2026-12-24 UTC in the arXiv HTML rendering of v1 (the PDF was not opened, so no page numbers are attributed): the definitions of succinct polynomials, valid assignments and sparsity, and Lemma 3.1.
+Lemma 3.1 says that a succinct polynomial `P` over the twin variables `x_k`, `x̄_k` of degree `d` and sparsity `σ` that vanishes on every valid assignment is `∑_k Q_k (x_k + x̄_k - 1)` for succinct polynomials `Q_k` free of `x_k` and `x̄_k`, with total sparsity polynomial in `σ`, degree `O(d)`, and every coefficient of every `Q_k` at most the sum of the magnitudes of the coefficients of `P`.
+Its proof reaches total sparsity `σ^(log_{3/2} 2) - σ` and degree `3 d / 2`.
+[Succinct.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Succinct.lean) represents a succinct polynomial by its table of coefficients on partial assignments (`Cslib.BitString.PartialAssignment`; `toPoly`, `val`, `sparsity`, `part`, `ext`).
+[Decomposition.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Decomposition.lean) proves the lemma as `exists_isDecomp` (on tables) and `exists_dual_decomposition` (an identity in `MvPolynomial (Literal V) R`), with total sparsity `σ ^ 2 - σ`, degree at most `3 / 2` times that of `P`, and the coefficient bound in every additive seminorm (the multipliers do not depend on the seminorm).
+The exponent 2 is weaker than the exponent of the proof but is polynomial, as the statement says.
+The remark that the proof is algorithmic is not formalized.
+The lemma is not registered in the result registry yet: registration waits for an independent check of the cited passage.
 
 <a id="bravermancohengarg2020"></a>
 ## bravermancohengarg2020
@@ -10868,6 +10885,11 @@ Bibliography key `OpenAI2026Sunflowers`; the Euclidean planar spectrum input it 
 [BroadcastCorrection.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/BroadcastCorrection.lean) formalizes spherical broadcast codes (`BroadcastCode`), controlled broadcasting (`exists_broadcast`), binary error correction (`exists_correction`), and alphabet-uniform recursive equality filters (`exists_equality_filter`).
 [PlanarPlacement.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/PlanarPlacement.lean) formalizes the two-anchor forcing rule system (`anchorRules`, `exists_violated_anchorRule`) and the planar configuration (`placement_deficit_pos`, `exists_rule_sites`) directly via `Cslib.Geometry.planarMeanWidth`.
 [Exponential.lean](../CslibFrontier/Foundations/Combinatorics/Sunflowers/Exponential.lean) proves the unconditional spectral comparison bound (`wordComparison`, `exists_rule_device`) and derives the conditional exponential sunflower theorem (`containsSunflower_exponential_of_planarMeanWidthSpace`) from `PlanarMeanWidthSpace` (whose construction from [OpenAI2026EuclideanSpectrum] remains open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623)).
+[PlanarMeanWidth.lean](../CslibFrontier/Foundations/Geometry/PlanarMeanWidth.lean) identifies the angular width of a finite planar set with its normalized Gaussian mean width.
+The proof generalizes the triangle approximation argument of [OpenAI2026EuclideanSpectrum, §5] to every `TriangleSubmodularWidth` in finite Euclidean dimension.
+`PlanarMeanWidthSpace.ofAffineConvexPrice` combines this equality with the spectral patch law.
+It requires a complex spectral plane with jointly convex tensor prices.
+Constructing that plane remains open in [#21915](https://github.com/cslib-community/cslib-frontier/issues/21915).
 [Lean source directory](https://github.com/openai/math/tree/d8a83e95f2784780115951f4e26343f0de305676/lean/OAI/Combinatorics/Sunflower).
 
 <a id="openai-threshold-recovery26"></a>
