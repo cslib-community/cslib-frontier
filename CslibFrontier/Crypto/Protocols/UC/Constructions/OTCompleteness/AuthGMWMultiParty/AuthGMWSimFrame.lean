@@ -14,11 +14,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 
 Provides concise frame lemmas for single-party `AuthGMWHybridState.updParty` transitions,
 `mkRealParty` field projections, `PartyWF` contrapositives and preservation, per-edge write-once
-monotonicity `HMEdgeMono`, `applyPairPeers` / `updPair` helpers (including `hmCommit_bank_of_ne`
-and `applyPairPeers_commit_props`), `simRun` / `step_net_noop` shortcuts, single-party invariant
-frames (`IdealWF.of_updParty`, `HonestOcc.of_updParty`, `NonPivotBits.of_updParty`,
-`syncSac_and_budget_of_updParty`, `PivotStable.of_updParty_no_reveal`), function-level pivot
-equality lemmas, and `mkRealSt_updParty_*` snapshots.
+monotonicity `HMEdgeMono`, `mhOpenLin_eq`, `applyPairPeers` / `updPair` helpers (including
+`hmCommit_bank_of_ne` and `applyPairPeers_commit_props`), `simRun` / `step_net_noop` shortcuts,
+single-party invariant frames (`IdealWF.of_updParty`, `HonestOcc.of_updParty`,
+`NonPivotBits.of_updParty`, `syncSac_and_budget_of_updParty`, `PivotStable.of_updParty_no_reveal`),
+function-level pivot equality lemmas, and `mkRealSt_updParty_*` snapshots.
 
 ## Main definitions
 
@@ -493,6 +493,13 @@ theorem mhSetOpened_bank_of_ne (mh : MultiHComState n) {i k : Fin n} (hk : k ≠
     (ids : List ℕ) (v : Bool) : (mhSetOpened mh i ids v).bank k = mh.bank k :=
   Function.update_of_ne hk _ _
 
+/-- Linear opening step on `MultiHComState` equals `mhSetOpened` when `ids` are committed. -/
+theorem mhOpenLin_eq {mh : MultiHComState n} {i : Fin n} {ids : List ℕ} {v : Bool}
+    (hall : (mh.bank i).allCommitted ids = true) (hv : xorBits (mh.bank i).bits ids = v) :
+    (mh.stepInput i (.openLin ids)).2 = mhSetOpened mh i ids v := by
+  subst hv
+  exact congrArg Prod.snd (MultiHComState.stepInput_openLin_eq hall)
+
 /-- `hmSetOpened` preserves `bank r`'s `cap`. -/
 theorem hmSetOpened_bank_cap (hs : HComMulState) (role : Fin 2) (ids : List ℕ) (v : Bool)
     (r : Fin 2) :
@@ -637,7 +644,7 @@ theorem IdealWF.of_updParty (h : IdealWF c C s sF) {i : Fin n} {p' : AuthGMWPart
     (hws : i ∉ C → ∀ w, p'.started w = true →
       p'.wireCmd w = sF.wireCmd w i ∧ (p'.wireCmd w).isSome = true)
     (hwn : i ∉ C → ∀ w, p'.started w = false → p'.wireCmd w = none)
-    (hos : i ∉ C → ∀ w r, p'.openStarted (w, r) = true → sF.openVote w r i = true) :
+    (hos : i ∉ C → p'.openStarted = (s.st.party i).openStarted) :
     IdealWF c C s' sF where
   capF := h.capF
   cmdInBounds := h.cmdInBounds
@@ -677,10 +684,16 @@ theorem IdealWF.of_updParty (h : IdealWF c C s sF) {i : Fin n} {p' : AuthGMWPart
       exact h.wireCmdNotStarted j hj w hs
   openStartedVote j hj w r ho := by
     rcases eq_or_ne j i with rfl | hji
-    · rw [hst, updParty_self] at ho
-      exact hos hj w r ho
+    · rw [hst, updParty_self, hos hj] at ho
+      exact h.openStartedVote j hj w r ho
     · rw [hst, updParty_of_ne _ hji] at ho
       exact h.openStartedVote j hj w r ho
+  openReadyStarted j hj w r := by
+    rcases eq_or_ne j i with rfl | hji
+    · rw [hst, updParty_self, hos hj]
+      exact h.openReadyStarted j hj w r
+    · rw [hst, updParty_of_ne _ hji]
+      exact h.openReadyStarted j hj w r
 
 /-- `IdealWF` shortcut when `updParty i p'` leaves all six `IdealWF`-tracked fields unchanged. -/
 theorem IdealWF.of_updParty_same (h : IdealWF c C s sF) {i : Fin n}
@@ -693,7 +706,7 @@ theorem IdealWF.of_updParty_same (h : IdealWF c C s sF) {i : Fin n}
   h.of_updParty hst (fun _ => hrd) (fun _ => hab) (fun _ => hop)
     (fun hi w hw => hwc.symm ▸ h.wireCmdStarted i hi w (hs ▸ hw))
     (fun hi w hw => hwc.symm ▸ h.wireCmdNotStarted i hi w (hs ▸ hw))
-    (fun hi w r ho => h.openStartedVote i hi w r (hos ▸ ho))
+    (fun _ => hos)
 
 /-- `HonestOcc` frame lemma for `s'.st = s.st.updParty i p'` under `SubMono s s'`. -/
 theorem HonestOcc.of_updParty {h₀ : Fin n} (ho : HonestOcc κ C h₀ s) (hm : SubMono s s')

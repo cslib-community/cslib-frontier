@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitm
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState2
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Elem
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
@@ -46,9 +45,9 @@ laws, polytime certificates, and encoded-state growth bounds for downstream exte
 ## Interface lemmas
 
 * `Cslib.Crypto.Protocols.UC.HComAndWordState.toHComAndState_hcom`,
-  `HComAndWordState.toHComAndState_setHCom`, `HComAndWordState.toHComAndState_init`: projection,
-  update, and initial-state laws for the unexposed simulation map
-  `HComAndWordState.toHComAndState`.
+  `HComAndWordState.toHComAndState_andSlots`, `HComAndWordState.toHComAndState_setHCom`,
+  `HComAndWordState.toHComAndState_init`: projection, update, and initial-state laws for the
+  unexposed simulation map `HComAndWordState.toHComAndState`.
 
 ## Main results
 
@@ -56,7 +55,8 @@ laws, polytime certificates, and encoded-state growth bounds for downstream exte
   `HComAndWordState.stepBackdoor_toHComAndState`: exact simulation laws.
 * `Cslib.Crypto.Protocols.UC.computable_hcomAndWord_stepInput`,
   `computable_hcomAndWord_stepBackdoor`, `length_encHComAndWordState_setHCom_le`,
-  `length_encHComAndWordState_stepInput_le`, `length_encHComAndWordState_stepBackdoor_le`,
+  `length_encHComAndWordState_setBank_le`, `length_encHComAndWordState_stepInput_le`,
+  `length_encHComAndWordState_stepBackdoor_le`,
   `length_encHComAndWordState_reply_stepInput_le`,
   `length_encHComAndWordState_reply_stepBackdoor_le`: step polytime, encoded-state, and
   reply growth bounds.
@@ -169,6 +169,14 @@ def HComAndWordState.toHComAndState (s : HComAndWordState) : HComAndState where
     s.toHComAndState.hcom = s.hcom.toHCom2State := by
   cases s
   rfl
+
+/-- The AND-slot table of `toHComAndState` reads sender `sender`'s association list, defaulting to
+`.idle`. -/
+theorem HComAndWordState.toHComAndState_andSlots (s : HComAndWordState) (sender : Fin 2)
+    (idD : ℕ) :
+    s.toHComAndState.andSlots sender idD =
+      (((if sender = 0 then s.andSlots0 else s.andSlots1)).lookup idD).getD .idle := by
+  simp only [HComAndWordState.toHComAndState, HComAndWordState.slot, HComAndWordState.andSlots]
 
 /-- Replacing the `hcom` field commutes with `toHComAndState`. -/
 theorem HComAndWordState.toHComAndState_setHCom (s : HComAndWordState) (h : HCom2WordState) :
@@ -833,6 +841,23 @@ theorem length_encHComAndWordState_setHCom_le (s : HComAndWordState)
   dsimp only
   omega
 
+/-- Replacing commitment bank `i` of an `HComAndWordState` by a bank whose encoding is at most
+`d` bits longer grows the encoded state by at most `4 * d` bits. -/
+theorem length_encHComAndWordState_setBank_le (h : HComAndWordState) (i : Fin 2)
+    (b' : HComWordState) {d : ℕ}
+    (hb : (encHComWordState b').length ≤ (encHComWordState (h.hcom.bank i)).length + d) :
+    (encHComAndWordState { h with hcom := h.hcom.setBank i b' }).length ≤
+      (encHComAndWordState h).length + 4 * d := by
+  have hh2 : (encHCom2WordState (h.hcom.setBank i b')).length ≤
+      (encHCom2WordState h.hcom).length + 2 * d := by
+    dsimp only [HCom2WordState.bank, HCom2WordState.setBank] at hb ⊢
+    split_ifs at hb ⊢ <;>
+      (rw [encHCom2WordState_apply, encHCom2WordState_apply]
+       dsimp only
+       enc_len [encHCom2WordStateFields, hb])
+  have hh := length_encHComAndWordState_setHCom_le h hh2
+  omega
+
 private theorem length_encHComAndWordState_setAndSlots_le (s : HComAndWordState)
     (sender : Fin 2) {l' : List (ℕ × AndSlotState)} {d : ℕ}
     (hl : (encList (encProd encNat encAndSlotState) l').length ≤
@@ -1069,83 +1094,6 @@ private theorem length_encHComOutput_toAnd_le (o : Option HComOutput) :
       · dsimp only [HComOutput.toAnd]
         enc_len [encHComOutput_toSum, encHComAndOutput_toSum, encUnit_apply]
 
-private theorem length_reply_hcom_stepInput_le (x : HComInput) (i : Fin 2) (b : HCom2WordState) :
-    (encSilentOption encHComOutput (b.stepInput i x).1).length ≤
-      8 * (encHComInput x).length + 16 := by
-  have hAb : (encSilentOption encHComOutput (some HComOutput.aborted)).length ≤ 16 := by decide
-  cases x with
-  | commit _ _ | openLin _ =>
-    dsimp only [HCom2WordState.stepInput, HComWordState.stepInput, HComWordState.stepSender,
-      HComWordState.stepReceiver]
-    repeat' split_ifs
-    all_goals simp only [encOption_none, List.length_nil, Nat.zero_le]
-  | queryCommit id =>
-    dsimp only [HCom2WordState.stepInput, HComWordState.stepInput, HComWordState.stepSender,
-      HComWordState.stepReceiver]
-    repeat' split_ifs
-    all_goals
-      first
-      | simp only [encOption_none, List.length_nil, Nat.zero_le]
-      | exact hAb.trans (Nat.le_add_left 16 _)
-      | (rw [encOption_some, encHComOutput_apply, encHComInput_apply];
-          enc_len [encHComOutput_toSum, encHComInput_toSum, encUnit_apply])
-  | queryOpen ids =>
-    dsimp only [HCom2WordState.stepInput, HComWordState.stepInput, HComWordState.stepSender,
-      HComWordState.stepReceiver]
-    cases (b.bank (1 - i)).opened.lookup ids with
-    | none =>
-      repeat' split_ifs
-      · simp only [encOption_none, List.length_nil, Nat.zero_le]
-      · exact hAb.trans (Nat.le_add_left 16 _)
-      · simp only [encOption_none, List.length_nil, Nat.zero_le]
-    | some _ =>
-      repeat' split_ifs
-      · rw [encOption_some, encHComOutput_apply, encHComInput_apply]
-        enc_len [encHComOutput_toSum, encHComInput_toSum, encUnit_apply]
-      · exact hAb.trans (Nat.le_add_left 16 _)
-      · simp only [encOption_none, List.length_nil, Nat.zero_le]
-
-private theorem length_reply_hcom2_stepBackdoor_le (bq : HCom2Backdoor) (b : HCom2WordState) :
-    (encSilentOption encHComOutput (b.stepBackdoor bq).1).length ≤
-      8 * (encHCom2Backdoor bq).length + 16 := by
-  have hAb : (encSilentOption encHComOutput (some HComOutput.aborted)).length ≤ 16 := by decide
-  have hbq : (encHComBackdoor bq.cmd).length ≤ (encHCom2Backdoor bq).length := by
-    rw [encHCom2Backdoor_apply]; enc_len [encHCom2BackdoorFields]
-  dsimp only [HCom2WordState.stepBackdoor]
-  cases hc : bq.cmd with
-  | queryCommit id =>
-    have hid : (encNat id).length ≤ (encHCom2Backdoor bq).length := by
-      have hc' : (encHComBackdoor (.queryCommit id)).length ≤ (encHCom2Backdoor bq).length :=
-        hc ▸ hbq
-      rw [encHComBackdoor_apply] at hc'
-      simp only [encHComBackdoor_toSum, length_encSum, Sum.elim_inl] at hc'
-      omega
-    dsimp only [HComWordState.stepBackdoor]
-    split_ifs
-    · rw [encOption_some, encHComOutput_apply]; enc_len [encHComOutput_toSum, encUnit_apply]
-    · exact hAb.trans (Nat.le_add_left 16 _)
-    · simp only [encOption_none, List.length_nil, Nat.zero_le]
-  | queryOpen ids =>
-    have hids : (encList encNat ids).length ≤ (encHCom2Backdoor bq).length := by
-      have hc' : (encHComBackdoor (.queryOpen ids)).length ≤ (encHCom2Backdoor bq).length :=
-        hc ▸ hbq
-      rw [encHComBackdoor_apply] at hc'
-      simp only [encHComBackdoor_toSum, length_encSum, Sum.elim_inl, Sum.elim_inr] at hc'
-      omega
-    dsimp only [HComWordState.stepBackdoor]
-    cases (b.bank bq.sender).opened.lookup ids with
-    | none =>
-      split_ifs
-      · exact hAb.trans (Nat.le_add_left 16 _)
-      · simp only [encOption_none, List.length_nil, Nat.zero_le]
-    | some _ =>
-      split_ifs <;>
-        (rw [encOption_some, encHComOutput_apply]; enc_len [encHComOutput_toSum, encUnit_apply])
-  | deliverCommit _ | deliverOpen _ | abort =>
-    dsimp only [HComWordState.stepBackdoor]
-    try split_ifs
-    all_goals simp only [encOption_none, List.length_nil, Nat.zero_le]
-
 private theorem length_encHComAndWordState_reply_queryAnd_input_le (i : Fin 2)
     (idA idB idD : ℕ) (s : HComAndWordState) :
     (encSilentOption encHComAndOutput (s.stepInput i (.queryAnd idA idB idD)).1).length ≤
@@ -1180,7 +1128,7 @@ private theorem length_encHComAndWordState_reply_stepInput_hcom_le (i : Fin 2)
     (encSilentOption encHComAndOutput (s.stepInput i y).1).length ≤
       16 * (encProd (encFinEnum (Fin 2)) encHComAndInput (i, y)).length + 36 := by
   have h1 := length_encHComOutput_toAnd_le (s.hcom.stepInput i x).1
-  have h2 := length_reply_hcom_stepInput_le x i s.hcom
+  have h2 := length_encHCom2WordState_reply_stepInput_le i x s.hcom
   have hq : (encHComInput x).length ≤
       (encProd (encFinEnum (Fin 2)) encHComAndInput (i, y)).length := by
     rw [length_encProd]
@@ -1227,7 +1175,7 @@ theorem length_encHComAndWordState_reply_stepBackdoor_le (q : HComAndBackdoor)
   cases q with
   | hcom bq =>
     have h1 := length_encHComOutput_toAnd_le (s.hcom.stepBackdoor bq).1
-    have h2 := length_reply_hcom2_stepBackdoor_le bq s.hcom
+    have h2 := length_encHCom2WordState_reply_stepBackdoor_le bq s.hcom
     have hq : (encHCom2Backdoor bq).length ≤ (encHComAndBackdoor (.hcom bq)).length := by
       rw [encHComAndBackdoor_apply]; enc_len [encHComAndBackdoor_toSum]
     dsimp only [HComAndWordState.stepBackdoor]; omega
