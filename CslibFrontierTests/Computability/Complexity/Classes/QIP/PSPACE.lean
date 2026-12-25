@@ -393,33 +393,15 @@ example :
     O1.v0 [true, false] = 0 ∧ O1.acc [true, false] 1 = true ∧ O1.acc [true, false] 0 = false := by
   decide
 
-/-- Semantic and oracle-entry checks for `headFlipVerifier` at `0` and `2` messages on same-length
-yes (`[true, false]`) and no (`[false, false]`) instances, plus `QIPInput` / `PromiseQIPInput`
-membership and `toInputUniform` agreement on `0`-message and `4`-message `idleVerifier`s. -/
+/-- Exact oracle-entry checks for `headFlipVerifier 0 0` on same-length inputs `[true, false]` (NOT
+gate on qubit `0`, off-diagonal entry `1`) and `[false, false]` (empty turn, off-diagonal entry
+`0`). -/
 example :
     let V0 := headFlipVerifier 0 0
-    let V1 := headFlipVerifier 1 1
     let O0 := V0.toMultiRoundOracle encBits
-    let firstBit : Set (List Bool) := {x | x.headD false = true}
-    let X : PromiseProblem (List Bool) :=
-      ⟨{[true, false]}, {[false, false]}, Set.disjoint_singleton.mpr (by decide)⟩
-    V0.acceptProb [true, false] (p := 0) Fin.elim0 = 1 ∧
-    V0.acceptProb [false, false] (p := 0) Fin.elim0 = 0 ∧
-    (∀ (p : ℕ) (s : V1.Strategy [true, false] p), V1.acceptProb [true, false] s = 1) ∧
-    (∀ (p : ℕ) (s : V1.Strategy [false, false] p), V1.acceptProb [false, false] s = 0) ∧
     (O0.step [true, false] ⟨0, 1, 0, 0, 0⟩).toComplex = 1 ∧
-    (O0.step [false, false] ⟨0, 1, 0, 0, 0⟩).toComplex = 0 ∧
-    firstBit ∈ QIPInput encBits ∧
-    X ∈ PromiseQIPInput encBits ∧
-    TQBF ∈ QIPInput encQBF ∧
-    (idleVerifier 0 0).toInputUniform.acceptProb [true, false] (p := 0)
-      (fun i => Fin.elim0 (i.cast ((idleVerifier 0 0).length_toInputUniform_exchangeTurns _))) = 1 ∧
-    (∀ (p : ℕ) (s : (idleVerifier 2 1).Strategy 2 p),
-      (idleVerifier 2 1).toInputUniform.acceptProb [true, false]
-        (fun i => s (i.cast ((idleVerifier 2 1).length_toInputUniform_exchangeTurns _))) = 1 ∧
-      (idleVerifier 2 1).toInputUniform.acceptProb [false, true]
-        (fun i => s (i.cast ((idleVerifier 2 1).length_toInputUniform_exchangeTurns _))) = 0) := by
-  intro V0 V1 O0 firstBit X
+    (O0.step [false, false] ⟨0, 1, 0, 0, 0⟩).toComplex = 0 := by
+  intro V0 O0
   have hne : (Cslib.BitString.equivFin 1).symm 1 0 ≠ (Cslib.BitString.equivFin 1).symm 0 0 := by
     intro heq
     have hfun : (Cslib.BitString.equivFin 1).symm 1 = (Cslib.BitString.equivFin 1).symm 0 :=
@@ -427,8 +409,8 @@ example :
         fin_cases j
         exact heq
     exact absurd (Equiv.injective _ hfun) (by decide)
-  have hO0_t : (O0.step [true, false] ⟨0, 1, 0, 0, 0⟩).toComplex = 1 := by
-    refine ((V0.toMultiRoundOracle_represents encBits [true, false]).step_eq
+  constructor
+  · refine ((V0.toMultiRoundOracle_represents encBits [true, false]).step_eq
       ⟨0, by decide⟩ (⟨1, by decide⟩, ⟨0, by decide⟩)
       (⟨0, by decide⟩, ⟨0, by decide⟩)).trans ?_
     refine (V0.toPaddedVerifierFin_step_apply (encBits [true, false]) ⟨0, by decide⟩
@@ -453,8 +435,7 @@ example :
     rw [hstep, hr1, hc0]
     cases h1 : (Cslib.BitString.equivFin 1).symm 1 0 <;>
       cases h2 : (Cslib.BitString.equivFin 1).symm 0 0 <;> simp_all
-  have hO0_f : (O0.step [false, false] ⟨0, 1, 0, 0, 0⟩).toComplex = 0 := by
-    refine ((V0.toMultiRoundOracle_represents encBits [false, false]).step_eq
+  · refine ((V0.toMultiRoundOracle_represents encBits [false, false]).step_eq
       ⟨0, by decide⟩ (⟨1, by decide⟩, ⟨0, by decide⟩)
       (⟨0, by decide⟩, ⟨0, by decide⟩)).trans ?_
     refine (V0.toPaddedVerifierFin_step_apply (encBits [false, false]) ⟨0, by decide⟩
@@ -466,6 +447,31 @@ example :
     refine ite_eq_right fun h => hne ?_
     exact (Fin.append_left _ _ (0 : Fin 1)).symm.trans
       ((congrFun h (Fin.castAdd 0 0)).trans (Fin.append_left _ _ (0 : Fin 1)))
+
+/-- Semantic checks for `headFlipVerifier` at `0` and `2` messages on same-length yes
+(`[true, false]`) and no (`[false, false]`) instances, plus `QIPInput` / `PromiseQIPInput`
+membership and `toInputUniform` agreement on `0`-message and `4`-message `idleVerifier`s. -/
+example :
+    let V0 := headFlipVerifier 0 0
+    let V1 := headFlipVerifier 1 1
+    let firstBit : Set (List Bool) := {x | x.headD false = true}
+    let X : PromiseProblem (List Bool) :=
+      ⟨{[true, false]}, {[false, false]}, Set.disjoint_singleton.mpr (by decide)⟩
+    V0.acceptProb [true, false] (p := 0) Fin.elim0 = 1 ∧
+    V0.acceptProb [false, false] (p := 0) Fin.elim0 = 0 ∧
+    (∀ (p : ℕ) (s : V1.Strategy [true, false] p), V1.acceptProb [true, false] s = 1) ∧
+    (∀ (p : ℕ) (s : V1.Strategy [false, false] p), V1.acceptProb [false, false] s = 0) ∧
+    firstBit ∈ QIPInput encBits ∧
+    X ∈ PromiseQIPInput encBits ∧
+    TQBF ∈ QIPInput encQBF ∧
+    (idleVerifier 0 0).toInputUniform.acceptProb [true, false] (p := 0)
+      (fun i => Fin.elim0 (i.cast ((idleVerifier 0 0).length_toInputUniform_exchangeTurns _))) = 1 ∧
+    (∀ (p : ℕ) (s : (idleVerifier 2 1).Strategy 2 p),
+      (idleVerifier 2 1).toInputUniform.acceptProb [true, false]
+        (fun i => s (i.cast ((idleVerifier 2 1).length_toInputUniform_exchangeTurns _))) = 1 ∧
+      (idleVerifier 2 1).toInputUniform.acceptProb [false, true]
+        (fun i => s (i.cast ((idleVerifier 2 1).length_toInputUniform_exchangeTurns _))) = 0) := by
+  intro V0 V1 firstBit X
   have hfb : firstBit ∈ QIPInput encBits := by
     refine ⟨headFlipVerifier 1 1, fun x hx => ⟨0, fun _ => 1, ?_⟩, fun x hx _ s => ?_⟩
     · change x.headD false = true at hx
@@ -481,7 +487,7 @@ example :
     headFlipVerifier_acceptProb 0 0 [false, false] (p := 0) Fin.elim0,
     fun _ s => headFlipVerifier_acceptProb 1 1 [true, false] s,
     fun _ s => headFlipVerifier_acceptProb 1 1 [false, false] s,
-    hO0_t, hO0_f, hfb, hX, QIPInput_eq_PSPACE.symm ▸ TQBF_mem_PSPACE, ?_, fun _ s => ⟨?_, ?_⟩⟩
+    hfb, hX, QIPInput_eq_PSPACE.symm ▸ TQBF_mem_PSPACE, ?_, fun _ s => ⟨?_, ?_⟩⟩
   · exact ((idleVerifier 0 0).acceptProb_toInputUniform [true, false] (p := 0) Fin.elim0).trans
       (idleVerifier_acceptProb 0 0 [true, false] (p := 0) Fin.elim0)
   · rw [(idleVerifier 2 1).acceptProb_toInputUniform [true, false] s, idleVerifier_acceptProb]
