@@ -14,6 +14,9 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Crown
 import CslibFrontier.Algorithms.Lean.MaxFlow.AugmentingPath
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.GetD
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.FinsetCard
@@ -284,25 +287,6 @@ private def bipMatch (G : Graph) : List (ℕ × ℕ) :=
 private def bipReach (G : Graph) : List Bool :=
   reachLeft (bipMat G) (bipSide G) (bipMatch G)
 
-private theorem getD_mem {l : List ℕ} {i : ℕ} (hi : i < l.length) : l.getD i 0 ∈ l := by
-  simp [List.getD_eq_getElem?_getD, hi]
-
-private theorem getD_injOn {l : List ℕ} (hl : l.Nodup) {i j : ℕ}
-    (hi : i < l.length) (hj : j < l.length) (h : l.getD i 0 = l.getD j 0) : i = j := by
-  simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi,
-    List.getElem?_eq_getElem hj, Option.getD_some] at h
-  exact (hl.getElem_inj_iff (hi := hi) (hj := hj)).mp h
-
-private theorem getD_idxOf {l : List ℕ} {v : ℕ} (hv : v ∈ l) :
-    l.idxOf v < l.length ∧ l.getD (l.idxOf v) 0 = v :=
-  ⟨List.idxOf_lt_length_iff.mpr hv, by simp [List.getD_eq_getElem?_getD, hv]⟩
-
-private theorem card_toFinset_subtype {l : List ℕ} {p : ℕ → Prop} [DecidablePred p]
-    (hl : l.Nodup) (hp : ∀ v ∈ l, p v) : (l.toFinset.subtype p).card = l.length := by
-  rw [← Finset.card_map (Function.Embedding.subtype p), Finset.subtype_map,
-    Finset.filter_eq_self.mpr fun v hv => hp v (List.mem_toFinset.mp hv),
-    List.toFinset_card_of_nodup hl]
-
 private theorem nodup_indepPart (G : Graph) : (indepPart G).Nodup :=
   G.nodup_distinctVertices.filter _
 
@@ -339,16 +323,14 @@ private theorem getD_reachStep_iterate (w : List Bool) {s : ℕ} {M : List (ℕ 
       u ∈ altLeft (BipartitePerfectMatching.graph w s) (edgeSet s M) t := by
   induction t generalizing u with
   | zero =>
-    simp only [Function.iterate_zero, id_eq, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range u.isLt, Option.map_some, Option.getD_some, Bool.not_eq_true',
+    simp only [Function.iterate_zero, id_eq, List.getD_map_range _ _ u.isLt, Bool.not_eq_true',
       Bool.eq_false_iff, ne_eq, List.any_eq_true, decide_eq_true_eq, mem_altLeft_zero,
       mem_matchedLeft, mem_edgeSet]
     exact not_congr ⟨fun ⟨⟨_, b⟩, he, h⟩ => ⟨⟨b, (hM _ he).2⟩, h ▸ he⟩,
       fun ⟨v, hv⟩ => ⟨_, hv, rfl⟩⟩
   | succ t ih =>
-    rw [Function.iterate_succ_apply', reachStep, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range u.isLt, Option.map_some, Option.getD_some, Bool.or_eq_true, ih u,
-      mem_altLeft_succ]
+    rw [Function.iterate_succ_apply', reachStep, List.getD_map_range _ _ u.isLt,
+      Bool.or_eq_true, ih u, mem_altLeft_succ]
     refine or_congr_right ?_
     simp only [List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.mem_range, mem_edgeSet,
       mem_altRight, BipartitePerfectMatching.graph]
@@ -363,32 +345,6 @@ private theorem getD_bipReach_iff (G : Graph) (u : Fin (bipSide G)) :
       u ∈ altLeft (BipartitePerfectMatching.graph (bipMat G) (bipSide G))
         (edgeSet (bipSide G) (bipMatch G)) (bipSide G) :=
   getD_reachStep_iterate _ (fun _ => lt_of_mem_maximumMatching) _ u
-
-private theorem altLeft_stable_card {L R : Type*} [Fintype L] [Fintype R]
-    [DecidableEq L] [DecidableEq R] (B : L × R → Bool) (M : Finset (L × R)) :
-    altLeft B M (Fintype.card L + 1) = altLeft B M (Fintype.card L) := by
-  have hstep : ∀ j, altLeft B M (j + 1) = altLeft B M j →
-      altLeft B M (j + 2) = altLeft B M (j + 1) := fun j h => by
-    ext u
-    rw [mem_altLeft_succ (j := j + 1), mem_altLeft_succ (j := j)]
-    simp only [mem_altRight, h, or_assoc, or_self]
-  have aux : ∀ t, altLeft B M (t + 1) = altLeft B M t ∨ t < (altLeft B M t).card := by
-    intro t
-    induction t with
-    | zero =>
-      rcases (altLeft B M 0).eq_empty_or_nonempty with h0 | h0
-      · exact Or.inl (by ext u; simp [mem_altLeft_succ, mem_altRight, h0])
-      · exact Or.inr h0.card_pos
-    | succ t ih =>
-      rcases ih with heq | hlt
-      · exact Or.inl (hstep t heq)
-      · by_cases heq : altLeft B M (t + 1) = altLeft B M t
-        · exact Or.inl (hstep t heq)
-        · have hss : altLeft B M t ⊂ altLeft B M (t + 1) :=
-            ssubset_iff_subset_ne.mpr ⟨altLeft_mono (Nat.le_succ t), Ne.symm heq⟩
-          exact Or.inr (by have := Finset.card_lt_card hss; omega)
-  exact (aux (Fintype.card L)).resolve_right
-    (not_lt.mpr (Finset.card_le_univ (altLeft B M (Fintype.card L))))
 
 private theorem bip_stable_and_matched (G : Graph) :
     let B := BipartitePerfectMatching.graph (bipMat G) (bipSide G)
@@ -431,7 +387,7 @@ private theorem mem_findCrown_crown_iff {G : Graph} {v : ℕ} :
 private theorem mem_indepPart_of_mem_crown {G : Graph} {v : ℕ} (hv : v ∈ (findCrown G).crown) :
     v ∈ indepPart G := by
   obtain ⟨i, hi, _, rfl⟩ := mem_findCrown_crown_iff.mp hv
-  exact getD_mem hi
+  exact List.getD_mem 0 hi
 
 private theorem mem_findCrown_head_iff {G : Graph} {v : ℕ} :
     v ∈ (findCrown G).head ↔
@@ -447,7 +403,7 @@ private theorem mem_altRight_bip_iff (G : Graph) (j : Fin (bipSide G)) :
   constructor
   · rintro ⟨i, hi, ha⟩
     obtain ⟨hiI, hjU, hadj⟩ := (adj_bipMatrix i.isLt j.isLt).mp ha
-    exact ⟨hjU, getD_mem hjU, _, ⟨i.val, hiI, (getD_bipReach_iff G i).mpr hi, rfl⟩, hadj⟩
+    exact ⟨hjU, List.getD_mem 0 hjU, _, ⟨i.val, hiI, (getD_bipReach_iff G i).mpr hi, rfl⟩, hadj⟩
   · rintro ⟨hjU, -, _, ⟨i, hiI, hr, rfl⟩, hadj⟩
     have his : i < bipSide G := lt_of_lt_of_le hiI (le_max_left _ _)
     exact ⟨⟨i, his⟩, (getD_bipReach_iff G ⟨i, his⟩).mp hr,
@@ -482,21 +438,15 @@ private theorem length_findCrown_head_eq_card (G : Graph) :
   symm
   refine Finset.card_bij (fun j _ => (approxCover G).getD j.val 0)
     (fun j hj => List.mem_toFinset.mpr ((mem_altRight_bip_iff G j).mp hj).2)
-    (fun j₁ hj₁ j₂ hj₂ h => Fin.ext (getD_injOn (nodup_approxCover G)
+    (fun j₁ hj₁ j₂ hj₂ h => Fin.ext (List.getD_inj_of_nodup (nodup_approxCover G) 0
       ((mem_altRight_bip_iff G j₁).mp hj₁).1 ((mem_altRight_bip_iff G j₂).mp hj₂).1 h))
     (fun v hv => ?_)
   have hvH : v ∈ (findCrown G).head := List.mem_toFinset.mp hv
-  obtain ⟨hjU, hget⟩ := getD_idxOf (mem_findCrown_head_iff.mp hvH).1
+  have hvU := (mem_findCrown_head_iff.mp hvH).1
+  have hjU : (approxCover G).idxOf v < (approxCover G).length := List.idxOf_lt_length_iff.mpr hvU
+  have hget : (approxCover G).getD ((approxCover G).idxOf v) 0 = v := List.getD_idxOf hvU 0
   refine ⟨⟨(approxCover G).idxOf v, lt_of_lt_of_le hjU (le_max_right _ _)⟩, ?_, hget⟩
   exact (mem_altRight_bip_iff G _).mpr ⟨hjU, hget.symm ▸ hvH⟩
-
-private theorem endpoints_perm_map_append {V : Type*} (L : List (V × V)) :
-    (endpoints L).Perm (L.map Prod.fst ++ L.map Prod.snd) := by
-  induction L with
-  | nil => exact List.Perm.refl []
-  | cons e L ih =>
-    change (e.1 :: e.2 :: endpoints L).Perm (e.1 :: (L.map Prod.fst ++ e.2 :: L.map Prod.snd))
-    exact (ih.cons e.2 |>.trans List.perm_middle.symm).cons e.1
 
 private theorem mem_bipEdges_iff {I U : List ℕ} {M : List (ℕ × ℕ)} {e : ℕ × ℕ} :
     e ∈ bipEdges I U M ↔
@@ -524,7 +474,7 @@ private theorem nodup_bipEdges_map_fst (G : Graph) :
     simp only [List.mem_map, List.mem_filter, List.mem_range, decide_eq_true_eq] at hx₁ hx₂
     obtain ⟨_, ⟨_, _, rfl⟩, rfl⟩ := hx₁
     obtain ⟨_, ⟨_, _, rfl⟩, heq⟩ := hx₂
-    exact hne (getD_injOn (nodup_indepPart G) hi₁ hi₂ heq.symm)
+    exact hne (List.getD_inj_of_nodup (nodup_indepPart G) 0 hi₁ hi₂ heq.symm)
 
 private theorem nodup_bipEdges_map_snd (G : Graph) :
     ((bipEdges (indepPart G) (approxCover G) (bipMatch G)).map Prod.snd).Nodup := by
@@ -533,14 +483,15 @@ private theorem nodup_bipEdges_map_snd (G : Graph) :
   refine ⟨fun i _ => ?_, List.nodup_range.imp_of_mem fun {i₁ i₂} hi₁ hi₂ hne => ?_⟩
   · rw [List.map_map]
     refine (List.nodup_range.filter _).map_on fun j₁ hj₁ j₂ hj₂ heq => ?_
-    exact getD_injOn (nodup_approxCover G) (List.mem_range.mp (List.mem_filter.mp hj₁).1)
+    exact List.getD_inj_of_nodup (nodup_approxCover G) 0
+      (List.mem_range.mp (List.mem_filter.mp hj₁).1)
       (List.mem_range.mp (List.mem_filter.mp hj₂).1) heq
   · intro x hx₁ hx₂
     rw [List.mem_range] at hi₁ hi₂
     simp only [List.mem_map, List.mem_filter, List.mem_range, decide_eq_true_eq] at hx₁ hx₂
     obtain ⟨_, ⟨j₁, ⟨hj₁U, hm₁⟩, rfl⟩, rfl⟩ := hx₁
     obtain ⟨_, ⟨j₂, ⟨hj₂U, hm₂⟩, rfl⟩, heq⟩ := hx₂
-    have hj : j₁ = j₂ := getD_injOn (nodup_approxCover G) hj₁U hj₂U heq.symm
+    have hj : j₁ = j₂ := List.getD_inj_of_nodup (nodup_approxCover G) 0 hj₁U hj₂U heq.symm
     subst hj
     have hjs : j₁ < bipSide G := lt_of_lt_of_le hj₁U (le_max_right _ _)
     have hi := hM.2.2 ⟨i₁, lt_of_lt_of_le hi₁ (le_max_left _ _)⟩
@@ -558,7 +509,7 @@ private theorem nodup_endpoints_bipEdges (G : Graph) :
   obtain ⟨i, hi, _, _, _, rfl⟩ := mem_bipEdges_iff.mp he₁
   obtain ⟨_, _, j, hj, _, rfl⟩ := mem_bipEdges_iff.mp he₂
   dsimp only at heq
-  exact (mem_indepPart.mp (getD_mem hi)).2 (heq ▸ getD_mem hj)
+  exact (mem_indepPart.mp (List.getD_mem 0 hi)).2 (heq ▸ List.getD_mem 0 hj)
 
 private theorem length_bipEdges_eq_card (G : Graph) :
     (bipEdges (indepPart G) (approxCover G) (bipMatch G)).length =
@@ -577,8 +528,8 @@ private theorem length_bipEdges_eq_card (G : Graph) :
   · obtain ⟨hi₁, hj₁, _⟩ := (adj_bipMatrix e₁.1.isLt e₁.2.isLt).mp (hM.1 e₁ he₁)
     obtain ⟨hi₂, hj₂, _⟩ := (adj_bipMatrix e₂.1.isLt e₂.2.isLt).mp (hM.1 e₂ he₂)
     obtain ⟨h1, h2⟩ := Prod.mk.inj h
-    exact Prod.ext (Fin.ext (getD_injOn (nodup_indepPart G) hi₁ hi₂ h1))
-      (Fin.ext (getD_injOn (nodup_approxCover G) hj₁ hj₂ h2))
+    exact Prod.ext (Fin.ext (List.getD_inj_of_nodup (nodup_indepPart G) 0 hi₁ hi₂ h1))
+      (Fin.ext (List.getD_inj_of_nodup (nodup_approxCover G) 0 hj₁ hj₂ h2))
   · obtain ⟨i, hiI, j, hjU, hm, rfl⟩ := mem_bipEdges_iff.mp (List.mem_toFinset.mp he)
     exact ⟨(⟨i, lt_of_lt_of_le hiI (le_max_left _ _)⟩,
       ⟨j, lt_of_lt_of_le hjU (le_max_right _ _)⟩), mem_edgeSet.mpr hm, rfl⟩
@@ -625,7 +576,7 @@ end Crown
 theorem nodup_findCrown_crown (G : Graph) : (findCrown G).crown.Nodup := by
   rw [Crown.findCrown_crown_eq]
   exact (List.nodup_range.filter _).map_on fun _ hi _ hj h =>
-    Crown.getD_injOn (Crown.nodup_indepPart G)
+    List.getD_inj_of_nodup (Crown.nodup_indepPart G) 0
       (List.mem_range.mp (List.mem_filter.mp hi).1)
       (List.mem_range.mp (List.mem_filter.mp hj).1) h
 
@@ -673,7 +624,9 @@ theorem isCrown_findCrown (G : Graph) :
             (Crown.indepPart G).getD u.val 0 ∈ (findCrown G).crown ∧
             G.toSimpleGraph.Adj v.val ((Crown.indepPart G).getD u.val 0) := by
       intro v hv
-      obtain ⟨hjU, hget⟩ := Crown.getD_idxOf (Crown.mem_findCrown_head_iff.mp hv).1
+      have hvU := (Crown.mem_findCrown_head_iff.mp hv).1
+      have hjU := List.idxOf_lt_length_iff.mpr hvU
+      have hget := List.getD_idxOf hvU 0
       have hjs : (approxCover G).idxOf v.val < Crown.bipSide G :=
         lt_of_lt_of_le hjU (le_max_right _ _)
       have hR := (Crown.mem_altRight_bip_iff G ⟨_, hjs⟩).mpr ⟨hjU, hget.symm ▸ hv⟩
@@ -699,11 +652,11 @@ theorem isCrown_findCrown (G : Graph) :
       obtain ⟨_, hm₁, huI₁, _, _⟩ := (hmate v₁ h₁).choose_spec
       obtain ⟨_, hm₂, huI₂, _, _⟩ := (hmate v₂ h₂).choose_spec
       have hu : (hmate v₁ h₁).choose = (hmate v₂ h₂).choose :=
-        Fin.ext (Crown.getD_injOn (Crown.nodup_indepPart G) huI₁ huI₂ heq)
+        Fin.ext (List.getD_inj_of_nodup (Crown.nodup_indepPart G) 0 huI₁ huI₂ heq)
       rw [← hu] at hm₂
       have hj := Fin.mk.inj (hmax.1.2.1 _ _ _ hm₁ hm₂)
-      have hg₁ := (Crown.getD_idxOf (Crown.mem_findCrown_head_iff.mp h₁).1).2
-      have hg₂ := (Crown.getD_idxOf (Crown.mem_findCrown_head_iff.mp h₂).1).2
+      have hg₁ := List.getD_idxOf (Crown.mem_findCrown_head_iff.mp h₁).1 0
+      have hg₂ := List.getD_idxOf (Crown.mem_findCrown_head_iff.mp h₂).1 0
       exact Subtype.ext (by rw [← hg₁, ← hg₂, hj])
 
 /-- The matching returned by `findCrown` has pairwise distinct endpoints. -/
@@ -725,8 +678,8 @@ theorem mem_findCrown_matching {G : Graph} {e : ℕ × ℕ} (he : e ∈ (findCro
     have his : i < Crown.bipSide G := lt_of_lt_of_le hiI (le_max_left _ _)
     have hjs : j < Crown.bipSide G := lt_of_lt_of_le hjU (le_max_right _ _)
     have ha := hM.1 (⟨i, his⟩, ⟨j, hjs⟩) (BipartitePerfectMatching.mem_edgeSet.mpr hm)
-    exact ⟨(Crown.mem_indepPart.mp (Crown.getD_mem hiI)).1,
-      mem_vertices_of_mem_approxCover (Crown.getD_mem hjU),
+    exact ⟨(Crown.mem_indepPart.mp (List.getD_mem 0 hiI)).1,
+      mem_vertices_of_mem_approxCover (List.getD_mem 0 hjU),
       ((Crown.adj_bipMatrix his hjs).mp ha).2.2⟩
   · obtain ⟨hd, hne⟩ := mem_greedyMatching he
     obtain ⟨hE, h1, h2⟩ := mem_declaredEdges.mp hd
@@ -745,7 +698,7 @@ theorem exists_isMatchingInto_findCrown_matching (G : Graph) :
     fun _ => mem_findCrown_matching
   generalize (findCrown G).matching = L at hndL hadjL ⊢
   obtain ⟨hnd₁, hnd₂, hdisj⟩ :=
-    List.nodup_append.mp ((Crown.endpoints_perm_map_append L).nodup_iff.mp hndL)
+    List.nodup_append.mp ((endpoints_perm_map_append L).nodup_iff.mp hndL)
   let A := (L.map Prod.fst).toFinset.subtype (· ∈ G.vertices)
   let B := (L.map Prod.snd).toFinset.subtype (· ∈ G.vertices)
   have hex : ∀ a : {v // v ∈ G.vertices}, a ∈ A → ∃ b, (a.val, b) ∈ L := fun a ha => by
@@ -772,9 +725,9 @@ theorem exists_isMatchingInto_findCrown_matching (G : Graph) :
       (hj := by simpa using hj)).mp hs
     subst hij
     exact Subtype.ext (Prod.mk.inj (hi_eq.symm.trans hj_eq)).1
-  · rw [Crown.card_toFinset_subtype hnd₁ fun _ hv => by
-      obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv
-      exact (hadjL _ he).1, List.length_map]
+  · rw [Finset.card_subtype, Finset.filter_eq_self.mpr fun _ hv => by
+      obtain ⟨e, he, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hv)
+      exact (hadjL _ he).1, List.toFinset_card_of_nodup hnd₁, List.length_map]
 
 /-- The head of the crown returned by `findCrown` is no larger than its witness matching. -/
 theorem length_findCrown_head_le_matching (G : Graph) :
@@ -864,12 +817,12 @@ private theorem vertexCoverNum_relabelGraph (G : Graph) {vs : List ℕ} (hvs : v
     (relabelGraph G vs).induced.vertexCoverNum =
       (⟨vs, G.edges⟩ : Graph).induced.vertexCoverNum := by
   refine SimpleGraph.vertexCoverNum_congr
-    { toFun := fun i => ⟨vs.getD i.val 0, getD_mem (List.mem_range.mp i.prop)⟩
-      invFun := fun v => ⟨vs.idxOf v.val, List.mem_range.mpr (getD_idxOf v.prop).1⟩
+    { toFun := fun i => ⟨vs.getD i.val 0, List.getD_mem 0 (List.mem_range.mp i.prop)⟩
+      invFun := fun v => ⟨vs.idxOf v.val, List.mem_range.mpr (List.idxOf_lt_length_iff.mpr v.prop)⟩
       left_inv := fun i => Subtype.ext (by
         have hi := List.mem_range.mp i.prop
         simp [List.getD_eq_getElem?_getD, hi, hvs.idxOf_getElem])
-      right_inv := fun v => Subtype.ext (getD_idxOf v.prop).2
+      right_inv := fun v => Subtype.ext (List.getD_idxOf v.prop 0)
       map_rel_iff' := fun {i j} => ?_ }
   have hi : i.val < vs.length := List.mem_range.mp i.prop
   have hj : j.val < vs.length := List.mem_range.mp j.prop
@@ -934,8 +887,10 @@ private theorem reduceInv_step (x : VertexCoverInstance) {i : ℕ} {st : ReduceS
     have hHle : (findCrown H).head.length ≤ st.k :=
       (length_findCrown_head_le_matching H).trans hMle
     have hHcard : ((findCrown H).head.toFinset.subtype (· ∈ H.vertices)).card =
-        (findCrown H).head.length :=
-      card_toFinset_subtype (nodup_findCrown_head H) fun _ => mem_vertices_of_mem_findCrown_head
+        (findCrown H).head.length := by
+      rw [Finset.card_subtype, Finset.filter_eq_self.mpr fun _ hv =>
+        mem_vertices_of_mem_findCrown_head (List.mem_toFinset.mp hv),
+        List.toFinset_card_of_nodup (nodup_findCrown_head H)]
     have hrule := (isCrown_findCrown H).vertexCoverNum_le_iff (k := st.k)
     rw [hHcard, vertexCoverNum_filter_eq] at hrule
     have hCpos : 0 < (findCrown H).crown.length := by
@@ -965,18 +920,10 @@ private theorem reduceInv_reduce (x : VertexCoverInstance) :
       (fun _ ih => Function.iterate_succ_apply' .. ▸ reduceInv_step x ih) i
   exact aux _
 
-private theorem two_mul_sum_range (m : ℕ) : 2 * (List.range m).sum = m * (m - 1) := by
-  induction m with
-  | zero => rfl
-  | succ m ih =>
-    rw [List.range_succ, List.sum_append, List.sum_singleton, Nat.mul_add, ih]
-    cases m with
-    | zero => rfl
-    | succ m => simp only [Nat.add_sub_cancel]; ring
-
 private theorem two_mul_length_relabelGraph_edges_le (G : Graph) (vs : List ℕ) :
     2 * (relabelGraph G vs).edges.length ≤ vs.length * (vs.length - 1) := by
-  rw [← two_mul_sum_range vs.length]
+  rw [← Finset.sum_range_id_mul_two vs.length, Nat.mul_comm _ 2,
+    ← List.sum_map_range_eq_sum_range vs.length (fun i => i), List.map_id']
   refine Nat.mul_le_mul_left 2 ?_
   rw [relabelGraph, List.length_flatMap]
   have hle : ∀ l : List ℕ,
