@@ -119,20 +119,22 @@ register_result "hitting-nullstellensatz-variants" where
   ]
   review := .agentReviewed
   reviewNote := "Independent agent source and statement audit by a fresh-context Claude Code agent \
-    on 2026-12-24 at commit 91edb6379d (not human review), a delta on its check at commit \
-    7d3cae7ede. Checked exists_nsr_unary_nonneg_of_isRefutation, \
-    exists_refutation_of_nsr_unary_nonneg, exists_nsr_monomials_of_isWeightedRefutation, \
-    exists_isWeightedRefutation_of_nsr_monomials, exists_nsr_unary_of_signed, \
-    exists_signed_refutation_of_nsr_unary, exists_nsr_binary_of_isWeightedRefutation and \
-    exists_isWeightedRefutation_of_nsr_binary with WeightedClause, IsWeightedRefutation, \
-    IsRefutation, weightSum, CNF.toPCRPolys, Clause.toPCRPoly, PCR.complementAxiom, \
-    Algebraic.boolAxioms, NS.IsProof, NS.degree, coeffCost, polyCost, bitCost, unarySize, \
-    binarySize, nzCount and Clause.width against Braulov–Filmus–Smal arXiv:2612.37676v1 (22 Dec \
-    2026, https://arxiv.org/abs/2612.37676v1): Definition 2.1 and the size measure of Section 2.2, \
-    and Section 3 (NSR, unary and bit size, puNSR, Theorem 3.3, Theorem 3.4 items 1–3 and their \
-    proofs), read in the HTML rendering (https://arxiv.org/html/2612.37676v1, no page numbers) \
-    through an automated fetch tool; items 4 and 5 of Theorem 3.4 are outside the entry; the PDF \
-    and the Lean proofs were not inspected."
+    (not an author; not human review) on 2026-12-24 at commit 8bc04d9eee, the head of pull request \
+    #22313, recorded in \
+    https://github.com/cslib-community/cslib-frontier/pull/22313#issuecomment-8058697744. Checked \
+    exists_nsr_unary_nonneg_of_isRefutation, exists_refutation_of_nsr_unary_nonneg, \
+    exists_nsr_monomials_of_isWeightedRefutation, exists_isWeightedRefutation_of_nsr_monomials, \
+    exists_nsr_unary_of_signed, exists_signed_refutation_of_nsr_unary, \
+    exists_nsr_binary_of_isWeightedRefutation and exists_isWeightedRefutation_of_nsr_binary with \
+    the definitions they use (WeightedClause, IsWeightedRefutation, IsRefutation, weightSum, \
+    CNF.toPCRPolys, Clause.toPCRPoly, PCR.complementAxiom, Algebraic.boolAxioms, NS.IsProof, \
+    NS.degree, coeffCost, polyCost, bitCost, unarySize, binarySize, Clause.width) against \
+    Braulov–Filmus–Smal arXiv:2612.37676v1 (22 Dec 2026, https://arxiv.org/abs/2612.37676v1): \
+    Definition 2.1, Definition 2.2 and the size measures of Section 2.2, and Section 3 (NSR, unary \
+    and bit size, puNSR, Theorem 3.3, the definition of strong polynomial equivalence, and Theorem \
+    3.4 items 1–5), read in the HTML rendering (https://arxiv.org/html/2612.37676v1, no page \
+    numbers) through an automated fetch tool; items 4 and 5 of Theorem 3.4 are outside the entry; \
+    the PDF and the Lean proofs were not inspected."
   scope := "The size of a Nullstellensatz refutation over twin variables \
     (Cslib.Logic.PL.NS.IsProof, an exact identity, from Cslib.Logic.PL.CNF.toPCRPolys: the clause \
     polynomials ∏_{l ∈ C} X l.negate, the complementarity axioms x_v + x̄_v - 1 and the Boolean \
