@@ -551,7 +551,7 @@ theorem buildTraceCheck_predSearchComplete (hD : D.ChildrenEarlier) (hB : D.Wire
 
 /-- **Sorter of the memory checker.** Let `D` have its children before their parents and satisfy
 `Dag.GateOutputArities`, let `K` be a valid cache for it, and let `1 ≤ d`. If the state after
-`DagState.buildTraceCheck` of depth `d` sits in `D`, then following the later parts of three
+`DagState.buildTraceCheck` of depth `d` sits in `D`, then following the earlier parts of three
 compositions from its root reaches the root of its sorter, which satisfies `Dag.SortLeafSpec` at
 depth `d` on records of `(a + d) + ((a + (w + w)) + 1)` wires. -/
 theorem buildTraceCheck_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutputArities)
@@ -564,6 +564,6 @@ theorem buildTraceCheck_sortLeafSpec (hD : D.ChildrenEarlier) (hA : D.GateOutput
   dsimp only [DagState.buildTraceCheck, DagState.buildBitonicSort] at hIn ⊢
   peel_pushes hIn => [_h1x, h2x, _h3x, h4x, _h5x, _h6x, _h7x, h8x]
   simp only [compChild?, h8x, h4x, h2x, Option.some.injEq, exists_and_left, exists_eq_left']
-  exact buildSortTrace_sortLeafSpec hD hA hK (by omega) hd hIn
+  exact buildSortTrace_sortLeafSpec hD hA hK hd hIn
 
 end Cslib.Circuits.Boolean.Dag
