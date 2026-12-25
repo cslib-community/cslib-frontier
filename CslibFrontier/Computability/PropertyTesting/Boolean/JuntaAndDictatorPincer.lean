@@ -35,10 +35,13 @@ import Mathlib.Tactic.Positivity
 /-!
 # Dimension-Free `k`-Junta Testing, Chockler–Gutfreund Adaptive LBs, and Dictatorship Testing
 
-1. **FKRSS / Blais dimension-free `k`-junta tester (`blockInfluence`, `juntaTest`)**
-   [FischerKindlerRonSafraSamorodnitsky2004] [Blais2009]:
-   Fourier identity, monotonicity, subadditivity, random `r`-partition lemma, and
-   `O(k ^ 6 / ε ^ 3)` non-adaptive one-sided tester independent of `Fintype.card ι`.
+1. **Dimension-free `k`-junta tester (`blockInfluence`, `juntaTest`)**
+   (Boolean-cube variant of the size test in [FischerKindlerRonSafraSamorodnitsky2004],
+   Section 3 and Section 3.1; related adaptive tester in [Blais2009], Lemma 3.1 /
+   Section 3.1 / Theorem 1.1):
+   Fourier identity, monotonicity, subadditivity, random `r`-partition lemma on the
+   uniform Boolean cube with explicit parameters and a second-moment bound, and an
+   `O((k + 1) ^ 6 / ε ^ 3)` non-adaptive one-sided tester independent of `Fintype.card ι`.
 2. **Chockler–Gutfreund adaptive `k`-junta lower bounds (`chocklerGutfreund_adaptive_lower`)**
    [ChocklerGutfreund2004] [Yao1977]:
    exact `k + 1` one-sided and unconditional `k + 1 ≤ 7 * μ.depth` two-sided adaptive lower bounds
@@ -205,7 +208,7 @@ theorem exists_dependsOn_relDist_le_blockInfluence_compl (f : (ι → Bool) → 
     simp only [mem_filter, mem_univ, true_and, ← not_subset_compl_iff_inter_nonempty, compl_compl]
   linarith
 
-/-! ### Random `r`-partition lemma (FKRSS 2004 / Blais 2009) -/
+/-! ### Random `r`-partition lemma (Boolean-cube variant of FKRSS 2004, Section 3.1) -/
 
 private theorem expect_eval_eq_const {r : ℕ} (hr : 0 < r) (i : ι) (b : Fin r) :
     (𝔼 π : ι → Fin r, if π i = b then (1 : ℝ) else 0) = 1 / (r : ℝ) := by
@@ -543,8 +546,11 @@ private theorem expect_few_blocks_of_few_heavy {k r : ℕ} {f : (ι → Bool) �
     _ ≤ 1 / 4 := by norm_num
 
 open scoped Classical in
-/-- **FKRSS / Blais random `r`-partition lemma** (`r = ⌈64 * (k + 1) ^ 2 / ε⌉₊`)
-[FischerKindlerRonSafraSamorodnitsky2004] [Blais2009]. -/
+/-- **Random `r`-partition lemma on the uniform Boolean cube** (`r = ⌈64 * (k + 1) ^ 2 / ε⌉₊`,
+`θ = ε / (16 * (k + 1) * r)`). This is a Boolean-cube variant of the partition analysis in
+[FischerKindlerRonSafraSamorodnitsky2004] (Section 3 and Section 3.1), using explicit
+parameters and a second-moment (Chebyshev) bound in the few-heavy-coordinates case; see
+[Blais2009] (Lemma 3.1 / Section 3.1 / Theorem 1.1) for the related adaptive junta tester. -/
 theorem card_partitions_many_influential_blocks {k : ℕ} {f : (ι → Bool) → Bool} {ε : ℝ}
     (hε0 : 0 < ε) (hε1 : ε ≤ 1)
     (hfar : ∀ g : (ι → Bool) → Bool, IsJunta k g →
@@ -589,8 +595,9 @@ theorem card_partitions_many_influential_blocks {k : ℕ} {f : (ι → Bool) →
 /-! ### Dimension-free one-sided `k`-junta tester -/
 
 variable (ι) in
-/-- **Dimension-free one-sided non-adaptive `k`-junta `PCP.LocalTest`** (`2 * r * s` queries)
-[FischerKindlerRonSafraSamorodnitsky2004]. -/
+/-- **Dimension-free one-sided non-adaptive `k`-junta `PCP.LocalTest`** (`2 * r * s` queries),
+a Boolean-cube variant of the FKRSS size test [FischerKindlerRonSafraSamorodnitsky2004]
+(Section 3 and Section 3.1). -/
 @[expose] def juntaTest (k r s : ℕ) :
     PCP.LocalTest (ι → Bool) ((ι → Fin r) × (Fin r → Fin s → (ι → Bool) × (ι → Bool)))
       (Fin r × Fin s × Bool) Bool where
@@ -725,8 +732,12 @@ private theorem juntaTest_good_partition_accept_le {k r s : ℕ} {f : (ι → Bo
     _ = (#B : ℝ) * (1 / (16 * (k + 1 : ℝ))) := by simp
     _ = 1 / 16 := by rw [hB_card, Nat.cast_add, Nat.cast_one]; field_simp
 
-/-- **Dimension-free one-sided `k`-junta testing theorem** (`O(k ^ 6 / ε ^ 3)` queries)
-[FischerKindlerRonSafraSamorodnitsky2004] [Blais2009]. -/
+/-- **Dimension-free one-sided non-adaptive `k`-junta testing theorem**
+(`O((k + 1) ^ 6 / ε ^ 3)` queries, covering `k = 0`). Formalizes a Boolean-cube variant of
+the FKRSS size test [FischerKindlerRonSafraSamorodnitsky2004] (Section 3 and Section 3.1)
+with explicit parameters `r = ⌈64 * (k + 1) ^ 2 / ε⌉₊`, `s = ⌈512 * (k + 1) ^ 2 * r / ε⌉₊`,
+and a second-moment partition bound on the uniform Boolean cube; see [Blais2009]
+(Lemma 3.1 / Section 3.1 / Theorem 1.1) for the related adaptive junta tester. -/
 theorem juntaTest_complete_and_sound (k : ℕ) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1) :
     let r := ⌈64 * ((k + 1 : ℝ) ^ 2) / ε⌉₊
     let s := ⌈512 * ((k + 1 : ℝ) ^ 2) * (r : ℝ) / ε⌉₊

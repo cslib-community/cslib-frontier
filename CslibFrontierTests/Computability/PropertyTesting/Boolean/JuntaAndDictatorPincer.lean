@@ -93,6 +93,20 @@ theorem decidable_accepts_witnesses :
       (fun _ => 0, fun _ _ => (0, 0)) (fun _ => false)) = true := by
   decide
 
+/-- Sum over `BitString 2` as the sum over its four explicit bitstrings. -/
+private theorem sum_bitString2 {M : Type*} [AddCommMonoid M] (P : BitString 2 → M) :
+    (∑ x : BitString 2, P x) =
+      P ![false, false] + P ![false, true] + P ![true, false] + P ![true, true] := by
+  let e : BitString 2 ≃ Bool × Bool :=
+    { toFun := fun x => (x 0, x 1)
+      invFun := fun p => ![p.1, p.2]
+      left_inv := fun x => funext fun i => by fin_cases i <;> rfl
+      right_inv := fun ⟨_, _⟩ => rfl }
+  rw [Fintype.sum_equiv e P (fun p => P ![p.1, p.2]) fun x => congrArg P (e.left_inv x).symm,
+    Fintype.sum_prod_type]
+  simp only [Fintype.sum_bool]
+  ac_rfl
+
 /-- Concrete `blockInfluence` values (`1` on `{0}`, `0` on `{1}` for `dict0`), singleton
 influence bridge, monotonicity, subadditivity, and junta-distance witnesses. -/
 theorem blockInfluence_and_juntaDist_witnesses :
@@ -107,21 +121,9 @@ theorem blockInfluence_and_juntaDist_witnesses :
         blockInfluence ({0} : Finset (Fin 2))ᶜ dict0 / 2 := by
   have hdict0_0 : blockInfluence ({0} : Finset (Fin 2)) dict0 = 1 := by
     unfold blockInfluence dict0
-    let e : BitString 2 ≃ Bool × Bool :=
-      { toFun := fun x => (x 0, x 1)
-        invFun := fun p => ![p.1, p.2]
-        left_inv := fun x => funext fun i => by fin_cases i <;> rfl
-        right_inv := fun ⟨_, _⟩ => rfl }
-    have hexp (f : BitString 2 → ℝ) :
-        (𝔼 x : BitString 2, f x) =
-          (f ![false, false] + f ![false, true] + f ![true, false] + f ![true, true]) / 4 := by
-      rw [Fintype.expect_eq_sum_div_card,
-        Fintype.sum_equiv e f (fun p => f ![p.1, p.2]) fun x => congrArg f (e.left_inv x).symm,
-        Fintype.sum_prod_type]
-      simp only [Fintype.sum_bool, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-      norm_num
-      ring
-    simp only [hexp, Finset.piecewise, mem_singleton, ↓reduceIte, Matrix.cons_val_zero]
+    simp only [Fintype.expect_eq_sum_div_card, sum_bitString2,
+      Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Finset.piecewise, mem_singleton, ↓reduceIte, Matrix.cons_val_zero]
     norm_num
   have hdict0_1 : blockInfluence ({1} : Finset (Fin 2)) dict0 = 0 := by
     unfold blockInfluence dict0
@@ -134,20 +136,6 @@ theorem blockInfluence_and_juntaDist_witnesses :
   obtain ⟨_, _, hsub⟩ := blockInfluence_fourier_and_subadditive xor2 {0} {1}
   exact ⟨hdict0_0, hdict0_1, blockInfluence_singleton dict0 0, hmono (subset_univ _), hsub,
     exists_dependsOn_relDist_le_blockInfluence_compl dict0 {0}⟩
-
-/-- Sum over `BitString 2` as the sum over its four explicit bitstrings. -/
-private theorem sum_bitString2 (P : BitString 2 → ℕ) :
-    (∑ x : BitString 2, P x) =
-      P ![false, false] + P ![false, true] + P ![true, false] + P ![true, true] := by
-  let e : BitString 2 ≃ Bool × Bool :=
-    { toFun := fun x => (x 0, x 1)
-      invFun := fun p => ![p.1, p.2]
-      left_inv := fun x => funext fun i => by fin_cases i <;> rfl
-      right_inv := fun ⟨_, _⟩ => rfl }
-  rw [Fintype.sum_equiv e P (fun p => P ![p.1, p.2]) fun x => congrArg P (e.left_inv x).symm,
-    Fintype.sum_prod_type]
-  simp only [Fintype.sum_bool]
-  omega
 
 /-- Helper: `xor2` is `1 / 2`-far from every `1`-junta on `BitString 2`. -/
 private theorem xor2_far_from_one_junta (g : BitString 2 → Bool) (hg : IsJunta 1 g) :
