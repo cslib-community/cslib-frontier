@@ -33,9 +33,10 @@ then the rank `R` of the flattening of `z` satisfies
 
 The source takes `r` to be the rank of the flattening of `Y` and states that it is the product of
 the crossing sizes. Here `r` is that product. The second theorem, with `z = Y` and `g = 0`,
-shows that the flattening of `Y` has rank at least `r`; the reverse inequality is not proved
-here. The source fixes a cut with two nonempty sides, while `c` here is arbitrary: with an
-empty side no index crosses and `r = 1`.
+shows that the flattening of `Y` has rank at least `r`. Equality, and the theorem with `r` the
+rank, are `Cslib.PartyTensor.rank_toMatrix_push_sharedIndices` and
+`Cslib.PartyTensor.rank_bound_sharedIndices_rank`. The source fixes a cut with two nonempty
+sides, while `c` here is arbitrary: with an empty side no index crosses and `r = 1`.
 
 ## Main definitions
 
