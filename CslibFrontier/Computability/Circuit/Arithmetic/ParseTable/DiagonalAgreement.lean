@@ -7,9 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.AugmentedFreeDiagram
+public import CslibFrontier.Computability.WordRAM.Trace.AugmentedFreeSites
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.BinaryColumn
 public import CslibFrontier.Computability.WordRAM.Trace.BinaryJobs
+public import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramRows
 import CslibFrontier.Computability.WordRAM.Trace.VerifierDiagramContraction
 
 /-!
@@ -63,7 +64,7 @@ open Cslib.WordRAM.RegisterTrace.Compiler.PairSweep
 open Cslib.WordRAM.RegisterTrace.Compiler.PublicWiring
 open Cslib.WordRAM.RegisterTrace.BinaryChoice
 open Cslib.WordRAM.Probe.NativeTraceCheck
-open CartierRow RecordWords
+open CartierRow
 
 /-- The two identities of a diagonal verifier at the seed `seed`, modulo `q`. There are advice
 writes `advice src` for every source, which leave the cell `2 ^ (w + 1)` zero, and coefficients
