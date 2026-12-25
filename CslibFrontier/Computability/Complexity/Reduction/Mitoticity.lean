@@ -18,40 +18,48 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Polynomial-time many-one autoreducibility equals mitoticity
 
-Formalizes Theorem 3.1 of [Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]
-(using Definitions 2.1–2.2 from
-`CslibFrontier.Computability.Complexity.Reduction.Autoreducibility`): for every set whose
-complement has at least two elements, polynomial-time many-one autoreducibility coincides with
-polynomial-time many-one mitoticity (`polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic`).
+Proves a native encoded-carrier equivalence between polynomial-time many-one autoreducibility and
+polynomial-time many-one mitoticity (`polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic`)
+for every set `A : Set α` over an arbitrary carrier `α : Type` with injective bit-string encoding
+`encA : α ↪ List Bool`, assuming `Aᶜ` has at least two distinct elements.
 
-As an adaptation of Theorem 3.1, the forward implication
-(`PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic`)
-only requires a nonempty complement (`Aᶜ.Nonempty`), whereas the converse
-(`PolyTimeManyOneMitotic.polyTimeManyOneAutoreducible` in `Autoreducibility.lean`, following the
-construction credited historically to [Ambos-Spies][AmbosSpies1984]) requires two distinct
-nonmembers to supply a fixed-point-free fallback. The `Aᶜ.Nonempty` hypothesis is sharp over
-carriers with at least two elements (`not_polyTimeManyOneMitotic_univ` holds over any nonempty
-carrier), and `not_polyTimeManyOneMitotic_singleton` shows that singletons are never
-polynomial-time many-one mitotic.
+## Source and adaptations
 
-Following the separator-and-flip characterization of Proposition 3.2 in
-[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], given a polynomial-time
-fixed-point-free autoreduction `f` with super-doubling polynomial length bound `p`, we partition
-`α` into three polynomial-time regions: (1) length-increasing edges colored by parity of the
-`p`-tower interval, (2) equal-length edges colored with at most nine colors numbered `0`–`8` in
-`2 * Nat.logStar (n + 1) + 1` rounds by `Mitoticity.ColeVishkin.cvColor` (an algorithmic
-adaptation assigning `1`–`8` to active vertices satisfying `(encA (f a)).length = (encA a).length`
-and `(encA (f (f a))).length = (encA (f a)).length`, and `0` to equal-length sinks), and
-(3) length-decreasing edges colored by descent parity to the first non-decreasing vertex. This
-yields a `P`-separator `S` and a polynomial-time `A`-preserving map that flips `S`-membership.
+This module is an independent native multitape / encoded-carrier formulation crediting the
+three-region partition construction of
+[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]
+(author manuscript, §3; journal pagination unchecked) for the forward implication, and
+[Ambos-Spies][AmbosSpies1984] for the converse
+(`PolyTimeManyOneMitotic.polyTimeManyOneAutoreducible` in
+`CslibFrontier.Computability.Complexity.Reduction.Autoreducibility`). Exact endpoint
+correspondence with the string-language edition of
+[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008] is left open, with the following
+material differences:
+
+* **Encoded carriers and machine model:** instances range over an arbitrary `α : Type` with
+  injective bit-string encoding `encA : α ↪ List Bool` rather than words over a fixed finite
+  alphabet, and polynomial time is `Turing.MultiTapeTM.ComputableInPolyTime`.
+* **One-nonmember forward sharpening:** `PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic`
+  requires only a nonempty complement (`Aᶜ.Nonempty`) for the constant fallback in the two reverse
+  reductions, whereas the converse requires two distinct nonmembers to avoid fixed points. Sharpness
+  over nonempty carriers (`not_polyTimeManyOneMitotic_univ`) and the singleton obstruction
+  (`not_polyTimeManyOneMitotic_singleton`) are proved explicitly.
+* **Shifted 9-color Cole–Vishkin partition:** given a polynomial-time fixed-point-free
+  autoreduction `f` with super-doubling polynomial length bound `p`, `α` is partitioned into
+  (1) length-increasing edges colored by parity of the `p`-tower interval, (2) equal-length edges
+  colored with at most nine colors `0`–`8` in `2 * Nat.logStar (n + 1) + 1` rounds by
+  `Cslib.Complexity.Mitoticity.cvColor` (`1`–`8` on active vertices satisfying
+  `(encA (f a)).length = (encA a).length` and `(encA (f (f a))).length = (encA (f a)).length`, and
+  `0` on equal-length sinks), and (3) length-decreasing edges colored by descent parity to the first
+  non-decreasing vertex. The `P`-separator and membership-preserving flip map are built directly
+  inside `PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic`.
 
 ## Main results
 
-* `Cslib.Complexity.PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic`: adaptation of the
-  forward direction of Theorem 3.1 requiring only `Aᶜ.Nonempty`.
-* `Cslib.Complexity.polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic`: equivalence whenever
-  `Aᶜ` has at least two distinct elements ([Glaßer, Pavan, Selman and
-  Zhang][GlasserPavanSelmanZhang2008], Theorem 3.1).
+* `Cslib.Complexity.PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic`: native encoded-carrier
+  forward implication under `Aᶜ.Nonempty`.
+* `Cslib.Complexity.polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic`: native
+  encoded-carrier equivalence whenever `Aᶜ` has at least two distinct elements.
 * `Cslib.Complexity.not_polyTimeManyOneMitotic_univ`: sharpness obstruction for `Aᶜ.Nonempty`
   (`Set.univ` is never `m`-mitotic over a nonempty carrier).
 * `Cslib.Complexity.not_polyTimeManyOneMitotic_singleton`: boundary obstruction showing that
@@ -612,9 +620,9 @@ private theorem computableInPolyTime_flip {c d : ℕ} {f : α → α}
 /-! ### Main equivalence theorems -/
 
 /-- **Every polynomial-time many-one autoreducible set with nonempty complement is
-polynomial-time many-one mitotic** (an adaptation of
-[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], Theorem 3.1 and Proposition 3.2,
-sharpened to a single nonmember in the forward direction). The nonemptiness of `Aᶜ` is sharp over
+polynomial-time many-one mitotic** (native encoded-carrier formulation crediting the three-region
+construction of [Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], requiring only a
+single nonmember `Aᶜ.Nonempty` in the forward direction). The nonemptiness of `Aᶜ` is sharp over
 carriers with at least two elements (`Set.univ` is autoreducible yet not mitotic over such
 carriers; `not_polyTimeManyOneMitotic_univ` holds over any nonempty carrier). -/
 theorem PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic
@@ -648,9 +656,9 @@ theorem PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic
   · cases hsa : s a <;> simp [hsa, hn₀']
 
 /-- **Equivalence of polynomial-time many-one autoreducibility and mitoticity** for every set whose
-complement has at least two elements
-([Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], Theorem 3.1; historical converse
-due to [Ambos-Spies][AmbosSpies1984]). -/
+complement has at least two elements, in the native encoded-carrier multitape model (crediting the
+constructions of [Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008] and
+[Ambos-Spies][AmbosSpies1984]). -/
 theorem polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic
     {n₀ n₁ : α} (hn₀ : n₀ ∉ A) (hn₁ : n₁ ∉ A) (hne : n₀ ≠ n₁) :
     PolyTimeManyOneAutoreducible encA A ↔ PolyTimeManyOneMitotic encA A := by

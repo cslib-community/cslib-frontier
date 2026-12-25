@@ -24,17 +24,19 @@ private def headTrueSet : Set (List Bool) :=
 private theorem headTrueSet_mem_P : headTrueSet ∈ P encBits :=
   ⟨fun w => w.headD false, by fun_prop, fun _ => Iff.rfl⟩
 
-example : PolyTimeManyOneAutoreducible encBits headTrueSet :=
+private theorem headTrueSet_polyTimeManyOneAutoreducible :
+    PolyTimeManyOneAutoreducible encBits headTrueSet :=
   PolyTimeManyOneAutoreducible.of_two_mem_two_notMem headTrueSet_mem_P
     (y₀ := [true]) (y₁ := [true, false]) rfl rfl (by decide)
     (n₀ := []) (n₁ := [false]) (fun h => by cases h) (fun h => by cases h) (by decide)
 
+example : PolyTimeManyOneAutoreducible encBits headTrueSet :=
+  headTrueSet_polyTimeManyOneAutoreducible
+
 example : PolyTimeManyOneMitotic encBits headTrueSet :=
   (polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic
     (n₀ := []) (n₁ := [false]) (fun h => by cases h) (fun h => by cases h) (by decide)).mp
-    (PolyTimeManyOneAutoreducible.of_two_mem_two_notMem headTrueSet_mem_P
-      (y₀ := [true]) (y₁ := [true, false]) rfl rfl (by decide)
-      (n₀ := []) (n₁ := [false]) (fun h => by cases h) (fun h => by cases h) (by decide))
+    headTrueSet_polyTimeManyOneAutoreducible
 
 -- `Set.univ` over `List Bool` is polynomial-time many-one autoreducible yet not mitotic, showing
 -- sharpness of the nonempty-complement hypothesis.

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 import Batteries.Data.Nat.Bitwise.Lemmas
-import CslibFrontier.Computability.Distributed.OrientedCycle.ColeVishkin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -19,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 import CslibFrontier.Foundations.Data.Nat.Power
 
 /-!
@@ -34,8 +34,9 @@ strictly positive colors `1`–`8`, while vertices failing either condition act 
 
 Shifting active colors by `+ 1` (`1`–`8` vs. sink `0`) adapts the Cole–Vishkin bit-reduction step
 ([Cole and Vishkin][ColeVishkin1986]) so equal-length sinks remain isolated from active vertices in
-`CslibFrontier.Computability.Complexity.Reduction.Mitoticity`
-([Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008], Theorem 3.1).
+`CslibFrontier.Computability.Complexity.Reduction.Mitoticity`, following the coloring construction
+of [Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008] (using `cvColor_eq_zero_iff` for
+the exact sink boundary).
 
 ## Main results
 
@@ -43,6 +44,7 @@ Shifting active colors by `+ 1` (`1`–`8` vs. sink `0`) adapts the Cole–Vishk
   `0`–`8` (`1`–`8` on active equal-length vertices, `0` on sinks).
 * `Cslib.Complexity.Mitoticity.cvColor_lt_nine`, `Cslib.Complexity.Mitoticity.cvColor_ne`:
   color bound `< 9` and edge-local properness whenever `f a ≠ a` at an active vertex.
+* `Cslib.Complexity.Mitoticity.cvColor_eq_zero_iff`: exact characterization of sink color `0`.
 * `Cslib.Complexity.Mitoticity.computableInPolyTime_cvColor`: polynomial-time computability.
 
 ## References
@@ -83,7 +85,7 @@ private theorem cvStep_ne_of_ne {a b c : ℕ} (hab : a ≠ b) :
     cvStep a b ≠ cvStep b c := by
   have hto (p : Bool) : (if p = true then 1 else 0) = p.toNat := by cases p <;> rfl
   intro heq
-  apply Cslib.Distributed.OrientedCycle.two_mul_add_testBit_ne (testBit_log_xor_ne hab)
+  apply Cslib.ForMathlib.Nat.two_mul_add_testBit_ne (testBit_log_xor_ne hab)
   simpa only [cvStep, hto] using Nat.succ.inj heq
 
 private theorem cvStep_lt_two_mul_add_one {a b m : ℕ} (hm : 0 < m)
@@ -425,6 +427,54 @@ theorem cvColor_ne {a : α} (hne : f a ≠ a)
     cvColor encA f a ≠ cvColor encA f (f a) := by
   rw [cvColor_eq, cvColor_eq, h1]
   exact cvColorAux_ne encA f _ hne h1 h2
+
+/-- `cvColor` assigns color `0` to `a` precisely when `a` is an equal-length sink, i.e., when
+either `(encA (f a)).length ≠ (encA a).length` or
+`(encA (f (f a))).length ≠ (encA (f a)).length`. -/
+theorem cvColor_eq_zero_iff (a : α) :
+    cvColor encA f a = 0 ↔
+      (encA (f a)).length ≠ (encA a).length ∨
+        (encA (f (f a))).length ≠ (encA (f a)).length := by
+  rw [cvColor_eq]
+  constructor
+  · intro h0
+    by_contra h
+    push Not at h
+    exact cvColorAux_ne_zero encA f _ h.1 h.2 h0
+  · intro h
+    refine cvColorAux_eq_zero_of_init_zero encA f _ ?_
+    simp only [cvInit]
+    split_ifs with hact
+    · exact absurd hact (not_and_or.mpr h)
+    · rfl
+
+-- Concrete active-to-sink edge check on an orbit of successive bit lengths `2, 2, 2, 3`:
+-- `[false, false] ↦ [false, true] ↦ [true, false] ↦ [true, true, true]`.
+-- The first vertex gets a color in `1..8`, while the second gets sink color `0` even though its
+-- own outgoing edge preserves length, and the active-to-sink edge is properly colored.
+private example :
+    let step : List Bool → List Bool
+      | [false, false] => [false, true]
+      | [false, true] => [true, false]
+      | [true, false] => [true, true, true]
+      | w => w
+    0 < cvColor encBits step [false, false] ∧
+      cvColor encBits step [false, false] < 9 ∧
+      cvColor encBits step [false, true] = 0 ∧
+      cvColor encBits step [false, false] ≠ cvColor encBits step (step [false, false]) := by
+  intro step
+  have h1 : (encBits (step [false, false])).length = (encBits [false, false]).length := rfl
+  have h2 :
+      (encBits (step (step [false, false]))).length = (encBits (step [false, false])).length := rfl
+  have h3 : (encBits (step (step [false, true]))).length ≠ (encBits (step [false, true])).length :=
+    by dsimp only [step]; decide
+  have hne0 : cvColor encBits step [false, false] ≠ 0 :=
+    mt (cvColor_eq_zero_iff encBits step [false, false]).mp
+      (not_or.mpr ⟨not_not.mpr h1, not_not.mpr h2⟩)
+  have hzero : cvColor encBits step [false, true] = 0 :=
+    (cvColor_eq_zero_iff encBits step [false, true]).mpr (Or.inr h3)
+  refine ⟨Nat.pos_of_ne_zero hne0, cvColor_lt_nine encBits step [false, false], hzero, ?_⟩
+  exact cvColor_ne encBits step (by dsimp only [step]; decide) h1 h2
 
 /-! ### Polynomial-time certificate for `cvColor` -/
 
