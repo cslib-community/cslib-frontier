@@ -16,9 +16,11 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Sharp Small-Order Collision Attack on `groupHash`
 
-Proves the exact necessity of the input half-block width bound `2 ^ blockLen d ≤ F.order d` in
-`Cslib.Crypto.PrimeOrderGroupFamily.DiscreteLog.collisionResistantForOn_groupHash`
-([KatzLindell2020], Section 9.4.2, Construction 9.78 and Theorem 9.79, pp. 357–359).
+Proves the exact necessity of the input half-block width bound `2 ^ blockLen d ≤ F.order d` for
+`groupHash` under the ideal-sampling setup `F.groupHashSetup setup` (matching the bound in
+`succProbability_collisionGameFor_groupHash_le_discreteLogGame` and
+`DiscreteLog.collisionResistantForOn_groupHash_setupProb`; [KatzLindell2020], Section 9.4.2,
+Construction 9.78 and Theorem 9.79, pp. 357–359).
 
 Whenever a group description `d` satisfies `F.order d < 2 ^ blockLen d`, both `0` and `F.order d`
 fit in `blockLen d` bits, so the two distinct `2 * blockLen d`-bit inputs `(0, 0)` and
@@ -32,10 +34,11 @@ fit in `blockLen d` bits, so the two distinct `2 * blockLen d`-bit inputs `(0, 0
    with `ε n₀ r₀ < 1` for every resource predicate `Within` admitting `smallOrderCollider F
    blockLen` (`not_groupHash_collision_succWithin_of_smallOrder`);
 3. is uniform strict PPT whenever `blockLen` is computable in polynomial time in unary
-   (`isPPTOn_smallOrderCollider`), refuting `CollisionResistantForOn` whenever
-   `F.order d < 2 ^ blockLen d` holds on `(setup n).support` for infinitely many `n`
-   (`not_collisionResistantForOn_groupHash_of_smallOrder`), giving the sharp asymptotic converse to
-   `DiscreteLog.collisionResistantForOn_groupHash`.
+   (`isPPTOn_smallOrderCollider`), refuting `CollisionResistantForOn` under `F.groupHashSetup`
+   whenever `F.order d < 2 ^ blockLen d` holds on `(setup n).support` for infinitely many `n`
+   (`not_collisionResistantForOn_groupHash_of_smallOrder`), matching the size threshold
+   `2 ^ blockLen d ≤ F.order d` of `succProbability_collisionGameFor_groupHash_le_discreteLogGame`
+   and `DiscreteLog.collisionResistantForOn_groupHash_setupProb`.
 
 ## Main definitions
 
@@ -75,7 +78,7 @@ open scoped NNReal
 @[expose] noncomputable def groupHashCollisionGame (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) (blockLen : F.Desc → ℕ)
     (adv : CollisionFinderFor (F.Desc × List Bool)) (n : ℕ) : Game :=
-  collisionGameFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
+  collisionGameFor (Param := F.Desc × List Bool) (Digest := fun _ => Option (List Bool))
     (F.groupHashSetup setup) (F.groupHash blockLen) (F.validGroupHashInput blockLen) adv n
 
 /-- Deterministic collision finder for `F.groupHash blockLen` when `F.order d < 2 ^ blockLen d`:
@@ -90,7 +93,7 @@ outputs `(0, 0)` and `(F.order d, 0)` encoded as `2 * blockLen d`-bit words. -/
 private theorem isCollisionFor_smallOrderCollider (F : PrimeOrderGroupFamily)
     (blockLen : F.Desc → ℕ) (n : ℕ) (d : F.Desc) (h : F.Carrier d)
     (hlt : F.order d < 2 ^ blockLen d) :
-    isCollisionFor (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
+    isCollisionFor (Param := F.Desc × List Bool) (Digest := fun _ => Option (List Bool))
       (F.groupHash blockLen) (F.validGroupHashInput blockLen) n (d, F.encode d h)
       (List.replicate (2 * blockLen d) false)
       (Cslib.BitString.lowBits (blockLen d) (F.order d) ++
@@ -120,7 +123,8 @@ private theorem isCollisionFor_smallOrderCollider (F : PrimeOrderGroupFamily)
     exact (F.prime_order d).ne_zero h1.symm
   have hhash : F.groupHash blockLen (d, F.encode d h) x =
       F.groupHash blockLen (d, F.encode d h) y := by
-    rw [groupHash_encode, groupHash_encode, hx0_1, hx0_2, hy_1, hy_2]
+    rw [groupHash_encode, groupHash_encode, ite_eq_left hxlen, ite_eq_left hylen,
+      hx0_1, hx0_2, hy_1, hy_2]
     simp only [pedersenCommit, Nat.cast_zero, ZMod.natCast_self, zero_smul]
   rw [isCollisionFor_eq_true_iff, validGroupHashInput_eq_true_iff,
     validGroupHashInput_eq_true_iff]
@@ -139,7 +143,8 @@ theorem groupHashCollisionGame_smallOrderCollider_eq_pure_true (F : PrimeOrderGr
   simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
   refine PMF.bind_eq_pure_of_forall_mem_support fun d hd =>
     PMF.bind_eq_pure_of_forall_mem_support fun α _ => ?_
-  rw [isCollisionFor_smallOrderCollider F blockLen n₀ d (α • F.generator d) (hlt d hd)]
+  rw [isCollisionFor_smallOrderCollider F blockLen n₀ d
+    ((α : ZMod (F.order d)) • F.generator d) (hlt d hd)]
 
 /-- Exact probability-`1` collision success of `smallOrderCollider` whenever every supported group
 description satisfies `F.order d < 2 ^ blockLen d`. -/
@@ -177,15 +182,17 @@ theorem isPPTOn_smallOrderCollider (F : PrimeOrderGroupFamily) {blockLen : F.Des
       (fun p => smallOrderCollider F blockLen p.1 p.2) := by
   realize_ppt [smallOrderCollider]
 
-/-- **Sharp asymptotic converse to `DiscreteLog.collisionResistantForOn_groupHash`**: when
+/-- **Sharp small-order asymptotic refutation for `groupHash` under `F.groupHashSetup`**: when
 `blockLen` is computable in polynomial time in unary and `F.order d < 2 ^ blockLen d` holds on
 `(setup n).support` for infinitely many `n`, `F.groupHash blockLen` is not collision-resistant
-under `F.groupHashSetup setup`. -/
+under `F.groupHashSetup setup` (showing necessity of the `2 ^ blockLen d ≤ F.order d` threshold
+from `succProbability_collisionGameFor_groupHash_le_discreteLogGame`). -/
 theorem not_collisionResistantForOn_groupHash_of_smallOrder (F : PrimeOrderGroupFamily)
     (setup : ℕ → PMF F.Desc) {blockLen : F.Desc → ℕ}
     (hblock : ComputableInPolyTime blockLen F.encDesc encUnary)
     (hfreq : ∃ᶠ n in Filter.atTop, ∀ d ∈ (setup n).support, F.order d < 2 ^ blockLen d) :
-    ¬ CollisionResistantForOn (Param := F.Desc × List Bool) (Digest := fun _ => List Bool)
+    ¬ CollisionResistantForOn (Param := F.Desc × List Bool)
+      (Digest := fun _ => Option (List Bool))
       (encProd F.encDesc encBits) (F.groupHashSetup setup) (F.groupHash blockLen)
       (F.validGroupHashInput blockLen) := by
   intro hCR

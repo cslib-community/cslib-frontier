@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.PhysicalBucketPacket
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketLiterals
+public import CslibFrontier.Computability.WordRAM.Trace.ButterflyBucketVerifier
 public import CslibFrontier.Computability.WordRAM.Trace.ButterflyChronologicalRead
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.WordRAM.InputArray
@@ -20,9 +21,10 @@ import CslibFrontier.Tactic.EncLen
 The private job of a physical clock bucket at a butterfly position is a raw frame
 (`Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.rawFrame`): a header, the six
 packet references of `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.packetRefs`
-and a claim, with the bucket's fixed word and issued values on the public tape. The header has
-1936 words, the register image of the bucket verifier of #8623, which has 1936 registers. With no
-claim, the expansion is the word-RAM input of the bucket before its program words. This file
+and a claim, with the bucket's fixed word and issued values on the public tape. The header is
+the register image of the bucket verifier
+`Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.BucketVerifier.code`, one word per register. With
+no claim, the expansion is the word-RAM input of the bucket before its program words. This file
 gives the addresses of that input. After the input length and the header come the four port
 words, each holding one bit per slot in the order
 `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.SlotDirection.ordinalEquiv`, then the fixed word,
@@ -60,6 +62,9 @@ preparation budget of that theorem.
   port bits, the fixed word and the issued values are at their addresses in the loaded input.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.inputWords_fits`: a word
   width that holds the header and the input length holds every input word.
+* `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.inputPortSize_le`: a port
+  has at most `256 * 2 ^ low * (w + 6) ^ 3` bits once the clock index and the row bus fit the
+  word up to one and five bits.
 * `Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket.rawFrame_preparation_le`:
   the request and the frame expansion together cost at most `n ^ 18`.
 
@@ -78,13 +83,34 @@ namespace Cslib.WordRAM.RegisterTrace.Compiler.Butterfly.PhysicalBucket
 open Layers Clock Turing.MultiTapeTM
 open Cslib.Circuits.Frontier.SixPartyLayout.NativeMotifInput
 
-/-- The address of the first port word, after the input length and the 1936 header words. The
-header is the register image of the bucket verifier of #8623, which has 1936 registers. -/
-abbrev inputBase : ℕ := 1936 + 1
+/-- The address of the first port word, after the input length and the header words. The header
+is the register image of the bucket verifier `BucketVerifier.code`, one word per register. -/
+abbrev inputBase : ℕ := BucketVerifier.registers + 1
 
 /-- The number of bits of a port word: one per slot of an arc of the clock. -/
 abbrev inputPortSize (h low r k w : ℕ) : ℕ :=
   (SlotDirection.cells h low + h) * (Clock.tickWidth r k w + Clock.memoryWidth h low w)
+
+/-- A port of a clock whose index `h + low` has at most `w + 1` bits and whose row bus has at most
+`w + 5` bits has at most `256 * 2 ^ low * (w + 6) ^ 3` bits. -/
+theorem inputPortSize_le {h low k w : ℕ} (hd : h + low ≤ w + 1) (hk : k ≤ w + 5) :
+    inputPortSize h low 115 k w ≤ 256 * 2 ^ low * (w + 6) ^ 3 := by
+  have hS : 0 < 2 ^ low := Nat.two_pow_pos low
+  have hCells : SlotDirection.cells h low + h ≤ 2 * (w + 6) ^ 2 * 2 ^ low := by
+    have hh : h ≤ (w + 6) ^ 2 * 2 ^ low :=
+      (by nlinarith : h ≤ (w + 6) ^ 2).trans (Nat.le_mul_of_pos_right _ hS)
+    have hsq : (h + low) * (h + low) + 1 ≤ (w + 6) ^ 2 := by nlinarith
+    calc
+      _ ≤ (w + 6) ^ 2 * 2 ^ low + (w + 6) ^ 2 * 2 ^ low :=
+        Nat.add_le_add (Nat.mul_le_mul_right _ hsq) hh
+      _ = _ := by ring
+  have hBits : Clock.tickWidth 115 k w + Clock.memoryWidth h low w ≤ 128 * (w + 6) := by
+    simp only [Clock.tickWidth, Clock.memoryWidth, EventOutput.outputWidth,
+      EventOutput.probeWidth, Memory.fields]
+    omega
+  calc
+    _ ≤ (2 * (w + 6) ^ 2 * 2 ^ low) * (128 * (w + 6)) := Nat.mul_le_mul hCells hBits
+    _ = _ := by ring
 
 /-- The address of the fixed word, after the four port words. -/
 abbrev inputFixed (h low r k w : ℕ) : ℕ := inputBase + 4 * inputPortSize h low r k w
@@ -95,7 +121,7 @@ abbrev inputClip (h low r k w : ℕ) : ℕ := inputFixed h low r k w + ((r + 2) 
 /-- The expanded input words of a bucket job without a claim, which precede its program words:
 the header, the four arcs at `v` read from the hidden tape of `arcs`, the fixed word of `start`
 and the issued values of `slice`. -/
-@[expose] def inputWords {h low r k w : ℕ} (head : Fin 1936 → ℕ)
+@[expose] def inputWords {h low r k w : ℕ} (head : Fin BucketVerifier.registers → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
     (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) : List ℕ :=
@@ -121,7 +147,7 @@ private def clipWords {w : ℕ} (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))
     let (i, j) := finProdFinEquiv.symm z
     (BitString.highBits w (slice[i]).2.val j).toNat)
 
-private theorem inputWords_eq {h low r k w : ℕ} (head : Fin 1936 → ℕ)
+private theorem inputWords_eq {h low r k w : ℕ} (head : Fin BucketVerifier.registers → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
     (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) :
@@ -153,7 +179,7 @@ private theorem inputWords_eq {h low r k w : ℕ} (head : Fin 1936 → ℕ)
 
 /-- The input ends with the issued values: one past its length is the address after the last
 issued bit. -/
-theorem inputWords_length {h low r k w : ℕ} (head : Fin 1936 → ℕ)
+theorem inputWords_length {h low r k w : ℕ} (head : Fin BucketVerifier.registers → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
     (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool) :
@@ -166,7 +192,7 @@ theorem inputWords_length {h low r k w : ℕ} (head : Fin 1936 → ℕ)
 
 /-- A word width that holds the header words and the input length holds every input word: the
 other words are bits. -/
-theorem inputWords_fits {h low r k w m : ℕ} (head : Fin 1936 → ℕ)
+theorem inputWords_fits {h low r k w m : ℕ} (head : Fin BucketVerifier.registers → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
     (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
     (bits : Arc h → Port h low r k w → Bool)
@@ -187,18 +213,19 @@ theorem inputWords_fits {h low r k w m : ℕ} (head : Fin 1936 → ℕ)
     | obtain ⟨i, rfl⟩ := hx; exact hOne.of_le (Bool.toNat_le _)
 
 /-- Bit `s` of port `i` is at address `inputBase + i * inputPortSize + SlotDirection.ordinal s`
-of the loaded input. -/
-theorem inputWords_port {q h low r k w : ℕ} (head : Fin 1936 → ℕ)
+of the loaded input, whatever words `post` follow it. -/
+theorem inputWords_port {q h low r k w : ℕ} (head : Fin BucketVerifier.registers → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
     (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (bits : Arc h → Port h low r k w → Bool) (i : Fin 4) (s : Port h low r k w) :
-    (Data.init (inputWords head v arcs covers start slice bits) : Data q).mem
+    (bits : Arc h → Port h low r k w → Bool) (post : List ℕ) (i : Fin 4)
+    (s : Port h low r k w) :
+    (Data.init (inputWords head v arcs covers start slice bits ++ post) : Data q).mem
       (inputBase + i.val * inputPortSize h low r k w + SlotDirection.ordinal s) =
       (bits (packetArc v i) s).toNat := by
   rw [inputWords_eq, ← SlotDirection.ordinalEquiv_val s]
   let header := List.ofFn head
   let block := portWords v bits
-  let tail := fixedWords w start ++ clipWords slice
+  let tail := fixedWords w start ++ clipWords slice ++ post
   let j := SlotDirection.ordinalEquiv h low _ s
   have read (p a : List ℕ) (b : Fin 4)
       (addr : inputBase + b.val * inputPortSize h low r k w = p.length + 1 := by
@@ -222,12 +249,13 @@ theorem inputWords_port {q h low r k w : ℕ} (head : Fin 1936 → ℕ)
   · simpa only [header, block, tail, j, List.append_assoc] using!
       read (header ++ block 0 ++ block 1 ++ block 2) tail 3
 
-/-- Bit `j` of the fixed word of `start` is at address `inputFixed + j` of the loaded input. -/
-theorem inputWords_fixed {q h low r k w : ℕ} (head : Fin 1936 → ℕ)
+/-- Bit `j` of the fixed word of `start` is at address `inputFixed + j` of the loaded input,
+whatever words `post` follow it. -/
+theorem inputWords_fixed {q h low r k w : ℕ} (head : Fin BucketVerifier.registers → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
     (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (bits : Arc h → Port h low r k w → Bool) (j : Fin ((r + 2) * k + (w + 1))) :
-    (Data.init (inputWords head v arcs covers start slice bits) : Data q).mem
+    (bits : Arc h → Port h low r k w → Bool) (post : List ℕ) (j : Fin ((r + 2) * k + (w + 1))) :
+    (Data.init (inputWords head v arcs covers start slice bits ++ post) : Data q).mem
       (inputFixed h low r k w + j.val) = (BucketLiterals.fixedWord w start j).toNat := by
   let before := List.ofFn head ++ portWords v bits 0 ++ portWords v bits 1 ++
     portWords v bits 2 ++ portWords v bits 3
@@ -236,17 +264,18 @@ theorem inputWords_fixed {q h low r k w : ℕ} (head : Fin 1936 → ℕ)
     dsimp only [inputFixed, inputBase]
     omega
   rw [inputWords_eq, ← hBefore]
-  refine (Data.init_mem_slice _ before (fixedWords w start) (clipWords slice) (i := j.val)
-    (List.append_assoc ..) (by simp only [fixedWords, List.length_ofFn]; exact j.isLt) rfl).trans ?_
+  refine (Data.init_mem_slice _ before (fixedWords w start) (clipWords slice ++ post)
+    (i := j.val) (by simp only [before, List.append_assoc])
+    (by simp only [fixedWords, List.length_ofFn]; exact j.isLt) rfl).trans ?_
   simp only [fixedWords, List.getElem_ofFn]
 
 /-- Bit `j` of issued value `i`, high bit first, is at address `inputClip + i * w + j` of the
-loaded input. -/
-theorem inputWords_clipped {q h low r k w : ℕ} (head : Fin 1936 → ℕ)
+loaded input, whatever words `post` follow it. -/
+theorem inputWords_clipped {q h low r k w : ℕ} (head : Fin BucketVerifier.registers → ℕ)
     (v : Position h) (arcs : List (Arc h)) (covers : ∀ i, packetArc v i ∈ arcs)
     (start : PublicWiring.Row r k) (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w)))
-    (bits : Arc h → Port h low r k w → Bool) (i : Fin slice.length) (j : Fin w) :
-    (Data.init (inputWords head v arcs covers start slice bits) : Data q).mem
+    (bits : Arc h → Port h low r k w → Bool) (post : List ℕ) (i : Fin slice.length) (j : Fin w) :
+    (Data.init (inputWords head v arcs covers start slice bits ++ post) : Data q).mem
       (inputClip h low r k w + i.val * w + j.val) =
         (BitString.highBits w (slice[i]).2.val j).toNat := by
   let before := List.ofFn head ++ portWords v bits 0 ++ portWords v bits 1 ++
@@ -259,8 +288,8 @@ theorem inputWords_clipped {q h low r k w : ℕ} (head : Fin 1936 → ℕ)
     simp only [finProdFinEquiv_apply_val]
     ac_rfl
   rw [inputWords_eq, ← hBefore, Nat.add_assoc, ← hIndex]
-  refine (Data.init_mem_slice _ before (clipWords slice) [] (i := (finProdFinEquiv (i, j)).val)
-    ((List.append_nil _).symm.trans (List.append_assoc ..))
+  refine (Data.init_mem_slice _ before (clipWords slice) post (i := (finProdFinEquiv (i, j)).val)
+    (List.append_assoc ..)
     (by simp only [clipWords, List.length_ofFn, Fin.isLt]) rfl).trans ?_
   simp only [clipWords, List.getElem_ofFn, Fin.eta, Equiv.symm_apply_apply]
 
