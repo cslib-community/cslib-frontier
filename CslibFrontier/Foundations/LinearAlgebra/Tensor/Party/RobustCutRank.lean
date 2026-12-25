@@ -7,8 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RobustCutRank
 public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.MatrixRank
+public import Mathlib.Analysis.SpecialFunctions.Log.Base
+public import Mathlib.Analysis.Real.Sqrt
+
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.RobustCutRank
 
 /-!
 # Rank of the flattening of a product of shared indices under two errors
