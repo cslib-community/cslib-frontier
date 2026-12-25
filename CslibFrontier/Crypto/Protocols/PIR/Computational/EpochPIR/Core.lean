@@ -155,7 +155,7 @@ theorem dotProduct_query_eq_epochAnswer {B d' m_col d : ℕ} (q p : ℕ)
 
 /-- Rounding one SimplePIR row: switching `(h, a)` from modulus `q` to `q'` keeps the phase under
 the integer secret `epochSecret s k` within `(1 + ‖s‖₁) / 2` of the scaled integer phase `e`. -/
-private theorem roundRow_phase {d q q' : ℕ} (hq : 0 < q) (hq' : 0 < q') (s_int : Negacyclic ℤ d)
+private theorem roundRow_phase {d q q' : ℕ} (hq : 0 < q) (s_int : Negacyclic ℤ d)
     (k : Fin d) (h : Fin d → ZMod q) (a : ZMod q) (e : ℤ)
     (he : (e : ZMod q) = a - h ⬝ᵥ epochSecret (castPoly (q := q) s_int) k) :
     ∃ e' : ℤ, ZMod.modulusSwitch q' a - (fun t => ZMod.modulusSwitch q' (h t)) ⬝ᵥ
@@ -169,7 +169,7 @@ private theorem roundRow_phase {d q q' : ℕ} (hq : 0 < q) (hq' : 0 < q') (s_int
       innerPoly (fun t (_ : Fin 1) => v t) (fun t l => (s t l : ZMod n)) 0 =
         v ⬝ᵥ epochSecret (castPoly (q := n) s_int) k := by
     simp [innerPoly, negacyclicMul, rotMatrix, Matrix.mulVec, dotProduct, s, hcast]
-  obtain ⟨e', hph, hbd, -⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast (p := q') hq hq'
+  obtain ⟨e', hph, hbd, -⟩ := exists_moduleLWEModulusSwitch_phase_of_intCast (p := q') hq
     ((fun t _ => h t, fun _ => a) : ModuleLWECiphertext d 1 q) s (fun _ => e) (by
       funext l
       obtain rfl : l = 0 := Subsingleton.elim _ _
@@ -221,7 +221,7 @@ theorem hintRounding_error_le {B d' m_col d r q p B_De : ℕ} [NeZero q]
   have hlift : ∀ b i, ∃ e' : ℤ, ans' b i - H' b i ⬝ᵥ epochSecret s_q' k = (e' : ZMod q') ∧
       |(e' : ℚ) - Δ' * (D b i j).val - (∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c : ℚ) / 2 ^ r|
         ≤ (1 + ∑ t : Fin d, (|s_int.coeffs t| : ℚ)) / 2 := fun b i => by
-    obtain ⟨e', hmod, hbd⟩ := roundRow_phase (q' := q') hq_pos hq'_pos s_int k (H b i)
+    obtain ⟨e', hmod, hbd⟩ := roundRow_phase (q' := q') hq_pos s_int k (H b i)
       (epochAnswer q p s_int D H e_k j k b i)
       (∑ c : Fin m_col, ((D b i c).val : ℤ) * e_k c + 2 ^ r * Δ' * (D b i j).val)
       (by
@@ -523,9 +523,6 @@ theorem cmuxRowSelector_deterministic_correct {d' Q p v bDec ℓ qA qB B_rgsw B_
       ((((Q / p : ℕ) : ℤ) * ((colStar.coeffs lStar).val : ℤ) : ℤ) : ZMod Q) := by
     simp only [μ, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul, coeffs_mapPoly,
       Int.coe_castRingHom, BFV.coeffs_plainLift, BFV.delta, Int.cast_mul, Int.cast_natCast]
-  have hM : |((colStar.coeffs lStar).val : ℤ)| ≤ (p - 1 : ℕ) := by
-    rw [abs_of_nonneg (Int.natCast_nonneg _)]
-    exact_mod_cast Nat.le_sub_one_of_lt (ZMod.val_lt _)
   have he : |(negacyclicMonomial (2 * d' - lStar.val * (d' / d')) * (e_in + e_cmux) +
         rgswExtNoise bDec ℓ (cmuxTree bDec ℓ v sel C) e0_m e1_m).coeffs zeroD +
       (asymModSwitchPhaseError qA qB z_int ct_fold).coeffs zeroD| ≤
@@ -542,9 +539,8 @@ theorem cmuxRowSelector_deterministic_correct {d' Q p v bDec ℓ qA qB B_rgsw B_
   change ZMod.modulusSwitch p (((asymModRescale Q (asymModSwitch qA qB ct_fold)).phase z).coeffs
     zeroD) = _
   rw [hms_0, hfold_ph zero1, hidx_eq, coeffs_mapPoly, Int.coe_castRingHom, hmu_lstar, add_assoc,
-    ← Int.cast_add, ← Int.cast_add,
-    ZMod.modulusSwitch_scale_add_eq hM he (lt_of_eq_of_lt (by ring) hnoise), Int.cast_natCast,
-    ZMod.natCast_zmod_val]
+    ← Int.cast_add, ← Int.cast_add]
+  exact Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq he hnoise
 
 /-- Concrete `RowSelector` instantiation (`cmuxRowSelector`) using `cmuxTree` (`B = 2^v`),
 `rgswExternalProduct` monomial folding, and `asymModSwitch` (`qA, qB`). -/

@@ -9,7 +9,10 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.TemporalNetworks.Decoupling
 import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
+import CslibFrontier.Algorithms.TemporalNetworks.IncrementalPathConsistency
 import CslibFrontier.Algorithms.TemporalNetworks.LessGreedyDecoupling
+import CslibFrontier.Algorithms.TemporalNetworks.LocalIncrementalPathConsistency
+import CslibFrontier.Algorithms.TemporalNetworks.MinimalDecoupling
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.MinimalNetwork
 import CslibFrontier.Algorithms.TemporalNetworks.RelativeDecoupling
@@ -371,6 +374,46 @@ register_result "hunsberger-less-greedy-decoupling" where
     includes. The bounds count all passes of a run; there is no claim about running time. The \
     rules for choosing an edge and the measure of rigidity are not covered."
 
+register_result "minimal-temporal-decoupling" where
+  title := "Splitting a simple temporal network between agents: any split can be loosened in one \
+    round to one that cannot be loosened further"
+  topic := "graph algorithms"
+  sources := [
+    { paper := Hunsberger2002Thesis,
+      theorem := "The definition of minimal decouplings, and Theorem 5.36 for another algorithm",
+      locator := "Section 5.2.6: Definition 5.30, p. 104; Figure 5.18, p. 110; Theorem 5.36, \
+        pp. 109-113" },
+    { paper := BoerkoelDurfee2013,
+      theorem := "Theorem 12 for a weaker definition and another order of the steps",
+      locator := "Section 5.2: Algorithm 10, p. 137; Theorem 12, p. 138" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.isMinimalDecoupling_loosen,
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.isFeasiblePotential_loosen,
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.isMinimalDecoupling_iff
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.IsDecoupling.exists_isMinimalDecoupling
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-24, at commit 697231d972c428d21995b0e88af4782fee01f05c, \
+    recorded on #22209 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22209#issuecomment-8051503722). \
+    It read Section 5.2.6 of the thesis and the cited parts of the article, traced Iterative \
+    Weakening on the example, and did not run a full build."
+  scope := "Any number of agents and finitely many time-points, with times in a linearly ordered \
+    commutative group, nontrivial for the characterization. A decoupling is minimal if every \
+    decoupling that allows all its schedules allows no others, as in the thesis. The algorithms \
+    of the sources are not formalized. Theorem 5.36 does not hold as stated: the module has a \
+    decoupling that is proved not to be minimal and that Iterative Weakening does not change, \
+    which is explained in a comment and not formalized. Boerkoel and Durfee call a decoupling \
+    minimal if no single constraint can be loosened, which is weaker apart from redundant \
+    constraints, and raise the entries one time-point after another. The characterization and the \
+    single round for all time-points are not in the cited parts of the sources. A network can \
+    have several minimal decouplings; finding the best one by some measure is not covered, and \
+    there is no claim about running time."
+
 register_result "hunsberger-relative-decoupling" where
   title := "Agents can choose schedules independently while some time-points of a simple temporal \
     network are left for later, and exact bounds for changes to those"
@@ -439,3 +482,85 @@ register_result "hunsberger-relative-decoupling" where
     out, but they are inequalities and not a maximum. tightenArc_iff_of_le has the same bounds \
     with distances in the whole network. The part of the source about the present moment is not \
     covered, and there is no claim about running time."
+
+open Cslib.Algorithms.TemporalNetworks IncrementalPathConsistency in
+register_result "incremental-partial-path-consistency" where
+  title := "One pass over a chordal graph restores partial path consistency after a constraint is \
+    tightened (after Planken, de Weerdt and Yorke-Smith 2010)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := PlankenDeWeerdtYorkeSmith2010,
+      theorem := "Theorem 3 (correctness), with Algorithm 1 and Lemma 1",
+      locator := "Section 2, pp. 129-130 (partial path consistency); Section 3, pp. 130-131: \
+        Algorithm 1 and Procedure Tag, Lemma 1, Lemma 2, Theorem 3" }
+  ]
+  theorems := [
+    tighten_eq_none_iff,
+    isPartiallyPathConsistent_of_tighten_eq_some,
+    exists_isShortestDistanceMatrix_of_tighten_eq_some
+  ]
+  corollaries := [
+    isFeasiblePotential_iff_of_tighten_eq_some,
+    isPartiallyPathConsistent_iff,
+    Cslib.Algorithms.Lean.MaximumCardinalitySearch.IsSearchOrder.isPerfectEliminationOrder
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-24, at commit 5798bb3aa55362f45787819e5082612f337adfba, \
+    recorded on #22278 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22278#issuecomment-8055662905). \
+    It compared the statements and definitions with the published paper and tested the algorithm \
+    on random networks, but did not run a full build."
+  scope := "Correctness only: the time and space bound of Theorem 3 is not formalized. The \
+    improved variant of Theorem 5 is a separate entry. The graph is finite and chordal, and need \
+    not be connected; the tightened pair is an edge; the new bound is finite; weights lie in a \
+    linearly ordered commutative monoid instead of the reals, with cancellation for the results \
+    on schedules and on the distances of the tightened network. Partial path consistency is \
+    defined by the triangle inequality in every triangle, and isPartiallyPathConsistent_iff \
+    proves that this is the source's definition by shortest distances on the edges. The output is \
+    `none` exactly when the tightened network has no schedule. Otherwise it is partially \
+    path-consistent and holds the shortest distances of the tightened network on the edges. Lemma \
+    2 is replaced by a weaker invariant: the stored distance from b can exceed the true one when \
+    every shortest path from b leads through a, as an example in the module shows, and the output \
+    is still right. Lemma 1 is the corollary on maximum cardinality search, for every way to \
+    break ties; the algorithm takes the first vertex of the input list. Line 9 of Algorithm 1 is \
+    read as a maximum over the unvisited vertices, as its text intends."
+
+open Cslib.Algorithms.TemporalNetworks IncrementalPathConsistency in
+register_result "local-incremental-partial-path-consistency" where
+  title := "After a constraint is tightened, partial path consistency can be restored by full \
+    visits only of the ends of changed entries (after Planken, de Weerdt and Yorke-Smith 2010)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := PlankenDeWeerdtYorkeSmith2010,
+      theorem := "Theorem 5 (correctness), with Procedure Tag-improved",
+      locator := "Section 3, pp. 131-132: Lemma 4, Procedure Tag-improved, Theorem 5" }
+  ]
+  theorems := [
+    tightenLocal_eq_tighten,
+    mem_localRun_iff
+  ]
+  corollaries := [nodup_localRun]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-24, at commit 5568fc1ef5a79af83cfc40045d3a92f589c812cd, \
+    recorded on #22302 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22302#issuecomment-8057038292). \
+    It compared the statements and definitions with the published paper and tested the algorithm \
+    on random networks, but did not run a full build. The statement of tightenLocal_eq_tighten \
+    then changed, and was checked again in the same way at commit \
+    01e9f9db8ee418faa8296b54fd8844384dc7e8b2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22302#issuecomment-8058170898)."
+  scope := "Correctness only: the time bounds of Theorem 5 are not formalized. The improved \
+    algorithm returns the same as the basic algorithm of the entry \
+    incremental-partial-path-consistency, for the same networks, so the results there carry over. \
+    The two agree for every list of vertices, also if some are missing, but the correctness \
+    results need a list with all vertices. \
+    The vertices visited in full are exactly the start of the tightened arc and the ends of the \
+    changed entries; this part holds for every network. If the bound does not change, the start \
+    is visited in full although no entry changes. Lemma 4 is not stated by itself. It says that \
+    any updated shortest path stays within the ends of changed entries, which can fail for ties; \
+    the module proves by a perfect elimination order that some shortest paths do. Line 9 of \
+    Algorithm 1 is read as a maximum over the unvisited vertices. The stored distances of a \
+    visited vertex without changed entries may be lowered later, unlike in the source, but they \
+    are not read again."

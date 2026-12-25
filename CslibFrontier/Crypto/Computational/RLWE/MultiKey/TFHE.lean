@@ -470,8 +470,8 @@ theorem mkPBS_correct {k d q ℓ n b B_s B_r B_b B_d B_f : ℕ}
     exact Fintype.sum_equiv finProdFinEquiv.symm _ _ fun _ => rfl
   let ct_flat : TFHE.LWECiphertext (k * n) q :=
     ⟨fun t => a_lwe (finProdFinEquiv.symm t).1 (finProdFinEquiv.symm t).2, b_lwe⟩
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := TFHE.phase_lweModSwitch_error_le (NeZero.pos q)
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_flat ct_flat μ_q (by
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := TFHE.phase_lweModSwitch_error_le (q' := 2 * d) (NeZero.pos q)
+    s_flat ct_flat μ_q (by
       simpa only [TFHE.LWECiphertext.phase, ct_flat, hflat_dot, mkLWEPhase] using hct)
   have hwt : BitString.weight s_flat = ∑ i, BitString.weight (s_in i) := by
     simp only [BitString.weight_eq_sum_toNat, s_flat]
@@ -534,9 +534,6 @@ theorem mkPBS_decode_correct {k d q ℓ n p b B_s B_r B_b B_d B_f B_sm : ℕ}
   have : NeZero q := ⟨by omega⟩
   obtain ⟨e_br, hbr_ph, hbr_bd⟩ := mkPBS_correct hq a a' pk s eb hpk hs heb s_in r bk ed ef hbk hr
     hed hef f hf a_lwe b_lwe m μ_q tol hct htol hflat
-  have hM : |((outMsg.val : ℕ) : ℤ)| ≤ ((p - 1 : ℕ) : ℤ) :=
-    (abs_of_nonneg (Int.natCast_nonneg _)).symm ▸
-      Int.ofNat_le.mpr (Nat.le_sub_one_of_lt (ZMod.val_lt outMsg))
   have hsm_sum : |∑ i : Fin k, (e_sm i).coeffs 0| ≤ (k : ℤ) * B_sm := by
     simpa only [Negacyclic.coeffs_sum, Finset.sum_apply, Finset.sum_const, Finset.card_fin,
       nsmul_eq_mul] using Negacyclic.abs_sum_coeffs_le Finset.univ e_sm 0 fun i _ => hsm i 0
@@ -547,13 +544,9 @@ theorem mkPBS_decode_correct {k d q ℓ n p b B_s B_r B_b B_d B_f B_sm : ℕ}
         (add_le_add (hbr_bd 0) hsm_sum)
   dsimp only
   rw [mkCombine_eq, Nat.cast_one, one_smul, Negacyclic.coeffs_sub, Pi.sub_apply, hbr_ph, hfm,
-    coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_sum, Finset.sum_apply,
-    show (((outMsg.val : ℤ) * (q / p : ℕ) : ℤ) : ZMod q) + (e_br.coeffs 0 : ZMod q) -
-        ((∑ i, (e_sm i).coeffs 0 : ℤ) : ZMod q) =
-      (((q / p : ℕ) : ℤ) * ((outMsg.val : ℕ) : ℤ) +
-        (e_br.coeffs 0 - ∑ i, (e_sm i).coeffs 0) : ℤ) by push_cast; ring,
-    ZMod.modulusSwitch_scale_add_eq hM he_tot (by linarith [mul_comm (q % p) (p - 1)]),
-    Int.cast_natCast, ZMod.natCast_zmod_val]
+    coeffs_mapPoly, Int.coe_castRingHom, Negacyclic.coeffs_sum, Finset.sum_apply, add_sub_assoc,
+    ← Int.cast_sub, ← Int.cast_add, mul_comm (outMsg.val : ℤ)]
+  exact Cslib.ForMathlib.ZMod.modulusSwitch_scale_add_val_eq he_tot hbudget
 
 /-! ### 4. Boundary and Non-Vacuity Witnesses -/
 

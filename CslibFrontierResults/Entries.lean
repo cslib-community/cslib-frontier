@@ -3070,24 +3070,29 @@ register_result "williams-square-root-space" where
     affine constants. No time-constructibility or monotonicity hypothesis."
 
 register_result "blum-mansour-swap-regret" where
-  title := "Blum–Mansour reduction from swap regret to external regret"
+  title := "Blum-Mansour Hedge instantiation for swap regret"
   topic := "online learning"
   sources := [
-    { paper := BlumMansour2007, theorem := "Theorem 5 and Corollary 7", locator := "p. 1313" },
-    { paper := Roughgarden2013CS364A, theorem := "Theorem 2.1",
-      locator := "Lecture 18, Section 2, pp. 3–5" }
+    { paper := BlumMansour2007, theorem := "Corollary 7",
+      locator := "Section 3, p. 1313" }
   ]
   theorems := [
-    Cslib.MachineLearning.OnlineLearning.Experts.swap_regret_le_sum_regret,
+    Cslib.MachineLearning.OnlineLearning.Experts.blumMansourProb_congr,
+    Cslib.MachineLearning.OnlineLearning.Experts.isOnlineAlgorithm_blumMansourProb,
     Cslib.MachineLearning.OnlineLearning.Experts.blumMansour_swap_regret_le,
     Cslib.MachineLearning.OnlineLearning.Experts.blumMansour_swap_regret_le_sqrt
   ]
-  scope := "Experts setting with a finite set of n actions and arbitrary real loss sequences. \
-    The reduction assumes the learner plays a stationary vector of the copies' distributions \
-    and that copy j has regret at most R j on the losses scaled by the learner's probability of \
-    j; it then bounds the swap regret against every swapping function by the sum of the R j. \
-    With Hedge copies and losses in [-1, 1], swap regret is at most η T + n ln n / η, and \
-    2 √(T n ln n) with the tuned rate when n ≥ 2 and T ≥ n ln n. Stationary vectors are \
+  scope := "Experts setting on a nonempty finite action type ι of cardinality N for the direct \
+    coupled Hedge instantiation blumMansourProb on [-1, 1] losses (whereas BlumMansour2007 scales \
+    losses to [0, 1]). Proves causality (blumMansourProb_congr, \
+    isOnlineAlgorithm_blumMansourProb), swap regret at most η T + N ln N / η for 0 < η ≤ 1 \
+    (blumMansour_swap_regret_le), and tuned swap regret at most 2 √(T N ln N) when N ≥ 2 and \
+    T ≥ N ln N (blumMansour_swap_regret_le_sqrt). The algebraic fixed-point summation helper \
+    swap_regret_le_sum_regret in SwapRegret.lean is intentionally excluded from headline \
+    theorems; for the full black-box external-to-swap reduction on [0, 1] losses (BlumMansour2007 \
+    Theorem 5, BlumMansour2007AGT Theorem 4.15 / Corollary 4.16 / Exercise 4.6, and \
+    Roughgarden2013CS364A Lecture 18 Theorem 2.1), see blum-mansour-blackbox-swap-reduction in \
+    CslibFrontierResults/Entries/InternalRegret.lean (SwapReduction.lean). Stationary vectors are \
     chosen classically; no running time is charged."
 
 register_result "littlestone-vc-mistake-bound" where
@@ -8825,32 +8830,47 @@ register_result "one-way-not-second-preimage-resistant" where
     probability 1."
 
 register_result "second-preimage-resistant-not-one-way" where
-  title := "At a bounded compression factor, a second-preimage resistant function need not be \
-    one-way"
+  title := "At a polynomially bounded power-of-two compression factor, a second-preimage resistant \
+    function need not be one-way"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Exercise 8.23(c)", locator := "Section 8.14, p. 353" }
   ]
   theorems := [
+    Cslib.Crypto.SecondPreimageResistantOn.plantEasyBranchAt,
+    Cslib.Crypto.not_oneWayOn_plantEasyBranchAt,
+    Cslib.Crypto.not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded,
     Cslib.Crypto.SecondPreimageResistantOn.plantEasyBranch,
     Cslib.Crypto.not_oneWayOn_plantEasyBranch
   ]
-  scope := "For a function H on bit strings, evaluated in deterministic polynomial time, and \
-    k : ℕ, H′ = plantEasyBranch k H maps w to true :: (w without its first k bits) when those k \
-    bits are all false, and to false :: H(w) otherwise. \
-    SecondPreimageResistantOn.plantEasyBranch: if SecondPreimageResistantOn H valid, then \
-    SecondPreimageResistantOn H′ valid, on the same answer domain. not_oneWayOn_plantEasyBranch: \
-    for every H, H′ is not OneWayOn H′ valid for any valid that contains every n-bit word; \
-    plantEasyBranchInverter k, certified strict PPT (isPPT_plantEasyBranchInverter), answers \
-    with k false bits followed by the tail of its challenge and inverts with probability at \
-    least (1/2)^k at every length n ≥ k. At valid n w = decide (w.length = n) both notions are \
-    Definition 8.6 (Section 8.11.1, p. 336) on M = {0,1}^n, with uniform n-bit challenges and \
-    uniform strict PPT adversaries given n in unary. The exercise takes M := T × {1, …, 2s} \
-    and T′ := T × {0,1}: when H maps n-bit inputs to (n − k)-bit digests, 2s = 2^k, and H′ maps \
-    them to (n − k + 1)-bit digests (length_plantEasyBranch, same module), so H′ has \
-    compression ratio s = 2^(k−1), with s = 2 at k = 2. Only compression factors that are \
-    powers of two are covered. The two theorems hold for every H; the digest length only fixes \
-    the compression ratio."
+  scope := "For a function H on bit strings and a branch-width schedule k : ℕ → ℕ, \
+    H′ = plantEasyBranchAt k H maps a word w of length n to true :: w.drop (k n) when its first \
+    k n bits are all false, and to false :: H(w) otherwise (specializing to plantEasyBranch k H \
+    for constant k). SecondPreimageResistantOn.plantEasyBranchAt: when k is unary polynomial-time \
+    computable, SecondPreimageResistantOn H valid holds (so H is deterministic polynomial-time), \
+    and eventually every valid n-accepted word w′ has k w′.length = k n (as in Definition 8.6's \
+    fixed-length domain valid n w = decide (w.length = n), or for any valid when k is constant \
+    via SecondPreimageResistantOn.plantEasyBranch), then SecondPreimageResistantOn H′ valid. \
+    not_oneWayOn_plantEasyBranchAt and not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded: for \
+    every k : ℕ → ℕ and every H (with no computability hypothesis on k), when (1/2)^(k n) is \
+    non-negligible (in particular whenever 2^(k n) is polynomially bounded, or for any constant k \
+    via not_oneWayOn_plantEasyBranch), ¬ OneWayOn H′ valid for any valid that eventually contains \
+    every n-bit word; any OneWayOn witness hf yields a unary polynomial-time schedule \
+    kHat n = n + 1 - (H′ (List.replicate n false)).length from hf.polyTime agreeing with k n at \
+    every n ≥ k n, so plantEasyBranchAtInverter kHat is certified strict PPT \
+    (isPPT_plantEasyBranchAtInverter) and inverts with probability at least (1/2)^(k n) at every \
+    length n ≥ k n. At valid n w = decide (w.length = n) both notions are Definition 8.6 \
+    (Section 8.11.1, p. 336) on M = {0,1}^n, with uniform n-bit challenges and uniform strict PPT \
+    adversaries given n in unary. The exercise takes M := T × {1, …, 2s} and T′ := T × {0,1}: for \
+    k n ≥ 1 and n ≥ k n, when H maps n-bit inputs to (n − k n)-bit digests, 2s(n) = 2^(k n) and \
+    H′ maps them to (n − k n + 1)-bit digests (length_plantEasyBranchAt, \
+    length_plantEasyBranchAt_eq, length_plantEasyBranch, same module), giving compression ratio \
+    s(n) = 2^(k n − 1). Strict compression s(n) > 1 holds for k n ≥ 2 (with s = 2 at k = 2 and \
+    growing polynomially bounded s(n) when k n = Θ(log n)), whereas k n = 1 is length-preserving \
+    (s = 1) and k n = 0 expands by 1 bit (length n + 1, s = 1/2). Only power-of-two compression \
+    factors are covered (with unary polynomial-time k required for the positive half \
+    SecondPreimageResistantOn.plantEasyBranchAt); non-power-of-two s(n) remain open. The security \
+    theorems hold for every H; the digest length only fixes the compression ratio."
 
 register_result "xor-tcr-from-second-preimage" where
   title := "Masking the input with the key turns a second-preimage-resistant hash into a target \
@@ -8979,7 +8999,7 @@ register_result "rsa-hash-collision-resistance" where
       locator := "Section 10.6.2, pp. 416–417" }
   ]
   theorems := [
-    Cslib.Crypto.RSAOneWay.collisionResistantForOn_rsaHash
+    Cslib.Crypto.RSAOneWay.collisionResistantForOn_rsaHashProb
   ]
   scope := "Hypotheses: RSAOneWay gen, the RSA assumption (Attack Game 10.3 and Definition 10.5, \
     pp. 404–405) for a key law gen on RSADesc with a uniform challenge in Z_N, and that the \
@@ -8987,18 +9007,24 @@ register_result "rsa-hash-collision-resistance" where
     fixes one prime e and draws keys with RSAGen(ℓ, e); here gen is any law, which need not be \
     efficiently samplable, and the assumption is Boneh–Shoup's when gen is their RSAGen(ℓ, e) \
     for a prime e. Conclusion: H_rsa(a, b) = a^e y^b mod N (rsaHash, p. 415), keyed by (N, e, y) \
-    with y uniform among the units modulo N (rsaHashSetup), is collision resistant \
-    (CollisionResistantForOn: Attack Game 8.1 and Definitions 8.1–8.2, pp. 290–291) on its \
-    domain Z_N^* × I_e against uniform strict PPT finders given 1^n and the key. Messages are \
-    words: validRSAHashInput accepts the canonical encodings of pairs (a, b) with a < N coprime \
-    to N and b < e, so distinct valid words are distinct pairs; digests are natural numbers \
-    below N. The proof's B′ is rsaHashToRSA, certified strict PPT (isPPT_rsaHashToRSA), and \
-    Theorem 10.5 (RSAOneWay.rsaUnitOneWay) passes from the unit-preimage game to the RSA game; \
-    RSAUnitOneWay.collisionResistantForOn_rsaHash, in the same module, states the conclusion \
+    with y drawn by the certified strict-PPT fair-coin sampler rsaHashSampleBase \
+    (isPPTOn_rsaHashSampleBase, isPPTOn_rsaHashKeyGenProb; rsaHashSetupProb), which runs n \
+    independent trials of N.size + n fair bits reduced mod N and returns the first residue coprime \
+    to N (falling back to 1), is collision resistant (CollisionResistantForOn: Attack Game 8.1 and \
+    Definitions 8.1–8.2, pp. 290–291) on its domain Z_N^* × I_e against uniform strict PPT finders \
+    given 1^n and the key. Because φ(N)/N ≥ 1/3 for distinct primes p and q, rsaHashSampleBase is \
+    within total-variation distance (2/3)^n + n/2^n of exact uniform sampling on Z_N^* \
+    (closeTo_rsaHashSampleBase, closeTo_rsaHashSetupProb), where the source draws y exactly \
+    uniformly. Messages are words: validRSAHashInput accepts the canonical encodings of pairs \
+    (a, b) with a < N coprime to N and b < e, so distinct valid words are distinct pairs; digests \
+    are natural numbers below N. The proof's B′ is rsaHashToRSA, certified strict PPT \
+    (isPPT_rsaHashToRSA), and Theorem 10.5 (RSAOneWay.rsaUnitOneWay) passes from the unit-preimage \
+    game to the RSA game; RSAUnitOneWay.collisionResistantForOn_rsaHashProb states the conclusion \
     from that variant assumption. Hash evaluation and the domain test are polynomial time \
     (computableInPolyTime_rsaHash, computableInPolyTime_validRSAHashInput). Asymptotic; \
-    succProbability_collisionGameFor_rsaHash_le_rsaInversionGame, in the same module, is the \
-    bound (10.3), CRadv[A, H_rsa] ≤ RSAadv[B, ℓ, e]."
+    succProbability_collisionGameFor_rsaHashProb_le_rsaInversionGame adds (2/3)^n + n/2^n to the \
+    exact ideal-sampling bound (10.3) succProbability_collisionGameFor_rsaHash_le_rsaInversionGame \
+    in RSAHash.lean."
 
 register_result "rsa-crt-fault-attack" where
   title := "RSA-CRT inversion is correct for odd primes, and a fault in its mod-p half reveals \
