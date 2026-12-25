@@ -56,15 +56,17 @@ top-level blossom is unchanged, and every cross-blossom edge changes by
 
 ## Main results
 
-* `DualState.isPartition_update`: dual updates preserve `IsPartition`.
+* `DualState.isPartition_update`, `DualState.isPartition_of_update`: dual updates preserve and
+  reflect `IsPartition`.
 * `DualState.effPot_update`: exact change of `effPot` by `label.sign * Δ`.
 * `DualState.edgeDual_eq_effPot_add_of_diff_blossom`: across distinct top-level blossoms,
   `edgeDual (u, v) = effPot u + effPot v`.
 * `DualState.edgeDual_update_same_blossom`: edges inside a top-level blossom are dual-invariant.
 * `DualState.edgeDual_update_diff_blossom`: cross-blossom edges change by `(l₁.sign + l₂.sign) * Δ`.
 * `DualState.isFeasible_update`: feasibility preservation under valid step size `Δ`.
-* `OddSetDual.even_slack_of_same_effPot_parity`, `DualState.effPot_parity_update`: exact
-  integrality of the outer–outer half-slack step under `2 * δ` scaling.
+* `OddSetDual.even_slack_of_same_effPot_parity`, `DualState.effPot_parity_update`,
+  `effPot_parity_inside_blossom`: exact integrality of the outer–outer half-slack step under
+  `2 * δ` scaling and uniform effective-potential parity within tight blossoms.
 * `OddSetDual.effPot_eq_of_filter_pos_perm`, `OddSetDual.edgeDual_eq_of_filter_pos_perm`,
   `OddSetDual.isFeasible_iff_of_filter_pos_perm`: dual invariance under zero-weight shells and
   permutations of odd sets.
@@ -157,13 +159,12 @@ theorem allEdges_updateTopWeight (lbl : BlossomLabel) (Δ : ℕ) (b : Blossom n)
   | node w head tail =>
     cases lbl <;> simp only [updateTopWeight, allEdges_node]
 
-theorem structValid_updateTopWeight (lbl : BlossomLabel) (Δ : ℕ) {b : Blossom n}
-    (hb : b.StructValid) : (b.updateTopWeight lbl Δ).StructValid := by
+theorem structValid_updateTopWeight_iff (lbl : BlossomLabel) (Δ : ℕ) {b : Blossom n} :
+    (b.updateTopWeight lbl Δ).StructValid ↔ b.StructValid := by
   cases b with
-  | leaf v => exact hb
+  | leaf v => rfl
   | node w head tail =>
-    rw [structValid_node_iff] at hb
-    cases lbl <;> simp only [updateTopWeight, structValid_node_iff] <;> exact hb
+    cases lbl <;> simp only [updateTopWeight, structValid_node_iff]
 
 end Blossom
 
@@ -203,19 +204,26 @@ structurally valid, their vertex sets are pairwise disjoint, and they cover all 
 
 /-! ### Partition and uniqueness helpers -/
 
+/-- Two top-level positions in a partition that share a vertex must be the same index. -/
+theorem IsPartition.unique_idx {st : DualState n} (hp : st.IsPartition)
+    {i j : ℕ} (hi : i < st.topLevel.length) (hj : j < st.topLevel.length)
+    {v : Fin n} (hv₁ : v ∈ st.topLevel[i].blossom.verts)
+    (hv₂ : v ∈ st.topLevel[j].blossom.verts) : i = j := by
+  by_contra hij
+  rcases Nat.lt_or_gt_of_ne hij with hlt | hgt
+  · exact Finset.disjoint_left.mp
+      (List.pairwise_iff_getElem.mp hp.2.1 i j hi hj hlt) hv₁ hv₂
+  · exact Finset.disjoint_left.mp
+      (List.pairwise_iff_getElem.mp hp.2.1 j i hj hi hgt) hv₂ hv₁
+
 theorem IsPartition.unique_of_mem {st : DualState n} (hp : st.IsPartition)
     {lb₁ lb₂ : LabeledBlossom n} (h₁ : lb₁ ∈ st.topLevel) (h₂ : lb₂ ∈ st.topLevel)
     {v : Fin n} (hv₁ : v ∈ lb₁.blossom.verts) (hv₂ : v ∈ lb₂.blossom.verts) :
     lb₁ = lb₂ := by
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp h₁
   obtain ⟨j, hj, rfl⟩ := List.mem_iff_getElem.mp h₂
-  by_contra hne
-  have hij : i ≠ j := fun h => hne (by subst h; rfl)
-  rcases lt_or_gt_of_ne hij with hlt | hgt
-  · exact Finset.disjoint_left.mp
-      ((List.pairwise_iff_getElem.mp hp.2.1) i j hi hj hlt) hv₁ hv₂
-  · exact Finset.disjoint_left.mp
-      ((List.pairwise_iff_getElem.mp hp.2.1) j i hj hi hgt) hv₂ hv₁
+  cases hp.unique_idx hi hj hv₁ hv₂
+  rfl
 
 theorem findTop_eq_some_of_mem {st : DualState n} (hp : st.IsPartition)
     {lb : LabeledBlossom n} (hlb : lb ∈ st.topLevel) {v : Fin n} (hv : v ∈ lb.blossom.verts) :
@@ -236,7 +244,7 @@ theorem isPartition_update {st : DualState n} (hp : st.IsPartition) (Δ : ℕ) :
   refine ⟨?_, ?_, ?_⟩
   · intro lb' hlb'
     obtain ⟨lb, hlb, rfl⟩ := List.mem_map.mp hlb'
-    exact Blossom.structValid_updateTopWeight lb.label Δ (hp.1 lb hlb)
+    exact (Blossom.structValid_updateTopWeight_iff lb.label Δ).mpr (hp.1 lb hlb)
   · simp only [update, List.pairwise_map]
     refine hp.2.1.imp fun {a b} hd => ?_
     simpa only [Blossom.verts_updateTopWeight] using hd
@@ -244,6 +252,20 @@ theorem isPartition_update {st : DualState n} (hp : st.IsPartition) (Δ : ℕ) :
     obtain ⟨lb, hlb, hv⟩ := hp.2.2 v
     refine ⟨⟨lb.blossom.updateTopWeight lb.label Δ, lb.label⟩, List.mem_map_of_mem hlb, ?_⟩
     simpa only [Blossom.verts_updateTopWeight] using hv
+
+theorem isPartition_of_update {st : DualState n} {Δ : ℕ} (hp : (st.update Δ).IsPartition) :
+    st.IsPartition := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro lb hlb
+    exact (Blossom.structValid_updateTopWeight_iff lb.label Δ).mp
+      (hp.1 _ (List.mem_map_of_mem hlb))
+  · have hpw := hp.2.1
+    simp only [update, List.pairwise_map] at hpw
+    exact hpw.imp fun {a b} hd => by simpa only [Blossom.verts_updateTopWeight] using hd
+  · intro v
+    obtain ⟨lb', hlb', hv⟩ := hp.2.2 v
+    obtain ⟨lb, hlb, rfl⟩ := List.mem_map.mp hlb'
+    exact ⟨lb, hlb, by simpa only [Blossom.verts_updateTopWeight] using hv⟩
 
 /-! ### Effective potential and edge dual update laws -/
 
@@ -636,6 +658,57 @@ theorem isFeasible_iff_of_filter_pos_perm {d₁ d₂ : OddSetDual n}
   simp only [IsFeasible, edgeDual_eq_of_filter_pos_perm hv hperm]
 
 end OddSetDual
+
+/-- Within any structurally valid blossom whose cycle edges all have even `edgeDual`, all vertices
+have the same parity of `effPot`. -/
+theorem effPot_parity_inside_blossom {d : OddSetDual n} :
+    ∀ {b : Blossom n}, b.StructValid →
+      (∀ e ∈ b.allEdges, Even (d.edgeDual e)) →
+      ∀ u ∈ b.verts, ∀ v ∈ b.verts, Even (d.effPot u) ↔ Even (d.effPot v)
+  | .leaf x, _, _, u, hu, v, hv => by
+    rw [Blossom.verts_leaf, Finset.mem_singleton] at hu hv
+    subst hu
+    subst hv
+    rfl
+  | .node w head tail, hb, heven, u, hu, v, hv => by
+    obtain ⟨_, hsub, _, halign, _⟩ := (Blossom.structValid_node_iff w head tail).mp hb
+    set ring := head :: tail
+    have hslot_par : ∀ s ∈ ring, ∀ x ∈ s.sub.verts, ∀ y ∈ s.sub.verts,
+        Even (d.effPot x) ↔ Even (d.effPot y) := fun s hs => by
+      have hsz := Blossom.sizeOf_sub_lt_node_of_mem w head tail hs
+      exact effPot_parity_inside_blossom (hsub s hs) (fun e he =>
+        heven e (by
+          rw [Blossom.allEdges_node, List.mem_append]
+          exact Or.inl (List.mem_flatMap.mpr ⟨s, hs, he⟩)))
+    have hstep : ∀ (k : ℕ) (hk : k + 1 < ring.length),
+        Even (d.effPot ring[k].sub.base) ↔ Even (d.effPot ring[k + 1].sub.base) := by
+      intro k hk
+      have hk0 : k < ring.length := by omega
+      have ha := halign k hk0
+      have hmod : (k + 1) % ring.length = k + 1 := Nat.mod_eq_of_lt hk
+      simp only [hmod] at ha
+      have he_mem : ring[k].edge.toPair ∈ (Blossom.node w head tail).allEdges := by
+        rw [Blossom.allEdges_node, List.mem_append]
+        exact Or.inr (List.mem_map.mpr ⟨ring[k], List.getElem_mem hk0, rfl⟩)
+      have hpar_e := (d.even_edgeDual_iff_effPot_parity _ _).mp (heven _ he_mem)
+      have hp1 := hslot_par ring[k] (List.getElem_mem hk0) _ (Blossom.base_mem_verts _) _ ha.1
+      have hp2 := hslot_par ring[k + 1] (List.getElem_mem hk) _ ha.2 _ (Blossom.base_mem_verts _)
+      exact hp1.trans (hpar_e.trans hp2)
+    have hto0 : ∀ (k : ℕ) (hk : k < ring.length),
+        Even (d.effPot ring[k].sub.base) ↔ Even (d.effPot ring[0].sub.base) := by
+      intro k
+      induction k with
+      | zero => intro _; rfl
+      | succ k ih => intro hk; exact (hstep k hk).symm.trans (ih (by omega))
+    obtain ⟨su, hsu, hus⟩ := Blossom.mem_verts_node_iff.mp hu
+    obtain ⟨sv, hsv, hvs⟩ := Blossom.mem_verts_node_iff.mp hv
+    obtain ⟨iu, hiu, rfl⟩ := List.mem_iff_getElem.mp hsu
+    obtain ⟨iv, hiv, rfl⟩ := List.mem_iff_getElem.mp hsv
+    exact (hslot_par _ (List.getElem_mem hiu) _ hus _ (Blossom.base_mem_verts _)).trans
+      ((hto0 iu hiu).trans ((hto0 iv hiv).symm.trans
+        (hslot_par _ (List.getElem_mem hiv) _ (Blossom.base_mem_verts _) _ hvs)))
+termination_by b => sizeOf b
+decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
 
 /-! ### Non-vacuity witness -/
 

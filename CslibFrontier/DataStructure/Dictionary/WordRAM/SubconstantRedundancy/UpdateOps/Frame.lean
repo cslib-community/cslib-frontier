@@ -27,9 +27,9 @@ inner-node payload writes, and waiting-list writes). Every theorem requires at m
 
 ## Main definitions
 
-* `UpdateOps.CommitLeafPost`: postcondition of `commitLeaf_canonical_spec` bundling frontier
-  equality, word well-formedness, the updated `TreeMemRep`, `rootForestPot` preservation, and
-  bitstream preservation at and above `workTmpHdrOffOf`.
+* `UpdateOps.PreWorkUpdatePost`: shared postcondition for pre-workspace canonical updates bundling
+  frontier equality, word well-formedness, the updated `TreeMemRep`, `rootForestPot` preservation,
+  and bitstream preservation at and above `workTmpHdrOffOf`.
 
 ## Main results
 
@@ -40,6 +40,12 @@ inner-node payload writes, and waiting-list writes). Every theorem requires at m
   `UpdateOps.treeMemRep_of_wait_write`: `TreeMemRep` (and, for inner-payload and waiting-list
   writes, `rootForestPot`) preservation across single-node writes confined to the root forest, one
   inner payload slice, or one waiting-list slice.
+* `UpdateOps.level_slot_disj`: ordered disjointness of a sub-interval inside slot `(j, v)` from
+  slot `(ℓ, u)` across separated levels or distinct indices within a level.
+* `UpdateOps.forest_ico_subset_stream`, `UpdateOps.clmul_of_stream_modifies`: inclusion of the
+  canonical pre-forest bitstream word slice in the full canonical bitstream word slice, and
+  preservation of the shared `ClmulTabRep` across any `Memory.Modifies` transition confined to
+  `[tl.mm.streamBase, hi)`.
 
 ## References
 
@@ -68,7 +74,9 @@ open Cslib.Tactic
 
 /-! ## Section 1: Canonical Split-Leaf Header Commit -/
 
-private theorem level_slot_disj {baseOf strideOf : ℕ → ℕ} {j ℓ v u o wd : ℕ}
+/-- Any sub-interval `[o, o + wd)` inside slot `(j, v)` is ordered-disjoint from slot `(ℓ, u)`
+whenever earlier levels end at or before later level bases and `j = ℓ → v ≠ u`. -/
+theorem level_slot_disj {baseOf strideOf : ℕ → ℕ} {j ℓ v u o wd : ℕ}
     (hlt : j < ℓ → baseOf j + v * strideOf j + strideOf j ≤ baseOf ℓ)
     (hgt : ℓ < j → baseOf ℓ + u * strideOf ℓ + strideOf ℓ ≤ baseOf j)
     (heq : j = ℓ → v ≠ u)
@@ -81,6 +89,30 @@ private theorem level_slot_disj {baseOf strideOf : ℕ → ℕ} {j ℓ v u o wd 
     have ht := StrideOmega.mul_trichotomy v u (strideOf j)
     omega
   · exact Or.inr ((hgt hℓj).trans ((Nat.le_add_right _ _).trans ha))
+
+/-- The canonical pre-forest bitstream word slice is contained in the full canonical bitstream
+word slice. -/
+theorem forest_ico_subset_stream {U V n R p_min q_min p_max q_max w base : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    let sb := (canonicalTreeLayout h w base).mm.streamBase
+    Set.Ico sb (sb + packedWords (forestBitOffOf (canonicalSchedule h)) 1 w) ⊆
+      Set.Ico sb (sb + packedWords (layoutTotalBits h) 1 w) :=
+  Set.Ico_subset_Ico_right (Nat.add_le_add_left
+    (packedWords_mono (forestBitOff_lt_layoutTotalBits h).le le_rfl) _)
+
+/-- Any memory transition modifying only words in `[tl.mm.streamBase, hi)` preserves the shared
+Four-Russians `ClmulTabRep` stored strictly below `tl.mm.streamBase` (no `V` bound required). -/
+theorem clmul_of_stream_modifies {U V n R p_min q_min p_max q_max w base hi : ℕ}
+    {h : ValidRegime U V n R p_min q_min p_max q_max} {s t : Memory.State}
+    (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hcl : ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
+      (clmulChunkBits (canonicalSchedule h).cap) w s.mem)
+    (hmod : Memory.Modifies (Set.Ico (canonicalTreeLayout h w base).mm.streamBase hi) s t) :
+    ClmulTabRep (canonicalTreeLayout h w base).dfs.sc.clmulBase
+      (clmulChunkBits (canonicalSchedule h).cap) w t.mem :=
+  let hrdy := canonical_seedEvalReady_forest h hU hfr hcl
+  hcl.congr (Nat.zero_lt_of_lt hrdy.h2bTri_lt) fun a _ ha2 =>
+    hmod.2 a (ha2.trans_le hrdy.hfr_cl) fun hs => Nat.not_le.mpr ha2 hs.1
 
 private theorem treeMemRep_of_leaf_write {U V n R p_min q_min p_max q_max w base padCard : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -176,9 +208,10 @@ private theorem treeMemRep_of_leaf_write {U V n R p_min q_min p_max q_max w base
           ((r.fbo_pay.trans r.pay_sl).trans ((Nat.le_add_right _ _).trans ha))
           (hsep (leafSlotsBaseOffOf h) (leafN P * Spillover.memBits (leafX P) (leafN P)) ha hb)
 
-/-- Postcondition of `commitLeaf_canonical_spec` after committing leaf `u`'s staged header from
-`s₁` against the pre-update memory `mem₀`. -/
-structure CommitLeafPost {U V n R p_min q_min p_max q_max : ℕ}
+/-- Shared postcondition for pre-workspace canonical updates transitioning from `s₁` to `t` against
+the pre-update memory `mem₀`, restoring `TreeMemRep` for `st'` and preserving `rootForestPot` and
+bitstream slices at or above `workTmpHdrOffOf`. -/
+structure PreWorkUpdatePost {U V n R p_min q_min p_max q_max : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (w base padCard : ℕ)
     (scheme : DynamicMatching.Scheme
       (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
@@ -253,7 +286,7 @@ theorem commitLeaf_canonical_spec
     CommitLeafHdrPre w (tl.leafStageEnv, u.val) s₁ ∧
     Memory.FramedTriple w s₁ (commitLeafHdrGenProg (tl.leafStageEnv, u.val)) 12
       (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
-      fun _ t => CommitLeafPost h w base padCard scheme (st.updateLeaf u ln') mem₀ s₁ t := by
+      fun _ t => PreWorkUpdatePost h w base padCard scheme (st.updateLeaf u ln') mem₀ s₁ t := by
   intro P tl
   have r := canonical_region_order h
   obtain ⟨hsub_lo, hsub_hi, hsp_u⟩ := leaf_hdr_bounds (w := w) (base := base) h u
@@ -571,7 +604,7 @@ private example :
         CommitLeafHdrPre w (tl.leafStageEnv, u.val) s₁ ∧
         Memory.FramedTriple w s₁ (commitLeafHdrGenProg (tl.leafStageEnv, u.val)) 12
           (Set.Ico tl.mm.streamBase (tl.mm.streamBase + packedWords (forestBitOffOf P) 1 w))
-          fun _ t => CommitLeafPost h w 0 padCard scheme
+          fun _ t => PreWorkUpdatePost h w 0 padCard scheme
             (st.updateLeaf u (st.leaves u)) s₁.mem s₁ t) := by
   obtain ⟨L, hreg, h3⟩ := exists_validRegime_three_le_depth
   let P := canonicalSchedule hreg
