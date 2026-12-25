@@ -69,6 +69,7 @@ private theorem interaction_flip :
 example : verifier.acceptProb [] (p := 0) (fun _ => Gate.not) = 1 := by
   have hclass : GateCode.IsClassical 2 [⟨false, 1, []⟩, ⟨false, 0, [1]⟩] := by
     simp [GateCode.IsClassical, GateCode.WellFormed]
+  rw [UniformInteractiveVerifier.acceptProb_eq_measureProb]
   change measureProb ((verifier.interaction 0 (p := 0) (fun _ => Gate.not)).run
     (inputState 2 [])) (accepting 2) = 1
   rw [interaction_flip, Circuit.run_ofCodes hclass, measureProb_ket]
@@ -95,6 +96,7 @@ example : verifier.acceptProb [] (p := 0) (fun _ => 1) = 0 := by
   have hone : (⟨1, 1, verifier.proverWires 0 0⟩ : PlacedGate 2).eval (ket (inputState 2 [])) =
       ket (inputState 2 []) := by
     simp [PlacedGate.eval, PlacedGate.matrix]
+  rw [UniformInteractiveVerifier.acceptProb_eq_measureProb]
   change measureProb ((verifier.interaction 0 (p := 0) (fun _ => 1)).run
     (inputState 2 [])) (accepting 2) = 0
   rw [hinter, Circuit.run, Circuit.eval_cons, hone, Circuit.eval_ofCodes_ket hclass,

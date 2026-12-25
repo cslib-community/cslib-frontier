@@ -9,9 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP
-public import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
+public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 
 import CslibFrontier.Computability.Circuit.Quantum.Input
+import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Tactic.PolyTime
@@ -155,18 +156,18 @@ followed by the corresponding prover response; the final verifier turn comes las
 /-- Acceptance probability on input `x` against `strategy`: run `V.interaction x strategy` from the
 all-zero basis state and measure qubit `0` of the verifier's private register. -/
 @[expose] noncomputable def acceptProb (x : List Bool) {p : ℕ} (strategy : V.Strategy x p) : ℝ :=
-  interactionAcceptProb (V.privateWidth x) (V.messageWidth x) (V.exchangeTurns x) (V.finalTurn x)
-    (fun _ => false) strategy
+  interactionAcceptProb (V.privateWidth x) (V.messageWidth x) (V.privateWidth_pos x)
+    (V.exchangeTurns x) (V.finalTurn x) (fun _ => false) strategy
 
 /-- The acceptance probability is nonnegative. -/
 theorem acceptProb_nonneg (x : List Bool) {p : ℕ} (strategy : V.Strategy x p) :
     0 ≤ V.acceptProb x strategy :=
-  interactionAcceptProb_nonneg _ _ _ _ _ _
+  interactionAcceptProb_nonneg _ _ _ _ _ _ _
 
 /-- The acceptance probability is at most `1`. -/
 theorem acceptProb_le_one (x : List Bool) {p : ℕ} (strategy : V.Strategy x p) :
     V.acceptProb x strategy ≤ 1 :=
-  interactionAcceptProb_le_one _ _ _ _ _ _
+  interactionAcceptProb_le_one _ _ _ _ _ _ _
 
 /-! ### Per-instance bridge to `QIPVerifier` -/
 

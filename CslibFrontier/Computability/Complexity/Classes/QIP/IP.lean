@@ -1808,8 +1808,8 @@ theorem acceptProb_ofAMGame_le (g : ℕ → GameShape)
   have hMeq := amM_eq g F x.length
   have hN := amN_eq g hg F x.length p
   have ho_lt : x.length + amL g x.length + 1 < amN g hg F x.length p := by omega
-  rw [acceptProb, interactionAcceptProb, ← interaction, Circuit.run, interaction_ofAMGame_eq,
-    Circuit.eval_append, measureProb_eval_swapCodes (by omega) ho_lt]
+  rw [acceptProb_eq_measureProb, Circuit.run, interaction_ofAMGame_eq, Circuit.eval_append,
+    measureProb_eval_swapCodes (by omega) ho_lt]
   have hinit := inputState_valid (L := amL g x.length) (W0 := amW0 g F x.length)
     (N := amN g hg F x.length p) x (by omega) (by omega)
   have hbound := soundness_tail g hg F x.length p strategy rfl (amL g x.length) []
@@ -1841,8 +1841,8 @@ theorem exists_strategy_ofAMGame (g : ℕ → GameShape)
   have hN := amN_eq g hg F x.length (transcriptLength (g x.length))
   have ho_lt : x.length + amL g x.length + 1 <
       amN g hg F x.length (transcriptLength (g x.length)) := by omega
-  rw [acceptProb, interactionAcceptProb, ← interaction, Circuit.run, interaction_ofAMGame_eq,
-    Circuit.eval_append, measureProb_eval_swapCodes (by omega) ho_lt]
+  rw [acceptProb_eq_measureProb, Circuit.run, interaction_ofAMGame_eq, Circuit.eval_append,
+    measureProb_eval_swapCodes (by omega) ho_lt]
   have hinit : HonestBasis x.length (amL g x.length) (amW0 g F x.length)
       (amN g hg F x.length (transcriptLength (g x.length))) 0 x [] (inputState _ x) :=
     ⟨inputState_valid x (by omega) (by omega), fun _ hj => absurd hj (Nat.not_lt_zero _),

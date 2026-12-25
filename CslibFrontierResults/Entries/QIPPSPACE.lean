@@ -42,9 +42,10 @@ register_result "qip-eq-pspace" where
     against the Nov. 29, 2011 author manuscript \
     (https://cs.uwaterloo.ca/~watrous/Papers/QIPequalsPSPACE.pdf, §1.2 p. 4, §2.4 p. 10, and \
     §§3–4 pp. 13–23). Subsequent edits on PR #22212 factored shared fixed-instance circuit \
-    semantics across both verifier models, removed the parallel length-uniform oracle surface and \
-    redundant class corollaries, and updated attribution and scope notes without changing the four \
-    registered equality statements or verifier semantics."
+    semantics across both verifier models (requiring the positive private width that both verifier \
+    structures already carry), shared the Fin register packings, removed the parallel \
+    length-uniform oracle surface and redundant class corollaries, and updated attribution and \
+    scope notes without changing the four registered equality statements or verifier semantics."
   scope := "Proves QIPInput enc = PSPACE enc, PromiseQIPInput enc = promiseClass (PSPACE enc), \
     QIP enc = PSPACE enc, and PromiseQIP enc = promiseClass (PSPACE enc) — from which \
     QIPInput enc = QIP enc and PromiseQIPInput enc = PromiseQIP enc follow directly — together \

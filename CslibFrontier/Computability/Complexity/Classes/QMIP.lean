@@ -216,7 +216,7 @@ private theorem acceptProb_singleProver_ket_false (V : UniformInteractiveVerifie
     refine if_congr ⟨fun h => funext fun i => ?_,
       fun h => funext fun i => congrFun h (finCongr (Nat.one_mul p) i)⟩ rfl rfl
     simpa using congrFun h ((finCongr (Nat.one_mul p)).symm i)
-  rw [hcast, embedState_inputState_ket_false]
+  rw [hcast, embedState_inputState_ket_false, V.acceptProb_eq_measureProb]
   rfl
 
 private theorem matrix_prep_turn_zero {m w p : ℕ}
@@ -306,7 +306,7 @@ private theorem exists_singleProver_strategy (V : UniformInteractiveVerifier) (x
     (strategy : (singleProver V).Strategy x.length p) :
     ∃ s : V.Strategy x.length p,
       (singleProver V).acceptProb x state strategy = V.acceptProb x s := by
-  rw [acceptProb_singleProver]
+  simp_rw [acceptProb_singleProver, V.acceptProb_eq_measureProb]
   have hpW : (Fin.natAddEmb (V.messageWidth x.length)).trans (V.proverWires x.length p) =
       Fin.natAddEmb (V.privateWidth x.length + V.messageWidth x.length) := by
     ext i

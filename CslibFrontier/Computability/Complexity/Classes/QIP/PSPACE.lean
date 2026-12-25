@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Complexity.Classes.QIP
 public import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.CompressOracle
 public import CslibFrontier.Computability.Complexity.Classes.QIP.InputUniform
 public import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
+public import CslibFrontier.Computability.Complexity.Classes.QIP.RegisterPacking
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Foundations.Data.BitString.Basic
 
@@ -92,10 +93,9 @@ inverse-polynomial-gap multi-round thresholds are outside the scope of this modu
 
 ## Main definitions
 
-* `Cslib.Quantum.perfectCompletenessVEquiv`, `Cslib.Quantum.perfectCompletenessMEquiv`: explicit
-  `Fin` indexings of the private and message registers of `toPerfectCompleteness`.
 * `Cslib.Quantum.toPerfectCompletenessHalfFin`: `toPerfectCompleteness` at threshold `1 / 2`,
-  reindexed onto `Fin (4 * dV)` and `Fin (2 * (dV * dM))`.
+  reindexed onto `Fin (4 * dV)` and `Fin (2 * (dV * dM))` by the shared low-bit packings of
+  `CslibFrontier.Computability.Complexity.Classes.QIP.RegisterPacking`.
 * `Cslib.Quantum.QIPMultiRoundOracle.toPerfectCompletenessHalf`: polynomial-space lift of a
   `QIPMultiRoundOracle` through `toPerfectCompletenessHalfFin`.
 * `Cslib.Quantum.InputUniformInteractiveVerifier.paddedRounds`,
@@ -145,94 +145,14 @@ open Finset _root_.Matrix Turing.MultiTapeTM
 
 /-! ### `Fin` indexing and oracle lift for `toPerfectCompleteness` at `a = 1 / 2` -/
 
-/-- Pack the private register `(A, Q, v) : Bool × Bool × Fin dV` of `toPerfectCompleteness` into
-`Fin (4 * dV)` as `A.toNat + 2 * Q.toNat + 4 * v.val`. -/
-def perfectCompletenessVEquiv (dV : ℕ) : Bool × Bool × Fin dV ≃ Fin (4 * dV) where
-  toFun := fun (A, Q, v) =>
-    ⟨A.toNat + 2 * Q.toNat + 4 * v.val, by
-      have hA := A.toNat_lt
-      have hQ := Q.toNat_lt
-      have hv := v.isLt
-      omega⟩
-  invFun k :=
-    (decide (k.val % 2 = 1), decide (k.val / 2 % 2 = 1),
-      ⟨k.val / 4, Nat.div_lt_of_lt_mul k.isLt⟩)
-  left_inv := fun (A, Q, ⟨v, _⟩) => by
-    cases A <;> cases Q <;>
-      simp only [Bool.toNat_false, Bool.toNat_true, Prod.mk.injEq, Fin.mk.injEq,
-        decide_eq_true_eq, decide_eq_false_iff_not] <;>
-      omega
-  right_inv := fun ⟨k, _⟩ => by
-    apply Fin.ext
-    dsimp only
-    by_cases h1 : k % 2 = 1 <;> by_cases h2 : k / 2 % 2 = 1 <;> simp [h1, h2] <;> omega
-
-/-- Numeric value of `perfectCompletenessVEquiv`. -/
-@[simp] theorem perfectCompletenessVEquiv_apply_val (dV : ℕ) (A Q : Bool) (v : Fin dV) :
-    (perfectCompletenessVEquiv dV (A, Q, v)).val = A.toNat + 2 * Q.toNat + 4 * v.val := by
-  rfl
-
-/-- Inverse formula for `perfectCompletenessVEquiv`. -/
-@[simp] theorem perfectCompletenessVEquiv_symm_apply (dV : ℕ) (k : Fin (4 * dV)) :
-    (perfectCompletenessVEquiv dV).symm k =
-      (decide (k.val % 2 = 1), decide (k.val / 2 % 2 = 1),
-        ⟨k.val / 4, Nat.div_lt_of_lt_mul k.isLt⟩) := by
-  rfl
-
-/-- Pack the message register `(d, w, mm) : Bool × Fin dV × Fin dM` of `toPerfectCompleteness` into
-`Fin (2 * (dV * dM))` as `d.toNat + 2 * (w.val + dV * mm.val)`. -/
-def perfectCompletenessMEquiv (dV dM : ℕ) : Bool × Fin dV × Fin dM ≃ Fin (2 * (dV * dM)) where
-  toFun := fun (d, w, mm) =>
-    ⟨d.toNat + 2 * (w.val + dV * mm.val), by
-      have hd := d.toNat_lt
-      have hlt : dV * mm.val + w.val < dM * dV :=
-        Nat.mul_add_lt_mul_of_lt_of_lt mm.isLt w.isLt
-      rw [mul_comm dM dV] at hlt
-      omega⟩
-  invFun k :=
-    have hdV : 0 < dV := Nat.pos_of_ne_zero fun h0 => by
-      have hk := k.isLt
-      simp [h0] at hk
-    (decide (k.val % 2 = 1),
-      ⟨k.val / 2 % dV, Nat.mod_lt _ hdV⟩,
-      ⟨k.val / 2 / dV, Nat.div_lt_of_lt_mul (Nat.div_lt_of_lt_mul k.isLt)⟩)
-  left_inv := fun (d, ⟨w, hw⟩, ⟨mm, _⟩) => by
-    have hdiv2 : (d.toNat + 2 * (w + dV * mm)) / 2 = w + dV * mm := by
-      cases d <;> simp only [Bool.toNat_false, Bool.toNat_true] <;> omega
-    have hmod2 : decide ((d.toNat + 2 * (w + dV * mm)) % 2 = 1) = d := by
-      cases d <;> simp
-    simp only [hdiv2, hmod2, Prod.mk.injEq, Fin.mk.injEq, true_and]
-    exact ⟨by rw [Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hw],
-      by rw [Nat.add_mul_div_left _ _ (Nat.zero_lt_of_lt hw), Nat.div_eq_of_lt hw, zero_add]⟩
-  right_inv := fun ⟨k, _⟩ => by
-    apply Fin.ext
-    dsimp only
-    have hdm := Nat.mod_add_div (k / 2) dV
-    by_cases h1 : k % 2 = 1 <;> simp [h1] <;> omega
-
-/-- Numeric value of `perfectCompletenessMEquiv`. -/
-@[simp] theorem perfectCompletenessMEquiv_apply_val (dV dM : ℕ) (d : Bool) (w : Fin dV)
-    (mm : Fin dM) :
-    (perfectCompletenessMEquiv dV dM (d, w, mm)).val = d.toNat + 2 * (w.val + dV * mm.val) := by
-  rfl
-
-/-- Inverse formula for `perfectCompletenessMEquiv`. -/
-@[simp] theorem perfectCompletenessMEquiv_symm_apply (dV dM : ℕ) (k : Fin (2 * (dV * dM))) :
-    (perfectCompletenessMEquiv dV dM).symm k =
-      (decide (k.val % 2 = 1),
-        ⟨k.val / 2 % dV, Nat.mod_lt _ (Nat.pos_of_ne_zero fun h0 => by
-          have hk := k.isLt
-          simp [h0] at hk)⟩,
-        ⟨k.val / 2 / dV, Nat.div_lt_of_lt_mul (Nat.div_lt_of_lt_mul k.isLt)⟩) := by
-  rfl
-
-/-- `toPerfectCompleteness V (1 / 2)` reindexed onto `Fin (4 * dV)` and `Fin (2 * (dV * dM))` along
-`perfectCompletenessVEquiv` and `perfectCompletenessMEquiv`. -/
+/-- `toPerfectCompleteness V (1 / 2)` reindexed onto `Fin (4 * dV)` and `Fin (2 * (dV * dM))`: the
+private register `(A, Q, v)` is packed as `A.toNat + 2 * Q.toNat + 4 * v.val` and the message
+register `(d, w, mm)` as `d.toNat + 2 * (w.val + dV * mm.val)`. -/
 @[expose] noncomputable def toPerfectCompletenessHalfFin {m dV dM : ℕ}
     (V : QIPVerifier m (Fin dV) (Fin dM)) :
     QIPVerifier (m + 2) (Fin (4 * dV)) (Fin (2 * (dV * dM))) :=
   (toPerfectCompleteness V (1 / 2) (by norm_num) (by norm_num)).reindex
-    (perfectCompletenessVEquiv dV) (perfectCompletenessMEquiv dV dM)
+    (packTwoLowBits (Equiv.refl _)) (packLowBitProd (Equiv.refl _) (Equiv.refl _))
 
 /-- Reindexing `toPerfectCompleteness V (1 / 2)` onto `Fin` registers preserves
 `qipUnitaryValue`. -/
@@ -422,8 +342,8 @@ theorem QIPMultiRoundOracle.toPerfectCompletenessHalf_represents {α : Type} {en
     dsimp only [QIPMultiRoundOracle.toPerfectCompletenessHalf] at k ⊢
     have hmem : k ∈ (toPerfectCompletenessHalfFin V).acc ↔ k.val % 4 = 0 := by
       change k ∈ (toPerfectCompleteness V (1 / 2) _ _).acc.map
-        (perfectCompletenessVEquiv (O.dimV a)).toEmbedding ↔ _
-      rw [mem_map_equiv, perfectCompletenessVEquiv_symm_apply, mem_toPerfectCompleteness_acc,
+        (packTwoLowBits (Equiv.refl _)).toEmbedding ↔ _
+      rw [mem_map_equiv, packTwoLowBits_symm_apply, mem_toPerfectCompleteness_acc,
         decide_eq_false_iff_not, decide_eq_false_iff_not]
       omega
     exact decide_eq_decide.mpr hmem.symm
@@ -441,7 +361,7 @@ theorem QIPMultiRoundOracle.toPerfectCompletenessHalf_represents {α : Type} {en
       ⟨cM.val / 2 / O.dimV a, Nat.div_lt_of_lt_mul (Nat.div_lt_of_lt_mul cM.isLt)⟩
     simp only [toPerfectCompletenessHalfFin, QIPVerifier.reindex, reindexUnitary_coe,
       submatrix_apply, Equiv.prodCongr_symm, Equiv.prodCongr_apply, Prod.map_apply,
-      perfectCompletenessVEquiv_symm_apply, perfectCompletenessMEquiv_symm_apply]
+      packTwoLowBits_symm_apply, packLowBitProd_symm_apply, Equiv.refl_symm, Equiv.refl_apply]
     by_cases ht : t.val ≤ O.messages a / 2
     · rw [ite_eq_left ht, toPerfectCompleteness_step_le_apply _ _ _ _ t ht, hrep.acc_eq rwF]
       have hstep := hrep.step_eq ⟨t.val, Nat.lt_succ_of_le ht⟩

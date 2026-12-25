@@ -24,6 +24,8 @@ Concrete positive, negative, and boundary witnesses exercising the exported API 
 `CslibFrontier.Computability.Complexity.Classes.QIP.PSPACE` (and the newly exposed entry lemmas of
 `QIP.PerfectCompleteness` and `QIP.UniformOracle`) without `import all`:
 
+* boundary checks that `interactionAcceptProb` measures the verifier's private qubit rather than the
+  shared message register, and values and inverses of the `QIP.RegisterPacking` indexings;
 * executable `decide` checks of oracle metadata and accepting-state indices across `0`-message
   (padded to `2` then `4` messages) and `4`-message (lifted to `6` messages, past `QIP(3)`)
   full-input-generated verifiers via `InputUniformInteractiveVerifier.toMultiRoundOracle`, plus
@@ -173,12 +175,41 @@ private theorem idleVerifier_acceptProb (r w : ℕ) (x : List Bool) {p : ℕ}
     · simp only [idleVerifier, Circuit.ofPhaseCodes, List.filterMap_nil, Circuit.mapWires,
         List.map_nil] at hfin
       exact absurd hfin List.not_mem_nil
+  rw [UniformInteractiveVerifier.acceptProb_eq_measureProb]
   refine (measureProb_eval_proverOnly (v := x.length + 1) (w := w) (p := p)
     (Nat.succ_pos x.length) ((idleVerifier r w).interaction x.length strategy) hmem
     (ket (inputState N x))).trans ?_
   change measureProb (ket (inputState N x)) (accepting N) = _
   rw [measureProb_ket]
   simp only [mem_accepting (show 0 < N by omega), inputState]
+
+/-- `interactionAcceptProb` measures the verifier's private qubit, not the shared message register:
+with one private and one message qubit and empty circuits, a `true` message bit alone is rejected
+and a `true` private bit is accepted. -/
+example :
+    interactionAcceptProb 1 1 Nat.one_pos [] [] (p := 0) (fun i => decide (i.val = 1))
+      Fin.elim0 = 0 ∧
+    interactionAcceptProb 1 1 Nat.one_pos [] [] (p := 0) (fun i => decide (i.val = 0))
+      Fin.elim0 = 1 := by
+  constructor <;>
+  · rw [interactionAcceptProb_eq_accepting]
+    change measureProb (Circuit.eval [] (ket _)) _ = _
+    rw [Circuit.eval_nil, measureProb_ket]
+    simp [mem_accepting]
+
+/-- The shared register packings place each flag in a low-order bit and the first register in the
+lower-order digit, in both directions and at nonzero register indices. -/
+example :
+    let eV := Equiv.refl (Fin 4)
+    let eM := Equiv.refl (Fin 2)
+    (packTwoLowBits eV (true, false, 1)).val = 5 ∧
+    (packTwoLowBits eV).symm 6 = (false, true, 1) ∧
+    (packLowBitProd eV eM (false, 1, 1)).val = 10 ∧
+    (packLowBitProd eV eM).symm 11 = (true, 1, 1) := by
+  intro eV eM
+  rw [packTwoLowBits_apply_val, packTwoLowBits_symm_apply, packLowBitProd_apply_val,
+    packLowBitProd_symm_apply]
+  decide
 
 /-- Executable metadata and accepting-predicate checks for `0`-message (padded) and `4`-message
 (unpadded, above `QIP(3)`) full-input-generated verifiers under
@@ -249,7 +280,8 @@ example :
       change ((toPerfectCompletenessHalfFin V2).step t : Matrix _ _ ℂ) (rV, rM) (cV, cM) = _
       simp only [toPerfectCompletenessHalfFin, QIPVerifier.reindex, reindexUnitary_coe,
         Matrix.submatrix_apply, Equiv.prodCongr_symm, Equiv.prodCongr_apply, Prod.map_apply,
-        perfectCompletenessVEquiv_symm_apply, perfectCompletenessMEquiv_symm_apply]
+        packTwoLowBits_symm_apply, packLowBitProd_symm_apply, Equiv.refl_symm,
+        Equiv.refl_apply]
       exact toPerfectCompleteness_step_le_apply V2 (1 / 2) _ _ t ht _ _ _ _ _ _ _ _ _ _ _ _
   have hlast (rV : Fin (4 * 4)) (rM : Fin (2 * (4 * 2)))
       (cV : Fin (4 * 4)) (cM : Fin (2 * (4 * 2))) :=
@@ -258,7 +290,8 @@ example :
         (rV, rM) (cV, cM) = _
       simp only [toPerfectCompletenessHalfFin, QIPVerifier.reindex, reindexUnitary_coe,
         Matrix.submatrix_apply, Equiv.prodCongr_symm, Equiv.prodCongr_apply, Prod.map_apply,
-        perfectCompletenessVEquiv_symm_apply, perfectCompletenessMEquiv_symm_apply]
+        packTwoLowBits_symm_apply, packLowBitProd_symm_apply, Equiv.refl_symm,
+        Equiv.refl_apply]
       exact toPerfectCompleteness_step_last_apply V2 (1 / 2) _ _ ⟨3, by decide⟩ (by decide)
         _ _ _ _ _ _ _ _ _ _ _ _
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -374,6 +407,7 @@ private theorem headFlipVerifier_acceptProb (r w : ℕ) (x : List Bool) {p : ℕ
     rw [measureProb_ket]
     simp [mem_accepting (show 0 < 1 + w + p by omega)]
   have hnorm : ‖ψ‖ = 1 := Circuit.norm_run rounds (fun _ => false)
+  rw [InputUniformInteractiveVerifier.acceptProb, interactionAcceptProb_eq_accepting]
   change measureProb (Circuit.eval (rounds ++
     (Circuit.ofPhaseCodes (1 + w) ((headFlipVerifier r w).finalTurn x)).mapWires
       (Fin.castAddEmb p)) (ket fun _ => false)) (accepting N) = _
