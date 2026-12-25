@@ -171,8 +171,8 @@ theorem EdgeRb.pop {v k : ℕ} {g : List ℕ} {x : ℕ}
   rw [getD_write_ne fun e : j = node => hXn (e ▸ hj),
     getD_write_ne fun e : j = ctx => hXc (e ▸ hj), h.1.2.2 j hj]
 
-/-- **The layout determines the global registers**: the cursor, the context and the node fix
-them. -/
+/-- **The layout determines the global registers**: with the kept registers `X` holding the
+values `f`, the cursor, the context and the node fix them. -/
 theorem CtxRb.eq {v : ℕ} {g g' : List ℕ} {x : ℕ} (h : CtxRb Lg cur node ctx v X f g x)
     (h' : CtxRb Lg cur node ctx v X f g' x) (hn : g.getD node 0 = g'.getD node 0) : g = g' := by
   refine Cslib.ForMathlib.List.ext_getD 0 (h.1.1.trans h'.1.1.symm) fun j _ => ?_
@@ -268,7 +268,8 @@ below `K`; the procedures of the source test `src`, the target test `guard` and 
 the global registers as they are; entering the line puts `k` in front of the context and clears
 the node register, and leaving it takes `k` back; the move procedure makes the move `Mv` in the
 layout without a node and with the context of the lower row; and the global registers fit in both
-layouts. Every call needs at most `nC`. -/
+layouts. In both layouts the kept registers `X` hold the values `f`, and neither the node nor the
+context register is kept (`node_not_kept`, `ctx_not_kept`). Every call needs at most `nC`. -/
 structure LowerHyp : Prop where
   valid : Mv.Valid K (· < Pc)
   port_lt : q < K
@@ -298,8 +299,8 @@ structure LowerHyp : Prop where
   node_ne_cur : a.node ≠ cur
   ctx_ne_cur : a.ctx ≠ cur
   ctx_ne_node : a.ctx ≠ a.node
-  node_kept : ¬ X a.node
-  ctx_kept : ¬ X a.ctx
+  node_not_kept : ¬ X a.node
+  ctx_not_kept : ¬ X a.ctx
 
 /-- Entering the line, making the move in direction `d` with `b`, and leaving it. -/
 private theorem lowGo_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc v k ℓ e q nC X f)
@@ -319,7 +320,7 @@ private theorem lowGo_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc 
     (by omega) ?_
   rintro g₁ u ⟨rfl, rfl⟩
   have hx₁ := hx.push (k := k) h.node_lt h.ctx_lt h.node_ne_cur h.ctx_ne_cur h.ctx_ne_node
-    h.node_kept h.ctx_kept
+    h.node_not_kept h.ctx_not_kept
   refine ⟨h.fit_push hx₁ hxP, Nat.two_pow_pos s, fun hr₁ => ?_⟩
   refine tCallC hW le_rfl (vals := [d, b]) (by simp [hd, hb]) (h.move hx₁ hxP hd1 hbK)
     (h.fit_push hx₁ hxP) hr₁ hn (by omega) ?_
@@ -330,7 +331,7 @@ private theorem lowGo_triple (h : LowerHyp S P w W G a Lg cur Mv src guard K Pc 
     (by omega) ?_
   rintro g₃ u ⟨rfl, rfl⟩
   obtain ⟨hx₃, hk₃⟩ := EdgeRb.pop hx₂ h.node_lt h.ctx_lt h.node_ne_cur h.ctx_ne_cur h.ctx_ne_node
-    h.node_kept h.ctx_kept
+    h.node_not_kept h.ctx_not_kept
   exact ⟨h.fit hx₃ hk₃ hcur, Nat.two_pow_pos s, fun hr₃ => hst _ hx₃ hk₃ hr₃⟩
 
 /-- **The forward move of a line along a lower row**: from the cursor `x` in the layout with the
