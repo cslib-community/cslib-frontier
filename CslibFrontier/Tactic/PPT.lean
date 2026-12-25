@@ -1198,7 +1198,7 @@ private meta partial def pptFastSolve (goal : MVarId) (ranRootFunProp : IO.Ref B
         let baseState ← saveState
         for (cert, _) in simpleCerts do
           let some info := env.find? cert | continue
-          if ← Cslib.Tactic.PolyTime.typeHasRawPremise info.type then continue
+          if ← Cslib.Tactic.Realize.PPTCommon.typeHasRawPremise info.type then continue
           baseState.restore
           if ← tryApplyRuleFast goal cert (·.allM (solveSubgoal false)) then
             solvedCount := solvedCount + 1
@@ -1289,11 +1289,12 @@ private meta def runPPTFastThenFallback (fallback : TacticM Unit) : TacticM Unit
       fallback
 
 open Lean Meta Elab Tactic in
-/-- Close plain deterministic `ComputableInPolyTime` subgoals inside `ppt`'s Aesop search using
-the syntax-directed `polytime` engine (enforcing the global raw-tidy boundary). -/
-@[aesop unsafe 95% tactic (rule_sets := [PPT])
+/-- Close plain deterministic `ComputableInPolyTime` subgoals inside `ppt`'s Aesop search (including
+`solveTagged` eager-premise subgoals) using the syntax-directed `polytime` engine under the global
+raw-tidy boundary. -/
+@[aesop unsafe 95% tactic (rule_sets := [PolyTime])
   (index := [target Turing.MultiTapeTM.ComputableInPolyTime _ _ _])]
-meta def Internal.pptPlainPolytime : TacticM Unit := withMainContext do
+private meta def Internal.pptPlainPolytime : TacticM Unit := withMainContext do
   Cslib.Tactic.PolyTime.Internal.proveMainGoal (← getMainGoal)
   replaceMainGoal []
 

@@ -94,17 +94,30 @@ private def programHeadName? (body : Expr) : MetaM (Option (Name × Option Name)
   let rn? := (← whnfR body.consumeMData).consumeMData.getAppFn.constName?
   return hn?.map (·, rn?)
 
-/-- Reduce a head structure projection applied to a constant (`x`-independent) record expression,
-such as `(fieldBasisOps (ZMod p)).mul a b ↦ a * b`, keeping primitive encodings folded under
-`withEncodingGuard`. -/
-private def reduceConstRecordProj? (xFVar? : Option FVarId) (body : Expr) :
-    MetaM (Option Expr) := do
+/-- Reduce a head structure projection applied either to a constant (`x`-independent) record
+expression (such as `(fieldBasisOps (ZMod p)).mul a b ↦ a * b`) or, when `allowUncertified` is
+`true`, to an input-dependent non-class, non-`Prod` structure expression whose projection function
+has no registered `ComputableInPolyTime` `@[fun_prop]` or `@[program_certificate]` rule, keeping
+primitive encodings and certified definitions folded under `withEncodingGuard`. -/
+private def reduceConstRecordProj? (xFVar? : Option FVarId) (body : Expr)
+    (allowUncertified : Bool := false) : MetaM (Option Expr) := do
   let body := body.consumeMData
   let env ← getEnv
+  let isUncertifiedProj (structName projFn : Name) : Bool :=
+    structName != ``Prod &&
+    (((Mathlib.Meta.FunProp.functionTheoremsExt.getState env).theorems.getD projFn {}).getD
+      ``ComputableInPolyTime #[]).isEmpty &&
+    ((Cslib.Tactic.certificateExt.getState env).getD
+      { predicate := ``ComputableInPolyTime, program := projFn, encoded := false } #[]).isEmpty
   let headAndRest? : Option (Expr × Array Expr) :=
     match body.getAppFn.consumeMData with
-    | .proj structName _ s =>
-      if isClass env structName || xFVar?.any (s.containsFVar ·) then none
+    | .proj structName idx s =>
+      if isClass env structName then none
+      else if xFVar?.any (s.containsFVar ·) then
+        let ok := allowUncertified &&
+          ((getStructureInfo? env structName).bind (·.getProjFn? idx)).any
+            (isUncertifiedProj structName)
+        if ok then some (body.getAppFn.consumeMData, body.getAppArgs) else none
       else some (body.getAppFn.consumeMData, body.getAppArgs)
     | .const fnName _ =>
       match env.getProjectionFnInfo? fnName with
@@ -114,10 +127,14 @@ private def reduceConstRecordProj? (xFVar? : Option FVarId) (body : Expr) :
           let args := body.getAppArgs
           if h : info.numParams < args.size then
             let s := args[info.numParams]
-            if xFVar?.any (s.containsFVar ·) then none
-            else
+            let ok := !(xFVar?.any (s.containsFVar ·)) ||
+              (allowUncertified && match env.find? info.ctorName with
+                | some (.ctorInfo ci) => isUncertifiedProj ci.induct fnName
+                | _ => false)
+            if ok then
               some (mkAppN body.getAppFn args[:info.numParams + 1],
                 args[info.numParams + 1:].toArray)
+            else none
           else none
       | none => none
     | _ => none
@@ -194,15 +211,14 @@ private def dischargeSideGoal (goal : MVarId) : MetaM Unit := goal.withContext d
   for r in #[``Nat.le_refl, ``Eq.refl] do
     if ← tryMeta (do unless (← goal.applyConst r).isEmpty do throwError "") then return
   if ← tryApplyLocalBound goal then return
-  let runTactic (stx : TSyntax `tactic) (checkRaw : Bool := false) : MetaM Bool :=
+  let runTactic (stx : TSyntax `tactic) : MetaM Bool :=
     tryMeta do
       let rem ← (Lean.Elab.Tactic.run goal <| Term.withoutErrToSorry <| withoutRecover <|
         Cslib.Tactic.withoutEncodingGuard do evalTactic stx).run'
       unless rem.isEmpty do throwError "side goal remained"
-      if checkRaw then
-        if ← proofUsesGlobalRawTidy (mkMVar goal) then
-          throwError "side-goal tactic used global raw tidy rule"
-  if ← runTactic (← `(tactic| fun_prop (config := { maxSteps := 64 }))) true then return
+      if ← proofUsesGlobalRawTidy (mkMVar goal) then
+        throwError "side-goal tactic used global raw tidy rule"
+  if ← runTactic (← `(tactic| fun_prop (config := { maxSteps := 64 }))) then return
   if ← runTactic (← `(tactic| solve
       | (intros; assumption)
       | (intros; omega)
@@ -210,7 +226,7 @@ private def dischargeSideGoal (goal : MVarId) : MetaM Unit := goal.withContext d
       | (intros; simp_all; constructor <;> omega)
       | (intro _ b; cases b <;> simp_all <;> omega))) then return
   if !(← instantiateMVars (← goal.getType)).hasExprMVar then
-    if ← runTactic (← `(tactic| grind)) true then return
+    if ← runTactic (← `(tactic| grind)) then return
   throwError "polytime: could not discharge side goal{indentExpr ty}"
 
 /-- Solve subgoals produced by rule application, ordering eager premises first, deferring
@@ -430,7 +446,7 @@ private def tryProgramCertificates (goal : MVarId) (recSolve : MVarId → MetaM 
       continue
     if tried.contains certName then continue
     let some info := env.find? certName | continue
-    if ← typeHasRawTidyPremise info.type then continue
+    if ← typeHasRawPremise info.type then continue
     let appliedInstRef ← IO.mkRef false
     if ← tryMeta <| applyAndSolve target recSolve
         (withTransparency .instances (goal.applyConst certName { allowSynthFailures := true }))
@@ -490,7 +506,7 @@ private def tryPolyFunPropHead (goal : MVarId) (recSolve : MVarId → MetaM Unit
     let thmName := thm.thmOrigin.name
     if tried.contains thmName then continue
     if let some info := env.find? thmName then
-      if ← typeHasRawTidyPremise info.type then continue
+      if ← typeHasRawPremise info.type then continue
     filtered := filtered.push thm
   let parentMVars ← getMVars target
   let mut appliedInPass1 : NameSet := {}
@@ -549,7 +565,7 @@ private def tryAesopApplyRules (goal : MVarId) (recSolve : MVarId → MetaM Unit
   let parentMVars ← getMVars target
   for nm in cands do
     let some info := env.find? nm | continue
-    if ← typeHasRawTidyPremise info.type then continue
+    if ← typeHasRawPremise info.type then continue
     let ctorMismatch ← forallTelescopeReducing info.type fun _ concl => do
       let concl := (← whnfR concl).consumeMData
       unless concl.isAppOfArity ``ComputableInPolyTime 5 do return false
@@ -795,8 +811,8 @@ private def tryProjResolution (goal : MVarId) (target dom outTy encIn encOut bod
         if ← tryRuleOn recSolve goal convRule then return true
   return false
 
-/-- Dispatch `ite`, committing to `ComputableInPolyTime.ite` once `hcondition` solves on a Boolean
-guard (`b = true`) to prevent exponential backtracking across nested conditionals. -/
+/-- Dispatch `ite`, committing to `ComputableInPolyTime.ite` once its guard premise `hc` solves on
+a Boolean guard (`b = true`) to prevent exponential backtracking across nested conditionals. -/
 private def tryIteStep (goal : MVarId) (iteIsBoolEq iteCondHasMVar : Bool)
     (recSolve : MVarId → MetaM Unit) : MetaM Bool := do
   if iteIsBoolEq then
@@ -822,8 +838,7 @@ private def tryIteStep (goal : MVarId) (iteIsBoolEq iteCondHasMVar : Bool)
 /-- Reduce literal `Function.Embedding.mk` / constant-record encoding projections on `DFunLike.coe`
 before delegating to `PPTCommon.tryPolyTimeEncodingComp`. -/
 private def tryEncodingReadout (goal : MVarId) (target dom prog encIn encOut body : Expr)
-    (xFVar? : Option FVarId) (recSolve : MVarId → MetaM Unit)
-    (recCont : MVarId → MetaM Unit) : MetaM Bool := do
+    (recSolve : MVarId → MetaM Unit) (recCont : MVarId → MetaM Unit) : MetaM Bool := do
   if body.isAppOfArity ``DFunLike.coe 6 then
     let reducedCoe? ← lambdaBoundedTelescope prog 1 fun xs b => do
       let b := b.consumeMData
@@ -832,7 +847,7 @@ private def tryEncodingReadout (goal : MVarId) (target dom prog encIn encOut bod
       let arg := b.getAppArgs[5]!
       if e.isAppOfArity ``Function.Embedding.mk 4 then
         return some (← mkLambdaFVars xs (mkApp e.getAppArgs[2]! arg).headBeta)
-      if let some e' ← reduceConstRecordProj? xFVar? e then
+      if let some e' ← reduceConstRecordProj? (xs[0]?.map (·.fvarId!)) e then
         return some (← mkLambdaFVars xs (mkAppN b.getAppFn (b.getAppArgs.set! 4 e')))
       return none
     if let some reducedProg := reducedCoe? then
@@ -845,11 +860,12 @@ private def tryEncodingReadout (goal : MVarId) (target dom prog encIn encOut bod
 
 /-- Reduce constant-record field projections, constructor projections, or guarded `List.getD`
 definitions and continue with `recCont`. -/
-private def tryReduceHeadStep (goal : MVarId) (target prog : Expr) (xFVar? : Option FVarId)
+private def tryReduceHeadStep (goal : MVarId) (target prog : Expr)
     (recCont : MVarId → MetaM Unit) : MetaM Bool := do
   let reducedProg? ← lambdaBoundedTelescope prog 1 fun xs b => do
     let b := b.consumeMData
-    if let some b' ← reduceConstRecordProj? xFVar? b then
+    let xFv? := xs[0]?.map (·.fvarId!)
+    if let some b' ← reduceConstRecordProj? xFv? b true then
       return some (← mkLambdaFVars xs b')
     if let some b' ← reduceProj? b then
       let b' := b'.headBeta
@@ -866,7 +882,7 @@ private def tryReduceHeadStep (goal : MVarId) (target prog : Expr) (xFVar? : Opt
         n != `Cslib.Tactic.PolyTime.Internal.plain_getElem?_list &&
         n != ``ComputableInPolyTime.getElem? &&
         n != ``ComputableInPolyTime.bitsGetElem?
-      let hasDynDefault := b.getAppNumArgs ≥ 4 && (xFVar?.any (b.getAppArgs[3]!.containsFVar ·))
+      let hasDynDefault := b.getAppNumArgs ≥ 4 && (xFv?.any (b.getAppArgs[3]!.containsFVar ·))
       if hasExtraOpt || hasGetElemCert || hasDynDefault then
         if let some b' ← unfoldDefinition? b then
           let b' := b'.headBeta
@@ -1036,7 +1052,7 @@ private partial def proveGoal (hintRef? : Option (IO.Ref (Option (Nat × String)
               if ← tryMeta (do recCont (← goal.replaceTargetDefEq expanded)) then return
       -- 3. Identity & constant leaves
       if isId then
-        if ← tryPolyTimeIdentity goal encIn encOut (tryRuleOn recSolve goal) then return
+        if ← tryPolyTimeIdentity goal encIn encOut (tryRuleOn recSolve goal) recSolve then return
       if isConst then
         if ← tryConstLeaf goal outTy encOut recSolve then return
       let isFVarHead := body.getAppFn.isFVar
@@ -1054,7 +1070,7 @@ private partial def proveGoal (hintRef? : Option (IO.Ref (Option (Nat × String)
         if ← tryFoldl goal body xFVar? recSolve then return
       if body.isAppOf ``Nat.iterate then
         if ← tryIterate goal body xFVar? recSolve then return
-      if ← tryEncodingReadout goal target dom prog encIn encOut body xFVar? recSolve recCont then
+      if ← tryEncodingReadout goal target dom prog encIn encOut body recSolve recCont then
         return
       -- 9. Primitive heads, 10. `@[fun_prop]` / `[aesop apply]` / head projection reduction
       unless isFVarHead do
@@ -1073,7 +1089,7 @@ private partial def proveGoal (hintRef? : Option (IO.Ref (Option (Nat × String)
         if fpOk then return
         triedRules := tried''
         if ← tryAesopApplyRules goal recSolve triedRules then return
-        if ← tryReduceHeadStep goal target prog xFVar? recCont then return
+        if ← tryReduceHeadStep goal target prog recCont then return
       -- 11. Finite-table application, 12. Encoding coercions, 13. Finite domain/subterm factoring
       if piApplyArgFinite then
         if ← tryPiApplyStep goal prog encOut body xFVar? recSolve then return

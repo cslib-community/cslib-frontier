@@ -137,8 +137,8 @@ private meta def tryRulesOn (recSolve : MVarId → MetaM Unit) (g : MVarId)
   rs.anyM (tryRuleOn recSolve g)
 
 private meta def proveOraclePPTGoal (goal : MVarId) (hint : IO.Ref (Option String))
-    (recSolve : MVarId → MetaM Unit) : MetaM Unit := do
-  let some (goal, target) ← peelAndRefresh goal oraclePPTSpec recSolve false | return
+    (recSolve recSpec : MVarId → MetaM Unit) (allowFallback : Bool) : MetaM Unit := do
+  let some (goal, target) ← peelAndRefresh goal oraclePPTSpec recSolve false (some recSpec) | return
   let tryRules := tryRulesOn recSolve goal
   let body ← lambdaTelescope (← Core.betaReduce (← etaExpand target.getAppArgs[6]!))
     fun _ b => pure b.consumeMData
@@ -158,13 +158,14 @@ private meta def proveOraclePPTGoal (goal : MVarId) (hint : IO.Ref (Option Strin
   if ← tryLocalCall goal oraclePPTSpec recSolve then return
   if ← tryFunPropHead goal oraclePPTSpec recSolve (solveSubgoals recSolve)
       (progFirstOnlyOracleOrPPT := true) then return
-  if ← tryMeta (runPlainFunProp goal) then return
+  if allowFallback then
+    if ← tryMeta (runPlainFunProp goal) then return
   recordFailOn hint target
   throwError "realize_ppt: cannot certify{indentExpr target}"
 
 private meta def provePPTGoal (goal : MVarId) (hint : IO.Ref (Option String))
-    (recSolve : MVarId → MetaM Unit) : MetaM Unit := do
-  let some (goal, target) ← peelAndRefresh goal pptSpec recSolve | return
+    (recSolve recSpec : MVarId → MetaM Unit) (allowFallback : Bool) : MetaM Unit := do
+  let some (goal, target) ← peelAndRefresh goal pptSpec recSolve true (some recSpec) | return
   let tryRules := tryRulesOn recSolve goal
   let body ← lambdaTelescope (← Core.betaReduce (← etaExpand target.getAppArgs[4]!))
     fun _ b => pure b.consumeMData
@@ -183,13 +184,14 @@ private meta def provePPTGoal (goal : MVarId) (hint : IO.Ref (Option String))
   if ← tryLocalCall goal pptSpec recSolve then return
   if ← tryFunPropHead goal pptSpec recSolve (solveSubgoals recSolve)
       (progFirstOnlyOracleOrPPT := true) then return
-  if ← tryMeta (runPlainFunProp goal) then return
+  if allowFallback then
+    if ← tryMeta (runPlainFunProp goal) then return
   recordFailOn hint target
   throwError "realize_ppt: cannot certify{indentExpr target}"
 
 private meta def provePolyTimeGoal (goal : MVarId) (hint : IO.Ref (Option String))
-    (recSolve : MVarId → MetaM Unit) : MetaM Unit := do
-  let some (goal, target) ← peelAndRefresh goal polyTimeSpec recSolve | return
+    (recSolve recSpec : MVarId → MetaM Unit) (allowFallback : Bool) : MetaM Unit := do
+  let some (goal, target) ← peelAndRefresh goal polyTimeSpec recSolve true (some recSpec) | return
   let tryRule := tryRuleOn recSolve goal
   let dom := target.getAppArgs[0]!
   let encIn := target.getAppArgs[3]!
@@ -201,7 +203,7 @@ private meta def provePolyTimeGoal (goal : MVarId) (hint : IO.Ref (Option String
       if xs.size == 1 then some xs[0]!.fvarId! else none, b)
   let outTy ← whnfR (← instantiateMVars target.getAppArgs[1]!)
   if isId then
-    if ← tryPolyTimeIdentity goal encIn encOut tryRule then return
+    if ← tryPolyTimeIdentity goal encIn encOut tryRule recSolve then return
     recordFailOn hint target
     throwError "realize_ppt: encoding mismatch on identity{indentExpr target}"
   if isConst then
@@ -235,13 +237,14 @@ private meta def provePolyTimeGoal (goal : MVarId) (hint : IO.Ref (Option String
   if (← synthInstance? (← mkAppM ``Finite #[dom])).isSome then
     if ← tryRule ``ComputableInPolyTime.of_finite then return
   if ← tryPolyTimeFiniteFactor goal target dom prog recSolve (solveSubgoals recSolve) then return
-  if ← tryMeta (runPlainFunProp goal 48) then return
+  if allowFallback then
+    if ← tryMeta (runPlainFunProp goal 48) then return
   recordFailOn hint target
   throwError "realize_ppt: cannot certify{indentExpr target}"
 
 /-- Syntax-directed certificate prover (`IsOraclePPTOn`, `IsPPTOn`, `ComputableInPolyTime`). -/
 private meta partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
-    (goal : MVarId) : MetaM Unit :=
+    (goal : MVarId) (allowFallback : Bool := true) : MetaM Unit :=
   goal.withContext do
     if depth == 0 then throwError "realize_ppt: recursion depth exceeded"
     let target := (← Core.betaReduce (← instantiateMVars (← goal.getType))).consumeMData
@@ -250,13 +253,14 @@ private meta partial def proveGoal (depth : Nat) (hint : IO.Ref (Option String))
       let target0 := (← Core.betaReduce (← instantiateMVars (← goal.getType))).consumeMData
       let target := (← whnfR target0).consumeMData
       let goal ← replaceTargetIfDefEq goal target0 target
-      let recSolve (sg : MVarId) : MetaM Unit := proveGoal (depth - 1) hint sg
+      let recSolve (sg : MVarId) : MetaM Unit := proveGoal (depth - 1) hint sg allowFallback
+      let recSpec (sg : MVarId) : MetaM Unit := proveGoal (depth - 1) hint sg false
       if target.isAppOfArity ``IsOraclePPTOn 7 then
-        proveOraclePPTGoal goal hint recSolve; return
+        proveOraclePPTGoal goal hint recSolve recSpec allowFallback; return
       if target.isAppOfArity ``IsPPTOn 5 then
-        provePPTGoal goal hint recSolve; return
+        provePPTGoal goal hint recSolve recSpec allowFallback; return
       if target.isAppOfArity ``ComputableInPolyTime 5 then
-        provePolyTimeGoal goal hint recSolve; return
+        provePolyTimeGoal goal hint recSolve recSpec allowFallback; return
       recordFailOn hint target
       throwError "realize_ppt: unsupported goal{indentExpr target}"
 

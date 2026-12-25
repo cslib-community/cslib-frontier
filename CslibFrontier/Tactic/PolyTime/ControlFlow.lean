@@ -23,9 +23,6 @@ compositional `fun_prop` dispatch, together with their complementary safe/unsafe
 
 ## Main definitions
 
-* `Cslib.Tactic.PolyTime.Internal.plainConditionalRules?`: choose conditional recipe ordering for
-  Boolean vs proposition guards.
-* `Cslib.Tactic.PolyTime.Internal.polytimeConstruct`: peel `++`, `::`, and `Prod.mk` constructors.
 * `Cslib.Tactic.PolyTime.Internal.plain_foldl_bits_rule`: raw bit-list fold helper exposing the
   two Boolean growth cases.
 -/
@@ -47,7 +44,7 @@ private meta def polytimeListInstance : TacticM Unit := withMainContext do
 arbitrary encoding and keep `ite_decide` as a fallback; non-Boolean concrete proposition guards
 skip `ite` so unification never unfolds program bodies against `(_ = true)`. Inspection does not
 retain metavariable assignments. -/
-meta def Internal.plainConditionalRules? (target : Expr) : MetaM (Option (Array Name)) := do
+private meta def Internal.plainConditionalRules? (target : Expr) : MetaM (Option (Array Name)) := do
   let saved ← saveState
   try
     let target := (← instantiateMVars target).consumeMData
@@ -68,7 +65,7 @@ meta def Internal.plainConditionalRules? (target : Expr) : MetaM (Option (Array 
   finally saved.restore
 
 /-- Decompose constructors before generic composition can guess intermediate encodings. -/
-meta def Internal.polytimeConstruct (guard : TacticM Unit → TacticM Unit) : TacticM Unit :=
+private meta def Internal.polytimeConstruct (guard : TacticM Unit → TacticM Unit) : TacticM Unit :=
   withMainContext do
     let target := (← instantiateMVars (← getMainTarget)).consumeMData
     let some stmt := Internal.parsePolyTimeStatement? target

@@ -55,7 +55,7 @@ def Internal.parsePolyTimeStatement? (target : Expr) :
   return stmt
 
 /-- Composition metadata for applying supplied local `ComputableInPolyTime` certificates. -/
-def Internal.polytimeCallSpec : Cslib.Tactic.KnownCallSpec := {
+private def Internal.polytimeCallSpec : Cslib.Tactic.KnownCallSpec := {
   predicate := ``ComputableInPolyTime
   compositionRule := `Turing.MultiTapeTM.ComputableInPolyTime.comp
   argumentBinder := `g
@@ -87,81 +87,6 @@ def Internal.withProgramInputAndBody {α : Type} (program : Expr)
 /-- Inspect a program's top-level body under its single input lambda. -/
 def Internal.withProgramBody {α : Type} (program : Expr) (k : Expr → MetaM α) : MetaM α :=
   Internal.withProgramInputAndBody program fun _ => k
-
-/-- For each imported module, whether its import closure declares a raw-family constant. -/
-private def rawImportClosure (header : EnvironmentHeader) : Std.HashMap Name Bool := Id.run do
-  -- Imports are dependency-first. A theorem in a module with no raw-family declaration in
-  -- its import closure cannot hide one behind an alias: aliases cannot refer to later modules.
-  let mut rawModules : Std.HashMap Name Bool := {}
-  for i in [:header.moduleNames.size] do
-    let moduleName := header.moduleNames[i]!
-    let data := header.moduleData[i]!
-    let importsRaw := data.imports.any fun imported => rawModules.getD imported.module true
-    let isRaw := importsRaw ||
-      (!isUpstreamModule moduleName && data.constNames.any isRawFamilyName)
-    rawModules := rawModules.insert moduleName isRaw
-  return rawModules
-
-/-- `rawImportClosure` of the imports, which are fixed for the whole file. Importing only creates
-the thunk: the first tactic invocation scans the imported constants, and every later one,
-including proofs elaborated in parallel, reuses the result. The extension stores no entries. -/
-initialize rawImportClosureExt :
-    PersistentEnvExtension Empty Empty (Thunk (Std.HashMap Name Bool)) ←
-  registerPersistentEnvExtension {
-    mkInitial := pure (.pure {})
-    addImportedFn := fun _ => do
-      let header := (← read).env.header
-      return .mk fun _ => rawImportClosure header
-    addEntryFn := fun rawModules _ => rawModules
-    exportEntriesFn := fun _ => #[] }
-
-/-- Whether the module declaring `name` may reference raw-family constants (always `true` for
-current-module declarations or unknown module metadata). -/
-private def mayUseRaw (env : Environment) (rawModules : Std.HashMap Name Bool)
-    (name : Name) : Bool :=
-  match env.getModuleIdxFor? name with
-  | some i => rawModules.getD env.header.moduleNames[i.toNat]! true
-  | none => true
-
-/-- Whether `type` contains any unassigned metavariable, local `let` variable, or reducible
-constant from the current module or a raw-importing module that `whnfR` could unfold to a
-raw-family predicate. -/
-private def mayHideRawAlias (type : Expr) : MetaM Bool := do
-  let lctx ← getLCtx
-  if (type.find? fun e => match e with
-      | .mvar _ => true
-      | .fvar fid => match lctx.find? fid with
-        | some decl => decl.isLet
-        | none => false
-      | _ => false).isSome then
-    return true
-  let env ← getEnv
-  let rawModules := (rawImportClosureExt.getState env).get
-  let candidates := type.foldConsts ({} : Std.HashSet Name) fun n acc =>
-    if mayUseRaw env rawModules n then acc.insert n else acc
-  for n in candidates do
-    if ← isReducible n then return true
-  return false
-
-/-- Inspect proposition aliases with the same reducible transparency used by `fun_prop`.
-`Meta.transform` maintains binder context, including dependent and quantified premises; data and
-proof implementations are not unfolded merely to classify a transition's proposition. -/
-private def rawTransitionPremise (type : Expr) : MetaM Bool := do
-  if (type.find? fun e => match e with
-      | .const n _ => isRawFamilyName n
-      | _ => false).isSome then
-    return true
-  unless ← mayHideRawAlias type do return false
-  let inspect : StateRefT Bool MetaM Unit := do
-    discard <| Meta.transform type (pre := fun e => do
-      if ← get then return .done e
-      let reduced ← if ← isProp e then whnfR e else pure e
-      if let .const name _ := reduced.getAppFn then
-        if isRawFamilyName name then
-          set true
-          return .done reduced
-      return .continue (some reduced))
-  return (← inspect.run false).2
 
 /-- Classifications of imported declarations, shared by every invocation in a file. -/
 structure ImportedRuleCache where
@@ -326,13 +251,6 @@ private def classifyRule (name : Name)
   let result ← if mayUseRaw env rawModules name then classify else pure false
   cache.modify (record · result)
   return result
-
-/-- Inspect premises under their data parameters; a complete certificate has no raw premise. -/
-def typeHasRawPremise (type : Expr) : MetaM Bool :=
-  forallTelescope type fun xs _ =>
-    xs.anyM fun x => do
-      let premise ← inferType x
-      if ← isProp premise then rawTransitionPremise premise else pure false
 
 /-- Inspect a registered rule's hypotheses, including reducible proposition aliases. -/
 private def hasRawPremise (name : Name) : MetaM Bool := do
