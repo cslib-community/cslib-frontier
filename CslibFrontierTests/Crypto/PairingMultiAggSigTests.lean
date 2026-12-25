@@ -1476,22 +1476,167 @@ example :
   · simp [decWordKoskForgery, Decoder.map, Decoder.pair, Decoder.list, Decoder.bits]
   · simp [decWordForgery, Decoder.map, Decoder.pair, Decoder.list, Decoder.bits]
 
-/-- `wordAggregateVerify` accepts an honest encoded 2-signer aggregate signature and rejects
-mismatched key/hash lengths across the `module` boundary. -/
-example (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    (α β : ZMod (P.G₀.order d)) (h₁ h₂ : P.G₀.Carrier d) :
+/-- `wordAggregateVerify` accepts an honest encoded 2-signer aggregate signature (for nonzero
+secret scalars) and rejects mismatched key/hash lengths, empty key lists, identity keys,
+non-subgroup keys, and non-canonical signatures across the `module` boundary. -/
+example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (α β : ZMod (P.G₀.order d)) (hα : α ≠ 0) (hβ : β ≠ 0) (h₁ h₂ : P.G₀.Carrier d) :
     wordAggregateVerify P d
         [P.G₁.encode d (α • P.G₁.generator d), P.G₁.encode d (β • P.G₁.generator d)]
         [h₁, h₂] (P.G₀.encode d (α • h₁ + β • h₂)) = true ∧
       wordAggregateVerify P d [P.G₁.encode d (α • P.G₁.generator d)] [h₁, h₂]
-        (P.G₀.encode d (α • h₁)) = false := by
-  refine ⟨?_, by simp [wordAggregateVerify]⟩
-  have he : P.isElem₀ (d, P.G₀.encode d (α • h₁ + β • h₂)) = true :=
-    P.toDecodableG₀.isElem_encode d _
-  simp only [wordAggregateVerify, he, P.pairEncoded_encode, P.GT.add_encode, List.length_cons,
-    List.length_nil, List.zipWith_cons_cons, List.zipWith_nil_right, List.foldl_cons,
-    List.foldl_nil, zero_add, decide_true, Bool.true_and, map_add, map_smul, LinearMap.add_apply,
-    LinearMap.smul_apply, beq_self_eq_true]
+        (P.G₀.encode d (α • h₁)) = false ∧
+      wordAggregateVerify P d [] [] (P.G₀.encode d 0) = false := by
+  have hhon := wordAggregateVerify_honest P d [α, β] [h₁, h₂] (by simp) rfl
+    (fun s hs => by
+      rcases List.mem_cons.mp hs with rfl | h2
+      · exact hα
+      · exact (List.mem_singleton.mp h2) ▸ hβ)
+  refine ⟨by simpa only [List.map_cons, List.map_nil, List.zipWith_cons_cons,
+      List.zipWith_nil_left, List.sum_cons, List.sum_nil, add_zero] using hhon,
+    by simp [wordAggregateVerify], wordAggregateVerify_nil P d [] _⟩
+
+/-- Universal rejection of identity-key injection and universal zero-key forgery on any
+`BiDecodablePairingGroupFamily`: appending `P.G₁.encode d 0` onto any honest signature fails,
+replicating `P.G₁.encode d 0` fails on every digest list `hs` (including `[]`), any non-canonical
+`G₁` key fails, and any non-canonical `G₀` signature fails. -/
+example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (pk₀ badPk sig₀ badSig : List Bool) (h₀ : P.G₀.Carrier d)
+    (hs hsExtra : List (P.G₀.Carrier d)) (hne : hsExtra ≠ [])
+    (hbadPk : P.isElem₁ (d, badPk) = false) (hbadSig : P.isElem₀ (d, badSig) = false) :
+    wordAggregateVerify P d
+        (pk₀ :: List.replicate hsExtra.length (P.G₁.encode d 0)) (h₀ :: hsExtra) sig₀ = false ∧
+      wordAggregateVerify P d (List.replicate hs.length (P.G₁.encode d 0)) hs
+        (P.G₀.encode d 0) = false ∧
+      wordAggregateVerify P d (pk₀ :: List.replicate hsExtra.length badPk) (h₀ :: hsExtra) sig₀ =
+        false ∧
+      wordAggregateVerify P d [pk₀] [h₀] badSig = false := by
+  have hpos : 0 < hsExtra.length := List.length_pos_iff.mpr hne
+  have hmem0 : P.G₁.encode d 0 ∈ pk₀ :: List.replicate hsExtra.length (P.G₁.encode d 0) :=
+    List.mem_cons_of_mem pk₀ (List.mem_replicate.mpr ⟨Nat.ne_of_gt hpos, rfl⟩)
+  have hmemBad : badPk ∈ pk₀ :: List.replicate hsExtra.length badPk :=
+    List.mem_cons_of_mem pk₀ (List.mem_replicate.mpr ⟨Nat.ne_of_gt hpos, rfl⟩)
+  refine ⟨wordAggregateVerify_eq_false_of_mem_zero P d hmem0 _ _, ?_,
+    wordAggregateVerify_eq_false_of_not_isElem₁ P d hmemBad hbadPk _ _,
+    wordAggregateVerify_eq_false_of_not_isElem₀ P d [pk₀] [h₀] hbadSig⟩
+  cases hs with
+  | nil => exact wordAggregateVerify_nil P d [] _
+  | cons h rest =>
+    exact wordAggregateVerify_eq_false_of_mem_zero P d
+      (List.mem_replicate.mpr ⟨Nat.succ_ne_zero _, rfl⟩) _ _
+
+/-- Concrete `biDecodablePrimePairing` (`d7`) positive and negative regression checks for
+`wordAggregateVerify`: accepts an honest 2-signer aggregate, and rejects a tampered canonical
+signature, unreduced zero-pairing key injection (`Nat.bits 7`), universal zero-key forgery,
+shifted non-subgroup key substitution (`Nat.bits 9` for `2 : ZMod 7`), identity key injection
+(`encode d7 0`), non-canonical signature (`Nat.bits 8`), and empty key/hash lists. -/
+example :
+    let P := biDecodablePrimePairing
+    let pk2 := P.G₁.encode d7 (2 : ZMod 7)
+    let pk3 := P.G₁.encode d7 (3 : ZMod 7)
+    let pk0 := P.G₁.encode d7 (0 : ZMod 7)
+    let h1 : P.G₀.Carrier d7 := (4 : ZMod 7)
+    let h2 : P.G₀.Carrier d7 := (5 : ZMod 7)
+    let sig1 := P.G₀.encode d7 ((2 : ZMod 7) • h1)
+    let sig12 := P.G₀.encode d7 ((2 : ZMod 7) • h1 + (3 : ZMod 7) • h2)
+    let sigBad := P.G₀.encode d7 ((2 : ZMod 7) • h1 + 1)
+    wordAggregateVerify P d7 [pk2, pk3] [h1, h2] sig12 = true ∧
+      wordAggregateVerify P d7 [pk2] [h1] sig1 = true ∧
+      wordAggregateVerify P d7 [pk2] [h1] sigBad = false ∧
+      wordAggregateVerify P d7 [pk2, Nat.bits 7] [h1, h2] sig1 = false ∧
+      wordAggregateVerify P d7 [Nat.bits 7, Nat.bits 7] [h1, h2] (P.G₀.encode d7 0) = false ∧
+      wordAggregateVerify P d7 [Nat.bits 9, pk3] [h1, h2] sig12 = false ∧
+      wordAggregateVerify P d7 [pk2, pk0] [h1, h2] sig1 = false ∧
+      wordAggregateVerify P d7 [pk2] [h1] (Nat.bits 8) = false ∧
+      wordAggregateVerify P d7 [] [] (P.G₀.encode d7 0) = false := by
+  let P := biDecodablePrimePairing
+  have h12 : wordAggregateVerify P d7 [P.G₁.encode d7 (2 : ZMod 7), P.G₁.encode d7 (3 : ZMod 7)]
+      [(4 : ZMod 7), (5 : ZMod 7)]
+      (P.G₀.encode d7 ((2 : ZMod 7) • (4 : ZMod 7) + (3 : ZMod 7) • (5 : ZMod 7))) = true := by
+    have h := wordAggregateVerify_honest P d7 [(2 : ZMod 7), (3 : ZMod 7)]
+      [(4 : ZMod 7), (5 : ZMod 7)] (by decide) rfl (by decide)
+    simpa [P, biDecodablePrimePairing, primeDecodablePairing, primeDecodableFields,
+      primeFields, PrimeOrderGroupFamily.self] using h
+  have h1 : wordAggregateVerify P d7 [P.G₁.encode d7 (2 : ZMod 7)] [(4 : ZMod 7)]
+      (P.G₀.encode d7 ((2 : ZMod 7) • (4 : ZMod 7))) = true := by
+    have h := wordAggregateVerify_honest P d7 [(2 : ZMod 7)] [(4 : ZMod 7)]
+      (by decide) rfl (by decide)
+    simpa [P, biDecodablePrimePairing, primeDecodablePairing, primeDecodableFields,
+      primeFields, PrimeOrderGroupFamily.self] using h
+  have hbadSigEq : wordAggregateVerify P d7 [P.G₁.encode d7 (2 : ZMod 7)] [(4 : ZMod 7)]
+      (P.G₀.encode d7 ((2 : ZMod 7) • (4 : ZMod 7) + 1)) = false := by
+    rw [Bool.eq_false_iff]
+    intro ht
+    obtain ⟨typedPks, σ, _, _, hpks, hdec, _, hpair⟩ :=
+      (wordAggregateVerify_eq_true_iff P d7 _ _ _).mp ht
+    have hσ : σ = (2 : ZMod 7) • (4 : ZMod 7) + 1 := by
+      have := hdec.symm.trans (P.decode₀_encode d7 ((2 : ZMod 7) • (4 : ZMod 7) + 1))
+      exact Option.some.inj this
+    have htp : typedPks = [(2 : ZMod 7)] := by
+      have hmap : typedPks.map (P.G₁.encode d7) = ([(2 : ZMod 7)] : List (ZMod 7)).map
+          (P.G₁.encode d7) := hpks.symm
+      exact List.map_injective_iff.mpr (P.G₁.encode_injective d7) hmap
+    subst hσ htp
+    revert hpair
+    decide
+  have hb7 : P.isElem₁ (d7, Nat.bits 7) = false := by decide
+  have hb9 : P.isElem₁ (d7, Nat.bits 9) = false := by decide
+  have hb8 : P.isElem₀ (d7, Nat.bits 8) = false := by decide
+  exact ⟨h12, h1, hbadSigEq,
+    wordAggregateVerify_eq_false_of_not_isElem₁ P d7 (by simp) hb7 _ _,
+    wordAggregateVerify_eq_false_of_not_isElem₁ P d7 (by simp) hb7 _ _,
+    wordAggregateVerify_eq_false_of_not_isElem₁ P d7 (by simp) hb9 _ _,
+    wordAggregateVerify_eq_false_of_mem_zero P d7 (List.mem_cons_of_mem _ List.mem_cons_self) _ _,
+    wordAggregateVerify_eq_false_of_not_isElem₀ P d7 _ _ hb8,
+    wordAggregateVerify_nil P d7 [] _⟩
+
+/-- Regression check on the polytime-certified cofactor-2 `BiDecodablePairingGroupFamily` over
+every odd prime `q > 2`: honest non-empty nonzero aggregate signatures verify, while all three
+cofactor-2 attack vectors (rogue-cosigner torsion injection onto any honest signature, universal
+zero-key forgery under `cofactor2TorsionWord`, and non-subgroup `cofactor2ShiftedWord` key
+substitution) are universally rejected by `wordAggregateVerify`. -/
+example (d : Cofactor2OddPrime) (u : ZMod d.val) (hu : u ≠ 0)
+    (h₀ : ZMod d.val) (sig₀ : List Bool)
+    (hs hsExtra : List (cofactor2PairingFamily.G₀.Carrier d)) (hne : hsExtra ≠ [])
+    (us : List (ZMod d.val)) :
+    let P := cofactor2PairingFamily
+    let pk₀ := P.G₁.encode d u
+    let pkTwist := cofactor2TorsionWord d
+    wordAggregateVerify P d [pk₀] [h₀] (P.G₀.encode d (u * h₀)) = true ∧
+      wordAggregateVerify P d (pk₀ :: List.replicate hsExtra.length pkTwist)
+        (h₀ :: hsExtra) sig₀ = false ∧
+      wordAggregateVerify P d (List.replicate hs.length pkTwist) hs
+        (P.G₀.encode d (0 : ZMod d.val)) = false ∧
+      wordAggregateVerify P d (us.map (cofactor2ShiftedWord d)) hs sig₀ = false := by
+  have hnotTwist := (cofactor2TorsionWord_spec d).2
+  have hhon := wordAggregateVerify_honest cofactor2PairingFamily d [u] [h₀] (by simp) rfl
+    (fun s hs => (List.mem_singleton.mp hs) ▸ hu)
+  have hmemTwist :
+      cofactor2TorsionWord d ∈
+        cofactor2PairingFamily.G₁.encode d u ::
+          List.replicate hsExtra.length (cofactor2TorsionWord d) :=
+    List.mem_cons_of_mem _
+      (List.mem_replicate.mpr ⟨Nat.ne_of_gt (List.length_pos_iff.mpr hne), rfl⟩)
+  have hhon' : wordAggregateVerify cofactor2PairingFamily d
+      [cofactor2PairingFamily.G₁.encode d u] [h₀]
+      (cofactor2PairingFamily.G₀.encode d (u * h₀)) = true := by
+    change wordAggregateVerify cofactor2PairingFamily d
+      [cofactor2PairingFamily.G₁.encode d (u * (1 : ZMod d.val))] [h₀]
+      (cofactor2PairingFamily.G₀.encode d (u * h₀ + (0 : ZMod d.val))) = true at hhon
+    simpa only [mul_one, add_zero] using hhon
+  refine ⟨hhon',
+    wordAggregateVerify_eq_false_of_not_isElem₁ cofactor2PairingFamily d hmemTwist hnotTwist _ _,
+    ?_, ?_⟩
+  · cases hs with
+    | nil => exact wordAggregateVerify_nil cofactor2PairingFamily d [] _
+    | cons h rest =>
+      exact wordAggregateVerify_eq_false_of_not_isElem₁ cofactor2PairingFamily d
+        (List.mem_replicate.mpr ⟨Nat.succ_ne_zero _, rfl⟩) hnotTwist _ _
+  · cases us with
+    | nil => exact wordAggregateVerify_nil cofactor2PairingFamily d hs sig₀
+    | cons x xs =>
+      exact wordAggregateVerify_eq_false_of_not_isElem₁ cofactor2PairingFamily d
+        List.mem_cons_self (cofactor2ShiftedWord_spec d x).2 hs sig₀
 
 /-- `wordKoskCertified` and `wordKoskAdmissible` check challenge-key freshness and co-signer
 secret-key certification across the `module` boundary. -/
