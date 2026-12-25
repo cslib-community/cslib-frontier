@@ -17,8 +17,8 @@ import CslibFrontier.Tactic.EncLen
 
 Proves the per-activation outgoing `WordInterface.requestCost` bound `isCostBounded_simHandleWord`
 for `hComMulSimWord` (`HComMulSimWord.Core`, #1212) over `hcomMulIdealNetPort`, reusing the slot
-and wire-length lemmas from `HComMulSimWord.Bounds`. Because `reqGet` filters `MulSpec` entries by
-`MulSpec.inBounds c`, the cost bound depends only on the incoming query length and
+and wire-length lemmas from `HComMulSimWord.Bounds`. Because `lookupMulReq` filters `MulSpec`
+entries by `MulSpec.inBounds c`, the cost bound depends only on the incoming query length and
 `slotBits (cap κ) κ`, not on the current simulator state or on untruncated oracle replies.
 
 ## Main results
@@ -213,7 +213,7 @@ private theorem netCost_openMask {β : Type} {c κ mId : ℕ} {P : Prop} [Decida
     {l : List (ℕ × MulSpec)} (i : Fin 2) {fld : MulSpec → ℕ}
     (hfld : ∀ sp, sp.inBounds c = true → fld sp < c) {Q : MulSpec → Option HComAndOutput → Prop}
     [∀ sp o, Decidable (Q sp o)] (f : MulSpec → Bool → β) (v : β) :
-    NetCost c κ (if P then match reqGet c l mId with
+    NetCost c κ (if P then match lookupMulReq c l mId with
       | some sp => qIdealHComBack (.hcom ⟨i, .queryCommit (fld sp)⟩) >>= fun o =>
           if Q sp o then sample unifBool >>= fun d => pure (f sp d) else pure v
       | none => pure v else pure v) :=
@@ -278,7 +278,7 @@ private theorem cost_commitOT1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
     (s : HComMulSimWordState) : NetCost c κ (simCommitOT1Word c κ C mId j s) := by
   dsimp only [simCommitOT1Word]
   refine cost_ite (fun hg => ?_) (.pure _ _)
-  cases reqGet c s.p1.req mId with
+  cases lookupMulReq c s.p1.req mId with
   | none => exact .pure _ _
   | some sp =>
     dsimp only
@@ -293,7 +293,7 @@ private theorem cost_check0Com (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
   dsimp only [simCheck0ComWord]
   refine cost_ite (fun _ => cost_ite (fun _ => cost_ite (fun _ => ?_) (.pure _ _)) (.pure _ _))
     (.pure _ _)
-  cases reqGet c s.p1.req mId with
+  cases lookupMulReq c s.p1.req mId with
   | none => exact .pure _ _
   | some _ => exact isCostBounded_sample_bind fun _ => .pure _ _
 
@@ -309,7 +309,7 @@ private theorem cost_respondChal1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ
     (s : HComMulSimWordState) : NetCost c κ (simRespondChal1Word c κ C mId j es s) := by
   dsimp only [simRespondChal1Word]
   refine cost_ite (fun _ => ?_) (.pure _ _)
-  cases reqGet c s.p0.req mId with
+  cases lookupMulReq c s.p0.req mId with
   | none => exact .pure _ _
   | some _ =>
     exact isCostBounded_sample_bind fun _ => (cost_sampleOrPure _ _).bind_zero_left fun _ =>
@@ -335,7 +335,7 @@ private theorem cost_sendChal2 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
   | some _ => exact .pure _ _
   | none =>
     refine cost_ite (fun _ => ?_) (.pure _ _)
-    cases reqGet c s.p0.req mId with
+    cases lookupMulReq c s.p0.req mId with
     | none => exact .pure _ _
     | some _ =>
       exact cost_ite (fun _ => isCostBounded_sample_bind fun _ => isCostBounded_sample_bind

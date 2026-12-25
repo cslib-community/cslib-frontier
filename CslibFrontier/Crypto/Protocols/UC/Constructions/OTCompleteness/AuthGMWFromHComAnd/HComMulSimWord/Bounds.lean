@@ -16,11 +16,11 @@ import CslibFrontier.Tactic.EncLen
 # Encoded-Length Growth Bounds for `hComMulSimWord`
 
 Proves the single-activation reply and encoded-state growth bounds for `hComMulSimWord`
-(`HComMulSimWord.Core`, #1212). Because `reqGet` filters `MulSpec` entries by `MulSpec.inBounds c`
-and `MulOTWordState` stores four separate prepend-only tables normalized to `mulOTLen κ`, the
-additive state growth depends only on the incoming query, `cap κ`, and `κ`: it is independent of
-the starting state and of `PPTParam.replyBound`. Outgoing request-cost bounds live in
-`HComMulSimWord.Cost`.
+(`HComMulSimWord.Core`, #1212). Because `lookupMulReq` filters `MulSpec` entries by
+`MulSpec.inBounds c` and `MulOTWordState` stores four separate prepend-only tables normalized
+to `mulOTLen κ`, the additive state growth depends only on the incoming query, `cap κ`,
+and `κ`: it is independent of the starting state and of `PPTParam.replyBound`. Outgoing
+request-cost bounds live in `HComMulSimWord.Cost`.
 
 ## Main definitions
 
@@ -99,49 +99,39 @@ private theorem le_netGrowth {c κ a b : ℕ}
     ring
   omega
 
-private theorem reqGet_inBounds {c : ℕ} {l : List (ℕ × MulSpec)} {mId : ℕ} {sp : MulSpec}
-    (h : reqGet c l mId = some sp) : sp.inBounds c = true := by
-  dsimp only [reqGet] at h
-  cases hl : l.lookup mId with
-  | none => simp [hl] at h
-  | some sp' =>
-    simp only [hl] at h
-    split_ifs at h with hb
-    exact Option.some.inj h ▸ hb
-
 /-- Case rule for a guarded handler body that looks up the recorded request of `mId`. -/
 theorem reqGuard_induction {γ : Type} {motive : γ → Prop} {P : Prop} [Decidable P] {c mId : ℕ}
     {l : List (ℕ × MulSpec)} {f : MulSpec → γ} {b : γ}
     (h : P → ∀ sp, sp.inBounds c = true → motive (f sp)) (hb : motive b) :
-    motive (if P then match reqGet c l mId with
+    motive (if P then match lookupMulReq c l mId with
       | some sp => f sp
       | none => b else b) := by
   refine iteInduction (fun hP => ?_) fun _ => hb
-  cases hr : reqGet c l mId with
+  cases hr : lookupMulReq c l mId with
   | none => exact hb
-  | some sp => exact h hP sp (reqGet_inBounds hr)
+  | some sp => exact h hP sp (lookupMulReq_inBounds hr)
 
 /-- `reqGuard_induction` for a body that also needs one recorded bit. -/
 theorem reqGuard_induction₂ {γ : Type} {motive : γ → Prop} {P : Prop} [Decidable P] {c mId : ℕ}
     {l : List (ℕ × MulSpec)} {o : Option Bool} {f : MulSpec → Bool → γ} {b : γ}
     (h : P → ∀ sp d, sp.inBounds c = true → motive (f sp d)) (hb : motive b) :
-    motive (if P then match (generalizing := false) reqGet c l mId, o with
+    motive (if P then match (generalizing := false) lookupMulReq c l mId, o with
       | some sp, some d => f sp d
       | _, _ => b else b) := by
   refine iteInduction (fun hP => ?_) fun _ => hb
-  cases hr : reqGet c l mId <;> cases o <;>
-    first | exact hb | exact h hP _ _ (reqGet_inBounds hr)
+  cases hr : lookupMulReq c l mId <;> cases o <;>
+    first | exact hb | exact h hP _ _ (lookupMulReq_inBounds hr)
 
 /-- `reqGuard_induction` for a body that also needs two recorded bits. -/
 theorem reqGuard_induction₃ {γ : Type} {motive : γ → Prop} {P : Prop} [Decidable P] {c mId : ℕ}
     {l : List (ℕ × MulSpec)} {o o' : Option Bool} {f : MulSpec → Bool → Bool → γ} {b : γ}
     (h : P → ∀ sp d u, sp.inBounds c = true → motive (f sp d u)) (hb : motive b) :
-    motive (if P then match (generalizing := false) reqGet c l mId, o, o' with
+    motive (if P then match (generalizing := false) lookupMulReq c l mId, o, o' with
       | some sp, some d, some u => f sp d u
       | _, _, _ => b else b) := by
   refine iteInduction (fun hP => ?_) fun _ => hb
-  cases hr : reqGet c l mId <;> cases o <;> cases o' <;>
-    first | exact hb | exact h hP _ _ _ (reqGet_inBounds hr)
+  cases hr : lookupMulReq c l mId <;> cases o <;> cases o' <;>
+    first | exact hb | exact h hP _ _ _ (lookupMulReq_inBounds hr)
 
 /-- Case rule for branching on an `OpenPoll`. -/
 theorem openPoll_induction {γ : Type} {motive : γ → Prop} {x : OpenPoll} {f : Bool → γ} {a w : γ}
@@ -772,12 +762,12 @@ private theorem growth_startOT0 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
   dsimp only [simStartOT0Pure]
   split_ifs with hg
   · obtain ⟨hm, hj⟩ : mId < c ∧ j < mulCheckReps κ := by simp_all
-    cases hr : reqGet c s.p0.req mId with
+    cases hr : lookupMulReq c s.p0.req mId with
     | none => exact netOK_stay
     | some sp =>
       refine netOK_ack ?_
       have := length_idx_le hm hj
-      have := length_eager_stepIn_le (reqGet_inBounds hr) hm hj 0
+      have := length_eager_stepIn_le (lookupMulReq_inBounds hr) hm hj 0
         (.send ⟨List.replicate (mulOTLen κ) false, List.replicate (mulOTLen κ) false⟩) s.ot
       have := length_commitZerosRangeWord_le 0 (slotMaskR c κ mId j 0) (k := 2 * mulCheckReps κ)
         (Nat.le_succ _) (fun t ht => (slotMaskR_lt hm hj ht).le) s.hcom
@@ -792,7 +782,7 @@ private theorem growth_respondChal1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : �
   dsimp only [simRespondChal1Word]
   refine netOK_ite (fun hg => ?_) netOK_stay
   obtain ⟨hm, hj, hes⟩ : mId < c ∧ j < mulCheckReps κ ∧ es.length = mulCheckReps κ := by simp_all
-  cases reqGet c s.p0.req mId with
+  cases lookupMulReq c s.p0.req mId with
   | none => exact netOK_stay
   | some sp =>
     refine allOut_uniformBits_bind fun ys hys =>
@@ -812,7 +802,7 @@ private theorem growth_sendChal2 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
     exact netOK_chalSome (by slen_omega) (by omega)
   | none =>
     refine netOK_ite (fun _ => ?_) netOK_chalNone
-    cases reqGet c s.p0.req mId with
+    cases lookupMulReq c s.p0.req mId with
     | none => exact netOK_chalNone
     | some sp =>
       refine netOK_ite (fun _ => allOut_uniformBits_bind fun es hes =>
@@ -894,7 +884,7 @@ private theorem growth_commitOT1 (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
   dsimp only [simCommitOT1Word]
   refine netOK_ite (fun hg => ?_) netOK_stay
   obtain ⟨hm, hj⟩ : mId < c ∧ j < mulCheckReps κ := by simp_all
-  cases reqGet c s.p1.req mId with
+  cases lookupMulReq c s.p1.req mId with
   | none => exact netOK_stay
   | some sp =>
     dsimp only
@@ -923,7 +913,7 @@ private theorem growth_check0Com (c κ : ℕ) (C : Finset (Fin 2)) (mId j : ℕ)
       (pure (.ack, { s with p1 := { s.p1 with ready0 := (mId, j) :: s.p1.ready0 } })) :=
     netOK_ack (by slen_omega)
   refine netOK_ite (fun _ => ?_) hp1
-  cases reqGet c s.p1.req mId with
+  cases lookupMulReq c s.p1.req mId with
   | none => exact hp1
   | some sp =>
     refine allOut_bind fun cs => netOK_ack ?_
