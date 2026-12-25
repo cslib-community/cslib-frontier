@@ -1357,47 +1357,6 @@ private def toQueryMachine {σ : Type*} (M : CountingStackMachine σ)
   halted := M.halted
   finish s := [M.accept s]
 
-/-- `PassMachineSpec` adapter compiling a `CountingStackMachine`'s callbacks for
-`QueryMachine.compile_pushdownPassTMs`. -/
-private noncomputable def passMachineSpec {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ List Bool}
-    (M : CountingStackMachine σ)
-    (hquery : ComputableInSpaceWithOutput M.query encS encNat fun s => (encS s).length)
-    (hhalted : ComputableInSpaceWithOutput M.halted encS encBool fun s => (encS s).length)
-    (haccept : ComputableInSpaceWithOutput M.accept encS encBool fun s => (encS s).length)
-    (hbranches : ComputableInSpaceWithOutput M.branches encS encBool fun s => (encS s).length)
-    (hstackOp : ComputableInSpaceWithOutput M.stackOp encS encStackOp fun s => (encS s).length)
-    (hnext : ComputableInSpaceWithOutput M.next (encProd encS encStepEnv) encS
-      fun p => (encProd encS encStepEnv p).length)
-    (start : α → σ)
-    (hstart : ComputableInSpaceWithOutput start enc encS fun a => Nat.log2 (enc a).length + 1) :
-    QueryMachine.PassMachineSpec (Option BitStackSym × Bool) enc encS start
-      (fun a => Nat.log2 (enc a).length + 1) where
-  qm₀ := toQueryMachine M none false
-  qm p := toQueryMachine M p.1 p.2
-  nextState a s p := M.next (s, ⟨(enc a)[M.query s]?, p.1, p.2⟩)
-  flagWord s := StackNative.stackFlagWord (M.halted s) (M.branches s) (M.stackOp s)
-  acc := M.accept
-  flagBound := 3
-  hflagBound := by decide
-  hflag_len _ := StackNative.length_stackFlagWord_le _ _ _
-  hqm₀_finish _ := rfl
-  hend _ s _ hlive := by
-    rw [QueryMachine.Simulation.streamState_passNext_length]
-    simp [QueryMachine.Simulation.passEnd, QueryMachine.read, toQueryMachine,
-      show M.halted s = false from hlive]
-  hpassNext := QueryMachine.Simulation.passNext_inSpace (M' := toQueryMachine M none false) hquery
-  hpassEnd p := QueryMachine.Simulation.passEnd_inSpace (M' := toQueryMachine M p.1 p.2)
-    (by space [toQueryMachine]) hhalted
-  hflag := ComputableInSpaceWithOutput.budget_finite (encC := encBits)
-    (fun ⟨h, b, op⟩ => StackNative.stackFlagWord h b op)
-    (show ComputableInSpaceWithOutput
-      (fun p : PassState σ => (M.halted p.state, M.branches p.state, M.stackOp p.state))
-      (encPass encS) (encProd encBool (encProd encBool encStackOp))
-      fun p => (encPass encS p).length by space)
-  hpassFinish := QueryMachine.Simulation.passFinish_inSpace (M' := toQueryMachine M none false)
-    (haccept.of_enc_eq fun _ => rfl)
-  hstart := hstart
-
 /-- **End-to-end native compilation of a logarithmic-space, polynomial-time
 `CountingStackMachine` to a native `CountingAuxPDA`.** -/
 public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type}
@@ -1425,7 +1384,33 @@ public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type
         (fun a => c * (Nat.log2 (enc a).length + 1)) tNat := by
   classical
   obtain ⟨cS, hS⟩ := hsize
-  let spec := passMachineSpec M hquery hhalted haccept hbranches hstackOp hnext start hstart
+  let spec : QueryMachine.PassMachineSpec (Option BitStackSym × Bool) enc encS start
+      (fun a => Nat.log2 (enc a).length + 1) := {
+    qm₀ := toQueryMachine M none false
+    qm := fun p => toQueryMachine M p.1 p.2
+    nextState := fun a s p => M.next (s, ⟨(enc a)[M.query s]?, p.1, p.2⟩)
+    flagWord := fun s => StackNative.stackFlagWord (M.halted s) (M.branches s) (M.stackOp s)
+    acc := M.accept
+    flagBound := 3
+    hflagBound := by decide
+    hflag_len := fun _ => StackNative.length_stackFlagWord_le _ _ _
+    hqm₀_finish := fun _ => rfl
+    hend := fun _ s _ hlive => by
+      rw [QueryMachine.Simulation.streamState_passNext_length]
+      simp [QueryMachine.Simulation.passEnd, QueryMachine.read, toQueryMachine,
+        show M.halted s = false from hlive]
+    hpassNext := QueryMachine.Simulation.passNext_inSpace (M' := toQueryMachine M none false) hquery
+    hpassEnd := fun p => QueryMachine.Simulation.passEnd_inSpace (M' := toQueryMachine M p.1 p.2)
+      (by space [toQueryMachine]) hhalted
+    hflag := ComputableInSpaceWithOutput.budget_finite (encC := encBits)
+      (fun ⟨h, b, op⟩ => StackNative.stackFlagWord h b op)
+      (show ComputableInSpaceWithOutput
+        (fun p : PassState σ => (M.halted p.state, M.branches p.state, M.stackOp p.state))
+        (encPass encS) (encProd encBool (encProd encBool encStackOp))
+        fun p => (encPass encS p).length by space)
+    hpassFinish := QueryMachine.Simulation.passFinish_inSpace (M' := toQueryMachine M none false)
+      (haccept.of_enc_eq fun _ => rfl)
+    hstart }
   obtain ⟨C⟩ := QueryMachine.compile_pushdownPassTMs spec (fun _ => le_rfl) cS
   have ⟨_, _, _⟩ : Finite C.SI ∧ (∀ p, Finite (C.SP p)) ∧ Finite C.SF :=
     ⟨C.finiteI, C.finiteP, C.finiteF⟩
@@ -1469,7 +1454,7 @@ public theorem CountingStackMachine.exists_countingAuxPDA_logSpace {α σ : Type
         C.F ((le_max_right _ _).trans (le_max_left _ _))
         (C.wordBound (hS a s stk hr) _ (spec.hflag_len s))
         (C.final_spec a s (hS a s stk hr) _ (spec.hflag_len s))
-      exact ⟨q, hqhead, _, by simpa [spec, passMachineSpec, he] using hqlast, hqlen⟩)
+      exact ⟨q, hqhead, _, by simpa [spec, he] using hqlast, hqlen⟩)
     .init (hhalt a) (fun _ => rfl)
   obtain ⟨_, _, ⟨hwsI, heI'⟩, qI, hqIhead, hqIlast, hqIlen⟩ := transformsTapes_runningPath_le
     (mS := M_max) C.I ((le_max_left _ _).trans (le_max_left _ _)) (ws := fun _ => []) (out := [])
