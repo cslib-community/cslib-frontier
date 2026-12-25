@@ -781,9 +781,10 @@ private theorem PreReturns.comp_wire_nil {outSteps cap wireCap fuel i n d c m w 
 /-- At an append of two compositions after wirings `fL` and `fR` on the same `n` inputs, where
 every input wire has no preimage under `fL` or none under `fR`, `max sLc sRc + 6` steps suffice
 when the compositions have execution bounds `sLc` and `sRc`. On each input wire one of the two
-compositions answers `some []` within three steps. The append then answers with the other one's
-list, of the same length: unchanged if the empty answer is the right one, and with every output
-index shifted by the left composition's output count if it is the left one. -/
+compositions answers `some []` within three steps. When the other one answers a list, the append
+answers with that list, of the same length: unchanged if the empty answer is the right one, and
+with every output index shifted by the left composition's output count if it is the left one.
+When the other one answers `none`, so does the append. -/
 theorem preExecBound_append_wireComp_disj {outSteps cap i n lc rc l rt sl sr mL mR sLc sRc : ℕ}
     {fL fR : WireExpr} (hx : D.nodes[i]? = some (.append n lc rc))
     (hlcx : D.nodes[lc]? = some (.comp n l sl)) (hrcx : D.nodes[rc]? = some (.comp n rt sr))
