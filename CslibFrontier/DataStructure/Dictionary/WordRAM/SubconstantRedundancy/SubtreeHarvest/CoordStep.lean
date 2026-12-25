@@ -154,7 +154,7 @@ theorem SeedsAndDescReady.of_modifies {U V n R p_min q_min p_max q_max w base : 
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {seeds : (canonicalSchedule h).SeedAssignment} {S : Set ℕ} {s s' : Memory.State}
     (hsd : SeedsAndDescReady h w base seeds s.mem) (hU : U ≤ 2 ^ w)
-    (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hfr : (canonicalTreeLayout h w base).mm.streamBase ≤ s.frontier)
     (hmod : Memory.Modifies S s s')
     (hdisj : Disjoint S (Set.Ico (canonicalTreeLayout h w base).dfs.sc.clmulBase
       ((canonicalTreeLayout h w base).dfs.sc.clmulBase + clmulWords (canonicalSchedule h) w)))
@@ -163,16 +163,8 @@ theorem SeedsAndDescReady.of_modifies {U V n R p_min q_min p_max q_max w base : 
         readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w s.mem) :
     SeedsAndDescReady h w base seeds s'.mem := by
   obtain ⟨hfb1, hfb_w⟩ := canonical_descFieldBits_bounds h hU
-  have hcl_eq : (canonicalTreeLayout h w base).dfs.sc.clmulBase =
-      base + scratchWords (canonicalSchedule h) w := rfl
-  have htot : totalSpaceWords h w = scratchWords (canonicalSchedule h) w +
-      clmulWords (canonicalSchedule h) w + packedWords (layoutTotalBits h) 1 w := rfl
-  have hw_pos : 0 < w := hfb1.trans hfb_w
-  refine hsd.congr hU (hsd.clmulRep.congr hw_pos fun a ha1 ha2 =>
-    hmod.2 a ?_ fun haS => Set.disjoint_left.mp hdisj haS ⟨ha1, ha2⟩) hframe
-  change a < (canonicalTreeLayout h w base).dfs.sc.clmulBase +
-    clmulWords (canonicalSchedule h) w at ha2
-  omega
+  exact hsd.congr hU (hsd.clmulRep.congr (hfb1.trans hfb_w) fun a ha1 ha2 =>
+    hmod.2 a (ha2.trans_le hfr) fun haS => Set.disjoint_left.mp hdisj haS ⟨ha1, ha2⟩) hframe
 
 /-- Preserve `SeedsAndDescReady` across any write confined to the scratch slice and a bitstream word
 slice `[streamBase, hi)` whenever all bitstream reads ending at or before `altSeedRegionOffOf P` are
@@ -181,7 +173,7 @@ theorem ready_of_scratch_stream_mod {U V n R p_min q_min p_max q_max w base hi :
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {seeds : (canonicalSchedule h).SeedAssignment} {s s' : Memory.State}
     (hsd : SeedsAndDescReady h w base seeds s.mem) (hU : U ≤ 2 ^ w)
-    (hfr : base + totalSpaceWords h w ≤ s.frontier)
+    (hfr : (canonicalTreeLayout h w base).mm.streamBase ≤ s.frontier)
     (hmod : Memory.Modifies
       (Set.Ico base (base + scratchWords (canonicalSchedule h) w) ∪
         Set.Ico (canonicalTreeLayout h w base).mm.streamBase hi) s s')
@@ -223,11 +215,9 @@ theorem exists_ready_of_desc {U V n R p_min q_min p_max q_max w base : ℕ}
   obtain ⟨hfr₁, hwf₁, hcl₁⟩ := hinit.post
   let s₁ := (Memory.spec w).clientState s₀ (initClmulTabGenProg (clmulChunkBits P.cap,
     clmulLayout tl.dfs.sc.clmulBase (clmulChunkBits P.cap) w))
-  have hmem : ∀ a, sb ≤ a → s₁.mem a = s₀.mem a :=
-    fun a ha => hinit.mem_eq_of_frontier_eq hfr₁ a fun hS => Nat.not_lt_of_ge ha hS.2
   have hst (off wd : ℕ) : readBitsAt sb off wd w s₁.mem = readBitsAt sb off wd w s₀.mem :=
-    readBitSlice_congr (hmem _ (Nat.le_add_right _ _))
-      (hmem _ ((Nat.le_add_right _ _).trans (Nat.le_succ _)))
+    readBitsAt_congr_ge fun a ha =>
+      hinit.mem_eq_of_frontier_eq hfr₁ a fun hS => Nat.not_lt_of_ge ha hS.2
   exact ⟨s₁, extractAllSeeds P 0 sb P.cap w s₁.mem, hfr₁, hwf₁,
     ⟨hcl₁, hdesc₀.congr fun _ _ _ => hst _ _, rfl⟩, hst⟩
 
@@ -1141,8 +1131,8 @@ private example :
   change 0 + totalSpaceWords h w ≤ s₀.frontier at hfr₀
   have hcl_eq : tl.dfs.sc.clmulBase = 0 + scratchWords P w := rfl
   have hsb_eq : tl.mm.streamBase = tl.dfs.sc.clmulBase + clmulWords P w := rfl
-  obtain ⟨s, seeds, hfr₁, hwf₁, hsd, -⟩ := exists_ready_of_desc
-    ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)) hwf₀ hdesc₀
+  have hsb₀ := (Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)
+  obtain ⟨s, seeds, hfr₁, hwf₁, hsd, -⟩ := exists_ready_of_desc hsb₀ hwf₀ hdesc₀
   have hfr : 0 + totalSpaceWords h w ≤ s.frontier := hfr₀.trans_eq hfr₁.symm
   let x : Fin P.paddedUniv :=
     ⟨0, Nat.mul_pos (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)) P.quotOne_pos⟩
@@ -1156,13 +1146,12 @@ private example :
       omega
   have hsd' : SeedsAndDescReady h w 0 seeds
       ((Memory.spec w).clientState s (stepGlobalCoordFwdGenProg a1)).mem :=
-    hsd.of_modifies le_rfl hfr hf_ft.modifies
+    hsd.of_modifies le_rfl (hsb₀.trans_eq hfr₁.symm) hf_ft.modifies
       (Set.disjoint_left.mpr fun a ha1 ha2 => by
         have h1' : a < 0 + scratchWords P w := (Set.mem_Ico.mp ha1).2
         have h2' : tl.dfs.sc.clmulBase ≤ a := (Set.mem_Ico.mp ha2).1
         omega)
-      (fun _ _ _ => readBitSlice_congr (hmem _ (Nat.le_add_right _ _))
-        (hmem _ ((Nat.le_add_right _ _).trans (Nat.le_succ _))))
+      (fun _ _ _ => readBitsAt_congr_ge hmem)
   exact ⟨hf_pre,
     (stepGlobalCoordInv_seeds_spec le_rfl hfr hwf₁ hsd le_rfl h2 c2).1,
     (stepCoordDownLoop_seeds_spec le_rfl hfr hwf₁ hsd le_rfl (by decide : 1 ≤ 3) h3 x).1,

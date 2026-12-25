@@ -108,7 +108,7 @@ waiting-list invariants used to drain a rebuilt subtree root's waiting list at l
   `SubtreeHarvest.exists_canonical_desc_witness`: the first runs `rootInitAllGenProg_framedTriple`
   and `poolPushBack_framedTriple` to exercise `RootStorage.pool_write_frame`,
   `SubtreeHarvest.decodePoolSlotOff_lowBits_of_rep`, `RootStorage.readRootQuot_framedTriple`, and
-  `memoryCost_drainLocateAnc_pos`; the second runs `initClmulTabGenProg_framedTriple` to exercise
+  `memoryCost_drainLocateAnc_pos`; the second uses `SubtreeHarvest.exists_ready_of_desc` to exercise
   `drainAncWalk_spec` (at the `ℓ₀ = 2`, `sl y = 1` zero-iteration boundary) and
   `drainWriteAndEmit_spec` (at `ℓ₀ = 2`, `m = 1`, performing one downward coordinate step).
   `drainLocateAnc_spec` and `DrainBaseCtx.of_frame` require `TreeMemRep` via `DrainBaseCtx` and are
@@ -130,7 +130,6 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DeleteOps
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
@@ -1439,20 +1438,8 @@ private example :
   obtain ⟨L, h, s₀, _, _, hfr₀, hwf₀, hdesc₀, _⟩ := exists_canonical_desc_witness
   let w := 2 * L
   let P := canonicalSchedule h
-  let tl := canonicalTreeLayout h w 0
-  have hsb_fr : tl.mm.streamBase ≤ s₀.frontier :=
-    (Nat.le_add_right _ _).trans ((canonical_streamBase_add_eq h).trans_le hfr₀)
-  have hinit := initClmulTabGenProg_framedTriple (w := w) (clmulBase := tl.dfs.sc.clmulBase)
-    (b_tri := clmulChunkBits P.cap) (s₀ := s₀) hwf₀ hsb_fr
-  obtain ⟨hfr₁, hwf₁, hcl₁⟩ := hinit.post
-  let s := (Memory.spec w).clientState s₀ (initClmulTabGenProg (clmulChunkBits P.cap,
-    clmulLayout tl.dfs.sc.clmulBase (clmulChunkBits P.cap) w))
-  have hmem₁ : ∀ a, tl.mm.streamBase ≤ a → s.mem a = s₀.mem a := fun a ha =>
-    hinit.mem_eq_of_frontier_eq hfr₁ a fun haS =>
-      Nat.not_le.mpr (show a < tl.mm.streamBase from (Set.mem_Ico.mp haS).2) ha
-  have hdesc₁ := hdesc₀.congr fun _ _ _ => readBitsAt_congr_ge hmem₁
-  let seeds := extractAllSeeds P 0 tl.mm.streamBase P.cap w s.mem
-  have hsd : SeedsAndDescReady h w 0 seeds s.mem := ⟨hcl₁, hdesc₁, rfl⟩
+  obtain ⟨s, seeds, hfr₁, hwf₁, hsd, -⟩ := exists_ready_of_desc
+    ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)) hwf₀ hdesc₀
   have hfr : 0 + totalSpaceWords h w ≤ s.frontier := hfr₀.trans_eq hfr₁.symm
   let x : Fin P.paddedUniv :=
     ⟨0, Nat.mul_pos (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)) P.quotOne_pos⟩
@@ -1460,7 +1447,8 @@ private example :
   have h2 : 2 ≤ P.depth := P.two_le_depth
   have hwm : 0 < workMaxSubtreeItems P := (canonical_preForest_ctx h (le_refl (2 ^ w))).wm_pos
   obtain ⟨_, hwk_ft⟩ := drainAncWalk_spec (S_dom := {x}) (D_prev := ∅) (sl := fun _ => 1)
-    (mem_in := s.mem) le_rfl (canonical_forest_frontier hfr) hwf₁ hdesc₁ h2 (seeds.nodeAt 2 h2 x)
+    (mem_in := s.mem) le_rfl (canonical_forest_frontier hfr) hwf₁ hsd.descRep h2
+    (seeds.nodeAt 2 h2 x)
     (fun _ h2m hm => absurd hm (Nat.not_lt.mpr h2m))
     (fun _ h2m hm => absurd hm (Nat.not_lt.mpr h2m))
     (fun _ h2m hm => absurd hm (Nat.not_lt.mpr h2m))

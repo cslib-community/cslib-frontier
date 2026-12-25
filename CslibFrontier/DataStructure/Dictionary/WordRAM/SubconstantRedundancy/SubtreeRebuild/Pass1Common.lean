@@ -678,8 +678,8 @@ theorem pass1InnerOverflow_seeds_spec
     rw [hcoord]
     framed_walk
     refine ⟨⟨rfl, hfr₂.trans hp₁.frontier_eq, hwf₂,
-        ready_of_scratch_stream_mod hp₁.ready hU hfr₁ hmod₂ fun _ _ hhi =>
-          hout₂ _ _ (Or.inl (hhi.trans (halt_it.trans (Nat.le_add_right _ _))))⟩,
+        ready_of_scratch_stream_mod hp₁.ready hU ((Nat.le_add_right _ _).trans hfr₁_f) hmod₂
+          fun _ _ hhi => hout₂ _ _ (Or.inl (hhi.trans (halt_it.trans (Nat.le_add_right _ _))))⟩,
       (hc_n ▸ hp₁.wait_rep).congr fun _ _ _ hhi =>
         hout₂ _ _ (Or.inl (hhi.trans (hwe_it.trans (Nat.le_add_right _ _)))), hcm_n ▸ hrd₂,
       fun i hi => readItemTuple_congr fun _ _ hlo hhi =>
@@ -923,8 +923,8 @@ private example :
   let P := canonicalSchedule h
   let sb := (canonicalTreeLayout h w 0).mm.streamBase
   have hctx := canonical_preForest_ctx (w := w) h le_rfl
-  obtain ⟨s₁, seeds, hfr₁, hwf₁, hsd₁, -⟩ := exists_ready_of_desc
-    ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)) hwf₀ hdesc₀
+  have hsb₀ := (Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)
+  obtain ⟨s₁, seeds, hfr₁, hwf₁, hsd₁, -⟩ := exists_ready_of_desc hsb₀ hwf₀ hdesc₀
   refine ⟨L, h, seeds, hd4, fun lvl0 j h2j hj hlvl0_j => ?_⟩
   let b := subtreeBase P lvl0 0 j
   let c := subtreeCount P lvl0 j
@@ -933,20 +933,20 @@ private example :
   have hbc := subtreeBase_add_count_le P hlvl0_j ⟨0, P.numNodes_pos lvl0⟩
   obtain ⟨halt_b, -, hlvl_it, halt_it⟩ := canonical_wait_bounds_items (sb := sb)
     h hctx h2j hj ⟨b, (Nat.lt_add_of_pos_right hc_pos).trans_le hbc⟩
-  have hfr₁_t := hfr₀.trans_eq hfr₁.symm
+  have hf₁ := hfr₀.trans_eq hfr₁.symm
   obtain ⟨⟨⟩, s₂, -, -, -, hmod₂, hp₂⟩ := (clearWaitRange_raw_spec (w := w) (baseU := b) (cnt := c)
-    le_rfl (canonical_forest_frontier hfr₁_t) hwf₁ hsd₁.descRep h2j hj hbc).2.exists_eq
-  have hfr₂_t := hfr₁_t.trans_eq hp₂.frontier_eq.symm
-  have hsd₂ := ready_of_scratch_stream_mod hsd₁ le_rfl hfr₁_t (hmod₂.mono Set.subset_union_right)
-    fun _ _ hhi => hp₂.outside_eq _ _ (Or.inl (hhi.trans halt_b))
+    le_rfl (canonical_forest_frontier hf₁) hwf₁ hsd₁.descRep h2j hj hbc).2.exists_eq
+  have hsd₂ := ready_of_scratch_stream_mod hsd₁ le_rfl (hsb₀.trans_eq hfr₁.symm)
+    (hmod₂.mono Set.subset_union_right) fun _ _ hh => hp₂.outside_eq _ _ (Or.inl (hh.trans halt_b))
   obtain ⟨-, -, hfb_w, -, hbd, -, hfr₂_f⟩ :=
-    hctx.itemBuf_valid (canonical_forest_frontier hfr₂_t) hctx.wm_pos
+    hctx.itemBuf_valid (canonical_forest_frontier (hf₁.trans_eq hp₂.frontier_eq.symm)) hctx.wm_pos
   have hz := Nat.two_pow_pos (descFieldBits P)
   obtain ⟨⟨⟩, s₃, -, -, -, hmod₃, -, hfr₃, hwf₃, hrd₃, hout₃⟩ :=
     (writeItemTupleGenProg_framedTriple (w := w) (e := canonicalItemBuf h w 0) (idx := 0)
       (t := ⟨0, 0, 0, 0, 0, 0⟩) rfl hfb_w rfl hbd hp₂.wf hfr₂_f ⟨hz, hz, hz, hz, hz, hz⟩).exists_eq
-  have hfr₃_t := hfr₂_t.trans_eq hfr₃.symm
-  have hsd₃ := ready_of_scratch_stream_mod hsd₂ le_rfl hfr₂_t (hmod₃.mono Set.subset_union_right)
+  have hfr₃_t := (hf₁.trans_eq hp₂.frontier_eq.symm).trans_eq hfr₃.symm
+  have hsd₃ := ready_of_scratch_stream_mod hsd₂ le_rfl ((Nat.le_add_right _ _).trans hfr₂_f)
+    (hmod₃.mono Set.subset_union_right)
     fun _ _ hhi => hout₃ _ _ (Or.inl (hhi.trans (halt_it.trans (Nat.le_add_right _ _))))
   have hwHi_it := (Nat.add_le_add_left (Nat.mul_le_mul_right _ hbc) _).trans hlvl_it
   let c0 : P.LevelCoord j := ⟨⟨0, P.numNodes_pos j⟩, ⟨0, Nat.two_pow_pos _⟩, ⟨0, P.quotUniv_pos j⟩⟩

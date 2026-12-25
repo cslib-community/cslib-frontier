@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ValPerm.SlotDecode
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.MinimapInit.BaseSubtablesBuild
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
@@ -717,37 +718,17 @@ private theorem writeLeafPair_spec
   have hfit_fbo : Fits w (forestBitOffOf P) := hctx.fit_fbo
   have hc1_fit : Fits w (cnt + 1) := ((Nat.succ_le_of_lt hcnt').trans hn_wm).trans_lt
     ((canonical_workMax_lt_two_pow_ptrBits h).trans_le (Nat.pow_le_pow_right Nat.two_pos hpb_w))
-  obtain ⟨⟨⟩, s₁, -, hs₁, hw1_eq, -, hs₁_def⟩ := (writeBitsAtGenProg_framedTriple (w := w)
-    (totalBits := forestBitOffOf P) (a := ⟨sb, b, P.idBits P.depth, w⟩)
-    (val := idVal) rfl hid_w hb_lt hwf₀ hfr).exists_eq
-  have hfr₁ : sb + packedWords (forestBitOffOf P) 1 w ≤ s₁.frontier :=
-    hfr.trans_eq (by rw [hs₁_def])
-  have hwf₁ : Memory.WellFormed w s₁ := hs₁_def ▸ hwf₀.writeBitsAt hid_w idVal
-  have hw2 := writeBitsAtGenProg_framedTriple (w := w) (totalBits := forestBitOffOf P)
-    (a := ⟨sb, b + P.idBits P.depth, ptrBitsOf P, w⟩) (val := idx) rfl hpb_w hbv_lt hwf₁ hfr₁
-  have hdisj (o d : ℕ) (hd : o + d ≤ b ∨ b + (P.idBits P.depth + ptrBitsOf P) ≤ o) :
-      readBitsAt sb o d w (writeBitsAt sb (b + P.idBits P.depth) (ptrBitsOf P) w
-        (writeBitsAt sb b (P.idBits P.depth) w s₀.mem idVal) idx) =
-        readBitsAt sb o d w s₀.mem :=
-    (readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (by omega) _ _).trans
-      (readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (by omega) _ _)
   refine ⟨⟨show Fits w (P.idBits P.depth + ptrBitsOf P) by fits,
       show Fits w (b + P.idBits P.depth) by fits, hc1_fit,
       ⟨forestBitOffOf P, rfl, hctx.w_pos, hid_w, hb_lt, hfr⟩,
-      ⟨forestBitOffOf P, rfl, hctx.w_pos, hpb_w, hbv_lt, hs₁.symm ▸ hfr₁⟩⟩, ?_⟩
-  refine (hw1_eq.call_eq subset_rfl hw2).mono le_rfl fun _ t ht => ?_
-  rw [ht, hs₁_def]
-  have hb_ge : workRadixArrOffOf P ≤ b := Nat.le_add_right _ _
-  refine ⟨rfl, (hwf₀.writeBitsAt hid_w idVal).writeBitsAt hpb_w idx, Prod.ext
-      ((readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (Or.inr le_rfl) _ _).trans
-        (readBitsAt_writeBitsAt_self _ _ _ _ _ hid))
-      (readBitsAt_writeBitsAt_self _ _ _ _ _ hidx),
-    fun c hne => ?_, fun o d hd => hdisj o d (hd.imp (·.trans hb_ge) hslot_it.trans)⟩
-  dsimp only [b, P] at hdisj
-  dsimp only [readPairAt]
-  rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-  · exact Prod.ext (hdisj _ _ (Or.inl (by stride_omega))) (hdisj _ _ (Or.inl (by stride_omega)))
-  · exact Prod.ext (hdisj _ _ (Or.inr (by stride_omega))) (hdisj _ _ (Or.inr (by stride_omega)))
+      ⟨forestBitOffOf P, rfl, hctx.w_pos, hpb_w, hbv_lt,
+        hfr.trans_eq (congrArg Memory.State.frontier
+          (clientState_writeBitsAtGenProg _ _ _)).symm⟩⟩,
+    (writePairAt_framedTriple (off := workRadixArrOffOf P) (idx := cnt)
+      hid_w hpb_w hbv_lt hid hidx hwf₀ hfr).mono le_rfl
+      fun ⟨⟩ _ ⟨hfr', hwf', hpair, hoth, hout⟩ =>
+        ⟨hfr', hwf', hpair, hoth,
+          fun o d hd => hout o d (hd.imp (·.trans (Nat.le_add_right _ _)) hslot_it.trans)⟩⟩
 
 /-- Accumulation-branch specification for `pass1LeafCollectProg` (`cnt + 1 < leafN P`, cost `8`):
 writes `(idVal, idx)` into slot `cnt` of `workRadixArrOffOf P` without finalizing the leaf. -/
@@ -1024,7 +1005,7 @@ theorem stepAndPushWait_seeds_spec
         rfl hp₁.wf hwl₁ hwe_fbo hfr₁_f cnext.id cm.id hwl_len hwl_fresh)).exists_eq
   have halt_we : altSeedRegionOffOf P ≤ we.waitBitOff :=
     ro.alt_w.trans (waitSlice_bounds_canonical P w tl.mm.streamBase (m + 1) h2 hm cnext.node).1
-  have hsd₃ := ready_of_scratch_stream_mod hp₁.ready hU hfr₁
+  have hsd₃ := ready_of_scratch_stream_mod hp₁.ready hU ((Nat.le_add_right _ _).trans hfr₁_f)
     (hmod₃.mono Set.subset_union_right) fun _ _ hhi => hout₃ _ _ (Or.inl (hhi.trans halt_we))
   have hwp_def : (⟨(descEnvOf tl).sc.streamBase, (descEnvOf tl).sc.w, (descEnvOf tl).descBaseOff,
       (descEnvOf tl).descFieldBits, tl.dfs.depth⟩ : WaitEnvParams) = waitParamsOf tl := rfl
@@ -1275,8 +1256,8 @@ private example :
   let w := 2 * L
   let P := canonicalSchedule h
   let tl := canonicalTreeLayout h w 0
-  obtain ⟨s₁, seeds, hfr₁, hwf₁, hsd₁, -⟩ := exists_ready_of_desc
-    ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)) hwf₀ hdesc₀
+  have hsb₀ := (Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)
+  obtain ⟨s₁, seeds, hfr₁, hwf₁, hsd₁, -⟩ := exists_ready_of_desc hsb₀ hwf₀ hdesc₀
   have hfr₁_t := hfr₀.trans_eq hfr₁.symm
   let x : Fin P.paddedUniv :=
     ⟨0, Nat.mul_pos (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)) P.quotOne_pos⟩
@@ -1290,7 +1271,8 @@ private example :
       (nodeWaitEnv P w tl.mm.streamBase (m + 1) cnext.node.val).waitBitOff :=
     (canonical_region_order h).alt_w.trans
       (waitSlice_bounds_canonical P w tl.mm.streamBase (m + 1) h2 hm cnext.node).1
-  have hsd₂ := ready_of_scratch_stream_mod hsd₁ le_rfl hfr₁_t (hmod₂.mono Set.subset_union_right)
+  have hsd₂ := ready_of_scratch_stream_mod hsd₁ le_rfl (hsb₀.trans_eq hfr₁.symm)
+    (hmod₂.mono Set.subset_union_right)
     fun _ _ hhi => hp₂.outside_eq _ _ (Or.inl (hhi.trans halt_we))
   let wl := WaitingList.empty (P.idBits (m + 1)) (P.idBits m) (P.waitCap (m + 1))
   have hwl_nil := wl.entries_eq_nil_iff_dom_empty.mpr WaitingList.dom_empty
