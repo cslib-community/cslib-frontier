@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.PPoly
 public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
-public import CslibFrontier.Computability.Complexity.Classes.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.Complexity.Classes.PP
 public import CslibFrontier.Computability.Complexity.Problems.CountingSAT
@@ -90,7 +89,7 @@ namespace Cslib.Complexity
 
 open Circuits Circuits.Boolean Cslib.Logic.PL Finset Turing.MultiTapeTM
 
-/-! ### `MA ⊆ PP`, images of `PP`, and `P/poly` oracle closure -/
+/-! ### `MA ⊆ PP`, images of `PP`, and `#P` postprocessing in `P/poly` -/
 
 /-- **`MA ⊆ PP`** [Vereshchagin][Vereshchagin1992], via `MA ⊆ SBP ⊆ PP`. -/
 theorem MA_subset_PP {α : Type} {enc : α ↪ List Bool} : MA enc ⊆ PP enc :=
