@@ -117,23 +117,28 @@ theorem forall_mem_writes {p : ℕ → Prop} (h0 : p 0) :
       (forall_mem_write hg h0 (hl q List.mem_cons_self)) fun q' hq' =>
         hl q' (List.mem_cons_of_mem q hq')
 
+/-- **Restoring writes**: writes that put back the values of `g` into every register written
+before restore `g`. -/
+theorem writes_restore {g : List ℕ} {l l' : List (ℕ × ℕ)}
+    (hlen' : ∀ p ∈ l', p.1 < g.length) (hsub : ∀ j ∈ l.map Prod.fst, j ∈ l'.map Prod.fst)
+    (hv : ∀ q ∈ l', q.2 = g.getD q.1 0) : writes (writes g l) l' = g := by
+  have hlen : ∀ p ∈ l, p.1 < g.length := fun p hp => by
+    obtain ⟨q, hq, hqe⟩ := List.mem_map.1 (hsub p.1 (List.mem_map_of_mem hp))
+    exact hqe ▸ hlen' q hq
+  have hl : (writes g l).length = g.length := length_writes hlen
+  refine List.ext_getElem (by rw [length_writes (fun p hp => hl ▸ hlen' p hp), hl])
+    fun j h₁ h₂ => ?_
+  rw [List.getElem_eq_getD 0, List.getElem_eq_getD 0]
+  by_cases hj : j ∈ l'.map Prod.fst
+  · exact getD_writes_of_forall hj fun q hq hqj => hqj ▸ hv q hq
+  · rw [getD_writes_of_not_mem hj, getD_writes_of_not_mem fun h => hj (hsub j h)]
+
 /-- **Undoing writes**: writing zeros to registers that held zeros restores them. -/
 theorem writes_zeros {g : List ℕ} {l : List (ℕ × ℕ)}
     (h : ∀ p ∈ l, p.1 < g.length ∧ g.getD p.1 0 = 0) :
-    writes (writes g l) (l.map fun p => (p.1, 0)) = g := by
-  have hl : (writes g l).length = g.length := length_writes fun p hp => (h p hp).1
-  have hl' : ∀ p ∈ l.map (fun p => (p.1, 0)), p.1 < (writes g l).length := by
-    simp only [List.mem_map]
-    rintro _ ⟨p, hp, rfl⟩
-    rw [hl]; exact (h p hp).1
-  have hkeys : (l.map fun p => ((p.1, 0) : ℕ × ℕ)).map Prod.fst = l.map Prod.fst := by
-    simp [Function.comp_def]
-  refine List.ext_getElem (by rw [length_writes hl', hl]) fun j h₁ h₂ => ?_
-  rw [List.getElem_eq_getD 0, List.getElem_eq_getD 0]
-  by_cases hj : j ∈ l.map Prod.fst
-  · obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hj
-    rw [getD_writes_of_forall (v := 0) (hkeys ▸ hj) (by simp), (h p hp).2]
-  · rw [getD_writes_of_not_mem (hkeys ▸ hj), getD_writes_of_not_mem hj]
+    writes (writes g l) (l.map fun p => (p.1, 0)) = g :=
+  writes_restore (by simpa using fun p hp => (h p hp).1)
+    (by simp [Function.comp_def]) (by simpa using fun p hp => ((h p hp).2).symm)
 
 /-! ### Straight-line statements -/
 
@@ -259,16 +264,19 @@ them into global registers, and answer `0`. -/
   l.map fun p => (p.1, p.2.eval (ins.map (g.getD · 0)))
 
 /-- **Loads and stores** take the global registers `A g` to their writes by `loadStoreWrites`,
-if the global registers have the length `L` and values at most `V` before and after. -/
+if the global registers have the length `L` and values at most `V` before and after. The local
+registers hold the loaded values and then the answer `0`, so the local width needed is
+`ins.length * (2 * (encNat V).length + 1)`, and at least `1`. -/
 theorem loadStoreBody_setGlobals {st pl J n V L : ℕ} {ins : List ℕ} {l : List (ℕ × Expr)}
     {Ok : List ℕ → Prop} {A : List ℕ → List ℕ} (hb : P.body st = loadStoreBody ins l)
     (hOk : ∀ g, Ok g → (A g).length = L ∧ (∀ v ∈ A g, v ≤ V) ∧
       ∀ q ∈ loadStoreWrites ins l (A g), q.2 ≤ V)
     (hout : ∀ p ∈ l, p.1 < L) (hpl : pl < L) (hplI : pl ∉ ins) (hplO : pl ∉ l.map Prod.fst)
     (hJ : J ≤ V) (hG : L * (2 * (encNat V).length + 1) ≤ G)
-    (hW : (ins.length + 1) * (2 * (encNat V).length + 1) ≤ W) :
+    (hW : max (ins.length * (2 * (encNat V).length + 1)) 1 ≤ W) :
     SetGlobals P w W G pl st Ok A (fun g => writes (A g) (loadStoreWrites ins l (A g))) J n := by
   intro g hg j hj _ rfl
+  have hW' := le_of_max_le_left hW
   rw [hb]
   obtain ⟨hL, hV, hq⟩ := hOk g hg
   set h := A g
@@ -285,7 +293,7 @@ theorem loadStoreBody_setGlobals {st pl J n V L : ℕ} {ins : List ℕ} {l : Lis
     | some v => exact hg' v (List.mem_of_getElem? hx)
   have r₁ := runs_loadsStmt (P := P) (w := w) (W := W) (n := n) (V := V) (hfit _ hB0) ins []
     (by simp) (fun x _ => hget _ hB0.2 x)
-    (by simpa using (Nat.mul_le_mul_right _ (Nat.le_succ _)).trans hW)
+    (by simpa using hW')
   simp only [List.length_nil, List.nil_append, hloc] at r₁
   set r := ins.map (h.getD · 0)
   have hrV : ∀ v ∈ r, v ≤ V := by
@@ -293,7 +301,7 @@ theorem loadStoreBody_setGlobals {st pl J n V L : ℕ} {ins : List ℕ} {l : Lis
     rintro _ ⟨x, -, rfl⟩
     exact hget _ hV x
   have hWr : width r ≤ W :=
-    width_le_of_le hrV ((Nat.mul_le_mul_right _ (by simp [r])).trans hW)
+    width_le_of_le hrV (by simpa [r] using hW')
   have r₂ := runs_storesStmt (P := P) (w := w) (n := n) (W := W) (G := G)
     (Base := fun g' => g'.length = L ∧ ∀ v ∈ g', v ≤ V) hWr hfit l (write h pl j) hB0
     fun g' hg' p hp => by
@@ -315,9 +323,11 @@ theorem loadStoreBody_setGlobals {st pl J n V L : ℕ} {ins : List ℕ} {l : Lis
   have hF : width (write (writes h (loadStoreWrites ins l h)) pl j) ≤ G :=
     hfit _ ⟨by rw [length_write, hB1.1]; omega, hB1.2⟩
   have hw0 : width (write r 0 0) ≤ W := by
-    refine width_le_of_le (forall_mem_write hrV (Nat.zero_le _) (Nat.zero_le _)) ?_
-    rw [length_write]
-    exact (Nat.mul_le_mul_right _ (by simp [r])).trans hW
+    rcases r with _ | ⟨v, r⟩
+    · exact le_of_max_le_right hW
+    · rw [width_cons] at hWr
+      rw [write, List.tail_cons, width_cons, show (encNat 0).length = 0 from rfl]
+      omega
   exact ⟨_, .seq r₁ (.seq r₂ (.assign ⟨hF, hWr⟩ ⟨hF, hw0⟩)), rfl, by cases r <;> rfl⟩
 
 /-- Set the global registers by the procedure `st`, ask the digit procedure `d`, and restore the

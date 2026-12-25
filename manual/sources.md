@@ -569,6 +569,7 @@ Noga Alon, Raphael Yuster, Uri Zwick.
 *Journal of the ACM* 42(4), 844–856, 1995. https://doi.org/10.1145/210332.210337 . Bibliographic data from the DOI record.
 The locator Lemma 3.1 (colorful paths by dynamic programming over color sets) was taken from secondary descriptions; the full text was not inspected in this pass.
 The randomized color-coding bound and algorithm cited in [ColorCoding/Randomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Randomized.lean) and [parameterized complexity](machines-and-classes/parameterized-complexity.md) are likewise cited locator-free from secondary descriptions without inspecting the full text.
+The derandomization by perfect hash families cited locator-free in [ColorCoding/Derandomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Derandomized.lean) serves strictly as classical background for an independent multi-tape formulation without claiming tighter literature derandomization bounds or registering a source endpoint (the full text was not inspected).
 
 <a id="alrabiahgoodmanmosheiffribeiro2025"></a>
 ## alrabiahgoodmanmosheiffribeiro2025
@@ -4028,6 +4029,7 @@ On 2026-11-08 the same PDF returned HTTP 403, so the crown material of Section 2
 Secondary sources number the crown lemma Lemma 2.14 and the `3k` kernel Theorem 2.16; these numbers are unverified and are not used in the Lean docstrings.
 The color-coding locators Section 5.2 and Lemma 5.5, the fpt-reduction locator Section 13.1, and the tree-decomposition locator Section 7.3.1 (weighted independent set, stated for `n`-vertex graphs), used in [parameterized complexity](machines-and-classes/parameterized-complexity.md), were not re-inspected.
 The randomized color-coding probability bound and algorithm cited in [ColorCoding/Randomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Randomized.lean) and [parameterized complexity](machines-and-classes/parameterized-complexity.md) are taken from secondary descriptions; the primary PDF was not inspected, so [ColorCoding/Randomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Randomized.lean) uses locator-free `[CyganEtAl2015]` citations without unverified section or lemma numbers.
+[ColorCoding/Derandomized.lean](../CslibFrontier/Computability/Complexity/Parameterized/ColorCoding/Derandomized.lean) likewise uses locator-free `[CyganEtAl2015]` citations strictly as classical background for an independent multi-tape formulation without inspecting the primary PDF, claiming tighter literature derandomization bounds or `O^*((2e)^k)` RAM bounds, or registering a source endpoint.
 Section 4.4 (iterative compression for odd cycle transversal), cited by [OddCycleTransversal](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/OddCycleTransversal.lean) and its algorithm, was not inspected either; its locator comes from secondary sources.
 Likewise, nice tree-decomposition normalization (Lemma 7.4, p. 161) and the clause-grouping `3-SAT`-to-`Clique` ETH lower bound (Theorem 14.21, p. 485) were inspected in the companion PDF and verified.
 The Word-RAM nice-tree CSP dynamic program in [WordRAM/TreeDecomposition/CSP.lean](../CslibFrontier/Algorithms/WordRAM/TreeDecomposition/CSP.lean) takes a pre-serialized nice tree decomposition and pre-materialized constraint tables (with `R.toNiceTreePruned` external to the machine and exact counting qualified for single-word `w > F.numVars · log₂ q` arithmetic), so it is not registered under Lemma 7.4; genuine Word-RAM Lemma 7.4 normalization and logarithmic-word multi-word counting remain open ([#9170](https://github.com/cslib-community/cslib-frontier/issues/9170)).
@@ -5941,6 +5943,15 @@ Frieda Granot and Jadranka Skorin-Kapov.
 *Mathematical Programming* 46, 225–236, 1990. https://doi.org/10.1007/BF01585740 (bibliography key `GranotSkorinKapov1990`).
 Bibliographic metadata only (`references.bib`); the full text was not inspected locally and no internal theorem locators are asserted.
 Cited as background context for convex-QP extensions of Tardos variable fixing in [Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/CircuitImbalance.lean).
+
+<a id="grassikhovratovichschofnegger2023"></a>
+## grassikhovratovichschofnegger2023
+
+Lorenzo Grassi, Dmitry Khovratovich and Markus Schofnegger.
+"Poseidon2: A Faster Version of the Poseidon Hash Function."
+*Progress in Cryptology — AFRICACRYPT 2023*, Lecture Notes in Computer Science 14064, 177–203, Springer, 2023 (bibliography key `GrassiKhovratovichSchofnegger2023`; https://doi.org/10.1007/978-3-031-37679-5_8 ; IACR Cryptology ePrint Archive, Paper 2023/323, https://eprint.iacr.org/2023/323 ).
+Bibliographic metadata only; the primary PDF was not inspected locally so no internal section or theorem locators were verified firsthand (locator not verified).
+Cited in [Poseidon2.lean](../CslibFrontier/Crypto/Primitives/Hash/Poseidon2.lean) for the Poseidon2 permutation architecture on width `t = 4k` (external and internal round structure, the `4 × 4` matrix `M_4`, external linear layer `M_E`, internal linear layer `M_I`, and power S-box `x ↦ x^d`); the alternative Plonky3-style row-circulant block `applyM4Circ` is outside the paper's `M_4` definition, and the explicit inverse formulas, bijectivity proofs, and sponge lifting via [Bertoni et al.](#bertonidaemenpeetersvanassche2008) are original to the module.
 
 <a id="gray1978"></a>
 ## gray1978
