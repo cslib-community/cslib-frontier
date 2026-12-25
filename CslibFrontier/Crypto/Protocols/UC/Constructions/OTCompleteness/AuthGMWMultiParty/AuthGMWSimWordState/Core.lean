@@ -134,10 +134,6 @@ abbrev PairMapWord (n : ℕ) : Type := Fin (pairCount n) → HComMulWordState
 
 /-! ### Shadow `MultiHComWordState` and `HComMulWordState` helpers -/
 
-/-- Total wrapper around `findPair`, returning `none` when `i = j`. -/
-@[expose] def findPair? {n : ℕ} (i j : Fin n) : Option (Fin (pairCount n)) :=
-  if h : i ≠ j then some (findPair i j h) else none
-
 /-- Read a committed bit from `MultiHComWordState`, defaulting to `false`. -/
 @[expose] def mhBitWord {n : ℕ} (mh : MultiHComWordState) (k : Fin n) (id : ℕ) : Bool :=
   (mh.bits.lookup (k.val, id)).getD false
@@ -167,28 +163,6 @@ abbrev PairMapWord (n : ℕ) : Type := Fin (pairCount n) → HComMulWordState
 @[expose] def hmStepWord (role : Fin 2) (x : HComMulInput) (s : HComMulWordState) :
     HComMulWordState :=
   (s.stepInput role x).2
-
-/-- Record opened XOR value `v` for `ids` in bank `role` of an `HComMulWordState`. -/
-@[expose] def hmSetOpenedWord (s : HComMulWordState) (role : Fin 2) (ids : List ℕ) (v : Bool) :
-    HComMulWordState :=
-  { s with hcomAnd := s.hcomAnd.setBankOpened role ids v }
-
-/-- Whether an `AndSlotState` is `.idle`. -/
-@[expose] def andSlotIsIdle : AndSlotState → Bool
-  | .idle => true
-  | _ => false
-
-/-- Transition an `.idle` AND-proof slot `(role, idD)` to `.pending idA idB`. -/
-@[expose] def hmSimProveAndWord (role : Fin 2) (idA idB idD : ℕ) (s : HComMulWordState) :
-    HComMulWordState :=
-  let h := s.hcomAnd
-  if role = 0 then
-    if andSlotIsIdle ((h.andSlots0.lookup idD).getD .idle) then
-      { s with hcomAnd := { h with andSlots0 := (idD, .pending idA idB) :: h.andSlots0 } }
-    else s
-  else if andSlotIsIdle ((h.andSlots1.lookup idD).getD .idle) then
-    { s with hcomAnd := { h with andSlots1 := (idD, .pending idA idB) :: h.andSlots1 } }
-  else s
 
 /-- Query the pairwise `HComMulWordState` session `{i, j}` as `i` (`none` if `i = j`). -/
 @[expose] def pairReplyWord {n : ℕ} (hm : PairMapWord n) (i j : Fin n) (x : HComMulInput) :
@@ -489,8 +463,8 @@ and `(coin ^^ (a && b), coin)` for all other both-honest edges). -/
       let mh' := mhCommitWord s.mh i (mpGMWMultiSlot n κ w .locAnd) loc
       let hm' := applyPairPeersWord i (fun role _ h =>
         let h1 := hmStepWord role (.commit (mpGMWPairSlot κ w .locAnd) loc) h
-        let h2 := hmSimProveAndWord role (mpGMWPairSlot κ w₁ .share) (mpGMWPairSlot κ w₂ .share)
-          (mpGMWPairSlot κ w .locAnd) h1
+        let h2 := HComMulWordState.simProveAnd role (mpGMWPairSlot κ w₁ .share)
+          (mpGMWPairSlot κ w₂ .share) (mpGMWPairSlot κ w .locAnd) h1
         let h3 := hmStepWord role (.reqMul (mpGMWMulId κ w .ab) (mpGMWSpecAB κ w w₁ w₂)) h2
         hmStepWord role (.reqMul (mpGMWMulId κ w .ba) (mpGMWSpecBA κ w w₁ w₂)) h3) s.hm
       { s with st := s.st.updWire i { wsBase with locAnd := (w, loc) :: p.wire.locAnd }
@@ -539,7 +513,7 @@ and `(coin ^^ (a && b), coin)` for all other both-honest edges). -/
           let hm1 := applyPairPeersWord i
             (fun role _ => hmStepWord role (.commit (mpGMWPairSlot κ w .share) r)) s.hm
           let hm2 := updPairWord i owner
-            (fun role h => hmSetOpenedWord h role (mpGMWPairLinIn κ w) false) hm1
+            (fun role h => h.setBankOpened role (mpGMWPairLinIn κ w) false) hm1
           { s with st := s.st.updShare i w r
                    mh := mhCommitWord s.mh i (mpGMWMultiSlot n κ w .share) r, hm := hm2 }
         | none => s
@@ -559,7 +533,7 @@ and `(coin ^^ (a && b), coin)` for all other both-honest edges). -/
         let cross := collected.2
         let mh1 := mhCommitCrossAllWord κ w i cross s.mh
         let hm1 := applyPairPeersWord i (fun role j h =>
-          hmSetOpenedWord (hmStepWord role (.commit (mpGMWPairSlot κ w .cross) (cross j)) h)
+          (hmStepWord role (.commit (mpGMWPairSlot κ w .cross) (cross j)) h).setBankOpened
             role (mpGMWPairLinCross κ w) false) s.hm
         let sh := (p.wire.locAnd.lookup w).getD false ^^ xorPeers i cross
         let mh2 := mhSetOpenedWord (mhCommitWord mh1 i (mpGMWMultiSlot n κ w .share) sh)
@@ -742,7 +716,7 @@ and `(coin ^^ (a && b), coin)` for all other both-honest edges). -/
            mh := mhSetOpenedWord s.mh sk.sender
              (mpGMWSyncCheckIds κ sk.wire sk.verifier sk.kind sk.round ch) z
            hm := updPairWord sk.sender sk.verifier (fun role h =>
-             hmSetOpenedWord h role (mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch) z) s.hm }
+             h.setBankOpened role (mpGMWPairCheckIds κ sk.wire sk.kind sk.round ch) z) s.hm }
 
 /-- Word-state `syncCommitMask` handler. -/
 @[expose] def simSyncCommitMaskWord {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (sk : AuthGMWSyncKey n)
@@ -818,7 +792,7 @@ and `(coin ^^ (a && b), coin)` for all other both-honest edges). -/
   let rRole := pairRoleOf r sender
   { s with st := s.st.updOpen sender { p.openSt with openSent := (w, r) :: p.openSt.openSent }
            hm := updPairWord sender r
-             (fun role h => hmSetOpenedWord h role (mpGMWPairLinOpen κ w rRole) d) s.hm }
+             (fun role h => h.setBankOpened role (mpGMWPairLinOpen κ w rRole) d) s.hm }
 
 /-- Word-state `startOpen` handler. -/
 @[expose] def simStartOpenWord {n : ℕ} (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n) (w : ℕ)
