@@ -57,16 +57,16 @@ Tracked under `#14000`:
   `VOLE.PSI.senderOPRF` rather than an outer-hashed OPRF
   (`CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed`). Without `H₂` [RindalSchoppmann2021],
   `receiverOPRFKeys` is affine-linear in `Δ_j`: knowing even one unencoded receiver OPRF key
-  recovers `Δ_j` deterministically from `(P_j, v_j)` (`delta_eq_of_receiverOPRFKeys`, mirroring
-  `VOLE.PSI.delta_eq_of_senderOPRF`).
+  recovers `Δ_j` deterministically from `(P_j, v_j)` (`VOLE.PSI.delta_eq_of_senderOPRF`).
 * **Unmasked constant-share encoding (full-view receiver privacy is false):** `queryDist` encodes
   the constant `s_j` at all `2 * δ + 1` keys in `receiverOPRFKeys` rather than masking each
   encoded share with an independent per-key OPRF-derived pad. Together with the omitted outer hash
   `H₂`, full-view semi-honest receiver privacy cannot hold for `execDist` under `vandermondeOKVS`
   (witnessed concretely in `QueryView.lean`, where a semi-honest sender given
   `(e.storeP 0, (e.vole 0).v, e.storeQ 0 0)` separates two non-matching queries with advantage at
-  least `14 / 29` over `ZMod 29`). Even with an ideal outer hash `H₂`, constant-`s_j` polynomial
-  encoding leaks per-coordinate hits through polynomial factorization.
+  least `14 / 29` over `ZMod 29`). Informally (not formalized here), even with an ideal outer hash
+  `H₂`, constant-`s_j` polynomial encoding leaks per-coordinate hits through polynomial
+  factorization.
 * **Ideal-VOLE hybrid:** `execDist` draws correlations from `voleIdealDist` rather than a
   concrete VOLE realization.
 * **Execution-dependent second-layer rank (`hQ`):** `senderEval_eq_of_mem_support` and
@@ -99,8 +99,6 @@ Tracked under `#14000`:
 * `senderEval_eq_of_mem_support`, `cellMatches_subset_matchOutput`: conditional `L_∞` correctness
   and no false negatives on supported executions whose first- and second-layer row matrices admit
   right inverses (`hP`, `hQ`).
-* `delta_eq_of_receiverOPRFKeys`: deterministic `Δ_j` recovery from a single unencoded
-  `receiverOPRFKeys` evaluation on the unhashed linear VOLE-OPRF core.
 * `fuzzyVOLE_ideal_sender_private`: in the ideal-VOLE hybrid (semi-honest sender-output model),
   the receiver's incoming Round-1 view is exactly uniform.
 
@@ -176,7 +174,7 @@ store, so it plays the role of `Cslib.Crypto.Protocols.VOLE.PSI.receiverOPRF`. -
 value `t` (omitting the outer hash `H₂` of [RindalSchoppmann2021]; compare
 `CslibFrontier.Crypto.Protocols.VOLE.PSI.Hashed`). The receiver holds `(Δ_j, w_j)` and the masked
 store, so it plays the role of `Cslib.Crypto.Protocols.VOLE.PSI.senderOPRF`. Because `H₂` is
-omitted, any single unencoded key recovers `Δ_j` (`delta_eq_of_receiverOPRFKeys`). -/
+omitted, any single unencoded key recovers `Δ_j` (`VOLE.PSI.delta_eq_of_senderOPRF`). -/
 @[expose] def receiverOPRFKeys (O_P : LinearOKVS (CellKey d) R mP) (H : CellKey d → R) (δ : ℕ)
     (c : VOLECorrelation R mP) (P : Fin mP → R) (g : Fin d → ℤ) (t : ℤ) : Fin (2 * δ + 1) → R :=
   fun i ↦ senderOPRF O_P H c P ⟨g, coordWindow δ t i⟩
@@ -322,20 +320,6 @@ theorem cellMatches_subset_matchOutput [DecidableEq R] [NeZero d] {e : FuzzyVOLE
   simp only [cellMatches, matchOutput, Finset.mem_filter, Finset.mem_univ, true_and] at hp ⊢
   exact senderEval_eq_of_mem_support he hp.1 hp.2 hP (hQ p.2)
 
-/-- **VOLE key recovery on the unhashed core.** Because `receiverOPRFKeys` uses the unhashed
-affine-linear `VOLE.PSI.senderOPRF` core (omitting outer hash `H₂`), knowing a single receiver
-OPRF key at an unencoded window entry (where `O_P.decode P ⟨g, coordWindow δ t i⟩ ≠
-H ⟨g, coordWindow δ t i⟩`) recovers `c.delta` deterministically from `(P, c.v)` (mirroring
-`VOLE.PSI.delta_eq_of_senderOPRF`). -/
-theorem delta_eq_of_receiverOPRFKeys {F : Type} [Field F] {d mP : ℕ}
-    (O_P : LinearOKVS (CellKey d) F mP) (H : CellKey d → F) {δ : ℕ}
-    {c : VOLECorrelation F mP} (hc : c.Valid) (P : Fin mP → F)
-    (g : Fin d → ℤ) (t : ℤ) (i : Fin (2 * δ + 1))
-    (hx : O_P.decode P ⟨g, coordWindow δ t i⟩ ≠ H ⟨g, coordWindow δ t i⟩) :
-    (receiverOPRFKeys O_P H δ c P g t i - O_P.decode c.v ⟨g, coordWindow δ t i⟩) /
-      (O_P.decode P ⟨g, coordWindow δ t i⟩ - H ⟨g, coordWindow δ t i⟩) = c.delta :=
-  delta_eq_of_senderOPRF O_P H hc P hx
-
 /-- Projecting an execution to its round-1 state recovers `round1Dist`. -/
 private theorem execDist_map_round1 :
     (execDist O_P H O_Q δ X Y G targets).map (fun e ↦ (e.storeP, e.vole)) =
@@ -383,7 +367,7 @@ section Witness
 /-- Negative boundary witness: on the `ZMod 29` polynomial OKVS instance with store `P = ![0, 20]`
 encoding `H k = h k ^ 2` at `⟨0, 0⟩` and `⟨![1, 1], 4⟩`, the unencoded window entry `⟨0, 1⟩`
 (`i = 2` of `coordWindow 1 0`) satisfies `O_P.decode P ⟨0, 1⟩ = 20 ≠ 1 = H ⟨0, 1⟩`, so
-`delta_eq_of_receiverOPRFKeys` recovers `c.delta = 7` from `(P, c.v)` and that single OPRF key. -/
+`VOLE.PSI.delta_eq_of_senderOPRF` recovers `c.delta = 7` from `(P, c.v)` and that OPRF key. -/
 private example :
     letI : Fact (Nat.Prime 29) := ⟨by norm_num⟩
     let h (p : CellKey 2) : ZMod 29 := ((5 * p.cell 0 + 11 * p.cell 1 + p.coord : ℤ) : ZMod 29)
@@ -400,8 +384,8 @@ private example :
     decide
   have : Fact (Nat.Prime 29) := ⟨by norm_num⟩
   refine ⟨hx, ?_⟩
-  simpa [c] using
-    delta_eq_of_receiverOPRFKeys O_P H (valid_voleSample ![3, 5] ![2, 11] 7) P 0 0 2 hx
+  simpa [c, receiverOPRFKeys, receiverOPRF] using
+    delta_eq_of_senderOPRF O_P H (valid_voleSample ![3, 5] ![2, 11] 7) P hx
 
 end Witness
 
