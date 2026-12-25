@@ -131,12 +131,13 @@ private def largeLabel : UGAPInstance := ⟨[(0, 1000000), (1000000, 2000000)], 
 -- `encUGAP` layout, and vertex-count compression `toUSTCON.n = 2 * |E| + 2`.
 example (I : UGAPInstance) :
     encUGAP I = encProd encEdgeList (encProd encNat encNat) (I.edges, I.s, I.t) ∧
+    I.graph = Graph.toSimpleGraph ⟨[], I.edges⟩ ∧
     UGAPInstance.ofUSTCON USTCONInstance.edgeTwo = ⟨[(0, 1)], 0, 1⟩ ∧
     UGAPInstance.ofUSTCON USTCONInstance.emptyTwo = ⟨[], 0, 1⟩ ∧
     UGAPInstance.ofUSTCON singletonUSTCON = emptyEq ∧
     emptyEq.toUSTCON.n = 2 ∧
     largeLabel.toUSTCON.n = 6 :=
-  ⟨rfl, rfl, rfl, rfl, emptyEq.toUSTCON_n, largeLabel.toUSTCON_n⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, emptyEq.toUSTCON_n, largeLabel.toUSTCON_n⟩
 
 example :
     emptyEq ∈ UGAP ∧ emptyNe ∉ UGAP ∧ reversedEdge ∈ UGAP ∧
@@ -149,27 +150,27 @@ example :
     rintro ⟨p⟩
     cases p with
     | cons hadj _ =>
-      have h := (SimpleGraph.fromRel_adj ..).1 hadj
+      have h := UGAPInstance.graph_adj.1 hadj
       simp [emptyNe] at h
   have hRev : reversedEdge ∈ UGAP :=
     SimpleGraph.Adj.reachable
-      ((SimpleGraph.fromRel_adj ..).2 ⟨by decide, Or.inr (by simp [reversedEdge])⟩)
+      (UGAPInstance.graph_adj.2 ⟨by decide, Or.inr (by simp [reversedEdge])⟩)
   have hDisconn : selfLoopMulti ∉ UGAP := by
     rintro ⟨p⟩
     cases p with
     | cons hadj _ =>
-      obtain ⟨hne, hmem⟩ := (SimpleGraph.fromRel_adj ..).1 hadj
+      obtain ⟨hne, hmem⟩ := UGAPInstance.graph_adj.1 hadj
       simp only [selfLoopMulti, List.mem_cons, List.not_mem_nil, or_false,
         Prod.mk.injEq] at hne hmem
       omega
   have hConn : selfLoopMultiConnected ∈ UGAP :=
     SimpleGraph.Adj.reachable
-      ((SimpleGraph.fromRel_adj ..).2 ⟨by decide, Or.inl (by simp [selfLoopMultiConnected])⟩)
+      (UGAPInstance.graph_adj.2 ⟨by decide, Or.inl (by simp [selfLoopMultiConnected])⟩)
   have hLarge : largeLabel ∈ UGAP :=
     (SimpleGraph.Adj.reachable (u := 0) (v := 1000000)
-      ((SimpleGraph.fromRel_adj ..).2 ⟨by decide, Or.inl (by simp [largeLabel])⟩)).trans
+      (UGAPInstance.graph_adj.2 ⟨by decide, Or.inl (by simp [largeLabel])⟩)).trans
       (SimpleGraph.Adj.reachable (u := 1000000) (v := 2000000)
-        ((SimpleGraph.fromRel_adj ..).2 ⟨by decide, Or.inl (by simp [largeLabel])⟩))
+        (UGAPInstance.graph_adj.2 ⟨by decide, Or.inl (by simp [largeLabel])⟩))
   exact ⟨hEmptyEq, hEmptyNe, hRev, hDisconn, hConn, hLarge,
     emptyEq.toUSTCON_mem_iff.2 hEmptyEq,
     fun h => hEmptyNe (emptyNe.toUSTCON_mem_iff.1 h),

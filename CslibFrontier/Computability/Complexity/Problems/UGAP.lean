@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.USTCON
 public import CslibFrontier.Computability.Complexity.Problems.Graph
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Computability.Complexity.Problems.STCON.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
@@ -20,66 +19,80 @@ import CslibFrontier.Tactic.LogSpace
 # Edge-list undirected connectivity (`UGAP`) in logarithmic space
 
 An instance of the undirected graph accessibility problem (`Cslib.Complexity.UGAPInstance`) is an
-undirected graph given as a binary edge list `edges : List (ℕ × ℕ)` together with binary source
-and target vertices `s` and `t`. Its encoding (`Cslib.Complexity.encUGAP`) is the framed binary
-edge list `Cslib.Complexity.encEdgeList` (`encList (encProd encNat encNat)`) followed by framed
-binary `s` and binary `t`, with no unary vertex-count padding: sparse graphs on arbitrarily large
-vertex labels are encoded in `O(|E| log M + log s + log t)` bits. Its graph
-(`Cslib.Complexity.UGAPInstance.graph`) is `SimpleGraph.fromRel` of edge membership on `ℕ`, so
-edges are undirected, self-loops and parallel or reversed edges are collapsed, and `s = t` is
-always reachable even when `edges = []`. Membership in `Cslib.Complexity.UGAP` asks whether `t` is
-reachable from `s` in `I.graph`.
+undirected graph given as a binary edge list `edges : List (ℕ × ℕ)` together with explicit binary
+source and target vertices `s` and `t`. Its encoding (`Cslib.Complexity.encUGAP`) is the framed
+binary edge list `Cslib.Complexity.encEdgeList` (`encList (encProd encNat encNat)`) followed by
+framed binary `s` and binary `t`, with no separate vertex list and no unary vertex-count padding:
+since `encProd` and `encList` delimit each left/element field (`2 * |w| + 1` bits), an instance `I`
+uses `2 * |encEdgeList I.edges| + 2 * |encNat I.s| + |encNat I.t| + 2` bits, i.e.,
+`∑ e ∈ I.edges, (8 * |encNat e.1| + 4 * |encNat e.2| + 6) + 2 * |encNat I.s| + |encNat I.t| + 2`
+bits (where `|encNat x| = x.size`), or
+`O(|E| * (log₂ (M + 2) + 1) + log₂ (s + 2) + log₂ (t + 2))` bits when all vertex identifiers are
+at most `M`—retaining positive per-edge and terminal framing constants even when `M = s = t = 1` or
+`0`. Its graph (`Cslib.Complexity.UGAPInstance.graph`) delegates directly to
+`Cslib.Complexity.Graph.toSimpleGraph ⟨[], I.edges⟩` (`SimpleGraph.fromRel` of edge membership on
+`ℕ`), so listed edges are symmetrized, self-loops and parallel or reversed edges are collapsed, and
+`s = t` is always reachable even when `edges = []`. Membership in `Cslib.Complexity.UGAP` asks
+whether `t` is reachable from `s` in `I.graph`.
 
-We construct bidirectional structural logspace many-one reductions between binary edge-list `UGAP`
-and adjacency-matrix `USTCON` (`Cslib.Complexity.encUSTCON`):
+We construct original native bidirectional deterministic structural logspace many-one reductions
+between binary edge-list `UGAP` and adjacency-matrix `USTCON` (`Cslib.Complexity.encUSTCON`):
 
 * **`UGAP ≤_L USTCON`** (`Cslib.Complexity.UGAPInstance.toUSTCON`,
-  `Cslib.Complexity.UGAP_logSpaceReducible_USTCON`): compressing the graph to `2 * |E| + 2`
-  endpoint-occurrence slots (`0` for `s`, `1` for `t`, `2 + 2 * i` and `2 + 2 * i + 1` for the two
-  endpoints of `edges[i]`) connects distinct slots with equal binary vertex labels and connects the
-  two slots of each edge. The vertex count is linear in `|E|`, hence polynomial in `|encUGAP I|`
-  even when vertex identifiers are exponentially large, and the adjacency matrix streams in
-  logarithmic space (`Cslib.Complexity.UGAPInstance.computableInLogSpace_toUSTCON`).
+  `Cslib.Complexity.UGAP_logSpaceReducible_USTCON`): an original `2 * |E| + 2`-slot
+  endpoint-occurrence compression (`0` for `s`, `1` for `t`, `2 + 2 * i` and `2 + 2 * i + 1` for
+  the two endpoints of `edges[i]`) connects distinct slots with equal binary vertex labels and
+  connects the two slots of each edge. The vertex count is linear in `|E|`, hence polynomial in
+  `|encUGAP I|` even when vertex identifiers are exponentially large, and the adjacency matrix
+  streams in deterministic logarithmic space
+  (`Cslib.Complexity.UGAPInstance.computableInLogSpace_toUSTCON`). Neither [Reingold2008] (which
+  assumes adjacency-matrix input) nor [LewisPapadimitriou1982] supplies this endpoint-occurrence
+  compression.
 * **`USTCON ≤_L UGAP`** (`Cslib.Complexity.UGAPInstance.ofUSTCON`,
   `Cslib.Complexity.USTCON_logSpaceReducible_UGAP`): streams every upper-triangular edge `(u, v)`
   (`u < v`) with `I.adj u v = true` in binary via `flatMap_range_of_logSpace`, without invoking
   Reingold's theorem (`Cslib.Complexity.UGAPInstance.computableInLogSpace_ofUSTCON`).
 
-Composing these reductions with Reingold's `Cslib.Complexity.USTCON_mem_L` [Reingold2008] and the
-native symmetric-logspace characterization `Cslib.Complexity.USTCON_logSpaceHard_SL`
-[LewisPapadimitriou1982] yields `UGAP ∈ L` (`Cslib.Complexity.UGAP_mem_L`), native `SL`-hardness
-and `SL`-completeness of `UGAP` (`Cslib.Complexity.UGAP_logSpaceHard_SL`,
-`Cslib.Complexity.UGAP_logSpaceComplete_SL`), `A ∈ SL ↔ A ≤_L UGAP`
-(`Cslib.Complexity.mem_SL_iff_UGAP`), and `L`-completeness
-(`Cslib.Complexity.UGAP_logSpaceComplete_L`).
+Composing these original reductions with Reingold's `Cslib.Complexity.USTCON_mem_L`
+[Reingold2008, §4, Theorem 4.1] and the native symmetric-logspace characterization
+`Cslib.Complexity.USTCON_logSpaceHard_SL` [LewisPapadimitriou1982, §5, Theorem 6] yields the
+source-backed endpoints `UGAP ∈ L` (`Cslib.Complexity.UGAP_mem_L`) and native `SL`-completeness of
+`UGAP` (`Cslib.Complexity.UGAP_logSpaceComplete_SL`), alongside
+`Cslib.Complexity.UGAP_logSpaceHard_SL`, `A ∈ SL ↔ A ≤_L UGAP` (`Cslib.Complexity.mem_SL_iff_UGAP`),
+and `L`-completeness (`Cslib.Complexity.UGAP_logSpaceComplete_L`).
 
-Relative to [LewisPapadimitriou1982, §2 and Theorem 6], which fix the terminals to `1` and `p`
-over one-sided finitely supported symmetric Turing machines, `UGAP` here uses explicit binary
-terminals `(s, t)` (matching `USTCON` and [Reingold2008]) and the library's native `SL` model
-(`Turing.MultiTapeSTM`).
+Relative to [Reingold2008, §4, Theorem 4.1] (which takes an adjacency matrix and two specified
+vertices) and [LewisPapadimitriou1982, §2, pp. 163–165 and §5, Theorem 6, pp. 177–178] (which list
+vertices and then edges with binary labels in `1, …, p` and fixed terminals `1` and `p` over
+one-sided finitely supported symmetric Turing machines measuring maximum occupied work-tape
+position), `UGAP` here omits a separate vertex list, uses explicit arbitrary binary terminals
+`(s, t)`, symmetrizes listed edges while dropping loops, and uses the library's native `SL` model
+(`Turing.MultiTapeSTM` with bi-infinite work tapes and summed visited work-tape cells).
 
 ## Main definitions
 
 * `Cslib.Complexity.UGAPInstance`, `Cslib.Complexity.encUGAP`: edge-list undirected connectivity
   instances and their binary encoding.
-* `Cslib.Complexity.UGAPInstance.graph`: the simple graph on `ℕ` defined by an edge list.
+* `Cslib.Complexity.UGAPInstance.graph`: the simple graph on `ℕ` defined by an edge list (via
+  `Cslib.Complexity.Graph.toSimpleGraph`).
 * `Cslib.Complexity.UGAP`: the set of edge-list instances in which `t` is reachable from `s`.
-* `Cslib.Complexity.UGAPInstance.toUSTCON`: endpoint-occurrence `USTCONInstance` on
+* `Cslib.Complexity.UGAPInstance.toUSTCON`: original endpoint-occurrence `USTCONInstance` on
   `2 * |E| + 2` vertices.
 * `Cslib.Complexity.UGAPInstance.ofUSTCON`: structural conversion from an adjacency-matrix
   `USTCONInstance` to a binary edge-list `UGAPInstance`.
 
 ## Main results
 
+* `Cslib.Complexity.UGAPInstance.graph_adj`: adjacency characterization for `UGAPInstance.graph`.
 * `Cslib.Complexity.UGAPInstance.toUSTCON_mem_iff`,
   `Cslib.Complexity.UGAPInstance.computableInLogSpace_toUSTCON`: correctness and logspace
-  computability of the endpoint-occurrence reduction to `USTCON`.
+  computability of the original endpoint-occurrence reduction to `USTCON`.
 * `Cslib.Complexity.UGAPInstance.ofUSTCON_mem_iff`,
   `Cslib.Complexity.UGAPInstance.computableInLogSpace_ofUSTCON`: correctness and logspace
   computability of the adjacency-matrix-to-edge-list conversion.
 * `Cslib.Complexity.UGAP_logSpaceReducible_USTCON`,
-  `Cslib.Complexity.USTCON_logSpaceReducible_UGAP`: bidirectional logspace many-one reductions
-  between edge-list `UGAP` and adjacency-matrix `USTCON`.
+  `Cslib.Complexity.USTCON_logSpaceReducible_UGAP`: original bidirectional structural logspace
+  many-one reductions between edge-list `UGAP` and adjacency-matrix `USTCON`.
 * `Cslib.Complexity.UGAP_mem_L`: edge-list `UGAP` is in `L` [Reingold2008].
 * `Cslib.Complexity.UGAP_logSpaceHard_SL`, `Cslib.Complexity.UGAP_logSpaceComplete_SL`,
   `Cslib.Complexity.mem_SL_iff_UGAP`: `UGAP` is logspace-complete for native `SL`
@@ -88,8 +101,8 @@ terminals `(s, t)` (matching `USTCON` and [Reingold2008]) and the library's nati
 
 ## References
 
-* [O. Reingold, *Undirected connectivity in log-space*][Reingold2008]
 * [H. R. Lewis, C. H. Papadimitriou, *Symmetric space-bounded computation*][LewisPapadimitriou1982]
+* [O. Reingold, *Undirected connectivity in log-space*][Reingold2008]
 -/
 
 public section
@@ -99,8 +112,8 @@ namespace Cslib.Complexity
 open _root_.Turing.MultiTapeTM _root_.Turing.MultiTapeTM.ComputableInLogSpace
 
 /-- An instance of the **undirected graph accessibility problem** (`UGAP`): an undirected graph
-specified by a list of binary vertex pairs `edges`, together with explicit source `s` and target
-`t` [LewisPapadimitriou1982] [Reingold2008]. -/
+specified by a list of binary vertex pairs `edges` (with no separate vertex list), together with
+explicit binary source `s` and target `t`. -/
 @[ext]
 structure UGAPInstance where
   /-- The undirected edges as pairs of natural-number vertex identifiers. -/
@@ -119,13 +132,21 @@ enc_structure encUGAP : UGAPInstance logspace where
   s : encNat,
   t : encNat
 
-/-- The simple graph on `ℕ` determined by the edge list of `I`: distinct vertices `u ≠ v` are
-adjacent when `(u, v)` or `(v, u)` appears in `I.edges`. -/
+/-- The simple graph on `ℕ` determined by the edge list of `I`, delegating to
+`Cslib.Complexity.Graph.toSimpleGraph`: distinct vertices `u ≠ v` are adjacent when `(u, v)` or
+`(v, u)` appears in `I.edges`. -/
 @[expose] def UGAPInstance.graph (I : UGAPInstance) : SimpleGraph ℕ :=
-  SimpleGraph.fromRel fun u v => (u, v) ∈ I.edges
+  Graph.toSimpleGraph ⟨[], I.edges⟩
+
+/-- Adjacency in `I.graph`: distinct vertices `u ≠ v` are adjacent when `(u, v)` or `(v, u)`
+appears in `I.edges`. It is not a `simp` lemma, matching
+`Cslib.Complexity.Graph.toSimpleGraph_adj`. -/
+theorem UGAPInstance.graph_adj {I : UGAPInstance} {u v : ℕ} :
+    I.graph.Adj u v ↔ u ≠ v ∧ ((u, v) ∈ I.edges ∨ (v, u) ∈ I.edges) :=
+  Graph.toSimpleGraph_adj
 
 /-- **Edge-list undirected `s`–`t` connectivity** (`UGAP`): the binary edge-list instances in
-which `t` is reachable from `s` in `I.graph` [LewisPapadimitriou1982] [Reingold2008]. -/
+which `t` is reachable from `s` in `I.graph`. -/
 @[expose] def UGAP : Set UGAPInstance :=
   {I | I.graph.Reachable I.s I.t}
 
@@ -178,7 +199,7 @@ private theorem reachable_of_slotEdge {I : UGAPInstance} {a b : ℕ}
     have hemem : I.edges[(a - 2) / 2] ∈ I.edges := List.getElem_mem hi
     by_cases hsame : slotVertex I a = slotVertex I b
     · rw [hsame]
-    · refine SimpleGraph.Adj.reachable ((SimpleGraph.fromRel_adj ..).2 ⟨hsame, ?_⟩)
+    · refine SimpleGraph.Adj.reachable (UGAPInstance.graph_adj.2 ⟨hsame, ?_⟩)
       have ha_eq : slotVertex I a =
           if (a - 2) % 2 = 0 then I.edges[(a - 2) / 2].1 else I.edges[(a - 2) / 2].2 := by
         simp [slotVertex, show a ≠ 0 by omega, show a ≠ 1 by omega, List.getElem?_eq_getElem hi]
@@ -238,7 +259,7 @@ theorem toUSTCON_mem_iff (I : UGAPInstance) :
       | nil => exact fun a b hau hbv => reachable_toUSTCON_of_slotVertex_eq I (hau.trans hbv.symm)
       | @cons u w v hadj _ ih =>
         intro a b hau hbv
-        obtain ⟨_, hmem⟩ := (SimpleGraph.fromRel_adj ..).1 hadj
+        obtain ⟨_, hmem⟩ := UGAPInstance.graph_adj.1 hadj
         have hstep (i : ℕ) (hi : i < I.edges.length) :
             I.toUSTCON.graph.Adj ⟨2 + 2 * i, by simp; omega⟩ ⟨2 + 2 * i + 1, by simp; omega⟩ := by
           change (decide ((⟨2 + 2 * i, _⟩ : Fin I.toUSTCON.n) ≠ ⟨2 + 2 * i + 1, _⟩) &&
@@ -324,8 +345,8 @@ end UGAPInstance
 instance (I : UGAPInstance) : Decidable (I ∈ UGAP) :=
   decidable_of_iff (I.toUSTCON ∈ USTCON) I.toUSTCON_mem_iff
 
-/-- **Binary edge-list `UGAP` reduces to adjacency-matrix `USTCON` in logarithmic space**, via the
-`2 * |E| + 2`-vertex endpoint-occurrence compression [Reingold2008] [LewisPapadimitriou1982]. -/
+/-- **Binary edge-list `UGAP` reduces to adjacency-matrix `USTCON` in logarithmic space**, via an
+original native `2 * |E| + 2`-vertex endpoint-occurrence compression (`UGAPInstance.toUSTCON`). -/
 theorem UGAP_logSpaceReducible_USTCON :
     LogSpaceReducible encUGAP encUSTCON UGAP USTCON :=
   ⟨UGAPInstance.toUSTCON, UGAPInstance.computableInLogSpace_toUSTCON,
@@ -375,7 +396,7 @@ private theorem mem_edges_ofUSTCON_iff (I : USTCONInstance) (u v : ℕ) :
 private theorem adj_ofUSTCON_iff (I : USTCONInstance) (u v : ℕ) :
     (ofUSTCON I).graph.Adj u v ↔
       ∃ (hu : u < I.n) (hv : v < I.n), I.graph.Adj ⟨u, hu⟩ ⟨v, hv⟩ := by
-  rw [graph, SimpleGraph.fromRel_adj, mem_edges_ofUSTCON_iff, mem_edges_ofUSTCON_iff]
+  rw [UGAPInstance.graph_adj, mem_edges_ofUSTCON_iff, mem_edges_ofUSTCON_iff]
   constructor
   · rintro ⟨_, ⟨hu, hv, _, hadj⟩ | ⟨hv, hu, _, hadj⟩⟩
     · exact ⟨hu, hv, hadj⟩
@@ -461,18 +482,20 @@ theorem USTCON_logSpaceReducible_UGAP :
 /-! ### Complexity-class consequences -/
 
 /-- **Reingold's theorem for edge-list `UGAP`**: undirected `s`–`t` connectivity in binary
-edge-list encoding is in deterministic logarithmic space [Reingold2008]. -/
+edge-list encoding is in deterministic logarithmic space ([Reingold2008, §4, Theorem 4.1], via
+`USTCON_mem_L` and `UGAP_logSpaceReducible_USTCON`). -/
 theorem UGAP_mem_L : UGAP ∈ L encUGAP :=
   UGAP_logSpaceReducible_USTCON.mem_L USTCON_mem_L
 
-/-- **Binary edge-list `UGAP` is logspace-hard for native `SL`** [LewisPapadimitriou1982]:
-follows from `USTCON_logSpaceHard_SL` and the structural reduction
-`USTCON_logSpaceReducible_UGAP`. -/
+/-- **Binary edge-list `UGAP` is logspace-hard for native `SL`** ([LewisPapadimitriou1982, §5,
+Theorem 6] in the native `Turing.MultiTapeSTM` model): follows from `USTCON_logSpaceHard_SL` and
+the original structural reduction `USTCON_logSpaceReducible_UGAP`. -/
 theorem UGAP_logSpaceHard_SL : LogSpaceHard SL encUGAP UGAP :=
   USTCON_logSpaceHard_SL.trans USTCON_logSpaceReducible_UGAP
 
-/-- **Binary edge-list `UGAP` is logspace-complete for native `SL`**
-[LewisPapadimitriou1982]. -/
+/-- **Binary edge-list `UGAP` is logspace-complete for native `SL`** (native-model counterpart of
+[LewisPapadimitriou1982, §5, Theorem 6], with arbitrary explicit binary terminals `(s, t)`, omitted
+vertex list, and `Turing.MultiTapeSTM` bi-infinite summed-cell space). -/
 theorem UGAP_logSpaceComplete_SL : LogSpaceComplete SL encUGAP UGAP :=
   ⟨L_subset_SL UGAP_mem_L, UGAP_logSpaceHard_SL⟩
 
