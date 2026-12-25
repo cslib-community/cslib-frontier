@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Complexity.Problems.FeedbackArcSet
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.AnyEndpoints
 public import CslibFrontier.Computability.Complexity.Problems.MaxCut.Simple
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Paddable
+import CslibFrontier.Computability.Complexity.Problems.Graph.Decoder
 import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
 import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.NatPadding
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -151,11 +152,6 @@ theorem paddable_of_pad_mem_iff {α : Type} {encA : α ↪ List Bool} {A : Set �
     (hmem : ∀ a n, 0 < n → (setGraph a ((graph a).pad n) ∈ A ↔ a ∈ A)) : Paddable encA A :=
   .of_nat (pad := fun a n => setGraph a ((graph a).pad n)) (unpad := fun a => (graph a).unpad)
     (by fun_prop) (by fun_prop) (fun a n _ => by rw [hget, unpad_pad]) hmem
-
-/-- The total decoder of `encGraph`. -/
-private def decoder : Decoder encGraph :=
-  (Decoder.pair (.list .nat) (.list (.pair .nat .nat))).map (fun p => ⟨p.1, p.2⟩)
-    (fun G => (G.vertices, G.edges)) (fun _ => rfl) fun _ => rfl
 
 end Graph
 
