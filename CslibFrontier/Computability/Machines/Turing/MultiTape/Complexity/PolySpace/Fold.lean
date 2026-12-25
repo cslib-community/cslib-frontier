@@ -27,7 +27,7 @@ the count itself need not be polynomially bounded.
 * `Turing.MultiTapeTM.ComputableInPolySpace.natFold_spec`: a prefix invariant gives both
   the space certificate and the final postcondition.
 * `Turing.MultiTapeTM.ComputableInPolySpace.rangeFold`: fold over `0, …, n y - 1` for unary `n`,
-  without requiring `[Inhabited α]`.
+  with a polynomial-space combine step and no `Inhabited` assumptions.
 * `Turing.MultiTapeTM.ComputableInPolySpace.anyRange`,
   `Turing.MultiTapeTM.ComputableInPolySpace.allRange`: Boolean scans over `List.range (n y)` for
   unary `n`.
@@ -112,12 +112,6 @@ theorem natFold_spec [Inhabited α] [Inhabited β]
   exact ⟨natFold hcount hinit hstep hbound (fun x k hk => hsize x k _ hk (htrace x k hk)),
     fun x => htrace x (count x) le_rfl⟩
 
-/-- Constant functions on empty input types are computable in polynomial space. -/
-theorem of_isEmpty {γ β : Type} [IsEmpty γ] [Inhabited β]
-    {enc : γ ↪ List Bool} {encB : β ↪ List Bool} (f : γ → β) :
-    ComputableInPolySpace f enc encB :=
-  (of_polyTime (ComputableInPolyTime.const (default : β))).congr fun x => isEmptyElim x
-
 private theorem fold_min_eq {α β : Type} (comb : β → α → β) (init : β) {n : ℕ} (f : ℕ → α) :
     ∀ m ≤ n, m.fold (fun i _ acc => comb acc (f (min n i))) init =
       m.fold (fun i _ acc => comb acc (f i)) init
@@ -135,24 +129,25 @@ private theorem fold_or_eq_any (f : ℕ → Bool) :
 
 /-- Fold over indices `0, …, n y - 1` in polynomial space, taking `n` in unary and bounding
 the encoded accumulator along all prefixes. -/
-theorem rangeFold {γ α β : Type} [Inhabited β]
+theorem rangeFold {γ α β : Type}
     {enc : γ ↪ List Bool} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {n bound : γ → ℕ} {f : γ → ℕ → α} (comb : β → α → β) (init : β)
     (hn : ComputableInPolyTime n enc encUnary)
     (hf : ComputableInPolySpace (fun p : γ × ℕ => f p.1 p.2) (encProd enc encUnary) encA)
-    (hcomb : ComputableInPolyTime (fun p : β × α => comb p.1 p.2) (encProd encB encA) encB)
+    (hcomb : ComputableInPolySpace (fun p : β × α => comb p.1 p.2) (encProd encB encA) encB)
     (hbound : PolyBounded (fun y => (enc y).length) bound)
     (hstates : ∀ y m, m ≤ n y →
       (encB (m.fold (fun i _ acc => comb acc (f y i)) init)).length ≤ bound y) :
     ComputableInPolySpace
       (fun y => (n y).fold (fun i _ acc => comb acc (f y i)) init) enc encB := by
   rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
-  · exact of_isEmpty _
+  · exact of_polyTime (ComputableInPolyTime.of_finite _)
   let _ : Inhabited γ := ⟨y₀⟩
+  let _ : Inhabited β := ⟨init⟩
   have hstep : ComputableInPolySpace
       (fun p : γ × ℕ × β => comb p.2.2 (f p.1 (min (n p.1) p.2.1)))
       (encProd enc (encProd encNat encB)) encB :=
-    (of_polyTime hcomb).comp
+    hcomb.comp
       ((of_polyTime (f := fun p : γ × ℕ × β => p.2.2) (by polytime)).prod
         (hf.comp (of_polyTime (f := fun p : γ × ℕ × β => (p.1, min (n p.1) p.2.1))
           (by polytime))))
@@ -170,7 +165,7 @@ theorem anyRange {γ : Type} {enc : γ ↪ List Bool}
     (hf : ComputableInPolySpace (fun p : γ × ℕ => f p.1 p.2) (encProd enc encUnary) encBool) :
     ComputableInPolySpace (fun y => (List.range (n y)).any (f y)) enc encBool :=
   (rangeFold (· || ·) false (bound := fun _ => 1) hn hf
-    ComputableInPolyTime.bool_or (.const 1) fun _ _ _ => by simp).congr
+    (of_polyTime ComputableInPolyTime.bool_or) (.const 1) fun _ _ _ => by simp).congr
     fun y => fold_or_eq_any (f y) (n y)
 
 /-- Universal scan over `List.range (n y)` in polynomial space, for unary `n`. -/

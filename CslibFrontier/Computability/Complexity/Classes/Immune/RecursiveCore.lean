@@ -572,7 +572,7 @@ theorem selects_eq_true_iff {n : ℕ} : selects d n = true ↔
 /-- **The core is a complexity core of `A` for `P`.** A problem in `P` inside `A` is a requirement
 `e` that is never refuted. If the core is infinite, the count eventually exceeds `e`, so past the
 stages where the clock of `e` has not yet run out, the core avoids the problem. -/
-theorem isComplexityCore_core (_hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
+theorem isComplexityCore_core
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) :
     IsComplexityCore (P encBits) A (core d A) :=
   DelayedDiagonal.isComplexityCore_core memReq_iff
@@ -582,7 +582,7 @@ theorem isComplexityCore_core (_hs : ∀ w t b, runBool d w t = some b → b = i
 below its size. The requirements below that size that are not inside `A` are refuted from some
 stage on, and from then on every word of `A` outside the core lies in one of the finitely many
 requirements below that size inside `A`. Then `A` would be in `P`. -/
-theorem infinite_core (_hs : ∀ w t b, runBool d w t = some b → b = indicator A w)
+theorem infinite_core
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w))
     (hA : A ∉ P encBits) : (core d A).Infinite :=
   DelayedDiagonal.infinite_core memReq_iff requirement_mem_P (fun _ hF => hF.mem_P)
@@ -599,10 +599,10 @@ decidable problem `A` outside `P` has an infinite decidable subset on which ever
 theorem exists_infinite_isDecidable_isPolyTimeCore {A : Set (List Bool)}
     (hdec : IsDecidable A encBits) (hA : A ∉ P encBits) :
     ∃ X ⊆ A, X.Infinite ∧ IsDecidable X encBits ∧ IsPolyTimeCore encBits A X := by
-  obtain ⟨d, hs, hc⟩ := (isDecidable_iff_isComputable_indicator.mp hdec).exists_runBool
+  obtain ⟨d, -, hc⟩ := (isDecidable_iff_isComputable_indicator.mp hdec).exists_runBool
   exact ⟨RecursiveCore.core d A, RecursiveCore.core_subset d A,
-    RecursiveCore.infinite_core hs hc hA, RecursiveCore.isDecidable_core d hdec,
-    (RecursiveCore.isComplexityCore_core hs hc).isPolyTimeCore⟩
+    RecursiveCore.infinite_core hc hA, RecursiveCore.isDecidable_core d hdec,
+    (RecursiveCore.isComplexityCore_core hc).isPolyTimeCore⟩
 
 /-- **A decidable problem is outside `P` exactly when it has an infinite decidable polynomial
 complexity core inside it.** -/

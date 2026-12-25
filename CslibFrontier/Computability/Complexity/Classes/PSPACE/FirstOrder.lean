@@ -205,7 +205,7 @@ private theorem mapRangeToBits_polySpace {γ : Type} {enc : γ ↪ List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hf : ComputableInPolySpace (fun p : γ × ℕ => f p.1 p.2) (encProd enc encUnary) encBool) :
     ComputableInPolySpace (fun y => (List.range (n y)).map (f y)) enc encBits :=
-  (rangeFold (fun acc b => acc ++ [b]) [] (bound := n) hn hf (by polytime)
+  (rangeFold (fun acc b => acc ++ [b]) [] (bound := n) hn hf (of_polyTime (by polytime))
     (by growth_poly) fun y m hm => by
       rw [fold_snoc_eq_map (f y) m]
       simpa only [encBits_apply, List.length_map, List.length_range] using hm).congr
@@ -234,7 +234,7 @@ private theorem computableInPolySpace_pfp_op {γ : Type} {α : Type w} {enc : γ
         else false)
       enc encBool := by
   rcases isEmpty_or_nonempty γ with hγ | ⟨⟨y₀⟩⟩
-  · exact of_isEmpty _
+  · exact of_polyTime (ComputableInPolyTime.of_finite _)
   let _ : Inhabited γ := ⟨y₀⟩
   have hiterPair : ComputableInPolySpace
       (fun y => (fun p : γ × List Bool => (p.1, stepFn p.1 p.2))^[2 ^ ((a y).card ^ k)] (y, []))
