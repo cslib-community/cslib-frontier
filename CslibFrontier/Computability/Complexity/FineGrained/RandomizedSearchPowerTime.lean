@@ -50,6 +50,18 @@ input length. The time bound holds even outside `D`. -/
       c * ((2 : ℝ) ^ (C * (μ a + 1 : ℝ) ^ p) * ((enc a).length + 1) ^ e) + c) ∧
     ∀ a ∈ D, (acceptCount (fun x => decide (¬R x.1 (V x))) a (ℓ a) : ℝ) ≤ ε * 2 ^ ℓ a
 
+-- Copying a variable-length input solves the equality relation with an empty seed.
+private example : SearchesWithErrorInPowerExpTime Set.univ
+    (fun a b : List Bool => a = b) encBits encBits 0 List.length (1 / 2) := by
+  refine ⟨0, 1, fun _ => 0, Prod.fst, _, _, _, _, 4, ComputableInOWithOutput.constZero 0,
+    ComputableInOWithOutput.fst encBits encBits, ?_, ?_⟩
+  · intro a w hw
+    change w.length = 0 at hw
+    norm_num [length_encProd, encBits_apply, hw]
+    linarith
+  · intro a _
+    simp [acceptCount_zero]
+
 /-- A polynomial-time test of a search output yields a decision algorithm at the same power.
 For a yes-instance, a related output must pass the test. For a no-instance, every output must
 fail. The search error therefore bounds false negatives and there are no false positives. -/
