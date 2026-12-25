@@ -315,7 +315,7 @@ theorem computableInPolyTime_isValidSchnorrBatchEntry {α : Type} {encIn : α �
       (fun a =>
         encProd encBits encBits ((Decoder.bits.pair Decoder.bits).decode (e a).sig) == (e a).sig)
       encIn encBool :=
-    (hreenc.decide_eq' hsig).of_enc_eq fun _ => congrArg encBool (by rw [beq_eq_decide])
+    hreenc.beq hsig
   have hsc : ComputableInPolyTime
       (fun a => F.isScalarWord (d a) ((Decoder.bits.pair Decoder.bits).decode (e a).sig).2)
       encIn encBool :=
@@ -881,8 +881,7 @@ private theorem computableInPolyTime_isValidBLSPk {α : Type} {encIn : α ↪ Li
   have hzero : ComputableInPolyTime (fun a => P.G₁.encode (d a) 0) encIn encBits :=
     P.G₁.toFamily.computableInPolyTime_encode_zero hd
   have _ : ComputableInPolyTime (fun a => pk a != P.G₁.encode (d a) 0) encIn encBool :=
-    (ComputableInPolyTime.bool_not.comp (hpk.decide_eq' hzero)).of_enc_eq fun _ =>
-      congrArg encBool (by simp [bne, beq_eq_decide])
+    hpk.bne hzero
   realize_ppt
 
 private theorem computableInPolyTime_batchBLSAgg {Item : Type} (encItem : Item ↪ List Bool)
