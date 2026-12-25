@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 public import CslibFrontier.Tactic.PolyTime.Init
-public meta import CslibFrontier.Tactic.PolyTime.Engine
+public meta import CslibFrontier.Tactic.PolyTime
 public meta import CslibFrontier.Tactic.PolyTime.PlainBoundary
 
 /-!
