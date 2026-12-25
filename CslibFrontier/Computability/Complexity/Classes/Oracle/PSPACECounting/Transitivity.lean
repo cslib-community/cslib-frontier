@@ -282,7 +282,7 @@ private lemma twoLevelStep_outer_run {kB kA : ℕ} {StateB StateA : Type}
           simpa only [hq, ↓reduceIte, q] using hstepB
         obtain ⟨T_A, hT_halt, hT_out⟩ := hA_dec q
         obtain ⟨T₀, hT₀_live, hT₀_halt, hT₀_out⟩ :=
-          exists_minimal_halt_answerStep machineA (languageOracle A) hT_halt hT_out
+          machineA.exists_minimal_halt_answerStep (languageOracle A) hT_halt hT_out
         have hlaunch : step^[N + 1] st₀ = ⟨cfg, some (FiniteConfig.init machineA.initial q)⟩ := by
           rw [Function.iterate_succ_apply', hN]
           dsimp only [step, oracleLoopStep, twoLevelDone, twoLevelQuery, twoLevelStep]

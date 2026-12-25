@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Complexity.Classes.Oracle.PSPACECounting.OracleLoop
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Replay.Oracle
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
@@ -275,7 +276,7 @@ private lemma countSimStep_run_witnesses {α : Type} {k : ℕ} {State : Type}
     have hrem_eq : 2 ^ r a - j = (2 ^ r a - (j + 1)) + 1 := by omega
     obtain ⟨T_raw, hraw_halt, hraw_out⟩ := hV_dec a w
     obtain ⟨T_V, hV_live, hV_halt, hV_out⟩ :=
-      exists_minimal_halt_answerStep machineV (languageOracle A) hraw_halt hraw_out
+      machineV.exists_minimal_halt_answerStep (languageOracle A) hraw_halt hraw_out
     obtain ⟨hone_end, hone_mid⟩ := countSimStep_one_witness (k := k) (State := State)
       enc machineV a (2 ^ r a - (j + 1)) w acc hV_live hV_halt hV_out
     have hend : step^[N + (T_V + 2)] st₀ =
@@ -337,11 +338,8 @@ theorem computableInPolySpaceWithOracle_acceptCount_map {α β : Type} {A : Set 
     by simp only [hN, ← streamAcceptCount_eq_acceptCount V a (r a), streamAcceptCount],
     fun t ht => ?_⟩
   obtain ⟨hin, hrem, hwlen, hacc, hver⟩ := hbound t ht
-  have hnat_le {n : ℕ} (hn : n ≤ 2 ^ r a) : (encNat n).length ≤ r a + 1 := by
-    rw [encNat_apply, Nat.size_eq_bits_len]
-    exact Nat.size_le.mpr (hn.trans_lt (Nat.pow_lt_pow_right Nat.one_lt_two (Nat.lt_add_one _)))
-  have hrem_len := hnat_le hrem
-  have hacc_len := hnat_le hacc
+  have hrem_len := length_encNat_le_of_le_two_pow hrem
+  have hacc_len := length_encNat_le_of_le_two_pow hacc
   have hver_len : (encSilentOption encFiniteConfig
       ((oracleLoopStep A countSimDone (countSimQuery machineV)
         (countSimStep enc machineV))^[t] (countSimInit r a)).verif).length ≤ B_ver a + 1 := by

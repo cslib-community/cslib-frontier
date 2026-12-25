@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIter
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Loop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Space
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Foundations.Data.BiTape.Operations
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -98,17 +99,6 @@ private lemma FiniteConfigSpaceLe.mono {k : ℕ} {State : Type} {S S' : ℕ}
     FiniteConfigSpaceLe S' cfg :=
   ⟨fun i => (h.1 i).trans hle, h.2.1.trans hle, h.2.2.trans hle⟩
 
-/-- Two `BiTape`s with identical relative reads are equal. -/
-private lemma biTape_eq_of_read_eq {Symbol : Type*} {t₁ t₂ : BiTape Symbol}
-    (h : ∀ z, t₁.read z = t₂.read z) : t₁ = t₂ := by
-  refine BiTape.ext (h 0) ?_ ?_
-  · exact StackTape.equivListBlank.injective (ListBlank.ext fun n => by
-      rw [StackTape.nth_equivListBlank, StackTape.nth_equivListBlank]
-      exact h (Int.negSucc n))
-  · exact StackTape.equivListBlank.injective (ListBlank.ext fun n => by
-      rw [StackTape.nth_equivListBlank, StackTape.nth_equivListBlank]
-      exact h (Int.ofNat (n + 1)))
-
 /-- `wordsFiniteConfig` represents the corresponding native `wordsCfg`. -/
 private lemma wordsFiniteConfig_represents {k : ℕ} {State : Type} (x : List Bool)
     (q : Option State) (ws : Fin k → List Bool) (out : List Bool)
@@ -188,8 +178,8 @@ private lemma answerStep_ofDeterministic_transformsTapes {k : ℕ} {State : Type
     subst input channels
     have hrep' := wordsFiniteConfig_represents (State := State) x none ws' (out ++ emitted) ch
     exact congrArg (MultiTapeMachine.FiniteConfig.mk · ch) (FiniteCfg.ext rfl hrep.state
-      (heq_of_eq hrep.inputPos) (funext fun i => biTape_eq_of_read_eq fun z =>
-        (hrep.workTapes i z).trans (hrep'.workTapes i z).symm) hrep.output)
+      (heq_of_eq hrep.inputPos) (funext fun i => BiTape.read_injective (funext fun z =>
+        (hrep.workTapes i z).trans (hrep'.workTapes i z).symm)) hrep.output)
   · obtain ⟨hin, hrep, hch_eq⟩ := hiter m
     generalize step^[m] cfg₀ = finCfg at hin hrep hch_eq ⊢
     rcases finCfg with ⟨⟨input, state, inputPos, workTapes, output⟩, channels⟩
@@ -244,25 +234,20 @@ private lemma answerStep_lift_step {k : ℕ} {S₁ S₂ : Type}
   subst st
   let c₁ : FiniteConfig k Bool S₁ Unit := ⟨⟨inp, some q, ip, wt, out⟩, ch⟩
   let c₂ : FiniteConfig k Bool S₂ Unit := ⟨⟨inp, some (f q), ip, wt, out⟩, ch⟩
-  have hinp : c₂.tapes.inputSymbol = c₁.tapes.inputSymbol := by
-    simp only [c₁, c₂, FiniteCfg.inputSymbol_eq_getD]
-  have hwork : c₂.tapes.workTapeSymbols = c₁.tapes.workTapeSymbols := rfl
-  have hans : c₂.answerSymbols = c₁.answerSymbols := rfl
-  have hst₂ : c₂.tapes.state = some (f q) := rfl
   have hq := htr q c₁.tapes.inputSymbol c₁.tapes.workTapeSymbols c₁.answerSymbols
-  change M₂.answerStep ans { c₁ with tapes := { c₁.tapes with state := mapOpt (some q) } } = _
-  rw [hmap]
-  change M₂.answerStep ans c₂ = _
-  simp only [MultiTapePTM.answerStep, hst₂, hinp, hwork, hans]
+  have htr_eq :
+      M₂.tr (f q) c₂.tapes.inputSymbol c₂.tapes.workTapeSymbols c₂.answerSymbols false =
+        M₂.tr (f q) c₁.tapes.inputSymbol c₁.tapes.workTapeSymbols c₁.answerSymbols false := by
+    simp only [c₁, c₂, FiniteCfg.inputSymbol_eq_getD]; rfl
+  simp only [MultiTapePTM.answerStep, hmap]
+  rw [htr_eq]
   cases hact : M₁.tr q c₁.tapes.inputSymbol c₁.tapes.workTapeSymbols c₁.answerSymbols false with
   | step act sym mv =>
-    rw [hact] at hq; dsimp only at hq
-    rw [hq]
-    simp only [c₂, MultiTapeMachine.FiniteConfig.step, FiniteCfg.step]
+    rw [hact] at hq
+    simp only [hq, MultiTapeMachine.FiniteConfig.step, FiniteCfg.step]
   | query op next =>
-    rw [hact] at hq; dsimp only at hq
-    rw [hq]
-    simp only [c₂, MultiTapeMachine.FiniteConfig.receive, hmap]
+    rw [hact] at hq
+    simp only [hq, MultiTapeMachine.FiniteConfig.receive, hmap]
 
 /-- Relabelling control states via `f : S₁ → S₂` with commuting transition tables preserves
 iterated `answerStep`. -/
@@ -308,7 +293,64 @@ private lemma finiteConfigSpaceLe_iterate_answerStep_mapState {k : ℕ} {S₁ S�
       { c with tapes := { c.tapes with state := c.tapes.state.map f } }) := by
   rw [iterate_answerStep_mapState M₁ M₂ ans f htr d c]
   exact (le_total d t).elim (hsp d) fun hge =>
-    (iterate_answerStep_of_halted M₁ ans (hfin.symm ▸ hhalt) hge).symm ▸ hsp t le_rfl
+    (M₁.iterate_answerStep_of_halted ans (hfin.symm ▸ hhalt) hge).symm ▸ hsp t le_rfl
+
+/-- Embed a first-phase `FiniteConfig` into `S₁ ⊕ S₂`, transferring a halted state to `next`. -/
+private def handOverCfg {k : ℕ} {S₁ S₂ : Type} (next : S₂)
+    (c : FiniteConfig k Bool S₁ Unit) : FiniteConfig k Bool (S₁ ⊕ S₂) Unit :=
+  { c with tapes := { c.tapes with state := handOver next c.tapes.state } }
+
+/-- A machine using `Sequential.leftAction next` in its left states executes one `answerStep` of
+`M₁` on active states, transferring a halt to `next`. -/
+private lemma answerStep_of_leftAction {k : ℕ} {S₁ S₂ : Type}
+    (M₁ : MultiTapePTM k Bool S₁ Unit) (M : MultiTapePTM k Bool (S₁ ⊕ S₂) Unit)
+    (ans : Unit × List Bool → List Bool) (next : S₂)
+    (htr : ∀ q inp work a,
+      M.tr (.inl q) inp work a false =
+        MultiTapeMachine.Sequential.leftAction next (M₁.tr q inp work a false))
+    {c : FiniteConfig k Bool S₁ Unit} (hc : c.tapes.state ≠ none) :
+    M.answerStep ans (handOverCfg next c) = handOverCfg next (M₁.answerStep ans c) := by
+  obtain ⟨q, hs⟩ := Option.ne_none_iff_exists'.mp hc
+  exact answerStep_lift_step M₁ M ans (handOver next) .inl (fun _ => rfl) (fun q inp work a => by
+    have h := htr q inp work a
+    cases hact : M₁.tr q inp work a false with
+    | step act sym mv => rw [hact] at h; exact h
+    | query op nxt => rw [hact] at h; exact h) hs
+
+/-- Running a `leftAction`-embedded first phase for up to `t` steps reaches the handoff
+configuration in some `u ≤ t` steps while preserving any uniform `FiniteConfigSpaceLe` bound. -/
+private lemma iterate_answerStep_of_leftAction {k : ℕ} {S₁ S₂ : Type}
+    (M₁ : MultiTapePTM k Bool S₁ Unit) (M : MultiTapePTM k Bool (S₁ ⊕ S₂) Unit)
+    (ans : Unit × List Bool → List Bool) (next : S₂)
+    (htr : ∀ q inp work a,
+      M.tr (.inl q) inp work a false =
+        MultiTapeMachine.Sequential.leftAction next (M₁.tr q inp work a false))
+    {c c' : FiniteConfig k Bool S₁ Unit} {t S : ℕ}
+    (hfin : (M₁.answerStep ans)^[t] c = c')
+    (hsp : ∀ m ≤ t, FiniteConfigSpaceLe S ((M₁.answerStep ans)^[m] c)) :
+    ∃ u ≤ t, (M.answerStep ans)^[u] (handOverCfg next c) = handOverCfg next c' ∧
+      ∀ m ≤ u, FiniteConfigSpaceLe S ((M.answerStep ans)^[m] (handOverCfg next c)) := by
+  induction t generalizing c with
+  | zero =>
+    exact ⟨0, le_rfl, congrArg (handOverCfg next) hfin,
+      fun m hm => Nat.le_zero.mp hm ▸ hsp 0 le_rfl⟩
+  | succ t ih =>
+    cases hs : c.tapes.state with
+    | none =>
+      exact ⟨0, Nat.zero_le _,
+        congrArg (handOverCfg next)
+          ((M₁.iterate_answerStep_of_halted ans (t := 0) hs (Nat.zero_le _)).symm.trans hfin),
+        fun m hm => Nat.le_zero.mp hm ▸ hsp 0 (Nat.zero_le _)⟩
+    | some q =>
+      have hstep := answerStep_of_leftAction M₁ M ans next htr (hs ▸ Option.some_ne_none q)
+      obtain ⟨u, hu_le, hu_eq, hu_sp⟩ := ih (c := M₁.answerStep ans c)
+        (by rwa [← Function.iterate_succ_apply])
+        (fun m hm => Function.iterate_succ_apply _ m c ▸ hsp (m + 1) (Nat.succ_le_succ hm))
+      exact ⟨u + 1, Nat.succ_le_succ hu_le,
+        by rw [Function.iterate_succ_apply, hstep, hu_eq], fun
+        | 0, _ => hsp 0 (Nat.zero_le _)
+        | m + 1, hm => Function.iterate_succ_apply _ m _ ▸
+            hstep ▸ hu_sp m (Nat.le_of_succ_le_succ hm)⟩
 
 /-- Sequencing two oracle machines under `answerStep` preserves halting, final tapes/channels, and
 any common per-step `FiniteConfigSpaceLe` bound across all steps. -/
@@ -331,57 +373,31 @@ private lemma answerStep_seq {k : ℕ} {S₁ S₂ : Type}
     ((M₁.seq M₂).answerStep ans)^[t₁ + t₂] cfg₀ =
       { cfg₂' with tapes := { cfg₂'.tapes with state := none } } ∧
     ∀ m, FiniteConfigSpaceLe S (((M₁.seq M₂).answerStep ans)^[m] cfg₀) := by
-  let leftCfg (c : FiniteConfig k Bool S₁ Unit) : FiniteConfig k Bool (S₁ ⊕ S₂) Unit :=
-    { c with tapes := { c.tapes with state := some (c.tapes.state.elim (.inr M₂.initial) .inl) } }
   let cfg₂₀ : FiniteConfig k Bool S₂ Unit :=
     { cfg₁' with tapes := { cfg₁'.tapes with state := some M₂.initial } }
-  have hstepL (c : FiniteConfig k Bool S₁ Unit) (hc : c.tapes.state ≠ none) :
-      (M₁.seq M₂).answerStep ans (leftCfg c) = leftCfg (M₁.answerStep ans c) := by
-    obtain ⟨q, hs⟩ := Option.ne_none_iff_exists'.mp hc
-    exact answerStep_lift_step M₁ (M₁.seq M₂) ans (fun s => some (s.elim (.inr M₂.initial) .inl))
-      .inl (fun _ => rfl) (fun q inp work a => by
-        cases h : M₁.tr q inp work a false with
-        | step act _ _ =>
-          change MultiTapeMachine.Sequential.leftAction M₂.initial (M₁.tr q inp work a false) = _
-          rw [h]; rcases act with ⟨_, _, _, _ | _⟩ <;> rfl
-        | query _ _ =>
-          change MultiTapeMachine.Sequential.leftAction M₂.initial (M₁.tr q inp work a false) = _
-          rw [h]; rfl) hs
-  have hex : ∃ n, ((M₁.answerStep ans)^[n] cfg₁).tapes.state.isNone = true :=
-    ⟨t₁, by simp only [h₁_eq, h₁_halt, Option.isNone_none]⟩
-  let u := Nat.find hex
-  have hu_le : u ≤ t₁ := Nat.find_min' hex (by simp only [h₁_eq, h₁_halt, Option.isNone_none])
-  have hu_halt : ((M₁.answerStep ans)^[u] cfg₁).tapes.state = none :=
-    Option.isNone_iff_eq_none.mp (Nat.find_spec hex)
-  have hiterL : ∀ m ≤ u, ((M₁.seq M₂).answerStep ans)^[m] (leftCfg cfg₁) =
-      leftCfg ((M₁.answerStep ans)^[m] cfg₁) := fun m hm => by
-    induction m with
-    | zero => rfl
-    | succ m ih =>
-      rw [Function.iterate_succ_apply', ih (Nat.le_of_succ_le hm), hstepL _ fun hn =>
-        Nat.find_min hex (lt_of_lt_of_le (Nat.lt_succ_self m) hm)
-          (by simp only [hn, Option.isNone_none])]
-      rfl
-  have hu_eq : ((M₁.seq M₂).answerStep ans)^[u] (leftCfg cfg₁) =
+  obtain ⟨u, hu_le, hu_left, hu_sp⟩ := iterate_answerStep_of_leftAction M₁ (M₁.seq M₂) ans
+    M₂.initial (fun _ _ _ _ => rfl) h₁_eq h₁_sp
+  have hu_eq : ((M₁.seq M₂).answerStep ans)^[u] (handOverCfg M₂.initial cfg₁) =
       { cfg₂₀ with tapes := { cfg₂₀.tapes with state := cfg₂₀.tapes.state.map .inr } } := by
-    rw [hiterL u le_rfl, (iterate_answerStep_of_halted M₁ ans hu_halt hu_le).symm.trans h₁_eq]
-    simp only [leftCfg, cfg₂₀, h₁_halt, Option.elim_none, Option.map_some]
+    simpa only [handOverCfg, cfg₂₀, h₁_halt, handOver, Option.elim_none, Option.map_some]
+      using hu_left
   have htrR : ∀ q inp work a bit, (M₁.seq M₂).tr (.inr q) inp work a bit =
       MultiTapeMachine.Action.mapState .inr (M₂.tr q inp work a bit) := fun _ _ _ _ _ => rfl
-  have htail (d : ℕ) : ((M₁.seq M₂).answerStep ans)^[d + u] (leftCfg cfg₁) =
+  have htail (d : ℕ) : ((M₁.seq M₂).answerStep ans)^[d + u] (handOverCfg M₂.initial cfg₁) =
       { (M₂.answerStep ans)^[d] cfg₂₀ with
         tapes := { ((M₂.answerStep ans)^[d] cfg₂₀).tapes with
           state := ((M₂.answerStep ans)^[d] cfg₂₀).tapes.state.map .inr } } := by
     rw [Function.iterate_add_apply, hu_eq]
     exact iterate_answerStep_mapState M₂ (M₁.seq M₂) ans .inr htrR d cfg₂₀
-  rw [← show leftCfg cfg₁ = { cfg₁ with tapes := { cfg₁.tapes with state := some (.inl q₁) } } by
-    simp only [leftCfg, hq₁, Option.elim_some]]
+  rw [← show handOverCfg M₂.initial cfg₁ =
+      { cfg₁ with tapes := { cfg₁.tapes with state := some (.inl q₁) } } by
+    simp only [handOverCfg, hq₁, handOver, Option.elim_some]]
   refine ⟨?_, fun m => ?_⟩
   · rw [show t₁ + t₂ = (t₁ - u + t₂) + u by omega, htail,
-      iterate_answerStep_of_halted M₂ ans (h₂_eq ▸ h₂_halt) (Nat.le_add_left t₂ (t₁ - u)), h₂_eq]
+      M₂.iterate_answerStep_of_halted ans (h₂_eq ▸ h₂_halt) (Nat.le_add_left t₂ (t₁ - u)), h₂_eq]
     simp only [h₂_halt, Option.map_none]
   · by_cases hm : m ≤ u
-    · rw [hiterL m hm]; exact h₁_sp m (hm.trans hu_le)
+    · exact hu_sp m hm
     · rw [show m = (m - u) + u by omega, Function.iterate_add_apply, hu_eq]
       exact finiteConfigSpaceLe_iterate_answerStep_mapState M₂ (M₁.seq M₂) ans .inr htrR
         h₂_eq h₂_halt h₂_sp (m - u)
@@ -420,11 +436,6 @@ private def queryAndBranch {k : ℕ} {ST SF : Type} (qTape : Fin k)
       MultiTapeMachine.Action.mapState (fun s => .inr (.inr s))
         (tmFalse.tr qF inp work ans bit)
 
-/-- Erasing the head of `BiTape.mk₁ (b :: r)` and shifting right yields `BiTape.mk₁ r`. -/
-private lemma biTape_step_mk₁_erase {Symbol : Type*} (b : Symbol) (r : List Symbol) :
-    (BiTape.mk₁ (b :: r)).step (some none, 1) = BiTape.mk₁ r := by
-  cases r <;> rfl
-
 /-- The first `j ≤ (ws qTape).length` steps of `queryAndBranch` drain the first `j` symbols of
 `ws qTape` from `qTape` into the oracle query buffer. -/
 private lemma answerStep_queryAndBranch_drain {k : ℕ} {ST SF : Type} (qTape : Fin k)
@@ -458,7 +469,8 @@ private lemma answerStep_queryAndBranch_drain {k : ℕ} {ST SF : Type} (qTape : 
     refine FiniteCfg.ext rfl rfl HEq.rfl (funext fun i => ?_) rfl
     by_cases hi : i = qTape
     · subst hi
-      simpa only [Function.update_self] using biTape_step_mk₁_erase (ws i)[j] ((ws i).drop (j + 1))
+      simp only [Function.update_self]
+      exact BiTape.moveRight_write_none_mk₁ (ws i)[j] ((ws i).drop (j + 1))
     · simp [Function.update_of_ne hi, BiTape.step]
 
 /-- Exact execution and per-step space bound of `queryAndBranch` against `languageOracle A`. -/
@@ -572,9 +584,7 @@ private lemma answerStep_repeatUntilBlank {k : ℕ} {State : Type} (checkTape : 
   let loop : MultiTapePTM k Bool (State ⊕ Unit) Unit :=
     MultiTapeMachine.repeatUntilBlank checkTape body
   let step := loop.answerStep ans
-  let embed (c : FiniteConfig k Bool State Unit) : FiniteConfig k Bool (State ⊕ Unit) Unit :=
-    { c with tapes := { c.tapes with state := handOver () c.tapes.state } }
-  let startCfg (j : ℕ) := embed (wordsFiniteConfig x (some body.initial) (ws j) [] (ch j))
+  let startCfg (j : ℕ) := handOverCfg () (wordsFiniteConfig x (some body.initial) (ws j) [] (ch j))
   let endCfg (j : ℕ) : FiniteConfig k Bool (State ⊕ Unit) Unit :=
     wordsFiniteConfig x ((ws j checkTape).head?.map fun _ => .inl body.initial) (ws j) [] (ch j)
   have hsp_add {c₀ c₁} {T : ℕ} (hT : step^[T] c₀ = c₁)
@@ -583,41 +593,16 @@ private lemma answerStep_repeatUntilBlank {k : ℕ} {State : Type} (checkTape : 
       FiniteConfigSpaceLe S (step^[m] c₀) :=
     if hle : m ≤ T then hsp₀ m hle
     else by rw [show m = (m - T) + T by omega, Function.iterate_add_apply, hT]; exact hsp₁ hle
-  have hstep_embed {c : FiniteConfig k Bool State Unit} {q : State} (hs : c.tapes.state = some q) :
-      step (embed c) = embed (body.answerStep ans c) :=
-    answerStep_lift_step body loop ans (handOver ()) .inl (fun _ => rfl) (fun q inp work a => by
-      cases h : body.tr q inp work a false with
-      | step act _ _ =>
-        change MultiTapeMachine.Sequential.leftAction () (body.tr q inp work a false) = _
-        rw [h]; rcases act with ⟨_, _, _, _ | _⟩ <;> rfl
-      | query _ _ =>
-        change MultiTapeMachine.Sequential.leftAction () (body.tr q inp work a false) = _
-        rw [h]; rfl) hs
-  have hsim c' n (c : FiniteConfig k Bool State Unit) (h : (body.answerStep ans)^[n] c = c')
-      (hsp : ∀ m ≤ n, FiniteConfigSpaceLe S ((body.answerStep ans)^[m] c)) :
-      ∃ u, step^[u] (embed c) = embed c' ∧ ∀ m ≤ u, FiniteConfigSpaceLe S (step^[m] (embed c)) := by
-    induction n generalizing c with
-    | zero => exact ⟨0, congrArg embed h, fun m hm => Nat.le_zero.mp hm ▸ hsp 0 le_rfl⟩
-    | succ n ih =>
-      cases hs : c.tapes.state with
-      | none => exact ⟨0, congrArg embed ((iterate_answerStep_of_halted body ans (t := 0) hs
-          (Nat.zero_le _)).symm.trans h), fun m hm => Nat.le_zero.mp hm ▸ hsp 0 (Nat.zero_le _)⟩
-      | some q =>
-        obtain ⟨u, hu, husp⟩ := ih (body.answerStep ans c) (by rwa [← Function.iterate_succ_apply])
-          (fun m hm => Function.iterate_succ_apply _ m c ▸ hsp (m + 1) (Nat.succ_le_succ hm))
-        exact ⟨u + 1, by rw [Function.iterate_succ_apply, hstep_embed hs, hu], fun
-          | 0, _ => hsp 0 (Nat.zero_le _)
-          | m + 1, hm => Function.iterate_succ_apply _ m (embed c) ▸
-              hstep_embed hs ▸ husp m (Nat.le_of_succ_le_succ hm)⟩
   have hround_step (j : ℕ) (hj : j ≤ r) :
       ∃ T, step^[T] (startCfg j) = endCfg (j + 1) ∧
         ∀ m ≤ T, FiniteConfigSpaceLe S (step^[m] (startCfg j)) := by
     obtain ⟨hfinal, hsp⟩ := hround j hj
-    obtain ⟨u, hu, husp⟩ := hsim _ (t j) _ hfinal hsp
-    have hchk : step (embed (wordsFiniteConfig x none (ws (j + 1)) [] (ch (j + 1)))) =
+    obtain ⟨u, -, hu, husp⟩ := iterate_answerStep_of_leftAction body loop ans ()
+      (fun _ _ _ _ => rfl) hfinal hsp
+    have hchk : step (handOverCfg () (wordsFiniteConfig x none (ws (j + 1)) [] (ch (j + 1)))) =
         endCfg (j + 1) := by
       have hpure {α : Type} (a : α) : (pure a : ReaderT Bool Id α) false = a := rfl
-      simp only [step, loop, embed, endCfg, wordsFiniteConfig, MultiTapePTM.answerStep,
+      simp only [step, loop, handOverCfg, endCfg, wordsFiniteConfig, MultiTapePTM.answerStep,
         MultiTapeMachine.repeatUntilBlank, MultiTapeMachine.RepeatUntilBlank.checkAction,
         FiniteCfg.workTapeSymbols, BiTape.head_mk₁, handOver, Option.elim_none, hpure,
         MultiTapeMachine.FiniteConfig.step, FiniteCfg.step, Turing.Action.idle,
@@ -637,15 +622,15 @@ private lemma answerStep_repeatUntilBlank {k : ℕ} {State : Type} (checkTape : 
       obtain ⟨T₂, hT₂, hsp₂⟩ := hround_step (n + 1) hn
       obtain ⟨b, rest, hb⟩ := List.exists_cons_of_ne_nil (hcont n hn)
       have hend : endCfg (n + 1) = startCfg (n + 1) := by
-        simp only [endCfg, startCfg, embed, wordsFiniteConfig, hb, List.head?_cons, Option.map_some,
-          handOver, Option.elim_some]
+        simp only [endCfg, startCfg, handOverCfg, wordsFiniteConfig, hb, List.head?_cons,
+          Option.map_some, handOver, Option.elim_some]
       exact ⟨T₁ + T₂, by rw [Nat.add_comm, Function.iterate_add_apply, hT₁, hend, hT₂],
         fun m hm => hsp_add hT₁ hsp₁ m fun _ => hend ▸ hsp₂ (m - T₁) (by omega)⟩
   obtain ⟨T, hT, hsp⟩ := hseq r le_rfl
   have hT' : step^[T] (startCfg 0) = wordsFiniteConfig x none (ws (r + 1)) [] (ch (r + 1)) := by
     simpa only [endCfg, hstop, List.head?_nil, Option.map_none] using hT
   exact ⟨⟨T, hT'⟩, fun m => hsp_add hT' hsp m fun _ =>
-    (iterate_answerStep_of_halted loop ans
+    (loop.iterate_answerStep_of_halted ans
       (cfg := wordsFiniteConfig x none (ws (r + 1)) [] (ch (r + 1))) (t := 0) rfl
       (Nat.zero_le _)).symm ▸ hT' ▸ hsp T le_rfl⟩
 
@@ -1078,8 +1063,8 @@ private lemma answerStep_oracleLoop_exec {α β σ : Type} {c d K : ℕ} {SI SQ 
   have hT_tag (t : ℕ) (ht : t ≤ T) :
       (encTagged encS ((oracleLoopStep A done queryWord step)^[t] (init a))).length ≤ L := by
     have h1 := hT_len t ht
-    change (true :: encS ((oracleLoopStep A done queryWord step)^[t] (init a))).length ≤ L
-    rw [List.length_cons]
+    have hlen : (encTagged encS ((oracleLoopStep A done queryWord step)^[t] (init a))).length =
+        (encS ((oracleLoopStep A done queryWord step)^[t] (init a))).length + 1 := List.length_cons
     omega
   have hnil_sp : (BiTape.nil : BiTape Bool).spaceUsed ≤ S := by
     have : (BiTape.nil : BiTape Bool).spaceUsed = 1 := by
