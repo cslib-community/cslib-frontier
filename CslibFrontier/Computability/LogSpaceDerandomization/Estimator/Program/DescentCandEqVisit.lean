@@ -26,6 +26,7 @@ tells whether a candidate has a position (`PositionDescent.candReach_triple`).
 
 ## Main definitions
 
+* `PositionDescent.candEqBody`: the visit of a candidate.
 * `PositionDescent.visR`: the layout of the visits, with the stack and the registers of the vertex
   test kept.
 
@@ -45,6 +46,24 @@ open Turing.CounterProgram Turing.CounterProgram.WithCalls
 attribute [-simp] List.getD_eq_getElem?_getD
 
 namespace PositionDescent
+
+section Body
+
+variable (a : DescentIdx) (B unpair visit : ℕ)
+
+/-- **The visit of a candidate**, on `[u, side, p]` at the walk node of the route of a group:
+store the node of the candidate of the side (`PositionDescent.candOpen`), visit it with the
+number of records, the phase `p` and `0` (procedure `visit`), store the walk node again, and
+return the value of the visit less one. -/
+def candEqBody : Stmt :=
+  .seq (candOpen a B unpair) <| .seq (.call 10 visit [.reg 8, .reg 2, .const 0]) <|
+  .seq (.load 4 a.node) <| .seq (.assign 4 (.div (.reg 4) (.const (2 * B * B * B)))) <|
+  .seq (.prim 7 a.drop [.const 3, .reg 4]) <| .seq (.assign 4 (.const 0)) <|
+  .seq (build a B [.const 1, .reg 5, .reg 6] (.reg 7) (.const 2) (.const 0) (.const 0))
+    (.assign 0 (.sub (.reg 10) (.const 1)))
+
+
+end Body
 
 section Open
 
@@ -137,7 +156,7 @@ theorem candEq_triple {S : Spec} {sF unpair visit nV res : ℕ} (hB : 7 ≤ B)
     (hW : 16 * (2 * s + 1) ≤ W) (hsF : sF ≤ s) (hsF₀ : 0 < sF)
     (hnth : PrimComputes P a.nth Nums.nth) (hdrop : PrimComputes P a.drop Nums.drop)
     (hcons : PrimComputes P a.cons Nums.cons)
-    (hunpair : PrimComputes P unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
+    (hunpair : PrimComputes P unpair sideCode)
     {g gEnd : List ℕ} {rs : List Record} {ℓ o u side p : ℕ} (hg : width g ≤ G)
     (hnode : g.getD a.node 0 = D.pk root B (.walk rs ℓ o))
     (hpk : D.pk root B (.walk rs ℓ o) < 2 ^ s)
@@ -224,7 +243,7 @@ theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpa
     {a : DescentIdx} {Lb : ℕ → Prop} (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
     (hsF : sF ≤ s) (hsF₀ : 6 ≤ sF) (hnth : PrimComputes P a.nth Nums.nth)
     (hdrop : PrimComputes P a.drop Nums.drop) (hcons : PrimComputes P a.cons Nums.cons)
-    (hunpair : PrimComputes P unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
+    (hunpair : PrimComputes P unpair sideCode)
     {pre post : List ℕ} (hpre : pre.length = base) (hvis : vis < base ∨ base + 12 ≤ vis)
     (hcK : ¬ visKept vis base cur) (hrK : ¬ visKept vis base ctx)
     (hnK : ¬ visKept vis base a.node) (hnL : a.node < Lg) (hnc : a.node ≠ cur)
@@ -317,7 +336,7 @@ theorem candReach_triple {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF 
     {a : DescentIdx} {Lb : ℕ → Prop} (hB : 7 ≤ B) (hW : 16 * (2 * s + 1) ≤ W)
     (hsF : sF ≤ s) (hsF₀ : 0 < sF) (hnth : PrimComputes P a.nth Nums.nth)
     (hdrop : PrimComputes P a.drop Nums.drop) (hcons : PrimComputes P a.cons Nums.cons)
-    (hunpair : PrimComputes P unpair fun n s => if s = 0 then n.unpair.1 else n.unpair.2)
+    (hunpair : PrimComputes P unpair sideCode)
     (hnK : ¬ visKept vis base a.node) (hnL : a.node < Lg) (hnc : a.node ≠ cur)
     (hnr : a.node ≠ ctx)
     (hfit : ∀ T g z, visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T g z →
