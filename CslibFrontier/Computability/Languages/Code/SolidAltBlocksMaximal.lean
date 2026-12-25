@@ -7,6 +7,7 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
+public import Mathlib.Data.Fin.VecNotation
 public import CslibFrontier.Computability.Languages.Code.SolidAltBlocks
 import Mathlib.Logic.Equiv.Fin.Basic
 import Mathlib.Order.Interval.Finset.Nat
@@ -111,7 +112,8 @@ def NonExtendableType.Holds (N : (k : ℕ) → Set (Fin (2 * k) → ℕ))
 
 variable {a b : α}
 
-private theorem replicate_append_replicate_inj (hab : a ≠ b) {p q p' q' : ℕ} :
+/-- For `a ≠ b`, the exponents of `a^p b^q` are determined by the word. -/
+theorem replicate_append_replicate_inj (hab : a ≠ b) {p q p' q' : ℕ} :
     replicate p a ++ replicate q b = replicate p' a ++ replicate q' b ↔ p = p' ∧ q = q' := by
   refine ⟨fun h => ?_, by rintro ⟨rfl, rfl⟩; rfl⟩
   obtain ⟨rfl, h⟩ := replicate_append_inj_of_head?_ne h
@@ -148,7 +150,7 @@ theorem solidityConditionAt_one_iff (hab : a ≠ b) {N : Set (Fin (2 * 1) → �
     rcases h x hx y hy with h | h <;> omega
 
 /-- With positive exponents and an even number of inner blocks, `altBlockWord` is injective. -/
-private theorem altBlockWord_inj (hab : a ≠ b) {m n m' n' : ℕ} {X Y : List ℕ} (hm : 0 < m)
+theorem altBlockWord_inj (hab : a ≠ b) {m n m' n' : ℕ} {X Y : List ℕ} (hm : 0 < m)
     (hn : 0 < n) (hm' : 0 < m') (hn' : 0 < n') (hX : ∀ z ∈ X, 0 < z) (hY : ∀ z ∈ Y, 0 < z)
     (hXe : Even X.length) (hYe : Even Y.length)
     (h : altBlockWord a b m X n = altBlockWord a b m' Y n') : m = m' ∧ X = Y ∧ n = n' := by
@@ -346,7 +348,8 @@ theorem isSolid_insert_altBlockWord_two (hab : a ≠ b) {n m : ℕ} (hn : 0 < n)
       exact not_suffix_four_prefix_two hab hn hm hf hj hi hg hin hu₂ hx' hy
     · exact hB.2.2 u₁ u₂ u₃ h₁ hu₂ h₃ hx hy
 
-private theorem ofFn_pair (x : Fin (2 * 1) → ℕ) : ofFn x = [x 0, x 1] := by
+/-- A shape `x` with `k = 1` lists the two numbers `x 0`, `x 1`. -/
+theorem ofFn_pair (x : Fin (2 * 1) → ℕ) : ofFn x = [x 0, x 1] := by
   simp [ofFn_succ]
 
 /-- The words `a^{F(x)} b^{x₀} a^{x₁} b^{G(x)}` for the pairs `x ∈ P` (with `F`, `G` satisfying
@@ -469,7 +472,8 @@ section Theorem118
 
 variable {C : Set (List α)}
 
-private theorem mem_blockShapes_iff {k : ℕ} {x : Fin (2 * k) → ℕ} :
+/-- `x ∈ N_k` iff `x` is positive and `C` has a word `a^m (b^{x₀} a^{x₁} ⋯) b^n`. -/
+theorem mem_blockShapes_iff {k : ℕ} {x : Fin (2 * k) → ℕ} :
     x ∈ blockShapes a b C k ↔
       (∀ t, 0 < x t) ∧ ∃ m n, 0 < m ∧ 0 < n ∧ altBlockWord a b m (ofFn x) n ∈ C := by
   constructor
@@ -478,11 +482,13 @@ private theorem mem_blockShapes_iff {k : ℕ} {x : Fin (2 * k) → ℕ} :
   · rintro ⟨hx, m, n, hm, hn, hw⟩
     exact ⟨hx, _, hw, m, n, hm, hn, rfl⟩
 
-private theorem elim0_mem_blockShapes {m n : ℕ} (hm : 0 < m) (hn : 0 < n)
+/-- If `C` contains a word `a^m b^n`, then `N₀` contains the empty shape. -/
+theorem elim0_mem_blockShapes {m n : ℕ} (hm : 0 < m) (hn : 0 < n)
     (hw : altBlockWord a b m [] n ∈ C) : (Fin.elim0 : Fin (2 * 0) → ℕ) ∈ blockShapes a b C 0 :=
   mem_blockShapes_iff.2 ⟨fun t => t.elim0, m, n, hm, hn, by rwa [ofFn_zero]⟩
 
-private theorem pair_mem_blockShapes {m j i n : ℕ} (hm : 0 < m) (hj : 0 < j) (hi : 0 < i)
+/-- If `C` contains a word `a^m b^j a^i b^n`, then `(j, i) ∈ N₁`. -/
+theorem pair_mem_blockShapes {m j i n : ℕ} (hm : 0 < m) (hj : 0 < j) (hi : 0 < i)
     (hn : 0 < n) (hw : altBlockWord a b m [j, i] n ∈ C) : ![j, i] ∈ blockShapes a b C 1 :=
   mem_blockShapes_iff.2 ⟨Fin.forall_fin_two.2 ⟨hj, hi⟩, m, n, hm, hn, by rwa [ofFn_pair]⟩
 
@@ -514,7 +520,7 @@ theorem blockShapes_eq_empty_of_subset_twoOrFourBlocks (hab : a ≠ b)
 variable {f g : (k : ℕ) → (Fin (2 * k) → ℕ) → ℕ}
 
 /-- Property (3) of Lemma 11.1: the word of each shape `x ∈ N_k` is the one given by `f`, `g`. -/
-private abbrev UniqueWords (a b : α) (C : Set (List α)) (f g : (k : ℕ) → (Fin (2 * k) → ℕ) → ℕ) :
+abbrev UniqueWords (a b : α) (C : Set (List α)) (f g : (k : ℕ) → (Fin (2 * k) → ℕ) → ℕ) :
     Prop :=
   ∀ k, ∀ x ∈ blockShapes a b C k, C ∩ posPowWrap a (altBlocks b a (ofFn x)) b =
     {altBlockWord a b (f k x) (ofFn x) (g k x)}
@@ -523,14 +529,15 @@ private theorem UniqueWords.mem {k : ℕ} (h₃ : UniqueWords a b C f g) {x : Fi
     (hx : x ∈ blockShapes a b C k) : altBlockWord a b (f k x) (ofFn x) (g k x) ∈ C :=
   ((h₃ k x hx).ge (Set.mem_singleton _)).1
 
-private theorem UniqueWords.eq {k : ℕ} (h₃ : UniqueWords a b C f g) {x : Fin (2 * k) → ℕ}
+/-- A word of `C` of shape `x ∈ N_k` is the word given by `f`, `g`. -/
+theorem UniqueWords.eq {k : ℕ} (h₃ : UniqueWords a b C f g) {x : Fin (2 * k) → ℕ}
     (hx : x ∈ blockShapes a b C k) {m n : ℕ} (hm : 0 < m) (hn : 0 < n)
     (hw : altBlockWord a b m (ofFn x) n ∈ C) :
     altBlockWord a b m (ofFn x) n = altBlockWord a b (f k x) (ofFn x) (g k x) :=
   (h₃ k x hx).le ⟨hw, m, n, hm, hn, rfl⟩
 
 /-- Every word of `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` is the word given by `f`, `g` for its shape. -/
-private theorem UniqueWords.mem_code (h₃ : UniqueWords a b C f g)
+theorem UniqueWords.mem_code (h₃ : UniqueWords a b C f g)
     (hC : C ⊆ twoOrFourBlocks a b) {w : List α} (hw : w ∈ C) :
     (∃ z ∈ blockShapes a b C 0, w = altBlockWord a b (f 0 z) [] (g 0 z)) ∨
       ∃ x ∈ blockShapes a b C 1, w = altBlockWord a b (f 1 x) [x 0, x 1] (g 1 x) := by
@@ -544,32 +551,38 @@ private theorem UniqueWords.mem_code (h₃ : UniqueWords a b C f g)
     have := h₃.eq hx hm hn (by rwa [ofFn_pair])
     rwa [ofFn_pair] at this
 
-private theorem UniqueWords.mem_zero (h₃ : UniqueWords a b C f g) {z : Fin (2 * 0) → ℕ}
+/-- The word of `C` of the empty shape. -/
+theorem UniqueWords.mem_zero (h₃ : UniqueWords a b C f g) {z : Fin (2 * 0) → ℕ}
     (hz : z ∈ blockShapes a b C 0) : altBlockWord a b (f 0 z) [] (g 0 z) ∈ C := by
   simpa only [ofFn_zero] using h₃.mem hz
 
-private theorem UniqueWords.mem_one (h₃ : UniqueWords a b C f g) {x : Fin (2 * 1) → ℕ}
+/-- The word of `C` of a shape `(x₀, x₁) ∈ N₁`. -/
+theorem UniqueWords.mem_one (h₃ : UniqueWords a b C f g) {x : Fin (2 * 1) → ℕ}
     (hx : x ∈ blockShapes a b C 1) : altBlockWord a b (f 1 x) [x 0, x 1] (g 1 x) ∈ C := by
   simpa only [ofFn_pair] using h₃.mem hx
 
-private theorem pos_of_mem_one {x : Fin (2 * 1) → ℕ} (hx : x ∈ blockShapes a b C 1) :
+/-- The entries of a shape in `N₁` are positive. -/
+theorem pos_of_mem_one {x : Fin (2 * 1) → ℕ} (hx : x ∈ blockShapes a b C 1) :
     0 < x 0 ∧ 0 < x 1 :=
   ⟨hx.1 0, hx.1 1⟩
 
-private theorem subsingleton_code_zero :
+/-- `C` has at most one word of the empty shape. -/
+theorem subsingleton_code_zero :
     {w | ∃ z ∈ blockShapes a b C 0, w = altBlockWord a b (f 0 z) [] (g 0 z)}.Subsingleton := by
   rintro _ ⟨z, -, rfl⟩ _ ⟨z', -, rfl⟩
   rw [subsingleton_fin_zero z z']
 
 /-- In a solid code containing `a^n b^m`, every shape `(j, i) ∈ N₁` has `j < m` and `i < n`. -/
-private theorem IsSolid.bound (hab : a ≠ b) (hC' : IsSolid C)
+theorem IsSolid.bound (hab : a ≠ b) (hC' : IsSolid C)
     (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
     (h₃ : UniqueWords a b C f g) :
     ∀ z ∈ blockShapes a b C 0, ∀ x ∈ blockShapes a b C 1, x 0 < g 0 z ∧ x 1 < f 0 z :=
   fun z hz x hx => hC'.lt_and_lt_of_two_four hab (h₁ 0 z hz).1 (h₁ 0 z hz).2 (h₁ 1 x hx).1
     (pos_of_mem_one hx).1 (pos_of_mem_one hx).2 (h₁ 1 x hx).2 (h₃.mem_zero hz) (h₃.mem_one hx)
 
-private theorem mem_of_maximal_of_isSolid_insert {w : List α}
+/-- A word of `a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` whose insertion keeps a non-extendable solid code `C` solid is
+in `C`. -/
+theorem mem_of_maximal_of_isSolid_insert {w : List α}
     (hmax : Maximal (fun D => IsSolid D ∧ D ⊆ twoOrFourBlocks a b) C)
     (hw : w ∈ twoOrFourBlocks a b) (hs : IsSolid (insert w C)) : w ∈ C :=
   hmax.2 ⟨hs, Set.insert_subset hw hmax.1.2⟩ (Set.subset_insert _ _) (Set.mem_insert _ _)
