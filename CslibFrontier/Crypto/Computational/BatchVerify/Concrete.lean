@@ -16,7 +16,10 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.ENNRealToReal
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -729,79 +732,23 @@ private theorem bind_bind_bind_comm {α β γ δ : Type*} (μ : PMF α) (ν : α
   simp_rw [h1]
   exact PMF.bind_comm _ _ _
 
-private theorem uniformOfFintype_ne_zero_true {q : ℕ} [NeZero q] :
-    ((PMF.uniformOfFintype (ZMod q)).bind fun a => PMF.pure (decide (a ≠ 0))) true =
-      ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ := by
-  rw [PMF.bind_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, ZMod.card, PMF.pure_apply, mul_ite, mul_one, mul_zero,
-    ← Finset.sum_filter]
-  have hcard : (Finset.univ.filter fun a : ZMod q => true = decide (a ≠ 0)).card = q - 1 := by
-    have hfilt : Finset.univ.filter (fun a : ZMod q => true = decide (a ≠ 0)) =
-        Finset.univ.erase (0 : ZMod q) := by
-      ext a
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_erase, ne_eq]
-      rw [eq_comm, decide_eq_true_eq, and_true]
-    rw [hfilt, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ, ZMod.card]
-  rw [Finset.sum_const, hcard, nsmul_eq_mul]
-
-private theorem uniform_h_or_w_le {q : ℕ} {H : Type} [Fintype H] [Nonempty H]
-    (hcard : Fintype.card H = q) (h0 : H) (sampleW : ProbComp ℕ) (f : H → ℕ → Bool)
-    (hf : ∀ (h : H) (w : ℕ), (h = h0 ∨ (w : ZMod q) = 0) → f h w = true) :
-    (q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ *
-        ((ProbComp.eval sampleW).bind fun w => PMF.pure (decide ((w : ZMod q) = 0))) true ≤
-      ((PMF.uniformOfFintype H).bind fun h =>
-        (ProbComp.eval sampleW).bind fun w => PMF.pure (f h w)) true := by
-  let : DecidableEq H := Classical.decEq H
-  simp only [PMF.bind_apply, tsum_fintype, ← Finset.add_sum_erase _ _ (Finset.mem_univ h0)]
-  refine add_le_add (by simp [PMF.uniformOfFintype_apply, hcard, fun w => hf h0 w (.inl rfl)]) ?_
-  have hsum : ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ *
-      (∑' w, (ProbComp.eval sampleW) w * (PMF.pure (decide ((w : ZMod q) = 0))) true) =
-      ∑ _h ∈ Finset.univ.erase h0, (q : ℝ≥0∞)⁻¹ *
-        (∑' w, (ProbComp.eval sampleW) w * (PMF.pure (decide ((w : ZMod q) = 0))) true) := by
-    simp [Finset.card_erase_of_mem (Finset.mem_univ h0), hcard, mul_assoc]
-  exact hsum ▸ Finset.sum_le_sum fun h _ => by
-    simpa only [PMF.uniformOfFintype_apply, hcard] using mul_le_mul_of_nonneg_left
-      (tsum_le_tsum fun w => mul_le_mul_of_nonneg_left
-        (by by_cases hw : (w : ZMod q) = 0 <;> simp [hw, fun h0' => hf h w (.inr h0')])
-        zero_le) zero_le
-
-private theorem prod_event_le_of_nonzero_and_zero_or_zero {q : ℕ}
-    {H : Type} [Fintype H] [Nonempty H] (hcard : Fintype.card H = q) (h0 : H)
-    (sampleA sampleW : ProbComp ℕ) (f : ℕ → H → ℕ → Bool)
-    (hf : ∀ (a : ℕ) (h : H) (w : ℕ),
-      (a : ZMod q) ≠ 0 → (h = h0 ∨ (w : ZMod q) = 0) → f a h w = true) :
-    ((ProbComp.eval sampleA).bind fun a => PMF.pure (decide ((a : ZMod q) ≠ 0))) true *
-      ((q : ℝ≥0∞)⁻¹ + ((q - 1 : ℕ) : ℝ≥0∞) * (q : ℝ≥0∞)⁻¹ *
-        ((ProbComp.eval sampleW).bind fun w => PMF.pure (decide ((w : ZMod q) = 0))) true) ≤
-      ((ProbComp.eval sampleA).bind fun a =>
-        (PMF.uniformOfFintype H).bind fun h =>
-          (ProbComp.eval sampleW).bind fun w => PMF.pure (f a h w)) true := by
-  rw [PMF.bind_apply, ← ENNReal.tsum_mul_right, PMF.bind_apply]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : (a : ZMod q) = 0
-  · simp [ha]
-  · rw [mul_assoc]
-    refine mul_le_mul_of_nonneg_left ?_ zero_le
-    simpa [ha] using uniform_h_or_w_le hcard h0 sampleW (f a) (fun h w hhw => hf a h w ha hhw)
-
-private theorem real_inv_sub_le_prod {q : ℕ} (hq : 2 < q) {y a w full : ℝ≥0}
-    (ha : ((q - 1 : ℕ) : ℝ≥0) * (q : ℝ≥0)⁻¹ ≤ a + y)
-    (hw : (q : ℝ≥0)⁻¹ - y ≤ w)
-    (hfull : a * ((q : ℝ≥0)⁻¹ + ((q - 1 : ℕ) : ℝ≥0) * (q : ℝ≥0)⁻¹ * w) ≤ full) :
+private theorem real_inv_sub_le_prod {q : ℕ} (hq : 2 < q) {y full : ℝ≥0} {pA pW : ℝ}
+    (hA : pA ≤ (q : ℝ)⁻¹ + y) (hW : (q : ℝ)⁻¹ - y ≤ pW) (hpW1 : pW ≤ 1)
+    (hfull : (1 - pA) * (1 - (1 - (q : ℝ)⁻¹) * (1 - pW)) ≤ full) :
     (q : ℝ≥0)⁻¹ - y ≤ full := by
-  rcases le_or_gt (q : ℝ≥0)⁻¹ y with hle | hle
+  rcases le_or_gt (q : ℝ≥0)⁻¹ y with hle | hlt
   · exact (tsub_eq_zero_of_le hle).symm ▸ zero_le
   let x : ℝ := (q : ℝ)⁻¹
-  have hxy : (y : ℝ) < x := by exact_mod_cast hle
-  have hqinv : (q : ℝ) * (q : ℝ)⁻¹ = 1 := mul_inv_cancel₀ (by positivity)
-  have hx3 : 3 * x ≤ 1 := by nlinarith [y.coe_nonneg, (Nat.ofNat_le_cast (α := ℝ)).mpr hq]
-  rw [← NNReal.coe_le_coe] at ha hw hfull ⊢
-  simp only [NNReal.coe_sub hle.le, NNReal.coe_mul, NNReal.coe_add, NNReal.coe_inv,
-    NNReal.coe_natCast, Nat.cast_sub (by omega : 1 ≤ q), Nat.cast_one, sub_mul, one_mul,
-    hqinv] at ha hw hfull ⊢
-  nlinarith [mul_le_mul (show 1 - x - y ≤ a by linarith)
-      (show x + (1 - x) * (x - y) ≤ x + (w - x * w) by nlinarith)
-      (by nlinarith [y.coe_nonneg]) a.coe_nonneg, pow_nonneg (by positivity : 0 ≤ x) 3,
+  have hxy : (y : ℝ) < x := by simpa [x] using NNReal.coe_lt_coe.mpr hlt
+  have hx3 : 3 * x ≤ 1 := by
+    simpa [x, ← div_eq_mul_inv] using
+      (div_le_one (by positivity : (0 : ℝ) < q)).2 (by exact_mod_cast hq)
+  rw [← NNReal.coe_le_coe, NNReal.coe_sub hlt.le, NNReal.coe_inv, NNReal.coe_natCast]
+  refine le_trans (le_trans ?_ (mul_le_mul (show 1 - x - y ≤ 1 - pA by linarith)
+    (show 1 - (1 - x) * (1 - x + y) ≤ 1 - (1 - x) * (1 - pW) by nlinarith)
+    (by nlinarith [y.coe_nonneg]) (by linarith))) hfull
+  nlinarith [mul_nonneg (show 0 ≤ x by positivity) (show 0 ≤ 1 - 3 * x by linarith),
+    pow_nonneg (show 0 ≤ x by positivity) 3,
     mul_nonneg (by linarith : 0 ≤ 1 - x) (sq_nonneg (y : ℝ))]
 
 end SharpnessHelpers
@@ -1021,16 +968,15 @@ theorem inv_order_sub_le_succProbability_batchBLSGame_zeroSig
     (P.G₀.order d : ℝ≥0)⁻¹ - (1 / 2 ^ n : ℝ≥0) ≤ Game.succProbability
       (P.batchBLSGame n d limit (batchBLSZeroSigForger (P.G₀.encode d 0) msg n)) := by
   have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-  have hqNe : (P.G₀.order d : ℝ≥0) ≠ 0 := by exact_mod_cast (P.G₀.prime_order d).ne_zero
-  have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
-    rw [← Nat.card_eq_fintype_card, P.G₀.card_carrier d]
-  have hgame : P.batchBLSGame n d limit (batchBLSZeroSigForger (P.G₀.encode d 0) msg n) =
-      (ProbComp.eval (P.G₁.toFamily.sampleExp n d)).bind fun α =>
-        (PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
-          (ProbComp.eval (P.G₀.sampleExp n d)).bind fun w =>
-            PMF.pure (P.batchBLSCheckShared d
-              (P.G₁.encode d ((α : ZMod (P.G₀.order d)) • P.G₁.generator d))
-              [⟨msg, P.G₀.encode d 0⟩] [P.G₀.encode d h] [w]) := by
+  let : DecidableEq (P.G₀.Carrier d) := Classical.decEq _
+  let eZ : ℕ → Bool := fun t => decide (0 = (t : ZMod (P.G₀.order d)))
+  let gA : Game := (ProbComp.eval (P.G₁.toFamily.sampleExp n d)).map eZ
+  let gW : Game := (ProbComp.eval (P.G₀.sampleExp n d)).map eZ
+  let gBad : Game := (PMF.uniformOfFintype (P.G₀.Carrier d)).bind fun h =>
+    (ProbComp.eval (P.G₀.sampleExp n d)).bind fun w => PMF.pure (!decide (h = 0) && !eZ w)
+  have hle : ((ProbComp.eval (P.G₁.toFamily.sampleExp n d)).bind fun α =>
+        gBad.bind fun b => PMF.pure (!eZ α && !b)) true ≤
+      (P.batchBLSGame n d limit (batchBLSZeroSigForger (P.G₀.encode d 0) msg n)) true := by
     simp only [BiDecodablePairingGroupFamily.batchBLSGame, batchBLSZeroSigForger, runLoggedForger,
       routeWordProgram, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
       PrimeOrderGroupFamily.Companion.toFamily,
@@ -1038,44 +984,44 @@ theorem inv_order_sub_le_succProbability_batchBLSGame_zeroSig
       OracleComp.replicate, List.replicate_succ, List.replicate_zero, List.mapM_cons,
       List.mapM_nil, runWith_norm, pmf_norm, List.map_nil, List.any_cons, List.any_nil,
       List.contains_nil, Bool.not_false, Bool.and_true, Bool.or_false]
-    refine PMF.bind_congr_on_support _ _ _ fun α _ => ?_
+    refine PMF.bind_apply_mono_on_support _ true fun α _ => ?_
     by_cases hα : (α : ZMod (P.G₀.order d)) = 0
-    · have hzero : P.G₁.encode d ((α : ZMod (P.G₀.order d)) • P.G₁.generator d) =
-          P.G₁.encode d 0 := by rw [hα, zero_smul]
-      simp only [hzero, bne_self_eq_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
-        ProbOracleComp.runWith_pure, PMF.pure_bind,
-        fun h w => P.batchBLSCheckShared_eq_false_of_invalid_pk d (Or.inr rfl)
-          [⟨msg, P.G₀.encode d 0⟩] [P.G₀.encode d h] [w], PMF.bind_const]
-    · have hu : (α : ZMod (P.G₀.order d)) • P.G₁.generator d ≠ 0 := fun h0 =>
-        hα ((P.G₁.toFamily.smul_generator_injective d) (by simpa using h0))
-      have hpkOk : (P.isElem₁ (d, P.G₁.encode d ((α : ZMod (P.G₀.order d)) • P.G₁.generator d)) &&
-          (P.G₁.encode d ((α : ZMod (P.G₀.order d)) • P.G₁.generator d) != P.G₁.encode d 0)) =
-          true :=
-        Bool.and_eq_true_iff.mpr
-          ⟨P.G₁Dec.isElem_encode d _, bne_iff_ne.mpr fun h => hu (P.G₁.encode_injective d h)⟩
-      simp only [hpkOk, ↓reduceIte, runWith_norm, pmf_norm, Protocols.ROMSignature.oracle,
+    · simp [eZ, hα]
+    · set u := (α : ZMod (P.G₀.order d)) • P.G₁.generator d
+      have hu : u ≠ 0 := fun h0 =>
+        hα ((P.G₁.toFamily.smul_generator_injective d) (by simpa [u] using h0))
+      have hpkOk : (P.isElem₁ (d, P.G₁.encode d u) && (P.G₁.encode d u != P.G₁.encode d 0)) =
+          true := Bool.and_eq_true_iff.mpr
+        ⟨P.G₁Dec.isElem_encode d u, bne_iff_ne.mpr fun h => hu (P.G₁.encode_injective d h)⟩
+      simp only [eZ, gBad, Ne.symm hα, decide_false, Bool.not_false, Bool.true_and, Bool.not_and,
+        Bool.not_not, hpkOk, ↓reduceIte, runWith_norm, pmf_norm, Protocols.ROMSignature.oracle,
         memoize, List.lookup_nil, StateT.run]
-      refine PMF.bind_congr_on_support _ _ _ fun h _ => ?_
-      simp only [List.take_of_length_le (hlim h)]
-  rw [hgame]
-  have hsubA : ((P.G₀.order d - 1 : ℕ) : ℝ≥0) * (P.G₀.order d : ℝ≥0)⁻¹ ≤
-      Game.succProbability ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun a =>
-        PMF.pure (decide (a ≠ 0))) := by
-    rw [Game.le_succProbability_iff_le_apply_true, ENNReal.coe_mul, ENNReal.coe_natCast,
-      ENNReal.coe_inv hqNe, ENNReal.coe_natCast]
-    exact uniformOfFintype_ne_zero_true.ge
-  refine real_inv_sub_le_prod hq
-    (hsubA.trans (Game.succProbability_le_add_of_advantage_le (by
-      rw [Game.advantage_comm]
-      exact P.G₁.toFamily.advantage_bind_sampleExp_le n d fun a => PMF.pure (decide (a ≠ 0)))))
-    (inv_order_sub_le_of_zero (P.G₀.advantage_bind_sampleExp_le n d)
-      (fun w => PMF.pure (decide (w = 0))) (by simp)) ?_
-  rw [Game.le_succProbability_iff_le_apply_true]
-  simpa only [ENNReal.coe_mul, ENNReal.coe_add, ENNReal.coe_inv hqNe, ENNReal.coe_natCast,
-    Game.coe_succProbability_ennreal] using prod_event_le_of_nonzero_and_zero_or_zero hcard
-    (0 : P.G₀.Carrier d) (P.G₁.toFamily.sampleExp n d) (P.G₀.sampleExp n d) _ fun α h w hα hw =>
-      P.batchBLSCheckShared_zeroSig_of_nonzero_pk d _ (fun h0 =>
-        hα ((P.G₁.toFamily.smul_generator_injective d) (by simpa using h0))) msg h hw
+      refine PMF.bind_apply_mono_on_support _ true fun h _ =>
+        PMF.map_true_mono _ fun w _ hhw => ?_
+      simpa only [List.take_of_length_le (hlim h)] using
+        P.batchBLSCheckShared_zeroSig_of_nonzero_pk d u hu msg h
+          (by simpa [eZ, @eq_comm _ (0 : ZMod _), Bool.or_eq_true, decide_eq_true_eq] using hhw)
+  have hA : (gA true).toReal ≤ (P.G₀.order d : ℝ)⁻¹ + (1 / 2 ^ n : ℝ≥0) := by
+    simpa only [gA, eZ, PMF.map, Function.comp_def, NNReal.coe_add, Game.coe_succProbability,
+      PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card, ennreal_toReal] using
+      NNReal.coe_le_coe.mpr (Game.succProbability_le_add_of_advantage_le
+        (P.G₁.toFamily.advantage_bind_sampleExp_le n d fun t => PMF.pure (decide (0 = t))))
+  have hW : (P.G₀.order d : ℝ)⁻¹ - (1 / 2 ^ n : ℝ≥0) ≤ (gW true).toReal :=
+    sub_le_iff_le_add.mpr <| by
+      simpa only [gW, eZ, PMF.map, Function.comp_def, NNReal.coe_add, Game.coe_succProbability,
+        PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card, ennreal_toReal] using
+        NNReal.coe_le_coe.mpr (Game.succProbability_le_add_of_advantage_le
+          ((Game.advantage_comm _ _).trans_le
+            (P.G₀.advantage_bind_sampleExp_le n d fun t => PMF.pure (decide (0 = t)))))
+  refine real_inv_sub_le_prod hq hA hW
+    (by linarith [PMF.toReal_true_eq_one_sub gW, ENNReal.toReal_nonneg (a := gW false)]) ?_
+  rw [PMF.bind_and_apply_true,
+    show (gBad.map (!·)) true = 1 - gBad true by simpa using PMF.map_not_true gBad id] at hle
+  ennreal_to_real at hle
+  rw [PMF.bind_and_apply_true, PMF.map_not_true, PMF.map_not_true, PMF.map_not_true] at hle
+  ennreal_to_real at hle
+  simpa only [Game.coe_succProbability, PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply,
+    ← Nat.card_eq_fintype_card, P.G₀.card_carrier d, ennreal_toReal, gA, gW] using hle
 
 /-- **Concrete `Game.SuccWithin` refutation for `batchBLSGame`:** any resource predicate `Within`
 admitting `batchBLSZeroSigForger (P.G₀.encode (description n) 0) msg` at `(n, r)` cannot satisfy
