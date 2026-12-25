@@ -119,16 +119,21 @@ register_result "psel-ptt-dtt-ctt-closure" where
     SAT ∈ P encCNF and Cook–Levin P enc = NP enc for every encoding enc. Sources vs extensions: \
     Selman1982 (Definition 3, pp. 41–42; Theorem 6(iii)–(iv), pp. 43–44) establishes bitstring \
     positive truth-table closure of PSel and the NP collapse (and also derives a many-one \
-    reduction, which is not formalized here). The stronger theorem of \
-    BuhrmanTorenvlietVanEmdeBoas1993 (§2, Theorem 1, p. 202, yielding both many-one \
-    reducibility for nontrivial targets and selectivity; Corollary 7, p. 204, for the \
+    reduction in Theorem 6(iii), which is not formalized here); while Theorem 6(iv) is printed \
+    for a positive truth-table complete set in NP, its proof on pp. 43–44 uses only a positive \
+    truth-table reduction from SAT to the selective target, which directly supports the Lean \
+    hardness formulation (P_eq_NP_of_mem_PSel_of_ptt and its encoded Cook–Levin corollary). The \
+    stronger theorem of BuhrmanTorenvlietVanEmdeBoas1993 (§2, Theorem 1, p. 202, yielding both \
+    many-one reducibility for nontrivial targets and selectivity; Corollary 7, p. 204, for the \
     positive-Turing NP collapse) covers positive adaptive Turing reductions and is not \
     formalized here. Uninspected background references: Selman1979 (for SAT ∈ PSel ⇒ SAT ∈ P; \
     abstract and bibliography only) and HemaspaandraTorenvliet2003 (§§5.3–5.4, pp. 85–93; \
     contents and index pp. 87–88 only)."
   review := .recorded
   reviewNote := "Updated sources (Selman1982 Definition 3 and Theorem 6(iii)–(iv)) and scope to \
-    credit the bitstring positive truth-table closure and NP collapse to Selman1982, describe \
+    credit the bitstring positive truth-table closure and NP collapse to Selman1982 (explicitly \
+    distinguishing Theorem 6(iv)'s printed NP-completeness statement from its proof-level \
+    SAT-to-selective positive truth-table hardness argument), describe \
     BuhrmanTorenvlietVanEmdeBoas1993 (Theorem 1, Corollary 7) as the stronger positive adaptive \
     Turing theorem, and keep uninspected Selman1979 and HemaspaandraTorenvliet2003 in scope as \
     background only. Kept at .recorded pending follow-up independent non-author primary-source \

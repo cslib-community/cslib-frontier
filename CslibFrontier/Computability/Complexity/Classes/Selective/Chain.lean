@@ -43,8 +43,9 @@ decoder assumptions (the stronger positive adaptive Turing closure of
 [BuhrmanTorenvlietVanEmdeBoas1993], Theorem 1, is not formalized here). Combined with
 `Cslib.Complexity.SAT.mem_P_of_mem_PSel` [Selman1979] and Cook–Levin, no `P`-selective set is
 `≤ₚₜₜᵖ`-hard (or `≤_dtt^p`-hard or `≤_ctt^p`-hard) for `NP` unless `P = NP` ([Selman1982],
-Theorem 6(iv); cf. [BuhrmanTorenvlietVanEmdeBoas1993], Corollary 7 for positive adaptive Turing
-reductions).
+Theorem 6(iv), pp. 43–44, printed for a `≤ₚₜₜᵖ`-complete set in `NP` while its proof uses only a
+positive truth-table reduction from `SAT` to the selective target; cf.
+[BuhrmanTorenvlietVanEmdeBoas1993], Corollary 7 for positive adaptive Turing reductions).
 
 ## Main definitions
 
@@ -542,8 +543,11 @@ theorem SAT.mem_P_of_polyTimePTTReducible_mem_PSel {β : Type} {encB : β ↪ Li
 
 /-- **No `P`-selective set is `≤ₚₜₜᵖ`-hard for `NP` unless `P = NP`**, extending [Selman1982]
 (Theorem 6(iv), pp. 43–44) to arbitrary encodings via `SAT.mem_P_of_mem_PSel` [Selman1979] and
-Cook–Levin (cf. [BuhrmanTorenvlietVanEmdeBoas1993], Corollary 7, p. 204, for positive adaptive
-Turing hardness). -/
+Cook–Levin: while Theorem 6(iv) is printed for a positive truth-table complete set in `NP`, its
+proof on pp. 43–44 uses only a positive truth-table reduction from `SAT` to the selective target,
+which directly supports this hardness formulation (`P_eq_NP_of_mem_PSel_of_ptt`) and its encoded
+Cook–Levin corollary (cf. [BuhrmanTorenvlietVanEmdeBoas1993], Corollary 7, p. 204, for positive
+adaptive Turing hardness). -/
 theorem P_eq_NP_of_mem_PSel_of_ptt {β : Type} {encB : β ↪ List Bool} {B : Set β}
     (hred : PolyTimePTTReducible encCNF encB SAT B) (hB : B ∈ PSel encB)
     {α : Type} (enc : α ↪ List Bool) :
