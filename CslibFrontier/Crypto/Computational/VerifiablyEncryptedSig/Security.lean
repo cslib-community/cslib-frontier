@@ -45,14 +45,15 @@ assumptions**:
    `Adjudicate` — showing that forging a valid VES on any message not queried to `CreateVES`
    succeeds with negligible probability. Proved by a direct uniform strict-oracle-PPT
    reduction (`vesToBlsForger`, `isOraclePPT_vesToBlsForger`) to native BLS EUF-CMA security
-   (`PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`). Structured after
-   Boneh–Gentry–Lynn–Shacham (Section 4.1, Definition 4.1, p. 11; and Section 4, Theorem 4.4),
-   **not** full registered BGLS Theorem 4.4 (full deviations-free Theorem 4.4 and primary-source
-   bibliography and registry verification remain open under `#5293` and `#640`), with explicit
-   deviations noted on `CoCDH.vesUnforgeable`: a stronger freshness guard
-   (`!created.contains mStar`), deterministic `description` families inherited from
-   `CoCDH.eufCma_blsNativeROMScheme`, and the Type-3 asymmetric key-pair formulation
-   (`CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig`).
+   (`PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`). Registered as
+   `bgls-verifiably-encrypted-sig-unforgeability` in
+   `CslibFrontierResults.Entries.PairingSignaturesBFKWBGLS` (citing
+   [BonehGentryLynnShacham2003], Section 4.1, Definition 4.1, p. 11; Section 4.4, Theorem 4.4,
+   pp. 13-14), with explicit deviations from full BGLS Theorem 4.4 noted on
+   `CoCDH.vesUnforgeable` (full deviations-free Theorem 4.4 remains open under `#5293`): a
+   stronger freshness guard (`!created.contains mStar`), deterministic `description` families
+   inherited from `CoCDH.eufCma_blsNativeROMScheme`, and the Type-3 asymmetric key-pair
+   formulation (`CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig`).
 2. **No-adjudication opacity step (`VESOpaqueNoAdj`, `CoCDH.vesOpaqueNoAdj`):** an **intermediate
    step** toward BGLS chosen-VES opacity (Boneh–Gentry–Lynn–Shacham, Section 4.1, Definition 4.2,
    p. 11, and Section 4.4, Theorem 4.5, pp. 14-17), **not** full BGLS Theorem 4.5. Adversaries
@@ -86,20 +87,23 @@ assumptions**:
 ## Main results
 
 * `isOraclePPT_vesToBlsForger`, `succProbability_vesUnforgeGame_le_bls`, `CoCDH.vesUnforgeable`:
-  adaptive VES unforgeability step under `P.G₀.CoCDH P.G₁` (`#5293` and `#640` track full
-  deviations-free Theorem 4.4 and BGLS bibliography/registry verification).
+  adaptive VES unforgeability under `P.G₀.CoCDH P.G₁`, registered as
+  `bgls-verifiably-encrypted-sig-unforgeability` in
+  `CslibFrontierResults.Entries.PairingSignaturesBFKWBGLS` (`#5293` tracks full
+  deviations-free Theorem 4.4).
 * `isPPT_vesOpacityNoAdjToCoCDHAdversary`, `succProbability_vesOpacityNoAdjGame_le_coCdh`,
   `CoCDH.vesOpaqueNoAdj`: no-adjudication opacity step under `P.G₀.CoCDH P.G₁` (`#5293` tracks
   full-adjudication opacity).
 
 ## References
 
-* D. Boneh, C. Gentry, B. Lynn, and H. Shacham, *Aggregate and Verifiably Encrypted Signatures from
-  Bilinear Maps*, EUROCRYPT 2003 (authors' full version `aggreg.pdf`, Section 4.1: Definition 4.1
-  and Definition 4.2, p. 11; Section 4.4: Theorem 4.4, pp. 13-14, and Theorem 4.5, pp. 14-17). No
-  `references.bib` or `register_result` entry is added here (left open for primary-source BGLS
-  bibliography and registry verification alongside `Pairing.BLSSecurity` under `#5293` and `#640`;
-  see `VerifiablyEncryptedSig`).
+* [D. Boneh, C. Gentry, B. Lynn, and H. Shacham, *Aggregate and Verifiably Encrypted Signatures
+  from Bilinear Maps*, EUROCRYPT 2003][BonehGentryLynnShacham2003] (authors' full version
+  `aggreg.pdf`, Section 4.1: Definition 4.1 and Definition 4.2, p. 11; Section 4.4: Theorem 4.4,
+  pp. 13-14, and Theorem 4.5, pp. 14-17). `CoCDH.vesUnforgeable` is registered as
+  `bgls-verifiably-encrypted-sig-unforgeability` in
+  `CslibFrontierResults.Entries.PairingSignaturesBFKWBGLS`; full deviations-free Theorem 4.4
+  and full-adjudication opacity (Theorem 4.5) remain open under `#5293`.
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 15.5.1 (pp. 627–629).
 -/
@@ -473,12 +477,12 @@ theorem succProbability_vesUnforgeGame_le_bls (P : BiDecodablePairingGroupFamily
   have : (1 : ℝ) / 2 ^ n + 1 / 2 ^ n = 2 / 2 ^ n := by ring
   linarith
 
-/-- **Intermediate step toward adaptive EUF-CMA unforgeability of word-level Type-3 BGLS VES from
-co-CDH**: an unregistered intermediate step after Boneh-Gentry-Lynn-Shacham (*Aggregate and
-Verifiably Encrypted Signatures from Bilinear Maps*, full version `aggreg.pdf`, Section 4.1:
-Definition 4.1, p. 11; and Section 4, Theorem 4.4), **not** full registered BGLS Theorem 4.4 (full
-deviations-free Theorem 4.4 and primary-source bibliography and registry verification remain open
-under `#5293` and `#640`, alongside `Pairing.BLSSecurity`).
+/-- **Adaptive EUF-CMA unforgeability of word-level Type-3 BGLS VES from co-CDH**: registered as
+`bgls-verifiably-encrypted-sig-unforgeability` in
+`CslibFrontierResults.Entries.PairingSignaturesBFKWBGLS` (citing
+[BonehGentryLynnShacham2003], authors' full version `aggreg.pdf`, Section 4.1: Definition 4.1,
+p. 11; and Section 4.4: Theorem 4.4, pp. 13-14), with explicit deviations from full BGLS
+Theorem 4.4 listed below (full deviations-free Theorem 4.4 remains open under `#5293`).
 
 If `P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a polynomial-time computable
 sequence of group descriptions `description`, then word-level BGLS VES satisfies `VESUnforgeable`
@@ -928,7 +932,7 @@ private theorem vesOpacityReal_closeTo_ideal (P : DecodablePairingGroupFamily) (
   have hadjClose : CloseTo (ProbComp.eval (vesAdjKeyGenWord P.toPairingGroupFamily n d))
       adjUniform (ε : ℝ≥0∞) := by
     rw [eval_vesAdjKeyGenWord]
-    exact (closeTo_sampleNonzeroExp_uniform P.toPairingGroupFamily n d).symm.map _
+    exact (P.G₀.closeTo_sampleNonzeroExp_uniform n d).symm.map _
   refine (CloseTo.trans (δ := (Q : ℝ≥0∞) * (ε : ℝ≥0∞))
     ((closeTo_vesSignerKeyGenWord_uniform P.toPairingGroupFamily n d).symm.bind fun ks _ =>
       hadjClose.bind_left (cont ks)) ?_).mono ?_
@@ -942,7 +946,7 @@ private theorem vesOpacityReal_closeTo_ideal (P : DecodablePairingGroupFamily) (
     · peel_binds hc
       rw [eval_vesCreateWord_eq, PMF.bind_map]
       simpa only [← PMF.bind_pure_comp, Function.comp_def] using
-        (closeTo_sampleNonzeroExp_uniform P.toPairingGroupFamily n d).symm.map fun r =>
+        (P.G₀.closeTo_sampleNonzeroExp_uniform n d).symm.map fun r =>
           (encodeVES P.toPairingGroupFamily d
             ((toParams P.toPairingGroupFamily d).createVES a (skA • P.G₀.generator d) hc.1 r),
             hc.2)
@@ -1088,14 +1092,9 @@ theorem succProbability_vesOpacityNoAdjGame_le_coCdh (P : DecodablePairingGroupF
     Game.succProbability (vesOpacityNoAdjGame P setup A n) ≤
       Game.succProbability (P.G₀.coCdhGame P.G₁ setup
         (vesOpacityNoAdjToCoCDHAdversary P A) n) +
-        ((Q + 2 : ℕ) : ℝ≥0) * (∑' d, setup n d * ((P.G₀.order d : ℝ≥0)⁻¹)).toNNReal +
+        ((Q + 2 : ℕ) : ℝ≥0) * (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal +
         ((3 * Q + 4 : ℕ) : ℝ≥0) / 2 ^ n := by
-  have hexpEq :
-      (∑' d, setup n d * (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞)) =
-        ∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-    congr 1 with d
-    rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero), ENNReal.coe_natCast]
-  rw [hexpEq, ← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_add, ENNReal.coe_mul,
+  rw [← ENNReal.coe_le_coe, ENNReal.coe_add, ENNReal.coe_add, ENNReal.coe_mul,
     ENNReal.coe_toNNReal (P.G₀.expected_inv_order_ne_top (setup n)),
     Game.coe_succProbability_ennreal, Game.coe_succProbability_ennreal]
   simp only [vesOpacityNoAdjGame, PrimeOrderGroupFamily.coCdhGame, Game.withSetup, PMF.bind_apply]
@@ -1155,11 +1154,7 @@ theorem CoCDH.vesOpaqueNoAdj (P : DecodablePairingGroupFamily)
   let L (n : ℕ) := 2 * n + 2 * L0 n + 2 * (c₁ * (L0 n + 1) ^ k₁) +
     2 * (c₀ * (L0 n + 1) ^ k₀) + c₁ * (L0 n + 1) ^ k₁ + 16
   have hbreak := hCoCDH _ (isPPT_vesOpacityNoAdjToCoCDHAdversary P hA)
-  have hord : Negligible fun n => (∑' d, setup n d * ((P.G₀.order d : ℝ≥0)⁻¹)).toNNReal := by
-    refine hCoCDH.cdh.negligible_expected_inv_order.congr fun n => ?_
-    congr 1
-    congr 1 with d
-    rw [ENNReal.coe_inv (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero), ENNReal.coe_natCast]
+  have hord := hCoCDH.cdh.negligible_expected_inv_order
   negligible using fun n =>
     succProbability_vesOpacityNoAdjGame_le_coCdh P setup A n (cT * (L n + 1) ^ kT)
       fun d hd a skA => by

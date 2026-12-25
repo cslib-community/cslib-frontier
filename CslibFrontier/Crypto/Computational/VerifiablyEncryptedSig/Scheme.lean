@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.RealizePPT
 
@@ -212,18 +211,6 @@ theorem computableInPolyTime_isValidVES (P : DecodablePairingGroupFamily) :
 
 /-! ### Word-level signer and adjudicator key generation -/
 
-/-- `P.G₀.sampleNonzeroExp n d` cast into `ZMod (P.G₀.order d)` lies within statistical distance
-`(P.G₀.order d)⁻¹ + 1 / 2 ^ n` of uniform `ZMod (P.G₀.order d)`. -/
-theorem closeTo_sampleNonzeroExp_uniform (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
-    CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d)))
-      ((ProbComp.eval (P.G₀.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d)))
-      ((P.G₀.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) := by
-  let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hq0 : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
-  refine ((closeTo_uniformOfFintype_zmod_units (P.G₀.order d)).trans
-    (P.G₀.closeTo_sampleNonzeroExp_units n d).symm).mono ?_
-  rw [ENNReal.coe_add, ENNReal.coe_inv hq0, ENNReal.coe_natCast]
-
 /-- Ideal word-level signer key distribution for uniform nonzero `skS : (ZMod (P.G₀.order d))ˣ`. -/
 @[expose] noncomputable def vesSignerIdealKeyGen (P : PairingGroupFamily) (d : P.G₀.Desc) :
     PMF (List Bool × List Bool) :=
@@ -287,7 +274,7 @@ theorem closeTo_vesSignerKeyGenWord_uniform (P : PairingGroupFamily) (n : ℕ) (
     CloseTo (P.G₁.toFamily.schnorrIdealKeyGen d) (ProbComp.eval (vesSignerKeyGenWord P n d))
       ((P.G₀.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) := by
   rw [PrimeOrderGroupFamily.schnorrIdealKeyGen, eval_vesSignerKeyGenWord]
-  exact (closeTo_sampleNonzeroExp_uniform P n d).map
+  exact (P.G₀.closeTo_sampleNonzeroExp_uniform n d).map
     (fun skS : ZMod (P.G₀.order d) =>
       (P.G₁.encode d (skS • P.G₁.generator d), P.G₁.toFamily.encScalar d skS))
 
@@ -458,11 +445,12 @@ theorem vesExtractRawWord_encodeVES (P : PairingGroupFamily) (d : P.G₀.Desc)
   simp only [vesExtractRawWord, encodeVES, vesPairDecoder, Decoder.decode_enc, P.G₀.smul_encode,
     ZMod.natCast_sub_mod_eq_neg, hsk, neg_smul, P.G₀.add_encode, ← sub_eq_add_neg, adjudicate]
 
-/-- Checked word-level adjudication over a `BiDecodablePairingGroupFamily`: validates the VES
-against `(pkSWord, pkA₂Word, hWord)` via `vesVerifyWord` (enforcing canonical subgroup membership,
-non-identity of `(pkSWord, pkA₂Word, hWord)`, canonical VES framing, and the pairing equation)
-before extracting `ω - skA • μ` via `vesExtractRawWord`; returns `none` on any invalid or
-malformed input. -/
+/-- Checked word-level adjudication over a `BiDecodablePairingGroupFamily`: assumes
+`(pkA₂Word, skAWord)` is a matched adjudicator key pair (without re-checking consistency of
+`skAWord` against `pkA₂Word`), validates `(pkSWord, pkA₂Word, hWord, vesWord)` via `vesVerifyWord`
+(enforcing canonical subgroup membership, non-identity of `(pkSWord, pkA₂Word, hWord)`, canonical
+VES framing, and the pairing equation), and extracts `ω - skA • μ` via `vesExtractRawWord`,
+returning `none` whenever verification fails. -/
 @[expose] def vesAdjudicateWord (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (pkSWord pkA₂Word skAWord hWord vesWord : List Bool) : Option (List Bool) :=
   if vesVerifyWord P d pkSWord pkA₂Word hWord vesWord then
@@ -869,7 +857,7 @@ theorem closeTo_vesReRandWord_vesCreateWord (P : BiDecodablePairingGroupFamily) 
       (((P.G₀.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     rw [eval_vesReRandWord_encodeVES P.toDecodablePairingGroupFamily n d hpkA₁, Params.reRandDist]
     simpa only [PMF.map_comp, Function.comp_def] using
-      (closeTo_sampleNonzeroExp_uniform P.toPairingGroupFamily n d).symm.map
+      (P.G₀.closeTo_sampleNonzeroExp_uniform n d).symm.map
         (fun r' => some (encodeVES P.toPairingGroupFamily d
           ((toParams P.toPairingGroupFamily d).reRand (skA • P.G₀.generator d) r' v)))
   have h2 : CloseTo
@@ -881,7 +869,7 @@ theorem closeTo_vesReRandWord_vesCreateWord (P : BiDecodablePairingGroupFamily) 
       (((P.G₀.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     rw [eval_vesCreateWord_eq, Params.createVESDist]
     simpa only [PMF.map_comp, Function.comp_def] using
-      (closeTo_sampleNonzeroExp_uniform P.toPairingGroupFamily n d).map
+      (P.G₀.closeTo_sampleNonzeroExp_uniform n d).map
         (fun r => some (encodeVES P.toPairingGroupFamily d
           ((toParams P.toPairingGroupFamily d).createVES skS (skA • P.G₀.generator d) h r)))
   refine (h1.trans (hideal ▸ h2)).mono ?_
