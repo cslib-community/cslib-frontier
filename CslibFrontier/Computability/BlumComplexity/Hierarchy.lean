@@ -60,23 +60,11 @@ so it has a program, and every program for `f` has its cost defined everywhere.
 -/
 public section
 
-namespace Cslib.BlumComplexity
+namespace Cslib.BlumComplexity.BlumMeasure
 
 open Encodable Denumerable Filter Cancellation
 open Nat.Partrec (Code)
-
-/-- Programs for the members of a uniformly partial recursive family indexed by programs can be
-computed from the index. This is the s-m-n theorem, with `Code` in place of its numbering. -/
-theorem exists_computable_eval_eq {F : Code → ℕ →. ℕ} (hF : Partrec₂ F) :
-    ∃ s : Code → Code, Computable s ∧ ∀ i n, (s i).eval n = F i n := by
-  obtain ⟨d, hd⟩ := Code.exists_code.1 (Partrec.nat_iff.1 (hF.comp
-    ((Computable.ofNat Code).comp (Computable.fst.comp Computable.unpair))
-    (Computable.snd.comp Computable.unpair)))
-  exact ⟨fun i => d.curry (encode i),
-    Code.primrec₂_curry.to_comp.comp (Computable.const d) Computable.encode,
-    fun i n => by simp [Code.eval_curry, hd]⟩
-
-namespace BlumMeasure
+open Cslib.ForMathlib.Nat.Partrec.Code (exists_computable_eval_eq)
 
 variable (Φ : BlumMeasure)
 
@@ -227,16 +215,6 @@ theorem exists_arbitrarilyComplex {t : ℕ → ℕ} (ht : Computable t) :
   obtain ⟨f, hf, h⟩ := hq i t fun n => hi ▸ Part.mem_some _
   exact ⟨f, (Code.eval_part.comp (Computable.const (q i)) Computable.id).of_eq_tot hf, h⟩
 
-variable {Φ} in
-/-- A function all of whose programs cost more than `t` almost everywhere is not in `C_t`. -/
-theorem notMem_complexityClass_of_forall_lt {t f : ℕ → ℕ}
-    (hf : ∀ c : Code, (∀ n, f n ∈ c.eval n) → ∀ᶠ n in atTop, ∀ m ∈ Φ.cost c n, t n < m) :
-    f ∉ Φ.complexityClass t := fun hmem => by
-  obtain ⟨c, hc, hle⟩ := mem_complexityClass.1 hmem
-  obtain ⟨n, hn, hn'⟩ := ((hf c hc).and hle).exists
-  obtain ⟨m, hm⟩ := Part.dom_iff_mem.1 (Φ.dom_cost_of_total hc n)
-  exact (hn m hm).not_ge (hn' m hm)
-
 /-- For every computable bound `t`, some computable `0`/`1`-valued function lies outside
 `C_t`. -/
 theorem exists_not_mem_complexityClass {t : ℕ → ℕ} (ht : Computable t) :
@@ -264,6 +242,4 @@ theorem exists_complexityClass_ssubset {t : ℕ → ℕ} (ht : Computable t) :
     (Eventually.of_forall fun n => le_max_left _ _))).2 ⟨f, ?_, hn⟩
   exact complexityClass_mono (Eventually.of_forall fun n => le_max_right _ _) hft₀
 
-end BlumMeasure
-
-end Cslib.BlumComplexity
+end Cslib.BlumComplexity.BlumMeasure

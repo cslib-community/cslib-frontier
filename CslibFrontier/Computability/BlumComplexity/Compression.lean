@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.BlumComplexity.Honesty
 import CslibFrontier.Computability.BlumComplexity.Gap
 import CslibFrontier.Computability.BlumComplexity.Hierarchy
 import CslibFrontier.Computability.BlumComplexity.RecursiveRelatedness
-import CslibFrontier.Computability.BlumComplexity.Union
+import CslibFrontier.Foundations.Computability.PartialSups
 
 /-!
 # Blum's compression theorem
@@ -68,6 +68,8 @@ namespace Cslib.BlumComplexity.BlumMeasure
 
 open Encodable Filter
 open Nat.Partrec (Code)
+open Cslib.ForMathlib (computable_partialSups)
+open Cslib.ForMathlib.Nat.Partrec.Code (exists_computable_eval_eq)
 
 variable (Φ : BlumMeasure)
 
@@ -133,8 +135,7 @@ theorem compression_theorem_of_isHonest {g : ℕ → ℕ → ℕ} (hg : Computab
   obtain ⟨q, hq, hdom, hdiag⟩ := Φ.exists_computable_arbitrarilyComplex
   obtain ⟨h, hh, -, hbound⟩ := Φ.exists_cost_le_of_dom_iff hq hdom
   refine ⟨fun n y => max y (partialSups (h n) (g n y)), (Primrec.nat_max.to_comp.comp
-    Computable.snd ((UnionBound.computable_partialSups (T := fun k n => h n k)
-      (hh.comp Computable.snd Computable.fst).to₂).comp hg Computable.fst)).to₂, fun t ht => ?_⟩
+    Computable.snd ((computable_partialSups hh).comp Computable.fst hg)).to₂, fun t ht => ?_⟩
   obtain ⟨i, hi, hcost⟩ := isHonest_iff.1 ht
   obtain ⟨f, hf, -, hlow⟩ := hdiag i t hi
   refine (Set.ssubset_iff_of_subset (complexityClass_mono
