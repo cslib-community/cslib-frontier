@@ -190,6 +190,13 @@ theorem QueriesDistinctFrom.queries_update_of_mem {A : Finset ι} {t : DecisionT
   t.queries_eq_of_forall_mem_queries fun j hj =>
     Function.update_of_ne (fun hji : j = i => h.notMem_queries x hj (hji.symm ▸ hi)) b x
 
+/-- A tree avoiding `A` takes the same path after updating any coordinate `i ∈ A`. -/
+theorem QueriesDistinctFrom.path_update_of_mem {A : Finset ι} {t : DecisionTree ι β}
+    (h : t.QueriesDistinctFrom A) {i : ι} (hi : i ∈ A) (x : ι → Bool) (b : Bool) :
+    t.path (Function.update x i b) = t.path x :=
+  t.path_eq_of_forall_mem_queries fun j hj =>
+    Function.update_of_ne (fun hji : j = i => h.notMem_queries x hj (hji.symm ▸ hi)) b x
+
 /-- A tree that never repeats a query has an input on which it queries as many variables as its
 depth: the answers along a longest path are consistent. -/
 theorem QueriesDistinctFrom.exists_card_queries_eq_depth {A : Finset ι} {t : DecisionTree ι β}

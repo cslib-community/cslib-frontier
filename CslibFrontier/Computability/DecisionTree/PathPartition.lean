@@ -66,16 +66,14 @@ theorem QueriesDistinctFrom.exists_path_eq {A : Finset ι} {t : DecisionTree ι 
     rw [paths_leaf, List.mem_singleton] at hp
     exact ⟨fun _ => false, hp.symm⟩
   | node i l r ihl ihr =>
-    have step {u : DecisionTree ι β} (hu : u.QueriesDistinctFrom (insert i A))
-        (x : ι → Bool) (b : Bool) : u.path (Function.update x i b) = u.path x :=
-      u.path_eq_of_forall_mem_queries fun j hj =>
-        Function.update_of_ne (fun hji => hu.notMem_queries x hj (mem_insert.mpr (.inl hji))) _ _
     rw [paths_node, List.mem_append, List.mem_map, List.mem_map] at hp
     rcases hp with ⟨q, hq, rfl⟩ | ⟨q, hq, rfl⟩
     · obtain ⟨x, hx⟩ := ihl h.2.1 hq
-      exact ⟨Function.update x i false, by simp [path, step h.2.1, hx]⟩
+      exact ⟨Function.update x i false, by
+        simp [path, h.2.1.path_update_of_mem (mem_insert_self i A), hx]⟩
     · obtain ⟨x, hx⟩ := ihr h.2.2 hq
-      exact ⟨Function.update x i true, by simp [path, step h.2.2, hx]⟩
+      exact ⟨Function.update x i true, by
+        simp [path, h.2.2.path_update_of_mem (mem_insert_self i A), hx]⟩
 
 variable [Fintype ι]
 

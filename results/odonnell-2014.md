@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 84 | 0 | 29 | 0 | 23 | **61.8%** | 56.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 130 | 4 | 74 | 0 | 92 | **44.7%** | 43.4% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 73 | 0 | 38 | 0 | 214 | **22.5%** | 16.6% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **321** | **4** | **155** | **0** | **347** | **39.3%** | **31.2%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 74 | 0 | 38 | 0 | 213 | **22.8%** | 16.8% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **322** | **4** | **155** | **0** | **346** | **39.4%** | **31.3%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 32 | 0 | 19 | 24 | **42.7%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 33 | 0 | 19 | 23 | **44.0%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **32 covered** (42.7% of formalizable; 32 direct, 0 source corrected), 19 partial, 24 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **33 covered** (44.0% of formalizable; 33 direct, 0 source corrected), 19 partial, 23 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -314,7 +314,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **32 covered** (42.7% of fo
 | Ex. 3.20, Decision trees for Exercise 1.1 functions on ≤ 4 bits | Exercise | 87 | **Not reusable.** Routine hand-construction drill on tiny fixed functions of at most 4 variables. |
 | Ex. 3.21, Prove Proposition 3.16 | Exercise | 87 | **Not reusable.** Proof-completion exercise duplicating Proposition 3.16 with no separate reusable statement. |
 | Ex. 3.22, Truncating a size-s decision tree to depth log(s/ε) | Exercise | 87 | **Covered.** `Cslib.DecisionTree.truncate`, `Cslib.DecisionTree.dens_eval_truncate_floor_logb_ne_le`, and `Cslib.DecisionTree.sum_fourierCoeff_sq_logb_lt_card_le` in [DecisionTree/Truncate.lean](../CslibFrontier/Computability/DecisionTree/Truncate.lean) (registered `odonnell-decision-tree-truncation-and-concentration`). |
-| Ex. 3.23, Decision lists are linear threshold functions | Exercise | 87 | **Not located.** Embedding of decision lists into `IsPTF 1` is not located. |
+| Ex. 3.23, Decision lists are linear threshold functions | Exercise | 87 | **Covered.** `Cslib.DecisionTree.IsDecisionList.isPTF_one` in [LinearThreshold.lean](../CslibFrontier/Computability/DecisionTree/LinearThreshold.lean) produces a strict linear threshold representation, even allowing repeated queries. |
 | Ex. 3.24, Lower bound 2^k - 1 on relevant variables of degree-k Boolean functions | Exercise | 87 | **Not located.** Read-once decision-tree lower-bound construction for Theorem 3.4 is not located. |
 | Ex. 3.25, Influences of balanced read-once depth-k decision tree | Exercise | 87 | **Not located.** Exact influence computation for balanced read-once trees is not located. |
 | Ex. 3.26, Subcube partitions and parity decision trees | Exercise | 87 | **Not located.** Subcube-partition and parity-decision-tree generalizations are not located. |
