@@ -60,7 +60,7 @@ infinitely many residuals of `C`.
   Languages*, Vol. 1, Ch. 8, pp. 511–607, 1997.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Language
 
@@ -710,8 +710,7 @@ private theorem count_opening_eq_of_isDyck {w : List (DyckSymbol Unit)} (hw : Is
   induction hw with
   | nil => rfl
   | wrap_append _ _ _ ihu ihv =>
-    simp only [count_cons, count_append, beq_iff_eq, reduceCtorEq, reduceIte]
-    simp
+    simp only [count_cons, count_append, beq_iff_eq, reduceCtorEq, reduceIte, add_zero]
     omega
 
 /-- The language `{c^n d^n | n ∈ ℕ}`. -/
@@ -734,10 +733,9 @@ private theorem isContextFree_balancedPairs (c d : α) :
     · rintro ⟨_, ⟨hv, u, hu, u', hu', rfl⟩, rfl⟩
       have hv' : IsDyck (u ++ u') := hv
       rw [eq_replicate_iff.2 ⟨rfl, hu⟩, eq_replicate_iff.2 ⟨rfl, hu'⟩] at hv' ⊢
-      have := count_opening_eq_of_isDyck hv'
-      simp [count_replicate] at this
-      refine ⟨u.length, ?_⟩
-      simp [h, this]
+      have hlen : u.length = u'.length := by
+        simpa [count_replicate] using count_opening_eq_of_isDyck hv'
+      exact ⟨u.length, by simp [h, hlen]⟩
   rw [e]
   exact IsContextFree.map h (IsContextFree.inf_isRegular (isContextFree_dyckLanguage Unit)
     (IsRegular.mul (IsRegular.setOf_forall_mem _) (IsRegular.setOf_forall_mem _)))
