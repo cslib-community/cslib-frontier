@@ -2640,11 +2640,11 @@ The preprint has not been peer reviewed, and its AI Methodology section disclose
 Section 3 was read on 2026-12-24 UTC in the arXiv HTML rendering of v1 (the PDF was not opened, so no page numbers are attributed): the definitions of succinct polynomials, valid assignments and sparsity, and Lemma 3.1.
 Lemma 3.1 says that a succinct polynomial `P` over the twin variables `x_k`, `x̄_k` of degree `d` and sparsity `σ` that vanishes on every valid assignment is `∑_k Q_k (x_k + x̄_k - 1)` for succinct polynomials `Q_k` free of `x_k` and `x̄_k`, with total sparsity polynomial in `σ`, degree `O(d)`, and every coefficient of every `Q_k` at most the sum of the magnitudes of the coefficients of `P`.
 Its proof reaches total sparsity `σ^(log_{3/2} 2) - σ` and degree `3 d / 2`.
-[Cube.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Cube.lean) represents a succinct polynomial by its table of coefficients on partial assignments (`Cube`, `toPoly`, `val`, `sparsity`, `part`, `ext`).
-[Decomposition.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Decomposition.lean) proves the lemma as `exists_isDecomp` (on tables) and `exists_dual_decomposition` (an identity in `MvPolynomial (Literal V) R`), with total sparsity `σ ^ 2 - σ`, degree at most `3 / 2` times that of `P`, and the coefficient bound in an arbitrary additive seminorm.
+[Succinct.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Succinct.lean) represents a succinct polynomial by its table of coefficients on partial assignments (`Cslib.BitString.PartialAssignment`; `toPoly`, `val`, `sparsity`, `part`, `ext`).
+[Decomposition.lean](../CslibFrontier/Logics/Propositional/Algebraic/Hitting/Decomposition.lean) proves the lemma as `exists_isDecomp` (on tables) and `exists_dual_decomposition` (an identity in `MvPolynomial (Literal V) R`), with total sparsity `σ ^ 2 - σ`, degree at most `3 / 2` times that of `P`, and the coefficient bound in every additive seminorm (the multipliers do not depend on the seminorm).
 The exponent 2 is weaker than the exponent of the proof but is polynomial, as the statement says.
 The remark that the proof is algorithmic is not formalized.
-The entry `hitting-dual-decomposition` of the result registry records Lemma 3.1.
+The lemma is not registered in the result registry yet: registration waits for an independent check of the cited passage.
 
 <a id="bravermancohengarg2020"></a>
 ## bravermancohengarg2020
