@@ -8235,10 +8235,16 @@ register_result "cramer-shoup-ddh-cca" where
     exercise's H' is fixed with the group. The premises 0 < m n ≤ q(d n) with 1/m n negligible \
     add no assumption: DDH implies that 1/q(d n) is negligible (DDH.cdh and \
     CDH.negligible_inv_order), so m n = q(d n) meets them. The scheme's own fair-coin programs \
-    (cramerShoupKeyGenProb and the encryption programs) draw the seven key exponents and the \
-    encryption exponent with sampleExp, each within statistical distance 1/2^n of uniform on \
-    Z_q; decryption is deterministic polynomial time and checks the framing and the group \
-    membership of v, w and e. A challenge pair is admissible when both words encode group \
+    (cramerShoupKeyGenProb and the encryption programs) sample the base exponent a and encryption \
+    exponent b with sampleNonzeroExp (nonzero modulo q, each within statistical distance \
+    1/q + 1/2^n of uniform on Z_q) and sample the three secret-key pairs with \
+    sampleCramerShoupNonzeroSK (each pair within 1/q + 2/2^n of uniform on Z_q^2 and ensuring \
+    non-identity public-key elements u, h, h₁, h₂ for every prime order q ≥ 2); encryption \
+    validates canonical public-key framing and non-identity public-key elements \
+    (isWellFormedCramerShoupPublicKey); decryption is deterministic polynomial time and checks \
+    canonical secret-key framing, canonical ranges and non-degeneracy (isValidCramerShoupSK), \
+    ciphertext framing, group membership of v, w and e, and non-identity v and w. A challenge \
+    pair is admissible when both words encode group \
     elements (cramerShoupValid); an inadmissible pair makes both experiments output false. \
     Notions, all against uniform strict oracle-PPT adversaries reading 1^n: \
     indcca2ADOn_cramerShoup_bitStringAD is 1CCA security with associated data in {0,1}* \
