@@ -25,7 +25,7 @@ subroutines of `SubtreePrePass.DrainAnc` (`drainAncWalkGenProg`, `drainLocateAnc
 `canonicalItemBuf` starting at `acc₀.length`:
 
 1. **Drained external-slot record, prefix, and decoding**: defines `DrainedExtInfo` (with
-   `DrainedExtInfo.congr`, `DrainedExtInfo.readExtSlotLvl_eq`, and `DrainedExtInfo.of_loc_write`),
+   `DrainedExtInfo.congr` and `DrainedExtInfo.readExtSlotLvl_eq`),
    the prefix predicate `DrainedExtPrefix` (with `DrainedExtPrefix.congr` and
    `DrainedExtPrefix.snoc`, mirroring `EmitPrefixOk`), and `drainedEmitRecs`; derives
    `SubtreeHarvest.ExtTabValid` from pairwise-distinct drained keys (`extTabValid_of_drained`, with
@@ -40,7 +40,7 @@ subroutines of `SubtreePrePass.DrainAnc` (`drainAncWalkGenProg`, `drainLocateAnc
    `one_le_memoryCost_bind_right`, `one_le_memoryCost_bind_left`, and
    `memoryCost_drainLocateAnc_pos`).
 3. **Canonical frame and specification**: defines the unbounded disjoint-slice frame
-   `DrainRootFrame` (with `DrainRootFrame.step_slot` and `DrainRootFrame.regions`), bundles
+   `DrainRootFrame` (with `DrainRootFrame.regions`), bundles
    semantic preconditions in `DrainWaitRootCtx` and postconditions in `DrainWaitRootPost`, and
    proves `drainWaitRootLoop_spec` (`cost ≤ drainWaitRootStepCost P ℓ₀ * wl₀.entries.length`, frame
    `Ops.queryModSet h w base`, exercising `DrainBaseCtx.of_frame` and `drainLocateAnc_spec` on
@@ -67,18 +67,16 @@ subroutines of `SubtreePrePass.DrainAnc` (`drainAncWalkGenProg`, `drainLocateAnc
 
 ## Main results
 
-* `DrainedExtInfo.congr`, `DrainedExtInfo.readExtSlotLvl_eq`, `DrainedExtInfo.of_loc_write`,
-  `DrainedExtPrefix.congr`, `DrainedExtPrefix.snoc`, `emitPrefixOk_snoc_drained`: slice congruence,
-  stored-level extraction, `DrainLocPost`/`DrainWriteEmitPost` assembly, and prefix congruence and
-  append rules for `DrainedExtPrefix` and `drainedEmitRecs`.
+* `DrainedExtInfo.congr`, `DrainedExtInfo.readExtSlotLvl_eq`, `DrainedExtPrefix.congr`,
+  `DrainedExtPrefix.snoc`: slice congruence, stored-level extraction, and prefix congruence and
+  append rules for `DrainedExtPrefix`.
 * `extTabValid_of_drained`, `drainedExtInfo_decodeLowBits_eq`: `ExtTabValid` derivation for
   pairwise-distinct drained keys and low-bit `decodeSlotOff` readback for drained external slot
   codes.
-* `realizes_drainWaitRootLoopGen`, `DrainRootFrame.step_slot`, `DrainRootFrame.regions`,
-  `drainWaitRootLoop_spec`: `Realizes .exact` (`work = 0`), single-slot extension and
-  static/mid-workspace/`workPath`/post-forest region extraction for `DrainRootFrame`, and canonical
-  `Memory.FramedTriple` (`cost ≤ drainWaitRootStepCost P ℓ₀ * wl₀.entries.length`) for
-  `drainWaitRootLoopGenProg`.
+* `realizes_drainWaitRootLoopGen`, `DrainRootFrame.regions`, `drainWaitRootLoop_spec`:
+  `Realizes .exact` (`work = 0`), static/mid-workspace/`workPath`/post-forest region extraction for
+  `DrainRootFrame`, and canonical `Memory.FramedTriple`
+  (`cost ≤ drainWaitRootStepCost P ℓ₀ * wl₀.entries.length`) for `drainWaitRootLoopGenProg`.
 
 ## Implementation notes
 
@@ -97,7 +95,7 @@ subroutines of `SubtreePrePass.DrainAnc` (`drainAncWalkGenProg`, `drainLocateAnc
   `SubtreeHarvest.exists_canonical_desc_witness`: the first runs `rootInitAllGenProg_framedTriple`,
   `rootInsertGenProg_framedTriple`, and `writeExtEntry_canonical_spec` to exercise
   `DrainedExtInfo`, `DrainedExtInfo.congr`, `DrainedExtInfo.readExtSlotLvl_eq`,
-  `DrainedExtPrefix.snoc`, `DrainRootFrame.step_slot`, `DrainRootFrame.regions`,
+  `DrainedExtPrefix.snoc`, `DrainRootFrame.regions`,
   `extTabValid_of_drained` (on `[x]`), and `drainedExtInfo_decodeLowBits_eq` (on a live inserted
   root slot with value `1`); the second exercises `SubtreeHarvest.decodeSlotOff_canonical_ext`
   (inner branch at `jExt = 2`, `ℓ₀ = 3`), `WordEncoding.width DrainWaitRootArgs`, and
@@ -208,7 +206,7 @@ corresponding drained keys `ys` under storage-level map `sl` and value map `valO
 
 /-- Append one drained key `y` (emitted at `buf[acc₀.length + ys.length]` with external slot code
 index `ys.length`) to `EmitPrefixOk` on `acc₀ ++ drainedEmitRecs P ℓ₀ valOf ys`. -/
-theorem emitPrefixOk_snoc_drained {w base ℓ₀ : ℕ}
+private theorem emitPrefixOk_snoc_drained {w base ℓ₀ : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth} {seeds : (canonicalSchedule h).SeedAssignment}
     {u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)} {mem mem' : ℕ → ℕ}
@@ -227,12 +225,10 @@ theorem emitPrefixOk_snoc_drained {w base ℓ₀ : ℕ}
         (packSlotCode (P.idBits ℓ₀ / 4) (P.depth + 1) 0 ys.length) (valOf y)) :
     EmitPrefixOk h w base ℓ₀ hℓ₀ seeds u₀ mem'
       (acc₀ ++ drainedEmitRecs (canonicalSchedule h) ℓ₀ valOf (ys ++ [y])) := by
-  have hal : (acc₀ ++ drainedEmitRecs (canonicalSchedule h) ℓ₀ valOf ys).length =
-      acc₀.length + ys.length := by
-    simp only [List.length_append, drainedEmitRecs, List.length_mapIdx]
   simp only [drainedEmitRecs, List.mapIdx_append, List.mapIdx_singleton, Nat.zero_add,
     ← List.append_assoc]
-  exact hacc.snoc (fun o wd ha hb => hframe o wd ha (hal ▸ hb)) (hal.symm ▸ hlast)
+  exact hacc.snoc (fun o wd ha hb => hframe o wd ha (by grind [drainedEmitRecs]))
+    (by simpa only [List.length_append, drainedEmitRecs, List.length_mapIdx] using hlast)
 
 section DrainedExt
 
@@ -276,23 +272,18 @@ theorem DrainedExtInfo.readExtSlotLvl_eq {idxExt m : ℕ}
 
 /-- Combine `DrainLocPost` and `DrainWriteEmitPost` at strict-ancestor level `m` into
 `DrainedExtInfo` at `extTab[idxExt]`. -/
-theorem DrainedExtInfo.of_loc_write {idxExt emitIdx m res : ℕ} {h1m : 1 ≤ m} {hm_lt : m < ℓ₀}
-    {s_loc s_we s' : Memory.State} {out : DrainLocOut}
+private theorem DrainedExtInfo.of_loc_write {idxExt emitIdx m res : ℕ} {h1m : 1 ≤ m}
+    {hm_lt : m < ℓ₀} {s_loc s_we s' : Memory.State} {out : DrainLocOut}
     {y : Fin (canonicalSchedule h).paddedUniv} {vy : Fin (canonicalSchedule h).valBound}
     (hloc : DrainLocPost h w base ℓ₀ m hℓ₀ h1m hm_lt st_base vals_pre u₀ y vy mem_base
       s_loc out s_we)
     (hwe : DrainWriteEmitPost h w base ℓ₀ m idxExt emitIdx out.sExt hℓ₀ h1m hm_lt
       st_base.seeds u₀ y vy s_we res s') :
-    DrainedExtInfo h w base ℓ₀ hℓ₀ st_base vals_pre mem_base s'.mem u₀ idxExt y vy m where
-  m_ge_one := h1m
-  m_lt_lvl0 := hm_lt
-  lvl1_case hm1 := by
-    subst m
-    obtain ⟨hc, hmap, hv⟩ := hloc.lvl1_case rfl
-    exact ⟨out.sExt, hc, hmap, hv, by simpa only [↓reduceIte] using hwe.ext_eq⟩
-  inner_case h2m := by
-    obtain ⟨hs, hsl, hv⟩ := hloc.inner_case h2m
-    exact ⟨out.sExt, hs, hsl, hv, by simpa only [Nat.ne_of_gt h2m, ↓reduceIte] using hwe.ext_eq⟩
+    DrainedExtInfo h w base ℓ₀ hℓ₀ st_base vals_pre mem_base s'.mem u₀ idxExt y vy m :=
+  ⟨h1m, hm_lt, fun hm1 => match m, h1m, hm_lt, hwe, hm1, hloc.lvl1_case hm1 with
+      | 1, _, _, hw, rfl, ⟨c, mp, v⟩ => ⟨_, c, mp, v, by simpa only [↓reduceIte] using hw.ext_eq⟩,
+    fun h2 => match hloc.inner_case h2 with
+      | ⟨s, hs, v⟩ => ⟨_, s, hs, v, by simpa only [Nat.ne_of_gt h2, ↓reduceIte] using hwe.ext_eq⟩⟩
 
 /-- Slice congruence for `DrainedExtPrefix` when all slices in
 `[extOff, extOff + ys.length * (4 * descFieldBits P))` agree. -/
@@ -339,7 +330,7 @@ theorem DrainedExtPrefix.snoc {mem' : ℕ → ℕ}
 /-- Derive `SubtreeHarvest.ExtTabValid` for `extLen = ys.length` and
 `count1 = readRootCount tl.fe mem_base u₁.val` from pairwise-distinct drained strict-ancestor
 keys `ys` (no `TreeMemRep` or `RootForestCoreRep` required, since `rootMapOf` already witnesses
-`readRootKey = id1` via `List.find?_some`). -/
+`readRootKey = id1` via `RootStorage.of_rootMapPrefix_eq_some`). -/
 theorem extTabValid_of_drained
     {S_dom : Finset (Fin (canonicalSchedule h).paddedUniv)}
     {sl : Fin (canonicalSchedule h).paddedUniv → ℕ}
@@ -384,12 +375,9 @@ theorem extTabValid_of_drained
         have hss : s₁ = s₂ :=
           (congrArg ExtEntry.sExt hr₁).symm.trans (hs_eq.trans (congrArg ExtEntry.sExt hr₂))
         subst s₂
-        have hk₁ := eq_of_beq (List.find?_some (p := fun i => readRootKey tl.fe mem_base u₁.val i ==
-          (st_base.seeds.idAt 1 le_rfl (h1₀.trans hℓ₀) (ys[i₁]'hi₁)).val) hm₁)
-        have hk₂ := eq_of_beq (List.find?_some (p := fun i => readRootKey tl.fe mem_base u₁.val i ==
-          (st_base.seeds.idAt 1 le_rfl (h1₀.trans hℓ₀) (ys[i₂]'hi₂)).val) hm₂)
         have h1lt : 1 < ℓ₀ := hm1 ▸ hd₁.m_lt_lvl0
-        exact hinj_anc 1 le_rfl h1lt (hanc h1lt hi₁) (hanc h1lt hi₂) (Fin.ext (hk₁.symm.trans hk₂))
+        exact hinj_anc 1 le_rfl h1lt (hanc h1lt hi₁) (hanc h1lt hi₂)
+          (Fin.ext ((of_rootMapPrefix_eq_some hm₁).2.symm.trans (of_rootMapPrefix_eq_some hm₂).2))
       · have h2m : 2 ≤ sl (ys[i₁]'hi₁) := Nat.lt_of_le_of_ne hd₁.m_ge_one (Ne.symm hm1)
         obtain ⟨s₁, _, hsl₁, _, hr₁⟩ := hd₁.inner_case h2m
         obtain ⟨s₂, _, hsl₂, _, hr₂⟩ := hd₂.inner_case h2m
@@ -644,11 +632,11 @@ private theorem DrainRootFrame.trans {w base ℓ₀ accLen wLen : ℕ}
 and `extTab[k]` (`k < wLen`), also returning preservation of slices ending at or before
 `metaRegionOffOf P`, slices ending at or before `itemSlotBitOff buf (accLen + k)`, and prior
 external-table slices in `[extOff, extOff + k * (4 * descFieldBits P))`. -/
-theorem DrainRootFrame.step_slot {w base ℓ₀ accLen wLen k : ℕ}
+private theorem DrainRootFrame.step_slot {w base ℓ₀ accLen wLen k : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {u₀ : Fin ((canonicalSchedule h).numNodes ℓ₀)} {mem₀ mem mem' : ℕ → ℕ}
     (hf : DrainRootFrame h w base ℓ₀ accLen wLen u₀ mem₀ mem)
-    (hcap : accLen + wLen ≤ workMaxSubtreeItems (canonicalSchedule h)) (hk : k < wLen)
+    (hrb : DrainRegionBounds h w base accLen wLen) (hk : k < wLen)
     (hout : ∀ off wd,
       let P := canonicalSchedule h
       let buf := canonicalItemBuf h w base
@@ -667,16 +655,13 @@ theorem DrainRootFrame.step_slot {w base ℓ₀ accLen wLen k : ℕ}
       readBitsAt sb o wd w mem' = readBitsAt sb o wd w mem) ∧
     (∀ o wd, extOff ≤ o → o + wd ≤ extOff + k * (4 * descFieldBits P) →
       readBitsAt sb o wd w mem' = readBitsAt sb o wd w mem) := by
-  have hrb := drain_region_bounds (w := w) (base := base) h hcap
-  obtain ⟨hsi_lo, hsi_hi, hse_hi⟩ := hrb.slot_in_win k hk
-  have hdone_ext := hsi_hi.trans hrb.it_end_ext
-  have hpi o wd (hb : o + wd ≤ itemSlotBitOff (canonicalItemBuf h w base) (accLen + k)) :=
-    hout o wd (Or.inl hb) (Or.inl (hb.trans ((Nat.le_add_right _ _).trans
-      (hdone_ext.trans (Nat.le_add_right _ _)))))
-  exact ⟨hf.trans fun o wd _ hb he => hout o wd (hb.imp (·.trans hsi_lo) hsi_hi.trans)
-      (he.imp (·.trans (Nat.le_add_right _ _)) (Nat.add_le_add_left hse_hi _).trans),
+  obtain ⟨hlo, hhi, heh⟩ := hrb.slot_in_win k hk
+  have hde := hhi.trans hrb.it_end_ext
+  have hpi o wd (hb : o + wd ≤ _) := hout o wd (.inl hb)
+    (.inl (hb.trans ((Nat.le_add_right _ _).trans (hde.trans (Nat.le_add_right _ _)))))
+  exact ⟨hf.trans fun o wd _ hb he => hout o wd (by omega) (by omega),
     fun o wd hb => hpi o wd (hb.trans (hrb.meta_it.trans (Nat.le_add_right _ _))),
-    hpi, fun o wd ha hb => hout o wd (Or.inr (hdone_ext.trans ha)) (Or.inl hb)⟩
+    hpi, fun o wd ha hb => hout o wd (.inr (hde.trans ha)) (.inl hb)⟩
 
 /-- Extract `AgreesStaticWith`, agreement on `[metaRegionOffOf P, workRadixArrOffOf P)`,
 preservation of every staged `workPath` field (`m ≤ depth`, `fld < 4`), and unbounded agreement at
@@ -864,6 +849,9 @@ private structure DrainRootInv (h : ValidRegime U V n R p_min q_min p_max q_max)
 
 section LoopSpec
 
+open TreeSchedule (ancestorAt_refl)
+open TreeSchedule.SeedAssignment (mem_activeAt_iff)
+
 variable {w base padCard ℓ₀ : ℕ} {h : ValidRegime U V n R p_min q_min p_max q_max}
   {h2₀ : 2 ≤ ℓ₀} {hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth}
   {scheme : DynamicMatching.Scheme
@@ -878,20 +866,19 @@ variable {w base padCard ℓ₀ : ℕ} {h : ValidRegime U V n R p_min q_min p_ma
     ((canonicalSchedule h).waitCap ℓ₀)}
   {acc₀ : List (EmittedRec (canonicalSchedule h))} {s_base s₀ : Memory.State}
 
-private theorem drain_step_inv {k res : ℕ} {t s₁ s₂ s₄ : Memory.State}
+private theorem drain_step_inv {res : ℕ} {t s₁ s₂ s₄ : Memory.State}
     {ys : List (Fin (canonicalSchedule h).paddedUniv)}
     {wl wl' : WaitingList ((canonicalSchedule h).idBits ℓ₀) ((canonicalSchedule h).idBits (ℓ₀ - 1))
       ((canonicalSchedule h).waitCap ℓ₀)}
     {y : Fin (canonicalSchedule h).paddedUniv} {hsl1 : 1 ≤ sl y} {hsl_lt : sl y < ℓ₀}
     {wk : DrainWalkOut} {lc : DrainLocOut}
     (hrb : DrainRegionBounds h w base acc₀.length wl₀.entries.length)
-    (hcap : acc₀.length + wl₀.entries.length ≤ workMaxSubtreeItems (canonicalSchedule h))
-    (hk : k < wl₀.entries.length) (hfr₂ : s₂.frontier = s₀.frontier)
+    (hk : ys.length < wl₀.entries.length) (hfr₂ : s₂.frontier = s₀.frontier)
     (hf₂ : DrainRootFrame h w base ℓ₀ acc₀.length wl₀.entries.length u₀ s₀.mem s₂.mem)
-    (hnd : ys.Nodup) (hlen : ys.length = k)
+    (hnd : ys.Nodup)
     (hsub : ys.toFinset ⊆ (st_base.seeds.activeAt S_dom ℓ₀ hℓ₀ u₀).filter fun x => sl x < ℓ₀)
     (hy_W : y ∈ (st_base.seeds.activeAt S_dom ℓ₀ hℓ₀ u₀).filter fun x => sl x < ℓ₀)
-    (hy_nD : y ∉ ys.toFinset) (hwl_len : wl.entries.length = wl₀.entries.length - k)
+    (hy_nD : y ∉ ys.toFinset) (hwl_len : wl.entries.length = wl₀.entries.length - ys.length)
     (hcons : wl.entries = (st_base.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀ y,
       st_base.seeds.idAt (ℓ₀ - 1) (Nat.le_sub_one_of_lt h2₀) ((Nat.sub_le ℓ₀ 1).trans hℓ₀) y) ::
       wl'.entries)
@@ -918,24 +905,22 @@ private theorem drain_step_inv {k res : ℕ} {t s₁ s₂ s₄ : Memory.State}
       s₀.mem s₁ wk s₂)
     (hp₃ : DrainLocPost h w base ℓ₀ (sl y) hℓ₀ hsl1 hsl_lt st_base vals_pre u₀ y (valOf y)
       s_base.mem s₂ lc s₂)
-    (hp₄ : DrainWriteEmitPost h w base ℓ₀ (sl y) k (acc₀.length + k) lc.sExt hℓ₀ hsl1 hsl_lt
-      st_base.seeds u₀ y (valOf y) s₂ res s₄) :
+    (hp₄ : DrainWriteEmitPost h w base ℓ₀ (sl y) ys.length (acc₀.length + ys.length) lc.sExt hℓ₀
+      hsl1 hsl_lt st_base.seeds u₀ y (valOf y) s₂ res s₄) :
     DrainRootInv h w base ℓ₀ h2₀ hℓ₀ st_base vals_pre S_dom sl valOf u₀ wl₀ acc₀ s_base s₀
-      (k + 1) (k + 1, res) s₄ := by
-  subst hlen
-  obtain ⟨hf₄, hbl, hpi, hpe⟩ := hf₂.step_slot hcap hk hp₄.outside_eq
+      (ys.length + 1) (ys.length + 1, res) s₄ := by
+  obtain ⟨hf₄, hbl, hpi, hpe⟩ := hf₂.step_slot hrb hk hp₄.outside_eq
   have hge o wd (ha : metaRegionOffOf (canonicalSchedule h) ≤ o) := (hp₂.outside_eq o wd
-    (AncWaitDisj.of_outside hℓ₀ (Or.inr ha))).trans (hfrm₁ o wd (Or.inr (hwe0.trans ha)))
+    (AncWaitDisj.of_outside hℓ₀ (.inr ha))).trans (hfrm₁ o wd (.inr (hwe0.trans ha)))
   have hfs : (ys ++ [y]).toFinset = insert y ys.toFinset := by grind [List.mem_toFinset]
-  exact ⟨Prod.ext rfl (hp₄.coord.result_eq.trans (Nat.add_assoc _ _ _)),
-    hp₄.coord.frontier_eq.trans hfr₂, hp₄.coord.wf, hp₄.coord.ready, hf₄, ys ++ [y], wl',
+  exact ⟨by grind [hp₄.coord.result_eq], hp₄.coord.frontier_eq.trans hfr₂, hp₄.coord.wf,
+    hp₄.coord.ready, hf₄, ys ++ [y], wl',
     List.nodup_append.mpr ⟨hnd, List.nodup_singleton y, by grind [List.mem_toFinset]⟩, by grind,
     hfs ▸ Finset.insert_subset hy_W hsub, (hrep₁.congr fun o wd ha _ => hp₂.outside_eq o wd
-      fun m h2m hm => Or.inr ((waitSlice_end_le _ w _ h2m (hm.le.trans hℓ₀) hm _).trans
+      fun m h2 hm => .inr ((waitSlice_end_le _ w _ h2 (hm.le.trans hℓ₀) hm _).trans
         ((Nat.le_add_right _ _).trans ha))).congr fun o wd _ hb => hbl o wd (hb.trans hwe0),
-    by grind, hfs ▸ hinv', by grind,
-    fun m h2m hm => hfs ▸ (hp₂.anc_ok m h2m hm).congr fun o wd _ hb =>
-      hbl o wd (hb.trans (waitSlice_bounds_canonical _ w _ m h2m (hm.le.trans hℓ₀) _).2),
+    by grind, hfs ▸ hinv', by grind, fun m h2 hm => hfs ▸ (hp₂.anc_ok m h2 hm).congr fun o d _ b =>
+      hbl o d (b.trans (waitSlice_bounds_canonical _ w _ m h2 (hm.le.trans hℓ₀) _).2),
     emitPrefixOk_snoc_drained hacc (fun o wd ha hb =>
       (hpi o wd hb).trans (hge o wd (hrb.meta_it.trans ha))) hp₄.emitted,
     hdr.snoc (fun o wd ha hb => (hpe o wd ha hb).trans (hge o wd (hrb.meta_ext.trans ha)))
@@ -945,79 +930,76 @@ private theorem drainWaitRootStep_spec {k : ℕ} {t : Memory.State} {cur : ℕ �
     (hctx : DrainWaitRootCtx h w base padCard ℓ₀ h2₀ hℓ₀ scheme st_base counts_pre vals_pre
       S_dom sl valOf u₀ wl₀ acc₀ s_base s₀)
     (hpf : CanonicalPreForestCtx h w) (hU : U ≤ 2 ^ w)
+    (hcap : acc₀.length + wl₀.entries.length ≤ workMaxSubtreeItems (canonicalSchedule h))
     (hrb : DrainRegionBounds h w base acc₀.length wl₀.entries.length)
     (hfr₀ : base + totalSpaceWords h w ≤ s₀.frontier)
     (hsd₀ : SeedsAndDescReady h w base st_base.seeds s₀.mem)
-    (hinj0 : Set.InjOn (st_base.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀)
-      (st_base.seeds.activeAt S_dom ℓ₀ hℓ₀ u₀))
-    (hcnt_tc : readRootCount (canonicalTreeLayout h w base).fe s_base.mem
+    (hcnt : readRootCount (canonicalTreeLayout h w base).fe s_base.mem
       ((canonicalSchedule h).ancestorAt (Nat.one_le_of_lt h2₀) u₀).val ≤
       (canonicalSchedule h).tableCap 1)
+    (hinj0 : Set.InjOn (st_base.seeds.idAt ℓ₀ (Nat.one_le_of_lt h2₀) hℓ₀)
+      (st_base.seeds.activeAt S_dom ℓ₀ hℓ₀ u₀))
     (hk : k < wl₀.entries.length)
     (hi : DrainRootInv h w base ℓ₀ h2₀ hℓ₀ st_base vals_pre S_dom sl valOf u₀ wl₀ acc₀
       s_base s₀ k cur t) :
-    let P := canonicalSchedule h
-    let env := canonicalDrainWaitEnv h w base ℓ₀ (Nat.one_le_of_lt h2₀) u₀
-    let we0 := nodeWaitEnv P w (canonicalTreeLayout h w base).mm.streamBase ℓ₀ u₀.val
-    DrainWaitRootStepPre w ((env, we0), cur) t ∧
-    Memory.FramedTriple w t (drainWaitRootStepProg ((env, we0), cur))
-      (drainWaitRootStepCost P ℓ₀) (queryModSet h w base)
+    DrainWaitRootStepPre w ((canonicalDrainWaitEnv h w base ℓ₀ (Nat.one_le_of_lt h2₀) u₀,
+      nodeWaitEnv (canonicalSchedule h) w (canonicalTreeLayout h w base).mm.streamBase ℓ₀ u₀.val),
+      cur) t ∧
+    Memory.FramedTriple w t (drainWaitRootStepProg
+      ((canonicalDrainWaitEnv h w base ℓ₀ (Nat.one_le_of_lt h2₀) u₀,
+        nodeWaitEnv (canonicalSchedule h) w (canonicalTreeLayout h w base).mm.streamBase ℓ₀ u₀.val),
+        cur))
+      (drainWaitRootStepCost (canonicalSchedule h) ℓ₀) (queryModSet h w base)
       (DrainRootInv h w base ℓ₀ h2₀ hℓ₀ st_base vals_pre S_dom sl valOf u₀ wl₀ acc₀
         s_base s₀ (k + 1)) := by
-  intro P env we0
-  rw [hi.cur_eq]
-  obtain ⟨ys, wl, hnd, hlen, hsub, hrep, hwl_len, hinv, hp, hanc, hacc, hdr⟩ := hi.state
-  have hfr_f := canonical_forest_frontier (hfr₀.trans_eq hi.fr_eq.symm)
-  have hwe0 := (waitSlice_bounds_canonical P w we0.streamBase ℓ₀ h2₀ hℓ₀ u₀).2
-  have hne := Finset.card_pos.mp ((Nat.sub_pos_of_lt hk).trans_eq (wl.card_dom.trans hwl_len).symm)
-  obtain ⟨y, wl', hy_W, hy_nD, hpop, hcons, hinv'⟩ := hinv.pop hinj0 hne
-  obtain ⟨hy_act, hsl_lt⟩ := Finset.mem_filter.mp hy_W
-  obtain ⟨hsl1, hq_y⟩ := hctx.query_wait y hy_act hsl_lt
-  obtain ⟨_, s₁, hr₁, hs₁, hwp_eq, hmod₁, hp₁, hwf₁⟩ := ((waitPop_framedTriple (w := w) rfl hi.wf
-    hrep (hwe0.trans_lt hrb.meta_lt_fbo) hfr_f hne).wellFormed hi.wf).exists_eq
+  obtain ⟨rfl, hfr, hwf, hrd, hf₀, ys, wl, hnd, rfl, hsb, hrp, hwl, hiv, hp, hanc, hacc, hdr⟩ := hi
+  have hfr_f := canonical_forest_frontier (hfr₀.trans_eq hfr.symm)
+  have hwe0 := (waitSlice_bounds_canonical _ w 0 ℓ₀ h2₀ hℓ₀ u₀).2
+  have hne := Finset.card_pos.mp ((Nat.sub_pos_of_lt hk).trans_eq (wl.card_dom.trans hwl).symm)
+  obtain ⟨y, wl', hyW, hyn, hpop, hcons, hiv'⟩ := hiv.pop hinj0 hne
+  obtain ⟨hya, hlt⟩ := Finset.mem_filter.mp hyW
+  obtain ⟨h1, hqy⟩ := hctx.query_wait y hya hlt
+  obtain ⟨_, s₁, hr₁, hs₁, hwp_eq, hmod₁, hp₁, hwf₁⟩ := ((waitPop_framedTriple (w := w) rfl hwf
+    hrp (hwe0.trans_lt hrb.meta_lt_fbo) hfr_f hne).wellFormed hwf).exists_eq
   simp only [nodeWaitEnv, hpop] at hp₁
-  obtain ⟨hfr₁, hout₁, hrep₁, hfrm₁⟩ := hp₁
-  have hf₁ := hi.frame.trans fun o wd hw _ _ => hfrm₁ o wd (P.ancestorAt_refl u₀ ▸ hw ℓ₀ h2₀ le_rfl)
-  obtain ⟨hagr₁, _, hwp₁, _⟩ := hf₁.regions hℓ₀ hctx.emit_cap (hfr₁.trans hi.fr_eq) hwf₁
-  obtain ⟨hwk_pre, hwk_ft⟩ := drainAncWalk_spec hU (hfr_f.trans_eq hfr₁.symm) hwf₁
+  obtain ⟨hfr₁, rfl, hrp₁, hfm₁⟩ := hp₁
+  have hf₁ := hf₀.trans fun o d hw _ _ => hfm₁ o d (ancestorAt_refl _ u₀ ▸ hw ℓ₀ h2₀ le_rfl)
+  obtain ⟨hagr₁, _, hwp₁, _⟩ := hf₁.regions hℓ₀ hcap (hfr₁.trans hfr) hwf₁
+  obtain ⟨pwk, hwk_ft⟩ := drainAncWalk_spec hU (hfr_f.trans_eq hfr₁.symm) hwf₁
     (hsd₀.descRep.congr fun o _ hb => hagr₁.low_bits o _ (hb.trans hpf.desc_le_wait)) hℓ₀ u₀
-    (fun m h2m hm => (hwp₁ m (hm.le.trans hℓ₀) 0 (by decide)).trans (hctx.wp_nodes m h2m hm))
-    (fun m h2m hm => hctx.inj_le m h2m hm.le)
-    (fun m h2m hm => (hanc m h2m hm).congr_of_wait_ne h2₀ hℓ₀ u₀ hm.ne hfrm₁) hy_act hy_nD hsl1
-    hsl_lt
+    (fun m h2 hm => (hwp₁ m (hm.le.trans hℓ₀) 0 (by decide)).trans (hctx.wp_nodes m h2 hm))
+    (fun m h2 hm => hctx.inj_le m h2 hm.le)
+    (fun m h2 hm => (hanc m h2 hm).congr_of_wait_ne h2₀ hℓ₀ u₀ hm.ne hfm₁) hya hyn h1 hlt
   obtain ⟨wk, s₂, hr₂, hs₂, hwk_eq, hmod₂, hp₂⟩ := hwk_ft.exists_eq
-  have hf₂ := hf₁.trans fun o wd hw _ _ => hp₂.outside_eq o wd fun m h2m hm => hw m h2m hm.le
-  have hfr₂ := hp₂.frontier_eq.trans (hfr₁.trans hi.fr_eq)
-  obtain ⟨hagr₂, _, _, hhi₂⟩ := hf₂.regions hℓ₀ hctx.emit_cap hfr₂ hp₂.wf
-  obtain ⟨hlc_pre, hlc_ft⟩ := drainLocateAnc_spec hℓ₀ hsl1 hsl_lt
-    (hctx.base_ctx.of_frame hagr₂ hhi₂) hq_y hp₂.result_lvl hp₂.result_id hp₂.result_node
+  have hf₂ := hf₁.trans fun o wd hw _ _ => hp₂.outside_eq o wd fun m h2 hm => hw m h2 hm.le
+  have hfr₂ := hp₂.frontier_eq.trans (hfr₁.trans hfr)
+  obtain ⟨hagr₂, _, _, hhi₂⟩ := hf₂.regions hℓ₀ hcap hfr₂ hp₂.wf
+  obtain ⟨plc, hlc_ft⟩ := drainLocateAnc_spec hℓ₀ h1 hlt
+    (hctx.base_ctx.of_frame hagr₂ hhi₂) hqy hp₂.result_lvl hp₂.result_id hp₂.result_node
   obtain ⟨lc, s₃, hr₃, hs₃, hlc_eq, _, hp₃⟩ := hlc_ft.exists_eq
   obtain rfl : s₃ = s₂ := hp₃.state_eq
-  have hsd₂ := hsd₀.congr hU (clmul_of_stream_modifies hU (hfr₀.trans_eq hi.fr_eq.symm)
-    hi.ready.clmulRep (hmod₁.trans hmod₂)) fun o wd hb => hagr₂.low_bits o wd (hb.trans hrb.alt_w)
-  obtain ⟨hwe_pre, hwe_ft⟩ := drainWriteAndEmit_spec hU (hfr₀.trans_eq hfr₂.symm) hp₂.wf hsd₂ hℓ₀
-    u₀ hsl1 hsl_lt (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hy_act).2 (valOf y)
-    (hp₃.sExt_lt_tableCap hcnt_tc) ((hk.trans_le wl₀.len_le).trans
-      (Nat.lt_add_of_pos_right Nat.two_pos)) ((Nat.add_lt_add_left hk _).trans_le hctx.emit_cap)
+  have hsd₂ := hsd₀.congr hU (clmul_of_stream_modifies hU (hfr₀.trans_eq hfr.symm)
+    hrd.clmulRep (hmod₁.trans hmod₂)) fun o wd hb => hagr₂.low_bits o wd (hb.trans hrb.alt_w)
+  obtain ⟨pwe, hwe_ft⟩ := drainWriteAndEmit_spec (emitIdx := acc₀.length + ys.length) hU
+    (hfr₀.trans_eq hfr₂.symm) hp₂.wf hsd₂ hℓ₀ u₀ h1 hlt (mem_activeAt_iff.mp hya).2 (valOf y)
+    (hp₃.sExt_lt_tableCap hcnt) (Nat.lt_add_right 2 (hk.trans_le wl₀.len_le)) (by omega)
   obtain ⟨_, _, _, _, hwe_eq, _, hp₄⟩ := hwe_ft.exists_eq
-  rw [← hp₂.node_or_root, ← hp₂.result_id, ← hp₃.quot_eq, ← hp₃.val_eq] at hwe_pre hwe_eq
-  simp only [← hp₂.result_lvl] at hwe_pre hwe_eq
+  rw [← hp₂.node_or_root, ← hp₂.result_id, ← hp₃.quot_eq, ← hp₃.val_eq] at pwe hwe_eq
+  simp only [← hp₂.result_lvl] at pwe hwe_eq
   refine ⟨?_, ?_⟩
-  · simp only [DrainWaitRootStepPre, env, we0, P, canonicalDrainWaitEnv, mkDrainWaitEnv,
+  · simp only [DrainWaitRootStepPre, canonicalDrainWaitEnv, mkDrainWaitEnv,
       mkCanonicalSlotDecodeCfg, canonicalEmitCoordEnv] at hr₃ hs₃ ⊢
-    simp only [hr₁, hs₁, hout₁, hr₂, hs₂, hr₃, hs₃]
-    exact ⟨Nat.one_le_of_lt h2₀, ((Nat.succ_le_of_lt hk).trans (hrb.wLen_le_fbo hpf.fb_pos))
-      |>.trans_lt hpf.fit_fbo, ⟨forestBitOffOf P, wl, rfl, hne, hrep, hwe0.trans_lt hrb.meta_lt_fbo,
-      hpf.fit_fbo, hfr_f⟩, hwk_pre, hlc_pre, hwe_pre⟩
-  · have hcost : drainStepDownCost P wk.lvl ℓ₀ ≤ drainStepDownCost P 1 ℓ₀ :=
-      Finset.sum_le_sum_of_subset (Finset.Ico_subset_Ico_left (hsl1.trans_eq hp₂.result_lvl.symm))
-    have hwp_S := (hout₁ ▸ hwp_eq).frame_mono (S' := queryModSet h w base) Set.subset_union_right
-    have hwk_S := hwk_eq.frame_mono (S' := queryModSet h w base) Set.subset_union_right
-    clear hwp_eq hwk_ft hwk_eq hlc_ft hwe_ft
-    dsimp only [drainWaitRootStepProg, drainWaitRootStepCost, P] at hcost ⊢
+    simp only [hr₁, hs₁, hr₂, hs₂, hr₃, hs₃]
+    exact ⟨by omega, (Nat.le_trans hk (hrb.wLen_le_fbo hpf.fb_pos)).trans_lt hpf.fit_fbo,
+      ⟨_, wl, rfl, hne, hrp, hwe0.trans_lt hrb.meta_lt_fbo, hpf.fit_fbo, hfr_f⟩, pwk, plc, pwe⟩
+  · have hcost : drainStepDownCost (canonicalSchedule h) wk.lvl ℓ₀ ≤ drainStepDownCost _ 1 ℓ₀ :=
+      Finset.sum_le_sum_of_subset (Finset.Ico_subset_Ico_left (h1.trans_eq hp₂.result_lvl.symm))
+    replace hwp_eq := hwp_eq.frame_mono (S' := queryModSet h w base) Set.subset_union_right
+    replace hwk_eq := hwk_eq.frame_mono (S' := queryModSet h w base) Set.subset_union_right
+    dsimp only [drainWaitRootStepProg, drainWaitRootStepCost]
     framed_walk
-    exact drain_step_inv hrb hctx.emit_cap hk hfr₂ hf₂ hnd hlen hsub hy_W hy_nD hwl_len hcons hinv'
-      hp hrep₁ hwe0 hfrm₁ hacc hdr hp₂ hp₃ hp₄
+    exact drain_step_inv hrb hk hfr₂ hf₂ hnd hsb hyW hyn hwl hcons hiv' hp hrp₁ hwe0 hfm₁ hacc hdr
+      hp₂ hp₃ hp₄
 
 /-- Canonical specification for `drainWaitRootLoopGenProg`: pops all `wl₀.entries.length` entries
 from `WaitingList(ℓ₀, u₀)` (`2 ≤ ℓ₀ ≤ depth`), walks each down its strict-ancestor chain, records
@@ -1037,34 +1019,26 @@ theorem drainWaitRootLoop_spec
       (drainWaitRootStepCost P ℓ₀ * wl₀.entries.length) (queryModSet h w base)
       (DrainWaitRootPost h w base ℓ₀ h2₀ hℓ₀ st_base vals_pre S_dom sl valOf u₀ wl₀ acc₀
         s_base s₀) := by
-  intro P arg
-  have hbc := hctx.base_ctx
+  have bc := hctx.base_ctx
   have hrb := drain_region_bounds (w := w) (base := base) h hctx.emit_cap
-  have hsd₀ := (SeedsAndDescReady.of_treeMemRep hbc.rep_base).congr hbc.u_le hctx.clmul_rep
-    fun o wd hb => hbc.agrees.low_bits o wd (hb.trans hrb.alt_w)
-  have ⟨_, hcb, _⟩ := hbc.rep_base.rootRep
-  obtain ⟨hsafe, hft⟩ := FramedTriple.iterate
-    (DrainRootInv h w base ℓ₀ h2₀ hℓ₀ st_base vals_pre S_dom sl valOf u₀ wl₀ acc₀ s_base s₀)
-    ⟨rfl, rfl, hbc.agrees.wf, hsd₀, fun _ _ _ _ _ => rfl, [], wl₀, List.nodup_nil, rfl,
-      Finset.empty_subset _, hctx.wl0_rep, Nat.sub_zero _, hctx.wl0_inv, rfl,
+  have hsd₀ := (SeedsAndDescReady.of_treeMemRep bc.rep_base).congr bc.u_le hctx.clmul_rep
+    fun o wd hb => bc.agrees.low_bits o wd (hb.trans hrb.alt_w)
+  have ⟨_, hcb, _⟩ := bc.rep_base.rootRep
+  simp only [drainWaitRootLoopGenProg, drainWaitRootIterProg, bind_pure_comp]
+  refine (FramedTriple.iterate _ ⟨rfl, rfl, bc.agrees.wf, hsd₀, fun _ _ _ _ _ => rfl,
+      [], wl₀, .nil, rfl, Finset.empty_subset _, hctx.wl0_rep, Nat.sub_zero _, hctx.wl0_inv, rfl,
       fun m h2m hm => match hctx.anc_init m h2m hm with | ⟨_, r, i⟩ => AncWaitAt.of_empty r i,
-      by simpa only [drainedEmitRecs, List.mapIdx_nil, List.append_nil] using hctx.acc_ok,
-      fun _ hi => nomatch hi⟩
-    (fun k hk cur t hi _ => drainWaitRootStep_spec hctx (canonical_preForest_ctx h hbc.u_le)
-      hbc.u_le hrb (hbc.fr_base.trans_eq hbc.agrees.fr_eq.symm) hsd₀
-      (P.ancestorAt_refl u₀ ▸ hctx.inj_le ℓ₀ h2₀ le_rfl)
-      (rootCount_le_tc hcb (P.ancestorAt (Nat.one_le_of_lt h2₀) u₀).isLt) hk hi) (fun _ _ i _ => i)
-  refine ⟨hsafe, ?_⟩
-  simp only [drainWaitRootLoopGenProg, drainWaitRootIterProg, arg, bind_pure_comp]
-  refine FramedTriple.map Prod.snd (hft.mono le_rfl fun _ _ hi => ?_)
+      (List.append_nil acc₀).symm ▸ hctx.acc_ok, fun _ hi => nomatch hi⟩
+    (fun _ hk _ _ hi _ => drainWaitRootStep_spec hctx (canonical_preForest_ctx h bc.u_le) bc.u_le
+      hctx.emit_cap hrb (bc.fr_base.trans_eq bc.agrees.fr_eq.symm) hsd₀
+      (rootCount_le_tc hcb (Fin.isLt _)) (ancestorAt_refl _ u₀ ▸ hctx.inj_le ℓ₀ h2₀ le_rfl) hk hi)
+    fun _ _ hi _ => ?_).imp_right (FramedTriple.map Prod.snd)
   obtain ⟨ys, wl, hnd, hlen, hsub, hrep, hwl_len, hinv, hp, hanc, hacc, hdr⟩ := hi.state
   have hnil := List.eq_nil_of_length_eq_zero (hwl_len.trans (Nat.sub_self _))
   obtain ⟨hweq, hys⟩ := hinv.eq_empty_of_nil hsub hnil
-  exact ⟨congrArg Prod.snd hi.cur_eq,
-    hbc.agrees.trans (hi.frame.regions hℓ₀ hctx.emit_cap hi.fr_eq hi.wf).1, hi.ready,
-    by simpa only [← hweq] using hrep, fun m h2m hm => hys ▸ hanc m h2m hm,
-    ⟨ys, hnd, hlen, hys, hacc, hdr, by simpa only [hnil, List.map_nil, List.append_nil] using hp⟩,
-    hi.frame⟩
+  exact ⟨congrArg Prod.snd hi.cur_eq, bc.agrees.trans (hi.frame.regions hℓ₀ hctx.emit_cap
+    hi.fr_eq hi.wf).1, hi.ready, by simpa only [← hweq] using hrep,
+    fun m h2m hm => hys ▸ hanc m h2m hm, ⟨ys, hnd, hlen, hys, hacc, hdr, by grind⟩, hi.frame⟩
 
 end LoopSpec
 
@@ -1120,7 +1094,7 @@ private theorem witness_root_insert_one {w : ℕ}
   rcases hmap : rootMapOf (canonicalTreeLayout h w 0).fe s₁.mem u₁.val id1.val with _ | sExt
   · simp only [hmap, Option.map_some, Option.map_none, reduceCtorEq] at hqm
   rw [hmap] at hqm
-  have hs_cnt := List.mem_range.mp (List.mem_of_find?_eq_some hmap)
+  have hs_cnt := (of_rootMapPrefix_eq_some hmap).1
   have hcnt1 : readRootCount fe s₁.mem u₁.val = 1 := by
     rw [hrep₁.count_eq_card_dom u₁, Function.update_self, StorageTable.dom_insert,
       StorageTable.dom_empty, Finset.card_insert_of_notMem (Finset.notMem_empty _),
@@ -1175,7 +1149,8 @@ private example :
   obtain ⟨_, s₂, _, _, _, _, hp₂⟩ := hwe_ft.exists_eq
   have hcap1 : 0 + 1 ≤ workMaxSubtreeItems P := by simpa only [Nat.zero_add] using hpf.wm_pos
   obtain ⟨hfrm, _, _, hpe⟩ := DrainRootFrame.step_slot (ℓ₀ := 2) (u₀ := u₀)
-    (fun _ _ _ _ _ => rfl) hcap1 Nat.zero_lt_one (fun o wd _ he => hp₂.outside_eq o wd he)
+    (fun _ _ _ _ _ => rfl) (drain_region_bounds h hcap1) Nat.zero_lt_one
+    (fun o wd _ he => hp₂.outside_eq o wd he)
   obtain ⟨hagr, _, _, hhi⟩ := hfrm.regions h2 hcap1 hp₂.frontier_eq hp₂.wf
   have hdesc₂ := hdesc₀.congr fun o _ hb =>
     (hagr.low_bits o _ (hb.trans hpf.desc_le_wait)).trans (hout₁ o _ (hb.trans hpf.desc_le_fbo))
@@ -1239,7 +1214,8 @@ private example :
   obtain ⟨_, s₁, _, _, _, _, hp₁⟩ := hwe_ft.exists_eq
   have hcap1 : 0 + 1 ≤ workMaxSubtreeItems P := by simpa only [Nat.zero_add] using hpf.wm_pos
   obtain ⟨hfrm, _, _, _⟩ := DrainRootFrame.step_slot (ℓ₀ := 3) (u₀ := ⟨0, P.numNodes_pos 3⟩)
-    (fun _ _ _ _ _ => rfl) hcap1 Nat.zero_lt_one (fun o wd _ he => hp₁.outside_eq o wd he)
+    (fun _ _ _ _ _ => rfl) (drain_region_bounds h hcap1) Nat.zero_lt_one
+    (fun o wd _ he => hp₁.outside_eq o wd he)
   obtain ⟨hagr, _, _, _⟩ := hfrm.regions h3d hcap1 hp₁.frontier_eq hp₁.wf
   have hdesc₁ := hdesc₀.congr fun o _ hb => hagr.low_bits o _ (hb.trans hpf.desc_le_wait)
   have hj : readExtSlotLvl (mkCanonicalSlotDecodeCfg h w 0 3 0 0) s₁.mem 0 = 2 :=

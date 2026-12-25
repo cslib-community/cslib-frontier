@@ -41,8 +41,9 @@ theorems from `NodeSeeds`.
 
 ## Main results
 
-* `WaitingList.lookup_push`, `WaitingList.lookup_remove`, `WaitingList.lookup_pop_snd`: exact
-  `Function.update` equations for waiting-list operations (`Algorithm 3`).
+* `WaitingList.lookup_push`, `WaitingList.lookup_remove`, `WaitingList.lookup_pop_snd`,
+  `WaitingList.popEntry_eq_head`, `WaitingList.entries_pop_snd`: exact `Function.update` equations
+  for waiting-list operations (`Algorithm 3`) and head/tail equations for `WaitingList.pop`.
 * `StorageTable.query_overwrite`, `StorageTable.query_insert`, `StorageTable.query_delete`,
   `StorageTable.query_replace`, `StorageTable.query_ofFinset`: exact `Function.update` equations for
   storage-table operations.
@@ -211,6 +212,23 @@ theorem pop_eq_head_remove (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonem
 abbrev popEntry (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
     Fin (2 ^ I_cur) × Fin (2 ^ I_prev) :=
   (w.pop hne).1
+
+/-- `WaitingList.popEntry` returns the head of `w.entries`. -/
+theorem popEntry_eq_head (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
+    w.popEntry hne = w.entries.head (mt w.entries_eq_nil_iff_dom_empty.mp hne.ne_empty) := by
+  rfl
+
+/-- `WaitingList.pop` leaves exactly `w.entries.tail` in order. -/
+theorem entries_pop_snd (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
+    (w.pop hne).2.entries = w.entries.tail := by
+  obtain ⟨hd, rest, hent⟩ :=
+    List.exists_cons_of_ne_nil (mt w.entries_eq_nil_iff_dom_empty.mp hne.ne_empty)
+  have hnd := w.nodup_fst
+  rw [hent, List.map_cons, List.nodup_cons] at hnd
+  rw [w.pop_eq_head_remove, w.entries_remove]
+  simp only [hent, List.head_cons, List.tail_cons, List.filter_cons, bne_self_eq_false,
+    Bool.false_eq_true, ↓reduceIte, List.filter_eq_self, bne_iff_ne]
+  exact fun q hq he => hnd.1 (List.mem_map.mpr ⟨q, hq, he⟩)
 
 theorem pop_fst_mem_dom (w : WaitingList I_cur I_prev cap) (hne : w.dom.Nonempty) :
     (w.popEntry hne).1 ∈ w.dom :=

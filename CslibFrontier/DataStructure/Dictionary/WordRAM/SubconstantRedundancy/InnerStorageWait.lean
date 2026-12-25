@@ -1238,11 +1238,10 @@ theorem waitPop_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
   subst hew
   have hw_pos : 0 < e.w := hrep.w_pos
   have hcnt_pos : 0 < wl.entries.length := wait_len_pos_of_nonempty hne
-  have hhd_eq : (wl.pop hne).1 = wl.entries[0] := by
-    rw [WaitingList.pop_eq_head_remove, List.head_eq_getElem]
-  have hentries : (wl.pop hne).2.entries = wl.entries.eraseIdx 0 := by
-    rw [WaitingList.pop_eq_head_remove, WaitingList.entries_remove, List.head_eq_getElem]
-    exact filter_ne_eq_eraseIdx_of_nodup_fst wl.entries _ 0 hcnt_pos wl.nodup_fst rfl
+  have hhd_eq : (wl.pop hne).1 = wl.entries[0] :=
+    (wl.popEntry_eq_head hne).trans (List.head_eq_getElem _)
+  have hentries : (wl.pop hne).2.entries = wl.entries.eraseIdx 0 :=
+    (wl.entries_pop_snd hne).trans List.eraseIdx_zero.symm
   rcases hpop : wl.pop hne with ⟨⟨kPop, vPop⟩, wl'⟩
   rw [hpop] at hhd_eq hentries
   dsimp only [waitPopGenProg] at hhd_eq hentries ⊢

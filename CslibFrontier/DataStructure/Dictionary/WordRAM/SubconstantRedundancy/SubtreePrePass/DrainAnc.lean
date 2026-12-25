@@ -224,23 +224,15 @@ theorem WaitListActiveInv.pop
   have hpe : wl.popEntry hne = (seeds.idAt m (Nat.one_le_of_lt h2m) hmd y,
       seeds.idAt (m - 1) (Nat.le_sub_one_of_lt h2m) ((Nat.sub_le m 1).trans hmd) y) :=
     Prod.ext hy_id.symm hy_prev
-  have hpop := wl.pop_eq_head_remove hne
-  have hhd_eq : wl.entries.head (mt wl.entries_eq_nil_iff_dom_empty.mp hne.ne_empty) =
-      wl.popEntry hne := (congrArg Prod.fst hpop).symm
-  refine ⟨y, wl.remove (seeds.idAt m (Nat.one_le_of_lt h2m) hmd y), hy_W, hy_nD, ?_, ?_,
+  have hpop : wl.pop hne = ((seeds.idAt m (Nat.one_le_of_lt h2m) hmd y,
+      seeds.idAt (m - 1) (Nat.le_sub_one_of_lt h2m) ((Nat.sub_le m 1).trans hmd) y),
+      wl.remove (seeds.idAt m (Nat.one_le_of_lt h2m) hmd y)) := by
+    simpa only [← wl.popEntry_eq_head hne, hpe] using wl.pop_eq_head_remove hne
+  have htail := (congrArg (fun p => p.2.entries) hpop).symm.trans (wl.entries_pop_snd hne)
+  exact ⟨y, wl.remove (seeds.idAt m (Nat.one_le_of_lt h2m) hmd y), hy_W, hy_nD, hpop,
+    (List.cons_head_tail (mt wl.entries_eq_nil_iff_dom_empty.mp hne.ne_empty)).symm.trans
+      (congrArg₂ List.cons ((wl.popEntry_eq_head hne).symm.trans hpe) htail.symm),
     hinv.remove hinj (Finset.mem_filter.mp hy_W).1⟩
-  · dsimp only at hpop
-    rw [hpop, hhd_eq, hpe]
-  · have hnd := wl.nodup_fst
-    rcases hent : wl.entries with _ | ⟨hd, rest⟩
-    · exact absurd (wl.entries_eq_nil_iff_dom_empty.mp hent) hne.ne_empty
-    · have hhd : hd = (seeds.idAt m (Nat.one_le_of_lt h2m) hmd y,
-          seeds.idAt (m - 1) (Nat.le_sub_one_of_lt h2m) ((Nat.sub_le m 1).trans hmd) y) := by
-        simpa only [hent, List.head_cons, hpe] using hhd_eq
-      rw [wl.entries_remove, hent, hhd, List.filter_cons, bne_self_eq_false,
-        ite_eq_right Bool.false_ne_true, List.filter_eq_self.mpr]
-      rw [hent, hhd, List.map_cons, List.nodup_cons] at hnd
-      exact fun q hq => bne_iff_ne.mpr fun he => hnd.1 (List.mem_map.mpr ⟨q, hq, he⟩)
 
 /-- Once `wl.entries = []`, a waiting list satisfying `WaitListActiveInv` with `D` contained in the
 waiting set equals `WaitingList.empty` and has drained the entire waiting set. -/
