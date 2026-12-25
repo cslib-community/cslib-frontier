@@ -8,15 +8,9 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.BQP.Classical
-import CslibFrontier.Computability.Complexity.Classes.QIP.Amplification
-import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
-import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU
 import CslibFrontier.Computability.Complexity.Classes.QIP.FixedPointMMWU.Space
 import CslibFrontier.Computability.Complexity.Classes.QIP.IP
-import CslibFrontier.Computability.Complexity.Classes.QIP.MatrixWeightsSDP
-import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
 import CslibFrontier.Computability.Complexity.Classes.QIP.PerfectCompleteness
-import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
 import CslibFrontier.Computability.Complexity.Classes.QIP.UniformBridge
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization.Internal.UnitaryHelpers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.NatPow
