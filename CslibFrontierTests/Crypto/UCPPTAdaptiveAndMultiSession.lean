@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSession
@@ -1241,14 +1240,13 @@ private theorem witness_lift_and_parFin2 :
       d.codec 0 ∅ = fin2PiCodec (S := fun j => (M j 0 ∅).State) (d0.codec 0 ∅) (d1.codec 0 ∅) ∧
       d.growth ⟨0, 0, ∅⟩ [] = 2 * (d0.growth ⟨0, 0, ∅⟩ [] + d1.growth ⟨0, 0, ∅⟩ []) ∧
       (∀ (c : (j : Fin 2) → WordCodec PUnit) (s : (j : Fin 2) → PUnit),
-        ((c 0).enc (s 0)).length ≤ ((finPiCodec c).enc s).length ∧
         ((finPiCodec c).enc (Function.update s 0 PUnit.unit)).length ≤
           ((finPiCodec c).enc s).length + 2 * 0)) := by
   refine ⟨isCostBounded_liftHetMultiParty hetSubParty hetSubNet (.pure true 0),
     isCostBounded_liftMultiParty _ _ (.pure true 0), ?_⟩
   intro M iE d0 d1 d
   exact ⟨parFin2Cert_codec d0 d1 0 ∅, parFin2Cert_growth d0 d1 ⟨0, 0, ∅⟩ [], fun c s =>
-    ⟨finPiCodec_entry_le c s 0, length_finPiCodec_update_le c s 0 PUnit.unit (by simp)⟩⟩
+    length_finPiCodec_update_le c s 0 PUnit.unit (by simp)⟩
 
 private theorem witness_kernel_step_maps :
     let M : Machine OracleSpec.empty (fun _ : Unit => Bool) :=

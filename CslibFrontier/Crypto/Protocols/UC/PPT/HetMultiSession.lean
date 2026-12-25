@@ -14,9 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
-import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Tactic.RealizePPT
 
@@ -48,15 +46,12 @@ strict-PPT word-model predicates and the call-budget predicates (`PolyBounded`) 
   `Cslib.Crypto.Protocols.UC.multiHybridWrapCert`: lift a `PPTCertificate` through
   `pkgMultiHybridWrap` / `multiHybridWrap` onto `WordPort.hetMultiNet` or compatible homogeneous
   network ports.
-* `Cslib.Crypto.Protocols.UC.finPiCodec`, `Cslib.Crypto.Protocols.UC.fin2PiCodec`,
+* `Cslib.Crypto.Protocols.UC.fin2PiCodec`,
   `Cslib.Crypto.Protocols.UC.parFinDepCert`, `Cslib.Crypto.Protocols.UC.parFin2Cert`:
-  canonical-order `Fin m` / `Fin 2` state codecs and `SSP.parFinDep` `PPTCertificate` combinators.
+  two-session specialization of `finPiCodec` and `SSP.parFinDep` `PPTCertificate` combinators.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.finPiCodec_entry_le`,
-  `Cslib.Crypto.Protocols.UC.length_finPiCodec_update_le`: entry-prefix and single-update growth
-  bounds for `finPiCodec`.
 * `Cslib.Crypto.Protocols.UC.isCostBounded_liftHetMultiParty`,
   `Cslib.Crypto.Protocols.UC.isCostBounded_liftMultiParty`: transport `requestCost` bounds through
   `liftHetMultiParty` and `liftMultiParty`.
@@ -802,95 +797,10 @@ theorem isCostBounded_liftMultiParty {m n : ℕ} {SubIn SubOut NQ NR : Type} {α
 
 section FinPiCert
 
-/-- Word codec for a dependent `Fin m`-indexed state family, storing each entry's bitstring in
-canonical index order via `encFinFn m encBits`. -/
-def finPiCodec {m : ℕ} {S : Fin m → Type} (c : (j : Fin m) → WordCodec (S j)) :
-    WordCodec ((j : Fin m) → S j) where
-  enc := ⟨fun s => encFinFn m encBits (fun j => (c j).enc (s j)), fun s₁ s₂ h => by
-    have hw := (encFinFn m encBits).injective h
-    funext j
-    exact (c j).enc.injective (congrFun hw j)⟩
-  decode w j := (c j).decode ((Decoder.finFn m Decoder.bits).decode w j)
-  decode_enc s := by
-    funext j
-    change (c j).decode ((Decoder.finFn m Decoder.bits).decode
-      (encFinFn m encBits fun i => (c i).enc (s i)) j) = s j
-    rw [(Decoder.finFn m Decoder.bits).decode_enc]
-    exact (c j).decode_enc (s j)
-
 /-- Two-session specialization of `finPiCodec`. -/
 abbrev fin2PiCodec {S : Fin 2 → Type} (c0 : WordCodec (S 0)) (c1 : WordCodec (S 1)) :
     WordCodec ((j : Fin 2) → S j) :=
   finPiCodec fun j : Fin 2 => match j with | ⟨0, _⟩ => c0 | ⟨1, _⟩ => c1
-
-private theorem finPiCodec_enc_update {m : ℕ} {S : Fin m → Type} (c : (j : Fin m) → WordCodec (S j))
-    (s : (j : Fin m) → S j) (j : Fin m) (v : S j) :
-    (finPiCodec c).enc (Function.update s j v) =
-      encFinFn m encBits (Function.update (fun i => (c i).enc (s i)) j ((c j).enc v)) := by
-  refine congrArg (encFinFn m encBits) (funext fun i => ?_)
-  by_cases h : i = j
-  · subst h; simp only [Function.update_self]
-  · simp only [Function.update_of_ne h]
-
-/-- Each entry's encoded word length is bounded by the full `finPiCodec` word length. -/
-theorem finPiCodec_entry_le {m : ℕ} {S : Fin m → Type} (c : (j : Fin m) → WordCodec (S j))
-    (s : (j : Fin m) → S j) (j : Fin m) :
-    ((c j).enc (s j)).length ≤ ((finPiCodec c).enc s).length := by
-  change ((c j).enc (s j)).length ≤ (encFinFn m encBits fun i => (c i).enc (s i)).length
-  rw [length_encFinFn]
-  have hj := Finset.single_le_sum (f := fun i : Fin m => 2 * ((c i).enc (s i)).length + 1)
-    (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
-  dsimp only [encBits_apply]
-  omega
-
-/-- Updating entry `j` of a `finPiCodec` table grows the encoded state by at most twice that
-entry's growth. -/
-theorem length_finPiCodec_update_le {m : ℕ} {S : Fin m → Type} (c : (j : Fin m) → WordCodec (S j))
-    (s : (j : Fin m) → S j) (j : Fin m) (v : S j) {k : ℕ}
-    (hk : ((c j).enc v).length ≤ ((c j).enc (s j)).length + k) :
-    ((finPiCodec c).enc (Function.update s j v)).length ≤
-      ((finPiCodec c).enc s).length + 2 * k := by
-  rw [finPiCodec_enc_update]
-  exact length_encFinFn_update_le encBits (fun i => (c i).enc (s i)) j ((c j).enc v) hk
-
-private theorem parFinDepCert_normalize {m n : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
-    {M : (j : Fin m) → ℕ → Finset (Fin n) → Machine OracleSpec.empty (E j)}
-    {iE : (j : Fin m) → WordInterface (E j)}
-    (d : ∀ j : Fin m, PPTCertificate (M j) WordInterface.empty (iE j)) :
-    ComputableInPolyTime
-      (fun x : PPTParam n × List Bool =>
-        (finPiCodec fun j => (d j).codec x.1.secParam x.1.corrupted).enc
-          ((finPiCodec fun j => (d j).codec x.1.secParam x.1.corrupted).decode x.2))
-      (encProd (encPPTParam n) encBits) encBits := by
-  have := (Decoder.finFn m Decoder.bits).computableInPolyTime
-  refine (ComputableInPolyTime.finFn fun j => ?_).of_enc_eq fun _ => rfl
-  have hget : ComputableInPolyTime
-      (fun x : PPTParam n × List Bool => (x.1, (Decoder.finFn m Decoder.bits).decode x.2 j))
-      (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by
-    realize_ppt
-  exact (d j).normalize.comp hget
-
-private theorem parFinDepCert_init {m n : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
-    {M : (j : Fin m) → ℕ → Finset (Fin n) → Machine OracleSpec.empty (E j)}
-    {iE : (j : Fin m) → WordInterface (E j)}
-    (d : ∀ j : Fin m, PPTCertificate (M j) WordInterface.empty (iE j)) :
-    IsPPTOn (encPPTParam n) encBits (fun p : PPTParam n =>
-      (finPiCodec fun j => (d j).codec p.secParam p.corrupted).enc <$>
-        (SSP.parFinDep fun j => M j p.secParam p.corrupted).init) := by
-  have hpi := IsPPTOn.pi (input := encPPTParam n) (output := encBits)
-    (f := fun j p => ((d j).codec p.secParam p.corrupted).enc <$> (M j p.secParam p.corrupted).init)
-    fun j => (d j).init
-  refine (isPPTOn_iff_encoded.mp hpi).congr fun p => ?_
-  dsimp only [SSP.parFinDep]
-  rw [ProbComp.eval_map, ProbComp.eval_map]
-  change PMF.map (encFinFn m encBits) _ =
-    PMF.map (encFinFn m encBits ∘
-      fun (s : (j : Fin m) → (M j p.secParam p.corrupted).State) j =>
-        ((d j).codec p.secParam p.corrupted).enc (s j)) _
-  rw [← PMF.map_comp]
-  refine congrArg (PMF.map (encFinFn m encBits)) ?_
-  rw [← ProbComp.eval_pi_map (β := fun _ => List Bool) _
-    (fun j s => ((d j).codec p.secParam p.corrupted).enc s)]
 
 private theorem parFinDepCert_handle_branch {m n : ℕ} {ι : Fin m → Type}
     {E : (j : Fin m) → ι j → Type}
@@ -901,10 +811,9 @@ private theorem parFinDepCert_handle_branch {m n : ℕ} {ι : Fin m → Type}
     let iOut := SSP.depSessionInterface iE
     let eC := WordCodec.callEnc (ch := iOut.Channel) n
     IsOraclePPTOn (Operation := Empty) eC (encProd encBits encBits) fun call =>
-      (fun res => (res.1, encFinFn m encBits
-        (Function.update (fun k => ((d k).codec call.param.secParam call.param.corrupted).enc
-          (((d k).codec call.param.secParam call.param.corrupted).decode
-            ((Decoder.finFn m Decoder.bits).decode call.stateWord k))) j res.2))) <$>
+      (fun res => (res.1,
+        finPiUpdateWord (fun k => (d k).codec call.param.secParam call.param.corrupted)
+          j call.stateWord res.2)) <$>
         wordHandle (M j) WordInterface.empty (iE j) (d j).codec call.param
           (cj, call.request.payload) ((Decoder.finFn m Decoder.bits).decode call.stateWord j) := by
   intro iOut eC
@@ -919,31 +828,14 @@ private theorem parFinDepCert_handle_branch {m n : ℕ} {ι : Fin m → Type}
       eC (encHandlerCall (encPPTParam n) (encFinite (iE j).Channel) encBits) := by
     realize_ppt
   have hrun := (d j).handle.preprocess harg
-  have htable : ComputableInPolyTime
-      (fun z : WordCodec.Call n iOut.Channel × (List Bool × List Bool) =>
-        fun k : Fin m =>
-          ((d k).codec z.1.param.secParam z.1.param.corrupted).enc
-            (((d k).codec z.1.param.secParam z.1.param.corrupted).decode
-              ((Decoder.finFn m Decoder.bits).decode z.1.stateWord k)))
-      (encProd eC (encProd encBits encBits)) (encFinFn m encBits) := by
-    refine ComputableInPolyTime.finFn fun k => ?_
-    have hkArg : ComputableInPolyTime
-        (fun z : WordCodec.Call n iOut.Channel × (List Bool × List Bool) =>
-          (z.1.param, (Decoder.finFn m Decoder.bits).decode z.1.stateWord k))
-        (encProd eC (encProd encBits encBits)) (encProd (encPPTParam n) encBits) := by
-      realize_ppt
-    exact (d k).normalize.comp hkArg
+  have hupd := computable_finPiUpdateWord
+    (fun k (p : PPTParam n) => (d k).codec p.secParam p.corrupted) (fun k => (d k).normalize) j
   have hret : ComputableInPolyTime
       (fun z : WordCodec.Call n iOut.Channel × (List Bool × List Bool) =>
-        (z.2.1, encFinFn m encBits
-          (Function.update
-            (fun k : Fin m =>
-              ((d k).codec z.1.param.secParam z.1.param.corrupted).enc
-                (((d k).codec z.1.param.secParam z.1.param.corrupted).decode
-                  ((Decoder.finFn m Decoder.bits).decode z.1.stateWord k)))
-            j z.2.2)))
+        (z.2.1, finPiUpdateWord (fun k => (d k).codec z.1.param.secParam z.1.param.corrupted)
+          j z.1.stateWord z.2.2))
       (encProd eC (encProd encBits encBits)) (encProd encBits encBits) := by
-    have := htable
+    have := hupd
     realize_ppt
   exact hrun.map_with hret
 
@@ -961,10 +853,9 @@ private theorem parFinDepCert_handle {m n : ℕ} {ι : Fin m → Type} {E : (j :
   have hcall := IsOraclePPTOn.finite_cases (tagEncoding := encFinite iOut.Channel)
     (tag := fun call : WordCodec.Call n iOut.Channel => call.request.channel)
     (branch := fun ⟨j, cj⟩ call =>
-      (fun res => (res.1, encFinFn m encBits
-        (Function.update (fun k => ((d k).codec call.param.secParam call.param.corrupted).enc
-          (((d k).codec call.param.secParam call.param.corrupted).decode
-            ((Decoder.finFn m Decoder.bits).decode call.stateWord k))) j res.2))) <$>
+      (fun res => (res.1,
+        finPiUpdateWord (fun k => (d k).codec call.param.secParam call.param.corrupted)
+          j call.stateWord res.2)) <$>
         wordHandle (M j) WordInterface.empty (iE j) (d j).codec call.param
           (cj, call.request.payload) ((Decoder.finFn m Decoder.bits).decode call.stateWord j))
     WordCodec.call_ch_pt fun ⟨j, cj⟩ => parFinDepCert_handle_branch d j cj
@@ -974,9 +865,8 @@ private theorem parFinDepCert_handle {m n : ℕ} {ι : Fin m → Type} {E : (j :
     ProbOracleComp.lowerWith]
   refine (Functor.map_map _ _ _).trans ?_
   simp only [ProbOracleComp.simulate_map, Functor.map_map]
-  refine congrArg (· <$> _) (funext fun a => Prod.ext rfl ?_)
-  exact (finPiCodec_enc_update (fun k => (d k).codec p.secParam p.corrupted)
-    ((finPiCodec fun k => (d k).codec p.secParam p.corrupted).decode sw) j a.2).symm
+  refine congrArg (· <$> ProbOracleComp.simulate _ _) (funext fun a => Prod.ext rfl ?_)
+  exact finPiUpdateWord_eq (fun k => (d k).codec p.secParam p.corrupted) j sw a.2
 
 private theorem parFinDepCert_preserve {m n : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
     {M : (j : Fin m) → ℕ → Finset (Fin n) → Machine OracleSpec.empty (E j)}
@@ -1026,23 +916,18 @@ noncomputable def parFinDepCert {m n : ℕ} {ι : Fin m → Type} {E : (j : Fin 
     PPTCertificate (fun κ C => SSP.parFinDep fun j => M j κ C)
       WordInterface.empty (SSP.depSessionInterface iE) where
   codec κ C := finPiCodec fun j => (d j).codec κ C
-  init := parFinDepCert_init d
+  init := isPPTOn_finPiCodec_init
+    (fun j (p : PPTParam n) => (M j p.secParam p.corrupted).init)
+    (fun j (p : PPTParam n) => (d j).codec p.secParam p.corrupted)
+    fun j => (d j).init
   handle := parFinDepCert_handle d
-  normalize := parFinDepCert_normalize d
+  normalize := computable_finPiCodec_normalize
+    (fun j (p : PPTParam n) => (d j).codec p.secParam p.corrupted)
+    fun j => (d j).normalize
   growth p w := 2 * ∑ j : Fin m, (d j).growth p w
   growth_poly := (PolyBounded.const 2).mul
     (PolyBounded.sum Finset.univ fun j _ => (d j).growth_poly)
   preserve := parFinDepCert_preserve d
-
-/-- Codec equation for `parFinDepCert`. -/
-@[simp]
-theorem parFinDepCert_codec {m n : ℕ} {ι : Fin m → Type} {E : (j : Fin m) → ι j → Type}
-    {M : (j : Fin m) → ℕ → Finset (Fin n) → Machine OracleSpec.empty (E j)}
-    {iE : (j : Fin m) → WordInterface (E j)}
-    (d : ∀ j : Fin m, PPTCertificate (M j) WordInterface.empty (iE j))
-    (κ : ℕ) (C : Finset (Fin n)) :
-    (parFinDepCert d).codec κ C = finPiCodec fun j => (d j).codec κ C := by
-  dsimp only [parFinDepCert]
 
 /-- Additive state-growth equation for `parFinDepCert`. -/
 @[simp]

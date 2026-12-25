@@ -132,13 +132,12 @@ theorem length_encFinFn_update_le {count : ℕ} {Value : Type} (enc : Value ↪ 
     (hgrowth : (enc value).length ≤ (enc (values i)).length + growth) :
     (encFinFn count enc (Function.update values i value)).length ≤
       (encFinFn count enc values).length + 2 * growth := by
-  rw [length_encFinFn, length_encFinFn, ← Finset.add_sum_erase _ _ (Finset.mem_univ i),
-    ← Finset.add_sum_erase _ _ (Finset.mem_univ i)]
-  have heq : ∑ j ∈ Finset.univ.erase i, (2 * (enc (Function.update values i value j)).length + 1) =
-      ∑ j ∈ Finset.univ.erase i, (2 * (enc (values j)).length + 1) :=
-    Finset.sum_congr rfl fun j hj => by
-      simp only [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
-  rw [heq, Function.update_self]
+  rw [length_encFinFn, length_encFinFn,
+    Finset.sum_congr rfl (fun j _ =>
+      Function.apply_update (fun _ v => 2 * (enc v).length + 1) values i value j),
+    Finset.sum_update_of_mem (Finset.mem_univ i),
+    Finset.sum_eq_add_sum_sdiff_singleton_of_mem (Finset.mem_univ i)
+      (fun j => 2 * (enc (values j)).length + 1)]
   omega
 
 end Turing.MultiTapeTM
