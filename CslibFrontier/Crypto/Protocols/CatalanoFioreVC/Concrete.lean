@@ -28,11 +28,11 @@ RSA (`WithinRSAInversionControl`) and Strong RSA (`WithinStrongRSAControl`), exa
 order refutations:
 
 * **Finite-control standard-RSA transfers (`rsaUnitInversionGame`, `rsaInversionGame`):**
-  `exists_withinRSAInversionControl_positionBindingToRSA` and
-  `exists_withinRSAInversionControl_unitRSAToRSA_positionBindingToRSA` lift every
-  `WithinPositionBindingControl n B A` adversary through `positionBindingToRSA primes A` and
-  `unitRSAToRSA (positionBindingToRSA primes A)` with `ControlTime.keepPrepPostControlProfile`
-  overheads, giving the `Game.SuccWithin` transfers
+  `exists_withinRSAInversionControl_positionBindingToRSA` lifts every
+  `WithinPositionBindingControl n B A` adversary through `positionBindingToRSA primes A` with
+  `ControlTime.keepPrepPostControlProfile` overheads (and composes with
+  `exists_withinRSAInversionControl_unitRSAToRSA` for
+  `unitRSAToRSA (positionBindingToRSA primes A)`), giving the `Game.SuccWithin` transfers
   `succWithin_positionBindingGame_of_rsaUnitControlWithin` and
   `succWithin_positionBindingGame_of_rsaControlWithin` (overheads hoisted ahead of `gen` and
   `εRSA`, with `(primes n).length` factor), the per-PPT-adversary existential-profile corollaries
@@ -75,7 +75,6 @@ order refutations:
 ## Main results
 
 * `CatalanoFioreVC.exists_withinRSAInversionControl_positionBindingToRSA`,
-  `CatalanoFioreVC.exists_withinRSAInversionControl_unitRSAToRSA_positionBindingToRSA`,
   `CatalanoFioreVC.succWithin_positionBindingGame_of_rsaUnitControlWithin`,
   `CatalanoFioreVC.succWithin_positionBindingGame_of_rsaControlWithin`,
   `CatalanoFioreVC.succProbability_positionBindingGame_le_of_rsaUnitControlWithin`,
@@ -153,26 +152,6 @@ theorem exists_withinRSAInversionControl_positionBindingToRSA {primes : ℕ → 
     ProbComp.eval_bind, ProbComp.eval_pure]
   exact (PMF.bind_pure_comp _ _).symm
 
-/-- **Adversary-independent finite-control lift for `unitRSAToRSA ∘ positionBindingToRSA`:**
-whenever `primes` is computable in polynomial time, universal nested `keepPrepPostControlProfile`
-overheads `(k₁, s₁, c₁, d₁)` and `(k₂, s₂, c₂, d₂)` lift every `WithinPositionBindingControl`
-adversary to a `WithinRSAInversionControl` inverter for
-`unitRSAToRSA (positionBindingToRSA primes A)`. -/
-theorem exists_withinRSAInversionControl_unitRSAToRSA_positionBindingToRSA
-    {primes : ℕ → List ℕ} (hprimes : ComputableInPolyTime primes encUnary (encList encNat)) :
-    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ,
-      1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
-      ∀ (n : ℕ) (B : ControlProfile) (A : PositionBindingAdversary),
-        WithinPositionBindingControl n B A →
-        WithinRSAInversionControl n
-          (keepPrepPostControlProfile k₂ s₂ c₂ d₂ (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B))
-          (unitRSAToRSA (positionBindingToRSA primes A)) := by
-  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hlift₁⟩ :=
-    exists_withinRSAInversionControl_positionBindingToRSA hprimes
-  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hlift₂⟩ := exists_withinRSAInversionControl_unitRSAToRSA
-  exact ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, fun n B A hA =>
-    hlift₂ n _ _ (hlift₁ n B A hA)⟩
-
 /-- **Concrete `Game.SuccWithin` position-binding bound from `rsaUnitInversionGame`:** there exist
 reduction overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`) depending only on `primes` (hoisted
 ahead of `gen` and `εRSA`) such that whenever `primes n` yields distinct primes coprime to
@@ -219,13 +198,15 @@ theorem succWithin_positionBindingGame_of_rsaControlWithin
             ((primes n).length : ℝ≥0) *
               εRSA n (keepPrepPostControlProfile k₂ s₂ c₂ d₂
                 (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B)) := by
-  obtain ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂, hlift⟩ :=
-    exists_withinRSAInversionControl_unitRSAToRSA_positionBindingToRSA hprimes_pt
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hlift₁⟩ :=
+    exists_withinRSAInversionControl_positionBindingToRSA hprimes_pt
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hlift₂⟩ := exists_withinRSAInversionControl_unitRSAToRSA
   refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
     fun gen εRSA hRSA hnd hprimes hcop n B A hA => ?_⟩
   exact (succProbability_positionBindingGame_le_rsaInversionGame gen primes A n (hnd n)
     (hprimes n) (hcop n)).trans (mul_le_mul_of_nonneg_left
-      (hRSA n _ (unitRSAToRSA (positionBindingToRSA primes A)) (hlift n B A hA)) zero_le)
+      (hRSA n _ (unitRSAToRSA (positionBindingToRSA primes A)) (hlift₂ n _ _ (hlift₁ n B A hA)))
+      zero_le)
 
 /-- **Per-PPT-adversary existential-profile corollary from `rsaUnitInversionGame`
 (`rsaGenWithExponents`):** for any polytime `primes` and uniform strict-PPT
