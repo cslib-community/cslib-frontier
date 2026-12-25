@@ -56,12 +56,9 @@ public section
 namespace Cslib.Complexity.WCS.ToClique
 
 open Circuits Circuits.Boolean Circuits.Boolean.Unbounded Turing.MultiTapeTM
+open WeftOne (encClaimList)
 
 /-! ### Polynomial time -/
-
-/-- Binary encoding of wire-value claim lists, with wires in unary. -/
-abbrev encClaimList : List (ℕ × Bool) ↪ List Bool :=
-  encList (encProd encUnary encBool)
 
 /-- Binary encoding of bracket pair lists, with indices and positions in unary. -/
 abbrev encBracket : List (ℕ × ℕ) ↪ List Bool :=
@@ -79,7 +76,7 @@ attribute [local fun_prop] computableInPolyTime_know computableInPolyTime_consis
 
 /-- Refutation is polynomial-time. -/
 @[local fun_prop]
-private theorem computableInPolyTime_refutes {n kk : γ → ℕ}
+theorem computableInPolyTime_refutes {n kk : γ → ℕ}
     {gates : γ → List (Unbounded.Op × List ℕ)}
     {cl : γ → List (ℕ × Bool)} {P : γ → List (ℕ × ℕ)}
     (hn : ComputableInPolyTime n encIn encUnary) (hkk : ComputableInPolyTime kk encIn encUnary)
@@ -122,10 +119,19 @@ end Cslib.Complexity.WCS.ToClique
 namespace Cslib.Complexity
 
 open Circuits Circuits.Boolean Circuits.Boolean.Unbounded Turing.MultiTapeTM WCS.ToClique
+open WeftOne (encClaimList)
 
 attribute [local fun_prop] WeftOne.computableInPolyTime_claimsValid
   WeftCircuit.computableInPolyTime_numInputs WeftCircuit.computableInPolyTime_gates
-  WeftCircuit.computableInPolyTime_outputs
+
+/-- Projecting the number of the output wire of a `WeftCircuit` is polynomial-time. -/
+@[local fun_prop]
+theorem WeftCircuit.computableInPolyTime_output {t d : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+    {g : γ → WeftCircuit t d} (h : ComputableInPolyTime g encIn (encWeftCircuit t d)) :
+    ComputableInPolyTime (fun a => ((g a).toCircuit.2.outputs 0).toNat) encIn encNat := by
+  have _ := WeftCircuit.computableInPolyTime_outputs h
+  exact (by fun_prop : ComputableInPolyTime (fun a => (g a).toCircuit.2.code.2.getD 0 0) encIn
+    encNat).of_enc_eq fun a => by simp [Circuit.code]
 
 /-- **The graph construction is polynomial-time** for every fixed depth `d`. -/
 theorem WCS.computableInPolyTime_toClique (d : ℕ) :
@@ -137,7 +143,7 @@ theorem WCS.computableInPolyTime_toClique (d : ℕ) :
     (by fun_prop [claimUniverse]) (2 ^ d)
   have _ : ComputableInPolyTime (fun x : WCSInstance 1 d =>
       certs d x.circuit.toCircuit.1 x.circuit.toCircuit.2.code.1
-        (x.circuit.toCircuit.2.code.2.getD 0 0)) (encWCS 1 d) (encList encClaimList) := by
+        (x.circuit.toCircuit.2.outputs 0).toNat) (encWCS 1 d) (encList encClaimList) := by
     polytime [certs]
   have _ := ComputableInPolyTime.listsUpTo (encA := encProd encUnary encUnary)
     (l := fun x : WCSInstance 1 d =>
@@ -148,18 +154,12 @@ theorem WCS.computableInPolyTime_toClique (d : ℕ) :
     (by fun_prop) (2 ^ (d + 1))
   have hv : ComputableInPolyTime (fun x : WCSInstance 1 d =>
       vertices d x.circuit.toCircuit.1 (min (x.circuit.toCircuit.1 + 1) x.weight)
-        x.circuit.toCircuit.2.code.1 (x.circuit.toCircuit.2.code.2.getD 0 0))
+        x.circuit.toCircuit.2.code.1 (x.circuit.toCircuit.2.outputs 0).toNat)
       (encWCS 1 d) (encList encVertex) := by
     fun_prop [vertices, brackets]
   have ha := computableInPolyTime_vadj (encIn := encWCS 1 d)
     (n := fun x => x.circuit.toCircuit.1) (kk := fun x => min (x.circuit.toCircuit.1 + 1) x.weight)
     (gates := fun x => x.circuit.toCircuit.2.code.1) (by fun_prop) (by fun_prop) (by fun_prop)
-  have heq : (toClique (d := d)) = fun x : WCSInstance 1 d =>
-      ⟨graph d x.circuit.toCircuit.1 x.circuit.toCircuit.2.code.1
-        (x.circuit.toCircuit.2.code.2.getD 0 0) x.weight,
-        size d x.circuit.toCircuit.1 x.weight⟩ :=
-    funext fun x => by simp [WCS.toClique, Circuit.code]
-  rw [heq]
   exact encCliqueInstance_mk_polyTime (Graph.computableInPolyTime_ofAdj hv ha)
     (by fun_prop [size, indexLists])
 
