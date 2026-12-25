@@ -6,6 +6,7 @@ Authors: Olivia Daniels
 module
 -- upstream: candidate
 public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.ToNSR
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Logics.Propositional.CNF.Eval
 
 /-!
@@ -135,12 +136,6 @@ private theorem weightSum_flatMap {ι : Type*} (l : List ι) (f : ι → List (W
   | nil => simp [weightSum]
   | cons a l ih => simp [List.flatMap_cons, weightSum_append, ih]
 
-private theorem sum_map_flatMap {ι α : Type*} (l : List ι) (f : ι → List α) (g : α → ℕ) :
-    ((l.flatMap f).map g).sum = (l.map fun a => ((f a).map g).sum).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih => simp [List.flatMap_cons, ih]
-
 end Sums
 
 section Main
@@ -201,7 +196,7 @@ theorem length_nsrTerms_le [Nontrivial R] : (nsrTerms φ P).length ≤ NS.size (
 theorem sum_nsrTerms_le (ν : R → ℕ) :
     ((nsrTerms φ P).map fun t => ν t.weight).sum ≤ coeffCost ν P := by
   unfold nsrTerms coeffCost polyCost
-  rw [sum_map_flatMap, Finset.sum_map_toList]
+  rw [List.sum_map_flatMap, Finset.sum_map_toList]
   refine Finset.sum_le_sum fun i _ => ?_
   split_ifs with hi
   · exact (sum_multiplierTerms ν _ _).le

@@ -5,7 +5,6 @@ Authors: Olivia Daniels
 -/
 module
 -- upstream: candidate
-public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.ToNSR
 public import CslibFrontier.Logics.Propositional.Algebraic.Hitting.Unary
 import CslibFrontier.Tactic.LinarithCast
 
