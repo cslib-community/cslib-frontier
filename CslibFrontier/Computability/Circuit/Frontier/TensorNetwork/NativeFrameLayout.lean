@@ -31,6 +31,7 @@ frame described here.
   the refresh workspace after it, and the first word after the refreshed routes.
 * `FrameLayout.nextCursor`: the cursor of the next visit.
 * `Visit.layout`: the frame of a register state at a given remaining depth.
+* `publicLayouts`: the frames of successive visits, from the public dimensions alone.
 
 ## Main results
 
@@ -39,6 +40,7 @@ frame described here.
 * `FrameLayout.frontier_le_nextCursor`: the next visit starts at or after the frontier.
 * `Visit.advance_eq`: on tables with at least one shrinking degree, `Visit.advance`
   moves a register state to the next frame of its layout.
+* `degrees_cons`: a nonempty degree list is its first degree followed by the rest.
 -/
 
 public section
@@ -146,5 +148,20 @@ theorem advance_eq {T : BlockTables K D} (ne : T.degrees ≠ []) (s : State)
   rfl
 
 end Visit
+
+/-- The frames of `k` successive visits from `n` bases, the cursor `c`, the refresh index `raw`
+and the shape table `shapes`, with `suffix` lanes left after the last visit. Each visit starts
+at the next cursor and the next refresh index of the previous frame. -/
+@[expose] def publicLayouts (T : BlockTables K D) (suffix shapes : ℕ) :
+    (k n : ℕ) → (c : Cursor) → (raw : ℕ) → List FrameLayout
+  | 0, _, _, _ => []
+  | k + 1, n, c, raw =>
+    let x : FrameLayout := ⟨n, T.inputLanes suffix k, c, raw, shapes⟩
+    x :: publicLayouts T suffix shapes k (T.nextBases n) (x.nextCursor T) (raw + x.indexWords T)
+
+/-- Tables with at least one shrinking degree list their first degree followed by the rest. -/
+theorem degrees_cons {T : BlockTables K D} (ne : T.degrees ≠ []) :
+    T.degrees = T.degrees.headD T.port :: T.degrees.tail := by
+  simp [List.head?_eq_some_head ne]
 
 end Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.PlacementTable.NativeBlock
