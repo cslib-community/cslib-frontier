@@ -53,7 +53,8 @@ expected-work bounds, and Word-RAM realization remain out of scope here and are 
   off-ancestor `PreSpliceValid` obligations when `(d', storeLvl')` agrees with `(d, storeLvl)` away
   from a single key routed through `(ℓ₀, u₀)`.
 * `TreeSchedule.TreeState.PreSpliceValid.congr_outside`: transfers `PreSpliceValid` across states
-  sharing `seeds` and all components outside `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path.
+  agreeing on seeds outside `InSubtree ℓ₀ u₀` and on all components outside `InSubtree ℓ₀ u₀` and
+  off `u₀`'s strict ancestor path.
 * `TreeSchedule.TreeState.rehashSubtreeOfPre_spec`,
   `TreeSchedule.TreeState.rehashSubtreeInsert_spec`: bundled `SplicePost` preservation and
   returned-state-component equality for `rehashSubtreeOfPre` and `rehashSubtreeInsert`.
@@ -717,14 +718,16 @@ theorem rehashSubtreeOfPre_spec :
 
 end RehashOfPre
 
-/-- `PreSpliceValid` transfers to any state `st₁` sharing `st₂.seeds` and all root, inner, and leaf
-components outside `InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path. -/
+/-- `PreSpliceValid` transfers to any state `st₁` whose seeds agree with `st₂.seeds` outside
+`InSubtree ℓ₀ u₀` and whose root, inner, and leaf components agree with `st₂` outside
+`InSubtree ℓ₀ u₀` and off `u₀`'s strict ancestor path. -/
 theorem PreSpliceValid.congr_outside
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     {st₁ st₂ : P.TreeState} {d : P.PaddedDict} {storeLvl : Fin P.paddedUniv → ℕ}
     {ℓ₀ : ℕ} {hℓ₀ : ℓ₀ ≤ P.depth} {u₀ : Fin (P.numNodes ℓ₀)}
     (hpre : PreSpliceValid scheme st₂ d storeLvl ℓ₀ hℓ₀ u₀)
-    (hsd : st₁.seeds = st₂.seeds)
+    (hsd : ∀ (j : ℕ) (hj : j ≤ P.depth) (v : Fin (P.numNodes j)),
+      ¬ P.InSubtree ℓ₀ u₀ j v → st₁.seeds.seed j hj v = st₂.seeds.seed j hj v)
     (hroots : ∀ u₁ : Fin (P.numNodes 1), ¬ P.InSubtree ℓ₀ u₀ 1 u₁ →
       (∀ hlt : 1 < ℓ₀, u₁ ≠ P.ancestorAt hlt.le u₀) → st₁.roots u₁ = st₂.roots u₁)
     (hinner : ∀ {ℓ : ℕ} (h2 : 2 ≤ ℓ) (hlt : ℓ < P.depth) (v : Fin (P.numNodes ℓ)),
@@ -745,21 +748,25 @@ theorem PreSpliceValid.congr_outside
         exact hleaves v hs)
   exact
     { storeLvl_bounds := hpre.storeLvl_bounds, storeLvl_outside := hpre.storeLvl_outside
-      subtree_card := fun h2 => hsd.symm ▸ hpre.subtree_card h2
-      inner_card_ancestors := fun j h2 hlt => hsd.symm ▸ hpre.inner_card_ancestors j h2 hlt
-      dom_eq_off := fun j h1 hj v hs ha =>
-        (hc h1 hj v hs ha).1.trans (hsd.symm ▸ hpre.dom_eq_off j h1 hj v hs ha)
-      query_eq_off := fun j h1 hj v hs ha x vx hdx hnx hsl => by
+      subtree_card := fun h2 => by rw [activeAt_rehash_root hℓ₀ hsd, hpre.subtree_card h2]
+      inner_card_ancestors := fun j h2 hlt => by
+        rw [activeAt_eq_of_outside hsd (hlt.le.trans hℓ₀) _ fun ⟨hg, _⟩ => by omega,
+          hpre.inner_card_ancestors j h2 hlt]
+      dom_eq_off := fun j h1 hj v hs ha => by
+        rw [(hc h1 hj v hs ha).1, hpre.dom_eq_off j h1 hj v hs ha]
+        exact image_filter_outside_congr hsd h1 hj v hs fun _ _ => Iff.rfl
+      query_eq_off := fun j h1 hj v hs ha _ _ hdx hnx hsl => by
         obtain ⟨_, hq, _⟩ := hc h1 hj v hs ha
-        simpa only [hq, hsd] using hpre.query_eq_off j h1 hj v hs ha x vx hdx (hsd ▸ hnx) hsl
+        exact (hq scheme _).trans (query_eq_outside hpre hsd h1 hj v hs ha hdx hnx hsl)
       inner_full_off := fun j h2 hlt v hs ha =>
         (hinner h2 hlt v hs ha).symm ▸ hpre.inner_full_off j h2 hlt v hs ha
       wait_dom_eq_off := fun j h2 hj v hs ha => by
         obtain ⟨_, _, hw⟩ := hc (Nat.one_le_of_lt h2) hj v hs ha
-        simpa only [hw h2, hsd] using hpre.wait_dom_eq_off j h2 hj v hs ha
-      wait_lookup_eq_off := fun j h2 hj v hs ha x hx hsl => by
+        rw [hw h2, hpre.wait_dom_eq_off j h2 hj v hs ha]
+        exact image_filter_outside_congr hsd (by omega) hj v hs fun _ _ => Iff.rfl
+      wait_lookup_eq_off := fun j h2 hj v hs ha _ hx hsl => by
         obtain ⟨_, _, hw⟩ := hc (Nat.one_le_of_lt h2) hj v hs ha
-        simpa only [hw h2, hsd] using hpre.wait_lookup_eq_off j h2 hj v hs ha x (hsd ▸ hx) hsl }
+        simpa only [hw h2] using wait_lookup_eq_outside hpre hsd h2 hj v hs ha hx hsl }
 
 /-- For fixed target `(d, storeLvl)` and validated replacement seeds `seeds'`,
 `rehashSubtreeOfPre` depends on the pre-splice state only through `sentCount` and the root, inner,

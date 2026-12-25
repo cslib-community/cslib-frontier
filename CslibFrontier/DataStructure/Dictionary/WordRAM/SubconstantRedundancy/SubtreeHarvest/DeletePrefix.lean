@@ -58,17 +58,18 @@ forward coordinate step `Ops.stepGlobalCoordFwdGenProg` (`cost ≤ maxEdgeCost P
 * The forward step and `nodeRemoveWaitSubGenProg` run uniformly on the removed key `y` (`y = z` when
   `mode0 = 0`, the popped waiting-list head when `mode0 = 1`), matching the `mode0 = 1` cost bound
   while keeping `deletePrefixAtGenProg` branch-free after the read-only probe.
-* The upper domain-size bound `#((P.paddedDom d).erase z) ≤ P.nHigh 0` is derived from
-  `hwfp.goodSeeds` via `Finset.card_erase_le`, so `deletePrefixAt_spec` asks only for the lower
-  bound `P.nLow 0 ≤ #((P.paddedDom d).erase z)`.
+* Matching `TreeSchedule.TreeState.deleteAndGetQuotient_spec` and `DeleteOps.deleteFrom_spec`,
+  `deletePrefixAt_spec` requires only strict lower-load slack
+  `P.nLow j < #(activeAt (P.paddedDom d) j (nodeAt j z))` at levels `2 ≤ j ≤ ℓ₀` (no level-`0`
+  cardinality bound or post-deletion ancestor-seed premise).
 * A closing `private example` (reusing `Ops.exists_validRegime_three_le_depth`) unconditionally
   witnesses `realizes_deletePrefixAtGen`, `3 ≤ P.depth`, `Fits w U`, `V < 2 ^ w`, leaf-round-free
   `deletePrefixAtCost` values at `ℓ₀ = 2` and `ℓ₀ = P.depth`, and concrete `embedReal 0` and
   `sentinelKey 0` keys; the `deletePrefixAt_spec` instantiations at `ℓ₀ = 2` (`tag = 0`) and
   `ℓ₀ = P.depth` (`tag = 1`) are conditional on `TreeMemRep`, `WellFormedPadded`, and the stated
-  post-deletion domain and ancestor-seed premises because `recordKeyPathGenProg` begins with
-  coordinate routing requiring `ClmulTabRep`, `TrinomialParamsValid`, and encoded `LevelDesc` rows
-  not constructed in this module.
+  frontier, `Memory.WellFormed`, membership, and strict lower-load premises because
+  `recordKeyPathGenProg` begins with coordinate routing requiring `ClmulTabRep`,
+  `TrinomialParamsValid`, and encoded `LevelDesc` rows not constructed in this module.
 
 ## References
 
@@ -95,7 +96,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.PathCheck
-open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.PrimStepCoordProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.UpdateOps
 
@@ -317,33 +317,6 @@ private theorem dp_cost_le {P : TreeSchedule} {m₀ : ℕ} (hm₀ : m₀ < P.dep
   simp only [deletePrefixAtCost, deleteFromCost, Nat.add_one_sub_one, ite_eq_right hm₀.ne]
   omega
 
-private theorem wp_tail {U V n R p_min q_min p_max q_max w base m₀ j f val : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {s₁ s₂ s₃ s₄ : Memory.State}
-    (hU : U ≤ 2 ^ w) (hfr2 : base + totalSpaceWords h w ≤ s₂.frontier)
-    (smod : Memory.Modifies (Set.Ico base (base + scratchWords (canonicalSchedule h) w)) s₂ s₃)
-    (rmpw : ∀ off wd, workTmpHdrOffOf (canonicalSchedule h) ≤ off →
-      readBitsAt (canonicalTreeLayout h w base).mm.streamBase off wd w s₄.mem =
-        readBitsAt (canonicalTreeLayout h w base).mm.streamBase off wd w s₃.mem)
-    (dfwp : ∀ j' f', j' ≤ (canonicalSchedule h).depth → f' < 4 →
-      (f' = 0 ∨ j' < 2 ∨ m₀ < j') →
-      readBitsAt (canonicalTreeLayout h w base).mm.streamBase
-          (workPathBitOff (nodeSubEnvOf (canonicalTreeLayout h w base)) j' f')
-          (descFieldBits (canonicalSchedule h)) w s₂.mem =
-        readBitsAt (canonicalTreeLayout h w base).mm.streamBase
-          (workPathBitOff (nodeSubEnvOf (canonicalTreeLayout h w base)) j' f')
-          (descFieldBits (canonicalSchedule h)) w s₁.mem)
-    (hj : j ≤ (canonicalSchedule h).depth) (hf : f < 4) (hc : f = 0 ∨ m₀ < j)
-    (h0 : readBitsAt (canonicalTreeLayout h w base).mm.streamBase
-        (workPathBitOff (nodeSubEnvOf (canonicalTreeLayout h w base)) j f)
-        (descFieldBits (canonicalSchedule h)) w s₁.mem = val) :
-    readBitsAt (canonicalTreeLayout h w base).mm.streamBase
-      (workPathBitOff (nodeSubEnvOf (canonicalTreeLayout h w base)) j f)
-      (descFieldBits (canonicalSchedule h)) w s₄.mem = val :=
-  let ⟨hlo, hhi, hrf⟩ := workPathBitOff_bounds h w base hj hf
-  (rmpw _ _ ((Nat.le_add_right _ _).trans hlo)).trans
-    ((readBitsAt_of_scratch_modifies hU hfr2 smod (hhi.trans hrf)).trans
-      ((dfwp j f hj hf (hc.imp_right Or.inr)).trans h0))
-
 private theorem delPrefixProbe_spec {U V n R p_min q_min p_max q_max w base padCard m₀ : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {scheme : DynamicMatching.Scheme (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
@@ -351,7 +324,7 @@ private theorem delPrefixProbe_spec {U V n R p_min q_min p_max q_max w base padC
     {st : (canonicalSchedule h).TreeState} {s : Memory.State}
     (hU : U ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
     (hrep : TreeMemRep h w base scheme st padCard s.mem)
-    (h1₀ : 1 ≤ m₀) (h2 : 2 ≤ m₀ + 1) (hm₀ : m₀ < (canonicalSchedule h).depth)
+    (h2 : 2 ≤ m₀ + 1) (hm₀ : m₀ < (canonicalSchedule h).depth)
     (z : Fin (canonicalSchedule h).paddedUniv)
     (hpath : InsPathOk h w base st.seeds z (canonicalSchedule h).depth s.mem)
     {prevId : Fin (2 ^ (canonicalSchedule h).idBits m₀)}
@@ -398,7 +371,7 @@ private theorem delPrefixProbe_spec {U V n R p_min q_min p_max q_max w base padC
     rcases hlk : (st.nodeWait (m₀ + 1) h2 hm₀ u₀).lookup idz with _ | pv
     · exact ⟨_, _, rfl, (hnone hlk).1, hwr, hbd, hfbo.trans_le hU, hfr_st⟩
     · exact (hne1 (congrArg Prod.fst (a₂ := (1, pv.val)) (by rwa [hlk] at hlo))).elim
-  · rw [(hpath m₀ h1₀ hm₀.le hm₀.le).1, hu0, hid0]
+  · rw [(hpath m₀ (Nat.le_of_succ_le_succ h2) hm₀.le hm₀.le).1, hu0, hid0]
     refine hbft.call_eq (c₂ := 8) subset_rfl (hwl.call (c₂ := 2) subset_rfl ?_)
     rintro lk t ⟨ht, ho⟩ _
     subst t
@@ -408,22 +381,20 @@ private theorem delPrefixProbe_spec {U V n R p_min q_min p_max q_max w base padC
       rw [show lk = (0, 0) by rwa [hlk] at ho, ite_eq_right Nat.zero_ne_one]
       refine FramedTriple.call (c₂ := 0) (waitPeekPrev_framedTriple rfl hwr (lt_of_le_of_lt (by
           simp only [waitValsOff, waitSliceBits, ← Nat.add_assoc, Nat.le_add_right]) hbd)
-        hfr_st hne) subset_rfl ?_
-      rintro o t ⟨hop, ht⟩ _
-      framed_triple_step
-      rw [hop, hpv]
-      exact ⟨rfl, ht⟩
+        hfr_st hne) subset_rfl fun o t ⟨hop, ht⟩ _ => by
+          framed_triple_step
+          rw [hop, hpv]
+          exact ⟨rfl, ht⟩
     · rw [show lk = (1, pv.val) by rwa [hlk] at ho, ite_eq_left rfl]
       exact FramedTriple.pure ⟨by simp only [hsome pv hlk, Option.isSome_some, ↓reduceIte, u₀], rfl⟩
 
 /-- Canonical `DeletePrefixAtPre` and `Memory.FramedTriple` specification for
 `deletePrefixAtGenProg` ([LiLiangYuZhou2024, Sections 5.3 & 5.5, Algorithms 3–4]): for any
 `2 ≤ ℓ₀ ≤ P.depth` and present padded key `z` (`tag = 0` for `idx < U`, `tag = 1` for `U + idx`
-with `idx < n`) whose removal keeps `#((P.paddedDom d).erase z) ≥ P.nLow 0` and leaves every strict
-ancestor seed (`j < ℓ₀`) good, establishes `DeletePrefixPostBundle` under strict `Fits w U` and
-`V < 2 ^ w`, confining writes to scratch and the canonical bitstream, with worst-case cost
-`deletePrefixAtCost P ℓ₀ (36 * P.rootSlabSize + 852)` and amortized cost
-`deletePrefixAtCost P ℓ₀ 1044` against `rootForestPot`. -/
+with `idx < n`) whose path nodes at levels `2 ≤ j ≤ ℓ₀` strictly exceed `P.nLow j`, establishes
+`DeletePrefixPostBundle` under strict `Fits w U` and `V < 2 ^ w`, confining writes to scratch and
+the canonical bitstream, with worst-case cost `deletePrefixAtCost P ℓ₀ (36 * P.rootSlabSize + 852)`
+and amortized cost `deletePrefixAtCost P ℓ₀ 1044` against `rootForestPot`. -/
 theorem deletePrefixAt_spec {U V n R p_min q_min p_max q_max w base padCard ℓ₀ tag idx : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {scheme : DynamicMatching.Scheme (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
@@ -435,14 +406,10 @@ theorem deletePrefixAt_spec {U V n R p_min q_min p_max q_max w base padCard ℓ�
     (hwfp : st.WellFormedPadded scheme d storeLvl) (z : Fin (canonicalSchedule h).paddedUniv)
     (hz_key : (tag = 0 ∧ idx < U ∧ z.val = idx) ∨ (tag = 1 ∧ idx < n ∧ z.val = U + idx))
     (hz : z ∈ (canonicalSchedule h).paddedDom d)
-    (hlo : (canonicalSchedule h).nLow 0 ≤ (((canonicalSchedule h).paddedDom d).erase z).card)
     (h2₀ : 2 ≤ ℓ₀) (hℓ₀ : ℓ₀ ≤ (canonicalSchedule h).depth)
-    (hanc : ∀ (j : ℕ) (hj : j < ℓ₀),
-      (canonicalSchedule h).IsGoodNodeSeed j
-        (st.seeds.seed j (hj.le.trans hℓ₀)
-          ((canonicalSchedule h).ancestorAt hj.le (st.seeds.nodeAt ℓ₀ hℓ₀ z)))
-        (st.seeds.primSetAt (((canonicalSchedule h).paddedDom d).erase z) j (hj.le.trans hℓ₀)
-          ((canonicalSchedule h).ancestorAt hj.le (st.seeds.nodeAt ℓ₀ hℓ₀ z)))) :
+    (hloads : ∀ j, 2 ≤ j → (hj : j ≤ ℓ₀) → (canonicalSchedule h).nLow j <
+      (st.seeds.activeAt ((canonicalSchedule h).paddedDom d) j (hj.trans hℓ₀)
+        (st.seeds.nodeAt j (hj.trans hℓ₀) z)).card) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
     let arg : DeletePrefixArgs := ⟨queryEnvOf tl, tl.mmRep, ℓ₀, tag, idx⟩
@@ -458,21 +425,19 @@ theorem deletePrefixAt_spec {U V n R p_min q_min p_max q_max w base padCard ℓ�
             h2₀ hℓ₀ out t := by
   obtain ⟨m₀, rfl⟩ : ∃ m₀, ℓ₀ = m₀ + 1 := ⟨ℓ₀ - 1, by omega⟩
   obtain ⟨h1₀, hm₀⟩ : 1 ≤ m₀ ∧ m₀ < (canonicalSchedule h).depth := ⟨by omega, hℓ₀⟩
-  obtain ⟨y, vy, sl_pre, hy_in, hsly, hny, hld, hres_sd, hq, hv, hsome, hnone, hpure⟩ :=
-    rehashSubtreeDelete_preSplice_spec (canonicalSchedule_concentrationReady h) hwfp hz hlo h2₀ hℓ₀
-      hanc
+  obtain ⟨y, vy, sl_pre, hy_in, hsly, hny, hres_sd, hq, hv, hsome, hnone, hpure⟩ :=
+    rehashSubtreeDelete_preSplice_spec hwfp hz h2₀ hℓ₀ hloads
   dsimp only [Nat.add_one_sub_one] at hres_sd hq hv hsome hnone hpure
   obtain ⟨hrkp, rkft⟩ := recordKeyPath_spec hfitU hfr hwf hrep z hz_key
   obtain ⟨_, rkmc, _, ⟨rkr, rkf, rkw, rkrp, rkp⟩, hp⟩ := framedTriple_iff_realization.mp rkft
   have hfr1 := hfr.trans_eq rkf.symm
-  obtain ⟨hprp, prft⟩ := delPrefixProbe_spec hfitU.le hfr1 rkrp h1₀ h2₀ hm₀ z hp
+  obtain ⟨hprp, prft⟩ := delPrefixProbe_spec hfitU.le hfr1 rkrp h2₀ hm₀ z hp
     (fun pv hlk => (hsome pv hlk).1) (fun hlk => (hnone hlk).1)
   obtain ⟨_, prmc, _, prr, prs⟩ := framedTriple_iff_realization.mp prft
   obtain ⟨hdfp, dfft⟩ := deleteFrom_spec hfitU.le hV hfr1 rkw rkrp hwfp h1₀ hm₀.le y hy_in
-    (Nat.lt_succ_iff.mp hsly) (fun j _ hj => hld j (by omega)) fun j h1 hj =>
-      (hp j h1 (by omega) (by omega)).1.trans (congrArg Fin.val (hny j (by omega)).symm)
-  rw [hny 1 (h1₀.trans (Nat.le_succ m₀))] at hdfp dfft
-  rw [hny m₀ (Nat.le_succ m₀)] at dfft
+    (Nat.lt_succ_iff.mp hsly) (fun j h2 hj => (hny j (by omega)).symm ▸ hloads j h2 (by omega))
+    fun j h1 hj => (hny j (by omega)).symm ▸ (hp j h1 (by omega) (by omega)).1
+  rw [hny 1 (by omega), hny m₀ (by omega)] at dfft
   obtain ⟨_, _, _, ⟨dfr, dff, dfw, dfrp, dfam, dw⟩⟩ := framedTriple_iff_realization.mp dfft
   rw [hq, hv] at dfr
   have hfr2 := hfr1.trans_eq dff.symm
@@ -488,7 +453,7 @@ theorem deletePrefixAt_spec {U V n R p_min q_min p_max q_max w base padCard ℓ�
     (rounds scheme (st.leaves (st.seeds.nodeAt _ le_rfl y)).dom)) fun _ _ q => q⟩
   · dsimp only [DeletePrefixAtPre]
     rw [Nat.add_one_sub_one, rkr, prr, prs, dfr, sr]
-    exact ⟨hrkp, hprp, hdfp, hsp, hrmp⟩
+    exact ⟨hrkp, hprp, hny 1 (by omega) ▸ hdfp, hsp, hrmp⟩
   · refine rkft.seq (Set.union_subset_union_right _ (forest_ico_subset_stream h)) ?_
     rw [rkr]
     refine prft.call_eq (Set.empty_subset _) (dfft.seq subset_rfl ?_)
@@ -497,20 +462,21 @@ theorem deletePrefixAt_spec {U V n R p_min q_min p_max q_max w base padCard ℓ�
     rw [sr]
     refine rmft.seq (c₂ := 0) ((forest_ico_subset_stream h).trans Set.subset_union_right) ?_
     framed_triple_step
+    have hwp {j f} (hj : j ≤ (canonicalSchedule h).depth) (hf : f < 4) (hc : f = 0 ∨ m₀ < j) :=
+      let ⟨hlo, hhi, hrf⟩ := workPathBitOff_bounds h w base hj hf
+      (rpw _ _ ((Nat.le_add_right _ _).trans hlo)).trans ((readBitsAt_of_scratch_modifies hfitU.le
+        hfr2 sm (hhi.trans hrf)).trans (dw j f hj hf (hc.imp_right Or.inr)))
     refine ⟨((rmf.trans sfr).trans dff).trans rkf, rmw, ?_, _, sl_pre, ⟨hpure, rmrp, rfl, rfl,
-      fun j h1 hj => wp_tail hfitU.le hfr2 sm rpw dw hj (by decide) (.inl rfl) (hp j h1 hj hj).1,
-      fun j h0 hj => wp_tail hfitU.le hfr2 sm rpw dw hj (by decide) (.inr h0)
-        (hp j (by omega) hj hj).2, ?_⟩⟩
+      fun j h1 hj => (hwp (f := 0) hj (by decide) (.inl rfl)).trans (hp j h1 hj hj).1,
+      fun j h0 hj => (hwp (f := 1) hj (by decide) (.inr h0)).trans (hp j (by omega) hj hj).2, ?_⟩⟩
     · prog_cost [deletePrefixAtGenProg]
-      rw [Nat.add_one_sub_one, rkr, prr, prs, dfr, sr]
+      rw [Nat.add_one_sub_one, rkr, prr, prs, dfr, sr, rmp, spot, ← rkp]
       dsimp only
-      rw [rmp, spot, ← rkp]
       have := dp_cost_le hm₀ 1044 (rounds scheme (st.leaves (st.seeds.nodeAt _ le_rfl y)).dom)
       omega
     · by_cases hs : ((st.nodeWait (m₀ + 1) h2₀ hm₀ (st.seeds.nodeAt (m₀ + 1) hm₀ z)).lookup
           (st.seeds.idAt (m₀ + 1) (Nat.succ_pos m₀) hm₀ z)).isSome = true
-      · obtain ⟨pv, hpv⟩ := Option.isSome_iff_exists.mp hs
-        exact Or.inl ⟨ite_eq_left hs, (hsome pv hpv).2⟩
+      · exact .inl ⟨ite_eq_left hs, (Option.isSome_iff_exists.mp hs).elim fun _ q => (hsome _ q).2⟩
       · obtain ⟨_, hge, hyz, hdy', hyA, hsy, hif⟩ := hnone (Option.not_isSome_iff_eq_none.mp hs)
         exact Or.inr ⟨ite_eq_right hs, hge, y, vy, hyz, hdy', hyA, hsly, hsy, rfl, rfl, rfl, hif⟩
 
@@ -521,8 +487,9 @@ Unconditionally certifies `realizes_deletePrefixAtGen`, `3 ≤ P.depth`, `Fits w
 the leaf-round-free `deletePrefixAtCost` values at `ℓ₀ = 2` and `ℓ₀ = P.depth`, and concrete
 `embedReal 0` and `sentinelKey 0`. The `deletePrefixAt_spec` conclusions at `ℓ₀ = 2` (`tag = 0`)
 and `ℓ₀ = P.depth` (`tag = 1`) are conditional on `TreeMemRep`, `WellFormedPadded`, and the stated
-post-deletion premises because `recordKeyPathGenProg` begins with coordinate routing requiring
-`ClmulTabRep`, `TrinomialParamsValid`, and encoded `LevelDesc` rows not built in this module. -/
+frontier, `Memory.WellFormed`, membership, and strict lower-load premises because
+`recordKeyPathGenProg` begins with coordinate routing requiring `ClmulTabRep`,
+`TrinomialParamsValid`, and encoded `LevelDesc` rows not built in this module. -/
 private example :
     Realizes .exact deletePrefixAtGenProg WordEncoding.encode WordEncoding.encode
       DeletePrefixAtPre (fun _ _ => 0) ∧
@@ -537,19 +504,14 @@ private example :
         ∀ scheme st d storeLvl padCard s, totalSpaceWords h w ≤ s.frontier →
           Memory.WellFormed w s → TreeMemRep h w 0 scheme st padCard s.mem →
           st.WellFormedPadded scheme d storeLvl →
-          (xr ∈ P.paddedDom d → P.nLow 0 ≤ ((P.paddedDom d).erase xr).card →
-            (∀ (j : ℕ) (hj : j < 2), P.IsGoodNodeSeed j
-              (st.seeds.seed j (hj.le.trans P.two_le_depth)
-                (P.ancestorAt hj.le (st.seeds.nodeAt 2 P.two_le_depth xr)))
-              (st.seeds.primSetAt ((P.paddedDom d).erase xr) j (hj.le.trans P.two_le_depth)
-                (P.ancestorAt hj.le (st.seeds.nodeAt 2 P.two_le_depth xr)))) →
+          (xr ∈ P.paddedDom d →
+            (∀ j, 2 ≤ j → (hj : j ≤ 2) → P.nLow j <
+              (st.seeds.activeAt (P.paddedDom d) j (hj.trans P.two_le_depth)
+                (st.seeds.nodeAt j (hj.trans P.two_le_depth) xr)).card) →
             DeletePrefixAtPre w ⟨queryEnvOf tl, tl.mmRep, 2, 0, 0⟩ s) ∧
-          (xs ∈ P.paddedDom d → P.nLow 0 ≤ ((P.paddedDom d).erase xs).card →
-            (∀ (j : ℕ) (hj : j < P.depth), P.IsGoodNodeSeed j
-              (st.seeds.seed j hj.le
-                (P.ancestorAt hj.le (st.seeds.nodeAt P.depth le_rfl xs)))
-              (st.seeds.primSetAt ((P.paddedDom d).erase xs) j hj.le
-                (P.ancestorAt hj.le (st.seeds.nodeAt P.depth le_rfl xs)))) →
+          (xs ∈ P.paddedDom d →
+            (∀ j, 2 ≤ j → (hj : j ≤ P.depth) → P.nLow j <
+              (st.seeds.activeAt (P.paddedDom d) j hj (st.seeds.nodeAt j hj xs)).card) →
             DeletePrefixAtPre w ⟨queryEnvOf tl, tl.mmRep, P.depth, 1, 0⟩ s) := by
   obtain ⟨L, h, h3⟩ := exists_validRegime_three_le_depth
   let w := 2 * L + 1
@@ -570,11 +532,10 @@ private example :
     rw [ite_eq_right (show (canonicalSchedule h).depth - 1 ≠ (canonicalSchedule h).depth by omega),
       Nat.sub_sub, Nat.add_zero]
   · have hfr0 : 0 + totalSpaceWords h w ≤ s.frontier := (Nat.zero_add _).le.trans hfr
-    exact ⟨fun hm hlo ha => (deletePrefixAt_spec hfitU hV hfr0 hwf hrep hwfp xr
-        (Or.inl ⟨rfl, Nat.two_pow_pos _, rfl⟩) hm hlo le_rfl P.two_le_depth ha).1,
-      fun hm hlo ha => (deletePrefixAt_spec hfitU hV hfr0 hwf hrep hwfp xs
-        (Or.inr ⟨rfl, Nat.two_pow_pos _, canonicalSchedule_univ h⟩) hm hlo P.two_le_depth le_rfl
-        ha).1⟩
+    exact ⟨fun hm hl => (deletePrefixAt_spec hfitU hV hfr0 hwf hrep hwfp xr
+        (Or.inl ⟨rfl, Nat.two_pow_pos _, rfl⟩) hm le_rfl P.two_le_depth hl).1,
+      fun hm hl => (deletePrefixAt_spec hfitU hV hfr0 hwf hrep hwfp xs
+        (Or.inr ⟨rfl, Nat.two_pow_pos _, canonicalSchedule_univ h⟩) hm P.two_le_depth le_rfl hl).1⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest
 
