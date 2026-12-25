@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Complexity.Reduction.TruthTable
 import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 import CslibFrontier.Computability.Complexity.Reduction.TruthTable.Composition
-import CslibFrontier.Computability.Probabilistic.Oracle.Substitution
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -43,7 +42,8 @@ proves **Hemachandra's theorem** `P^{NP[O(log n)]} = P^{NP}_{tt}`
    truth-table reducible to any `NP`-complete language `B` under any encoding `encB`
    (`Cslib.Complexity.PNPLog_eq_setOf_polyTimeTruthTableReducible_of_npComplete`), and in particular
    to `SAT` (`Cslib.Complexity.PNPLog_eq_setOf_polyTimeTruthTableReducible_SAT`) [BussHay1991].
-   Query-preserving oracle monotonicity (`PolyTimeReducible.PWithOracleQueries_subset`)
+   Query-preserving oracle monotonicity
+   (`Cslib.Complexity.PolyTimeReducible.PWithOracleQueries_subset`)
    likewise collapses `PNPLog enc` to `O(log n)` adaptive queries to any single bitstring
    `NP`-complete oracle (`Cslib.Complexity.PNPLog_eq_iUnion_PWithOracleQueries_of_npComplete`), and
    `PNPLog` is closed under polynomial-time truth-table reductions
@@ -59,9 +59,6 @@ proves **Hemachandra's theorem** `P^{NP[O(log n)]} = P^{NP}_{tt}`
 * `Cslib.Complexity.PWithParallelQueries_eq_setOf_polyTimeTruthTableReducible`: for every oracle
   language `A`, list-generated parallel queries coincide with polynomial-time truth-table
   reducibility to `A`.
-* `Cslib.Complexity.ComputableInPolyTimeWithOracleQueries.of_polyTimeReducible`,
-  `Cslib.Complexity.PolyTimeReducible.PWithOracleQueries_subset`: query-count-preserving oracle
-  monotonicity under polynomial-time many-one reductions.
 * `Cslib.Complexity.PNPLog_eq_PNPtt`: **Hemachandra's theorem**, `P^{NP[O(log n)]} = P^{NP}_{tt}`.
 * `Cslib.Complexity.PNPLog_eq_setOf_polyTimeTruthTableReducible_of_npComplete`,
   `Cslib.Complexity.PNPLog_eq_setOf_polyTimeTruthTableReducible_SAT`: `P^{NP[O(log n)]}` equals
@@ -123,63 +120,6 @@ theorem PWithParallelQueries_eq_setOf_polyTimeTruthTableReducible
       by polytime, hd, fun a => ?_⟩
     rw [hLspec a, truthTableAnswers_eq_map_range, List.map_map]
     rfl
-
-open Classical in
-/-- Replacing each oracle call to `A` by a single reduced call to `B` preserves the number of
-queries made along the deterministic run. -/
-private theorem length_queriesWith_interpret_bitQuery {A B : Set (List Bool)}
-    {g : List Bool → List Bool} (hgAB : ∀ w, w ∈ A ↔ g w ∈ B) {γ : Type}
-    (p : WordQueryComp Unit γ) :
-    (OracleComp.queriesWith (languageOracle B)
-      (OracleComp.interpret (fun q => List.take 1 <$> OracleComp.query ((), g q.2)) p)).length =
-      (OracleComp.queriesWith (languageOracle A) p).length := by
-  induction p using PFunctor.FreeM.induction with
-  | pure _ => rfl
-  | lift_bind q cont ih =>
-    have hans : OracleComp.interpret (m := Id) (languageOracle B)
-        (List.take 1 <$> OracleComp.query ((), g q.2)) = languageOracle A q := by
-      simp only [OracleComp.interpret_map, OracleComp.interpret_query, languageOracle_apply]
-      rw [show decide (g q.2 ∈ B) = decide (q.2 ∈ A) from decide_eq_decide.mpr (hgAB q.2).symm]
-      rfl
-    change (OracleComp.queriesWith (languageOracle B)
-      ((List.take 1 <$> OracleComp.query ((), g q.2)) >>= fun r =>
-        OracleComp.interpret (fun q => List.take 1 <$> OracleComp.query ((), g q.2))
-          (cont r))).length =
-      (OracleComp.queriesWith (languageOracle A) (OracleComp.query q >>= cont)).length
-    rw [OracleComp.queriesWith_query_bind, OracleComp.queriesWith_bind, hans,
-      OracleComp.queriesWith_map, OracleComp.queriesWith_query]
-    simp only [List.length_append, List.length_cons, List.length_nil, zero_add,
-      ih (languageOracle A q), Nat.add_comm]
-
-open Classical in
-/-- **Query-preserving oracle monotonicity.** If `A` reduces to `B` in polynomial time, then any
-function computable in polynomial time relative to `A` with at most `r n` requests is computable
-in polynomial time relative to `B` with the same request bound `r n`. -/
-theorem ComputableInPolyTimeWithOracleQueries.of_polyTimeReducible {A B : Set (List Bool)}
-    {r : ℕ → ℕ} {f : α → β} {input : α ↪ List Bool} {output : β ↪ List Bool}
-    (hAB : PolyTimeReducible encBits encBits A B)
-    (hf : ComputableInPolyTimeWithOracleQueries A r f input output) :
-    ComputableInPolyTimeWithOracleQueries B r f input output := by
-  obtain ⟨g, hg, hgAB⟩ := hAB
-  obtain ⟨program, hcert, hprog⟩ := hf
-  let G : Unit × List Bool → WordQueryComp Unit (List Bool) := fun q =>
-    List.take 1 <$> OracleComp.query ((), g q.2)
-  refine ⟨fun a => OracleComp.interpret G (program a),
-    (hcert.isOraclePPTOn.interpret_bitQueries hg).isOraclePolyTimeOn, fun a => ⟨?_, ?_⟩⟩
-  · rw [OracleComp.interpret_interpret, ← (hprog a).1]
-    congr 1 with q : 1
-    simp only [G, OracleComp.interpret_map, OracleComp.interpret_query, languageOracle_apply]
-    rw [show decide (g q.2 ∈ B) = decide (q.2 ∈ A) from decide_eq_decide.mpr (hgAB q.2).symm]
-    rfl
-  · rw [length_queriesWith_interpret_bitQuery hgAB (program a)]
-    exact (hprog a).2
-
-/-- Bounded-query oracle classes are monotone under polynomial-time many-one reductions of the
-oracle, preserving the query bound `r`. -/
-theorem PolyTimeReducible.PWithOracleQueries_subset {A B : Set (List Bool)} {r : ℕ → ℕ}
-    (hAB : PolyTimeReducible encBits encBits A B) (enc : α ↪ List Bool) :
-    PWithOracleQueries A r enc ⊆ PWithOracleQueries B r enc := fun _ ⟨f, hf, hL⟩ =>
-  ⟨f, hf.of_polyTimeReducible hAB, hL⟩
 
 /-- **Hemachandra's theorem (`P^{NP[O(log n)]} = P^{NP}_{tt}`):** polynomial time with `O(log n)`
 adaptive `NP` queries coincides with polynomial-time truth-table reducibility to `NP`

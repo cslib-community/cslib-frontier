@@ -17,14 +17,10 @@ register_result "hemachandra-pnplog-eq-pnptt" where
   title := "Hemachandra's theorem: P^{NP[O(log n)]} = P^{NP}_{tt}"
   topic := "complexity classes"
   sources := [
-    { paper := Hemachandra1989, theorem := unverified,
-      locator := "Journal of Computer and System Sciences 39(3), pp. 299–322 (1989)" },
-    { paper := BussHay1991, theorem := unverified,
-      locator := "Information and Computation 91(1), pp. 86–102 (1991)" },
-    { paper := Wagner1990, theorem := unverified,
-      locator := "SIAM Journal on Computing 19(5), pp. 833–846 (1990)" },
-    { paper := HemaspaandraOgihara2002, theorem := unverified,
-      locator := "Section 1.2" }
+    { paper := Hemachandra1989, theorem := unverified, locator := unverified },
+    { paper := BussHay1991, theorem := unverified, locator := unverified },
+    { paper := Wagner1990, theorem := unverified, locator := unverified },
+    { paper := HemaspaandraOgihara2002, theorem := unverified, locator := "Section 1.2" }
   ]
   theorems := [Cslib.Complexity.PNPLog_eq_PNPtt]
   corollaries := [
