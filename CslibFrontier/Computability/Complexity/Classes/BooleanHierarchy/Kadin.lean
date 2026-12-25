@@ -29,7 +29,8 @@ equivalently `BH (k + 1) = BH k`), then:
 * `UNSAT ∈ NP/poly` (`Cslib.Complexity.UNSAT_mem_NPPoly_of_coBH_subset_BH`) and there exists a
   sparse oracle `S ∈ SPARSE encBits` with `coNP ⊆ NP^S`
   (`Cslib.Complexity.exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH`)
-  [Kadin][Kadin1988].
+  [Kadin, §6.1, Theorem 6.3, p. 74][Kadin1988Thesis] (see also
+  [Kadin, §3, Theorem 4, p. 8][Kadin1987] and [Kadin][Kadin1988]).
 * The polynomial hierarchy collapses to its third level `Σ₃ᴾ ∩ Π₃ᴾ` (`PH = Σ₃ᴾ`)
   [Kadin][Kadin1988]. In particular, if `DP = coDP` (or `SATUNSAT ∈ coDP`), then `PH = Σ₃ᴾ`.
 
@@ -38,7 +39,9 @@ Kadin's argument produces a sparse set `S` with `coNP ⊆ NP^S`, from which Yap'
 consequence (via `UNSAT ∈ NP/poly` and `NP/poly = NP^TALLY ⊆ NP^SPARSE`) and the direct `Σ₃ᴾ`
 collapse. The 1988 abstract also claims the stronger collapse `PH ⊆ P^{NP^{NP}[O(log n)]}`, a
 subclass of `Δ₃ᴾ`, but that derivation rests on a proof that `S ∈ NP^{NP}` which contains an error,
-as recorded in Kadin's erratum [Kadin][Kadin1991] and by [Chang and Kadin][ChangKadin1996]. The
+as recorded in Kadin's erratum [Kadin, p. 404][Kadin1991] (which preserves the sparse-oracle
+conclusion while withdrawing `S ∈ Σ₂ᴾ` and the deeper collapse) and by
+[Chang and Kadin][ChangKadin1996]. The
 stronger collapse holds by other arguments (survey: [Hemaspaandra, Hemaspaandra and
 Hempel][HemaspaandraHemaspaandraHempel1999], Section 3). Wagner showed that `PH` then collapses
 to the Boolean closure of `Σ₂ᴾ`, and Chang and Kadin to level `k` of the Boolean hierarchy over
@@ -105,6 +108,10 @@ tally) oracle `S` with `coNP ⊆ NP^S`
 
 ## References
 
+* [J. Kadin, *Restricted Turing Reducibilities and the Structure of the Polynomial Time Hierarchy*,
+  Cornell CS Technical Report TR88-900 (March 1988), §6.1, Theorem 6.3, p. 74][Kadin1988Thesis]
+* [J. Kadin, *The Polynomial Time Hierarchy Collapses if the Boolean Hierarchy Collapses*,
+  Cornell CS Technical Report TR87-843 (June 1987), §3, Theorem 4, p. 8][Kadin1987]
 * [J. Kadin, *The Polynomial Time Hierarchy Collapses if the Boolean Hierarchy
   Collapses*][Kadin1988]
 * [J. Kadin, *Erratum: The Polynomial Time Hierarchy Collapses if the Boolean Hierarchy
@@ -625,8 +632,9 @@ theorem BH_succ_eq_of_BH_encBits_succ_eq {k : ℕ}
 
 /-! ### Kadin's sparse oracle from Boolean-hierarchy collapse -/
 
-/-- **Kadin's advice construction** [Kadin][Kadin1988]: if the Boolean hierarchy collapses at level
-`k` (`coBH encBits k ⊆ BH encBits k`), then `UNSAT ∈ NP/poly` (with linear-length advice). -/
+/-- **Kadin's advice construction** [Kadin, §6.1, Theorem 6.3, p. 74][Kadin1988Thesis]
+([Kadin, §3, Theorem 4, p. 8][Kadin1987]; [Kadin][Kadin1988]): if the Boolean hierarchy collapses at
+level `k` (`coBH encBits k ⊆ BH encBits k`), then `UNSAT ∈ NP/poly` (with linear-length advice). -/
 theorem UNSAT_mem_NPPoly_of_coBH_subset_BH {k : ℕ} (h : coBH encBits k ⊆ BH encBits k) :
     UNSAT ∈ NPPoly encCNF := by
   classical
@@ -661,9 +669,12 @@ theorem UNSAT_mem_NPPoly_of_coBH_subset_BH {k : ℕ} (h : coBH encBits k ⊆ BH 
   simpa only [E, Set.mem_ofPred_eq, cnfDecoder.decode_enc, ← compl_SAT, Set.mem_compl_iff] using
     (hAdv (encCNF φ).length).choose_spec.2 φ rfl
 
-/-- **Kadin's sparse oracle** [Kadin][Kadin1988]: if the Boolean hierarchy collapses at level `k`
+/-- **Kadin's sparse oracle** [Kadin, §6.1, Theorem 6.3, p. 74][Kadin1988Thesis]
+([Kadin, §3, Theorem 4, p. 8][Kadin1987]; erratum [Kadin, p. 404][Kadin1991]; historically
+[Kadin][Kadin1988]): if the Boolean hierarchy collapses at level `k`
 (`coBH encBits k ⊆ BH encBits k`), then there exists a sparse oracle `S ∈ SPARSE encBits` such
-that `coNP ⊆ NP^S` for every instance encoding. -/
+that `coNP ⊆ NP^S` for every instance encoding (with no `NP` or `Σ₂ᴾ` membership claim for `S`,
+matching the 1991 erratum). -/
 theorem exists_mem_SPARSE_coNP_subset_NPWithOracle_of_coBH_subset_BH {k : ℕ}
     (h : coBH encBits k ⊆ BH encBits k) :
     ∃ S ∈ SPARSE encBits,

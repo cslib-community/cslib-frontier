@@ -34,14 +34,16 @@ import Cslib.Foundations.Data.Polynomial.Monotone
 If `S` is a sparse set in `NP` (`S ∈ SPARSE encBits`, `S ∈ NP encBits`) and `coNP ⊆ NP^S`
 (equivalently `UNSAT ∈ NP^S`, where `UNSAT = SATᶜ`), then the polynomial hierarchy collapses to
 `P^{NP[O(log n)]}` (`Cslib.Complexity.PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle`,
-`Cslib.Complexity.PH_eq_PNPLog_of_sparse_of_coNP_subset_NPWithOracle`) [Kadin][Kadin1989]. In
-particular, if `NP` has a sparse polynomial-time Turing-complete set (`SAT ∈ P^S`), then
-`PH = P^{NP[O(log n)]}` (`Cslib.Complexity.PH_subset_PNPLog_of_sparse`,
-`Cslib.Complexity.PH_eq_PNPLog_of_sparse`) [Kadin][Kadin1989]
-[Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002].
+`Cslib.Complexity.PH_eq_PNPLog_of_sparse_of_coNP_subset_NPWithOracle`) [Kadin, §5.4, Theorem 5.12,
+pp. 56–57][Kadin1988Thesis] (see also [Kadin][Kadin1989]). In particular, if `NP` has a sparse
+polynomial-time Turing-complete set (`SAT ∈ P^S`), then `PH = P^{NP[O(log n)]}`
+(`Cslib.Complexity.PH_subset_PNPLog_of_sparse`, `Cslib.Complexity.PH_eq_PNPLog_of_sparse`)
+[Kadin, §5.4, Theorem 5.12, pp. 56–57][Kadin1988Thesis] ([Kadin][Kadin1989];
+[Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]).
 
 The proof factors cleanly into two modular inclusions via the census argument of
-[Kadin][Kadin1989] and [Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]. The
+[Kadin, §5.4, pp. 56–57][Kadin1988Thesis] (and historically [Kadin][Kadin1989] and
+[Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]). The
 census of `S` up to length `m` is the number of members of `S` of length at most `m`; it is
 polynomial in `m` because `S` is sparse.
 
@@ -116,6 +118,8 @@ in `[0, N]`.
 
 ## References
 
+* [J. Kadin, *Restricted Turing Reducibilities and the Structure of the Polynomial Time Hierarchy*,
+  Cornell CS Technical Report TR88-900 (March 1988), §5.4, Theorem 5.12, pp. 56–57][Kadin1988Thesis]
 * [J. Kadin, *P^{NP[O(log n)]} and sparse Turing-complete sets for NP*][Kadin1989]
 * [L. A. Hemaspaandra, M. Ogihara, *The Complexity Theory Companion*][HemaspaandraOgihara2002]
 -/
@@ -456,8 +460,8 @@ theorem coNP_encBits_subset_NPWithOracle_iff_UNSAT :
 /-- **`NP^S ⊆ P^{NP[O(log n)]}` for every sparse `S ∈ NP`.** Binary search with requests to `SAT`
 finds the census of `S` up to the length of the oracle words asked by an `NP^S` verifier, and one
 more request at the exact census guesses the short members of `S` together with the `NP^S` witness
-and simulates the verifier offline [Kadin][Kadin1989]
-[Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]. -/
+and simulates the verifier offline [Kadin, §5.4, pp. 56–57][Kadin1988Thesis]
+([Kadin][Kadin1989]; [Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]). -/
 theorem NPWithOracle_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS : S ∈ NP encBits)
     (enc : α ↪ List Bool) : NPWithOracle S enc ⊆ PNPLog enc := by
   classical
@@ -542,7 +546,8 @@ theorem SigmaP_two_subset_NPWithOracle_of_coNP_subset {enc : α ↪ List Bool}
     rw [hlen a _ (by simp [hz])]
     simp [hz, r]
 
-/-- **Kadin's stronger theorem (`UNSAT = SATᶜ ∈ NP^S`)** [Kadin][Kadin1989]: if `S ∈ NP` is sparse
+/-- **Kadin's stronger theorem (`UNSAT = SATᶜ ∈ NP^S`)** [Kadin, §5.4, Theorem 5.12,
+pp. 56–57][Kadin1988Thesis] (see also [Kadin][Kadin1989]): if `S ∈ NP` is sparse
 and `UNSAT ∈ NPWithOracle S encCNF` (definitionally `SATᶜ ∈ NPWithOracle S encCNF`), then the
 polynomial hierarchy collapses to `P^{NP[O(log n)]}`. -/
 theorem PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle (hsparse : S ∈ SPARSE encBits)
@@ -559,7 +564,8 @@ theorem PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle (hsparse : S ∈ SPARSE
   rw [hPH]
   exact (hSigma enc).antisymm fun _ hA => (PNPLog_subset_SigmaP_two_inter_PiP_two enc hA).1
 
-/-- **Kadin's stronger theorem (`coNP ⊆ NP^S`)** [Kadin][Kadin1989]: if `S ∈ NP` is sparse and
+/-- **Kadin's stronger theorem (`coNP ⊆ NP^S`)** [Kadin, §5.4, Theorem 5.12,
+pp. 56–57][Kadin1988Thesis] (see also [Kadin][Kadin1989]): if `S ∈ NP` is sparse and
 `coNP encBits ⊆ NPWithOracle S encBits`, then `PH = P^{NP[O(log n)]}` for every instance
 encoding. -/
 theorem PH_eq_PNPLog_of_sparse_of_coNP_subset_NPWithOracle (hsparse : S ∈ SPARSE encBits)
@@ -580,8 +586,9 @@ theorem SigmaP_two_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS 
       (PWithOracle_subset_NPWithOracle S encCNF (compl_mem_PWithOracle hSAT)) _)).trans
     (NPWithOracle_subset_PNPLog_of_sparse hsparse hS enc)
 
-/-- **Kadin's theorem** [Kadin][Kadin1989] [Hemaspaandra and Ogihara, Theorem 1.14]
-[HemaspaandraOgihara2002]: if `NP` has a sparse polynomial-time Turing-complete set, that is a
+/-- **Kadin's theorem** [Kadin, §5.4, Theorem 5.12, pp. 56–57][Kadin1988Thesis]
+([Kadin][Kadin1989]; [Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]): if `NP`
+has a sparse polynomial-time Turing-complete set, that is a
 sparse `S ∈ NP` with `SAT` decided in polynomial time relative to `S`, then the polynomial
 hierarchy is contained in `P^{NP[O(log n)]}`. -/
 theorem PH_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS : S ∈ NP encBits)
@@ -590,8 +597,9 @@ theorem PH_subset_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS : S ∈ 
   (PH_eq_PNPLog_of_sparse_of_UNSAT_mem_NPWithOracle hsparse hS
     (PWithOracle_subset_NPWithOracle S encCNF (compl_mem_PWithOracle hSAT)) enc).subset
 
-/-- **Kadin's theorem, `PH = Θ₂ᵖ`** [Kadin][Kadin1989] [Hemaspaandra and Ogihara, Theorem 1.14]
-[HemaspaandraOgihara2002]: if `NP` has a sparse polynomial-time Turing-complete set, then the
+/-- **Kadin's theorem, `PH = Θ₂ᵖ`** [Kadin, §5.4, Theorem 5.12, pp. 56–57][Kadin1988Thesis]
+([Kadin][Kadin1989]; [Hemaspaandra and Ogihara, Theorem 1.14][HemaspaandraOgihara2002]): if `NP`
+has a sparse polynomial-time Turing-complete set, then the
 polynomial hierarchy equals `P^{NP[O(log n)]}`. -/
 theorem PH_eq_PNPLog_of_sparse (hsparse : S ∈ SPARSE encBits) (hS : S ∈ NP encBits)
     (hSAT : SAT ∈ PWithOracle S encCNF) (enc : α ↪ List Bool) :
