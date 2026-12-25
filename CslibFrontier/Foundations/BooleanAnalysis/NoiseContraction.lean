@@ -46,8 +46,7 @@ of the noise operator `T_ρ` on the discrete cube [O'Donnell, Exercises 2.33–2
 * `Cslib.BitString.noiseOp_mono`, `Cslib.BitString.abs_noiseOp_le`,
   `Cslib.BitString.abs_noiseOp_eq_iff`: pointwise monotonicity, triangle inequality, and strict
   sign-constancy equality case for `T_ρ` (Exercise 2.34).
-* `Cslib.BitString.coordNoiseOp_apply`,
-  `Cslib.BitString.coordNoiseOp_eq_coordExpect_add_coordLaplacian`,
+* `Cslib.BitString.coordNoiseOp_eq_coordExpect_add_coordLaplacian`,
   `Cslib.BitString.coordNoiseOp_eq_flip_average`, `Cslib.BitString.coordNoiseOp_comp`,
   `Cslib.BitString.coordNoiseOp_comm`, `Cslib.BitString.fourierCoeff_coordNoiseOp`:
   single-coordinate noise operator identities (Exercise 2.35(a)–(b)).
@@ -122,11 +121,8 @@ theorem abs_noiseOp_eq_iff {ρ : ℝ} (hρ0 : -1 < ρ) (hρ1 : ρ < 1) (f : (ι 
       rw [habs, abs_of_nonneg (noiseOp_nonneg hρ0.le hρ1.le hf x)]
     · have habs : (fun y => |f y|) = fun y => (-1 : ℝ) * f y :=
         funext fun y => by rw [abs_of_nonpos (hf y)]; ring
-      have hnonpos : noiseOp ρ f x ≤ 0 := by
-        have h := noiseOp_nonneg hρ0.le hρ1.le (fun y => neg_nonneg.2 (hf y)) x
-        rw [show (fun y => -f y) = fun y => (-1 : ℝ) * f y from funext fun _ => by ring,
-          noiseOp_const_mul] at h
-        linarith
+      have hnonpos : noiseOp ρ f x ≤ 0 :=
+        (noiseOp_mono hρ0.le hρ1.le hf x).trans_eq (noiseOp_const ρ 0 x)
       rw [habs, noiseOp_const_mul, abs_of_nonpos hnonpos]
       ring
 
