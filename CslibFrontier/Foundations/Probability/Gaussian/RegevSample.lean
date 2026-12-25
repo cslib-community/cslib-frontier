@@ -28,8 +28,6 @@ import CslibFrontier.Foundations.Probability.Gaussian.MassBounds
 import CslibFrontier.Foundations.Probability.Gaussian.Periodization
 import CslibFrontier.Foundations.Probability.Gaussian.Projection
 import CslibFrontier.Foundations.Probability.Gaussian.Real
-import CslibFrontier.Probability.LinearCombination
-import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Probability.StatisticalDistance.TotalVariation
 import CslibFrontier.Tactic.ENNRealToReal
@@ -1024,20 +1022,47 @@ theorem uniformMatrix_mulVec_add_val_le {n m q : ℕ} [Fact q.Prime]
         {A | ∀ i : Fin m, ((A *ᵥ d) i + w).val ≤ k} ≤
       ENNReal.ofReal ((((k + 1 : ℕ) : ℝ) / (q : ℝ)) ^ m) := by
   obtain ⟨j₀, hj₀⟩ := Function.ne_iff.mp hd
-  let S : Finset (ZMod q) := (Finset.range (k + 1)).image fun r : ℕ => (r : ZMod q) - w
-  rw [← PMF.uniformOfFintype_map_equiv Matrix.of, PMF.toOuterMeasure_map_apply,
-    ← PMF.pi_uniformOfFintype]
-  refine le_trans (measure_mono (t := {A | ∀ i, A i ∈ (fun a => ∑ j, a j * d j) ⁻¹' (S : Set _)})
-    fun A hA i => Finset.mem_image.mpr ⟨_, Finset.mem_range.mpr (Nat.lt_succ_of_le (hA i)),
-      sub_eq_of_eq_add (G := ZMod q) (ZMod.natCast_zmod_val _)⟩) ?_
-  simp only [PMF.toOuterMeasure_pi_forall, Finset.prod_const, Finset.card_univ, Fintype.card_fin,
-    ENNReal.ofReal_pow (div_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)),
-    ← PMF.toOuterMeasure_map_apply, uniformOfFintype_map_linearComb hj₀,
-    PMF.uniformOfFintype_apply, PMF.toOuterMeasure_apply_finset,
-    ENNReal.ofReal_div_of_pos (Nat.cast_pos.mpr (NeZero.pos q)), ← div_eq_mul_inv,
-    Finset.sum_const, nsmul_eq_mul, ZMod.card, ENNReal.ofReal_natCast]
-  gcongr
-  exact Finset.card_image_le.trans_eq (Finset.card_range _)
+  let φ := fun a : Fin n → ZMod q => Function.update a j₀ ((∑ j, a j * d j) + w)
+  have hφ : Function.Bijective φ := Finite.injective_iff_bijective.mp fun a₁ a₂ h => by
+    have hne (j : Fin n) (hj : j ≠ j₀) : a₁ j = a₂ j := by
+      simpa [φ, Function.update_of_ne hj] using congrFun h j
+    have h0 : (∑ j, a₁ j * d j) + w = (∑ j, a₂ j * d j) + w := by
+      simpa [φ] using congrFun h j₀
+    rw [← Finset.add_sum_erase _ _ (Finset.mem_univ j₀),
+      ← Finset.add_sum_erase _ _ (Finset.mem_univ j₀)] at h0
+    have heq : ∑ j ∈ Finset.univ.erase j₀, a₁ j * d j =
+        ∑ j ∈ Finset.univ.erase j₀, a₂ j * d j :=
+      Finset.sum_congr rfl fun j hj => by rw [hne j (Finset.mem_erase.mp hj).1]
+    have hsum : a₁ j₀ * d j₀ = a₂ j₀ * d j₀ := by linear_combination h0 - heq
+    exact funext fun j => if hj : j = j₀ then hj ▸ mul_right_cancel₀ hj₀ hsum else hne j hj
+  have hrow : (PMF.uniformOfFintype (Fin n → ZMod q)).map (fun a => (∑ j, a j * d j) + w) =
+      PMF.uniformOfFintype (ZMod q) := by
+    have h1 := (congrArg (PMF.map (· j₀))
+      (PMF.uniformOfFintype_map_equiv (Equiv.ofBijective φ hφ))).trans
+      (by rw [← PMF.pi_uniformOfFintype, PMF.pi_map_eval])
+    simpa only [PMF.map_comp, Function.comp_def, Equiv.ofBijective_apply, φ,
+      Function.update_self] using h1
+  have hmat : (PMF.uniformOfFintype (Matrix (Fin m) (Fin n) (ZMod q))).map
+      (fun A i => (A *ᵥ d) i + w) = PMF.uniformOfFintype (Fin m → ZMod q) := by
+    rw [← PMF.uniformOfFintype_map_equiv Matrix.of, PMF.map_comp, ← PMF.pi_uniformOfFintype]
+    exact (PMF.pi_map (fun _ : Fin m => PMF.uniformOfFintype (Fin n → ZMod q))
+      (fun _ a => (∑ j, a j * d j) + w)).symm.trans
+      (by simpa only [hrow] using PMF.pi_uniformOfFintype (ι := Fin m) (α := fun _ => ZMod q))
+  let S : Finset (ZMod q) := (Finset.range (k + 1)).image Nat.cast
+  have hS : S.card ≤ k + 1 := Finset.card_image_le.trans_eq (Finset.card_range _)
+  refine le_trans (measure_mono (t := (fun A i => (A *ᵥ d) i + w) ⁻¹'
+      (Fintype.piFinset fun _ : Fin m => S : Set (Fin m → ZMod q))) fun A hA =>
+    Set.mem_preimage.mpr (Finset.mem_coe.mpr (Fintype.mem_piFinset.mpr fun i =>
+      Finset.mem_image.mpr
+        ⟨_, Finset.mem_range.mpr (Nat.lt_succ_of_le (hA i)), ZMod.natCast_zmod_val _⟩))) ?_
+  rw [← PMF.toOuterMeasure_map_apply, hmat, PMF.toOuterMeasure_apply_finset]
+  simp only [PMF.uniformOfFintype_apply, Finset.sum_const, nsmul_eq_mul, Fintype.card_piFinset,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin, Fintype.card_fun, ZMod.card]
+  have hqR : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr (NeZero.pos q)
+  rw [div_pow, ENNReal.ofReal_div_of_pos (by positivity), div_eq_mul_inv,
+    ENNReal.ofReal_pow (Nat.cast_nonneg _), ENNReal.ofReal_pow (Nat.cast_nonneg _),
+    ENNReal.ofReal_natCast, ENNReal.ofReal_natCast, Nat.cast_pow, Nat.cast_pow]
+  exact mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.pow_le_pow_left hS m) zero_le
 
 /-- For any `n`-dimensional LWE secret `s`, error distribution `χ`, nonzero direction
 `d : Fin n → ZMod q` modulo prime `q`, shift `w`, and threshold `k`, the probability that all `m`
