@@ -7,81 +7,77 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.FRI.Protocol
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinomialExt
 public import CslibFrontier.Init
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Algebra.QuadraticAlgebra.Basic
 import CslibFrontier.Foundations.NumberTheory.Primality.Pratt
 import Mathlib.NumberTheory.LegendreSymbol.Basic
-import Mathlib.Tactic.LinearCombination
 
 /-!
 # Small-Prime STARK Fields: Goldilocks, BabyBear, and KoalaBear
 
-Kernel-checked algebraic definitions and identities for three standard small-prime STARK fields
-and their binomial extension fields:
+Kernel-checked algebraic definitions, binomial extension fields, and concrete `FRISmoothParams`
+builders for three standard small-prime STARK fields:
 
-* **Goldilocks:** `p_G = 2 ^ 64 - 2 ^ 32 + 1` (exact two-adicity `32`), Solinas identities
-  `2 ^ 64 ≡ 2 ^ 32 - 1` and `2 ^ 96 ≡ -1 (mod p_G)`, primitive `2 ^ 32`-th root
+* **Goldilocks:** `p_G = 2 ^ 64 - 2 ^ 32 + 1` (exact two-adicity `32`), primitive `2 ^ 32`-th root
   `ω_{G,32} = 1753635133440165772`, and quadratic extension
   `GoldilocksExt2 = QuadraticAlgebra (ZMod p_G) 7 0 ≅ 𝔽_{p_G}[u] / (u ^ 2 - 7)` of cardinality
   `p_G ^ 2`.
-* **BabyBear:** `p_B = 2 ^ 31 - 2 ^ 27 + 1` (exact two-adicity `27`), 32-bit Montgomery negative
-  inverse `p_B * 0x77FFFFFF ≡ -1 (mod 2 ^ 32)`, primitive `2 ^ 27`-th root
-  `ω_{B,27} = 440564289`, and quartic extension
-  `BabyBearExt4 = 𝔽_{p_B}[u] / (u ^ 4 - 11)` of cardinality `p_B ^ 4`.
-* **KoalaBear:** `p_K = 2 ^ 31 - 2 ^ 24 + 1` (exact two-adicity `24`), 32-bit Montgomery negative
-  inverse `p_K * 0x7EFFFFFF ≡ -1 (mod 2 ^ 32)`, primitive `2 ^ 24`-th root
-  `ω_{K,24} = 1791270792`, and quartic extension
-  `KoalaBearExt4 = 𝔽_{p_K}[u] / (u ^ 4 - 3)` of cardinality `p_K ^ 4`.
+* **BabyBear:** `p_B = 2 ^ 31 - 2 ^ 27 + 1` (exact two-adicity `27`), primitive `2 ^ 27`-th root
+  `ω_{B,27} = 440564289`, and quartic extension `BabyBearExt4 = 𝔽_{p_B}[u] / (u ^ 4 - 11)` of
+  cardinality `p_B ^ 4`.
+* **KoalaBear:** `p_K = 2 ^ 31 - 2 ^ 24 + 1` (exact two-adicity `24`), primitive `2 ^ 24`-th root
+  `ω_{K,24} = 1791270792`, and quartic extension `KoalaBearExt4 = 𝔽_{p_K}[u] / (u ^ 4 - 3)` of
+  cardinality `p_K ^ 4`.
 
 All three moduli are certified prime in a single shared `Cslib.Pratt` certificate via one
 `decide +kernel` check (without `native_decide`). Half-order root-of-unity checks and Euler
-non-square witnesses are likewise discharged via `Nat.powMod` and `decide +kernel`, reusing
-Mathlib's `ZMod.euler_criterion`, `ZMod.exists_sq_eq_neg_one_iff`, and
-`irreducible_X_sq_sub_C_iff_not_isSquare`. Exact two-adicity of each `p - 1` is recorded by
-`goldilocks_twoAdicity`, `babyBear_twoAdicity`, and `koalaBear_twoAdicity`.
+non-square witnesses are discharged via `Nat.powMod` and `decide +kernel`
+(`Cslib.zmod_pow_eq_neg_one_of_powMod` and `Cslib.zmod_not_isSquare_of_powMod`), and `-1`
+squareness for BabyBear and KoalaBear uses `ZMod.exists_sq_eq_neg_one_iff`. Exact two-adicity of
+each `p - 1` is recorded by `goldilocks_twoAdicity`, `babyBear_twoAdicity`, and
+`koalaBear_twoAdicity`.
 
-**Source note:** The concrete parameter choices (moduli, non-residues, roots, and Montgomery
-constants) follow the Plonky2 and Plonky3 conventions (locators not verified against the source
-repositories here); the algebraic properties below are proved directly in Lean for the stated
-constants.
+**Source note:** The concrete parameter choices (moduli, non-residues, coset shifts, and roots)
+follow the Plonky2 and Plonky3 conventions (locators not verified against the source repositories
+here); the algebraic properties below are proved directly in Lean for the stated constants.
 
 ## Scope
 
-This module supplies the concrete base fields, extension fields, and algebraic field witnesses
-(`*_two_ne_zero`, `*_shift_ne_zero`, and `*_twoAdicRoot_isPrimitiveRoot`) matching the planned
-caller `FRISmoothParams` in `CslibFrontier.Crypto.Protocols.FRI.Protocol`. Serialization codecs,
-NTT/folding procedures, and concrete FRI protocol instances live outside this module.
+This module supplies the concrete base fields, extension fields, algebraic field witnesses, and
+`FRISmoothParams` builders wiring all six fields into `CslibFrontier.Crypto.Protocols.FRI.Protocol`.
+Serialization codecs and low-level NTT/folding implementations live outside this module.
 
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.FRI.goldilocksP`, `babyBearP`, `koalaBearP`: prime moduli together with
-  their Montgomery, non-residue/shift, two-adicity, `2⁻¹`, and maximal 2-adic root constants.
+  their non-residue/shift, two-adicity, and maximal 2-adic root constants.
 * `Cslib.Crypto.Protocols.FRI.GoldilocksExt2`, `BabyBearExt4`, `KoalaBearExt4`: concrete binomial
   extension fields (`GoldilocksExt2` reusing Mathlib's `QuadraticAlgebra`, and the two quartic
   fields reusing `Cslib.BinomialExt4`), equipped with `Field`, `Fintype`, `CharP`, and
   `DecidableEq`.
 * `Cslib.Crypto.Protocols.FRI.goldilocksExt2TwoAdicRoot`, `babyBearExt4TwoAdicRoot`,
   `koalaBearExt4TwoAdicRoot`: lifted 2-adic roots of unity in the three extensions.
+* `Cslib.Crypto.Protocols.FRI.goldilocksFRIParams`, `goldilocksExt2FRIParams`,
+  `babyBearFRIParams`, `babyBearExt4FRIParams`, `koalaBearFRIParams`, `koalaBearExt4FRIParams`:
+  concrete `FRISmoothParams` builders populating the certified coset shift, primitive root, and
+  characteristic-`≠ 2` witnesses for each base and extension field.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.FRI.goldilocksP_prime`, `babyBearP_prime`, `koalaBearP_prime`:
   kernel-checked Pratt primality theorems (with `Fact (Nat.Prime _)` and `NeZero _` instances).
-* `Cslib.Crypto.Protocols.FRI.goldilocks_solinas_64`, `goldilocks_solinas_96`,
-  `babyBear_montgomery_inv`, `koalaBear_montgomery_inv`, `babyBearR_zmod`, `babyBearR2_zmod`,
-  `koalaBearR_zmod`, `koalaBearR2_zmod`, `goldilocksInv2_zmod`, `babyBearInv2_zmod`,
-  `koalaBearInv2_zmod`: Solinas, 32-bit Montgomery, and `2⁻¹` identities.
 * `Cslib.Crypto.Protocols.FRI.goldilocksOmega32_isPrimitiveRoot`,
   `babyBearOmega27_isPrimitiveRoot`, `koalaBearOmega24_isPrimitiveRoot`,
   `goldilocks_twoAdicRoot_isPrimitiveRoot`, `babyBear_twoAdicRoot_isPrimitiveRoot`,
-  `koalaBear_twoAdicRoot_isPrimitiveRoot`: primitive 2-adic roots of unity and their
-  extension-field lifts.
+  `koalaBear_twoAdicRoot_isPrimitiveRoot`, `goldilocksExt2_twoAdicRoot_isPrimitiveRoot`,
+  `babyBearExt4_twoAdicRoot_isPrimitiveRoot`, `koalaBearExt4_twoAdicRoot_isPrimitiveRoot`:
+  primitive 2-adic roots of unity in the base fields and their extension-field lifts.
 * `Cslib.Crypto.Protocols.FRI.goldilocksW_not_isSquare`, `babyBearW_not_isSquare`,
-  `koalaBearW_not_isSquare`, `goldilocks_ext2_irreducible`, `babyBear_ext4_irreducible`,
-  `koalaBear_ext4_irreducible`: non-square witnesses and irreducibility of `X ^ 2 - C 7`,
-  `X ^ 4 - C 11`, and `X ^ 4 - C 3`.
+  `koalaBearW_not_isSquare`, `babyBear_ext4_irreducible`, `koalaBear_ext4_irreducible`:
+  non-square witnesses and irreducibility of `X ^ 4 - C 11` and `X ^ 4 - C 3`.
 * `Cslib.Crypto.Protocols.FRI.goldilocksExt2_card`, `babyBearExt4_card`, `koalaBearExt4_card`:
   exact extension cardinalities `p_G ^ 2`, `p_B ^ 4`, and `p_K ^ 4`.
 
@@ -107,8 +103,8 @@ open Polynomial
 /-- Goldilocks prime `p_G = 2 ^ 64 - 2 ^ 32 + 1 = 0xFFFFFFFF00000001`. -/
 @[expose] def goldilocksP : ℕ := 18446744069414584321
 
-/-- Goldilocks quadratic non-residue `W_G = 7` defining `X ^ 2 - C 7` (also used as the
-primitive-root witness in the private Pratt certificate; primitivity is not exported separately). -/
+/-- Goldilocks quadratic non-residue and coset shift `W_G = 7` (also used as the primitive-root
+witness in the private Pratt certificate; primitivity is not exported separately). -/
 @[expose] def goldilocksW : ℕ := 7
 
 /-- Goldilocks primitive `2 ^ 32`-th root of unity `1753635133440165772`. -/
@@ -117,20 +113,8 @@ primitive-root witness in the private Pratt certificate; primitivity is not expo
 /-- Goldilocks exact two-adicity (`32`). -/
 @[expose] def goldilocksTwoAdicity : ℕ := 32
 
-/-- Goldilocks `2⁻¹ mod p_G`. -/
-@[expose] def goldilocksInv2 : ℕ := 9223372034707292161
-
 /-- BabyBear prime `p_B = 2 ^ 31 - 2 ^ 27 + 1 = 0x78000001`. -/
 @[expose] def babyBearP : ℕ := 2013265921
-
-/-- BabyBear negative Montgomery inverse `-p_B⁻¹ mod 2 ^ 32 = 0x77FFFFFF`. -/
-@[expose] def babyBearInvNeg : ℕ := 2013265919
-
-/-- BabyBear Montgomery constant `R = 2 ^ 32 mod p_B`. -/
-@[expose] def babyBearR : ℕ := 268435454
-
-/-- BabyBear Montgomery constant `R ^ 2 = 2 ^ 64 mod p_B`. -/
-@[expose] def babyBearR2 : ℕ := 1172168163
 
 /-- BabyBear coset shift `g_B = 31` (also used as the primitive-root witness in the private Pratt
 certificate; primitivity is not exported separately). -/
@@ -145,23 +129,12 @@ certificate; primitivity is not exported separately). -/
 /-- BabyBear exact two-adicity (`27`). -/
 @[expose] def babyBearTwoAdicity : ℕ := 27
 
-/-- BabyBear `2⁻¹ mod p_B`. -/
-@[expose] def babyBearInv2 : ℕ := 1006632961
-
 /-- KoalaBear prime `p_K = 2 ^ 31 - 2 ^ 24 + 1 = 0x7F000001`. -/
 @[expose] def koalaBearP : ℕ := 2130706433
 
-/-- KoalaBear negative Montgomery inverse `-p_K⁻¹ mod 2 ^ 32 = 0x7EFFFFFF`. -/
-@[expose] def koalaBearInvNeg : ℕ := 2130706431
-
-/-- KoalaBear Montgomery constant `R = 2 ^ 32 mod p_K`. -/
-@[expose] def koalaBearR : ℕ := 33554430
-
-/-- KoalaBear Montgomery constant `R ^ 2 = 2 ^ 64 mod p_K`. -/
-@[expose] def koalaBearR2 : ℕ := 402124772
-
-/-- KoalaBear quadratic non-residue `W_K = 3` defining `X ^ 4 - C 3` (also used as the
-primitive-root witness in the private Pratt certificate; primitivity is not exported separately). -/
+/-- KoalaBear quadratic non-residue and coset shift `W_K = 3` defining `X ^ 4 - C 3` (also used as
+the primitive-root witness in the private Pratt certificate; primitivity is not exported
+separately). -/
 @[expose] def koalaBearW : ℕ := 3
 
 /-- KoalaBear primitive `2 ^ 24`-th root of unity `1791270792`. -/
@@ -170,10 +143,7 @@ primitive-root witness in the private Pratt certificate; primitivity is not expo
 /-- KoalaBear exact two-adicity (`24`). -/
 @[expose] def koalaBearTwoAdicity : ℕ := 24
 
-/-- KoalaBear `2⁻¹ mod p_K`. -/
-@[expose] def koalaBearInv2 : ℕ := 1065353217
-
-/-! ### 2. Shared Pratt Primality Certificate -/
+/-! ### 2. Shared Pratt Primality Certificate and Exact Two-Adicity -/
 
 private def babyBearStep : Cslib.Pratt.Step :=
   ⟨babyBearP, 31, List.replicate 27 2 ++ [3, 5]⟩
@@ -231,86 +201,6 @@ theorem babyBear_two_ne_zero : (2 : ZMod babyBearP) ≠ 0 := by decide
 /-- `2 ≠ 0` in `ZMod koalaBearP`. -/
 theorem koalaBear_two_ne_zero : (2 : ZMod koalaBearP) ≠ 0 := by decide
 
-/-! ### 3. Solinas, Montgomery, `inv2`, and Exact Two-Adicity Identities -/
-
-private theorem zmod_mul_eq_neg_one_of_mod {a b m : ℕ} (h : (a * b + 1) % m = 0) :
-    (a : ZMod m) * (b : ZMod m) = -1 := by
-  have h0 : ((a * b + 1 : ℕ) : ZMod m) = 0 := by
-    rw [← ZMod.natCast_mod, h, Nat.cast_zero]
-  rw [Nat.cast_add, Nat.cast_mul, Nat.cast_one] at h0
-  exact eq_neg_of_add_eq_zero_left h0
-
-private theorem zmod_pow2_eq_of_mod {c k p : ℕ} (h : c = 2 ^ k % p) :
-    (c : ZMod p) = (2 : ZMod p) ^ k := by
-  rw [h, ZMod.natCast_mod, Nat.cast_pow, Nat.cast_ofNat]
-
-private theorem zmod_eq_inv_two_of_mod {c p : ℕ} [Fact p.Prime] (h : 2 * c % p = 1) :
-    (c : ZMod p) = (2 : ZMod p)⁻¹ := by
-  refine eq_inv_of_mul_eq_one_right ?_
-  rw [← Nat.cast_ofNat (n := 2), ← Nat.cast_mul, ← ZMod.natCast_mod, h, Nat.cast_one]
-
-/-- Goldilocks Solinas identity `2 ^ 64 ≡ 2 ^ 32 - 1 (mod p_G)`. -/
-theorem goldilocks_solinas_64 :
-    (2 : ZMod goldilocksP) ^ 64 = (2 : ZMod goldilocksP) ^ 32 - 1 := by
-  have h : (2 ^ 64 : ℕ) = goldilocksP + (2 ^ 32 - 1) := by decide
-  have hcast : ((2 ^ 64 : ℕ) : ZMod goldilocksP) = ((2 ^ 32 - 1 : ℕ) : ZMod goldilocksP) := by
-    rw [h, Nat.cast_add, ZMod.natCast_self, zero_add]
-  have hsub : ((2 ^ 32 - 1 : ℕ) : ZMod goldilocksP) + ((1 : ℕ) : ZMod goldilocksP) =
-      ((2 ^ 32 : ℕ) : ZMod goldilocksP) := by
-    rw [← Nat.cast_add]
-    exact congrArg (Nat.cast : ℕ → ZMod goldilocksP) (by decide : 2 ^ 32 - 1 + 1 = 2 ^ 32)
-  rw [Nat.cast_one, Nat.cast_pow, Nat.cast_ofNat] at hsub
-  rw [Nat.cast_pow, Nat.cast_ofNat] at hcast
-  exact eq_sub_of_add_eq (hcast.symm ▸ hsub)
-
-/-- Goldilocks Solinas identity `2 ^ 96 ≡ -1 (mod p_G)`. -/
-theorem goldilocks_solinas_96 : (2 : ZMod goldilocksP) ^ 96 = -1 := by
-  have h96 : (2 : ZMod goldilocksP) ^ 96 =
-      (2 : ZMod goldilocksP) ^ 64 * (2 : ZMod goldilocksP) ^ 32 := by
-    rw [← pow_add]
-  rw [h96, goldilocks_solinas_64]
-  have hsq : ((2 : ZMod goldilocksP) ^ 32) ^ 2 = (2 : ZMod goldilocksP) ^ 64 := by
-    rw [← pow_mul]
-  linear_combination hsq + goldilocks_solinas_64
-
-/-- BabyBear 32-bit Montgomery negative inverse `p_B * 0x77FFFFFF ≡ -1 (mod 2 ^ 32)`. -/
-theorem babyBear_montgomery_inv :
-    (babyBearP : ZMod (2 ^ 32)) * (babyBearInvNeg : ZMod (2 ^ 32)) = -1 :=
-  zmod_mul_eq_neg_one_of_mod (by decide)
-
-/-- KoalaBear 32-bit Montgomery negative inverse `p_K * 0x7EFFFFFF ≡ -1 (mod 2 ^ 32)`. -/
-theorem koalaBear_montgomery_inv :
-    (koalaBearP : ZMod (2 ^ 32)) * (koalaBearInvNeg : ZMod (2 ^ 32)) = -1 :=
-  zmod_mul_eq_neg_one_of_mod (by decide)
-
-/-- BabyBear Montgomery constant `babyBearR = 2 ^ 32` in `ZMod babyBearP`. -/
-theorem babyBearR_zmod : (babyBearR : ZMod babyBearP) = (2 : ZMod babyBearP) ^ 32 :=
-  zmod_pow2_eq_of_mod (by decide)
-
-/-- BabyBear Montgomery constant `babyBearR2 = 2 ^ 64` in `ZMod babyBearP`. -/
-theorem babyBearR2_zmod : (babyBearR2 : ZMod babyBearP) = (2 : ZMod babyBearP) ^ 64 :=
-  zmod_pow2_eq_of_mod (by decide)
-
-/-- KoalaBear Montgomery constant `koalaBearR = 2 ^ 32` in `ZMod koalaBearP`. -/
-theorem koalaBearR_zmod : (koalaBearR : ZMod koalaBearP) = (2 : ZMod koalaBearP) ^ 32 :=
-  zmod_pow2_eq_of_mod (by decide)
-
-/-- KoalaBear Montgomery constant `koalaBearR2 = 2 ^ 64` in `ZMod koalaBearP`. -/
-theorem koalaBearR2_zmod : (koalaBearR2 : ZMod koalaBearP) = (2 : ZMod koalaBearP) ^ 64 :=
-  zmod_pow2_eq_of_mod (by decide)
-
-/-- Exact `2⁻¹` identity for Goldilocks. -/
-theorem goldilocksInv2_zmod : (goldilocksInv2 : ZMod goldilocksP) = (2 : ZMod goldilocksP)⁻¹ :=
-  zmod_eq_inv_two_of_mod (by decide)
-
-/-- Exact `2⁻¹` identity for BabyBear. -/
-theorem babyBearInv2_zmod : (babyBearInv2 : ZMod babyBearP) = (2 : ZMod babyBearP)⁻¹ :=
-  zmod_eq_inv_two_of_mod (by decide)
-
-/-- Exact `2⁻¹` identity for KoalaBear. -/
-theorem koalaBearInv2_zmod : (koalaBearInv2 : ZMod koalaBearP) = (2 : ZMod koalaBearP)⁻¹ :=
-  zmod_eq_inv_two_of_mod (by decide)
-
 /-- Exact two-adicity of `goldilocksP - 1`: divisible by `2 ^ 32` and not by `2 ^ 33`. -/
 theorem goldilocks_twoAdicity :
     2 ^ goldilocksTwoAdicity ∣ goldilocksP - 1 ∧
@@ -329,7 +219,7 @@ theorem koalaBear_twoAdicity :
       ¬ 2 ^ (koalaBearTwoAdicity + 1) ∣ koalaBearP - 1 := by
   decide
 
-/-! ### 4. Primitive 2-Adic Roots of Unity -/
+/-! ### 3. Primitive 2-Adic Roots of Unity -/
 
 /-- `goldilocksOmega32` is a primitive `2 ^ goldilocksTwoAdicity`-th root of unity. -/
 theorem goldilocksOmega32_isPrimitiveRoot :
@@ -373,31 +263,15 @@ theorem koalaBear_twoAdicRoot_isPrimitiveRoot {k : ℕ} (hk : k ≤ koalaBearTwo
       (2 ^ k) :=
   twoAdicRoot_isPrimitiveRoot koalaBearOmega24_isPrimitiveRoot hk
 
-/-! ### 5. Non-Square Witnesses and Extension-Polynomial Irreducibility -/
-
-private theorem not_isSquare_of_pow_eq_neg_one {p : ℕ} [Fact p.Prime] {a : ZMod p}
-    (ha : a ≠ 0) (h2 : (2 : ZMod p) ≠ 0) (heuler : a ^ (p / 2) = -1) :
-    ¬ IsSquare a := by
-  rw [ZMod.euler_criterion p ha, heuler]
-  intro h
-  exact h2 (by linear_combination -h)
+/-! ### 4. Non-Square Witnesses and Extension-Polynomial Irreducibility -/
 
 /-- `7` is not a square in `ZMod goldilocksP`. -/
 theorem goldilocksW_not_isSquare : ¬ IsSquare (goldilocksW : ZMod goldilocksP) :=
-  not_isSquare_of_pow_eq_neg_one (by decide) goldilocks_two_ne_zero
-    (zmod_pow_eq_neg_one_of_powMod goldilocksW (goldilocksP / 2) goldilocksP
-      (by decide) (by decide +kernel))
-
-/-- `X ^ 2 - C 7` is irreducible over `ZMod goldilocksP`. -/
-theorem goldilocks_ext2_irreducible :
-    Irreducible (Polynomial.X ^ 2 - Polynomial.C (goldilocksW : ZMod goldilocksP)) :=
-  irreducible_X_sq_sub_C_iff_not_isSquare.mpr goldilocksW_not_isSquare
+  zmod_not_isSquare_of_powMod goldilocksW goldilocksP goldilocks_two_ne_zero (by decide +kernel)
 
 /-- `11` is not a square in `ZMod babyBearP`. -/
 theorem babyBearW_not_isSquare : ¬ IsSquare (babyBearW : ZMod babyBearP) :=
-  not_isSquare_of_pow_eq_neg_one (by decide) babyBear_two_ne_zero
-    (zmod_pow_eq_neg_one_of_powMod babyBearW (babyBearP / 2) babyBearP
-      (by decide) (by decide +kernel))
+  zmod_not_isSquare_of_powMod babyBearW babyBearP babyBear_two_ne_zero (by decide +kernel)
 
 /-- `X ^ 4 - C 11` is irreducible over `ZMod babyBearP`. -/
 theorem babyBear_ext4_irreducible :
@@ -407,9 +281,7 @@ theorem babyBear_ext4_irreducible :
 
 /-- `3` is not a square in `ZMod koalaBearP`. -/
 theorem koalaBearW_not_isSquare : ¬ IsSquare (koalaBearW : ZMod koalaBearP) :=
-  not_isSquare_of_pow_eq_neg_one (by decide) koalaBear_two_ne_zero
-    (zmod_pow_eq_neg_one_of_powMod koalaBearW (koalaBearP / 2) koalaBearP
-      (by decide) (by decide +kernel))
+  zmod_not_isSquare_of_powMod koalaBearW koalaBearP koalaBear_two_ne_zero (by decide +kernel)
 
 /-- `X ^ 4 - C 3` is irreducible over `ZMod koalaBearP`. -/
 theorem koalaBear_ext4_irreducible :
@@ -418,14 +290,12 @@ theorem koalaBear_ext4_irreducible :
     (ZMod.exists_sq_eq_neg_one_iff.mpr (by decide))
 
 instance : Fact (¬ IsSquare (goldilocksW : ZMod goldilocksP)) := ⟨goldilocksW_not_isSquare⟩
-instance : Fact (Irreducible (Polynomial.X ^ 2 - Polynomial.C (goldilocksW : ZMod goldilocksP))) :=
-  ⟨goldilocks_ext2_irreducible⟩
 instance : Fact (Irreducible (Polynomial.X ^ 4 - Polynomial.C (babyBearW : ZMod babyBearP))) :=
   ⟨babyBear_ext4_irreducible⟩
 instance : Fact (Irreducible (Polynomial.X ^ 4 - Polynomial.C (koalaBearW : ZMod koalaBearP))) :=
   ⟨koalaBear_ext4_irreducible⟩
 
-/-! ### 6. Concrete Extension Fields and Lifted Primitive Roots -/
+/-! ### 5. Concrete Extension Fields and Lifted Primitive Roots -/
 
 /-- Goldilocks quadratic extension field
 `QuadraticAlgebra (ZMod p_G) 7 0 ≅ 𝔽_{p_G}[u] / (u ^ 2 - 7)`. -/
@@ -519,9 +389,97 @@ theorem koalaBearExt4_shift_ne_zero :
     algebraMap (ZMod koalaBearP) KoalaBearExt4 (koalaBearW : ZMod koalaBearP) ≠ 0 := fun h =>
   (by decide : (koalaBearW : ZMod koalaBearP) ≠ 0) (congrArg BinomialExt4.c0 h)
 
--- Sanity witnesses for `Field`/`CharP` synthesis, `twoAdicRoot`, and concrete full-coordinate
--- inverses evaluating `QuadraticAlgebra.instInv` and `BinomialExt4.invFn` (supplying only the
--- scalar `ZMod.inv` step via `inv_eq_of_mul_eq_one_right` because `ZMod.inv` uses `Nat.strongRec`).
+/-! ### 6. Smooth FRI Parameter Builders -/
+
+/-- Smooth FRI parameters over `ZMod goldilocksP` using coset shift `goldilocksW` and the
+primitive `2 ^ d`-th root from `twoAdicRoot`. -/
+@[expose] def goldilocksFRIParams (d m : ℕ) (stepLog : Fin m → ℕ) (kFinal q : ℕ)
+    (hd : d ≤ goldilocksTwoAdicity) (hstepPos : ∀ i : Fin m, 1 ≤ stepLog i)
+    (htotal : friCumLog stepLog m ≤ d) (hkPos : 1 ≤ kFinal)
+    (hkLe : kFinal ≤ 2 ^ (d - friCumLog stepLog m)) : FRISmoothParams (ZMod goldilocksP) :=
+  { d, m, stepLog, kFinal, q
+    g := (goldilocksW : ZMod goldilocksP)
+    ω :=
+      ((twoAdicRoot goldilocksP goldilocksTwoAdicity goldilocksOmega32 d : ℕ) : ZMod goldilocksP)
+    hstepPos, htotal, hkPos, hkLe
+    hg := by decide
+    h2 := goldilocks_two_ne_zero
+    hω := goldilocks_twoAdicRoot_isPrimitiveRoot hd }
+
+/-- Smooth FRI parameters over `GoldilocksExt2` using embedded coset shift `goldilocksW` and
+`goldilocksExt2TwoAdicRoot d`. -/
+@[expose] def goldilocksExt2FRIParams (d m : ℕ) (stepLog : Fin m → ℕ) (kFinal q : ℕ)
+    (hd : d ≤ goldilocksTwoAdicity) (hstepPos : ∀ i : Fin m, 1 ≤ stepLog i)
+    (htotal : friCumLog stepLog m ≤ d) (hkPos : 1 ≤ kFinal)
+    (hkLe : kFinal ≤ 2 ^ (d - friCumLog stepLog m)) : FRISmoothParams GoldilocksExt2 :=
+  { d, m, stepLog, kFinal, q
+    g := algebraMap (ZMod goldilocksP) GoldilocksExt2 (goldilocksW : ZMod goldilocksP)
+    ω := goldilocksExt2TwoAdicRoot d
+    hstepPos, htotal, hkPos, hkLe
+    hg := goldilocksExt2_shift_ne_zero
+    h2 := goldilocksExt2_two_ne_zero
+    hω := goldilocksExt2_twoAdicRoot_isPrimitiveRoot hd }
+
+/-- Smooth FRI parameters over `ZMod babyBearP` using coset shift `babyBearGen` and the
+primitive `2 ^ d`-th root from `twoAdicRoot`. -/
+@[expose] def babyBearFRIParams (d m : ℕ) (stepLog : Fin m → ℕ) (kFinal q : ℕ)
+    (hd : d ≤ babyBearTwoAdicity) (hstepPos : ∀ i : Fin m, 1 ≤ stepLog i)
+    (htotal : friCumLog stepLog m ≤ d) (hkPos : 1 ≤ kFinal)
+    (hkLe : kFinal ≤ 2 ^ (d - friCumLog stepLog m)) : FRISmoothParams (ZMod babyBearP) :=
+  { d, m, stepLog, kFinal, q
+    g := (babyBearGen : ZMod babyBearP)
+    ω := ((twoAdicRoot babyBearP babyBearTwoAdicity babyBearOmega27 d : ℕ) : ZMod babyBearP)
+    hstepPos, htotal, hkPos, hkLe
+    hg := by decide
+    h2 := babyBear_two_ne_zero
+    hω := babyBear_twoAdicRoot_isPrimitiveRoot hd }
+
+/-- Smooth FRI parameters over `BabyBearExt4` using embedded coset shift `babyBearGen` and
+`babyBearExt4TwoAdicRoot d`. -/
+@[expose] def babyBearExt4FRIParams (d m : ℕ) (stepLog : Fin m → ℕ) (kFinal q : ℕ)
+    (hd : d ≤ babyBearTwoAdicity) (hstepPos : ∀ i : Fin m, 1 ≤ stepLog i)
+    (htotal : friCumLog stepLog m ≤ d) (hkPos : 1 ≤ kFinal)
+    (hkLe : kFinal ≤ 2 ^ (d - friCumLog stepLog m)) : FRISmoothParams BabyBearExt4 :=
+  { d, m, stepLog, kFinal, q
+    g := algebraMap (ZMod babyBearP) BabyBearExt4 (babyBearGen : ZMod babyBearP)
+    ω := babyBearExt4TwoAdicRoot d
+    hstepPos, htotal, hkPos, hkLe
+    hg := babyBearExt4_shift_ne_zero
+    h2 := babyBearExt4_two_ne_zero
+    hω := babyBearExt4_twoAdicRoot_isPrimitiveRoot hd }
+
+/-- Smooth FRI parameters over `ZMod koalaBearP` using coset shift `koalaBearW` and the
+primitive `2 ^ d`-th root from `twoAdicRoot`. -/
+@[expose] def koalaBearFRIParams (d m : ℕ) (stepLog : Fin m → ℕ) (kFinal q : ℕ)
+    (hd : d ≤ koalaBearTwoAdicity) (hstepPos : ∀ i : Fin m, 1 ≤ stepLog i)
+    (htotal : friCumLog stepLog m ≤ d) (hkPos : 1 ≤ kFinal)
+    (hkLe : kFinal ≤ 2 ^ (d - friCumLog stepLog m)) : FRISmoothParams (ZMod koalaBearP) :=
+  { d, m, stepLog, kFinal, q
+    g := (koalaBearW : ZMod koalaBearP)
+    ω := ((twoAdicRoot koalaBearP koalaBearTwoAdicity koalaBearOmega24 d : ℕ) : ZMod koalaBearP)
+    hstepPos, htotal, hkPos, hkLe
+    hg := by decide
+    h2 := koalaBear_two_ne_zero
+    hω := koalaBear_twoAdicRoot_isPrimitiveRoot hd }
+
+/-- Smooth FRI parameters over `KoalaBearExt4` using embedded coset shift `koalaBearW` and
+`koalaBearExt4TwoAdicRoot d`. -/
+@[expose] def koalaBearExt4FRIParams (d m : ℕ) (stepLog : Fin m → ℕ) (kFinal q : ℕ)
+    (hd : d ≤ koalaBearTwoAdicity) (hstepPos : ∀ i : Fin m, 1 ≤ stepLog i)
+    (htotal : friCumLog stepLog m ≤ d) (hkPos : 1 ≤ kFinal)
+    (hkLe : kFinal ≤ 2 ^ (d - friCumLog stepLog m)) : FRISmoothParams KoalaBearExt4 :=
+  { d, m, stepLog, kFinal, q
+    g := algebraMap (ZMod koalaBearP) KoalaBearExt4 (koalaBearW : ZMod koalaBearP)
+    ω := koalaBearExt4TwoAdicRoot d
+    hstepPos, htotal, hkPos, hkLe
+    hg := koalaBearExt4_shift_ne_zero
+    h2 := koalaBearExt4_two_ne_zero
+    hω := koalaBearExt4_twoAdicRoot_isPrimitiveRoot hd }
+
+-- Sanity witnesses for `Field`/`CharP` synthesis, `twoAdicRoot`, realistic `FRISmoothParams`
+-- instantiations, and full-coordinate inverses evaluating `QuadraticAlgebra.instInv` and
+-- `BinomialExt4.invFn` (supplying only the scalar `ZMod.inv` step via `inv_eq_of_mul_eq_one_right`
+-- because `ZMod.inv` uses `Nat.strongRec`).
 private example : Field GoldilocksExt2 := inferInstance
 private example : Field BabyBearExt4 := inferInstance
 private example : Field KoalaBearExt4 := inferInstance
@@ -532,6 +490,21 @@ private example : CharP KoalaBearExt4 koalaBearP := inferInstance
 private example :
     twoAdicRoot goldilocksP goldilocksTwoAdicity goldilocksOmega32 1 = goldilocksP - 1 := by
   decide +kernel
+
+private example :
+    (goldilocksExt2FRIParams 20 4 (fun _ => 2) 256 32
+      (by decide) (fun _ => by decide) (by decide) (by decide) (by decide)).totalLog = 8 := by
+  decide
+
+private example :
+    (babyBearExt4FRIParams 20 4 (fun _ => 2) 256 32
+      (by decide) (fun _ => by decide) (by decide) (by decide) (by decide)).totalLog = 8 := by
+  decide
+
+private example :
+    (koalaBearExt4FRIParams 20 4 (fun _ => 2) 256 32
+      (by decide) (fun _ => by decide) (by decide) (by decide) (by decide)).totalLog = 8 := by
+  decide
 
 private theorem invFn_ext4_check {p : ℕ} [Fact p.Prime] {W : ZMod p}
     [Fact (Irreducible (Polynomial.X ^ 4 - Polynomial.C W))]
@@ -548,7 +521,8 @@ private theorem invFn_ext4_check {p : ℕ} [Fact p.Prime] {W : ZMod p}
 
 private example : (⟨3, 1⟩ : GoldilocksExt2)⁻¹ = ⟨9223372034707292162, 9223372034707292160⟩ := by
   have hn : QuadraticAlgebra.norm (⟨3, 1⟩ : GoldilocksExt2) = 2 := by decide
-  rw [QuadraticAlgebra.inv_def, hn, ← goldilocksInv2_zmod]
+  rw [QuadraticAlgebra.inv_def, hn,
+    inv_eq_of_mul_eq_one_right (by decide : (2 : ZMod goldilocksP) * 9223372034707292161 = 1)]
   decide
 
 private example :

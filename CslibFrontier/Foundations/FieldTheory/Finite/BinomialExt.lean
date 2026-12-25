@@ -13,7 +13,8 @@ public import Mathlib.Algebra.Polynomial.Basic
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.RingTheory.AdjoinRoot
 public import Mathlib.RingTheory.RootsOfUnity.PrimitiveRoots
-import Mathlib.Algebra.CharP.Algebra
+import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
+import Mathlib.NumberTheory.LegendreSymbol.Basic
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
 
@@ -24,12 +25,13 @@ Algebraic infrastructure for prime-field 2-adic roots of unity, quartic binomial
 and an explicit flat 4-coordinate model of quartic binomial extensions (for quadratic binomial
 extensions `F[u] / (u ^ 2 - W)`, reuse Mathlib's `QuadraticAlgebra F W 0`):
 
-1. **Modular-power witness (`zmod_pow_eq_neg_one_of_powMod`)**: converts a
-   `Nat.powMod a e p = p - 1` certificate into `(a : ZMod p) ^ e = -1` so kernel `decide +kernel`
-   checks for half-order roots of unity and Euler's criterion use Lean's built-in `Nat.powMod`.
-2. **2-adic primitive roots (`isPrimitiveRoot_two_pow_of_pow_half`, `isPrimitiveRoot_two_pow_sub`,
-   `twoAdicRoot`)**: power-of-two primitive-root characterization from `ω ^ (2 ^ k) = -1` and
-   descent to any `k ≤ maxK` (both algebraically and via `Nat.powMod` in `ZMod p`).
+1. **Modular-power witnesses (`zmod_pow_eq_neg_one_of_powMod`, `zmod_not_isSquare_of_powMod`)**:
+   converts a `Nat.powMod a e p = p - 1` certificate into `(a : ZMod p) ^ e = -1` (and via
+   Mathlib's `ZMod.euler_criterion`, into `¬ IsSquare (a : ZMod p)` at `e = p / 2`) so kernel
+   `decide +kernel` checks for half-order roots of unity and Euler's criterion use `Nat.powMod`.
+2. **2-adic primitive roots (`isPrimitiveRoot_two_pow_of_pow_half`, `twoAdicRoot`)**:
+   power-of-two primitive-root characterization from `ω ^ (2 ^ k) = -1` and computable descent via
+   `Nat.powMod` in `ZMod p` (built on `Cslib.isPrimitiveRoot_pow_two_pow`).
 3. **Quartic binomial irreducibility (`irreducible_X_pow_four_sub_C`)**: elementary irreducibility
    of `X ^ 4 - C w` over any field `F` whenever `w` is not a square and `-1` is a square (e.g.,
    prime fields with `p ≡ 1 (mod 4)`).
@@ -48,10 +50,10 @@ extensions `F[u] / (u ^ 2 - W)`, reuse Mathlib's `QuadraticAlgebra F W 0`):
 
 ## Main results
 
-* `Cslib.zmod_pow_eq_neg_one_of_powMod`: bridge from `Nat.powMod` equality to `-1` in `ZMod p`.
-* `Cslib.isPrimitiveRoot_two_pow_of_pow_half`, `Cslib.isPrimitiveRoot_two_pow_sub`,
-  `Cslib.twoAdicRoot_zmod`, `Cslib.twoAdicRoot_isPrimitiveRoot`: 2-adic primitive-root criterion
-  and descent.
+* `Cslib.zmod_pow_eq_neg_one_of_powMod`, `Cslib.zmod_not_isSquare_of_powMod`: bridge from
+  `Nat.powMod` equality to `-1` and non-squareness in `ZMod p`.
+* `Cslib.isPrimitiveRoot_two_pow_of_pow_half`, `Cslib.twoAdicRoot_zmod`,
+  `Cslib.twoAdicRoot_isPrimitiveRoot`: 2-adic primitive-root criterion and computable descent.
 * `Cslib.irreducible_X_pow_four_sub_C`: irreducibility of `X ^ 4 - C w` when `¬ IsSquare w` and
   `IsSquare (-1)`.
 * `Cslib.BinomialExt4.card`, `Cslib.BinomialExt4.towerNorm_ne_zero`: exact cardinality and
@@ -84,6 +86,26 @@ theorem zmod_pow_eq_neg_one_of_powMod (a e p : ℕ) (hp : 1 ≤ p)
   rw [Nat.cast_one] at hcast
   exact eq_neg_of_add_eq_zero_left hcast
 
+/-- Euler non-square certificate in `ZMod p` for a prime `p` with `(2 : ZMod p) ≠ 0`: if
+`Nat.powMod a (p / 2) p = p - 1`, then `(a : ZMod p)` is not a square. -/
+theorem zmod_not_isSquare_of_powMod (a p : ℕ) [Fact p.Prime] (h2 : (2 : ZMod p) ≠ 0)
+    (h : Nat.powMod a (p / 2) p = p - 1) : ¬ IsSquare (a : ZMod p) := by
+  have hp : p.Prime := Fact.out
+  have hpow : (a : ZMod p) ^ (p / 2) = -1 :=
+    zmod_pow_eq_neg_one_of_powMod a (p / 2) p hp.one_lt.le h
+  have ha : (a : ZMod p) ≠ 0 := by
+    intro ha0
+    have hp2 : p ≠ 2 := by
+      rintro rfl
+      rw [← Nat.cast_ofNat (n := 2)] at h2
+      exact h2 (ZMod.natCast_self 2)
+    have hle : 2 ≤ p := hp.two_le
+    rw [ha0, zero_pow (by omega : p / 2 ≠ 0)] at hpow
+    exact one_ne_zero (neg_eq_zero.mp hpow.symm)
+  rw [ZMod.euler_criterion p ha, hpow]
+  intro h1
+  exact h2 (by linear_combination -h1)
+
 /-! ### 2. 2-Adic Primitive Roots of Unity -/
 
 section TwoAdicRoots
@@ -110,19 +132,6 @@ theorem isPrimitiveRoot_two_pow_of_pow_half {F : Type*} [CommRing F] {ω : F} {k
   rw [← hj_eq]
   exact orderOf_dvd_of_pow_eq_one hl
 
-/-- Descending a primitive `2 ^ maxK`-th root of unity by `maxK - k` squarings yields a primitive
-`2 ^ k`-th root of unity for every `k ≤ maxK`. -/
-theorem isPrimitiveRoot_two_pow_sub {F : Type*} [CommMonoid F] {ω : F} {maxK k : ℕ}
-    (hω : IsPrimitiveRoot ω (2 ^ maxK)) (hk : k ≤ maxK) :
-    IsPrimitiveRoot (ω ^ (2 ^ (maxK - k))) (2 ^ k) := by
-  have hdiv : 2 ^ maxK / 2 ^ (maxK - k) = 2 ^ k := by
-    have heq : 2 ^ maxK = 2 ^ (maxK - k) * 2 ^ k := by
-      rw [← pow_add, Nat.sub_add_cancel hk]
-    rw [heq, Nat.mul_div_cancel_left _ (Nat.pow_pos (by omega))]
-  have hdvd : 2 ^ (maxK - k) ∣ 2 ^ maxK := Nat.pow_dvd_pow 2 (Nat.sub_le maxK k)
-  have hroot := hω.pow_of_dvd (Nat.pow_pos (by omega)).ne' hdvd
-  rwa [hdiv] at hroot
-
 /-- `2 ^ k`-th root of unity obtained from a `2 ^ maxAdicity`-th root `omegaMax` modulo `p` by
 raising to `2 ^ (maxAdicity - k)` via `Nat.powMod`. -/
 def twoAdicRoot (p maxAdicity omegaMax k : ℕ) : ℕ :=
@@ -139,8 +148,9 @@ theorem twoAdicRoot_zmod (p maxAdicity omegaMax k : ℕ) :
 theorem twoAdicRoot_isPrimitiveRoot {p maxAdicity omegaMax k : ℕ}
     (hω : IsPrimitiveRoot (omegaMax : ZMod p) (2 ^ maxAdicity)) (hk : k ≤ maxAdicity) :
     IsPrimitiveRoot ((twoAdicRoot p maxAdicity omegaMax k : ℕ) : ZMod p) (2 ^ k) := by
-  rw [twoAdicRoot_zmod]
-  exact isPrimitiveRoot_two_pow_sub hω hk
+  have hroot := isPrimitiveRoot_pow_two_pow hω (Nat.sub_le maxAdicity k)
+  rw [Nat.sub_sub_self hk] at hroot
+  rwa [twoAdicRoot_zmod]
 
 end TwoAdicRoots
 
