@@ -14,9 +14,9 @@ public import CslibFrontier.Foundations.Data.Finset.KthLargest
 /-!
 # The parts of the rank procedure
 
-The pieces of the rank procedure (`Turing.CounterProgram.WithCalls.Digits.rankBody`) that do not
-depend on its witness search. The operands of the rank procedure are one digit procedure that
-reads the index `i` from a global register `ia`.
+The pieces of the rank procedure that do not depend on its witness search. The rank procedure,
+added later, is a digit procedure for a digit of the zero-padded `k`-th largest of `n` streams.
+Its operands are one digit procedure that reads the index `i` from a global register `ia`.
 
 * The swap (`Turing.CounterProgram.WithCalls.Digits.swapBody`) asks such an operand at the index
   in a second global register `ib`. The comparison automaton
@@ -118,29 +118,16 @@ modulo `256`. -/
 private def posF (_ c₁ _ : ℕ) (st : List ℕ) : List ℕ :=
   [cmpCode (st.getD 0 0) c₁ 6, (2 * st.getD 1 0 + c₁ + 250) % 256]
 
-/-- A prefix of `n` digits modulo `256`. -/
-private def pre256 (x : ℕ → ℤ) (n : ℕ) : ℕ := (windowVal x 0 n % 256).toNat
-
-private theorem pre256_succ (x : ℕ → ℤ) (K : ℕ) :
-    pre256 x (K + 1) = (intPrefix x K % 256).toNat := by
-  have := intPrefix_emod_eq_windowVal_emod x (K := K) (lo := 0) (n := K + 1) (m := 8) (by omega)
-    (.inl rfl)
-  norm_num at this
-  rw [pre256, this]
-
-private theorem zero_isSignedStream : IsSignedStream fun _ => (0 : ℤ) := fun _ => by
-  simp [IsSignedDigit]
-
 private theorem scanFold_posF {x : ℕ → ℤ} (hx : IsSignedStream x) {c₂ : ℕ → ℕ} :
     ∀ n, scanFold posF (fun i => code (x i)) c₂ 0 n [13, 0] =
-      [(cmpAt x (fun _ => 0) n + 13).toNat, pre256 x n]
+      [(cmpAt x (fun _ => 0) n + 13).toNat, (windowVal x 0 n % 256).toNat]
   | 0 => rfl
   | n + 1 => by
     rw [scanFold_succ', scanFold_posF hx n, Nat.zero_add]
     have h₁ := code_cast (hx n)
     simp only [posF, List.getD_cons_zero, List.getD_cons_succ, List.cons.injEq, and_true]
-    refine ⟨cmpCode_cmpAt hx zero_isSignedStream n, ?_⟩
-    simp only [pre256, windowVal, zero_add]
+    refine ⟨cmpCode_cmpAt hx isSignedStream_zero n, ?_⟩
+    simp only [windowVal, zero_add]
     omega
 
 /-- The positive part modulo `256` of the prefix through the place `K` at the place register:
@@ -191,9 +178,9 @@ theorem posBody_runs {p pl d J D b M : ℕ} {Ok : List ℕ → Prop} {x : List �
         by omega⟩ hK
     (by have : D * (K + 1) = D * K + D := by ring
         omega)
-  rw [scanFold_posF hx, cmpAt_succ, pre256_succ] at hrun
+  rw [scanFold_posF hx, cmpAt_succ, ← intPrefix_eq_windowVal] at hrun
   have hc := cmpPrefix_mem_Icc (x g) (fun _ => 0) K
-  have hcmp := cmpPrefix_eq_clamp_sub hx zero_isSignedStream K
+  have hcmp := cmpPrefix_eq_clamp_sub hx isSignedStream_zero K
   have h0 : intPrefix (fun _ => (0 : ℤ)) K = 0 := by simp [intPrefix]
   rw [h0, sub_zero] at hcmp
   refine ⟨_, .seq hrun (.assign ?_ ?_), rfl, ?_⟩
@@ -235,10 +222,6 @@ private theorem write_restore {g : List ℕ} {ia ib : ℕ} (hab : ia ≠ ib) (ha
   rw [write_comm _ (Ne.symm hab), write_write, write_write, write_getD_self ha,
     write_getD_self hb]
 
-private theorem write_eq_self {g : List ℕ} {i v : ℕ} (hi : i < g.length) (hv : g.getD i 0 = v) :
-    write g i v = g :=
-  hv ▸ write_getD_self hi
-
 /-- **A call at two indices.** If procedure `q` answers `v` at the global registers `g` with the
 indices `a`, `a'` in `ia`, `ib` and the place `K`, `callAt` stores `v` in local register `R` and
 ends with the global registers it started with. -/
@@ -250,29 +233,34 @@ theorem callAt_runs {q pl ia ib ra rb R t K a a' v nq N L M : ℕ} {g rr r' : Li
     (hW : 16 * (2 * M + 1) ≤ W) (hG : L * (2 * M + 1) ≤ G) (hrs : Small 16 M rr)
     (h1 : rr.getD 1 0 = t) (h4 : rr.getD 4 0 = K) (hra : rr.getD ra 0 = a)
     (hrb : rr.getD rb 0 = a') (h14 : rr.getD 14 0 = g.getD ia 0)
-    (h15 : rr.getD 15 0 = g.getD ib 0) (ha : a < 2 ^ M) (ha' : a' < 2 ^ M) (hK : K < 2 ^ M)
-    (htK : t ≤ K) (hvM : v < 2 ^ M) (hR : R < 16) (hR' : R ≠ 1 ∧ R ≠ 14 ∧ R ≠ 15) :
+    (h15 : rr.getD 15 0 = g.getD ib 0) (hvM : v < 2 ^ M) (hR : R < 16)
+    (hR' : R ≠ 1 ∧ R ≠ 14 ∧ R ≠ 15) :
     P.Runs w W G (callAt pl ia ib ra rb R q) (write g pl t, rr) N (write g pl t, write rr R v) := by
+  have ha : a < 2 ^ M := hra ▸ hrs.getD_lt ra
+  have ha' : a' < 2 ^ M := hrb ▸ hrs.getD_lt rb
+  have hK : K < 2 ^ M := h4 ▸ hrs.getD_lt 4
+  have ht : t < 2 ^ M := h1 ▸ hrs.getD_lt 1
   have hiaL : ia < L := lt_of_lt_of_le hla hsg.1
   have hibL : ib < L := lt_of_lt_of_le hlb hsg.1
   set gc := write (write g ia a) ib a' with hgc
   have hF : ∀ g₁ r₁, Small L M g₁ → Small 16 M r₁ → Fits W G (g₁, r₁) :=
     fun _ _ h₁ h₂ => ⟨h₁.width_le.trans hG, h₂.width_le.trans hW⟩
-  have s0 : Small L M (write g pl t) := hsg.write hpl (by omega)
+  have s0 : Small L M (write g pl t) := hsg.write hpl ht
   have s1 : Small L M (write (write g pl t) ia a) := s0.write hiaL ha
   have s2 : Small L M (write (write (write g pl t) ia a) ib a') := s1.write hibL ha'
   have sc : Small L M gc := (hsg.write hiaL ha).write hibL ha'
   have s3 : Small L M (write gc pl K) := sc.write hpl hK
-  have s4 : Small L M (write gc pl t) := sc.write hpl (by omega)
+  have s4 : Small L M (write gc pl t) := sc.write hpl ht
   have s5 : Small L M (write (write gc pl t) ia (g.getD ia 0)) := s4.write hiaL (hsg.getD_lt ia)
   have r1 : Small 16 M (write rr R (r'.getD 0 0)) := hrs.write hR (hv ▸ hvM)
   have hl : ia < (write g pl t).length ∧ ib < (write g pl t).length := by
     simp only [length_write]; omega
   have hback : write gc pl t = write (write (write g pl t) ia a) ib a' := by
     rw [← write_pl_out (Ne.symm hia) (Ne.symm hib) t a a' t]
-    refine write_eq_self ?_ ?_
-    · simp only [length_write]; omega
-    · rw [getD_write_ne (Ne.symm hib), getD_write_ne (Ne.symm hia), getD_write_self]
+    have hpt : (write (write (write g pl t) ia a) ib a').getD pl 0 = t := by
+      rw [getD_write_ne (Ne.symm hib), getD_write_ne (Ne.symm hia), getD_write_self]
+    refine (congrArg (write _ pl) hpt.symm).trans (write_getD_self ?_)
+    simp only [length_write]; omega
   have hwr := hrs.width_le
   refine hv ▸ .seq (runs_store_eq (hF _ _ s0 hrs) (hF _ _ s1 hrs) ?_)
     (.seq (runs_store_eq (hF _ _ s1 hrs) (hF _ _ s2 hrs) ?_)
@@ -293,18 +281,13 @@ theorem callAt_runs {q pl ia ib ra rb R t K a a' v nq N L M : ℕ} {g rr r' : Li
 
 /-! ### Witnesses of the `k`-th largest prefix -/
 
-/-- The witness test of `witTest` at the index `i` on the codes of the comparisons at the place
-`K`: at least `k` codes of comparisons of `x i` with `x v`, `v < n`, are below `14` (the prefix of
-`x v` is at least that of `x i`), and fewer than `k` are below `13` (it is larger). -/
+/-- The witness test that the later rank procedure runs at the index `i`, on the codes of the
+comparisons at the place `K`: at least `k` codes of comparisons of `x i` with `x v`, `v < n`, are
+below `14` (the prefix of `x v` is at least that of `x i`), and fewer than `k` are below `13` (it
+is larger). -/
 @[expose] def rankWitness (x : ℕ → ℕ → ℤ) (n k K i : ℕ) : Bool :=
   decide (k ≤ (List.range n).countP (fun v => decide ((cmpPrefix (x i) (x v) K + 13).toNat < 14)) ∧
     (List.range n).countP (fun v => decide ((cmpPrefix (x i) (x v) K + 13).toNat < 13)) < k)
-
-open Finset in
-private theorem countP_range_eq_card (n : ℕ) (p : ℕ → Prop) [DecidablePred p] :
-    (List.range n).countP (fun v => decide (p v)) = #{v ∈ Finset.range n | p v} := by
-  rw [card_def, filter_val, range_val, Multiset.range, Multiset.filter_coe, Multiset.coe_card,
-    List.countP_eq_length_filter]
 
 open Finset in
 /-- **The positive part of the `k`-th largest prefix** modulo `256` from the first witness, or
@@ -319,7 +302,8 @@ theorem rankWitness_residue {x : ℕ → ℕ → ℤ} {n k : ℕ} (hx : ∀ i < 
       (List.range n).countP (fun v => decide ((cmpPrefix (x i) (x v) K + 13).toNat < q)) =
         #{v ∈ Finset.range n | intPrefix (x i) K + 14 ≤ intPrefix (x v) K + q} := by
     intro i hi q hq
-    rw [← countP_range_eq_card]
+    rw [card_def, filter_val, range_val, Multiset.range, Multiset.filter_coe, Multiset.coe_card,
+      ← List.countP_eq_length_filter]
     refine List.countP_congr fun v hv => ?_
     have hv' := List.mem_range.mp hv
     rw [cmpPrefix_eq_clamp_sub (hx i hi) (hx v hv')]
@@ -332,7 +316,7 @@ theorem rankWitness_residue {x : ℕ → ℕ → ℤ} {n k : ℕ} (hx : ∀ i < 
     have hw := List.find?_some h
     simp only [Option.getD_some, ha, ↓reduceIte, rankWitness, decide_eq_true_eq] at hw ⊢
     rw [hcnt a ha 14 (by simp), hcnt a ha 13 (by simp)] at hw
-    rw [Cslib.ForMathlib.Finset.kthLargest_eq_max_of_witness hk (x := a)
+    rw [Cslib.ForMathlib.Finset.kthLargest_eq_max_of_witness (x := a)
       (by convert hw.1 using 3; push_cast; omega) (by convert hw.2 using 3; push_cast; omega)]
   | none =>
     simp only [Option.getD_none, lt_irrefl, ↓reduceIte]

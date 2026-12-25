@@ -141,11 +141,12 @@ theorem le_kthLargest_iff (hk : 0 < k) (ht : 0 < t) :
   kthLargest_threshold_iff hk (not_le.mpr ht) fun h hle => h.trans hle
 
 /-- **A witness of the `k`-th largest value**: if the value of `x` is reached or exceeded by at
-least `k > 0` values and exceeded by fewer than `k`, the `k`-th largest value is `h x`, or `0` if
+least `k` values and exceeded by fewer than `k`, the `k`-th largest value is `h x`, or `0` if
 `h x` is negative. -/
-theorem _root_.Cslib.ForMathlib.Finset.kthLargest_eq_max_of_witness (hk : 0 < k) {x : α}
+theorem _root_.Cslib.ForMathlib.Finset.kthLargest_eq_max_of_witness {x : α}
     (hle : k ≤ #{w ∈ s | h x ≤ h w}) (hlt : #{w ∈ s | h x < h w} < k) :
     kthLargest k s h = max 0 (h x) := by
+  have hk : 0 < k := Nat.zero_lt_of_lt hlt
   refine le_antisymm (not_lt.mp fun hgt => ?_) (max_le kthLargest_nonneg ?_)
   · refine not_le.mpr hlt (((lt_kthLargest_iff hk (le_max_left 0 (h x))).mp hgt).trans
       (card_le_card fun w hw => ?_))
