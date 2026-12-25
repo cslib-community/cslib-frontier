@@ -145,18 +145,17 @@ theorem map_fst_otherArgsStores (rounds : ℕ) (AL : RowArgIdx) :
   simp [otherArgsStores, RowArgIdx.outputs, RowTaskArgs.map_fst_zip]
 
 /-- The local registers of the line bodies. -/
-theorem map_lineArgsIns {m : ℕ} {A : RowArgIdx} {R : DecodeIdx} {Y : RowCallIdx} {D : Desc m}
-    {g : List ℕ} {a M d N S T P : ℕ}
+private theorem map_lineArgsIns {m : ℕ} {A : RowArgIdx} {R : DecodeIdx} {Y : RowCallIdx}
+    {D : Desc m} {g : List ℕ} {a M d N kn fst snd S T P : ℕ}
     (hk : g.getD R.exponent 0 = D.exponent a d) (hM : g.getD R.budget 0 = M)
     (hd : g.getD R.slack 0 = d) (hdiff : g.getD R.diff 0 = D.diff)
     (hs : g.getD R.sign 0 = if D.sign then 1 else 0) (hl : g.getD R.left 0 = D.left)
-    (hN : g.getD R.ports 0 = N) (hkn : g.getD R.kind 0 = (kindEquiv m D.kind).val)
-    (hfst : g.getD R.first 0 = D.kind.copySymbols.1)
-    (hsnd : g.getD R.second 0 = D.kind.copySymbols.2) (hP : g.getD R.prime 0 = P)
+    (hN : g.getD R.ports 0 = N) (hkn : g.getD R.kind 0 = kn) (hfst : g.getD R.first 0 = fst)
+    (hsnd : g.getD R.second 0 = snd) (hP : g.getD R.prime 0 = P)
     (hS : g.getD Y.sourceStack 0 = S) (hT : g.getD Y.terminalStack 0 = T) :
     (lineArgsIns A R Y).map (g.getD · 0) = (A.task.map fun i => g.getD i 0).toList ++
-      [D.exponent a d, M, d, D.diff, if D.sign then 1 else 0, D.left, N,
-        (kindEquiv m D.kind).val, D.kind.copySymbols.1, D.kind.copySymbols.2, P, S, T] := by
+      [D.exponent a d, M, d, D.diff, if D.sign then 1 else 0, D.left, N, kn, fst, snd, P, S,
+        T] := by
   simp only [lineArgsIns, List.map_append, hk, hM, hd, hdiff, hs, hl, hN, hkn, hfst, hsnd, hP, hS,
     hT, List.map_cons, List.map_nil]
   rfl
@@ -171,14 +170,12 @@ theorem otherArgs_writes {m rounds N M d : ℕ} {A AL : RowArgIdx} {R : DecodeId
     (hk : g.getD R.exponent 0 = D.exponent τ.frame.a d) (hM : g.getD R.budget 0 = M)
     (hd : g.getD R.slack 0 = d) (hdiff : g.getD R.diff 0 = D.diff)
     (hs : g.getD R.sign 0 = if D.sign then 1 else 0) (hl : g.getD R.left 0 = D.left)
-    (hN : g.getD R.ports 0 = N) (hkn : g.getD R.kind 0 = (kindEquiv m D.kind).val)
-    (hfst : g.getD R.first 0 = D.kind.copySymbols.1)
-    (hsnd : g.getD R.second 0 = D.kind.copySymbols.2) :
+    (hN : g.getD R.ports 0 = N) (hkn : g.getD R.kind 0 = (kindEquiv m D.kind).val) :
     let g' := writes g (loadStoreWrites (lineArgsIns A R Y) (otherArgsStores rounds AL) g)
     (AL.task.map fun i => g'.getD i 0) = .ofTask child ∧
       g'.getD AL.budget 0 = D.budget τ.frame.a M d ∧ g'.getD AL.port 0 = D.left % N := by
   intro g'
-  have hloc := map_lineArgsIns (A := A) (Y := Y) hk hM hd hdiff hs hl hN hkn hfst hsnd rfl rfl rfl
+  have hloc := map_lineArgsIns (A := A) (Y := Y) hk hM hd hdiff hs hl hN hkn rfl rfl rfl rfl rfl
   set r := (lineArgsIns A R Y).map (g.getD · 0)
   have hx : (RowTaskArgs.regs 0).map (·.eval r) = .ofTask τ := by
     rw [hloc, RowTaskArgs.map_eval_regs, ht]
@@ -257,8 +254,7 @@ theorem copyArgs_writes {m N M d : ℕ} {A AL : RowArgIdx} {R : DecodeIdx}
     (hk : g.getD R.exponent 0 = D.exponent τ.frame.a d) (hM : g.getD R.budget 0 = M)
     (hd : g.getD R.slack 0 = d) (hdiff : g.getD R.diff 0 = D.diff)
     (hs : g.getD R.sign 0 = if D.sign then 1 else 0) (hl : g.getD R.left 0 = D.left)
-    (hN : g.getD R.ports 0 = N) (hkn : g.getD R.kind 0 = (kindEquiv m D.kind).val)
-    (hfst : g.getD R.first 0 = D.kind.copySymbols.1)
+    (hN : g.getD R.ports 0 = N) (hfst : g.getD R.first 0 = D.kind.copySymbols.1)
     (hsnd : g.getD R.second 0 = D.kind.copySymbols.2) (hP : g.getD R.prime 0 = P) :
     let g' := writes g (loadStoreWrites (lineArgsIns A R Y) (copyArgsStores m AL Y) g)
     (AL.task.map fun i => g'.getD i 0) = .ofTask (τ.copy P (D.exponent τ.frame.a d) i j) ∧
@@ -267,7 +263,7 @@ theorem copyArgs_writes {m N M d : ℕ} {A AL : RowArgIdx} {R : DecodeIdx}
         (∀ r ∈ Y.stackRegs, g''.getD r 0 = g'.getD r 0) →
         Y.Stores (τ.copy P (D.exponent τ.frame.a d) i j) σ' g'' := by
   intro g'
-  have hloc := map_lineArgsIns (A := A) (Y := Y) hk hM hd hdiff hs hl hN hkn hfst hsnd hP rfl rfl
+  have hloc := map_lineArgsIns (A := A) (Y := Y) hk hM hd hdiff hs hl hN rfl hfst hsnd hP rfl rfl
   set r := (lineArgsIns A R Y).map (g.getD · 0)
   have hx : (RowTaskArgs.regs 0).map (·.eval r) = .ofTask τ := by
     rw [hloc, RowTaskArgs.map_eval_regs, ht]
@@ -321,9 +317,13 @@ theorem copyArgs_writes {m N M d : ℕ} {A AL : RowArgIdx} {R : DecodeIdx}
         List.getD_cons_succ, hsym, hgt, RowTaskData.copy, List.cons_append, RowCall.suffixCode,
         RowFrameData.childFrame, List.map_cons, Nat.ofDigits_cons]
 
-/-- A pop undoes a push of a symbol at most `m`. -/
-theorem pop_push (m s c : ℕ) (hs : s ≤ m) : (s + 1 + (m + 2) * c) / (m + 2) = c := by
-  rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+/-- The last two writes of a list decide the registers they write. -/
+private theorem getD_writes_append_pair {i j u v : ℕ} :
+    ∀ {l : List (ℕ × ℕ)} {g : List ℕ}, (writes g (l ++ [(i, u), (j, v)])).getD j 0 = v ∧
+      (i ≠ j → (writes g (l ++ [(i, u), (j, v)])).getD i 0 = u)
+  | [], g => ⟨getD_write_self _ _ _, fun h => by
+      rw [List.nil_append, writes, writes, writes, getD_write_ne h, getD_write_self]⟩
+  | q :: l, g => getD_writes_append_pair (l := l) (g := write g q.1 q.2)
 
 /-- Set the arguments of a call back to zero. -/
 @[expose] def argsClearBody (AL : RowArgIdx) : Stmt :=
@@ -353,8 +353,8 @@ theorem argsClear_restores {AL : RowArgIdx} {ins : List ℕ} {l : List (ℕ × E
 /-- **Clearing a copy call** restores the global registers before the writes of `copyArgsBody`,
 if the registers of the arguments held zeros and the pushed symbols are at most `m`. -/
 theorem copyArgsClear_restores {m P : ℕ} {AL : RowArgIdx} {Y : RowCallIdx} {ins : List ℕ}
-    {g : List ℕ} (hnd : (copyArgsOutputs AL Y).Nodup)
-    (hlen : ∀ o ∈ copyArgsOutputs AL Y, o < g.length) (hz : ∀ o ∈ AL.outputs, g.getD o 0 = 0)
+    {g : List ℕ} (hlen : ∀ o ∈ copyArgsOutputs AL Y, o < g.length)
+    (hz : ∀ o ∈ AL.outputs, g.getD o 0 = 0)
     (hS : (pushExpr m 16 19).eval (ins.map (g.getD · 0)) =
       ((ins.map (g.getD · 0)).getD 16 0 % P) + 1 + (m + 2) * g.getD Y.sourceStack 0)
     (hT : (pushExpr m 17 20).eval (ins.map (g.getD · 0)) =
@@ -367,14 +367,18 @@ theorem copyArgsClear_restores {m P : ℕ} {AL : RowArgIdx} {Y : RowCallIdx} {in
   have hk : (loadStoreWrites ins (copyArgsStores m AL Y) g).map Prod.fst =
       copyArgsOutputs AL Y := by
     rw [loadStoreWrites, List.map_map]; exact map_fst_copyArgsStores m AL Y
-  have hnd' := hk ▸ hnd
-  have hmem : ∀ q ∈ copyArgsStores m AL Y, (q.1, q.2.eval (ins.map (g.getD · 0))) ∈
-      loadStoreWrites ins (copyArgsStores m AL Y) g :=
-    fun q hq => List.mem_map.2 ⟨q, hq, rfl⟩
-  have hgS : g'.getD Y.sourceStack 0 = _ :=
-    getD_writes_of_mem hnd' (hmem (Y.sourceStack, pushExpr m 16 19) (by simp [copyArgsStores]))
-  have hgT : g'.getD Y.terminalStack 0 = _ :=
-    getD_writes_of_mem hnd' (hmem (Y.terminalStack, pushExpr m 17 20) (by simp [copyArgsStores]))
+  have hpop {s c : ℕ} (hs : s ≤ m) : (s + 1 + (m + 2) * c) / (m + 2) = c := by
+    rw [Nat.add_mul_div_left _ _ (by omega), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+  set r := ins.map (g.getD · 0)
+  have hw : g' = writes g (((AL.task.zip ((RowTaskArgs.regs 0).copyExpr (.reg 8) (.reg 17)) ++
+      [(AL.budget, productBudgetExpr), (AL.port, .mod (.reg 13) (.reg 14))]).map
+        fun p => (p.1, p.2.eval r)) ++ [(Y.sourceStack, (pushExpr m 16 19).eval r),
+          (Y.terminalStack, (pushExpr m 17 20).eval r)]) := by
+    simp only [g', loadStoreWrites, copyArgsStores, List.map_append, List.map_cons,
+      List.map_nil, List.append_assoc, List.cons_append, List.nil_append]
+    rfl
+  have hgT := (hw ▸ getD_writes_append_pair).1
+  have hgS := hw ▸ (getD_writes_append_pair (i := Y.sourceStack) (j := Y.terminalStack)).2
   refine writes_restore (fun p hp => hlen _ (hk ▸ List.mem_map_of_mem hp)) ?_ ?_ ?_
   · simp only [loadStoreWrites, copyArgsClearStores, List.map_append, List.map_map,
       List.mem_append, List.mem_map, Function.comp_apply, List.map_cons, List.map_nil,
@@ -394,11 +398,15 @@ theorem copyArgsClear_restores {m P : ℕ} {AL : RowArgIdx} {Y : RowCallIdx} {in
     rintro _ (⟨o, ho, rfl⟩ | rfl | rfl)
     · exact (hz o ho).symm
     · simp only [RowCallIdx.stackRegs, List.map_cons, List.map_nil, Expr.eval_div, Expr.eval_reg,
-        Expr.eval_const, List.getD_cons_zero, hgS, hS]
-      exact pop_push m _ _ hiS
+        Expr.eval_const, List.getD_cons_zero]
+      by_cases hST : Y.sourceStack = Y.terminalStack
+      · rw [hST, hgT, hT]
+        exact hpop hiT
+      · rw [hgS hST, hS]
+        exact hpop hiS
     · simp only [RowCallIdx.stackRegs, List.map_cons, List.map_nil, Expr.eval_div, Expr.eval_reg,
         Expr.eval_const, List.getD_cons_zero, List.getD_cons_succ, hgT, hT]
-      exact pop_push m _ _ hiT
+      exact hpop hiT
 
 /-! ### The first calls -/
 
