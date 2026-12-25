@@ -48,9 +48,14 @@ Re-exports the four focused submodules formalizing the multicast cost-sharing pr
   Moulin–Shenker `(H_n - 1) C` minimax welfare-loss bound
   (`Cslib.GameTheory.netWelfare_sub_shMechanism_le_harmonic_sub_one`,
   `Cslib.GameTheory.exists_welfareLoss_gt_harmonic_sub_one`).
-* `MulticastCostSharing.PathLowerBound`: `(k + 2)`-node path instance
-  (`Cslib.GameTheory.pathMulticast`) and `(k + 1)`-bit deterministic cut communication lower bound
-  for `SH` (`Cslib.GameTheory.le_ecomplexityFun_pathMulticast_shServiced`).
+* `MulticastCostSharing.PathLowerBound`: radix-encoded `(k + 2)`-node path instance
+  (`Cslib.GameTheory.pathMulticast`) and `(k + 1)`-bit deterministic fooling-set cut bound for `SH`
+  (`Cslib.GameTheory.le_ecomplexityFun_pathMulticast_shServiced`). Because `pathMulticast k` uses
+  `Θ(k ^ 2 * log k)`-bit integer edge costs and bids (`k + 1 = o(B)`), this submodule does not
+  establish Theorem 14.1 or separate `SH` from `MC`; see
+  `CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean` (`disjointnessMulticast`,
+  `{0, 1}` link costs and `O(log n)`-bit rational bids) for Theorem 14.1's randomized and
+  deterministic `Ω(|P|)` lower bounds across linearly many links.
 
 ## References
 

@@ -15,16 +15,33 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# `(k + 1)`-Bit Deterministic Cut Communication Lower Bound for `SH` on Path Trees
+# `(k + 1)`-Bit Radix-Encoded Deterministic Cut Lower Bound for `SH` on Path Trees
 
 Deterministic two-party communication complexity lower bound for the Shapley (`SH`) multicast
-mechanism across a single cut link ([FeigenbaumPapadimitriouShenker2001];
-[FeigenbaumSchapiraShenker2007], Theorem 14.1 deterministic half).
+mechanism across a single cut link on the radix-encoded path instance `pathMulticast k`.
+
+**Scope limitation (not Theorem 14.1):** This module does **not** establish Theorem 14.1 of
+[FeigenbaumSchapiraShenker2007] (or [FeigenbaumPapadimitriouShenker2001]). In `pathMulticast k`,
+the spine edge costs `(k + 1)! * ((k + 1)! + 1) ^ (v - 1)` for `1 ≤ v ≤ k` and the induced bids in
+`pathBidProfile k x y` (Alice's active bid `1 + ∑ v, edgeCost v` and Bob's single bottom bid
+`pathBottomShare k y`) are integers of bit-length `B = Θ(k ^ 2 * log k)`, which strictly dominates
+the proved deterministic bound `k + 1 = o(B)`. Consequently, `pathMulticast` does not separate
+`SH` from `MC` in either the bit-communication model (where `MC` transmits `O(B)` bits per link)
+or the real-message model (where Bob's side already holds a single `B`-bit bid).
+
+For Theorem 14.1's `Ω(|P|)` randomized and deterministic communication lower bounds over linearly
+many separating links using `{0, 1}` link costs and `O(log n)`-bit rational bids
+`1 / (3 * (i + 1))` and `1 / (3 * (i + 1) + 1)`, see
+`CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean` (`disjointnessMulticast`,
+`PublicCoin.le_mul_ecomplexityFun_disjointnessMulticast_shServiced`,
+`PrivateCoin.le_mul_ecomplexityFun_disjointnessMulticast_shServiced`,
+`Protocol.le_ecomplexityFun_disjointnessMulticast_shServiced`).
 
 ## Main definitions
 
 * `Cslib.GameTheory.pathRootedTree`, `Cslib.GameTheory.pathMulticast`: `(k + 2)`-node path rooted
-  tree and multicast cost-sharing instance.
+  tree and radix-encoded multicast cost-sharing instance with `Θ(k ^ 2 * log k)`-bit integer edge
+  costs.
 * `Cslib.GameTheory.pathBottomShare`, `Cslib.GameTheory.pathBidProfile`: bottom-receiver Shapley
   share and two-party bid profile on `pathMulticast k`.
 
@@ -34,8 +51,10 @@ mechanism across a single cut link ([FeigenbaumPapadimitriouShenker2001];
   `Cslib.BitString k`.
 * `Cslib.GameTheory.mem_pathMulticast_shMechanism_serviced_iff`: exact characterization of bottom
   receiver service under `shMechanism`.
-* `Cslib.GameTheory.le_ecomplexityFun_pathMulticast_shServiced`: `(k + 1)`-bit deterministic cut
-  communication lower bound for `SH`.
+* `Cslib.GameTheory.le_ecomplexityFun_pathMulticast_shServiced`: `(k + 1)`-bit deterministic
+  fooling-set cut communication lower bound on `pathMulticast k` (sublinear `k + 1 = o(B)` in the
+  `Θ(k ^ 2 * log k)`-bit input/bid size; see
+  `CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean` for Theorem 14.1).
 
 ## References
 
@@ -80,10 +99,16 @@ private theorem pathRootedTree_isAncestor_iff (k : ℕ) (u w : Fin (k + 2)) :
   rintro ⟨m, rfl⟩
   simp [pathRootedTree, pred_iterate_fin]
 
-/-- Fixed `(k + 2)`-node **path multicast instance** `pathMulticast k`:
+/-- Fixed `(k + 2)`-node **radix-encoded path multicast instance** `pathMulticast k`:
 - `k` spine nodes `1 .. k` on Alice's side, with link cost `((k + 1)!) * ((k + 1)! + 1) ^ (v - 1)`
   and one Alice receiver `Sum.inl t` at `t + 1`;
-- bottom node `k + 1` on Bob's side (link cost `0`), housing Bob's receiver `Sum.inr ()`. -/
+- bottom node `k + 1` on Bob's side (link cost `0`), housing Bob's receiver `Sum.inr ()`.
+
+Because these edge costs (and the induced bids in `pathBidProfile k x y`) have integer bit-length
+`B = Θ(k ^ 2 * log k)` dominating `k + 1 = o(B)`, this instance does not separate `SH` from `MC`
+in either the bit-communication or real-message model; see `disjointnessMulticast` in
+`CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean` for the `{0, 1}`-cost,
+`O(log n)`-bit-bid construction underlying Theorem 14.1. -/
 def pathMulticast (k : ℕ) : MulticastInstance (Fin (k + 2)) (Fin k ⊕ Unit) where
   tree := pathRootedTree k
   edgeCost v :=
@@ -97,6 +122,14 @@ def pathMulticast (k : ℕ) : MulticastInstance (Fin (k + 2)) (Fin k ⊕ Unit) w
   loc
     | Sum.inl t => ⟨t.val + 1, by omega⟩
     | Sum.inr () => ⟨k + 1, by omega⟩
+
+/-- Edge-cost specification of `pathMulticast k`: the root and bottom cut link cost `0`, while
+spine link `v` (`1 ≤ v ≤ k`) has cost `(k + 1)! * ((k + 1)! + 1) ^ (v - 1)`. -/
+theorem pathMulticast_edgeCost (k : ℕ) (v : Fin (k + 2)) :
+    (pathMulticast k).edgeCost v =
+      if v.val = 0 ∨ v.val = k + 1 then 0
+      else (((k + 1).factorial : ℕ) : ℝ) * ((((k + 1).factorial + 1 : ℕ) : ℝ) ^ (v.val - 1)) := by
+  rfl
 
 /-- Exact `shShare` of Bob's bottom receiver `Sum.inr ()` when Alice's active spine receivers are
 `{t : Fin k | x t = true}`. -/
@@ -113,6 +146,12 @@ noncomputable def pathBidProfile (k : ℕ) (x y : Cslib.BitString k) : Fin k ⊕
   | Sum.inl t =>
     if x t = true then 1 + ∑ v : Fin (k + 2), (pathMulticast k).edgeCost v else 0
   | Sum.inr () => pathBottomShare k y
+
+/-- Spine bid specification of `pathBidProfile k x y` for Alice's receiver `Sum.inl t`. -/
+theorem pathBidProfile_inl (k : ℕ) (x y : Cslib.BitString k) (t : Fin k) :
+    pathBidProfile k x y (Sum.inl t) =
+      if x t = true then 1 + ∑ v : Fin (k + 2), (pathMulticast k).edgeCost v else 0 := by
+  rfl
 
 private def pathSuffixCount (k : ℕ) (z : Cslib.BitString k) (t : Fin k) : ℕ :=
   1 + (Finset.univ.filter fun r : Fin k => t ≤ r ∧ z r = true).card
@@ -282,10 +321,19 @@ theorem mem_pathMulticast_shMechanism_serviced_iff (k : ℕ) (x y : Cslib.BitStr
   have hw_bot := hgreat.1 (Sum.inr ()) hinr
   rwa [heq_serv, MulticastInstance.shScheme_share] at hw_bot
 
-/-- **`(k + 1)`-bit deterministic cut communication lower bound for `SH` on path trees**
-([FeigenbaumPapadimitriouShenker2001]; [FeigenbaumSchapiraShenker2007]): for `0 < k`, any
-deterministic two-party protocol across the bottom cut link of `pathMulticast k` deciding whether
-Bob's receiver `Sum.inr ()` is served by `shMechanism` exchanges at least `k + 1` bits. -/
+/-- **Radix-encoded `(k + 1)`-bit deterministic cut lower bound for `SH` on `pathMulticast k`**
+(falls short of Theorem 14.1 of [FeigenbaumSchapiraShenker2007] and
+[FeigenbaumPapadimitriouShenker2001]). Because `pathMulticast k` and `pathBidProfile k x y` use
+integer edge costs and bids of bit-length `B = Θ(k ^ 2 * log k)`, the proved bound `k + 1 = o(B)`
+is sublinear in a single bid's bit-length and separates `SH` from `MC` in neither the
+bit-communication nor the real-message model. For Theorem 14.1's `{0, 1}`-cost, `O(log n)`-bit-bid
+deterministic and randomized `Ω(|P|)` lower bounds across linearly many links, see
+`Protocol.le_ecomplexityFun_disjointnessMulticast_shServiced` and the randomized bounds in
+`CslibFrontier/GameTheory/Cooperative/MulticastLowerBounds.lean`.
+
+For `0 < k`, any deterministic two-party protocol across the bottom cut link of `pathMulticast k`
+deciding whether Bob's receiver `Sum.inr ()` is served by `shMechanism` exchanges at least `k + 1`
+bits. -/
 theorem le_ecomplexityFun_pathMulticast_shServiced {k : ℕ} (hk : 0 < k) :
     (k + 1 : ℕ∞) ≤ Cslib.Communication.Protocol.ecomplexityFun
       (fun x y : Cslib.BitString k =>
