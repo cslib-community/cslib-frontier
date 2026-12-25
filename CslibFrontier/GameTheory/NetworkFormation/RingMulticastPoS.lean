@@ -8,14 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.NetworkFormation.RingMulticast
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Data.Fintype.Lattice
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # The myopic sequential price of stability on rings is `4 / 3`
@@ -24,8 +23,9 @@ In the multicast game on a ring (`Cslib.GameTheory.RingMulticast.game`) the play
 one and choose a cheapest path on arrival. This file proves that every ring with nonnegative edge
 costs has an order of arrival whose every outcome costs at most `4 / 3` of every network. Together
 with `Cslib.GameTheory.RingMulticast.exists_forall_isMyopicOutcome_mul_lt` this gives the exact
-value `4 / 3`, which was conjectured as Conjecture 6.5 in [MamageishviliMihalakMontemezzani2018].
-Theorem 6.4 there gives the upper bound `26 / 19`.
+value `4 / 3`, which was conjectured as Conjecture 6.5 in [MamageishviliMihalakMontemezzani2018]
+for the normalized ring with one player at each node other than the target. Theorem 6.4 there gives
+the upper bound `26 / 19`.
 
 ## Outline of the proof
 
@@ -36,11 +36,12 @@ in the other direction if necessary, the edges after `o` cost at most as much as
 * Order `A`: the players `n - 1, …, o`, then `0, …, o - 1`.
 * Order `B`: the players `n - 1, …, 0`.
 
-Every outcome of these orders has a threshold `p ≤ o`: the players below `p` go clockwise and the
-others go counterclockwise. Edge `p` is then unused, so the network costs at most the total cost
-minus the cost of `p`. Let `p` and `q` be the thresholds in the orders `A` and `B`. The choices of a
-few players next to the thresholds give linear inequalities between the edge costs, and these imply
-that `p` or `q` costs at least the cost of `o` minus a third of the optimum.
+If `0 < c o`, every outcome of these orders has a threshold `p ≤ o`: the players below `p` go
+clockwise and the others go counterclockwise. Edge `p` is then unused, so the network costs at most
+the total cost minus the cost of `p`. Let `p` and `q` be the thresholds in the orders `A` and `B`.
+The choices of a few players next to the thresholds give linear inequalities between the edge
+costs, and these imply that `p` or `q` costs at least the cost of `o` minus a third of the
+optimum.
 
 ## Main results
 
@@ -115,14 +116,6 @@ private theorem arrivalLoad_mono {i j : Fin n} {e : Fin (n + 1)}
   simp only [mem_filter, mem_univ, true_and] at hk ⊢
   exact ⟨h k hk.1 hk.2, hk.2⟩
 
-private theorem card_filter_val {a b : ℕ} (hb : b ≤ n) :
-    (univ.filter fun j : Fin n => a ≤ (j : ℕ) ∧ (j : ℕ) < b).card = b - a := by
-  rw [← Nat.card_Ico, ← card_map (Fin.valEmbedding : Fin n ↪ ℕ)]
-  congr 1
-  ext k
-  simp only [mem_map, mem_filter, mem_univ, true_and, Fin.valEmbedding_apply, mem_Ico]
-  exact ⟨by rintro ⟨j, hj, rfl⟩; exact hj, fun hk => ⟨⟨k, by omega⟩, hk, rfl⟩⟩
-
 /-! ### The order of arrival -/
 
 /-- The order `n - 1, …, o, 0, …, o - 1`. For `o = 0` it is `n - 1, …, 0`. -/
@@ -156,7 +149,7 @@ include hb hr
 
 private theorem arrivalLoad_of_right (e : Fin (n + 1)) :
     arrivalLoad π s i e = e - (i + 1) := by
-  rw [arrivalLoad, ← card_filter_val (Nat.le_of_lt_succ e.isLt)]
+  rw [arrivalLoad, ← Fin.card_filter_val_Ico (Nat.le_of_lt_succ e.isLt)]
   congr 1
   ext j
   simp only [mem_filter, mem_univ, true_and, hb, Nat.add_one_le_iff]
@@ -531,18 +524,18 @@ end Inequalities
 private theorem sum_path_clockwise (f : ℕ → ℝ) (i : Fin n) :
     ∑ e ∈ path i .clockwise, f e = ∑ k ∈ range (i + 1), f k := by
   have h : (path i .clockwise).map Fin.valEmbedding = range (i + 1) := by
+    rw [path, Fin.map_valEmbedding_Iic]
     ext k
-    simp only [mem_map, mem_path_clockwise, Fin.valEmbedding_apply, mem_range]
-    exact ⟨by rintro ⟨e, he, rfl⟩; omega, fun hk => ⟨⟨k, by omega⟩, Nat.le_of_lt_succ hk, rfl⟩⟩
+    simp
   rw [← h, sum_map]
   rfl
 
 private theorem sum_path_counterclockwise (f : ℕ → ℝ) (i : Fin n) :
     ∑ e ∈ path i .counterclockwise, f e = ∑ k ∈ Ico ((i : ℕ) + 1) (n + 1), f k := by
   have h : (path i .counterclockwise).map Fin.valEmbedding = Ico ((i : ℕ) + 1) (n + 1) := by
+    rw [path, Fin.map_valEmbedding_Ioi]
     ext k
-    simp only [mem_map, mem_path_counterclockwise, Fin.valEmbedding_apply, mem_Ico]
-    exact ⟨by rintro ⟨e, he, rfl⟩; omega, fun hk => ⟨⟨k, hk.2⟩, hk.1, rfl⟩⟩
+    simp
   rw [← h, sum_map]
   rfl
 
@@ -562,7 +555,7 @@ private theorem arrivalCost_clockwise_A (hac : ∀ e : Fin (n + 1), c e = a e)
   refine sum_congr rfl fun e he => ?_
   have hload : arrivalLoad π s i e = i - e := by
     rw [mem_path_clockwise] at he
-    rw [arrivalLoad, ← card_filter_val i.isLt.le]
+    rw [arrivalLoad, ← Fin.card_filter_val_Ico i.isLt.le]
     congr 1
     ext j
     simp only [mem_filter, mem_univ, true_and, hb]
@@ -730,8 +723,10 @@ private theorem socialCost_swap (c : Fin (n + 1) → ℝ) (s : Fin n → Directi
 
 /-- **The myopic sequential price of stability of the multicast game on rings is at most `4 / 3`**:
 for all nonnegative edge costs there is an order of arrival such that every outcome of myopic
-sequential play costs at most `4 / 3` of every network, however ties are broken. This proves
-Conjecture 6.5 of [MamageishviliMihalakMontemezzani2018]. -/
+sequential play costs at most `4 / 3` of every network, however ties are broken. The ring has one
+common target and one player at each other node. This proves Conjecture 6.5 of
+[MamageishviliMihalakMontemezzani2018] for this normalized game. The reduction from rings with
+several or no players at a node is not formalized. -/
 theorem exists_forall_isMyopicOutcome_socialCost_le (hc : ∀ e, 0 ≤ c e) :
     ∃ π : Equiv.Perm (Fin n), ∀ s, IsMyopicOutcome c π s → ∀ s',
       (game c).toCostGame.socialCost s ≤ 4 / 3 * (game c).toCostGame.socialCost s' := by
