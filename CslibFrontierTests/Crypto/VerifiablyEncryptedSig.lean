@@ -7,13 +7,15 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontierTests.Crypto.Pairing
 import Mathlib.NumberTheory.Bertrand
+import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Verifiably encrypted signature construction and security tests
@@ -219,15 +221,20 @@ end
 An ordinary `module` client of `CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Scheme`
 and `CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security`:
 
-1. **Decodable pairing fixture:** reuses `primeDecodablePairing` and `d7` over `ZMod p` from
-   `CslibFrontierTests.Crypto.Pairing`.
+1. **Bi-decodable pairing fixture:** reuses `biDecodablePrimePairing` (`primeDecodablePairing`) and
+   `d7` over `ZMod p` from `CslibFrontierTests.Crypto.Pairing`.
 2. **Concrete word-level execution and encoding boundaries over `ZMod 7`:** exercises
    `isValidVES`, `vesVerifyWord`, and `vesAdjudicateWord` on honest, re-randomized, tampered,
-   wrong-key, non-canonical, and malformed inputs.
-3. **Asymptotic endpoint ergonomics:** certifies adaptive `VESForger` and
+   wrong-key, identity-key, non-canonical, and malformed inputs.
+3. **Cofactor-2 subgroup and adjudication regression suite:** constructs a polytime-certified
+   cofactor-2 `BiDecodablePairingGroupFamily` over every odd prime `q > 2` and proves honest
+   verification/adjudication completeness alongside rejection of torsion signer keys, non-subgroup
+   digests, shifted non-subgroup keys, torsion adjudicator keys, identity keys, and non-subgroup
+   VES words.
+4. **Asymptotic endpoint ergonomics:** certifies adaptive `VESForger` and
    `VESOpacityNoAdjAdversary` witnesses and instantiates `CoCDH.vesUnforgeable` and
    `CoCDH.vesOpaqueNoAdj` on Bertrand primes.
-4. **Nonvacuity witnesses:** shows `not_vesUnforgeable_const` and `not_vesOpaqueNoAdj_const`,
+5. **Nonvacuity witnesses:** shows `not_vesUnforgeable_const` and `not_vesOpaqueNoAdj_const`,
    establishing that both security notions fail for every fixed-group constant parameter sequence
    `fun _ => d`.
 -/
@@ -243,7 +250,8 @@ open scoped ENNReal NNReal
 
 /-! ### Concrete word-level execution and encoding boundaries over `ZMod 7` -/
 
-private abbrev P7 : PairingGroupFamily := primeDecodablePairing.toPairingGroupFamily
+private abbrev B7 : BiDecodablePairingGroupFamily := biDecodablePrimePairing
+private abbrev P7 : PairingGroupFamily := B7.toPairingGroupFamily
 
 private def pkS7 : List Bool :=
   primeDecodablePairing.G₁.encode d7 ((3 : ZMod 7) • primeDecodablePairing.G₁.generator d7)
@@ -272,7 +280,13 @@ private theorem vesWord_zmod7_encoding_boundaries :
     isValidVES primeDecodablePairing d7 [true] = false ∧
     isValidVES primeDecodablePairing d7 (encWordPair ([true, false], P7.G₀.encode d7 0)) = false ∧
     isValidVES primeDecodablePairing d7 (encWordPair (Nat.bits 8, P7.G₀.encode d7 0)) = false ∧
-    vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 [true] = false := by
+    vesVerifyWord B7 d7 pkS7 pkA₂7 h5Word7 [true] = false ∧
+    vesVerifyWord B7 d7 (P7.G₁.encode d7 0) pkA₂7 h5Word7 (encodeVES P7 d7 ⟨0, 0⟩) = false ∧
+    vesVerifyWord B7 d7 pkS7 (P7.G₁.encode d7 0) h5Word7
+      (encodeVES P7 d7 ⟨(3 : ZMod 7) • (5 : ZMod 7), 1⟩) = false ∧
+    vesVerifyWord B7 d7 (Nat.bits 8) pkA₂7 h5Word7 (vesWord7 2) = false ∧
+    vesVerifyWord B7 d7 pkS7 (Nat.bits 8) h5Word7 (vesWord7 2) = false ∧
+    vesVerifyWord B7 d7 pkS7 pkA₂7 (Nat.bits 8) (vesWord7 2) = false := by
   decide
 
 private def ves7BadOmegaWord : List Bool :=
@@ -284,22 +298,20 @@ private def ves7BadMuWord : List Bool :=
   encodeVES P7 d7 ⟨v.omega, v.mu + 1⟩
 
 private theorem vesWord_zmod7_verify_and_adjudicate :
-    vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (vesWord7 2) = true ∧
-    vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (rerandWord7 2 3) = true ∧
+    vesVerifyWord B7 d7 pkS7 pkA₂7 h5Word7 (vesWord7 2) = true ∧
+    vesVerifyWord B7 d7 pkS7 pkA₂7 h5Word7 (rerandWord7 2 3) = true ∧
     vesAdjudicateWord P7 d7 skA7 (vesWord7 2) = sig5Word7 ∧
     vesAdjudicateWord P7 d7 skA7 (rerandWord7 2 3) = sig5Word7 ∧
-    vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 ves7BadOmegaWord = false ∧
-    vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 ves7BadMuWord = false ∧
-    vesVerifyWord primeDecodablePairing d7
-      (primeDecodablePairing.G₁.encode d7 ((2 : ZMod 7) • primeDecodablePairing.G₁.generator d7))
+    vesVerifyWord B7 d7 pkS7 pkA₂7 h5Word7 ves7BadOmegaWord = false ∧
+    vesVerifyWord B7 d7 pkS7 pkA₂7 h5Word7 ves7BadMuWord = false ∧
+    vesVerifyWord B7 d7 (B7.G₁.encode d7 ((2 : ZMod 7) • B7.G₁.generator d7))
       pkA₂7 h5Word7 (vesWord7 2) = false ∧
-    vesVerifyWord primeDecodablePairing d7 pkS7
-      (primeDecodablePairing.G₁.encode d7 ((5 : ZMod 7) • primeDecodablePairing.G₁.generator d7))
+    vesVerifyWord B7 d7 pkS7 (B7.G₁.encode d7 ((5 : ZMod 7) • B7.G₁.generator d7))
       h5Word7 (vesWord7 2) = false := by
-  have h1 : vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (vesWord7 2) = true := by
+  have h1 : vesVerifyWord B7 d7 pkS7 pkA₂7 h5Word7 (vesWord7 2) = true := by
     rw [pkS7, pkA₂7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]
     decide
-  have h2 : vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (rerandWord7 2 3) = true := by
+  have h2 : vesVerifyWord B7 d7 pkS7 pkA₂7 h5Word7 (rerandWord7 2 3) = true := by
     rw [pkS7, pkA₂7, h5Word7, rerandWord7, vesVerifyWord_iff_verifyVES]
     decide
   have h3 : vesAdjudicateWord P7 d7 skA7 (vesWord7 2) = sig5Word7 := by
@@ -310,25 +322,409 @@ private theorem vesWord_zmod7_verify_and_adjudicate :
     rw [skA7, rerandWord7, sig5Word7, vesAdjudicateWord_encodeVES,
       (primeDecodablePairing.G₀.encode_injective d7).eq_iff]
     decide
-  have h5 : vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 ves7BadOmegaWord = false := by
+  have h5 : vesVerifyWord B7 d7 pkS7 pkA₂7 h5Word7 ves7BadOmegaWord = false := by
     rw [Bool.eq_false_iff, ne_eq, pkS7, pkA₂7, h5Word7, ves7BadOmegaWord,
       vesVerifyWord_iff_verifyVES]
     decide
-  have h6 : vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 ves7BadMuWord = false := by
+  have h6 : vesVerifyWord B7 d7 pkS7 pkA₂7 h5Word7 ves7BadMuWord = false := by
     rw [Bool.eq_false_iff, ne_eq, pkS7, pkA₂7, h5Word7, ves7BadMuWord,
       vesVerifyWord_iff_verifyVES]
     decide
-  have h7 : vesVerifyWord primeDecodablePairing d7
-      (primeDecodablePairing.G₁.encode d7 ((2 : ZMod 7) • primeDecodablePairing.G₁.generator d7))
+  have h7 : vesVerifyWord B7 d7 (B7.G₁.encode d7 ((2 : ZMod 7) • B7.G₁.generator d7))
       pkA₂7 h5Word7 (vesWord7 2) = false := by
     rw [Bool.eq_false_iff, ne_eq, pkA₂7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]
     decide
-  have h8 : vesVerifyWord primeDecodablePairing d7 pkS7
-      (primeDecodablePairing.G₁.encode d7 ((5 : ZMod 7) • primeDecodablePairing.G₁.generator d7))
+  have h8 : vesVerifyWord B7 d7 pkS7 (B7.G₁.encode d7 ((5 : ZMod 7) • B7.G₁.generator d7))
       h5Word7 (vesWord7 2) = false := by
     rw [Bool.eq_false_iff, ne_eq, pkS7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]
     decide
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
+
+/-! ### Cofactor-2 `BiDecodablePairingGroupFamily` subgroup and adjudication regression suite -/
+
+private abbrev OddPrimeDesc := { q : ℕ // q.Prime ∧ 2 < q }
+
+private def encOddPrimeDesc : OddPrimeDesc ↪ List Bool :=
+  ⟨fun d => encNat d.val, fun _ _ h => Subtype.ext (encNat.injective h)⟩
+
+private theorem computableInPolyTime_oddPrimeVal :
+    ComputableInPolyTime (fun d : OddPrimeDesc => d.val) encOddPrimeDesc encNat :=
+  ComputableInPolyTime.of_eq fun _ => rfl
+
+private theorem oddPrime_odd (d : OddPrimeDesc) : d.val % 2 = 1 :=
+  (Nat.Prime.eq_two_or_odd d.property.1).resolve_left (Nat.ne_of_gt d.property.2)
+
+private theorem two_mul_val_lt (d : OddPrimeDesc) (x : ZMod d.val) : 2 * x.val < 2 * d.val := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hx := ZMod.val_lt x
+  omega
+
+private abbrev cofactor2Subgroup : DecodablePrimeOrderGroupFamily where
+  Desc := OddPrimeDesc
+  encDesc := encOddPrimeDesc
+  order d := d.val
+  prime_order d := d.property.1
+  Carrier d := ZMod d.val
+  addCommGroup d := inferInstance
+  module d := inferInstance
+  generator _ := (1 : ZMod _)
+  card_carrier d := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    simp [Nat.card_eq_fintype_card, ZMod.card]
+  generator_ne_zero d := by
+    have : Fact d.val.Prime := ⟨d.property.1⟩
+    exact one_ne_zero
+  encode d x := (2 * x.val).bits
+  encode_injective d := fun x y h => by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    have hnat : 2 * x.val = 2 * y.val := encNat.injective h
+    exact ZMod.val_injective d.val (by omega)
+  add p := ((ofBits p.2.1 + ofBits p.2.2) % (2 * p.1.val)).bits
+  add_encode d x y := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    simp only [ofBits_bits]
+    congr 1
+    rw [ZMod.val_add, ← Nat.mul_add, Nat.mul_mod_mul_left]
+  smul p := ((p.2.1 * ofBits p.2.2) % (2 * p.1.val)).bits
+  smul_encode d a x := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
+    congr 1
+    rw [show a * (2 * x.val) = 2 * (a * x.val) by ring, Nat.mul_mod_mul_left,
+      Nat.mul_mod a x.val d.val, Nat.mod_eq_of_lt (ZMod.val_lt x)]
+  computableInPolyTime_order := computableInPolyTime_oddPrimeVal
+  computableInPolyTime_generator := by
+    have hgen :
+        (fun d : OddPrimeDesc => (2 * (1 : ZMod d.val).val).bits) = fun _ => (2 : ℕ).bits := by
+      funext d
+      have : Fact d.val.Prime := ⟨d.property.1⟩
+      rw [ZMod.val_one, mul_one]
+    rw [hgen]
+    exact ComputableInPolyTime.const _
+  computableInPolyTime_add := by
+    have _ := computableInPolyTime_oddPrimeVal
+    realize_ppt
+  computableInPolyTime_smul := by
+    have _ := computableInPolyTime_oddPrimeVal
+    realize_ppt
+  decode d w :=
+    let v := ofBits w
+    if v < 2 * d.val ∧ v % 2 = 0 ∧ v.bits = w then some ((v / 2 : ℕ) : ZMod d.val) else none
+  decode_encode d x := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    have hlt := two_mul_val_lt d x
+    simp only [ofBits_bits, hlt, Nat.mul_mod_right, true_and, ↓reduceIte,
+      Nat.mul_div_cancel_left _ (by decide : 0 < 2), ZMod.natCast_zmod_val]
+  encode_eq_of_decode_eq_some {d w x} h := by
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    dsimp only at h
+    split_ifs at h with hc
+    · obtain ⟨hlt, heven, hbits⟩ := hc
+      obtain rfl := Option.some.inj h
+      have hdiv_lt : ofBits w / 2 < d.val := by omega
+      rw [ZMod.val_natCast_of_lt hdiv_lt]
+      have hmul : 2 * (ofBits w / 2) = ofBits w := by omega
+      rw [hmul, hbits]
+  computableInPolyTime_isElem := by
+    have hq : ComputableInPolyTime (fun p : OddPrimeDesc × List Bool => p.1.val)
+        (encProd encOddPrimeDesc encBits) encNat :=
+      computableInPolyTime_oddPrimeVal.comp (ComputableInPolyTime.fst _ _)
+    have hw : ComputableInPolyTime (fun p : OddPrimeDesc × List Bool => p.2)
+        (encProd encOddPrimeDesc encBits) encBits :=
+      ComputableInPolyTime.snd _ _
+    have hv : ComputableInPolyTime (fun p : OddPrimeDesc × List Bool => ofBits p.2)
+        (encProd encOddPrimeDesc encBits) encNat :=
+      ComputableInPolyTime.bitsToNat.comp hw
+    have hc1 := ComputableInPolyTime.binary_lt' hv
+      (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) hq)
+    have hc2 := ComputableInPolyTime.decide_eq'
+      (ComputableInPolyTime.binary_mod' hv (ComputableInPolyTime.const 2))
+      (ComputableInPolyTime.const 0)
+    have hc3 := ComputableInPolyTime.beq hv.encoding_comp hw
+    have hfn :
+        (fun p : OddPrimeDesc × List Bool =>
+          (if ofBits p.2 < 2 * p.1.val ∧ ofBits p.2 % 2 = 0 ∧ (ofBits p.2).bits = p.2 then
+            some ((ofBits p.2 / 2 : ℕ) : ZMod p.1.val)
+          else none).isSome) =
+        (fun p : OddPrimeDesc × List Bool =>
+          decide (ofBits p.2 < 2 * p.1.val) && decide (ofBits p.2 % 2 = 0) &&
+            (encNat (ofBits p.2) == p.2)) := by
+      funext ⟨d, w⟩
+      by_cases h : ofBits w < 2 * d.val ∧ ofBits w % 2 = 0 ∧ (ofBits w).bits = w
+      · rcases h with ⟨h1, h2, h3⟩
+        simp [h1, h2, h3, encNat_apply]
+      · simp only [h, ↓reduceIte, Option.isSome_none]
+        symm
+        rw [Bool.eq_false_iff]
+        intro ht
+        simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, encNat_apply] at ht
+        exact h ⟨ht.1.1, ht.1.2, ht.2⟩
+    rw [hfn]
+    exact (hc1.bool_and' hc2).bool_and' hc3
+
+private abbrev cofactor2GT : cofactor2Subgroup.toPrimeOrderGroupFamily.Companion where
+  Carrier d := ZMod (cofactor2Subgroup.order d)
+  addCommGroup d := inferInstance
+  module d := inferInstance
+  generator _ := (4 : ZMod _)
+  card_carrier d := by
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    simp [Nat.card_eq_fintype_card, ZMod.card]
+  generator_ne_zero d := by
+    change (4 : ZMod d.val) ≠ 0
+    have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+    intro h
+    have h4 : ((4 : ℕ) : ZMod d.val).val = 0 := by simpa using congrArg ZMod.val h
+    rw [ZMod.val_natCast] at h4
+    have hq := d.property.2
+    have hodd := oddPrime_odd d
+    have hlt : 4 % d.val ≠ 0 := by
+      by_cases h3 : d.val = 3
+      · rw [h3]; decide
+      · have : 4 < d.val := by omega
+        rw [Nat.mod_eq_of_lt this]; omega
+    exact hlt h4
+  encode _ z := z.val.bits
+  encode_injective d := fun x y h => by
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    exact ZMod.val_injective _ (encNat.injective h)
+  add p := ((ofBits p.2.1 + ofBits p.2.2) % cofactor2Subgroup.order p.1).bits
+  add_encode d x y := by
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    simp [ofBits_bits, ZMod.val_add]
+  smul p := ((p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits
+  smul_encode d a x := by
+    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+    simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
+    congr 1
+    rw [Nat.mul_mod a x.val _, Nat.mod_eq_of_lt (ZMod.val_lt x)]
+  computableInPolyTime_generator := by
+    have hmod :
+        ComputableInPolyTime (fun d : cofactor2Subgroup.Desc => 4 % cofactor2Subgroup.order d)
+        cofactor2Subgroup.encDesc encNat :=
+      ComputableInPolyTime.binary_mod' (ComputableInPolyTime.const 4)
+        cofactor2Subgroup.computableInPolyTime_order
+    have hgen :
+        (fun d : cofactor2Subgroup.Desc => ((4 : ZMod (cofactor2Subgroup.order d)).val).bits) =
+        fun d : cofactor2Subgroup.Desc => encNat (4 % cofactor2Subgroup.order d) := by
+      funext d
+      have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
+      change (((4 : ℕ) : ZMod (cofactor2Subgroup.order d)).val).bits =
+        (4 % cofactor2Subgroup.order d).bits
+      rw [ZMod.val_natCast]
+    rw [hgen]
+    exact hmod.encoding_comp
+  computableInPolyTime_add := by
+    have _ := cofactor2Subgroup.computableInPolyTime_order
+    realize_ppt
+  computableInPolyTime_smul := by
+    have _ := cofactor2Subgroup.computableInPolyTime_order
+    realize_ppt
+
+private abbrev cofactor2PairingFamily : BiDecodablePairingGroupFamily :=
+  let P0 : PairingGroupFamily :=
+    PairingGroupFamily.ofSmulGenerator cofactor2Subgroup.toPrimeOrderGroupFamily
+      cofactor2Subgroup.toPrimeOrderGroupFamily.self cofactor2GT
+      (fun d x y =>
+        let x' : ZMod (cofactor2Subgroup.order d) := x
+        let y' : ZMod (cofactor2Subgroup.order d) := y
+        ((x' * y') • (4 : ZMod (cofactor2Subgroup.order d)) : cofactor2GT.Carrier d))
+      (fun d α β => by
+        change ((α • (1 : ZMod (cofactor2Subgroup.order d))) *
+          (β • (1 : ZMod (cofactor2Subgroup.order d)))) • (4 : ZMod (cofactor2Subgroup.order d)) =
+          (α * β) • (4 : ZMod (cofactor2Subgroup.order d))
+        simp)
+      (fun p => ((ofBits p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits)
+      (fun d u v => by
+        have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+        let u' : ZMod d.val := u
+        let v' : ZMod d.val := v
+        change ((ofBits (2 * u'.val).bits * ofBits (2 * v'.val).bits) % d.val).bits =
+          (((u' * v') • (4 : ZMod d.val)).val).bits
+        simp only [ofBits_bits, smul_eq_mul]
+        congr 1
+        have hcast : ((2 * u'.val * (2 * v'.val) : ℕ) : ZMod d.val) =
+            u' * v' * (4 : ZMod d.val) := by
+          push_cast
+          simp only [ZMod.natCast_zmod_val]
+          ring
+        rw [← ZMod.val_natCast, hcast])
+      (by
+        have _ := cofactor2Subgroup.computableInPolyTime_order
+        realize_ppt)
+  let Pdec : DecodablePairingGroupFamily :=
+    { toPairingGroupFamily := P0
+      decode₀ := cofactor2Subgroup.decode
+      decode₀_encode := cofactor2Subgroup.decode_encode
+      encode_eq_of_decode₀_eq_some := cofactor2Subgroup.encode_eq_of_decode_eq_some
+      computableInPolyTime_isElem₀ := cofactor2Subgroup.computableInPolyTime_isElem }
+  BiDecodablePairingGroupFamily.ofDecodable Pdec
+    cofactor2Subgroup.decode
+    cofactor2Subgroup.decode_encode
+    cofactor2Subgroup.encode_eq_of_decode_eq_some
+    cofactor2Subgroup.computableInPolyTime_isElem
+
+private def torsionWord (d : OddPrimeDesc) : List Bool := d.val.bits
+
+private def shiftedWord (d : OddPrimeDesc) (u : ZMod d.val) : List Bool :=
+  ((2 * u.val + d.val) % (2 * d.val)).bits
+
+private theorem torsionWord_spec (d : OddPrimeDesc) :
+    torsionWord d ≠ cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val) ∧
+      cofactor2PairingFamily.isElem₁ (d, torsionWord d) = false ∧
+      cofactor2PairingFamily.isElem₀ (d, torsionWord d) = false := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hpos : 0 < d.val := d.property.1.pos
+  have hodd := oddPrime_odd d
+  have hne : torsionWord d ≠ cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val) := by
+    intro h
+    have hv := congrArg ofBits h
+    change ofBits d.val.bits = ofBits (2 * (0 : ZMod d.val).val).bits at hv
+    simp only [ZMod.val_zero, mul_zero, ofBits_bits] at hv
+    omega
+  have hnot : cofactor2PairingFamily.isElem₁ (d, torsionWord d) = false := by
+    change (if ofBits d.val.bits < 2 * d.val ∧ ofBits d.val.bits % 2 = 0 ∧
+        (ofBits d.val.bits).bits = d.val.bits then
+      some ((ofBits d.val.bits / 2 : ℕ) : ZMod d.val) else none).isSome = false
+    simp [ofBits_bits, hodd]
+  exact ⟨hne, hnot, hnot⟩
+
+private theorem shiftedWord_spec (d : OddPrimeDesc) (u : ZMod d.val) :
+    shiftedWord d u ≠ cofactor2PairingFamily.G₁.encode d u ∧
+      cofactor2PairingFamily.isElem₁ (d, shiftedWord d u) = false := by
+  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
+  have hodd := oddPrime_odd d
+  have hmod_odd : (2 * u.val + d.val) % (2 * d.val) % 2 = 1 := by
+    have h2dvd : 2 ∣ 2 * d.val := ⟨d.val, rfl⟩
+    rw [Nat.mod_mod_of_dvd _ h2dvd]
+    omega
+  have hnotElem : cofactor2PairingFamily.isElem₁ (d, shiftedWord d u) = false := by
+    change (if ofBits (shiftedWord d u) < 2 * d.val ∧ ofBits (shiftedWord d u) % 2 = 0 ∧
+        (ofBits (shiftedWord d u)).bits = shiftedWord d u then
+      some ((ofBits (shiftedWord d u) / 2 : ℕ) : ZMod d.val) else none).isSome = false
+    simp [shiftedWord, ofBits_bits, hmod_odd]
+  have hne : shiftedWord d u ≠ cofactor2PairingFamily.G₁.encode d u := by
+    intro h
+    have his := cofactor2PairingFamily.G₁Dec.isElem_encode d u
+    change cofactor2PairingFamily.isElem₁ (d, cofactor2PairingFamily.G₁.encode d u) = true at his
+    rw [← h, hnotElem] at his
+    cases his
+  exact ⟨hne, hnotElem⟩
+
+-- Positive regression on `cofactor2PairingFamily`: honest nonzero keys verify and adjudicate to
+-- `skS • h` for every odd prime `d`, digest `h`, and blinding scalar `r`.
+private theorem cofactor2_honest_verify_and_adjudicate
+    (d : OddPrimeDesc) (skS skA h r : ZMod d.val) (hskS : skS ≠ 0) (hskA : skA ≠ 0) :
+    let P := cofactor2PairingFamily
+    let skS' : ZMod (P.G₀.order d) := skS
+    let skA' : ZMod (P.G₀.order d) := skA
+    let h' : P.G₀.Carrier d := h
+    let r' : ZMod (P.G₀.order d) := r
+    let pkS := P.G₁.encode d (skS' • P.G₁.generator d)
+    let pkA₂ := P.G₁.encode d (skA' • P.G₁.generator d)
+    let hWord := P.G₀.encode d h'
+    let ves := encodeVES P.toPairingGroupFamily d
+      ((toParams P.toPairingGroupFamily d).createVES skS' (skA' • P.G₀.generator d) h' r')
+    vesVerifyWord P d pkS pkA₂ hWord ves = true ∧
+      vesAdjudicateWord P.toPairingGroupFamily d (P.G₀.encScalar d skA') ves =
+        P.G₀.encode d (skS' • h') := by
+  dsimp only
+  have hkey : (toParams cofactor2PairingFamily.toPairingGroupFamily d).AdjudicatorKeyValid
+      ((skA : ZMod (cofactor2PairingFamily.G₀.order d)) • cofactor2PairingFamily.G₀.generator d)
+      ((skA : ZMod (cofactor2PairingFamily.G₀.order d)) • cofactor2PairingFamily.G₁.generator d) :=
+    (toParams cofactor2PairingFamily.toPairingGroupFamily d).adjudicatorKeyValid_of_sk skA
+  have hpkS : (skS : ZMod (cofactor2PairingFamily.G₀.order d)) •
+      cofactor2PairingFamily.G₁.generator d ≠ 0 := by
+    intro h0
+    exact hskS (cofactor2PairingFamily.G₁.toFamily.smul_generator_injective d (by simpa using h0))
+  have hpkA₂ : (skA : ZMod (cofactor2PairingFamily.G₀.order d)) •
+      cofactor2PairingFamily.G₁.generator d ≠ 0 := by
+    intro h0
+    exact hskA (cofactor2PairingFamily.G₁.toFamily.smul_generator_injective d (by simpa using h0))
+  refine ⟨?_, ?_⟩
+  · rw [vesVerifyWord_iff_verifyVES]
+    exact ⟨hpkS, hpkA₂, _, rfl,
+      (toParams cofactor2PairingFamily.toPairingGroupFamily d).verifyVES_createVES hkey⟩
+  · rw [vesAdjudicateWord_encodeVES]
+    exact congrArg (cofactor2PairingFamily.G₀.encode d)
+      (by simp [adjudicate, Params.createVES, toParams, mul_comm])
+
+-- Negative regression: torsion signer key, non-subgroup digest against honest keys, shifted
+-- non-subgroup keys, torsion adjudicator key, identity keys, and non-subgroup VES words are all
+-- rejected by `vesVerifyWord` on `cofactor2PairingFamily`.
+private theorem cofactor2_subgroup_and_adjudication_attacks_rejected
+    (d : OddPrimeDesc) (uS uA h μ : ZMod d.val) (pkSWord pkA₂Word hWord vesWord w : List Bool) :
+    let P := cofactor2PairingFamily
+    let pkS := P.G₁.encode d uS
+    let pkA₂ := P.G₁.encode d uA
+    let hEnc := P.G₀.encode d h
+    (torsionWord d ≠ P.G₁.encode d (0 : ZMod d.val) ∧
+      P.isElem₁ (d, torsionWord d) = false ∧
+      vesVerifyWord P d (torsionWord d) pkA₂Word hWord vesWord = false) ∧
+    (P.isElem₀ (d, torsionWord d) = false ∧
+      vesVerifyWord P d pkS pkA₂ (torsionWord d) vesWord = false) ∧
+    (shiftedWord d uS ≠ pkS ∧ shiftedWord d uA ≠ pkA₂ ∧
+      vesVerifyWord P d (shiftedWord d uS) pkA₂ hWord vesWord = false ∧
+      vesVerifyWord P d pkS (shiftedWord d uA) hWord vesWord = false ∧
+      vesVerifyWord P d (shiftedWord d uS) (shiftedWord d uA) hWord vesWord = false) ∧
+    (vesVerifyWord P d (P.G₁.encode d (uS • (1 : ZMod d.val))) (torsionWord d) hEnc
+      (encodeVES P.toPairingGroupFamily d ⟨uS • h, μ⟩) = false) ∧
+    (vesVerifyWord P d (P.G₁.encode d (0 : ZMod d.val)) pkA₂Word hWord vesWord = false ∧
+      vesVerifyWord P d pkSWord (P.G₁.encode d (0 : ZMod d.val)) hWord vesWord = false) ∧
+    (vesVerifyWord P d pkSWord pkA₂Word hWord (encWordPair (torsionWord d, w)) = false ∧
+      vesVerifyWord P d pkSWord pkA₂Word hWord (encWordPair (w, torsionWord d)) = false) := by
+  dsimp only
+  have htor := torsionWord_spec d
+  have hshS := shiftedWord_spec d uS
+  have hshA := shiftedWord_spec d uA
+  refine ⟨⟨htor.1, htor.2.1, ?_⟩, ⟨htor.2.2, ?_⟩, ⟨hshS.1, hshA.1, ?_, ?_, ?_⟩, ?_, ⟨?_, ?_⟩,
+    ⟨?_, ?_⟩⟩
+  · simp only [vesVerifyWord, htor.2.1, Bool.false_and]
+  · simp only [vesVerifyWord, htor.2.2, Bool.and_false, Bool.false_and]
+  · simp only [vesVerifyWord, hshS.2, Bool.false_and]
+  · simp only [vesVerifyWord, hshA.2, Bool.and_false, Bool.false_and]
+  · simp only [vesVerifyWord, hshS.2, Bool.false_and]
+  · simp only [vesVerifyWord, htor.2.1, Bool.and_false, Bool.false_and]
+  · simp only [vesVerifyWord]
+    have hne : (cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val) !=
+        cofactor2PairingFamily.G₁.encode d 0) = false := bne_self_eq_false _
+    simp only [hne, Bool.and_false, Bool.false_and]
+  · simp only [vesVerifyWord]
+    have hne : (cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val) !=
+        cofactor2PairingFamily.G₁.encode d 0) = false := bne_self_eq_false _
+    simp only [hne, Bool.and_false, Bool.false_and]
+  · simp only [vesVerifyWord, isValidVES, vesPairDecoder, Decoder.decode_enc, htor.2.2,
+      Bool.and_false, Bool.false_and]
+  · simp only [vesVerifyWord, isValidVES, vesPairDecoder, Decoder.decode_enc, htor.2.2,
+      Bool.and_false, Bool.false_and]
+
+/-- Concrete separation on `cofactor2PairingFamily` at `q = 5`: honest nonzero VES verifies
+(`true`) and adjudicates, while shifted keys reject (`false`), breaking key substitution. -/
+theorem cofactor2_q5_positive_and_negative :
+    let d5 : OddPrimeDesc := ⟨5, by norm_num, by norm_num⟩
+    let P := cofactor2PairingFamily
+    let pkS := P.G₁.encode d5 ((2 : ZMod (P.G₀.order d5)) • P.G₁.generator d5)
+    let pkA₂ := P.G₁.encode d5 ((3 : ZMod (P.G₀.order d5)) • P.G₁.generator d5)
+    let hEnc := P.G₀.encode d5 (4 : ZMod 5)
+    let ves := encodeVES P.toPairingGroupFamily d5
+      ((toParams P.toPairingGroupFamily d5).createVES (2 : ZMod (P.G₀.order d5))
+        ((3 : ZMod (P.G₀.order d5)) • P.G₀.generator d5) (4 : ZMod 5) (1 : ZMod (P.G₀.order d5)))
+    vesVerifyWord P d5 pkS pkA₂ hEnc ves = true ∧
+      vesVerifyWord P d5 (shiftedWord d5 (2 : ZMod 5))
+        (shiftedWord d5 (3 : ZMod 5)) hEnc ves = false ∧
+      vesAdjudicateWord P.toPairingGroupFamily d5 (P.G₀.encScalar d5 (3 : ZMod 5)) ves =
+        P.G₀.encode d5 ((2 : ZMod 5) • (4 : ZMod 5)) := by
+  let d5 : OddPrimeDesc := ⟨5, by norm_num, by norm_num⟩
+  have hpos := cofactor2_honest_verify_and_adjudicate d5 2 3 4 1 (by decide) (by decide)
+  have hneg := cofactor2_subgroup_and_adjudication_attacks_rejected d5 2 3 4 1 [] []
+    (cofactor2PairingFamily.G₀.encode d5 (4 : ZMod 5))
+    (encodeVES cofactor2PairingFamily.toPairingGroupFamily d5
+      ((toParams cofactor2PairingFamily.toPairingGroupFamily d5).createVES
+        (2 : ZMod (cofactor2PairingFamily.G₀.order d5))
+        ((3 : ZMod (cofactor2PairingFamily.G₀.order d5)) •
+          cofactor2PairingFamily.G₀.generator d5)
+        (4 : ZMod 5) (1 : ZMod (cofactor2PairingFamily.G₀.order d5)))) []
+  exact ⟨hpos.1, hneg.2.2.1.2.2.2.2, hpos.2⟩
 
 /-! ### Asymptotic API instantiation with adaptive strict-PPT adversaries -/
 
@@ -381,15 +777,15 @@ private instance instFintypePrimeCarrier (p : PrimeDesc) :
 -- strict-PPT adversaries. Note that `hCoCDH` is false on the additive `ZMod p` group family
 -- `primeDecodablePairing`, and `hdesc` is assumed on `Classical.choose`-defined `bertrandPrime`.
 example
-    (hCoCDH : primeDecodablePairing.G₀.CoCDH primeDecodablePairing.G₁
+    (hCoCDH : biDecodablePrimePairing.G₀.CoCDH biDecodablePrimePairing.G₁
       fun n => PMF.pure (bertrandPrime n))
-    (hdesc : ComputableInPolyTime bertrandPrime encUnary primeDecodablePairing.G₀.encDesc) :
+    (hdesc : ComputableInPolyTime bertrandPrime encUnary biDecodablePrimePairing.G₀.encDesc) :
     Negligible (fun n => Game.succProbability
-      (vesUnforgeGame primeDecodablePairing bertrandPrime (demoVESForger P7) n)) ∧
+      (vesUnforgeGame biDecodablePrimePairing bertrandPrime (demoVESForger P7) n)) ∧
     Negligible (fun n => Game.succProbability
       (vesOpacityNoAdjGame primeDecodablePairing (fun n => PMF.pure (bertrandPrime n))
         (demoVESOpacityNoAdjAdversary P7) n)) := by
-  have hunf := CoCDH.vesUnforgeable primeDecodablePairing hCoCDH hdesc
+  have hunf := CoCDH.vesUnforgeable biDecodablePrimePairing hCoCDH hdesc
   have hopa := CoCDH.vesOpaqueNoAdj primeDecodablePairing hCoCDH (by
     obtain ⟨c, k, hc⟩ := polynomiallyBounded_iff_le.mp polynomiallyBounded_bertrandPrime
     refine ⟨c, k, fun n d hd => ?_⟩
@@ -408,52 +804,90 @@ private theorem zeroVESForger_isOraclePPT (P : PairingGroupFamily) :
     (zeroVESForger P).IsOraclePPT := by
   ppt [VESForger.IsOraclePPT, zeroVESForger, encVESPublicInput]
 
-private theorem inv_order_le_vesUnforgeGame_zero (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    [Fintype (P.G₀.Carrier d)] (n : ℕ) :
-    (P.G₀.order d : ℝ≥0)⁻¹ ≤
+private theorem inv_order_cube_le_vesUnforgeGame_zero (P : BiDecodablePairingGroupFamily)
+    (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (n : ℕ) (hn : 4 * (P.G₀.order d) ^ 3 ≤ n) :
+    ((2 * (P.G₀.order d) ^ 3 : ℕ) : ℝ≥0)⁻¹ ≤
       Game.succProbability (vesUnforgeGame P (fun _ => d)
         (zeroVESForger P.toPairingGroupFamily) n) := by
   have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
     rw [← Nat.card_eq_fintype_card]; exact P.G₀.card_carrier d
-  have hne : ((P.G₀.order d : ℝ≥0)) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
-  have hge : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-      (vesUnforgeGame P (fun _ => d) (zeroVESForger P.toPairingGroupFamily) n) true := by
-    simp only [vesUnforgeGame, zeroVESForger, ProbOracleComp.runWith_pure,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-    refine PMF.le_bind_apply_on_support _ fun k hkMem => ?_
-    rw [PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
-      PMF.mem_support_map_iff] at hkMem
-    obtain ⟨α, -, rfl⟩ := hkMem
-    change ZMod (P.G₀.order d) at α
-    refine PMF.le_bind_apply_on_support _ fun a haMem => ?_
-    rw [eval_vesAdjKeyGenWord, PMF.mem_support_map_iff] at haMem
-    obtain ⟨skA, -, rfl⟩ := haMem
-    have h0 : vesVerifyWord P d (P.G₁.encode d (α • P.G₁.generator d))
-        (P.G₁.encode d (skA • P.G₁.generator d)) (P.G₀.encode d 0)
-        (encodeVES P.toPairingGroupFamily d (⟨0, 0⟩ : VES (P.G₀.Carrier d))) = true := by
-      rw [vesVerifyWord_iff_verifyVES]
-      exact ⟨⟨0, 0⟩, rfl, by simp [Params.verifyVES, toParams]⟩
-    simp only [encodeVES, List.contains_nil, Bool.not_false, Bool.and_true] at h0 ⊢
-    simp only [oracle, Cslib.memoize, List.lookup_nil, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply]
-    refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
-    simp only [h0, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply, PMF.pure_apply, hcard,
-      ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
-  rw [Game.succProbability]
-  exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
+  have hqNe : (P.G₀.order d : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
+  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
+  let cont (ks : List Bool × List Bool) (adj : (List Bool × List Bool) × List Bool) : Game := do
+    let (hStar, _) ← oracle (P.G₀.Carrier d) ([] : List Bool) []
+    return vesVerifyWord P d ks.1 adj.1.2 (P.G₀.encode d hStar)
+      (encodeVES P.toPairingGroupFamily d (⟨0, 0⟩ : VES (P.G₀.Carrier d)))
+  let idealGame : Game :=
+    (P.G₁.toFamily.schnorrIdealKeyGen d).bind fun ks =>
+      (vesAdjIdealKeyGen P.toPairingGroupFamily d).bind (cont ks)
+  have hclose : CloseTo idealGame (vesUnforgeGame P (fun _ => d)
+      (zeroVESForger P.toPairingGroupFamily) n) ((2 : ℝ≥0) / 2 ^ n : ℝ≥0) := by
+    rw [show vesUnforgeGame P (fun _ => d) (zeroVESForger P.toPairingGroupFamily) n =
+        (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)).bind fun ks =>
+          (ProbComp.eval (vesAdjKeyGenWord P.toPairingGroupFamily n d)).bind (cont ks) from by
+      simp only [vesUnforgeGame, zeroVESForger, cont, encodeVES, ProbOracleComp.runWith_pure,
+        List.contains_nil, Bool.not_false, Bool.and_true, PMF.monad_bind_eq_bind,
+        PMF.monad_pure_eq_pure, PMF.pure_bind]]
+    refine ((P.G₁.toFamily.closeTo_schnorrSigKeyGen n d).bind fun ks _ =>
+      (closeTo_vesAdjKeyGenWord P.toPairingGroupFamily n d).bind_left (cont ks)).mono ?_
+    rw [← ENNReal.coe_add, ENNReal.coe_le_coe, ← add_div, one_add_one_eq_two]
+  have h0 : vesVerifyWord P d (P.G₁.encode d (P.G₁.generator d))
+      (P.G₁.encode d (P.G₁.generator d)) (P.G₀.encode d 0)
+      (encodeVES P.toPairingGroupFamily d (⟨0, 0⟩ : VES (P.G₀.Carrier d))) = true :=
+    (vesVerifyWord_iff_verifyVES ..).mpr ⟨P.G₁.generator_ne_zero d,
+      P.G₁.generator_ne_zero d, ⟨0, 0⟩, rfl, by simp [Params.verifyVES, toParams]⟩
+  have hideal : ((((P.G₀.order d ^ 3 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤ idealGame true := by
+    simp only [idealGame, cont, PrimeOrderGroupFamily.schnorrIdealKeyGen,
+      PrimeOrderGroupFamily.Companion.toFamily, vesAdjIdealKeyGen, oracle, Cslib.memoize,
+      List.lookup_nil, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map,
+      PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, Function.comp_apply]
+    refine le_trans ?_ (le_tsum _ (1 : ZMod (P.G₀.order d)))
+    have hq3 : (((P.G₀.order d ^ 3 : ℕ) : ℝ≥0)⁻¹ : ℝ≥0) =
+        (P.G₀.order d : ℝ≥0)⁻¹ * ((P.G₀.order d : ℝ≥0)⁻¹ * (P.G₀.order d : ℝ≥0)⁻¹) := by
+      push_cast; rw [pow_three, mul_inv, mul_inv]
+    rw [hq3, ENNReal.coe_mul, ENNReal.coe_mul, ENNReal.coe_inv hqNe, ENNReal.coe_natCast,
+      PMF.uniformOfFintype_apply, ZMod.card]
+    refine mul_le_mul_right (le_trans ?_ (le_tsum _ (1 : ZMod (P.G₀.order d)))) _
+    rw [PMF.uniformOfFintype_apply, ZMod.card]
+    refine mul_le_mul_right (le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))) _
+    simp [h0, PMF.uniformOfFintype_apply, hcard]
+  have hidealSucc : (((P.G₀.order d ^ 3 : ℕ) : ℝ≥0)⁻¹) ≤ Game.succProbability idealGame :=
+    ENNReal.coe_le_coe.mp (hideal.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
+  have hle := NNReal.coe_le_coe.mpr (Game.succProbability_le_add_of_advantage_le
+    (Game.closeTo_iff_advantage_le.mp hclose))
+  have hqPos : (0 : ℝ) < (P.G₀.order d : ℝ) := Nat.cast_pos.mpr (P.G₀.prime_order d).pos
+  have hdiv : (2 : ℝ) / (2 : ℝ) ^ n ≤ 1 / (2 * (P.G₀.order d : ℝ) ^ 3) := by
+    rw [div_le_div_iff₀ (by positivity) (by positivity)]
+    have : (4 : ℝ) * (P.G₀.order d : ℝ) ^ 3 ≤ (2 : ℝ) ^ n := by
+      exact_mod_cast hn.trans (Nat.lt_two_pow_self).le
+    linarith
+  have hidealR : 1 / (P.G₀.order d : ℝ) ^ 3 ≤ (Game.succProbability idealGame : ℝ) := by
+    simpa [one_div] using NNReal.coe_le_coe.mpr hidealSucc
+  have hhalf : 1 / (2 * (P.G₀.order d : ℝ) ^ 3) + 1 / (2 * (P.G₀.order d : ℝ) ^ 3) =
+      1 / (P.G₀.order d : ℝ) ^ 3 := by ring
+  rw [← NNReal.coe_le_coe]
+  push_cast at hle hidealR ⊢
+  rw [inv_eq_one_div]
+  linarith
 
 /-- **Nonvacuity of `VESUnforgeable`**: adaptive VES unforgeability fails for every fixed group
-description `d`, because outputting `(m* = [], ves* = encodeVES ⟨0, 0⟩)` wins whenever `H([]) = 0`
-(probability at least `1 / q`). -/
-private theorem not_vesUnforgeable_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+description `d`, because outputting `(m* = [], ves* = encodeVES ⟨0, 0⟩)` wins whenever `α = 1`,
+`skA = 1`, and `H([]) = 0` (probability at least `1 / (2 * q ^ 3)` for `n ≥ 4 * q ^ 3`). -/
+private theorem not_vesUnforgeable_const (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] :
     ¬ VESUnforgeable P (fun _ => d) := by
   intro hunf
   have hneg := hunf (zeroVESForger P.toPairingGroupFamily)
     (zeroVESForger_isOraclePPT P.toPairingGroupFamily)
   exact not_negligible_of_eventually_ge
-    (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
-    (Filter.Eventually.of_forall fun n => inv_order_le_vesUnforgeGame_zero P d n) hneg
+    (inv_ne_zero (Nat.cast_ne_zero.mpr (mul_ne_zero (by decide)
+      (pow_ne_zero 3 (P.G₀.prime_order d).ne_zero))))
+    (Filter.eventually_atTop.mpr ⟨4 * (P.G₀.order d) ^ 3,
+      fun n hn => inv_order_cube_le_vesUnforgeGame_zero P d n hn⟩) hneg
+
+-- Concrete nonvacuity instantiation on `biDecodablePrimePairing` at `d7`.
+example : ¬ VESUnforgeable biDecodablePrimePairing (fun _ => d7) :=
+  not_vesUnforgeable_const biDecodablePrimePairing d7
 
 private def zeroVESOpacityNoAdjAdversary (P : PairingGroupFamily) :
     VESOpacityNoAdjAdversary P :=
