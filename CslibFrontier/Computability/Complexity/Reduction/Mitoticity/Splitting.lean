@@ -7,7 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.SAT.Paddable
+public import CslibFrontier.Computability.Complexity.Problems.SAT
+public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conjecture
 public import CslibFrontier.Computability.Complexity.Reduction.Mitoticity
 import CslibFrontier.Computability.Complexity.Classes.NP.Closure
@@ -18,16 +19,16 @@ import CslibFrontier.Computability.Complexity.Reduction.Nontrivial
 # Splitting NP-complete sets via mitoticity and paddability
 
 Combines the native encoded-carrier equivalence between polynomial-time many-one autoreducibility
-and mitoticity (`CslibFrontier.Computability.Complexity.Reduction.Mitoticity`, crediting
-[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]) with paddability and
-`NP`-completeness.
+and mitoticity and the paddability bridge (`Paddable.polyTimeManyOneAutoreducible`,
+`Paddable.polyTimeManyOneMitotic`) from
+`CslibFrontier.Computability.Complexity.Reduction.Mitoticity` (crediting
+[Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]) with `NP`-completeness.
 
-Every `Paddable` set is `PolyTimeManyOneAutoreducible` and (when not universal)
-`PolyTimeManyOneMitotic`. Using `NPHard.compl_nonempty` from
-`CslibFrontier.Computability.Complexity.Reduction.Nontrivial` (unconditional even when `P = NP`),
-every `PolyTimeManyOneMitotic`, `PolyTimeManyOneAutoreducible`, or `Paddable` `NP`-complete set
-(including `SAT` and `ThreeSAT` unconditionally, and all `NP`-complete bit-string sets under
-`BermanHartmanisConjecture`) splits via a `P`-separator into two disjoint `NP`-complete sets.
+Using `NPHard.compl_nonempty` from `CslibFrontier.Computability.Complexity.Reduction.Nontrivial`
+(unconditional even when `P = NP`), every `PolyTimeManyOneMitotic`,
+`PolyTimeManyOneAutoreducible`, or `Paddable` `NP`-complete set (including `SAT` and `ThreeSAT`
+unconditionally, and all `NP`-complete bit-string sets under `BermanHartmanisConjecture`) splits
+via a `P`-separator into two disjoint `NP`-complete sets.
 
 ## Source and adaptations
 
@@ -38,16 +39,13 @@ In the literature, unconditional splitting for all nontrivial (`|L| ≥ 2` and `
 theorem of Glaßer, Ogihara, Pavan, Selman, and Zhang that every nontrivial `NP`-complete set is
 many-one autoreducible (under `P = NP` a singleton can be `NP`-complete and cannot split; under
 `P ≠ NP`, `NPHard.nontrivial_of_P_ne_NP` in `Reduction.Nontrivial` discharges both bounds). Because
-that general `NP`-completeness-to-autoreducibility theorem is not yet formalized here, the splitting
+that general `NP`-completeness-to-autoreducibility theorem is not formalized here, the splitting
 theorems below remain conditional on mitoticity, autoreducibility, paddability, or
 `BermanHartmanisConjecture`, leaving unconditional splitting of all nontrivial `NP`-complete sets
 open.
 
 ## Main results
 
-* `Cslib.Complexity.Paddable.polyTimeManyOneAutoreducible`,
-  `Cslib.Complexity.Paddable.polyTimeManyOneMitotic`: paddable sets are `m`-autoreducible and
-  (when `Aᶜ.Nonempty`) `m`-mitotic.
 * `Cslib.Complexity.NPComplete.exists_split_of_polyTimeManyOneMitotic`,
   `Cslib.Complexity.NPComplete.exists_split_of_polyTimeManyOneAutoreducible`,
   `Cslib.Complexity.NPComplete.exists_split_of_paddable`,
@@ -72,43 +70,6 @@ namespace Cslib.Complexity
 open Turing.MultiTapeTM
 
 variable {α : Type} {encA : α ↪ List Bool} {A : Set α}
-
-/-! ### Paddable sets are many-one autoreducible and mitotic -/
-
-/-- **Every paddable set is polynomial-time many-one autoreducible**: among `pad a [false]` and
-`pad a [true]`, recoverability via `unpad` ensures the two images are distinct, so at least one
-differs from `a`. -/
-theorem Paddable.polyTimeManyOneAutoreducible (h : Paddable encA A) :
-    PolyTimeManyOneAutoreducible encA A := by
-  obtain ⟨pad, unpad, hpad, -, hdec, hmem⟩ := h
-  let f₀ : α → α := fun a => pad a [false]
-  let f₁ : α → α := fun a => pad a [true]
-  have hf₀ : ComputableInPolyTime f₀ encA encA := hpad.comp (.prod .id' (.const [false]))
-  have hf₁ : ComputableInPolyTime f₁ encA encA := hpad.comp (.prod .id' (.const [true]))
-  have henc : ComputableInPolyTime (fun a : α => encA a) encA encBits := .of_eq fun _ => rfl
-  let f : α → α := fun a => if encA (f₀ a) = encA a then f₁ a else f₀ a
-  have hf : ComputableInPolyTime f encA encA := by
-    unfold f
-    fun_prop
-  refine ⟨f, ⟨hf, fun a => ?_⟩, fun a => ?_⟩
-  · dsimp only [f]
-    split_ifs with heq
-    · intro h1
-      have h0 : f₀ a = a := encA.injective heq
-      have hcontra := congrArg unpad (h0.trans h1.symm)
-      rw [hdec, hdec] at hcontra
-      exact absurd hcontra (by decide)
-    · exact fun h0 => heq (congrArg encA h0)
-  · dsimp only [f]
-    split_ifs
-    · exact (hmem a [true]).symm
-    · exact (hmem a [false]).symm
-
-/-- **Every paddable set with nonempty complement is polynomial-time many-one mitotic**
-([Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]). -/
-theorem Paddable.polyTimeManyOneMitotic (h : Paddable encA A) (hCompl : Aᶜ.Nonempty) :
-    PolyTimeManyOneMitotic encA A :=
-  h.polyTimeManyOneAutoreducible.polyTimeManyOneMitotic hCompl
 
 /-! ### Splitting `NP`-complete sets -/
 

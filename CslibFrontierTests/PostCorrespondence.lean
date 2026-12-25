@@ -1,26 +1,33 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.PostCorrespondence.ContextFree.Ambiguity
+public import CslibFrontier.Computability.PostCorrespondence.ContextFree.Universality
+public import CslibFrontier.Computability.PostCorrespondence.MatrixMortality
 public import CslibFrontier.Computability.PostCorrespondence.Undecidable
 
 /-! # Post's correspondence problem: checked instances
 
 Sipser's solvable example with an explicit match, an instance without a match for a length reason,
 the counterexample to Sipser's MPCP-to-PCP construction without a start marker, reusable-start vs.
-non-reusable-start MPCP separation witnesses, and the MPCP instances of a machine that halts at
-once and of a machine that never halts. -/
+non-reusable-start MPCP separation witnesses, the MPCP instances of a machine that halts at once
+and of a machine that never halts, ambiguous/unambiguous CFG witnesses, concrete solvable and
+unsolvable PCP-CFG reduction instances, and concrete mortal/non-mortal integer matrix witnesses
+for the PCP and MPCP reductions. -/
 
 @[expose] public section
 
 namespace Cslib.Tests.PostCorrespondence
 
 open Cslib.PostCorrespondence Cslib.PostCorrespondence.Marked Turing
+open _root_.ContextFreeGrammar Cslib.ForMathlib.ContextFreeGrammar
+open Cslib.PostCorrespondence.ContextFree Cslib.MatrixMortality
 
 /-! ### A solvable instance -/
 
@@ -130,5 +137,171 @@ example : nonReusableStartM.start ∉ nonReusableStartM.dominoes ∧ ¬nonReusab
   simp only [List.length_append, List.length_flatMap, List.map_replicate, List.sum_replicate_nat,
     List.length_cons, List.length_nil] at h
   omega
+
+/-! ### Ambiguous and unambiguous grammars -/
+
+/-- The grammar `S → S S | a`. -/
+private def doubling : ContextFreeGrammar Unit where
+  NT := Unit
+  initial := ()
+  rules := {⟨(), [.nonterminal (), .nonterminal ()]⟩, ⟨(), [.terminal ()]⟩}
+
+/-- `S → S S | a` is ambiguous: `aaa` parses as `(aa)a` and as `a(aa)`. -/
+example : IsAmbiguous doubling := by
+  let one : ParseTree doubling (.nonterminal ()) [()] :=
+    .node (rhs := [.terminal ()]) (Finset.mem_insert_of_mem (α := ContextFreeRule Unit Unit)
+      (Finset.mem_singleton_self _))
+      (.cons (.leaf ()) .nil)
+  let branch {u v : List Unit} (t : ParseTree doubling (.nonterminal ()) u)
+      (t' : ParseTree doubling (.nonterminal ()) v) :
+      ParseTree doubling (.nonterminal ()) (u ++ (v ++ [])) :=
+    .node (rhs := [.nonterminal (), .nonterminal ()])
+      (Finset.mem_insert_self (α := ContextFreeRule Unit Unit) _ _)
+      (.cons t (.cons t' .nil))
+  let firstYield : ∀ {s : Symbol Unit doubling.NT} {w : List Unit},
+      ParseTree doubling s w → List Unit
+    | _, _, .leaf _ => []
+    | _, _, .node _ .nil => []
+    | _, _, .node _ (.cons (u := u) _ _) => u
+  refine ⟨[(), (), ()], branch (branch one one) one, branch one (branch one one), fun h => ?_⟩
+  have : [(), ()] = [()] := congrArg firstYield h
+  simp at this
+
+/-- The grammar `S → a S | ε`. -/
+private def rightLinear : ContextFreeGrammar Unit where
+  NT := Unit
+  initial := ()
+  rules := {⟨(), [.terminal (), .nonterminal ()]⟩, ⟨(), []⟩}
+
+/-- `S → a S | ε` is unambiguous: the length of the word determines the parse tree. -/
+example : ¬IsAmbiguous rightLinear := by
+  have hmem : ∀ {rhs}, ⟨(), rhs⟩ ∈ rightLinear.rules →
+      rhs = [.terminal (), .nonterminal ()] ∨ rhs = [] := fun h =>
+    ((Finset.mem_insert (α := ContextFreeRule Unit Unit)).mp h).imp
+      (congrArg ContextFreeRule.output) fun h =>
+        congrArg ContextFreeRule.output (Finset.mem_singleton.mp h)
+  have hdisj : ∀ {w}, ParseForest rightLinear [.terminal (), .nonterminal ()] w →
+      ParseForest rightLinear [] w → False := by
+    intro w f f'
+    obtain ⟨u, v, h, t, -⟩ := parseForest_exists_eq_cons f
+    rw [eq_singleton_of_parseTree t, eq_of_parseForest_map_terminal (v := []) f'] at h
+    simp at h
+  refine not_isAmbiguous_iff.mpr fun w => ?_
+  induction hn : w.length using Nat.strong_induction_on generalizing w with
+  | _ n ih =>
+  refine subsingleton_parseTree (fun rhs rhs' hr hr' ⟨f⟩ ⟨f'⟩ => ?_) fun rhs hr => ?_
+  · obtain rfl | rfl := hmem hr <;> obtain rfl | rfl := hmem hr'
+    · rfl
+    · exact (hdisj f f').elim
+    · exact (hdisj f' f).elim
+    · rfl
+  · obtain rfl | rfl := hmem hr
+    · exact subsingleton_parseForest_linear (u := [()]) (v := []) fun x hx =>
+        ih x.length (by simp [← hn, hx]) x rfl
+    · exact subsingleton_parseForest_map_terminal [] w
+
+/-! ### Solvable and unsolvable PCP-CFG instances -/
+
+/-- The dominoes `1 / 11` and `1 0 / 0`. -/
+private def solvableInstance : List (Domino Bool) :=
+  [⟨[true], [true, true]⟩, ⟨[true, false], [false]⟩]
+
+/-- The match `1 10 / 11 0`. -/
+private theorem solvable_solvableInstance : Solvable solvableInstance :=
+  ⟨solvableInstance, by decide, by decide, by decide⟩
+
+/-- The word of the match: the codes `1` and `01` of the indices `0` and `1`, the separator, and
+the reversal of `110`. -/
+private def matchWord : List (Option Bool) :=
+  [some true, some false, some true, none, some false, some true, some true]
+
+/-- Both grammars generate the word of the match. -/
+private theorem matchWord_mem :
+    matchWord ∈ (topGrammar solvableInstance).toGrammar.language ∧
+      matchWord ∈ (bottomGrammar solvableInstance).toGrammar.language := by
+  rw [language_topGrammar, language_bottomGrammar]
+  exact ⟨⟨[0, 1], by decide, by decide, by decide⟩, ⟨[0, 1], by decide, by decide, by decide⟩⟩
+
+example : IsAmbiguous (ambiguityGrammar solvableInstance).toGrammar :=
+  (isAmbiguous_ambiguityGrammar_iff _).mpr solvable_solvableInstance
+
+example : matchWord ∉ (universalityGrammar solvableInstance).toGrammar.language := by
+  rw [language_universalityGrammar]
+  exact fun h => h matchWord_mem
+
+/-- The domino `11 / 1`. -/
+private def unsolvableInstance : List (Domino Bool) := [⟨[true, true], [true]⟩]
+
+private theorem not_solvable_unsolvableInstance : ¬Solvable unsolvableInstance :=
+  not_solvable_of_length_lt (by decide)
+
+example : ¬IsAmbiguous (ambiguityGrammar unsolvableInstance).toGrammar :=
+  (isAmbiguous_ambiguityGrammar_iff _).not.mpr not_solvable_unsolvableInstance
+
+example : (universalityGrammar unsolvableInstance).toGrammar.language = ⊤ :=
+  (language_universalityGrammar_eq_top_iff _).mpr not_solvable_unsolvableInstance
+
+/-- The instance without dominoes: the universality grammar still generates every word. -/
+example : (universalityGrammar []).toGrammar.language = ⊤ :=
+  (language_universalityGrammar_eq_top_iff _).mpr (not_solvable_of_length_lt (by simp))
+
+/-! ### Matrix mortality -/
+
+/-- A nilpotent matrix forms a mortal list, although the list does not contain the zero matrix. -/
+example : IsMortal [(!![0, 1, 0; 0, 0, 1; 0, 0, 0] : Matrix (Fin 3) (Fin 3) ℤ)] :=
+  ⟨List.replicate 3 !![0, 1, 0; 0, 0, 1; 0, 0, 0], by decide, by decide, by decide⟩
+
+example : (0 : Matrix (Fin 3) (Fin 3) ℤ) ∉ [!![0, 1, 0; 0, 0, 1; 0, 0, 0]] := by decide
+
+/-- Matrices with nonzero determinants, not all of them invertible over the integers. -/
+example : ¬IsMortal [(!![1, 1, 0; 0, 1, 0; 0, 0, 1] : Matrix (Fin 3) (Fin 3) ℤ),
+    !![2, 0, 0; 0, 3, 1; 0, 0, -1]] :=
+  not_isMortal_of_det_ne_zero (by simp [Matrix.det_fin_three])
+
+example : ¬IsMortal [(!![2] : Matrix (Fin 1) (Fin 1) ℤ), !![-3]] := by
+  rw [isMortal_one_iff]
+  decide
+
+/-- The dominoes `1 / 10` and `01 / 1`, with the match `101`. -/
+private def matrixSolvableInstance : List (Domino Bool) :=
+  [⟨[true], [true, false]⟩, ⟨[false, true], [true]⟩]
+
+/-- The four matrices of `matrixSolvableInstance`. -/
+private def solvableMatrices : List (Matrix (Fin 3) (Fin 3) ℤ) :=
+  [!![3, 0, 2; 0, 9, 5; 0, 0, 1], !![9, 0, 7; 0, 3, 2; 0, 0, 1],
+    !![0, 0, 0; 0, 0, 0; 3, -9, -3], !![0, 0, 0; 0, 0, 0; 9, -3, 5]]
+
+example : mortalityMatrices matrixSolvableInstance = solvableMatrices := by decide
+
+/-- An explicit product that is zero: the rank-one matrix of the first domino, the matrix of the
+second domino, and the rank-one matrix again. -/
+private theorem isMortal_solvableMatrices : IsMortal solvableMatrices :=
+  ⟨[!![0, 0, 0; 0, 0, 0; 3, -9, -3], !![9, 0, 7; 0, 3, 2; 0, 0, 1],
+    !![0, 0, 0; 0, 0, 0; 3, -9, -3]], by decide, by decide, by decide⟩
+
+/-- Read back through the reduction, the zero product shows that the instance is solvable. -/
+example : Solvable matrixSolvableInstance := by
+  rw [← isMortal_mortalityMatrices_iff,
+    show mortalityMatrices matrixSolvableInstance = solvableMatrices by decide]
+  exact isMortal_solvableMatrices
+
+/-- As an MPCP instance, the same match needs only two matrices. -/
+example : IsMortal [(!![9, 0, 7; 0, 3, 2; 0, 0, 1] : Matrix (Fin 3) (Fin 3) ℤ),
+    !![0, 0, 0; 0, 0, 0; 3, -9, -3]] := by
+  rw [show [(!![9, 0, 7; 0, 3, 2; 0, 0, 1] : Matrix (Fin 3) (Fin 3) ℤ),
+    !![0, 0, 0; 0, 0, 0; 3, -9, -3]] =
+      borderedMatrices [⟨[true], [true, false]⟩] [⟨[false, true], [true]⟩] by decide,
+    isMortal_borderedMatrices_start_iff
+      ⟨⟨[true], [true, false]⟩, [⟨[false, true], [true]⟩]⟩]
+  exact ⟨[⟨[false, true], [true]⟩], by simp, by decide⟩
+
+/-- The single domino `11 / 1` has no match, so its two matrices are not mortal, although the second
+one is singular. -/
+example : ¬IsMortal [(!![9, 0, 8; 0, 3, 2; 0, 0, 1] : Matrix (Fin 3) (Fin 3) ℤ),
+    !![0, 0, 0; 0, 0, 0; 9, -3, 6]] := by
+  rw [show [(!![9, 0, 8; 0, 3, 2; 0, 0, 1] : Matrix (Fin 3) (Fin 3) ℤ),
+    !![0, 0, 0; 0, 0, 0; 9, -3, 6]] = mortalityMatrices [⟨[true, true], [true]⟩] by decide,
+    isMortal_mortalityMatrices_iff]
+  exact not_solvable_of_length_lt (by simp)
 
 end Cslib.Tests.PostCorrespondence

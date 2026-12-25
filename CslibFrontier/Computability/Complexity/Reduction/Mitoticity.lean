@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Reduction.Autoreducibility
+public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Paddable
 import CslibFrontier.Computability.Complexity.Reduction.Mitoticity.ColeVishkin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -53,6 +54,10 @@ material differences:
   `0` on equal-length sinks), and (3) length-decreasing edges colored by descent parity to the first
   non-decreasing vertex. The `P`-separator and membership-preserving flip map are built directly
   inside `PolyTimeManyOneAutoreducible.polyTimeManyOneMitotic`.
+* **Paddability bridge:** `Paddable.polyTimeManyOneAutoreducible` and
+  `Paddable.polyTimeManyOneMitotic` show that every `Paddable` set
+  (`CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Paddable`) is polynomial-time
+  many-one autoreducible and (when `Aᶜ.Nonempty`) polynomial-time many-one mitotic.
 
 ## Main results
 
@@ -60,6 +65,9 @@ material differences:
   forward implication under `Aᶜ.Nonempty`.
 * `Cslib.Complexity.polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic`: native
   encoded-carrier equivalence whenever `Aᶜ` has at least two distinct elements.
+* `Cslib.Complexity.Paddable.polyTimeManyOneAutoreducible`,
+  `Cslib.Complexity.Paddable.polyTimeManyOneMitotic`: paddable sets are `m`-autoreducible and
+  (when `Aᶜ.Nonempty`) `m`-mitotic.
 * `Cslib.Complexity.not_polyTimeManyOneMitotic_univ`: sharpness obstruction for `Aᶜ.Nonempty`
   (`Set.univ` is never `m`-mitotic over a nonempty carrier).
 * `Cslib.Complexity.not_polyTimeManyOneMitotic_singleton`: boundary obstruction showing that
@@ -667,6 +675,43 @@ theorem polyTimeManyOneAutoreducible_iff_polyTimeManyOneMitotic
   by_cases ha : a = n₀
   · exact ⟨n₁, hn₁, ha ▸ hne.symm⟩
   · exact ⟨n₀, hn₀, Ne.symm ha⟩
+
+/-! ### Paddable sets are many-one autoreducible and mitotic -/
+
+/-- **Every paddable set is polynomial-time many-one autoreducible**: among `pad a [false]` and
+`pad a [true]`, recoverability via `unpad` ensures the two images are distinct, so at least one
+differs from `a`. -/
+theorem Paddable.polyTimeManyOneAutoreducible (h : Paddable encA A) :
+    PolyTimeManyOneAutoreducible encA A := by
+  obtain ⟨pad, unpad, hpad, -, hdec, hmem⟩ := h
+  let f₀ : α → α := fun a => pad a [false]
+  let f₁ : α → α := fun a => pad a [true]
+  have hf₀ : ComputableInPolyTime f₀ encA encA := hpad.comp (.prod .id' (.const [false]))
+  have hf₁ : ComputableInPolyTime f₁ encA encA := hpad.comp (.prod .id' (.const [true]))
+  have henc : ComputableInPolyTime (fun a : α => encA a) encA encBits := .of_eq fun _ => rfl
+  let f : α → α := fun a => if encA (f₀ a) = encA a then f₁ a else f₀ a
+  have hf : ComputableInPolyTime f encA encA := by
+    unfold f
+    fun_prop
+  refine ⟨f, ⟨hf, fun a => ?_⟩, fun a => ?_⟩
+  · dsimp only [f]
+    split_ifs with heq
+    · intro h1
+      have h0 : f₀ a = a := encA.injective heq
+      have hcontra := congrArg unpad (h0.trans h1.symm)
+      rw [hdec, hdec] at hcontra
+      exact absurd hcontra (by decide)
+    · exact fun h0 => heq (congrArg encA h0)
+  · dsimp only [f]
+    split_ifs
+    · exact (hmem a [true]).symm
+    · exact (hmem a [false]).symm
+
+/-- **Every paddable set with nonempty complement is polynomial-time many-one mitotic**
+([Glaßer, Pavan, Selman and Zhang][GlasserPavanSelmanZhang2008]). -/
+theorem Paddable.polyTimeManyOneMitotic (h : Paddable encA A) (hCompl : Aᶜ.Nonempty) :
+    PolyTimeManyOneMitotic encA A :=
+  h.polyTimeManyOneAutoreducible.polyTimeManyOneMitotic hCompl
 
 /-- Over a nonempty carrier, `Set.univ` is never polynomial-time many-one mitotic: any split leaves
 at least one side proper, which cannot many-one reduce to `Set.univ`. -/

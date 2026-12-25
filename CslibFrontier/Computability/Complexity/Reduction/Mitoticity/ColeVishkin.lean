@@ -466,15 +466,20 @@ private example :
   have h1 : (encBits (step [false, false])).length = (encBits [false, false]).length := rfl
   have h2 :
       (encBits (step (step [false, false]))).length = (encBits (step [false, false])).length := rfl
-  have h3 : (encBits (step (step [false, true]))).length ≠ (encBits (step [false, true])).length :=
-    by dsimp only [step]; decide
+  have h3 :
+      (encBits (step (step [false, true]))).length ≠ (encBits (step [false, true])).length := by
+    dsimp only [step]
+    decide
   have hne0 : cvColor encBits step [false, false] ≠ 0 :=
     mt (cvColor_eq_zero_iff encBits step [false, false]).mp
       (not_or.mpr ⟨not_not.mpr h1, not_not.mpr h2⟩)
   have hzero : cvColor encBits step [false, true] = 0 :=
     (cvColor_eq_zero_iff encBits step [false, true]).mpr (Or.inr h3)
   refine ⟨Nat.pos_of_ne_zero hne0, cvColor_lt_nine encBits step [false, false], hzero, ?_⟩
-  exact cvColor_ne encBits step (by dsimp only [step]; decide) h1 h2
+  have hne : step [false, false] ≠ [false, false] := by
+    dsimp only [step]
+    decide
+  exact cvColor_ne encBits step hne h1 h2
 
 /-! ### Polynomial-time certificate for `cvColor` -/
 

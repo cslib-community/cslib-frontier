@@ -580,44 +580,142 @@ example :
   exact ⟨winKoskForger_callBounded, winKoskForger_callBounded.koskToBls, h1, hsingle,
     by simpa only [hdec, NNReal.coe_one] using hcdh⟩
 
-/-- Word-level `koskWordVerify` boundary witnesses on `primeDecodablePairing` at `d7`:
-1. Accepts an honest 2-signer unweighted multi-signature (`mult = 2`, `coSignerSks = [4]`).
-2. Rejects zero challenge-key multiplicity modulo `7` (`mult = 7`).
-3. Rejects a non-canonical signature word `(7 : ℕ).bits` (`isElem₀ = false`).
-4. Rejects a wrong signature word (`encode 0` on `pk = 3`, `h = 5`). -/
+/-- Word-level `koskWordVerify` boundary witnesses on `biDecodablePrimePairing` at `d7`, exercising
+honest acceptance and killing every single-guard omission (non-canonical `G₁` key, identity `G₁`
+key, non-canonical `G₀` digest, non-canonical `G₀` signature, zero multiplicity, non-canonical
+multiplicity `7` and shifted `9 = 2 + 7`, shifted co-signer scalar `11 = 4 + 7`, and wrong
+signature word). -/
 example :
-    let pk := primeDecodablePairing.G₁.encode d7
-      ((3 : ZMod 7) • primeDecodablePairing.G₁.generator d7)
-    let hWord := primeDecodablePairing.G₀.encode d7 (5 : ZMod 7)
-    let σGood := primeDecodablePairing.G₀.encode d7 (((2 : ZMod 7) * 3 + 4) • (5 : ZMod 7))
-    koskWordVerify primeDecodablePairing d7 pk hWord ⟨2, [4], [false], σGood⟩ = true ∧
-      koskWordVerify primeDecodablePairing d7 pk hWord
-        ⟨7, [4], [false], primeDecodablePairing.G₀.encode d7 ((4 : ZMod 7) • (5 : ZMod 7))⟩ =
-        false ∧
-      koskWordVerify primeDecodablePairing d7 pk hWord ⟨2, [4], [false], (7 : ℕ).bits⟩ = false ∧
-      koskWordVerify primeDecodablePairing d7 pk hWord
-        ⟨2, [4], [false], primeDecodablePairing.G₀.encode d7 (0 : ZMod 7)⟩ = false := by
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · simpa using koskWordVerify_honest primeDecodablePairing d7 (3 : ZMod 7) 2 [4] [false]
-      (5 : ZMod 7) (by decide)
+    let pk := biDecodablePrimePairing.G₁.encode d7
+      ((3 : ZMod 7) • biDecodablePrimePairing.G₁.generator d7)
+    let pkZero := biDecodablePrimePairing.G₁.encode d7 (0 : ZMod 7)
+    let hWord := biDecodablePrimePairing.G₀.encode d7 (5 : ZMod 7)
+    let σGood := biDecodablePrimePairing.G₀.encode d7 (((2 : ZMod 7) * 3 + 4) • (5 : ZMod 7))
+    let σCoOnly := biDecodablePrimePairing.G₀.encode d7 ((4 : ZMod 7) • (5 : ZMod 7))
+    koskWordVerify biDecodablePrimePairing d7 pk hWord ⟨2, [4], [false], σGood⟩ = true ∧
+      koskWordVerify biDecodablePrimePairing d7 (10 : ℕ).bits hWord
+        ⟨2, [4], [false], σGood⟩ = false ∧
+      koskWordVerify biDecodablePrimePairing d7 pkZero hWord
+        ⟨2, [4], [false], σCoOnly⟩ = false ∧
+      koskWordVerify biDecodablePrimePairing d7 pk (12 : ℕ).bits
+        ⟨2, [4], [false], σGood⟩ = false ∧
+      koskWordVerify biDecodablePrimePairing d7 pk hWord
+        ⟨2, [4], [false], (8 : ℕ).bits⟩ = false ∧
+      koskWordVerify biDecodablePrimePairing d7 pk hWord
+        ⟨0, [4], [false], σCoOnly⟩ = false ∧
+      koskWordVerify biDecodablePrimePairing d7 pk hWord
+        ⟨7, [4], [false], σCoOnly⟩ = false ∧
+      koskWordVerify biDecodablePrimePairing d7 pk hWord
+        ⟨9, [4], [false], σGood⟩ = false ∧
+      koskWordVerify biDecodablePrimePairing d7 pk hWord
+        ⟨2, [11], [false], σGood⟩ = false ∧
+      koskWordVerify biDecodablePrimePairing d7 pk hWord
+        ⟨2, [4], [false], biDecodablePrimePairing.G₀.encode d7 (0 : ZMod 7)⟩ = false := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simpa using koskWordVerify_honest biDecodablePrimePairing d7 (3 : ZMod 7) (by decide) 2 [4]
+      [false] (5 : ZMod 7) (by decide) (by decide) (by decide)
+  · exact koskWordVerify_eq_false_of_not_isElem₁ biDecodablePrimePairing d7 _ _ _ (by decide)
+  · exact koskWordVerify_eq_false_of_pk_zero biDecodablePrimePairing d7 _ _
+  · exact koskWordVerify_eq_false_of_not_isElem₀_digest biDecodablePrimePairing d7 _ _ _
+      (by decide)
+  · exact koskWordVerify_eq_false_of_not_isElem₀_sig biDecodablePrimePairing d7 _ _ _ (by decide)
+  · exact koskWordVerify_eq_false_of_mult_eq_zero biDecodablePrimePairing d7 _ _ _ rfl
+  · exact koskWordVerify_eq_false_of_order_le_mult biDecodablePrimePairing d7 _ _ _ (by decide)
+  · exact koskWordVerify_eq_false_of_order_le_mult biDecodablePrimePairing d7 _ _ _ (by decide)
+  · exact koskWordVerify_eq_false_of_coSignerSk_ge biDecodablePrimePairing d7 _ _ _
+      ⟨11, List.mem_singleton_self _, by decide⟩
   · refine Bool.eq_false_iff.mpr fun h => ?_
-    obtain ⟨_, _, hm, _⟩ := (koskWordVerify_eq_true_iff primeDecodablePairing d7 _ _ _).mp h
-    exact hm (by decide)
-  · refine Bool.eq_false_iff.mpr fun h => ?_
-    obtain ⟨σ, hdec, _, _⟩ := (koskWordVerify_eq_true_iff primeDecodablePairing d7 _ _ _).mp h
-    change primeDecode d7 (7 : ℕ).bits = some σ at hdec
-    have hnone : primeDecode d7 (7 : ℕ).bits = none := by decide
-    rw [hnone] at hdec
-    cases hdec
-  · refine Bool.eq_false_iff.mpr fun h => ?_
-    obtain ⟨σ, hdec, _, hver⟩ := (koskWordVerify_eq_true_iff primeDecodablePairing d7 _ _ _).mp h
-    rw [primeDecodablePairing.decode₀_encode, Option.some.injEq] at hdec
-    subst hdec
+    obtain ⟨u, hh, σ, hdecPk, _, hdecH, hdecSig, _, _, _, hver⟩ :=
+      (koskWordVerify_eq_true_iff biDecodablePrimePairing d7 _ _ _).mp h
+    rw [biDecodablePrimePairing.decode₁_encode, Option.some.injEq] at hdecPk
+    rw [biDecodablePrimePairing.decode₀_encode, Option.some.injEq] at hdecH hdecSig
+    subst hdecPk hdecH hdecSig
     have hfalse : (0 : ZMod 7) = 5 * (3 + (3 + 4)) := by
-      simpa [multiVerify, keyAgg, koskKeys, primeDecodablePairing,
+      simpa [multiVerify, keyAgg, koskKeys, biDecodablePrimePairing, primeDecodablePairing,
         DecodablePairingGroupFamily.ofDecodable, primeDecodableFields, primeFields,
         PrimeOrderGroupFamily.self, d7] using hver
     exact (by decide : (0 : ZMod 7) ≠ 5 * (3 + (3 + 4))) hfalse
+
+/-- Universal `< q` scalar-shift malleability regression check across every
+`BiDecodablePairingGroupFamily`: an honest output with nonzero secret key `α`, `0 < mult < q`, and
+`∀ s ∈ s₀ :: rest, s < q` verifies, while shifting either `mult` or `s₀` by `+ P.G₀.order d` yields
+a distinct output rejected by `koskWordVerify`. -/
+example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (α : ZMod (P.G₀.order d)) (hα : α ≠ 0) (mult s₀ : ℕ) (rest : List ℕ) (msg : List Bool)
+    (h : P.G₀.Carrier d) (hmultPos : 0 < mult) (hmultLt : mult < P.G₀.order d)
+    (hsks : ∀ s ∈ s₀ :: rest, s < P.G₀.order d) :
+    let q := P.G₀.order d
+    let pk := P.G₁.encode d (α • P.G₁.generator d)
+    let hWord := P.G₀.encode d h
+    let sig := P.G₀.encode d
+      (((mult : ZMod q) * α + ((s₀ :: rest).sum : ZMod q)) • h)
+    let out : KoskWordOutput := ⟨mult, s₀ :: rest, msg, sig⟩
+    let outShiftMult : KoskWordOutput := { out with mult := out.mult + q }
+    let outShiftSk : KoskWordOutput := ⟨mult, (s₀ + q) :: rest, msg, sig⟩
+    koskWordVerify P d pk hWord out = true ∧
+      outShiftMult ≠ out ∧ koskWordVerify P d pk hWord outShiftMult = false ∧
+      outShiftSk ≠ out ∧ koskWordVerify P d pk hWord outShiftSk = false := by
+  have hpos : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
+  refine ⟨koskWordVerify_honest P d α hα mult (s₀ :: rest) msg h hmultPos hmultLt hsks,
+    fun heq => by
+      have hm := congrArg KoskWordOutput.mult heq
+      dsimp only at hm
+      omega,
+    koskWordVerify_eq_false_of_order_le_mult P d _ _ _ (Nat.le_add_left _ _),
+    fun heq => by
+      have hs := congrArg KoskWordOutput.coSignerSks heq
+      dsimp only at hs
+      injection hs with hhead _
+      omega,
+    koskWordVerify_eq_false_of_coSignerSk_ge P d _ _ _
+      ⟨s₀ + P.G₀.order d, List.mem_cons_self, Nat.le_add_left _ _⟩⟩
+
+/-- Polytime-certified cofactor-2 `BiDecodablePairingGroupFamily` regression checks for
+`koskWordVerify` over every odd prime `q > 2`:
+1. Honest nonzero `α` with canonical `0 < mult < q` and `∀ s ∈ coSignerSks, s < q` verifies.
+2. Non-identity torsion public key `cofactor2TorsionWord d` (`≠ encode₁ d 0`, `isElem₁ = false`)
+   is rejected on the zero-key forgery `⟨mult, coSignerSks, msg, encode₀ d (coSignerSks.sum • h)⟩`.
+3. Non-subgroup digest `cofactor2TorsionWord d` (`isElem₀ = false`) is rejected against every
+   honest `pk` on `⟨1, [], msg, encode₀ d 0⟩`.
+4. Non-subgroup shifted public key `cofactor2ShiftedWord d (α • g₁)` (`≠ encode₁ d (α • g₁)`,
+   `isElem₁ = false`) is rejected on `(hHonest, outHonest)`, separating it from honest
+   verification. -/
+example (d : Cofactor2OddPrime) (α : ZMod d.val) (h : cofactor2PairingFamily.G₀.Carrier d)
+    (hα : α ≠ 0) (mult : ℕ) (coSignerSks : List ℕ) (msg : List Bool) (hmultPos : 0 < mult)
+    (hmultLt : mult < cofactor2PairingFamily.G₀.order d)
+    (hsks : ∀ s ∈ coSignerSks, s < cofactor2PairingFamily.G₀.order d) :
+    let P := cofactor2PairingFamily
+    let torsion := cofactor2TorsionWord d
+    let u : P.G₁.Carrier d := α • P.G₁.generator d
+    let pkHonest := P.G₁.encode d u
+    let pkShifted := cofactor2ShiftedWord d u
+    let hHonest := P.G₀.encode d h
+    let outHonest : KoskWordOutput :=
+      ⟨mult, coSignerSks, msg,
+        P.G₀.encode d (((mult : ZMod d.val) * α + (coSignerSks.sum : ZMod d.val)) • h)⟩
+    let outTorsion : KoskWordOutput :=
+      ⟨mult, coSignerSks, msg, P.G₀.encode d ((coSignerSks.sum : ZMod d.val) • h)⟩
+    let outZero : KoskWordOutput :=
+      ⟨1, [], msg, P.G₀.encode d (0 : P.G₀.Carrier d)⟩
+    koskWordVerify P d pkHonest hHonest outHonest = true ∧
+      torsion ≠ P.G₁.encode d (0 : P.G₁.Carrier d) ∧
+      P.isElem₁ (d, torsion) = false ∧
+      koskWordVerify P d torsion hHonest outTorsion = false ∧
+      P.isElem₀ (d, torsion) = false ∧
+      koskWordVerify P d pkHonest torsion outZero = false ∧
+      pkShifted ≠ pkHonest ∧
+      P.isElem₁ (d, pkShifted) = false ∧
+      koskWordVerify P d pkShifted hHonest outHonest = false := by
+  have htor := cofactor2TorsionWord_spec d
+  have hshift := cofactor2ShiftedWord_spec d (α • cofactor2PairingFamily.G₁.generator d)
+  exact ⟨koskWordVerify_honest cofactor2PairingFamily d α hα mult coSignerSks msg h
+      hmultPos hmultLt hsks,
+    htor.1, htor.2,
+    koskWordVerify_eq_false_of_not_isElem₁ cofactor2PairingFamily d _ _ _ htor.2,
+    htor.2,
+    koskWordVerify_eq_false_of_not_isElem₀_digest cofactor2PairingFamily d _ _ _ htor.2,
+    hshift.1, hshift.2,
+    koskWordVerify_eq_false_of_not_isElem₁ cofactor2PairingFamily d _ _ _ hshift.2⟩
 
 /-- Nonvacuity of `KoskWordUnforgeable`: fails on `primeDecodablePairing` at constant `d7`,
 because `koskZeroSigWordForger` wins whenever `H₀([]) = 0` (probability at least `1 / 7`). -/
@@ -1395,51 +1493,57 @@ open _root_.Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.Pairing CslibFrontierTests.Crypto.PrimeFieldGroups
 open scoped ENNReal NNReal
 
-/-- Concrete adaptive word-level KOSK adversary querying the signing oracle and returning a
-candidate `WordKoskForgery` across the `module` boundary. -/
-private def sampleKoskWordForger (_ : ℕ) (pk : List Bool) :
-    FunctionOracleComp Bool WordKoskForgery := do
-  let sig ← List.take 1 <$> ProbOracleComp.query (false, [true])
-  return ⟨[pk], [[false]], [none], sig⟩
+/-- Concrete adaptive `d`-reading word-level KOSK adversary querying the signing oracle and
+returning a candidate `WordKoskForgery` across the `module` boundary. -/
+private def sampleKoskWordForger (P : PairingGroupFamily) : WordKoskForger P :=
+  fun _ d pk => do
+    let sig ← List.take 1 <$> ProbOracleComp.query (false, [true])
+    return ⟨[pk], [[false]], [none], P.G₀.add (d, sig, P.G₀.encode d 0)⟩
 
-/-- Concrete adaptive word-level distinct-message adversary querying the signing oracle and
-returning a candidate `WordForgery` across the `module` boundary. -/
-private def sampleDistinctWordForger (_ : ℕ) (pk : List Bool) :
-    FunctionOracleComp Bool WordForgery := do
-  let sig ← List.take 1 <$> ProbOracleComp.query (false, [true])
-  return ⟨[pk], [[false]], sig⟩
+/-- Concrete adaptive `d`-reading word-level distinct-message adversary querying the signing oracle
+and returning a candidate `WordForgery` across the `module` boundary. -/
+private def sampleDistinctWordForger (P : PairingGroupFamily) : WordAggForger P :=
+  fun _ d pk => do
+    let sig ← List.take 1 <$> ProbOracleComp.query (false, [true])
+    return ⟨[pk], [[false]], P.G₀.add (d, sig, P.G₀.encode d 0)⟩
 
-private theorem isOraclePPT_sampleKoskWordForger :
-    IsOraclePPT encWordKoskForgery sampleKoskWordForger := by
-  unfold IsOraclePPT sampleKoskWordForger
+private theorem isOraclePPT_sampleKoskWordForger (P : PairingGroupFamily) :
+    (sampleKoskWordForger P).IsOraclePPT := by
+  unfold WordKoskForger.IsOraclePPT sampleKoskWordForger
   apply IsOraclePPTOn.bind_with (middle := encBits)
   · fun_prop
-  · realize_ppt
+  · have _ := PrimeOrderGroupFamily.computableInPolyTime_encode_zero (F := P.G₀)
+      (by realize_ppt : ComputableInPolyTime (fun p : WordInput P × List Bool =>
+        p.1.groupParameters) (encProd (encWordInput P) encBits) P.G₀.encDesc)
+    realize_ppt
 
-private theorem isOraclePPT_sampleDistinctWordForger :
-    IsOraclePPT encWordForgery sampleDistinctWordForger := by
-  unfold IsOraclePPT sampleDistinctWordForger
+private theorem isOraclePPT_sampleDistinctWordForger (P : PairingGroupFamily) :
+    (sampleDistinctWordForger P).IsOraclePPT := by
+  unfold WordAggForger.IsOraclePPT sampleDistinctWordForger
   apply IsOraclePPTOn.bind_with (middle := encBits)
   · fun_prop
-  · realize_ppt
+  · have _ := PrimeOrderGroupFamily.computableInPolyTime_encode_zero (F := P.G₀)
+      (by realize_ppt : ComputableInPolyTime (fun p : WordInput P × List Bool =>
+        p.1.groupParameters) (encProd (encWordInput P) encBits) P.G₀.encDesc)
+    realize_ppt
 
-/-- Both concrete adaptive word adversaries satisfy `IsOraclePPT` across the `module` boundary,
-and `wordKoskToSingleForger` preserves `IsOraclePPT` on `sampleKoskWordForger`. -/
+/-- Both concrete adaptive `d`-reading word adversaries satisfy `IsOraclePPT` across the `module`
+boundary, and `wordKoskToSingleForger` preserves `IsOraclePPTOn` without requiring
+`ComputableInPolyTime description`. -/
 example :
-    IsOraclePPT encWordKoskForgery sampleKoskWordForger ∧
-      IsOraclePPT encWordForgery sampleDistinctWordForger ∧
-      IsOraclePPT (encProd encBits encBits)
-        (wordKoskToSingleForger primeDecodablePairing (fun _ => d7) (fun _ => 4)
-          sampleKoskWordForger) :=
-  ⟨isOraclePPT_sampleKoskWordForger, isOraclePPT_sampleDistinctWordForger,
-    isOraclePPT_wordKoskToSingleForger primeDecodablePairing
-      (ComputableInPolyTime.const d7) (ComputableInPolyTime.const 4)
-      isOraclePPT_sampleKoskWordForger⟩
+    (sampleKoskWordForger primeDecodablePairing.toPairingGroupFamily).IsOraclePPT ∧
+      (sampleDistinctWordForger biDecodablePrimePairing.toPairingGroupFamily).IsOraclePPT ∧
+      IsOraclePPTOn primeDecodablePairing.G₀.encDiscreteLogInput (encProd encBits encBits)
+        (fun inp => wordKoskToSingleForger primeDecodablePairing
+          (sampleKoskWordForger primeDecodablePairing.toPairingGroupFamily) inp.1 inp.2) :=
+  ⟨isOraclePPT_sampleKoskWordForger _, isOraclePPT_sampleDistinctWordForger _,
+    isOraclePPT_wordKoskToSingleForger primeDecodablePairing (isOraclePPT_sampleKoskWordForger _)⟩
 
 /-- External `module`-boundary instantiation of both asymptotic BGLS steps
 `CoCDH.wordKoskEufCma_bgls` and `CoCDH.wordDistinctEufCma_bgls` over an arbitrary
-`BiDecodablePairingGroupFamily` and computable homomorphism `ψ : G₁ →ₗ[ZMod q] G₀`, applied to
-the non-constant adaptive input-reading `IsOraclePPT` forgers. -/
+`BiDecodablePairingGroupFamily`, computable homomorphism `ψ : G₁ →ₗ[ZMod q] G₀`, and arbitrary
+polynomially bounded schedule `description` (no `ComputableInPolyTime description` required),
+applied to the `d`-reading adaptive `IsOraclePPT` forgers. -/
 example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     [∀ n, Fintype (P.G₀.Carrier (description n))]
     (ψ : (d : P.G₀.Desc) → P.G₁.Carrier d →ₗ[ZMod (P.G₀.order d)] P.G₀.Carrier d)
@@ -1449,18 +1553,18 @@ example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
       ψEncoded (d, P.G₁.encode d u) = P.G₀.encode d (ψ d u))
     (hψPoly : ComputableInPolyTime ψEncoded (encProd P.G₀.encDesc encBits) encBits)
     (hCoCDH : P.G₀.CoCDH P.G₁ fun n => PMF.pure (description n))
-    (hdesc : ComputableInPolyTime description encUnary P.G₀.encDesc)
     (hdescription : PolynomiallyBounded fun n => (P.G₀.encDesc (description n)).length) :
     Negligible (fun n => Game.succProbability (wordKoskGame
-        P.toDecodablePairingGroupFamily n (description n) (sampleKoskWordForger n))) ∧
+        P.toDecodablePairingGroupFamily n (description n)
+        (sampleKoskWordForger P.toPairingGroupFamily n))) ∧
       Negligible (fun n => Game.succProbability (wordDistinctGame
-        P n (description n) (sampleDistinctWordForger n))) := by
-  have hKosk := CoCDH.wordKoskEufCma_bgls P.toDecodablePairingGroupFamily hCoCDH hdesc
+        P n (description n) (sampleDistinctWordForger P.toPairingGroupFamily n))) := by
+  have hKosk := CoCDH.wordKoskEufCma_bgls P.toDecodablePairingGroupFamily hCoCDH hdescription
   have hDist := CoCDH.wordDistinctEufCma_bgls P ψ hψ ψEncoded hψEncoded hψPoly hCoCDH hdescription
   exact ⟨Game.Indistinguishable.negligible_succProbability hKosk
-      sampleKoskWordForger isOraclePPT_sampleKoskWordForger,
+      (sampleKoskWordForger P.toPairingGroupFamily) (isOraclePPT_sampleKoskWordForger _),
     Game.Indistinguishable.negligible_succProbability hDist
-      sampleDistinctWordForger isOraclePPT_sampleDistinctWordForger⟩
+      (sampleDistinctWordForger P.toPairingGroupFamily) (isOraclePPT_sampleDistinctWordForger _)⟩
 
 /-- External `module`-boundary check for `decWordKoskForgery` and `decWordForgery`: round-trip on
 valid forgeries and total fallback on the malformed empty word `[]`. -/
@@ -1590,289 +1694,6 @@ example :
     wordAggregateVerify_eq_false_of_not_isElem₀ P d7 _ _ hb8,
     wordAggregateVerify_nil P d7 [] _⟩
 
-private abbrev Cofactor2OddPrime := { q : ℕ // q.Prime ∧ 2 < q }
-
-private def encCofactor2OddPrime : Cofactor2OddPrime ↪ List Bool :=
-  ⟨fun d => encNat d.val, fun _ _ h => Subtype.ext (encNat.injective h)⟩
-
-private theorem computableInPolyTime_cofactor2Val :
-    ComputableInPolyTime (fun d : Cofactor2OddPrime => d.val) encCofactor2OddPrime encNat :=
-  ComputableInPolyTime.of_eq fun _ => rfl
-
-private theorem cofactor2OddPrime_odd (d : Cofactor2OddPrime) : d.val % 2 = 1 :=
-  (Nat.Prime.eq_two_or_odd d.property.1).resolve_left (Nat.ne_of_gt d.property.2)
-
-private def cofactor2Decode (d : Cofactor2OddPrime) (w : List Bool) : Option (ZMod d.val) :=
-  let v := ofBits w
-  if v < 2 * d.val ∧ v % 2 = 0 ∧ v.bits = w then some ((v / 2 : ℕ) : ZMod d.val) else none
-
-private theorem cofactor2_card_carrier (d : Cofactor2OddPrime) :
-    Nat.card (ZMod d.val) = d.val := by
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  simp [Nat.card_eq_fintype_card, ZMod.card]
-
-private theorem cofactor2_one_ne_zero (d : Cofactor2OddPrime) : (1 : ZMod d.val) ≠ 0 := by
-  have : Fact d.val.Prime := ⟨d.property.1⟩
-  exact one_ne_zero
-
-private theorem cofactor2_encode_inj (d : Cofactor2OddPrime) :
-    Function.Injective (fun x : ZMod d.val => (2 * x.val).bits) := by
-  intro x y h
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  have hnat : 2 * x.val = 2 * y.val := encNat.injective h
-  exact ZMod.val_injective d.val (by omega)
-
-private theorem cofactor2_add_encode (d : Cofactor2OddPrime) (x y : ZMod d.val) :
-    ((ofBits (2 * x.val).bits + ofBits (2 * y.val).bits) % (2 * d.val)).bits =
-      (2 * (x + y).val).bits := by
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  simp only [ofBits_bits]
-  congr 1
-  rw [ZMod.val_add, ← Nat.mul_add, Nat.mul_mod_mul_left]
-
-private theorem cofactor2_smul_encode (d : Cofactor2OddPrime) (a : ℕ) (x : ZMod d.val) :
-    ((a * ofBits (2 * x.val).bits) % (2 * d.val)).bits = (2 * ((a : ZMod d.val) • x).val).bits := by
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
-  congr 1
-  rw [show a * (2 * x.val) = 2 * (a * x.val) by ring, Nat.mul_mod_mul_left,
-    Nat.mul_mod a x.val d.val, Nat.mod_eq_of_lt (ZMod.val_lt x)]
-
-private theorem cofactor2_cpt_gen :
-    ComputableInPolyTime (fun d : Cofactor2OddPrime => (2 * (1 : ZMod d.val).val).bits)
-      encCofactor2OddPrime encBits := by
-  have hgen :
-      (fun d : Cofactor2OddPrime => (2 * (1 : ZMod d.val).val).bits) = fun _ => (2 : ℕ).bits := by
-    funext d
-    have : Fact d.val.Prime := ⟨d.property.1⟩
-    rw [ZMod.val_one, mul_one]
-  rw [hgen]
-  exact ComputableInPolyTime.const _
-
-private theorem cofactor2_cpt_add :
-    ComputableInPolyTime
-      (fun p : Cofactor2OddPrime × List Bool × List Bool =>
-        ((ofBits p.2.1 + ofBits p.2.2) % (2 * p.1.val)).bits)
-      (encProd encCofactor2OddPrime (encProd encBits encBits)) encBits := by
-  have _ := computableInPolyTime_cofactor2Val
-  realize_ppt
-
-private theorem cofactor2_cpt_smul :
-    ComputableInPolyTime
-      (fun p : Cofactor2OddPrime × ℕ × List Bool =>
-        ((p.2.1 * ofBits p.2.2) % (2 * p.1.val)).bits)
-      (encProd encCofactor2OddPrime (encProd encNat encBits)) encBits := by
-  have _ := computableInPolyTime_cofactor2Val
-  realize_ppt
-
-private theorem cofactor2_decode_encode (d : Cofactor2OddPrime) (x : ZMod d.val) :
-    cofactor2Decode d (2 * x.val).bits = some x := by
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  have hlt : 2 * x.val < 2 * d.val := by have := ZMod.val_lt x; omega
-  simp only [cofactor2Decode, ofBits_bits, hlt, Nat.mul_mod_right, true_and, ↓reduceIte,
-    Nat.mul_div_cancel_left _ (by decide : 0 < 2), ZMod.natCast_zmod_val]
-
-private theorem cofactor2_encode_of_decode {d : Cofactor2OddPrime} {w : List Bool} {x : ZMod d.val}
-    (h : cofactor2Decode d w = some x) : w = (2 * x.val).bits := by
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  dsimp only [cofactor2Decode] at h
-  split_ifs at h with hc
-  · obtain ⟨hlt, heven, hbits⟩ := hc
-    obtain rfl := Option.some.inj h
-    rw [ZMod.val_natCast_of_lt (by omega : ofBits w / 2 < d.val),
-      show 2 * (ofBits w / 2) = ofBits w by omega, hbits]
-
-private theorem cofactor2_cpt_isElem :
-    ComputableInPolyTime (fun p : Cofactor2OddPrime × List Bool => (cofactor2Decode p.1 p.2).isSome)
-      (encProd encCofactor2OddPrime encBits) encBool := by
-  have hfn :
-      (fun p : Cofactor2OddPrime × List Bool => (cofactor2Decode p.1 p.2).isSome) =
-      (fun p : Cofactor2OddPrime × List Bool =>
-        decide (ofBits p.2 < 2 * p.1.val) && decide (ofBits p.2 % 2 = 0) &&
-          (encNat (ofBits p.2) == p.2)) := by
-    funext ⟨d, w⟩
-    dsimp only [cofactor2Decode]
-    by_cases h : ofBits w < 2 * d.val ∧ ofBits w % 2 = 0 ∧ (ofBits w).bits = w
-    · simp [h.1, h.2.1, h.2.2, encNat_apply]
-    · simp only [h, ↓reduceIte, Option.isSome_none]
-      symm
-      rw [Bool.eq_false_iff]
-      intro ht
-      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, encNat_apply] at ht
-      exact h ⟨ht.1.1, ht.1.2, ht.2⟩
-  rw [hfn]
-  have hq := computableInPolyTime_cofactor2Val.comp
-    (ComputableInPolyTime.fst encCofactor2OddPrime encBits)
-  have hw := ComputableInPolyTime.snd encCofactor2OddPrime encBits
-  have hv := ComputableInPolyTime.bitsToNat.comp hw
-  have hc1 := ComputableInPolyTime.binary_lt' hv
-    (ComputableInPolyTime.binary_mul' (ComputableInPolyTime.const 2) hq)
-  have hc2 := ComputableInPolyTime.decide_eq'
-    (ComputableInPolyTime.binary_mod' hv (ComputableInPolyTime.const 2))
-    (ComputableInPolyTime.const 0)
-  exact (hc1.bool_and' hc2).bool_and' (ComputableInPolyTime.beq hv.encoding_comp hw)
-
-private def cofactor2Subgroup : DecodablePrimeOrderGroupFamily where
-  Desc := Cofactor2OddPrime
-  encDesc := encCofactor2OddPrime
-  order d := d.val
-  prime_order d := d.property.1
-  Carrier d := ZMod d.val
-  addCommGroup _ := inferInstance
-  module _ := inferInstance
-  generator _ := (1 : ZMod _)
-  card_carrier := cofactor2_card_carrier
-  generator_ne_zero := cofactor2_one_ne_zero
-  encode _ x := (2 * x.val).bits
-  encode_injective := cofactor2_encode_inj
-  add p := ((ofBits p.2.1 + ofBits p.2.2) % (2 * p.1.val)).bits
-  add_encode := cofactor2_add_encode
-  smul p := ((p.2.1 * ofBits p.2.2) % (2 * p.1.val)).bits
-  smul_encode := cofactor2_smul_encode
-  computableInPolyTime_order := computableInPolyTime_cofactor2Val
-  computableInPolyTime_generator := cofactor2_cpt_gen
-  computableInPolyTime_add := cofactor2_cpt_add
-  computableInPolyTime_smul := cofactor2_cpt_smul
-  decode := cofactor2Decode
-  decode_encode := cofactor2_decode_encode
-  encode_eq_of_decode_eq_some := cofactor2_encode_of_decode
-  computableInPolyTime_isElem := cofactor2_cpt_isElem
-
-private theorem cofactor2GT_gen_ne_zero (d : Cofactor2OddPrime) : (4 : ZMod d.val) ≠ 0 := by
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  intro h
-  have h4 : ((4 : ℕ) : ZMod d.val).val = 0 := by simpa using congrArg ZMod.val h
-  rw [ZMod.val_natCast] at h4
-  have hq := d.property.2
-  have hodd := cofactor2OddPrime_odd d
-  by_cases h3 : d.val = 3
-  · rw [h3] at h4; exact (by decide : 4 % 3 ≠ 0) h4
-  · rw [Nat.mod_eq_of_lt (by omega : 4 < d.val)] at h4; omega
-
-private theorem cofactor2GT_encode_inj (d : Cofactor2OddPrime) :
-    Function.Injective (fun z : ZMod d.val => z.val.bits) := by
-  intro _ _ h
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  exact ZMod.val_injective _ (encNat.injective h)
-
-private theorem cofactor2GT_add_encode (d : Cofactor2OddPrime) (x y : ZMod d.val) :
-    ((ofBits x.val.bits + ofBits y.val.bits) % d.val).bits = (x + y).val.bits := by
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  simp [ofBits_bits, ZMod.val_add]
-
-private theorem cofactor2GT_smul_encode (d : Cofactor2OddPrime) (a : ℕ) (x : ZMod d.val) :
-    ((a * ofBits x.val.bits) % d.val).bits = ((a : ZMod d.val) • x).val.bits := by
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  simp only [ofBits_bits, smul_eq_mul, ZMod.val_mul, ZMod.val_natCast]
-  congr 1
-  rw [Nat.mul_mod a x.val _, Nat.mod_eq_of_lt (ZMod.val_lt x)]
-
-private theorem cofactor2GT_cpt_gen :
-    ComputableInPolyTime
-      (fun d : cofactor2Subgroup.Desc => ((4 : ZMod (cofactor2Subgroup.order d)).val).bits)
-      cofactor2Subgroup.encDesc encBits := by
-  have hgen :
-      (fun d : cofactor2Subgroup.Desc => ((4 : ZMod (cofactor2Subgroup.order d)).val).bits) =
-        fun d => encNat (4 % cofactor2Subgroup.order d) := by
-    funext d
-    have : NeZero (cofactor2Subgroup.order d) := ⟨(cofactor2Subgroup.prime_order d).ne_zero⟩
-    change (((4 : ℕ) : ZMod (cofactor2Subgroup.order d)).val).bits =
-      (4 % cofactor2Subgroup.order d).bits
-    rw [ZMod.val_natCast]
-  rw [hgen]
-  have _ := cofactor2Subgroup.computableInPolyTime_order
-  realize_ppt
-
-private theorem cofactor2GT_cpt_add :
-    ComputableInPolyTime
-      (fun p : cofactor2Subgroup.Desc × List Bool × List Bool =>
-        ((ofBits p.2.1 + ofBits p.2.2) % cofactor2Subgroup.order p.1).bits)
-      (encProd cofactor2Subgroup.encDesc (encProd encBits encBits)) encBits := by
-  have _ := cofactor2Subgroup.computableInPolyTime_order
-  realize_ppt
-
-private theorem cofactor2GT_cpt_smul :
-    ComputableInPolyTime
-      (fun p : cofactor2Subgroup.Desc × ℕ × List Bool =>
-        ((p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits)
-      (encProd cofactor2Subgroup.encDesc (encProd encNat encBits)) encBits := by
-  have _ := cofactor2Subgroup.computableInPolyTime_order
-  realize_ppt
-
-private def cofactor2GT : cofactor2Subgroup.toPrimeOrderGroupFamily.Companion where
-  Carrier d := ZMod (cofactor2Subgroup.order d)
-  addCommGroup _ := inferInstance
-  module _ := inferInstance
-  generator _ := (4 : ZMod _)
-  card_carrier := cofactor2_card_carrier
-  generator_ne_zero := cofactor2GT_gen_ne_zero
-  encode _ z := z.val.bits
-  encode_injective := cofactor2GT_encode_inj
-  add p := ((ofBits p.2.1 + ofBits p.2.2) % cofactor2Subgroup.order p.1).bits
-  add_encode := cofactor2GT_add_encode
-  smul p := ((p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits
-  smul_encode := cofactor2GT_smul_encode
-  computableInPolyTime_generator := cofactor2GT_cpt_gen
-  computableInPolyTime_add := cofactor2GT_cpt_add
-  computableInPolyTime_smul := cofactor2GT_cpt_smul
-
-private theorem cofactor2Pair_smul (d : Cofactor2OddPrime)
-    (α β : ZMod (cofactor2Subgroup.order d)) :
-    (((α • (1 : ZMod (cofactor2Subgroup.order d))) *
-      (β • (1 : ZMod (cofactor2Subgroup.order d)))) •
-      (4 : ZMod (cofactor2Subgroup.order d)) : cofactor2GT.Carrier d) =
-      (α * β) • (4 : ZMod (cofactor2Subgroup.order d)) := by
-  simp
-
-private theorem cofactor2Pair_encode (d : Cofactor2OddPrime) (u v : ZMod d.val) :
-    ((ofBits (2 * u.val).bits * ofBits (2 * v.val).bits) % d.val).bits =
-      (((u * v) • (4 : ZMod d.val)).val).bits := by
-  have : NeZero d.val := ⟨d.property.1.ne_zero⟩
-  simp only [ofBits_bits, smul_eq_mul]
-  congr 1
-  have hcast : ((2 * u.val * (2 * v.val) : ℕ) : ZMod d.val) = u * v * (4 : ZMod d.val) := by
-    push_cast
-    simp only [ZMod.natCast_zmod_val]
-    ring
-  rw [← ZMod.val_natCast, hcast]
-
-private theorem cofactor2Pair_cpt :
-    ComputableInPolyTime
-      (fun p : cofactor2Subgroup.Desc × List Bool × List Bool =>
-        ((ofBits p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits)
-      (encProd cofactor2Subgroup.encDesc (encProd encBits encBits)) encBits := by
-  have _ := cofactor2Subgroup.computableInPolyTime_order
-  realize_ppt
-
-private def cofactor2PairingFamily : BiDecodablePairingGroupFamily :=
-  let P0 : PairingGroupFamily :=
-    PairingGroupFamily.ofSmulGenerator cofactor2Subgroup.toPrimeOrderGroupFamily
-      cofactor2Subgroup.toPrimeOrderGroupFamily.self cofactor2GT
-      (fun d x y =>
-        let x' : ZMod (cofactor2Subgroup.order d) := x
-        let y' : ZMod (cofactor2Subgroup.order d) := y
-        ((x' * y') • (4 : ZMod (cofactor2Subgroup.order d)) : cofactor2GT.Carrier d))
-      cofactor2Pair_smul
-      (fun p => ((ofBits p.2.1 * ofBits p.2.2) % cofactor2Subgroup.order p.1).bits)
-      cofactor2Pair_encode
-      cofactor2Pair_cpt
-  let Pdec : DecodablePairingGroupFamily :=
-    { toPairingGroupFamily := P0
-      decode₀ := cofactor2Subgroup.decode
-      decode₀_encode := cofactor2Subgroup.decode_encode
-      encode_eq_of_decode₀_eq_some := cofactor2Subgroup.encode_eq_of_decode_eq_some
-      computableInPolyTime_isElem₀ := cofactor2Subgroup.computableInPolyTime_isElem }
-  BiDecodablePairingGroupFamily.ofDecodable Pdec
-    cofactor2Subgroup.decode
-    cofactor2Subgroup.decode_encode
-    cofactor2Subgroup.encode_eq_of_decode_eq_some
-    cofactor2Subgroup.computableInPolyTime_isElem
-
-private def cofactor2TorsionWord (d : Cofactor2OddPrime) : List Bool := d.val.bits
-
-private def cofactor2ShiftedWord (d : Cofactor2OddPrime) (u : ZMod d.val) : List Bool :=
-  ((2 * u.val + d.val) % (2 * d.val)).bits
-
 /-- Regression check on the polytime-certified cofactor-2 `BiDecodablePairingGroupFamily` over
 every odd prime `q > 2`: honest non-empty nonzero aggregate signatures verify, while all three
 cofactor-2 attack vectors (rogue-cosigner torsion injection onto any honest signature, universal
@@ -1891,21 +1712,7 @@ example (d : Cofactor2OddPrime) (u : ZMod d.val) (hu : u ≠ 0)
       wordAggregateVerify P d (List.replicate hs.length pkTwist) hs
         (P.G₀.encode d (0 : ZMod d.val)) = false ∧
       wordAggregateVerify P d (us.map (cofactor2ShiftedWord d)) hs sig₀ = false := by
-  have hodd := cofactor2OddPrime_odd d
-  have hnotTwist : cofactor2PairingFamily.isElem₁ (d, cofactor2TorsionWord d) = false := by
-    change (if ofBits d.val.bits < 2 * d.val ∧ ofBits d.val.bits % 2 = 0 ∧
-        (ofBits d.val.bits).bits = d.val.bits then
-      some ((ofBits d.val.bits / 2 : ℕ) : ZMod d.val) else none).isSome = false
-    simp [ofBits_bits, hodd]
-  have hnotShift (x : ZMod d.val) :
-      cofactor2PairingFamily.isElem₁ (d, cofactor2ShiftedWord d x) = false := by
-    have hmod_odd : (2 * x.val + d.val) % (2 * d.val) % 2 = 1 := by
-      rw [Nat.mod_mod_of_dvd _ ⟨d.val, rfl⟩]; omega
-    change (if ofBits (cofactor2ShiftedWord d x) < 2 * d.val ∧
-        ofBits (cofactor2ShiftedWord d x) % 2 = 0 ∧
-        (ofBits (cofactor2ShiftedWord d x)).bits = cofactor2ShiftedWord d x then
-      some ((ofBits (cofactor2ShiftedWord d x) / 2 : ℕ) : ZMod d.val) else none).isSome = false
-    simp [cofactor2ShiftedWord, ofBits_bits, hmod_odd]
+  have hnotTwist := (cofactor2TorsionWord_spec d).2
   have hhon := wordAggregateVerify_honest cofactor2PairingFamily d [u] [h₀] (by simp) rfl
     (fun s hs => (List.mem_singleton.mp hs) ▸ hu)
   have hmemTwist :
@@ -1933,35 +1740,245 @@ example (d : Cofactor2OddPrime) (u : ZMod d.val) (hu : u ≠ 0)
     | nil => exact wordAggregateVerify_nil cofactor2PairingFamily d hs sig₀
     | cons x xs =>
       exact wordAggregateVerify_eq_false_of_not_isElem₁ cofactor2PairingFamily d
-        List.mem_cons_self (hnotShift x) hs sig₀
+        List.mem_cons_self (cofactor2ShiftedWord_spec d x).2 hs sig₀
 
-/-- `wordKoskCertified` and `wordKoskAdmissible` check challenge-key freshness and co-signer
-secret-key certification across the `module` boundary. -/
+/-- `wordKoskCertified` and `wordKoskAdmissible` check challenge-key freshness (`asigFresh`,
+allowing multiple fresh challenge entries `countP ≥ 1`) and co-signer secret-key certification
+across the `module` boundary, strictly generalizing fixed-group `countP = 1` `koskAdmissible`. -/
 example (P : PairingGroupFamily) (d : P.G₀.Desc) (pk : List Bool) (sk : ℕ) :
     let pk' := P.G₁.smul (d, sk, P.G₁.encode d (P.G₁.generator d))
     wordKoskCertified P d pk (pk, none) = true ∧
       wordKoskCertified P d pk (pk', some sk) = true ∧
       wordKoskAdmissible P d pk [pk, pk'] [[false], [true]] [none, some sk] [[true]] = true ∧
+      wordKoskAdmissible P d pk [pk, pk] [[false], [true]] [none, none] [] = true ∧
       wordKoskAdmissible P d pk [pk, pk'] [[true], [false]] [none, some sk]
         [[true], [false]] = false := by
   intro pk'
-  by_cases heq : pk' = pk <;> simp [wordKoskCertified, wordKoskAdmissible, heq, pk']
+  by_cases heq : pk' = pk <;>
+    simp [wordKoskCertified, wordKoskAdmissible, AggregateSignature.asigFresh, heq, pk']
+
+/-- Multi-fresh (`countP = 2`) KOSK boundary witness on `biDecodablePrimePairing` at `d7`:
+`[pk, pk]` on two distinct unqueried messages `[[false], [true]]` is accepted by BOTH
+`wordAggregateVerify` AND `wordKoskAdmissible` (while fixed-group `koskAdmissible` rejects it). -/
+example :
+    let P := biDecodablePrimePairing
+    let pk := P.G₁.encode d7 (3 : ZMod 7)
+    let h1 : P.G₀.Carrier d7 := (4 : ZMod 7)
+    let h2 : P.G₀.Carrier d7 := (5 : ZMod 7)
+    let sig := P.G₀.encode d7 ((3 : ZMod 7) • (h1 + h2))
+    wordAggregateVerify P d7 [pk, pk] [h1, h2] sig = true ∧
+      wordKoskAdmissible P.toPairingGroupFamily d7 pk [pk, pk] [[false], [true]] [none, none] [] =
+        true ∧
+      koskAdmissible P.toPairingGroupFamily d7 (3 : ZMod 7) [(3 : ZMod 7), 3]
+        [[false], [true]] [none, none] [] = false := by
+  intro P pk h1 h2 sig
+  have hhon := wordAggregateVerify_honest P d7 [(3 : ZMod 7), 3] [(4 : ZMod 7), 5]
+    (by decide) rfl (by decide)
+  have h3 : (3 : ZMod 7) * P.G₁.generator d7 = 3 := by decide
+  have hsig : (3 : ZMod 7) * 4 + 3 * 5 = 3 * (4 + 5) := by decide
+  refine ⟨by simpa [pk, h1, h2, sig, h3, hsig] using hhon,
+    by simp [wordKoskAdmissible, AggregateSignature.asigFresh, wordKoskCertified],
+    by simp [koskAdmissible]⟩
 
 /-- Both native word games unfold across the `module` boundary and reject empty outputs with
 probability `0`; `wordDistinctGame` also rejects duplicate messages and non-canonical `G₁` keys
 (`Nat.bits 8` modulo `7`) with probability `0`. -/
 example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
-    wordKoskGame P.toDecodablePairingGroupFamily n d (fun _ => pure ⟨[], [], [], []⟩) true = 0 ∧
-      wordDistinctGame P n d (fun _ => pure ⟨[], [], []⟩) true = 0 ∧
-      wordDistinctGame P n d (fun pk => pure ⟨[pk, pk], [[false], [false]], P.G₀.encode d 0⟩)
+    wordKoskGame P.toDecodablePairingGroupFamily n d (fun _ _ => pure ⟨[], [], [], []⟩) true = 0 ∧
+      wordDistinctGame P n d (fun _ _ => pure ⟨[], [], []⟩) true = 0 ∧
+      wordDistinctGame P n d (fun _ pk => pure ⟨[pk, pk], [[false], [false]], P.G₀.encode d 0⟩)
         true = 0 ∧
       wordDistinctGame biDecodablePrimePairing n d7
-        (fun pk => pure ⟨[pk, Nat.bits 8], [[false], [true]],
+        (fun _ pk => pure ⟨[pk, Nat.bits 8], [[false], [true]],
           biDecodablePrimePairing.G₀.encode d7 0⟩) true = 0 := by
   have hbad : biDecodablePrimePairing.isElem₁ (d7, Nat.bits 8) = false := by
     decide
   simp [wordKoskGame, wordDistinctGame, ROMSignature.routeWordProgram, hashAll, wordKoskAdmissible,
     AggregateSignature.asigFresh, ProbOracleComp.runWith_pure, interp_norm, pmf_norm, hbad]
+
+/-- Explicit 1-query `d`-reading uniform strict oracle-PPT forger breaking `wordDistinctGame` on
+`biDecodablePrimePairing` for every prime `d` by querying `H([])` and computing `pk * H([])`. -/
+private def breakBglsDistinctForger :
+    WordAggForger biDecodablePrimePairing.toPairingGroupFamily :=
+  fun _ d pk => do
+    let lim := (encNat (biDecodablePrimePairing.G₀.order d)).length
+    let hWord ← List.take lim <$> ProbOracleComp.query (true, [])
+    let sig := biDecodablePrimePairing.G₀.smul (d, ofBits pk, hWord)
+    return ⟨[pk], [[]], sig⟩
+
+/-- Explicit 1-query `d`-reading uniform strict oracle-PPT forger breaking `wordKoskGame` on
+`biDecodablePrimePairing` for every prime `d` by querying `H([])` and computing `pk * H([])`. -/
+private def breakBglsKoskForger :
+    WordKoskForger biDecodablePrimePairing.toPairingGroupFamily :=
+  fun _ d pk => do
+    let lim := (encNat (biDecodablePrimePairing.G₀.order d)).length
+    let hWord ← List.take lim <$> ProbOracleComp.query (true, [])
+    let sig := biDecodablePrimePairing.G₀.smul (d, ofBits pk, hWord)
+    return ⟨[pk], [[]], [none], sig⟩
+
+private theorem isOraclePPT_breakBglsDistinctForger : breakBglsDistinctForger.IsOraclePPT := by
+  realize_ppt [WordAggForger.IsOraclePPT, breakBglsDistinctForger]
+
+private theorem isOraclePPT_breakBglsKoskForger : breakBglsKoskForger.IsOraclePPT := by
+  realize_ppt [WordKoskForger.IsOraclePPT, breakBglsKoskForger]
+
+private local instance instFintypeCarrierPrime (d : PrimeDesc) :
+    Fintype (biDecodablePrimePairing.G₀.Carrier d) := by
+  haveI : NeZero d.val := ⟨d.property.ne_zero⟩
+  exact inferInstanceAs (Fintype (ZMod d.val))
+
+private theorem runWith_routeWord_breakQuery (n : ℕ) (d : PrimeDesc) (sk : List Bool)
+    {α : Type} (f : List Bool → α) :
+    ProbOracleComp.runWith
+      (ROMSignature.handler (biDecodablePrimePairing.blsNativeROMScheme n d) sk)
+      (ROMSignature.routeWordProgram
+        ⟨biDecodablePrimePairing.G₀.encode d, biDecodablePrimePairing.G₀.encode_injective d⟩
+        (do
+          let lim := (encNat (biDecodablePrimePairing.G₀.order d)).length
+          let hWord ← List.take lim <$> ProbOracleComp.query (true, [])
+          return f hWord))
+      ([], []) =
+    (PMF.uniformOfFintype (biDecodablePrimePairing.G₀.Carrier d)).bind fun h =>
+      PMF.pure (f (biDecodablePrimePairing.G₀.encode d h), ([([], h)], [])) := by
+  have : NeZero d.val := ⟨d.property.ne_zero⟩
+  have hO0 : ROMSignature.oracle (biDecodablePrimePairing.G₀.Carrier d) ([] : List Bool) [] =
+      (PMF.uniformOfFintype (biDecodablePrimePairing.G₀.Carrier d)).bind fun h =>
+        PMF.pure (h, [([], h)]) := ROMSignature.run_oracle_of_lookup_eq_none rfl
+  simp only [ROMSignature.run_interpret_routeWordProgram, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_query,
+    ROMSignature.wordQuery, OracleComp.interpret_map, OracleComp.interpret_query, pmf_norm]
+  simp only [ROMSignature.handler, Functor.map, StateT.map, hO0, pmf_norm]
+  refine PMF.bind_congr_on_support _ _ _ fun h _ => ?_
+  have htake : List.take (encNat d.val).length h.val.bits = h.val.bits :=
+    List.take_of_length_le (length_encNat_mono (Nat.le_of_lt (ZMod.val_lt h)))
+  simp only [Prod.map, id_eq, Function.Embedding.coeFn_mk, htake]
+
+private theorem smul_ofBits_encode_eq (d : PrimeDesc) (α h : ZMod d.val) :
+    primeSMul (d, ofBits α.val.bits, h.val.bits) = (α * h).val.bits := by
+  have : NeZero d.val := ⟨d.property.ne_zero⟩
+  change biDecodablePrimePairing.G₀.smul (d, ofBits α.val.bits,
+    biDecodablePrimePairing.G₀.encode d h) = biDecodablePrimePairing.G₀.encode d (α • h)
+  rw [ofBits_bits, biDecodablePrimePairing.G₀.smul_encode, ZMod.natCast_zmod_val]
+
+private theorem succProbability_wordDistinctGame_break_eq_one (n : ℕ) (d : PrimeDesc) :
+    Game.succProbability
+      (wordDistinctGame biDecodablePrimePairing n d (breakBglsDistinctForger n)) = 1 := by
+  rw [Game.succProbability_eq_one_iff]
+  unfold wordDistinctGame
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
+  supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, rfl⟩
+  dsimp only [breakBglsDistinctForger]
+  rw [runWith_routeWord_breakQuery]
+  simp only [pmf_norm, hashAll]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun h _ => ?_
+  have hlook : (ROMSignature.oracle (ZMod d.val) ([] : List Bool)).run [([], h)] =
+      PMF.pure (h, [([], h)]) := ROMSignature.run_oracle_of_lookup_eq_some (by simp)
+  have he₁ : biDecodablePrimePairing.isElem₁ (d, α.val.bits) = true :=
+    biDecodablePrimePairing.G₁Dec.isElem_encode d α
+  have he₀ : primeDecodablePairing.isElem₀ (d, (α * h).val.bits) = true :=
+    biDecodablePrimePairing.toDecodableG₀.isElem_encode d (α * h)
+  have hpair : ∀ (a b : ZMod d.val),
+      primePairEncoded (d, a.val.bits, b.val.bits) = (a * b).val.bits :=
+    fun a b => biDecodablePrimePairing.pairEncoded_encode d a b
+  have hadd : ∀ (a b : ZMod d.val), primeAdd (d, a.val.bits, b.val.bits) = (a + b).val.bits :=
+    fun a b => biDecodablePrimePairing.GT.add_encode d a b
+  simp only [List.mapM_cons, List.mapM_nil, interp_norm, StateT.run_bind, StateT.run_pure, hlook,
+    pmf_norm, smul_eq_mul, mul_one, smul_ofBits_encode_eq, AggregateSignature.asigFresh, he₁, he₀,
+    hpair, hadd, List.nodup_cons, List.nodup_nil, List.not_mem_nil, not_false_eq_true, and_self,
+    decide_true, List.all_cons, List.all_nil, List.length_cons, List.length_nil,
+    List.zipWith_cons_cons, List.zipWith_nil_left, List.foldl_cons, List.foldl_nil,
+    List.zip_cons_cons, List.zip_nil_right, List.any_cons, List.any_nil, Bool.and_true,
+    Bool.true_and, Bool.or_false, zero_add, mul_comm, beq_self_eq_true]
+
+private theorem succProbability_wordKoskGame_break_eq_one (n : ℕ) (d : PrimeDesc) :
+    Game.succProbability
+      (wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily n d
+        (breakBglsKoskForger n)) = 1 := by
+  rw [Game.succProbability_eq_one_iff]
+  unfold wordKoskGame
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
+  supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, rfl⟩
+  dsimp only [breakBglsKoskForger]
+  rw [runWith_routeWord_breakQuery]
+  simp only [pmf_norm, hashAll]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun h _ => ?_
+  have hlook : (ROMSignature.oracle (ZMod d.val) ([] : List Bool)).run [([], h)] =
+      PMF.pure (h, [([], h)]) := ROMSignature.run_oracle_of_lookup_eq_some (by simp)
+  have he₀ : primeDecodablePairing.isElem₀ (d, (α * h).val.bits) = true :=
+    biDecodablePrimePairing.toDecodableG₀.isElem_encode d (α * h)
+  have hpair : ∀ (a b : ZMod d.val),
+      primePairEncoded (d, a.val.bits, b.val.bits) = (a * b).val.bits :=
+    fun a b => biDecodablePrimePairing.pairEncoded_encode d a b
+  have hadd : ∀ (a b : ZMod d.val), primeAdd (d, a.val.bits, b.val.bits) = (a + b).val.bits :=
+    fun a b => biDecodablePrimePairing.GT.add_encode d a b
+  simp only [List.mapM_cons, List.mapM_nil, interp_norm, StateT.run_bind, StateT.run_pure, hlook,
+    pmf_norm, smul_eq_mul, mul_one, smul_ofBits_encode_eq, wordKoskAdmissible, wordKoskCertified,
+    AggregateSignature.asigFresh, he₀, hpair, hadd, List.not_mem_nil, not_false_eq_true, and_self,
+    decide_true, List.all_cons, List.all_nil, List.length_cons, List.length_nil,
+    List.zipWith_cons_cons, List.zipWith_nil_left, List.foldl_cons, List.foldl_nil,
+    List.zip_cons_cons, List.zip_nil_right, List.any_cons, List.any_nil, Bool.and_true,
+    Bool.true_and, Bool.or_false, Bool.true_or, zero_add, mul_comm, beq_self_eq_true]
+
+/-- Checked negative witness for `wordKoskMultiFreshGame` (and hence full-`asigFresh`
+`wordKoskGame`): `List.replicate 7 pk` on `d7` has multiplicity `7 ≥ 2` and wins with `0` queries
+and probability `1` (showing sharpness of the `budget / order` small-order term). -/
+example :
+    wordKoskMultiFreshGame biDecodablePrimePairing.toDecodablePairingGroupFamily 0 d7
+      (fun d pk => pure ⟨List.replicate 7 pk, List.replicate 7 [], List.replicate 7 none,
+        biDecodablePrimePairing.G₀.encode d 0⟩) = PMF.pure true := by
+  unfold wordKoskMultiFreshGame
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
+  supp_cases hkeys [PrimeOrderGroupFamily.eval_schnorrSigKeyGen] with ⟨α, -, rfl⟩
+  have hO0 :
+      (ROMSignature.oracle (biDecodablePrimePairing.G₀.Carrier d7) ([] : List Bool)).run [] =
+      (PMF.uniformOfFintype (biDecodablePrimePairing.G₀.Carrier d7)).bind fun h =>
+        PMF.pure (h, [([], h)]) := ROMSignature.run_oracle_of_lookup_eq_none rfl
+  have hlook : ∀ h : ZMod 7,
+      (ROMSignature.oracle (biDecodablePrimePairing.G₀.Carrier d7) ([] : List Bool)).run
+        [([], h)] = PMF.pure (h, [([], h)]) :=
+    fun h => ROMSignature.run_oracle_of_lookup_eq_some (by simp)
+  simp only [ROMSignature.routeWordProgram, OracleComp.interpret_pure,
+    ProbOracleComp.runWith_pure, hashAll, List.replicate, List.mapM_cons, List.mapM_nil,
+    interp_norm, StateT.run_bind, StateT.run_pure, hO0, hlook, pmf_norm]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun h hh => ?_
+  have he₀ : biDecodablePrimePairing.isElem₀ (d7, biDecodablePrimePairing.G₀.encode d7 0) =
+      true := biDecodablePrimePairing.toDecodableG₀.isElem_encode d7 (0 : ZMod 7)
+  simp only [wordKoskAdmissible, wordKoskCertified, AggregateSignature.asigFresh, he₀,
+    List.length_cons, List.length_nil, List.zip_cons_cons, List.zip_nil_right,
+    List.zipWith_cons_cons, List.zipWith_nil_left, List.foldl_cons, List.foldl_nil,
+    List.all_cons, List.all_nil, List.any_cons, List.any_nil, List.countP_cons, List.countP_nil,
+    List.not_mem_nil, not_false_eq_true, and_self, decide_true, Bool.and_true, Bool.true_and,
+    Bool.or_false, Bool.true_or, beq_self_eq_true]
+  have hpair : ∀ (a b : ZMod 7),
+      primePairEncoded (d7, a.val.bits, b.val.bits) = (a * b).val.bits :=
+    fun a b => biDecodablePrimePairing.pairEncoded_encode d7 a b
+  have hadd : ∀ (a b : ZMod 7),
+      primeAdd (d7, a.val.bits, b.val.bits) = (a + b).val.bits :=
+    fun a b => biDecodablePrimePairing.GT.add_encode d7 a b
+  have h7 : (0 : ZMod 7) + h * (α • 1) + h * (α • 1) + h * (α • 1) + h * (α • 1) +
+      h * (α • 1) + h * (α • 1) + h * (α • 1) = (0 : ZMod 7) * 1 := by
+    clear hh he₀ hpair hadd; revert α h; decide
+  have hge2 : decide (2 ≤ ((((((0 + 1) + 1) + 1) + 1) + 1) + 1) + 1) = true := by decide
+  simp only [hpair, hadd, h7, ↓reduceIte, hge2, beq_self_eq_true, Bool.and_true]
+
+/-- Negative security witnesses for `WordDistinctEUFCMA` and `WordKoskEUFCMA` on an arbitrary
+(possibly non-computable) prime schedule `description : ℕ → PrimeDesc`: the `d`-reading 1-query
+uniform strict oracle-PPT forgers break both games with probability `1` with zero computability
+assumption on `description`. -/
+example (description : ℕ → PrimeDesc) :
+    ¬ WordDistinctEUFCMA biDecodablePrimePairing description ∧
+      ¬ WordKoskEUFCMA biDecodablePrimePairing.toDecodablePairingGroupFamily description := by
+  refine ⟨?_, ?_⟩
+  · intro hsec
+    have hneg := hsec breakBglsDistinctForger isOraclePPT_breakBglsDistinctForger
+    refine not_negligible_of_eventually_ge (by norm_num : (1 : ℝ≥0) ≠ 0)
+      (Filter.Eventually.of_forall fun n => ?_) hneg
+    simp [Game.advantage_pure_false, succProbability_wordDistinctGame_break_eq_one n]
+  · intro hsec
+    have hneg := hsec breakBglsKoskForger isOraclePPT_breakBglsKoskForger
+    refine not_negligible_of_eventually_ge (by norm_num : (1 : ℝ≥0) ≠ 0)
+      (Filter.Eventually.of_forall fun n => ?_) hneg
+    simp [Game.advantage_pure_false, succProbability_wordKoskGame_break_eq_one n]
 
 end CslibFrontierTests.Crypto.BGLSWordSecurity
 
@@ -1981,7 +1998,14 @@ open scoped ENNReal NNReal
 
 local instance (d : PrimeDesc) : Fact d.val.Prime := ⟨d.property⟩
 
+private local instance instFintypeCarrierPrimeConcrete (d : PrimeDesc) :
+    Fintype (biDecodablePrimePairing.G₀.Carrier d) := by
+  haveI : NeZero d.val := ⟨d.property.ne_zero⟩
+  exact inferInstanceAs (Fintype (ZMod d.val))
+
 private abbrev d19 : PrimeDesc := ⟨19, by decide⟩
+
+private abbrev d2003 : PrimeDesc := ⟨2003, by norm_num⟩
 
 /-- Finite-control co-CDH zero-solver exact `(2*q - 1)/q^2` win probability on `primePairing` at
 `d7`, `(19)⁻¹` lower bound at `d19`, and `WithinCoCDHControl` refutation below `7⁻¹`. -/
@@ -2015,72 +2039,218 @@ example :
       (fun d hd => by rw [PMF.mem_support_pure_iff] at hd; subst hd; rfl) (by norm_num)⟩
 
 /-- Inline `< 1` regime checks for `bglsKoskConcreteError` and `bglsDistinctConcreteError` at
-`(2, 16, 1 / 1000)` and with `savedCoinBudget` for `e ≥ 1` (`c = 1, e = 1, keyC = 1, keyD = 1`) at
+concrete clocks and with `savedCoinBudget` for `e ≥ 1` (`c = 1, e = 1, keyC = 1, keyD = 1`) at
 `n = 20`, plus a negative `wordUnrestrictedGame` check on the empty forgery `⟨[], [], []⟩`. -/
 example :
-    bglsKoskConcreteError 2 16 (1 / 1000) < 1 ∧
+    bglsKoskConcreteError 2 1000 16 (1 / 1000) < 1 ∧
       bglsDistinctConcreteError 2 16 (1 / 1000) < 1 ∧
-      bglsKoskConcreteError (savedCoinBudget 1 1 1 1 20) 20 (1 / 2 ^ 16) < 1 ∧
+      bglsKoskConcreteError (savedCoinBudget 1 1 1 1 20) (2 ^ 16) 20 (1 / 2 ^ 16) < 1 ∧
       bglsDistinctConcreteError (savedCoinBudget 1 1 1 1 20) 20 (1 / 2 ^ 16) < 1 ∧
-      wordUnrestrictedGame biDecodablePrimePairing 0 d7 (fun _ => pure ⟨[], [], []⟩) =
+      wordUnrestrictedGame biDecodablePrimePairing 0 d7 (fun _ _ => pure ⟨[], [], []⟩) =
         PMF.pure false := by
   have hneg : wordUnrestrictedGame biDecodablePrimePairing 0 d7
-      (fun _ => pure ⟨[], [], []⟩) = PMF.pure false := by
+      (fun _ _ => pure ⟨[], [], []⟩) = PMF.pure false := by
     simp [wordUnrestrictedGame, ROMSignature.routeWordProgram, ProbOracleComp.runWith_pure,
       interp_norm, pmf_norm, hashAll, AggregateSignature.asigFresh, PMF.bind_const]
   refine ⟨?_, ?_, ?_, ?_, hneg⟩ <;>
     · simp only [bglsKoskConcreteError, bglsDistinctConcreteError, savedCoinBudget]
       norm_num
 
+/-- Deterministic `0`-work-tape machine emitting `m + 1` `false` bits and halting in `m + 1` steps:
+`m = 1` emits `encWordForgery ⟨[], [], []⟩` (`clock = 2`) and `m = 2` emits
+`encWordKoskForgery ⟨[], [], [], []⟩` (`clock = 3`). -/
+private def emitFalseTr (m : ℕ) (q : Fin (m + 1)) (_ : Option Bool) (_ : Fin 0 → Option Bool) :
+    Turing.Action 0 Bool (Fin (m + 1)) :=
+  if h : q.val < m then ⟨0, Fin.elim0, some false, some ⟨q.val + 1, by omega⟩⟩
+  else ⟨0, Fin.elim0, some false, none⟩
+
+private def emitFalseTM (m : ℕ) : Turing.MultiTapeTM 0 Bool (Fin (m + 1)) :=
+  Turing.MultiTapeTM.ofTr ⟨0, Nat.zero_lt_succ m⟩ (emitFalseTr m)
+
+private theorem emitFalseTM_run (m : ℕ) (w : List Bool) :
+    ((emitFalseTM m).runFrom ((emitFalseTM m).initCfg w) (m + 1)).output =
+      List.replicate (m + 1) false := by
+  have hstep (q : Fin (m + 1)) (c : Turing.Cfg 0 Bool (Fin (m + 1)) w) (hq : c.state = some q) :
+      (emitFalseTM m).step c =
+        ⟨(emitFalseTr m q c.inputSymbol c.workTapeSymbols).state, c.inputPos, c.workTapes,
+          c.workTapePos, c.output ++ [false]⟩ := by
+    rw [Turing.MultiTapeTM.step_of_state hq, emitFalseTM, Turing.MultiTapeTM.tr_ofTr]
+    have h0 : (emitFalseTr m q c.inputSymbol c.workTapeSymbols).inputTape = 0 := by
+      dsimp only [emitFalseTr]; split_ifs <;> rfl
+    have hout : (emitFalseTr m q c.inputSymbol c.workTapeSymbols).output = some false := by
+      dsimp only [emitFalseTr]; split_ifs <;> rfl
+    refine Turing.Cfg.ext rfl ?_ (Subsingleton.elim _ _) (Subsingleton.elim _ _) ?_
+    · simp [Turing.Action.apply, h0]
+    · simp [Turing.Action.apply, hout]
+  have hrun : ∀ k (hk : k ≤ m),
+      (emitFalseTM m).runFrom ((emitFalseTM m).initCfg w) k =
+        ⟨some ⟨k, by omega⟩, ((emitFalseTM m).initCfg w).inputPos,
+          ((emitFalseTM m).initCfg w).workTapes, ((emitFalseTM m).initCfg w).workTapePos,
+          List.replicate k false⟩ := by
+    intro k hk
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [Turing.MultiTapeTM.runFrom, Function.iterate_succ_apply', ← Turing.MultiTapeTM.runFrom,
+        ih (by omega), hstep ⟨k, by omega⟩ _ rfl]
+      simp [emitFalseTr, show k < m by omega, List.replicate_succ']
+  rw [Turing.MultiTapeTM.runFrom, Function.iterate_succ_apply', ← Turing.MultiTapeTM.runFrom,
+    hrun m le_rfl, hstep ⟨m, Nat.lt_succ_self m⟩ _ rfl]
+  simp [List.replicate_succ']
+
+/-- Concrete `< 1` regime instantiation of `succProbability_wordKoskGame_le_of_runOracle` and
+`succProbability_wordDistinctGame_le_of_runOracle` on `biDecodablePrimePairing` at prime order
+`d2003` (`2003 ≥ 1000`, where even `coCdhZeroSolver` has win probability `4005 / 4012009 < 1/1000`),
+`n = 16`, `keyLen = 35`, and explicit halting PTMs (`emitFalseTM 2` at `clock = 3` and
+`emitFalseTM 1` at `clock = 2`): given concrete co-CDH bounds `≤ 1 / 1000` on the two banked
+reductions, both theorems produce explicit `< 1` bounds on `wordKoskGame` and
+`wordDistinctGame`. -/
+example :
+    let mK := Turing.MultiTapePTM.ofDeterministic (Oracle := Bool) (emitFalseTM 2)
+    let mD := Turing.MultiTapePTM.ofDeterministic (Oracle := Bool) (emitFalseTM 1)
+    let εK : ℝ := Game.succProbability (biDecodablePrimePairing.G₀.coCdhGame
+      biDecodablePrimePairing.G₁ (fun _ => PMF.pure d2003)
+      (bglsKoskBankedCoCDHAdversary biDecodablePrimePairing.toDecodablePairingGroupFamily
+        mK 3 0 35 0) 16)
+    let εD : ℝ := Game.succProbability (biDecodablePrimePairing.G₀.coCdhGame
+      biDecodablePrimePairing.G₁ (fun _ => PMF.pure d2003)
+      (bglsDistinctBankedCoCDHAdversary biDecodablePrimePairing (fun p => p.2)
+        mD 2 0 35 0) 16)
+    εK ≤ 1 / 1000 → εD ≤ 1 / 1000 →
+      (Game.succProbability (wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily
+          16 d2003 (fun _ _ => pure ⟨[], [], [], []⟩)) : ℝ) ≤
+          bglsKoskConcreteError 3 (biDecodablePrimePairing.G₀.order d2003) 16 εK ∧
+        bglsKoskConcreteError 3 (biDecodablePrimePairing.G₀.order d2003) 16 εK < 1 ∧
+        (Game.succProbability (wordDistinctGame biDecodablePrimePairing 16 d2003
+          (fun _ _ => pure ⟨[], [], []⟩)) : ℝ) ≤
+          bglsDistinctConcreteError 2 16 εD ∧
+        bglsDistinctConcreteError 2 16 εD < 1 := by
+  intro mK mD εK εD hεK hεD
+  have hkey : ∀ u : biDecodablePrimePairing.G₁.Carrier d2003,
+      (encProd biDecodablePrimePairing.G₀.encDesc encBits
+        (d2003, biDecodablePrimePairing.G₁.encode d2003 u)).length ≤ 35 := fun (u : ZMod 2003) => by
+    have hu : u.val.bits.length ≤ (encNat (2003 : ℕ)).length :=
+      length_encNat_mono (Nat.le_of_lt (ZMod.val_lt u))
+    have h1 : (encProd encPrime encBits (d2003, u.val.bits)).length =
+        2 * (encNat 2003).length + 1 + u.val.bits.length := by
+      simp [encProd, length_delimit, encPrime]
+    have h2 : (encNat 2003).length = 11 := by decide
+    change (encProd encPrime encBits (d2003, u.val.bits)).length ≤ 35
+    omega
+  have hrun {α : Type} (m : ℕ) (enc : α → List Bool) (a : α)
+      (ha : enc a = List.replicate (m + 1) false) (w : List Bool) (Store : Type)
+      (oracle : Bool × List Bool → StateT Store PMF (List Bool)) (s : Store) :
+      ProbOracleComp.runWith oracle (enc <$> (pure a : FunctionOracleComp Bool α)) s =
+        ProbOracleComp.runWith oracle
+          ((Turing.MultiTapePTM.ofDeterministic (Oracle := Bool) (emitFalseTM m)).runOracle
+            (m + 1) w) s := by
+    rw [Turing.MultiTapePTM.run_interpret_runOracle_ofDeterministic, emitFalseTM_run,
+      ProbOracleComp.runWith_map, ProbOracleComp.runWith_pure, PMF.pure_map, Prod.map_apply,
+      id_eq, ha]
+  refine ⟨succProbability_wordKoskGame_le_of_runOracle
+      biDecodablePrimePairing.toDecodablePairingGroupFamily (fun _ => d2003) mK 16 3 35 hkey
+      (fun _ _ _ => pure ⟨[], [], [], []⟩)
+      (fun _ _ => hrun 2 encWordKoskForgery ⟨[], [], [], []⟩ rfl _),
+    ?_, succProbability_wordDistinctGame_le_of_runOracle biDecodablePrimePairing
+      (fun _ => d2003) (fun _ => LinearMap.id) (fun _ => rfl) (fun p => p.2) (fun _ _ => rfl)
+      mD 16 2 35 hkey (fun _ _ _ => pure ⟨[], [], []⟩)
+      (fun _ _ => hrun 1 encWordForgery ⟨[], [], []⟩ rfl _), ?_⟩
+  · change bglsKoskConcreteError 3 2003 16 εK < 1
+    unfold bglsKoskConcreteError
+    norm_num
+    linarith
+  · unfold bglsDistinctConcreteError
+    norm_num
+    linarith
+
+/-- Positive invocation of the existential intermediate steps
+`exists_wordKoskGame_le_of_cocdhControlWithin` and
+`exists_wordDistinctGame_le_of_cocdhControlWithin` (hoisting `∃` ahead of `εCoCDH`, with no
+`ComputableInPolyTime description`). -/
+example :
+    (∃ (c e keyC keyD : ℕ) (B : ControlProfile),
+      PolynomiallyBounded B.profile ∧
+      ∀ {εCoCDH : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin
+          (biDecodablePrimePairing.G₀.coCdhGame biDecodablePrimePairing.G₁ fun _ => PMF.pure d7)
+          (WithinCoCDHControl biDecodablePrimePairing.toPairingGroupFamily) εCoCDH →
+        ∀ n : ℕ,
+          (Game.succProbability (wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily
+            n d7 (wordKoskZeroSigForger biDecodablePrimePairing.toPairingGroupFamily n)) : ℝ) ≤
+            bglsKoskConcreteError (savedCoinBudget c e keyC keyD n)
+              (biDecodablePrimePairing.G₀.order d7) n (εCoCDH n B)) ∧
+    (∃ (c e keyC keyD : ℕ) (B : ControlProfile),
+      PolynomiallyBounded B.profile ∧
+      ∀ {εCoCDH : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin
+          (biDecodablePrimePairing.G₀.coCdhGame biDecodablePrimePairing.G₁ fun _ => PMF.pure d7)
+          (WithinCoCDHControl biDecodablePrimePairing.toPairingGroupFamily) εCoCDH →
+        ∀ n : ℕ,
+          (Game.succProbability (wordDistinctGame biDecodablePrimePairing n d7
+            (wordDistinctZeroSigForger biDecodablePrimePairing.toPairingGroupFamily n)) : ℝ) ≤
+            bglsDistinctConcreteError (savedCoinBudget c e keyC keyD n) n (εCoCDH n B)) := by
+  have hpb : PolynomiallyBounded
+      (fun _ : ℕ => (biDecodablePrimePairing.G₀.encDesc d7).length) :=
+    PolynomiallyBounded.const _
+  refine ⟨exists_wordKoskGame_le_of_cocdhControlWithin
+      biDecodablePrimePairing.toDecodablePairingGroupFamily hpb
+      (isOraclePPT_wordKoskZeroSigForger _),
+    exists_wordDistinctGame_le_of_cocdhControlWithin biDecodablePrimePairing
+      (fun _ => LinearMap.id) (fun _ => rfl) (fun p => p.2) (fun _ _ => rfl)
+      (by realize_ppt) hpb (isOraclePPT_wordDistinctZeroSigForger _)⟩
+
 /-- Concrete `1` vs `0` rogue-key separation (`wordUnrestrictedGame` vs `wordDistinctGame`) and
 `0`-query small-order refutations (`wordKoskZeroSigForger`, `wordDistinctZeroSigForger`) on
-`biDecodablePrimePairing` at `d7`. -/
-example :
-    Game.WithinAllQueries 0 0
-        (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily fun _ => d7) ∧
-      IsOraclePPT encWordForgery
-        (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily fun _ => d7) ∧
+`biDecodablePrimePairing` for an arbitrary (possibly non-computable) prime schedule `description`
+(no `ComputableInPolyTime description` required). -/
+example (description : ℕ → PrimeDesc) :
+    (∀ m d pk,
+        (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily m d pk).IsQueryBounded 0) ∧
+      (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily).IsOraclePPT ∧
       wordUnrestrictedGame biDecodablePrimePairing 0 d7
-          (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily (fun _ => d7) 0) =
-        PMF.pure true ∧
+          (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily 0) = PMF.pure true ∧
       wordDistinctGame biDecodablePrimePairing 0 d7
-          (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily (fun _ => d7) 0) =
-        PMF.pure false ∧
+          (wordRogueKeyForger biDecodablePrimePairing.toPairingGroupFamily 0) = PMF.pure false ∧
       ¬ Game.SuccWithin
-          (fun forger m => wordUnrestrictedGame biDecodablePrimePairing m d7 (forger m))
-          Game.WithinAllQueries (fun _ _ => (1 / 2 : ℝ≥0)) ∧
-      ¬ Game.Indistinguishable
-          (fun (forger : ℕ → List Bool → FunctionOracleComp Bool WordForgery) m =>
+          (fun (forger : WordAggForger biDecodablePrimePairing.toPairingGroupFamily) m =>
             wordUnrestrictedGame biDecodablePrimePairing m d7 (forger m))
-          (fun _ _ => PMF.pure false) (IsOraclePPT encWordForgery) ∧
+          (fun (_ : ℕ) (_ : Unit) A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+          (fun _ _ => (1 / 2 : ℝ≥0)) ∧
+      ¬ Game.Indistinguishable
+          (fun (forger : WordAggForger biDecodablePrimePairing.toPairingGroupFamily) m =>
+            wordUnrestrictedGame biDecodablePrimePairing m (description m) (forger m))
+          (fun _ _ => PMF.pure false) WordAggForger.IsOraclePPT ∧
       ¬ Game.SuccWithin
-          (fun forger m =>
+          (fun (forger : WordKoskForger biDecodablePrimePairing.toPairingGroupFamily) m =>
             wordKoskGame biDecodablePrimePairing.toDecodablePairingGroupFamily m d7 (forger m))
-          Game.WithinAllQueries (fun _ _ => (1 / 8 : ℝ≥0)) ∧
+          (fun (_ : ℕ) (_ : Unit) A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+          (fun _ _ => (1 / 8 : ℝ≥0)) ∧
       ¬ Game.SuccWithin
-          (fun forger m => wordDistinctGame biDecodablePrimePairing m d7 (forger m))
-          Game.WithinAllQueries (fun _ _ => (1 / 8 : ℝ≥0)) ∧
-      IsOraclePPT encWordKoskForgery
-        (wordKoskZeroSigForger biDecodablePrimePairing.toPairingGroupFamily fun _ => d7) ∧
-      IsOraclePPT encWordForgery
-        (wordDistinctZeroSigForger biDecodablePrimePairing.toPairingGroupFamily fun _ => d7) := by
-  have hdesc : ComputableInPolyTime (fun _ : ℕ => d7) encUnary
-      biDecodablePrimePairing.G₀.encDesc := ComputableInPolyTime.const d7
-  refine ⟨withinAllQueries_wordRogueKeyForger _ _ 0,
-    isOraclePPT_wordRogueKeyForger _ hdesc,
-    wordUnrestrictedGame_rogueKeyForger_eq_pure_true biDecodablePrimePairing (fun _ => d7) 0,
-    wordDistinctGame_wordRogueKeyForger_eq_pure_false biDecodablePrimePairing (fun _ => d7) 0,
+          (fun (forger : WordAggForger biDecodablePrimePairing.toPairingGroupFamily) m =>
+            wordDistinctGame biDecodablePrimePairing m d7 (forger m))
+          (fun (_ : ℕ) (_ : Unit) A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+          (fun _ _ => (1 / 8 : ℝ≥0)) ∧
+      (wordKoskZeroSigForger biDecodablePrimePairing.toPairingGroupFamily).IsOraclePPT ∧
+      (wordDistinctZeroSigForger biDecodablePrimePairing.toPairingGroupFamily).IsOraclePPT := by
+  refine ⟨fun m d pk => isQueryBounded_wordRogueKeyForger _ m d pk,
+    isOraclePPT_wordRogueKeyForger _,
+    wordUnrestrictedGame_rogueKeyForger_eq_pure_true biDecodablePrimePairing d7 0,
+    wordDistinctGame_wordRogueKeyForger_eq_pure_false biDecodablePrimePairing d7 0,
     not_wordUnrestrictedGame_succWithin_of_lt_one biDecodablePrimePairing (fun _ => d7)
-      (withinAllQueries_wordRogueKeyForger _ _ 0) (by norm_num),
-    not_wordUnrestrictedEUFCMA biDecodablePrimePairing hdesc,
+      (Resource := Unit) (Within := fun _ _ A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+      (n := 0) (r := ()) (fun k d pk => isQueryBounded_wordRogueKeyForger _ k d pk) (by norm_num),
+    not_wordUnrestrictedEUFCMA biDecodablePrimePairing description,
     not_wordKoskGame_succWithin_of_inv_order biDecodablePrimePairing.toDecodablePairingGroupFamily
-      (fun _ => d7) (withinAllQueries_wordKoskZeroSigForger _ _ 0)
+      (fun _ => d7) (Resource := Unit)
+      (Within := fun _ _ A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+      (n := 0) (r := ()) (fun k d pk => isQueryBounded_wordKoskZeroSigForger _ k d pk)
       (by norm_num [biDecodablePrimePairing, d7]),
     not_wordDistinctGame_succWithin_of_inv_order biDecodablePrimePairing (fun _ => d7)
-      (withinAllQueries_wordDistinctZeroSigForger _ _ 0)
+      (Resource := Unit) (Within := fun _ _ A => ∀ k d pk, (A k d pk).IsQueryBounded 0)
+      (n := 0) (r := ()) (fun k d pk => isQueryBounded_wordDistinctZeroSigForger _ k d pk)
       (by norm_num [biDecodablePrimePairing, d7]),
-    isOraclePPT_wordKoskZeroSigForger _ hdesc,
-    isOraclePPT_wordDistinctZeroSigForger _ hdesc⟩
+    isOraclePPT_wordKoskZeroSigForger _,
+    isOraclePPT_wordDistinctZeroSigForger _⟩
 
 end CslibFrontierTests.Crypto.BGLSConcrete
 
@@ -2138,17 +2308,18 @@ example :
     subst hid
     simp at hlen
 
-/-- Word-level setup PPT and decryption poly-time certificates on `primePairing`
-(`d11`, `ℓ = 3`). -/
+/-- Word-level setup PPT and `BiDecodablePairingGroupFamily` decryption poly-time certificates on
+`biDecodablePrimePairing` (`d11`, `ℓ = 3`). -/
 example :
     IsPPTOn encUnary (encProd (encBBGWordMPK primePairing) (encBBGWordMSK primePairing))
         (bbgWordSetup primePairing (fun _ => 3) (fun _ => pure d11)) ∧
       ComputableInPolyTime
         (fun p : PrimeDesc × BBGWordSK × BBGWordCT =>
-          bbgWordDecrypt primePairing p.1 p.2.1 p.2.2)
-        (encProd primePairing.G₀.encDesc (encProd encBBGWordSK encBBGWordCT)) encBits :=
+          bbgWordDecrypt biDecodablePrimePairing p.1 p.2.1 p.2.2)
+        (encProd biDecodablePrimePairing.G₀.encDesc (encProd encBBGWordSK encBBGWordCT))
+        (encSilentOption encBits) :=
   ⟨isPPTOn_bbgWordSetup primePairing (ComputableInPolyTime.const 3) (by realize_ppt),
-   computableInPolyTime_bbgWordDecrypt primePairing⟩
+   computableInPolyTime_bbgWordDecrypt biDecodablePrimePairing⟩
 
 /-- Canonical `G_T` membership test on `primePairing`. -/
 private def primeIsElemT (p : PrimeDesc × List Bool) : Bool :=
@@ -2234,22 +2405,25 @@ example (P : PairingGroupFamily) (gen : ℕ → ProbComp P.G₀.Desc)
 
 /-- External `module` behavioral & boundary witness for `bbgWordRealKeyOracle` (prefix query
 rejected), `bbgWordSelectiveExperiment` (invalid zero-component target rejected), and
-`bbgWordEncrypt` support decryption correctness. -/
+`bbgWordEncrypt` support decryption correctness over `biDecodablePrimePairing`. -/
 example (bit : Bool) (r : ℕ) (m : ZMod 11) :
-    let mpk := bbgWordMPKOf primePairing d11 2 5 9 [3, 4, 6]
-    let msk : BBGWordMSK primePairing := ⟨d11, 2, 5, 9, [3, 4, 6]⟩
+    let mpk := bbgWordMPKOf biDecodablePrimePairing.toPairingGroupFamily d11 2 5 9 [3, 4, 6]
+    let msk : BBGWordMSK biDecodablePrimePairing.toPairingGroupFamily := ⟨d11, 2, 5, 9, [3, 4, 6]⟩
     let badAdv : Encryption.SelectiveIBEAdversaryOf (List Bool) :=
       { target := fun _ => pure (encList encNat [0], [])
         choose := fun _ _ _ => ProbOracleComp.sample (pure ⟨⟨[], []⟩, []⟩)
         guess := fun _ _ _ => ProbOracleComp.sample (pure true) }
-    bbgWordRealKeyOracle primePairing 0 msk [2, 3] ((), encList encNat [2]) = pure [] ∧
+    bbgWordRealKeyOracle biDecodablePrimePairing.toPairingGroupFamily 0 msk [2, 3]
+        ((), encList encNat [2]) = pure [] ∧
       ProbComp.eval
         (bbgWordSelectiveExperiment primePairing (fun _ => 3) (fun _ => pure d11)
           primeIsElemT badAdv bit 0) = PMF.pure false ∧
-      ∀ ct ∈ (ProbComp.eval
-          (bbgWordEncrypt primePairing 0 mpk [2, 3] (primePairing.GT.encode d11 m))).support,
-        bbgWordDecrypt primePairing d11 (bbgWordSecretKey primePairing msk [2, 3] r) ct =
-          primePairing.GT.encode d11 m := by
+      ∀ ctOpt ∈ (ProbComp.eval
+          (bbgWordEncrypt biDecodablePrimePairing.toPairingGroupFamily 0 mpk [2, 3]
+            (biDecodablePrimePairing.GT.encode d11 m))).support,
+        ctOpt.bind (bbgWordDecrypt biDecodablePrimePairing d11
+          (bbgWordSecretKey biDecodablePrimePairing.toPairingGroupFamily msk [2, 3] r)) =
+          some (biDecodablePrimePairing.GT.encode d11 m) := by
   intro mpk msk badAdv
   have h2 : decodeValidBBGID 11 3 (encList encNat [2]) = some [2] :=
     decodeValidBBGID_eq_some_iff.mpr ⟨rfl, by decide, by decide⟩
@@ -2266,10 +2440,156 @@ example (bit : Bool) (r : ℕ) (m : ZMod 11) :
   · simp only [bbgWordSelectiveExperiment, bbgWordSetup, bbgWordMPKOf, badAdv,
       ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, h0, Option.elim_none,
       PMF.bind_const]
-  · intro ct hct
+  · intro ctOpt hct
     simp only [bbgWordEncrypt, ProbComp.eval_map, PMF.mem_support_map_iff] at hct
     obtain ⟨s, -, rfl⟩ := hct
-    exact bbgWordDecrypt_encryptDet primePairing d11 2 5 9 [3, 4, 6] [2, 3] r s m
+    exact bbgWordDecrypt_encryptDet biDecodablePrimePairing d11 2 5 9 [3, 4, 6] [2, 3]
+      (bbgValidIDNat_eq_true_iff.mpr ⟨by decide, by decide⟩) r s m
+
+/-! ### Subgroup, depth-bounds, and canonical-ID regression tests -/
+
+/-- Regression 1: on the shared `cofactor2PairingFamily`, `bbgWordDecrypt` rejects non-identity
+order-2 torsion ciphertexts (both components or a single component) and non-subgroup secret-key
+components under every key and plaintext. -/
+example (d : Cofactor2OddPrime) (sk : BBGWordSK) (c₀ c₁ m : ZMod d.val) :
+    let ctBoth : BBGWordCT :=
+      ⟨cofactor2TorsionWord d, cofactor2TorsionWord d, cofactor2PairingFamily.GT.encode d m⟩
+    let ctLeft : BBGWordCT :=
+      ⟨cofactor2TorsionWord d, cofactor2PairingFamily.G₁.encode d c₁,
+        cofactor2PairingFamily.GT.encode d m⟩
+    let ctRight : BBGWordCT :=
+      ⟨cofactor2PairingFamily.G₁.encode d c₀, cofactor2TorsionWord d,
+        cofactor2PairingFamily.GT.encode d m⟩
+    let ctHonest : BBGWordCT :=
+      ⟨cofactor2PairingFamily.G₁.encode d c₀, cofactor2PairingFamily.G₁.encode d c₁,
+        cofactor2PairingFamily.GT.encode d m⟩
+    let skBadA0 : BBGWordSK := ⟨cofactor2TorsionWord d, sk.a₁, sk.bs⟩
+    let skBadA1 : BBGWordSK := ⟨sk.a₀, cofactor2TorsionWord d, sk.bs⟩
+    cofactor2TorsionWord d ≠ cofactor2PairingFamily.G₁.encode d (0 : ZMod d.val) ∧
+      cofactor2PairingFamily.isElem₁ (d, cofactor2TorsionWord d) = false ∧
+      bbgWordDecrypt cofactor2PairingFamily d sk ctBoth = none ∧
+      bbgWordDecrypt cofactor2PairingFamily d sk ctLeft = none ∧
+      bbgWordDecrypt cofactor2PairingFamily d sk ctRight = none ∧
+      bbgWordDecrypt cofactor2PairingFamily d skBadA0 ctHonest = none ∧
+      bbgWordDecrypt cofactor2PairingFamily d skBadA1 ctHonest = none := by
+  have hspec := cofactor2TorsionWord_spec d
+  have hnot0 : cofactor2PairingFamily.isElem₀ (d, cofactor2TorsionWord d) = false := hspec.2
+  exact ⟨hspec.1, hspec.2,
+    bbgWordDecrypt_eq_none_of_invalid cofactor2PairingFamily d sk _
+      (Or.inr (Or.inr (Or.inl hspec.2))),
+    bbgWordDecrypt_eq_none_of_invalid cofactor2PairingFamily d sk _
+      (Or.inr (Or.inr (Or.inl hspec.2))),
+    bbgWordDecrypt_eq_none_of_invalid cofactor2PairingFamily d sk _
+      (Or.inr (Or.inr (Or.inr hspec.2))),
+    bbgWordDecrypt_eq_none_of_invalid cofactor2PairingFamily d _ _ (Or.inl hnot0),
+    bbgWordDecrypt_eq_none_of_invalid cofactor2PairingFamily d _ _ (Or.inr (Or.inl hnot0))⟩
+
+/-- Regression 2: on the shared `cofactor2PairingFamily`, honest encryption for a valid canonical
+identity decrypts to `some (GT.encode d m)`, whereas replacing `(c₀, c₁)` with strictly distinct
+non-subgroup `cofactor2ShiftedWord` elements is rejected (`= none`). -/
+example (d : Cofactor2OddPrime) (α β δ : ℕ) (hs ids : List ℕ)
+    (hids : bbgValidIDNat (cofactor2PairingFamily.G₀.order d) hs.length ids = true)
+    (r s : ℕ) (c₀ c₁ m : ZMod d.val) (c₂ : List Bool) :
+    let P2 := cofactor2PairingFamily.toPairingGroupFamily
+    let sk := bbgWordSecretKey P2 ⟨d, α, β, δ, hs⟩ ids r
+    let ctHonest : BBGWordCT :=
+      ⟨cofactor2PairingFamily.G₁.encode d c₀, cofactor2PairingFamily.G₁.encode d c₁, c₂⟩
+    let ctShift : BBGWordCT :=
+      ⟨cofactor2ShiftedWord d c₀, cofactor2ShiftedWord d c₁, c₂⟩
+    (bbgWordEncryptDet P2 (bbgWordMPKOf P2 d α β δ hs) ids s
+        (cofactor2PairingFamily.GT.encode d m)).bind
+        (bbgWordDecrypt cofactor2PairingFamily d sk) =
+        some (cofactor2PairingFamily.GT.encode d m) ∧
+      ctShift ≠ ctHonest ∧
+      cofactor2PairingFamily.isElem₁ (d, ctShift.c₀) = false ∧
+      cofactor2PairingFamily.isElem₁ (d, ctShift.c₁) = false ∧
+      bbgWordDecrypt cofactor2PairingFamily d sk ctShift = none := by
+  have h0 := cofactor2ShiftedWord_spec d c₀
+  have h1 := cofactor2ShiftedWord_spec d c₁
+  refine ⟨bbgWordDecrypt_encryptDet cofactor2PairingFamily d α β δ hs ids hids r s m,
+    fun h => h0.1 (congrArg BBGWordCT.c₀ h), h0.2, h1.2,
+    bbgWordDecrypt_eq_none_of_invalid cofactor2PairingFamily d _ _
+      (Or.inr (Or.inr (Or.inl h0.2)))⟩
+
+/-- Regression 3: valid `bbgWordDelegateDet` produces `some` of the delegated key whose decryption
+recovers messages encrypted to `ids ++ [idNext]`, while over-depth delegation (including honest
+leaf-depth keys), empty/mismatched `sk.bs`, zero `idNext`, and non-canonical `idNext ≥ q` all
+return `none`. -/
+example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (mpk : BBGWordMPK P.toPairingGroupFamily)
+    (α β δ h₀ h₁ : ℕ) (hs idsOverflow : List ℕ)
+    (hlen : mpk.hsZero.length ≤ idsOverflow.length) (skAny : BBGWordSK)
+    (r s t id₁ id₂ : ℕ) (hid₁ : 0 < id₁ ∧ id₁ < P.G₀.order d)
+    (hid₂ : 0 < id₂ ∧ id₂ < P.G₀.order d) (m : P.GT.Carrier d) :
+    let P0 := P.toPairingGroupFamily
+    let hs2 := h₀ :: h₁ :: hs
+    let mpk2 := bbgWordMPKOf P0 d α β δ hs2
+    let msk2 : BBGWordMSK P0 := ⟨d, α, β, δ, hs2⟩
+    let sk1 := bbgWordSecretKey P0 msk2 [id₁] r
+    let skTrunc : BBGWordSK := ⟨sk1.a₀, sk1.a₁, []⟩
+    let skLeaf := bbgWordSecretKey P0 ⟨d, α, β, δ, [h₀]⟩ [id₁] r
+    bbgWordDelegateDet P0 mpk2 [id₁] sk1 id₂ t =
+        some (bbgWordSecretKey P0 msk2 [id₁, id₂] (r + t)) ∧
+      ((bbgWordDelegateDet P0 mpk2 [id₁] sk1 id₂ t).bind fun sk2 =>
+        (bbgWordEncryptDet P0 mpk2 [id₁, id₂] s (P.GT.encode d m)).bind
+          (bbgWordDecrypt P d sk2)) = some (P.GT.encode d m) ∧
+      bbgWordDelegateDet P0 mpk idsOverflow skAny id₂ t = none ∧
+      bbgWordDelegateDet P0 (bbgWordMPKOf P0 d α β δ [h₀]) [id₁] skLeaf id₂ t = none ∧
+      bbgWordDelegateDet P0 mpk2 [id₁] skTrunc id₂ t = none ∧
+      bbgWordDelegateDet P0 mpk2 [id₁] sk1 0 t = none ∧
+      bbgWordDelegateDet P0 mpk2 [id₁] sk1 (id₂ + P.G₀.order d) t = none := by
+  have hids1 : ∀ x ∈ ([id₁] : List ℕ), 0 < x ∧ x < P.G₀.order d := by
+    intro x hx
+    simp only [List.mem_singleton] at hx
+    exact hx ▸ hid₁
+  have hdel := bbgWordDelegateDet_eq P.toPairingGroupFamily d α β δ (h₀ :: h₁ :: hs) [id₁]
+    (by simp) hids1 r id₂ t hid₂
+  have hvalid12 : bbgValidIDNat (P.G₀.order d) (h₀ :: h₁ :: hs).length [id₁, id₂] = true := by
+    refine bbgValidIDNat_eq_true_iff.mpr ⟨by simp, ?_⟩
+    intro x hx
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl
+    · exact hid₁
+    · exact hid₂
+  refine ⟨hdel, ?_,
+    bbgWordDelegateDet_eq_none_of_invalid P.toPairingGroupFamily mpk idsOverflow skAny id₂ t
+      (Or.inl hlen),
+    bbgWordDelegateDet_eq_none_of_invalid P.toPairingGroupFamily _ [id₁] _ id₂ t
+      (Or.inl (by simp [bbgWordMPKOf])),
+    bbgWordDelegateDet_eq_none_of_invalid P.toPairingGroupFamily _ [id₁] _ id₂ t
+      (Or.inr (Or.inl (by simp [bbgWordMPKOf]))),
+    bbgWordDelegateDet_eq_none_of_invalid P.toPairingGroupFamily _ [id₁] _ 0 t
+      (Or.inr (Or.inr (Or.inr (Or.inl rfl)))),
+    bbgWordDelegateDet_eq_none_of_invalid P.toPairingGroupFamily _ [id₁] _
+      (id₂ + P.G₀.order d) t
+      (Or.inr (Or.inr (Or.inr (Or.inr (by simp [bbgWordMPKOf])))))⟩
+  rw [hdel, Option.bind_some]
+  exact bbgWordDecrypt_encryptDet P d α β δ (h₀ :: h₁ :: hs) [id₁, id₂] hvalid12 (r + t) s m
+
+/-- Regression 4: `bbgWordEncryptDet` rejects over-depth identities (`ids ++ [x]` past
+`mpk.hsOne.length`), zero components (`[0]`), and non-canonical shifted components
+(`[id + q]`), closing over-depth truncation and modular-reduction identity collisions. -/
+example (P : PairingGroupFamily) (d : P.G₀.Desc) (mpk : BBGWordMPK P) (ids : List ℕ)
+    (hlen : mpk.hsOne.length ≤ ids.length) (x α β δ h₀ : ℕ) (hs : List ℕ)
+    (id s : ℕ) (hid : 0 < id ∧ id < P.G₀.order d) (m : List Bool) :
+    let mpk1 := bbgWordMPKOf P d α β δ (h₀ :: hs)
+    bbgWordEncryptDet P mpk (ids ++ [x]) s m = none ∧
+      bbgWordEncryptDet P mpk1 [0] s m = none ∧
+      bbgWordEncryptDet P mpk1 [id + P.G₀.order d] s m = none ∧
+      (bbgWordEncryptDet P mpk1 [id] s m).isSome = true := by
+  refine ⟨
+    bbgWordEncryptDet_eq_none_of_invalid P mpk (ids ++ [x]) s m (Or.inl (by simp; omega)),
+    bbgWordEncryptDet_eq_none_of_invalid P _ [0] s m
+      (Or.inr ⟨0, List.mem_singleton_self 0, Or.inl rfl⟩),
+    bbgWordEncryptDet_eq_none_of_invalid P _ [id + P.G₀.order d] s m
+      (Or.inr ⟨id + P.G₀.order d, List.mem_singleton_self _, Or.inr (by simp [bbgWordMPKOf])⟩),
+    ?_⟩
+  have hvalid : bbgValidIDNat (P.G₀.order d) (hs.length + 1) [id] = true := by
+    refine bbgValidIDNat_eq_true_iff.mpr ⟨by simp, ?_⟩
+    intro y hy
+    simp only [List.mem_singleton] at hy
+    exact hy ▸ hid
+  simp [bbgWordEncryptDet, bbgWordMPKOf, hvalid]
 
 example : bbgConcreteSlack 2 1 1 6 < 1 := by
   norm_num [bbgConcreteSlack]

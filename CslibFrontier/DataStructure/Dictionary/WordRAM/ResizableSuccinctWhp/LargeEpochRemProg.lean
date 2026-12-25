@@ -445,23 +445,8 @@ private theorem promote_clamp_lanes {fm₂ fm₅ : FastEpochMeta} {b b' cnt : �
     constructor <;> simp only [clampMeta, promoteMeta, hd, ↓reduceIte, Function.update_of_ne hne]
   · constructor <;> simp only [clampMeta, promoteMeta, hd, ↓reduceIte]
 
-private abbrev RemBktSeed (fl : FastEpochLayout) (θ_bkt : BktSeed fl.c fl.U fl.N)
-    (m : ℕ → ℕ) : Prop :=
-  BitPackedDoubleTabulation.SeedRep fl.bktHashBase fl.w (w0Whp fl.U)
-    (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (bWhp fl.N) θ_bkt m
-
-private abbrev RemFpSeed (fl : FastEpochLayout) (θ_fp : FpSeed fl.c fl.U fl.N)
-    (m : ℕ → ℕ) : Prop :=
-  BitPackedDoubleTabulation.SeedRep fl.fpHashBase fl.w (w0Whp fl.U)
-    (cTabWhp fl.c) (dTabWhp fl.c) (bCharWhp fl.N) (fpBitsWhp fl.N) θ_fp m
-
-private abbrev RemBtAllPres (fl : FastEpochLayout) (m₀ m₁ : ℕ → ℕ) : Prop :=
-  ∀ b' < numBucketsWhp fl.N, ∀ r < 3, ∀ sl,
-    (fl.btL.toSliceRef b' r).MemRep fl.btL.nSlice sl m₀ →
-    (fl.btL.toSliceRef b' r).MemRep fl.btL.nSlice sl m₁
-
 private theorem bt_valid_of_bt {fl : FastEpochLayout} {m₀ m₁ : ℕ → ℕ} {b' role ins : ℕ}
-    {mb : ℕ → Option ℕ} (hbt : RemBtAllPres fl m₀ m₁) (hb' : b' < numBucketsWhp fl.N)
+    {mb : ℕ → Option ℕ} (hbt : BtAllPres fl m₀ m₁) (hb' : b' < numBucketsWhp fl.N)
     (hr : role < 3)
     (h : ∃ sl : BTreeSlice, (fl.btL.toSliceRef b' role).MemRep fl.btL.nSlice sl m₀ ∧
       ValidWhpSlice fl.N ins sl mb) :
@@ -489,8 +474,8 @@ private structure TailStepOut (fl : FastEpochLayout) (bp : BlockPoolState) (w : 
   bp_inv : fl.sysL.StateInv bp 0 t.mem
   hdr_N : t.mem fl.metaBase = s₀.mem fl.metaBase
   hdr_mode : t.mem (fl.metaBase + 1) = s₀.mem (fl.metaBase + 1)
-  seed_bkt : RemBktSeed fl θ_bkt t.mem
-  seed_fp : RemFpSeed fl θ_fp t.mem
+  seed_bkt : FastBktSeedRep fl θ_bkt t.mem
+  seed_fp : FastFpSeedRep fl θ_fp t.mem
   trie_memRep : ∀ r tr, (fl.trieL.toBufRt r).MemRep tr s₀.mem →
     (fl.trieL.toBufRt r).MemRep tr t.mem
   outside_pres : ∀ a < s₀.frontier, ¬fl.OwnsFastAddr a → t.mem a = s₀.mem a
@@ -511,14 +496,14 @@ variable {slackCur : ℕ} {fl : FastEpochLayout} {bp : BlockPoolState}
 
 private theorem TailStepOut.refl {s : Memory.State} (hwf : Memory.WellFormed w s)
     (hr : FastLayoutReady w fl s) (hsys : fl.sysL.StateInv bp 0 s.mem)
-    (hsb : RemBktSeed fl θ_bkt s.mem) (hsf : RemFpSeed fl θ_fp s.mem) :
+    (hsb : FastBktSeedRep fl θ_bkt s.mem) (hsf : FastFpSeedRep fl θ_fp s.mem) :
     TailStepOut fl bp w θ_bkt θ_fp s s :=
   ⟨hwf, rfl, hr, hsys, rfl, rfl, hsb, hsf, fun _ _ => id, fun _ _ _ => rfl,
     fun _ _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ => ⟨rfl, fun _ _ => rfl⟩⟩
 
 private theorem TailStepOut.of_mod {s₀ t : Memory.State}
     (hv : fl.Valid w s₀.frontier) (hsys : fl.sysL.StateInv bp 0 s₀.mem)
-    (hsb : RemBktSeed fl θ_bkt s₀.mem) (hsf : RemFpSeed fl θ_fp s₀.mem)
+    (hsb : FastBktSeedRep fl θ_bkt s₀.mem) (hsf : FastFpSeedRep fl θ_fp s₀.mem)
     (hmod : Memory.Modifies (fl.mp.bktMetaReg ∪ {fl.metaBase + 9}) s₀ t)
     (hsl : BktSlotsPres fl 5 s₀.mem t.mem)
     (hwt : Memory.WellFormed w t) (hfr : t.frontier = s₀.frontier) (hrt : FastLayoutReady w fl t) :
@@ -528,22 +513,13 @@ private theorem TailStepOut.of_mod {s₀ t : Memory.State}
       rw [Set.mem_singleton_iff.mp h]
       exact Or.inl ⟨by omega, by omega⟩
   have hio (a) (ha : a ∈ fl.io.ownedSet) : t.mem a = s₀.mem a :=
-    hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun hs => by
-      rcases hS a hs with h | h | h
-      · exact hv.disj_fast_io a (Or.inl ⟨by omega, by omega⟩) ha
-      all_goals exact hv.disj_fast_io a (Or.inr ⟨by wram_omega, by wram_omega⟩) ha
+    hmod.2 a (hv.io_frontier.mem_owned_lt ha) fun hs => ((hS a hs).props hv).not_io ha
   have hout (a) (hf : a < s₀.frontier) (hn : ¬fl.OwnsFastAddr a) : t.mem a = s₀.mem a :=
-    hmod.2 a hf fun hs => hn (hs.elim (fun h => hv.sys_owns (Or.inl (bktMeta_sub_fp h)))
-      fun h => by
-        rw [Set.mem_singleton_iff.mp h]
-        exact Or.inl ⟨by omega, by omega⟩)
+    hmod.2 a hf fun hs => hn ((hS a hs).props hv).owns
   have hlow (k) (hk : k < 2) : t.mem (fl.metaBase + k) = s₀.mem (fl.metaBase + k) :=
     hmod.2 (fl.metaBase + k)
       (lt_of_lt_of_le (by omega) (meta_add_le_frontier hv (by omega : 2 ≤ 36)).1)
-      fun hs => by
-        rcases hS _ hs with h | h | h
-        · omega
-        all_goals wram_omega
+      fun hs => absurd ((hS _ hs).props hv).ge_two (by omega)
   obtain ⟨hsys', hsb', hsf', hpair', hkey'⟩ := reloc_fixed_pool_of_io_out hv hsys
     (fun hcv => shadow_bp_congr hv hcv hS hmod hsl) hsb hsf hio hout
   obtain ⟨_, _, hio₀⟩ := hsys
@@ -723,8 +699,8 @@ private structure PrepState (fl : FastEpochLayout) (bp : BlockPoolState)
   bp_inv : fl.sysL.StateInv bp 0 t.mem
   hdr_N : t.mem fl.metaBase = fl.N
   mode_zero : t.mem (fl.metaBase + 1) = 0
-  seed_bkt : RemBktSeed fl θ_bkt t.mem
-  seed_fp : RemFpSeed fl θ_fp t.mem
+  seed_bkt : FastBktSeedRep fl θ_bkt t.mem
+  seed_fp : FastFpSeedRep fl θ_fp t.mem
   outside_pres : ∀ a < s₀.frontier, ¬fl.OwnsFastAddr a → t.mem a = s₀.mem a
   pair_at : ∀ b' < numBucketsWhp fl.N, ∀ l < bp.bktCount b',
     ¬(b' = b ∧ l = bp.bktCount b - 1) →
@@ -849,7 +825,7 @@ private theorem hole_of_promote {m₀ m₁ : ℕ → ℕ} {fm₀ : FastEpochMeta
     (hkey : ∀ b' < numBucketsWhp fl.N, ∀ l < bp.bktCount b',
       fastKeyAt fl bp θ_bkt m₁ b' l = fastKeyAt fl bp θ_bkt m₀ b' l)
     (htr : ∀ r tr, (fl.trieL.toBufRt r).MemRep tr m₀ → (fl.trieL.toBufRt r).MemRep tr m₁)
-    (hbt : RemBtAllPres fl m₀ m₁) :
+    (hbt : BtAllPres fl m₀ m₁) :
     TierInvHoleWith slackCur fl bp θ_bkt θ_fp m₁
       { fm₀ with
         curRole := Function.update fm₀.curRole b (shadowRoleOf (fm₀.curRole b))
@@ -896,8 +872,9 @@ private theorem hole_of_promote {m₀ m₁ : ℕ → ℕ} {fm₀ : FastEpochMeta
 
 private theorem fastPromoteShadowIfDone_ft {s₀ : Memory.State}
     (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀)
-    (hsys : fl.sysL.StateInv bp 0 s₀.mem) (hsb : RemBktSeed fl θ_bkt s₀.mem)
-    (hsf : RemFpSeed fl θ_fp s₀.mem) (hb : b < numBucketsWhp fl.N) (hcnt_pos : 0 < bp.bktCount b)
+    (hsys : fl.sysL.StateInv bp 0 s₀.mem) (hsb : FastBktSeedRep fl θ_bkt s₀.mem)
+    (hsf : FastFpSeedRep fl θ_fp s₀.mem) (hb : b < numBucketsWhp fl.N)
+    (hcnt_pos : 0 < bp.bktCount b)
     (ht : TierInvHole slackCur fl bp θ_bkt θ_fp s₀.mem b (bp.bktCount b - 1) true) :
     Memory.FramedTriple w s₀ (fastPromoteShadowIfDoneProg ⟨fl.pBase, b, bp.bktCount b⟩) 63
       fl.mp.bktMetaReg fun _ t =>
@@ -905,25 +882,19 @@ private theorem fastPromoteShadowIfDone_ft {s₀ : Memory.State}
         extractFastMeta fl t.mem = promoteMeta (extractFastMeta fl s₀.mem) b (bp.bktCount b) ∧
         (extractFastMeta fl t.mem).shadowCode b ≠ bp.bktCount b ∧
         TierInvHole slackCur fl bp θ_bkt θ_fp t.mem b (bp.bktCount b - 1) true := by
-  have hl15 := fastReadBktLaneProg_framedTriple hr hb (by decide : 15 < 16)
-  have hlanes :
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-        s₀.mem (16 * b + 15) = (extractFastMeta fl s₀.mem).shadowCode b ∧
-      readPacked (fl.metaBase + offBktMeta fl.c fl.w fl.N) (globalPtrBits fl.N) fl.w
-        s₀.mem (16 * b + 14) = (extractFastMeta fl s₀.mem).shadowIns b := by
-    simp only [extractFastMeta, hb, ↓reduceIte, and_self]
+  have hl15 := readBktLane_ft hr rfl hb (v := (extractFastMeta fl s₀.mem).shadowCode b)
+    (by decide : 15 < 16) (by simp only [extractFastMeta, hb, ↓reduceIte])
   unfold fastPromoteShadowIfDoneProg
   dsimp only
   refine Memory.FramedTriple.mono (c := 7 + (7 + (7 + (0 + 42)))) ?_ (by decide) fun _ _ => id
   framed_triple_step
-  rw [hlanes.1]
   by_cases hd : (extractFastMeta fl s₀.mem).shadowCode b = bp.bktCount b
   · rw [ite_eq_left hd]
     obtain ⟨ct, ot, mc, mo, mb, htw⟩ := ht
-    have hl12 := fastReadBktLaneProg_framedTriple hr hb (by decide : 12 < 16)
-    have hl14 := fastReadBktLaneProg_framedTriple hr hb (by decide : 14 < 16)
+    have hl12 := readBktLane_ft hr rfl hb (by decide : 12 < 16) (readPacked_curRole_eq hb)
+    have hl14 := readBktLane_ft hr rfl hb (v := (extractFastMeta fl s₀.mem).shadowIns b)
+      (by decide : 14 < 16) (by simp only [extractFastMeta, hb, ↓reduceIte])
     iterate 2 framed_triple_step
-    rw [readPacked_curRole_eq hb, hlanes.2]
     have hsrp := shadowRoleProg_ft (w := w) (r := (extractFastMeta fl s₀.mem).curRole b) (s := s₀)
     framed_triple_step
     obtain ⟨_, _, _, h8, _⟩ := large_bounds_lt_n_max hr.1.thresh_le
@@ -963,7 +934,7 @@ private theorem hole_of_clamp {m₀ m₁ : ℕ → ℕ} {fm₀ : FastEpochMeta}
     (hkey : ∀ b' < numBucketsWhp fl.N, ∀ l < bp.bktCount b',
       fastKeyAt fl bp θ_bkt m₁ b' l = fastKeyAt fl bp θ_bkt m₀ b' l)
     (htr : ∀ r tr, (fl.trieL.toBufRt r).MemRep tr m₀ → (fl.trieL.toBufRt r).MemRep tr m₁)
-    (hbt : RemBtAllPres fl m₀ m₁) :
+    (hbt : BtAllPres fl m₀ m₁) :
     TierInvHoleWith slackCur fl bp θ_bkt θ_fp m₁ { fm₀ with tryPos := bp.bktCount b - 1 }
       b (bp.bktCount b - 1) true curTr oldTr mapCur mapOld mapBTree := by
   obtain ⟨hact, htb, htp_eq⟩ := hc
@@ -986,8 +957,8 @@ private theorem hole_of_clamp {m₀ m₁ : ℕ → ℕ} {fm₀ : FastEpochMeta}
 
 private theorem fastClampTryPos_ft {s₀ : Memory.State}
     (hwf : Memory.WellFormed w s₀) (hr : FastLayoutReady w fl s₀)
-    (hsys : fl.sysL.StateInv bp 0 s₀.mem) (hsb : RemBktSeed fl θ_bkt s₀.mem)
-    (hsf : RemFpSeed fl θ_fp s₀.mem) (hcnt_pos : 0 < bp.bktCount b)
+    (hsys : fl.sysL.StateInv bp 0 s₀.mem) (hsb : FastBktSeedRep fl θ_bkt s₀.mem)
+    (hsf : FastFpSeedRep fl θ_fp s₀.mem) (hcnt_pos : 0 < bp.bktCount b)
     (hcnt_le : bp.bktCount b ≤ capMaxWhp fl.N)
     (ht : TierInvHole slackCur fl bp θ_bkt θ_fp s₀.mem b (bp.bktCount b - 1) true) :
     Memory.FramedTriple w s₀ (fastClampTryPosProg ⟨fl.pBase, b, bp.bktCount b⟩) 8
@@ -1106,7 +1077,7 @@ private theorem tiers_of_pop {bp' : BlockPoolState} {m₀ m₁ : ℕ → ℕ}
     (htp_ne : ¬((extractFastMeta fl m₁).tryAct = 1 ∧ (extractFastMeta fl m₁).tryBkt = b ∧
       (extractFastMeta fl m₁).tryPos = bp.bktCount b))
     (htr : ∀ r tr, (fl.trieL.toBufRt r).MemRep tr m₀ → (fl.trieL.toBufRt r).MemRep tr m₁)
-    (hbt : RemBtAllPres fl m₀ m₁)
+    (hbt : BtAllPres fl m₀ m₁)
     (hkey : ∀ b' < numBucketsWhp fl.N, ∀ l < bp'.bktCount b',
       fastKeyAt fl bp' θ_bkt m₁ b' l = fastKeyAt fl bp θ_bkt m₀ b' l) :
     FastEpochTiers slackCur fl bp' θ_bkt θ_fp m₁
