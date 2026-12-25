@@ -59,11 +59,9 @@ part of this file.
 
 * `Cslib.Crypto.Paillier.ciphertext_lt`, `Cslib.Crypto.Paillier.coprime_ciphertext`: range and
   coprimality invariants of `ciphertext`.
-* `Cslib.Crypto.Paillier.decryptNat_eq_none_iff`, `Cslib.Crypto.Paillier.decryptNat_eq`: exact
-  rejection characterization and decryption correctness on natural numbers.
-* `Cslib.Crypto.Paillier.validCiphertext_eq_true_iff`,
-  `Cslib.Crypto.Paillier.validCiphertext_encNat`: exact characterization of canonical unit
-  ciphertexts.
+* `Cslib.Crypto.Paillier.decryptNat_eq`: decryption correctness on natural numbers.
+* `Cslib.Crypto.Paillier.validCiphertext_encNat`: `encNat` encodes unit residues below `N ^ 2` to
+  valid ciphertexts.
 * `Cslib.Crypto.Paillier.decrypt_eq_none_iff`, `Cslib.Crypto.Paillier.decrypt_encNat`: exact
   rejection characterization and evaluation of word-level `decrypt`.
 * `Cslib.Crypto.Paillier.addCiphertexts_eq_nil_iff`,
@@ -130,9 +128,11 @@ theorem decryptNat_eq_none_iff {N t c : ℕ} :
 theorem ciphertext_lt {N : ℕ} (hN : N ≠ 0) (m r : ℕ) : ciphertext N m r < N ^ 2 :=
   Nat.mod_lt _ (pow_pos (Nat.pos_of_ne_zero hN) 2)
 
-/-- Every `ciphertext N m r` is coprime to `N` whenever `N ≠ 0` and `r` is coprime to `N`. -/
-theorem coprime_ciphertext {N m r : ℕ} (hN : N ≠ 0) (hr : r.Coprime N) :
+/-- Every `ciphertext N m r` is coprime to `N` whenever `r` is coprime to `N`. -/
+theorem coprime_ciphertext {N m r : ℕ} (hr : r.Coprime N) :
     (ciphertext N m r).Coprime N := by
+  rcases eq_or_ne N 0 with rfl | hN
+  · simp [ciphertext, powMod]
   have hN2 : N ^ 2 ≠ 0 := pow_ne_zero 2 hN
   have h1 : ciphertext N m r ≡ (1 + N) ^ m * r ^ N [MOD N ^ 2] := by
     simpa only [ciphertext, powMod_of_ne_zero hN2] using
@@ -282,16 +282,14 @@ private theorem computableInPolyTime_val :
 private theorem computableInPolyTime_encNat_bits {α : Type} {input : α ↪ List Bool} {m : α → ℕ}
     (hm : ComputableInPolyTime m input encNat) :
     ComputableInPolyTime (fun a => (encNat (m a) : List Bool)) input encBits :=
-  (ComputableInPolyTime.of_eq (f := fun n : ℕ => (encNat n : List Bool))
-    (encIn := encNat) (encOut := encBits) fun _ => rfl).comp hm
+  hm.encoding_comp
 
 private theorem computableInPolyTime_encProd_encNat_bits {α : Type} {input : α ↪ List Bool}
     {a b : α → ℕ} (ha : ComputableInPolyTime a input encNat)
     (hb : ComputableInPolyTime b input encNat) :
     ComputableInPolyTime (fun x => (encProd encNat encNat (a x, b x) : List Bool)) input
       encBits :=
-  (ComputableInPolyTime.of_eq (f := fun p : ℕ × ℕ => (encProd encNat encNat p : List Bool))
-    (encIn := encProd encNat encNat) (encOut := encBits) fun _ => rfl).comp (ha.prod hb)
+  (ha.prod hb).encoding_comp
 
 attribute [local fun_prop] computableInPolyTime_decryptNat computableInPolyTime_val
   computableInPolyTime_encNat_bits computableInPolyTime_encProd_encNat_bits
@@ -373,14 +371,21 @@ theorem addCiphertexts_eq_nil_iff {pk ct₁ ct₂ : List Bool} :
   · simp only [Bool.and_eq_true, beq_iff_eq, not_and, and_assoc] at h ⊢
     exact ⟨fun _ => h, fun _ => trivial⟩
 
-/-- Evaluation of `addCiphertexts` on canonical `encNat` public key and unit ciphertexts. -/
-theorem addCiphertexts_encNat {N c₁ c₂ : ℕ} (hN : 1 < N)
+/-- Evaluation of `addCiphertexts` on a canonical `encNat` public key and unit ciphertexts below
+`N ^ 2`. -/
+theorem addCiphertexts_encNat {N c₁ c₂ : ℕ}
     (h₁_lt : c₁ < N ^ 2) (h₁_cop : c₁.Coprime N)
     (h₂_lt : c₂ < N ^ 2) (h₂_cop : c₂.Coprime N) :
     addCiphertexts (encNat N) (encNat c₁) (encNat c₂) = encNat (c₁ * c₂ % N ^ 2) := by
-  simp only [addCiphertexts, ofBits_encNat, beq_self_eq_true,
-    validCiphertext_encNat hN h₁_lt h₁_cop, validCiphertext_encNat hN h₂_lt h₂_cop,
-    Bool.and_self, ↓reduceIte]
+  rcases lt_or_ge 1 N with hN | hN
+  · simp only [addCiphertexts, ofBits_encNat, beq_self_eq_true,
+      validCiphertext_encNat hN h₁_lt h₁_cop, validCiphertext_encNat hN h₂_lt h₂_cop,
+      Bool.and_self, ↓reduceIte]
+  · obtain rfl | rfl : N = 0 ∨ N = 1 := by omega
+    · omega
+    · obtain rfl : c₁ = 0 := by omega
+      obtain rfl : c₂ = 0 := by omega
+      decide
 
 /-- Key pairs in the support of `keyGen gen n` come from a valid description. -/
 theorem exists_of_mem_support_keyGen {gen : ℕ → ProbComp Desc} {n : ℕ}
@@ -441,8 +446,8 @@ theorem decrypt_addCiphertexts {gen : ℕ → ProbComp Desc} {n : ℕ} {keys : L
   obtain ⟨r₁, hr₁, hct₁_eq⟩ := exists_of_mem_support_encrypt hct₁
   obtain ⟨r₂, hr₂, hct₂_eq⟩ := exists_of_mem_support_encrypt hct₂
   have hN : d.modulus ≠ 0 := NeZero.ne _
-  rw [hct₁_eq, hct₂_eq, addCiphertexts_encNat d.one_lt_modulus (ciphertext_lt hN m₁ r₁)
-    (coprime_ciphertext hN hr₁) (ciphertext_lt hN m₂ r₂) (coprime_ciphertext hN hr₂),
+  rw [hct₁_eq, hct₂_eq, addCiphertexts_encNat (ciphertext_lt hN m₁ r₁)
+    (coprime_ciphertext hr₁) (ciphertext_lt hN m₂ r₂) (coprime_ciphertext hr₂),
     decrypt_encNat, d.totient_eq, decryptNat_eq (m := m₁ + m₂) d.one_lt_modulus d.coprime_totient
       (Nat.mod_lt _ (pow_pos (NeZero.pos d.modulus) 2)) (Nat.Coprime.mul_left hr₁ hr₂) ?_,
     Option.map_some]

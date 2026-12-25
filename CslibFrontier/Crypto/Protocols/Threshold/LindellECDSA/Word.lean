@@ -201,19 +201,21 @@ theorem ecdsaWordSign_eq {q : ℕ} [Fact q.Prime] (x k : (ZMod q)ˣ) (r m' : ZMo
   simp only [Nat.cast_mul, Nat.cast_add, ZMod.natCast_mod, invModNat_unit_cast,
     ZMod.natCast_zmod_val]
 
-private theorem lindellWordScaleAddC3_eq_encNat_val {N : ℕ} (hN : 1 < N) {cKey cShift : ℕ}
+private theorem lindellWordScaleAddC3_eq_encNat_val {N cKey cShift : ℕ}
     (hcKey_cop : cKey.Coprime N)
     (hcShift_lt : cShift < N ^ 2) (hcShift_cop : cShift.Coprime N) (vTilde : ℕ) :
     lindellWordScaleAddC3 (encNat N) (encNat cKey) (encNat cShift) vTilde =
       encNat (((cShift : ZMod (N ^ 2)) * (cKey : ZMod (N ^ 2)) ^ vTilde).val) := by
-  have hN0 : N ≠ 0 := by omega
+  have hN0 : N ≠ 0 := by
+    rintro rfl
+    exact Nat.not_lt_zero _ hcShift_lt
   have hpow_lt : powMod (N ^ 2) cKey vTilde < N ^ 2 := by
     rw [powMod_of_ne_zero (pow_ne_zero 2 hN0)]
     exact Nat.mod_lt _ (pow_pos (Nat.pos_of_ne_zero hN0) 2)
   have hpow_cop : (powMod (N ^ 2) cKey vTilde).Coprime N :=
     (coprime_powMod (hcKey_cop.pow_right 2) vTilde).coprime_dvd_right (dvd_pow_self N two_ne_zero)
   simp only [lindellWordScaleAddC3, ofBits_encNat,
-    Paillier.addCiphertexts_encNat hN hcShift_lt hcShift_cop hpow_lt hpow_cop]
+    Paillier.addCiphertexts_encNat hcShift_lt hcShift_cop hpow_lt hpow_cop]
   congr 1
   rw [← ZMod.val_natCast]
   simp only [ZMod.natCast_mod, Nat.cast_mul, powMod_of_ne_zero (pow_ne_zero 2 hN0),
@@ -240,9 +242,8 @@ theorem lindellWordParty1Finish_mem_support_lindellWordParty2Msg {q : ℕ} [Fact
   obtain ⟨r₃, hr₃, rfl⟩ := Paillier.exists_of_mem_support_encrypt hctShift
   have hN0 : d_p.modulus ≠ 0 := NeZero.ne _
   simp only [lindellWordParty1Finish, lindellWordMtilde_eq, lindellWordVtilde_eq,
-    lindellWordScaleAddC3_eq_encNat_val d_p.one_lt_modulus
-      (Paillier.coprime_ciphertext hN0 hr_key)
-      (Paillier.ciphertext_lt hN0 _ _) (Paillier.coprime_ciphertext hN0 hr₃),
+    lindellWordScaleAddC3_eq_encNat_val (Paillier.coprime_ciphertext hr_key)
+      (Paillier.ciphertext_lt hN0 _ _) (Paillier.coprime_ciphertext hr₃),
     Paillier.decrypt_encNat, d_p.totient_eq]
   rw [Paillier.decryptNat_eq d_p.one_lt_modulus d_p.coprime_totient (ZMod.val_lt _)
     (hr₃.mul_left (hr_key.pow_left (lindellVtilde k₂ x₂ r)))
@@ -594,12 +595,10 @@ theorem closeTo_lindellWordParty2Msg_simC3 {q : ℕ} [Fact q.Prime] (d_p : Desc)
     simp only [lindellParty1RealC3, paillierEncrypt, ProbComp.eval_uniform, lindellParty2Msg,
       pmf_norm]
     refine congrArg _ (funext fun ρ => congrArg _ (funext fun r₃ => congrArg PMF.pure ?_))
-    have hN0 : d_p.modulus ≠ 0 := NeZero.ne _
     let cShift_unit : (ZMod (d_p.modulus ^ 2))ˣ :=
       oneAddPowHom d_p.modulus (.ofAdd (((ρ : ℕ) * q + lindellMtilde k₂ m' : ℕ) :
         ZMod d_p.modulus)) * powSelfHom d_p.modulus r₃
-    rw [lindellWordScaleAddC3_eq_encNat_val d_p.one_lt_modulus
-      (Paillier.coprime_ciphertext hN0 hr_key)
+    rw [lindellWordScaleAddC3_eq_encNat_val (Paillier.coprime_ciphertext hr_key)
       (ZMod.val_lt (cShift_unit : ZMod (d_p.modulus ^ 2)))
       ((ZMod.val_coe_unit_coprime cShift_unit).coprime_dvd_right (dvd_pow_self _ two_ne_zero))]
     congr 2

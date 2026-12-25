@@ -100,8 +100,8 @@ theorem decrypt_incrementCiphertext (d : Desc) {n m : ℕ} {ct : List Bool}
     rw [ZMod.natCast_mod, Nat.cast_mul, natCast_ciphertext hN]
     push_cast
     ring
-  rw [incrementCiphertext, ofBits_encNat, addCiphertexts_encNat hN1 (ciphertext_lt hN m r)
-    (coprime_ciphertext hN hr) h1lt h1cop, decrypt_encNat, d.totient_eq,
+  rw [incrementCiphertext, ofBits_encNat, addCiphertexts_encNat (ciphertext_lt hN m r)
+    (coprime_ciphertext hr) h1lt h1cop, decrypt_encNat, d.totient_eq,
     decryptNat_eq hN1 d.coprime_totient (Nat.mod_lt _ (pow_pos (NeZero.pos d.modulus) 2)) hr hc,
     Option.map_some]
 

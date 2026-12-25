@@ -31,6 +31,9 @@ Consolidates concrete witnesses for `Paillier`, `Paillier.Finite`, `Paillier.Mod
    breaks on fixed `d143` and `nativeKeyGen` (`n = 0, 2`), `factorToDCR` `WithinDCRControl`
    break, and hoisted-overhead (`1 ≤ c ∧ 1 ≤ d`) parameter-independent and capped-budget positive
    and negative witnesses.
+5. Canonical unit ciphertext and secret-key framing validation (`validCiphertext`, `decryptNat`,
+   `decrypt`, and `addCiphertexts` positive round-trip and negative non-unit, out-of-range,
+   non-canonical padding, and malformed-key rejection witnesses).
 -/
 
 namespace CslibFrontierTests.Crypto.Paillier
@@ -520,10 +523,18 @@ example (d : Desc) (n m : ℕ) (hm : m < d.modulus) {ct : List Bool}
       (ProbComp.eval (keyGen (fun _ => pure d) n)).support := by
     simp [keyGen, ProbComp.eval_pure]
   obtain ⟨r, hr, hct_eq⟩ := exists_of_mem_support_encrypt hct
-  have hN0 : d.modulus ≠ 0 := NeZero.ne _
   refine ⟨?_, decrypt_encrypt hkeys (by simpa [ofBits_encNat] using hm) hct⟩
   rw [hct_eq]
-  exact validCiphertext_encNat d.one_lt_modulus (ciphertext_lt hN0 m r) (coprime_ciphertext hN0 hr)
+  exact validCiphertext_encNat d.one_lt_modulus (ciphertext_lt (NeZero.ne _) m r)
+    (coprime_ciphertext hr)
+
+-- Degenerate-modulus boundary checks for `coprime_ciphertext` (`N = 0`) and
+-- `addCiphertexts_encNat` (`N = 1`).
+example (m : ℕ) : (ciphertext 0 m 1).Coprime 0 ∧
+    addCiphertexts (encNat 1) (encNat 0) (encNat 0) = encNat (0 * 0 % 1 ^ 2) :=
+  ⟨coprime_ciphertext (Nat.coprime_one_left 0),
+   addCiphertexts_encNat Nat.zero_lt_one (Nat.coprime_one_right 0)
+     Nat.zero_lt_one (Nat.coprime_one_right 0)⟩
 
 -- Concrete negative kernel-checked rejection of prime-factor non-units (`5`, `7`), `0`, `N = 35`,
 -- out-of-range modular shifts, trailing-`false` padded ciphertexts, malformed secret keys, and
@@ -617,7 +628,6 @@ example (d : Desc) (ct₁ w : List Bool) (c k : ℕ) (hk : 1 ≤ k) :
       decrypt sk (w ++ [false]) = none ∧
       addCiphertexts pk ct₁ (encNat (c + k * d.modulus ^ 2)) = [] ∧
       addCiphertexts pk ct₁ (w ++ [false]) = [] := by
-  have hN1 : 1 < d.modulus := d.one_lt_modulus
   have hge : d.modulus ^ 2 ≤ c + k * d.modulus ^ 2 := by
     have : 1 * d.modulus ^ 2 ≤ k * d.modulus ^ 2 := Nat.mul_le_mul_right _ hk
     omega
