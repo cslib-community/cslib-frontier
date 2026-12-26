@@ -36,10 +36,10 @@ register_result "odonnell-low-degree-time" where
     Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_noiseSensitivity_le,
     Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns_decisionTreeClass
   ]
-  scope := "For degree t ≥ 1 use the unary cutoff min(t,n) and a uniform batch of \
-    ⌈80 (n+1)^(2 min(t,n)) / ε⌉ examples. The polynomial-time machine generates all masks \
-    and outputs signed parity instructions for a majority circuit, with failure at most 1/10. \
-    The input length is polynomial in n^t and 1/ε. For 0 < ε ≤ 1/2 the learner equality \
+  scope := "For 0 < ε ≤ 1/2 and weight at most ε/2 above degree t ≥ 1, use the unary \
+    cutoff min(t,n) and a uniform batch of ⌈80 (n+1)^(2 min(t,n)) / ε⌉ examples. The machine \
+    generates all masks and outputs signed parity instructions for a majority circuit. \
+    Failure is at most 1/10. Time is polynomial in n^t and 1/ε. The learner equality \
     and batch bounds transfer the four sample theorems at degrees ⌈2K/ε⌉ for K ≥ 1, \
     ⌈2√n/ε⌉, ⌈1/η⌉ for 0 < η ≤ 1/2 and ⌈log₂(s/ε)⌉ for s ≥ 1 respectively. \
     The asymptotic forms in the book follow for n ≥ 2."
