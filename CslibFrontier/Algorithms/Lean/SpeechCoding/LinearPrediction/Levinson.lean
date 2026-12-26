@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Polynomial.Reverse
 public import Mathlib.MeasureTheory.Function.L2Space
 import CslibFrontier.Foundations.MeasureTheory.Function.L2Space
 import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.NoncommRing
 
 /-!
 # Linear prediction and the Levinson-Durbin recursion
@@ -138,9 +139,9 @@ theorem reflect_stepUp_succ (κ : ℕ → K) (m : ℕ) : (stepUp κ (m + 1)).ref
 
 end StepUp
 
-section Field
+section StepDown
 
-variable {K : Type*} [Field K]
+variable {K : Type*} [DivisionRing K]
 
 /-- One step of the step-down procedure, from memory `m + 1` to `m`. It divides by `1 - c ^ 2` for
 the last coefficient `c`, so it is meaningful for `c ^ 2 ≠ 1`. -/
@@ -151,13 +152,19 @@ the last coefficient `c`, so it is meaningful for `c ^ 2 ≠ 1`. -/
 theorem stepDown_stepUp {κ : ℕ → K} {m : ℕ} (h : κ m ^ 2 ≠ 1) :
     stepDown m (stepUp κ (m + 1)) = stepUp κ m := by
   rw [stepDown, coeff_stepUp_succ, reflect_stepUp_succ, stepUp, stepUpOnce]
-  have h' : (1 - κ m ^ 2)⁻¹ * (1 - κ m ^ 2) = 1 :=
-    inv_mul_cancel₀ (sub_ne_zero.2 (Ne.symm h))
-  calc _ = C ((1 - κ m ^ 2)⁻¹ * (1 - κ m ^ 2)) * stepUp κ m := by
-        simp only [map_mul, map_sub, map_one, map_pow]; ring
-    _ = _ := by rw [h', map_one, one_mul]
+  have h' : stepUp κ m + C (κ m) * (stepUp κ m).reflect (m + 1) -
+      C (κ m) * ((stepUp κ m).reflect (m + 1) + C (κ m) * stepUp κ m) =
+        C (1 - κ m ^ 2) * stepUp κ m := by
+    rw [map_sub, map_one, map_pow]; noncomm_ring
+  rw [h', ← mul_assoc, ← map_mul, inv_mul_cancel₀ (sub_ne_zero.2 (Ne.symm h)), map_one, one_mul]
+
+end StepDown
 
 /-! ### The Levinson-Durbin recursion -/
+
+section Field
+
+variable {K : Type*} [Field K]
 
 /-- A prediction error filter with its mean squared error. -/
 structure Predictor (K : Type*) [Semiring K] where
@@ -213,23 +220,34 @@ private theorem filter_levinson_succ {r : ℤ → K} (hr : r.Even) (m : ℕ) (j 
   rw [poly_levinson_succ, map_add, ← smul_eq_C_mul, map_smul, smul_eq_mul,
     filter_reflect hr j ((natDegree_levinson_le r m).trans m.le_succ)]
 
-private theorem filter_zero_levinson {r : ℤ → K} (hr : r.Even) (m : ℕ) :
-    filter r 0 (levinson r m).poly = (levinson r m).error := by
+/-- The error of the recursion is `∑ k ≤ m, a k * r k` for the coefficients `a k` of the filter. -/
+theorem error_levinson_eq_sum (r : ℤ → K) (m : ℕ) :
+    (levinson r m).error = ∑ k ∈ Finset.range (m + 1), (levinson r m).poly.coeff k * r k := by
   induction m with
-  | zero => simp [levinson, filter_eq_sum_range r 0 (natDegree_one.trans_lt one_pos)]
+  | zero => simp [levinson]
   | succ m ih =>
-    rw [filter_levinson_succ hr, sub_zero, ih, error_levinson_succ]
+    have hd := Nat.lt_succ_of_le (natDegree_levinson_le r m)
+    have hrefl : ∑ k ∈ Finset.range (m + 1 + 1),
+        ((levinson r m).poly.reflect (m + 1)).coeff k * r k =
+          filter r (m + 1) (levinson r m).poly := by
+      rw [filter_eq_sum_range r _ (hd.trans (Nat.lt_succ_self _)), ← Finset.sum_range_reflect]
+      refine Finset.sum_congr rfl fun k hk => ?_
+      have hk' : k ≤ m + 1 := Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
+      rw [coeff_reflect, Nat.add_sub_cancel, revAt_le (Nat.sub_le _ k), Nat.sub_sub_self hk',
+        Nat.cast_sub hk', smul_eq_mul, Nat.cast_succ]
+    simp only [poly_levinson_succ, coeff_add, coeff_C_mul, add_mul, Finset.sum_add_distrib,
+      mul_assoc, ← Finset.mul_sum, hrefl]
+    rw [Finset.sum_range_succ, ← ih, coeff_eq_zero_of_natDegree_lt hd, zero_mul, add_zero,
+      error_levinson_succ]
     by_cases h : (levinson r m).error = 0
     · simp [reflection, Predictor.nextReflection, h]
     · have hκ : reflection r m * (levinson r m).error = -filter r (m + 1) (levinson r m).poly :=
         div_mul_cancel₀ _ h
-      push_cast
-      linear_combination reflection r m * hκ
+      linear_combination -reflection r m * hκ
 
-/-- The error of the recursion is `∑ k ≤ m, a k * r k` for the coefficients `a k` of the filter. -/
-theorem error_levinson_eq_sum {r : ℤ → K} (hr : r.Even) (m : ℕ) :
-    (levinson r m).error = ∑ k ∈ Finset.range (m + 1), (levinson r m).poly.coeff k * r k := by
-  rw [← filter_zero_levinson hr,
+private theorem filter_zero_levinson {r : ℤ → K} (hr : r.Even) (m : ℕ) :
+    filter r 0 (levinson r m).poly = (levinson r m).error := by
+  rw [error_levinson_eq_sum,
     filter_eq_sum_range r 0 (Nat.lt_succ_of_le (natDegree_levinson_le r m))]
   simp only [zero_sub, hr _, smul_eq_mul]
 

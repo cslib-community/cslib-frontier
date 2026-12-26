@@ -50,8 +50,9 @@ register_result "levinson-durbin" where
     the filters of this memory with the coefficient one at lag zero. The reversed filter is the \
     best backward predictor. The coefficient `reflection r m` is the K_{m+1} of the source. It \
     has magnitude less than one if the next error is not zero; the source assumes a \
-    nondeterministic process. One step down inverts one step up over any field if the square of \
-    the reflection coefficient is not one; the source assumes a magnitude less than one. Beyond \
-    the source: the recursion is also correct for a deterministic process, where the reflection \
-    coefficients after an error zero are zero by convention. The running time and the lattice \
+    nondeterministic process. One step down inverts one step up over any division ring if the \
+    square of the reflection coefficient is not one; the source assumes a magnitude less than \
+    one. Beyond the source: the recursion is also correct for a deterministic process, where the \
+    reflection coefficients after an error zero are zero by convention, and the formula of its \
+    error as a sum holds for any sequence r over a field. The running time and the lattice \
     filter are not included."
