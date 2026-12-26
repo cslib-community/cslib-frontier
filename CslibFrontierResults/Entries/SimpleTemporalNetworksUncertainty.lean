@@ -697,6 +697,14 @@ register_result "cairo-hunsberger-rizzi-checker" where
   theorems := [
     Cslib.Algorithms.TemporalNetworks.STNU.reductionCheck_iff
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-26, at commit 74467b4ecd4628d9fb842ed08ad0653ad7705037, \
+    recorded on #23046 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23046#issuecomment-8106919567). \
+    It compared the program and the statement with Sections 2 and 3 and Algorithms 1 to 3 of \
+    the source, and ran the source's pseudocode on small networks. A later check found the \
+    program and the statement unchanged at commit c5d982c788122f7e367adcf55f5a9cc05a84f578."
   scope := "Correctness of the answers, for the hypotheses of the entry \
     cairo-hunsberger-rizzi-upper-case-reduction, with numbered time-points and links. The \
     program corrects the printed pseudocode, whose search for a link starts from the lower-case \
