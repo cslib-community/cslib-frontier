@@ -10,6 +10,7 @@ module
 public import CslibFrontier.MachineLearning.UniformLearning.ConfidenceTraining
 public import CslibFrontier.MachineLearning.UniformLearning.ConfidencePartition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 
@@ -190,7 +191,7 @@ theorem size_program_le (C : Fin (2 ^ d) → Circuit Boolean.signature n 1)
   have := size_amplifier_le C xs
   omega
 
-private theorem plan_tail {ε δ : ℝ} (hε : 0 < ε) (he : ε ≤ 1) :
+private theorem plan_tail {ε δ : ℝ} (hε : 0 < ε) :
     let p := plan (precision ε δ)
     Real.log (2 / δ) ≤ 2 * (p.blocks : ℝ) * (ε / 8) ^ 2 ∧
     Real.log (2 / δ) + p.blocks ≤ 2 * p.points * ε ^ 2 := by
@@ -199,13 +200,18 @@ private theorem plan_tail {ε δ : ℝ} (hε : 0 < ε) (he : ε ≤ 1) :
   have hl := (le_holdout hε δ).trans (Nat.cast_le.mpr hm)
   rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)] at hl
   have hk : 0 ≤ (p.blocks : ℝ) := by positivity
-  have h1 : Real.log (2 / δ) ≤ p.blocks := by
-    nlinarith [mul_le_mul_of_nonneg_left (show ε ^ 2 ≤ 1 by nlinarith) hk]
   let a := (precision ε δ).1
   have ha : 8 ≤ (a : ℝ) * ε := by
     rw [← div_le_iff₀ hε, show 8 / ε = 1 / (ε / 8) by ring]
     exact Nat.le_ceil _
   have hs : 1 ≤ ((a : ℝ) * ε) ^ 2 := by nlinarith
+  have h1 : Real.log (2 / δ) ≤ p.blocks := by
+    have hpos := Nat.cast_pos.mp (pos_of_mul_pos_left (by linarith : 0 < (a : ℝ) * ε) hε.le)
+    have hb : Real.log (2 / δ) ≤ ((precision ε δ).2 : ℝ) := by
+      simp only [precision, estimationPrecision, List.length_replicate]
+      exact Nat.le_ceil _
+    exact hb.trans (Nat.cast_le.mpr ((Nat.le_mul_of_pos_right _
+      (by positivity : 0 < 2 * a * a)).trans hm))
   rw [show p.points = p.blocks * a * a from rfl]
   push_cast
   constructor
@@ -227,23 +233,28 @@ theorem boost_eq [NeZero k] (hc : ∀ s, train (w, trial f s) = Boolean.evalPref
 /-- **Exercise 3.40(b)** [O'Donnell, pp. 89–90][ODonnell2014]. From success
 at error ε/2 with probability 9/10, the generated circuit has error at most ε
 except with probability at most δ. -/
-theorem boost_failure_le {ε δ : ℝ} (hε : 0 < ε) (he : ε ≤ 1) (hδ : 0 < δ)
+theorem boost_failure_le {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     (hc : ∀ s, train (w, trial f s) = Boolean.evalPrefix (C s))
     (ha : ((PMF.uniformOfFintype (Seed n r m)).toOuterMeasure
       {s | ε / 2 < uniformError f fun y =>
         (C s).eval Boolean.interpretation y 0}).toReal ≤ 1 / 10) :
     let p := plan (precision ε δ)
-    letI : NeZero p.runs := ⟨(plan_sufficient hε he δ).1.ne'⟩
     let S := Samples n r m p.runs p.tests (2 ^ p.holdout.size) p.points
     ((PMF.uniformOfFintype S).toOuterMeasure
-      {s | ε < uniformError f fun y =>
-        (amplifier (selected f C ∘ s.1) fun i => (s.2 i, f (s.2 i))).eval
-          Boolean.interpretation y 0}).toReal ≤ δ := by
+      {s | ¬ ∃ (D : Fin (2 ^ p.holdout.size) → Circuit Boolean.signature n 1)
+          (xs : Fin p.points → BitString n × Bool),
+        boost train (input f w s) = program D xs ∧
+        uniformError f (fun y => (amplifier D xs).eval Boolean.interpretation y 0) ≤ ε}).toReal
+      ≤ δ := by
   intro p S
-  let : NeZero p.runs := ⟨(plan_sufficient hε he δ).1.ne'⟩
-  obtain ⟨hlog, hu⟩ := plan_tail (δ := δ) hε he
+  let : NeZero p.runs := ⟨(plan_sufficient hε δ).1.ne'⟩
+  obtain ⟨hlog, hu⟩ := plan_tail (δ := δ) hε
   rw [show p.blocks = 2 ^ p.holdout.size from rfl, Nat.cast_pow, Nat.cast_ofNat] at hlog hu
-  exact amplifier_failure_le hε hδ hlog hu f (selected f C)
-    (selected_mean_le train w hε he δ hc ha)
+  have hp := amplifier_failure_le hε hδ hlog hu f (selected f C)
+    (selected_mean_le hε δ ha)
+  refine le_trans (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
+    (MeasureTheory.measure_mono ?_)) hp
+  intro s hs
+  exact lt_of_not_ge fun h => hs ⟨_, _, boost_eq train w f C hc s, h⟩
 
 end Cslib.MachineLearning.UniformLearning.Validation

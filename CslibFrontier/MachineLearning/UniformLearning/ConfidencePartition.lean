@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.UniformLearning.ConfidenceCircuit
-public import CslibFrontier.MachineLearning.UniformLearning.BestOf
+public import CslibFrontier.MachineLearning.UniformLearning.Basic
+import CslibFrontier.MachineLearning.UniformLearning.BestOf
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Probability.Concentration

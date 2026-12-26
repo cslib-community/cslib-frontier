@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.UniformLearning.ValidationCircuit
-import CslibFrontier.Probability.PMF.Event
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Probability.PMF.Markov
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -93,7 +92,7 @@ abbrev Draw (n r m k t : ℕ) := (Fin k → Seed n r m) × (Fin t → BitString 
   ⟨rows f s.2, List.ofFn fun j => trial f (s.1 j)⟩
 
 /-- The block counts suffice for error `3ε/4` with failure at most `ε/8`. -/
-theorem plan_sufficient {ε : ℝ} (hε : 0 < ε) (he : ε ≤ 1) (δ : ℝ) :
+theorem plan_sufficient {ε : ℝ} (hε : 0 < ε) (δ : ℝ) :
     let p := plan (precision ε δ)
     0 < p.runs ∧ Real.log (2 / (ε / 8)) ≤ 9 / 10 * p.runs ∧
       Real.log (4 * p.runs / (ε / 8)) ≤ 2 * p.tests * (ε / 8) ^ 2 := by
@@ -101,8 +100,8 @@ theorem plan_sufficient {ε : ℝ} (hε : 0 < ε) (he : ε ≤ 1) (δ : ℝ) :
   have ha : 8 ≤ (a : ℝ) * ε := by
     rw [← div_le_iff₀ hε, show 8 / ε = 1 / (ε / 8) by ring]
     exact Nat.le_ceil _
-  have h8 : 8 ≤ (a : ℝ) := by nlinarith
-  have hp : 0 < (a : ℝ) := by linarith
+  have hp : 0 < (a : ℝ) := pos_of_mul_pos_left (by linarith : 0 < (a : ℝ) * ε) hε.le
+  have hlo : (1 : ℝ) ≤ a := by exact_mod_cast Nat.cast_pos.mp hp
   have h1 := Real.log_le_log (by positivity : 0 < 2 / (ε / 8))
     (show 2 / (ε / 8) ≤ 2 * (a : ℝ) from (div_le_iff₀ (by positivity)).2 (by nlinarith))
   have h2 := Real.log_le_log (by positivity : 0 < 4 * (2 * (a : ℝ)) / (ε / 8))
@@ -123,19 +122,6 @@ theorem plan_sufficient {ε : ℝ} (hε : 0 < ε) (he : ε ≤ 1) (δ : ℝ) :
 
 variable (train : Trainer) (w : List Bool)
 
-private def base : QueryLearner (Fin n) (Seed n r m) := fun s =>
-  DecisionTree.queryAll (fun f y => runCode (train (w, trial f s), List.ofFn y))
-    (List.ofFn s.2) fun _ => false
-
-private theorem eval_base (s : Seed n r m) (f : BooleanFunction n) :
-    (base train w s).eval f =
-      fun y => runCode (train (w, trial f s), List.ofFn y) := by
-  apply DecisionTree.eval_queryAll_of_congr
-  intro g g' h
-  have : trial g s = trial g' s := by
-    simp only [trial, rows, h _ (List.mem_ofFn.mpr ⟨_, rfl⟩)]
-  rw [this]
-
 variable {f : BooleanFunction n} {C : Seed n r m → Circuit Boolean.signature n 1}
 
 /-- The subcircuit selected within one block. -/
@@ -154,43 +140,33 @@ private theorem mean_le {Ω : Type} [Fintype Ω] (μ : PMF Ω) (e : Ω → ℝ)
     (he : ∀ a, e a ≤ 1) {ε : ℝ} (hε : 0 < ε)
     (hb : (μ.toOuterMeasure {a | 3 * ε / 4 < e a}).toReal ≤ ε / 8) :
     ∑ a, (μ a).toReal * e a ≤ 7 * ε / 8 := by
-  classical
-  have h : ∑ a, (μ a).toReal = 1 := by
-    have hs := μ.tsum_coe
-    rw [tsum_fintype] at hs
-    rw [← ENNReal.toReal_sum (fun a _ => μ.apply_ne_top a), hs, ENNReal.toReal_one]
-  rw [PMF.toOuterMeasure_apply_toReal] at hb
-  have hsum : ∑ a, (μ a).toReal * e a ≤
-      ∑ a, ((μ a).toReal * (3 * ε / 4) +
-        if a ∈ {a | 3 * ε / 4 < e a} then (μ a).toReal else 0) := by
-    refine Finset.sum_le_sum fun a _ => ?_
-    have hp := ENNReal.toReal_nonneg (a := μ a)
-    simp only [Set.mem_ofPred_eq]
-    split
-    · nlinarith [he a]
-    · next hh => exact (mul_le_mul_of_nonneg_left (le_of_not_gt hh) hp).trans (by simp)
-  rw [Finset.sum_add_distrib, ← Finset.sum_mul, h] at hsum
+  have hs := PMF.sum_toReal_mul_le_toOuterMeasure_mul μ (fun a => e a - 3 * ε / 4)
+    {a | 3 * ε / 4 < e a} (B := 1)
+    (fun _ _ h => sub_nonpos.mpr (le_of_not_gt h)) (fun a _ _ => by linarith [he a])
+  simp only [mul_sub, Finset.sum_sub_distrib, ← Finset.sum_mul, PMF.sum_toReal] at hs
   linarith
 
 /-- Independent local validation gives a uniform error strictly below ε in expectation. -/
-theorem selected_mean_le {ε : ℝ} (hε : 0 < ε) (he : ε ≤ 1) (δ : ℝ)
-    (hc : ∀ s, train (w, trial f s) = Boolean.evalPrefix (C s))
+theorem selected_mean_le {ε : ℝ} (hε : 0 < ε) (δ : ℝ)
     (ha : ((PMF.uniformOfFintype (Seed n r m)).toOuterMeasure
       {s | ε / 2 < uniformError f fun y =>
         (C s).eval Boolean.interpretation y 0}).toReal ≤ 1 / 10) :
     let p := plan (precision ε δ)
-    letI : NeZero p.runs := ⟨(plan_sufficient hε he δ).1.ne'⟩
+    letI : NeZero p.runs := ⟨(plan_sufficient hε δ).1.ne'⟩
     let μ := PMF.uniformOfFintype (Draw n r m p.runs p.tests)
     ∑ s, (μ s).toReal * uniformError f
       (fun y => (selected f C s).eval Boolean.interpretation y 0) ≤ 7 * ε / 8 := by
   intro p μ
-  let : NeZero p.runs := ⟨(plan_sufficient hε he δ).1.ne'⟩
-  obtain ⟨_, hk, ht⟩ := plan_sufficient hε he δ
-  have hb : (base train w).Learns (PMF.uniformOfFintype (Seed n r m))
+  let : NeZero p.runs := ⟨(plan_sufficient hε δ).1.ne'⟩
+  obtain ⟨_, hk, ht⟩ := plan_sufficient hε δ
+  -- For this fixed target the base draw already determines the hypothesis.
+  let A : QueryLearner (Fin n) (Seed n r m) := fun s =>
+    .leaf fun y => (C s).eval Boolean.interpretation y 0
+  have hb : A.Learns (PMF.uniformOfFintype (Seed n r m))
       {f} (ε / 2) (1 - 9 / 10) := by
     rw [QueryLearner.learns_iff]
     rintro g (rfl : g = f)
-    simp_rw [eval_base, hc, runCode_evalPrefix]
+    simp only [A, DecisionTree.eval_leaf]
     exact ha.trans (by norm_num)
   have hh := learns_bestOf_of_success (k := p.runs) (t := p.tests) hb
     (by positivity) (by positivity : 0 < ε / 8) hk ht
@@ -199,10 +175,10 @@ theorem selected_mean_le {ε : ℝ} (hε : 0 < ε) (he : ε ≤ 1) (δ : ℝ)
   have h := hh f rfl
   rw [bestOfSeed_uniform] at h
   have hval (s : Draw n r m p.runs p.tests) :
-      (bestOf (base train w) p.runs p.tests s).eval f =
+      (bestOf A p.runs p.tests s).eval f =
         fun y => (selected f C s).eval Boolean.interpretation y 0 := by
     obtain ⟨ω, x⟩ := s
-    simp only [eval_bestOf, eval_base, hc, runCode_evalPrefix, selected]
+    simp only [eval_bestOf, A, DecisionTree.eval_leaf, selected]
   simpa only [hval] using h
 
 end Cslib.MachineLearning.UniformLearning.Validation
