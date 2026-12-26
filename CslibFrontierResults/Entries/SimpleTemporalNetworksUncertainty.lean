@@ -547,8 +547,9 @@ register_result "stnu-minimum-dispatchable-networks" where
     The source leaves the distinctness implicit. Another hypothesis is not in the \
     source: there are no durations for which two time-points that no chain of links \
     joins are at a fixed distance from each other. An example in the module shows that \
-    the conclusion can fail without it. Every link has a least duration strictly below \
-    its greatest, as in the source's Definition 3; whether this is needed is left open. \
+    the conclusion can fail without it. The least and greatest \
+    duration of a link may be equal; the source's Definition 3 has the least strictly below \
+    the greatest. \
     The source's algorithm and its Theorems 5 and 6 about it are not formalized. The \
     algorithm removes edges with the help of stand-in edges and then removes those; here \
     every removal has to keep the network equivalent and dispatchable. Theorem 6 states \
@@ -597,8 +598,8 @@ register_result "stnu-entry-removal" where
     the test first fixes the duration of its link at one value. The result is irredundant: no \
     equivalent dispatchable network is left when some of its entries are removed. Requirements \
     from a time-point to itself are not counted. It has the fewest entries among all equivalent \
-    dispatchable networks if every link has a least duration strictly below its greatest and only \
-    links fix distances. An example in the module shows that if more than links fix distances, \
+    dispatchable networks if only links fix distances. The least and greatest duration of a link \
+    may be equal. An example in the module shows that if more than links fix distances, \
     the size can depend on the order in which entries are tested. The source's Theorem 6 states a \
     minimal number of edges without the condition that only links fix distances. Equivalent \
     networks have the same links here. The source's algorithm and its theorems are not \
