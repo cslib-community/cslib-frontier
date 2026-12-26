@@ -11,13 +11,14 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.FinFnLength
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-State Counterpart and Strict-PPT Certificate for `n`-Party `fsyncSig`
@@ -46,9 +47,10 @@ holds recipient-specific adversary injections. This achieves:
    once) and `injected` into `prevInjected` (unframed last field) avoids multiplying outbox size by
    `n`, yielding `StepPolyBounded cert (n + 8) 1` (`fSyncSigWord_exists_stepPolyBounded`).
 3. **Zero `ComputableInPolyTime.of_finite` or `Decoder.finite` on message payloads:** message sets
-   and chain sets use `encSortedFinset` and `sortedFinsetDecoder`
-   (`CslibFrontier/Crypto/Protocols/UC/Functionality/SyncSig/Ports.lean`), round indices use binary
-   `encNat`, and `Fin n` tables use `encFinFn` / `Decoder.finFn`. The only
+   and chain sets use `Turing.MultiTapeTM.encSortedFinset` and
+   `Turing.MultiTapeTM.sortedFinsetDecoder`
+   (`CslibFrontier/Computability/Machines/Turing/MultiTape/Encodings/SortedFinset.lean`), round
+   indices use binary `encNat`, and `Fin n` tables use `encFinFn` / `Decoder.finFn`. The only
    `ComputableInPolyTime.of_finite` use converts the static corruption set `C : Finset (Fin n)`
    from `IdealFunctionality.PPTCertificate.init`'s `encFinite (Finset (Fin n))` encoding into
    `encSortedFinset (encFinEnum (Fin n))`.
@@ -448,33 +450,6 @@ private theorem length_encWordState {m : ℕ} (s : SyncSigWordState (m + 1)) :
       (encFinFn (m + 1) (encChainSet (m + 1)) s.prevInjected).length + 7 := by
   enc_len [encSyncSigWordState_apply, encSyncSigWordStateFields, encChainSet]
 
-private theorem length_encFinFn_entry_le {n : ℕ} {α : Type} (enc : α ↪ List Bool)
-    (f : Fin n → α) (i : Fin n) :
-    (enc (f i)).length ≤ (encFinFn n enc f).length := by
-  rw [length_encFinFn]
-  have h := Finset.single_le_sum (f := fun j => 2 * (enc (f j)).length + 1)
-    (fun _ _ => Nat.zero_le _) (Finset.mem_univ i)
-  omega
-
-private theorem length_encNat_succ_le (r : ℕ) :
-    (encNat (r + 1)).length ≤ (encNat r).length + 1 := by
-  rw [encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_eq_bits_len, Nat.size_le]
-  have h := Nat.lt_size_self r
-  rw [pow_succ]
-  omega
-
-private theorem length_encFinFn_bool {n : ℕ} (f : Fin n → Bool) :
-    (encFinFn n encBool f).length = 3 * n := by
-  rw [length_encFinFn]
-  simp only [encBool_apply, List.length_singleton, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, smul_eq_mul, Nat.mul_comm]
-
-private theorem length_encFinFn_emptySet {n : ℕ} {α : Type} [DecidableEq α] (enc : α ↪ List Bool) :
-    (encFinFn n (encSortedFinset enc) fun _ => ∅).length = n := by
-  rw [length_encFinFn]
-  simp only [length_encSortedFinset_empty, mul_zero, zero_add, Finset.sum_const, Finset.card_univ,
-    Fintype.card_fin, smul_eq_mul, mul_one]
-
 private theorem length_honestOutbox_le {n : ℕ} (C : Finset (Fin n))
     (outbox : Fin n → Finset (SyncSigChain n (List Bool))) :
     2 * (encChainSet n (honestOutboxChains C outbox)).length + n ≤
@@ -528,7 +503,8 @@ private theorem length_stepInput_le {m : ℕ} (sender : Fin (m + 1)) (rounds : �
       have hq := length_syncSigPartyPort_query_sendRound_le i r chains
       rw [length_syncSigPartyPort_reply, length_encWordState, length_encWordState]
       dsimp only
-      rw [length_encFinFn_bool, length_encFinFn_bool]
+      rw [length_encFinFn_of_forall (m + 1) encBool _ (k := 1) (fun _ => rfl),
+        length_encFinFn_of_forall (m + 1) encBool _ (k := 1) (fun _ => rfl)]
       omega
     · rw [length_syncSigPartyPort_reply]
       exact ⟨by
@@ -567,7 +543,7 @@ private theorem length_stepBackdoor_le {m : ℕ} (sender : Fin (m + 1)) (rounds 
   | advanceRound =>
     dsimp only [SyncSigWordState.onBackdoor]
     split_ifs
-    · have hr := length_encNat_succ_le s.currentRound
+    · have hr := length_encNat_add_le s.currentRound 1
       have hh := length_honestOutbox_le s.corrupt s.outbox
       have hj : m + 1 ≤ (encFinFn (m + 1) (encChainSet (m + 1)) s.injected).length := by
         rw [length_encFinFn]
@@ -575,8 +551,10 @@ private theorem length_stepBackdoor_le {m : ℕ} (sender : Fin (m + 1)) (rounds 
           (Finset.sum_le_sum fun _ _ => Nat.le_add_left 1 _)
       rw [length_syncSigBackPort_reply, length_encWordState, length_encWordState]
       dsimp only
-      rw [length_encFinFn_bool, length_encFinFn_bool,
-        length_encFinFn_emptySet (enc := encSyncSigChain (m + 1))]
+      rw [length_encFinFn_of_forall (m + 1) encBool _ (k := 1) (fun _ => rfl),
+        length_encFinFn_of_forall (m + 1) encBool _ (k := 1) (fun _ => rfl),
+        length_encFinFn_of_forall (m + 1) (encChainSet (m + 1)) (fun _ => ∅)
+          (fun _ => length_encSortedFinset_empty _)]
       omega
     · rw [length_syncSigBackPort_reply]
       exact ⟨by
@@ -605,19 +583,32 @@ private theorem length_stepBackdoor_le {m : ℕ} (sender : Fin (m + 1)) (rounds 
       eg (encSyncSigChain n) :=
   (hm.prod hs).of_enc_eq fun _ => rfl
 
-private theorem dropLast_eq_rev_tail_rev {α : Type} (l : List α) :
-    l.dropLast = l.reverse.tail.reverse := by
-  induction l using List.reverseRecOn with
-  | nil => rfl
-  | append_singleton xs x => simp
+private abbrev PartyArg (m : ℕ) : Type :=
+  (Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1)
 
-@[local fun_prop] private theorem computable_head?_fin {m : ℕ} {γ : Type} {eg : γ ↪ List Bool}
-    {l : γ → List (Fin (m + 1))}
-    (hl : ComputableInPolyTime l eg (encList (encFinEnum (Fin (m + 1))))) :
-    ComputableInPolyTime (fun x => (l x).head?) eg (encSilentOption (encFinEnum (Fin (m + 1)))) :=
-  (show ComputableInPolyTime (fun x => if (l x).isEmpty then none else some ((l x).headD 0))
-      eg (encSilentOption (encFinEnum (Fin (m + 1)))) by realize_ppt).of_enc_eq fun x => by
-    cases l x <;> rfl
+private abbrev BackArg (m : ℕ) : Type :=
+  SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1)
+
+private abbrev encBackArg (m : ℕ) : BackArg m ↪ List Bool :=
+  encProd (syncSigBackPort (m + 1)).query (encSyncSigWordState m)
+
+private abbrev encBackRes (m : ℕ) :
+    SyncSigBackR (m + 1) (List Bool) × SyncSigWordState (m + 1) ↪ List Bool :=
+  encProd (syncSigBackPort (m + 1)).reply (encSyncSigWordState m)
+
+@[local fun_prop] private theorem computable_state_ready {m : ℕ} {γ : Type} {eg : γ ↪ List Bool}
+    {s : γ → SyncSigWordState (m + 1)} {i : γ → Fin (m + 1)}
+    (hs : ComputableInPolyTime s eg (encSyncSigWordState m))
+    (hi : ComputableInPolyTime i eg (encFinEnum (Fin (m + 1)))) :
+    ComputableInPolyTime (fun x => (s x).ready (i x)) eg encBool :=
+  .finFn_apply' (by realize_ppt) hi
+
+@[local fun_prop] private theorem computable_state_signed {m : ℕ} {γ : Type} {eg : γ ↪ List Bool}
+    {s : γ → SyncSigWordState (m + 1)} {i : γ → Fin (m + 1)}
+    (hs : ComputableInPolyTime s eg (encSyncSigWordState m))
+    (hi : ComputableInPolyTime i eg (encFinEnum (Fin (m + 1)))) :
+    ComputableInPolyTime (fun x => (s x).signed (i x)) eg (encSortedFinset encBits) :=
+  .finFn_apply' (by realize_ppt) hi
 
 private theorem computable_canSendChain {m : ℕ} (sender : Fin (m + 1)) :
     ComputableInPolyTime
@@ -630,19 +621,19 @@ private theorem computable_canSendChain {m : ℕ} (sender : Fin (m + 1)) :
   have _ : ComputableInPolyTime
       (fun p : (SyncSigWordState (m + 1) × Fin (m + 1)) × SyncSigChain (m + 1) (List Bool) =>
         p.1.1.prevInjected p.1.2) E (encChainSet (m + 1)) :=
-    ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
+    .finFn_apply' (by realize_ppt) (by realize_ppt)
   have h : ComputableInPolyTime
       (fun p : (SyncSigWordState (m + 1) × Fin (m + 1)) × SyncSigChain (m + 1) (List Bool) =>
-        if p.1.1.currentRound = 0 then
-          decide (p.1.2 = sender ∧ p.2.signers = [sender])
+        if p.1.1.currentRound = 0 then decide (p.1.2 = sender ∧ p.2.signers = [sender])
         else
           let dl := p.2.signers.reverse.tail.reverse
           decide (p.2.signers.reverse.head? = some p.1.2 ∧ p.1.2 ∉ dl ∧
             { msg := p.2.msg, signers := dl } ∈ p.1.1.prevHonest ∪ p.1.1.prevInjected p.1.2))
       E encBool := by realize_ppt
   refine h.of_enc_eq fun ⟨⟨s, i⟩, ch⟩ => congrArg encBool ?_
-  simp only [SyncSigWordState.canSendChain, SyncSigWordState.prevInbox, List.head?_reverse,
-    dropLast_eq_rev_tail_rev]
+  by_cases hr : s.currentRound = 0 <;>
+    simp [SyncSigWordState.canSendChain, SyncSigWordState.prevInbox, hr, List.head?_reverse,
+      List.tail_reverse, List.reverse_reverse]
 
 private theorem computable_isValid {m : ℕ} (sender : Fin (m + 1)) :
     ComputableInPolyTime
@@ -650,29 +641,20 @@ private theorem computable_isValid {m : ℕ} (sender : Fin (m + 1)) :
         p.2.isValid sender p.1.corrupt p.1.signed p.1.currentRound)
       (encProd (encSyncSigWordState m) (encSyncSigChain (m + 1))) encBool := by
   let E := encProd (encSyncSigWordState m) (encSyncSigChain (m + 1))
+  have _ := ComputableInPolyTime.decide_nodup (encIn := E)
+    (list := fun p : SyncSigWordState (m + 1) × SyncSigChain (m + 1) (List Bool) => p.2.signers)
+    (by realize_ppt)
   have _ : ComputableInPolyTime
-      (fun p : SyncSigWordState (m + 1) × SyncSigChain (m + 1) (List Bool) =>
-        decide p.2.signers.Nodup) E encBool :=
-    ComputableInPolyTime.decide_nodup (by realize_ppt)
+      (fun p : SyncSigWordState (m + 1) × SyncSigChain (m + 1) (List Bool) => p.2.signers.length)
+      E encNat := ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
   have _ : ComputableInPolyTime
-      (fun p : SyncSigWordState (m + 1) × SyncSigChain (m + 1) (List Bool) =>
-        p.2.signers.length) E encNat :=
-    ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
-  have hall : ComputableInPolyTime
       (fun p : SyncSigWordState (m + 1) × SyncSigChain (m + 1) (List Bool) =>
         p.2.signers.all fun q => decide (q ∈ p.1.corrupt) || decide (p.2.msg ∈ p.1.signed q))
       E encBool :=
     ComputableInPolyTime.allWith
       (test := fun z : (SyncSigWordState (m + 1) × SyncSigChain (m + 1) (List Bool)) ×
-          Fin (m + 1) => decide (z.2 ∈ z.1.1.corrupt) || decide (z.1.2.msg ∈ z.1.1.signed z.2))
-      (by
-        have _ : ComputableInPolyTime
-            (fun z : (SyncSigWordState (m + 1) × SyncSigChain (m + 1) (List Bool)) ×
-                Fin (m + 1) => z.1.1.signed z.2)
-            (encProd E (encFinEnum (Fin (m + 1)))) (encSortedFinset encBits) :=
-          ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
-        realize_ppt)
-      .id' (by realize_ppt)
+        Fin (m + 1) => decide (z.2 ∈ z.1.1.corrupt) || decide (z.1.2.msg ∈ z.1.1.signed z.2))
+      (by realize_ppt) .id' (by realize_ppt)
   realize_ppt [SyncSigChain.isValid]
 
 private theorem computable_honestOutbox {m : ℕ} :
@@ -680,122 +662,70 @@ private theorem computable_honestOutbox {m : ℕ} :
       (fun s : SyncSigWordState (m + 1) => honestOutboxChains s.corrupt s.outbox)
       (encSyncSigWordState m) (encChainSet (m + 1)) := by
   have hflat : ComputableInPolyTime
-      (fun s : SyncSigWordState (m + 1) =>
-        (List.finRange (m + 1)).flatMap fun p =>
-          if p ∈ s.corrupt then [] else sortedFinsetList (encSyncSigChain (m + 1)) (s.outbox p))
+      (fun s : SyncSigWordState (m + 1) => (List.finRange (m + 1)).flatMap fun p =>
+        if p ∈ s.corrupt then [] else sortedFinsetList (encSyncSigChain (m + 1)) (s.outbox p))
       (encSyncSigWordState m) (encList (encSyncSigChain (m + 1))) :=
-    ComputableInPolyTime.flatMapConst (List.finRange (m + 1)) fun p _ => by realize_ppt
+    .flatMapConst (List.finRange (m + 1)) fun _ _ => by realize_ppt
   refine (computable_sortedFinset_ofList hflat).of_enc_eq fun s =>
-    congrArg (encChainSet (m + 1)) (Finset.ext fun ch => ?_)
+    congrArg (encChainSet (m + 1)) (Finset.ext fun _ => ?_)
   simp only [List.mem_toFinset, List.mem_flatMap, List.mem_finRange, true_and,
     mem_honestOutboxChains_iff]
-  refine exists_congr fun p => ?_
-  by_cases hpc : p ∈ s.corrupt <;> simp [hpc]
+  exact exists_congr fun p => by by_cases hpc : p ∈ s.corrupt <;> simp [hpc]
 
 private theorem computable_sendBranch {m : ℕ} (sender : Fin (m + 1)) (rounds : ℕ) :
     ComputableInPolyTime
-      (fun q : ((Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1)) ×
-          (ℕ × Finset (SyncSigChain (m + 1) (List Bool))) =>
-        let s := q.1.2
-        let i := q.1.1.1
-        if i ∉ s.corrupt ∧ q.2.1 = s.currentRound ∧ s.currentRound < rounds ∧ s.ready i = false
-        then
-          let vc := q.2.2.filter fun ch => s.canSendChain sender i ch = true
-          (some .ack,
-            { s with
-              signed := Function.update s.signed i (vc.image SyncSigChain.msg ∪ s.signed i)
-              ready := Function.update s.ready i true
-              outbox := Function.update s.outbox i vc })
-        else (some .ack, s))
+      (fun q : PartyArg m × (ℕ × Finset (SyncSigChain (m + 1) (List Bool))) =>
+        q.1.2.onInput sender rounds q.1.1.1 (.sendRound q.2.1 q.2.2))
       (encProd (encProd (syncSigPartyPort (m + 1)).query (encSyncSigWordState m))
         (encProd encNat (encChainSet (m + 1))))
       (encProd (syncSigPartyPort (m + 1)).reply (encSyncSigWordState m)) := by
   let E := encProd (encProd (syncSigPartyPort (m + 1)).query (encSyncSigWordState m))
     (encProd encNat (encChainSet (m + 1)))
-  have harg : ComputableInPolyTime
-      (fun p : (((Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1)) ×
-          (ℕ × Finset (SyncSigChain (m + 1) (List Bool)))) × SyncSigChain (m + 1) (List Bool) =>
-        ((p.1.1.2, p.1.1.1.1), p.2))
-      (encProd E (encSyncSigChain (m + 1)))
-      (encProd (encProd (encSyncSigWordState m) (encFinEnum (Fin (m + 1))))
-        (encSyncSigChain (m + 1))) := by realize_ppt
   have hvc : ComputableInPolyTime
-      (fun q : ((Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1)) ×
-          (ℕ × Finset (SyncSigChain (m + 1) (List Bool))) =>
+      (fun q : PartyArg m × (ℕ × Finset (SyncSigChain (m + 1) (List Bool))) =>
         q.2.2.filter fun ch => q.1.2.canSendChain sender q.1.1.1 ch = true)
       E (encChainSet (m + 1)) :=
     computable_sortedFinset_filter
-      (ComputableInPolyTime.snd'
-        (ComputableInPolyTime.snd _ (encProd encNat (encChainSet (m + 1)))))
-      ((computable_canSendChain sender).comp harg)
+      ((ComputableInPolyTime.snd _ (encProd encNat (encChainSet (m + 1)))).snd')
+      ((computable_canSendChain sender).comp (by realize_ppt : ComputableInPolyTime
+        (fun p : (PartyArg m × (ℕ × Finset (SyncSigChain (m + 1) (List Bool)))) ×
+            SyncSigChain (m + 1) (List Bool) => ((p.1.1.2, p.1.1.1.1), p.2))
+        (encProd E (encSyncSigChain (m + 1))) _))
   have _ : ComputableInPolyTime
-      (fun q : ((Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1)) ×
-          (ℕ × Finset (SyncSigChain (m + 1) (List Bool))) =>
+      (fun q : PartyArg m × (ℕ × Finset (SyncSigChain (m + 1) (List Bool))) =>
         (q.2.2.filter fun ch => q.1.2.canSendChain sender q.1.1.1 ch = true).image
-          SyncSigChain.msg)
-      E (encSortedFinset encBits) :=
+          SyncSigChain.msg) E (encSortedFinset encBits) :=
     computable_sortedFinset_image hvc (by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun q : ((Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1)) ×
-          (ℕ × Finset (SyncSigChain (m + 1) (List Bool))) => q.1.2.ready q.1.1.1) E encBool :=
-    ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun q : ((Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1)) ×
-          (ℕ × Finset (SyncSigChain (m + 1) (List Bool))) => q.1.2.signed q.1.1.1)
-      E (encSortedFinset encBits) :=
-    ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
-  realize_ppt
+  realize_ppt [SyncSigWordState.onInput]
 
 private theorem computable_stepInput {m : ℕ} (sender : Fin (m + 1)) (rounds : ℕ) :
     ComputableInPolyTime
-      (fun p : (Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1) =>
-        p.2.onInput sender rounds p.1.1 p.1.2)
+      (fun p : PartyArg m => p.2.onInput sender rounds p.1.1 p.1.2)
       (encProd (syncSigPartyPort (m + 1)).query (encSyncSigWordState m))
       (encProd (syncSigPartyPort (m + 1)).reply (encSyncSigWordState m)) := by
   let E := encProd (syncSigPartyPort (m + 1)).query (encSyncSigWordState m)
   have heq : ComputableInPolyTime (syncSigInEquiv (m + 1)) (syncSigInPort (m + 1)).query
       (encSilentOption (encProd encNat (encChainSet (m + 1)))) := .of_eq fun _ => rfl
-  have hout : ComputableInPolyTime
-      (fun o : Option (ℕ × Finset (SyncSigChain (m + 1) (List Bool))) =>
-        (syncSigOutEquiv (m + 1)).symm o)
+  have _ : ComputableInPolyTime (syncSigOutEquiv (m + 1)).symm
       (encSilentOption (encProd encNat (encChainSet (m + 1))))
       (syncSigInPort (m + 1)).reply := .of_eq fun _ => by simp [syncSigInPort]
   have hread : ComputableInPolyTime
-      (fun p : (Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1) =>
-        (some ((syncSigOutEquiv (m + 1)).symm (some (p.2.currentRound,
-          if p.2.currentRound = 0 then ∅ else p.2.prevHonest ∪ p.2.prevInjected p.1.1))), p.2))
+      (fun p : PartyArg m => (some ((syncSigOutEquiv (m + 1)).symm (some (p.2.currentRound,
+        if p.2.currentRound = 0 then ∅ else p.2.prevHonest ∪ p.2.prevInjected p.1.1))), p.2))
       E (encProd (syncSigPartyPort (m + 1)).reply (encSyncSigWordState m)) := by
-    have _ : ComputableInPolyTime
-        (fun p : (Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1) =>
-          p.2.prevInjected p.1.1) E (encChainSet (m + 1)) :=
-      ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
+    have _ : ComputableInPolyTime (fun p : PartyArg m => p.2.prevInjected p.1.1) E
+        (encChainSet (m + 1)) := .finFn_apply' (by realize_ppt) (by realize_ppt)
     realize_ppt
-  have hkey : ComputableInPolyTime
-      (fun p : (Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1) =>
-        syncSigInEquiv (m + 1) p.1.2)
-      E (encSilentOption (encProd encNat (encChainSet (m + 1)))) :=
-    heq.comp ((ComputableInPolyTime.fst (syncSigPartyPort (m + 1)).query
-      (encSyncSigWordState m)).snd')
+  have hkey := heq.comp ((ComputableInPolyTime.fst (syncSigPartyPort (m + 1)).query
+    (encSyncSigWordState m)).snd')
   have helim := hkey.optionElimWithInput
-    (body := fun (p : (Fin (m + 1) × SyncSigIn (m + 1) (List Bool)) × SyncSigWordState (m + 1))
-        (rc : ℕ × Finset (SyncSigChain (m + 1) (List Bool))) =>
-      let s := p.2
-      let i := p.1.1
-      if i ∉ s.corrupt ∧ rc.1 = s.currentRound ∧ s.currentRound < rounds ∧ s.ready i = false
-      then
-        let vc := rc.2.filter fun ch => s.canSendChain sender i ch = true
-        (some .ack,
-          { s with
-            signed := Function.update s.signed i (vc.image SyncSigChain.msg ∪ s.signed i)
-            ready := Function.update s.ready i true
-            outbox := Function.update s.outbox i vc })
-      else (some .ack, s))
+    (body := fun p rc => p.2.onInput sender rounds p.1.1 (.sendRound rc.1 rc.2))
     hread (computable_sendBranch sender rounds)
   exact helim.of_enc_eq fun ⟨⟨_, x⟩, _⟩ => by cases x <;> rfl
 
 private theorem computable_advBranch {m : ℕ} (rounds : ℕ) :
     ComputableInPolyTime
-      (fun p : SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1) =>
+      (fun p : BackArg m =>
         let s := p.2
         if decide (s.currentRound < rounds) &&
             (List.finRange (m + 1)).all fun i => decide (i ∈ s.corrupt) || s.ready i then
@@ -804,8 +734,7 @@ private theorem computable_advBranch {m : ℕ} (rounds : ℕ) :
             injected := fun _ => ∅, prevHonest := honestOutboxChains s.corrupt s.outbox,
             prevInjected := s.injected })
         else (.advanced false, s))
-      (encProd (syncSigBackPort (m + 1)).query (encSyncSigWordState m))
-      (encProd (syncSigBackPort (m + 1)).reply (encSyncSigWordState m)) := by
+      (encBackArg m) (encBackRes m) := by
   have _ := computable_honestOutbox (m := m)
   have _ : ComputableInPolyTime
       (fun s : SyncSigWordState (m + 1) =>
@@ -813,128 +742,69 @@ private theorem computable_advBranch {m : ℕ} (rounds : ℕ) :
       (encSyncSigWordState m) encBool :=
     ComputableInPolyTime.allWith
       (test := fun z : SyncSigWordState (m + 1) × Fin (m + 1) =>
-        decide (z.2 ∈ z.1.corrupt) || z.1.ready z.2)
-      (by
-        have _ : ComputableInPolyTime (fun z : SyncSigWordState (m + 1) × Fin (m + 1) =>
-            z.1.ready z.2) (encProd (encSyncSigWordState m) (encFinEnum (Fin (m + 1)))) encBool :=
-          ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
-        realize_ppt) .id' (.const _)
+        decide (z.2 ∈ z.1.corrupt) || z.1.ready z.2) (by realize_ppt) .id' (.const _)
   realize_ppt
 
-private theorem computable_inspectBranch {m : ℕ} :
+private theorem computable_inspectBranch {m : ℕ} (sender : Fin (m + 1)) (rounds : ℕ) :
     ComputableInPolyTime
-      (fun q : (SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1)) × Fin (m + 1) =>
-        ((syncSigBackREquiv (m + 1)).symm (.inl (q.1.2.currentRound, q.1.2.ready q.2,
-          q.1.2.outbox q.2)), q.1.2))
-      (encProd (encProd (syncSigBackPort (m + 1)).query (encSyncSigWordState m))
-        (encFinEnum (Fin (m + 1))))
-      (encProd (syncSigBackPort (m + 1)).reply (encSyncSigWordState m)) := by
-  let E := encProd (encProd (syncSigBackPort (m + 1)).query (encSyncSigWordState m))
-    (encFinEnum (Fin (m + 1)))
-  let ER := encSum (encProd encNat (encProd encBool (encChainSet (m + 1)))) (encSum encBool encBool)
-  have _ : ComputableInPolyTime (syncSigBackREquiv (m + 1)).symm ER
-      (syncSigBackPort (m + 1)).reply := .of_eq fun _ => by simp [syncSigBackPort, ER, encChainSet]
-  have _ : ComputableInPolyTime
-      (fun q : (SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1)) × Fin (m + 1) =>
-        q.1.2.ready q.2) E encBool :=
-    ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
-  have _ : ComputableInPolyTime
-      (fun q : (SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1)) × Fin (m + 1) =>
-        q.1.2.outbox q.2) E (encChainSet (m + 1)) :=
-    ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
-  realize_ppt
+      (fun q : BackArg m × Fin (m + 1) => q.1.2.onBackdoor sender rounds (.inspectParty q.2))
+      (encProd (encBackArg m) (encFinEnum (Fin (m + 1)))) (encBackRes m) := by
+  have _ : ComputableInPolyTime (syncSigBackREquiv (m + 1)).symm
+      (encSum (encProd encNat (encProd encBool (encChainSet (m + 1)))) (encSum encBool encBool))
+      (syncSigBackPort (m + 1)).reply := .of_eq fun _ => by simp [syncSigBackPort, encChainSet]
+  have _ : ComputableInPolyTime (fun q : BackArg m × Fin (m + 1) => q.1.2.outbox q.2)
+      (encProd (encBackArg m) (encFinEnum (Fin (m + 1)))) (encChainSet (m + 1)) :=
+    .finFn_apply' (by realize_ppt) (by realize_ppt)
+  exact (show ComputableInPolyTime (fun q : BackArg m × Fin (m + 1) =>
+      ((syncSigBackREquiv (m + 1)).symm (.inl (q.1.2.currentRound, q.1.2.ready q.2,
+        q.1.2.outbox q.2)), q.1.2))
+    (encProd (encBackArg m) (encFinEnum (Fin (m + 1)))) (encBackRes m) by realize_ppt).of_enc_eq
+      fun _ => rfl
 
 private theorem computable_injectBranch {m : ℕ} (sender : Fin (m + 1)) (rounds : ℕ) :
     ComputableInPolyTime
-      (fun q : (SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1)) ×
-          (Fin (m + 1) × SyncSigChain (m + 1) (List Bool)) =>
-        let s := q.1.2
-        if s.corrupt.Nonempty ∧ s.currentRound < rounds ∧
-            q.2.2.isValid sender s.corrupt s.signed s.currentRound = true then
-          (.injected true, { s with
-            injected := Function.update s.injected q.2.1 (insert q.2.2 (s.injected q.2.1)) })
-        else (.injected false, s))
-      (encProd (encProd (syncSigBackPort (m + 1)).query (encSyncSigWordState m))
-        (encProd (encFinEnum (Fin (m + 1))) (encSyncSigChain (m + 1))))
-      (encProd (syncSigBackPort (m + 1)).reply (encSyncSigWordState m)) := by
-  let E := encProd (encProd (syncSigBackPort (m + 1)).query (encSyncSigWordState m))
-    (encProd (encFinEnum (Fin (m + 1))) (encSyncSigChain (m + 1)))
+      (fun q : BackArg m × (Fin (m + 1) × SyncSigChain (m + 1) (List Bool)) =>
+        q.1.2.onBackdoor sender rounds (.inject q.2.1 q.2.2))
+      (encProd (encBackArg m) (encProd (encFinEnum (Fin (m + 1))) (encSyncSigChain (m + 1))))
+      (encBackRes m) := by
   have _ := computable_isValid sender
   have _ : ComputableInPolyTime (fun s : SyncSigWordState (m + 1) => decide s.corrupt.Nonempty)
       (encSyncSigWordState m) encBool :=
     (show ComputableInPolyTime (fun s : SyncSigWordState (m + 1) =>
         !(sortedFinsetList (encFinEnum (Fin (m + 1))) s.corrupt).isEmpty)
-        (encSyncSigWordState m) encBool by realize_ppt).of_enc_eq fun s => congrArg encBool <| by
-      rw [Bool.eq_iff_iff, decide_eq_true_iff, Bool.not_eq_true',
-        List.isEmpty_eq_false_iff_exists_mem]
-      exact ⟨fun ⟨a, ha⟩ => ⟨a, (mem_sortedFinsetList _ _ _).mpr ha⟩,
-        fun ⟨a, ha⟩ => ⟨a, (mem_sortedFinsetList _ _ _).mp ha⟩⟩
+        (encSyncSigWordState m) encBool by realize_ppt).of_enc_eq fun _ => congrArg encBool <| by
+      rw [Bool.eq_iff_iff, Bool.not_eq_true', List.isEmpty_eq_false_iff_exists_mem,
+        decide_eq_true_iff, Finset.Nonempty]
+      simp only [mem_sortedFinsetList]
   have _ : ComputableInPolyTime
-      (fun q : (SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1)) ×
-          (Fin (m + 1) × SyncSigChain (m + 1) (List Bool)) => q.1.2.injected q.2.1)
-      E (encChainSet (m + 1)) :=
-    ComputableInPolyTime.finFn_apply' (by realize_ppt) (by realize_ppt)
-  realize_ppt
+      (fun q : BackArg m × (Fin (m + 1) × SyncSigChain (m + 1) (List Bool)) => q.1.2.injected q.2.1)
+      (encProd (encBackArg m) (encProd (encFinEnum (Fin (m + 1))) (encSyncSigChain (m + 1))))
+      (encChainSet (m + 1)) := .finFn_apply' (by realize_ppt) (by realize_ppt)
+  realize_ppt [SyncSigWordState.onBackdoor]
 
 private theorem computable_stepBackdoor {m : ℕ} (sender : Fin (m + 1)) (rounds : ℕ) :
-    ComputableInPolyTime
-      (fun p : SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1) =>
-        p.2.onBackdoor sender rounds p.1)
-      (encProd (syncSigBackPort (m + 1)).query (encSyncSigWordState m))
-      (encProd (syncSigBackPort (m + 1)).reply (encSyncSigWordState m)) := by
+    ComputableInPolyTime (fun p : BackArg m => p.2.onBackdoor sender rounds p.1)
+      (encBackArg m) (encBackRes m) := by
+  let inspect (p : BackArg m) (i : Fin (m + 1)) := p.2.onBackdoor sender rounds (.inspectParty i)
+  let inject (p : BackArg m) (ic : Fin (m + 1) × SyncSigChain (m + 1) (List Bool)) :=
+    p.2.onBackdoor sender rounds (.inject ic.1 ic.2)
   have heq : ComputableInPolyTime (syncSigBackQEquiv (m + 1)) (syncSigBackPort (m + 1)).query
       (encSilentOption (encSum (encFinEnum (Fin (m + 1)))
         (encProd (encFinEnum (Fin (m + 1))) (encSyncSigChain (m + 1))))) := .of_eq fun _ => rfl
-  have hkey : ComputableInPolyTime
-      (fun p : SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1) =>
-        syncSigBackQEquiv (m + 1) p.1)
-      (encProd (syncSigBackPort (m + 1)).query (encSyncSigWordState m))
-      (encSilentOption (encSum (encFinEnum (Fin (m + 1)))
-        (encProd (encFinEnum (Fin (m + 1))) (encSyncSigChain (m + 1))))) :=
-    heq.comp (ComputableInPolyTime.fst _ _)
-  have hbody := ComputableInPolyTime.sumElimSnd
-    (left := fun (p : SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1))
-        (i : Fin (m + 1)) =>
-      ((syncSigBackREquiv (m + 1)).symm (.inl (p.2.currentRound, p.2.ready i, p.2.outbox i)),
-        p.2))
-    (right := fun (p : SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1))
-        (ic : Fin (m + 1) × SyncSigChain (m + 1) (List Bool)) =>
-      let s := p.2
-      if s.corrupt.Nonempty ∧ s.currentRound < rounds ∧
-          ic.2.isValid sender s.corrupt s.signed s.currentRound = true then
-        (.injected true, { s with
-          injected := Function.update s.injected ic.1 (insert ic.2 (s.injected ic.1)) })
-      else (.injected false, s))
-    computable_inspectBranch (computable_injectBranch sender rounds)
-  have helim := hkey.optionElimWithInput
-    (body := fun (p : SyncSigBackQ (m + 1) (List Bool) × SyncSigWordState (m + 1))
-        (u : Fin (m + 1) ⊕ (Fin (m + 1) × SyncSigChain (m + 1) (List Bool))) =>
-      Sum.elim
-        (fun i => ((syncSigBackREquiv (m + 1)).symm
-          (.inl (p.2.currentRound, p.2.ready i, p.2.outbox i)), p.2))
-        (fun ic =>
-          let s := p.2
-          if s.corrupt.Nonempty ∧ s.currentRound < rounds ∧
-              ic.2.isValid sender s.corrupt s.signed s.currentRound = true then
-            (.injected true, { s with
-              injected := Function.update s.injected ic.1 (insert ic.2 (s.injected ic.1)) })
-          else (.injected false, s)) u)
-    (computable_advBranch rounds) hbody
+  have hbody := ComputableInPolyTime.sumElimSnd (left := inspect) (right := inject)
+    (computable_inspectBranch sender rounds) (computable_injectBranch sender rounds)
+  have helim := (heq.comp (ComputableInPolyTime.fst _ (encSyncSigWordState m))).optionElimWithInput
+    (body := fun p u => u.elim (inspect p) (inject p)) (computable_advBranch rounds) hbody
   refine helim.of_enc_eq fun ⟨q, s⟩ => congrArg _ ?_
   cases q with
-  | inspectParty _ => rfl
-  | inject _ _ => rfl
+  | inspectParty _ | inject _ _ => rfl
   | advanceRound =>
-    dsimp only [Function.comp_def, syncSigBackQEquiv, Equiv.coe_fn_mk, Option.elim,
-      SyncSigWordState.onBackdoor]
     have hiff : (decide (s.currentRound < rounds) &&
         (List.finRange (m + 1)).all fun i => decide (i ∈ s.corrupt) || s.ready i) = true ↔
         s.currentRound < rounds ∧ ∀ i : Fin (m + 1), i ∉ s.corrupt → s.ready i = true := by
       simp [or_iff_not_imp_left]
-    by_cases hc : s.currentRound < rounds ∧ ∀ i : Fin (m + 1), i ∉ s.corrupt → s.ready i = true
-    · simp only [iff_true_intro hc, hiff.mpr hc, ↓reduceIte]
-    · simp only [iff_false_intro hc, Bool.eq_false_iff.mpr (mt hiff.mp hc), Bool.false_eq_true,
-        ↓reduceIte]
+    simp only [Function.comp_def, syncSigBackQEquiv, Equiv.coe_fn_mk, Option.elim,
+      SyncSigWordState.onBackdoor, hiff]
 
 /-! ### Uniform strict-PPT certificate and `StepPolyBounded` -/
 
