@@ -8,10 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.WordState
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.AdaptiveComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSession
+import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionRealize
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Tactic.RealizePPT
@@ -1283,5 +1285,460 @@ example (C : Finset (Fin 2))
   DynHybridProtocol.IsPPT.absorbDynHybrid Decoder.nat C
     (WordPort.computable_partyIndex fotBitsIn)
     hZ (stringOTHybrid_isPPT hlen) (stringOTHybrid_isReplyBounded hlenP)
+
+/-! ### 7. Word-state dynamic-SID certificates and `ConcreteEmulates` / `EmulatesOn` witnesses -/
+
+/-- Round-trip and executable duplicate-key first-match update checks for `assocTableCodec` and
+`Cslib.ForMathlib.List.upsertAssoc`. -/
+example :
+    let c := assocTableCodec Decoder.unary (WordCodec.ofDecoder Decoder.bool)
+    c.decode (c.enc []) = [] ∧
+    c.decode (c.enc [(0, false), (2, true), (0, true)]) = [(0, false), (2, true), (0, true)] ∧
+    Cslib.ForMathlib.List.upsertAssoc 0 true [(0, false), (2, true), (0, false)] =
+      [(0, true), (2, true), (0, false)] ∧
+    Cslib.ForMathlib.List.upsertAssoc 1 true [(0, false)] = [(0, false), (1, true)] :=
+  ⟨WordCodec.decode_enc _ [], WordCodec.decode_enc _ _, by decide, by decide⟩
+
+private noncomputable abbrev dynTestOuterNet :
+    WordPort (RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)) :=
+  dynOuterNetPort Decoder.unary party2Bool unitPort party2Bool unitPort
+
+private noncomputable def dynTestReplyCap : ℕ :=
+  (Finset.univ.sup fun r : Option Bool => (party2Bool.reply r).length) +
+    (Finset.univ.sup fun r : RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit) =>
+      (dynTestOuterNet.reply r).length)
+
+private theorem dynTest_execReplyBoundedOn
+    (X : Protocol 2 Bool Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit))
+      (Unit ⊕ RoutedNetR Bool Unit))
+    (A : ExecAdversary 2 Bool Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit))
+      (Unit ⊕ RoutedNetR Bool Unit)
+      (RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)))
+      (RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit)))
+    (κ : ℕ) (C : Finset (Fin 2)) :
+    Computational.ExecReplyBoundedOn party2Bool dynTestOuterNet X A κ C dynTestReplyCap := by
+  refine Computational.execReplyBoundedOn_of_forall X A κ C fun q r => ?_
+  rcases q with _ | _
+  · exact (Finset.le_sup (f := fun o : Option Bool => (party2Bool.reply o).length)
+      (Finset.mem_univ r)).trans (Nat.le_add_right _ _)
+  · exact (Finset.le_sup
+      (f := fun o : RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit) =>
+        (dynTestOuterNet.reply o).length)
+      (Finset.mem_univ r)).trans (Nat.le_add_left _ _)
+
+private theorem queryDynHybrid_isBounded : ∀ κ C, (queryDynHybrid κ C).IsBounded 1 := fun _ _ =>
+  ⟨(OracleComp.IsCostBounded.pure _ 0).mono (by omega), fun q _ => by
+    rcases q with ⟨_, _⟩ | ⟨⟩
+    · exact OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by simp, fun _ =>
+        (OracleComp.IsCostBounded.pure _ 0).mono (by simp)⟩
+    · exact (OracleComp.IsCostBounded.pure _ 0).mono (by omega)⟩
+
+private theorem queryDynHybrid_polyBounded : queryDynHybrid.PolyBounded 1 := fun κ C => by
+  simpa only [Polynomial.eval_one] using queryDynHybrid_isBounded κ C
+
+private theorem idleProto2_isBounded :
+    ∀ κ C, (idleProto (n := 2) Bool Bool Unit Unit () κ C).IsBounded 0 := fun _ _ =>
+  ⟨.pure _ 0, fun q _ => by rcases q with _ | _ <;> exact .pure _ 0⟩
+
+private theorem probeDynEnv_polyBounded : probeDynEnv.PolyBounded 1 := fun _ _ =>
+  OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by simp, fun _ =>
+    (OracleComp.IsCostBounded.pure _ 0).mono (by simp)⟩
+
+private theorem execMachine_idleProto2_dummy (C : Finset (Fin 2)) :
+    let π := idleProto (n := 2) Bool Bool Unit Unit ()
+    let S := dummyAdversary 2 (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit)
+    let iE := WordInterface.exec party2Bool (WordPort.sum party2Bool unitPort)
+    SSP.Package.IsPPT (fun κ => execMachine π S κ C) WordInterface.empty iE ∧
+      SSP.Package.IsReplyBounded (fun κ => execMachine π S κ C) WordInterface.empty iE := by
+  let subNet := WordPort.sum party2Bool unitPort
+  have hparty2 := computable_partyPort_fst 2 Bool Bool Decoder.bool Decoder.bool
+  have hπ := idleProto_isPPT (n := 2) Bool Bool Unit Unit () party2Bool unitPort
+  have hπR := idleProto_replyBounded (n := 2) Bool Bool Unit Unit () party2Bool unitPort
+  have hS := Adversary.isPPT_dummyAdversary 2 subNet
+  have hSR := Machine.isReplyBounded_id (n := 2) (WordInterface.net subNet)
+  exact ⟨(hS.liftAdversary.comp_of_replyBounded_subsingleton (hπ.corruptRouter hparty2)
+      hπR.routeCorrupt (fun _ _ => inferInstanceAs (Subsingleton Unit))).toPackage C,
+    ((hSR.liftRight (iL := WordInterface.net party2Bool)).comp hπR.routeCorrupt).toPackage C⟩
+
+/-- Concrete `SID = ℕ` witnesses for `composeDynWord` and `dynHybridSimWord` strict-PPT,
+reply-bound, call-budget, codec, and exact `exec` equivalence theorems (covering both
+`composeDynWord_isPPT_of_replyBounded` and `composeDynWord_isPPT_of_stepPolyBounded`). -/
+example (C : Finset (Fin 2)) :
+    let π := idleProto (n := 2) Bool Bool Unit Unit ()
+    let S := dummyAdversary 2 (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit)
+    let subNet := WordPort.sum party2Bool unitPort
+    let dynNet := WordPort.dynNet Decoder.unary unitPort subNet
+    (composeDynWord queryDynHybrid π).IsPPT party2Bool dynNet ∧
+    Machine.IsReplyBounded (composeDyn queryDynHybrid π) WordInterface.empty
+      (WordInterface.protocol party2Bool dynNet) ∧
+    Machine.IsReplyBounded (composeDynWord queryDynHybrid π) WordInterface.empty
+      (WordInterface.protocol party2Bool dynNet) ∧
+    (composeDynWord queryDynHybrid π).PolyBounded ((1 + 1) * (2 * 0 + 1) + 2 * 0) ∧
+    (dynHybridSimWord (SID := ℕ) (In := Bool) (Out := Bool) (NetQ := Unit) (NetR := Unit)
+      S).IsPPT dynTestOuterNet dynTestOuterNet ∧
+    (compSim (dynHybridSimWord S) (dummyAdversary 2 _ _)).IsPPT
+      dynTestOuterNet dynTestOuterNet ∧
+    Machine.IsReplyBounded
+      (dynHybridSim (SID := ℕ) (In := Bool) (Out := Bool) (NetQ := Unit) (NetR := Unit) S)
+      (WordInterface.net dynTestOuterNet) (WordInterface.net dynTestOuterNet) ∧
+    Machine.IsReplyBounded
+      (dynHybridSimWord (SID := ℕ) (In := Bool) (Out := Bool) (NetQ := Unit) (NetR := Unit) S)
+      (WordInterface.net dynTestOuterNet) (WordInterface.net dynTestOuterNet) ∧
+    (dynHybridSimWord (SID := ℕ) (In := Bool) (Out := Bool) (NetQ := Unit) (NetR := Unit)
+      S).PolyBounded (2 * 1 + 1) ∧
+    exec (composeDynWord queryDynHybrid π) (dynHybridSimWord S) C probeDynEnv 0 [] =
+      exec (composeDyn queryDynHybrid π) (dynHybridSim S) C probeDynEnv 0 [] := by
+  let π := idleProto (n := 2) Bool Bool Unit Unit ()
+  let subNet := WordPort.sum party2Bool unitPort
+  let dynPort := WordPort.dynParty Decoder.unary party2Bool
+  let cost0 := Finset.univ.sup fun p : Fin 2 × Bool =>
+    (dynPort.query ⟨if p.2 then 1 else 0, p.1, !p.2⟩).length + 1
+  have hsends : ∀ (p : PPTParam 2)
+      (req : (WordInterface.protocol party2Bool unitPort).Channel × List Bool)
+      (s : (queryDynHybrid p.secParam p.corrupted).State),
+      OracleComp.IsCostBounded (WordInterface.net dynPort).requestCost
+        (((queryDynHybrid p.secParam p.corrupted).handle
+          ((WordInterface.protocol party2Bool unitPort).decodeQuery req.1 req.2)).run s)
+        cost0 := fun _ req _ => by
+    rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
+    · change OracleComp.IsCostBounded _
+        ((queryDynHybrid _ _).handle (.inl (party2Bool.queryDecoder.decode w)) ()) cost0
+      rcases party2Bool.queryDecoder.decode w with ⟨i, b⟩
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query (cost := (WordInterface.net dynPort).requestCost)
+          (Sum.inr ⟨if b then 1 else 0, i, !b⟩)).mono
+          (Finset.le_sup (f := fun p : Fin 2 × Bool =>
+            (dynPort.query ⟨if p.2 then 1 else 0, p.1, !p.2⟩).length + 1)
+            (Finset.mem_univ (i, b))))
+    · exact .pure _ cost0
+  have hparty2 := computable_partyPort_fst 2 Bool Bool Decoder.bool Decoder.bool
+  have hπ := idleProto_isPPT (n := 2) Bool Bool Unit Unit () party2Bool unitPort
+  have hπR := idleProto_replyBounded (n := 2) Bool Bool Unit Unit () party2Bool unitPort
+  have hπ_q : π.PolyBounded 0 := fun κ C' => by
+    simpa only [Polynomial.eval_zero] using idleProto2_isBounded κ C'
+  have hS := Adversary.isPPT_dummyAdversary 2 subNet
+  have hSR := Machine.isReplyBounded_id (n := 2) (WordInterface.net subNet)
+  obtain ⟨certρ₀⟩ := queryDynHybrid_isPPT
+  obtain ⟨certρ, hsteady⟩ := certρ₀.exists_steady_of_subsingleton
+    (fun _ _ => inferInstanceAs (Subsingleton Unit))
+  obtain ⟨certπ⟩ := hπ
+  have hstepπ : StepPolyBounded certπ
+      ((party2Bool.reply none).length + (unitPort.reply ()).length) 0 := by
+    intro _ q ⟨⟩ ⟨r, ⟨⟩⟩ hy
+    rcases q with _ | _ <;>
+      · obtain ⟨rfl, _⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hy)
+        simp only [pow_zero, mul_one]
+        exact ⟨by dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net]; omega,
+          Nat.le_add_right _ _⟩
+  have _hFromStep := composeDynWord_isPPT_of_stepPolyBounded Decoder.unary hparty2 certρ hsteady
+    (fun _ _ => cost0) (ComputableInPolyTime.const cost0) hsends hstepπ
+  exact ⟨composeDynWord_isPPT_of_replyBounded Decoder.unary hparty2 queryDynHybrid_isPPT ⟨certπ⟩
+      hπR (fun _ _ => cost0) (PolyBounded.const cost0) hsends,
+    queryDynHybrid_replyBounded.composeDyn Decoder.unary hπR,
+    queryDynHybrid_replyBounded.composeDynWord Decoder.unary hπR,
+    composeDynWord_polyBounded queryDynHybrid_polyBounded hπ_q,
+    hS.dynHybridSimWord Decoder.unary party2Bool unitPort,
+    isPPT_compSim_dynHybridSimWord Decoder.unary party2Bool unitPort hS hSR
+      (Adversary.isPPT_dummyAdversary 2 dynTestOuterNet)
+      (steadyAdversaryAdmissible_dummy 2 dynTestOuterNet).requestCostBounded,
+    hSR.dynHybridSim Decoder.unary party2Bool unitPort,
+    hSR.dynHybridSimWord Decoder.unary party2Bool unitPort,
+    dynHybridSimWord_polyBounded (dummyAdversary_polyBounded 2 _ _),
+    (exec_composeDynWord _ _ _ _ _ _ _).trans (exec_dynHybridSimWord _ _ _ _ _ _)⟩
+
+/-- Concrete `Source.Eligible`, `Source.Tests` (both query-issuing `probeDynEnv` and 0-query
+`constFalseEnv`), and end-to-end asymptotic `Computational.EmulatesOn` witnesses across arbitrary
+static corruption sets `C : Finset (Fin 2)`. -/
+example (C : Finset (Fin 2)) :
+    let π := idleProto (n := 2) Bool Bool Unit Unit ()
+    let S := dummyAdversary 2 (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit)
+    let src := dynComposeSource Decoder.unary party2Bool unitPort party2Bool unitPort
+      dynTestOuterNet
+    let tgt := dynComposeTarget Decoder.unary party2Bool unitPort party2Bool unitPort
+      dynTestOuterNet
+    let dynNet := WordPort.dynNet Decoder.unary unitPort (WordPort.sum party2Bool unitPort)
+    src.Eligible dynTestOuterNet (dummyAdversary 2 _ _) ∧
+    src.Tests party2Bool dynTestOuterNet (dummyAdversary 2 _ _) C probeDynEnv ∧
+    src.Tests party2Bool dynTestOuterNet (dummyAdversary 2 _ _) C constFalseEnv ∧
+    Computational.Witness party2Bool dynTestOuterNet src tgt
+      (composeDyn queryDynHybrid π) (composeDyn queryDynHybrid π)
+      (dummyAdversary 2 _ _) (dynHybridSimWord S) ∧
+    Computational.EmulatesOn party2Bool dynTestOuterNet src tgt
+      (composeDyn queryDynHybrid π) (composeDyn queryDynHybrid π) ∧
+    Computational.EmulatesOn party2Bool dynTestOuterNet src tgt
+      (composeDynWord queryDynHybrid π) (composeDynWord queryDynHybrid π) ∧
+    Computational.EmulatesOn party2Bool dynTestOuterNet src
+      (Computational.Profile.execCut party2Bool dynNet dynTestOuterNet
+        (composeDynWord queryDynHybrid π))
+      (composeDynWord queryDynHybrid π) (composeDynWord queryDynHybrid π) ∧
+    Negligible (fun κ =>
+      advantage (composeDynWord queryDynHybrid π) (composeDynWord queryDynHybrid π)
+        (dummyAdversary 2 _ _) (dynHybridSimWord S) C probeDynEnv κ []) := by
+  let π := idleProto (n := 2) Bool Bool Unit Unit ()
+  let S := dummyAdversary 2 (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit)
+  let subNet := WordPort.sum party2Bool unitPort
+  have hparty2 := computable_partyPort_fst 2 Bool Bool Decoder.bool Decoder.bool
+  have hπ := idleProto_isPPT (n := 2) Bool Bool Unit Unit () party2Bool unitPort
+  have hπR := idleProto_replyBounded (n := 2) Bool Bool Unit Unit () party2Bool unitPort
+  have hS := Adversary.isPPT_dummyAdversary 2 subNet
+  have hSR := Machine.isReplyBounded_id (n := 2) (WordInterface.net subNet)
+  have hφS := fun C' => (execMachine_idleProto2_dummy C').1
+  have hφSR := fun C' => (execMachine_idleProto2_dummy C').2
+  have hsingle : ∀ C' D, D.IsPPT party2Bool subNet →
+      Computational.Close (exec π (dummyAdversary 2 _ _) C' D) (exec π S C' D) :=
+    fun _ _ _ => Computational.Close.of_eval_eq fun _ _ => rfl
+  have hconst_q : (constFalseEnv (n := 2) (In := Bool) (Out := Bool)
+      (AdvQ := RoutedNetQ 2 Bool (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)))
+      (AdvR := RoutedNetR Bool (Unit ⊕ RoutedNetR Bool Unit))).PolyBounded 0 :=
+    fun _ _ => .pure false _
+  have hEmul := composeDyn_emulatesOn Decoder.unary dynTestOuterNet queryDynHybrid_polyBounded
+    hparty2 hparty2 queryDynHybrid_isPPT queryDynHybrid_replyBounded hπ hπR hS hSR hφS hφSR hsingle
+  have hEmulW := composeDynWord_emulatesOn Decoder.unary dynTestOuterNet queryDynHybrid_polyBounded
+    hparty2 hparty2 queryDynHybrid_isPPT queryDynHybrid_replyBounded hπ hπR hS hSR hφS hφSR hsingle
+  have _hUnif := composeDyn_emulatesOn_of_uniform (π := π) (φ := π) Decoder.unary party2Bool
+    unitPort dynTestOuterNet queryDynHybrid_polyBounded negligible_zero hS hSR
+    (fun _ _ _ _ => le_of_eq (Game.advantage_self _))
+  have _hTrans := composeDynWord_emulatesOn_trans hEmul
+    (fun A hA => ⟨A, hA, fun _ _ hz => hz, fun _ _ _ =>
+      Computational.Close.of_eval_eq fun _ _ => rfl⟩)
+  exact ⟨dynComposeSource_eligible_dummy Decoder.unary party2Bool unitPort party2Bool unitPort,
+    dynComposeSource_tests_dummy Decoder.unary party2Bool unitPort party2Bool unitPort C
+      probeDynEnv_isPPT probeDynEnv_polyBounded,
+    dynComposeSource_tests_dummy Decoder.unary party2Bool unitPort party2Bool unitPort C
+      (constFalseEnv_isPPT _ _) hconst_q,
+    composeDyn_dummyWitness Decoder.unary queryDynHybrid_polyBounded hparty2 hparty2
+      queryDynHybrid_isPPT queryDynHybrid_replyBounded hπ hπR hS hSR hφS hφSR hsingle,
+    hEmul, hEmulW,
+    composeDynWord_emulatesOn_execCut Decoder.unary queryDynHybrid_replyBounded hπR hEmulW,
+    negligible_advantage_composeDynWord_of_isPPT Decoder.unary C queryDynHybrid_polyBounded
+      probeDynEnv_polyBounded hparty2 hparty2 probeDynEnv_isPPT queryDynHybrid_isPPT
+      queryDynHybrid_replyBounded hπ hπR (hφS C) (hφSR C)
+      (fun _ _ => by
+        simpa only [S, advantage, Game.advantage_self] using negligible_zero)⟩
+
+/-- Concrete `Computational.ConcreteEmulates` witnesses (machine-polymorphic, `RuntimeBudget`
+call-bounded, and `RuntimeBudget` uniform-statistical), polynomial-schedule
+`dynComposeRuntimeSource.tester` inhabitation with scaling sampler `draw κ := pure (encUnary κ)`,
+zero-state `RuntimeBudget` rejection (even with `replyCap = dynTestReplyCap`), and `κ = 0`,
+`z = []`, `C = ∅` boundary check. -/
+example :
+    let π := idleProto (n := 2) Bool Bool Unit Unit ()
+    let rSrc := dynComposeRuntimeSource Decoder.unary party2Bool unitPort party2Bool unitPort
+      dynTestOuterNet (fun _ => 1) (fun _ => dynTestReplyCap)
+    let rTgt := dynComposeRuntimeTarget Decoder.unary party2Bool unitPort party2Bool unitPort
+      dynTestOuterNet (fun _ => dynTestReplyCap)
+    let draw : Computational.Sampler := fun κ => pure (encUnary κ)
+    rSrc.adversary (dummyAdversary 2 _ _) ∧
+    (∃ budget : ℕ → Computational.RuntimeBudget,
+      Computational.RuntimeBudget.IsPolynomial budget ∧
+      ∀ κ, rSrc.tester κ (budget κ) (dummyAdversary 2 _ _) ∅ probeDynEnv draw) ∧
+    ¬ rSrc.tester 0 ⟨⟨0, 0, 0⟩, ⟨0, 0, 0⟩, dynTestReplyCap, 0⟩
+      (dummyAdversary 2 _ _) ∅ probeDynEnv (fun _ => pure []) ∧
+    Computational.ConcreteEmulates rSrc rTgt
+      (composeDyn queryDynHybrid π) (composeDyn queryDynHybrid π) (fun _ b => b)
+      (fun _ b =>
+        let r := ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) 1) 1
+        ((r + 1 : ℕ) : ℝ≥0) * 0) ∧
+    Computational.ConcreteEmulates rSrc rTgt
+      (composeDyn queryDynHybrid π) (composeDyn queryDynHybrid π) (fun _ b => b)
+      (fun _ b => ((ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) 1) 1 + 1 : ℕ) : ℝ≥0) * 0) := by
+  let π := idleProto (n := 2) Bool Bool Unit Unit ()
+  let S := dummyAdversary 2 (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit)
+  let subNet := WordPort.sum party2Bool unitPort
+  have hparty2 := computable_partyPort_fst 2 Bool Bool Decoder.bool Decoder.bool
+  have hπ := idleProto_isPPT (n := 2) Bool Bool Unit Unit () party2Bool unitPort
+  have hπR := idleProto_replyBounded (n := 2) Bool Bool Unit Unit () party2Bool unitPort
+  have hS := Adversary.isPPT_dummyAdversary 2 subNet
+  have hSR := Machine.isReplyBounded_id (n := 2) (WordInterface.net subNet)
+  have hS_q : ∀ κ C, (S κ C).IsBounded 1 := fun κ C => by
+    simpa only [Polynomial.eval_one] using dummyAdversary_polyBounded 2 _ _ κ C
+  have hdraw : IsPPTOn encUnary encBits (fun κ => pure (encUnary κ)) :=
+    (ComputableInPolyTime.id' (encIn := encUnary)).encoding_comp.isPPTOn
+  obtain ⟨budget, hpoly, hle, hrun⟩ := Computational.exists_polyRuntimeSchedule
+    probeDynEnv_isPPT hdraw (fun _ => dynTestReplyCap) (PolynomiallyBounded.const _)
+  let src := dynComposeSource Decoder.unary party2Bool unitPort party2Bool unitPort dynTestOuterNet
+  let tgt := dynComposeTarget Decoder.unary party2Bool unitPort party2Bool unitPort dynTestOuterNet
+  let pPoly : Computational.ConcreteProfile 2 Bool Bool
+      (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)) (Unit ⊕ RoutedNetR Bool Unit) _ _ ℕ :=
+    { adversary := fun A => src.Eligible dynTestOuterNet A ∧ ∀ κ C, (A κ C).IsBounded 1
+      tester := fun κ qZ A C Z dr => src.Tests party2Bool dynTestOuterNet A C Z ∧
+        ∀ z ∈ (dr κ).eval.support, OracleComp.IsQueryBounded (Z κ z) qZ }
+  let tPoly : Computational.ConcreteProfile 2 Bool Bool
+      (DynNetQ ℕ Unit (RoutedNetQ 2 Bool Unit)) (Unit ⊕ RoutedNetR Bool Unit) _ _ ℕ :=
+    { adversary := tgt.Eligible dynTestOuterNet, tester := fun _ _ _ _ _ _ => True }
+  let pxPoly : Computational.ConcreteProfile 2 Bool Bool Unit Unit _ _ Unit :=
+    { adversary := fun _ => True, tester := fun _ _ _ _ D _ => D.IsPPT party2Bool subNet }
+  have _hPoly := composeDyn_concreteEmulates queryDynHybrid π π S
+    (p := pPoly) (t := tPoly) (px := pxPoly) (pf := pxPoly)
+    (Computational.ConcreteWitness.refl trivial)
+    (fun _ qZ => ucAbsorbBound (ucAbsorbBound qZ 1) 1) (fun _ _ => ()) (fun _ qZ => qZ)
+    (fun _ ⟨⟨hAppt, hAcost, _⟩, _⟩ =>
+      ⟨isPPT_compSim_dynHybridSimWord Decoder.unary party2Bool unitPort hS hSR hAppt hAcost,
+        trivial⟩)
+    (fun A hA κ qZ C Z _ ⟨_, hZ_q⟩ z hz =>
+      isQueryBounded_absorbDynHybrid_concrete C (queryDynHybrid_isBounded κ C)
+        (ucWithinCalls_ucAbsorbTest (test := ⟨C, Z, z⟩) (hA.2 κ C) (hZ_q z hz)))
+    (fun A hA _ qZ C Z _ ⟨⟨hZ, hcap, _⟩, _⟩ =>
+      (hZ.absorbAdversary_of_reachable hA.1.1 C hcap).dynUniformHopEnv Decoder.unary C
+        (ComputableInPolyTime.const _) hparty2 hparty2 queryDynHybrid_isPPT
+        queryDynHybrid_replyBounded hπ hπR
+        (execMachine_idleProto2_dummy C).1 (execMachine_idleProto2_dummy C).2)
+    (fun _ _ _ _ _ _ _ _ _ => trivial)
+  refine ⟨⟨Adversary.isPPT_dummyAdversary 2 dynTestOuterNet,
+      (steadyAdversaryAdmissible_dummy 2 dynTestOuterNet).requestCostBounded,
+      fun κ C => by simpa only [Polynomial.eval_one] using dummyAdversary_polyBounded 2 _ _ κ C⟩,
+    ⟨budget, hpoly, fun κ => ⟨trivial, hle κ, hrun κ⟩⟩,
+    fun ⟨_, _, hEnv, _, _⟩ => Computational.not_withinEnvControlTime_zero_states hEnv,
+    composeDyn_concreteEmulates_runtime Decoder.unary queryDynHybrid_isBounded
+      idleProto2_isBounded idleProto2_isBounded hS_q hS hSR (fun _ => le_rfl)
+      (fun _ _ _ _ => le_of_eq (Game.advantage_self _))
+      (fun A _ κ C => dynTest_execReplyBoundedOn _ A κ C)
+      (fun A _ κ C => dynTest_execReplyBoundedOn _ _ κ C),
+    composeDyn_concreteEmulates_runtime_of_uniform Decoder.unary queryDynHybrid_isBounded
+      hS hSR (fun _ => le_rfl) (fun _ _ _ _ => le_of_eq (Game.advantage_self _))
+      (fun A _ κ C => dynTest_execReplyBoundedOn _ A κ C)
+      (fun A _ κ C => dynTest_execReplyBoundedOn _ _ κ C)⟩
+
+/-- Non-reflexive subroutine that sets a persistent fault flag with probability `1 / 32` at
+initialization; when set, party calls return `some true`, and otherwise it matches `idleProto`. -/
+private def biasedTrueProto : Protocol 2 Bool Bool Unit Unit := fun _ _ => {
+  State := Bool
+  init := (fun i : Fin 32 => decide (i = 0)) <$> ProbComp.unifFin 31
+  handle
+    | .inl _ => fun bad => pure (if bad then some true else none, bad)
+    | .inr _ => fun bad => pure ((), bad) }
+
+/-- Deterministic broken subroutine returning `some true` on every party call (vs `idleProto`'s
+`none`). -/
+private def constTrueProto : Protocol 2 Bool Bool Unit Unit := fun _ _ => {
+  State := Unit
+  init := pure ()
+  handle
+    | .inl _ => fun _ => pure (some true, ())
+    | .inr _ => fun _ => pure ((), ()) }
+
+private theorem advantage_biasedTrueProto_le (C : Finset (Fin 2))
+    (D : Environment 2 Bool Bool (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit))
+    (κ : ℕ) (z : List Bool) :
+    advantage biasedTrueProto (idleProto (n := 2) Bool Bool Unit Unit ())
+      (dummyAdversary 2 _ _) (dummyAdversary 2 _ _) C D κ z ≤ 1 / 32 := by
+  let φ := idleProto (n := 2) Bool Bool Unit Unit ()
+  let g (bad : Bool) : Game :=
+    (Machine.closeProgram
+      (Prod.fst <$> (corruptRouter C (biasedTrueProto κ C)).runFrom (D κ z) bad)).eval
+  have hgood : g false = (exec φ (dummyAdversary 2 _ _) C D κ z).eval := by
+    rw [exec_dummyAdversary]
+    have hrun := Machine.runFrom_map_state
+      (corruptRouter C (biasedTrueProto κ C)) (corruptRouter C (φ κ C))
+      (fun _ => (false : (corruptRouter C (biasedTrueProto κ C)).State)) (fun q ⟨⟩ => by
+        rcases q with ⟨i, _⟩ | ⟨i, _⟩ | ⟨⟩
+        · by_cases hi : i ∈ C <;>
+            · simp only [corruptRouter, hi, ↓reduceIte]
+              rfl
+        · by_cases hi : i ∈ C <;>
+            · simp only [corruptRouter, routeNet, hi, ↓reduceIte]
+              rfl
+        · rfl)
+      (D κ z) ()
+    dsimp only [g, Machine.run, Machine.link]
+    refine congrArg (fun p => (Machine.closeProgram p).eval) ?_
+    exact ((congrArg (Prod.fst <$> ·) hrun).trans (Functor.map_map _ _ _)).trans
+      (pure_bind (() : (corruptRouter C (φ κ C)).State)
+        (fun s => Prod.fst <$> (corruptRouter C (φ κ C)).runFrom (D κ z) s)).symm
+  have hreal : (exec biasedTrueProto (dummyAdversary 2 _ _) C D κ z).eval =
+      (Probability.PMF.uniformOfFintype (Fin 32)).bind (fun i => g (decide (i = 0))) := by
+    rw [exec_dummyAdversary]
+    simp only [Machine.run, Machine.link, corruptRouter, biasedTrueProto,
+      Machine.closeProgram_bind, Machine.closeProgram_sample, ProbComp.eval_bind,
+      ProbComp.eval_map, ProbComp.eval_unifFin, PMF.bind_map, Function.comp_def, g]
+  have hideal : (exec φ (dummyAdversary 2 _ _) C D κ z).eval =
+      (Probability.PMF.uniformOfFintype (Fin 32)).bind (fun _ => g false) := by
+    rw [PMF.bind_const, hgood]
+  change Game.advantage _ _ ≤ 1 / 32
+  rw [hreal, hideal]
+  refine (Game.advantage_bind_uniformOfFintype_le_avg _ _).trans ?_
+  rw [Fintype.card_fin, Nat.cast_ofNat]
+  refine div_le_div_of_nonneg_right ?_ zero_le
+  calc ∑ i : Fin 32, Game.advantage (g (decide (i = 0))) (g false)
+      ≤ ∑ i : Fin 32, (if i = 0 then (1 : ℝ≥0) else 0) :=
+        Finset.sum_le_sum fun i _ => by
+          by_cases hi : i = 0
+          · simp only [hi, ↓reduceIte, decide_true]
+            exact Game.advantage_le_one _ _
+          · simp [hi]
+    _ = 1 := by simp
+
+/-- Non-reflexive `(π, φ)` witnesses beyond `π = φ = idleProto`:
+1. `constTrueProto` vs `idleProto` is distinguished with exact advantage `1` by `probeDynEnv` at
+   `C = {0}` on `composeDynWord` (against `dummyAdversary` and `dynHybridSimWord dummyAdversary`).
+2. `biasedTrueProto` vs `idleProto` instantiates `composeDyn_concreteEmulates_runtime_of_uniform`
+   with a strictly interior single-session bound `0 < 1 / 32 < 1` (and composed error `9 / 32 < 1`
+   at `env.steps = 0`).
+3. A stateful reply-retaining adversary over an unbounded `List Bool` reply port satisfies
+   `AdversaryRequestCostBounded` without `SteadyAdversaryAdmissible.steady`. -/
+example :
+    let φ := idleProto (n := 2) Bool Bool Unit Unit ()
+    let S := dummyAdversary 2 (RoutedNetQ 2 Bool Unit) (RoutedNetR Bool Unit)
+    let rSrc := dynComposeRuntimeSource Decoder.unary party2Bool unitPort party2Bool unitPort
+      dynTestOuterNet (fun _ => 1) (fun _ => dynTestReplyCap)
+    let rTgt := dynComposeRuntimeTarget Decoder.unary party2Bool unitPort party2Bool unitPort
+      dynTestOuterNet (fun _ => dynTestReplyCap)
+    let retainAdv : Adversary 2 Unit Unit Unit (List Bool) := fun _ _ =>
+      { State := List Bool
+        init := pure []
+        handle := fun () _ =>
+          (fun r : List Bool => ((), r)) <$>
+            ProbOracleComp.query (spec := netSpec Unit (List Bool)) () }
+    advantage (composeDynWord queryDynHybrid constTrueProto)
+        (composeDynWord queryDynHybrid φ) (dummyAdversary 2 _ _) (dynHybridSimWord S)
+        {0} probeDynEnv 0 [] = 1 ∧
+    (0 : ℝ≥0) < 1 / 32 ∧ (1 / 32 : ℝ≥0) < 1 ∧
+    ((ucAbsorbBound (ucAbsorbBound (2 * 0) 1) 1 + 1 : ℕ) : ℝ≥0) * (1 / 32) = 9 / 32 ∧
+    (9 / 32 : ℝ≥0) < 1 ∧
+    Computational.ConcreteEmulates rSrc rTgt
+      (composeDyn queryDynHybrid biasedTrueProto) (composeDyn queryDynHybrid φ) (fun _ b => b)
+      (fun _ b =>
+        ((ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) 1) 1 + 1 : ℕ) : ℝ≥0) * (1 / 32)) ∧
+    AdversaryRequestCostBounded (WordPort.ofDecoder Decoder.unit Decoder.bits) unitPort
+      retainAdv := by
+  let subNet := WordPort.sum party2Bool unitPort
+  have hS := Adversary.isPPT_dummyAdversary 2 subNet
+  have hSR := Machine.isReplyBounded_id (n := 2) (WordInterface.net subNet)
+  have hdist : advantage (composeDynWord queryDynHybrid constTrueProto)
+      (composeDynWord queryDynHybrid (idleProto (n := 2) Bool Bool Unit Unit ()))
+      (dummyAdversary 2 _ _) (dynHybridSimWord (dummyAdversary 2 _ _))
+      {0} probeDynEnv 0 [] = 1 := by
+    rw [advantage]
+    have hL : exec (composeDynWord queryDynHybrid constTrueProto) (dummyAdversary 2 _ _)
+        {0} probeDynEnv 0 [] = pure true := by
+      rw [exec_dummyAdversary]
+      dsimp only [Machine.run, Machine.link, probeDynEnv]
+      simp only [map_eq_bind_pure_comp, Function.comp_def, Machine.runFrom_bind,
+        Machine.runFrom_query, Machine.runFrom_pure]
+      rfl
+    have hR : exec (composeDynWord queryDynHybrid (idleProto (n := 2) Bool Bool Unit Unit ()))
+        (dynHybridSimWord (dummyAdversary 2 _ _)) {0} probeDynEnv 0 [] = pure false := by
+      dsimp only [exec, Machine.run, Machine.link, probeDynEnv]
+      simp only [map_eq_bind_pure_comp, Function.comp_def, Machine.runFrom_bind,
+        Machine.runFrom_query, Machine.runFrom_pure]
+      rfl
+    rw [hL, hR, ProbComp.eval_pure, ProbComp.eval_pure, Game.advantage_pure_false]
+    simp [Game.succProbability]
+  refine ⟨hdist, by norm_num, by norm_num, by
+      simp only [ucAbsorbBound]
+      norm_num,
+    by norm_num,
+    composeDyn_concreteEmulates_runtime_of_uniform Decoder.unary queryDynHybrid_isBounded
+      hS hSR (fun _ => le_rfl) advantage_biasedTrueProto_le
+      (fun A _ κ C => dynTest_execReplyBoundedOn _ A κ C)
+      (fun A _ κ C => dynTest_execReplyBoundedOn _ _ κ C),
+    ⟨fun _ _ => ((WordPort.ofDecoder Decoder.unit Decoder.bits).query ()).length + 1,
+      PolyBounded.const _, fun _ req _ => by
+        cases unitPort.queryDecoder.decode req
+        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+          (OracleComp.IsCostBounded.query
+            (cost := (WordInterface.net (WordPort.ofDecoder Decoder.unit Decoder.bits)).requestCost)
+            (Sum.inr ()))⟩⟩
 
 end CslibFrontierTests.Crypto.UCPPTAdaptiveAndMultiSession
