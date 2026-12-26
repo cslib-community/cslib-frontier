@@ -10,7 +10,6 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Regions
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ExecSteps
-import CslibFrontier.Computability.WordRAM.Realization.ForRange
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSort.PairRadix
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
@@ -33,7 +32,7 @@ specification:
    reads the `len` old slot codes from item-buffer field `f4` and new slot codes from field `f1`,
    packs and 4-pass radix-sorts each `(code, idx)` stream (`3 * qB`-bit key, `qB`-bit index, where
    `qB = P.idBits lvl0 / 4`) back to back inside `[workRadixArrOffOf P, workRadixTmpOffOf P)` via
-   `LeafSort.writePairAt_framedTriple` and `LeafSort.pairRadixSortProg`, and runs
+   `LeafSort.fillCodePairsProg` and `LeafSort.pairRadixSortProg`, and runs
    `ValPerm.buildNextPrevMergeProg` to populate the `1`-based `next` and `prev` conflict-pointer
    arrays at `workBucketCntOffOf P` and `workRootOverflowCntOffOf P` in at most
    `80 * 2 ^ qB + 268 * len` memory calls.
@@ -83,18 +82,18 @@ specification:
 
 Both canonical specifications accept the independent weak bounds `len ≤ workMaxSubtreeItems P` and
 `len ≤ 2 ^ (P.idBits lvl0 / 4)` (including `len = 0`), because item indices `k < len` need only
-`k < 2 ^ qB` while `1`-based pointers and radix bucket counts use `ptrBitsOf P`. The internal
-strided pair-fill loop reads each item's single `f4` or `f1` field directly via `readBitsAtGenProg`
-(`10` calls per item) rather than decoding all six `ItemTuple` fields, and `pass2RelocateProg`
-reuses `SubtreeHarvest.buildSlotDecodeCfgGenProg` directly rather than duplicating a narrow
-`SlotDecodeCfg` builder. Both `Pass2SortMergePre` and `Pass2RelocatePre` (and their programs) are
-non-exposed and discharged by the canonical specifications. Two closing unconditional
-`private example`s built from `SubtreeHarvest.exists_canonical_desc_witness` at the weak boundary
-`U = V = 2 ^ w` and `lvl0 = 2` (`1 ≤ valLowBitsOf h`) exercise `pass2SortMerge_canonical_spec`
-(both `len = 0` and a `len = 2` overlapping open path checking matched and unmatched `next`/`prev`
-entries) and `pass2Relocate_canonical_spec` (the same `len = 2` open path with a fresh-insert
-sentinel `0` writing `0` into leaf slot `0` and shifting leaf slot `0`'s prior value `1` into leaf
-slot `1`).
+`k < 2 ^ qB` while `1`-based pointers and radix bucket counts use `ptrBitsOf P`. The shared
+strided pair-fill loop `LeafSort.fillCodePairsProg` reads each item's single `f4` or `f1` field
+directly via `readBitsAtGenProg` (`10` calls per item) rather than decoding all six `ItemTuple`
+fields, and `pass2RelocateProg` reuses `SubtreeHarvest.buildSlotDecodeCfgGenProg` directly rather
+than duplicating a narrow `SlotDecodeCfg` builder. Both `Pass2SortMergePre` and `Pass2RelocatePre`
+(and their programs) are non-exposed and discharged by the canonical specifications. Two closing
+unconditional `private example`s built from `SubtreeHarvest.exists_canonical_desc_witness` at the
+weak boundary `U = V = 2 ^ w` and `lvl0 = 2` (`1 ≤ valLowBitsOf h`) exercise
+`pass2SortMerge_canonical_spec` (both `len = 0` and a `len = 2` overlapping open path checking
+matched and unmatched `next`/`prev` entries) and `pass2Relocate_canonical_spec` (the same `len = 2`
+open path with a fresh-insert sentinel `0` writing `0` into leaf slot `0` and shifting leaf slot
+`0`'s prior value `1` into leaf slot `1`).
 
 ## References
 
@@ -155,132 +154,21 @@ instance : WordEncoding Pass2WorkOffs := ⟨5, encPass2WorkOffs⟩
   nextOff := tl.wl.workBucketCntOff
   prevOff := tl.wl.workRootOverflowCntOff
 
-private structure FillCodeSortEnv where
-  srcBitOff : ℕ
-  srcBits : ℕ
-  srcStride : ℕ
-  re : PairRadixEnv
-  deriving DecidableEq
-
-private word_enc_structure encFillCodeSortEnv : FillCodeSortEnv where
-  srcBitOff : wordWords, srcBits : wordWords, srcStride : wordWords, re : encPairRadixEnv
-
-private instance : WordEncoding FillCodeSortEnv := ⟨13, encFillCodeSortEnv⟩
-
-private def fillCodePairStepProg : FillCodeSortEnv × ℕ → Memory.Prog Unit
-  | (e, k) => do
-    let code ← readBitsAtGenProg
-      ⟨e.re.streamBase, e.srcBitOff + k * e.srcStride, e.srcBits, e.re.w⟩
-    let b := e.re.arrBitOff + k * (e.re.keyBits + e.re.valBits)
-    writeBitsAtGenProg (⟨e.re.streamBase, b, e.re.keyBits, e.re.w⟩, code)
-    writeBitsAtGenProg (⟨e.re.streamBase, b + e.re.keyBits, e.re.valBits, e.re.w⟩, k)
-
-private def FillCodePairStepPre (w : ℕ) : FillCodeSortEnv × ℕ → Memory.State → Prop
-  | (e, k), s =>
-    ∃ tb, PairRadixValid w tb e.re s ∧ e.srcBits ≤ w ∧
-      e.srcBitOff + k * e.srcStride < tb ∧ k < e.re.len
-
-private theorem fill_pair_slot_lt {w tb k : ℕ} {re : PairRadixEnv} {s : Memory.State}
-    (hrv : PairRadixValid w tb re s) (hk : k < re.len) :
-    re.arrBitOff + k * (re.keyBits + re.valBits) + (re.keyBits + re.valBits) < tb := by
-  have hat := hrv.arr_le_tmp
-  have htc := hrv.tmp_le_cnt
-  have hct := hrv.cnt_le_totalBits
-  have hpos : 1 ≤ 2 ^ re.radBits * re.cntBits := Nat.mul_pos (Nat.two_pow_pos _) hrv.cntBits_pos
-  stride_omega
-
-private theorem realizes_fillCodePairStep :
-    Realizes .exact fillCodePairStepProg WordEncoding.encode WordEncoding.encode
-      FillCodePairStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_writeBitsAtGen] cases ⟨e, k⟩
-  all_goals
-    obtain ⟨tb, hrv, hsbw, hsrc, hk⟩ := h
-    have hslot := fill_pair_slot_lt hrv hk
-    obtain ⟨rfl, hkw, hvw, -, hc1, hcw, -, -, -, -, hfit, hfr⟩ := hrv
-    have hw : 0 < e.re.w := lt_of_lt_of_le hc1 hcw
-    repeat rw [clientState_writeBitsAtGenProg] at *
-    repeat rw [clientState_readBitsAtGenProg] at *
-    try dsimp only [BitAccessPre]
-    first
-    | exact ⟨tb, rfl, hw, by assumption, by omega, hfr⟩
-    | fits
-
 private def fillAndSortCodesProg (e : FillCodeSortEnv) : Memory.Prog Unit := do
-  forRangeProg fillCodePairStepProg e e.re.len
+  fillCodePairsProg e
   pairRadixSortProg e.re
 
 private def FillAndSortCodesPre (w : ℕ) (e : FillCodeSortEnv) (s : Memory.State) : Prop :=
-  forRangeSafe fillCodePairStepProg FillCodePairStepPre w e e.re.len s ∧
-  PairRadixSortPre w e.re
-    ((Memory.spec 0).clientState s (forRangeProg fillCodePairStepProg e e.re.len))
+  FillCodePairsPre w e s ∧
+  PairRadixSortPre w e.re ((Memory.spec 0).clientState s (fillCodePairsProg e))
 
 private theorem realizes_fillAndSortCodes :
     Realizes .exact fillAndSortCodesProg WordEncoding.encode WordEncoding.encode
       FillAndSortCodesPre (fun _ _ => 0) := by
-  have hloop := realizes_forRangeProg realizes_fillCodePairStep fun ⟨_, _⟩ _ => by
-    dsimp only [fillCodePairStepProg]
-    rw [memoryCost_bind', memoryCost_readBitsAtGenProg]
-    omega
-  realize [hloop, realizes_pairRadixSort]
+  realize [realizes_fillCodePairs, realizes_pairRadixSort]
   all_goals
     obtain ⟨hfill, hsort⟩ := h
     first | exact hfill | exact hsort
-
-private structure FillCodeInv (w : ℕ) (e : FillCodeSortEnv) (codeFn : Fin e.re.len → ℕ)
-    (s₀ : Memory.State) (m : ℕ) (t : Memory.State) : Prop where
-  frontier_eq : t.frontier = s₀.frontier
-  wf : Memory.WellFormed w t
-  packed : ∀ i : Fin e.re.len, i.val < m →
-    readPairAt e.re.streamBase e.re.arrBitOff e.re.keyBits e.re.valBits w t.mem i.val =
-      (codeFn i, i.val)
-  outside : ∀ off wd,
-    BitSliceDisj off wd e.re.arrBitOff (e.re.len * (e.re.keyBits + e.re.valBits)) →
-    readBitsAt e.re.streamBase off wd w t.mem = readBitsAt e.re.streamBase off wd w s₀.mem
-
-private theorem fillCodePairs_spec {w tb : ℕ} {e : FillCodeSortEnv} {s₀ : Memory.State}
-    {codeFn : Fin e.re.len → ℕ}
-    (hrv : PairRadixValid w tb e.re s₀) (hwf₀ : Memory.WellFormed w s₀)
-    (hsb_pos : 1 ≤ e.srcBits) (hsb_w : e.srcBits ≤ w) (hlen_v : e.re.len ≤ 2 ^ e.re.valBits)
-    (harr_src : e.re.arrBitOff + e.re.len * (e.re.keyBits + e.re.valBits) ≤ e.srcBitOff)
-    (hsrc_tb : e.srcBitOff + stridedSpan e.re.len e.srcBits e.srcStride ≤ tb)
-    (hread : ∀ k : Fin e.re.len,
-      readBitsAt e.re.streamBase (e.srcBitOff + k.val * e.srcStride) e.srcBits w s₀.mem = codeFn k)
-    (hcode_lt : ∀ k : Fin e.re.len, codeFn k < 2 ^ e.re.keyBits) :
-    forRangeSafe fillCodePairStepProg FillCodePairStepPre w e e.re.len s₀ ∧
-    Memory.FramedTriple w s₀ (forRangeProg fillCodePairStepProg e e.re.len) (10 * e.re.len)
-      (Set.Ico e.re.streamBase (e.re.streamBase + packedWords tb 1 w))
-      fun () s' => FillCodeInv w e codeFn s₀ e.re.len s' :=
-  forRangeProg_framed (FillCodeInv w e codeFn s₀)
-    ⟨rfl, hwf₀, fun _ hi => absurd hi (Nat.not_lt_zero _), fun _ _ _ => rfl⟩
-    (fun k hk t hinv _ => by
-      have hrv_t := hrv.of_frontier hinv.frontier_eq.symm.le
-      have hslot := fill_pair_slot_lt hrv_t hk
-      have hsrc_lt : e.srcBitOff + k * e.srcStride < tb := by
-        rw [stridedSpan, ite_eq_right (by omega : e.re.len ≠ 0)] at hsrc_tb
-        stride_omega
-      refine ⟨⟨tb, hrv_t, hsb_w, hsrc_lt, hk⟩, ?_⟩
-      have hcode_t : readBitsAt e.re.streamBase (e.srcBitOff + k * e.srcStride)
-          e.srcBits w t.mem = codeFn ⟨k, hk⟩ :=
-        (hinv.outside _ _ (Or.inr (harr_src.trans (Nat.le_add_right _ _)))).trans (hread ⟨k, hk⟩)
-      have hw : 0 < w := lt_of_lt_of_le hsb_pos hsb_w
-      have hew : e.re.w = w := hrv_t.w_eq
-      dsimp only [fillCodePairStepProg]
-      rw [hew]
-      refine readBitsAtGenProg_framedTriple_bind (c₂ := 8) hw _ _ _ hsrc_lt
-        hrv_t.stream_le_frontier ?_
-      rw [hcode_t]
-      refine (writePairAt_framedTriple hrv_t.keyBits_le hrv_t.valBits_le (by omega)
-        (hcode_lt ⟨k, hk⟩) (hk.trans_le hlen_v) hinv.wf hrv_t.stream_le_frontier).mono le_rfl ?_
-      rintro ⟨⟩ t' ⟨hfr', hwf', hself, hoth, hout'⟩
-      refine ⟨hfr'.trans hinv.frontier_eq, hwf', fun i hi => ?_, fun o wd hd => ?_⟩
-      · rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | heq
-        · exact (hoth i.val hlt.ne).trans (hinv.packed i hlt)
-        · exact (Fin.ext heq : i = ⟨k, hk⟩) ▸ hself
-      · refine (hout' o wd ?_).trans (hinv.outside o wd hd)
-        rcases hd with hl | hr
-        · exact Or.inl (by omega)
-        · exact Or.inr (by stride_omega))
-    fun _ hinv _ => hinv
 
 private theorem fillAndSortCodes_spec {w tb : ℕ} {e : FillCodeSortEnv} {s₀ : Memory.State}
     {codeFn : Fin e.re.len → ℕ}
@@ -307,18 +195,20 @@ private theorem fillAndSortCodes_spec {w tb : ℕ} {e : FillCodeSortEnv} {s₀ :
           readBitsAt e.re.streamBase off wd w s₀.mem) := by
   have hat := hrv.arr_le_tmp
   have htc := hrv.tmp_le_cnt
-  obtain ⟨hf_pre, hf_ft⟩ := fillCodePairs_spec hrv hwf₀ hsb_pos hsb_w hlen_v (by omega)
-    hsrc_tb hread hcode_lt
-  obtain ⟨⟨⟩, s₁, -, hs₁, hf_eq, -, hinv⟩ := hf_ft.exists_eq
-  obtain ⟨hr_pre, hr_ft⟩ := pairRadixSort_spec (hrv.of_frontier hinv.frontier_eq.symm.le) hinv.wf
-    (fun i => (codeFn i, i.val)) (fun i => hinv.packed i i.isLt)
+  obtain ⟨hf_pre, hf_ft⟩ := fillCodePairs_spec hrv hwf₀ hsb_w hlen_v (by omega)
+    (fun k hk => by
+      rw [stridedSpan, ite_eq_right (by omega : e.re.len ≠ 0)] at hsrc_tb
+      stride_omega) hread hcode_lt
+  obtain ⟨⟨⟩, s₁, -, hs₁, hf_eq, -, hfr₁, hwf₁, hpack, hout₁⟩ := hf_ft.exists_eq
+  obtain ⟨hr_pre, hr_ft⟩ := pairRadixSort_spec (hrv.of_frontier hfr₁.symm.le) hwf₁
+    (fun i => (codeFn i, i.val)) hpack
   obtain ⟨⟨⟩, s₂, -, -, hr_eq, -, hfr₂, hwf₂, ⟨τ, hmem, hsort⟩, hout₂⟩ := hr_ft.exists_eq
   clear hf_ft hr_ft
   refine ⟨⟨hf_pre, hs₁.symm ▸ hr_pre⟩, ?_⟩
   unfold fillAndSortCodesProg
   framed_walk
-  refine ⟨hfr₂.trans hinv.frontier_eq, hwf₂, ⟨τ, fun a b hab => ?_, hmem⟩,
-    fun o wd hd => (hout₂ o wd hd).trans (hinv.outside o wd (by omega))⟩
+  refine ⟨hfr₂.trans hfr₁, hwf₂, ⟨τ, fun a b hab => ?_, hmem⟩,
+    fun o wd hd => (hout₂ o wd hd).trans (hout₁ o wd (by omega))⟩
   exact lt_of_le_of_ne (hsort a b hab.le) fun heq => hab.ne (τ.injective (hinj heq))
 
 /-! ## Section 2: Canonical Pass-2 Workspace Geometry and Active-Code Bounds -/
@@ -429,36 +319,6 @@ private theorem Pass2WorkGeom.new_span_le_bc {P : TreeSchedule} {w lvl0 len : �
       stridedSpan len (descFieldBits P) (6 * descFieldBits P + 1) ≤ workBucketCntOffOf P :=
   (Nat.add_le_add_right (Nat.add_le_add_left
     (Nat.le_mul_of_pos_left _ (by decide : 0 < 4)) _) _).trans hg.old_span_le_bc
-
-private theorem extTab_end_le_workRKeys (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    let P := canonicalSchedule h
-    workRootOverflowSlotsOffOf P + workMaxSubtreeItems P * (4 * descFieldBits P) ≤
-      workRKeysOffOf P := by
-  intro P
-  set s₁ := Nat.log 2 U
-  have hs₁ : 4 ≤ s₁ := h.four_le_log.trans h.log_univ_bounds.1
-  have hfb : descFieldBits P ≤ 2 * s₁ := by
-    have hcl := Nat.clog_le_of_le_pow (Nat.lt_pow_succ_log_self Nat.one_lt_two U).le
-    change Nat.clog 2 P.univ ≤ 2 * s₁
-    rw [canonicalSchedule_univ h]
-    omega
-  have hdel : 2 * s₁ ≤ P.delta 1 := calc
-    2 * s₁ ≤ s₁ * s₁ := Nat.mul_le_mul_right s₁ (by omega)
-    _ = s₁ ^ 2 := (sq s₁).symm
-    _ ≤ s₁ ^ 6 := Nat.pow_le_pow_right (by omega) (by decide)
-    _ ≤ P.delta 1 := canonical_log_univ_pow_six_le_delta_one h
-  have hid1 : 1 ≤ P.idBits 1 := by
-    rw [show P.idBits 1 = _ from canonicalSchedule_idBits_eq h 1, idBits]
-    exact Nat.mul_pos (by decide) (Nat.clog_pos Nat.one_lt_two (by omega))
-  refine Nat.add_le_add_left ?_ _
-  calc workMaxSubtreeItems P * (4 * descFieldBits P)
-      = 2 * workMaxSubtreeItems P * (2 * descFieldBits P) := by
-        rw [show 4 * descFieldBits P = 2 * (2 * descFieldBits P) by omega,
-          ← Nat.mul_assoc, Nat.mul_comm (workMaxSubtreeItems P) 2]
-    _ ≤ P.numNodes 1 * (2 * P.delta 1) :=
-        Nat.mul_le_mul (canonical_two_mul_workMax_le_numNodes_one h) (by omega)
-    _ ≤ P.numNodes 1 * (2 * P.delta 1) * (P.idBits 1 + Nat.clog 2 (P.quotUniv 1)) :=
-        Nat.le_mul_of_pos_right _ (by omega)
 
 private theorem canonicalActiveCode_lt_and_pos {lvl0 count1 extLen code : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
@@ -869,36 +729,19 @@ structure Pass2RelocatePost (h : ValidRegime U V n R p_min q_min p_max q_max)
       ValidActiveSlotCode w (layoutTotalBits h) dec s'.mem code ∧
         decodeSlotOff dec s'.mem code = decodeSlotOff dec s₀.mem code
 
-private noncomputable def matchCodeOpt {len : ℕ} (src tgt : Fin len → ℕ) (i : Fin len) :
-    Option (Fin len) :=
-  if hex : ∃ j : Fin len, src i = tgt j then some (Classical.choose hex) else none
-
-private theorem matchCodeOpt_eq_some_iff {len : ℕ} {src tgt : Fin len → ℕ}
-    (hinj : Function.Injective tgt) (i j : Fin len) :
-    matchCodeOpt src tgt i = some j ↔ src i = tgt j := by
-  dsimp only [matchCodeOpt]
-  constructor
-  · intro hs
-    by_cases hex : ∃ j', src i = tgt j'
-    · rw [dite_eq_left hex] at hs
-      exact Option.some.inj hs ▸ Classical.choose_spec hex
-    · rw [dite_eq_right hex] at hs
-      cases hs
-  · intro heq
-    have hex : ∃ j', src i = tgt j' := ⟨j, heq⟩
-    rw [dite_eq_left hex]
-    exact congrArg some (hinj ((Classical.choose_spec hex).symm.trans heq))
-
-private theorem matchCodeOpt_encode_eq {len r : ℕ} {src tgt : Fin len → ℕ} {i : Fin len}
-    (hmatch : ∀ j : Fin len, src i = tgt j → r = j.val + 1)
-    (hzero : (∀ j : Fin len, src i ≠ tgt j) → r = 0) :
-    r = ((finSuccEquiv len).symm (matchCodeOpt src tgt i)).val := by
-  dsimp only [matchCodeOpt]
-  by_cases hex : ∃ j, src i = tgt j
-  · rw [dite_eq_left hex, finSuccEquiv_symm_some, Fin.val_succ]
-    exact hmatch _ (Classical.choose_spec hex)
-  · rw [dite_eq_right hex, finSuccEquiv_symm_none, Fin.val_zero]
-    exact hzero fun j heq => hex ⟨j, heq⟩
+private theorem partialInv_encode_eq {len r y : ℕ} {tgt : Fin len → ℕ}
+    (hinj : Function.Injective tgt)
+    (hmatch : ∀ j : Fin len, y = tgt j → r = j.val + 1)
+    (hzero : (∀ j : Fin len, y ≠ tgt j) → r = 0) :
+    r = ((finSuccEquiv len).symm (Function.partialInv tgt y)).val := by
+  cases hp : Function.partialInv tgt y with
+  | some j =>
+    rw [finSuccEquiv_symm_some, Fin.val_succ]
+    exact hmatch j ((hinj.isPartialInv j y).mp hp).symm
+  | none =>
+    rw [finSuccEquiv_symm_none, Fin.val_zero]
+    exact hzero fun j heq =>
+      Option.some_ne_none j (((hinj.isPartialInv j y).mpr heq.symm).symm.trans hp)
 
 private theorem valPool_le_decode {w base lvl0 rootU1 u₀ : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (mem : ℕ → ℕ) (code : ℕ) :
@@ -950,7 +793,7 @@ private theorem pass2_decode_congr {w base lvl0 rootU1 u₀ code : ℕ}
     ValidActiveSlotCode w (layoutTotalBits h) dec mem' code ∧
       decodeSlotOff dec mem' code = decodeSlotOff dec s₀.mem code := by
   obtain ⟨hsch, hds⟩ := desc_in_tabs (canonicalSchedule h)
-  have hew := extTab_end_le_workRKeys h
+  have hew := canonical_extTab_end_le_workRKeys h
   exact validActiveSlotCode_and_decode_congr
     (fun _ hk => pass2_read_slot (d := 0) hdl.streamEnd_le_frontier hmod .tabs rfl
       hdl.descFieldBits_le hk (Nat.zero_add _).le hsch
@@ -985,7 +828,7 @@ private theorem Pass2WorkGeom.valPerm_meta_disj
     Or.inr (hg.next_end_le_pref.trans ((coreStreamCut_mono h (by decide : 18 ≤ 22)).trans hoff)),
     Or.inr (hg.prev_end_le_ext.trans ((coreStreamCut_mono h (by decide : 21 ≤ 22)).trans hoff)),
     Or.inr ((desc_in_tabs _).2.trans ((coreStreamCut_mono h (by decide : 4 ≤ 22)).trans hoff)),
-    Or.inr ((extTab_end_le_workRKeys h).trans hoff), hpd⟩
+    Or.inr ((canonical_extTab_end_le_workRKeys h).trans hoff), hpd⟩
 
 private theorem pass2_valPerm_setup {w base lvl0 rootU1 u₀ len count1 extLen freshValLow : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -1022,9 +865,11 @@ private theorem pass2_valPerm_setup {w base lvl0 rootU1 u₀ len count1 extLen f
     let newOff (i : Fin len) := decodeSlotOff dec s₀.mem (newCode i)
     ValPermLayout w (layoutTotalBits h) ve s_c ∧
       ValPerm.ValPermGraph ve oldCode oldOff newOff
-        (matchCodeOpt newCode oldCode) (matchCodeOpt oldCode newCode) ∧
+        (fun i => Function.partialInv oldCode (newCode i))
+        (fun j => Function.partialInv newCode (oldCode j)) ∧
       ValPermMetaLoaded w (layoutTotalBits h) ve oldCode newCode oldOff newOff
-        (matchCodeOpt newCode oldCode) (matchCodeOpt oldCode newCode) s_c.mem ∧
+        (fun i => Function.partialInv oldCode (newCode i))
+        (fun j => Function.partialInv newCode (oldCode j)) s_c.mem ∧
       (∀ i : Fin len, newOff i + valLowBitsOf h < layoutTotalBits h) ∧
       ∀ i : Fin len, readOldSlotVal ve s_c.mem i.val =
         if oldCode i = 0 then freshValLow
@@ -1057,13 +902,13 @@ private theorem pass2_valPerm_setup {w base lvl0 rootU1 u₀ len count1 extLen f
       fun _ => hg.valPerm_meta_disj ((Nat.le_add_right _ len).trans (hvp_o _))
         (Or.inr (hdl.pool_valid.hdir_val.trans (hvp _))),
       fun i j hij => hdisj (hnew_code i) (hnew_code j) (hnew_inj.ne hij),
-      ⟨fun i j => (matchCodeOpt_eq_some_iff hold_inj i j).trans
-        (eq_comm.trans (matchCodeOpt_eq_some_iff hnew_inj j i).symm)⟩,
+      ⟨fun i j => (hold_inj.isPartialInv j (newCode i)).trans
+        (eq_comm.trans (hnew_inj.isPartialInv i (oldCode j)).symm)⟩,
       fun i j hnz hne => hdisj (hnew_code i) (hold_act j hnz) fun heq =>
-        hne ((matchCodeOpt_eq_some_iff hold_inj i j).mpr heq)⟩,
+        hne ((hold_inj.isPartialInv j (newCode i)).mpr heq.symm)⟩,
     ⟨hold_rd, fun i => (hfld i (descFieldBits P) (by omega)).trans (hnew_eq i),
-      fun i => matchCodeOpt_encode_eq (fun j he => (hsm.match_eq i j he).1) (hsm.next_zero i),
-      fun j => matchCodeOpt_encode_eq (fun i he => (hsm.match_eq i j he.symm).2)
+      fun i => partialInv_encode_eq hold_inj (fun j e => (hsm.match_eq i j e).1) (hsm.next_zero i),
+      fun j => partialInv_encode_eq hnew_inj (fun i e => (hsm.match_eq i j e.symm).2)
         (fun hn => hsm.prev_zero j fun i he => hn i he.symm),
       fun i hnz => pass2_decode_congr hdl hsm_m (hvb (hold_act i hnz)).1,
       fun i => pass2_decode_congr hdl hsm_m (hvb (hnew_code i)).1⟩,
@@ -1162,7 +1007,7 @@ theorem pass2Relocate_canonical_spec {w base lvl0 rootU1 u₀ len count1 extLen 
        fun i => hout .valStore (valPool_le_decode h s₀.mem (newCode i))
          (Nat.le_sub_one_of_lt (hnew_tb i)) fun _ h0 h1 => ⟨i, h0, h1⟩⟩
   have hframe := (hsm.frame.mono (pass2_sortMerge_sub_footprint tgt) fun _ x => x).trans hvp_mod
-  have hew := extTab_end_le_workRKeys h
+  have hew := canonical_extTab_end_le_workRKeys h
   exact ⟨hvp.frontier_eq.trans hsm.frontier_eq, hvp.wf, fun i => (hvp.relocated i).trans (horig i),
     hframe, fun _ _ hl hh => readBitsAt_eq_of_coreModifies_of_fits h .rootOverflowSlots hframe
       (hwf₀.mem_fits _) (hvp.wf.mem_fits _) hl (hh.trans hew)

@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.WordRAM.AddressSpace
 public import CslibFrontier.DataStructure.Memory.BitSlice
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Tactic.StrideOmega
+import Mathlib.Algebra.Order.BigOperators.Group.List
+import Mathlib.Algebra.Order.Group.Nat
 
 /-!
 # Semantic Bit-Level Views and Footprints over `AddressSpaceStore`
@@ -244,34 +246,17 @@ in-bounds offsets `j < (V.span k).len`. -/
     j ∈ G.bits k ∧ i = (V.span k).off + j }
   resize := ∅
 
-private theorem sum_take_ofFn_succ {m : ℕ} (lens : Fin m → ℕ) {i : ℕ} (hi : i < m) :
-    ((List.ofFn lens).take (i + 1)).sum = ((List.ofFn lens).take i).sum + lens ⟨i, hi⟩ := by
-  have hlen : i < (List.ofFn lens).length := by
-    rw [List.length_ofFn]
-    exact hi
-  rw [List.take_add_one, List.getElem?_eq_getElem hlen, Option.toList_some, List.sum_append,
-    List.sum_cons, List.sum_nil, Nat.add_zero, List.getElem_ofFn]
-
-private theorem sum_take_ofFn_mono {m : ℕ} (lens : Fin m → ℕ) {i j : ℕ}
-    (hij : i ≤ j) (hj : j ≤ m) :
-    ((List.ofFn lens).take i).sum ≤ ((List.ofFn lens).take j).sum := by
-  induction j with
-  | zero => rw [Nat.eq_zero_of_le_zero hij]
-  | succ j ih =>
-    rcases Nat.eq_or_lt_of_le hij with rfl | hlt
-    · exact le_rfl
-    · rw [sum_take_ofFn_succ lens (Nat.lt_of_succ_le hj)]
-      exact (ih (Nat.le_of_lt_succ hlt) (Nat.le_of_succ_le hj)).trans (Nat.le_add_right _ _)
-
 private theorem ofPrefix_disjoint {I : Type*} {m : ℕ} (port : I) (start : ℕ)
     (lens : Fin m → ℕ) (i j : Fin m) (hij : i ≠ j) :
     Disjoint
       (BitSpan.bits ⟨port, start + ((List.ofFn lens).take i.val).sum, lens i⟩)
       (BitSpan.bits ⟨port, start + ((List.ofFn lens).take j.val).sum, lens j⟩) := by
   have hle : ∀ a b : Fin m, a.val < b.val →
-      ((List.ofFn lens).take a.val).sum + lens a ≤ ((List.ofFn lens).take b.val).sum :=
-    fun a b hab => (sum_take_ofFn_succ lens a.isLt).symm.le.trans
-      (sum_take_ofFn_mono lens hab b.isLt.le)
+      ((List.ofFn lens).take a.val).sum + lens a ≤ ((List.ofFn lens).take b.val).sum := by
+    intro a b hab
+    have hs := List.sum_take_succ (List.ofFn lens) a.val (a.isLt.trans_eq List.length_ofFn.symm)
+    rw [List.getElem_ofFn] at hs
+    exact hs.symm.le.trans (List.monotone_sum_take (List.ofFn lens) hab)
   refine Set.disjoint_left.mpr fun _ ⟨hxi0, hxi1⟩ ⟨hxj0, hxj1⟩ => ?_
   dsimp only at hxi0 hxi1 hxj0 hxj1
   rcases Nat.lt_or_gt_of_ne (fun he => hij (Fin.ext he)) with hlt | hgt
@@ -294,7 +279,8 @@ theorem BitLayout.ofPrefix_off_succ {I : Type*} {m : ℕ} (port : I) (start : �
       ((BitLayout.ofPrefix port start lens).span ⟨i, Nat.lt_of_succ_lt hi⟩).off +
         lens ⟨i, Nat.lt_of_succ_lt hi⟩ := by
   dsimp only [BitLayout.ofPrefix]
-  rw [sum_take_ofFn_succ lens (Nat.lt_of_succ_lt hi), Nat.add_assoc]
+  rw [List.sum_take_succ _ _ ((Nat.lt_of_succ_lt hi).trans_eq List.length_ofFn.symm),
+    List.getElem_ofFn, Nat.add_assoc]
 
 /-- Restrict a host `ModifiesStore` transition to `V.get` whenever no referenced host port lies in
 `F.resize` and every modified bit inside a span of `V` lies in `V.lift G`. -/

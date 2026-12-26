@@ -10,6 +10,7 @@ module
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Space
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.BitView
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Query
+import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
 import CslibFrontier.Tactic.StrideOmega
 
 /-!
@@ -314,13 +315,8 @@ private theorem core_stream_bounds_of_lt (h : ValidRegime U V n R p_min q_min p_
 
 private theorem mod_two_pow_bit (x : ℕ) {b w : ℕ} (hb : b < w) :
     ((x % 2 ^ w) >>> b) &&& 1 = (x >>> b) &&& 1 := by
-  have ht : (x % 2 ^ w).testBit b = x.testBit b := by
-    rw [Nat.testBit_mod_two_pow, decide_eq_true hb, Bool.true_and]
-  rw [Nat.testBit_eq_decide_div_mod_eq, Nat.testBit_eq_decide_div_mod_eq] at ht
-  have hiff := decide_eq_decide.mp ht
-  rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.and_one_is_mod,
-    Nat.and_one_is_mod]
-  omega
+  rw [Nat.shiftRight_and_one, Nat.shiftRight_and_one, Nat.testBit_mod_two_pow,
+    decide_eq_true hb, Bool.true_and]
 
 /-- Lift a flat `Memory.Modifies` bound on `[sb, sb + packedWords tot 1 w)` and single-bit
 `readBitsAt` preservation outside the bitstream-region bits of `G` into
