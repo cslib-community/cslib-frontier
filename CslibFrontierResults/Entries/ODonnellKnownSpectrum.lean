@@ -15,7 +15,7 @@ import CslibFrontier.MachineLearning.UniformLearning.KnownSpectrum
 
 register_result "odonnell-known-spectrum" where
   title := "Polynomial-time learning from a known concentrating collection"
-  topic := "learning theory"
+  topic := "statistical learning"
   sources := [
     { paper := ODonnell2014, theorem := "Theorem 3.29",
       locator := "arXiv:2105.10386v1, §3.4, printed pp. 79–81" }
