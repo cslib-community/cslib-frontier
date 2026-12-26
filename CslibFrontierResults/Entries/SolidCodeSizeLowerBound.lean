@@ -36,7 +36,7 @@ register_result "solid-codes-size-lower-bound" where
     gives no proof and cites Levenshtein ([77], [84]), which were not consulted; the \
     construction and the estimates are original to this formalization. The code is \
     `zeroRunCode z k m = {zᵏ c v c' | c, c' ≠ z, |v| = m, zᵏ not an infix of v}`, which is \
-    solid (empty for `k = 0`) and has at least `(r - 1)² xᵐ` words whenever `1 < x ≤ r` and \
-    `r - 1 ≤ xᵏ (r - x)`; choosing `k` with `rᵏ` about `(r - 1)² n / (r² ln r)` gives the \
-    constant `ln r / r^(r/(r-1))`. The upper bound of Theorem 11.4 is the entry \
-    solid-codes-size-upper-bound."
+    solid (empty for `k = 0`) and has at least `(r - 1)² xᵐ` words whenever `1 < x` and \
+    `r - 1 ≤ xᵏ (r - x)` (these force `x < r`); choosing `k` with `rᵏ` about \
+    `(r - 1)² n / (r² ln r)` gives the constant `ln r / r^(r/(r-1))`. The upper bound of \
+    Theorem 11.4 is the entry solid-codes-size-upper-bound."

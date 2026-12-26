@@ -11,8 +11,8 @@ public import CslibFrontier.Computability.Languages.Code.Solid
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Data.Set.Card
 public import Mathlib.Order.Filter.AtTopBot.Basic
-import Mathlib.Analysis.Convex.SpecificFunctions.Basic
-import Mathlib.Analysis.SpecialFunctions.Log.Base
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogEstimates
+import CslibFrontier.Foundations.Data.List.WordsOfLength
 import Mathlib.Data.Set.Finite.List
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -61,7 +61,7 @@ With `u = (r - 1) / rᵏ⁺¹` the choice `x = (1 - δ) r`, `δ = u (1 + 2 k u)`
 
 * `zeroRunCode`: the code `{zᵏ c v c' | c, c' ≠ z, |v| = m, zᵏ not an infix of v}`.
 * `isSolid_zeroRunCode`: it is a solid code.
-* `pow_le_ncard_zeroRunCode`: it has at least `(r - 1)² xᵐ` words when `1 < x ≤ r` and
+* `pow_le_ncard_zeroRunCode`: it has at least `(r - 1)² xᵐ` words when `1 < x` and
   `r - 1 ≤ xᵏ (r - x)`.
 * `eventually_exists_isSolid_ncard_ge`: the lower bound of Theorem 11.4,
   `μ_solid(n) ≳ rⁿ ln r / (n r^(r/(r-1)))`.
@@ -83,7 +83,7 @@ variable {α : Type*}
 /-- The words `zᵏ c v c'` with letters `c, c' ≠ z` and a word `v` of length `m` that has no
 infix `zᵏ`. It is a solid code of words of length `m + k + 2` (`isSolid_zeroRunCode`), empty
 for `k = 0`. -/
-def zeroRunCode (z : α) (k m : ℕ) : Set (List α) :=
+@[expose] def zeroRunCode (z : α) (k m : ℕ) : Set (List α) :=
   {w | ∃ c v c', c ≠ z ∧ c' ≠ z ∧ v.length = m ∧ ¬List.replicate k z <:+: v ∧
     w = List.replicate k z ++ c :: (v ++ [c'])}
 
@@ -165,12 +165,6 @@ section Counting
 
 variable [Fintype α]
 
-private theorem ncard_setOf_length_eq (m : ℕ) :
-    {w : List α | w.length = m}.ncard = Fintype.card α ^ m := by
-  rw [Set.ncard_def]
-  change Nat.card (List.Vector α m) = _
-  rw [Nat.card_eq_fintype_card, card_vector]
-
 private theorem ncard_setOf_ne (z : α) : {c : α | c ≠ z}.ncard = Fintype.card α - 1 := by
   change ({z}ᶜ : Set α).ncard = _
   rw [Set.ncard_compl, Set.ncard_singleton, Nat.card_eq_fintype_card]
@@ -185,7 +179,7 @@ private theorem finite_avoidSet [Finite α] (z : α) (k m : ℕ) : (avoidSet z k
 
 private theorem ncard_avoidSet_of_lt (z : α) {k m : ℕ} (h : m < k) :
     (avoidSet z k m).ncard = Fintype.card α ^ m := by
-  rw [← ncard_setOf_length_eq m]
+  rw [← Cslib.ForMathlib.List.ncard_setOf_length_eq α m]
   congr 1
   ext w
   refine ⟨fun hw => hw.1, fun hw => ⟨hw, fun hi => ?_⟩⟩
@@ -195,7 +189,7 @@ private theorem ncard_avoidSet_of_lt (z : α) {k m : ℕ} (h : m < k) :
 
 private theorem pow_le_ncard_avoidSet_add_one (z : α) (k : ℕ) :
     Fintype.card α ^ k ≤ (avoidSet z k k).ncard + 1 := by
-  rw [← ncard_setOf_length_eq k, ← Set.ncard_singleton (List.replicate k z)]
+  rw [← Cslib.ForMathlib.List.ncard_setOf_length_eq α k, ← Set.ncard_singleton (List.replicate k z)]
   refine (Set.ncard_le_ncard (t := avoidSet z k k ∪ {List.replicate k z}) (fun w hw => ?_)
     ((finite_avoidSet z k k).union (Set.finite_singleton _))).trans (Set.ncard_union_le _ _)
   by_cases hi : List.replicate k z <:+: w
@@ -312,11 +306,18 @@ private theorem pow_le_ncard_avoidSet (z : α) {k : ℕ} (hk : 0 < k) {x : ℝ} 
         mul_le_mul_of_nonneg_left hgeom (by positivity)
       _ ≤ _ := hsum.trans (sum_le_ncard_avoidSet z hk m)
 
-/-- `zeroRunCode z k m` has at least `(r - 1)² xᵐ` words when `1 < x ≤ r` and
-`r - 1 ≤ xᵏ (r - x)`, where `r` is the size of the alphabet. -/
+/-- `zeroRunCode z k m` has at least `(r - 1)² xᵐ` words when `1 < x` and
+`r - 1 ≤ xᵏ (r - x)`, where `r` is the size of the alphabet (these force `x < r` and `k ≥ 1`). -/
 theorem pow_le_ncard_zeroRunCode (z : α) {k : ℕ} (m : ℕ) {x : ℝ} (hx : 1 < x)
-    (hxr : x ≤ Fintype.card α) (hchar : (Fintype.card α : ℝ) - 1 ≤ x ^ k * (Fintype.card α - x)) :
+    (hchar : (Fintype.card α : ℝ) - 1 ≤ x ^ k * (Fintype.card α - x)) :
     ((Fintype.card α : ℝ) - 1) ^ 2 * x ^ m ≤ (zeroRunCode z k m).ncard := by
+  have hR1 : (1 : ℝ) ≤ Fintype.card α := by
+    have : Nonempty α := ⟨z⟩
+    exact_mod_cast Fintype.card_pos
+  have hxr : x ≤ Fintype.card α := by
+    by_contra! h
+    have : 0 < x ^ k := by positivity
+    nlinarith
   have hk : 0 < k := Nat.pos_of_ne_zero fun h => by
     subst h
     simp only [pow_zero, one_mul] at hchar
@@ -336,7 +337,7 @@ theorem pow_le_ncard_zeroRunCode (z : α) {k : ℕ} (m : ℕ) {x : ℝ} (hx : 1 
     (List.finite_length_eq α (m + k + 2)).subset fun _ hw => length_of_mem_zeroRunCode hw
   have hle := Set.ncard_le_ncard hsub hfin
   rw [Set.ncard_image_of_injective _ hinj, Set.ncard_prod, Set.ncard_prod, ncard_setOf_ne] at hle
-  have hR : (1 : ℝ) ≤ Fintype.card α := by linarith
+  have hR := hR1
   have hF := pow_le_ncard_avoidSet z hk hx hxr hchar m
   have hle' : (((Fintype.card α - 1) * ((avoidSet z k m).ncard * (Fintype.card α - 1)) : ℕ) : ℝ)
       ≤ (zeroRunCode z k m).ncard := by exact_mod_cast hle
@@ -371,13 +372,13 @@ private theorem runDelta_bounds {R : ℝ} (hR : 2 ≤ R) {k : ℕ} (hk : 0 < k)
   rw [← mul_assoc]
   nlinarith
 
-/-- `x = (1 - δ) r` satisfies `1 < x ≤ r` and `r - 1 ≤ xᵏ (r - x)` once `k u ≤ 1/5`. -/
+/-- `x = (1 - δ) r` satisfies `1 < x` and `r - 1 ≤ xᵏ (r - x)` once `k u ≤ 1/5`. -/
 private theorem runDelta_admissible {R : ℝ} (hR : 2 ≤ R) {k : ℕ} (hk : 0 < k)
     (hku : k * runU R k ≤ 1 / 5) :
-    1 < (1 - runDelta R k) * R ∧ (1 - runDelta R k) * R ≤ R ∧
+    1 < (1 - runDelta R k) * R ∧
       R - 1 ≤ ((1 - runDelta R k) * R) ^ k * (R - (1 - runDelta R k) * R) := by
   obtain ⟨hδ0, hδ1, hkδ⟩ := runDelta_bounds hR hk hku
-  refine ⟨by nlinarith, by nlinarith, ?_⟩
+  refine ⟨by nlinarith, ?_⟩
   set u := runU R k with hu_def
   set t := (k : ℝ) * u
   have hu0 : 0 ≤ u := div_nonneg (by linarith) (by positivity)
@@ -399,40 +400,18 @@ private theorem runDelta_admissible {R : ℝ} (hR : 2 ≤ R) {k : ℕ} (hk : 0 <
         simpa [sub_eq_add_neg, mul_neg] using hbern
     _ = ((1 - runDelta R k) * R) ^ k * (R - (1 - runDelta R k) * R) := by rw [mul_pow]; ring
 
-/-- Concavity of `log`: `-B (1 - s) ≤ log s` for `1/r ≤ s ≤ 1`, where `B = r ln r / (r - 1)`. -/
-private theorem neg_mul_one_sub_le_log {R s : ℝ} (hR : 1 < R) (hs₁ : 1 / R ≤ s) (hs₂ : s ≤ 1) :
-    -(R * Real.log R / (R - 1)) * (1 - s) ≤ Real.log s := by
+/-- Concavity of `log`: `exp (-B (1 - s)) ≤ s` for `1/r ≤ s ≤ 1`, where `B = r ln r / (r - 1)`. -/
+private theorem exp_neg_mul_one_sub_le {R s : ℝ} (hR : 1 < R) (hs₁ : 1 / R ≤ s) (hs₂ : s ≤ 1) :
+    Real.exp (-(R * Real.log R / (R - 1)) * (1 - s)) ≤ s := by
   have hR0 : 0 < R := by linarith
-  have hR1 : 0 < R - 1 := by linarith
-  set a := R * (1 - s) / (R - 1)
-  have ha0 : 0 ≤ a := div_nonneg (mul_nonneg hR0.le (by linarith)) hR1.le
-  have ha1 : 0 ≤ 1 - a := by
-    rw [sub_nonneg, div_le_one hR1]
-    rw [div_le_iff₀ hR0] at hs₁
-    nlinarith
-  have h := strictConcaveOn_log_Ioi.concaveOn.2 (Set.mem_Ioi.2 (one_div_pos.2 hR0))
-    (Set.mem_Ioi.2 one_pos) ha0 ha1 (by ring)
-  have hs : a • (1 / R) + (1 - a) • (1 : ℝ) = s := by
-    simp only [smul_eq_mul, a]
+  have h := Cslib.ForMathlib.Real.div_mul_log_le_log (one_div_pos.2 hR0)
+    ((div_lt_one hR0).2 hR) hs₁ hs₂
+  have e : (1 - s) / (1 - 1 / R) * Real.log (1 / R) = -(R * Real.log R / (R - 1)) * (1 - s) := by
+    have : R - 1 ≠ 0 := by linarith
+    rw [one_div, Real.log_inv]
     field_simp
-    ring
-  rw [hs, smul_eq_mul, smul_eq_mul, Real.log_one, mul_zero, add_zero, one_div,
-    Real.log_inv] at h
-  calc -(R * Real.log R / (R - 1)) * (1 - s) = a * -Real.log R := by simp only [a]; ring
-    _ ≤ _ := h
-
-/-- `exp (-(n δ / (1 - δ))) ≤ (1 - δ)ⁿ` for `δ < 1`. -/
-private theorem exp_neg_le_one_sub_pow {δ : ℝ} (h1δ : 0 < 1 - δ) (n : ℕ) :
-    Real.exp (-(n * δ / (1 - δ))) ≤ (1 - δ) ^ n := by
-  have e : (1 - δ) ^ n = Real.exp (n * Real.log (1 - δ)) := by
-    rw [Real.exp_natCast_mul, Real.exp_log h1δ]
-  rw [e]
-  refine Real.exp_le_exp.2 ?_
-  have h := Real.one_sub_inv_le_log_of_pos h1δ
-  have : 1 - (1 - δ)⁻¹ = -(δ / (1 - δ)) := by field_simp; ring
-  rw [this] at h
-  have := mul_le_mul_of_nonneg_left h (Nat.cast_nonneg (α := ℝ) n)
-  linarith [show (n : ℝ) * -(δ / (1 - δ)) = -(n * δ / (1 - δ)) by ring]
+  rw [e] at h
+  exact (Real.exp_le_exp.2 h).trans_eq (Real.exp_log (lt_of_lt_of_le (by positivity) hs₁))
 
 /-- The estimate for one word length `n`: if `c₀ n ≤ rᵏ ≤ r c₀ n` and `k u ≤ 1/5`, then
 `(r - 1)² ((1 - δ) r)^(n-k-2) ≥ exp (-B (X - 1)) · rⁿ ln r / (n exp B)`. -/
@@ -457,9 +436,7 @@ private theorem le_pow_runDelta {R : ℝ} (hR : 2 ≤ R) {k n : ℕ} (hk : 0 < k
     linarith
   have hs₂ : s ≤ 1 := div_le_one_of_le₀ h₁ hRk.le
   have hs0 : 0 < s := lt_of_lt_of_le (by positivity) hs₁
-  have hchord : Real.exp (-B * (1 - s)) ≤ s :=
-    (Real.exp_le_exp.2 (neg_mul_one_sub_le_log (by linarith) hs₁ hs₂)).trans_eq
-      (Real.exp_log hs0)
+  have hchord : Real.exp (-B * (1 - s)) ≤ s := exp_neg_mul_one_sub_le (by linarith) hs₁ hs₂
   have h1δ : 0 < 1 - δ := by linarith
   have hnδ : n * δ / (1 - δ) = B * s * runLoss R k := by
     have : (n : ℝ) * runU R k = B * s := by
@@ -473,7 +450,7 @@ private theorem le_pow_runDelta {R : ℝ} (hR : 2 ≤ R) {k n : ℕ} (hk : 0 < k
     mul_nonneg (Nat.cast_nonneg _) (div_nonneg (by linarith) (by positivity))
   have hX : 1 ≤ runLoss R k := (one_le_div h1δ).2 (by linarith)
   have hpow : Real.exp (-(B * s * runLoss R k)) ≤ (1 - δ) ^ n :=
-    hnδ ▸ exp_neg_le_one_sub_pow h1δ n
+    hnδ ▸ Cslib.ForMathlib.Real.exp_neg_mul_div_le_one_sub_pow (by linarith) n
   have hA : (R - 1) ^ 2 * R ^ (n - k - 2) = L * s * R ^ n / n := by
     have : R ^ n = R ^ (n - k - 2) * R ^ k * R ^ 2 := by
       rw [← pow_add, ← pow_add]
@@ -537,26 +514,6 @@ private theorem tendsto_runU_runLoss {R : ℝ} (hR : 2 ≤ R) :
   rw [sub_self, mul_zero, neg_zero, Real.exp_zero] at h
   exact h
 
-/-- For `x ≥ 1`, `k = ⌈log_r x⌉` satisfies `x ≤ rᵏ ≤ r x` and `k < (x - 1) / ln r + 1`. -/
-private theorem ceil_logb_spec {R x : ℝ} (hR : 1 < R) (hx : 1 ≤ x) :
-    x ≤ R ^ ⌈Real.logb R x⌉₊ ∧ R ^ ⌈Real.logb R x⌉₊ ≤ R * x ∧
-      (⌈Real.logb R x⌉₊ : ℝ) < (x - 1) / Real.log R + 1 := by
-  have hR0 : 0 < R := by linarith
-  have hx0 : 0 < x := by linarith
-  have hl : 0 ≤ Real.logb R x := Real.logb_nonneg hR hx
-  have hlt := Nat.ceil_lt_add_one hl
-  refine ⟨?_, ?_, ?_⟩
-  · rw [← Real.rpow_natCast]
-    calc x = R ^ Real.logb R x := (Real.rpow_logb hR0 hR.ne' hx0).symm
-      _ ≤ _ := Real.rpow_le_rpow_of_exponent_le hR.le (Nat.le_ceil _)
-  · rw [← Real.rpow_natCast]
-    calc R ^ (⌈Real.logb R x⌉₊ : ℝ) ≤ R ^ (Real.logb R x + 1) :=
-          Real.rpow_le_rpow_of_exponent_le hR.le hlt.le
-      _ = R * x := by rw [Real.rpow_add hR0, Real.rpow_logb hR0 hR.ne' hx0, Real.rpow_one]; ring
-  · have := div_le_div_of_nonneg_right (Real.log_le_sub_one_of_pos hx0) (Real.log_pos hR).le
-    have h' : Real.logb R x ≤ (x - 1) / Real.log R := this
-    linarith
-
 /-- [JurgensenKonstantinidis1997, Theorem 11.4, p. 590], lower bound:
 `μ_solid(n) ≳ rⁿ ln r / (n r^(r/(r-1)))`. For every `ε > 0` and all sufficiently large `n`, there
 is a solid code of words of length `n` over an alphabet of size `r > 1` with at least
@@ -602,7 +559,9 @@ theorem eventually_exists_isSolid_ncard_ge [Fintype α] (hα : 1 < Fintype.card 
   have hx : 1 ≤ c₀ * n := by
     have := (Nat.ceil_le.1 hn₁)
     rwa [div_le_iff₀ hc₀, mul_comm] at this
-  obtain ⟨h₁, h₂, h₃⟩ := ceil_logb_spec (R := R) (by linarith) hx
+  have h₁ := Cslib.ForMathlib.Real.le_pow_ceil_logb (by linarith : 1 < R) (by linarith : 0 < c₀ * n)
+  have h₂ := Cslib.ForMathlib.Real.pow_ceil_logb_le_mul (by linarith : 1 < R) hx
+  have h₃ := Cslib.ForMathlib.Real.ceil_logb_lt (by linarith : 1 < R) hx
   have hkn' : k + 2 ≤ n := by
     have h4 := Nat.ceil_le.1 hn₂
     rw [div_le_iff₀ (by linarith)] at h4
@@ -611,7 +570,7 @@ theorem eventually_exists_isSolid_ncard_ge [Fintype α] (hα : 1 < Fintype.card 
       exact div_le_div_of_nonneg_right (by linarith) hL.le
     have : (k : ℝ) + 2 < n := by nlinarith
     exact_mod_cast this.le
-  obtain ⟨hx₁, hxr, hchar⟩ := runDelta_admissible hR hk hku'
+  obtain ⟨hx₁, hchar⟩ := runDelta_admissible hR hk hku'
   refine ⟨zeroRunCode z k (n - k - 2), isSolid_zeroRunCode z k _, fun w hw => by
     rw [length_of_mem_zeroRunCode hw]; omega, ?_⟩
   have hT : 0 ≤ R ^ n * Real.log R / (n * Real.exp (R * Real.log R / (R - 1))) := by positivity
@@ -625,7 +584,7 @@ theorem eventually_exists_isSolid_ncard_ge [Fintype α] (hα : 1 < Fintype.card 
         mul_le_mul_of_nonneg_right hloss' hT
     _ ≤ (R - 1) ^ 2 * ((1 - runDelta R k) * R) ^ (n - k - 2) :=
         le_pow_runDelta hR hk hkn' hku' h₁ h₂
-    _ ≤ _ := pow_le_ncard_zeroRunCode z _ hx₁ hxr hchar
+    _ ≤ _ := pow_le_ncard_zeroRunCode z _ hx₁ hchar
 
 end Asymptotics
 
@@ -633,7 +592,7 @@ end Asymptotics
 admissible, so `zeroRunCode false 2 m` has at least `(3/2)ᵐ` words. -/
 private example (m : ℕ) : ((3 : ℝ) / 2) ^ m ≤ (zeroRunCode false 2 m : Set (List Bool)).ncard := by
   have := pow_le_ncard_zeroRunCode false (k := 2) m (x := 3 / 2) (by norm_num)
-    (by simp; norm_num) (by simp; norm_num)
+    (by simp; norm_num)
   norm_num at this
   exact this
 
