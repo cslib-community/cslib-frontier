@@ -8,10 +8,12 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusion
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealStepEval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealize
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.NetPPT
 
@@ -51,6 +53,14 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
   `realizes_authGMW_of_syncBarrier`) across `n = 0, 1, 3, 4` and boundary/nontrivial corruption
   sets (`∅`, `{0}`, `{0, 2}`, `{1, 2}`), plus instantiated `PolyBounded` adversary/environment
   witnesses.
+* Association-list word-state simulator (`AuthGMWSimWordState`, `encAuthGMWSimWordState`,
+  `authGMWSimWordStateDecoder`, `authGMWSimWord`): codec round-trips at `n = 1, 3`, honest vs.
+  corrupt single-step handler behavior, `toSimState_init` / `pairWF_init`, and exact UC execution
+  equivalence (`eval_exec_authGMWSimWord_eq`, `eval_exec_fAuthGMWWord_authGMWSimWord_eq`) across
+  `n = 0, 1, 2, 3` and empty, partial, and full corruption sets.
+* Strict-PPT certificates for that simulator (`authGMWSimWord_isPPT`,
+  `isPPT_compSim_authGMWSimWord`, `authGMWSimWordCertificate_step_le`) at `n = 1, 2, 3`, including
+  the superpolynomial binary capacity `cap κ = 2 ^ κ` and a concrete state-changing activation.
 -/
 
 set_option linter.privateModule false
@@ -603,5 +613,105 @@ private example {AdvQ AdvR : Type}
     realizesWithin_authGMW_of_syncBarrier 3 cap AdvQ AdvR A pA hA
   exact ⟨⟨S₁, pS₁, hS₁, ν, hneg, fun κ z => hle ({0, 2} : Finset (Fin 3)) Z hZ κ z⟩,
     ⟨S₂, pS₂, hS₂, hpoly₂, fun κ z => hle₂ ({0, 2} : Finset (Fin 3)) Z pZ hZ κ z⟩⟩
+
+/-- External-`module` witness for `AuthGMWSimWordState` initialization, framed codec round-trip on
+mutated states (at `n = 1` and `n = 3`), and single-activation `authGMWSimWord` handler behavior
+(honest mutation vs. corrupt no-op). -/
+private example :
+    let C : Finset (Fin 3) := {2}
+    let s1 := AuthGMWSimWordState.init 1 0 2 ∅
+    let s3 := AuthGMWSimWordState.init 3 1 4 C
+    let s3Zero := AuthGMWSimWordState.simInitZeroWord C 0 s3
+    let s3Cor := AuthGMWSimWordState.simInitZeroWord C 2 s3
+    let s3Gate := AuthGMWSimWordState.simStartWireBodyWord 1 0 0 (.gate (.const true)) s3Zero
+    let s3Mut : AuthGMWSimWordState 3 :=
+      { s3Gate with pivotSacD := [((0, 0), true)], pivotSacV := [((0, 0), false)],
+                    pivotOpenD := [((0, 1), true)] }
+    (authGMWSimWordStateDecoder 1).decode (encAuthGMWSimWordState 1 s1) = s1 ∧
+    (authGMWSimWordStateDecoder 3).decode (encAuthGMWSimWordState 3 s3Mut) = s3Mut ∧
+    s3.toSimState 4 = AuthGMWSim.initState 3 1 4 C ∧
+    AuthGMWSimWordState.PairWF s3.hm ∧
+    (s3Zero.st.party 0).wire.zeroCommitted = true ∧
+    (s3Cor.st.party 2).wire.zeroCommitted = false ∧
+    (s3Gate.st.party 0).wireCmdAt 4 0 = some (.gate (.const true)) ∧
+    AuthGMWSimWordState.mhBitWord s3Gate.mh (0 : Fin 3) (mpGMWMultiSlot 3 1 0 .share) = true ∧
+    (authGMWSimWord 3 (fun _ => 4) 1 C).handle (.inl (0, .commitInput 0 0 true)) s3 =
+      pure (.inl none, s3) ∧
+    (authGMWSimWord 3 (fun _ => 4) 1 C).handle (.inr (.outer (.initZero 0))) s3 =
+      pure (.inr (.inl .ack), s3Zero) :=
+  ⟨Turing.MultiTapeTM.Decoder.decode_enc _ _, Turing.MultiTapeTM.Decoder.decode_enc _ _,
+    AuthGMWSimWordState.toSimState_init 3 1 4 {2}, AuthGMWSimWordState.pairWF_init 3 1 4 {2},
+    by decide, by decide, by decide, by decide, rfl, by simp [authGMWSimWord,
+      AuthGMWSimWordState.handleWord, AuthGMWSimWordState.simNetWord]⟩
+
+/-- Boundary `n = 0, 1, 2, 3` exact UC execution-equivalence witnesses for `authGMWSimWord`
+against both `fAuthGMW` and `fAuthGMWWord`, across empty, partial, and full corruption sets. -/
+private example
+    (Z₀ : Environment 0 (AuthGMWInput 0) AuthGMWOutput (AuthGMWRealQ 0) (AuthGMWRealR 0))
+    (Z₁ : Environment 1 (AuthGMWInput 1) AuthGMWOutput (AuthGMWRealQ 1) (AuthGMWRealR 1))
+    (Z₂ : Environment 2 (AuthGMWInput 2) AuthGMWOutput (AuthGMWRealQ 2) (AuthGMWRealR 2))
+    (Z₃ : Environment 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWRealQ 3) (AuthGMWRealR 3))
+    (κ : ℕ) (z : List Bool) :
+    (exec (fAuthGMW 0 fun _ => 0).toProtocol (authGMWSimWord 0 fun _ => 0) ∅ Z₀ 0 []).eval =
+      (exec (fAuthGMW 0 fun _ => 0).toProtocol (authGMWSim 0 fun _ => 0) ∅ Z₀ 0 []).eval ∧
+    (exec (fAuthGMWWord 0 fun _ => 0).toProtocol (authGMWSimWord 0 fun _ => 0) ∅ Z₀ 0 []).eval =
+      (exec (fAuthGMW 0 fun _ => 0).toProtocol (authGMWSim 0 fun _ => 0) ∅ Z₀ 0 []).eval ∧
+    (exec (fAuthGMW 1 fun _ => 2).toProtocol (authGMWSimWord 1 fun _ => 2) ∅ Z₁ κ z).eval =
+      (exec (fAuthGMW 1 fun _ => 2).toProtocol (authGMWSim 1 fun _ => 2) ∅ Z₁ κ z).eval ∧
+    (exec (fAuthGMWWord 1 fun _ => 2).toProtocol (authGMWSimWord 1 fun _ => 2) Finset.univ Z₁ κ z
+      ).eval =
+      (exec (fAuthGMW 1 fun _ => 2).toProtocol (authGMWSim 1 fun _ => 2) Finset.univ Z₁ κ z).eval ∧
+    (exec (fAuthGMWWord 2 id).toProtocol (authGMWSimWord 2 id) {0} Z₂ κ z).eval =
+      (exec (fAuthGMW 2 id).toProtocol (authGMWSim 2 id) {0} Z₂ κ z).eval ∧
+    (exec (fAuthGMW 3 id).toProtocol (authGMWSimWord 3 id) ∅ Z₃ κ z).eval =
+      (exec (fAuthGMW 3 id).toProtocol (authGMWSim 3 id) ∅ Z₃ κ z).eval ∧
+    (exec (fAuthGMWWord 3 id).toProtocol (authGMWSimWord 3 id) {0, 2} Z₃ κ z).eval =
+      (exec (fAuthGMW 3 id).toProtocol (authGMWSim 3 id) {0, 2} Z₃ κ z).eval ∧
+    (exec (fAuthGMWWord 3 id).toProtocol (authGMWSimWord 3 id) Finset.univ Z₃ κ z).eval =
+      (exec (fAuthGMW 3 id).toProtocol (authGMWSim 3 id) Finset.univ Z₃ κ z).eval :=
+  ⟨eval_exec_authGMWSimWord_eq 0 _ ∅ Z₀ 0 [],
+    eval_exec_fAuthGMWWord_authGMWSimWord_eq 0 _ ∅ Z₀ 0 [],
+    eval_exec_authGMWSimWord_eq 1 _ ∅ Z₁ κ z,
+    eval_exec_fAuthGMWWord_authGMWSimWord_eq 1 _ Finset.univ Z₁ κ z,
+    eval_exec_fAuthGMWWord_authGMWSimWord_eq 2 _ {0} Z₂ κ z,
+    eval_exec_authGMWSimWord_eq 3 _ ∅ Z₃ κ z,
+    eval_exec_fAuthGMWWord_authGMWSimWord_eq 3 _ {0, 2} Z₃ κ z,
+    eval_exec_fAuthGMWWord_authGMWSimWord_eq 3 _ Finset.univ Z₃ κ z⟩
+
+/-- External-`module` witness for `authGMWSimWord_isPPT` and `isPPT_compSim_authGMWSimWord` across
+`n = 1` (`pairCount 1 = 0`), `n = 2`, and `n = 3`, including the binary capacity `cap κ = 2 ^ κ`
+that exceeds every polynomial in `κ`. -/
+private example :
+    (authGMWSimWord 1 fun _ => 0).IsPPT (authGMWIdealNetPort 1) (authGMWRealNetPort 1) ∧
+    (authGMWSimWord 2 id).IsPPT (authGMWIdealNetPort 2) (authGMWRealNetPort 2) ∧
+    (authGMWSimWord 3 fun κ => 2 ^ κ).IsPPT (authGMWIdealNetPort 3) (authGMWRealNetPort 3) ∧
+    (compSim (authGMWSimWord 1 fun κ => 2 ^ κ) (dummyAdversary 1 _ _)).IsPPT
+      (authGMWIdealNetPort 1) (authGMWRealNetPort 1) ∧
+    (compSim (authGMWSimWord 3 fun κ => 2 ^ κ) (dummyAdversary 3 _ _)).IsPPT
+      (authGMWIdealNetPort 3) (authGMWRealNetPort 3) :=
+  let hpow := Turing.MultiTapeTM.ComputableInPolyTime.binary_two_pow
+  ⟨authGMWSimWord_isPPT 1 (.const 0),
+    authGMWSimWord_isPPT 2 .unary_to_binary,
+    authGMWSimWord_isPPT 3 hpow,
+    isPPT_compSim_authGMWSimWord 1 hpow (steadyAdversaryAdmissible_dummy 1 (authGMWRealNetPort 1)),
+    isPPT_compSim_authGMWSimWord 3 hpow (steadyAdversaryAdmissible_dummy 3 (authGMWRealNetPort 3))⟩
+
+/-- `authGMWSimWordCertificate_step_le` on a concrete state-changing activation: the encoded state
+after honest party `0`'s `initZero` step at `C = {2}` stays within the certified increment, for
+every reply bound `b`. -/
+private example (b : ℕ) :
+    let C : Finset (Fin 3) := {2}
+    let s := AuthGMWSimWordState.init 3 1 2 C
+    let s' := AuthGMWSimWordState.simInitZeroWord C 0 s
+    let q : AuthGMWRealQ 3 := .inr (.outer (.initZero 0))
+    let codec := (authGMWSimWordCertificate 3
+      (cap := fun κ => 2 ^ κ) Turing.MultiTapeTM.ComputableInPolyTime.binary_two_pow).codec 1 C
+    s' ≠ s ∧ (codec.enc s').length ≤ (codec.enc s).length +
+      AuthGMWSimWordState.simStepFactor 3 1 2 * (((authGMWRealNetPort 3).query q).length + 1) := by
+  intro C s s' q codec
+  refine ⟨fun h => ?_, (authGMWSimWordCertificate_step_le 3 _ 1 C b q s (.inr (.inl .ack), s')
+    ?_).2⟩
+  · exact absurd (congrArg (fun t => (t.st.party 0).wire.zeroCommitted) h) (by decide)
+  · exact Set.mem_singleton ((.inr (.inl .ack), s') : AuthGMWRealR 3 × AuthGMWSimWordState 3)
 
 end CslibFrontierTests.Crypto.UCAuthGMWMultiParty
