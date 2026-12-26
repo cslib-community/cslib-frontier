@@ -72,11 +72,11 @@ the advice length and the bits of the fixed word of the initial row `start`. -/
     (start : PublicWiring.Row r k) : BucketConsts :=
   ⟨h, low, k, w, t, adviceLength, List.ofFn (BucketLiterals.fixedWord w start)⟩
 
-/-- The literal bits of an advice slice: the value of each entry, high bit first in `w` bits.
+/-- The literal bits of an advice slice: its clipped tape `PhysicalBucket.clipTape` as a list.
 On the public tape of a bucket (`PhysicalBucket.publicTape`) they follow the fixed word. -/
 @[expose] def bucketLiteralBits {w : ℕ} (slice : List (Fin (2 ^ (w + 1)) × Fin (2 ^ w))) :
     List Bool :=
-  (List.ofFn fun i : Fin slice.length => List.ofFn (BitString.highBits w (slice[i]).2.val)).flatten
+  List.ofFn (clipTape slice)
 
 /-- The thirteen scalars of the bucket at lane `ℓ`. -/
 private def BucketConsts.base (c : BucketConsts) (ℓ : ℕ) : Fin 13 → ℕ :=
@@ -97,11 +97,10 @@ private def leadFrame (c : BucketConsts) (ℓ : ℕ) (lits : List Bool) : RawFra
     0, ProgramTape.words (program.map Jobs.Instruction.native), c.fixedRow ++ lits⟩
 
 /-- **The lead of the cursor-zero bucket at lane `ℓ`** with literal bits `lits`, on the
-constants `c`: the framed unary width `2 * w + 16`, the framed binary step budget and the framed
-frame. -/
+constants `c`: the bucket request `PhysicalBucket.requestEncoding` of the unary width
+`2 * w + 16`, the binary step budget and the frame, with an empty private tape. -/
 noncomputable def bucketLeadC (c : BucketConsts) (ℓ : ℕ) (lits : List Bool) : List Bool :=
-  delimit (encUnary (2 * c.w + 16)) ++ delimit (encNat (bucketTicksExpr.eval (c.base ℓ))) ++
-    delimit (RawFrame.encoding (leadFrame c ℓ lits))
+  requestEncoding (2 * c.w + 16, bucketTicksExpr.eval (c.base ℓ), leadFrame c ℓ lits, [])
 
 /-! ### The equation -/
 
@@ -123,15 +122,14 @@ private theorem bucketLead_eq_bucketLeadC {h low t k w : ℕ}
   have hhead (j : Fin BucketVerifier.registers) :
       (bucketHeadExpr j).eval (c.base pos.2.val) = head j :=
     bucketHeadExpr_eval t k low pos zero advice j
-  have hlen : (bucketLiteralBits slice).length = slice.length * w := by
-    simp [bucketLiteralBits, Function.comp_def]
+  have hlen : (bucketLiteralBits slice).length = slice.length * w := List.length_ofFn
   have hframe : historyRawFrame h low head start slice (program.map Jobs.Instruction.native)
       (portCut (inputPortSize h low 115 k w)) =
       leadFrame c pos.2.val (bucketLiteralBits slice) := by
     rw [leadFrame, hlen]
     unfold historyRawFrame rawFrame
-    simp only [hhead, publicTape, List.ofFn_fin_append, BitString.ofFn_blocksEquiv_symm]
-    congr 1
+    simp only [hhead, publicTape, List.ofFn_fin_append]
+    rfl
   unfold bucketLead bucketLeadC
   rw [← hframe, ← bucketTicksExpr_eval pos.2 low t k w advice.length]
   rfl
@@ -194,9 +192,8 @@ theorem bucketLeadC_polyTime {c : α → BucketConsts} {ℓ : α → ℕ} {lits 
   have hframe := RawFrame.encoding_mk_polyTime hhead hcuts (const (encOut := encNat) 0)
     (const (encOut := encList encNat) (ProgramTape.words (program.map Jobs.Instruction.native)))
     (bitsAppend (eBucketConsts_fixedRow_polyTime hc) hlits)
-  exact (bitsAppend (bitsAppend ((bitsFrame encUnary).comp
-      (unary_add' (unary_mul' (const 2) (eBucketConsts_w_polyTime hc)) (const 16)))
-      ((bitsFrame encNat).comp (BucketExpr.eval_polyTime hb bucketTicksExpr)))
-      ((bitsFrame RawFrame.encoding).comp hframe)).of_enc_eq fun _ => rfl
+  exact (of_eq (f := requestEncoding) (encOut := encBits) fun _ => rfl).comp
+    ((unary_add' (unary_mul' (const 2) (eBucketConsts_w_polyTime hc)) (const 16)).prod
+      ((BucketExpr.eval_polyTime hb bucketTicksExpr).prod (hframe.prod (const []))))
 
 end Cslib.Circuits.Frontier.ShrinkPacking.Recipe
