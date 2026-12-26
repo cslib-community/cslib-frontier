@@ -21,7 +21,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Cl
 import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
 import CslibFrontier.Computability.Complexity.Classes.EXP.Padding
 import CslibFrontier.Computability.Complexity.Classes.Immune.Construction
-import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
 import CslibFrontier.Computability.Complexity.Classes.P.Countable
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
