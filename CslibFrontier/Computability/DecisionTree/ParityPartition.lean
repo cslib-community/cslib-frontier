@@ -41,19 +41,22 @@ open BitString Finset Matrix Module
 
 variable {ι κ β : Type*} [Fintype ι]
 
-private def rowKernel (M : Matrix κ ι Bool) (K : Finset κ) :=
-  LinearMap.ker (M.submatrix (fun j : K => j.val) id).mulVecLin
+private def rowKernel (L : (ι → Bool) →ₗ[Bool] (κ → Bool)) (K : Finset κ) :=
+  LinearMap.ker ((LinearMap.funLeft Bool Bool (fun j : K => j.val)).comp L)
 
-private theorem mem_rowKernel (M : Matrix κ ι Bool) (K : Finset κ) (x y : ι → Bool) :
-    x + y ∈ rowKernel M K ↔ ∀ i ∈ K, (M *ᵥ x) i = (M *ᵥ y) i := by
-  rw [rowKernel, LinearMap.mem_ker, Matrix.mulVecLin_apply, mulVec_add, funext_iff]
+omit [Fintype ι] in
+private theorem mem_rowKernel (L : (ι → Bool) →ₗ[Bool] (κ → Bool)) (K : Finset κ)
+    (x y : ι → Bool) :
+    x + y ∈ rowKernel L K ↔ ∀ i ∈ K, L x i = L y i := by
+  rw [rowKernel, LinearMap.mem_ker, LinearMap.comp_apply, map_add, funext_iff]
   have h (a b : Bool) : a + b = 0 ↔ a = b := by decide +revert
-  simp only [Pi.add_apply, Pi.zero_apply, h, Subtype.forall]
-  rfl
+  simp only [LinearMap.funLeft_apply, Pi.add_apply, Pi.zero_apply, h, Subtype.forall]
 
 private theorem codim_rowKernel_le (M : Matrix κ ι Bool) (K : Finset κ) :
-    finrank Bool (orthogonal (rowKernel M K)) ≤ #K := by
-  rw [rowKernel, orthogonal_ker_mulVecLin_bool]
+    finrank Bool (orthogonal (rowKernel M.mulVecLin K)) ≤ #K := by
+  change finrank Bool (orthogonal (LinearMap.ker
+    (M.submatrix (fun j : K => j.val) id).mulVecLin)) ≤ #K
+  rw [orthogonal_ker_mulVecLin_bool]
   have h := finrank_range_add_finrank_ker_bool
     (M.submatrix (fun j : K => j.val) id).transpose.mulVecLin
   rw [Fintype.card_coe] at h
@@ -82,6 +85,32 @@ theorem isParityTree_one {t : DecisionTree ι β} (h : t.QueriesDistinct) :
   ext i j
   simp [Matrix.one_apply, Pi.single_apply, eq_comm]
 
+omit [Fintype ι] [DecidableEq ι] in
+private theorem exists_pathPartition (t : DecisionTree κ β)
+    (L : (ι → Bool) →ₗ[Bool] (κ → Bool))
+    {f : (ι → Bool) → β} (hf : ∀ x, t.eval (L x) = f x) :
+    ∃ I : Finset (List Bool), #I ≤ t.leafCount ∧
+      ∃ P : AffinePartition f ↥I, ∀ p,
+        P.direction p = rowKernel L (t.queries (L (P.center p))) := by
+  classical
+  let I := t.paths.toFinset.filter fun p => ∃ x, t.path (L x) = p
+  have hr (p : I) : ∃ x, t.path (L x) = p.val := (mem_filter.mp p.property).2
+  choose r hr using hr
+  let K (p : I) := t.queries (L (r p))
+  have he (p : I) (x : ι → Bool) : x + r p ∈ rowKernel L (K p) ↔
+      t.path (L x) = p.val := by
+    rw [mem_rowKernel, ← hr p, path_eq_iff_forall_mem_queries]
+  have hu (x) : ∃! p : I, x + r p ∈ rowKernel L (K p) := by
+    simp only [he]
+    have hx : t.path (L x) ∈ I :=
+      mem_filter.mpr ⟨List.mem_toFinset.mpr (t.path_mem_paths _), x, rfl⟩
+    exact ⟨⟨_, hx⟩, rfl, fun _ h => Subtype.ext h.symm⟩
+  refine ⟨I, (card_filter_le _ _).trans_eq (by
+    rw [List.toFinset_card_of_nodup t.nodup_paths, length_paths]),
+    ⟨r, fun p => rowKernel L (K p), hu, fun p x h => by
+      rw [← hf, ← hf]
+      exact t.eval_eq_of_path_eq (((he p x).mp h).trans (hr p).symm)⟩, fun _ => rfl⟩
+
 omit [DecidableEq ι] in
 /-- Each reachable path of a parity tree determines one coset of the simultaneous kernel
 of the queried rows. The upper bounds hold even for dependent or repeated tests. -/
@@ -91,43 +120,25 @@ theorem exists_affinePartition_mulVec (t : DecisionTree κ β) (M : Matrix κ ι
       ∃ P : AffinePartition f ↥I, (∀ p, P.codim p ≤ t.depth) ∧
         ∀ p x, x + P.center p ∈ P.direction p ↔
           ∀ i ∈ t.queries (M *ᵥ P.center p), (M *ᵥ x) i = (M *ᵥ P.center p) i := by
-  classical
-  let I := univ.image fun x => t.path (M *ᵥ x)
-  have hsub : I ⊆ t.paths.toFinset := by
-    intro p hp
-    obtain ⟨x, _, rfl⟩ := mem_image.mp hp
-    exact List.mem_toFinset.mpr (t.path_mem_paths _)
-  have hr (p : I) : ∃ x, t.path (M *ᵥ x) = p.val := by
-    obtain ⟨x, _, hx⟩ := mem_image.mp p.property
-    exact ⟨x, hx⟩
-  choose r hr using hr
-  let K (p : I) := t.queries (M *ᵥ r p)
-  have he (p : I) (x : ι → Bool) : x + r p ∈ rowKernel M (K p) ↔
-      t.path (M *ᵥ x) = p.val := by
-    rw [mem_rowKernel, ← hr p, path_eq_iff_forall_mem_queries]
-  have hu (x : ι → Bool) : ∃! p : I, x + r p ∈ rowKernel M (K p) := by
-    simp only [he]
-    exact ⟨⟨_, mem_image_of_mem _ (mem_univ x)⟩, rfl, fun _ h => Subtype.ext h.symm⟩
-  refine ⟨I, (card_le_card hsub).trans_eq (by
-    rw [List.toFinset_card_of_nodup t.nodup_paths, length_paths]),
-    ⟨r, fun p => rowKernel M (K p), hu, fun p x h => by
-      rw [← hf, ← hf]
-      exact t.eval_eq_of_path_eq (((he p x).mp h).trans (hr p).symm)⟩,
-    fun p => (codim_rowKernel_le M (K p)).trans (t.card_queries_le_depth _),
-    fun p x => mem_rowKernel M (K p) x (r p)⟩
+  obtain ⟨I, hi, P, he⟩ := t.exists_pathPartition M.mulVecLin hf
+  refine ⟨I, hi, P, fun p => ?_, fun p x => ?_⟩
+  · unfold AffinePartition.codim
+    rw [he]
+    exact (codim_rowKernel_le M _).trans (t.card_queries_le_depth _)
+  · rw [he]
+    exact mem_rowKernel M.mulVecLin _ x (P.center p)
 
 omit [Fintype ι] [DecidableEq ι] in
-/-- Ordinary decision trees give partitions by fixing at most the depth many coordinates. -/
-theorem exists_subcubePartition [Finite ι] (t : DecisionTree ι β) :
+/-- Ordinary decision trees give partitions by fixing at most the depth many coordinates.
+Only the tree needs to be finite. -/
+theorem exists_subcubePartition (t : DecisionTree ι β) :
     ∃ I : Finset (List Bool), #I ≤ t.leafCount ∧
       ∃ P : AffinePartition t.eval ↥I, P.IsSubcube t.depth := by
   classical
-  let := Fintype.ofFinite ι
-  have h := t.exists_affinePartition_mulVec (1 : Matrix ι ι Bool)
-    (f := t.eval) (fun x => by rw [one_mulVec])
-  simp only [one_mulVec] at h
-  obtain ⟨I, hi, P, _, he⟩ := h
-  exact ⟨I, hi, P, fun p => ⟨_, t.card_queries_le_depth _, he p⟩⟩
+  obtain ⟨I, hi, P, he⟩ := t.exists_pathPartition LinearMap.id (f := t.eval) (fun _ => rfl)
+  refine ⟨I, hi, P, fun p => ⟨_, t.card_queries_le_depth (P.center p), fun x => ?_⟩⟩
+  rw [he]
+  exact mem_rowKernel LinearMap.id _ x (P.center p)
 
 /-- One independent parity query can have degree two. Its two cosets also
 witness failure of the degree bound for affine partitions of codimension one. -/
@@ -166,11 +177,10 @@ theorem IsPartition.exists_affinePartition {C : Finset (PartialAssignment ι)}
     ∃ P : AffinePartition f ↥C, P.IsSubcube k ∧
       ∀ (i : ↥C) x, x + P.center i ∈ P.direction i ↔ i.val.Agrees x := by
   let a (i : ↥C) := i.val.fill 0
-  let H (i : ↥C) := rowKernel (1 : Matrix ι ι Bool) i.val.freeᶜ
+  let H (i : ↥C) := rowKernel LinearMap.id i.val.freeᶜ
   have he (i : ↥C) (x : ι → Bool) : x + a i ∈ H i ↔
-      ∀ j ∈ i.val.freeᶜ, x j = a i j := by
-    unfold H
-    rw [mem_rowKernel, one_mulVec, one_mulVec]
+      ∀ j ∈ i.val.freeᶜ, x j = a i j :=
+    mem_rowKernel LinearMap.id _ x (a i)
   have ha (i : ↥C) (x : ι → Bool) : x + a i ∈ H i ↔ i.val.Agrees x := by
     rw [he]
     constructor

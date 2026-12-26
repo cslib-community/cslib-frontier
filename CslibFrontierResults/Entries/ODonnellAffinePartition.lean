@@ -27,15 +27,15 @@ register_result "odonnell-affine-partitions" where
     Cslib.BitString.AffinePartition.sum_abs_fourierCoeff_le,
     Cslib.BitString.AffinePartition.exists_fourierCoeff_eq_intCast_div,
     Cslib.BitString.AffinePartition.IsSubcube.codim_le,
-    Cslib.BitString.AffinePartition.IsSubcube.fourierCoeff_eq_zero,
-    Cslib.MachineLearning.UniformLearning.kmCode_learns_affinePartition
+    Cslib.BitString.AffinePartition.IsSubcube.fourierCoeff_eq_zero
   ]
   corollaries := [
     Cslib.DecisionTree.isParityTree_one,
     Cslib.DecisionTree.exists_affinePartition_mulVec,
     Cslib.DecisionTree.exists_subcubePartition,
     Cslib.DecisionTree.exists_parityTree_depth_one_fourierCoeff_pair,
-    Cslib.BitString.SubcubePartition.IsPartition.exists_affinePartition
+    Cslib.BitString.SubcubePartition.IsPartition.exists_affinePartition,
+    Cslib.MachineLearning.UniformLearning.kmCode_learns_affinePartition
   ]
   scope := "Ordinary trees test independent coordinate rows. Linear tests give a partition \
     of size at most the leaf count and codimension at most the depth, even for dependent rows. \
