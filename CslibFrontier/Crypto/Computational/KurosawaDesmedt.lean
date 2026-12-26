@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.CramerShoup.ProjectiveHash
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
+public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroProjPair
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.ElGamal
 public import CslibFrontier.Crypto.Computational.Encryption.Hybrid
@@ -115,10 +116,9 @@ Remaining Kurosawa–Desmedt follow-ups tracked under `#5293`:
   `computableInPolyTime_ct_of_ddh`, `computableInPolyTime_key_of_ddh`,
   `isPPT_wordToChallengeAdv`, `isPPT_kdCPAToDDH`, `isPPT_kdCPAToDDHRand`, `isPPT_kdRandToKDF`:
   uniform strict-PPT certificates for the scheme and every reduction.
-* `Cslib.Crypto.KurosawaDesmedt.advantage_bind_sampleNonzeroSecretKeyNatProb_le`,
-  `advantage_kdKEM_cpaExperiment_le`, `advantage_kdRawEncapsProb_le`,
-  `advantage_kemGame_kdEncapsProb_le`: statistical closeness of hardened key sampling and concrete
-  CPA advantage bounds.
+* `Cslib.Crypto.KurosawaDesmedt.advantage_kdKEM_cpaExperiment_le`,
+  `advantage_kdRawEncapsProb_le`, `advantage_kemGame_kdEncapsProb_le`: concrete CPA advantage
+  bounds.
 * `Cslib.Crypto.KurosawaDesmedt.DDH.kdRawKEM_indcpa`,
   `Cslib.Crypto.KurosawaDesmedt.DDH.kemINDCPA_kdEncapsProb`: unregistered asymptotic IND-CPA steps
   for the raw group-key and KDF-derived Kurosawa–Desmedt KEMs.
@@ -407,13 +407,9 @@ every prime order `q ≥ 2`, ensuring both projected public-key components `c = 
 `2 * q⁻¹ + 4 / 2 ^ n` of exact uniform on `(ZMod q)⁴`. -/
 @[expose] noncomputable def sampleNonzeroSecretKeyNatProb (n : ℕ) (d : F.Desc) (α : ℕ) :
     ProbComp SecretKeyNat := do
-  let δ₁ ← F.sampleNonzeroExp n d
-  let x₂ ← F.sampleExp n d
-  let δ₂ ← F.sampleNonzeroExp n d
-  let y₂ ← F.sampleExp n d
-  let q := F.order d
-  return { x₁ := (δ₁ + (q - α * x₂ % q)) % q, x₂ := x₂,
-           y₁ := (δ₂ + (q - α * y₂ % q)) % q, y₂ := y₂ }
+  let p₁ ← F.sampleNonzeroProjPair n d α
+  let p₂ ← F.sampleNonzeroProjPair n d α
+  return { x₁ := p₁.1, x₂ := p₁.2, y₁ := p₂.1, y₂ := p₂.2 }
 
 /-- Fixed-group raw group-key variant (`[KurosawaDesmedt2004]`, primary-source locator not
 verified) as a `Cslib.Crypto.KEM`: draws `α ← $ᵗ ZMod (F.order d)` for `u = α • g`, fixes external
@@ -655,29 +651,10 @@ theorem isWellFormedPublicKey_of_mem_support_kdKeyGenProb (d : ℕ → F.Desc) (
       encSecretKeyNat (decSecretKeyNat.decode keys.2) = keys.2 ∧
       isValidSecretKeyNat F (d n) (decSecretKeyNat.decode keys.2) = true := by
   supp_cases hkeys [kdKeyGenProb] with ⟨α, hα, sk, hsk, rfl⟩
-  supp_cases hsk [sampleNonzeroSecretKeyNatProb] with ⟨δ₁, hδ₁, x₂, hx₂, δ₂, hδ₂, y₂, hy₂, rfl⟩
+  supp_cases hsk [sampleNonzeroSecretKeyNatProb] with ⟨p₁, hp₁, p₂, hp₂, rfl⟩
   have hα0 := F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hα
-  have hδ₁0 := F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hδ₁
-  have hδ₂0 := F.natCast_ne_zero_of_mem_sampleNonzeroExp n (d n) hδ₂
-  have hqpos := (F.prime_order (d n)).pos
-  have hproj (δ t : ℕ) :
-      ((((δ + (F.order (d n) - α * t % F.order (d n))) % F.order (d n) : ℕ) :
-        ZMod (F.order (d n))) + (α : ZMod (F.order (d n))) * (t : ZMod (F.order (d n)))) =
-        (δ : ZMod (F.order (d n))) := by
-    have hle : α * t % F.order (d n) ≤ F.order (d n) := (Nat.mod_lt _ hqpos).le
-    rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub hle, ZMod.natCast_self, zero_sub,
-      ZMod.natCast_mod, Nat.cast_mul]
-    ring
-  have hnz {δ t : ℕ} (hδ0 : (δ : ZMod (F.order (d n))) ≠ 0) :
-      (((δ + (F.order (d n) - α * t % F.order (d n))) % F.order (d n) != 0) || (t != 0)) =
-        true := by
-    simp only [Bool.or_eq_true, bne_iff_ne]
-    by_cases h1 : (δ + (F.order (d n) - α * t % F.order (d n))) % F.order (d n) = 0
-    · refine .inr fun h2 => hδ0 ?_
-      have hp := hproj δ t
-      rw [h1, h2] at hp
-      simpa only [Nat.cast_zero, mul_zero, add_zero] using hp.symm
-    · exact .inl h1
+  obtain ⟨hx₁, hx₂, hproj₁, hnz₁⟩ := F.mem_support_sampleNonzeroProjPair hp₁
+  obtain ⟨hy₁, hy₂, hproj₂, hnz₂⟩ := F.mem_support_sampleNonzeroProjPair hp₂
   have hsmul_ne {c : ZMod (F.order (d n))} (hc : c ≠ 0) :
       F.encode (d n) (c • F.generator (d n)) ≠ F.encode (d n) 0 := fun heq =>
     hc ((F.smul_generator_bijective (d n)).1 (by
@@ -685,11 +662,11 @@ theorem isWellFormedPublicKey_of_mem_support_kdKeyGenProb (d : ℕ → F.Desc) (
   refine ⟨?_, by simp only [decSecretKeyNat.decode_enc], ?_⟩
   · simp only [isWellFormedPublicKey, F.smul_encode, encodePublicKey_eq_encode,
       decPublicKeyWords.decode_enc, beq_self_eq_true, Bool.true_and, PublicKey.toWords, publicKey,
-      SecretKeyNat.toSecretKey, projHashAux_generator_smul, hproj, Bool.and_eq_true, bne_iff_ne]
-    exact ⟨⟨hsmul_ne hα0, hsmul_ne hδ₁0⟩, hsmul_ne hδ₂0⟩
+      SecretKeyNat.toSecretKey, projHashAux_generator_smul, Bool.and_eq_true, bne_iff_ne]
+    exact ⟨⟨hsmul_ne hα0, hsmul_ne hproj₁⟩, hsmul_ne hproj₂⟩
   · simp only [decSecretKeyNat.decode_enc, isValidSecretKeyNat, Bool.and_eq_true,
-      decide_eq_true_eq, Nat.mod_lt _ hqpos, F.lt_order_of_mem_support_sampleExp hx₂,
-      F.lt_order_of_mem_support_sampleExp hy₂, hnz hδ₁0, hnz hδ₂0, and_self]
+      Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne]
+    exact ⟨⟨⟨⟨⟨hx₁, hx₂⟩, hy₁⟩, hy₂⟩, hnz₁⟩, hnz₂⟩
 
 /-- `kdDecaps` accepts `(skWord, ctWord)` iff `skWord` is the canonical `encSecretKeyNat` encoding
 of a valid secret key (`isValidSecretKeyNat`) and `ctWord` is the canonical `encCiphertextWords`
@@ -1251,32 +1228,7 @@ independent approximate uniform exponent `ζ ← F.sampleExp n (d n)`. -/
   D n (Encryption.encKEMChallenge
     (keys.1, (extract (d n, F.smul (d n, ζ, F.encode (d n) (F.generator (d n)))), encapsulated.2)))
 
-private theorem advantage_bind_sampleNonzeroPair_le (F : PrimeOrderGroupFamily)
-    (n : ℕ) (d : F.Desc) (f : ZMod (F.order d) → ZMod (F.order d) → Game) :
-    Game.advantage
-      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun δ =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun t =>
-          f (δ : ZMod (F.order d)) (t : ZMod (F.order d)))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun δ =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun t => f δ t) ≤
-      (F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n := by
-  let u := PMF.uniformOfFintype (ZMod (F.order d))
-  let mid : Game := u.bind fun δ =>
-    (ProbComp.eval (F.sampleExp n d)).bind fun t => f δ (t : ZMod (F.order d))
-  have h1 := F.advantage_bind_sampleNonzeroExp_le n d fun δ =>
-    (ProbComp.eval (F.sampleExp n d)).bind fun t => f δ (t : ZMod (F.order d))
-  have h2 : Game.advantage mid (u.bind fun δ => u.bind fun t => f δ t) ≤ 1 / 2 ^ n := by
-    dsimp only [mid, u]
-    peel_binds δ
-    exact F.advantage_bind_sampleExp_le n d (f δ)
-  calc Game.advantage _ _
-      ≤ Game.advantage _ mid + Game.advantage mid _ := Game.advantage_triangle _ mid _
-    _ ≤ ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n) + 1 / 2 ^ n := add_le_add h1 h2
-    _ = (F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n := by ring
-
-/-- Replacing `sampleNonzeroSecretKeyNatProb F n d α` with exact uniform `sampleSecretKey F d`
-changes any downstream game by at most `2 * (F.order d)⁻¹ + 4 / 2 ^ n`. -/
-theorem advantage_bind_sampleNonzeroSecretKeyNatProb_le (F : PrimeOrderGroupFamily)
+private theorem advantage_bind_sampleNonzeroSecretKeyNatProb_le (F : PrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (α : ℕ) (k : SecretKey F d → Game) :
     Game.advantage
       ((ProbComp.eval (sampleNonzeroSecretKeyNatProb F n d α)).bind fun sk =>
@@ -1284,35 +1236,24 @@ theorem advantage_bind_sampleNonzeroSecretKeyNatProb_le (F : PrimeOrderGroupFami
       ((ProbComp.eval (sampleSecretKey F d)).bind k) ≤
       2 * (F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n := by
   let u := PMF.uniformOfFintype (ZMod (F.order d))
-  have hcast (δ t : ℕ) :
-      (((δ + (F.order d - α * t % F.order d)) % F.order d : ℕ) : ZMod (F.order d)) =
-        (δ : ZMod (F.order d)) - (α : ZMod (F.order d)) * (t : ZMod (F.order d)) := by
-    have hle : α * t % F.order d ≤ F.order d := (Nat.mod_lt _ (F.prime_order d).pos).le
-    rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_sub hle, ZMod.natCast_self, zero_sub,
-      ZMod.natCast_mod, Nat.cast_mul, sub_eq_add_neg]
-  let f₁ (δ₁ x₂ : ZMod (F.order d)) : Game :=
-    (ProbComp.eval (F.sampleNonzeroExp n d)).bind fun δ₂ =>
-    (ProbComp.eval (F.sampleExp n d)).bind fun y₂ =>
-      k ⟨δ₁ - (α : ZMod (F.order d)) * x₂, x₂,
-        (δ₂ : ZMod (F.order d)) - (α : ZMod (F.order d)) * (y₂ : ZMod (F.order d)),
-        (y₂ : ZMod (F.order d))⟩
-  let mid : Game := u.bind fun δ₁ => u.bind fun x₂ => f₁ δ₁ x₂
-  refine le_of_eq_of_le (congrArg₂ Game.advantage ?_ ?_)
-    ((Game.advantage_triangle _ mid _).trans
-      ((add_le_add (advantage_bind_sampleNonzeroPair_le F n d f₁)
-        (Game.advantage_bind_le_of_support u _ _ fun δ₁ _ =>
-          Game.advantage_bind_le_of_support u _ _ fun x₂ _ =>
-            advantage_bind_sampleNonzeroPair_le F n d fun δ₂ y₂ =>
-              k ⟨δ₁ - (α : ZMod (F.order d)) * x₂, x₂,
-                δ₂ - (α : ZMod (F.order d)) * y₂, y₂⟩)).trans_eq (by ring)))
-  · simp only [sampleNonzeroSecretKeyNatProb, SecretKeyNat.toSecretKey, pmf_norm, hcast, f₁]
-  · simp only [sampleSecretKey, ProbComp.eval_uniform, pmf_norm, u]
-    rw [← Cslib.Probability.PMF.uniformOfFintype_bind_bind_sub_right _
-      (fun x₂ => (α : ZMod (F.order d)) * x₂)]
-    conv_lhs =>
-      enter [2, δ₁, 2, x₂]
-      rw [← Cslib.Probability.PMF.uniformOfFintype_bind_bind_sub_right _
-        (fun y₂ => (α : ZMod (F.order d)) * y₂)]
+  have hL : (ProbComp.eval (sampleNonzeroSecretKeyNatProb F n d α)).bind
+        (fun sk => k (sk.toSecretKey d)) =
+      (ProbComp.eval (F.sampleNonzeroProjPair n d α)).bind fun p₁ =>
+        (ProbComp.eval (F.sampleNonzeroProjPair n d α)).bind fun p₂ =>
+          k ⟨p₁.1, p₁.2, p₂.1, p₂.2⟩ := by
+    simp only [sampleNonzeroSecretKeyNatProb, SecretKeyNat.toSecretKey, pmf_norm]
+  have hR : (ProbComp.eval (sampleSecretKey F d)).bind k =
+      u.bind fun x₁ => u.bind fun x₂ => u.bind fun y₁ => u.bind fun y₂ =>
+        k ⟨x₁, x₂, y₁, y₂⟩ := by
+    simp only [sampleSecretKey, ProbComp.eval_uniform, pmf_norm, u]
+  rw [hL, hR]
+  let midCont (x₁ x₂ : ZMod (F.order d)) : Game :=
+    (ProbComp.eval (F.sampleNonzeroProjPair n d α)).bind fun p₂ =>
+      k ⟨x₁, x₂, p₂.1, p₂.2⟩
+  game_trans using [F.advantage_bind_sampleNonzeroProjPair_le n d α midCont, by
+    dsimp only [midCont]
+    peel_binds x₁ x₂
+    exact F.advantage_bind_sampleNonzeroProjPair_le n d α fun y₁ y₂ => k ⟨x₁, x₂, y₁, y₂⟩]
 
 private theorem advantage_bind_kdHardenedDraws_le (F : PrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (k : ZMod (F.order d) → SecretKey F d → ZMod (F.order d) → Game) :
