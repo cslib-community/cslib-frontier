@@ -9,7 +9,6 @@ module
 import CslibFrontier.Computability.CellProbe.Scheme
 import CslibFrontier.Computability.QueryComplexity.YaoExpected
 import CslibFrontier.Probability.Minimax.ExpectedCost
-import Mathlib.Geometry.Convex.ConvexSpace.Barycenter
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 

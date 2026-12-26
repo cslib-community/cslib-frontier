@@ -13,8 +13,6 @@ public import Mathlib.Algebra.Order.Ring.Defs
 public import Mathlib.Geometry.Convex.ConvexSpace.Defs
 import CslibFrontier.Probability.Minimax
 import CslibFrontier.Probability.Minimax.Value
-import Mathlib.Data.Fintype.Lattice
-import Mathlib.Order.WellFoundedSet
 
 /-!
 # Expected-cost minimax with infinitely many strategies
