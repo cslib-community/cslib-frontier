@@ -59,10 +59,12 @@ internal theorem or section locators.
   `Cslib.Crypto.RLWE.BFV.decrypt_correct_int`, `Cslib.Crypto.RLWE.BFV.decrypt_correct`,
   `Cslib.Crypto.RLWE.BFV.decrypt_correct_of_rat_bound`, `Cslib.Crypto.RLWE.BFV.decrypt_encrypt`:
   decryption correctness for fresh and evaluated BFV ciphertexts.
-* `Cslib.Crypto.RLWE.BFV.castPoly_delta_mul_t`, `Cslib.Crypto.RLWE.BFV.plainLift_one`,
-  `Cslib.Crypto.RLWE.BFV.ne_self_add_one`, `Cslib.Crypto.RLWE.BFV.plainLift_add_eq`,
-  `Cslib.Crypto.RLWE.BFV.abs_addWrap_le_one`, `Cslib.Crypto.RLWE.BFV.plainLift_add_sum_eq`:
-  remainder-carry polynomial identities for modular plaintext sums.
+* `Cslib.Crypto.RLWE.BFV.castPoly_delta_mul_t`, `Cslib.Crypto.RLWE.BFV.plainLift_zero`,
+  `Cslib.Crypto.RLWE.BFV.plainLift_one`,
+  `Cslib.Crypto.RLWE.BFV.abs_plainLift_add_one_le`, `Cslib.Crypto.RLWE.BFV.ne_self_add_one`,
+  `Cslib.Crypto.RLWE.BFV.plainLift_add_eq`, `Cslib.Crypto.RLWE.BFV.abs_addWrap_le_one`,
+  `Cslib.Crypto.RLWE.BFV.plainLift_add_sum_eq`: remainder-carry polynomial identities and lift
+  bounds for modular plaintext sums.
 * `Cslib.Crypto.RLWE.BFV.phase_add_noise_le`, `Cslib.Crypto.RLWE.BFV.phase_encrypt_add_shift`,
   `Cslib.Crypto.RLWE.BFV.decrypt_add`: homomorphic addition phase identity, shifted-encryption
   phase identity, wrap-around noise bound `B₁ + B₂ + q % t`, and decryption correctness.
@@ -115,6 +117,12 @@ theorem castPoly_delta_mul_t {d M t : ℕ} (w : Negacyclic ℤ d) :
 @[simp] theorem coeffs_plainLift {d t : ℕ} (m : Negacyclic (ZMod t) d) (i : Fin d) :
     (plainLift m).coeffs i = ((m.coeffs i).val : ℤ) := rfl
 
+/-- The canonical unsigned lift of `0` is `0`. -/
+@[simp] theorem plainLift_zero {d t : ℕ} :
+    plainLift (0 : Negacyclic (ZMod t) d) = 0 := by
+  ext i
+  simp [plainLift]
+
 /-- Reducing `plainLift m` modulo `t` recovers `m`. -/
 @[simp] theorem castPoly_plainLift {d t : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d) :
     castPoly (q := t) (plainLift m) = m := by
@@ -155,6 +163,22 @@ theorem plainLift_le {d t : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d) (i : Fin
 theorem abs_plainLift_le {d t : ℕ} [NeZero t] (m : Negacyclic (ZMod t) d) (i : Fin d) :
     |(plainLift m).coeffs i| ≤ (t - 1 : ℕ) :=
   (abs_of_nonneg (plainLift_nonneg m i)).trans_le (plainLift_le m i)
+
+/-- Every coefficient of `plainLift m + plainLift 1` has magnitude at most `t` when `t ≠ 0`. -/
+theorem abs_plainLift_add_one_le {d t : ℕ} [NeZero t]
+    (m : Negacyclic (ZMod t) d) (i : Fin d) :
+    |(plainLift m + plainLift (1 : Negacyclic (ZMod t) d)).coeffs i| ≤ (t : ℤ) := by
+  have ht : 1 ≤ t := Nat.one_le_iff_ne_zero.mpr (NeZero.ne t)
+  have hm := abs_plainLift_le m i
+  have h1 : |(plainLift (1 : Negacyclic (ZMod t) d)).coeffs i| ≤ 1 := by
+    rcases lt_or_eq_of_le ht with hlt | rfl
+    · rw [plainLift_one hlt, Negacyclic.coeffs_one]
+      split_ifs <;> simp
+    · exact (abs_plainLift_le (1 : Negacyclic (ZMod 1) d) i).trans (by simp)
+  have htri := abs_add_le ((plainLift m).coeffs i)
+    ((plainLift (1 : Negacyclic (ZMod t) d)).coeffs i)
+  rw [Negacyclic.coeffs_add, Pi.add_apply]
+  omega
 
 /-! ### Encryption and Decryption -/
 

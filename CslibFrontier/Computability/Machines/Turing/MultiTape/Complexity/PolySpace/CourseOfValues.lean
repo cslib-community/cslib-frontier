@@ -31,7 +31,7 @@ public section
 
 namespace Turing.MultiTapeTM.ComputableInPolySpace
 
-open Cslib.ForMathlib.List (courseOfValues courseOfValues_succ length_courseOfValues)
+open Cslib.ForMathlib.List (courseOfValues courseOfValues_eq_iterate length_courseOfValues)
 
 /-- **Course-of-values certificate for raw Boolean tables (`encBits`) from unary stage `n`.**
 No explicit element bound is needed because every stage appends one bit. -/
@@ -43,17 +43,12 @@ theorem bitsCourseOfValues {step : List Bool → Bool}
     have happ : ComputableInPolyTime (fun q : List Bool × Bool => q.1 ++ [q.2])
         (encProd encBits encBool) encBits := by fun_prop
     exact (of_polyTime happ).comp (id'.prod hstep)
-  have hiter_eq : ∀ k, f^[k] [] = courseOfValues step k := by
-    intro k
-    induction k with
-    | zero => rfl
-    | succ k ih => rw [Function.iterate_succ_apply', ih, courseOfValues_succ]; rfl
   have hB : PolyBounded (fun n : ℕ => (encUnary n).length) (fun n => n) :=
     ⟨id, by fun_prop, fun n => by simp [encUnary_apply]⟩
   have hloop := iterate (n := id) (by polytime)
     (of_polyTime (ComputableInPolyTime.const ([] : List Bool))) hf hB fun n k hk => by
-      rw [hiter_eq, encBits_apply, length_courseOfValues]
+      rw [← courseOfValues_eq_iterate step k, encBits_apply, length_courseOfValues]
       exact hk
-  exact hloop.congr hiter_eq
+  exact hloop.congr fun k => (courseOfValues_eq_iterate step k).symm
 
 end Turing.MultiTapeTM.ComputableInPolySpace

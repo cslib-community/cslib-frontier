@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Complexity.Classes.P.FirstOrder
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Logics.FirstOrder.Encoding.PolyTime
