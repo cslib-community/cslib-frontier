@@ -11,6 +11,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.BitOrder
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Coder
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.ErrorCorrection
+import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Frame
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Pitch
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Prediction
 
@@ -225,3 +226,27 @@ register_result "imbe-error-correction" where
     matrices, all 144 entries of Annex H, equations (84) to (94), and a simulation written from \
     the standard. The later commits change imports, comments, examples and this note. Record: \
     https://github.com/cslib-community/cslib-frontier/pull/22984#issuecomment-8102153976"
+
+register_result "imbe-frame" where
+  title := "The Project 25 IMBE decoder finds the quantizer values of a transmitted frame"
+  topic := "signal processing"
+  sources := [
+    { paper := TIA102BABA,
+      theorem := "The decoder reverses the bit manipulations of the encoder, Figures 20 and 21; \
+        it finds the number of harmonics from the pitch code",
+      locator := "Section 6.1, p. 24; Section 7, pp. 37-45" }
+  ]
+  theorems := [
+    Cslib.IMBE.decodeFrame_encodeFrame
+  ]
+  corollaries := [
+    Cslib.IMBE.receivedCount_of_burst,
+    Cslib.IMBE.testBit_decodeFrame_of_burst
+  ]
+  scope := "The encoder gives the 144 transmitted bits of the quantizer values of a frame. The \
+    theorem says that the decoder finds each value that fits in its number of bits, from the \
+    transmitted bits alone, for the 208 pitch codes of the standard. The standard says this \
+    without a proof. The corollaries are not in the standard: if all the wrong bits are in three \
+    consecutive symbols, the decoder finds the number of harmonics and all the bits of the values \
+    except those in the last vector, which has no protection. The estimate of the number of \
+    errors, the repetition of frames and the encryption are not included."
