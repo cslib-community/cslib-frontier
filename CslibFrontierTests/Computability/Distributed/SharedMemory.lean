@@ -211,23 +211,27 @@ theorem bank_universal_execution :
     applyLog bankSpec (slotLog bankSlots (0, bankOps 0) 4) = 30 := by
   decide
 
+/-- Once all four bank invocations have won slots `0, 1, 2, 3`, every slot `k ≥ 4` is inactive. -/
+private theorem bankSlots_not_slotActive_of_ge4 {k : ℕ} (hk : 4 ≤ k) :
+    ¬ SlotActive bankSlots bankOps bankStartSlot k := by
+  rintro (⟨r, hr⟩ | ⟨r, _, hnot⟩)
+  · match r with
+    | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ =>
+      simp only [bankStartSlot] at hr
+      omega
+    | ⟨_ + 4, _⟩ => omega
+  · match r with
+    | ⟨0, _⟩ => exact hnot 0 (by omega) rfl
+    | ⟨1, _⟩ => exact hnot 2 (by omega) rfl
+    | ⟨2, _⟩ => exact hnot 1 (by omega) rfl
+    | ⟨3, _⟩ => exact hnot 3 (by omega) rfl
+    | ⟨_ + 4, _⟩ => omega
+
 /-- Proof that `bankSlots` satisfies `ValidSlotSchedule`, making
 `universalInvoke_logOrder_of_validSlotSchedule` concrete and non-vacuous on staggered log-prefix
 operations (`0`, `1`, `2` all precede `3`!). -/
 theorem validSlotSchedule_bankSlots :
     ValidSlotSchedule bankSlots bankOps bankStartSlot := by
-  have hno_active_ge4 : ∀ m, ¬ SlotActive bankSlots bankOps bankStartSlot (m + 4) := by
-    intro m hact
-    rcases hact with ⟨r, hr⟩ | ⟨r, _, hnot⟩
-    · match r with
-      | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ => simp only [bankStartSlot] at hr; omega
-      | ⟨_ + 4, hlt⟩ => omega
-    · match r with
-      | ⟨0, _⟩ => exact hnot 0 (by omega) rfl
-      | ⟨1, _⟩ => exact hnot 2 (by omega) rfl
-      | ⟨2, _⟩ => exact hnot 1 (by omega) rfl
-      | ⟨3, _⟩ => exact hnot 3 (by omega) rfl
-      | ⟨_ + 4, hlt⟩ => omega
   refine ⟨fun _ _ _ => rfl, fun k hact _ => ?_, fun k hact j hjk _ => ?_⟩
   · dsimp only [bankSlots, ConsensusCell.ofWinner]
     match k with
@@ -235,7 +239,7 @@ theorem validSlotSchedule_bankSlots :
     | 1 => decide
     | 2 => decide
     | 3 => decide
-    | m + 4 => exact absurd hact (hno_active_ge4 m)
+    | m + 4 => exact absurd hact (bankSlots_not_slotActive_of_ge4 (Nat.le_add_left 4 m))
   · dsimp only [bankSlots, ConsensusCell.ofWinner]
     match k with
     | 0 => omega
@@ -249,7 +253,7 @@ theorem validSlotSchedule_bankSlots :
     | 3 =>
       have hj : j = 0 ∨ j = 1 ∨ j = 2 := by omega
       rcases hj with rfl | rfl | rfl <;> decide
-    | m + 4 => exact absurd hact (hno_active_ge4 m)
+    | m + 4 => exact absurd hact (bankSlots_not_slotActive_of_ge4 (Nat.le_add_left 4 m))
 
 example :
     ∃ res : Fin 4 → UniversalResult BankResp,
@@ -288,19 +292,8 @@ example :
 
 /-- Negative `SlotActive` witness on `bankSlots`: once all four invocations have won slots
 `0, 1, 2, 3`, slot `4` is inactive. -/
-example : ¬ SlotActive bankSlots bankOps bankStartSlot 4 := by
-  rintro (⟨r, hr⟩ | ⟨r, _, hnot⟩)
-  · match r with
-    | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ =>
-      simp only [bankStartSlot] at hr
-      omega
-    | ⟨_ + 4, _⟩ => omega
-  · match r with
-    | ⟨0, _⟩ => exact hnot 0 (by omega) rfl
-    | ⟨1, _⟩ => exact hnot 2 (by omega) rfl
-    | ⟨2, _⟩ => exact hnot 1 (by omega) rfl
-    | ⟨3, _⟩ => exact hnot 3 (by omega) rfl
-    | ⟨_ + 4, _⟩ => omega
+example : ¬ SlotActive bankSlots bankOps bankStartSlot 4 :=
+  bankSlots_not_slotActive_of_ge4 le_rfl
 
 /-- Concurrent FIFO queue state machine (`enqueue` / `dequeue`) replayed via `universalInvoke`,
 also exercising `universalInvoke_slotIdx_bijective_of_validSlotSchedule` when all 4 operations
