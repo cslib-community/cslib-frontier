@@ -23,9 +23,10 @@ import Mathlib.Tactic.Ring
 # Distributional Statistical Dimension and `MVSTAT` / `1-MSTAT` Lower Bounds
 
 Re-exports the distributional statistical dimension $\mathrm{SDN}(\mathcal{B}(\mathcal{D}, D),
-\kappa)$ (`Distributional.StatDim`) and the `MVSTAT` query lower bound (`Distributional.MVStat`),
-and proves the adaptive randomized `1-MSTAT(L)` query-complexity lower bound
-`oneMStat_query_lower_bound_of_statDim` [FeldmanPerkinsVempala2018, Theorem 7.6].
+\kappa)$ (`Distributional.StatDim`) and the `MVSTAT` query lower bound (`Distributional.MVStat`,
+adapting [FeldmanPerkinsVempala2018, Theorems 3.4(1) (p. 1307) and 7.6(1) (p. 1326)]), and proves
+the adaptive randomized `1-MSTAT(L)` query-complexity lower bound
+`oneMStat_query_lower_bound_of_statDim` [FeldmanPerkinsVempala2018, Theorem 7.3 (p. 1325)].
 
 ## Main definitions
 
@@ -42,16 +43,23 @@ and proves the adaptive randomized `1-MSTAT(L)` query-complexity lower bound
 
 * **Sources**: follows Feldman, Perkins, and Vempala [FeldmanPerkinsVempala2018], *On the
   Complexity of Random Satisfiability Problems with Planted Solutions* (SIAM J. Comput. 47(4),
-  1294–1338, 2018): §7.1 introduces the distributional statistical dimension $\mathrm{SDN}$ and
-  `VSTAT`, and §7.2 (Theorems 7.3 and 7.6) gives the multivalued `MVSTAT` and `1-MSTAT` lower
-  bounds. The Lean theorems formalize finite-domain decision versions with explicit constants
-  rather than the asymptotic source statements.
-* **Oracle quantification and randomness**:
-  - `mvstat_query_lower_bound_of_statDim` (re-exported from `Distributional.MVStat`) quantifies
-    over randomized adaptive `MVStatAlgorithm X L` programs (`ProbOracleComp (MVStatSpec X L) Bool`
-    with private finite-uniform sampling `unifFin` and a structural query budget `IsQueryBounded q`)
-    and universally over all valid deterministic `MVSTAT(t, L)` answer functions `O`
-    (`IsValidMVStatOracle`).
+  1294-1338, 2018): Definition 2.3 introduces `MVSTAT(t, L)`, §7.1 introduces the discrimination
+  norm and distributional statistical dimension $\mathrm{SDN}$, Theorems 3.4(1) (p. 1307) and
+  7.6(1) (p. 1326) prove the `MVSTAT` lower bound, and Theorem 7.3 (p. 1325) proves the `1-MSTAT`
+  lower bound. The Lean theorems formalize independent finite-domain decision versions with explicit
+  constants credited to [FeldmanPerkinsVempala2018] rather than the asymptotic source statements.
+* **Model comparisons and oracle quantification**:
+  - `mvstat_query_lower_bound_of_statDim` (re-exported from `Distributional.MVStat`) uses a finite
+    domain `[Fintype X]`, real-valued sample budget `t : ℝ` (`⊤` tolerance for `t ≤ 0`) and
+    `1 ≤ L` rather than Definition 2.3's integer `t` and `L ≥ 2`, and counts external oracle calls
+    via `ProbOracleComp.IsQueryBounded q` (matching the call-count lower bounds in Theorems 3.4(1)
+    and 7.6(1), whereas Definition 2.3 defines query cost as the subset count `|𝒮|` per query
+    `(h, 𝒮)`).
+  - Algorithms are `MVStatAlgorithm X L` (`ProbOracleComp (MVStatSpec X L) Bool`) with adaptive
+    private finite-uniform coins (`unifFin`) rather than continuous or countably-infinite private
+    randomness, evaluated for per-input success probability at least `2 / 3` universally over all
+    fixed valid deterministic `MVSTAT(t, L)` answer functions `O` (`IsValidMVStatOracle`), whereas
+    Theorem 3.4 also gives a balanced hard-input guarantee.
   - `oneMStat_query_lower_bound_of_statDim` evaluates finitely supported mixtures of deterministic
     `1-MSTAT` decision trees via `DetOneMStatAlg.acceptProb D`, where the sampling law on each query
     is determined directly by the distribution `D` rather than quantifying over external answer

@@ -6,11 +6,10 @@ Authors: Edward Lockhart, Phillipp Schoppmann, Samuel Schlesinger
 
 module
 -- upstream: candidate
-public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 public import CslibFrontier.MachineLearning.StatisticalQuery.Distributional.StatDim
+public import CslibFrontier.MachineLearning.StatisticalQuery.OracleEval
 public import CslibFrontier.MachineLearning.StatisticalQuery.VStatValid
 
-import CslibFrontier.Probability.PMF.UniformEval
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -19,21 +18,26 @@ import Mathlib.Tactic.Positivity
 Defines the multivalued statistical query oracle `MVSTAT(t, L)`, randomized adaptive `MVSTAT`
 programs `MVStatAlgorithm` built on `Cslib.ProbOracleComp`, and proves the randomized query lower
 bound `mvstat_query_lower_bound_of_statDim` (a finite-domain decision version with explicit
-constants of [FeldmanPerkinsVempala2018, Theorem 7.3]): any randomized adaptive `q`-query
-`MVSTAT(1 / (12 κ² L), L)` algorithm distinguishing `D` from a family `𝒟` of statistical
-dimension at least `d` with success probability at least `2 / 3` satisfies `d / (3 L) ≤ q`.
+constants of [FeldmanPerkinsVempala2018, Theorems 3.4(1) (p. 1307) and 7.6(1) (p. 1326)]): any
+randomized adaptive `q`-query `MVSTAT(1 / (12 κ² L), L)` algorithm distinguishing `D` from a family
+`𝒟` of statistical dimension at least `d` with success probability at least `2 / 3` satisfies
+`d / (3 L) ≤ q`.
 
 ## Randomness and Oracle Model
 
 * **Algorithms**: `MVStatAlgorithm X L` is `ProbOracleComp (MVStatSpec X L) Bool`, allowing
   adaptive `MVSTAT(t, L)` queries interleaved with private finite-uniform draws (`unifFin`) whose
-  parameters may depend on prior oracle responses, subject to a structural query budget
+  parameters may depend on prior oracle responses, subject to a structural call budget
   `ProbOracleComp.IsQueryBounded q` (at most `q` external oracle calls on every path; private
   draws are uncharged). Continuous or countably-infinite private randomness outside finite-uniform
   draws is not modeled by `ProbOracleComp`.
-* **Oracle quantification**: `mvstat_query_lower_bound_of_statDim` quantifies universally over all
-  valid deterministic `MVSTAT(t, L)` answer functions `O` (`IsValidMVStatOracle`) for `D` and for
-  each `D' ∈ 𝒟`.
+* **Oracle quantification and paper conventions**: `mvstat_query_lower_bound_of_statDim` works on a
+  finite domain `[Fintype X]` with real sample budget `t : ℝ` (`⊤` tolerance for `t ≤ 0`) and
+  `1 ≤ L`, counts oracle calls via `IsQueryBounded q` (matching the call-count lower bounds in
+  Theorems 3.4(1) and 7.6(1), whereas Definition 2.3 uses integer `t`, `L ≥ 2`, and subset-count
+  query cost `|𝒮|`), and quantifies universally over all valid deterministic `MVSTAT(t, L)` answer
+  functions `O` (`IsValidMVStatOracle`) with per-input success probability at least `2 / 3`
+  (Theorem 3.4 also gives a balanced hard-input guarantee).
 
 ## Main definitions
 
@@ -104,9 +108,7 @@ abbrev MVStatAlgorithm (X : Type*) (L : ℕ) := ProbOracleComp (MVStatSpec X L) 
 noncomputable def acceptProbMVStat {X : Type*} {L : ℕ}
     (O : (X → Fin L) → Finset (Finset (Fin L)) → (Fin L → ℝ))
     (A : MVStatAlgorithm X L) : ℝ :=
-  (OracleComp.evalWith
-    (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (O q.func q.subsets)))
-    A true).toReal
+  acceptProbDet (fun q => O q.func q.subsets) A
 
 /-- Unfolding `acceptProbMVStat`. -/
 theorem acceptProbMVStat_eq {X : Type*} {L : ℕ}
@@ -115,22 +117,20 @@ theorem acceptProbMVStat_eq {X : Type*} {L : ℕ}
       (OracleComp.evalWith
         (OracleComp.sumHandler ProbComp.unifOracle (fun q => PMF.pure (O q.func q.subsets)))
         A true).toReal := by
-  rfl
+  exact acceptProbDet_eq (fun q => O q.func q.subsets) A
 
 /-- Returning a constant Boolean `b` accepts with probability `1` if `b = true` and `0`
 otherwise. -/
 theorem acceptProbMVStat_pure {X : Type*} {L : ℕ}
     (O : (X → Fin L) → Finset (Finset (Fin L)) → (Fin L → ℝ)) (b : Bool) :
     acceptProbMVStat O (pure b) = if b then 1 else 0 := by
-  cases b <;> simp [acceptProbMVStat_eq]
+  exact acceptProbDet_pure (fun (q : MVStatQuery X L) => O q.func q.subsets) b
 
 /-- Every `acceptProbMVStat` value lies in `[0, 1]`. -/
 theorem acceptProbMVStat_mem_Icc {X : Type*} {L : ℕ}
     (O : (X → Fin L) → Finset (Finset (Fin L)) → (Fin L → ℝ)) (A : MVStatAlgorithm X L) :
     0 ≤ acceptProbMVStat O A ∧ acceptProbMVStat O A ≤ 1 := by
-  rw [acceptProbMVStat_eq]
-  exact ⟨ENNReal.toReal_nonneg,
-    ENNReal.toReal_le_of_le_ofReal zero_le_one (by simpa using PMF.coe_le_one _ _)⟩
+  exact acceptProbDet_mem_Icc (fun q => O q.func q.subsets) A
 
 /-- Evaluating `acceptProbMVStat` across a private uniform draw averages over `Fin (m + 1)`. -/
 theorem acceptProbMVStat_unif_bind {X : Type*} {L : ℕ}
@@ -138,9 +138,7 @@ theorem acceptProbMVStat_unif_bind {X : Type*} {L : ℕ}
     (cont : Fin (m + 1) → MVStatAlgorithm X L) :
     acceptProbMVStat O (OracleComp.query (Sum.inl m) >>= cont) =
       (∑ r : Fin (m + 1), acceptProbMVStat O (cont r)) / (m + 1 : ℝ) := by
-  simp only [acceptProbMVStat_eq, OracleComp.evalWith_bind, OracleComp.evalWith_query,
-    ProbComp.unifOracle, PMF.uniformOfFintype_bind_apply_toReal,
-    Fintype.card_fin, Nat.cast_add, Nat.cast_one]
+  exact acceptProbDet_unif_bind (fun q => O q.func q.subsets) m cont
 
 /-- Evaluating `acceptProbMVStat` across an `MVSTAT` query feeds `O q.func q.subsets` to the
 continuation. -/
@@ -149,7 +147,7 @@ theorem acceptProbMVStat_query_bind {X : Type*} {L : ℕ}
     (cont : (Fin L → ℝ) → MVStatAlgorithm X L) :
     acceptProbMVStat O (OracleComp.query (Sum.inr q) >>= cont) =
       acceptProbMVStat O (cont (O q.func q.subsets)) := by
-  simp [acceptProbMVStat_eq, OracleComp.evalWith_bind, OracleComp.evalWith_query, PMF.pure_bind]
+  exact acceptProbDet_query_bind (fun q => O q.func q.subsets) q cont
 
 /-! ### Subset-level deviation and reference-oracle validity -/
 
@@ -221,70 +219,17 @@ private noncomputable def mvstatRefOracle {X : Type*} [Fintype X] (L : ℕ) (D :
     (X → Fin L) → Finset (Finset (Fin L)) → (Fin L → ℝ) :=
   fun h _ ℓ ↦ mvstatProb L D h {ℓ}
 
-/-- Adversarial `MVSTAT` oracle for `D'`: returns `D`'s probabilities unless `D' ∈ queryBadSet`. -/
+/-- Adversarial `MVSTAT` oracle for `D'`: uses the alternative `D'`'s singleton probabilities on
+`queryBadSet 𝒟₀ D κ h` and the reference `D`'s singleton probabilities elsewhere. -/
 private noncomputable def mvstatAdvOracle {X : Type*} [Fintype X] [DecidableEq (PMF X)] {L : ℕ}
     (𝒟₀ : Finset (PMF X)) (D D' : PMF X) (κ : ℝ) :
     (X → Fin L) → Finset (Finset (Fin L)) → (Fin L → ℝ) :=
   fun h _ ↦ if D' ∈ queryBadSet 𝒟₀ D κ h then fun ℓ ↦ mvstatProb L D' h {ℓ}
     else fun ℓ ↦ mvstatProb L D h {ℓ}
 
-/-- Summing acceptance under `mvstatAdvOracle` over `D' ∈ 𝒟₀` exceeds `|𝒟₀|` times reference
-acceptance by at most `q * L * (|𝒟₀| / d)`. -/
-private theorem avg_accept_adv_le {X : Type*} [Fintype X] [DecidableEq (PMF X)] {L d : ℕ}
-    {𝒟₀ : Finset (PMF X)} {D : PMF X} {κ : ℝ} (hκ0 : 0 ≤ κ) (hd1 : 1 ≤ d)
-    (h𝒟₀bound : ∀ 𝒟' : Finset (PMF X), 𝒟' ⊆ 𝒟₀ → 𝒟'.Nonempty →
-      (𝒟₀.card : ℝ) / (d : ℝ) ≤ (𝒟'.card : ℝ) → discNorm 𝒟' D ≤ ENNReal.ofReal κ)
-    {A : MVStatAlgorithm X L} {q : ℕ} (hq : A.IsQueryBounded q) :
-    ∑ D' ∈ 𝒟₀, acceptProbMVStat (mvstatAdvOracle 𝒟₀ D D' κ) A ≤
-      (𝒟₀.card : ℝ) * acceptProbMVStat (mvstatRefOracle L D) A +
-        (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
-  rw [mul_assoc]
-  set B : ℝ := (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))
-  set adv := fun D' ↦ mvstatAdvOracle 𝒟₀ D D' κ
-  set ref := mvstatRefOracle L D
-  induction hq with
-  | pure b n =>
-    simp only [acceptProbMVStat_pure, Finset.sum_const, nsmul_eq_mul]
-    linarith [show (0 : ℝ) ≤ (n : ℝ) * B by positivity]
-  | liftBind s cont n _ ih =>
-    cases s with
-    | inl m =>
-      have hmpos : (0 : ℝ) < (m + 1 : ℝ) := by positivity
-      simp only [Sum.elim_inl, add_zero]
-      rw [Finset.sum_congr rfl fun D' _ ↦ acceptProbMVStat_unif_bind (adv D') m cont,
-        acceptProbMVStat_unif_bind ref m cont]
-      rw [← Finset.sum_div, Finset.sum_comm, ← mul_div_assoc, div_le_iff₀ hmpos,
-        add_mul, div_mul_cancel₀ _ hmpos.ne']
-      exact (Finset.sum_le_sum fun r _ ↦ ih r).trans_eq (by
-        rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, Finset.card_univ,
-          Fintype.card_fin, nsmul_eq_mul, Nat.cast_add, Nat.cast_one, mul_comm (m + 1 : ℝ)])
-    | inr qry =>
-      simp only [Sum.elim_inr]
-      rw [Finset.sum_congr rfl fun D' _ ↦ acceptProbMVStat_query_bind (adv D') qry cont,
-        acceptProbMVStat_query_bind ref qry cont]
-      have hbad : ∑ D' ∈ 𝒟₀, (if D' ∈ queryBadSet 𝒟₀ D κ qry.func then (1 : ℝ) else 0) ≤ B := by
-        rw [Finset.sum_ite_mem, Finset.sum_const, nsmul_eq_mul, mul_one]
-        exact (Nat.cast_le.mpr (Finset.card_le_card Finset.inter_subset_right)).trans
-          (card_queryBadSet_le hκ0 hd1 h𝒟₀bound qry.func)
-      have hstep : ∑ D' ∈ 𝒟₀, acceptProbMVStat (adv D') (cont (adv D' qry.func qry.subsets)) ≤
-          ∑ D' ∈ 𝒟₀, ((if D' ∈ queryBadSet 𝒟₀ D κ qry.func then (1 : ℝ) else 0) +
-            acceptProbMVStat (adv D') (cont (ref qry.func qry.subsets))) :=
-        Finset.sum_le_sum fun D' _ ↦ by
-          by_cases hb : D' ∈ queryBadSet 𝒟₀ D κ qry.func
-          · rw [ite_eq_left hb]
-            linarith [(acceptProbMVStat_mem_Icc (adv D') (cont (adv D' qry.func qry.subsets))).2,
-              (acceptProbMVStat_mem_Icc (adv D') (cont (ref qry.func qry.subsets))).1]
-          · rw [ite_eq_right hb, zero_add]
-            dsimp only [adv, ref, mvstatAdvOracle, mvstatRefOracle]
-            rw [ite_eq_right hb]
-            exact le_rfl
-      rw [Finset.sum_add_distrib] at hstep
-      have hih := ih (ref qry.func qry.subsets)
-      rw [Nat.cast_add, Nat.cast_one]
-      linarith
-
 /-- **Distributional `MVSTAT` query lower bound from statistical dimension** (finite-domain
-decision version with explicit constants of [FeldmanPerkinsVempala2018, Theorem 7.3]):
+decision version with explicit constants of
+[FeldmanPerkinsVempala2018, Theorems 3.4(1) (p. 1307) and 7.6(1) (p. 1326)]):
 if $\mathrm{SDN}(\mathcal{B}(\mathcal{D}, D), \kappa) \ge d$ (witnessed by `HasStatDimAtLeast`),
 $L \ge 1$, and $\kappa > 0$, then any randomized adaptive algorithm `A : MVStatAlgorithm X L`
 (`ProbOracleComp` with private finite-uniform sampling `unifFin`, which may depend adaptively on
@@ -315,21 +260,46 @@ theorem mvstat_query_lower_bound_of_statDim {X : Type*} [Fintype X] {L q d : ℕ
     · exact mvstatValid_ref_of_notMem_bad hκ hD' (hsupp0 D' hD') h hbad 𝒮
   have href_le : acceptProbMVStat (mvstatRefOracle L D) A ≤ 1 / 3 :=
     href (mvstatRefOracle L D) (fun h 𝒮 ↦ mvstatValid_self t L D h 𝒮)
-  have hsum_ge : (𝒟₀.card : ℝ) * (2 / 3 : ℝ) ≤
-      ∑ D' ∈ 𝒟₀, acceptProbMVStat (mvstatAdvOracle 𝒟₀ D D' κ) A := by
-    calc (𝒟₀.card : ℝ) * (2 / 3 : ℝ) = ∑ _D' ∈ 𝒟₀, (2 / 3 : ℝ) := by
+  have hsum_ge : (𝒟₀.card : ℝ) * (1 / 3 : ℝ) ≤
+      ∑ D' ∈ 𝒟₀, |acceptProbMVStat (mvstatAdvOracle 𝒟₀ D D' κ) A -
+        acceptProbMVStat (mvstatRefOracle L D) A| := by
+    calc (𝒟₀.card : ℝ) * (1 / 3 : ℝ) = ∑ _D' ∈ 𝒟₀, (1 / 3 : ℝ) := by
           rw [Finset.sum_const, nsmul_eq_mul]
-      _ ≤ _ := Finset.sum_le_sum fun D' hD' ↦ hplanted D' (h𝒟₀sub hD') _ (hO_adv_valid D' hD')
-  have hsum_le := avg_accept_adv_le hκ0 hd1 h𝒟₀bound hq
+      _ ≤ _ := Finset.sum_le_sum fun D' hD' ↦
+          (by linarith [hplanted D' (h𝒟₀sub hD') _ (hO_adv_valid D' hD'), href_le] :
+            (1 / 3 : ℝ) ≤ acceptProbMVStat (mvstatAdvOracle 𝒟₀ D D' κ) A -
+              acceptProbMVStat (mvstatRefOracle L D) A).trans (le_abs_self _)
+  have hbad (qry : MVStatQuery X L) :
+      ({D' : PMF X | D' ∈ 𝒟₀ ∧
+        mvstatAdvOracle 𝒟₀ D D' κ qry.func qry.subsets ≠
+          mvstatRefOracle L D qry.func qry.subsets}.ncard : ℝ) ≤
+      (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
+    have hsub : {D' : PMF X | D' ∈ 𝒟₀ ∧
+        mvstatAdvOracle 𝒟₀ D D' κ qry.func qry.subsets ≠
+          mvstatRefOracle L D qry.func qry.subsets} ⊆
+        (queryBadSet 𝒟₀ D κ qry.func : Set (PMF X)) := fun D' hD' ↦ by
+      by_contra hnot
+      rw [Finset.mem_coe] at hnot
+      exact hD'.2 <| by
+        dsimp only [mvstatAdvOracle, mvstatRefOracle]
+        rw [ite_eq_right hnot]
+        rfl
+    exact (Nat.cast_le.mpr <| (Set.ncard_le_ncard hsub (Finset.finite_toSet _)).trans_eq
+      (Set.ncard_coe_finset _)).trans (card_queryBadSet_le hκ0 hd1 h𝒟₀bound qry.func)
+  have hsum_abs : ∑ D' ∈ 𝒟₀, |acceptProbMVStat (mvstatAdvOracle 𝒟₀ D D' κ) A -
+      acceptProbMVStat (mvstatRefOracle L D) A| ≤
+      (q : ℝ) * ((L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ))) := by
+    simp_rw [acceptProbMVStat_eq, ← acceptProbDet_eq]
+    exact sum_abs_acceptProbDet_sub_le 𝒟₀
+      (fun (qry : MVStatQuery X L) ↦ mvstatRefOracle L D qry.func qry.subsets)
+      (fun D' (qry : MVStatQuery X L) ↦ mvstatAdvOracle 𝒟₀ D D' κ qry.func qry.subsets)
+      (by positivity) hbad hq
   have hD0pos : (0 : ℝ) < (𝒟₀.card : ℝ) := Nat.cast_pos.mpr h𝒟₀ne.card_pos
   have hdpos : (0 : ℝ) < (d : ℝ) := Nat.cast_pos.mpr (by omega)
   have hLpos : (0 : ℝ) < (L : ℝ) := Nat.cast_pos.mpr (by omega)
-  have h13 : (𝒟₀.card : ℝ) * (1 / 3 : ℝ) ≤ (q : ℝ) * (L : ℝ) * ((𝒟₀.card : ℝ) / (d : ℝ)) := by
-    nlinarith
-  have hmul : (𝒟₀.card : ℝ) * (1 / 3 : ℝ) * (d : ℝ) ≤ (q : ℝ) * (L : ℝ) * (𝒟₀.card : ℝ) := by
-    have hmul' := mul_le_mul_of_nonneg_right h13 hdpos.le
-    rw [mul_assoc ((q : ℝ) * (L : ℝ)), div_mul_cancel₀ _ hdpos.ne'] at hmul'
-    exact hmul'
+  have hcomb : (𝒟₀.card : ℝ) * (1 / 3 : ℝ) ≤ (q : ℝ) * (L : ℝ) * (𝒟₀.card : ℝ) / (d : ℝ) :=
+    (hsum_ge.trans hsum_abs).trans_eq (by ring)
+  have hmul := (le_div_iff₀ hdpos).mp hcomb
   rw [div_le_iff₀ (by positivity : (0 : ℝ) < 3 * (L : ℝ))]
   nlinarith
 

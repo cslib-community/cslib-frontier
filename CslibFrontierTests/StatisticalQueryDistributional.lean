@@ -10,6 +10,8 @@ module
 import CslibFrontier.MachineLearning.StatisticalQuery.DistributionalLowerBound
 import CslibFrontier.MachineLearning.StatisticalQuery.VStat
 import CslibFrontier.Probability.PMF.Coin
+import CslibFrontier.Probability.PMF.UniformEval
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Off-support and threshold boundary tests for distributional SQ and `VSTAT`
@@ -26,7 +28,10 @@ Checked boundary witnesses verifying that:
   `VSTAT` / `MVSTAT` to an exact zero-error oracle, accept wrong answers, and prevent any algorithm
   from distinguishing disjoint distributions, whereas positive budgets reject wrong answers and
   admit a 1-query distinguisher (including a reply-dependent `ProbOracleComp` `MVSTAT` witness
-  realizing infinitely many distinct acceptance probabilities across valid oracles).
+  realizing infinitely many distinct acceptance probabilities across valid oracles);
+* `mvstat_query_lower_bound_of_statDim` is exercised at jointly admitted parameters (`n = 4096`,
+  `d = 8`, `κ = 1 / 1024`, `L = 2`) where both `HasStatDimAtLeast` and the `MVSTAT` distinguishing
+  premises hold at the theorem's sample budget `t = 1 / (12 * κ ^ 2 * L)`.
 -/
 
 set_option linter.privateModule false
@@ -425,20 +430,19 @@ private noncomputable def replyDependentMVStatAlg : MVStatAlgorithm Bool 2 :=
     if 2 / 3 < v 1 then pure true
     else if v 1 ≤ 0 then pure false
     else Cslib.OracleComp.query (Sum.inl (Nat.floor (1 / v 1) + 3)) >>= fun r =>
-      pure (decide (r.val = 0))
+      pure (decide ((0 : Fin _) = r))
 
 /-- Evaluation of the reply-dependent uniform draw branch in `replyDependentMVStatAlg`. -/
 private theorem acceptProbMVStat_replyBranch
     (O : (Bool → Fin 2) → Finset (Finset (Fin 2)) → (Fin 2 → ℝ)) (k : ℕ) :
     acceptProbMVStat O
-        (Cslib.OracleComp.query (Sum.inl (k + 3)) >>= fun r => pure (decide (r.val = 0))) =
+        (Cslib.OracleComp.query (Sum.inl (k + 3)) >>= fun r => pure (decide ((0 : Fin _) = r))) =
       1 / ((k : ℝ) + 4) := by
-  rw [acceptProbMVStat_unif_bind]
-  simp_rw [acceptProbMVStat_pure]
-  have hsum : ∑ r : Fin (k + 3 + 1), (if decide (r.val = 0) = true then (1 : ℝ) else 0) = 1 :=
-    (Finset.sum_eq_single (0 : Fin (k + 3 + 1)) (fun r _ hr => by simp [Fin.val_ne_zero_iff.mpr hr])
-      (fun h => absurd (mem_univ _) h)).trans (by simp)
-  rw [hsum]
+  rw [acceptProbMVStat_eq]
+  simp only [Cslib.OracleComp.evalWith_bind, Cslib.OracleComp.evalWith_query,
+    Cslib.OracleComp.evalWith_pure, Cslib.ProbComp.unifOracle,
+    uniformOfFintype_bind_decide_eq_apply_true, Fintype.card_fin,
+    ENNReal.toReal_inv, ENNReal.toReal_natCast, one_div]
   push_cast
   ring
 
@@ -509,10 +513,277 @@ example (m : ℕ) (hm : 4 ≤ m) :
         simp [h0, h1] <;> linarith
     · exact mvstatValid_self 4 2 (PMF.pure false) h 𝒮
   · dsimp only [replyDependentMVStatAlg]
+    have hOm : Om boolBitQuery.func boolBitQuery.subsets 1 = 1 / (m : ℝ) := by simp [Om]
     rw [acceptProbMVStat_query_bind,
-      show Om boolBitQuery.func boolBitQuery.subsets 1 = 1 / (m : ℝ) by simp [Om],
-      ite_eq_right (by rw [one_div]; linarith),
-      ite_eq_right (not_le.mpr (one_div_pos.mpr hmpos)),
-      one_div_one_div, Nat.floor_natCast, acceptProbMVStat_replyBranch]
+      ite_eq_right (by rw [hOm, one_div]; linarith),
+      ite_eq_right (by rw [hOm]; exact not_le.mpr (one_div_pos.mpr hmpos)),
+      acceptProbMVStat_replyBranch, hOm, one_div_one_div, Nat.floor_natCast]
+
+/-! ### Quantitative joint witness exercising `mvstat_query_lower_bound_of_statDim` -/
+
+/-- The complement of `{a}` in `Fin n` is nonempty whenever `2 ≤ n`. -/
+private lemma erase_univ_fin_nonempty {n : ℕ} (hn : 2 ≤ n) (a : Fin n) :
+    (univ.erase a : Finset (Fin n)).Nonempty := by
+  rw [← card_pos, card_erase_of_mem (mem_univ a), card_univ, Fintype.card_fin]
+  omega
+
+/-- Uniform distribution on `Fin n \ {a}` for `2 ≤ n`. -/
+private noncomputable def complementUnif {n : ℕ} (hn : 2 ≤ n) (a : Fin n) : PMF (Fin n) :=
+  PMF.uniformOfFinset (univ.erase a) (erase_univ_fin_nonempty hn a)
+
+private lemma complementUnif_apply_toReal {n : ℕ} (hn : 2 ≤ n) (a x : Fin n) :
+    (complementUnif hn a x).toReal = if x = a then 0 else ((n : ℝ) - 1)⁻¹ := by
+  rw [complementUnif, uniformOfFinset_apply_toReal]
+  by_cases hx : x = a <;>
+    simp [hx, card_erase_of_mem, Nat.cast_sub (by omega : 1 ≤ n)]
+
+private lemma complementUnif_injective {n : ℕ} (hn : 2 ≤ n) :
+    Function.Injective (complementUnif hn) := by
+  intro a b hab
+  by_contra hne
+  have h0 : (complementUnif hn a a).toReal = 0 := by
+    rw [complementUnif_apply_toReal]
+    simp
+  have h1 : (complementUnif hn b a).toReal = ((n : ℝ) - 1)⁻¹ := by
+    rw [complementUnif_apply_toReal]
+    simp [hne]
+  rw [hab] at h0
+  have hn2 : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+  have hpos : (0 : ℝ) < ((n : ℝ) - 1)⁻¹ := inv_pos.mpr (by linarith)
+  linarith
+
+/-- Exact expectation shift of `complementUnif hn a` from the uniform reference on `Fin n`. -/
+private lemma expect_complementUnif_sub {n : ℕ} [NeZero n] (hn : 2 ≤ n) (a : Fin n)
+    (h : Fin n → ℝ) :
+    PMF.expect (complementUnif hn a) h - PMF.expect (PMF.uniformOfFintype (Fin n)) h =
+      (PMF.expect (PMF.uniformOfFintype (Fin n)) h - h a) / ((n : ℝ) - 1) := by
+  have hn2 : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+  have hn1 : (n : ℝ) - 1 ≠ 0 := by linarith
+  have hn0 : (n : ℝ) ≠ 0 := by linarith
+  have hexpD : PMF.expect (PMF.uniformOfFintype (Fin n)) h = (∑ x : Fin n, h x) / (n : ℝ) := by
+    simp only [PMF.expect, uniformOfFintype_apply_toReal, Fintype.card_fin, inv_mul_eq_div,
+      ← sum_div]
+  have hexpA : PMF.expect (complementUnif hn a) h =
+      ((∑ x : Fin n, h x) - h a) / ((n : ℝ) - 1) := by
+    simp only [PMF.expect, complementUnif_apply_toReal]
+    rw [← sum_erase_add _ _ (mem_univ a)]
+    simp only [↓reduceIte, zero_mul, add_zero]
+    have hcongr : ∑ x ∈ univ.erase a, (if x = a then (0 : ℝ) else ((n : ℝ) - 1)⁻¹) * h x =
+        (∑ x ∈ univ.erase a, h x) / ((n : ℝ) - 1) := by
+      rw [sum_div]
+      refine sum_congr rfl fun x hx => ?_
+      rw [ite_eq_right (ne_of_mem_erase hx), inv_mul_eq_div]
+    rw [hcongr, sum_erase_eq_sub (mem_univ a)]
+  rw [hexpA, hexpD]
+  field_simp [hn1, hn0]
+  ring
+
+/-- Algebraic discrimination-norm upper bound for any nonempty subfamily `S` of complement-uniform
+distributions on `Fin n`: `discNorm S D ≤ √(n / |S|) / (n - 1)`. -/
+private lemma discNorm_complementUnif_le {n : ℕ} [NeZero n] [DecidableEq (PMF (Fin n))]
+    (hn : 2 ≤ n) {S : Finset (PMF (Fin n))} (hSsub : S ⊆ univ.image (complementUnif hn))
+    (hSne : S.Nonempty) :
+    discNorm S (PMF.uniformOfFintype (Fin n)) ≤
+      ENNReal.ofReal (Real.sqrt ((n : ℝ) / (S.card : ℝ)) / ((n : ℝ) - 1)) := by
+  have hn2 : (2 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+  have hn1pos : (0 : ℝ) < (n : ℝ) - 1 := by linarith
+  have hnpos : (0 : ℝ) < (n : ℝ) := by linarith
+  have hSpos : (0 : ℝ) < (S.card : ℝ) := Nat.cast_pos.mpr hSne.card_pos
+  rw [discNorm_le_ofReal_iff (by positivity)]
+  intro h hh
+  let D := PMF.uniformOfFintype (Fin n)
+  set μ := PMF.expect D h
+  have hsq_sum : ∑ x : Fin n, h x ^ 2 = (n : ℝ) := by
+    have h1 : PMF.expect D (fun x => h x ^ 2) = 1 := (PMF.l2Norm_eq_one_iff D h).mp hh
+    simp only [PMF.expect, D, uniformOfFintype_apply_toReal, Fintype.card_fin, inv_mul_eq_div,
+      ← sum_div] at h1
+    exact (div_eq_one_iff_eq hnpos.ne').mp h1
+  have hsum_h : ∑ x : Fin n, h x = (n : ℝ) * μ := by
+    have h1 : μ = (∑ x : Fin n, h x) / (n : ℝ) := by
+      simp only [μ, PMF.expect, D, uniformOfFintype_apply_toReal, Fintype.card_fin, inv_mul_eq_div,
+        ← sum_div]
+    rw [h1, mul_div_cancel₀ _ hnpos.ne']
+  have hvar_sum : ∑ x : Fin n, (μ - h x) ^ 2 ≤ (n : ℝ) := by
+    have hexp : ∑ x : Fin n, (μ - h x) ^ 2 =
+        (n : ℝ) * μ ^ 2 - 2 * μ * (∑ x : Fin n, h x) + ∑ x : Fin n, h x ^ 2 := by
+      simp_rw [sub_sq]
+      rw [sum_add_distrib, sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
+        ← mul_sum]
+    rw [hexp, hsum_h, hsq_sum]
+    nlinarith [sq_nonneg μ]
+  let A : Finset (Fin n) := univ.filter fun a => complementUnif hn a ∈ S
+  have hSA : A.image (complementUnif hn) = S := by
+    ext P
+    simp only [mem_image, A, mem_filter, mem_univ, true_and]
+    exact ⟨fun ⟨a, ha, hEq⟩ => hEq ▸ ha, fun hP => by
+      obtain ⟨a, _, rfl⟩ := mem_image.mp (hSsub hP)
+      exact ⟨a, hP, rfl⟩⟩
+  have hAcard : A.card = S.card := by
+    rw [← hSA, card_image_of_injective A (complementUnif_injective hn)]
+  have hsum_eq : ∑ P ∈ S, |PMF.expect P h - μ| =
+      (∑ a ∈ A, |μ - h a|) / ((n : ℝ) - 1) := by
+    rw [← hSA, sum_image (fun a _ b _ hab => complementUnif_injective hn hab), sum_div]
+    refine sum_congr rfl fun a _ => ?_
+    rw [expect_complementUnif_sub hn a h, abs_div, abs_of_pos hn1pos]
+  have hcs_sq : (∑ a ∈ A, |μ - h a|) ^ 2 ≤ (S.card : ℝ) * (n : ℝ) := by
+    have hcs := Finset.sum_mul_sq_le_sq_mul_sq A (fun _ => (1 : ℝ)) (fun a => |μ - h a|)
+    simp only [one_mul, one_pow, sum_const, nsmul_eq_mul, mul_one, sq_abs, hAcard] at hcs
+    exact hcs.trans <| mul_le_mul_of_nonneg_left
+      ((sum_le_univ_sum_of_nonneg fun x => sq_nonneg (μ - h x)).trans hvar_sum)
+      (Nat.cast_nonneg _)
+  have hsum_le : ∑ a ∈ A, |μ - h a| ≤ Real.sqrt ((S.card : ℝ) * (n : ℝ)) :=
+    (Real.sqrt_sq (sum_nonneg fun _ _ => abs_nonneg _)).symm.trans_le (Real.sqrt_le_sqrt hcs_sq)
+  have hsqrt_eq : Real.sqrt ((S.card : ℝ) * (n : ℝ)) / (S.card : ℝ) =
+      Real.sqrt ((n : ℝ) / (S.card : ℝ)) := by
+    conv_lhs => arg 2; rw [← Real.sqrt_sq hSpos.le]
+    rw [← Real.sqrt_div (by positivity)]
+    congr 1
+    field_simp [hSpos.ne']
+  rw [avgAbsDiff, hsum_eq, div_right_comm, ← hsqrt_eq]
+  exact div_le_div_of_nonneg_right (div_le_div_of_nonneg_right hsum_le hSpos.le) hn1pos.le
+
+/-- Singleton indicator query on `Fin n` testing `x = a`. -/
+private def finSingletonQuery {n : ℕ} (a : Fin n) : MVStatQuery (Fin n) 2 :=
+  ⟨fun x => if x = a then 1 else 0, {{1}}⟩
+
+private lemma mvstatProb_finSingleton_unif {n : ℕ} [NeZero n] (a : Fin n) :
+    mvstatProb 2 (PMF.uniformOfFintype (Fin n)) (finSingletonQuery a).func {1} = (n : ℝ)⁻¹ := by
+  simp only [mvstatProb, finSingletonQuery, mem_singleton]
+  rw [Finset.sum_eq_single a (fun x _ hx => by simp [hx]) (by simp)]
+  simp
+
+private lemma mvstatProb_finSingleton_complement {n : ℕ} (hn : 2 ≤ n) (a : Fin n) :
+    mvstatProb 2 (complementUnif hn a) (finSingletonQuery a).func {1} = 0 := by
+  simp only [mvstatProb, finSingletonQuery, mem_singleton]
+  rw [Finset.sum_eq_single a (fun x _ hx => by simp [hx]) (by simp)]
+  simp [complementUnif_apply_toReal]
+
+/-- Deterministic `k`-query `MVSTAT` scanner checking singleton queries `0, ..., k - 1` against
+threshold `θ`. -/
+private noncomputable def scanSingletonsAlg {n : ℕ} (θ : ℝ) :
+    (k : ℕ) → k ≤ n → MVStatAlgorithm (Fin n) 2
+  | 0, _ => pure false
+  | k + 1, hk =>
+    Cslib.OracleComp.query (Sum.inr (finSingletonQuery ⟨k, hk⟩)) >>= fun v =>
+      if v 1 ≤ θ then pure true else scanSingletonsAlg θ k (Nat.le_of_succ_le hk)
+
+private lemma scanSingletonsAlg_isQueryBounded {n : ℕ} (θ : ℝ) :
+    ∀ (k : ℕ) (hk : k ≤ n), (scanSingletonsAlg θ k hk).IsQueryBounded k
+  | 0, _ => .pure false 0
+  | k + 1, hk =>
+    .liftBind (Sum.inr (finSingletonQuery ⟨k, hk⟩)) _ k fun v => by
+      split_ifs
+      · exact .pure true k
+      · exact scanSingletonsAlg_isQueryBounded θ k (Nat.le_of_succ_le hk)
+
+private lemma acceptProbMVStat_scanSingletonsAlg_eq_zero {n : ℕ} (θ : ℝ)
+    (O : (Fin n → Fin 2) → Finset (Finset (Fin 2)) → (Fin 2 → ℝ)) :
+    ∀ (k : ℕ) (hk : k ≤ n),
+      (∀ a : Fin n, a.val < k →
+        θ < O (finSingletonQuery a).func (finSingletonQuery a).subsets 1) →
+      acceptProbMVStat O (scanSingletonsAlg θ k hk) = 0
+  | 0, _, _ => acceptProbMVStat_pure O false
+  | k + 1, hk, hall => by
+    dsimp only [scanSingletonsAlg]
+    rw [acceptProbMVStat_query_bind,
+      ite_eq_right (not_le.mpr (hall ⟨k, hk⟩ (Nat.lt_succ_self k)))]
+    exact acceptProbMVStat_scanSingletonsAlg_eq_zero θ O k (Nat.le_of_succ_le hk)
+      fun a ha => hall a (Nat.lt_succ_of_lt ha)
+
+private lemma acceptProbMVStat_scanSingletonsAlg_eq_one {n : ℕ} (θ : ℝ)
+    (O : (Fin n → Fin 2) → Finset (Finset (Fin 2)) → (Fin 2 → ℝ)) :
+    ∀ (k : ℕ) (hk : k ≤ n) (a : Fin n), a.val < k →
+      O (finSingletonQuery a).func (finSingletonQuery a).subsets 1 ≤ θ →
+      acceptProbMVStat O (scanSingletonsAlg θ k hk) = 1
+  | 0, _, _, ha, _ => absurd ha (Nat.not_lt_zero _)
+  | k + 1, hk, a, ha, hle => by
+    dsimp only [scanSingletonsAlg]
+    rw [acceptProbMVStat_query_bind]
+    by_cases htop : O (finSingletonQuery ⟨k, hk⟩).func (finSingletonQuery ⟨k, hk⟩).subsets 1 ≤ θ
+    · rw [ite_eq_left htop]
+      exact acceptProbMVStat_pure O true
+    · rw [ite_eq_right htop]
+      have hne : a.val ≠ k := fun heq => htop (by
+        have : a = ⟨k, hk⟩ := Fin.ext heq
+        rwa [← this])
+      exact acceptProbMVStat_scanSingletonsAlg_eq_one θ O k (Nat.le_of_succ_le hk) a
+        (by omega) hle
+
+open Classical in
+/-- Joint quantitative witness exercising `mvstat_query_lower_bound_of_statDim` at `n = 4096`,
+`d = 8`, `κ = 1 / 1024`, `L = 2`, and the theorem's sample budget
+`t = 1 / (12 * κ ^ 2 * L)`: both `HasStatDimAtLeast` and the `MVSTAT(t, 2)` distinguishing premises
+hold simultaneously for `scanSingletonsAlg (1 / 8192) 4096 le_rfl`, and applying the lower bound
+recovers `(8 : ℝ) / (3 * (2 : ℝ)) ≤ (4096 : ℝ)`. -/
+example :
+    let hn : 2 ≤ 4096 := by omega
+    let D : PMF (Fin 4096) := PMF.uniformOfFintype (Fin 4096)
+    let 𝒟₀ : Finset (PMF (Fin 4096)) := univ.image (complementUnif hn)
+    let t : ℝ := 1 / (12 * (1 / 1024 : ℝ) ^ 2 * (2 : ℝ))
+    let A : MVStatAlgorithm (Fin 4096) 2 := scanSingletonsAlg (1 / 8192) 4096 le_rfl
+    HasStatDimAtLeast (𝒟₀ : Set (PMF (Fin 4096))) D (1 / 1024) 8 ∧
+    A.IsQueryBounded 4096 ∧
+    (∀ O, IsValidMVStatOracle t 2 D O → acceptProbMVStat O A ≤ 1 / 3) ∧
+    (∀ D' ∈ (𝒟₀ : Set (PMF (Fin 4096))), ∀ O, IsValidMVStatOracle t 2 D' O →
+      (2 / 3 : ℝ) ≤ acceptProbMVStat O A) ∧
+    ((8 : ℝ) / (3 * (2 : ℝ)) ≤ (4096 : ℝ)) := by
+  intro hn D 𝒟₀ t A
+  have hcard : 𝒟₀.card = 4096 := by
+    change (univ.image (complementUnif hn)).card = 4096
+    rw [card_image_of_injective _ (complementUnif_injective hn), card_univ, Fintype.card_fin]
+  have hsd : HasStatDimAtLeast (𝒟₀ : Set (PMF (Fin 4096))) D (1 / 1024) 8 := by
+    refine ⟨by norm_num, by omega, 𝒟₀, Set.Subset.rfl, card_pos.mp (by omega), ?_⟩
+    intro S hSsub hSne hSsize
+    refine (discNorm_complementUnif_le hn hSsub hSne).trans (ENNReal.ofReal_le_ofReal ?_)
+    have hS512 : (512 : ℝ) ≤ (S.card : ℝ) := by
+      rw [hcard] at hSsize
+      norm_num at hSsize
+      exact_mod_cast hSsize
+    have hratio : (4096 : ℝ) / (S.card : ℝ) ≤ 8 :=
+      (div_le_iff₀ (by linarith)).mpr (by linarith)
+    have hsqrt : Real.sqrt ((4096 : ℝ) / (S.card : ℝ)) ≤ 3 :=
+      (Real.sqrt_le_sqrt (hratio.trans (by norm_num : (8 : ℝ) ≤ 3 ^ 2))).trans_eq
+        (Real.sqrt_sq (by norm_num))
+    calc Real.sqrt ((4096 : ℝ) / (S.card : ℝ)) / ((4096 : ℝ) - 1)
+        ≤ 3 / ((4096 : ℝ) - 1) := div_le_div_of_nonneg_right hsqrt (by norm_num)
+      _ ≤ 1 / 1024 := by norm_num
+  have hq : A.IsQueryBounded 4096 := scanSingletonsAlg_isQueryBounded (1 / 8192) 4096 le_rfl
+  have htpos : 0 < t := by dsimp only [t]; norm_num
+  have href : ∀ O, IsValidMVStatOracle t 2 D O → acceptProbMVStat O A ≤ 1 / 3 := by
+    intro O hO
+    have hgt : ∀ a : Fin 4096, a.val < 4096 →
+        (1 / 8192 : ℝ) < O (finSingletonQuery a).func (finSingletonQuery a).subsets 1 := by
+      intro a _
+      have hle := (ofReal_le_vstatTol_iff.mp
+        (hO (finSingletonQuery a).func (finSingletonQuery a).subsets {1}
+          (mem_singleton_self _))) htpos
+      rw [mvstatProb_finSingleton_unif a, sum_singleton] at hle
+      have htol : max (1 / t)
+          (Real.sqrt ((4096 : ℝ)⁻¹ * (1 - (4096 : ℝ)⁻¹) / t)) < 1 / 8192 := by
+        refine max_lt (by dsimp only [t]; norm_num) ?_
+        calc Real.sqrt ((4096 : ℝ)⁻¹ * (1 - (4096 : ℝ)⁻¹) / t)
+            < Real.sqrt ((1 / 8192 : ℝ) ^ 2) :=
+              Real.sqrt_lt_sqrt (by positivity) (by dsimp only [t]; norm_num)
+          _ = 1 / 8192 := Real.sqrt_sq (by norm_num)
+      linarith [(abs_le.mp hle).1]
+    rw [acceptProbMVStat_scanSingletonsAlg_eq_zero (1 / 8192) O 4096 le_rfl hgt]
+    norm_num
+  have hplanted : ∀ D' ∈ (𝒟₀ : Set (PMF (Fin 4096))), ∀ O, IsValidMVStatOracle t 2 D' O →
+      (2 / 3 : ℝ) ≤ acceptProbMVStat O A := by
+    intro D' hD' O hO
+    obtain ⟨a, _, rfl⟩ := mem_image.mp (Finset.mem_coe.mp hD')
+    have hle := (ofReal_le_vstatTol_iff.mp
+      (hO (finSingletonQuery a).func (finSingletonQuery a).subsets {1}
+        (mem_singleton_self _))) htpos
+    rw [mvstatProb_finSingleton_complement hn a, sum_singleton] at hle
+    have hval : O (finSingletonQuery a).func (finSingletonQuery a).subsets 1 ≤ 1 / 8192 := by
+      have h0 : max (1 / t) (Real.sqrt (0 * (1 - 0) / t)) ≤ 1 / 8192 := by
+        dsimp only [t]
+        norm_num
+      linarith [(abs_le.mp hle).2]
+    rw [acceptProbMVStat_scanSingletonsAlg_eq_one (1 / 8192) O 4096 le_rfl a a.isLt hval]
+    norm_num
+  exact ⟨hsd, hq, href, hplanted,
+    mvstat_query_lower_bound_of_statDim (L := 2) (by norm_num) (by omega) hsd hq href hplanted⟩
 
 end CslibFrontierTests.StatisticalQueryDistributional
