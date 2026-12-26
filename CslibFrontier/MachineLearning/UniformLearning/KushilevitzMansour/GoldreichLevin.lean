@@ -134,6 +134,18 @@ theorem toFinset_mem_searchLevels (l : List ι) : l.toFinset ∈ searchLevels l 
   | nil => simp [searchLevels]
   | cons i l => simp [searchLevels]
 
+private theorem card_searchLevels_le (l : List ι) :
+    #(searchLevels l).toFinset ≤ #l.toFinset + 1 := by
+  induction l with
+  | nil => simp [searchLevels]
+  | cons i l ih =>
+    rw [searchLevels, List.toFinset_cons, List.toFinset_cons]
+    by_cases h : i ∈ l.toFinset
+    · rwa [insert_eq_of_mem h,
+        insert_eq_of_mem (List.mem_toFinset.mpr (toFinset_mem_searchLevels l))]
+    · rw [card_insert_of_notMem h]
+      exact (card_insert_le _ _).trans (Nat.succ_le_succ ih)
+
 /-- **The bucket search** of Goldreich–Levin and Kushilevitz–Mansour over the list `l` of
 coordinates, given estimates `est J S` of the bucket weights `W^{S | J̄}` and a threshold `τ`.
 Starting from the bucket of all sets, it adds the coordinates of `l` from the last to the first,
@@ -420,18 +432,6 @@ theorem uniform_abs_bucketEstimate_sub_ge_le_of_log (f : (ι → Bool) → Bool)
     (uniform_abs_bucketEstimate_sub_ge_le hm_pos f J S hγ.le).trans_eq ?_
   congr 3
   field_simp
-
-private theorem card_searchLevels_le (l : List ι) :
-    #(searchLevels l).toFinset ≤ #l.toFinset + 1 := by
-  induction l with
-  | nil => simp [searchLevels]
-  | cons i l ih =>
-    rw [searchLevels, List.toFinset_cons, List.toFinset_cons]
-    by_cases h : i ∈ l.toFinset
-    · rwa [insert_eq_of_mem h,
-        insert_eq_of_mem (List.mem_toFinset.mpr (toFinset_mem_searchLevels l))]
-    · rw [card_insert_of_notMem h]
-      exact (card_insert_le _ _).trans (Nat.succ_le_succ ih)
 
 /-- **The samples are accurate with high probability**: `m > 0` samples fail to be accurate at
 precision `θ² / 4` with probability at most `2 (n + 2) 2 ^ n exp (-m θ⁴ / 32)` for `n`
