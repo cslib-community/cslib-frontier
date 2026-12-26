@@ -76,6 +76,13 @@ register_result "minimum-delay-prediction" where
   corollaries := [
     Cslib.LinearPrediction.stepUpOnce_stepDown
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-174 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit e321075c6b against the page \
+    images of Sections 4.6 to 4.8. No registered statement or scope has changed since then. \
+    Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23040#issuecomment-8106541595"
   scope := "Real filters with finite memory and the coefficient one at lag zero, as polynomials \
     in the unit delay w, the inverse of the variable z of the source. No zero in the closed unit \
     disc of w means that all zeros in z are strictly inside the unit circle. A filter has this \
@@ -111,6 +118,13 @@ register_result "autocorrelation-method" where
     Cslib.LinearPrediction.isNondeterministic_timeAutocorrelation_iff,
     Cslib.LinearPrediction.hasAutocorrelation_shifts
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-174 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit e321075c6b against the page \
+    images of Sections 4.6 to 4.8. No registered statement or scope has changed since then. \
+    Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23040#issuecomment-8106541595"
   scope := "Wide-sense stationary sequences in a real inner product space. A sequence is \
     nondeterministic if all its autocorrelation matrices are nonsingular. This holds exactly if \
     no nonzero filter with finite memory has the output zero, and exactly if all these matrices \
