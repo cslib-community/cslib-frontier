@@ -31,6 +31,8 @@ mapped-list forms for `(l.map f).sum`, matching `Finset.sum_nonneg`, `Finset.sin
 * `List.sum_map_nonneg`: if `0 ≤ f x` for all `x ∈ l`, then `0 ≤ (l.map f).sum`.
 * `List.single_le_sum_map`: if `0 ≤ f x` for all `x ∈ l` and `a ∈ l`, then `f a ≤ (l.map f).sum`
   (the mapped form of `List.single_le_sum`, for ordered monoids where `0 ≤ f x` is not automatic).
+* `List.sum_map_set`: replacing entry `idx` in `l` shifts `(l.map f).sum` by `f new - f old`
+  (written additively over any `AddCommMonoid`).
 * `Cslib.ForMathlib.List.sum_map_eq_sum_map_iff_of_le`: if `f x ≤ g x` for all `x ∈ l`, then
   `(l.map f).sum = (l.map g).sum` iff `f x = g x` for all `x ∈ l`.
 -/
@@ -70,6 +72,21 @@ theorem single_le_sum_map [AddCommMonoid M] [Preorder M] [IsOrderedAddMonoid M]
     {l : List α} {f : α → M} (hf : ∀ x ∈ l, 0 ≤ f x) {a : α} (ha : a ∈ l) :
     f a ≤ (l.map f).sum :=
   single_le_sum (forall_mem_map.mpr hf) (f a) (mem_map_of_mem ha)
+
+/-- Replacing element `idx` in `l` shifts `(l.map f).sum` from `f old` to `f new`. -/
+theorem sum_map_set [AddCommMonoid M] {l : List α} {f : α → M} {idx : ℕ} {old new : α}
+    (h : l[idx]? = some old) :
+    ((l.set idx new).map f).sum + f old = (l.map f).sum + f new := by
+  induction l generalizing idx with
+  | nil => simp at h
+  | cons a rest ih =>
+    cases idx with
+    | zero =>
+      obtain rfl : a = old := Option.some.inj h
+      simp only [set_cons_zero, map_cons, sum_cons]
+      ac_rfl
+    | succ idx =>
+      simp only [set_cons_succ, map_cons, sum_cons, add_assoc, ih h]
 
 end List
 

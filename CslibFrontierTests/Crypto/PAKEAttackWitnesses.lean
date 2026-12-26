@@ -1677,10 +1677,10 @@ example :
       APAKEState.isCorrupt, APAKESessionRecord.toView, hsc5, hs5_f, hs5_0, hs5_1, partner]
 
 /-- Direct external-`module` invocation witness for `fapake_honest_partner_key_consistency`: a
-routed `C = ∅` execution containing `compromiseFile`, `newKey 0`, `impersonate`, and
-`newKey 1 (some kAdv)` satisfies `noOnlineTestPwd sid`, reaches a supported state where both
-honest parties output `some (.key k)`, and `fapake_honest_partner_key_consistency` forces
-`k₀ = k₁`. -/
+routed `C = ∅` execution containing `compromiseFile`, `newKey 0`, client-side `testPwd 1`,
+`impersonate`, and `newKey 1 (some kAdv)` satisfies `noServerOnlineTestPwd sid`, reaches a
+supported state where both honest parties output `some (.key k)`, and
+`fapake_honest_partner_key_consistency` forces `k₀ = k₁`. -/
 example :
     let uid : APAKEUserId := ⟨[true]⟩
     let sid : PAKESessionId := ⟨[false]⟩
@@ -1694,6 +1694,7 @@ example :
       let _ ← ProbOracleComp.query (.inl (0, .serverSession sid uid))
       let _ ← ProbOracleComp.query (.inl (1, .clientSession sid uid pw))
       let _ ← ProbOracleComp.query (.inr (.inr (.newKey sid 0 none)))
+      let _ ← ProbOracleComp.query (.inr (.inr (.testPwd sid 1 pw)))
       let _ ← ProbOracleComp.query (.inr (.inr (.impersonate sid uid)))
       let _ ← ProbOracleComp.query (.inr (.inr (.newKey sid 1 (some kAdv))))
       pure ()
@@ -1710,11 +1711,12 @@ example :
       (fapakeOnInput 1 (.poll sid) s').1 = some (.key k₁) →
       k₀ = k₁) := by
   intro uid sid pw k kAdv sampleKey prog s0
-  have hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (noOnlineTestPwd sid)) prog :=
+  have hprog :
+      OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (noServerOnlineTestPwd sid)) prog :=
     .bind (.query trivial) fun _ => .bind (.query trivial) fun _ =>
       .bind (.query trivial) fun _ => .bind (.query trivial) fun _ =>
         .bind (.query trivial) fun _ => .bind (.query trivial) fun _ =>
-          .bind (.query trivial) fun _ => .pure _
+          .bind (.query trivial) fun _ => .bind (.query trivial) fun _ => .pure _
   have hinit : s0 ∈ ((fapake sampleKey).init 128 ∅).eval.support := by
     simp only [fapake, ProbComp.eval_pure, PMF.support_pure, Finset.notMem_empty, decide_false, s0]
     exact Set.mem_singleton _

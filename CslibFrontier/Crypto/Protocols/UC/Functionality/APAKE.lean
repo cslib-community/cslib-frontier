@@ -94,8 +94,8 @@ realization of `fapake` by `OQUAKE+` and `CPaceOQUAKE+` is not proved here** (`#
 `APAKESessionView`, `APAKEInput`, `APAKEBackQ`, `APAKEBackR`, `APAKEState`,
 `APAKEState.hasPartnerKey`, `APAKEState.ViewEquiv`, `APAKEProg`, `fapakeOnInput`,
 `fapakeOnBackdoor`, `fapake`, `fapakeUniform`, `APAKEState.IsUncompromised`,
-`APAKEState.KeysInDomain`, `APAKEBackQ.isPasswordTest`, `noCompromiseInput`, `noOnlineTestPwd`
-(all in `Cslib.Crypto.Protocols.UC.APAKE`).
+`APAKEState.KeysInDomain`, `APAKEBackQ.isPasswordTest`, `noCompromiseInput`,
+`noServerOnlineTestPwd` (all in `Cslib.Crypto.Protocols.UC.APAKE`).
 
 ## Main results
 
@@ -116,8 +116,8 @@ realization of `fapake` by `OQUAKE+` and `CPaceOQUAKE+` is not proved here** (`#
   of `testPwd` and `impersonate` on `(1, sid)` across routed execution.
 * `fapake_honest_registered_key_agreement`, `fapake_honest_partner_key_consistency`,
   `fapake_honest_mismatch_aborts`, `fapake_interrupted_aborts`: honest agreement (regardless of
-  `compromised : Bool`), split-key prevention across honest sessions without online `testPwd`,
-  wrong-password abort, and interrupted-session abort even on matching passwords.
+  `compromised : Bool`), split-key prevention across honest sessions without server-side online
+  `testPwd`, wrong-password abort, and interrupted-session abort even on matching passwords.
 * `fapake_backdoor_hides_password`: adaptive backdoor programs excluding `offlineTestPwd`,
   `testPwd`, and `impersonate` have identical output distribution across `ViewEquiv` states.
 
@@ -709,12 +709,13 @@ while admitting all other party inputs and **all unrestricted** backdoor queries
   | .inr (.inl (0, .compromiseFile u)) => u ≠ uid
   | _ => True
 
-/-- Query predicate excluding online `testPwd` queries targeting session `sid` while admitting
-unrestricted `compromiseFile`, `stealPwdFile`, `offlineTestPwd`, `impersonate`, `abort`, `newKey`,
-and `testPwd` on other sessions `sid' ≠ sid`. -/
-@[expose] def noOnlineTestPwd {Key : Type} (sid : PAKESessionId) :
+/-- Query predicate excluding server-side online `testPwd` queries targeting `(0, sid)` while
+admitting unrestricted `compromiseFile`, `stealPwdFile`, `offlineTestPwd`, client-side
+`testPwd sid 1 _`, `impersonate`, `abort`, `newKey`, and `testPwd` on other sessions
+`sid' ≠ sid`. -/
+@[expose] def noServerOnlineTestPwd {Key : Type} (sid : PAKESessionId) :
     (Fin 2 × APAKEInput) ⊕ RoutedNetQ 2 APAKEInput (APAKEBackQ Key) → Prop
-  | .inr (.inr (.testPwd sid' _ _)) => sid' ≠ sid
+  | .inr (.inr (.testPwd sid' 0 _)) => sid' ≠ sid
   | _ => True
 
 /-! ### Call budgets -/
@@ -1708,9 +1709,16 @@ private theorem honestPartnerKeyInv_freshOutcome {Key : Type} {sid : PAKESession
         freshPartnerOutcome_spec (hcor 1) (hp ▸ hfo) (Option.some.inj hk₁)
       hk k₀ (Option.some.inj (hr₀'.symm.trans hr₀) ▸ ho₀)⟩)
 
+private theorem honestPartnerKeyInv_hasPartnerKey_one {Key : Type} {sid : PAKESessionId}
+    {s : APAKEState Key} (hs : HonestPartnerKeyInv sid s) {r₀ : APAKESessionRecord Key} {k₀ : Key}
+    (hr₀ : s.getRecord 0 sid = some r₀) (ho₀ : r₀.outcome = some (.key k₀)) :
+    s.hasPartnerKey 1 sid = true := by
+  simp [APAKEState.hasPartnerKey, partner, APAKEState.isCorrupt, hs.1, hr₀,
+    (hs.2.2.2 r₀ k₀ hr₀ ho₀).1, ho₀]
+
 private theorem honestPartnerKeyInv_onBackdoor {Key : Type} (sampleKey : ℕ → ProbComp Key)
     {keyDom : ℕ → Key → Bool} {sid : PAKESessionId} (q : APAKEBackQ Key)
-    (hq : noOnlineTestPwd sid (.inr (.inr q))) {s : APAKEState Key}
+    (hq : noServerOnlineTestPwd sid (.inr (.inr q))) {s : APAKEState Key}
     (hs : HonestPartnerKeyInv sid s) {r : APAKEBackR × APAKEState Key}
     (hr : r ∈ (fapakeOnBackdoor sampleKey q s keyDom).eval.support) :
     HonestPartnerKeyInv sid r.2 := by
@@ -1751,8 +1759,15 @@ private theorem honestPartnerKeyInv_onBackdoor {Key : Type} (sampleKey : ℕ →
     supp_cases hr [fapakeOnBackdoor]
     split <;> try exact hs
     split <;> try exact hs
+    rename_i hg
     split <;> try exact hs
-    exact honestPartnerKeyInv_setRecord hs (fun _ h => absurd h hq) (fun _ h => absurd h hq)
+    refine honestPartnerKeyInv_setRecord hs
+      (fun hp hsid => absurd hsid (by simpa [noServerOnlineTestPwd, hp] using hq))
+      fun hp hsid r₀ k₀ hr₀ ho₀ => ?_
+    have hpkF : s.hasPartnerKey 1 sid = false := by
+      simpa [hp, hsid] using (Bool.and_eq_true _ _ |>.mp hg).2
+    exact (Bool.false_ne_true
+      (hpkF.symm.trans (honestPartnerKeyInv_hasPartnerKey_one hs hr₀ ho₀))).elim
   | impersonate sid' uid =>
     supp_cases hr [fapakeOnBackdoor]
     split <;> try exact hs
@@ -1761,8 +1776,8 @@ private theorem honestPartnerKeyInv_onBackdoor {Key : Type} (sampleKey : ℕ →
     refine honestPartnerKeyInv_setRecord hs (fun h => by cases h) fun _ hsid r₀ k₀ hr₀ ho₀ => ?_
     have hpkF : s.hasPartnerKey 1 sid = false := by
       simpa [hsid] using (Bool.and_eq_true _ _ |>.mp hg).2
-    simp [APAKEState.hasPartnerKey, partner, APAKEState.isCorrupt, hs.1, hr₀,
-      (hs.2.2.2 r₀ k₀ hr₀ ho₀).1, ho₀] at hpkF
+    exact (Bool.false_ne_true
+      (hpkF.symm.trans (honestPartnerKeyInv_hasPartnerKey_one hs hr₀ ho₀))).elim
   | abort sid' p =>
     supp_cases hr [fapakeOnBackdoor]
     split <;> try exact hs
@@ -1783,13 +1798,13 @@ private theorem honestPartnerKeyInv_onBackdoor {Key : Type} (sampleKey : ℕ →
     exact hs
 
 /-- **Honest-partner key consistency (split-key prevention):** starting from `init κ ∅` (both
-parties honest), across any routed execution `prog` that makes no online `testPwd` query against
-`sid` (while permitting unrestricted `compromiseFile`, `offlineTestPwd`, `impersonate`, `abort`,
-and `newKey`), if honest server `0` outputs `some (.key k₀)` and honest client `1` outputs
-`some (.key k₁)` on `sid`, then `k₀ = k₁`. -/
+parties honest), across any routed execution `prog` that makes no server-side online `testPwd`
+query against `(0, sid)` (while permitting unrestricted `compromiseFile`, `offlineTestPwd`,
+client-side `testPwd sid 1 _`, `impersonate`, `abort`, and `newKey`), if honest server `0` outputs
+`some (.key k₀)` and honest client `1` outputs `some (.key k₁)` on `sid`, then `k₀ = k₁`. -/
 theorem fapake_honest_partner_key_consistency {Key α : Type} (sampleKey : ℕ → ProbComp Key)
     {keyDom : ℕ → Key → Bool} (κ : ℕ) (sid : PAKESessionId) (prog : APAKEProg Key α)
-    (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (noOnlineTestPwd sid)) prog)
+    (hprog : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (noServerOnlineTestPwd sid)) prog)
     {s₀ : APAKEState Key} (hs₀ : s₀ ∈ ((fapake sampleKey keyDom).init κ ∅).eval.support)
     {a : α} {s' : APAKEState Key}
     (hx : (a, s') ∈ (Machine.closeEval
@@ -1802,7 +1817,7 @@ theorem fapake_honest_partner_key_consistency {Key α : Type} (sampleKey : ℕ �
     supp_cases hs₀ [fapake]
     exact ⟨(by simp), (by simp), (fun _ h => by cases h), (fun _ _ h _ => by cases h)⟩
   have hinv := corruptRouter_ideal_invariant_of_mem_support_runFrom (fapake sampleKey keyDom) κ ∅
-    (noOnlineTestPwd sid) (HonestPartnerKeyInv sid)
+    (noServerOnlineTestPwd sid) (HonestPartnerKeyInv sid)
     (fun i inp s₁ _ _ hs₁ _ hr => by
       supp_cases hr [fapake, StateT.run]
       exact honestPartnerKeyInv_onInput i inp hs₁)
@@ -2259,8 +2274,9 @@ private theorem apake_backdoor_step_viewEquiv {Key : Type} (sampleKey : ℕ → 
 
 /-- **Backdoor password hiding for `fapake`:** any adaptive probabilistic backdoor program `prog`
 excluding `offlineTestPwd`, `testPwd`, and `impersonate` (using any combination of `listFiles`,
-`listSessions`, `readFile`, `readSession`, `stealPwdFile`, `abort`, and `newKey`) produces the
-exact same `PMF` output distribution on any two `ViewEquiv` states — independent of passwords. -/
+`listPendingRegs`, `listSessions`, `readFile`, `readPendingReg`, `deliverRegister`, `readSession`,
+`stealPwdFile`, `abort`, and `newKey`) produces the exact same `PMF` output distribution on any
+two `ViewEquiv` states — independent of passwords. -/
 theorem fapake_backdoor_hides_password {Key α : Type} (sampleKey : ℕ → ProbComp Key)
     (prog : ProbOracleComp (netSpec (APAKEBackQ Key) APAKEBackR) α)
     (hno : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) (fun q => !q.isPasswordTest)) prog)
