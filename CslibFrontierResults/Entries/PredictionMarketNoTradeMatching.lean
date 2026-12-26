@@ -107,8 +107,8 @@ register_result "nrtv-divisible-order-matching-conp-complete" where
 
 open Cslib.GameTheory.PredictionMarket in
 register_result "nrtv-log-bounded-divisible-order-matching-in-p" where
-  title := "Divisible compound order matching with O(log n) base events reduces to linear \
-    programming feasibility and is in P"
+  title := "Divisible compound order matching with CNF orders and O(log n) base events reduces \
+    to linear programming feasibility and is in P"
   topic := "game theory"
   sources := [
     { paper := PennockSami2007, theorem := "Theorem 26.6(i)",
