@@ -32,7 +32,7 @@ live in `CslibFrontier.Crypto.Protocols.HashSig.XMSS.Security`
 2. **Stateful XMSS signer, seed derivation, exhaustion, completeness, and single-path `XMSS^MT`:**
    `XMSSSecretKey` with explicit leaf index `idx`, exhaustion guard (`xmssSign_exhausted`),
    monotonic state transition `idx ↦ idx + 1` (`xmssSign_idx_succ`), non-truncating `H_msg` leaf
-   index serialization (`xmssMessageDigest_idx_injective`), `PRF`-based leaf key
+   index serialization (`xmssIdx_natToFixedBytesBE_injective`), `PRF`-based leaf key
    derivation from a master `SK_SEED` (`deriveLeafSKsFromSeed`), honest completeness for every leaf
    `idx < 2 ^ h` (`xmssVerify_xmssSign`), and validated `XMSSMTParams` hypertree verification plus
    single-path stateless certification (`xmssmtLeafIdx`, `xmssmtTreeAddr`, `xmssmtSignPath`,
@@ -107,10 +107,8 @@ end XMSSParams
 
 private example :
     2 ^ XMSSParams.sha256H10.h = 1024 ∧ 2 ^ XMSSParams.sha256H16.h = 65536 ∧
-      XMSSParams.sha256H10.h ≤ 8 * XMSSParams.sha256H10.wots.n ∧
-      XMSSParams.sha256H16.h ≤ 8 * XMSSParams.sha256H16.wots.n ∧
       ¬ ∃ p : XMSSParams, p.wots.n = 1 ∧ p.h = 9 := by
-  refine ⟨by decide, by decide, XMSSParams.sha256H10.h_bits_le, XMSSParams.sha256H16.h_bits_le, ?_⟩
+  refine ⟨by decide, by decide, ?_⟩
   rintro ⟨p, hn, hh⟩
   have hle := p.h_bits_le
   omega
@@ -585,33 +583,17 @@ theorem xmssMessageDigest_length (spec : XMSSHashSpec) (params : XMSSParams)
   simp only [List.length_append, hr, hroot, FixedBytes.length_toList]
   omega
 
-/-- Non-truncating index serialization in `xmssMessageDigest`: because `params.h_bits_le` enforces
+/-- Non-truncating leaf-index serialization for `XMSSParams`: because `params.h_bits_le` enforces
 `params.h ≤ 8 * params.wots.n`, `natToFixedBytesBE params.wots.n` is injective on all valid leaf
 indices `idx < 2 ^ params.h`. -/
-theorem xmssMessageDigest_idx_injective (params : XMSSParams) {idx₁ idx₂ : ℕ}
+theorem xmssIdx_natToFixedBytesBE_injective (params : XMSSParams) {idx₁ idx₂ : ℕ}
     (h₁ : idx₁ < 2 ^ params.h) (h₂ : idx₂ < 2 ^ params.h)
     (heq : natToFixedBytesBE params.wots.n idx₁ = natToFixedBytesBE params.wots.n idx₂) :
     idx₁ = idx₂ := by
   have hbound : 2 ^ params.h ≤ 256 ^ params.wots.n := by
     rw [show (256 : ℕ) = 2 ^ 8 by decide, ← Nat.pow_mul]
     exact Nat.pow_le_pow_right (by decide) params.h_bits_le
-  have hos := congrArg (fun b => os2ip b.toList) heq
-  simpa only [os2ip_natToFixedBytesBE, Nat.mod_eq_of_lt (lt_of_lt_of_le h₁ hbound),
-    Nat.mod_eq_of_lt (lt_of_lt_of_le h₂ hbound)] using hos
-
-private example {idx₁ idx₂ : ℕ} (h₁ : idx₁ < 2 ^ XMSSParams.sha256H10.h)
-    (h₂ : idx₂ < 2 ^ XMSSParams.sha256H10.h)
-    (heq : natToFixedBytesBE XMSSParams.sha256H10.wots.n idx₁ =
-      natToFixedBytesBE XMSSParams.sha256H10.wots.n idx₂) :
-    idx₁ = idx₂ :=
-  xmssMessageDigest_idx_injective XMSSParams.sha256H10 h₁ h₂ heq
-
-private example {idx₁ idx₂ : ℕ} (h₁ : idx₁ < 2 ^ XMSSParams.sha256H16.h)
-    (h₂ : idx₂ < 2 ^ XMSSParams.sha256H16.h)
-    (heq : natToFixedBytesBE XMSSParams.sha256H16.wots.n idx₁ =
-      natToFixedBytesBE XMSSParams.sha256H16.wots.n idx₂) :
-    idx₁ = idx₂ :=
-  xmssMessageDigest_idx_injective XMSSParams.sha256H16 h₁ h₂ heq
+  exact natToFixedBytesBE_injective (lt_of_lt_of_le h₁ hbound) (lt_of_lt_of_le h₂ hbound) heq
 
 /-- RFC 8391 Algorithm 11 internal `treeSig`: signs an `n`-byte digest `digest` at leaf `idx`. -/
 @[expose] def xmssTreeSig (spec : XMSSHashSpec) (params : XMSSParams)
