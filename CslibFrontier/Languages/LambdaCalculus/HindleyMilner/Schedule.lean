@@ -116,12 +116,15 @@ namespace Schedule
 @[expose] def time (rs : List Region) (i : ℕ) := (times rs).getD i 0
 
 /-- No declarations need to run after this time. -/
-@[expose] def rounds (rs : List Region) := (times rs).foldr max 0
+@[expose] def rounds (rs : List Region) := (times rs).foldl max 0
 
 variable {rs : List Region} {i j : ℕ}
 
 @[simp] theorem length_times (rs : List Region) : (times rs).length = rs.length :=
   Plan.length_weights _ _
+
+theorem time_eq_zero_of_length_le (h : rs.length ≤ i) : time rs i = 0 :=
+  List.getD_eq_default _ _ (by simpa using h)
 
 variable (get : rs[i]? = some r)
 
@@ -146,34 +149,33 @@ theorem before (read : j ∈ r.reads) (lt : j < i) : time rs j < time rs i := by
   have le := (ready get (k := time rs i - 1)).mp (by omega) j read lt
   omega
 
-include get in
 /-- Among positive schedules respecting every backward reference, the
 computed schedule minimizes the time of every entry. -/
 theorem earliest (f : ℕ → ℕ)
     (legal : ∀ j s, rs[j]? = some s → 0 < f j ∧ ∀ l ∈ s.reads, l < j → f l < f j) :
     time rs i ≤ f i := by
-  induction i using Nat.strong_induction_on generalizing r with
+  induction i using Nat.strong_induction_on with
   | ind i ih =>
-    obtain ⟨pos, deps⟩ := legal i r get
-    rw [← Nat.sub_add_cancel pos, ready get]
-    intro j hj lt
-    have bound := lt.trans (List.getElem?_eq_some_iff.mp get).choose
-    exact Nat.le_sub_one_of_lt ((ih j lt (List.getElem?_eq_getElem bound)).trans_lt (deps j hj lt))
+    rcases Nat.lt_or_ge i rs.length with hi | hi
+    · have get := List.getElem?_eq_getElem hi
+      obtain ⟨pos, deps⟩ := legal i _ get
+      rw [← Nat.sub_add_cancel pos, ready get]
+      exact fun j hj lt => Nat.le_sub_one_of_lt ((ih j lt).trans_lt (deps j hj lt))
+    · rw [time_eq_zero_of_length_le hi]
+      exact Nat.zero_le _
 
-include get in
 theorem bounded : time rs i ≤ i + 1 :=
-  earliest get (· + 1) fun _ _ _ => ⟨Nat.succ_pos _, fun _ _ => Nat.succ_lt_succ⟩
+  earliest (· + 1) fun _ _ _ => ⟨Nat.succ_pos _, fun _ _ => Nat.succ_lt_succ⟩
 
-theorem le_rounds (hi : i < rs.length) : time rs i ≤ rounds rs := by
-  rw [time, List.getD_eq_getElem _ _ (by simpa using hi)]
-  exact List.le_max_of_le (List.getElem_mem _) le_rfl
+theorem le_rounds : time rs i ≤ rounds rs :=
+  ForMathlib.List.getD_le_foldl_max _ _ _
 
 theorem rounds_le : rounds rs ≤ rs.length := by
-  apply List.max_le_of_forall_le
+  apply List.foldl_max_le (Nat.zero_le _)
   intro x hx
   obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hx
   have lt : i < rs.length := by simpa using hi
-  have le := (bounded (List.getElem?_eq_getElem lt)).trans lt
+  have le := (bounded (rs := rs)).trans lt
   simpa only [time, List.getD_eq_getElem _ _ hi] using le
 
 end Schedule

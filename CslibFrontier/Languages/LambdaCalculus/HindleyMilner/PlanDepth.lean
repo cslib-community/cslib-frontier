@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Mandatory
-public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Execution
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Instances
+import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Execution
 import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!

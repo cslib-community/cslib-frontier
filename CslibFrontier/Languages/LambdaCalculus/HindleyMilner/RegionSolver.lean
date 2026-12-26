@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Instances
-public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Inference
+import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Inference
 
 /-!
 # Solving a single region
@@ -87,6 +87,8 @@ private theorem embed_iff {t : Term Empty} :
 
 variable [DecidableEq Base]
 
+-- Keep specialization of the public solver from exporting its private inference dependency.
+@[nospecialize]
 private def solveTerm (stack : List (Mono Base ℕ)) (t : Term Empty) : Option (Mono Base ℕ) :=
   (infer (stack.map Scheme.mono) (embed t)).map Answer.type
 

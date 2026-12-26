@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Schedule
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.CompileTyping
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.RegionSolver
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Inference
 
 /-!
 # Synchronous evaluation of a region table
@@ -77,7 +78,7 @@ of a declaration does not repeat its inference. -/
 /-- Evaluate the table on its earliest legal schedule. -/
 @[expose] def results (rs : List Region) : ℕ → Option α :=
   let clock := times rs
-  lookup (execute solve rs clock (clock.foldr max 0))
+  lookup (execute solve rs clock (clock.foldl max 0))
 
 theorem step_get (get : rs[i]? = some r) (round : ℕ) :
     lookup (step solve rs (times rs) round snapshot) i =
@@ -103,7 +104,7 @@ theorem execute_at (done : time rs i ≤ k) :
 include get in
 theorem results_at :
     results solve rs i = solve (lookup (execute solve rs (times rs) (time rs i - 1))) r :=
-  execute_at solve get (le_rounds (List.getElem?_eq_some_iff.mp get).choose)
+  execute_at solve get le_rounds
 
 include get in
 /-- A job observes the final value of each prerequisite in its input snapshot. -/

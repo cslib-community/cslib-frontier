@@ -141,11 +141,14 @@ theorem of_root (eq : plan n e = some p) (P : ℕ → Region → Prop)
         simpa [jobs] using this
       exact inheritRead get lookup read lt (ih _ (by omega) lookup up rfl)
 
-theorem time_le_root (eq : plan n e = some p) {r : Region}
-    (get : (p.jobs n)[i]? = some r) :
-    Schedule.time (p.jobs n) i ≤ Schedule.time (p.jobs n) p.defs.length :=
-  of_root eq (fun j _ => Schedule.time (p.jobs n) j ≤ Schedule.time (p.jobs n) p.defs.length)
-    le_rfl (fun _ lookup read lt up => (Schedule.before lookup read lt).le.trans up) get
+theorem time_le_root (eq : plan n e = some p) :
+    Schedule.time (p.jobs n) i ≤ Schedule.time (p.jobs n) p.defs.length := by
+  rcases Nat.lt_or_ge i (p.jobs n).length with hi | hi
+  · refine of_root eq (fun j _ => Schedule.time (p.jobs n) j ≤
+      Schedule.time (p.jobs n) p.defs.length) le_rfl ?_ (List.getElem?_eq_getElem hi)
+    exact fun _ lookup read lt up => (Schedule.before lookup read lt).le.trans up
+  · rw [Schedule.time_eq_zero_of_length_le hi]
+    exact Nat.zero_le _
 
 variable {Base : Type u} {X : Type v} {db : Results Base} {Δ : List (Mono Base X)}
   {r : Region} {a : Mono Base X}

@@ -155,6 +155,10 @@ theorem Plan.job_nodes (p : Plan) (n : ℕ) :
     ((p.jobs n).map Term.nodeCount).sum = p.nodes + n := by
   simp [jobs, nodes, Region.nodeCount_abstract, Nat.add_assoc]
 
+theorem Plan.job_references (p : Plan) (n : ℕ) :
+    ((p.jobs n).map fun r => r.reads.length).sum = p.references := by
+  simp [jobs, references, Region.reads_abstract]
+
 theorem plan_size (eq : plan n e = some p) :
     p.defs.length = e.lets ∧
       ((p.jobs n).map Term.nodeCount).sum ≤ (3 * (n + e.lambdaDepth) + 6) * e.nodes := by
@@ -167,7 +171,7 @@ theorem plan_nodes_le (eq : plan n e = some p) : e.nodes ≤ p.nodes :=
 
 theorem plan_references (eq : plan n e = some p) :
     ((p.jobs n).map fun r => r.reads.length).sum ≤ e.nodes := by
-  simpa [Plan.jobs, Region.reads_abstract, Plan.references] using!
-    (compile_size (by simp [Fits]) le_rfl eq).2.2.2
+  rw [Plan.job_references]
+  exact (compile_size (by simp [Fits]) le_rfl eq).2.2.2
 
 end Cslib.LambdaCalculus.HindleyMilner
