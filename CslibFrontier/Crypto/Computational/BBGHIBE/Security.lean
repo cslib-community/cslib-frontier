@@ -53,7 +53,7 @@ tracked in `#5293` and `#5739`).
   within statistical distance `1 / q + 1 / 2 ^ n` of uniform in `ZMod q`), yielding a negligible
   additive slack `(6 + 2 * depth n + 2 * (Q₁ n + Q₂ n)) / 2 ^ n + (4 + depth n + Q₁ n + Q₂ n) *
   E[1 / q]` per challenge bit, where `E[1 / q]` is bounded by twice the Decision `ℓ`-BDHE
-  advantage of `bbgBDHEZeroDistinguisher`.
+  advantage of `BGWBroadcastEnc.bdheZeroDistinguisher`.
 * Identities are canonical `encList encNat` words of length `≤ depth n` with every component in
   `{1, …, q - 1}` (`decodeValidBBGID`), and messages are words admitted by a polynomial-time
   `G_T` membership test `isElemT` that accepts only encoded `G_T` elements.
@@ -65,20 +65,15 @@ tracked in `#5293` and `#5739`).
 * `Cslib.Crypto.BBGHIBE.bbgWordRealKeyOracle`, `Cslib.Crypto.BBGHIBE.bbgWordSelectiveExperiment`,
   `Cslib.Crypto.BBGHIBE.BBGWordSelectiveSecure`: word-level selective-ID IND-sID-CPA experiment
   and asymptotic security predicate over `Encryption.SelectiveIBEAdversaryOf (List Bool)`.
-* `Cslib.Crypto.BBGHIBE.bbgWordSelectiveToBDHE`,
-  `Cslib.Crypto.BBGHIBE.bbgBDHEZeroDistinguisher`,
-  `Cslib.Crypto.BBGHIBE.bbgExpectedInvOrder`: explicit word-level selective-ID to
-  `BGWBroadcastEnc.DecisionBDHEHard` distinguisher reduction, identity-element distinguisher,
-  and expected inverse prime group order.
+* `Cslib.Crypto.BBGHIBE.bbgWordSelectiveToBDHE`: explicit word-level selective-ID to
+  `BGWBroadcastEnc.DecisionBDHEHard` distinguisher reduction.
 
 ## Main results
 
 * `Cslib.Crypto.BBGHIBE.bbgWordMPKOfTyped_length_le`,
   `Cslib.Crypto.BBGHIBE.bbgWordCT_length_le`: encoded MPK and ciphertext length bounds.
-* `Cslib.Crypto.BBGHIBE.isPPT_bbgWordSelectiveToBDHE`,
-  `Cslib.Crypto.BBGHIBE.isPPT_bbgBDHEZeroDistinguisher`,
-  `Cslib.Crypto.BBGHIBE.expected_inv_order_le_two_mul_advantage_bdhe`: uniform strict-PPT
-  certificates and expected inverse-order bound from Decision `ℓ`-BDHE.
+* `Cslib.Crypto.BBGHIBE.isPPT_bbgWordSelectiveToBDHE`: uniform strict-PPT certificate for the
+  selective-ID reduction.
 * `Cslib.Crypto.BBGHIBE.bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true`: exact random-world
   challenge-bit independence for `bbgWordSelectiveToBDHE`.
 * `Cslib.Crypto.BBGHIBE.advantage_bbgWord_bdheReal_le`,
@@ -474,70 +469,6 @@ theorem isPPT_bbgWordSelectiveToBDHE {isElemT : P.G₀.Desc × List Bool → Boo
         (bbgSimKeyOracleWord P p.1.1)).bind_with
       (hguess.cond (by realize_ppt) (ComputableInPolyTime.const false).isPPTOn)
   realize_ppt [BGWBroadcastEnc.BDHEAdversary.IsPPT, bbgWordSelectiveToBDHE, bbgSimSample]
-
-/-! #### Unconditional BDHE identity distinguisher and expected inverse-order bound -/
-
-/-- Expected inverse prime group order `E_{d ← setup}[1 / P.G₀.order d]` in `ℝ≥0`. -/
-@[expose] noncomputable def bbgExpectedInvOrder (setup : PMF P.G₀.Desc) : ℝ≥0 :=
-  (∑' d, setup d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal
-
-/-- Unconditional uniform strict-PPT `BGWBroadcastEnc.BDHEAdversary` testing whether the target
-challenge `candWord` equals the `G_T` identity element. -/
-@[expose] def bbgBDHEZeroDistinguisher : BGWBroadcastEnc.BDHEAdversary P :=
-  fun _ inp => pure (inp.candWord == P.GT.encode inp.desc 0)
-
-/-- `bbgBDHEZeroDistinguisher P` is uniform strict PPT for every `PairingGroupFamily P`. -/
-theorem isPPT_bbgBDHEZeroDistinguisher : (bbgBDHEZeroDistinguisher P).IsPPT := by
-  realize_ppt [BGWBroadcastEnc.BDHEAdversary.IsPPT, bbgBDHEZeroDistinguisher]
-
-/-- For any schedule `ℓ` and setup law `setup`, `bbgExpectedInvOrder P (setup n)` is at most
-twice the Decision `ℓ`-BDHE advantage of `bbgBDHEZeroDistinguisher P`. -/
-theorem expected_inv_order_le_two_mul_advantage_bdhe (ℓ : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
-    bbgExpectedInvOrder P (setup n) ≤
-      2 * Game.advantage
-        (BGWBroadcastEnc.bdheRealGame P ℓ setup (bbgBDHEZeroDistinguisher P) n)
-        (BGWBroadcastEnc.bdheRandomGame P ℓ setup (bbgBDHEZeroDistinguisher P) n) := by
-  change _ ≤ 2 * Game.advantage ((setup n).bind _) ((setup n).bind _)
-  refine P.G₀.expected_inv_order_le_mul_advantage_bind (setup n) _ _ 2 fun d _ => ?_
-  let _ : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hgt (z : ZMod (P.G₀.order d)) :
-      (P.GT.encode d (z • P.GT.generator d) == P.GT.encode d 0) = decide (z = 0) := by
-    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq, (P.GT.encode_injective d).eq_iff,
-      smul_eq_zero]
-    simp [P.GT.generator_ne_zero d]
-  have hreal : ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
-        ProbComp.eval (bbgBDHEZeroDistinguisher P n
-          ⟨d, BGWBroadcastEnc.bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
-            P.G₁.encode d (t • P.G₁.generator d),
-            P.GT.encode d (BGWBroadcastEnc.sessionKey (P.pair d) (P.G₀.generator d)
-              (P.G₁.generator d) (ℓ n) α t)⟩)) true =
-      (2 * (P.G₀.order d : ℝ≥0∞) - 1) / (P.G₀.order d : ℝ≥0∞) ^ 2 := by
-    simp only [bbgBDHEZeroDistinguisher, ProbComp.eval_pure, BGWBroadcastEnc.sessionKey,
-      P.pair_generator, hgt, mul_eq_zero, pow_eq_zero_iff (Nat.succ_ne_zero (ℓ n)), or_comm]
-    simpa only [ZMod.card] using
-      PMF.uniformOfFintype_bind_decide_or_eq_apply_true (0 : ZMod (P.G₀.order d)) 0
-  have hrand : ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun α =>
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun t =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun z =>
-          ProbComp.eval (bbgBDHEZeroDistinguisher P n
-            ⟨d, BGWBroadcastEnc.bdheG₁Powers P d (ℓ n) α, P.G₁.toFamily.powerTable d (ℓ n) α,
-              P.G₁.encode d (t • P.G₁.generator d), P.GT.encode d (z • P.GT.generator d)⟩)) true =
-      (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-    simp only [bbgBDHEZeroDistinguisher, ProbComp.eval_pure, hgt, PMF.bind_const]
-    simpa only [eq_comm, ZMod.card] using
-      PMF.uniformOfFintype_bind_decide_eq_apply_true (0 : ZMod (P.G₀.order d))
-  simp only [PMF.monad_bind_eq_bind, hreal, hrand, ENNReal.coe_ofNat]
-  have hq : 2 ≤ P.G₀.order d := (P.G₀.prime_order d).two_le
-  have hq0 : (P.G₀.order d : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
-  rw [mul_div_assoc', ENNReal.le_div_iff_mul_le (Or.inl (pow_ne_zero 2 hq0))
-      (Or.inl (ENNReal.pow_ne_top (ENNReal.natCast_ne_top _))),
-    add_mul, mul_assoc, sq, ← mul_assoc (P.G₀.order d : ℝ≥0∞)⁻¹,
-    ENNReal.inv_mul_cancel hq0 (ENNReal.natCast_ne_top _), one_mul,
-    show 2 * (P.G₀.order d : ℝ≥0∞) - 1 = ((2 * P.G₀.order d - 1 : ℕ) : ℝ≥0∞) by
-      refine (ENNReal.eq_sub_of_add_eq ENNReal.one_ne_top ?_).symm; norm_cast; omega]
-  exact_mod_cast (by omega : 2 * P.G₀.order d + P.G₀.order d ≤ 2 * (2 * P.G₀.order d - 1))
 
 end Reduction
 
@@ -1302,7 +1233,8 @@ theorem advantage_bbgWord_bdheReal_le {depth : ℕ → ℕ}
       (BGWBroadcastEnc.bdheRealGame P depth (fun n => ProbComp.eval (gen n))
         (bbgWordSelectiveToBDHE P isElemT A bit) n) ≤
       ((6 + 2 * depth n + 2 * (Q₁ + Q₂) : ℕ) : ℝ≥0) / 2 ^ n +
-        ((4 + depth n + (Q₁ + Q₂) : ℕ) : ℝ≥0) * bbgExpectedInvOrder P (ProbComp.eval (gen n)) := by
+        ((4 + depth n + (Q₁ + Q₂) : ℕ) : ℝ≥0) *
+          (∑' d, ProbComp.eval (gen n) d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
   rw [eval_bbgWordSelectiveExperiment_eq,
     bdheRealGame_bbgWordSelectiveToBDHE_eq P gen isElemT A bit n hdepth_pos]
   refine P.G₀.advantage_bind_le_add_mul_expected_inv_order _ _ _ _ _ fun d d_mem => ?_
@@ -1353,8 +1285,10 @@ theorem exists_advantage_bbgWordHIBE_le {depth : ℕ → ℕ}
             (bbgWordSelectiveToBDHE P isElemT A true) n)
           (BGWBroadcastEnc.bdheRandomGame P depth (fun n => ProbComp.eval (gen n))
             (bbgWordSelectiveToBDHE P isElemT A true) n) +
-        (((p n : ℝ≥0) / 2 ^ n + (p n : ℝ≥0) * bbgExpectedInvOrder P (ProbComp.eval (gen n))) +
-          ((p n : ℝ≥0) / 2 ^ n + (p n : ℝ≥0) * bbgExpectedInvOrder P (ProbComp.eval (gen n)))) := by
+        (((p n : ℝ≥0) / 2 ^ n +
+            (p n : ℝ≥0) * (∑' d, ProbComp.eval (gen n) d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal) +
+          ((p n : ℝ≥0) / 2 ^ n +
+            (p n : ℝ≥0) * (∑' d, ProbComp.eval (gen n) d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal)) := by
   obtain ⟨cG, kG, hG⟩ := hgen
   obtain ⟨cD, kD, hD⟩ := polynomiallyBounded_iff_le.mp hdepth_poly
   obtain ⟨c₀, k₀, hE₀⟩ := P.G₀.exists_length_encode_le
@@ -1424,10 +1358,13 @@ theorem bbgWordHIBE_selective_of_decisionBDHEHard {depth : ℕ → ℕ}
   obtain ⟨p, hp, hle⟩ := exists_advantage_bbgWordHIBE_le P hdepth_pos hdepth_poly hgen hTsound hA
   have := hBDHE depth hdepth_poly hdepth_pos _ (isPPT_bbgWordSelectiveToBDHE P hT hA false)
   have := hBDHE depth hdepth_poly hdepth_pos _ (isPPT_bbgWordSelectiveToBDHE P hT hA true)
-  have hinv : Negligible fun n => bbgExpectedInvOrder P (ProbComp.eval (gen n)) :=
+  have hinv : Negligible fun n =>
+      (∑' d, ProbComp.eval (gen n) d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal :=
     negligible_of_le
-      ((hBDHE depth hdepth_poly hdepth_pos _ (isPPT_bbgBDHEZeroDistinguisher P)).const_mul 2)
-      (expected_inv_order_le_two_mul_advantage_bdhe P depth (fun n => ProbComp.eval (gen n)))
+      ((hBDHE depth hdepth_poly hdepth_pos _
+        (BGWBroadcastEnc.isPPT_bdheZeroDistinguisher P)).const_mul 2)
+      (BGWBroadcastEnc.expected_inv_order_le_two_mul_advantage_bdhe P depth
+        (fun n => ProbComp.eval (gen n)))
   negligible using hle
 
 end SecurityProof

@@ -2705,9 +2705,11 @@ example (bit : Bool) :
             (BGWBroadcastEnc.bdheRandomGame primePairing (fun _ => 3) (fun _ => PMF.pure d11)
               (bbgWordSelectiveToBDHE primePairing primeIsElemT wordQueryAdv true) n) +
           (((p n : ℝ≥0) / 2 ^ n +
-              (p n : ℝ≥0) * bbgExpectedInvOrder primePairing (ProbComp.eval (pure d11))) +
+              (p n : ℝ≥0) *
+                (∑' d, ProbComp.eval (pure d11) d * (primePairing.G₀.order d : ℝ≥0∞)⁻¹).toNNReal) +
             ((p n : ℝ≥0) / 2 ^ n +
-              (p n : ℝ≥0) * bbgExpectedInvOrder primePairing (ProbComp.eval (pure d11)))) :=
+              (p n : ℝ≥0) * (∑' d, ProbComp.eval (pure d11) d *
+                (primePairing.G₀.order d : ℝ≥0∞)⁻¹).toNNReal)) :=
   ⟨isPPT_bbgWordSelectiveToBDHE primePairing computableInPolyTime_primeIsElem
      wordQueryAdv_isPPT bit,
    bdheRandomGame_bbgWordSelectiveToBDHE_false_eq_true primePairing
@@ -2895,8 +2897,8 @@ example (d : Cofactor2OddPrime) (skAny : BBGWordSK) (c₀ c₁ m : ZMod d.val) (
 
 /-- Regression 3: valid `bbgWordDelegateDet` produces `some` of the delegated key whose decryption
 recovers messages encrypted to `ids ++ [idNext]`, while over-depth delegation, empty/mismatched
-`sk.bs`, zero or non-canonical `idNext` or `t`, and identity parent key components all return
-`none`. -/
+`sk.bs`, zero or non-canonical `idNext` or `t`, identity parent key components, and inner
+non-vanishing guards (`r + t = q` and vanishing `hashNext` on `d11`) all return `none`. -/
 example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (mpk : BBGWordMPK P.toPairingGroupFamily)
     (α β δ h₀ h₁ : ℕ) (hs idsOverflow : List ℕ)
@@ -2915,6 +2917,11 @@ example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
           (bbgWordEncryptDet P11 mpk11 [2, 3] 4 (biDecodablePrimePairing.GT.encode d11 m)).bind
             (bbgWordDecrypt biDecodablePrimePairing d11 sk2)) =
         some (biDecodablePrimePairing.GT.encode d11 m) ∧
+      (bbgWordSecretKey P11 msk11 [2] 1).isSome = true ∧
+      ((bbgWordSecretKey P11 msk11 [2] 1).bind fun sk1 =>
+        bbgWordDelegateDet P11 mpk11 [2] sk1 3 10) = none ∧
+      ((bbgWordSecretKey P11 msk11 [2] 1).bind fun sk1 =>
+        bbgWordDelegateDet P11 mpk11 [2] sk1 10 2) = none ∧
       bbgWordDelegateDet P0 mpk idsOverflow skAny id₂ t = none ∧
       bbgWordDelegateDet P0 (bbgWordMPKOf P0 d α β δ [h₀]) [id₁] skAny id₂ t = none ∧
       bbgWordDelegateDet P0 mpk2 [id₁] skTrunc id₂ t = none ∧
@@ -2924,12 +2931,19 @@ example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
       bbgWordDelegateDet P0 mpk2 [id₁] ⟨P.G₀.encode d 0, skAny.a₁, skAny.bs⟩ id₂ t = none ∧
       bbgWordDelegateDet P0 mpk2 [id₁] ⟨skAny.a₀, P.G₀.encode d 0, skAny.bs⟩ id₂ t = none := by
   have hdel := bbgWordDelegateDet_eq biDecodablePrimePairing.toPairingGroupFamily d11 2 5 9
-    [3, 4, 6] [2] bbg11_validMSK (by decide) (by decide) 1 3 2 (by decide) (by decide) (by decide)
-    (by decide) bbg11_idSum_ne_zero_2 bbg11_idSum_ne_zero_23
+    [3, 4, 6] [2] 1 3 2 (by decide) (by decide) bbg11_idSum_ne_zero_2
     (bbg11_a0_ne_zero [2] 1 (Or.inl ⟨rfl, rfl⟩))
-    (by simpa [show (1 : ZMod 11) + 2 = 3 by decide] using
-      bbg11_a0_ne_zero [2, 3] 3 (Or.inr (Or.inr ⟨rfl, rfl⟩)))
-  refine ⟨hdel, ?_,
+  have hdel_rt := bbgWordDelegateDet_eq biDecodablePrimePairing.toPairingGroupFamily d11 2 5 9
+    [3, 4, 6] [2] 1 3 10 (by decide) (by decide) bbg11_idSum_ne_zero_2
+    (bbg11_a0_ne_zero [2] 1 (Or.inl ⟨rfl, rfl⟩))
+  have hdel_hash := bbgWordDelegateDet_eq biDecodablePrimePairing.toPairingGroupFamily d11 2 5 9
+    [3, 4, 6] [2] 1 10 2 (by decide) (by decide) bbg11_idSum_ne_zero_2
+    (bbg11_a0_ne_zero [2] 1 (Or.inl ⟨rfl, rfl⟩))
+  refine ⟨hdel, ?_, ?_,
+    hdel_rt.trans (bbgWordSecretKey_eq_none_of_invalid _ _ _ _
+      (Or.inr (Or.inr (Or.inr (Or.inl rfl))))),
+    hdel_hash.trans (bbgWordSecretKey_eq_none_of_invalid _ _ _ _
+      (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl (by decide)))))))),
     bbgWordDelegateDet_eq_none_of_invalid P.toPairingGroupFamily mpk idsOverflow skAny id₂ t
       (Or.inl hlen),
     bbgWordDelegateDet_eq_none_of_invalid P.toPairingGroupFamily _ [id₁] skAny id₂ t
@@ -2947,14 +2961,19 @@ example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
       (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl rfl)))))))))),
     bbgWordDelegateDet_eq_none_of_invalid P.toPairingGroupFamily _ [id₁] _ id₂ t
       (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inr rfl))))))))))⟩
-  rw [← Option.bind_assoc, hdel]
-  exact bbgWordDecrypt_encryptDet biDecodablePrimePairing d11 2 5 9 [3, 4, 6] [2, 3]
-    bbg11_validMSK (bbgValidIDNat_eq_true_iff.mpr ⟨by decide, by decide⟩) 3 4 (by decide)
-    (by decide) bbg11_idSum_ne_zero_23 (bbg11_a0_ne_zero [2, 3] 3 (Or.inr (Or.inr ⟨rfl, rfl⟩))) m
+  · rw [← Option.bind_assoc, hdel]
+    exact bbgWordDecrypt_encryptDet biDecodablePrimePairing d11 2 5 9 [3, 4, 6] [2, 3]
+      bbg11_validMSK (bbgValidIDNat_eq_true_iff.mpr ⟨by decide, by decide⟩) 3 4 (by decide)
+      (by decide) bbg11_idSum_ne_zero_23 (bbg11_a0_ne_zero [2, 3] 3 (Or.inr (Or.inr ⟨rfl, rfl⟩))) m
+  · rw [bbgWordSecretKey_eq_of_valid _ _ _ _ bbg11_validMSK
+        (bbgValidIDNat_eq_true_iff.mpr ⟨by decide, by decide⟩) (by decide),
+      ite_eq_left ⟨bbg11_idSum_ne_zero_2, bbg11_a0_ne_zero [2] 1 (Or.inl ⟨rfl, rfl⟩)⟩]
+    rfl
 
 /-- Regression 4: `bbgWordEncryptDet` rejects over-depth identities (`ids ++ [x]` past
 `mpk.hsOne.length`), zero components (`[0]`), non-canonical shifted components (`[id + q]`), zero
-or non-canonical randomness `s`, and zero `mpk` components, while accepting valid inputs. -/
+or non-canonical randomness `s`, zero `mpk` components, and vanishing `hash₁` (`[2, 10]` on `d11`),
+while accepting valid inputs. -/
 example (P : PairingGroupFamily) (d : P.G₀.Desc) (mpk : BBGWordMPK P) (ids : List ℕ)
     (hlen : mpk.hsOne.length ≤ ids.length) (x α β δ h₀ : ℕ) (hs : List ℕ)
     (id s : ℕ) (m : List Bool) :
@@ -2967,6 +2986,7 @@ example (P : PairingGroupFamily) (d : P.G₀.Desc) (mpk : BBGWordMPK P) (ids : L
       bbgWordEncryptDet P mpk1 [id] (s + P.G₀.order d) m = none ∧
       bbgWordEncryptDet P (bbgWordMPKOf P d 0 β δ (h₀ :: hs)) [id] s m = none ∧
       bbgWordEncryptDet P (bbgWordMPKOf P d α β δ [1, 0]) [id] s m = none ∧
+      bbgWordEncryptDet primePairing mpk11 [2, 10] 4 m = none ∧
       (bbgWordEncryptDet primePairing mpk11 [2, 3] 4 m).isSome = true := by
   refine ⟨
     bbgWordEncryptDet_eq_none_of_invalid P mpk (ids ++ [x]) s m (Or.inl (by simp; omega)),
@@ -2987,13 +3007,19 @@ example (P : PairingGroupFamily) (d : P.G₀.Desc) (mpk : BBGWordMPK P) (ids : L
           dsimp only [bbgWordMPKOf]
           exact List.mem_map.mpr ⟨0, by simp, by
             rw [P.G₁.smul_encode, Nat.cast_zero, zero_smul]⟩, rfl⟩))))))),
-    ?_⟩
-  have heq := bbgWordEncryptDet_eq_of_valid primePairing ⟨d11, 2, 5, 9, [3, 4, 6]⟩ [2, 3] 4 m
-    bbg11_validMSK (bbgValidIDNat_eq_true_iff.mpr ⟨by decide, by decide⟩) (by decide)
-  rw [heq]
-  split_ifs with h
-  · rfl
-  · exact absurd bbg11_idSum_ne_zero_23 h
+    ?_, ?_⟩
+  · rw [bbgWordEncryptDet_eq_of_valid primePairing ⟨d11, 2, 5, 9, [3, 4, 6]⟩ [2, 10] 4 m
+      bbg11_validMSK (bbgValidIDNat_eq_true_iff.mpr ⟨by decide, by decide⟩) (by decide)]
+    exact ite_eq_right fun h => absurd (by
+      simp only [bbgTypedMSKOf, List.length_cons, List.length_nil, Nat.reduceAdd, Nat.cast_ofNat,
+        Fin.getElem_fin, List.map_cons, List.map_nil]
+      decide) h
+  · have heq := bbgWordEncryptDet_eq_of_valid primePairing ⟨d11, 2, 5, 9, [3, 4, 6]⟩ [2, 3] 4 m
+      bbg11_validMSK (bbgValidIDNat_eq_true_iff.mpr ⟨by decide, by decide⟩) (by decide)
+    rw [heq]
+    split_ifs with h
+    · rfl
+    · exact absurd bbg11_idSum_ne_zero_23 h
 
 /-- Regression 5: `bbgWordSetup` support universally enforces `bbgValidMSK`, ruling out `α = 0`
 cleartext setups and `hs = [1, 0]` hierarchy-collapse setups across every `PairingGroupFamily`,
@@ -3233,7 +3259,7 @@ example (n : ℕ) (hn : 1 ≤ id n) :
             (bbgWordSelectiveToBDHE primePairing primeIsElemT
               (bbgFixedDescAdversary primePairing d11) true) n) +
         bbgConcreteSlack (id n) 0 0
-          (bbgExpectedInvOrder primePairing (ProbComp.eval (pure d11))) n :=
+          (∑' d, ProbComp.eval (pure d11) d * (primePairing.G₀.order d : ℝ≥0∞)⁻¹).toNNReal n :=
   advantage_bbgWordHIBE_le_of_queryBounds primePairing primeIsElemT_sound
     (bbgFixedDescAdversary primePairing d11) n 0 0 hn
     (fun _ _ _ _ _ => (isQueryBounded_bbgFixedDescAdversary primePairing d11 n _ _ []).1)

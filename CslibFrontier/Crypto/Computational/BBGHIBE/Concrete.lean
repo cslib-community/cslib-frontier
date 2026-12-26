@@ -234,7 +234,8 @@ theorem advantage_bbgWordHIBE_le_of_queryBounds (P : PairingGroupFamily)
             (bbgWordSelectiveToBDHE P isElemT A true) n)
           (BGWBroadcastEnc.bdheRandomGame P depth (fun n => ProbComp.eval (gen n))
             (bbgWordSelectiveToBDHE P isElemT A true) n) +
-        bbgConcreteSlack (depth n) Q₁ Q₂ (bbgExpectedInvOrder P (ProbComp.eval (gen n))) n := by
+        bbgConcreteSlack (depth n) Q₁ Q₂
+          (∑' d, ProbComp.eval (gen n) d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal n := by
   set setup : ℕ → PMF P.G₀.Desc := fun n => ProbComp.eval (gen n)
   set R : Bool → Game := fun bit =>
     BGWBroadcastEnc.bdheRealGame P depth setup (bbgWordSelectiveToBDHE P isElemT A bit) n
@@ -296,7 +297,7 @@ theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pairin
           (BGWBroadcastEnc.bdheRandomGame P depth (fun n => ProbComp.eval (gen n))
             (bbgWordSelectiveToBDHE P isElemT A true) n) +
         bbgConcreteSlack (depth n) (q₁ chooseLen) (q₂ guessLen)
-          (bbgExpectedInvOrder P (ProbComp.eval (gen n))) n := by
+          (∑' d, ProbComp.eval (gen n) d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal n := by
   intro chooseLen guessLen
   have hIn {d} (hd : d ∈ (ProbComp.eval (gen n)).support) {t}
       (ht : t ∈ (ProbComp.eval (A.target n)).support) (msk : BBGMSK P d (depth n)) :
@@ -367,7 +368,7 @@ theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeOn (P : PairingGroupFami
           (BGWBroadcastEnc.bdheRandomGame P depth (fun n => ProbComp.eval (gen n))
             (bbgWordSelectiveToBDHE P isElemT A true) n) +
         bbgConcreteSlack (depth n) (t₁ chooseLen) (t₂ guessLen)
-          (bbgExpectedInvOrder P (ProbComp.eval (gen n))) n :=
+          (∑' d, ProbComp.eval (gen n) d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal n :=
   advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn P hTsound A n LD EL hdepth_pos
     t₀ t₁ t₁ t₂ ht₁ ht₁ ht₂ hDesc hE₀ hE₁ hET hTarget hChoose.computesOracleInTimeAndQueriesOn
     fun st ct _ => hGuess.isQueryBounded (n, st, ct)
@@ -422,12 +423,14 @@ theorem bbgWordHIBE_selective_of_bdheControlWithin (P : PairingGroupFamily)
     exact negligible_of_le (hneg B hBp) fun n => hBDHE n B _ (hB n)
   have h₀ := hbit false
   have h₁ := hbit true
-  have hinv : Negligible fun n => bbgExpectedInvOrder P (ProbComp.eval (gen n)) := by
+  have hinv : Negligible fun n =>
+      (∑' d, ProbComp.eval (gen n) d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := by
     obtain ⟨B, hBp, hB⟩ :=
-      exists_withinControlProfile_of_isPPTOn (isPPT_bbgBDHEZeroDistinguisher P)
+      exists_withinControlProfile_of_isPPTOn (BGWBroadcastEnc.isPPT_bdheZeroDistinguisher P)
     exact negligible_of_le
       ((negligible_of_le (hneg B hBp) fun n => hBDHE n B _ (hB n)).const_mul 2)
-      (expected_inv_order_le_two_mul_advantage_bdhe P depth (fun n => ProbComp.eval (gen n)))
+      (BGWBroadcastEnc.expected_inv_order_le_two_mul_advantage_bdhe P depth
+        (fun n => ProbComp.eval (gen n)))
   negligible using hle
 
 /-! ### 4. Concrete `0`-query discrete-logarithm, fixed-parameter, and unsound-test refutations -/

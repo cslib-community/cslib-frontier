@@ -640,23 +640,6 @@ theorem bbgWordSecretKey_eq_of_valid (msk : BBGWordMSK P) (ids : List ℕ) (r : 
       rfl
   · rfl
 
-/-- `bbgWordSecretKey` matches `some (bbgWordSKOfTyped (bbgSecretKey ...))` whenever master secret,
-identity, randomness, identity hash, and `a₀` are all valid and nonzero. -/
-theorem bbgWordSecretKey_eq (msk : BBGWordMSK P) (ids : List ℕ) (r : ℕ)
-    (hmsk : bbgValidMSK P msk = true)
-    (hids : bbgValidIDNat (P.G₀.order msk.desc) msk.hNats.length ids = true)
-    (hr : 0 < r ∧ r < P.G₀.order msk.desc)
-    (hsum : bbgIdSum (bbgTypedMSKOf P msk).δ (bbgTypedMSKOf P msk).h (ids.map Nat.cast) ≠ 0)
-    (ha₀ : (bbgSecretKey P (bbgTypedMSKOf P msk) (ids.map Nat.cast)
-      (r : ZMod (P.G₀.order msk.desc))).a₀ ≠ 0) :
-    bbgWordSecretKey P msk ids r =
-      some (bbgWordSKOfTyped P (bbgSecretKey P (bbgTypedMSKOf P msk)
-        (ids.map Nat.cast) (r : ZMod (P.G₀.order msk.desc)))) := by
-  rw [bbgWordSecretKey_eq_of_valid P msk ids r hmsk hids hr]
-  split_ifs with h
-  · rfl
-  · exact absurd ⟨hsum, ha₀⟩ h
-
 private theorem cappedAddFold_hash_ofFamily (F : PrimeOrderGroupFamily) {d : F.Desc} {ℓ : ℕ}
     (h₀ : F.Carrier d) (hs : Fin ℓ → F.Carrier d) (ids : List ℕ) :
     F.cappedAddFold (F.elemLenBound d) d (F.encode d h₀)
@@ -756,89 +739,82 @@ theorem bbgWordEncryptDet_eq_of_valid (msk : BBGWordMSK P) (ids : List ℕ) (s :
       (by simp only [bbgWordMPKOfTyped, P.pairEncoded_encode, P.GT.smul_encode]))
   · rfl
 
-/-- **Word-level BBG '05 delegation compatibility**: delegating a valid word-level key for a
-canonical valid identity `ids` (`ids.length < hs.length`) to `ids ++ [idNext]` (`0 < idNext < q`)
-with nonzero rerandomization `0 < t < q` and non-vanishing delegated hash and key components
-produces `some` of the exact word-level secret key with randomness `(r + t) % q`. -/
+/-- **Word-level BBG '05 delegation compatibility**: whenever parent randomness `r` and
+rerandomization `t` are canonical nonzero (`0 < r, t < q`) and the parent identity hash and primary
+key component `a₀` are non-vanishing, delegating `bbgWordSecretKey P ⟨d, α, β, δ, hs⟩ ids r` to
+`ids ++ [idNext]` via `bbgWordDelegateDet` agrees as an `Option BBGWordSK` with
+`bbgWordSecretKey P ⟨d, α, β, δ, hs⟩ (ids ++ [idNext]) ((r + t) % q)`: both return `some` of the
+exact delegated secret key on valid non-vanishing inputs, and both return `none` whenever master
+secrets, depth/identity bounds, `(r + t) % q`, or delegated hash/`a₀` components fail validation. -/
 theorem bbgWordDelegateDet_eq (d : P.G₀.Desc) (α β δ : ℕ) (hs ids : List ℕ)
-    (hmsk : bbgValidMSK P ⟨d, α, β, δ, hs⟩ = true)
-    (hids : ids.length < hs.length)
-    (hids_range : ∀ x ∈ ids, 0 < x ∧ x < P.G₀.order d)
-    (r idNext t : ℕ) (hr : 0 < r ∧ r < P.G₀.order d) (hnext : 0 < idNext ∧ idNext < P.G₀.order d)
-    (ht : 0 < t ∧ t < P.G₀.order d)
-    (hr_t : ((r : ZMod (P.G₀.order d)) + (t : ZMod (P.G₀.order d))) ≠ 0)
+    (r idNext t : ℕ) (hr : 0 < r ∧ r < P.G₀.order d) (ht : 0 < t ∧ t < P.G₀.order d)
     (hsum : bbgIdSum (δ : ZMod (P.G₀.order d))
       (fun i : Fin hs.length => (hs[i] : ZMod (P.G₀.order d))) (ids.map Nat.cast) ≠ 0)
-    (hsumNext : bbgIdSum (δ : ZMod (P.G₀.order d))
-      (fun i : Fin hs.length => (hs[i] : ZMod (P.G₀.order d)))
-      ((ids ++ [idNext]).map Nat.cast) ≠ 0)
     (ha₀ : (bbgSecretKey P (bbgTypedMSKOf P ⟨d, α, β, δ, hs⟩) (ids.map Nat.cast)
-      (r : ZMod (P.G₀.order d))).a₀ ≠ 0)
-    (ha₀' : (bbgSecretKey P (bbgTypedMSKOf P ⟨d, α, β, δ, hs⟩) ((ids ++ [idNext]).map Nat.cast)
-      ((r : ZMod (P.G₀.order d)) + (t : ZMod (P.G₀.order d)))).a₀ ≠ 0) :
+      (r : ZMod (P.G₀.order d))).a₀ ≠ 0) :
     (bbgWordSecretKey P ⟨d, α, β, δ, hs⟩ ids r).bind
         (fun sk => bbgWordDelegateDet P (bbgWordMPKOf P d α β δ hs) ids sk idNext t) =
       bbgWordSecretKey P ⟨d, α, β, δ, hs⟩ (ids ++ [idNext]) ((r + t) % P.G₀.order d) := by
   set q := P.G₀.order d
+  by_cases hmsk : bbgValidMSK P ⟨d, α, β, δ, hs⟩ = false
+  · simp [bbgWordSecretKey, hmsk]
+  by_cases hnext : bbgValidIDNat q hs.length (ids ++ [idNext]) = false
+  · rw [show bbgWordSecretKey P _ (ids ++ [idNext]) _ = none by simp [bbgWordSecretKey, q, hnext]]
+    refine Option.bind_eq_none_iff.mpr fun sk _ => ite_eq_right fun h => Bool.false_ne_true ?_
+    simp only [Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+    exact hnext ▸ bbgValidIDNat_eq_true_iff.mpr ⟨by simpa [bbgWordMPKOf] using h.1.1.1.1.1.1.1.1,
+      fun x hx => (List.mem_append.mp hx).elim (h.1.1.1.1.1.1.2 x) fun h' =>
+        List.mem_singleton.mp h' ▸ h.1.1.1.1.1.2⟩
+  simp only [Bool.not_eq_false] at hmsk hnext
+  obtain ⟨hids_le, hrg⟩ := bbgValidIDNat_eq_true_iff.mp hnext
+  have hids : ids.length < hs.length := by simpa using hids_le
   set msk := bbgTypedMSKOf P ⟨d, α, β, δ, hs⟩
-  set mpkZ := bbgMPKOf P msk
   set skZ := bbgSecretKey P msk (ids.map Nat.cast) (r : ZMod q)
   obtain ⟨_, _, hδ, hh⟩ := (bbgValidMSK_eq_true_iff P).mp hmsk
-  have hrt_cast : (((r + t) % q : ℕ) : ZMod q) = (r : ZMod q) + (t : ZMod q) :=
-    (ZMod.natCast_mod ..).trans (Nat.cast_add ..)
-  have hrt_range : 0 < (r + t) % q ∧ (r + t) % q < q :=
-    ⟨Nat.pos_of_ne_zero fun h0 => hr_t (by simpa [h0] using hrt_cast.symm),
-      Nat.mod_lt _ (P.G₀.prime_order d).pos⟩
-  rw [bbgWordSecretKey_eq P _ ids r hmsk (bbgValidIDNat_eq_true_iff.mpr ⟨hids.le, hids_range⟩) hr
-      hsum ha₀, Option.bind_some, bbgWordMPKOf_eq,
-    bbgWordSecretKey_eq P _ (ids ++ [idNext]) _ hmsk
-      (bbgValidIDNat_eq_true_iff.mpr ⟨by simpa using Nat.succ_le_of_lt hids, fun x hx =>
-        (List.mem_append.mp hx).elim (hids_range x) fun h => List.mem_singleton.mp h ▸ hnext⟩)
-      hrt_range hsumNext (by simpa only [hrt_cast] using ha₀')]
-  have hdelZ := bbg_delegateDet_eq_secretKey P msk (ids.map Nat.cast) (by simpa using hids)
-    (r : ZMod q) idNext t
-  rw [show bbgSecretKey P msk ((ids ++ [idNext]).map Nat.cast) _ =
-      bbgDelegateDet P mpkZ (ids.map Nat.cast) skZ idNext t by
-    simpa only [List.map_append, List.map_cons, List.map_nil, hrt_cast] using hdelZ.symm]
-  have hlen_bs : skZ.bs.length = hs.length - ids.length := by simp [skZ, bbgSecretKey]
+  have hc := (ZMod.natCast_mod (r + t) q).trans (Nat.cast_add r t)
   have hhead : (bbgWordSKOfTyped P skZ).bs.getD 0 (P.G₀.encode d 0) =
       P.G₀.encode d (skZ.bs.headD 0) := by cases h : skZ.bs <;> simp [bbgWordSKOfTyped, h]
+  rw [bbgWordSecretKey_eq_of_valid P _ ids r hmsk (bbgValidIDNat_eq_true_iff.mpr
+      ⟨hids.le, fun x hx => hrg x (by simp [hx])⟩) hr,
+    ite_eq_left ⟨hsum, ha₀⟩, Option.bind_some, bbgWordMPKOf_eq]
   dsimp only [bbgWordDelegateDet]
-  rw [show (bbgWordMPKOfTyped P mpkZ).desc = d from rfl]
-  split
+  rw [show (bbgWordMPKOfTyped P (bbgMPKOf P msk)).desc = d from rfl, ite_eq_left ?_]
   · rw [cappedAddFold_hash₀, hhead]
     simp only [bbgWordMPKOfTyped, bbgWordSKOfTyped, List.getD_eq_getElem?_getD, List.length_ofFn,
       hids, getElem?_pos, List.getElem_ofFn, Option.getD_some, P.G₀.smul_encode, P.G₀.add_encode]
-    split_ifs with h2
-    · refine congrArg some (BBGWordSK.ext (by simp [bbgDelegateDet, hids, mpkZ, skZ, msk]) rfl
-        (List.ext_getElem (by simp [bbgDelegateDet, hlen_bs, Nat.sub_sub]) fun j hj _ => ?_))
-      simp only [List.length_map, List.length_range] at hj
-      have hj' : j < (bbgSecretKey P (bbgTypedMSKOf P ⟨d, α, β, δ, hs⟩)
-          (ids.map Nat.cast) (r : ZMod q)).bs.tail.length := by simp [bbgSecretKey]; omega
-      simp only [bbgDelegateDet, skZ, mpkZ, msk, List.getElem_map, List.getElem_range,
-        List.getElem_zipWith, ← List.map_tail, List.length_map, List.length_ofFn,
-        show ids.length + 1 + j < hs.length by omega, ↓reduceDIte, hj',
-        getElem?_pos, List.getElem_ofFn, Option.getD_some, P.G₀.smul_encode, P.G₀.add_encode]
-    · refine absurd ?_ (by simpa only [Bool.and_eq_true, bne_iff_ne,
-        (P.G₀.encode_injective d).ne_iff] using h2)
-      refine ⟨⟨?_, ?_⟩, ?_⟩
-      · rw [bbgHash₀_mpkOf]
-        simp only [bbgMPKOf, smul_smul, ← add_smul]
-        exact smul_ne_zero (by simpa [bbgTypedMSKOf, List.map_append, bbgIdSum_append_singleton,
-          hids] using hsumNext) (P.G₀.generator_ne_zero d)
-      · simpa only [bbgDelegateDet, List.length_map, hids, ↓reduceDIte, List.map_append] using
-          (congrArg BBGSK.a₀ hdelZ).trans_ne (by simpa [List.map_append] using ha₀')
-      · simpa only [skZ, bbgSecretKey, ← add_smul] using
-          smul_ne_zero hr_t (P.G₀.generator_ne_zero d)
-  · next h1 =>
-    refine absurd ?_ h1
-    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, bne_iff_ne, List.all_eq_true]
-    simp only [bbgWordMPKOfTyped, bbgWordSKOfTyped, bbgMPKOf, bbgTypedMSKOf, List.length_ofFn,
-      List.length_map, List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff]
-    have hnz {x : ℕ} (hx : 0 < x ∧ x < q) := (P.G₀.encode_injective d).ne
-      (smul_ne_zero (natCast_ne_zero_of_pos_of_lt hx) (P.G₀.generator_ne_zero d))
-    exact ⟨⟨⟨⟨⟨⟨⟨⟨hids, hlen_bs⟩, hids_range⟩, hnext⟩, ht⟩, hnz hδ⟩,
-      fun i => hnz (hh _ (List.getElem_mem i.isLt))⟩, (P.G₀.encode_injective d).ne ha₀⟩, hnz hr⟩
+    have ha₀_eq := congrArg BBGSK.a₀
+      (bbg_delegateDet_eq_secretKey P msk (ids.map Nat.cast) (by simpa using hids) r idNext t)
+    simp only [bbgDelegateDet, List.length_map, hids, ↓reduceDIte, ← hc] at ha₀_eq
+    have ha₁ : skZ.a₁ + (t : ZMod q) • P.G₀.generator d =
+        (((r + t) % q : ℕ) : ZMod q) • P.G₀.generator d :=
+      (add_smul (r : ZMod q) t _).symm.trans (congrArg (· • _) hc.symm)
+    rw [ha₀_eq, ha₁, bbgHash₀_mpkOf]
+    by_cases hrt0 : (r + t) % q = 0
+    · simp [hrt0, bbgWordSecretKey, q]
+    have hrt := And.intro (Nat.pos_of_ne_zero hrt0) (Nat.mod_lt (r + t) (P.G₀.prime_order d).pos)
+    rw [bbgWordSecretKey_eq_of_valid P ⟨d, α, β, δ, hs⟩ (ids ++ [idNext]) _ hmsk hnext hrt]
+    simp only [Bool.and_eq_true, bne_iff_ne, (P.G₀.encode_injective d).ne_iff, bbgMPKOf, smul_smul,
+      ← add_smul, ne_eq, smul_eq_zero, P.G₀.generator_ne_zero, or_false,
+      natCast_ne_zero_of_pos_of_lt hrt, not_false_eq_true, and_true, List.map_append, List.map_cons,
+      List.map_nil, bbgIdSum_append_singleton, List.length_map, hids]
+    refine ite_congr rfl (fun _ => congrArg some (BBGWordSK.ext rfl rfl
+      (List.ext_getElem (by simp [bbgWordSKOfTyped, bbgSecretKey]) fun j hj _ => ?_))) fun _ => rfl
+    simp only [List.length_map, List.length_range] at hj
+    simp only [bbgWordSKOfTyped, bbgSecretKey, List.length_append, List.length_singleton,
+      List.length_map, List.length_ofFn, ← List.map_tail,
+      show ids.length + 1 + j < hs.length by omega,
+      show j < (List.range (hs.length - ids.length)).tail.length by simpa [Nat.sub_sub] using hj,
+      getElem?_pos, List.getElem_map, List.getElem_tail, List.getElem_range, List.getElem_ofFn,
+      Option.getD_some, P.G₀.smul_encode, P.G₀.add_encode, smul_smul, ← add_smul, ← add_mul, ← hc,
+      show ids.length + (j + 1) = ids.length + 1 + j by omega, ↓reduceDIte]
+  · simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, bne_iff_ne, List.all_eq_true,
+      bbgWordMPKOfTyped, bbgWordSKOfTyped, bbgMPKOf, List.length_ofFn, List.length_map,
+      List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, (P.G₀.encode_injective d).ne_iff,
+      ne_eq, smul_eq_zero, P.G₀.generator_ne_zero, or_false]
+    exact ⟨⟨⟨⟨⟨⟨⟨⟨hids, by simp [bbgSecretKey]⟩, fun x hx => hrg x (by simp [hx])⟩,
+      hrg idNext (by simp)⟩, ht⟩, natCast_ne_zero_of_pos_of_lt hδ⟩,
+      fun i => natCast_ne_zero_of_pos_of_lt (hh _ (List.getElem_mem i.isLt))⟩, ha₀⟩,
+      by simp [bbgSecretKey, natCast_ne_zero_of_pos_of_lt hr, P.G₀.generator_ne_zero]⟩
 
 end WordScheme
 
@@ -924,8 +900,8 @@ theorem bbgWordDecrypt_encryptDet (d : P.G₀.Desc) (α β δ : ℕ) (hs ids : L
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
   have hrz : (r : ZMod (P.G₀.order d)) ≠ 0 := natCast_ne_zero_of_pos_of_lt hr
   have hsz : (s : ZMod (P.G₀.order d)) ≠ 0 := natCast_ne_zero_of_pos_of_lt hs_nz
-  rw [bbgWordSecretKey_eq P.toPairingGroupFamily ⟨d, α, β, δ, hs⟩ ids r hmsk hids hr hsum ha₀,
-    Option.bind_some,
+  rw [bbgWordSecretKey_eq_of_valid P.toPairingGroupFamily ⟨d, α, β, δ, hs⟩ ids r hmsk hids hr,
+    ite_eq_left ⟨hsum, ha₀⟩, Option.bind_some,
     bbgWordEncryptDet_eq_of_valid P.toPairingGroupFamily ⟨d, α, β, δ, hs⟩ ids s (P.GT.encode d m)
       hmsk hids hs_nz]
   have hsum' : bbgIdSum (bbgTypedMSKOf P.toPairingGroupFamily ⟨d, α, β, δ, hs⟩).δ
