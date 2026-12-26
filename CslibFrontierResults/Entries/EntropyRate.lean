@@ -17,7 +17,8 @@ register_result "stationary-entropy-rate" where
   topic := "probability"
   sources := [
     { paper := CoverThomas2006, theorem := "Theorems 4.2.1 and 4.2.2",
-      locator := "2nd edition, §4.2, p. 75, equations (4.15)–(4.17)" }
+      locator := "2nd edition, §4.2, pp. 74–76: theorems on p. 75, equations (4.15)–(4.17); \
+        (4.10) and (4.11) on p. 74; (4.22) on p. 76" }
   ]
   theorems := [
     Cslib.Probability.StationarySource.tendsto_entropy_block_div,
