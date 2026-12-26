@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.GroupDefault
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 
 /-!
 # The entry update of a candidate of a group
@@ -37,6 +38,8 @@ frame.
 
 * `coordinate_eq_encodedEntryUpdate`: the coordinate after a group at the representative of a
   candidate is its entry update.
+* `quarterDefault_digitProc`: the unclamped next default for the signal `0`, zero for the signal
+  `1`, the quarter-default leaf of the entry update.
 * `entryUpdate_entryUpdateAt`: the entry update procedure meets `EntryUpdateAt`.
 -/
 
@@ -196,6 +199,61 @@ private theorem entryInputRead_write {r v j : ℕ} {g : List ℕ} (hr : r ∉ Y.
     simp only [GroupArgIdx.signalAt, getD_write_ne hs]
   simp only [entryInputRead, cutoffInputRead_write hr, candEntryRead_write hr,
     defaultInputRead_write hr, getD_write_ne hi, hsig]
+
+/-- **The quarter-default input of the entry update** as a digit procedure: `gateBody` over the test
+of the signal register (`zeroTestBody`) and `defaultQuarterExpr` compiled with the root `ix []`
+over the three leaves of the default (as for `default_defaultAt_of_valid`) answers the unclamped
+next default for the signal `0` and zero for the signal `1`, at the requests of the group whose
+registers `rk` and `rn` hold the rank arguments of the first-rank leaf. -/
+theorem quarterDefault_digitProc {ix : List ℕ → ℕ} {lf : DefaultDigitInput → ℕ}
+    {q zt rk rn J' b B L s c₁ j : ℕ}
+    (hq : Q.body q = gateBody zt (ix [])) (hzt : Q.body zt = zeroTestBody E.signal)
+    (hc : Compiled Q pl ix lf [] defaultQuarterExpr)
+    (hold : DigitProc Q w W G pl (lf .oldDefault) (E.At A Ok M j) (fun g t =>
+      (cutoffInputRead P read p N ζBits ηBits c margin M Y A j g .oldDefault t).val) J' D b)
+    (hth : CutoffExprAt P read p N ζBits ηBits c margin M Q w W G pl (lf .threshold) Ok Y A E J'
+      D α β c₁ retentionThresholdExpr j)
+    (hfr : DigitProc Q w W G pl (lf .firstRank) (fun g => E.At A Ok M j g ∧
+        g.getD rk 0 = concreteParams.K ∧
+        g.getD rn 0 = CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j +
+          descCount concreteParams.m p.walk N (dyadicSlack (groups M) j))
+      (fun g t => (rankDigits concreteParams.K
+        (CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j +
+          descCount concreteParams.m p.walk N (dyadicSlack (groups M) j))
+        (fun i => candEntryRead P read p N ζBits ηBits c margin Y A j g i 0) t).val) J' D b)
+    (hb : groupNeed α β c₁ M j ≤ b) (hg : ∀ g, Ok g → Small L s g) (hsp : E.signal ≠ pl)
+    (hpl : pl < L) (hs : J' + 1024 ≤ 2 ^ s) (hW : 12 * (2 * s + 1) ≤ W)
+    (hG : L * (2 * s + 1) ≤ G) (hD : 8 ≤ D) (hWB : 16 * (2 * B + 1) ≤ W) (hB : J' / 4 + 24 ≤ B)
+    (hJ : J + exprNeed defaultQuarterExpr ≤ J') :
+    DigitProc Q w W G pl q (fun g => E.At A Ok M j g ∧ g.getD rk 0 = concreteParams.K ∧
+        g.getD rn 0 = CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j +
+          descCount concreteParams.m p.walk N (dyadicSlack (groups M) j))
+      (fun g t => ((if E.signalAt g = 0 then defaultQuarterExpr.digits
+        (defaultInputRead P read p N ζBits ηBits c margin M Y A j g) else fun _ => zeroDig) t).val)
+      J D (b + exprCost D defaultQuarterExpr + 4) := by
+  have hGt : ∀ g, E.At A Ok M j g → ∀ t ≤ J', width (write g pl t) ≤ G :=
+    fun g h t ht => ((hg g h.1).write hpl (by omega)).width_le.trans hG
+  have hleaf : ∀ i, True → DigitProc Q w W G pl (lf i) (fun g => E.At A Ok M j g ∧
+      g.getD rk 0 = concreteParams.K ∧
+      g.getD rn 0 = CandidateRow.oldLen (compatibleCapacity concreteParams.K (groups M)) j +
+        descCount concreteParams.m p.walk N (dyadicSlack (groups M) j)) (fun g t =>
+      (defaultInputRead P read p N ζBits ηBits c margin M Y A j g i t).val) J' D b := by
+    rintro (_ | _ | _) -
+    · exact hold.of_imp fun g h => h.1
+    · exact (hth.mono hb).of_imp fun g h => h.1
+    · exact hfr
+  have hroot := Compiled.digitProc hleaf hD (fun g h => hGt g h.1) hWB hB defaultQuarterExpr [] J
+    (by simp [defaultQuarterExpr, NumExpr.Plain]) hc
+    (fun g _ => defaultQuarterExpr_valid _ (abs_defaultInputRead_le j g)) hJ
+  have h12 := Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow (show 12 < 2 ^ 4 by norm_num)
+  have hsV := Turing.MultiTapeTM.length_encNat_le_of_lt_two_pow (show 2 ^ s - 1 < 2 ^ s by omega)
+  refine ((gateBody_digitProc hq (zeroTestBody_testProc hzt hsp.symm
+    (fun g h t ht => hGt g h.1 t (by omega))
+    (fun g h => Nat.le_sub_one_of_lt ((hg g h.1.1).getD_lt E.signal)) (by omega) (by omega))
+    (hroot.of_imp fun g h => h.1) (fun _ _ _ => isSignedStream_val _) (by omega)).mono
+    (by omega)).congr fun g _ => ?_
+  funext t
+  by_cases h0 : g.getD E.signal 0 = 0 <;> simp [GroupArgIdx.signalAt, h0, zeroDig]
 
 /-- **The entry update procedure of a group meets `EntryUpdateAt`** at the group `j`: inside a
 frame that sets the shift `gv` to `3 * d + 7` for the slack `d` of the group, and the registers
