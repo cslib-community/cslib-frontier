@@ -241,9 +241,8 @@ private theorem roos_hole_annihilation_contradiction {w δ s : ℕ} (hδ : 2 ≤
   let aR : Fin (K + 1) → E := fun q => a ⟨l + q.val, hl_add ▸ Nat.add_lt_add_left q.isLt l⟩
   have hyR_inj : Function.Injective yR := fun q₁ q₂ heq =>
     Fin.ext (Nat.add_left_cancel (congrArg Fin.val (hy_inj heq)))
-  have haR_zero : ∀ q : Fin (K + 1), aR q = 0 := by
-    refine fun q => congrFun
-      (Matrix.eq_zero_of_forall_pow_sum_mul_pow_eq_zero hyR_inj fun t => ?_) q
+  have haR_zero : aR = 0 := by
+    refine Matrix.eq_zero_of_forall_pow_sum_mul_pow_eq_zero hyR_inj fun t => ?_
     let f : ℕ → E := fun r => if hr : r < w then a ⟨r, hr⟩ * y ⟨r, hr⟩ ^ t.val else 0
     have hfull : (∑ r ∈ Finset.range (l + (K + 1)), f r) = 0 := by
       rw [hl_add, ← Fin.sum_univ_eq_sum_range]
@@ -262,17 +261,15 @@ private theorem roos_hole_annihilation_contradiction {w δ s : ℕ} (hδ : 2 ≤
       have hq : r.val - l < K + 1 := Nat.sub_lt_left_of_lt_add hr_ge (hl_add.symm ▸ r.isLt)
       have hlt_w : l + (r.val - l) < w := (Nat.add_sub_of_le hr_ge).symm ▸ r.isLt
       have heq : (⟨l + (r.val - l), hlt_w⟩ : Fin w) = r := Fin.ext (Nat.add_sub_of_le hr_ge)
-      simpa only [aR, heq] using haR_zero ⟨r.val - l, hq⟩
+      simpa only [aR, heq, Pi.zero_apply] using congrFun haR_zero ⟨r.val - l, hq⟩
   have hδ_lt_w : δ - 1 ≤ w := le_trans (Nat.sub_le δ 1) hw_ge
   let xL : Fin (δ - 1) → E := fun r => x ⟨r.val, lt_of_lt_of_le r.isLt hδ_lt_w⟩
   have hxL_inj : Function.Injective xL := fun r₁ r₂ heq =>
     Fin.ext (congrArg (Fin.val : Fin w → ℕ) (hx_inj heq))
-  have hφ0 : φ = 0 :=
-    Matrix.eq_zero_of_forall_index_sum_mul_pow_eq_zero hxL_inj fun r => by
-      have har := ha_all ⟨r.val, lt_of_lt_of_le r.isLt hδ_lt_w⟩
-      dsimp only [a] at har
-      exact (mul_eq_zero.mp har).resolve_right (hu_ne _)
-  exact hφ_ne hφ0
+  refine hφ_ne (Matrix.eq_zero_of_forall_index_sum_mul_pow_eq_zero hxL_inj fun r => ?_)
+  have har := ha_all ⟨r.val, lt_of_lt_of_le r.isLt hδ_lt_w⟩
+  dsimp only [a] at har
+  exact (mul_eq_zero.mp har).resolve_right (hu_ne _)
 
 end VandermondeAndRoots
 

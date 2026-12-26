@@ -222,17 +222,14 @@ theorem exists_tight_frs_polys {F : Type*} [Field F] (P : FRSParams F)
     congr 1
     rw [inv_pow, mul_inv_eq_iff_eq_mul₀ (pow_ne_zero _ hα0), ← pow_add, Nat.add_sub_cancel' hm]
   have hv_li : LinearIndependent F v := Fintype.linearIndependent_iff.2 fun c hc =>
-    congrFun <| Matrix.eq_zero_of_mulVec_eq_zero
-      ((Matrix.det_transpose (Matrix.vandermonde fun i : Fin d => (α i : F))).symm ▸
-        Matrix.det_vandermonde_ne_zero_iff.2 fun _ _ hij =>
-          α.injective (Subtype.ext hij)) <| funext fun m => by
+    congrFun <| Matrix.eq_zero_of_forall_pow_sum_mul_pow_eq_zero
+      (fun _ _ hij => α.injective (Subtype.ext hij)) fun m => by
       have hcm := congrArg (·.coeff (P.s - (m : ℕ))) hc
       rw [finsetSum_coeff, coeff_zero,
         show ∑ i : Fin d, (c i • v i).coeff (P.s - (m : ℕ)) =
-            Ps.coeff (P.s - (m : ℕ)) * ∑ i : Fin d, (α i : F) ^ (m : ℕ) * c i by
+            Ps.coeff (P.s - (m : ℕ)) * ∑ i : Fin d, c i * (α i : F) ^ (m : ℕ) by
           sum_ring [smul_eq_C_mul, coeff_C_mul, fun i => hv_coeff i m (by omega)]] at hcm
-      simpa only [Matrix.mulVec, dotProduct, Matrix.transpose_apply, Matrix.vandermonde_apply,
-        Pi.zero_apply] using (mul_eq_zero.mp hcm).resolve_left (hc_ne m (by omega))
+      exact (mul_eq_zero.mp hcm).resolve_left (hc_ne m (by omega))
   exact ⟨α, v, α.injective, fun _ => rfl, fun i => mem_degreeLT.2 <|
       (degree_eq_natDegree (hv_md i).1.ne_zero).trans_lt <|
         (hv_md i).2.symm ▸ hk.symm ▸ Nat.cast_lt.2 (Nat.lt_succ_self P.s),
