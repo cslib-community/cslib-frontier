@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 87 | 0 | 28 | 0 | 21 | **64.0%** | 58.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 134 | 4 | 73 | 0 | 89 | **46.0%** | 44.7% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 82 | 2 | 36 | 0 | 205 | **25.8%** | 19.1% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **337** | **6** | **151** | **0** | **333** | **41.5%** | **32.9%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 85 | 2 | 36 | 0 | 202 | **26.8%** | 19.8% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **340** | **6** | **151** | **0** | **330** | **41.8%** | **33.2%** |
 
 ### Rationale for non-reusable items
 
@@ -32,7 +32,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 75 | 0 | 17 | 14 | **70.8%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 48 | 2 | 15 | 10 | **66.7%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of formalizable; 72 direct, 0 source corrected), 17 partial, 17 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **75 covered** (70.8% of formalizable; 75 direct, 0 source corrected), 17 partial, 14 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -221,13 +221,13 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 | Ex. 2.35, Single-coordinate noise operators T_ρ^i | Exercise | 63 | **Not located.** Coordinatewise factorization `T_ρ = T_ρ^1 ∘ ... ∘ T_ρ^n` is not packaged separately. |
 | Ex. 2.36, Stab_{-ρ}[f] parity for odd and even functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_neg_of_odd` and `Cslib.BitString.noiseStability_neg_of_even` in [StabilityParity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityParity.lean) (registered `odonnell-noise-stability-parity`), for every real function and every real `ρ`. |
 | Ex. 2.37, Compute Stab_ρ[f] for Exercise 1.1 functions | Exercise | 64 | **Not reusable.** Routine calculation drill on the fixed small functions of Exercise 1.1. |
-| Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Not located.** Closed-form noise stability of `Tribes_{w,s}` is not located. |
+| Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_signVal_tribes` (and `Cslib.BitString.noiseSensitivity_tribes`) in [TribesStability.lean](../CslibFrontier/Foundations/BooleanAnalysis/TribesStability.lean) (registered `odonnell-tribes-noise-stability`) give the exact closed forms for all `w, s : ℕ` and real `ρ, δ`. |
 | Ex. 2.39, Noise sensitivity bound NS_δ[f] ≤ 2α for nearly constant functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_le_two_mul_min` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean) (registered `odonnell-nearly-constant-noise-sensitivity`). |
 | Ex. 2.40, Verify Fact 2.53 | Exercise | 64 | **Not reusable.** Proof-completion exercise duplicating Fact 2.53 (`Cslib.BitString.hasDerivAt_noiseStability` and `Cslib.BitString.totalStableInfluence_eq_sum`) with no separate reusable statement. |
 | Ex. 2.41, Convexity of Stab_ρ[f] on [0,1] | Exercise | 64 | **Covered.** `Cslib.BitString.convexOn_noiseStability` (on `[0, ∞)`, restricting to `[0, 1]`) in [StabilityConvexity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityConvexity.lean) (registered `odonnell-noise-stability-convex`). |
 | Ex. 2.42, Noise sensitivity bounded by δ times total influence | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_le_mul_totalInfluence` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean). |
-| Ex. 2.43, Average influence and NS_{1/n}[f] comparison | Exercise | 64 | **Not located.** Comparison between `NS_{1/n}[f]` and average influence `(1/n) I[f]` is not located. |
-| Ex. 2.44, Subadditivity of noise sensitivity under composition | Exercise | 64 | **Not located.** Union bound `NS_δ[g(f_1, ..., f_s)] ≤ ∑ ε_i` is not located. |
+| Ex. 2.43, Average influence and NS_{1/n}[f] comparison | Exercise | 64 | **Covered.** `Cslib.BitString.averageInfluence`, `Cslib.BitString.averageInfluence_signVal_eq_expect`, `Cslib.BitString.averageInfluence_signVal_eq_expect_prod`, `Cslib.BitString.avgTailWeight`, `Cslib.BitString.avgTailWeight_eq_sum`, `Cslib.BitString.avgTailWeight_card`, `Cslib.BitString.mul_avgTailWeight_le_noiseSensitivity`, `Cslib.BitString.noiseSensitivity_le_avgTailWeight`, `Cslib.BitString.mul_averageInfluence_le_noiseSensitivity`, and `Cslib.BitString.noiseSensitivity_le_averageInfluence` in [NoiseSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseSensitivity.lean) (registered `odonnell-average-influence-noise-sensitivity`). |
+| Ex. 2.44, Subadditivity of noise sensitivity under composition | Exercise | 64 | **Covered.** `Cslib.BitString.noiseSensitivity_comp_le_sum` in [NoiseSensitivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseSensitivity.lean) (registered `odonnell-noise-sensitivity-composition`). |
 | Ex. 2.45, Elementary inequality (1 - δ)^{k-1} k ≤ 1/δ | Exercise | 64 | **Not reusable.** One-line algebraic step inside the proof of Proposition 2.54 (`Cslib.BitString.mul_totalStableInfluence_le` in [StableInfluence.lean](../CslibFrontier/Foundations/BooleanAnalysis/StableInfluence.lean)) with no independent theorem status. |
 | Ex. 2.46, Lipschitz bound for Stab_ρ[f] | Exercise | 64 | **Covered.** `Cslib.BitString.abs_noiseStability_sub_le` in [StabilityConvexity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityConvexity.lean) (registered `odonnell-noise-stability-lipschitz`). |
 | Ex. 2.47, Transitivity of Aut(f) and uniform image probability | Exercise | 64 | **Partial.** `Cslib.BitString.isPretransitive_aut_iff` in [TransitiveSymmetric.lean](../CslibFrontier/Foundations/BooleanAnalysis/TransitiveSymmetric.lean) formalizes the transitivity equivalence; the uniform probability `Pr_{π∼Aut(f)}[π(i) = j] = 1/n` is not stated. |
