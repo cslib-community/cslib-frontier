@@ -139,7 +139,6 @@ variable {n : ℕ} {SID : Type} {encSID : SID ↪ List Bool}
   {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
   {M : ℕ → Finset (Fin n) → Machine I E} {iI : WordInterface I} {iE : WordInterface E}
 
-
 /-- Framed association-list `WordCodec` for lazy dynamic-SID session tables `List (SID × S)`,
 encoding entries via `encList (encProd encSID c.enc)` and decoding elementwise via `frames`. -/
 @[expose] def assocTableCodec {S : Type}
@@ -154,7 +153,7 @@ encoding entries via `encList (encProd encSID c.enc)` and decoding elementwise v
 
 private def rawAssocTable
     (dSID : Decoder encSID) (sw : List Bool) : List (SID × List Bool) :=
-  (frames sw).map fun u => (dSID.decode (undelimit u), dropDelimited u)
+  (Decoder.list (Decoder.pair dSID Decoder.bits)).decode sw
 
 private def normAssocTable {S : Type}
     (dSID : Decoder encSID) (c : WordCodec S) (sw : List Bool) : List (SID × List Bool) :=
@@ -177,7 +176,8 @@ private theorem assocTableCodec_decode_eq_map {S : Type}
     (dSID : Decoder encSID) (c : WordCodec S) (sw : List Bool) :
     (assocTableCodec dSID c).decode sw =
       (rawAssocTable dSID sw).map fun e => (e.1, c.decode e.2) := by
-  simp only [assocTableCodec, rawAssocTable, List.map_map, Function.comp_def]
+  simp only [assocTableCodec, rawAssocTable, Decoder.list, Decoder.pair, Decoder.bits, id_eq,
+    List.map_map, Function.comp_def]
 
 private theorem assocTableCodec_decode_lookup {S : Type} [DecidableEq SID]
     (dSID : Decoder encSID) (c : WordCodec S)
@@ -205,12 +205,8 @@ private theorem assocUpdateWord_eq_enc {S : Type} [DecidableEq SID]
 
 private theorem computable_rawAssocTable
     (dSID : Decoder encSID) :
-    ComputableInPolyTime (rawAssocTable dSID) encBits (encAssocWord encSID) := by
-  have hsid := dSID.computableInPolyTime
-  have hstep : ComputableInPolyTime
-      (fun u : List Bool => (dSID.decode (undelimit u), dropDelimited u))
-      encBits (encProd encSID encBits) := by realize_ppt
-  exact (ComputableInPolyTime.map hstep).comp computableInPolyTime_frames
+    ComputableInPolyTime (rawAssocTable dSID) encBits (encAssocWord encSID) :=
+  (Decoder.list (Decoder.pair dSID Decoder.bits)).computableInPolyTime
 
 private theorem computable_normAssocTable {n : ℕ}
     (dSID : Decoder encSID) {S : ℕ → Finset (Fin n) → Type}
@@ -258,7 +254,9 @@ private theorem isPPTOn_assocTableCodec_init {n : ℕ}
       (fun p => (assocTableCodec dSID (c p.secParam p.corrupted)).enc <$>
         (pure [] : ProbComp (List (SID × S p.secParam p.corrupted)))) :=
   (ComputableInPolyTime.const (encIn := encPPTParam n) (encOut := encBits) []).isPPTOn.congr
-    fun _ => by simp only [map_pure]; rfl
+    fun _ => by
+      simp only [map_pure]
+      rfl
 
 private noncomputable def certInitBound
     (cert : PPTCertificate M iI iE) (p : PPTParam n) : ℕ :=
@@ -438,8 +436,7 @@ private theorem lazyTableStep_eq {SID S R ιK : Type} [DecidableEq SID] {K : ιK
             ((fun x => (x.1, upsertAssoc sid x.2 ((assocTableCodec dSID c).decode sw))) <$>
               step (c.decode u)) := fun u => by
     rw [hrunW u, Functor.map_map]
-    simp only [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, Functor.map_map,
-      assocUpdateWord_eq_enc]
+    simp only [ProbOracleComp.lowerWith_map, Functor.map_map, assocUpdateWord_eq_enc]
   cases h : (rawAssocTable dSID sw).lookup sid with
   | some u =>
     simp only [Option.elim_some, Option.map_some, pure_bind]
@@ -584,7 +581,11 @@ private theorem isReplyBounded_parFinLazy [DecidableEq SID] (dSID : Decoder encS
     (M p.secParam p.corrupted).init
     (fun st => (M p.secParam p.corrupted).handle e st >>=
       fun x => pure (x.1, Function.update s sid (some x.2)))
-    (by cases h : s sid <;> (rw [h] at hx; exact hx))
+    (by
+      cases h : s sid
+      all_goals
+        rw [h] at hx
+        exact hx)
   rw [ProbOracleComp.lowerWith_bind] at hrest
   obtain ⟨⟨r, st'⟩, hr, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
   obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hret
@@ -635,7 +636,8 @@ private theorem parFinLazyWord_handle_ppt [DecidableEq SID] (dSID : Decoder encS
         (z.1.param, (z.1.request.channel, dropDelimited z.1.request.payload), z.2))
       (encProd eC encBits)
       (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits) := by
-    unfold encHandlerCall; realize_ppt
+    unfold encHandlerCall
+    realize_ppt
   have hstep := isOraclePPTOn_lazyTableStep (Op := Empty) dSID cert hparam hsw hsid
     (runSession := fun call stW =>
       wordHandle M WordInterface.empty iE cert.codec call.param
@@ -668,7 +670,11 @@ private theorem mem_support_parFinLazyWord [DecidableEq SID]
   dsimp only [parFinLazyWord, StateT.run] at hy
   obtain ⟨st, hst, hrest⟩ := mem_support_lazyBind WordInterface.empty lim (tbl.lookup sid) M.init
     (fun st => M.handle e st >>= fun x => pure (x.1, upsertAssoc sid x.2 tbl))
-    (by cases h : tbl.lookup sid <;> (rw [h] at hy; exact hy))
+    (by
+      cases h : tbl.lookup sid
+      all_goals
+        rw [h] at hy
+        exact hy)
   rw [ProbOracleComp.lowerWith_bind] at hrest
   obtain ⟨⟨r, st'⟩, hr, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
   exact ⟨st, r, st', hst, hr, WordInterface.eq_of_mem_lowerWith_pure hret⟩
@@ -812,6 +818,18 @@ private theorem computable_dynWrapSubCost {SID : Type} {encSID : SID ↪ List Bo
   unfold dynWrapSubCost
   realize_ppt
 
+private theorem polyBounded_dynWrapBudget {SID : Type} {encSID : SID ↪ List Bool}
+    (dSID : Decoder encSID) (subNet : WordPort NQ NR) {budget : PPTParam n → List Bool → ℕ}
+    (hbudget : PolyBounded (fun x : PPTParam n × List Bool => (encParamReq n x).length)
+      (fun x => budget x.1 x.2)) :
+    PolyBounded (fun x : PPTParam n × List Bool => (encParamReq n x).length)
+      (fun x => budget x.1 x.2 + budget x.1 x.2.tail + dynWrapSubCost dSID subNet x.2) := by
+  have htail : ComputableInPolyTime (fun x : PPTParam n × List Bool => (x.1, x.2.tail))
+      (encParamReq n) (encParamReq n) := by realize_ppt
+  have hsubB := (computable_dynWrapSubCost dSID subNet).polyBounded.comp
+    (g := Prod.snd) (ComputableInPolyTime.snd (encPPTParam n) encBits).polyBounded_length
+  exact (hbudget.add (hbudget.comp htail.polyBounded_length)).add hsubB
+
 private theorem sends_dynHybridWrap (dSID : Decoder encSID)
     (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
@@ -833,14 +851,16 @@ private theorem sends_dynHybridWrap (dSID : Decoder encSID)
           req.1 req.2)).run s)
       (budget p req.2 + budget p req.2.tail + dynWrapSubCost dSID subNet req.2) := by
   refine isCostBounded_dynHybridWrap_handle dSID party net subParty subNet _ _ req s
-    (fun _ => (sends p (.inl (), req.2) s).mono (by dsimp only; omega))
+    (fun _ => (sends p (.inl (), req.2) s).mono
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
     (fun nq _ hq => ?_) (fun sid sq _ hq => ?_)
   · dsimp only [WordPort.dynNet, WordPort.ofEquiv, WordPort.ofDecoder, Decoder.mapEquiv,
       Decoder.map, Decoder.sum, Equiv.coe_fn_symm_mk] at hq
     cases hh : req.2.headD false <;> simp only [hh, Bool.false_eq_true, ↓reduceIte,
       DynNetQ.outer.injEq, reduceCtorEq] at hq
     subst hq
-    exact (sends p (.inr (), req.2.tail) s).mono (by dsimp only; omega)
+    exact (sends p (.inr (), req.2.tail) s).mono
+      ((Nat.le_add_left _ _).trans (Nat.le_add_right _ _))
   · dsimp only [WordPort.dynNet, WordPort.ofEquiv, WordPort.ofDecoder, Decoder.mapEquiv,
       Decoder.map, Decoder.sum, Decoder.pair, Equiv.coe_fn_symm_mk] at hq
     cases hh : req.2.headD false <;> simp only [hh, Bool.false_eq_true, ↓reduceIte,
@@ -873,13 +893,6 @@ theorem composeDynWord_isPPT_of_replyBounded [DecidableEq SID] (dSID : Decoder e
   obtain ⟨certρ⟩ := hρ
   obtain ⟨certσ⟩ := hσ
   let subNet := WordPort.sum subParty nq
-  have htail : ComputableInPolyTime (fun x : PPTParam n × List Bool => (x.1, x.2.tail))
-      (encParamReq n) (encParamReq n) := by realize_ppt
-  have hsubB := (computable_dynWrapSubCost dSID subNet).polyBounded.comp
-    (g := Prod.snd) (ComputableInPolyTime.snd (encPPTParam n) encBits).polyBounded_length
-  have hB : PolyBounded (fun x : PPTParam n × List Bool => (encParamReq n x).length)
-      (fun x => budget x.1 x.2 + budget x.1 x.2.tail + dynWrapSubCost dSID subNet x.2) :=
-    (hbudget.add (hbudget.comp htail.polyBounded_length)).add hsubB
   have hrouterR : Machine.IsReplyBounded (fun κ C => dynSessionRouterWord (SID := SID) C (σ κ C))
       WordInterface.empty
       (WordInterface.dynSession dSID (WordInterface.protocol subParty subNet)) :=
@@ -889,13 +902,14 @@ theorem composeDynWord_isPPT_of_replyBounded [DecidableEq SID] (dSID : Decoder e
   exact Machine.IsPPTFamily.comp_of_replyBounded_cost
     ⟨certρ.dynHybridWrap dSID subNet⟩
     ⟨(certσ.routeCorrupt hsubParty).parFinLazyWord dSID⟩
-    hrouterR (fun p w => budget p w + budget p w.tail + dynWrapSubCost dSID subNet w) hB
+    hrouterR (fun p w => budget p w + budget p w.tail + dynWrapSubCost dSID subNet w)
+    (polyBounded_dynWrapBudget dSID subNet hbudget)
     (sends_dynHybridWrap dSID party net subParty subNet budget sends)
 
 /-- Uniform strict-PPT certificate for `composeDynWord ρ σ` over a subroutine `σ` carrying a
 `StepPolyBounded` certificate (covering ideal functionalities whose replies depend on stored state
 and are not globally `Machine.IsReplyBounded`), when `ρ` has a steady certificate and a
-polynomial-time computable per-activation `WordInterface.requestCost` budget. -/
+polynomially bounded per-activation `WordInterface.requestCost` budget. -/
 theorem composeDynWord_isPPT_of_stepPolyBounded [DecidableEq SID] (dSID : Decoder encSID) {c d : ℕ}
     (hsubParty : ComputableInPolyTime (fun w => (subParty.queryDecoder.decode w).1)
       encBits (encFinite (Fin n)))
@@ -904,8 +918,9 @@ theorem composeDynWord_isPPT_of_stepPolyBounded [DecidableEq SID] (dSID : Decode
     (steady : ∀ (p : PPTParam n) (b : ℕ) (w : List Bool),
       certρ.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ certρ.growth p w)
     (budget : PPTParam n → List Bool → ℕ)
-    (hbudget : ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
-      (encProd (encPPTParam n) encBits) encUnary)
+    (hbudget : PolyBounded (fun x : PPTParam n × List Bool =>
+        (encProd (encPPTParam n) encBits x).length)
+      (fun x => budget x.1 x.2))
     (sends : ∀ (p : PPTParam n) (req : (WordInterface.protocol party net).Channel × List Bool)
       (s : (ρ p.secParam p.corrupted).State),
       OracleComp.IsCostBounded
@@ -928,28 +943,32 @@ theorem composeDynWord_isPPT_of_stepPolyBounded [DecidableEq SID] (dSID : Decode
       (fun L => c' * (L + 1) ^ d')
       (fun _ => Nat.mul_lt_mul_of_pos_left
         (Nat.pow_lt_pow_left (Nat.lt_succ_self _) d.succ_ne_zero) (by omega))
-      (by simp only [Nat.zero_add, one_pow, mul_one, c']; omega) hy
+      (by
+        simp only [Nat.zero_add, one_pow, mul_one, c']
+        omega) hy
       (fun i x _ r s' hr => h' (.inl (i, x)) s (r, s') hr)
       (fun bq _ r s' hr => h' (.inr bq) s (r, s') hr)
-  let B (p : PPTParam n) (w : List Bool) : ℕ :=
-    budget p w + budget p w.tail + dynWrapSubCost dSID subNet w
+  obtain ⟨cB, dB, hle⟩ := (polyBounded_dynWrapBudget dSID subNet hbudget).exists_le
+  let B (p : PPTParam n) (w : List Bool) : ℕ := cB * ((encParamReq n (p, w)).length + 1) ^ dB
   have hB : ComputableInPolyTime (fun x : PPTParam n × List Bool => B x.1 x.2)
       (encParamReq n) encUnary := by
-    have hsub := computable_dynWrapSubCost dSID subNet
-    dsimp only [B]; realize_ppt
+    dsimp only [B]
+    polytime
   let K (p : PPTParam n) (w : List Bool) : ℕ :=
     4 * B p w + 2 * certInitBound certR p + 2 * (c' * B p w ^ d') + 3
   have hK : ComputableInPolyTime (fun x : PPTParam n × List Bool => K x.1 x.2)
       (encParamReq n) encUnary := by
     have hinit := computable_certInitBound certR
     have hpow := (ComputableInPolyTime.unary_pow d').comp hB
-    dsimp only [K]; realize_ppt
+    dsimp only [K]
+    realize_ppt
   refine (certρ.dynHybridWrap dSID subNet).isPPT_comp_of_steady_budget
     (certR.parFinLazyWord dSID)
     (fun p b w => by
       simp only [PPTCertificate.dynHybridWrap_growth]
       exact Nat.add_le_add (steady p b w) (steady p b w.tail))
-    B K hB hK (sends_dynHybridWrap dSID party net subParty subNet budget sends)
+    B K hB hK (fun p req s => (sends_dynHybridWrap dSID party net subParty subNet budget sends
+      p req s).mono (hle (p, req.2)))
     fun p w ⟨sid, e⟩ tbl y hfit hy => ?_
   let iR := WordInterface.protocol subParty subNet
   let sc := certR.codec p.secParam p.corrupted
@@ -1118,32 +1137,6 @@ theorem dynHybridSimWord_polyBounded [DecidableEq SID]
     (fun (t : List (SID × (S κ C).State)) sid => t.lookup sid) rfl
     (dynHybridSimWordMachine_handle_map_state (S κ C))
 
-private def dynSubReplyWord
-    (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
-    (w : List Bool) : List Bool :=
-  if w.headD false && w.tail.headD false then w.tail.tail
-  else (WordPort.sum sub subNet).reply (.inl none)
-
-private theorem dynSubReplyWord_length_le
-    (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
-    (b : ℕ) (w : List Bool) :
-    (dynSubReplyWord sub subNet (List.take b w)).length ≤
-      b + ((WordPort.sum sub subNet).reply (.inl none)).length := by
-  dsimp only [dynSubReplyWord]
-  split_ifs
-  · have := List.length_take_le b w
-    simp only [List.length_tail]
-    omega
-  · exact Nat.le_add_left _ _
-
-private theorem decode_dynSubReplyWord (dSID : Decoder encSID)
-    (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
-    (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR) (w : List Bool) :
-    (WordPort.sum sub subNet).replyDecoder.decode (dynSubReplyWord sub subNet w) =
-      subReply ((dynOuterNetPort dSID party raw sub subNet).replyDecoder.decode w) :=
-  (subNetPortMap party raw sub subNet).decodeReply_replyMap
-    ((WordPort.sum sub subNet).queryDecoder.decode []) w
-
 private noncomputable def dynSubNetPortMap (dSID : Decoder encSID)
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR) (sid : SID) :
@@ -1153,12 +1146,12 @@ private noncomputable def dynSubNetPortMap (dSID : Decoder encSID)
   replyBack _ r := subReply r
   channelMap _ := ()
   wordMap _ w := true :: true :: encProd encSID encBits (sid, w)
-  replyMap _ := dynSubReplyWord sub subNet
+  replyMap := (subNetPortMap party raw sub subNet).replyMap
   channelMap_channel _ := rfl
   wordMap_request _ := rfl
-  decodeReply_replyMap _ w := decode_dynSubReplyWord dSID party raw sub subNet w
+  decodeReply_replyMap := (subNetPortMap party raw sub subNet).decodeReply_replyMap
   wordMap_poly := by realize_ppt
-  replyMap_poly := by dsimp only [dynSubReplyWord]; realize_ppt
+  replyMap_poly := (subNetPortMap party raw sub subNet).replyMap_poly
 
 private theorem liftDynSubNet_eq_adapt (dSID : Decoder encSID) {α : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
@@ -1182,7 +1175,7 @@ private theorem support_lowerWith_liftDynSubNet (dSID : Decoder encSID) {α : Ty
       (b + ((WordPort.sum sub subNet).reply (.inl none)).length) prog) := by
   rw [liftDynSubNet_eq_adapt dSID party raw sub subNet sid prog]
   exact support_lowerWith_portMap_subset (dynSubNetPortMap dSID party raw sub subNet sid)
-    (fun _ w => dynSubReplyWord_length_le sub subNet b w) prog
+    (subNetPortMap_reply_fit party raw sub subNet b) prog
 
 private theorem dynSim_pass_reply_le (dSID : Decoder encSID) {σ : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
@@ -1204,8 +1197,7 @@ private theorem dynSim_pass_reply_le (dSID : Decoder encSID) {σ : Type}
     ((dynOuterNetPort dSID party raw sub subNet₁).reply y.1).length ≤
       bOut p + ((party.reply none).length + 1) := by
   let net₂ := dynOuterNetPort dSID party raw sub subNet₂
-  simp only [StateT.run_lift, bind_pure_comp, Functor.map_map, ProbOracleComp.lowerWith,
-    ProbOracleComp.simulate_map] at hy
+  simp only [StateT.run_lift, bind_pure_comp, Functor.map_map, ProbOracleComp.lowerWith_map] at hy
   obtain ⟨r, hr, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
   obtain ⟨u, hu, rfl⟩ :=
     (WordInterface.net net₂).exists_word_of_mem_support_lowerWith_query p.replyBound q₂ hr
@@ -1245,7 +1237,11 @@ theorem Machine.IsReplyBounded.dynHybridSim [DecidableEq SID] (dSID : Decoder en
       (S p.secParam p.corrupted).init
       (fun st => liftDynSubNet sid ((fun x => (Sum.inr (Sum.inr x.1),
         Function.update s sid (some x.2))) <$> (S p.secParam p.corrupted).handle qs st))
-      (by cases h : s sid <;> (rw [h] at hy; exact hy))
+      (by
+        cases h : s sid
+        all_goals
+          rw [h] at hy
+          exact hy)
     rw [liftDynSubNet_map, ProbOracleComp.lowerWith_map] at hrest
     obtain ⟨z, hz, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hrest
     have hz' := support_lowerWith_liftDynSubNet dSID party raw sub subNet₂ sid p.replyBound _ hz
@@ -1292,10 +1288,11 @@ private theorem dynHybridSimWord_pass_ppt (dSID : Decoder encSID)
   exact hq.map_with (((computable_outerReplyWord party raw).comp (.snd eC encBits)).prod hst)
 
 private def dynSubWordHandler (encSID : SID ↪ List Bool)
+    (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
     (sid : SID) (lim : ℕ) (req : Unit × List Bool) :
     FunctionOracleComp Unit (List Bool) :=
-  dynSubReplyWord sub subNet <$> (List.take lim <$>
+  (subNetPortMap party raw sub subNet).replyMap () <$> (List.take lim <$>
     ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
       ((), true :: true :: encProd encSID encBits (sid, req.2)))
 
@@ -1304,7 +1301,7 @@ private theorem simulate_dynSubWordHandler_eq (dSID : Decoder encSID) {α : Type
     (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
     (sid : SID) (lim : ℕ)
     (prog : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α) :
-    ProbOracleComp.simulate (dynSubWordHandler encSID sub subNet sid lim)
+    ProbOracleComp.simulate (dynSubWordHandler encSID party raw sub subNet sid lim)
       (ProbOracleComp.lowerWith (WordInterface.net (WordPort.sum sub subNet))
         (lim + ((WordPort.sum sub subNet).reply (.inl none)).length) prog) =
     ProbOracleComp.lowerWith (WordInterface.net (dynOuterNetPort dSID party raw sub subNet)) lim
@@ -1316,10 +1313,12 @@ private theorem simulate_dynSubWordHandler_eq (dSID : Decoder encSID) {α : Type
     (Eq.trans ?_ (ProbOracleComp.simulate_map_query _ _ _).symm)
   simp only [dynSubWordHandler, Functor.map_map]
   exact congrArg (Functor.map · _) (funext fun w =>
-    (congrArg _ (List.take_of_length_le (dynSubReplyWord_length_le sub subNet lim w))).trans
-      (decode_dynSubReplyWord dSID party raw sub subNet (List.take lim w)))
+    (congrArg _ (List.take_of_length_le
+      (subNetPortMap_reply_fit party raw sub subNet lim () w))).trans
+        ((dynSubNetPortMap dSID party raw sub subNet sid).decodeReply_replyMap j (List.take lim w)))
 
 private theorem dynHybridSimWord_sub_ppt [DecidableEq SID] (dSID : Decoder encSID)
+    (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (sub : WordPort (Fin n × SubIn) (Option SubOut))
     (subNet₁ : WordPort NQ₁ NR₁) (subNet₂ : WordPort NQ₂ NR₂)
     (cert : PPTCertificate S (WordInterface.net (WordPort.sum sub subNet₂))
@@ -1331,7 +1330,7 @@ private theorem dynHybridSimWord_sub_ppt [DecidableEq SID] (dSID : Decoder encSI
         FunctionOracleComp Unit (List Bool × List Bool) :=
       (fun out : List Bool × List Bool => (true :: true :: out.1, out.2)) <$>
         ProbOracleComp.simulate
-          (dynSubWordHandler encSID sub subNet₂
+          (dynSubWordHandler encSID party raw sub subNet₂
             (dSID.decode (undelimit call.request.payload.tail.tail)) call.param.replyBound)
           (wordHandle S (WordInterface.net subPort₂) (WordInterface.net subPort₁) cert.codec
             ⟨call.param.secParam, call.param.replyBound + c₀, call.param.corrupted⟩
@@ -1360,10 +1359,10 @@ private theorem dynHybridSimWord_sub_ppt [DecidableEq SID] (dSID : Decoder encSI
     unfold encHandlerCall
     realize_ppt
   have hsim := cert.handle.isOraclePPTOn_simulate (operationEncoding := encFinite Unit)
-    (handler := fun z req => dynSubWordHandler encSID sub subNet₂
+    (handler := fun z req => dynSubWordHandler encSID party raw sub subNet₂
       (dSID.decode (undelimit z.1.request.payload.tail.tail)) z.1.param.replyBound req)
     hprep (by
-      unfold encStatelessHandlerCall dynSubWordHandler dynSubReplyWord
+      unfold encStatelessHandlerCall dynSubWordHandler subNetPortMap
       realize_ppt)
   exact isOraclePPTOn_lazyTableStep (Op := Unit) dSID cert hparam hsw (by realize_ppt)
     (runSession := runSession) (hsim.map (by realize_ppt))
@@ -1436,7 +1435,7 @@ private theorem dynHybridSimWord_handle_ppt [DecidableEq SID] (dSID : Decoder en
     (by realize_ppt : ComputableInPolyTime (fun call : WordCodec.Call n Unit =>
       call.request.payload.headD false && call.request.payload.tail.headD false)
       (WordCodec.callEnc (ch := Unit) n) encBool)
-    (dynHybridSimWord_sub_ppt dSID sub subNet₁ subNet₂ cert)
+    (dynHybridSimWord_sub_ppt dSID party raw sub subNet₁ subNet₂ cert)
     (dynHybridSimWord_pass_ppt dSID party raw sub subNet₁ subNet₂ cert)
   refine (hcond.preprocess (WordCodec.callEnc_of_handler n)).of_eq fun ⟨p, ⟨⟨⟩, w⟩, sw⟩ => ?_
   rcases w with _ | ⟨_ | _, _ | ⟨_ | _, u⟩⟩

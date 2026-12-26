@@ -245,24 +245,26 @@ theorem EmulatesOn.mono
   exact ⟨S, w.mono (htE S) (hpT A ha) (htT A S ha w.eligible)⟩
 
 /-- `EmulatesOn` is invariant under replacing either endpoint protocol by one with identical
-program-level `exec` across all adversaries, corruption sets, environments, security parameters,
-and auxiliary inputs. -/
+evaluated `exec` output laws across all adversaries, corruption sets, environments, security
+parameters, and auxiliary inputs. -/
 theorem emulatesOn_congr_exec {X' : Protocol n I O N₁ R₁} {F' : Protocol n I O N₂ R₂}
     (hX : ∀ (A : ExecAdversary n I O N₁ R₁ Q R) C (Z : Environment n I O Q R) κ z,
-      exec X A C Z κ z = exec X' A C Z κ z)
+      (exec X A C Z κ z).eval = (exec X' A C Z κ z).eval)
     (hF : ∀ (S : ExecAdversary n I O N₂ R₂ Q R) C (Z : Environment n I O Q R) κ z,
-      exec F S C Z κ z = exec F' S C Z κ z) :
+      (exec F S C Z κ z).eval = (exec F' S C Z κ z).eval) :
     EmulatesOn party control p t X F ↔ EmulatesOn party control p t X' F' := by
-  have hX' : ∀ A C Z, exec X A C Z = exec X' A C Z := fun A C Z =>
-    funext fun κ => funext fun z => hX A C Z κ z
-  have hF' : ∀ S C Z, exec F S C Z = exec F' S C Z := fun S C Z =>
-    funext fun κ => funext fun z => hF S C Z κ z
+  have hX' : ∀ (A : ExecAdversary n I O N₁ R₁ Q R) C (Z : Environment n I O Q R),
+      sampled (exec X A C Z) = sampled (exec X' A C Z) := fun A C Z =>
+    funext fun _ => funext fun κ => congrArg (PMF.bind _) (funext (hX A C Z κ))
+  have hF' : ∀ (S : ExecAdversary n I O N₂ R₂ Q R) C (Z : Environment n I O Q R),
+      sampled (exec F S C Z) = sampled (exec F' S C Z) := fun S C Z =>
+    funext fun _ => funext fun κ => congrArg (PMF.bind _) (funext (hF S C Z κ))
   constructor <;> intro h A hA <;> obtain ⟨S, w⟩ := h A hA
   · exact ⟨S, w.eligible, w.carry, fun C Z hz => by
-      rw [← hX', ← hF']
+      rw [Close, ← hX', ← hF']
       exact w.close C Z hz⟩
   · exact ⟨S, w.eligible, w.carry, fun C Z hz => by
-      rw [hX', hF']
+      rw [Close, hX', hF']
       exact w.close C Z hz⟩
 
 /-- Lift a designated dummy-adversary witness to any control port and profile pair `(p, t)` via

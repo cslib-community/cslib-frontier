@@ -70,6 +70,7 @@ model (not Definition 6 of [Canetti2020]).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_adapt`,
+  `Cslib.Crypto.Protocols.UC.subNetPortMap_reply_fit`,
   `Cslib.Crypto.Protocols.UC.support_lowerWith_portMap_subset`, and
   `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.support_lowerWith_adapt`: adapting a lowered
   program through a `PortMap` preserves `IsOraclePPTOn` and maps `OracleComp.support` into the
@@ -378,7 +379,9 @@ theorem support_lowerWith_liftParty {n : ℕ} {SubIn SubOut NQ NR α : Type}
     (WordInterface.PortMap.inl (WordInterface.net subParty)
       (WordInterface.net nq)).support_lowerWith_adapt (fun _ _ => rfl) limit program
 
-private theorem subNetPortMap_reply_fit {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+/-- Every `subNetPortMap` reply translated from a `b`-truncated outer reply fits in `b` bits plus
+the encoded default reply `.inl none`. -/
+theorem subNetPortMap_reply_fit {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
     (sub : WordPort (Fin n × SubIn) (Option SubOut)) (subNet : WordPort NQ NR)
     (b : ℕ) (c : Unit) (w : List Bool) :
