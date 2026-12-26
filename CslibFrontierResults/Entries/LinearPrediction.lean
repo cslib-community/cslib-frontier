@@ -160,6 +160,13 @@ register_result "covariance-method" where
     Cslib.LinearPrediction.posDef_sampleCovarianceMatrix_iff,
     Cslib.LinearPrediction.exists_forall_sumSqError_le_imp_zero
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-176 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit f480758721 against the page \
+    images of Section 4.6 and Problem 4.11. No registered statement or scope has changed since \
+    then. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23045#issuecomment-8106900711"
   scope := "A real signal and any finite set of times. The source leaves a finite interval of \
     times open in (4.6.3) to (4.6.6) and takes the times m to M for the covariance method, for \
     which the past samples needed are observed. The predictor coefficients minimize the sum of \
