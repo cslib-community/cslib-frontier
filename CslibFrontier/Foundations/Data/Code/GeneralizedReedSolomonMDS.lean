@@ -12,6 +12,8 @@ public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import CslibFrontier.Foundations.Data.Code.WeightedChecks
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
+public import CslibFrontier.Foundations.Data.Matrix.TotallyRegular
+public import Mathlib.Data.Matrix.ColumnRowPartitioned
 import CslibFrontier.Foundations.Data.Code.RootGenerator
 import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusPolynomial
 import Mathlib.FieldTheory.Finite.Basic
@@ -288,5 +290,151 @@ private example :
   exact orthogonal_grsParityCheck_fullField (α := α) (k := 1) (by decide) (by decide)
 
 end FullField
+
+section Cauchy
+
+open Cslib.ForMathlib.Matrix (scaledCauchy scaledCauchy_apply)
+
+/-- The identity block followed by a scaled Cauchy block generates a GRS code at the
+combined row and column locators. Specialize to a finite field and distinct parity locators
+for the finite-locator converse of [Roth2006], Problem 5.9(1). The proof also allows repeated
+parity locators, arbitrary fields and empty blocks. -/
+theorem exists_generalizedReedSolomon_eq_cauchy_systematic {k r : ℕ}
+    {x : Fin k → F} {y : Fin r → F} (hx : Function.Injective x)
+    (hxy : ∀ i j, x i ≠ y j) (s : Fin k → F) (t : Fin r → F)
+    (hs : ∀ i, s i ≠ 0) (ht : ∀ j, t j ≠ 0) :
+    ∃ v : Sum (Fin k) (Fin r) → F, (∀ j, v j ≠ 0) ∧
+      LinearMap.range
+        (Matrix.fromCols 1 (scaledCauchy x y s t)).transpose.mulVecLin =
+        generalizedReedSolomon (Sum.elim x y) v k := by
+  classical
+  let α := Sum.elim x y
+  let e : Fin k ↪ Sum (Fin k) (Fin r) := ⟨Sum.inl, Sum.inl_injective⟩
+  let d₁ (i : Fin k) := ∏ j ∈ univ.erase i, (x i - x j)
+  let d₂ (j : Fin r) := ∏ i : Fin k, (y j - x i)
+  let v := Sum.elim (fun i => s i / d₁ i) (fun j => t j / d₂ j)
+  let G : Matrix (Fin k) (Sum (Fin k) (Fin r)) F := Matrix.fromCols 1 (scaledCauchy x y s t)
+  have hd₁ (i : Fin k) : d₁ i ≠ 0 := prod_ne_zero_iff.mpr fun j hj =>
+    sub_ne_zero.mpr (fun h => (mem_erase.mp hj).1 (hx h).symm)
+  have hd₂ (j : Fin r) : d₂ j ≠ 0 := prod_ne_zero_iff.mpr fun i _ =>
+    sub_ne_zero.mpr (hxy i j).symm
+  have hv : ∀ j, v j ≠ 0 := Sum.rec (fun i => div_ne_zero (hs i) (hd₁ i))
+    (fun j => div_ne_zero (ht j) (hd₂ j))
+  have hRows (i : Fin k) : G i ∈ generalizedReedSolomon α v k := by
+    let p := C (v (.inl i))⁻¹ * Lagrange.basis univ x i
+    let w (j : Sum (Fin k) (Fin r)) := v j * p.eval (α j)
+    have hp : p.degree < k := by
+      dsimp only [p]
+      rw [degree_C_mul (inv_ne_zero (hv _)), Lagrange.degree_basis hx.injOn (mem_univ i),
+        card_univ, Fintype.card_fin]
+      exact_mod_cast Nat.sub_lt (Fin.pos i) Nat.one_pos
+    have hw : w ∈ generalizedReedSolomon α v k :=
+      mem_generalizedReedSolomon.mpr ⟨_, eval_mem_reedSolomon α hp, rfl⟩
+    have hRow (j : Fin k) : w (e j) = if j = i then 1 else 0 := by
+      change v (.inl j) * (C (v (.inl i))⁻¹ * Lagrange.basis univ x i).eval (x j) = _
+      rw [eval_mul, eval_C]
+      rcases eq_or_ne j i with rfl | hj
+      · rw [ite_eq_left (by rfl), Lagrange.eval_basis_self hx.injOn (mem_univ _), mul_one,
+          mul_inv_cancel₀ (hv _)]
+      · rw [ite_eq_right hj, Lagrange.eval_basis_of_ne hj.symm (mem_univ _), mul_zero, mul_zero]
+    have hEntry (j : Fin r) : w (.inr j) = G i (.inr j) := by
+      rw [generalizedReedSolomon_systematic_row_eq_cauchy (α := α) (e := e) (j := .inr j) hx
+        (fun i => hv (.inl i)) hw hRow (hxy i j).symm]
+      rw [show G i (.inr j) = scaledCauchy x y s t i j from rfl, scaledCauchy_apply]
+      change (t j / d₂ j * d₂ j) / ((s i / d₁ i * d₁ i) * (y j - x i)) = _
+      rw [div_mul_cancel₀ _ (hd₂ j), div_mul_cancel₀ _ (hd₁ i)]
+    have hEq : w = G i := by
+      funext j
+      cases j with
+      | inl j =>
+        change w (e j) = G i (.inl j)
+        simpa only [G, Matrix.fromCols_apply_inl, Matrix.one_apply, eq_comm] using hRow j
+      | inr j => exact hEntry j
+    exact hEq ▸ hw
+  have hSystematic (u : Fin k → F) (i : Fin k) :
+      (G.transpose.mulVecLin u) (.inl i) = u i := by
+    simp only [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Matrix.transpose_apply,
+      G, Matrix.fromCols_apply_inl, Matrix.one_apply, ite_mul, one_mul, zero_mul,
+      sum_ite_eq', mem_univ, ite_true]
+  have hInj : Function.Injective G.transpose.mulVecLin := by
+    intro u w h
+    funext i
+    rw [← hSystematic u i, ← hSystematic w i, h]
+  refine ⟨v, hv, Submodule.eq_of_le_of_finrank_le ?_ ?_⟩
+  · rw [Matrix.range_mulVecLin, Matrix.col_transpose, Submodule.span_le]
+    rintro _ ⟨i, rfl⟩
+    exact hRows i
+  · rw [LinearMap.finrank_range_of_inj hInj, Module.finrank_fin_fun,
+      finrank_generalizedReedSolomon hv, ← range_reedSolomonEncode]
+    simpa only [Module.finrank_fin_fun] using (reedSolomonEncode α k).finrank_range_le
+
+/-- The non-information block of a finite-locator systematic GRS generator is a
+scaled Cauchy block. Specialize to a finite field and distinct parity locators for the
+finite-locator direction of [Roth2006], Problem 5.9(1). The identity block forces the
+information locators to be distinct and their weights to be nonzero. -/
+theorem exists_cauchy_block_of_generalizedReedSolomon_systematic {k r : ℕ}
+    {x : Fin k → F} {y : Fin r → F}
+    (hxy : ∀ i j, x i ≠ y j) {v : Sum (Fin k) (Fin r) → F}
+    (hv : ∀ j : Fin r, v (.inr j) ≠ 0) (G : Matrix (Fin k) (Sum (Fin k) (Fin r)) F)
+    (hInfo : G.toCols₁ = 1)
+    (hCode : LinearMap.range G.transpose.mulVecLin = generalizedReedSolomon (Sum.elim x y) v k) :
+    ∃ (s : Fin k → F) (t : Fin r → F), (∀ i, s i ≠ 0) ∧ (∀ j, t j ≠ 0) ∧
+      G.toCols₂ = scaledCauchy x y s t := by
+  classical
+  have hInfoEntry (i j : Fin k) : G i (.inl j) = if j = i then 1 else 0 := by
+    simpa only [Matrix.toCols₁_apply, Matrix.one_apply, eq_comm] using congrFun (congrFun hInfo i) j
+  let e : Fin k ↪ Sum (Fin k) (Fin r) := ⟨Sum.inl, Sum.inl_injective⟩
+  have hRows (i : Fin k) : G i ∈ generalizedReedSolomon (Sum.elim x y) v k := by
+    rw [← hCode, Matrix.range_mulVecLin, Matrix.col_transpose]
+    exact Submodule.subset_span ⟨i, rfl⟩
+  have hvInfo (i : Fin k) : v (.inl i) ≠ 0 := by
+    obtain ⟨u, _, he⟩ := mem_generalizedReedSolomon.mp (hRows i)
+    intro hz
+    have hi := congrFun he (.inl i)
+    rw [hz, zero_mul, hInfoEntry i i, ite_eq_left rfl] at hi
+    exact zero_ne_one hi
+  have hx : Function.Injective x := by
+    intro i j hLoc
+    by_contra hij
+    obtain ⟨u, hu, he⟩ := mem_generalizedReedSolomon.mp (hRows i)
+    obtain ⟨p, _, rfl⟩ := mem_reedSolomon.mp hu
+    have hi : v (.inl i) * p.eval (x i) = 1 := (congrFun he (.inl i)).trans
+      ((hInfoEntry i i).trans (ite_eq_left rfl))
+    have hj : v (.inl j) * p.eval (x j) = 0 := (congrFun he (.inl j)).trans
+      ((hInfoEntry i j).trans (ite_eq_right (fun h => hij h.symm)))
+    rcases mul_eq_zero.mp hj with hvj | hpj
+    · exact hvInfo j hvj
+    · rw [hLoc, hpj, mul_zero] at hi
+      exact zero_ne_one hi
+  refine ⟨fun i => v (.inl i) * ∏ j ∈ univ.erase i, (x i - x j),
+    fun j => v (.inr j) * ∏ i : Fin k, (y j - x i), ?_, ?_, ?_⟩
+  · intro i
+    exact mul_ne_zero (hvInfo i) (prod_ne_zero_iff.mpr fun j hj =>
+      sub_ne_zero.mpr (fun h => (mem_erase.mp hj).1 (hx h).symm))
+  · intro j
+    exact mul_ne_zero (hv j) (prod_ne_zero_iff.mpr fun i _ => sub_ne_zero.mpr (hxy i j).symm)
+  · ext i j
+    rw [Matrix.toCols₂_apply, scaledCauchy_apply]
+    exact generalizedReedSolomon_systematic_row_eq_cauchy
+      (α := Sum.elim x y) (e := e) (j := .inr j) hx hvInfo (hRows i)
+      (hInfoEntry i) (hxy i j).symm
+
+-- A one-row systematic matrix with Cauchy block [3] realizes a length-two GRS code.
+private example :
+    ∃ v : Sum (Fin 1) (Fin 1) → ℚ, (∀ j, v j ≠ 0) ∧
+      LinearMap.range
+        (Matrix.fromCols 1 (Matrix.of fun (_ : Fin 1) (_ : Fin 1) => (3 : ℚ))).transpose.mulVecLin =
+        generalizedReedSolomon (Sum.elim (fun _ => 0) (fun _ => 1)) v 1 := by
+  have hBlock : scaledCauchy (fun _ : Fin 1 => (0 : ℚ)) (fun _ : Fin 1 => 1)
+      (fun _ => 2) (fun _ => 6) = Matrix.of (fun _ _ => 3) := by
+    ext i j
+    norm_num [scaledCauchy_apply]
+  have h := exists_generalizedReedSolomon_eq_cauchy_systematic
+    (x := fun _ : Fin 1 => (0 : ℚ)) (y := fun _ : Fin 1 => 1)
+    (Function.injective_of_subsingleton _) (fun _ _ => zero_ne_one)
+    (fun _ => 2) (fun _ => 6) (fun _ => by decide) (fun _ => by decide)
+  rwa [hBlock] at h
+
+end Cauchy
 
 end Cslib.Code

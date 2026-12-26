@@ -37,6 +37,21 @@ register_result "grs-codes-are-mds" where
     accompanying theorem identifies this code with the evaluation code {(v_i' p(α_i))_i \
     : deg p < k}, v_i' = w_i / v_i with w the barycentric weights."
 
+register_result "cauchy-systematic-grs-generator" where
+  title := "Scaled Cauchy blocks generate finite-locator systematic GRS codes"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Problem 5.9(1)", locator := "Ch. 5, Problems, p. 168" }
+  ]
+  theorems := [Cslib.Code.exists_generalizedReedSolomon_eq_cauchy_systematic,
+    Cslib.Code.exists_cauchy_block_of_generalizedReedSolomon_systematic]
+  review := .recorded
+  scope := "Adjoining the scaled Cauchy block to the identity gives a GRS generator, and the \
+    non-information block of a systematic GRS generator conversely has the scaled Cauchy form. \
+    The statements specialize to Roth's finite field and distinct finite locators. They also \
+    allow arbitrary fields, repeated parity locators, zero locators, and empty blocks. The \
+    infinity-column equivalence remains open."
+
 register_result "grs-systematic-generator-entries" where
   title := "Systematic GRS generator rows have scaled Cauchy entries"
   topic := "coding theory"
