@@ -25,7 +25,8 @@ The driver's verdict is the iteration decoder's verdict on the two private tapes
 Visit by visit, these flat arrays are exactly the tapes the visits read at the cursors of their
 frames. On acceptance the final memory still holds the shrinking rows of every visited block.
 
-The step budget of the iteration is linear in the number of input positions.
+With at least one base vertex and a position divisor of at least two, which valid tables
+supply, the step budget of the iteration is linear in the number of input positions.
 
 ## Main definitions
 
@@ -40,8 +41,9 @@ The step budget of the iteration is linear in the number of input positions.
 * `NativeDecidingGraph.Block.iteration_exec_retained`: the table driver returns the iteration
   decoder's verdict, keeps memory below the boundary, and on acceptance leaves
   `IterationRetained`.
-* `NativeDecidingGraph.Block.iterationClock_le`: the iteration's step budget plus the driver's
-  overhead per row is at most the number of input positions times `visitUnit`.
+* `NativeDecidingGraph.Block.iterationClock_le`: with at least one base vertex and a position
+  divisor of at least two, the iteration's step budget plus the driver's overhead per row is at
+  most the number of input positions times `visitUnit`.
 * `NativeDecidingGraph.Block.Starts.of_frame`, `NativeDecidingGraph.Block.Schedule.of_frame`: the
   incoming graph and the stored rows survive writes that avoid their addresses.
 -/
@@ -128,9 +130,11 @@ of one base, and the table driver's overhead for the visit's row. -/
 def visitUnit (i t : Params) :=
   unitClock T i t + (linkTime 1 (T.degrees.headD T.port) + 1) + (2 * rowSize T i t + 7)
 
-/-- The step budget of an iteration, plus the table driver's overhead of `2 * rowSize + 7` per
-row, is at most the number of input positions times `visitUnit`. It holds for every cursor and
-refresh index. -/
+/-- With at least one base vertex (`0 < n`) and a position divisor of at least two, the step
+budget of an iteration, plus the table driver's overhead of `2 * rowSize + 7` per row, is at most
+the number of input positions times `visitUnit`. It holds for every cursor and refresh index.
+Without a base vertex the bound fails for one row or more: the right side is zero, while each
+row costs at least the overhead. Valid tables supply the divisor bound (`BlockTables.Valid`). -/
 theorem iterationClock_le (i t : Params) (r shapes depth n : ℕ) (hn : 0 < n)
     (divide : 2 ≤ divisor T.degrees) (c : Cursor) (raw : ℕ) :
     iterationClock T i t r shapes depth n c raw + (2 * rowSize T i t + 7) * depth ≤
@@ -355,7 +359,7 @@ theorem iteration_exec_retained (machine : Decides i t shrink T.degrees.tail) {n
     | succ k =>
       exact fun _ => schedule.1.limits.writer.of_le ((rows_end T k schedule).trans
         (schedule.1.below.trans (FrameLayout.base_le_frontier _ T)))
-  obtain ⟨z, run, image, bit⟩ := RegisterLoop.Decision.exec_of_budget_of_pos trace ticks table
+  obtain ⟨z, run, image, bit⟩ := RegisterLoop.Decision.exec_of_budget trace ticks table
   exact ⟨z, run, bit, fun addr ha => (congrFun image addr).trans (preserved addr ha),
     image.symm ▸ retained⟩
 
