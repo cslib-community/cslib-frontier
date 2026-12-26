@@ -17,7 +17,8 @@ is not a virtual-welfare maximizer. Myerson's theorem compares Vickrey with and 
 two i.i.d. uniform bidders, so its hypotheses are satisfiable. The rising density `2v` on `[0, 1]`
 (`F(v) = v²`), which vanishes at `0` with `φ(v) → −∞` as `v → 0⁺`, satisfies `IsRegular` with
 reserve price `1 / √3`, and its reserve auction is DSIC, IR and revenue-optimal despite the
-division-by-zero value `φ(0) = 0`.
+division-by-zero value `φ(0) = 0`. Atomic-prior and signed general-bound (`B = 2`) witnesses also
+exercise `myerson_isBayesNash_id` and `integrable_myerson_update`.
 -/
 
 namespace CslibFrontierTests.GameTheory.OptimalAuction
@@ -340,5 +341,61 @@ example :
   rcases h.1 0 with h0 | h1
   · norm_num at h0
   · norm_num at h1
+
+/-! ### Atomic-prior and general-bound Bayes-Nash witnesses -/
+
+/-- Atomic-prior Bayes-Nash witness: `myerson_isBayesNash_id` admits point-mass priors
+`Measure.dirac (1 / 2)` on `[0, 1]` without `HasValueDensity`. -/
+example :
+    Measure.dirac (1 / 2 : ℝ) {1 / 2} = 1 ∧
+      (myerson (allocation (ι := Fin 2))).IsBayesNash
+        (fun _ => Measure.dirac (1 / 2)) (fun _ => 1) (fun _ v => v) :=
+  ⟨Measure.dirac_apply_of_mem (mem_singleton _),
+    myerson_isBayesNash_id (B := 1) (fun _ => (ae_dirac_iff measurableSet_Icc).2 (by norm_num))
+      mechanism_isDSIC.isMonotone measurable_allocation fun b _ i => by
+        rcases (allocation_mem_singleItemFeasible b).1 i with h | h <;> rw [h] <;> norm_num⟩
+
+/-- Signed general-bound (`B = 2`) witnesses: `myerson_isBayesNash_id` admits signed allocations
+taking values `-1` and `2` outside `[0, 1]`, and `integrable_myerson_update` applies without
+monotonicity (witnessed by a non-monotone signed rule). -/
+example :
+    let xSigned : (Fin 1 → ℝ) → Fin 1 → ℝ := fun v i => if 1 ≤ v i then 2 else -1
+    let xNonMono : (Fin 1 → ℝ) → Fin 1 → ℝ := fun v i => if v i ≤ 1 then 2 else -1
+    xSigned 0 0 < 0 ∧ 1 < xSigned (fun _ => 1) 0 ∧
+      (myerson xSigned).IsBayesNash (fun _ => Measure.dirac (1 / 2)) (fun _ => 1) (fun _ v => v) ∧
+      ¬ IsMonotone xNonMono ∧
+      (Integrable (fun w => xNonMono (Function.update w 0 2) 0)
+          (Measure.pi fun _ : Fin 1 => Measure.dirac (1 / 2 : ℝ)) ∧
+        Integrable (fun w => myersonPayment xNonMono (Function.update w 0 2) 0)
+          (Measure.pi fun _ : Fin 1 => Measure.dirac (1 / 2 : ℝ))) := by
+  intro xSigned xNonMono
+  have hdirac : ∀ _ : Fin 1, ∀ᵐ v ∂Measure.dirac (1 / 2 : ℝ), v ∈ Icc (0 : ℝ) 1 :=
+    fun _ => (ae_dirac_iff measurableSet_Icc).2 (by norm_num)
+  refine ⟨by norm_num [xSigned], by norm_num [xSigned],
+    myerson_isBayesNash_id (B := 2) hdirac
+      (fun i b _ z₁ _ z₂ _ hle => by
+        simp only [xSigned, Function.update_self]
+        split_ifs with h1 h2 h2
+        · exact le_rfl
+        · exact absurd (h1.trans hle) h2
+        · norm_num
+        · exact le_rfl)
+      (fun i => Measurable.ite (measurableSet_le measurable_const (measurable_pi_apply i))
+        measurable_const measurable_const)
+      (fun v _ i => by
+        dsimp only [xSigned]
+        split_ifs <;> norm_num),
+    fun hmono => by
+      have h := hmono 0 0 (fun _ => le_rfl) (by norm_num : (0 : ℝ) ∈ Ici 0)
+        (by norm_num : (2 : ℝ) ∈ Ici 0) (by norm_num)
+      simp only [xNonMono, Function.update_self] at h
+      norm_num at h,
+    integrable_myerson_update (B := 2) (fun i => (hdirac i).mono fun _ hv => hv.1) 0
+      (Measurable.ite (measurableSet_le (measurable_pi_apply 0) measurable_const)
+        measurable_const measurable_const)
+      (fun v _ => by
+        dsimp only [xNonMono]
+        split_ifs <;> norm_num)
+      (by norm_num)⟩
 
 end CslibFrontierTests.GameTheory.OptimalAuction
