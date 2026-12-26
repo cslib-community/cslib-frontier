@@ -8,10 +8,6 @@ module
 -- upstream: local-only (regression tests)
 
 import CslibFrontier.Computability.Complexity.Classes.PP.SumCheck
-import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import Mathlib.Data.Nat.Prime.Basic
-import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -19,8 +15,8 @@ import Mathlib.Tactic.NormNum.Prime
 
 Concrete `module` client exercising `SumCheck.primeList`, `card_prime_dvd_le_of_le_two_pow`,
 `evalMod`, `lagrangeEvalMod`, `sumCheckVerify_complete`, `sumCheckVerify_sound`, and
-`computableInPolyTime_sumCheckVerify` on zero-variable (`[]`, `[[]]`) and multi-variable
-(`contraCNF`, `orTwoCNF`) CNF formulas.
+`computableInPolyTime_sumCheckVerify` on zero-variable (`[]`, `[[]]`), single-variable
+(`contraCNF`), and multi-variable (`orTwoCNF`) CNF formulas.
 -/
 
 set_option linter.privateModule false
@@ -143,20 +139,41 @@ example (oracle : List ℕ → ℕ → ℕ) :
       have := (ZMod.natCast_eq_natCast_iff' 1 0 7).1 h
       omega) oracle
 
-/-- Soundness on `orTwoCNF` (`2` variables, `3` models) modulo `p = 7` with false claim `c₀ = 2`. -/
+/-- Non-trivial soundness on `orTwoCNF` (`2` variables, `3` models) modulo `p = 11` with
+`W = 4`-bit rows and false claim `c₀ = 2`: false acceptance is bounded by `8 / 11 < 1`, strictly
+below all `2 ^ 8 = 256` challenge strings. -/
 example (oracle : List ℕ → ℕ → ℕ) :
-    7 * (Finset.univ.filter fun v : Fin (orTwoCNF.numVars * 3) → Bool =>
-      SumCheck.sumCheckVerify orTwoCNF 7 2 oracle
-        ((BitString.listRows orTwoCNF.numVars 3 (List.ofFn v)).map fun row =>
-          BitString.binaryValue row % 7) = true).card ≤
-      2 * orTwoCNF.numVars * orTwoCNF.vars.length * 2 ^ (orTwoCNF.numVars * 3) := by
-  have : Fact (Nat.Prime 7) := ⟨by norm_num⟩
-  exact SumCheck.sumCheckVerify_sound orTwoCNF (by decide : orTwoCNF.vars.length < 7)
-    (by decide : 7 ≤ 2 ^ 3) 2 (by
+    let accepted := Finset.univ.filter fun v : Fin (orTwoCNF.numVars * 4) → Bool =>
+      SumCheck.sumCheckVerify orTwoCNF 11 2 oracle
+        ((BitString.listRows orTwoCNF.numVars 4 (List.ofFn v)).map fun row =>
+          BitString.binaryValue row % 11) = true
+    11 * accepted.card ≤
+        2 * orTwoCNF.numVars * orTwoCNF.vars.length * 2 ^ (orTwoCNF.numVars * 4) ∧
+      accepted.card < 2 ^ (orTwoCNF.numVars * 4) := by
+  have : Fact (Nat.Prime 11) := ⟨by norm_num⟩
+  have hsound := SumCheck.sumCheckVerify_sound orTwoCNF (by decide : orTwoCNF.vars.length < 11)
+    (by decide : 11 ≤ 2 ^ 4) 2 (by
       rw [sharpSAT_orTwoCNF]
       intro h
-      have := (ZMod.natCast_eq_natCast_iff' 2 3 7).1 h
+      have := (ZMod.natCast_eq_natCast_iff' 2 3 11).1 h
       omega) oracle
+  have hnum : orTwoCNF.numVars = 2 := by decide
+  have hvars : orTwoCNF.vars.length = 2 := rfl
+  refine ⟨hsound, ?_⟩
+  rw [hnum] at hsound ⊢
+  rw [hvars] at hsound
+  omega
+
+/-- Negative non-vacuity check for `orTwoCNF` at `p = 11`, `W = 4`: a degenerate verifier accepting
+every `8`-bit challenge string violates the `sumCheckVerify_sound` bound (`11 * 256 > 2048`). -/
+example :
+    ¬ (11 * (Finset.univ.filter fun _ : Fin (orTwoCNF.numVars * 4) → Bool => True).card ≤
+      2 * orTwoCNF.numVars * orTwoCNF.vars.length * 2 ^ (orTwoCNF.numVars * 4)) := by
+  have hnum : orTwoCNF.numVars = 2 := by decide
+  have hvars : orTwoCNF.vars.length = 2 := rfl
+  simp only [Finset.filter_true, Finset.card_univ, Fintype.card_fun, Fintype.card_bool,
+    Fintype.card_fin, hnum, hvars]
+  norm_num
 
 /-- Modular evaluation and Lagrange interpolation range bounds and kernel evaluation at `p = 7`. -/
 example :
@@ -168,6 +185,27 @@ example :
   ⟨SumCheck.evalMod_lt (by omega) orTwoCNF [1, 0],
     SumCheck.lagrangeEvalMod_lt (by omega) 2 3 [1, 2, 3],
     rfl, rfl, rfl⟩
+
+/-- Challenge-length validation: truncated (`zs.length < φ.numVars`) and oversized
+(`zs.length > φ.numVars`) challenge lists are rejected, while full `φ.numVars`-round honest
+transcripts are accepted. -/
+example :
+    let impCNF : CNF ℕ := [[(0, false), (1, true)]]
+    let impOracle : List ℕ → ℕ → ℕ := fun r u =>
+      ∑ b : Fin (impCNF.numVars - (r ++ [u]).length) → Bool,
+        SumCheck.evalMod 11 impCNF ((r ++ [u]) ++ (List.ofFn b).map Bool.toNat)
+    SumCheck.sumCheckVerify impCNF 11 1 (fun _ _ => 0) [] = false ∧
+    SumCheck.sumCheckVerify impCNF 11 3 impOracle [4] = false ∧
+    SumCheck.sumCheckVerify impCNF 11 3 impOracle [4, 5, 6] = false ∧
+    SumCheck.sumCheckVerify emptyCNF 7 1 (fun _ _ => 0) [0] = false ∧
+    SumCheck.sumCheckVerify impCNF 11 3 impOracle [4, 5] = true := by
+  decide
+
+/-- Generic challenge-length rejection across arbitrary `FieldOps` and `sumCheckVerify`. -/
+example {α : Type} [DecidableEq α] (ops : FieldOps α) (φ : CNF ℕ) (c₀ : α)
+    (oracle : List α → ℕ → α) {zs : List α} (hzs : zs.length ≠ φ.numVars) :
+    ops.verify φ c₀ oracle zs = false := by
+  simp [FieldOps.verify, hzs]
 
 /-- Polynomial-time certificate instantiation for `sumCheckVerify` with a constant zero oracle. -/
 example :

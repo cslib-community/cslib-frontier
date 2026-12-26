@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Polynomial.ModulusAmplifier
 public import CslibFrontier.Init
 
 import CslibFrontier.Computability.Circuit.Formula
+import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -84,6 +85,8 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.BFV.eval_polyEvalCircuit_noise`: `polyEvalCircuit` evaluates to
   `hornerNoise d t q P (B 0) f.natDegree` under `noiseInterpretation`.
 * `Cslib.Crypto.RLWE.BFV.hornerNoise_mono`: `hornerNoise` is monotone in its degree argument.
+* `Cslib.Crypto.RLWE.BFV.bfvDigitExtract_zero`: zero-step `bfvDigitExtract` is the identity on
+  ciphertexts.
 * `Cslib.Crypto.RLWE.BFV.bfvDigitExtract_phase_and_noise_le`: phase invariant and noise bound (at
   most `bfvDigitExtractNoise`) for `bfvDigitExtract` on `((u : ZMod (p ^ (e + r))) • 1)`.
 * `Cslib.Crypto.RLWE.BFV.bfvDigitExtract_decrypt_eq`: decryption correctness of `bfvDigitExtract`
@@ -259,22 +262,6 @@ private theorem eval_hornerFormula_plain (d t : ℕ) (cs : List ℤ)
         id_eq]
       rw [ih, List.foldr_cons]
 
-private theorem foldr_map_coeff_range (d t : ℕ) (f : Polynomial ℤ) (y : Negacyclic (ZMod t) d) :
-    ∀ n s : ℕ, ((List.range n).map fun i => f.coeff (i + s)).foldr
-        (fun (a : ℤ) acc => (a : Negacyclic (ZMod t) d) + y * acc) 0 =
-      ∑ i ∈ Finset.range n, (f.coeff (i + s) : Negacyclic (ZMod t) d) * y ^ i
-  | 0, _ => by simp
-  | n + 1, s => by
-      rw [List.range_succ_eq_map, List.map_cons, List.foldr_cons, List.map_map,
-        Finset.sum_range_succ', Nat.zero_add, pow_zero, mul_one, add_comm]
-      congr 1
-      have hmap : ((List.range n).map ((fun i => f.coeff (i + s)) ∘ (· + 1))) =
-          (List.range n).map fun i => f.coeff (i + (s + 1)) := by
-        congr 1; funext i; dsimp; congr 1; omega
-      rw [hmap, foldr_map_coeff_range d t f y n (s + 1), Finset.mul_sum]
-      exact Finset.sum_congr rfl fun i _ => by
-        rw [show i + (s + 1) = i + 1 + s by omega, pow_succ']; ring
-
 /-- Under `plainInterpretation`, `polyEvalCircuit d t f` evaluates `f` at `x 0` via
 `Polynomial.eval₂ (Int.castRingHom _)`. -/
 theorem eval_polyEvalCircuit_plain (d t : ℕ) (f : Polynomial ℤ)
@@ -282,10 +269,14 @@ theorem eval_polyEvalCircuit_plain (d t : ℕ) (f : Polynomial ℤ)
     (polyEvalCircuit d t f).eval (plainInterpretation Fin.elim0) x j =
       eval₂ (Int.castRingHom (Negacyclic (ZMod t) d)) (x 0) f := by
   rw [polyEvalCircuit, Formula.eval_toCircuit, eval_hornerFormula_plain,
-    show ((List.range (f.natDegree + 1)).map f.coeff) =
-      (List.range (f.natDegree + 1)).map fun i => f.coeff (i + 0) by simp,
-    foldr_map_coeff_range, eval₂_eq_sum_range]
-  simp
+    ← List.foldr_map (f := (Int.cast : ℤ → Negacyclic (ZMod t) d))
+      (g := fun a acc => a + x 0 * acc)]
+  refine (Polynomial.evalCoeffList_map_eq_sum_range (Int.cast : ℤ → Negacyclic (ZMod t) d) 0
+    Int.cast_zero (x 0) ((List.range (f.natDegree + 1)).map f.coeff) (n := f.natDegree + 1)
+    (by simp)).trans ?_
+  rw [eval₂_eq_sum_range]
+  refine Finset.sum_congr rfl fun k hk => ?_
+  simp [List.getD_eq_getElem?_getD, Finset.mem_range.mp hk]
 
 /-- Computable worst-case `ℓ_∞` noise bound for Horner evaluation of a degree-`n` polynomial on an
 input ciphertext of noise at most `B`, calling `noiseInterpretation` directly. -/
@@ -322,8 +313,8 @@ private theorem hornerNoise_le_succ {d t q : ℕ} (P : LeveledParams q) (B : ℕ
   | 0 => Nat.zero_le _
   | n + 1 => by
       have ih := hornerNoise_le_succ (d := d) (t := t) P B n
-      simp only [hornerNoise, noiseInterpretation, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_fin_one, zero_add] at ih ⊢
+      simp only [hornerNoise, noiseInterpretation, mulNoise, Matrix.cons_val_zero,
+        Matrix.cons_val_one, Matrix.cons_val_fin_one, zero_add] at ih ⊢
       refine Nat.add_le_add_right (Nat.add_le_add_right (Nat.floor_mono ?_) _) _
       simp only [tensorNoiseBound, scaledProdNoiseBound] at ih ⊢
       gcongr
@@ -345,6 +336,11 @@ noncomputable def bfvDigitExtract (d q p e : ℕ) :
   | 0, _, _, ct => ct
   | r + 1, P, rlk, ct =>
       bfvDigitExtract d q p e r P rlk (bfvStripLowestDigit d q p (e + r) P rlk ct)
+
+/-- Zero-step BFV digit extraction is the identity on ciphertexts. -/
+@[simp] theorem bfvDigitExtract_zero (d q p e : ℕ) (P : LeveledParams q)
+    (rlk : KeySwitchKey d q P.ksLen) (ct : Ciphertext d q) :
+    bfvDigitExtract d q p e 0 P rlk ct = ct := by rfl
 
 /-- Computable worst-case `ℓ_∞` noise bound for `bfvDigitExtract`, obtained by composing
 `hornerNoise` at the degree bound `max 1 ((2 * (e + r + 1) - 1) * (p - 1))` across `r` steps. -/

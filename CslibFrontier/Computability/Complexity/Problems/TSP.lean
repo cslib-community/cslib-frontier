@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Complexity.Problems.Hamiltonian.Undirected
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -51,14 +52,16 @@ with fewer than three vertices have no Hamiltonian cycle and are mapped to a fix
 
 ## Main definitions
 
-* `Cslib.Complexity.TSPInstance`, `Cslib.Complexity.encTSP`: traveling salesman instances and their
-  binary encoding.
+* `Cslib.Complexity.encDistMatrix`, `Cslib.Complexity.TSPInstance`, `Cslib.Complexity.encTSP`:
+  distance-matrix and traveling salesman instance binary encodings.
 * `Cslib.Complexity.TSP.dist`, `Cslib.Complexity.TSP.tourLength`, `Cslib.Complexity.TSP`.
 * `Cslib.Complexity.TSP.verifier`.
 * `Cslib.Complexity.HamCycle.toTSP`.
 
 ## Main results
 
+* `Cslib.Complexity.TSP.dist_le_listMax`, `Cslib.Complexity.TSP.size_listMax_le`: nested `listMax`
+  value and bit-length bounds for distance matrices.
 * `Cslib.Complexity.TSP.tourLength_eq_sum`: the tour length as a sum over the positions of the
   tour.
 * `Cslib.Complexity.TSP.computableInPolyTime_tourLength`: tour lengths are polynomial-time.
@@ -90,10 +93,14 @@ structure TSPInstance where
   bound : ℕ
   deriving DecidableEq, Repr
 
+/-- Binary distance-matrix encoding: an `encList`-framed list of rows in row-major order, where each
+row is an `encList`-framed list of binary natural numbers (`encNat`). -/
+abbrev encDistMatrix : List (List ℕ) ↪ List Bool := encList (encList encNat)
+
 /-- Instances of the traveling salesman problem, encoded as framed lists of binary distances and a
 binary budget. -/
 enc_structure encTSP : TSPInstance where
-  dist : (encList (encList encNat)), bound : encNat
+  dist : encDistMatrix, bound : encNat
 
 namespace TSP
 
@@ -117,6 +124,34 @@ matrices charges zero for missing entries. An absent entry permits a free trip. 
   {x | ∃ p : List ℕ, p.Perm (List.range x.dist.length) ∧ TSP.tourLength x.dist p ≤ x.bound}
 
 namespace TSP
+
+/-- Every entry `dist D i j` is at most the nested `listMax` over the rows of `D`. -/
+theorem dist_le_listMax (D : List (List ℕ)) (i j : ℕ) :
+    dist D i j ≤ listMax (listMax id) D := by
+  unfold dist
+  simp_rw [List.getD_eq_getElem?_getD]
+  rcases h1 : D[i]? with _ | row
+  · simp
+  · rcases h2 : row[j]? with _ | a
+    · simp [h2]
+    · simpa [h2] using (le_listMax (f := id) (List.mem_of_getElem? h2)).trans
+        (le_listMax (f := listMax id) (List.mem_of_getElem? h1))
+
+/-- The binary bit-length of the nested `listMax` of `D` is at most `(encDistMatrix D).length`. -/
+theorem size_listMax_le (D : List (List ℕ)) :
+    (listMax (listMax id) D).size ≤ (encDistMatrix D).length := by
+  refine Nat.size_le.mpr (Nat.lt_of_le_of_lt
+    (listMax_le fun row hrow => listMax_le fun x hx => ?_)
+    (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos))
+  have h1 : (encNat x).length ≤ (encList encNat row).length :=
+    SizedListEncoding.length_elem_le (encA := encNat) (encL := encList encNat) row x hx
+  have h2 : (encList encNat row).length ≤ (encDistMatrix D).length :=
+    SizedListEncoding.length_elem_le (encA := encList encNat) (encL := encDistMatrix) D row hrow
+  rw [encNat_apply, Nat.size_eq_bits_len] at h1
+  have hlt : x < 2 ^ (encDistMatrix D).length :=
+    (Nat.lt_size_self x).trans_le (Nat.pow_le_pow_right (by omega) (h1.trans h2))
+  dsimp only [id]
+  omega
 
 /-- The tour length as a sum over the positions of the tour: with `q = p ++ p.take 1`, the tour
 with its first city repeated at the end, position `k` pays the distance from entry `k` of `q` to
@@ -194,7 +229,7 @@ theorem isVerifier : ∀ a, a ∈ TSP ↔
     (P := fun x p => tourLength x.dist p ≤ x.bound) (fun x => ?_)
     (fun _ _ => decide_eq_true_iff) ⟨D, b⟩
   rw [List.length_range, encTSP_apply]
-  exact (length_le_length_encList (encList encNat) x.dist).trans (by enc_len)
+  exact (length_le_length_encList (encList encNat) x.dist).trans (by enc_len [encDistMatrix])
 
 /-- The `TSP` verifier is polynomial-time. -/
 @[fun_prop]

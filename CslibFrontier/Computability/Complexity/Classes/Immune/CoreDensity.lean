@@ -21,7 +21,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Cl
 import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
 import CslibFrontier.Computability.Complexity.Classes.EXP.Padding
 import CslibFrontier.Computability.Complexity.Classes.Immune.Construction
-import CslibFrontier.Computability.Complexity.Classes.Immune.RecursiveCore
 import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
 import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
 import CslibFrontier.Computability.Complexity.Classes.P.Countable
@@ -59,7 +58,7 @@ Material formal-setting differences from classical paper accounts:
   `Decoder enc` (as used by `Cslib.Complexity.Paddable.polyTimeIsomorphic`).
 * `Cslib.Complexity.IsMaximalCore` is formulated class-generically over any `C : Set (Set α)`, and
   `Cslib.Complexity.DenseCore.selected` obtains an `E`-decidable non-sparse `P`-complexity core
-  by delayed diagonalization over `Cslib.Complexity.RecursiveCore.requirement`s rather than
+  by delayed diagonalization over clocked `P` requirements rather than
   mirroring a specific paper construction.
 
 Primary-source theorem numbers, page locators, and exact correspondence with
@@ -157,26 +156,25 @@ private theorem exists_mem_P_compl_mem_SPARSE_of_mem_APT (hA : A ∈ APT enc) :
   let eS : State ↪ ℕ := (Fintype.equivFin State).toEmbedding.trans Fin.valEmbedding
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hp
   let B : Bool → Set α := fun b =>
-    {a | universal (desc eS eBit tm, (enc a).map eBit, c * ((enc a).length + 1) ^ d) =
-      ([eBit b], true)}
+    {a | runBool (desc eS eBit tm) (enc a) (c * ((enc a).length + 1) ^ d) = some b}
   have hBP (b : Bool) : B b ∈ P enc := by
-    refine ⟨fun a => decide (universal (desc eS eBit tm, (enc a).map eBit,
-      c * ((enc a).length + 1) ^ d) = ([eBit b], true)), ?_, fun a => by simp [B]⟩
     have he : ComputableInPolyTime (fun a : α => enc a) enc encBits := .of_eq fun _ => rfl
-    fun_prop
+    exact ⟨fun a => decide (runBool (desc eS eBit tm) (enc a) (c * ((enc a).length + 1) ^ d) =
+      some b), by fun_prop, fun _ => by simp [B]⟩
   have hBind {b : Bool} {a : α} (ha : a ∈ B b) : indicator A a = b := by
-    simp only [B, Set.mem_ofPred_eq, universal_desc, Prod.mk.injEq] at ha
-    rw [(htm a).output_eq_of_halted (Option.isNone_iff_eq_none.mp ha.2), List.map_singleton,
-      List.singleton_inj] at ha
-    exact eBit.injective ha.1
+    have hu := runBool_eq_some_iff.mp ha
+    rw [universal_desc, Prod.mk.injEq] at hu
+    rw [(htm a).output_eq_of_halted (Option.isNone_iff_eq_none.mp hu.2), List.map_singleton,
+      List.singleton_inj] at hu
+    exact eBit.injective hu.1
   refine ⟨B true, B false, hBP true, hBP false,
     fun a ha => by simpa [indicator] using hBind ha,
     fun a ha => by simpa [indicator] using hBind ha, mem_SPARSE_of_subset ?_ hS⟩
   intro x hx hhaltp
   have hhalt : (tm.runFrom (tm.initCfg (enc x)) (c * ((enc x).length + 1) ^ d)).Halted :=
     runFrom_eq_of_halt tm _ (hcd _) hhaltp ▸ hhaltp
-  have hmem : x ∈ B (indicator A x) := by
-    simpa only [B, Set.mem_ofPred_eq, universal_desc, (htm x).output_eq_of_halted hhalt,
+  have hmem : x ∈ B (indicator A x) := runBool_eq_some_iff.mpr <| by
+    simpa only [universal_desc, (htm x).output_eq_of_halted hhalt,
       List.map_singleton, Prod.mk.injEq, true_and] using Option.isNone_iff_eq_none.mpr hhalt
   cases hb : indicator A x
   · exact hx (.inr (hb ▸ hmem))
@@ -505,16 +503,37 @@ end CoreDensityGeneral
 namespace DenseCore
 
 open Ladner
-open Cslib.ForMathlib.List (courseOfValues courseOfValues_succ courseOfValues_eq
-  length_courseOfValues)
+open Cslib.ForMathlib.List (courseOfValues courseOfValues_eq length_courseOfValues)
+
+private def req (e : ℕ) : Set (List Bool) :=
+  {w | runIndexed e w (clock e w.length) = ([eBit true], true)}
+
+private theorem req_mem_P (e : ℕ) : req e ∈ P encBits := by
+  refine ⟨fun w => decide (runIndexed e w (clock e w.length) = ([eBit true], true)), ?_,
+    fun w => by simp [req]⟩
+  fun_prop [clock]
+
+private theorem exists_req_eq {B : Set (List Bool)} (hB : B ∈ P encBits) (N : ℕ) :
+    ∃ e, N ≤ e ∧ req e = B := by
+  obtain ⟨f, hf, e, he, hrun⟩ := exists_index_of_mem_P hB N
+  refine ⟨e, he, Set.ext fun w => ?_⟩
+  simp [req, hrun w, ← hf w, eBit.injective.eq_iff]
 
 private def reqTarget (A : Set (List Bool)) (q : ℕ) : Prop :=
-  if q % 2 = 1 then RecursiveCore.requirement (q / 2) ⊆ A
-  else RecursiveCore.requirement (q / 2) ⊆ Aᶜ
+  if q % 2 = 1 then req (q / 2) ⊆ A else req (q / 2) ⊆ Aᶜ
+
+private def memReq (e n : ℕ) (w : List Bool) : Bool :=
+  decide (capPow (2 * w.length + 2) e (n + 1) ≤ n) &&
+    decide (runIndexed e w (capPow (2 * w.length + 2) e (n + 1)) = ([eBit true], true))
+
+private theorem memReq_iff {e n : ℕ} {w : List Bool} :
+    memReq e n w = true ↔ clock e w.length ≤ n ∧ w ∈ req e := by
+  rw [memReq, capPow_gate_iff fun t => decide (runIndexed e w t = ([eBit true], true))]
+  simp [req]
 
 private def refuted (d : Desc) (q n : ℕ) : Bool :=
   (List.range n).any fun m =>
-    RecursiveCore.memReq (q / 2) n (word m) && RecursiveCore.decAt d n m (!decide (q % 2 = 1))
+    memReq (q / 2) n (word m) && decide (runBool d (word m) n = some (!decide (q % 2 = 1)))
 
 private def achieved (T : List Bool) (r : ℕ) : Bool :=
   (List.range T.length).any fun m =>
@@ -526,7 +545,7 @@ private def level (T : List Bool) : ℕ :=
 
 private def stageBit (d : Desc) (T : List Bool) : Bool :=
   (List.range (level T)).all fun q =>
-    refuted d q T.length || !RecursiveCore.memReq (q / 2) T.length (word T.length)
+    refuted d q T.length || !memReq (q / 2) T.length (word T.length)
 
 private def table (d : Desc) (n : ℕ) : List Bool := courseOfValues (stageBit d) n
 
@@ -535,11 +554,15 @@ private def selects (d : Desc) (n : ℕ) : Bool := stageBit d (table d n)
 /-- **The `E`-decidable dense core**: all bit strings selected by their stage. -/
 def selected (d : Desc) : Set (List Bool) := {w | selects d (index w) = true}
 
+private theorem computableInPolyTime_memReq :
+    ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => memReq p.1 p.2.1 p.2.2)
+      (encProd encUnary (encProd encUnary encBits)) encBool := by
+  fun_prop [memReq]
+
 private theorem computableInPolyTime_refuted (d : Desc) :
     ComputableInPolyTime (fun p : ℕ × ℕ => refuted d p.1 p.2)
       (encProd encUnary encUnary) encBool := by
-  have h1 := RecursiveCore.computableInPolyTime_decAt d
-  have h2 := RecursiveCore.computableInPolyTime_memReq
+  have h2 := computableInPolyTime_memReq
   fun_prop [refuted]
 
 private theorem computableInPolyTime_achieved :
@@ -556,7 +579,7 @@ private theorem computableInPolyTime_stageBit (d : Desc) :
     ComputableInPolyTime (stageBit d) encBits encBool := by
   have h1 := computableInPolyTime_level
   have h2 := computableInPolyTime_refuted d
-  have h3 := RecursiveCore.computableInPolyTime_memReq
+  have h3 := computableInPolyTime_memReq
   fun_prop [stageBit]
 
 private theorem computableInPolyTime_table (d : Desc) :
@@ -703,7 +726,7 @@ private theorem exists_ge_level_of_notMem_SPARSE (hns : selected d ∉ SPARSE en
 
 private theorem selects_eq_true_iff {n : ℕ} : selects d n = true ↔
     ∀ q < level (table d n),
-      refuted d q n = true ∨ RecursiveCore.memReq (q / 2) n (word n) = false := by
+      refuted d q n = true ∨ memReq (q / 2) n (word n) = false := by
   simp only [selects, stageBit, length_table, List.all_eq_true, List.mem_range, Bool.or_eq_true,
     Bool.not_eq_true']
 
@@ -718,7 +741,10 @@ private theorem isDecidable_of_runBool
   have hex : ∃ t, (runBool d w t).isSome := ⟨T, by simp [hT T le_rfl]⟩
   refine ⟨Nat.find hex, fun s hs => Option.not_isSome_iff_eq_none.mp (Nat.find_min hex hs), ?_⟩
   obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (Nat.find_spec hex)
-  simpa [RecursiveCore.runBool_sound_of_complete hc hb] using hb
+  have hbind : b = indicator A w :=
+    Option.some.inj ((runBool_mono (le_max_left _ T) hb).symm.trans
+      (hT (max _ T) (le_max_right _ T)))
+  simpa [hbind] using hb
 
 private theorem not_reqTarget_of_refuted
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) {q n : ℕ}
@@ -726,9 +752,12 @@ private theorem not_reqTarget_of_refuted
   intro ht
   obtain ⟨m, -, hm⟩ := List.any_eq_true.mp h
   obtain ⟨hm₁, hm₂⟩ := Bool.and_eq_true_iff.mp hm
-  have hwm : word m ∈ RecursiveCore.requirement (q / 2) := (RecursiveCore.memReq_iff.mp hm₁).2
-  have hdec : (!decide (q % 2 = 1)) = indicator A (word m) :=
-    RecursiveCore.runBool_sound_of_complete hc (RecursiveCore.decAt_eq_true_iff.mp hm₂)
+  have hwm : word m ∈ req (q / 2) := (memReq_iff.mp hm₁).2
+  have hdec : (!decide (q % 2 = 1)) = indicator A (word m) := by
+    obtain ⟨T, hT⟩ := hc (word m)
+    exact Option.some.inj
+      ((runBool_mono (le_max_left n T) (of_decide_eq_true hm₂)).symm.trans
+        (hT (max n T) (le_max_right n T)))
   unfold reqTarget at ht
   by_cases hmod : q % 2 = 1
   · simp only [hmod, ↓reduceIte] at ht
@@ -741,7 +770,7 @@ private theorem not_reqTarget_of_refuted
 private theorem exists_refuted
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) {q : ℕ}
     (h : ¬ reqTarget A q) : ∃ N, ∀ n ≥ N, refuted d q n = true := by
-  have hex : ∃ w ∈ RecursiveCore.requirement (q / 2), indicator A w = !decide (q % 2 = 1) := by
+  have hex : ∃ w ∈ req (q / 2), indicator A w = !decide (q % 2 = 1) := by
     unfold reqTarget at h
     split_ifs at h with hmod
     · obtain ⟨w, hw, hwA⟩ := Set.not_subset.mp h
@@ -752,8 +781,8 @@ private theorem exists_refuted
   obtain ⟨T, hT⟩ := hc w
   refine ⟨T + index w + 1 + clock (q / 2) w.length, fun n hn => List.any_eq_true.mpr
     ⟨index w, List.mem_range.mpr (by omega), ?_⟩⟩
-  rw [Bool.and_eq_true, word_index, RecursiveCore.memReq_iff]
-  refine ⟨⟨by omega, hwB⟩, RecursiveCore.decAt_eq_true_iff.mpr ?_⟩
+  rw [Bool.and_eq_true, word_index, memReq_iff]
+  refine ⟨⟨by omega, hwB⟩, decide_eq_true ?_⟩
   simpa only [word_index, hind] using hT n (by omega)
 
 /-- **When `A ∉ APT`, the delayed-diagonalization core is not sparse.** -/
@@ -766,15 +795,15 @@ theorem notMem_SPARSE_selected
   choose! Nr hNr using fun q (hq : ¬ reqTarget A q) => exists_refuted hc hq
   let N := (Finset.range R).sup Nr
   let B₁ := ((Finset.range R).filter fun q => q % 2 = 1 ∧ reqTarget A q).sup
-    fun q => RecursiveCore.requirement (q / 2)
+    fun q => req (q / 2)
   let B₀ := ((Finset.range R).filter fun q => q % 2 ≠ 1 ∧ reqTarget A q).sup
-    fun q => RecursiveCore.requirement (q / 2)
+    fun q => req (q / 2)
   have hB₁P : B₁ ∈ P encBits :=
     Finset.sup_mem (P encBits) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2) _ _
-      fun q _ => RecursiveCore.requirement_mem_P (q / 2)
+      fun q _ => req_mem_P (q / 2)
   have hB₀P : B₀ ∈ P encBits :=
     Finset.sup_mem (P encBits) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2) _ _
-      fun q _ => RecursiveCore.requirement_mem_P (q / 2)
+      fun q _ => req_mem_P (q / 2)
   have hB₁sub : B₁ ⊆ A := Finset.sup_le fun q hq => by
     obtain ⟨-, hmod, ht⟩ := Finset.mem_filter.mp hq
     simpa [reqTarget, hmod] using ht
@@ -789,12 +818,12 @@ theorem notMem_SPARSE_selected
       have hqR : q < R := hq.trans_le (hR (index w))
       by_cases ht : reqTarget A q
       · right
-        rw [word_index, Bool.eq_false_iff, Ne, RecursiveCore.memReq_iff]
+        rw [word_index, Bool.eq_false_iff, Ne, memReq_iff]
         rintro ⟨-, hwm⟩
         by_cases hmod : q % 2 = 1
-        · exact hw (.inl (Finset.le_sup (f := fun q => RecursiveCore.requirement (q / 2))
+        · exact hw (.inl (Finset.le_sup (f := fun q => req (q / 2))
             (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hqR, hmod, ht⟩) hwm))
-        · exact hw (.inr (Finset.le_sup (f := fun q => RecursiveCore.requirement (q / 2))
+        · exact hw (.inr (Finset.le_sup (f := fun q => req (q / 2))
             (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hqR, hmod, ht⟩) hwm))
       · left
         exact hNr q ht (index w) ((Finset.le_sup (f := Nr) (Finset.mem_range.mpr hqR)).trans
@@ -812,11 +841,11 @@ theorem isComplexityCore_selected
   classical
   have hns := notMem_SPARSE_selected hc hA
   refine isComplexityCore_iff.mpr fun B hB hBA => ?_
-  obtain ⟨e, -, rfl⟩ := RecursiveCore.exists_requirement_eq hB 0
-  let q := if RecursiveCore.requirement e ⊆ A then 2 * e + 1 else 2 * e
+  obtain ⟨e, -, rfl⟩ := exists_req_eq hB 0
+  let q := if req e ⊆ A then 2 * e + 1 else 2 * e
   have hq_div : q / 2 = e := by dsimp only [q]; split_ifs <;> omega
   have hqt : reqTarget A q := by
-    by_cases h1 : RecursiveCore.requirement e ⊆ A
+    by_cases h1 : req e ⊆ A
     · have hqeq : q = 2 * e + 1 := by simp [q, h1]
       have hmod : q % 2 = 1 := by omega
       simpa [reqTarget, hmod, hq_div] using h1
@@ -837,7 +866,7 @@ theorem isComplexityCore_selected
   · exact not_reqTarget_of_refuted hc href hqt
   · have hlt := hL w.length hw.1
     have hidx := word_index w ▸ two_pow_length_word_le (index w)
-    rw [hq_div, word_index, Bool.eq_false_iff, Ne, RecursiveCore.memReq_iff] at hmem
+    rw [hq_div, word_index, Bool.eq_false_iff, Ne, memReq_iff] at hmem
     exact hmem ⟨by omega, hwB⟩
 
 end Correctness

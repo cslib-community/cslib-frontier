@@ -430,7 +430,7 @@ role `1`'s share `v` directly on both-honest `computeMul` (storing `(v ^^ (a && 
   | .computeMul mId corruptShare =>
     if mId < s.cap then
       let slot := s.mulSlots mId
-      if slot.shares.isNone && !(slot.aborted 0 && slot.aborted 1) then
+      if slot.shares.isNone && s.canComputeMul slot then
         match slot.req 0, slot.req 1 with
         | some sp0, some sp1 =>
           if sp0 = sp1 then
@@ -1232,9 +1232,10 @@ theorem simRun_forCorrupt {n : ℕ} (cap : ℕ → ℕ) (C : Finset (Fin n))
 /-- Initial state distribution of the ideal execution machine. -/
 theorem eval_ideal_init {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin n)) :
     (execMachine (fAuthGMW n cap).toProtocol (authGMWSim n cap) κ C).init.eval =
-      PMF.pure (initState n κ (cap κ) C, ({ cap := cap κ } : AuthGMWState n)) := by
-  change ((pure ({ cap := cap κ } : AuthGMWState n) : ProbComp _) >>= fun sF =>
-    (pure (initState n κ (cap κ) C) : ProbComp _) >>= fun sS => pure (sS, sF)).eval = _
+      PMF.pure (initState n κ (cap κ) C,
+        ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState n)) := by
+  change ((pure ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState n) : ProbComp _) >>=
+    fun sF => (pure (initState n κ (cap κ) C) : ProbComp _) >>= fun sS => pure (sS, sF)).eval = _
   simp only [pure_bind, ProbComp.eval_pure]
 
 /-- Closed evaluation of the ideal execution machine on a party-port input. -/

@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Computational.RSAUnitInversion.Concrete
 public import CslibFrontier.Crypto.Computational.StrongRSA.Concrete
 public import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.RSA
 import CslibFrontier.Crypto.Game.Linear
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -31,18 +30,24 @@ order refutations:
 * **Finite-control standard-RSA transfers (`rsaUnitInversionGame`, `rsaInversionGame`):**
   `exists_withinRSAInversionControl_positionBindingToRSA` lifts every
   `WithinPositionBindingControl n B A` adversary through `positionBindingToRSA primes A` with
-  `ControlTime.keepPrepPostControlProfile` overheads, giving the `Game.SuccWithin` transfer
-  `succWithin_positionBindingGame_of_rsaUnitControlWithin` (with `(primes n).length` factor), the
-  per-adversary concrete `ControlProfile` transfers from `Game.SuccWithin`
+  `ControlTime.keepPrepPostControlProfile` overheads (and composes with
+  `exists_withinRSAInversionControl_unitRSAToRSA` for
+  `unitRSAToRSA (positionBindingToRSA primes A)`), giving the `Game.SuccWithin` transfers
+  `succWithin_positionBindingGame_of_rsaUnitControlWithin` and
+  `succWithin_positionBindingGame_of_rsaControlWithin` (overheads hoisted ahead of `gen` and
+  `εRSA`, with `(primes n).length` factor), the per-PPT-adversary existential-profile corollaries
   (`succProbability_positionBindingGame_le_of_rsaUnitControlWithin`,
-  `succProbability_positionBindingGame_le_of_rsaControlWithin`), asymptotic recovery
+  `succProbability_positionBindingGame_le_of_rsaControlWithin`, with `B` hoisted ahead of `gen`
+  and `εRSA` and linked via `WithinRSAInversionControl`), asymptotic recovery
   (`positionBinding_of_rsaUnitControlWithin`, `positionBinding_of_rsaControlWithin`), and the exact
   `< 1` threshold `rsaVCConcreteError_lt_one_iff`.
 * **Tight finite-control Strong-RSA transfers (`strongRSAGame`):**
   `exists_withinStrongRSAControl_positionBindingToStrongRSA` lifts `WithinPositionBindingControl`
   through `positionBindingToStrongRSA primes A`, yielding the lossless factor-`1` concrete
-  `Game.SuccWithin` transfer `succWithin_positionBindingGame_of_strongRSAControlWithin`,
-  `succProbability_positionBindingGame_le_of_strongRSAControlWithin`, and asymptotic recovery
+  `Game.SuccWithin` transfer `succWithin_positionBindingGame_of_strongRSAControlWithin` (overheads
+  hoisted ahead of `setup` and `εSRSA`), the per-PPT-adversary existential-profile corollary
+  `succProbability_positionBindingGame_le_of_strongRSAControlWithin` (with `B` hoisted ahead of
+  `setup` and `εSRSA` and linked via `WithinStrongRSAControl`), and asymptotic recovery
   `positionBinding_of_strongRSAControlWithin` (via `Cslib.Crypto.strongRSA_of_controlWithin` in
   `CslibFrontier/Crypto/Computational/StrongRSA/Concrete.lean`).
 * **Known-order `= 1` break and blind `1`-guess `φ(N)⁻¹` floor:**
@@ -71,6 +76,7 @@ order refutations:
 
 * `CatalanoFioreVC.exists_withinRSAInversionControl_positionBindingToRSA`,
   `CatalanoFioreVC.succWithin_positionBindingGame_of_rsaUnitControlWithin`,
+  `CatalanoFioreVC.succWithin_positionBindingGame_of_rsaControlWithin`,
   `CatalanoFioreVC.succProbability_positionBindingGame_le_of_rsaUnitControlWithin`,
   `CatalanoFioreVC.succProbability_positionBindingGame_le_of_rsaControlWithin`,
   `CatalanoFioreVC.positionBinding_of_rsaUnitControlWithin`,
@@ -146,74 +152,113 @@ theorem exists_withinRSAInversionControl_positionBindingToRSA {primes : ℕ → 
     ProbComp.eval_bind, ProbComp.eval_pure]
   exact (PMF.bind_pure_comp _ _).symm
 
-/-- **Concrete `Game.SuccWithin` position-binding bound from `rsaUnitInversionGame`:** whenever
-`primes` is polytime and yields distinct primes coprime to `desc.totient` at every `n`, every
-`WithinRSAInversionControl` bound `εRSA` on `rsaUnitInversionGame` lifts to
+/-- **Concrete `Game.SuccWithin` position-binding bound from `rsaUnitInversionGame`:** there exist
+reduction overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`) depending only on `primes` (hoisted
+ahead of `gen` and `εRSA`) such that whenever `primes n` yields distinct primes coprime to
+`desc.totient`, every `WithinRSAInversionControl` bound `εRSA` on `rsaUnitInversionGame` lifts to
 `WithinPositionBindingControl` with factor `(primes n).length` and `keepPrepPostControlProfile`
 overheads. -/
-theorem succWithin_positionBindingGame_of_rsaUnitControlWithin (gen : RSAGen)
-    {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat))
-    {εRSA : ℕ → ControlProfile → ℝ≥0}
-    (hRSA :
-      Game.SuccWithin (rsaUnitInversionGame (rsaGenWithExponents gen primes))
-        WithinRSAInversionControl εRSA)
-    (hnd : ∀ n, (primes n).Nodup) (hprimes : ∀ n, ∀ e ∈ primes n, e.Prime)
-    (hcop : ∀ n, ∀ desc ∈ (gen n).support, ∀ e ∈ primes n, Nat.Coprime e desc.totient) :
+theorem succWithin_positionBindingGame_of_rsaUnitControlWithin
+    {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat)) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin (positionBindingGame (rsaVCSetup gen primes))
-        WithinPositionBindingControl fun n B =>
-          ((primes n).length : ℝ≥0) * εRSA n (keepPrepPostControlProfile kGlue sGlue c d B) := by
+      ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaUnitInversionGame (rsaGenWithExponents gen primes))
+          WithinRSAInversionControl εRSA →
+        (∀ n, (primes n).Nodup) → (∀ n, ∀ e ∈ primes n, e.Prime) →
+        (∀ n, ∀ desc ∈ (gen n).support, ∀ e ∈ primes n, Nat.Coprime e desc.totient) →
+        Game.SuccWithin (positionBindingGame (rsaVCSetup gen primes))
+          WithinPositionBindingControl fun n B =>
+            ((primes n).length : ℝ≥0) * εRSA n (keepPrepPostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ :=
     exists_withinRSAInversionControl_positionBindingToRSA hprimes_pt
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun gen εRSA hRSA hnd hprimes hcop n B A hA => ?_⟩
   exact (succProbability_positionBindingGame_le_rsaUnitInversionGame gen primes A n (hnd n)
     (hprimes n) (hcop n)).trans (mul_le_mul_of_nonneg_left
       (hRSA n (keepPrepPostControlProfile kGlue sGlue c d B) (positionBindingToRSA primes A)
         (hlift n B A hA)) zero_le)
 
-/-- **Concrete `ControlProfile` bound from `rsaUnitInversionGame` (`rsaGenWithExponents`):** any
-uniform strict-PPT `PositionBindingAdversary` yields a single polynomially bounded `ControlProfile`
-`B` giving the bound `((primes n).length : ℝ≥0) * εRSA n B` on `positionBindingGame` (with factor
-`(primes n).length`) at every `n` satisfying distinctness, primality, and totient coprimality. -/
-theorem succProbability_positionBindingGame_le_of_rsaUnitControlWithin (gen : RSAGen)
+/-- **Concrete `Game.SuccWithin` position-binding bound from `rsaInversionGame`:** there exist
+nested reduction overheads `(k₁, s₁, c₁, d₁)` and `(k₂, s₂, c₂, d₂)`
+(`1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂`) depending only on `primes` (hoisted ahead of `gen` and
+`εRSA`) such that whenever `primes n` yields distinct primes coprime to `desc.totient`, every
+`WithinRSAInversionControl` bound `εRSA` on `rsaInversionGame` lifts to
+`WithinPositionBindingControl` with factor `(primes n).length` and composed
+`keepPrepPostControlProfile` overheads. -/
+theorem succWithin_positionBindingGame_of_rsaControlWithin
+    {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat)) :
+    ∃ k₁ s₁ c₁ d₁ k₂ s₂ c₂ d₂ : ℕ,
+      1 ≤ c₁ ∧ 1 ≤ d₁ ∧ 1 ≤ c₂ ∧ 1 ≤ d₂ ∧
+      ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen primes))
+          WithinRSAInversionControl εRSA →
+        (∀ n, (primes n).Nodup) → (∀ n, ∀ e ∈ primes n, e.Prime) →
+        (∀ n, ∀ desc ∈ (gen n).support, ∀ e ∈ primes n, Nat.Coprime e desc.totient) →
+        Game.SuccWithin (positionBindingGame (rsaVCSetup gen primes))
+          WithinPositionBindingControl fun n B =>
+            ((primes n).length : ℝ≥0) *
+              εRSA n (keepPrepPostControlProfile k₂ s₂ c₂ d₂
+                (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B)) := by
+  obtain ⟨k₁, s₁, c₁, d₁, hc₁, hd₁, hlift₁⟩ :=
+    exists_withinRSAInversionControl_positionBindingToRSA hprimes_pt
+  obtain ⟨k₂, s₂, c₂, d₂, hc₂, hd₂, hlift₂⟩ := exists_withinRSAInversionControl_unitRSAToRSA
+  refine ⟨k₁, s₁, c₁, d₁, k₂, s₂, c₂, d₂, hc₁, hd₁, hc₂, hd₂,
+    fun gen εRSA hRSA hnd hprimes hcop n B A hA => ?_⟩
+  exact (succProbability_positionBindingGame_le_rsaInversionGame gen primes A n (hnd n)
+    (hprimes n) (hcop n)).trans (mul_le_mul_of_nonneg_left
+      (hRSA n _ (unitRSAToRSA (positionBindingToRSA primes A)) (hlift₂ n _ _ (hlift₁ n B A hA)))
+      zero_le)
+
+/-- **Per-PPT-adversary existential-profile corollary from `rsaUnitInversionGame`
+(`rsaGenWithExponents`):** for any polytime `primes` and uniform strict-PPT
+`PositionBindingAdversary` `A`, there exists a single polynomially bounded `ControlProfile` `B`
+certifying `WithinRSAInversionControl` for `positionBindingToRSA primes A` everywhere (fixed
+ahead of `gen` and `εRSA`), giving the bound `((primes n).length : ℝ≥0) * εRSA n B` on
+`positionBindingGame` at every `n` satisfying distinctness, primality, and totient coprimality.
+For the adversary-independent finite-control transfer, see
+`succWithin_positionBindingGame_of_rsaUnitControlWithin`. -/
+theorem succProbability_positionBindingGame_le_of_rsaUnitControlWithin
     {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat))
-    {εRSA : ℕ → ControlProfile → ℝ≥0}
-    (hRSA :
-      Game.SuccWithin (rsaUnitInversionGame (rsaGenWithExponents gen primes))
-        WithinRSAInversionControl εRSA)
     {A : PositionBindingAdversary} (hA : A.IsPPT) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n : ℕ, (primes n).Nodup → (∀ e ∈ primes n, e.Prime) →
-        (∀ desc ∈ (gen n).support, ∀ e ∈ primes n, Nat.Coprime e desc.totient) →
-        Game.succProbability (positionBindingGame (rsaVCSetup gen primes) A n) ≤
-          ((primes n).length : ℝ≥0) * εRSA n B := by
+      (∀ n, WithinRSAInversionControl n B (positionBindingToRSA primes A)) ∧
+      ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaUnitInversionGame (rsaGenWithExponents gen primes))
+          WithinRSAInversionControl εRSA →
+        ∀ n : ℕ, (primes n).Nodup → (∀ e ∈ primes n, e.Prime) →
+          (∀ desc ∈ (gen n).support, ∀ e ∈ primes n, Nat.Coprime e desc.totient) →
+          Game.succProbability (positionBindingGame (rsaVCSetup gen primes) A n) ≤
+            ((primes n).length : ℝ≥0) * εRSA n B := by
   obtain ⟨B, hB, hw⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_positionBindingToRSA hprimes_pt hA)
-  refine ⟨B, hB, fun n hnd hpr hcop => ?_⟩
+  refine ⟨B, hB, hw, fun gen εRSA hRSA n hnd hpr hcop => ?_⟩
   exact (succProbability_positionBindingGame_le_rsaUnitInversionGame gen primes A n hnd hpr
     hcop).trans (mul_le_mul_of_nonneg_left
       (hRSA n B (positionBindingToRSA primes A) (hw n)) zero_le)
 
-/-- **Concrete `ControlProfile` bound from `rsaInversionGame` (`rsaGenWithExponents`):** lifts any
-uniform strict-PPT adversary `A` through `unitRSAToRSA (positionBindingToRSA primes A)`, yielding
-the bound `((primes n).length : ℝ≥0) * εRSA n B` (with factor `(primes n).length`) at every `n`
-satisfying distinctness, primality, and totient coprimality. -/
-theorem succProbability_positionBindingGame_le_of_rsaControlWithin (gen : RSAGen)
+/-- **Per-PPT-adversary existential-profile corollary from `rsaInversionGame`
+(`rsaGenWithExponents`):** for any polytime `primes` and uniform strict-PPT
+`PositionBindingAdversary` `A`, there exists a single polynomially bounded `ControlProfile` `B`
+certifying `WithinRSAInversionControl` for `unitRSAToRSA (positionBindingToRSA primes A)`
+everywhere (fixed ahead of `gen` and `εRSA`), giving the bound
+`((primes n).length : ℝ≥0) * εRSA n B` on `positionBindingGame` at every `n` satisfying
+distinctness, primality, and totient coprimality. For the adversary-independent finite-control
+transfer, see `succWithin_positionBindingGame_of_rsaControlWithin`. -/
+theorem succProbability_positionBindingGame_le_of_rsaControlWithin
     {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat))
-    {εRSA : ℕ → ControlProfile → ℝ≥0}
-    (hRSA :
-      Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen primes))
-        WithinRSAInversionControl εRSA)
     {A : PositionBindingAdversary} (hA : A.IsPPT) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n : ℕ, (primes n).Nodup → (∀ e ∈ primes n, e.Prime) →
-        (∀ desc ∈ (gen n).support, ∀ e ∈ primes n, Nat.Coprime e desc.totient) →
-        Game.succProbability (positionBindingGame (rsaVCSetup gen primes) A n) ≤
-          ((primes n).length : ℝ≥0) * εRSA n B := by
+      (∀ n, WithinRSAInversionControl n B (unitRSAToRSA (positionBindingToRSA primes A))) ∧
+      ∀ (gen : RSAGen) {εRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (rsaInversionGame (rsaGenWithExponents gen primes))
+          WithinRSAInversionControl εRSA →
+        ∀ n : ℕ, (primes n).Nodup → (∀ e ∈ primes n, e.Prime) →
+          (∀ desc ∈ (gen n).support, ∀ e ∈ primes n, Nat.Coprime e desc.totient) →
+          Game.succProbability (positionBindingGame (rsaVCSetup gen primes) A n) ≤
+            ((primes n).length : ℝ≥0) * εRSA n B := by
   obtain ⟨B, hB, hw⟩ :=
     exists_withinControlProfile_of_isPPTOn
       (isPPT_unitRSAToRSA (isPPT_positionBindingToRSA hprimes_pt hA))
-  refine ⟨B, hB, fun n hnd hpr hcop => ?_⟩
+  refine ⟨B, hB, hw, fun gen εRSA hRSA n hnd hpr hcop => ?_⟩
   exact (succProbability_positionBindingGame_le_rsaInversionGame gen primes A n hnd hpr
     hcop).trans (mul_le_mul_of_nonneg_left
       (hRSA n B (unitRSAToRSA (positionBindingToRSA primes A)) (hw n)) zero_le)
@@ -299,40 +344,46 @@ theorem exists_withinStrongRSAControl_positionBindingToStrongRSA {primes : ℕ �
     ProbComp.eval_pure]
   exact (PMF.bind_pure_comp _ _).symm
 
-/-- **Lossless concrete `Game.SuccWithin` position-binding bound from `strongRSAGame`:** preserves
-the Strong-RSA bound `εSRSA` without the `(primes n).length` security loss. -/
-theorem succWithin_positionBindingGame_of_strongRSAControlWithin (setup : ℕ → PMF GUOParams)
-    {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat))
-    {εSRSA : ℕ → ControlProfile → ℝ≥0}
-    (hSRSA : Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA)
-    (hnd : ∀ n, (primes n).Nodup) (hprimes : ∀ n, ∀ e ∈ primes n, e.Prime) :
+/-- **Lossless concrete `Game.SuccWithin` position-binding bound from `strongRSAGame`:** there
+exist reduction overheads `(kGlue, sGlue, c, d)` (`1 ≤ c ∧ 1 ≤ d`) depending only on `primes`
+(hoisted ahead of `setup` and `εSRSA`) preserving any Strong-RSA bound `εSRSA` without the
+`(primes n).length` security loss. -/
+theorem succWithin_positionBindingGame_of_strongRSAControlWithin
+    {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat)) :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      Game.SuccWithin (positionBindingGame (guoVCSetup setup primes))
-        WithinPositionBindingControl fun n B =>
-          εSRSA n (keepPrepPostControlProfile kGlue sGlue c d B) := by
+      ∀ (setup : ℕ → PMF GUOParams) {εSRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA →
+        (∀ n, (primes n).Nodup) → (∀ n, ∀ e ∈ primes n, e.Prime) →
+        Game.SuccWithin (positionBindingGame (guoVCSetup setup primes))
+          WithinPositionBindingControl fun n B =>
+            εSRSA n (keepPrepPostControlProfile kGlue sGlue c d B) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hlift⟩ :=
     exists_withinStrongRSAControl_positionBindingToStrongRSA hprimes_pt
-  refine ⟨kGlue, sGlue, c, d, hc, hd, fun n B A hA => ?_⟩
+  refine ⟨kGlue, sGlue, c, d, hc, hd, fun setup εSRSA hSRSA hnd hprimes n B A hA => ?_⟩
   exact (succProbability_positionBindingGame_le_strongRSAGame setup primes A n (hnd n)
     (hprimes n)).trans (hSRSA n (keepPrepPostControlProfile kGlue sGlue c d B)
       (positionBindingToStrongRSA primes A) (hlift n B A hA))
 
-/-- **Lossless concrete `ControlProfile` bound from `strongRSAGame`:** every uniform strict-PPT
-`PositionBindingAdversary` gets a `PolynomiallyBounded` `ControlProfile` `B` with bound
-`εSRSA n B` whenever `primes n` consists of distinct primes. -/
+/-- **Per-PPT-adversary lossless existential-profile corollary from `strongRSAGame`:** for any
+polytime `primes` and uniform strict-PPT `PositionBindingAdversary` `A`, there exists a single
+polynomially bounded `ControlProfile` `B` certifying `WithinStrongRSAControl` for
+`positionBindingToStrongRSA primes A` everywhere (fixed ahead of `setup` and `εSRSA`), giving the
+lossless bound `εSRSA n B` whenever `primes n` consists of distinct primes. For the
+adversary-independent finite-control transfer, see
+`succWithin_positionBindingGame_of_strongRSAControlWithin`. -/
 theorem succProbability_positionBindingGame_le_of_strongRSAControlWithin
-    (setup : ℕ → PMF GUOParams) {primes : ℕ → List ℕ}
-    (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat))
-    {εSRSA : ℕ → ControlProfile → ℝ≥0}
-    (hSRSA : Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA)
+    {primes : ℕ → List ℕ} (hprimes_pt : ComputableInPolyTime primes encUnary (encList encNat))
     {A : PositionBindingAdversary} (hA : A.IsPPT) :
     ∃ B : ControlProfile, PolynomiallyBounded B.profile ∧
-      ∀ n : ℕ, (primes n).Nodup → (∀ e ∈ primes n, e.Prime) →
-        Game.succProbability (positionBindingGame (guoVCSetup setup primes) A n) ≤
-          εSRSA n B := by
+      (∀ n, WithinStrongRSAControl n B (positionBindingToStrongRSA primes A)) ∧
+      ∀ (setup : ℕ → PMF GUOParams) {εSRSA : ℕ → ControlProfile → ℝ≥0},
+        Game.SuccWithin (strongRSAGame setup) WithinStrongRSAControl εSRSA →
+        ∀ n : ℕ, (primes n).Nodup → (∀ e ∈ primes n, e.Prime) →
+          Game.succProbability (positionBindingGame (guoVCSetup setup primes) A n) ≤
+            εSRSA n B := by
   obtain ⟨B, hB, hw⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_positionBindingToStrongRSA hprimes_pt hA)
-  refine ⟨B, hB, fun n hnd hpr => ?_⟩
+  refine ⟨B, hB, hw, fun setup εSRSA hSRSA n hnd hpr => ?_⟩
   exact (succProbability_positionBindingGame_le_strongRSAGame setup primes A n hnd hpr).trans
     (hSRSA n B (positionBindingToStrongRSA primes A) (hw n))
 
@@ -355,7 +406,7 @@ coprime to `e₀`, `knownOrderEquivocator u` wins with probability at least `(se
 theorem succProbability_positionBindingGame_knownOrderEquivocator_ge
     (setup : ℕ → PMF GUOParams) (primes : ℕ → List ℕ) (u : ℕ → PublicParams → ℕ)
     (n : ℕ) (p₀ : GUOParams) (hpos : 0 < (primes n).length) (he1 : 1 < (primes n)[0]'hpos)
-    (hN : 0 < p₀.modulus)
+    (hN : 1 < p₀.modulus)
     (hag : p₀.base ^ u n (derivePublicParams p₀.modulus p₀.base (primes n)) ≡ 1 [MOD p₀.modulus])
     (hcop :
       Nat.Coprime ((primes n)[0]'hpos) (u n (derivePublicParams p₀.modulus p₀.base (primes n)))) :
@@ -376,12 +427,12 @@ theorem succProbability_positionBindingGame_knownOrderEquivocator_ge
   · exact False.elim (hif (by simpa only [derivePublicParams, List.getD] using hv))
 
 /-- Whenever `0 < (primes n).length`, `1 < (primes n)[0]`, and every supported `(N, a)` has
-`0 < N`, `a ^ u ≡ 1 [MOD N]`, and `Nat.Coprime (primes n)[0] u`, `knownOrderEquivocator u` wins
+`1 < N`, `a ^ u ≡ 1 [MOD N]`, and `Nat.Coprime (primes n)[0] u`, `knownOrderEquivocator u` wins
 `positionBindingGame` with exact probability `1`. -/
 theorem succProbability_positionBindingGame_knownOrderEquivocator_eq_one
     (setup : ℕ → PMF GUOParams) (primes : ℕ → List ℕ) (u : ℕ → PublicParams → ℕ)
     (n : ℕ) (hpos : 0 < (primes n).length) (he1 : 1 < (primes n)[0]'hpos)
-    (hsupp : ∀ p ∈ (setup n).support, 0 < p.modulus ∧
+    (hsupp : ∀ p ∈ (setup n).support, 1 < p.modulus ∧
       p.base ^ u n (derivePublicParams p.modulus p.base (primes n)) ≡ 1 [MOD p.modulus] ∧
       Nat.Coprime ((primes n)[0]'hpos) (u n (derivePublicParams p.modulus p.base (primes n)))) :
     Game.succProbability
@@ -407,7 +458,7 @@ theorem not_positionBindingControlWithin_of_knownOrder {u : ℕ → PublicParams
       (∀ m, WithinPositionBindingControl m B (knownOrderEquivocator u)) ∧
       ∀ (setup : ℕ → PMF GUOParams) (primes : ℕ → List ℕ)
         {ε : ℕ → ControlProfile → ℝ≥0} (n : ℕ) (p₀ : GUOParams)
-        (hpos : 0 < (primes n).length), 1 < (primes n)[0]'hpos → 0 < p₀.modulus →
+        (hpos : 0 < (primes n).length), 1 < (primes n)[0]'hpos → 1 < p₀.modulus →
         p₀.base ^ u n (derivePublicParams p₀.modulus p₀.base (primes n)) ≡ 1 [MOD p₀.modulus] →
         Nat.Coprime ((primes n)[0]'hpos) (u n (derivePublicParams p₀.modulus p₀.base (primes n))) →
         ε n B < (setup n p₀).toNNReal →
@@ -430,19 +481,21 @@ whenever the sampled base is `a = 1` (equivalent to `a ≡ 1 [MOD N]` for reduce
 theorem isPPT_trivialOneEquivocator : trivialOneEquivocator.IsPPT := by
   realize_ppt [PositionBindingAdversary.IsPPT, trivialOneEquivocator]
 
-private theorem isValid_trivialOneEquivocator {N : ℕ} (hN : 0 < N) {es : List ℕ}
+private theorem isValid_trivialOneEquivocator {N : ℕ} (hN : 1 < N) {es : List ℕ}
     (hpos : 0 < es.length) (he1 : 1 < es[0]'hpos) :
     Equivocation.isValid (derivePublicParams N 1 es) ⟨1 % N, 0, 0, 1, 1 % N, 1 % N⟩ = true := by
+  have h1lt : 1 % N < N := Nat.mod_lt 1 (zero_lt_one.trans hN)
   have h1c : Nat.Coprime 1 N := Nat.coprime_one_left N
   have hmod1 : Nat.Coprime (1 % N) N := (ZMod.coprime_mod_iff_coprime 1 N).mpr h1c
   have hv₀ : verifyMod (derivePublicParams N 1 es) (1 % N) (1 % N) 0 0 = true := by
     rw [verifyMod_eq_true_iff_verify hN h1c]
-    refine ⟨hpos, hmod1, hmod1, le_rfl, ?_, Units.ext (by simp [ZMod.coe_unitOfCoprime])⟩
+    refine ⟨h1lt, h1lt, hpos, hmod1, hmod1, le_rfl, ?_,
+      Units.ext (by simp [ZMod.coe_unitOfCoprime])⟩
     dsimp only
     omega
   have hv₁ : verifyMod (derivePublicParams N 1 es) (1 % N) (1 % N) 0 1 = true := by
     rw [verifyMod_eq_true_iff_verify hN h1c]
-    refine ⟨hpos, hmod1, hmod1, by omega, ?_, Units.ext ?_⟩
+    refine ⟨h1lt, h1lt, hpos, hmod1, hmod1, by omega, ?_, Units.ext ?_⟩
     · dsimp only
       omega
     · have hu1 : ZMod.unitOfCoprime 1 h1c = (1 : (ZMod N)ˣ) :=
@@ -477,7 +530,7 @@ theorem succProbability_positionBindingGame_trivialOne_ge (gen : RSAGen) (primes
     rw [RSADesc.modulus, Nat.totient_mul ((Nat.coprime_primes desc.hp desc.hq).mpr desc.hpq),
       Nat.totient_prime desc.hp, Nat.totient_prime desc.hq]
   rw [h1]
-  have hv := isValid_trivialOneEquivocator desc.modulus_pos hpos he1
+  have hv := isValid_trivialOneEquivocator desc.modulus_gt_one hpos he1
   simp only [PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient, htot, RSADesc.totient,
     derivePublicParams, eq_comm (a := true)]
   split_ifs with hif

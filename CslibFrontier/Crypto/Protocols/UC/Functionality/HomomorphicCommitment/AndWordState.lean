@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Elem
 import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -46,24 +47,31 @@ laws, polytime certificates, and encoded-state growth bounds for downstream exte
 
 * `Cslib.Crypto.Protocols.UC.HComAndWordState.toHComAndState_hcom`,
   `HComAndWordState.toHComAndState_andSlots`, `HComAndWordState.toHComAndState_setHCom`,
-  `HComAndWordState.toHComAndState_init`: projection, update, and initial-state laws for the
-  unexposed simulation map `HComAndWordState.toHComAndState`.
+  `HComAndWordState.setBankBit`, `HComAndWordState.setBankOpened`,
+  `HComAndWordState.toHComAndState_setBankBit`, `HComAndWordState.toHComAndState_setBankOpened`,
+  `HComAndWordState.toHComAndState_init`: projection, bank-update, and initial-state laws for
+  `HComAndWordState`.
 
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.HComAndWordState.stepInput_toHComAndState`,
   `HComAndWordState.stepBackdoor_toHComAndState`: exact simulation laws.
 * `Cslib.Crypto.Protocols.UC.computable_hcomAndWord_stepInput`,
-  `computable_hcomAndWord_stepBackdoor`, `length_encHComAndWordState_setHCom_le`,
-  `length_encHComAndWordState_setBank_le`, `length_encHComAndWordState_stepInput_le`,
+  `computable_hcomAndWord_stepBackdoor`, `computable_hcomAndWord_setBankBit`,
+  `computable_hcomAndWord_setBankOpened`, `length_encHComAndWordState_setHCom_le`,
+  `length_encHComAndWordState_setBank_le`, `length_encHComAndWordState_setBankBit_le`,
+  `length_encHComAndWordState_setBankOpened_le`, `length_encHComAndWordState_stepInput_le`,
   `length_encHComAndWordState_stepBackdoor_le`,
   `length_encHComAndWordState_reply_stepInput_le`,
-  `length_encHComAndWordState_reply_stepBackdoor_le`: step polytime, encoded-state, and
-  reply growth bounds.
+  `length_encHComAndWordState_reply_stepBackdoor_le`: step polytime, bank-update, encoded-state,
+  and reply growth bounds.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fHComAndWord_eq`: exact UC execution equivalence with
   `fHComAnd`.
 * `Cslib.Crypto.Protocols.UC.fHComAndWord_isPPT`: uniform strict-PPT certificate for
   `fHComAndWord`.
+* `Cslib.Crypto.Protocols.UC.fHComAndWord_exists_linear_cert`: uniform strict-PPT certificate for
+  `corruptRouter C ((fHComAndWord cap).toProtocol κ C)` with explicit linear-in-request reply and
+  encoded-state growth bounds.
 
 ## Scope and guarantees
 
@@ -183,6 +191,42 @@ theorem HComAndWordState.toHComAndState_setHCom (s : HComAndWordState) (h : HCom
     ({ s with hcom := h } : HComAndWordState).toHComAndState =
       { s.toHComAndState with hcom := h.toHCom2State } := by
   cases s
+  rfl
+
+/-- Prepend `(id, b)` to directional commitment bank `i` of `HComAndWordState`. -/
+@[expose] def HComAndWordState.setBankBit (h : HComAndWordState) (i : Fin 2) (id : ℕ)
+    (b : Bool) : HComAndWordState :=
+  { h with hcom := h.hcom.setBankBit i id b }
+
+/-- Prepend `(ids, val)` to directional bank `i`'s opened-XOR list in `HComAndWordState`. -/
+@[expose] def HComAndWordState.setBankOpened (h : HComAndWordState) (i : Fin 2) (ids : List ℕ)
+    (val : Bool) : HComAndWordState :=
+  { h with hcom := h.hcom.setBankOpened i ids val }
+
+/-- Prepending `(id, b)` to bank `i` updates `toHComAndState.hcom.bank i` via `Function.update`. -/
+theorem HComAndWordState.toHComAndState_setBankBit (h : HComAndWordState) (i : Fin 2)
+    (id : ℕ) (b : Bool) :
+    (h.setBankBit i id b).toHComAndState =
+      { h.toHComAndState with
+        hcom := HCom2State.mk (Function.update h.toHComAndState.hcom.bank i
+          ({ h.toHComAndState.hcom.bank i with
+            bits := Function.update (h.toHComAndState.hcom.bank i).bits id (some b) })) } := by
+  rw [HComAndWordState.setBankBit, HComAndWordState.toHComAndState_setHCom,
+    toHCom2State_setBankBit]
+  rfl
+
+/-- Prepending `(ids, val)` to bank `i`'s `opened` list updates `toHComAndState.hcom.bank i` via
+`Function.update`. -/
+theorem HComAndWordState.toHComAndState_setBankOpened (h : HComAndWordState) (i : Fin 2)
+    (ids : List ℕ) (val : Bool) :
+    (h.setBankOpened i ids val).toHComAndState =
+      { h.toHComAndState with
+        hcom := HCom2State.mk (Function.update h.toHComAndState.hcom.bank i
+          ({ h.toHComAndState.hcom.bank i with
+            opened := Function.update (h.toHComAndState.hcom.bank i).opened ids
+              (some val) })) } := by
+  rw [HComAndWordState.setBankOpened, HComAndWordState.toHComAndState_setHCom,
+    toHCom2State_setBankOpened]
   rfl
 
 /-- Initial `HComAndWordState` with slot capacity `c`. -/
@@ -466,14 +510,6 @@ private theorem computable_hcomAndWord_setAndSlots :
   have hDec0 : ComputableInPolyTime (fun i : Fin 2 => decide (i = 0))
       (encFinEnum (Fin 2)) encBool := .of_finite _
   realize_ppt [HComAndWordState.setAndSlots]
-
-@[local fun_prop]
-private theorem computable_hcomAndWord_bank :
-    ComputableInPolyTime (fun p : HComAndWordState × Fin 2 => p.1.hcom.bank p.2)
-      (encProd encHComAndWordState (encFinEnum (Fin 2))) encHComWordState := by
-  have hDec0 : ComputableInPolyTime (fun i : Fin 2 => decide (i = 0))
-      (encFinEnum (Fin 2)) encBool := .of_finite _
-  realize_ppt [HCom2WordState.bank]
 
 @[local fun_prop]
 private theorem computable_hcomAndWord_slot :
@@ -824,6 +860,33 @@ theorem computable_hcomAndWord_stepBackdoor :
   · dsimp only [HComAndWordState.stepBackdoor]
     exact computable_hcomAndWord_slotMatchAbort.comp harg
 
+/-- `HComAndWordState.setBankBit` is computable in polynomial time. -/
+theorem computable_hcomAndWord_setBankBit {γ : Type} {eg : γ ↪ List Bool}
+    {h : γ → HComAndWordState} {i : γ → Fin 2} {id : γ → ℕ} {b : γ → Bool}
+    (hh : ComputableInPolyTime h eg encHComAndWordState)
+    (hi : ComputableInPolyTime i eg (encFinEnum (Fin 2)))
+    (hid : ComputableInPolyTime id eg encNat) (hb : ComputableInPolyTime b eg encBool) :
+    ComputableInPolyTime (fun x => (h x).setBankBit (i x) (id x) (b x))
+      eg encHComAndWordState := by
+  have hBank := computable_hcom2Word_setBankBit
+    (by realize_ppt : ComputableInPolyTime (fun x => (h x).hcom) eg encHCom2WordState)
+    hi hid hb
+  realize_ppt [HComAndWordState.setBankBit]
+
+/-- `HComAndWordState.setBankOpened` is computable in polynomial time. -/
+theorem computable_hcomAndWord_setBankOpened {γ : Type} {eg : γ ↪ List Bool}
+    {h : γ → HComAndWordState} {i : γ → Fin 2} {ids : γ → List ℕ} {val : γ → Bool}
+    (hh : ComputableInPolyTime h eg encHComAndWordState)
+    (hi : ComputableInPolyTime i eg (encFinEnum (Fin 2)))
+    (hids : ComputableInPolyTime ids eg (encList encNat))
+    (hval : ComputableInPolyTime val eg encBool) :
+    ComputableInPolyTime (fun x => (h x).setBankOpened (i x) (ids x) (val x))
+      eg encHComAndWordState := by
+  have hBank := computable_hcom2Word_setBankOpened
+    (by realize_ppt : ComputableInPolyTime (fun x => (h x).hcom) eg encHCom2WordState)
+    hi hids hval
+  realize_ppt [HComAndWordState.setBankOpened]
+
 private theorem length_encHComAndWordState (s : HComAndWordState) :
     (encHComAndWordState s).length =
       2 * (encHCom2WordState s.hcom).length +
@@ -847,16 +910,27 @@ theorem length_encHComAndWordState_setBank_le (h : HComAndWordState) (i : Fin 2)
     (b' : HComWordState) {d : ℕ}
     (hb : (encHComWordState b').length ≤ (encHComWordState (h.hcom.bank i)).length + d) :
     (encHComAndWordState { h with hcom := h.hcom.setBank i b' }).length ≤
-      (encHComAndWordState h).length + 4 * d := by
-  have hh2 : (encHCom2WordState (h.hcom.setBank i b')).length ≤
-      (encHCom2WordState h.hcom).length + 2 * d := by
-    dsimp only [HCom2WordState.bank, HCom2WordState.setBank] at hb ⊢
-    split_ifs at hb ⊢ <;>
-      (rw [encHCom2WordState_apply, encHCom2WordState_apply]
-       dsimp only
-       enc_len [encHCom2WordStateFields, hb])
-  have hh := length_encHComAndWordState_setHCom_le h hh2
-  omega
+      (encHComAndWordState h).length + 4 * d :=
+  (length_encHComAndWordState_setHCom_le h
+    (length_encHCom2WordState_setBank_le h.hcom i hb)).trans (by omega)
+
+/-- Encoded-state growth bound for `HComAndWordState.setBankBit`. -/
+theorem length_encHComAndWordState_setBankBit_le (h : HComAndWordState) (i : Fin 2)
+    (id : ℕ) (b : Bool) :
+    (encHComAndWordState (h.setBankBit i id b)).length ≤
+      (encHComAndWordState h).length + 32 * (encNat id).length + 40 := by
+  have hh := length_encHCom2WordState_setBankBit_le h.hcom i id b
+  rw [Nat.add_assoc] at hh
+  exact (length_encHComAndWordState_setHCom_le h hh).trans (by omega)
+
+/-- Encoded-state growth bound for `HComAndWordState.setBankOpened`. -/
+theorem length_encHComAndWordState_setBankOpened_le (h : HComAndWordState) (i : Fin 2)
+    (ids : List ℕ) (val : Bool) :
+    (encHComAndWordState (h.setBankOpened i ids val)).length ≤
+      (encHComAndWordState h).length + 32 * (encList encNat ids).length + 40 := by
+  have hh := length_encHCom2WordState_setBankOpened_le h.hcom i ids val
+  rw [Nat.add_assoc] at hh
+  exact (length_encHComAndWordState_setHCom_le h hh).trans (by omega)
 
 private theorem length_encHComAndWordState_setAndSlots_le (s : HComAndWordState)
     (sender : Fin 2) {l' : List (ℕ × AndSlotState)} {d : ℕ}
@@ -1206,17 +1280,14 @@ theorem length_encHComAndWordState_reply_stepBackdoor_le (q : HComAndBackdoor)
     dsimp only [HComAndWordState.stepBackdoor]
     cases s.slot _ _ <;> simp only [encOption_none, List.length_nil, Nat.zero_le]
 
-/-- In the word-port UC model over `(hcomAndPartyPort, hcomAndBackPort)`, `fHComAndWord cap` is
-uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
-`encNat`. -/
-theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
-    (fHComAndWord cap).IsPPT hcomAndPartyPort hcomAndBackPort := by
+private noncomputable def fHComAndWordCert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComAndWord cap).PPTCertificate hcomAndPartyPort hcomAndBackPort :=
   have hinit : ComputableInPolyTime
       (fun p : ℕ × Finset (Fin 2) => HComAndWordState.init (cap p.1))
       (encProd encUnary (encFinite (Finset (Fin 2)))) encHComAndWordState := by
     realize_ppt [HComAndWordState.init, HCom2WordState.init, HComWordState.init]
-  refine ⟨{
-    stateCodec := WordCodec.ofDecoder hcomAndWordStateDecoder
+  { stateCodec := WordCodec.ofDecoder hcomAndWordStateDecoder
     init := (isPPTOn_iff_encoded.mp hinit.isPPTOn).congr fun _ => by
       dsimp only [fHComAndWord]
       simp only [map_pure]
@@ -1247,7 +1318,62 @@ theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap 
       obtain rfl := (PMF.mem_support_pure_iff (a := _) (a' := result)).mp hres
       exact (length_encHComAndWordState_stepBackdoor_le _ s).trans (by
         dsimp only
-        omega) }⟩
+        omega) }
+
+/-- In the word-port UC model over `(hcomAndPartyPort, hcomAndBackPort)`, `fHComAndWord cap` is
+uniform strict PPT whenever `cap` is computable in polynomial time from unary `κ` to binary
+`encNat`. -/
+theorem fHComAndWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encNat) :
+    (fHComAndWord cap).IsPPT hcomAndPartyPort hcomAndBackPort :=
+  ⟨fHComAndWordCert hcap⟩
+
+/-- Uniform strict-PPT certificate for `corruptRouter C ((fHComAndWord cap).toProtocol κ C)` with
+explicit linear-in-request reply and encoded-state growth bounds for downstream
+`PPTCertificate.isPPT_comp_of_steady` consumers. -/
+theorem fHComAndWord_exists_linear_cert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ cert : PPTCertificate
+      (fun κ C => UC.corruptRouter C ((fHComAndWord cap).toProtocol κ C))
+      WordInterface.empty
+      (WordInterface.protocol hcomAndPartyPort (WordPort.sum hcomAndPartyPort hcomAndBackPort)),
+      ∀ (p : PPTParam 2) q s
+        (y : protocolSpec 2 HComAndInput HComAndOutput (RoutedNetQ 2 HComAndInput HComAndBackdoor)
+          (RoutedNetR HComAndOutput (Option HComAndOutput)) q ×
+          ((fHComAndWord cap).toProtocol p.secParam p.corrupted).State),
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            ((fHComAndWord cap).toProtocol p.secParam p.corrupted)).handle q).run s)) →
+        ((WordInterface.protocol hcomAndPartyPort
+            (WordPort.sum hcomAndPartyPort hcomAndBackPort)).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            32 * ((WordInterface.protocol hcomAndPartyPort
+              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192 ∧
+        ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length +
+            32 * ((WordInterface.protocol hcomAndPartyPort
+              (WordPort.sum hcomAndPartyPort hcomAndBackPort)).request q).length + 192 := by
+  have hparty := WordPort.computable_partyIndex (n := 2)
+    (WordPort.ofDecoder hcomAndInputDecoder hcomAndOutputDecoder)
+  refine ⟨(fHComAndWordCert hcap).toProtocol.routeCorrupt hparty, fun p q s y hy => ?_⟩
+  have hb := routeCorrupt_step_bounds ((fHComAndWord cap).toProtocol p.secParam p.corrupted)
+    p.corrupted WordInterface.empty p.replyBound hcomAndPartyPort hcomAndBackPort
+    (fun s => (encHComAndWordState s).length) (fun L => 32 * L + 192)
+    (fun _ => by omega) (by decide) hy
+    (fun i x _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fHComAndWord, StateT.run] at hr
+      rw [ProbOracleComp.sample_pure] at hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
+      exact ⟨le_trans (length_encHComAndWordState_reply_stepInput_le (i, x) s) (by omega),
+        le_trans (length_encHComAndWordState_stepInput_le (i, x) s) (by omega)⟩)
+    (fun bq _ r s' hr => by
+      dsimp only [IdealFunctionality.toProtocol, fHComAndWord, StateT.run,
+        Functor.map, StateT.map] at hr
+      rw [ProbOracleComp.sample_pure] at hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
+      exact ⟨le_trans (length_encHComAndWordState_reply_stepBackdoor_le bq s) (by omega),
+        le_trans (length_encHComAndWordState_stepBackdoor_le bq s) (by omega)⟩)
+  exact ⟨hb.1.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm),
+    hb.2.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm)⟩
 
 end Cslib.Crypto.Protocols.UC
 

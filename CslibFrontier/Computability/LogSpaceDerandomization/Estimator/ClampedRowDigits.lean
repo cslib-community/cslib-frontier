@@ -22,11 +22,15 @@ specifies these digits group by group; no procedure computes them here.
 * `ClampedRowDigits.iterate`: the retained positions and the digits of the clamped row before a
   group, from the digits of the increments.
 * `ClampedRowDigits.candidateRow`: a candidate row with the retention bits of `iterate`.
+* `ClampedRowDigits.representatives`: the representatives of the candidates of a group.
+* `ClampedRowDigits.keep`: the retention bit of a candidate of a group.
 
 ## Main results
 
 * `ClampedRowDigits.iterate_spec`: every generated retention bit passes the group's test, and the
   digits represent the clamped row and its default.
+* `ClampedRowDigits.abs_streamVal_iterate_lookup_le`: the looked-up digits of `iterate` are
+  normalized.
 * `ClampedRowDigits.iterate_congr`: the digits and the retention bits read only the enumeration of
   the candidate row.
 -/
@@ -89,7 +93,10 @@ variable {mask : Finset ι} {Δ : ℕ → ι → Fin 2 → ℝ} (X : CandidateRo
   (K b ηBits M : ℕ) (increment : ℕ → ι → Fin 2 → ℕ → Dig)
 
 open Classical in
-private noncomputable def representatives (x : ClampedRowDigits ι) (j : ℕ) : ℕ → Option ι :=
+/-- The representatives of the group `j`: the candidates (the retained positions of `x`, followed
+by the new terms of `X`) at the candidates that are representatives (`IsRep`), and none
+elsewhere. -/
+@[expose] noncomputable def representatives (x : ClampedRowDigits ι) (j : ℕ) : ℕ → Option ι :=
   let cand := candPos (CandidateRow.oldLen (compatibleCapacity K (groups M)) j) x.position
     (X.term j)
   fun c => if IsRep cand c then cand c else none
@@ -101,7 +108,10 @@ private noncomputable def representatives (x : ClampedRowDigits ι) (j : ℕ) : 
     (x.lookup (CandidateRow.oldLen (compatibleCapacity K (groups M)) j))
     increment x.defaultDigit
 
-private noncomputable def keep (x : ClampedRowDigits ι) (j c : ℕ) : Bool :=
+/-- **The retention bit** of the candidate `c` of the group `j` after the clamped row `x`: the
+retention test of `RetentionInputDigits.retains` on the input digits and the representatives of
+the group. -/
+@[expose] noncomputable def keep (x : ClampedRowDigits ι) (j c : ℕ) : Bool :=
   let n := compatibleCapacity K (groups M)
   let d := dyadicSlack (groups M) j
   let r := x.representatives X K M j
@@ -123,6 +133,37 @@ noncomputable def iterate : ℕ → ClampedRowDigits ι
     ⟨nthPos (X.count n j) (fun c => x.keep X K b ηBits M increment j c = true) r,
       v.clampedEntryDigits floor r (n j) K (X.count n j) d,
       v.clampedDefaultDigits floor r (n j) K (X.count n j) d⟩
+
+/-- Before the first group, the clamped row has no retained position and zero digits. -/
+theorem iterate_zero : iterate X K b ηBits M increment 0 =
+    ⟨fun _ => none, fun _ _ _ => zeroDig, fun _ => zeroDig⟩ := by
+  rw [iterate]
+
+/-- **The looked-up digits are normalized**: before the first group they are zero, and after a
+group the coordinates and the default are shifted and clipped to `[-1, 1]`. -/
+theorem abs_streamVal_iterate_lookup_le (j count : ℕ) (y : ι) (ν : Fin 2) :
+    |streamVal fun t => ((iterate X K b ηBits M increment j).lookup count y ν t).val| ≤ 1 := by
+  classical
+  have hz : |streamVal fun _ : ℕ => (zeroDig.val : ℤ)| ≤ 1 := by simp [streamVal, zeroDig]
+  have hclip (v : ℕ) (z : ℕ → Dig) : |streamVal fun t => (shiftClipDigit v z t).val| ≤ 1 := by
+    rw [streamVal_shiftClipDigit]
+    exact abs_shiftClipVal_le_one _ _
+  have hrow :
+      (|streamVal fun t => ((iterate X K b ηBits M increment j).defaultDigit t).val| ≤ 1) ∧
+        |streamVal fun t => ((iterate X K b ηBits M increment j).coordinate y ν t).val| ≤ 1 := by
+    rcases j with _ | j
+    · rw [iterate_zero]
+      exact ⟨hz, hz⟩
+    · rw [iterate]
+      exact ⟨hclip _ _, hclip _ _⟩
+  unfold lookup
+  cases (List.range count).find? fun i => decide ((iterate X K b ηBits M increment j).position i =
+    some y) with
+  | none =>
+    by_cases hν : ν = 0
+    · simpa only [hν, ↓reduceIte] using hrow.1
+    · simpa only [hν, ↓reduceIte] using hz
+  | some _ => exact hrow.2
 
 /-- The candidate row `X` with the retention bits computed by `iterate`. -/
 noncomputable def candidateRow : CandidateRow mask Δ :=

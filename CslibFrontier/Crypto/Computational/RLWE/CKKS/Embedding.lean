@@ -57,7 +57,12 @@ automorphism API in `CslibFrontier.Crypto.Computational.RLWE.Automorphism`:
 * `Cslib.Crypto.RLWE.CKKS.embedInt_eq_canonicalEmbedReal`,
   `Cslib.Crypto.RLWE.CKKS.embedInt_automorph_neg_one`,
   `Cslib.Crypto.RLWE.CKKS.decode_encode_error_le`,
-  `Cslib.Crypto.RLWE.CKKS.norm_embedInt_encode_sub_le`.
+  `Cslib.Crypto.RLWE.CKKS.norm_embedInt_encode_sub_le`,
+  `Cslib.Crypto.RLWE.CKKS.norm_embedInt_encode_add_sub_le_of_coeff_le`.
+* `Cslib.Crypto.RLWE.CKKS.abs_coeffs_int_le_of_approx`,
+  `Cslib.Crypto.RLWE.CKKS.norm_mul_approx_add_le`, `Cslib.Crypto.RLWE.CKKS.norm_decode_sub_le`,
+  `Cslib.Crypto.RLWE.CKKS.exists_rescale_real_error_le`: coefficient, slotwise product, decoding,
+  and rescaling error estimates shared by the single-key, RNS, and multi-key CKKS modules.
 
 ## Scope
 
@@ -714,47 +719,114 @@ theorem decode_automorph_neg_one {d : ℕ} (hd : d ≠ 0) (Δ : ℝ)
     embedInt_automorph_neg_one, star_mul', star_inv₀, Complex.star_def, Complex.conj_ofReal,
     mul_comm]
 
+/-- Unscaled encode-embedding approximation bound: for any real scale `Δ`,
+`‖σ(encode hm Δ z) j - Δ * z j‖ ≤ d / 2`. -/
+theorem norm_embedInt_encode_sub_le {m : ℕ} (hm : 1 ≤ m) (Δ : ℝ)
+    (z : Fin (2 ^ m / 2) → ℂ) (j : Fin (2 ^ m / 2)) :
+    ‖embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j‖ ≤
+      ((2 ^ m : ℕ) : ℝ) / 2 := by
+  let r : Negacyclic ℝ (2 ^ m) := (canonicalEmbedRealEquiv hm).symm z
+  let err : Negacyclic ℝ (2 ^ m) := mapPoly (Int.castRingHom ℝ) (encode hm Δ z) - Δ • r
+  have hr : canonicalEmbed (2 ^ m) (pow_ne_zero m two_ne_zero)
+      (mapPoly Complex.ofRealHom r) j = z j :=
+    congrFun ((canonicalEmbedRealEquiv hm).apply_symm_apply z) j
+  have hsub : embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j =
+      canonicalEmbed (2 ^ m) (pow_ne_zero m two_ne_zero) (mapPoly Complex.ofRealHom err) j := by
+    rw [embedInt_eq_canonicalEmbedReal, canonicalEmbedReal_apply]
+    simp only [err, map_sub, mapPoly_smul, Complex.ofRealHom_eq_coe, canonicalEmbed_smul,
+      Pi.sub_apply, Pi.smul_apply, smul_eq_mul, hr]
+  have herr_coeff : ∀ k : Fin (2 ^ m), ‖(mapPoly Complex.ofRealHom err).coeffs k‖ ≤ 1 / 2 :=
+    fun k => by
+      rw [show (mapPoly Complex.ofRealHom err).coeffs k =
+          ((((round (Δ * r.coeffs k) : ℤ) : ℝ) - Δ * r.coeffs k : ℝ) : ℂ) by
+            simp [err, encode, r],
+        Complex.norm_real, Real.norm_eq_abs, abs_sub_comm]
+      exact abs_sub_round (Δ * r.coeffs k)
+  rw [hsub]
+  exact (norm_canonicalEmbed_le _ _ _ herr_coeff j).trans_eq (by ring)
+
 /-- CKKS encode-decode approximation bound: for `Δ > 0`, encoding and immediately decoding `z`
 incurs slotwise error at most `d / (2 * Δ)`. -/
 theorem decode_encode_error_le {m : ℕ} (hm : 1 ≤ m) {Δ : ℝ} (hΔ : 0 < Δ)
     (z : Fin (2 ^ m / 2) → ℂ) (j : Fin (2 ^ m / 2)) :
     ‖decode (pow_ne_zero m two_ne_zero) Δ (encode hm Δ z) j - z j‖ ≤
       ((2 ^ m : ℕ) : ℝ) / (2 * Δ) := by
-  let r : Negacyclic ℝ (2 ^ m) := (canonicalEmbedRealEquiv hm).symm z
-  let p : Negacyclic ℤ (2 ^ m) := encode hm Δ z
-  let err : Negacyclic ℝ (2 ^ m) := mapPoly (Int.castRingHom ℝ) p - Δ • r
   have hΔC : (Δ : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hΔ.ne'
-  have hr : canonicalEmbed (2 ^ m) (pow_ne_zero m two_ne_zero)
-      (mapPoly Complex.ofRealHom r) j = z j :=
-    congrFun ((canonicalEmbedRealEquiv hm).apply_symm_apply z) j
-  have hsub : decode (pow_ne_zero m two_ne_zero) Δ p j - z j = ((Δ : ℂ)⁻¹) *
-      canonicalEmbed (2 ^ m) (pow_ne_zero m two_ne_zero) (mapPoly Complex.ofRealHom err) j := by
-    rw [decode_apply, ← embedInt_apply, embedInt_eq_canonicalEmbedReal, canonicalEmbedReal_apply]
-    simp only [err, map_sub, mapPoly_smul, Complex.ofRealHom_eq_coe, canonicalEmbed_smul,
-      Pi.sub_apply, Pi.smul_apply, smul_eq_mul, hr]
-    field_simp [hΔC]
-  have herr_coeff : ∀ k : Fin (2 ^ m), ‖(mapPoly Complex.ofRealHom err).coeffs k‖ ≤ 1 / 2 :=
-    fun k => by
-      rw [show (mapPoly Complex.ofRealHom err).coeffs k =
-          ((((round (Δ * r.coeffs k) : ℤ) : ℝ) - Δ * r.coeffs k : ℝ) : ℂ) by
-            simp [err, p, encode, r],
-        Complex.norm_real, Real.norm_eq_abs, abs_sub_comm]
-      exact abs_sub_round (Δ * r.coeffs k)
-  rw [hsub, norm_mul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ]
-  exact (mul_le_mul_of_nonneg_left (norm_canonicalEmbed_le _ _ _ herr_coeff j)
+  rw [show decode (pow_ne_zero m two_ne_zero) Δ (encode hm Δ z) j - z j = ((Δ : ℂ)⁻¹) *
+        (embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j) by
+      rw [decode_apply, ← embedInt_apply, mul_sub, inv_mul_cancel_left₀ hΔC],
+    norm_mul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ]
+  exact (mul_le_mul_of_nonneg_left (norm_embedInt_encode_sub_le hm Δ z j)
     (inv_nonneg.mpr hΔ.le)).trans_eq (by ring)
 
-/-- Unscaled encode-embedding approximation bound: `‖σ(encode hm Δ z) j - Δ * z j‖ ≤ d / 2`. -/
-theorem norm_embedInt_encode_sub_le {m : ℕ} (hm : 1 ≤ m) {Δ : ℝ} (hΔ : 0 < Δ)
-    (z : Fin (2 ^ m / 2) → ℂ) (j : Fin (2 ^ m / 2)) :
-    ‖embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j‖ ≤
-      ((2 ^ m : ℕ) : ℝ) / 2 := by
-  have hΔC : (Δ : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hΔ.ne'
-  rw [show embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z) j - (Δ : ℂ) * z j =
-      (Δ : ℂ) * (decode (pow_ne_zero m two_ne_zero) Δ (encode hm Δ z) j - z j) by
-        simp only [decode_apply, embedInt_apply]; field_simp [hΔC],
-    norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ]
-  exact (mul_le_mul_of_nonneg_left (decode_encode_error_le hm hΔ z j) hΔ.le).trans_eq
-    (by field_simp [hΔ.ne'])
+/-- Unscaled noisy-encoding approximation bound: if `|e.coeffs i| ≤ B` for every `i`, then
+`‖σ(encode hm Δ z + e) j - Δ * z j‖ ≤ d / 2 + d * B` for any real scale `Δ`. -/
+theorem norm_embedInt_encode_add_sub_le_of_coeff_le {m : ℕ} (hm : 1 ≤ m) (Δ : ℝ) {B : ℝ}
+    (z : Fin (2 ^ m / 2) → ℂ) (e : Negacyclic ℤ (2 ^ m))
+    (he : ∀ i : Fin (2 ^ m), |(e.coeffs i : ℝ)| ≤ B) (j : Fin (2 ^ m / 2)) :
+    ‖embedInt (pow_ne_zero m two_ne_zero) (encode hm Δ z + e) j - (Δ : ℂ) * z j‖ ≤
+      ((2 ^ m : ℕ) : ℝ) / 2 + ((2 ^ m : ℕ) : ℝ) * B := by
+  rw [map_add, Pi.add_apply, add_sub_right_comm]
+  exact (norm_add_le _ _).trans (add_le_add (norm_embedInt_encode_sub_le hm Δ z j)
+    (norm_embedInt_le (pow_ne_zero m two_ne_zero) e he j))
+
+/-! ### Shared Error Estimates -/
+
+/-- Coefficient bound from a slotwise approximation: for `d = 2 ^ m` (`1 ≤ m`) and `0 ≤ Δ`,
+if `‖z j‖ ≤ M` and `‖σ(v) j - Δ * z j‖ ≤ E` in every slot `j`, then every coefficient of `v`
+satisfies `|(v.coeffs k : ℝ)| ≤ Δ * M + E`. -/
+theorem abs_coeffs_int_le_of_approx {m : ℕ} (hm : 1 ≤ m) {Δ M E : ℝ} (hΔ : 0 ≤ Δ)
+    (v : Negacyclic ℤ (2 ^ m)) (z : Fin (2 ^ m / 2) → ℂ)
+    (hM : ∀ j, ‖z j‖ ≤ M)
+    (hE : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (Δ : ℂ) * z j‖ ≤ E)
+    (k : Fin (2 ^ m)) : |(v.coeffs k : ℝ)| ≤ Δ * M + E := by
+  refine abs_coeffs_int_le_of_embedInt hm v (fun j => ?_) k
+  have hpl : ‖(Δ : ℂ) * z j‖ ≤ Δ * M := by
+    simpa [abs_of_nonneg hΔ] using mul_le_mul_of_nonneg_left (hM j) hΔ
+  calc ‖embedInt (pow_ne_zero m two_ne_zero) v j‖
+      = ‖(embedInt (pow_ne_zero m two_ne_zero) v j - (Δ : ℂ) * z j) + (Δ : ℂ) * z j‖ := by
+        rw [sub_add_cancel]
+    _ ≤ E + Δ * M := (norm_add_le _ _).trans (add_le_add (hE j) hpl)
+    _ = Δ * M + E := add_comm _ _
+
+/-- Product estimate in one slot: if `x, y` are within `E₁, E₂` of `a, b` with `‖a‖ ≤ M₁`,
+`‖b‖ ≤ M₂` and `‖k‖ ≤ K`, then `‖x * y + k - a * b‖` is at most `M₁ E₂ + M₂ E₁ + E₁ E₂ + K`. -/
+theorem norm_mul_approx_add_le {a b x y k : ℂ} {M₁ M₂ E₁ E₂ K : ℝ}
+    (hM₁ : ‖a‖ ≤ M₁) (hM₂ : ‖b‖ ≤ M₂) (hE₁ : ‖x - a‖ ≤ E₁) (hE₂ : ‖y - b‖ ≤ E₂)
+    (hK : ‖k‖ ≤ K) : ‖x * y + k - a * b‖ ≤ M₁ * E₂ + M₂ * E₁ + E₁ * E₂ + K := by
+  rw [show x * y + k - a * b = a * (y - b) + b * (x - a) + (x - a) * (y - b) + k by ring]
+  exact norm_add_le_of_le (norm_add_le_of_le (norm_add_le_of_le
+    (norm_mul_le_of_le hM₁ hE₂) (norm_mul_le_of_le hM₂ hE₁))
+    (norm_mul_le_of_le hE₁ hE₂)) hK
+
+/-- Decoding estimate in one slot: for `Δ > 0`, if `‖σ(v) j - Δ * target j‖ ≤ B`, then
+`‖decode hd Δ v j - target j‖` is at most `B / Δ`. -/
+theorem norm_decode_sub_le {d : ℕ} (hd : d ≠ 0) {Δ : ℝ} (hΔ : 0 < Δ) (v : Negacyclic ℤ d)
+    (target : Fin (d / 2) → ℂ) {B : ℝ} (j : Fin (d / 2))
+    (herr : ‖embedInt hd v j - (Δ : ℂ) * target j‖ ≤ B) :
+    ‖decode hd Δ v j - target j‖ ≤ B / Δ := by
+  rw [show decode hd Δ v j - target j = ((Δ : ℂ)⁻¹) * (embedInt hd v j - (Δ : ℂ) * target j) by
+      rw [decode_apply, ← embedInt_apply, mul_sub,
+        inv_mul_cancel_left₀ (Complex.ofReal_ne_zero.mpr hΔ.ne')],
+    norm_mul, norm_inv, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hΔ, inv_mul_eq_div]
+  exact div_le_div_of_nonneg_right herr hΔ.le
+
+/-- Real form of a rescaling error: if every coefficient of `e'` is within `B` of `q' / q` times
+the corresponding coefficient of `v`, then `e' = (q' / q) • v + e_rs` over `ℝ` with
+`‖e_rs‖_∞ ≤ B` and canonical-embedding error at most `d * B`. -/
+theorem exists_rescale_real_error_le {d : ℕ} (hd : d ≠ 0) (q q' : ℕ) (e' v : Negacyclic ℤ d)
+    {B : ℚ} (hnear : ∀ i, |(e'.coeffs i : ℚ) - (q' : ℚ) / q * v.coeffs i| ≤ B) :
+    ∃ e_rs : Negacyclic ℝ d,
+      mapPoly (Int.castRingHom ℝ) e' = ((q' : ℝ) / q) • mapPoly (Int.castRingHom ℝ) v + e_rs ∧
+      (∀ i, |e_rs.coeffs i| ≤ (B : ℝ)) ∧
+      ∀ j, ‖canonicalEmbed d hd (mapPoly Complex.ofRealHom e_rs) j‖ ≤ d * (B : ℝ) := by
+  let e_rs : Negacyclic ℝ d :=
+    mapPoly (Int.castRingHom ℝ) e' - ((q' : ℝ) / q) • mapPoly (Int.castRingHom ℝ) v
+  have he (i : Fin d) : |e_rs.coeffs i| ≤ (B : ℝ) := by
+    rw [show e_rs.coeffs i = (((e'.coeffs i : ℚ) - (q' : ℚ) / q * v.coeffs i : ℚ) : ℝ) by
+      simp [e_rs], ← Rat.cast_abs]
+    exact_mod_cast hnear i
+  exact ⟨e_rs, by simp [e_rs], he,
+    fun j => norm_canonicalEmbed_le d hd _ (fun k => by simpa using he k) j⟩
 
 end Cslib.Crypto.RLWE.CKKS

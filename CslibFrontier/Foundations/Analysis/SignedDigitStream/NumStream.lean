@@ -33,10 +33,12 @@ an approximation of its value. This is a pure specification; no procedure comput
 
 ## Main results
 
-* `Cslib.SignedDigitStream.NumExpr.streamVal_digits`: the digits of a normalized expression
-  represent its value.
+* `Cslib.SignedDigitStream.NumExpr.streamVal_digits`,
+  `Cslib.SignedDigitStream.NumExpr.abs_streamVal_digits_le`: the digits of a normalized expression
+  represent its value, in `[-1, 1]`.
 * `Cslib.SignedDigitStream.streamVal_rankDigits`, `Cslib.SignedDigitStream.rankDigits_spec`: the
   rank digits represent the order statistic.
+* `Cslib.SignedDigitStream.rankDigits_zero`: the rank of zero operands is zero.
 * `Cslib.SignedDigitStream.mul_streamVal_shiftClipDigit`: shifting and clipping changes the unit.
 * `Cslib.SignedDigitStream.streamVal_unitBitDigit`, `Cslib.SignedDigitStream.streamVal_delayDigits`:
   the values of a single bit and of delayed digits.
@@ -118,6 +120,15 @@ theorem rankDigits_spec {U : ℝ} (hU : 0 ≤ U) (k count : ℕ)
   · rw [← Cslib.ForMathlib.Finset.kthLargest_map_zero (f := (U * ·))
       (fun a b hab => mul_le_mul_of_nonneg_left hab hU) (mul_zero U)]
     exact Finset.kthLargest_congr fun i hi => hval i (Finset.mem_range.mp hi)
+
+/-- The rank of zero operands is zero. -/
+theorem rankDigits_zero (k n : ℕ) :
+    rankDigits k n (fun _ _ => zeroDig) = fun _ => zeroDig := by
+  have hp : ∀ K, intPrefix (fun _ => (0 : ℤ)) K = 0 := fun K => by simp [intPrefix]
+  have hk : Finset.kthLargest k (Finset.range n) (fun _ => (0 : ℤ)) = 0 :=
+    le_antisymm (Finset.kthLargest_le le_rfl fun _ _ => le_rfl) Finset.kthLargest_nonneg
+  funext t
+  cases t <;> simp [rankDigits, ofApprox, zeroPaddedRankApprox, zeroDig, hp, hk, diffDigit, toDig]
 
 /-- The digits of a stream scaled by `2 ^ v` and clipped to `[-1, 1]`. -/
 @[expose] def shiftClipDigit (v : ℕ) (x : ℕ → Dig) : ℕ → Dig :=
@@ -320,6 +331,12 @@ theorem streamVal_digits (x : ι → ℕ → Dig) {e : NumExpr ι}
     rw [ihu hu] at h
     rw [digits, streamVal_ofApprox (abs_eval_le_one (e := recip u) ⟨hu, hmem⟩) h]
 
+/-- The digits of a valid expression have a value in `[-1, 1]`. -/
+theorem abs_streamVal_digits_le {x : ι → ℕ → Dig} {e : NumExpr ι}
+    (h : e.Valid fun i => streamVal fun j => (x i j).val) :
+    |streamVal fun j => (e.digits x j).val| ≤ 1 := by
+  rw [streamVal_digits _ h]
+  exact abs_eval_le_one h
 
 /-- The average of the leaves `s, …, s + 2 ^ w - 1`, where the leaves from `n` on are zero. -/
 @[expose] def halfSum (n : ℕ) : ℕ → ℕ → NumExpr ℕ
