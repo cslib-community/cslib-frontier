@@ -121,7 +121,13 @@ register_result "nrtv-log-bounded-divisible-order-matching-in-p" where
     polyTimeReducible_LogBoundedDivisibleOrderMatching_LPFeasibility,
     LogBoundedDivisibleOrderMatching_mem_NP_inter_coNP
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.5), 2026-12-25, at commit 5210dff60f, recorded on #22783 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#issuecomment-8087236599). \
+    The check confirmed the composition with LPFeasibility.mem_P; the chapter was not available \
+    to compare wording. Afterwards the rows of the run became LinearInequality values, which \
+    changes no statement about the source."
   scope := "O(log n) base events is formalized as LogBoundedEvents C c: 2 to the number of \
     distinct base variables is at most C (|enc O| + 1)^c, for constants C and c, on the \
     encOrderList encoding. The reduction goes to LPFeasibility, which is in P by Khachiyan's \

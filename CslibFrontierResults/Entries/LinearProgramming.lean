@@ -162,7 +162,13 @@ register_result "korte-vygen-lp-feasibility-in-p" where
     Cslib.Complexity.LPFeasibility.khachiyan_iff,
     Cslib.Complexity.LPFeasibility.khachiyan_poly
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.5), 2026-12-25, at commit 5210dff60f, recorded on #22783 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#issuecomment-8087236599). \
+    The check compared the statements with the book, read from page images. Afterwards \
+    the rows of the run became LinearInequality values, which changes no statement about \
+    the source."
   scope := "Feasibility of an integer system, the problem LPFeasibility with its signed-binary \
     encoding, where the source solves a rational linear program through Proposition 4.16. The \
     algorithm is isFeasibleFixed, the ellipsoid method on integer multiples of 2^-p, with the \
