@@ -48,9 +48,9 @@ register_result "cauchy-systematic-grs-generator" where
   review := .recorded
   scope := "Adjoining the scaled Cauchy block to the identity gives a GRS generator, and the \
     non-information block of a systematic GRS generator conversely has the scaled Cauchy form. \
-    The statements specialize to Roth's finite field and distinct finite locators. They also \
-    allow arbitrary fields, repeated parity locators, zero locators, and empty blocks. The \
-    infinity-column equivalence remains open."
+    The statements specialize to Roth's finite field and distinct finite locators, with zero \
+    available in the singly extended case. They also allow arbitrary fields, repeated parity \
+    locators, and empty blocks. The infinity-column equivalence remains open."
 
 register_result "grs-systematic-generator-entries" where
   title := "Systematic GRS generator rows have scaled Cauchy entries"

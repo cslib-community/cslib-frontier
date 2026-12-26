@@ -321,22 +321,18 @@ theorem exists_generalizedReedSolomon_eq_cauchy_systematic {k r : ℕ}
   have hv : ∀ j, v j ≠ 0 := Sum.rec (fun i => div_ne_zero (hs i) (hd₁ i))
     (fun j => div_ne_zero (ht j) (hd₂ j))
   have hRows (i : Fin k) : G i ∈ generalizedReedSolomon α v k := by
-    let p := C (v (.inl i))⁻¹ * Lagrange.basis univ x i
+    let a (j : Fin k) := (if j = i then 1 else 0) / v (.inl j)
+    let p := Lagrange.interpolate univ x a
     let w (j : Sum (Fin k) (Fin r)) := v j * p.eval (α j)
     have hp : p.degree < k := by
-      dsimp only [p]
-      rw [degree_C_mul (inv_ne_zero (hv _)), Lagrange.degree_basis hx.injOn (mem_univ i),
-        card_univ, Fintype.card_fin]
-      exact_mod_cast Nat.sub_lt (Fin.pos i) Nat.one_pos
+      simpa only [card_univ, Fintype.card_fin] using
+        Lagrange.degree_interpolate_lt (s := univ) a hx.injOn
     have hw : w ∈ generalizedReedSolomon α v k :=
       mem_generalizedReedSolomon.mpr ⟨_, eval_mem_reedSolomon α hp, rfl⟩
     have hRow (j : Fin k) : w (e j) = if j = i then 1 else 0 := by
-      change v (.inl j) * (C (v (.inl i))⁻¹ * Lagrange.basis univ x i).eval (x j) = _
-      rw [eval_mul, eval_C]
-      rcases eq_or_ne j i with rfl | hj
-      · rw [ite_eq_left (by rfl), Lagrange.eval_basis_self hx.injOn (mem_univ _), mul_one,
-          mul_inv_cancel₀ (hv _)]
-      · rw [ite_eq_right hj, Lagrange.eval_basis_of_ne hj.symm (mem_univ _), mul_zero, mul_zero]
+      change v (.inl j) * p.eval (x j) = _
+      rw [Lagrange.eval_interpolate_at_node a hx.injOn (mem_univ j)]
+      exact mul_div_cancel₀ _ (hv (.inl j))
     have hEntry (j : Fin r) : w (.inr j) = G i (.inr j) := by
       rw [generalizedReedSolomon_systematic_row_eq_cauchy (α := α) (e := e) (j := .inr j) hx
         (fun i => hv (.inl i)) hw hRow (hxy i j).symm]
@@ -353,9 +349,9 @@ theorem exists_generalizedReedSolomon_eq_cauchy_systematic {k r : ℕ}
     exact hEq ▸ hw
   have hSystematic (u : Fin k → F) (i : Fin k) :
       (G.transpose.mulVecLin u) (.inl i) = u i := by
-    simp only [Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct, Matrix.transpose_apply,
-      G, Matrix.fromCols_apply_inl, Matrix.one_apply, ite_mul, one_mul, zero_mul,
-      sum_ite_eq', mem_univ, ite_true]
+    change ((Matrix.fromCols 1 (scaledCauchy x y s t)).transpose.mulVecLin u) (.inl i) = u i
+    rw [Matrix.mulVecLin_apply, Matrix.mulVec_transpose, Matrix.vecMul_fromCols, Matrix.vecMul_one]
+    rfl
   have hInj : Function.Injective G.transpose.mulVecLin := by
     intro u w h
     funext i
