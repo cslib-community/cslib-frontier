@@ -7,9 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Fourier
 public import CslibFrontier.Computability.DecisionTree.Leaves
 public import CslibFrontier.Foundations.BooleanAnalysis.Influence
+import CslibFrontier.Computability.DecisionTree.Fourier
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.Positivity
@@ -65,7 +65,7 @@ theorem IsCompleteReadOnce.depth_eq (h : t.IsCompleteReadOnce k) : t.depth = k :
   | leaf | last => rfl
   | branch _ _ _ _ ihl ihr => simp [ihl, ihr]
 
-theorem eval_update_of_notMem_allQueries (hi : i ∉ t.allQueries) (x : ι → Bool) (b : Bool) :
+private theorem eval_update_of_notMem_allQueries (hi : i ∉ t.allQueries) (x : ι → Bool) (b : Bool) :
     t.eval (update x i b) = t.eval x :=
   t.eval_eq_of_forall_mem_queries fun j hj =>
     update_of_ne (fun (e : j = i) => hi (e ▸ t.queries_subset_allQueries x hj)) _ _
