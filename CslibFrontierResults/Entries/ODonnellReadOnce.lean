@@ -21,13 +21,9 @@ register_result "odonnell-complete-read-once-trees" where
       locator := "arXiv:2105.10386v1, §3.6, printed p. 87" }
   ]
   theorems := [
-    Cslib.DecisionTree.IsCompleteReadOnce.depth_eq,
-    Cslib.DecisionTree.IsCompleteReadOnce.expect_ne,
     Cslib.DecisionTree.IsCompleteReadOnce.influence_eq,
     Cslib.DecisionTree.influence_eq_zero_of_notMem_allQueries,
     Cslib.DecisionTree.IsCompleteReadOnce.totalInfluence_eq,
-    Cslib.DecisionTree.exists_isCompleteReadOnce,
-    Cslib.DecisionTree.IsCompleteReadOnce.filter_relevant_eq,
     Cslib.DecisionTree.exists_degree_le_card_relevant_eq
   ]
   scope := "A complete depth-k tree with distinct internal variables and opposite sibling \
