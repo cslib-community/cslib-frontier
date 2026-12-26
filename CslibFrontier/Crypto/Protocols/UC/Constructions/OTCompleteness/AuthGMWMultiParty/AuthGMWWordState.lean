@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.Bounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.NetPPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.SubPPT
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -174,20 +173,14 @@ theorem authGMWWordProtocol_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     simp only [a, PPTCertificate.hetMultiHybridWrap_growth]
     exact Nat.le_refl _
   refine hd.isPPT_comp a hsteady (compNetBudget n cap) (computable_compNetBudget n hcap)
-    fun p req s => isCostBounded_pkgMultiHybridWrap_handle (authGMWPartyPort n)
-      (authGMWSubPartyPort n) (authGMWSubNetPort n) _ (authGMWCompNetPort n)
+    fun p req s => isCostBounded_pkgMultiHybridWrap_hetMultiNet (authGMWPartyPort n)
+      (authGMWNetPort n) (authGMWSubPartyPort n) (authGMWSubNetPort n)
       (authGMWHybridWord n cap p.secParam p.corrupted) _ req s
-      (fun _ => ?_) (fun nq _ _ => ?_) (fun j sq _ hq => ?_)
-  · exact (by dsimp only [authGMWHybridWord, StateT.run]; split_ifs <;> exact .pure _ 0 :
-      OracleComp.IsCostBounded _ _ 0).mono (Nat.zero_le _)
-  · exact (isCostBounded_netHandleWord p.secParam (cap p.secParam) p.corrupted nq s).mono
-      (by dsimp only [compNetBudget]; omega)
-  · have hle : ((authGMWSubNetPort n j).query sq).length ≤
-        ((authGMWCompNetPort n).query (.sub j sq)).length := by
-      change _ ≤ (true :: encProd (encFinite (Fin (pairCount n + 1))) encBits
-        (j, (authGMWSubNetPort n j).query sq)).length
-      enc_len
-    dsimp only [compNetBudget]; rw [hq]; omega
+      (fun _ => (isCostBounded_authGMWHybridWord_party cap p.secParam p.corrupted
+        ((authGMWPartyPort n).queryDecoder.decode req.2) s).mono (Nat.zero_le _))
+      (fun nq _ _ => (isCostBounded_netHandleWord p.secParam (cap p.secParam) p.corrupted nq
+        s).mono ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)))
+      (Nat.add_le_add_right (Nat.le_add_left _ _) 1)
 
 end Cslib.Crypto.Protocols.UC
 

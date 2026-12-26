@@ -116,13 +116,14 @@ open scoped NNReal ENNReal
 @[expose, reducible] def AuthGMWOfHCom2RealR (n : ℕ) : Type :=
   RoutedNetR AuthGMWOutput (AuthGMWOfHCom2CompNetR n)
 
-/-- Subroutine network port family for `authGMWWordProtocolOfHCom2` (`multiHComRealNetPort n` at
-slot `0`, pairwise `fHComMulWord` backdoor ports on tail slots). -/
-@[expose] def authGMWSubOfHCom2NetPort (n : ℕ) [NeZero n] : (j : Fin (pairCount n + 1)) →
+/-- Subroutine network port family for `authGMWWordProtocolOfHCom2`, summing
+`authGMWSubPartyPort n` with `singleSlotPort (multiHComCompNetPort n) (fun _ => hcomMulBackPort)`
+(`multiHComRealNetPort n` at slot `0`, pairwise `fHComMulWord` backdoor ports on tail slots). -/
+@[expose] def authGMWSubOfHCom2NetPort (n : ℕ) [NeZero n] (j : Fin (pairCount n + 1)) :
     WordPort (RoutedNetQ n (AuthGMWSubIn n j) (AuthGMWOfHCom2NQ n j))
-      (RoutedNetR (AuthGMWSubOut n j) (AuthGMWOfHCom2NR n j))
-  | ⟨0, _⟩ => multiHComRealNetPort n
-  | ⟨_ + 1, _⟩ => (authGMWPairPartyPort n).sum hcomMulBackPort
+      (RoutedNetR (AuthGMWSubOut n j) (AuthGMWOfHCom2NR n j)) :=
+  (authGMWSubPartyPort n j).sum
+    (singleSlotPort (multiHComCompNetPort n) (fun _ => hcomMulBackPort) j)
 
 /-- Composed heterogeneous network port of `authGMWWordProtocolOfHCom2 n cap`. -/
 @[expose] def authGMWOfHCom2CompNetPort (n : ℕ) [NeZero n] :
@@ -140,8 +141,7 @@ the pairwise `fHComMulWord` functionalities on tail slots `e.succ`. -/
     Protocol n (AuthGMWSubIn n j) (AuthGMWSubOut n j)
       (AuthGMWOfHCom2NQ n j) (AuthGMWOfHCom2NR n j) :=
   singleSlotProto (multiHComWordProtocol n (authGMWMultiCap n cap)) fun e =>
-    Protocol.embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
-      (fHComMulWord (authGMWPairCap cap)).toProtocol
+    authGMWSubFamilyWord n cap e.succ
 
 /-- Composed `n`-party `authGMW` word-state protocol over `(fHCom2Word, fHComMulWord)`, inheriting
 the synchronous-barrier / implicit-broadcast stand-ins of `authGMWHybridWord` and
@@ -215,19 +215,15 @@ theorem authGMWWordProtocolOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ
   have hstep1 : StepPolyBounded cert1 256 1 := fun p q s y hy => by
     have h := hcert1 p q s y hy
     exact ⟨h.1.trans (by nlinarith), h.2.trans (by nlinarith)⟩
-  have hcomp := hetSessionRouter_singleSlot_isPPT_comp hsubParty
+  exact hetSessionRouter_singleSlot_isPPT_comp hsubParty
     (authGMWHybridWordCert n hcap) (authGMWHybridWordCert_growth_replyBound n hcap)
     (fun p _ => netCostBound n p.secParam (cap p.secParam))
     ((computable_netCostBound n hcap).comp (by realize_ppt))
     (fun p ⟨ch, w⟩ s => by
       cases ch with
       | inl _ =>
-        rcases hq : (authGMWPartyPort n).queryDecoder.decode w with ⟨i, x⟩
-        dsimp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
-          WordInterface.decodeQuery]
-        rw [hq]
-        dsimp only [authGMWHybridWord, StateT.run]
-        split_ifs <;> exact (OracleComp.IsCostBounded.pure _ _).mono (Nat.zero_le _)
+        exact (isCostBounded_authGMWHybridWord_party cap p.secParam p.corrupted
+          ((authGMWPartyPort n).queryDecoder.decode w) s).mono (Nat.zero_le _)
       | inr _ =>
         exact isCostBounded_netHandleWord p.secParam (cap p.secParam) p.corrupted
           ((authGMWNetPort n).queryDecoder.decode w) s)
@@ -240,31 +236,15 @@ theorem authGMWWordProtocolOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ
       rw [pow_one]
       nlinarith⟩
     fun e => hstep1.embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
-  refine Eq.subst (motive := fun P => Protocol.IsPPT (authGMWWordProtocolOfHCom2 n cap)
-      (authGMWPartyPort n) ((authGMWNetPort n).hetMultiNet P)) ?_ hcomp
-  funext j
-  rcases j with ⟨_ | _, _⟩ <;> rfl
 
 /-- Uniform strict-PPT certificate for `authGMWWordSimOfHCom2 n cap`. -/
 theorem authGMWWordSimOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     Adversary.IsPPT (authGMWWordSimOfHCom2 n cap)
-      (authGMWRealNetPort n) (authGMWOfHCom2RealNetPort n) := by
-  have hsim := Adversary.IsPPT.singleSlotSim (authGMWPartyPort n) (authGMWNetPort n)
+      (authGMWRealNetPort n) (authGMWOfHCom2RealNetPort n) :=
+  Adversary.IsPPT.singleSlotSim (authGMWPartyPort n) (authGMWNetPort n)
     (authGMWSubPartyPort n) (multiHComCompNetPort n) (multiHComBackPort n)
     (fun _ => hcomMulBackPort) (multiHComSimWord_isPPT n (computable_authGMWMultiCap n hcap))
-  have h0 : (authGMWNetPort n).hetMultiNet (fun j =>
-      (authGMWSubPartyPort n j).sum (singleSlotPort (multiHComBackPort n)
-        (fun _ => hcomMulBackPort) j)) = authGMWCompNetPort n :=
-    congrArg (WordPort.hetMultiNet (authGMWNetPort n))
-      (funext fun j => by rcases j with ⟨_ | _, _⟩ <;> rfl)
-  have h1 : (authGMWNetPort n).hetMultiNet (fun j =>
-      (authGMWSubPartyPort n j).sum (singleSlotPort (multiHComCompNetPort n)
-        (fun _ => hcomMulBackPort) j)) = authGMWOfHCom2CompNetPort n :=
-    congrArg (WordPort.hetMultiNet (authGMWNetPort n))
-      (funext fun j => by rcases j with ⟨_ | _, _⟩ <;> rfl)
-  rw [h0, h1] at hsim
-  exact hsim
 
 /-! ### UC security and concrete/asymptotic `EmulatesOn` composition -/
 
@@ -282,23 +262,21 @@ theorem advantage_authGMWWordProtocolOfHCom2_compSim_le (n : ℕ) (cap : ℕ →
       ((n * authGMWMultiCap n cap κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
   dsimp only [advantage]
   rw [exec_eq_exec_dummy (authGMWWordProtocolOfHCom2 n cap) A, exec_compSim]
-  refine (advantage_composeHetFamily_singleSlot_le (authGMWHybridWord n cap)
+  have hφ : singleSlotProto (SubIn := AuthGMWSubIn n) (SubOut := AuthGMWSubOut n)
+      (fMultiHComWord n (authGMWMultiCap n cap)).toProtocol
+      (fun e => authGMWSubFamilyWord n cap e.succ) = authGMWSubFamilyWord n cap :=
+    funext (Fin.cases rfl fun _ => rfl)
+  have hstep := advantage_composeHetFamily_singleSlot_le (authGMWHybridWord n cap)
     (multiHComWordProtocol n (authGMWMultiCap n cap))
     (fMultiHComWord n (authGMWMultiCap n cap)).toProtocol
-    (fun e => Protocol.embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
-      (fHComMulWord (authGMWPairCap cap)).toProtocol)
-    (multiHComSimWord n (authGMWMultiCap n cap)) C (absorbAdversary C A Z) κ z).trans ?_
-  let π := singleSlotProto (SubIn := AuthGMWSubIn n) (SubOut := AuthGMWSubOut n)
-    (multiHComWordProtocol n (authGMWMultiCap n cap)) fun e =>
-      Protocol.embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
-        (fHComMulWord (authGMWPairCap cap)).toProtocol
-  let φ := singleSlotProto (SubIn := AuthGMWSubIn n) (SubOut := AuthGMWSubOut n)
-    (fMultiHComWord n (authGMWMultiCap n cap)).toProtocol fun e =>
-      Protocol.embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
-        (fHComMulWord (authGMWPairCap cap)).toProtocol
+    (fun e => authGMWSubFamilyWord n cap e.succ)
+    (multiHComSimWord n (authGMWMultiCap n cap)) C (absorbAdversary C A Z) κ z
+  rw [hφ] at hstep
+  refine hstep.trans ?_
   let D : Environment n (MultiHComInput n) (MultiHComOutput n)
       (MultiHComRealQ n) (MultiHComRealR n) :=
-    hetSessionHopEnv C (authGMWHybridWord n cap) π φ
+    hetSessionHopEnv C (authGMWHybridWord n cap)
+      (authGMWSubFamilyOfHCom2 n cap) (authGMWSubFamilyWord n cap)
       (singleSlotSimFamily (multiHComSimWord n (authGMWMultiCap n cap)))
       (absorbAdversary C A Z) 0
   have h1 := (advantage_multiHComWord_compSim_le (authGMWMultiCap n cap)
@@ -494,6 +472,60 @@ private example :
     authGMWWordOfHCom2_emulatesOn_authGMWWordProtocol_dummy 1 (.const 0) (.const 0),
     authGMWWordOfHCom2_emulatesOn_authGMWProtocol_dummy 1 (.const 0) (.const 0),
     (authGMWWordOfHCom2DummyWitness 3 hcap hpb).close ∅ Z ⟨hZ, trivial⟩ draw hdraw⟩
+
+/- Off-index reply boundary on the `n = 3` (`pairCount 3 = 3`) `authGMWWordSimOfHCom2` adapter: a
+matching tail reply at `e₀.succ` preserves its encoded word (distinct from the fallback), whereas a
+reply tagged for a distinct tail session `e₁.succ` collapses under `hetNon0Reply e₀` to the silent
+encoded `none` fallback (and `singleSlotSub0ReplyBack` likewise maps `e₀.succ` to `.inl none`). -/
+private example :
+    let e₀ : Fin (pairCount 3) := ⟨0, by decide⟩
+    let e₁ : Fin (pairCount 3) := ⟨1, by decide⟩
+    let rMatch : AuthGMWRealR 3 := .inr (.inr ⟨e₀.succ, .inr .ack⟩)
+    let rMiss : AuthGMWRealR 3 := .inr (.inr ⟨e₁.succ, .inr .ack⟩)
+    let rFall : AuthGMWOfHCom2RealR 3 := .inr (.inr ⟨e₀.succ, .inl none⟩)
+    let fallWord : List Bool := true :: true :: encProd (encFinite (Fin (pairCount 3 + 1))) encBits
+      (e₀.succ, false :: (authGMWSubPartyPort 3 e₀.succ).reply none)
+    e₀.succ ≠ e₁.succ ∧
+      (authGMWOfHCom2RealNetPort 3).reply (hetNon0Reply (NR₁₀ := MultiHComCompNetR) e₀ rMatch) =
+        (authGMWRealNetPort 3).reply rMatch ∧
+      (authGMWRealNetPort 3).reply rMatch ≠ fallWord ∧
+      (authGMWOfHCom2RealNetPort 3).reply (hetNon0Reply (NR₁₀ := MultiHComCompNetR) e₀ rMiss) =
+        fallWord ∧
+      (authGMWOfHCom2RealNetPort 3).reply rFall = fallWord ∧
+      fallWord ≠ (authGMWRealNetPort 3).reply rMiss ∧
+      singleSlotSub0ReplyBack (Out := AuthGMWOutput) (NetR := AuthGMWNetR)
+        (SubOut := AuthGMWSubOut 3) (NR₂₀ := Option (MultiHComOutput 3))
+        (TailNR := fun _ => HComMulBackR) (.inr (.inr ⟨0, .inr (some .aborted)⟩)) =
+        .inr (some .aborted) ∧
+      singleSlotSub0ReplyBack (Out := AuthGMWOutput) (NetR := AuthGMWNetR)
+        (SubOut := AuthGMWSubOut 3) (NR₂₀ := Option (MultiHComOutput 3))
+        (TailNR := fun _ => HComMulBackR) rMatch = .inl none := by
+  intro e₀ e₁ rMatch rMiss rFall fallWord
+  have hne : e₀.succ ≠ e₁.succ := by decide
+  refine ⟨hne, ?_, fun h => ?_, ?_, rfl, fun h => ?_,
+    by
+      simp only [singleSlotSub0ReplyBack, hetReplyPkg, ↓reduceDIte]
+      rfl,
+    by
+      simp only [singleSlotSub0ReplyBack, hetReplyPkg, rMatch, Fin.succ_ne_zero, ↓reduceDIte]
+      rfl⟩
+  · simp only [hetNon0Reply, hetReplyPkg, rMatch, ↓reduceDIte]
+    rfl
+  · have hd := congrArg (authGMWRealNetPort 3).replyDecoder.decode h
+    change _ = (authGMWRealNetPort 3).replyDecoder.decode
+      ((authGMWRealNetPort 3).reply (.inr (.inr ⟨e₀.succ, .inl none⟩))) at hd
+    rw [(authGMWRealNetPort 3).replyDecoder.decode_enc,
+      (authGMWRealNetPort 3).replyDecoder.decode_enc] at hd
+    dsimp only [rMatch] at hd
+    cases hd
+  · simp only [hetNon0Reply, hetReplyPkg, rMiss, hne.symm, ↓reduceDIte]
+    rfl
+  · have hd := congrArg (authGMWRealNetPort 3).replyDecoder.decode h
+    change (authGMWRealNetPort 3).replyDecoder.decode
+      ((authGMWRealNetPort 3).reply (.inr (.inr ⟨e₀.succ, .inl none⟩))) = _ at hd
+    rw [(authGMWRealNetPort 3).replyDecoder.decode_enc,
+      (authGMWRealNetPort 3).replyDecoder.decode_enc] at hd
+    exact hne (congrArg Sigma.fst (Sum.inr.inj (Sum.inr.inj hd)))
 
 end Cslib.Crypto.Protocols.UC
 
