@@ -172,6 +172,37 @@ theorem sub_le_finrank_alternantCode_binary_normalized [FiniteDimensional (ZMod 
   change _ ≤ Module.finrank (ZMod 2) C at hC
   omega
 
+/-- Appending a zero locator to a narrow-sense binary BCH code's locator sequence gives
+its parity extension as a normalized alternant code [Roth2006], Example 5.9.
+The last symbol is determined by even parity, and the first `n` symbols form a
+narrow-sense BCH word of designed distance `D - 1`. -/
+theorem mem_alternantCode_binary_extended_bch_iff {n D : ℕ} (hD : 2 ≤ D)
+    (ξ : E) (c : Fin (n + 1) → ZMod 2) :
+    c ∈ alternantCode (ZMod 2) (Fin.snoc (fun i : Fin n => ξ ^ i.val) 0) 1 D ↔
+      Fin.init c ∈ bchCode (ZMod 2) n ξ 1 (D - 1) ∧
+        c (Fin.last n) = -∑ i : Fin n, c i.castSucc := by
+  rw [mem_alternantCode_binary_normalized_iff hD, bchCode_eq_alternantCode]
+  simp only [pow_one, alternantCode, mem_subfieldSubcode,
+    mem_parityCheckCode_grsParityCheck, Fin.sum_univ_castSucc, Pi.mul_apply, Fin.snoc_castSucc,
+    Fin.snoc_last, mul_zero, zero_mul, add_zero, Fin.init_def, eq_neg_iff_add_eq_zero]
+  rw [add_comm (c (Fin.last n))]
+  exact and_comm
+
+-- Extending the length-one full BCH code appends the same bit.
+private example :
+    (1 : Fin 2 → ZMod 2) ∈
+      alternantCode (ZMod 2) (Fin.snoc (fun _ : Fin 1 => (1 : ZMod 2)) 0) 1 2 := by
+  have hLoc : (fun i : Fin 1 => (1 : ZMod 2) ^ i.val) = 1 := by
+    funext i
+    exact one_pow i.val
+  rw [show (fun _ : Fin 1 => (1 : ZMod 2)) = (1 : Fin 1 → ZMod 2) from rfl, ← hLoc,
+    mem_alternantCode_binary_extended_bch_iff (by decide)]
+  constructor
+  · rw [mem_bchCode_iff]
+    intro j hj
+    omega
+  · decide
+
 -- At D = 2, even a zero locator contributes to the constant parity row.
 private example :
     (1 : Fin 1 → ZMod 2) ∉ alternantCode (ZMod 2) (0 : Fin 1 → ZMod 2) 1 2 := by
