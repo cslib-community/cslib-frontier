@@ -173,10 +173,9 @@ private theorem nodal_primitive (hN : N = Fintype.card F - 1) (hα : Function.In
   have hProduct : rootGenerator F (univ.image α) = Lagrange.nodal univ α := by
     rw [rootGenerator_self_eq_prod, Lagrange.nodal, prod_image hα.injOn]
   have hDvd : Lagrange.nodal univ α ∣ (X ^ N - 1 : F[X]) := by
-    rw [← hProduct, rootGenerator_dvd_iff]
-    simp only [forall_mem_image, mem_univ, true_implies, map_sub, map_pow, aeval_X,
-      map_one, sub_eq_zero]
-    exact hPower
+    rw [← hProduct]
+    apply rootGenerator_dvd_X_pow_sub_one
+    simpa only [forall_mem_image, mem_univ, true_implies] using hPower
   refine (eq_of_monic_of_dvd_of_natDegree_le Lagrange.nodal_monic
     (monic_X_pow_sub_one hNpos.ne') hDvd ?_).symm
   rw [Lagrange.natDegree_nodal, card_univ, Fintype.card_fin]
@@ -199,7 +198,8 @@ private theorem nodalWeight_primitive (hN : N = Fintype.card F - 1) (hα : Funct
   exact FiniteField.pow_card_sub_one_eq_one _ (hα0 i)
 
 /-- The dual of a primitive GRS code in Roth's parity-check convention has multipliers
-equal to the locators divided by the original multipliers [Roth2006], Example 5.1. -/
+equal to the locators divided by the original multipliers [Roth2006], Example 5.1.
+Roth assumes `k < N`. This statement also covers `k ≥ N`, when the dual is zero. -/
 theorem orthogonal_grsParityCheck_primitive (hN : N = Fintype.card F - 1)
     (hα : Function.Injective α) (hα0 : ∀ i, α i ≠ 0) (hv : ∀ i, v i ≠ 0) :
     Cslib.BitString.orthogonal (parityCheckCode (grsParityCheck α v (N - k))) =
