@@ -49,10 +49,9 @@ with probability at most `2 N exp (-m ε / (4 N))`
 sample-complexity step after [O'Donnell, Theorem 3.29][ODonnell2014] specialized to the sets of at
 most `t` coordinates.
 
-**Scope and open runtime gap.** `empiricalCoeff`, `lowDegreeHypothesis` and `lowDegreeLearner` are
-`noncomputable` definitions over `ℝ`, and `Learns` bounds only the sample failure probability on
-uniform random examples; machine-level running-time certification and hypothesis representation stay
-open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+The statistical model uses real arithmetic. The circuit construction for a supplied
+family also applies to the low-degree masks. Generating those masks within the required
+time remains open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
 
 ## Main definitions
 
@@ -69,6 +68,8 @@ open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
   [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)).
 * `Cslib.MachineLearning.UniformLearning.uniform_exists_abs_empiricalCoeff_sub_ge_le`: union-bound
   tail estimate across a finite family of sets.
+* `Cslib.MachineLearning.UniformLearning.uniform_lt_uniformError_signRound_empiricalCoeff_le`:
+  failure bound for a supplied family of masks, shared with the low-degree case.
 * `Cslib.MachineLearning.UniformLearning.uniform_lt_uniformError_lowDegreeHypothesis_le`:
   failure-probability bound for `lowDegreeHypothesis` on uniform random examples.
 * `Cslib.MachineLearning.UniformLearning.lowDegreeLearner_learns`: sample-complexity step on
