@@ -9,6 +9,7 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelation
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
 
 /-!
@@ -137,3 +138,36 @@ register_result "autocorrelation-method" where
     exactly if the recursion has no error zero; a finite signal is deterministic only if it is \
     zero. Not included: the covariance method, the ranks of the matrices of a deterministic \
     process, and purely nondeterministic processes."
+
+register_result "covariance-method" where
+  title := "The covariance method of linear prediction and the pitch predictor"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "The covariance method, equations (4.6.3) to (4.6.6) and (4.6.10) to (4.6.13); \
+        Problem 4.11",
+      locator := "Section 4.6, pp. 109-112, and Section 4.11, p. 127" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.forall_sumSqError_le_iff,
+    Cslib.LinearPrediction.exists_forall_sumSqError_le,
+    Cslib.LinearPrediction.eq_of_sumSqError_le,
+    Cslib.LinearPrediction.sum_sq_sub_pitch
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.posSemidef_sampleCovarianceMatrix,
+    Cslib.LinearPrediction.posDef_sampleCovarianceMatrix_iff,
+    Cslib.LinearPrediction.exists_sumSqError_le_and_zero
+  ]
+  scope := "A real signal and any finite set of times; the source takes the times m to M, for \
+    which the past samples needed are observed, and (4.6.3) to (4.6.6) for a general set. The \
+    predictor coefficients minimize the sum of the squared prediction errors over these times \
+    exactly if they solve the normal equations. They always exist, and they are unique if the \
+    matrix is nonsingular. The matrix is positive semidefinite, and positive definite exactly if \
+    no nonzero combination of the past samples vanishes at all these times. An example with two \
+    samples shows that the optimal filter need not have minimum delay, which the source says \
+    without an example. The pitch predictor is the case of one past sample P steps back: the \
+    error is a square around the optimal factor plus the least error, also if all the past \
+    samples used are zero, where the quotient is zero by convention. Not included: the Cholesky \
+    decomposition, the stabilized covariance method, and that the matrix is positive definite \
+    for a process with positive definite autocorrelation matrices."
