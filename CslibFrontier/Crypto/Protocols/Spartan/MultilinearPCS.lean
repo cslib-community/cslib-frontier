@@ -15,6 +15,7 @@ public import Mathlib.Algebra.MvPolynomial.Basic
 public import Mathlib.Basic.Real.Basic
 
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
+import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SqrtExpect
@@ -153,8 +154,7 @@ theorem/section locators are claimed — see
   `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable.extract_commit_eq`,
   `Cslib.Crypto.Protocols.PolyCommitScheme.MultilinearExtractable.commitmentBinding_on_mle`,
   `Cslib.Crypto.Protocols.PolyCommitScheme.isCommitmentCollision_of_mle_ne`.
-* `Cslib.Crypto.Protocols.Spartan.tableOfPoly_multilinearExtension`,
-  `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS_evalComplete`,
+* `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS_evalComplete`,
   `Cslib.Crypto.Protocols.Spartan.directMultilinearPCS_extractable`,
   `Cslib.Crypto.Protocols.Spartan.vectorPedersenCommit_law_eq`,
   `Cslib.Crypto.Protocols.Spartan.vectorPedersenCommit_unpredictable`,
@@ -1120,17 +1120,6 @@ to the zero table when the trailing opening list is empty). -/
   | [] => fun _ => 0
   | op :: _ => (openExtract op.proof).1
 
-private def toProbComp {α : Type} (p : ProbOracleComp OracleSpec.empty α) : ProbComp α :=
-  OracleComp.interpret (OracleComp.sumHandler (fun q => OracleComp.query q) fun e => e.elim) p
-
-private lemma eval_toProbComp {α : Type} (p : ProbOracleComp OracleSpec.empty α) :
-    ProbComp.eval (toProbComp p) = plainLaw p := by
-  rw [toProbComp, ProbComp.eval, OracleComp.evalWith_eq_interpret,
-    OracleComp.interpret_interpret, plainLaw]
-  congr 1; funext q; rcases q with _ | e
-  · simp [OracleComp.sumHandler, OracleComp.interpret_query]
-  · exact e.elim
-
 private noncomputable def isValidOpenedTable
     (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
     (openExtract : Proof → ((Fin s → Bool) → F) × Rand)
@@ -1249,7 +1238,7 @@ noncomputable def pcsRewindCollisionExtractor
       (ProverStrategy (ProbOracleComp OracleSpec.empty)
         (pcsCompiledSpec Commit bodySpec F Proof) α)) :
     ProbComp (PolyCommitScheme.CommitmentCollision (MvPolynomial (Fin s) F) Rand) :=
-  toProbComp do
+  ProbOracleComp.run (do
     let st₀ ← P
     let (comm, stTail) ← st₀
     let (τ₁, _) ← runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
@@ -1257,26 +1246,7 @@ noncomputable def pcsRewindCollisionExtractor
     let (τ₂, _) ← runStrategy (bodySpec ++ pcsOpeningTailSpec F Proof)
       (compileWitnessOracleVerifier V PCS).samplers stTail
     return pcsFindOpeningCollision PCS openExtract defaultRand comm
-      (pcsTailOpenings τ₁ ++ pcsTailOpenings τ₂)
-
-private lemma toOuterMeasure_bind_toReal_le_add_sqrt {α β γ : Type*} (μ : PMF α)
-    (p : α → PMF β) (q : α → PMF γ) (S : Set β) (T : Set γ) {c k : ℝ} (hk : 0 ≤ k)
-    (hle : ∀ a ∈ μ.support,
-      ((p a).toOuterMeasure S).toReal ≤ c + Real.sqrt (k * ((q a).toOuterMeasure T).toReal)) :
-    ((μ.bind p).toOuterMeasure S).toReal ≤
-      c + Real.sqrt (k * ((μ.bind q).toOuterMeasure T).toReal) := by
-  classical
-  have h1 : ∀ ν : PMF β, ν.toOuterMeasure S = (ν.map fun b => decide (b ∈ S)) true := fun ν => by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 1; ext b; simp
-  have h2 : ∀ ν : PMF γ, ν.toOuterMeasure T = (ν.map fun g => decide (g ∈ T)) true := fun ν => by
-    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    congr 1; ext g; simp
-  rw [h1, h2, PMF.map_bind, PMF.map_bind]
-  exact Probability.PMF.bind_apply_toReal_le_add_sqrt μ
-    (fun a => (p a).map fun b => decide (b ∈ S))
-    (fun a => (q a).map fun g => decide (g ∈ T)) true true hk
-    fun a ha => by simpa only [← h1, ← h2] using hle a ha
+      (pcsTailOpenings τ₁ ++ pcsTailOpenings τ₂)) fun e => e.elim
 
 private lemma append_split_transcript : ∀ (s₁ s₂ : Spec) (τ : Transcript (s₁ ++ s₂)),
     Transcript.append s₁ s₂ (Transcript.split s₁ s₂ τ).1 (Transcript.split s₁ s₂ τ).2 = τ
@@ -1372,7 +1342,7 @@ private lemma pcsTail_subset_rbr_le
 fixed Round-0 commitment `comm` and continuation strategy `stTail`, the extraction failure
 probability of `pcsTranscriptExtract openExtract` is bounded by `PerChallenge.sum bodySpec ε` plus
 `√(2 * Pr[IsCommitmentCollision])` over two independent runs of `stTail`. -/
-private theorem compileWitnessOracle_rewinding_fixedRound0_le [Finite F]
+private theorem compileWitnessOracle_rewinding_fixedRound0_le
     (V : Verifier OracleSpec.empty
       (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec) Stmt Unit)
     (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
@@ -1460,7 +1430,7 @@ accepts while `pcsTranscriptExtract openExtract` fails `rel x` is bounded by
 `PerChallenge.sum bodySpec ε + √(2 * Pr[IsCommitmentCollision])` against the two-run rewinder
 `pcsRewindCollisionExtractor`. -/
 -- game-spelling: exempt[ennreal-in-signature] (bridges RbrKnowledgeSound over PerChallenge ℝ≥0∞)
-theorem compileWitnessOracle_rewinding_knowledgeSound_le [Finite F]
+theorem compileWitnessOracle_rewinding_knowledgeSound_le
     (V : Verifier OracleSpec.empty
       (.prover ((Fin s → Bool) → F) (mleOracleInterface F s) :: bodySpec) Stmt Unit)
     (PCS : PolyCommitScheme (MvPolynomial (Fin s) F) Rand (Fin s → F) F Commit Proof)
@@ -1500,11 +1470,15 @@ theorem compileWitnessOracle_rewinding_knowledgeSound_le [Finite F]
         ν.bind fun τ₁ => ν.map fun τ₂ =>
           pcsFindOpeningCollision PCS openExtract defaultRand p.1
             (pcsTailOpenings τ₁ ++ pcsTailOpenings τ₂) := by
-    rw [pcsRewindCollisionExtractor, eval_toProbComp]
+    rw [pcsRewindCollisionExtractor, ProbOracleComp.eval_run,
+      show (fun q : Empty => ProbComp.eval q.elim) = (fun e : Empty => e.elim) from
+        funext fun e => e.elim]
+    change plainLaw _ = _
     simp only [μ₀, plainLaw_bind, plainLaw_pure, PMF.bind_bind, PMF.map, Function.comp_apply,
       PMF.pure_bind]
   rw [hL, hR]
-  refine toOuterMeasure_bind_toReal_le_add_sqrt μ₀ _ _ _ _ (by norm_num) fun ⟨comm, stTail⟩ _ => ?_
+  refine Probability.PMF.toOuterMeasure_bind_toReal_le_add_sqrt μ₀ _ _ _ _ (by norm_num)
+    fun ⟨comm, stTail⟩ _ => ?_
   have hpt := compileWitnessOracle_rewinding_fixedRound0_le V PCS hOpen hRbr hε defaultRand x comm
     stTail
   simpa only [PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq] using hpt
@@ -1529,7 +1503,12 @@ theorem pcsRewindCollisionExtractor_honest_eq_pure
     ((compileWitnessOracleReduction R PCS randSampler).prover x w))
   have hsup : ∀ col ∈ μ.support, col = ⟨0, defaultRand, 0, defaultRand⟩ := by
     intro col hcol
-    simp only [μ, pcsRewindCollisionExtractor, eval_toProbComp, compileWitnessOracleReduction,
+    dsimp only [μ, pcsRewindCollisionExtractor] at hcol
+    rw [ProbOracleComp.eval_run,
+      show (fun q : Empty => ProbComp.eval q.elim) = (fun e : Empty => e.elim) from
+        funext fun e => e.elim] at hcol
+    change col ∈ (plainLaw _).support at hcol
+    simp only [compileWitnessOracleReduction,
       compileWitnessOracleVerifier_samplers, plainLaw_bind, plainLaw_pure, plainLaw_sample,
       PMF.pure_bind, PMF.bind_bind, PMF.mem_support_bind_iff, PMF.support_pure,
       Set.mem_singleton_iff] at hcol
