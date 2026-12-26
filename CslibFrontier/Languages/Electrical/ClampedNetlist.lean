@@ -154,10 +154,10 @@ variable (cert : ClampCert) (c : Netlist) (p q : ℕ)
 shifted by the rate. -/
 @[expose] def model : RatLTI cert.dec.k 1 1 :=
   let H := (c.withClamp p q).probeSparse [.voltage q p]
+  let cRow := (SparseRealizationCert.outputRows cert.dec H).getD 0 []
   { A := shiftRows cert.dec.k (-cert.rate) cert.dec.A
-    B := (List.range cert.dec.k).map fun i => [sparseGet (cert.real.B.getD i []) c.inputs]
-    C := [(List.range cert.dec.k).map fun j =>
-      sparseGet ((SparseRealizationCert.outputRows cert.dec H).getD 0 []) j]
+    B := cert.real.B.map fun r => [sparseGet r c.inputs]
+    C := [(List.range cert.dec.k).map (sparseGet cRow)]
     D := [[sparseGet ((cert.real.feedthroughRows cert.dec H).getD 0 []) c.inputs]] }
 
 /-- Whether `cert` is accepted for the circuit `c` clamped from node `p` to node `q`. Both `c` and
@@ -175,11 +175,11 @@ variable {cert c p q}
 
 private theorem mulVec_single_last {k m : ℕ} (M : List (List (ℕ × ℚ))) (w : ℝ) :
     realOfSparse k (m + 1) M *ᵥ Pi.single (Fin.last m) w =
-      realOfRows k 1 ((List.range k).map fun i => [sparseGet (M.getD i []) m]) *ᵥ
-        fun _ => w := by
+      realOfRows k 1 (M.map fun r => [sparseGet r m]) *ᵥ fun _ => w := by
   rw [Matrix.mulVec_single]
   ext i
-  simp [mulVec, dotProduct, ofSparse_apply, realOfRows, ofLists_apply, ofList_apply]
+  cases h : M[(i : ℕ)]? <;>
+    simp [h, mulVec, dotProduct, ofSparse_apply, realOfRows, ofLists_apply, ofList_apply]
 
 /-- The system of `model`, without the shift. -/
 private noncomputable def system (cert : ClampCert) (c : Netlist) (p q : ℕ) :
@@ -484,7 +484,9 @@ theorem exists_isClampedTrajectoryOn (h : cert.check c p q = true)
   obtain ⟨hc, hα, hP, hM⟩ := facts_of_check h
   obtain ⟨D, f, e, hf, he, hD⟩ := exists_loop h
   obtain ⟨x, w, hx₀, -, hx⟩ := Cslib.ForMathlib.LTISystem.exists_isSolution_monotoneFeedback
-    hg hP (Rat.cast_pos.2 hα) hM (hf.comp_continuousOn hu) (he.comp_continuousOn hu)
+    hg hP (Cslib.ForMathlib.LTISystem.posSemidef_neg_positiveRealMatrix_of_add_smul_one
+      (Rat.cast_nonneg.2 hα.le) hP.posSemidef hM)
+    (hf.comp_continuousOn hu) (he.comp_continuousOn hu)
     (D.Q₁' *ᵥ (Fin.append φ₀ i₀ : Fin (c.withClamp p q).size → ℝ))
   refine ⟨_, _, isClampedTrajectoryOn_of_isSolutionOn hc (D.isSolutionOn_reconstruct
     (u := fun t => clampInput c p q (u t) (w t)) (x := x)
@@ -520,6 +522,7 @@ theorem eqOn_of_isClampedTrajectoryOn (h : cert.check c p q = true)
   have hx : D.Q₁' *ᵥ δ t = 0 := by rw [← D.P₁_mul_E, ← mulVec_mulVec, hE, mulVec_zero]
   -- the clamp currents agree, since the clamp sees a resistance that is not negative
   have hr := Cslib.ForMathlib.LTISystem.feedthrough_nonneg_of_positiveReal hM
+  dsimp only at hr
   have hy := congrFun ((hv t).symm.trans ((hD hδ).2 t ht)) 0
   have hw := power_nonpos (hg t ht) (potential (φ t) p - potential (φ t) q)
     (potential (φ' t) p - potential (φ' t) q)
