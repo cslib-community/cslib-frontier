@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import Mathlib.Data.Finset.Density
-import Mathlib.Algebra.Order.Chebyshev
+import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Algebra.Order.BigOperators.Expect
 
 /-!
@@ -80,18 +80,6 @@ theorem expect_sq_le_card_fourierCoeff_ne_zero_mul (f : (ι → Bool) → ℝ) :
       rw [← sq_abs]
       exact pow_le_pow_left₀ (abs_nonneg _) (abs_fourierCoeff_le_expect_abs f S) _
 
-/-- The support density times the second moment bounds the squared first absolute moment
-[O'Donnell, Exercise 3.15(c)][ODonnell2014]. -/
-theorem sq_expect_abs_le_dens_mul_expect_sq (f : (ι → Bool) → ℝ) :
-    (𝔼 x, |f x|) ^ 2 ≤ (dens {x | f x ≠ 0} : ℝ) * 𝔼 x, f x ^ 2 := by
-  have h := sq_sum_le_card_mul_sum_sq (s := univ.filter fun x => f x ≠ 0) (f := fun x => |f x|)
-  simp only [sq_abs] at h
-  rw [sum_filter_of_ne fun _ _ h => abs_ne_zero.mp h,
-    sum_filter_of_ne fun _ _ h => mt (fun e => by rw [e, zero_pow (by decide)]) h] at h
-  rw [Fintype.expect_eq_sum_div_card, Fintype.expect_eq_sum_div_card, nnratCast_dens,
-    div_pow, div_mul_div_comm, ← sq]
-  exact div_le_div_of_nonneg_right h (sq_nonneg _)
-
 /-- **The uncertainty principle** [O'Donnell, Exercise 3.15][ODonnell2014]: if `f` is not
 identically zero, the fraction of inputs where `f` is nonzero times the number of sets where `f̂` is
 nonzero is at least one, `sparsity(f) · sparsity(f̂) ≥ 1`. -/
@@ -100,7 +88,10 @@ theorem one_le_dens_mul_card_fourierCoeff_ne_zero {f : (ι → Bool) → ℝ} (h
   obtain ⟨x, hx⟩ := Function.ne_iff.mp hf
   have hp : 0 < 𝔼 y, |f y| :=
     expect_pos' (fun _ _ => abs_nonneg _) ⟨x, mem_univ _, abs_pos.mpr hx⟩
-  have h := (sq_expect_abs_le_dens_mul_expect_sq f).trans
+  have hmoment : (𝔼 x, |f x|) ^ 2 ≤ (dens {x | f x ≠ 0} : ℝ) * 𝔼 x, f x ^ 2 := by
+    simpa only [abs_ne_zero, sq_abs] using
+      (Fintype.sq_expect_le_dens_mul_expect_sq (fun x => |f x|))
+  have h := hmoment.trans
     (mul_le_mul_of_nonneg_left (expect_sq_le_card_fourierCoeff_ne_zero_mul f) (by positivity))
   rw [← mul_assoc] at h
   exact le_of_mul_le_mul_right ((one_mul _).trans_le h) (pow_pos hp 2)

@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Foundations.BooleanAnalysis.AffineSupport
 import CslibFrontier.Foundations.BooleanAnalysis.UncertaintyPrinciple
+import CslibFrontier.Foundations.Data.Finset.Expect
 
 /-!
 # Collected results: the uncertainty principle
@@ -39,17 +40,20 @@ register_result "odonnell-uncertainty-principle" where
   ]
   theorems := [
     Cslib.BitString.expect_sq_le_card_fourierCoeff_ne_zero_mul,
-    Cslib.BitString.sq_expect_abs_le_dens_mul_expect_sq,
     Cslib.BitString.one_le_dens_mul_card_fourierCoeff_ne_zero,
     Cslib.BitString.two_pow_card_le_card_mul_card_fourierCoeff_ne_zero
   ]
-  corollaries := [Cslib.BitString.card_mul_card_fourierCoeff_ne_zero_eq_iff]
+  corollaries := [
+    Fintype.sq_expect_le_dens_mul_expect_sq,
+    Cslib.BitString.card_mul_card_fourierCoeff_ne_zero_eq_iff
+  ]
   scope := "Every real function f ≠ 0 on the cube (ι → Bool) over a finite coordinate type: \
     1 ≤ (dens {x | f x ≠ 0} : ℝ) * #{S | fourierCoeff f S ≠ 0}, the book's \
     sparsity(f) · sparsity(f̂) ≥ 1 with the fractional sparsity Pr_x[f(x) ≠ 0] of f and the \
-    Fourier sparsity |supp f̂| of Definition 3.9 (a count). Both moment bounds retain the \
-    factor (𝔼 |f|)², so no normalization is needed. Equality holds exactly for a character \
-    times a nonzero scalar on an affine subspace and zero elsewhere."
+    Fourier sparsity |supp f̂| of Definition 3.9 (a count). Part (c) uses the shared second \
+    moment bound at |f|. Both bounds retain the factor (𝔼 |f|)², so no normalization is \
+    needed. Equality holds exactly for a character times a nonzero scalar on an affine \
+    subspace and zero elsewhere."
 
 register_result "odonnell-affine-indicator-gap" where
   title := "Spectral gap for indicators of non-affine sets"
@@ -66,5 +70,6 @@ register_result "odonnell-affine-indicator-gap" where
   scope := "A non-affine set misses exactly one point of some four-point affine plane. \
     Subtracting half the point density from the plane density gives a test with all \
     Fourier magnitudes 1/2 and inner product 3/4 with the indicator. The indicator’s spectral \
-    one-norm is at least 3/2. The book defines affine sets as cosets, missing the empty \
-    set exception. Mathlib includes the empty set as affine, excluding it here."
+    one-norm is at least 3/2. The printed noncoset hypothesis admits the empty set because \
+    cosets are nonempty. Mathlib includes the empty set as affine, so it does not satisfy \
+    the Lean non-affineness hypothesis."
