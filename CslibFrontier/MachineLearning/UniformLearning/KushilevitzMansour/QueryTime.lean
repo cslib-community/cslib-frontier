@@ -226,7 +226,7 @@ theorem uniform_not_accurate_prefix_le (f : BooleanFunction n) (hd : 0 < d)
     rw [Real.sq_sqrt (by positivity)]
     ring
   simp_rw [← he]
-  refine uniform_not_accurate_le_of_log_on (by simp) f hθ (by norm_num) ?_
+  refine uniform_not_accurate_le_of_log_on f hθ (by norm_num) ?_
   rw [Fintype.card_fin, show 32 / √(4 / (d : ℝ)) ^ 4 = 2 * d ^ 2 by
     rw [show 4 = 2 * 2 from rfl, pow_mul, Real.sq_sqrt (by positivity)]
     field_simp

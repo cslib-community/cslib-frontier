@@ -421,10 +421,22 @@ theorem uniform_abs_bucketEstimate_sub_ge_le_of_log (f : (ι → Bool) → Bool)
   congr 3
   field_simp
 
+private theorem card_searchLevels_le (l : List ι) :
+    #(searchLevels l).toFinset ≤ #l.toFinset + 1 := by
+  induction l with
+  | nil => simp [searchLevels]
+  | cons i l ih =>
+    rw [searchLevels, List.toFinset_cons, List.toFinset_cons]
+    by_cases h : i ∈ l.toFinset
+    · rwa [insert_eq_of_mem h,
+        insert_eq_of_mem (List.mem_toFinset.mpr (toFinset_mem_searchLevels l))]
+    · rw [card_insert_of_notMem h]
+      exact (card_insert_le _ _).trans (Nat.succ_le_succ ih)
+
 /-- **The samples are accurate with high probability**: `m > 0` samples fail to be accurate at
 precision `θ² / 4` with probability at most `2 (n + 2) 2 ^ n exp (-m θ⁴ / 32)` for `n`
 coordinates. -/
-theorem uniform_not_accurate_le {l : List ι} (hl : l.length ≤ Fintype.card ι)
+theorem uniform_not_accurate_le {l : List ι}
     (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ) (hm : 0 < m) :
     (PMF.uniformOfFintype (Fin m → KMTriple ι)).toOuterMeasure
       {ω | ¬ KMAccurateOn l f (θ ^ 2 / 4) ω} ≤
@@ -455,9 +467,7 @@ theorem uniform_not_accurate_le {l : List ι} (hl : l.length ≤ Fintype.card ι
       (fun _ h => h) fun S _ => by
         ennreal_to_real using hexp ▸ uniform_abs_sampleCoeff_sub_ge_le hm f S hγ
   have hA : (#A : ℝ) ≤ n + 1 := by
-    have := List.toFinset_card_le (searchLevels l)
-    rw [length_searchLevels] at this
-    exact_mod_cast this.trans (Nat.succ_le_succ hl)
+    exact_mod_cast (card_searchLevels_le l).trans (Nat.succ_le_succ (card_le_univ _))
   clear_value c
   ennreal_to_real
   have hunion := PMF.toOuterMeasure_toReal_le_add P (E := {ω | ¬ KMAccurateOn l f (θ ^ 2 / 4) ω})
@@ -479,7 +489,7 @@ theorem uniform_not_accurate_le {l : List ι} (hl : l.length ≤ Fintype.card ι
 /-- **Enough samples are accurate**: for `n` coordinates, `θ > 0` and `δ > 0`, from
 `m ≥ (32 / θ⁴) log (2 (n + 2) 2 ^ n / δ)` samples, the samples fail to be accurate at precision
 `θ² / 4` with probability at most `δ`. -/
-theorem uniform_not_accurate_le_of_log_on {l : List ι} (hl : l.length ≤ Fintype.card ι)
+theorem uniform_not_accurate_le_of_log_on {l : List ι}
     (f : (ι → Bool) → Bool) {θ δ : ℝ} (hθ : 0 < θ)
     (hδ : 0 < δ) {m : ℕ}
     (hm : 32 / θ ^ 4 * Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
@@ -489,7 +499,7 @@ theorem uniform_not_accurate_le_of_log_on {l : List ι} (hl : l.length ≤ Finty
     have hpow : (1 : ℝ) ≤ 2 ^ Fintype.card ι := one_le_pow₀ (by norm_num)
     nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card ι)]
   refine toOuterMeasure_le_ofReal_of_mul_log hK (by positivity) hδ hm fun hm_pos =>
-    (uniform_not_accurate_le hl f θ m hm_pos).trans_eq ?_
+    (uniform_not_accurate_le (l := l) f θ m hm_pos).trans_eq ?_
   congr 3
   field_simp
 
@@ -499,7 +509,7 @@ theorem uniform_not_accurate_le_of_log (f : (ι → Bool) → Bool) {θ δ : ℝ
     (hm : 32 / θ ^ 4 * Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :
     (PMF.uniformOfFintype (Fin m → KMTriple ι)).toOuterMeasure
       {ω | ¬ KMAccurate f (θ ^ 2 / 4) ω} ≤ ENNReal.ofReal δ :=
-  uniform_not_accurate_le_of_log_on (l := (univ : Finset ι).toList) (by simp) f hθ hδ hm
+  uniform_not_accurate_le_of_log_on (l := (univ : Finset ι).toList) f hθ hδ hm
 
 /-- **Listing the large Fourier coefficients** by the bucket search of Goldreich and Levin
 [GoldreichLevin1989], the query and sample step toward the Goldreich–Levin Theorem
