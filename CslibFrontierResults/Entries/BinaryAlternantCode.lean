@@ -85,7 +85,11 @@ register_result "binary-extended-alternant-length-sixty-four" where
     { paper := Roth2006, theorem := "Example 5.7", locator := "Ch. 5, §5.5, pp. 161–162" }
   ]
   theorems := [Cslib.Code.binary_extended_alternant_length_sixty_four]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check at c705a22c06 against Roth 2006, \
+    pp. 148–150, 157–158, and 160–162. The six-point record checks the locator set, retained \
+    checks, and rank and distance bounds. No human review was performed. \
+    https://github.com/cslib-community/cslib-frontier/pull/22983#issuecomment-8102092719"
   scope := "The normalized code has all 64 elements of GF(64) as locators, including zero. \
     The ninth-power row lies in the roots of X^8 − X and adds at most three constraints, \
     giving dimension at least 36 at designed distance 12. The established alternant \
