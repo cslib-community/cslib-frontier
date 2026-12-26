@@ -471,10 +471,10 @@ private theorem sharedBit_factorKernels_apply_toReal (b : Bool) :
     ∃ (hL : ∀ x s, 0 ≤ sharedBitL x s) (hR : ∀ s y, 0 ≤ sharedBitR s y)
       (hb : 0 < (∑ x : Bool, sharedBitL x (some b)) * (∑ y : Bool, sharedBitR (some b) y)),
       (∀ x : Bool,
-        (factorLeftKernel sharedBitL sharedBitR hL hR ⟨some b, hb⟩ x).toReal =
+        (factorLeftKernel sharedBitL sharedBitR hL ⟨some b, hb⟩ x).toReal =
           if x = b then 1 else 0) ∧
       (∀ y : Bool,
-        (factorRightKernel sharedBitL sharedBitR hL hR ⟨some b, hb⟩ y).toReal =
+        (factorRightKernel sharedBitL sharedBitR hR ⟨some b, hb⟩ y).toReal =
           if b = y then 1 else 0) := by
   obtain ⟨hL, hR, _, _⟩ := sharedBit_nonneg_factor_discards_zero_mass
   refine ⟨hL, hR, by cases b <;> simp [sharedBitL, sharedBitR], fun x => ?_, fun y => ?_⟩

@@ -124,7 +124,7 @@ theorem mutualInfo_sepJoint_le_log_card [Fintype S] [Finite X] [Finite Y]
   (mutualInfo_sepJoint_le_entropy pS pX pY).trans (entropy_le_log_card pS)
 
 /-- A trivial (subsingleton) separator state space forces `I(X; Y) = 0`. -/
-theorem mutualInfo_sepJoint_eq_zero_of_subsingleton [Finite S] [Subsingleton S]
+theorem mutualInfo_sepJoint_eq_zero_of_subsingleton [Subsingleton S]
     [Finite X] [Finite Y] (pS : PMF S) (pX : S → PMF X) (pY : S → PMF Y) :
     mutualInfo (sepJoint pS pX pY) = 0 :=
   le_antisymm
@@ -151,21 +151,19 @@ private lemma sum_mul_eq_sum_stateMass (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
 
 omit [Fintype S] in
 private lemma leftMass_pos_of_stateMass_pos {L : Matrix X S ℝ} {R : Matrix S Y ℝ}
-    (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y) {s : S}
+    (hL : ∀ x s, 0 ≤ L x s) {s : S}
     (hs : 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)) :
     0 < ∑ x : X, L x s := by
   have hl : 0 ≤ ∑ x : X, L x s := Finset.sum_nonneg fun x _ => hL x s
-  have hr : 0 ≤ ∑ y : Y, R s y := Finset.sum_nonneg fun y _ => hR s y
   rcases hl.eq_or_lt with h0 | hpos
   · simp [← h0] at hs
   · exact hpos
 
 omit [Fintype S] in
 private lemma rightMass_pos_of_stateMass_pos {L : Matrix X S ℝ} {R : Matrix S Y ℝ}
-    (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y) {s : S}
+    (hR : ∀ s y, 0 ≤ R s y) {s : S}
     (hs : 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)) :
     0 < ∑ y : Y, R s y := by
-  have hl : 0 ≤ ∑ x : X, L x s := Finset.sum_nonneg fun x _ => hL x s
   have hr : 0 ≤ ∑ y : Y, R s y := Finset.sum_nonneg fun y _ => hR s y
   rcases hr.eq_or_lt with h0 | hpos
   · simp [← h0] at hs
@@ -245,35 +243,35 @@ noncomputable def factorStateLaw (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
 /-- Left conditional kernel on positive-mass states, dividing `L x s` by its strictly positive
 column sum `∑ x', L x' s`. -/
 noncomputable def factorLeftKernel (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
-    (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y)
+    (hL : ∀ x s, 0 ≤ L x s)
     (s : {s : S // 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)}) : PMF X :=
   ofRealWeights (w := fun x => L x s.val / ∑ x' : X, L x' s.val)
-    ⟨fun x => div_nonneg (hL x s.val) (leftMass_pos_of_stateMass_pos hL hR s.property).le,
-      by rw [← Finset.sum_div, div_self (leftMass_pos_of_stateMass_pos hL hR s.property).ne']⟩
+    ⟨fun x => div_nonneg (hL x s.val) (leftMass_pos_of_stateMass_pos hL s.property).le,
+      by rw [← Finset.sum_div, div_self (leftMass_pos_of_stateMass_pos hL s.property).ne']⟩
 
 omit [Fintype S] in
 /-- Pointwise real probability mass of `factorLeftKernel`. -/
 @[simp] theorem factorLeftKernel_apply_toReal (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
-    (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y)
+    (hL : ∀ x s, 0 ≤ L x s)
     (s : {s : S // 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)}) (x : X) :
-    (factorLeftKernel L R hL hR s x).toReal = L x s.val / ∑ x' : X, L x' s.val :=
+    (factorLeftKernel L R hL s x).toReal = L x s.val / ∑ x' : X, L x' s.val :=
   ofRealWeights_toReal _ x
 
 /-- Right conditional kernel on positive-mass states, dividing `R s y` by its strictly positive
 row sum `∑ y', R s y'`. -/
 noncomputable def factorRightKernel (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
-    (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y)
+    (hR : ∀ s y, 0 ≤ R s y)
     (s : {s : S // 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)}) : PMF Y :=
   ofRealWeights (w := fun y => R s.val y / ∑ y' : Y, R s.val y')
-    ⟨fun y => div_nonneg (hR s.val y) (rightMass_pos_of_stateMass_pos hL hR s.property).le,
-      by rw [← Finset.sum_div, div_self (rightMass_pos_of_stateMass_pos hL hR s.property).ne']⟩
+    ⟨fun y => div_nonneg (hR s.val y) (rightMass_pos_of_stateMass_pos hR s.property).le,
+      by rw [← Finset.sum_div, div_self (rightMass_pos_of_stateMass_pos hR s.property).ne']⟩
 
 omit [Fintype S] in
 /-- Pointwise real probability mass of `factorRightKernel`. -/
 @[simp] theorem factorRightKernel_apply_toReal (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
-    (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y)
+    (hR : ∀ s y, 0 ≤ R s y)
     (s : {s : S // 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)}) (y : Y) :
-    (factorRightKernel L R hL hR s y).toReal = R s.val y / ∑ y' : Y, R s.val y' :=
+    (factorRightKernel L R hR s y).toReal = R s.val y / ∑ y' : Y, R s.val y' :=
   ofRealWeights_toReal _ y
 
 /-- **Normalized nonnegative factors realize a separator law on positive-mass states.** Discarding
@@ -283,20 +281,20 @@ theorem factorJointPMF_eq_sepJoint (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
     (hZ : 0 < ∑ x : X, ∑ y : Y, (L * R) x y) :
     factorJointPMF L R hL hR hZ =
       sepJoint (factorStateLaw L R hL hR hZ)
-        (factorLeftKernel L R hL hR) (factorRightKernel L R hL hR) := by
+        (factorLeftKernel L R hL) (factorRightKernel L R hR) := by
   classical
   refine PMF.ext fun ⟨x, y⟩ => ?_
   rw [← ENNReal.toReal_eq_toReal_iff' (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
     factorJointPMF_apply_toReal, sepJoint_apply_toReal]
   have hterm (s : {s : S // 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)}) :
       (factorStateLaw L R hL hR hZ s).toReal *
-          ((factorLeftKernel L R hL hR s x).toReal *
-            (factorRightKernel L R hL hR s y).toReal) =
+          ((factorLeftKernel L R hL s x).toReal *
+            (factorRightKernel L R hR s y).toReal) =
         L x s.val * R s.val y / ∑ x' : X, ∑ y' : Y, (L * R) x' y' := by
     rw [factorStateLaw_apply_toReal, factorLeftKernel_apply_toReal,
       factorRightKernel_apply_toReal]
-    have hl := (leftMass_pos_of_stateMass_pos hL hR s.property).ne'
-    have hr := (rightMass_pos_of_stateMass_pos hL hR s.property).ne'
+    have hl := (leftMass_pos_of_stateMass_pos hL s.property).ne'
+    have hr := (rightMass_pos_of_stateMass_pos hR s.property).ne'
     field_simp [hl, hr, hZ.ne']
   simp_rw [hterm]
   rw [Matrix.mul_apply, Finset.sum_div]
