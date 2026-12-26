@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.PH
 public import CslibFrontier.Computability.MCSP.NP
+public import CslibFrontier.Foundations.Data.BitString.List.BinaryMin
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import Mathlib.Tactic.Ring
@@ -64,13 +64,12 @@ private theorem firstHardSigma3Verifier_append {α : Type} (enc : α ↪ List Bo
     (h₂ : w₂.length = tablePoly.eval (enc x).length + certPoly.eval (enc x).length)
     (w₃ : List Bool) :
     firstHardSigma3Verifier enc chk tableLen tablePoly certPoly proj refuter
-        (x, w₁ ++ (w₂ ++ w₃)) =
-      (chk x &&
-        (!refuter x (w₁.take (tableLen x)) (w₂.drop (tablePoly.eval (enc x).length) ++ w₃) &&
-          (!decide (BitString.binaryValue (w₂.take (tableLen x)) <
-              BitString.binaryValue (w₁.take (tableLen x))) ||
-            refuter x (w₂.take (tableLen x)) w₃)) &&
-        MCSP.tableValue (w₁.take (tableLen x)) (proj x)) := by
+        (x, w₁ ++ (w₂ ++ w₃)) = true ↔
+      chk x = true ∧ refuter x (w₁.take (tableLen x))
+        (w₂.drop (tablePoly.eval (enc x).length) ++ w₃) = false ∧
+      (BitString.binaryValue (w₂.take (tableLen x)) < BitString.binaryValue (w₁.take (tableLen x)) →
+        refuter x (w₂.take (tableLen x)) w₃ = true) ∧
+      MCSP.tableValue (w₁.take (tableLen x)) (proj x) = true := by
   have hw₁ : (w₁ ++ (w₂ ++ w₃)).take (tableLen x) = w₁.take (tableLen x) :=
     List.take_append_of_le_length (by rw [h₁]; exact hlen)
   have hw₂ : ((w₁ ++ (w₂ ++ w₃)).drop (tablePoly.eval (enc x).length)).take (tableLen x) =
@@ -85,7 +84,8 @@ private theorem firstHardSigma3Verifier_append {α : Type} (enc : α ↪ List Bo
       (2 * tablePoly.eval (enc x).length + certPoly.eval (enc x).length) = w₃ := by
     rw [← List.append_assoc]
     exact List.drop_left' (by rw [List.length_append, h₁, h₂]; ring)
-  simp only [firstHardSigma3Verifier, hw₁, hw₂, hc, hc']
+  simp only [firstHardSigma3Verifier, hw₁, hw₂, hc, hc', Bool.and_eq_true, Bool.not_eq_true',
+    Bool.or_eq_true, decide_eq_false_iff_not, ← imp_iff_not_or, and_assoc]
 
 /-- Alternating-verifier correctness for `firstHardSigma3Verifier`. -/
 theorem isAlternatingVerifier_firstHardSigma3 {α : Type} {enc : α ↪ List Bool}
@@ -93,7 +93,7 @@ theorem isAlternatingVerifier_firstHardSigma3 {α : Type} {enc : α ↪ List Boo
     {proj : α → List Bool} {refuter : α → List Bool → List Bool → Bool}
     {Hard : α → List Bool → Prop} {L : Set α}
     (hL : ∀ x, x ∈ L ↔ chk x = true ∧
-      ∃ T, (Hard x T ∧ ∀ T', Hard x T' → BitString.binaryValue T ≤ BitString.binaryValue T') ∧
+      ∃ T, BitString.IsLeastBinary (Hard x) T ∧
         MCSP.tableValue T (proj x) = true)
     (hlen_le : ∀ x, chk x = true → tableLen x ≤ tablePoly.eval (enc x).length)
     (hHard_len : ∀ x T, chk x = true → Hard x T → T.length = tableLen x)
@@ -111,79 +111,49 @@ theorem isAlternatingVerifier_firstHardSigma3 {α : Type} {enc : α ↪ List Boo
   set tb := tablePoly.eval (enc x).length
   set cb := certPoly.eval (enc x).length
   set M := tableLen x
-  by_cases hchk : chk x = true
-  · have hM : M ≤ tb := hlen_le x hchk
-    constructor
-    · rintro ⟨-, T, hT, hval⟩
-      have hTlen : T.length = M := hHard_len x T hchk hT.1
-      refine ⟨T ++ List.replicate (tb - M) false, by simp [hTlen]; omega, fun w₂ h₂ => ?_⟩
-      have hT'len : (w₂.take M).length = M := by
-        rw [List.length_take, Nat.min_eq_left (by rw [h₂]; exact hM.trans (Nat.le_add_right _ _))]
-      obtain ⟨w₃, h₃, hw₃⟩ : ∃ w₃ : List Bool, w₃.length = cb ∧
-          (BitString.binaryValue (w₂.take M) < BitString.binaryValue T →
-            refuter x (w₂.take M) w₃ = true) := by
-        by_cases hlt : BitString.binaryValue (w₂.take M) < BitString.binaryValue T
-        · have hnotH : ¬ Hard x (w₂.take M) := fun hH => not_le.2 hlt (hT.2 _ hH)
-          obtain ⟨u, hu, hV⟩ := hcomplete x (w₂.take M) hchk hT'len hnotH
-          refine ⟨u ++ List.replicate (cb - u.length) false,
-            by simp only [List.length_append, List.length_replicate]; omega, fun _ => hV _⟩
-        · exact ⟨List.replicate cb false, by simp, fun h => absurd h hlt⟩
+  have pad (u : List Bool) {n : ℕ} (hu : u.length ≤ n) :
+      (u ++ List.replicate (n - u.length) false).length = n := by
+    simp only [List.length_append, List.length_replicate]; omega
+  constructor
+  · rintro ⟨hchk, T, ⟨hT, hmin⟩, hval⟩
+    have hM : M ≤ tb := hlen_le x hchk
+    have hTlen : T.length = M := hHard_len x T hchk hT
+    have h₁ := pad T (hTlen.le.trans hM)
+    refine ⟨_, h₁, fun w₂ h₂ => ?_⟩
+    have hlen : (w₂.take M).length = M := List.length_take_of_le (by omega)
+    suffices ∃ w₃ : List Bool, w₃.length = cb ∧
+        (BitString.binaryValue (w₂.take M) < BitString.binaryValue T →
+          refuter x (w₂.take M) w₃ = true) by
+      obtain ⟨w₃, h₃, hw₃⟩ := this
       refine ⟨w₃, h₃, ?_⟩
       rw [firstHardSigma3Verifier_append enc chk tableLen tablePoly certPoly proj refuter x hM
-        (by simp [hTlen]; omega) h₂, show (T ++ List.replicate (tb - M) false).take M = T from by
-          rw [← hTlen, List.take_left]]
-      simp only [hchk, Bool.true_and, Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true,
-        decide_eq_false_iff_not, not_lt]
-      refine ⟨⟨?_, ?_⟩, hval⟩
-      · cases hc : refuter x T (w₂.drop tb ++ w₃)
-        · rfl
-        · exact absurd hT.1 (hsound x T _ hchk hTlen hc)
-      · by_cases hlt : BitString.binaryValue (w₂.take M) < BitString.binaryValue T
-        · exact Or.inr (hw₃ hlt)
-        · exact Or.inl (not_lt.1 hlt)
-    · rintro ⟨w₁, h₁, h⟩
-      have hpad (u : List Bool) (hu : u.length ≤ tb + cb) :
-          (u ++ List.replicate (tb + cb - u.length) false).length = tb + cb := by
-        simp only [List.length_append, List.length_replicate]; omega
-      have key (w₂ : List Bool) (h₂ : w₂.length = tb + cb) :
-          ∃ w₃, w₃.length = cb ∧
-            refuter x (w₁.take M) (w₂.drop tb ++ w₃) = false ∧
-            (BitString.binaryValue (w₂.take M) < BitString.binaryValue (w₁.take M) →
-              refuter x (w₂.take M) w₃ = true) ∧
-            MCSP.tableValue (w₁.take M) (proj x) = true := by
-        obtain ⟨w₃, h₃, hV⟩ := h w₂ h₂
-        rw [firstHardSigma3Verifier_append enc chk tableLen tablePoly certPoly proj refuter x hM
-          h₁ h₂] at hV
-        simp only [hchk, Bool.true_and, Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_true,
-          decide_eq_false_iff_not, not_lt] at hV
-        exact ⟨w₃, h₃, hV.1.1, fun hlt => hV.1.2.resolve_left (not_le.2 hlt), hV.2⟩
-      have hTlen : (w₁.take M).length = M := by
-        rw [List.length_take, Nat.min_eq_left (by rw [h₁]; exact hM)]
-      refine ⟨hchk, w₁.take M, ⟨?_, fun T' hT' => ?_⟩, ?_⟩
-      · by_contra hnot
-        obtain ⟨u, hu, hV⟩ := hcomplete x (w₁.take M) hchk hTlen hnot
-        have hu_le : (List.replicate tb false ++ u).length ≤ tb + cb := by
-          simp only [List.length_append, List.length_replicate]; omega
-        obtain ⟨w₃, -, hw, -, -⟩ := key _ (hpad _ hu_le)
-        rw [List.append_assoc, List.drop_left' (by simp), List.append_assoc, hV] at hw
-        exact Bool.noConfusion hw
-      · by_contra hlt
-        have hT'len : T'.length = M := hHard_len x T' hchk hT'
-        have hT'le : T'.length ≤ tb + cb := by omega
-        obtain ⟨w₃, -, -, hw, -⟩ := key _ (hpad _ hT'le)
-        have htake : (T' ++ List.replicate (tb + cb - T'.length) false).take M = T' := by
-          rw [← hT'len, List.take_left]
-        rw [htake] at hw
-        exact hsound x T' w₃ hchk hT'len (hw (not_le.1 hlt)) hT'
-      · obtain ⟨_, -, -, -, hw⟩ := key _ (hpad [] (Nat.zero_le _))
-        exact hw
-  · have hchk_f : chk x = false := Bool.eq_false_iff.mpr hchk
-    constructor
-    · rintro ⟨h, -⟩; exact absurd h hchk
-    · rintro ⟨w₁, -, h⟩
-      obtain ⟨w₃, -, hV⟩ := h (List.replicate (tb + cb) false) (by simp)
-      simp only [firstHardSigma3Verifier, hchk_f, Bool.false_and] at hV
-      exact Bool.noConfusion hV
+        h₁ h₂, List.take_left' hTlen]
+      exact ⟨hchk, Bool.eq_false_iff.mpr fun h => hsound x T _ hchk hTlen h hT, hw₃, hval⟩
+    by_cases h : Hard x (w₂.take M)
+    · exact ⟨List.replicate cb false, by simp, fun hlt => absurd (hmin _ h) (not_le.mpr hlt)⟩
+    obtain ⟨u, hu, hV⟩ := hcomplete x _ hchk hlen h
+    exact ⟨_, pad u hu, fun _ => hV _⟩
+  · rintro ⟨w₁, h₁, h⟩
+    obtain ⟨_, _, hV⟩ := h (List.replicate (tb + cb) false) (by simp)
+    simp only [firstHardSigma3Verifier, Bool.and_eq_true] at hV
+    obtain ⟨⟨hchk, _⟩, hval⟩ := hV
+    have hM : M ≤ tb := hlen_le x hchk
+    have key (w₂ : List Bool) (h₂ : w₂.length = tb + cb) :=
+      (h w₂ h₂).imp fun w₃ hv => (firstHardSigma3Verifier_append enc chk tableLen tablePoly
+        certPoly proj refuter x hM h₁ h₂ w₃).mp hv.2
+    rw [List.take_append_of_le_length (hM.trans h₁.ge)] at hval
+    have hTlen : (w₁.take M).length = M := List.length_take_of_le (by omega)
+    refine ⟨hchk, w₁.take M, ⟨?_, fun T' hT' => ?_⟩, hval⟩
+    · by_contra hnot
+      obtain ⟨u, hu, hV⟩ := hcomplete x _ hchk hTlen hnot
+      have hlen : (List.replicate tb false ++ u).length ≤ tb + cb := by simp [cb, hu]
+      obtain ⟨_, _, hw, _, _⟩ := key _ (pad _ hlen)
+      rw [List.append_assoc, List.drop_left' (by simp [tb]), List.append_assoc, hV] at hw
+      exact Bool.noConfusion hw
+    · have hlen : T'.length = M := hHard_len x T' hchk hT'
+      obtain ⟨w₃, _, _, hw, _⟩ := key _ (pad T' (by omega))
+      rw [List.take_left' hlen] at hw
+      exact not_lt.mp fun hlt => hsound x T' w₃ hchk hlen (hw hlt) hT'
 
 /-- Polynomial-time computability of `firstHardSigma3Verifier`. -/
 theorem computableInPolyTime_firstHardSigma3 {α : Type} {enc : α ↪ List Bool}
@@ -230,7 +200,7 @@ theorem firstHardSigma3_mem_SigmaP_three {α : Type} {enc : α ↪ List Bool}
     {proj : α → List Bool} {refuter : α → List Bool → List Bool → Bool}
     {Hard : α → List Bool → Prop} {L : Set α}
     (hL : ∀ x, x ∈ L ↔ chk x = true ∧
-      ∃ T, (Hard x T ∧ ∀ T', Hard x T' → BitString.binaryValue T ≤ BitString.binaryValue T') ∧
+      ∃ T, BitString.IsLeastBinary (Hard x) T ∧
         MCSP.tableValue T (proj x) = true)
     (hchk_pt : ComputableInPolyTime chk enc encBool)
     (htableLen_pt : ComputableInPolyTime tableLen enc encUnary)

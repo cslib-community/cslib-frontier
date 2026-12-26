@@ -10,8 +10,6 @@ module
 import CslibFrontier.Computability.Complexity.Classes.HardTable
 import CslibFrontier.Computability.Complexity.Classes.HardTable.Sigma3
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
@@ -40,6 +38,22 @@ def sampleLang : Language Bool :=
 
 private theorem isFirst_sampleHard : IsFirstHardTable (sampleHard 2 2) [false, true] :=
   ⟨⟨rfl, by decide⟩, fun _ h => by have := h.2; simpa [BitString.binaryValue]⟩
+
+open BitString in
+example : IsFirstHardTable (fun _ => True) [] ∧
+    (∀ m, binaryValue ([false, false].take m) ≤ binaryValue ([true, true].take m)) ∧
+    (∀ m, binaryValue ([false, true].take m) ≤ binaryValue ([true, false].take m)) :=
+  ⟨⟨trivial, fun _ _ => Nat.zero_le _⟩,
+    (binaryValue_le_iff_forall_take (s := [false, false]) (t := [true, true]) rfl).mp (by decide),
+    ((isLeastBinary_iff_forall_take (P := sampleHard 2 2) (n := 2) (fun _ h => h.1)).mp
+      isFirst_sampleHard).2 [true, false] ⟨rfl, by decide⟩⟩
+
+-- Leading zeros preserve the numeric minimum but can reverse the first-prefix comparison.
+open BitString in
+example : IsFirstHardTable (fun s => 0 < binaryValue s) [true] ∧
+    binaryValue [true] = binaryValue [false, true] ∧
+    ¬ ∀ m, binaryValue ([true].take m) ≤ binaryValue ([false, true].take m) :=
+  ⟨⟨by decide, fun _ h => h⟩, rfl, fun h => absurd (h 1) (by decide)⟩
 
 /-- Concrete uniqueness, existence, slice evaluation, and prefix circuit-complexity transfer. -/
 theorem firstHardTable_concrete :
@@ -130,25 +144,18 @@ noncomputable def sampleVerifier : List Bool × List Bool → Bool :=
 
 private theorem sample_hL (x : List Bool) :
     x ∈ sampleLang ↔ chk x = true ∧
-      ∃ T, (Hard x T ∧ ∀ T', Hard x T' → BitString.binaryValue T ≤ BitString.binaryValue T') ∧
+      ∃ T, BitString.IsLeastBinary (Hard x) T ∧
         MCSP.tableValue T (x.take 1) = true := by
   cases x with
   | nil => simp [sampleLang, chk]
   | cons b xs =>
     simp only [sampleLang, List.head?_cons, Option.some.injEq, Set.mem_ofPred_eq, chk,
       List.length_cons, Nat.zero_lt_succ, decide_true, true_and]
-    refine ⟨fun hb => ⟨[false, true], ⟨⟨rfl, by decide⟩, fun T' hT' => by
-      have := hT'.2; simpa [BitString.binaryValue]⟩, by subst hb; rfl⟩, ?_⟩
-    rintro ⟨T, ⟨⟨hTlen, hTpos⟩, hmin⟩, hval⟩
-    have hTle : BitString.binaryValue T ≤ 1 := hmin [false, true] ⟨rfl, by decide⟩
-    have hTval : BitString.binaryValue T = 1 := by omega
-    match T, hTlen, hTval with
-    | [false, true], _, _ =>
-      cases b
-      · simp [MCSP.tableValue, BitString.boundedBinaryValue] at hval
-      · rfl
-    | [false, false], _, h | [true, false], _, h | [true, true], _, h =>
-      simp [BitString.binaryValue] at h
+    refine ⟨fun hb => ⟨[false, true], isFirst_sampleHard, by subst hb; rfl⟩, ?_⟩
+    rintro ⟨T, hT, hval⟩
+    rw [IsFirstHardTable.unique (Hard := sampleHard 2 2) (N := 2) (fun _ h => h.1)
+      hT isFirst_sampleHard] at hval
+    cases b <;> exact hval
 
 private theorem sample_hsound (x T w : List Bool) (_ : chk x = true) (_ : T.length = 2)
     (hr : refuter x T w = true) : ¬ Hard x T := by

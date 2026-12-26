@@ -12,16 +12,13 @@ public import CslibFrontier.Computability.Circuit.Boolean.Encoding.Certificate
 public import CslibFrontier.Computability.Complexity.Classes.Space
 public import CslibFrontier.Computability.Languages.Slice
 public import CslibFrontier.Computability.MCSP.NP
+public import CslibFrontier.Foundations.Data.BitString.List.BinaryMin
 
 import Cslib.Computability.Circuit.Boolean.Shannon
 import CslibFrontier.Computability.Circuit.Boolean.Substitution
 import CslibFrontier.Computability.Complexity.Classes.HardTable.Sigma3
 import CslibFrontier.Computability.Complexity.Classes.Inclusions
-import CslibFrontier.Computability.Complexity.Classes.PH
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.TwoPow
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import Mathlib.Tactic.Linarith
 
@@ -54,10 +51,9 @@ open Circuits Circuits.Boolean _root_.Turing.MultiTapeTM
 
 /-! ### Lexicographically-first hard truth table predicate -/
 
-/-- `T` is the lexicographically least truth table (by `BitString.binaryValue`) satisfying
-`Hard`. -/
+/-- A hard table of least binary value, lexicographically first when `Hard` fixes the width. -/
 @[expose] def IsFirstHardTable (Hard : List Bool → Prop) (T : List Bool) : Prop :=
-  Hard T ∧ ∀ T', Hard T' → BitString.binaryValue T ≤ BitString.binaryValue T'
+  BitString.IsLeastBinary Hard T
 
 /-- Uniqueness of the lexicographically least truth table satisfying a fixed-length predicate. -/
 theorem IsFirstHardTable.unique {Hard : List Bool → Prop} {N : ℕ}
@@ -66,15 +62,11 @@ theorem IsFirstHardTable.unique {Hard : List Bool → Prop} {N : ℕ}
   BitString.binaryValue_injective_of_length_eq ((hlen T₁ h₁.1).trans (hlen T₂ h₂.1).symm)
     ((h₁.2 _ h₂.1).antisymm (h₂.2 _ h₁.1))
 
-/-- Every inhabited predicate on bit-strings has a lexicographically least witness. -/
+/-- Every inhabited predicate on bit-strings has a witness of minimum binary value. -/
 theorem exists_isFirstHardTable {Hard : List Bool → Prop} (h : ∃ T, Hard T) :
     ∃ T, IsFirstHardTable Hard T := by
-  classical
-  have hex : ∃ v, ∃ T, Hard T ∧ BitString.binaryValue T = v :=
-    let ⟨T, hT⟩ := h
-    ⟨_, T, hT, rfl⟩
-  obtain ⟨T, hT, hv⟩ := Nat.find_spec hex
-  exact ⟨T, hT, fun T' hT' => hv ▸ Nat.find_min' hex ⟨T', hT', rfl⟩⟩
+  obtain ⟨T, hT, hmin⟩ := (measure BitString.binaryValue).wf.has_min {T | Hard T} h
+  exact ⟨T, hT, fun T' hT' => not_lt.mp (hmin T' hT')⟩
 
 /-- On length `n`, if `L` is characterized by evaluating the lexicographically first `Hard`-table
 on `proj w` and `T` is the unique lexicographically first `Hard n`-table (of fixed length), then

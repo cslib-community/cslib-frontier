@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.TwoQueries.S
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
+import CslibFrontier.Foundations.Data.BitString.List.BinaryMin
 import CslibFrontier.Tactic.PolyTime
 
 /-!
@@ -50,57 +51,27 @@ open Cslib.Logic.PL Cslib.BitString Turing.MultiTapeTM Turing.MultiTapeTM.Comput
 
 section Lexmin
 
-/-- The first `m` bits of the prefix built by `k ≥ m` steps are the prefix built by `m` steps. -/
-private theorem take_iterate_snoc (d : Str → Bool) {k m : ℕ} (hm : m ≤ k) :
-    ((fun s : Str => s ++ [!d s])^[k] []).take m = (fun s : Str => s ++ [!d s])^[m] [] := by
-  induction k with
-  | zero =>
-    obtain rfl : m = 0 := by omega
-    rfl
-  | succ k ih =>
-    rcases Nat.lt_or_ge m (k + 1) with h | h
-    · rw [Function.iterate_succ_apply']
-      rw [List.take_append_of_le_length (by rw [length_iterate_snoc]; omega), ih (by omega)]
-    · obtain rfl : m = k + 1 := by omega
-      exact List.take_of_length_le (by rw [length_iterate_snoc])
-
-/-- The prefix search, with answers `d s = true` whenever `s ++ [false]` is a prefix of `y`, is at
-most `y` at every length. -/
-private theorem lexmin_key (d : Str → Bool) {y : Str}
+/-- A greedy search never exceeds `y` if it accepts every zero-extension on the path to `y`. -/
+private theorem lexmin_key (d : Str → Bool) {y : Str} {k : ℕ} (hy : y.length = k)
     (hd : ∀ s : Str, s.length < y.length → s ++ [false] <+: y → d s = true) :
-    ∀ k ≤ y.length,
-      binaryValue ((fun s : Str => s ++ [!d s])^[k] []) ≤ binaryValue (y.take k) := by
-  intro k
-  induction k with
-  | zero => intro _; simp [binaryValue]
-  | succ k ih =>
-    intro hk
-    have hk' : k < y.length := by omega
-    have h1 := ih hk'.le
-    have hsl := length_iterate_snoc d k
-    have htk : y.take (k + 1) = y.take k ++ [y[k]] := by
-      rw [List.take_add_one, List.getElem?_eq_getElem hk']
-      rfl
-    rw [Function.iterate_succ_apply', htk, binaryValue_snoc, binaryValue_snoc]
-    generalize (fun s : Str => s ++ [!d s])^[k] [] = s at h1 hsl ⊢
-    rcases h1.lt_or_eq with hlt | heq
+    binaryValue ((fun s : Str => s ++ [!d s])^[k] []) ≤ binaryValue y := by
+  subst k
+  induction y using List.reverseRecOn with
+  | nil => exact le_rfl
+  | append_singleton y b ih =>
+    have hlt : y.length < (y ++ [b]).length := by simp
+    have h := ih fun s hs hp => hd s (hs.trans hlt) (hp.trans (List.prefix_append _ _))
+    rw [List.length_append, List.length_singleton, Function.iterate_succ_apply',
+      binaryValue_snoc, binaryValue_snoc]
+    generalize hs : (fun s : Str => s ++ [!d s])^[y.length] [] = s at h ⊢
+    rcases h.lt_or_eq with h | h
     · have := Bool.toNat_le (!d s)
       omega
-    · have hst : s = y.take k :=
-        binaryValue_injective_of_length_eq (by rw [hsl, List.length_take_of_le hk'.le]) heq
-      have hpre : s ++ [y[k]] <+: y := by
-        rw [hst, ← htk]
-        exact List.take_prefix _ _
-      cases hds : d s
-      · have hb : y[k] = true := by
-          by_contra hb
-          have hbf : y[k] = false := by simpa using hb
-          have := hd s (by omega) (hbf ▸ hpre)
-          simp [hds] at this
-        simp only [Bool.not_false, Bool.toNat_true, hb]
-        omega
-      · simp only [Bool.not_true, Bool.toNat_false]
-        omega
+    · have heq : s = y := binaryValue_injective_of_length_eq (hs ▸ length_iterate_snoc d _) h
+      rw [heq]
+      cases b with
+      | false => simp [hd y hlt (List.prefix_refl _)]
+      | true => exact Nat.add_le_add_left (Bool.toNat_le _) _
 
 variable {α : Type} {ℓ : Polynomial ℕ} {f : Str × Str → Str}
 
@@ -112,20 +83,8 @@ theorem srch_lexmin {D : α → Str → Bool} {xof : α → Str} {a : α} {y : S
     (hD : ∀ s : Str, s.length < y.length → s ++ [false] <+: y →
       D a (f (xof a, s ++ [false])) = true) (m : ℕ) :
     binaryValue ((srch ℓ f D xof a).take m) ≤ binaryValue (y.take m) := by
-  obtain ⟨d, hdd⟩ : ∃ d : Str → Bool, ∀ s, d s = D a (f (xof a, s ++ [false])) :=
-    ⟨_, fun _ => rfl⟩
-  have hd : ∀ s : Str, s.length < y.length → s ++ [false] <+: y → d s = true :=
-    fun s h1 h2 => by rw [hdd]; exact hD s h1 h2
-  have hs : srch ℓ f D xof a = (fun s : Str => s ++ [!d s])^[y.length] [] := by
-    rw [hy, srch]
-    simp only [hdd]
-  rcases Nat.lt_or_ge y.length m with hm | hm
-  · rw [hs, List.take_of_length_le (by rw [length_iterate_snoc]; omega),
-      List.take_of_length_le hm.le]
-    have := lexmin_key d hd y.length le_rfl
-    rwa [List.take_length] at this
-  · rw [hs, take_iterate_snoc d hm]
-    exact lexmin_key d hd m hm
+  apply (binaryValue_le_iff_forall_take ((length_srch ℓ f D xof a).trans hy.symm)).mp _ m
+  exact lexmin_key (fun s => D a (f (xof a, s ++ [false]))) hy hD
 
 end Lexmin
 
@@ -161,8 +120,10 @@ theorem exists_lexmin_search {W : Set (Str × Str)} {ℓ : Polynomial ℕ}
   · have hD : ∀ s : Str, s.length < ℓ.eval (id x).length →
         ((fun (_ : Str) (z : Str) => decide (z ∈ 𝒮)) x (f (id x, s ++ [false])) = true ↔
           f (id x, s ++ [false]) ∈ 𝒮) := fun _ _ => decide_eq_true_iff
+    apply (isLeastBinary_iff_forall_take (P := fun y => (x, y) ∈ W) (hℓ x)).mp
     refine ⟨srch_mem hℓ hfiff (D := fun _ z => decide (z ∈ 𝒮)) (xof := fun x : Str => x)
-      (a := x) hD hex, fun y hy m => srch_lexmin (hℓ x y hy) ?_ m⟩
+      (a := x) hD hex, fun y hy =>
+        lexmin_key (fun s => decide (f (x, s ++ [false]) ∈ 𝒮)) (hℓ x y hy) ?_⟩
     rintro s hs ⟨rest, hrest⟩
     refine decide_eq_true ((hfiff _ _).mpr ⟨rest, ?_⟩)
     rw [hrest]
