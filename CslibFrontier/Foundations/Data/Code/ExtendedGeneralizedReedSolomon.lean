@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Data.Code.WeightedChecks
+public import CslibFrontier.Foundations.Data.Code.ParityCheck
+public import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Code.Singleton
 
 /-!
@@ -156,6 +158,17 @@ def grsInfinityDualWeights {N : ℕ} (α : Fin N → F) (v : Option (Fin N) → 
     | some i => Lagrange.nodalWeight univ α i / v (some i)
     | none => -(v none)⁻¹
 
+@[simp]
+theorem grsInfinityDualWeights_apply_finite {N : ℕ} (α : Fin N → F)
+    (v : Option (Fin N) → F) (i : Fin N) :
+    grsInfinityDualWeights α v (some i) = Lagrange.nodalWeight univ α i / v (some i) := by
+  simp only [grsInfinityDualWeights]
+
+@[simp]
+theorem grsInfinityDualWeights_apply_infinity {N : ℕ} (α : Fin N → F)
+    (v : Option (Fin N) → F) : grsInfinityDualWeights α v none = -(v none)⁻¹ := by
+  simp only [grsInfinityDualWeights]
+
 /-- Distinct finite locators and nonzero original weights give nonzero dual weights. -/
 theorem grsInfinityDualWeights_ne_zero {N : ℕ} {α : Fin N → F}
     {v : Option (Fin N) → F} (hα : Function.Injective α) (hv : ∀ i, v i ≠ 0) :
@@ -259,16 +272,12 @@ private theorem le_hammingNorm_grsParityCheckAtInfinity_transpose {N r : ℕ}
     exact ha (hpa ▸ map_zero _)
   have hFinite : #{i : Fin N | (p : F[X]).eval (α i) = 0} +
       hammingNorm (fun i => (p : F[X]).eval (α i)) = N := by
-    simpa only [hammingNorm, card_univ, Fintype.card_fin] using
-      (card_filter_add_card_filter_not (s := (univ : Finset (Fin N)))
-        (fun i => (p : F[X]).eval (α i) = 0))
+    simpa only [Pi.zero_apply, hammingDist_zero_right, Fintype.card_fin] using
+      card_filter_eq_add_hammingDist (fun i => (p : F[X]).eval (α i)) 0
   have hRoots := card_filter_eval_eq_zero_le hα hp0
   have hWeight : hammingNorm z = (if z none ≠ 0 then 1 else 0) +
       hammingNorm (fun i => (p : F[X]).eval (α i)) := by
-    have hCount {κ : Type} [Fintype κ] (w : κ → F) :
-        hammingNorm w = ∑ i, if w i ≠ 0 then 1 else 0 := by
-      simp only [hammingNorm, sum_ite, sum_const, smul_eq_mul, mul_one, mul_zero, add_zero]
-    rw [hCount z, hCount, Fintype.sum_option]
+    simp only [hammingNorm, Finset.card_filter, Fintype.sum_option]
     congr 1
     refine sum_congr rfl fun i _ => ?_
     rw [show z (some i) = _ from grsParityCheckAtInfinity_transpose_mulVecLin_finite α v a i,
@@ -347,7 +356,7 @@ theorem minDist_parityCheckCode_grsParityCheckAtInfinity {N r : ℕ}
   rw [hd, Fintype.card_option, Fintype.card_fin] at hSingleton
   omega
 
--- The GF(3) example has an actual zero locator and a nonunit infinity multiplier.
+-- The GF(3) example has a zero locator and an infinity multiplier different from one.
 private example :
     let α : Fin 2 → ZMod 3 := ![0, 1]
     let v : Option (Fin 2) → ZMod 3 := fun i => i.elim 2 (fun _ => 1)
