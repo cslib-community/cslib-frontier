@@ -14,6 +14,7 @@ import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.Data.Finset.Sort
 
 /-!
 # Learning linear functions from uniform examples
@@ -164,64 +165,29 @@ theorem parityMask_sampleSystem (a : BitString n) (x : Fin m → BitString n)
 
 open Circuits
 
--- A bit is an instruction at its column: skip the input or XOR it into the accumulator.
-private def decodePrefix (w : BitString n) : (k : ℕ) → k ≤ n → Circuit Boolean.signature n 1
-  | 0, _ =>
-    ⟨Program.empty.gate ⟨.const false, Fin.elim0⟩, fun _ => .gate (Fin.last 0)⟩
-  | k + 1, hk =>
-    let c := decodePrefix w k (by omega)
-    if w ⟨k, hk⟩ then
-      ⟨c.program.appendXor (c.outputs 0) (.input ⟨k, hk⟩), fun _ => .gate (Fin.last _)⟩
-    else c
-
-private theorem eval_decodePrefix (w x : BitString n) (k : ℕ) (hk : k ≤ n) :
-    (decodePrefix w k hk).eval Boolean.interpretation x 0 =
-      ∑ i : Fin n with i.val < k, x i * w i := by
-  induction k with
-  | zero =>
-    simp only [decodePrefix, Circuit.eval, Function.comp_apply, Program.trace_gateWire,
-      Program.gateFunction_apply, Program.eval_gate_last]
-    simp [Line.eval, Boolean.interpretation, Bool.zero_eq_false]
-  | succ k ih =>
-    have he : ({i : Fin n | i.val < k + 1} : Finset _) =
-        insert (⟨k, hk⟩ : Fin n) ({i : Fin n | i.val < k} : Finset _) := by
-      ext i
-      simp only [mem_filter, mem_univ, true_and, mem_insert, Fin.ext_iff]
-      omega
-    rw [he, sum_insert (by simp), add_comm (_ * _ : Bool), ← ih (by omega), decodePrefix]
-    split
-    · next h =>
-        rw [h, ← Bool.one_eq_true, mul_one, Bool.add_eq_xor]
-        exact Program.trace_appendXor _ _ _ x
-    · next h => rw [Bool.eq_false_iff.mpr h, ← Bool.zero_eq_false, mul_zero, add_zero]
-
-/-- A parity circuit described by one bit per input wire. Start with zero and for each
-set bit append the four-gate exclusive-or gadget to incorporate that input. -/
+/-- Decode a mask as a zero-initialized XOR chain on its selected inputs, in order. -/
 def parityCircuit (n : ℕ) (code : List Bool) : Circuit Boolean.signature n 1 :=
-  decodePrefix (fun i => code.getD i.val false) n le_rfl
+  let s := univ.filter fun i => ofList n code i = true
+  ⟨Boolean.xorChainProgram false #s (s.orderEmbOfFin rfl), fun _ => .gate (Fin.last _)⟩
 
 /-- Decoding an `n`-wire mask produces one constant and at most `n` XOR gadgets. -/
 theorem size_parityCircuit_le (n : ℕ) (code : List Bool) :
     (parityCircuit n code).size ≤ 4 * n + 1 := by
-  suffices ∀ (k : ℕ) (hk : k ≤ n) (w : BitString n), (decodePrefix w k hk).size ≤ 4 * k + 1 from
-    this n le_rfl _
-  intro k hk w
-  induction k with
-  | zero => exact le_rfl
-  | succ k ih =>
-    have h := ih (by omega)
-    rw [decodePrefix]
-    split
-    · change (decodePrefix w k _).size + 4 ≤ _
-      omega
-    · change (decodePrefix w k _).size ≤ _
-      omega
+  change 4 * #{i | ofList n code i = true} + 1 ≤ _
+  gcongr
+  simpa using card_filter_le univ (fun i => ofList n code i = true)
 
 /-- A code word of the right length computes the corresponding parity. -/
 theorem eval_parityCircuit (a x : BitString n) :
     (parityCircuit n (List.ofFn a)).eval Boolean.interpretation x 0 = x ⬝ᵥ a := by
-  rw [parityCircuit, eval_decodePrefix, dotProduct]
-  simp [List.getD_eq_getElem?_getD]
+  conv_rhs => rw [← ofList_ofFn a]
+  simp only [parityCircuit, Circuit.eval, Function.comp_apply,
+    Boolean.trace_xorChainProgram, Bool.false_xor, dotProduct_eq_parityOn, parity,
+    parityOn_eq_sum]
+  let s := univ.filter fun i => ofList n (List.ofFn a) i = true
+  have h := sum_map univ (s.orderEmbOfFin rfl).toEmbedding x
+  rw [map_orderEmbOfFin_univ] at h
+  exact h.symm
 
 /-- A deterministic sample learner that returns the circuit described by the recovered mask.
 It always targets zero error, so the sample budget is independent of the requested accuracy. -/
