@@ -106,19 +106,9 @@ private def toState {n : ℕ} (s : AuthGMWIdealWordState n) : AuthGMWState n whe
   aborted := s.aborted
   canAbort := s.canAbort
 
-private def evalWireOp {n : ℕ} (s : AuthGMWIdealWordState n) (w : ℕ) :
-    AuthGMWWireOp n → Option Bool
-  | .input owner => s.inputVal.lookup (w, owner)
-  | .gate (.const b) => some b
-  | .gate (.not w₁) => (s.wires.lookup w₁).map (!·)
-  | .gate (.xor w₁ w₂) =>
-    match s.wires.lookup w₁, s.wires.lookup w₂ with
-    | some a, some b => some (a ^^ b)
-    | _, _ => none
-  | .gate (.and w₁ w₂) =>
-    match s.wires.lookup w₁, s.wires.lookup w₂ with
-    | some a, some b => some (a && b)
-    | _, _ => none
+private def evalWireOp {n : ℕ} (s : AuthGMWIdealWordState n) (w : ℕ)
+    (op : AuthGMWWireOp n) : Option Bool :=
+  op.eval (fun u => s.wires.lookup u) (fun u j => s.inputVal.lookup (u, j)) w
 
 private def stepInput {n : ℕ} (i : Fin n) (x : AuthGMWInput n)
     (s : AuthGMWIdealWordState n) : Option AuthGMWOutput × AuthGMWIdealWordState n :=
@@ -196,10 +186,8 @@ private theorem stepInput_toState {n : ℕ} (i : Fin n) (x : AuthGMWInput n)
              exact fun h1 h2 h3 => absurd ⟨h1, h2, h3⟩ h))
 
 private theorem evalWireOp_eq {n : ℕ} (s : AuthGMWIdealWordState n) (w : ℕ)
-    (op : AuthGMWWireOp n) : s.evalWireOp w op = s.toState.evalWireOp w op := by
-  cases op with
-  | input _ => rfl
-  | gate g => cases g <;> rfl
+    (op : AuthGMWWireOp n) : s.evalWireOp w op = s.toState.evalWireOp w op :=
+  op.eval_state s.toState w
 
 private theorem stepBackdoor_toState {n : ℕ} (q : AuthGMWBackQ n) (s : AuthGMWIdealWordState n) :
     Prod.map id toState (s.stepBackdoor q) = s.toState.onBackdoor q := by

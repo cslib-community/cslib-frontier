@@ -7,15 +7,14 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DPi
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Simulator
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMWConcrete
 import Batteries.Data.Vector.Lemmas
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
 import CslibFrontier.Foundations.Data.List.GetD
@@ -89,9 +88,10 @@ synchronization `gmwSimSyncHonest`.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.DenseAuthState`: non-dependent `List`-backed seven-field state.
-* `Cslib.Crypto.Protocols.UC.encDenseAuthState`,
+* `Cslib.Crypto.Protocols.UC.DenseAuthState.wireCmdRowDecoder`,
+  `Cslib.Crypto.Protocols.UC.encDenseAuthState`,
   `Cslib.Crypto.Protocols.UC.denseAuthStateDecoder`: computable binary encoding and total
-  polynomial-time decoder (for all `n : ℕ`).
+  polynomial-time decoder generated via `dec_structure` (for all `n : ℕ`).
 * `Cslib.Crypto.Protocols.UC.denseAuthStateBound`: explicit polynomial encoded-length upper bound
   `O(n * M ^ 2 + n ^ 2 * M + M + 1)` (reducing to `18 * M + 9` at `n = 0` and `9` at `M = 0`).
 * `Cslib.Crypto.Protocols.UC.DenseAuthState.Valid`,
@@ -128,7 +128,7 @@ synchronization `gmwSimSyncHonest`.
   `Cslib.Crypto.Protocols.UC.DenseAuthState.toBoundedAuthState_normalizeCap`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.toBoundedAuthState_with_aborted`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.toAuthState_toBoundedAuthState_of_valid`,
-  `Cslib.Crypto.Protocols.UC.DenseAuthState.evalWireOp_eq_of_valid`,
+  `Cslib.Crypto.Protocols.UC.DenseAuthState.evalWireOp_toAuthState`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.stepInput_toBoundedAuthState`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.stepInput_toAuthState`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.stepBackdoor_toBoundedAuthState`,
@@ -178,22 +178,10 @@ structure DenseAuthState (n : ℕ) : Type where
   canAbort : Bool := false
   deriving DecidableEq
 
-/-- Computable binary encoding of `DenseAuthState n` in declaration field order
-`(wires, inputVal, wireCmd, openVote, opened, aborted, canAbort)` via right-nested `encProd`:
-framed `encList` wire tables, canonical-order `encFinFn n` party rows, `encSilentOption` for
-optional entries, `encAuthGMWWireOp n` (unary `Fin n` owner, little-endian **binary** `encNat` gate
-operands) for wire commands, raw `n`-bit `encBitString n` for Boolean party vectors, and `encBool`
-for the two flags. -/
-enc_structure encDenseAuthState (n : ℕ) : DenseAuthState n where
-  wires : (encList (encSilentOption encBool)),
-  inputVal : (encList (encFinFn n (encSilentOption encBool))),
-  wireCmd : (encList (encFinFn n (encSilentOption (encAuthGMWWireOp n)))),
-  openVote : (encList (encFinFn n (encBitString n))),
-  opened : (encList (encBitString n)),
-  aborted : encBool,
-  canAbort : encBool
-
-private def wireCmdRowDecoder :
+/-- Total polynomial-time decoder for a per-party `wireCmd` row
+`Fin n → Option (AuthGMWWireOp n)`, decoding the empty `Fin 0` row trivially at `n = 0` and
+reusing `authGMWWireOpDecoder` for `n ≥ 1`. -/
+def DenseAuthState.wireCmdRowDecoder :
     (n : ℕ) → Decoder (encFinFn n (encSilentOption (encAuthGMWWireOp n)))
   | 0 =>
     { decode := fun _ i => Fin.elim0 i
@@ -201,19 +189,21 @@ private def wireCmdRowDecoder :
       computable := (ComputableInPolyTime.const (fun i : Fin 0 => Fin.elim0 i)).exists_degree }
   | m + 1 => Decoder.finFn (m + 1) (Decoder.option (authGMWWireOpDecoder (m + 1)))
 
-/-- Total computable polynomial-time decoder for `encDenseAuthState n` (for every `n : ℕ`, with no
-`Decoder.finite` on wires or wire tables). Reuses `authGMWWireOpDecoder` for `n ≥ 1` and decodes
-the empty `Fin 0` command row trivially at `n = 0`. -/
-def denseAuthStateDecoder (n : ℕ) : Decoder (encDenseAuthState n) :=
-  ((Decoder.list (Decoder.option Decoder.bool)).pair
-    ((Decoder.list (Decoder.finFn n (Decoder.option Decoder.bool))).pair
-      ((Decoder.list (wireCmdRowDecoder n)).pair
-        ((Decoder.list (Decoder.finFn n (Decoder.bitString n))).pair
-          ((Decoder.list (Decoder.bitString n)).pair
-            (Decoder.bool.pair Decoder.bool)))))).map
-    (fun (ws, iv, wc, ov, op, ab, ca) => ⟨ws, iv, wc, ov, op, ab, ca⟩)
-    (fun s => (s.wires, s.inputVal, s.wireCmd, s.openVote, s.opened, s.aborted, s.canAbort))
-    (fun _ => rfl) (fun _ => rfl)
+/-- Computable binary encoding and total polynomial-time decoder for `DenseAuthState n` in
+declaration field order `(wires, inputVal, wireCmd, openVote, opened, aborted, canAbort)` via
+right-nested `encProd`: framed `encList` wire tables, canonical-order `encFinFn n` party rows,
+`encSilentOption` for optional entries, `encAuthGMWWireOp n` (unary `Fin n` owner, little-endian
+**binary** `encNat` gate operands) for wire commands, raw `n`-bit `encBitString n` for Boolean
+party vectors, and `encBool` for the two flags. Total for every `n : ℕ` (including `n = 0`) via
+`DenseAuthState.wireCmdRowDecoder`. -/
+dec_structure encDenseAuthState denseAuthStateDecoder (n : ℕ) : DenseAuthState n where
+  wires : (Decoder.list (Decoder.option Decoder.bool)),
+  inputVal : (Decoder.list (Decoder.finFn n (Decoder.option Decoder.bool))),
+  wireCmd : (Decoder.list (DenseAuthState.wireCmdRowDecoder n)),
+  openVote : (Decoder.list (Decoder.finFn n (Decoder.bitString n))),
+  opened : (Decoder.list (Decoder.bitString n)),
+  aborted : Decoder.bool,
+  canAbort : Decoder.bool
 
 /-- Explicit polynomial upper bound `24 * n * M ^ 2 + (16 * n ^ 2 + 80 * n + 18) * M + 9` on
 `(encDenseAuthState n s).length` for any `DenseAuthState.Valid M s` state. -/
@@ -542,21 +532,11 @@ with default fallbacks and narrowing stored `AuthGMWWireOp n` entries via `FinWi
   aborted := s.aborted
   canAbort := s.canAbort
 
-/-- Evaluate a wire-defining operation against the `wires` and `inputVal` lists of `s`, matching
-`AuthGMWState.evalWireOp` on `Valid M` states. -/
-@[expose] def evalWireOp {n : ℕ} (s : DenseAuthState n) (w : ℕ) :
-    AuthGMWWireOp n → Option Bool
-  | .input owner => s.inputVal.getD w (fun _ => none) owner
-  | .gate (.const b) => some b
-  | .gate (.not w₁) => (s.wires.getD w₁ none).map (!·)
-  | .gate (.xor w₁ w₂) =>
-    match s.wires.getD w₁ none, s.wires.getD w₂ none with
-    | some a, some b => some (a ^^ b)
-    | _, _ => none
-  | .gate (.and w₁ w₂) =>
-    match s.wires.getD w₁ none, s.wires.getD w₂ none with
-    | some a, some b => some (a && b)
-    | _, _ => none
+/-- Evaluate a wire-defining operation against the `wires` and `inputVal` lists of `s`, delegating
+to the shared `AuthGMWWireOp.eval` evaluator. -/
+@[expose] def evalWireOp {n : ℕ} (s : DenseAuthState n) (w : ℕ)
+    (op : AuthGMWWireOp n) : Option Bool :=
+  op.eval (fun u => s.wires.getD u none) (fun u j => s.inputVal.getD u (fun _ => none) j) w
 
 /-- Pure party-port step on `DenseAuthState n` at wire capacity `M`, matching
 `AuthGMWState.onInput` on `Valid M` states. Updated rows are stored strictly (`setRow`), and a
@@ -904,13 +884,22 @@ theorem toAuthState_toBoundedAuthState_of_valid {n M : ℕ} {s : DenseAuthState 
   · exact funext fun w => funext fun r => by
       by_cases hw : w < M <;> simp [hw, hs.opened_length]
 
-/-- On any `Valid M` state, `DenseAuthState.evalWireOp` agrees with `AuthGMWState.evalWireOp` on
-`(s.toBoundedAuthState M).toAuthState`. -/
-theorem evalWireOp_eq_of_valid {n M : ℕ} {s : DenseAuthState n} (hs : s.Valid M)
-    (w : ℕ) (op : AuthGMWWireOp n) :
+/-- `DenseAuthState.evalWireOp` agrees with `AuthGMWState.evalWireOp` on
+`(s.toBoundedAuthState M).toAuthState` for any state `s` whenever every wire read by `op` lies
+strictly below `M` (`w < M` for `.input`, and `u < M` for every `u ∈ op.deps` for `.gate`). -/
+theorem evalWireOp_toAuthState {n M : ℕ} (s : DenseAuthState n) {w : ℕ} {op : AuthGMWWireOp n}
+    (hread : match op with
+      | .input _ => w < M
+      | .gate _ => ∀ u ∈ op.deps, u < M) :
     s.evalWireOp w op = (s.toBoundedAuthState M).toAuthState.evalWireOp w op := by
-  rw [toAuthState_toBoundedAuthState_of_valid hs]
-  rcases op with _ | (_ | _ | _ | _) <;> rfl
+  rw [← op.eval_state (s.toBoundedAuthState M).toAuthState w]
+  refine AuthGMWWireOp.eval_congr (fun u hu => ?_) (fun owner hop => ?_)
+  · cases op with
+    | input _ => simp [AuthGMWWireOp.deps] at hu
+    | gate _ =>
+      simp only [BoundedAuthState.toAuthState, toBoundedAuthState, hread u hu, ↓reduceDIte]
+  · subst hop
+    simp only [BoundedAuthState.toAuthState, toBoundedAuthState, hread, ↓reduceDIte]
 
 /-- On any `Valid M` state, `stepInput M` commutes with `AuthGMWState.onInput` through
 `toBoundedAuthState M` and `BoundedAuthState.ofAuthState M`. -/
@@ -985,15 +974,20 @@ theorem stepBackdoor_toBoundedAuthState {n M : ℕ} {s : DenseAuthState n} (hs :
     dsimp only [stepBackdoor, AuthGMWState.onBackdoor]
     split_ifs <;> rfl
   | deliverWire w op =>
-    have hev := evalWireOp_eq_of_valid hs w op
     have hv : ((List.finRange n).all fun i =>
         s.wireCmd.getD w (fun _ => none) i == some op) = true ↔
         ∀ i : Fin n, s.wireCmd.getD w (fun _ => none) i = some op := by simp
     dsimp only [stepBackdoor, AuthGMWState.onBackdoor]
-    rw [← hev, toAuthState_toBoundedAuthState_of_valid hs]
+    rw [toAuthState_toBoundedAuthState_of_valid hs]
     simp only [Bool.and_eq_true, decide_eq_true_eq, hv, and_assoc]
     split_ifs with h
-    · cases s.evalWireOp w op with
+    · have hev : s.evalWireOp w op = (s.toBoundedAuthState M).toAuthState.evalWireOp w op :=
+        evalWireOp_toAuthState s (match op with
+          | .input _ => h.1
+          | .gate _ => (AuthGMWWireOp.inBounds_iff_deps M _).mp h.2.1)
+      rw [toAuthState_toBoundedAuthState_of_valid hs] at hev
+      rw [← hev]
+      cases s.evalWireOp w op with
       | none => rfl
       | some _ =>
         simp only [Prod.map_apply, id_eq, toBoundedAuthState, BoundedAuthState.ofAuthState,

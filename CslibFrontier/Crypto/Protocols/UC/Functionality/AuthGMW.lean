@@ -85,6 +85,7 @@ theorem mentioning `fAuthGMW` depends on `AuthGMWGateOp`, `AuthGMWWireOp`, `Auth
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.AuthGMWGateOp`, `Cslib.Crypto.Protocols.UC.AuthGMWWireOp`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.eval`,
   `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.deps`, `Cslib.Crypto.Protocols.UC.AuthGMWInput`,
   `Cslib.Crypto.Protocols.UC.AuthGMWOutput`, `Cslib.Crypto.Protocols.UC.AuthGMWBackQ`,
   `Cslib.Crypto.Protocols.UC.AuthGMWBackR`, `Cslib.Crypto.Protocols.UC.AuthGMWState`: request,
@@ -96,6 +97,8 @@ theorem mentioning `fAuthGMW` depends on `AuthGMWGateOp`, `AuthGMWWireOp`, `Auth
 
 * `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.inBounds_iff_deps`,
   `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.depsReady_eq`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.eval_state`,
+  `Cslib.Crypto.Protocols.UC.AuthGMWWireOp.eval_congr`,
   `Cslib.Crypto.Protocols.UC.AuthGMWState.evalWireOp_isSome_iff_deps`,
   `Cslib.Crypto.Protocols.UC.AuthGMWState.onInput_frame`,
   `Cslib.Crypto.Protocols.UC.AuthGMWState.onInput_canAbort`,
@@ -218,6 +221,13 @@ def AuthGMWState.evalWireOp {n : ℕ} (s : AuthGMWState n) (w : ℕ) : AuthGMWWi
     | some a, some b => some (a && b)
     | _, _ => none
 
+/-- Evaluate a wire-defining operation against abstract `wires` and `inputVal` lookup tables,
+delegating to `AuthGMWState.evalWireOp` so gate semantics have one implementation across all
+state representations. -/
+def AuthGMWWireOp.eval {n : ℕ} (wires : ℕ → Option Bool) (inputVal : ℕ → Fin n → Option Bool)
+    (w : ℕ) (op : AuthGMWWireOp n) : Option Bool :=
+  AuthGMWState.evalWireOp { cap := 0, wires := wires, inputVal := inputVal } w op
+
 /-- Pure party-port step of `fAuthGMW`. Input/gate votes are write-once per `(w, i)`; opening votes
 are monotone; `queryOpen` prioritizes already-delivered openings over `aborted`. -/
 def AuthGMWState.onInput {n : ℕ} (i : Fin n) (x : AuthGMWInput n) (s : AuthGMWState n) :
@@ -321,6 +331,36 @@ theorem AuthGMWWireOp.depsReady_eq {n : ℕ} (ready : List ℕ) {f : ℕ → Boo
     cases g <;>
       simp only [AuthGMWWireOp.depsReady, AuthGMWWireOp.deps, List.all_cons, List.all_nil,
         Bool.and_true, hf]
+
+/-- Evaluating `op` against `s.wires` and `s.inputVal` equals `s.evalWireOp w op`. -/
+theorem AuthGMWWireOp.eval_state {n : ℕ} (s : AuthGMWState n) (w : ℕ) (op : AuthGMWWireOp n) :
+    op.eval s.wires s.inputVal w = s.evalWireOp w op := by
+  cases op with
+  | input _ => rfl
+  | gate g => cases g <;> rfl
+
+/-- `AuthGMWWireOp.eval` depends only on `inputVal w owner` (for `.input owner`) and `wires u` for
+`u ∈ op.deps` (for `.gate`). -/
+theorem AuthGMWWireOp.eval_congr {n : ℕ}
+    {wires₁ wires₂ : ℕ → Option Bool} {inputVal₁ inputVal₂ : ℕ → Fin n → Option Bool}
+    {w : ℕ} {op : AuthGMWWireOp n}
+    (hw : ∀ u ∈ op.deps, wires₁ u = wires₂ u)
+    (hi : ∀ owner, op = .input owner → inputVal₁ w owner = inputVal₂ w owner) :
+    op.eval wires₁ inputVal₁ w = op.eval wires₂ inputVal₂ w := by
+  cases op with
+  | input owner => exact hi owner rfl
+  | gate g =>
+    cases g with
+    | const _ => rfl
+    | not w₁ =>
+      simp only [AuthGMWWireOp.eval, AuthGMWState.evalWireOp,
+        hw w₁ (List.mem_singleton.mpr rfl)]
+    | xor w₁ w₂ =>
+      simp only [AuthGMWWireOp.eval, AuthGMWState.evalWireOp,
+        hw w₁ List.mem_cons_self, hw w₂ (List.mem_cons_of_mem _ List.mem_cons_self)]
+    | and w₁ w₂ =>
+      simp only [AuthGMWWireOp.eval, AuthGMWState.evalWireOp,
+        hw w₁ List.mem_cons_self, hw w₂ (List.mem_cons_of_mem _ List.mem_cons_self)]
 
 /-- `s.evalWireOp w op` succeeds iff the owner's input bit (for `.input`) or every dependency wire
 (for `.gate`) is defined in `s`. -/

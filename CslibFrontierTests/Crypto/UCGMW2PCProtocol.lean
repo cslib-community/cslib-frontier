@@ -1916,6 +1916,10 @@ private example :
         (7, .gate (.const true))] (fun _ => [2, 2, 9]) {1} (fun _ => true)
     let M0 := gmwCapVal 2 1 1 (bitwiseAndOrFamily 0)
     ¬ bad.Valid 3 ∧
+    bad.evalWireOp 99 (.gate (.not 0)) =
+      (bad.toBoundedAuthState 3).toAuthState.evalWireOp 99 (.gate (.not 0)) ∧
+    bad.evalWireOp 0 (.input 0) =
+      (bad.toBoundedAuthState 3).toAuthState.evalWireOp 0 (.input 0) ∧
     norm.Valid 3 ∧
     norm.wires = [some true, none, none] ∧
     norm.inputVal.length = 3 ∧
@@ -1949,6 +1953,8 @@ private example :
       gmwSimSyncHonest (bitwiseAndOrFamily 0) {1} (fun _ => true)
         (pre.toBoundedAuthState M0).toAuthState := by
   refine ⟨fun hv => absurd hv.wires_length (by decide),
+    DenseAuthState.evalWireOp_toAuthState _ (by simp [AuthGMWWireOp.deps]),
+    DenseAuthState.evalWireOp_toAuthState _ (by decide),
     DenseAuthState.valid_normalizeCap 3 _,
     ?_, ?_, ?_, ?_,
     DenseAuthState.normalizeCap_eq_self_of_valid (DenseAuthState.valid_normalizeCap 3 _),
