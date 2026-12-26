@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Entropy
-public import CslibFrontier.Probability.Product.Split
-public import Mathlib.Analysis.Subadditive
+public import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.Product.Split
+import Mathlib.Analysis.Subadditive
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Pi
 import Mathlib.Analysis.Asymptotics.SpecificAsymptotics
@@ -118,22 +119,13 @@ variable [Finite α]
 /-- **Subadditivity of block entropy**: `H(X₁ … Xₘ₊ₙ) ≤ H(X₁ … Xₘ) + H(X₁ … Xₙ)`. -/
 theorem entropy_block_add_le (m n : ℕ) :
     entropy (S.block (m + n)) ≤ entropy (S.block m) + entropy (S.block n) := by
-  let split : (Fin (m + n) → α) → (Fin m → α) × (Fin n → α) :=
-    fun x => (x ∘ Fin.castLE (by omega) ∘ Fin.natAdd 0, x ∘ Fin.castLE le_rfl ∘ Fin.natAdd m)
-  have hinj : Function.Injective split := by
-    intro x y hxy
-    funext j
-    by_cases hj : (j : ℕ) < m
-    · simpa [split, Fin.natAdd, Fin.castLE] using congrFun (congrArg Prod.fst hxy) ⟨j, hj⟩
-    · have e : (⟨m + (j - m), by omega⟩ : Fin (m + n)) = j := Fin.ext (by simp only; omega)
-      have := congrFun (congrArg Prod.snd hxy) ⟨j - m, by omega⟩
-      simp only [split, Function.comp_apply, Fin.natAdd, Fin.castLE] at this
-      rwa [e] at this
-  rw [← entropy_map_of_injective _ hinj]
+  rw [← entropy_map_of_injective _ (Fin.appendEquiv (α := α) m n).symm.injective]
   refine (entropy_le_entropy_map_fst_add_entropy_map_snd _).trans_eq ?_
   rw [PMF.map_comp, PMF.map_comp]
-  exact congrArg₂ (· + ·) (congrArg entropy (S.map_window (by omega : 0 + m ≤ m + n)))
-    (congrArg entropy (S.map_window (le_refl (m + n))))
+  have h₁ : Prod.fst ∘ (Fin.appendEquiv (α := α) m n).symm =
+      fun x => x ∘ Fin.castLE (by omega : 0 + m ≤ m + n) ∘ Fin.natAdd 0 :=
+    funext fun x => funext fun i => congrArg x (Fin.ext (by simp))
+  exact congrArg₂ (· + ·) (by rw [h₁, S.map_window]) (congrArg entropy (S.map_window le_rfl))
 
 private theorem bddBelow_entropy_block_div :
     BddBelow (Set.range fun n => entropy (S.block n) / n) :=
@@ -227,12 +219,13 @@ theorem entropyRate_le_nextLetterEntropy (n : ℕ) : S.entropyRate ≤ S.nextLet
 /-! ### Independent letters -/
 
 /-- The source emitting independent letters with common law `p`. -/
-@[expose] noncomputable def iid (p : PMF α) : StationarySource α where
+noncomputable def iid (p : PMF α) : StationarySource α where
   block n := PMF.pi fun _ : Fin n => p
   map_init n := PMF.pi_map_comp_injective (fun _ : Fin (n + 1) => p) (Fin.castSucc_injective n)
   map_tail n := PMF.pi_map_comp_injective (fun _ : Fin (n + 1) => p) (Fin.succ_injective n)
 
-@[simp] theorem iid_block (p : PMF α) (n : ℕ) : (iid p).block n = PMF.pi fun _ : Fin n => p := rfl
+@[simp] theorem iid_block (p : PMF α) (n : ℕ) : (iid p).block n = PMF.pi fun _ : Fin n => p := by
+  simp only [iid]
 
 /-- An i.i.d. source has the entropy of a single letter as its entropy rate
 ([CoverThomas2006], §4.2, Example 2, (4.11), p. 74). -/
