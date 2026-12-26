@@ -22,11 +22,10 @@ import CslibFrontier.Tactic.UniformRelabel
 Formalizes an **unregistered single-session, identity-free, zero-corruption passive `KeyExchange`
 step** after the single-session reduction of `CslibFrontier/Crypto/Computational/Pairing/SOK.lean`
 ([BonehShoup2023], Chapter 15 Exercises, Exercise 15.20, printed p. 679 / PDF p. 695; **not** the
-cited adaptive multi-party ID-NIKE endpoint, using target-group ideal key `sokIdealKey` and
+cited adaptive multi-party ID-NIKE endpoint, using nonzero target-group ideal key `sokIdealKey` and
 arbitrary `setup`), lifting it to concrete finite-control `ControlProfile` resource bounds
 (`WithinSOKEavControl`, transferred to/from `WithinDBDHControl`), asymptotic
-`EavSecureForTarget` recovery,
-and unconditional non-vacuity refutations (`#4088`, `#5285`).
+`EavSecureForTarget` recovery, and unconditional non-vacuity refutations (`#4088`, `#5285`).
 
 Full multi-party ID-NIKE adversaries with `Extract` / `Reveal` queries and random-oracle identity
 hashing remain open in `#5739` and `#4894`. `[SakaiOhgishiKasahara2000]` is cited for scheme
@@ -47,17 +46,17 @@ attribution only without locally verified SCIS 2000 locators.
   `Cslib.Crypto.PairingGroupFamily.isPPT_sokGeneratorTester`,
   `Cslib.Crypto.PairingGroupFamily.exists_withinDBDHControl_sokEavToDBDH`,
   `Cslib.Crypto.PairingGroupFamily.exists_withinSOKEavControl_dbdhToSOKEav` (original): PPT
-  preservation for `dbdhToSOKEav` and `sokGeneratorTester` and uniform `prepareControlProfile`
-  resource lifts between `WithinSOKEavControl` and `WithinDBDHControl`.
+  preservation for `dbdhToSOKEav`, PPT certification for `sokGeneratorTester`, and uniform
+  `prepareControlProfile` resource lifts between `WithinSOKEavControl` and `WithinDBDHControl`.
 * `Cslib.Crypto.PairingGroupFamily.sokKeyExchangeProb_controlWithin_of_dbdh` (original):
-  self-contained finite-control passive SOK bound under `WithinDBDHControl` with `6 / 2 ^ n`
-  sampling loss and fixed `dbdhIdentityTest` profile overhead (independent of `setup` and `εDBDH`).
+  self-contained finite-control passive SOK bound under `WithinDBDHControl` with
+  `+ 14 * εDBDH n B₀ + 6 / 2 ^ n` overhead (independent of `setup` and `εDBDH`).
 * `Cslib.Crypto.PairingGroupFamily.eavSecure_of_withinSOKEavControl` (original): asymptotic
   recovery of `KeyExchange.EavSecureForTarget` from `WithinSOKEavControl` for any `protocol`
   and `idealKey`.
 * `Cslib.Crypto.PairingGroupFamily.dbdh_controlWithin_of_sokKeyExchangeProb` (original): converse
   finite-control `WithinDBDHControl` transfer from `WithinSOKEavControl` SOK security over
-  odd-prime setups (overheads independent of `setup` and `εSOK`).
+  odd-prime setups with `+ 14 * εSOK n B₀ + 34 / 2 ^ n` overhead (independent of `setup`, `εSOK`).
 * `Cslib.Crypto.PairingGroupFamily.exists_withinSOKEavControl_sokGeneratorTester`,
   `Cslib.Crypto.PairingGroupFamily.expected_inv_order_le_sokKeyExchange_advantage`,
   `Cslib.Crypto.PairingGroupFamily.expected_inv_order_le_sokKeyExchangeProb_advantage`,
@@ -177,9 +176,10 @@ theorem exists_withinSOKEavControl_dbdhToSOKEav :
 (original; unregistered single-session, identity-free passive step after [BonehShoup2023],
 Exercise 15.20, not the cited adaptive ID-NIKE endpoint, tracking `#5739` and `#4894`):
 for fixed overheads `(kGlue, sGlue, c, d)` and a fixed polynomially bounded `ControlProfile` `B₀`
-(realizing `dbdhIdentityTest`) independent of `setup` and `εDBDH`, any `WithinDBDHControl` bound
-`εDBDH` yields a `WithinSOKEavControl` bound for `P.sokKeyExchangeProb setup` with `6 / 2 ^ n`
-sampling loss. -/
+(witnessed in the proof via `dbdhIdentityTest`) independent of `setup` and `εDBDH`, any
+`WithinDBDHControl` bound `εDBDH` yields the `WithinSOKEavControl` bound
+`εDBDH n (prepareControlProfile kGlue sGlue c d B) + 14 * εDBDH n B₀ + 6 / 2 ^ n` for
+`P.sokKeyExchangeProb setup`. -/
 theorem sokKeyExchangeProb_controlWithin_of_dbdh :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∃ B₀ : ControlProfile, PolynomiallyBounded B₀.profile ∧
@@ -284,39 +284,33 @@ private theorem sokGeneratorTester_real_apply_true (d : P.G₀.Desc) (n : ℕ) :
   have hsimp : Game.withSetup (KeyExchange.realView (P.sokExecution d)) (P.sokGeneratorTester n) =
       (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun α => PMF.pure (decide (α = 1)) := by
     simp only [Game.withSetup, KeyExchange.realView, sokExecution, sokGeneratorTester, pmf_norm,
-      sokGeneratorTester_real_cond, PMF.bind_const]
-    refine congrArg (PMF.bind _) (funext fun α => congrArg PMF.pure ?_)
-    exact decide_eq_decide.mpr
-      ⟨fun h => Units.ext (h.trans Units.val_one.symm), fun h => h ▸ Units.val_one⟩
-  rw [hsimp, show (fun α : (ZMod (P.G₀.order d))ˣ => PMF.pure (decide (α = 1))) =
-      fun α => PMF.pure (decide ((1 : (ZMod (P.G₀.order d))ˣ) = α)) from
-      funext fun α => congrArg PMF.pure (decide_eq_decide.mpr eq_comm),
-    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true,
-    ZMod.card_units_eq_totient, Nat.totient_prime hprime]
+      sokGeneratorTester_real_cond, PMF.bind_const, Units.val_eq_one]
+  rw [hsimp, Probability.PMF.bind_pure_decide_eq_apply_true',
+    PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient, Nat.totient_prime hprime]
+
+private theorem sokGeneratorTester_ideal_view_eq (d : P.G₀.Desc) (n : ℕ) :
+    Game.withSetup (KeyExchange.idealView P.sokIdealKey (P.sokExecution d))
+        (P.sokGeneratorTester n) =
+      (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun α =>
+        (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun δ =>
+          PMF.pure (decide ((α : ZMod (P.G₀.order d)) = 1) && decide (δ = 1)) := by
+  simp only [Game.withSetup, KeyExchange.idealView, sokExecution, sokIdealKey, sokGeneratorTester,
+    pmf_norm, P.pair_smul_generator_smul_generator, P.decide_smul_generator_eq_generator,
+    (P.GT.toFamily.smul_generator_injective d).eq_iff]
+  refine PMF.bind_congr_on_support _ _ _ fun α _ =>
+    (PMF.bind_congr_on_support _ _ _ fun β _ =>
+      (PMF.bind_congr_on_support _ _ _ fun γ _ =>
+        P.sokGeneratorTester_ideal_inner_eq d (decide ((α : ZMod (P.G₀.order d)) = 1))
+          (β * γ)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
 
 private theorem sokGeneratorTester_ideal_apply_true (d : P.G₀.Desc) (n : ℕ) :
     Game.withSetup (KeyExchange.idealView P.sokIdealKey (P.sokExecution d))
         (P.sokGeneratorTester n) true =
       ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ * ((P.G₀.order d - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
   have hprime := P.G₀.prime_order d
-  have hsimp : Game.withSetup (KeyExchange.idealView P.sokIdealKey (P.sokExecution d))
-      (P.sokGeneratorTester n) =
-      (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun α =>
-        (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun δ =>
-          PMF.pure (decide (α = 1) && decide (δ = 1)) := by
-    simp only [Game.withSetup, KeyExchange.idealView, sokExecution, sokIdealKey, sokGeneratorTester,
-      pmf_norm, P.pair_smul_generator_smul_generator, P.decide_smul_generator_eq_generator,
-      (P.GT.toFamily.smul_generator_injective d).eq_iff]
-    refine congrArg (PMF.bind _) (funext fun α => ?_)
-    have hdec : decide ((α : ZMod (P.G₀.order d)) = 1) = decide (α = 1) :=
-      decide_eq_decide.mpr
-        ⟨fun h => Units.ext (h.trans Units.val_one.symm), fun h => h ▸ Units.val_one⟩
-    simp only [hdec]
-    refine (PMF.bind_congr_on_support _ _ _ fun β _ =>
-      (PMF.bind_congr_on_support _ _ _ fun γ _ =>
-        P.sokGeneratorTester_ideal_inner_eq d (decide (α = 1)) (β * γ)).trans
-        (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
-  rw [hsimp, Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true,
+  rw [P.sokGeneratorTester_ideal_view_eq]
+  simp only [Units.val_eq_one,
+    Probability.PMF.bind_bind_pure_decide_eq_and_decide_eq_apply_true,
     PMF.uniformOfFintype_apply, ZMod.card_units_eq_totient, Nat.totient_prime hprime]
 
 /-- **Concrete expected inverse group-order lower bound on `sokKeyExchange`** (original): over any
@@ -390,15 +384,8 @@ private theorem sokGeneratorTester_ideal_close (setup : ℕ → PMF P.G₀.Desc)
       (setup n).bind fun d => (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun α =>
         (PMF.uniformOfFintype (ZMod (P.G₀.order d))ˣ).bind fun δ =>
           PMF.pure (decide ((α : ZMod (P.G₀.order d)) = 1) && decide (δ = 1)) := by
-    simp only [KeyExchange.idealGame, Game.withSetup, sokKeyExchange, KeyExchange.idealView,
-      sokExecution, sokIdealKey, sokGeneratorTester, pmf_norm,
-      P.pair_smul_generator_smul_generator, P.decide_smul_generator_eq_generator,
-      (P.GT.toFamily.smul_generator_injective _).eq_iff]
-    refine PMF.bind_congr_on_support _ _ _ fun d _ => PMF.bind_congr_on_support _ _ _ fun α _ =>
-      (PMF.bind_congr_on_support _ _ _ fun β _ =>
-        (PMF.bind_congr_on_support _ _ _ fun γ _ =>
-          P.sokGeneratorTester_ideal_inner_eq d (decide ((α : ZMod (P.G₀.order d)) = 1))
-            (β * γ)).trans (PMF.bind_const _ _)).trans (PMF.bind_const _ _)
+    simp only [KeyExchange.idealGame, sokKeyExchange, KeyExchange.withSetup_idealView_bind,
+      P.sokGeneratorTester_ideal_view_eq]
   rw [hprob, hideal]
   exact Game.advantage_bind_le (setup n) _ _ fun d =>
     P.G₀.advantage_bind_sampleNonzeroExp_units_le n d fun α =>
@@ -429,10 +416,11 @@ theorem expected_inv_order_le_sokKeyExchangeProb_advantage (setup : ℕ → PMF 
   exact hideal.trans ((mul_le_mul_of_nonneg_left hadv zero_le_two).trans (by ring_nf; rfl))
 
 /-- **Converse concrete finite-control transfer** (original): for fixed overheads
-`(kGlue, sGlue, c, d)` and a fixed polynomially bounded `ControlProfile` `B₀` (realizing
-`sokGeneratorTester`) independent of `setup` and `εSOK`, any `WithinSOKEavControl` eavesdropper
-bound for `P.sokKeyExchangeProb setup` over odd-prime setups (`2 < P.G₀.order d`) implies a
-`WithinDBDHControl` bound. -/
+`(kGlue, sGlue, c, d)` and a fixed polynomially bounded `ControlProfile` `B₀` (witnessed in the
+proof via `sokGeneratorTester`) independent of `setup` and `εSOK`, any `WithinSOKEavControl`
+eavesdropper bound `εSOK` for `P.sokKeyExchangeProb setup` over odd-prime setups
+(`2 < P.G₀.order d`) implies the `WithinDBDHControl` bound
+`εSOK n (prepareControlProfile kGlue sGlue c d B) + 14 * εSOK n B₀ + 34 / 2 ^ n`. -/
 theorem dbdh_controlWithin_of_sokKeyExchangeProb :
     ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
       ∃ B₀ : ControlProfile, PolynomiallyBounded B₀.profile ∧

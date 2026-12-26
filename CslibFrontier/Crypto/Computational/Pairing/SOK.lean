@@ -30,22 +30,25 @@ theorem: identity hashing (`H₀, H₁` random oracles), corrupted-identity `Ext
 session-key `Reveal` queries remain open in #5739 and #4894.
 
 Specifically, the module packages the KGC public pair `(α • g₀, α • g₁)` and two fresh nonzero
-identity group shares `(β • g₀, γ • g₁)` as `SOKTranscript`, defines validated non-identity key
-derivation `sokDeriveKey`, both the exact-uniform nonzero `sokKeyExchange` and the fair-coin
-uniform strict PPT `sokExecutionProb` / `sokKeyExchangeProb` (`isPPTOn_sokExecutionProb`,
-`sokKeyExchangeProb_correct`), and reduces passive target-group eavesdropping
-(`KeyExchange.EavSecureForTarget` with nonzero target-group `sokIdealKey` on `P.GT`) to
-`PairingGroupFamily.DecisionBDH` (`DecisionBDH.sokKeyExchangeProb_eavSecure`) with explicit
+identity group shares `(β • g₀, γ • g₁)` as `SOKTranscript`, defines both the exact-uniform nonzero
+`sokKeyExchange` and the fair-coin uniform strict PPT `sokExecutionProb` / `sokKeyExchangeProb`
+(`isPPTOn_sokExecutionProb`, `sokKeyExchangeProb_correct`), and reduces passive target-group
+eavesdropping (`KeyExchange.EavSecureForTarget` with nonzero target-group `sokIdealKey` on `P.GT`)
+to `PairingGroupFamily.DecisionBDH` (`DecisionBDH.sokKeyExchangeProb_eavSecure`) with explicit
 `6 / 2 ^ n` sampling loss and `7 * E[1 / q]` nonzero-restriction loss
 (`advantage_eavGame_sokKeyExchangeProb_le`).
 
 ## Scope and source status
 
 * `DecisionBDH.sokKeyExchangeProb_eavSecure` establishes passive single-session eavesdropper
-  indistinguishability (`KeyExchange.EavSecureForTarget`, target-group keys `sokIdealKey` on `P.GT`,
-  comparable to [BonehShoup2023], §10.1, p. 400; whereas [KatzLindell2020], Section 11.3,
-  Definition 11.1, p. 392 — locator not verified, pending #5657 — defines uniform `n`-bit string
-  keys `KeyExchange.EavSecureBits`).
+  indistinguishability (`KeyExchange.EavSecureForTarget`, nonzero target-group keys `sokIdealKey`
+  on `P.GT`, comparable to [BonehShoup2023], §10.1, p. 400; whereas [KatzLindell2020],
+  Section 11.3, Definition 11.1, p. 392, locator not verified, pending #5657, defines uniform
+  `n`-bit string keys `KeyExchange.EavSecureBits`).
+* Restricting `α, β, γ, δ` to `(ZMod q)ˣ` (excluding `0`) is a library-hardening choice relative to
+  `DecisionBDH`'s `ZMod q` sampling. At `q = 2`, `(ZMod 2)ˣ = {1}` makes `sokIdealKey`
+  deterministic `{gT}` (advantage `0`, while `DecisionBDH` rules out non-negligible `q = 2` mass
+  via `DecisionBDH.negligible_expected_inv_order`).
 * Adaptive multi-party ID-NIKE adversaries with private-key `Extract` queries for corrupted
   identities, `Reveal` session-key queries, and programmable random-oracle modeling of `H₀, H₁`
   remain out of scope and tracked in #5739 and #4894.
@@ -61,8 +64,6 @@ uniform strict PPT `sokExecutionProb` / `sokKeyExchangeProb` (`isPPTOn_sokExecut
   `Cslib.Crypto.PairingGroupFamily.encSOKTranscript`,
   `Cslib.Crypto.PairingGroupFamily.SOKKey`, `Cslib.Crypto.PairingGroupFamily.encSOKKey`:
   passive SOK transcript and target-group shared-key word encodings.
-* `Cslib.Crypto.PairingGroupFamily.sokDeriveKey`: validated SOK key derivation rejecting identity
-  master public keys and identity shares or private keys.
 * `Cslib.Crypto.PairingGroupFamily.sokExecution`,
   `Cslib.Crypto.PairingGroupFamily.sokKeyExchange`,
   `Cslib.Crypto.PairingGroupFamily.sokExecutionProb`,
@@ -74,10 +75,6 @@ uniform strict PPT `sokExecutionProb` / `sokKeyExchangeProb` (`isPPTOn_sokExecut
 
 ## Main results
 
-* `Cslib.Crypto.PairingGroupFamily.sokDeriveKey_eq_none_iff`,
-  `Cslib.Crypto.PairingGroupFamily.ne_zero_of_sokDeriveKey_eq_some`,
-  `Cslib.Crypto.PairingGroupFamily.sokDeriveKey_alice_eq_bob`: identity-input rejection,
-  non-identity derived keys, and honest-run agreement for `sokDeriveKey`.
 * `Cslib.Crypto.PairingGroupFamily.mem_support_sokExecution`,
   `Cslib.Crypto.PairingGroupFamily.mem_support_sokExecutionProb`,
   `Cslib.Crypto.PairingGroupFamily.mem_support_sokIdealKey_iff`: nonzero support invariants for
@@ -163,83 +160,6 @@ variable {P} in
     ComputableInPolyTime (fun a => P.encSOKKey (t a) (key a)) enc encBits :=
   h
 
-/-- Validated SOK key derivation given KGC master public key `(mpk₀, mpk₁)` and pairing inputs
-`(u, v) ∈ G₀ × G₁`: rejects identity master public keys (`mpk₀ = 0` or `mpk₁ = 0`) and identity
-shares or private keys (`u = 0` or `v = 0`) with `none`, and returns `some (P.pair d u v)`
-otherwise. -/
-@[expose] def sokDeriveKey (d : P.G₀.Desc) (mpk₀ : P.G₀.Carrier d) (mpk₁ : P.G₁.Carrier d)
-    (u : P.G₀.Carrier d) (v : P.G₁.Carrier d) : Option (P.GT.Carrier d) :=
-  if mpk₀ = 0 ∨ mpk₁ = 0 ∨ u = 0 ∨ v = 0 then none else some (P.pair d u v)
-
-/-- `sokDeriveKey` rejects if and only if any master public key or pairing input is the identity.
--/
-@[simp] theorem sokDeriveKey_eq_none_iff {d : P.G₀.Desc} {mpk₀ : P.G₀.Carrier d}
-    {mpk₁ : P.G₁.Carrier d} {u : P.G₀.Carrier d} {v : P.G₁.Carrier d} :
-    P.sokDeriveKey d mpk₀ mpk₁ u v = none ↔ mpk₀ = 0 ∨ mpk₁ = 0 ∨ u = 0 ∨ v = 0 := by
-  unfold sokDeriveKey
-  split_ifs with h <;> simp [h]
-
-/-- Every key accepted by `sokDeriveKey` is a non-identity element of `P.GT.Carrier d`. -/
-theorem ne_zero_of_sokDeriveKey_eq_some {d : P.G₀.Desc} {mpk₀ : P.G₀.Carrier d}
-    {mpk₁ : P.G₁.Carrier d} {u : P.G₀.Carrier d} {v : P.G₁.Carrier d} {k : P.GT.Carrier d}
-    (h : P.sokDeriveKey d mpk₀ mpk₁ u v = some k) : k ≠ 0 := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  by_cases hzero : mpk₀ = 0 ∨ mpk₁ = 0 ∨ u = 0 ∨ v = 0
-  · rw [P.sokDeriveKey_eq_none_iff.mpr hzero] at h
-    exact nomatch h
-  · simp only [sokDeriveKey, hzero, ↓reduceIte, Option.some.injEq] at h
-    push Not at hzero
-    obtain ⟨-, -, hu, hv⟩ := hzero
-    obtain ⟨a, haEq⟩ := P.G₀.smul_generator_surjective d u
-    obtain ⟨b, hbEq⟩ := P.G₁.toFamily.smul_generator_surjective d v
-    dsimp only at haEq hbEq
-    subst haEq hbEq h
-    have ha : a ≠ 0 := fun ha0 => hu (by rw [ha0, zero_smul])
-    have hb : b ≠ 0 := fun hb0 => hv (by rw [hb0, zero_smul])
-    rw [P.pair_smul_generator_smul_generator, smul_ne_zero_iff]
-    exact ⟨mul_ne_zero ha hb, P.GT.generator_ne_zero d⟩
-
-/-- Both parties' validated SOK key derivations accept on every nonzero master secret `α` and
-nonzero identity shares `(β • g₀, γ • g₁)`, agreeing on the nonzero target-group key
-`(α * β * γ) • gT`. -/
-theorem sokDeriveKey_alice_eq_bob {d : P.G₀.Desc} (α β γ : (ZMod (P.G₀.order d))ˣ) :
-    let mpk₀ := (α : ZMod (P.G₀.order d)) • P.G₀.generator d
-    let mpk₁ := (α : ZMod (P.G₀.order d)) • P.G₁.generator d
-    let hA := (β : ZMod (P.G₀.order d)) • P.G₀.generator d
-    let hB := (γ : ZMod (P.G₀.order d)) • P.G₁.generator d
-    let key := ((α : ZMod (P.G₀.order d)) * β * γ) • P.GT.generator d
-    P.sokDeriveKey d mpk₀ mpk₁ ((α : ZMod (P.G₀.order d)) • hA) hB = some key ∧
-      P.sokDeriveKey d mpk₀ mpk₁ hA ((α : ZMod (P.G₀.order d)) • hB) = some key ∧
-      key ≠ 0 := by
-  have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  have hmpk₀ : (α : ZMod (P.G₀.order d)) • P.G₀.generator d ≠ 0 :=
-    smul_ne_zero α.ne_zero (P.G₀.generator_ne_zero d)
-  have hmpk₁ : (α : ZMod (P.G₀.order d)) • P.G₁.generator d ≠ 0 :=
-    smul_ne_zero α.ne_zero (P.G₁.generator_ne_zero d)
-  have hhA : (β : ZMod (P.G₀.order d)) • P.G₀.generator d ≠ 0 :=
-    smul_ne_zero β.ne_zero (P.G₀.generator_ne_zero d)
-  have hhB : (γ : ZMod (P.G₀.order d)) • P.G₁.generator d ≠ 0 :=
-    smul_ne_zero γ.ne_zero (P.G₁.generator_ne_zero d)
-  have hskA : ((α : ZMod (P.G₀.order d)) * β) • P.G₀.generator d ≠ 0 :=
-    smul_ne_zero (mul_ne_zero α.ne_zero β.ne_zero) (P.G₀.generator_ne_zero d)
-  have hskB : ((α : ZMod (P.G₀.order d)) * γ) • P.G₁.generator d ≠ 0 :=
-    smul_ne_zero (mul_ne_zero α.ne_zero γ.ne_zero) (P.G₁.generator_ne_zero d)
-  have hA : P.sokDeriveKey d ((α : ZMod (P.G₀.order d)) • P.G₀.generator d)
-      ((α : ZMod (P.G₀.order d)) • P.G₁.generator d)
-      ((α : ZMod (P.G₀.order d)) • ((β : ZMod (P.G₀.order d)) • P.G₀.generator d))
-      ((γ : ZMod (P.G₀.order d)) • P.G₁.generator d) =
-      some (((α : ZMod (P.G₀.order d)) * β * γ) • P.GT.generator d) := by
-    simp only [sokDeriveKey, smul_smul, hmpk₀, hmpk₁, hskA, hhB, or_self, ↓reduceIte,
-      P.pair_smul_generator_smul_generator]
-  have hB : P.sokDeriveKey d ((α : ZMod (P.G₀.order d)) • P.G₀.generator d)
-      ((α : ZMod (P.G₀.order d)) • P.G₁.generator d)
-      ((β : ZMod (P.G₀.order d)) • P.G₀.generator d)
-      ((α : ZMod (P.G₀.order d)) • ((γ : ZMod (P.G₀.order d)) • P.G₁.generator d)) =
-      some (((α : ZMod (P.G₀.order d)) * β * γ) • P.GT.generator d) := by
-    simp only [sokDeriveKey, smul_smul, hmpk₀, hmpk₁, hhA, hskB, or_self, ↓reduceIte,
-      P.pair_smul_generator_smul_generator, mul_assoc, mul_left_comm (β : ZMod (P.G₀.order d))]
-  exact ⟨hA, hB, P.ne_zero_of_sokDeriveKey_eq_some hA⟩
-
 /-- Single-session, identity-free ideal-sampling SOK execution in group `d` (a passive step after
 [BonehShoup2023], Chapter 15 Exercises, Exercise 15.20, printed p. 679 / PDF p. 695): draws
 independent nonzero exponents `α, β, γ ← PMF.uniformOfFintype (ZMod q)ˣ` and outputs both parties'
@@ -290,7 +210,10 @@ theorem sokKeyExchange_correct (setup : ℕ → PMF P.G₀.Desc) :
   rfl
 
 /-- Ideal target-group key: a uniform nonzero element `(δ : ZMod q) • gT` of `P.GT` named by
-`transcript`. -/
+`transcript`, restricting `δ` to `(ZMod q)ˣ` as a library-hardening choice relative to
+`DecisionBDH`'s `ZMod q` sampling. At `q = 2`, `(ZMod 2)ˣ = {1}` makes `sokIdealKey` deterministic
+`{gT}` (advantage `0`, while `DecisionBDH` rules out non-negligible `q = 2` mass via
+`DecisionBDH.negligible_expected_inv_order`). -/
 @[expose] noncomputable def sokIdealKey (transcript : P.SOKTranscript) :
     PMF (P.SOKKey transcript) :=
   (PMF.uniformOfFintype (ZMod (P.G₀.order transcript.groupParameters))ˣ).map

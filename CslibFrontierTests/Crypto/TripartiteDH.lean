@@ -621,9 +621,8 @@ Concrete checks for `CslibFrontier.Crypto.Computational.Pairing.SOK` and
 * **Fixed odd-prime `EavSecureForTarget` nonvacuity:** derives
   `not_sokKeyExchange_eavSecure_const` for every odd-prime group (`2 < P.G₀.order d`) via
   `expected_inv_order_le_sokKeyExchange_advantage`.
-* **Nonzero support and validated key derivation (`Pairing.d7`):** verifies nonzero support on
-  `sokExecution`, `sokExecutionProb`, and `sokIdealKey`, positive key agreement and non-identity
-  output of `sokDeriveKey`, and rejection of identity master keys or shares (`0`).
+* **Nonzero support (`Pairing.d7`):** verifies nonzero support on `sokExecution`,
+  `sokExecutionProb`, and `sokIdealKey` (including `2 ∈ support` and `0 ∉ support`).
 * **Non-droppability boundary (`q = 2`):** shows that on the prime-order-`2` group `d2`,
   `sokKeyExchange` and `sokKeyExchangeProb` satisfy `EavSecureForTarget` with advantage `0`,
   witnessing that `2 < P.G₀.order d` cannot be dropped from the fixed-group refutations or the
@@ -661,7 +660,7 @@ theorem not_sokKeyExchange_eavSecure_const (P : PairingGroupFamily) (d : P.G₀.
     (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
     (negligible_of_le (hneg.const_mul 2) hgap)
 
-/-! ### Positive and negative regression tests for nonzero SOK sampling and validation -/
+/-! ### Positive and negative regression tests for nonzero SOK sampling -/
 
 /-- Every supported outcome of `sokExecution` and `sokExecutionProb` has strictly non-identity
 master public keys, identity shares, and derived keys; `sokIdealKey` excludes `0`. -/
@@ -697,50 +696,36 @@ private theorem sok_support_all_nonzero (P : PairingGroupFamily) (n : ℕ) (d : 
     exact ⟨h1, h2, h3, h4, h5, h5⟩
   · exact (P.mem_support_sokIdealKey_iff.mp h0) rfl
 
--- Concrete `ZMod 7` positive and negative checks on `Pairing.primePairing`: validated
--- `sokDeriveKey` accepts nonzero inputs at `(α, β, γ) = (2, 3, 5)` with shared key `2 ≠ 0`,
--- rejects each identity argument (`mpk₀ = 0`, `mpk₁ = 0`, `u = 0`, `v = 0`) with `none`, and
--- `sokIdealKey` places `2` in support while excluding `0`.
+-- Concrete `ZMod 7` positive and negative checks on `Pairing.primePairing`: `sokIdealKey` places
+-- `2` in support while excluding `0`, and both `sokExecution` and `sokExecutionProb` produce
+-- equal non-identity session keys on every supported run.
 example :
     let P := Pairing.primePairing
     let d := Pairing.d7
     let t : P.SOKTranscript := ⟨d, (2 : ZMod 7), (2 : ZMod 7), (3 : ZMod 7), (5 : ZMod 7)⟩
-    P.sokDeriveKey d (2 : ZMod 7) (2 : ZMod 7) ((2 : ZMod 7) • (3 : ZMod 7)) (5 : ZMod 7) =
-        some (2 : ZMod 7) ∧
-      P.sokDeriveKey d (2 : ZMod 7) (2 : ZMod 7) (3 : ZMod 7) ((2 : ZMod 7) • (5 : ZMod 7)) =
-        some (2 : ZMod 7) ∧
-      P.sokDeriveKey d (0 : ZMod 7) (2 : ZMod 7) (6 : ZMod 7) (5 : ZMod 7) = none ∧
-      P.sokDeriveKey d (2 : ZMod 7) (0 : ZMod 7) (6 : ZMod 7) (5 : ZMod 7) = none ∧
-      P.sokDeriveKey d (2 : ZMod 7) (2 : ZMod 7) (0 : ZMod 7) (5 : ZMod 7) = none ∧
-      P.sokDeriveKey d (2 : ZMod 7) (2 : ZMod 7) (6 : ZMod 7) (0 : ZMod 7) = none ∧
-      (2 : ZMod 7) ∈ (P.sokIdealKey t).support ∧
+    (2 : ZMod 7) ∈ (P.sokIdealKey t).support ∧
       (0 : ZMod 7) ∉ (P.sokIdealKey t).support ∧
+      (∀ out ∈ (P.sokExecution d).support,
+        out.aliceKey = out.bobKey ∧ out.aliceKey ≠ 0) ∧
       (∀ out ∈ (ProbComp.eval (P.sokExecutionProb 4 d)).support,
         out.aliceKey = out.bobKey ∧ out.aliceKey ≠ 0) := by
-  have : Fact (Nat.Prime 7) := ⟨by norm_num⟩
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, fun out hout => ?_⟩
-  · simp only [sokDeriveKey, Pairing.primePairing, PairingGroupFamily.ofSmulGenerator,
-      PrimeFieldGroups.primeFields, PrimeOrderGroupFamily.self, bilinearOfSmulGenerator_apply]
-    decide
-  · simp only [sokDeriveKey, Pairing.primePairing, PairingGroupFamily.ofSmulGenerator,
-      PrimeFieldGroups.primeFields, PrimeOrderGroupFamily.self, bilinearOfSmulGenerator_apply]
-    decide
-  · exact Pairing.primePairing.sokDeriveKey_eq_none_iff.mpr (Or.inl rfl)
-  · exact Pairing.primePairing.sokDeriveKey_eq_none_iff.mpr (Or.inr (Or.inl rfl))
-  · exact Pairing.primePairing.sokDeriveKey_eq_none_iff.mpr (Or.inr (Or.inr (Or.inl rfl)))
-  · exact Pairing.primePairing.sokDeriveKey_eq_none_iff.mpr (Or.inr (Or.inr (Or.inr rfl)))
-  · exact Pairing.primePairing.mem_support_sokIdealKey_iff.mpr (by decide)
-  · exact (sok_support_all_nonzero Pairing.primePairing 4 Pairing.d7).2.2 _
-  · refine ⟨Pairing.primePairing.sokKeyExchangeProb_correct (fun _ => PMF.pure Pairing.d7) 4 out ?_,
-      (sok_support_all_nonzero Pairing.primePairing 4 Pairing.d7).2.1 out hout |>.2.2.2.2.1⟩
-    simp [sokKeyExchangeProb, hout]
+  refine ⟨Pairing.primePairing.mem_support_sokIdealKey_iff.mpr (by decide),
+    (sok_support_all_nonzero Pairing.primePairing 4 Pairing.d7).2.2 _,
+    fun out hout => ⟨Pairing.primePairing.sokKeyExchange_correct (fun _ => PMF.pure Pairing.d7) 4
+      out (by simp [sokKeyExchange, hout]),
+      (sok_support_all_nonzero Pairing.primePairing 4 Pairing.d7).1 out hout |>.2.2.2.2.1⟩,
+    fun out hout => ⟨Pairing.primePairing.sokKeyExchangeProb_correct (fun _ => PMF.pure Pairing.d7)
+      4 out (by simp [sokKeyExchangeProb, hout]),
+      (sok_support_all_nonzero Pairing.primePairing 4 Pairing.d7).2.1 out hout |>.2.2.2.2.1⟩⟩
 
 /-- Concrete prime-order-`2` descriptor witnessing that `2 < P.G₀.order d` is non-droppable on
 the fixed-group SOK refutations and converse concrete DBDH transfer. -/
 private abbrev d2 : PrimeFieldGroups.PrimeDesc := ⟨2, Nat.prime_two⟩
 
 -- At `q = 2`, `(ZMod 2)ˣ` is a singleton `{1}`, so both `sokKeyExchange` and `sokKeyExchangeProb`
--- have identical real and ideal views (`EavSecureForTarget` holds with advantage `0`), showing
+-- have identical real and ideal views (`realGame = idealGame`, hence `EavSecureForTarget` and
+-- `Game.IndistinguishableWithin ... (fun _ _ => 0)` hold with advantage `0`, while
+-- `expected_inv_order_le_two_mul_advantage_dbdh` gives DBDH advantage at least `1 / 4`), showing
 -- that `2 < P.G₀.order d` cannot be dropped from `not_sokKeyExchange_eavSecure_const`,
 -- `not_sokKeyExchangeProb_eavSecure_const`, `not_sokKeyExchangeProb_controlWithin_lt`, or
 -- `dbdh_controlWithin_of_sokKeyExchangeProb`.
