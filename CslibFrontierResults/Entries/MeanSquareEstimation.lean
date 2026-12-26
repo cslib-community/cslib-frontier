@@ -31,14 +31,18 @@ register_result "mean-square-estimation" where
   ]
   corollaries := [
     Cslib.Probability.exists_forall_linearError_le,
-    Cslib.Probability.forall_linearError_le_iff_eq
+    Cslib.Probability.forall_linearError_le_iff_eq,
+    Cslib.Probability.exists_mul_covarianceMatrix_eq,
+    Cslib.Probability.exists_forall_affineError_le,
+    Cslib.Probability.forall_affineError_le_iff_eq
   ]
   scope := "Random vectors with finite second moments; a finite measure for the conditional \
     expectation and a probability measure for affine estimates. The conditional expectation has \
     the least mean squared error among all functions of the observations. A linear estimate is \
     optimal exactly if its errors are orthogonal to the observations, and exactly if it solves \
     the normal equations, also if the autocorrelation matrix is singular. An affine estimate is \
-    optimal exactly if it solves them for covariances and has mean error zero. For jointly \
-    Gaussian vectors the conditional expectation is this affine estimate. The source states only \
-    that solutions of the normal equations are optimal in Theorems 4.2.2 and 4.2.3; the converse \
-    is proved here too."
+    optimal exactly if it solves them for covariances and has mean error zero. Best \
+    linear and affine estimates always exist. For jointly Gaussian vectors with measurable \
+    observations the conditional expectation is the affine estimate given by any solution of the \
+    normal equations for covariances. Beyond the source: Theorem 4.2.2 is an equivalence also for \
+    a singular autocorrelation matrix, and Theorem 4.2.3 is an equivalence."

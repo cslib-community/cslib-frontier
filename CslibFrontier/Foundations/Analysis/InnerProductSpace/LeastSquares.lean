@@ -19,8 +19,8 @@ the one whose error is orthogonal to every `v i`. In coordinates these are the n
 `gram 𝕜 v *ᵥ a = fun i => ⟪v i, y⟫`.
 
 Mathlib has the orthogonal projection onto a complete subspace. This file is about the
-coefficients. The vectors may be linearly dependent, and the space may be seminormed, as for
-random variables that are only equal almost everywhere.
+coefficients. The vectors may be linearly dependent. The space may be seminormed, except in
+`Cslib.ForMathlib.Matrix.exists_gram_mulVec_eq`, which is about normed spaces.
 
 ## Main results
 
@@ -30,7 +30,7 @@ random variables that are only equal almost everywhere.
   coefficients.
 * `Cslib.ForMathlib.Matrix.forall_norm_sub_sum_le_iff`: coefficients are optimal exactly if they
   solve the normal equations.
-* `Cslib.ForMathlib.Matrix.norm_sub_smul_sq`: the squared error of a multiple of one vector.
+* `Cslib.ForMathlib.norm_sub_smul_sq`: the squared error of a multiple of one vector.
 * `Cslib.ForMathlib.Matrix.exists_gram_mulVec_eq`: the normal equations always have a solution.
 
 ## References
@@ -43,7 +43,9 @@ public section
 open Matrix
 open scoped InnerProductSpace
 
-namespace Cslib.ForMathlib.Matrix
+namespace Cslib.ForMathlib
+
+namespace Matrix
 
 variable {𝕜 E ι : Type*} [RCLike 𝕜] [Fintype ι]
 
@@ -75,12 +77,20 @@ theorem norm_sub_sum_sq_of_gram_mulVec_eq (ha : gram 𝕜 v *ᵥ a = fun i => �
   simp
 
 /-- The least squared error is the squared norm of `y` less that of the approximation. -/
-theorem norm_sub_sum_sq_eq_sub (ha : gram 𝕜 v *ᵥ a = fun i => ⟪v i, y⟫_𝕜) :
+theorem norm_sub_sum_sq_eq_sub_of_gram_mulVec_eq (ha : gram 𝕜 v *ᵥ a = fun i => ⟪v i, y⟫_𝕜) :
     ‖y - ∑ i, a i • v i‖ ^ 2 = ‖y‖ ^ 2 - ‖∑ i, a i • v i‖ ^ 2 := by
   have h := norm_sub_sum_sq_of_gram_mulVec_eq ha 0
   simp only [Pi.zero_apply, zero_smul, Finset.sum_const_zero, sub_zero, zero_sub, neg_smul,
     Finset.sum_neg_distrib, norm_neg] at h
   linarith
+
+end Seminormed
+
+end Matrix
+
+section OneVector
+
+variable {𝕜 E : Type*} [RCLike 𝕜] [SeminormedAddCommGroup E] [InnerProductSpace 𝕜 E]
 
 /-- The coefficient `⟪v, y⟫ / ‖v‖ ^ 2` solves the normal equation of one vector, also if
 `‖v‖ = 0`. -/
@@ -98,13 +108,23 @@ theorem norm_sub_smul_sq (v y : E) (c : 𝕜) :
   have h : gram 𝕜 (fun _ : Unit => v) *ᵥ (fun _ => ⟪v, y⟫_𝕜 / ((‖v‖ ^ 2 : ℝ) : 𝕜)) =
       fun _ => ⟪v, y⟫_𝕜 := by
     funext i
-    rw [gram_mulVec_apply, Fintype.sum_unique, inner_smul_right, inner_self_eq_norm_sq_to_K,
+    rw [Matrix.gram_mulVec_apply, Fintype.sum_unique, inner_smul_right, inner_self_eq_norm_sq_to_K,
       ← RCLike.ofReal_pow, inner_div_mul_norm_sq]
-  have h₁ := norm_sub_sum_sq_of_gram_mulVec_eq h fun _ => c
-  have h₂ := norm_sub_sum_sq_eq_sub h
+  have h₁ := Matrix.norm_sub_sum_sq_of_gram_mulVec_eq h fun _ => c
+  have h₂ := Matrix.norm_sub_sum_sq_eq_sub_of_gram_mulVec_eq h
   simp only [Fintype.sum_unique, norm_smul, mul_pow] at h₁ h₂
   rw [h₁, h₂]
   ring
+
+end OneVector
+
+namespace Matrix
+
+variable {𝕜 E ι : Type*} [RCLike 𝕜] [Fintype ι]
+
+section Seminormed
+
+variable [SeminormedAddCommGroup E] [InnerProductSpace 𝕜 E] {v : ι → E} {y : E} {a : ι → 𝕜}
 
 /-- **The orthogonality principle**: coefficients have the least error exactly if they solve the
 normal equations. -/
@@ -147,4 +167,6 @@ theorem exists_gram_mulVec_eq (v : ι → E) (y : E) :
   exact inner_eq_zero_symm.1
     (K.starProjection_inner_eq_zero y (v i) (Submodule.subset_span ⟨i, rfl⟩))
 
-end Cslib.ForMathlib.Matrix
+end Matrix
+
+end Cslib.ForMathlib

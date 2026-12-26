@@ -215,7 +215,7 @@ theorem fitError_eq (hω : 0 ≤ ω) (p q : ℕ) (a : ℕ → ℂ) :
     rw [hv, amplitude, PiLp.inner_apply, ← sum_coe_sort (bins ω l (l + 1)) fun m =>
       S m * conj (shape w ω l m)]
     rfl
-  have h := ForMathlib.Matrix.norm_sub_smul_sq v y (a l)
+  have h := ForMathlib.norm_sub_smul_sq v y (a l)
   rw [hA, hv, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
     sum_coe_sort (bins ω l (l + 1)) fun m => ‖S m‖ ^ 2] at h
   rw [← h, ← sum_coe_sort]
