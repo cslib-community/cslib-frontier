@@ -117,7 +117,7 @@ lemmas used by the subtree-rehash pre-pass:
   `val < V`). `stageLowValBits_canonical_spec` requires no `U ≤ 2 ^ w` or `val < V` bound.
 * Section 6 records two unconditional closed `private example` witnesses built from
   `SubtreeHarvest.exists_canonical_desc_witness` (and
-  `SubtreeHarvest.exists_ready_of_desc` for `SeedsAndDescReady`, without assuming
+  `ClmulTabProg.initClmulTabGenProg_framedTriple` for `SeedsAndDescReady`, without assuming
   `TreeMemRep`), exercising Sections 1–4 and `AgreesStaticWith.refl`/`.trans` at both `ℓ₀ = 1` and
   `ℓ₀ = 2`. The transport theorems `buildNodeInnerEnv_of_base` and `stageLeafHdr_of_base` take a
   `TreeMemRep` hypothesis on `s_base` and are not instantiated by those witnesses.
@@ -138,6 +138,7 @@ open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
+open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.ClmulTabProg
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DeleteOps
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsCoordSpec
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.DfsLevelDesc
@@ -1247,8 +1248,19 @@ private example :
   obtain ⟨L, h, s₀, _, _, hfr₀, hwf₀, hdesc₀, _⟩ := exists_canonical_desc_witness
   let w := 2 * L
   let P := canonicalSchedule h
-  obtain ⟨s, seeds, hfr₁, hwf₁, hsd, -⟩ := exists_ready_of_desc
-    ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)) hwf₀ hdesc₀
+  let tl := canonicalTreeLayout h w 0
+  have hsb_fr : tl.mm.streamBase ≤ s₀.frontier :=
+    (Nat.le_add_right _ _).trans ((canonical_streamBase_add_eq h).trans_le hfr₀)
+  have hinit := initClmulTabGenProg_framedTriple (w := w) (clmulBase := tl.dfs.sc.clmulBase)
+    (b_tri := clmulChunkBits P.cap) (s₀ := s₀) hwf₀ hsb_fr
+  obtain ⟨hfr₁, hwf₁, hcl₁⟩ := hinit.post
+  let s := (Memory.spec w).clientState s₀ (initClmulTabGenProg (clmulChunkBits P.cap,
+    clmulLayout tl.dfs.sc.clmulBase (clmulChunkBits P.cap) w))
+  have hdesc₁ := hdesc₀.congr fun _ _ _ => readBitsAt_congr_ge fun a ha =>
+    hinit.mem_eq_of_frontier_eq hfr₁ a fun haS =>
+      Nat.not_le.mpr (show a < tl.mm.streamBase from (Set.mem_Ico.mp haS).2) ha
+  let seeds := extractAllSeeds P 0 tl.mm.streamBase P.cap w s.mem
+  have hsd : SeedsAndDescReady h w 0 seeds s.mem := ⟨hcl₁, hdesc₁, rfl⟩
   have hfr : 0 + totalSpaceWords h w ≤ s.frontier := hfr₀.trans_eq hfr₁.symm
   let x : Fin P.paddedUniv :=
     ⟨0, Nat.mul_pos (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)) P.quotOne_pos⟩

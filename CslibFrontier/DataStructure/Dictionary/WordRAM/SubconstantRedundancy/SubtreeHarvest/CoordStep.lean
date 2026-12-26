@@ -28,9 +28,8 @@ buffer `Set.Ico base (base + scratchWords P w)`:
    memory invariants needed to evaluate primary-bank routers and ID compressors mid-rehash
    (`ClmulTabRep`, `LevelDescTableRep`, and `extractAllSeeds` at `useAlt = 0`), with extraction
    from `TreeMemRep` (`SeedsAndDescReady.of_treeMemRep`), bitstream-prefix congruence
-   (`SeedsAndDescReady.congr`), `Memory.Modifies` preservation (`SeedsAndDescReady.of_modifies`,
-   `ready_of_scratch_stream_mod`), and `clmul`-table initialization from `LevelDescTableRep`
-   (`exists_ready_of_desc`).
+   (`SeedsAndDescReady.congr`), and `Memory.Modifies` preservation
+   (`SeedsAndDescReady.of_modifies`, `ready_of_scratch_stream_mod`).
 2. **Single-edge seed-only specs (`stepGlobalCoordFwd_seeds_spec`,
    `stepGlobalCoordInv_seeds_spec`)**: lifts `Ops.stepGlobalCoordFwd_raw_spec` and
    `Ops.stepGlobalCoordInv_raw_spec` to `SeedsAndDescReady` and `SeedsCoordPost` with exact
@@ -60,10 +59,9 @@ buffer `Set.Ico base (base + scratchWords P w)`:
 ## Main results
 
 * `SeedsAndDescReady.of_treeMemRep`, `SeedsAndDescReady.congr`, `SeedsAndDescReady.of_modifies`,
-  `ready_of_scratch_stream_mod`, `exists_ready_of_desc`: extraction from `TreeMemRep`, preservation
-  across `clmul`-preserving writes (including combined scratch and `[streamBase, hi)` writes) that
-  leave bitstream slices below `altSeedRegionOffOf P` unchanged, and `clmul`-table initialization
-  from `LevelDescTableRep` preserving the frontier and all bitstream reads.
+  `ready_of_scratch_stream_mod`: extraction from `TreeMemRep` and preservation across
+  `clmul`-preserving writes (including combined scratch and `[streamBase, hi)` writes) that leave
+  bitstream slices below `altSeedRegionOffOf P` unchanged.
 * `stepGlobalCoordFwd_seeds_spec`, `stepGlobalCoordInv_seeds_spec`: seed-only framed
   specifications for `stepGlobalCoordFwdGenProg` and `stepGlobalCoordInvGenProg`.
 * `realizes_stepCoordUpLoopGen`, `stepCoordUpLoop_seeds_spec`: `Realizes .exact` (`work = 0`)
@@ -207,37 +205,6 @@ theorem ready_of_scratch_stream_mod {U V n R p_min q_min p_max q_max w base hi :
   rcases ha1 with hsc | hst
   · exact Nat.not_lt_of_ge (hcl ▸ ha2.1) hsc.2
   · exact Nat.not_lt_of_ge (hsb.symm.le.trans hst.1) ha2.2
-
-/-- Initialize the `clmul` table in any well-formed state carrying `LevelDescTableRep` to obtain
-`SeedsAndDescReady` for the extracted primary-bank seeds, preserving the frontier and every
-bitstream read at `streamBase`. -/
-theorem exists_ready_of_desc {U V n R p_min q_min p_max q_max w base : ℕ}
-    {h : ValidRegime U V n R p_min q_min p_max q_max} {s₀ : Memory.State}
-    (hfr₀ : (canonicalTreeLayout h w base).mm.streamBase ≤ s₀.frontier)
-    (hwf₀ : Memory.WellFormed w s₀)
-    (hdesc₀ : LevelDescTableRep (canonicalSchedule h)
-      (canonicalLayoutOffsets (canonicalSchedule h))
-      (canonicalTreeLayout h w base).mm.streamBase
-      (canonicalTreeLayout h w base).dfs.descBaseOff
-      (canonicalTreeLayout h w base).dfs.descFieldBits w (canonicalSchedule h).cap s₀.mem) :
-    let P := canonicalSchedule h
-    let sb := (canonicalTreeLayout h w base).mm.streamBase
-    ∃ (s₁ : Memory.State) (seeds : P.SeedAssignment),
-      s₁.frontier = s₀.frontier ∧ Memory.WellFormed w s₁ ∧
-      SeedsAndDescReady h w base seeds s₁.mem ∧
-      ∀ off wd, readBitsAt sb off wd w s₁.mem = readBitsAt sb off wd w s₀.mem := by
-  intro P sb
-  let tl := canonicalTreeLayout h w base
-  have hinit := initClmulTabGenProg_framedTriple (w := w) (clmulBase := tl.dfs.sc.clmulBase)
-    (b_tri := clmulChunkBits P.cap) hwf₀ hfr₀
-  obtain ⟨hfr₁, hwf₁, hcl₁⟩ := hinit.post
-  let s₁ := (Memory.spec w).clientState s₀ (initClmulTabGenProg (clmulChunkBits P.cap,
-    clmulLayout tl.dfs.sc.clmulBase (clmulChunkBits P.cap) w))
-  have hst (off wd : ℕ) : readBitsAt sb off wd w s₁.mem = readBitsAt sb off wd w s₀.mem :=
-    readBitsAt_congr_ge fun a ha =>
-      hinit.mem_eq_of_frontier_eq hfr₁ a fun hS => Nat.not_lt_of_ge ha hS.2
-  exact ⟨s₁, extractAllSeeds P 0 sb P.cap w s₁.mem, hfr₁, hwf₁,
-    ⟨hcl₁, hdesc₀.congr fun _ _ _ => hst _ _, rfl⟩, hst⟩
 
 private theorem seed_eq_of_ready {U V n R p_min q_min p_max q_max w base ℓ : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -1111,9 +1078,9 @@ private example :
     exact hr_lt.trans (by decide)
 
 /-- Canonical `ValidRegime` witness at the weak boundary `U = 2 ^ (2 * L)` with `4 ≤ depth`: given
-a well-formed memory state `s₀` holding `LevelDescTableRep`, obtains `SeedsAndDescReady` (with
-`seeds` extracted from memory) via `exists_ready_of_desc`, and instantiates all five canonical
-`*_seeds_spec` theorems
+a well-formed memory state `s₀` holding `LevelDescTableRep`, constructs `ClmulTabRep` inline via
+`initClmulTabGenProg_framedTriple` (preserving `LevelDescTableRep`), forms `SeedsAndDescReady` with
+`seeds` extracted from memory, and instantiates all five canonical `*_seeds_spec` theorems
 (including `2`-step loops `1 → 3` and `3 → 1`, and `coordToPrimAt_seeds_spec` at `ℓ₀ = 1` and
 `ℓ₀ = 2`) plus `SeedsAndDescReady.of_modifies`. Conditional only on `s₀` satisfying
 `LevelDescTableRep` (no `TreeMemRep` or `V ≤ 2 ^ w` assumption). -/
@@ -1141,7 +1108,7 @@ private example :
             CoordToPrimAtPre w a1 s ∧ CoordToPrimAtPre w a2 s ∧
             SeedsAndDescReady h w 0 seeds
               ((Memory.spec w).clientState s (stepGlobalCoordFwdGenProg a1)).mem) := by
-  obtain ⟨L, h, -, hd4⟩ := exists_validRegime_four_le_depth
+  obtain ⟨L, h, hL1, hd4⟩ := exists_validRegime_four_le_depth
   refine ⟨L, h, hd4, fun s₀ hfr₀ hwf₀ hdesc₀ => ?_⟩
   let w := 2 * L
   let P := canonicalSchedule h
@@ -1149,8 +1116,28 @@ private example :
   change 0 + totalSpaceWords h w ≤ s₀.frontier at hfr₀
   have hcl_eq : tl.dfs.sc.clmulBase = 0 + scratchWords P w := rfl
   have hsb_eq : tl.mm.streamBase = tl.dfs.sc.clmulBase + clmulWords P w := rfl
-  have hsb₀ := (Nat.le_add_right _ _).trans (canonical_forest_frontier hfr₀)
-  obtain ⟨s, seeds, hfr₁, hwf₁, hsd, -⟩ := exists_ready_of_desc hsb₀ hwf₀ hdesc₀
+  have htot : totalSpaceWords h w = scratchWords P w + clmulWords P w +
+      packedWords (layoutTotalBits h) 1 w := rfl
+  have hcl_fr : tl.dfs.sc.clmulBase +
+      packedWords (2 ^ (2 * clmulChunkBits P.cap)) (2 * clmulChunkBits P.cap) w ≤ s₀.frontier := by
+    change tl.dfs.sc.clmulBase + clmulWords P w ≤ s₀.frontier
+    omega
+  have hinit := initClmulTabGenProg_framedTriple (w := w) (clmulBase := tl.dfs.sc.clmulBase)
+    (b_tri := clmulChunkBits P.cap) (s₀ := s₀) hwf₀ hcl_fr
+  obtain ⟨hfr₁, hwf₁, hcl₁⟩ := hinit.post
+  have hw_pos : 0 < w := Nat.mul_pos Nat.two_pos hL1
+  let s := (Memory.spec w).clientState s₀ (initClmulTabGenProg (clmulChunkBits P.cap,
+    clmulLayout tl.dfs.sc.clmulBase (clmulChunkBits P.cap) w))
+  have hdesc₁ : LevelDescTableRep P (canonicalLayoutOffsets P) tl.mm.streamBase tl.dfs.descBaseOff
+      tl.dfs.descFieldBits w P.cap s.mem :=
+    hdesc₀.congr fun _ _ hhi => readBitsAt_congr_of_add_le hw_pos
+      (hhi.trans (canonical_descBase_le h)) fun a ha1 _ =>
+        hinit.mem_eq_of_frontier_eq hfr₁ a fun haS => by
+          have ha1' : tl.mm.streamBase ≤ a := ha1
+          have hlt : a < tl.dfs.sc.clmulBase + clmulWords P w := (Set.mem_Ico.mp haS).2
+          omega
+  let seeds := extractAllSeeds P 0 tl.mm.streamBase P.cap w s.mem
+  have hsd : SeedsAndDescReady h w 0 seeds s.mem := ⟨hcl₁, hdesc₁, rfl⟩
   have hfr : 0 + totalSpaceWords h w ≤ s.frontier := hfr₀.trans_eq hfr₁.symm
   let x : Fin P.paddedUniv :=
     ⟨0, Nat.mul_pos (Nat.mul_pos (Nat.two_pow_pos _) (Nat.two_pow_pos _)) P.quotOne_pos⟩
@@ -1164,7 +1151,7 @@ private example :
       omega
   have hsd' : SeedsAndDescReady h w 0 seeds
       ((Memory.spec w).clientState s (stepGlobalCoordFwdGenProg a1)).mem :=
-    hsd.of_modifies (hsb₀.trans_eq hfr₁.symm) hf_ft.modifies
+    hsd.of_modifies ((Nat.le_add_right _ _).trans (canonical_forest_frontier hfr)) hf_ft.modifies
       (Set.disjoint_left.mpr fun a ha1 ha2 => by
         have h1' : a < 0 + scratchWords P w := (Set.mem_Ico.mp ha1).2
         have h2' : tl.dfs.sc.clmulBase ≤ a := (Set.mem_Ico.mp ha2).1
