@@ -31,19 +31,20 @@ register_result "levinson-durbin" where
     Cslib.LinearPrediction.stepDown_stepUp
   ]
   corollaries := [
-    Cslib.LinearPrediction.HasAutocorrelation.error_levinson_eq_sum,
+    Cslib.LinearPrediction.error_levinson_eq_sum,
     Cslib.LinearPrediction.HasAutocorrelation.abs_reflection_le_one,
     Cslib.LinearPrediction.HasAutocorrelation.abs_reflection_lt_one,
     Cslib.LinearPrediction.hasAutocorrelation_toLp
   ]
-  scope := "Wide-sense stationary sequences in a real inner product space: the inner products only \
-    depend on the difference of the times. This includes random variables with finite second \
-    moments; the mean need not be zero. For each memory m the recursion gives a filter that solves \
-    the normal equations, and its squared error, which is the least one among the filters of this \
-    memory with the coefficient one at lag zero. The reversed filter is the best backward \
-    predictor. The coefficient `reflection r m` is the K_{m+1} of the source. It has magnitude \
-    less than one if the next error is not zero; the source assumes a nondeterministic process. \
-    One step down inverts one step up over any field if the square of the reflection coefficient \
-    is not one; the source assumes a magnitude less than one. Beyond the source: the recursion is \
-    also correct for a deterministic process, where the reflection coefficients after an error \
-    zero are zero by convention. The running time and the lattice filter are not included."
+  scope := "Wide-sense stationary sequences in a real inner product space: the inner products \
+    only depend on the difference of the times. This includes random variables with finite \
+    second moments, with no condition on the mean. For each memory m the recursion gives a \
+    filter that solves the normal equations, and its squared error, which is the least one among \
+    the filters of this memory with the coefficient one at lag zero. The reversed filter is the \
+    best backward predictor. The coefficient `reflection r m` is the K_{m+1} of the source. It \
+    has magnitude less than one if the next error is not zero; the source assumes a \
+    nondeterministic process. One step down inverts one step up over any field if the square of \
+    the reflection coefficient is not one; the source assumes a magnitude less than one. Beyond \
+    the source: the recursion is also correct for a deterministic process, where the reflection \
+    coefficients after an error zero are zero by convention. The running time and the lattice \
+    filter are not included."

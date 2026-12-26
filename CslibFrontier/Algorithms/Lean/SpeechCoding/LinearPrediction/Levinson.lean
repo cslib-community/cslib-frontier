@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Algebra.Polynomial.Reverse
 public import Mathlib.MeasureTheory.Function.L2Space
 import CslibFrontier.Foundations.MeasureTheory.Function.L2Space
+import Mathlib.Tactic.LinearCombination
 
 /-!
 # Linear prediction and the Levinson-Durbin recursion
@@ -22,9 +23,9 @@ reversal, which gives the backward prediction.
 
 Processes are sequences in a real inner product space, such as random variables with the inner
 product `E[X Y]`, or the shifts of a signal. Stationary means wide-sense stationary: `⟪x i, x j⟫`
-only depends on `i - j`. No mean has to be zero. The normal equations for the filter `A` and the
-autocorrelation `r` are `filter r j A = 0` for `1 ≤ j ≤ m`: by `HasAutocorrelation.inner_filter` the
-error is then orthogonal to the `m` samples.
+only depends on `i - j`. There is no condition on the mean. The normal equations for the filter `A`
+and the autocorrelation `r` are `filter r j A = 0` for `1 ≤ j ≤ m`: by
+`HasAutocorrelation.inner_filter` the error is then orthogonal to the `m` samples.
 
 ## Main definitions
 
@@ -39,6 +40,7 @@ error is then orthogonal to the `m` samples.
 
 * `Cslib.LinearPrediction.HasAutocorrelation.levinson_spec`: the filter solves the normal equations
   and has the given squared error, also if a prediction is perfect.
+* `Cslib.LinearPrediction.error_levinson_eq_sum`: the error from the filter and the autocorrelation.
 * `Cslib.LinearPrediction.HasAutocorrelation.norm_filter_levinson_le`: it is the best predictor.
 * `Cslib.LinearPrediction.HasAutocorrelation.norm_filter_levinson_reflect_le`: the reversed filter
   is the best backward predictor.
@@ -103,7 +105,7 @@ variable {K : Type*} [Semiring K]
   A + C c * A.reflect (m + 1)
 
 /-- The step-up procedure: the filter with memory `m` and the reflection coefficients `κ 0`, …,
-`κ (m - 1)`. -/
+`κ (m - 1)`, often written `K_1`, …, `K_m`. -/
 @[expose] noncomputable def stepUp (κ : ℕ → K) : ℕ → K[X]
   | 0 => 1
   | m + 1 => stepUpOnce m (κ m) (stepUp κ m)
@@ -205,34 +207,51 @@ theorem coeff_levinson_succ (r : ℤ → K) (m : ℕ) :
     (levinson r (m + 1)).poly.coeff (m + 1) = reflection r m := by
   rw [poly_levinson_eq_stepUp, coeff_stepUp_succ]
 
-/-- One step of the recursion keeps the normal equations, if the error is zero only together with
-the next correlation. -/
-private theorem filter_levinson {r : ℤ → K} (hr : r.Even) {m : ℕ}
-    (hD : ∀ i < m, (levinson r i).error = 0 → filter r (i + 1) (levinson r i).poly = 0) :
-    filter r 0 (levinson r m).poly = (levinson r m).error ∧
-      ∀ j ∈ Finset.Icc 1 m, filter r j (levinson r m).poly = 0 := by
+private theorem filter_levinson_succ {r : ℤ → K} (hr : r.Even) (m : ℕ) (j : ℤ) :
+    filter r j (levinson r (m + 1)).poly = filter r j (levinson r m).poly +
+      reflection r m * filter r ((m + 1 : ℕ) - j) (levinson r m).poly := by
+  rw [poly_levinson_succ, map_add, ← smul_eq_C_mul, map_smul, smul_eq_mul,
+    filter_reflect hr j ((natDegree_levinson_le r m).trans m.le_succ)]
+
+private theorem filter_zero_levinson {r : ℤ → K} (hr : r.Even) (m : ℕ) :
+    filter r 0 (levinson r m).poly = (levinson r m).error := by
   induction m with
   | zero => simp [levinson, filter_eq_sum_range r 0 (natDegree_one.trans_lt one_pos)]
   | succ m ih =>
-    obtain ⟨h0, hj⟩ := ih fun i hi => hD i (hi.trans m.lt_succ_self)
-    have hstep (j : ℤ) : filter r j (levinson r (m + 1)).poly = filter r j (levinson r m).poly +
-        reflection r m * filter r (m + 1 - j) (levinson r m).poly := by
-      rw [poly_levinson_succ, map_add, ← smul_eq_C_mul, map_smul, smul_eq_mul,
-        filter_reflect hr j ((natDegree_levinson_le r m).trans m.le_succ)]
-      push_cast; rfl
-    have hκ : filter r (m + 1) (levinson r m).poly = -(reflection r m * (levinson r m).error) := by
+    rw [filter_levinson_succ hr, sub_zero, ih, error_levinson_succ]
+    by_cases h : (levinson r m).error = 0
+    · simp [reflection, Predictor.nextReflection, h]
+    · have hκ : reflection r m * (levinson r m).error = -filter r (m + 1) (levinson r m).poly :=
+        div_mul_cancel₀ _ h
+      push_cast
+      linear_combination reflection r m * hκ
+
+/-- The error of the recursion is `∑ k ≤ m, a k * r k` for the coefficients `a k` of the filter. -/
+theorem error_levinson_eq_sum {r : ℤ → K} (hr : r.Even) (m : ℕ) :
+    (levinson r m).error = ∑ k ∈ Finset.range (m + 1), (levinson r m).poly.coeff k * r k := by
+  rw [← filter_zero_levinson hr,
+    filter_eq_sum_range r 0 (Nat.lt_succ_of_le (natDegree_levinson_le r m))]
+  simp only [zero_sub, hr _, smul_eq_mul]
+
+/-- The recursion keeps the normal equations, if the error is zero only together with the next
+correlation. -/
+private theorem filter_levinson {r : ℤ → K} (hr : r.Even) {m : ℕ}
+    (hD : ∀ i < m, (levinson r i).error = 0 → filter r (i + 1) (levinson r i).poly = 0) :
+    ∀ j ∈ Finset.Icc 1 m, filter r j (levinson r m).poly = 0 := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    intro j hjm
+    have hj := ih fun i hi => hD i (hi.trans m.lt_succ_self)
+    rw [Finset.mem_Icc] at hjm
+    rw [filter_levinson_succ hr]
+    rcases hjm.2.eq_or_lt with rfl | h
+    · rw [sub_self, filter_zero_levinson hr, Nat.cast_succ]
       by_cases h : (levinson r m).error = 0
-      · rw [h, mul_zero, neg_zero, hD m m.lt_succ_self h]
-      · rw [reflection, Predictor.nextReflection, div_mul_cancel₀ _ h, neg_neg]
-    refine ⟨?_, fun j hjm => ?_⟩
-    · rw [hstep, h0, sub_zero, hκ, error_levinson_succ]; ring
-    · rw [Finset.mem_Icc] at hjm
-      rcases hjm.2.eq_or_lt with rfl | h
-      · rw [hstep]; push_cast; rw [sub_self, h0, hκ]; ring
-      · rw [hstep, hj j (Finset.mem_Icc.2 ⟨hjm.1, by omega⟩),
-          show (m : ℤ) + 1 - j = ((m + 1 - j : ℕ) : ℤ) by push_cast [hjm.2]; ring,
-          hj (m + 1 - j) (Finset.mem_Icc.2 ⟨by omega, by omega⟩)]
-        ring
+      · rw [h, mul_zero, hD m m.lt_succ_self h, add_zero]
+      · rw [reflection, Predictor.nextReflection, div_mul_cancel₀ _ h, add_neg_cancel]
+    · rw [hj j (Finset.mem_Icc.2 ⟨hjm.1, by omega⟩), ← Nat.cast_sub hjm.2,
+        hj (m + 1 - j) (Finset.mem_Icc.2 ⟨by omega, by omega⟩), mul_zero, add_zero]
 
 end Field
 
@@ -293,9 +312,9 @@ theorem levinson_spec (h : HasAutocorrelation x r) (m : ℕ) :
       have := h.inner_filter 0 (i + 1) (levinson r i).poly
       rw [← this]
       exact abs_nonpos_iff.1 ((abs_real_inner_le_norm _ _).trans_eq (by rw [hn, zero_mul]))
-    refine ⟨fun n => ?_, hc.2⟩
-    rw [← real_inner_self_eq_norm_sq, h.inner_filter_eq n hc.2 (natDegree_levinson_le r m),
-      coeff_zero_levinson, one_mul, hc.1]
+    refine ⟨fun n => ?_, hc⟩
+    rw [← real_inner_self_eq_norm_sq, h.inner_filter_eq n hc (natDegree_levinson_le r m),
+      coeff_zero_levinson, one_mul, filter_zero_levinson h.even]
 
 /-- The squared error of any filter `B` with memory `m` and the coefficient one at lag zero. -/
 theorem norm_filter_sq_eq (h : HasAutocorrelation x r) (n : ℤ) {B : ℝ[X]} {m : ℕ}
@@ -316,15 +335,6 @@ theorem norm_filter_levinson_le (h : HasAutocorrelation x r) (n : ℤ) {B : ℝ[
   rw [← sq_le_sq₀ (norm_nonneg _) (norm_nonneg _), h.norm_filter_sq_eq n hB h0,
     (h.levinson_spec m).1]
   exact le_add_of_nonneg_right (sq_nonneg _)
-
-/-- The squared error is `∑ k ≤ m, a k * r k` for the coefficients `a k` of the filter. -/
-theorem error_levinson_eq_sum (h : HasAutocorrelation x r) (m : ℕ) :
-    (levinson r m).error = ∑ k ∈ Finset.range (m + 1), (levinson r m).poly.coeff k * r k := by
-  have hd := natDegree_levinson_le r m
-  rw [← (h.levinson_spec m).1 0, ← real_inner_self_eq_norm_sq,
-    h.inner_filter_eq 0 (h.levinson_spec m).2 hd, coeff_zero_levinson, one_mul,
-    filter_eq_sum_range r 0 (Nat.lt_succ_of_le hd)]
-  simp only [zero_sub, h.even _, smul_eq_mul]
 
 theorem error_levinson_nonneg (h : HasAutocorrelation x r) (m : ℕ) : 0 ≤ (levinson r m).error := by
   rw [← (h.levinson_spec m).1 0]; positivity
