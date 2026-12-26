@@ -82,7 +82,9 @@ register_result "shor-discrete-log-bqp" where
         (BQP, uniformity of gate arrays); §6 pp. 19–24" }
   ]
   theorems := [
-    Cslib.Complexity.DISCRETE_LOG_mem_BQP,
+    Cslib.Complexity.DISCRETE_LOG_mem_BQP
+  ]
+  corollaries := [
     Cslib.Quantum.exists_uniformCircuitFamily_leastDiscreteLog
   ]
   review := .recorded
