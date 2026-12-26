@@ -21,6 +21,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Cl
 import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
 import CslibFrontier.Computability.Complexity.Classes.EXP.Padding
 import CslibFrontier.Computability.Complexity.Classes.Immune.Construction
+import CslibFrontier.Computability.Complexity.Classes.Immune.RecursiveCore
 import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
 import CslibFrontier.Computability.Complexity.Classes.P.Countable
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
@@ -502,33 +503,12 @@ end CoreDensityGeneral
 namespace DenseCore
 
 open Ladner
+open RecursiveCore (requirement requirement_mem_P exists_requirement_eq memReq memReq_iff
+  computableInPolyTime_memReq)
 open Cslib.ForMathlib.List (courseOfValues courseOfValues_eq length_courseOfValues)
 
-private def req (e : ℕ) : Set (List Bool) :=
-  {w | runIndexed e w (clock e w.length) = ([eBit true], true)}
-
-private theorem req_mem_P (e : ℕ) : req e ∈ P encBits := by
-  refine ⟨fun w => decide (runIndexed e w (clock e w.length) = ([eBit true], true)), ?_,
-    fun w => by simp [req]⟩
-  fun_prop [clock]
-
-private theorem exists_req_eq {B : Set (List Bool)} (hB : B ∈ P encBits) (N : ℕ) :
-    ∃ e, N ≤ e ∧ req e = B := by
-  obtain ⟨f, hf, e, he, hrun⟩ := exists_index_of_mem_P hB N
-  refine ⟨e, he, Set.ext fun w => ?_⟩
-  simp [req, hrun w, ← hf w, eBit.injective.eq_iff]
-
 private def reqTarget (A : Set (List Bool)) (q : ℕ) : Prop :=
-  if q % 2 = 1 then req (q / 2) ⊆ A else req (q / 2) ⊆ Aᶜ
-
-private def memReq (e n : ℕ) (w : List Bool) : Bool :=
-  decide (capPow (2 * w.length + 2) e (n + 1) ≤ n) &&
-    decide (runIndexed e w (capPow (2 * w.length + 2) e (n + 1)) = ([eBit true], true))
-
-private theorem memReq_iff {e n : ℕ} {w : List Bool} :
-    memReq e n w = true ↔ clock e w.length ≤ n ∧ w ∈ req e := by
-  rw [memReq, capPow_gate_iff fun t => decide (runIndexed e w t = ([eBit true], true))]
-  simp [req]
+  if q % 2 = 1 then requirement (q / 2) ⊆ A else requirement (q / 2) ⊆ Aᶜ
 
 private def refuted (d : Desc) (q n : ℕ) : Bool :=
   (List.range n).any fun m =>
@@ -552,11 +532,6 @@ private def selects (d : Desc) (n : ℕ) : Bool := stageBit d (table d n)
 
 /-- **The `E`-decidable dense core**: all bit strings selected by their stage. -/
 def selected (d : Desc) : Set (List Bool) := {w | selects d (index w) = true}
-
-private theorem computableInPolyTime_memReq :
-    ComputableInPolyTime (fun p : ℕ × ℕ × List Bool => memReq p.1 p.2.1 p.2.2)
-      (encProd encUnary (encProd encUnary encBits)) encBool := by
-  fun_prop [memReq]
 
 private theorem computableInPolyTime_refuted (d : Desc) :
     ComputableInPolyTime (fun p : ℕ × ℕ => refuted d p.1 p.2)
@@ -640,15 +615,11 @@ private theorem level_le_of_not_achieved {T : List Bool} {R : ℕ} (hR : achieve
   unfold level
   cases hf : (List.range T.length).find? (fun r => !achieved T r) with
   | none =>
-    simp only [Option.getD_none]
-    by_contra hlt
-    have := List.find?_eq_none.mp hf R (List.mem_range.mpr (not_le.mp hlt))
-    simp [hR] at this
+    exact le_of_not_gt fun hlt => by
+      simpa [hR] using List.find?_eq_none.mp hf R (List.mem_range.mpr hlt)
   | some r =>
-    simp only [Option.getD_some]
-    by_contra hlt
-    have := (List.find?_range_eq_some.mp hf).2.2 R (not_le.mp hlt)
-    simp [hR] at this
+    exact le_of_not_gt fun hlt => by
+      simpa [hR] using (List.find?_range_eq_some.mp hf).2.2 R hlt
 
 private theorem level_ge_of_forall_achieved {T : List Bool} {K : ℕ} (hK : K ≤ T.length)
     (hall : ∀ r < K, achieved T r = true) : K ≤ level T := by
@@ -667,22 +638,17 @@ private theorem exists_level_le_of_mem_SPARSE (hsp : selected d ∈ SPARSE encBi
   refine ⟨max c d₀, fun n => level_le_of_not_achieved ?_⟩
   rw [Bool.eq_false_iff, Ne, achieved_table_iff]
   rintro ⟨m, -, hlt⟩
-  let S : Finset (List Bool) :=
-    (((List.range n).filter fun j => selects d j && decide ((word j).length ≤ m)).map
-      word).toFinset
-  have hSsub : ∀ w ∈ S, w ∈ selected d ∧ (encBits w).length ≤ m := by
+  set L := (List.range n).filter fun j => selects d j && decide ((word j).length ≤ m)
+  have hsub : ∀ w ∈ (L.map word).toFinset, w ∈ selected d ∧ (encBits w).length ≤ m := by
     intro w hw
     obtain ⟨j, hj, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hw)
-    obtain ⟨-, hs, hl⟩ := by simpa only [List.mem_filter, Bool.and_eq_true, decide_eq_true_eq]
+    obtain ⟨-, hs, hl⟩ := by simpa only [L, List.mem_filter, Bool.and_eq_true, decide_eq_true_eq]
       using hj
     exact ⟨by simpa [selected] using hs, hl⟩
-  have hnodup : (((List.range n).filter fun j =>
-      selects d j && decide ((word j).length ≤ m)).map word).Nodup :=
-    (List.nodup_range.filter _).map word_injective
-  have hcard : ((List.range n).filter fun j =>
-      selects d j && decide ((word j).length ≤ m)).length = S.card := by
-    rw [List.toFinset_card_of_nodup hnodup, List.length_map]
-  have hle := hcd m S hSsub
+  have hcard : (L.map word).toFinset.card = L.length := by
+    rw [List.toFinset_card_of_nodup ((List.nodup_range.filter _).map word_injective),
+      List.length_map]
+  have hle := hcard ▸ hcd m _ hsub
   have hmono : c * (m + 1) ^ d₀ ≤ max c d₀ * (m + 1) ^ max c d₀ :=
     Nat.mul_le_mul (le_max_left c d₀)
       (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right c d₀))
@@ -751,7 +717,7 @@ private theorem not_reqTarget_of_refuted
   intro ht
   obtain ⟨m, -, hm⟩ := List.any_eq_true.mp h
   obtain ⟨hm₁, hm₂⟩ := Bool.and_eq_true_iff.mp hm
-  have hwm : word m ∈ req (q / 2) := (memReq_iff.mp hm₁).2
+  have hwm : word m ∈ requirement (q / 2) := (memReq_iff.mp hm₁).2
   have hdec : (!decide (q % 2 = 1)) = indicator A (word m) := by
     obtain ⟨T, hT⟩ := hc (word m)
     exact Option.some.inj
@@ -769,7 +735,7 @@ private theorem not_reqTarget_of_refuted
 private theorem exists_refuted
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → runBool d w t = some (indicator A w)) {q : ℕ}
     (h : ¬ reqTarget A q) : ∃ N, ∀ n ≥ N, refuted d q n = true := by
-  have hex : ∃ w ∈ req (q / 2), indicator A w = !decide (q % 2 = 1) := by
+  have hex : ∃ w ∈ requirement (q / 2), indicator A w = !decide (q % 2 = 1) := by
     unfold reqTarget at h
     split_ifs at h with hmod
     · obtain ⟨w, hw, hwA⟩ := Set.not_subset.mp h
@@ -793,45 +759,36 @@ theorem notMem_SPARSE_selected
   obtain ⟨R, hR⟩ := exists_level_le_of_mem_SPARSE hsp
   choose! Nr hNr using fun q (hq : ¬ reqTarget A q) => exists_refuted hc hq
   let N := (Finset.range R).sup Nr
-  let B₁ := ((Finset.range R).filter fun q => q % 2 = 1 ∧ reqTarget A q).sup
-    fun q => req (q / 2)
-  let B₀ := ((Finset.range R).filter fun q => q % 2 ≠ 1 ∧ reqTarget A q).sup
-    fun q => req (q / 2)
-  have hB₁P : B₁ ∈ P encBits :=
+  let B : Bool → Set (List Bool) := fun b =>
+    ((Finset.range R).filter fun q => decide (q % 2 = 1) = b ∧ reqTarget A q).sup
+      (requirement <| · / 2)
+  have hBP (b : Bool) : B b ∈ P encBits :=
     Finset.sup_mem (P encBits) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2) _ _
-      fun q _ => req_mem_P (q / 2)
-  have hB₀P : B₀ ∈ P encBits :=
-    Finset.sup_mem (P encBits) empty_mem_P (fun _ h1 _ h2 => union_mem_P h1 h2) _ _
-      fun q _ => req_mem_P (q / 2)
-  have hB₁sub : B₁ ⊆ A := Finset.sup_le fun q hq => by
-    obtain ⟨-, hmod, ht⟩ := Finset.mem_filter.mp hq
-    simpa [reqTarget, hmod] using ht
-  have hB₀sub : B₀ ⊆ Aᶜ := Finset.sup_le fun q hq => by
-    obtain ⟨-, hmod, ht⟩ := Finset.mem_filter.mp hq
-    simpa [reqTarget, hmod] using ht
-  have hcover : (B₁ ∪ B₀)ᶜ ⊆ selected d ∪ word '' {m | m < N} := by
-    intro w hw
+      fun q _ => requirement_mem_P (q / 2)
+  have hBsub (b : Bool) : B b ⊆ if b then A else Aᶜ := Finset.sup_le fun q hq => by
+    obtain ⟨-, rfl, ht⟩ := Finset.mem_filter.mp hq
+    by_cases hmod : q % 2 = 1 <;> simpa [reqTarget, hmod] using ht
+  have hcover : (B true ∪ B false)ᶜ ⊆ selected d ∪ word '' {m | m < N} := fun w hw => by
     by_cases hlt : index w < N
     · exact .inr ⟨index w, hlt, word_index w⟩
-    · refine .inl (selects_eq_true_iff.mpr fun q hq => ?_)
-      have hqR : q < R := hq.trans_le (hR (index w))
-      by_cases ht : reqTarget A q
-      · right
-        rw [word_index, Bool.eq_false_iff, Ne, memReq_iff]
-        rintro ⟨-, hwm⟩
-        by_cases hmod : q % 2 = 1
-        · exact hw (.inl (Finset.le_sup (f := fun q => req (q / 2))
-            (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hqR, hmod, ht⟩) hwm))
-        · exact hw (.inr (Finset.le_sup (f := fun q => req (q / 2))
-            (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hqR, hmod, ht⟩) hwm))
-      · left
-        exact hNr q ht (index w) ((Finset.le_sup (f := Nr) (Finset.mem_range.mpr hqR)).trans
-          (not_lt.mp hlt))
-  have hS : (B₁ ∪ B₀)ᶜ ∈ SPARSE encBits :=
-    mem_SPARSE_of_subset hcover
-      (union_mem_SPARSE hsp ((Set.finite_lt_nat N).image word).mem_SPARSE)
+    refine .inl (selects_eq_true_iff.mpr fun q hq => ?_)
+    have hqR : q < R := hq.trans_le (hR (index w))
+    by_cases ht : reqTarget A q
+    · right
+      rw [word_index, Bool.eq_false_iff, Ne, memReq_iff]
+      rintro ⟨-, hwm⟩
+      have hm : w ∈ B (decide (q % 2 = 1)) :=
+        Finset.le_sup (f := (requirement <| · / 2))
+          (Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hqR, rfl, ht⟩) hwm
+      cases hb : decide (q % 2 = 1)
+      · exact hw (.inr (hb ▸ hm))
+      · exact hw (.inl (hb ▸ hm))
+    · exact .inl (hNr q ht (index w)
+        ((Finset.le_sup (f := Nr) (Finset.mem_range.mpr hqR)).trans (not_lt.mp hlt)))
   exact hA (mem_APT_iff_exists_mem_P_compl_mem_SPARSE.mpr
-    ⟨isDecidable_of_runBool hc, B₁, B₀, hB₁P, hB₀P, hB₁sub, hB₀sub, hS⟩)
+    ⟨isDecidable_of_runBool hc, B true, B false, hBP true, hBP false, hBsub true, hBsub false,
+      mem_SPARSE_of_subset hcover
+        (union_mem_SPARSE hsp ((Set.finite_lt_nat N).image word).mem_SPARSE)⟩)
 
 /-- **When `A ∉ APT`, the delayed-diagonalization set is a complexity core of `A` for `P`.** -/
 theorem isComplexityCore_selected
@@ -840,11 +797,11 @@ theorem isComplexityCore_selected
   classical
   have hns := notMem_SPARSE_selected hc hA
   refine isComplexityCore_iff.mpr fun B hB hBA => ?_
-  obtain ⟨e, -, rfl⟩ := exists_req_eq hB 0
-  let q := if req e ⊆ A then 2 * e + 1 else 2 * e
+  obtain ⟨e, -, rfl⟩ := exists_requirement_eq hB 0
+  let q := if requirement e ⊆ A then 2 * e + 1 else 2 * e
   have hq_div : q / 2 = e := by dsimp only [q]; split_ifs <;> omega
   have hqt : reqTarget A q := by
-    by_cases h1 : req e ⊆ A
+    by_cases h1 : requirement e ⊆ A
     · have hqeq : q = 2 * e + 1 := by simp [q, h1]
       have hmod : q % 2 = 1 := by omega
       simpa [reqTarget, hmod, hq_div] using h1
