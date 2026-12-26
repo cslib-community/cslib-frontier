@@ -39,17 +39,15 @@ open Set Matrix Cslib.ForMathlib.Matrix
 open Classical in
 /-- Across a coordinate cut, the squared signed sum of a real matrix against a quadratic form
 is at most its rank times its squared Frobenius norm times two to the polar cut deficiency. -/
-theorem sq_sum_signVal_quadForm_mul_le_rank {ι : Type*} [Fintype ι] [DecidableEq ι]
+theorem sq_sum_signVal_quadForm_mul_le_rank {ι : Type*} [Fintype ι]
     (Q : Matrix ι ι (ZMod 2)) (X : Set ι) (M : Matrix (X → Bool) (↥Xᶜ → Bool) ℝ) :
     let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
     (∑ a, ∑ b, signVal (quadForm Q (e.symm (a, b))) * M a b) ^ 2 *
         2 ^ (Q + Qᵀ).cutRank X ≤
       (M.rank : ℝ) * 2 ^ Fintype.card ι * ∑ a, ∑ b, M a b ^ 2 := by
   intro e
-  let bit : Bool ≃ ZMod 2 := Equiv.ofBijective (bitVal (ZMod 2))
-    ⟨bitVal_zmod_two_injective, bitVal_zmod_two_surjective⟩
-  let eX : (X → Bool) ≃ (X → ZMod 2) := Equiv.piCongrRight fun _ => bit
-  let eY : (↥Xᶜ → Bool) ≃ (↥Xᶜ → ZMod 2) := Equiv.piCongrRight fun _ => bit
+  let eX := (toZModSpace X).toEquiv
+  let eY := (toZModSpace ↥Xᶜ).toEquiv
   let C := (Q + Qᵀ).submatrix ((↑) : X → ι) ((↑) : ↥Xᶜ → ι)
   let g (u : X → ZMod 2) : ℝ := (-1) ^ (u ⬝ᵥ Q.submatrix (↑) (↑) *ᵥ u).val
   let h (w : ↥Xᶜ → ZMod 2) : ℝ := (-1) ^ (w ⬝ᵥ Q.submatrix (↑) (↑) *ᵥ w).val
@@ -57,12 +55,14 @@ theorem sq_sum_signVal_quadForm_mul_le_rank {ι : Type*} [Fintype ι] [Decidable
   have hsum : (∑ a, ∑ b, signVal (quadForm Q (e.symm (a, b))) * M a b) =
       ∑ u, ∑ w, Mz u w * g u * h w * (-1 : ℝ) ^ (u ⬝ᵥ C *ᵥ w).val := by
     refine Fintype.sum_equiv eX _ _ fun a => Fintype.sum_equiv eY _ _ fun b => ?_
-    let v := fun i => bitVal (ZMod 2) (e.symm (a, b) i)
+    let v := fun i => bitEquiv.symm (e.symm (a, b) i)
     have ha : X.domRestrict v = eX a :=
       congrArg (fun p => eX p.1) (e.apply_symm_apply (a, b))
     have hb : Xᶜ.domRestrict v = eY b :=
       congrArg (fun p => eY p.2) (e.apply_symm_apply (a, b))
-    rw [signVal, ← neg_one_pow_val_eq, dotProduct_mulVec_self_eq_add Q X, ha, hb,
+    rw [signVal, ← neg_one_pow_val_eq]
+    simp only [← bitEquiv_symm_apply]
+    rw [dotProduct_mulVec_self_eq_add Q X, ha, hb,
       ZMod.neg_one_pow_val_add, ZMod.neg_one_pow_val_add]
     simp only [Mz, submatrix_apply, Equiv.symm_apply_apply, g, h, C]
     ring

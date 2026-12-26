@@ -70,6 +70,7 @@ theorem sq_sum_mul_signMatrix_quadForm_le_card_of_mul {ι κ : Type*} [Fintype �
       (2 : ℝ) ^ (Q + Qᵀ).cutRank X ≤
       (Fintype.card κ : ℝ) * (2 : ℝ) ^ Fintype.card ι *
         ∑ a, ∑ b, (U_mat * V_mat) a b ^ 2 := by
+  cases Subsingleton.elim ‹DecidableEq ι› (fun a b => Classical.propDecidable (a = b))
   simp only [signMatrix_apply_eq_signVal]
   refine (BitString.sq_sum_signVal_quadForm_mul_le_rank Q X (U_mat * V_mat)).trans ?_
   have hr := (rank_mul_le_left U_mat V_mat).trans U_mat.rank_le_card_width

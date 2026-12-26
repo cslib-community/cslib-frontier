@@ -127,6 +127,7 @@ theorem sq_weightedSum_quadForm_mul_le_rank
     (∑ x, (if BitString.quadForm Q x then (1 : ℝ) else -1) * F x) ^ 2 *
         2 ^ (Q + Qᵀ).cutRank X ≤
       M.rank * (∑ x, F x ^ 2) * 2 ^ Fintype.card ι := by
+  cases Subsingleton.elim ‹DecidableEq ι› (fun a b => Classical.propDecidable (a = b))
   intro e M
   have splitSum (f : (ι → Bool) → ℝ) :
       (∑ x, f x) = ∑ a, ∑ b, f (e.symm (a, b)) :=
