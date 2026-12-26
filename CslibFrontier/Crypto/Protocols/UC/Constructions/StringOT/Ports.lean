@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT.WordState
+public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionWrap
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -115,6 +116,33 @@ theorem length_encStringOTCipher_le_corruptCipher (c : StringOTCipher) :
     (encStringOTCipher c).length ≤ (stringOTNetPort.query (.corruptCipher c)).length := by
   change _ ≤ (encSum encStringOTCipher (encSilentOption encBool) (.inl c)).length
   enc_len
+
+/-! ### Checked wire-layout and round-trip pins -/
+
+private example (c : StringOTCipher) (sid : ℕ) :
+    let dN := stringOTNetPort.queryDecoder.decode
+    dN (stringOTNetPort.query (.corruptCipher c)) = .corruptCipher c ∧
+      dN (stringOTNetPort.query .readCipher) = .readCipher ∧
+      dN (stringOTNetPort.query .deliverCipher) = .deliverCipher ∧
+      dN (stringOTNetPort.query .abort) = .abort ∧
+      stringOTNetPort.reply .ack = [] ∧ stringOTNetPort.reply (.cipher none) = [true] ∧
+      stringOTNetPort.replyDecoder.decode (stringOTNetPort.reply (.cipher (some c))) =
+        .cipher (some c) ∧
+      stringOTRealNetPort.queryDecoder.decode
+        (stringOTRealNetPort.query (.outer (.corruptCipher c))) = .outer (.corruptCipher c) ∧
+      stringOTRealNetPort.queryDecoder.decode
+        (stringOTRealNetPort.query (.sub sid (.inr .query))) = .sub sid (.inr .query) ∧
+      stringOTRealNetPort.replyDecoder.decode
+        (stringOTRealNetPort.reply (.inl (.cipher (some c)))) = .inl (.cipher (some c)) ∧
+      stringOTRealNetPort.replyDecoder.decode
+        (stringOTRealNetPort.reply (.inr (.inr .ack))) = .inr (.inr .ack) ∧
+      (encStringOTCipher ⟨[true], [false], [true, true], []⟩).length = 11 :=
+  ⟨stringOTNetPort.queryDecoder.decode_enc _, stringOTNetPort.queryDecoder.decode_enc _,
+    stringOTNetPort.queryDecoder.decode_enc _, stringOTNetPort.queryDecoder.decode_enc _,
+    by decide, by decide, stringOTNetPort.replyDecoder.decode_enc _,
+    stringOTRealNetPort.queryDecoder.decode_enc _, stringOTRealNetPort.queryDecoder.decode_enc _,
+    stringOTRealNetPort.replyDecoder.decode_enc _, stringOTRealNetPort.replyDecoder.decode_enc _,
+    by rw [length_encStringOTCipher]; rfl⟩
 
 end Cslib.Crypto.Protocols.UC
 

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Ports
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT.WordState
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.LinearHash
@@ -103,7 +104,7 @@ private structure StringOTRaw : Type where
   aborted : Bool
 
 private dec_structure encStringOTRaw stringOTRawDecoder : StringOTRaw where
-  msgs : (Decoder.option stringOTMsgsDecoder),
+  msgs : (Decoder.option otBitsMsgsDecoder),
   masks : (Decoder.option (Decoder.bits.pair Decoder.bits)),
   sentCipher : (Decoder.option stringOTCipherDecoder),
   choice : (Decoder.option Decoder.bool),
@@ -164,7 +165,7 @@ private def stringOTCodec : WordCodec StringOTState where
     rw [stringOTRawDecoder.decode_enc, decodeStringOT_encode]
 
 private theorem length_stringOTCodec (s : StringOTState) : (stringOTCodec.enc s).length =
-      2 * (encSilentOption encStringOTMsgs s.sender.msgs).length +
+      2 * (encSilentOption encOTBitsMsgs s.sender.msgs).length +
       2 * (encSilentOption (encProd encBits encBits) s.sender.masks).length +
       2 * (encSilentOption encStringOTCipher s.sender.sentCipher).length +
       2 * (encSilentOption encBool s.receiver.choice).length +
@@ -238,8 +239,8 @@ private theorem step_bound_send (len : ℕ → ℕ) (p : PPTParam 2) (msgs : OTM
   obtain ⟨r0, h0, r1, h1, _, -, hret⟩ := hx
   obtain rfl := step_bound_pure hret
   rw [mem_lowerWith_sample_iff, eval_uniformBits, mem_support_uniformList_iff] at h0 h1
-  refine ⟨(length_fotFixedLenPartyPort_reply_le none).trans (Nat.zero_le _), ?_⟩
-  have hf := length_encStringOTMsgs (fitOTMessages (len p.secParam) msgs)
+  refine ⟨by rw [length_fotFixedLenPartyPort_reply]; exact Nat.zero_le _, ?_⟩
+  have hf := length_encOTBitsMsgs (fitOTMessages (len p.secParam) msgs)
   rw [length_fitOTMessages_m₀, length_fitOTMessages_m₁] at hf
   rw [length_stringOTCodec, length_stringOTCodec]; dsimp only; enc_len [hf, h0, h1]
 
@@ -255,10 +256,10 @@ private theorem step_bound_query (len : ℕ → ℕ) (p : PPTParam 2) (s : Strin
            | some b, some c => return (some (.delivered (maskMsg b (len p.secParam)
                (stringOTHashInput len p.secParam) (c.ct b) (c.seed b) bits)), s)
            | _, _ => return (none, s)))) : partyStepOK len p s x := by
-  have hn : (fotFixedLenPartyPort.reply none).length ≤ 1 :=
-    (length_fotFixedLenPartyPort_reply_le none).trans (Nat.zero_le 1)
+  have hn : (fotFixedLenPartyPort.reply none).length ≤ 1 := by
+    rw [length_fotFixedLenPartyPort_reply]; exact Nat.zero_le 1
   have ha1 : (fotFixedLenPartyPort.reply (some .aborted)).length ≤ 1 :=
-    length_fotFixedLenPartyPort_reply_le (some .aborted)
+    (length_fotFixedLenPartyPort_reply (some .aborted)).le
   rcases s with ⟨snd, ⟨ch, rc, ab⟩⟩; dsimp only at hx
   cases ab
   · rw [ite_eq_right Bool.false_ne_true] at hx
@@ -267,14 +268,12 @@ private theorem step_bound_query (len : ℕ → ℕ) (p : PPTParam 2) (s : Strin
     | aborted => exact partyStepOK_const (step_bound_pure hr) ha1
     | pending => exact partyStepOK_const (step_bound_pure hr) hn
     | ready bits =>
-      rcases ch with _ | b <;> rcases rc with _ | c
-      · exact partyStepOK_const (step_bound_pure hr) hn
-      · exact partyStepOK_const (step_bound_pure hr) hn
-      · exact partyStepOK_const (step_bound_pure hr) hn
-      · obtain rfl := step_bound_pure hr
-        have hd := length_fotFixedLenPartyPort_reply_le (some (.delivered
-          (maskMsg b (len p.secParam) (stringOTHashInput len p.secParam) (c.ct b) (c.seed b) bits)))
-        dsimp only at hd ⊢; rw [length_maskMsg] at hd; exact ⟨hd, Nat.le_add_right _ _⟩
+      rcases ch with _ | b <;> rcases rc with _ | c <;>
+        try exact partyStepOK_const (step_bound_pure hr) hn
+      obtain rfl := step_bound_pure hr
+      have hd := length_fotFixedLenPartyPort_reply (some (.delivered
+        (maskMsg b (len p.secParam) (stringOTHashInput len p.secParam) (c.ct b) (c.seed b) bits)))
+      dsimp only at hd ⊢; rw [length_maskMsg] at hd; exact ⟨hd.le, Nat.le_add_right _ _⟩
   · rw [ite_eq_left rfl] at hx; exact partyStepOK_const (step_bound_pure hx) ha1
 
 private theorem step_bound_party (len : ℕ → ℕ) (p : PPTParam 2)
@@ -282,8 +281,8 @@ private theorem step_bound_party (len : ℕ → ℕ) (p : PPTParam 2)
     (hx : x ∈ OracleComp.support (lowerOT p.replyBound
       (((stringOTHybrid len p.secParam p.corrupted).handle (.inl q)).run s))) :
     partyStepOK len p s x := by
-  have hn : (fotFixedLenPartyPort.reply none).length ≤ 1 :=
-    (length_fotFixedLenPartyPort_reply_le none).trans (Nat.zero_le 1)
+  have hn : (fotFixedLenPartyPort.reply none).length ≤ 1 := by
+    rw [length_fotFixedLenPartyPort_reply]; exact Nat.zero_le 1
   rcases q with ⟨i, inp⟩
   change x ∈ OracleComp.support (lowerOT p.replyBound _) at hx
   dsimp only [stringOTHybrid, StateT.run] at hx
@@ -292,31 +291,27 @@ private theorem step_bound_party (len : ℕ → ℕ) (p : PPTParam 2)
     by_cases h0 : (0 : Fin 2) ∈ p.corrupted
     · rw [ite_eq_left h0] at hx; exact partyStepOK_const (step_bound_pure hx) hn
     · rw [ite_eq_right h0] at hx
-      cases inp with
-      | send msgs =>
-        rcases s with ⟨⟨ms, mk, sc⟩, recv⟩; dsimp only at hx
-        cases ms
-        · exact step_bound_send len p msgs ⟨⟨none, mk, sc⟩, recv⟩ hx
-        · exact partyStepOK_const (step_bound_pure hx) hn
-      | choose _ | query => exact partyStepOK_const (step_bound_pure hx) hn
+      rcases inp with msgs | _ | _ <;> try exact partyStepOK_const (step_bound_pure hx) hn
+      rcases s with ⟨⟨_ | _, mk, sc⟩, recv⟩ <;> dsimp only at hx
+      · exact step_bound_send len p msgs ⟨⟨none, mk, sc⟩, recv⟩ hx
+      · exact partyStepOK_const (step_bound_pure hx) hn
   · simp only [hi, ↓reduceIte] at hx
     by_cases h1 : (1 : Fin 2) ∈ p.corrupted
     · rw [ite_eq_left h1] at hx; exact partyStepOK_const (step_bound_pure hx) hn
     · rw [ite_eq_right h1] at hx
       cases inp with
       | send _ => exact partyStepOK_const (step_bound_pure hx) hn
+      | query => exact step_bound_query len p s hx
       | choose b =>
         dsimp only at hx
         by_cases hc : s.receiver.choice.isNone = true
         · rw [ite_eq_left hc] at hx
-          obtain ⟨_, -, hret⟩ := step_bound_bind hx
-          obtain rfl := step_bound_pure hret
-          refine ⟨(length_fotFixedLenPartyPort_reply_le none).trans (Nat.zero_le _), ?_⟩
+          obtain ⟨_, -, hret⟩ := step_bound_bind hx; obtain rfl := step_bound_pure hret
+          refine ⟨by rw [length_fotFixedLenPartyPort_reply]; exact Nat.zero_le _, ?_⟩
           rw [length_stringOTCodec, length_stringOTCodec]; dsimp only
           have hb : (encSilentOption encBool (some b)).length = 2 := by cases b <;> rfl
           omega
         · rw [ite_eq_right hc] at hx; exact partyStepOK_const (step_bound_pure hx) hn
-      | query => exact step_bound_query len p s hx
 
 private theorem step_bound_readCipher (len : ℕ → ℕ) (p : PPTParam 2) (msgs : OTMessages (List Bool))
     (r0 r1 : List Bool) (recv : StringOTReceiverState) {x : NetOut}
@@ -345,8 +340,7 @@ private theorem step_bound_readCipher (len : ℕ → ℕ) (p : PPTParam 2) (msgs
   refine ⟨by change (stringOTNetPort.reply (.cipher (some c))).length ≤ _
              rw [length_stringOTNetPort_reply]; dsimp only [netReplyBound]; omega, ?_⟩
   have hrm := length_encodeRecvMode_some_le_none c recv.recvCipher
-  change (stringOTCodec.enc
-    ⟨⟨some msgs, some (r0, r1), some c⟩, recv⟩).length ≤ _
+  change (stringOTCodec.enc ⟨⟨some msgs, some (r0, r1), some c⟩, recv⟩).length ≤ _
   rw [length_stringOTCodec, length_stringOTCodec]; dsimp only
   have hopt : (encSilentOption encStringOTCipher (some c)).length =
       (encStringOTCipher c).length + 1 := rfl
@@ -363,18 +357,13 @@ private theorem step_bound_net_abort (len : ℕ → ℕ) (p : PPTParam 2) (s : S
   change x ∈ OracleComp.support (lowerOT p.replyBound _) at hx
   dsimp only [stringOTHybrid, StateT.run] at hx
   by_cases h : (decide ((1 : Fin 2) ∈ p.corrupted) || s.receiver.aborted) = true
-  · rw [ite_eq_left h] at hx
-    exact netStepOK_of (step_bound_pure hx) hack (by omega)
+  · rw [ite_eq_left h] at hx; exact netStepOK_of (step_bound_pure hx) hack (by omega)
   · rw [ite_eq_right h] at hx
     by_cases h2 : (s.receiver.choice.isSome && s.receiver.recvCipher.isSome) = true
     · rw [ite_eq_left h2] at hx
       obtain ⟨r, -, hr⟩ := step_bound_bind hx
-      cases r
-      · exact netStepOK_of (step_bound_pure hr) hack (by omega)
-      · exact netStepOK_of (step_bound_pure hr) hack (hab.le.trans (by omega))
-      · exact netStepOK_of (step_bound_pure hr) hack (hab.le.trans (by omega))
-    · rw [ite_eq_right h2] at hx
-      exact netStepOK_of (step_bound_pure hx) hack (hab.le.trans (by omega))
+      cases r <;> exact netStepOK_of (step_bound_pure hr) hack (by (try rw [hab]); omega)
+    · rw [ite_eq_right h2] at hx; exact netStepOK_of (step_bound_pure hx) hack (by rw [hab]; omega)
 
 private theorem step_bound_net (len : ℕ → ℕ) (p : PPTParam 2) (q : StringOTNetQ)
     (s : StringOTState) {x : NetOut} (hx : x ∈ OracleComp.support (lowerOT p.replyBound
@@ -388,22 +377,13 @@ private theorem step_bound_net (len : ℕ → ℕ) (p : PPTParam 2) (q : StringO
   | readCipher =>
     have hcn : (stringOTNetPort.reply (.cipher none)).length ≤ 1 := by
       rw [length_stringOTNetPort_reply]
-    rcases s with ⟨⟨ms, mk, sc⟩, recv⟩
-    dsimp only at hx
-    by_cases h : (decide ((0 : Fin 2) ∈ p.corrupted) || sc.isSome) = true
-    · rw [ite_eq_left h] at hx
-      exact netStepOK_of (step_bound_pure hx) hcn (by omega)
-    · rw [ite_eq_right h] at hx
-      rcases sc with _ | c
-      · rcases ms with _ | msgs
-        · exact netStepOK_of (step_bound_pure hx) hcn (by omega)
-        · rcases mk with _ | ⟨r0, r1⟩
-          · exact netStepOK_of (step_bound_pure hx) hcn (by omega)
-          · exact step_bound_readCipher len p msgs r0 r1 recv hx
-      · simp at h
+    rcases s with ⟨⟨_ | msgs, _ | ⟨r0, r1⟩, _ | c⟩, recv⟩ <;> dsimp only at hx <;>
+      by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> simp only [h0, ↓reduceIte, Bool.true_or,
+        Bool.false_or, Option.isSome_none, Option.isSome_some, decide_true, decide_false] at hx
+    all_goals try exact netStepOK_of (step_bound_pure hx) hcn (by omega)
+    exact step_bound_readCipher len p msgs r0 r1 recv hx
   | deliverCipher =>
-    rcases s with ⟨⟨ms, mk, sc⟩, recv⟩
-    dsimp only at hx
+    rcases s with ⟨⟨ms, mk, sc⟩, recv⟩; dsimp only at hx
     by_cases h : (decide ((0 : Fin 2) ∉ p.corrupted) && decide ((1 : Fin 2) ∉ p.corrupted) &&
         !recv.aborted && recv.recvCipher.isNone) = true
     · rw [ite_eq_left h] at hx
@@ -411,26 +391,21 @@ private theorem step_bound_net (len : ℕ → ℕ) (p : PPTParam 2) (q : StringO
       | none => exact netStepOK_of (step_bound_pure hx) hack (by omega)
       | some c =>
         refine netStepOK_of (step_bound_pure hx) hack ?_
-        rw [length_stringOTCodec, length_stringOTCodec]
-        dsimp only
+        rw [length_stringOTCodec, length_stringOTCodec]; dsimp only
         rw [encodeRecvMode, ite_eq_left ((cipherEq_iff c c).mpr rfl)]
         have : (encSilentOption (encSilentOption encStringOTCipher) (some none)).length = 1 := rfl
         omega
-    · rw [ite_eq_right h] at hx
-      exact netStepOK_of (step_bound_pure hx) hack (by omega)
+    · rw [ite_eq_right h] at hx; exact netStepOK_of (step_bound_pure hx) hack (by omega)
   | corruptCipher c =>
     dsimp only at hx
     by_cases h : (decide ((0 : Fin 2) ∈ p.corrupted) && decide ((1 : Fin 2) ∉ p.corrupted) &&
         !s.receiver.aborted && s.receiver.recvCipher.isNone) = true
     · rw [ite_eq_left h] at hx
       refine netStepOK_of (step_bound_pure hx) hack ?_
-      rw [length_stringOTCodec, length_stringOTCodec]
-      dsimp only
+      rw [length_stringOTCodec, length_stringOTCodec]; dsimp only
       have hrm := length_encodeRecvMode_some_le s.sender.sentCipher c
-      have hcq := length_encStringOTCipher_le_corruptCipher c
-      omega
-    · rw [ite_eq_right h] at hx
-      exact netStepOK_of (step_bound_pure hx) hack (by omega)
+      have hcq := length_encStringOTCipher_le_corruptCipher c; omega
+    · rw [ite_eq_right h] at hx; exact netStepOK_of (step_bound_pure hx) hack (by omega)
   | abort => exact step_bound_net_abort len p s hack hx
 
 /-- Global reply-length bound for `stringOTHybrid len` whenever `len` is polynomially bounded:
@@ -498,6 +473,96 @@ theorem stringOTHybrid_isReplyBounded {len : ℕ → ℕ} (hlen : Cslib.Polynomi
 @[local fun_prop] private theorem computable_encodeStringOT :
     ComputableInPolyTime encodeStringOT stringOTCodec.enc encStringOTRaw :=
   ComputableInPolyTime.of_eq fun _ => rfl
+
+@[local fun_prop] private theorem computable_stringOT_msgs {α : Type} {ea : α ↪ List Bool}
+    {s : α → StringOTState} (hs : ComputableInPolyTime s ea stringOTCodec.enc) :
+    ComputableInPolyTime (fun a => (s a).sender.msgs) ea (encSilentOption encOTBitsMsgs) :=
+  (show ComputableInPolyTime (fun a => (encodeStringOT (s a)).msgs) ea
+    (encSilentOption encOTBitsMsgs) by realize_ppt).of_enc_eq fun _ => rfl
+
+@[local fun_prop] private theorem computable_stringOT_masks {α : Type} {ea : α ↪ List Bool}
+    {s : α → StringOTState} (hs : ComputableInPolyTime s ea stringOTCodec.enc) :
+    ComputableInPolyTime (fun a => (s a).sender.masks) ea
+      (encSilentOption (encProd encBits encBits)) :=
+  (show ComputableInPolyTime (fun a => (encodeStringOT (s a)).masks) ea
+    (encSilentOption (encProd encBits encBits)) by realize_ppt).of_enc_eq fun _ => rfl
+
+@[local fun_prop] private theorem computable_stringOT_sentCipher {α : Type} {ea : α ↪ List Bool}
+    {s : α → StringOTState} (hs : ComputableInPolyTime s ea stringOTCodec.enc) :
+    ComputableInPolyTime (fun a => (s a).sender.sentCipher) ea
+      (encSilentOption encStringOTCipher) :=
+  (show ComputableInPolyTime (fun a => (encodeStringOT (s a)).sentCipher) ea
+    (encSilentOption encStringOTCipher) by realize_ppt).of_enc_eq fun _ => rfl
+
+@[local fun_prop] private theorem computable_stringOT_choice {α : Type} {ea : α ↪ List Bool}
+    {s : α → StringOTState} (hs : ComputableInPolyTime s ea stringOTCodec.enc) :
+    ComputableInPolyTime (fun a => (s a).receiver.choice) ea (encSilentOption encBool) :=
+  (show ComputableInPolyTime (fun a => (encodeStringOT (s a)).choice) ea
+    (encSilentOption encBool) by realize_ppt).of_enc_eq fun _ => rfl
+
+@[local fun_prop] private theorem computable_stringOT_recvCipher {α : Type} {ea : α ↪ List Bool}
+    {s : α → StringOTState} (hs : ComputableInPolyTime s ea stringOTCodec.enc) :
+    ComputableInPolyTime (fun a => (s a).receiver.recvCipher) ea
+      (encSilentOption encStringOTCipher) :=
+  (show ComputableInPolyTime (fun a =>
+      let r := encodeStringOT (s a); decodeRecvMode r.sentCipher r.recvMode) ea
+    (encSilentOption encStringOTCipher) by realize_ppt).of_enc_eq fun _ =>
+    congrArg (encSilentOption encStringOTCipher) (decodeRecvMode_encode _ _).symm
+
+@[local fun_prop] private theorem computable_stringOT_aborted {α : Type} {ea : α ↪ List Bool}
+    {s : α → StringOTState} (hs : ComputableInPolyTime s ea stringOTCodec.enc) :
+    ComputableInPolyTime (fun a => (s a).receiver.aborted) ea encBool :=
+  (show ComputableInPolyTime (fun a => (encodeStringOT (s a)).aborted) ea encBool by
+    realize_ppt).of_enc_eq fun _ => rfl
+
+@[local fun_prop] private theorem computable_stringOTState_mk {α : Type} {ea : α ↪ List Bool}
+    {msgs : α → Option (OTMessages (List Bool))}
+    {masks : α → Option (List Bool × List Bool)}
+    {sentCipher : α → Option StringOTCipher} {choice : α → Option Bool}
+    {recvCipher : α → Option StringOTCipher} {aborted : α → Bool}
+    (hmsgs : ComputableInPolyTime msgs ea (encSilentOption encOTBitsMsgs))
+    (hmasks : ComputableInPolyTime masks ea (encSilentOption (encProd encBits encBits)))
+    (hsent : ComputableInPolyTime sentCipher ea (encSilentOption encStringOTCipher))
+    (hchoice : ComputableInPolyTime choice ea (encSilentOption encBool))
+    (hrecv : ComputableInPolyTime recvCipher ea (encSilentOption encStringOTCipher))
+    (hab : ComputableInPolyTime aborted ea encBool) :
+    ComputableInPolyTime (fun a =>
+      ({ sender := ⟨msgs a, masks a, sentCipher a⟩
+         receiver := ⟨choice a, recvCipher a, aborted a⟩ } : StringOTState))
+      ea stringOTCodec.enc :=
+  (show ComputableInPolyTime (fun a =>
+      ({ msgs := msgs a, masks := masks a, sentCipher := sentCipher a, choice := choice a,
+         recvMode := encodeRecvMode (sentCipher a) (recvCipher a),
+         aborted := aborted a } : StringOTRaw)) ea encStringOTRaw by realize_ppt).of_enc_eq
+    fun _ => rfl
+
+@[local fun_prop] private theorem computable_stringOTCipher_seed {α : Type} {ea : α ↪ List Bool}
+    {c : α → StringOTCipher} {b : α → Bool}
+    (hc : ComputableInPolyTime c ea encStringOTCipher)
+    (hb : ComputableInPolyTime b ea encBool) :
+    ComputableInPolyTime (fun a => (c a).seed (b a)) ea encBits := by
+  realize_ppt [StringOTCipher.seed]
+
+@[local fun_prop] private theorem computable_stringOTCipher_ct {α : Type} {ea : α ↪ List Bool}
+    {c : α → StringOTCipher} {b : α → Bool}
+    (hc : ComputableInPolyTime c ea encStringOTCipher)
+    (hb : ComputableInPolyTime b ea encBool) :
+    ComputableInPolyTime (fun a => (c a).ct (b a)) ea encBits := by
+  realize_ppt [StringOTCipher.ct]
+
+@[local fun_prop] private theorem computable_some_delivered {α : Type} {ea : α ↪ List Bool}
+    {m : α → List Bool} (hm : ComputableInPolyTime m ea encBits) :
+    ComputableInPolyTime (fun a => (some (.delivered (m a)) : Option (OTOutput (List Bool))))
+      ea fotFixedLenPartyPort.reply :=
+  (show ComputableInPolyTime (fun a => (some (some (m a)) : Option (Option (List Bool))))
+    ea (encSilentOption (encSilentOption encBits)) by realize_ppt).of_enc_eq fun _ => rfl
+
+@[local fun_prop] private theorem computable_stringOTNetR_cipher {α : Type} {ea : α ↪ List Bool}
+    {c : α → Option StringOTCipher}
+    (hc : ComputableInPolyTime c ea (encSilentOption encStringOTCipher)) :
+    ComputableInPolyTime (fun a => StringOTNetR.cipher (c a)) ea stringOTNetPort.reply :=
+  (show ComputableInPolyTime (fun a => (some (c a) : Option (Option StringOTCipher))) ea
+    (encSilentOption (encSilentOption encStringOTCipher)) by realize_ppt).of_enc_eq fun _ => rfl
 
 @[local fun_prop] private theorem computable_maskMsg {α : Type} {ea : α ↪ List Bool}
     {b : α → Bool} {l M : α → ℕ} {m seed r : α → List Bool}
@@ -648,7 +713,7 @@ private theorem isOraclePPTOn_lowerWith_unitRange {α : Type} {ea : α ↪ List 
   ((isOraclePPTOn_lowerWith_rangeQuery hcount hlim hq).map
     (ComputableInPolyTime.const ())).of_eq fun a => (lowerWith_map (lim a) _ _).symm
 
-private theorem computable_mkDynCall {α : Type} {ea : α ↪ List Bool}
+@[local fun_prop] private theorem computable_mkDynCall {α : Type} {ea : α ↪ List Bool}
     {sid : α → ℕ} {pq : α → Fin 2 × OTInput Bool} (hsid : ComputableInPolyTime sid ea encUnary)
     (hpq : ComputableInPolyTime pq ea fotBoolPartyPort.query) : ComputableInPolyTime
       (fun a => (⟨sid a, (pq a).1, (pq a).2⟩ : DynSessionCall ℕ 2 (OTInput Bool)))
@@ -656,6 +721,49 @@ private theorem computable_mkDynCall {α : Type} {ea : α ↪ List Bool}
   have hb := ComputableInPolyTime.unary_to_binary.comp hsid
   exact (show ComputableInPolyTime (fun a => (sid a, pq a)) ea
     (encProd encNat fotBoolPartyPort.query) by realize_ppt).of_enc_eq fun _ => rfl
+
+@[local fun_prop] private theorem computable_otInputSendBit {α : Type} {ea : α ↪ List Bool}
+    {b0 b1 : α → Bool} (h0 : ComputableInPolyTime b0 ea encBool)
+    (h1 : ComputableInPolyTime b1 ea encBool) :
+    ComputableInPolyTime (fun a => ((0 : Fin 2), OTInput.send ⟨b0 a, b1 a⟩))
+      ea fotBoolPartyPort.query :=
+  (ComputableInPolyTime.of_finite (encIn := encProd encBool encBool)
+    (encOut := fotBoolPartyPort.query)
+    fun p => ((0 : Fin 2), OTInput.send ⟨p.1, p.2⟩)).comp (h0.prod h1)
+
+@[local fun_prop] private theorem computable_otInputChooseBit {α : Type} {ea : α ↪ List Bool}
+    {b : α → Bool} (hb : ComputableInPolyTime b ea encBool) :
+    ComputableInPolyTime (fun a => ((1 : Fin 2), OTInput.choose (b a)))
+      ea fotBoolPartyPort.query :=
+  (ComputableInPolyTime.of_finite (encIn := encBool) (encOut := fotBoolPartyPort.query)
+    fun b => ((1 : Fin 2), OTInput.choose b)).comp hb
+
+@[local fun_prop] private theorem computable_bitsGetD {α : Type} {ea : α ↪ List Bool}
+    {xs : α → List Bool} {idx : α → ℕ} {d : Bool}
+    (hxs : ComputableInPolyTime xs ea encBits) (hidx : ComputableInPolyTime idx ea encUnary) :
+    ComputableInPolyTime (fun a => (xs a).getD (idx a) d) ea encBool :=
+  ComputableInPolyTime.bitsGetDWithInput hxs hidx d
+
+@[local fun_prop] private theorem computable_dynSendBit {α : Type} {ea : α ↪ List Bool}
+    {sid : α → ℕ} {b0 b1 : α → Bool} (hsid : ComputableInPolyTime sid ea encUnary)
+    (h0 : ComputableInPolyTime b0 ea encBool) (h1 : ComputableInPolyTime b1 ea encBool) :
+    ComputableInPolyTime
+      (fun a => ({ sid := sid a, party := 0, input := OTInput.send ⟨b0 a, b1 a⟩ } :
+        DynSessionCall ℕ 2 (OTInput Bool))) ea bitOTDynPort.query :=
+  computable_mkDynCall hsid
+    ((ComputableInPolyTime.of_finite (encIn := encProd encBool encBool)
+      (encOut := fotBoolPartyPort.query)
+      fun p => ((0 : Fin 2), OTInput.send ⟨p.1, p.2⟩)).comp (h0.prod h1))
+
+@[local fun_prop] private theorem computable_dynChooseBit {α : Type} {ea : α ↪ List Bool}
+    {sid : α → ℕ} {b : α → Bool} (hsid : ComputableInPolyTime sid ea encUnary)
+    (hb : ComputableInPolyTime b ea encBool) :
+    ComputableInPolyTime
+      (fun a => ({ sid := sid a, party := 1, input := OTInput.choose (b a) } :
+        DynSessionCall ℕ 2 (OTInput Bool))) ea bitOTDynPort.query :=
+  computable_mkDynCall hsid
+    ((ComputableInPolyTime.of_finite (encIn := encBool) (encOut := fotBoolPartyPort.query)
+      fun b => ((1 : Fin 2), OTInput.choose b)).comp hb)
 
 private theorem oppt_pollList {α : Type} {ea : α ↪ List Bool} (len : ℕ → ℕ)
     (hlen : ComputableInPolyTime len encUnary encUnary)
@@ -677,35 +785,38 @@ private noncomputable abbrev encNetIn : NetIn ↪ List Bool :=
 
 private def sendBranchProg (len : ℕ → ℕ) (x : PartyIn) : ProbOracleComp BitOTDynSpec PartyOut :=
   let N := stringOTCount len x.1.1.secParam
-  if x.2.1 == 0 && decide ((0 : Fin 2) ∉ x.1.1.corrupted) && x.1.2.sender.msgs.isNone then do
+  if decide ((0 : Fin 2) ∉ x.1.1.corrupted) && x.1.2.sender.msgs.isNone then do
     let r0 ← ProbOracleComp.sample (uniformBits N)
     let r1 ← ProbOracleComp.sample (uniformBits N)
     sendBitOTLoop r0 r1 N
-    return (none, { x.1.2 with sender := { x.1.2.sender with
-      msgs := some (fitOTMessages (len x.1.1.secParam) (otBitsInputMsgs x.2.2))
-      masks := some (r0, r1) } })
+    return (none,
+      { sender := ⟨some (fitOTMessages (len x.1.1.secParam) (otBitsInputMsgs x.2.2)),
+          some (r0, r1), x.1.2.sender.sentCipher⟩,
+        receiver := ⟨x.1.2.receiver.choice, x.1.2.receiver.recvCipher, x.1.2.receiver.aborted⟩ })
   else pure (none, x.1.2)
 
 private def chooseBranchProg (len : ℕ → ℕ) (x : PartyIn) : ProbOracleComp BitOTDynSpec PartyOut :=
-  if !(x.2.1 == 0) && decide ((1 : Fin 2) ∉ x.1.1.corrupted) && x.1.2.receiver.choice.isNone then do
+  if decide ((1 : Fin 2) ∉ x.1.1.corrupted) && x.1.2.receiver.choice.isNone then do
     chooseBitOTLoop (otBitsInputChoice x.2.2) (stringOTCount len x.1.1.secParam)
-    return (none, { x.1.2 with receiver :=
-      { x.1.2.receiver with choice := some (otBitsInputChoice x.2.2) } })
+    return (none,
+      { sender := ⟨x.1.2.sender.msgs, x.1.2.sender.masks, x.1.2.sender.sentCipher⟩,
+        receiver := ⟨some (otBitsInputChoice x.2.2), x.1.2.receiver.recvCipher,
+          x.1.2.receiver.aborted⟩ })
   else pure (none, x.1.2)
 
 private def queryPost (len : ℕ → ℕ) (x : PartyIn) (outs : List (Option (OTOutput Bool))) :
     PartyOut :=
-  match pollOfList outs with
-  | .aborted => (some .aborted, x.1.2)
-  | .pending => (none, x.1.2)
-  | .ready bits =>
-    match x.1.2.receiver.choice, x.1.2.receiver.recvCipher with
-    | some b, some c => (some (.delivered (maskMsg b (len x.1.1.secParam)
-        (stringOTHashInput len x.1.1.secParam) (c.ct b) (c.seed b) bits)), x.1.2)
-    | _, _ => (none, x.1.2)
+  if outs.any (fun o => o == some .aborted) then (some .aborted, x.1.2)
+  else if outs.all isDeliveredBit && x.1.2.receiver.choice.isSome &&
+      x.1.2.receiver.recvCipher.isSome then
+    let b := x.1.2.receiver.choice.getD false
+    let c := x.1.2.receiver.recvCipher.getD ⟨[], [], [], []⟩
+    (some (.delivered (maskMsg b (len x.1.1.secParam) (stringOTHashInput len x.1.1.secParam)
+      (c.ct b) (c.seed b) (outs.map deliveredBit))), x.1.2)
+  else (none, x.1.2)
 
 private def queryBranchProg (len : ℕ → ℕ) (x : PartyIn) : ProbOracleComp BitOTDynSpec PartyOut :=
-  if !(x.2.1 == 0) && decide ((1 : Fin 2) ∉ x.1.1.corrupted) then
+  if decide ((1 : Fin 2) ∉ x.1.1.corrupted) then
     if x.1.2.receiver.aborted then pure (some .aborted, x.1.2)
     else do
       let outs ← rangeQueryLoop (fun i => ⟨i, 1, .query⟩) (stringOTCount len x.1.1.secParam)
@@ -715,80 +826,44 @@ private def queryBranchProg (len : ℕ → ℕ) (x : PartyIn) : ProbOracleComp B
 private theorem oppt_sendBranch (len : ℕ → ℕ) (hlen : ComputableInPolyTime len encUnary encUnary) :
     IsOraclePPTOn (Operation := Unit) encPartyIn encPartyOut
       fun x => lowerOT x.1.1.replyBound (sendBranchProg len x) := by
-  have hcond : ComputableInPolyTime (fun x : PartyIn =>
-      x.2.1 == 0 && decide ((0 : Fin 2) ∉ x.1.1.corrupted) &&
-        (encodeStringOT x.1.2).msgs.isNone) encPartyIn encBool := by
-    realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]
-  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond hcond ?_
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [encPartyOut]))
+  have _ := otBitsInputMsgs
+  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond
+    (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]) ?_
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt))
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
     (isPPTOn_uniformBits_with (by realize_ppt)) ?_
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
     (isPPTOn_uniformBits_with (by realize_ppt)) ?_
-  have hbit : ComputableInPolyTime (fun p : Bool × Bool => ((0 : Fin 2), OTInput.send ⟨p.1, p.2⟩))
-      (encProd encBool encBool) fotBoolPartyPort.query := .of_finite _
-  let SendQ := ((PartyIn × List Bool) × List Bool) × ℕ
-  let encSendQ := encProd (encProd (encProd encPartyIn encBits) encBits) encUnary
-  have hb0 : ComputableInPolyTime (fun p : SendQ => p.1.1.2.getD p.2 false) encSendQ encBool :=
-    ComputableInPolyTime.bitsGetDWithInput (by realize_ppt) (by realize_ppt) false
-  have hb1 : ComputableInPolyTime (fun p : SendQ => p.1.2.getD p.2 false) encSendQ encBool :=
-    ComputableInPolyTime.bitsGetDWithInput (by realize_ppt) (by realize_ppt) false
-  have hq : ComputableInPolyTime
-      (fun p : SendQ => (⟨p.2, 0, .send ⟨p.1.1.2.getD p.2 false, p.1.2.getD p.2 false⟩⟩ :
-        DynSessionCall ℕ 2 (OTInput Bool))) encSendQ bitOTDynPort.query :=
-    computable_mkDynCall (sid := fun p : SendQ => p.2) (by realize_ppt) (hbit.comp (hb0.prod hb1))
   have hloop : IsOraclePPTOn (Operation := Unit) (encProd (encProd encPartyIn encBits) encBits)
       encUnit fun z => lowerOT z.1.1.1.1.replyBound
-        (sendBitOTLoop z.1.2 z.2 (stringOTCount len z.1.1.1.1.secParam)) :=
-    (isOraclePPTOn_lowerWith_unitRange
-      (count := fun z : (PartyIn × List Bool) × List Bool => stringOTCount len z.1.1.1.1.secParam)
-      (lim := fun z : (PartyIn × List Bool) × List Bool => z.1.1.1.1.replyBound)
-      (by realize_ppt) (by realize_ppt) hq).of_eq fun _ => by rw [sendBitOTLoop_eq]
-  refine bitOTDynIface.isOraclePPTOn_lowerWith_bind hloop
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure ?_)
-  exact (show ComputableInPolyTime (fun p : ((PartyIn × List Bool) × List Bool) × Unit =>
-      (none, { encodeStringOT p.1.1.1.1.2 with
-        msgs := some (fitOTMessages (len p.1.1.1.1.1.secParam) (otBitsInputMsgs p.1.1.1.2.2))
-        masks := some (p.1.1.2, p.1.2) }))
-      (encProd (encProd (encProd encPartyIn encBits) encBits) encUnit)
-      (encProd fotFixedLenPartyPort.reply encStringOTRaw) by
-    realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]).of_enc_eq fun _ => rfl
+        (sendBitOTLoop z.1.2 z.2 (stringOTCount len z.1.1.1.1.secParam)) := by
+    simp only [sendBitOTLoop_eq]
+    exact isOraclePPTOn_lowerWith_unitRange (by realize_ppt) (by realize_ppt)
+      (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party])
+  exact bitOTDynIface.isOraclePPTOn_lowerWith_bind hloop
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure
+      (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]))
 
 private theorem oppt_chooseBranch (len : ℕ → ℕ)
     (hlen : ComputableInPolyTime len encUnary encUnary) :
     IsOraclePPTOn (Operation := Unit) encPartyIn encPartyOut fun x =>
       lowerOT x.1.1.replyBound (chooseBranchProg len x) := by
-  have hcond : ComputableInPolyTime (fun x : PartyIn =>
-      !(x.2.1 == 0) && decide ((1 : Fin 2) ∉ x.1.1.corrupted) &&
-        (encodeStringOT x.1.2).choice.isNone) encPartyIn encBool := by
-    realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]
-  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond hcond ?_
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [encPartyOut]))
-  have hch : ComputableInPolyTime (fun b : Bool => ((1 : Fin 2), OTInput.choose b))
-      encBool fotBoolPartyPort.query := .of_finite _
-  have hq : ComputableInPolyTime (fun p : PartyIn × ℕ =>
-      (⟨p.2, 1, .choose (otBitsInputChoice p.1.2.2)⟩ : DynSessionCall ℕ 2 (OTInput Bool)))
-      (encProd encPartyIn encUnary) bitOTDynPort.query :=
-    computable_mkDynCall (sid := fun p : PartyIn × ℕ => p.2) (by realize_ppt)
-      (hch.comp (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]))
-  have hloop : IsOraclePPTOn (Operation := Unit) encPartyIn encUnit
-      fun x => lowerOT x.1.1.replyBound
-        (chooseBitOTLoop (otBitsInputChoice x.2.2) (stringOTCount len x.1.1.secParam)) :=
-    (isOraclePPTOn_lowerWith_unitRange
-      (count := fun x : PartyIn => stringOTCount len x.1.1.secParam)
-      (lim := fun x : PartyIn => x.1.1.replyBound)
-      (by realize_ppt) (by realize_ppt) hq).of_eq fun _ => by rw [chooseBitOTLoop_eq]
-  refine bitOTDynIface.isOraclePPTOn_lowerWith_bind hloop
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure ?_)
-  exact (show ComputableInPolyTime (fun p : PartyIn × Unit =>
-      (none, { encodeStringOT p.1.1.2 with choice := some (otBitsInputChoice p.1.2.2) }))
-      (encProd encPartyIn encUnit) (encProd fotFixedLenPartyPort.reply encStringOTRaw) by
-    realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]).of_enc_eq fun _ => rfl
+  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond
+    (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]) ?_
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt))
+  have hloop : IsOraclePPTOn (Operation := Unit) encPartyIn encUnit fun x =>
+      lowerOT x.1.1.replyBound
+        (chooseBitOTLoop (otBitsInputChoice x.2.2) (stringOTCount len x.1.1.secParam)) := by
+    simp only [chooseBitOTLoop_eq]
+    exact isOraclePPTOn_lowerWith_unitRange (by realize_ppt) (by realize_ppt)
+      (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party])
+  exact bitOTDynIface.isOraclePPTOn_lowerWith_bind hloop
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure
+      (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]))
 
-private theorem computable_queryPost (len : ℕ → ℕ)
-    (hlen : ComputableInPolyTime len encUnary encUnary) :
-    ComputableInPolyTime (fun p : PartyIn × List (Option (OTOutput Bool)) => queryPost len p.1 p.2)
-      (encProd encPartyIn encPollList) encPartyOut := by
+private theorem oppt_queryBranch (len : ℕ → ℕ) (hlen : ComputableInPolyTime len encUnary encUnary) :
+    IsOraclePPTOn (Operation := Unit) encPartyIn encPartyOut fun x =>
+      lowerOT x.1.1.replyBound (queryBranchProg len x) := by
   have _ := finite_otOutputBool
   have hany := computable_anyAborted (ea := encPartyIn)
   have hall := computable_allDelivered (ea := encPartyIn)
@@ -796,98 +871,79 @@ private theorem computable_queryPost (len : ℕ → ℕ)
     (ComputableInPolyTime.snd encPartyIn encPollList)
     ((ComputableInPolyTime.of_finite (encIn := fotBoolPartyPort.reply) (encOut := encBool)
       deliveredBit).comp (.snd _ _))
-  have hraw : ComputableInPolyTime (fun p : PartyIn × List (Option (OTOutput Bool)) =>
-      let r := encodeStringOT p.1.1.2; let rc := decodeRecvMode r.sentCipher r.recvMode
-      let out : Option (Option (List Bool)) :=
-        if p.2.any (fun o => o == some .aborted) then some none
-        else if p.2.all isDeliveredBit && r.choice.isSome && rc.isSome then
-          let b := r.choice.getD false; let c := rc.getD ⟨[], [], [], []⟩
-          some (some (maskMsg b (len p.1.1.1.secParam) (stringOTHashInput len p.1.1.1.secParam)
-            (if b then c.ct1 else c.ct0) (if b then c.seed1 else c.seed0) (p.2.map deliveredBit)))
-        else none
-      (out, r)) (encProd encPartyIn encPollList)
-      (encProd (encSilentOption (encSilentOption encBits)) encStringOTRaw) := by realize_ppt
-  refine hraw.of_enc_eq fun ⟨⟨⟨p, ⟨snd, ⟨ch, rc, ab⟩⟩⟩, q⟩, outs⟩ => ?_
-  by_cases h1 : outs.any (fun o => o == some .aborted) = true
-  · simp only [queryPost, pollOfList, h1, ↓reduceIte]; rfl
-  · by_cases h2 : outs.all isDeliveredBit = true
-    · rcases ch with _ | b <;> rcases rc with _ | c <;>
-        simp only [queryPost, pollOfList, encodeStringOT, decodeRecvMode_encode, StringOTCipher.ct,
-          StringOTCipher.seed, h1, h2, Bool.false_eq_true, ↓reduceIte, Bool.true_and,
-          Option.isSome_none, Option.isSome_some, Option.getD_some, Bool.and_false] <;> rfl
-    · simp only [queryPost, pollOfList, h1, h2, Bool.false_eq_true, ↓reduceIte, Bool.false_and]; rfl
-
-private theorem oppt_queryBranch (len : ℕ → ℕ) (hlen : ComputableInPolyTime len encUnary encUnary) :
-    IsOraclePPTOn (Operation := Unit) encPartyIn encPartyOut fun x =>
-      lowerOT x.1.1.replyBound (queryBranchProg len x) := by
-  have hcond : ComputableInPolyTime (fun x : PartyIn =>
-      !(x.2.1 == 0) && decide ((1 : Fin 2) ∉ x.1.1.corrupted)) encPartyIn encBool := by
-    realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]
-  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond hcond ?_
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [encPartyOut]))
   refine bitOTDynIface.isOraclePPTOn_lowerWith_cond
-    (show ComputableInPolyTime (fun x : PartyIn => (encodeStringOT x.1.2).aborted)
-      encPartyIn encBool by realize_ppt)
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [encPartyOut])) ?_
+    (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]) ?_
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt))
+  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond (by realize_ppt)
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt)) ?_
   exact bitOTDynIface.isOraclePPTOn_lowerWith_bind
     (oppt_pollList len hlen (p := fun x : PartyIn => x.1.1) (by realize_ppt))
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (computable_queryPost len hlen))
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [queryPost]))
+
+private def partyTag (x : PartyIn) : Fin 4 :=
+  if x.2.1 == 0 then if otBitsInputTag x.2.2 == 0 then 0 else 3
+  else if otBitsInputTag x.2.2 == 1 then 1
+  else if otBitsInputTag x.2.2 == 2 then 2
+  else 3
 
 private theorem oppt_stringOT_party (len : ℕ → ℕ)
     (hlen : ComputableInPolyTime len encUnary encUnary) :
     IsOraclePPTOn (Operation := Unit) encPartyIn encPartyOut fun x => lowerOT x.1.1.replyBound
         (((stringOTHybrid len x.1.1.secParam x.1.1.corrupted).handle (.inl x.2)).run x.1.2) := by
-  let branch : Fin 3 → PartyIn → FunctionOracleComp Unit PartyOut
+  let branch : Fin 4 → PartyIn → FunctionOracleComp Unit PartyOut
     | 0 => fun x => lowerOT x.1.1.replyBound (sendBranchProg len x)
     | 1 => fun x => lowerOT x.1.1.replyBound (chooseBranchProg len x)
     | 2 => fun x => lowerOT x.1.1.replyBound (queryBranchProg len x)
-  refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum (Fin 3))
-    (tag := fun x : PartyIn => otBitsInputTag x.2.2) (branch := branch)
-    (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]) fun t => by
-      fin_cases t
-      exacts [oppt_sendBranch len hlen, oppt_chooseBranch len hlen,
-        oppt_queryBranch len hlen]).of_eq fun ⟨⟨p, s⟩, ⟨i, inp⟩⟩ => ?_
-  fin_cases i <;> cases inp
-  · change lowerOT p.replyBound (sendBranchProg len _) = _
-    congr 1; dsimp only [sendBranchProg, stringOTHybrid, StateT.run, otBitsInputMsgs, otInputEquiv,
+    | 3 => fun x => lowerOT x.1.1.replyBound (pure (none, x.1.2))
+  refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum (Fin 4))
+    (tag := partyTag) (branch := branch)
+    (by realize_ppt [partyTag, encPartyIn, fotFixedLenPartyPort, WordPort.party])
+    fun t => by fin_cases t; exacts [oppt_sendBranch len hlen, oppt_chooseBranch len hlen,
+      oppt_queryBranch len hlen,
+      bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt)]).of_eq
+    fun ⟨⟨p, s⟩, ⟨i, inp⟩⟩ => ?_
+  rcases s with ⟨⟨ms, mk, sc⟩, ⟨ch, rc, ab⟩⟩
+  rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> rcases inp with msgs | b | _
+  · rw [show partyTag ((p, _), 0, .send msgs) = 0 by simp [partyTag, otBitsInputTag, otInputEquiv]]
+    dsimp only [branch, sendBranchProg, stringOTHybrid, StateT.run, otBitsInputMsgs, otInputEquiv,
       Equiv.coe_fn_mk, Sum.elim_inl]
-    by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> cases s.sender.msgs <;> simp [h0]
-  · change lowerOT p.replyBound (chooseBranchProg len _) = _
-    congr 1; simp [chooseBranchProg, stringOTHybrid, StateT.run]
-  · change lowerOT p.replyBound (queryBranchProg len _) = _
-    congr 1; simp [queryBranchProg, stringOTHybrid, StateT.run]
-  · change lowerOT p.replyBound (sendBranchProg len _) = _
-    congr 1; simp [sendBranchProg, stringOTHybrid, StateT.run]
-  · change lowerOT p.replyBound (chooseBranchProg len _) = _
-    congr 1; dsimp only [chooseBranchProg, stringOTHybrid, StateT.run, otBitsInputChoice,
-      otInputEquiv, Equiv.coe_fn_mk, Sum.elim_inr, Option.getD_some]
-    by_cases h1 : (1 : Fin 2) ∈ p.corrupted <;> cases s.receiver.choice <;> simp [h1]
-  · change lowerOT p.replyBound (queryBranchProg len _) = _
-    congr 1; dsimp only [queryBranchProg, queryPost, stringOTHybrid, StateT.run]
+    by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> cases ms <;> simp [h0] <;> rfl
+  · simp [branch, partyTag, otBitsInputTag, otInputEquiv, stringOTHybrid, StateT.run]; rfl
+  · simp [branch, partyTag, otBitsInputTag, otInputEquiv, stringOTHybrid, StateT.run]; rfl
+  · simp [branch, partyTag, otBitsInputTag, otInputEquiv, stringOTHybrid, StateT.run]; rfl
+  · rw [show partyTag ((p, _), 1, .choose b) = 1 by simp [partyTag, otBitsInputTag, otInputEquiv]]
+    dsimp only [branch, chooseBranchProg, stringOTHybrid, StateT.run, otBitsInputChoice,
+      otInputEquiv, Equiv.coe_fn_mk, Sum.elim_inr]
+    by_cases h1 : (1 : Fin 2) ∈ p.corrupted <;> cases ch <;> simp [h1] <;> rfl
+  · rw [show partyTag ((p, _), 1, .query) = 2 by simp [partyTag, otBitsInputTag, otInputEquiv]]
+    dsimp only [branch, queryBranchProg, stringOTHybrid, StateT.run]
     by_cases h1 : (1 : Fin 2) ∈ p.corrupted
-    · cases s.receiver.aborted <;> simp [h1]
-    · cases s.receiver.aborted
-      · simp only [Fin.mk_one, h1, not_false_eq_true, decide_true, Bool.and_true,
-          Bool.false_eq_true, show ((1 : Fin 2) = 0) = False from by decide,
-          show (!((1 : Fin 2) == 0)) = true from rfl, ↓reduceIte]
+    · simp [h1]; rfl
+    · cases ab
+      · simp only [one_ne_zero, h1, Bool.false_eq_true, ↓reduceIte]
         rw [pollBitOTLoop_eq, bind_map_left]
-        refine congrArg (Bind.bind _) (funext fun outs => ?_)
-        cases pollOfList outs with
-        | aborted | pending => rfl
-        | ready _ => cases s.receiver.choice <;> cases s.receiver.recvCipher <;> rfl
-      · simp [h1]
+        refine congrArg (lowerOT p.replyBound) (congrArg (Bind.bind _) (funext fun outs => ?_))
+        dsimp only [queryPost, pollOfList]
+        by_cases ha : outs.any (fun o => o == some .aborted) = true <;>
+          by_cases hd : outs.all isDeliveredBit = true <;>
+          simp only [ha, hd, Bool.true_and, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+        rcases ch with _ | b <;> rcases rc with _ | c <;> simp
+      · simp [h1]; rfl
 
 private def corruptCipherStep (x : NetIn) : NetOut :=
   (.ack, if decide ((0 : Fin 2) ∈ x.1.1.corrupted) && decide ((1 : Fin 2) ∉ x.1.1.corrupted) &&
       !x.1.2.receiver.aborted && x.1.2.receiver.recvCipher.isNone then
-    { x.1.2 with receiver := { x.1.2.receiver with recvCipher := some (stringOTNetQCipher x.2) } }
+    { sender := ⟨x.1.2.sender.msgs, x.1.2.sender.masks, x.1.2.sender.sentCipher⟩
+      receiver := ⟨x.1.2.receiver.choice, some (stringOTNetQCipher x.2),
+        x.1.2.receiver.aborted⟩ }
   else x.1.2)
 
 private def deliverCipherStep (x : NetIn) : NetOut :=
   (.ack, if decide ((0 : Fin 2) ∉ x.1.1.corrupted) && decide ((1 : Fin 2) ∉ x.1.1.corrupted) &&
       !x.1.2.receiver.aborted && x.1.2.receiver.recvCipher.isNone &&
       x.1.2.sender.sentCipher.isSome then
-    { x.1.2 with receiver := { x.1.2.receiver with recvCipher := x.1.2.sender.sentCipher } }
+    { sender := ⟨x.1.2.sender.msgs, x.1.2.sender.masks, x.1.2.sender.sentCipher⟩
+      receiver := ⟨x.1.2.receiver.choice, x.1.2.sender.sentCipher, x.1.2.receiver.aborted⟩ }
   else x.1.2)
 
 private def mkReadCipher (len : ℕ → ℕ) (x : NetIn) (s0 s1 : List Bool) : StringOTCipher :=
@@ -903,120 +959,49 @@ private def readCipherProg (len : ℕ → ℕ) (x : NetIn) : ProbOracleComp BitO
     let s0 ← ProbOracleComp.sample (uniformBits w)
     let s1 ← ProbOracleComp.sample (uniformBits w)
     let c := mkReadCipher len x s0 s1
-    return (.cipher (some c), { x.1.2 with sender := { x.1.2.sender with sentCipher := some c } })
+    return (.cipher (some c),
+      { sender := ⟨x.1.2.sender.msgs, x.1.2.sender.masks, some c⟩
+        receiver := ⟨x.1.2.receiver.choice, x.1.2.receiver.recvCipher,
+          x.1.2.receiver.aborted⟩ })
   else pure (.cipher none, x.1.2)
+
+private def abortPost (x : NetIn) (outs : List (Option (OTOutput Bool))) : NetOut :=
+  if !(outs.any (fun o => o == some .aborted)) && outs.all isDeliveredBit then (.ack, x.1.2)
+  else (.ack, { sender := ⟨x.1.2.sender.msgs, x.1.2.sender.masks, x.1.2.sender.sentCipher⟩,
+                receiver := ⟨x.1.2.receiver.choice, x.1.2.receiver.recvCipher, true⟩ })
 
 private def abortBranchProg (len : ℕ → ℕ) (x : NetIn) : ProbOracleComp BitOTDynSpec NetOut :=
   if decide ((1 : Fin 2) ∈ x.1.1.corrupted) || x.1.2.receiver.aborted then pure (.ack, x.1.2)
   else if x.1.2.receiver.choice.isSome && x.1.2.receiver.recvCipher.isSome then do
     let outs ← rangeQueryLoop (fun i => ⟨i, 1, .query⟩) (stringOTCount len x.1.1.secParam)
-    return match pollOfList outs with
-      | .ready _ => (.ack, x.1.2)
-      | _ => (.ack, { x.1.2 with receiver := { x.1.2.receiver with aborted := true } })
-  else pure (.ack, { x.1.2 with receiver := { x.1.2.receiver with aborted := true } })
-
-private theorem computable_corruptCipherStep :
-    ComputableInPolyTime corruptCipherStep encNetIn encNetOut :=
-  (show ComputableInPolyTime (fun x : NetIn =>
-      let r := encodeStringOT x.1.2; let rc := decodeRecvMode r.sentCipher r.recvMode
-      (StringOTNetR.ack,
-        if decide ((0 : Fin 2) ∈ x.1.1.corrupted) && decide ((1 : Fin 2) ∉ x.1.1.corrupted) &&
-            !r.aborted && rc.isNone then
-          { r with recvMode := encodeRecvMode r.sentCipher (some (stringOTNetQCipher x.2)) }
-        else r)) encNetIn (encProd stringOTNetPort.reply encStringOTRaw) by realize_ppt).of_enc_eq
-    fun _ => by
-      dsimp only [corruptCipherStep, encodeStringOT]; rw [decodeRecvMode_encode]; split_ifs <;> rfl
-
-private theorem computable_deliverCipherStep :
-    ComputableInPolyTime deliverCipherStep encNetIn encNetOut :=
-  (show ComputableInPolyTime (fun x : NetIn =>
-      let r := encodeStringOT x.1.2; let rc := decodeRecvMode r.sentCipher r.recvMode
-      (StringOTNetR.ack,
-        if decide ((0 : Fin 2) ∉ x.1.1.corrupted) && decide ((1 : Fin 2) ∉ x.1.1.corrupted) &&
-            !r.aborted && rc.isNone && r.sentCipher.isSome then
-          { r with recvMode := some none }
-        else r)) encNetIn (encProd stringOTNetPort.reply encStringOTRaw) by realize_ppt).of_enc_eq
-    fun ⟨⟨_, ⟨⟨m, k, sc⟩, ⟨ch, _, ab⟩⟩⟩, _⟩ => by
-      dsimp only [deliverCipherStep, encodeStringOT]; rw [decodeRecvMode_encode]
-      cases sc with
-      | none => simp only [Option.isSome_none, Bool.and_false, Bool.false_eq_true, ↓reduceIte]; rfl
-      | some c =>
-        split_ifs
-        · exact congrArg (fun rm => encProd stringOTNetPort.reply encStringOTRaw (.ack,
-              ⟨m, k, some c, ch, rm, ab⟩))
-              (by change (if cipherEq c c = true then some none else some (some c)) = some none
-                  rw [ite_eq_left ((cipherEq_iff c c).mpr rfl)])
-        · rfl
+    return abortPost x outs
+  else pure (.ack, { sender := ⟨x.1.2.sender.msgs, x.1.2.sender.masks, x.1.2.sender.sentCipher⟩,
+                     receiver := ⟨x.1.2.receiver.choice, x.1.2.receiver.recvCipher, true⟩ })
 
 private theorem oppt_readCipher (len : ℕ → ℕ) (hlen : ComputableInPolyTime len encUnary encUnary) :
     IsOraclePPTOn (Operation := Unit) encNetIn encNetOut
       fun x => lowerOT x.1.1.replyBound (readCipherProg len x) := by
-  have hcond : ComputableInPolyTime (fun x : NetIn =>
-      let r := encodeStringOT x.1.2
-      decide ((0 : Fin 2) ∉ x.1.1.corrupted) && r.sentCipher.isNone &&
-        r.msgs.isSome && r.masks.isSome) encNetIn encBool := by realize_ppt
-  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond hcond ?_
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [encNetOut]))
+  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt))
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
     (isPPTOn_uniformBits_with (by realize_ppt)) ?_
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
-    (isPPTOn_uniformBits_with (by realize_ppt)) (bitOTDynIface.isOraclePPTOn_lowerWith_pure ?_)
-  have hc : ComputableInPolyTime (fun z : (NetIn × List Bool) × List Bool =>
-      mkReadCipher len z.1.1 z.1.2 z.2)
-      (encProd (encProd encNetIn encBits) encBits) encStringOTCipher :=
-    (show ComputableInPolyTime (fun z : (NetIn × List Bool) × List Bool =>
-        let r := encodeStringOT z.1.1.1.2
-        let l := len z.1.1.1.1.secParam; let M := stringOTHashInput len z.1.1.1.1.secParam
-        let msgs := r.msgs.getD ⟨[], []⟩; let ms := r.masks.getD ([], [])
-        ({ seed0 := z.1.2, seed1 := z.2, ct0 := maskMsg false l M msgs.m₀ z.1.2 ms.1,
-           ct1 := maskMsg true l M msgs.m₁ z.2 ms.2 } : StringOTCipher))
-        (encProd (encProd encNetIn encBits) encBits) encStringOTCipher by realize_ppt).of_enc_eq
-      fun _ => rfl
-  exact (show ComputableInPolyTime (fun z : (NetIn × List Bool) × List Bool =>
-      let r := encodeStringOT z.1.1.1.2; let rc := decodeRecvMode r.sentCipher r.recvMode
-      let c := mkReadCipher len z.1.1 z.1.2 z.2
-      (some (some c), { r with sentCipher := some c, recvMode := encodeRecvMode (some c) rc }))
-      (encProd (encProd encNetIn encBits) encBits)
-      (encProd (encSilentOption (encSilentOption encStringOTCipher)) encStringOTRaw) by
-    realize_ppt).of_enc_eq fun _ => by dsimp only [encodeStringOT]; rw [decodeRecvMode_encode]; rfl
+    (isPPTOn_uniformBits_with (by realize_ppt))
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [mkReadCipher]))
 
 private theorem oppt_abortBranch (len : ℕ → ℕ) (hlen : ComputableInPolyTime len encUnary encUnary) :
     IsOraclePPTOn (Operation := Unit) encNetIn encNetOut
       fun x => lowerOT x.1.1.replyBound (abortBranchProg len x) := by
-  have hmkAb : ComputableInPolyTime (fun x : NetIn =>
-      (StringOTNetR.ack, { x.1.2 with receiver := { x.1.2.receiver with aborted := true } }))
-      encNetIn encNetOut :=
-    (show ComputableInPolyTime (fun x : NetIn =>
-      (StringOTNetR.ack, { encodeStringOT x.1.2 with aborted := true }))
-      encNetIn (encProd stringOTNetPort.reply encStringOTRaw) by realize_ppt).of_enc_eq fun _ => rfl
-  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond
-    (show ComputableInPolyTime (fun x : NetIn =>
-      decide ((1 : Fin 2) ∈ x.1.1.corrupted) || (encodeStringOT x.1.2).aborted)
-      encNetIn encBool by realize_ppt)
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [encNetOut])) ?_
-  have hc2 : ComputableInPolyTime (fun x : NetIn =>
-      x.1.2.receiver.choice.isSome && x.1.2.receiver.recvCipher.isSome) encNetIn encBool :=
-    (show ComputableInPolyTime (fun x : NetIn =>
-      let r := encodeStringOT x.1.2
-      r.choice.isSome && (decodeRecvMode r.sentCipher r.recvMode).isSome)
-      encNetIn encBool by realize_ppt).of_enc_eq fun _ => by
-        dsimp only [encodeStringOT]; rw [decodeRecvMode_encode]
-  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond hc2 ?_
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure hmkAb)
-  refine bitOTDynIface.isOraclePPTOn_lowerWith_bind
-    (oppt_pollList len hlen (p := fun x : NetIn => x.1.1) (by realize_ppt))
-    (bitOTDynIface.isOraclePPTOn_lowerWith_pure ?_)
+  have _ := finite_otOutputBool
   have hany := computable_anyAborted (ea := encNetIn)
   have hall := computable_allDelivered (ea := encNetIn)
-  exact (show ComputableInPolyTime (fun p : NetIn × List (Option (OTOutput Bool)) =>
-      let r := encodeStringOT p.1.1.2
-      (StringOTNetR.ack, if !(p.2.any (fun o => o == some .aborted)) && p.2.all isDeliveredBit
-        then r else { r with aborted := true })) (encProd encNetIn encPollList)
-      (encProd stringOTNetPort.reply encStringOTRaw) by realize_ppt).of_enc_eq fun ⟨_, outs⟩ => by
-        by_cases h1 : outs.any (fun o => o == some .aborted) = true <;>
-          by_cases h2 : outs.all isDeliveredBit = true <;>
-          simp only [pollOfList, h1, h2, Bool.not_true, Bool.not_false, Bool.true_and,
-            Bool.false_and, Bool.false_eq_true, ↓reduceIte] <;> rfl
+  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond (by realize_ppt)
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt)) ?_
+  refine bitOTDynIface.isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt))
+  exact bitOTDynIface.isOraclePPTOn_lowerWith_bind
+    (oppt_pollList len hlen (p := fun x : NetIn => x.1.1) (by realize_ppt))
+    (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [abortPost]))
 
 private theorem oppt_stringOT_net (len : ℕ → ℕ)
     (hlen : ComputableInPolyTime len encUnary encUnary) :
@@ -1030,9 +1015,9 @@ private theorem oppt_stringOT_net (len : ℕ → ℕ)
   refine (IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum (Fin 4))
     (tag := fun x : NetIn => stringOTNetQTag x.2) (branch := branch) (by realize_ppt) fun t => by
       fin_cases t
-      exacts [bitOTDynIface.isOraclePPTOn_lowerWith_pure computable_corruptCipherStep,
+      exacts [bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [corruptCipherStep]),
         oppt_readCipher len hlen,
-        bitOTDynIface.isOraclePPTOn_lowerWith_pure computable_deliverCipherStep,
+        bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [deliverCipherStep]),
         oppt_abortBranch len hlen]).of_eq fun ⟨⟨p, s⟩, q⟩ => ?_
   cases q with
   | corruptCipher _ =>
@@ -1049,9 +1034,9 @@ private theorem oppt_stringOT_net (len : ℕ → ℕ)
     dsimp only [branch, deliverCipherStep, stringOTHybrid, StateT.run, stringOTNetQTag,
       stringOTNetQEquiv, Equiv.coe_fn_mk, Sum.elim_inr]
     congr 1
+    rcases s with ⟨⟨ms, mk, sc⟩, ⟨ch, rc, ab⟩⟩
     by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> by_cases h1 : (1 : Fin 2) ∈ p.corrupted <;>
-      cases s.receiver.aborted <;> cases s.receiver.recvCipher <;>
-      cases s.sender.sentCipher <;> simp [h0, h1]
+      cases ab <;> cases rc <;> cases sc <;> simp [h0, h1]
   | abort =>
     dsimp only [branch, abortBranchProg, stringOTHybrid, StateT.run, stringOTNetQTag,
       stringOTNetQEquiv, Equiv.coe_fn_mk, Sum.elim_inr]
@@ -1063,7 +1048,11 @@ private theorem oppt_stringOT_net (len : ℕ → ℕ)
       split_ifs
       · rw [pollBitOTLoop_eq, bind_map_left]
         refine congrArg (Bind.bind _) (funext fun outs => ?_)
-        cases pollOfList outs <;> rfl
+        dsimp only [abortPost, pollOfList]
+        by_cases ha : outs.any (fun o => o == some .aborted) = true <;>
+          by_cases hd : outs.all isDeliveredBit = true <;>
+          simp only [ha, hd, Bool.not_true, Bool.not_false, Bool.true_and, Bool.false_and,
+            Bool.false_eq_true, ↓reduceIte]
       · rfl
     · simp [h1]
 
@@ -1155,6 +1144,19 @@ polynomial time from unary `κ` to unary `len κ`. -/
 theorem stringOTHybrid_isPPT {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary) :
     DynHybridProtocol.IsPPT Decoder.nat (stringOTHybrid len)
       fotFixedLenPartyPort stringOTNetPort fotBoolPartyPort := ⟨stringOTHybridCert hlen⟩
+
+/-! ### Checked shared-ciphertext codec witnesses -/
+
+private example :
+    let c : StringOTCipher := ⟨[true], [false], [true, true], []⟩
+    let sEq : StringOTState :=
+      { sender := { sentCipher := some c }, receiver := { recvCipher := some c } }
+    let sNe : StringOTState :=
+      { sender := { sentCipher := some c }, receiver := { recvCipher := some ⟨[], [], [], []⟩ } }
+    stringOTCodec.decode (stringOTCodec.enc sEq) = sEq ∧
+      stringOTCodec.decode (stringOTCodec.enc sNe) = sNe ∧
+      encodeRecvMode (some c) (some c) = some none :=
+  ⟨stringOTCodec.decode_enc _, stringOTCodec.decode_enc _, rfl⟩
 
 end Cslib.Crypto.Protocols.UC
 
