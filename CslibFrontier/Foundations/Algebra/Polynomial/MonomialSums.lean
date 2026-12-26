@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Mayank Rathee. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Mayank Rathee, Anton Kovsharov. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Mayank Rathee, Brandon Weeks
+Authors: Samuel Schlesinger, Mayank Rathee, Anton Kovsharov, Brandon Weeks
 -/
 
 module
@@ -58,38 +58,48 @@ theorem coeff_sum_finset_C_mul_X_pow {R : Type*} [Semiring R]
   simp only [C_mul_X_pow_eq_monomial, coeff_sum_monomial, sum_ite_eq']
 
 /-- `natDegree` bound for a finite `Fin m`-indexed polynomial `∑ i, C (c i) * X ^ i`. -/
-theorem natDegree_sum_fin_C_mul_X_pow_le {R : Type*} [CommSemiring R] {m : ℕ} (c : Fin m → R) :
+theorem natDegree_sum_fin_C_mul_X_pow_le {R : Type*} [Semiring R] {m : ℕ} (c : Fin m → R) :
     (∑ i : Fin m, C (c i) * X ^ (i : ℕ)).natDegree ≤ m - 1 :=
   natDegree_le_pred_of_degree_lt <| by
     simp only [C_mul_X_pow_eq_monomial]
     exact degree_sum_monomial_lt univ Fin.val c fun i _ => i.isLt
 
 /-- Membership in `degreeLT K k` for any sum of `C (c i) * X ^ (idx i)`. -/
-theorem mem_degreeLT_sum_C_mul_X_pow {K ι : Type*} [Field K] {k : ℕ}
+theorem mem_degreeLT_sum_C_mul_X_pow {K ι : Type*} [Semiring K] {k : ℕ}
     (s : Finset ι) (idx : ι → Fin k) (c : ι → K) :
     (∑ i ∈ s, C (c i) * X ^ (idx i : ℕ)) ∈ degreeLT K k := by
   rw [mem_degreeLT]
   simp only [C_mul_X_pow_eq_monomial]
   exact degree_sum_monomial_lt s (Fin.val ∘ idx) c fun i _ => (idx i).isLt
 
-/-- Coefficient extraction for `∑ i : Fin m, C (c i) * X ^ i`. -/
-theorem coeff_sum_fin_C_mul_X_pow {R : Type*} [CommSemiring R] {m : ℕ} (c : Fin m → R) (n : ℕ) :
-    (∑ i : Fin m, Polynomial.C (c i) * Polynomial.X ^ (i : ℕ)).coeff n =
+/-- Coefficient extraction for a `Fin m`-indexed sum of monomials. -/
+theorem coeff_sum_monomial_fin {R : Type*} [Semiring R] {m : ℕ} (c : Fin m → R) (n : ℕ) :
+    (∑ i : Fin m, monomial (i : ℕ) (c i)).coeff n =
       if h : n < m then c ⟨n, h⟩ else 0 := by
-  simp only [C_mul_X_pow_eq_monomial, coeff_sum_monomial]
+  rw [coeff_sum_monomial]
   split_ifs with hn
   · rw [sum_eq_single (⟨n, hn⟩ : Fin m) (fun _ _ hne => by simp [Fin.val_ne_of_ne hne]) (by simp)]
     simp
-  · exact sum_eq_zero fun i _ => by simp [show (i : ℕ) ≠ n by omega]
+  · exact sum_eq_zero fun i _ => ite_eq_right (by omega)
 
-/-- Coefficient extraction for `∑ m ∈ Finset.range M, C (c m) * X ^ m`. -/
-theorem coeff_sum_range_C_mul_X_pow {R : Type*} [CommSemiring R] (M : ℕ) (c : ℕ → R) (n : ℕ) :
-    (∑ m ∈ Finset.range M, Polynomial.C (c m) * Polynomial.X ^ m).coeff n =
-      if n < M then c n else 0 := by
-  simpa only [mem_range] using coeff_sum_finset_C_mul_X_pow (range M) c n
+/-- Coefficient extraction in power-basis notation for a `Fin`-indexed sum. -/
+theorem coeff_sum_fin_C_mul_X_pow {R : Type*} [Semiring R] {m : ℕ} (c : Fin m → R) (n : ℕ) :
+    (∑ i : Fin m, C (c i) * X ^ (i : ℕ)).coeff n =
+      if h : n < m then c ⟨n, h⟩ else 0 := by
+  simpa only [C_mul_X_pow_eq_monomial] using coeff_sum_monomial_fin c n
+
+/-- Coefficient extraction for a prefix of monomials. -/
+theorem coeff_sum_range_monomial {R : Type*} [Semiring R] (m : ℕ) (c : ℕ → R) (n : ℕ) :
+    (∑ i ∈ range m, monomial i (c i)).coeff n = if n < m then c n else 0 := by
+  simp only [coeff_sum_monomial, sum_ite_eq', mem_range]
+
+/-- Coefficient extraction in power-basis notation for a prefix of monomials. -/
+theorem coeff_sum_range_C_mul_X_pow {R : Type*} [Semiring R] (M : ℕ) (c : ℕ → R) (n : ℕ) :
+    (∑ i ∈ range M, C (c i) * X ^ i).coeff n = if n < M then c n else 0 := by
+  simpa only [C_mul_X_pow_eq_monomial] using coeff_sum_range_monomial M c n
 
 /-- Coefficient extraction for `∑ j : I, C (y j) * X ^ j` over a subset `I : Finset (Fin k)`. -/
-theorem coeff_sum_subtype_C_mul_X_pow {R : Type*} [CommSemiring R] {k : ℕ}
+theorem coeff_sum_subtype_C_mul_X_pow {R : Type*} [Semiring R] {k : ℕ}
     (I : Finset (Fin k)) (y : I → R) (u : Fin k) :
     (∑ j : I, Polynomial.C (y j) * Polynomial.X ^ (j.val : ℕ)).coeff (u : ℕ) =
       if h : u ∈ I then y ⟨u, h⟩ else 0 := by

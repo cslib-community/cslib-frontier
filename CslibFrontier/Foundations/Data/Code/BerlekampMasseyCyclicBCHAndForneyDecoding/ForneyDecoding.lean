@@ -611,8 +611,7 @@ open Polynomial Finset in
 open Polynomial Finset in
 theorem LFSRConfig.coeff_connectionPoly (R : LFSRConfig F) (j : ℕ) :
     R.connectionPoly.coeff j = R.conn j := by
-  rw [connectionPoly, finsetSum_coeff]
-  simp only [coeff_monomial_apply, sum_ite_eq, mem_range]
+  rw [connectionPoly, Cslib.ForMathlib.Polynomial.coeff_sum_range_monomial]
   exact ite_eq_left_iff.mpr fun hj => (R.conn_eq_zero_of_gt j (by omega)).symm
 
 open Polynomial in
@@ -653,8 +652,8 @@ private theorem bmLFSR_syndrome_solves_key_eq [DecidableEq F]
   obtain ⟨_, hBM_gen, _⟩ := berlekampMasseyLFSR_generates_and_minimal syn (2 * t)
   rw [Polynomial.X_pow_dvd_iff]
   intro m hm
-  rw [Polynomial.coeff_sub, poly_coeff_mul_eq_sum_range, Polynomial.finsetSum_coeff]
-  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
+  rw [Polynomial.coeff_sub, poly_coeff_mul_eq_sum_range,
+    Cslib.ForMathlib.Polynomial.coeff_sum_range_monomial]
   rw [Finset.sum_congr rfl fun j hj => by
     have hj_le := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
     rw [R.coeff_connectionPoly j, hS_coeff (m - j), ite_eq_left (by omega)]]
@@ -683,8 +682,8 @@ theorem berlekampMassey_eq_locator_evaluator [DecidableEq F] {n : ℕ}
   set R := berlekampMasseyLFSR syn (2 * t)
   have hΛdeg := bchErrorLocator_natDegree hloc_ne e
   have hS_coeff (j : ℕ) : S.coeff j = if j < 2 * t then syn j else 0 := by
-    simp only [S, bchSyndromePoly, bchSyndromePrefix, Polynomial.finsetSum_coeff,
-      Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
+    simp only [S, bchSyndromePoly, bchSyndromePrefix,
+      Cslib.ForMathlib.Polynomial.coeff_sum_range_monomial]
     split_ifs with hj
     · exact (hsyn j hj).symm
     · rfl
