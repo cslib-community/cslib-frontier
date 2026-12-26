@@ -255,12 +255,10 @@ private theorem exists_lipschitz_resolvent {g : ℝ → ℝ} (hg : Monotone g) {
     · rw [abs_sub_comm, abs_sub_comm η]
       exact hlip _ _ h
   · rcases le_total 0 (W η) with h | h
-    · refine le_antisymm ?_ h
-      rw [hW, ← hη]
-      exact hg (by linarith [mul_nonneg hr h])
-    · refine le_antisymm h ?_
-      rw [hW, ← hη]
-      exact hg (by linarith [mul_nonpos_of_nonneg_of_nonpos hr h])
+    · refine le_antisymm (((hW η).trans_le (hg ?_)).trans_eq hη) h
+      linarith [mul_nonneg hr h]
+    · refine le_antisymm h (hη.symm.trans_le ((hg ?_).trans_eq (hW η).symm))
+      linarith [mul_nonpos_of_nonneg_of_nonpos hr h]
 
 /-! ### The certificates -/
 
