@@ -137,7 +137,10 @@ private instance : Finite VerifyStatus := Finite.of_equiv _ verifyStatusEquiv.sy
     (fun x => ((.inr ((a x, b x), .inr (es x, tb x)) : SimProverRep))) eg
     encSimProverRep)).of_enc_eq fun x => by simp [simProverEquiv]
 
-@[local fun_prop] private theorem computable_verifier_challenged {γ : Type} {eg : γ ↪ List Bool}
+/-- Constructing `VerifierProofState.challenged` is computable in polynomial time over
+`encVerifierProofState`. -/
+@[local fun_prop] theorem ComAndWordInternal.computable_verifier_challenged {γ : Type}
+    {eg : γ ↪ List Bool}
     {a b : γ → ℕ} {es : γ → List Bool} (ha : ComputableInPolyTime a eg encNat)
     (hb : ComputableInPolyTime b eg encNat) (hes : ComputableInPolyTime es eg encBits) :
     ComputableInPolyTime (fun x => VerifierProofState.challenged (a x) (b x) (es x))
@@ -146,7 +149,10 @@ private instance : Finite VerifyStatus := Finite.of_equiv _ verifyStatusEquiv.sy
     (fun x => ((.inr (.inr ((a x, b x), some (es x))) : VerifierProofRep))) eg
     encVerifierProofRep)).of_enc_eq fun x => by simp [verifierProofEquiv]
 
-@[local fun_prop] private theorem computable_verifier_verified {γ : Type} {eg : γ ↪ List Bool}
+/-- Constructing `VerifierProofState.verified` is computable in polynomial time over
+`encVerifierProofState`. -/
+@[local fun_prop] theorem ComAndWordInternal.computable_verifier_verified {γ : Type}
+    {eg : γ ↪ List Bool}
     {a b : γ → ℕ} (ha : ComputableInPolyTime a eg encNat) (hb : ComputableInPolyTime b eg encNat) :
     ComputableInPolyTime (fun x => VerifierProofState.verified (a x) (b x))
       eg encVerifierProofState :=
@@ -189,7 +195,9 @@ private theorem simProver_elim_polyTime {γ δ : Type} {eg : γ ↪ List Bool} {
     (encProd eg encSimProverState) (encProd eg encSimProverRep))).of_enc_eq fun ⟨_, st⟩ => by
       cases st <;> rfl
 
-private theorem verifierProof_elim_polyTime {γ δ : Type} {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
+/-- Polynomial-time case eliminator with captured context over `encVerifierProofState`. -/
+theorem ComAndWordInternal.verifierProof_elim_polyTime {γ δ : Type} {eg : γ ↪ List Bool}
+    {ed : δ ↪ List Bool}
     {f0 : γ → δ} {fA : γ → δ} {fV : γ → ℕ × ℕ → δ} {fC : γ → (ℕ × ℕ) × List Bool → δ}
     (h0 : ComputableInPolyTime f0 eg ed) (hA : ComputableInPolyTime fA eg ed)
     (hV : ComputableInPolyTime (fun p : γ × (ℕ × ℕ) => fV p.1 p.2)
@@ -776,7 +784,9 @@ private theorem computable_verifyAuxStepWord (C : Finset (Fin 2)) :
 
 /-! ### Uniform strict oracle-PPT certificates for lowered simulator branches -/
 
-private theorem isPPTOn_sampleBits {α : Type} {ea : α ↪ List Bool} {k : α → ℕ}
+/-- Sampling `k a` fair bits via `sampleBits` is uniform strict PPT when `k` is computable in
+polynomial time into `encUnary`. -/
+theorem ComAndWordInternal.isPPTOn_sampleBits {α : Type} {ea : α ↪ List Bool} {k : α → ℕ}
     (hk : ComputableInPolyTime k ea encUnary) : IsPPTOn ea encBits (fun a => sampleBits (k a)) :=
   ((isPPTOn_uniform_bool ea).replicate_bool hk).congr fun a => by
     rw [ProbComp.eval_replicate, ProbComp.eval_uniform, Probability.PMF.pi_uniformOfFintype,
@@ -969,14 +979,18 @@ private theorem oppt_sendChallenge_idle {cap : ℕ → ℕ}
       (comAndIdealNetPort.lowerWith_pure (by realize_ppt)))
     (comAndIdealNetPort.lowerWith_pure (by realize_ppt))
 
-private theorem oppt_verifierProof_elim {γ δ : Type} {eg : γ ↪ List Bool} {ed : δ ↪ List Bool}
+/-- Uniform strict oracle-PPT case eliminator over `encVerifierProofState` exposing the payload of
+`.challenged` and sharing a context-only branch for `.verified`. -/
+theorem ComAndWordInternal.oppt_verifierProof_elim {γ δ : Type} {eg : γ ↪ List Bool}
+    {ed : δ ↪ List Bool}
     (st : γ → VerifierProofState)
     {fIdle fAb fVer : γ → FunctionOracleComp Unit δ}
     {fChal : γ × ((ℕ × ℕ) × List Bool) → FunctionOracleComp Unit δ}
     (hst : ComputableInPolyTime st eg encVerifierProofState)
-    (hIdle : OPPT eg ed fIdle) (hAb : OPPT eg ed fAb) (hVer : OPPT eg ed fVer)
-    (hChal : OPPT (encProd eg (encProd (encProd encNat encNat) encBits)) ed fChal) :
-    OPPT eg ed fun g => match st g with
+    (hIdle : IsOraclePPTOn eg ed fIdle) (hAb : IsOraclePPTOn eg ed fAb)
+    (hVer : IsOraclePPTOn eg ed fVer)
+    (hChal : IsOraclePPTOn (encProd eg (encProd (encProd encNat encNat) encBits)) ed fChal) :
+    IsOraclePPTOn eg ed fun g => match st g with
       | .idle => fIdle g | .aborted => fAb g | .verified _ _ => fVer g
       | .challenged a b es => fChal (g, ((a, b), es)) := by
   let encPair := encProd eg (encProd (encProd encNat encNat) (encSilentOption encBits))
