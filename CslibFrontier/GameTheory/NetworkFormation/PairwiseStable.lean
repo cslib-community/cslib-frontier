@@ -60,7 +60,7 @@ We formalize Section 19.5.1 and Exercises 19.5 and 19.8 of [TardosWexler2007] (p
   (consistent with the matching `Ω(√α)` bilateral lower bound of Demaine, Hajiaghayi, Mahini, and
   Zadimoghaddam 2007): the `m`-legged spider `spiderGraph m L` (`n = m * L + 1` vertices) is a
   connected tree that is pairwise stable whenever `α > 2 L²` (`isPairwiseStable_spiderGraph`), and
-  setting `α = 3 L²`, `m = 9 L³` (`L ≥ 2`) gives `1 ≤ α < √n` and a pairwise stable tree with
+  setting `α = 3 L²`, `m = 9 L³` (`L ≥ 1`) gives `1 ≤ α < √n` and a pairwise stable tree with
   `SC(spiderGraph m L) / OPT > L / 3` (`spiderGraph_isPairwiseStable_poa_gt_div_three`), yielding
   arbitrarily large Price of Anarchy (`exists_isPairwiseStable_poa_gt_of_alpha_lt_sqrt_card`).
 
@@ -94,7 +94,7 @@ We formalize Section 19.5.1 and Exercises 19.5 and 19.8 of [TardosWexler2007] (p
   `Cslib.GameTheory.BilateralLocalConnection.spiderGraph_isPairwiseStable_poa_gt_div_three`,
   `Cslib.GameTheory.BilateralLocalConnection.exists_isPairwiseStable_poa_gt_of_alpha_lt_sqrt_card`
   ([TardosWexler2007], Exercise 19.8, counterexample to the Theorem 19.6 part, p. 513): for every
-  `L ≥ 2`, `spiderGraph (9 * L ^ 3) L` (`n = 9 L⁴ + 1` vertices) is a pairwise stable tree at
+  `L ≥ 1`, `spiderGraph (9 * L ^ 3) L` (`n = 9 L⁴ + 1` vertices) is a pairwise stable tree at
   `α = 3 L²` (`1 ≤ α < √n`) with `SC(spiderGraph m L) / OPT > L / 3` (`Ω(n^{1/4})`), yielding
   arbitrarily large Price of Anarchy under `α < √n`.
 
@@ -731,12 +731,12 @@ theorem isPairwiseStable_spiderGraph {m L : ℕ} {α : ℝ} (hα : 2 * (L : ℝ)
     linarith
 
 /-- **Quantitative spider counterexample to Theorem 19.6 for Jackson-Wolinsky pairwise stability**
-([TardosWexler2007], Exercise 19.8, p. 513): for every `L ≥ 2`, setting `m = 9 * L ^ 3` and
+([TardosWexler2007], Exercise 19.8, p. 513): for every `L ≥ 1`, setting `m = 9 * L ^ 3` and
 `α = 3 * L ^ 2` gives `|V| = 9 * L ^ 4 + 1` vertices, `1 ≤ α < √|V|`, a pairwise stable tree
 `spiderGraph m L`, and bilateral social cost strictly exceeding `(L / 3) * OPT` (where
 `starGraph none` is socially optimal since `α ≥ 1`, so `SC(spiderGraph m L) / OPT > L / 3` with
 `L / 3 = Ω(|V|^{1/4})`). -/
-theorem spiderGraph_isPairwiseStable_poa_gt_div_three {L : ℕ} (hL : 2 ≤ L) :
+theorem spiderGraph_isPairwiseStable_poa_gt_div_three {L : ℕ} (hL : 1 ≤ L) :
     (1 : ℝ) ≤ 3 * (L : ℝ) ^ 2 ∧
     3 * (L : ℝ) ^ 2 < Real.sqrt (Fintype.card (Option (Fin (9 * L ^ 3) × Fin L))) ∧
     (spiderGraph (9 * L ^ 3) L).IsTree ∧
@@ -746,11 +746,13 @@ theorem spiderGraph_isPairwiseStable_poa_gt_div_three {L : ℕ} (hL : 2 ≤ L) :
       socialCost (3 * (L : ℝ) ^ 2) (spiderGraph (9 * L ^ 3) L) := by
   let m : ℕ := 9 * L ^ 3
   let α : ℝ := 3 * (L : ℝ) ^ 2
-  have hL_pos : (0 : ℝ) < (L : ℝ) := by exact_mod_cast (by omega : 0 < L)
-  have hL1 : (1 : ℝ) < (L : ℝ) := by exact_mod_cast (by omega : 1 < L)
+  have hL0 : 0 < L := by omega
+  have hL_pos : (0 : ℝ) < (L : ℝ) := by exact_mod_cast hL0
+  have hL1 : (1 : ℝ) ≤ (L : ℝ) := by exact_mod_cast hL
   have hα1 : 1 ≤ α := by dsimp only [α]; nlinarith
   have hα_pos : 0 < α := by linarith
   have hα_gt : 2 * (L : ℝ) ^ 2 < α := by dsimp only [α]; nlinarith
+  have hTree : (spiderGraph m L).IsTree := isTree_spiderGraph m L
   have hcard : Fintype.card (Option (Fin m × Fin L)) = 9 * L ^ 4 + 1 := by
     simp only [Fintype.card_option, Fintype.card_prod, Fintype.card_fin, m]
     ring
@@ -758,15 +760,15 @@ theorem spiderGraph_isPairwiseStable_poa_gt_div_three {L : ℕ} (hL : 2 ≤ L) :
     rw [← Real.sqrt_sq hα_pos.le]
     refine Real.sqrt_lt_sqrt (sq_nonneg α) ?_
     rw [hcard]; dsimp only [α]; cast_nlinarith
-  -- Strict upper bound on optimal (star) social cost: `< 216 L⁸` using `L⁶ < L⁸` for `L ≥ 2`.
-  have hopt_ub : socialCost α (starGraph (none : Option (Fin m × Fin L))) < 216 * (L : ℝ) ^ 8 := by
+  -- Upper bound on optimal (star) social cost: `≤ 216 L⁸` using `L⁶ ≤ L⁸` for `L ≥ 1`.
+  have hopt_ub : socialCost α (starGraph (none : Option (Fin m × Fin L))) ≤ 216 * (L : ℝ) ^ 8 := by
     rw [socialCost_eq_networkCost, networkCost_starGraph, hcard, Nat.add_sub_cancel]
     dsimp only [α]
-    have hL6 : (L : ℝ) ^ 6 < (L : ℝ) ^ 8 :=
-      pow_lt_pow_right₀ hL1 (by norm_num : 6 < 8)
+    have hL6 : (L : ℝ) ^ 6 ≤ (L : ℝ) ^ 8 :=
+      pow_le_pow_right₀ hL1 (by norm_num : 6 ≤ 8)
     cast_nlinarith
-  -- Lower bound on spider social cost: `≥ 72 L⁹` from inter-leg distances.
-  have hspider_lb : 72 * (L : ℝ) ^ 9 ≤ socialCost α (spiderGraph m L) := by
+  -- Strict lower bound on spider social cost: `> 72 L⁹` from positive edge cost and distances.
+  have hspider_lb : 72 * (L : ℝ) ^ 9 < socialCost α (spiderGraph m L) := by
     have hsum_leg : (L : ℝ) ^ 3 ≤
         ∑ r : Fin L, ∑ s : Fin L, (((r.val + 1 : ℕ) : ℝ) + ((s.val + 1 : ℕ) : ℝ)) := by
       have hr_sum : (L : ℝ) ^ 2 ≤ 2 * ∑ r : Fin L, ((r.val + 1 : ℕ) : ℝ) := by
@@ -826,14 +828,20 @@ theorem spiderGraph_isPairwiseStable_poa_gt_div_three {L : ℕ} (hL : 2 ≤ L) :
       calc 72 * (L : ℝ) ^ 9 = (72 * (L : ℝ) ^ 6) * (L : ℝ) ^ 3 := by ring
         _ ≤ ((m * (m - 1) : ℕ) : ℝ) * (L : ℝ) ^ 3 :=
             mul_le_mul_of_nonneg_right hm_bound (by positivity)
+    have hedge : (spiderGraph m L).edgeSet.ncard = 9 * L ^ 4 := by
+      have h := hTree.ncard_edgeSet_add_one
+      rw [Nat.card_eq_fintype_card, hcard] at h
+      omega
+    have hedge_pos : (0 : ℝ) < 2 * α * ((spiderGraph m L).edgeSet.ncard : ℝ) := by
+      rw [hedge]
+      positivity
     rw [socialCost_eq_networkCost, networkCost_def]
-    linarith [mul_nonneg (mul_nonneg zero_le_two hα_pos.le)
-      (Nat.cast_nonneg (α := ℝ) (spiderGraph m L).edgeSet.ncard)]
-  refine ⟨hα1, hα_lt_sqrt, isTree_spiderGraph m L, isPairwiseStable_spiderGraph hα_gt, ?_⟩
+    linarith
+  refine ⟨hα1, hα_lt_sqrt, hTree, isPairwiseStable_spiderGraph hα_gt, ?_⟩
   calc ((L : ℝ) / 3) * socialCost α (starGraph (none : Option (Fin m × Fin L)))
-      < ((L : ℝ) / 3) * (216 * (L : ℝ) ^ 8) := mul_lt_mul_of_pos_left hopt_ub (by positivity)
+      ≤ ((L : ℝ) / 3) * (216 * (L : ℝ) ^ 8) := mul_le_mul_of_nonneg_left hopt_ub (by positivity)
     _ = 72 * (L : ℝ) ^ 9 := by ring
-    _ ≤ socialCost α (spiderGraph m L) := hspider_lb
+    _ < socialCost α (spiderGraph m L) := hspider_lb
 
 /-- **Unbounded Price of Anarchy under `α < √|V|` for Jackson-Wolinsky pairwise stability**
 ([TardosWexler2007], Exercise 19.8, p. 513): for every threshold `C : ℝ`, there exists a connected
@@ -850,9 +858,9 @@ theorem exists_isPairwiseStable_poa_gt_of_alpha_lt_sqrt_card (C : ℝ) :
       C * socialCost α (starGraph (none : Option (Fin m × Fin L))) <
         socialCost α (spiderGraph m L) := by
   obtain ⟨K, hK⟩ := exists_nat_gt C
-  let L : ℕ := max 2 (3 * K)
-  have hL2 : 2 ≤ L := le_max_left _ _
-  obtain ⟨hα1, hα_lt, hTree, hps, hpoa⟩ := spiderGraph_isPairwiseStable_poa_gt_div_three hL2
+  let L : ℕ := max 1 (3 * K)
+  have hL1 : 1 ≤ L := le_max_left _ _
+  obtain ⟨hα1, hα_lt, hTree, hps, hpoa⟩ := spiderGraph_isPairwiseStable_poa_gt_div_three hL1
   refine ⟨9 * L ^ 3, L, 3 * (L : ℝ) ^ 2, by linarith, hα_lt, hTree.connected, hps, ?_⟩
   have hopt_nn : 0 ≤ socialCost (3 * (L : ℝ) ^ 2)
       (starGraph (none : Option (Fin (9 * L ^ 3) × Fin L))) := by
