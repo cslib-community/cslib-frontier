@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Languages.Code.ChannelsZeta
 import CslibFrontier.Computability.Languages.Code.ChannelsDeletionPChannel
 import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
-import Mathlib.Order.Int.LeastGreatest
 import Mathlib.Tactic.Ring
 
 /-!
@@ -343,93 +342,6 @@ open Channel
 
 /-! ### Example 4.1(3) for bi-infinite messages -/
 
-/-- A function on `ℤ` that increases at every step brackets every integer. -/
-private theorem exists_bracket {f : ℤ → ℤ} (hf : ∀ p, f p < f (p + 1)) (x : ℤ) :
-    ∃ b, f b ≤ x ∧ x < f (b + 1) := by
-  have key : ∀ n : ℕ, ∀ a, f a + n ≤ f (a + n) := by
-    intro n
-    induction n with
-    | zero => simp
-    | succ n ih =>
-      intro a
-      have := hf (a + n)
-      have := ih a
-      push_cast
-      rw [show a + ((n : ℤ) + 1) = a + n + 1 by ring]
-      omega
-  obtain ⟨b, hb, hmax⟩ := Int.exists_greatest_of_bdd (P := fun b => f b ≤ x)
-    ⟨max 0 (x - f 0), fun z hz => by
-      by_contra h
-      have := key z.toNat 0
-      simp only [zero_add] at this
-      rw [Int.toNat_of_nonneg (by omega)] at this
-      omega⟩
-    ⟨-((f 0 - x).toNat : ℤ), by
-      have := key (f 0 - x).toNat (-((f 0 - x).toNat : ℤ))
-      rw [neg_add_cancel] at this
-      omega⟩
-  exact ⟨b, hb, not_le.mp fun h => by have := hmax _ h; omega⟩
-
-/-- Two brackets of the same integer by a strictly increasing function coincide. -/
-private theorem bracket_unique {g : ℤ → ℤ} (hg : StrictMono g) {x a b : ℤ}
-    (ha : g (a - 1) < x ∧ x ≤ g a) (hb : g (b - 1) < x ∧ x ≤ g b) : a = b := by
-  by_contra hne
-  rcases lt_or_gt_of_ne hne with h | h
-  · have := hg.monotone (show a ≤ b - 1 by omega); omega
-  · have := hg.monotone (show b ≤ a - 1 by omega); omega
-
-/-- Partial sums on `ℤ`: `s 0 = 0` and `s (p + 1) = s p + f p`. -/
-private theorem exists_partialSum (f : ℤ → ℤ) :
-    ∃ s : ℤ → ℤ, s 0 = 0 ∧ ∀ p, s (p + 1) = s p + f p := by
-  refine ⟨fun p => if 0 ≤ p then ∑ k ∈ Finset.range p.toNat, f k
-    else -∑ k ∈ Finset.range (-p).toNat, f (-(k + 1 : ℕ)), by simp, fun p => ?_⟩
-  dsimp only
-  rcases le_or_gt 0 p with hp | hp
-  · have hp' : 0 ≤ p + 1 := by omega
-    simp only [hp, hp', ite_true]
-    rw [ show (p + 1).toNat = p.toNat + 1 by omega,
-      Finset.sum_range_succ, Int.toNat_of_nonneg hp]
-  · have hp' : ¬0 ≤ p := by omega
-    simp only [hp', ite_false]
-    by_cases h : p + 1 = 0
-    · obtain rfl : p = -1 := by omega
-      simp
-    · have hp'' : ¬0 ≤ p + 1 := by omega
-      simp only [hp'', ite_false]
-      rw [show (-p).toNat = (-(p + 1)).toNat + 1 by omega,
-        Finset.sum_range_succ, show (((-(p + 1)).toNat + 1 : ℕ) : ℤ) = -p by omega, neg_neg]
-      omega
-
-/-- The start positions `s p` of the words `φ p` in the concatenation `[φ]`. -/
-private theorem exists_blockStart [Inhabited α] {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) :
-    ∃ s : ℤ → ℤ, (∀ p, s (p + 1) = s p + (φ p).length) ∧
-      ∀ p (n : ℕ) (h : n < (φ p).length), zetaFlatten φ (s p + n) = (φ p)[n] := by
-  obtain ⟨s, h0, hs⟩ := exists_partialSum fun p => (φ p).length
-  have key : ∀ p m, zetaFlatten (fun i => φ (p + i)) m = zetaFlatten φ (s p + m) := by
-    intro p
-    induction p using Int.induction_on with
-    | zero => simp [h0]
-    | succ p ih =>
-      intro m
-      have := zetaFlatten_one_add (φ := fun i => φ (p + i)) (fun i => hφ _) m
-      simp only [add_zero] at this
-      rw [show (fun i => φ (p + 1 + i)) = fun i => φ (p + (1 + i)) from
-        funext fun i => by rw [add_assoc], this, ih, hs, add_assoc]
-    | pred p ih =>
-      intro m
-      have := zetaFlatten_one_add (φ := fun i => φ (-(p : ℤ) - 1 + i)) (fun i => hφ _)
-        (m - (φ (-(p : ℤ) - 1)).length)
-      simp only [add_zero] at this
-      rw [show (fun i => φ (-(p : ℤ) - 1 + (1 + i))) = fun i => φ (-(p : ℤ) + i) from
-        funext fun i => by congr 1; omega, ih, add_sub_cancel] at this
-      rw [← this, show -(p : ℤ) = -(p : ℤ) - 1 + 1 by ring, hs]
-      congr 1
-      simp only [add_sub_cancel_right]
-      omega
-  refine ⟨s, hs, fun p n hn => ?_⟩
-  rw [← key, zetaFlatten_natCast (fun i => hφ _) (by simpa using hn)]
-  simp
-
 /-! ### Bi-infinite outputs, codeword by codeword -/
 
 /-- A decomposition of a bi-infinite word `z` into the outputs of the codewords `cw (φ i)`,
@@ -445,80 +357,6 @@ private structure BlockParse (cw : Bool → List Bool) (l : ℕ) (φ : ℤ → B
   out : ∀ i (j : ℕ) (h : j < (delBlock cw (φ i) (t i)).length),
     z (o i + j) = (delBlock cw (φ i) (t i))[j]
 
-/-- Reading a bi-infinite deletion from the input position `x` on, where `o` is the first output
-position that comes from `x` or later, gives a deletion from a right-infinite word. -/
-private theorem exists_suffix_of_bracket {D : Set ℤ} {g : ℤ → ℤ} (hg : StrictMono g)
-    (hr : Set.range g = Dᶜ) {x o : ℤ} (ho : g (o - 1) < x ∧ x ≤ g o) :
-    ∃ g' : ℕ → ℕ, StrictMono g' ∧ Set.range g' = {j : ℕ | x + j ∈ D}ᶜ ∧
-      ∀ n, (g' n : ℤ) = g (o + n) - x := by
-  have hge : ∀ n : ℕ, x ≤ g (o + n) := fun n => ho.2.trans (hg.monotone (by omega))
-  refine ⟨fun n => (g (o + n) - x).toNat, fun a b hab => ?_, ?_,
-    fun n => by have := hge n; dsimp only; omega⟩
-  · dsimp only
-    have := hg (show o + a < o + b by omega)
-    have := hge a
-    have := hge b
-    omega
-  · ext j
-    simp only [Set.mem_range, Set.mem_compl_iff, Set.mem_ofPred_eq]
-    rw [← Set.mem_compl_iff, ← hr]
-    constructor
-    · rintro ⟨n, rfl⟩
-      exact ⟨o + n, by have := hge n; omega⟩
-    · rintro ⟨k, hk⟩
-      have hko : o ≤ k := by
-        by_contra h
-        have := hg.monotone (show k ≤ o - 1 by omega)
-        have := ho.1
-        omega
-      exact ⟨(k - o).toNat, by rw [Int.toNat_of_nonneg (by omega), add_sub_cancel, hk]; omega⟩
-
-/-- Under `δ(1, l)`, a word `w` of length at most `l` at the input positions from `x` on loses at
-most one letter, and what remains is the output between the first output positions `o` and `o'`
-that come from `x` or later and from `x + |w|` or later. -/
-private theorem exists_blockOutput {l : ℕ} {D : Set ℤ}
-    (hD : ∀ c : ℤ, IsWindowed 1 l {j : ℕ | c + j ∈ D}) {g : ℤ → ℤ} (hg : StrictMono g)
-    (hr : Set.range g = Dᶜ) {u z : ℤ → Bool} (hz : ∀ k, z k = u (g k)) {w : List Bool}
-    (hw : w.length ≤ l) {x o o' : ℤ} (hu : ∀ (n : ℕ) (h : n < w.length), u (x + n) = w[n])
-    (ho : g (o - 1) < x ∧ x ≤ g o) (ho' : g (o' - 1) < x + w.length ∧ x + w.length ≤ g o') :
-    ∃ t : Option (Fin l), (t.all fun i => i.val < w.length) ∧
-      (∀ i : Fin l, t = some i → x + (i : ℕ) ∈ D) ∧ o' = o + (eraseIdxOpt w t).length ∧
-      ∀ (j : ℕ) (h : j < (eraseIdxOpt w t).length), z (o + j) = (eraseIdxOpt w t)[j] := by
-  obtain ⟨g', hmono, hrange, hg'e⟩ := exists_suffix_of_bracket hg hr ho
-  obtain ⟨k, hk, hkg⟩ := eraseFrom_take_eq_take_of_strictMono
-    (s := ⟨fun n => u (x + n)⟩) (s' := ⟨fun n => z (o + n)⟩) hmono hrange (fun n => by
-      change z (o + (n : ℤ)) = u (x + ((g' n : ℕ) : ℤ))
-      rw [hz, hg'e]; ring_nf) w.length
-  have htake : ωSequence.take w.length (⟨fun n => u (x + n)⟩ : ωSequence Bool) = w := by
-    refine List.ext_getElem (by simp) fun n h₁ h₂ => ?_
-    have := ωSequence.getElem?_take (s := (⟨fun n => u (x + n)⟩ : ωSequence Bool)) h₂
-    rw [List.getElem?_eq_getElem h₁] at this
-    rw [Option.some_inj.mp this]
-    exact hu n h₂
-  rw [htake] at hk
-  obtain ⟨t, hv, het, htD⟩ := exists_eraseFrom_eq_eraseIdxOpt (hD x) 0 hw
-  rw [het] at hk
-  have hlen : (eraseIdxOpt w t).length = k := by simpa using congrArg List.length hk
-  refine ⟨t, hv, fun i hi => by simpa using htD i hi, ?_, fun j hj => ?_⟩
-  · rw [hlen]
-    refine bracket_unique hg ho' ⟨?_, ?_⟩
-    · rcases Nat.eq_zero_or_pos k with h0 | h0
-      · subst h0
-        have := ho.1
-        simp only [Nat.cast_zero, add_zero]
-        omega
-      · have := (hkg (k - 1)).mpr (by omega)
-        have := hg'e (k - 1)
-        rw [show o + (k : ℤ) - 1 = o + ((k - 1 : ℕ) : ℤ) by omega]
-        omega
-    · have := (hkg k).not.mpr (lt_irrefl k)
-      have := hg'e k
-      omega
-  · have := ωSequence.getElem?_take (s := (⟨fun n => z (o + n)⟩ : ωSequence Bool))
-      (show j < k by rw [← hlen]; exact hj)
-    rw [← hk, List.getElem?_eq_getElem hj] at this
-    exact (Option.some_inj.mp this).symm
-
 /-- An output of `δ(1, l)` on a bi-infinite message over the codewords `cw a` of length at most
 `l` decomposes into the outputs of the codewords. -/
 private theorem nonempty_blockParse {l : ℕ} {cw : Bool → List Bool}
@@ -527,13 +365,17 @@ private theorem nonempty_blockParse {l : ℕ} {cw : Bool → List Bool}
     (hg : StrictMono g) (hr : Set.range g = Dᶜ)
     (hz : ∀ k, z k = zetaFlatten (fun i => cw (φ i)) (g k)) :
     Nonempty (BlockParse cw l φ z) := by
-  obtain ⟨s, hs, hu⟩ := exists_blockStart (φ := fun i => cw (φ i)) fun i => hpos _
+  obtain ⟨s, -, hs, hsh⟩ := exists_zetaFlatten_blockStart (φ := fun i => cw (φ i)) fun i => hpos _
+  have hu : ∀ p (n : ℕ) (h : n < (cw (φ p)).length),
+      zetaFlatten (fun i => cw (φ i)) (s p + n) = (cw (φ p))[n] := fun p n hn => by
+    rw [← hsh, zetaFlatten_natCast (fun i => hpos _) (by simpa using hn)]
+    simp
   have hbr : ∀ x, ∃ o, g (o - 1) < x ∧ x ≤ g o := fun x => by
-    obtain ⟨b, hb, hb'⟩ := exists_bracket (fun p => hg (lt_add_one p)) (x - 1)
+    obtain ⟨b, hb, hb'⟩ := ZetaChannel.exists_bracket (fun p => hg (lt_add_one p)) (x - 1)
     exact ⟨b + 1, by simpa using (show g b < x by omega), by omega⟩
   choose o ho using fun p => hbr (s p)
-  have key := fun p => exists_blockOutput hD hg hr hz (hcw (φ p)) (hu p) (ho p)
-    (by rw [← hs]; exact ho (p + 1))
+  have key := fun p => ZetaChannel.exists_eraseIdxOpt_of_deletion hD hg hr hz (hcw (φ p)) (hu p)
+    (ho p) (by rw [← hs]; exact ho (p + 1))
   choose t hv htD hso hout using key
   refine ⟨⟨t, o, hv, fun p => ?_, hso, hout⟩⟩
   refine delGap_of (hD (s p)) (k := 0) (hv p) (fun i hi => by simpa using htD p i hi) fun i hi => ?_
@@ -726,7 +568,7 @@ common cut point. -/
 private theorem BlockParse.exists_cut (P : BlockParse cw413 5 φ z) (Q : BlockParse cw413 5 ψ z)
     {a : ℤ} (ha : φ a = false) : ∃ a' b, P.o a' = Q.o b := by
   have hQ : ∀ i, Q.o i < Q.o (i + 1) := Q.o_lt
-  obtain ⟨b, hb₁, hb₂⟩ := exists_bracket hQ (P.o (a - 1))
+  obtain ⟨b, hb₁, hb₂⟩ := ZetaChannel.exists_bracket hQ (P.o (a - 1))
   have hl := (length_delBlock413 (ψ b) (Q.t b)).2
   have hb₃ := Q.o_succ b
   set base := P.o (a - 1) - 4

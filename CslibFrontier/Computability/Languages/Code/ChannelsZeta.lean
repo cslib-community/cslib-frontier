@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.ChannelsDeletion
+import Mathlib.Order.Int.LeastGreatest
+import Mathlib.Tactic.Ring
 
 /-!
 # Channels on bi-infinite messages
@@ -39,7 +41,11 @@ An instance `[y, n]` of a bi-infinite word schema `y : ℤ → α` is the map `i
 * `ZetaChannel.outputs_eq_of_shift`: shifting the input does not change the outputs.
 * `ZetaChannel.mem_outputs_deletion`: the outputs of `δ(m, l)` on `y` are the words obtained
   from `y` by deleting the letters at a windowed set of positions, read without a time shift.
-  Example 4.1(3) for `η = ζ` is proved in module ChannelsDeletionExamples.
+* `ZetaChannel.exists_eraseIdxOpt_of_deletion`: under `δ(1, l)`, a factor of length at most `l`
+  of a bi-infinite input loses at most one letter, and the rest is a contiguous factor of the
+  output.
+
+Example 4.1(3) for `η = ζ` is proved in module ChannelsDeletionExamples.
 
 ## References
 
@@ -50,8 +56,6 @@ An instance `[y, n]` of a bi-infinite word schema `y : ℤ → α` is the map `i
 @[expose] public section
 
 namespace Cslib.Language
-
-open InformationTheory
 
 variable {α : Type*}
 
@@ -107,7 +111,10 @@ def IsZetaCorrecting [Inhabited α] (K : Set (List α)) : Prop :=
 /-- The deletion channel `δ(m, l)` (`Channel.deletion`) on bi-infinite words: the output lists
 the letters of the input at the positions outside a set `D`, in order, where any `l` consecutive
 positions contain at most `m` positions of `D`. As in `Channel.deletion`, this formalization of
-the informal description of [JurgensenKonstantinidis1997, p. 534] is our own. -/
+the informal description of [JurgensenKonstantinidis1997, p. 534] is our own. The source only
+uses `m < l`. For `m ≥ l` a set `D` may contain all positions from some point on (or up to some
+point); then no `g` enumerates `Dᶜ` and such deletions have no output here, since their results
+are not bi-infinite words. For `m < l`, `Dᶜ` is unbounded in both directions. -/
 def deletion (m l : ℕ) : ZetaChannel α :=
   fun y' y => ∃ D : Set ℤ, (∀ c : ℤ, IsWindowed m l {j : ℕ | c + j ∈ D}) ∧
     ∃ g : ℤ → ℤ, StrictMono g ∧ Set.range g = Dᶜ ∧ ∀ k, y' k = y (g k)
@@ -129,6 +136,117 @@ theorem mem_outputs_deletion {m l : ℕ} {y y' : ℤ → α} :
     · simpa using hy (k + n')
   · rintro ⟨D, hD, g, hg, hr, hy⟩
     exact ⟨0, 0, D, hD, g, hg, hr, fun k => by simpa using hy k⟩
+
+/-! ### Outputs of `δ(1, l)`, block by block -/
+
+/-- A function on `ℤ` that increases at every step brackets every integer. -/
+theorem exists_bracket {f : ℤ → ℤ} (hf : ∀ p, f p < f (p + 1)) (x : ℤ) :
+    ∃ b, f b ≤ x ∧ x < f (b + 1) := by
+  have key : ∀ n : ℕ, ∀ a, f a + n ≤ f (a + n) := by
+    intro n
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      intro a
+      have := hf (a + n)
+      have := ih a
+      push_cast
+      rw [show a + ((n : ℤ) + 1) = a + n + 1 by ring]
+      omega
+  obtain ⟨b, hb, hmax⟩ := Int.exists_greatest_of_bdd (P := fun b => f b ≤ x)
+    ⟨max 0 (x - f 0), fun z hz => by
+      by_contra h
+      have := key z.toNat 0
+      simp only [zero_add] at this
+      rw [Int.toNat_of_nonneg (by omega)] at this
+      omega⟩
+    ⟨-((f 0 - x).toNat : ℤ), by
+      have := key (f 0 - x).toNat (-((f 0 - x).toNat : ℤ))
+      rw [neg_add_cancel] at this
+      omega⟩
+  exact ⟨b, hb, not_le.mp fun h => by have := hmax _ h; omega⟩
+
+/-- Two brackets of the same integer by a strictly increasing function coincide. -/
+private theorem bracket_unique {g : ℤ → ℤ} (hg : StrictMono g) {x a b : ℤ}
+    (ha : g (a - 1) < x ∧ x ≤ g a) (hb : g (b - 1) < x ∧ x ≤ g b) : a = b := by
+  by_contra hne
+  rcases lt_or_gt_of_ne hne with h | h
+  · have := hg.monotone (show a ≤ b - 1 by omega); omega
+  · have := hg.monotone (show b ≤ a - 1 by omega); omega
+
+/-- Reading a bi-infinite deletion from the input position `x` on, where `o` is the first output
+position that comes from `x` or later, gives a deletion from a right-infinite word. -/
+private theorem exists_suffix_of_bracket {D : Set ℤ} {g : ℤ → ℤ} (hg : StrictMono g)
+    (hr : Set.range g = Dᶜ) {x o : ℤ} (ho : g (o - 1) < x ∧ x ≤ g o) :
+    ∃ g' : ℕ → ℕ, StrictMono g' ∧ Set.range g' = {j : ℕ | x + j ∈ D}ᶜ ∧
+      ∀ n, (g' n : ℤ) = g (o + n) - x := by
+  have hge : ∀ n : ℕ, x ≤ g (o + n) := fun n => ho.2.trans (hg.monotone (by omega))
+  refine ⟨fun n => (g (o + n) - x).toNat, fun a b hab => ?_, ?_,
+    fun n => by have := hge n; dsimp only; omega⟩
+  · dsimp only
+    have := hg (show o + a < o + b by omega)
+    have := hge a
+    have := hge b
+    omega
+  · ext j
+    simp only [Set.mem_range, Set.mem_compl_iff, Set.mem_ofPred_eq]
+    rw [← Set.mem_compl_iff, ← hr]
+    constructor
+    · rintro ⟨n, rfl⟩
+      exact ⟨o + n, by have := hge n; omega⟩
+    · rintro ⟨k, hk⟩
+      have hko : o ≤ k := by
+        by_contra h
+        have := hg.monotone (show k ≤ o - 1 by omega)
+        have := ho.1
+        omega
+      exact ⟨(k - o).toNat, by rw [Int.toNat_of_nonneg (by omega), add_sub_cancel, hk]; omega⟩
+
+/-- Under `δ(1, l)`, a word `w` of length at most `l` at the input positions from `x` on loses at
+most one letter, and what remains is the output between the first output positions `o` and `o'`
+that come from `x` or later and from `x + |w|` or later. -/
+theorem exists_eraseIdxOpt_of_deletion {l : ℕ} {D : Set ℤ}
+    (hD : ∀ c : ℤ, IsWindowed 1 l {j : ℕ | c + j ∈ D}) {g : ℤ → ℤ} (hg : StrictMono g)
+    (hr : Set.range g = Dᶜ) {u z : ℤ → α} (hz : ∀ k, z k = u (g k)) {w : List α}
+    (hw : w.length ≤ l) {x o o' : ℤ} (hu : ∀ (n : ℕ) (h : n < w.length), u (x + n) = w[n])
+    (ho : g (o - 1) < x ∧ x ≤ g o) (ho' : g (o' - 1) < x + w.length ∧ x + w.length ≤ g o') :
+    ∃ t : Option (Fin l), (t.all fun i => i.val < w.length) ∧
+      (∀ i : Fin l, t = some i → x + (i : ℕ) ∈ D) ∧ o' = o + (eraseIdxOpt w t).length ∧
+      ∀ (j : ℕ) (h : j < (eraseIdxOpt w t).length), z (o + j) = (eraseIdxOpt w t)[j] := by
+  obtain ⟨g', hmono, hrange, hg'e⟩ := exists_suffix_of_bracket hg hr ho
+  obtain ⟨k, hk, hkg⟩ := eraseFrom_take_eq_take_of_strictMono
+    (s := ⟨fun n => u (x + n)⟩) (s' := ⟨fun n => z (o + n)⟩) hmono hrange (fun n => by
+      change z (o + (n : ℤ)) = u (x + ((g' n : ℕ) : ℤ))
+      rw [hz, hg'e]; ring_nf) w.length
+  have htake : ωSequence.take w.length (⟨fun n => u (x + n)⟩ : ωSequence α) = w := by
+    refine List.ext_getElem (by simp) fun n h₁ h₂ => ?_
+    have := ωSequence.getElem?_take (s := (⟨fun n => u (x + n)⟩ : ωSequence α)) h₂
+    rw [List.getElem?_eq_getElem h₁] at this
+    rw [Option.some_inj.mp this]
+    exact hu n h₂
+  rw [htake] at hk
+  obtain ⟨t, hv, het, htD⟩ := exists_eraseFrom_eq_eraseIdxOpt (hD x) 0 hw
+  rw [het] at hk
+  have hlen : (eraseIdxOpt w t).length = k := by simpa using congrArg List.length hk
+  refine ⟨t, hv, fun i hi => by simpa using htD i hi, ?_, fun j hj => ?_⟩
+  · rw [hlen]
+    refine bracket_unique hg ho' ⟨?_, ?_⟩
+    · rcases Nat.eq_zero_or_pos k with h0 | h0
+      · subst h0
+        have := ho.1
+        simp only [Nat.cast_zero, add_zero]
+        omega
+      · have := (hkg (k - 1)).mpr (by omega)
+        have := hg'e (k - 1)
+        rw [show o + (k : ℤ) - 1 = o + ((k - 1 : ℕ) : ℤ) by omega]
+        omega
+    · have := (hkg k).not.mpr (lt_irrefl k)
+      have := hg'e k
+      omega
+  · have := ωSequence.getElem?_take (s := (⟨fun n => z (o + n)⟩ : ωSequence α))
+      (show j < k by rw [← hlen]; exact hj)
+    rw [← hk, List.getElem?_eq_getElem hj] at this
+    exact (Option.some_inj.mp this).symm
 
 end ZetaChannel
 
