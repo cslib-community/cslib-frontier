@@ -185,7 +185,7 @@ private def tblEval (tbl : List ℕ) (bs : List Bool) : ℕ :=
 
 -- A scalar and a repeated port retain their full ordered tables, including off-diagonal entries.
 example : FactorTable.ofDescribedNetwork tblEval ⟨1, [([], [2]), ([0, 0], [1, 7, 8, 3])]⟩ =
-    [⟨[], #[2]⟩, ⟨[0, 0], #[1, 7, 8, 3]⟩] := by decide
+    [⟨[], #[2]⟩, ⟨[0, 0], #[1, 7, 8, 3]⟩] := rfl
 
 theorem contraction_sampleDescNet_exact :
     DescribedNetwork.contraction tblEval sampleDescNet = 60 := by
