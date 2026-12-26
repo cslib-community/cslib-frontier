@@ -83,15 +83,12 @@ private theorem agmwSimStepBackdoorWord_computeMul (s : HComMulWordState) (mId :
       (s.hcomAnd.hcom.bank j).bits.lookup id := HComMulWordState.toHComMulState_bank_bits s
   have hr : ∀ j, (s.toHComMulState.mulSlots mId).req j =
       if j = 0 then s.req0.lookup mId else s.req1.lookup mId := fun j => by fin_cases j <;> rfl
-  have ha : ∀ j, (s.toHComMulState.mulSlots mId).aborted j =
-      if j = 0 then s.flags.abort0.contains mId else s.flags.abort1.contains mId := fun _ => rfl
   have hsh : (s.toHComMulState.mulSlots mId).shares = s.flags.shares.lookup mId := rfl
   dsimp only [agmwSimStepBackdoorWord, agmwSimStepBackdoor, agmwSimComputeMulWord, Prod.map]
-  simp only [HComMulWordState.toHComMulState_cap, hb, hr, ha, hsh, HCom2WordState.bank,
-    ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide]
+  simp only [HComMulWordState.toHComMulState_cap, HComMulWordState.toHComMulState_canComputeMul,
+    hb, hr, hsh, HCom2WordState.bank, ↓reduceIte, show (1 : Fin 2) ≠ 0 by decide]
   by_cases hlt : mId < s.cap
-  · by_cases hrest : ((s.flags.shares.lookup mId).isNone &&
-        !(s.flags.abort0.contains mId && s.flags.abort1.contains mId)) = true
+  · by_cases hrest : ((s.flags.shares.lookup mId).isNone && s.canComputeMul mId) = true
     · simp only [hlt, decide_true, Bool.true_and, hrest, ↓reduceIte]
       rcases s.req0.lookup mId with _ | sp0 <;> rcases s.req1.lookup mId with _ | sp1 <;> try rfl
       by_cases heq : sp0 = sp1
@@ -143,20 +140,6 @@ private theorem routedPure_agmwSimWord_toHComMulState (C : Finset (Fin 2))
 
 /-! ### `WF` preservation -/
 
-private theorem wf_agmwSetBankOpenedWord {hm : HComMulWordState} (hwf : hm.WF) (i : Fin 2)
-    (ids : List ℕ) (v : Bool) : (agmwSetBankOpenedWord hm i ids v).WF := by
-  intro mId sp j h1 h2
-  refine hwf mId sp j h1 ?_
-  rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl <;>
-    rcases (by omega : j = 0 ∨ j = 1) with rfl | rfl <;>
-    simpa [agmwSetBankOpenedWord, HComAndWordState.setBankOpened, HCom2WordState.setBankOpened,
-      HCom2WordState.setBank, HCom2WordState.bank] using h2
-
-private theorem wf_agmwSimProveAndWord {hm : HComMulWordState} (hwf : hm.WF) (i : Fin 2)
-    (idA idB idD : ℕ) : (agmwSimProveAndWord i idA idB idD hm).WF := by
-  dsimp only [agmwSimProveAndWord]
-  split_ifs <;> exact hwf
-
 private theorem wf_agmwSimCommitWord {hm : HComMulWordState} (hwf : hm.WF) (i : Fin 2) (id : ℕ) :
     (agmwSimCommitWord i id hm).WF :=
   HComMulWordState.wf_stepInput hm hwf i _
@@ -174,22 +157,22 @@ private theorem wf_agmwSimStartWireBodyWord {s : AGMWSimWordState} (hwf : s.hm.W
   dsimp only [agmwSimStartWireBodyWord]
   split_ifs
   · exact HComMulWordState.wf_stepInput _ (HComMulWordState.wf_stepInput _
-      (wf_agmwSimProveAndWord (wf_agmwSimCommitWord hwf _ _) _ _ _ _) _ _) _ _
-  · exact wf_agmwSetBankOpenedWord (wf_agmwSimCommitWord hwf _ _) _ _ _
+      (HComMulWordState.wf_simProveAnd (wf_agmwSimCommitWord hwf _ _) _ _ _ _) _ _) _ _
+  · exact HComMulWordState.wf_setBankOpened (wf_agmwSimCommitWord hwf _ _) _ _ _
   · exact wf_agmwSimCommitWord hwf _ _
 
 private theorem wf_agmwSimNetWord_pure {s : AGMWSimWordState} (hwf : s.hm.WF) (c : ℕ)
     (C : Finset (Fin 2)) (i : Fin 2) (w : ℕ) (r : Fin 2) (d : Bool) :
     (agmwSimInitZeroWord C i s).hm.WF ∧ (agmwSimFinishAndShareWord c C i w s).hm.WF ∧
       (agmwSimSendOpenStateWord w r d s).hm.WF := by
-  refine ⟨?_, ?_, wf_agmwSetBankOpenedWord hwf _ _ _⟩
+  refine ⟨?_, ?_, HComMulWordState.wf_setBankOpened hwf _ _ _⟩
   · dsimp only [agmwSimInitZeroWord]
     split_ifs
     · exact wf_agmwSimCommitWord hwf _ _
     · exact hwf
   · dsimp only [agmwSimFinishAndShareWord]
     split_ifs
-    · exact wf_agmwSetBankOpenedWord (wf_agmwSimCommitWord hwf _ _) _ _ _
+    · exact HComMulWordState.wf_setBankOpened (wf_agmwSimCommitWord hwf _ _) _ _ _
     · exact hwf
 
 private theorem allOut_agmwSimNetWord (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
@@ -228,12 +211,6 @@ private theorem stepInput_toH (hm : HComMulWordState) (i : Fin 2) (x : HComMulIn
       ((hm.stepInput i x).1, (hm.stepInput i x).2.toHComMulState) :=
   (HComMulWordState.stepInput_toHComMulState i x hm).symm
 
-private theorem contains_cons_upd2 (l : List (ℕ × Fin 2)) (w : ℕ) (r : Fin 2) :
-    (fun w' r' => ((w, r) :: l).contains (w', r')) =
-      agmwUpd2 (fun w' r' => l.contains (w', r')) w r true := by
-  funext w' r'
-  by_cases he : w' = w <;> by_cases hr : r' = r <;> simp [agmwUpd2, he, hr]
-
 private theorem toAGMWPartyState_updates (p : AGMWPartyWordState) (w : ℕ) (op : AuthGMWWireOp 2)
     (r : Fin 2) (b : Bool) :
     ({ p with wireCmd := (w, op) :: p.wireCmd, started := w :: p.started } :
@@ -262,12 +239,13 @@ private theorem toAGMWPartyState_updates (p : AGMWPartyWordState) (w : ℕ) (op 
         opened := Function.update p.toAGMWPartyState.opened w (some b) } := by
   have hl := Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate (β := AuthGMWWireOp 2) w op
   have hc := Cslib.ForMathlib.List.contains_cons_eq_functionUpdate w
+  have hc2 := Cslib.ForMathlib.List.contains_pair_cons_eq_functionUpdate w r
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact agmwPartyState_eq (hl _) rfl rfl rfl (hc _) rfl rfl rfl rfl rfl rfl rfl
   · exact agmwPartyState_eq (hl _) rfl rfl rfl (hc _) (hc _) rfl rfl rfl rfl rfl rfl
   · exact agmwPartyState_eq rfl rfl rfl rfl rfl (hc _) rfl rfl rfl rfl rfl rfl
-  · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl (contains_cons_upd2 _ _ _) rfl rfl rfl
-  · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl (contains_cons_upd2 _ _ _) rfl rfl
+  · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl (hc2 _) rfl rfl rfl
+  · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl (hc2 _) rfl rfl
   · exact agmwPartyState_eq rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       (Cslib.ForMathlib.List.lookup_cons_eq_functionUpdate _ _ _) rfl
 
@@ -284,7 +262,7 @@ private theorem toAGMWSimState_startWireBody (i : Fin 2) (w : ℕ) (op : AuthGMW
   | some ws =>
     obtain ⟨w₁, w₂⟩ := ws
     simp only [Option.isSome_some, Option.getD_some, ↓reduceIte, AGMWSimWordState.toAGMWSimState,
-      toAGMW2HybridState_setParty, hrq, toHComMulState_agmwSimProveAndWord,
+      toAGMW2HybridState_setParty, hrq, HComMulWordState.toHComMulState_simProveAnd,
       toHComMulState_agmwSimCommitWord, hp.1]
     rfl
   | none =>
@@ -292,7 +270,7 @@ private theorem toAGMWSimState_startWireBody (i : Fin 2) (w : ℕ) (op : AuthGMW
       simp only [Option.isSome_none, Option.isSome_some, Bool.false_eq_true, ↓reduceIte,
         Option.getD_some, AGMWSimWordState.toAGMWSimState,
         toAGMW2HybridState_setParty, toHComMulState_agmwSimCommitWord,
-        toHComMulState_agmwSetBankOpenedWord, hp.2.1] <;>
+        HComMulWordState.toHComMulState_setBankOpened, hp.2.1] <;>
       rfl
 
 private theorem toAGMWSimState_sendOpenState (w : ℕ) (r : Fin 2) (d : Bool)
@@ -300,7 +278,7 @@ private theorem toAGMWSimState_sendOpenState (w : ℕ) (r : Fin 2) (d : Bool)
     (agmwSimSendOpenStateWord w r d s).toAGMWSimState =
       agmwSimSendOpenState w r d s.toAGMWSimState := by
   simp only [agmwSimSendOpenStateWord, agmwSimSendOpenState, AGMWSimWordState.toAGMWSimState,
-    toAGMW2HybridState_setParty, toHComMulState_agmwSetBankOpenedWord,
+    toAGMW2HybridState_setParty, HComMulWordState.toHComMulState_setBankOpened,
     (toAGMWPartyState_updates (s.parties.partyList (1 - r)) w (.input 0) r false).2.2.2.2.1]
   rfl
 
@@ -397,8 +375,9 @@ private theorem agmwSimNetWord_map_finishAndShare (c : ℕ) (C : Finset (Fin 2))
         simp only [Option.isSome_none, Option.isSome_some, Bool.false_and, Bool.and_false,
           Bool.false_eq_true, ↓reduceIte, Bool.and_self]
       simp only [AGMWSimWordState.toAGMWSimState, toAGMW2HybridState_setParty,
-        toHComMulState_agmwSetBankOpenedWord, toHComMulState_agmwSimCommitWord,
+        HComMulWordState.toHComMulState_setBankOpened, toHComMulState_agmwSimCommitWord,
         (toAGMWPartyState_updates (s.parties.partyList i) w (.input 0) 0 false).2.2.1]
+      rfl
   · simp only [hi, hgd, decide_false, Bool.not_false, Bool.true_and, Bool.false_eq_true,
       Bool.false_and, ↓reduceIte]
 
@@ -669,9 +648,11 @@ theorem eval_exec_authGMW2SimWord_eq (cap : ℕ → ℕ) (C : Finset (Fin 2))
     (exec (fAuthGMW 2 cap).toProtocol (authGMW2SimWord cap) C Z κ z).eval =
       (exec (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) C Z κ z).eval := by
   let init₁ : (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2SimWord cap) κ C).State :=
-    (AGMWSimWordState.init (cap κ) C, ({ cap := cap κ } : AuthGMWState 2))
+    (AGMWSimWordState.init (cap κ) C,
+      ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState 2))
   let init₂ : (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2Sim cap) κ C).State :=
-    (AGMWSimState.init (cap κ) C, ({ cap := cap κ } : AuthGMWState 2))
+    (AGMWSimState.init (cap κ) C,
+      ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState 2))
   have hinit₁ : (execMachine (fAuthGMW 2 cap).toProtocol (authGMW2SimWord cap) κ C).init.eval =
       PMF.pure init₁ := by
     simp only [init₁, execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,

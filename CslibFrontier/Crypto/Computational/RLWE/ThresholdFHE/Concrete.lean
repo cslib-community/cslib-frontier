@@ -236,17 +236,7 @@ theorem succProbability_bgvThresholdDecodeErrorGame_le {d t q B_e B_sm : ℕ} [N
     (bgvThresholdDecodeErrorGame S B_sm s s_share a errLaw m).succProbability ≤ δ_e := by
   unfold bgvThresholdDecodeErrorGame
   refine succProbability_thresholdDecode_le_of_clean (E := S) _ (fun e he' e_sm hsm' => ?_) htail
-  have hv : ∀ k : Fin d, |(centerLiftPoly m + (t : ℤ) • e).coeffs k| ≤
-      ((t / 2 + t * B_e : ℕ) : ℤ) := fun k => by
-    have hm := abs_centerLiftPoly_le m k
-    have htri : |(centerLiftPoly m + (t : ℤ) • e).coeffs k| ≤
-        |(centerLiftPoly m).coeffs k| + (t : ℤ) * |e.coeffs k| := by
-      simpa only [Negacyclic.coeffs_add, Pi.add_apply, Negacyclic.coeffs_smul, Pi.smul_apply,
-        smul_eq_mul, abs_mul, abs_of_nonneg (Int.natCast_nonneg t)] using
-        abs_add_le ((centerLiftPoly m).coeffs k) ((t : ℤ) * e.coeffs k)
-    have hmul := mul_le_mul_of_nonneg_left (he' k) (Int.natCast_nonneg t)
-    rw [Nat.cast_add, Nat.cast_mul]
-    exact htri.trans (add_le_add hm hmul)
+  have hv := BGV.abs_encrypt_phase_le m he'
   have hmod : castPoly (q := t) (centerLiftPoly m + (t : ℤ) • e) = m := by
     rw [map_add, castPoly_centerLiftPoly, castPoly_smul_self, add_zero]
   have hdec := bgv_decrypt_correct_of_sum S s s_share hs (BGV.encrypt t s a e m)
@@ -276,12 +266,10 @@ theorem bfvThreshold_halfStep_decrypt_ne_zero {d t B_e B_sm : ℕ} [NeZero d]
       (fun i => bfvPartial (BFV.encrypt t s a e 0) (s_share i) (e_sm i)) =
       castPoly (e - ∑ i ∈ S, e_sm i) := by
     have hc := combine_scaled_eq S 1 s s_share hs (BFV.encrypt t s a e 0) e_sm
-    have hplain : BFV.plainLift (0 : Negacyclic (ZMod t) d) = 0 := by
-      ext i; simp [BFV.plainLift]
     have hps : (fun i => partialScaled 1 (BFV.encrypt t s a e 0) (s_share i) (e_sm i)) =
         (fun i => bfvPartial (BFV.encrypt t s a e 0) (s_share i) (e_sm i)) :=
       funext fun i => by simp [partialScaled, bfvPartial]
-    rw [← hps, hc, BFV.phase_encrypt, hplain, smul_zero, zero_add, one_smul, ← map_sub]
+    rw [← hps, hc, BFV.phase_encrypt, BFV.plainLift_zero, smul_zero, zero_add, one_smul, ← map_sub]
   have hcoeff0 : (combine S (BFV.encrypt t s a e 0)
       (fun i => bfvPartial (BFV.encrypt t s a e 0) (s_share i) (e_sm i))).coeffs ⟨0, NeZero.pos d⟩ =
       ((M : ℕ) : ZMod q) := by
@@ -381,15 +369,9 @@ theorem succProbability_bfvThresholdDecodeErrorGame_shift_eq_one {d t q B_sm : �
       rfl
     have hphase : (BFV.encrypt t s a e_shift m).phase s =
         castPoly ((BFV.delta q t : ℤ) • BFV.plainLift (m + oneT) + (0 : Negacyclic ℤ d)) := by
-      have hadd := (BFV.phase_add_noise_le (B₁ := 0) (B₂ := 0) s (BFV.encrypt t s a 0 m)
-        (BFV.trivialCt t (BFV.plainLift oneT)) m oneT 0 0 (BFV.phase_encrypt t s a 0 m)
-        (by simp) (fun _ => by simp) (fun _ => by simp)).1
-      have hcomb : (BFV.encrypt t s a e_shift m).phase s =
-          (BFV.encrypt t s a 0 m + BFV.trivialCt t (BFV.plainLift oneT)).phase s := by
-        rw [BFV.phase_encrypt, Ciphertext.phase_add, BFV.phase_encrypt, BFV.phase_trivialCt,
-          add_zero, ← map_add, hplain_one]
-      simpa only [Nat.mod_eq_zero_of_dvd htq, Nat.cast_zero, zero_smul, zero_add, sub_zero] using
-        hcomb.trans hadd
+      have hsh := (BFV.phase_encrypt_add_shift (B := 0) s a 0 (by simp) m oneT).1
+      rw [hplain_one, zero_add] at hsh
+      simpa only [Nat.mod_eq_zero_of_dvd htq, Nat.cast_zero, zero_smul, sub_zero] using hsh
     have hsm' : ∀ i ∈ S, ∀ k : Fin d,
         |(if h : i ∈ S then e_sm ⟨i, h⟩ else 0).coeffs k| ≤ (B_sm : ℤ) := fun i hi k => by
       simp only [hi, ↓reduceDIte]

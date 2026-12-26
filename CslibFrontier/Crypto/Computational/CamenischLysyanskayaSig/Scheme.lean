@@ -9,24 +9,26 @@ module
 
 public import CslibFrontier.Crypto.Computational.CamenischLysyanskayaSig
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleNonzeroExp
-public import CslibFrontier.Crypto.Computational.Pairing.BLS
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Commands
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Word-level Camenisch–Lysyanskaya signatures (Scheme A)
 
 Word-level key generation, signing, re-randomization, and pairing-based verification for the
-asymmetric `(G₀, G₁, GT)` Camenisch–Lysyanskaya Scheme A signature scheme over any
-`DecodablePairingGroupFamily` `P`, together with uniform strict-PPT / polynomial-time
-certificates, perfect completeness, message binding, and statistical re-randomization
-unlinkability.
+asymmetric `(G₀, G₁, GT)` Camenisch-Lysyanskaya Scheme A signature scheme over a
+`BiDecodablePairingGroupFamily` `P`, together with uniform strict-PPT / polynomial-time
+certificates, perfect completeness, unconditional word-level message binding, and statistical
+re-randomization unlinkability.
 
 Here `P.G₀` is the first source group carrying signatures `(a, b, c)` (with polytime canonical
-membership via `P.decode₀`), `P.G₁` is the second source group carrying public keys `(X, Y)`, and
-`P.GT` is the target group. Canonical scalar messages are little-endian bit strings `msg` such
-that `encNat (ofBits msg) = msg` and `ofBits msg < P.G₀.order d`.
+membership via `P.decode₀`), `P.G₁` is the second source group carrying public keys `(X, Y)` (with
+polytime canonical membership via `P.decode₁`), and `P.GT` is the target group. Canonical scalar
+messages are little-endian bit strings `msg` such that `encNat (ofBits msg) = msg` and
+`ofBits msg < P.G₀.order d`.
 
 ## Main definitions
 
@@ -60,19 +62,32 @@ that `encNat (ofBits msg) = msg` and `ofBits msg < P.G₀.order d`.
   `Cslib.Crypto.CamenischLysyanskayaSig.isPPTOn_clRerandWord`,
   `Cslib.Crypto.CamenischLysyanskayaSig.computableInPolyTime_clVerifyWord`: uniform strict-PPT
   and polynomial-time certificates.
-* `Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_iff_verify`,
+* `Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_eq_true_iff`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_iff_verify`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.clSignWord_eq_pure_nil_of_invalid`,
   `Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_clSignWord`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_clSignWord_of_clKeyGenWord`,
+  `Cslib.Crypto.CamenischLysyanskayaSig.clRerandWord_eq_pure_nil_of_invalid`,
   `Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_clRerandWord`,
   `Cslib.Crypto.CamenischLysyanskayaSig.clVerifyWord_message_binding`,
-  `Cslib.Crypto.CamenischLysyanskayaSig.closeTo_clRerandWord_unlinkable`: soundness, completeness,
-  re-randomization invariance, message binding, and `2 / 2 ^ n` statistical unlinkability.
+  `Cslib.Crypto.CamenischLysyanskayaSig.closeTo_clRerandWord_unlinkable`: soundness, rejection of
+  non-canonical messages and malformed or non-subgroup signature words, completeness over both
+  explicit nonzero keys and the full support of `clKeyGenWord`, exact re-randomization verification
+  invariance on arbitrary public keys, unconditional word-level message binding, and `2 / 2 ^ n`
+  statistical unlinkability on arbitrary public keys.
 
 ## Scope
 
 Matches `Cslib.Crypto.CamenischLysyanskayaSig` by admitting all canonical scalars `0 ≤ m < q`
-(including `m = 0`) in `isValidMsg`, `decodeMsg`, `clSignWord`, and `clVerifyWord`. Excluding
-`m = 0` for security over symmetric pairing families (`G₁ = G₀`, where `sign ⟨x, y⟩ 0 g =
-⟨g, y • g, x • g⟩` allows trivial forgery from public key elements) stays open in `#5293`.
+(including `m = 0`) in `isValidMsg`, `decodeMsg`, `clSignWord`, and `clVerifyWord`, while
+`clSignWord` rejects non-canonical message words with `[]` and `clRerandWord` rejects malformed or
+non-subgroup signature words (`decodeSig P d sig = none`) with `[]`. `clKeyGenWord` samples nonzero
+exponents `x, y` via `sampleNonzeroExp`, matching `clVerifyWord`'s canonical `G₁` membership
+(`P.isElem₁`) and non-identity (`≠ P.G₁.encode d 0`) checks on both `pk.pubX` and `pk.pubY` over a
+`BiDecodablePairingGroupFamily` so scheme completeness holds across the entire support of
+`clKeyGenWord`. Excluding `m = 0` for security over symmetric pairing families (`G₁ = G₀`, where
+`sign ⟨x, y⟩ 0 g = ⟨g, y • g, x • g⟩` allows trivial forgery from public key elements) stays open
+in `#5293`.
 -/
 
 public section
@@ -226,45 +241,61 @@ theorem encodeSig_eq_of_decodeSig_eq_some (P : DecodablePairingGroupFamily) (d :
 
 /-! ### Word-level Scheme A algorithms and efficiency certificates -/
 
-/-- Word-level Scheme A key generation: sample `x, y` via `sampleExp` and return
+/-- Word-level Scheme A key generation: sample nonzero `x, y` via `sampleNonzeroExp` and return
 `⟨⟨d, x • g₁, y • g₁⟩, ⟨d, x, y⟩⟩`. -/
 @[expose] noncomputable def clKeyGenWord (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
     ProbComp (WordKeyPair P) := do
-  let x ← P.G₀.sampleExp n d
-  let y ← P.G₀.sampleExp n d
+  let x ← P.G₀.sampleNonzeroExp n d
+  let y ← P.G₀.sampleNonzeroExp n d
   let g₁ := P.G₁.encode d (P.G₁.generator d)
   return ⟨⟨d, P.G₁.smul (d, x, g₁), P.G₁.smul (d, y, g₁)⟩, ⟨d, x, y⟩⟩
 
-/-- Word-level Scheme A signing: sample nonzero `r ← sampleNonzeroExp` and compute
-`(r • g₀, y • (r • g₀), ((x + m * x * y) % q) • (r • g₀))`. -/
+/-- Word-level Scheme A signing: on a canonical message word (`isValidMsg P.G₀ d msg`), sample
+nonzero `r ← sampleNonzeroExp` and compute
+`(r • g₀, y • (r • g₀), ((x + m * x * y) % q) • (r • g₀))`; reject non-canonical message words
+with `[]`. -/
 @[expose] noncomputable def clSignWord (P : PairingGroupFamily) (n : ℕ)
-    (sk : WordSecretKey P) (msg : List Bool) : ProbComp (List Bool) := do
+    (sk : WordSecretKey P) (msg : List Bool) : ProbComp (List Bool) :=
   let d := sk.groupParameters
-  let r ← P.G₀.sampleNonzeroExp n d
-  let m := ofBits msg
-  let q := P.G₀.order d
-  let g₀ := P.G₀.encode d (P.G₀.generator d)
-  let aW := P.G₀.smul (d, r, g₀)
-  let bW := P.G₀.smul (d, sk.expY % q, aW)
-  let e := (sk.expX + m * sk.expX * sk.expY) % q
-  let cW := P.G₀.smul (d, e, aW)
-  return encWordSig ⟨aW, bW, cW⟩
+  if isValidMsg P.G₀ d msg then do
+    let r ← P.G₀.sampleNonzeroExp n d
+    let m := ofBits msg
+    let q := P.G₀.order d
+    let g₀ := P.G₀.encode d (P.G₀.generator d)
+    let aW := P.G₀.smul (d, r, g₀)
+    let bW := P.G₀.smul (d, sk.expY % q, aW)
+    let e := (sk.expX + m * sk.expX * sk.expY) % q
+    let cW := P.G₀.smul (d, e, aW)
+    return encWordSig ⟨aW, bW, cW⟩
+  else
+    pure []
 
-/-- Word-level Scheme A signature re-randomization: scale each component by nonzero `t`. -/
-@[expose] noncomputable def clRerandWord (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (sig : List Bool) : ProbComp (List Bool) := do
-  let t ← P.G₀.sampleNonzeroExp n d
+/-- Word-level Scheme A signature re-randomization: on a canonically framed `G₀` signature triple
+`sig`, scale each component by nonzero `t ← sampleNonzeroExp`; reject malformed or non-subgroup
+signature words with `[]`. -/
+@[expose] noncomputable def clRerandWord (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (sig : List Bool) : ProbComp (List Bool) :=
   let ws := clSigDecoder.decode sig
-  return encWordSig ⟨P.G₀.smul (d, t, ws.a), P.G₀.smul (d, t, ws.b), P.G₀.smul (d, t, ws.c)⟩
+  if (encWordSig ws == sig) &&
+      P.isElem₀ (d, ws.a) && P.isElem₀ (d, ws.b) && P.isElem₀ (d, ws.c) then do
+    let t ← P.G₀.sampleNonzeroExp n d
+    return encWordSig ⟨P.G₀.smul (d, t, ws.a), P.G₀.smul (d, t, ws.b), P.G₀.smul (d, t, ws.c)⟩
+  else
+    pure []
 
-/-- Word-level Scheme A pairing verification on `(pk, msg, sig)`. -/
-@[expose] def clVerifyWord (P : DecodablePairingGroupFamily)
+/-- Word-level Scheme A pairing verification on `(pk, msg, sig)`, enforcing canonical `G₁`
+subgroup membership and non-identity on `pk.pubX` and `pk.pubY` as well as canonical `G₀`
+membership and non-identity on `sig.a`. -/
+@[expose] def clVerifyWord (P : BiDecodablePairingGroupFamily)
     (pk : WordPublicKey P.toPairingGroupFamily) (msg sig : List Bool) : Bool :=
   let d := pk.groupParameters
   let ws := clSigDecoder.decode sig
   let g₁ := P.G₁.encode d (P.G₁.generator d)
+  let zero₁ := P.G₁.encode d 0
   let m := ofBits msg
   isValidMsg P.G₀ d msg &&
+    P.isElem₁ (d, pk.pubX) && (pk.pubX != zero₁) &&
+    P.isElem₁ (d, pk.pubY) && (pk.pubY != zero₁) &&
     (encWordSig ws == sig) &&
     P.isElem₀ (d, ws.a) && P.isElem₀ (d, ws.b) && P.isElem₀ (d, ws.c) &&
     (ws.a != P.G₀.encode d 0) &&
@@ -294,7 +325,7 @@ polynomial time. -/
 
 /-- `clRerandWord` is uniformly strict PPT whenever `n`, `d`, and `sig` are computable in
 polynomial time. -/
-@[program_certificate] theorem isPPTOn_clRerandWord (P : PairingGroupFamily)
+@[program_certificate] theorem isPPTOn_clRerandWord (P : DecodablePairingGroupFamily)
     {γ : Type} {encIn : γ ↪ List Bool}
     {n : γ → ℕ} {d : γ → P.G₀.Desc} {sig : γ → List Bool}
     (hn : ComputableInPolyTime n encIn encUnary)
@@ -302,12 +333,15 @@ polynomial time. -/
     (hsig : ComputableInPolyTime sig encIn encBits) :
     IsPPTOn encIn encBits (fun a => clRerandWord P (n a) (d a) (sig a)) := by
   have _ := clSigDecoder.computableInPolyTime
+  have _ : ComputableInPolyTime (fun x => encWordSig (clSigDecoder.decode (sig x)))
+      encIn encBits :=
+    (clSigDecoder.computableInPolyTime.comp hsig).encoding_comp
   realize_ppt [clRerandWord]
 
 /-- `clVerifyWord` is computable in plain polynomial time whenever `pk`, `msg`, and `sig` are
 computable in polynomial time. -/
 @[fun_prop, program_certificate] theorem computableInPolyTime_clVerifyWord
-    (P : DecodablePairingGroupFamily)
+    (P : BiDecodablePairingGroupFamily)
     {γ : Type} {encIn : γ ↪ List Bool}
     {pk : γ → WordPublicKey P.toPairingGroupFamily} {msg sig : γ → List Bool}
     (hpk : ComputableInPolyTime pk encIn (encWordPublicKey P.toPairingGroupFamily))
@@ -319,60 +353,102 @@ computable in polynomial time. -/
 
 /-! ### Correctness, soundness, binding, and statistical unlinkability -/
 
-/-- Word-level verification holds iff `msg` and `sig` decode canonically and satisfy algebraic
-`Params.Verify`. -/
-theorem clVerifyWord_iff_verify (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    (pk : PublicKey (P.G₁.Carrier d)) (msg sig : List Bool) :
-    clVerifyWord P (encodePK P.toPairingGroupFamily d pk) msg sig = true ↔
-      ∃ m σ, decodeMsg P.G₀ d msg = some m ∧ decodeSig P d sig = some σ ∧
-        (toParams P.toPairingGroupFamily d).Verify pk m σ := by
+/-- Word-level verification on an arbitrary `WordPublicKey` holds iff `pk` is the canonical
+encoding of a nonzero public key `(X, Y)` in `G₁`, `msg` and `sig` decode canonically, and
+algebraic `Params.Verify` holds. -/
+theorem clVerifyWord_eq_true_iff (P : BiDecodablePairingGroupFamily)
+    (pk : WordPublicKey P.toPairingGroupFamily) (msg sig : List Bool) :
+    clVerifyWord P pk msg sig = true ↔
+      ∃ pk' : PublicKey (P.G₁.Carrier pk.groupParameters), ∃ m σ,
+        pk = encodePK P.toPairingGroupFamily pk.groupParameters pk' ∧
+        pk'.X ≠ 0 ∧ pk'.Y ≠ 0 ∧
+        decodeMsg P.G₀ pk.groupParameters msg = some m ∧
+        decodeSig P.toDecodablePairingGroupFamily pk.groupParameters sig = some σ ∧
+        (toParams P.toPairingGroupFamily pk.groupParameters).Verify pk' m σ := by
+  rcases pk with ⟨d, xW, yW⟩
   rcases hdec : clSigDecoder.decode sig with ⟨aW, bW, cW⟩
-  simp only [clVerifyWord, encodePK, hdec, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq]
+  simp only [clVerifyWord, hdec, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq]
   constructor
-  · rintro ⟨⟨⟨⟨⟨⟨⟨hvMsg, hframe⟩, haE⟩, hbE⟩, hcE⟩, haNz⟩, hp1⟩, hp2⟩
-    dsimp only [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
-      DecodablePairingGroupFamily.toDecodableG₀] at haE hbE hcE
+  · rintro ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hvMsg, hxE⟩, hxNz⟩, hyE⟩, hyNz⟩, hframe⟩, haE⟩, hbE⟩, hcE⟩, haNz⟩, hp1⟩, hp2⟩
+    dsimp only [BiDecodablePairingGroupFamily.isElem₁, BiDecodablePairingGroupFamily.G₁Dec,
+      DecodablePairingGroupFamily.isElem₀, DecodablePairingGroupFamily.toDecodableG₀,
+      DecodablePrimeOrderGroupFamily.isElem] at hxE hyE haE hbE hcE
+    obtain ⟨X, hx⟩ := Option.isSome_iff_exists.mp hxE
+    obtain ⟨Y, hy⟩ := Option.isSome_iff_exists.mp hyE
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp haE
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp hbE
     obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hcE
+    have hxW : xW = P.G₁.encode d X := P.encode₁_eq_of_decode₁_eq_some hx
+    have hyW : yW = P.G₁.encode d Y := P.encode₁_eq_of_decode₁_eq_some hy
     have haW : aW = P.G₀.encode d a := P.encode_eq_of_decode₀_eq_some ha
     have hbW : bW = P.G₀.encode d b := P.encode_eq_of_decode₀_eq_some hb
     have hcW : cW = P.G₀.encode d c := P.encode_eq_of_decode₀_eq_some hc
-    refine ⟨(ofBits msg : ZMod (P.G₀.order d)), ⟨a, b, c⟩, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [decodeMsg, hvMsg]
-    · simp [decodeSig, hdec, hframe, ha, hb, hc]
-    · intro h0; exact haNz (haW.trans (congrArg (P.G₀.encode d) h0))
-    · rw [haW, hbW, P.pairEncoded_encode, P.pairEncoded_encode] at hp1
+    refine ⟨⟨X, Y⟩, (ofBits msg : ZMod (P.G₀.order d)), ⟨a, b, c⟩,
+      by simp [encodePK, hxW, hyW],
+      fun h0 => hxNz (hxW.trans (congrArg (P.G₁.encode d) h0)),
+      fun h0 => hyNz (hyW.trans (congrArg (P.G₁.encode d) h0)),
+      by simp [decodeMsg, hvMsg], by simp [decodeSig, hdec, hframe, ha, hb, hc],
+      fun h0 => haNz (haW.trans (congrArg (P.G₀.encode d) h0)), ?_, ?_⟩
+    · rw [haW, hbW, hyW, P.pairEncoded_encode, P.pairEncoded_encode] at hp1
       exact P.GT.encode_injective d hp1
-    · rw [haW, hbW, hcW, P.G₀.smul_encode, P.G₀.add_encode, P.pairEncoded_encode,
+    · rw [haW, hbW, hcW, hxW, P.G₀.smul_encode, P.G₀.add_encode, P.pairEncoded_encode,
         P.pairEncoded_encode] at hp2
       exact P.GT.encode_injective d hp2
-  · rintro ⟨m, ⟨a, b, c⟩, hm, hσ, haNz, hp1, hp2⟩
+  · rintro ⟨⟨X, Y⟩, m, ⟨a, b, c⟩, hpk, hX, hY, hm, hσ, haNz, hp1, hp2⟩
+    cases hpk
     have hvMsg : isValidMsg P.G₀ d msg = true := by
       simp only [decodeMsg] at hm; split_ifs at hm with hv; exact hv
     have hmEq : (ofBits msg : ZMod (P.G₀.order d)) = m := by
       simp only [decodeMsg, hvMsg, ↓reduceIte, Option.some.injEq] at hm; exact hm
     have hsigEq : sig = encodeSig P.toPairingGroupFamily d ⟨a, b, c⟩ :=
-      encodeSig_eq_of_decodeSig_eq_some P d hσ
+      encodeSig_eq_of_decodeSig_eq_some P.toDecodablePairingGroupFamily d hσ
     have htrip : WordSig.mk aW bW cW =
         ⟨P.G₀.encode d a, P.G₀.encode d b, P.G₀.encode d c⟩ := by
       rw [← hdec, hsigEq, encodeSig, clSigDecoder.decode_enc]
     obtain ⟨rfl, rfl, rfl⟩ := WordSig.mk.inj htrip
-    refine ⟨⟨⟨⟨⟨⟨⟨hvMsg, hsigEq.symm⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
-    · simp [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
-        DecodablePairingGroupFamily.toDecodableG₀, P.decode₀_encode]
-    · simp [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
-        DecodablePairingGroupFamily.toDecodableG₀, P.decode₀_encode]
-    · simp [DecodablePairingGroupFamily.isElem₀, DecodablePrimeOrderGroupFamily.isElem,
-        DecodablePairingGroupFamily.toDecodableG₀, P.decode₀_encode]
-    · intro h0; exact haNz (P.G₀.encode_injective d h0)
+    refine ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hvMsg, P.G₁Dec.isElem_encode d X⟩, fun h0 => hX (P.G₁.encode_injective d h0)⟩,
+      P.G₁Dec.isElem_encode d Y⟩, fun h0 => hY (P.G₁.encode_injective d h0)⟩, hsigEq.symm⟩,
+      P.toDecodableG₀.isElem_encode d a⟩, P.toDecodableG₀.isElem_encode d b⟩,
+      P.toDecodableG₀.isElem_encode d c⟩, fun h0 => haNz (P.G₀.encode_injective d h0)⟩, ?_⟩, ?_⟩
     · rw [P.pairEncoded_encode, P.pairEncoded_encode]; exact congrArg (P.GT.encode d) hp1
     · rw [P.G₀.smul_encode, P.G₀.add_encode, P.pairEncoded_encode, P.pairEncoded_encode, hmEq]
       exact congrArg (P.GT.encode d) hp2
 
-/-- `clSignWord` outputs the exact encoding of algebraic `sign` with base `r • g₀`. -/
+/-- Word-level verification on an encoded public key holds iff both key components are nonzero and
+`msg` and `sig` decode canonically and satisfy algebraic `Params.Verify`. -/
+theorem clVerifyWord_iff_verify (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (pk : PublicKey (P.G₁.Carrier d)) (msg sig : List Bool) :
+    clVerifyWord P (encodePK P.toPairingGroupFamily d pk) msg sig = true ↔
+      pk.X ≠ 0 ∧ pk.Y ≠ 0 ∧
+        ∃ m σ, decodeMsg P.G₀ d msg = some m ∧
+          decodeSig P.toDecodablePairingGroupFamily d sig = some σ ∧
+          (toParams P.toPairingGroupFamily d).Verify pk m σ := by
+  rw [clVerifyWord_eq_true_iff]
+  constructor
+  · rintro ⟨pk', m, σ, hpk, hX, hY, hm, hσ, hv⟩
+    change PublicKey (P.G₁.Carrier d) at pk'
+    have hXeq : pk.X = pk'.X := P.G₁.encode_injective d (congrArg WordPublicKey.pubX hpk)
+    have hYeq : pk.Y = pk'.Y := P.G₁.encode_injective d (congrArg WordPublicKey.pubY hpk)
+    have hpeq : pk' = pk := by
+      rcases pk with ⟨X, Y⟩
+      rcases pk' with ⟨X', Y'⟩
+      exact congrArg₂ PublicKey.mk hXeq.symm hYeq.symm
+    subst hpeq
+    exact ⟨hX, hY, m, σ, hm, hσ, hv⟩
+  · rintro ⟨hX, hY, m, σ, hm, hσ, hv⟩
+    exact ⟨pk, m, σ, rfl, hX, hY, hm, hσ, hv⟩
+
+/-- `clSignWord` rejects non-canonical message words with `pure []`. -/
+theorem clSignWord_eq_pure_nil_of_invalid (P : PairingGroupFamily) (n : ℕ)
+    (sk : WordSecretKey P) (msg : List Bool)
+    (hmsg : isValidMsg P.G₀ sk.groupParameters msg = false) :
+    clSignWord P n sk msg = pure [] := by
+  simp [clSignWord, hmsg]
+
+/-- On a canonical message word, `clSignWord` outputs the exact encoding of algebraic `sign` with
+base `r • g₀`. -/
 theorem eval_clSignWord_eq (P : PairingGroupFamily) (n : ℕ) (sk : WordSecretKey P)
-    (msg : List Bool) :
+    (msg : List Bool) (hmsg : isValidMsg P.G₀ sk.groupParameters msg = true) :
     ProbComp.eval (clSignWord P n sk msg) =
       (ProbComp.eval (P.G₀.sampleNonzeroExp n sk.groupParameters)).map fun (r : ℕ) =>
         encodeSig P sk.groupParameters
@@ -381,7 +457,8 @@ theorem eval_clSignWord_eq (P : PairingGroupFamily) (n : ℕ) (sk : WordSecretKe
             (ofBits msg : ZMod (P.G₀.order sk.groupParameters))
             ((r : ZMod (P.G₀.order sk.groupParameters)) •
               P.G₀.generator sk.groupParameters)) := by
-  simp only [clSignWord, ProbComp.eval_bind, ProbComp.eval_pure, ← PMF.bind_pure_comp]
+  simp only [clSignWord, hmsg, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
+    ← PMF.bind_pure_comp]
   congr 1; funext r
   let d := sk.groupParameters
   have ha : P.G₀.smul (d, r, P.G₀.encode d (P.G₀.generator d)) =
@@ -400,10 +477,12 @@ theorem eval_clSignWord_eq (P : PairingGroupFamily) (n : ℕ) (sk : WordSecretKe
     rw [P.G₀.smul_encode, ZMod.natCast_mod]; push_cast; rfl
   simp only [Function.comp_apply, ha, hb, hc, encodeSig, sign, d]
 
-/-- Perfect completeness: every signature produced by `clSignWord` on a canonical message verifies
-under the corresponding public key. -/
-theorem clVerifyWord_clSignWord (P : DecodablePairingGroupFamily) (n : ℕ)
+/-- Perfect completeness: every signature produced by `clSignWord` under nonzero secret exponents
+on a canonical message verifies under the corresponding public key. -/
+theorem clVerifyWord_clSignWord (P : BiDecodablePairingGroupFamily) (n : ℕ)
     (sk : WordSecretKey P.toPairingGroupFamily) (msg : List Bool)
+    (hx : (sk.expX : ZMod (P.G₀.order sk.groupParameters)) ≠ 0)
+    (hy : (sk.expY : ZMod (P.G₀.order sk.groupParameters)) ≠ 0)
     (hmsg : isValidMsg P.G₀ sk.groupParameters msg = true)
     {sig : List Bool}
     (hsig : sig ∈ (ProbComp.eval (clSignWord P.toPairingGroupFamily n sk msg)).support) :
@@ -412,43 +491,116 @@ theorem clVerifyWord_clSignWord (P : DecodablePairingGroupFamily) (n : ℕ)
         ⟨(sk.expX : ZMod (P.G₀.order sk.groupParameters)),
           (sk.expY : ZMod (P.G₀.order sk.groupParameters))⟩)) msg sig = true := by
   have : Fact (P.G₀.order sk.groupParameters).Prime := ⟨P.G₀.prime_order sk.groupParameters⟩
-  rw [eval_clSignWord_eq, PMF.mem_support_map_iff] at hsig
+  rw [eval_clSignWord_eq _ _ _ _ hmsg, PMF.mem_support_map_iff] at hsig
   rcases hsig with ⟨r, hr, rfl⟩
   rw [clVerifyWord_iff_verify]
-  refine ⟨(ofBits msg : ZMod (P.G₀.order sk.groupParameters)), _, by simp [decodeMsg, hmsg],
-    decodeSig_encodeSig P sk.groupParameters _,
+  refine ⟨smul_ne_zero hx (P.G₁.generator_ne_zero sk.groupParameters),
+    smul_ne_zero hy (P.G₁.generator_ne_zero sk.groupParameters),
+    (ofBits msg : ZMod (P.G₀.order sk.groupParameters)), _, by simp [decodeMsg, hmsg],
+    decodeSig_encodeSig P.toDecodablePairingGroupFamily sk.groupParameters _,
     (toParams P.toPairingGroupFamily sk.groupParameters).verify_sign _ _ ?_⟩
   exact smul_ne_zero (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n sk.groupParameters hr)
     (P.G₀.generator_ne_zero sk.groupParameters)
 
+/-- Perfect completeness over `clKeyGenWord`: for every key pair `kp` in the support of
+`clKeyGenWord P nKey d`, every signature produced by `clSignWord` on a canonical message verifies
+under `kp.publicKey`. -/
+theorem clVerifyWord_clSignWord_of_clKeyGenWord (P : BiDecodablePairingGroupFamily)
+    (nKey nSign : ℕ) (d : P.G₀.Desc) {kp : WordKeyPair P.toPairingGroupFamily}
+    (hkp : kp ∈ (ProbComp.eval (clKeyGenWord P.toPairingGroupFamily nKey d)).support)
+    (msg : List Bool) (hmsg : isValidMsg P.G₀ d msg = true) {sig : List Bool}
+    (hsig : sig ∈ (ProbComp.eval
+      (clSignWord P.toPairingGroupFamily nSign kp.secretKey msg)).support) :
+    clVerifyWord P kp.publicKey msg sig = true := by
+  supp_cases hkp [clKeyGenWord] with ⟨x, hx, y, hy, rfl⟩
+  have hpk : (⟨d, P.G₁.smul (d, x, P.G₁.encode d (P.G₁.generator d)),
+        P.G₁.smul (d, y, P.G₁.encode d (P.G₁.generator d))⟩ :
+          WordPublicKey P.toPairingGroupFamily) =
+      encodePK P.toPairingGroupFamily d ((toParams P.toPairingGroupFamily d).publicKey
+        ⟨(x : ZMod (P.G₀.order d)), (y : ZMod (P.G₀.order d))⟩) := by
+    simp [encodePK, toParams, Params.publicKey, P.G₁.smul_encode]
+  rw [hpk]
+  exact clVerifyWord_clSignWord P nSign ⟨d, x, y⟩ msg
+    (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp nKey d hx)
+    (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp nKey d hy) hmsg hsig
+
+/-- `clRerandWord` rejects malformed or non-subgroup signature words (`decodeSig P d sig = none`)
+with `pure []`. -/
+theorem clRerandWord_eq_pure_nil_of_invalid (P : DecodablePairingGroupFamily) (n : ℕ)
+    (d : P.G₀.Desc) (sig : List Bool) (hsig : decodeSig P d sig = none) :
+    clRerandWord P n d sig = pure [] := by
+  have hcond : ((encWordSig (clSigDecoder.decode sig) == sig) &&
+      P.isElem₀ (d, (clSigDecoder.decode sig).a) &&
+      P.isElem₀ (d, (clSigDecoder.decode sig).b) &&
+      P.isElem₀ (d, (clSigDecoder.decode sig).c)) = false := by
+    rw [Bool.eq_false_iff]
+    intro h
+    simp only [Bool.and_eq_true, DecodablePairingGroupFamily.isElem₀,
+      DecodablePairingGroupFamily.toDecodableG₀, DecodablePrimeOrderGroupFamily.isElem,
+      Option.isSome_iff_exists] at h
+    rcases h with ⟨⟨⟨hframe, a, ha⟩, b, hb⟩, c, hc⟩
+    simp only [decodeSig, hframe, ↓reduceIte, ha, hb, hc, reduceCtorEq] at hsig
+  simp only [clRerandWord, hcond]
+  rfl
+
 /-- `clRerandWord` on an encoded signature scales all three components by `t ← sampleNonzeroExp`. -/
-theorem eval_clRerandWord_encodeSig (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+theorem eval_clRerandWord_encodeSig (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
     (σ : Sig (P.G₀.Carrier d)) :
-    ProbComp.eval (clRerandWord P n d (encodeSig P d σ)) =
+    ProbComp.eval (clRerandWord P n d (encodeSig P.toPairingGroupFamily d σ)) =
       (ProbComp.eval (P.G₀.sampleNonzeroExp n d)).map fun (t : ℕ) =>
-        encodeSig P d (rerand (t : ZMod (P.G₀.order d)) σ) := by
-  simp only [clRerandWord, encodeSig, clSigDecoder.decode_enc, ProbComp.eval_bind,
-    ProbComp.eval_pure, ← PMF.bind_pure_comp]
+        encodeSig P.toPairingGroupFamily d (rerand (t : ZMod (P.G₀.order d)) σ) := by
+  have ha : P.isElem₀ (d, P.G₀.encode d σ.a) = true := P.toDecodableG₀.isElem_encode d σ.a
+  have hb : P.isElem₀ (d, P.G₀.encode d σ.b) = true := P.toDecodableG₀.isElem_encode d σ.b
+  have hc : P.isElem₀ (d, P.G₀.encode d σ.c) = true := P.toDecodableG₀.isElem_encode d σ.c
+  simp only [clRerandWord, encodeSig, clSigDecoder.decode_enc, beq_self_eq_true, ha, hb, hc,
+    Bool.and_self, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, ← PMF.bind_pure_comp]
   congr 1; funext t
   simp only [Function.comp_apply, P.G₀.smul_encode, rerand]
 
-/-- Perfect re-randomization invariance: every re-randomized output of an accepted signature is
-still accepted by `clVerifyWord`. -/
-theorem clVerifyWord_clRerandWord (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (pk : PublicKey (P.G₁.Carrier d)) (msg sig : List Bool)
-    (hver : clVerifyWord P (encodePK P.toPairingGroupFamily d pk) msg sig = true)
+/-- Exact verification invariance under `clRerandWord` on any `WordPublicKey`: for every output
+`sig'` in the support of `clRerandWord`, `clVerifyWord P pk msg sig' = clVerifyWord P pk msg sig`
+(accepted signatures remain accepted and rejected words cannot be re-randomized into accepted
+signatures). -/
+theorem clVerifyWord_clRerandWord (P : BiDecodablePairingGroupFamily) (n : ℕ)
+    (pk : WordPublicKey P.toPairingGroupFamily) (msg sig : List Bool)
     {sig' : List Bool}
-    (hsig' : sig' ∈ (ProbComp.eval (clRerandWord P.toPairingGroupFamily n d sig)).support) :
-    clVerifyWord P (encodePK P.toPairingGroupFamily d pk) msg sig' = true := by
+    (hsig' : sig' ∈ (ProbComp.eval
+      (clRerandWord P.toDecodablePairingGroupFamily n pk.groupParameters sig)).support) :
+    clVerifyWord P pk msg sig' = clVerifyWord P pk msg sig := by
+  let d := pk.groupParameters
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  obtain ⟨m, σ, hm, hσ, hv⟩ := (clVerifyWord_iff_verify P d pk msg sig).mp hver
-  have hsigEq := encodeSig_eq_of_decodeSig_eq_some P d hσ
-  rw [hsigEq, eval_clRerandWord_encodeSig, PMF.mem_support_map_iff] at hsig'
-  rcases hsig' with ⟨t, ht, rfl⟩
-  rw [clVerifyWord_iff_verify]
-  exact ⟨m, rerand (t : ZMod (P.G₀.order d)) σ, hm, decodeSig_encodeSig P d _,
-    ((toParams P.toPairingGroupFamily d).verify_rerand_iff
-      (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d ht) pk m σ).mpr hv⟩
+  cases hdec : decodeSig P.toDecodablePairingGroupFamily d sig with
+  | none =>
+    rw [clRerandWord_eq_pure_nil_of_invalid _ _ _ _ hdec, ProbComp.eval_pure,
+      PMF.support_pure, Set.mem_singleton_iff] at hsig'
+    subst hsig'
+    have hnil : clVerifyWord P pk msg [] = false := by
+      simp [clVerifyWord]
+    have hrej : clVerifyWord P pk msg sig = false := by
+      rw [Bool.eq_false_iff]
+      intro hv
+      obtain ⟨_, _, _, _, _, _, _, hσ, _⟩ := (clVerifyWord_eq_true_iff P pk msg sig).mp hv
+      change decodeSig P.toDecodablePairingGroupFamily d sig = some _ at hσ
+      rw [hdec] at hσ
+      cases hσ
+    exact hnil.trans hrej.symm
+  | some σ =>
+    have hsigEq := encodeSig_eq_of_decodeSig_eq_some P.toDecodablePairingGroupFamily d hdec
+    rw [hsigEq, eval_clRerandWord_encodeSig, PMF.mem_support_map_iff] at hsig'
+    rcases hsig' with ⟨t, ht, rfl⟩
+    have htNz := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d ht
+    rw [hsigEq, Bool.eq_iff_iff, clVerifyWord_eq_true_iff, clVerifyWord_eq_true_iff]
+    constructor <;> rintro ⟨pk', m, σ', hpk, hX, hY, hm, hσ', hv⟩
+    · obtain rfl :=
+        Option.some.inj ((decodeSig_encodeSig P.toDecodablePairingGroupFamily d _).symm.trans hσ')
+      exact ⟨pk', m, σ, hpk, hX, hY, hm,
+        decodeSig_encodeSig P.toDecodablePairingGroupFamily d _,
+        ((toParams P.toPairingGroupFamily d).verify_rerand_iff htNz pk' m σ).mp hv⟩
+    · obtain rfl :=
+        Option.some.inj ((decodeSig_encodeSig P.toDecodablePairingGroupFamily d _).symm.trans hσ')
+      exact ⟨pk', m, rerand (t : ZMod (P.G₀.order d)) σ, hpk, hX, hY, hm,
+        decodeSig_encodeSig P.toDecodablePairingGroupFamily d _,
+        ((toParams P.toPairingGroupFamily d).verify_rerand_iff htNz pk' m σ).mpr hv⟩
 
 /-- Non-degeneracy of `(toParams P d).pair _ g₂` on `P.G₀.Carrier d`. -/
 private theorem pair_right_g₂_zero (P : PairingGroupFamily) (d : P.G₀.Desc)
@@ -456,43 +608,76 @@ private theorem pair_right_g₂_zero (P : PairingGroupFamily) (d : P.G₀.Desc)
     (hu : (toParams P d).pair u (toParams P d).g₂ = 0) : u = 0 :=
   P.pair_right_generator_injective d (by simpa [toParams] using hu)
 
-/-- Message binding for word-level verification under nonzero secret exponents `x, y`. -/
-theorem clVerifyWord_message_binding (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    {sk : SecretKey (P.G₀.order d)} (hx : sk.x ≠ 0) (hy : sk.y ≠ 0)
-    {msg₁ msg₂ sig : List Bool}
-    (h₁ : clVerifyWord P (encodePK P.toPairingGroupFamily d
-      ((toParams P.toPairingGroupFamily d).publicKey sk)) msg₁ sig = true)
-    (h₂ : clVerifyWord P (encodePK P.toPairingGroupFamily d
-      ((toParams P.toPairingGroupFamily d).publicKey sk)) msg₂ sig = true) :
+/-- Canonical `G₁` public-key encoding is injective, and every encoded `G₁` public key is realized
+by a secret key `(x, y)`. -/
+private theorem eq_and_exists_secretKey_of_encodePK (P : PairingGroupFamily)
+    (pk : WordPublicKey P) {pk₁ pk₂ : PublicKey (P.G₁.Carrier pk.groupParameters)}
+    (h₁ : pk = encodePK P pk.groupParameters pk₁)
+    (h₂ : pk = encodePK P pk.groupParameters pk₂) :
+    pk₁ = pk₂ ∧
+      ∃ sk : SecretKey (P.G₀.order pk.groupParameters),
+        pk₁ = (toParams P pk.groupParameters).publicKey sk := by
+  let d := pk.groupParameters
+  have hX := P.G₁.encode_injective d (congrArg WordPublicKey.pubX (h₁.symm.trans h₂))
+  have hY := P.G₁.encode_injective d (congrArg WordPublicKey.pubY (h₁.symm.trans h₂))
+  obtain ⟨x, hx⟩ := P.G₁.toFamily.smul_generator_surjective d pk₁.X
+  obtain ⟨y, hy⟩ := P.G₁.toFamily.smul_generator_surjective d pk₁.Y
+  rcases pk₁ with ⟨X₁, Y₁⟩
+  rcases pk₂ with ⟨X₂, Y₂⟩
+  exact ⟨congrArg₂ PublicKey.mk hX hY, ⟨x, y⟩, congrArg₂ PublicKey.mk hx.symm hy.symm⟩
+
+/-- Unconditional message binding for word-level verification on any `WordPublicKey` (including
+adversarially chosen public keys): canonical `G₁` membership and non-identity checks on `pubX` and
+`pubY` guarantee that no single signature word verifies under two distinct messages. -/
+theorem clVerifyWord_message_binding (P : BiDecodablePairingGroupFamily)
+    (pk : WordPublicKey P.toPairingGroupFamily) {msg₁ msg₂ sig : List Bool}
+    (h₁ : clVerifyWord P pk msg₁ sig = true)
+    (h₂ : clVerifyWord P pk msg₂ sig = true) :
     msg₁ = msg₂ := by
+  let d := pk.groupParameters
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  obtain ⟨m₁, σ₁, hm₁, hσ₁, hv₁⟩ := (clVerifyWord_iff_verify P d _ msg₁ sig).mp h₁
-  obtain ⟨m₂, σ₂, hm₂, hσ₂, hv₂⟩ := (clVerifyWord_iff_verify P d _ msg₂ sig).mp h₂
+  obtain ⟨pk₁, m₁, σ₁, hpk₁, hX₁, hY₁, hm₁, hσ₁, hv₁⟩ :=
+    (clVerifyWord_eq_true_iff P pk msg₁ sig).mp h₁
+  obtain ⟨pk₂, m₂, σ₂, hpk₂, _, _, hm₂, hσ₂, hv₂⟩ :=
+    (clVerifyWord_eq_true_iff P pk msg₂ sig).mp h₂
+  obtain ⟨hpkEq, ⟨x, y⟩, hpkDef⟩ :=
+    eq_and_exists_secretKey_of_encodePK P.toPairingGroupFamily pk hpk₁ hpk₂
   have hσEq : σ₁ = σ₂ := Option.some.inj (hσ₁.symm.trans hσ₂)
+  subst hpkEq
   subst hσEq
+  have hx : x ≠ 0 := fun h0 => hX₁ (by rw [hpkDef, Params.publicKey, h0, zero_smul])
+  have hy : y ≠ 0 := fun h0 => hY₁ (by rw [hpkDef, Params.publicKey, h0, zero_smul])
+  rw [hpkDef] at hv₁ hv₂
   obtain ⟨_, hsign⟩ := ((toParams P.toPairingGroupFamily d).verify_iff_eq_sign
-    (pair_right_g₂_zero P.toPairingGroupFamily d) sk m₁ σ₁).mp hv₁
+    (pair_right_g₂_zero P.toPairingGroupFamily d) ⟨x, y⟩ m₁ σ₁).mp hv₁
   rw [hsign] at hv₂
   have hmEq : m₂ = m₁ := (toParams P.toPairingGroupFamily d).eq_of_verify_sign
     (pair_right_g₂_zero P.toPairingGroupFamily d) hx hy hv₂
   exact decodeMsg_injective P.G₀ d hm₁ (hmEq ▸ hm₂)
 
-/-- Statistical unlinkability: re-randomizing any two accepted signatures on `msg` yields
-distributions within statistical distance `2 / 2 ^ n`. -/
-theorem closeTo_clRerandWord_unlinkable (P : DecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (sk : SecretKey (P.G₀.order d)) (msg sig₁ sig₂ : List Bool)
-    (h₁ : clVerifyWord P (encodePK P.toPairingGroupFamily d
-      ((toParams P.toPairingGroupFamily d).publicKey sk)) msg sig₁ = true)
-    (h₂ : clVerifyWord P (encodePK P.toPairingGroupFamily d
-      ((toParams P.toPairingGroupFamily d).publicKey sk)) msg sig₂ = true) :
-    CloseTo (ProbComp.eval (clRerandWord P.toPairingGroupFamily n d sig₁))
-      (ProbComp.eval (clRerandWord P.toPairingGroupFamily n d sig₂)) (2 / 2 ^ n : ℝ≥0) := by
+/-- Statistical unlinkability on any `WordPublicKey`: re-randomizing any two accepted signatures on
+`msg` under `pk` yields distributions within statistical distance `2 / 2 ^ n`. -/
+theorem closeTo_clRerandWord_unlinkable (P : BiDecodablePairingGroupFamily) (n : ℕ)
+    (pk : WordPublicKey P.toPairingGroupFamily) (msg sig₁ sig₂ : List Bool)
+    (h₁ : clVerifyWord P pk msg sig₁ = true)
+    (h₂ : clVerifyWord P pk msg sig₂ = true) :
+    CloseTo (ProbComp.eval (clRerandWord P.toDecodablePairingGroupFamily n pk.groupParameters sig₁))
+      (ProbComp.eval (clRerandWord P.toDecodablePairingGroupFamily n pk.groupParameters sig₂))
+      (2 / 2 ^ n : ℝ≥0) := by
+  let d := pk.groupParameters
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  obtain ⟨m₁, σ₁, hm₁, hσ₁, hv₁⟩ := (clVerifyWord_iff_verify P d _ msg sig₁).mp h₁
-  obtain ⟨m₂, σ₂, hm₂, hσ₂, hv₂⟩ := (clVerifyWord_iff_verify P d _ msg sig₂).mp h₂
+  obtain ⟨pk₁, m₁, σ₁, hpk₁, _, _, hm₁, hσ₁, hv₁⟩ :=
+    (clVerifyWord_eq_true_iff P pk msg sig₁).mp h₁
+  obtain ⟨pk₂, m₂, σ₂, hpk₂, _, _, hm₂, hσ₂, hv₂⟩ :=
+    (clVerifyWord_eq_true_iff P pk msg sig₂).mp h₂
+  obtain ⟨hpkEq, sk, hpkDef⟩ :=
+    eq_and_exists_secretKey_of_encodePK P.toPairingGroupFamily pk hpk₁ hpk₂
+  subst hpkEq
+  rw [hpkDef] at hv₁ hv₂
   have hmEq : m₁ = m₂ := Option.some.inj (hm₁.symm.trans hm₂)
   subst hmEq
-  rw [encodeSig_eq_of_decodeSig_eq_some P d hσ₁, encodeSig_eq_of_decodeSig_eq_some P d hσ₂,
+  rw [encodeSig_eq_of_decodeSig_eq_some P.toDecodablePairingGroupFamily d hσ₁,
+    encodeSig_eq_of_decodeSig_eq_some P.toDecodablePairingGroupFamily d hσ₂,
     eval_clRerandWord_encodeSig, eval_clRerandWord_encodeSig]
   have hstep : ∀ σ : Sig (P.G₀.Carrier d),
       CloseTo ((ProbComp.eval (P.G₀.sampleNonzeroExp n d)).map
@@ -514,5 +699,31 @@ theorem closeTo_clRerandWord_unlinkable (P : DecodablePairingGroupFamily) (n : �
       ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
     rw [← ENNReal.coe_add, ← add_div, one_add_one_eq_two]
   exact hsum ▸ htri
+
+-- Inline boundary and non-vacuity witnesses: non-canonical message `[false]` and empty word `[]`
+-- are rejected by `clSignWord` and `clRerandWord`, whereas canonical `encNat 0` verifies across
+-- the full `clKeyGenWord` and `clRerandWord` supports.
+private example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
+    (sk : WordSecretKey P.toPairingGroupFamily) (hsk : sk.groupParameters = d) :
+    clSignWord P.toPairingGroupFamily n sk [false] = pure [] ∧
+      clRerandWord P.toDecodablePairingGroupFamily n d [] = pure [] := by
+  have hmsg : isValidMsg P.G₀ sk.groupParameters [false] = false := by
+    rw [hsk]; simp [isValidMsg, ofBits, encNat]
+  have hsig : decodeSig P.toDecodablePairingGroupFamily d [] = none := by
+    simp [decodeSig]
+  exact ⟨clSignWord_eq_pure_nil_of_invalid _ _ _ _ hmsg,
+    clRerandWord_eq_pure_nil_of_invalid _ _ _ _ hsig⟩
+
+private example (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
+    ∃ kp ∈ (ProbComp.eval (clKeyGenWord P.toPairingGroupFamily n d)).support,
+      ∃ sig ∈ (ProbComp.eval
+          (clSignWord P.toPairingGroupFamily n kp.secretKey (encNat 0))).support,
+        clVerifyWord P kp.publicKey (encNat 0) sig = true := by
+  obtain ⟨kp, hkp⟩ := (ProbComp.eval (clKeyGenWord P.toPairingGroupFamily n d)).support_nonempty
+  obtain ⟨sig, hsig⟩ :=
+    (ProbComp.eval (clSignWord P.toPairingGroupFamily n kp.secretKey (encNat 0))).support_nonempty
+  have hmsg : isValidMsg P.G₀ d (encNat 0) = true := by
+    simp [isValidMsg, ofBits, (P.G₀.prime_order d).pos]
+  exact ⟨kp, hkp, sig, hsig, clVerifyWord_clSignWord_of_clKeyGenWord P n n d hkp _ hmsg hsig⟩
 
 end Cslib.Crypto.CamenischLysyanskayaSig

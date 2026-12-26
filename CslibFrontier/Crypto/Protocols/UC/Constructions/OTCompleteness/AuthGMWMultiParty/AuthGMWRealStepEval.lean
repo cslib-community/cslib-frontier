@@ -854,7 +854,7 @@ private theorem simPairBackdoor_of_corrupt {n : ℕ} (κ : ℕ) (C : Finset (Fin
       repeat' (first | exact ⟨_, rfl, rfl⟩ | split)
   | _ =>
     refine ⟨rfl, ?_⟩
-    dsimp only [HComMulState.stepBackdoor]
+    dsimp only [HComMulState.stepBackdoor, HComMulState.abortMulSlot]
     repeat' (first | exact ⟨_, rfl, rfl⟩ | split)
 
 private theorem simPairRouted_of_corrupt {n : ℕ} (κ : ℕ) (C : Finset (Fin n))
@@ -983,7 +983,8 @@ theorem eval_exec_authGMW_allCorrupt {n : ℕ} (cap : ℕ → ℕ) (κ : ℕ) {C
     symm
     exact (congrArg (fun d : PMF (IdealState n) => d.bind μ) (eval_ideal_init cap κ C)).trans
       (PMF.pure_bind _ _)
-  · have hst' : st = (initState n κ (cap κ) C, ({ cap := cap κ } : AuthGMWState n)) :=
+  · have hst' : st = (initState n κ (cap κ) C,
+        ({ cap := cap κ, canAbort := decide C.Nonempty } : AuthGMWState n)) :=
       (PMF.mem_support_pure_iff _ _).mp (eval_ideal_init cap κ C ▸ hst)
     subst hst'
     exact fun _ => rfl
