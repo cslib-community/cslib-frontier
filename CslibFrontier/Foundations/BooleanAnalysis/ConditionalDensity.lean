@@ -18,8 +18,9 @@ import Mathlib.Tactic.Positivity
 The marginal density on a coordinate pattern is the average over its completions.
 Conditioning on the pattern divides the restricted density by this average.
 We verify both formulas by testing against arbitrary real functions. With a
-nonnegative density of mean one, these give the usual expectations of the marginal
-and conditional laws. The identities also apply to unnormalized weights.
+nonnegative density of mean one, these give the usual marginal expectation and,
+for a pattern of positive mass, the conditional expectation.
+The identities also apply to unnormalized weights.
 
 ## Main results
 
@@ -55,15 +56,16 @@ theorem expect_coordinateMarginal_mul (φ : (ι → Bool) → ℝ) (s : ι → B
     simp [completePattern, i.property]
   rw [h]
 
-/-- A pattern's probability mass is its marginal density divided by the number of patterns. -/
+/-- A pattern's weighted mass is its marginal weight divided by the number of patterns.
+For nonnegative weights of mean one, this is the probability of the pattern. -/
 theorem expect_ite_pattern_eq (φ : (ι → Bool) → ℝ) (s : ι → Bool)
     (z : {i // s i = true} → Bool) :
     (𝔼 x, if (fun i => x i) = z then φ x else 0) =
       coordinateMarginal φ s z / 2 ^ Fintype.card {i // s i = true} := by
   have h := expect_coordinateMarginal_mul φ s (fun y => if y = z then 1 else 0)
   simp only [mul_ite, mul_one, mul_zero] at h
-  rw [← h, Fintype.expect_eq_sum_div_card, sum_ite_eq', ite_eq_left (mem_univ z),
-    Fintype.card_fun, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
+  rw [← h, Fintype.expect_ite_eq']
+  simp [NNRat.smul_def, div_eq_inv_mul]
 
 /-- Nonnegative weights give nonnegative marginal densities. -/
 theorem coordinateMarginal_nonneg {φ : (ι → Bool) → ℝ} (hφ : ∀ x, 0 ≤ φ x)
@@ -86,7 +88,8 @@ theorem conditionalDensity_nonneg_and_expect_eq_one {φ : (ι → Bool) → ℝ}
 /-- **Conditional density** [O'Donnell, Exercise 3.29(b)][ODonnell2014]. On the free
 coordinates the density is the restricted density divided by the marginal density.
 The right side tests the conditional law by dividing the weighted sum on the event
-by its probability. The ratio is a probability law when the event has positive mass. -/
+by its weighted mass. For nonnegative weights and a positive marginal density, the
+ratio gives expectation under the conditional probability law. -/
 theorem expect_conditionalDensity_mul (φ : (ι → Bool) → ℝ) (s : ι → Bool)
     (z : {i // s i = true} → Bool)
     (g : (ι → Bool) → ℝ) :

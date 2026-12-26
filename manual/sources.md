@@ -3589,7 +3589,10 @@ Ka Wong Chong, Yijie Han and Tak Wah Lam.
 "Concurrent threads and optimal parallel minimum spanning trees algorithm."
 *Journal of the ACM* 48(2), 297–323, 2001 (bibliography key `ChongHanLam2001`).
 DOI: [10.1145/375827.375847](https://doi.org/10.1145/375827.375847).
-Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+§2 (pp. 300–302) and the Appendix (pp. 320–321) of the journal version were checked against the development below.
+[LightestLeavingEdge.lean](../CslibFrontier/Foundations/Combinatorics/Multigraph/LightestLeavingEdge.lean) formalizes their graph statements: Lemmas 2.1 and 2.2 (p. 300), the stages of procedure Iterative-MST and their invariant (p. 301), Lemma 2.3 (p. 302) and the Claim of the Appendix (p. 320).
+The results are stated for multigraphs that need not be connected, Lemma 2.3 for a vertex subset of a tree where the paper has a connected subtree, and the Claim both for connections in the graph and for connections by the tree's own edges.
+Not formalized: the running times stated in §2 (p. 301), the concurrent threads of §3 to §5, the schedule of §3.2, and the time and processor bounds of §6.
 Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
 <a id="choukumarsolomon2019"></a>
@@ -10303,8 +10306,13 @@ Read on 2026-11-21: §5.4, p. 125, Proposition 5.24 (the indicator `f` of a subc
 [Subcube](../CslibFrontier/Foundations/BooleanAnalysis/Subcube.lean) proves the Fourier coefficients of a subcube indicator (`fourierCoeff_ite_forall_mem_eq`) and the degree-one weight (`levelWeight_one_ite_forall_mem_eq`); the density is `expect_ite_forall_mem_eq` in [AgreeExpect](../CslibFrontier/Foundations/Data/BitString/AgreeExpect.lean).
 Both hold for every codimension, `k = 0` included, and `W¹` is `levelWeight 1` of [LevelWeight](../CslibFrontier/Foundations/BooleanAnalysis/LevelWeight.lean), the book's sum of the squared coefficients on singletons.
 §3.6, p. 86, Exercise 3.9, which bounds the largest absolute Fourier coefficient by the mean absolute value of the function and the largest absolute value of the function by the sum of the absolute Fourier coefficients; [Fourier](../CslibFrontier/Foundations/BooleanAnalysis/Fourier.lean) proves them as `abs_fourierCoeff_le_expect_abs` and `abs_le_sum_abs_fourierCoeff`, the second from `abs_sum_mul_chi_le` for any combination of characters.
+Exercise 3.13, p. 86 (arXiv:2105.10386v1), concerns the spectral norm of a non-affine set's indicator.
+[AffineSupport](../CslibFrontier/Foundations/BooleanAnalysis/AffineSupport.lean) constructs a four-point affine plane meeting the set in three points, then proves the signed density test and the lower bound `3/2`.
+The book defines affine subspaces as cosets (p. 72), so the printed hypothesis admits the empty set, whose indicator has norm zero.
+Mathlib includes the empty set among affine subspaces and thus supplies the necessary nonemptiness correction.
 Exercise 3.15, pp. 86–87, the uncertainty principle: for nonzero `f`, the fractional sparsity `Pr_x[f(x) ≠ 0]` times the Fourier sparsity, which is the number of nonzero coefficients (Definition 3.9, p. 72; List of Notation, p. xviii), is at least `1`.
-[UncertaintyPrinciple](../CslibFrontier/Foundations/BooleanAnalysis/UncertaintyPrinciple.lean) states it in this form, with `sparsity(f)` as the density `dens {x | f x ≠ 0}`, derives the form multiplied by `2 ^ n` with both factors counts, and proves it from the two bounds of Exercise 3.9 instead of through parts (a)–(c); part (d), the equality cases, is not formalized.
+[UncertaintyPrinciple](../CslibFrontier/Foundations/BooleanAnalysis/UncertaintyPrinciple.lean) proves both moment bounds with the first absolute moment left explicit, then cancels its positive square to give both density and counting forms of the inequality.
+[AffineSupport](../CslibFrontier/Foundations/BooleanAnalysis/AffineSupport.lean) proves part (d) in both directions, characterizing equality by affine support with values there given by a scalar multiple of a character.
 The §3.6 notes, p. 91, credit the uncertainty principle to Matolcsi and Szűcs (1973) (the book's reference [MS73]), and the module docstring credits them.
 Read on 2026-11-22: §2.4, p. 56, Proposition 2.51 (`d/dρ Stab_ρ[f]` is `W¹[f]` at `ρ = 0` and `I[f]` at `ρ = 1`, with the restatement `d/dδ NS_δ[f] = I[f]` at `δ = 0` for Boolean `f`); p. 57, Definition 2.52 (stable influences, for `ρ ∈ [0, 1]`) and Fact 2.53 (`I^{(ρ)}[f] = d/dρ Stab_ρ[f] = Σ_k k ρ^{k−1} W^k[f]`).
 In [StableInfluence](../CslibFrontier/Foundations/BooleanAnalysis/StableInfluence.lean), `hasDerivAt_noiseStability` proves the derivative half of Fact 2.53 at every real `ρ`, the Fourier half being `totalStableInfluence_eq_sum` summed over sets rather than degrees; `hasDerivAt_noiseStability_zero` and `hasDerivAt_noiseStability_one` are the two identities of Proposition 2.51.
