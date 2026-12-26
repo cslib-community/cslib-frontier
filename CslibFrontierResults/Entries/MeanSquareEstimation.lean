@@ -36,6 +36,13 @@ register_result "mean-square-estimation" where
     Cslib.Probability.exists_forall_affineError_le,
     Cslib.Probability.forall_affineError_le_iff_eq
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-170 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 58ef646f4e against the page \
+    images of Section 4.2 and Problem 4.4. The later commit changes a docstring and this entry's \
+    text. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23019#issuecomment-8104638747"
   scope := "Random vectors with finite second moments; a finite measure for the conditional \
     expectation and a probability measure for affine estimates. The conditional expectation has \
     the least mean squared error among all functions of the observations. A linear estimate is \
@@ -45,4 +52,5 @@ register_result "mean-square-estimation" where
     linear and affine estimates always exist. For jointly Gaussian vectors with measurable \
     observations the conditional expectation is the affine estimate given by any solution of the \
     normal equations for covariances. Beyond the source: Theorem 4.2.2 is an equivalence also for \
-    a singular autocorrelation matrix, and Theorem 4.2.3 is an equivalence."
+    a singular autocorrelation matrix, Theorem 4.2.3 is an equivalence, and best estimates exist \
+    for singular matrices."
