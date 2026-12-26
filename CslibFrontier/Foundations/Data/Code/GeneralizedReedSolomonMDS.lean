@@ -99,6 +99,26 @@ theorem parityCheckCode_grsParityCheck (hk : k ≤ N) (hα : Function.Injective 
   simp only [Pi.mul_apply]
   field_simp [hw i, hv i]
 
+/-- With distinct locators and nonzero multipliers, at least as many check rows as
+coordinates force the GRS kernel to be zero. -/
+theorem parityCheckCode_grsParityCheck_eq_bot {N r : ℕ} {α v : Fin N → F}
+    (hα : Function.Injective α) (hv : ∀ i, v i ≠ 0) (hr : N ≤ r) :
+    parityCheckCode (grsParityCheck α v r) = ⊥ := by
+  have h0 := parityCheckCode_grsParityCheck (k := 0) (Nat.zero_le N) hα hv
+  rw [Nat.sub_zero] at h0
+  refine eq_bot_iff.2 fun c hc => ?_
+  have hc' : c ∈ parityCheckCode (grsParityCheck α v N) :=
+    mem_parityCheckCode_grsParityCheck.2 fun j hj =>
+      mem_parityCheckCode_grsParityCheck.1 hc j (by omega)
+  rw [h0, mem_generalizedReedSolomon] at hc'
+  obtain ⟨x, hx, rfl⟩ := hc'
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.1 hx
+  have : p = 0 := by
+    by_contra h
+    exact absurd hp (not_lt.2 (by exact_mod_cast zero_le_degree_iff.2 h))
+  funext i
+  simp [this]
+
 /-- **GRS codes are MDS** [Roth2006], Proposition 5.1 (p. 148). With distinct code locators,
 nonzero column multipliers and `1 ≤ k ≤ n`, the code with Roth's canonical parity-check matrix
 (5.1) has dimension `k` and minimum distance `n - k + 1`. -/
@@ -180,12 +200,19 @@ private theorem nodalWeight_primitive (hN : N = Fintype.card F - 1) (hα : Funct
 
 /-- The dual of a primitive GRS code in Roth's parity-check convention has multipliers
 equal to the locators divided by the original multipliers [Roth2006], Example 5.1. -/
-theorem orthogonal_grsParityCheck_primitive (hk : k ≤ N) (hN : N = Fintype.card F - 1)
+theorem orthogonal_grsParityCheck_primitive (hN : N = Fintype.card F - 1)
     (hα : Function.Injective α) (hα0 : ∀ i, α i ≠ 0) (hv : ∀ i, v i ≠ 0) :
     Cslib.BitString.orthogonal (parityCheckCode (grsParityCheck α v (N - k))) =
       parityCheckCode (grsParityCheck α (fun i => α i / v i) k) := by
-  have hParity := parityCheckCode_grsParityCheck (Nat.sub_le N k) hα
-    (fun i => div_ne_zero (hα0 i) (hv i))
+  have hDiv (i : Fin N) : α i / v i ≠ 0 := div_ne_zero (hα0 i) (hv i)
+  by_cases hk : N < k
+  · rw [Nat.sub_eq_zero_of_le hk.le, orthogonal_parityCheckCode,
+      parityCheckCode_grsParityCheck_eq_bot hα hDiv hk.le]
+    refine eq_bot_iff.mpr ?_
+    rintro _ ⟨x, rfl⟩
+    rw [Subsingleton.elim x 0, map_zero]
+    exact Submodule.zero_mem _
+  have hParity := parityCheckCode_grsParityCheck (Nat.sub_le N k) hα hDiv
   rw [show N - (N - k) = k by omega] at hParity
   rw [orthogonal_parityCheckCode, range_transpose_grsParityCheck, hParity]
   have hMultiplier (i : Fin N) : Lagrange.nodalWeight univ α i / (α i / v i) = -v i := by
@@ -209,7 +236,7 @@ private example :
   have hα0 : ∀ i, α i ≠ 0 := by decide
   simpa only [Pi.one_apply, div_one] using
     (orthogonal_grsParityCheck_primitive (α := α) (v := 1) (k := 1)
-      (by decide) (by decide) hα hα0 (fun _ => one_ne_zero))
+      (by decide) hα hα0 (fun _ => one_ne_zero))
 
 end Primitive
 
