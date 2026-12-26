@@ -669,6 +669,14 @@ register_result "cairo-hunsberger-rizzi-upper-case-reduction" where
     Cslib.Algorithms.TemporalNetworks.STNU.IsLowerConsistent.exists_isReduced,
     Cslib.Algorithms.TemporalNetworks.STNU.IsDynamic.le_of_reductionEdge
   ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-26, at commit 91dcb6e9c40097081259f785e7504dd19f326121, \
+    recorded on #23011 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23011#issuecomment-8104091520). \
+    It compared the rules, the definitions and the theorems with Table 3, Propositions 1 to 3 and \
+    Theorem 1 of the source, and the order of rounds with Algorithm 1. It read the long proofs \
+    for structure only."
   scope := "Finitely many time-points, instantaneous reaction, positive least durations, \
     distinct contingent time-points for distinct links, and times in any linearly ordered \
     commutative group (the source has the reals). Activation time-points are executable, which \
