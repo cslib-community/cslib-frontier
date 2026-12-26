@@ -70,19 +70,23 @@ private theorem sum_subsets_card [Fintype κ] [DecidableEq κ] (d : ℕ) (f : �
   rw [Finset.sum_congr rfl fun t ht => congrArg f (Finset.mem_powersetCard.mp ht).2,
     Finset.sum_const, Finset.card_powersetCard, nsmul_eq_mul, mul_comm]
 
+private theorem subset_fiber_eq_rectangle_rectInter (X : Set ι)
+    (A : (ι → Bool) → Finset κ) (C : κ → Set (X → Bool) × Set (↥Xᶜ → Bool))
+    (hr : ∀ s, {x | s ∈ A x} = rectangle X (C s).1 (C s).2) (t : Finset κ) :
+    {x | t ⊆ A x} = rectangle X (rectInter C t).1 (rectInter C t).2 := by
+  ext x
+  have h (s : κ) : s ∈ A x ↔ X.domRestrict x ∈ (C s).1 ∧ Xᶜ.domRestrict x ∈ (C s).2 :=
+    Set.ext_iff.mp (hr s) x
+  simp only [Set.mem_ofPred_eq, Finset.subset_iff, h, rectangle, rectInter, forall_and]
+
 private theorem subset_rectangles_of_singletons (X : Set ι)
     (A : (ι → Bool) → Finset κ)
     (hr : ∀ s, ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
       {x | s ∈ A x} = rectangle X U V) (t : Finset κ) :
     ∃ (U : Set (X → Bool)) (V : Set (↥Xᶜ → Bool)),
       {x | t ⊆ A x} = rectangle X U V := by
-  classical
   choose U V huv using hr
-  refine ⟨⋂ s ∈ t, U s, ⋂ s ∈ t, V s, ?_⟩
-  ext x
-  have h (i : κ) : i ∈ A x ↔ X.domRestrict x ∈ U i ∧ Xᶜ.domRestrict x ∈ V i :=
-    Set.ext_iff.mp (huv i) x
-  simp only [Set.mem_ofPred_eq, Finset.subset_iff, h, rectangle, mem_iInter, forall_and]
+  exact ⟨_, _, subset_fiber_eq_rectangle_rectInter X A (fun s => (U s, V s)) huv t⟩
 
 open Classical in
 /-- Reindex a weighted subset sum on the Boolean cube along a fixed cut. A term contributes
@@ -97,17 +101,15 @@ theorem rank_subsetSum_le_weightedRectangleSupport [DecidableEq κ] (X : Set ι)
         (weightedRectangleSupport D (rectInter C) w).card := by
   let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool
   refine rank_le_card_weightedRectangleSupport fun p q => ?_
-  have hmem (i : κ) : i ∈ A (e.symm (p, q)) ↔ p ∈ (C i).1 ∧ q ∈ (C i).2 := by
-    have hp : X.domRestrict (e.symm (p, q)) = p :=
-      congrArg Prod.fst (e.apply_symm_apply (p, q))
-    have hq : Xᶜ.domRestrict (e.symm (p, q)) = q :=
-      congrArg Prod.snd (e.apply_symm_apply (p, q))
-    simpa [rectangle, hp, hq] using Set.ext_iff.mp (hr i) (e.symm (p, q))
+  have hp : X.domRestrict (e.symm (p, q)) = p :=
+    congrArg Prod.fst (e.apply_symm_apply (p, q))
+  have hq : Xᶜ.domRestrict (e.symm (p, q)) = q :=
+    congrArg Prod.snd (e.apply_symm_apply (p, q))
   change F (e.symm (p, q)) = _
   rw [hF]
-  refine Finset.sum_congr rfl fun t _ => ?_
-  refine if_congr ?_ rfl rfl
-  simp only [Finset.subset_iff, hmem, forall_and, rectInter, Set.mem_ofPred_eq]
+  refine Finset.sum_congr rfl fun t _ => if_congr ?_ rfl rfl
+  simpa [rectangle, hp, hq] using
+    Set.ext_iff.mp (subset_fiber_eq_rectangle_rectInter X A C hr t) (e.symm (p, q))
 
 open Classical in
 /-- **Grouped binomial-basis rank bound.** Each subset `t` of size at most `d` contributes

@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Communication.Nondeterministic.Basic
 public import CslibFrontier.Computability.Communication.Rank
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectangleRank
 import CslibFrontier.Foundations.Combinatorics.InclusionExclusion
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Intersection
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.RectangleRank
 
 /-!
 # Rank bounds from the overlap pattern of a rectangle cover
