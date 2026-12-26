@@ -61,7 +61,7 @@ variable {n m : ℕ}
 is set exactly when the examples are consistent with a mask having that bit set. -/
 def parityMask (q : Dense.Input) : List Bool :=
   (List.range q.width).map fun i =>
-    Dense.decide ⟨q.width, ⟨(List.range q.width).map fun j => decide (j = i), true⟩ :: q.rows⟩
+    Dense.decide ⟨q.width, ⟨listSingle q.width i, true⟩ :: q.rows⟩
 
 /-- The output always contains one instruction per input, even on ambiguous batches. -/
 theorem length_parityMask (q : Dense.Input) : (parityMask q).length = q.width := by
@@ -134,16 +134,6 @@ theorem length_sampleSystem (S : LabeledSample (BitString n) Bool m) :
   rw [Dense.encRow_apply, Encoding.length_encProd]
   simp [encBool_apply, encBits_apply, Nat.add_assoc]
 
-private theorem listDot_column (i : Fin n) (b : BitString n) :
-    listDot ((List.range n).map fun j => decide (j = i.val)) (List.ofFn b) = b i := by
-  have he : ((List.range n).map fun j => decide (j = i.val)) =
-      List.ofFn (Pi.single i (1 : Bool)) := by
-    refine List.ext_getElem (by simp) fun j hj hk => ?_
-    simp only [List.getElem_map, List.getElem_range, List.getElem_ofFn, Pi.single_apply,
-      Fin.ext_iff, Bool.one_eq_true, Bool.zero_eq_false]
-    simp
-  rw [he, listDot_ofFn, single_dotProduct, one_mul]
-
 /-- If the batch uniquely specifies the parity, the polynomial-time algorithm returns
 its mask. Each extra equation fixes just one bit of a candidate solution. -/
 theorem parityMask_sampleSystem (a : BitString n) (x : Fin m → BitString n)
@@ -154,11 +144,13 @@ theorem parityMask_sampleSystem (a : BitString n) (x : Fin m → BitString n)
   let k : Fin n := ⟨i, hi₀⟩
   simp only [parityMask, sampleSystem, List.getElem_map, List.getElem_range,
     List.getElem_ofFn, examples_apply]
-  rw [Bool.eq_iff_iff, Dense.decide_eq_true_iff]
+  rw [Bool.eq_iff_iff, Dense.decide_eq_true_iff,
+    show listSingle n i = List.ofFn (Pi.single k true) from listSingle_eq_ofFn_single k]
   simp only [Dense.Width, Dense.Satisfiable, Dense.Holds, List.forall_mem_cons,
-    List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, List.length_map,
-    List.length_range, List.length_ofFn, implies_true,
-    and_self, true_and]
+    List.mem_ofFn, forall_exists_index, forall_apply_eq_imp_iff, List.length_ofFn,
+    implies_true, and_self, true_and]
+  have hcol : listDot (List.ofFn (Pi.single k true)) (List.ofFn a) = a k := by
+    rw [listDot_ofFn, single_dotProduct, ← Bool.one_eq_true, one_mul]
   constructor
   · rintro ⟨l, hl, hc, hr⟩
     obtain ⟨b, rfl⟩ : ∃ b : BitString n, l = List.ofFn b := by
@@ -166,9 +158,9 @@ theorem parityMask_sampleSystem (a : BitString n) (x : Fin m → BitString n)
       exact ⟨l.get, (List.ofFn_get l).symm⟩
     have hb := h b fun j => by simpa only [listDot_ofFn] using (hr j).symm
     subst b
-    exact (listDot_column k a).symm.trans hc
+    exact hcol.symm.trans hc
   · intro ha
-    exact ⟨List.ofFn a, List.length_ofFn, (listDot_column k a).trans ha, fun j => listDot_ofFn _ _⟩
+    exact ⟨List.ofFn a, List.length_ofFn, hcol.trans ha, fun j => listDot_ofFn _ _⟩
 
 open Circuits
 
