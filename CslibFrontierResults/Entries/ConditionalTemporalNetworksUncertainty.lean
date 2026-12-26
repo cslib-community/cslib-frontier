@@ -117,7 +117,13 @@ register_result "bhargava-williams-cstnu-pspace-complete" where
   corollaries := [
     Cslib.Complexity.UncertainNetwork.dynamicallyControllable_reducible
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-26, at commit d841885bc680c8868a099163a9ee76e87fab6f3b, \
+    recorded on #22940 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22940#issuecomment-8099048537). \
+    It compared the statements, definitions and the reduction with both papers, and did not \
+    build the code. The arXiv version of the first source was checked, not the journal version."
   scope := "Networks with finitely many time-points, propositions and contingent links, \
     integers in binary as bounds, and labels on constraints only, as in Definition 8 of the \
     first source. Times and durations lie in any linearly ordered commutative ring, such as \
