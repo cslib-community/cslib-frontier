@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.WordState
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.WordState
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig.PPT
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSigConcrete
+import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
@@ -1305,8 +1306,9 @@ theorem dsWordRealize_runtimeBudget_nonvacuity (C₂ : Finset (Fin 2)) (C₃ : F
     fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun,
     fun ⟨_, _, _, hsamp, _⟩ => Computational.not_withinSamplerControlTime_zero_states hsamp⟩
 
-/-- Non-vacuity of `dsWordProtocol_replyCapOn`, `dsWordSim_replyCapOn`, and `fbc_replyCapOn` on
-active callers submitting arbitrary scaling auxiliary-word payloads `z : List Bool` at `n = 3`. -/
+/-- Non-vacuity of `Machine.IsPPTFamily.replyCapOn_of_cost` (for `dsWordProtocol_isPPT` and
+`dsWordSim_isPPT`) and `fbc_replyCapOn` on active callers submitting arbitrary scaling
+auxiliary-word payloads `z : List Bool` at `n = 3`. -/
 theorem dsWordRealize_replyCapOn_nonvacuity :
     let Zp : ℕ → List Bool → ProbOracleComp
         (protocolSpec 3 (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
@@ -1340,8 +1342,8 @@ theorem dsWordRealize_replyCapOn_nonvacuity :
   have hbcLen (z : List Bool) :
       ((broadcastPartyPort 3 .bits).query (0, .broadcast z)).length = z.length + 2 := rfl
   refine ⟨?_, ?_, ?_⟩
-  · refine dsWordProtocol_replyCapOn 3 0 2 ∅ Zp (B := fun p => p.2.length + 10)
-      (by realize_ppt) fun _ z => ?_
+  · refine (dsWordProtocol_isPPT 3 0 2).replyCapOn_of_cost ∅ Zp
+      ⟨fun p => p.2.length + 10, by realize_ppt, fun _ z => ?_⟩
     let c := (WordInterface.protocol (broadcastPartyPort 3 .bits) (dsFullNetPort 3)).requestCost
     refine ((OracleComp.IsCostBounded.query (cost := c)
         (Sum.inr (.inl (0, .broadcast z)))).bind fun _ =>
@@ -1354,8 +1356,8 @@ theorem dsWordRealize_replyCapOn_nonvacuity :
     have h3 : c (Sum.inr (.inr (.inr (.inr (.inspectParty 0))))) = 5 := rfl
     dsimp only
     omega
-  · refine dsWordSim_replyCapOn 3 0 2 Finset.univ Zs (B := fun p => 2 * p.2.length + 20)
-      (by realize_ppt) fun _ z => ?_
+  · refine (dsWordSim_isPPT 3 0 2).replyCapOn_of_cost Finset.univ Zs
+      ⟨fun p => 2 * p.2.length + 20, by realize_ppt, fun _ z => ?_⟩
     let c := (WordInterface.net (dsRoutedNetPort 3)).requestCost
     refine ((OracleComp.IsCostBounded.query (cost := c)
         (Sum.inr (.inr (.inr (.inr (.inject 0 ⟨z, [0]⟩)))))).bind fun _ =>

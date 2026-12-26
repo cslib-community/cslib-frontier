@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.WordSt
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
-import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -86,13 +85,10 @@ is called only on the fixed finite corruption-set type `Finset (Fin n)` during i
   `c, d : ℕ` (`not_stepPolyBounded_dsWordSim`). Likewise `Machine.IsReplyBounded` fails for
   `dsWordSim` (`not_isReplyBounded_dsWordSim`), witnessed even at `replyBound = 0` with zero oracle
   calls from a two-step reachable state at `C = Finset.univ` (`dsWordSim_reachable_reply_gt`).
-* **Composition and reachable reply caps:** Because `dsWordSim`'s reply excess `(n + 8) * (|req| +
-  1)` is linear in request cost and its state growth is polynomial in `(p, req)`,
-  `isPPT_compSim_dsWordSim` composes `dsWordSim` with any `SteadyAdversaryAdmissible` adversary via
-  `PPTCertificate.isPPT_comp_of_steady_of_reply_le`. Callers with a polynomial-time computable
-  total `WordInterface.requestCost` bound obtain `Computational.ReplyCapOn` against both
-  `dsWordProtocol` and `dsWordSim` (`dsWordProtocol_replyCapOn`, `dsWordSim_replyCapOn`,
-  specializing `Machine.IsPPTFamily.replyCapOn_of_cost`).
+* **Composition:** Because `dsWordSim`'s reply excess `(n + 8) * (|req| + 1)` is linear in request
+  cost and its state growth is polynomial in `(p, req)`, `isPPT_compSim_dsWordSim` composes
+  `dsWordSim` with any `SteadyAdversaryAdmissible` adversary via
+  `PPTCertificate.isPPT_comp_of_steady_of_reply_le`.
 
 ## Scope and model boundary
 
@@ -176,10 +172,6 @@ machine UC [Canetti2020] is claimed.
   `Cslib.Crypto.Protocols.UC.DolevStrong.dsWord_emulatesOn_admissible`: dishonest-majority
   (`t = n - 1`) concrete and asymptotic `0`-error strict-PPT UC emulation steps across all static
   corruption sets.
-* `Cslib.Crypto.Protocols.UC.DolevStrong.dsWordProtocol_replyCapOn`,
-  `Cslib.Crypto.Protocols.UC.DolevStrong.dsWordSim_replyCapOn`: reachable
-  `Computational.ReplyCapOn` corollaries of `Machine.IsPPTFamily.replyCapOn_of_cost` for
-  cost-bounded callers.
 * `Cslib.Crypto.Protocols.UC.DolevStrong.isEmpty_wordCodec_dsSimState`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.not_dsSim_isPPT`,
   `Cslib.Crypto.Protocols.UC.DolevStrong.dsWordSim_reachable_reply_gt`,
@@ -1189,39 +1181,7 @@ theorem dsWord_emulatesOn_admissible (n : ℕ) [NeZero n] (sender : Fin n)
   (dsWord_concreteEmulates n sender control).toEmulatesOn_runtime (.const 0)
     fun _ _ => negligible_zero
 
-/-! ### Reachable reply caps and sharp negative witnesses -/
-
-/-- Reachable `Computational.ReplyCapOn` for `dsWordProtocol n sender t` against any caller whose
-total `WordInterface.requestCost` is bounded by a polynomial-time computable function `B` of
-`(1^κ, z)` (specializing `Machine.IsPPTFamily.replyCapOn_of_cost` to `dsWordProtocol_isPPT`). -/
-theorem dsWordProtocol_replyCapOn (n : ℕ) [NeZero n] (sender : Fin n) (t : ℕ)
-    (C : Finset (Fin n))
-    (Z : ℕ → List Bool → ProbOracleComp
-      (protocolSpec n (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
-        (DSFullNetQ n (List Bool)) (DSFullNetR n (List Bool))) Bool)
-    {B : ℕ × List Bool → ℕ} (hB : ComputableInPolyTime B (encProd encUnary encBits) encUnary)
-    (hZ : ∀ κ z, OracleComp.IsCostBounded
-      (WordInterface.protocol (broadcastPartyPort n .bits) (dsFullNetPort n)).requestCost
-      (Z κ z) (B (κ, z))) :
-    Computational.ReplyCapOn (dsWordProtocol n sender t) WordInterface.empty
-      (WordInterface.protocol (broadcastPartyPort n .bits) (dsFullNetPort n)) C Z :=
-  (dsWordProtocol_isPPT n sender t).replyCapOn_of_cost C Z ⟨B, hB, hZ⟩
-
-/-- Reachable `Computational.ReplyCapOn` for `dsWordSim n sender t` against any caller whose total
-`WordInterface.requestCost` is bounded by a polynomial-time computable function `B` of `(1^κ, z)`
-(specializing `Machine.IsPPTFamily.replyCapOn_of_cost` to `dsWordSim_isPPT`). -/
-theorem dsWordSim_replyCapOn (n : ℕ) [NeZero n] (sender : Fin n) (t : ℕ)
-    (C : Finset (Fin n))
-    (Z : ℕ → List Bool → ProbOracleComp
-      (netSpec (RoutedNetQ n (BroadcastInput (List Bool)) (DSFullNetQ n (List Bool)))
-        (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool)))) Bool)
-    {B : ℕ × List Bool → ℕ} (hB : ComputableInPolyTime B (encProd encUnary encBits) encUnary)
-    (hZ : ∀ κ z, OracleComp.IsCostBounded
-      (WordInterface.net (dsRoutedNetPort n)).requestCost (Z κ z) (B (κ, z))) :
-    Computational.ReplyCapOn (dsWordSim n sender t)
-      (WordInterface.net (broadcastRoutedNetPort n))
-      (WordInterface.net (dsRoutedNetPort n)) C Z :=
-  (dsWordSim_isPPT n sender t).replyCapOn_of_cost C Z ⟨B, hB, hZ⟩
+/-! ### Sharp negative witnesses -/
 
 /-- `DSSimState n (List Bool)` cannot carry a `WordCodec` when `n ≥ 1`, because it embeds
 `SyncSigState n (List Bool)` (`isEmpty_wordCodec_syncSigState`). -/
