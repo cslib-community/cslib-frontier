@@ -55,3 +55,25 @@ register_result "binary-narrow-sense-alternant-distance-two-three" where
     coordinatewise field embedding. The exact GRS parameters follow from the existing MDS \
     theorem. N ≥ 3 makes the requested distance-three GRS code nonzero. The extension need \
     not be finite."
+
+register_result "binary-normalized-alternant-dimension" where
+  title := "One additional parity check gives the binary normalized alternant dimension bound"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Example 5.6", locator := "Ch. 5, §5.5, p. 161" }
+  ]
+  theorems := [Cslib.Code.sub_le_finrank_alternantCode_binary_normalized]
+  corollaries := [Cslib.Code.mem_alternantCode_binary_normalized_iff]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent source check (Codex, roth5_normalized_source, \
+    separate context) against Roth 2006 (DOI 10.1017/CBO9780511808968.006), pp. 148–150 \
+    (GRS checks and locator conventions), pp. 157–158 (subfield subcode and basis expansion), \
+    and p. 161 (Example 5.6). The check verified both the exponent-zero parity check and \
+    the dimension bound, including the zero locator in the singly-extended case."
+  scope := "For D ≥ 2, the normalized binary alternant code is the kernel with narrow-sense \
+    multipliers at designed distance D − 1 intersected with the even-parity code. This \
+    gives dimension at least n − (1 + floor((D − 1)/2)m), equivalent to Roth's bound for \
+    even D. Zero is a valid locator in the normalized kernel and models the singly-extended \
+    case. At the zero locator the positive-exponent rows vanish, even though Roth excludes \
+    zero from narrow-sense GRS locators. The Lean bound also applies to odd D and repeated \
+    locators. The existing alternant distance bound applies with distinct locators."
