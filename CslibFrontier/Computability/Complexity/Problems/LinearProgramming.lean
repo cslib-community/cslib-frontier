@@ -15,12 +15,10 @@ public import Mathlib.Tactic.Matrix.ListMatrix
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Length
 import CslibFrontier.Computability.PolyTime.Int.DotProduct
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.DotProduct
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import Mathlib.Algebra.BigOperators.Field
@@ -264,7 +262,9 @@ private theorem length_encList_le_of_abs_le {l : List ℤ} {E : ℕ}
     (hl : ∀ z ∈ l, |z| ≤ ((2 ^ E : ℕ) : ℤ)) :
     (encList encIntBin l).length ≤ l.length * (2 * E + 5) := by
   refine (length_encList_le encIntBin l (b := E + 2) fun z hz =>
-    length_encIntBin_le_of_natAbs_le (by have := hl z hz; grind)).trans (le_of_eq ?_)
+    length_encIntBin_le_of_natAbs_le (by
+      have := hl z hz
+      grind)).trans (le_of_eq ?_)
   ring
 
 /-- The polynomial bounding the encoded witnesses and certificates. -/
@@ -310,7 +310,9 @@ private theorem exists_check_of_mem {C : List LinearInequality} (hC : C ∈ LPFe
   · rw [length_encProd, eval_witnessPoly]
     dsimp only
     have h1 : (encIntBin d).length ≤ E + 2 :=
-      length_encIntBin_le_of_natAbs_le (by have := hdN.trans hNE; grind)
+      length_encIntBin_le_of_natAbs_le (by
+        have := hdN.trans hNE
+        grind)
     have h2 : (encList encIntBin (List.ofFn p)).length ≤ L * (2 * E + 5) := by
       refine (length_encList_le_of_abs_le (E := E) fun z hz => ?_).trans ?_
       · obtain ⟨j, rfl⟩ := (List.mem_ofFn' _ _).1 hz
