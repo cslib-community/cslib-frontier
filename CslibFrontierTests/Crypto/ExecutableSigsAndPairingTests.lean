@@ -1439,10 +1439,8 @@ private theorem zmod7_scheme_recovery_and_unlinkability :
   have hnd : ∀ a : ZMod 7, params7.pair a params7.g₂ = 0 → a = 0 := by decide
   have hgen : ∀ a : ZMod 7, ∃ u : ZMod 7, a = u • params7.g₁ := fun a => ⟨a, by simp [params7]⟩
   have h1 : Verify params7 (publicKey params7 3) m7 sig7 := by decide +kernel
-  have hA1 : sig7.A ≠ 0 := by decide +kernel
   have hB1 : msgCommit params7 m7 ≠ 0 := by decide +kernel
   have h2 : Verify params7 (publicKey params7 3) m7' sig7' := by decide +kernel
-  have hA2 : sig7'.A ≠ 0 := by decide +kernel
   have hB2 : msgCommit params7 m7' ≠ 0 := by decide +kernel
   have hrv : RandomizedVerify params7 pk7 (randomizeSig params7 m7 sig7 5 3) := by decide +kernel
   have hrel : PresentationRelation params7 ({0} : Finset (Fin 2)) m7
@@ -1453,7 +1451,7 @@ private theorem zmod7_scheme_recovery_and_unlinkability :
   exact ⟨scheme_correct params7 (by decide),
     ⟨_, _, hrec.1, hrec.2.1, hrec.2.2 0 (by decide)⟩,
     by decide,
-    map_randomizeSig_eq_map_randomizeSig params7 hnd hgen 3 h1 hA1 hB1 h2 hA2 hB2⟩
+    map_randomizeSig_eq_map_randomizeSig params7 hnd hgen 3 h1 hB1 h2 hB2⟩
 
 /-- Nonzero secret-key sampling in `keyGenProb`: `(pk7, 3)` lies in support with exact mass
 `(6 : ℝ≥0∞)⁻¹`, every supported `(pk, x)` satisfies `pk ≠ 0` and `x ≠ 0`, and zero keys have
@@ -1534,12 +1532,15 @@ signatureless forgery;
 `add_eq_zero_of_presentationRelation_r₁_zero`);
 (4) `r₃ = 0` on `mZero7` passes only at the `msgCommit = 0` boundary
 (`msgCommit_eq_zero_of_presentationRelation_r₃_zero`); and
-(5) `verify_recoverSig_or_break_of_randomized` recovers a valid nonzero signature on an honest
-presentation without nonzero scalar side conditions. -/
+(5) `verify_recoverSig_or_break_of_randomized` deterministically recovers the explicit valid
+nonzero signature `⟨((3 : ZMod 7)⁻¹ * 5⁻¹) • rsigHonest.Abar, sig7.e⟩` (equal to `sig7`) on an
+honest presentation without nonzero scalar side conditions. -/
 theorem presentation_relation_negative_and_zero_scalar_boundaries :
     let rsigHonest := randomizeSig params7 m7 sig7 5 3
     let rsigKey : RandomizedSig (ZMod 7) := ⟨params7.g₁, (3 : ZMod 7) • params7.g₁, params7.g₁⟩
     let m0 : Fin 2 → ZMod 7 := fun _ => 0
+    let sigRecHonest : Sig (ZMod 7) 7 :=
+      ⟨((3 : ZMod 7)⁻¹ * (5 : ZMod 7)⁻¹) • rsigHonest.Abar, sig7.e⟩
     ¬ PresentationRelation params7 ({0} : Finset (Fin 2)) m7 rsigHonest 6 sig7.e (3 : ZMod 7)⁻¹ m7 ∧
       ¬ PresentationRelation params7 ({0} : Finset (Fin 2)) m7 rsigHonest 5 (sig7.e + 1)
         (3 : ZMod 7)⁻¹ m7 ∧
@@ -1555,10 +1556,11 @@ theorem presentation_relation_negative_and_zero_scalar_boundaries :
       PresentationRelation params7 Finset.univ mZero7 rsigKey 4 1 0 m0 ∧
       msgCommit params7 mZero7 = 0 ∧
       ¬ Verify params7 pk7 m0 ⟨0, 0⟩ ∧
-      (∃ sigRec : Sig (ZMod 7) 7, sigRec.A ≠ 0 ∧
-        Verify params7 pk7
-          (fun i => if i ∈ ({0} : Finset (Fin 2)) then m7 i else m7 i) sigRec) := by
-  intro rsigHonest rsigKey m0
+      sigRecHonest.A ≠ 0 ∧
+      Verify params7 pk7
+        (fun i => if i ∈ ({0} : Finset (Fin 2)) then m7 i else m7 i) sigRecHonest ∧
+      sigRecHonest = sig7 := by
+  intro rsigHonest rsigKey m0 sigRecHonest
   have hnd : ∀ a : ZMod 7, params7.pair a params7.g₂ = 0 → a = 0 := by decide
   have hnoR3Zero : ∀ (rsig : RandomizedSig (ZMod 7)) (r₁ e : ZMod 7) (mHid : Fin 2 → ZMod 7),
       ¬ PresentationRelation params7 Finset.univ m0 rsig r₁ e 0 mHid := by
@@ -1575,16 +1577,16 @@ theorem presentation_relation_negative_and_zero_scalar_boundaries :
   have htrich := verify_recoverSig_or_break_of_randomized params7 hnd 3 ({0} : Finset (Fin 2)) m7
     rsigHonest (by decide +kernel) (by decide +kernel : PresentationRelation params7
       ({0} : Finset (Fin 2)) m7 rsigHonest 5 sig7.e (3 : ZMod 7)⁻¹ m7)
-  have hrec : ∃ sigRec : Sig (ZMod 7) 7, sigRec.A ≠ 0 ∧
+  have hrec : sigRecHonest.A ≠ 0 ∧
       Verify params7 pk7
-        (fun i => if i ∈ ({0} : Finset (Fin 2)) then m7 i else m7 i) sigRec := by
-    rcases htrich with ⟨sigRec, hA, hv, _⟩ | hxe | hB0
-    · exact ⟨sigRec, hA, hv⟩
+        (fun i => if i ∈ ({0} : Finset (Fin 2)) then m7 i else m7 i) sigRecHonest := by
+    rcases htrich with ⟨hA, hv, _⟩ | hxe | hB0
+    · exact ⟨hA, hv⟩
     · exact absurd hxe (by decide)
     · exact absurd hB0 (by decide +kernel)
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     hnoR3Zero, by decide +kernel, by decide +kernel, hr1Zero,
-    by decide +kernel, by decide +kernel, by decide +kernel, hrec⟩
+    by decide +kernel, by decide +kernel, by decide +kernel, hrec.1, hrec.2, by decide +kernel⟩
 
 end CslibFrontierTests.Crypto.BBSSig
 
