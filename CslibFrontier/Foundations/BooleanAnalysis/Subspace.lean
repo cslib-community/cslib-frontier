@@ -87,6 +87,30 @@ theorem fourierCoeff_units_mulVec_add (f : (ι → Bool) → ℝ) (M : (Matrix �
       rw [h, vecMul_vecMul, M.inv_val, vecMul_one]
   simp only [sum_filter, he, sum_ite_eq', mem_univ, ite_true]
 
+-- The two-bit shear is its own inverse but not its own transpose. Translating its first
+-- coordinate switches the sign of the resulting full parity.
+private example (S : Finset (Fin 2)) :
+    let M : Matrix (Fin 2) (Fin 2) Bool := Matrix.of fun i j => decide (i ≤ j)
+    fourierCoeff (fun x => chi ℝ {0} (M *ᵥ x + (fun i => decide (i = 0)))) S =
+      if S = {0, 1} then -1 else 0 := by
+  intro M
+  have hM : M * M = 1 := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> decide
+  let U : (Matrix (Fin 2) (Fin 2) Bool)ˣ := ⟨M, M, hM, hM⟩
+  obtain ⟨w, rfl⟩ := supportEquiv.surjective S
+  have he : supportEquiv (w ᵥ* M) = ({0} : Finset (Fin 2)) ↔
+      supportEquiv w = {0, 1} := by
+    have h : ∀ v : Fin 2 → Bool, supportEquiv (v ᵥ* M) = ({0} : Finset (Fin 2)) ↔
+        supportEquiv v = {0, 1} := by decide
+    exact h w
+  rw [fourierCoeff_units_mulVec_add _ U, fourierCoeff_chi]
+  change chi ℝ (supportEquiv (w ᵥ* M)) _ * (if {0} = supportEquiv (w ᵥ* M) then _ else _) = _
+  by_cases h : supportEquiv (w ᵥ* M) = ({0} : Finset (Fin 2))
+  · rw [ite_eq_left (he.mp h), h, ite_eq_left rfl, mul_one]
+    simp [chi]
+  · rw [ite_eq_right (mt he.mpr h), ite_eq_right (Ne.symm h), mul_zero]
+
 /-- Pulling back by an affine map cannot increase Fourier sparsity. For the diagonal matrix
 of a set `J` and translation zero on `J` this is restriction to a subcube
 [O'Donnell, Exercise 3.7(b)][ODonnell2014]. -/

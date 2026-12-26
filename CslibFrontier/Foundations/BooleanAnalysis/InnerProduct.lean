@@ -96,7 +96,9 @@ theorem fourierCoeff_signVal_dotProduct_fstBits_sndBits (S : Finset (Fin (n + n)
       chi ℝ S (Fin.append x y) =
         signVal ((fun i : Fin n => decide (Fin.castAdd n i ∈ S)) ⬝ᵥ x) *
           signVal ((fun i : Fin n => decide (Fin.natAdd n i ∈ S)) ⬝ᵥ y) := by
-    have hS : (univ.filter fun i => decide (i ∈ S) = true) = S := by ext; simp
+    have hS : (univ.filter fun i => decide (i ∈ S) = true) = S := by
+      ext
+      simp
     nth_rw 1 [← hS]
     rw [← signVal_dotProduct (fun i => decide (i ∈ S)), dotProduct, Fin.sum_univ_add]
     simp only [Fin.append_left, Fin.append_right, Bool.add_eq_xor, signVal_xor, dotProduct]
