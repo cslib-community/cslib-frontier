@@ -42,7 +42,7 @@ public section
 namespace Cslib.BitString
 
 open Finset Module
-open scoped Classical BigOperators
+open scoped BigOperators
 
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
@@ -120,9 +120,14 @@ end Affine
 
 variable (H : Submodule Bool (ι → Bool))
 
+section Orthogonal
+
+variable [DecidablePred (· ∈ orthogonal H)]
+
 /-- Only the characters indexed by vectors in the orthogonal complement survive averaging. -/
 theorem expect_chi_submodule [Fintype H] (w : ι → Bool) :
     𝔼 x : H, chi ℝ (supportEquiv w) x.val = if w ∈ orthogonal H then 1 else 0 := by
+  classical
   let ψ := (chiChar ℝ (supportEquiv w)).compAddMonoidHom H.subtype.toAddMonoidHom
   have he : ψ = 0 ↔ w ∈ orthogonal H := by
     have hs (b : Bool) : signVal b = 1 ↔ b = 0 := by
@@ -157,19 +162,22 @@ private theorem sum_orthogonal (f : Finset ι → ℝ) [Fintype (orthogonal H)] 
   simp only [Equiv.symm_apply_apply, ← sum_filter]
   exact sum_subtype _ (fun _ => mem_filter.trans (and_iff_right (mem_univ _))) _
 
+variable [DecidablePred (· ∈ H)]
+
 /-- **Density expansion** [O'Donnell, Propositions 3.11 and 3.12][ODonnell2014].
 On the coset `H + a` the sum equals `2 ^ k` for `k = dim Hᗮ`, and elsewhere it vanishes.
 At `a = 0` each character has coefficient one. -/
 theorem sum_chi_mul_chi_orthogonal (a x : ι → Bool) :
     ∑ S with supportEquiv.symm S ∈ orthogonal H, chi ℝ S a * chi ℝ S x =
       if x + a ∈ H then (2 : ℝ) ^ finrank Bool (orthogonal H) else 0 := by
+  classical
   have hc : (Fintype.card (orthogonal H) : ℝ) = 2 ^ finrank Bool (orthogonal H) := by
     rw [← Nat.card_eq_fintype_card, natCard_submodule_bool, Nat.cast_pow, Nat.cast_ofNat]
   have h := expect_chi_submodule (orthogonal H) (x + a)
   rw [Fintype.expect_eq_sum_div_card, orthogonal_orthogonal_bool, hc,
     div_eq_iff (pow_ne_zero _ two_ne_zero), ite_mul, one_mul, zero_mul] at h
   rw [sum_orthogonal]
-  refine (sum_congr rfl fun w _ => ?_).trans h
+  refine (sum_congr rfl fun w _ => ?_).trans (h.trans (by congr 1))
   rw [← chi_add, add_comm a x, supportEquiv_apply, supportEquiv_apply,
     ← signVal_dotProduct, ← signVal_dotProduct, dotProduct_comm]
 
@@ -190,11 +198,16 @@ theorem fourierCoeff_ite_add_mem (a : ι → Bool) (S : Finset ι) :
   simp only [h]
   exact fourierCoeff_sum_mul_chi c S
 
+end Orthogonal
+
+variable [DecidablePred (· ∈ H)]
+
 -- The three possible numerators in Proposition 3.12 give granularity in the integer form
 -- of Definition 3.10, including the zero coefficients.
 private example (a : ι → Bool) (S : Finset ι) :
     ∃ m : ℤ, fourierCoeff (fun x => if x + a ∈ H then (1 : ℝ) else 0) S =
       (m : ℝ) / 2 ^ finrank Bool (orthogonal H) := by
+  classical
   rw [fourierCoeff_ite_add_mem, chi_eq_signVal_parityOn, signVal_eq_neg_one_pow]
   split_ifs
   · exact ⟨(-1) ^ (parityOn S a).toNat, by push_cast; rfl⟩
@@ -205,6 +218,7 @@ Fourier coefficients is the cardinality of the orthogonal complement. -/
 theorem card_filter_fourierCoeff_ite_add_mem_ne_zero (a : ι → Bool) :
     #{S | fourierCoeff (fun x => if x + a ∈ H then (1 : ℝ) else 0) S ≠ 0} =
       2 ^ finrank Bool (orthogonal H) := by
+  classical
   have hs (S : Finset ι) : chi ℝ S a ≠ 0 := abs_pos.mp (by rw [abs_chi]; exact one_pos)
   have hc := sum_orthogonal H (fun _ => (1 : ℝ))
   rw [sum_const, sum_const, card_univ, ← Nat.card_eq_fintype_card, natCard_submodule_bool,
@@ -216,9 +230,10 @@ theorem card_filter_fourierCoeff_ite_add_mem_ne_zero (a : ι → Bool) :
 /-- **Coset spectral one-norm** [O'Donnell, Proposition 3.12][ODonnell2014]. -/
 theorem sum_abs_fourierCoeff_ite_add_mem (a : ι → Bool) :
     ∑ S, |fourierCoeff (fun x => if x + a ∈ H then (1 : ℝ) else 0) S| = 1 := by
+  classical
   simp only [fourierCoeff_ite_add_mem, apply_ite abs, abs_div, abs_chi, abs_zero,
     abs_pow, abs_of_pos (zero_lt_two : (0 : ℝ) < 2)]
-  rw [← sum_filter, sum_orthogonal, sum_const, card_univ, ← Nat.card_eq_fintype_card,
+  rw [← sum_filter, sum_orthogonal H, sum_const, card_univ, ← Nat.card_eq_fintype_card,
     natCard_submodule_bool, nsmul_eq_mul, Nat.cast_pow, Nat.cast_ofNat,
     mul_one_div, div_self (pow_ne_zero _ two_ne_zero)]
 
@@ -228,6 +243,7 @@ theorem isGreatest_abs_fourierCoeff_ite_add_mem (a : ι → Bool) :
     IsGreatest (Set.range fun S =>
       |fourierCoeff (fun x => if x + a ∈ H then (1 : ℝ) else 0) S|)
       (1 / 2 ^ finrank Bool (orthogonal H)) := by
+  classical
   constructor
   · refine ⟨supportEquiv 0, ?_⟩
     dsimp only
