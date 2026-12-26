@@ -133,17 +133,14 @@ private theorem computable_compNetBudget (n : ℕ) [NeZero n] {cap : ℕ → ℕ
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     ComputableInPolyTime (fun x : PPTParam n × List Bool => compNetBudget n cap x.1 x.2)
       (encProd (encPPTParam n) encBits) encUnary := by
-  have hκ : ComputableInPolyTime (fun x : PPTParam n × List Bool => x.1.secParam)
-      (encProd (encPPTParam n) encBits) encUnary := by realize_ppt
-  have hmLen := ComputableInPolyTime.length_bits.comp
-    ((computable_authGMWMultiCap n hcap).encoding_comp.comp hκ)
-  have hpLen := ComputableInPolyTime.length_bits.comp
-    ((computable_authGMWPairCap hcap).encoding_comp.comp hκ)
+  have hnet := (computable_netCostBound n hcap).comp
+    (show ComputableInPolyTime (fun x : PPTParam n × List Bool => x.1.secParam)
+      (encProd (encPPTParam n) encBits) encUnary by realize_ppt)
   have hqLen := ComputableInPolyTime.length_bits.comp
     ((authGMWCompNetPort n).queryDecoder.computableInPolyTime.encoding_comp.comp
       (.snd (encPPTParam n) encBits))
-  dsimp only [Function.comp_def, authGMWMultiCap, authGMWPairCap] at hmLen hpLen hqLen
-  realize_ppt [compNetBudget, netCostBound, singleQueryCostBound, slotLenBound]
+  dsimp only [Function.comp_def] at hnet hqLen
+  realize_ppt [compNetBudget]
 
 /-- Every subroutine session `j : Fin (pairCount n + 1)` of `authGMWSubFamilyWord n cap` is uniform
 strict PPT (`Protocol.IsPPT`) over `(authGMWSubPartyPort n j, authGMWSubBackPort n j)` for every

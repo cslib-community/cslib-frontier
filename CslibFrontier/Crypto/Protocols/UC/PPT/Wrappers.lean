@@ -75,9 +75,10 @@ model (not Definition 6 of [Canetti2020]).
   `Cslib.Crypto.Protocols.UC.WordInterface.PortMap.support_lowerWith_adapt`: adapting a lowered
   program through a `PortMap` preserves `IsOraclePPTOn` and maps `OracleComp.support` into the
   inner lowered support (equally when `replyMap` is the identity).
-* `Cslib.Crypto.Protocols.UC.CertifiedStep.congr`, `.byChannel`, `.pass`, `.adapt`, `.forward`:
-  combinators assembling `CertifiedStep` certificates across channel dispatch, pass-through,
-  `PortMap` adaptation, and query forwarding.
+* `Cslib.Crypto.Protocols.UC.CertifiedStep.congr`, `.byChannel`, `.cond`, `.mapReply`, `.pass`,
+  `.adapt`, `.forward`: combinators assembling `CertifiedStep` certificates across channel
+  dispatch, conditional branching, reply mapping, pass-through, `PortMap` adaptation, and query
+  forwarding.
 * `Cslib.Crypto.Protocols.UC.support_lowerWith_liftParty`,
   `Cslib.Crypto.Protocols.UC.support_lowerWith_liftRightProgram`, and
   `Cslib.Crypto.Protocols.UC.support_lowerWith_liftSubNet`: `OracleComp.support` transport for
@@ -480,7 +481,9 @@ theorem CertifiedStep.byChannel
     fun ch => (h ch).ppt
   preserve p ch := (h ch).preserve p ch
 
-private theorem CertifiedStep.cond
+/-- Library infrastructure (no cited result): branch between two certified steps on a
+polynomial-time Boolean guard of the activation parameters and request word. -/
+theorem CertifiedStep.cond
     (b : PPTParam n → List Bool → Bool)
     (hb : ComputableInPolyTime (fun x : PPTParam n × List Bool => b x.1 x.2)
       (encProd (encPPTParam n) encBits) encBool)
@@ -505,15 +508,22 @@ theorem CertifiedStep.condHead
       (fun p ch w state => if w.headD false then stepT p ch w state else stepF p ch w state) :=
   CertifiedStep.cond (fun _ w => w.headD false) (by polytime) hT hF
 
-private theorem CertifiedStep.mapReply
-    (f : List Bool → List Bool) (hf : ComputableInPolyTime f encBits encBits)
+/-- Library infrastructure (no cited result): transform the reply word of a certified step by a
+polynomial-time function of the request word and the reply word, keeping the state word unchanged.
+-/
+theorem CertifiedStep.mapReply
+    (f : List Bool → List Bool → List Bool)
+    (hf : ComputableInPolyTime (fun p : List Bool × List Bool => f p.1 p.2)
+      (encProd encBits encBits) encBits)
     {step : PPTParam n → chOut → List Bool → List Bool →
       FunctionOracleComp iK.Channel (List Bool × List Bool)}
     (h : CertifiedStep cert iK g step) :
     CertifiedStep cert iK g
-      (fun p ch w state => (fun out : List Bool × List Bool => (f out.1, out.2)) <$>
+      (fun p ch w state => (fun out : List Bool × List Bool => (f w out.1, out.2)) <$>
         step p ch w state) where
-  ppt := h.ppt.map (by realize_ppt)
+  ppt := h.ppt.map_with (f := fun x out => (f x.2.1.2 out.1, out.2)) (by
+    unfold encHandlerCall
+    realize_ppt)
   preserve p ch w s result hresult := by
     obtain ⟨out, hout, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hresult
     exact h.preserve p ch w s out hout
@@ -527,7 +537,7 @@ theorem CertifiedStep.tagReply
     CertifiedStep cert iK g
       (fun p ch w state => (fun out : List Bool × List Bool => (b :: out.1, out.2)) <$>
         step p ch w state) :=
-  h.mapReply (fun u => b :: u) (by polytime)
+  h.mapReply (fun _ u => b :: u) (by polytime)
 
 private theorem CertifiedStep.pureReply (cert : PPTCertificate M iJ iE) (iK : WordInterface K)
     (replyWord : List Bool) :
@@ -1296,7 +1306,8 @@ private theorem certifiedStep_hybridSim
     (CertifiedStep.forward cert (WordInterface.net net₂) (chOut := Unit)
       (g := fun p w => cert.growth (paramShift p) w.tail.tail) ()
       (passQueryWord party raw) (computable_passQueryWord party raw)).mapReply
-      (outerReplyWord party raw) (computable_outerReplyWord party raw)
+      (fun _ u => outerReplyWord party raw u)
+      ((computable_outerReplyWord party raw).comp (.snd _ _))
   let subStep :=
     ((CertifiedStep.adapt cert pm paramShift hshift (fun _ => rfl) (fun _ => rfl)
         (fun p => subNetPortMap_reply_fit party raw sub subNet₂ p.replyBound)

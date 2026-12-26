@@ -65,8 +65,8 @@ word-port UC composition step:
 * `Cslib.Crypto.Protocols.UC.authGMWWordSimOfHCom2_isPPT`: uniform strict-PPT simulator
   certificate via `Adversary.IsPPT.singleSlotSim`.
 * `Cslib.Crypto.Protocols.UC.advantage_authGMWWordProtocolOfHCom2_compSim_le`,
-  `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2_concreteWitness`,
-  `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2_concreteEmulates`
+  `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2DummyConcreteWitness`,
+  `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2_concreteEmulates_dummy`
 * `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2DummyWitness`,
   `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2_emulatesOn_authGMWWordProtocol_dummy`,
   `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2_emulatesOn_authGMWProtocol_dummy`
@@ -198,26 +198,6 @@ theorem authGMWOfHCom2DummySource_eligible (n : ℕ) [NeZero n] :
 
 /-! ### Strict-PPT certification of `authGMWWordProtocolOfHCom2` and `authGMWWordSimOfHCom2` -/
 
-private theorem computable_netCostBound (n : ℕ) {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) :
-    ComputableInPolyTime
-      (fun x : PPTParam n × List Bool => netCostBound n x.1.secParam (cap x.1.secParam))
-      (encProd (encPPTParam n) encBits) encUnary := by
-  have hlen : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary := by
-    realize_ppt
-  have henc : ComputableInPolyTime (encNat : ℕ → List Bool) encNat encBits :=
-    ComputableInPolyTime.of_eq fun _ => rfl
-  have hmLen : ComputableInPolyTime (fun x : PPTParam n × List Bool =>
-      (encNat (mpGMWMultiStride n x.1.secParam * cap x.1.secParam)).length)
-      (encProd (encPPTParam n) encBits) encUnary :=
-    (hlen.comp henc).comp ((computable_authGMWMultiCap n hcap).comp (by realize_ppt))
-  have hpLen : ComputableInPolyTime (fun x : PPTParam n × List Bool =>
-      (encNat (1 + mpGMWPairStride x.1.secParam * cap x.1.secParam)).length)
-      (encProd (encPPTParam n) encBits) encUnary :=
-    (hlen.comp henc).comp ((computable_authGMWPairCap hcap).comp (by realize_ppt))
-  dsimp only [netCostBound, singleQueryCostBound, slotLenBound]
-  realize_ppt
-
 /-- Uniform strict-PPT certificate for `authGMWWordProtocolOfHCom2 n cap` over
 `(authGMWPartyPort n, authGMWOfHCom2CompNetPort n)` under `ComputableInPolyTime cap`. -/
 theorem authGMWWordProtocolOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
@@ -237,7 +217,8 @@ theorem authGMWWordProtocolOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ
     exact ⟨h.1.trans (by nlinarith), h.2.trans (by nlinarith)⟩
   have hcomp := hetSessionRouter_singleSlot_isPPT_comp hsubParty
     (authGMWHybridWordCert n hcap) (authGMWHybridWordCert_growth_replyBound n hcap)
-    (fun p _ => netCostBound n p.secParam (cap p.secParam)) (computable_netCostBound n hcap)
+    (fun p _ => netCostBound n p.secParam (cap p.secParam))
+    ((computable_netCostBound n hcap).comp (by realize_ppt))
     (fun p ⟨ch, w⟩ s => by
       cases ch with
       | inl _ =>
@@ -332,7 +313,7 @@ theorem advantage_authGMWWordProtocolOfHCom2_compSim_le (n : ℕ) (cap : ℕ →
 `(fHCom2Word, fHComMulWord)` with dummy-adversary-only source `authGMWOfHCom2DummyRuntimeSource`,
 uncapped target `authGMWOfHCom2RuntimeTarget`, and inherited synchronous-barrier /
 implicit-broadcast stand-ins (`#1212`, `#5293`, `#10521`). -/
-theorem authGMWWordOfHCom2_concreteWitness (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+theorem authGMWWordOfHCom2DummyConcreteWitness (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     Computational.ConcreteWitness (authGMWOfHCom2DummyRuntimeSource n)
       (authGMWOfHCom2RuntimeTarget n (authGMWOfHCom2RealNetPort n))
@@ -352,7 +333,7 @@ theorem authGMWWordOfHCom2_concreteWitness (n : ℕ) [NeZero n] {cap : ℕ → �
 `(fHCom2Word, fHComMulWord)` with dummy-adversary-only source `authGMWOfHCom2DummyRuntimeSource`,
 uncapped target `authGMWOfHCom2RuntimeTarget`, and inherited synchronous-barrier /
 implicit-broadcast stand-ins (`#1212`, `#5293`, `#10521`). -/
-theorem authGMWWordOfHCom2_concreteEmulates (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+theorem authGMWWordOfHCom2_concreteEmulates_dummy (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     Computational.ConcreteEmulates (authGMWOfHCom2DummyRuntimeSource n)
       (authGMWOfHCom2RuntimeTarget n (authGMWOfHCom2RealNetPort n))
@@ -364,7 +345,7 @@ theorem authGMWWordOfHCom2_concreteEmulates (n : ℕ) [NeZero n] {cap : ℕ → 
     rcases hA with ⟨_, hEq⟩
     change _ = dummyAdversary n (AuthGMWOfHCom2RealQ n) (AuthGMWOfHCom2RealR n) at hEq
     subst hEq
-    exact ⟨authGMWWordSimOfHCom2 n cap, authGMWWordOfHCom2_concreteWitness n hcap⟩
+    exact ⟨authGMWWordSimOfHCom2 n cap, authGMWWordOfHCom2DummyConcreteWitness n hcap⟩
 
 private theorem negligible_authGMWOfHCom2_err (n : ℕ) {cap : ℕ → ℕ}
     (hpb : PolynomiallyBounded cap) :
@@ -386,7 +367,7 @@ theorem authGMWWordOfHCom2DummyWitness (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
       (authGMWWordProtocolOfHCom2 n cap) (authGMWWordProtocol n cap)
       (dummyAdversary n (AuthGMWOfHCom2RealQ n) (AuthGMWOfHCom2RealR n))
       (authGMWWordSimOfHCom2 n cap) :=
-  (authGMWWordOfHCom2_concreteWitness n hcap).toWitness_runtime (.const 0) fun _ _ =>
+  (authGMWWordOfHCom2DummyConcreteWitness n hcap).toWitness_runtime (.const 0) fun _ _ =>
     negligible_authGMWOfHCom2_err n hpb
 
 /-- Intermediate `#1212` dummy-adversary `Computational.EmulatesOn` theorem for
