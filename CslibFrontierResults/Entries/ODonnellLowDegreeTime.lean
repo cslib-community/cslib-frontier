@@ -18,16 +18,8 @@ register_result "odonnell-low-degree-time" where
   title := "The Low-Degree Algorithm and four applications"
   topic := "learning theory"
   sources := [
-    { paper := ODonnell2014, theorem := "Low-Degree Algorithm",
-      locator := "arXiv:2105.10386v1, §3.4, printed p. 81" },
-    { paper := ODonnell2014, theorem := "Corollary 3.32",
-      locator := "arXiv:2105.10386v1, §3.4, printed p. 81" },
-    { paper := ODonnell2014, theorem := "Corollary 3.33",
-      locator := "arXiv:2105.10386v1, §3.4, printed p. 81" },
-    { paper := ODonnell2014, theorem := "Corollary 3.34",
-      locator := "arXiv:2105.10386v1, §3.4, printed p. 82" },
-    { paper := ODonnell2014, theorem := "Corollary 3.35",
-      locator := "arXiv:2105.10386v1, §3.4, printed p. 82" }
+    { paper := ODonnell2014, theorem := "Low-Degree Algorithm and Corollaries 3.32–3.35",
+      locator := "arXiv:2105.10386v1, §3.4, printed pp. 81–82" }
   ]
   theorems := [
     Cslib.MachineLearning.UniformLearning.computableInPolyTime_lowDegreeVotes,
