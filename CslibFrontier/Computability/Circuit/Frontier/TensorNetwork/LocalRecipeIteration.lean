@@ -111,7 +111,7 @@ end ShrinkVertexHistory
 
 namespace BlockVertexHistory
 
-variable {D : Type} [Finite D] {port d₀ pad suffix n : ℕ}
+variable {D : Type} {port d₀ pad suffix n : ℕ}
   {ports : RotationMap (Fin (2 ^ port)) D} {hn : 2 ≤ 2 ^ port}
   {nl : ∀ v i, ports.neighbor v i ≠ v} {slots : Slot D pad ≃ Fin d₀} {js : List ℕ}
   {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
@@ -122,13 +122,15 @@ the unique pre-refresh position. -/
 @[expose] def addrOrder (orders : StageOrders)
     (history : BlockVertexHistory ports hn nl slots js A F)
     {old : RecordFamily (NumberedPosition n (laneBits port suffix js))} (ord : AddrOrder old) :
-    AddrOrder (history.terminalRecords old) where
-  count v := (orders.refresh ports pad v).count + (history.shrinking.addrOrder orders ord).count
-    ((RefreshNumbering.vertices _ _ _).symm v)
-  order v := (Equiv.sumCongr (orders.refresh ports pad v).order
-    ((history.shrinking.addrOrder orders ord).order
-      ((RefreshNumbering.vertices _ _ _).symm v))).trans
-    finSumFinEquiv
+    AddrOrder (history.terminalRecords old) :=
+  haveI : Finite D := Finite.of_injective (fun i => slots (.inr (.inl i)))
+    fun _ _ h => Sum.inl.inj (Sum.inr.inj (slots.injective h))
+  { count v := (orders.refresh ports pad v).count + (history.shrinking.addrOrder orders ord).count
+      ((RefreshNumbering.vertices _ _ _).symm v)
+    order v := (Equiv.sumCongr (orders.refresh ports pad v).order
+      ((history.shrinking.addrOrder orders ord).order
+        ((RefreshNumbering.vertices _ _ _).symm v))).trans
+      finSumFinEquiv }
 
 end BlockVertexHistory
 
