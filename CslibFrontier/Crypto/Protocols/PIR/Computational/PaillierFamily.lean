@@ -115,27 +115,25 @@ theorem paillierBlockFamilyReconstruct?_eq_none_iff (s B : ℕ → ℕ) (n : ℕ
     paillierBlockReconstruct?_eq_none_iff, val_flatToMatrixIdx_fst]
 
 /-- Validated end-to-end correctness of `paillierBlockFamilyReconstruct?` on every honest
-execution of `paillierBlockFamily` whenever `2 ^ B n ≤ d.modulus`. -/
+execution of `paillierBlockFamily` at security parameter `n` whenever `2 ^ B n ≤ d.modulus` for
+every modulus `d` generated at `n`. -/
 theorem paillierBlockFamilyReconstruct?_answer_eq_some {gen : ℕ → ProbComp BalancedModulus.Desc}
-    {s B : ℕ → ℕ}
-    (hB : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, 2 ^ B n ≤ d.modulus)
-    {n : ℕ} {x : Fin (s n ^ 2) → Fin (B n) → Bool} {i : Fin (s n ^ 2)} {sk q : List Bool}
+    {s B : ℕ → ℕ} {n : ℕ}
+    (hB : ∀ d ∈ (ProbComp.eval (gen n)).support, 2 ^ B n ≤ d.modulus)
+    {x : Fin (s n ^ 2) → Fin (B n) → Bool} {i : Fin (s n ^ 2)} {sk q : List Bool}
     (hsupp : (sk, q) ∈ (ProbComp.eval ((paillierBlockFamily gen s B).query n i)).support) :
     paillierBlockFamilyReconstruct? s B n i sk
       ((paillierBlockFamily gen s B).answer n x q) = some (x i) := by
-  have h := paillierBlockReconstruct?_answer_eq_some (gen := fun _ => gen n) (r := s n) (c := s n)
-    (B := B n) (fun _ d hd => hB n d hd) (n := n)
+  have h := paillierBlockReconstruct?_answer_eq_some hB
     (x := fun p => BitString.equivFin (B n) (flatToMatrixDb (s n) x p))
-    (idx := flatToMatrixIdx (s n) i) (sk := sk) (q := q)
     (by
       simpa only [paillierBlockFamily, SingleServerCPIRFamily.query_ofSeq,
-        SingleServerCPIR.query_comap, paillierBlockMatrixCPIR, Paillier.keyGen] using hsupp)
+        SingleServerCPIR.query_comap] using hsupp)
   have hrec : paillierBlockReconstruct? (s n) (B n) (flatToMatrixIdx (s n) i).1 sk
       ((paillierBlockFamily gen s B).answer n x q) =
       some (BitString.equivFin (B n) (x i)) := by
     simpa only [paillierBlockFamily, SingleServerCPIRFamily.answer_ofSeq,
-      SingleServerCPIR.answer_comap, paillierBlockMatrixCPIR,
-      flatToMatrixDb_flatToMatrixIdx] using h
+      SingleServerCPIR.answer_comap, flatToMatrixDb_flatToMatrixIdx] using h
   simp only [paillierBlockFamilyReconstruct?, hrec, Option.map_some, Equiv.symm_apply_apply]
 
 /-- Perfect correctness of `paillierBlockFamily` whenever every modulus generated at security

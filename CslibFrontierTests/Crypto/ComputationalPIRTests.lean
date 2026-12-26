@@ -792,9 +792,7 @@ example {r B : ℕ} (row : Fin r) (sk : List Bool) (rows : List (List Bool)) (hn
       omega))
   · refine Bool.eq_false_iff.mpr fun h => ?_
     have hof : ofBits (ct ++ [false]) = ofBits ct := by
-      induction ct with
-      | nil => rfl
-      | cons b cs _ => simp [ofBits]
+      simp [ofBits]
     have hlen_lt : (encNat (ofBits (ct ++ [false]))).length ≤ ct.length :=
       hof ▸ length_encNat_ofBits_le ct
     have heq := congrArg List.length (Paillier.validCiphertext_eq_true_iff.mp h).1

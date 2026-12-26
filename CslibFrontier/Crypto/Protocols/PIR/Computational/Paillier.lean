@@ -66,12 +66,10 @@ interactive IT-PIR scheme) whenever `20 * K + 3 < s * B`.
   `Cslib.Crypto.Protocols.PIR.Computational.decryptNat_paillierInnerProdNat_oneHot`: homomorphic
   inner-product coprimality and invariant in `ZMod (N ^ 2)` and exact decryption on one-hot
   encrypted queries.
-* `Cslib.Crypto.Protocols.PIR.Computational.validPaillierQuery_eq_true_iff`,
-  `Cslib.Crypto.Protocols.PIR.Computational.validPaillierAnswer_eq_true_iff`,
-  `Cslib.Crypto.Protocols.PIR.Computational.answer_paillierBlockMatrixCPIR_eq_nil_iff`,
+* `Cslib.Crypto.Protocols.PIR.Computational.answer_paillierBlockMatrixCPIR_eq_nil_iff`,
   `Cslib.Crypto.Protocols.PIR.Computational.paillierBlockReconstruct?_eq_none_iff`,
   `Cslib.Crypto.Protocols.PIR.Computational.paillierBlockReconstruct?_answer_eq_some`: exact
-  validation, rejection, and end-to-end fallible correctness characterizations.
+  fail-closed rejection and end-to-end fallible correctness characterizations.
 * `Cslib.Crypto.Protocols.PIR.Computational.isCorrect_paillierBlockMatrixCPIR`,
   `Cslib.Crypto.Protocols.PIR.Computational.isCorrect_paillierBitMatrixCPIR`: perfect correctness.
 * `Cslib.Crypto.Protocols.PIR.Computational.isChosenIndexPrivate_paillierBlockMatrixCPIR`,
@@ -263,11 +261,17 @@ theorem paillierInnerProdNat_lt {N : ℕ} (hN : N ≠ 0) (vals cts : List ℕ) :
   | nil => exact Nat.mod_lt _ hpos
   | cons _ _ => cases cts <;> exact Nat.mod_lt _ hpos
 
-/-- Every `paillierInnerProdNat N vals cts` is coprime to `N` whenever `N ≠ 0` and every input
-ciphertext in `cts` is coprime to `N`. -/
-theorem coprime_paillierInnerProdNat {N : ℕ} (hN : N ≠ 0) (vals cts : List ℕ)
+/-- Every `paillierInnerProdNat N vals cts` is coprime to `N` whenever every input ciphertext in
+`cts` is coprime to `N`. -/
+theorem coprime_paillierInnerProdNat {N : ℕ} (vals cts : List ℕ)
     (hcts : ∀ c ∈ cts, c.Coprime N) :
     (paillierInnerProdNat N vals cts).Coprime N := by
+  rcases eq_or_ne N 0 with rfl | hN
+  · clear hcts
+    rw [Nat.coprime_zero_right]
+    induction vals generalizing cts with
+    | nil => rfl
+    | cons v vs ih => cases cts <;> simp [paillierInnerProdNat, powMod, ih]
   have hmod : ∀ a : ℕ, a.Coprime N → (a % N ^ 2).Coprime N := fun a ha => by
     rw [Nat.Coprime, Nat.gcd_comm, Nat.gcd_rec,
       Nat.mod_mod_of_dvd a (dvd_pow_self N two_ne_zero), ← Nat.gcd_rec, Nat.gcd_comm]
@@ -601,10 +605,11 @@ private theorem exists_of_mem_support_paillierEncryptWord {n : ℕ} {d : Balance
     (hlen.symm ▸ hj))
 
 /-- Validated end-to-end correctness of `paillierBlockReconstruct?` on every honest execution of
-`paillierBlockMatrixCPIR` whenever `2 ^ B ≤ d.modulus` for every generated modulus `d`. -/
+`paillierBlockMatrixCPIR` at security parameter `n` whenever `2 ^ B ≤ d.modulus` for every modulus
+`d` generated at `n`. -/
 theorem paillierBlockReconstruct?_answer_eq_some {gen : ℕ → ProbComp BalancedModulus.Desc}
-    {r c B : ℕ} (hB : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, 2 ^ B ≤ d.modulus)
-    {n : ℕ} {x : Fin r × Fin c → Fin (2 ^ B)} {idx : Fin r × Fin c} {sk q : List Bool}
+    {r c B n : ℕ} (hB : ∀ d ∈ (ProbComp.eval (gen n)).support, 2 ^ B ≤ d.modulus)
+    {x : Fin r × Fin c → Fin (2 ^ B)} {idx : Fin r × Fin c} {sk q : List Bool}
     (hsupp : (sk, q) ∈ (ProbComp.eval ((paillierBlockMatrixCPIR gen r c B).query n idx)).support) :
     paillierBlockReconstruct? r B idx.1 sk
       ((paillierBlockMatrixCPIR gen r c B).answer n x q) = some (x idx) := by
@@ -639,14 +644,14 @@ theorem paillierBlockReconstruct?_answer_eq_some {gen : ℕ → ProbComp Balance
       (by simp [rows]) fun w hw => by
         obtain ⟨a, rfl⟩ := List.mem_ofFn.mp hw
         exact Paillier.validCiphertext_encNat d.one_lt_modulus (paillierInnerProdNat_lt hN _ _)
-          (coprime_paillierInnerProdNat hN _ _ hcts_cop)
+          (coprime_paillierInnerProdNat _ _ hcts_cop)
   have hcts_len : (ctWords.map ofBits).length = c := by simp [hlen_c]
   let rowVals : List ℕ := List.ofFn fun j : Fin c => (x (i, j)).val
   have hrow_len : rowVals.length = c := by simp [rowVals]
   have hgetRow : rowVals[jStar.val]'(hrow_len.symm ▸ jStar.isLt) = (x (i, jStar)).val := by
     simp [rowVals]
   have hdec := decryptNat_paillierInnerProdNat_oneHot d jStar rowVals (ctWords.map ofBits)
-    hrow_len hcts_len (hgetRow ▸ lt_of_lt_of_le (x (i, jStar)).isLt (hB n d hd)) fun j hj => by
+    hrow_len hcts_len (hgetRow ▸ lt_of_lt_of_le (x (i, jStar)).isLt (hB d hd)) fun j hj => by
       obtain ⟨rho, hrho, hctj⟩ := hword j (by simp [hj])
       refine ⟨rho, hrho, ?_⟩
       have hcast_ct : (ctWords.map ofBits)[j]'(hcts_len.symm ▸ hj) =
@@ -673,7 +678,7 @@ theorem isCorrect_paillierBlockMatrixCPIR {gen : ℕ → ProbComp BalancedModulu
   supp_cases hout with ⟨⟨sk, q⟩, hsupp, rfl⟩
   change (paillierBlockReconstruct? r B idx.1 sk
       ((paillierBlockMatrixCPIR gen r c B).answer n x q)).getD ⟨0, Nat.two_pow_pos B⟩ = x idx
-  rw [paillierBlockReconstruct?_answer_eq_some hB hsupp, Option.getD_some]
+  rw [paillierBlockReconstruct?_answer_eq_some (hB n) hsupp, Option.getD_some]
 
 /-- Perfect correctness of `paillierBitMatrixCPIR`: unconditional for every balanced-modulus
 generator `gen`, because `2 ^ 1 ≤ d.modulus` holds automatically from `1 < d.modulus`. -/
