@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Protoc
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ListSum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.FinFnLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Append
 import CslibFrontier.Computability.Probabilistic.CoinTape
@@ -63,8 +64,8 @@ grows the encoded state by at most `dsGrowthConst n t * (|request| + 1)` bits.
 
 Deterministic `ComputableInPolyTime` certificates for `SyncSigWordState.onInput` and
 `SyncSigWordState.onBackdoor` are recovered from the extracted `PPTCertificate` via
-`Cslib.Probability.IsPPTOn.exists_total_seeded_evaluator` (evaluating the pure-output program on
-the empty coin tape). Because `encDSWordState` and `dsWordStateDecoder` extract the codec from the
+`Cslib.Probability.computable_of_isPPTOn_pure` (evaluating a total seeded evaluator on the empty
+coin tape). Because `encDSWordState` and `dsWordStateDecoder` extract the codec from the
 existential `fSyncSigWord_exists_stepPolyBounded`, they are `noncomputable` and are not executable
 Lean functions; their `Decoder.computable` and `ComputableInPolyTime` theorems certify genuine
 uniform deterministic multi-tape Turing machines. All wire ports, `dsWordProtocol`, and its pure
@@ -769,15 +770,6 @@ theorem length_dsWordState_setSenderInput_le {n t : ℕ} (sender : Fin n) (st : 
   rw [dsGrowthConst, Nat.mul_assoc]
   exact Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (by omega))
 
-private theorem decideSingleton_eq_some_mem {M : Type} {xs : Finset M} {m : M}
-    (h : decideSingleton xs = some m) : m ∈ xs := by
-  rcases xs with ⟨⟨l⟩, _⟩
-  rcases l with _ | ⟨a, _ | ⟨_, _⟩⟩
-  · exact nomatch h
-  · obtain rfl := Option.some.inj h
-    exact List.mem_cons_self
-  · exact nomatch h
-
 /-- The encoded decision of party `i` (plus one framing bit) fits inside `encDSWordState`. -/
 theorem length_dsWordState_decided_le {n t : ℕ} (sender : Fin n) (st : DSWordState n) (i : Fin n) :
     (encSilentOption encBits ((st.1.decided t i).getD none)).length + 1 ≤
@@ -794,7 +786,8 @@ theorem length_dsWordState_decided_le {n t : ℕ} (sender : Fin n) (st : DSWordS
       enc_len
     | some m =>
       have hm : m ∈ st.1.extracted i :=
-        decideSingleton_eq_some_mem ((decided_eq_some_iff t st.1 i).mp hd).2
+        decideSingleton_eq_some_iff.mp ((decided_eq_some_iff t st.1 i).mp hd).2 ▸
+          Finset.mem_singleton_self m
       have hsing : 2 * m.length + 1 ≤ (encSortedFinset encBits (st.1.extracted i)).length := by
         rw [length_encSortedFinset]
         simpa only [encBits_apply] using Finset.single_le_sum
@@ -941,24 +934,14 @@ private theorem computable_bounded_table (f : ℕ → ℕ) :
     refine h.of_enc_eq fun x => congrArg encUnary ?_
     split_ifs <;> simp_all <;> omega
 
-private theorem computable_list_sum_unary {ι γ : Type} {eg : γ ↪ List Bool}
-    (l : List ι) (f : ι → γ → ℕ)
-    (hf : ∀ i ∈ l, ComputableInPolyTime (f i) eg encUnary) :
-    ComputableInPolyTime (fun x => (l.map fun i => f i x).sum) eg encUnary := by
-  induction l with
-  | nil => exact .const 0
-  | cons i rest ih =>
-    simpa only [List.map_cons, List.sum_cons] using
-      (hf i List.mem_cons_self).unary_add'
-        (ih fun j hj => hf j (List.mem_cons_of_mem i hj))
-
 private theorem computable_dsStepsLeft (n t : ℕ) :
     ComputableInPolyTime (dsStepsLeft n t) (encDSHybridState n) encUnary := by
   have hsub := computable_bounded_table (fun r => (t + 2) - r) (t + 2)
-  have hsum := computable_list_sum_unary (List.finRange n)
-    (fun i (stH : DSHybridState n (List Bool)) =>
-      if stH.nextRound i ≤ t + 2 then (t + 2) - stH.nextRound i else 0)
-    fun i _ => hsub.comp ((ComputableInPolyTime.finFn_apply encNat i).comp (by realize_ppt))
+  have hsum := ComputableInPolyTime.unary_sum.comp <|
+    ComputableInPolyTime.mapConst (List.finRange n)
+      (f := fun (stH : DSHybridState n (List Bool)) i =>
+        if stH.nextRound i ≤ t + 2 then (t + 2) - stH.nextRound i else 0)
+      fun i _ => hsub.comp ((ComputableInPolyTime.finFn_apply encNat i).comp (by realize_ppt))
   refine hsum.of_enc_eq fun stH => congrArg encUnary ?_
   rw [dsStepsLeft, ← List.sum_ofFn, List.ofFn_eq_map]
   congr 1
@@ -1002,15 +985,6 @@ noncomputable def dsWordStateDecoder (n t : ℕ) (sender : Fin n) :
       ((ComputableInPolyTime.fst _ _).comp dPair.computableInPolyTime)).exists_degree }
 
 /-! ### Polynomial-time transitions and projections -/
-
-private theorem computable_of_isPPTOn_pure {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {f : α → β} (h : IsPPTOn ea eb (fun a => pure (f a))) :
-    ComputableInPolyTime f ea eb := by
-  obtain ⟨_, _, eval, heval, hsupp, _⟩ := h.exists_total_seeded_evaluator
-  refine (heval.comp (ComputableInPolyTime.id'.prod (.const []))).of_enc_eq fun a => ?_
-  have hm := hsupp a []
-  rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm
-  exact congrArg eb hm.symm
 
 private theorem computable_syncSigSub_branch {n t : ℕ} [NeZero n] (sender : Fin n)
     {Q R : Type} (port : WordPort Q R)
@@ -1109,12 +1083,8 @@ private theorem computable_decideSingleton :
         else none)
       (encSortedFinset encBits) (encSilentOption encBits) := by realize_ppt
   refine h.of_enc_eq fun s => congrArg (encSilentOption encBits) ?_
-  have hnd : ∀ {α : Type} (e : α ↪ List Bool) (t : Finset α), (sortedFinsetList e t).Nodup := by
-    intro α e t
-    let _ : LinearOrder α := LinearOrder.lift' e e.injective
-    exact Finset.sort_nodup t (· ≤ ·)
   have hnodup : (sortedFinsetList encBits s : Multiset (List Bool)).Nodup :=
-    Multiset.coe_nodup.mpr (hnd encBits s)
+    Multiset.coe_nodup.mpr (nodup_sortedFinsetList encBits s)
   have hval : s = ⟨↑(sortedFinsetList encBits s), hnodup⟩ :=
     Finset.ext fun m => by simp [mem_sortedFinsetList]
   conv_lhs => rw [hval]
@@ -1463,31 +1433,6 @@ private theorem computable_dsWordNetStep {n t : ℕ} [NeZero n] (sender : Fin n)
 
 /-! ### Strict-PPT certificate and `StepPolyBounded` -/
 
-private theorem wordBranch_isOraclePPTOn {n : ℕ} {S Q R ch : Type} [Finite ch]
-    {encS : S ↪ List Bool} (dS : Decoder encS) (port : WordPort Q R)
-    {step : (PPTParam n × S) × Q → R × S}
-    (hstep : ComputableInPolyTime step
-      (encProd (encProd (encPPTParam n) encS) port.query) (encProd port.reply encS)) :
-    IsOraclePPTOn (Operation := WordInterface.empty.Channel)
-      (encHandlerCall (encPPTParam n) (encFinite ch) encBits) (encProd encBits encBits)
-      (fun x => pure (let r := step ((x.1, dS.decode x.2.2), port.queryDecoder.decode x.2.1.2)
-        (port.reply r.1, encS r.2))) := by
-  have _ := dS.computableInPolyTime
-  have _ := port.queryDecoder.computableInPolyTime
-  have hprep : ComputableInPolyTime
-      (fun x : PPTParam n × (ch × List Bool) × List Bool =>
-        ((x.1, dS.decode x.2.2), port.queryDecoder.decode x.2.1.2))
-      (encHandlerCall (encPPTParam n) (encFinite ch) encBits)
-      (encProd (encProd (encPPTParam n) encS) port.query) := by
-    unfold encHandlerCall
-    realize_ppt
-  exact (show ComputableInPolyTime
-      (fun x : PPTParam n × (ch × List Bool) × List Bool =>
-        let r := step ((x.1, dS.decode x.2.2), port.queryDecoder.decode x.2.1.2)
-        (port.reply r.1, encS r.2))
-      (encHandlerCall (encPPTParam n) (encFinite ch) encBits) (encProd encBits encBits) from
-    (hstep.comp hprep).of_enc_eq fun _ => rfl).isOraclePPTOn
-
 private noncomputable abbrev dsWordStateCodec (n t : ℕ) (sender : Fin n) :
     StateCodec (dsWordProtocol n sender t) :=
   fun _ _ => WordCodec.ofDecoder (dsWordStateDecoder n t sender)
@@ -1517,18 +1462,18 @@ private theorem dsWordProtocolCert_handle (n : ℕ) [NeZero n] (sender : Fin n) 
     (tag := fun x : PPTParam n × (iE.Channel × List Bool) × List Bool => x.2.1.1)
     (branch := fun c x => wordHandle (dsWordProtocol n sender t) WordInterface.empty iE
       (dsWordStateCodec n t sender) x.1 (c, x.2.1.2) x.2.2)
-    (by
-      unfold encHandlerCall
-      realize_ppt) ?_
+    (by realize_ppt [encHandlerCall]) ?_
   rintro (⟨⟩ | ⟨⟩)
-  on_goal 1 => refine (wordBranch_isOraclePPTOn dS _ (computable_dsWordPartyStep sender)).congr ?_
-  on_goal 2 => refine (wordBranch_isOraclePPTOn dS _ (computable_dsWordNetStep sender)).congr ?_
+  on_goal 1 => refine (PPTCertificate.ofDecoder_branch (iI := .empty) dS _
+    (computable_dsWordPartyStep sender).isOraclePPTOn).congr ?_
+  on_goal 2 => refine (PPTCertificate.ofDecoder_branch (iI := .empty) dS _
+    (computable_dsWordNetStep sender).isOraclePPTOn).congr ?_
   all_goals
     rintro ⟨p, ⟨_, w⟩, sw⟩ _ o st
     dsimp only [wordHandle, iE, WordInterface.protocol, WordInterface.sum, WordInterface.net,
       dsWordStateCodec, WordCodec.ofDecoder]
     rw [dsWordProtocol_lowerWith_handle]
-    exact congrArg (fun c => ProbOracleComp.runWith o c st) (map_pure _ _).symm
+    rfl
 
 private theorem dsWordProtocolCert_preserve (n : ℕ) [NeZero n] (sender : Fin n) (t : ℕ)
     (p : PPTParam n)
