@@ -69,12 +69,20 @@ synchronization `gmwSimSyncHonest`.
 * **Strict rows, no closure stacking.** Party rows have type `Fin n → α`, so a transition storing
   `Function.update row i v` or `fun j => … row j …` would retain the previous row (and, for
   `syncHonest`, the previous state) inside a closure. Every transition therefore first evaluates
-  its new rows into `Vector`s (`setRow`, `tabulateRows`, `tabulateMats`) and stores only
-  `Vector.get` projections of them, and `.openTo` / `.deliverOpen` leave the state unchanged once
-  the flag is set. `syncHonest` fills its command and opening tables in one pass over `spec` and
-  each `openWires r` (`wireOpTable`, `openFlagTable`) and then traverses the padded wire tables
-  once, for `O(|spec| + ∑ r, |openWires r| + n ^ 2 * M)` table operations; `syncHonest_eq` recovers
-  the pointwise lookup form.
+  its new rows into `Vector`s and stores only `Vector.get` projections of them, and `.openTo` /
+  `.deliverOpen` leave the state unchanged once the flag is set. `syncHonest` builds its command
+  and opening lookup tables in one pass over `spec` and each `openWires r`, then pads and traverses
+  the three synchronized wire tables once. Because padding scans the full length of each source
+  list, an arbitrary state performs
+  `O(|spec| + ∑ r, |openWires r| + L + (n ^ 2 + 1) * M + n + 1)` table operations (where
+  `L = s.inputVal.length + s.wireCmd.length + s.openVote.length`), plus `n` membership checks in
+  `Cset`, reducing to `O(|spec| + ∑ r, |openWires r| + (n ^ 2 + 1) * M + n + 1)` on `Valid M`
+  states (with `+ M` at `n = 0` and `+ n + 1` at `M = 0`); this is an informal pass count of the
+  executable definition, not a Lean machine-time theorem. `normalizeCap` and `syncHonest` keep
+  their padding, tabulation, and lookup-table helpers private and publish `normalizeCap_eq` and
+  `syncHonest_eq` for downstream reasoning, while `stepInput`, `stepBackdoor`, and `setRow` stay
+  exposed so downstream uniform-simulator code can unfold single-step transitions without
+  duplicating their bodies.
 * **Scope.** All results belong to the fixed-`n`, static-corruption, pull-based word-port UC model;
   no equivalence with interactive Turing machine UC ([Canetti2020]) is claimed.
 
@@ -84,22 +92,16 @@ synchronization `gmwSimSyncHonest`.
 * `Cslib.Crypto.Protocols.UC.encDenseAuthState`,
   `Cslib.Crypto.Protocols.UC.denseAuthStateDecoder`: computable binary encoding and total
   polynomial-time decoder (for all `n : ℕ`).
-* `Cslib.Crypto.Protocols.UC.denseAuthStateBound`: explicit `O(n * M ^ 2 + n ^ 2 * M)`
-  encoded-length upper bound.
+* `Cslib.Crypto.Protocols.UC.denseAuthStateBound`: explicit polynomial encoded-length upper bound
+  `O(n * M ^ 2 + n ^ 2 * M + M + 1)` (reducing to `18 * M + 9` at `n = 0` and `9` at `M = 0`).
 * `Cslib.Crypto.Protocols.UC.DenseAuthState.Valid`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.empty`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.normalizeCap`: capacity validity invariant, empty state,
   and normalizing projection to capacity `M`.
 * `Cslib.Crypto.Protocols.UC.DenseAuthState.toBoundedAuthState`: exact projection to
   `BoundedAuthState n M`.
-* `Cslib.Crypto.Protocols.UC.DenseAuthState.setRow`,
-  `Cslib.Crypto.Protocols.UC.DenseAuthState.tabulateRows`,
-  `Cslib.Crypto.Protocols.UC.DenseAuthState.tabulateMats`,
-  `Cslib.Crypto.Protocols.UC.DenseAuthState.padTo`: strict row writes, strict row tabulation, and
-  padding to capacity.
-* `Cslib.Crypto.Protocols.UC.DenseAuthState.wireOpTable`,
-  `Cslib.Crypto.Protocols.UC.DenseAuthState.openFlagTable`: single-pass lookup tables of a wire
-  specification and an opening list.
+* `Cslib.Crypto.Protocols.UC.DenseAuthState.setRow`: strict row write helper exposed solely for the
+  exposed `stepInput` and `stepBackdoor` bodies.
 * `Cslib.Crypto.Protocols.UC.DenseAuthState.evalWireOp`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.stepInput`,
   `Cslib.Crypto.Protocols.UC.DenseAuthState.stepBackdoor`,
@@ -221,8 +223,9 @@ namespace DenseAuthState
 
 /-! ### Strict row storage -/
 
-/-- Pad or truncate `l` to exact length `M` with default entry `d`. -/
-@[expose] def padTo {α : Type} (M : ℕ) (l : List α) (d : α) : List α :=
+/-- Pad or truncate `l` to exact length `M` with default entry `d`, scanning all of `l` to compute
+`l.length`. -/
+private def padTo {α : Type} (M : ℕ) (l : List α) (d : α) : List α :=
   l.take M ++ List.replicate (M - l.length) d
 
 /-- `l.set w row` with `row` evaluated into a `Vector` before it is stored, so the stored entry
@@ -233,13 +236,13 @@ retains neither `row` nor anything `row` captures. -/
   l.set w v.get
 
 /-- `l.map f` with every party row evaluated into a `Vector` before it is stored. -/
-@[expose] def tabulateRows {n : ℕ} {α β : Type} (f : β → Fin n → α) (l : List β) :
+private def tabulateRows {n : ℕ} {α β : Type} (f : β → Fin n → α) (l : List β) :
     List (Fin n → α) :=
   (l.map fun b => Vector.ofFn (f b)).map fun v j => v.get j
 
 /-- `l.map f` with every party-by-party matrix evaluated into nested `Vector`s before it is
 stored. -/
-@[expose] def tabulateMats {n : ℕ} {α β : Type} (f : β → Fin n → Fin n → α) (l : List β) :
+private def tabulateMats {n : ℕ} {α β : Type} (f : β → Fin n → Fin n → α) (l : List β) :
     List (Fin n → Fin n → α) :=
   (l.map fun b => Vector.ofFn fun r => Vector.ofFn (f b r)).map fun v r j => (v.get r).get j
 
@@ -288,8 +291,9 @@ structure Valid {n : ℕ} (M : ℕ) (s : DenseAuthState n) : Prop where
 
 /-- Normalize an arbitrary `DenseAuthState n` to capacity `M` by truncating or right-padding each of
 the five wire tables to exact length `M` and dropping any stored wire command whose operands are
-not strictly below `M`. -/
-@[expose] def normalizeCap {n : ℕ} (M : ℕ) (s : DenseAuthState n) : DenseAuthState n :=
+not strictly below `M`. Filtered `wireCmd` rows are stored strictly, and `normalizeCap_eq` gives
+the field-wise equation. -/
+def normalizeCap {n : ℕ} (M : ℕ) (s : DenseAuthState n) : DenseAuthState n :=
   { wires := padTo M s.wires none
     inputVal := padTo M s.inputVal (fun _ => none)
     wireCmd := tabulateRows (fun row j => (row j).filter (·.inBounds M))
@@ -298,6 +302,22 @@ not strictly below `M`. -/
     opened := padTo M s.opened (fun _ => false)
     aborted := s.aborted
     canAbort := s.canAbort }
+
+/-- Field-wise operational equation for `normalizeCap M`, truncating or right-padding each wire
+table to length `M` and retaining only wire commands satisfying `AuthGMWWireOp.inBounds M`. -/
+theorem normalizeCap_eq {n : ℕ} (M : ℕ) (s : DenseAuthState n) :
+    s.normalizeCap M =
+      { wires := s.wires.take M ++ List.replicate (M - s.wires.length) none
+        inputVal := s.inputVal.take M ++ List.replicate (M - s.inputVal.length) (fun _ => none)
+        wireCmd :=
+          (s.wireCmd.take M ++ List.replicate (M - s.wireCmd.length) (fun _ => none)).map
+            fun (row : Fin n → Option (AuthGMWWireOp n)) j => (row j).filter (·.inBounds M)
+        openVote :=
+          s.openVote.take M ++ List.replicate (M - s.openVote.length) (fun _ _ => false)
+        opened := s.opened.take M ++ List.replicate (M - s.opened.length) (fun _ => false)
+        aborted := s.aborted
+        canAbort := s.canAbort } := by
+  simp only [normalizeCap, padTo, tabulateRows_eq]
 
 @[simp] private theorem length_padTo {α : Type} (M : ℕ) (l : List α) (d : α) :
     (padTo M l d).length = M := by
@@ -388,7 +408,8 @@ private theorem length_encAuthGMWWireOp_le_of_inBounds {n M : ℕ} {op : AuthGMW
       enc_len
 
 /-- Every `Valid M` state encodes under `encDenseAuthState n` in at most `denseAuthStateBound n M`
-bits (`O(n * M ^ 2 + n ^ 2 * M)`). -/
+bits (`O(n * M ^ 2 + n ^ 2 * M + M + 1)` across all `n, M : ℕ`, explicitly
+`24 * n * M ^ 2 + (16 * n ^ 2 + 80 * n + 18) * M + 9`). -/
 theorem length_enc_le_of_valid {n M : ℕ} {s : DenseAuthState n} (hs : s.Valid M) :
     (encDenseAuthState n s).length ≤ denseAuthStateBound n M := by
   have hoptBool : ∀ o : Option Bool, (encSilentOption encBool o).length ≤ 2 := fun o => by
@@ -609,24 +630,24 @@ repeated `.deliverOpen` leaves the state unchanged, and status replies carry eva
     else (.ack, s)
   | .abort => if s.canAbort then (.ack, { s with aborted := true }) else (.ack, s)
 
-/-- Per-wire command table of `spec` at capacity `M`, filled in one pass over `spec`: entry `w < M`
-is the first operation listed for `w`, or `none` if there is none or it fails
-`AuthGMWWireOp.inBounds M` (`List.foldr` writes the first listed entry last). -/
-@[expose] def wireOpTable {n : ℕ} (M : ℕ) (spec : List (ℕ × AuthGMWWireOp n)) :
+private def wireOpTable {n : ℕ} (M : ℕ) (spec : List (ℕ × AuthGMWWireOp n)) :
     Array (Option (AuthGMWWireOp n)) :=
   spec.foldr (fun p t => t.setIfInBounds p.1 (if p.2.inBounds M then some p.2 else none))
     (Array.replicate M none)
 
-/-- Per-wire membership table of the opening list `ws` at capacity `M`, filled in one pass. -/
-@[expose] def openFlagTable (M : ℕ) (ws : List ℕ) : Array Bool :=
+private def openFlagTable (M : ℕ) (ws : List ℕ) : Array Bool :=
   ws.foldl (fun t w => t.setIfInBounds w true) (Array.replicate M false)
 
 /-- Synchronize honest parties' dummy `false` input commitments, canonical wire commands from
 `spec` (filtered by `AuthGMWWireOp.inBounds M`), and opening votes from `openWires` across all
-`w < M`, matching `gmwSimSyncHonest` verbatim when instantiated with `gmwCapVal`, `gmwWireSpec`,
-and `gmwPartyOpenWires`. The lookup tables are built once and all rows are stored strictly;
-`syncHonest_eq` gives the pointwise form. -/
-@[expose] def syncHonest {n : ℕ} (M wIn : ℕ) (spec : List (ℕ × AuthGMWWireOp n))
+`w < M`, matching `gmwSimSyncHonest` under `toBoundedAuthState` when instantiated with `gmwCapVal`,
+`gmwWireSpec`, and `gmwPartyOpenWires`. The lookup tables are built once and all rows are stored
+strictly; padding scans the full lengths of `s.inputVal`, `s.wireCmd`, and `s.openVote`, so an
+arbitrary state performs `O(|spec| + ∑ r, |openWires r| + L + (n ^ 2 + 1) * M + n + 1)` table
+operations (where `L = s.inputVal.length + s.wireCmd.length + s.openVote.length`), reducing to
+`O(|spec| + ∑ r, |openWires r| + (n ^ 2 + 1) * M + n + 1)` on `Valid M` states, plus `n`
+membership checks in `Cset`. `syncHonest_eq` gives the pointwise form. -/
+def syncHonest {n : ℕ} (M wIn : ℕ) (spec : List (ℕ × AuthGMWWireOp n))
     (openWires : Fin n → List ℕ) (Cset : Finset (Fin n)) (submitted : Fin n → Bool)
     (s : DenseAuthState n) : DenseAuthState n :=
   let sync := Vector.ofFn fun j : Fin n => decide (j ∉ Cset) && submitted j

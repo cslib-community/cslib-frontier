@@ -21,8 +21,12 @@ wire dependency closure invariant `WireDeps` for `maliciousGMWAuthProtocol`.
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.gmwInputWire`, `Cslib.Crypto.Protocols.UC.gmwZeroBarrier`,
+  `Cslib.Crypto.Protocols.UC.gmwGateBase`, `Cslib.Crypto.Protocols.UC.gmwGateOut`,
   `Cslib.Crypto.Protocols.UC.gmwOutBase`, `Cslib.Crypto.Protocols.UC.gmwOutWire`,
   `Cslib.Crypto.Protocols.UC.gmwCapVal`, `Cslib.Crypto.Protocols.UC.gmwCap`: wire-ID layout.
+* `Cslib.Crypto.Protocols.UC.gmwGateEntries`, `Cslib.Crypto.Protocols.UC.gmwBarrierSpec`,
+  `Cslib.Crypto.Protocols.UC.gmwOutEntry`, `Cslib.Crypto.Protocols.UC.gmwOpenWires`: shared layout
+  constructors for per-gate entries, the barrier chain, masked outputs, and opened wires.
 * `Cslib.Crypto.Protocols.UC.gmwWireSpec`, `Cslib.Crypto.Protocols.UC.gmwSpecOp`,
   `Cslib.Crypto.Protocols.UC.gmwPartyOpenWires`: topological wire and opening specifications.
 * `Cslib.Crypto.Protocols.UC.gmwExpectedVal`, `Cslib.Crypto.Protocols.UC.WireDeps`: expected
@@ -56,15 +60,17 @@ def gmwInputWire (n wIn : ℕ) (owner : Fin n) (k : Fin wIn) : ℕ :=
 @[local grind =] private def gmwBarrier (n wIn t : ℕ) : ℕ := n * wIn + t
 
 /-- Wire ID of the constant-`false` input-completeness barrier wire. -/
-def gmwZeroBarrier (n wIn : ℕ) : ℕ := 2 * (n * wIn) + 1
+@[expose] def gmwZeroBarrier (n wIn : ℕ) : ℕ := 2 * (n * wIn) + 1
 
-@[local grind =] private def gmwGateBase (n wIn : ℕ) : ℕ := 2 * (n * wIn) + 2
+/-- Starting wire ID for compiled circuit gates (`2 * (n * wIn) + 2`). -/
+@[expose] def gmwGateBase (n wIn : ℕ) : ℕ := 2 * (n * wIn) + 2
 
 @[local grind =] private def gmwGateAux1 (n wIn k : ℕ) : ℕ := gmwGateBase n wIn + 3 * k
 
 @[local grind =] private def gmwGateAux2 (n wIn k : ℕ) : ℕ := gmwGateBase n wIn + 3 * k + 1
 
-@[local grind =] private def gmwGateOut (n wIn k : ℕ) : ℕ := gmwGateBase n wIn + 3 * k + 2
+/-- Output wire ID of gate index `k` (`gmwGateBase n wIn + 3 * k + 2`). -/
+@[expose] def gmwGateOut (n wIn k : ℕ) : ℕ := gmwGateBase n wIn + 3 * k + 2
 
 private def gmwWireId (n wIn g : ℕ) : Wire (n * wIn) g → ℕ
   | .input u => u.val
@@ -90,7 +96,7 @@ def gmwCapVal (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : ℕ → ℕ :=
   fun _ => gmwCapVal n wIn wOut C
 
-attribute [local grind =] gmwZeroBarrier gmwOutBase gmwOutWire gmwCapVal
+attribute [local grind =] gmwZeroBarrier gmwGateBase gmwGateOut gmwOutBase gmwOutWire gmwCapVal
 
 /-- `gmwOutBase` equals `2 * (n * wIn) + 2 + 3 * C.size`. -/
 theorem gmwOutBase_eq (n wIn : ℕ) {mOut : ℕ}
@@ -111,10 +117,6 @@ theorem gmwCapVal_pos (n wIn wOut : ℕ)
 theorem gmwInputWire_eq (n wIn : ℕ) (owner : Fin n) (k : Fin wIn) :
     gmwInputWire n wIn owner k = (finProdFinEquiv (owner, k)).val := by rfl
 
-/-- `gmwZeroBarrier` equals `2 * (n * wIn) + 1`. -/
-theorem gmwZeroBarrier_eq (n wIn : ℕ) :
-    gmwZeroBarrier n wIn = 2 * (n * wIn) + 1 := by rfl
-
 /-- `gmwOutWire` lies in `[gmwOutBase, gmwCapVal)`. -/
 theorem gmwOutWire_bounds (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (r : Fin n) (j : Fin wOut) :
@@ -128,29 +130,56 @@ theorem gmwOutWire_sub_outBase (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (r : Fin n) (j : Fin wOut) :
     gmwOutWire n wIn wOut C r j - gmwOutBase n wIn C = (finProdFinEquiv (r, j)).val := by grind
 
+/-- Wire-specification entries emitted for gate index `k` with already-translated operand wire IDs
+`u₁` and `u₂` (unused operands are ignored for `.const` and `.not`): one entry at
+`gmwGateOut n wIn k` for `.const`, `.not`, and `.and`, and the three-entry XOR/AND/XOR expansion
+for `.or`. -/
+@[expose] def gmwGateEntries (n wIn k : ℕ) (op : Boolean.Op) (u₁ u₂ : ℕ) :
+    List (ℕ × AuthGMWWireOp n) :=
+  let base := gmwGateBase n wIn + 3 * k
+  match op with
+  | .const b => [(gmwGateOut n wIn k, .gate (.const b))]
+  | .not => [(gmwGateOut n wIn k, .gate (.not u₁))]
+  | .and => [(gmwGateOut n wIn k, .gate (.and u₁ u₂))]
+  | .or =>
+    [(base, .gate (.xor u₁ u₂)),
+     (base + 1, .gate (.and u₁ u₂)),
+     (gmwGateOut n wIn k, .gate (.xor base (base + 1)))]
+
+/-- Input-completeness barrier chain of length `n * wIn + 2`: initializes wire `n * wIn` to
+`false`, XORs each input wire `t < n * wIn` into `n * wIn + t + 1`, and finishes with
+`gmwZeroBarrier n wIn` as the self-XOR of `n * wIn + n * wIn`. -/
+@[expose] def gmwBarrierSpec (n wIn : ℕ) : List (ℕ × AuthGMWWireOp n) :=
+  let mIn := n * wIn
+  (mIn, .gate (.const false)) ::
+    (List.range mIn).map (fun t => (mIn + (t + 1), .gate (.xor (mIn + t) t))) ++
+    [(gmwZeroBarrier n wIn, .gate (.xor (mIn + mIn) (mIn + mIn)))]
+
+/-- Masked output wire entry at output index `u` past `outBase`, XORing `src` with
+`gmwZeroBarrier n wIn`. -/
+@[expose] def gmwOutEntry (n wIn outBase u src : ℕ) : ℕ × AuthGMWWireOp n :=
+  (outBase + u, .gate (.xor src (gmwZeroBarrier n wIn)))
+
+/-- Wire IDs opened to party `i` for input width `wIn`, output width `wOut`, and output base
+`outBase`: `gmwZeroBarrier n wIn` followed by party `i`'s `wOut` masked output wires in row-major
+order. -/
+@[expose] def gmwOpenWires (n wIn wOut outBase : ℕ) (i : Fin n) : List ℕ :=
+  gmwZeroBarrier n wIn :: (List.range wOut).map fun j => outBase + (i.val * wOut + j)
+
 private def gmwLinePairs (n wIn size : ℕ) (k : Fin size)
     (line : Line Boolean.signature (n * wIn) size) : List (ℕ × AuthGMWWireOp n) :=
   match line with
-  | ⟨.const b, _⟩ => [(gmwGateOut n wIn k.val, .gate (.const b))]
-  | ⟨.not, ws⟩ => [(gmwGateOut n wIn k.val, .gate (.not (gmwWireId n wIn size (ws 0))))]
+  | ⟨.const b, _⟩ => gmwGateEntries n wIn k.val (.const b) 0 0
+  | ⟨.not, ws⟩ => gmwGateEntries n wIn k.val .not (gmwWireId n wIn size (ws 0)) 0
   | ⟨.and, ws⟩ =>
-    [(gmwGateOut n wIn k.val,
-      .gate (.and (gmwWireId n wIn size (ws 0)) (gmwWireId n wIn size (ws 1))))]
+    gmwGateEntries n wIn k.val .and
+      (gmwWireId n wIn size (ws 0)) (gmwWireId n wIn size (ws 1))
   | ⟨.or, ws⟩ =>
-    let u₁ := gmwWireId n wIn size (ws 0)
-    let u₂ := gmwWireId n wIn size (ws 1)
-    [(gmwGateAux1 n wIn k.val, .gate (.xor u₁ u₂)),
-     (gmwGateAux2 n wIn k.val, .gate (.and u₁ u₂)),
-     (gmwGateOut n wIn k.val, .gate (.xor (gmwGateAux1 n wIn k.val) (gmwGateAux2 n wIn k.val)))]
+    gmwGateEntries n wIn k.val .or
+      (gmwWireId n wIn size (ws 0)) (gmwWireId n wIn size (ws 1))
 
 private abbrev gmwInSpec (n wIn : ℕ) : List (ℕ × AuthGMWWireOp n) :=
   (List.finRange (n * wIn)).map fun u => (u.val, AuthGMWWireOp.input (finProdFinEquiv.symm u).1)
-
-private abbrev gmwBarSpec (n wIn : ℕ) : List (ℕ × AuthGMWWireOp n) :=
-  (gmwBarrier n wIn 0, AuthGMWWireOp.gate (.const false)) ::
-    (List.finRange (n * wIn)).map (fun t =>
-      (gmwBarrier n wIn (t.val + 1), .gate (.xor (gmwBarrier n wIn t.val) t.val))) ++
-    [(gmwZeroBarrier n wIn, .gate (.xor (gmwBarrier n wIn (n * wIn)) (gmwBarrier n wIn (n * wIn))))]
 
 private abbrev gmwGateSpec (n wIn : ℕ) {mOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) mOut) : List (ℕ × AuthGMWWireOp n) :=
@@ -159,13 +188,12 @@ private abbrev gmwGateSpec (n wIn : ℕ) {mOut : ℕ}
 private abbrev gmwOutSpec (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : List (ℕ × AuthGMWWireOp n) :=
   (List.finRange (n * wOut)).map fun u =>
-    (gmwOutBase n wIn C + u.val,
-      AuthGMWWireOp.gate (.xor (gmwWireId n wIn C.size (C.outputs u)) (gmwZeroBarrier n wIn)))
+    gmwOutEntry n wIn (gmwOutBase n wIn C) u.val (gmwWireId n wIn C.size (C.outputs u))
 
 /-- Strictly increasing topological list of all `(wireId, wireOp)` definitions for circuit `C`. -/
 def gmwWireSpec (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) : List (ℕ × AuthGMWWireOp n) :=
-  gmwInSpec n wIn ++ gmwBarSpec n wIn ++ gmwGateSpec n wIn C ++ gmwOutSpec n wIn wOut C
+  gmwInSpec n wIn ++ gmwBarrierSpec n wIn ++ gmwGateSpec n wIn C ++ gmwOutSpec n wIn wOut C
 
 /-- Canonical wire operation prescribed by `gmwWireSpec` at wire `w`. -/
 def gmwSpecOp (n wIn wOut : ℕ)
@@ -175,63 +203,60 @@ def gmwSpecOp (n wIn wOut : ℕ)
 /-- List of wires opened to party `i`: `gmwZeroBarrier` followed by party `i`'s `wOut` outputs. -/
 def gmwPartyOpenWires (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (i : Fin n) : List ℕ :=
-  gmwZeroBarrier n wIn :: (List.finRange wOut).map (gmwOutWire n wIn wOut C i)
+  gmwOpenWires n wIn wOut (gmwOutBase n wIn C) i
 
 /-- `gmwSpecOp` looks up wire `w` in `gmwWireSpec` and projects its operation. -/
 theorem gmwSpecOp_eq (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (w : ℕ) :
     gmwSpecOp n wIn wOut C w = ((gmwWireSpec n wIn wOut C).find? (·.1 == w)).map Prod.snd := by rfl
 
+/-- `gmwPartyOpenWires` delegates to `gmwOpenWires` at `gmwOutBase n wIn C`. -/
+theorem gmwPartyOpenWires_eq_openWires (n wIn wOut : ℕ)
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (r : Fin n) :
+    gmwPartyOpenWires n wIn wOut C r = gmwOpenWires n wIn wOut (gmwOutBase n wIn C) r := by rfl
+
 /-- `gmwPartyOpenWires` consists of `gmwZeroBarrier` followed by party `r`'s output wires. -/
 theorem gmwPartyOpenWires_eq (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (r : Fin n) :
     gmwPartyOpenWires n wIn wOut C r =
-      gmwZeroBarrier n wIn :: (List.finRange wOut).map (gmwOutWire n wIn wOut C r) := by rfl
+      gmwZeroBarrier n wIn :: (List.finRange wOut).map (gmwOutWire n wIn wOut C r) := by
+  simp only [gmwPartyOpenWires, gmwOpenWires, List.cons.injEq, true_and]
+  refine List.ext_getElem (by simp) fun j _ _ => ?_
+  simp [gmwOutWire, finProdFinEquiv, Nat.mul_comm, Nat.add_comm]
 
-/-- Explicit four-section expansion of `gmwWireSpec` (input wires, input-completeness barrier,
-per-gate entries, and masked output wires) using closed-form wire IDs, keeping the internal
-wire-numbering helpers private. -/
+/-- `gmwWireSpec` decomposes into the typed input traversal, `gmwBarrierSpec`, per-gate entries via
+`gmwGateEntries`, and masked output entries via `gmwOutEntry` (translating gate wires with
+`gmwGateOut`). -/
 theorem gmwWireSpec_eq (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
-    let wireId : Wire (n * wIn) C.size → ℕ := fun
-      | .input u => u.val
-      | .gate k => 2 * (n * wIn) + 2 + 3 * k.val + 2
+    let wireId : Wire (n * wIn) C.size → ℕ :=
+      fun | .input u => u.val | .gate j => gmwGateOut n wIn j.val
     gmwWireSpec n wIn wOut C =
       ((List.finRange (n * wIn)).map fun u =>
         (u.val, AuthGMWWireOp.input (finProdFinEquiv.symm u).1)) ++
-      ((n * wIn, AuthGMWWireOp.gate (.const false)) ::
-        (List.finRange (n * wIn)).map (fun t =>
-          (n * wIn + (t.val + 1), .gate (.xor (n * wIn + t.val) t.val))) ++
-        [(gmwZeroBarrier n wIn, .gate (.xor (n * wIn + n * wIn) (n * wIn + n * wIn)))]) ++
+      gmwBarrierSpec n wIn ++
       ((List.finRange C.size).flatMap fun k =>
-        let base := 2 * (n * wIn) + 2 + 3 * k.val
         match C.program.lines k with
-        | ⟨.const b, _⟩ => [(base + 2, .gate (.const b))]
-        | ⟨.not, ws⟩ => [(base + 2, .gate (.not (wireId (ws 0))))]
-        | ⟨.and, ws⟩ => [(base + 2, .gate (.and (wireId (ws 0)) (wireId (ws 1))))]
-        | ⟨.or, ws⟩ =>
-          [(base, .gate (.xor (wireId (ws 0)) (wireId (ws 1)))),
-           (base + 1, .gate (.and (wireId (ws 0)) (wireId (ws 1)))),
-           (base + 2, .gate (.xor base (base + 1)))]) ++
+        | ⟨.const b, _⟩ => gmwGateEntries n wIn k.val (.const b) 0 0
+        | ⟨.not, ws⟩ => gmwGateEntries n wIn k.val .not (wireId (ws 0)) 0
+        | ⟨.and, ws⟩ => gmwGateEntries n wIn k.val .and (wireId (ws 0)) (wireId (ws 1))
+        | ⟨.or, ws⟩ => gmwGateEntries n wIn k.val .or (wireId (ws 0)) (wireId (ws 1))) ++
       ((List.finRange (n * wOut)).map fun u =>
-        (gmwOutBase n wIn C + u.val,
-          AuthGMWWireOp.gate (.xor (wireId (C.outputs u)) (gmwZeroBarrier n wIn)))) := by
+        gmwOutEntry n wIn (gmwOutBase n wIn C) u.val (wireId (C.outputs u))) := by
   intro wireId
-  have hw : ∀ w : Wire (n * wIn) C.size, gmwWireId n wIn C.size w = wireId w := fun w => by
-    cases w <;> rfl
-  simp only [gmwWireSpec, gmwInSpec, gmwBarSpec, gmwGateSpec, gmwOutSpec, gmwBarrier,
-    Nat.add_zero, hw]
+  have hw : gmwWireId n wIn C.size = wireId := funext fun w => by cases w <;> rfl
+  simp only [gmwWireSpec, gmwInSpec, gmwGateSpec, gmwOutSpec, gmwLinePairs, hw]
   congr 2
   refine List.flatMap_congr fun k _ => ?_
   rcases C.program.lines k with ⟨op, ws⟩
-  cases op <;> simp [gmwLinePairs, gmwGateAux1, gmwGateAux2, gmwGateOut, gmwGateBase, hw]
+  cases op <;> rfl
 
 /-- Membership characterization for `gmwPartyOpenWires`. -/
 theorem mem_gmwPartyOpenWires_iff {n wIn wOut : ℕ}
     {C : Circuit Boolean.signature (n * wIn) (n * wOut)} {r : Fin n} {w : ℕ} :
     w ∈ gmwPartyOpenWires n wIn wOut C r ↔
       w = gmwZeroBarrier n wIn ∨ ∃ j : Fin wOut, w = gmwOutWire n wIn wOut C r j := by
-  simp [gmwPartyOpenWires, eq_comm]
+  simp [gmwPartyOpenWires_eq, eq_comm]
 
 /-- Every wire in `gmwPartyOpenWires` lies strictly below `gmwCapVal`. -/
 theorem gmwPartyOpenWires_lt_cap {n wIn wOut : ℕ}
@@ -262,9 +287,9 @@ private theorem gmwLinePairs_sorted_bounds {n wIn size : ℕ} (k : Fin size)
     ∀ p ∈ gmwLinePairs n wIn size k line,
       gmwGateAux1 n wIn k.val ≤ p.1 ∧ p.1 ≤ gmwGateOut n wIn k.val := by
   rcases line with ⟨op, ws⟩
-  cases op <;> simp only [gmwLinePairs, List.map_cons, List.map_nil, List.pairwise_cons,
-    List.Pairwise.nil, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq,
-    and_true] <;> grind
+  cases op <;> simp only [gmwLinePairs, gmwGateEntries, List.map_cons, List.map_nil,
+    List.pairwise_cons, List.Pairwise.nil, List.mem_cons, List.not_mem_nil, or_false,
+    forall_eq_or_imp, forall_eq, and_true] <;> grind
 
 private theorem pairwise_lt_append_of_bound {L₁ L₂ : List ℕ} {B : ℕ}
     (h₁ : L₁.Pairwise (· < ·)) (h₂ : L₂.Pairwise (· < ·))
@@ -274,20 +299,20 @@ private theorem pairwise_lt_append_of_bound {L₁ L₂ : List ℕ} {B : ℕ}
 private theorem gmwWireSpec_part_bounds {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     (∀ x ∈ (gmwInSpec n wIn).map Prod.fst, x < n * wIn) ∧
-    (∀ x ∈ (gmwBarSpec n wIn).map Prod.fst, n * wIn ≤ x ∧ x < gmwGateBase n wIn) ∧
+    (∀ x ∈ (gmwBarrierSpec n wIn).map Prod.fst, n * wIn ≤ x ∧ x < gmwGateBase n wIn) ∧
     (∀ x ∈ (gmwGateSpec n wIn C).map Prod.fst, gmwGateBase n wIn ≤ x ∧ x < gmwOutBase n wIn C) ∧
     (∀ x ∈ (gmwOutSpec n wIn wOut C).map Prod.fst, gmwOutBase n wIn C ≤ x) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [gmwInSpec, List.mem_map, List.mem_finRange, true_and]
     rintro _ ⟨_, ⟨u, rfl⟩, rfl⟩
     exact u.isLt
-  · simp only [gmwBarSpec, List.mem_map, List.mem_append, List.mem_cons, List.mem_finRange,
-      true_and, List.not_mem_nil, or_false]
-    rintro _ ⟨_, (rfl | ⟨t, rfl⟩) | rfl, rfl⟩ <;> grind
+  · simp only [gmwBarrierSpec, List.mem_map, List.mem_append, List.mem_cons, List.mem_range,
+      List.not_mem_nil, or_false]
+    rintro _ ⟨_, (rfl | ⟨t, ht, rfl⟩) | rfl, rfl⟩ <;> grind
   · simp only [gmwGateSpec, List.mem_map, List.mem_flatMap, List.mem_finRange, true_and]
     rintro _ ⟨p, ⟨k, hp⟩, rfl⟩
     grind [(gmwLinePairs_sorted_bounds k (C.program.lines k)).2 p hp, k.isLt]
-  · simp only [gmwOutSpec, List.mem_map, List.mem_finRange, true_and]
+  · simp only [gmwOutSpec, gmwOutEntry, List.mem_map, List.mem_finRange, true_and]
     rintro _ ⟨_, ⟨u, rfl⟩, rfl⟩
     omega
 
@@ -296,17 +321,17 @@ theorem gmwWireSpec_sorted (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     ((gmwWireSpec n wIn wOut C).map Prod.fst).Pairwise (· < ·) := by
   obtain ⟨hin, hbar, hgate, hout⟩ := gmwWireSpec_part_bounds C
-  have h2 : ((gmwBarSpec n wIn).map Prod.fst).Pairwise (· < ·) := by
-    simp only [gmwBarSpec, List.map_append, List.map_cons, List.map_nil, List.map_map,
+  have h2 : ((gmwBarrierSpec n wIn).map Prod.fst).Pairwise (· < ·) := by
+    simp only [gmwBarrierSpec, List.map_append, List.map_cons, List.map_nil, List.map_map,
       Function.comp_def]
     refine pairwise_lt_append_of_bound (B := gmwZeroBarrier n wIn) ?_ (by simp) (fun x hx => ?_)
       (by simp)
     · refine List.pairwise_cons.mpr ⟨fun x hx => ?_, List.pairwise_map.mpr
-        ((List.pairwise_lt_finRange (n * wIn)).imp fun _ => by grind)⟩
+        (List.pairwise_lt_range.imp fun _ => by grind)⟩
       obtain ⟨t, _, rfl⟩ := List.mem_map.mp hx
       grind
-    simp only [List.mem_cons, List.mem_map, List.mem_finRange, true_and] at hx
-    rcases hx with rfl | ⟨t, rfl⟩ <;> grind
+    simp only [List.mem_cons, List.mem_map, List.mem_range] at hx
+    rcases hx with rfl | ⟨t, ht, rfl⟩ <;> grind
   have h3 : ((gmwGateSpec n wIn C).map Prod.fst).Pairwise (· < ·) := by
     rw [gmwGateSpec, List.map_flatMap, List.pairwise_flatMap]
     refine ⟨fun k _ => (gmwLinePairs_sorted_bounds k (C.program.lines k)).1,
@@ -327,7 +352,7 @@ theorem gmwWireSpec_sorted (n wIn wOut : ℕ)
     (by
       rw [gmwOutSpec, List.map_map, List.pairwise_map]
       exact (List.pairwise_lt_finRange (n * wOut)).imp fun h => by
-        dsimp only [Function.comp_def]
+        dsimp only [Function.comp_def, gmwOutEntry]
         omega)
     (fun x hx => by
       rcases List.mem_append.mp hx with hx | hx
@@ -374,9 +399,10 @@ theorem mem_gmwWireSpec_input_iff {n wIn wOut : ℕ}
       ∃ h : w < n * wIn, (finProdFinEquiv.symm ⟨w, h⟩).1 = owner := by
   constructor
   · intro hmem
-    simp only [gmwWireSpec, List.mem_append, List.mem_map, List.mem_finRange, true_and,
-      List.mem_cons, List.not_mem_nil, or_false, List.mem_flatMap] at hmem
-    rcases hmem with ((⟨u, h⟩ | ((h | ⟨_, h⟩) | h)) | ⟨k, hk⟩) | ⟨_, h⟩
+    simp only [gmwWireSpec, gmwBarrierSpec, gmwOutEntry, List.mem_append, List.mem_map,
+      List.mem_finRange, List.mem_range, true_and, List.mem_cons, List.not_mem_nil, or_false,
+      List.mem_flatMap] at hmem
+    rcases hmem with ((⟨u, h⟩ | ((h | ⟨_, _, h⟩) | h)) | ⟨k, hk⟩) | ⟨_, h⟩
     · obtain ⟨rfl, hop⟩ := Prod.mk.inj h
       exact ⟨u.isLt, AuthGMWWireOp.input.inj hop⟩
     · cases (Prod.mk.inj h).2
@@ -384,7 +410,7 @@ theorem mem_gmwWireSpec_input_iff {n wIn wOut : ℕ}
     · cases (Prod.mk.inj h).2
     · rcases hline : C.program.lines k with ⟨op', ws⟩
       rw [hline] at hk
-      cases op' <;> simp [gmwLinePairs] at hk
+      cases op' <;> simp [gmwLinePairs, gmwGateEntries] at hk
     · cases (Prod.mk.inj h).2
   · rintro ⟨hw, rfl⟩
     simp only [gmwWireSpec, List.mem_append, List.mem_map, List.mem_finRange, true_and]
@@ -398,7 +424,8 @@ private theorem gmwLinePairs_deps_lt {n wIn size : ℕ} (k : Fin size)
   generalize P.lines k = line at hp h0
   rcases line with ⟨op, ws⟩
   intro u hu
-  cases op <;> simp only [gmwLinePairs, List.mem_cons, List.not_mem_nil, or_false] at hp <;>
+  cases op <;> simp only [gmwLinePairs, gmwGateEntries, List.mem_cons, List.not_mem_nil,
+      or_false] at hp <;>
     rcases hp with rfl | rfl | rfl <;>
     simp only [AuthGMWWireOp.deps, List.mem_cons, List.not_mem_nil, or_false] at hu <;>
     grind [h0 0, h0 1]
@@ -409,14 +436,15 @@ theorem gmwWireSpec_mem_lt_cap {n wIn wOut : ℕ}
     {C : Circuit Boolean.signature (n * wIn) (n * wOut)}
     {p : ℕ × AuthGMWWireOp n} (hp : p ∈ gmwWireSpec n wIn wOut C) :
     p.1 < gmwCapVal n wIn wOut C ∧ ∀ u ∈ p.2.deps, u < p.1 := by
-  simp only [gmwWireSpec, List.mem_append, List.mem_map, List.mem_finRange, true_and,
-    List.mem_cons, List.not_mem_nil, or_false, List.mem_flatMap] at hp
-  rcases hp with ((⟨u, rfl⟩ | ((rfl | ⟨t, rfl⟩) | rfl)) | ⟨k, hk⟩) | ⟨u, rfl⟩
+  simp only [gmwWireSpec, gmwBarrierSpec, gmwOutEntry, List.mem_append, List.mem_map,
+    List.mem_finRange, List.mem_range, true_and, List.mem_cons, List.not_mem_nil, or_false,
+    List.mem_flatMap] at hp
+  rcases hp with ((⟨u, rfl⟩ | ((rfl | ⟨t, ht, rfl⟩) | rfl)) | ⟨k, hk⟩) | ⟨u, rfl⟩
   · exact ⟨by grind [u.isLt], fun _ h => nomatch h⟩
   · exact ⟨by grind, fun _ h => nomatch h⟩
-  · exact ⟨by grind [t.isLt], fun u hu => by
+  · exact ⟨by grind, fun u hu => by
       simp only [AuthGMWWireOp.deps, List.mem_cons, List.not_mem_nil, or_false] at hu
-      grind [t.isLt]⟩
+      grind⟩
   · exact ⟨by grind, fun u hu => by
       simp only [AuthGMWWireOp.deps, List.mem_cons, List.not_mem_nil, or_false] at hu
       grind⟩
@@ -451,21 +479,22 @@ private theorem mem_gmwWireSpec_wireId {n wIn wOut : ℕ}
     have ⟨op', h'⟩ : ∃ op', (gmwWireId n wIn C.size (.gate k), op') ∈
         gmwLinePairs n wIn C.size k (C.program.lines k) := by
       rw [hline]
-      cases op <;> simp [gmwLinePairs, gmwWireId, exists_or]
+      cases op <;> simp [gmwLinePairs, gmwGateEntries, gmwWireId, exists_or]
     exact ⟨op', mem_gmwWireSpec_of_linePairs k h'⟩
 
 private theorem mem_gmwWireSpec_barrier_succ {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) {t : ℕ} (ht : t < n * wIn) :
     (gmwBarrier n wIn (t + 1), AuthGMWWireOp.gate (.xor (gmwBarrier n wIn t) t)) ∈
       gmwWireSpec n wIn wOut C := by
-  simp only [gmwWireSpec, List.mem_append, List.mem_cons, List.mem_map, List.mem_finRange, true_and]
-  exact Or.inl (Or.inl (Or.inr (Or.inl (Or.inr ⟨⟨t, ht⟩, rfl⟩))))
+  simp only [gmwWireSpec, gmwBarrierSpec, gmwBarrier, List.mem_append, List.mem_cons, List.mem_map,
+    List.mem_range]
+  exact Or.inl (Or.inl (Or.inr (Or.inl (Or.inr ⟨t, ht, rfl⟩))))
 
 private theorem mem_gmwWireSpec_barrier {n wIn wOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (t : ℕ) (ht : t ≤ n * wIn) :
     ∃ op, (gmwBarrier n wIn t, op) ∈ gmwWireSpec n wIn wOut C := by
   cases t with
-  | zero => exact ⟨.gate (.const false), by simp [gmwWireSpec]⟩
+  | zero => exact ⟨.gate (.const false), by simp [gmwWireSpec, gmwBarrierSpec, gmwBarrier]⟩
   | succ t => exact ⟨_, mem_gmwWireSpec_barrier_succ C ht⟩
 
 private theorem mem_gmwWireSpec_zeroBarrier_exact (n wIn wOut : ℕ)
@@ -473,7 +502,7 @@ private theorem mem_gmwWireSpec_zeroBarrier_exact (n wIn wOut : ℕ)
     (gmwZeroBarrier n wIn,
       AuthGMWWireOp.gate (.xor (gmwBarrier n wIn (n * wIn)) (gmwBarrier n wIn (n * wIn)))) ∈
       gmwWireSpec n wIn wOut C := by
-  simp [gmwWireSpec]
+  simp [gmwWireSpec, gmwBarrierSpec, gmwBarrier]
 
 /-- `gmwZeroBarrier` is specified in `gmwWireSpec`. -/
 theorem mem_gmwWireSpec_zeroBarrier (n wIn wOut : ℕ)
@@ -486,7 +515,8 @@ private theorem mem_gmwWireSpec_outWire_exact (n wIn wOut : ℕ)
     (gmwOutWire n wIn wOut C r j,
       AuthGMWWireOp.gate (.xor (gmwWireId n wIn C.size (C.outputs (finProdFinEquiv (r, j))))
         (gmwZeroBarrier n wIn))) ∈ gmwWireSpec n wIn wOut C := by
-  simp only [gmwWireSpec, gmwOutWire, List.mem_append, List.mem_map, List.mem_finRange, true_and]
+  simp only [gmwWireSpec, gmwOutEntry, gmwOutWire, List.mem_append, List.mem_map, List.mem_finRange,
+    true_and]
   exact Or.inr ⟨finProdFinEquiv (r, j), rfl⟩
 
 /-- Every masked output wire `gmwOutWire` is specified in `gmwWireSpec`. -/
@@ -501,20 +531,21 @@ theorem gmwWireSpec_deps_mem {n wIn wOut : ℕ}
     {p : ℕ × AuthGMWWireOp n} (hp : p ∈ gmwWireSpec n wIn wOut C)
     {u : ℕ} (hu : u ∈ p.2.deps) :
     ∃ op', (u, op') ∈ gmwWireSpec n wIn wOut C := by
-  simp only [gmwWireSpec, List.mem_append, List.mem_map, List.mem_finRange, true_and,
-    List.mem_cons, List.not_mem_nil, or_false, List.mem_flatMap] at hp
-  rcases hp with ((⟨_, rfl⟩ | ((rfl | ⟨t, rfl⟩) | rfl)) | ⟨k, hk⟩) | ⟨v, rfl⟩
+  simp only [gmwWireSpec, gmwBarrierSpec, gmwOutEntry, List.mem_append, List.mem_map,
+    List.mem_finRange, List.mem_range, true_and, List.mem_cons, List.not_mem_nil, or_false,
+    List.mem_flatMap] at hp
+  rcases hp with ((⟨_, rfl⟩ | ((rfl | ⟨t, ht, rfl⟩) | rfl)) | ⟨k, hk⟩) | ⟨v, rfl⟩
   · cases hu
   · cases hu
-  · rcases (by simpa [AuthGMWWireOp.deps] using hu : u = gmwBarrier n wIn t.val ∨ u = t.val) with
-      rfl | rfl
-    · exact mem_gmwWireSpec_barrier C t.val (Nat.le_of_lt t.isLt)
-    · exact mem_gmwWireSpec_wireId C (.input t)
-  · rcases (by simpa [AuthGMWWireOp.deps] using hu : u = gmwBarrier n wIn (n * wIn)) with rfl
+  · rcases (by simpa [AuthGMWWireOp.deps] using hu : u = n * wIn + t ∨ u = t) with rfl | rfl
+    · exact mem_gmwWireSpec_barrier C t (Nat.le_of_lt ht)
+    · exact mem_gmwWireSpec_wireId C (.input ⟨u, ht⟩)
+  · rcases (by simpa [AuthGMWWireOp.deps] using hu : u = n * wIn + n * wIn) with rfl
     exact mem_gmwWireSpec_barrier C (n * wIn) (le_refl _)
   · rcases hline : C.program.lines k with ⟨op, ws⟩
     rw [hline] at hk
-    cases op <;> simp only [gmwLinePairs, List.mem_cons, List.not_mem_nil, or_false] at hk <;>
+    cases op <;> simp only [gmwLinePairs, gmwGateEntries, List.mem_cons, List.not_mem_nil,
+        or_false] at hk <;>
       rcases hk with rfl | rfl | rfl <;>
       simp only [AuthGMWWireOp.deps, List.mem_cons, List.not_mem_nil, or_false] at hu
     · exact hu ▸ mem_gmwWireSpec_wireId C (ws 0)
@@ -522,7 +553,7 @@ theorem gmwWireSpec_deps_mem {n wIn wOut : ℕ}
     · rcases hu with rfl | rfl <;> exact mem_gmwWireSpec_wireId C _
     · rcases hu with rfl | rfl <;> exact mem_gmwWireSpec_wireId C _
     · have ⟨op', h'⟩ : ∃ op', (u, op') ∈ gmwLinePairs n wIn C.size k (C.program.lines k) := by
-        rcases hu with rfl | rfl <;> simp [hline, gmwLinePairs, exists_or]
+        rcases hu with rfl | rfl <;> simp [hline, gmwLinePairs, gmwGateEntries]
       exact ⟨op', mem_gmwWireSpec_of_linePairs k h'⟩
   · rcases (by simpa [AuthGMWWireOp.deps] using hu :
         u = gmwWireId n wIn C.size (C.outputs v) ∨ u = gmwZeroBarrier n wIn) with rfl | rfl
@@ -650,7 +681,8 @@ private theorem evalWireOp_linePair {n wIn wOut : ℕ}
   rcases hline : C.program.lines k with ⟨op', ws⟩
   rw [hline] at hk
   have htr := hline ▸ C.program.trace_gate Boolean.interpretation (BitString.blocksEquiv.symm x) k
-  cases op' <;> simp only [gmwLinePairs, List.mem_cons, List.not_mem_nil, or_false] at hk
+  cases op' <;> simp only [gmwLinePairs, gmwGateEntries, List.mem_cons, List.not_mem_nil,
+    or_false] at hk
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
     simp only [AuthGMWState.evalWireOp, Option.some.injEq] at heval
     simpa [htr, Boolean.interpretation] using heval.symm
@@ -660,6 +692,7 @@ private theorem evalWireOp_linePair {n wIn wOut : ℕ}
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hk
     simp [evalWireOp_bin_eq hw heval, htr, Boolean.interpretation]
   · obtain ⟨ha1, ha2⟩ := gmwExpectedVal_aux (x := x) k hline
+    simp only [gmwGateAux1, gmwGateAux2] at ha1 ha2
     rcases hk with h | h | h <;> obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
     · simp [evalWireOp_bin_eq hw heval, ha1]
     · simp [evalWireOp_bin_eq hw heval, ha2]
@@ -675,20 +708,26 @@ theorem evalWireOp_eq_gmwExpectedVal {n wIn wOut : ℕ}
     {w : ℕ} {op : AuthGMWWireOp n} {v : Bool}
     (hspec : (w, op) ∈ gmwWireSpec n wIn wOut C) (heval : a.evalWireOp w op = some v) :
     v = gmwExpectedVal n wIn wOut C x w := by
-  simp only [gmwWireSpec, List.mem_append, List.mem_map, List.mem_finRange, true_and,
-    List.mem_cons, List.not_mem_nil, or_false, List.mem_flatMap] at hspec
-  rcases hspec with ((⟨u, h⟩ | ((h | ⟨t, h⟩) | h)) | ⟨k, hk⟩) | ⟨u, h⟩
+  simp only [gmwWireSpec, gmwBarrierSpec, gmwOutEntry, List.mem_append, List.mem_map,
+    List.mem_finRange, List.mem_range, true_and, List.mem_cons, List.not_mem_nil, or_false,
+    List.mem_flatMap] at hspec
+  rcases hspec with ((⟨u, h⟩ | ((h | ⟨t, ht, h⟩) | h)) | ⟨k, hk⟩) | ⟨u, h⟩
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
     have hidx : gmwInputWire n wIn (finProdFinEquiv.symm u).1 (finProdFinEquiv.symm u).2 = u.val :=
       by simp only [gmwInputWire, Prod.mk.eta, Equiv.apply_symm_apply]
     rw [gmwExpectedVal_input, BitString.blocksEquiv_symm_apply, hin _ _ v (hidx.symm ▸ heval)]
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h.symm
     simp only [AuthGMWState.evalWireOp, Option.some.injEq] at heval
-    simpa [gmwExpectedVal_barrier (Nat.zero_le _), gmwBarrierVal] using heval.symm
+    have hb0 := gmwExpectedVal_barrier (C := C) (x := x) (Nat.zero_le (n * wIn))
+    simpa [gmwBarrier, gmwBarrierVal] using heval.symm.trans hb0.symm
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h
-    rw [evalWireOp_bin_eq hw heval, gmwExpectedVal_barrier (Nat.le_of_lt t.isLt),
-      gmwExpectedVal_input, gmwExpectedVal_barrier t.isLt]
-    simp [gmwBarrierVal, t.isLt]
+    have hbt := gmwExpectedVal_barrier (C := C) (x := x) (Nat.le_of_lt ht)
+    have hbts := gmwExpectedVal_barrier (C := C) (x := x) ht
+    have hbi := gmwExpectedVal_input (C := C) (x := x) ⟨t, ht⟩
+    rw [evalWireOp_bin_eq hw heval]
+    simp only [gmwBarrier] at hbt hbts
+    rw [hbt, hbi, hbts]
+    simp [gmwBarrierVal, ht]
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj h.symm
     simp [evalWireOp_bin_eq hw heval, gmwExpectedVal_zeroBarrier]
   · exact evalWireOp_linePair hw hk heval

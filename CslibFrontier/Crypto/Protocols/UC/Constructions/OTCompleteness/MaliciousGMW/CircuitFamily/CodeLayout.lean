@@ -24,12 +24,17 @@ ports and polynomial-time raw-code compilers for the `fAuthGMW`-hybrid malicious
 over growing `κ`-indexed families of De Morgan Boolean circuits
 `C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ)`.
 
-Given a fixed party count `n`, an input width `wIn : ℕ`, and a serialized De Morgan circuit code
+Given a fixed party count `n`, an input width `wIn : ℕ`, and an arbitrary
 `code : Cslib.Complexity.CircuitCode` (`List (Boolean.Op × List ℕ) × List ℕ`), the compilers
 `gmwCodeOutBase`, `gmwCodeCap`, `gmwCodeWireSpec`, `gmwCodePartyOpenWires`, and `gmwCodeSpecOp`
-produce the exact wire-ID layout, topological wire specification, and per-party opening lists of
-`CslibFrontier/Crypto/Protocols/UC/Constructions/OTCompleteness/MaliciousGMW/Layout.lean` without
-depending on `Fin` wire or circuit types.
+provide total translations over `code` without depending on `Fin` wire or circuit types, calling
+the shared layout constructors of
+`CslibFrontier/Crypto/Protocols/UC/Constructions/OTCompleteness/MaliciousGMW/Layout.lean`. On the
+serialized code (`Circuit.code`) of a typed De Morgan circuit `C`, they reproduce the exact wire-ID
+layout, strictly increasing topological wire specification (`gmwWireSpec`), and per-party opening
+lists (`gmwPartyOpenWires`). On arbitrary `CircuitCode` inputs, no acyclicity, arity, or wire-bound
+validation is performed: wire IDs are emitted in order, but translated operand references may be
+self-referential, forward-pointing, or out of range.
 
 ## Model boundary and encoding choices
 
@@ -46,9 +51,13 @@ depending on `Fin` wire or circuit types.
   binary arithmetic so even malformed codes with large binary wire indices run in polynomial time.
   No `ComputableInPolyTime.of_finite` or `Decoder.finite` is used on wires, circuits, or gate
   operations (gate-tag dispatch branches directly on `Boolean.Op.toNat` via equality tests).
-* **Public-interface agreement and reuse.** Exact agreement with `Layout.lean` goes strictly through
-  its public equations (`gmwOutBase_eq`, `gmwZeroBarrier_eq`, `gmwCapVal_eq`, `gmwOutWire_bounds`,
-  `gmwOutWire_sub_outBase`, `gmwWireSpec_eq`, `gmwPartyOpenWires_eq`, and `gmwSpecOp_eq`), and unary
+* **Shared layout constructors and public-interface agreement.** Both `Layout.lean` and the
+  raw-code compilers call the same exposed layout constructors in `Layout.lean` (`gmwZeroBarrier`,
+  `gmwGateBase`, `gmwGateOut`, `gmwBarrierSpec`, `gmwGateEntries`, `gmwOutEntry`, `gmwOpenWires`),
+  keeping only the typed and coded traversal adapters separate. Exact agreement on serialized typed
+  circuits (`Circuit.code`) goes strictly through those shared constructors and `Layout.lean`'s
+  public interface equations (`gmwOutBase_eq`, `gmwCapVal_eq`, `gmwWireSpec_eq`,
+  `gmwPartyOpenWires_eq_openWires`, and `gmwSpecOp_eq`). Unary
   output-width computability is reused directly from `computable_wOut_of_code` in
   `CircuitFamily.lean`.
 
@@ -149,9 +158,9 @@ abbrev encGMWWireSpec (n : ℕ) : List (ℕ × AuthGMWWireOp n) ↪ List Bool :=
 /-! ### Raw-code wire-layout and specification compilers -/
 
 /-- Starting wire ID for masked circuit output wires computed from a raw `CircuitCode`:
-`2 * (n * wIn) + 2 + 3 * code.1.length`. -/
+`gmwGateBase n wIn + 3 * code.1.length`. -/
 @[expose] def gmwCodeOutBase (n wIn : ℕ) (code : CircuitCode) : ℕ :=
-  2 * (n * wIn) + 2 + 3 * code.1.length
+  gmwGateBase n wIn + 3 * code.1.length
 
 /-- Wire-ID capacity computed from a raw `CircuitCode`: `gmwCodeOutBase n wIn code + code.2.length`.
 -/
@@ -164,52 +173,42 @@ De Morgan Boolean circuits. -/
     (C : (κ : ℕ) → Circuit Boolean.signature (n * wIn κ) (n * wOut κ)) (κ : ℕ) : ℕ :=
   gmwCapVal n (wIn κ) (wOut κ) (C κ)
 
-/-- Compile the topological `(wireId, wireOp)` specification directly from party count `n`, input
-width `wIn`, and a raw De Morgan circuit code `code`, matching `gmwWireSpec` on `C.code`. Input
-wires are emitted in row-major order `owner.val * wIn + k` (matching `finProdFinEquiv`), followed
-by the `n * wIn + 2` input-completeness barrier wires, `1` entry per `.const`/`.not`/`.and` gate
-and `3` entries per `.or` gate (missing operand entries default to `0`), and masked output wires.
-Gates and outputs are read in one `List.zipIdx` traversal each, so evaluation makes linearly many
-list steps in the code length. -/
+/-- Total translation of party count `n`, input width `wIn`, and a raw `CircuitCode` `code` into a
+`(wireId, wireOp)` list. Input wires are emitted in row-major order `owner.val * wIn + k`
+(matching `finProdFinEquiv`), followed by `gmwBarrierSpec n wIn`, `gmwGateEntries` for each gate
+in `code.1` (missing operand entries default to raw wire `0`; extra operands beyond the operator's
+arity are ignored), and `gmwOutEntry` for each output in `code.2`. Each raw operand wire `raw`
+maps to `raw` if `raw < n * wIn` and to `gmwGateOut n wIn (raw - n * wIn)` otherwise.
+
+On `C.code` for a typed De Morgan circuit `C`, `gmwCodeWireSpec` equals `gmwWireSpec n wIn wOut C`
+(`gmwCodeWireSpec_eq_gmwWireSpec`), so operand references are strictly topological and below
+`gmwCodeCap`. Arbitrary `CircuitCode` inputs are not checked for acyclicity, arity, or wire bounds
+and need not yield a topological specification: for instance, with `wIn = 0`, a single gate
+`(.not, [0])` translates raw wire `0` to `gmwGateOut n 0 0 = 4`, producing `(4, .gate (.not 4))`
+(a `NOT` gate referencing its own output wire). Gates and outputs are traversed once each via
+`List.zipIdx` after emitting the `n * wIn` inputs and `gmwBarrierSpec n wIn`. -/
 @[expose] def gmwCodeWireSpec (n wIn : ℕ) (code : CircuitCode) :
     List (ℕ × AuthGMWWireOp n) :=
   let mIn := n * wIn
-  let zb := 2 * mIn + 1
-  let gateBase := 2 * mIn + 2
   let wireId (raw : ℕ) : ℕ :=
-    if raw < mIn then raw else gateBase + 3 * (raw - mIn) + 2
+    if raw < mIn then raw else gmwGateOut n wIn (raw - mIn)
   let inSpec : List (ℕ × AuthGMWWireOp n) :=
     (List.finRange n).flatMap fun owner =>
       (List.range wIn).map fun k => (owner.val * wIn + k, .input owner)
-  let barSpec : List (ℕ × AuthGMWWireOp n) :=
-    (mIn, .gate (.const false)) ::
-      (List.range mIn).map (fun t => (mIn + (t + 1), .gate (.xor (mIn + t) t))) ++
-      [(zb, .gate (.xor (mIn + mIn) (mIn + mIn)))]
   let gateSpec : List (ℕ × AuthGMWWireOp n) :=
     code.1.zipIdx.flatMap fun (g, k) =>
-      let base := gateBase + 3 * k
-      let u₁ := wireId (g.2.getD 0 0)
-      let u₂ := wireId (g.2.getD 1 0)
-      match g.1 with
-      | .const b => [(base + 2, .gate (.const b))]
-      | .not => [(base + 2, .gate (.not u₁))]
-      | .and => [(base + 2, .gate (.and u₁ u₂))]
-      | .or =>
-        [(base, .gate (.xor u₁ u₂)),
-         (base + 1, .gate (.and u₁ u₂)),
-         (base + 2, .gate (.xor base (base + 1)))]
+      gmwGateEntries n wIn k g.1 (wireId (g.2.getD 0 0)) (wireId (g.2.getD 1 0))
   let outBase := gmwCodeOutBase n wIn code
   let outSpec : List (ℕ × AuthGMWWireOp n) :=
-    code.2.zipIdx.map fun (v, u) => (outBase + u, .gate (.xor (wireId v) zb))
-  inSpec ++ barSpec ++ gateSpec ++ outSpec
+    code.2.zipIdx.map fun (v, u) => gmwOutEntry n wIn outBase u (wireId v)
+  inSpec ++ gmwBarrierSpec n wIn ++ gateSpec ++ outSpec
 
-/-- Compile the list of wires opened to party `i` directly from `wIn` and a raw `CircuitCode`: the
-zero-barrier wire `2 * (n * wIn) + 1` followed by party `i`'s `code.2.length / n` masked output
-wires in row-major order. -/
+/-- Compile the list of wires opened to party `i` directly from `wIn` and a raw `CircuitCode` via
+`gmwOpenWires`: `gmwZeroBarrier n wIn` followed by party `i`'s `code.2.length / n` masked output
+wires in row-major order (exact `wOut` on `C.code`; natural-number floor division on arbitrary
+codes). -/
 @[expose] def gmwCodePartyOpenWires (n wIn : ℕ) (code : CircuitCode) (i : Fin n) : List ℕ :=
-  let wOut := code.2.length / n
-  let outBase := gmwCodeOutBase n wIn code
-  (2 * (n * wIn) + 1) :: (List.range wOut).map fun j => outBase + (i.val * wOut + j)
+  gmwOpenWires n wIn (code.2.length / n) (gmwCodeOutBase n wIn code) i
 
 /-- Look up the wire operation prescribed for wire `w` in `gmwCodeWireSpec n wIn code`. -/
 @[expose] def gmwCodeSpecOp (n wIn : ℕ) (code : CircuitCode) (w : ℕ) :
@@ -219,7 +218,7 @@ wires in row-major order. -/
 /-- Exact length of `gmwCodePartyOpenWires n wIn code i`. -/
 @[simp] theorem length_gmwCodePartyOpenWires (n wIn : ℕ) (code : CircuitCode) (i : Fin n) :
     (gmwCodePartyOpenWires n wIn code i).length = code.2.length / n + 1 := by
-  simp [gmwCodePartyOpenWires]
+  simp [gmwCodePartyOpenWires, gmwOpenWires]
 
 /-! ### Exact agreement with `MaliciousGMW.Layout` -/
 
@@ -227,7 +226,7 @@ wires in row-major order. -/
 theorem gmwCodeOutBase_eq_gmwOutBase (n wIn : ℕ) {mOut : ℕ}
     (C : Circuit Boolean.signature (n * wIn) mOut) :
     gmwCodeOutBase n wIn C.code = gmwOutBase n wIn C := by
-  rw [gmwCodeOutBase, Circuit.length_code_fst, gmwOutBase_eq]
+  rw [gmwCodeOutBase, gmwGateBase, Circuit.length_code_fst, gmwOutBase_eq]
 
 /-- `gmwCodeCap` on `C.code` equals `gmwCapVal n wIn wOut C`. -/
 theorem gmwCodeCap_eq_gmwCapVal (n wIn wOut : ℕ)
@@ -265,16 +264,14 @@ private theorem codeInSpec_eq (n wIn : ℕ) :
   simp only [Prod.mk.eta, Equiv.apply_symm_apply]
 
 /-- On the serialized code `C.code` of any typed De Morgan circuit, `gmwCodeWireSpec` agrees
-exactly with `gmwWireSpec`. -/
+exactly with `gmwWireSpec` (and hence is strictly increasing and topological). -/
 theorem gmwCodeWireSpec_eq_gmwWireSpec (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     gmwCodeWireSpec n wIn C.code = gmwWireSpec n wIn wOut C := by
   rw [gmwWireSpec_eq]
   dsimp only [gmwCodeWireSpec]
   refine congrArg₂ (· ++ ·) (congrArg₂ (· ++ ·)
-    (congrArg₂ (· ++ ·) (codeInSpec_eq n wIn) ?_) ?_) ?_
-  · rw [← List.map_coe_finRange_eq_range, List.map_map, gmwZeroBarrier_eq]
-    rfl
+    (congrArg₂ (· ++ ·) (codeInSpec_eq n wIn) rfl) ?_) ?_
   · rw [zipIdx_eq_map_range _ (.const false, []), Circuit.length_code_fst,
       ← List.map_coe_finRange_eq_range, List.map_map, List.flatMap_map]
     refine List.flatMap_congr fun k _ => ?_
@@ -285,11 +282,12 @@ theorem gmwCodeWireSpec_eq_gmwWireSpec (n wIn wOut : ℕ)
     cases op with
     | const _ => rfl
     | not =>
-      cases h0 : ws 0 <;> simp [Line.code, List.getD_eq_getElem?_getD, h0, Fin.is_lt]
+      cases h0 : ws 0 <;>
+        simp [gmwGateEntries, Line.code, List.getD_eq_getElem?_getD, h0, Fin.is_lt]
     | and | or =>
       cases h0 : ws 0 <;> cases h1 : ws 1 <;>
         simp [Line.code, List.getD_eq_getElem?_getD, h0, h1, Fin.is_lt]
-  · rw [gmwCodeOutBase_eq_gmwOutBase, gmwZeroBarrier_eq]
+  · rw [gmwCodeOutBase_eq_gmwOutBase]
     refine List.ext_getElem (by simp [Circuit.code]) fun u hu _ => ?_
     simp only [Circuit.code, List.length_map, List.length_zipIdx, List.length_ofFn] at hu
     cases h : C.outputs ⟨u, hu⟩ <;> simp [Circuit.code, h, Fin.is_lt]
@@ -299,20 +297,8 @@ exactly with `gmwPartyOpenWires` for every party `i : Fin n`. -/
 theorem gmwCodePartyOpenWires_eq_gmwPartyOpenWires (n wIn wOut : ℕ)
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (i : Fin n) :
     gmwCodePartyOpenWires n wIn C.code i = gmwPartyOpenWires n wIn wOut C i := by
-  have hlen : C.code.2.length / n = wOut := by
-    simp only [Circuit.code, List.length_ofFn, Nat.mul_div_right _ i.pos]
-  rw [gmwCodePartyOpenWires, gmwPartyOpenWires_eq, hlen, gmwCodeOutBase_eq_gmwOutBase,
-    gmwZeroBarrier_eq]
-  dsimp only
-  congr 1
-  refine List.ext_getElem (by simp) fun j hj _ => ?_
-  simp only [List.length_map, List.length_range] at hj
-  have hle := (gmwOutWire_bounds n wIn wOut C i ⟨j, hj⟩).1
-  have hsub := gmwOutWire_sub_outBase n wIn wOut C i ⟨j, hj⟩
-  have hval : (finProdFinEquiv (i, (⟨j, hj⟩ : Fin wOut))).val = i.val * wOut + j := by
-    simp [finProdFinEquiv, Nat.mul_comm, Nat.add_comm]
-  simp only [List.getElem_map, List.getElem_range, List.getElem_finRange, Fin.cast_mk]
-  omega
+  rw [gmwCodePartyOpenWires, gmwPartyOpenWires_eq_openWires, gmwCodeOutBase_eq_gmwOutBase]
+  simp only [Circuit.code, List.length_ofFn, Nat.mul_div_right _ i.pos]
 
 /-- On the serialized code `C.code` of any typed De Morgan circuit, `gmwCodeSpecOp` agrees exactly
 with `gmwSpecOp` at every wire ID `w`. -/
@@ -374,7 +360,7 @@ code is polynomial-time. -/
     (hcode : ComputableInPolyTime code encIn Boolean.encCode) :
     ComputableInPolyTime (fun a => gmwCodeOutBase n (wIn a) (code a)) encIn encUnary := by
   have hgates := hcode.fst'
-  dsimp only [gmwCodeOutBase]
+  dsimp only [gmwCodeOutBase, gmwGateBase]
   realize_ppt
 
 /-- Computing `gmwCodeCap n` in unary from a unary input width and a `Boolean.encCode` circuit code
@@ -390,30 +376,24 @@ is polynomial-time. -/
   realize_ppt
 
 private theorem computable_codeGateLine (n : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
-    {mIn base : γ → ℕ} {g : γ → Boolean.Op × List ℕ}
-    (hm : ComputableInPolyTime mIn encIn encNat)
-    (hb : ComputableInPolyTime base encIn encNat)
+    {wIn k : γ → ℕ} {g : γ → Boolean.Op × List ℕ}
+    (hm : ComputableInPolyTime (fun a => n * wIn a) encIn encNat)
+    (hk : ComputableInPolyTime k encIn encNat)
     (hg : ComputableInPolyTime g encIn Boolean.encGate) :
     ComputableInPolyTime
       (fun a =>
         let wireId (raw : ℕ) : ℕ :=
-          if raw < mIn a then raw else 2 * mIn a + 2 + 3 * (raw - mIn a) + 2
-        let u₁ := wireId ((g a).2.getD 0 0)
-        let u₂ := wireId ((g a).2.getD 1 0)
-        match (g a).1 with
-        | .const b => [(base a + 2, AuthGMWWireOp.gate (.const b))]
-        | .not => [(base a + 2, .gate (.not u₁))]
-        | .and => [(base a + 2, .gate (.and u₁ u₂))]
-        | .or =>
-          [(base a, .gate (.xor u₁ u₂)),
-           (base a + 1, .gate (.and u₁ u₂)),
-           (base a + 2, .gate (.xor (base a) (base a + 1)))])
+          if raw < n * wIn a then raw else gmwGateOut n (wIn a) (raw - n * wIn a)
+        gmwGateEntries n (wIn a) (k a) (g a).1
+          (wireId ((g a).2.getD 0 0)) (wireId ((g a).2.getD 1 0)))
       encIn (encGMWWireSpec n) := by
+  have hb := binary_add' (binary_add' (binary_mul' (const 2) hm) (const 2))
+    (binary_mul' (const 3) hk)
   have hb1 := binary_add' hb (const 1)
   have hb2 := binary_add' hb (const 2)
   let u1 (a : γ) : ℕ :=
-    if (g a).2.getD 0 0 < mIn a then (g a).2.getD 0 0
-    else 2 * mIn a + 2 + 3 * ((g a).2.getD 0 0 - mIn a) + 2
+    if (g a).2.getD 0 0 < n * wIn a then (g a).2.getD 0 0
+    else 2 * (n * wIn a) + 2 + 3 * ((g a).2.getD 0 0 - n * wIn a) + 2
   have hu1 : ComputableInPolyTime u1 encIn encNat :=
     computable_rawWireId hm (listGetDWithInput hg.snd' (const 0) 0)
   have hu2 := computable_rawWireId hm (listGetDWithInput hg.snd' (const 1) 0)
@@ -473,12 +453,9 @@ or gate tags). -/
         (encProd encIn (encProd enc encUnary)) encNat :=
     unary_to_binary.comp (snd encIn _).snd'
   refine listAppend' (listAppend' (listAppend' hin hbar) ?_) ?_
-  · have hmG := hmB.comp (fst encIn (encProd Boolean.encGate encUnary))
-    exact flatMapWithInput ((zipIdx _).comp hcode.fst') <|
-      computable_codeGateLine n hmG
-        (binary_add' (binary_add' (binary_mul' (const 2) hmG) (const 2))
-          (binary_mul' (const 3) (hzipU _)))
-        (snd encIn _).fst'
+  · exact flatMapWithInput ((zipIdx _).comp hcode.fst') <|
+      computable_codeGateLine n (hmB.comp (fst encIn (encProd Boolean.encGate encUnary)))
+        (hzipU _) (snd encIn _).fst'
   · have hfstO := fst encIn (encProd encNat encUnary)
     have houtBase := (unary_to_binary.comp
       (computableInPolyTime_gmwCodeOutBase n hwIn hcode)).comp hfstO

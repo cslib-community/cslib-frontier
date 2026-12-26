@@ -1899,8 +1899,9 @@ private example :
 
 /-- Concrete `decide` checks for `gmwCodeWireSpec`, `gmwCodePartyOpenWires`, `gmwCodeSpecOp`, and
 `gmwCodeCap` across `bitwiseAndOrFamily 0` (`.and` and 3-wire `.or` expansion), all five
-`Boolean.Op` tags (`.const false`, `.const true`, `.not`, `.and`, `.or`), and `wIn = 0` / `n = 0`
-boundaries, paired with exact agreement on `bitwiseAndOrFamily 0`. -/
+`Boolean.Op` tags (`.const false`, `.const true`, `.not`, `.and`, `.or`), `wIn = 0` / `n = 0`
+boundaries, and the self-referential raw-code translation `([(.not, [0])], [])` at `wIn = 0`,
+paired with exact agreement on `bitwiseAndOrFamily 0`. -/
 private example :
     let c0 := (bitwiseAndOrFamily 0).code
     let allOps : Cslib.Complexity.CircuitCode :=
@@ -1925,11 +1926,13 @@ private example :
     gmwCodeSpecOp 1 1 allOps 15 = some (.gate (.and 0 6)) ∧
     gmwCodeSpecOp 1 1 allOps 18 = some (.gate (.xor 16 17)) ∧
     gmwCodeWireSpec 2 0 ([], []) = [(0, .gate (.const false)), (1, .gate (.xor 0 0))] ∧
-    gmwCodeWireSpec 0 3 ([], []) = [(0, .gate (.const false)), (1, .gate (.xor 0 0))] :=
+    gmwCodeWireSpec 0 3 ([], []) = [(0, .gate (.const false)), (1, .gate (.xor 0 0))] ∧
+    gmwCodeWireSpec 1 0 ([(.not, [0])], []) =
+      [(0, .gate (.const false)), (1, .gate (.xor 0 0)), (4, .gate (.not 4))] :=
   ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide,
     gmwCodeWireSpec_eq_gmwWireSpec 2 1 1 (bitwiseAndOrFamily 0),
-    by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+    by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
 
 /-- Concrete `DenseAuthState` normalization (negative invalid witness: oversized `wires`, empty
 `inputVal`, out-of-bounds `.gate (.not 99)` dropped while `.gate (.not 1)` is kept), decoder
@@ -1993,16 +1996,18 @@ private example :
     synced.openVote.getD 12 (fun _ _ => false) 0 1 = false ∧
     (synced.toBoundedAuthState (gmwCapVal 2 1 1 (bitwiseAndOrFamily 0))).toAuthState =
       gmwSimSyncHonest (bitwiseAndOrFamily 0) {1} (fun _ => true)
-        (pre.toBoundedAuthState (gmwCapVal 2 1 1 (bitwiseAndOrFamily 0))).toAuthState :=
-  ⟨fun hv => absurd hv.wires_length (by decide),
+        (pre.toBoundedAuthState (gmwCapVal 2 1 1 (bitwiseAndOrFamily 0))).toAuthState := by
+  refine ⟨fun hv => absurd hv.wires_length (by decide),
     DenseAuthState.valid_normalizeCap 3 _,
-    by decide, by decide, by decide, by decide,
+    ?_, ?_, ?_, ?_,
     DenseAuthState.length_enc_normalizeCap_le 3 _,
     by decide,
     (denseAuthStateDecoder 2).decode_enc _,
     (denseAuthStateDecoder 0).decode_enc _,
-    by decide, by decide, rfl, rfl, by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, by decide, by decide, by decide,
+    by decide, by decide, rfl, rfl,
+    ?_, ?_, ?_,
+    by decide,
+    ?_, ?_, ?_, ?_, ?_, ?_,
     by
       have hcap : gmwCapVal 2 1 1 (bitwiseAndOrFamily 0) = 14 :=
         (gmwCodeCap_eq_gmwCapVal 2 1 1 (bitwiseAndOrFamily 0)).symm.trans (by decide)
@@ -2015,6 +2020,11 @@ private example :
           (.commitInput 0 0 true)).2.stepInput 14 0 (.gate 9 (.const true))).2.stepInput 14 1
           (.gate 9 (.const false))).2
       simpa only [← hspec, ← hopens, hcap] using hsync⟩
+  all_goals
+    first
+    | rw [DenseAuthState.normalizeCap_eq]
+    | rw [DenseAuthState.syncHonest_eq]
+    decide
 
 end CslibFrontierTests.Crypto.FSFECircuitFamilyTests
 
