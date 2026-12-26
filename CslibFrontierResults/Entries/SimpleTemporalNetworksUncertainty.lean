@@ -541,7 +541,13 @@ register_result "stnu-minimum-dispatchable-networks" where
     and recomputed the examples. It did not check the proofs. The later changes, among \
     them that the size may be infinite, were checked by another such agent at commit \
     33da6c0484adfd2cee2e7a4ab85083baa3558252 \
-    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8010421937)."
+    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8010421937). \
+    At those commits the theorem on the fewest entries also assumed that every link has a least \
+    duration strictly below its greatest. The removal of this assumption was compared with \
+    Definitions 3 and 9 and Theorem 6 of the source by another such agent, 2026-12-26, at commit \
+    af8755ce4b1bdcb85cbed04cb27dcbef697fbb59 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23043#issuecomment-8106835967). \
+    It did not build the code."
   scope := "Finitely many contingent links, positive least durations, distinct contingent \
     time-points for distinct links, and times in any linearly ordered commutative group. \
     The source leaves the distinctness implicit. Another hypothesis is not in the \
@@ -586,7 +592,13 @@ register_result "stnu-entry-removal" where
     (https://github.com/cslib-community/cslib-frontier/pull/21731#issuecomment-8020537055). \
     It read Definitions 1-11, Algorithms 1-3, Lemmas 1-3, Theorems 1-6 and Corollary 1 \
     of the source, compared the statements and definitions with them, and recomputed the \
-    examples. It did not build the code or check the Lean proofs."
+    examples. It did not build the code or check the Lean proofs. \
+    At that commit the theorem on the fewest entries also assumed that every link has a least \
+    duration strictly below its greatest. The removal of this assumption was compared with \
+    Definitions 3 and 9 and Theorem 6 of the source by another such agent, 2026-12-26, at commit \
+    af8755ce4b1bdcb85cbed04cb27dcbef697fbb59 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23043#issuecomment-8106835967). \
+    It did not build the code."
   scope := "Finitely many time-points and contingent links, positive least durations, distinct \
     contingent time-points for distinct links, and times in any linearly ordered commutative \
     group, nontrivial except in the corollary on the fewest entries. The list of entries has to \

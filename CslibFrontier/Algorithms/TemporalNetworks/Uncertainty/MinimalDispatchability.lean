@@ -1907,7 +1907,8 @@ private def fixedLink (r : Fin 3 → Fin 3 → WithTop ℤ) : ExtendedSTNU (Fin 
 
 /-- **A link may have just one possible duration.** Then irredundant networks need not have their
 entries in the same places: a deadline for `2` after the start of the link can stand in for one
-after its end. -/
+after its end. Each network has one entry, and is not equivalent to the network without entries, so
+both are irredundant. -/
 private example :
     let r₁ : Fin 3 → Fin 3 → WithTop ℤ := ![![⊤, ⊤, (5 : ℤ)], ![⊤, ⊤, ⊤], ![⊤, ⊤, ⊤]]
     let r₂ : Fin 3 → Fin 3 → WithTop ℤ := ![![⊤, ⊤, ⊤], ![⊤, ⊤, (2 : ℤ)], ![⊤, ⊤, ⊤]]
