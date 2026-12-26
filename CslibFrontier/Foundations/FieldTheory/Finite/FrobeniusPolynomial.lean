@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.FieldTheory.Finite.Basic
+public import Mathlib.Algebra.Polynomial.Basic
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # The polynomial vanishing on a finite field
