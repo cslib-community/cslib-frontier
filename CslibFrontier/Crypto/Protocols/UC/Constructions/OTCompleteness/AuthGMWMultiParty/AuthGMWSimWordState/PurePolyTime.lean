@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.Core
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.FoldConst
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
 import CslibFrontier.Tactic.RealizePPT
@@ -17,39 +18,31 @@ import CslibFrontier.Tactic.RealizePPT
 # Polynomial-Time Certificates for Pure `authGMWSimWord` Helpers
 
 Certifies `ComputableInPolyTime` in composed `{γ : Type} {eg : γ ↪ List Bool}` form for
-`AuthGMWSimWordState.init`, `PairMapWord` lookup/update operations, `MultiHComWordState` and
-`HComMulWordState` pure shadow transitions, and every deterministic peer collector, readiness guard,
-corrupt-error extractor, and pure simulator step in `AuthGMWSimWordState.Core` (#1212).
+`AuthGMWSimWordState.init`, finite/unary simulator primitives, `MultiHComWordState`/
+`HComMulWordState`/`PairMapWord` pure shadow helpers, and every deterministic peer collector,
+readiness guard, corrupt-error vote, and pure simulator step in `AuthGMWSimWordState.Core` (#1212).
 
 All certificates reuse the existing `AuthGMWWordState` state-codec and slot-layout certificates
-(`AuthGMWWordState.StateCodec`), `ComputableInPolyTime.finFn`/`finFn_apply'`/`finFn_update`,
-`computable_xorBits_with`, `ComputableInPolyTime.allWithInput`, and `HComMulWordState`/
-`HComAndWordState` step lemmas without duplicating combinators.
+(`AuthGMWWordState.StateCodec`), `ComputableInPolyTime.finFn`/`finFn_apply'`/`finFn_update`/
+`foldlConst`/`sumElimWithInput`, `List.foldl_filter`, `MultiHComWordState`
+(`computable_multiHComWord_{xorBits,stepInput,stepBackdoor}`), and `HComMulWordState`
+(`computable_hcomMulWord_{setBankOpened,simProveAnd,canComputeMul,stepInput}`) step lemmas without
+duplicating combinators; internal-only stepping-stone helpers stay `private`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.computable_init`, `computable_pairMap_apply`,
-  `computable_pairMap_update`, `computable_pivot?`, `computable_isPivot`,
-  `computable_isPad1MulId`, `computable_roleShare`, `computable_wireVote`, `computable_openVote`:
-  initial word state, `PairMapWord` lookup/update, and finite/unary simulator primitives
-  (paired with `encAuthGMWSimWordState_*_polyTime` in `Core`).
-* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.computable_multiHComWord_xorBits`,
-  `computable_multiHComWord_stepInput`, `computable_multiHComWord_stepBackdoor`,
-  `computable_hcomMulWord_setBankOpened`, `computable_hcomMulWord_simProveAnd`,
-  `computable_hcomMulWord_canComputeMul`, `computable_mhBitWord`, `computable_mhReplyWord`,
-  `computable_mhCommitWord`, `computable_mhSetOpenedWord`, `computable_mhCommitCrossAllWord`,
-  `computable_hmStepWord`, `computable_pairReplyWord`, `computable_pairMulShareWord`,
-  `computable_updPairWord`, `computable_applyPairPeersWord`: shadow subroutine helpers.
-* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.computable_foldOptXorPeersWord`,
-  `computable_allPeersWord`, `computable_collectPeerMHOpenWord`, `computable_collectPeerMulWord`,
-  `computable_collectPeerMulPairXorWord`, `computable_collectPeerCrossWord`,
+* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.computable_init`, `computable_pivot?`,
+  `computable_isPivot`, `computable_isPad1MulId`, `computable_wireVote`, `computable_openVote`:
+  initial word state and finite/unary simulator primitives (paired with
+  `encAuthGMWSimWordState_*_polyTime` in `Core`).
+* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.computable_mhBitWord`,
+  `computable_mhCommitWord`, `computable_mhSetOpenedWord`, `computable_hmStepWord`,
+  `computable_pairReplyWord`, `computable_pairMulShareWord`, `computable_updPairWord`,
+  `computable_applyPairPeersWord`: shadow subroutine helpers.
+* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.computable_collectPeerMHOpenWord`,
   `computable_collectPeerOpenWord`, `computable_sacCommitCoinOkWord`,
-  `computable_sacOpenCoinOkWord`, `computable_checkPeerWireWord`, `computable_partyCanFinalizeWord`,
-  `computable_canFinalizeWord`, `computable_syncChalReadyWord`, `computable_syncVerReadyWord`,
-  `computable_corruptExpectedCrossWord`, `computable_corruptMulDeltaWord`,
-  `computable_sacDeltaZWord`, `computable_sacDeltaCWord`, `computable_pivotSacVValWord`,
-  `computable_extractCorruptInputWord`, `computable_corruptWireVoteWord`: peer collectors,
-  readiness checks, and corrupt-party extractors/votes.
+  `computable_sacOpenCoinOkWord`, `computable_canFinalizeWord`,
+  `computable_corruptWireVoteWord`: peer collectors, readiness checks, and corrupt-party votes.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.computable_simPairComputeMulWith`,
   `computable_simInitZeroWord`, `computable_simStartWireBodyWord`,
   `computable_simFinishInputWord`, `computable_simFinishAndWord`,
@@ -80,33 +73,10 @@ namespace Cslib.Crypto.Protocols.UC.AuthGMWSimWordState
 
 open Turing.MultiTapeTM
 open AuthGMWSim (edgeParty edgeCorrupt roleShare pivot? isPivot isPad1MulId wireVote openVote)
-open AuthGMWWordState (HybridState PartyState encHybridState encPartyState wireOpAsInput
-  wireOpAsAnd localShareWord syncSlotReady syncLocalBit allSyncVerified allSacVerified
-  allOpenStarted)
+open AuthGMWWordState (HybridState PartyState encHybridState encPartyState)
 open scoped Cslib.Crypto.Protocols.UC AuthGMWWordState
 
-/-! ### Fixed-list fold, pair-lookup, and finite simulator primitives -/
-
-private theorem computable_foldlConst {ι γ β : Type} {eg : γ ↪ List Bool} {eb : β ↪ List Bool}
-    (l : List ι) {init : γ → β} {step : ι → γ → β → β}
-    (hinit : ComputableInPolyTime init eg eb)
-    (hstep : ∀ i ∈ l, ComputableInPolyTime (fun p : γ × β => step i p.1 p.2) (encProd eg eb) eb) :
-    ComputableInPolyTime (fun a => l.foldl (fun acc i => step i a acc) (init a)) eg eb := by
-  induction l generalizing init with
-  | nil => exact hinit
-  | cons x xs ih =>
-    have hx := hstep x (by simp)
-    have hinit' : ComputableInPolyTime (fun a => step x a (init a)) eg eb :=
-      hx.comp (ComputableInPolyTime.id'.prod hinit)
-    exact ih hinit' fun i hi => hstep i (by simp [hi])
-
-private theorem foldl_filter_ite {ι β : Type} (l : List ι) (p : ι → Bool) (f : β → ι → β)
-    (init : β) :
-    (l.filter p).foldl f init = l.foldl (fun acc x => if p x then f acc x else acc) init := by
-  induction l generalizing init with
-  | nil => rfl
-  | cons x xs ih =>
-    cases hpx : p x <;> simp [hpx, ih]
+/-! ### Pair-lookup and finite simulator primitives -/
 
 private theorem computable_findPair_elim {n : ℕ} {γ β : Type} {eg : γ ↪ List Bool}
     {eb : β ↪ List Bool} {hm : γ → PairMapWord n} {i j : γ → Fin n}
@@ -159,8 +129,7 @@ private theorem computable_findPair_elim {n : ℕ} {γ β : Type} {eg : γ ↪ L
   have hκb := ComputableInPolyTime.unary_to_binary.comp hκ
   realize_ppt [isPad1MulId, mpGMWMulStride]
 
-/-- `AuthGMWSim.roleShare` is polynomial-time. -/
-@[scoped fun_prop] theorem computable_roleShare {γ : Type} {eg : γ ↪ List Bool}
+@[local fun_prop] private theorem computable_roleShare {γ : Type} {eg : γ ↪ List Bool}
     {r : γ → Fin 2} {uv : γ → Bool × Bool}
     (hr : ComputableInPolyTime r eg (encFinEnum (Fin 2)))
     (huv : ComputableInPolyTime uv eg (encProd encBool encBool)) :
@@ -188,25 +157,7 @@ private theorem computable_findPair_elim {n : ℕ} {γ β : Type} {eg : γ ↪ L
   exact (ComputableInPolyTime.of_finite
     (fun p : Fin n × AuthGMWBackR n => openVote p.1 p.2)).comp (hi.prod hbr)
 
-/-! ### `PairMapWord` operations and `AuthGMWSimWordState.init` -/
-
-/-- Reading a computed session `e` from `PairMapWord n` is polynomial-time. -/
-theorem computable_pairMap_apply {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
-    {hm : γ → PairMapWord n} {e : γ → Fin (pairCount n)}
-    (hhm : ComputableInPolyTime hm eg (encFinFn (pairCount n) encHComMulWordState))
-    (he : ComputableInPolyTime e eg (encFinEnum (Fin (pairCount n)))) :
-    ComputableInPolyTime (fun a => hm a (e a)) eg encHComMulWordState :=
-  ComputableInPolyTime.finFn_apply' hhm he
-
-/-- Updating a computed session `e` in `PairMapWord n` is polynomial-time. -/
-@[scoped fun_prop] theorem computable_pairMap_update {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
-    {hm : γ → PairMapWord n} {e : γ → Fin (pairCount n)} {v : γ → HComMulWordState}
-    (hhm : ComputableInPolyTime hm eg (encFinFn (pairCount n) encHComMulWordState))
-    (he : ComputableInPolyTime e eg (encFinEnum (Fin (pairCount n))))
-    (hv : ComputableInPolyTime v eg encHComMulWordState) :
-    ComputableInPolyTime (fun a => Function.update (hm a) (e a) (v a))
-      eg (encFinFn (pairCount n) encHComMulWordState) :=
-  ComputableInPolyTime.finFn_update hhm he hv
+/-! ### `AuthGMWSimWordState.init` -/
 
 /-- `AuthGMWSimWordState.init` is polynomial-time from unary `κ`, binary `c`, and finite `C`. -/
 @[scoped fun_prop] theorem computable_init {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
@@ -235,112 +186,7 @@ theorem computable_pairMap_apply {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
         HComWordState.init, mpGMWPairStride]
   realize_ppt [init, MultiHComWordState.init, mpGMWMultiStride]
 
-/-! ### Shadow `MultiHComWordState`, `HComMulWordState`, and `PairMapWord` helpers -/
-
-@[scoped fun_prop] theorem computable_multiHComWord_xorBits {γ : Type} {eg : γ ↪ List Bool}
-    {mh : γ → MultiHComWordState} {sender : γ → ℕ} {ids : γ → List ℕ}
-    (hmh : ComputableInPolyTime mh eg encMultiHComWordState)
-    (hs : ComputableInPolyTime sender eg encNat)
-    (hids : ComputableInPolyTime ids eg (encList encNat)) :
-    ComputableInPolyTime (fun a => (mh a).xorBits (sender a) (ids a)) eg encBool :=
-  computable_xorBits_with (read := fun a id => (mh a).bits.lookup (sender a, id))
-    (by realize_ppt) hids
-
-@[local fun_prop] private theorem computable_multiHComWord_allCommitted {γ : Type}
-    {eg : γ ↪ List Bool} {mh : γ → MultiHComWordState} {sender : γ → ℕ} {ids : γ → List ℕ}
-    (hmh : ComputableInPolyTime mh eg encMultiHComWordState)
-    (hs : ComputableInPolyTime sender eg encNat)
-    (hids : ComputableInPolyTime ids eg (encList encNat)) :
-    ComputableInPolyTime (fun a => (mh a).allCommitted (sender a) (ids a)) eg encBool := by
-  realize_ppt [MultiHComWordState.allCommitted]
-
-/-- `MultiHComWordState.stepInput` is polynomial-time in composed form. -/
-@[scoped fun_prop] theorem computable_multiHComWord_stepInput {n : ℕ} {γ : Type}
-    {eg : γ ↪ List Bool} {mh : γ → MultiHComWordState} {i : γ → Fin n}
-    {x : γ → MultiHComInput n}
-    (hmh : ComputableInPolyTime mh eg encMultiHComWordState)
-    (hi : ComputableInPolyTime i eg (encFinEnum (Fin n)))
-    (hx : ComputableInPolyTime x eg (encMultiHComInput n)) :
-    ComputableInPolyTime (fun a => (mh a).stepInput (i a) (x a))
-      eg (encProd (encSilentOption (encMultiHComOutput n)) encMultiHComWordState) := by
-  have helim : ComputableInPolyTime
-      (fun p : (MultiHComWordState × Fin n) × MultiHComInput n => p.1.1.stepInput p.1.2 p.2)
-      (encProd (encProd encMultiHComWordState (encFinEnum (Fin n))) (encMultiHComInput n))
-      (encProd (encSilentOption (encMultiHComOutput n)) encMultiHComWordState) := by
-    refine encMultiHComInput_elim_polyTime
-      (f := fun (t : MultiHComWordState × Fin n) q => t.1.stepInput t.2 q) ?_ ?_ ?_ ?_
-    all_goals realize_ppt [MultiHComWordState.stepInput]
-  exact helim.comp ((hmh.prod hi).prod hx)
-
-/-- `MultiHComWordState.stepBackdoor` is polynomial-time in composed form. -/
-@[scoped fun_prop] theorem computable_multiHComWord_stepBackdoor {n : ℕ} {γ : Type}
-    {eg : γ ↪ List Bool} {mh : γ → MultiHComWordState} {q : γ → MultiHComBackdoor n}
-    (hmh : ComputableInPolyTime mh eg encMultiHComWordState)
-    (hq : ComputableInPolyTime q eg (encMultiHComBackdoor n)) :
-    ComputableInPolyTime (fun a => (mh a).stepBackdoor (q a))
-      eg (encProd (encSilentOption (encMultiHComOutput n)) encMultiHComWordState) := by
-  have helim : ComputableInPolyTime
-      (fun p : MultiHComWordState × MultiHComBackdoor n => p.1.stepBackdoor p.2)
-      (encProd encMultiHComWordState (encMultiHComBackdoor n))
-      (encProd (encSilentOption (encMultiHComOutput n)) encMultiHComWordState) := by
-    refine encMultiHComBackdoor_elim_polyTime
-      (f := fun (s : MultiHComWordState) bq => s.stepBackdoor bq) ?_ ?_ ?_ ?_ ?_
-    all_goals realize_ppt [MultiHComWordState.stepBackdoor]
-  exact helim.comp (hmh.prod hq)
-
-/-- `HComMulWordState.setBankOpened` is polynomial-time in composed form. -/
-@[scoped fun_prop] theorem computable_hcomMulWord_setBankOpened {γ : Type} {eg : γ ↪ List Bool}
-    {h : γ → HComMulWordState} {i : γ → Fin 2} {ids : γ → List ℕ} {v : γ → Bool}
-    (hh : ComputableInPolyTime h eg encHComMulWordState)
-    (hi : ComputableInPolyTime i eg (encFinEnum (Fin 2)))
-    (hids : ComputableInPolyTime ids eg (encList encNat))
-    (hv : ComputableInPolyTime v eg encBool) :
-    ComputableInPolyTime (fun a => (h a).setBankOpened (i a) (ids a) (v a))
-      eg encHComMulWordState := by
-  have hset : ComputableInPolyTime
-      (fun a => (h a).hcomAnd.setBankOpened (i a) (ids a) (v a))
-      eg encHComAndWordState :=
-    computable_hcomAndWord_setBankOpened (by realize_ppt) hi hids hv
-  realize_ppt [HComMulWordState.setBankOpened]
-
-/-- `HComMulWordState.simProveAnd` is polynomial-time in composed form. -/
-@[scoped fun_prop] theorem computable_hcomMulWord_simProveAnd {γ : Type} {eg : γ ↪ List Bool}
-    {i : γ → Fin 2} {idA idB idD : γ → ℕ} {h : γ → HComMulWordState}
-    (hi : ComputableInPolyTime i eg (encFinEnum (Fin 2)))
-    (ha : ComputableInPolyTime idA eg encNat) (hb : ComputableInPolyTime idB eg encNat)
-    (hd : ComputableInPolyTime idD eg encNat)
-    (hh : ComputableInPolyTime h eg encHComMulWordState) :
-    ComputableInPolyTime (fun a => HComMulWordState.simProveAnd (i a) (idA a) (idB a) (idD a) (h a))
-      eg encHComMulWordState := by
-  let encAndSum : (Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit))) ↪ List Bool :=
-    encSum encUnit (encSum (encProd encNat encNat) (encSum (encProd encNat encNat) encUnit))
-  have hIdle : ComputableInPolyTime HComMulWordState.andSlotIsIdle encAndSlotState encBool := by
-    have h1 : ComputableInPolyTime andSlotEquiv encAndSlotState encAndSum :=
-      ComputableInPolyTime.of_eq fun _ => rfl
-    have h2 : ComputableInPolyTime
-        (Sum.elim (fun _ => true) (fun _ => false) :
-          Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit)) → Bool)
-        encAndSum encBool :=
-      ComputableInPolyTime.sumElim (.const true) (.const false)
-    exact (h2.comp h1).of_enc_eq fun st => by cases st <;> rfl
-  have hPend : ComputableInPolyTime (fun a => AndSlotState.pending (idA a) (idB a))
-      eg encAndSlotState :=
-    (ComputableInPolyTime.of_eq (encIn := encAndSum) (encOut := encAndSlotState)
-      (f := andSlotEquiv.symm) fun _ => by simp [encAndSlotState, encAndSum]).comp
-      (by realize_ppt : ComputableInPolyTime
-        (fun a => (Sum.inr (Sum.inr (Sum.inl (idA a, idB a))) :
-          Unit ⊕ ((ℕ × ℕ) ⊕ ((ℕ × ℕ) ⊕ Unit)))) eg encAndSum)
-  have hdec0 : ComputableInPolyTime (fun a => decide (i a = 0)) eg encBool :=
-    (ComputableInPolyTime.of_finite (fun x : Fin 2 => decide (x = 0))).comp hi
-  realize_ppt [HComMulWordState.simProveAnd]
-
-/-- `HComMulWordState.canComputeMul` is polynomial-time in composed form. -/
-@[scoped fun_prop] theorem computable_hcomMulWord_canComputeMul {γ : Type} {eg : γ ↪ List Bool}
-    {h : γ → HComMulWordState} {mId : γ → ℕ}
-    (hh : ComputableInPolyTime h eg encHComMulWordState)
-    (hm : ComputableInPolyTime mId eg encNat) :
-    ComputableInPolyTime (fun a => (h a).canComputeMul (mId a)) eg encBool := by
-  realize_ppt [HComMulWordState.canComputeMul]
+/-! ### Shadow subroutine and `PairMapWord` helpers -/
 
 /-- `mhBitWord` is polynomial-time. -/
 @[scoped fun_prop] theorem computable_mhBitWord {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
@@ -351,8 +197,7 @@ theorem computable_pairMap_apply {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
     ComputableInPolyTime (fun a => mhBitWord (mh a) (k a) (id a)) eg encBool := by
   realize_ppt [mhBitWord]
 
-/-- `mhReplyWord` is polynomial-time. -/
-@[scoped fun_prop] theorem computable_mhReplyWord {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
+@[local fun_prop] private theorem computable_mhReplyWord {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
     {mh : γ → MultiHComWordState} {i : γ → Fin n} {x : γ → MultiHComInput n}
     (hmh : ComputableInPolyTime mh eg encMultiHComWordState)
     (hi : ComputableInPolyTime i eg (encFinEnum (Fin n)))
@@ -383,16 +228,16 @@ theorem computable_pairMap_apply {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
       eg encMultiHComWordState := by
   realize_ppt [mhSetOpenedWord]
 
-/-- `mhCommitCrossAllWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_mhCommitCrossAllWord {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
-    {κ w : γ → ℕ} {i : γ → Fin n} {cross : γ → Fin n → Bool} {mh : γ → MultiHComWordState}
+@[local fun_prop] private theorem computable_mhCommitCrossAllWord {n : ℕ} {γ : Type}
+    {eg : γ ↪ List Bool} {κ w : γ → ℕ} {i : γ → Fin n} {cross : γ → Fin n → Bool}
+    {mh : γ → MultiHComWordState}
     (hκ : ComputableInPolyTime κ eg encUnary) (hw : ComputableInPolyTime w eg encNat)
     (hi : ComputableInPolyTime i eg (encFinEnum (Fin n)))
     (hc : ComputableInPolyTime cross eg (encFinFn n encBool))
     (hmh : ComputableInPolyTime mh eg encMultiHComWordState) :
     ComputableInPolyTime (fun a => mhCommitCrossAllWord (κ a) (w a) (i a) (cross a) (mh a))
       eg encMultiHComWordState := by
-  refine computable_foldlConst (List.finRange n) hmh fun j _ => ?_
+  refine ComputableInPolyTime.foldlConst (List.finRange n) hmh fun j _ => ?_
   have hj : ComputableInPolyTime (fun _ : γ × MultiHComWordState => j)
       (encProd eg encMultiHComWordState) (encFinEnum (Fin n)) := .const j
   have hcj : ComputableInPolyTime (fun p : γ × MultiHComWordState => cross p.1 j)
@@ -510,35 +355,36 @@ theorem computable_pairMap_apply {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
 
 /-! ### Pure peer collectors, readiness guards, and corrupt-error helpers -/
 
-/-- `foldOptXorPeersWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_foldOptXorPeersWord {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
-    {i : γ → Fin n} {f : γ → Fin n → Option Bool}
+private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
+    ComputableInPolyTime
+      (fun p : Option Bool × Option Bool =>
+        match p.1, p.2 with | some u1, some u2 => some (op u1 u2) | _, _ => none)
+      (encProd (encSilentOption encBool) (encSilentOption encBool))
+      (encSilentOption encBool) := .of_finite _
+
+@[local fun_prop] private theorem computable_foldOptXorPeersWord {n : ℕ} {γ : Type}
+    {eg : γ ↪ List Bool} {i : γ → Fin n} {f : γ → Fin n → Option Bool}
     (hi : ComputableInPolyTime i eg (encFinEnum (Fin n)))
     (hf : ComputableInPolyTime (fun p : γ × Fin n => f p.1 p.2)
       (encProd eg (encFinEnum (Fin n))) (encSilentOption encBool)) :
     ComputableInPolyTime (fun a => foldOptXorPeersWord (i a) (f a)) eg
       (encSilentOption encBool) := by
-  refine computable_foldlConst (List.finRange n) (.const (some false)) fun j _ => ?_
+  refine ComputableInPolyTime.foldlConst (List.finRange n) (.const (some false)) fun j _ => ?_
   have hj : ComputableInPolyTime (fun p : γ × Option Bool => j)
       (encProd eg (encSilentOption encBool)) (encFinEnum (Fin n)) := .const j
   have hfj : ComputableInPolyTime (fun p : γ × Option Bool => f p.1 j)
       (encProd eg (encSilentOption encBool)) (encSilentOption encBool) :=
     hf.comp ((ComputableInPolyTime.fst _ _).prod hj)
-  have hcomb : ComputableInPolyTime
-      (fun p : (Option Bool × Option Bool) =>
-        match p.1, p.2 with | some a, some b => some (a ^^ b) | _, _ => none)
-      (encProd (encSilentOption encBool) (encSilentOption encBool))
-      (encSilentOption encBool) := .of_finite _
+  have hcomb := computable_optBoolCombine (· ^^ ·)
   realize_ppt
 
-/-- `allPeersWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_allPeersWord {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
+@[local fun_prop] private theorem computable_allPeersWord {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
     {i : γ → Fin n} {P : γ → Fin n → Bool}
     (hi : ComputableInPolyTime i eg (encFinEnum (Fin n)))
     (hP : ComputableInPolyTime (fun p : γ × Fin n => P p.1 p.2)
       (encProd eg (encFinEnum (Fin n))) encBool) :
     ComputableInPolyTime (fun a => allPeersWord (i a) (P a)) eg encBool := by
-  refine computable_foldlConst (List.finRange n) (.const true) fun j _ => ?_
+  refine ComputableInPolyTime.foldlConst (List.finRange n) (.const true) fun j _ => ?_
   have hj : ComputableInPolyTime (fun _ : γ × Bool => j)
       (encProd eg encBool) (encFinEnum (Fin n)) := .const j
   have hPj : ComputableInPolyTime (fun p : γ × Bool => P p.1 j) (encProd eg encBool) encBool :=
@@ -555,8 +401,7 @@ theorem computable_pairMap_apply {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
       eg (encSilentOption encBool) := by
   realize_ppt [collectPeerMHOpenWord]
 
-/-- `collectPeerMulWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_collectPeerMulWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_collectPeerMulWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {hm : γ → PairMapWord n} {i : γ → Fin n} {mId : γ → ℕ}
     (hhm : ComputableInPolyTime hm eg (encFinFn (pairCount n) encHComMulWordState))
     (hi : ComputableInPolyTime i eg (encFinEnum (Fin n)))
@@ -565,15 +410,7 @@ theorem computable_pairMap_apply {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
       eg (encSilentOption encBool) := by
   realize_ppt [collectPeerMulWord]
 
-private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
-    ComputableInPolyTime
-      (fun p : Option Bool × Option Bool =>
-        match p.1, p.2 with | some u1, some u2 => some (op u1 u2) | _, _ => none)
-      (encProd (encSilentOption encBool) (encSilentOption encBool))
-      (encSilentOption encBool) := .of_finite _
-
-/-- `collectPeerMulPairXorWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_collectPeerMulPairXorWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_collectPeerMulPairXorWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {hm : γ → PairMapWord n} {i : γ → Fin n} {m1 m2 : γ → ℕ}
     (hhm : ComputableInPolyTime hm eg (encFinFn (pairCount n) encHComMulWordState))
     (hi : ComputableInPolyTime i eg (encFinEnum (Fin n)))
@@ -583,8 +420,7 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
   have hcomb := computable_optBoolCombine (· ^^ ·)
   realize_ppt [collectPeerMulPairXorWord]
 
-/-- `collectPeerCrossWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_collectPeerCrossWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_collectPeerCrossWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {hm : γ → PairMapWord n} {i : γ → Fin n} {m1 m2 : γ → ℕ}
     (hhm : ComputableInPolyTime hm eg (encFinFn (pairCount n) encHComMulWordState))
     (hi : ComputableInPolyTime i eg (encFinEnum (Fin n)))
@@ -593,7 +429,7 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
       eg (encProd encBool (encFinFn n encBool)) := by
   have hinit : ComputableInPolyTime (fun _ : γ => (true, fun _ : Fin n => false))
       eg (encProd encBool (encFinFn n encBool)) := .const _
-  refine computable_foldlConst (List.finRange n) hinit fun j _ => ?_
+  refine ComputableInPolyTime.foldlConst (List.finRange n) hinit fun j _ => ?_
   have hj : ComputableInPolyTime (fun _ : γ × (Bool × (Fin n → Bool)) => j)
       (encProd eg (encProd encBool (encFinFn n encBool))) (encFinEnum (Fin n)) := .const j
   have hstep : ComputableInPolyTime
@@ -645,8 +481,7 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
       (fun a => sacOpenCoinOkWord (κ a) (w a) (t a) (i a) (mh a)) eg encBool := by
   realize_ppt [sacOpenCoinOkWord]
 
-/-- `checkPeerWireWord` is polynomial-time. -/
-@[scoped fun_prop] theorem computable_checkPeerWireWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_checkPeerWireWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {κ : γ → ℕ} {i j : γ → Fin n} {p : γ → PartyState n}
     {mh : γ → MultiHComWordState} {hm : γ → PairMapWord n} {w : γ → ℕ}
     {op : γ → AuthGMWWireOp n}
@@ -663,8 +498,7 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
       eg encBool := by
   realize_ppt [checkPeerWireWord]
 
-/-- `partyCanFinalizeWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_partyCanFinalizeWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_partyCanFinalizeWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {κ c : γ → ℕ} {C : γ → Finset (Fin n)} {i : γ → Fin n}
     {p : γ → PartyState n} {mh : γ → MultiHComWordState} {hm : γ → PairMapWord n}
     {w : γ → ℕ} {op : γ → AuthGMWWireOp n}
@@ -705,13 +539,12 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
     ComputableInPolyTime
       (fun a => canFinalizeWord (κ a) (c a) (C a) (st a) (mh a) (hm a) (w a) (op a))
       eg encBool := by
-  refine computable_foldlConst (List.finRange n) (.const true) fun i _ => ?_
+  refine ComputableInPolyTime.foldlConst (List.finRange n) (.const true) fun i _ => ?_
   have hi : ComputableInPolyTime (fun _ : γ × Bool => i)
       (encProd eg encBool) (encFinEnum (Fin n)) := .const i
   realize_ppt
 
-/-- `syncChalReadyWord` is polynomial-time. -/
-@[scoped fun_prop] theorem computable_syncChalReadyWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_syncChalReadyWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {κ : γ → ℕ} {sk : γ → AuthGMWSyncKey n}
     {mh : γ → MultiHComWordState} {hm : γ → PairMapWord n}
     (hκ : ComputableInPolyTime κ eg encUnary)
@@ -721,8 +554,7 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
     ComputableInPolyTime (fun a => syncChalReadyWord (κ a) (sk a) (mh a) (hm a)) eg encBool := by
   realize_ppt [syncChalReadyWord]
 
-/-- `syncVerReadyWord` is polynomial-time. -/
-@[scoped fun_prop] theorem computable_syncVerReadyWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_syncVerReadyWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {κ : γ → ℕ} {sk : γ → AuthGMWSyncKey n} {ch z : γ → Bool}
     {mh : γ → MultiHComWordState} {hm : γ → PairMapWord n}
     (hκ : ComputableInPolyTime κ eg encUnary)
@@ -734,8 +566,7 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
       (fun a => syncVerReadyWord (κ a) (sk a) (ch a) (z a) (mh a) (hm a)) eg encBool := by
   realize_ppt [syncVerReadyWord]
 
-/-- `corruptExpectedCrossWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_corruptExpectedCrossWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_corruptExpectedCrossWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {C : γ → Finset (Fin n)} {x y : γ → Fin n → Bool}
     {hm : γ → PairMapWord n} {m1 m2 : γ → ℕ} {k j : γ → Fin n}
     (hC : ComputableInPolyTime C eg (encFinite (Finset (Fin n))))
@@ -760,8 +591,7 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
     .of_finite _
   realize_ppt [corruptExpectedCrossWord]
 
-/-- `corruptMulDeltaWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_corruptMulDeltaWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_corruptMulDeltaWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {C : γ → Finset (Fin n)} {x y z : γ → Fin n → Bool}
     {hm : γ → PairMapWord n} {m1 m2 : γ → ℕ}
     (hC : ComputableInPolyTime C eg (encFinite (Finset (Fin n))))
@@ -778,7 +608,7 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
           acc ^^ (z a k ^^ ((x a k && y a k) ^^
             xorPeers k (corruptExpectedCrossWord (C a) (x a) (y a) (hm a) (m1 a) (m2 a) k)))
         else acc) false) eg encBool := by
-    refine computable_foldlConst (List.finRange n) (.const false) fun k _ => ?_
+    refine ComputableInPolyTime.foldlConst (List.finRange n) (.const false) fun k _ => ?_
     have hk : ComputableInPolyTime (fun _ : γ × Bool => k)
         (encProd eg encBool) (encFinEnum (Fin n)) := .const k
     have hxpe : ComputableInPolyTime
@@ -799,8 +629,7 @@ private theorem computable_optBoolCombine (op : Bool → Bool → Bool) :
       (ComputableInPolyTime.finFn_apply encBool k).comp (hy.comp (.fst _ _))
     realize_ppt
   exact hfold.of_enc_eq fun a => congrArg encBool (by
-    dsimp only [corruptMulDeltaWord]
-    rw [foldl_filter_ite])
+    simp only [corruptMulDeltaWord, List.foldl_filter, decide_eq_true_eq])
 
 private theorem computable_mhBitWord_finFn {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
     {mh : γ → MultiHComWordState} {slot : γ → ℕ}
@@ -811,8 +640,7 @@ private theorem computable_mhBitWord_finFn {n : ℕ} {γ : Type} {eg : γ ↪ Li
     have hk : ComputableInPolyTime (fun _ : γ => k) eg (encFinEnum (Fin n)) := .const k
     realize_ppt
 
-/-- `sacDeltaZWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_sacDeltaZWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_sacDeltaZWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {κ : γ → ℕ} {C : γ → Finset (Fin n)}
     {mh : γ → MultiHComWordState} {hm : γ → PairMapWord n} {w w₁ w₂ : γ → ℕ}
     (hκ : ComputableInPolyTime κ eg encUnary)
@@ -831,8 +659,7 @@ private theorem computable_mhBitWord_finFn {n : ℕ} {γ : Type} {eg : γ ↪ Li
     (fun a => mpGMWMultiSlot n (κ a) (w a) .share) eg encNat)
   realize_ppt [sacDeltaZWord]
 
-/-- `sacDeltaCWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_sacDeltaCWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_sacDeltaCWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {κ : γ → ℕ} {C : γ → Finset (Fin n)}
     {mh : γ → MultiHComWordState} {hm : γ → PairMapWord n} {w w₂ t : γ → ℕ}
     (hκ : ComputableInPolyTime κ eg encUnary)
@@ -851,8 +678,7 @@ private theorem computable_mhBitWord_finFn {n : ℕ} {γ : Type} {eg : γ ↪ Li
     (fun a => mpGMWMultiSlot n (κ a) (w a) (.sacProd (t a))) eg encNat)
   realize_ppt [sacDeltaCWord]
 
-/-- `pivotSacVValWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_pivotSacVValWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_pivotSacVValWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {κ : γ → ℕ} {C : γ → Finset (Fin n)} {h₀ : γ → Fin n}
     {mh : γ → MultiHComWordState} {hm : γ → PairMapWord n} {w w₁ w₂ t : γ → ℕ}
     {e d : γ → Bool}
@@ -876,8 +702,7 @@ private theorem computable_mhBitWord_finFn {n : ℕ} {γ : Type} {eg : γ ↪ Li
       realize_ppt
   realize_ppt [pivotSacVValWord]
 
-/-- `extractCorruptInputWord` is polynomial-time for fixed `n`. -/
-@[scoped fun_prop] theorem computable_extractCorruptInputWord {n : ℕ} {γ : Type}
+@[local fun_prop] private theorem computable_extractCorruptInputWord {n : ℕ} {γ : Type}
     {eg : γ ↪ List Bool} {κ : γ → ℕ} {h₀ owner : γ → Fin n}
     {mh : γ → MultiHComWordState} {hm : γ → PairMapWord n} {w : γ → ℕ}
     (hκ : ComputableInPolyTime κ eg encUnary)
