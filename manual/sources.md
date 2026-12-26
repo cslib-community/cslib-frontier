@@ -10454,8 +10454,10 @@ List of Notation, p. xvi (`log x` is `log₂ x`); §3.2, p. 73, Definition 3.13 
 It proves Proposition 3.17 by the route of Exercise 3.22 for functions with values in `[−1, 1]`, for any `ε > 0` and for any tree, measuring size by the structural leaf count, which is at least the number of reachable leaves; for the Fourier bound it values the new leaves `0`, which saves a factor `4` in the squared distance.
 §3.4, pp. 81–82, the Low-Degree Algorithm and Corollaries 3.32–3.35 (arXiv:2105.10386v1).
 [LowDegreeTime](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeTime.lean) implements the algorithm for degree `t ≥ 1` and `0 < ε ≤ 1/2` on a multi-tape machine with unary cutoff `min(t,n)` and a uniform labeled batch of `⌈80 (2 + (n^t)^2)^2 / ε⌉` examples.
-The machine caps intermediate mask lists by the batch length. The bound on the number of masks ensures this cap retains every required mask.
-It generates the masks and emits signed parity instructions for the strict majority circuit of Theorem 3.29 in time polynomial in `n^t` and `1/ε`. Sampling and expansion into a generic gate list are outside the time certificate.
+The machine caps intermediate mask lists by the batch length.
+The bound on the number of masks ensures this cap retains every required mask.
+It generates the masks and emits signed parity instructions for the strict majority circuit of Theorem 3.29 in time polynomial in `n^t` and `1/ε`.
+Sampling and expansion into a generic gate list are outside the time certificate.
 The decoded circuit implements the statistical learner of [LowDegreeClasses](../CslibFrontier/MachineLearning/UniformLearning/LowDegreeClasses.lean) exactly at these sample sizes.
 For `n ≥ 2`, use degrees `⌈2K/ε⌉` for influence bounded by `K ≥ 1`, `⌈2√n/ε⌉` for monotone functions, `⌈1/η⌉` for noise sensitivity at most `ε/6` at rate `0 < η ≤ 1/2`, and `⌈log₂(s/ε)⌉` for trees of at most `s ≥ 1` leaves.
 These choices give the respective time bounds `n^O(K/ε)`, `n^O(√n/ε)`, `poly(n^(1/η), 1/ε)` and `n^O(log(s/ε))` at failure probability `1/10`.
