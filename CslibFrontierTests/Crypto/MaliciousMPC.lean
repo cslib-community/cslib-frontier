@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.Malicious
 public import CslibFrontier.Crypto.Protocols.MPC.BGW
 public import Mathlib.Algebra.Field.ZMod
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.MaliciousGMWWordRealize
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -580,5 +581,87 @@ theorem not_isUnanimous_selectiveAbort_fin3 :
     simp at h2
   · have h1 := ha 1 (by decide)
     simp at h1
+
+/-! ### 9. Synchronous-barrier 2-party Malicious GMW over `fHComMulWord` -/
+
+section MaliciousGMW2WordRealizeTests
+
+open Cslib Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC Cslib.Circuits
+
+private def maliciousGMW2WordTestCircuit : Circuit Boolean.signature (2 * 1) (2 * 1) :=
+  { size := 2
+    program :=
+      .gate
+        (.gate .empty ⟨.and, fun | 0 => .input 0 | 1 => .input 1⟩)
+        ⟨.or, fun | 0 => .input 0 | 1 => .input 1⟩
+    outputs := fun | 0 => .gate ⟨0, by decide⟩ | 1 => .gate ⟨1, by decide⟩ }
+
+/- External `module`-mode strict-PPT protocol and dummy-simulator certificate checks for
+`maliciousGMW2WordProtocol` over `fHComMulWord`. -/
+example :
+    (maliciousGMW2WordProtocol 1 1 maliciousGMW2WordTestCircuit).IsPPT
+        (sfePartyPort 2 1 1) maliciousGMW2WordCompNetPort ∧
+      (maliciousGMW2WordDummySim 1 1 maliciousGMW2WordTestCircuit).IsPPT
+        (gmwAuthIdealNetPort 2 1 1) (maliciousGMW2WordRealNetPort 1 1) :=
+  ⟨maliciousGMW2WordProtocol_isPPT 1 1 maliciousGMW2WordTestCircuit,
+    maliciousGMW2WordDummySim_isPPT 1 1 maliciousGMW2WordTestCircuit⟩
+
+/- External `module`-mode synchronous-barrier concrete and asymptotic UC emulation checks for
+`maliciousGMW2WordProtocol` realizing `fsfe (MPC.circuitFunctionality 2 1 1 C)` over
+`fHComMulWord`. -/
+example {Q R : Type} (control : WordPort Q R) :
+    Computational.ConcreteEmulates
+        (maliciousGMW2WordRuntimeSource 1 1 control)
+        (Computational.ConcreteProfile.ofRuntime (sfePartyPort 2 1 1) control
+          (maliciousGMWAuthTarget 2 1 1 Q R) (fun _ => 0))
+        (maliciousGMW2WordProtocol 1 1 maliciousGMW2WordTestCircuit)
+        (fsfe (MPC.circuitFunctionality 2 1 1 maliciousGMW2WordTestCircuit)).toProtocol
+        (fun _ b => b) (fun _ _ => 0) ∧
+      Computational.EmulatesOn (sfePartyPort 2 1 1) control
+        (maliciousGMW2WordSource 1 1 control) (maliciousGMWAuthTarget 2 1 1 Q R)
+        (maliciousGMW2WordProtocol 1 1 maliciousGMW2WordTestCircuit)
+        (fsfe (MPC.circuitFunctionality 2 1 1 maliciousGMW2WordTestCircuit)).toProtocol :=
+  ⟨maliciousGMW2Word_concreteEmulates_of_syncBarrier (wIn := 1) (wOut := 1)
+      maliciousGMW2WordTestCircuit control,
+    maliciousGMW2Word_emulatesOn_admissible_of_syncBarrier (wIn := 1) (wOut := 1)
+      maliciousGMW2WordTestCircuit control⟩
+
+/- External `module`-mode dummy-adversary witness check across all four static coalitions
+`Cset ∈ {∅, {0}, {1}, {0, 1}}`, together with exact zero-error `exec` equality. -/
+example (Cset : Finset (Fin 2))
+    (hCset : Cset ∈ ({∅, {0}, {1}, ({0, 1} : Finset (Fin 2))} : Set (Finset (Fin 2))))
+    (Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1))
+      (RoutedNetQ 2 (SFEInput (BitString 1)) (Unit ⊕ AGMWRealQ))
+      (RoutedNetR (SFEOutput (BitString 1)) (Unit ⊕ AGMWRealR)))
+    (κ : ℕ) (z : List Bool) :
+    Computational.Witness (sfePartyPort 2 1 1) (maliciousGMW2WordRealNetPort 1 1)
+        (maliciousGMW2WordSource 1 1 (maliciousGMW2WordRealNetPort 1 1))
+        (maliciousGMWAuthTarget 2 1 1
+          (RoutedNetQ 2 (SFEInput (BitString 1)) (Unit ⊕ AGMWRealQ))
+          (RoutedNetR (SFEOutput (BitString 1)) (Unit ⊕ AGMWRealR)))
+        (maliciousGMW2WordProtocol 1 1 maliciousGMW2WordTestCircuit)
+        (fsfe (MPC.circuitFunctionality 2 1 1 maliciousGMW2WordTestCircuit)).toProtocol
+        (dummyAdversary 2 _ _) (maliciousGMW2WordDummySim 1 1 maliciousGMW2WordTestCircuit) ∧
+      (exec (maliciousGMW2WordProtocol 1 1 maliciousGMW2WordTestCircuit)
+          (dummyAdversary 2 _ _) Cset Z κ z).eval =
+        (exec (fsfe (MPC.circuitFunctionality 2 1 1 maliciousGMW2WordTestCircuit)).toProtocol
+          (maliciousGMW2WordDummySim 1 1 maliciousGMW2WordTestCircuit) Cset Z κ z).eval := by
+  simp only [Set.mem_insert_iff, Set.mem_singleton_iff] at hCset
+  rcases hCset with rfl | rfl | rfl | rfl <;>
+    exact ⟨maliciousGMW2WordDummyWitness_of_syncBarrier (wIn := 1) (wOut := 1)
+        maliciousGMW2WordTestCircuit,
+      eval_exec_maliciousGMW2Word_dummy_eq (wIn := 1) (wOut := 1)
+        maliciousGMW2WordTestCircuit _ Z κ z⟩
+
+/- External `module`-mode boundary check: a zero-state `RuntimeBudget` fails `WithinRuntime`. -/
+example {Q R : Type} (control : WordPort Q R)
+    (κ tapes steps sTapes sSteps rc auxLen : ℕ)
+    (Z : Environment 2 (SFEInput (BitString 1)) (SFEOutput (BitString 1)) Q R)
+    (draw : Computational.Sampler) :
+    ¬ Computational.WithinRuntime (sfePartyPort 2 1 1) control κ
+        ⟨⟨tapes, 0, steps⟩, ⟨sTapes, sSteps, steps⟩, rc, auxLen⟩ Z draw :=
+  fun h => Computational.not_withinEnvControlTime_zero_states h.1
+
+end MaliciousGMW2WordRealizeTests
 
 end CslibFrontierTests.Crypto.MaliciousMPC
