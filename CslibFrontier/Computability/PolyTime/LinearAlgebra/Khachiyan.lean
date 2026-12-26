@@ -21,6 +21,8 @@ import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.OfFnZip
+import CslibFrontier.Foundations.Data.Nat.BinarySize
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
 /-!
 # Khachiyan's algorithm in fixed point runs in polynomial time
@@ -337,10 +339,8 @@ private theorem stepL_toSt (p E : ℕ) (rows : List LinearInequality) (st : Bool
 private theorem stepL_iterate_toSt (p E : ℕ) (rows : List LinearInequality)
     (st : Bool × IntState (Fin d)) (l : ℕ) :
     (stepL ⟨2 ^ p, d, E, rows⟩)^[l] (toSt st) =
-      toSt ((frozenStep p (LPFeasibility.matrix rows d) (LPFeasibility.rhs rows) E)^[l] st) := by
-  induction l generalizing st with
-  | zero => rfl
-  | succ l ih => rw [Function.iterate_succ_apply, Function.iterate_succ_apply, stepL_toSt, ih]
+      toSt ((frozenStep p (LPFeasibility.matrix rows d) (LPFeasibility.rhs rows) E)^[l] st) :=
+  (Function.Semiconj.iterate_right (f := toSt) (fun st => (stepL_toSt p E rows st).symm) l st).symm
 
 /-! ### Sizes of the stored states -/
 
@@ -381,34 +381,28 @@ private theorem length_encRunState_toSt_le {b : Bool} {s : IntState (Fin d)} {k 
   rw [length_encProd, length_encProd, hb]
   nlinarith
 
-/-- The bound of `abs_frozenStep_iterate_le` has at most `2 size(R) + 2N + p + 2` bits. -/
+/-- The bound of `abs_frozenStep_iterate_le` has at most `2 size(R) + 2N + p + 3` bits. -/
 private theorem runBound_lt (R N p : ℕ) :
     (R : ℤ) ^ 2 * 2 ^ N * 2 ^ p + N * (1 + R * 2 ^ N * 2 ^ p) <
-      2 ^ (2 * R.size + 2 * N + p + 2) := by
-  have hR : R < 2 ^ R.size := Nat.lt_size_self R
-  have hN : N < 2 ^ N := Nat.lt_two_pow_self
-  have h1 : R ^ 2 * 2 ^ N * 2 ^ p < 2 ^ (2 * R.size + 2 * N + p + 1) := by
-    have : R ^ 2 < 2 ^ (2 * R.size) := by
-      rw [pow_mul']
-      exact Nat.pow_lt_pow_left hR (by norm_num)
-    calc R ^ 2 * 2 ^ N * 2 ^ p < 2 ^ (2 * R.size) * 2 ^ N * 2 ^ p := by gcongr
-      _ ≤ 2 ^ (2 * R.size + 2 * N + p + 1) := by
-        rw [← pow_add, ← pow_add]
-        exact Nat.pow_le_pow_right (by norm_num) (by omega)
-  have h2 : N * (1 + R * 2 ^ N * 2 ^ p) ≤ 2 ^ (2 * R.size + 2 * N + p + 1) := by
-    have hX : 1 ≤ 2 ^ N * 2 ^ p := Nat.one_le_iff_ne_zero.2 (by positivity)
-    have : 1 + R * 2 ^ N * 2 ^ p ≤ 2 ^ R.size * (2 ^ N * 2 ^ p) := by nlinarith
-    calc N * (1 + R * 2 ^ N * 2 ^ p) ≤ 2 ^ N * (2 ^ R.size * (2 ^ N * 2 ^ p)) := by
-          gcongr
-      _ ≤ 2 ^ (2 * R.size + 2 * N + p + 1) := by
-        rw [← pow_add, ← pow_add, ← pow_add]
-        exact Nat.pow_le_pow_right (by norm_num) (by omega)
-  have : R ^ 2 * 2 ^ N * 2 ^ p + N * (1 + R * 2 ^ N * 2 ^ p) <
-      2 ^ (2 * R.size + 2 * N + p + 2) := by
-    have h4 : 2 ^ (2 * R.size + 2 * N + p + 2) = 2 ^ (2 * R.size + 2 * N + p + 1) * 2 :=
-      pow_succ _ _
-    omega
-  exact_mod_cast this
+      2 ^ (2 * R.size + 2 * N + p + 3) := by
+  set Q := 2 ^ N * 2 ^ p with hQ
+  have hQs : Q.size = N + p + 1 := by rw [hQ, ← pow_add, Nat.size_pow]
+  have h1 := Nat.size_mul_le (R * R) Q
+  have h2 := Nat.size_mul_le R R
+  have h3 := Nat.size_mul_le N (1 + R * Q)
+  have h4 := Nat.size_add_le_max 1 (R * Q)
+  have h5 := Nat.size_mul_le R Q
+  have h6 := Nat.size_le_self N
+  have h7 := Nat.size_add_le_max (R * R * Q) (N * (1 + R * Q))
+  have hlt : R * R * Q + N * (1 + R * Q) < 2 ^ (2 * R.size + 2 * N + p + 3) :=
+    Nat.size_le.1 (by simp only [Nat.size_one] at h4; omega)
+  have he : (R : ℤ) ^ 2 * 2 ^ N * 2 ^ p + N * (1 + R * 2 ^ N * 2 ^ p) =
+      ((R * R * Q + N * (1 + R * Q) : ℕ) : ℤ) := by
+    rw [hQ]
+    push_cast
+    ring
+  rw [he]
+  exact_mod_cast hlt
 
 /-! ### The run as a function of its parameters -/
 
@@ -500,7 +494,7 @@ theorem runL_eq {x : RunInput} (h : runOk x = true) :
 
 /-- Every stored state of the run has encoded length at most this bound. -/
 private def runBound (x : RunInput) : ℕ :=
-  stBound x.dim (2 * x.radius.size + 2 * x.stepCount + x.precision + 2) +
+  stBound x.dim (2 * x.radius.size + 2 * x.stepCount + x.precision + 3) +
     (encRunState (runInit x)).length
 
 /-- Every state of the stored run has encoded length at most `runBound`. -/
@@ -620,10 +614,9 @@ private theorem runBound_poly : PolyBounded (fun x => (encRunInput x).length) ru
   have hd := (show ComputableInPolyTime (fun x : RunInput => x.dim) encRunInput encUnary by
     polytime).polyBounded_length
   have hb := ((PolyBounded.const 21).mul ((hd.add (.const 1)).pow 2)).mul
-    (((((PolyBounded.const 2).mul hR).add ((PolyBounded.const 2).mul hN)).add hp).add (.const 3))
+    (((((PolyBounded.const 2).mul hR).add ((PolyBounded.const 2).mul hN)).add hp).add (.const 4))
   refine (hb.add runInit_poly.polyBounded_length).mono fun x => ?_
-  have hsize : x.radius.size ≤ (encNat x.radius).length := by
-    simp [Nat.size_eq_bits_len]
+  have hsize : x.radius.size ≤ (encNat x.radius).length := (length_encNat_eq_size _).ge
   simp only [encUnary_apply, List.length_replicate, runBound] at *
   refine Nat.add_le_add_right ((stBound_le _ _).trans ?_) _
   exact Nat.mul_le_mul_left _ (by omega)
