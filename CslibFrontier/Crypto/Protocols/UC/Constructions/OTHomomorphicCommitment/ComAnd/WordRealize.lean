@@ -11,7 +11,13 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommi
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.Realize
 
 /-!
-# Computational Strict-PPT UC Emulation for `comAndWordProtocol`
+# Computational Strict-PPT UC Emulation Steps for `comAndWordProtocol`
+
+Intermediate step toward #1212 (falls short of unrestricted `Computational.Realizes`:
+`comAndSource` restricts general adversaries to `SteadyAdversaryAdmissible`, `comAndTarget` is
+uncapped without `ExecCap`, the hybrid functionality is ideal `fHCom2Word (extCap cap)`, and
+`comAndHybridWord` retains the authenticated proof-announcement check (authOk); #1212, #5293, and
+#10521 remain open).
 
 Lifts the concrete `RuntimeBudget`-indexed (`Computational.ConcreteWitness`,
 `Computational.ConcreteEmulates`) and asymptotic (`Computational.Witness`,
@@ -20,7 +26,7 @@ function-state protocol `comAndProtocol cap` to its association-list word-state 
 `comAndWordProtocol cap` (`ComAnd.ProtocolWord.Hybrid`), targeting the word-state ideal
 functionality `(fHComAndWord cap).toProtocol` (and transferring back to `(fHComAnd cap).toProtocol`
 for callers stated against the abstract functionality) across all four static corruption sets
-`C ∈ {∅, {0}, {1}, {0, 1}}`.
+`C ∈ {∅, {0}, {1}, {0, 1}}` (#1212, #5293, #8377, #11047).
 
 All profiles (`comAndSource`, `comAndTarget`, `comAndRuntimeSource`, `comAndRuntimeTarget`) and
 `comAndSource_eligible_dummy` are reused directly from `ComAnd.Realize` over `hcomAndPartyPort`,
@@ -31,22 +37,25 @@ separately certified uniform strict PPT under `ComputableInPolyTime cap encUnary
 
 ## Model boundary
 
-Every result holds in this library's two-party, single-session, static-corruption, pull-based,
-uniform strict-PPT word-port UC model (`Computational.lean`, `PPT.lean`, `RuntimeConcrete.lean`),
-with zero computational hardness assumptions and ideal `fHCom2Word (extCap cap)` as the hybrid
-functionality. No equivalence with interactive Turing machine UC [Canetti2020] is claimed:
+Every result is an intermediate step toward #1212 in this library's two-party, single-session,
+static-corruption, pull-based, uniform strict-PPT word-port UC model (`Computational.lean`,
+`PPT.lean`, `RuntimeConcrete.lean`), with zero computational hardness assumptions and ideal
+`fHCom2Word (extCap cap)` as the hybrid functionality. No equivalence with interactive Turing
+machine UC [Canetti2020] is claimed:
 
 * `comAndSource control` restricts general adversaries `A` to `SteadyAdversaryAdmissible` (excluding
   stateful adversaries whose additive growth depends on `PPTParam.replyBound` or whose
   per-activation request cost is not bounded by a uniform polynomial-time unary function of
-  `(p, req)`), and places no extra restriction (`tester := True`) on strict-PPT environments `Z`.
+  `(p, req)`; lifting this restriction is tracked in #5293), and places no extra restriction
+  (`tester := True`) on strict-PPT environments `Z`.
 * `comAndTarget` is uncapped `Computational.Profile.all comAndIdealNetPort` without an `ExecCap`
-  bound; replies carrying `HComAndOutput.openedLin` or `HComOutput.openedLin` echo the queried slot
-  list and are not bounded independently of the query.
+  bound (#10521); replies carrying `HComAndOutput.openedLin` or `HComOutput.openedLin` echo the
+  queried slot list and are not bounded independently of the query.
 * Against `dummyAdversary` at `comAndRealNetPort`, `comAndWordDummyWitness` pairs `dummyAdversary`
   directly with `comAndSimWord cap` without a `SteadyAdversaryAdmissible` hypothesis.
-* `comAndHybridWord` retains `comAndHybrid`'s authenticated proof-announcement check (`authOk`) in
-  `sendChallenge` for honest provers and unauthenticated challenge delivery in `deliverChallenge`.
+* `comAndHybridWord` retains `comAndHybrid`'s authenticated proof-announcement check (authOk) in
+  `sendChallenge` for honest provers and unauthenticated challenge delivery in `deliverChallenge`
+  (#1212).
 * `advantage_comAndWordProtocol_compSim_le` holds for every `cap : ℕ → ℕ`, every (possibly
   unbounded) `A` and `Z`, and every `z : List Bool` with statistical error
   `(cap κ : ℝ≥0) * 2⁻¹ ^ κ`. `comAndWord_concreteWitness` and `comAndWord_concreteEmulates` require
@@ -107,12 +116,14 @@ theorem advantage_comAndWordProtocol_compSim_le (cap : ℕ → ℕ) {Q R : Type}
   rw [eval_exec_comAndWordProtocol_eq, eval_exec_fHComAndWord_eq]
   exact advantage_comAndWord_compSim_le cap A C Z κ z
 
-/-- `RuntimeBudget`-indexed `Computational.ConcreteWitness` pairing any `comAndSource`-eligible
-(`SteadyAdversaryAdmissible`) adversary `A` with `compSim (comAndSimWord cap) A` for
-`comAndWordProtocol cap` targeting `(fHComAndWord cap).toProtocol` (uncapped `comAndTarget`,
-pull-based word-port UC model over ideal `fHCom2Word (extCap cap)`), for any `cap` computable in
-polynomial time from unary `κ` to binary `encNat`, with identity budget map and concrete statistical
-error `(cap κ : ℝ≥0) * 2⁻¹ ^ κ` across all static corruption sets `C : Finset (Fin 2)`. -/
+/-- Intermediate step toward `#1212` (restricts general adversaries to `SteadyAdversaryAdmissible`,
+`#5293`, and leaves `comAndTarget` uncapped without `ExecCap`, `#10521`; pull-based word-port model
+over ideal `fHCom2Word (extCap cap)` with the authenticated proof-announcement check (authOk)):
+`RuntimeBudget`-indexed `Computational.ConcreteWitness` pairing any `comAndSource`-eligible
+adversary `A` with `compSim (comAndSimWord cap) A` for `comAndWordProtocol cap` targeting
+`(fHComAndWord cap).toProtocol`, for any `cap` computable in polynomial time from unary `κ` to
+binary `encNat`, with identity budget map and concrete statistical error
+`(cap κ : ℝ≥0) * 2⁻¹ ^ κ` across all static corruption sets `C : Finset (Fin 2)`. -/
 theorem comAndWord_concreteWitness {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     {Q R : Type} (control : WordPort Q R)
@@ -128,11 +139,13 @@ theorem comAndWord_concreteWitness {cap : ℕ → ℕ}
       Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ =>
         advantage_comAndWordProtocol_compSim_le cap A C Z κ z }
 
-/-- `RuntimeBudget`-indexed `Computational.ConcreteEmulates` of `(fHComAndWord cap).toProtocol` by
-`comAndWordProtocol cap` over any control port `control` (`SteadyAdversaryAdmissible` source,
-uncapped `comAndTarget`, pull-based word-port UC model over ideal `fHCom2Word (extCap cap)`), for
-any `cap` computable in polynomial time from unary `κ` to binary `encNat`, with identity budget map
-and statistical error `(cap κ : ℝ≥0) * 2⁻¹ ^ κ`. -/
+/-- Intermediate step toward `#1212` (restricts general adversaries to `SteadyAdversaryAdmissible`,
+`#5293`, and leaves `comAndTarget` uncapped without `ExecCap`, `#10521`; pull-based word-port model
+over ideal `fHCom2Word (extCap cap)` with the authenticated proof-announcement check (authOk)):
+`RuntimeBudget`-indexed `Computational.ConcreteEmulates` of `(fHComAndWord cap).toProtocol` by
+`comAndWordProtocol cap` over any control port `control`, for any `cap` computable in polynomial
+time from unary `κ` to binary `encNat`, with identity budget map and statistical error
+`(cap κ : ℝ≥0) * 2⁻¹ ^ κ`. -/
 theorem comAndWord_concreteEmulates {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     {Q R : Type} (control : WordPort Q R) :
@@ -156,12 +169,14 @@ private theorem close_lift_word (cap : ℕ → ℕ) {Q R : Type}
     (Game.Indistinguishable.trans h
       (Computational.Close.of_eval_eq fun κ z => (eval_exec_fHComAndWord_eq cap S C Z κ z).symm))
 
-/-- Designated uniform strict-PPT `Computational.Witness` pairing `dummyAdversary` directly with
-`comAndSimWord cap` over `comAndRealNetPort` for `comAndWordProtocol cap` targeting
-`(fHComAndWord cap).toProtocol` (uncapped `comAndTarget`, pull-based word-port UC model over ideal
-`fHCom2Word (extCap cap)`), across all static corruption sets `C : Finset (Fin 2)`, whenever `cap`
-is polynomial-time computable (`encUnary → encNat`) and polynomially bounded. No
-`SteadyAdversaryAdmissible` hypothesis is required. -/
+/-- Intermediate step toward `#1212` (leaves `comAndTarget` uncapped without `ExecCap`, `#10521`;
+pull-based word-port model over ideal `fHCom2Word (extCap cap)` with the authenticated
+proof-announcement check (authOk), not ITM UC [Canetti2020]): designated uniform strict-PPT
+`Computational.Witness` pairing `dummyAdversary` directly with `comAndSimWord cap` over
+`comAndRealNetPort` for `comAndWordProtocol cap` targeting `(fHComAndWord cap).toProtocol`, across
+all static corruption sets `C : Finset (Fin 2)`, whenever `cap` is polynomial-time computable
+(`encUnary → encNat`) and polynomially bounded (no `SteadyAdversaryAdmissible`, `#5293`, needed for
+`dummyAdversary`). -/
 theorem comAndWordDummyWitness {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hcapPoly : PolynomiallyBounded cap) :
     Computational.Witness hcomAndPartyPort comAndRealNetPort
@@ -175,10 +190,12 @@ theorem comAndWordDummyWitness {cap : ℕ → ℕ}
   let w := comAndDummyWitness hcap hcapPoly
   ⟨w.eligible, w.carry, fun C Z hZ => close_lift_word cap _ _ C Z (w.close C Z hZ)⟩
 
-/-- Designated uniform strict-PPT `Computational.Witness` pairing any `comAndSource`-eligible
-(`SteadyAdversaryAdmissible`) adversary `A` with `compSim (comAndSimWord cap) A` for
-`comAndWordProtocol cap` targeting `(fHComAndWord cap).toProtocol` over any control port `control`
-(uncapped `comAndTarget`, pull-based word-port UC model over ideal `fHCom2Word (extCap cap)`),
+/-- Intermediate step toward `#1212` (restricts general adversaries to `SteadyAdversaryAdmissible`,
+`#5293`, and leaves `comAndTarget` uncapped without `ExecCap`, `#10521`; pull-based word-port model
+over ideal `fHCom2Word (extCap cap)` with the authenticated proof-announcement check (authOk), not
+ITM UC [Canetti2020]): designated uniform strict-PPT `Computational.Witness` pairing any
+`comAndSource`-eligible adversary `A` with `compSim (comAndSimWord cap) A` for
+`comAndWordProtocol cap` targeting `(fHComAndWord cap).toProtocol` over any control port `control`,
 whenever `cap` is polynomial-time computable (`encUnary → encNat`) and polynomially bounded. -/
 theorem comAndWordWitness {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hcapPoly : PolynomiallyBounded cap)
@@ -190,13 +207,16 @@ theorem comAndWordWitness {cap : ℕ → ℕ}
   let w := comAndWitness hcap hcapPoly control hA
   ⟨w.eligible, w.carry, fun C Z hZ => close_lift_word cap A _ C Z (w.close C Z hZ)⟩
 
-/-- Uniform strict-PPT computational UC emulation (`Computational.EmulatesOn`) of
-`(fHComAndWord cap).toProtocol` by `comAndWordProtocol cap` over `comAndSource control`
-(`SteadyAdversaryAdmissible`) and uncapped `comAndTarget Q R` across all static corruption sets
-`C : Finset (Fin 2)` in the pull-based word-port UC model over ideal `fHCom2Word (extCap cap)` (zero
-computational hardness assumptions; not ITM UC [Canetti2020]), whenever `cap` is polynomial-time
-computable (`encUnary → encNat`) and polynomially bounded. Both endpoints are separately certified
-uniform strict PPT under `hcap` (`comAndWordProtocol_isPPT` and `fHComAndWord_isPPT`). -/
+/-- Intermediate step toward `#1212` (restricts general adversaries to `SteadyAdversaryAdmissible`,
+`#5293`, and leaves `comAndTarget` uncapped without `ExecCap`, `#10521`; pull-based word-port model
+over ideal `fHCom2Word (extCap cap)` with the authenticated proof-announcement check (authOk), not
+ITM UC [Canetti2020]): uniform strict-PPT computational UC emulation (`Computational.EmulatesOn`)
+of `(fHComAndWord cap).toProtocol` by `comAndWordProtocol cap` over `comAndSource control` and
+`comAndTarget Q R` across all static corruption sets `C : Finset (Fin 2)`, whenever `cap` is
+polynomial-time computable (`encUnary → encNat`) and polynomially bounded, with zero computational
+hardness assumptions. Both endpoints are separately certified uniform strict PPT under `hcap`
+(`comAndWordProtocol_isPPT` and `fHComAndWord_isPPT`); `comAndWordDummyWitness` covers
+`dummyAdversary` directly via `comAndSimWord cap` without `SteadyAdversaryAdmissible`. -/
 theorem comAndWord_emulatesOn_fHComAndWord_admissible {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hcapPoly : PolynomiallyBounded cap)
     {Q R : Type} (control : WordPort Q R) :
@@ -204,9 +224,11 @@ theorem comAndWord_emulatesOn_fHComAndWord_admissible {cap : ℕ → ℕ}
       (comAndWordProtocol cap) (fHComAndWord cap).toProtocol :=
   fun _ hA => ⟨compSim (comAndSimWord cap) _, comAndWordWitness hcap hcapPoly control hA⟩
 
-/-- Transfer of `comAndWord_emulatesOn_fHComAndWord_admissible` (with the same
-`SteadyAdversaryAdmissible` source, uncapped `comAndTarget`, and pull-based word-port model
-boundary) to the abstract ideal functionality `(fHComAnd cap).toProtocol`. -/
+/-- Intermediate step toward `#1212` (same model boundary, `SteadyAdversaryAdmissible` /
+uncapped-target restrictions, ideal `fHCom2Word (extCap cap)`, and authOk check as
+`comAndWord_emulatesOn_fHComAndWord_admissible`, `#5293`, `#10521`): transfers
+`comAndWord_emulatesOn_fHComAndWord_admissible` to the abstract ideal functionality
+`(fHComAnd cap).toProtocol`. -/
 theorem comAndWord_emulatesOn_admissible {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hcapPoly : PolynomiallyBounded cap)
     {Q R : Type} (control : WordPort Q R) :

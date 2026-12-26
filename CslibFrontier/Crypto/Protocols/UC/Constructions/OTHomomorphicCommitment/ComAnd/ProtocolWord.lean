@@ -30,10 +30,8 @@ computable in polynomial time from unary `κ` to binary `encNat`.
 
 The word-state definitions and exact UC execution equivalence `eval_exec_comAndWordProtocol_eq` are
 publicly imported from `ComAnd.ProtocolWord.Hybrid`; the state codecs and lowered handler
-certificates `ComAndProtocolWord.oppt_partyHandleWord`, `ComAndProtocolWord.oppt_netReadProof`,
-`ComAndProtocolWord.oppt_netSendChallenge`, `ComAndProtocolWord.oppt_netDeliverChallenge`, and
-`ComAndProtocolWord.oppt_netFinishVerify` (assembled locally into private `oppt_netHandleWord`) are
-imported privately from `ComAnd.ProtocolWord.PolyTime`.
+certificates `ComAndProtocolWord.oppt_partyHandleWord` and `ComAndProtocolWord.oppt_netHandleWord`
+are imported privately from `ComAnd.ProtocolWord.PolyTime`.
 
 ## Main results
 
@@ -456,26 +454,6 @@ private theorem bounds_netHandleWord (cap : ℕ → ℕ) (p : PPTParam 2) (nq : 
 
 /-! ### Strict-PPT and reply-bounded certificates for `comAndHybridWord` -/
 
-private theorem oppt_netHandleWord {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
-    IsOraclePPTOn
-      (encProd (encProd (encPPTParam 2) encComAndHybridWordState) comAndNetPort.query)
-      (encProd comAndNetPort.reply encComAndHybridWordState) fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
-        (netHandleWord cap z.1.1.secParam C z.2 z.1.2) := by
-  have hEq : ComputableInPolyTime comAndNetQEquiv encComAndNetQ
-      (encSum (encProd (encFinEnum (Fin 2)) encNat)
-        (encSum (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat)))
-          (encSum (encProd (encFinEnum (Fin 2)) (encProd encNat encBits))
-            (encProd (encFinEnum (Fin 2)) encNat)))) :=
-    ComputableInPolyTime.of_eq fun q => by cases q <;> rfl
-  have hSum := IsOraclePPTOn.sumElimSnd (oppt_netReadProof hcap C)
-    (IsOraclePPTOn.sumElimSnd (oppt_netSendChallenge hcap C)
-      (IsOraclePPTOn.sumElimSnd (oppt_netDeliverChallenge hcap C)
-        (oppt_netFinishVerify hcap C)))
-  exact IsOraclePPTOn.transport_snd comAndNetQEquiv hEq
-    (hSum.of_eq fun ⟨⟨_, _⟩, q⟩ => by rcases q with _ | _ | _ | _ <;> rfl)
-
 private theorem channel_branch {Q R ch : Type} [Finite ch] (port : WordPort Q R)
     {f : Finset (Fin 2) → (PPTParam 2 × ComAndHybridWordState) × Q →
       ProbOracleComp (partySpec 2 HComInput HComOutput) (R × ComAndHybridWordState)}
@@ -587,12 +565,6 @@ private theorem cost_query_le (i : Fin 2) (x : HComInput) :
     enc_len [encFinEnum_fin_apply]
   exact (OracleComp.IsCostBounded.query (spec := probOracleSpec HCom2PartySpec)
     (cost := subCost) (Sum.inr (i, x))).mono hlen
-
-private theorem cost_sample_zero {α : Type} (m : ProbComp α) :
-    (ProbOracleComp.sample (spec := HCom2PartySpec) m).IsCostBounded subCost 0 := by
-  induction m with
-  | pure a => exact .pure a 0
-  | liftBind k _ ih => exact OracleComp.IsCostBounded.liftBind (Sum.inl k) _ 0 ih
 
 private theorem cost_indexedLoop {α : Type} (body : ℕ → α → ProbOracleComp HCom2PartySpec α)
     (init : α) {B κ : ℕ} (hbody : ∀ k a, k < κ → (body k a).IsCostBounded subCost B) :
@@ -778,10 +750,9 @@ private theorem cost_partyHandleWord (cap : ℕ → ℕ) (κ : ℕ) (C : Finset 
   | proveAnd _ _ _ =>
     refine cost_ite (fun h => ?_) (fun _ => .pure _ _)
     obtain ⟨_, _, _, _, hd⟩ := exists_bits_of_bitsAndHolds (Bool.and_eq_true _ _ |>.mp h).2
-    exact ((cost_sample_zero (sampleBits κ)).bind fun _ => cost_senderPairLoop_extCap cap κ i
+    exact ProbOracleComp.isCostBounded_sample_bind fun _ => cost_senderPairLoop_extCap cap κ i
       (fun _ hk => cost_commit_le i _ (andRSlot_lt (bitAt_lt hd) hk).le) (fun _ hk =>
-        cost_commit_le i _ (andUSlot_lt (bitAt_lt hd) hk).le)
-      (Nat.le_add_right _ _)).mono (Nat.zero_add _).le
+        cost_commit_le i _ (andUSlot_lt (bitAt_lt hd) hk).le) (Nat.le_add_right _ _)
   | queryAnd _ _ idD =>
     dsimp only
     cases s.verifierAt (cap κ) κ (1 - i) idD with
@@ -807,7 +778,8 @@ private theorem cost_netHandleWord (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (F
       exact cost_abortGuard cap κ ((cost_queryCommit_lt _ hA).bind fun _ =>
         (cost_queryCommit_lt _ hB).bind fun _ => (cost_queryCommit_lt _ hD).bind fun _ =>
           (cost_checkAuxComLoop hD).bind fun _ => cost_ite
-            (fun _ => (cost_sample_zero _).bind_pure) (fun _ => .pure _ 0)) (by omega)
+            (fun _ => ProbOracleComp.isCostBounded_sample_bind fun _ => .pure _ 0)
+            (fun _ => .pure _ 0)) (by omega)
   | deliverChallenge sender idD es =>
     refine cost_ite (fun _ => .pure _ _) fun _ => ?_
     cases hpr : s.proverAt (cap κ) sender idD with
@@ -861,16 +833,6 @@ private theorem computable_comAndCompBudget {cap : ℕ → ℕ}
   dsimp only [Function.comp_def] at heLen hpLen hnLen
   realize_ppt [comAndCompBudget, slotQueryCost]
 
-private theorem protocol_decodeQuery_sum {n : ℕ} {In Out NQ NR : Type}
-    (P : WordPort (Fin n × In) (Option Out)) (N : WordPort NQ NR)
-    (req : (WordInterface.protocol P N).Channel × List Bool) :
-    (WordInterface.protocol P N).decodeQuery req.1 req.2 = .inl (P.queryDecoder.decode req.2) ∨
-      (WordInterface.protocol P N).decodeQuery req.1 req.2 =
-        .inr (N.queryDecoder.decode req.2) := by
-  rcases req with ⟨⟨⟩ | ⟨⟩, _⟩
-  · exact .inl rfl
-  · exact .inr rfl
-
 /-- In the composed two-party word-port UC model over `(hcomAndPartyPort, comAndFullNetPort)`,
 `comAndWordProtocol cap` is uniform strict PPT whenever `cap` is computable in polynomial time from
 unary `κ` to binary `encNat`. -/
@@ -890,12 +852,13 @@ theorem comAndWordProtocol_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTim
   refine hsub.routeCorrupt.isPPT_comp ((comAndHybridWordCert hcap).hybridWrap
       (nq := WordPort.sum hcomPartyPort hcom2BackPort)) (fun _ _ _ => le_rfl)
     (comAndCompBudget cap) (computable_comAndCompBudget hcap) fun p req s => ?_
-  rcases protocol_decodeQuery_sum hcomAndPartyPort comAndFullNetPort req with hq | hq
-  · rw [hq, hybridWrap_handle_inl (comAndHybridWord cap p.secParam p.corrupted) _ s]
-    exact (cost_liftParty (cost_partyHandleWord _ _ _ _ _ s)).mono
+  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
+  · exact (cost_liftParty (cost_partyHandleWord _ _ _ _ _ s)).mono
       ((Nat.le_add_right _ _).trans (Nat.le_add_right _ 1))
-  · rw [hq]
-    cases hq' : comAndFullNetPort.queryDecoder.decode req.2 with
+  · change OracleComp.IsCostBounded _ (((hybridWrap (comAndHybridWord cap p.secParam
+      p.corrupted)).handle (.inr (comAndFullNetPort.queryDecoder.decode w))).run s)
+      (comAndCompBudget cap p w)
+    cases hq : comAndFullNetPort.queryDecoder.decode w with
     | inl nq =>
       rw [hybridWrap_handle_inr_inl (comAndHybridWord cap p.secParam p.corrupted) nq s]
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
@@ -905,7 +868,7 @@ theorem comAndWordProtocol_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTim
       rw [hybridWrap_handle_inr_inr (comAndHybridWord cap p.secParam p.corrupted) sq s]
       refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
         ((OracleComp.IsCostBounded.liftBind _ _ 0 fun _ => .pure _ 0).mono ?_)
-      rw [Nat.zero_add, comAndCompBudget, hq']
+      rw [Nat.zero_add, comAndCompBudget, hq]
       exact Nat.add_le_add_right ((Nat.le_succ _).trans (Nat.le_add_left _ _)) 1
 
 end Cslib.Crypto.Protocols.UC

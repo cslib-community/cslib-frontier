@@ -20,10 +20,10 @@ import CslibFrontier.Tactic.RealizePPT
 
 Defines total binary `Decoder` codecs for `ProverProofState` and `ComAndHybridWordState` (reusing
 `ComAndWordInternal.encVerifierProofState` and `ComAndWordInternal.verifierProofDecoder` from
-`ComAnd.WordState.Core` and the shared `VerifierProofState` and `sampleBits` certificates from
-`ComAnd.WordState.PolyTime`), and proves that the lowered party and outer-network handlers of
-`comAndHybridWord cap` (`partyHandleWord` and `netHandleWord`) are uniform strict oracle PPT over
-`hcomPartyPort`, `hcomAndPartyPort`, and `comAndNetPort`.
+`ComAnd.WordState.Core` and the shared `VerifyStatus` codec, `VerifierProofState`, and `sampleBits`
+certificates from `ComAnd.WordState.PolyTime`), and proves that the lowered party and outer-network
+handlers of `comAndHybridWord cap` (`partyHandleWord` and `netHandleWord`) are uniform strict oracle
+PPT over `hcomPartyPort`, `hcomAndPartyPort`, and `comAndNetPort`.
 
 The three `κ`-repetition subroutine loops (`senderPairLoopWord`, `checkAuxComLoopWord`,
 `verifyAuxLoopWord`) are certified uniformly via `IsOraclePPTOn.iterateWith_of_bounded_growth` on
@@ -46,10 +46,8 @@ State-growth, request-cost, reply-length, and composed-protocol certificates are
   polynomial time (`encUnary → encNat`) whenever `cap` is.
 * `Cslib.Crypto.Protocols.UC.ComAndProtocolWord.oppt_partyHandleWord`: lowered `partyHandleWord`
   activations are uniform strict oracle PPT over `hcomPartyPort` and `hcomAndPartyPort`.
-* `Cslib.Crypto.Protocols.UC.ComAndProtocolWord.oppt_netReadProof`,
-  `oppt_netSendChallenge`, `oppt_netDeliverChallenge`, `oppt_netFinishVerify`: lowered
-  per-message `netHandleWord` activations are uniform strict oracle PPT over `hcomPartyPort` and
-  `comAndNetPort`.
+* `Cslib.Crypto.Protocols.UC.ComAndProtocolWord.oppt_netHandleWord`: lowered `netHandleWord`
+  activations are uniform strict oracle PPT over `hcomPartyPort` and `comAndNetPort`.
 
 ## Scope and guarantees
 
@@ -104,16 +102,6 @@ private abbrev OPPT {α β : Type} (ea : α ↪ List Bool) (eb : β ↪ List Boo
 private abbrev encPartyOut := encProd hcomAndPartyPort.reply encComAndHybridWordState
 private abbrev encNetOut := encProd comAndNetPort.reply encComAndHybridWordState
 
-private port_equiv verifyStatusEquiv : VerifyStatus ≃ Unit ⊕ (Unit ⊕ Unit) where
-  | .waiting <=> .inl ()
-  | .accepted <=> .inr (.inl ())
-  | .rejected <=> .inr (.inr ())
-
-private abbrev encVerifyStatus : VerifyStatus ↪ List Bool :=
-  verifyStatusEquiv.toEmbedding.trans (encSum encUnit (encSum encUnit encUnit))
-
-private instance : Finite VerifyStatus := Finite.of_equiv _ verifyStatusEquiv.symm
-
 private structure HybArgs where
   party : Fin 2
   idA : ℕ
@@ -152,18 +140,13 @@ attribute [local fun_prop]
   encHybCtx_state_polyTime encHybCtx_args_polyTime encHybCtx_mk_polyTime
   ComAndWordInternal.computable_verifier_challenged
   ComAndWordInternal.computable_verifier_verified
+  ComAndWordInternal.computable_fin2_eq0 ComAndWordInternal.computable_decide_mem
   WordPort.lowerWith_pure
 
 /-! ### Polynomial-time state accessors, layout helpers, and reply extractors -/
 
-@[local fun_prop] private theorem computable_fin2_eq0 :
-    ComputableInPolyTime (fun i : Fin 2 => decide (i = 0)) encF2 encBool := .of_finite _
-
 @[local fun_prop] private theorem computable_fin2_opp :
     ComputableInPolyTime (fun i : Fin 2 => 1 - i) encF2 encF2 := .of_finite _
-
-@[local fun_prop] private theorem computable_mem_corrupt (C : Finset (Fin 2)) :
-    ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) encF2 encBool := .of_finite _
 
 @[local fun_prop] private theorem computable_prover_ann? :
     ComputableInPolyTime ProverProofState.ann? encProverProofState
@@ -884,85 +867,54 @@ private theorem oppt_finishVerify (C : Finset (Fin 2)) :
       (by realize_ppt) hAck hAck hAck hChalV).of_eq fun x => by
       cases x.state.verifierAt x.capVal x.param.secParam x.args.party x.args.idD <;> rfl)
 
-/-- Lowered `readProof` activations of `netHandleWord cap` are uniform strict oracle PPT over
-`hcomPartyPort` and `comAndNetPort` whenever `cap` is computable in polynomial time
-(`encUnary → encNat`). -/
-theorem oppt_netReadProof {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
-    IsOraclePPTOn
-      (encProd (encProd (encPPTParam 2) encComAndHybridWordState)
-        (encProd (encFinEnum (Fin 2)) encNat))
-      (encProd comAndNetPort.reply encComAndHybridWordState) fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
-        (netHandleWord cap z.1.1.secParam C (.readProof z.2.1 z.2.2) z.1.2) := by
-  have _ := hcap
-  have hc : ComputableInPolyTime
-      (fun z : (PPTParam 2 × ComAndHybridWordState) × (Fin 2 × ℕ) => decide (z.2.1 ∈ C))
-      (encProd (encProd (encPPTParam 2) encComAndHybridWordState)
-        (encProd (encFinEnum (Fin 2)) encNat)) encBool := by
-    realize_ppt
-  exact hcomPartyPort.lowerWith_ite hc
-    (hcomPartyPort.lowerWith_pure (by realize_ppt))
-    (hcomPartyPort.lowerWith_pure (by realize_ppt))
+private def netArgs : ComAndNetQ → HybArgs ⊕ (HybArgs ⊕ (HybArgs ⊕ HybArgs))
+  | .readProof p idD => .inl ⟨p, 0, 0, idD, false, [], []⟩
+  | .sendChallenge p idA idB idD => .inr (.inl ⟨p, idA, idB, idD, false, [], []⟩)
+  | .deliverChallenge p idD es => .inr (.inr (.inl ⟨p, 0, 0, idD, false, [], es⟩))
+  | .finishVerify p idD => .inr (.inr (.inr ⟨p, 0, 0, idD, false, [], []⟩))
 
-/-- Lowered `sendChallenge` activations of `netHandleWord cap` are uniform strict oracle PPT over
-`hcomPartyPort` and `comAndNetPort` whenever `cap` is computable in polynomial time
-(`encUnary → encNat`). -/
-theorem oppt_netSendChallenge {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
-    IsOraclePPTOn
-      (encProd (encProd (encPPTParam 2) encComAndHybridWordState)
-        (encProd (encFinEnum (Fin 2)) (encProd encNat (encProd encNat encNat))))
-      (encProd comAndNetPort.reply encComAndHybridWordState) fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
-        (netHandleWord cap z.1.1.secParam C
-          (.sendChallenge z.2.1 z.2.2.1 z.2.2.2.1 z.2.2.2.2) z.1.2) := by
-  have hext := computable_extCap hcap
-  exact (oppt_sendChallenge C).preprocess (by realize_ppt : ComputableInPolyTime
-    (fun z : (PPTParam 2 × ComAndHybridWordState) × (Fin 2 × ℕ × ℕ × ℕ) =>
-      HybCtx.mk z.1.1 (cap z.1.1.secParam) (extCap cap z.1.1.secParam) z.1.2
-        ⟨z.2.1, z.2.2.1, z.2.2.2.1, z.2.2.2.2, false, [], []⟩)
-    (encProd (encProd (encPPTParam 2) encComAndHybridWordState)
-      (encProd encF2 (encProd encNat (encProd encNat encNat)))) encHybCtx)
+private theorem computable_netArgs :
+    ComputableInPolyTime netArgs encComAndNetQ
+      (encSum encHybArgs (encSum encHybArgs (encSum encHybArgs encHybArgs))) :=
+  ((encComAndNetQ_elim_polyTime (encP := encUnit)
+    (encE := encSum encHybArgs (encSum encHybArgs (encSum encHybArgs encHybArgs)))
+    (g0 := fun p : Unit × (Fin 2 × ℕ) => netArgs (.readProof p.2.1 p.2.2))
+    (g1 := fun p : Unit × (Fin 2 × ℕ × ℕ × ℕ) =>
+      netArgs (.sendChallenge p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2))
+    (g2 := fun p : Unit × (Fin 2 × ℕ × List Bool) =>
+      netArgs (.deliverChallenge p.2.1 p.2.2.1 p.2.2.2))
+    (g3 := fun p : Unit × (Fin 2 × ℕ) => netArgs (.finishVerify p.2.1 p.2.2))
+    (by realize_ppt [netArgs]) (by realize_ppt [netArgs]) (by realize_ppt [netArgs])
+    (by realize_ppt [netArgs])).comp
+    ((ComputableInPolyTime.const ()).prod .id')).of_enc_eq fun q => by cases q <;> rfl
 
-/-- Lowered `deliverChallenge` activations of `netHandleWord cap` are uniform strict oracle PPT
+/-- Lowered `netHandleWord` activations of `comAndHybridWord cap` are uniform strict oracle PPT
 over `hcomPartyPort` and `comAndNetPort` whenever `cap` is computable in polynomial time
 (`encUnary → encNat`). -/
-theorem oppt_netDeliverChallenge {cap : ℕ → ℕ}
+theorem oppt_netHandleWord {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
     IsOraclePPTOn
-      (encProd (encProd (encPPTParam 2) encComAndHybridWordState)
-        (encProd (encFinEnum (Fin 2)) (encProd encNat encBits)))
+      (encProd (encProd (encPPTParam 2) encComAndHybridWordState) comAndNetPort.query)
       (encProd comAndNetPort.reply encComAndHybridWordState) fun z =>
       ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
-        (netHandleWord cap z.1.1.secParam C
-          (.deliverChallenge z.2.1 z.2.2.1 z.2.2.2) z.1.2) := by
+        (netHandleWord cap z.1.1.secParam C z.2 z.1.2) := by
   have hext := computable_extCap hcap
-  exact (oppt_deliverChallenge C).preprocess (by realize_ppt : ComputableInPolyTime
-    (fun z : (PPTParam 2 × ComAndHybridWordState) × (Fin 2 × ℕ × List Bool) =>
-      HybCtx.mk z.1.1 (cap z.1.1.secParam) (extCap cap z.1.1.secParam) z.1.2
-        ⟨z.2.1, 0, 0, z.2.2.1, false, [], z.2.2.2⟩)
-    (encProd (encProd (encPPTParam 2) encComAndHybridWordState)
-      (encProd encF2 (encProd encNat encBits))) encHybCtx)
-
-/-- Lowered `finishVerify` activations of `netHandleWord cap` are uniform strict oracle PPT over
-`hcomPartyPort` and `comAndNetPort` whenever `cap` is computable in polynomial time
-(`encUnary → encNat`). -/
-theorem oppt_netFinishVerify {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) (C : Finset (Fin 2)) :
-    IsOraclePPTOn
-      (encProd (encProd (encPPTParam 2) encComAndHybridWordState)
-        (encProd (encFinEnum (Fin 2)) encNat))
-      (encProd comAndNetPort.reply encComAndHybridWordState) fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
-        (netHandleWord cap z.1.1.secParam C (.finishVerify z.2.1 z.2.2) z.1.2) := by
-  have hext := computable_extCap hcap
-  exact (oppt_finishVerify C).preprocess (by realize_ppt : ComputableInPolyTime
-    (fun z : (PPTParam 2 × ComAndHybridWordState) × (Fin 2 × ℕ) =>
-      HybCtx.mk z.1.1 (cap z.1.1.secParam) (extCap cap z.1.1.secParam) z.1.2
-        ⟨z.2.1, 0, 0, z.2.2, false, [], []⟩)
-    (encProd (encProd (encPPTParam 2) encComAndHybridWordState)
-      (encProd encF2 encNat)) encHybCtx)
+  have hmk : ComputableInPolyTime
+      (fun z : (PPTParam 2 × ComAndHybridWordState) × HybArgs =>
+        HybCtx.mk z.1.1 (cap z.1.1.secParam) (extCap cap z.1.1.secParam) z.1.2 z.2)
+      (encProd (encProd (encPPTParam 2) encComAndHybridWordState) encHybArgs) encHybCtx := by
+    realize_ppt
+  have hRead : OPPT encHybCtx encNetOut fun x => low x.param.replyBound
+      (if x.args.party ∈ C then pure (.proofAnn none, x.state)
+      else pure (.proofAnn (x.state.proverAt x.capVal x.args.party x.args.idD).ann?, x.state)) :=
+    hcomPartyPort.lowerWith_ite (by realize_ppt) (hcomPartyPort.lowerWith_pure (by realize_ppt))
+      (hcomPartyPort.lowerWith_pure (by realize_ppt))
+  have hAll := IsOraclePPTOn.sumElimSnd (hRead.preprocess hmk)
+    (IsOraclePPTOn.sumElimSnd ((oppt_sendChallenge C).preprocess hmk)
+      (IsOraclePPTOn.sumElimSnd ((oppt_deliverChallenge C).preprocess hmk)
+        ((oppt_finishVerify C).preprocess hmk)))
+  exact (hAll.preprocess ((ComputableInPolyTime.fst _ _).prod
+    (computable_netArgs.comp (.snd _ _)))).of_eq fun ⟨⟨_, _⟩, q⟩ => by cases q <;> rfl
 
 end Cslib.Crypto.Protocols.UC.ComAndProtocolWord
 

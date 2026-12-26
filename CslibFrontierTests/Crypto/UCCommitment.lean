@@ -2208,7 +2208,6 @@ private example (C : Finset (Fin 2)) :
     let hybSt : ComAndHybridWordState :=
       { bits0 := [(1, true)], prover1 := [(0, pst)], verifier0 := [(2, .verified 1 4)] }
     let eCtx := encProd (encPPTParam 2) encComAndHybridWordState
-    let eOut := encProd comAndNetPort.reply encComAndHybridWordState
     proverProofDecoder.decode (encProverProofState pst) = pst ∧
       proverProofEquiv (proverProofEquiv.symm (.inr (.inl (3, 5, [true, false])))) =
         .inr (.inl (3, 5, [true, false])) ∧
@@ -2219,34 +2218,21 @@ private example (C : Finset (Fin 2)) :
         (encProd hcomAndPartyPort.reply encComAndHybridWordState)
         (fun z => ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
           (partyHandleWord linCap z.1.1.secParam C z.2.1 z.2.2 z.1.2)) ∧
-      IsOraclePPTOn (encProd eCtx (encProd (encFinEnum (Fin 2)) encNat)) eOut
+      IsOraclePPTOn (encProd eCtx comAndNetPort.query)
+        (encProd comAndNetPort.reply encComAndHybridWordState)
         (fun z => ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
-          (netHandleWord linCap z.1.1.secParam C (.readProof z.2.1 z.2.2) z.1.2)) ∧
-      IsOraclePPTOn
-        (encProd eCtx (encProd (encFinEnum (Fin 2))
-          (encProd encNat (encProd encNat encNat)))) eOut
-        (fun z => ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
-          (netHandleWord linCap z.1.1.secParam C
-            (.sendChallenge z.2.1 z.2.2.1 z.2.2.2.1 z.2.2.2.2) z.1.2)) ∧
-      IsOraclePPTOn (encProd eCtx (encProd (encFinEnum (Fin 2)) (encProd encNat encBits))) eOut
-        (fun z => ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
-          (netHandleWord linCap z.1.1.secParam C
-            (.deliverChallenge z.2.1 z.2.2.1 z.2.2.2) z.1.2)) ∧
-      IsOraclePPTOn (encProd eCtx (encProd (encFinEnum (Fin 2)) encNat)) eOut
-        (fun z => ProbOracleComp.lowerWith (WordInterface.net hcomPartyPort) z.1.1.replyBound
-          (netHandleWord linCap z.1.1.secParam C (.finishVerify z.2.1 z.2.2) z.1.2)) ∧
+          (netHandleWord linCap z.1.1.secParam C z.2 z.1.2)) ∧
       (comAndHybridWord expCap).IsPPT hcomAndPartyPort comAndNetPort hcomPartyPort ∧
       Machine.IsReplyBounded (comAndHybridWord expCap) (WordInterface.net hcomPartyPort)
         (WordInterface.protocol hcomAndPartyPort comAndNetPort) ∧
       (comAndWordProtocol linCap).IsPPT hcomAndPartyPort comAndFullNetPort ∧
       (comAndWordProtocol expCap).IsPPT hcomAndPartyPort comAndFullNetPort := by
-  intro linCap expCap pst hybSt eCtx eOut
+  intro linCap expCap pst hybSt eCtx
   have hlin : ComputableInPolyTime linCap encUnary encNat := .unary_to_binary
   have hexp : ComputableInPolyTime expCap encUnary encNat := .binary_two_pow
   exact ⟨proverProofDecoder.decode_enc pst, Equiv.apply_symm_apply proverProofEquiv _,
     comAndHybridWordStateDecoder.decode_enc hybSt, rfl, computable_extCap hexp,
-    oppt_partyHandleWord hlin C, oppt_netReadProof hlin C, oppt_netSendChallenge hlin C,
-    oppt_netDeliverChallenge hlin C, oppt_netFinishVerify hlin C, comAndHybridWord_isPPT hexp,
+    oppt_partyHandleWord hlin C, oppt_netHandleWord hlin C, comAndHybridWord_isPPT hexp,
     comAndHybridWord_isReplyBounded hexp, comAndWordProtocol_isPPT hlin,
     comAndWordProtocol_isPPT hexp⟩
 

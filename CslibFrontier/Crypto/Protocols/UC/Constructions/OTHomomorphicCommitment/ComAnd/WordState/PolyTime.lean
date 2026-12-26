@@ -23,6 +23,12 @@ state through `comAndRealNetPort` and `comAndSimWordStateDecoder`, is uniform st
 (`ComAndWordInternal.isOraclePPTOn_comAndSimWord_wordHandle`). The encoded-state growth bound and
 the resulting `comAndSimWord_isPPT` certificate are in `ComAnd.WordState`.
 
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.ComAndWordInternal.verifyStatusEquiv`,
+  `Cslib.Crypto.Protocols.UC.ComAndWordInternal.encVerifyStatus`: sum presentation and tagged
+  binary encoding of `VerifyStatus`, shared with `ComAnd.ProtocolWord.PolyTime`.
+
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.ComAndWordInternal.isOraclePPTOn_comAndSimWord_wordHandle`: the
@@ -81,15 +87,19 @@ private abbrev VerifierProofRep := Unit ⊕ (Unit ⊕ ((ℕ × ℕ) × Option (L
 private abbrev encVerifierProofRep : VerifierProofRep ↪ List Bool :=
   encSum encUnit (encSum encUnit (encProd (encProd encNat encNat) (encSilentOption encBits)))
 
-private port_equiv verifyStatusEquiv : VerifyStatus ≃ Unit ⊕ (Unit ⊕ Unit) where
+/-- Sum presentation of `VerifyStatus`. -/
+@[expose] port_equiv ComAndWordInternal.verifyStatusEquiv :
+    VerifyStatus ≃ Unit ⊕ (Unit ⊕ Unit) where
   | .waiting <=> .inl ()
   | .accepted <=> .inr (.inl ())
   | .rejected <=> .inr (.inr ())
 
-private abbrev encVerifyStatus : VerifyStatus ↪ List Bool :=
+/-- Tagged binary encoding of `VerifyStatus`. -/
+abbrev ComAndWordInternal.encVerifyStatus : VerifyStatus ↪ List Bool :=
   verifyStatusEquiv.toEmbedding.trans (encSum encUnit (encSum encUnit encUnit))
 
-private instance : Finite VerifyStatus := Finite.of_equiv _ verifyStatusEquiv.symm
+instance ComAndWordInternal.instFiniteVerifyStatus : Finite VerifyStatus :=
+  Finite.of_equiv _ verifyStatusEquiv.symm
 
 @[local fun_prop] private theorem computable_simProverEquiv :
     ComputableInPolyTime simProverEquiv encSimProverState encSimProverRep :=
@@ -107,11 +117,13 @@ private instance : Finite VerifyStatus := Finite.of_equiv _ verifyStatusEquiv.sy
     ComputableInPolyTime verifierProofEquiv.symm encVerifierProofRep encVerifierProofState :=
   ComputableInPolyTime.of_eq fun _ => by simp [encVerifierProofState]
 
-@[local fun_prop] private theorem computable_fin2_eq0 :
+/-- Testing a party index against `0` is computable in polynomial time. -/
+@[local fun_prop] theorem ComAndWordInternal.computable_fin2_eq0 :
     ComputableInPolyTime (fun i : Fin 2 => decide (i = 0)) (encFinEnum (Fin 2)) encBool :=
   .of_finite _
 
-@[local fun_prop] private theorem computable_decide_mem (C : Finset (Fin 2)) :
+/-- Membership in a fixed static corruption set is computable in polynomial time. -/
+@[local fun_prop] theorem ComAndWordInternal.computable_decide_mem (C : Finset (Fin 2)) :
     ComputableInPolyTime (fun i : Fin 2 => decide (i ∈ C)) (encFinEnum (Fin 2)) encBool :=
   .of_finite _
 
