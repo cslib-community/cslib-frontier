@@ -33,11 +33,11 @@ be unbounded.
 
 The solutions exist for all times (`exists_isIntegralCurve_of_lipschitzWith`). For `n : ℕ` let `Kₙ`
 be the closed set of the starts whose solution stays within the region where `v` is linear from time
-`n` on. A solution that converges to `e` starts in some `Kₙ`, so by Baire's theorem it is enough that
-no `Kₙ` has an interior point `a`. If it had one, then, since solutions can be followed backwards and
-depend continuously on their start, all solutions from starts near the state of `a` at time `n` would
-stay in the linear region for ever, although the difference of two of them can be a small multiple of
-`exp (t A) y`.
+`n` on. A solution that converges to `e` starts in some `Kₙ`, so by Baire's theorem it is enough
+that no `Kₙ` has an interior point `a`. If it had one, then, since solutions can be followed
+backwards and depend continuously on their start, all solutions from starts near the state of `a` at
+time `n` would stay in the linear region for ever, although the difference of two of them can be a
+small multiple of `exp (t A) y`.
 -/
 
 public section
@@ -76,7 +76,8 @@ theorem exists_isIntegralCurve_of_lipschitzWith (hv : LipschitzWith K v) (x₀ :
     simpa [Function.comp_def] using this
   refine ⟨fun t => if 0 ≤ t then a t else b (-t), by simpa using ha₀, fun t => ?_⟩
   have hR : EqOn (fun t => if 0 ≤ t then a t else b (-t)) a (Ici 0) := fun s hs => ite_eq_left hs
-  have hL : EqOn (fun t => if 0 ≤ t then a t else b (-t)) (fun s => b (-s)) (Iic 0) := fun s hs => by
+  have hL : EqOn (fun t => if 0 ≤ t then a t else b (-t)) (fun s => b (-s)) (Iic 0) := by
+    intro s hs
     rcases (mem_Iic.1 hs).eq_or_lt with rfl | hs
     · simp [ha₀, hb₀]
     · exact ite_eq_right (not_le.2 hs)

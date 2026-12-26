@@ -310,7 +310,8 @@ private theorem isSolutionOn_system (h : cert.check c p q = true) :
           ∀ t ≥ 0, realOfRows 1 (c.withClamp p q).size
               ((c.withClamp p q).probeRows [.voltage q p]) *ᵥ δ t =
             (cert.system c p q).C *ᵥ (D.Q₁' *ᵥ δ t) + (cert.system c p q).D *ᵥ fun _ => w t := by
-  obtain ⟨D, hA, hB, hC, hD⟩ := exists_decoupling (decoupling_of_check h).1 (decoupling_of_check h).2
+  obtain ⟨hd, he⟩ := decoupling_of_check h
+  obtain ⟨D, hA, hB, hC, hD⟩ := exists_decoupling hd he
   refine ⟨D, fun {w δ} hδ => ?_⟩
   have h₀ : (c.withClamp p q).mna.deviation.IsEquilibrium 0 := by
     simp [DescriptorSystem.IsEquilibrium, DescriptorSystem.deviation]
@@ -428,7 +429,8 @@ private theorem exists_loop
       (c.withClamp p q).fSparse (c.withClamp p q).gSparse = true) :
     ∃ (D : (c.withClamp p q).mna.IndexOneDecoupling (Fin cert.dec.k) (Fin cert.dec.r))
       (f : (Fin c.inputs → ℝ) → Fin cert.dec.k → ℝ) (e : (Fin c.inputs → ℝ) → ℝ),
-      D.A = (cert.system c p q).A ∧ Continuous f ∧ Continuous e ∧ ∀ (x : Fin cert.dec.k → ℝ) (v : Fin c.inputs → ℝ) (w : ℝ),
+      D.A = (cert.system c p q).A ∧ Continuous f ∧ Continuous e ∧
+      ∀ (x : Fin cert.dec.k → ℝ) (v : Fin c.inputs → ℝ) (w : ℝ),
         D.A *ᵥ x + D.B *ᵥ clampInput c p q v w + D.c =
           (cert.system c p q).A *ᵥ x + (cert.system c p q).B *ᵥ (fun _ => w) + f v ∧
         potential (fun j => D.reconstruct x (clampInput c p q v w) (Fin.castAdd _ j)) p -
@@ -454,8 +456,8 @@ private theorem exists_loop
 
 /-- **The loop of a clamped circuit**, from an accepted decoupling alone: with the state `x` of the
 decoupling `D`, inputs `v` and the clamp current `w`, the state equation is `x' = A x + w b + f v`,
-and the voltage of the clamp is `e v - (l ⬝ᵥ x + R w)` with the checked matrix `A` and the resistance
-`R` that the clamp sees at once. -/
+and the voltage of the clamp is `e v - (l ⬝ᵥ x + r w)` with the checked matrix `A` and the
+resistance `r` that the clamp sees at once (`resistance`). -/
 theorem exists_loop_of_decoupling {dec : SparseDecouplingCert} {real : SparseRealizationCert}
     (hd : dec.check (c.withClamp p q).size (c.withClamp p q).eSparse
       (c.withClamp p q).fSparse = true)
