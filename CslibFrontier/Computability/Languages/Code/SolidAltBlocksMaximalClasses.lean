@@ -381,21 +381,21 @@ private theorem pairCode_subset (hR : ∀ j i, R j i → 0 < j ∧ 0 < i) (hφ :
   exact Or.inr ⟨_, _, _, _, hφ j, (hR j i h).1, (hR j i h).2, hγ i, rfl⟩
 
 private theorem exists_of_altBlockWord_mem_pairCode (hab : a ≠ b)
-    (hR : ∀ j i, R j i → 0 < j ∧ 0 < i) (hφ : ∀ j, 0 < φ j) (hγ : ∀ i, 0 < γ i) {k : ℕ}
-    {x : Fin (2 * k) → ℕ} (hx : ∀ t, 0 < x t) {m n : ℕ} (hm : 0 < m) (hn : 0 < n)
+    (hR : ∀ j i, R j i → 0 < j ∧ 0 < i) {k : ℕ} {x : Fin (2 * k) → ℕ} (hx : ∀ t, 0 < x t)
+    {m n : ℕ}
     (hw : altBlockWord a b m (ofFn x) n ∈ pairCode a b R φ γ) :
     ∃ j i, R j i ∧ m = φ j ∧ ofFn x = [j, i] ∧ n = γ i := by
   obtain ⟨j, i, h, e⟩ := hw
-  have := altBlockWord_inj hab hm hn (hφ j) (hγ i)
+  have := altBlockWord_inj hab
     (fun z hz => by obtain ⟨t, rfl⟩ := mem_ofFn.mp hz; exact hx t) (by simp [hR j i h])
     ⟨k, by simp; omega⟩ ⟨1, rfl⟩ e
   exact ⟨j, i, h, this.1, this.2.1, this.2.2⟩
 
 private theorem eq_one_of_mem_blockShapes_pairCode (hab : a ≠ b)
-    (hR : ∀ j i, R j i → 0 < j ∧ 0 < i) (hφ : ∀ j, 0 < φ j) (hγ : ∀ i, 0 < γ i) {k : ℕ}
-    {x : Fin (2 * k) → ℕ} (hx : x ∈ blockShapes a b (pairCode a b R φ γ) k) : k = 1 := by
-  obtain ⟨hpos, m, n, hm, hn, hw⟩ := mem_blockShapes_iff.1 hx
-  obtain ⟨j, i, -, -, e, -⟩ := exists_of_altBlockWord_mem_pairCode hab hR hφ hγ hpos hm hn hw
+    (hR : ∀ j i, R j i → 0 < j ∧ 0 < i) {k : ℕ} {x : Fin (2 * k) → ℕ}
+    (hx : x ∈ blockShapes a b (pairCode a b R φ γ) k) : k = 1 := by
+  obtain ⟨hpos, m, n, -, -, hw⟩ := mem_blockShapes_iff.1 hx
+  obtain ⟨j, i, -, -, e, -⟩ := exists_of_altBlockWord_mem_pairCode hab hR hpos hw
   have := congrArg length e
   simp at this
   omega
@@ -405,8 +405,8 @@ private theorem mem_blockShapes_pairCode_one (hab : a ≠ b)
     {x : Fin (2 * 1) → ℕ} : x ∈ blockShapes a b (pairCode a b R φ γ) 1 ↔ R (x 0) (x 1) := by
   constructor
   · intro hx
-    obtain ⟨hpos, m, n, hm, hn, hw⟩ := mem_blockShapes_iff.1 hx
-    obtain ⟨j, i, h, -, e, -⟩ := exists_of_altBlockWord_mem_pairCode hab hR hφ hγ hpos hm hn hw
+    obtain ⟨hpos, m, n, -, -, hw⟩ := mem_blockShapes_iff.1 hx
+    obtain ⟨j, i, h, -, e, -⟩ := exists_of_altBlockWord_mem_pairCode hab hR hpos hw
     rw [ofFn_pair] at e
     simp only [cons.injEq, and_true] at e
     rwa [e.1, e.2]
@@ -418,13 +418,12 @@ private theorem uniqueWords_pairCode (hab : a ≠ b)
     (hR : ∀ j i, R j i → 0 < j ∧ 0 < i) (hφ : ∀ j, 0 < φ j) (hγ : ∀ i, 0 < γ i) :
     UniqueWords a b (pairCode a b R φ γ) (pairF φ) (pairG γ) := by
   intro k x hx
-  obtain rfl := eq_one_of_mem_blockShapes_pairCode hab hR hφ hγ hx
+  obtain rfl := eq_one_of_mem_blockShapes_pairCode hab hR hx
   have hR' := (mem_blockShapes_pairCode_one hab hR hφ hγ).1 hx
   ext w
   constructor
-  · rintro ⟨hw, m, n, hm, hn, rfl⟩
-    obtain ⟨j, i, -, rfl, e, rfl⟩ :=
-      exists_of_altBlockWord_mem_pairCode hab hR hφ hγ hx.1 hm hn hw
+  · rintro ⟨hw, m, n, -, -, rfl⟩
+    obtain ⟨j, i, -, rfl, e, rfl⟩ := exists_of_altBlockWord_mem_pairCode hab hR hx.1 hw
     rw [ofFn_pair] at e
     simp only [cons.injEq, and_true] at e
     change _ = altBlockWord a b (φ (x 0)) (ofFn x) (γ (x 1))
@@ -651,10 +650,9 @@ section RegularFamily
 /-- The shapes of `pairCode` outside `N₁` are empty. -/
 private theorem blockShapes_pairCode_eq_empty (hab : a ≠ b)
     {R : ℕ → ℕ → Prop} {φ γ : ℕ → ℕ}
-    (hR : ∀ j i, R j i → 0 < j ∧ 0 < i) (hφ : ∀ j, 0 < φ j) (hγ : ∀ i, 0 < γ i) {k : ℕ}
-    (hk : k ≠ 1) : blockShapes a b (pairCode a b R φ γ) k = ∅ :=
-  Set.eq_empty_of_forall_notMem fun _ hx =>
-    hk (eq_one_of_mem_blockShapes_pairCode hab hR hφ hγ hx)
+    (hR : ∀ j i, R j i → 0 < j ∧ 0 < i) {k : ℕ} (hk : k ≠ 1) :
+    blockShapes a b (pairCode a b R φ γ) k = ∅ :=
+  Set.eq_empty_of_forall_notMem fun _ hx => hk (eq_one_of_mem_blockShapes_pairCode hab hR hx)
 
 private theorem blockShapes_pairCode_one (hab : a ≠ b)
     {R : ℕ → ℕ → Prop} {φ γ : ℕ → ℕ}
@@ -671,8 +669,8 @@ private theorem IF_pairCode (hab : a ≠ b) {m : ℕ} (hm : 1 < m) :
   have hR : ∀ j i : ℕ, (0 < j ∧ j < m ∧ 0 < i) → 0 < j ∧ 0 < i := fun j i h => ⟨h.1, h.2.2⟩
   have hN₁ := blockShapes_pairCode_one (a := a) (b := b) hab hR (fun _ => one_pos)
     (fun _ => (by omega : 0 < m))
-  have hN := fun k => blockShapes_pairCode_eq_empty (a := a) (b := b) (k := k) hab hR
-    (fun _ => one_pos) (fun _ => (by omega : 0 < m))
+  have hN := fun k => blockShapes_pairCode_eq_empty (a := a) (b := b) (φ := fun _ => 1)
+    (γ := fun _ => m) (k := k) hab hR
   refine ⟨⟨hN 0 (by omega), ⟨m, hm, hN₁, ?_⟩, fun k hk => hN k (by omega)⟩,
     ⟨fun _ _ _ _ _ => le_rfl, fun _ _ _ _ _ => le_rfl⟩, m, hN₁,
     fun x hx => ⟨⟨?_, fun l hl => ?_⟩, le_rfl⟩, fun _ _ _ => tendsto_const_nhds⟩
@@ -700,8 +698,7 @@ theorem infinite_setOf_maximal_isSolid_infinite_isRegular (hab : a ≠ b)
   · obtain ⟨j, i, ⟨hj, -, hi⟩, e'⟩ :=
       (Set.ext_iff.1 e (altBlockWord a b 1 [1, 1] (m + 2))).1
         ⟨1, 1, ⟨one_pos, by omega, one_pos⟩, rfl⟩
-    have := (altBlockWord_inj hab one_pos (by omega) one_pos (by dsimp only; omega) (by simp)
-      (by simp [hj, hi]) ⟨1, rfl⟩ ⟨1, rfl⟩ e').2.2
+    have := (altBlockWord_inj hab (by simp) (by simp [hj, hi]) ⟨1, rfl⟩ ⟨1, rfl⟩ e').2.2
     simp only at this
     omega
   have hR : ∀ j i : ℕ, (0 < j ∧ j < m + 2 ∧ 0 < i) → 0 < j ∧ 0 < i :=
@@ -757,7 +754,8 @@ private theorem II_pairCode (hab : a ≠ b) (c : ℕ) :
   have hφ : ∀ j, 0 < j + c + 1 := fun _ => by omega
   have hγ : ∀ i, 0 < max 1 (i - c) := fun _ => by omega
   have hN₁ := blockShapes_pairCode_one (a := a) (b := b) hab hR hφ hγ
-  have hN := fun k => blockShapes_pairCode_eq_empty (a := a) (b := b) (k := k) hab hR hφ hγ
+  have hN := fun k => blockShapes_pairCode_eq_empty (a := a) (b := b) (φ := (· + c + 1))
+    (γ := fun i => max 1 (i - c)) (k := k) hab hR
   refine ⟨⟨hN 0 (by omega), hN₁, fun k hk => hN k (by omega)⟩,
     ⟨fun x _ y _ h => ?_, fun x _ y _ h => ?_⟩, fun x hx => ⟨?_, fun l hl => ?_⟩,
     fun i _ => Filter.tendsto_atTop_mono (fun l => ?_) Filter.tendsto_id,
@@ -828,8 +826,7 @@ theorem infinite_setOf_maximal_isSolid_isContextFree_not_isRegular (hab : a ≠ 
   · obtain ⟨j, i, ⟨hj, hi⟩, e'⟩ :=
       (Set.ext_iff.1 e (altBlockWord a b (1 + c + 1) [1, 1] (max 1 (1 - c)))).1
         ⟨1, 1, ⟨one_pos, one_pos⟩, rfl⟩
-    have := altBlockWord_inj hab (by omega) (by omega) (by dsimp only; omega)
-      (by dsimp only; omega) (by simp) (by simp [hj, hi]) ⟨1, rfl⟩ ⟨1, rfl⟩ e'
+    have := altBlockWord_inj hab (by simp) (by simp [hj, hi]) ⟨1, rfl⟩ ⟨1, rfl⟩ e'
     simp only [cons.injEq, and_true] at this
     omega
   have hR : ∀ j i : ℕ, (0 < j ∧ 0 < i) → 0 < j ∧ 0 < i := fun _ _ h => h

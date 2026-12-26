@@ -68,8 +68,8 @@ of which is `Sol`:
   Theorem 11.9 imply `Sol(N, f, g)` (the last paragraph of Theorem 11.9).
 * `Cslib.Language.NonExtendableType.maximalHolds_of_maximal`: the conditions of Theorem 11.9
   for a maximal solid code with given `f`, `g`.
-* `Cslib.Language.ne_of_maximal_isSolid`, `Cslib.Language.UniqueWords.pos`: a maximal solid code
-  in `a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` forces `a ≠ b`, and property (3) of Lemma 11.1 implies property (1).
+* `Cslib.Language.ne_of_maximal_isSolid`: a maximal solid code in `a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` forces
+  `a ≠ b`.
 
 ## References
 
@@ -689,36 +689,18 @@ section Shapes
 variable {C : Set (List α)} {f g : (k : ℕ) → (Fin (2 * k) → ℕ) → ℕ}
 
 private theorem altBlockWord_notMem_twoOrFourBlocks (hab : a ≠ b) {m n : ℕ} {X : List ℕ}
-    (hm : 0 < m) (hn : 0 < n) (hX : ∀ z ∈ X, 0 < z) (hXe : Even X.length)
-    (hX4 : 4 ≤ X.length) : altBlockWord a b m X n ∉ twoOrFourBlocks a b := by
-  rintro (⟨m', n', hm', hn', h⟩ | ⟨m', j, i, n', hm', hj, hi, hn', h⟩)
-  · have := (altBlockWord_inj hab hm hn hm' hn' hX (by simp) hXe ⟨0, rfl⟩ h).2.1
+    (hX : ∀ z ∈ X, 0 < z) (hXe : Even X.length) (hX4 : 4 ≤ X.length) :
+    altBlockWord a b m X n ∉ twoOrFourBlocks a b := by
+  rintro (⟨m', n', -, -, h⟩ | ⟨m', j, i, n', -, hj, hi, -, h⟩)
+  · have := (altBlockWord_inj hab hX (by simp) hXe ⟨0, rfl⟩ h).2.1
     subst this
     simp at hX4
-  · have := (altBlockWord_inj hab hm hn hm' hn' hX (by simp [hj, hi]) hXe ⟨1, rfl⟩ h).2.1
+  · have := (altBlockWord_inj hab hX (by simp [hj, hi]) hXe ⟨1, rfl⟩ h).2.1
     subst this
     simp at hX4
 
 private theorem pair_eta (x : Fin (2 * 1) → ℕ) : ![x 0, x 1] = x :=
   (finTwoArrowEquiv ℕ).symm_apply_apply x
-
-/-- For `a ≠ b`, the outer exponents of `a^F b^{x₁} ⋯ a^{x_{2k}} b^G` are determined by the word:
-count the letters. -/
-private theorem altBlockWord_exps_eq (hab : a ≠ b) {F G F' G' : ℕ} {X : List ℕ}
-    (h : altBlockWord a b F X G = altBlockWord a b F' X G') : F = F' ∧ G = G' := by
-  classical
-  have ha := congrArg (count a) h
-  have hb := congrArg (count b) h
-  simp [count_replicate, hab, hab.symm] at ha hb
-  omega
-
-/-- Property (1) of Lemma 11.1 follows from property (3): the exponents are positive. -/
-theorem UniqueWords.pos (hab : a ≠ b) (h₃ : UniqueWords a b C f g) :
-    ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x := by
-  intro k x hx
-  obtain ⟨-, m, n, hm, hn, h⟩ := (h₃ k x hx).ge (Set.mem_singleton _)
-  have := altBlockWord_exps_eq hab h
-  omega
 
 /-- For a solid code, property (2) of Lemma 11.1 (`Sol(N, f, g)`) follows from property (3):
 `f`, `g` agree on the `N_k` with the maps of `IsSolid.exists_solidityCondition`. -/
@@ -777,10 +759,9 @@ private theorem UniqueWords.shape_two (hab : a ≠ b) (h₃ : UniqueWords a b C 
 
 /-- A maximal solid code has no proper solid extension by a word with more than four blocks. -/
 private theorem notMem_insert_of_maximal (hab : a ≠ b) (hmax : Maximal IsSolid C)
-    (hC : C ⊆ twoOrFourBlocks a b) {A p q r s B : ℕ} (hA : 0 < A) (hp : 0 < p) (hq : 0 < q)
-    (hr : 0 < r) (hs : 0 < s) (hB : 0 < B)
-    (h : IsSolid (insert (altBlockWord a b A [p, q, r, s] B) C)) : False :=
-  altBlockWord_notMem_twoOrFourBlocks hab hA hB (by simp [hp, hq, hr, hs]) ⟨2, rfl⟩ (by simp)
+    (hC : C ⊆ twoOrFourBlocks a b) {A p q r s B : ℕ} (hp : 0 < p) (hq : 0 < q) (hr : 0 < r)
+    (hs : 0 < s) (h : IsSolid (insert (altBlockWord a b A [p, q, r, s] B) C)) : False :=
+  altBlockWord_notMem_twoOrFourBlocks hab (by simp [hp, hq, hr, hs]) ⟨2, rfl⟩ (by simp)
     (hC (hmax.2 h (Set.subset_insert _ _) (Set.mem_insert _ _)))
 
 /-- **Necessity of the Galois condition.** In a maximal solid code `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺`, for
@@ -793,12 +774,12 @@ private theorem galConv_of_maximal (hab : a ≠ b) (hmax : Maximal IsSolid C)
   intro x hx y hy hxy
   by_contra! hyx
   have hSol := (solidityConditionAt_one_iff hab).1 (h₂ 1)
-  have hbd := hmax.1.bound hab h₁ h₃
+  have hbd := hmax.1.bound h₃
   have hfx := h₁ 1 x hx
   have hgx := pos_of_mem_one hx
   have hgy := pos_of_mem_one hy
   refine notMem_insert_of_maximal hab hmax hC (A := f 1 y + y 1 + x 1 + 1) (B := g 1 x + 1)
-    (by omega) hgy.1 hgy.2 hgx.1 hgx.2 (by omega) (isSolid_insert_sixBlocks hab hmax.1 hC
+    hgy.1 hgy.2 hgx.1 hgx.2 (isSolid_insert_sixBlocks hab hmax.1 hC
       (by omega) hgy.1 hgy.2 hgx.1 hgx.2 (by omega) (by omega) (by omega) ?_ ?_)
   · intro n m hn hm hw
     obtain ⟨hz, rfl, rfl⟩ := h₃.shape_two hab hn hm hw
@@ -836,7 +817,7 @@ private theorem le_of_maximal_g (hab : a ≠ b) (hmax : Maximal IsSolid C)
   have hgx := pos_of_mem_one hx
   have hM0 : 0 < M := by have := hM x hx; omega
   refine notMem_insert_of_maximal hab hmax hC (A := f 1 x + x 1 + 2) (B := M + 1)
-    (by omega) hgx.1 hgx.2 hM0 one_pos (by omega) (isSolid_insert_sixBlocks hab hmax.1 hC
+    hgx.1 hgx.2 hM0 one_pos (isSolid_insert_sixBlocks hab hmax.1 hC
       (by omega) hgx.1 hgx.2 hM0 one_pos (by omega) (by omega) (by omega) h2 ?_)
   intro F j i G hF hj hi hG hw
   obtain ⟨hz, rfl, rfl⟩ := h₃.shape_four hab hF hj hi hG hw
@@ -867,7 +848,7 @@ private theorem le_of_maximal_f (hab : a ≠ b) (hmax : Maximal IsSolid C)
   have hgx' := h₁ 1 x hx
   have hN0 : 0 < N := by have := hN x hx; omega
   refine notMem_insert_of_maximal hab hmax hC (A := N + x 1 + 1) (B := g 1 x + 1)
-    (by omega) one_pos hN0 hgx.1 hgx.2 (by omega) (isSolid_insert_sixBlocks hab hmax.1 hC
+    one_pos hN0 hgx.1 hgx.2 (isSolid_insert_sixBlocks hab hmax.1 hC
       (by omega) one_pos hN0 hgx.1 hgx.2 (by omega) (by omega) (by omega) h2 ?_)
   intro F j i G hF hj hi hG hw
   obtain ⟨hz, rfl, rfl⟩ := h₃.shape_four hab hF hj hi hG hw
@@ -899,7 +880,7 @@ private theorem maximal_isSolid_of_chain (hab : a ≠ b) (hX : ∀ c : α, c = a
     Maximal IsSolid C :=
   maximal_isSolid_of_blocking hX hmax hne fun _ _ _ hm hn hXp hXe hX4 =>
     not_isSolid_insert_of_chain hstart hmid hend hgal hm hn hXp hXe hX4 fun h =>
-      altBlockWord_notMem_twoOrFourBlocks hab hm hn hXp hXe hX4 (hmax.1.2 h)
+      altBlockWord_notMem_twoOrFourBlocks hab hXp hXe hX4 (hmax.1.2 h)
 
 /-- The blocking argument when the shapes of `N₁` are the pairs `(j, i)` with `Q j` and `Q' i`,
 where `Q'` fails only where `Q` holds everywhere: for types `II` (`Q`, `Q'` true), `IF`
