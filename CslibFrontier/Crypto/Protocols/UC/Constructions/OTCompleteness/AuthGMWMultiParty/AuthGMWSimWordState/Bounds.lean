@@ -23,7 +23,7 @@ assemble the uniform strict-PPT certificate for `authGMWSimWord n cap` and its c
 
 1. **Initial state bound (`length_encAuthGMWSimWordState_init_le`):** `(encAuthGMWSimWordState n
    (init n κ c C)).length` is bounded by `simInitLenBound n κ c` (linear in `pairCount n` and
-   `AuthGMWWordState.slotLenBound n κ c`, via `NetBounds`).
+   `AuthGMWWordState.slotLenBound n κ c`, via the companion NetBounds module).
 2. **State-independent additive growth (`length_simNetWord_le`, `bounds_handleWord`,
    `authGMWSimWord_stepBounds`):** every supported activation of `authGMWSimWord` (lowered over any
    reply bound) increases `(encAuthGMWSimWordState n s).length` by at most
@@ -46,8 +46,8 @@ assemble the uniform strict-PPT certificate for `authGMWSimWord n cap` and its c
 ## Main definitions
 
 * `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.simStepFactor`, `simCostBound` (alongside
-  `simGrowthSlope`, `simGrowthConst`, `simInitLenBound` re-exported from `NetBounds`): fixed-`n`
-  step-factor and outgoing request-cost bounds.
+  `simGrowthSlope`, `simGrowthConst`, `simInitLenBound` re-exported from the companion
+  NetBounds module): fixed-`n` step-factor and outgoing request-cost bounds.
 
 ## Main results
 
@@ -58,7 +58,7 @@ assemble the uniform strict-PPT certificate for `authGMWSimWord n cap` and its c
 * `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.computable_simStepFactor`,
   `polyBounded_simGrowth`: polynomial-time and polynomial-bound witnesses for downstream strict-PPT
   certification (with `length_encAuthGMWSimWordState_init_le` and `length_simNetWord_le`
-  re-exported from `NetBounds`).
+  re-exported from the companion NetBounds module).
 
 ## Scope and guarantees
 
