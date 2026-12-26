@@ -907,7 +907,7 @@ theorem ACTState.Inv.onInput {n : ℕ} {maxCredit ctxBound : ℕ → ℕ} {s : A
       fun r' hr' => (List.mem_or_eq_of_mem_set (List.map_set ▸ hr')).elim
         (h.issuedFinalized r')
         (fun heq => absurd (show 2 * r' = 2 * sid + 1 from heq) (by omega)), ?_⟩
-    · have hsum := List.sum_map_set (f := ACTNote.balance) (new :=
+    · have hsum := Cslib.ForMathlib.List.sum_map_set (f := ACTNote.balance) (new :=
         { id := 2 * sid + 1, owner := actOwnerOf s.corrupt cl,
           credit := old.balance - d, refund := r, ctx, delivered := false })
         (findACTNoteIdx_eq_some_spec hf).1
@@ -992,7 +992,7 @@ theorem ACTState.Inv.onBackdoor {n : ℕ} {maxCredit : ℕ → ℕ} {s : ACTStat
     have hmapId := ACTNote.map_id_set_delivered hget
     have hlt := (List.getElem?_eq_some_iff.mp he).1
     refine ⟨?_, ?_, hmapId ▸ h.nodupIds, hmapId ▸ h.issuedFinalized, fun sid' hsid' => ?_⟩
-    · have hsum := List.sum_map_set (f := ACTNote.balance)
+    · have hsum := Cslib.ForMathlib.List.sum_map_set (f := ACTNote.balance)
         (new := { chg with delivered := true }) hget
       have hcon := h.conserves
       dsimp only [ACTState.totalOutstanding, ACTNote.balance] at hcon hsum ⊢

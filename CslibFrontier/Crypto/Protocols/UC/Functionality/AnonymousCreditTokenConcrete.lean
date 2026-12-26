@@ -1352,11 +1352,11 @@ private theorem issuerLedgerInv_onBackdoor {n : ℕ} (maxCredit : ℕ → ℕ) {
       hs | ⟨rid, _, amt, cl, _, he, _, _, hs⟩ | ⟨rid, acc, _, _, cl, _, he, hs⟩ |
       ⟨_, _, _, _, _, _, _, _, _, _, hs⟩ | ⟨_, _, _, _, _, _, _, hs⟩
     · exact hs.symm ▸ hgr
-    · have hsum := List.sum_map_set (f := issueEntryDecidedCredit)
+    · have hsum := Cslib.ForMathlib.List.sum_map_set (f := issueEntryDecidedCredit)
         (new := ⟨.finalized (some (2 * rid)), cl⟩) he
       simp only [hs, pendingDecidedCredit, issueEntryDecidedCredit] at hsum hgr ⊢
       omega
-    · have hsum := List.sum_map_set (f := issueEntryDecidedCredit)
+    · have hsum := Cslib.ForMathlib.List.sum_map_set (f := issueEntryDecidedCredit)
         (new := ⟨.finalized none, cl⟩) he
       cases acc <;> simp only [hs, pendingDecidedCredit, issueEntryDecidedCredit] at hsum hgr ⊢ <;>
         omega
@@ -1373,7 +1373,7 @@ private theorem issuerLedgerInv_acceptIssue {n : ℕ} (maxCredit ctxBound : ℕ 
     IssuerLedgerInv maxCredit κ (granted + amt) spent
       (factOnInput maxCredit ctxBound 0 (.issueDecide reqId true) s).2 := by
   rcases h with ⟨hInv, hsec, hlive, hgr, hsp⟩
-  have hsum := List.sum_map_set (f := issueEntryDecidedCredit)
+  have hsum := Cslib.ForMathlib.List.sum_map_set (f := issueEntryDecidedCredit)
     (new := ⟨.decided true ctx amt, cl⟩) he
   refine ⟨hInv.onInput 0 (.issueDecide reqId true), by simp [factOnInput, he, hsec],
     by simpa [factOnInput, he, PendingSpendsLive] using hlive, ?_,
