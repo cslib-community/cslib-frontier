@@ -78,14 +78,14 @@ variable [DecidableEq ι]
 
 /-- **One batch suffices** [O'Donnell, Exercise 3.41(a)][ODonnell2014]. For the
 `N` coefficients of degree at most `t`, one polynomial-size sample gives all
-estimates within `√(ε / (2N))` simultaneously except with probability at most
+estimates within `√(ε / (4N))` simultaneously except with probability at most
 `1/10`. The sample bound is deliberately loose to remove the logarithm. -/
 theorem uniform_exists_abs_empiricalCoeff_sub_ge_sqrt_le (t : ℕ)
     (f : (ι → Bool) → Bool) {ε : ℝ} (hε : 0 < ε)
-    (hm : 80 * (2 + ((Fintype.card ι : ℝ) ^ t) ^ 2) ^ 2 / ε ≤ m) :
+    (hm : 160 * (2 + ((Fintype.card ι : ℝ) ^ t) ^ 2) ^ 2 / ε ≤ m) :
     (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
       {x | ∃ S ∈ ({S : Finset ι | #S ≤ t} : Finset _),
-          Real.sqrt (ε / (2 * #{S : Finset ι | #S ≤ t})) ≤
+          Real.sqrt (ε / (4 * #{S : Finset ι | #S ≤ t})) ≤
         |empiricalCoeff (examples f x) S - fourierCoeff (fun y => signVal (f y)) S|} ≤
       ENNReal.ofReal (1 / 10) := by
   set T : Finset (Finset ι) := {S : Finset ι | #S ≤ t}
@@ -94,18 +94,18 @@ theorem uniform_exists_abs_empiricalCoeff_sub_ge_sqrt_le (t : ℕ)
   have hN' : N ≤ 2 + ((Fintype.card ι : ℝ) ^ t) ^ 2 := by
     change (#T : ℝ) ≤ _
     exact_mod_cast card_le_two_add_sq_pow (ι := ι) t
-  have hlog : 4 * N / ε * Real.log (2 * N / (1 / 10)) ≤ m := by
+  have hlog : 8 * N / ε * Real.log (2 * N / (1 / 10)) ≤ m := by
     refine le_trans (mul_le_mul_of_nonneg_left (Real.log_le_self (by positivity)) (by positivity))
       (le_trans ?_ hm)
-    rw [show 4 * N / ε * (2 * N / (1 / 10)) = 80 * N ^ 2 / ε by ring]
+    rw [show 8 * N / ε * (2 * N / (1 / 10)) = 160 * N ^ 2 / ε by ring]
     gcongr
   refine toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) (by norm_num) hlog
     fun hm' => (uniform_exists_abs_empiricalCoeff_sub_ge_le hm' f T
       (Real.sqrt_nonneg _)).trans_eq ?_
   rw [Real.sq_sqrt (by positivity)]
   congr 1
-  change N * (2 * Real.exp (-(m * (ε / (2 * N))) / 2)) = _
-  rw [show -(m * (ε / (2 * N))) / 2 = -(m / (4 * N / ε)) by field_simp; ring]
+  change N * (2 * Real.exp (-(m * (ε / (4 * N))) / 2)) = _
+  rw [show -(m * (ε / (4 * N))) / 2 = -(m / (8 * N / ε)) by field_simp; ring]
   ring
 
 end Cslib.MachineLearning.UniformLearning
