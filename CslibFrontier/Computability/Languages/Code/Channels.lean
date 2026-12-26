@@ -25,17 +25,24 @@ on `𝓘(X^{≤ω})` instead of on all of `𝓘(X^♦)`, and the notions of §4 
 * `Channel.IsAdmissible`: Definition 3.2, with factorizations being word schemata over the
   alphabet of words, as on p. 520.
 * `Channel.PreservesFiniteness`, `Channel.HasAdmissibleFactorizations`,
-  `Channel.IsContextIndependent`, `Channel.EmptyToEmpty`: conditions `𝒫₀`–`𝒫₃` (p. 523), and
-  `Channel.IsPChannel`: Definition 3.3.
+  `Channel.IsContextIndependent`, `Channel.EmptyToEmpty`: conditions `𝒫₀` through `𝒫₃` (p. 523),
+  with `𝒫₁` and `𝒫₂` stated in unguarded (total-input) form omitting the `S(π₂(γ))` input-domain
+  guards (equivalent to p. 523 when every input has an output, as in `Channel.IsPChannel` via
+  `forall_exists_output`; see `Channel.inputs`, `Channel.HasAdmissibleFactorizationsOnInputs`, and
+  `Channel.IsContextIndependentOnInputs` in `HomophonicChannels`), and `Channel.IsPChannel`:
+  Definition 3.3.
 * `Channel.IsDetecting`, `Channel.IsCorrecting` and their ω-versions: Definition 4.1 for
   `η ∈ {*, ω}`.
 
 ## Main results
 
-* `Channel.IsOmegaCorrecting.isCorrecting`: Proposition 4.1, first statement, for `η = ω`: if
-  `|K| > 1` and `K` is `(γ, ω)`-correcting, then `K` is `(γ, *)`-correcting. Only `𝒫₂` is used.
-  The deletion channels `δ(m, l)`, Example 4.1 and the remark after Proposition 4.1 are in
-  the module ChannelsDeletion.
+* `Channel.IsOmegaCorrecting.isCorrecting`: Proposition 4.1, first statement, for `η = ω` under
+  unguarded `𝒫₂` (in particular, for any P-channel): if `|K| > 1` and `K` is `(γ, ω)`-correcting,
+  then `K` is `(γ, *)`-correcting. Under p. 523's input-guarded `𝒫₂`
+  (`IsContextIndependentOnInputs`), the argument additionally requires `K`'s `ω`-messages
+  (`omegaMessages K`) to lie in `γ.inputs` (at the transmission times). The deletion channels
+  `δ(m, l)`, Example 4.1 and the remark after Proposition 4.1 are in the module
+  `ChannelsDeletion`.
 * `Channel.isPChannel_noiseless`: the noiseless channel is a P-channel (p. 524), and
   `Channel.isCorrecting_noiseless_iff`, `Channel.isOmegaCorrecting_noiseless_iff` and their
   detecting versions: for it, the correcting and the detecting codes are exactly the codes and
@@ -44,8 +51,9 @@ on `𝓘(X^{≤ω})` instead of on all of `𝓘(X^♦)`, and the notions of §4 
   calls the noiseless channel, violates `𝒫₂`: by `𝒫₂` with `v = λ`, a P-channel must deliver
   `[w, n]` also at every other time `n'`, since all instances `[λ, n]` coincide. We therefore
   use the noiseless channel that ignores positions; it has the same output sets `⟨y⟩_γ = {y}`.
-* `Channel.IsContextIndependent.mem_outputs_self`: `𝒫₂` and `𝒫₃` make error-free
-  transmission possible (p. 524), indeed between any two times
+* `Channel.IsContextIndependent.mem_outputs_self`: unguarded `𝒫₂` and `𝒫₃` (hence P-channels) make
+  error-free transmission possible for every schema `y ∈ ⟨y⟩_γ` (p. 524; under input-guarded `𝒫₂`,
+  this requires `y ∈ γ.inputs`), indeed between any two times
   (`Channel.IsContextIndependent.atTime_self`). For such channels correcting codes are detecting
   (`Channel.IsCorrecting.isDetecting`).
 -/
@@ -240,19 +248,26 @@ the type of infiniteness. -/
 def PreservesFiniteness : Prop :=
   ∀ y y' : WordSchema α, y' ∈ γ.outputs y → (y'.IsFin ↔ y.IsFin)
 
-/-- Condition `𝒫₁` [JurgensenKonstantinidis1997, p. 523]: if `y' ∈ ⟨y⟩_γ` and `φ` is a
-factorization of `y` with nonempty index set over a set `Y` of nonempty words, then `y'` has a
-factorization over `⟨Y⟩_γ` that is `γ`-admissible for `φ`. The factors of the output
-factorization are finite words; under `𝒫₀` this is no restriction. -/
+/-- Unguarded (total-input) condition `𝒫₁` [JurgensenKonstantinidis1997, p. 523]: if
+`y' ∈ ⟨y⟩_γ` and `φ` is a factorization of `y` with nonempty index set over a set `Y` of
+nonempty words, then `y'` has a factorization over `⟨Y⟩_γ` that is `γ`-admissible for `φ`.
+This omits p. 523's input-domain guard `Y ⊆ S(π₂(γ))`, with which it coincides for total-input
+channels (such as `IsPChannel` via `forall_exists_output`); see `Channel.inputs` and
+`Channel.HasAdmissibleFactorizationsOnInputs` in `HomophonicChannels` for the input-guarded form.
+The factors of the output factorization are finite words; under `𝒫₀` this is no restriction. -/
 def HasAdmissibleFactorizations [Inhabited α] : Prop :=
   ∀ y y' : WordSchema α, y' ∈ γ.outputs y → ∀ Y : Set (List α), [] ∉ Y →
     ∀ φ : WordSchema (List α), φ.Forall (· ∈ Y) → φ ≠ .fin [] → φ.flatten = y →
       ∃ φ' : WordSchema (List α), φ'.Forall (fun x => .fin x ∈ γ.outputsOf Y) ∧
         φ'.flatten = y' ∧ γ.IsAdmissible y φ y' φ'
 
-/-- Condition `𝒫₂` [JurgensenKonstantinidis1997, p. 523]: error-freeness does not depend on the
-context: if `([v', n'] | [v, n]) ∈ γ` then `([uv'w, n'] | [uvw, n]) ∈ γ` whenever `uvw` is
-defined. When `v'` is right-infinite, `uv'w` uses the extended concatenation of p. 530. -/
+/-- Unguarded (total-input) condition `𝒫₂` [JurgensenKonstantinidis1997, p. 523]: error-freeness
+does not depend on the context: if `([v', n'] | [v, n]) ∈ γ` then `([uv'w, n'] | [uvw, n]) ∈ γ`
+whenever `uvw` is defined. This omits p. 523's input-domain guards `u, w ∈ S(π₂(γ))` and
+`[uvw, n] ∈ π₂(γ)`, with which it coincides for total-input channels (such as `IsPChannel` via
+`forall_exists_output`); see `Channel.inputs` and `Channel.IsContextIndependentOnInputs` in
+`HomophonicChannels` for the input-guarded form. When `v'` is right-infinite, `uv'w` uses the
+extended concatenation of p. 530. -/
 def IsContextIndependent : Prop :=
   ∀ (u : List α) (v v' w : WordSchema α) (n n' : ℤ), (v.IsFin ∨ w = .fin []) →
     γ (v'.atTime n') (v.atTime n) →
@@ -296,14 +311,17 @@ def IsOmegaCorrecting [Inhabited α] (K : Set (List α)) : Prop :=
 
 variable {γ}
 
-/-- With `𝒫₂` and `𝒫₃`, every schema `y` is transmitted unchanged between any two times: extend
-the empty transmission `([λ, n'] | [λ, n])` of `𝒫₃` by the suffix `y`. -/
+/-- With unguarded `𝒫₂` and `𝒫₃`, every schema `y` is transmitted unchanged between any two times:
+extend the empty transmission `([λ, n'] | [λ, n])` of `𝒫₃` by the suffix `y` (under p. 523's
+input-guarded `𝒫₂`, this requires `[y, n] ∈ π₂(γ)`). -/
 theorem IsContextIndependent.atTime_self (h₂ : γ.IsContextIndependent) (h₃ : γ.EmptyToEmpty)
     (y : WordSchema α) (n n' : ℤ) : γ (y.atTime n') (y.atTime n) := by
   simpa only [WordSchema.nil_append] using
     h₂ [] (.fin []) (.fin []) y n n' (.inl trivial) (h₃ n n')
 
-/-- With `𝒫₂` and `𝒫₃`, error-free transmission is always possible (p. 524): `y ∈ ⟨y⟩_γ`. -/
+/-- With unguarded `𝒫₂` and `𝒫₃` (hence for every P-channel), error-free transmission is always
+possible (p. 524): `y ∈ ⟨y⟩_γ`. Under p. 523's input-guarded `𝒫₂`
+(`IsContextIndependentOnInputs`), `y ∈ ⟨y⟩_γ` requires `y ∈ γ.inputs`. -/
 theorem IsContextIndependent.mem_outputs_self (h₂ : γ.IsContextIndependent)
     (h₃ : γ.EmptyToEmpty) (y : WordSchema α) : y ∈ γ.outputs y :=
   ⟨0, 0, h₂.atTime_self h₃ y 0 0⟩
@@ -415,10 +433,15 @@ private theorem eq_of_append_const_eq {L₁ L₂ : List (List α)} {a : List α}
   rwa [take_append_of_le_length (h := le_rfl), take_append_of_le_length (h := hlen.le),
     List.take_length, hlen, List.take_length] at this
 
-/-- **[JurgensenKonstantinidis1997, Proposition 4.1]**, first statement, for `η = ω`: if `K` has
-more than one word and is `(γ, ω)`-correcting, then it is `(γ, *)`-correcting. Of the P-channel
-conditions only `𝒫₂` is needed, read with the extended concatenation of p. 530; under a strict
-reading of p. 523 the argument also needs `𝒫₀`, as the source's own proof does tacitly. -/
+/-- **[JurgensenKonstantinidis1997, Proposition 4.1]**, first statement, for `η = ω` under
+unguarded (total-input) `𝒫₂`: if `K` has more than one word and is `(γ, ω)`-correcting, then it
+is `(γ, *)`-correcting. Of the P-channel conditions only unguarded `𝒫₂` (`IsContextIndependent`,
+which holds for all P-channels via `forall_exists_output`) is needed, read with the extended
+concatenation of p. 530; under p. 523's input-guarded `𝒫₂` (`IsContextIndependentOnInputs`),
+appending the infinite suffix `a^ω` additionally requires `K`'s `ω`-messages (`omegaMessages K`)
+to lie in `γ.inputs` (at the transmission times, automatic for stationary channels with
+`omegaMessages K ⊆ γ.inputs`), and under a strict reading of p. 523 the argument also needs `𝒫₀`,
+as the source's own proof does tacitly. -/
 theorem IsOmegaCorrecting.isCorrecting [Inhabited α] (hγ : γ.IsContextIndependent)
     {K : Set (List α)} (hK : K.Nontrivial) (h : γ.IsOmegaCorrecting K) : γ.IsCorrecting K := by
   refine ⟨h.1.isUniquelyDecodable, ?_⟩

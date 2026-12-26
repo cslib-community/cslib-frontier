@@ -54,14 +54,23 @@ register_result "p-channels-error-correcting-codes" where
     (`WordInstance`, with all instances of the empty schema identified, as they are all the \
     empty map), with stationarity, output sets ⟨y⟩_γ, γ-admissible factorizations \
     (Definition 3.2), conditions P0–P3 and P-channels (Definition 3.3), and (γ, η)-detecting \
-    and -correcting codes (Definition 4.1) for η = * and η = ω. The output factors in P1 are \
-    finite words, which P0 guarantees. Proves Proposition 4.1 for η = ω (a (γ, ω)-correcting \
-    language with more than one word is (γ, *)-correcting) for every channel satisfying P2. \
-    Finding: the relation {(y | y)} that p. 524 calls the noiseless channel violates P2 (with \
-    v = λ, P2 forces ([w, n'] | [w, n]) for all n, n'); the noiseless channel used here \
-    ignores positions, has the same output sets {y}, and is a P-channel; for it the correcting \
-    and detecting codes are exactly the codes and the ω-codes (our sanity check). Also: P2 and \
-    P3 give y ∈ ⟨y⟩_γ, so correcting codes are detecting (not stated in the chapter). Not \
+    and -correcting codes (Definition 4.1) for η = * and η = ω. Conditions P1 \
+    (HasAdmissibleFactorizations) and P2 (IsContextIndependent) are stated in unguarded \
+    (total-input) form, omitting the S(π₂(γ)) input-domain guards of p. 523; they coincide with \
+    p. 523 for total-input channels such as IsPChannel (via forall_exists_output), while the \
+    input-guarded forms Channel.inputs, HasAdmissibleFactorizationsOnInputs, and \
+    IsContextIndependentOnInputs are in HomophonicChannels.lean (entry \
+    homophonic-channel-correcting). The output factors in P1 are finite words, which P0 \
+    guarantees. Proves Proposition 4.1 for η = ω (a (γ, ω)-correcting language with more than \
+    one word is (γ, *)-correcting) under unguarded (total-input) P2 (hence for all P-channels; \
+    under p. 523's input-guarded P2 it additionally requires K's ω-messages to lie in γ.inputs, \
+    at the transmission times). Finding: the relation {(y | y)} that p. 524 calls the noiseless \
+    channel violates P2 (with v = λ, P2 forces ([w, n'] | [w, n]) for all n, n'); the noiseless \
+    channel used here ignores positions, has the same output sets {y}, and is a P-channel; for \
+    it the correcting and detecting codes are exactly the codes and the ω-codes (our sanity \
+    check). Also: unguarded P2 and P3 (hence P-channels) give y ∈ ⟨y⟩_γ for all y (under \
+    input-guarded P2, y ∈ ⟨y⟩_γ requires y ∈ γ.inputs), so correcting codes are detecting \
+    (not stated in the chapter). Not \
     formalized: −ω and ζ messages, hence the −ω case of Proposition 4.1 and its second \
     statement (ζ). Definitions 4.2–4.4 and Remark 4.1 for η = * are in \
     channel-synchronization-decodability."
