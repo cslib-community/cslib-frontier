@@ -249,14 +249,14 @@ theorem maliciousGMW2WordProtocol_isPPT (wIn wOut : ℕ)
   obtain ⟨d, hd⟩ := authGMW2WordProtocol_exists_linear_cert (cap := gmwCap 2 wIn wOut C)
     (.const (gmwCapVal 2 wIn wOut C))
   obtain ⟨B, hB⟩ := exists_isCostBounded_maliciousGMWAuthHybrid wIn wOut C
-  refine ((maliciousGMWAuthHybridCert 2 wIn wOut C).hybridWrap
+  refine ((maliciousGMWAuthHybridFixedFiniteCert 2 wIn wOut C).hybridWrap
       (nq := agmwRealNetPort)).isPPT_comp_of_steady_of_reply_le d (fun _ _ _ => ?_)
     (fun _ w => B + (maliciousGMW2WordCompNetPort.query
       (maliciousGMW2WordCompNetPort.queryDecoder.decode w)).length)
     (by realize_ppt) (fun p req s => ?_) (fun _ => 256) (.const 256) hd
   · dsimp only [PPTCertificate.hybridWrap, PPTCertificate.hybridWrapWith,
       PPTCertificate.hybridWrapWithEquiv]
-    simp only [growth_maliciousGMWAuthHybridCert, le_refl]
+    simp only [growth_maliciousGMWAuthHybridFixedFiniteCert, le_refl]
   · refine (isCostBounded_hybridWrap_maliciousGMWAuthHybrid wIn wOut C hB p _ s).mono
       (Nat.add_le_add_left ?_ B)
     rcases req with ⟨_ | _, w⟩
@@ -272,7 +272,8 @@ theorem maliciousGMW2WordDummySim_isPPT (wIn wOut : ℕ)
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
     (maliciousGMW2WordDummySim wIn wOut C).IsPPT
       (gmwAuthIdealNetPort 2 wIn wOut) (maliciousGMW2WordRealNetPort wIn wOut) :=
-  isPPT_compSim_maliciousGMWAuthSim 2 wIn wOut C (maliciousGMW2WordRealNetPort wIn wOut)
+  isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite 2 wIn wOut C
+    (maliciousGMW2WordRealNetPort wIn wOut)
     (Adversary.IsPPT.hybridSim (sfePartyPort 2 wIn wOut)
       (WordPort.ofDecoder Decoder.unit Decoder.unit)
       (authGMW2SimWord_isPPT (cap := gmwCap 2 wIn wOut C) (.const (gmwCapVal 2 wIn wOut C))))
@@ -337,7 +338,7 @@ theorem isPPT_compSim_maliciousGMW2WordSim (wIn wOut : ℕ)
     (compSim (maliciousGMWAuthSim 2 wIn wOut C)
       (compSim (hybridSim (authGMW2SimWord (gmwCap 2 wIn wOut C))) A)).IsPPT
       (gmwAuthIdealNetPort 2 wIn wOut) control := by
-  refine isPPT_compSim_maliciousGMWAuthSim 2 wIn wOut C control ?_
+  refine isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite 2 wIn wOut C control ?_
   obtain ⟨⟨a, hsteady⟩, budget, hbudget, hsends⟩ := hA
   have hcap : ComputableInPolyTime (gmwCap 2 wIn wOut C) encUnary encNat := .const _
   exact a.isPPT_comp_of_steady_of_reply_le ((authGMW2SimWordCertificate hcap).hybridSim

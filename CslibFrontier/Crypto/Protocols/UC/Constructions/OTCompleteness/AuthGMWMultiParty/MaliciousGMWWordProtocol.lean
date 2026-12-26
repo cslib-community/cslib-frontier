@@ -30,9 +30,9 @@ Composes the authenticated-wire-share hybrid protocol `maliciousGMWAuthHybrid`
   pull-based word-port UC composition in this library's execution model (`#1212`, `#5285`).
 * It inherits `authGMWHybridWord`'s synchronous-barrier, circuit-`C`-dependent branching,
   implicit-relay, and shared-transcript stand-ins (`AuthGMWWordState.lean`), as well as the
-  fixed-instance, non-circuit-uniform `Decoder.finite` / `ComputableInPolyTime.of_finite` PPT
-  witnesses from `maliciousGMWAuthHybrid_handle_isOraclePPT` (`MaliciousGMW.SimStep`,
-  scaling with `2 ^ n`).
+  fixed-instance, non-circuit-uniform `IsOraclePPTOn.finite_cases` PPT witness from
+  `maliciousGMWAuthHybrid_handle_isOraclePPT_of_fixedFinite` (`MaliciousGMW.SimStep`, with
+  computable `n`-bit binary state codec `Decoder.bitString n`).
 * `maliciousGMWWordProtocol_isPPT` establishes strict PPT (`Protocol.IsPPT`) in the library's
   word-port model only. `realizes_maliciousGMWWord_of_syncBarrier` transfers the call-bounded
   statistical `Realizes` (`Emulates`) theorem of `maliciousGMWProtocolOfHComMul`
@@ -68,7 +68,10 @@ Composes the authenticated-wire-share hybrid protocol `maliciousGMWAuthHybrid`
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], v0.6, §23.5.3:
   ideal SFE (`fsfe`).
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Section 7.5.2.3: multi-party malicious GMW compiler.
+  Section 7.5.2.3 (pp. 705-706, Construction 7.5.10): semi-honest multi-party Boolean-circuit
+  evaluation background; Sections 7.5.3-7.5.4 treat malicious security via the GMW zero-knowledge
+  compiler (this construction instead evaluates Boolean circuits via committed authenticated
+  shares).
 -/
 
 public section
@@ -113,7 +116,7 @@ private theorem exists_maliciousGMWAuthHybrid_queryLen_le (n wIn wOut : ℕ) [Ne
     ∃ Q_hyb : ℕ, ∀ (q : (Fin n × SFEInput (BitString wIn)) ⊕ Unit) (st : Fin n → Bool),
       ProbOracleComp.QueriesSatisfy (fun jq => ((authGMWPartyPort n).query jq).length ≤ Q_hyb)
         ((maliciousGMWAuthHybridHandle n wIn wOut C q).run st) := by
-  let cert := maliciousGMWAuthHybridCert n wIn wOut C
+  let cert := maliciousGMWAuthHybridFixedFiniteCert n wIn wOut C
   obtain ⟨cA, dA, _, _, _, _, _, _, hact⟩ := cert.exists_handle_activation_bounds
   let iE := WordInterface.protocol (sfePartyPort n wIn wOut)
     (WordPort.ofDecoder Decoder.unit Decoder.unit)
@@ -122,7 +125,7 @@ private theorem exists_maliciousGMWAuthHybrid_queryLen_le (n wIn wOut : ℕ) [Ne
   let R_max : ℕ := Finset.univ.sup fun q => (iE.request q).length
   let p_a : PPTParam n := ⟨0, 4, ∅⟩
   let Q_hyb : ℕ := gluePoly cA dA (4 * 0 + 4 * 4 + 2 * Nat.card (Finset (Fin n)) +
-    4 * Nat.card iE.Channel + 2 * R_max + Nat.card (Fin n → Bool) + 8)
+    4 * Nat.card iE.Channel + 2 * R_max + n + 8)
   refine ⟨Q_hyb, fun q st => ?_⟩
   let st' : (maliciousGMWAuthHybrid n wIn wOut C p_a.secParam p_a.corrupted).State := st
   have hqs := (hact p_a (iE.channel q) (iE.request q)
@@ -137,7 +140,7 @@ private theorem exists_maliciousGMWAuthHybrid_queryLen_le (n wIn wOut : ℕ) [Ne
   · exact hcw
   · have hr : (iE.request q).length ≤ R_max :=
       Finset.le_sup (f := fun x => (iE.request x).length) (Finset.mem_univ q)
-    have hs := length_maliciousGMWAuthHybridCert_enc_le n wIn wOut C 0 ∅ st
+    have hs := length_maliciousGMWAuthHybridFixedFiniteCert_enc_le n wIn wOut C 0 ∅ st
     exact hcw.trans (gluePoly_mono_right cA dA (by
       dsimp only [p_a, iE, cert, Q_hyb, R_max, st'] at hr hs hcw ⊢
       omega))
@@ -148,14 +151,14 @@ fixed Boolean circuit `C`.
 
 Inherits the synchronous-barrier, circuit-`C`-dependent branching, implicit-relay, and
 shared-transcript stand-ins of `authGMWHybridWord`, together with the non-circuit-uniform
-`Decoder.finite` / `ComputableInPolyTime.of_finite` witnesses of
-`maliciousGMWAuthHybrid_handle_isOraclePPT` (scaling with `2 ^ n`). Not ITM UC [Canetti2020]. -/
+`IsOraclePPTOn.finite_cases` witness of `maliciousGMWAuthHybrid_handle_isOraclePPT_of_fixedFinite`
+(using computable `n`-bit binary state codec `Decoder.bitString n`). Not ITM UC [Canetti2020]. -/
 theorem maliciousGMWWordProtocol_isPPT (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     (maliciousGMWWordProtocol n wIn wOut C).IsPPT
       (sfePartyPort n wIn wOut) (maliciousGMWWordNetPort n) :=
   let ⟨_, hQ_hyb⟩ := exists_maliciousGMWAuthHybrid_queryLen_le n wIn wOut C
-  (maliciousGMWAuthHybrid_isPPT n wIn wOut C).compose_of_queryBounded
+  (maliciousGMWAuthHybrid_isPPT_of_fixedFinite n wIn wOut C).compose_of_queryBounded
     (authGMWWordProtocol_isPPT n (ComputableInPolyTime.const (gmwCapVal n wIn wOut C)))
     4 (length_authGMWPartyPort_reply_le n) (gmwHybridBudget n wIn wOut C) _
     (fun _ _ q s => (isQueryBounded_maliciousGMWAuthHybridHandle n wIn wOut C q s).of_le
