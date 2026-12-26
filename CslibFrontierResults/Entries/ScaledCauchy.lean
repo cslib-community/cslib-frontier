@@ -21,7 +21,9 @@ register_result "scaled-cauchy-total-regularity" where
     { paper := Roth2006, theorem := "Problem 5.9(2)", locator := "Ch. 5, Problems, p. 168" }
   ]
   theorems := [Cslib.ForMathlib.Matrix.isTotallyRegular_scaled_cauchy]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check and whole-change review of Roth \
+    Problem 5.9(2): https://github.com/cslib-community/cslib-frontier/pull/23010#issuecomment-8104020681"
   scope := "The row and column locators are distinct within each list and disjoint across \
     the two lists. The scaling factors are nonzero. Every square submatrix on distinct \
     rows and columns has nonzero determinant. The small-minor characterization in part 3 \
