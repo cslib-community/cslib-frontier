@@ -11,11 +11,12 @@ public import CslibFrontier.Crypto.Computational.BonehBoyenIBE
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
+import CslibFrontier.Crypto.Game.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.StatisticalDistance.Filter
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Crypto.Computational.BonehBoyenIBE.Efficiency
@@ -84,6 +85,10 @@ and encrypts the challenge as `(γ • g₁, δ • γ • g₁, z + m)`.
 * Identities are canonical binary words of elements of `ZMod q` (`isCanonicalIdWord`), and
   messages are words admitted by the membership test `isElemT`, as required by the word-level game
   `Encryption.privateIBEGameOn`, which compares identities as words.
+* Key generation rejects groups of order `q = 2` (where no nonzero key randomness avoids collapsing
+  `sk₀` to `0`), and both key generation and encryption fail closed with `pure []` on the forbidden
+  identity `id * α + δ = 0` in `ZMod q`; the reduction absorbs `q = 2` and the forbidden challenge
+  identity into the `E[1 / q]` slack.
 
 ## References
 
@@ -513,7 +518,7 @@ private theorem bb1RealGameAtDesc_eq (isElemT : P.G₀.Desc × List Bool → Boo
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbOracleComp.eval_run_interpret_eq_runWith,
       hor, bb1OutMsg₀, bb1OutMsg₁, bb1OutState]
     by_cases hden : (ofBits t.1 : ZMod (P.G₀.order d)) * a + δ ≠ 0
-    · rw [eval_bb1WordIBE_encrypt_of_nonzero P isElemT hTcomplete gen n d
+    · rw [eval_bb1WordIBE_encrypt_of_nonzero P isElemT gen n d (hTcomplete d _)
         (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d a_mem)
         (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d b_mem)
         (P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d δ_mem) hv.1.1 hm hden]
@@ -674,34 +679,6 @@ private theorem bb1MaskedUniformOracle_isLogging (d : P.G₀.Desc)
   · simp_all
   · exact bb1UniformOracle_isLogging P d msk q s a s' hr
 
-/-- Pushing uniform `ZMod (q - 2)` through any injection into `ZMod q` is `2 / q`-close to uniform
-`ZMod q`. -/
-private theorem closeTo_uniform_map_injective_sub_two {q : ℕ} [NeZero q] (hq : 2 < q)
-    {f : ZMod (q - 2) → ZMod q} (hf : Function.Injective f) :
-    letI : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-    CloseTo (PMF.uniformOfFintype (ZMod q))
-      ((PMF.uniformOfFintype (ZMod (q - 2))).map f) ((2 / (q : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-  have : NeZero (q - 2) := ⟨Nat.sub_ne_zero_of_lt hq⟩
-  have hqm : 0 < q - 2 := by omega
-  refine CloseTo.of_one_sub_mul_le fun z =>
-    (mul_le_mul_of_nonneg_left (c := ((q - 2 : ℕ) : ℝ≥0∞)⁻¹) ?_ zero_le).trans_eq ?_
-  · by_cases hex : ∃ t, f t = z
-    · rcases hex with ⟨t, rfl⟩
-      rw [PMF.map_apply, tsum_eq_single t]
-      · simp [PMF.uniformOfFintype_apply, ZMod.card]
-      · exact fun a ha => ite_eq_right fun h => ha (hf h.symm)
-    · rw [(PMF.apply_eq_zero_iff _ _).mpr fun h =>
-        let ⟨t, _, ht⟩ := (PMF.mem_support_map_iff _ _ _).1 h; hex ⟨t, ht⟩]
-      exact zero_le
-  · rw [PMF.uniformOfFintype_apply, ZMod.card, ← ENNReal.coe_one, ← ENNReal.coe_sub,
-      ← ENNReal.coe_natCast (q - 2), ← ENNReal.coe_inv (by positivity), ← ENNReal.coe_mul,
-      ← ENNReal.coe_natCast q, ← ENNReal.coe_inv (by positivity)]
-    refine congrArg ENNReal.ofNNReal (NNReal.coe_injective ?_)
-    rw [NNReal.coe_mul, NNReal.coe_inv, NNReal.coe_natCast, Nat.cast_sub hq.le,
-      NNReal.coe_sub (by rw [div_le_one (by positivity)]; exact_mod_cast hq.le)]
-    push_cast
-    field_simp [show (q : ℝ) - 2 ≠ 0 by linarith [show (2 : ℝ) < q by exact_mod_cast hq]]
-
 /-- `bb1SampleKeyRand` cast to `ZMod q` is within `1 / 2 ^ n + 2 / q` of uniform `ZMod q`
 whenever `2 < q` and `a, b, id * a + δ` are nonzero in `ZMod q`. -/
 private theorem closeTo_uniform_bb1SampleKeyRand (n : ℕ) (d : P.G₀.Desc) {a b δ id : ℕ}
@@ -750,8 +727,10 @@ private theorem closeTo_uniform_bb1SampleKeyRand (n : ℕ) (d : P.G₀.Desc) {a 
       simpa only [encNat_apply, ← Nat.size_eq_bits_len] using
         (Nat.lt_size_self (P.G₀.order d)).le)) _)
   rw [hmap]
-  refine ((closeTo_uniform_map_injective_sub_two hq hfInj).trans hmod).mono (le_of_eq ?_)
-  rw [← ENNReal.coe_add, div_eq_mul_inv, add_comm]
+  refine ((PMF.closeTo_uniformOfFintype_map_of_injective hfInj).trans hmod).mono (le_of_eq ?_)
+  rw [ZMod.card, ZMod.card, Nat.sub_sub_self hq.le, Nat.cast_ofNat, div_eq_mul_inv,
+    ENNReal.coe_add, add_comm, ENNReal.coe_mul,
+    ENNReal.coe_inv (Nat.cast_ne_zero.mpr (by omega)), ENNReal.coe_ofNat, ENNReal.coe_natCast]
 
 private theorem closeTo_sampleExp_map {α : Type} (n : ℕ) (d : P.G₀.Desc)
     (f : ZMod (P.G₀.order d) → α) :
@@ -870,29 +849,6 @@ private noncomputable abbrev avg3 (d : P.G₀.Desc)
     (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun β =>
       (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ => f α β δ
 
-/-- Two uniform `ZMod q`-indexed games agreeing off a single bad point `x₀` have advantage at most
-`q⁻¹`. -/
-private theorem advantage_bind_uniform_of_eq_of_ne (d : P.G₀.Desc) (x₀ : ZMod (P.G₀.order d))
-    (g₁ g₂ : ZMod (P.G₀.order d) → Game) (heq : ∀ x ≠ x₀, g₁ x = g₂ x) :
-    Game.advantage
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind g₁)
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind g₂) ≤
-      (P.G₀.order d : ℝ≥0)⁻¹ := by
-  have hadv : Game.advantage
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind g₁)
-      ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind g₂) ≤
-      Game.succProbability ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun x =>
-        PMF.pure (decide (x = x₀))) := by
-    refine Game.advantage_bind_le_succProbability_bind _ _ _ _ fun x => ?_
-    by_cases hx : x = x₀
-    · simp only [hx, decide_true, PMF.pure_apply, ↓reduceIte]
-      exact ⟨(PMF.coe_le_one _ _).trans le_add_self, (PMF.coe_le_one _ _).trans le_add_self⟩
-    · rw [heq x hx]; exact ⟨le_self_add, le_self_add⟩
-  refine hadv.trans_eq ?_
-  simp only [Game.succProbability, @eq_comm _ _ x₀,
-    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ZMod.card, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_natCast]
-
 /-- The hybrid chain from `hybReal` (with `a, b, δ ← sampleNonzeroExp`) to `avg3 hyb3`. -/
 private theorem advantage_bb1_real_hyb3 (isElemT : P.G₀.Desc × List Bool → Bool)
     (A : Encryption.SelectiveIBEAdversaryOf (List Bool)) (bit : Bool) (n : ℕ) (d : P.G₀.Desc)
@@ -932,8 +888,8 @@ private theorem advantage_bb1_real_hyb3 (isElemT : P.G₀.Desc × List Bool → 
   · peel_binds a b
     exact P.G₀.advantage_bind_sampleNonzeroExp_le n d _
   · peel_binds a b
-    exact advantage_bind_uniform_of_eq_of_ne P d (-((ofBits t.1 : ZMod (P.G₀.order d)) * a)) _ _
-      fun δ hδ => by
+    exact Game.advantage_uniform_bind_of_eq_of_ne
+      (-((ofBits t.1 : ZMod (P.G₀.order d)) * (a : ZMod (P.G₀.order d)))) _ _ fun δ hδ => by
         have hne : (ofBits t.1 : ZMod (P.G₀.order d)) * a + δ ≠ 0 :=
           fun h => hδ (eq_neg_of_add_eq_zero_right h)
         simp only [hybReal, hyb0, eq_true hne, ↓reduceIte]

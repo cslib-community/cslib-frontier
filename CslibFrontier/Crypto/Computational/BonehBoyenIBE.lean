@@ -547,8 +547,8 @@ private theorem bb1MPK_nonidentity (d : P.G₀.Desc) {a b δ : ℕ}
 identity word `w`, and a valid `G_T` message word `m`, `(bb1WordIBE P isElemT gen n).encrypt`
 samples `s ← sampleNonzeroExp n d` and encrypts with `s` directly without falling back to `[]`. -/
 theorem eval_bb1WordIBE_encrypt_of_nonzero (isElemT : P.G₀.Desc × List Bool → Bool)
-    (hTcomplete : ∀ d (x : P.GT.Carrier d), isElemT (d, P.GT.encode d x) = true)
     (gen : ℕ → ProbComp P.G₀.Desc) (n : ℕ) (d : P.G₀.Desc) {a b δ : ℕ}
+    (hT : isElemT (d, P.GT.encode d (((a : ZMod (P.G₀.order d)) * b) • P.GT.generator d)) = true)
     (ha : (a : ZMod (P.G₀.order d)) ≠ 0) (hb : (b : ZMod (P.G₀.order d)) ≠ 0)
     (hδ : (δ : ZMod (P.G₀.order d)) ≠ 0) {w m : List Bool}
     (hw : isCanonicalIdWord (P.G₀.order d) w = true) (hm : isElemT (d, m) = true)
@@ -568,14 +568,14 @@ theorem eval_bb1WordIBE_encrypt_of_nonzero (isElemT : P.G₀.Desc × List Bool �
   simp only [bb1WordIBE, bb1MPKWord, bb1MPKOf,
     Function.partialInv_left (encBB1MPK P.toPairingGroupFamily).injective, hw, hm,
     BiDecodablePairingGroupFamily.isElem₁, BiDecodablePairingGroupFamily.G₁Dec,
-    DecodablePrimeOrderGroupFamily.isElem, P.decode₁_encode, Option.isSome_some, hTcomplete,
+    DecodablePrimeOrderGroupFamily.isElem, P.decode₁_encode, Option.isSome_some, hT,
     P.G₁.smul_encode, P.G₁.add_encode, bne_iff_ne.mpr huNe, bne_iff_ne.mpr hhNe,
     bne_iff_ne.mpr hTNe, bne_iff_ne.mpr hbaseNe, Bool.and_self, ↓reduceIte, ProbComp.eval_map]
   refine PMF.map_congr_on_support _ _ _ fun s hs => ?_
   obtain ⟨hs1, hsq⟩ := P.G₀.mem_support_sampleNonzeroExp n d hs
   simp only [bb1EncryptWord, hw, hm, BiDecodablePairingGroupFamily.isElem₁,
     BiDecodablePairingGroupFamily.G₁Dec, DecodablePrimeOrderGroupFamily.isElem, P.decode₁_encode,
-    Option.isSome_some, hTcomplete, P.G₁.smul_encode, P.G₁.add_encode, P.GT.smul_encode,
+    Option.isSome_some, hT, P.G₁.smul_encode, P.G₁.add_encode, P.GT.smul_encode,
     bne_iff_ne.mpr huNe, bne_iff_ne.mpr hhNe, bne_iff_ne.mpr hTNe, bne_iff_ne.mpr hbaseNe,
     Nat.succ_le_iff.mp hs1, hsq, decide_true, Bool.and_self, ↓reduceIte, Option.getD_some]
 

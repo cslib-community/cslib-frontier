@@ -36,8 +36,10 @@ recovery, and `0`-query sharpness/refutation witnesses ([BonehBoyen2004], [Boneh
   remain tracked in `#5739`).
 * `advantage_bb1WordIBE_le_of_computesOracleInTimeAndQueriesOn` and
   `advantage_bb1WordIBE_le_of_computesOracleInTimeOn` are pointwise advantage inequalities tracking
-  the exact `sampleExp` slack `bb1ConcreteSlack`; they do not compute a concrete `ControlProfile`
-  overhead map for `bb1SelectiveToDBDH` from adversary stage resources (`#4088`, `#5285`).
+  the dyadic exponent-sampling slack `bb1ConcreteSlack` (from `sampleNonzeroExp`,
+  `bb1SampleKeyRand`, and `sampleExp`) alongside the expected inverse-order slack `E[1 / q]`; they
+  do not compute a concrete `ControlProfile` overhead map for `bb1SelectiveToDBDH` from adversary
+  stage resources (`#4088`, `#5285`).
 * `exists_withinDBDHControl_bb1SelectiveToDBDH` unpacks asymptotic `isPPT_bb1SelectiveToDBDH`
   existentially rather than deriving an explicit finite-control overhead map from adversary stage
   resources.
@@ -66,8 +68,9 @@ recovery, and `0`-query sharpness/refutation witnesses ([BonehBoyen2004], [Boneh
 
 ## Main definitions
 
-* `Cslib.Crypto.BonehBoyenIBE.bb1ConcreteSlack`: concrete `sampleExp` sampling slack
-  `((10 + 4 * (q₁ + q₂) : ℕ) : ℝ≥0) / 2 ^ n`.
+* `Cslib.Crypto.BonehBoyenIBE.bb1ConcreteSlack`: concrete dyadic exponent-sampling slack
+  `((10 + 4 * (q₁ + q₂) : ℕ) : ℝ≥0) / 2 ^ n` (combining `sampleNonzeroExp`, `bb1SampleKeyRand`,
+  and `sampleExp`).
 * `Cslib.Crypto.BonehBoyenIBE.bb1ChooseInputLen`,
   `Cslib.Crypto.BonehBoyenIBE.bb1GuessInputLen`: explicit encoded input-length envelopes for the
   adversary's `choose` and `guess` stages inside `bb1SelectiveToDBDH`.
@@ -106,8 +109,9 @@ open scoped ENNReal NNReal
 
 /-! ### Concrete slack, stage input-length envelopes, and query-cap bounds -/
 
-/-- Concrete `sampleExp` sampling slack for `bb1WordIBE` at security parameter `n` with stage query
-caps `(q₁, q₂)`: `2 * (5 + 2 * (q₁ + q₂)) / 2 ^ n = (10 + 4 * (q₁ + q₂)) / 2 ^ n`. -/
+/-- Concrete dyadic exponent-sampling slack (combining `sampleNonzeroExp`, `bb1SampleKeyRand`,
+and `sampleExp`) for `bb1WordIBE` at security parameter `n` with stage query caps `(q₁, q₂)`:
+`2 * (5 + 2 * (q₁ + q₂)) / 2 ^ n = (10 + 4 * (q₁ + q₂)) / 2 ^ n`. -/
 @[expose] noncomputable def bb1ConcreteSlack (q₁ q₂ n : ℕ) : ℝ≥0 :=
   ((10 + 4 * (q₁ + q₂) : ℕ) : ℝ≥0) / 2 ^ n
 
@@ -443,8 +447,6 @@ private theorem eval_bb1ZeroQueryDLogAdversary
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
     (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
-      isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁)
     (bit : Bool) :
@@ -460,8 +462,9 @@ private theorem eval_bb1ZeroQueryDLogAdversary
   simp only [bb1WordIBE, ProbComp.eval_bind, ProbComp.eval_pure] at hkeys
   supp_cases hkeys with ⟨d, hd, a, ha, b, hb, δ, hδ, hkeysEq⟩
   have : Fact (P.G₀.order d).Prime := ⟨P.G₀.prime_order d⟩
-  obtain ⟨hm₀v, hm₁v⟩ := hmValid d hd
   obtain ⟨x₀, x₁, hxne, hx₀, hx₁⟩ := hmGt d hd
+  have hm₀v : isElemT (d, m₀ d) = true := hx₀ ▸ hTcomplete d x₀
+  have hm₁v : isElemT (d, m₁ d) = true := hx₁ ▸ hTcomplete d x₁
   have h0 : isCanonicalIdWord (P.G₀.order d) (encNat 0) = true := by
     simpa only [ZMod.val_zero] using isCanonicalIdWord_encNat_val (q := P.G₀.order d) 0
   have haNe := P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d ha
@@ -483,8 +486,8 @@ private theorem eval_bb1ZeroQueryDLogAdversary
   dsimp only
   rw [hdec, hvalid]
   simp only [↓reduceIte, ProbComp.eval_bind]
-  rw [eval_bb1WordIBE_encrypt_of_nonzero P isElemT hTcomplete gen n d haNe hbNe hδNe h0 hmbit hden,
-    PMF.bind_map]
+  rw [eval_bb1WordIBE_encrypt_of_nonzero P isElemT gen n d (hTcomplete d _) haNe hbNe hδNe h0 hmbit
+      hden, PMF.bind_map]
   refine PMF.bind_eq_pure_of_forall_mem_support fun s _ => ?_
   simp only [ProbComp.eval_pure, PMF.pure_bind, List.contains_nil, Bool.not_false, Bool.and_true,
     Function.comp_def, P.GT.smul_encode]
@@ -505,8 +508,6 @@ theorem advantage_bb1ZeroQueryDLogAdversary_eq_one
     {decodeG1Exp : P.G₀.Desc × List Bool → ℕ} (n : ℕ)
     (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
-      isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁) :
     Game.advantage
@@ -519,8 +520,8 @@ theorem advantage_bb1ZeroQueryDLogAdversary_eq_one
         (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁
           decodeG1Exp).toAdaptive.toPrivate true n)) =
       1 := by
-  rw [eval_bb1ZeroQueryDLogAdversary P gen hTcomplete hMPK n hExp hmValid hmGt false,
-    eval_bb1ZeroQueryDLogAdversary P gen hTcomplete hMPK n hExp hmValid hmGt true]
+  rw [eval_bb1ZeroQueryDLogAdversary P gen hTcomplete hMPK n hExp hmGt false,
+    eval_bb1ZeroQueryDLogAdversary P gen hTcomplete hMPK n hExp hmGt true]
   simp [Game.succProbability]
 
 /-- Any concrete resource predicate `Within` admitting `bb1ZeroQueryDLogAdversary` at `(n, r)`
@@ -541,8 +542,6 @@ theorem not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog
       (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁ decodeG1Exp))
     (hExp : ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (hmValid : ∀ d ∈ (ProbComp.eval (gen n)).support,
-      isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁)
     (hε : ε n r < 1) :
@@ -556,7 +555,7 @@ theorem not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog
       Within ε :=
   Game.IndistinguishableWithin.not_of_lt n r
     (bb1ZeroQueryDLogAdversary P.toPairingGroupFamily decodeMPK m₀ m₁ decodeG1Exp) hW (by
-      rwa [advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hTcomplete hMPK n hExp hmValid hmGt])
+      rwa [advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hTcomplete hMPK n hExp hmGt])
 
 /-- Asymptotic selective-ID refutation via `advantage_bb1ZeroQueryDLogAdversary_eq_one`: any
 efficient `G₁` exponent decoder refutes `Encryption.IBESelectiveOn` for `bb1WordIBE`. -/
@@ -576,8 +575,6 @@ theorem not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog
     (hExpPoly : ComputableInPolyTime decodeG1Exp (encProd P.G₀.encDesc encBits) encNat)
     (hExp : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, ∀ s : ZMod (P.G₀.order d),
       (decodeG1Exp (d, P.G₁.encode d (s • P.G₁.generator d)) : ZMod (P.G₀.order d)) = s)
-    (hmValid : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
-      isElemT (d, m₀ d) = true ∧ isElemT (d, m₁ d) = true)
     (hmGt : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support,
       ∃ x₀ x₁ : P.GT.Carrier d, x₀ ≠ x₁ ∧ m₀ d = P.GT.encode d x₀ ∧ m₁ d = P.GT.encode d x₁) :
     ¬ Encryption.IBESelectiveOn (bb1Valid P.toPairingGroupFamily isElemT) encBits
@@ -587,7 +584,6 @@ theorem not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog
     isPPT_bb1ZeroQueryDLogAdversary P.toPairingGroupFamily hMPKpoly hm₀poly hm₁poly hExpPoly
   refine not_negligible_const (c := 1) one_ne_zero ?_
   refine (hSel _ hAdvPPT).congr fun n => ?_
-  exact advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hTcomplete hMPK n (hExp n) (hmValid n)
-    (hmGt n)
+  exact advantage_bb1ZeroQueryDLogAdversary_eq_one P gen hTcomplete hMPK n (hExp n) (hmGt n)
 
 end Cslib.Crypto.BonehBoyenIBE

@@ -335,23 +335,18 @@ example (n : ℕ) (st mpk ct : List Bool) :
     intro _ d _ s
     change (ofBits (encNat (s • (1 : ZMod 11)).val) : ZMod 11) = s
     simp
-  have hmV : ∀ k, ∀ d ∈ (ProbComp.eval (gen11 k)).support,
-      isElem11 (d, encNat 0) = true ∧ isElem11 (d, encNat 1) = true := by
-    intro _ _ _
-    simp only [isElem11]
-    exact ⟨by decide, by decide⟩
   have hmG : ∀ k, ∀ d ∈ (ProbComp.eval (gen11 k)).support,
       ∃ x₀ x₁ : P11.GT.Carrier d, x₀ ≠ x₁ ∧
         encNat 0 = P11.GT.encode d x₀ ∧ encNat 1 = P11.GT.encode d x₁ :=
     fun _ _ _ => ⟨(0 : ZMod 11), (1 : ZMod 11), (by decide : (0 : ZMod 11) ≠ 1), rfl, rfl⟩
   refine ⟨bb1Break11_isPPT, hQ.1, hQ.2,
     advantage_bb1ZeroQueryDLogAdversary_eq_one P11 gen11 isElem11_complete decodeMPK11_eq n
-      (hExp n) (hmV n) (hmG n),
+      (hExp n) (hmG n),
     not_bb1WordIBE_indistinguishableWithin_of_zeroQueryDLog P11 gen11 isElem11_complete
-      decodeMPK11_eq (r := ()) bb1Break11_isPPT (hExp n) (hmV n) (hmG n) (by norm_num),
+      decodeMPK11_eq (r := ()) bb1Break11_isPPT (hExp n) (hmG n) (by norm_num),
     not_ibeSelectiveOn_bb1WordIBE_of_zeroQueryDLog P11 gen11 isElem11_complete
       decodeMPK11_polyTime decodeMPK11_eq (ComputableInPolyTime.const _)
-      (ComputableInPolyTime.const _) decodeG1Exp11_polyTime hExp hmV hmG,
+      (ComputableInPolyTime.const _) decodeG1Exp11_polyTime hExp hmG,
     exists_withinDBDHControl_bb1SelectiveToDBDH P11.toPairingGroupFamily isElem11_polyTime
       bb1Break11_isPPT⟩
 
@@ -645,7 +640,7 @@ example (P : BiDecodablePairingGroupFamily) (isElemT : P.G₀.Desc × List Bool 
     have hmem : ([] : List Bool) ∈ (ProbComp.eval ((bb1WordIBE P isElemT gen n).encrypt
         (bb1MPKWord P.toPairingGroupFamily d a b δ) id.bits (P.GT.encode d x))).support :=
       h ▸ ProbComp.eval_pure ([] : List Bool) ▸ PMF.support_pure _ ▸ Set.mem_singleton _
-    rw [eval_bb1WordIBE_encrypt_of_nonzero P isElemT hTcomplete gen n d ha hb hδ hcan
+    rw [eval_bb1WordIBE_encrypt_of_nonzero P isElemT gen n d (hTcomplete d _) ha hb hδ hcan
       (hTcomplete d x) (by simpa only [ofBits_bits] using hden), PMF.mem_support_map_iff] at hmem
     rcases hmem with ⟨_, -, hsEq⟩
     exact encBB1CT_ne_nil _ _ _ hsEq
@@ -655,10 +650,11 @@ example (P : BiDecodablePairingGroupFamily) (isElemT : P.G₀.Desc × List Bool 
     hEncShift, hEncPad, by rw [hEncShift]; exact hDistNe, by rw [hEncPad]; exact hDistNe,
     bb1WordIBE_decrypt_nil P isElemT gen n sk⟩
 
-/-- Negative regression 4 (zero master exponents excluded from `setup` support and rejected in
-encryption): across every `BiDecodablePairingGroupFamily`, `setup` never emits `a = 0`, `b = 0`,
-or `δ = 0` (nor identity `u₁`, `h₁`, or `T`), and forged public keys with `a = 0`, `b = 0`, or
-`δ = 0` are rejected by both `bb1EncryptWord` and `(bb1WordIBE ...).encrypt`. -/
+/-- Negative regression 4 (zero master exponents excluded from `setup` support and identity public
+keys rejected in encryption): across every `BiDecodablePairingGroupFamily`, `setup` never emits
+`a = 0` or `b = 0`, forged public keys with `a = 0`, `b = 0`, or `δ = 0` are rejected by
+`(bb1WordIBE ...).encrypt`, and identity `u₁`, `h₁`, or `T` components are rejected by
+`bb1EncryptWord`. -/
 example (P : BiDecodablePairingGroupFamily) (isElemT : P.G₀.Desc × List Bool → Bool)
     (gen : ℕ → ProbComp P.G₀.Desc) (n : ℕ) (d : P.G₀.Desc) (a b δ : ℕ) (w m : List Bool) (s : ℕ) :
     (∀ b' δ', (bb1MPKWord P.toPairingGroupFamily d 0 b' δ',
@@ -701,8 +697,9 @@ example (P : BiDecodablePairingGroupFamily) (isElemT : P.G₀.Desc × List Bool 
     (bb1EncryptWord_eq_none_iff P isElemT d _ _ _ w m s).mpr (by simp),
     (bb1EncryptWord_eq_none_iff P isElemT d _ _ _ w m s).mpr (by simp)⟩
 
-/-- Negative regression 5 (`r = 0` master-secret leak and `sk₀ = 0` excluded from `keyGen` support
-and rejected by `decrypt`, alongside malformed `msk` rejection in `keyGen`). -/
+/-- Negative regression 5 (`r = 0` master-secret leak excluded from `keyGen` support, `sk₀ = 0`
+and `sk₁ = 0` rejected by `decrypt`/`bb1DecryptWord`, and malformed `a = 0` `msk` rejected by
+`keyGen`). -/
 example (P : BiDecodablePairingGroupFamily) (isElemT : P.G₀.Desc × List Bool → Bool)
     (gen : ℕ → ProbComp P.G₀.Desc) (n : ℕ) (d : P.G₀.Desc) (a b δ : ℕ)
     (w c₀ c₁ c₂ sk₀ sk₁ : List Bool) :
@@ -762,7 +759,8 @@ example (P : BiDecodablePairingGroupFamily) (isElemT : P.G₀.Desc × List Bool 
     (hb : (b : ZMod (P.G₀.order d)) ≠ 0) :
     bb1EncryptWord P isElemT d u₁ h₁ T w m 0 = none ∧
     bb1EncryptWord P isElemT d u₁ h₁ T w m (P.G₀.order d) = none ∧
-    bb1EncryptWord P isElemT d u₁ h₁ T w m s = none ∧
+    (∀ m', bb1EncryptWord P isElemT d u₁ h₁ T w m' s = none) ∧
+    (∀ T', bb1EncryptWord P isElemT d u₁ h₁ T' w m s = none) ∧
     bb1EncryptWord P isElemT d (P.G₁.encode d (P.G₁.generator d))
       (P.G₁.encode d (-(ofBits w : ZMod (P.G₀.order d)) • P.G₁.generator d))
       (P.GT.encode d (P.GT.generator d)) w (P.GT.encode d x) s = none ∧
@@ -798,7 +796,8 @@ example (P : BiDecodablePairingGroupFamily) (isElemT : P.G₀.Desc × List Bool 
       exact encBB1CT_ne_nil _ _ _ hmem
   refine ⟨(bb1EncryptWord_eq_none_iff P isElemT d u₁ h₁ T w m 0).mpr (by omega),
     (bb1EncryptWord_eq_none_iff P isElemT d u₁ h₁ T w m (P.G₀.order d)).mpr (by omega),
-    (bb1EncryptWord_eq_none_iff P isElemT d u₁ h₁ T w m s).mpr (by simp [hbadT, hbadM]),
+    fun m' => (bb1EncryptWord_eq_none_iff P isElemT d u₁ h₁ T w m' s).mpr (by simp [hbadT]),
+    fun T' => (bb1EncryptWord_eq_none_iff P isElemT d u₁ h₁ T' w m s).mpr (by simp [hbadM]),
     (bb1EncryptWord_eq_none_iff P isElemT d _ _ _ w _ s).mpr (by
       simp [P.G₁.smul_encode, P.G₁.add_encode, neg_smul]),
     (bb1DecryptWord_eq_none_iff P isElemT d sk₀ sk₁ _ c₁ c₂).mpr (by simp),
