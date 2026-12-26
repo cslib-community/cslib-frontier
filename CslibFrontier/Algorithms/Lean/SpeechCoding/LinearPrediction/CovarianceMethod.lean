@@ -173,7 +173,7 @@ section Pitch
 variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
 
 /-- **The pitch predictor**: the error of the prediction `β * s (n - P)`, as a square around the
-optimal factor `β`. If the signal is zero at all times `n - P`, every factor is optimal. -/
+optimal factor. If the signal is zero at all times `n - P`, every factor is optimal. -/
 theorem sum_sub_mul_sq (s : ℤ → K) (N : Finset ℤ) (P : ℤ) (β : K) :
     ∑ n ∈ N, (s n - β * s (n - P)) ^ 2 = sampleCovariance s N 0 0 -
       sampleCovariance s N 0 P ^ 2 / sampleCovariance s N P P +
