@@ -46,10 +46,16 @@ Game 15.1 and Definition 15.3, p. 628; after [BonehDrijversNeven2018], Section 3
 * **Forger input**: uniform strict oracle-PPT word forgers (`PlainWordForger.IsOraclePPT`) receive
   `(1ⁿ, d, pk)` framed via `encKoskWordInput` (matching `bdnForkCoCDHAdversary`, which receives `d`
   in `CoCDHInput.groupParameters`).
-* **Duplicate-free key lists**: `plainWordVerify` (and typed `plainMultiVerify` in `BDN.Wins`)
-  enforces `forged.pks ≠ []` and `forged.pks.Nodup` in addition to canonical `G₁`/`G₀` membership
-  and the pairing equation, whereas the raw algebraic equation `BDN.multiVerify` alone does not
-  check `L ≠ []` or `L.Nodup`.
+* **Nonzero key generation and strictly stronger verifier guards**: `plainWordEufCmaGame` draws
+  nonzero challenge keys via `PrimeOrderGroupFamily.nonzeroSigKeyGen`, and `plainWordVerify` is
+  strictly stronger than typed `plainMultiVerify` in `BDN.Wins`: beyond `forged.pks ≠ []`,
+  `forged.pks.Nodup`, canonical `G₁`/`G₀` membership, and the pairing equation, it rejects identity
+  public keys (`pk = 0`), identity digests (`h = 0`), and identity weighted aggregate keys
+  (`aggKey = 0`), so honest verification requires `h ≠ 0` and `keyAgg ≠ 0` (whereas raw
+  `BDN.multiVerify` does not check `L ≠ []`, `L.Nodup`, or non-identity).
+* **Canonical `H₁` word queries**: `plainWordQuery` and `plainWordHandler` validate canonical `G₁`
+  membership on `H₁` queries and reject malformed `G₁` words with `[]` rather than coercing them to
+  `0`.
 * **Ordered-list `H₁` with full `ZMod q` weights**: `H₁` is keyed by the ordered list of decoded
   `G₁` elements with full `ZMod (P.G₀.order d)` codomain (including `0`), rather than
   [BonehDrijversNeven2018]'s short `l₁`-bit weights or set-keyed hash.
@@ -1597,11 +1603,16 @@ Proved via the certified strict-PPT two-pass Coron + forking co-CDH adversary
 `BDN.succProbability_eufCmaGame_le_coCdh_of_coin`.
 
 Model scope and deviations from [BonehDrijversNeven2018], Section 3.1:
-1. `plainWordVerify` (and typed `plainMultiVerify` in `BDN.Wins`) enforces `forged.pks ≠ []` and
-   `forged.pks.Nodup` (whereas raw `BDN.multiVerify` does not).
-2. `H₁` is keyed by the ordered list of decoded `G₁` elements with full `ZMod (P.G₀.order d)`
+1. `plainWordEufCmaGame` uses nonzero key generation (`PrimeOrderGroupFamily.nonzeroSigKeyGen`),
+   and `plainWordVerify` is strictly stronger than typed `plainMultiVerify` in `BDN.Wins`: beyond
+   `forged.pks ≠ []`, `forged.pks.Nodup`, canonical `G₁`/`G₀` membership, and the pairing equation,
+   it rejects identity public keys (`pk = 0`), identity digests (`h = 0`), and identity weighted
+   aggregate keys (`aggKey = 0`), so honest verification requires `h ≠ 0` and `keyAgg ≠ 0`.
+2. `plainWordQuery` and `plainWordHandler` reject malformed `G₁` words in `H₁` queries with `[]`
+   rather than coercing them to `0`.
+3. `H₁` is keyed by the ordered list of decoded `G₁` elements with full `ZMod (P.G₀.order d)`
    weights (including `0`), rather than short `l₁`-bit weights or set-keyed hashing.
-3. The group description is a deterministic schedule `PMF.pure (description n)` rather than a
+4. The group description is a deterministic schedule `PMF.pure (description n)` rather than a
    randomized group-generation setup algorithm. -/
 theorem CoCDH.plainWordEufCma_bdn (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}

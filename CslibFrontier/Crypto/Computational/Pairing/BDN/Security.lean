@@ -44,6 +44,9 @@ or proof-of-possession multi-signature theorem of [BonehDrijversNeven2018]:
   (`Pairing.BDN.Forking`) are not formalized here.
 * Composing with `CoCDH.eufCma_blsNativeROMScheme` fixes a deterministic polynomial-time sequence
   of group descriptions `description : ℕ → P.G₀.Desc` (`fun n => PMF.pure (description n)`).
+* `koskWordGame` samples nonzero keys via `PrimeOrderGroupFamily.nonzeroSigKeyGen`, and
+  `koskWordVerify` enforces canonical `G₁`/`G₀` encodings, non-identity public keys, digests, and
+  aggregate keys, and canonical nonzero multiplicity and co-signer scalars in `{1, ..., q - 1}`.
 
 `runWith_koskToBlsWord_eq_koskToBls` connects the certified word-level program `koskToBlsWord` to
 the fixed-group typed ROM reduction `Cslib.Crypto.BDN.koskToBls` on every explicit-coin word
@@ -57,8 +60,6 @@ forger and every key in the support of `schnorrSigKeyGen`.
   forgery output `(mult, coSignerSks, msg, sig)`.
 * `Cslib.Crypto.BDN.KoskWordForger`, `Cslib.Crypto.BDN.KoskWordForger.IsOraclePPT`: uniform
   strict oracle-PPT word-level KOSK forger interface over the BLS `Sign`/`H₀` channels.
-* `Cslib.Crypto.BDN.bdnWordKeyGen`: strict-PPT nonzero key generation for word-level BDN
-  multi-signature games (sampling `sk ∈ {1, ..., q - 1}` so `pk ≠ encode₁ 0` on support).
 * `Cslib.Crypto.BDN.koskAggKeyWord`, `Cslib.Crypto.BDN.koskWordVerify`,
   `Cslib.Crypto.BDN.koskFunctionOracle`, `Cslib.Crypto.BDN.koskWordGame`,
   `Cslib.Crypto.BDN.KoskWordUnforgeable`: word-level unweighted KOSK verification and adaptive ROM
@@ -68,24 +69,9 @@ forger and every key in the support of `schnorrSigKeyGen`.
 
 ## Main results
 
-* `Cslib.Crypto.BDN.isPPTOn_bdnWordKeyGen`, `Cslib.Crypto.BDN.eval_bdnWordKeyGen`,
-  `Cslib.Crypto.BDN.mem_support_eval_bdnWordKeyGen`,
-  `Cslib.Crypto.BDN.closeTo_bdnWordKeyGen_schnorrIdealKeyGen`,
-  `Cslib.Crypto.BDN.closeTo_bdnWordKeyGen_schnorrSigKeyGen`: efficiency, support characterization
-  (excluding identity keys), and statistical-closeness bounds for `bdnWordKeyGen`.
-* `Cslib.Crypto.BDN.koskWordVerify_eq_true_iff`, `Cslib.Crypto.BDN.koskWordVerify_honest`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_not_isElem₁`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_pk_zero`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_not_isElem₀_digest`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_digest_zero`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_not_isElem₀_sig`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_mult_eq_zero`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_order_le_mult`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_coSignerSk_eq_zero`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_coSignerSk_ge`,
-  `Cslib.Crypto.BDN.koskWordVerify_eq_false_of_aggKey_zero`: exact characterization, honest
-  correctness, and subgroup/non-identity/scalar-bound rejection theorems for word-level KOSK
-  verification.
+* `Cslib.Crypto.BDN.koskWordVerify_eq_true_iff`, `Cslib.Crypto.BDN.koskWordVerify_honest`: exact
+  characterization and honest correctness for word-level KOSK verification (enforcing canonical
+  subgroup membership, non-identity keys/digests/aggregate keys, and canonical nonzero scalars).
 * `Cslib.Crypto.BDN.isOraclePPT_koskToBlsWord`: uniform strict oracle-PPT certificate for
   `koskToBlsWord`.
 * `Cslib.Crypto.BDN.succProbability_koskWordGame_le_bls`: concrete reduction bound from
@@ -171,74 +157,6 @@ abbrev KoskWordForger (P : PairingGroupFamily) : Type :=
     (mult : ℕ) (coSignerSks : List ℕ) : List Bool :=
   P.G₁.add (d, P.G₁.smul (d, mult, pk),
     P.G₁.smul (d, coSignerSks.sum, P.G₁.encode d (P.G₁.generator d)))
-
-/-- Word-level nonzero key generation for BDN multi-signatures at security parameter `n` and group
-description `d`: samples a nonzero exponent `sk ← P.G₀.sampleNonzeroExp n d` in
-`{1, ..., P.G₀.order d - 1}` and returns
-`(P.G₁.smul (d, sk, P.G₁.encode d (P.G₁.generator d)), (sk % P.G₀.order d).bits)`. Every key pair in
-its support has a canonical nonzero secret scalar `0 < sk < P.G₀.order d` and canonical non-identity
-public key `pk ≠ P.G₁.encode d 0`. -/
-@[expose] noncomputable def bdnWordKeyGen (P : BiDecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) : ProbComp (List Bool × List Bool) := do
-  let sk ← P.G₀.sampleNonzeroExp n d
-  return (P.G₁.smul (d, sk, P.G₁.encode d (P.G₁.generator d)), (sk % P.G₀.order d).bits)
-
-/-- `bdnWordKeyGen` is uniform strict PPT in unary security parameter `n` and group description `d`.
--/
-theorem isPPTOn_bdnWordKeyGen (P : BiDecodablePairingGroupFamily) :
-    IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd encBits encBits)
-      (fun x => bdnWordKeyGen P x.1 x.2) := by
-  have _ := P.G₀.isPPTOn_sampleNonzeroExp (by fun_prop : ComputableInPolyTime Prod.fst
-      (encProd encUnary P.G₀.encDesc) encUnary)
-    (by fun_prop : ComputableInPolyTime Prod.snd (encProd encUnary P.G₀.encDesc) P.G₀.encDesc)
-  realize_ppt [bdnWordKeyGen]
-
-/-- Output distribution of `bdnWordKeyGen`: casting `P.G₀.sampleNonzeroExp n d` into
-`ZMod (P.G₀.order d)` determines the encoded public key `α • g₁` and canonical secret scalar
-`encScalar d α`. -/
-theorem eval_bdnWordKeyGen (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc) :
-    ProbComp.eval (bdnWordKeyGen P n d) =
-      ((ProbComp.eval (P.G₀.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (P.G₀.order d))).map
-        fun α : ZMod (P.G₀.order d) =>
-          (P.G₁.encode d (α • P.G₁.generator d), P.G₁.toFamily.encScalar d α) := by
-  simp only [bdnWordKeyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
-    PMF.pure_bind, Function.comp_def, P.G₁.smul_encode, PrimeOrderGroupFamily.encScalar,
-    Function.Embedding.coeFn_mk, encNat_apply, ZMod.val_natCast]
-
-/-- Every key pair in the support of `bdnWordKeyGen P n d` is a canonical encoding of a nonzero
-secret scalar `α ≠ 0`, so `(P.G₁.encode d 0, [])` never lies in its support. -/
-theorem mem_support_eval_bdnWordKeyGen (P : BiDecodablePairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    {pk sk : List Bool} (hmem : (pk, sk) ∈ (ProbComp.eval (bdnWordKeyGen P n d)).support) :
-    ∃ α : ZMod (P.G₀.order d), α ≠ 0 ∧
-      pk = P.G₁.encode d (α • P.G₁.generator d) ∧ sk = P.G₁.toFamily.encScalar d α := by
-  rw [eval_bdnWordKeyGen, PMF.mem_support_map_iff] at hmem
-  obtain ⟨α, hα, heq⟩ := hmem
-  rw [PMF.mem_support_map_iff] at hα
-  obtain ⟨r, hr, rfl⟩ := hα
-  obtain ⟨hpk, hsk⟩ := Prod.mk.inj heq
-  exact ⟨_, P.G₀.natCast_ne_zero_of_mem_sampleNonzeroExp n d hr, hpk.symm, hsk.symm⟩
-
-/-- `bdnWordKeyGen P n d` is within statistical distance `(P.G₀.order d)⁻¹ + 1 / 2 ^ n` of
-`P.G₁.toFamily.schnorrIdealKeyGen d`. -/
-theorem closeTo_bdnWordKeyGen_schnorrIdealKeyGen (P : BiDecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) :
-    CloseTo (ProbComp.eval (bdnWordKeyGen P n d)) (P.G₁.toFamily.schnorrIdealKeyGen d)
-      (((P.G₀.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0)) := by
-  rw [eval_bdnWordKeyGen, PrimeOrderGroupFamily.schnorrIdealKeyGen]
-  exact ((P.G₀.closeTo_sampleNonzeroExp_uniform n d).symm).map _
-
-/-- `bdnWordKeyGen P n d` is within statistical distance `(P.G₀.order d)⁻¹ + 2 / 2 ^ n` of
-`P.G₁.toFamily.schnorrSigKeyGen n d`. -/
-theorem closeTo_bdnWordKeyGen_schnorrSigKeyGen (P : BiDecodablePairingGroupFamily) (n : ℕ)
-    (d : P.G₀.Desc) :
-    CloseTo (ProbComp.eval (bdnWordKeyGen P n d))
-      (ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d))
-      (((P.G₀.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n : ℝ≥0)) := by
-  refine ((closeTo_bdnWordKeyGen_schnorrIdealKeyGen P n d).trans
-    (P.G₁.toFamily.closeTo_schnorrSigKeyGen n d)).mono (le_of_eq ?_)
-  rw [← ENNReal.coe_add]
-  congr 1
-  ring
 
 /-- Word-level verification of a KOSK unweighted multi-signature output against challenge public
 key `pk` and encoded digest `hWord = encode (H₀(out.msg))`: checks canonical non-identity `G₁`
@@ -468,14 +386,15 @@ theorem koskWordVerify_eq_false_of_aggKey_zero (P : BiDecodablePairingGroupFamil
 
 /-- Adaptive word-level ROM KOSK unweighted multi-signature game (intermediate model step after
 [Boldyreva2003]; proof-of-possession registration/verification and plain-public-key forking from
-[BonehDrijversNeven2018] are not formalized here): samples nonzero keys via `bdnWordKeyGen` at
-`description n`, runs `A` with `Sign` and `H₀` via `koskFunctionOracle`, evaluates `H₀(out.msg)`,
-and accepts iff `koskWordVerify` accepts and `out.msg` was never queried to `Sign`. -/
+[BonehDrijversNeven2018] are not formalized here): samples nonzero keys via
+`P.G₁.toFamily.nonzeroSigKeyGen` at `description n`, runs `A` with `Sign` and `H₀` via
+`koskFunctionOracle`, evaluates `H₀(out.msg)`, and accepts iff `koskWordVerify` accepts and
+`out.msg` was never queried to `Sign`. -/
 @[expose] noncomputable def koskWordGame (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     (A : KoskWordForger P.toPairingGroupFamily) (n : ℕ) : Game := do
   let d := description n
-  let (pk, sk) ← ProbComp.eval (bdnWordKeyGen P n d)
+  let (pk, sk) ← ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)
   let (out, (cache, signed)) ←
     ProbOracleComp.runWith (koskFunctionOracle P.toDecodablePairingGroupFamily n d sk)
       (A n d pk) ([], [])
@@ -782,11 +701,22 @@ private theorem koskWordVerify_extract_eq (P : BiDecodablePairingGroupFamily) (d
   rw [hdecSig, Option.getD_some, P.pairEncoded_encode, P.pairEncoded_encode,
     (koskExtract_verify (P.pair d) (P.G₁.generator d) (List.Perm.refl _) hm hver).symm]
 
+private theorem closeTo_nonzeroSigKeyGen_schnorrSigKeyGen (F : PrimeOrderGroupFamily) (n : ℕ)
+    (d : F.Desc) :
+    CloseTo (ProbComp.eval (F.nonzeroSigKeyGen n d))
+      (ProbComp.eval (F.schnorrSigKeyGen n d))
+      (((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n : ℝ≥0)) := by
+  refine ((F.closeTo_nonzeroSigKeyGen_uniform n d).trans
+    (F.closeTo_schnorrSigKeyGen n d)).mono (le_of_eq ?_)
+  rw [← ENNReal.coe_add]
+  congr 1
+  ring
+
 /-- **Concrete reduction from word-level KOSK unforgeability to native BLS EUF-CMA**: for every
 `BiDecodablePairingGroupFamily`, description schedule `description`, word-level KOSK forger `A`,
 and security parameter `n`, `koskWordGame` wins with probability at most `wordEufCmaGame` of
 `koskToBlsWord` against `P.blsNativeROMScheme`, plus `(P.G₀.order (description n))⁻¹ + 2 / 2 ^ n`
-key-generation distance between `bdnWordKeyGen` and `schnorrSigKeyGen`. -/
+key-generation distance between `P.G₁.toFamily.nonzeroSigKeyGen` and `schnorrSigKeyGen`. -/
 theorem succProbability_koskWordGame_le_bls (P : BiDecodablePairingGroupFamily)
     (description : ℕ → P.G₀.Desc) [∀ n, Fintype (P.G₀.Carrier (description n))]
     (A : KoskWordForger P.toPairingGroupFamily) (n : ℕ) :
@@ -806,7 +736,7 @@ theorem succProbability_koskWordGame_le_bls (P : BiDecodablePairingGroupFamily)
   have hclose : CloseTo (koskWordGame P description A n)
       ((ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)).bind body)
       (((P.G₀.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n : ℝ≥0)) :=
-    (closeTo_bdnWordKeyGen_schnorrSigKeyGen P n d).bind_left body
+    (closeTo_nonzeroSigKeyGen_schnorrSigKeyGen P.G₁.toFamily n d).bind_left body
   have hmono :
       Game.succProbability ((ProbComp.eval (P.G₁.toFamily.schnorrSigKeyGen n d)).bind body) ≤
       Game.succProbability (wordEufCmaGame
@@ -869,7 +799,12 @@ Deviations from full multi-signature security in [BonehDrijversNeven2018]:
 1. **KOSK model without PoP:** the forger outputs co-signer secret keys directly; proof-of-
    possession registration/verification and plain-public-key forking are not formalized here.
 2. **Deterministic description family:** composing with `CoCDH.eufCma_blsNativeROMScheme` fixes a
-   deterministic polynomial-time sequence `description` (`PMF.pure (description n)`). -/
+   deterministic polynomial-time sequence `description` (`PMF.pure (description n)`).
+3. **Hardened verifier guards and nonzero key generation:** `koskWordGame` samples nonzero challenge
+   keys via `PrimeOrderGroupFamily.nonzeroSigKeyGen`, and `koskWordVerify` enforces canonical
+   `G₁`/`G₀` encodings, non-identity public keys (`pk ≠ 0`), digests (`h ≠ 0`), and aggregate keys
+   (`aggKey ≠ 0`), as well as canonical nonzero multiplicity and co-signer scalars in
+   `{1, ..., P.G₀.order d - 1}`. -/
 theorem CoCDH.koskWordUnforgeable (P : BiDecodablePairingGroupFamily)
     {description : ℕ → P.G₀.Desc}
     [∀ n, Fintype (P.G₀.Carrier (description n))]

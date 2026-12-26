@@ -247,10 +247,11 @@ theorem succProbability_koskWordGame_genSig_eq (P : BiDecodablePairingGroupFamil
       PMF.pure (koskWordVerify P d keys.1 (P.G₀.encode d hStar.1)
           ⟨1, [], [], P.G₀.encode d (P.G₀.generator d)⟩ &&
         !([] : List (List Bool)).contains ([] : List Bool))
-  have hconst : ∀ keys ∈ (ProbComp.eval (bdnWordKeyGen P n d)).support,
+  have hconst : ∀ keys ∈ (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).support,
       f keys true = (P.G₀.order d : ℝ≥0∞)⁻¹ := by
     rintro ⟨pk, sk⟩ hkeys
-    obtain ⟨α, hα, rfl, _⟩ := mem_support_eval_bdnWordKeyGen P n d hkeys
+    obtain ⟨(α : ZMod (P.G₀.order d)), hα, rfl, _⟩ :=
+      P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hkeys
     dsimp only [f]
     rw [show ROMSignature.oracle (P.G₀.Carrier d) ([] : List Bool) [] =
         (ROMSignature.oracle (P.G₀.Carrier d) ([] : List Bool)).run [] from rfl,
@@ -269,12 +270,12 @@ theorem succProbability_koskWordGame_genSig_eq (P : BiDecodablePairingGroupFamil
       (P.G₀.order d : ℝ≥0∞)⁻¹ := by
     simp only [koskWordGame, koskGenSigWordForger, ProbOracleComp.runWith_pure,
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-    change ((ProbComp.eval (bdnWordKeyGen P n d)).bind f) true = _
+    change ((ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).bind f) true = _
     rw [PMF.bind_apply]
-    have hsum : ∑' a, (ProbComp.eval (bdnWordKeyGen P n d)) a * f a true =
-        ∑' a, (ProbComp.eval (bdnWordKeyGen P n d)) a *
+    have hsum : ∑' a, (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)) a * f a true =
+        ∑' a, (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)) a *
           (P.G₀.order d : ℝ≥0∞)⁻¹ := tsum_congr fun a => by
-      by_cases ha : a ∈ (ProbComp.eval (bdnWordKeyGen P n d)).support
+      by_cases ha : a ∈ (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).support
       · rw [hconst a ha]
       · rw [PMF.mem_support_iff, not_not] at ha
         simp only [ha, zero_mul]

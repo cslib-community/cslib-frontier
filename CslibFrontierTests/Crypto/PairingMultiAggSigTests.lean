@@ -700,12 +700,12 @@ example (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
       simp only [koskAggKeyWord, List.sum_cons, List.sum_nil, add_zero, P.G₁.smul_encode,
         P.G₁.add_encode, ZMod.natCast_zmod_val, neg_smul, mul_smul, add_neg_cancel])⟩
 
-/-- Universal `bdnWordKeyGen` efficiency, completeness, and `koskWordGame` / `koskWordVerify`
-alignment checks across every `BiDecodablePairingGroupFamily`:
-1. `bdnWordKeyGen` is uniform strict PPT (`isPPTOn_bdnWordKeyGen`).
-2. `(P.G₁.encode d 0, [])` never lies in the support of `bdnWordKeyGen`.
-3. Every `(pk, sk)` in `bdnWordKeyGen` support has `pk ≠ P.G₁.encode d 0` and signs every nonzero
-   digest `h` into a signature accepted by `koskWordVerify`.
+/-- Universal `PrimeOrderGroupFamily.nonzeroSigKeyGen` efficiency, completeness, and
+`koskWordGame` / `koskWordVerify` alignment checks across every `BiDecodablePairingGroupFamily`:
+1. `P.G₁.toFamily.nonzeroSigKeyGen` is uniform strict PPT (`isPPTOn_nonzeroSigKeyGen`).
+2. `(P.G₁.encode d 0, [])` never lies in the support of `P.G₁.toFamily.nonzeroSigKeyGen`.
+3. Every `(pk, sk)` in `P.G₁.toFamily.nonzeroSigKeyGen` support has `pk ≠ P.G₁.encode d 0` and
+   signs every nonzero digest `h` into a signature accepted by `koskWordVerify`.
 4. Both the 0-query non-canonical output `⟨q + 1, [q], msg, encode₀ 0⟩` and the 0-query zero
    signature `⟨1, [], msg, encode₀ 0⟩` achieve `Game.succProbability = 0` in `koskWordGame`. -/
 example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
@@ -714,9 +714,9 @@ example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     let d := description n
     IsPPTOn (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary P.G₀.encDesc)
         (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encBits Turing.MultiTapeTM.encBits)
-        (fun x => bdnWordKeyGen P x.1 x.2) ∧
-      (P.G₁.encode d 0, []) ∉ (ProbComp.eval (bdnWordKeyGen P n d)).support ∧
-      (∀ pk sk, (pk, sk) ∈ (ProbComp.eval (bdnWordKeyGen P n d)).support →
+        (fun x => P.G₁.toFamily.nonzeroSigKeyGen x.1 x.2) ∧
+      (P.G₁.encode d 0, []) ∉ (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).support ∧
+      (∀ pk sk, (pk, sk) ∈ (ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)).support →
         pk ≠ P.G₁.encode d 0 ∧
         koskWordVerify P d pk (P.G₀.encode d h)
           ⟨1, [], msg, P.G₀.smul (d, Turing.MultiTapeTM.ofBits sk, P.G₀.encode d h)⟩ = true) ∧
@@ -725,11 +725,11 @@ example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
       Game.succProbability (koskWordGame P description
         (fun _ d' _ => pure ⟨1, [], msg, P.G₀.encode d' 0⟩) n) = 0 := by
   intro d
-  refine ⟨isPPTOn_bdnWordKeyGen P, fun hmem => ?_, fun pk sk hmem => ?_, ?_, ?_⟩
-  · obtain ⟨α, hα, hpk, _⟩ := mem_support_eval_bdnWordKeyGen P n d hmem
+  refine ⟨P.G₁.toFamily.isPPTOn_nonzeroSigKeyGen, fun hmem => ?_, fun pk sk hmem => ?_, ?_, ?_⟩
+  · obtain ⟨α, hα, hpk, _⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hmem
     exact hα (P.G₁.toFamily.smul_generator_injective d
       (by simpa only [zero_smul] using P.G₁.encode_injective d hpk.symm))
-  · obtain ⟨α, hα, rfl, rfl⟩ := mem_support_eval_bdnWordKeyGen P n d hmem
+  · obtain ⟨α, hα, rfl, rfl⟩ := P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hmem
     have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
     have hof : (Turing.MultiTapeTM.ofBits (P.G₁.toFamily.encScalar d α) :
         ZMod (P.G₀.order d)) = α := by
@@ -751,7 +751,8 @@ example (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
       PMF.monad_pure_eq_pure, PMF.pure_bind]
     refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys =>
       Probability.PMF.bind_eq_pure_of_forall_mem_support fun hStar _ => ?_
-    obtain ⟨α, hα, hpk, _⟩ := mem_support_eval_bdnWordKeyGen P n d hkeys
+    obtain ⟨(α : ZMod (P.G₀.order d)), (hα : α ≠ 0), hpk, _⟩ :=
+      P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hkeys
     rw [hpk]
     have hf : koskWordVerify P d (P.G₁.encode d (α • P.G₁.generator d)) (P.G₀.encode d hStar.1)
         ⟨1, [], msg, P.G₀.encode d 0⟩ = false := Bool.eq_false_iff.mpr fun ht => by
@@ -1112,7 +1113,8 @@ private theorem inv_order_sq_le_succProbability_plainWordEufCmaGame_genSig
   simp only [plainWordEufCmaGame, plainGenSigWordForger, ProbOracleComp.runWith_pure,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
   refine Probability.PMF.le_bind_apply_on_support _ fun keys hkeys => ?_
-  obtain ⟨α, hα, hpk, _⟩ := mem_support_eval_bdnWordKeyGen P n d hkeys
+  obtain ⟨(α : ZMod (P.G₀.order d)), hα, hpk, _⟩ :=
+    P.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hkeys
   rw [hpk, run_oracle_of_lookup_eq_none (q := ([] : List Bool)) (cache := []) rfl]
   simp only [List.map_cons, List.map_nil, P.decode₁_encode, Option.getD_some,
     run_oracle_of_lookup_eq_none (q := [α • P.G₁.generator d]) (cache := []) rfl,
@@ -1265,7 +1267,7 @@ private theorem quarter_le_succProbability_plainWordEufCmaGame_break (n : ℕ) (
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   refine Probability.PMF.le_bind_apply_on_support _ fun keys hkeys => ?_
   obtain ⟨α, hα, hpk, _⟩ :=
-    mem_support_eval_bdnWordKeyGen biDecodablePrimePairing n d hkeys
+    biDecodablePrimePairing.G₁.toFamily.mem_support_eval_nonzeroSigKeyGen n d hkeys
   rw [hpk]
   have hdecReq : ∀ p, (Turing.MultiTapeTM.Decoder.bits.pair
       Turing.MultiTapeTM.Decoder.bits.list).decode

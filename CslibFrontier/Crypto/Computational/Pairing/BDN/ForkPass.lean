@@ -44,13 +44,13 @@ law equality connecting `bdnForkCoCDHAdversary` to `BDN.forkCoCDHReduction` and 
 
 This is an unregistered intermediate model step after [BonehDrijversNeven2018], Section 3.1:
 
-* **Duplicate-free non-identity key lists and canonical digests**: `plainWordVerify` (strengthening
-  `plainMultiVerify` in `BDN.Wins`) requires `forged.pks` to be non-empty, duplicate-free, and
-  consisting of canonical non-identity `G₁` encodings (`isElem₁` and `≠ encode₁ 0`), the digest
-  `hWord` to be a canonical non-identity `G₀` encoding (`isElem₀` and `≠ encode₀ 0`), `forged.sig`
-  to be a canonical `G₀` encoding, and the weighted aggregate key `plainWordAggKey` to be
-  non-identity (`≠ encode₁ 0`), in addition to the pairing equation (whereas the raw algebraic
-  equation `BDN.multiVerify` does not check `L ≠ []`, `L.Nodup`, or non-identity).
+* **Nonzero key generation and strictly stronger verifier guards**: `plainWordEufCmaGame` draws
+  nonzero challenge keys via `PrimeOrderGroupFamily.nonzeroSigKeyGen`, and `plainWordVerify` is
+  strictly stronger than typed `plainMultiVerify` in `BDN.Wins`: beyond `forged.pks ≠ []`,
+  `forged.pks.Nodup`, canonical `G₁`/`G₀` membership (`isElem₁`/`isElem₀`), and the pairing
+  equation, it rejects identity public keys (`pk = 0`), identity digests (`h = 0`), and identity
+  weighted aggregate keys (`aggKey = 0`), so honest verification requires `h ≠ 0` and `keyAgg ≠ 0`
+  (whereas raw `BDN.multiVerify` does not check `L ≠ []`, `L.Nodup`, or non-identity).
 * **Canonical `H₁` word queries**: `plainWordQuery` and `plainWordHandler` validate canonical `G₁`
   membership on both the target key and key list before querying `H₁`, rejecting malformed words
   with `[]` rather than coercing them to `0`.
@@ -80,15 +80,9 @@ This is an unregistered intermediate model step after [BonehDrijversNeven2018], 
 ## Main results
 
 * `Cslib.Crypto.BDN.plainWordVerify_eq_true_iff`, `Cslib.Crypto.BDN.plainWordVerify_honest`,
-  `Cslib.Crypto.BDN.plainWordVerify_eq_false_of_not_isElem₁`,
-  `Cslib.Crypto.BDN.plainWordVerify_eq_false_of_mem_pk_zero`,
-  `Cslib.Crypto.BDN.plainWordVerify_eq_false_of_not_isElem₀_digest`,
-  `Cslib.Crypto.BDN.plainWordVerify_eq_false_of_digest_zero`,
-  `Cslib.Crypto.BDN.plainWordVerify_eq_false_of_not_isElem₀_sig`,
-  `Cslib.Crypto.BDN.plainWordVerify_eq_false_of_aggKey_zero`,
   `Cslib.Crypto.BDN.plainWordQuery_eq_pure_nil_of_not_isElem₁`: exact characterization, honest
-  correctness, and subgroup/non-identity/malformed-query rejection guarantees for
-  `plainWordVerify` and `plainWordQuery`.
+  correctness, and malformed-`H₁`-query rejection guarantees for `plainWordVerify` and
+  `plainWordQuery`.
 * `Cslib.Crypto.BDN.isPPT_bdnForkCoCDHAdversary`: uniform strict-PPT certificate for
   `bdnForkCoCDHAdversary`.
 
@@ -381,7 +375,7 @@ signing key word `sk` and shared lazy uniform random oracles `H₀` and `H₁`. 
       | _, _ => return ([], st)
 
 /-- Word-level plain-public-key BDN multi-signature EUF-CMA game in the random-oracle model:
-samples nonzero `(pk, sk)` via `bdnWordKeyGen P n d`, runs `forger d pk`
+samples nonzero `(pk, sk)` via `P.G₁.toFamily.nonzeroSigKeyGen n d`, runs `forger d pk`
 against `plainWordHandler`, evaluates `H₀(forged.msg)` and `H₁(forged.pks)` on the same caches,
 and accepts iff `pk ∈ forged.pks`, `forged.msg` was never signed, and `plainWordVerify` accepts
 `forged` (enforcing non-empty duplicate-free canonical non-identity `G₁` keys, canonical
@@ -390,7 +384,7 @@ equation). -/
 @[expose] noncomputable def plainWordEufCmaGame (P : BiDecodablePairingGroupFamily) (n : ℕ)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] [Fintype (P.G₁.Carrier d)]
     (forger : P.G₀.Desc → List Bool → FunctionOracleComp Bool WordPlainForgery) : Game := do
-  let (pk, sk) ← ProbComp.eval (bdnWordKeyGen P n d)
+  let (pk, sk) ← ProbComp.eval (P.G₁.toFamily.nonzeroSigKeyGen n d)
   let (forged, st) ← ProbOracleComp.runWith (plainWordHandler P d sk) (forger d pk) ⟨[], [], []⟩
   let (hStar, _) ← (ROMSignature.oracle (P.G₀.Carrier d) forged.msg).run st.tab₀
   let typedPks := forged.pks.map fun w => (P.decode₁ d w).getD 0
@@ -403,9 +397,14 @@ equation). -/
 random-oracle model against uniform strict oracle-PPT forgers receiving `(1ⁿ, d, pk)`
 (`PlainWordForger.IsOraclePPT`, framed via `encKoskWordInput`), over a deterministic per-parameter
 group schedule `description`. Unregistered intermediate step after [BonehDrijversNeven2018],
-Section 3.1: `plainWordVerify` enforces `forged.pks ≠ []` and `forged.pks.Nodup`, `H₁` is keyed by
-the ordered list of decoded `G₁` elements with full `ZMod (P.G₀.order d)` weights (including `0`),
-and `description` is deterministic rather than sampled by a randomized setup algorithm. -/
+Section 3.1: `plainWordEufCmaGame` uses nonzero key generation
+(`PrimeOrderGroupFamily.nonzeroSigKeyGen`), `plainWordVerify` is strictly stronger than typed
+`plainMultiVerify` in `BDN.Wins` (beyond `forged.pks ≠ []`, `forged.pks.Nodup`, and canonical
+`G₁`/`G₀` membership, it rejects identity public keys `pk = 0`, identity digests `h = 0`, and
+identity aggregate keys `aggKey = 0`, so honest verification requires `h ≠ 0` and `keyAgg ≠ 0`),
+`plainWordHandler` rejects malformed `G₁` words in `H₁` queries with `[]`, `H₁` is keyed by the
+ordered list of decoded `G₁` elements with full `ZMod (P.G₀.order d)` weights (including `0`), and
+`description` is deterministic rather than sampled by a randomized setup algorithm. -/
 @[expose] def PlainWordEUFCMA (P : BiDecodablePairingGroupFamily) (description : ℕ → P.G₀.Desc)
     [∀ n, Fintype (P.G₀.Carrier (description n))] [∀ n, Fintype (P.G₁.Carrier (description n))] :
     Prop :=
@@ -545,7 +544,7 @@ theorem succProbability_plainWordEufCmaGame_le_eufCmaGame
       plainWordVerify P d wStar (P.G₀.encode d hStar) f
   have hclose : CloseTo (plainWordEufCmaGame P n d (A n))
       ((P.G₁.toFamily.schnorrIdealKeyGen d).bind body) _ :=
-    (closeTo_bdnWordKeyGen_schnorrIdealKeyGen P n d).bind_left body
+    (P.G₁.toFamily.closeTo_nonzeroSigKeyGen_uniform n d).bind_left body
   have hideal : Game.succProbability ((P.G₁.toFamily.schnorrIdealKeyGen d).bind body) ≤
       Game.succProbability (eufCmaGame P.toPairingGroupFamily d
         (savedCoinPlainForger P d machine c e keyC keyD n)) := by
