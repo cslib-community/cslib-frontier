@@ -150,7 +150,8 @@ private dec_structure encOTBoolState otBoolStateDecoder : OTState Bool where
   delivered : Decoder.bool,
   aborted : Decoder.bool
 
-private theorem finite_otBoolState : Finite (OTState Bool) := by
+/-- `OTState Bool` is finite. -/
+theorem finite_otBoolState : Finite (OTState Bool) := by
   have : Finite (OTMessages Bool) := Finite.of_equiv (Bool × Bool)
     ⟨fun p => ⟨p.1, p.2⟩, fun m => (m.m₀, m.m₁), fun ⟨_, _⟩ => rfl, fun ⟨_, _⟩ => rfl⟩
   exact Finite.of_equiv (Option (OTMessages Bool) × Option Bool × Bool × Bool)

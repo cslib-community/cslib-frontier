@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Nat
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Protocol
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT.Ports
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionWrap
 import CslibFrontier.Tactic.EncLen
@@ -32,6 +33,9 @@ model (`UC.WordInterface`, `UC.PPT.DynamicMultiSessionWrap`).
   `StringOTNetR`.
 * `Cslib.Crypto.Protocols.UC.stringOTRealNetPort`: composed dynamic-SID network word port
   `WordPort.dynNet Decoder.nat stringOTNetPort fotBoolIdealNetPort` matching `stringOTProtocol`.
+* `Cslib.Crypto.Protocols.UC.stringOTRoutedNetPort`: statically routed real-world network word port
+  `WordPort.sum (WordPort.party fotBitsIn) stringOTRealNetPort` matching `dummyAdversary` and
+  `stringOTSimWord`.
 
 ## Main results
 
@@ -90,6 +94,16 @@ combining `stringOTNetPort` with dynamically indexed `fotBoolIdealNetPort` sessi
     WordPort (DynNetQ ℕ StringOTNetQ (RoutedNetQ 2 (OTInput Bool) OTBackdoor))
       (StringOTNetR ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply) :=
   WordPort.dynNet Decoder.nat stringOTNetPort fotBoolIdealNetPort
+
+/-- Certified statically routed real-world network word port for `stringOTProtocol`, combining
+corrupted-party `fotBitsIn` traffic with `stringOTRealNetPort` (definitionally equal to
+`WordPort.sum fotFixedLenPartyPort stringOTRealNetPort`). -/
+@[expose] noncomputable def stringOTRoutedNetPort :
+    WordPort (RoutedNetQ 2 (OTInput (List Bool))
+        (DynNetQ ℕ StringOTNetQ (RoutedNetQ 2 (OTInput Bool) OTBackdoor)))
+      (RoutedNetR (OTOutput (List Bool))
+        (StringOTNetR ⊕ RoutedNetR (OTOutput Bool) OTBackdoorReply)) :=
+  WordPort.sum (WordPort.party fotBitsIn) stringOTRealNetPort
 
 /-! ### Exact encoding lengths -/
 

@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimCore
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.LinAlg
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
@@ -57,10 +58,6 @@ namespace Cslib.Crypto.Protocols.UC.StringOTSimWord.Internal
 open Turing.MultiTapeTM
 open Cslib.Crypto.Protocols.UC
 
-/-- Framed binary encoding and total decoder for `StringOTCipher`. -/
-dec_structure encSimCipher simCipherDecoder : StringOTCipher where
-  seed0 : Decoder.bits, seed1 : Decoder.bits, ct0 : Decoder.bits, ct1 : Decoder.bits
-
 /-- Framed binary encoding and total decoder for `OTState Bool`. -/
 dec_structure encSimOTState simOTStateDecoder : OTState Bool where
   senderMsgs : (Decoder.option otBoolMsgsDecoder),
@@ -108,8 +105,8 @@ structure StringOTSimWordState : Type where
 /-- Framed binary encoding and total decoder for `StringOTSimWordState`. -/
 dec_structure encStringOTSimWordState stringOTSimWordStateDecoder : StringOTSimWordState where
   sub : (Decoder.list (Decoder.nat.pair simOTStateDecoder)),
-  sentCipher : (Decoder.option simCipherDecoder),
-  recvCipher : (Decoder.option simCipherDecoder),
+  sentCipher : (Decoder.option stringOTCipherDecoder),
+  recvCipher : (Decoder.option stringOTCipherDecoder),
   recvFromSent : Decoder.bool,
   outerAborted : Decoder.bool,
   idealDelivered : Decoder.bool,
