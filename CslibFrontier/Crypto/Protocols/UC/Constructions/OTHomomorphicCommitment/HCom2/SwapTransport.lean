@@ -7,8 +7,9 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.Core
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState
 public import CslibFrontier.Crypto.Protocols.UC.PPT.SwapTransport
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.Core
 
 /-!
 # Uniform Strict-PPT Party-Swap Transport for `fHComWord`
@@ -24,7 +25,8 @@ zero-hardness-assumption boundary of `UC.PPT.SwapTransport` and `HCom2.Core` (no
 interactive Turing machine UC [Canetti2020] is claimed):
 
 * `hCom0_embedPair_dummyWitness` returns a `Computational.Witness` over `Profile.all` for
-  `dummyAdversary` paired with `pairSwapSim S₀`, accepting any dummy-adversary witness with
+  `dummyAdversary` paired with `embedDummySim (1 : Fin 2) (0 : Fin 2) _ S₀`, accepting any
+  dummy-adversary witness with
   unconstrained testers (`tester := fun _ _ _ => True`) and uncapped `Profile.all` target (#10521),
   including `Cslib.Crypto.Protocols.UC.hComWordDummyWitness` (`HCom.WordRealize`) and `Profile.all`
   witnesses.
@@ -48,9 +50,10 @@ interactive Turing machine UC [Canetti2020] is claimed):
 
 ## References
 
-* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4: UC realization and
-  symmetry in the hybrid model; adapted here to this library's static-corruption pull-based
-  word-port framework.
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4: UC protocol execution,
+  UC emulation, and dummy-adversary completeness, instantiated here in this library's
+  static-corruption pull-based word-port framework. The `embedPair 1 0` party-swap transport is
+  original library infrastructure.
 -/
 
 public section
@@ -62,7 +65,7 @@ open Cslib.Crypto
 /-- Transports a dummy-adversary `Computational.Witness` for `fHComWord 0 cap` (over any adversary
 predicate `srcAdv` with unconstrained testers and uncapped `Profile.all` target `#10521`) to a
 `Computational.Witness` for `fHComWord 1 cap` on `π₀.embedPair 1 0 _` with simulator
-`pairSwapSim S₀`. -/
+`embedDummySim (1 : Fin 2) (0 : Fin 2) _ S₀`. -/
 theorem hCom0_embedPair_dummyWitness {NQ NR : Type} (subNet : WordPort NQ NR) (cap : ℕ → ℕ)
     {srcAdv : ExecAdversary 2 HComInput HComOutput NQ NR
       (RoutedNetQ 2 HComInput NQ) (RoutedNetR HComOutput NR) → Prop}
@@ -77,7 +80,7 @@ theorem hCom0_embedPair_dummyWitness {NQ NR : Type} (subNet : WordPort NQ NR) (c
       (Computational.Profile.all (hcomPartyPort.sum subNet))
       (Computational.Profile.all (hcomPartyPort.sum hcomBackPort))
       (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) (fHComWord 1 cap).toProtocol
-      (dummyAdversary 2 _ _) (pairSwapSim S₀) := by
+      (dummyAdversary 2 _ _) (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) S₀) := by
   rw [← fHComWord_toProtocol_embedPair_swap cap]
   exact embedPair_swap_dummyWitness hcomIn subNet hcomBackPort π₀
     (fHComWord 0 cap).toProtocol S₀ hw

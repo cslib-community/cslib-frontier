@@ -36,8 +36,6 @@ model; no equivalence with interactive Turing machine UC [Canetti2020] is claime
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.PPTCertificate.stateless`: zero-growth certificate for a stateless
-  (`PUnit`-state) machine family.
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.ofDecoder`: certificate for a decoder-backed protocol
   machine.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded`: polynomial-in-request reply and state-growth bound.
@@ -344,27 +342,6 @@ theorem computable_pairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
       (encFinite (Finset (Fin n))) (encFinite (Finset (Fin 2))) := .of_finite _
   realize_ppt [pairParam]
 
-/-- `PPTCertificate` with zero state growth for a stateless (`PUnit`-state) machine family. -/
-@[expose] noncomputable def PPTCertificate.stateless {n : ℕ} {ιI ιE : Type}
-    {I : ιI → Type} {E : ιE → Type} {iI : WordInterface I} {iE : WordInterface E}
-    {act : ℕ → Finset (Fin n) → (q : ιE) → StateT PUnit (ProbOracleComp I) (E q)}
-    (h : IsOraclePPTOn (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits)
-      (encProd encBits encBits) fun x => wordHandle (fun κ C => ⟨PUnit, pure .unit, act κ C⟩)
-        iI iE (fun _ _ => punitWordCodec) x.1 x.2.1 x.2.2) :
-    PPTCertificate (fun κ C => ⟨PUnit, pure .unit, act κ C⟩) iI iE where
-  codec _ _ := punitWordCodec
-  init := (isPPTOn_iff_encoded.mp (by realize_ppt : ComputableInPolyTime
-    (fun _ : PPTParam n => ([] : List Bool)) (encPPTParam n) encBits).isPPTOn).congr
-      fun _ => rfl
-  handle := h
-  normalize := by realize_ppt [punitWordCodec]
-  growth _ _ := 0
-  growth_poly := PolyBounded.const 0
-  preserve _ _ _ _ hresult := by
-    dsimp only [wordHandle] at hresult
-    supp_cases hresult
-    exact le_rfl
-
 /-- Decode an `n`-party query word over `WordPort.party inPort` and re-encode it for the embedded
 two-party role returned by `pairIndex p0 p1 hne` (or `[]` outside `{p0, p1}`). -/
 @[expose] def remapPartyWord {n : ℕ} [NeZero n] {In Out : Type} (inPort : WordPort In Out)
@@ -401,9 +378,7 @@ theorem length_partyQuery_two_le {n : ℕ} [NeZero n] {In Out : Type}
     (encProd (encFinEnum (Fin n)) inPort.query (i, x)).length + 2
   enc_len [encFinEnum_fin_apply]
 
-/-- Composing a `PolyBounded` function on `encProd eB encBits` with polytime maps on both factors
-remains `PolyBounded` on `encProd eA encBits`. -/
-theorem polyBounded_comp_prod {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
+private theorem polyBounded_comp_prod {α β : Type} {eA : α ↪ List Bool} {eB : β ↪ List Bool}
     {g : β → List Bool → ℕ}
     (hg : PolyBounded (fun x : β × List Bool => (encProd eB encBits x).length)
       (fun x => g x.1 x.2))

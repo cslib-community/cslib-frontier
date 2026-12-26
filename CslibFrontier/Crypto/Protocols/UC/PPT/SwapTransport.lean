@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Computational
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PairEmbed
-import CslibFrontier.Crypto.Protocols.UC.LinkingConcrete
 import CslibFrontier.Crypto.Protocols.UC.Machine.Simulate
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -20,7 +20,9 @@ import CslibFrontier.Tactic.RealizePPT
 
 Constructs and certifies uniform strict-PPT two-party swap transport across `Protocol.embedPair 1 0`
 over any party port `WordPort.party inPort` (`inPort : WordPort In Out`), reusing the pairwise
-routing helpers of `PairEmbed` and `PPT.StepBounds` (#1212).
+routing, dummy-simulator, and environment-restriction helpers of `PairEmbed`, the port-map and
+certified-step combinators of `PPT.Wrappers`, and the word-remapping helpers of `PPT.StepBounds`
+(#1212).
 
 ## Model boundary
 
@@ -28,71 +30,57 @@ Every result holds in this library's two-party, static-corruption, pull-based, u
 word-port UC model (`Computational`, `PPT`, `PPT.Composition`), with zero computational hardness
 assumptions (no equivalence with interactive Turing machine UC [Canetti2020] is claimed):
 
-* `pairSwapSim` and `pairSwapAdv` permute static corruption sets via `pairCorrupt 1 0 _` and
-  translate routed network calls via `embedRoutedNetQ 1 0 _`; `pairSwapAdv` preserves both
-  `Adversary.IsPPT` (`pairSwapAdv_isPPT`) and `SteadyAdversaryAdmissible`
-  (`steadyAdversaryAdmissible_pairSwapAdv`, scaling the per-activation request-cost budget by `3`
-  via `length_partyQuery_two_le`).
-* Internal execution equivalences establish exact `0`-error identity of evaluated output
-  distributions across `embedPair 1 0` without hardness assumptions.
+* Dummy-adversary transport reuses `embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide)` and
+  `restrictPairEnv (1 : Fin 2) (0 : Fin 2) (by decide)` from `PairEmbed` together with
+  `exec_embedPair_dummy` and `exec_embedPair_sim`; `embedDummySim_swap_isPPT` certifies that
+  `embedDummySim 1 0 _` preserves `Adversary.IsPPT`.
+* `pairSwapAdv` permutes static corruption sets via `pairCorrupt 1 0 _` and translates outgoing
+  routed network calls via `embedRoutedNetQ 1 0 _`, preserving both `Adversary.IsPPT`
+  (`pairSwapAdv_isPPT`) and `SteadyAdversaryAdmissible` (`steadyAdversaryAdmissible_pairSwapAdv`,
+  scaling the per-activation request-cost budget by `2` via `length_partyQuery_two_le`).
+* Execution equivalences hold as exact `0`-error equalities of `exec` programs across
+  `embedPair 1 0` without hardness assumptions.
 * `embedPair_swap_dummyWitness` returns a `Computational.Witness` over `Profile.all` for
-  `dummyAdversary` paired with `pairSwapSim S₀`, starting from any dummy-adversary witness with
-  unconstrained testers (`tester := fun _ _ _ => True`) and uncapped `Profile.all` target (#10521).
+  `dummyAdversary` paired with `embedDummySim 1 0 _ S₀`, starting from any dummy-adversary witness
+  with unconstrained testers (`tester := fun _ _ _ => True`) and uncapped `Profile.all` target
+  (#10521).
 * `embedPair_swap_emulatesOn` lifts `Computational.EmulatesOn` for any pair of `pairSwapAdv`-closed
   adversary predicates with unconstrained testers over any total polynomial-time
-  `control : WordPort Q R`, with direct corollaries `embedPair_swap_emulatesOn_all` (`Profile.all`)
-  and `embedPair_swap_emulatesOn_steady` (`SteadyAdversaryAdmissible`, #5293, #10521).
+  `control : WordPort Q R`, with direct corollary `embedPair_swap_emulatesOn_steady`
+  (`SteadyAdversaryAdmissible` targeting uncapped `Profile.all`, #5293, #10521).
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.pairSwapSim`: simulator adapter across `embedPair 1 0`.
-* `Cslib.Crypto.Protocols.UC.pairSwapAdv`: adversary adapter across `embedPair 1 0`.
+* `Cslib.Crypto.Protocols.UC.pairSwapAdv`: involutive adversary adapter across `embedPair 1 0`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.pairSwapSim_isPPT`: `pairSwapSim` preserves uniform strict PPT.
+* `Cslib.Crypto.Protocols.UC.embedDummySim_swap_isPPT`: `embedDummySim 1 0 _` preserves uniform
+  strict PPT.
 * `Cslib.Crypto.Protocols.UC.pairSwapAdv_isPPT`: `pairSwapAdv` preserves uniform strict PPT.
 * `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_pairSwapAdv`: `pairSwapAdv` preserves
   `SteadyAdversaryAdmissible`.
 * `Cslib.Crypto.Protocols.UC.embedPair_swap_dummyWitness`: dummy-adversary `Computational.Witness`
   transport across `embedPair 1 0`.
 * `Cslib.Crypto.Protocols.UC.embedPair_swap_emulatesOn`,
-  `Cslib.Crypto.Protocols.UC.embedPair_swap_emulatesOn_all`,
-  `Cslib.Crypto.Protocols.UC.embedPair_swap_emulatesOn_steady`: profile-closed, `Profile.all`, and
+  `Cslib.Crypto.Protocols.UC.embedPair_swap_emulatesOn_steady`: profile-closed and
   `SteadyAdversaryAdmissible` `Computational.EmulatesOn` transport across `embedPair 1 0`.
 
 ## References
 
-* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4: UC realization and
-  symmetry in the hybrid model; adapted here to this library's static-corruption pull-based
-  word-port framework.
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4: UC protocol execution,
+  UC emulation, and dummy-adversary completeness, instantiated here in this library's
+  static-corruption pull-based word-port framework. The `embedPair 1 0` party-swap transport is
+  original library infrastructure.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.UC
 
-open Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
+open Cslib.Probability Turing.MultiTapeTM
 
-/-! ### 1. Party-swap simulator and adversary adapters -/
-
-/-- Simulator adapter transporting a two-party simulator across the `embedPair 1 0` party swap
-(`pairCorrupt 1 0 _` on static corruptions and `embedRoutedNetQ 1 0 _` on incoming and outgoing
-routed network queries). -/
-@[expose] def pairSwapSim {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (S₀ : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
-      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)) :
-    Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
-      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂) :=
-  fun κ C =>
-    let M₀ := S₀ κ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)
-    { State := M₀.State
-      init := M₀.init
-      handle := fun q => StateT.mk fun s =>
-        ProbOracleComp.simulate
-          (fun qOut => ProbOracleComp.query
-            (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) qOut))
-          ((M₀.handle (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) q)).run s) }
+/-! ### 1. Party-swap adversary adapter -/
 
 /-- Adversary adapter transporting a two-party adversary across the `embedPair 1 0` party swap
 (`pairCorrupt 1 0 _` on static corruptions and `embedRoutedNetQ 1 0 _` on outgoing routed network
@@ -137,6 +125,13 @@ private theorem embedRoutedNetQ_swap_involutive {In NQ : Type} (q : RoutedNetQ 2
   · fin_cases i <;> rfl
   · rfl
 
+private theorem remapPartyWord_swap_query {In Out : Type}
+    (inPort : WordPort In Out) (q : Fin 2 × In) :
+    remapPartyWord inPort (1 : Fin 2) (0 : Fin 2) (by decide) ((WordPort.party inPort).query q) =
+      (WordPort.party inPort).query (1 - q.1, q.2) := by
+  dsimp only [remapPartyWord]
+  rw [(WordPort.party inPort).queryDecoder.decode_enc, pairIndex_swap_eq]
+
 private def swapRoutedBits {In Out : Type} (inPort : WordPort In Out)
     (_ : Unit) (w : List Bool) : List Bool :=
   if w.headD false then w
@@ -156,8 +151,7 @@ private theorem swapRoutedBits_query {In Out NQ NR : Type}
   rcases q with ⟨i, x⟩ | q
   · change false :: remapPartyWord inPort 1 0 (by decide) ((WordPort.party inPort).query (i, x)) =
       false :: (WordPort.party inPort).query (pairEmb 1 0 (by decide) i, x)
-    dsimp only [remapPartyWord]
-    rw [(WordPort.party inPort).queryDecoder.decode_enc, pairIndex_swap_eq, pairEmb_swap_eq]
+    rw [remapPartyWord_swap_query, pairEmb_swap_eq]
   · rfl
 
 private theorem swapRoutedBits_decode {In Out NQ NR : Type}
@@ -180,6 +174,22 @@ private theorem swapRoutedBits_decode {In Out NQ NR : Type}
       simp only [swapRoutedBits, WordPort.sum, Decoder.sum, List.headD_cons, List.tail_cons,
         Bool.false_eq_true, ↓reduceIte, embedRoutedNetQ, hrem]
 
+private def swapPartyPortMap {In Out : Type} (inPort : WordPort In Out) :
+    (WordInterface.net (WordPort.party (n := 2) inPort)).PortMap
+      (WordInterface.net (WordPort.party (n := 2) inPort)) where
+  queryMap q := (1 - q.1, q.2)
+  replyBack _ r := r
+  channelMap _ := ()
+  wordMap _ := remapPartyWord inPort (1 : Fin 2) (0 : Fin 2) (by decide)
+  replyMap _ w := w
+  channelMap_channel _ := rfl
+  wordMap_request := remapPartyWord_swap_query inPort
+  decodeReply_replyMap _ _ := rfl
+  wordMap_poly :=
+    (computable_remapPartyWord inPort (1 : Fin 2) (0 : Fin 2) (by decide)).comp
+      (.snd (encFinite Unit) encBits)
+  replyMap_poly := .snd (encFinite Unit) encBits
+
 private def swapNetPortMap {In Out NQ NR : Type}
     (inPort : WordPort In Out) (netPort : WordPort NQ NR) :
     (WordInterface.net ((WordPort.party (n := 2) inPort).sum netPort)).PortMap
@@ -195,7 +205,53 @@ private def swapNetPortMap {In Out NQ NR : Type}
   wordMap_poly := computable_swapRoutedBits inPort
   replyMap_poly := .snd (encFinite Unit) encBits
 
+private def swapExecPortMap {In Out NQ NR : Type}
+    (inPort : WordPort In Out) (netPort : WordPort NQ NR) :
+    (WordInterface.exec (WordPort.party (n := 2) inPort)
+        ((WordPort.party (n := 2) inPort).sum netPort)).PortMap
+      (WordInterface.exec (WordPort.party (n := 2) inPort)
+        ((WordPort.party (n := 2) inPort).sum netPort)) where
+  queryMap := Sum.map (fun q => (1 - q.1, q.2))
+    (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide))
+  replyBack
+    | .inl _, r => r
+    | .inr _, r => r
+  channelMap := _root_.id
+  wordMap := Sum.elim (swapPartyPortMap inPort).wordMap (swapNetPortMap inPort netPort).wordMap
+  replyMap _ w := w
+  channelMap_channel
+    | .inl _ => rfl
+    | .inr _ => rfl
+  wordMap_request
+    | .inl q => remapPartyWord_swap_query inPort q
+    | .inr q => swapRoutedBits_query inPort netPort q
+  decodeReply_replyMap
+    | .inl _, _ => rfl
+    | .inr _, _ => rfl
+  wordMap_poly := WordInterface.computable_sum_channel_word
+    (swapPartyPortMap inPort).wordMap_poly (swapNetPortMap inPort netPort).wordMap_poly
+  replyMap_poly := .snd (encFinite (Unit ⊕ Unit)) encBits
+
+private theorem env_isPPT_adapt {In Out Q R : Type}
+    {party : WordPort (Fin 2 × In) (Option Out)} {adv : WordPort Q R}
+    (m : (WordInterface.exec party adv).PortMap (WordInterface.exec party adv))
+    (hreply : ∀ c w, m.replyMap c w = w)
+    {Z : Environment 2 In Out Q R} (hZ : Z.IsPPT party adv) :
+    Environment.IsPPT (fun κ z => m.adapt (Z κ z)) party adv :=
+  WordInterface.isOraclePPTOn_lowerWith_adapt m hZ (by realize_ppt) fun e c w => by
+    rw [hreply]
+    exact List.length_take_le e.replyBound w
+
 /-! ### 3. Uniform strict-PPT and steady-admissibility certificates -/
+
+private theorem liftRoutedProgram_eq_simulate {n : ℕ} {In Out NQ NR α : Type}
+    (p0 p1 : Fin n) (hne : p0 ≠ p1)
+    (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α) :
+    liftRoutedProgram p0 p1 hne prog =
+      ProbOracleComp.simulate
+        (fun q => ProbOracleComp.query (embedRoutedNetQ p0 p1 hne q)) prog := by
+  rw [liftRoutedProgram, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+  exact congrArg (OracleComp.interpret · prog) (funext fun | .inl _ => rfl | .inr _ => rfl)
 
 private def pairSwapMachine {In Out AdvQ AdvR NQ NR : Type} (qMap : AdvQ → AdvQ)
     (M : ExecAdversary 2 In Out NQ NR AdvQ AdvR) : ExecAdversary 2 In Out NQ NR AdvQ AdvR :=
@@ -209,74 +265,20 @@ private def pairSwapMachine {In Out AdvQ AdvR NQ NR : Type} (qMap : AdvQ → Adv
             (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) qOut))
           ((M₀.handle (qMap q)).run s) }
 
-private theorem pairSwapMachineCert_handle {In Out AdvQ AdvR NQ NR : Type}
-    (inPort : WordPort In Out) (netOut : WordPort NQ NR) (ctrl : WordPort AdvQ AdvR)
-    (qMap : AdvQ → AdvQ) (wMap : List Bool → List Bool)
-    (hwMap : ComputableInPolyTime wMap encBits encBits)
-    (hdec : ∀ w, ctrl.queryDecoder.decode (wMap w) = qMap (ctrl.queryDecoder.decode w))
-    {M : ExecAdversary 2 In Out NQ NR AdvQ AdvR}
-    (cert₀ : PPTCertificate M (WordInterface.net ((WordPort.party inPort).sum netOut))
-      (WordInterface.net ctrl)) :
-    IsOraclePPTOn
-      (encHandlerCall (encPPTParam 2) (encFinite (WordInterface.net ctrl).Channel) encBits)
-      (encProd encBits encBits)
-      (fun x => wordHandle (pairSwapMachine qMap M)
-        (WordInterface.net ((WordPort.party inPort).sum netOut)) (WordInterface.net ctrl)
-        (fun κ C => cert₀.codec κ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C))
-        x.1 x.2.1 x.2.2) := by
-  have had := CertifiedStep.adapt (chOut := (WordInterface.net ctrl).Channel)
-    cert₀ (swapNetPortMap inPort netOut) id .id' (fun _ => rfl) (fun _ => rfl)
-    (fun _ _ _ => List.length_take_le _ _) () wMap hwMap fun _ _ => le_rfl
-  have hmap : ComputableInPolyTime
-      (fun x : PPTParam 2 × ((WordInterface.net ctrl).Channel × List Bool) × List Bool =>
-        (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) x.1, x.2))
-      (encHandlerCall (encPPTParam 2) (encFinite (WordInterface.net ctrl).Channel) encBits)
-      (encHandlerCall (encPPTParam 2) (encFinite (WordInterface.net ctrl).Channel) encBits) := by
-    have := computable_pairParam (1 : Fin 2) (0 : Fin 2) (by decide)
-    dsimp only [encHandlerCall]
-    realize_ppt
-  refine (had.ppt.preprocess hmap).congr fun ⟨p, ⟨⟨⟩, w⟩, state⟩ _ _ _ => ?_
-  dsimp only [wordHandle, pairSwapMachine, pairParam, WordInterface.net,
-    WordInterface.PortMap.adapt]
-  rw [hdec w]
-  rfl
-
-private theorem pairSwapMachineCert_preserve {In Out AdvQ AdvR NQ NR : Type}
-    (inPort : WordPort In Out) (netOut : WordPort NQ NR) (ctrl : WordPort AdvQ AdvR)
-    (qMap : AdvQ → AdvQ) (wMap : List Bool → List Bool)
-    (hdec : ∀ w, ctrl.queryDecoder.decode (wMap w) = qMap (ctrl.queryDecoder.decode w))
-    {M : ExecAdversary 2 In Out NQ NR AdvQ AdvR}
-    (cert₀ : PPTCertificate M (WordInterface.net ((WordPort.party inPort).sum netOut))
-      (WordInterface.net ctrl))
-    (p : PPTParam 2) (req : (WordInterface.net ctrl).Channel × List Bool)
-    (s : (pairSwapMachine qMap M p.secParam p.corrupted).State) (res : List Bool × List Bool)
-    (hres : res ∈ OracleComp.support (wordHandle (pairSwapMachine qMap M)
-      (WordInterface.net ((WordPort.party inPort).sum netOut)) (WordInterface.net ctrl)
-      (fun κ C => cert₀.codec κ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)) p req
-      ((cert₀.codec p.secParam (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) p.corrupted)).enc
-        s))) :
-    res.2.length ≤
-      ((cert₀.codec p.secParam (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) p.corrupted)).enc
-        s).length +
-        cert₀.growth (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) p) (wMap req.2) := by
-  rcases req with ⟨⟨⟩, w⟩
-  let p' := pairParam (1 : Fin 2) (0 : Fin 2) (by decide) p
-  let prog := ((M p'.secParam p'.corrupted).handle (ctrl.queryDecoder.decode (wMap w))).run
-    ((cert₀.codec p'.secParam p'.corrupted).decode
-      ((cert₀.codec p'.secParam p'.corrupted).enc s))
-  have hpad := (swapNetPortMap inPort netOut).support_lowerWith_adapt (fun _ _ => rfl)
-    p.replyBound prog
-  refine cert₀.preserve p' ((), wMap w) s res ?_
-  dsimp only [wordHandle, pairSwapMachine] at hres ⊢
-  rw [show (WordInterface.net ctrl).decodeQuery () w = ctrl.queryDecoder.decode w from rfl,
-    show qMap (ctrl.queryDecoder.decode w) = ctrl.queryDecoder.decode (wMap w) from (hdec w).symm,
-    OracleComp.mem_supportWith_map_iff] at hres
-  obtain ⟨y, hy, rfl⟩ := hres
-  change y ∈ OracleComp.support (ProbOracleComp.lowerWith
-    (WordInterface.net ((WordPort.party inPort).sum netOut)) p.replyBound
-    ((swapNetPortMap inPort netOut).adapt prog)) at hy
-  rw [hpad] at hy
-  exact OracleComp.mem_supportWith_map_iff.mpr ⟨y, hy, rfl⟩
+private theorem embedDummySim_swap_eq {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
+    (S₀ : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
+      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)) :
+    embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) S₀ =
+      pairSwapMachine (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide)) S₀ := by
+  funext κ C
+  dsimp only [embedDummySim, pairSwapMachine]
+  congr 1
+  funext q s
+  rcases q with ⟨i, x⟩ | q
+  · dsimp only [embedRoutedNetQ]
+    rw [pairIndex_swap_eq, pairEmb_swap_eq]
+    exact liftRoutedProgram_eq_simulate _ _ _ _
+  · exact liftRoutedProgram_eq_simulate _ _ _ _
 
 private def pairSwapMachineCert {In Out AdvQ AdvR NQ NR : Type}
     (inPort : WordPort In Out) (netOut : WordPort NQ NR) (ctrl : WordPort AdvQ AdvR)
@@ -287,30 +289,53 @@ private def pairSwapMachineCert {In Out AdvQ AdvR NQ NR : Type}
     (cert₀ : PPTCertificate M (WordInterface.net ((WordPort.party inPort).sum netOut))
       (WordInterface.net ctrl)) :
     PPTCertificate (pairSwapMachine qMap M)
-      (WordInterface.net ((WordPort.party inPort).sum netOut)) (WordInterface.net ctrl) where
-  codec κ C := cert₀.codec κ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)
-  init := cert₀.init.preprocess (computable_pairParam (1 : Fin 2) (0 : Fin 2) (by decide))
-  handle := pairSwapMachineCert_handle inPort netOut ctrl qMap wMap hwMap hdec cert₀
-  normalize := cert₀.normalize.comp
-    (((computable_pairParam (1 : Fin 2) (0 : Fin 2) (by decide)).comp (.fst _ _)).prod (.snd _ _))
-  growth p w := cert₀.growth (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) p) (wMap w)
-  growth_poly := polyBounded_comp_prod cert₀.growth_poly
-    (computable_pairParam (1 : Fin 2) (0 : Fin 2) (by decide)) hwMap
-  preserve := pairSwapMachineCert_preserve inPort netOut ctrl qMap wMap hdec cert₀
+      (WordInterface.net ((WordPort.party inPort).sum netOut)) (WordInterface.net ctrl) :=
+  have hp := computable_pairParam (1 : Fin 2) (0 : Fin 2) (by decide)
+  have had := CertifiedStep.adapt (chOut := (WordInterface.net ctrl).Channel)
+    cert₀ (swapNetPortMap inPort netOut) _root_.id .id' (fun _ => rfl) (fun _ => rfl)
+    (fun _ _ _ => List.length_take_le _ _) () wMap hwMap fun _ _ => le_rfl
+  { codec := fun κ C => cert₀.codec κ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)
+    init := cert₀.init.preprocess hp
+    handle := by
+      have hmap : ComputableInPolyTime
+          (fun x : PPTParam 2 × ((WordInterface.net ctrl).Channel × List Bool) × List Bool =>
+            (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) x.1, x.2))
+          (encHandlerCall (encPPTParam 2) (encFinite (WordInterface.net ctrl).Channel) encBits)
+          (encHandlerCall (encPPTParam 2) (encFinite (WordInterface.net ctrl).Channel) encBits) :=
+        (hp.comp (.fst _ _)).prod (.snd _ _)
+      refine (had.ppt.preprocess hmap).congr fun ⟨p, ⟨⟨⟩, w⟩, state⟩ _ _ _ => ?_
+      dsimp only [wordHandle, pairSwapMachine, pairParam, WordInterface.net,
+        WordInterface.PortMap.adapt]
+      rw [hdec w]
+      rfl
+    normalize := cert₀.normalize.comp ((hp.comp (.fst _ _)).prod (.snd _ _))
+    growth := fun p w => cert₀.growth (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) p) (wMap w)
+    growth_poly := cert₀.growth_poly.comp
+      (g := fun x : PPTParam 2 × List Bool =>
+        (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) x.1, wMap x.2))
+      ((hp.comp (.fst (encPPTParam 2) encBits)).prod
+        (hwMap.comp (.snd (encPPTParam 2) encBits))).polyBounded_length
+    preserve := fun p ⟨⟨⟩, w⟩ s res hres => by
+      refine had.preserve (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) p) () w s res ?_
+      dsimp only [wordHandle, pairSwapMachine, pairParam, WordInterface.net,
+        WordInterface.PortMap.adapt] at hres ⊢
+      rw [hdec w]
+      exact hres }
 
-/-- `pairSwapSim` preserves uniform strict-PPT simulators over any party port
-`WordPort.party inPort`. -/
-theorem pairSwapSim_isPPT {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
+/-- `embedDummySim (1 : Fin 2) (0 : Fin 2) _` preserves uniform strict-PPT simulators over any party
+port `WordPort.party inPort`. -/
+theorem embedDummySim_swap_isPPT {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
     (inPort : WordPort In Out) {netOut : WordPort NQ₂ NR₂} {netIn : WordPort NQ₁ NR₁}
     {S₀ : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
       (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)}
     (hS₀ : S₀.IsPPT ((WordPort.party inPort).sum netOut) ((WordPort.party inPort).sum netIn)) :
-    (pairSwapSim S₀).IsPPT ((WordPort.party inPort).sum netOut)
-      ((WordPort.party inPort).sum netIn) := by
+    (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) S₀).IsPPT
+      ((WordPort.party inPort).sum netOut) ((WordPort.party inPort).sum netIn) := by
   obtain ⟨cert₀⟩ := hS₀
   have hw : ComputableInPolyTime (swapRoutedBits inPort ()) encBits encBits := by
     have := computable_swapRoutedBits inPort
     realize_ppt
+  rw [embedDummySim_swap_eq]
   exact ⟨pairSwapMachineCert inPort netOut ((WordPort.party inPort).sum netIn)
     (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide)) (swapRoutedBits inPort ()) hw
     (swapRoutedBits_decode inPort netIn) cert₀⟩
@@ -335,36 +360,24 @@ private theorem isCostBounded_simulate_swap {In Out NQ NR α : Type}
       (ProbOracleComp.simulate
         (spec' := netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR))
         (fun q => ProbOracleComp.query
-          (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) q)) prog) (3 * B) := by
+          (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) q)) prog) (2 * B) := by
   let net := (WordPort.party (n := 2) inPort).sum netOut
-  rw [ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine ((h.add (h.add h)).interpret fun q => ?_).mono (by omega)
-  rcases q with m | (⟨i, x⟩ | nq)
-  · exact (ProbOracleComp.isCostBounded_sample (fun q => (net.query q).length + 1)
-      (ProbComp.unifFin m) :
-        OracleComp.IsCostBounded (WordInterface.net net).requestCost
-          (ProbOracleComp.sample (ProbComp.unifFin m)) 0)
+  let c : RoutedNetQ 2 In NQ → ℕ := fun q => (net.query q).length + 1
+  have hcost : (fun x => (WordInterface.net net).requestCost x +
+      (WordInterface.net net).requestCost x) =
+      Sum.elim (fun _ => 0) (fun q => c q + c q) := funext fun | .inl _ => rfl | .inr _ => rfl
+  rw [Nat.two_mul]
+  refine ProbOracleComp.isCostBounded_simulate (fun q => ?_) (hcost ▸ h.add h)
+  refine (ProbOracleComp.isCostBounded_query c _).mono ?_
+  rcases q with ⟨i, x⟩ | nq
   · have hlen := length_partyQuery_two_le inPort (pairEmb (1 : Fin 2) (0 : Fin 2) (by decide) i) i x
-    exact (ProbOracleComp.isCostBounded_query (fun q => (net.query q).length + 1)
-      (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) (.inl (i, x)))).mono (by
-        change (net.query (.inl (pairEmb 1 0 (by decide) i, x))).length + 1 ≤
-          ((net.query (.inl (i, x))).length + 1) +
-            (((net.query (.inl (i, x))).length + 1) + ((net.query (.inl (i, x))).length + 1))
-        change (false :: (WordPort.party inPort).query (pairEmb 1 0 (by decide) i, x)).length + 1 ≤
-          ((false :: (WordPort.party inPort).query (i, x)).length + 1) +
-            (((false :: (WordPort.party inPort).query (i, x)).length + 1) +
-              ((false :: (WordPort.party inPort).query (i, x)).length + 1))
-        simp only [List.length_cons]
-        omega)
-  · exact (ProbOracleComp.isCostBounded_query (fun q => (net.query q).length + 1)
-      (.inr nq)).mono (by
-        change (net.query (.inr nq)).length + 1 ≤
-          ((net.query (.inr nq)).length + 1) +
-            (((net.query (.inr nq)).length + 1) + ((net.query (.inr nq)).length + 1))
-        omega)
+    dsimp only [c, net, embedRoutedNetQ, WordPort.sum]
+    enc_len
+  · dsimp only [c, embedRoutedNetQ]
+    omega
 
 /-- `pairSwapAdv` preserves `SteadyAdversaryAdmissible`, keeping the same steady additive state
-growth (up to `pairParam 1 0 _`) and scaling the request-cost budget by `3` via
+growth (up to `pairParam 1 0 _`) and scaling the request-cost budget by `2` via
 `length_partyQuery_two_le`. -/
 theorem steadyAdversaryAdmissible_pairSwapAdv {In Out Q R NQ NR : Type}
     (inPort : WordPort In Out) {netOut : WordPort NQ NR} {control : WordPort Q R}
@@ -384,169 +397,11 @@ theorem steadyAdversaryAdmissible_pairSwapAdv {In Out Q R NQ NR : Type}
       hbudget.comp
         (((computable_pairParam (1 : Fin 2) (0 : Fin 2) (by decide)).comp (.fst _ _)).prod
           (.snd _ _))
-    exact ⟨fun p req => 3 * budget (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) p) req,
+    exact ⟨fun p req => 2 * budget (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) p) req,
       by realize_ppt, fun p req s => isCostBounded_simulate_swap inPort netOut
         (hsends (pairParam (1 : Fin 2) (0 : Fin 2) (by decide) p) req s)⟩
 
-/-! ### 4. Internal environment wrapper and reply-bound helpers -/
-
-private def swapPartyEnvMachine {In Out Q R : Type} :
-    Machine (execSpec 2 In Out Q R) (execSpec 2 In Out Q R) where
-  State := PUnit
-  init := pure .unit
-  handle
-    | .inl (i, x) => StateT.lift (ProbOracleComp.query
-        (spec := execSpec 2 In Out Q R) (.inl (1 - i, x)))
-    | .inr q => StateT.lift (ProbOracleComp.query
-        (spec := execSpec 2 In Out Q R) (.inr q))
-
-private theorem swapPartyCert_handle_branch {In Out Q R : Type}
-    (inPort : WordPort In Out) (control : WordPort Q R)
-    (ch : (WordInterface.exec (WordPort.party (n := 2) inPort) control).Channel)
-    (wFn : List Bool → List Bool) (hw : ComputableInPolyTime wFn encBits encBits)
-    (heq : ∀ (call : WordCodec.Call 2
-          (WordInterface.exec (WordPort.party (n := 2) inPort) control).Channel)
-        (State : Type)
-        (oracle : (WordInterface.exec (WordPort.party (n := 2) inPort) control).Channel ×
-          List Bool → StateT State PMF (List Bool)) (s : State),
-      ProbOracleComp.runWith oracle
-        ((fun r => (r, ([] : List Bool))) <$>
-          ((WordInterface.exec (WordPort.party (n := 2) inPort) control).reply
-            ((WordInterface.exec (WordPort.party (n := 2) inPort) control).decodeQuery ch
-              (wFn call.request.payload)) <$>
-              ProbOracleComp.lowerWith (WordInterface.exec (WordPort.party (n := 2) inPort) control)
-                call.param.replyBound
-                (ProbOracleComp.query
-                  ((WordInterface.exec (WordPort.party (n := 2) inPort) control).decodeQuery
-                    ch (wFn call.request.payload))))) s =
-      ProbOracleComp.runWith oracle
-        (wordHandle (fun _ _ => swapPartyEnvMachine (In := In) (Out := Out) (Q := Q) (R := R))
-          (WordInterface.exec (WordPort.party (n := 2) inPort) control)
-          (WordInterface.exec (WordPort.party (n := 2) inPort) control) (fun _ _ => punitWordCodec)
-          call.param (ch, call.request.payload) call.stateWord) s) :
-    IsOraclePPTOn
-      (WordCodec.callEnc 2
-        (ch := (WordInterface.exec (WordPort.party (n := 2) inPort) control).Channel))
-      (encProd encBits encBits)
-      (fun call =>
-        wordHandle (fun _ _ => swapPartyEnvMachine (In := In) (Out := Out) (Q := Q) (R := R))
-          (WordInterface.exec (WordPort.party (n := 2) inPort) control)
-          (WordInterface.exec (WordPort.party (n := 2) inPort) control) (fun _ _ => punitWordCodec)
-          call.param (ch, call.request.payload) call.stateWord) := by
-  let iE := WordInterface.exec (WordPort.party (n := 2) inPort) control
-  have harg : ComputableInPolyTime
-      (fun call : WordCodec.Call 2 iE.Channel => (call.param, call.request.payload))
-      (WordCodec.callEnc 2) (encProd (encPPTParam 2) encBits) := by
-    have := WordCodec.call_param_pt (n := 2) (ch := iE.Channel)
-    have := WordCodec.call_pay_pt (n := 2) (ch := iE.Channel)
-    realize_ppt
-  have hbase := iE.isOraclePPTOn_lowerWith_decodeQuery
-    (input := encProd (encPPTParam 2) encBits)
-    (ch := fun _ : PPTParam 2 × List Bool => ch)
-    (word := fun x : PPTParam 2 × List Bool => wFn x.2)
-    (limit := fun x : PPTParam 2 × List Bool => x.1.replyBound)
-    (.const _) (hw.comp (.snd _ _)) (by realize_ppt)
-  exact ((hbase.preprocess harg).map (by realize_ppt : ComputableInPolyTime
-    (fun r : List Bool => (r, ([] : List Bool))) encBits (encProd encBits encBits))).congr heq
-
-private theorem swapPartyEnvMachine_isPPT {In Out Q R : Type}
-    (inPort : WordPort In Out) (control : WordPort Q R) :
-    Machine.IsPPTFamily
-      (fun (_ : ℕ) (_ : Finset (Fin 2)) =>
-        swapPartyEnvMachine (In := In) (Out := Out) (Q := Q) (R := R))
-      (WordInterface.exec (WordPort.party inPort) control)
-      (WordInterface.exec (WordPort.party inPort) control) := by
-  let iE := WordInterface.exec (WordPort.party (n := 2) inPort) control
-  refine ⟨PPTCertificate.stateless ((IsOraclePPTOn.finite_cases
-    (tagEncoding := encFinite iE.Channel)
-    (tag := fun call : WordCodec.Call 2 iE.Channel => call.request.channel)
-    (branch := fun ch call =>
-      wordHandle (fun _ _ => swapPartyEnvMachine (In := In) (Out := Out) (Q := Q) (R := R))
-        iE iE (fun _ _ => punitWordCodec) call.param (ch, call.request.payload) call.stateWord)
-    WordCodec.call_ch_pt fun ch => ?_).preprocess (WordCodec.callEnc_of_handler 2))⟩
-  rcases ch with c | c
-  · refine swapPartyCert_handle_branch inPort control (.inl c)
-      (remapPartyWord inPort (1 : Fin 2) (0 : Fin 2) (by decide))
-      (computable_remapPartyWord inPort (1 : Fin 2) (0 : Fin 2) (by decide))
-      fun call State oracle s => congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
-    have hq := decode_remap_party inPort (p0 := (1 : Fin 2)) (p1 := (0 : Fin 2))
-      (w := call.request.payload) (pairIndex_swap_eq _)
-    dsimp only [wordHandle, swapPartyEnvMachine, punitWordCodec, StateT.run, StateT.lift]
-    change _ = _ <$> ProbOracleComp.lowerWith iE call.param.replyBound
-      (ProbOracleComp.query (Sum.inl (1 - ((WordPort.party (n := 2) inPort).queryDecoder.decode
-          call.request.payload).1,
-        ((WordPort.party (n := 2) inPort).queryDecoder.decode call.request.payload).2)) >>=
-        fun r => pure (r, PUnit.unit))
-    rw [show iE.decodeQuery (.inl c)
-      (remapPartyWord inPort 1 0 (by decide) call.request.payload) = Sum.inl _ from
-        congrArg Sum.inl hq]
-    simp only [ProbOracleComp.lowerWith, Functor.map_map, bind_pure_comp]
-    rfl
-  · refine swapPartyCert_handle_branch inPort control (.inr c) _root_.id .id'
-      fun call State oracle s => congrArg (fun p => ProbOracleComp.runWith oracle p s) ?_
-    dsimp only [wordHandle, swapPartyEnvMachine, punitWordCodec, StateT.run, StateT.lift]
-    rw [show iE.decodeQuery (.inr c) call.request.payload =
-      Sum.inr (control.queryDecoder.decode call.request.payload) from rfl]
-    simp only [ProbOracleComp.lowerWith, Functor.map_map]
-    rfl
-
-private theorem swapPartyEnvMachine_isReplyBounded {In Out Q R : Type}
-    (inPort : WordPort In Out) (control : WordPort Q R) :
-    Machine.IsReplyBounded
-      (fun (_ : ℕ) (_ : Finset (Fin 2)) =>
-        swapPartyEnvMachine (In := In) (Out := Out) (Q := Q) (R := R))
-      (WordInterface.exec (WordPort.party inPort) control)
-      (WordInterface.exec (WordPort.party inPort) control) := by
-  let iE := WordInterface.exec (WordPort.party (n := 2) inPort) control
-  obtain ⟨bound, hpoly, hle⟩ := iE.exists_polyBounded_reply_take (n := 2)
-  refine ⟨bound, hpoly, fun p q _ ⟨r, s'⟩ hr => ?_⟩
-  rcases s' with ⟨⟩
-  rcases q with ⟨i, x⟩ | qNet
-  · obtain ⟨w, hw⟩ := exists_word_of_mem_support_lowerWith_query_bind_pure iE p.replyBound
-      (.inl (1 - i, x)) PUnit.unit hr
-    have hw' : r = iE.decodeReply (.inl (1 - i, x)) (List.take p.replyBound w) := hw
-    have hrep : iE.reply (.inl (i, x)) r = iE.reply (.inl (1 - i, x)) r := rfl
-    rw [hrep, hw']
-    exact hle p (.inl (1 - i, x)) w
-  · obtain ⟨w, hw⟩ := exists_word_of_mem_support_lowerWith_query_bind_pure iE p.replyBound
-      (.inr qNet) PUnit.unit hr
-    have hw' : r = iE.decodeReply (.inr qNet) (List.take p.replyBound w) := hw
-    rw [hw']
-    exact hle p (.inr qNet) w
-
-private theorem pairSwapAdv_dummy_isReplyBounded {In Out NQ NR : Type}
-    (inPort : WordPort In Out) (netPort : WordPort NQ NR) :
-    Machine.IsReplyBounded
-      (pairSwapAdv (dummyAdversary 2 (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)))
-      (WordInterface.net ((WordPort.party inPort).sum netPort))
-      (WordInterface.net ((WordPort.party inPort).sum netPort)) := by
-  let iN := WordInterface.net ((WordPort.party (n := 2) inPort).sum netPort)
-  obtain ⟨bound, hpoly, hle⟩ := iN.exists_polyBounded_reply_take (n := 2)
-  refine ⟨bound, hpoly, fun p q _ ⟨r, s'⟩ hr => ?_⟩
-  rcases s' with ⟨⟩
-  dsimp only [pairSwapAdv, dummyAdversary, Machine.id, StateT.run, StateT.lift] at hr
-  simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-    ProbOracleComp.simulate_pure] at hr
-  obtain ⟨w, hw⟩ := exists_word_of_mem_support_lowerWith_query_bind_pure iN p.replyBound
-    (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) q) PUnit.unit hr
-  have hw' : r = iN.decodeReply (embedRoutedNetQ 1 0 (by decide) q) (List.take p.replyBound w) := hw
-  have hrep : iN.reply q r = iN.reply (embedRoutedNetQ 1 0 (by decide) q) r := rfl
-  rw [hrep, hw']
-  exact hle p (embedRoutedNetQ 1 0 (by decide) q) w
-
-/-! ### 5. Exact execution equivalences via `PairEmbed` -/
-
-private theorem liftRoutedProgram_eq_simulate {n : ℕ} {In Out NQ NR α : Type}
-    (p0 p1 : Fin n) (hne : p0 ≠ p1)
-    (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α) :
-    liftRoutedProgram p0 p1 hne prog =
-      ProbOracleComp.simulate
-        (fun q => ProbOracleComp.query (embedRoutedNetQ p0 p1 hne q)) prog := by
-  rw [liftRoutedProgram, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
-  refine congrArg (fun f => OracleComp.interpret f prog) (funext fun q => ?_)
-  cases q with
-  | inl _ => rfl
-  | inr _ => rfl
+/-! ### 4. Exact execution equivalences via `PairEmbed` and `Machine.link_simulate_left` -/
 
 private theorem simulate_embedRoutedNetQ_involutive {In Out NQ NR α : Type}
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α) :
@@ -555,15 +410,13 @@ private theorem simulate_embedRoutedNetQ_involutive {In Out NQ NR α : Type}
       (ProbOracleComp.simulate
         (fun q => ProbOracleComp.query (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) q))
         prog) = prog := by
-  induction prog using ProbOracleComp.induction with
-  | pure _ => rfl
-  | sample_bind _ _ ih =>
-    simp only [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample, ih]
-  | query_bind q _ ih =>
-    rw [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query,
-      embedRoutedNetQ_swap_involutive]
-    exact congrArg (ProbOracleComp.query q >>= ·) (funext ih)
+  simp only [ProbOracleComp.simulate_simulate, ProbOracleComp.simulate_query]
+  refine (congrArg (ProbOracleComp.simulate · prog) (funext fun q => ?_)).trans
+    (ProbOracleComp.simulate_query_self prog)
+  let qNet : RoutedNetQ 2 In NQ →
+      ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) (RoutedNetR Out NR) :=
+    fun r => ProbOracleComp.query r
+  exact congrArg qNet (embedRoutedNetQ_swap_involutive q)
 
 private theorem pairSwapAdv_involutive {In Out Q R NQ NR : Type}
     (A : ExecAdversary 2 In Out NQ NR Q R) : pairSwapAdv (pairSwapAdv A) = A := by
@@ -590,205 +443,103 @@ private theorem runFrom_corruptRouter_embedPair_swap {In Out NQ NR α : Type}
     (prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α)
     (sP : (π₀ κ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)).State) :
     (corruptRouter C ((π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) κ C)).runFrom
-        (Machine.liftRightProgram (partySpec 2 In Out) prog) sP =
+        (liftNet prog) sP =
       (corruptRouter (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)
           (π₀ κ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C))).runFrom
-        (Machine.liftRightProgram (partySpec 2 In Out)
-          (ProbOracleComp.simulate
-            (fun q => ProbOracleComp.query
-              (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) q)) prog)) sP := by
+        (liftNet (ProbOracleComp.simulate
+          (fun q => ProbOracleComp.query
+            (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) q)) prog)) sP := by
   have h := runFrom_corruptRouter_embedPair_liftRouted (1 : Fin 2) (0 : Fin 2) (by decide) π₀ κ C
     (liftRoutedProgram (1 : Fin 2) (0 : Fin 2) (by decide) prog) sP
-  rw [liftRoutedProgram_eq_simulate, liftRoutedProgram_eq_simulate,
+  rwa [liftRoutedProgram_eq_simulate, liftRoutedProgram_eq_simulate,
     simulate_embedRoutedNetQ_involutive] at h
-  exact h
 
-private theorem execMachine_embedPair_swap_inl {In Out Q R NQ NR : Type}
-    (π₀ : Protocol 2 In Out NQ NR)
-    (A₁ A₂ : ExecAdversary 2 In Out NQ NR Q R) (C : Finset (Fin 2)) (κ : ℕ)
-    (i : Fin 2) (x : In)
-    (hS : (A₂ κ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)).State = (A₁ κ C).State)
-    (s : (swapPartyEnvMachine.comp (execMachine π₀ A₂ κ
-      (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C))).State) :
-    let C' := pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C
-    let φ : (swapPartyEnvMachine.comp (execMachine π₀ A₂ κ C')).State →
-        (execMachine (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) A₁ κ C).State :=
-      fun ⟨_, ⟨sA, sP⟩⟩ => (hS ▸ sA, sP)
-    ((execMachine (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) A₁ κ C).handle
-        (.inl (i, x))).run (φ s) =
-      Prod.map _root_.id φ <$>
-        ((swapPartyEnvMachine.comp (execMachine π₀ A₂ κ C')).handle (.inl (i, x))).run s := by
-  intro C' φ
-  rcases s with ⟨⟨⟩, ⟨sA, sP⟩⟩
-  dsimp only [liftAdversary, Machine.liftRight, corruptRouter] at sA sP
-  rw [Machine.comp_handle_of_query swapPartyEnvMachine (execMachine π₀ A₂ κ C')
-    (q := .inl (i, x)) (sA := .unit) (rq := .inl (1 - i, x)) (f := fun r => (r, .unit))
-    (by
-      dsimp only [swapPartyEnvMachine]
-      rw [StateT.run_lift, bind_pure_comp]) (sA, sP)]
-  by_cases hi : i ∈ C
-  · have hi' : 1 - i ∈ C' := (mem_pairCorrupt_swap C i).mpr hi
-    rw [execMachine_handle_inl_of_mem _ _ _ _ hi, execMachine_handle_inl_of_mem _ _ _ _ hi']
-    rfl
-  · have hi' : 1 - i ∉ C' := mt (mem_pairCorrupt_swap C i).mp hi
-    have hcr := corruptRouter_embedPair_handle_eq (1 : Fin 2) (0 : Fin 2) (by decide) π₀ κ C
-      (.inl (i, x)) sP
-    dsimp only [restrictQuery, queryParty] at hcr
-    rw [pairIndex_swap_eq] at hcr
-    dsimp only at hcr
-    have hqcr : (corruptRouter C' (π₀ κ C')).runFrom
-        (ProbOracleComp.query (Sum.inl (1 - i, x))) sP =
-        ((corruptRouter C' (π₀ κ C')).handle (Sum.inl (1 - i, x))).run sP :=
-      Machine.runFrom_query (corruptRouter C' (π₀ κ C')) _ sP
-    change ((corruptRouter C ((π₀.embedPair 1 0 (by decide)) κ C)).handle (.inl (i, x))).run sP =
-      (corruptRouter C' (π₀ κ C')).runFrom (ProbOracleComp.query (.inl (1 - i, x))) sP at hcr
-    rw [hqcr] at hcr
-    dsimp only [corruptRouter] at hcr
-    simp only [hi, hi', ↓reduceIte] at hcr
-    have hL := execMachine_handle_inl_of_notMem
-      (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) A₁ κ C hi x (hS ▸ sA, sP)
-    have hR := execMachine_handle_inl_of_notMem π₀ A₂ κ C' hi' x (sA, sP)
-    dsimp only [φ]
-    rw [hL, hR, hcr]
-    dsimp only [Prod.map, execMachine, Machine.comp, liftAdversary, Machine.liftRight,
-      corruptRouter, Protocol.embedPair, swapPartyEnvMachine]
-    rw [map_bind, bind_map_left, map_eq_pure_bind]
-    simp only [map_pure]
-    rfl
+private theorem restrictPairEnv_swap_eq_adapt {In Out NQ NR : Type}
+    (inPort : WordPort In Out) (subNet : WordPort NQ NR)
+    (D : Environment 2 In Out (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) :
+    restrictPairEnv (1 : Fin 2) (0 : Fin 2) (by decide) D =
+      fun κ z => (swapExecPortMap inPort subNet).adapt (D κ z) := by
+  funext κ z
+  rw [restrictPairEnv, WordInterface.PortMap.adapt, ProbOracleComp.simulate,
+    OracleComp.substitute_eq_interpret]
+  refine congrArg (OracleComp.interpret · (D κ z)) (funext fun q => ?_)
+  rcases q with k | (⟨i, x⟩ | (⟨i, x⟩ | nq))
+  · rfl
+  · simp only [OracleComp.sumHandler, restrictQuery, pairIndex_swap_eq, swapExecPortMap,
+      Sum.map_inl, id_map']
+  · simp only [OracleComp.sumHandler, restrictQuery, pairIndex_swap_eq, swapExecPortMap,
+      Sum.map_inr, embedRoutedNetQ, id_map']
+    exact congrArg (fun j => queryAdv (Sum.inl (j, x))) (pairEmb_swap_eq i).symm
+  · simp only [OracleComp.sumHandler, restrictQuery, swapExecPortMap, Sum.map_inr,
+      embedRoutedNetQ, id_map']
 
-private theorem eval_exec_embedPair_swap {In Out Q R NQ NR : Type}
+private theorem exec_embedPair_swap {In Out Q R NQ NR : Type}
+    (inPort : WordPort In Out) (control : WordPort Q R)
     (π₀ : Protocol 2 In Out NQ NR) (A : ExecAdversary 2 In Out NQ NR Q R)
     (C : Finset (Fin 2)) (Z : Environment 2 In Out Q R) (κ : ℕ) (z : List Bool) :
-    (exec (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) A C Z κ z).eval =
-      (exec π₀ (pairSwapAdv A) (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)
-        (fun κ' w' => swapPartyEnvMachine.link (Z κ' w')) κ z).eval := by
+    exec (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) A C Z κ z =
+      exec π₀ (pairSwapAdv A) (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)
+        (fun κ' z' =>
+          ((swapPartyPortMap inPort).sumLeft (WordInterface.net control)).adapt (Z κ' z')) κ z := by
   let C' := pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C
-  let A₂ : ExecAdversary 2 In Out NQ NR Q R := fun _ _ =>
-    Machine.mk (A κ C).State (A κ C).init fun q => StateT.mk fun s =>
-      ProbOracleComp.simulate
-        (fun qOut => ProbOracleComp.query
-          (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) qOut))
-        (((A κ C).handle q).run s)
-  have hRHS : (exec π₀ (pairSwapAdv A) C' (fun κ' w' => swapPartyEnvMachine.link (Z κ' w'))
-      κ z).eval = (exec π₀ A₂ C' (fun κ' w' => swapPartyEnvMachine.link (Z κ' w')) κ z).eval :=
-    congrArg (fun X => (exec π₀ (fun _ _ => Machine.mk (A κ X).State (A κ X).init fun q =>
-      StateT.mk fun s => ProbOracleComp.simulate
-        (fun qOut => ProbOracleComp.query (embedRoutedNetQ 1 0 (by decide) qOut))
-        (((A κ X).handle q).run s)) C'
-      (fun κ' w' => swapPartyEnvMachine.link (Z κ' w')) κ z).eval) (pairCorrupt_swap_involutive C)
-  rw [hRHS, exec, exec, ← Machine.run_comp]
-  let φ : (swapPartyEnvMachine.comp (execMachine π₀ A₂ κ C')).State →
-      (execMachine (π₀.embedPair 1 0 (by decide)) A κ C).State := fun ⟨_, ⟨sA, sP⟩⟩ => (sA, sP)
-  refine Machine.eval_run_map_state _ _ φ (by
-    simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      swapPartyEnvMachine, A₂, Protocol.embedPair, φ, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.map_bind, PMF.pure_map, PMF.bind_bind, PMF.pure_bind]
-    rfl) (fun q s => ?_) (Z κ z)
-  rcases q with ⟨i, x⟩ | advq
-  · exact execMachine_embedPair_swap_inl π₀ A A₂ C κ i x rfl s
-  · rcases s with ⟨⟨⟩, ⟨sA, sP⟩⟩
-    dsimp only [liftAdversary, Machine.liftRight, corruptRouter] at sA sP
-    rw [Machine.comp_handle_of_query swapPartyEnvMachine (execMachine π₀ A₂ κ C')
-      (q := .inr advq) (sA := .unit) (rq := .inr advq) (f := fun r => (r, .unit))
-      (by
-        dsimp only [swapPartyEnvMachine]
-        rw [StateT.run_lift, bind_pure_comp]) (sA, sP)]
-    have hR := execMachine_handle_inr π₀ A₂ κ C' advq (sA, sP)
-    rw [hR]
-    have hCR := runFrom_corruptRouter_embedPair_swap π₀ C κ (((A κ C).handle advq).run sA) sP
-    change (fun x : (_ × _) × _ => (x.1.1, (x.1.2, x.2))) <$>
-      (corruptRouter C ((π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) κ C)).runFrom
-        (Machine.liftRightProgram (partySpec 2 In Out) (((A κ C).handle advq).run sA)) sP = _
-    rw [hCR]
-    have hq : ∀ {α β γ δ : Type} (f : γ → δ) (g : β → γ) (h : α → β)
-        (r : ProbOracleComp OracleSpec.empty α),
-        (fun x => f (g (h x))) <$> r = f <$> ((h <$> r) >>= fun y => pure (g y)) := by
-      intro _ _ _ _ f g h r
-      rw [bind_pure_comp, Functor.map_map, Functor.map_map]
-    exact hq (Prod.map _root_.id φ)
-      (fun y : R × (A κ C).State × (π₀ κ C').State =>
-        (y.1, PUnit.unit.{1}, y.2))
-      (fun x : (R × (A κ C).State) × (π₀ κ C').State => (x.1.1, (x.1.2, x.2))) _
+  let π₁ := π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)
+  let m := (swapPartyPortMap inPort).sumLeft (WordInterface.net control)
+  let mkSwap (X : Finset (Fin 2)) := pairSwapAdv (fun _ _ => A κ X) κ C
+  let A₂ : ExecAdversary 2 In Out NQ NR Q R := fun _ _ => mkSwap C
+  have hA : pairSwapAdv A κ C' = A₂ κ C' := congrArg mkSwap (pairCorrupt_swap_involutive C)
+  let M₁ := execMachine π₀ A₂ κ C'
+  let M₂ := execMachine π₁ A κ C
+  let φ : M₂.State → M₁.State := fun s => s
+  have hrun (q' : (Fin 2 × In) ⊕ Q) (st : M₁.State) :
+      M₁.runFrom ((fun r => r) <$> ProbOracleComp.query q') st = (M₁.handle q').run st := by
+    rw [id_map', Machine.runFrom_query]
+  have hlink := Machine.link_simulate_left M₁ M₂ φ
+    (fun q => m.replyBack q <$> ProbOracleComp.query (m.queryMap q))
+    ProbOracleComp.query (id_map' M₂.init).symm (fun q s => by
+      have hrhs : Prod.map _root_.id _root_.id <$>
+          ProbOracleComp.simulate ProbOracleComp.query ((M₂.handle q).run s) =
+          (M₂.handle q).run s := by
+        rw [ProbOracleComp.simulate_query_self, Prod.map_id, id_map]
+      refine Eq.trans ?_ hrhs.symm
+      rcases s with ⟨sA, sP⟩
+      rcases q with ⟨i, x⟩ | advq
+      · refine (hrun (.inl (1 - i, x)) (sA, sP)).trans ?_
+        by_cases hi : i ∈ C
+        · have h1 := congrArg (fun f => f.run (sA, sP))
+            (execMachine_handle_inl_of_mem π₀ A₂ κ C' ((mem_pairCorrupt_swap C i).mpr hi) x)
+          have h2 := congrArg (fun f => f.run (sA, sP))
+            (execMachine_handle_inl_of_mem π₁ A κ C hi x)
+          exact h1.trans h2.symm
+        · refine (execMachine_handle_inl_of_notMem π₀ A₂ κ C'
+            (mt (mem_pairCorrupt_swap C i).mp hi) x (sA, sP)).trans ?_
+          refine Eq.trans ?_ (execMachine_handle_inl_of_notMem π₁ A κ C hi x (sA, sP)).symm
+          have hp (st : (π₀ κ C').State) : ((π₁ κ C).handle (.inl (i, x))).run st =
+              ((π₀ κ C').handle (.inl (1 - i, x))).run st := by
+            dsimp only [π₁, Protocol.embedPair]
+            rw [pairIndex_swap_eq]
+          exact (congrArg (fun t =>
+            (fun p : Option Out × (π₀ κ C').State => (p.1, (sA, p.2))) <$> t) (hp sP)).symm
+      · refine (hrun (.inr advq) (sA, sP)).trans ?_
+        refine (execMachine_handle_inr π₀ A₂ κ C' advq (sA, sP)).trans ?_
+        refine Eq.trans ?_ (execMachine_handle_inr π₁ A κ C advq (sA, sP)).symm
+        exact (congrArg (fun t =>
+          (fun x : (R × (A κ C).State) × (π₀ κ C').State => (x.1.1, (x.1.2, x.2))) <$> t)
+          (runFrom_corruptRouter_embedPair_swap π₀ C κ (((A κ C).handle advq).run sA) sP)).symm)
+    (Z κ z)
+  rw [ProbOracleComp.simulate_query_self] at hlink
+  dsimp only [exec, Machine.run, WordInterface.PortMap.adapt]
+  rw [show execMachine π₀ (pairSwapAdv A) κ C' = M₁ from
+    congrArg (fun M => (liftAdversary M).comp (corruptRouter C' (π₀ κ C'))) hA]
+  exact congrArg Machine.closeProgram hlink.symm
 
-private theorem link_liftAdversary_pairSwapSim {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (S₀ : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
-      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂))
-    (C : Finset (Fin 2)) (κ : ℕ)
-    (p : ProbOracleComp (execSpec 2 In Out (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)) Bool) :
-    let C' := pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C
-    let D_s := pairSwapAdv (dummyAdversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁))
-    (liftAdversary (n := 2) (In := In) (Out := Out)
-      (Machine.mk (S₀ κ C').State (S₀ κ C').init fun q => StateT.mk fun s =>
-        ((S₀ κ C').handle (embedRoutedNetQ 1 0 (by decide) q)).run s)).link p =
-      (liftAdversary (n := 2) (In := In) (Out := Out) ((D_s κ C').comp (S₀ κ C'))).link p := by
-  intro C' D_s
-  let L₁ := liftAdversary (n := 2) (In := In) (Out := Out)
-    (Machine.mk (S₀ κ C').State (S₀ κ C').init fun q => StateT.mk fun s =>
-      ((S₀ κ C').handle (embedRoutedNetQ 1 0 (by decide) q)).run s)
-  let L₂ := liftAdversary (n := 2) (In := In) (Out := Out) ((D_s κ C').comp (S₀ κ C'))
-  let ψ : L₂.State → L₁.State := fun ⟨.unit, sS⟩ => sS
-  have h := Machine.link_simulate L₁ L₂ ψ ProbOracleComp.query
-    (by
-      simp only [L₁, L₂, liftAdversary, Machine.liftRight, Machine.comp, D_s, pairSwapAdv,
-        dummyAdversary, Machine.id, ψ, map_eq_pure_bind, bind_assoc, pure_bind, bind_pure])
-    (fun q s => by
-      rw [ProbOracleComp.simulate_query_self]
-      rcases q with ⟨i, x⟩ | qNet
-      · rfl
-      · rcases s with ⟨⟨⟩, sS⟩
-        dsimp only [L₁, L₂, liftAdversary, Machine.liftRight, Machine.comp, D_s, pairSwapAdv,
-          dummyAdversary, Machine.id, StateT.run, StateT.lift, ψ]
-        change Machine.liftRightProgram (partySpec 2 In Out)
-            (((S₀ κ C').handle (embedRoutedNetQ 1 0 (by decide) qNet)).run sS) =
-          Prod.map _root_.id (fun ⟨_, s⟩ => s) <$>
-            Machine.liftRightProgram (partySpec 2 In Out)
-              ((Equiv.prodAssoc _ _ _) <$> (S₀ κ C').runFrom
-                (ProbOracleComp.simulate
-                  (fun qOut => ProbOracleComp.query (embedRoutedNetQ 1 0 (by decide) qOut))
-                  (ProbOracleComp.query qNet >>= fun a => pure (a, PUnit.unit))) sS)
-        simp only [bind_pure_comp, ProbOracleComp.simulate_map, ProbOracleComp.simulate_query,
-          Machine.runFrom_map, Machine.runFrom_query, Machine.liftRightProgram_map,
-          Functor.map_map]
-        exact (id_map' (Machine.liftRightProgram (partySpec 2 In Out)
-          (((S₀ κ C').handle
-            (embedRoutedNetQ (1 : Fin 2) (0 : Fin 2) (by decide) qNet)).run sS))).symm) p
-  rwa [ProbOracleComp.simulate_query_self] at h
-
-private theorem pairSwapAdv_pairSwapSim_apply {In Out NQ₁ NR₁ NQ₂ NR₂ : Type}
-    (S₀ : Adversary 2 (RoutedNetQ 2 In NQ₁) (RoutedNetR Out NR₁)
-      (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂))
-    (κ : ℕ) (C : Finset (Fin 2)) :
-    let C' := pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C
-    pairSwapAdv (pairSwapSim S₀) κ C' =
-      Machine.mk (S₀ κ C').State (S₀ κ C').init fun q => StateT.mk fun s =>
-        ((S₀ κ C').handle (embedRoutedNetQ 1 0 (by decide) q)).run s := by
-  intro C'
-  have h : ∀ {C₁ C₂ : Finset (Fin 2)}, C₁ = C₂ →
-      Machine.mk (S₀ κ (pairCorrupt 1 0 (by decide) C₁)).State
-        (S₀ κ (pairCorrupt 1 0 (by decide) C₁)).init (fun q => StateT.mk fun s =>
-          ProbOracleComp.simulate
-            (fun qOut => ProbOracleComp.query (embedRoutedNetQ 1 0 (by decide) qOut))
-            (ProbOracleComp.simulate
-              (fun qOut => ProbOracleComp.query (embedRoutedNetQ 1 0 (by decide) qOut))
-              (((S₀ κ (pairCorrupt 1 0 (by decide) C₁)).handle
-                (embedRoutedNetQ 1 0 (by decide) q)).run s))) =
-      Machine.mk (S₀ κ (pairCorrupt 1 0 (by decide) C₂)).State
-        (S₀ κ (pairCorrupt 1 0 (by decide) C₂)).init (fun q => StateT.mk fun s =>
-          ((S₀ κ (pairCorrupt 1 0 (by decide) C₂)).handle
-            (embedRoutedNetQ 1 0 (by decide) q)).run s) := by
-    rintro C₁ _ rfl
-    congr 1
-    funext q
-    exact StateT.ext fun s => simulate_embedRoutedNetQ_involutive _
-  exact h (pairCorrupt_swap_involutive C)
-
-/-! ### 6. Dummy-witness and profile-closed `EmulatesOn` transport -/
+/-! ### 5. Dummy-witness and profile-closed `EmulatesOn` transport -/
 
 /-- Generic uniform strict-PPT dummy-adversary transport across `embedPair 1 0` (pull-based
 word-port UC model with unconstrained testers and uncapped `Profile.all` target `#10521`, not ITM
 UC [Canetti2020]): lifts a `Computational.Witness` pairing `dummyAdversary` with `S₀` between `π₀`
-and `φ₀` to a `Computational.Witness` pairing `dummyAdversary` with `pairSwapSim S₀` between
-`π₀.embedPair 1 0 _` and `φ₀.embedPair 1 0 _`. -/
+and `φ₀` to a `Computational.Witness` pairing `dummyAdversary` with
+`embedDummySim (1 : Fin 2) (0 : Fin 2) _ S₀` between `π₀.embedPair 1 0 _` and
+`φ₀.embedPair 1 0 _`. -/
 theorem embedPair_swap_dummyWitness {In Out NQ NR NQ₀ NR₀ : Type}
     (inPort : WordPort In Out) (subNet : WordPort NQ NR) (backPort : WordPort NQ₀ NR₀)
     {srcAdv : ExecAdversary 2 In Out NQ NR (RoutedNetQ 2 In NQ) (RoutedNetR Out NR) → Prop}
@@ -803,38 +554,25 @@ theorem embedPair_swap_dummyWitness {In Out NQ NR NQ₀ NR₀ : Type}
       (Computational.Profile.all ((WordPort.party inPort).sum backPort))
       (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
       (φ₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
-      (dummyAdversary 2 _ _) (pairSwapSim S₀) where
-  eligible := ⟨pairSwapSim_isPPT inPort hw.eligible.1, trivial⟩
+      (dummyAdversary 2 _ _) (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) S₀) where
+  eligible := ⟨embedDummySim_swap_isPPT inPort hw.eligible.1, trivial⟩
   carry _ _ h := ⟨h.1, trivial⟩
   close C D hD := by
-    let C' := pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C
-    let D_s := pairSwapAdv (dummyAdversary 2 (RoutedNetQ 2 In NQ) (RoutedNetR Out NR))
-    let D₁ : Environment 2 In Out (RoutedNetQ 2 In NQ) (RoutedNetR Out NR) :=
-      fun κ' w' => swapPartyEnvMachine.link (D κ' w')
-    let D₂ := absorbAdversary C' D_s D₁
-    have hD₁ : D₁.IsPPT (WordPort.party inPort) ((WordPort.party inPort).sum subNet) :=
-      hD.1.link (swapPartyEnvMachine_isPPT inPort _)
-        (swapPartyEnvMachine_isReplyBounded inPort _) C
-    have hD₂ : D₂.IsPPT (WordPort.party inPort) ((WordPort.party inPort).sum subNet) :=
-      hD₁.link (pairSwapAdv_isPPT inPort (Adversary.isPPT_dummyAdversary 2 _)).liftAdversary
-        ((pairSwapAdv_dummy_isReplyBounded inPort subNet).liftRight
-          (iL := WordInterface.net (WordPort.party inPort))) C'
-    have hL : Computational.Close
-        (exec (π₀.embedPair 1 0 (by decide)) (dummyAdversary 2 _ _) C D)
-        (exec π₀ (dummyAdversary 2 _ _) C' D₂) :=
-      Computational.Close.of_eval_eq fun κ z => by
-        rw [eval_exec_embedPair_swap, exec_eq_exec_dummy]
-    have hR : Computational.Close (exec φ₀ S₀ C' D₂)
-        (exec (φ₀.embedPair 1 0 (by decide)) (pairSwapSim S₀) C D) :=
-      Computational.Close.of_eval_eq fun κ z => by
-        symm
-        rw [eval_exec_embedPair_swap, exec, execMachine, Machine.run_comp,
-          pairSwapAdv_pairSwapSim_apply, link_liftAdversary_pairSwapSim S₀ C κ]
-        have hc := congrArg ProbComp.eval (exec_compSim φ₀ S₀ D_s C' D₁ κ z)
-        rw [exec, execMachine, Machine.run_comp] at hc
-        exact hc
-    exact Game.Indistinguishable.trans hL
-      (Game.Indistinguishable.trans (hw.close C' D₂ ⟨hD₂, trivial⟩) hR)
+    have hD' : (restrictPairEnv (1 : Fin 2) (0 : Fin 2) (by decide) D).IsPPT
+        (WordPort.party inPort) ((WordPort.party inPort).sum subNet) := by
+      rw [restrictPairEnv_swap_eq_adapt inPort subNet D]
+      exact env_isPPT_adapt (swapExecPortMap inPort subNet) (fun _ _ => rfl) hD.1
+    have hL : exec (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) (dummyAdversary 2 _ _) C D =
+        exec π₀ (dummyAdversary 2 _ _) (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)
+          (restrictPairEnv (1 : Fin 2) (0 : Fin 2) (by decide) D) :=
+      funext fun κ => funext fun z => exec_embedPair_dummy 1 0 (by decide) π₀ C D κ z
+    have hR : exec (φ₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
+          (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) S₀) C D =
+        exec φ₀ S₀ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C)
+          (restrictPairEnv (1 : Fin 2) (0 : Fin 2) (by decide) D) :=
+      funext fun κ => funext fun z => exec_embedPair_sim 1 0 (by decide) φ₀ S₀ C D κ z
+    rw [hL, hR]
+    exact hw.close _ _ ⟨hD', trivial⟩
 
 /-- Generic profile-closed strict-PPT party-swap transport (`embedPair 1 0`) over any
 `inPort : WordPort In Out` and `control : WordPort Q R` (pull-based word-port UC model with
@@ -864,36 +602,19 @@ theorem embedPair_swap_emulatesOn {In Out Q R NQ NR NQ₀ NR₀ : Type}
     hEm (pairSwapAdv A) ⟨pairSwapAdv_isPPT inPort hA.1, hsrc A hA.1 hA.2⟩
   refine ⟨pairSwapAdv S₀, ⟨pairSwapAdv_isPPT inPort hS₀_elig.1, htgt S₀ hS₀_elig.1 hS₀_elig.2⟩,
     fun _ _ hZ => hZ, fun C Z hZ => ?_⟩
-  let C' := pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C
-  let Z' : Environment 2 In Out Q R := fun κ' w' => swapPartyEnvMachine.link (Z κ' w')
+  let m := (swapPartyPortMap inPort).sumLeft (WordInterface.net control)
+  let Z' : Environment 2 In Out Q R := fun κ' z' => m.adapt (Z κ' z')
   have hZ' : Z'.IsPPT (WordPort.party inPort) control :=
-    hZ.1.link (swapPartyEnvMachine_isPPT inPort control)
-      (swapPartyEnvMachine_isReplyBounded inPort control) C
-  have hL : Computational.Close (exec (π₀.embedPair 1 0 (by decide)) A C Z)
-      (exec π₀ (pairSwapAdv A) C' Z') :=
-    Computational.Close.of_eval_eq fun κ z => eval_exec_embedPair_swap π₀ A C Z κ z
-  have hR : Computational.Close (exec φ₀ S₀ C' Z')
-      (exec (φ₀.embedPair 1 0 (by decide)) (pairSwapAdv S₀) C Z) :=
-    Computational.Close.of_eval_eq fun κ z => by
-      rw [eval_exec_embedPair_swap, pairSwapAdv_involutive]
-  exact Game.Indistinguishable.trans hL
-    (Game.Indistinguishable.trans (hS₀_close C' Z' ⟨hZ', trivial⟩) hR)
-
-/-- `Profile.all` specialization of `embedPair_swap_emulatesOn` (uncapped endpoints, `#10521`). -/
-theorem embedPair_swap_emulatesOn_all {In Out Q R NQ NR NQ₀ NR₀ : Type}
-    (inPort : WordPort In Out) (subNet : WordPort NQ NR) (backPort : WordPort NQ₀ NR₀)
-    (control : WordPort Q R)
-    (π₀ : Protocol 2 In Out NQ NR) (φ₀ : Protocol 2 In Out NQ₀ NR₀)
-    (hEm : Computational.EmulatesOn (WordPort.party inPort) control
-      (Computational.Profile.all ((WordPort.party inPort).sum subNet))
-      (Computational.Profile.all ((WordPort.party inPort).sum backPort)) π₀ φ₀) :
-    Computational.EmulatesOn (WordPort.party inPort) control
-      (Computational.Profile.all ((WordPort.party inPort).sum subNet))
-      (Computational.Profile.all ((WordPort.party inPort).sum backPort))
-      (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
-      (φ₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) :=
-  embedPair_swap_emulatesOn inPort subNet backPort control
-    (fun _ _ _ => trivial) (fun _ _ _ => trivial) π₀ φ₀ hEm
+    env_isPPT_adapt m (fun | .inl _, _ => rfl | .inr _, _ => rfl) hZ.1
+  have hL : exec (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) A C Z =
+      exec π₀ (pairSwapAdv A) (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C) Z' :=
+    funext fun κ => funext fun z => exec_embedPair_swap inPort control π₀ A C Z κ z
+  have hR : exec (φ₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) (pairSwapAdv S₀) C Z =
+      exec φ₀ S₀ (pairCorrupt (1 : Fin 2) (0 : Fin 2) (by decide) C) Z' :=
+    funext fun κ => funext fun z => by
+      rw [exec_embedPair_swap inPort control, pairSwapAdv_involutive]
+  rw [hL, hR]
+  exact hS₀_close _ Z' ⟨hZ', trivial⟩
 
 /-- `SteadyAdversaryAdmissible` specialization of `embedPair_swap_emulatesOn` targeting uncapped
 `Profile.all` (`#5293`, `#10521`). -/
@@ -914,24 +635,6 @@ theorem embedPair_swap_emulatesOn_steady {In Out Q R NQ NR NQ₀ NR₀ : Type}
   embedPair_swap_emulatesOn inPort subNet backPort control
     (fun _ _ h => steadyAdversaryAdmissible_pairSwapAdv inPort h)
     (fun _ _ _ => trivial) π₀ φ₀ hEm
-
-/-! ### 7. Polymorphic sanity witness -/
-
-private example {In Out NQ NR : Type} (inPort : WordPort In Out) (subNet : WordPort NQ NR)
-    (π₀ : Protocol 2 In Out NQ NR) :
-    Computational.EmulatesOn (WordPort.party (n := 2) inPort)
-      ((WordPort.party (n := 2) inPort).sum subNet)
-      (Computational.Profile.all ((WordPort.party (n := 2) inPort).sum subNet))
-      (Computational.Profile.all ((WordPort.party (n := 2) inPort).sum subNet))
-      (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
-      (π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) ∧
-    SteadyAdversaryAdmissible ((WordPort.party (n := 2) inPort).sum subNet)
-      ((WordPort.party (n := 2) inPort).sum subNet)
-      (pairSwapAdv (dummyAdversary 2 (RoutedNetQ 2 In NQ) (RoutedNetR Out NR))) :=
-  ⟨embedPair_swap_emulatesOn_all inPort subNet subNet
-      ((WordPort.party (n := 2) inPort).sum subNet) π₀ π₀
-      fun A hA => ⟨A, hA, fun _ _ h => h, fun _ _ _ => Game.Indistinguishable.refl _ _⟩,
-    steadyAdversaryAdmissible_pairSwapAdv inPort (steadyAdversaryAdmissible_dummy 2 _)⟩
 
 end Cslib.Crypto.Protocols.UC
 

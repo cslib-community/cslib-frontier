@@ -258,6 +258,27 @@ private theorem computable_hCom2Session :
       (encProd encBool (encFinite (Fin 2))) (encFinite (Fin 2)) := .of_finite _
   exact (hITE.comp (hb.prod hIdx)).of_enc_eq fun _ => rfl
 
+/-- `PPTCertificate` with zero state growth for a stateless machine family. -/
+private noncomputable def statelessCert {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {act : ℕ → Finset (Fin 2) → (q : ιE) → StateT PUnit (ProbOracleComp I) (E q)}
+    (h : IsOraclePPTOn (encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits)
+      (encProd encBits encBits) fun x => wordHandle (fun κ C => ⟨PUnit, pure .unit, act κ C⟩)
+        iI iE (fun _ _ => punitWordCodec) x.1 x.2.1 x.2.2) :
+    PPTCertificate (fun κ C => ⟨PUnit, pure .unit, act κ C⟩) iI iE where
+  codec _ _ := punitWordCodec
+  init := (isPPTOn_iff_encoded.mp (by realize_ppt : ComputableInPolyTime
+    (fun _ : PPTParam 2 => ([] : List Bool)) (encPPTParam 2) encBits).isPPTOn).congr
+      fun _ => rfl
+  handle := h
+  normalize := by realize_ppt [punitWordCodec]
+  growth _ _ := 0
+  growth_poly := PolyBounded.const 0
+  preserve _ _ _ _ hresult := by
+    dsimp only [wordHandle] at hresult
+    supp_cases hresult
+    exact le_rfl
+
 /-- Both exported channels of the wrapped `hCom2Hybrid` forward one request word to one subroutine
 channel and return its reply word unchanged. -/
 private theorem hCom2HybridWrap_handle_ppt {NQ NR : Type} (subNet : WordPort NQ NR) :
@@ -363,8 +384,7 @@ theorem hCom2Hybrid_composeFamily_isPPT {NQ NR : Type} {subNet : WordPort NQ NR}
       h₁.mono (le_max_right _ _) (le_max_right _ _)]
   obtain ⟨budget, hbudget, hsends⟩ := hCom2HybridWrap_sends subNet
   exact (StepPolyBounded.parFinDep fun s => (hc s).routeCorrupt).isPPT_comp
-    (PPTCertificate.stateless (hCom2HybridWrap_handle_ppt subNet)) (fun _ _ _ => le_rfl)
-    budget hbudget hsends
+    (statelessCert (hCom2HybridWrap_handle_ppt subNet)) (fun _ _ _ => le_rfl) budget hbudget hsends
 
 /-- Bidirectional word-state commitment protocol formed by composing `hCom2Hybrid` with the two
 directional word-state commitment functionalities `fHComWord 0 cap` and `fHComWord 1 cap`. -/
@@ -513,7 +533,7 @@ private theorem hCom2Sim_handle_ppt :
 /-- Uniform strict-PPT certificate `Adversary.IsPPT` for `hCom2Sim` over `hCom2IdealNetPort` and
 `hCom2RealNetPort`. -/
 theorem hCom2Sim_isPPT : hCom2Sim.IsPPT hCom2IdealNetPort hCom2RealNetPort :=
-  ⟨PPTCertificate.stateless hCom2Sim_handle_ppt⟩
+  ⟨statelessCert hCom2Sim_handle_ppt⟩
 
 /-- Every supported reply of one lowered ideal query followed by a session reply map `f` obeys the
 decoded ideal reply bound `B` shifted by the additive cost `c` of `f`. -/

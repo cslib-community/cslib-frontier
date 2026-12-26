@@ -2502,7 +2502,6 @@ end CslibFrontierTests.Crypto.HComProtocolWordTests
 namespace CslibFrontierTests.Crypto.HCom2SwapTransportTests
 
 open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
 
 -- Concrete routed-query and corruption-set swaps (`0 ↔ 1`), keeping network payloads invariant.
 private example :
@@ -2569,14 +2568,16 @@ private example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 2)) :
     let draw : Computational.Sampler := fun κ => pure (encUnary κ)
     let src := Computational.ConcreteProfile.ofRuntime hcomPartyPort hComRealNetPort
       (hComSource hComRealNetPort) (fun _ => 0)
-    (pairSwapSim (hComSim0Word cap)).IsPPT (hcomPartyPort.sum hcomBackPort) hComRealNetPort ∧
+    (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) (hComSim0Word cap)).IsPPT
+        (hcomPartyPort.sum hcomBackPort) hComRealNetPort ∧
       (pairSwapAdv D).IsPPT hComRealNetPort hComRealNetPort ∧
       SteadyAdversaryAdmissible hComRealNetPort hComRealNetPort (pairSwapAdv D) ∧
       Computational.Witness hcomPartyPort hComRealNetPort
         (Computational.Profile.all hComRealNetPort)
         (Computational.Profile.all (hcomPartyPort.sum hcomBackPort))
         ((hComProtocol0Word cap).embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
-        (fHComWord 1 cap).toProtocol D (pairSwapSim (hComSim0Word cap)) ∧
+        (fHComWord 1 cap).toProtocol D
+        (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) (hComSim0Word cap)) ∧
       Computational.EmulatesOn hcomPartyPort control (hComSource control)
         (hComTarget Q R)
         ((hComProtocol0Word cap).embedPair (1 : Fin 2) (0 : Fin 2) (by decide))
@@ -2584,7 +2585,8 @@ private example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 2)) :
       Computational.Close
         (exec ((hComProtocol0Word cap).embedPair (1 : Fin 2) (0 : Fin 2) (by decide)) D C
           swapQueryEnv)
-        (exec (fHComWord 1 cap).toProtocol (pairSwapSim (hComSim0Word cap)) C swapQueryEnv) ∧
+        (exec (fHComWord 1 cap).toProtocol
+          (embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) (hComSim0Word cap)) C swapQueryEnv) ∧
       IsPPTOn encUnary encBits draw ∧
       ∃ budget : ℕ → Computational.RuntimeBudget,
         Computational.RuntimeBudget.IsPolynomial budget ∧
@@ -2601,7 +2603,7 @@ private example {Q R : Type} (control : WordPort Q R) (C : Finset (Fin 2)) :
       ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
   obtain ⟨budget, hpoly, _, hrun⟩ :=
     Computational.exists_polyRuntimeSchedule swapQueryEnv_isPPT hdraw (fun _ => 0) (.const 0)
-  exact ⟨pairSwapSim_isPPT hcomIn w0.eligible.1,
+  exact ⟨embedDummySim_swap_isPPT hcomIn w0.eligible.1,
     pairSwapAdv_isPPT hcomIn (Adversary.isPPT_dummyAdversary 2 hComRealNetPort),
     steadyAdversaryAdmissible_pairSwapAdv hcomIn (steadyAdversaryAdmissible_dummy 2 _),
     hSwap, hEm1, hSwap.close C swapQueryEnv ⟨swapQueryEnv_isPPT, trivial⟩,
