@@ -88,19 +88,12 @@ tape, as in `PhysicalBucket.historyRawFrame`. -/
 private def leadCuts (D F L : ℕ) : Fin 9 → RawCut :=
   (packetRefs (fixedSize := F) (clipSize := L) fun i => .hidden (portCut D i)).cuts
 
-/-- The width of the fixed row; scalars `2` and `3` of `bucketBase` are `k` and `w`. -/
-private def fixedRowE : BucketExpr 13 := BucketExpr.rowWidth (.var 2) (.var 3)
-
-/-- The port size `inputPortSize h low 115 k w`; scalars `0, 1, 2, 3, 8` of `bucketBase` are
-`h, low, k, w` and `2 ^ low`. -/
-private def portSizeE : BucketExpr 13 :=
-  BucketExpr.portSize (.var 0) (.var 1) (.var 2) (.var 3) (.var 8)
-
 /-- The frame of the bucket at lane `ℓ` with literal bits `lits`: the head, the nine cuts, no
 scratch, the program words, and the fixed row followed by `lits`. -/
 private def leadFrame (c : BucketConsts) (ℓ : ℕ) (lits : List Bool) : RawFrame :=
   ⟨List.ofFn fun j => (bucketHeadExpr j).eval (c.base ℓ),
-    leadCuts (portSizeE.eval (c.base ℓ)) (fixedRowE.eval (c.base ℓ)) lits.length,
+    leadCuts (bucketPortSizeExpr.eval (c.base ℓ)) (bucketRowWidthExpr.eval (c.base ℓ))
+      lits.length,
     0, ProgramTape.words (program.map Jobs.Instruction.native), c.fixedRow ++ lits⟩
 
 /-- **The lead of the cursor-zero bucket at lane `ℓ`** with literal bits `lits`, on the
@@ -196,8 +189,8 @@ theorem bucketLeadC_polyTime {c : α → BucketConsts} {ℓ : α → ℕ} {lits 
     ComputableInPolyTime (fun a => bucketLeadC (c a) (ℓ a) (lits a)) input encBits := by
   have hb := base_polyTime hc hℓ
   have hhead := ComputableInPolyTime.ofFn fun j => BucketExpr.eval_polyTime hb (bucketHeadExpr j)
-  have hcuts := leadCuts_polyTime (BucketExpr.eval_polyTime hb portSizeE)
-    (BucketExpr.eval_polyTime hb fixedRowE) (unary_to_binary.comp (length_bits_comp hlits))
+  have hcuts := leadCuts_polyTime (BucketExpr.eval_polyTime hb bucketPortSizeExpr)
+    (BucketExpr.eval_polyTime hb bucketRowWidthExpr) (unary_to_binary.comp (length_bits_comp hlits))
   have hframe := RawFrame.encoding_mk_polyTime hhead hcuts (const (encOut := encNat) 0)
     (const (encOut := encList encNat) (ProgramTape.words (program.map Jobs.Instruction.native)))
     (bitsAppend (eBucketConsts_fixedRow_polyTime hc) hlits)
