@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 87 | 0 | 28 | 0 | 21 | **64.0%** | 58.0% |
 | Theorem | 309 | 9 | 2.9% | 300 | 134 | 4 | 73 | 0 | 89 | **46.0%** | 44.7% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 82 | 2 | 36 | 0 | 205 | **25.8%** | 19.1% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **337** | **6** | **151** | **0** | **333** | **41.5%** | **32.9%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 85 | 2 | 35 | 0 | 203 | **26.8%** | 19.8% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **340** | **6** | **150** | **0** | **331** | **41.8%** | **33.2%** |
 
 ### Rationale for non-reusable items
 
@@ -32,7 +32,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 | Chapter | Title | Total | Not reusable | Formalizable | Covered | Source corrected | Partial | Not located | Covered / Formalizable % |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
-| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
+| Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 75 | 0 | 16 | 15 | **70.8%** |
 | Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 48 | 2 | 15 | 10 | **66.7%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
@@ -116,7 +116,7 @@ Audited 64 items (55 formalizable, 9 not reusable): **55 covered** (100.0% of fo
 
 ## Chapter 2: Basic concepts and social choice
 
-Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of formalizable; 72 direct, 0 source corrected), 17 partial, 17 not located.
+Audited 122 items (106 formalizable, 16 not reusable): **75 covered** (70.8% of formalizable; 75 direct, 0 source corrected), 16 partial, 15 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -216,9 +216,9 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 | Ex. 2.30, Deduce E_i and T_ρ Fourier formulas from Exercise 1.1(e),(f) | Exercise | 63 | **Not reusable.** Alternative-proof exercise for Propositions 2.24 and 2.47 yielding no new theorem. |
 | Ex. 2.31, T_ρ is positivity-preserving and positivity-improving | Exercise | 63 | **Covered.** `Cslib.BitString.noiseOp_nonneg` and `Cslib.BitString.noiseOp_pos_of_nonneg` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean). |
 | Ex. 2.32, Semigroup property of T_ρ | Exercise | 63 | **Covered.** `Cslib.BitString.noiseOp_noiseOp` in [Noise.lean](../CslibFrontier/Foundations/BooleanAnalysis/Noise.lean). |
-| Ex. 2.33, T_ρ is a contraction on L^p for p ≥ 1 | Exercise | 63 | **Partial.** The `p = 2` case follows from `Cslib.BitString.noiseOp_eq_sum` and Parseval, and general `1 ≤ p ≤ 2 ≤ q` hypercontractivity is in [Hypercontractivity.lean](../CslibFrontier/Foundations/BooleanAnalysis/Hypercontractivity.lean), but general `L^p` contraction for all `p ≥ 1` and `ρ ∈ [-1, 1]` is not stated as a standalone lemma. |
-| Ex. 2.34, Pointwise inequality abs(T_ρ f) ≤ T_ρ(abs f) and equality cases | Exercise | 63 | **Not located.** Pointwise triangle inequality for `T_ρ` and its sign-constancy equality case are not located. |
-| Ex. 2.35, Single-coordinate noise operators T_ρ^i | Exercise | 63 | **Not located.** Coordinatewise factorization `T_ρ = T_ρ^1 ∘ ... ∘ T_ρ^n` is not packaged separately. |
+| Ex. 2.33, T_ρ is a contraction on L^p for p ≥ 1 | Exercise | 63 | **Covered.** `Cslib.BitString.lpNorm_noiseOp_le` in [NoiseContraction.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseContraction.lean) (registered `odonnell-noise-op-lp-contraction`) proves `‖T_ρ f‖_p ≤ ‖f‖_p` for all `p ≥ 1` and `ρ ∈ [-1, 1]`. |
+| Ex. 2.34, Pointwise inequality abs(T_ρ f) ≤ T_ρ(abs f) and equality cases | Exercise | 63 | **Covered.** `Cslib.BitString.abs_noiseOp_le` (`ρ ∈ [-1, 1]`) and `Cslib.BitString.abs_noiseOp_eq_iff` (`-1 < ρ < 1`) in [NoiseContraction.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseContraction.lean) (registered `odonnell-noise-op-abs-bound`). |
+| Ex. 2.35, Single-coordinate noise operators T_ρ^i | Exercise | 63–64 | **Covered.** `Cslib.BitString.coordNoiseOp`, `Cslib.BitString.coordNoiseOp_eq_coordExpect_add_coordLaplacian`, `Cslib.BitString.coordNoiseOp_eq_flip_average` (algebraic for all real `ρ`, probabilistic `N_ρ(x_i)` average for `ρ ∈ [-1, 1]`), `Cslib.BitString.coordNoiseOp_comp`, `Cslib.BitString.coordNoiseOp_comm`, `Cslib.BitString.multiNoiseOp`, `Cslib.BitString.multiNoiseOp_const`, `Cslib.BitString.multiNoiseOp_update_one`, `Cslib.BitString.lpNorm_coordNoiseOp_le`, and `Cslib.BitString.lpNorm_multiNoiseOp_le` in [NoiseContraction.lean](../CslibFrontier/Foundations/BooleanAnalysis/NoiseContraction.lean) (registered `odonnell-coord-noise-op`). |
 | Ex. 2.36, Stab_{-ρ}[f] parity for odd and even functions | Exercise | 64 | **Covered.** `Cslib.BitString.noiseStability_neg_of_odd` and `Cslib.BitString.noiseStability_neg_of_even` in [StabilityParity.lean](../CslibFrontier/Foundations/BooleanAnalysis/StabilityParity.lean) (registered `odonnell-noise-stability-parity`), for every real function and every real `ρ`. |
 | Ex. 2.37, Compute Stab_ρ[f] for Exercise 1.1 functions | Exercise | 64 | **Not reusable.** Routine calculation drill on the fixed small functions of Exercise 1.1. |
 | Ex. 2.38, Compute Stab_ρ[Tribes_{w,s}] | Exercise | 64 | **Not located.** Closed-form noise stability of `Tribes_{w,s}` is not located. |
