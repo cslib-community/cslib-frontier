@@ -47,9 +47,14 @@ register_result "hunsberger-stnu-fundamental-theorem" where
     Claude (Fable 5.2), 2026-12-22, at commit a238ee2be2707f14614391eba074add164852449, recorded \
     on #20999 \
     (https://github.com/cslib-community/cslib-frontier/pull/20999#issuecomment-7970700932). It \
-    read Hunsberger's Definitions 1, 2, 4-12, 24-28, 34-37 and 41, Table 1 and Theorems 2-4 \
-    and 7-9 in the publisher's version, and Sections 2, 4 and 5 of Cairo and Rizzi. It did not \
-    build the code or check the Lean proofs."
+    read Hunsberger's Definitions 1, 2, 4-12, 24-28, 34-37 and 41, Table 1 and Theorems 2-4 and \
+    7-9 in the publisher's version, and Sections 2, 4 and 5 of Cairo and Rizzi. It did not build \
+    the code or check the Lean proofs. A check by a non-author agent of the authoring fleet, \
+    Claude (Opus 5.6), 2026-12-26, at commit 79cf02d63e0e2ecb219ce926020e9d5f4e59fea6, recorded \
+    on #22966 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22966#issuecomment-8100570305), \
+    compared conditions (3) and (4) with Theorem 9, Lemma 12, Corollary 3 and Definitions 34-40. \
+    It did not build the code or check the proofs."
   scope := "Finitely many time-points, hence finitely many contingent links, with times in any \
     linearly ordered commutative group (the source uses the reals), lower bounds above zero, and \
     lower bounds at most the upper bounds (the source has them strictly below). Activations may \
