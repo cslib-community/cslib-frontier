@@ -40,8 +40,9 @@ signals and this rank in the same fixed dyadic unit.
 * `HierarchyParams.H4RankEnvironment.rowDecoderExpr_value`: the general row decoder represents
   the estimator's entry output in the output unit.
 * `HierarchyParams.H4RankEnvironment.rowDecoderExpr_eq_bind`,
-  `HierarchyParams.H4RankEnvironment.rowDecoderDen_spec`: the row decoder is a product with the
-  reciprocal of its denominator, which lies in `[1/2, 1]`.
+  `HierarchyParams.H4RankEnvironment.rowDecoderDen_spec`,
+  `HierarchyParams.H4RankEnvironment.plain_rowDecoderDen`: the row decoder is a product with the
+  reciprocal of its plain denominator, which lies in `[1/2, 1]`.
 * `HierarchyParams.H4RankEnvironment.correctionEntryExpr_spec`: the correction cutoff fits in
   half the output unit.
 * `HierarchyParams.H4RankEnvironment.correctionProduct_eq_bind`,
@@ -202,6 +203,10 @@ theorem rowDecoderExpr_eq_bind (s ζBits : ℕ) (entry : NumExpr RowOutputInput)
       (rowDecoderLeaf s ζBits entry) := by
   rw [NumExpr.bind_scale]
   rfl
+
+/-- The denominator of the row decoder is a plain expression. -/
+theorem plain_rowDecoderDen (s ζBits : ℕ) : (rowDecoderDen s ζBits).Plain fun _ => True :=
+  ⟨trivial, NumExpr.plain_clip _ _ trivial⟩
 
 /-- The denominator of the row decoder is normalized and is the clipped second signal. -/
 theorem rowDecoderDen_spec (s ζBits : ℕ) {a : RowOutputInput → ℝ} (hv : |a .second| ≤ 1) :
