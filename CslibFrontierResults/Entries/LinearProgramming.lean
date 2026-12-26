@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Ellipsoid.Khachiyan
 import CslibFrontier.Algorithms.Ellipsoid.Khachiyan.FixedPoint
 import CslibFrontier.Computability.PolyTime.LinearAlgebra.Khachiyan
+import CslibFrontier.Computability.Complexity.Problems.LinearProgramming.Khachiyan
 import CslibFrontier.Algorithms.Ellipsoid.Rounded
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Perturbation
 
@@ -125,12 +126,12 @@ register_result "korte-vygen-khachiyan-feasibility" where
     (https://github.com/cslib-community/cslib-frontier/pull/22729#issuecomment-8083609993). \
     Each check compared the definitions and statements with the book, read from page \
     images, read the proofs, and built the modules."
-  scope := "The fixed-point run is shown to run in polynomial time in its parameters (runL_poly), \
-    but no machine computes the parameters from an encoded system, so this is not the statement \
-    that the algorithm runs in polynomial time. Feasibility of an integer system with m rows, n \
+  scope := "Correctness of the algorithm, and the running time of its fixed-point run in its \
+    parameters (runL_poly); the running time on an encoded system is the entry \
+    korte-vygen-lp-feasibility-in-p. Feasibility of an integer system with m rows, n \
     columns and entries at most B, where the source optimizes a rational linear program through \
     Proposition 4.16. The parameters ε, R, N and p are computed from m, n and B instead of the \
-    encoding length, and so are N and p, where the source has N = ⌈10n²(2 log n + 5 size)⌉ and \
+    encoding length, where the source has N = ⌈10n²(2 log n + 5 size)⌉ and \
     p = ⌈6N + log(9n³)⌉. Two zero columns are added so that the dimension is at least 2. Only the \
     loosened system is checked, without the source's box constraints. The source computes up \
     to p decimal places and analyses an error of 2^-p; here the new shape is rounded down \
@@ -144,3 +145,28 @@ register_result "korte-vygen-khachiyan-feasibility" where
     and d are in unary and R and E in binary. A multitape Turing machine computes it in \
     polynomial time. It answers as the integer run when d is at least 2, E and R are positive \
     and 108 d³ 4^N ≤ R² 2^p, and takes no step otherwise."
+
+register_result "korte-vygen-lp-feasibility-in-p" where
+  title := "Rational linear-programming feasibility is in P: Khachiyan's algorithm decides in \
+    polynomial time whether an integer system of linear inequalities has a rational solution \
+    (Korte and Vygen, proof of Theorem 4.18)"
+  topic := "linear programming"
+  sources := [
+    { paper := KorteVygen2008, theorem := "Theorem 4.18, for feasibility",
+      locator := "Section 4.5, pp. 87-88" }
+  ]
+  theorems := [
+    Cslib.Complexity.LPFeasibility.mem_P
+  ]
+  corollaries := [
+    Cslib.Complexity.LPFeasibility.khachiyan_iff,
+    Cslib.Complexity.LPFeasibility.khachiyan_poly
+  ]
+  review := .recorded
+  scope := "Feasibility of an integer system, the problem LPFeasibility with its signed-binary \
+    encoding, where the source solves a rational linear program through Proposition 4.16. The \
+    algorithm is isFeasibleFixed, the ellipsoid method on integer multiples of 2^-p, with the \
+    differences listed in the entry korte-vygen-khachiyan-feasibility. A multitape Turing machine \
+    computes its parameters from the number of rows m, the longest coefficient list n and the \
+    largest entry B, with p and N in unary, and runs it. The running time is shown to be \
+    polynomial; its exponent, the subject of Exercise 9 of Chapter 4, is not computed."

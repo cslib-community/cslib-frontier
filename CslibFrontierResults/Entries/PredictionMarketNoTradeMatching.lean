@@ -10,6 +10,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.GameTheory.PredictionMarket.LMSR
 import CslibFrontier.GameTheory.PredictionMarket.NoTrade
 import CslibFrontier.GameTheory.PredictionMarket.OrderMatching
+import CslibFrontier.GameTheory.PredictionMarket.IndivisibleMatching
 
 /-!
 # Collected results: prediction market no-trade, order matching, and conditional LMSR
@@ -98,11 +99,33 @@ register_result "nrtv-divisible-order-matching-conp-complete" where
     Matrix.exists_int_nonneg_mulVec_eq_card_support_le), the separate coNP-membership, \
     coNP-hardness, and UNSAT reduction lemmas, and the first LP equivalence \
     (hasFormulaDivisibleMatch_iff_exists_pos_sum and hasDivisibleMatch_iff_exists_pos_sum), which \
-    is a step from the proof of Theorem 26.6(i). The polynomial-time LP algorithm from \
-    Theorem 26.6(i) (for O(log n) base events) remains open, and while CNF Theorem 26.7(i)-(ii) \
-    (indivisible matching) is formalized separately in \
-    CslibFrontier/GameTheory/PredictionMarket/IndivisibleMatching.lean, general-formula \
-    indivisible matching also remains open under #7789."
+    is a step from the proof of Theorem 26.6(i). The P membership of Theorem 26.6(i) for CNF \
+    orders with O(log n) base events is the entry nrtv-log-bounded-divisible-order-matching-in-p. \
+    CNF Theorem 26.7(i)-(ii) (indivisible matching) is formalized separately in \
+    CslibFrontier/GameTheory/PredictionMarket/IndivisibleMatching.lean; general-formula \
+    indivisible matching remains open under #7789."
+
+open Cslib.GameTheory.PredictionMarket in
+register_result "nrtv-log-bounded-divisible-order-matching-in-p" where
+  title := "Divisible compound order matching with O(log n) base events reduces to linear \
+    programming feasibility and is in P"
+  topic := "game theory"
+  sources := [
+    { paper := PennockSami2007, theorem := "Theorem 26.6(i)",
+      locator := "Chapter 26, §26.3.1, pp. 660–661" }
+  ]
+  theorems := [
+    LogBoundedDivisibleOrderMatching_mem_P
+  ]
+  corollaries := [
+    polyTimeReducible_LogBoundedDivisibleOrderMatching_LPFeasibility,
+    LogBoundedDivisibleOrderMatching_mem_NP_inter_coNP
+  ]
+  review := .recorded
+  scope := "O(log n) base events is formalized as LogBoundedEvents C c: 2 to the number of \
+    distinct base variables is at most C (|enc O| + 1)^c, for constants C and c, on the \
+    encOrderList encoding. The reduction goes to LPFeasibility, which is in P by Khachiyan's \
+    algorithm (LPFeasibility.mem_P, entry korte-vygen-lp-feasibility-in-p)."
 
 register_result "nrtv-lmsr-conditional-securities" where
   title := "Conditional LMSR cost function, integral pricing, and post-trade share update"
