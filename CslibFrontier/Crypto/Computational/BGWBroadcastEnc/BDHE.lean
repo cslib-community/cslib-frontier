@@ -174,6 +174,7 @@ theorem isPPT_bdheZeroDistinguisher (P : PairingGroupFamily) :
 /-- For any schedule `ℓ` and setup law `setup`, the expected inverse prime group order
 `(∑' d, setup n d * (P.G₀.order d)⁻¹).toNNReal` is at most twice the Decision `ℓ`-BDHE advantage
 of `bdheZeroDistinguisher P`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem expected_inv_order_le_two_mul_advantage_bdhe (P : PairingGroupFamily) (ℓ : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (n : ℕ) :
     (∑' d, setup n d * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal ≤

@@ -198,6 +198,7 @@ private theorem length_bbgGuessInput_le (P : PairingGroupFamily) {d : P.G₀.Des
 security parameter `n` with `1 ≤ depth n`, bounds the selective advantage of `A` against
 `bbgWordSelectiveExperiment` by the sum of the two `BGWBroadcastEnc` BDHE advantages of
 `bbgWordSelectiveToBDHE` plus `bbgConcreteSlack (depth n) Q₁ Q₂ E[1 / q] n`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_bbgWordHIBE_le_of_queryBounds (P : PairingGroupFamily)
     {depth : ℕ → ℕ}
     {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}
@@ -255,6 +256,7 @@ given halting time `t₀` for `A.target`, a `ComputesOracleInTimeAndQueriesOn` c
 `bbgGuessInputLen EL (t₁ chooseLen) n`, and descriptor/element length bounds `(LD, EL)` on the
 support of `gen n`, bounds the selective advantage by the two `BDHE` advantages plus
 `bbgConcreteSlack (depth n) (q₁ chooseLen) (q₂ guessLen) E[1 / q] n`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn (P : PairingGroupFamily)
     {depth : ℕ → ℕ}
     {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}
@@ -330,6 +332,7 @@ theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeAndQueriesOn (P : Pairin
 /-- **Pointwise selective-to-BDHE advantage inequality from native `ComputesOracleInTimeOn`
 clocks alone**: derives stage-1 and stage-2 query bounds directly from halting step schedules
 `t₁` and `t₂`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_bbgWordHIBE_le_of_computesOracleInTimeOn (P : PairingGroupFamily)
     {depth : ℕ → ℕ}
     {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}

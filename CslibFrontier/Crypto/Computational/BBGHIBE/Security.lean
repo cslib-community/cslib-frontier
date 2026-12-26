@@ -17,7 +17,6 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -1206,6 +1205,7 @@ invocations on supported setup descriptors and encoded `BBG '05` master public k
 stay within `Q₁` and `Q₂` queries respectively, the advantage between the selective experiment and
 `BGWBroadcastEnc.bdheRealGame` of `bbgWordSelectiveToBDHE` is at most
 `(6 + 2 * depth n + 2 * (Q₁ + Q₂)) / 2 ^ n + (4 + depth n + (Q₁ + Q₂)) * E[1 / q]`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem advantage_bbgWord_bdheReal_le {depth : ℕ → ℕ}
     {gen : ℕ → ProbComp P.G₀.Desc} {isElemT : P.G₀.Desc × List Bool → Bool}
     (hTsound : ∀ d w, isElemT (d, w) = true → w ∈ Set.range (P.GT.encode d))
@@ -1263,6 +1263,7 @@ polynomially bounded descriptor length, and a polynomially bounded positive dept
 the selective advantage of `A` against `bbgWordSelectiveExperiment` is at most the sum of the two
 `BGWBroadcastEnc.DecisionBDHEHard` advantages of `bbgWordSelectiveToBDHE P isElemT A false` and
 `… true`, plus `2 * p n / 2 ^ n` and `2 * p n * E[1 / q]` for a polynomially bounded `p`. -/
+-- game-spelling: exempt[ennreal-in-signature] (matches Order.lean expected-inv-order spelling)
 theorem exists_advantage_bbgWordHIBE_le {depth : ℕ → ℕ}
     (hdepth_pos : ∀ n, 1 ≤ depth n) (hdepth_poly : PolynomiallyBounded depth)
     {gen : ℕ → ProbComp P.G₀.Desc}
