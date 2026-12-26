@@ -234,7 +234,7 @@ register_result "imbe-frame" where
     { paper := TIA102BABA,
       theorem := "The decoder reverses the bit manipulations of the encoder, Figures 20 and 21; \
         it finds the number of harmonics from the pitch code",
-      locator := "Section 6.1, p. 24; Section 7, pp. 37-45" }
+      locator := "Section 6.1, p. 24; Section 7, pp. 37-45; Annex H, p. 94" }
   ]
   theorems := [
     Cslib.IMBE.decodeFrame_encodeFrame
@@ -245,8 +245,9 @@ register_result "imbe-frame" where
   ]
   scope := "The encoder gives the 144 transmitted bits of the quantizer values of a frame. The \
     theorem says that the decoder finds each value that fits in its number of bits, from the \
-    transmitted bits alone, for the 208 pitch codes of the standard. The standard says this \
-    without a proof. The corollaries are not in the standard: if all the wrong bits are in three \
-    consecutive symbols, the decoder finds the number of harmonics and all the bits of the values \
-    except those in the last vector, which has no protection. The estimate of the number of \
-    errors, the repetition of frames and the encryption are not included."
+    transmitted bits alone, if the pitch code is one of the 208 codes of the standard and the \
+    encoder uses the number of harmonics of this code. The standard says this without a proof. \
+    The corollaries are not in the standard: if all the wrong bits are in three consecutive \
+    symbols, the decoder finds the number of harmonics and all the bits of the values except \
+    those in the last vector, which has no protection. The estimate of the number of errors, the \
+    repetition of frames and the encryption are not included."

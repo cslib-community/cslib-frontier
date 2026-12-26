@@ -46,7 +46,8 @@ repetition of frames and the encryption are not included.
 ## References
 
 * [TIA, *Project 25 Vocoder Description*, ANSI/TIA-102.BABA][TIA102BABA], Section 6.1 (p. 24, the
-  number of harmonics) and Section 7 (pp. 37-45, the steps of the encoder and the decoder).
+  number of harmonics), Section 7 (pp. 37-45, the steps of the encoder and the decoder) and Annex H
+  (p. 94, the interleaving).
 -/
 
 @[expose] public section
@@ -57,7 +58,9 @@ namespace Cslib.IMBE
 from its most significant bit. -/
 abbrev payloadOrder : List (ℕ × ℕ) := FrameVectors.bitList 12 11
 
-/-- The encoder of a frame with `L` harmonics and the values `b 0, …, b (L + 2)`. -/
+/-- The encoder of a frame with `L` harmonics and the values `b 0, …, b (L + 2)`. The number that
+the encoder of the standard computes from the frequency is the number of its pitch code `b 0`, by
+`harmonicCount_decodePitch_of_div_eq`. -/
 def encodeFrame (L : ℕ) (b : ℕ → ℕ) : List Bool :=
   interleave (encodeVectors (.ofList payloadOrder (packBits L b)))
 
@@ -79,7 +82,7 @@ theorem length_encodeFrame (L : ℕ) (b : ℕ → ℕ) : (encodeFrame L b).lengt
 private theorem toList_ofList_packBits {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56) (b : ℕ → ℕ) :
     (FrameVectors.ofList payloadOrder (packBits L b) : Payload).toList payloadOrder =
       packBits L b :=
-  FrameVectors.toList_ofList .rfl (by decide +kernel) (by
+  FrameVectors.toList_ofList .rfl (by
     rw [packBits, List.length_map, length_bitOrder h9 h56]
     decide +kernel)
 
@@ -91,7 +94,7 @@ private theorem toNat_ofList_packBits {L : ℕ} {b : ℕ → ℕ} (hb : b 0 < 25
   rw [Nat.testBit_div_two_pow, Nat.testBit_div_two_pow]
   rcases lt_or_ge j 6 with hj | hj
   · have hm : (0, 6 + j) ∈ payloadOrder := FrameVectors.mem_bitList.2 (by omega)
-    have h := FrameVectors.bit_ofList (r := packBits L b) .rfl hm
+    have h := FrameVectors.bit_ofList (l := payloadOrder) (r := packBits L b) hm
     rw [hi j hj] at h
     have h' : (packBits L b).getD (5 - j) false = (b 0).testBit (2 + j) := by
       interval_cases j <;> simp [packBits, bitOrder]
@@ -103,7 +106,8 @@ private theorem toNat_ofList_packBits {L : ℕ} {b : ℕ → ℕ} (hb : b 0 < 25
 
 /-- **The decoder finds the number of harmonics after a burst.** If the pitch code `b 0` has eight
 bits and all the wrong bits among the 144 places are in three consecutive symbols, from the symbol
-`s`, the decoder finds the number of harmonics of this code. -/
+`s`, the decoder finds the number of harmonics of this code. The received list `r` can have any
+length: a missing bit is read as zero. -/
 theorem receivedCount_of_burst {L : ℕ} {b : ℕ → ℕ} (hb : b 0 < 256)
     {r : List Bool} {s : ℕ}
     (hr : ∀ p < 144, r.getD p false ≠ (encodeFrame L b).getD p false →
@@ -125,31 +129,26 @@ theorem decodeFrame_encodeFrame {L : ℕ} {b : ℕ → ℕ} (hb0 : b 0 ≤ 207)
 /-- **A burst of three symbols changes only bits of `u 7`.** The pitch code `b 0` is one of the 208
 codes of the standard and `L` is its number of harmonics. If all the wrong bits among the 144 places
 are in three consecutive symbols, from the symbol `s`, the decoder finds bit `j` of `b i` if its
-place in the order of the 88 bits is before `u 7`, which starts at the place 81. -/
+place in the order of the 88 bits is before `u 7`, which starts at the place 81. The received list
+`r` can have any length: a missing bit is read as zero. -/
 theorem testBit_decodeFrame_of_burst {L : ℕ} {b : ℕ → ℕ} (hb0 : b 0 ≤ 207)
     (hL : L = harmonicCount (decodePitch (b 0))) {r : List Bool} {s : ℕ}
     (hr : ∀ p < 144, r.getD p false ≠ (encodeFrame L b).getD p false → s ≤ p / 2 ∧ p / 2 < s + 3)
-    {i j : ℕ} (hj : j < valueBits L i) (hp : (bitOrder L).idxOf (i, j) < 81) :
+    {i j : ℕ} (hp : (bitOrder L).idxOf (i, j) < 81) :
     (decodeFrame r i).testBit j = (b i).testBit j := by
   obtain ⟨h9, h56⟩ := hL ▸ harmonicCount_decodePitch_mem_Icc hb0
-  set u : Payload := .ofList payloadOrder (packBits L b) with hu
-  have hd := decode_of_burst u r s hr
-  have hlen : payloadOrder.length = 88 := by decide +kernel
-  have key : ((decodeVectors (deinterleave r)).toList payloadOrder).getD
-      ((bitOrder L).idxOf (i, j)) false =
-        (packBits L b).getD ((bitOrder L).idxOf (i, j)) false := by
-    rw [← toList_ofList_packBits h9 h56 b, ← hu]
-    generalize (bitOrder L).idxOf (i, j) = p at hp
-    have hj7 : ∀ p < 81, (payloadOrder.getD p (0, 0)).1 < 7 := by decide +kernel
-    have h7 := hj7 p hp
-    have hp' : p < payloadOrder.length := by omega
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hp', Option.getD_some] at h7
-    simp only [FrameVectors.toList, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_eq_getElem hp', Option.map_some, Option.getD_some, FrameVectors.bit, hd.1, hd.2]
-    have h3 : payloadOrder[p].1 - 4 < 3 := by omega
-    simp [h3]
+  have hm : (i, j) ∈ bitOrder L :=
+    List.idxOf_lt_length_iff.1 (hp.trans (by rw [length_bitOrder h9 h56]; decide))
+  obtain ⟨hg, hh⟩ := decode_of_burst _ r s hr
+  have key (p : ℕ) (hp : p < 81) : ((decodeVectors (deinterleave r)).toList payloadOrder).getD p
+      false = (packBits L b).getD p false := by
+    have h7 : ∀ p < 81, ∃ h : p < payloadOrder.length, payloadOrder[p].1 < 7 := by decide +kernel
+    obtain ⟨hp', h7⟩ := h7 p hp
+    rw [← toList_ofList_packBits h9 h56 b]
+    simpa [FrameVectors.toList, List.getD_eq_getElem?_getD, hp'] using
+      FrameVectors.bit_congr hg hh h7
   rw [decodeFrame, receivedCount_of_burst (by omega) hr, ← hL, unpackBits,
-    Nat.testBit_ofBits_lt _ _ hj, key]
-  exact ForMathlib.List.getD_map_idxOf _ ((mem_bitOrder h9 h56).2 hj) _
+    Nat.testBit_ofBits_lt _ _ ((mem_bitOrder h9 h56).1 hm), key _ hp]
+  exact ForMathlib.List.getD_map_idxOf _ hm _
 
 end Cslib.IMBE

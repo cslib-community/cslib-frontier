@@ -156,14 +156,11 @@ any uncoded payload of 88 bits back from the values that the decoder reads for t
 The pitch value of such a payload need not agree with `L`. -/
 theorem packBits_unpackBits {L : ℕ} (h9 : 9 ≤ L) (h56 : L ≤ 56) {u : List Bool}
     (hu : u.length = 88) : packBits L (unpackBits L u) = u := by
-  have hl := length_bitOrder h9 h56
-  refine List.ext_getElem (by simp [packBits, hl, hu]) fun n h₁ h₂ => ?_
-  have hn : n < (bitOrder L).length := by omega
-  have hm : (bitOrder L)[n].2 < valueBits L (bitOrder L)[n].1 :=
-    (mem_bitOrder h9 h56).1 (List.getElem_mem hn)
-  have h : (packBits L (unpackBits L u))[n] =
-      (unpackBits L u (bitOrder L)[n].1).testBit (bitOrder L)[n].2 := by simp [packBits]
-  rw [h, unpackBits, Nat.testBit_ofBits_lt _ _ hm]
-  simp [(nodup_bitOrder h9 h56).idxOf_getElem, List.getD_eq_getElem?_getD, h₂]
+  have h : packBits L (unpackBits L u) =
+      (bitOrder L).map fun p => u.getD ((bitOrder L).idxOf p) false :=
+    List.map_congr_left fun p hp => by
+      rw [unpackBits, Nat.testBit_ofBits_lt _ _ ((mem_bitOrder h9 h56).1 hp)]
+  rw [h, ForMathlib.List.map_getD_idxOf (nodup_bitOrder h9 h56)
+    (hu.trans (length_bitOrder h9 h56).symm)]
 
 end Cslib.IMBE

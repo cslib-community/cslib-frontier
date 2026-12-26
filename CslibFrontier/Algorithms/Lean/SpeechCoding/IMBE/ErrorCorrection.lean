@@ -153,9 +153,6 @@ def channelOrder : List (ℕ × ℕ) :=
     (1, 0), (0, 1), (4, 13), (3, 22), (7, 2), (5, 4), (0, 0), (2, 22), (3, 21), (4, 12), (5, 3),
     (7, 1), (2, 21), (1, 22), (4, 11), (3, 20), (7, 0), (5, 2)]
 
-/-- No bit occurs twice, so that the first index of a bit is its only place. -/
-private example : channelOrder.Nodup := by decide +kernel
-
 /-- A frame has 144 bits. -/
 theorem length_channelOrder : channelOrder.length = 144 := by decide +kernel
 
@@ -278,6 +275,14 @@ theorem mem_bitList :
     refine ⟨j, by omega, n, ?_, rfl, rfl⟩
     split_ifs <;> omega
 
+/-- No bit occurs twice. -/
+theorem nodup_bitList : (bitList g h).Nodup := by
+  refine List.nodup_flatMap.2 ⟨fun j _ => ?_, List.nodup_range.imp fun {i j} hij => ?_⟩
+  · exact (List.nodup_reverse.2 List.nodup_range).map fun a b hab => (Prod.mk.inj hab).2
+  · simp only [Function.onFun, List.disjoint_left, List.mem_map]
+    rintro _ ⟨x, _, rfl⟩ ⟨y, _, hy⟩
+    exact hij (Prod.mk.inj hy).1.symm
+
 /-- The bits of the vectors in the order `l`. -/
 def toList (l : List (ℕ × ℕ)) (c : FrameVectors g h) : List Bool := l.map fun p => c.bit p.1 p.2
 
@@ -291,10 +296,10 @@ def ofList (l : List (ℕ × ℕ)) (r : List Bool) : FrameVectors g h where
 theorem getD_toList (hm : (j, n) ∈ l) : (c.toList l).getD (l.idxOf (j, n)) false = c.bit j n :=
   ForMathlib.List.getD_map_idxOf _ hm _
 
-/-- Bit `n` of the vector `j` is read at the place of `(j, n)`. -/
-theorem bit_ofList (hl : l.Perm (bitList g h)) (hm : (j, n) ∈ l) :
+/-- Bit `n` of the vector `j` is read at the first index of `(j, n)`. -/
+theorem bit_ofList (hm : (j, n) ∈ bitList g h) :
     (ofList l r : FrameVectors g h).bit j n = r.getD (l.idxOf (j, n)) false := by
-  rcases mem_bitList.1 (hl.mem_iff.1 hm) with ⟨hj, hn⟩ | ⟨hj, hj', hn⟩ | ⟨rfl, hn⟩
+  rcases mem_bitList.1 hm with ⟨hj, hn⟩ | ⟨hj, hj', hn⟩ | ⟨rfl, hn⟩
   · simp [bit, ofList, hj, hn]
   · have h4 : ¬j < 4 := by omega
     have h3 : j - 4 < 3 := by omega
@@ -302,9 +307,8 @@ theorem bit_ofList (hl : l.Perm (bitList g h)) (hm : (j, n) ∈ l) :
   · simp [bit, ofList, hn]
 
 /-- Eight vectors are equal if they have the same bits. -/
-theorem ext_bit (hl : l.Perm (bitList g h))
-    (hb : ∀ j n, (j, n) ∈ l → c.bit j n = d.bit j n) : c = d := by
-  replace hb j n hm : c.bit j n = d.bit j n := hb j n (hl.mem_iff.2 (mem_bitList.2 hm))
+private theorem ext_bit (hb : ∀ j n, (j, n) ∈ bitList g h → c.bit j n = d.bit j n) : c = d := by
+  replace hb j n hm : c.bit j n = d.bit j n := hb j n (mem_bitList.2 hm)
   ext1
   · funext j
     ext n hn
@@ -315,18 +319,22 @@ theorem ext_bit (hl : l.Perm (bitList g h))
   · ext n hn
     simpa [bit, hn] using hb 7 n (.inr (.inr ⟨rfl, hn⟩))
 
+/-- The bits of the vectors 0 to 6 do not depend on the vector 7. -/
+theorem bit_congr (hg : c.golay = d.golay) (hh : c.hamming = d.hamming) (hj : j < 7) :
+    c.bit j n = d.bit j n := by
+  have h3 : j - 4 < 3 := by omega
+  simp [bit, hg, hh, h3]
+
 /-- The vectors come back from the list of their bits. -/
 theorem ofList_toList (hl : l.Perm (bitList g h)) (c : FrameVectors g h) :
     ofList l (c.toList l) = c :=
-  ext_bit hl fun _ _ hm => (bit_ofList hl hm).trans (getD_toList hm)
+  ext_bit fun _ _ hm => (bit_ofList hm).trans (getD_toList (hl.mem_iff.2 hm))
 
 /-- The list of bits comes back from the vectors. -/
-theorem toList_ofList (hl : l.Perm (bitList g h)) (hd : l.Nodup) (hr : r.length = l.length) :
-    (ofList l r : FrameVectors g h).toList l = r := by
-  refine List.ext_getElem (by simp [toList, hr]) fun n h₁ h₂ => ?_
-  have hn : n < l.length := hr ▸ h₂
-  have := bit_ofList (r := r) hl (List.getElem_mem hn)
-  simpa [toList, hd.idxOf_getElem, List.getD_eq_getElem?_getD, h₂] using this
+theorem toList_ofList (hl : l.Perm (bitList g h)) (hr : r.length = l.length) :
+    (ofList l r : FrameVectors g h).toList l = r :=
+  (List.map_congr_left fun _ hp => bit_ofList (hl.mem_iff.1 hp)).trans
+    (ForMathlib.List.map_getD_idxOf (hl.nodup_iff.2 nodup_bitList) hr _)
 
 end FrameVectors
 
@@ -374,7 +382,8 @@ private theorem weight_le_one_of_burst {r : List Bool} {c : CodeVectors} {s j n 
     hr (channelOrder.idxOf (j, i.val))
       (length_channelOrder ▸ List.idxOf_lt_length_of_mem (hj i i.isLt)) (by
         rw [interleave, FrameVectors.getD_toList (hj i i.isLt),
-          ← FrameVectors.bit_ofList perm_channelOrder (hj i i.isLt), ← deinterleave, ← hv, ← hw]
+          ← FrameVectors.bit_ofList (perm_channelOrder.mem_iff.1 (hj i i.isLt)), ← deinterleave,
+          ← hv, ← hw]
         intro he
         have he : v[i.val] = w[i.val] := by simpa using he
         exact h (.trans (b := v[i.val] ^^ w[i.val]) (by simp) (by rw [he, Bool.xor_self]; rfl)))

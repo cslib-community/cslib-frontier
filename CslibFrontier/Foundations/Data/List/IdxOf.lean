@@ -21,6 +21,8 @@ Mapping a list through an injective function does not move the first occurrence 
   `f`.
 * `Cslib.ForMathlib.List.getD_map_idxOf`: `l.map f` has the entry `f a` at the first index of a
   member `a` of `l`.
+* `Cslib.ForMathlib.List.map_getD_idxOf`: a list is the list of its entries at the indices of a list
+  of the same length without repeats.
 -/
 
 public section
@@ -43,5 +45,13 @@ theorem getD_map_idxOf {α β : Type*} [BEq α] [LawfulBEq α] (f : α → β) {
     (h : a ∈ l) (d : β) : (l.map f).getD (l.idxOf a) d = f a := by
   have hl := List.idxOf_lt_length_of_mem h
   simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl]
+
+/-- A list `r` of the length of `l` is the list of its own entries at the first indices of the
+members of `l`, if `l` has no repeats. -/
+theorem map_getD_idxOf {α β : Type*} [BEq α] [LawfulBEq α] {l : List α} (hl : l.Nodup)
+    {r : List β} (hr : r.length = l.length) (d : β) :
+    l.map (fun a => r.getD (l.idxOf a) d) = r :=
+  List.ext_getElem (by simp [hr]) fun i h₁ h₂ => by
+    simp [hl.idxOf_getElem, List.getD_eq_getElem?_getD, h₂]
 
 end Cslib.ForMathlib.List
