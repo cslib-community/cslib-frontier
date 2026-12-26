@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
-public import CslibFrontier.MachineLearning.UniformLearning.Basic
+public import CslibFrontier.MachineLearning.UniformLearning.CircuitLearner
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
@@ -32,6 +32,7 @@ the optional matrix multiplication exponent refinement.
 * `sampleSystem` encodes the labeled examples as a dense binary linear system.
 * `parityMask` computes one output bit for each input column.
 * `parityCircuit` reads the mask as instructions for a De Morgan circuit.
+* `paritySampleLearner` returns that circuit in the model of Definition 3.27.
 
 ## Main results
 
@@ -230,15 +231,20 @@ theorem eval_parityCircuit (a x : BitString n) :
   rw [parityCircuit, eval_decodePrefix, dotProduct]
   simp [List.getD_eq_getElem?_getD]
 
+/-- A deterministic sample learner that returns the circuit described by the recovered mask.
+It always targets zero error, so the sample budget is independent of the requested accuracy. -/
+@[expose] def paritySampleLearner (n m : ℕ) :
+    SampleCircuitLearner n (fun _ => Unit) (fun _ => m) :=
+  fun _ _ S => parityCircuit n (parityMask (sampleSystem S))
+
 /-- **Exact learning of parities** [O'Donnell, Exercise 3.43(c)][ODonnell2014].
 The native polynomial-time machine outputs code for a De Morgan circuit, on the
 standard dense representation of `m` examples. For `m ≥ n + 4` it computes the
 entire target exactly except with probability at most `1/10`. -/
 theorem learns_parity_of_add_four_le (hm : n + 4 ≤ m) :
-    Learns (fun S => fun y =>
-      (parityCircuit n (parityMask (sampleSystem (m := m) S))).eval Boolean.interpretation y 0)
-      (Set.range fun a : BitString n => fun x => x ⬝ᵥ a) 0 (1 / 10) := by
-  rw [learns_iff]
+    (paritySampleLearner n m).Learns
+      (Set.range fun a : BitString n => fun x => x ⬝ᵥ a) ⟨0, le_rfl, by norm_num⟩ := by
+  rw [SampleCircuitLearner.learns_iff]
   rintro _ ⟨a, rfl⟩
   have hp : (2 : ℝ) ^ n / 2 ^ m ≤ 1 / 10 := by
     rw [div_le_div_iff₀ (by positivity) (by norm_num), one_mul]
@@ -246,15 +252,16 @@ theorem learns_parity_of_add_four_le (hm : n + 4 ≤ m) :
     rw [pow_add]
     gcongr
     norm_num
+  have hamb := uniform_exists_ne_forall_dotProduct_eq_le a m
+  rw [← PMF.uniformOfFintype_prod_map_snd (α := Unit), PMF.toOuterMeasure_map_apply] at hamb
   refine ENNReal.toReal_le_of_le_ofReal (by norm_num)
-    (le_trans ?_ ((uniform_exists_ne_forall_dotProduct_eq_le a m).trans
-      (ENNReal.ofReal_le_ofReal hp)))
+    (le_trans ?_ (hamb.trans (ENNReal.ofReal_le_ofReal hp)))
   apply MeasureTheory.OuterMeasure.mono
-  intro x hx
+  rintro ⟨_, x⟩ hx
   by_contra h
   have ha : ∀ b : BitString n, (∀ j, x j ⬝ᵥ a = x j ⬝ᵥ b) → b = a :=
     fun b hb => Classical.byContradiction fun hba => h ⟨b, hba, hb⟩
-  simp only [Set.mem_ofPred_eq, parityMask_sampleSystem a x ha, eval_parityCircuit,
-    uniformError_self, lt_self_iff_false] at hx
+  simp only [Set.mem_ofPred_eq, paritySampleLearner, parityMask_sampleSystem a x ha,
+    eval_parityCircuit, uniformError_self, lt_self_iff_false] at hx
 
 end Cslib.MachineLearning.UniformLearning
