@@ -7,20 +7,35 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
+public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.IID.Event
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.FunProp
 
 /-!
 # Learning linear functions from uniform examples
 
-[O'Donnell, Exercise 3.43][ODonnell2014].
+Distinct parity functions agree on half of the cube. With `n + 4` independent examples
+the chance that the target is not uniquely determined is at most `1/16`.
+
+The learner asks the dense XOR-SAT decider, for each bit, whether a consistent mask
+can have that bit set. When the solution is unique the answers are exactly its bits.
+The machine outputs a circuit description with one instruction per input, to skip it
+or append an XOR gadget. This solves [O'Donnell, Exercise 3.43][ODonnell2014] without
+the optional matrix multiplication exponent refinement.
+
+## Main results
+
+* `uniform_dotProduct_eq_dotProduct` and `uniform_exists_ne_forall_dotProduct_eq_le`
+  give the agreement and uniqueness probabilities.
+* `computableInPolyTime_parityMask` and `length_sampleSystem` certify polynomial time
+  on a native multi-tape machine when given the batch of labeled examples.
+* `learns_parity_of_add_four_le` gives exact learning using the decoded circuit.
 
 ## References
 
