@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Core
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState
+import CslibFrontier.Crypto.Protocols.UC.ExecutionConcrete
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupUpdate
@@ -36,6 +37,11 @@ where `sampleGF2Affine` replaces `ProbComp.sampleFinset`.
   word-state functionality `fHComWord 0 cap` on the left-hand side, combining it with
   `eval_exec_fHComWord_eq`.
 
+## Scope and guarantees
+
+These results hold in this library's two-party, static-corruption, pull-based word-port UC model;
+no equivalence with interactive Turing machine UC [Canetti2020] is claimed.
+
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
@@ -46,7 +52,7 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.BitString Cslib.Probability
-open Cslib.ForMathlib.List (lookup_cons_eq_functionUpdate)
+open Cslib.ForMathlib.List (lookup_cons_eq_functionUpdate lookup_cons_fin lookup_fill)
 
 namespace HCom
 
@@ -141,18 +147,6 @@ private theorem stepRouted_toSub (C : Finset (Fin 2)) (sid : ℕ)
     rw [routedPure_inr]
     simp [stepRouted, h]
 
-private theorem lookup_fill {β : Type} (m : ℕ) (d : β) (l : List (ℕ × β)) (sid : ℕ) :
-    ((((List.range m).filter fun j => (l.lookup j).isNone).map fun j => (j, d)) ++ l).lookup sid =
-      if sid < m && (l.lookup sid).isNone then some d else l.lookup sid := by
-  have hmap : ∀ ks : List ℕ,
-      (ks.map fun j => (j, d)).lookup sid = if sid ∈ ks then some d else none := by
-    intro ks
-    induction ks with
-    | nil => rfl
-    | cons k ks ih => by_cases h : sid = k <;> simp [List.lookup_cons_eq_ite, h, ih]
-  rw [List.lookup_append, hmap]
-  by_cases hm : sid < m <;> cases h : l.lookup sid <;> simp [hm, h]
-
 private theorem toSub_fillMsgs (m : ℕ) (d : List Bool) :
     (t.fillMsgs m d).toSub L = fun sid =>
       if sid < m && (t.toSub L sid).ot.senderMsgs.isNone then
@@ -224,10 +218,6 @@ private theorem ofList_linVecWord (c : ℕ) (ids : List ℕ) :
   rw [linVec, ← h]
   simp [ofList, linVecWord, Bool.zero_eq_false]
 
-private theorem getD_map_range {α : Type} {m : ℕ} (f : ℕ → α) (d : α) (j : Fin m) :
-    ((List.range m).map f).getD j.val d = f j.val := by
-  simp [List.getD, j.isLt]
-
 private theorem strictMajorityWord_eq {c m : ℕ} (P : Fin m → BitString c) :
     strictMajorityWord (List.ofFn fun j => List.ofFn (P j)) =
       (strictMajorityVec P).map List.ofFn := by
@@ -254,11 +244,12 @@ private theorem setupSampleMask_getD {c κ : ℕ} (s : HComSimWordState) (es : L
     (resp : SetupResp) (j : Fin (4 * κ)) :
     (s.setupSampleMask c κ es resp.ys).getD j.val false = true ↔
       j ∈ simSetupSampleSet (s.toSimState c κ) es resp := by
-  rw [HComSimWordState.setupSampleMask, getD_map_range]
+  rw [HComSimWordState.setupSampleMask, List.getD_map_range _ _ j.isLt]
   dsimp only [simSetupSampleSet, HComSimWordState.toSimState]
   cases s.extractedU with
   | none => simp
   | some u =>
+    change (!(s.sub.mainDiff c (c + κ) j.val == listRow c 0 u && _)) = true ↔ _
     simp only [Option.map_some, SimOTTables.mainDiff_eq, SimOTTables.fullDiff_eq, listRow_zero,
       Finset.mem_sdiff, Finset.mem_filter, Finset.mem_univ, true_and, Bool.not_eq_true',
       Bool.and_eq_false_iff, beq_eq_false_iff_ne, ne_eq, List.ofFn_inj, not_and,
@@ -266,17 +257,6 @@ private theorem setupSampleMask_getD {c κ : ℕ} (s : HComSimWordState) (es : L
     by_cases hu : simMainDiffs (s.sub.toSub (c + κ)) j = ofList c u <;> simp [hu]
 
 /-! ### Sampling loops -/
-
-private theorem lookup_cons_fin {α β : Type} {m k : ℕ} (hk : k < m) (g : Option α → β) (a : α)
-    (l : List (ℕ × α)) :
-    (fun j : Fin m => g (((k, a) :: l).lookup j.val)) =
-      Function.update (fun j : Fin m => g (l.lookup j.val)) ⟨k, hk⟩ (g (some a)) := by
-  funext j
-  by_cases h : j = ⟨k, hk⟩
-  · subst h
-    simp
-  · have h' : j.val ≠ k := fun he => h (Fin.ext he)
-    simp [List.lookup_cons_eq_ite, h, h']
 
 /-- Columns represented by an association list of column words. -/
 private def toCols {m : ℕ} (κ : ℕ) (acc : List (ℕ × List Bool)) : Fin m → BitString κ :=
@@ -306,7 +286,7 @@ private theorem simSetupTagsLoop_eq {c κ : ℕ} (es : List (List Bool)) (ys : L
     | some e =>
       simp only [Option.map_some, map_pure, toCols_cons hk]
       refine congrArg (fun col => pure (Function.update _ _ col)) (funext fun t => ?_)
-      simp only [DelQWord.toDelQEntry, ofList, maskColumn, getD_map_range, dotMain]
+      simp only [DelQWord.toDelQEntry, ofList, maskColumn, List.getD_map_range _ _ t.isLt, dotMain]
 
 /-- Opening tag bits and per-session constraints represented by the result of
 `openTagLoopWord`. -/
@@ -670,7 +650,7 @@ private theorem ofList_maskColumn (es : List (List Bool)) (ys main : List Bool) 
     (base : ℕ → Bool) :
     ofList κ (maskColumn c κ es ys main δ base) = fun t : Fin κ =>
       base t.val ^^ (ofList c (es.getD t.val []) ⬝ᵥ ofList c main) ^^ (δ && ys.getD t.val false) :=
-  funext fun t => getD_map_range _ false t
+  funext fun t => List.getD_map_range _ false t.isLt
 
 private theorem deliverEqs_map (j : Fin (4 * κ)) (δ : Bool) :
     (((s.toSimState c κ).openEqs j).map fun e =>
@@ -680,7 +660,7 @@ private theorem deliverEqs_map (j : Fin (4 * κ)) (δ : Bool) :
   have hd : (fun i : Fin c => ((s.toSimState c κ).sentD i.val).getD false) =
       ofList c ((List.range c).map fun i => (s.sentD.lookup i).getD false) := by
     funext i
-    rw [ofList, getD_map_range]
+    rw [ofList, List.getD_map_range _ _ i.isLt]
     rfl
   rw [hd]
   dsimp only [toSimState, deliverEqs]
@@ -820,40 +800,6 @@ theorem hComSim0Word_polyBounded (cap : ℕ → ℕ) :
     · exact OracleComp.IsCostBounded.pure _ _
 
 /-! ### Execution equivalence -/
-
-private theorem eval_exec_eq_of_adversary_represent {n : ℕ} {In Out BackQ BackR AdvQ AdvR : Type}
-    (F : IdealFunctionality n In Out BackQ BackR)
-    (S₁ S₂ : ExecAdversary n In Out BackQ BackR AdvQ AdvR)
-    (C : Finset (Fin n)) (Z : Environment n In Out AdvQ AdvR) (κ : ℕ) (z : List Bool)
-    (rep : (S₁ κ C).State → (S₂ κ C).State)
-    (hinit : (S₁ κ C).init.eval.map rep = (S₂ κ C).init.eval)
-    (hstep : ∀ q sS sF,
-      (ProbOracleComp.runWith (idealNetOracle F C) (((S₁ κ C).handle q).run sS) sF).map
-          (Prod.map (Prod.map _root_.id rep) _root_.id) =
-        ProbOracleComp.runWith (idealNetOracle F C) (((S₂ κ C).handle q).run (rep sS)) sF) :
-    (exec F.toProtocol S₁ C Z κ z).eval = (exec F.toProtocol S₂ C Z κ z).eval := by
-  refine SSP.eval_run_eq_of_represent (execMachine F.toProtocol S₁ κ C)
-    (execMachine F.toProtocol S₂ κ C) (Prod.map rep _root_.id) ?_ (fun q s => ?_) (Z κ z)
-  · simp only [execMachine, Machine.comp, liftAdversary, Machine.liftRight, corruptRouter,
-      ProbComp.eval_bind, ProbComp.eval_pure, ← hinit]
-    refine (PMF.map_bind _ _ _).trans (congrArg _ (funext fun sF => ?_))
-    exact (PMF.map_bind _ _ _).trans ((congrArg _ (funext fun _ => PMF.pure_map _ _)).trans
-      (PMF.bind_map (S₁ κ C).init.eval rep fun sA => PMF.pure (sA, sF)).symm)
-  · rcases s with ⟨sS, sF⟩
-    rcases q with ⟨i, x⟩ | q
-    · by_cases hi : i ∈ C
-      · exact (congrArg _ (closeEval_execMachine_ideal_inl_of_mem F S₁ κ hi x (sS, sF))).trans
-          ((PMF.pure_map _ _).trans
-            (closeEval_execMachine_ideal_inl_of_mem F S₂ κ hi x (rep sS, sF)).symm)
-      · exact (congrArg _ (closeEval_execMachine_ideal_inl_of_notMem F S₁ κ hi x (sS, sF))).trans
-          ((PMF.map_comp _ _ _).trans
-            (closeEval_execMachine_ideal_inl_of_notMem F S₂ κ hi x (rep sS, sF)).symm)
-    · have h := congrArg (PMF.map fun p : (AdvR × (S₂ κ C).State) × F.State =>
-        (p.1.1, (p.1.2, p.2))) (hstep q sS sF)
-      rw [PMF.map_comp] at h
-      exact (congrArg _ (closeEval_execMachine_ideal_inr F S₁ κ C q sS sF)).trans
-        ((PMF.map_comp _ _ _).trans
-          (h.trans (closeEval_execMachine_ideal_inr F S₂ κ C q (rep sS) sF).symm))
 
 private theorem toSimState_init (c κ : ℕ) :
     ({} : HComSimWordState).toSimState c κ = ({} : HComSimState c κ) := by

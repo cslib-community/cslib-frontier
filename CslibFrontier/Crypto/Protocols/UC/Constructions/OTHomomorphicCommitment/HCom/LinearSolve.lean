@@ -13,10 +13,10 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 public import CslibFrontier.Computability.Probabilistic.PPT
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SetupCheck
 public import CslibFrontier.Foundations.Data.BitString.List
-public import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Uniform
 import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Languages.Probabilistic.BitString.UniformBits
 import CslibFrontier.Tactic.PolyTime
 
 /-!

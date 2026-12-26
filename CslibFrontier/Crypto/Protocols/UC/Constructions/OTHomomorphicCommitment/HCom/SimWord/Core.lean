@@ -49,6 +49,11 @@ on the lengths of the stored bit strings.
   corrupt-verifier OT handlers.
 * `Cslib.Crypto.Protocols.UC.hComSim0Word`: the computable word-state simulator.
 
+## Scope and guarantees
+
+All definitions operate inside the two-party, static-corruption, pull-based word-port UC model;
+no equivalence with interactive Turing machine UC [Canetti2020] is claimed.
+
 ## References
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Section 4.
@@ -354,9 +359,10 @@ namespace HComSimWordState
   (List.range (4 * κ)).map fun j =>
     match s.extractedU with
     | some u =>
-      !(s.sub.mainDiff c (c + κ) j == listRow c 0 u &&
+      let fd := s.sub.fullDiff (c + κ) j
+      !(listRow c 0 fd == listRow c 0 u &&
         (List.range κ).all fun t =>
-          ys.getD t false == checkVal c t (es.getD t []) (s.sub.fullDiff (c + κ) j))
+          ys.getD t false == checkVal c t (es.getD t []) fd)
     | none => true
 
 /-! ### Corrupt-verifier OT sessions -/
