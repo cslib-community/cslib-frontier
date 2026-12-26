@@ -70,7 +70,9 @@ No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.CKKS.mul_invApprox_eq_one_sub_pow`,
   `Cslib.Crypto.RLWE.CKKS.invApprox_sub_inv`,
   `Cslib.Crypto.RLWE.CKKS.norm_invApprox_sub_inv_eq`,
-  `Cslib.Crypto.RLWE.CKKS.norm_invApprox_le`: algebraic and normed-field product-form identities.
+  `Cslib.Crypto.RLWE.CKKS.norm_invApprox_le`,
+  `Cslib.Crypto.RLWE.CKKS.norm_invApprox_le_of_le`: algebraic and normed-field product-form
+  identities.
 * `Cslib.Crypto.RLWE.CKKS.ckksInv_phase_and_error_le`,
   `Cslib.Crypto.RLWE.CKKS.decrypt_ckksInv_error_le`: phase, canonical-embedding, and decryption
   error bounds for `ckksInv`.
@@ -148,7 +150,9 @@ theorem norm_invApprox_le {K : Type*} [NormedField K] (r : ℕ) (z : K) :
       ≤ ‖(1 : K)‖ + ‖(1 - z) ^ (2 ^ i.val)‖ := norm_add_le _ _
     _ = 1 + ‖1 - z‖ ^ (2 ^ i.val) := by rw [norm_one, norm_pow]
 
-private theorem norm_invApprox_le_of_le {K : Type*} [NormedField K] {r : ℕ} {z : K} {M_y : ℝ}
+/-- Guarded product-form magnitude bound for `invApprox r z`: requires `‖1 - z‖ ≤ M_y` only when
+`r ≠ 0`. -/
+theorem norm_invApprox_le_of_le {K : Type*} [NormedField K] {r : ℕ} {z : K} {M_y : ℝ}
     (hM : r ≠ 0 → ‖1 - z‖ ≤ M_y) :
     ‖invApprox r z‖ ≤ ∏ i : Fin r, (1 + M_y ^ (2 ^ i.val)) := by
   rcases eq_or_ne r 0 with rfl | hr
@@ -509,12 +513,9 @@ private theorem witEncode_err_le (ℓ : ℕ) (u : Fin (2 ^ 2 / 2) → ℂ)
     (j : Fin (2 ^ 2 / 2)) :
     ‖embedInt (pow_ne_zero 2 two_ne_zero)
         (encode (m := 2) (by decide) (witParams.Δ ℓ) u + e) j -
-      (witParams.Δ ℓ : ℂ) * u j‖ ≤ 6 := by
-  rw [map_add, Pi.add_apply, add_sub_right_comm]
-  have h1 := norm_embedInt_encode_sub_le (m := 2) (by decide) (witParams.Δ_pos ℓ) u j
-  have h2 := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) e (B := 1)
-    (fun i => by exact_mod_cast he i) j
-  exact (norm_add_le _ _).trans ((add_le_add h1 h2).trans (by norm_num))
+      (witParams.Δ ℓ : ℂ) * u j‖ ≤ 6 :=
+  (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 2) (by decide) (witParams.Δ ℓ) u e (B := 1)
+    (fun i => by exact_mod_cast he i) j).trans (by norm_num)
 
 -- Witness 1 (Homomorphic reciprocal `ckksInv`, `r = 2`): non-constant slots `(1/2, 3/2)`,
 -- ternary secret, nonzero KSK and fresh noise (`E_in = 6`), both slots strictly `< 1 / 5`.
