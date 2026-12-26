@@ -75,25 +75,6 @@ theorem sub_le_finrank_alternantCode [FiniteDimensional F E] {ι : Type*} [Finty
   rw [alternantCode]
   omega
 
-/-- With distinct locators and `D - 1 ≥ N` rows, the code with matrix (5.1) is zero. -/
-private theorem parityCheckCode_grsParityCheck_eq_bot {N r : ℕ} {α v : Fin N → E}
-    (hα : Function.Injective α) (hv : ∀ i, v i ≠ 0) (hr : N ≤ r) :
-    parityCheckCode (grsParityCheck α v r) = ⊥ := by
-  have h0 := parityCheckCode_grsParityCheck (k := 0) (Nat.zero_le N) hα hv
-  rw [Nat.sub_zero] at h0
-  refine eq_bot_iff.2 fun c hc => ?_
-  have hc' : c ∈ parityCheckCode (grsParityCheck α v N) :=
-    mem_parityCheckCode_grsParityCheck.2 fun j hj =>
-      mem_parityCheckCode_grsParityCheck.1 hc j (by omega)
-  rw [h0, mem_generalizedReedSolomon] at hc'
-  obtain ⟨x, hx, rfl⟩ := hc'
-  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.1 hx
-  have : p = 0 := by
-    by_contra h
-    exact absurd hp (not_lt.2 (by exact_mod_cast zero_le_degree_iff.2 h))
-  funext i
-  simp [this]
-
 /-- **Distance of alternant codes** [Roth2006], §5.5: with distinct code locators and nonzero
 column multipliers, the alternant code has minimum distance at least `D`. Roth takes
 `1 ≤ D ≤ N`; for `D > N` the code is zero and its distance is `⊤`. -/

@@ -46,10 +46,12 @@ frame plus the budget of the row procedure that it calls (`PositionDescent.stepN
 * `PositionDescent.RowHyp`: the hypotheses on the row procedures.
 * `PositionDescent.rowCall`: a call of a row procedure that keeps no record in its frame.
 * `PositionDescent.stepBody`: the step procedure.
+* `PositionDescent.heldNode`: the node whose packing the node register holds.
 
 ## Main results
 
-* `PositionDescent.pk_injective`: the packing of the nodes is injective.
+* `PositionDescent.pk_injective`, `PositionDescent.heldNode_eq`: the packing of the nodes is
+  injective, so the node register determines its node.
 * `PositionDescent.tRowCall`: a call of a row procedure keeps the local registers other than the
   value, with only the numbers it passes in its frame.
 
@@ -199,6 +201,18 @@ theorem pk_injective {B : ℕ} (hB : 7 ≤ B) : Function.Injective (D.pk root B)
     simp at hc
   · rw [hp, hp', he, he', zero_add, zero_add] at hx
     exact Node.nums_injective (Nums.enc_injective (Nat.eq_of_mul_eq_mul_left (by omega) hx))
+
+open scoped Classical in
+variable (D root) in
+/-- The node whose packing with base `B` the node register `node` of `g` holds, or `.done []`. -/
+noncomputable def heldNode (B node : ℕ) (g : List ℕ) : Node :=
+  if h : ∃ k, g.getD node 0 = D.pk root B k then h.choose else .done []
+
+theorem heldNode_eq {B node : ℕ} {g : List ℕ} {k : Node}
+    (hB : 7 ≤ B) (h : g.getD node 0 = D.pk root B k) : D.heldNode root B node g = k := by
+  have hex : ∃ k', g.getD node 0 = D.pk root B k' := ⟨k, h⟩
+  simp only [heldNode, dite_eq_left_of_eq_true (eq_true hex)]
+  exact pk_injective hB (hex.choose_spec.symm.trans h)
 
 /-- A start packs to a multiple of `B`. -/
 theorem pk_start_mod (B i : ℕ) : D.pk root B (.start i) % B = 0 := by

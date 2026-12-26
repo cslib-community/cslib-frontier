@@ -75,10 +75,10 @@ bounds in Theorem 5. One time bound implies the others.
 * **Initial values.** The source fills several arrays with an entry for every vertex, and does not
   discuss the time for this. It assumes that the graph is connected, so this fits into the first
   bound, but in general not into the second. Here the initial values cost nothing, since unused
-  memory is zero in this machine model, and the graph need not be connected. The theorem is about
-  one update, starting from memory that is zero behind the input. The program does not clear its
-  workspace, so a second update in the same memory is not covered. The source resets its arrays in
-  every call.
+  memory is zero in this machine model, and the time bounds hold for all graphs. The theorem is
+  about one update, starting from memory that is zero behind the input. The program does not clear
+  its workspace, so a second update in the same memory is not covered. The source resets its arrays
+  in every call.
 * **Output.** The new entries replace the old ones in memory, in the place where the input had them.
   So the output takes no time for entries that do not change.
 * **Input.** The graph is given by its arcs, sorted by their tails, with the place in this list

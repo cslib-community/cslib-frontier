@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Cost
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Equiv
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.PolyTime
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Tactic.RealizePPT
 
@@ -47,6 +48,8 @@ not depend on `PPTParam.replyBound`. This supports both outer composition with a
   equivalence between `hComMulSimWord` against `fHComMulWord` and `hComMulSim` against `fHComMul`.
 * `Cslib.Crypto.Protocols.UC.hComMulSimWord_isPPT`: uniform strict-PPT certificate for
   `hComMulSimWord` over `hcomMulIdealNetPort` and `HComMulSimWord.hcomMulRealNetPort`.
+* `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_hComMulSimWord`: `hComMulSimWord cap` is
+  itself a `SteadyAdversaryAdmissible` adversary against `hcomMulIdealNetPort`.
 * `Cslib.Crypto.Protocols.UC.isPPT_compSim_hComMulSimWord`: uniform strict-PPT closure of
   `compSim` with `hComMulSimWord` for every `SteadyAdversaryAdmissible` adversary.
 * `Cslib.Crypto.Protocols.UC.isPPTFamily_execMachine_hComMulSimWord`: uniform strict-PPT
@@ -164,40 +167,31 @@ theorem hComMulSimWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime ca
     (hComMulSimWord cap).IsPPT hcomMulIdealNetPort hcomMulRealNetPort :=
   ⟨hComMulSimWordCertificate hcap⟩
 
+/-- `hComMulSimWord cap` is itself `SteadyAdversaryAdmissible` as an adversary attacking
+`hcomMulIdealNetPort` under control port `hcomMulRealNetPort`, so it can in turn be simulated by the
+simulator of an outer protocol that calls `fHComMulWord cap`. -/
+theorem steadyAdversaryAdmissible_hComMulSimWord {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    SteadyAdversaryAdmissible hcomMulIdealNetPort hcomMulRealNetPort (hComMulSimWord cap) := by
+  obtain ⟨cE, dE, hE⟩ := exists_slotBitsBound hcap
+  refine ⟨⟨hComMulSimWordCertificate hcap, fun _ _ _ => le_rfl⟩, fun p w =>
+    (hcomMulRealNetPort.query (hcomMulRealNetPort.queryDecoder.decode w)).length +
+      64 * (cE * (p.secParam + 1) ^ dE + 1), ?_, fun p w s => ?_⟩
+  · have hR := hcomMulRealNetPort.queryDecoder.computableInPolyTime.encoding_comp
+    realize_ppt
+  · exact (isCostBounded_simHandleWord cap p.secParam p.corrupted
+      (hcomMulRealNetPort.queryDecoder.decode w) s).mono
+        (Nat.add_le_add_left (Nat.mul_le_mul_left 64 (Nat.add_le_add_right (hE p.secParam) 1)) _)
+
 /-- Composing `hComMulSimWord cap` with any `SteadyAdversaryAdmissible` real-world adversary `A`
 yields a uniform strict-PPT ideal-world adversary `compSim (hComMulSimWord cap) A` over
-`hcomMulIdealNetPort` and `control` via `PPTCertificate.isPPT_comp_of_steady`. -/
+`hcomMulIdealNetPort` and `control`. -/
 theorem isPPT_compSim_hComMulSimWord {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) {Q R : Type} {control : WordPort Q R}
     {A : ExecAdversary 2 HComMulInput HComMulOutput HComMulCompNetQ HComMulCompNetR Q R}
     (hA : SteadyAdversaryAdmissible hcomMulRealNetPort control A) :
-    (compSim (hComMulSimWord cap) A).IsPPT hcomMulIdealNetPort control := by
-  obtain ⟨⟨a, hsteady⟩, budget, hbudget, hsends⟩ := hA
-  obtain ⟨cR, dR, hR⟩ := hcomMulIdealNetPort.exists_decodeReply_length_bound
-  obtain ⟨cE, dE, hE⟩ := exists_slotBitsBound hcap
-  let K (p : PPTParam 2) : ℕ :=
-    8192 * (p.secParam + 1) * (p.secParam + 1) * (cE * (p.secParam + 1) ^ dE + 1) +
-      cR * (p.replyBound + 1) ^ dR + 64
-  have hK : ComputableInPolyTime K (encPPTParam 2) encUnary := by
-    dsimp only [K]
-    realize_ppt
-  refine a.isPPT_comp_of_steady (hComMulSimWordCertificate hcap) hsteady budget hbudget
-    (fun p req s => hsends p req.2 s) K hK fun p q s y hy => ?_
-  obtain ⟨hr, hg⟩ := growth_simHandleWord cap p q s (hR p.replyBound) hy
-  have hG : netGrowth (cap p.secParam) p.secParam ≤
-      8192 * (p.secParam + 1) * (p.secParam + 1) * (cE * (p.secParam + 1) ^ dE + 1) := by
-    dsimp only [netGrowth, mulCheckReps]
-    exact Nat.mul_le_mul_left _ (Nat.add_le_add_right (hE p.secParam) 1)
-  have hmul : 64 * (hcomMulRealNetPort.query q).length ≤
-      K p * (hcomMulRealNetPort.query q).length :=
-    Nat.mul_le_mul_right _ (Nat.le_add_left 64 _)
-  have hKeq : K p * ((hcomMulRealNetPort.query q).length + 1) =
-      K p * (hcomMulRealNetPort.query q).length + K p := by
-    rw [Nat.mul_add, Nat.mul_one]
-  have hKge : 8192 * (p.secParam + 1) * (p.secParam + 1) * (cE * (p.secParam + 1) ^ dE + 1) +
-      cR * (p.replyBound + 1) ^ dR ≤ K p := Nat.le_add_right _ 64
-  dsimp only [WordInterface.net, hComMulSimWordCertificate, WordCodec.ofDecoder, slen] at hr hg ⊢
-  exact ⟨by omega, by omega⟩
+    (compSim (hComMulSimWord cap) A).IsPPT hcomMulIdealNetPort control :=
+  hA.isPPT_compSim (hComMulSimWord_isPPT hcap)
 
 /-- The composed word-state ideal execution machine
 `execMachine (fHComMulWord cap).toProtocol (hComMulSimWord cap)` is a uniform strict-PPT machine

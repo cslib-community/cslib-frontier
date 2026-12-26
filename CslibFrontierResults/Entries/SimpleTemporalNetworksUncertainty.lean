@@ -40,7 +40,7 @@ register_result "hunsberger-stnu-fundamental-theorem" where
   ]
   corollaries := [
     Cslib.Algorithms.TemporalNetworks.STNU.exists_isSemiReducibleDistance,
-    Cslib.Algorithms.TemporalNetworks.STNU.isSemiReducibleDistance_of_table_succ_eq
+    Cslib.Algorithms.TemporalNetworks.STNU.isSemiReducibleDistance_of_isShortestDistanceMatrix
   ]
   review := .agentReviewed
   reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \

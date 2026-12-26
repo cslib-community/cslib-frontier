@@ -13,6 +13,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMul
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Encoded-State Growth and Request-Cost Bounds for `authGMWHybridWord`
@@ -51,6 +52,10 @@ static-corruption, pull-based word-port UC model; no equivalence with interactiv
   growth of one honest `PartyState.stepInput` update.
 * `Cslib.Crypto.Protocols.UC.AuthGMWWordState.length_netHandleWord_le`: steady additive
   encoded-state growth of `netHandleWord`.
+* `Cslib.Crypto.Protocols.UC.AuthGMWWordState.computable_netCostBound`: polynomial-time
+  computability of `fun κ => netCostBound n κ (cap κ)` in unary.
+* `Cslib.Crypto.Protocols.UC.AuthGMWWordState.isCostBounded_authGMWHybridWord_party`: zero
+  `(subIface n).requestCost` bound for party-input activations of `authGMWHybridWord`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWWordState.isCostBounded_netHandleWord`: uniform
   `(subIface n).requestCost` bound for `netHandleWord` on every state `st`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWWordState.length_encParty`, `length_encWire`,
@@ -589,6 +594,18 @@ slot or multiplication-session ID at `(n, κ, c)`. -/
 /-- Upper bound on the total `(subIface n).requestCost` of one `netHandleWord κ c C` activation. -/
 @[expose] def netCostBound (n κ c : ℕ) : ℕ :=
   authGMWHybridBudget n * singleQueryCostBound n κ c
+
+/-- `netCostBound n κ (cap κ)` is computable in polynomial time from unary `κ` to unary whenever
+`cap` is computable in polynomial time from unary `κ` to binary `encNat`. -/
+theorem computable_netCostBound (n : ℕ) {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ComputableInPolyTime (fun κ => netCostBound n κ (cap κ)) encUnary encUnary := by
+  have hmLen := ComputableInPolyTime.length_bits.comp
+    (computable_authGMWMultiCap n hcap).encoding_comp
+  have hpLen := ComputableInPolyTime.length_bits.comp
+    (computable_authGMWPairCap hcap).encoding_comp
+  dsimp only [Function.comp_def, authGMWMultiCap, authGMWPairCap] at hmLen hpLen
+  realize_ppt [netCostBound, singleQueryCostBound, slotLenBound]
 
 /-- Every in-bounds `fMultiHCom` slot ID encodes within `slotLenBound`. -/
 theorem len_ms_le {n κ c w : ℕ} {sl : AuthGMWMultiSlot n} (hw : w < c)
@@ -1137,6 +1154,16 @@ private theorem sq_netOpen {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n)
       exact sq_bind (sq_qPair r j h (len_mid_le hw trivial)) fun _ =>
         sq_bind (sq_qPair r j h (good_pairLins hw _).2.2) fun _ => .pure _
     · cases acc <;> exact .pure _
+
+/-- Party-input activations of `authGMWHybridWord n cap` issue no subroutine queries, so they
+have `(subIface n).requestCost` bounded by `0` on every state `st`. -/
+theorem isCostBounded_authGMWHybridWord_party {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin n)) (q : Fin n × AuthGMWInput n) (st : HybridState n) :
+    (((authGMWHybridWord n cap κ C).handle (.inl q)).run st).IsCostBounded
+      (subIface n).requestCost 0 := by
+  rcases q with ⟨i, x⟩
+  dsimp only [authGMWHybridWord, StateT.run]
+  split_ifs <;> exact .pure _ 0
 
 /-- On every state `st` (including off-image decoded states), `netHandleWord κ c C q st` has total
 `(subIface n).requestCost` at most `netCostBound n κ c`. -/

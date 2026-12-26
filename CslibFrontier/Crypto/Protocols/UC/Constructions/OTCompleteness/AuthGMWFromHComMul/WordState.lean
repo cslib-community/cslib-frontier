@@ -14,7 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite -- shake: keep
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.WordState.NetPPT
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
-import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 /-!
@@ -43,6 +43,8 @@ verification in `AuthGMWFromHComMul.WordState.NetPPT` without `Decoder.finite` t
   `Cslib.Crypto.Protocols.UC.authGMW2WordProtocol_exists_linear_cert`: certificates of
   `authGMW2WordProtocol cap` and of its statically routed form with linear-in-request replies, for
   use as the callee of a further strict-PPT composition.
+* `Cslib.Crypto.Protocols.UC.authGMW2HybridWord_isPPT_compose`: composing `authGMW2HybridWord cap`
+  with any strict-PPT protocol over the `fHComMul` party interface is strict PPT.
 
 ## Scope and guarantees
 
@@ -848,16 +850,18 @@ theorem authGMW2HybridWord_isPPT {cap : ℕ → ℕ}
     (authGMW2HybridWord cap).IsPPT (authGMWPartyPort 2) agmwNetPort hcomMulPartyPort :=
   ⟨authGMW2HybridWordCert hcap⟩
 
-private noncomputable def agmwCompNetBudget (_ : PPTParam 2) (w : List Bool) : ℕ :=
-  match agmwCompNetPort.queryDecoder.decode w with
+/-- Request-cost budget of one activation of the wrapped hybrid whose subroutine network port is
+`subQ`. -/
+private noncomputable def agmwCompNetBudget {NQ NR : Type} (subQ : WordPort NQ NR)
+    (_ : PPTParam 2) (w : List Bool) : ℕ :=
+  match (WordPort.sum agmwNetPort subQ).queryDecoder.decode w with
   | .inl nq => 128 * (agmwNetPort.query nq).length + 512
-  | .inr sq => (hcomMulIdealNetPort.query sq).length + 1
+  | .inr sq => (subQ.query sq).length + 1
 
-private theorem computable_agmwCompNetBudget :
-    ComputableInPolyTime (fun x : PPTParam 2 × List Bool => agmwCompNetBudget x.1 x.2)
+private theorem computable_agmwCompNetBudget {NQ NR : Type} (subQ : WordPort NQ NR) :
+    ComputableInPolyTime (fun x : PPTParam 2 × List Bool => agmwCompNetBudget subQ x.1 x.2)
       (encProd (encPPTParam 2) encBits) encUnary := by
-  let subQ := hcomMulIdealNetPort
-  have hdec := agmwCompNetPort.queryDecoder.computableInPolyTime
+  have hdec := (WordPort.sum agmwNetPort subQ).queryDecoder.computableInPolyTime
   have hlen : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary := by
     realize_ppt
   have hL : ComputableInPolyTime (fun nq : AGMWNetQ => 128 * (agmwNetPort.query nq).length + 512)
@@ -866,43 +870,46 @@ private theorem computable_agmwCompNetBudget :
       ComputableInPolyTime.of_eq fun _ => rfl
     have h2 := hlen.comp h1
     realize_ppt
-  have hR : ComputableInPolyTime (fun sq : RoutedNetQ 2 HComMulInput HComMulBackdoor =>
-      (subQ.query sq).length + 1) subQ.query encUnary := by
+  have hR : ComputableInPolyTime (fun sq : NQ => (subQ.query sq).length + 1) subQ.query
+      encUnary := by
     have h1 : ComputableInPolyTime subQ.query subQ.query encBits :=
       ComputableInPolyTime.of_eq fun _ => rfl
     have h2 := hlen.comp h1
     realize_ppt
   have hSum : ComputableInPolyTime (Sum.elim (fun nq => 128 * (agmwNetPort.query nq).length + 512)
-      (fun sq => (subQ.query sq).length + 1)) agmwCompNetPort.query encUnary := by
+      (fun sq => (subQ.query sq).length + 1)) (WordPort.sum agmwNetPort subQ).query
+      encUnary := by
     change ComputableInPolyTime _ (encSum agmwNetPort.query subQ.query) encUnary
     fun_prop
   exact (hSum.comp (hdec.comp (.snd (encPPTParam 2) encBits))).of_enc_eq fun ⟨_, w⟩ =>
     congrArg encUnary (by
       dsimp only [agmwCompNetBudget, Function.comp_apply]
-      cases agmwCompNetPort.queryDecoder.decode w <;> rfl)
+      cases (WordPort.sum agmwNetPort subQ).queryDecoder.decode w <;> rfl)
 
 /-- Each activation of the wrapped hybrid spends at most `agmwCompNetBudget` in requests to the
-routed `fHComMulWord` subroutine. -/
-private theorem isCostBounded_hybridWrap_authGMW2HybridWord (cap : ℕ → ℕ) (p : PPTParam 2)
-    (req : (WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).Channel × List Bool)
+routed subroutine, whatever its network port `subQ`. -/
+private theorem isCostBounded_hybridWrap_authGMW2HybridWord {NQ NR : Type}
+    (subQ : WordPort NQ NR) (cap : ℕ → ℕ) (p : PPTParam 2)
+    (req : (WordInterface.protocol (authGMWPartyPort 2)
+      (WordPort.sum agmwNetPort subQ)).Channel × List Bool)
     (s : (authGMW2HybridWord cap p.secParam p.corrupted).State) :
     OracleComp.IsCostBounded
-      (WordInterface.protocol hcomMulPartyPort hcomMulIdealNetPort).requestCost
-      (((hybridWrap (NR := RoutedNetR HComMulOutput HComMulBackR)
+      (WordInterface.protocol hcomMulPartyPort subQ).requestCost
+      (((hybridWrap (NR := NR)
         (authGMW2HybridWord cap p.secParam p.corrupted)).handle
-          ((WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).decodeQuery
-            req.1 req.2)).run s)
-      (agmwCompNetBudget p req.2) := by
+          ((WordInterface.protocol (authGMWPartyPort 2)
+            (WordPort.sum agmwNetPort subQ)).decodeQuery req.1 req.2)).run s)
+      (agmwCompNetBudget subQ p req.2) := by
   rcases req with ⟨ch, w⟩
   dsimp only
-  rcases protocol_decodeQuery_sum (authGMWPartyPort 2) agmwCompNetPort ch w with
-      ⟨_, hd⟩ | ⟨_, hd⟩
+  rcases protocol_decodeQuery_sum (authGMWPartyPort 2)
+      (WordPort.sum agmwNetPort subQ) ch w with ⟨_, hd⟩ | ⟨_, hd⟩
   · rw [hd, hybridWrap_handle_inl]
     exact (isCostBounded_liftParty _ (by
       dsimp only [authGMW2HybridWord, StateT.run]; split_ifs <;> exact .pure _ 0)).mono
       (Nat.zero_le _)
   · rw [hd]
-    cases hq : agmwCompNetPort.queryDecoder.decode w with
+    cases hq : (WordPort.sum agmwNetPort subQ).queryDecoder.decode w with
     | inl nq =>
       rw [hybridWrap_handle_inr_inl]
       exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
@@ -979,8 +986,8 @@ theorem authGMW2WordProtocol_exists_linear_step_cert {cap : ℕ → ℕ}
   obtain ⟨cert, hcert⟩ := a.exists_comp_of_steady_budget d (fun _ _ _ => by
       dsimp only [a, PPTCertificate.hybridWrap, authGMW2HybridWordCert]
       exact le_rfl)
-    agmwCompNetBudget (fun _ _ => 256) computable_agmwCompNetBudget (.const 256)
-    (isCostBounded_hybridWrap_authGMW2HybridWord cap) fun p _ q s y _ hy =>
+    (agmwCompNetBudget hcomMulIdealNetPort) (fun _ _ => 256) (computable_agmwCompNetBudget _)
+    (.const 256) (isCostBounded_hybridWrap_authGMW2HybridWord _ cap) fun p _ q s y _ hy =>
       have hlin := hd p q s y hy
       ⟨hlin.1.trans (by omega), hlin.2.trans (by omega)⟩
   refine ⟨cert, fun p q s y hy => ?_⟩
@@ -997,6 +1004,23 @@ theorem authGMW2WordProtocol_isPPT {cap : ℕ → ℕ}
     (authGMW2WordProtocol cap).IsPPT (authGMWPartyPort 2) agmwCompNetPort :=
   let ⟨cert, _⟩ := authGMW2WordProtocol_exists_linear_step_cert hcap
   ⟨cert⟩
+
+/-- Composing `authGMW2HybridWord cap` with any uniform strict-PPT protocol `σ` over the
+`fHComMul` party interface `hcomMulPartyPort`, whatever its network port `subQ`, is uniform strict
+PPT whenever `cap` is computable in polynomial time from unary `κ` to binary `encNat`. -/
+theorem authGMW2HybridWord_isPPT_compose {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) {NQ NR : Type}
+    {σ : Protocol 2 HComMulInput HComMulOutput NQ NR} {subQ : WordPort NQ NR}
+    (hσ : σ.IsPPT hcomMulPartyPort subQ) :
+    (compose (authGMW2HybridWord cap) σ).IsPPT (authGMWPartyPort 2)
+      (WordPort.sum agmwNetPort (WordPort.sum hcomMulPartyPort subQ)) :=
+  ((authGMW2HybridWordCert hcap).hybridWrap
+      (nq := WordPort.sum hcomMulPartyPort subQ)).isPPT_comp_of_steady_cost
+    (hσ.corruptRouter (WordPort.computable_partyIndex _)) (fun _ _ _ => by
+      dsimp only [PPTCertificate.hybridWrap, authGMW2HybridWordCert]
+      exact le_rfl)
+    (agmwCompNetBudget _) (computable_agmwCompNetBudget _)
+    (isCostBounded_hybridWrap_authGMW2HybridWord _ cap)
 
 /-- Statically routed form of `authGMW2WordProtocol_exists_linear_step_cert`: a uniform strict-PPT
 certificate for `corruptRouter C (authGMW2WordProtocol cap κ C)` over

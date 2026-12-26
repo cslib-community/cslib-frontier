@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.FinFnLength
 import CslibFrontier.Computability.Probabilistic.Oracle.SubstitutionGrowth
 import CslibFrontier.Computability.Probabilistic.Vector
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
@@ -72,8 +73,9 @@ sharing a global package (`globalWorld`).
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.finPiCodec`,
+  `Cslib.Crypto.Protocols.UC.length_apply_le_finPiCodec`,
   `Cslib.Crypto.Protocols.UC.length_finPiCodec_update_le`: shared canonical-order `Fin m`
-  dependent table `WordCodec` and single-entry update growth bound.
+  dependent table `WordCodec`, per-entry length bound, and single-entry update growth bound.
 * `Cslib.Crypto.Protocols.SSP.isPPT_hybridReductionDep`,
   `Cslib.Crypto.Protocols.SSP.isReplyBounded_hybridReductionDep`,
   `Cslib.Crypto.Protocols.SSP.isPPT_hybridDistinguisherDep`,
@@ -141,6 +143,12 @@ private theorem finPiCodec_enc_update {m : ℕ} {S : Fin m → Type} (c : (j : F
   by_cases h : i = j
   · subst h; simp only [Function.update_self]
   · simp only [Function.update_of_ne h]
+
+/-- Every encoded entry of a `finPiCodec` table is no longer than the encoded table itself. -/
+theorem length_apply_le_finPiCodec {m : ℕ} {S : Fin m → Type} (c : (j : Fin m) → WordCodec (S j))
+    (s : (j : Fin m) → S j) (j : Fin m) :
+    ((c j).enc (s j)).length ≤ ((finPiCodec c).enc s).length :=
+  length_encFinFn_entry_le encBits (fun k => (c k).enc (s k)) j
 
 /-- Updating entry `j` of a `finPiCodec` table grows the encoded state by at most twice that
 entry's growth. -/

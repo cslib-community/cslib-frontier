@@ -16,6 +16,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
+import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -55,6 +56,7 @@ strict-PPT word-model predicates and the call-budget predicates (`PolyBounded`) 
 * `Cslib.Crypto.Protocols.UC.isCostBounded_liftHetMultiParty`,
   `Cslib.Crypto.Protocols.UC.isCostBounded_liftMultiParty`,
   `Cslib.Crypto.Protocols.UC.isCostBounded_pkgMultiHybridWrap_handle`,
+  `Cslib.Crypto.Protocols.UC.isCostBounded_pkgMultiHybridWrap_hetMultiNet`,
   `Cslib.Crypto.Protocols.UC.isCostBounded_multiHybridWrap_handle`: transport `requestCost`
   bounds through `liftHetMultiParty`, `liftMultiParty`, `pkgMultiHybridWrap`, and
   `multiHybridWrap`.
@@ -845,6 +847,51 @@ theorem isCostBounded_pkgMultiHybridWrap_handle
           (cost := (SSP.depSessionInterface fun j =>
             WordInterface.exec (subParty j) (subNet j)).requestCost)
           (Sum.inr ⟨j, .inr sq⟩)).mono (hsub j sq rfl hq))
+
+/-- Canonical-port specialization of `isCostBounded_pkgMultiHybridWrap_handle` for
+`WordPort.hetMultiNet net subNet`, exposing the decoded outer-network query (falling back to `[]`
+only when `m = 0`) and discharging the direct subroutine branch whenever `budget` covers the
+normalized encoded network query plus `1`. -/
+theorem isCostBounded_pkgMultiHybridWrap_hetMultiNet
+    {m n : ℕ} {In Out NetQ NetR : Type} {SubIn SubOut NQ NR : Fin m → Type}
+    (party : WordPort (Fin n × In) (Option Out))
+    (net : WordPort NetQ NetR)
+    (subParty : (j : Fin m) → WordPort (Fin n × SubIn j) (Option (SubOut j)))
+    (subNet : (j : Fin m) → WordPort (NQ j) (NR j))
+    (M : Machine (hetMultiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
+    (budget : ℕ)
+    (req : (WordInterface.protocol party (net.hetMultiNet subNet)).Channel × List Bool)
+    (s : M.State)
+    (hinl : req.1 = .inl () → OracleComp.IsCostBounded
+      (hetMultiPartyInterface subParty).requestCost
+      ((M.handle (.inl (party.queryDecoder.decode req.2))).run s) budget)
+    (houter : ∀ nq, req.1 = .inr () →
+      (nq = net.queryDecoder.decode req.2.tail ∨ m = 0 ∧ nq = net.queryDecoder.decode []) →
+      OracleComp.IsCostBounded (hetMultiPartyInterface subParty).requestCost
+        ((M.handle (.inr nq)).run s) budget)
+    (hsub : ((net.hetMultiNet subNet).query
+      ((net.hetMultiNet subNet).queryDecoder.decode req.2)).length + 1 ≤ budget) :
+    OracleComp.IsCostBounded
+      (SSP.depSessionInterface fun j => WordInterface.exec (subParty j) (subNet j)).requestCost
+      (((pkgMultiHybridWrap (fun (j : Fin m) (r : NR j) => (⟨j, r⟩ : Σ i, NR i)) M).handle
+        ((WordInterface.protocol party (net.hetMultiNet subNet)).decodeQuery req.1 req.2)).run s)
+      budget := by
+  refine isCostBounded_pkgMultiHybridWrap_handle party subParty subNet _ (net.hetMultiNet subNet)
+    M budget req s hinl (fun nq hr hdec => houter nq hr ?_) (fun j sq _ hdec => ?_)
+  · cases hb : req.2.headD false <;> simp only [WordPort.hetMultiNet, WordPort.ofEquiv,
+      Decoder.map, Decoder.mapEquiv, Equiv.symm, Equiv.coe_fn_mk, hb, Bool.false_eq_true,
+      ↓reduceIte] at hdec
+    · exact Or.inl (HetMultiNetQ.outer.inj hdec).symm
+    · by_cases hm : 0 < m
+      · simp only [hm, ↓reduceDIte, reduceCtorEq] at hdec
+      · simp only [hm, ↓reduceDIte] at hdec
+        exact Or.inr ⟨Nat.eq_zero_of_not_pos hm, (HetMultiNetQ.outer.inj hdec).symm⟩
+  · have hle : ((subNet j).query sq).length ≤
+        ((net.hetMultiNet subNet).query (.sub j sq)).length := by
+      change _ ≤ (true :: encProd (encFinite (Fin m)) encBits (j, (subNet j).query sq)).length
+      enc_len
+    rw [hdec] at hsub
+    omega
 
 /-- Homogeneous specialization of `isCostBounded_pkgMultiHybridWrap_handle` for
 `multiHybridWrap`. -/

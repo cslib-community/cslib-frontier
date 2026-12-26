@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.PairAtlas
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation
+public import CslibFrontier.Computability.Circuit.Frontier.CutFun
 public import CslibFrontier.Computability.Communication.Rank
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.CostLambda
@@ -50,8 +51,6 @@ and the unconditional `2.80108 n` `U₂` correlation bounds are original to this
 
 ## Main definitions
 
-* `Cslib.Circuits.Frontier.cutFun`: Boolean communication function of `T ⊆ (ι → Bool)` across a
-  coordinate cut `X : Set ι`.
 * `Cslib.Circuits.Frontier.andXorSet`, `Cslib.Circuits.Frontier.andXorCut`: `4`-bit `AND → XOR`
   witness separating `signMatrix` rank (`2`), `communicationMatrix` rank (`3`), and `nonnegRank`
   (`4`).
@@ -92,24 +91,7 @@ open scoped Finset
 
 section CutMatrices
 
-variable {ι : Type*}
-
-/-- Boolean communication function of `T ⊆ (ι → Bool)` across the coordinate cut `X : Set ι`,
-gluing `p : X → Bool` and `q : ↥Xᶜ → Bool` via `Equiv.piEquivPiSubtypeProd`. -/
-noncomputable def cutFun (T : Set (ι → Bool)) (X : Set ι) (p : X → Bool) (q : ↥Xᶜ → Bool) :
-    Bool :=
-  letI := Classical.propDecidable
-  decide ((Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (p, q) ∈ T)
-
-open Classical in
-/-- The value at a pair of partial inputs tests membership of the glued input. -/
-@[simp] theorem cutFun_eq_true_iff (T : Set (ι → Bool)) (X : Set ι) (p : X → Bool)
-    (q : ↥Xᶜ → Bool) :
-    cutFun T X p q = true ↔
-      (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => Bool).symm (p, q) ∈ T := by
-  simp only [cutFun, decide_eq_true_eq]
-
-variable [Fintype ι] [DecidableEq ι]
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 open Classical in
 /-- **Rank--Frobenius correlation for arbitrary input weights.** View a real weight

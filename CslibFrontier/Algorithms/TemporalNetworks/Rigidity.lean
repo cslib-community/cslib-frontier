@@ -138,10 +138,10 @@ theorem rigidity_eq_zero_iff (h : 0 ≤ flexibility D i j) :
     simp only [WithTop.coe_ne_top, iff_false]
     positivity
 
-/-- Lower entries give a higher rigidity. -/
-theorem rigidity_le_of_le (h : 0 ≤ flexibility E i j) (hij : E i j ≤ D i j) (hji : E j i ≤ D j i) :
+/-- Lower flexibility gives a higher rigidity. -/
+theorem rigidity_le_of_le (h : 0 ≤ flexibility E i j)
+    (hle : flexibility E i j ≤ flexibility D i j) :
     rigidity D i j ≤ rigidity E i j := by
-  have hle : flexibility E i j ≤ flexibility D i j := add_le_add hij hji
   cases hf : flexibility D i j with
   | top => exact (rigidity_of_eq_top hf).trans_le (rigidity_nonneg h)
   | coe f =>
@@ -158,7 +158,7 @@ section Rms
 variable [Fintype V]
 
 /-- The rigidity of a network with the distances `D`: the root mean square of the rigidity of its
-pairs. It is `0` if there is only one time-point. -/
+pairs. It is `0` if there are fewer than two time-points. -/
 @[expose] noncomputable def rmsRigidity (D : V → V → WithTop ℝ) : ℝ :=
   √(𝔼 p ∈ (Finset.univ : Finset V).offDiag, rigidity D p.1 p.2 ^ 2)
 
@@ -226,10 +226,9 @@ theorem rmsRigidity_le_of_le (hE : ∀ i j, i ≠ j → 0 ≤ flexibility E i j)
     (h : ∀ i j, i ≠ j → E i j ≤ D i j) : rmsRigidity D ≤ rmsRigidity E := by
   refine Real.sqrt_le_sqrt (Finset.expect_le_expect fun p hp => ?_)
   have hp := (Finset.mem_offDiag.mp hp).2.2
-  have h₁ := h _ _ hp
-  have h₂ := h _ _ hp.symm
-  exact pow_le_pow_left₀ (rigidity_nonneg ((hE _ _ hp).trans (add_le_add h₁ h₂)))
-    (rigidity_le_of_le (hE _ _ hp) h₁ h₂) 2
+  have hle := add_le_add (h _ _ hp) (h _ _ hp.symm)
+  exact pow_le_pow_left₀ (rigidity_nonneg ((hE _ _ hp).trans hle))
+    (rigidity_le_of_le (hE _ _ hp) hle) 2
 
 /-- A network without constraints between different time-points has rigidity `0`. -/
 theorem rmsRigidity_of_eq_top (h : ∀ i j, i ≠ j → D i j = ⊤) : rmsRigidity D = 0 := by

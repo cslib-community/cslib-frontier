@@ -50,6 +50,7 @@ model; no equivalence with interactive Turing machine UC [Canetti2020] is claime
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.exists_ideal`: a reply-bounded strict-PPT ideal
   functionality has a step-bounded certificate.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.embedPair`,
+  `Cslib.Crypto.Protocols.UC.StepPolyBounded.routeCorrupt_of_party`,
   `Cslib.Crypto.Protocols.UC.StepPolyBounded.routeCorrupt`,
   `Cslib.Crypto.Protocols.UC.StepPolyBounded.parFinDep`: closure under pair embedding, static
   corruption routing and finite parallel families.
@@ -257,6 +258,31 @@ theorem StepPolyBounded.exists_ideal {n cR : ℕ} {In Out BackQ BackR : Type}
     exact (ha _).trans (Nat.mul_le_mul (Nat.le_add_right a cR)
       (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ d)))
 
+/-- Static corruption routing preserves `StepPolyBounded` for any party port with a
+polynomial-time decoded party index, raising the coefficient by `(party.reply none).length + 1`
+and the degree by one to absorb the silent reply and the `WordPort.sum` tag bit. -/
+theorem StepPolyBounded.routeCorrupt_of_party {n c d : ℕ} {ιI In Out NetQ NetR : Type}
+    {I : ιI → Type} {iI : WordInterface I}
+    {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
+    {party : WordPort (Fin n × In) (Option Out)} {netPort : WordPort NetQ NetR}
+    {cert : PPTCertificate M iI (WordInterface.protocol party netPort)}
+    (h : StepPolyBounded cert c d)
+    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1) encBits
+      (encFinite (Fin n))) :
+    StepPolyBounded (cert.routeCorrupt hparty) (c + (party.reply none).length + 1) (d + 1) :=
+  fun p _ s _ hy =>
+    have h' := h.mono ((Nat.le_add_right c _).trans (Nat.le_succ _)) (Nat.le_succ d) p
+    routeCorrupt_step_bounds (M p.secParam p.corrupted) p.corrupted iI p.replyBound
+      party netPort
+      (fun s => ((cert.codec p.secParam p.corrupted).enc s).length)
+      (fun L => (c + (party.reply none).length + 1) * (L + 1) ^ (d + 1))
+      (fun _ => Nat.mul_lt_mul_of_pos_left
+        (Nat.pow_lt_pow_left (Nat.lt_succ_self _) d.succ_ne_zero) (Nat.succ_pos _))
+      (by simpa only [Nat.zero_add, one_pow, mul_one] using
+        (Nat.le_add_left (party.reply none).length c).trans (Nat.le_succ _)) hy
+      (fun i x _ r s' hr => h' (.inl (i, x)) s (r, s') hr)
+      (fun bq _ r s' hr => h' (.inr bq) s (r, s') hr)
+
 /-- Static corruption routing preserves `StepPolyBounded`, raising the coefficient and degree by
 one to absorb the `WordPort.sum` tag bit. -/
 theorem StepPolyBounded.routeCorrupt {n c d : ℕ} [NeZero n] {ιI In Out NetQ NetR : Type}
@@ -266,17 +292,7 @@ theorem StepPolyBounded.routeCorrupt {n c d : ℕ} [NeZero n] {ιI In Out NetQ N
     {cert : PPTCertificate M iI (WordInterface.protocol (WordPort.party inPort) netPort)}
     (h : StepPolyBounded cert c d) :
     StepPolyBounded (cert.routeCorrupt (WordPort.computable_partyIndex inPort)) (c + 1) (d + 1) :=
-  fun p _ s _ hy =>
-    have h' := h.mono (Nat.le_succ c) (Nat.le_succ d) p
-    routeCorrupt_step_bounds (M p.secParam p.corrupted) p.corrupted iI p.replyBound
-      (WordPort.party inPort) netPort
-      (fun s => ((cert.codec p.secParam p.corrupted).enc s).length)
-      (fun L => (c + 1) * (L + 1) ^ (d + 1))
-      (fun _ => Nat.mul_lt_mul_of_pos_left
-        (Nat.pow_lt_pow_left (Nat.lt_succ_self _) d.succ_ne_zero) c.succ_pos)
-      (Nat.zero_le _) hy
-      (fun i x _ r s' hr => h' (.inl (i, x)) s (r, s') hr)
-      (fun bq _ r s' hr => h' (.inr bq) s (r, s') hr)
+  h.routeCorrupt_of_party (WordPort.computable_partyIndex inPort)
 
 /-- Lift uniform `StepPolyBounded` bounds across `parFinDepCert` at twice the coefficient. -/
 theorem StepPolyBounded.parFinDep {n m c d : ℕ} {ι : Fin m → Type}
@@ -293,18 +309,9 @@ theorem StepPolyBounded.parFinDep {n m c d : ℕ} {ι : Fin m → Type}
   obtain ⟨hr, hs⟩ := h j p qj (s j) yj hyj
   rw [parFinDepCert_codec]
   let cs := fun k => (certs k).codec p.secParam p.corrupted
-  have hent : ((cs j).enc (s j)).length ≤ ((finPiCodec cs).enc s).length := by
-    change ((cs j).enc (s j)).length ≤ (encFinFn m encBits fun k => (cs k).enc (s k)).length
-    rw [length_encFinFn]
-    simp only [encBits_apply]
-    have hsj : 2 * ((cs j).enc (s j)).length + 1 ≤
-        ∑ k : Fin m, (2 * ((cs k).enc (s k)).length + 1) :=
-      Finset.single_le_sum (f := fun k => 2 * ((cs k).enc (s k)).length + 1)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
-    omega
   have h2 : c * (((iE j).request qj).length + 1) ^ d ≤
       2 * c * (((iE j).request qj).length + 1) ^ d := Nat.mul_le_mul_right _ (by omega)
-  exact ⟨hr.trans (Nat.add_le_add hent h2),
+  exact ⟨hr.trans (Nat.add_le_add (length_apply_le_finPiCodec cs s j) h2),
     (length_finPiCodec_update_le cs s j yj.2 hs).trans (by rw [Nat.mul_assoc]; exact le_rfl)⟩
 
 /-- Steady composition of a caller of polynomial request cost with a `StepPolyBounded` callee. -/
