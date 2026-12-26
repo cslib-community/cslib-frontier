@@ -55,7 +55,7 @@ variable {α : Type*}
 
 /-- Yu's expressions for languages of every star height [Yu1997, §3.4, p. 78]:
 `e₀ = λ` and `eᵢ₊₁ = (a^(2^i) eᵢ b^(2^i) eᵢ)*`. -/
-def starHeightWitness (a b : α) : ℕ → RegularExpression α
+@[expose] def starHeightWitness (a b : α) : ℕ → RegularExpression α
   | 0 => 1
   | i + 1 => (RegularExpression.char a ^ 2 ^ i * starHeightWitness a b i *
       RegularExpression.char b ^ 2 ^ i * starHeightWitness a b i).star
