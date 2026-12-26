@@ -63,6 +63,8 @@ See `KushilevitzMansour.QueryTime` for the capped polynomial-time oracle impleme
 * `Cslib.MachineLearning.UniformLearning.KMTriple`: a sample triple of three points in `ι → Bool`.
 * `Cslib.MachineLearning.UniformLearning.bucketSearch`: the bucket search of Goldreich–Levin and
   Kushilevitz–Mansour.
+* `Cslib.MachineLearning.UniformLearning.bucketMean` and
+  `Cslib.MachineLearning.UniformLearning.coefficientMean` are the real-valued averages.
 * `Cslib.MachineLearning.UniformLearning.bucketEstimate`,
   `Cslib.MachineLearning.UniformLearning.sampleCoeff`: the empirical bucket weights and Fourier
   coefficients of the samples.

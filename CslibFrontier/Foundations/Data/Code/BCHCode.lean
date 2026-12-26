@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.Code.RootGenerator
 import CslibFrontier.Foundations.Data.Code.BCHBound
 import CslibFrontier.Foundations.Data.Code.CyclicReedSolomon
 import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.FieldTheory.Finite.GaloisField
 import Mathlib.RingTheory.Polynomial.Cyclotomic.Basic
 
 /-!
@@ -29,6 +30,7 @@ The definitions also allow repeated roots in the sequence and empty check sets.
 ## Main results
 
 * `mem_bchCode_iff` and `mem_bchCode_iff_map` give the vanishing and subfield descriptions.
+* `rootGenerator_bchRoots_self_eq_prod` gives the conventional Reed–Solomon generator.
 * `mem_bchCode_iff_reedSolomon` identifies the scaled word in the evaluation code.
 * `isCyclicSubmodule_bchCode` and `le_minDist_bchCode` give cyclicity and designed distance.
 * `finrank_bchCode` computes the dimension and `card_excessRoots` measures its loss.
@@ -52,6 +54,45 @@ open Classical in
 /-- The prescribed powers in [Roth2006], (8.5). At designed distance one the set is empty. -/
 @[expose] noncomputable def bchRoots (α : E) (b δ : ℕ) : Finset E :=
   (range (δ - 1)).image fun j => α ^ (b + j)
+
+/-- Over the alphabet field itself, the generator in [Roth2006], §5.2, p. 152,
+is the product of the linear factors for the consecutive prescribed powers.
+The starting exponent is arbitrary and the product is empty at designed distance one. -/
+theorem rootGenerator_bchRoots_self_eq_prod (hα : orderOf α = n) (b : ℕ)
+    {δ : ℕ} (hδ : δ - 1 ≤ n) :
+    rootGenerator E (bchRoots α b δ) = ∏ j ∈ range (δ - 1), (X - C (α ^ (b + j))) := by
+  classical
+  rw [rootGenerator_self_eq_prod, bchRoots, prod_image]
+  intro i hi j hj h
+  have hi' := mem_range.mp (Finset.mem_coe.mp hi)
+  have hj' := mem_range.mp (Finset.mem_coe.mp hj)
+  have hRoot := IsPrimitiveRoot.iff_orderOf.mpr hα
+  have hα0 := hRoot.ne_zero (by omega)
+  simp only [pow_add] at h
+  exact hRoot.pow_inj (by omega) (by omega) (mul_left_cancel₀ (pow_ne_zero b hα0) h)
+
+/-- The conventional Reed–Solomon generator has degree equal to the number of
+prescribed powers in [Roth2006], §5.2, p. 152. -/
+theorem natDegree_rootGenerator_bchRoots_self (hα : orderOf α = n) (b : ℕ)
+    {δ : ℕ} (hδ : δ - 1 ≤ n) :
+    (rootGenerator E (bchRoots α b δ)).natDegree = δ - 1 := by
+  rw [rootGenerator_bchRoots_self_eq_prod hα b hδ]
+  rw [natDegree_prod_of_monic _ _ (fun j _ => monic_X_sub_C (α ^ (b + j)))]
+  simp only [natDegree_X_sub_C, sum_const, card_range, nsmul_eq_mul, Nat.cast_id, Nat.mul_one]
+
+-- The sequence starting at exponent three wraps around the fourth root of unity.
+private example :
+    let : Fact (Nat.Prime 5) := ⟨by decide⟩
+    rootGenerator (ZMod 5) (bchRoots (2 : ZMod 5) 3 3) = (X - C 3) * (X - C 1) := by
+  intro
+  have hRoot : IsPrimitiveRoot (2 : ZMod 5) 4 :=
+    IsPrimitiveRoot.mk_of_lt (2 : ZMod 5) (by decide) (by decide) (by
+      intro l hl hlt
+      interval_cases l <;> decide)
+  rw [rootGenerator_bchRoots_self_eq_prod (IsPrimitiveRoot.iff_orderOf.mp hRoot) 3 (by decide)]
+  simp only [Nat.reduceSub, prod_range_succ, prod_range_zero, Nat.reduceAdd, one_mul,
+    show (2 : ZMod 5) ^ 3 = 3 by decide,
+    show (2 : ZMod 5) ^ 4 = 1 by decide]
 
 section
 
@@ -231,6 +272,32 @@ theorem redundancy_bchCode_binary_narrow (hq : Fintype.card F = 2)
   rw [mem_range] at hi
   simpa only [mem_image, mem_range, Function.comp_apply] using
     odd_representative F hq α t (1 + i) (by omega) (by omega)
+
+/-- At length `2^m-1`, a binary linear code can attain minimum distance at least five with
+redundancy at most `2m`. For positive `m`, the proof uses the narrow-sense BCH construction
+from [Roth2006], Example 4.3. At zero length the zero code has infinite minimum distance. -/
+theorem exists_binary_linear_code_distance_five (m : ℕ) :
+    ∃ C : Submodule (ZMod 2) (Fin (2 ^ m - 1) → ZMod 2),
+      5 ≤ minDist (C : Set (Fin (2 ^ m - 1) → ZMod 2)) ∧
+        2 ^ m - 1 ≤ Module.finrank (ZMod 2) C + 2 * m := by
+  classical
+  by_cases hm0 : m = 0
+  · subst m
+    refine ⟨⊥, ?_, by simp⟩
+    rw [Submodule.bot_coe, minDist_singleton]
+    exact le_top
+  let E := GaloisField 2 m
+  obtain ⟨u, hu⟩ := isCyclic_iff_exists_orderOf_eq_natCard.mp (inferInstance : IsCyclic Eˣ)
+  have ho : orderOf (u : E) = 2 ^ m - 1 := by
+    rw [orderOf_units, hu, Nat.card_units, GaloisField.card 2 m hm0]
+  refine ⟨bchCode (ZMod 2) (2 ^ m - 1) (u : E) 1 5,
+    le_minDist_bchCode (F := ZMod 2) ho 1 5, ?_⟩
+  have hr := redundancy_bchCode_binary_narrow (F := ZMod 2)
+    (by rw [ZMod.card]) (2 ^ m - 1) (u : E) 2
+  rw [GaloisField.finrank 2 hm0] at hr
+  have hr' : 2 ^ m - 1 - Module.finrank (ZMod 2) (bchCode (ZMod 2) (2 ^ m - 1) (u : E) 1 5) ≤
+      2 * m := hr
+  omega
 
 /-- The normalized binary bound [Roth2006], (8.7), p. 251. The extra root `1`
 contributes only one degree, regardless of the extension degree. -/
