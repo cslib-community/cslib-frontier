@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import CslibFrontier.Crypto.Computational.CocksIBE.Sampling
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise
-public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Foundations.Data.Nat.ChineseRemainder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.ChineseRemainder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Jacobi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
+import CslibFrontier.Crypto.Computational.UnitSampling
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
@@ -344,55 +344,24 @@ private theorem signedSq_nat_eq (d : ModulusDesc) (usePos : Bool) (u : (ZMod (d.
     rw [Units.val_neg, val_neg_unit d (u ^ 2), Nat.mod_eq_of_lt (u ^ 2).val.val_lt]
   · rfl
 
-private theorem crtCombine_units_val (d : ModulusDesc) (hcop : d.p.Coprime d.q)
-    (up : (ZMod d.p)ˣ) (uq : (ZMod d.q)ˣ) :
-    crtCombine d.p d.q up.val.val uq.val.val (BinaryGcd.modInv d.p d.q) =
-      ((unitsChineseRemainder hcop).symm (up, uq)).val.val := by
-  have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
-  have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
-  let u : (ZMod (d.p * d.q))ˣ := (unitsChineseRemainder hcop).symm (up, uq)
-  have hu := (unitsChineseRemainder hcop).apply_symm_apply (up, uq)
-  have hp : u.val.val % d.p = up.val.val := by
-    have h := congrArg ZMod.val (natCast_val_eq_unitsChineseRemainder_fst hcop u)
-    rwa [ZMod.val_natCast, hu] at h
-  have hq : u.val.val % d.q = uq.val.val := by
-    have h := congrArg ZMod.val (natCast_val_eq_unitsChineseRemainder_snd hcop u)
-    rwa [ZMod.val_natCast, hu] at h
-  have hinv : (BinaryGcd.modInv d.p d.q : ZMod d.q) * d.p = 1 := by
-    have hm := BinaryGcd.mul_modInv_modEq_one d.prime_q.pos hcop
-    rwa [← ZMod.natCast_eq_natCast_iff, Nat.cast_mul, Nat.cast_one, mul_comm] at hm
-  exact crtCombine_eq u.val.val_lt hp.symm hq.symm _ hinv
-
-private theorem val_unitOfCoprime_of_lt {p x : ℕ} [Fact p.Prime] (hx0 : 0 < x) (hxp : x < p) :
-    let hcop : x.Coprime p :=
-      ((Fact.out : p.Prime).coprime_iff_not_dvd.mpr fun hd =>
-        absurd (Nat.le_of_dvd hx0 hd) (by omega)).symm
-    (ZMod.unitOfCoprime x hcop : (ZMod p)ˣ).val.val = x := by
-  intro hcop
-  have : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
-  rw [ZMod.coe_unitOfCoprime, ZMod.val_natCast_of_lt hxp]
-
-private theorem unit_sq_eq_one_iff_val {p : ℕ} [Fact p.Prime] (u : (ZMod p)ˣ) :
-    u ^ 2 = 1 ↔ u.val.val = 1 ∨ u.val.val = p - 1 := by
-  have : Fact (1 < p) := ⟨(Fact.out : p.Prime).one_lt⟩
-  have : NeZero (1 : ZMod p) := ⟨one_ne_zero⟩
-  have h1 : (1 : ZMod p).val = 1 := ZMod.val_one p
-  have hm1 : (-1 : ZMod p).val = p - 1 := by rw [ZMod.val_neg_of_ne_zero, h1]
-  rw [← Units.val_eq_one, Units.val_pow_eq_pow_val, sq_eq_one_iff,
-    ← (ZMod.val_injective p).eq_iff, ← (ZMod.val_injective p).eq_iff, h1, hm1]
-
 private theorem exists_nontrivial_unit_of_mem_support_sampleNontrivialUnit (d : ModulusDesc)
     (n r : ℕ) (hr : r ∈ (ProbComp.eval (sampleNontrivialUnit n d.p d.q)).support) :
     ∃ rUnit : (ZMod (d.p * d.q))ˣ, rUnit ^ 2 ≠ 1 ∧ rUnit.val.val = r := by
   have hp2 := d.two_lt_p
   have hq2 := d.two_lt_q
+  have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
+  have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
   have hcop : d.p.Coprime d.q := (Nat.coprime_primes d.prime_p d.prime_q).mpr d.ne_pq
   have mkUnit {rp rq : ℕ} (hrp : 0 < rp ∧ rp < d.p) (hrq : 0 < rq ∧ rq < d.q)
       (hnt : ¬ ((rp = 1 ∨ rp = d.p - 1) ∧ (rq = 1 ∨ rq = d.q - 1))) :
       ∃ rUnit : (ZMod (d.p * d.q))ˣ, rUnit ^ 2 ≠ 1 ∧
         rUnit.val.val = crtCombine d.p d.q rp rq (BinaryGcd.modInv d.p d.q) := by
-    have mk {p x : ℕ} [Fact p.Prime] (hx : 0 < x ∧ x < p) : ∃ u : (ZMod p)ˣ, u.val.val = x :=
-      ⟨_, val_unitOfCoprime_of_lt hx.1 hx.2⟩
+    have mk {p x : ℕ} [Fact p.Prime] (hx : 0 < x ∧ x < p) : ∃ u : (ZMod p)ˣ, u.val.val = x := by
+      have : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
+      have hcx : x.Coprime p :=
+        ((Fact.out : p.Prime).coprime_iff_not_dvd.mpr fun hd =>
+          absurd (Nat.le_of_dvd hx.1 hd) (by omega)).symm
+      exact ⟨ZMod.unitOfCoprime x hcx, by rw [ZMod.coe_unitOfCoprime, ZMod.val_natCast_of_lt hx.2]⟩
     obtain ⟨up, hvp⟩ := mk hrp
     obtain ⟨uq, hvq⟩ := mk hrq
     refine ⟨(unitsChineseRemainder hcop).symm (up, uq), fun hsq => hnt ?_, ?_⟩
@@ -400,7 +369,7 @@ private theorem exists_nontrivial_unit_of_mem_support_sampleNontrivialUnit (d : 
       rw [map_pow, map_one, (unitsChineseRemainder hcop).apply_symm_apply] at hp
       exact ⟨hvp ▸ (unit_sq_eq_one_iff_val up).mp (congrArg Prod.fst hp),
         hvq ▸ (unit_sq_eq_one_iff_val uq).mp (congrArg Prod.snd hp)⟩
-    · rw [← crtCombine_units_val d hcop up uq, hvp, hvq]
+    · rw [← crtCombine_modInv_units_val hcop up uq, hvp, hvq]
   supp_cases hr [sampleNontrivialUnit] with ⟨xp, hxp, xq, hxq, hbody⟩
   have := ProbComp.lt_of_mem_support_sampleModNat (by omega) hxp
   have := ProbComp.lt_of_mem_support_sampleModNat (by omega) hxq
@@ -463,13 +432,6 @@ private theorem eval_sampleNontrivialUnit_eq_bind (d : ModulusDesc) (n : ℕ) :
     hval (ProbComp.lt_of_mem_support_sampleModNat (by have := d.two_lt_q; omega) hxq)]
   split_ifs <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, Function.comp_def]
 
-private theorem two_pow_pred_le_prime_sub_one {p n : ℕ} (hp : p.Prime) (hp2 : 2 < p)
-    (hn : 3 ≤ n) (hs : n ≤ p.size) : 2 ^ (n - 1) ≤ p - 1 := by
-  have hpow : 2 ^ (n - 1) ≤ p := Nat.lt_size.mp (by omega : n - 1 < p.size)
-  have hne : 2 ^ (n - 1) ≠ p := fun heq => by
-    rcases (Nat.dvd_prime hp).mp (heq ▸ dvd_pow_self 2 (by omega)) with h | h <;> omega
-  omega
-
 private theorem bad_trivialRoots_toOuterMeasure_le (d : ModulusDesc) (n : ℕ) (hn : 3 ≤ n)
     (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) :
     (PMF.uniformOfFintype ((ZMod d.p)ˣ × (ZMod d.q)ˣ)).toOuterMeasure
@@ -481,8 +443,8 @@ private theorem bad_trivialRoots_toOuterMeasure_le (d : ModulusDesc) (n : ℕ) (
   have hmul : 2 * 2 ^ n ≤ (d.p - 1) * (d.q - 1) :=
     (by rw [← pow_add, ← pow_succ']; exact Nat.pow_le_pow_right (by norm_num) (by omega) :
       2 * 2 ^ n ≤ 2 ^ (n - 1) * 2 ^ (n - 1)).trans (Nat.mul_le_mul
-      (two_pow_pred_le_prime_sub_one d.prime_p d.two_lt_p hn hsize.1)
-      (two_pow_pred_le_prime_sub_one d.prime_q d.two_lt_q hn hsize.2))
+      (two_pow_pred_le_prime_sub_one d.prime_p d.two_lt_p hsize.1)
+      (two_pow_pred_le_prime_sub_one d.prime_q d.two_lt_q hsize.2))
   rw [Probability.PMF.toOuterMeasure_uniformOfFintype, ← div_eq_mul_inv, Fintype.card_prod,
     ZMod.card_units_eq_totient, ZMod.card_units_eq_totient, Nat.totient_prime d.prime_p,
     Nat.totient_prime d.prime_q, ← ENNReal.coe_natCast, ← ENNReal.coe_natCast,
@@ -537,8 +499,10 @@ theorem closeTo_sampleNontrivialUnit (d : ModulusDesc) (n : ℕ)
             ← Units.val_eq_one, Units.val_pow_eq_pow_val, sq_eq_one_iff] at h
           simp only [Finset.mem_coe, Finset.mem_product, Finset.mem_insert, Finset.mem_singleton]
           exact ⟨h.1.imp Units.ext Units.ext, h.2.imp Units.ext Units.ext⟩
+      have : NeZero d.p := ⟨d.prime_p.ne_zero⟩
+      have : NeZero d.q := ⟨d.prime_q.ne_zero⟩
       simp only [sampleNontrivialUnitStep, hcond, Bool.false_eq_true, ↓reduceIte,
-        crtCombine_units_val d hcop, Function.comp_apply]
+        crtCombine_modInv_units_val hcop, Function.comp_apply]
       exact CloseTo.refl _
     refine (hstep1.trans hstep2).mono ?_
     rw [← ENNReal.coe_add, ENNReal.coe_le_coe, pow_succ', ← div_div, ← add_div]
@@ -878,8 +842,8 @@ private theorem bad_jacobi_fraction_le (d : ModulusDesc) (n : ℕ) (m : Bool)
     (hn : 3 ≤ n) (hsize : n ≤ d.p.size ∧ n ≤ d.q.size) :
     (((d.p - 1) + (d.q - 1) : ℕ) : ℝ≥0∞) / ((jacobiSignSet d.p d.q m).card : ℝ≥0∞) ≤
       ((8 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
-  have hp1 := two_pow_pred_le_prime_sub_one d.prime_p d.two_lt_p hn hsize.1
-  have hq1 := two_pow_pred_le_prime_sub_one d.prime_q d.two_lt_q hn hsize.2
+  have hp1 := two_pow_pred_le_prime_sub_one d.prime_p d.two_lt_p hsize.1
+  have hq1 := two_pow_pred_le_prime_sub_one d.prime_q d.two_lt_q hsize.2
   have hnat : ((d.p - 1) + (d.q - 1)) * 2 ^ n ≤ 8 * (jacobiSignSet d.p d.q m).card := by
     have hcard := two_mul_card_jacobiSignSet d m
     have hsplit : 2 ^ n = 2 * 2 ^ (n - 1) := by

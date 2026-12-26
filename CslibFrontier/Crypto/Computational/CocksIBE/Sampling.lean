@@ -198,19 +198,6 @@ theorem isPPTOn_sampleJacobiSign {α : Type} {input : α ↪ List Bool}
   exact ComputableInPolyTime.ite (by realize_ppt)
     ((ComputableInPolyTime.optionSome encNat).comp (by realize_ppt)) (.const none)
 
-private theorem pred_of_decodeTrials_natPredRejectionSpec_eq_some {w : ℕ} {pred : ℕ → Bool}
-    {trials : ℕ} {bits : List Bool} {t : ℕ}
-    (h : (natPredRejectionSpec w pred).decodeTrials trials bits = some t) :
-    pred t = true := by
-  induction trials generalizing bits with
-  | zero => simp at h
-  | succ k ih =>
-    rw [BlockRejectionSpec.decodeTrials_succ] at h
-    dsimp only [natPredRejectionSpec] at h
-    split_ifs at h with hpred
-    · cases h; exact hpred
-    · exact ih h
-
 /-- Every accepted draw `some t` in `(ProbComp.eval (sampleJacobiSign m n N)).support` satisfies
 `isJacobiSign N m t = true` (`t < N`, `t.Coprime N`, and `jacobiSym (t : ℤ) N = expectedSign m`). -/
 theorem isJacobiSign_of_some_mem_support_sampleJacobiSign {m : Bool} {n N t : ℕ}
@@ -276,17 +263,6 @@ private theorem rejectProb_jacobiRejectionSpec_le (d : ModulusDesc) (m : Bool) :
   simpa using rejectProb_natPredRejectionSpec_le (jacobiSignSet_injOn d m)
     (jacobiSignSet_lt_two_pow d m) (isJacobiSign_eq_true_iff d m) (k := 8) (by norm_num) height
 
-private theorem closeTo_runTrials_map_some {α : Type} {spec : BlockRejectionSpec α}
-    {target : PMF α} (h : ∀ a, spec.singleLaw (some a) = spec.acceptProb * target a) (t : ℕ) :
-    CloseTo (spec.runTrials t) (target.map some) (spec.rejectProb ^ t) := by
-  refine CloseTo.of_one_sub_mul_le fun o => ?_
-  cases o with
-  | none => simp [PMF.map_apply]
-  | some a =>
-    rw [spec.runTrials_some_of_singleLaw h t a, PMF.map_apply,
-      tsum_eq_single a fun b hb => ite_eq_right fun heq => hb (Option.some.inj heq).symm]
-    simp
-
 /-- `sampleJacobiSign m n (d.p * d.q)` lies within `1 / 2 ^ (n + 1)` statistical distance
 (`CloseTo`) of the exact uniform `some`-embedded distribution on `jacobiSignSet d.p d.q m`. -/
 theorem closeTo_sampleJacobiSign (d : ModulusDesc) (m : Bool) (n : ℕ) :
@@ -311,7 +287,7 @@ theorem closeTo_sampleJacobiSign (d : ModulusDesc) (m : Bool) (n : ℕ) :
       ((PMF.uniformOfFintype (jacobiSignSet d.p d.q m)).map fun u => u.val.val.val).map some by
         rw [PMF.map_comp]
         rfl]
-  exact (closeTo_runTrials_map_some
+  exact (BlockRejectionSpec.closeTo_runTrials_map_some
     (singleLaw_natPredRejectionSpec_eq_mul (jacobiSignSet_injOn d m)
       (jacobiSignSet_lt_two_pow d m) (isJacobiSign_eq_true_iff d m))
     (6 * (n + 1))).mono hpow
