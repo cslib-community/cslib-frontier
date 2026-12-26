@@ -30,7 +30,7 @@ register_result "maximal-p-infix-right-semaphore" where
   corollaries := [
     Cslib.Language.IsPInfix.isPrefixFree
   ]
-  review := .externalAgentReviewed
+  review := .agentReviewed
   reviewNote := "Outside-authoring-fleet agent source check by f622_older_reuse at a8234be0, \
     which read the scanned 1997 Handbook directly, matched the right-hand parts of Theorem \
     10.3(g)–(i) on p. 584 and the p-infix and right semaphore definitions on pp. 556–557 against \
@@ -38,8 +38,10 @@ register_result "maximal-p-infix-right-semaphore" where
     https://github.com/cslib-community/cslib-frontier/pull/17416#pullrequestreview-6426091320 \
     (posted by edemaine). The whole Lean review is at \
     https://github.com/cslib-community/cslib-frontier/pull/17416#issuecomment-7871078703. \
-    IsRightSemaphore.maximal (second clause of (h)) was added later and is not covered by \
-    that check."
+    IsRightSemaphore.maximal (second clause of (h)), added later, is covered by the \
+    separate-context same-fleet delta source check claude-source-22798 at 31fc442a8d (printed \
+    pp. 557 and 582–584): \
+    https://github.com/cslib-community/cslib-frontier/pull/22798#issuecomment-8088543850."
   scope := "IsMaximalPInfix K means K is p-infix, [] ∉ K, and adding any nonempty word outside \
     K breaks the p-infix property; maximal prefix codes are the repository's \
     IsMaximalPrefixCode. Every nonempty right semaphore code is a maximal prefix code (h); \
@@ -70,13 +72,15 @@ register_result "maximal-s-infix-left-semaphore" where
   corollaries := [
     Cslib.Language.IsSInfix.isSuffixFree
   ]
-  review := .externalAgentReviewed
+  review := .agentReviewed
   reviewNote := "Independent agent primary-source check by codex-source-19463 at commit \
     f63c0aeb63 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
     pp. 522, 525, 554, 556–557 and 583–584; scan SHA-256 10c9ada5…a83bab); \
     https://github.com/cslib-community/cslib-frontier/pull/19463#pullrequestreview-6431099627; \
-    agent review, not human review. IsLeftSemaphore.maximal (second clause of (h)) was added \
-    later and is not covered by that check."
+    agent review, not human review. IsLeftSemaphore.maximal (second clause of (h)), added \
+    later, is covered by the separate-context same-fleet delta source check \
+    claude-source-22798 at 31fc442a8d (printed pp. 557 and 582–584): \
+    https://github.com/cslib-community/cslib-frontier/pull/22798#issuecomment-8088543850."
   scope := "IsMaximalSInfix K means K is s-infix, [] ∉ K, and adding any nonempty word outside \
     K breaks the s-infix property; maximal suffix codes are the repository's \
     IsMaximalSuffixCode. Every nonempty left semaphore code is a maximal suffix code (h); over a \

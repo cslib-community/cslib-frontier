@@ -28,7 +28,8 @@ class `𝓛` of subsets of a set `S`, which `n`-dependence systems `D` have `�
   (`isGreatest_nDependenceCore`). For a family `𝒟` of `n`-dependence systems the chapter's meet
   `⋀ₙ 𝒟` is `nDependenceCore n (⋂₀ 𝒟)`, and for a class `𝓛` the system `D_𝓛^(n)` is
   `nDependenceCore n 𝓛ᶜ`. For `2 ≤ n` the maximum is the family of nonempty sets
-  (`isGreatest_setOf_nonempty`); for `n ≤ 1` it is `∅`
+  (`isGreatest_setOf_nonempty`); for `n ≤ 1` it is `∅`, the only `n`-dependence system
+  (`isNDependenceSystem_iff_eq_empty_of_le_one`), so the printed maximum is refuted
   (`not_isGreatest_setOf_nonempty_of_le_one`).
 * Lemma 7.2: `D_𝓛^(n) ⊆ D_𝓛^(m)` for `n ≤ m` (`nDependenceCore_mono`), with equality if
   `𝓛 = 𝓛_{D_𝓛^(n)}` (`nDependenceCore_eq_of_le`). If `𝓛 = 𝓛_D` for an `n`-dependence

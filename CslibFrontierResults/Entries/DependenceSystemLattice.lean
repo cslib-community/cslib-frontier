@@ -51,8 +51,10 @@ register_result "dependence-system-lattice-gap-theorem" where
     pp. 516, 522, 546–549 and 561–567; scan SHA-256 10c9ada5…a83bab); \
     https://github.com/cslib-community/cslib-frontier/pull/20200#issuecomment-7909178545; \
     agent review, not human review. The source-corrected n ≤ 1 lemmas \
-    not_isGreatest_setOf_nonempty_of_le_one and isNDependenceSystem_iff_eq_empty_of_le_one were \
-    added later and are not covered by that check."
+    not_isGreatest_setOf_nonempty_of_le_one and isNDependenceSystem_iff_eq_empty_of_le_one, \
+    added later, were checked separately by the separate-context delta source check \
+    claude-source-22798 at 31fc442a8d (printed pp. 516, 546, 561–562): \
+    https://github.com/cslib-community/cslib-frontier/pull/22798#issuecomment-8088543850."
   scope := "n-dependence systems on an arbitrary type, with bounds n ∈ ℕ∞; the source's \
     n = ℵ₀ is n = ⊤, collected in the entry dependence-system-lattice-aleph-zero. A dependence \
     system is its family of dependent sets, so the class 𝓛_D is the complement of D. \
