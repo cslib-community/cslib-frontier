@@ -28,10 +28,11 @@ ideal `fMultiHComWord` and pairwise `fHComMulWord` sessions. It combines
   identities `exec_compose_dummy`, `eval_exec_compose_hybridSim`, and `eval_exec_fAuthGMWWord_eq`,
 * the linear-step strict-PPT certificate `authGMWSimWordCertificate` (with
   `authGMWSimWordCertificate_step_le` and `authGMWSimWord_isPPT`), and
-* the unrestricted outer simulator composition theorem `isPPT_compSim_maliciousGMWAuthSim`
+* the unrestricted fixed-instance outer simulator composition theorem
+  `isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite`
 
 into concrete `RuntimeBudget`-indexed (`Computational.ConcreteEmulates`) and asymptotic
-(`Computational.EmulatesOn`) uniform strict-PPT emulation steps targeting
+(`Computational.EmulatesOn`) fixed-instance uniform strict-PPT emulation steps targeting
 `fsfe (MPC.circuitFunctionality n wIn wOut C)`, for every fixed Boolean circuit `C` and every
 static corruption set `Cset : Finset (Fin n)` (#1212, #5285, #5293, #8377, #10521, #11047).
 
@@ -52,12 +53,13 @@ exact (`exec_maliciousGMWAuth_eq`), composing the two layers adds no extra error
   `Cset.card * (n - Cset.card)` by `n * (n - 1)`. Because `gmwCap n wIn wOut C` is constant in `κ`,
   both polynomial-time computability and `PolynomiallyBounded` hold automatically, so neither the
   concrete nor the asymptotic theorems require any capacity hypothesis.
-* For a general `SteadyAdversaryAdmissible` adversary `A`, `isPPT_compSim_maliciousGMWWordSim`
-  first composes `hybridSim (authGMWSimWord n (gmwCap n wIn wOut C))` with `A` via
+* For a general `SteadyAdversaryAdmissible` adversary `A`,
+  `isPPT_compSim_maliciousGMWWordSim_of_fixedFinite` first composes
+  `hybridSim (authGMWSimWord n (gmwCap n wIn wOut C))` with `A` via
   `PPTCertificate.isPPT_comp_of_steady_of_reply_le` using the linear reply bound of
   `authGMWSimWordCertificate_step_le` and the constant bound `length_sfePartyPort_reply_le`, and
-  then applies `isPPT_compSim_maliciousGMWAuthSim` on the outside, avoiding any admissibility
-  requirement on the intermediate adversary.
+  then applies `isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite` on the outside, avoiding any
+  admissibility requirement on the intermediate adversary.
 
 `RuntimeBudget` bounds the environment and the auxiliary-input sampler only (reply-cap floor `0`),
 and the budget map is the identity; the adversary and simulator enter through separate uniform
@@ -86,14 +88,20 @@ Further restrictions (unresolved scope under #1212, #5285, #5293, #10521, and #1
   `authGMWSubFamilyWord n (gmwCap n wIn wOut C)` sessions (one `fMultiHComWord` and `pairCount n`
   pairwise `fHComMulWord` instances). Realizing those subroutines from bit OT is unresolved scope
   under #1212.
-* **Fixed party count and circuit (#1212, #5285):** `(n, wIn, wOut, C)` are fixed constants, not
-  functions of `κ`. The profiles and strict-PPT theorems require `[NeZero n]` because the party port
-  is empty at `n = 0`. Strict-PPT uniformity holds in `(κ, replyBound, Cset, request, state)` only,
-  not across growing circuit families: the outer `maliciousGMWAuthHybrid`, `maliciousGMWAuthSim`,
-  and `fsfe` certificates use `Decoder.finite` and `ComputableInPolyTime.of_finite` witnesses
-  (scaling with `2 ^ n` for the hybrid state and with
-  `Nat.card (BoundedAuthState n (gmwCapVal n wIn wOut C))` for the outer simulator state). Uniform
-  growing-circuit-family SFE is separate unresolved scope under #1212 and #5285.
+* **Fixed party count and circuit (#1212, #5285):** `(n, wIn, wOut, C)` and constant
+  `gmwCap n wIn wOut C` are fixed outside `Protocol.IsPPT`, `Adversary.IsPPT`, and
+  `IdealFunctionality.IsPPT`, not functions of `κ`. The profiles and strict-PPT theorems require
+  `[NeZero n]` because the party port is empty at `n = 0`. Strict-PPT uniformity holds in
+  `(κ, replyBound, Cset, request, state)` only, not across growing circuit families. Although the
+  outer state codecs are computable polynomial-length binary codecs (`Decoder.bitString n` for
+  `maliciousGMWAuthHybrid`, `boundedAuthStateDecoder` for `maliciousGMWAuthSim`, and an
+  `O(n * wIn)` binary codec for `fsfe`) and `fsfe_circuitFunctionality_isPPT_of_fixedFinite`
+  evaluates `C` via `Cslib.Complexity.evalCircuitOutputs`, the outer hybrid and simulator handlers
+  still rely on fixed-instance `IsOraclePPTOn.finite_cases` witnesses (and simulator initialization
+  uses `ComputableInPolyTime.of_finite` over `Finset (Fin n)`), and freezing `(n, wIn, wOut, C)`
+  leaves the `fsfe` domain finite. Accordingly, the simulator and endpoint certificates carry the
+  `_of_fixedFinite` suffix. Realizing uniform growing-circuit-family SFE is separate unresolved
+  scope under #1212 and #5285.
 * **Adversaries (#5293):** `maliciousGMWWordSource` restricts general adversaries to
   `SteadyAdversaryAdmissible` (excluding stateful adversaries whose additive growth depends on
   `PPTParam.replyBound` or whose per-activation request cost depends on untruncated replies). The
@@ -108,8 +116,9 @@ Further restrictions (unresolved scope under #1212, #5285, #5293, #10521, and #1
 * **Auxiliary input:** `Computational.Close` ranges over uniform strict-PPT samplers, not
   non-uniform advice. The pointwise bounds cover every auxiliary input.
 
-Strict PPT of the two endpoints is established separately: `maliciousGMWWordProtocol_isPPT` and
-`fsfe_circuitFunctionality_isPPT`.
+Fixed-instance strict PPT of the two endpoints is established separately:
+`maliciousGMWWordProtocol_isPPT_of_fixedFinite` and
+`fsfe_circuitFunctionality_isPPT_of_fixedFinite`.
 
 ## Main definitions
 
@@ -125,9 +134,10 @@ Strict PPT of the two endpoints is established separately: `maliciousGMWWordProt
 
 * `Cslib.Crypto.Protocols.UC.maliciousGMWWordSource_eligible_dummy`: `dummyAdversary` is eligible
   for `maliciousGMWWordSource` at `maliciousGMWWordRealNetPort n wIn wOut`.
-* `Cslib.Crypto.Protocols.UC.maliciousGMWWordDummySim_isPPT`,
-  `Cslib.Crypto.Protocols.UC.isPPT_compSim_maliciousGMWWordSim`: uniform strict-PPT simulator
-  certificates against `gmwAuthIdealNetPort n wIn wOut`.
+* `Cslib.Crypto.Protocols.UC.maliciousGMWWordDummySim_isPPT_of_fixedFinite`,
+  `Cslib.Crypto.Protocols.UC.isPPT_compSim_maliciousGMWWordSim_of_fixedFinite`: intermediate
+  fixed-instance / synchronous-barrier strict-PPT simulator certificates against
+  `gmwAuthIdealNetPort n wIn wOut` (`#1212` / `#5285`).
 * `Cslib.Crypto.Protocols.UC.advantage_maliciousGMWWord_dummy_le`,
   `Cslib.Crypto.Protocols.UC.advantage_maliciousGMWWord_compSim_le`: pointwise
   distinguishing-advantage bounds for the dummy adversary and for every adversary.
@@ -147,7 +157,10 @@ Strict PPT of the two endpoints is established separately: `maliciousGMWWordProt
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023], v0.6, §23.5.3
   (printed pp. 1043–1044): ideal SFE specification adapted by `fsfe`.
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
-  Section 7.5.2.3 (pp. 705–707): multi-party GMW protocol context.
+  Section 7.5.2.3 (pp. 705-706, Construction 7.5.10): semi-honest multi-party Boolean-circuit
+  evaluation background; Sections 7.5.3-7.5.4 treat malicious security via the GMW zero-knowledge
+  compiler (this construction instead evaluates Boolean circuits via committed authenticated
+  shares).
 -/
 
 public section
@@ -207,16 +220,23 @@ theorem maliciousGMWWordSource_eligible_dummy (n wIn wOut : ℕ) [NeZero n] :
   ⟨Adversary.isPPT_dummyAdversary n (maliciousGMWWordRealNetPort n wIn wOut),
     steadyAdversaryAdmissible_dummy n (maliciousGMWWordRealNetPort n wIn wOut)⟩
 
-/-! ### Simulator uniform strict-PPT certificates -/
+/-! ### Fixed-instance simulator strict-PPT certificates -/
 
-/-- Uniform strict-PPT certificate for `maliciousGMWWordDummySim n wIn wOut C` over
-`gmwAuthIdealNetPort n wIn wOut` and `maliciousGMWWordRealNetPort n wIn wOut`, at fixed
-`(n, wIn, wOut, C)` (`[NeZero n]`; not uniform across growing circuit families, #5285). -/
-theorem maliciousGMWWordDummySim_isPPT (n wIn wOut : ℕ) [NeZero n]
+/-- Intermediate fixed-instance / synchronous-barrier step of `#1212` / `#5285` (falls short of
+uniform `poly(n, wIn, wOut, |C|)` strict PPT across growing circuit families because
+`(n, wIn, wOut, C)` and constant `gmwCap n wIn wOut C` are fixed outside `Adversary.IsPPT`, the
+outer simulator uses `isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite` via
+`IsOraclePPTOn.finite_cases`, and the inner simulator targets `authGMWHybridWord`'s
+synchronous-barrier interface; not ITM UC [Canetti2020]): `maliciousGMWWordDummySim n wIn wOut C`
+satisfies `Adversary.IsPPT` over `gmwAuthIdealNetPort n wIn wOut` and
+`maliciousGMWWordRealNetPort n wIn wOut` at every fixed `n ≥ 1` (`[NeZero n]`) and fixed Boolean
+circuit `C`. -/
+theorem maliciousGMWWordDummySim_isPPT_of_fixedFinite (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     (maliciousGMWWordDummySim n wIn wOut C).IsPPT
       (gmwAuthIdealNetPort n wIn wOut) (maliciousGMWWordRealNetPort n wIn wOut) :=
-  isPPT_compSim_maliciousGMWAuthSim n wIn wOut C (maliciousGMWWordRealNetPort n wIn wOut)
+  isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite n wIn wOut C
+    (maliciousGMWWordRealNetPort n wIn wOut)
     (Adversary.IsPPT.hybridSim (sfePartyPort n wIn wOut)
       (WordPort.ofDecoder Decoder.unit Decoder.unit)
       (authGMWSimWord_isPPT n (cap := gmwCap n wIn wOut C) (.const (gmwCapVal n wIn wOut C))))
@@ -274,11 +294,18 @@ private theorem length_hybridSim_authGMWSimWord_reply_le (n wIn wOut : ℕ) [NeZ
     rw [hr, hq]
     nlinarith only [hstep]
 
-/-- Every `SteadyAdversaryAdmissible` adversary `A` over `maliciousGMWWordRealNetPort n wIn wOut`
-compiles via `maliciousGMWAuthSim` and `hybridSim (authGMWSimWord n (gmwCap n wIn wOut C))` to a
-uniform strict-PPT simulator against `gmwAuthIdealNetPort n wIn wOut`, at fixed `(n, wIn, wOut, C)`
-(`[NeZero n]`; not uniform across growing circuit families, #5285). -/
-theorem isPPT_compSim_maliciousGMWWordSim (n wIn wOut : ℕ) [NeZero n]
+/-- Intermediate fixed-instance / synchronous-barrier step of `#1212` / `#5285` / `#5293` (falls
+short of uniform `poly(n, wIn, wOut, |C|)` strict PPT across growing circuit families because
+`(n, wIn, wOut, C)` and constant `gmwCap n wIn wOut C` are fixed outside `Adversary.IsPPT`, the
+outer simulator uses `isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite` via
+`IsOraclePPTOn.finite_cases`, and the inner simulator targets `authGMWHybridWord`'s
+synchronous-barrier interface under the `SteadyAdversaryAdmissible` gate; not ITM UC
+[Canetti2020]): every `SteadyAdversaryAdmissible` adversary `A` over
+`maliciousGMWWordRealNetPort n wIn wOut` compiles via `maliciousGMWAuthSim` and
+`hybridSim (authGMWSimWord n (gmwCap n wIn wOut C))` to a strict-PPT simulator against
+`gmwAuthIdealNetPort n wIn wOut` at every fixed `n ≥ 1` (`[NeZero n]`) and fixed Boolean circuit
+`C`. -/
+theorem isPPT_compSim_maliciousGMWWordSim_of_fixedFinite (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut))
     {Q R : Type} {control : WordPort Q R}
     {A : ExecAdversary n (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
@@ -287,7 +314,7 @@ theorem isPPT_compSim_maliciousGMWWordSim (n wIn wOut : ℕ) [NeZero n]
     (compSim (maliciousGMWAuthSim n wIn wOut C)
       (compSim (hybridSim (authGMWSimWord n (gmwCap n wIn wOut C))) A)).IsPPT
       (gmwAuthIdealNetPort n wIn wOut) control := by
-  refine isPPT_compSim_maliciousGMWAuthSim n wIn wOut C control ?_
+  refine isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite n wIn wOut C control ?_
   obtain ⟨⟨a, hsteady⟩, budget, hbudget, hsends⟩ := hA
   have hcap : ComputableInPolyTime (gmwCap n wIn wOut C) encUnary encNat := .const _
   have hK := ComputableInPolyTime.unary_add' (.const (wOut + 3))
@@ -384,7 +411,7 @@ theorem maliciousGMWWord_concreteWitness_of_syncBarrier (n wIn wOut : ℕ) [NeZe
       (compSim (maliciousGMWAuthSim n wIn wOut C)
         (compSim (hybridSim (authGMWSimWord n (gmwCap n wIn wOut C))) A))
       (fun _ b => b) (fun κ _ => authGMWWordErr n (gmwCap n wIn wOut C) κ) where
-  eligible := ⟨isPPT_compSim_maliciousGMWWordSim n wIn wOut C hA.2, trivial⟩
+  eligible := ⟨isPPT_compSim_maliciousGMWWordSim_of_fixedFinite n wIn wOut C hA.2, trivial⟩
   carry _ _ _ _ _ h := h
   bound κ _ Cset Z draw _ := Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ =>
     (advantage_maliciousGMWWord_compSim_le n wIn wOut C A Cset Z κ z).trans
@@ -425,7 +452,7 @@ theorem maliciousGMWWordDummyWitness_of_syncBarrier (n wIn wOut : ℕ) [NeZero n
       (maliciousGMWWordProtocol n wIn wOut C)
       (fsfe (MPC.circuitFunctionality n wIn wOut C)).toProtocol
       (dummyAdversary n _ _) (maliciousGMWWordDummySim n wIn wOut C) where
-  eligible := ⟨maliciousGMWWordDummySim_isPPT n wIn wOut C, trivial⟩
+  eligible := ⟨maliciousGMWWordDummySim_isPPT_of_fixedFinite n wIn wOut C, trivial⟩
   carry _ _ h := ⟨h.1, trivial⟩
   close Cset Z _ draw _ :=
     negligible_of_le (negligible_authGMWWordErr n (.const (gmwCapVal n wIn wOut C))) fun κ =>

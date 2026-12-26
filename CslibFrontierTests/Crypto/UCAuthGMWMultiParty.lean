@@ -71,10 +71,10 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
 * Synchronous-barrier strict-PPT emulation steps for `maliciousGMWWordProtocol`
   (`MaliciousGMWWordRealize`, four checks): closed-circuit capacity and numeric error bounds across
   `n = 0, 1, 2, 3` (including `< 1 / 2` at `n = 2, κ = 10` and `n = 3, κ = 12` and pointwise bounds
-  for dummy and general adversaries), endpoint strict-PPT and concrete/asymptotic emulation at
-  `n = 1, 2, 3` over an arbitrary control port, a scaling non-vacuity witness at `n = 3` with an
-  explicit environment, sampler, and polynomial `RuntimeBudget` schedule, and rejection of the
-  degenerate zero-state `RuntimeBudget`.
+  for dummy and general adversaries), fixed-instance endpoint and simulator strict-PPT and
+  concrete/asymptotic emulation at `n = 1, 2, 3` over an arbitrary control port, a scaling
+  non-vacuity witness at `n = 3` with an explicit environment, sampler, and polynomial
+  `RuntimeBudget` schedule, and rejection of the degenerate zero-state `RuntimeBudget`.
 -/
 
 set_option linter.privateModule false
@@ -929,7 +929,10 @@ private example {Q R : Type}
   · refine (advantage_maliciousGMWWord_compSim_le 3 1 1 C₃ A₃ {0, 2} Z₃ 12 z).trans_lt ?_
     norm_num [hcap3]
 
-/-- Endpoint strict-PPT certificates and concrete and asymptotic emulation steps for
+/-- Fixed-instance endpoint and dummy-simulator strict-PPT certificates
+(`maliciousGMWWordProtocol_isPPT_of_fixedFinite`, `fsfe_circuitFunctionality_isPPT_of_fixedFinite`,
+and `maliciousGMWWordDummySim_isPPT_of_fixedFinite`, the last via
+`isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite`) and concrete and asymptotic emulation steps for
 `maliciousGMWWordProtocol` on closed circuits at `n = 1, 2, 3` over an arbitrary control port. -/
 private example {Q R : Type} (control : WordPort Q R) :
     let C₁ := idBitCircuit 1
@@ -966,17 +969,19 @@ private example {Q R : Type} (control : WordPort Q R) :
   ⟨maliciousGMWWord_concreteEmulates_of_syncBarrier 1 1 1 _ control,
     maliciousGMWWord_emulatesOn_admissible_of_syncBarrier 1 1 1 _ control,
     maliciousGMWWord_emulatesOn_admissible_of_syncBarrier 2 1 1 _ control,
-    maliciousGMWWordProtocol_isPPT 3 1 1 _,
-    fsfe_circuitFunctionality_isPPT 3 1 1 _,
-    maliciousGMWWordDummySim_isPPT 3 1 1 _,
+    maliciousGMWWordProtocol_isPPT_of_fixedFinite 3 1 1 _,
+    fsfe_circuitFunctionality_isPPT_of_fixedFinite 3 1 1 _,
+    maliciousGMWWordDummySim_isPPT_of_fixedFinite 3 1 1 _,
     maliciousGMWWord_concreteEmulates_of_syncBarrier 3 1 1 _ control,
     maliciousGMWWord_emulatesOn_admissible_of_syncBarrier 3 1 1 _ control⟩
 
 /-- Scaling non-vacuity witness at `n = 3` on `threePartyAndOrCircuit` for every static corruption
 set: with the dummy adversary, an auxiliary-input-reading environment, and the sampler `1 ^ κ`, the
-composed simulator is strict PPT, both witnesses give computational closeness, and a polynomial
-`RuntimeBudget` schedule satisfies the source tester at every `κ` with sampled advantage bounded by
-`authGMWWordErr` (and strictly below `1 / 2` at `κ = 12`). -/
+composed simulator satisfies fixed-instance strict PPT
+(`isPPT_compSim_maliciousGMWWordSim_of_fixedFinite`, via
+`isPPT_compSim_maliciousGMWAuthSim_of_fixedFinite`), both witnesses give computational closeness,
+and a polynomial `RuntimeBudget` schedule satisfies the source tester at every `κ` with sampled
+advantage bounded by `authGMWWordErr` (and strictly below `1 / 2` at `κ = 12`). -/
 private example (Cset : Finset (Fin 3)) :
     let C₃ := threePartyAndOrCircuit
     let port := maliciousGMWWordRealNetPort 3 1 1
@@ -1024,7 +1029,7 @@ private example (Cset : Finset (Fin 3)) :
   have hcap3 : gmwCapVal 3 1 1 C₃ = 17 := by
     rw [gmwCapVal_eq, gmwOutBase_eq]
     rfl
-  refine ⟨hD, isPPT_compSim_maliciousGMWWordSim 3 1 1 C₃ hD.2,
+  refine ⟨hD, isPPT_compSim_maliciousGMWWordSim_of_fixedFinite 3 1 1 C₃ hD.2,
     (maliciousGMWWordDummyWitness_of_syncBarrier 3 1 1 C₃).close Cset Z ⟨hZ, trivial⟩,
     (maliciousGMWWordWitness_of_syncBarrier 3 1 1 C₃ port hD).close Cset Z ⟨hZ, trivial⟩,
     budget, hbudget, fun κ => ?_, ?_⟩
