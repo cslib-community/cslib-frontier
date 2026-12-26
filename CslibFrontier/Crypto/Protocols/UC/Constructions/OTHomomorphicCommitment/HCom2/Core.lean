@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.Compose
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState2
-public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Crypto.Game.Eval
@@ -163,44 +162,16 @@ abbrev hCom2IdealNetPort :
     WordPort (RoutedNetQ 2 HComInput HCom2Backdoor) (RoutedNetR HComOutput (Option HComOutput)) :=
   WordPort.sum hcomPartyPort hcom2BackPort
 
-private theorem computable_hCom2CompNetPortOf_unpack {NQ NR : Type} (subNet : WordPort NQ NR) :
-    ComputableInPolyTime
-      (fun q : MultiNetQ 2 Empty (RoutedNetQ 2 HComInput NQ) =>
-        match q with | .outer e => Empty.elim e | .sub s rq => (s, rq))
-      (hCom2CompNetPortOf subNet).query
+/-- Session index and routed request of a composed network query, eliminating `Empty` outer
+queries. -/
+private def hCom2CompUnpack {X : Type} : MultiNetQ 2 Empty X → Fin 2 × X
+  | .outer e => e.elim
+  | .sub s x => (s, x)
+
+private theorem computable_hCom2CompUnpack {NQ NR : Type} (subNet : WordPort NQ NR) :
+    ComputableInPolyTime hCom2CompUnpack (hCom2CompNetPortOf subNet).query
       (encProd (encFinEnum (Fin 2)) (WordPort.sum hcomPartyPort subNet).query) :=
-  ComputableInPolyTime.of_eq fun q => by
-    cases q with
-    | outer e => exact Empty.elim e
-    | sub _ _ => rfl
-
-private theorem computable_hCom2CompNetPortOf_query_fst {NQ NR : Type} (subNet : WordPort NQ NR) :
-    ComputableInPolyTime
-      (fun q : MultiNetQ 2 Empty (RoutedNetQ 2 HComInput NQ) =>
-        match q with | .outer e => Empty.elim e | .sub s _ => s)
-      (hCom2CompNetPortOf subNet).query (encFinite (Fin 2)) := by
-  have h1 := computable_hCom2CompNetPortOf_unpack subNet
-  have h2 : ComputableInPolyTime (fun p : Fin 2 × ((Fin 2 × HComInput) ⊕ NQ) => p.1)
-      (encProd (encFinEnum (Fin 2)) (WordPort.sum hcomPartyPort subNet).query)
-      (encFinite (Fin 2)) := by
-    have hfst : ComputableInPolyTime
-        (fun p : Fin 2 × ((Fin 2 × HComInput) ⊕ NQ) => p.1)
-        (encProd (encFinEnum (Fin 2)) (WordPort.sum hcomPartyPort subNet).query)
-        (encFinEnum (Fin 2)) := by
-      realize_ppt
-    exact (ComputableInPolyTime.of_finite (id : Fin 2 → Fin 2)).comp hfst
-  exact (h2.comp h1).of_enc_eq fun q => by
-    cases q with | outer e => exact Empty.elim e | sub _ _ => rfl
-
-private theorem computable_hCom2CompNetPortOf_query_snd {NQ NR : Type} (subNet : WordPort NQ NR) :
-    ComputableInPolyTime
-      (fun q : MultiNetQ 2 Empty (RoutedNetQ 2 HComInput NQ) =>
-        match q with | .outer e => Empty.elim e | .sub _ rq => rq)
-      (hCom2CompNetPortOf subNet).query (WordPort.sum hcomPartyPort subNet).query :=
-  ((ComputableInPolyTime.snd (encFinEnum (Fin 2))
-    (WordPort.sum hcomPartyPort subNet).query).comp
-    (computable_hCom2CompNetPortOf_unpack subNet)).of_enc_eq
-    fun q => by cases q with | outer e => exact Empty.elim e | sub _ _ => rfl
+  ComputableInPolyTime.of_eq fun q => by rcases q with ⟨⟨⟩⟩ | _; rfl
 
 /-! ### 2. Party-swap symmetry for `fHComWord` (`embedPair`) -/
 
@@ -222,87 +193,35 @@ theorem fHComWord_toProtocol_embedPair_swap (cap : ℕ → ℕ) :
 
 /-! ### 3. Strict-PPT certificates for `fHComWord`, `hCom2Hybrid`, and `hCom2Sim` -/
 
-private theorem length_hcomPartyPort_reply_stepInput_le (sender i : Fin 2) (x : HComInput)
-    (st : HComWordState) :
-    (hcomPartyPort.reply (st.stepInput sender i x).1).length ≤
-      2 * (hcomPartyPort.query (i, x)).length + 8 := by
-  have hu : (encUnit ()).length = 0 := rfl
-  have hxle : (encHComInput x).length ≤ (hcomPartyPort.query (i, x)).length := by
-    change (encHComInput x).length ≤ (encProd (encFinEnum (Fin 2)) encHComInput (i, x)).length
-    enc_len []
-  change (encSilentOption encHComOutput (st.stepInput sender i x).1).length ≤ _
-  by_cases h : i = sender <;> dsimp only [HComWordState.stepInput]
-  · simp only [h, ↓reduceIte]
-    cases x with
-    | commit _ _ | openLin _ =>
-      dsimp only [HComWordState.stepSender]
-      split_ifs <;> simp
-    | queryCommit _ | queryOpen _ =>
-      dsimp only [HComWordState.stepSender]
-      simp
-  · simp only [h, ↓reduceIte]
-    cases x with
-    | commit _ _ | openLin _ =>
-      dsimp only [HComWordState.stepReceiver]
-      simp
-    | queryCommit id =>
-      dsimp only [HComWordState.stepReceiver]
-      have h1 : (encSilentOption encHComOutput (if st.comDelivered.contains id then
-          some (.committed id) else if st.aborted then some .aborted else none)).length ≤
-          2 * (encHComInput (.queryCommit id)).length + 8 := by
-        split_ifs <;> enc_len [encHComInput_apply, encHComInput_toSum,
-          encHComOutput_apply, encHComOutput_toSum]
-      exact h1.trans (by omega)
-    | queryOpen ids =>
-      dsimp only [HComWordState.stepReceiver]
-      have h1 : (encSilentOption encHComOutput (if st.openDelivered.contains ids then
-          match st.opened.lookup ids with | some v => some (.openedLin ids v) | none => none
-          else if st.aborted then some .aborted else none)).length ≤
-          2 * (encHComInput (.queryOpen ids)).length + 8 := by
-        split_ifs
-        · cases st.opened.lookup ids <;>
-            enc_len [encHComInput_apply, encHComInput_toSum,
-              encHComOutput_apply, encHComOutput_toSum]
-        · enc_len [encHComOutput_apply, encHComOutput_toSum]
-        · simp
-      exact h1.trans (by omega)
-
-private theorem length_hcomBackPort_reply_stepBackdoor_le (bq : HComBackdoor)
-    (st : HComWordState) :
-    (hcomBackPort.reply (st.stepBackdoor bq).1).length ≤
-      2 * (hcomBackPort.query bq).length + 8 := by
-  have hu : (encUnit ()).length = 0 := rfl
-  change (encSilentOption encHComOutput (st.stepBackdoor bq).1).length ≤
-    2 * (encHComBackdoor bq).length + 8
-  cases bq with
-  | queryCommit _ =>
-    dsimp only [HComWordState.stepBackdoor]
-    split_ifs <;> enc_len [encHComBackdoor_apply, encHComBackdoor_toSum,
-      encHComOutput_apply, encHComOutput_toSum]
-  | queryOpen ids =>
-    dsimp only [HComWordState.stepBackdoor]
-    cases st.opened.lookup ids <;> dsimp only <;> try split_ifs
-    all_goals enc_len [encHComBackdoor_apply, encHComBackdoor_toSum,
-      encHComOutput_apply, encHComOutput_toSum]
-  | deliverCommit _ | deliverOpen _ =>
-    dsimp only [HComWordState.stepBackdoor]
-    split_ifs <;> simp
-  | abort => simp [HComWordState.stepBackdoor]
-
-/-- `StepPolyBounded` certificate for `(fHComWord sender cap).toProtocol`. -/
+/-- `StepPolyBounded` certificate for `(fHComWord sender cap).toProtocol`, reading both reply bounds
+off the paired state `⟨s, s⟩ : HCom2WordState`. -/
 theorem fHComWord_stepPolyBounded (sender : Fin 2) {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     ∃ (c d : ℕ) (cert : PPTCertificate (fHComWord sender cap).toProtocol WordInterface.empty
       (WordInterface.protocol hcomPartyPort hcomBackPort)), StepPolyBounded cert c d := by
-  refine StepPolyBounded.exists_ideal (cR := 8) (fHComWord_isPPT sender hcap) ?_ ?_
-  · intro i x s y hy
+  refine StepPolyBounded.exists_ideal (cR := 10) (fHComWord_isPPT sender hcap) ?_ ?_
+  · intro i x (s : HComWordState) y hy
     dsimp only [fHComWord] at hy
     supp_cases hy
-    exact (length_hcomPartyPort_reply_stepInput_le sender i x s).trans (by omega)
-  · intro bq s y hy
+    have h := length_encHCom2WordState_reply_stepInput_le i x ⟨s, s⟩
+    have hx : (encHComInput x).length ≤ (hcomPartyPort.query (i, x)).length := by
+      change _ ≤ (encProd (encFinEnum (Fin 2)) encHComInput (i, x)).length
+      enc_len []
+    change (encSilentOption encHComOutput (s.stepInput sender i x).1).length ≤ _
+    by_cases hi : i = sender <;> cases x <;>
+      simp only [HCom2WordState.stepInput, HCom2WordState.bank, ite_self, HComWordState.stepInput,
+        HComWordState.stepSender, HComWordState.stepReceiver, hi, ↓reduceIte] at h ⊢ <;>
+      first | omega | (split_ifs <;> simp) | simp
+  · intro bq (s : HComWordState) y hy
     dsimp only [fHComWord] at hy
     supp_cases hy
-    exact (length_hcomBackPort_reply_stepBackdoor_le bq s).trans (by omega)
+    have h := length_encHCom2WordState_reply_stepBackdoor_le ⟨0, bq⟩ ⟨s, s⟩
+    have h0 : (encFinEnum (Fin 2) 0).length = 0 := rfl
+    have hq : (encHCom2Backdoor ⟨0, bq⟩).length ≤ (hcomBackPort.query bq).length + 1 := by
+      change _ ≤ (encHComBackdoor bq).length + 1
+      enc_len [encHCom2Backdoor_apply, encHCom2BackdoorFields]
+    change (encSilentOption encHComOutput (s.stepBackdoor bq).1).length ≤ _
+    exact h.trans (by omega)
 
 private theorem computable_hComInputIsSender :
     ComputableInPolyTime hComInputIsSender encHComInput encBool := by
@@ -339,232 +258,29 @@ private theorem computable_hCom2Session :
       (encProd encBool (encFinite (Fin 2))) (encFinite (Fin 2)) := .of_finite _
   exact (hITE.comp (hb.prod hIdx)).of_enc_eq fun _ => rfl
 
-private theorem liftHetMultiParty_query_stateT {NQ NR : Type}
-    (c : HetSubSessionCall 2 2 (fun _ => HComInput)) :
-    liftHetMultiParty (NQ := fun _ => RoutedNetQ 2 HComInput NQ)
-      (NR := fun _ => RoutedNetR HComOutput NR)
-      ((StateT.lift (ProbOracleComp.query c :
-        ProbOracleComp (hetMultiPartySpec 2 2 (fun _ => HComInput) (fun _ => HComOutput))
-          (Option HComOutput))).run PUnit.unit :
-        ProbOracleComp (hetMultiPartySpec 2 2 (fun _ => HComInput) (fun _ => HComOutput))
-          (Option HComOutput × PUnit)) =
-    (ProbOracleComp.query
-      (spec := hetSessionSpec 2 (fun _ => HComInput) (fun _ => HComOutput)
-        (fun _ => RoutedNetQ 2 HComInput NQ) (fun _ => RoutedNetR HComOutput NR))
-      ⟨c.session, Sum.inl (c.party, c.input)⟩ :
-        ProbOracleComp (hetSessionSpec 2 (fun _ => HComInput) (fun _ => HComOutput)
-          (fun _ => RoutedNetQ 2 HComInput NQ) (fun _ => RoutedNetR HComOutput NR))
-          (Option HComOutput)) >>= fun a => pure (a, PUnit.unit) := by
-  change liftHetMultiParty (NQ := fun _ => RoutedNetQ 2 HComInput NQ)
-      (NR := fun _ => RoutedNetR HComOutput NR)
-      ((ProbOracleComp.query c :
-        ProbOracleComp (hetMultiPartySpec 2 2 (fun _ => HComInput) (fun _ => HComOutput))
-          (Option HComOutput)) >>= fun a => pure (a, PUnit.unit)) = _
-  rw [liftHetMultiParty_bind]
-  change (liftHetMultiParty (NQ := fun _ => RoutedNetQ 2 HComInput NQ)
-      (NR := fun _ => RoutedNetR HComOutput NR)
-      (OracleComp.query (spec := probOracleSpec
-        (hetMultiPartySpec 2 2 (fun _ => HComInput) (fun _ => HComOutput))) (Sum.inr c))) >>=
-      (fun a => liftHetMultiParty (pure (a, PUnit.unit))) = _
-  rw [liftHetMultiParty_query_inr]
-  rfl
+/-- `PPTCertificate` with zero state growth for a stateless machine family. -/
+private noncomputable def statelessCert {ιI ιE : Type} {I : ιI → Type} {E : ιE → Type}
+    {iI : WordInterface I} {iE : WordInterface E}
+    {act : ℕ → Finset (Fin 2) → (q : ιE) → StateT PUnit (ProbOracleComp I) (E q)}
+    (h : IsOraclePPTOn (encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits)
+      (encProd encBits encBits) fun x => wordHandle (fun κ C => ⟨PUnit, pure .unit, act κ C⟩)
+        iI iE (fun _ _ => punitWordCodec) x.1 x.2.1 x.2.2) :
+    PPTCertificate (fun κ C => ⟨PUnit, pure .unit, act κ C⟩) iI iE where
+  codec _ _ := punitWordCodec
+  init := (isPPTOn_iff_encoded.mp (by realize_ppt : ComputableInPolyTime
+    (fun _ : PPTParam 2 => ([] : List Bool)) (encPPTParam 2) encBits).isPPTOn).congr
+      fun _ => rfl
+  handle := h
+  normalize := by realize_ppt [punitWordCodec]
+  growth _ _ := 0
+  growth_poly := PolyBounded.const 0
+  preserve _ _ _ _ hresult := by
+    dsimp only [wordHandle] at hresult
+    supp_cases hresult
+    exact le_rfl
 
-private theorem hCom2Hybrid_inl_lift {NQ NR : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (p : Fin 2 × HComInput) :
-    ((multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ) (NR := RoutedNetR HComOutput NR)
-      (hCom2Hybrid κ C)).handle (.inl p)).run PUnit.unit =
-    (ProbOracleComp.query
-      (spec := hetSessionSpec 2 (fun _ => HComInput) (fun _ => HComOutput)
-        (fun _ => RoutedNetQ 2 HComInput NQ) (fun _ => RoutedNetR HComOutput NR))
-      ⟨if hComInputIsSender p.2 then p.1 else 1 - p.1, Sum.inl p⟩ :
-        ProbOracleComp (hetSessionSpec 2 (fun _ => HComInput) (fun _ => HComOutput)
-          (fun _ => RoutedNetQ 2 HComInput NQ) (fun _ => RoutedNetR HComOutput NR))
-          (Option HComOutput)) >>= fun a => pure (a, PUnit.unit) := by
-  rcases p with ⟨i, ix⟩
-  cases ix <;>
-    · change liftHetMultiParty (NQ := fun _ => RoutedNetQ 2 HComInput NQ)
-          (NR := fun _ => RoutedNetR HComOutput NR)
-          ((StateT.lift (ProbOracleComp.query _ :
-            ProbOracleComp (hetMultiPartySpec 2 2 (fun _ => HComInput) (fun _ => HComOutput))
-              (Option HComOutput))).run PUnit.unit :
-            ProbOracleComp (hetMultiPartySpec 2 2 (fun _ => HComInput) (fun _ => HComOutput))
-              (Option HComOutput × PUnit)) = _
-      exact liftHetMultiParty_query_stateT _
-
-private theorem hCom2HybridWrap_handle_inl_aux {NQ NR : Type} (subNet : WordPort NQ NR)
-    (b κ : ℕ) (C : Finset (Fin 2)) (p : Fin 2 × HComInput)
-    (State : Type)
-    (oracle : (SSP.depSessionInterface fun _ : Fin 2 =>
-        WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)).Channel ×
-        List Bool → StateT State PMF (List Bool))
-    (s : State) :
-    let iI := SSP.depSessionInterface fun _ : Fin 2 =>
-      WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)
-    let q : (_s : Fin 2) × ((Fin 2 × HComInput) ⊕ ((Fin 2 × HComInput) ⊕ NQ)) :=
-      Sigma.mk (if hComInputIsSender p.2 then p.1 else 1 - p.1) (.inl p)
-    ProbOracleComp.runWith oracle
-      (ProbOracleComp.lowerWith iI b do
-        let r ← ProbOracleComp.query q
-        pure (hcomPartyPort.reply (hcomPartyPort.replyDecoder.decode (iI.reply q r)),
-          ([] : List Bool))) s =
-    ProbOracleComp.runWith oracle
-      ((fun result : Option HComOutput × PUnit =>
-          (hcomPartyPort.reply result.1, ([] : List Bool))) <$>
-        ProbOracleComp.lowerWith iI b
-          (((multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ) (NR := RoutedNetR HComOutput NR)
-            (hCom2Hybrid κ C)).handle (.inl p)).run PUnit.unit)) s := by
-  intro iI q
-  rw [hCom2Hybrid_inl_lift]
-  simp only [ProbOracleComp.lowerWith]
-  rw [← ProbOracleComp.simulate_map]
-  refine congrArg
-    (fun prog => ProbOracleComp.runWith oracle (ProbOracleComp.simulate (iI.lowerQuery b) prog) s)
-    ?_
-  have hrep : ∀ r : Option HComOutput,
-      hcomPartyPort.replyDecoder.decode (iI.reply q r) = r :=
-    fun r => hcomPartyPort.replyDecoder.decode_enc r
-  simp only [hrep, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-  rfl
-
-private theorem hCom2HybridWrap_handle_inl_ppt {NQ NR : Type} (subNet : WordPort NQ NR) :
-    let iI := SSP.depSessionInterface fun _ : Fin 2 =>
-      WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)
-    let iE := WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)
-    IsOraclePPTOn (Operation := iI.Channel)
-      (WordCodec.callEnc 2 (ch := iE.Channel)) (encProd encBits encBits)
-      (fun c => wordHandle (fun κ C =>
-          multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ) (NR := RoutedNetR HComOutput NR)
-            (hCom2Hybrid κ C)) iI iE (fun _ _ => punitWordCodec)
-          c.param (Sum.inl (), c.request.payload) c.stateWord) := by
-  let iI := SSP.depSessionInterface fun _ : Fin 2 =>
-    WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)
-  let iE := WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)
-  let q : WordCodec.Call 2 iE.Channel →
-      (s : Fin 2) × ((Fin 2 × HComInput) ⊕ ((Fin 2 × HComInput) ⊕ NQ)) := fun c =>
-    let p := hcomPartyPort.queryDecoder.decode c.request.payload
-    Sigma.mk (if hComInputIsSender p.2 then p.1 else 1 - p.1) (.inl p)
-  have hchIdx := computable_hCom2Session.comp (WordCodec.call_pay_pt (n := 2) (ch := iE.Channel))
-  have hchFin : ComputableInPolyTime (fun s : Fin 2 => (⟨s, Sum.inl ()⟩ : iI.Channel))
-      (encFinite (Fin 2)) (encFinite iI.Channel) :=
-    ComputableInPolyTime.of_finite _
-  have hreq : ComputableInPolyTime
-      (fun c : WordCodec.Call 2 iE.Channel =>
-        hcomPartyPort.query (hcomPartyPort.queryDecoder.decode c.request.payload))
-      (WordCodec.callEnc 2 (ch := iE.Channel)) encBits :=
-    (hcomPartyPort.queryDecoder.computableInPolyTime.comp
-      (WordCodec.call_pay_pt (n := 2) (ch := iE.Channel))).encoding_comp
-  have hk : ComputableInPolyTime
-      (fun p : WordCodec.Call 2 iE.Channel × List Bool =>
-        (hcomPartyPort.reply (hcomPartyPort.replyDecoder.decode p.2), ([] : List Bool)))
-      (encProd (WordCodec.callEnc 2 (ch := iE.Channel)) encBits) (encProd encBits encBits) :=
-    ((hcomPartyPort.replyDecoder.computableInPolyTime.comp
-      (ComputableInPolyTime.snd _ _)).encoding_comp).prod
-      (@ComputableInPolyTime.const _ (List Bool)
-        (encProd (WordCodec.callEnc 2 (ch := iE.Channel)) encBits) encBits ([] : List Bool))
-  refine (WordInterface.isOraclePPTOn_lowerWith_queryBind iI (lim := fun c => c.param.replyBound)
-    (q := q)
-    (k := fun _ w => pure
-      ((hcomPartyPort.reply (hcomPartyPort.replyDecoder.decode w), ([] : List Bool)) :
-        List Bool × List Bool))
-    (hchFin.comp hchIdx) hreq
-    (by have := WordCodec.call_param_pt (n := 2) (ch := iE.Channel); realize_ppt)
-    (WordInterface.isOraclePPTOn_lowerWith_pure iI hk)).congr fun c _ oracle s => ?_
-  have hiE_dec : iE.decodeQuery (Sum.inl ()) c.request.payload =
-      Sum.inl (hcomPartyPort.queryDecoder.decode c.request.payload) := rfl
-  dsimp only [wordHandle]
-  rw [hiE_dec]
-  exact hCom2HybridWrap_handle_inl_aux subNet c.param.replyBound c.param.secParam c.param.corrupted
-    (hcomPartyPort.queryDecoder.decode c.request.payload) _ oracle s
-
-private theorem hCom2HybridWrap_handle_inr_aux {NQ NR : Type} (subNet : WordPort NQ NR)
-    (b κ : ℕ) (C : Finset (Fin 2)) (x : MultiNetQ 2 Empty (RoutedNetQ 2 HComInput NQ))
-    (State : Type)
-    (oracle : (SSP.depSessionInterface fun _ : Fin 2 =>
-        WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)).Channel ×
-        List Bool → StateT State PMF (List Bool))
-    (s : State) :
-    let iI := SSP.depSessionInterface fun _ : Fin 2 =>
-      WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)
-    let subR := WordPort.sum hcomPartyPort subNet
-    let q : (_s : Fin 2) × ((Fin 2 × HComInput) ⊕ ((Fin 2 × HComInput) ⊕ NQ)) :=
-      match x with | .outer e => Empty.elim e | .sub s0 rq => Sigma.mk s0 (.inr rq)
-    ProbOracleComp.runWith oracle
-      (ProbOracleComp.lowerWith iI b do
-        let r ← ProbOracleComp.query q
-        pure (((hCom2CompNetPortOf subNet).reply (.inr (subR.replyDecoder.decode (iI.reply q r))),
-          ([] : List Bool)) : List Bool × List Bool)) s =
-    ProbOracleComp.runWith oracle
-      ((fun y : (Empty ⊕ RoutedNetR HComOutput NR) × PUnit =>
-          ((hCom2CompNetPortOf subNet).reply y.1, ([] : List Bool))) <$>
-        ProbOracleComp.lowerWith iI b
-          (((multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ) (NR := RoutedNetR HComOutput NR)
-            (hCom2Hybrid κ C)).handle (.inr x)).run PUnit.unit)) s := by
-  intro iI subR q
-  rcases x with ⟨e⟩ | ⟨s0, rq⟩
-  · exact Empty.elim e
-  · dsimp only [multiHybridWrap, pkgMultiHybridWrap, hCom2Hybrid]
-    simp only [ProbOracleComp.lowerWith]
-    rw [← ProbOracleComp.simulate_map]
-    refine congrArg
-      (fun prog => ProbOracleComp.runWith oracle (ProbOracleComp.simulate (iI.lowerQuery b) prog) s)
-      ?_
-    dsimp only [q, multiHybridWrap, pkgMultiHybridWrap, hCom2Hybrid, StateT.lift, StateT.run]
-    have hrep : ∀ r : RoutedNetR HComOutput NR,
-        subR.replyDecoder.decode (iI.reply (Sigma.mk s0 (Sum.inr rq)) r) = r :=
-      fun r => subR.replyDecoder.decode_enc r
-    simp only [hrep, map_eq_bind_pure_comp, bind_assoc, pure_bind, Function.comp_def]
-
-private theorem hCom2HybridWrap_handle_inr_ppt {NQ NR : Type} (subNet : WordPort NQ NR) :
-    let iI := SSP.depSessionInterface fun _ : Fin 2 =>
-      WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)
-    let iE := WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)
-    IsOraclePPTOn (Operation := iI.Channel)
-      (WordCodec.callEnc 2 (ch := iE.Channel)) (encProd encBits encBits)
-      (fun c => wordHandle (fun κ C =>
-          multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ) (NR := RoutedNetR HComOutput NR)
-            (hCom2Hybrid κ C)) iI iE (fun _ _ => punitWordCodec)
-          c.param (Sum.inr (), c.request.payload) c.stateWord) := by
-  let iI := SSP.depSessionInterface fun _ : Fin 2 =>
-    WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)
-  let iE := WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)
-  let subR := WordPort.sum hcomPartyPort subNet
-  let q : WordCodec.Call 2 iE.Channel →
-      (s : Fin 2) × ((Fin 2 × HComInput) ⊕ ((Fin 2 × HComInput) ⊕ NQ)) := fun c =>
-    match (hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload with
-    | .outer e => Empty.elim e
-    | .sub s rq => Sigma.mk s (.inr rq)
-  have hdec := (hCom2CompNetPortOf subNet).queryDecoder.computableInPolyTime.comp
-    (WordCodec.call_pay_pt (n := 2) (ch := iE.Channel))
-  have hch : ComputableInPolyTime (fun c => iI.channel (q c))
-      (WordCodec.callEnc 2 (ch := iE.Channel)) (encFinite iI.Channel) :=
-    ((ComputableInPolyTime.of_finite
-        (fun s : Fin 2 => (⟨s, Sum.inr ()⟩ : iI.Channel))).comp
-        ((computable_hCom2CompNetPortOf_query_fst subNet).comp hdec)).of_enc_eq fun c => by
-      rcases hq : (hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload with ⟨e⟩ | _
-      · exact Empty.elim e
-      · rfl
-  have hreq : ComputableInPolyTime (fun c => iI.request (q c))
-      (WordCodec.callEnc 2 (ch := iE.Channel)) encBits :=
-    ((ComputableInPolyTime.of_eq (fun _ => rfl) :
-        ComputableInPolyTime subR.query subR.query encBits).comp
-      ((computable_hCom2CompNetPortOf_query_snd subNet).comp hdec)).of_enc_eq fun c => by
-      rcases hq : (hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload with ⟨e⟩ | _
-      · exact Empty.elim e
-      · rfl
-  refine (WordInterface.isOraclePPTOn_lowerWith_queryBind iI (lim := fun c => c.param.replyBound)
-    (q := q) (k := fun _ w => pure
-      (((hCom2CompNetPortOf subNet).reply (.inr (subR.replyDecoder.decode w)),
-        ([] : List Bool)) : List Bool × List Bool))
-    hch hreq (by have := WordCodec.call_param_pt (n := 2) (ch := iE.Channel); realize_ppt)
-    (WordInterface.isOraclePPTOn_lowerWith_pure iI
-      (((subR.replyDecoder.computableInPolyTime.comp (.snd _ _)).encoding_comp).prod
-        (.const _)))).congr fun c _ oracle s => ?_
-  dsimp only [wordHandle]
-  rw [show iE.decodeQuery (Sum.inr ()) c.request.payload =
-    Sum.inr ((hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload) from rfl]
-  exact hCom2HybridWrap_handle_inr_aux subNet c.param.replyBound c.param.secParam c.param.corrupted
-    ((hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload) _ oracle s
-
+/-- Both exported channels of the wrapped `hCom2Hybrid` forward one request word to one subroutine
+channel and return its reply word unchanged. -/
 private theorem hCom2HybridWrap_handle_ppt {NQ NR : Type} (subNet : WordPort NQ NR) :
     let iI := SSP.depSessionInterface fun _ : Fin 2 =>
       WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)
@@ -575,43 +291,48 @@ private theorem hCom2HybridWrap_handle_ppt {NQ NR : Type} (subNet : WordPort NQ 
       (fun x => wordHandle (fun κ C =>
           multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ) (NR := RoutedNetR HComOutput NR)
             (hCom2Hybrid κ C)) iI iE (fun _ _ => punitWordCodec) x.1 x.2.1 x.2.2) := by
-  let iI := SSP.depSessionInterface fun _ : Fin 2 =>
-    WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)
-  let iE := WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)
-  have hch : ∀ ch : iE.Channel,
-      IsOraclePPTOn (Operation := iI.Channel)
-        (WordCodec.callEnc 2 (ch := iE.Channel)) (encProd encBits encBits)
-        (fun c => wordHandle (fun κ C =>
-            multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ) (NR := RoutedNetR HComOutput NR)
-              (hCom2Hybrid κ C)) iI iE (fun _ _ => punitWordCodec)
-            c.param (ch, c.request.payload) c.stateWord) := by
-    rintro (⟨⟩ | ⟨⟩)
-    · exact hCom2HybridWrap_handle_inl_ppt subNet
-    · exact hCom2HybridWrap_handle_inr_ppt subNet
-  exact ((IsOraclePPTOn.finite_cases (Tag := iE.Channel)
-    (WordCodec.call_ch_pt (n := 2) (ch := iE.Channel)) hch).preprocess
-    (WordCodec.callEnc_of_handler 2)).congr fun ⟨_, ⟨_, _⟩, _⟩ _ _ _ => rfl
-
-private noncomputable def hCom2HybridWrapCert {NQ NR : Type} (subNet : WordPort NQ NR) :
-    PPTCertificate
-      (fun κ C =>
-        multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ) (NR := RoutedNetR HComOutput NR)
-          (hCom2Hybrid κ C))
-      (SSP.depSessionInterface fun _ : Fin 2 =>
-        WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet))
-      (WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)) where
-  codec _ _ := punitWordCodec
-  init := (isPPTOn_iff_encoded.mp (by realize_ppt : ComputableInPolyTime
-    (fun _ : PPTParam 2 => ([] : List Bool)) (encPPTParam 2) encBits).isPPTOn).congr
-      fun _ => rfl
-  handle := hCom2HybridWrap_handle_ppt subNet
-  normalize := by realize_ppt [punitWordCodec]
-  growth _ _ := 0
-  growth_poly := PolyBounded.const 0
-  preserve _ _ _ _ hresult := by
-    dsimp only [wordHandle] at hresult
-    supp_cases hresult
-    exact le_rfl
+  intro iI iE
+  have hpay := WordCodec.call_pay_pt (n := 2) (ch := iE.Channel)
+  have hlim : ComputableInPolyTime (fun c : WordCodec.Call 2 iE.Channel => c.param.replyBound)
+      (WordCodec.callEnc 2) encUnary := by
+    have := WordCodec.call_param_pt (n := 2) (ch := iE.Channel)
+    realize_ppt
+  have hout := iI.isOraclePPTOn_lowerWith_pure
+    (lim := fun z : WordCodec.Call 2 iE.Channel × List Bool => z.1.param.replyBound)
+    ((ComputableInPolyTime.snd (WordCodec.callEnc 2) encBits).prod
+      (ComputableInPolyTime.const (encOut := encBits) []))
+  refine ((IsOraclePPTOn.finite_cases (Tag := iE.Channel) WordCodec.call_ch_pt
+    (branch := fun ch c => wordHandle (fun κ C =>
+      multiHybridWrap (NQ := RoutedNetQ 2 HComInput NQ) (NR := RoutedNetR HComOutput NR)
+        (hCom2Hybrid κ C)) iI iE (fun _ _ => punitWordCodec) c.param (ch, c.request.payload)
+          c.stateWord) ?_).preprocess (WordCodec.callEnc_of_handler 2)).of_eq fun _ => rfl
+  rintro (⟨⟩ | ⟨⟩)
+  · refine (iI.isOraclePPTOn_lowerWith_queryBind
+      (q := fun c : WordCodec.Call 2 iE.Channel =>
+        let p := hcomPartyPort.queryDecoder.decode c.request.payload
+        ⟨if hComInputIsSender p.2 then p.1 else 1 - p.1, .inl p⟩)
+      (k := fun _ w => pure (w, ([] : List Bool)))
+      (((ComputableInPolyTime.of_finite fun s : Fin 2 => (⟨s, .inl ()⟩ : iI.Channel)).comp
+        computable_hCom2Session).comp hpay)
+      ((hcomPartyPort.queryDecoder.computableInPolyTime.comp hpay).encoding_comp)
+      hlim hout).of_eq fun c => ?_
+    change _ = _ <$> ProbOracleComp.lowerWith iI _ (((multiHybridWrap (hCom2Hybrid _ _)).handle
+      (.inl (hcomPartyPort.queryDecoder.decode c.request.payload))).run ())
+    rcases hcomPartyPort.queryDecoder.decode c.request.payload with ⟨_, _ | _ | _ | _⟩ <;> rfl
+  · have hsub := (computable_hCom2CompUnpack subNet).comp
+      ((hCom2CompNetPortOf subNet).queryDecoder.computableInPolyTime.comp hpay)
+    refine (iI.isOraclePPTOn_lowerWith_queryBind
+      (q := fun c : WordCodec.Call 2 iE.Channel =>
+        let p := hCom2CompUnpack ((hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload)
+        ⟨p.1, .inr p.2⟩)
+      (k := fun _ w => pure (w, ([] : List Bool)))
+      ((ComputableInPolyTime.of_finite (encOut := encFinite iI.Channel)
+        fun s : Fin 2 => ⟨s, .inr ()⟩).comp ((ComputableInPolyTime.fst _ _).comp hsub))
+      ((ComputableInPolyTime.snd _ _).comp hsub).encoding_comp hlim hout).of_eq fun c => ?_
+    change _ = _ <$> ProbOracleComp.lowerWith iI _ (((multiHybridWrap (hCom2Hybrid _ _)).handle
+      (.inr ((hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload))).run ())
+    rcases (hCom2CompNetPortOf subNet).queryDecoder.decode c.request.payload with ⟨⟨⟩⟩ | _
+    rfl
 
 private theorem hCom2HybridWrap_sends {NQ NR : Type} (subNet : WordPort NQ NR) :
     ∃ budget : PPTParam 2 → List Bool → ℕ,
@@ -628,60 +349,23 @@ private theorem hCom2HybridWrap_sends {NQ NR : Type} (subNet : WordPort NQ NR) :
             ((WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)).decodeQuery
               req.1 req.2)).run s)
           (budget p req.2) := by
-  let iI := SSP.depSessionInterface fun _ : Fin 2 =>
-    WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort subNet)
-  let subR := WordPort.sum hcomPartyPort subNet
   let budget : PPTParam 2 → List Bool → ℕ := fun _ w =>
     (hcomPartyPort.query (hcomPartyPort.queryDecoder.decode w)).length +
-    (subR.query (match (hCom2CompNetPortOf subNet).queryDecoder.decode w with
-      | .outer e => Empty.elim e | .sub _ rq => rq)).length + 1
-  refine ⟨budget, ?_, fun p req _ => ?_⟩
-  · have hs := computable_hCom2CompNetPortOf_query_snd subNet
+    ((WordPort.sum hcomPartyPort subNet).query
+      (hCom2CompUnpack ((hCom2CompNetPortOf subNet).queryDecoder.decode w)).2).length + 1
+  refine ⟨budget, ?_, fun p req s => isCostBounded_multiHybridWrap_handle hcomPartyPort
+    hcomPartyPort (WordPort.sum hcomPartyPort subNet) (hCom2CompNetPortOf subNet)
+    (hCom2Hybrid p.secParam p.corrupted) _ req s (fun _ => ?_)
+    (fun e => e.elim) fun _ _ _ hq => ?_⟩
+  · have := computable_hCom2CompUnpack subNet
     unfold budget
     realize_ppt
-  · rcases req with ⟨ch, w⟩
-    rcases ch with c | c
-    · have hdecL : ∀ c' w',
-          (WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)).decodeQuery
-            (Sum.inl c') w' = Sum.inl (hcomPartyPort.queryDecoder.decode w') := fun _ _ => rfl
-      dsimp only
-      rw [hdecL]
-      dsimp only [multiHybridWrap, pkgMultiHybridWrap, hCom2Hybrid,
-        liftMultiParty, liftHetMultiParty, StateT.run]
-      cases hix : (hcomPartyPort.queryDecoder.decode w).2 <;>
-        · simp only [StateT.lift]
-          refine ((OracleComp.IsCostBounded.query (cost := iI.requestCost) _).bind
-            fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
-          have hcost : ∀ (sess : Fin 2) (p' : Fin 2 × HComInput),
-              iI.requestCost (Sum.inr ⟨sess, Sum.inl p'⟩) =
-                (hcomPartyPort.query p').length + 1 := fun _ _ => rfl
-          rw [hcost]
-          have hpair : hcomPartyPort.query (hcomPartyPort.queryDecoder.decode w) =
-              hcomPartyPort.query ((hcomPartyPort.queryDecoder.decode w).1,
-                (hcomPartyPort.queryDecoder.decode w).2) := by rw [Prod.eta]
-          change _ + 0 ≤ budget p w
-          dsimp only [budget]
-          rw [hpair, hix]
-          omega
-    · have hdecR : ∀ c' w',
-          (WordInterface.protocol hcomPartyPort (hCom2CompNetPortOf subNet)).decodeQuery
-            (Sum.inr c') w' = Sum.inr ((hCom2CompNetPortOf subNet).queryDecoder.decode w') :=
-        fun _ _ => rfl
-      dsimp only
-      rw [hdecR]
-      cases hq : (hCom2CompNetPortOf subNet).queryDecoder.decode w with
-      | outer e => exact Empty.elim e
-      | sub s' rq =>
-        dsimp only [multiHybridWrap, pkgMultiHybridWrap, hCom2Hybrid, StateT.lift, StateT.run]
-        simp only [map_eq_bind_pure_comp]
-        refine ((OracleComp.IsCostBounded.query (cost := iI.requestCost) _).bind
-          fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
-        have hcost : ∀ rq', iI.requestCost (Sum.inr ⟨s', Sum.inr rq'⟩) =
-            (subR.query rq').length + 1 := fun _ => rfl
-        rw [hcost]
-        change _ + 0 ≤ budget p w
-        simp only [budget, hq]
-        omega
+  · dsimp only [budget]
+    rcases hcomPartyPort.queryDecoder.decode req.2 with ⟨_, _ | _ | _ | _⟩ <;>
+      exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono
+        (Nat.add_le_add_right (Nat.le_add_right _ _) 1)
+  · simp only [budget, hq, hCom2CompUnpack]
+    omega
 
 /-- Uniform strict-PPT composition theorem for `composeFamily hCom2Hybrid π` whenever each
 subroutine protocol `π s` carries a `StepPolyBounded` certificate. -/
@@ -691,22 +375,16 @@ theorem hCom2Hybrid_composeFamily_isPPT {NQ NR : Type} {subNet : WordPort NQ NR}
     {cert₁ : PPTCertificate (π 1) WordInterface.empty (WordInterface.protocol hcomPartyPort subNet)}
     (h₀ : StepPolyBounded cert₀ c₀ d₀) (h₁ : StepPolyBounded cert₁ c₁ d₁) :
     (composeFamily hCom2Hybrid π).IsPPT hcomPartyPort (hCom2CompNetPortOf subNet) := by
-  let c := max c₀ c₁
-  let d := max d₀ d₁
-  have hm₀ : StepPolyBounded cert₀ c d := h₀.mono (le_max_left _ _) (le_max_left _ _)
-  have hm₁ : StepPolyBounded cert₁ c d := h₁.mono (le_max_right _ _) (le_max_right _ _)
   let certs : (s : Fin 2) → PPTCertificate (π s) WordInterface.empty
       (WordInterface.protocol hcomPartyPort subNet) := fun s =>
     match s with | ⟨0, _⟩ => cert₀ | ⟨1, _⟩ => cert₁
-  have hc : ∀ s, StepPolyBounded (certs s) c d := fun s => by fin_cases s <;> assumption
-  have hpar : StepPolyBounded
-      (parFinDepCert fun s => (certs s).routeCorrupt (WordPort.computable_partyIndex hcomIn))
-      (2 * (c + 1)) (d + 1) :=
-    StepPolyBounded.parFinDep fun s => (hc s).routeCorrupt
+  have hc : ∀ s, StepPolyBounded (certs s) (max c₀ c₁) (max d₀ d₁) := fun s => by
+    fin_cases s
+    exacts [h₀.mono (le_max_left _ _) (le_max_left _ _),
+      h₁.mono (le_max_right _ _) (le_max_right _ _)]
   obtain ⟨budget, hbudget, hsends⟩ := hCom2HybridWrap_sends subNet
-  exact hpar.isPPT_comp (hCom2HybridWrapCert subNet)
-    (fun _ _ _ => by dsimp only [hCom2HybridWrapCert]; exact le_rfl)
-    budget hbudget hsends
+  exact (StepPolyBounded.parFinDep fun s => (hc s).routeCorrupt).isPPT_comp
+    (statelessCert (hCom2HybridWrap_handle_ppt subNet)) (fun _ _ _ => le_rfl) budget hbudget hsends
 
 /-- Bidirectional word-state commitment protocol formed by composing `hCom2Hybrid` with the two
 directional word-state commitment functionalities `fHComWord 0 cap` and `fHComWord 1 cap`. -/
@@ -726,305 +404,94 @@ theorem hCom2WordProtocol_isPPT {cap : ℕ → ℕ}
   obtain ⟨c₁, d₁, cert₁, h₁⟩ := fHComWord_stepPolyBounded 1 hcap
   exact hCom2Hybrid_composeFamily_isPPT h₀ h₁
 
-private noncomputable abbrev HCom2FlatQuery :=
-  (Fin 2 × HComInput) ⊕ (Fin 2 × ((Fin 2 × HComInput) ⊕ HComBackdoor))
+/-- Session reply forwarded by `hCom2Sim` for an ideal party-port query. -/
+private abbrev hCom2SimPartyReply (r : RoutedNetR HComOutput (Option HComOutput)) :
+    RoutedNetR HComOutput (Option HComOutput) :=
+  .inl (r.elim id fun _ => none)
 
-private noncomputable abbrev encHCom2FlatQuery : HCom2FlatQuery ↪ List Bool :=
-  encSum hcomPartyPort.query
-    (encProd (encFinEnum (Fin 2)) (WordPort.sum hcomPartyPort hcomBackPort).query)
+/-- Session reply forwarded by `hCom2Sim` for an ideal backdoor query. -/
+private abbrev hCom2SimBackReply (r : RoutedNetR HComOutput (Option HComOutput)) :
+    RoutedNetR HComOutput (Option HComOutput) :=
+  .inr (r.elim (fun _ => none) id)
 
-private noncomputable def hCom2RealToFlatQuery
-    (q : RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor))) :
-    HCom2FlatQuery :=
-  match q with
-  | .inl p => .inl p
-  | .inr (.outer e) => Empty.elim e
-  | .inr (.sub s rq) => .inr (s, rq)
+/-- `hCom2Sim` on a session party port: at most one ideal party query, then a reply map. -/
+private theorem hCom2Sim_run_party (κ : ℕ) (C : Finset (Fin 2)) (s : Fin 2)
+    (x : Fin 2 × HComInput) :
+    ((hCom2Sim κ C).handle (.inr (.sub s (.inl x)))).run () =
+      if x.1 ∈ C ∧ ((s = x.1 ∧ hComInputIsSender x.2 = true) ∨
+          (s ≠ x.1 ∧ hComInputIsSender x.2 = false)) then
+        queryNet (.inl x) >>= fun r => pure (.inr (.inr (hCom2SimPartyReply r)), ())
+      else pure (.inr (.inr (.inl none)), ()) := by
+  refine if_congr Iff.rfl (congrArg (queryNet _ >>= ·) (funext fun r => ?_)) rfl
+  cases r <;> rfl
 
-private theorem computable_hCom2RealToFlatQuery :
-    ComputableInPolyTime hCom2RealToFlatQuery hCom2RealNetPort.query encHCom2FlatQuery :=
-  ComputableInPolyTime.of_eq fun q => by
-    rcases q with _ | ⟨e⟩ | ⟨_, _⟩
-    · rfl
-    · exact e.elim
-    · rfl
+/-- `hCom2Sim` on a session backdoor port: one ideal backdoor query, then a reply map. -/
+private theorem hCom2Sim_run_back (κ : ℕ) (C : Finset (Fin 2)) (s : Fin 2) (bq : HComBackdoor) :
+    ((hCom2Sim κ C).handle (.inr (.sub s (.inr bq)))).run () =
+      queryNet (.inr ⟨s, bq⟩) >>= fun r => pure (.inr (.inr (hCom2SimBackReply r)), ()) :=
+  congrArg (queryNet _ >>= ·) (funext fun r => by cases r <;> rfl)
 
-private noncomputable abbrev HCom2FlatReply :=
-  Option HComOutput ⊕ (Option HComOutput ⊕ Option HComOutput)
+private theorem isOraclePPTOn_hCom2Sim_queryMap {α : Type} {ea : α ↪ List Bool} {lim : α → ℕ}
+    {q : α → RoutedNetQ 2 HComInput HCom2Backdoor}
+    {f : RoutedNetR HComOutput (Option HComOutput) → RoutedNetR HComOutput (Option HComOutput)}
+    (hlim : ComputableInPolyTime lim ea encUnary)
+    (hq : ComputableInPolyTime q ea hCom2IdealNetPort.query)
+    (hf : ComputableInPolyTime f hCom2IdealNetPort.reply
+      (WordPort.sum hcomPartyPort hcomBackPort).reply) :
+    IsOraclePPTOn ea (encProd hCom2RealNetPort.reply encUnit) fun a =>
+      ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort) (lim a)
+        (queryNet (q a) >>= fun r => pure (.inr (.inr (f r)), ())) := by
+  have htag : ComputableInPolyTime Sum.inr (WordPort.sum hcomPartyPort hcomBackPort).reply
+      (encSum hcomPartyPort.reply (WordPort.sum hcomPartyPort hcomBackPort).reply) := by
+    realize_ppt
+  have hreal : ComputableInPolyTime (fun r => Sum.inr (Sum.inr (f r)))
+      hCom2IdealNetPort.reply hCom2RealNetPort.reply := (htag.comp hf).of_enc_eq fun _ => rfl
+  exact hCom2IdealNetPort.lowerWith_bind (hCom2IdealNetPort.isOraclePPTOn_netCall hq hlim)
+    (hCom2IdealNetPort.lowerWith_pure ((hreal.comp (.snd _ _)).prod (.const _)))
 
-private noncomputable abbrev encHCom2FlatReply : HCom2FlatReply ↪ List Bool :=
-  encSum hcomPartyPort.reply (encSum hcomPartyPort.reply hcomBackPort.reply)
+private theorem hCom2Sim_party_ppt :
+    IsOraclePPTOn (encProd (encProd (encPPTParam 2) (encFinEnum (Fin 2))) hcomPartyPort.query)
+      (encProd hCom2RealNetPort.reply encUnit)
+      fun z : (PPTParam 2 × Fin 2) × Fin 2 × HComInput =>
+        ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort) z.1.1.replyBound
+          (((hCom2Sim z.1.1.secParam z.1.1.corrupted).handle
+            (.inr (.sub z.1.2 (.inl z.2)))).run ()) := by
+  let ea := encProd (encProd (encPPTParam 2) (encFinEnum (Fin 2))) hcomPartyPort.query
+  have hin : ComputableInPolyTime (fun z : (PPTParam 2 × Fin 2) × Fin 2 × HComInput =>
+      hComInputIsSender z.2.2) ea encBool := by
+    have := computable_hComInputIsSender
+    realize_ppt [ea, hcomPartyPort, WordPort.party]
+  have hc : ComputableInPolyTime (fun z : (PPTParam 2 × Fin 2) × Fin 2 × HComInput =>
+      decide (z.2.1 ∈ z.1.1.corrupted ∧ ((z.1.2 = z.2.1 ∧ hComInputIsSender z.2.2 = true) ∨
+        (z.1.2 ≠ z.2.1 ∧ hComInputIsSender z.2.2 = false)))) ea encBool :=
+    (ComputableInPolyTime.of_finite fun t : (Finset (Fin 2) × Fin 2) × Fin 2 × Bool =>
+      decide (t.2.1 ∈ t.1.1 ∧ ((t.1.2 = t.2.1 ∧ t.2.2 = true) ∨
+        (t.1.2 ≠ t.2.1 ∧ t.2.2 = false)))).comp
+      (((by realize_ppt [ea] : ComputableInPolyTime _ ea (encFinite (Finset (Fin 2)))).prod
+        (by realize_ppt [ea] : ComputableInPolyTime _ ea (encFinEnum (Fin 2)))).prod
+        ((by realize_ppt [ea, hcomPartyPort, WordPort.party] :
+          ComputableInPolyTime _ ea (encFinEnum (Fin 2))).prod hin))
+  exact (hCom2IdealNetPort.lowerWith_ite
+    (lim := fun z : (PPTParam 2 × Fin 2) × Fin 2 × HComInput => z.1.1.replyBound) hc
+    (isOraclePPTOn_hCom2Sim_queryMap (q := fun z => .inl z.2) (by realize_ppt [ea])
+      (by realize_ppt [ea]) (f := hCom2SimPartyReply)
+      (by realize_ppt [hCom2IdealNetPort, hcom2BackPort]))
+    (hCom2IdealNetPort.lowerWith_pure (.const (.inr (.inr (.inl none)), ())))).of_eq
+      fun z => by rw [hCom2Sim_run_party]
 
-private theorem hCom2RealNetPort_reply_eq_flat (x : HCom2FlatReply) :
-    encHCom2FlatReply x =
-      hCom2RealNetPort.reply (match x with
-        | .inl o => .inl o
-        | .inr (.inl o) => .inr (.inr (.inl o))
-        | .inr (.inr o) => .inr (.inr (.inr o))) := by
-  rcases x with _ | _ | _ <;>
-    simp [hCom2RealNetPort, hCom2RealNetPortOf, hCom2CompNetPortOf, WordPort.sum, WordPort.ofEquiv]
-
-private noncomputable def hCom2SimFlatStep (p : PPTParam 2) (q : HCom2FlatQuery) :
-    ProbOracleComp (netSpec (RoutedNetQ 2 HComInput HCom2Backdoor)
-      (RoutedNetR HComOutput (Option HComOutput))) (HCom2FlatReply × Unit) :=
-  match q with
-  | .inl _ => pure (.inl none, ())
-  | .inr (s, .inl (i, ix)) =>
-    if i ∈ p.corrupted ∧ ((s = i ∧ hComInputIsSender ix = true) ∨
-        (s ≠ i ∧ hComInputIsSender ix = false)) then do
-      let r ← ProbOracleComp.query (.inl (i, ix))
-      pure (Sum.elim (fun o => Sum.inr (Sum.inl o)) (fun _ => Sum.inr (Sum.inl none)) r, ())
-    else pure (.inr (.inl none), ())
-  | .inr (s, .inr bq) => do
-    let r ← ProbOracleComp.query (.inr ⟨s, bq⟩)
-    pure (Sum.elim (fun _ => Sum.inr (Sum.inr none)) (fun o => Sum.inr (Sum.inr o)) r, ())
-
-private noncomputable abbrev encHCom2SubInl :=
-  encProd (encPPTParam 2) (encProd (encFinEnum (Fin 2)) hcomPartyPort.query)
-
-private noncomputable abbrev encHCom2SubInr :=
-  encProd (encPPTParam 2) (encProd (encFinEnum (Fin 2)) hcomBackPort.query)
-
-private noncomputable abbrev encHCom2FlatOut :=
-  encProd encHCom2FlatReply encUnit
-
-private theorem hCom2Sim_flat_sub_inl_cond_pt :
-    ComputableInPolyTime
-      (fun z : PPTParam 2 × Fin 2 × Fin 2 × HComInput =>
-        decide (z.2.2.1 ∈ z.1.corrupted) &&
-          ((decide (z.2.1 = z.2.2.1) && hComInputIsSender z.2.2.2) ||
-           (!decide (z.2.1 = z.2.2.1) && !hComInputIsSender z.2.2.2)))
-      encHCom2SubInl encBool := by
-  have hC : ComputableInPolyTime (fun z : PPTParam 2 × Fin 2 × Fin 2 × HComInput => z.1.corrupted)
-      encHCom2SubInl (encFinite (Finset (Fin 2))) := by realize_ppt
-  have hS : ComputableInPolyTime (fun z : PPTParam 2 × Fin 2 × Fin 2 × HComInput => z.2.1)
-      encHCom2SubInl (encFinEnum (Fin 2)) := by realize_ppt
-  have hI : ComputableInPolyTime (fun z : PPTParam 2 × Fin 2 × Fin 2 × HComInput => z.2.2.1)
-      encHCom2SubInl (encFinEnum (Fin 2)) := by
-    realize_ppt [encHCom2SubInl, hcomPartyPort, WordPort.party]
-  have hIn : ComputableInPolyTime (fun z : PPTParam 2 × Fin 2 × Fin 2 × HComInput => z.2.2.2)
-      encHCom2SubInl encHComInput := by
-    realize_ppt [encHCom2SubInl, hcomPartyPort, WordPort.party]
-  exact (.comp (.of_finite fun t : (Finset (Fin 2) × Fin 2) × (Fin 2 × Bool) =>
-      decide (t.2.1 ∈ t.1.1) && ((decide (t.1.2 = t.2.1) && t.2.2) ||
-        (!decide (t.1.2 = t.2.1) && !t.2.2)))
-    ((hC.prod hS).prod (hI.prod (computable_hComInputIsSender.comp hIn))))
-
-private theorem hCom2Sim_flat_sub_inl_hk_pt :
-    ComputableInPolyTime
-      (fun p : (PPTParam 2 × Fin 2 × Fin 2 × HComInput) ×
-          RoutedNetR HComOutput (Option HComOutput) =>
-        (Sum.elim (fun o => Sum.inr (Sum.inl o)) (fun _ => Sum.inr (Sum.inl none)) p.2, ()))
-      (encProd encHCom2SubInl hCom2IdealNetPort.reply) encHCom2FlatOut := by
-  have hL : ComputableInPolyTime
-      (fun p : (PPTParam 2 × Fin 2 × Fin 2 × HComInput) × Option HComOutput =>
-        ((.inr (.inl p.2) : HCom2FlatReply), ()))
-      (encProd encHCom2SubInl hcomPartyPort.reply) encHCom2FlatOut := by realize_ppt
-  exact (ComputableInPolyTime.sumElimSnd
-    (ea := hcomPartyPort.reply) (eb := hcom2BackPort.reply)
-    (left := fun _ o => ((.inr (.inl o) : HCom2FlatReply), ()))
-    (right := fun _ _ => ((.inr (.inl none) : HCom2FlatReply), ()))
-    hL (.const _)).of_enc_eq fun ⟨_, r⟩ => by cases r <;> rfl
-
-private theorem hCom2Sim_flat_step_sub_inl_ppt :
-    IsOraclePPTOn encHCom2SubInl encHCom2FlatOut fun z : PPTParam 2 × Fin 2 × Fin 2 × HComInput =>
-      ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort) z.1.replyBound
-        (hCom2SimFlatStep z.1 (.inr (z.2.1, .inl z.2.2))) := by
-  have hq : ComputableInPolyTime (fun z : PPTParam 2 × Fin 2 × Fin 2 × HComInput =>
-      (Sum.inl z.2.2 : RoutedNetQ 2 HComInput HCom2Backdoor))
-      encHCom2SubInl hCom2IdealNetPort.query := by realize_ppt
-  have hTrue : IsOraclePPTOn encHCom2SubInl encHCom2FlatOut (fun z =>
-      ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort) z.1.replyBound do
-        let r ← ProbOracleComp.query (Sum.inl z.2.2 : RoutedNetQ 2 HComInput HCom2Backdoor)
-        pure (Sum.elim (fun o => Sum.inr (Sum.inl o)) (fun _ => Sum.inr (Sum.inl none)) r, ())) :=
-    hCom2IdealNetPort.lowerWith_bind (hCom2IdealNetPort.isOraclePPTOn_netCall hq (by realize_ppt))
-      (hCom2IdealNetPort.lowerWith_pure (lim := fun p => p.1.1.replyBound)
-        hCom2Sim_flat_sub_inl_hk_pt)
-  refine (hCom2IdealNetPort.lowerWith_cond hCom2Sim_flat_sub_inl_cond_pt hTrue
-    (hCom2IdealNetPort.lowerWith_pure (@ComputableInPolyTime.const _ _ encHCom2SubInl
-      encHCom2FlatOut ((.inr (.inl none) : HCom2FlatReply), ())))).congr
-    fun ⟨p, s, i, ix⟩ _ _ _ => ?_
-  dsimp only [hCom2SimFlatStep]
-  have hiff : (decide (i ∈ p.corrupted) &&
-      ((decide (s = i) && hComInputIsSender ix) ||
-       (!decide (s = i) && !hComInputIsSender ix))) = true ↔
-      i ∈ p.corrupted ∧ ((s = i ∧ hComInputIsSender ix = true) ∨
-        (s ≠ i ∧ hComInputIsSender ix = false)) := by
-    simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true',
-      decide_eq_true_eq, decide_eq_false_iff_not]
-  by_cases hc : i ∈ p.corrupted ∧ ((s = i ∧ hComInputIsSender ix = true) ∨
-      (s ≠ i ∧ hComInputIsSender ix = false))
-  · simp [hc]
-  · simp [Bool.eq_false_iff.mpr (mt hiff.mp hc), hc]
-
-private theorem hCom2Sim_flat_step_sub_inr_ppt :
-    IsOraclePPTOn encHCom2SubInr encHCom2FlatOut fun z : PPTParam 2 × Fin 2 × HComBackdoor =>
-      ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort) z.1.replyBound
-        (hCom2SimFlatStep z.1 (.inr (z.2.1, .inr z.2.2))) := by
-  have hq : ComputableInPolyTime
-      (fun z : PPTParam 2 × Fin 2 × HComBackdoor =>
-        (Sum.inr ⟨z.2.1, z.2.2⟩ : RoutedNetQ 2 HComInput HCom2Backdoor))
-      encHCom2SubInr hCom2IdealNetPort.query := by realize_ppt [hCom2IdealNetPort, hcom2BackPort]
-  have hR : ComputableInPolyTime
-      (fun p : (PPTParam 2 × Fin 2 × HComBackdoor) × Option HComOutput =>
-        ((.inr (.inr p.2) : HCom2FlatReply), ()))
-      (encProd encHCom2SubInr hcom2BackPort.reply) encHCom2FlatOut :=
-    (by realize_ppt : ComputableInPolyTime (fun o : Option HComOutput =>
-        ((.inr (.inr o) : HCom2FlatReply), ())) hcomBackPort.reply encHCom2FlatOut).comp
-      (by dsimp only [hcom2BackPort, hcomBackPort, WordPort.ofDecoder]; exact .snd _ _)
-  have hk : ComputableInPolyTime
-      (fun p : (PPTParam 2 × Fin 2 × HComBackdoor) ×
-          RoutedNetR HComOutput (Option HComOutput) =>
-        (Sum.elim (fun _ => Sum.inr (Sum.inr none)) (fun o => Sum.inr (Sum.inr o)) p.2, ()))
-      (encProd encHCom2SubInr hCom2IdealNetPort.reply) encHCom2FlatOut :=
-    (ComputableInPolyTime.sumElimSnd
-      (ea := hcomPartyPort.reply) (eb := hcom2BackPort.reply)
-      (left := fun _ _ => ((.inr (.inr none) : HCom2FlatReply), ()))
-      (right := fun _ o => ((.inr (.inr o) : HCom2FlatReply), ())) (.const _) hR).of_enc_eq
-      fun ⟨_, r⟩ => by cases r <;> rfl
-  exact hCom2IdealNetPort.lowerWith_bind
-    (hCom2IdealNetPort.isOraclePPTOn_netCall hq (by realize_ppt))
-    (hCom2IdealNetPort.lowerWith_pure (lim := fun p => p.1.1.replyBound) hk)
-
-private noncomputable abbrev encHCom2SubInlIn :=
-  encProd (encProd (encPPTParam 2) (encFinEnum (Fin 2))) hcomPartyPort.query
-
-private noncomputable abbrev encHCom2SubInrIn :=
-  encProd (encProd (encPPTParam 2) (encFinEnum (Fin 2))) hcomBackPort.query
-
-private noncomputable abbrev encHCom2SubIn :=
-  encProd (encPPTParam 2)
-    (encProd (encFinEnum (Fin 2)) (WordPort.sum hcomPartyPort hcomBackPort).query)
-
-private theorem hCom2Sim_flat_step_ppt :
-    IsOraclePPTOn (encProd (encPPTParam 2) encHCom2FlatQuery) encHCom2FlatOut
-      fun z : PPTParam 2 × HCom2FlatQuery =>
-        ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort) z.1.replyBound
-          (hCom2SimFlatStep z.1 z.2) := by
-  have hInl : IsOraclePPTOn (encProd (encPPTParam 2) hcomPartyPort.query) encHCom2FlatOut
-      fun z : PPTParam 2 × Fin 2 × HComInput =>
-        ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort) z.1.replyBound
-          (hCom2SimFlatStep z.1 (.inl z.2)) :=
-    hCom2IdealNetPort.lowerWith_pure (@ComputableInPolyTime.const _ _
-      (encProd (encPPTParam 2) hcomPartyPort.query) encHCom2FlatOut
-      ((.inl none : HCom2FlatReply), ()))
-  have hSubL := hCom2Sim_flat_step_sub_inl_ppt.preprocess (by realize_ppt :
-    ComputableInPolyTime (fun z : (PPTParam 2 × Fin 2) × (Fin 2 × HComInput) =>
-      (z.1.1, (z.1.2, z.2))) encHCom2SubInlIn encHCom2SubInl)
-  have hSubR := hCom2Sim_flat_step_sub_inr_ppt.preprocess (by realize_ppt :
-    ComputableInPolyTime (fun z : (PPTParam 2 × Fin 2) × HComBackdoor =>
-      (z.1.1, (z.1.2, z.2))) encHCom2SubInrIn encHCom2SubInr)
-  have hSub := (IsOraclePPTOn.sumElimSnd hSubL hSubR).preprocess (by realize_ppt :
-    ComputableInPolyTime (fun z : PPTParam 2 × Fin 2 × ((Fin 2 × HComInput) ⊕ HComBackdoor) =>
-      ((z.1, z.2.1), z.2.2)) encHCom2SubIn (encProd (encProd (encPPTParam 2) (encFinEnum (Fin 2)))
-        (WordPort.sum hcomPartyPort hcomBackPort).query))
-  exact (IsOraclePPTOn.sumElimSnd hInl hSub).of_eq fun ⟨_, q⟩ => by
-    rcases q with _ | ⟨_, _ | _⟩ <;> rfl
-
-private lemma hCom2Sim_runWith_sumElim_eq {State : Type}
-    (oracle : (WordInterface.net hCom2IdealNetPort).Channel × List Bool →
-      StateT State PMF (List Bool)) (s : State) (b : ℕ)
-    (q₀ : RoutedNetQ 2 HComInput HCom2Backdoor)
-    (f₁ f₂ : Option HComOutput → HCom2FlatReply)
-    (g₁ g₂ : Option HComOutput →
-      Option HComOutput ⊕ (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)))
-    (m : RoutedNetR HComOutput (Option HComOutput) →
-      ProbOracleComp (netSpec (RoutedNetQ 2 HComInput HCom2Backdoor)
-        (RoutedNetR HComOutput (Option HComOutput)))
-        ((Option HComOutput ⊕ (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))) × Unit))
-    (hm : (∀ o, m (.inl o) = pure (g₁ o, ())) ∧ (∀ o, m (.inr o) = pure (g₂ o, ())))
-    (hg : (∀ o, encHCom2FlatReply (f₁ o) = hCom2RealNetPort.reply (g₁ o)) ∧
-      (∀ o, encHCom2FlatReply (f₂ o) = hCom2RealNetPort.reply (g₂ o))) :
-    ProbOracleComp.runWith oracle
-      ((fun y : HCom2FlatReply × Unit => (encHCom2FlatReply y.1, ([] : List Bool))) <$>
-        ProbOracleComp.simulate ((WordInterface.net hCom2IdealNetPort).lowerQuery b)
-          (ProbOracleComp.query q₀ >>= fun r => pure (Sum.elim f₁ f₂ r, ()))) s =
-    ProbOracleComp.runWith oracle
-      ((fun res : (Option HComOutput ⊕ (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))) ×
-          Unit => (hCom2RealNetPort.reply res.1, punitWordCodec.enc res.2)) <$>
-        ProbOracleComp.simulate ((WordInterface.net hCom2IdealNetPort).lowerQuery b)
-          (ProbOracleComp.query q₀ >>= m)) s := by
-  simp only [ProbOracleComp.runWith_map, ProbOracleComp.simulate_bind,
-    ProbOracleComp.simulate_query, ProbOracleComp.runWith_bind, PMF.map, PMF.bind_bind,
-    Function.comp_def]
-  refine congrArg _ (funext fun ⟨a, s'⟩ => ?_)
-  rcases a with o | o
-  · simp only [Sum.elim_inl, hm.1, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure,
-      PMF.pure_bind, Prod.map_apply, id_eq, hg.1]
-    rfl
-  · simp only [Sum.elim_inr, hm.2, ProbOracleComp.simulate_pure, ProbOracleComp.runWith_pure,
-      PMF.pure_bind, Prod.map_apply, id_eq, hg.2]
-    rfl
-
-private lemma hCom2Sim_handle_sub_inl_eq (p : PPTParam 2) (s0 i : Fin 2) (ix : HComInput)
-    (State : Type) (oracle : (WordInterface.net hCom2IdealNetPort).Channel × List Bool →
-      StateT State PMF (List Bool)) (s : State) :
-    let iI := WordInterface.net hCom2IdealNetPort
-    ProbOracleComp.runWith oracle ((fun y : HCom2FlatReply × Unit =>
-      (encHCom2FlatReply y.1, ([] : List Bool))) <$> ProbOracleComp.lowerWith iI p.replyBound
-      (hCom2SimFlatStep p (hCom2RealToFlatQuery (.inr (.sub s0 (.inl (i, ix))))))) s =
-    ProbOracleComp.runWith oracle ((fun res => (hCom2RealNetPort.reply res.1,
-      punitWordCodec.enc res.2)) <$> ProbOracleComp.simulate (iI.lowerQuery p.replyBound)
-      (((hCom2Sim p.secParam p.corrupted).handle (.inr (.sub s0 (.inl (i, ix))))).run ())) s := by
-  dsimp only [hCom2RealToFlatQuery, hCom2SimFlatStep, hCom2Sim, StateT.run,
-    ProbOracleComp.lowerWith]
-  split_ifs
-  · exact hCom2Sim_runWith_sumElim_eq oracle s p.replyBound (.inl (i, ix))
-      (fun o => .inr (.inl o)) (fun _ => .inr (.inl none))
-      (fun o => .inr (.inr (.inl o))) (fun _ => .inr (.inr (.inl none))) _
-      ⟨fun _ => rfl, fun _ => rfl⟩
-      ⟨fun o => hCom2RealNetPort_reply_eq_flat (.inr (.inl o)),
-       fun _ => hCom2RealNetPort_reply_eq_flat (.inr (.inl none))⟩
-  · simp only [ProbOracleComp.runWith_map, ProbOracleComp.simulate_pure,
-      ProbOracleComp.runWith_pure, PMF.map, Function.comp_def, PMF.pure_bind, Prod.map_apply,
-      id_eq]
-    rfl
-
-private lemma hCom2Sim_handle_sub_inr_eq (p : PPTParam 2) (s0 : Fin 2) (bq : HComBackdoor)
-    (State : Type) (oracle : (WordInterface.net hCom2IdealNetPort).Channel × List Bool →
-      StateT State PMF (List Bool)) (s : State) :
-    let iI := WordInterface.net hCom2IdealNetPort
-    ProbOracleComp.runWith oracle ((fun y : HCom2FlatReply × Unit =>
-      (encHCom2FlatReply y.1, ([] : List Bool))) <$> ProbOracleComp.lowerWith iI p.replyBound
-      (hCom2SimFlatStep p (hCom2RealToFlatQuery (.inr (.sub s0 (.inr bq)))))) s =
-    ProbOracleComp.runWith oracle ((fun res => (hCom2RealNetPort.reply res.1,
-      punitWordCodec.enc res.2)) <$> ProbOracleComp.simulate (iI.lowerQuery p.replyBound)
-      (((hCom2Sim p.secParam p.corrupted).handle (.inr (.sub s0 (.inr bq)))).run ())) s := by
-  dsimp only [hCom2RealToFlatQuery, hCom2SimFlatStep, hCom2Sim, StateT.run,
-    ProbOracleComp.lowerWith]
-  exact hCom2Sim_runWith_sumElim_eq oracle s p.replyBound (.inr ⟨s0, bq⟩)
-    (fun _ => .inr (.inr none)) (fun o => .inr (.inr o))
-    (fun _ => .inr (.inr (.inr none))) (fun o => .inr (.inr (.inr o))) _
-    ⟨fun _ => rfl, fun _ => rfl⟩
-    ⟨fun _ => hCom2RealNetPort_reply_eq_flat (.inr (.inr none)),
-     fun o => hCom2RealNetPort_reply_eq_flat (.inr (.inr o))⟩
-
-private theorem hCom2Sim_handle_eq
-    (x : PPTParam 2 × ((WordInterface.net hCom2RealNetPort).Channel × List Bool) × List Bool)
-    (State : Type)
-    (oracle : (WordInterface.net hCom2IdealNetPort).Channel × List Bool →
-      StateT State PMF (List Bool))
-    (s : State) :
-    let iI := WordInterface.net hCom2IdealNetPort
-    let iE := WordInterface.net hCom2RealNetPort
-    ProbOracleComp.runWith oracle
-      ((fun y : HCom2FlatReply × Unit => (encHCom2FlatReply y.1, ([] : List Bool))) <$>
-        ProbOracleComp.lowerWith iI x.1.replyBound
-          (hCom2SimFlatStep x.1 (hCom2RealToFlatQuery
-            (hCom2RealNetPort.queryDecoder.decode x.2.1.2)))) s =
-    ProbOracleComp.runWith oracle
-      (wordHandle hCom2Sim iI iE (fun _ _ => punitWordCodec) x.1 x.2.1 x.2.2) s := by
-  intro iI iE
-  dsimp only [iI, wordHandle]
-  rw [show iE.decodeQuery x.2.1.1 x.2.1.2 = hCom2RealNetPort.queryDecoder.decode x.2.1.2 from rfl,
-    show iE.reply = fun _ => hCom2RealNetPort.reply from rfl]
-  rcases hCom2RealNetPort.queryDecoder.decode x.2.1.2 with _ | ⟨e⟩ | ⟨s0, ⟨i, ix⟩ | bq⟩
-  · simp [ProbOracleComp.lowerWith, hCom2RealToFlatQuery, hCom2SimFlatStep, hCom2Sim,
-      ProbOracleComp.simulate_pure, hCom2RealNetPort_reply_eq_flat]
-    rfl
-  · exact Empty.elim e
-  · exact hCom2Sim_handle_sub_inl_eq x.1 s0 i ix State oracle s
-  · exact hCom2Sim_handle_sub_inr_eq x.1 s0 bq State oracle s
+private theorem hCom2Sim_back_ppt :
+    IsOraclePPTOn (encProd (encProd (encPPTParam 2) (encFinEnum (Fin 2))) hcomBackPort.query)
+      (encProd hCom2RealNetPort.reply encUnit)
+      fun z : (PPTParam 2 × Fin 2) × HComBackdoor =>
+        ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort) z.1.1.replyBound
+          (((hCom2Sim z.1.1.secParam z.1.1.corrupted).handle
+            (.inr (.sub z.1.2 (.inr z.2)))).run ()) :=
+  (isOraclePPTOn_hCom2Sim_queryMap (lim := fun z => z.1.1.replyBound)
+    (q := fun z => .inr ⟨z.1.2, z.2⟩) (by realize_ppt)
+    (by realize_ppt [hCom2IdealNetPort, hcom2BackPort])
+    (f := hCom2SimBackReply)
+    (by realize_ppt [hCom2IdealNetPort, hcom2BackPort, hcomBackPort])).of_eq
+      fun z => by rw [hCom2Sim_run_back]
 
 private theorem hCom2Sim_handle_ppt :
     let iI := WordInterface.net hCom2IdealNetPort
@@ -1033,185 +500,95 @@ private theorem hCom2Sim_handle_ppt :
       (encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits)
       (encProd encBits encBits)
       (fun x => wordHandle hCom2Sim iI iE (fun _ _ => punitWordCodec) x.1 x.2.1 x.2.2) := by
-  let iE := WordInterface.net hCom2RealNetPort
-  let eX := encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits
-  have harg : ComputableInPolyTime
-      (fun x : PPTParam 2 × (iE.Channel × List Bool) × List Bool =>
-        (x.1, hCom2RealToFlatQuery (hCom2RealNetPort.queryDecoder.decode x.2.1.2)))
-      eX (encProd (encPPTParam 2) encHCom2FlatQuery) :=
-    (by realize_ppt :
-        ComputableInPolyTime (fun x : PPTParam 2 × (iE.Channel × List Bool) × List Bool => x.1)
-          eX (encPPTParam 2)).prod
-      (computable_hCom2RealToFlatQuery.comp
-        (hCom2RealNetPort.queryDecoder.computableInPolyTime.comp (by
-          unfold eX encHandlerCall
-          realize_ppt)))
-  have hMap : ComputableInPolyTime
-      (fun y : HCom2FlatReply × Unit => (encHCom2FlatReply y.1, ([] : List Bool)))
-      (encProd encHCom2FlatReply encUnit) (encProd encBits encBits) :=
-    (ComputableInPolyTime.fst encHCom2FlatReply encUnit).encoding_comp.prod (.const _)
-  exact ((hCom2Sim_flat_step_ppt.preprocess harg).map hMap).congr hCom2Sim_handle_eq
-
-private noncomputable def hCom2SimCertificate :
-    PPTCertificate hCom2Sim
-      (WordInterface.net hCom2IdealNetPort) (WordInterface.net hCom2RealNetPort) where
-  codec _ _ := punitWordCodec
-  init := (isPPTOn_iff_encoded.mp (by realize_ppt : ComputableInPolyTime
-    (fun _ : PPTParam 2 => ([] : List Bool)) (encPPTParam 2) encBits).isPPTOn).congr
-      fun _ => rfl
-  handle := hCom2Sim_handle_ppt
-  normalize := by realize_ppt [punitWordCodec]
-  growth _ _ := 0
-  growth_poly := PolyBounded.const 0
-  preserve _ _ _ _ hresult := by
-    dsimp only [wordHandle] at hresult
-    supp_cases hresult
-    exact le_rfl
+  intro iI iE
+  let eSub := encProd (encFinEnum (Fin 2)) (WordPort.sum hcomPartyPort hcomBackPort).query
+  let toSum : RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)) →
+      (Fin 2 × HComInput) ⊕ (Fin 2 × ((Fin 2 × HComInput) ⊕ HComBackdoor)) :=
+    Sum.map id hCom2CompUnpack
+  have hsum : ComputableInPolyTime toSum hCom2RealNetPort.query (encSum hcomPartyPort.query eSub) :=
+    .of_eq fun q => by rcases q with _ | ⟨⟨⟩⟩ | _ <;> rfl
+  have hin : IsOraclePPTOn (encProd (encPPTParam 2) hcomPartyPort.query)
+      (encProd hCom2RealNetPort.reply encUnit) fun z : PPTParam 2 × Fin 2 × HComInput =>
+        ProbOracleComp.lowerWith iI z.1.replyBound
+          (((hCom2Sim z.1.secParam z.1.corrupted).handle (.inl z.2)).run ()) :=
+    hCom2IdealNetPort.lowerWith_pure (.const (Sum.inl none, ()))
+  have hstep := (IsOraclePPTOn.sumElimSnd hin
+    ((IsOraclePPTOn.sumElimSnd hCom2Sim_party_ppt hCom2Sim_back_ppt).preprocess
+      (by realize_ppt : ComputableInPolyTime (fun z : PPTParam 2 × Fin 2 ×
+          ((Fin 2 × HComInput) ⊕ HComBackdoor) => ((z.1, z.2.1), z.2.2))
+        (encProd (encPPTParam 2) eSub) _))).preprocess
+    (prepare := fun x : PPTParam 2 × (iE.Channel × List Bool) × List Bool =>
+      (x.1, toSum (hCom2RealNetPort.queryDecoder.decode x.2.1.2)))
+    (input := encHandlerCall (encPPTParam 2) (encFinite iE.Channel) encBits)
+    (by
+      have := hsum.comp hCom2RealNetPort.queryDecoder.computableInPolyTime
+      unfold encHandlerCall
+      realize_ppt)
+  refine (hstep.map (f := fun y => (hCom2RealNetPort.reply y.1, ([] : List Bool)))
+    ((ComputableInPolyTime.fst _ _).encoding_comp.prod (.const _))).of_eq fun x => ?_
+  change _ = _ <$> ProbOracleComp.lowerWith iI _ (((hCom2Sim _ _).handle
+    (hCom2RealNetPort.queryDecoder.decode x.2.1.2)).run ())
+  rcases hCom2RealNetPort.queryDecoder.decode x.2.1.2 with _ | ⟨⟨⟩⟩ | ⟨_, _ | _⟩ <;> rfl
 
 /-- Uniform strict-PPT certificate `Adversary.IsPPT` for `hCom2Sim` over `hCom2IdealNetPort` and
 `hCom2RealNetPort`. -/
 theorem hCom2Sim_isPPT : hCom2Sim.IsPPT hCom2IdealNetPort hCom2RealNetPort :=
-  ⟨hCom2SimCertificate⟩
+  ⟨statelessCert hCom2Sim_handle_ppt⟩
 
-private theorem length_hCom2RealNetPort_reply_inl (out : Option HComOutput) :
-    (hCom2RealNetPort.reply (.inl out)).length ≤ (hcomPartyPort.reply out).length + 1 := by
-  change (encSum hcomPartyPort.reply (hCom2CompNetPortOf hcomBackPort).reply (.inl out)).length ≤ _
-  enc_len [encSum_inl]
-
-private theorem length_hCom2RealNetPort_reply_inr_inl (out : Option HComOutput) :
-    (hCom2RealNetPort.reply (.inr (.inr (.inl out)))).length ≤
-      (hcomPartyPort.reply out).length + 2 := by
-  rw [← hCom2RealNetPort_reply_eq_flat (.inr (.inl out))]
-  enc_len [encSum_inr, encSum_inl]
-
-private theorem length_hCom2RealNetPort_reply_inr_inr (out : Option HComOutput) :
-    (hCom2RealNetPort.reply (.inr (.inr (.inr out)))).length ≤
-      (hcomBackPort.reply out).length + 2 := by
-  rw [← hCom2RealNetPort_reply_eq_flat (.inr (.inr out))]
-  enc_len [encSum_inr]
-
-private theorem length_hCom2Sim_step_sub_inl_le (cR dR : ℕ)
-    (hR : ∀ r w, ((WordInterface.net hCom2IdealNetPort).reply r
-      ((WordInterface.net hCom2IdealNetPort).decodeReply r w)).length ≤ cR * (w.length + 1) ^ dR)
-    (p : PPTParam 2) (session i : Fin 2) (ix : HComInput) (s : Unit)
-    (y : RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)) × Unit)
+/-- Every supported reply of one lowered ideal query followed by a session reply map `f` obeys the
+decoded ideal reply bound `B` shifted by the additive cost `c` of `f`. -/
+private theorem length_hCom2Sim_queryMap_le {lim B c : ℕ}
+    (hB : ∀ w : List Bool, w.length ≤ lim →
+      (hCom2IdealNetPort.reply (hCom2IdealNetPort.replyDecoder.decode w)).length ≤ B)
+    {q : RoutedNetQ 2 HComInput HCom2Backdoor}
+    {f : RoutedNetR HComOutput (Option HComOutput) → RoutedNetR HComOutput (Option HComOutput)}
+    (hf : ∀ r, (hCom2RealNetPort.reply (.inr (.inr (f r)))).length ≤
+      (hCom2IdealNetPort.reply r).length + c)
+    {y : RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)) × Unit}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort)
-      p.replyBound (((hCom2Sim p.secParam p.corrupted).handle
-        (.inr (.sub session (.inl (i, ix))))).run s))) :
-    ((WordInterface.net hCom2RealNetPort).reply (.inr (.sub session (.inl (i, ix)))) y.1).length ≤
-      cR * (p.replyBound + 1) ^ dR +
-        (hcomPartyPort.reply none).length + (hcomBackPort.reply none).length + 4 := by
-  dsimp only [hCom2Sim, StateT.run] at hy
-  split_ifs at hy
-  · rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-    supp_cases hy with ⟨r, hr, hy2⟩
-    change r ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort)
-      p.replyBound (ProbOracleComp.query (.inl (i, ix)))) at hr
-    obtain ⟨w, hwlen, rfl⟩ := WordInterface.exists_word_of_mem_support_lowerWith_query
-      (WordInterface.net hCom2IdealNetPort) p.replyBound (.inl (i, ix)) hr
-    have hrl := (hR (.inl (i, ix)) w).trans
-      (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (Nat.add_le_add_right hwlen 1) dR))
-    dsimp only [WordInterface.net, WordInterface.decodeReply] at hy2 hrl ⊢
-    rcases hrdec : hCom2IdealNetPort.replyDecoder.decode w with out | _
-    · rw [hrdec] at hrl
-      simp only [hrdec] at hy2
-      supp_cases hy2 [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-      have h1 := length_hCom2RealNetPort_reply_inr_inl out
-      have h2 : (hCom2IdealNetPort.reply (.inl out)).length =
-          (hcomPartyPort.reply out).length + 1 := by
-        change (encSum hcomPartyPort.reply hcom2BackPort.reply (.inl out)).length = _
-        enc_len [encSum_inl]
-      change (hCom2RealNetPort.reply (.inr (.inr (.inl out)))).length ≤ _
-      omega
-    · simp only [hrdec] at hy2
-      supp_cases hy2 [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-      change (hCom2RealNetPort.reply (.inr (.inr (.inl none)))).length ≤ _
-      exact (length_hCom2RealNetPort_reply_inr_inl none).trans (by omega)
-  · supp_cases hy [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-    dsimp only [WordInterface.net]
-    exact (length_hCom2RealNetPort_reply_inr_inl none).trans (by omega)
-
-private theorem length_hCom2Sim_step_sub_inr_le (cR dR : ℕ)
-    (hR : ∀ r w, ((WordInterface.net hCom2IdealNetPort).reply r
-      ((WordInterface.net hCom2IdealNetPort).decodeReply r w)).length ≤ cR * (w.length + 1) ^ dR)
-    (p : PPTParam 2) (session : Fin 2) (bq : HComBackdoor) (s : Unit)
-    (y : RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)) × Unit)
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort)
-      p.replyBound (((hCom2Sim p.secParam p.corrupted).handle
-        (.inr (.sub session (.inr bq)))).run s))) :
-    ((WordInterface.net hCom2RealNetPort).reply (.inr (.sub session (.inr bq))) y.1).length ≤
-      cR * (p.replyBound + 1) ^ dR +
-        (hcomPartyPort.reply none).length + (hcomBackPort.reply none).length + 4 := by
-  dsimp only [hCom2Sim, StateT.run] at hy
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind] at hy
-  supp_cases hy with ⟨r, hr, hy2⟩
-  change r ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort)
-    p.replyBound (ProbOracleComp.query (.inr ⟨session, bq⟩))) at hr
-  obtain ⟨w, hwlen, rfl⟩ := WordInterface.exists_word_of_mem_support_lowerWith_query
-    (WordInterface.net hCom2IdealNetPort) p.replyBound (.inr ⟨session, bq⟩) hr
-  have hrl := (hR (.inr ⟨session, bq⟩) w).trans
-    (Nat.mul_le_mul_left cR (Nat.pow_le_pow_left (Nat.add_le_add_right hwlen 1) dR))
-  dsimp only [WordInterface.net, WordInterface.decodeReply] at hy2 hrl ⊢
-  rcases hrdec : hCom2IdealNetPort.replyDecoder.decode w with _ | out
-  · simp only [hrdec] at hy2
-    supp_cases hy2 [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-    change (hCom2RealNetPort.reply (.inr (.inr (.inr none)))).length ≤ _
-    exact (length_hCom2RealNetPort_reply_inr_inr none).trans (by omega)
-  · rw [hrdec] at hrl
-    simp only [hrdec] at hy2
-    supp_cases hy2 [ProbOracleComp.lowerWith, ProbOracleComp.simulate_pure]
-    have h1 := length_hCom2RealNetPort_reply_inr_inr out
-    have h2 : (hCom2IdealNetPort.reply (.inr out)).length =
-        (hcomBackPort.reply out).length + 1 := by
-      change (encSum hcomPartyPort.reply hcom2BackPort.reply (.inr out)).length = _
-      dsimp only [hcom2BackPort, hcomBackPort, WordPort.ofDecoder]
-      enc_len [encSum_inr]
-    change (hCom2RealNetPort.reply (.inr (.inr (.inr out)))).length ≤ _
-    omega
-
-private theorem length_hCom2Sim_step_le (cR dR : ℕ)
-    (hR : ∀ r w, ((WordInterface.net hCom2IdealNetPort).reply r
-      ((WordInterface.net hCom2IdealNetPort).decodeReply r w)).length ≤ cR * (w.length + 1) ^ dR)
-    (p : PPTParam 2)
-    (q : RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
-    (s : Unit)
-    (y : RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)) × Unit)
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net hCom2IdealNetPort)
-      p.replyBound (((hCom2Sim p.secParam p.corrupted).handle q).run s))) :
-    ((WordInterface.net hCom2RealNetPort).reply q y.1).length ≤
-      cR * (p.replyBound + 1) ^ dR +
-        (hcomPartyPort.reply none).length + (hcomBackPort.reply none).length + 4 := by
-  rcases q with _ | ⟨e⟩ | ⟨session, ⟨i, ix⟩ | bq⟩
-  · dsimp only [hCom2Sim, StateT.run, StateT.pure, ProbOracleComp.lowerWith] at hy
-    change y ∈ OracleComp.support
-      (ProbOracleComp.simulate ((WordInterface.net hCom2IdealNetPort).lowerQuery p.replyBound)
-        (Pure.pure (Sum.inl none, s))) at hy
-    rw [ProbOracleComp.simulate_pure] at hy
-    supp_cases hy
-    dsimp only [WordInterface.net]
-    have h0 := length_hCom2RealNetPort_reply_inl none
-    omega
-  · exact Empty.elim e
-  · exact length_hCom2Sim_step_sub_inl_le cR dR hR p session i ix s y hy
-  · exact length_hCom2Sim_step_sub_inr_le cR dR hR p session bq s y hy
+      lim (queryNet q >>= fun r => pure (.inr (.inr (f r)), ())))) :
+    (hCom2RealNetPort.reply y.1).length ≤ B + c := by
+  obtain ⟨r, hr, hy⟩ := WordInterface.mem_lowerWith_bind_iff.mp hy
+  obtain ⟨w, hw, rfl⟩ := WordInterface.exists_word_of_mem_support_lowerWith_query _ lim q hr
+  rw [WordInterface.eq_of_mem_lowerWith_pure hy]
+  exact (hf _).trans (Nat.add_le_add_right (hB w hw) c)
 
 private theorem hCom2Sim_isReplyBounded :
     Machine.IsReplyBounded hCom2Sim (WordInterface.net hCom2IdealNetPort)
       (WordInterface.net hCom2RealNetPort) := by
   obtain ⟨cR, dR, hR⟩ := hCom2IdealNetPort.exists_decodeReply_length_bound
-  let c0 := (hcomPartyPort.reply none).length + (hcomBackPort.reply none).length + 4
-  have hB : ComputableInPolyTime
-      (fun p : PPTParam 2 => cR * (p.replyBound + 1) ^ dR + c0)
+  let c := (hcomPartyPort.reply none).length + (hcomBackPort.reply none).length + 2
+  have hB : ComputableInPolyTime (fun p : PPTParam 2 => cR * (p.replyBound + 1) ^ dR + c)
       (encPPTParam 2) encUnary := by
     realize_ppt
-  obtain ⟨poly, hpolyB, hpoly⟩ := hB.polyBounded_length
-  refine ⟨fun p => cR * (p.replyBound + 1) ^ dR + c0, ⟨poly, hpolyB, fun p => ?_⟩,
-    fun p q s y hy => ?_⟩
-  · exact (List.length_replicate (a := true) (n := cR * (p.replyBound + 1) ^ dR + c0)).symm.le.trans
-      (hpoly p)
-  · have hstep := length_hCom2Sim_step_le cR dR (fun _ w => hR w.length w le_rfl) p q s y hy
-    dsimp only [c0]
+  obtain ⟨poly, hpoly, hle⟩ := hB.polyBounded_length
+  have hin (o) : (hCom2RealNetPort.reply (.inl o)).length =
+      (hcomPartyPort.reply o).length + 1 := rfl
+  have hparty (o) : (hCom2RealNetPort.reply (.inr (.inr (.inl o)))).length =
+      (hcomPartyPort.reply o).length + 2 := rfl
+  have hback (o) : (hCom2RealNetPort.reply (.inr (.inr (.inr o)))).length =
+      (hcomBackPort.reply o).length + 2 := rfl
+  have hback' (o) : (hCom2IdealNetPort.reply (.inr o)).length =
+      (hcomBackPort.reply o).length + 1 := rfl
+  have hparty' (o) : (hCom2IdealNetPort.reply (.inl o)).length =
+      (hcomPartyPort.reply o).length + 1 := rfl
+  refine ⟨_, ⟨poly, hpoly, fun p => (List.length_replicate (a := true)).symm.le.trans (hle p)⟩,
+    fun p q ⟨⟩ y hy => ?_⟩
+  change (hCom2RealNetPort.reply y.1).length ≤ _
+  rcases q with _ | ⟨⟨⟩⟩ | ⟨s, x | bq⟩
+  · rw [WordInterface.eq_of_mem_lowerWith_pure hy, hin]
     omega
+  · rw [hCom2Sim_run_party] at hy
+    split_ifs at hy
+    · refine length_hCom2Sim_queryMap_le (hR p.replyBound) (fun r => ?_) hy
+      rw [hparty]
+      rcases r with o | o <;> simp only [Sum.elim_inl, Sum.elim_inr, id_eq, hparty', c] <;> omega
+    · rw [WordInterface.eq_of_mem_lowerWith_pure hy, hparty]
+      omega
+  · rw [hCom2Sim_run_back] at hy
+    refine length_hCom2Sim_queryMap_le (hR p.replyBound) (fun r => ?_) hy
+    rw [hback]
+    rcases r with o | o <;> simp only [Sum.elim_inl, Sum.elim_inr, id_eq, hback', c] <;> omega
 
 /-- Composing `hCom2Sim` with any uniform strict-PPT real-world adversary `A` yields a uniform
 strict-PPT ideal-world adversary `compSim hCom2Sim A` over `hCom2IdealNetPort` and `control`,
@@ -1347,12 +724,9 @@ theorem hCom2_concreteWitness (cap : ℕ → ℕ) {Q R : Type} (control : WordPo
     (hA : (hCom2Source Q R).Eligible control A) :
     Computational.ConcreteWitness (hCom2RuntimeSource control) (hCom2RuntimeTarget control)
       (hCom2WordProtocol cap) (fHCom2Word cap).toProtocol A (compSim hCom2Sim A)
-      (fun _ b => b) (fun _ _ => 0) where
-  eligible := ⟨isPPT_compSim_hCom2Sim hA.1, trivial⟩
-  carry _ _ _ _ _ h := h
-  bound κ _ C Z draw _ :=
-    Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ =>
-      (advantage_hCom2Word_compSim_eq_zero cap A C Z κ z).le
+      (fun _ b => b) (fun _ _ => 0) :=
+  Computational.ConcreteWitness.of_eval_eq ⟨isPPT_compSim_hCom2Sim hA.1, trivial⟩
+    (fun _ _ _ _ _ h => h) (eval_exec_hCom2Word_compSim_eq cap A)
 
 /-- Intermediate step toward `#1212` (leaves `hCom2Target` uncapped without `ExecCap`, `#10521`;
 pull-based word-port model, not ITM UC [Canetti2020]): `RuntimeBudget`-indexed `0`-error
@@ -1422,71 +796,56 @@ theorem hCom2_emulatesOn (cap : ℕ → ℕ) {Q R : Type} (control : WordPort Q 
 
 /-! ### 6. Checked boundary and non-vacuity witnesses (`private example`) -/
 
-private example : (hCom2WordProtocol (fun κ => κ)).IsPPT hcomPartyPort hCom2CompNetPort :=
-  hCom2WordProtocol_isPPT (by realize_ppt)
-
-private example : hCom2Sim.IsPPT hCom2IdealNetPort hCom2RealNetPort :=
-  hCom2Sim_isPPT
-
-private example :
-    (compSim hCom2Sim (dummyAdversary 2 _ _)).IsPPT hCom2IdealNetPort hCom2RealNetPort :=
-  isPPT_compSim_hCom2Sim (Adversary.isPPT_dummyAdversary 2 hCom2RealNetPort)
-
-private example :
-    (hCom2Source
+-- Scaling non-vacuity at `cap κ = κ`: both protocol endpoints are uniform strict PPT, and an
+-- auxiliary-input-reading strict-PPT environment `Z` with the strict-PPT sampler `draw κ = 1^κ`
+-- passes `hCom2Source.Tests` and `hCom2RuntimeSource.tester` at every `κ` and static corruption set
+-- `C` under one polynomial `RuntimeBudget` schedule, where the certified advantage is `0`.
+private example (C : Finset (Fin 2)) :
+    let cap : ℕ → ℕ := fun κ => κ
+    let D := dummyAdversary 2
+      (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
+      (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)))
+    let Z : Environment 2 HComInput HComOutput
         (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
-        (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)))).Eligible
-      hCom2RealNetPort (dummyAdversary 2 _ _) :=
-  hCom2Source_eligible_dummy
+        (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))) :=
+      fun _ z => pure (z.headD false)
+    let draw : Computational.Sampler := fun κ => pure (encUnary κ)
+    (hCom2WordProtocol cap).IsPPT hcomPartyPort hCom2CompNetPort ∧
+      (fHCom2Word cap).IsPPT hcomPartyPort hcom2BackPort ∧
+      (hCom2Source _ _).Tests hcomPartyPort hCom2RealNetPort D C Z ∧
+      IsPPTOn encUnary encBits draw ∧
+      ∃ budget : ℕ → Computational.RuntimeBudget,
+        Computational.RuntimeBudget.IsPolynomial budget ∧
+        ∀ κ, (hCom2RuntimeSource hCom2RealNetPort).tester κ (budget κ) D C Z draw ∧
+          Game.advantage (Computational.sampled (exec (hCom2WordProtocol cap) D C Z) draw κ)
+            (Computational.sampled (exec (fHCom2Word cap).toProtocol (compSim hCom2Sim D) C Z)
+              draw κ) ≤ 0 := by
+  intro cap D Z draw
+  have hcap : ComputableInPolyTime cap encUnary encNat := by realize_ppt
+  have hZ : Z.IsPPT hcomPartyPort hCom2RealNetPort :=
+    (by realize_ppt : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+      encEnvParam encBool).isOraclePPTOn.congr fun _ _ _ _ => rfl
+  have hdraw : IsPPTOn encUnary encBits draw :=
+    (ComputableInPolyTime.of_eq fun _ => rfl :
+      ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
+  obtain ⟨budget, hpoly, _, hrun⟩ :=
+    Computational.exists_polyRuntimeSchedule hZ hdraw (fun _ => 0) (.const 0)
+  exact ⟨hCom2WordProtocol_isPPT hcap, fHCom2Word_isPPT hcap, ⟨hZ, trivial⟩, hdraw, budget, hpoly,
+    fun κ =>
+      have ht := ⟨trivial, Nat.zero_le _, hrun κ⟩
+      ⟨ht, (hCom2_concreteWitness cap hCom2RealNetPort hCom2Source_eligible_dummy).bound
+        κ (budget κ) C Z draw ht⟩⟩
 
-private example (cap : ℕ → ℕ) :
-    Computational.ConcreteWitness (hCom2RuntimeSource hCom2RealNetPort)
-      (hCom2RuntimeTarget hCom2RealNetPort)
-      (hCom2WordProtocol cap) (fHCom2Word cap).toProtocol
-      (dummyAdversary 2 _ _) (compSim hCom2Sim (dummyAdversary 2 _ _))
-      (fun _ b => b) (fun _ _ => 0) :=
-  hCom2_concreteWitness cap hCom2RealNetPort hCom2Source_eligible_dummy
-
-private example (cap : ℕ → ℕ) :
-    Computational.ConcreteEmulates (hCom2RuntimeSource hCom2RealNetPort)
-      (hCom2RuntimeTarget hCom2RealNetPort)
-      (hCom2WordProtocol cap) (fHCom2Word cap).toProtocol
-      (fun _ b => b) (fun _ _ => 0) :=
-  hCom2_concreteEmulates cap hCom2RealNetPort
-
-private example (cap : ℕ → ℕ) :
-    Computational.Witness hcomPartyPort hCom2RealNetPort
-      (hCom2Source _ _) (hCom2Target _ _)
-      (hCom2WordProtocol cap) (fHCom2Word cap).toProtocol
-      (dummyAdversary 2 _ _) hCom2Sim :=
-  hCom2DummyWitness cap
-
-private example (cap : ℕ → ℕ) :
-    Computational.EmulatesOn hcomPartyPort hCom2RealNetPort
-      (hCom2Source _ _) (hCom2Target _ _)
-      (hCom2WordProtocol cap) (fHCom2Word cap).toProtocol :=
-  hCom2_emulatesOn_fHCom2Word cap hCom2RealNetPort
-
-private example (cap : ℕ → ℕ) :
-    Computational.EmulatesOn hcomPartyPort hCom2RealNetPort
-      (hCom2Source _ _) (hCom2Target _ _)
-      (hCom2WordProtocol cap) (fHCom2 cap).toProtocol :=
-  hCom2_emulatesOn cap hCom2RealNetPort
-
-private example :
-    (fHComWord 0 (fun κ => 2 ^ κ)).embedPair (1 : Fin 2) (0 : Fin 2) (by decide) =
-      fHComWord 1 (fun κ => 2 ^ κ) :=
-  fHComWord_embedPair_swap _
-
-private example :
-    (fHComWord 0 (fun _ => 0)).toProtocol.embedPair (1 : Fin 2) (0 : Fin 2) (by decide) =
-      (fHComWord 1 (fun _ => 0)).toProtocol :=
-  fHComWord_toProtocol_embedPair_swap _
-
-private example (cap : ℕ → ℕ) (C : Finset (Fin 2)) (Z κ z) :
-    advantage (hCom2WordProtocol cap) (fHCom2Word cap).toProtocol
-      (dummyAdversary 2 _ _) (compSim hCom2Sim (dummyAdversary 2 _ _)) C Z κ z = 0 :=
-  advantage_hCom2Word_compSim_eq_zero cap _ C Z κ z
+-- Boundary rejection: `hCom2RuntimeSource` admits no environment, sampler, adversary, or corruption
+-- set at the degenerate zero-state `RuntimeBudget`.
+private example (κ : ℕ) {Q R : Type} (control : WordPort Q R)
+    (A : ExecAdversary 2 HComInput HComOutput
+      (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor))
+      (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)) Q R)
+    (C : Finset (Fin 2)) (Z : Environment 2 HComInput HComOutput Q R)
+    (draw : Computational.Sampler) :
+    ¬ (hCom2RuntimeSource control).tester κ ⟨⟨0, 0, 0⟩, ⟨0, 0, 0⟩, 0, 0⟩ A C Z draw :=
+  fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun
 
 end Cslib.Crypto.Protocols.UC
 
