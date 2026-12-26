@@ -36,6 +36,17 @@ register_result "chong-han-lam-thread-requirements" where
     Cslib.Algorithms.ChongHanLam.encard_lightPrimary_le,
     Cslib.Algorithms.ChongHanLam.Requirements.represented
   ]
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-26 at commit 8a3d1f178f by a Claude agent that did not write \
+    the code, in a separate context (agent review, not human review), against ChongHanLam2001, \
+    Journal of the ACM 48(2), pp. 302–308 and 317 (https://doi.org/10.1145/375827.375847; \
+    PDF of the journal article, 27 pages, SHA-256 69d3e5fe, statements read from page images), \
+    and the Lean declarations base, Light, IsPrimary, State, output, Requirements, \
+    lightPrimary, lighterAt, initial, the five registered theorems and the two corollaries. \
+    The 6-point record is \
+    https://github.com/cslib-community/cslib-frontier/pull/22891#issuecomment-8093995183. \
+    Not checked: the proofs step by step, the build, and §5 and §6 of the paper apart from \
+    pp. 308 and 317. Confirmed faithful with the deviations stated in scope."
   scope := "Graph facts only: no machine, no time and no processor bound. That a phase \
     preserves the requirements (§5), the algorithm of §5.4, the schedule of §3.2 and the \
     bounds of §6 are not covered. A finite edge set S of a multigraph ends : E → Sym2 V with \
