@@ -176,19 +176,20 @@ variable {K D : Type} [CommSemiring K] [Fintype D] [DecidableEq D] (T : BlockTab
   {shrink : (p j : ℕ) → (js : List ℕ) → Code .exact (size i t js)}
 
 /-- The memory `mem` holds the shrinking rows of every block of an iteration history with `r`
-final lanes and shape table `shapes`, whose first visit has cursor `c` and raw refresh indices at
-`raw`: each block has a selection whose middle network is `Retained` at the block's cursor, and
-its output network is the input of the next block, at the next frame. -/
-@[expose] def IterationRetained (r shapes : ℕ) (mem : ℕ → ℕ) :
+final lanes whose first visit has cursor `c`: each block has a selection whose middle network is
+`Retained` at the block's cursor, and its output network is the input of the next block, at the
+next cursor. The history ends at its final network. The next cursor does not depend on the
+frame's refresh index or shape table, so the frame takes zero for both. -/
+@[expose] def IterationRetained (r : ℕ) (mem : ℕ → ℕ) :
     {depth n : ℕ} → {L : Level n (2 ^ T.degrees.headD T.port) (T.inputLanes r depth)} →
       {F : Level (T.outputBases depth n) (2 ^ T.degrees.headD T.port) r} →
-      BlockTables.VertexIteration T r depth L F → L.Network K → F.Network K → Cursor → ℕ → Prop
-  | 0, _, _, _, .nil _, _, _, _, _ => True
-  | k + 1, n, _, _, .cons (A := A) block rest, N, M, c, raw =>
-    let f : FrameLayout := ⟨n, T.inputLanes r k, c, raw, shapes⟩
+      BlockTables.VertexIteration T r depth L F → L.Network K → F.Network K → Cursor → Prop
+  | 0, _, _, _, .nil _, N, M, _ => N = M
+  | k + 1, n, _, _, .cons (A := A) block rest, N, M, c =>
+    let f : FrameLayout := ⟨n, T.inputLanes r k, c, 0, 0⟩
     ∃ (H : A.Network K) (selected : T.BlockSelection v block N H),
       Retained T.grid block.shrinking N selected.middle c mem ∧
-      IterationRetained r shapes mem rest H M (f.nextCursor T) (raw + f.indexWords T)
+      IterationRetained r mem rest H M (f.nextCursor T)
 termination_by structural path => path
 
 /-- The shrinking rows of a block survive writes above its terminal arena. -/
@@ -257,11 +258,11 @@ private theorem chain (machine : Decides i t shrink T.degrees.tail) {n r depth :
       cost ≤ iterationClock T i t r shapes depth n c raw ∧
       (∀ addr < c.base, final addr = mem addr) ∧ (∀ addr < low, final addr = initial addr) ∧
       ∀ idx, choice = some idx →
-        IterationRetained T v r shapes final (paths idx) N (M idx) c raw := by
+        IterationRetained T v r final (paths idx) N (M idx) c := by
   induction decision with
   | nil L N =>
     intro c raw base mem _ _ _ frame choice
-    exact ⟨0, 0, mem, .nil base mem, le_rfl, fun _ _ => rfl, frame, fun _ _ => trivial⟩
+    exact ⟨0, 0, mem, .nil base mem, le_rfl, fun _ _ => rfl, frame, fun _ _ => rfl⟩
   | @cons k n L N I A H block first head J F M rest remaining branches ih =>
     intro c raw base mem schedule start fit frame choice
     let f : FrameLayout := ⟨n, T.inputLanes r k, c, raw, shapes⟩
@@ -324,8 +325,7 @@ private theorem rows_end {w low r shapes : ℕ} {mem : ℕ → ℕ} (k : ℕ) :
 /-- The table driver over the rows of an iteration of `depth` visits stored from `base` returns
 the iteration decoder's verdict on the flat tapes at the cursor's guesses and at `raw`. The
 schedule, the incoming graph of the first visit and fitting words are its only conditions on
-memory, and `base` must fit a word, which matters only for an empty iteration: for one row or
-more the schedule implies it. The run takes at most the iteration's step budget, plus
+memory. The run takes at most the iteration's step budget, plus
 `2 * rowSize + 7` steps per row and two more. It keeps memory below the boundary `low`, and on
 acceptance the final memory holds the shrinking rows of every visited block. -/
 theorem iteration_exec_retained (machine : Decides i t shrink T.degrees.tail) {n r depth : ℕ}
@@ -337,8 +337,7 @@ theorem iteration_exec_retained (machine : Decides i t shrink T.degrees.tail) {n
     (decision : T.IterationDecision v r depth L N I F M paths decoder)
     (c : Cursor) (shapes w low raw base : ℕ) (mem : ℕ → ℕ)
     (schedule : Schedule T i t w low r shapes mem depth n base c raw)
-    (start : Starts T r shapes mem c depth L N) (fit : ∀ addr, Fits w (mem addr))
-    (space : Fits w base) :
+    (start : Starts T r shapes mem c depth L N) (fit : ∀ addr, Fits w (mem addr)) :
     let choice := decoder.read (readTape T e r depth n c.guesses raw mem)
     ∃ z, ExecWithin w (RegisterLoop.Decision.code (linkedCode T e shrink) (lastCode T e shrink)
         (rowFlag T i t)) (RegisterLoop.Decision.initial base depth mem) z
@@ -346,17 +345,17 @@ theorem iteration_exec_retained (machine : Decides i t shrink T.degrees.tail) {n
       z.regs (RegisterLoop.bank (rowFlag T i t)) = choice.isSome.toNat ∧
       (∀ addr < low, z.mem addr = mem addr) ∧
       ∀ idx, choice = some idx →
-        IterationRetained T v r shapes z.mem (paths idx) N (M idx) c raw := by
+        IterationRetained T v r z.mem (paths idx) N (M idx) c := by
   intro choice
   obtain ⟨cost, used, final, trace, ticks, _, preserved, retained⟩ :=
     chain T v e machine decision shapes w low mem c raw base mem schedule start fit fun _ _ => rfl
-  have table : Fits w (base + rowSize T i t * depth) := by
+  have table : 0 < depth → Fits w (base + rowSize T i t * depth) := by
     cases depth with
-    | zero => simpa only [Nat.mul_zero, Nat.add_zero] using space
+    | zero => exact fun pos => absurd pos (Nat.lt_irrefl 0)
     | succ k =>
-      exact schedule.1.limits.writer.of_le ((rows_end T k schedule).trans
+      exact fun _ => schedule.1.limits.writer.of_le ((rows_end T k schedule).trans
         (schedule.1.below.trans (FrameLayout.base_le_frontier _ T)))
-  obtain ⟨z, run, image, bit⟩ := RegisterLoop.Decision.exec_of_budget trace ticks table
+  obtain ⟨z, run, image, bit⟩ := RegisterLoop.Decision.exec_of_budget_of_pos trace ticks table
   exact ⟨z, run, bit, fun addr ha => (congrFun image addr).trans (preserved addr ha),
     image.symm ▸ retained⟩
 
