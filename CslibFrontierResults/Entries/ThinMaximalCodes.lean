@@ -91,7 +91,8 @@ register_result "thin-maximal-circular-decodable-codes" where
   scope := "Theorem 10.1(e) and (f) for thin languages over a finite alphabet (the source \
     assumes at least two letters, p. 522), with thinness unfolded and 𝓛-maximality, \
     𝓛_circular and 𝓛_rdecodable as in `finite-maximal-circular-decodable-codes`. The \
-    converse directions are Lemma 10.1. The forward directions reuse the finite-case \
-    argument: a thin code that is not maximal is not complete (Theorem 10.1(b) for thin \
-    codes, `thin-maximal-codes`), so a nonempty unbordered word that is no factor of a \
-    message can be added, keeping circularity and turning delay `d` into delay `d + |y|`."
+    converse directions are Lemma 10.1. The forward directions are an original proof \
+    assembly reusing the finite-case argument: a thin code that is not maximal is not \
+    complete (Theorem 10.1(b) for thin codes, `thin-maximal-codes`), so a nonempty \
+    unbordered word that is no factor of a message can be added, keeping circularity and \
+    turning delay `d` into delay `d + |y|`."

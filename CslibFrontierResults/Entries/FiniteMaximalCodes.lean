@@ -92,7 +92,7 @@ register_result "finite-maximal-bifix-codes" where
     10.3(j) (a maximal bifix code is a maximal prefix or a maximal suffix code), the \
     completeness of maximal prefix and suffix codes, and the finite case of Theorem 10.1(b); \
     (d2) ⇒ (d3) is Lemma 10.1. (d) for thin languages over a finite alphabet: entry \
-    `thin-maximal-codes`."
+    `thin-maximal-bifix-codes`."
 
 register_result "finite-maximal-circular-decodable-codes" where
   title := "A finite language is maximal among circular (right decodable) codes iff it is a \
@@ -134,4 +134,4 @@ register_result "finite-maximal-circular-decodable-codes" where
     for finite codes: a finite code that is not maximal is not complete, so a nonempty \
     unbordered word `y` that is no factor of a message can be added; this keeps circularity \
     and turns delay `d` into delay `d + |y|`. (e) and (f) for thin languages over a finite \
-    alphabet: entry `thin-maximal-codes`."
+    alphabet: entry `thin-maximal-circular-decodable-codes`."
