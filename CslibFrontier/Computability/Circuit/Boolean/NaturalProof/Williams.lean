@@ -13,7 +13,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.Complexity.Classes.EXP
 public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 
-import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Generator
+import CslibFrontier.Crypto.Computational.GGM.Circuit
 import CslibFrontier.Computability.Circuit.Boolean.PPoly.Closure
 import CslibFrontier.Computability.Circuit.Boolean.SuccinctVerifier.PaddedTable
 import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
@@ -54,12 +54,14 @@ advice are supplied per input length (`Cslib.Complexity.PWithAdvice`), which lie
 (`P/poly`-constructivity without largeness) would make the right-hand side unconditionally true by
 hardwiring a single Shannon-hard truth table per length.
 
-Combined with the Razborov–Rudich natural proofs barrier (`not_isUseful_PPoly_of_isNatural`,
-`not_isUseful_PPoly_of_isNatural_of_generator`), this shows that **largeness** is the property
-that must be avoided under standard cryptographic assumptions: whenever exponentially secure
-polynomial-size keyed function families (or subexponentially secure polynomial-size
-length-doubling pseudorandom generators) exist, every `P/O(log N)`-constructive property useful
-against `P/poly` fails `IsLarge` and `IsNatural PPoly`.
+Combined with the Razborov-Rudich natural proofs barrier (`not_secure_truthTableGenerator`,
+`Crypto.GGM.isExponentiallySecure_booleanFamily`), this shows that **largeness** (even infinitely
+often) is the property that must be avoided under standard cryptographic assumptions: whenever
+exponentially secure polynomial-size keyed function families (or subexponentially secure
+polynomial-size length-doubling pseudorandom generators) exist, every `P/O(log N)`-constructive
+property useful against `P/poly` fails infinitely-often largeness
+(`¬ ∃ k, ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (C n).ncard`), and in particular fails
+`IsLarge` and `IsNatural PPoly`.
 
 ## Model and scope notes
 
@@ -78,6 +80,15 @@ against `P/poly` fails `IsLarge` and `IsNatural PPoly`.
   are equivalent because the forward direction constructs an `a.e.`-useful property; the standalone
   converse `not_NEXP_subset_PPolyOn_of_useful_PWithAdvice_log` takes the stronger `a.e.`-exclusion
   hypothesis `IsUseful PPoly C`.
+* **Largeness convention (`∀ᶠ n` vs. `∃ᶠ n`):** `NaturalProof.IsLarge C` requires almost-everywhere
+  density (`∃ c, ∀ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (c * n) * (C n).ncard`). Thus `¬ IsLarge C` alone
+  still permits density `2 ^ (-O(n))` (or even `≥ 1 / 2`) infinitely often, and for an existential
+  i.o.-nonempty property `¬ IsLarge C ∧ ¬ IsNatural PPoly C` holds unconditionally by parity
+  thinning (cf. `not_NEXP_subset_TC0_iff_exists_useful_nonLarge` in `WilliamsLowDepth.lean`).
+  Because `IsExponentiallySecure`, `IsSubexponentiallySecure`, and `IsUseful PPoly C` hold
+  almost everywhere (`∀ᶠ n`), the cryptographic corollaries below rule out **infinitely-often
+  largeness** (`¬ ∃ k, ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (C n).ncard`), which cannot be
+  obtained by parity thinning and implies both `¬ IsLarge C` and `¬ IsNatural PPoly C`.
 * This module formalizes the `P/poly` instantiation of [Williams2016, Theorem 1.1] together with
   shared `E`-slice `P/1`-constructivity and singleton non-largeness lemmas reused by
   `CslibFrontier.Computability.Circuit.Boolean.NaturalProof.WilliamsLowDepth`.
@@ -99,11 +110,12 @@ against `P/poly` fails `IsLarge` and `IsNatural PPoly`.
   `Cslib.Circuits.Boolean.not_isLarge_of_useful_PWithAdvice_log_of_generator`:
   under exponentially secure polynomial-size keyed function families (or a subexponentially
   secure length-doubling PRG), every `P/O(log N)`-constructive property useful against `P/poly`
-  fails largeness and `P/poly`-naturality.
+  fails infinitely-often largeness, `IsLarge`, and `IsNatural PPoly`.
 * `Cslib.Circuits.Boolean.exists_useful_constructive_not_isLarge_of_not_NEXP_subset_PPolyOn`:
-  combining Williams's theorem with Razborov–Rudich, `NEXP ⊄ P/poly` plus a subexponentially
+  combining Williams's theorem with Razborov-Rudich, `NEXP ⊄ P/poly` plus a subexponentially
   secure PRG yields a `P/O(log N)`-constructive (hence `P/poly`-constructive) property useful
-  against `P/poly` that is not large.
+  against `P/poly` that is not even infinitely-often large (and hence not `IsLarge` or
+  `IsNatural PPoly`).
 
 ## References
 
@@ -595,10 +607,12 @@ theorem not_NEXP_subset_PPolyOn_iff_exists_useful_PWithAdvice_log :
     fun ⟨_, hne, huseful, _, hcons⟩ =>
       not_NEXP_subset_PPolyOn_of_useful_PWithAdvice_log hne huseful hcons⟩
 
-/-- **Necessity of avoiding largeness** (keyed-family form, combining [Williams2016] with
-[RazborovRudich1997]): if an exponentially secure keyed family of polynomial-size Boolean functions
-exists, then no `P/O(log N)`-constructive property useful against `P/poly` is large (or
-`P/poly`-natural). -/
+/-- **Necessity of avoiding even infinitely-often largeness** (keyed-family form, combining
+[Williams2016] with [RazborovRudich1997]): if an exponentially secure keyed family of
+polynomial-size Boolean functions exists, then no `P/O(log N)`-constructive property useful
+against `P/poly` has density at least `2 ^ (-k * n)` infinitely often
+(`¬ ∃ k, ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (C n).ncard`), and in particular it fails
+almost-everywhere largeness (`IsLarge C`, which requires `∀ᶠ n` density) and `IsNatural PPoly C`. -/
 theorem not_isLarge_of_useful_PWithAdvice_log
     {Key : ℕ → Type*} [∀ n, Fintype (Key n)] [∀ n, Nonempty (Key n)]
     {F : ∀ n, Key n → BooleanFunction n} {s : ℕ → ℕ}
@@ -608,17 +622,38 @@ theorem not_isLarge_of_useful_PWithAdvice_log
     {C : ∀ n, Set (BooleanFunction n)} (huseful : IsUseful PPoly C) {c : ℕ}
     (hcons : (truthTableLanguage C : Set (List Bool)) ∈
       Complexity.PWithAdvice (fun N => c * (Nat.log 2 N + 1))) :
-    ¬ IsLarge C ∧ ¬ IsNatural PPoly C :=
-  ⟨fun hlarge => not_isUseful_PPoly_of_isNatural hs hF hsecure
-      ⟨C, fun _ => le_rfl, hlarge, PWithAdvice_subset_PPoly (by fun_prop) hcons⟩ huseful,
-    fun hnat => not_isUseful_PPoly_of_isNatural hs hF hsecure hnat huseful⟩
+    (¬ ∃ k : ℕ, ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (C n).ncard) ∧
+    ¬ IsLarge C ∧
+    ¬ IsNatural PPoly C := by
+  have hnotIO : ¬ ∃ k : ℕ, ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (C n).ncard := by
+    rintro ⟨a, ha⟩
+    obtain ⟨b, hb⟩ := exists_complexity_truthTableTest_le
+      (PWithAdvice_subset_PPoly (by fun_prop) hcons)
+    obtain ⟨n, hlarge, hno, hn1, hsec⟩ :=
+      (ha.and_eventually ((isUseful_PPoly_iff.1 huseful s hs).and
+        ((eventually_ge_atTop 1).and (hsecure (a + b + 1))))).exists
+    refine not_secure_truthTableGenerator
+      ((hb n hn1).trans (Nat.pow_le_pow_right two_pos (by nlinarith))) hno (hF n) ?_ hsec
+    have hcard_pos : 0 < (C n).ncard := by
+      by_contra h0
+      simp only [not_lt, Nat.le_zero] at h0
+      rw [h0, Nat.mul_zero] at hlarge
+      exact (Nat.two_pow_pos _).not_ge hlarge
+    have hlt_nat : 2 ^ 2 ^ n < 2 ^ ((a + b + 1) * n) * (C n).ncard :=
+      hlarge.trans_lt (Nat.mul_lt_mul_of_pos_right
+        (Nat.pow_lt_pow_right one_lt_two (by nlinarith)) hcard_pos)
+    rw [NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat,
+      lt_div_iff₀ (by positivity), inv_mul_lt_iff₀ (by positivity)]
+    exact_mod_cast hlt_nat
+  have hnotLarge : ¬ IsLarge C := fun ⟨k, hk⟩ => hnotIO ⟨k, hk.frequently⟩
+  exact ⟨hnotIO, hnotLarge, fun ⟨_, hDC, hlarge, _⟩ => hnotLarge (hlarge.mono hDC)⟩
 
-/-- **Necessity of avoiding largeness** (PRG form, combining [Williams2016] with
-[RazborovRudich1997] and [GGM1986]): if a subexponentially secure family of length-doubling
+/-- **Necessity of avoiding even infinitely-often largeness** (PRG form, combining [Williams2016]
+with [RazborovRudich1997] and [GGM1986]): if a subexponentially secure family of length-doubling
 generators of polynomial circuit size exists (`Crypto.PRG.IsSubexponentiallySecure G d`;
 non-vacuous only for `2 ≤ d`, since `d ≤ 1` is unsatisfiable by
 `Crypto.PRG.not_isSubexponentiallySecure_of_le_one`), then no `P/O(log N)`-constructive property
-useful against `P/poly` is large (or `P/poly`-natural). -/
+useful against `P/poly` is infinitely-often large, `IsLarge`, or `IsNatural PPoly`. -/
 theorem not_isLarge_of_useful_PWithAdvice_log_of_generator
     {G : ∀ k, Crypto.PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
     (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))
@@ -626,18 +661,26 @@ theorem not_isLarge_of_useful_PWithAdvice_log_of_generator
     {C : ∀ n, Set (BooleanFunction n)} (huseful : IsUseful PPoly C) {c : ℕ}
     (hcons : (truthTableLanguage C : Set (List Bool)) ∈
       Complexity.PWithAdvice (fun N => c * (Nat.log 2 N + 1))) :
-    ¬ IsLarge C ∧ ¬ IsNatural PPoly C :=
-  ⟨fun hlarge => not_isUseful_PPoly_of_isNatural_of_generator hsize hG
-      ⟨C, fun _ => le_rfl, hlarge, PWithAdvice_subset_PPoly (by fun_prop) hcons⟩ huseful,
-    fun hnat => not_isUseful_PPoly_of_isNatural_of_generator hsize hG hnat huseful⟩
+    (¬ ∃ k : ℕ, ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (C n).ncard) ∧
+    ¬ IsLarge C ∧
+    ¬ IsNatural PPoly C := by
+  have hkey : PolynomiallyBounded fun n => (n + 1) ^ (2 * d + 1) := by fun_prop
+  have hcomp := hsize.comp hkey
+  exact not_isLarge_of_useful_PWithAdvice_log (s := fun n =>
+      n * (complexity interpretation ⇑(G ((n + 1) ^ (2 * d + 1))) + 4 * (n + 1) ^ (2 * d + 1)) + 2)
+    (by fun_prop) (fun n => Crypto.GGM.complexity_booleanFamily_le _ n)
+    (Crypto.GGM.isExponentiallySecure_booleanFamily hsize hG) huseful hcons
 
-/-- **Constructivity and usefulness hold while largeness must fail**: under `NEXP ⊄ P/poly` and a
-subexponentially secure polynomial-size length-doubling PRG
+/-- **Constructivity and usefulness hold while even infinitely-often largeness must fail**: under
+`NEXP ⊄ P/poly` and a subexponentially secure polynomial-size length-doubling PRG
 (`Crypto.PRG.IsSubexponentiallySecure G d`; non-vacuous only for `2 ≤ d` by
 `Crypto.PRG.not_isSubexponentiallySecure_of_le_one`), there exists an infinitely-often nonempty
 property `C` that is useful against `P/poly` and `P/O(log N)`-constructive (hence
-`P/poly`-constructive), yet fails `IsLarge` and `IsNatural PPoly` [Williams2016],
-[RazborovRudich1997]. -/
+`P/poly`-constructive), yet fails infinitely-often largeness
+(`¬ ∃ k, ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (C n).ncard`) as well as `IsLarge` and
+`IsNatural PPoly` [Williams2016], [RazborovRudich1997]. Unlike `¬ IsLarge` alone (which holds
+unconditionally for an existential i.o.-nonempty property by parity thinning), excluding
+infinitely-often largeness genuinely relies on the cryptographic hypothesis. -/
 theorem exists_useful_constructive_not_isLarge_of_not_NEXP_subset_PPolyOn
     {G : ∀ k, Crypto.PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
     (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))
@@ -649,12 +692,13 @@ theorem exists_useful_constructive_not_isLarge_of_not_NEXP_subset_PPolyOn
       (∃ c : ℕ, (truthTableLanguage C : Set (List Bool)) ∈
         Complexity.PWithAdvice (fun N => c * (Nat.log 2 N + 1))) ∧
       truthTableLanguage C ∈ PPoly ∧
+      (¬ ∃ k : ℕ, ∃ᶠ n in atTop, 2 ^ 2 ^ n ≤ 2 ^ (k * n) * (C n).ncard) ∧
       ¬ IsLarge C ∧
       ¬ IsNatural PPoly C :=
   let ⟨C, hne, huseful, c, hcons⟩ := exists_useful_PWithAdvice_log_of_not_NEXP_subset_PPolyOn hNEXP
-  let ⟨hnotLarge, hnotNat⟩ :=
+  let ⟨hnotIO, hnotLarge, hnotNat⟩ :=
     not_isLarge_of_useful_PWithAdvice_log_of_generator hsize hG huseful hcons
   ⟨C, hne, huseful, ⟨c, hcons⟩, PWithAdvice_subset_PPoly (by fun_prop) hcons,
-    hnotLarge, hnotNat⟩
+    hnotIO, hnotLarge, hnotNat⟩
 
 end Cslib.Circuits.Boolean
