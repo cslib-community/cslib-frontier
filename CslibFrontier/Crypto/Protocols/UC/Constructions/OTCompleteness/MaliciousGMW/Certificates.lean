@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.SimStep
 import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Certificates for `fAuthGMW`-Hybrid Malicious GMW, `fsfe`, and Simulator
@@ -46,6 +47,8 @@ claimed.
 * `Cslib.Crypto.Protocols.UC.gmwAuthComposeNetPort`: unrouted network word port for
   `maliciousGMWAuthProtocol`
   (`WordPort.sum (WordPort.ofDecoder Decoder.unit Decoder.unit) (authGMWIdealNetPort n)`).
+* `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybridCert`: strict-PPT certificate for
+  `maliciousGMWAuthHybrid n wIn wOut C`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthBoundedProtocol`: `compose (maliciousGMWAuthHybrid
   n wIn wOut C) (fAuthGMWBounded n (gmwCapVal n wIn wOut C)).toProtocol`.
 
@@ -56,6 +59,7 @@ claimed.
 * `Cslib.Crypto.Protocols.UC.fAuthGMWBounded_isPPT`: strict-PPT certificate for
   `fAuthGMWBounded n M` at fixed `(n, M)`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthHybrid_isPPT`,
+  `Cslib.Crypto.Protocols.UC.length_maliciousGMWAuthHybridCert_enc_le`,
   `Cslib.Crypto.Protocols.UC.maliciousGMWAuthBoundedProtocol_isPPT`: strict-PPT certificates for
   the hybrid and composed GMW protocols at fixed `(n, wIn, wOut, C)`.
 * `Cslib.Crypto.Protocols.UC.maliciousGMWAuthSim_isPPT`,
@@ -101,7 +105,7 @@ private theorem finite_sfeState (n wIn : ℕ) : Finite (SFEState n (BitString wI
 private noncomputable def mkFiniteIdealCert {n : ℕ} {In Out BackQ BackR : Type}
     {F : IdealFunctionality n In Out BackQ BackR} [Finite F.State] [Nonempty F.State]
     {party : WordPort (Fin n × In) (Option Out)} {back : WordPort BackQ BackR}
-    (s₀ : F.State) (hinit : ∀ κ C, F.init κ C = pure s₀)
+    (s₀ : Finset (Fin n) → F.State) (hinit : ∀ κ C, F.init κ C = pure (s₀ C))
     (hIn : IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
       (IdealFunctionality.wordStep party (WordCodec.ofDecoder (Decoder.finite F.State))
         fun q => F.onInput q.1 q.2))
@@ -111,7 +115,9 @@ private noncomputable def mkFiniteIdealCert {n : ℕ} {In Out BackQ BackR : Type
     F.PPTCertificate party back :=
   let dec := Decoder.finite F.State
   { stateCodec := WordCodec.ofDecoder dec
-    init := (ComputableInPolyTime.const ((WordCodec.ofDecoder dec).enc s₀)).isPPTOn.congr fun p =>
+    init := ((ComputableInPolyTime.of_finite
+      (encIn := encFinite (Finset (Fin n))) (encOut := encBits)
+      fun C => (WordCodec.ofDecoder dec).enc (s₀ C)).comp (.snd _ _)).isPPTOn.congr fun p =>
       by simp [hinit p.1 p.2]
     onInput := hIn
     onBackdoor := hBk
@@ -135,7 +141,7 @@ private noncomputable def fsfeCircuitPPTCertificate (n wIn wOut : ℕ) [NeZero n
   have : Nonempty (fsfe (MPC.circuitFunctionality n wIn wOut C)).State := ⟨{}⟩
   have : Finite (SFEInput (BitString wIn)) := finite_sfeInput wIn
   have : Finite (SFEBackdoor n) := finite_sfeBackdoor n
-  mkFiniteIdealCert {} (fun _ _ => rfl)
+  mkFiniteIdealCert (fun _ => {}) (fun _ _ => rfl)
     (wordStep_pure_of_narrow_isPPT (sfePartyPort n wIn wOut) id id
       (fun q s => SFEState.input (MPC.circuitFunctionality n wIn wOut C) q.1 q.2 s)
       (sfePartyPort n wIn wOut).queryDecoder.computableInPolyTime fun _ _ => rfl)
@@ -174,7 +180,7 @@ private noncomputable def fAuthGMWBoundedPPTCertificate (n M : ℕ) [NeZero n] :
     (fAuthGMWBounded n M).PPTCertificate (authGMWPartyPort n) (authGMWBackPort n) :=
   have : Finite (fAuthGMWBounded n M).State := finite_boundedAuthState n M
   have : Nonempty (fAuthGMWBounded n M).State := ⟨{}⟩
-  mkFiniteIdealCert {} (fun _ _ => rfl)
+  mkFiniteIdealCert (fun C => { canAbort := decide C.Nonempty }) (fun _ _ => rfl)
     (fAuthGMWBounded_onInput_isPPT n M) (fAuthGMWBounded_onBackdoor_isPPT n M)
 
 /-- `fAuthGMWBounded n M` is uniform strict PPT over `authGMWPartyPort n` and
@@ -201,7 +207,10 @@ private theorem fAuthGMWBounded_routed_isReplyBounded (n M : ℕ) [NeZero n] :
 /-! ### Strict-PPT certificates for `maliciousGMWAuthHybrid` and `maliciousGMWAuthBoundedProtocol`
 -/
 
-private noncomputable def maliciousGMWAuthHybridCert (n wIn wOut : ℕ) [NeZero n]
+/-- Uniform strict-PPT certificate for `maliciousGMWAuthHybrid n wIn wOut C` over
+`(sfePartyPort n wIn wOut, WordPort.ofDecoder Decoder.unit Decoder.unit, authGMWPartyPort n)` at
+fixed `(n, wIn, wOut, C)` (`[NeZero n]`). -/
+noncomputable def maliciousGMWAuthHybridCert (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     PPTCertificate (maliciousGMWAuthHybrid n wIn wOut C)
       (WordInterface.net (authGMWPartyPort n))
@@ -218,6 +227,15 @@ private noncomputable def maliciousGMWAuthHybridCert (n wIn wOut : ℕ) [NeZero 
     obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp h
     exact (length_encFinite_lt (α := Fin n → Bool) _).le.trans (Nat.le_add_left _ _)
 
+/-- Every encoded state of `maliciousGMWAuthHybridCert` has length at most
+`Nat.card (Fin n → Bool)`. -/
+theorem length_maliciousGMWAuthHybridCert_enc_le (n wIn wOut : ℕ) [NeZero n]
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut))
+    (κ : ℕ) (Cset : Finset (Fin n)) (st : Fin n → Bool) :
+    (((maliciousGMWAuthHybridCert n wIn wOut C).codec κ Cset).enc st).length ≤
+      Nat.card (Fin n → Bool) :=
+  (length_encFinite_lt (α := Fin n → Bool) st).le
+
 /-- `maliciousGMWAuthHybrid n wIn wOut C` is uniform strict PPT over `sfePartyPort n wIn wOut`,
 `WordPort.ofDecoder Decoder.unit Decoder.unit`, and `authGMWPartyPort n` at fixed
 `(n, wIn, wOut, C)` (`[NeZero n]`), in the static-corruption, pull-based word model (`#1212` /
@@ -230,6 +248,13 @@ theorem maliciousGMWAuthHybrid_isPPT (n wIn wOut : ℕ) [NeZero n]
       (sfePartyPort n wIn wOut) (WordPort.ofDecoder Decoder.unit Decoder.unit)
       (authGMWPartyPort n) :=
   ⟨maliciousGMWAuthHybridCert n wIn wOut C⟩
+
+/-- The state growth of `maliciousGMWAuthHybridCert n wIn wOut C` is the constant
+`Nat.card (Fin n → Bool)`; in particular it does not depend on the reply bound. -/
+theorem growth_maliciousGMWAuthHybridCert (n wIn wOut : ℕ) [NeZero n]
+    (C : Circuit Boolean.signature (n * wIn) (n * wOut)) (p : PPTParam n) (w : List Bool) :
+    (maliciousGMWAuthHybridCert n wIn wOut C).growth p w = Nat.card (Fin n → Bool) := by
+  rfl
 
 /-- `Machine.IsReplyBounded` (existential `PolyBounded` reply-length bound in
 `(encPPTParam n p).length`, witnessed by a constant at fixed `wOut`) for
@@ -310,8 +335,12 @@ private noncomputable def maliciousGMWAuthSimCert (n wIn wOut : ℕ) [NeZero n]
   have : Finite (BoundedAuthState n M) := finite_boundedAuthState n M
   have : Nonempty (BoundedAuthState n M) := ⟨{}⟩
   { codec _ _ := WordCodec.ofDecoder (Decoder.finite (BoundedAuthState n M))
-    init := (ComputableInPolyTime.const
-      ((WordCodec.ofDecoder (Decoder.finite (BoundedAuthState n M))).enc {})).isPPTOn
+    init :=
+      have hC : ComputableInPolyTime (fun p : PPTParam n => p.corrupted)
+          (encPPTParam n) (encFinite (Finset (Fin n))) := by realize_ppt
+      ((ComputableInPolyTime.of_finite (encIn := encFinite (Finset (Fin n))) (encOut := encBits)
+        fun Cset => (WordCodec.ofDecoder (Decoder.finite (BoundedAuthState n M))).enc
+          { canAbort := decide Cset.Nonempty }).comp hC).isPPTOn
     handle := maliciousGMWAuthSim_handle_isOraclePPT n wIn wOut C
     normalize := WordCodec.computable_normalize_ofDecoder (Decoder.finite (BoundedAuthState n M))
     growth _ _ := Nat.card (BoundedAuthState n M)
