@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Time
 public import CslibFrontier.DataStructure.WordRAM.AddressSpace.Randomized.ObliviousSequence
 public import Mathlib.Data.Nat.BitIndices
+import CslibFrontier.Computability.Program.MapComp
 import CslibFrontier.Computability.WordRAM.AddressSpace.RandomizedRename
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
 import CslibFrontier.Computability.WordRAM.FourRussians.AlgoCorollaries
@@ -458,11 +459,8 @@ private theorem codeExecPeak_capMixedCode {r w bound : ℕ}
     CodeExecPeak w (FourRussians.AddressSpace.capMixedCode 0 w
       (c.mapSimulates (popcountFamily.uncapWidthSim (fun _ => 0) id monotone_const monotone_id)))
       x post bound := by
-  have hcomp {α β γ τ : Type} (g : β → γ) (f : α → β) (p : Cslib.Program.Code α τ) :
-      (p.map f id).map g id = p.map (g ∘ f) id := by
-    induction p <;> simp only [Cslib.Program.Code.map, Function.comp_apply, id_eq, *]
   dsimp only [FourRussians.AddressSpace.capMixedCode, Code.mapSimulates]
-  rw [hcomp]
+  rw [Cslib.Program.Code.map_map, Function.id_comp]
   refine (h.map (σ₂ := FullSig) (B' := LogBasis (some 0) (some w)) _ id id id
     (fun _ => rfl) (fun _ _ => rfl) (fun o _ _ he => ?_) (fun _ _ => Iff.rfl)).mono
     (fun _ _ ⟨_, _, hp, rfl, rfl⟩ => hp) le_rfl

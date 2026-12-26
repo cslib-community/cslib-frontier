@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace
 public import CslibFrontier.DataStructure.StateTransition
+import CslibFrontier.DataStructure.StateTransition.OfFn
 
 /-!
 # Multi-port address-space store as a state-transition specification
@@ -195,25 +196,17 @@ section Laws
 
 variable [DecidableEq ι] {σ σ₁ σ₂ : AddressSpaceSig ι} {α β : Type}
 
-private theorem runClient_width (w : ℕ) (p : Prog σ α) (s : AddressSpaceStore ι) :
-    (spec σ w).runClient s p = (spec σ 0).runClient s p := by
-  induction p generalizing s with
-  | pure _ => rfl
-  | liftBind o cont ih =>
-    exact congrArg
-      (fun ((a, s', os) : α × AddressSpaceStore ι × List (Op σ)) => (a, s', o :: os))
-      (ih (step s o).2 (step s o).1)
-
 /-- The result returned by running `p` under `spec σ w` does not depend on `w`. -/
 theorem clientResult_width (w : ℕ) (p : Prog σ α) (s : AddressSpaceStore ι) :
     (spec σ w).clientResult s p = (spec σ 0).clientResult s p :=
-  congrArg Prod.fst (runClient_width w p s)
+  congrArg Prod.fst
+    (StateTransitionSpec.runClient_ofFn_valid (step (σ := σ)) (valid w) (valid 0) s p)
 
 /-- The final store reached by running `p` under `spec σ w` does not depend on `w`. -/
 theorem clientState_width (w : ℕ) (p : Prog σ α) (s : AddressSpaceStore ι) :
     (spec σ w).clientState s p = (spec σ 0).clientState s p :=
   congrArg (fun ((_, s', _) : α × AddressSpaceStore ι × List (Op σ)) => s')
-    (runClient_width w p s)
+    (StateTransitionSpec.runClient_ofFn_valid (step (σ := σ)) (valid w) (valid 0) s p)
 
 /-- Admissibility of a sequential client splits at the first program's reply and final store. -/
 theorem validHistory_bind (w : ℕ) (p : Prog σ α) (q : α → Prog σ β) (s : AddressSpaceStore ι) :
@@ -307,6 +300,31 @@ theorem peak_weaken (hσ : σ₁ ≤ σ₂) (p : Prog σ₁ α) (s : AddressSpac
   | liftBind o _ ih => cases o <;> exact congrArg (max _) (ih _ _)
 
 end Laws
+
+-- Boundary witness: width-free `step` vs. `valid` for cell-width-0 write and `w = 0` grow/shrink.
+private example :
+    let σ : AddressSpaceSig Unit := fun _ => .readWrite .full
+    let sEmpty : AddressSpaceStore Unit := fun _ => ⟨0, 0, fun _ => 0⟩
+    let sOne : AddressSpaceStore Unit := fun _ => ⟨0, 1, fun _ => 0⟩
+    ¬valid (σ := σ) 1 sOne (.write () rfl 0 1) ∧
+    (step (σ := σ) sOne (.write () rfl 0 1)).1 () = sOne () ∧
+    ¬valid (σ := σ) 0 sEmpty (.grow () rfl) ∧
+    ((step (σ := σ) sEmpty (.grow () rfl)).1 ()).frontier = 1 ∧
+    ((step (σ := σ) sEmpty (.grow () rfl)).1 ()).mem 0 = 0 ∧
+    (step (σ := σ) sEmpty (.grow () rfl)).2 = 0 ∧
+    valid (σ := σ) 0 sOne (.shrink () rfl) ∧
+    ((step (σ := σ) sOne (.shrink () rfl)).1 ()).frontier = 0 ∧
+    ¬valid (σ := σ) 0 sEmpty (.shrink () rfl) ∧
+    (step (σ := σ) sEmpty (.shrink () rfl)).1 () = sEmpty () := by
+  intro _ sEmpty sOne
+  have hnf : ¬Fits 0 1 := show ¬(1 < 2 ^ 0) by decide
+  have h10 : ¬(1 ≤ 0) := Nat.not_succ_le_zero 0
+  have h11 : 1 ≤ 1 := Nat.le_refl 1
+  refine ⟨fun h => hnf (And.right h), ?_, hnf, ?_, ?_, rfl, h11, ?_, h10, ?_⟩
+  all_goals simp only [step, sEmpty, sOne, Function.update_self,
+    Cslib.WordRAM.AddressSpace.write?, Cslib.WordRAM.AddressSpace.push?,
+    Cslib.WordRAM.AddressSpace.pop?, hnf, Cslib.WordRAM.fits_zero, h10, h11,
+    and_false, ↓reduceIte, Option.getD_some, Option.getD_none, Nat.zero_add, Nat.sub_self]
 
 end Cslib.DataStructure.WordRAM.AddressSpace.Store
 
