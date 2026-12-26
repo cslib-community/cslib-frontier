@@ -14,7 +14,6 @@ public import Mathlib.Data.List.Chain
 import CslibFrontier.Foundations.Data.List.FlatMapRange
 import CslibFrontier.Foundations.Data.List.IdxOf
 import CslibFrontier.Foundations.Data.List.NodupFlatMap
-import Mathlib.Data.List.GetD
 
 /-!
 # Enumerating the tuples of bounded weight

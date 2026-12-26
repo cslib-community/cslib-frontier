@@ -60,7 +60,8 @@ abbrev payloadOrder : List (ℕ × ℕ) := FrameVectors.bitList 12 11
 
 /-- The encoder of a frame with `L` harmonics and the values `b 0, …, b (L + 2)`. The number that
 the encoder of the standard computes from the frequency is the number of its pitch code `b 0`, by
-`harmonicCount_decodePitch_of_div_eq`. -/
+`harmonicCount_decodePitch_of_div_eq`, if the period is at least 19.5 samples. The shortest period
+in the standard is 19.875 samples. -/
 def encodeFrame (L : ℕ) (b : ℕ → ℕ) : List Bool :=
   interleave (encodeVectors (.ofList payloadOrder (packBits L b)))
 
