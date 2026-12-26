@@ -19,8 +19,6 @@ low-fan-in submodule outside `QueryCount` and `QueryCount.Support`.
 ## Main results
 
 * `Cslib.OracleComp.QueriesSatisfy.and`: conjunction of two query predicates along a program.
-* `Cslib.OracleComp.QueriesSatisfy.of_bind`: destructuring `QueriesSatisfy p (m >>= g)` on `m` and
-  its supported continuations.
 * `Cslib.OracleComp.QueriesSatisfy.bind_iff`: characterization of `QueriesSatisfy p (m >>= g)`.
 -/
 
@@ -43,11 +41,11 @@ theorem and {p q : ι → Prop} {program : OracleComp spec α}
     rw [liftBind_iff] at hp hq ⊢
     exact ⟨⟨hp.1, hq.1⟩, fun r => ih r (hp.2 r) (hq.2 r)⟩
 
-/-- If every call of `m >>= g` satisfies `p`, then every call of `m` satisfies `p` and every
-continuation `g a` for `a ∈ m.support` satisfies `p`. -/
-theorem of_bind {p : ι → Prop} {m : OracleComp spec α} {g : α → OracleComp spec β}
-    (h : QueriesSatisfy p (m >>= g)) :
-    QueriesSatisfy p m ∧ ∀ a ∈ m.support, QueriesSatisfy p (g a) := by
+/-- `m >>= g` satisfies `p` on every call iff `m` satisfies `p` and every continuation `g a` on
+`m.support` satisfies `p`. -/
+theorem bind_iff {p : ι → Prop} {m : OracleComp spec α} {g : α → OracleComp spec β} :
+    QueriesSatisfy p (m >>= g) ↔ QueriesSatisfy p m ∧ ∀ a ∈ m.support, QueriesSatisfy p (g a) := by
+  refine ⟨fun h => ?_, fun ⟨hm, hg⟩ => IsCostBounded.bind_on_support hm hg⟩
   induction m with
   | pure a => exact ⟨pure a, fun _ ha => by simpa [OracleComp.support] using ha ▸ h⟩
   | liftBind q cont ih =>
@@ -56,11 +54,5 @@ theorem of_bind {p : ι → Prop} {m : OracleComp spec α} {g : α → OracleCom
     obtain ⟨x, -, hxa⟩ := mem_supportWith_bind_iff.mp
       (show a ∈ (OracleComp.query q >>= cont).support from ha)
     exact (ih x (hstep.2 x)).2 a hxa
-
-/-- `m >>= g` satisfies `p` on every call iff `m` satisfies `p` and every continuation `g a` on
-`m.support` satisfies `p`. -/
-theorem bind_iff {p : ι → Prop} {m : OracleComp spec α} {g : α → OracleComp spec β} :
-    QueriesSatisfy p (m >>= g) ↔ QueriesSatisfy p m ∧ ∀ a ∈ m.support, QueriesSatisfy p (g a) :=
-  ⟨of_bind, fun ⟨hm, hg⟩ => IsCostBounded.bind_on_support hm hg⟩
 
 end Cslib.OracleComp.QueriesSatisfy

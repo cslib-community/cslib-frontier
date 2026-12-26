@@ -131,8 +131,8 @@ private theorem exists_maliciousGMWAuthHybrid_queryLen_le (n wIn wOut : ℕ) [Ne
   rw [wordHandle_canonical] at hqs
   dsimp only [ProbOracleComp.QueriesSatisfy] at hqs
   rw [OracleComp.queriesSatisfy_map_iff] at hqs
-  refine ProbOracleComp.queriesSatisfy_of_lowerWith_net (authGMWPartyPort n)
-    (length_authGMWPartyPort_reply_le n) _ (hqs.mono fun cw hcw => ?_)
+  refine ProbOracleComp.queriesSatisfy_of_lowerWith (WordInterface.net (authGMWPartyPort n))
+    (fun _ => length_authGMWPartyPort_reply_le n) _ (hqs.mono fun cw hcw => ?_)
   rcases cw with k | ⟨ch, w⟩
   · exact hcw
   · have hr : (iE.request q).length ≤ R_max :=

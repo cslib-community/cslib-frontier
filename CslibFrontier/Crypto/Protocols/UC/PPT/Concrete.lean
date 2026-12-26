@@ -72,7 +72,7 @@ in `(Z, draw)`, while `ConcreteWitness.of_pptBudget_runtime` and
   `Cslib.Crypto.Protocols.UC.PPTCertificate.exists_handle_activation_bounds`,
   `Cslib.ProbOracleComp.lowerWith_empty_eq_zero`,
   `Cslib.Crypto.Protocols.UC.PPTCertificate.exists_empty_handle_bounds`,
-  `Cslib.ProbOracleComp.queriesSatisfy_of_lowerWith_net`,
+  `Cslib.ProbOracleComp.queriesSatisfy_of_lowerWith`,
   `Cslib.Crypto.Protocols.UC.Machine.IsPPTFamily.replyCapOn_of_cost`,
   `Cslib.Crypto.Protocols.UC.isCostBounded_absorbAdversary_of_inv`: concrete `PPTCertificate`
   initialization and per-activation bounds, cost-bounded `ReplyCapOn` extraction, and
@@ -246,31 +246,31 @@ theorem PPTCertificate.exists_empty_handle_bounds {n : ℕ} {ιJ : Type} {J : ι
   exact ⟨(hrep _ hmem).1, (d.preserve p₀ (iJ.channel q, iJ.request q) s _ hmem).trans
     (Nat.add_le_add_left hgrow _)⟩
 
-/-- If lowering a `netSpec Q R` program at reply bound `Rsub` satisfies a query-word length bound
-`w.length ≤ bound`, and every typed reply of `port` encodes within `Rsub` bits, then every
-external query `q` of the unlowered program has `(port.query q).length ≤ bound`. -/
-theorem _root_.Cslib.ProbOracleComp.queriesSatisfy_of_lowerWith_net {Q R α : Type}
-    (port : WordPort Q R) {Rsub bound : ℕ} (hRsub : ∀ r, (port.reply r).length ≤ Rsub)
-    (prog : ProbOracleComp (netSpec Q R) α)
+/-- If lowering a typed `I`-program at reply bound `Rsub` satisfies a request-word length bound
+`cw.2.length ≤ bound`, and every typed reply of `iI` encodes within `Rsub` bits, then every
+external query `q` of the unlowered program has `(iI.request q).length ≤ bound`. -/
+theorem _root_.Cslib.ProbOracleComp.queriesSatisfy_of_lowerWith {ι α : Type} {I : ι → Type}
+    (iI : WordInterface I) {Rsub bound : ℕ} (hRsub : ∀ q r, (iI.reply q r).length ≤ Rsub)
+    (prog : ProbOracleComp I α)
     (h : OracleComp.QueriesSatisfy (Sum.elim (fun _ => True) fun cw => cw.2.length ≤ bound)
-      (ProbOracleComp.lowerWith (WordInterface.net port) Rsub prog)) :
-    ProbOracleComp.QueriesSatisfy (fun q => (port.query q).length ≤ bound) prog := by
+      (ProbOracleComp.lowerWith iI Rsub prog)) :
+    ProbOracleComp.QueriesSatisfy (fun q => (iI.request q).length ≤ bound) prog := by
   induction prog using ProbOracleComp.induction with
   | pure _ => exact .pure _
   | sample_bind j cont ih =>
     rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_sample] at h
     refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨trivial, fun u => ih u ?_⟩
-    exact (OracleComp.QueriesSatisfy.of_bind h).2 u (by simp [ProbOracleComp.support_sample])
+    exact (OracleComp.QueriesSatisfy.bind_iff.mp h).2 u (by simp [ProbOracleComp.support_sample])
   | query_bind q cont ih =>
     rw [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith,
       ProbOracleComp.simulate_query] at h
-    have hsplit := OracleComp.QueriesSatisfy.of_bind h
-    have hroot : (port.query q).length ≤ bound := by
+    have hsplit := OracleComp.QueriesSatisfy.bind_iff.mp h
+    have hroot : (iI.request q).length ≤ bound := by
       have hq := (OracleComp.queriesSatisfy_map_iff _ _).mp hsplit.1
       have hq' := (OracleComp.queriesSatisfy_map_iff _ _).mp hq
       exact (OracleComp.QueriesSatisfy.liftBind_iff.mp hq').1
     refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨hroot, fun r => ih r (hsplit.2 r ?_)⟩
-    exact WordInterface.mem_support_decodeReply_query (WordInterface.net port) q r (hRsub r) _
+    exact WordInterface.mem_support_decodeReply_query iI q r (hRsub q r) _
 
 /-- Any uniform strict-PPT UC machine family `M` satisfies `Computational.ReplyCapOn` against an
 environment `Z` whose total `WordInterface.requestCost` is bounded by a polynomial-time computable
