@@ -89,4 +89,5 @@ register_result "binary-extended-alternant-length-sixty-four" where
   scope := "The normalized code has all 64 elements of GF(64) as locators, including zero. \
     The ninth-power row lies in the roots of X^8 − X and adds at most three constraints, \
     giving dimension at least 36 at designed distance 12. The established alternant \
-    distance bound gives minimum distance at least 12."
+    distance bound gives minimum distance at least 12. The proof gives a bound on the \
+    rank of the check without constructing the expanded binary matrix."
