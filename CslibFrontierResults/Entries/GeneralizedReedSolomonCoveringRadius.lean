@@ -26,6 +26,10 @@ register_result "generalized-reed-solomon-covering-radius" where
   corollaries := [Cslib.Code.exists_mem_generalizedReedSolomon_hammingDist_le]
   review := .recorded
   scope := "For distinct locators and nonzero weights, increasing k below the length strictly \
-    enlarges the code. The weighted evaluation of X^k has distance at least n − k from every \
-    codeword, while interpolation makes every ambient word lie within distance n − k. This is \
-    Roth's d − 1 on his parameter range."
+    enlarges the code. The new dimension k + 1 and distance n − k follow from \
+    finrank_generalizedReedSolomon, minDist_generalizedReedSolomon, finrank_reedSolomon, and \
+    minDist_reedSolomon. The weighted evaluation of X^k has distance at least n − k from every \
+    codeword, and interpolation attains the upper bound n − k on distance to the code. This \
+    specializes to Roth's finite field, nonzero locators and 1 < k < n, where n − k = d − 1. \
+    Lean allows the zero locator, arbitrary fields and all k in the radius formula. For k at \
+    or above the length the radius is zero."
