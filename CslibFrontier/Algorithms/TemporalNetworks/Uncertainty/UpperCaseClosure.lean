@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseReduction
-import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import CslibFrontier.Algorithms.ShortestPaths.BoundedSearch
+import Mathlib.Data.Set.Finite.Range
 
 /-!
 # Dynamic controllability by reducing away upper-case edges
@@ -27,22 +28,26 @@ source's algorithm.
 * `STNU.LowerOrdinaryEdge`: the generated edges and the lower-case edges, the LO-graph of the
   closure in the source.
 * `STNU.IsLowerConsistent`: they have no negative loop.
+* `STNU.shorten`: one round for a link, with the distances that its search has found
+  (`STNU.IsClosing`).
+* `STNU.ReducedAt`, `STNU.Finished`: the rules for one link are closed, and stay so.
 
 ## Main results
 
 * `STNU.isDynamicallyControllable_iff_isLowerConsistent`: the characterization.
 * `STNU.IsLowerConsistent.exists_isReduced`: without negative loops, some matrix of generated edges
   is closed under the rules.
+* `STNU.IsClosing.reducedAt_shorten`: after a round for a link, its rules are closed.
 
 ## Proof
 
 A round for a link `k` finds the shortest edges into its end that the rules give, by Dijkstra's
-algorithm with a potential (`exists_guarded_distance`): a time-point is only passed if its distance
-is less than `upper k - lower k`. Then it shortens the edges into the activation (`exists_round`).
-Later rounds can undo this only if the activation of an unfinished link `j` is at such a distance.
-Then `j` comes first (`exists_finish`). There is now a negative edge from the activation of `j` to
-that of `k`, so the potential of the activation increases with each link reached, and none is
-reached twice.
+algorithm with a potential (`ShortestPaths.exists_boundedDistance`): a time-point is only passed if
+its distance is less than `upper k - lower k`. Then it shortens the edges into the activation
+(`exists_round`). Later rounds can undo this only if the activation of an unfinished link `j` is at
+such a distance. Then `j` comes first (`exists_finish`). There is now a negative edge from the
+activation of `j` to that of `k`, so the potential of the activation increases with each link
+reached, and none is reached twice.
 
 ## Relation to the source
 
@@ -77,92 +82,19 @@ inductive LowerOrdinaryEdge (N : STNU V K G) : Edge V K G → Prop
   | lower (k : K) : N.LowerOrdinaryEdge ⟨N.act k, .lower k, N.lower k, N.tgt k⟩
 
 /-- The generated ordinary edges and the lower-case edges have no negative loop. -/
-def IsLowerConsistent (N : STNU V K G) : Prop :=
+@[expose] def IsLowerConsistent (N : STNU V K G) : Prop :=
   ∀ u es, (edgeGraph V K G).IsWalk N.LowerOrdinaryEdge u u es → 0 ≤ (edgeGraph V K G).walkWeight es
 
 variable [IsOrderedAddMonoid G]
 
-/-- **Dijkstra's algorithm with a guard.** Distances to a target that start from `d₀` and are
-extended backwards along `arc` from the time-points at a distance less than `Δ`. The potential `h`
-gives the order in which the time-points are settled. `R` is what is known about each length
-found. -/
-private theorem exists_guarded_distance [Finite V] {arc : V → V → WithTop G} {h : V → G}
-    (hh : ∀ p q, (h q : WithTop G) ≤ h p + arc p q) (Δ : G) {R : V → G → Prop}
-    (hR : ∀ {p q v w}, arc p q = (v : G) → R q w → w < Δ → R p (v + w)) (d₀ : V → WithTop G)
-    (hd₀ : ∀ {p w}, d₀ p = (w : G) → R p w) :
-    ∃ d : V → WithTop G, (∀ p, d p ≤ d₀ p) ∧ (∀ {p w}, d p = (w : G) → R p w) ∧
-      ∀ p q, d q < Δ → d p ≤ arc p q + d q := by
-  classical
-  have := Fintype.ofFinite V
-  suffices ∀ n (F : Finset V) (d : V → WithTop G), Fᶜ.card = n → (∀ p, d p ≤ d₀ p) →
-      (∀ {p w}, d p = (w : G) → R p w) → (∀ p, ∀ q ∈ F, d q < Δ → d p ≤ arc p q + d q) →
-      (∀ q ∈ F, ∀ p ∉ F, h q + d q ≤ h p + d p) →
-      ∃ d : V → WithTop G, (∀ p, d p ≤ d₀ p) ∧ (∀ {p w}, d p = (w : G) → R p w) ∧
-        ∀ p q, d q < Δ → d p ≤ arc p q + d q from
-    this _ ∅ d₀ rfl (fun _ => le_rfl) hd₀ (by simp) (by simp)
-  intro n
-  induction n with
-  | zero =>
-    intro F d hF hle hd hc _
-    obtain rfl : F = Finset.univ := by simpa using hF
-    exact ⟨d, hle, hd, fun p q => hc p q (Finset.mem_univ q)⟩
-  | succ n ih =>
-    intro F d hF hle hd hc ho
-    obtain ⟨q, hq, hmin⟩ := Finset.exists_min_image Fᶜ (fun q => (h q : WithTop G) + d q)
-      (Finset.card_pos.mp (by omega))
-    rw [Finset.mem_compl] at hq
-    have hF' : (insert q F)ᶜ.card = n := by
-      rw [Finset.card_compl, Finset.card_insert_of_notMem hq]
-      rw [Finset.card_compl] at hF
-      omega
-    have key (p : V) : (h q : WithTop G) + d q ≤ h p + (arc p q + d q) := by
-      rw [← add_assoc]
-      exact add_le_add_left (hh p q) _
-    have cancel {p : V} {a b : WithTop G} (hab : (h p : WithTop G) + a ≤ h p + b) : a ≤ b :=
-      (WithTop.add_le_add_iff_left WithTop.coe_ne_top).mp hab
-    by_cases hg : d q < Δ
-    · have old {p : V} (hp : p ∈ insert q F) : min (d p) (arc p q + d q) = d p := by
-        refine min_eq_left (cancel (p := p) ?_)
-        rcases Finset.mem_insert.mp hp with rfl | hp
-        · exact key p
-        · exact (ho p hp q hq).trans (key p)
-      refine ih (insert q F) (fun p => min (d p) (arc p q + d q)) hF'
-        (fun p => (min_le_left _ _).trans (hle p)) (fun {p w} hw => ?_) (fun p r hr => ?_)
-        fun r hr p hp => ?_
-      · rcases min_choice (d p) (arc p q + d q) with e | e <;> rw [e] at hw
-        · exact hd hw
-        · obtain ⟨v, u, hv, hu, rfl⟩ := WithTop.add_eq_coe.mp hw
-          exact hR hv.symm (hd hu.symm) (WithTop.coe_lt_coe.mp (hu.symm ▸ hg))
-      · rw [old hr]
-        intro hr'
-        rcases Finset.mem_insert.mp hr with rfl | hr
-        · exact min_le_right _ _
-        · exact (min_le_left _ _).trans (hc p r hr hr')
-      · rw [old hr]
-        have hp' : p ∉ F := fun h => hp (Finset.mem_insert_of_mem h)
-        have hqp := hmin p (Finset.mem_compl.mpr hp')
-        rcases Finset.mem_insert.mp hr with rfl | hr
-        · rcases min_choice (d p) (arc p r + d r) with e | e <;> rw [e]
-          exacts [hqp, key p]
-        · rcases min_choice (d p) (arc p q + d q) with e | e <;> rw [e]
-          exacts [ho r hr p hp', (ho r hr q hq).trans (key p)]
-    · refine ih (insert q F) d hF' hle hd (fun p r hr hr' => ?_) fun r hr p hp => ?_
-      · rcases Finset.mem_insert.mp hr with rfl | hr
-        · exact absurd hr' hg
-        · exact hc p r hr hr'
-      · have hp' : p ∉ F := fun h => hp (Finset.mem_insert_of_mem h)
-        rcases Finset.mem_insert.mp hr with rfl | hr
-        · exact hmin p (Finset.mem_compl.mpr hp')
-        · exact ho r hr p hp'
-
 variable {N : STNU V K G} {O O' : V → V → WithTop G} {k : K}
 
 /-- Every finite entry is the length of a generated edge. -/
-private def Generated (N : STNU V K G) (O : V → V → WithTop G) : Prop :=
+@[expose] def Generated (N : STNU V K G) (O : V → V → WithTop G) : Prop :=
   ∀ {p q w}, O p q = (w : G) → N.ReductionEdge p q w
 
 /-- Closed under the rules for the link `k`. -/
-private structure ReducedAt (N : STNU V K G) (O : V → V → WithTop G) (k : K) : Prop where
+structure ReducedAt (N : STNU V K G) (O : V → V → WithTop G) (k : K) : Prop where
   relax {p q : V} : ¬ N.IsContingent q → p ≠ N.tgt k →
     O q (N.tgt k) < (N.upper k - N.lower k : G) → O p (N.tgt k) ≤ O p q + O q (N.tgt k)
   lower {j : K} : j ≠ k → O (N.tgt j) (N.tgt k) < (N.upper k - N.lower k : G) →
@@ -170,47 +102,168 @@ private structure ReducedAt (N : STNU V K G) (O : V → V → WithTop G) (k : K)
   upper {p : V} {v : G} : O p (N.tgt k) ≤ v →
     O p (N.act k) ≤ (max (v - N.upper k) (-N.lower k) : G)
 
-private theorem IsLowerPotential.anti {h : V → G} (hh : N.IsLowerPotential O h)
+theorem IsLowerPotential.anti {h : V → G} (hh : N.IsLowerPotential O h)
     (hO : ∀ p q, O p q ≤ O' p q) : N.IsLowerPotential O' h :=
   ⟨fun p q => (hh.ordinary p q).trans (add_le_add_right (hO p q) _), hh.lower⟩
 
 /-- A matrix of generated edges has a potential together with the lower-case edges. -/
 private theorem IsLowerConsistent.exists_isLowerPotential [Finite V] [Finite K]
     (hc : N.IsLowerConsistent) (hO : N.Generated O) : ∃ h, N.IsLowerPotential O h := by
+  let p : Edge V K G → Prop := fun e =>
+    (∃ p q w, O p q = (w : G) ∧ e = ⟨p, .ordinary, w, q⟩) ∨
+      ∃ k, e = ⟨N.act k, .lower k, N.lower k, N.tgt k⟩
+  have hp : {e | p e}.Finite :=
+    ((Set.finite_range fun x : V × V =>
+        (⟨x.1, .ordinary, (O x.1 x.2).untopD 0, x.2⟩ : Edge V K G)).union
+      (Set.finite_range fun k =>
+        (⟨N.act k, .lower k, N.lower k, N.tgt k⟩ : Edge V K G))).subset <| by
+    rintro _ (⟨p, q, w, h, rfl⟩ | ⟨k, rfl⟩)
+    exacts [.inl ⟨(p, q), by simp [h]⟩, .inr ⟨k, rfl⟩]
   classical
-  have := Fintype.ofFinite K
-  let L : V → V → WithTop G := fun p q => min (O p q) (Finset.univ.inf fun j =>
-    if N.act j = p ∧ N.tgt j = q then ((N.lower j : G) : WithTop G) else ⊤)
-  have hL {p q : V} {w : G} (h : L p q = w) :
-      ∃ l, N.LowerOrdinaryEdge ⟨p, l, w, q⟩ := by
-    rcases min_choice (O p q) (Finset.univ.inf fun j =>
-      if N.act j = p ∧ N.tgt j = q then ((N.lower j : G) : WithTop G) else ⊤) with h' | h' <;>
-      rw [show L p q = _ from h'] at h
-    · exact ⟨_, .ordinary (hO h)⟩
-    · obtain ⟨j, ⟨rfl, rfl⟩, hj⟩ := exists_of_inf_ite_eq h
-      obtain rfl := WithTop.coe_injective hj
-      exact ⟨_, .lower j⟩
-  have hw : ∀ l u v, (distanceGraph L).IsWalk (fun _ => True) u v l → ∃ es,
-      (edgeGraph V K G).IsWalk N.LowerOrdinaryEdge u v es ∧
-        (edgeGraph V K G).walkWeight es = (distanceGraph L).walkWeight l := by
-    intro l
-    induction l with
-    | nil => exact fun u v h => ⟨[], h, rfl⟩
-    | cons e l ih =>
-      rintro _ v ⟨rfl, -, h⟩
-      obtain ⟨es, h, hes⟩ := ih _ _ h
-      obtain ⟨l', hl⟩ := hL (WithTop.coe_untop _ e.property).symm
-      exact ⟨_ :: es, ⟨rfl, hl, h⟩, by
-        rw [ArcGraph.walkWeight_cons, ArcGraph.walkWeight_cons, hes]; rfl⟩
-  obtain ⟨h, hh⟩ := exists_isShortestDistanceMatrix_iff.mp <|
-    exists_isShortestDistanceMatrix_iff_walkWeight_nonneg.mpr fun v l hl => by
-      obtain ⟨es, h, e⟩ := hw l v v hl
-      exact e ▸ hc v es h
-  rw [isFeasiblePotential_distanceGraph_iff] at hh
-  refine ⟨h, fun p q => (hh p q).trans (add_le_add_right (min_le_left _ _) _), fun k => ?_⟩
-  have hk : L (N.act k) (N.tgt k) ≤ N.lower k :=
-    (min_le_right _ _).trans ((Finset.inf_le (Finset.mem_univ k)).trans (by simp))
-  exact_mod_cast (hh (N.act k) (N.tgt k)).trans (add_le_add_right hk _)
+  have := Fintype.ofFinite V
+  obtain ⟨h, hh⟩ := (ArcGraph.exists_isFeasiblePotential_iff_not_exists_negSimpleCycle
+    (G := edgeGraph V K G) (p := p) (vs := Finset.univ.toList) (arcs := hp.toFinset.toList)
+    (by simp) (by simp) (by simp)).mpr fun ⟨es, hes, hw⟩ => by
+      cases es with
+      | nil => exact hes
+      | cons e es =>
+        refine (hc _ _ (hes.1.mono fun e he => ?_)).not_gt hw
+        rcases hes.1.mem e he with ⟨p, q, w, h, rfl⟩ | ⟨k, rfl⟩
+        exacts [.ordinary (hO h), .lower k]
+  refine ⟨h, fun p q => ?_, fun k => hh ⟨N.act k, .lower k, N.lower k, N.tgt k⟩ (.inr ⟨k, rfl⟩)⟩
+  cases e : O p q with
+  | top => simp
+  | coe w => exact_mod_cast hh ⟨p, .ordinary, w, q⟩ (.inl ⟨p, q, w, e, rfl⟩)
+
+/-- The arcs along which the edges into the end of `k` are extended backwards: the lower-case edges
+of the other links, and the ordinary edges into an executable time-point, except those from the end
+of `k`. -/
+def closingArc [Fintype K] [DecidableEq K] [DecidableEq V] (N : STNU V K G)
+    (O : V → V → WithTop G) (k : K) (p q : V) : WithTop G :=
+  if ∃ j, N.tgt j = q then N.linkArc (fun j => if j = k then ⊤ else N.lower j) p q
+  else if p = N.tgt k then ⊤ else O p q
+
+/-- `d` has the lengths of generated edges into the end of `k`, closed under *relax* and *lower*. -/
+structure IsClosing [Fintype K] [DecidableEq K] [DecidableEq V] (N : STNU V K G)
+    (O : V → V → WithTop G) (k : K) (d : V → WithTop G) : Prop where
+  le (p : V) : d p ≤ O p (N.tgt k)
+  generated {p : V} {w : G} : d p = w → N.ReductionEdge p (N.tgt k) w
+  closed (p q : V) : d q < (N.upper k - N.lower k : G) → d p ≤ N.closingArc O k p q + d q
+
+/-- Shorten the edges into the end of `k` to `d`, and those into its activation by *upper*. -/
+def shorten [DecidableEq V] (N : STNU V K G) (O : V → V → WithTop G) (k : K) (d : V → WithTop G)
+    (p q : V) : WithTop G :=
+  if q = N.tgt k then d p
+  else if q = N.act k then min (O p q) ((d p).map fun v => max (v - N.upper k) (-N.lower k))
+  else O p q
+
+section Shorten
+
+variable [DecidableEq V]
+
+omit [IsOrderedAddMonoid G] in
+theorem shorten_of_ne {d : V → WithTop G} {p q : V} (h₁ : q ≠ N.tgt k) (h₂ : q ≠ N.act k) :
+    N.shorten O k d p q = O p q := by simp [shorten, h₁, h₂]
+
+omit [IsOrderedAddMonoid G] in
+@[simp] theorem shorten_tgt {d : V → WithTop G} (p : V) : N.shorten O k d p (N.tgt k) = d p := by
+  simp [shorten]
+
+variable [Fintype K] [DecidableEq K]
+
+omit [IsOrderedAddMonoid G] in
+/-- A potential of the ordinary and the lower-case edges is one of the arcs of the search. -/
+theorem IsLowerPotential.le_closingArc {h : V → G} (hh : N.IsLowerPotential O h) (k : K) (p q : V) :
+    (h q : WithTop G) ≤ h p + N.closingArc O k p q := by
+  unfold closingArc
+  split_ifs with h₁ h₂
+  · cases e : N.linkArc (fun j => if j = k then ⊤ else N.lower j) p q with
+    | top => simp
+    | coe w =>
+      obtain ⟨j, rfl, rfl, hj⟩ := exists_of_linkArc_eq e
+      rw [← hj]
+      split_ifs
+      exacts [by simp, by exact_mod_cast hh.lower j]
+  · simp
+  · exact hh.ordinary p q
+
+omit [IsOrderedAddMonoid G] in
+/-- Going backwards along an arc of the search is *relax* or *lower*. -/
+theorem Generated.closingArc (hO : N.Generated O) {p q : V} {v w : G}
+    (hv : N.closingArc O k p q = v) (hw : N.ReductionEdge q (N.tgt k) w)
+    (hg : w < N.upper k - N.lower k) : N.ReductionEdge p (N.tgt k) (v + w) := by
+  unfold STNU.closingArc at hv
+  split_ifs at hv with h₁ h₂
+  · obtain ⟨j, rfl, rfl, hj⟩ := exists_of_linkArc_eq hv
+    split_ifs at hj with hjk
+    · exact absurd hj WithTop.top_ne_coe
+    · obtain rfl := WithTop.coe_injective hj
+      exact .lower hjk hw hg
+  · exact absurd hv WithTop.top_ne_coe
+  · exact .relax h₁ (hO hv) hw hg
+
+namespace IsClosing
+
+variable {d : V → WithTop G} (hd : N.IsClosing O k d)
+include hd
+
+omit [IsOrderedAddMonoid G]
+
+theorem shorten_le (p q : V) : N.shorten O k d p q ≤ O p q := by
+  unfold shorten
+  split_ifs with h₁ h₂
+  exacts [h₁ ▸ hd.le p, min_le_left _ _, le_rfl]
+
+theorem generated_shorten (hO : N.Generated O) : N.Generated (N.shorten O k d) := by
+  intro p q w hw
+  unfold shorten at hw
+  split_ifs at hw with h₁ h₂
+  · exact h₁ ▸ hd.generated hw
+  · rcases min_choice (O p q) ((d p).map fun v => max (v - N.upper k) (-N.lower k)) with e | e <;>
+      rw [e] at hw
+    · exact hO hw
+    · obtain ⟨v, hv, rfl⟩ := WithTop.map_eq_some_iff.mp hw
+      exact h₂ ▸ .upper (hd.generated hv)
+  · exact hO hw
+
+variable [IsOrderedAddMonoid G]
+
+/-- The shortened edges are closed under the rules for `k`, if they have a potential. -/
+theorem reducedAt_shorten (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k)) {h : V → G}
+    (hh : N.IsLowerPotential (N.shorten O k d) h) : N.ReducedAt (N.shorten O k d) k := by
+  have hlk := hN.lower_pos k
+  have hne : N.act k ≠ N.tgt k := fun e => hA k ⟨k, e.symm⟩
+  have upper {p : V} {v : G} (hv : N.shorten O k d p (N.tgt k) ≤ v) :
+      N.shorten O k d p (N.act k) ≤ (max (v - N.upper k) (-N.lower k) : G) := by
+    rw [shorten_tgt] at hv
+    obtain ⟨u, hu⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top WithTop.coe_ne_top hv)
+    rw [← hu] at hv
+    simp only [shorten, ite_eq_right hne, ite_true, ← hu]
+    refine (min_le_right _ _).trans (WithTop.coe_le_coe.mpr ?_)
+    exact max_le_max (sub_le_sub_right (WithTop.coe_le_coe.mp hv) _) le_rfl
+  refine ⟨fun {p q} hq hp hg => ?_, fun {j} hj hg => ?_, upper⟩
+  · by_cases hqa : q = N.act k
+    · subst hqa
+      exfalso
+      obtain ⟨u, hu⟩ := WithTop.ne_top_iff_exists.mp hg.ne_top
+      rw [← hu, WithTop.coe_lt_coe] at hg
+      have := (hh.ordinary (N.act k) (N.act k)).trans (add_le_add_right (upper hu.symm.le) _)
+      have : h (N.act k) ≤ h (N.act k) + max (u - N.upper k) (-N.lower k) := by
+        exact_mod_cast this
+      grind
+    · rw [shorten_tgt] at hg ⊢
+      rw [shorten_tgt, shorten_of_ne (fun e => hq ⟨k, e.symm⟩) hqa]
+      have := hd.closed p q hg
+      rwa [closingArc, ite_eq_right (show ¬ ∃ j, N.tgt j = q from hq), ite_eq_right hp] at this
+  · rw [shorten_tgt] at hg ⊢
+    rw [shorten_tgt]
+    refine (hd.closed (N.act j) (N.tgt j) hg).trans (add_le_add_left ?_ _)
+    rw [closingArc, ite_eq_left ⟨j, rfl⟩]
+    exact (N.linkArc_le _ j).trans (by simp [hj])
+
+end IsClosing
+
+end Shorten
 
 /-- **One round.** The edges into the end of a link `k` and into its activation can be shortened so
 that they are closed under the rules for `k`. -/
@@ -221,93 +274,21 @@ private theorem exists_round [Finite V] [Finite K] (hN : N.WellFormed)
   classical
   have := Fintype.ofFinite K
   obtain ⟨h, hh⟩ := hc.exists_isLowerPotential hO
-  have hlk := hN.lower_pos k
-  let arc : V → V → WithTop G := fun p q =>
-    if N.IsContingent q then Finset.univ.inf fun j =>
-      if j ≠ k ∧ N.act j = p ∧ N.tgt j = q then ((N.lower j : G) : WithTop G) else ⊤
-    else if p = N.tgt k then ⊤ else O p q
-  have harc (p q : V) : (h q : WithTop G) ≤ h p + arc p q := by
-    dsimp only [arc]
-    split_ifs with h₁ h₂
-    · cases e : Finset.univ.inf fun j =>
-        if j ≠ k ∧ N.act j = p ∧ N.tgt j = q then ((N.lower j : G) : WithTop G) else ⊤ with
-      | top => simp
-      | coe w =>
-        obtain ⟨j, ⟨-, rfl, rfl⟩, hj⟩ := exists_of_inf_ite_eq e
-        rw [← hj]
-        exact_mod_cast hh.lower j
-    · simp
-    · exact hh.ordinary p q
-  obtain ⟨d, hd, hdR, hdc⟩ := exists_guarded_distance harc (N.upper k - N.lower k)
-    (R := fun p w => N.ReductionEdge p (N.tgt k) w) (fun {p q v w} hv hw hg => by
-      dsimp only [arc] at hv
-      split_ifs at hv with h₁ h₂
-      · obtain ⟨j, ⟨hj, rfl, rfl⟩, hv'⟩ := exists_of_inf_ite_eq hv
-        obtain rfl := WithTop.coe_injective hv'
-        exact .lower hj hw hg
-      · exact absurd hv WithTop.top_ne_coe
-      · exact .relax h₁ (hO hv) hw hg) (fun p => O p (N.tgt k)) hO
-  let O' : V → V → WithTop G := fun p q =>
-    if q = N.tgt k then d p
-    else if q = N.act k then
-      min (O p q) ((d p).map fun v => max (v - N.upper k) (-N.lower k))
-    else O p q
-  have hC (p : V) : O' p (N.tgt k) = d p := by simp [O']
-  have hne : N.act k ≠ N.tgt k := fun e => hA k ⟨k, e.symm⟩
-  have hAk (p : V) : O' p (N.act k) =
-      min (O p (N.act k)) ((d p).map fun v => max (v - N.upper k) (-N.lower k)) := by
-    simp [O', hne]
-  have hO' : N.Generated O' := fun {p q w} hw => by
-    dsimp only [O'] at hw
-    split_ifs at hw with h₁ h₂
-    · exact h₁ ▸ hdR hw
-    · rcases min_choice (O p q) ((d p).map fun v => max (v - N.upper k) (-N.lower k)) with e | e <;>
-        rw [e] at hw
-      · exact hO hw
-      · obtain ⟨v, hv, rfl⟩ := WithTop.map_eq_some_iff.mp hw
-        exact h₂ ▸ .upper (hdR hv)
-    · exact hO hw
-  have upper {p : V} {v : G} (hv : O' p (N.tgt k) ≤ v) :
-      O' p (N.act k) ≤ (max (v - N.upper k) (-N.lower k) : G) := by
-    rw [hC] at hv
-    rw [hAk]
-    obtain ⟨u, hu⟩ := WithTop.ne_top_iff_exists.mp (ne_top_of_le_ne_top WithTop.coe_ne_top hv)
-    rw [← hu] at hv ⊢
-    refine (min_le_right _ _).trans (WithTop.coe_le_coe.mpr ?_)
-    exact max_le_max (sub_le_sub_right (WithTop.coe_le_coe.mp hv) _) le_rfl
-  obtain ⟨h', hh'⟩ := hc.exists_isLowerPotential hO'
-  refine ⟨O', hO', fun p q => ?_, ⟨fun {p q} hq hp hg => ?_, fun {j} hj hg => ?_, upper⟩,
-    fun p q h₁ h₂ => by simp [O', h₁, h₂]⟩
-  · dsimp only [O']
-    split_ifs with h₁ h₂
-    exacts [h₁ ▸ hd p, min_le_left _ _, le_rfl]
-  · by_cases hqa : q = N.act k
-    · subst hqa
-      exfalso
-      obtain ⟨u, hu⟩ := WithTop.ne_top_iff_exists.mp hg.ne_top
-      rw [← hu, WithTop.coe_lt_coe] at hg
-      have := (hh'.ordinary (N.act k) (N.act k)).trans (add_le_add_right (upper hu.symm.le) _)
-      have : h' (N.act k) ≤ h' (N.act k) + max (u - N.upper k) (-N.lower k) := by
-        exact_mod_cast this
-      grind
-    · have hqt : q ≠ N.tgt k := fun e => hq ⟨k, e.symm⟩
-      rw [hC] at hg ⊢
-      rw [hC]
-      have := hdc p q hg
-      simpa [arc, hq, hp, O', hqa, hqt] using this
-  · rw [hC] at hg ⊢
-    rw [hC]
-    refine (hdc (N.act j) (N.tgt j) hg).trans (add_le_add_left ?_ _)
-    simp only [arc, ite_eq_left (show N.IsContingent (N.tgt j) from ⟨j, rfl⟩)]
-    exact (Finset.inf_le (Finset.mem_univ j)).trans (by simp [hj])
+  obtain ⟨d, h₁, h₂, h₃⟩ := exists_boundedDistance (hh.le_closingArc k)
+    (Δ := fun _ => N.upper k - N.lower k) (R := fun p w => N.ReductionEdge p (N.tgt k) w)
+    hO.closingArc (d₀ := fun p => O p (N.tgt k)) hO
+  have hd : N.IsClosing O k d := ⟨h₁, h₂, h₃⟩
+  obtain ⟨h', hh'⟩ := hc.exists_isLowerPotential (hd.generated_shorten hO)
+  exact ⟨_, hd.generated_shorten hO, hd.shorten_le, hd.reducedAt_shorten hN hA hh',
+    fun _ _ => shorten_of_ne⟩
 
 /-- The links in `P` are finished: their rules are closed, and no other link can change that. -/
-private def Finished (N : STNU V K G) (O : V → V → WithTop G) (P : Finset K) : Prop :=
+@[expose] def Finished (N : STNU V K G) (O : V → V → WithTop G) (P : Finset K) : Prop :=
   ∀ k ∈ P, N.ReducedAt O k ∧ ∀ j ∉ P, ¬ O (N.act j) (N.tgt k) < (N.upper k - N.lower k : G)
 
 omit [IsOrderedAddMonoid G] in
 /-- A round for an unfinished link leaves the finished ones finished. -/
-private theorem Finished.of_round (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k))
+theorem Finished.of_round (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k))
     {P : Finset K} (hP : N.Finished O P) (hk : k ∉ P) (hle : ∀ p q, O' p q ≤ O p q)
     (heq : ∀ p q, q ≠ N.tgt k → q ≠ N.act k → O' p q = O p q) : N.Finished O' P := by
   intro i hi

@@ -99,6 +99,22 @@ structure IsLowerPotential (N : STNU V K G) (O : V → V → WithTop G) (h : V �
   ordinary (p q : V) : (h q : WithTop G) ≤ h p + O p q
   lower (k : K) : h (N.tgt k) ≤ h (N.act k) + N.lower k
 
+/-- The least of the lengths `a k` over the links `k` from `p` to `q`. -/
+def linkArc [Fintype K] [DecidableEq V] (N : STNU V K G) (a : K → WithTop G) (p q : V) :
+    WithTop G :=
+  Finset.univ.inf fun j => if N.act j = p ∧ N.tgt j = q then a j else ⊤
+
+omit [AddCommGroup G] in
+theorem linkArc_le [Fintype K] [DecidableEq V] (N : STNU V K G) (a : K → WithTop G) (k : K) :
+    N.linkArc a (N.act k) (N.tgt k) ≤ a k :=
+  (Finset.inf_le (Finset.mem_univ k)).trans (by simp)
+
+omit [AddCommGroup G] in
+theorem exists_of_linkArc_eq [Fintype K] [DecidableEq V] {N : STNU V K G} {a : K → WithTop G}
+    {p q : V} {w : G} (h : N.linkArc a p q = w) : ∃ k, N.act k = p ∧ N.tgt k = q ∧ a k = w :=
+  let ⟨k, ⟨h₁, h₂⟩, h₃⟩ := exists_of_inf_ite_eq h
+  ⟨k, h₁, h₂, h₃⟩
+
 variable {N : STNU V K G} {O : V → V → WithTop G} {a : K → WithTop G} {S : Set K} {θ : K → G}
   {g : V → G}
 
@@ -271,28 +287,25 @@ private theorem exists_distance [Finite V] [Finite K]
       ∀ {x y w}, D x y = (w : G) → ∃ n, N.Walk O a S θ x y w n := by
   classical
   have := Fintype.ofFinite K
-  let M : V → V → WithTop G := fun p q => min (O p q) (min
-    (Finset.univ.inf fun j => if N.act j = p ∧ N.tgt j = q then a j else ⊤)
-    (Finset.univ.inf fun j => if j ∈ S ∧ N.tgt j = p ∧ N.act j = q then ((-θ j : G) : WithTop G)
-      else ⊤))
+  let M : V → V → WithTop G := fun p q =>
+    min (O p q) (min (N.linkArc a p q) (N.linkArc (fun j => if j ∈ S then (-θ j : G) else ⊤) q p))
   have hM {p q : V} {w : G} (h : M p q = w) : N.Step O a S θ p q w := by
     rcases min_choice (O p q) _ with h' | h' <;> rw [show M p q = _ from h'] at h
     · exact .ordinary h.le
-    rcases min_choice (Finset.univ.inf fun j => if N.act j = p ∧ N.tgt j = q then a j else ⊤) _
-      with h' | h' <;> rw [h'] at h
-    · obtain ⟨j, ⟨rfl, rfl⟩, hj⟩ := exists_of_inf_ite_eq h
-      exact .link hj.le
-    · obtain ⟨j, ⟨hj, rfl, rfl⟩, hj'⟩ := exists_of_inf_ite_eq h
-      exact .back hj (WithTop.coe_le_coe.mp hj'.le)
+    rcases min_choice (N.linkArc a p q) _ with h' | h' <;> rw [h'] at h <;>
+      obtain ⟨j, rfl, rfl, hj⟩ := exists_of_linkArc_eq h
+    · exact .link hj.le
+    · split_ifs at hj with hS
+      · exact .back hS (WithTop.coe_le_coe.mp hj.le)
+      · exact absurd hj WithTop.top_ne_coe
   have hM' {p q : V} {e : G} (h : N.Step O a S θ p q e) : M p q ≤ e := by
     cases h with
     | ordinary h => exact (min_le_left _ _).trans h
     | @link j _ h =>
-      exact (min_le_right _ _).trans <| (min_le_left _ _).trans <|
-        (Finset.inf_le (Finset.mem_univ j)).trans (by simpa using h)
+      exact (min_le_right _ _).trans <| (min_le_left _ _).trans <| (N.linkArc_le a j).trans h
     | @back j _ hj h =>
-      exact (min_le_right _ _).trans <| (min_le_right _ _).trans <|
-        (Finset.inf_le (Finset.mem_univ j)).trans (by simpa [hj] using WithTop.coe_le_coe.mpr h)
+      exact (min_le_right _ _).trans <| (min_le_right _ _).trans <| (N.linkArc_le _ j).trans
+        (by simpa [hj] using WithTop.coe_le_coe.mpr h)
   have hM₀ (p q : V) : (g q : WithTop G) ≤ g p + M p q := by
     cases h : M p q with
     | top => exact le_top.trans_eq (WithTop.add_top _).symm
