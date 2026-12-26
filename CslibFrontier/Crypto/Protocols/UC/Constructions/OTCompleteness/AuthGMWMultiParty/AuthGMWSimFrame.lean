@@ -1683,7 +1683,7 @@ private example (w : ℕ) :
     let C : Finset (Fin 2) := {1}
     let hH : (Finset.univ \ C).Nonempty := ⟨0, by decide⟩
     let s := initState 2 0 1 C
-    let sF : AuthGMWState 2 := { cap := 1 }
+    let sF : AuthGMWState 2 := { cap := 1, canAbort := decide C.Nonempty }
     let ω : Coins 2 0 1 := fun _ => false
     let hs := s.hm ⟨0, by decide⟩
     hmStep 0 (.commit 0 true) hs = hs.setBankBit 0 0 true ∧
