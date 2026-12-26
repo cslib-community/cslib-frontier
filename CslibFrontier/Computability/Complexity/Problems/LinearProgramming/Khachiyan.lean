@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Problems.LinearProgramming
 public import CslibFrontier.Computability.Complexity.Problems.RationalLinearProgramming
-public import CslibFrontier.Computability.PolyTime.LinearAlgebra.Khachiyan
+public import CslibFrontier.Algorithms.Ellipsoid.Khachiyan.FixedPoint
+import CslibFrontier.Computability.PolyTime.LinearAlgebra.Khachiyan
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Factorial
@@ -64,26 +65,32 @@ computed.
   the remark after its proof (pp. 87–88)
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Complexity.LPFeasibility
 
 open Cslib.Algorithms.Ellipsoid.Khachiyan Matrix
 
 /-- The number of variables of `C`: the length of its longest coefficient list. -/
-def width (C : List LinearInequality) : ℕ := (C.map fun c => c.coeffs.length).foldr max 0
+@[expose] def width (C : List LinearInequality) : ℕ := (C.map fun c => c.coeffs.length).foldr max 0
 
 /-- The largest absolute value of a coefficient or right-hand side of `C`. -/
-def entryMax (C : List LinearInequality) : ℕ :=
+private def entryMax (C : List LinearInequality) : ℕ :=
   (C.map fun c => max ((c.coeffs.map Int.natAbs).foldr max 0) c.bound.natAbs).foldr max 0
 
 /-- The input of the stored run of `isFeasibleFixed (matrix C (width C)) (rhs C)`. -/
-def runInput (C : List LinearInequality) : RunInput :=
+private def runInput (C : List LinearInequality) : RunInput :=
   let m := C.length
   let d := width C + 2
   let B := entryMax C
   ⟨precision m d B, steps m d B, radius m d B, epsInv m d B, d,
     C.map fun c => { c with bound := c.bound * epsInv m d B + 1 }⟩
+
+/-- The entry bound is the largest absolute value of a coefficient or right-hand side. -/
+private example : entryMax [⟨[1, -7], 3⟩, ⟨[4], -5⟩] = 7 := by decide
+
+/-- The system `x ≤ 0, -x ≤ -1` has two rows of width `1`, padded to dimension `3`. -/
+private example : (runInput [⟨[1], 0⟩, ⟨[-1], -1⟩]).dim = 3 := by decide
 
 /-- **Khachiyan's algorithm on an encoded system.** -/
 def khachiyan (C : List LinearInequality) : Bool := runL (runInput C)
@@ -119,7 +126,7 @@ private theorem le_entryBound {C : List LinearInequality} (i : Fin C.length) :
   rw [List.getElem?_eq_getElem (l := C[(i : ℕ)].coeffs) (by simpa using hj), Option.getD_some]
 
 /-- `entryMax C` is the entry bound of the matrix and right-hand side of `C`. -/
-theorem entryMax_eq (C : List LinearInequality) :
+private theorem entryMax_eq (C : List LinearInequality) :
     entryMax C = entryBound (matrix C (width C)) (rhs C) := by
   refine le_antisymm (List.max_le_of_forall_le _ _ fun x hx => ?_) (Finset.sup_le fun i _ => ?_)
   · obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hx
@@ -178,11 +185,9 @@ theorem khachiyan_iff (C : List LinearInequality) : khachiyan C = true ↔ C ∈
 
 open Turing.MultiTapeTM Cslib
 
-section Params
-
 variable {α : Type} {encIn : α ↪ List Bool} {m n B : α → ℕ}
 
-@[fun_prop] private theorem certBound_poly (hm : ComputableInPolyTime m encIn encUnary)
+@[local fun_prop] private theorem certBound_poly (hm : ComputableInPolyTime m encIn encUnary)
     (hn : ComputableInPolyTime n encIn encUnary) (hB : ComputableInPolyTime B encIn encNat) :
     ComputableInPolyTime (fun x => certBound (m x) (n x) (B x)) encIn encNat := by
   have h : ComputableInPolyTime (fun x => ((n x + 1) * (B x + 1) ^ 2 + 1) ^ m x) encIn encNat :=
@@ -190,7 +195,7 @@ variable {α : Type} {encIn : α ↪ List Bool} {m n B : α → ℕ}
   unfold certBound
   polytime
 
-@[fun_prop] private theorem solBound_poly (hm : ComputableInPolyTime m encIn encUnary)
+@[local fun_prop] private theorem solBound_poly (hm : ComputableInPolyTime m encIn encUnary)
     (hn : ComputableInPolyTime n encIn encUnary) (hB : ComputableInPolyTime B encIn encNat) :
     ComputableInPolyTime (fun x => solBound (m x) (n x) (B x)) encIn encNat := by
   have h : ComputableInPolyTime (fun x => (m x * (B x + 1) ^ 2 + 1) ^ (2 * n x + m x)) encIn
@@ -199,7 +204,7 @@ variable {α : Type} {encIn : α ↪ List Bool} {m n B : α → ℕ}
   unfold solBound
   polytime
 
-@[fun_prop] private theorem steps_poly (hm : ComputableInPolyTime m encIn encUnary)
+@[local fun_prop] private theorem steps_poly (hm : ComputableInPolyTime m encIn encUnary)
     (hn : ComputableInPolyTime n encIn encUnary) (hB : ComputableInPolyTime B encIn encNat) :
     ComputableInPolyTime (fun x => steps (m x) (n x) (B x)) encIn encUnary := by
   have hr : ComputableInPolyTime (fun x => ratio (m x) (n x) (B x)) encIn encNat := by
@@ -208,25 +213,23 @@ variable {α : Type} {encIn : α ↪ List Bool} {m n B : α → ℕ}
   unfold steps
   polytime
 
-@[fun_prop] private theorem precision_poly (hm : ComputableInPolyTime m encIn encUnary)
+@[local fun_prop] private theorem precision_poly (hm : ComputableInPolyTime m encIn encUnary)
     (hn : ComputableInPolyTime n encIn encUnary) (hB : ComputableInPolyTime B encIn encNat) :
     ComputableInPolyTime (fun x => precision (m x) (n x) (B x)) encIn encUnary := by
   unfold precision
   polytime
 
-@[fun_prop] private theorem epsInv_poly (hm : ComputableInPolyTime m encIn encUnary)
+@[local fun_prop] private theorem epsInv_poly (hm : ComputableInPolyTime m encIn encUnary)
     (hn : ComputableInPolyTime n encIn encUnary) (hB : ComputableInPolyTime B encIn encNat) :
     ComputableInPolyTime (fun x => epsInv (m x) (n x) (B x)) encIn encNat := by
   unfold epsInv
   polytime
 
-@[fun_prop] private theorem radius_poly (hm : ComputableInPolyTime m encIn encUnary)
+@[local fun_prop] private theorem radius_poly (hm : ComputableInPolyTime m encIn encUnary)
     (hn : ComputableInPolyTime n encIn encUnary) (hB : ComputableInPolyTime B encIn encNat) :
     ComputableInPolyTime (fun x => radius (m x) (n x) (B x)) encIn encNat := by
   unfold radius
   polytime
-
-end Params
 
 private theorem width_poly : ComputableInPolyTime width encSystem encUnary := by
   have h := (ComputableInPolyTime.unary_foldl_max 0).comp
@@ -247,12 +250,12 @@ private theorem entryMax_poly : ComputableInPolyTime entryMax encSystem encNat :
   refine h.of_enc_eq fun C => ?_
   simp only [entryMax, List.foldl_eq_foldr]
 
-@[fun_prop] private theorem width_poly' {α : Type} {encIn : α ↪ List Bool}
+@[local fun_prop] private theorem width_poly' {α : Type} {encIn : α ↪ List Bool}
     {C : α → List LinearInequality} (hC : ComputableInPolyTime C encIn encSystem) :
     ComputableInPolyTime (fun x => width (C x)) encIn encUnary :=
   width_poly.comp hC
 
-@[fun_prop] private theorem entryMax_poly' {α : Type} {encIn : α ↪ List Bool}
+@[local fun_prop] private theorem entryMax_poly' {α : Type} {encIn : α ↪ List Bool}
     {C : α → List LinearInequality} (hC : ComputableInPolyTime C encIn encSystem) :
     ComputableInPolyTime (fun x => entryMax (C x)) encIn encNat :=
   entryMax_poly.comp hC

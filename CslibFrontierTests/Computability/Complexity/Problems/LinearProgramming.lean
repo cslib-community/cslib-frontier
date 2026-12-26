@@ -138,13 +138,6 @@ example : LPFeasibility ∈ NP (encList encLinearInequality) ∩
 zero. -/
 example : width [⟨[1, 2], 3⟩, ⟨[4], -5⟩] = 2 := by decide
 
-/-- The entry bound is the largest absolute value of a coefficient or right-hand side. -/
-example : entryMax [⟨[1, -7], 3⟩, ⟨[4], -5⟩] = 7 := by decide
-
-/-- The machine's parameters for the system `x ≤ 0, -x ≤ -1`: one row of width `1` padded to
-dimension `3`. -/
-example : (runInput [⟨[1], 0⟩, ⟨[-1], -1⟩]).dim = 3 := by decide
-
 /-- The algorithm rejects the infeasible system `x ≤ 0, -x ≤ -1`. -/
 example : khachiyan [⟨[1], 0⟩, ⟨[-1], -1⟩] = false := by
   rw [Bool.eq_false_iff, ne_eq, khachiyan_iff]

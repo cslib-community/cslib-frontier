@@ -172,7 +172,8 @@ register_result "korte-vygen-lp-feasibility-in-p" where
     (https://github.com/cslib-community/cslib-frontier/pull/22783#pullrequestreview-6513111635). \
     Both compared the statements with the book. Following the second, the rational-data result \
     rationalLPFeasibility_mem_P is the headline, from the existing denominator-clearing \
-    reduction."
+    reduction; the same agent passed it at commit ea3d948fa2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#pullrequestreview-6513143894)."
   scope := "Feasibility, not optimization through Proposition 4.16: whether a system of linear \
     inequalities with rational data, under encRationalSystem, has a rational solution \
     (rationalLPFeasibility_mem_P) or a real one (realLPFeasibility_mem_P). Denominators are \

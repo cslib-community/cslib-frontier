@@ -528,7 +528,8 @@ private theorem violatedL_poly : ComputableInPolyTime
     (encOption encLinearInequality) := by
   polytime [violatedL]
 
-@[fun_prop] private theorem violatedL_poly' {α : Type} {encIn : α ↪ List Bool} {twoP E : α → ℤ}
+@[local fun_prop]
+private theorem violatedL_poly' {α : Type} {encIn : α ↪ List Bool} {twoP E : α → ℤ}
     {d : α → ℕ} {rows : α → List LinearInequality} {X : α → List ℤ}
     (h₁ : ComputableInPolyTime twoP encIn encIntBin) (h₂ : ComputableInPolyTime E encIn encIntBin)
     (h₃ : ComputableInPolyTime d encIn encUnary)
@@ -538,7 +539,7 @@ private theorem violatedL_poly : ComputableInPolyTime
       (encOption encLinearInequality) :=
   violatedL_poly.comp (g := fun x => ((twoP x, E x), d x, rows x, X x)) (by fun_prop)
 
-@[fun_prop] private theorem shapeRows_poly {α : Type} {encIn : α ↪ List Bool} {nn σ : α → ℤ}
+@[local fun_prop] private theorem shapeRows_poly {α : Type} {encIn : α ↪ List Bool} {nn σ : α → ℤ}
     {S : α → List (List ℤ)} {v : α → List ℤ}
     (hnn : ComputableInPolyTime nn encIn encIntBin) (hσ : ComputableInPolyTime σ encIn encIntBin)
     (hS : ComputableInPolyTime S encIn (encList (encList encIntBin)))
@@ -551,7 +552,8 @@ private theorem violatedL_poly : ComputableInPolyTime
   refine ComputableInPolyTime.mapWithInput (encA := encProd encIntBin encIntBin) (by polytime) ?_
   polytime [newEntry]
 
-@[fun_prop] private theorem centerL_poly {α : Type} {encIn : α ↪ List Bool} {twoP nn σ : α → ℤ}
+@[local fun_prop]
+private theorem centerL_poly {α : Type} {encIn : α ↪ List Bool} {twoP nn σ : α → ℤ}
     {X v : α → List ℤ}
     (htwoP : ComputableInPolyTime twoP encIn encIntBin)
     (hnn : ComputableInPolyTime nn encIn encIntBin) (hσ : ComputableInPolyTime σ encIn encIntBin)
@@ -571,7 +573,7 @@ private theorem cutL_poly : ComputableInPolyTime
     encRunState := by
   polytime [cutL]
 
-@[fun_prop] private theorem cutL_poly' {α : Type} {encIn : α ↪ List Bool} {twoP nn : α → ℤ}
+@[local fun_prop] private theorem cutL_poly' {α : Type} {encIn : α ↪ List Bool} {twoP nn : α → ℤ}
     {d : α → ℕ} {S : α → List (List ℤ)} {X a : α → List ℤ}
     (h₁ : ComputableInPolyTime twoP encIn encIntBin) (h₂ : ComputableInPolyTime nn encIn encIntBin)
     (h₃ : ComputableInPolyTime d encIn encUnary)

@@ -128,7 +128,9 @@ register_result "nrtv-log-bounded-divisible-order-matching-in-p" where
     (https://github.com/cslib-community/cslib-frontier/pull/22783#issuecomment-8087236599), \
     and an independent Codex agent at commit 88b00f4f1a, which compared the statement with the \
     final chapter, §26.3.1, pp. 658–661, including Definition 26.5, recorded on #22783 \
-    (https://github.com/cslib-community/cslib-frontier/pull/22783#pullrequestreview-6513111635)."
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#pullrequestreview-6513111635), \
+    and passed at commit ea3d948fa2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#pullrequestreview-6513143894)."
   scope := "Orders are given by CNF formulas, where the chapter allows general Boolean \
     formulas: each order is a CNF event, a CNF condition, a rational price and a rational \
     quantity, encoded by encOrderList. The source's question, whether the auctioneer can accept \
