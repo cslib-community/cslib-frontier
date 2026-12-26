@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDispatch
+import CslibFrontier.DataStructure.WordRAM.Randomized.FixedSeed
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 import CslibFrontier.Tactic.WramOmega

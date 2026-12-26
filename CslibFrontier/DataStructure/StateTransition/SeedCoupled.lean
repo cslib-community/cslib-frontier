@@ -37,7 +37,6 @@ fixed-capacity Word-RAM, and address-space Word-RAM), mirroring the deterministi
 
 ## Main results
 
-* `tsum_le_of_seed_bound`: bound an expected cost using only the seed marginal.
 * `map_bind_map_eq`, `tsum_bind_map_amortized`: kernel-transport laws.
 * `step_ofFn`, `step_ofDet`: functional-specification lifting and deterministic step embedding.
 * `ExecSteps.toOfFn`: relational-to-functional execution-trace projection under `HasStepFn`.
@@ -186,17 +185,6 @@ theorem SingleStateSupport.map {α β : Type*} {State : Type u}
     heq ▸ (hg a).trans (hst a ha)⟩
 
 /-! ### Kernel transport lemmas -/
-
-/-- A supported cost bound depending only on the seed can be averaged against any
-upper bound on the seed marginal, even when the machine state depends on the seed. -/
-theorem tsum_le_of_seed_bound {Seed Machine : Type*} {ν : PMF (Seed × Machine)}
-    {cap : Seed → ℝ≥0∞} {cost : Seed × Machine → ℝ≥0∞}
-    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ cap θ) (bound : Seed → ℝ≥0∞)
-    (hcost : ∀ p ∈ ν.support, cost p ≤ bound p.1) :
-    (∑' p, ν p * cost p) ≤ ∑' θ, cap θ * bound θ := by
-  refine (Probability.PMF.tsum_mul_mono_support ν hcost).trans ?_
-  rw [← Probability.PMF.tsum_map_mul ν Prod.fst bound]
-  exact tsum_le_tsum fun θ => mul_le_mul_left (hseed θ) _
 
 /-- Pushing a lifted kernel `a ↦ (μ (proj a)).map (lift a)` forward along `f` equals pushing
 `(ν.map proj).bind μ` forward along `g`, whenever `f (lift a c) = g c`. -/
