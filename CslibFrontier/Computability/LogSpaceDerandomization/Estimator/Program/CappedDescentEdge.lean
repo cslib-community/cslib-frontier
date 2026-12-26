@@ -280,6 +280,17 @@ theorem CtxRb.write_kept {ctx v j u : ℕ} {g : List ℕ} {x : ℕ}
       rw [getD_write_self, Function.update_self]
     · rw [getD_write_ne e, Function.update_of_ne e, h.2.2 i hi]
 
+/-- Global registers in the layout with some kept values are in the layout with their own values. -/
+theorem CtxRb.getD_self {ctx v : ℕ} {g : List ℕ} {x : ℕ} (h : CtxRb Lg cur node ctx v X f g x) :
+    CtxRb Lg cur node ctx v X (g.getD · 0) g x :=
+  ⟨h.1, h.2.1, fun _ _ => rfl⟩
+
+/-- Global registers in the layout with the values of other registers `g` are in every layout
+of `g`. -/
+theorem CtxRb.of_self {ctx v : ℕ} {g g' : List ℕ} {x y : ℕ} (h : CtxRb Lg cur node ctx v X f g x)
+    (h' : CtxRb Lg cur node ctx v X (g.getD · 0) g' y) : CtxRb Lg cur node ctx v X f g' y :=
+  ⟨h'.1, h'.2.1, fun j hj => (h'.2.2 j hj).trans (h.2.2 j hj)⟩
+
 end Layout
 
 section Capped
