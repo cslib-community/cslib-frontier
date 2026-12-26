@@ -8,8 +8,7 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPOPRF.Model
-import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPOPRF.Sim
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCPOPRF.IdealModel
 import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Tactic.NormNum.Prime
 
@@ -45,6 +44,12 @@ Concrete boundary and non-vacuity witnesses on the Schnorr prime-order group `d2
    - `#18109`-aligned `simHandleNet` boundaries (`registerPK` rejecting `encode d23 0`,
      uncommitted `deliverToServer`, and committed `deliverToServer` producing RFC 9497 `w - c * t`
      DLEQ responses).
+5. Layer 2 function-table ideal execution model boundaries (`IdealModel.lean`) on `d23`:
+   - `idealFnNetStep` boundaries (`registerPK` rejecting `encode d23 0` vs. committing `gElem 5`,
+     uncommitted `deliverToServer` rejection, and committed `deliverToServer` producing RFC 9497
+     `w - c * t` DLEQ proof `⟨7, 10⟩` and recording `serverUsedLog = [infoA]`),
+   - concrete end-to-end instantiation of `eval_exec_poprfIdeal_eq_idealFn` against `dummyAdversary`
+     on `d23`.
 -/
 
 set_option linter.privateModule false
@@ -67,6 +72,53 @@ private def infoB : List Bool := [true]
 private def gElem (n : ℕ) : List Bool :=
   schnorrDecodableGroups.encode d23
     ((n : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23)
+
+private theorem gElem5_ne_encode0 : gElem 5 ≠ schnorrDecodableGroups.encode d23 0 := by
+  intro h
+  have h0 : (5 : ZMod (schnorrDecodableGroups.order d23)) •
+      schnorrDecodableGroups.generator d23 =
+      (0 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 := by
+    rw [zero_smul]
+    exact schnorrDecodableGroups.encode_injective d23 h
+  exact absurd (schnorrDecodableGroups.smul_generator_injective d23 h0)
+    (by
+      change (5 : ZMod 11) ≠ 0
+      decide)
+
+private theorem allowDeliver23_true :
+    allowDeliverToServer schnorrDecodableGroups {1} d23 (some (gElem 3)) [] [infoA]
+      none none infoA (gElem 4) = true := by
+  simp only [allowDeliverToServer, Option.isSome_some, Bool.and_true]
+  rw [show gElem 4 = schnorrDecodableGroups.encode d23
+      ((4 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23)
+    from rfl, schnorrDecodableGroups.isElem_encode, Bool.and_true]
+  decide
+
+private theorem tweak23_ne_zero :
+    (((3 : ZMod (schnorrDecodableGroups.order d23)) + 2) == 0) = false :=
+  beq_false_of_ne (by
+    change (3 : ZMod 11) + 2 ≠ 0
+    decide)
+
+private theorem smul_inv5_g4_eq_g3 :
+    schnorrDecodableGroups.smul
+      (d23, (((3 : ZMod (schnorrDecodableGroups.order d23)) + 2)⁻¹ :
+        ZMod (schnorrDecodableGroups.order d23)).val, gElem 4) = gElem 3 := by
+  have hinv : (((3 : ZMod (schnorrDecodableGroups.order d23)) + 2)⁻¹ :
+      ZMod (schnorrDecodableGroups.order d23)) = 9 :=
+    inv_eq_of_mul_eq_one_right (by
+      change ((3 : ZMod 11) + 2) * 9 = 1
+      decide)
+  dsimp only [gElem]
+  rw [hinv, schnorrDecodableGroups.smul_encode, smul_smul]
+  rfl
+
+private theorem smul_one_g3_eq_g3 :
+    schnorrDecodableGroups.smul
+      (d23, (1 : ZMod (schnorrDecodableGroups.order d23)).val, gElem 3) = gElem 3 := by
+  dsimp only [gElem]
+  rw [schnorrDecodableGroups.smul_encode]
+  rfl
 
 /-! ### 1. Domain separation of `POPRFROQuery` -/
 
@@ -248,15 +300,7 @@ example :
     poprfHybridHandle schnorrDecodableGroups {0}
         (.inr (.registerPK (schnorrDecodableGroups.encode d23 0))) s0 =
       pure (.ack, s0) := by
-  have h5nz : gElem 5 ≠ schnorrDecodableGroups.encode d23 0 := by
-    intro h
-    have h0 : (5 : ZMod (schnorrDecodableGroups.order d23)) •
-        schnorrDecodableGroups.generator d23 =
-        (0 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23 := by
-      rw [zero_smul]
-      exact schnorrDecodableGroups.encode_injective d23 h
-    exact absurd (schnorrDecodableGroups.smul_generator_injective d23 h0)
-      (by change (5 : ZMod 11) ≠ 0; decide)
+  have h5nz := gElem5_ne_encode0
   simp only [gElem, Nat.cast_ofNat] at h5nz
   refine ⟨?_, ?_, ?_, ?_⟩
   · exact poprfHybridHandle_publishPK schnorrDecodableGroups (Finset.notMem_empty 0) _ (Or.inl rfl)
@@ -492,30 +536,15 @@ private theorem simDeliver23Run_mem_support_iff
             return (.ack, { c₂ with
               simResp := some { info := infoA, evalElem := gElem 3, proof := π }
               simUsedLog := infoA :: c₂.simUsedLog })) ()).support := by
-  have hallow : allowDeliverToServer schnorrDecodableGroups {1} d23 (some (gElem 3)) [] [infoA]
-      none none infoA (gElem 4) = true := by
-    simp only [allowDeliverToServer, Option.isSome_some, Bool.and_true]
-    rw [show gElem 4 = schnorrDecodableGroups.encode d23
-        ((4 : ZMod (schnorrDecodableGroups.order d23)) • schnorrDecodableGroups.generator d23)
-      from rfl, schnorrDecodableGroups.isElem_encode, Bool.and_true]
-    decide
-  have hnot0 : (((3 : ZMod (schnorrDecodableGroups.order d23)) + 2) == 0) = false :=
-    beq_false_of_ne (by change (3 : ZMod 11) + 2 ≠ 0; decide)
-  have hb : schnorrDecodableGroups.smul
-      (d23, (((3 : ZMod (schnorrDecodableGroups.order d23)) + 2)⁻¹ :
-        ZMod (schnorrDecodableGroups.order d23)).val, gElem 4) = gElem 3 := by
-    have hinv : (((3 : ZMod (schnorrDecodableGroups.order d23)) + 2)⁻¹ :
-        ZMod (schnorrDecodableGroups.order d23)) = 9 :=
-      inv_eq_of_mul_eq_one_right (by change ((3 : ZMod 11) + 2) * 9 = 1; decide)
-    dsimp only [gElem]; rw [hinv, schnorrDecodableGroups.smul_encode, smul_smul]; rfl
   have htweaked : schnorrDecodableGroups.encode d23
       (((3 : ZMod (schnorrDecodableGroups.order d23)) + 2) •
         schnorrDecodableGroups.generator d23) = gElem 5 := rfl
   have h3 : List.lookup infoA [(infoA, 2)] = some 2 := by simp
   dsimp only [simDeliver23Run, simHandleNet, simDeliver23St, simDeliver23C0]
-  simp only [Option.map_none, hallow, ↓reduceIte, simEnsureH3, h3, Nat.cast_ofNat, hnot0,
-    Bool.false_eq_true, hb, htweaked, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-    ProbOracleComp.runWith_sample, ProbComp.eval_uniform, PMF.pure_bind, PMF.mem_support_bind_iff]
+  simp only [Option.map_none, allowDeliver23_true, ↓reduceIte, simEnsureH3, h3, Nat.cast_ofNat,
+    tweak23_ne_zero, Bool.false_eq_true, smul_inv5_g4_eq_g3, htweaked,
+    ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure, ProbOracleComp.runWith_sample,
+    ProbComp.eval_uniform, PMF.pure_bind, PMF.mem_support_bind_iff]
   constructor
   · rintro ⟨⟨w, ⟨⟩⟩, _, hw⟩
     exact ⟨w, hw⟩
@@ -534,9 +563,6 @@ example :
       c'.simResp = some { info := infoA, evalElem := gElem 3, proof := ⟨7, 10⟩ } := by
   have hhit : List.lookup (gElem 5, gElem 3, gElem 4, gElem 1, gElem 3)
       [((gElem 5, gElem 3, gElem 4, gElem 1, gElem 3), 7)] = some 7 := by simp
-  have ht2 : schnorrDecodableGroups.smul
-      (d23, (1 : ZMod (schnorrDecodableGroups.order d23)).val, gElem 3) = gElem 3 := by
-    dsimp only [gElem]; rw [schnorrDecodableGroups.smul_encode]; rfl
   refine ⟨{ simDeliver23C0 with
     simResp := some { info := infoA, evalElem := gElem 3, proof := ⟨7, 10⟩ }
     simUsedLog := [infoA] }, (simDeliver23Run_mem_support_iff _ _).2 ⟨1, ?_⟩, rfl, rfl, rfl⟩
@@ -544,8 +570,8 @@ example :
   simp only [show schnorrDecodableGroups.encode d23
       ((1 : ZMod (schnorrDecodableGroups.order d23)) •
         schnorrDecodableGroups.generator d23) = gElem 1 from rfl,
-    ht2, simEnsureHChal, hhit, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-    PMF.pure_bind, PMF.mem_support_pure_iff]
+    smul_one_g3_eq_g3, simEnsureHChal, hhit, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.mem_support_pure_iff]
   rfl
 
 -- Uniqueness at cached `w = 1` (`hChalCache.length = 1`): every outcome of `simDeliver23Run` with
@@ -560,16 +586,14 @@ example :
   dsimp only [simDeliver23C0] at hw
   by_cases hw1 : w = 1
   · subst hw1
-    have ht2 : schnorrDecodableGroups.smul
-        (d23, (1 : ZMod (schnorrDecodableGroups.order d23)).val, gElem 3) = gElem 3 := by
-      dsimp only [gElem]; rw [schnorrDecodableGroups.smul_encode]; rfl
     have hhit : List.lookup (gElem 5, gElem 3, gElem 4, gElem 1, gElem 3)
         [((gElem 5, gElem 3, gElem 4, gElem 1, gElem 3), 7)] = some 7 := by simp
     simp only [show schnorrDecodableGroups.encode d23
         ((1 : ZMod (schnorrDecodableGroups.order d23)) •
           schnorrDecodableGroups.generator d23) = gElem 1 from rfl,
-      ht2, simEnsureHChal, hhit, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
-      PMF.pure_bind, PMF.mem_support_pure_iff, Nat.cast_ofNat, Prod.mk.injEq] at hw
+      smul_one_g3_eq_g3, simEnsureHChal, hhit, ProbOracleComp.runWith_bind,
+      ProbOracleComp.runWith_pure, PMF.pure_bind, PMF.mem_support_pure_iff, Nat.cast_ofNat,
+      Prod.mk.injEq] at hw
     rcases hw with ⟨⟨rfl, rfl⟩, -⟩
     exact ⟨rfl, rfl, rfl⟩
   · have hneq : schnorrDecodableGroups.encode d23
@@ -594,5 +618,103 @@ example :
       PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hw
     rcases hw with ⟨⟨⟨cChal, c₂⟩, ⟨⟩⟩, ⟨⟨⟨ch, ⟨⟩⟩, -, ⟨rfl, rfl⟩, -⟩, ⟨⟨-, rfl⟩, -⟩⟩⟩
     simp at hlen
+
+/-! ### 5. Function-table ideal execution model boundaries (`IdealModel`) -/
+
+-- `idealFnNetStep` boundaries on `d23`: `registerPK (encode d23 0)` and uncommitted
+-- `deliverToServer` (`committedKey = none`) leave `IdealFnState` unchanged, while
+-- `registerPK (gElem 5)` commits `committedKey = some (gElem 5)`.
+example :
+    let s0 : IdealFnState schnorrDecodableGroups d23 := { allowedLog := [infoA] }
+    idealFnNetStep schnorrDecodableGroups out8 0 {0} d23 3
+        (.registerPK (schnorrDecodableGroups.encode d23 0)) s0 =
+      PMF.pure (.ack, s0) ∧
+    idealFnNetStep schnorrDecodableGroups out8 0 {0} d23 3 (.registerPK (gElem 5)) s0 =
+      PMF.pure (.ack, { s0 with committedKey := some (gElem 5) }) ∧
+    idealFnNetStep schnorrDecodableGroups out8 0 {1} d23 3
+        (.deliverToServer infoA (gElem 4)) s0 =
+      PMF.pure (.ack, s0) := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [idealFnNetStep, Finset.mem_singleton, decide_true, Option.isNone_none,
+      schnorrDecodableGroups.isElem_encode, bne_self_eq_false, Bool.and_false,
+      Bool.false_eq_true, ↓reduceIte]
+  · simp only [idealFnNetStep, Finset.mem_singleton, decide_true, Option.isNone_none,
+      show schnorrDecodableGroups.isElem (d23, gElem 5) = true from
+        schnorrDecodableGroups.isElem_encode d23 _,
+      bne_iff_ne.mpr gElem5_ne_encode0, Bool.and_self, ↓reduceIte]
+  · simp only [idealFnNetStep, allowDeliverToServer, Option.isSome_none, Bool.and_false,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+
+-- Committed `idealFnNetStep` `.deliverToServer` on `d23` (`k = 3`, `H₃(infoA) = 2`, `t = 5`,
+-- `a = 4 • g`, `b = 5⁻¹ • a = 3 • g`, cached `H_chal = 7` at `w = 1`): admits RFC 9497
+-- subtraction-sign proof `⟨7, (1 - 7 * 5 : ZMod 11).val = 10⟩` and `serverUsedLog = [infoA]`.
+example :
+    let s0 : IdealFnState schnorrDecodableGroups d23 :=
+      { committedKey := some (gElem 3)
+        allowedLog := [infoA]
+        h3 := Function.update (fun _ => none) infoA (some 2)
+        hChal := Function.update (fun _ => none)
+          (gElem 5, gElem 3, gElem 4, gElem 1, gElem 3) (some 7) }
+    ∃ s', (.ack, s') ∈
+        (idealFnNetStep schnorrDecodableGroups out8 0 {1} d23 3
+          (.deliverToServer infoA (gElem 4)) s0).support ∧
+      s'.serverUsedLog = [infoA] ∧
+      s'.simResp = some { info := infoA, evalElem := gElem 3, proof := ⟨7, 10⟩ } := by
+  let s0 : IdealFnState schnorrDecodableGroups d23 :=
+    { committedKey := some (gElem 3)
+      allowedLog := [infoA]
+      h3 := Function.update (fun _ => none) infoA (some 2)
+      hChal := Function.update (fun _ => none)
+        (gElem 5, gElem 3, gElem 4, gElem 1, gElem 3) (some 7) }
+  refine ⟨{ s0 with
+    simResp := some { info := infoA, evalElem := gElem 3, proof := ⟨7, 10⟩ }
+    serverUsedLog := [infoA] }, ?_, rfl, rfl⟩
+  dsimp only [idealFnNetStep, s0]
+  simp only [Option.map_none, allowDeliver23_true, ↓reduceIte, stepH3Fn, RandomOracle.answer,
+    Function.update_self, PMF.pure_bind, tweak23_ne_zero, Bool.false_eq_true, smul_inv5_g4_eq_g3,
+    PMF.mem_support_bind_iff]
+  refine ⟨1, ?_, ?_⟩
+  · rw [PMF.mem_support_iff, PMF.uniformOfFintype_apply]
+    simp only [ne_eq, ENNReal.inv_eq_zero, ENNReal.natCast_ne_top, not_false_eq_true]
+  simp only [show schnorrDecodableGroups.encode d23
+      (((3 : ZMod (schnorrDecodableGroups.order d23)) + 2) •
+        schnorrDecodableGroups.generator d23) = gElem 5 from rfl,
+    show schnorrDecodableGroups.encode d23
+      ((1 : ZMod (schnorrDecodableGroups.order d23)) •
+        schnorrDecodableGroups.generator d23) = gElem 1 from rfl,
+    smul_one_g3_eq_g3, stepHChalFn, RandomOracle.answer, Function.update_self, PMF.pure_map,
+    PMF.mem_support_pure_iff]
+  rfl
+
+-- Concrete external-module instantiation of `eval_exec_poprfIdeal_eq_idealFn` on `d23`: querying
+-- honest server `.params` and network `.readParams` through `(fpoprf, compSim poprfSim dummy)`
+-- yields `PMF.pure true`.
+example :
+    let A := dummyAdversary 2
+      (RoutedNetQ 2 POPRFInput (POPRFRealNetQ schnorrDecodableGroups))
+      (RoutedNetR (POPRFOutput schnorrDecodableGroups.Desc)
+        (POPRFRealNetR schnorrDecodableGroups))
+    let Z : Environment 2 POPRFInput (POPRFOutput schnorrDecodableGroups.Desc)
+        (RoutedNetQ 2 POPRFInput (POPRFRealNetQ schnorrDecodableGroups))
+        (RoutedNetR (POPRFOutput schnorrDecodableGroups.Desc)
+          (POPRFRealNetR schnorrDecodableGroups)) := fun _ _ => do
+      let o : Option (POPRFOutput schnorrDecodableGroups.Desc) ←
+        ProbOracleComp.query (spec := POPRFExecSpec schnorrDecodableGroups)
+          (Sum.inl (0, POPRFInput.params))
+      let r : RoutedNetR (POPRFOutput schnorrDecodableGroups.Desc)
+          (POPRFRealNetR schnorrDecodableGroups) ←
+        ProbOracleComp.query (spec := POPRFExecSpec schnorrDecodableGroups)
+          (Sum.inr (Sum.inr (Sum.inl POPRFNetQ.readParams)))
+      return match o, r with
+        | some (.params _), .inr (.inl (.params _)) => true
+        | _, _ => false
+    (exec (fpoprf (fun _ => pure d23) out8).toProtocol
+      (compSim (poprfSim schnorrDecodableGroups out8) A) ∅ Z 0 []).eval =
+    PMF.pure true := by
+  intro A Z
+  rw [eval_exec_poprfIdeal_eq_idealFn, absorbAdversary_dummy]
+  simp only [Z, ProbComp.eval_pure, PMF.pure_bind, ProbOracleComp.runWith_bind,
+    ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure, idealFnHandler, idealFnSync,
+    idealFnNetStep, Finset.notMem_empty, ↓reduceIte, PMF.pure_map, PMF.bind_const]
 
 end CslibFrontierTests.Crypto.UCPOPRF
