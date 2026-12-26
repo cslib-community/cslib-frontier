@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.CappedDescentTour
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentEdge
 import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentStepNeed
+import CslibFrontier.Foundations.Data.List.GetD
 
 /-!
 # The edge procedure of the capped descent
@@ -237,12 +238,11 @@ section Layout
 variable {κ : Type} {Lg cur node : ℕ} {X : ℕ → Prop} {f : ℕ → ℕ}
 
 /-- The global registers of the layout hold the cursor, the node, the context, the kept values and
-zeros, so their width is bounded by their number and the digits of these. -/
-theorem capLayout_width {pk : κ → ℕ} {g : List ℕ} {z : ℕ × κ} {t ctx v : ℕ}
+zeros, so they are below a power of two above these. -/
+theorem capLayout_small {pk : κ → ℕ} {g : List ℕ} {z : ℕ × κ} {t ctx v : ℕ}
     (h : EdgeR (CtxRb Lg cur node ctx v X f) node pk g z) (hx : z.1 < 2 ^ t)
-    (hk : pk z.2 < 2 ^ t) (hv : v < 2 ^ t) (hf : ∀ j, X j → f j < 2 ^ t) :
-    width g ≤ Lg * (2 * t + 1) := by
-  refine Small.width_le ⟨by rw [h.1.1.1], fun u hu => ?_⟩
+    (hk : pk z.2 < 2 ^ t) (hv : v < 2 ^ t) (hf : ∀ j, X j → f j < 2 ^ t) : Small Lg t g := by
+  refine ⟨by rw [h.1.1.1], fun u hu => ?_⟩
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hu
   have hg : g[j] = g.getD j 0 := by simp [List.getD_eq_getElem?_getD, hj]
   rw [hg]
@@ -260,6 +260,14 @@ theorem capLayout_width {pk : κ → ℕ} {g : List ℕ} {z : ℕ × κ} {t ctx 
     exact hf j hX
   · rw [h.1.1.2.2 j ⟨hc, hn, hr, hX⟩]
     exact Nat.two_pow_pos t
+
+/-- The width of the global registers of the layout, by their number and the digits of the cursor,
+the node, the context and the kept values. -/
+theorem capLayout_width {pk : κ → ℕ} {g : List ℕ} {z : ℕ × κ} {t ctx v : ℕ}
+    (h : EdgeR (CtxRb Lg cur node ctx v X f) node pk g z) (hx : z.1 < 2 ^ t)
+    (hk : pk z.2 < 2 ^ t) (hv : v < 2 ^ t) (hf : ∀ j, X j → f j < 2 ^ t) :
+    width g ≤ Lg * (2 * t + 1) :=
+  (capLayout_small h hx hk hv hf).width_le
 
 /-- Storing in the node register keeps the layout. -/
 theorem CtxRb.write_node {ctx v : ℕ} {g : List ℕ} {x u : ℕ}
@@ -290,6 +298,21 @@ of `g`. -/
 theorem CtxRb.of_self {ctx v : ℕ} {g g' : List ℕ} {x y : ℕ} (h : CtxRb Lg cur node ctx v X f g x)
     (h' : CtxRb Lg cur node ctx v X (g.getD · 0) g' y) : CtxRb Lg cur node ctx v X f g' y :=
   ⟨h'.1, h'.2.1, fun j hj => (h'.2.2 j hj).trans (h.2.2 j hj)⟩
+
+/-- **The layout determines the global registers**: with the kept registers `X` holding the
+values `f`, the cursor, the context and the node fix them. -/
+theorem CtxRb.eq {ctx v : ℕ} {g g' : List ℕ} {x : ℕ} (h : CtxRb Lg cur node ctx v X f g x)
+    (h' : CtxRb Lg cur node ctx v X f g' x) (hn : g.getD node 0 = g'.getD node 0) : g = g' := by
+  refine Cslib.ForMathlib.List.ext_getD 0 (h.1.1.trans h'.1.1.symm) fun j _ => ?_
+  by_cases hc : j = cur
+  · rw [hc, h.1.2.1, h'.1.2.1]
+  by_cases hj : j = node
+  · rw [hj, hn]
+  by_cases hr : j = ctx
+  · rw [hr, h.2.1, h'.2.1]
+  by_cases hX : X j
+  · rw [h.2.2 j hX, h'.2.2 j hX]
+  · rw [h.1.2.2 j ⟨hc, hj, hr, hX⟩, h'.1.2.2 j ⟨hc, hj, hr, hX⟩]
 
 end Layout
 
@@ -348,6 +371,15 @@ theorem capDescent_need (root : DescentRow P)
         16 * (2 * D.sPre z.2 + 1) + 1 + PositionDescent.preNeed nRow nRow z.2 i ≤ nS :=
   PositionDescent.descent_need capDescent_budgeted (fun r => (DescentRow.slack_zero r).le)
     DescentRow.slack_le_succ DescentRow.slack_succ_le hnRow hβ
+
+/-- **The packing of a legal node of the capped descent** has at most `szBound` digits, linear in
+the budget of the root row. -/
+theorem capDescent_pk_lt {root : DescentRow P} {B : ℕ} (hB : 7 ≤ B) {k : PositionDescent.Node}
+    (hk : (𝒟).NodeLegal root k) :
+    (𝒟).pk root B k < 2 ^ szBound (descentDigits p.walk N tokens) root.budget K tokens B :=
+  lt_of_lt_of_le (Nat.lt_size_self _) (Nat.pow_le_pow_right (by norm_num)
+    ((show Nat.size ((𝒟).pk root B k) ≤ (𝒟).szPre root B k by
+      simp only [szPre]; omega).trans (capDescent_szPre_le hB hk)))
 
 variable {S : Spec} {Q : WithCalls} {w : List Bool} {W G : ℕ} {a : PreIdx} {Lg cur ctx v E u : ℕ}
   {X : ℕ → Prop} {f : ℕ → ℕ}
@@ -408,10 +440,7 @@ theorem capDescent_edgeHyp (hbaseV : base.Valid tokens (· < P))
       (𝒟).szPre root B z.2 ≤ S0 :=
     fun hz => capDescent_szPre_le hB hz.2
   have hpk : ∀ {z : ℕ × PositionDescent.Node}, (𝒟).Legal root (· < P) z →
-      (𝒟).pk root B z.2 < 2 ^ S0 := fun {z} hz =>
-    lt_of_lt_of_le (Nat.lt_size_self _) (Nat.pow_le_pow_right (by norm_num)
-      ((show Nat.size ((𝒟).pk root B z.2) ≤ (𝒟).szPre root B z.2 by
-        simp only [szPre]; omega).trans (hsz hz)))
+      (𝒟).pk root B z.2 < 2 ^ S0 := fun hz => capDescent_pk_lt hB hz.2
   have hP : ∀ {x : ℕ}, x < P → x < 2 ^ (Nat.size P + Nat.size v + S0 + u) := fun hx =>
     lt_of_lt_of_le (hx.trans (Nat.lt_size_self P)) (Nat.pow_le_pow_right (by norm_num) (by omega))
   have hv : v < 2 ^ (Nat.size P + Nat.size v + S0 + u) :=
