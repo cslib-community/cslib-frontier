@@ -11,9 +11,8 @@ public import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient
 public import Mathlib.Analysis.Meromorphic.Order
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 import CslibFrontier.Foundations.Analysis.Complex.MeromorphicOrder
+import CslibFrontier.MachineLearning.SingularLearning.LearningCoefficient.MomentLayers
 import Mathlib.Analysis.SpecialFunctions.Gamma.Basic
-import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.MeasureTheory.Integral.Layercake
 import Mathlib.Probability.Moments.ComplexMGF
 
 /-!
@@ -40,11 +39,10 @@ location and order with the negative learning coefficient and logarithmic multip
 
 ## Proof of the order formula
 
-The layer cake integral for the positive part of `-log K` differs from the negative
-moment by at most the volume of the ball. Two-sided bounds on its tail reduce the
-comparison to the gamma integral. As `t` tends to `l` from below, multiplying the
-moment by `(l - t) ^ (p + 1)` keeps it bounded above and away from zero. Meromorphy
-then gives order zero for the product.
+The negative moment is a weighted integral of sublevel volumes over all logarithmic
+levels. Two-sided bounds on its tail reduce the comparison to the gamma integral.
+As `t` tends to `l` from below, multiplying the moment by `(l - t) ^ (p + 1)` keeps it
+bounded above and away from zero. Meromorphy then gives order zero for the product.
 -/
 
 public section
@@ -209,42 +207,6 @@ end
 open Real
 open ENNReal (ofReal)
 
--- Truncating the negative logarithm at zero costs at most the mass of the ball.
-private theorem negPowerIntegral_layer (hK : AEMeasurable K (volume.restrict (ball w r)))
-    (hp : ∀ᵐ x ∂volume.restrict (ball w r), 0 < K x) {t : ℝ} (ht : 0 < t) :
-    let J := ∫⁻ u in Ioi (0 : ℝ), sublevelVolume K w r (exp (-u)) * ofReal (t * exp (t * u))
-    J ≤ negPowerIntegral K w r t ∧ negPowerIntegral K w r t ≤ J + volume (ball w r) := by
-  let μ := volume.restrict (ball w r)
-  let Y := fun x => max 0 (-log (K x))
-  let g := fun u => t * exp (t * u)
-  have e := lintegral_comp_eq_lintegral_meas_le_mul (f := Y) (g := g) μ
-    (Eventually.of_forall fun _ => le_max_left _ _) (aemeasurable_const.max hK.log.neg)
-    (fun _ _ => (show Continuous g by unfold g; fun_prop).intervalIntegrable _ _)
-    (Eventually.of_forall fun _ => mul_nonneg ht.le (exp_pos _).le)
-  have he : (∫⁻ u in Ioi (0 : ℝ), sublevelVolume K w r (exp (-u)) * ofReal (g u)) =
-      ∫⁻ x, ofReal (∫ u in 0..Y x, g u) ∂μ := by
-    rw [e]
-    apply lintegral_congr_ae
-    filter_upwards [ae_restrict_mem measurableSet_Ioi] with u (hu : 0 < u)
-    have hs : {x | u ≤ Y x} =ᵐ[μ] {x | K x ≤ exp (-u)} := by
-      filter_upwards [hp] with x hx
-      simp only [Y, le_max_iff, not_le.mpr hu, false_or]
-      rw [le_neg, ← log_le_log_iff hx (exp_pos _), log_exp]
-    rw [measure_congr hs, Measure.restrict_apply₀ (nullMeasurableSet_le hK aemeasurable_const),
-      inter_comm, sublevelVolume]
-  have heq : (∫⁻ x, ofReal (∫ u in 0..Y x, g u) ∂μ) =
-      ∫⁻ x, ofReal (K x) ^ (-t) - 1 ∂μ := by
-    apply lintegral_congr_ae
-    filter_upwards [hp] with x hx
-    simp [g, Y, intervalIntegral.integral_const_mul, mul_max_of_nonneg _ _ ht.le,
-      (exp_strictMono.monotone.map_max), ENNReal.ofReal_rpow_of_pos hx, rpow_def_of_pos hx,
-      mul_comm t (log _), ← max_sub_sub_right, ENNReal.ofReal_sub _ zero_le_one]
-  dsimp only
-  rw [he, heq, negPowerIntegral_eq]
-  refine ⟨lintegral_mono fun _ => tsub_le_self, ?_⟩
-  simpa [μ, lintegral_add_right _ measurable_const] using
-    (lintegral_mono (μ := μ) fun x => le_tsub_add (b := ofReal (K x) ^ (-t)) (a := 1))
-
 private theorem scaled_moment {p : ℕ} (h : VolumeBounds K w r l p)
     (hvol : volume (ball w r) ≠ ⊤) (hK : AEMeasurable K (volume.restrict (ball w r)))
     (hl : 0 < l) :
@@ -261,16 +223,16 @@ private theorem scaled_moment {p : ℕ} (h : VolumeBounds K w r l p)
   have hr := (hR R le_rfl).2
   let M := (volume (ball w r)).toReal
   let G := Gamma ((p + 1 : ℕ) : ℝ)
-  have hgpos : 0 < G := Gamma_pos_of_pos (by positivity)
-  refine ⟨c * G, C * G, c * l * R ^ p * R, M * (l * exp (l * R)) * R + M, by positivity, ?_⟩
+  refine ⟨c * G, C * G, c * l * R ^ p * R, M * exp (l * R), by positivity, ?_⟩
   filter_upwards [mem_nhdsWithin_of_mem_nhds (lt_mem_nhds hl), self_mem_nhdsWithin]
     with t ht (htl : t < l)
   have hb := sub_pos.mpr htl
   have hm : 0 < (l - t) ^ (p + 1) := by positivity
   obtain ⟨hp, _, hi⟩ := finite_moment hvol hK he ht htl
-  obtain ⟨hj, hj'⟩ := negPowerIntegral_layer hK hp ht
+  rw [negPowerIntegral_eq_lintegral_sublevelVolume hK ht] at hi
   let L := fun u => sublevelVolume K w r (exp (-u)) * ofReal (t * exp (t * u))
   let f := fun u : ℝ => u ^ p * exp (-((l - t) * u))
+  -- The gamma integral fixes the scale of both comparison functions.
   have hg : (∫ u in Ioi 0, f u) = G / (l - t) ^ (p + 1) := by
     have e := integral_rpow_mul_exp_neg_mul_Ioi (a := ((p + 1 : ℕ) : ℝ)) (by positivity) hb
     rw [show ((p + 1 : ℕ) : ℝ) - 1 = p by simp, rpow_natCast, one_div, inv_pow, mul_comm] at e
@@ -281,7 +243,6 @@ private theorem scaled_moment {p : ℕ} (h : VolumeBounds K w r l p)
     have hf := Integrable.of_integral_ne_zero (hg.trans_ne (by positivity))
     rw [← hg, ← integral_const_mul, ofReal_integral_eq_lintegral_ofReal (hf.const_mul _)]
     filter_upwards [ae_restrict_mem measurableSet_Ioi] with u (hu : 0 < u)
-    unfold f
     positivity
   have tail (u : ℝ) (hu : R < u) : H c u ≤ L u ∧ L u ≤ H C u := by
     have e (a : ℝ) : H a u =
@@ -291,35 +252,38 @@ private theorem scaled_moment {p : ℕ} (h : VolumeBounds K w r l p)
       rw [show -((l - t) * u) = -u * l + t * u by ring, exp_add]
       ring_nf
     rw [e, e]
-    exact ⟨mul_le_mul_left (hR u hu.le).1.1 _, mul_le_mul_left (hR u hu.le).1.2 _⟩
-  have comp (a b : ℝ → ℝ≥0∞) (D : ℝ) (hD : 0 ≤ D)
-      (h₁ : ∀ u ∈ Ioc 0 R, a u ≤ ofReal D) (h₂ : ∀ u ∈ Ioi R, a u ≤ b u) :
-      (∫⁻ u in Ioi 0, a u) ≤ (∫⁻ u in Ioi 0, b u) + ofReal (D * R) := by
-    conv_lhs => rw [← Ioc_union_Ioi_eq_Ioi hr, lintegral_union measurableSet_Ioi
-      Ioc_disjoint_Ioi_same, add_comm]
-    rw [ENNReal.ofReal_mul hD, show ofReal R = volume (Ioc (0 : ℝ) R) by simp,
-      ← setLIntegral_const]
-    exact add_le_add ((setLIntegral_mono' measurableSet_Ioi h₂).trans
-      (lintegral_mono_set (Ioi_subset_Ioi hr))) (setLIntegral_mono measurable_const h₁)
-  have h₁ := (comp (H c) L (c * l * R ^ p) (by positivity) (by
+    obtain ⟨⟨hlo, hhi⟩, _⟩ := hR u hu.le
+    exact ⟨mul_le_mul_left hlo _, mul_le_mul_left hhi _⟩
+  -- The missing part of the lower comparison lies between zero and the cutoff.
+  have h₁ : (∫⁻ u in Ioi 0, H c u) ≤ (∫⁻ u, L u) + ofReal (c * l * R ^ p * R) := by
+    rw [← Ioc_union_Ioi_eq_Ioi hr, lintegral_union measurableSet_Ioi Ioc_disjoint_Ioi_same,
+      add_comm, ENNReal.ofReal_mul (by positivity : 0 ≤ c * l * R ^ p),
+      show ofReal R = volume (Ioc (0 : ℝ) R) by simp, ← setLIntegral_const]
+    refine add_le_add ((setLIntegral_mono' measurableSet_Ioi fun u hu =>
+      (tail u hu).1).trans (setLIntegral_le_lintegral _ _)) (setLIntegral_mono measurable_const ?_)
     rintro u ⟨hu, hu'⟩
     have hx := exp_le_one_iff.mpr (neg_nonpos.mpr (mul_nonneg hb.le hu.le))
     apply ENNReal.ofReal_le_ofReal
     unfold f
-    exact mul_le_mul (by gcongr) ((mul_le_of_le_one_right (by positivity) hx).trans
-      (pow_le_pow_left₀ hu.le hu' p)) (by positivity) (by positivity))
-    (fun u hu => (tail u hu).1)).trans (add_le_add_left hj _)
-  have h₂ := hj'.trans (add_le_add_left (comp L (H C) (M * (l * exp (l * R))) (by positivity)
-    (by
-      rintro u ⟨hu, hu'⟩
-      rw [ENNReal.ofReal_mul (by positivity : 0 ≤ M), ENNReal.ofReal_toReal hvol]
-      exact mul_le_mul' (measure_mono inter_subset_left) (ENNReal.ofReal_le_ofReal (by gcongr)))
-    (fun u hu => (tail u hu).2)) _)
+    rw [← mul_one (R ^ p)]
+    gcongr
+  -- For the upper comparison, integrate the exponential all the way from minus infinity.
+  have h₂ : (∫⁻ u, L u) ≤ (∫⁻ u in Ioi 0, H C u) + ofReal (M * exp (l * R)) := by
+    rw [← lintegral_add_compl L (measurableSet_Iic (a := R)), compl_Iic, add_comm]
+    refine add_le_add ((setLIntegral_mono' measurableSet_Ioi fun u hu =>
+      (tail u hu).2).trans (lintegral_mono_set (Ioi_subset_Ioi hr))) ?_
+    refine le_trans (b := ∫⁻ u in Iic R, volume (ball w r) * ofReal (t * exp (t * u)))
+      (lintegral_mono fun _ => mul_le_mul_left (measure_mono inter_subset_left) _) ?_
+    rw [lintegral_const_mul' _ _ hvol, ← ofReal_integral_eq_lintegral_ofReal
+      ((integrableOn_exp_mul_Iic ht R).integrable.const_mul t)
+      (Filter.Eventually.of_forall fun _ => mul_nonneg ht.le (exp_pos _).le),
+      integral_const_mul, integral_exp_mul_Iic ht, mul_div_cancel₀ _ ht.ne',
+      ENNReal.ofReal_mul (by positivity : 0 ≤ M), ENNReal.ofReal_toReal hvol]
+    exact mul_le_mul_right (ENNReal.ofReal_le_ofReal (by gcongr)) _
   have hn := integral_nonneg_of_ae (hp.mono fun x hx => Real.rpow_nonneg hx.le (-t))
   rw [hG c hc, ← hi, ← ENNReal.ofReal_add hn (by positivity),
     ENNReal.ofReal_le_ofReal_iff (by positivity), ← mul_div_assoc, div_le_iff₀ hm] at h₁
-  rw [hG C hC, ← hi, add_assoc, ← ENNReal.ofReal_toReal hvol, ← ENNReal.ofReal_add (by positivity)
-    (by positivity), ← ENNReal.ofReal_add (by positivity) (by positivity),
+  rw [hG C hC, ← hi, ← ENNReal.ofReal_add (by positivity) (by positivity),
     ENNReal.ofReal_le_ofReal_iff (by positivity), ← mul_div_assoc,
     ← sub_le_iff_le_add, le_div_iff₀ hm] at h₂
   dsimp only
