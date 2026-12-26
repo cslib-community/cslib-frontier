@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.QueryComplexity.Randomized.ZeroError
-import CslibFrontier.Probability.Minimax.ExpectedCost
 
 /-!
 # Distributional expected query cost
@@ -84,9 +83,9 @@ theorem Computes.exists_distributionalCost_le {ι β : Type*}
     (hμ : μ.Computes 0 f) (ν : StdSimplex ℝ (ι → Bool))
     (hc : ∀ x, μ.expectedCost x ≤ c) :
     ∃ t : DecisionTree ι β, t.Computes f ∧ t.distributionalCost ν ≤ c := by
-  obtain ⟨t, ht, hle⟩ := Probability.exists_mem_support_expectedCost_le
-    (fun (t : DecisionTree ι β) x => t.cost x) μ ν (by
-      simpa only [expectedCost_eq_sum] using hc)
+  obtain ⟨t, ht, hle⟩ := Probability.exists_mem_support_expectedLoss_le
+    (fun (t : DecisionTree ι β) x => (t.cost x : ℝ)) μ ν (c := c) fun x _ => by
+      simpa only [expectedCost_eq_sum] using hc x
   exact ⟨t, computes_zero_iff.mp hμ t ht, by rwa [DecisionTree.distributionalCost_eq_sum]⟩
 
 end RandomizedDecisionTree

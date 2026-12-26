@@ -72,23 +72,6 @@ theorem exists_min_expectedCost [Nonempty A] (cost : A → X → ℕ) (ν : StdS
   exact (ha s).trans (Finset.sum_le_sum fun x hx =>
     mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (hs ⟨x, hx⟩)) (ν.weights_nonneg x))
 
-/-- A pure strategy from the support meets the mixed strategy's uniform cost bound in
-expectation against any independent input distribution. -/
-theorem exists_mem_support_expectedCost_le (cost : A → X → ℕ)
-    (μ : StdSimplex K A) (ν : StdSimplex K X) {u : K}
-    (h : ∀ x, μ.weights.sum (fun a w => w * (cost a x : K)) ≤ u) :
-    ∃ a ∈ μ.weights.support, ν.weights.sum (fun x w => w * (cost a x : K)) ≤ u := by
-  obtain ⟨a, ha, havg⟩ := μ.exists_mem_support_le_sum_mul fun a =>
-    ν.weights.sum fun x w => w * (cost a x : K)
-  refine ⟨a, ha, havg.trans ?_⟩
-  refine le_trans (b := ν.weights.sum fun x w =>
-    w * μ.weights.sum (fun a p => p * (cost a x : K))) ?_
-    (StdSimplex.sum_mul_le_of_forall_le fun x _ => h x)
-  simp only [Finsupp.sum, Finset.mul_sum]
-  rw [Finset.sum_comm]
-  exact le_of_eq (Finset.sum_congr rfl fun _ _ =>
-    Finset.sum_congr rfl fun _ _ => mul_left_comm _ _ _)
-
 /-- **Expected-cost minimax.** The least expected cost bound achievable simultaneously on
 all inputs equals the greatest lower bound an input law can enforce against every pure
 strategy. Both bounds are attained, over any linearly ordered field. -/
@@ -116,10 +99,12 @@ theorem exists_expectedCost_minimax (K : Type*) [Field K] [LinearOrder K] [IsStr
       mul_le_mul_of_nonneg_left (Nat.cast_le.mpr (hb x)) (q.weights_nonneg x))
   refine ⟨v, ⟨⟨_, upper⟩, ?_⟩, ⟨⟨_, lower⟩, ?_⟩⟩
   · rintro _ ⟨μ, hμ⟩
-    obtain ⟨a, _, ha⟩ := exists_mem_support_expectedCost_le cost μ q hμ
+    obtain ⟨a, _, ha⟩ := exists_mem_support_expectedLoss_le
+      (fun a x => (cost a x : K)) μ q fun x _ => hμ x
     exact (lower a).trans ha
   · rintro _ ⟨ν, hν⟩
-    obtain ⟨a, _, ha⟩ := exists_mem_support_expectedCost_le cost _ ν upper
+    obtain ⟨a, _, ha⟩ := exists_mem_support_expectedLoss_le
+      (fun a x => (cost a x : K)) (p.map Subtype.val) ν fun x _ => upper x
     exact (hν a).trans ha
 
 end Cslib.Probability
