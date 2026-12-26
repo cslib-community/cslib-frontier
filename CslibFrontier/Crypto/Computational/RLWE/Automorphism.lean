@@ -59,11 +59,14 @@ this API.
 * `Cslib.Crypto.RLWE.castPoly_smul_self`: reduction modulo `q` annihilates `q`-multiples.
 * `Cslib.Crypto.RLWE.galoisAutomorph_comp`, `Cslib.Crypto.RLWE.negacyclicEquiv_galoisAutomorph`:
   composition of `τ_k` and agreement with `AdjoinRoot.lift` along `Cslib.Crypto.negacyclicEquiv`.
-* `Cslib.Crypto.RLWE.coeffs_galoisAutomorph`, `Cslib.Crypto.RLWE.mapPoly_galoisAutomorph`,
+* `Cslib.Crypto.RLWE.coeffs_galoisAutomorph`, `Cslib.Crypto.RLWE.galoisAutomorph_injective`,
+  `Cslib.Crypto.RLWE.mapPoly_galoisAutomorph`,
   `Cslib.Crypto.RLWE.coeffs_zero_galoisAutomorph_conj_mul`,
-  `Cslib.Crypto.RLWE.abs_galoisAutomorph_le`: signed-permutation coefficient action, coefficient
-  ring-map commutation, constant-coefficient inner-product identity for `τ_{2d - 1}`, and `ℓ_∞`
-  bound preservation (`≤ B`) when `Nat.Coprime k d`.
+  `Cslib.Crypto.RLWE.abs_galoisAutomorph_le`: signed-permutation coefficient action, injectivity,
+  coefficient ring-map commutation, constant-coefficient inner-product identity for `τ_{2d - 1}`,
+  and `ℓ_∞` bound preservation (`≤ B`) when `Nat.Coprime k d`.
+* `Cslib.Crypto.RLWE.odd_powMod_five`, `Cslib.Crypto.RLWE.galoisAutomorph_powMod_five`: oddness
+  and `galoisAutomorph` invariance of `Nat.powMod 5 e (2 * 2 ^ m)` on `Negacyclic R (2 ^ m)`.
 * `Cslib.Crypto.RLWE.zmod_twoMulPow_units_gen`, `Cslib.Crypto.RLWE.zmod_five_pow_halfDim_eq_one`,
   `Cslib.Crypto.RLWE.fin_eq_of_two_mul_add_one_zmod`: unique `5^e * (-1)^s` decomposition modulo
   `2 * d`, order-dividing identity `5 ^ (2 ^ m / 2) = 1`, and injectivity of `j ↦ 2 * j + 1` in
@@ -328,6 +331,20 @@ theorem coeffs_galoisAutomorph {R : Type*} [CommRing R] {d : ℕ}
     simp [hne]
   · intro hj
     exact absurd (Finset.mem_univ j) hj
+
+/-- When `Nat.Coprime k d`, the Galois endomorphism `τ_k` is injective over any commutative ring
+`R`. -/
+theorem galoisAutomorph_injective {R : Type*} [CommRing R] {d k : ℕ}
+    (hk : Odd k) (hcop : Nat.Coprime k d) :
+    Function.Injective (galoisAutomorph (R := R) (d := d) k hk) := by
+  intro p₁ p₂ h
+  ext j
+  have hj := congrArg (fun p : Negacyclic R d =>
+    p.coeffs ⟨(j.val * k) % d, Nat.mod_lt _ (lt_of_le_of_lt (Nat.zero_le _) j.isLt)⟩) h
+  rw [coeffs_galoisAutomorph hk hcop p₁ j, coeffs_galoisAutomorph hk hcop p₂ j] at hj
+  have hunit := congrArg (((-1 : R) ^ (j.val * k / d)) * ·) hj
+  simpa only [← mul_assoc, ← pow_add, ← two_mul, even_two_mul,
+    Even.neg_one_pow, one_mul] using hunit
 
 /-- Every output coefficient of `τ_k p` (for `Nat.Coprime k d`) equals a signed input coefficient
 `(-1)^(j * k / d) * p.coeffs j` for a unique `j : Fin d`. -/
@@ -627,6 +644,19 @@ theorem odd_two_mul_two_pow_sub_one (m : ℕ) : Odd (2 * 2 ^ m - 1) :=
 /-- Every product `5^e * (2 * 2^m - 1)^s` is odd. -/
 theorem odd_five_pow_mul_neg_pow (m e s : ℕ) : Odd (5 ^ e * (2 * 2 ^ m - 1) ^ s) :=
   (Odd.pow odd_five).mul (Odd.pow (odd_two_mul_two_pow_sub_one m))
+
+/-- `Nat.powMod 5 e (2 * 2 ^ m)` is odd for every `m` and `e`. -/
+theorem odd_powMod_five (m e : ℕ) : Odd (Nat.powMod 5 e (2 * 2 ^ m)) := by
+  rw [Nat.powMod_def, Nat.odd_iff, Nat.mod_mod_of_dvd _ (dvd_mul_right 2 (2 ^ m)), ← Nat.odd_iff]
+  exact odd_five.pow
+
+/-- Reducing the Galois exponent `5 ^ e` modulo `2 * 2 ^ m` via `Nat.powMod` leaves
+`galoisAutomorph` unchanged on `Negacyclic R (2 ^ m)`. -/
+theorem galoisAutomorph_powMod_five {R : Type*} [CommRing R] {m : ℕ} (e : ℕ)
+    (p : Negacyclic R (2 ^ m)) :
+    galoisAutomorph (Nat.powMod 5 e (2 * 2 ^ m)) (odd_powMod_five m e) p =
+      galoisAutomorph (5 ^ e) odd_five.pow p :=
+  galoisAutomorph_congr _ _ (by rw [Nat.powMod_def, Nat.mod_mod]) p
 
 /-- Factored Galois trace identity for `d = 2^m` (`1 ≤ m`): summing `τ_{5^e * (2d - 1)^s}` over
 `(e, s) ∈ Fin (d / 2) × Fin 2` equals the full Galois trace `(d : R) • p_0`. -/

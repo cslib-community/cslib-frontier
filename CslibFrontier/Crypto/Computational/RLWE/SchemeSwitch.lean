@@ -118,32 +118,6 @@ open Cslib Cslib.Negacyclic Cslib.Crypto.RLWE Cslib.Crypto.RLWE.CKKS Cslib.Crypt
 private theorem neZero_of_odd {q : ℕ} (hq : Odd q) : NeZero q :=
   ⟨by rcases hq with ⟨k, rfl⟩; omega⟩
 
-private theorem coeffs_zero_negacyclicMonomial_mul_eq {R : Type*} [CommRing R] {d : ℕ} [NeZero d]
-    (r : Fin d) (p : Negacyclic R d) :
-    (negacyclicMonomial (2 * d - r.val) * p).coeffs 0 = p.coeffs r := by
-  conv_lhs => rw [eq_sum_coeffs_smul_negacyclicMonomial p, Finset.mul_sum]
-  rw [Negacyclic.coeffs_sum, Finset.sum_apply, Finset.sum_eq_single r]
-  · simp only [mul_smul_comm, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul,
-      negacyclicMonomial_eq_pow, ← pow_add,
-      show 2 * d - r.val + r.val = 2 * d by omega, negacyclicX_pow_two_mul_d,
-      Negacyclic.coeffs_one, Fin.val_zero, ↓reduceIte, mul_one]
-  · intro j _ hjr
-    simp only [mul_smul_comm, Negacyclic.coeffs_smul, Pi.smul_apply, smul_eq_mul,
-      ← negacyclicMonomial_add, coeffs_negacyclicMonomial]
-    have hne : (2 * d - r.val + j.val) % d ≠ 0 := by
-      intro hmod
-      rcases Nat.dvd_of_mod_eq_zero hmod with ⟨c, hc⟩
-      have hr : r.val < d := r.isLt
-      have hj : j.val < d := j.isLt
-      have hlo : d < 2 * d - r.val + j.val := by omega
-      have hhi : 2 * d - r.val + j.val < 3 * d := by omega
-      have hc2 : c = 2 := by nlinarith
-      subst hc2
-      exact hjr (Fin.ext (by omega))
-    simp only [Fin.val_zero, hne, ↓reduceIte, mul_zero]
-  · intro hr
-    exact absurd (Finset.mem_univ r) hr
-
 private theorem norm_mulVec_sub_le {n : ℕ} (M : Matrix (Fin n) (Fin n) ℂ)
     (v w : Fin n → ℂ) {ε : ℝ} (hM : ∀ j i, ‖M j i‖ = 1) (hvw : ∀ i, ‖v i - w i‖ ≤ ε)
     (j : Fin n) :
@@ -174,7 +148,9 @@ theorem phase_sampleExtractAt {d q : ℕ} [NeZero d] (r : Fin d)
   split_ifs with hr
   · rw [phase_sampleExtract]
     exact congrArg (ct.phase S).coeffs (Fin.ext hr.symm)
-  · rw [phase_sampleExtract, Ciphertext.phase_mulConst, coeffs_zero_negacyclicMonomial_mul_eq]
+  · rw [phase_sampleExtract, Ciphertext.phase_mulConst,
+      coeffs_negacyclicMonomial_two_mul_sub_mul r.isLt.le]
+    simp only [Fin.val_zero, Nat.zero_add, r.isLt, ↓reduceDIte, Fin.eta]
 
 /-! ### 2. `CKKS → LWE` Switching (`joinHalves`, `ckksToLWE`) -/
 
@@ -500,8 +476,8 @@ theorem lweEvalLUT_phase_and_error_le {d q ℓ_g ℓ_ks n : ℕ} [NeZero d] [NeZ
       Int.cast_sub]
   have hks_bd : |(e_ks : ℝ)| ≤ ((d * ℓ_ks * (2 ^ b_ks - 1 : ℕ) * B_lweks : ℕ) : ℝ) := by
     exact_mod_cast abs_lweKSNoise_le b_ks B_lweks ct.mask e_ksk he_ksk
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q)
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_in ct_in (μ_q - e_ks) hks_ph
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ :=
+    phase_lweModSwitch_error_le (NeZero.pos q) s_in ct_in (μ_q - e_ks) hks_ph
   have hms_real : |(μ_ms : ℝ) - (2 * d : ℝ) / q * ((μ_q : ℝ) - (e_ks : ℝ))| ≤
       (1 + (BitString.weight s_in : ℝ)) / 2 := by
     have hq_cast : ((μ_ms : ℚ) - (2 * d : ℚ) / q * ((μ_q - e_ks : ℤ) : ℚ)) =
@@ -816,7 +792,7 @@ private def witConst (c : ℤ) : Negacyclic ℤ 8 :=
   Negacyclic.ofCoeffs fun r => if r.val = 0 then c else 0
 private def witS : Negacyclic (ZMod witQ) 8 := 1 + negacyclicX
 private def witKSK (s_in' : Negacyclic (ZMod witQ) 8) : KeySwitchKey 8 witQ 37 :=
-  ⟨fun j => ⟨1, 1 * witS + (2 ^ (j.val * 1) : ZMod witQ) • s_in' + castPoly (witConst 1)⟩⟩
+  kskEncrypt 1 witS s_in' (fun _ => 1) (fun _ => witConst 1)
 private def witRot : Fin (2 ^ 3 / 2) → KeySwitchKey 8 witQ 37 :=
   fun k => witKSK (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) witS)
 private def witCK : KeySwitchKey 8 witQ 37 :=
@@ -901,9 +877,8 @@ private theorem witFlat (r : Fin 8) (δ : ℤ) (hδ : |(δ : ℝ)| ≤ 3) :
 private theorem witQ_odd : Odd witQ := ⟨2 ^ 35, by norm_num [witQ]⟩
 
 private theorem witKSK_valid (s' : Negacyclic (ZMod witQ) 8) :
-    IsKSK 1 witS s' (witKSK s') (fun _ => witConst 1) := fun _ => by
-  simp only [witKSK, Ciphertext.phase, one_mul]
-  ring
+    IsKSK 1 witS s' (witKSK s') (fun _ => witConst 1) :=
+  isKSK_kskEncrypt 1 witS s' (fun _ => 1) (fun _ => witConst 1)
 
 private theorem witRot_valid :
     letI : NeZero witQ := neZero_of_odd witQ_odd
@@ -925,7 +900,7 @@ private theorem witEnc_bd (M : Fin (2 ^ 3 / 2) → ℂ) (j : Fin (2 ^ 3 / 2)) :
     ‖embedInt (pow_ne_zero 3 two_ne_zero) (encode (by omega : 1 ≤ 3) 1000 M) j -
       (1000 : ℂ) * M j‖ ≤ 4 := by
   simpa only [show ((2 ^ 3 : ℕ) : ℝ) / 2 = 4 by norm_num, Complex.ofReal_ofNat] using
-    norm_embedInt_encode_sub_le (by omega : 1 ≤ 3) (by norm_num : (0 : ℝ) < 1000) M j
+    norm_embedInt_encode_sub_le (by omega : 1 ≤ 3) 1000 M j
 
 private theorem witFVal_bd (r : Fin 8) : |(witFVal r : ℝ)| ≤ 1000000 := by
   simp only [witFVal]

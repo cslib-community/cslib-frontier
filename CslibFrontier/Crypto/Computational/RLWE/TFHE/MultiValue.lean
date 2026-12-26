@@ -37,9 +37,9 @@ factoring through a single shared `n`-step `blindRotate` accumulator (background
    proving `mvBlindRotate_phase`, `mvExtract_mvFactorPoly_phase` (reusing
    `Cslib.abs_negacyclicMul_le_sum_abs_mul`), `mvPBS_phase`, `mvPBS_correct`, and
    `mvPBS_decode_correct`.
-3. **Integer linear combination** (`lweLinComb`): proves `phase_lweLinComb` and
-   `mvPBS_linComb_correct` for recombining `k` extracted MV-PBS outputs with weights
-   `w : Fin k → ℤ`.
+3. **Integer linear combination** (`mvPBS_linComb_correct`): reuses `TFHE.lweLinComb` and
+   `TFHE.phase_lweLinComb` from `CslibFrontier.Crypto.Computational.RLWE.TFHE` to recombine `k`
+   extracted MV-PBS outputs with weights `w : Fin k → ℤ`.
 
 ## Scope
 
@@ -75,8 +75,6 @@ No `CslibFrontierResults/` entry is claimed.
   call-by-value sharing should bind `let acc := mvBlindRotate ...` externally).
 * `Cslib.Crypto.RLWE.TFHE.mvPBSNoiseBound`: computable worst-case `ℓ_∞` noise bound
   `l1 * (n * (2 * ℓ * d * (2 ^ b_g - 1) * B_rgsw)) + d * ℓ_ks * (2 ^ b_ks - 1) * B_lweks`.
-* `Cslib.Crypto.RLWE.TFHE.lweLinComb`: integer-weighted linear combination of `k` scalar LWE
-  ciphertexts.
 
 ## Main results
 
@@ -103,7 +101,6 @@ No `CslibFrontierResults/` entry is claimed.
   `{m + δ | |δ| ≤ tol + (1 + BitString.weight s_in) / 2}`.
 * `Cslib.Crypto.RLWE.TFHE.mvPBS_decode_correct`: `ZMod.modulusSwitch p` decoding correctness for all
   `k` outputs at `scale = ((q / p : ℕ) : ZMod q)` under the strict `< q` noise budget.
-* `Cslib.Crypto.RLWE.TFHE.phase_lweLinComb`: exact phase linearity of `lweLinComb`.
 * `Cslib.Crypto.RLWE.TFHE.mvPBS_linComb_correct`: phase and weighted noise bound for
   `lweLinComb w (mvPBS ...)`.
 
@@ -259,7 +256,7 @@ extracts and key-switches each output. Under direct call-by-value evaluation, sa
 
 /-- Phase and noise bound for the single shared `mvBlindRotate`, returning one mod-switched integer
 phase `μ_ms` and one blind-rotation noise polynomial `e_br`. -/
-theorem mvBlindRotate_phase {d q ℓ n : ℕ} [NeZero d] [NeZero q] (b_g B_rgsw : ℕ)
+theorem mvBlindRotate_phase {d q ℓ n : ℕ} [NeZero q] (b_g B_rgsw : ℕ)
     (hq_g : q ≤ 2 ^ (ℓ * b_g)) (S : Negacyclic (ZMod q) d) (s_in : Fin n → Bool)
     (bk : Fin n → RGSWCiphertext d q ℓ) (e₀ e₁ : Fin n → Fin ℓ → Negacyclic ℤ d)
     (hbk : IsBootstrappingKey b_g S s_in bk e₀ e₁)
@@ -274,8 +271,7 @@ theorem mvBlindRotate_phase {d q ℓ n : ℕ} [NeZero d] [NeZero q] (b_g B_rgsw 
         negacyclicMonomial (2 * d - (μ_ms : ZMod (2 * d)).val) * mvInitPoly d q scale +
           castPoly e_br ∧
       ∀ i : Fin d, |e_br.coeffs i| ≤ n * (2 * ℓ * d * (2 ^ b_g - 1 : ℕ) * B_rgsw) := by
-  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q)
-    (Nat.mul_pos two_pos (NeZero.pos d)) s_in ct_in μ_q hct
+  obtain ⟨μ_ms, hms_ph, hms_bd⟩ := phase_lweModSwitch_error_le (NeZero.pos q) s_in ct_in μ_q hct
   set ct_ms := lweModSwitch (2 * d) ct_in
   obtain ⟨e_br, hbr_ph, hbr_bd⟩ := phase_blindRotate b_g B_rgsw hq_g S s_in bk e₀ e₁ hbk he₀ he₁
     ct_ms.mask ct_ms.body (mvInitPoly d q scale)
@@ -433,21 +429,6 @@ theorem mvPBS_decode_correct {d q ℓ ℓ_ks n k p : ℕ} [NeZero d] (hq_odd : O
     hmod]
 
 /-! ### Integer Linear Combination of LWE Outputs -/
-
-/-- Integer-weighted linear combination `∑ r, w r • cts r` of `k` scalar LWE ciphertexts. Under
-direct call-by-value evaluation, callers should bind each `cts r` before calling `lweLinComb` to
-avoid evaluating `cts r` separately in the `.mask` and `.body` sums. -/
-@[expose] def lweLinComb {n q k : ℕ} (w : Fin k → ℤ) (cts : Fin k → LWECiphertext n q) :
-    LWECiphertext n q where
-  mask := ∑ r : Fin k, (w r : ZMod q) • (cts r).mask
-  body := ∑ r : Fin k, (w r : ZMod q) * (cts r).body
-
-/-- Exact phase linearity of `lweLinComb`. -/
-theorem phase_lweLinComb {n q k : ℕ} (w : Fin k → ℤ) (cts : Fin k → LWECiphertext n q)
-    (s : Fin n → ZMod q) :
-    (lweLinComb w cts).phase s = ∑ r : Fin k, (w r : ZMod q) * (cts r).phase s := by
-  simp only [LWECiphertext.phase, lweLinComb, sum_dotProduct, smul_dotProduct, smul_eq_mul,
-    mul_sub, Finset.sum_sub_distrib]
 
 /-- Linear-combination recomposition for `mvPBS`: if `g m = ∑ r, w r * gs r m`, then
 `lweLinComb w (mvPBS ...)` encrypts `(g m : ZMod q) * scale` with noise bounded by the

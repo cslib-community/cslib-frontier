@@ -7,6 +7,7 @@ Authors: Rasoul Akhavan Mahdavi
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.RLWE.BSGS
 public import CslibFrontier.Crypto.Computational.RLWE.SlotBatching
 public import CslibFrontier.Init
 
@@ -24,11 +25,12 @@ GentryHaleviSmart2012b, SmartVercauteren2014]):
 1. **Logarithmic-depth rotate-and-sum** (`rowSum`, `totalSum`): sums all columns in each row via
    `m - 1` doubling rotations `τ_{5 ^ (2 ^ r)}`, and combines both rows via one row swap
    `τ_{2 * 2 ^ m - 1}`.
-2. **Baby-step / giant-step (BSGS) diagonal transforms** (`rotStep`, `bsgsDiag`, `diagPoly`,
-   `fullLinear`, `bsgsPoly`): evaluates per-row `h × h` linear maps (`h = 2 ^ m / 2 = n₂ * n₁`)
-   using pre-rotated plaintext diagonals, and extends to arbitrary `2h × 2h` slot linear maps
-   `M : Fin 2 → Fin 2 → Matrix (Fin h) (Fin h) (ZMod t)` by adding a swapped-row `bsgsDiag` term.
-   `rotStep` skips key switching at shift `0`.
+2. **Baby-step / giant-step (BSGS) diagonal transforms** (`diagPoly`, `fullLinear`, building on
+   shared `RLWE.rotStep`, `RLWE.bsgsDiag`, and `RLWE.bsgsPoly` from
+   `CslibFrontier/Crypto/Computational/RLWE/BSGS.lean`): evaluates per-row `h × h` linear maps
+   (`h = 2 ^ m / 2 = n₂ * n₁`) using pre-rotated plaintext diagonals, and extends to arbitrary
+   `2h × 2h` slot linear maps `M : Fin 2 → Fin 2 → Matrix (Fin h) (Fin h) (ZMod t)` by adding a
+   swapped-row `bsgsDiag` term. `rotStep` skips key switching at shift `0`.
 3. **Unified phase/noise bounds and BFV/BGV decryption correctness**: exact `η`-scaled phase and
    worst-case `ℓ_∞` noise bounds (`η = 1` for BFV, `η = t` for BGV), together with slotwise
    decryption theorems for `rowSum`, `totalSum`, `bsgsDiag`, and `fullLinear`.
@@ -61,12 +63,6 @@ reductions are out of scope. No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.SlotBatching.totalSum`, `Cslib.Crypto.RLWE.SlotBatching.totalSumImpl`:
   `rowSum` followed by one row swap `τ_{2 * 2 ^ m - 1}` and its `Vector`-materialized `@[csimp]`
   compiler implementation.
-* `Cslib.Crypto.RLWE.SlotBatching.rotStep`: rotate a ciphertext by `τ_{5 ^ r}`, returning `ct`
-  unchanged without key switching when `r = 0`.
-* `Cslib.Crypto.RLWE.SlotBatching.bsgsDiag`: baby-step / giant-step homomorphic diagonal transform
-  with `n₁` baby steps and `n₂` giant steps.
-* `Cslib.Crypto.RLWE.SlotBatching.bsgsPoly`: plaintext BSGS diagonal polynomial action over a
-  commutative ring.
 * `Cslib.Crypto.RLWE.SlotBatching.bsgsKsFactor`: key-switching noise multiplier
   `n₂ * (n₁ - 1) * d * B_d + (n₂ - 1)` for `bsgsDiag`.
 * `Cslib.Crypto.RLWE.SlotBatching.diagPoly`: pre-rotated `(i, j)` plaintext diagonal encoding a
@@ -174,18 +170,10 @@ private theorem vecPairToCt_addVecPair {d q : ℕ}
     vecPairToCt (addVecPair a b) = vecPairToCt a + vecPairToCt b := by
   ext i <;> simp [vecPairToCt, addVecPair, vecToPoly]
 
-private theorem odd_powMod_five (m e : ℕ) : Odd (Nat.powMod 5 e (2 * 2 ^ m)) := by
-  rw [Nat.powMod_def, Nat.odd_iff, Nat.mod_mod_of_dvd _ (dvd_mul_right 2 (2 ^ m)), ← Nat.odd_iff]
-  exact Odd.pow odd_five
-
 private theorem mapAut_powMod_five {m q : ℕ} (e : ℕ) (ct : Ciphertext (2 ^ m) q) :
     ct.mapAut (Nat.powMod 5 e (2 * 2 ^ m)) (odd_powMod_five m e) =
-      ct.mapAut (5 ^ e) (Odd.pow odd_five) := by
-  have hmod : Nat.powMod 5 e (2 * 2 ^ m) % (2 * 2 ^ m) = 5 ^ e % (2 * 2 ^ m) := by
-    rw [Nat.powMod_def, Nat.mod_mod]
-  exact Ciphertext.ext
-    (galoisAutomorph_congr _ _ hmod ct.mask)
-    (galoisAutomorph_congr _ _ hmod ct.body)
+      ct.mapAut (5 ^ e) (Odd.pow odd_five) :=
+  Ciphertext.ext (galoisAutomorph_powMod_five e ct.mask) (galoisAutomorph_powMod_five e ct.body)
 
 private def automorphKeySwitchVec {d q : ℕ} (b ℓ : ℕ) (k : ℕ) (hk : Odd k)
     (ksk : KeySwitchKey d q ℓ)
@@ -260,34 +248,6 @@ the final row-swap key switch into `Vector (ZMod q) (2 ^ m)`. -/
   rw [totalSum, rowSum_eq_rowSumImpl]
   simp only [totalSumImpl, rowSumImpl, vecPairToCt_addVecPair, vecPairToCt_automorphKeySwitchVec]
 
-/-- Rotate `ct` by `τ_{5 ^ r}`, returning `ct` unchanged (without key switching) when `r = 0`. -/
-@[expose] def rotStep {m q : ℕ} (b ℓ r : ℕ) (ksk : KeySwitchKey (2 ^ m) q ℓ)
-    (ct : Ciphertext (2 ^ m) q) : Ciphertext (2 ^ m) q :=
-  if r = 0 then ct else automorphKeySwitch b ℓ (5 ^ r) (Odd.pow odd_five) ksk ct
-
-/-- Baby-step / giant-step homomorphic diagonal transform with `n₁` baby steps `τ_{5 ^ j}` and
-`n₂` giant steps `τ_{5 ^ (i * n₁)}`, using pre-rotated integer plaintext diagonals `diagPt`. -/
-@[expose] def bsgsDiag {m q : ℕ} (b ℓ n₁ n₂ : ℕ)
-    (babyKeys : Fin n₁ → KeySwitchKey (2 ^ m) q ℓ)
-    (giantKeys : Fin n₂ → KeySwitchKey (2 ^ m) q ℓ)
-    (diagPt : Fin n₂ → Fin n₁ → Negacyclic ℤ (2 ^ m))
-    (ct : Ciphertext (2 ^ m) q) : Ciphertext (2 ^ m) q :=
-  let baby : Fin n₁ → Ciphertext (2 ^ m) q := fun j => rotStep b ℓ j.val (babyKeys j) ct
-  let inner : Fin n₂ → Ciphertext (2 ^ m) q := fun i =>
-    ⟨∑ j : Fin n₁, ((baby j).mulConst (castPoly (diagPt i j))).mask,
-     ∑ j : Fin n₁, ((baby j).mulConst (castPoly (diagPt i j))).body⟩
-  ⟨∑ i : Fin n₂, (rotStep b ℓ (i.val * n₁) (giantKeys i) (inner i)).mask,
-   ∑ i : Fin n₂, (rotStep b ℓ (i.val * n₁) (giantKeys i) (inner i)).body⟩
-
-/-- Plaintext BSGS diagonal polynomial action `∑ i, ∑ j, τ_{5 ^ (i * n₁)}(d i j) *
-τ_{5 ^ (i * n₁ + j)}(p)` over a commutative ring `R`. -/
-@[expose] def bsgsPoly {R : Type*} [CommRing R] {m n₁ n₂ : ℕ}
-    (d : Fin n₂ → Fin n₁ → Negacyclic R (2 ^ m)) (p : Negacyclic R (2 ^ m)) :
-    Negacyclic R (2 ^ m) :=
-  ∑ i : Fin n₂, ∑ j : Fin n₁,
-    galoisAutomorph (5 ^ (i.val * n₁)) (Odd.pow odd_five) (d i j) *
-      galoisAutomorph (5 ^ (i.val * n₁ + j.val)) (Odd.pow odd_five) p
-
 /-- Key-switching noise multiplier `n₂ * (n₁ - 1) * d * B_d + (n₂ - 1)` for `bsgsDiag`. -/
 @[expose] def bsgsKsFactor (d n₁ n₂ B_d : ℕ) : ℕ :=
   n₂ * (n₁ - 1) * d * B_d + (n₂ - 1)
@@ -329,11 +289,6 @@ private theorem abs_sum_galois_le {m k B : ℕ} {p : Negacyclic ℤ (2 ^ m)}
       (fun r _ => abs_galoisAutomorph_le (Odd.pow odd_five)
         (coprime_odd_two_pow (Odd.pow odd_five)) hp i)
 
-private theorem abs_mul_coeffs_le {d α β : ℕ} {a b : Negacyclic ℤ d}
-    (ha : ∀ i, |a.coeffs i| ≤ α) (hb : ∀ i, |b.coeffs i| ≤ β) (i : Fin d) :
-    |(a * b).coeffs i| ≤ ((d * α * β : ℕ) : ℤ) := by
-  simpa only [Negacyclic.coeffs_mul, Nat.cast_mul] using abs_negacyclicMul_le ha hb i
-
 private theorem abs_add_swap_le {m B : ℕ} {p : Negacyclic ℤ (2 ^ m)} (hp : ∀ i, |p.coeffs i| ≤ B)
     (i : Fin (2 ^ m)) :
     |(p + galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) p).coeffs i| ≤
@@ -355,24 +310,6 @@ private theorem abs_sub_nat_bound {d B₁ B₂ : ℕ} {a b : Negacyclic ℤ d}
     |(a - b).coeffs i| ≤ ((B₁ + B₂ : ℕ) : ℤ) := by
   rw [Negacyclic.coeffs_sub, Pi.sub_apply, Nat.cast_add]
   exact (abs_sub _ _).trans (add_le_add (ha i) (hb i))
-
-private theorem galois_five_pow_comp {R : Type*} [CommRing R] {d : ℕ} (a b : ℕ)
-    (p : Negacyclic R d) :
-    galoisAutomorph (5 ^ a) (Odd.pow odd_five)
-        (galoisAutomorph (5 ^ b) (Odd.pow odd_five) p) =
-      galoisAutomorph (5 ^ (a + b)) (Odd.pow odd_five) p := by
-  simp only [galoisAutomorph_comp, pow_add]
-
-private theorem sum_ite_val_zero (n : ℕ) : ∑ i : Fin n, (if i.val = 0 then 0 else 1) = n - 1 := by
-  cases n with
-  | zero => simp
-  | succ k => simp [Fin.sum_univ_succ]
-
-private theorem castPoly_bsgsPoly {m n₁ n₂ q : ℕ}
-    (d : Fin n₂ → Fin n₁ → Negacyclic ℤ (2 ^ m)) (p : Negacyclic ℤ (2 ^ m)) :
-    castPoly (q := q) (bsgsPoly d p) =
-      bsgsPoly (fun i j => castPoly (q := q) (d i j)) (castPoly (q := q) p) := by
-  simp only [bsgsPoly, map_sum, map_mul, mapPoly_galoisAutomorph]
 
 private theorem bsgsPoly_add {R : Type*} [CommRing R] {m n₁ n₂ : ℕ}
     (d : Fin n₂ → Fin n₁ → Negacyclic R (2 ^ m)) (p₁ p₂ : Negacyclic R (2 ^ m)) :
@@ -406,30 +343,13 @@ private theorem abs_bsgsPoly_le {m n₁ n₂ B_d B_p : ℕ}
           (fun j : Fin n₁ => galoisAutomorph (5 ^ (i.val * n₁)) (Odd.pow odd_five) (d i j) *
             galoisAutomorph (5 ^ (i.val * n₁ + j.val)) (Odd.pow odd_five) p)
           (B := fun _ => ((2 ^ m * B_d * B_p : ℕ) : ℤ)) idx
-          (fun j _ => abs_mul_coeffs_le
+          (fun j _ => Negacyclic.abs_mul_coeffs_le
             (abs_galoisAutomorph_le (Odd.pow odd_five)
               (coprime_odd_two_pow (Odd.pow odd_five)) (hd i j))
             (abs_galoisAutomorph_le (Odd.pow odd_five)
               (coprime_odd_two_pow (Odd.pow odd_five)) hp) idx))
-  simpa only [bsgsPoly, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-    Nat.cast_mul, mul_assoc] using h1
-
-private theorem phase_automorph_scaled {m q b ℓ η B_ksk : ℕ} [NeZero q] (hq : q ≤ 2 ^ (ℓ * b))
-    (k : ℕ) (hk : Odd k) (s : Negacyclic (ZMod q) (2 ^ m)) (ksk : KeySwitchKey (2 ^ m) q ℓ)
-    (e_int : Fin ℓ → Negacyclic ℤ (2 ^ m))
-    (hksk : IsKSK b s (galoisAutomorph k hk s) ksk (fun j => (η : ℤ) • e_int j))
-    (he : ∀ j i, |(e_int j).coeffs i| ≤ B_ksk) (ct : Ciphertext (2 ^ m) q) :
-    ∃ e_ks : Negacyclic ℤ (2 ^ m),
-      (automorphKeySwitch b ℓ k hk ksk ct).phase s =
-        galoisAutomorph k hk (ct.phase s) - castPoly ((η : ℤ) • e_ks) ∧
-      ∀ i : Fin (2 ^ m), |e_ks.coeffs i| ≤ ((ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk : ℕ) : ℤ) := by
-  refine ⟨polyDecomp b ℓ (galoisAutomorph k hk ct.mask) ⬝ᵥ e_int, ?_, fun i => by
-    simpa only [Nat.cast_mul] using abs_dotProduct_le
-      (u := polyDecomp b ℓ (galoisAutomorph k hk ct.mask)) (e := e_int)
-      (B_u := 2 ^ b - 1) (B_e := B_ksk) (fun j l => abs_polyDecomp_le b ℓ _ j l) he i⟩
-  rw [phase_automorphKeySwitch b ℓ hq k hk s ksk (fun j => castPoly ((η : ℤ) • e_int j)) hksk ct]
-  congr 1
-  simp only [dotProduct, Finset.smul_sum, mul_smul_comm, map_sum, map_mul, map_zsmul]
+  simpa only [bsgsPoly, galoisAutomorph_powMod_five, Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, nsmul_eq_mul, Nat.cast_mul, mul_assoc] using h1
 
 private theorem phase_sum_ct {d q : ℕ} {ι : Type*} [Fintype ι]
     (s : Negacyclic (ZMod q) d) (cts : ι → Ciphertext d q) :
@@ -437,68 +357,18 @@ private theorem phase_sum_ct {d q : ℕ} {ι : Type*} [Fintype ι]
       ∑ k : ι, (cts k).phase s := by
   simp only [Ciphertext.phase, Finset.sum_mul, Finset.sum_sub_distrib]
 
-private theorem sum_pow_succ_galois {R : Type*} [CommRing R] {d : ℕ} (k : ℕ)
-    (v : Negacyclic R d) :
-    (∑ j : Fin (2 ^ k), galoisAutomorph (5 ^ j.val) (Odd.pow odd_five) v) +
-      galoisAutomorph (5 ^ (2 ^ k)) (Odd.pow odd_five)
-        (∑ j : Fin (2 ^ k), galoisAutomorph (5 ^ j.val) (Odd.pow odd_five) v) =
-      ∑ j : Fin (2 ^ (k + 1)), galoisAutomorph (5 ^ j.val) (Odd.pow odd_five) v := by
-  rw [map_sum]
-  have hcast : ∑ j : Fin (2 ^ (k + 1)), galoisAutomorph (5 ^ j.val) (Odd.pow odd_five) v =
-      ∑ j : Fin (2 ^ k + 2 ^ k), galoisAutomorph (5 ^ j.val) (Odd.pow odd_five) v :=
-    Fintype.sum_equiv (finCongr (by rw [pow_succ, mul_two])) _ _ fun _ => rfl
-  rw [hcast, Fin.sum_univ_add]
-  congr 1
-  refine Finset.sum_congr rfl fun j _ => ?_
-  rw [galois_five_pow_comp, Fin.val_natAdd]
-
-private theorem foldl_rowSum_phase {m q b ℓ η B_ksk : ℕ} [NeZero q] (hq : q ≤ 2 ^ (ℓ * b))
-    (s : Negacyclic (ZMod q) (2 ^ m)) :
-    ∀ (k : ℕ) (rotPow2 : Fin k → KeySwitchKey (2 ^ m) q ℓ)
-      (e_int : Fin k → Fin ℓ → Negacyclic ℤ (2 ^ m))
-      (_ : ∀ r : Fin k, IsKSK b s (galoisAutomorph (5 ^ (2 ^ r.val)) (Odd.pow odd_five) s)
-        (rotPow2 r) (fun j => (η : ℤ) • e_int r j))
-      (_ : ∀ r j i, |(e_int r j).coeffs i| ≤ B_ksk)
-      (ct : Ciphertext (2 ^ m) q) (v : Negacyclic ℤ (2 ^ m)),
-      ct.phase s = castPoly v →
-      ∃ e_ks : Negacyclic ℤ (2 ^ m),
-        (Fin.foldl k (fun acc r =>
-            acc + automorphKeySwitch b ℓ (5 ^ (2 ^ r.val)) (Odd.pow odd_five) (rotPow2 r) acc)
-          ct).phase s =
-          castPoly (∑ r : Fin (2 ^ k), galoisAutomorph (5 ^ r.val) (Odd.pow odd_five) v +
-            (η : ℤ) • e_ks) ∧
-        ∀ i : Fin (2 ^ m), |e_ks.coeffs i| ≤
-          (((2 ^ k - 1) * (ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk) : ℕ) : ℤ)
-  | 0, _, _, _, _, ct, v, hph =>
-      ⟨0, by simp [hph, galoisAutomorph_one], fun _ => by simp⟩
-  | k + 1, rotPow2, e_int, hrot, he, ct, v, hph => by
-      let prev := Fin.foldl k (fun acc (r : Fin k) =>
-        acc + automorphKeySwitch b ℓ (5 ^ (2 ^ r.val)) (Odd.pow odd_five)
-          (rotPow2 r.castSucc) acc) ct
+private theorem foldl_rowSum_eq_totalSumsCt {m q : ℕ} (b ℓ : ℕ) :
+    ∀ (k : ℕ) (rotPow2 : Fin k → KeySwitchKey (2 ^ m) q ℓ) (ct : Ciphertext (2 ^ m) q),
+      Fin.foldl k
+        (fun acc r => acc + automorphKeySwitch b ℓ (5 ^ (2 ^ r.val)) (Odd.pow odd_five)
+          (rotPow2 r) acc) ct =
+      totalSumsCt b ℓ rotPow2 ct
+  | 0, _, _ => rfl
+  | k + 1, rotPow2, ct => by
       rw [Fin.foldl_succ_last]
-      obtain ⟨e_prev, hp_prev, he_prev⟩ := foldl_rowSum_phase hq s k
-        (fun r => rotPow2 r.castSucc) (fun r => e_int r.castSucc)
-        (fun r => hrot r.castSucc) (fun r => he r.castSucc) ct v hph
-      obtain ⟨e_step, hp_step, he_step⟩ := phase_automorph_scaled hq (5 ^ (2 ^ k))
-        (Odd.pow odd_five) s (rotPow2 (Fin.last k)) (e_int (Fin.last k))
-        (hrot (Fin.last k)) (he (Fin.last k)) prev
-      refine ⟨e_prev + galoisAutomorph (5 ^ (2 ^ k)) (Odd.pow odd_five) e_prev - e_step, ?_, ?_⟩
-      · change (prev + automorphKeySwitch b ℓ (5 ^ (2 ^ k)) (Odd.pow odd_five)
-            (rotPow2 (Fin.last k)) prev).phase s = _
-        rw [Ciphertext.phase_add, hp_step, hp_prev]
-        simp only [← mapPoly_galoisAutomorph, castPoly, ← map_add, ← map_sub]
-        congr 1
-        rw [map_add, map_zsmul, smul_sub, smul_add, ← sum_pow_succ_galois k v]
-        abel
-      · intro i
-        have h2 := abs_galoisAutomorph_le (k := 5 ^ (2 ^ k)) (Odd.pow odd_five)
-          (coprime_odd_two_pow (Odd.pow odd_five)) he_prev
-        have hbd := abs_sub_nat_bound (abs_add_nat_bound he_prev h2) he_step i
-        refine hbd.trans_eq (congrArg _ ?_)
-        have hpow : 1 ≤ 2 ^ k := Nat.one_le_two_pow
-        have hnat : (2 ^ (k + 1) - 1 : ℕ) = (2 ^ k - 1) + (2 ^ k - 1) + 1 := by
-          rw [pow_succ]; omega
-        rw [hnat]; ring
+      simp only [Fin.val_castSucc, Fin.val_last]
+      rw [foldl_rowSum_eq_totalSumsCt b ℓ k (fun r => rotPow2 r.castSucc) ct,
+        totalSumsCt, materializeCiphertext_eq, rotStep_of_ne_zero b ℓ (Nat.two_pow_pos k).ne']
 
 private theorem rotStep_phase_and_noise_le {m q b ℓ η B_ksk : ℕ} [NeZero q] (hq : q ≤ 2 ^ (ℓ * b))
     (s : Negacyclic (ZMod q) (2 ^ m)) (r : ℕ) (ksk : KeySwitchKey (2 ^ m) q ℓ)
@@ -515,9 +385,10 @@ private theorem rotStep_phase_and_noise_le {m q b ℓ η B_ksk : ℕ} [NeZero q]
   · subst hr
     exact ⟨0, by simp [rotStep, hc, galoisAutomorph_one], fun _ => by simp⟩
   · obtain ⟨e_i, hi, hei⟩ := hksk hr
-    obtain ⟨e, hp, he⟩ := phase_automorph_scaled hq (5 ^ r) (Odd.pow odd_five) s ksk e_i hi hei c
+    obtain ⟨e, hp, he⟩ := phase_automorph_scaled_le b ℓ η B_ksk hq (5 ^ r) (Odd.pow odd_five)
+      s ksk e_i hi hei c
     refine ⟨-e, ?_, fun l => by simpa [hr] using he l⟩
-    simp only [rotStep, hr, ↓reduceIte, hp, hc, ← mapPoly_galoisAutomorph, smul_neg,
+    simp only [rotStep_of_ne_zero b ℓ hr, hp, hc, ← mapPoly_galoisAutomorph, smul_neg,
       ← sub_eq_add_neg, map_sub]
 
 private theorem bgv_decrypt_scaled {m t q B_v B_e : ℕ} (s : Negacyclic (ZMod q) (2 ^ m))
@@ -566,8 +437,14 @@ theorem rowSum_phase_and_noise_le {m q : ℕ} [NeZero q] (b ℓ η B_ksk : ℕ) 
         castPoly (∑ r : Fin (2 ^ (m - 1)), galoisAutomorph (5 ^ r.val) (Odd.pow odd_five) v +
           (η : ℤ) • e_ks) ∧
       ∀ i : Fin (2 ^ m), |e_ks.coeffs i| ≤
-        (((2 ^ (m - 1) - 1) * (ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk) : ℕ) : ℤ) :=
-  foldl_rowSum_phase hq s (m - 1) rotPow2 e_int hrot he ct v hph
+        (((2 ^ (m - 1) - 1) * (ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk) : ℕ) : ℤ) := by
+  obtain ⟨e_ks, hph_out, hbd⟩ := totalSumsCt_phase_eq b ℓ η B_ksk (m - 1)
+    (fun _ => NeZero.pos q) (fun _ => hq) s rotPow2 e_int
+    (fun r => by simpa only [galoisAutomorph_powMod_five] using hrot r) he ct v hph
+  refine ⟨-e_ks, ?_, fun i => ?_⟩
+  · rw [rowSum, foldl_rowSum_eq_totalSumsCt, hph_out, totalSumsPoly_eq_sum, smul_neg,
+      sub_eq_add_neg]
+  · simpa only [Negacyclic.coeffs_neg, Pi.neg_apply, abs_neg] using hbd i
 
 /-- Exact `η`-scaled phase and key-switching `ℓ_∞` noise bound for `totalSum`: adds the row-swapped
 `τ_{2 * 2 ^ m - 1}` copy to `rowSum` with `‖e_ks‖_∞ ≤ (2 * 2 ^ (m - 1) - 1) *
@@ -594,7 +471,7 @@ theorem totalSum_phase_and_noise_le {m q : ℕ} [NeZero q] (b ℓ η B_ksk : ℕ
   intro rs
   obtain ⟨e_rs, hp_rs, he_rs⟩ := rowSum_phase_and_noise_le b ℓ η B_ksk hq s rotPow2 e_rot hrot
     he_rot ct v hph
-  obtain ⟨e_sw, hp_sw, he_sw⟩ := phase_automorph_scaled hq (2 * 2 ^ m - 1)
+  obtain ⟨e_sw, hp_sw, he_sw⟩ := phase_automorph_scaled_le b ℓ η B_ksk hq (2 * 2 ^ m - 1)
     (odd_two_mul_two_pow_sub_one m) s swapKey e_swap hswap he_swap (rowSum b ℓ rotPow2 ct)
   refine ⟨e_rs + galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) e_rs - e_sw, ?_,
     ?_⟩
@@ -645,13 +522,11 @@ theorem bsgsDiag_phase_and_noise_le {m q : ℕ} [NeZero q] (b ℓ n₁ n₂ η B
   have herrIn_bd (i : Fin n₂) (l : Fin (2 ^ m)) :
       |(errIn i).coeffs l| ≤ (((n₁ - 1) * 2 ^ m * B_d * K : ℕ) : ℤ) := by
     refine (Negacyclic.abs_sum_coeffs_le Finset.univ (fun j => diagPt i j * eb j) l
-      (fun j _ => abs_mul_coeffs_le (hdiag i j) (heb_bd j) l)).trans_eq ?_
+      (fun j _ => Negacyclic.abs_mul_coeffs_le (hdiag i j) (heb_bd j) l)).trans_eq ?_
     rw [← Nat.cast_sum]
     congr 1
-    have hmul : ∑ j : Fin n₁, 2 ^ m * B_d * (if j.val = 0 then 0 else K) =
-        (∑ j : Fin n₁, (if j.val = 0 then 0 else 1)) * (2 ^ m * B_d * K) := by
-      rw [Finset.sum_mul]; exact Finset.sum_congr rfl fun j _ => by split_ifs <;> ring
-    rw [hmul, sum_ite_val_zero]; ring
+    rw [← Finset.mul_sum, sum_ite_val_eq_zero, smul_eq_mul]
+    ring
   have hinner_ph (i : Fin n₂) : (inner i).phase s = castPoly
       ((∑ j : Fin n₁, diagPt i j * galoisAutomorph (5 ^ j.val) (Odd.pow odd_five) v) +
         (η : ℤ) • errIn i) := by
@@ -664,13 +539,12 @@ theorem bsgsDiag_phase_and_noise_le {m q : ℕ} [NeZero q] (b ℓ n₁ n₂ η B
   · change (⟨∑ i : Fin n₂, (rotStep b ℓ (i.val * n₁) (giantKeys i) (inner i)).mask,
       ∑ i : Fin n₂, (rotStep b ℓ (i.val * n₁) (giantKeys i) (inner i)).body⟩ :
       Ciphertext (2 ^ m) q).phase s = _
-    rw [phase_sum_ct, bsgsPoly, Finset.smul_sum, map_add, map_sum, map_sum,
+    rw [phase_sum_ct, bsgsPoly_eq_nested, Finset.smul_sum, map_add, map_sum, map_sum,
       ← Finset.sum_add_distrib]
     refine Finset.sum_congr rfl fun i _ => ?_
     rw [heg_ph i, ← map_add]
     congr 1
-    simp only [eTot, map_add, map_sum, map_mul, map_zsmul, galois_five_pow_comp, smul_add,
-      add_assoc]
+    simp only [eTot, map_add, map_zsmul, smul_add, add_assoc]
   · have heTot (i : Fin n₂) (l : Fin (2 ^ m)) : |(eTot i).coeffs l| ≤
         (((n₁ - 1) * 2 ^ m * B_d * K + (if i.val = 0 then 0 else K) : ℕ) : ℤ) := by
       have h1 := abs_galoisAutomorph_le (k := 5 ^ (i.val * n₁)) (Odd.pow odd_five)
@@ -685,8 +559,7 @@ theorem bsgsDiag_phase_and_noise_le {m q : ℕ} [NeZero q] (b ℓ n₁ n₂ η B
     congr 1
     rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
     have h2 : ∑ i : Fin n₂, (if i.val = 0 then 0 else K) = (n₂ - 1) * K := by
-      rw [← sum_ite_val_zero n₂, Finset.sum_mul]
-      exact Finset.sum_congr rfl fun i _ => by split_ifs <;> ring
+      rw [sum_ite_val_eq_zero, smul_eq_mul]
     rw [h2, bsgsKsFactor]; ring
 
 /-- Exact `η`-scaled phase and key-switching `ℓ_∞` noise bound for `fullLinear`. -/
@@ -723,7 +596,7 @@ theorem fullLinear_phase_and_noise_le {m q : ℕ} [NeZero q] (b ℓ n₁ n₂ η
           (ℓ * 2 ^ m * (2 ^ b - 1) * B_ksk) : ℕ) : ℤ) := by
   obtain ⟨e₁, hp₁, he₁⟩ := bsgsDiag_phase_and_noise_le b ℓ n₁ n₂ η B_ksk B_d hq s babyKeys
     e_baby_int hbaby he_baby giantKeys e_giant_int hgiant he_giant diagSame hSame ct v hph
-  obtain ⟨e_sw, hp_sw, he_sw⟩ := phase_automorph_scaled hq (2 * 2 ^ m - 1)
+  obtain ⟨e_sw, hp_sw, he_sw⟩ := phase_automorph_scaled_le b ℓ η B_ksk hq (2 * 2 ^ m - 1)
     (odd_two_mul_two_pow_sub_one m) s swapKey e_swap hswap he_swap ct
   have hp_sw' : (automorphKeySwitch b ℓ (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) swapKey
       ct).phase s = castPoly (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) v -
@@ -787,7 +660,8 @@ theorem batchEquiv_bsgsPoly {m t n₁ n₂ : ℕ} [Fact t.Prime] (hm : 1 ≤ m) 
     rw [← Nat.add_assoc, Nat.add_assoc col.val, hdiv, Nat.add_mul_mod_self_right,
       Nat.mod_eq_of_lt col.isLt]
   rw [bsgsPoly, map_sum, Finset.sum_apply, Finset.sum_apply]
-  simp only [map_sum, Finset.sum_apply, hterm, ← Fintype.sum_prod_type']
+  simp only [galoisAutomorph_powMod_five, map_sum, Finset.sum_apply, hterm,
+    ← Fintype.sum_prod_type']
   have heq : (∑ p : Fin n₂ × Fin n₁,
         M row col (rotCol (p.1.val * n₁ + p.2.val) col) *
           batchEquiv hm ζ hprim a row (rotCol (p.1.val * n₁ + p.2.val) col)) =
@@ -818,7 +692,7 @@ private theorem batchEquiv_fullLinear_poly {m t n₁ n₂ : ℕ} [Fact t.Prime] 
         bsgsPoly diagCross (galoisAutomorph (2 * 2 ^ m - 1) (odd_two_mul_two_pow_sub_one m) p)))
         row col =
       ∑ row' : Fin 2, (M row row').mulVec (u row') col := by
-  rw [map_add, castPoly_bsgsPoly, castPoly_bsgsPoly, mapPoly_galoisAutomorph, hp,
+  rw [map_add, castPoly, mapPoly_bsgsPoly, mapPoly_bsgsPoly, mapPoly_galoisAutomorph, hp,
     map_add, Pi.add_apply, Pi.add_apply,
     show (fun i j => castPoly (q := t) (diagSame i j)) =
       fun i j => diagPoly hm ζ hprim n₁ i.val j.val (fun r => M r r) from
@@ -1024,7 +898,7 @@ theorem bfv_batchEquiv_decrypt_bsgsDiag
     (by rw [hp]; congr 1; rw [bsgsPoly_add, bsgsPoly_zsmul, Nat.cast_one, one_zsmul, add_assoc])
     (abs_bsgsPoly_le hdiag_bd (BFV.abs_plainLift_le ((batchEquiv hm ζ hprim).symm u)))
     (abs_bsgsPoly_le hdiag_bd hv) he hdec
-  rw [hdec_eq, castPoly_bsgsPoly, BFV.castPoly_plainLift,
+  rw [hdec_eq, castPoly, mapPoly_bsgsPoly, BFV.castPoly_plainLift,
     show (fun i j => castPoly (q := t) (diagPt i j)) =
       fun i j => diagPoly hm ζ hprim n₁ i.val j.val M from
       funext fun i => funext fun j => hdiag_mod i j,
@@ -1058,7 +932,7 @@ theorem bgv_batchEquiv_decrypt_bsgsDiag
   obtain ⟨e_ks, hp, he⟩ := bsgsDiag_phase_and_noise_le b ℓ n₁ n₂ t B_ksk B_d hq s babyKeys e_baby
     hbaby he_baby giantKeys e_giant hgiant he_giant diagPt hdiag_bd ct v hph
   have hdec_eq := bgv_decrypt_scaled s _ _ e_ks hp (abs_bsgsPoly_le hdiag_bd hv) he hdec
-  rw [hdec_eq, castPoly_bsgsPoly, hmu,
+  rw [hdec_eq, castPoly, mapPoly_bsgsPoly, hmu,
     show (fun i j => castPoly (q := t) (diagPt i j)) =
       fun i j => diagPoly hm ζ hprim n₁ i.val j.val M from
       funext fun i => funext fun j => hdiag_mod i j,

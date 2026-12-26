@@ -151,18 +151,30 @@ structure IsShortestDistanceMatrix (D d : V → V → WithTop G) : Prop extends 
 theorem IsDistanceMatrix.flip (hd : IsDistanceMatrix d) : IsDistanceMatrix fun i j => d j i :=
   ⟨hd.self, fun i j k => (hd.tri j i k).trans_eq (add_comm _ _)⟩
 
+/-- Distances on a set `S` that lie below the entries of `D` lie below the weights of the walks in
+`S`. -/
+theorem IsDistanceMatrix.le_walkWeight_of_mem [IsOrderedAddMonoid G] {S : Set V}
+    {e : S → S → WithTop G} (he : IsDistanceMatrix e) (le : ∀ i j : S, e i j ≤ D i j) {y : S} :
+    ∀ {x : S} {p}, (∀ a ∈ p, a.val.2 ∈ S) → (distanceGraph D).IsWalk (fun _ => True) x y p →
+      e x y ≤ ((distanceGraph D).walkWeight p : G)
+  | x, [], _, h => by
+    obtain rfl : x = y := Subtype.ext h
+    simp [he.self]
+  | x, ⟨(_, v), _⟩ :: p, hS, ⟨h, _, hp⟩ => by
+    obtain rfl : _ = (x : V) := h
+    obtain ⟨hv, hS⟩ := List.forall_mem_cons.mp hS
+    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
+    exact (he.tri x y ⟨v, hv⟩).trans
+      (add_le_add (le x ⟨v, hv⟩) (he.le_walkWeight_of_mem le (x := ⟨v, hv⟩) hS hp))
+
 /-- Distances that lie below the entries of `D` lie below the weights of its walks. -/
 theorem IsDistanceMatrix.le_walkWeight [IsOrderedAddMonoid G] (hd : IsDistanceMatrix d)
-    (le : ∀ i j, d i j ≤ D i j) {y : V} :
-    ∀ {x : V} {p}, (distanceGraph D).IsWalk (fun _ => True) x y p →
-      d x y ≤ ((distanceGraph D).walkWeight p : G)
-  | _, [], h => by
-    obtain rfl : _ = y := h
-    simp [hd.self]
-  | _, a :: p, ⟨h, _, hp⟩ => by
-    subst h
-    rw [ArcGraph.walkWeight_cons, WithTop.coe_add, coe_distanceGraph_weight]
-    exact (hd.tri _ _ _).trans (add_le_add (le _ _) (hd.le_walkWeight le hp))
+    (le : ∀ i j, d i j ≤ D i j) {x y : V} {p}
+    (h : (distanceGraph D).IsWalk (fun _ => True) x y p) :
+    d x y ≤ ((distanceGraph D).walkWeight p : G) :=
+  IsDistanceMatrix.le_walkWeight_of_mem (S := .univ) (e := fun i j => d i j)
+    ⟨fun i => hd.self i, fun i j k => hd.tri i j k⟩ (fun i j => le i j) (x := ⟨x, trivial⟩)
+    (y := ⟨y, trivial⟩) (fun _ _ => trivial) h
 
 /-- No walk is shorter than the distance. -/
 theorem IsShortestDistanceMatrix.le_walkWeight [IsOrderedAddMonoid G]
@@ -170,6 +182,11 @@ theorem IsShortestDistanceMatrix.le_walkWeight [IsOrderedAddMonoid G]
     (h : (distanceGraph D).IsWalk (fun _ => True) x y p) :
     d x y ≤ ((distanceGraph D).walkWeight p : G) :=
   hd.toIsDistanceMatrix.le_walkWeight hd.le h
+
+/-- An arc that is not shorter than the distance between its ends gives no shortcut. -/
+theorem IsDistanceMatrix.le_add_add [IsOrderedAddMonoid G] (hd : IsDistanceMatrix d) {a b : V}
+    {c : WithTop G} (h : d a b ≤ c) (i j : V) : d i j ≤ d i a + c + d b j :=
+  (hd.tri i j b).trans (add_le_add_left ((hd.tri i b a).trans (add_le_add_right h _)) _)
 
 /-- Distances that lie below the entries of `D` lie below every matrix that its walks realize. -/
 theorem IsDistanceMatrix.le_of_isRealizedByWalks [IsOrderedAddMonoid G] {e : V → V → WithTop G}
@@ -186,6 +203,31 @@ theorem IsShortestDistanceMatrix.unique [IsOrderedAddMonoid G] {e : V → V → 
     (hd : IsShortestDistanceMatrix D d) (he : IsShortestDistanceMatrix D e) : d = e :=
   funext₂ fun i j => le_antisymm (hd.toIsDistanceMatrix.le_of_isRealizedByWalks hd.le he.walk i j)
     (he.toIsDistanceMatrix.le_of_isRealizedByWalks he.le hd.walk i j)
+
+/-- Shortest distances read backwards are shortest distances of the reversed graph. -/
+theorem IsShortestDistanceMatrix.flip (hd : IsShortestDistanceMatrix D d) :
+    IsShortestDistanceMatrix (fun i j => D j i) fun i j => d j i where
+  toIsDistanceMatrix := hd.toIsDistanceMatrix.flip
+  le i j := hd.le j i
+  walk i j w hw := by
+    obtain ⟨p, hp, rfl⟩ := hd.walk j i w hw
+    clear hw
+    suffices ∀ {x y : V} (p), (distanceGraph D).IsWalk (fun _ => True) x y p →
+        ∃ q, (distanceGraph fun i j => D j i).IsWalk (fun _ => True) y x q ∧
+          (distanceGraph fun i j => D j i).walkWeight q = (distanceGraph D).walkWeight p from
+      this p hp
+    intro x y p
+    induction p generalizing x with
+    | nil => exact fun h => ⟨[], h.symm, rfl⟩
+    | cons e p ih =>
+      rintro ⟨rfl, -, hp⟩
+      obtain ⟨q, hq, h⟩ := ih hp
+      have he : (distanceGraph fun i j => D j i).IsWalk (fun _ => True) e.val.2 e.val.1
+          [⟨(e.val.2, e.val.1), e.property⟩] := ⟨rfl, trivial, rfl⟩
+      refine ⟨_, hq.append he, ?_⟩
+      rw [ArcGraph.walkWeight_append, h, ArcGraph.walkWeight_cons, ArcGraph.walkWeight_cons,
+        ArcGraph.walkWeight_nil, add_zero, add_comm]
+      rfl
 
 variable [IsOrderedAddMonoid G] {x y z : V} {a b : G}
 

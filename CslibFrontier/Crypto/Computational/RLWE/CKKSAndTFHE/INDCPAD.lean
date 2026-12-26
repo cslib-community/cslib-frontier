@@ -17,12 +17,14 @@ public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 
 import CslibFrontier.Crypto.Computational.RLWE.ThresholdFHE.Smudging
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.StatisticalDistance.Zero
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.SuppCases
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -105,7 +107,8 @@ paired approximate-correctness bounds on `Cslib.Crypto.RLWE.CKKS` via
 * `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADSimGame_eq_indCPAGame_toPassiveAdversary`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADSimGuessGame_eq_indCPAGuessGame`: exact game-law
   equivalence between simulated IND-CPA^D and passive IND-CPA.
-* `Cslib.Crypto.RLWE.CKKSAndTFHE.closeTo_indCPADRealGame_indCPADSimGame`,
+* `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADRealGame_eq_indCPADSimGame_of_zero`,
+  `Cslib.Crypto.RLWE.CKKSAndTFHE.closeTo_indCPADRealGame_indCPADSimGame`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADAdvantage_le_sim_add_two_mul`,
   `Cslib.Crypto.RLWE.CKKSAndTFHE.indCPADGuessAdvantage_le_sim_add_mul`: concrete smudging /
   noise-flooding statistical-simulation lemmas.
@@ -769,6 +772,30 @@ private theorem indCPADOracle_step_closeTo {M Ct PK SK Op Out : Type} [Decidable
         · exact (hc.dec b kp hkp st idx e hst h heq).map fun y => (some y, st)
         · exact (CloseTo.refl _).mono zero_le
 
+/-- Per-world zero-slack simulation equality: under `INDCPADSmudgingContract` with error `0`, for
+every (even unbounded) adversary `A` and bit `b`, the real and simulated IND-CPA^D games coincide
+identically. -/
+theorem indCPADRealGame_eq_indCPADSimGame_of_zero {M Ct PK SK Op Out : Type} [DecidableEq M]
+    (scheme : ApproxHEScheme M Ct PK SK Op Out) (sim : PK → M → PMF Out)
+    (Inv : PK → SK → Bool → INDCPADState M Ct → Prop) (b : Bool)
+    (hc : INDCPADSmudgingContract scheme sim Inv 0)
+    (A : INDCPADAdversary M Ct PK Op Out) :
+    indCPADRealGame scheme b A = indCPADSimGame scheme sim b A := by
+  unfold indCPADRealGame indCPADSimGame
+  refine Probability.PMF.bind_congr_on_support scheme.keyGen _ _ fun kp hkp => ?_
+  have hstep : ∀ q st, Inv kp.pk kp.sk b st →
+      (indCPADOracle scheme kp.pk kp.sk b q st).map (fun x => (x.1, id x.2)) =
+      indCPADSimOracle scheme sim kp.pk kp.sk b q (id st) := fun q st hst => by
+    have h := indCPADOracle_step_closeTo hc b hkp (.inr q) st hst
+    simp only [Sum.elim_inr, mul_zero, pmf_norm, Prod.mk.eta, PMF.bind_pure, PMF.pure_bind] at h
+    simp only [id_eq, Prod.mk.eta, show (fun x : _ => x) = id from rfl, PMF.map_id]
+    exact eq_of_closeTo_zero h
+  have hpres : ∀ q st, Inv kp.pk kp.sk b st → ∀ a st',
+      (a, st') ∈ (indCPADOracle scheme kp.pk kp.sk b q st).support → Inv kp.pk kp.sk b st' :=
+    fun q st hst a st' hm => indCPADOracle_preserve_inv hc b hkp (.inr q) st hst a st' hm
+  exact ProbOracleComp.runWith_map_fst_of_invariant _ _ id (Inv kp.pk kp.sk b)
+    hpres hstep (A kp.pk) ⟨[]⟩ (hc.init b kp hkp)
+
 /-- **Per-world smudging simulation bound**: under `INDCPADSmudgingContract`, for any
 `q_D`-decryption-query adversary `A` and bit `b`, the real and simulated IND-CPA^D games are within
 statistical distance `q_D * δ`. -/
@@ -938,23 +965,9 @@ theorem closeTo_ckksFloodedDec_ideal {d q M_max B_e B_sm : ℕ}
     rw [ckksIdealDecComp, polyUniformPMF]
     simp only [pmf_norm, Function.comp_def, PMF.map]
   rw [hL, hR] at hsm
-  refine hsm.mono (le_of_eq ?_)
-  rw [ENNReal.ofReal_div_of_pos (by positivity), ENNReal.coe_div (by positivity)]
-  have hnumR : ((d : ℝ) * (B_e : ℝ)) = ((d * B_e : ℕ) : ℝ) := by
+  exact hsm.mono (le_of_eq (by
     push_cast
-    rfl
-  have hnumNN : ((d : ℝ≥0) * (B_e : ℝ≥0)) = ((d * B_e : ℕ) : ℝ≥0) := by
-    push_cast
-    rfl
-  have hdenR : (2 * (B_sm : ℝ) + 1 : ℝ) = ((2 * B_sm + 1 : ℕ) : ℝ) := by
-    push_cast
-    rfl
-  have hdenNN : (2 * (B_sm : ℝ≥0) + 1 : ℝ≥0) = ((2 * B_sm + 1 : ℕ) : ℝ≥0) := by
-    push_cast
-    rfl
-  congr 1
-  · rw [hnumR, hnumNN, ENNReal.ofReal_natCast, ENNReal.coe_natCast]
-  · rw [hdenR, hdenNN, ENNReal.ofReal_natCast, ENNReal.coe_natCast]
+    rfl))
 
 /-- Fresh-encryption noise-flooded CKKS `ApproxHEScheme` over bounded plaintexts `BoundedPoly d
 M_max` (`PK = Unit` symmetric-key, `Op = Empty`, un-decoded `Negacyclic ℤ d` output), decrypting

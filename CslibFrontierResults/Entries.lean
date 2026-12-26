@@ -3070,24 +3070,29 @@ register_result "williams-square-root-space" where
     affine constants. No time-constructibility or monotonicity hypothesis."
 
 register_result "blum-mansour-swap-regret" where
-  title := "Blum–Mansour reduction from swap regret to external regret"
+  title := "Blum-Mansour Hedge instantiation for swap regret"
   topic := "online learning"
   sources := [
-    { paper := BlumMansour2007, theorem := "Theorem 5 and Corollary 7", locator := "p. 1313" },
-    { paper := Roughgarden2013CS364A, theorem := "Theorem 2.1",
-      locator := "Lecture 18, Section 2, pp. 3–5" }
+    { paper := BlumMansour2007, theorem := "Corollary 7",
+      locator := "Section 3, p. 1313" }
   ]
   theorems := [
-    Cslib.MachineLearning.OnlineLearning.Experts.swap_regret_le_sum_regret,
+    Cslib.MachineLearning.OnlineLearning.Experts.blumMansourProb_congr,
+    Cslib.MachineLearning.OnlineLearning.Experts.isOnlineAlgorithm_blumMansourProb,
     Cslib.MachineLearning.OnlineLearning.Experts.blumMansour_swap_regret_le,
     Cslib.MachineLearning.OnlineLearning.Experts.blumMansour_swap_regret_le_sqrt
   ]
-  scope := "Experts setting with a finite set of n actions and arbitrary real loss sequences. \
-    The reduction assumes the learner plays a stationary vector of the copies' distributions \
-    and that copy j has regret at most R j on the losses scaled by the learner's probability of \
-    j; it then bounds the swap regret against every swapping function by the sum of the R j. \
-    With Hedge copies and losses in [-1, 1], swap regret is at most η T + n ln n / η, and \
-    2 √(T n ln n) with the tuned rate when n ≥ 2 and T ≥ n ln n. Stationary vectors are \
+  scope := "Experts setting on a nonempty finite action type ι of cardinality N for the direct \
+    coupled Hedge instantiation blumMansourProb on [-1, 1] losses (whereas BlumMansour2007 scales \
+    losses to [0, 1]). Proves causality (blumMansourProb_congr, \
+    isOnlineAlgorithm_blumMansourProb), swap regret at most η T + N ln N / η for 0 < η ≤ 1 \
+    (blumMansour_swap_regret_le), and tuned swap regret at most 2 √(T N ln N) when N ≥ 2 and \
+    T ≥ N ln N (blumMansour_swap_regret_le_sqrt). The algebraic fixed-point summation helper \
+    swap_regret_le_sum_regret in SwapRegret.lean is intentionally excluded from headline \
+    theorems; for the full black-box external-to-swap reduction on [0, 1] losses (BlumMansour2007 \
+    Theorem 5, BlumMansour2007AGT Theorem 4.15 / Corollary 4.16 / Exercise 4.6, and \
+    Roughgarden2013CS364A Lecture 18 Theorem 2.1), see blum-mansour-blackbox-swap-reduction in \
+    CslibFrontierResults/Entries/InternalRegret.lean (SwapReduction.lean). Stationary vectors are \
     chosen classically; no running time is charged."
 
 register_result "littlestone-vc-mistake-bound" where
@@ -5564,15 +5569,27 @@ register_result "nayak-wu-kth-smallest" where
   theorems := [
     Cslib.Quantum.one_sub_mul_kthSmallest_le,
     Cslib.Quantum.kthSmallest_lower_bound,
-    Cslib.Quantum.kthSmallest_involution_lower_bound,
-    Cslib.Quantum.kthSmallest_index_lower_bound
+    Cslib.Quantum.kthSmallest_involution_lower_bound
   ]
-  scope := "T-query value-query quantum algorithm over a finite index type and linearly ordered \
-    alphabet returning an element within rank distance < Δ of k (or any relaxed value) with \
-    failure probability at most ε <= 1/2, for 1 <= k <= n, 1 <= Δ, 4Δ <= n. Proves explicit \
-    constants 32T (576T at ε = 1/3), 16T (288T) for involutive-difference oracle steps, and \
-    the same bound on T + 1 for index-returning algorithms. Comparison-tree oracles are not \
-    formalized."
+  corollaries := [
+    Cslib.Quantum.kthSmallest_index_lower_bound,
+    Cslib.Quantum.kthSmallest_involution_index_lower_bound
+  ]
+  scope := "Value-returning T-query quantum algorithms over a finite index type and linearly \
+    ordered alphabet for 1 <= k <= n, 1 <= Δ, 4Δ <= n (Theorem 1.5 of arXiv:quant-ph/9804066v2 \
+    is value-returning). General-ε (2ε <= 1) value bounds use the relaxed predicate \
+    IsApproxKthSmallestRelaxed (one_sub_mul_kthSmallest_le over all inputs gives 32T; \
+    two-value and involutive-difference variants hold on a fixed two-value {a0, a1} promise, \
+    with 16T for involutive-difference steps). Bounded-error (ε = 1/3) value bounds use the \
+    strict predicate IsApproxKthSmallest (kthSmallest_lower_bound over all inputs gives 576T; \
+    kthSmallest_involution_lower_bound on a fixed {a0, a1} promise gives 288T). The two \
+    index-returning T + 1 endpoints in corollaries (kthSmallest_index_lower_bound at 576(T + 1) \
+    and kthSmallest_involution_index_lower_bound at 288(T + 1)) are derived corollaries at \
+    ε = 1/3 for strict IsApproxKthSmallest on a fixed {a0, a1} promise (with relaxed general-ε \
+    companions one_sub_mul_kthSmallest_index_le and \
+    one_sub_mul_kthSmallest_index_le_of_involution). Both the readout-free arbitrary-unitary \
+    extension and the tighter involutive-difference constants come from the Lean value-query \
+    simulations; comparison-tree oracles are not formalized."
 
 register_result "nayak-wu-median" where
   title := "Nayak–Wu: quantum query lower bound for approximate median"
@@ -7004,9 +7021,9 @@ register_result "merkle-tree-position-binding" where
     parameter; (2) digests have exactly n bits; (3) the adversary chooses the depth of the tree, \
     the length of its first path, so the game is stronger than the source's for a fixed number \
     of leaves, and MerklePositionBinding is listed as novel in the assumptions inventory for \
-    that reason; (4) positions are 0 ≤ i < 2^d, padding positions included, and are written in \
-    unary, which covers polynomially bounded positions but not trees indexed by \
-    superpolynomially many positions. The reduction merkleCollisionFinder loses nothing \
+    that reason; (4) positions are written in binary (encNat), covering all 0 ≤ i < 2^d at \
+    depth d (including padding positions and superpolynomial indices). The reduction \
+    merkleCollisionFinder loses nothing \
     (succProbability_merkleBindingGame_le) and is certified strict PPT from the adversary's \
     certificate (isPPT_merkleCollisionFinder). Collision resistance on all words implies the \
     premise (merklePositionBinding_of_hashFamily, through CollisionResistantOn.mono)."
@@ -8213,8 +8230,9 @@ register_result "cramer-shoup-ddh-cca" where
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2On_cramerShoup,
     Cslib.Crypto.DecodablePrimeOrderGroupFamily.DDH.indcca2InterleavedOn_cramerShoup
   ]
-  scope := "The scheme E_MCS of the exercise (v = β·g, w = β·u, e = β·h + m, \
-    ρ = H'(v, w, e, ad), z' = β·(h₁ + ρ·h₂), in additive notation) over a decodable prime-order \
+  scope := "A hardened variant of the scheme E_MCS of the exercise (v = β·g, w = β·u, \
+    e = β·h + m, ρ = H'(v, w, e, ad), z' = β·(h₁ + ρ·h₂), in additive notation) over a \
+    decodable prime-order \
     group family (efficiently recognizable groups, Definition 10.9(1), p. 413), at a \
     deterministic polynomial-time group schedule d in place of a sampled system parameter. \
     Assumptions: DDH (Definition 10.8, p. 411) for the point-mass setup at d, and collision \
@@ -8225,15 +8243,27 @@ register_result "cramer-shoup-ddh-cca" where
     isCramerShoupHashInput_iff). With associated data, D = {0,1}* (encAD = encBits), because \
     decryption hashes whatever associated-data word a query carries; without it, D = {[]}. A \
     general encoded associated-data space, with collision resistance only on G³ × D, needs \
-    decryption to reject associated data outside D and is open (#5293). One deviation concerns \
-    the hash: key generation draws the hash key and publishes it in the public key, where the \
-    exercise's H' is fixed with the group. The premises 0 < m n ≤ q(d n) with 1/m n negligible \
-    add no assumption: DDH implies that 1/q(d n) is negligible (DDH.cdh and \
-    CDH.negligible_inv_order), so m n = q(d n) meets them. The scheme's own fair-coin programs \
-    (cramerShoupKeyGenProb and the encryption programs) draw the seven key exponents and the \
-    encryption exponent with sampleExp, each within statistical distance 1/2^n of uniform on \
-    Z_q; decryption is deterministic polynomial time and checks the framing and the group \
-    membership of v, w and e. A challenge pair is admissible when both words encode group \
+    decryption to reject associated data outside D and is open (#5293). First deviation \
+    (keyed hash): key generation draws the hash key and publishes it in the public key, where \
+    the exercise's H' is fixed with the group. Second deviation (library-hardening nonzero \
+    sampling and non-identity checks): in Exercise 12.27 and Section 12.5.3, key generation \
+    and encryption draw all exponents uniformly from Z_q, encryption performs no public-key \
+    check, and decryption outputs e / (v^σ w^τ) whenever the tag equation holds without \
+    rejecting identity components v = 0 or w = 0 (so the exercise's decryption accepts honest \
+    β = 0 ciphertexts); here the scheme's fair-coin programs (cramerShoupKeyGenProb and the \
+    encryption programs) sample the base exponent a and encryption exponent b with \
+    sampleNonzeroExp (nonzero modulo q, each within statistical distance 1/q + 1/2^n of \
+    uniform on Z_q) and sample the three secret-key pairs with sampleCramerShoupNonzeroSK \
+    (each pair within 1/q + 2/2^n of uniform on Z_q^2, ensuring non-identity public-key \
+    elements u, h, h₁, h₂ for every prime order q ≥ 2), encryption validates canonical \
+    public-key framing and non-identity components via isWellFormedCramerShoupPublicKey \
+    (returning [] on malformed or degenerate public keys), and deterministic polynomial-time \
+    decryption checks canonical secret-key framing, canonical ranges and non-degeneracy \
+    (isValidCramerShoupSK), ciphertext framing, group membership of v, w and e, and \
+    non-identity v and w. The premises 0 < m n ≤ q(d n) with 1/m n negligible add no \
+    assumption: DDH implies that 1/q(d n) is negligible (DDH.cdh and \
+    CDH.negligible_inv_order), so m n = q(d n) meets them. A challenge \
+    pair is admissible when both words encode group \
     elements (cramerShoupValid); an inadmissible pair makes both experiments output false. \
     Notions, all against uniform strict oracle-PPT adversaries reading 1^n: \
     indcca2ADOn_cramerShoup_bitStringAD is 1CCA security with associated data in {0,1}* \
@@ -8825,32 +8855,47 @@ register_result "one-way-not-second-preimage-resistant" where
     probability 1."
 
 register_result "second-preimage-resistant-not-one-way" where
-  title := "At a bounded compression factor, a second-preimage resistant function need not be \
-    one-way"
+  title := "At a polynomially bounded power-of-two compression factor, a second-preimage resistant \
+    function need not be one-way"
   topic := "cryptography"
   sources := [
     { paper := BonehShoup2023, theorem := "Exercise 8.23(c)", locator := "Section 8.14, p. 353" }
   ]
   theorems := [
+    Cslib.Crypto.SecondPreimageResistantOn.plantEasyBranchAt,
+    Cslib.Crypto.not_oneWayOn_plantEasyBranchAt,
+    Cslib.Crypto.not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded,
     Cslib.Crypto.SecondPreimageResistantOn.plantEasyBranch,
     Cslib.Crypto.not_oneWayOn_plantEasyBranch
   ]
-  scope := "For a function H on bit strings, evaluated in deterministic polynomial time, and \
-    k : ℕ, H′ = plantEasyBranch k H maps w to true :: (w without its first k bits) when those k \
-    bits are all false, and to false :: H(w) otherwise. \
-    SecondPreimageResistantOn.plantEasyBranch: if SecondPreimageResistantOn H valid, then \
-    SecondPreimageResistantOn H′ valid, on the same answer domain. not_oneWayOn_plantEasyBranch: \
-    for every H, H′ is not OneWayOn H′ valid for any valid that contains every n-bit word; \
-    plantEasyBranchInverter k, certified strict PPT (isPPT_plantEasyBranchInverter), answers \
-    with k false bits followed by the tail of its challenge and inverts with probability at \
-    least (1/2)^k at every length n ≥ k. At valid n w = decide (w.length = n) both notions are \
-    Definition 8.6 (Section 8.11.1, p. 336) on M = {0,1}^n, with uniform n-bit challenges and \
-    uniform strict PPT adversaries given n in unary. The exercise takes M := T × {1, …, 2s} \
-    and T′ := T × {0,1}: when H maps n-bit inputs to (n − k)-bit digests, 2s = 2^k, and H′ maps \
-    them to (n − k + 1)-bit digests (length_plantEasyBranch, same module), so H′ has \
-    compression ratio s = 2^(k−1), with s = 2 at k = 2. Only compression factors that are \
-    powers of two are covered. The two theorems hold for every H; the digest length only fixes \
-    the compression ratio."
+  scope := "For a function H on bit strings and a branch-width schedule k : ℕ → ℕ, \
+    H′ = plantEasyBranchAt k H maps a word w of length n to true :: w.drop (k n) when its first \
+    k n bits are all false, and to false :: H(w) otherwise (specializing to plantEasyBranch k H \
+    for constant k). SecondPreimageResistantOn.plantEasyBranchAt: when k is unary polynomial-time \
+    computable, SecondPreimageResistantOn H valid holds (so H is deterministic polynomial-time), \
+    and eventually every valid n-accepted word w′ has k w′.length = k n (as in Definition 8.6's \
+    fixed-length domain valid n w = decide (w.length = n), or for any valid when k is constant \
+    via SecondPreimageResistantOn.plantEasyBranch), then SecondPreimageResistantOn H′ valid. \
+    not_oneWayOn_plantEasyBranchAt and not_oneWayOn_plantEasyBranchAt_of_polynomiallyBounded: for \
+    every k : ℕ → ℕ and every H (with no computability hypothesis on k), when (1/2)^(k n) is \
+    non-negligible (in particular whenever 2^(k n) is polynomially bounded, or for any constant k \
+    via not_oneWayOn_plantEasyBranch), ¬ OneWayOn H′ valid for any valid that eventually contains \
+    every n-bit word; any OneWayOn witness hf yields a unary polynomial-time schedule \
+    kHat n = n + 1 - (H′ (List.replicate n false)).length from hf.polyTime agreeing with k n at \
+    every n ≥ k n, so plantEasyBranchAtInverter kHat is certified strict PPT \
+    (isPPT_plantEasyBranchAtInverter) and inverts with probability at least (1/2)^(k n) at every \
+    length n ≥ k n. At valid n w = decide (w.length = n) both notions are Definition 8.6 \
+    (Section 8.11.1, p. 336) on M = {0,1}^n, with uniform n-bit challenges and uniform strict PPT \
+    adversaries given n in unary. The exercise takes M := T × {1, …, 2s} and T′ := T × {0,1}: for \
+    k n ≥ 1 and n ≥ k n, when H maps n-bit inputs to (n − k n)-bit digests, 2s(n) = 2^(k n) and \
+    H′ maps them to (n − k n + 1)-bit digests (length_plantEasyBranchAt, \
+    length_plantEasyBranchAt_eq, length_plantEasyBranch, same module), giving compression ratio \
+    s(n) = 2^(k n − 1). Strict compression s(n) > 1 holds for k n ≥ 2 (with s = 2 at k = 2 and \
+    growing polynomially bounded s(n) when k n = Θ(log n)), whereas k n = 1 is length-preserving \
+    (s = 1) and k n = 0 expands by 1 bit (length n + 1, s = 1/2). Only power-of-two compression \
+    factors are covered (with unary polynomial-time k required for the positive half \
+    SecondPreimageResistantOn.plantEasyBranchAt); non-power-of-two s(n) remain open. The security \
+    theorems hold for every H; the digest length only fixes the compression ratio."
 
 register_result "xor-tcr-from-second-preimage" where
   title := "Masking the input with the key turns a second-preimage-resistant hash into a target \
@@ -8979,7 +9024,7 @@ register_result "rsa-hash-collision-resistance" where
       locator := "Section 10.6.2, pp. 416–417" }
   ]
   theorems := [
-    Cslib.Crypto.RSAOneWay.collisionResistantForOn_rsaHash
+    Cslib.Crypto.RSAOneWay.collisionResistantForOn_rsaHashProb
   ]
   scope := "Hypotheses: RSAOneWay gen, the RSA assumption (Attack Game 10.3 and Definition 10.5, \
     pp. 404–405) for a key law gen on RSADesc with a uniform challenge in Z_N, and that the \
@@ -8987,18 +9032,24 @@ register_result "rsa-hash-collision-resistance" where
     fixes one prime e and draws keys with RSAGen(ℓ, e); here gen is any law, which need not be \
     efficiently samplable, and the assumption is Boneh–Shoup's when gen is their RSAGen(ℓ, e) \
     for a prime e. Conclusion: H_rsa(a, b) = a^e y^b mod N (rsaHash, p. 415), keyed by (N, e, y) \
-    with y uniform among the units modulo N (rsaHashSetup), is collision resistant \
-    (CollisionResistantForOn: Attack Game 8.1 and Definitions 8.1–8.2, pp. 290–291) on its \
-    domain Z_N^* × I_e against uniform strict PPT finders given 1^n and the key. Messages are \
-    words: validRSAHashInput accepts the canonical encodings of pairs (a, b) with a < N coprime \
-    to N and b < e, so distinct valid words are distinct pairs; digests are natural numbers \
-    below N. The proof's B′ is rsaHashToRSA, certified strict PPT (isPPT_rsaHashToRSA), and \
-    Theorem 10.5 (RSAOneWay.rsaUnitOneWay) passes from the unit-preimage game to the RSA game; \
-    RSAUnitOneWay.collisionResistantForOn_rsaHash, in the same module, states the conclusion \
+    with y drawn by the certified strict-PPT fair-coin sampler rsaHashSampleBase \
+    (isPPTOn_rsaHashSampleBase, isPPTOn_rsaHashKeyGenProb; rsaHashSetupProb), which runs n \
+    independent trials of N.size + n fair bits reduced mod N and returns the first residue coprime \
+    to N (falling back to 1), is collision resistant (CollisionResistantForOn: Attack Game 8.1 and \
+    Definitions 8.1–8.2, pp. 290–291) on its domain Z_N^* × I_e against uniform strict PPT finders \
+    given 1^n and the key. Because φ(N)/N ≥ 1/3 for distinct primes p and q, rsaHashSampleBase is \
+    within total-variation distance (2/3)^n + n/2^n of exact uniform sampling on Z_N^* \
+    (closeTo_rsaHashSampleBase, closeTo_rsaHashSetupProb), where the source draws y exactly \
+    uniformly. Messages are words: validRSAHashInput accepts the canonical encodings of pairs \
+    (a, b) with a < N coprime to N and b < e, so distinct valid words are distinct pairs; digests \
+    are natural numbers below N. The proof's B′ is rsaHashToRSA, certified strict PPT \
+    (isPPT_rsaHashToRSA), and Theorem 10.5 (RSAOneWay.rsaUnitOneWay) passes from the unit-preimage \
+    game to the RSA game; RSAUnitOneWay.collisionResistantForOn_rsaHashProb states the conclusion \
     from that variant assumption. Hash evaluation and the domain test are polynomial time \
     (computableInPolyTime_rsaHash, computableInPolyTime_validRSAHashInput). Asymptotic; \
-    succProbability_collisionGameFor_rsaHash_le_rsaInversionGame, in the same module, is the \
-    bound (10.3), CRadv[A, H_rsa] ≤ RSAadv[B, ℓ, e]."
+    succProbability_collisionGameFor_rsaHashProb_le_rsaInversionGame adds (2/3)^n + n/2^n to the \
+    exact ideal-sampling bound (10.3) succProbability_collisionGameFor_rsaHash_le_rsaInversionGame \
+    in RSAHash.lean."
 
 register_result "rsa-crt-fault-attack" where
   title := "RSA-CRT inversion is correct for odd primes, and a fault in its mod-p half reveals \

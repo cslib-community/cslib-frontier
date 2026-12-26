@@ -65,8 +65,8 @@ the bases of consecutive sub-blossoms. Consequently:
   `(b.base :: endpoints b.internalMatching).Perm b.verts.toList` and its extension across lists of
   blossoms.
 * `Blossom.odd_card_verts`, `Blossom.three_le_card_verts`, `Blossom.mem_verts_of_mem_allEdges`,
-  `Blossom.two_mul_nonTrivialCount_le_card`: odd cardinality, size `≥ 3`, cycle-edge endpoint
-  containment, and non-trivial blossom count bound.
+  `Blossom.two_mul_nonTrivialCount_le_card`, `Blossom.treeSize_le_two_mul_card`: odd cardinality,
+  size `≥ 3`, cycle-edge endpoint containment, and blossom node-count bounds.
 * `Blossom.countP_crossesCut_eq_one_of_extends`: every nested odd cut in `b` is crossed once by
   any perfect matching extending `b.internalMatching`.
 * `Blossom.verts_reroot`, `Blossom.oddSetEntries_reroot_perm`, `Blossom.allEdges_reroot_symm`,
@@ -525,6 +525,17 @@ theorem mem_verts_of_mem_allEdges :
 termination_by b => sizeOf b
 decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
 
+private theorem card_verts_node (w : ℕ) (head : BlossomSlot (Blossom n) n)
+    (tail : List (BlossomSlot (Blossom n) n))
+    (hdisj : (head :: tail).Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts) :
+    (Blossom.node w head tail).verts.card =
+      ((head :: tail).map fun s => s.sub.verts.card).sum := by
+  rw [verts_node]
+  have hp : ((head :: tail).map fun s => s.sub.verts).Pairwise Disjoint :=
+    List.pairwise_map.mpr hdisj
+  simpa only [List.map_map, Function.comp_def] using
+    Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hp
+
 /-- Every structurally valid blossom satisfies `2 * nonTrivialCount + 1 ≤ verts.card`. -/
 theorem two_mul_nonTrivialCount_le_card :
     ∀ {b : Blossom n}, b.StructValid → 2 * b.nonTrivialCount + 1 ≤ b.verts.card
@@ -534,13 +545,7 @@ theorem two_mul_nonTrivialCount_le_card :
   | .node w head tail, hb => by
     obtain ⟨htail, hsub, hdisj, _, _⟩ := (structValid_node_iff w head tail).mp hb
     have hnt := nonTrivialCount_node w head tail
-    have hcard : (Blossom.node w head tail).verts.card =
-        ((head :: tail).map fun s => s.sub.verts.card).sum := by
-      rw [verts_node]
-      have hp : ((head :: tail).map fun s => s.sub.verts).Pairwise Disjoint :=
-        List.pairwise_map.mpr hdisj
-      simpa only [List.map_map, Function.comp_def] using
-        Cslib.ForMathlib.Finset.card_foldr_union_of_pairwise hp
+    have hcard := card_verts_node w head tail hdisj
     have hih : ∀ s ∈ head :: tail, 2 * s.sub.nonTrivialCount + 1 ≤ s.sub.verts.card :=
       fun s hs => by
       have hsz := sizeOf_sub_lt_node_of_mem w head tail hs
@@ -557,6 +562,30 @@ theorem two_mul_nonTrivialCount_le_card :
     omega
 termination_by b => sizeOf b
 decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
+
+private theorem treeSize_eq_card_add_nonTrivialCount :
+    ∀ {b : Blossom n}, b.StructValid → b.treeSize = b.verts.card + b.nonTrivialCount
+  | .leaf v, _ => by
+    simp [treeSize, verts_leaf, nonTrivialCount_leaf]
+  | .node w head tail, hb => by
+    obtain ⟨_, hsub_val, hdisj, _, _⟩ := (structValid_node_iff w head tail).mp hb
+    rw [treeSize_node, nonTrivialCount_node, card_verts_node w head tail hdisj]
+    have hcongr : ((head :: tail).map fun s => s.sub.treeSize) =
+        ((head :: tail).map fun s => s.sub.verts.card + s.sub.nonTrivialCount) :=
+      List.map_congr_left fun s hs => by
+        have hsz := sizeOf_sub_lt_node_of_mem w head tail hs
+        exact treeSize_eq_card_add_nonTrivialCount (hsub_val s hs)
+    rw [hcongr, List.sum_map_add]
+    omega
+termination_by b => sizeOf b
+decreasing_by simpa only [Blossom.node.sizeOf_spec] using hsz
+
+/-- Every structurally valid blossom has total tree size at most `2 * verts.card`. -/
+theorem treeSize_le_two_mul_card {b : Blossom n} (hb : b.StructValid) :
+    b.treeSize ≤ 2 * b.verts.card := by
+  have hnt := two_mul_nonTrivialCount_le_card hb
+  have hts := treeSize_eq_card_add_nonTrivialCount hb
+  omega
 
 /-- Every entry in `b.oddSetEntries` has odd vertex cardinality. -/
 theorem odd_card_of_mem_oddSetEntries :
@@ -684,7 +713,7 @@ theorem countP_crossesCut_eq_one_of_extends {b : Blossom n} (hb : b.StructValid)
 
 /-- Reverse a non-empty cycle `ring`, keeping slot `0`'s sub-blossom at index `0` and reversing
 every connecting edge `(u, v) ↦ (v, u)`. -/
-private def reverseRing (ring : List (BlossomSlot (Blossom n) n)) :
+@[expose] def reverseRing (ring : List (BlossomSlot (Blossom n) n)) :
     List (BlossomSlot (Blossom n) n) :=
   if h : ring.length = 0 then []
   else
@@ -694,14 +723,16 @@ private def reverseRing (ring : List (BlossomSlot (Blossom n) n)) :
       let prev := ring[(L - idx.val - 1) % L]'(Nat.mod_lt _ (by omega))
       ⟨orig.sub, ⟨prev.edge.nextEntry, prev.edge.exitVert⟩⟩
 
-private theorem length_reverseRing (ring : List (BlossomSlot (Blossom n) n)) :
+/-- `reverseRing` preserves the length of a slot ring. -/
+theorem length_reverseRing (ring : List (BlossomSlot (Blossom n) n)) :
     (reverseRing ring).length = ring.length := by
   unfold reverseRing
   split_ifs with h
   · simp [h]
   · simp
 
-private theorem getElem_reverseRing {ring : List (BlossomSlot (Blossom n) n)} (i : ℕ)
+/-- Indexing formula for `reverseRing`. -/
+theorem getElem_reverseRing {ring : List (BlossomSlot (Blossom n) n)} (i : ℕ)
     (hi : i < (reverseRing ring).length) :
     (reverseRing ring)[i] =
       let L := ring.length
@@ -711,7 +742,8 @@ private theorem getElem_reverseRing {ring : List (BlossomSlot (Blossom n) n)} (i
   have hne : ring.length ≠ 0 := by rw [length_reverseRing] at hi; omega
   simp [reverseRing, hne]
 
-private theorem map_sub_reverseRing_perm (ring : List (BlossomSlot (Blossom n) n)) :
+/-- `reverseRing` permutes the sub-blossoms of a slot ring. -/
+theorem map_sub_reverseRing_perm (ring : List (BlossomSlot (Blossom n) n)) :
     ((reverseRing ring).map BlossomSlot.sub).Perm (ring.map BlossomSlot.sub) := by
   by_cases h0 : ring.length = 0
   · obtain rfl : ring = [] := List.eq_nil_of_length_eq_zero h0
@@ -742,7 +774,8 @@ private theorem map_sub_reverseRing_perm (ring : List (BlossomSlot (Blossom n) n
     rw [h1, ← h2]
     exact hperm_fin.map _
 
-private theorem reverseRing_ringAligned {ring : List (BlossomSlot (Blossom n) n)}
+/-- `reverseRing` preserves ring alignment `RingAligned`. -/
+theorem reverseRing_ringAligned {ring : List (BlossomSlot (Blossom n) n)}
     (h : RingAligned ring) : RingAligned (reverseRing ring) := by
   intro i hi
   have hlen : (reverseRing ring).length = ring.length := length_reverseRing ring
@@ -762,6 +795,49 @@ private theorem reverseRing_ringAligned {ring : List (BlossomSlot (Blossom n) n)
     · rw [Nat.mod_eq_of_lt (by omega : i + 1 < ring.length),
         show ring.length - (i + 1) = ring.length - i - 1 by omega]
   exact ⟨by simpa only [hmod1] using ha.2, by simpa only [hlen, hmod2] using ha.1⟩
+
+/-- In a pairwise-disjoint slot ring, reversing maps a nonzero-index slot `i` containing `w` to
+`ring.length - i`. -/
+theorem findIdx_reverseRing_eq {ring : List (BlossomSlot (Blossom n) n)}
+    (hdisj : ring.Pairwise fun s₁ s₂ => Disjoint s₁.sub.verts s₂.sub.verts)
+    {w : Fin n} (hw : ∃ s ∈ ring, w ∈ s.sub.verts)
+    (hi_ne : (ring.findIdx fun s => decide (w ∈ s.sub.verts)) ≠ 0) :
+    (reverseRing ring).findIdx (fun s => decide (w ∈ s.sub.verts)) =
+      ring.length - (ring.findIdx fun s => decide (w ∈ s.sub.verts)) := by
+  set L := ring.length
+  set i := ring.findIdx fun s => decide (w ∈ s.sub.verts)
+  have hi_lt : i < L := List.findIdx_lt_length_of_exists <| by
+    obtain ⟨s, hs, hws⟩ := hw; exact ⟨s, hs, decide_eq_true hws⟩
+  have hpos : 0 < L := by omega
+  have hwi : w ∈ (ring[i]'hi_lt).sub.verts := of_decide_eq_true (List.findIdx_getElem (w := hi_lt))
+  set j := L - i
+  have hj_lt : j < (reverseRing ring).length := by rw [length_reverseRing]; omega
+  have hwj : w ∈ ((reverseRing ring)[j]'hj_lt).sub.verts := by
+    rw [getElem_reverseRing j hj_lt]
+    have hmod : (L - j) % L = i := by
+      rw [show L - j = i by omega, Nat.mod_eq_of_lt hi_lt]
+    simpa only [L, hmod] using hwi
+  set k := (reverseRing ring).findIdx fun s => decide (w ∈ s.sub.verts)
+  have hk_lt : k < (reverseRing ring).length := List.findIdx_lt_length_of_exists
+    ⟨(reverseRing ring)[j]'hj_lt, List.getElem_mem hj_lt, decide_eq_true hwj⟩
+  have hwk : w ∈ ((reverseRing ring)[k]'hk_lt).sub.verts :=
+    of_decide_eq_true (List.findIdx_getElem (w := hk_lt))
+  have hk_orig : (L - k) % L = i := by
+    rw [getElem_reverseRing k hk_lt] at hwk
+    have hlt_m : (L - k) % L < L := Nat.mod_lt _ hpos
+    by_contra hneq
+    rcases lt_or_gt_of_ne hneq with hlt | hgt
+    · exact Finset.disjoint_left.mp
+        ((List.pairwise_iff_getElem.mp hdisj) _ i hlt_m hi_lt hlt) hwk hwi
+    · exact Finset.disjoint_left.mp
+        ((List.pairwise_iff_getElem.mp hdisj) i _ hi_lt hlt_m hgt) hwi hwk
+  have hkL : k < L := by rwa [length_reverseRing] at hk_lt
+  have hk_ne0 : k ≠ 0 := by
+    intro h0k
+    rw [h0k, Nat.sub_zero, Nat.mod_self] at hk_orig
+    exact hi_ne hk_orig.symm
+  rw [Nat.mod_eq_of_lt (by omega : L - k < L)] at hk_orig
+  omega
 
 /-- Characterization of `OddSlotsMatched l` by even length and base alignment on each `(2k, 2k+1)`
 slot pair. -/
@@ -836,7 +912,7 @@ private theorem mem_map_edge_reverseRing {ring : List (BlossomSlot (Blossom n) n
 
 /-- Reroot consecutive pairs `[e₀, e₁, e₂, e₃, …]` in an even-length prefix so each pair's first
 slot's edge aligns with the rerooted bases of `e_{2r}` and `e_{2r+1}`. -/
-private def rerootEvenPrefix (rf : Blossom n → Fin n → Blossom n) :
+@[expose] def rerootEvenPrefix (rf : Blossom n → Fin n → Blossom n) :
     List (BlossomSlot (Blossom n) n) → List (BlossomSlot (Blossom n) n)
   | e₁ :: e₂ :: rest =>
       ⟨rf e₁.sub e₁.edge.exitVert, e₁.edge⟩ ::
@@ -846,7 +922,7 @@ private def rerootEvenPrefix (rf : Blossom n → Fin n → Blossom n) :
 
 /-- Shift the base of a blossom `b` to any vertex `w ∈ b.verts` by alternating along the odd
 cycle and recursing into the affected sub-blossoms. When `w ∉ b.verts`, `b.reroot w = b`. -/
-def reroot : Blossom n → Fin n → Blossom n
+@[expose] def reroot : Blossom n → Fin n → Blossom n
   | .leaf v, _ => .leaf v
   | .node weight head tail, w =>
       let ring := head :: tail

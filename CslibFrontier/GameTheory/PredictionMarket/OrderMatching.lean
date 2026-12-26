@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Rat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Decode
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Length
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BasicSolution
 import CslibFrontier.Tactic.NatLog
 import CslibFrontier.Tactic.PolyTime
@@ -672,14 +673,6 @@ private theorem notMem_formula_of_farkasCertCheck {O : List FormulaCompoundOrder
         ((h.2 O[i] (List.getElem_mem i.isLt)).resolve_left (mt Rat.num_eq_zero.mp hq))
   exact fun ⟨α, hb, hp, hpay⟩ => hnoS ⟨α, hb, hp, fun ω _ => hpay ω⟩
 
-private theorem length_encIntBin_le_of_le {z : ℤ} {E : ℕ} (h0 : 0 ≤ z)
-    (hz : z ≤ ((2 ^ E : ℕ) : ℤ)) :
-    (encIntBin z).length ≤ E + 2 := by
-  rw [length_encIntBin]
-  have h1 : z.natAbs ≤ 2 ^ E := by omega
-  have h2 : z.natAbs.size ≤ E + 1 := by nat_log
-  omega
-
 private noncomputable def certPoly : Polynomial ℕ :=
   Polynomial.X * (2 * ((5 * Polynomial.X + 3) * (4 * Polynomial.X) + 2 * Polynomial.X + 3) + 1)
 
@@ -692,9 +685,9 @@ private theorem exists_formulaFarkasCertCheck_of_notMem {O : List FormulaCompoun
     ∃ cert : List (List Bool × ℤ), formulaFarkasCertCheck (O, cert) = true ∧
       (encFarkasCert cert).length ≤ certPoly.eval (encFormulaOrderList O).length := by
   classical
+  obtain ⟨T, w, hTcard, hw_bound, hw_pos⟩ := exists_small_int_farkas_formula O hO
   set L := (encFormulaOrderList O).length
   set E := (5 * L + 3) * (4 * L)
-  obtain ⟨T, w, hTcard, hw_bound, hw_pos⟩ := exists_small_int_farkas_formula O hO
   let cert : List (List Bool × ℤ) := T.toList.map fun s => (List.ofFn s, w s)
   refine ⟨cert, ?_, ?_⟩
   · simp only [formulaFarkasCertCheck, Bool.and_eq_true, Bool.or_eq_true, List.all_eq_true,
@@ -705,30 +698,25 @@ private theorem exists_formulaFarkasCertCheck_of_notMem {O : List FormulaCompoun
     · obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ho
       by_cases hq : O[i].quantity = 0
       · exact Or.inl (Rat.num_eq_zero.2 hq)
-      · right
+      · refine Or.inr ?_
         have hsum : (cert.map fun p =>
               p.2 * intFormulaOrderPayoff O[i] (formulaOrderAssignment O p.1)).sum =
             ∑ s ∈ T, w s * intFormulaOrderPayoff O[i] (evalFormulaState O s) := by
-          simp only [cert, List.map_map, Function.comp_def, evalFormulaState]
-          rw [← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList]
-          rfl
-        rw [hsum]
-        exact hw_pos ⟨i, hi⟩ hq
+          simp only [cert, List.map_map, Function.comp_def, evalFormulaState,
+            ← Multiset.sum_coe, ← Multiset.map_coe, Finset.coe_toList, Finset.sum]
+        exact hsum ▸ hw_pos ⟨i, hi⟩ hq
   · rw [eval_certPoly]
     have hvars_le : (formulaOrderVars O).length ≤ L := length_formulaOrderVars_le O
-    have hcert_len : cert.length ≤ L := by
-      calc cert.length = T.toList.length := List.length_map _
-        _ = T.card := Finset.length_toList T
-        _ ≤ O.length := hTcard
-        _ ≤ L := length_le_length_encList encFormulaCompoundOrder O
+    have hcert_len : cert.length ≤ L :=
+      (List.length_map _).trans_le <| (Finset.length_toList T).trans_le <|
+        hTcard.trans (length_le_length_encList encFormulaCompoundOrder O)
     refine (length_encList_le (encProd encBits encIntBin) cert (b := E + 2 * L + 3) ?_).trans ?_
     · intro p hp
       obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hp
-      have hsT : s ∈ T := Finset.mem_toList.mp hs
+      have hw := hw_bound s (Finset.mem_toList.mp hs)
       rw [length_encProd, encBits_apply, List.length_ofFn]
       dsimp only
-      have hw_len : (encIntBin (w s)).length ≤ E + 2 :=
-        length_encIntBin_le_of_le (hw_bound s hsT).1 (hw_bound s hsT).2
+      have hw_len := length_encIntBin_le_of_natAbs_le (z := w s) (e := E) (by omega)
       omega
     · exact Nat.mul_le_mul_right _ hcert_len
 

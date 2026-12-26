@@ -58,8 +58,11 @@ digests (`eq_or_isDigestPair_of_mem_merkleInputs`), and so is every collision th
 `extractMerkleCollision` finds (`mem_merkleInputs_of_extractMerkleCollision`).
 
 The root, the path, root recomputation and extraction have plain polynomial-time certificates for
-hash families whose digests have the length of the key. Positions are unary in these
-certificates, which suits trees with polynomially many leaves.
+hash families whose digests have the length of the key. Positions are encoded in binary (`encNat`)
+for `merkleInputs`, `merkleRootOfPath`, and `extractMerkleCollision`, so root recomputation and
+collision extraction remain polynomial-time at superpolynomial leaf indices (such as depth `n`
+trees with `2 ^ n` leaves). `computableInPolyTime_merklePath` takes an explicit leaf list and uses
+a unary index.
 
 ## Main definitions
 
@@ -272,10 +275,11 @@ private theorem hash_head_merkleInputs_take (leaves : List (List Bool)) {i : ℕ
       exact Nat.div_lt_div_of_lt_of_dvd (pow_dvd_pow 2 (by omega)) hi
     rw [getD_merkleParents hq, pow_succ, ← Nat.div_div_eq_div_mul]
     rcases Nat.mod_two_eq_zero_or_one (i / 2 ^ j) with hp | hp
-    · simp only [hp, ↓reduceIte, merkleSibling, show 2 * (i / 2 ^ j / 2) = i / 2 ^ j by omega]
+    · simp only [hp, ↓reduceIte, merkleSibling, ForMathlib.Nat.pairSwap,
+        show 2 * (i / 2 ^ j / 2) = i / 2 ^ j by omega]
     · rw [show 2 * (i / 2 ^ j / 2) + 1 = i / 2 ^ j by omega,
         show 2 * (i / 2 ^ j / 2) = i / 2 ^ j - 1 by omega]
-      simp only [hp, one_ne_zero, ↓reduceIte, merkleSibling]
+      simp only [hp, one_ne_zero, ↓reduceIte, merkleSibling, ForMathlib.Nat.pairSwap]
 
 /-- **Correctness**: opening leaf `i` with its authentication path recomputes the root. -/
 theorem merkleRootOfPath_merklePath (leaves : List (List Bool)) {i : ℕ}
@@ -520,7 +524,7 @@ private theorem computableInPolyTime_merklePath_struct
     (par := fun p : MerklePathIn => p.key) (count := fun p => Nat.clog 2 p.leaves.length)
     (init := fun p => (⟨merkleLeafLevel H p.key p.leaves, p.idx, []⟩ : MerklePathState))
     (step := merklePathStepStruct H) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (by realize_ppt [merklePathStepStruct, merkleSibling])
+    (by realize_ppt [merklePathStepStruct, merkleSibling, ForMathlib.Nat.pairSwap])
     (fun p j state => LevelInv p.key p.leaves.length state.level ∧ state.pos ≤ p.idx ∧
       (∀ y ∈ state.path, y.length ≤ p.key.length) ∧ state.path.length ≤ j)
     (fun p => ⟨levelInv_merkleLeafLevel hlen p.key p.leaves, le_rfl, by simp, by simp⟩)
@@ -553,7 +557,8 @@ theorem computableInPolyTime_merklePath
       (fun p : List Bool × List (List Bool) × ℕ => (⟨p.1, p.2.1, p.2.2⟩ : MerklePathIn)) _ _)
 
 /-- Computing the list of hash inputs along a Merkle authentication path is polynomial-time for a
-polynomial-time keyed hash whose digests have the length of the key. -/
+polynomial-time keyed hash whose digests have the length of the key, with the leaf position `i`
+encoded in binary (`encNat`). -/
 @[program_certificate]
 theorem computableInPolyTime_merkleInputs
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -562,13 +567,13 @@ theorem computableInPolyTime_merkleInputs
     {k leaf : γ → List Bool} {i : γ → ℕ} {path : γ → List (List Bool)}
     (hk : ComputableInPolyTime k encIn encBits)
     (hleaf : ComputableInPolyTime leaf encIn encBits)
-    (hi : ComputableInPolyTime i encIn encUnary)
+    (hi : ComputableInPolyTime i encIn encNat)
     (hpath : ComputableInPolyTime path encIn (encList encBits)) :
     ComputableInPolyTime (fun a => merkleInputs H (k a) (leaf a) (i a) (path a)) encIn
       (encList encBits) := by
   refine (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encBits) (encL := encList encBits) (encP := encBits)
-    (encB := encProd (encList encBits) encUnary) (init := fun a => ([leaf a], i a))
+    (encB := encProd (encList encBits) encNat) (init := fun a => ([leaf a], i a))
     (step := merkleInputsStep H) hk hpath (by realize_ppt) (by realize_ppt [merkleInputsStep])
     (growth := fun a => 8 * (k a).length + 8 * (encList encBits (path a)).length + 6)
     (by growth_poly) fun a state sibling hmem => ?_)
@@ -576,12 +581,12 @@ theorem computableInPolyTime_merkleInputs
     (List.le_sum_of_mem (List.mem_map_of_mem hmem)).trans
       ((sum_length_le_length_encList encBits (path a)).trans_eq' (by simp))
   have := hlen (k a) (state.1.headD [])
-  have := Nat.div_le_self state.2 2
+  have := length_encNat_mono (Nat.div_le_self state.2 2)
   unfold merkleInputsStep
   split_ifs <;> enc_len
 
 /-- Recomputing a root from an opening is polynomial-time for a polynomial-time keyed hash whose
-digests have the length of the key. -/
+digests have the length of the key, with the leaf position encoded in binary (`encNat`). -/
 @[program_certificate]
 theorem computableInPolyTime_merkleRootOfPath
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -590,11 +595,11 @@ theorem computableInPolyTime_merkleRootOfPath
     ComputableInPolyTime
       (fun p : List Bool × List Bool × ℕ × List (List Bool) =>
         merkleRootOfPath H p.1 p.2.1 p.2.2.1 p.2.2.2)
-      (encProd encBits (encProd encBits (encProd encUnary (encList encBits)))) encBits := by
+      (encProd encBits (encProd encBits (encProd encNat (encList encBits)))) encBits := by
   realize_ppt [merkleRootOfPath]
 
 /-- Extracting a collision from two openings is polynomial-time for a polynomial-time keyed hash
-whose digests have the length of the key. -/
+whose digests have the length of the key, with the leaf position encoded in binary (`encNat`). -/
 @[program_certificate]
 theorem computableInPolyTime_extractMerkleCollision
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -604,7 +609,7 @@ theorem computableInPolyTime_extractMerkleCollision
       (fun p : List Bool × (List Bool × List Bool) × ℕ × List (List Bool) × List (List Bool) =>
         extractMerkleCollision H p.1 p.2.1.1 p.2.1.2 p.2.2.1 p.2.2.2.1 p.2.2.2.2)
       (encProd encBits (encProd (encProd encBits encBits)
-        (encProd encUnary (encProd (encList encBits) (encList encBits)))))
+        (encProd encNat (encProd (encList encBits) (encList encBits)))))
       (encProd encBits encBits) := by
   realize_ppt [extractMerkleCollision]
 

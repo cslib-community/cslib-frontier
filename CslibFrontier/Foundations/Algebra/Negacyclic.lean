@@ -61,8 +61,9 @@ becomes the dot product `⬝ᵥ` over `Negacyclic R n` (`Negacyclic.ofCoeffs_inn
   sharpness of `abs_negacyclicMul_le`.
 * `Cslib.Negacyclic.instCommRing`, `Cslib.Negacyclic.instAlgebra`: the commutative `R`-algebra
   structure, with `Negacyclic.coeffs_mul` and `Negacyclic.coeffs_one`.
-* `Cslib.Negacyclic.abs_sum_coeffs_le`: `Finset`-indexed triangle inequality for coefficient
-  magnitudes over `ℤ`.
+* `Cslib.Negacyclic.abs_sum_coeffs_le`, `Cslib.Negacyclic.abs_mul_coeffs_le`,
+  `Cslib.Negacyclic.abs_one_coeffs_le`: `Finset`-indexed triangle inequality, `ℓ_∞` product bound,
+  and unit-coefficient bound for integer negacyclic polynomials.
 * `Cslib.Negacyclic.ofCoeffs_innerPoly`: `innerPoly` is the dot product over `Negacyclic R n`.
 -/
 
@@ -625,8 +626,20 @@ instance : One (Negacyclic R n) := ⟨ofCoeffs fun i => if (i : ℕ) = 0 then 1 
 @[simp] theorem coeffs_mul (a b : Negacyclic R n) :
     (a * b).coeffs = negacyclicMul a.coeffs b.coeffs := rfl
 
+/-- Coefficientwise `ℓ_∞` product bound for integer negacyclic polynomials. -/
+theorem abs_mul_coeffs_le {d A B : ℕ} {a b : Negacyclic ℤ d}
+    (ha : ∀ i, |a.coeffs i| ≤ (A : ℤ)) (hb : ∀ i, |b.coeffs i| ≤ (B : ℤ)) (i : Fin d) :
+    |(a * b).coeffs i| ≤ ((d * A * B : ℕ) : ℤ) := by
+  simpa only [coeffs_mul, Nat.cast_mul] using abs_negacyclicMul_le ha hb i
+
 @[simp] theorem coeffs_one (i : Fin n) :
     (1 : Negacyclic R n).coeffs i = if (i : ℕ) = 0 then 1 else 0 := rfl
+
+/-- Every coefficient of the constant polynomial `1` over `ℤ` has absolute value at most `1`. -/
+theorem abs_one_coeffs_le {d : ℕ} (i : Fin d) :
+    |(1 : Negacyclic ℤ d).coeffs i| ≤ 1 := by
+  rw [coeffs_one]
+  split_ifs <;> simp
 
 theorem ofCoeffs_negacyclicMul (a b : Fin n → R) :
     ofCoeffs (negacyclicMul a b) = ofCoeffs a * ofCoeffs b := rfl

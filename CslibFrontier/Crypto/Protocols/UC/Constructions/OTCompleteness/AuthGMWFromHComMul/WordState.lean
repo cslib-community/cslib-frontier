@@ -39,6 +39,10 @@ verification in `AuthGMWFromHComMul.WordState.NetPPT` without `Decoder.finite` t
   `authGMW2HybridWord cap` over `(authGMWPartyPort 2, agmwNetPort, hcomMulPartyPort)`.
 * `Cslib.Crypto.Protocols.UC.authGMW2WordProtocol_isPPT`: uniform strict-PPT certificate for
   `authGMW2WordProtocol cap` over `(authGMWPartyPort 2, agmwCompNetPort)`.
+* `Cslib.Crypto.Protocols.UC.authGMW2WordProtocol_exists_linear_step_cert`,
+  `Cslib.Crypto.Protocols.UC.authGMW2WordProtocol_exists_linear_cert`: certificates of
+  `authGMW2WordProtocol cap` and of its statically routed form with linear-in-request replies, for
+  use as the callee of a further strict-PPT composition.
 
 ## Scope and guarantees
 
@@ -109,18 +113,12 @@ private theorem length_encAGMWPartyWordState_stepInput_le (c : ℕ) (i : Fin 2)
     repeat' split_ifs
     all_goals enc_len
 
-private theorem pure_lowerWith_eq {α : Type} {lim : ℕ} {x y : α}
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net hcomMulPartyPort) lim
-      (pure x : ProbOracleComp AGMWSubSpec α))) : y = x := by
-  simpa only [ProbOracleComp.lowerWith_pure, OracleComp.supportWith_pure,
-    Set.mem_singleton_iff] using hy
-
 private theorem pure_state_length_le {r : AGMWNetR} {st : AGMW2HybridWordState}
     {lim a b : ℕ} {y : AGMWNetR × AGMW2HybridWordState}
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith (WordInterface.net hcomMulPartyPort) lim
       (pure (r, st)))) :
     (encAGMW2HybridWordState y.2).length ≤ (encAGMW2HybridWordState st).length + a + b := by
-  rw [pure_lowerWith_eq hy]
+  rw [WordInterface.eq_of_mem_lowerWith_pure hy]
   exact (Nat.le_add_right _ _).trans (Nat.le_add_right _ _)
 
 private theorem length_encNat_le_netOpen (i : Fin 2) (w : ℕ) (r : Fin 2) :
@@ -156,7 +154,7 @@ private theorem length_netStartWireWord_le (c : ℕ) (C : Finset (Fin 2)) (i : F
     · simp only [ProbOracleComp.lowerWith_bind, OracleComp.mem_supportWith_bind_iff] at hy
       rcases hy with ⟨_, _, hy2⟩
       cases hgo : agmwGateOpen i w op <;> simp only [hgo] at hy2
-      · obtain rfl := pure_lowerWith_eq hy2
+      · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy2
         exact length_setParty_netStep_le st i _ hw (by
           enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
       · simp only [ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
@@ -256,7 +254,7 @@ private theorem length_netOpenWord_le (c : ℕ) (C : Finset (Fin 2)) (w : ℕ) (
       · exact pure_state_length_le hy2
       · exact pure_state_length_le hy2
       · exact pure_state_length_le hy2
-      · obtain rfl := pure_lowerWith_eq hy2
+      · obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy2
         exact length_setParty_netStep_le st r _ hwF (by
           enc_len [encAGMWPartyWordState_apply, encAGMWPartyWordStateFields])
     · exact pure_state_length_le hy
@@ -321,25 +319,10 @@ private theorem length_encAGMW2HybridWordState_netStep_le (c : ℕ) (C : Finset 
   | sendOpen w r => exact (length_netOpenWord_le c C w r st b y).1 hy
   | finalizeOpen w r => exact (length_netOpenWord_le c C w r st b y).2 hy
   | abort =>
-    obtain rfl := pure_lowerWith_eq hy
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
     dsimp only [agmwSetAbortWord]
     split_ifs <;> enc_len [encAGMW2HybridWordState_apply, encAGMW2HybridWordStateFields,
       encAGMWPartyWordState_apply, encAGMWPartyWordStateFields]
-
-private theorem isCostBounded_liftParty {α : Type}
-    {prog : ProbOracleComp AGMWSubSpec α} {B : ℕ}
-    {nq : WordPort (RoutedNetQ 2 HComMulInput HComMulBackdoor)
-      (RoutedNetR HComMulOutput HComMulBackR)}
-    (hp : prog.IsCostBounded
-      (Sum.elim (fun _ => 0) fun q => (hcomMulPartyPort.query q).length + 1) B) :
-    (liftParty (NetR := RoutedNetR HComMulOutput HComMulBackR) prog).IsCostBounded
-      (WordInterface.protocol hcomMulPartyPort nq).requestCost B := by
-  induction hp with
-  | pure a n => exact .pure a n
-  | liftBind q cont n _ ih =>
-    cases q with
-    | inl k => exact OracleComp.IsCostBounded.liftBind (Sum.inl k) _ n ih
-    | inr p => exact OracleComp.IsCostBounded.liftBind (Sum.inr (Sum.inl p)) _ n ih
 
 private theorem length_hcomMulPartyPort_query_ids_le {i : Fin 2} (ids : List ℕ) :
     (hcomMulPartyPort.query (i, .queryOpen ids)).length + 1 ≤ (encList encNat ids).length + 16 ∧
@@ -802,8 +785,7 @@ private theorem authGMW2HybridWordCert_preserve (cap : ℕ → ℕ)
   rcases protocol_decodeQuery_sum (authGMWPartyPort 2) agmwNetPort ch w with ⟨hc, _⟩ | ⟨hc, _⟩
   · rw [wordHandle_authGMW2HybridWord_inl cap p ch w _ hc,
       agmw2HybridWordStateDecoder.decode_enc] at hres
-    rw [ProbOracleComp.lowerWith_pure] at hres
-    obtain rfl := OracleComp.eq_of_mem_supportWith_pure hres
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hres
     dsimp only
     by_cases hcor : ((authGMWPartyPort 2).queryDecoder.decode w).1 ∈ p.corrupted
     · simp only [hcor, ↓reduceIte]
@@ -869,12 +851,12 @@ theorem authGMW2HybridWord_isPPT {cap : ℕ → ℕ}
 private noncomputable def agmwCompNetBudget (_ : PPTParam 2) (w : List Bool) : ℕ :=
   match agmwCompNetPort.queryDecoder.decode w with
   | .inl nq => 128 * (agmwNetPort.query nq).length + 512
-  | .inr sq => ((hcomMulPartyPort.sum hcomMulBackPort).query sq).length + 1
+  | .inr sq => (hcomMulIdealNetPort.query sq).length + 1
 
 private theorem computable_agmwCompNetBudget :
     ComputableInPolyTime (fun x : PPTParam 2 × List Bool => agmwCompNetBudget x.1 x.2)
       (encProd (encPPTParam 2) encBits) encUnary := by
-  let subQ := hcomMulPartyPort.sum hcomMulBackPort
+  let subQ := hcomMulIdealNetPort
   have hdec := agmwCompNetPort.queryDecoder.computableInPolyTime
   have hlen : ComputableInPolyTime (fun w : List Bool => w.length) encBits encUnary := by
     realize_ppt
@@ -899,54 +881,147 @@ private theorem computable_agmwCompNetBudget :
       dsimp only [agmwCompNetBudget, Function.comp_apply]
       cases agmwCompNetPort.queryDecoder.decode w <;> rfl)
 
+/-- Each activation of the wrapped hybrid spends at most `agmwCompNetBudget` in requests to the
+routed `fHComMulWord` subroutine. -/
+private theorem isCostBounded_hybridWrap_authGMW2HybridWord (cap : ℕ → ℕ) (p : PPTParam 2)
+    (req : (WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).Channel × List Bool)
+    (s : (authGMW2HybridWord cap p.secParam p.corrupted).State) :
+    OracleComp.IsCostBounded
+      (WordInterface.protocol hcomMulPartyPort hcomMulIdealNetPort).requestCost
+      (((hybridWrap (NR := RoutedNetR HComMulOutput HComMulBackR)
+        (authGMW2HybridWord cap p.secParam p.corrupted)).handle
+          ((WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).decodeQuery
+            req.1 req.2)).run s)
+      (agmwCompNetBudget p req.2) := by
+  rcases req with ⟨ch, w⟩
+  dsimp only
+  rcases protocol_decodeQuery_sum (authGMWPartyPort 2) agmwCompNetPort ch w with
+      ⟨_, hd⟩ | ⟨_, hd⟩
+  · rw [hd, hybridWrap_handle_inl]
+    exact (isCostBounded_liftParty _ (by
+      dsimp only [authGMW2HybridWord, StateT.run]; split_ifs <;> exact .pure _ 0)).mono
+      (Nat.zero_le _)
+  · rw [hd]
+    cases hq : agmwCompNetPort.queryDecoder.decode w with
+    | inl nq =>
+      rw [hybridWrap_handle_inr_inl]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((isCostBounded_liftParty _ (isCostBounded_agmwNetHandleWord (cap p.secParam)
+          p.corrupted nq s)).mono (by simp only [agmwCompNetBudget, hq]; exact le_rfl))
+    | inr sq =>
+      rw [hybridWrap_handle_inr_inr]
+      refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
+      refine (OracleComp.IsCostBounded.liftBind _ _ 0 (fun _ => .pure _ 0)).mono ?_
+      dsimp only [WordInterface.requestCost, WordInterface.protocol, WordInterface.sum,
+        WordInterface.net, WordInterface.request, agmwCompNetBudget]
+      rw [hq]
+      simp only [Sum.elim_inr]
+      omega
+
+/-- A reply of the composite is an outer party reply, an empty acknowledgement, or a tagged reply of
+the routed `fHComMulWord` subroutine, so it inherits the linear bound `hsub` of the latter. -/
+private theorem length_reply_compose_authGMW2HybridWord_le {cap : ℕ → ℕ} {κ : ℕ}
+    {C : Finset (Fin 2)} {lim L : ℕ} {sA : (authGMW2HybridWord cap κ C).State}
+    {sD : (corruptRouter C ((fHComMulWord (authGMW2MulCap cap)).toProtocol κ C)).State}
+    (hsub : ∀ q y, y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+        (((corruptRouter C ((fHComMulWord (authGMW2MulCap cap)).toProtocol κ C)).handle q).run
+          sD)) →
+      ((WordInterface.protocol hcomMulPartyPort hcomMulIdealNetPort).reply q y.1).length ≤ L +
+        64 * ((WordInterface.protocol hcomMulPartyPort hcomMulIdealNetPort).request q).length +
+          256)
+    (q : (Fin 2 × AuthGMWInput 2) ⊕ AGMWCompNetQ)
+    (y : protocolSpec 2 (AuthGMWInput 2) AuthGMWOutput AGMWCompNetQ AGMWCompNetR q × _)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+      (Equiv.prodAssoc _ _ _ <$>
+        (corruptRouter C ((fHComMulWord (authGMW2MulCap cap)).toProtocol κ C)).runFrom
+          (((hybridWrap (authGMW2HybridWord cap κ C)).handle q).run sA) sD))) :
+    ((WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).reply q y.1).length ≤ L +
+      256 * (((WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).request q).length +
+        1) := by
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at hy
+  obtain ⟨v, hv, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+  rcases q with ix | nq | sq
+  · exact (length_authGMWPartyPort_reply_le 2 _).trans (by omega)
+  · rw [(congrArg (Machine.runFrom _ · sD) (hybridWrap_handle_inr_inl _ nq sA)).trans
+      (Machine.runFrom_map _ _ _ _), ProbOracleComp.simulate_map] at hv
+    obtain ⟨u, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hv
+    exact (show 1 ≤ _ by omega)
+  · rw [(congrArg (Machine.runFrom _ · sD) (hybridWrap_handle_inr_inr _ sq sA)).trans
+      (Machine.runFrom_map _ _ _ _), Machine.runFrom_query, ProbOracleComp.simulate_map] at hv
+    obtain ⟨u, hu, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hv
+    have hreply := hsub (.inr sq) u hu
+    change (hcomMulIdealNetPort.reply u.1).length + 1 ≤ L + 256 *
+      ((hcomMulIdealNetPort.query sq).length + 1 + 1)
+    change (hcomMulIdealNetPort.reply u.1).length ≤ L + 64 *
+      (hcomMulIdealNetPort.query sq).length + 256 at hreply
+    omega
+
+/-- Uniform strict-PPT certificate for `authGMW2WordProtocol cap` over
+`(authGMWPartyPort 2, agmwCompNetPort)` whose replies exceed the encoded pre-state by at most a
+linear function of the request length; the growth of the encoded state is the polynomial
+`PPTCertificate.growth`. -/
+theorem authGMW2WordProtocol_exists_linear_step_cert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ cert : PPTCertificate (authGMW2WordProtocol cap) WordInterface.empty
+      (WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort),
+      ∀ (p : PPTParam 2) q s y,
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((authGMW2WordProtocol cap p.secParam p.corrupted).handle q).run s)) →
+        ((WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length + 256 *
+            (((WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).request q).length +
+              1) := by
+  have hmulCap : ComputableInPolyTime (authGMW2MulCap cap) encUnary encNat := by
+    change ComputableInPolyTime (fun κ => 6 * cap κ + 1) encUnary encNat
+    realize_ppt
+  obtain ⟨d, hd⟩ := fHComMulWord_exists_linear_cert hmulCap
+  let a := (authGMW2HybridWordCert hcap).hybridWrap (nq := hcomMulIdealNetPort)
+  obtain ⟨cert, hcert⟩ := a.exists_comp_of_steady_budget d (fun _ _ _ => by
+      dsimp only [a, PPTCertificate.hybridWrap, authGMW2HybridWordCert]
+      exact le_rfl)
+    agmwCompNetBudget (fun _ _ => 256) computable_agmwCompNetBudget (.const 256)
+    (isCostBounded_hybridWrap_authGMW2HybridWord cap) fun p _ q s y _ hy =>
+      have hlin := hd p q s y hy
+      ⟨hlin.1.trans (by omega), hlin.2.trans (by omega)⟩
+  refine ⟨cert, fun p q s y hy => ?_⟩
+  rw [hcert]
+  exact (length_reply_compose_authGMW2HybridWord_le
+    (fun q y hy => (hd p q s.2 y hy).1) q y hy).trans (Nat.add_le_add_right
+      ((Nat.le_add_left _ _).trans_eq (length_encProd _ _ _).symm) _)
+
 /-- In the composed two-party word-port UC model over `(authGMWPartyPort 2, agmwCompNetPort)`,
 `authGMW2WordProtocol cap` is uniform strict PPT whenever `cap` is computable in polynomial time
 from unary `κ` to binary `encNat`. -/
 theorem authGMW2WordProtocol_isPPT {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
-    (authGMW2WordProtocol cap).IsPPT (authGMWPartyPort 2) agmwCompNetPort := by
-  have hmulCap : ComputableInPolyTime (authGMW2MulCap cap) encUnary encNat := by
-    change ComputableInPolyTime (fun κ => 6 * cap κ + 1) encUnary encNat
-    realize_ppt
-  obtain ⟨d, hd⟩ := fHComMulWord_exists_linear_cert hmulCap
-  let a := (authGMW2HybridWordCert hcap).hybridWrap (nq := hcomMulPartyPort.sum hcomMulBackPort)
-  refine a.isPPT_comp_of_steady d (fun _ _ _ => by
-      dsimp only [a, PPTCertificate.hybridWrap, authGMW2HybridWordCert]
-      exact le_rfl) agmwCompNetBudget
-    computable_agmwCompNetBudget (fun p req s => ?_) (fun _ => 256)
-    (ComputableInPolyTime.const 256) fun p q s y hy => ?_
-  · rcases req with ⟨ch, w⟩
-    dsimp only
-    let s' : (authGMW2HybridWord cap p.secParam p.corrupted).State := s
-    change OracleComp.IsCostBounded _
-      (((hybridWrap (authGMW2HybridWord cap p.secParam p.corrupted)).handle
-        ((WordInterface.protocol (authGMWPartyPort 2) agmwCompNetPort).decodeQuery ch w)).run
-        s')
-      (agmwCompNetBudget p w)
-    rcases protocol_decodeQuery_sum (authGMWPartyPort 2) agmwCompNetPort ch w with
-        ⟨_, hd⟩ | ⟨_, hd⟩
-    · rw [hd, hybridWrap_handle_inl]
-      exact (isCostBounded_liftParty (by
-        dsimp only [authGMW2HybridWord, StateT.run]; split_ifs <;> exact .pure _ 0)).mono
-        (Nat.zero_le _)
-    · rw [hd]
-      cases hq : agmwCompNetPort.queryDecoder.decode w with
-      | inl nq =>
-        rw [hybridWrap_handle_inr_inl]
-        exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
-          ((isCostBounded_liftParty (isCostBounded_agmwNetHandleWord (cap p.secParam)
-            p.corrupted nq s')).mono (by simp only [agmwCompNetBudget, hq]; exact le_rfl))
-      | inr sq =>
-        rw [hybridWrap_handle_inr_inr]
-        refine (OracleComp.isCostBounded_map_iff _ _ _).mpr ?_
-        refine (OracleComp.IsCostBounded.liftBind _ _ 0 (fun _ => .pure _ 0)).mono ?_
-        dsimp only [WordInterface.requestCost, WordInterface.protocol, WordInterface.sum,
-          WordInterface.net, WordInterface.request, agmwCompNetBudget]
-        rw [hq]
-        simp only [Sum.elim_inr]
-        omega
-  · have hlin := hd p q s y hy
-    exact ⟨hlin.1.trans (by omega), hlin.2.trans (by omega)⟩
+    (authGMW2WordProtocol cap).IsPPT (authGMWPartyPort 2) agmwCompNetPort :=
+  let ⟨cert, _⟩ := authGMW2WordProtocol_exists_linear_step_cert hcap
+  ⟨cert⟩
+
+/-- Statically routed form of `authGMW2WordProtocol_exists_linear_step_cert`: a uniform strict-PPT
+certificate for `corruptRouter C (authGMW2WordProtocol cap κ C)` over
+`(authGMWPartyPort 2, agmwRealNetPort)` with linear-in-request replies, for callers composed through
+`PPTCertificate.isPPT_comp_of_steady_of_reply_le`. -/
+theorem authGMW2WordProtocol_exists_linear_cert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ cert : PPTCertificate (fun κ C => UC.corruptRouter C (authGMW2WordProtocol cap κ C))
+      WordInterface.empty (WordInterface.protocol (authGMWPartyPort 2) agmwRealNetPort),
+      ∀ (p : PPTParam 2) q s y,
+        y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+          (((UC.corruptRouter p.corrupted
+            (authGMW2WordProtocol cap p.secParam p.corrupted)).handle q).run s)) →
+        ((WordInterface.protocol (authGMWPartyPort 2) agmwRealNetPort).reply q y.1).length ≤
+          ((cert.codec p.secParam p.corrupted).enc s).length + 256 *
+            (((WordInterface.protocol (authGMWPartyPort 2) agmwRealNetPort).request q).length +
+              1) := by
+  obtain ⟨cert, h⟩ := authGMW2WordProtocol_exists_linear_step_cert hcap
+  refine ⟨cert.routeCorrupt (WordPort.computable_partyIndex _), fun p q s y hy => ?_⟩
+  exact (routeCorrupt_step_bounds (authGMW2WordProtocol cap p.secParam p.corrupted)
+    p.corrupted WordInterface.empty p.replyBound (authGMWPartyPort 2) agmwCompNetPort
+    (fun _ => ((cert.codec p.secParam p.corrupted).enc s).length) (fun L => 256 * (L + 1))
+    (fun _ => by omega) (by decide) hy
+    (fun i x _ r s' hr => ⟨h p (.inl (i, x)) s (r, s') hr, Nat.le_add_right _ _⟩)
+    (fun bq _ r s' hr => ⟨h p (.inr bq) s (r, s') hr, Nat.le_add_right _ _⟩)).1
 
 /-! ### Checked non-vacuity and boundary witnesses -/
 
