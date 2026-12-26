@@ -19,10 +19,16 @@ import CslibFrontier.Tactic.LinarithCast
 # Classes learned by the low-degree algorithm
 
 The following statistical bounds for [O'Donnell, Corollaries 3.32–3.35][ODonnell2014]
-hold for arbitrary failure probability `δ > 0`. At `δ = 1 / 10` the machine from
-`UniformLearning.LowDegreeTime` implements the same learner on `Fin n`. Use
-`lowDegree_batch_bounds` to meet both the statistical and enumeration requirements,
-then rewrite with `lowDegreeLearner_eq_spectrumCircuit`.
+hold for arbitrary failure probability `δ > 0`. The circuit versions in
+`UniformLearning.LowDegreeTime` apply these bounds to the output of a single
+polynomial-time machine, including enumeration of the masks.
+
+## Main results
+
+* `lowDegreeLearner_learns_totalInfluence_le` uses the influence bound of Proposition 3.2.
+* `lowDegreeLearner_learns_monotone` uses total influence at most the square root of the dimension.
+* `lowDegreeLearner_learns_noiseSensitivity_le` uses the noise bound of Proposition 3.3.
+* `lowDegreeLearner_learns_decisionTreeClass` uses the truncation bound of Proposition 3.17.
 
 ## Usage
 

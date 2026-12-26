@@ -8,9 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.MachineLearning.UniformLearning.KnownSpectrum
+public import CslibFrontier.MachineLearning.UniformLearning.LowDegreeClasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
+import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -22,16 +23,40 @@ Generate low-degree masks by adjoining one coordinate at a time. The number of
 examples bounds the number of masks retained at each step. This keeps the
 running time polynomial in the batch length even on undersized batches.
 
+For `t ≥ 1` take `⌈80 (2 + (n ^ t) ^ 2) ^ 2 / ε⌉` examples. The unary cutoff is
+clipped at `n`. The input length and hence the time to emit the signed parity
+instructions are polynomial in `n ^ t` and `1 / ε`. The fixed decoder of Theorem 3.29
+turns those instructions into a De Morgan circuit.
+
+## Main definitions
+
+* `lowDegreeMasks` enumerates masks with a cap on intermediate list lengths.
+* `lowDegreeVotes` generates the signed parity instructions.
+* `lowDegreeSampleLearner` returns the circuit represented by those instructions.
+
+## Main results
+
+* `computableInPolyTime_lowDegreeVotes` and `length_encDegreeSample` give the time bound.
+* `lowDegreeLearner_eq_spectrumCircuit` identifies the output with the statistical learner.
+* `learns_lowDegreeVotes` and its four specializations prove the guarantees in §3.4.
+
 ## References
 
-* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §3.4, p. 81.
+O'Donnell credits Linial, Mansour and Nisan for the algorithm, Bshouty and Tamon for
+the monotone case, and Klivans, O'Donnell and Servedio for the noise sensitivity
+approach [ODonnell2014, p. 92].
+
+* [N. Linial, Y. Mansour, N. Nisan, *Constant depth circuits, Fourier transform, and
+  learnability*][LinialMansourNisan1993]
+
+* [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §3.4, pp. 81–82.
 -/
 
 public section
 
 namespace Cslib.MachineLearning.UniformLearning
 
-open BitString Finset PACLearning Turing.MultiTapeTM
+open BitString Finset PACLearning Turing.MultiTapeTM Cslib.Probability
 open Complexity.XORSAT
 open scoped Complexity.XORSAT.Dense
 
@@ -48,7 +73,7 @@ def lowDegreeMasks (n m t : ℕ) : List (List Bool) :=
 /-- Unary degree followed by the dense sample encoding (unary width and framed examples). -/
 abbrev encDegreeSample := encProd encUnary Dense.encInput
 
-/-- Compile all the low-degree masks and the examples to signed parity gates. -/
+/-- Compile all the low-degree masks and the examples to signed parity instructions. -/
 def lowDegreeVotes (p : ℕ × Dense.Input) : Dense.System :=
   spectrumVotes (lowDegreeMasks p.2.width p.2.rows.length p.1, p.2.rows)
 
@@ -174,60 +199,91 @@ theorem length_encDegreeSample (t : ℕ) (e : LabeledSample (BitString n) Bool m
   rw [encDegreeSample, Encoding.length_encProd, length_sampleSystem, encUnary_apply,
     List.length_replicate]
 
-/-- One polynomial batch size meets both the enumeration cap and the confidence
-condition of `lowDegreeLearner_learns` at failure probability `1/10`. -/
-theorem lowDegree_batch_bounds {ε : ℝ} (hε : 0 < ε) (hε' : ε ≤ 1)
-    (hm : 80 * ((n + 1 : ℝ) ^ min t n) ^ 2 / ε ≤ m) :
-    #{S : Finset (Fin n) | #S ≤ t} ≤ m ∧
-      4 * #{S : Finset (Fin n) | #S ≤ t} / ε *
-        Real.log (2 * #{S : Finset (Fin n) | #S ≤ t} / (1 / 10)) ≤ m := by
+/-- Decode the machine output for a batch of `m` examples at degree `t`.
+All randomness comes from the examples. -/
+@[expose] def lowDegreeSampleLearner (n t m : ℕ) :
+    SampleCircuitLearner n (fun _ => Unit) (fun _ => m) :=
+  fun _ _ e => spectrumCircuit n (lowDegreeVotes (min t n, sampleSystem e))
+
+variable {ε : Accuracy}
+
+private theorem learns_lowDegreeVotes_of_sample_bound (hε : 0 < (ε : ℝ))
+    (hm : 80 * (2 + ((n : ℝ) ^ t) ^ 2) ^ 2 / ε ≤ m)
+    {C : ConceptClass (BitString n) Bool}
+    (hs : 4 * #{S : Finset (Fin n) | #S ≤ t} / (ε : ℝ) *
+      Real.log (2 * #{S : Finset (Fin n) | #S ≤ t} / (1 / 10)) ≤ m →
+        Learns (lowDegreeLearner (Fin n) t m) C ε (1 / 10)) :
+    (lowDegreeSampleLearner n t m).Learns C ε := by
   set N := #{S : Finset (Fin n) | #S ≤ t}
   have hN : (1 : ℝ) ≤ N := Nat.one_le_cast.mpr (card_filter_card_le_pos t)
-  have hpow : (N : ℝ) ≤ (n + 1 : ℝ) ^ min t n := by
-    have h := card_filter_card_le_le_pow (ι := Fin n) (min t n)
-    rw [filter_card_le_min, Fintype.card_fin] at h
+  have hpow : (N : ℝ) ≤ 2 + ((n : ℝ) ^ t) ^ 2 := by
+    have h := card_lowDegreeMasks_le_two_add_sq_pow (ι := Fin n) t
+    rw [Fintype.card_fin] at h
     exact_mod_cast h
   have hbound : 80 * (N : ℝ) ^ 2 / ε ≤ m := by
     refine le_trans ?_ hm
     gcongr
-  constructor
-  · apply Nat.cast_le (α := ℝ) |>.mp
+  have hsize : N ≤ m := by
+    apply Nat.cast_le (α := ℝ) |>.mp
     refine le_trans ?_ hbound
     rw [le_div_iff₀ hε]
-    nlinarith
-  · refine le_trans (mul_le_mul_of_nonneg_left (Real.log_le_self (by positivity)) (by positivity))
+    nlinarith [ε.property.2]
+  have hlog : 4 * N / (ε : ℝ) * Real.log (2 * N / (1 / 10)) ≤ m := by
+    refine le_trans (mul_le_mul_of_nonneg_left (Real.log_le_self (by positivity)) (by positivity))
       (le_trans ?_ hbound)
     exact le_of_eq (by ring)
-
-/-- For `t ≥ 1` the sample bound and the input length are polynomial in `n^t, 1/ε`.
-Clipping handles the one-bit cube uniformly in the requested degree. -/
-theorem add_one_pow_min_le_two_add_sq (n t : ℕ) :
-    (n + 1) ^ min t n ≤ 2 + (n ^ t) ^ 2 := by
-  by_cases hn : n ≤ 1
-  · exact (Nat.pow_le_pow_right (Nat.succ_pos n) ((min_le_right t n).trans hn)).trans
-      (by rw [pow_one]; omega)
-  refine (Nat.pow_le_pow_right (Nat.succ_pos n) (min_le_left t n)).trans (le_add_left ?_)
-  rw [pow_right_comm]
-  exact Nat.pow_le_pow_left (by nlinarith) _
+  have h := hs hlog
+  rw [lowDegreeLearner_eq_spectrumCircuit hsize, learns_iff] at h
+  rw [SampleCircuitLearner.learns_iff]
+  intro f hf
+  specialize h f hf
+  rw [← PMF.uniformOfFintype_prod_map_snd (α := Unit), PMF.toOuterMeasure_map_apply] at h
+  exact h
 
 /-- **The Low-Degree Algorithm** [O'Donnell, §3.4, p. 81][ODonnell2014].
-For the stated polynomial batch size the decoded machine output learns any class
-with Fourier weight at most `ε/2` above degree `t`. -/
-theorem learns_lowDegreeVotes {ε : ℝ} (hε : 0 < ε)
-    (hm : 80 * ((n + 1 : ℝ) ^ min t n) ^ 2 / ε ≤ m)
+The decoded output learns any class with Fourier weight at most `ε/2` above degree `t`. -/
+theorem learns_lowDegreeVotes (hε : 0 < (ε : ℝ))
+    (hm : 80 * (2 + ((n : ℝ) ^ t) ^ 2) ^ 2 / ε ≤ m)
     {C : ConceptClass (BitString n) Bool}
-    (hC : ∀ f ∈ C, ∑ S with t < #S, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε / 2) :
-    Learns (fun e x => (spectrumCircuit n
-      (lowDegreeVotes (min t n, sampleSystem (m := m) e))).eval
-        Circuits.Boolean.interpretation x 0) C ε (1 / 10) := by
-  by_cases hlarge : 1 ≤ ε
-  · rw [learns_iff]
-    intro f _
-    have hnone (g : BooleanFunction n) : ¬ε < uniformError f g :=
-      not_lt.mpr ((uniformError_le_one f g).trans hlarge)
-    simp [hnone]
-  obtain ⟨hsize, hlog⟩ := lowDegree_batch_bounds hε (not_le.mp hlarge).le hm
-  rw [← lowDegreeLearner_eq_spectrumCircuit hsize]
-  exact lowDegreeLearner_learns hε (by norm_num) hlog hC
+    (hC : ∀ f ∈ C, ∑ S with t < #S, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ (ε : ℝ) / 2) :
+    (lowDegreeSampleLearner n t m).Learns C ε :=
+  learns_lowDegreeVotes_of_sample_bound hε hm fun hlog =>
+    lowDegreeLearner_learns hε (by norm_num) hlog hC
+
+/-- **Bounded total influence** [O'Donnell, Corollary 3.32][ODonnell2014].
+Take `t = ⌈2K/ε⌉` for `K ≥ 1`. -/
+theorem learns_lowDegreeVotes_totalInfluence_le {K : ℝ} (hε : 0 < (ε : ℝ))
+    (ht : 2 * K ≤ (ε : ℝ) * (t + 1))
+    (hm : 80 * (2 + ((n : ℝ) ^ t) ^ 2) ^ 2 / ε ≤ m) :
+    (lowDegreeSampleLearner n t m).Learns {f | totalInfluence (fun x => signVal (f x)) ≤ K} ε :=
+  learns_lowDegreeVotes_of_sample_bound hε hm fun hlog =>
+    lowDegreeLearner_learns_totalInfluence_le hε (by norm_num) ht hlog
+
+/-- **Monotone functions** [O'Donnell, Corollary 3.33][ODonnell2014].
+Take `t = ⌈2√n/ε⌉`. -/
+theorem learns_lowDegreeVotes_monotone (hε : 0 < (ε : ℝ))
+    (ht : 2 * √(n : ℝ) ≤ (ε : ℝ) * (t + 1))
+    (hm : 80 * (2 + ((n : ℝ) ^ t) ^ 2) ^ 2 / ε ≤ m) :
+    (lowDegreeSampleLearner n t m).Learns {f | Monotone f} ε :=
+  learns_lowDegreeVotes_of_sample_bound hε hm fun hlog =>
+    lowDegreeLearner_learns_monotone hε (by norm_num) (by simpa using ht) hlog
+
+/-- **Noise sensitivity** [O'Donnell, Corollary 3.34][ODonnell2014].
+Take `t = ⌈1/η⌉` for noise rate `0 < η ≤ 1/2`. -/
+theorem learns_lowDegreeVotes_noiseSensitivity_le {η : ℝ} (hε : 0 < (ε : ℝ))
+    (hη : η ≤ 1 / 2) (ht : 1 ≤ η * (t + 1))
+    (hm : 80 * (2 + ((n : ℝ) ^ t) ^ 2) ^ 2 / ε ≤ m) :
+    (lowDegreeSampleLearner n t m).Learns {f | noiseSensitivity η f ≤ (ε : ℝ) / 6} ε :=
+  learns_lowDegreeVotes_of_sample_bound hε hm fun hlog =>
+    lowDegreeLearner_learns_noiseSensitivity_le hε (by norm_num) hη ht hlog
+
+/-- **Small decision trees** [O'Donnell, Corollary 3.35][ODonnell2014].
+Take `t = ⌈log₂(s/ε)⌉` for `s ≥ 1` leaves. -/
+theorem learns_lowDegreeVotes_decisionTreeClass {s : ℕ} (hε : 0 < (ε : ℝ))
+    (ht : 2 * s ≤ (ε : ℝ) * 2 ^ (t + 1))
+    (hm : 80 * (2 + ((n : ℝ) ^ t) ^ 2) ^ 2 / ε ≤ m) :
+    (lowDegreeSampleLearner n t m).Learns (decisionTreeClass (Fin n) s) ε :=
+  learns_lowDegreeVotes_of_sample_bound hε hm fun hlog =>
+    lowDegreeLearner_learns_decisionTreeClass hε (by norm_num) ht hlog
 
 end Cslib.MachineLearning.UniformLearning

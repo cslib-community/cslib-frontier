@@ -94,7 +94,20 @@ variable {ι : Type*} {m : ℕ}
 
 /-! ### The algorithm -/
 
-variable [Fintype ι] [DecidableEq ι]
+variable [Fintype ι]
+
+/-- A bound on the number of low-degree masks polynomial in `n ^ t`, even for `n ≤ 1`. -/
+theorem card_lowDegreeMasks_le_two_add_sq_pow (t : ℕ) :
+    #{S : Finset ι | #S ≤ t} ≤ 2 + (Fintype.card ι ^ t) ^ 2 := by
+  by_cases hn : Fintype.card ι ≤ 1
+  · refine (card_filter_le _ _).trans ?_
+    rw [card_univ, Fintype.card_finset]
+    exact (Nat.pow_le_pow_right (by decide : 0 < 2) hn).trans (by simp)
+  refine (card_filter_card_le_le_pow t).trans (le_add_left ?_)
+  rw [pow_right_comm]
+  exact Nat.pow_le_pow_left (by nlinarith) _
+
+variable [DecidableEq ι]
 
 /-- The empirical Fourier coefficient on `S` of a sample of labelled examples `(x_j, y_j)`: the
 average of `y_j χ_S(x_j)` over the examples, reading the labels as signs. -/
@@ -206,8 +219,7 @@ theorem uniform_lt_uniformError_signRound_empiricalCoeff_le (f : (ι → Bool) �
   ring
 
 /-- Failure-probability bound for the `lowDegreeHypothesis` on uniform random examples.
-If the Fourier weight of
-`f`, read as signs, on the sets of more than `t` coordinates is at most `ε / 2`, then from `m > 0`
+If the Fourier weight of `f` above degree `t` is at most `ε / 2`, then from `m > 0`
 uniform random examples `lowDegreeHypothesis` of degree `t` has error above `ε` with probability at
 most `2 N exp (-m ε / (4 N))`, where `N` is the number of sets of at most `t` coordinates. -/
 theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bool) (t m : ℕ)
