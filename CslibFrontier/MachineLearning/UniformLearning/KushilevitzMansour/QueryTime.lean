@@ -26,6 +26,15 @@ The machine samples independent triples of binary words. At each prefix length
 it asks two queries per triple, then uses the bounded deterministic search.
 The same triples serve all levels. The search uses only integer arithmetic.
 
+## Main definitions
+
+* `listHeavy` generates the triples, queries the target and emits the mask list.
+
+## Main results
+
+* `isOraclePPTOn_listHeavy` certifies the worst-case polynomial clock.
+* `listHeavy_failure_le` bounds the probability of an incorrect list.
+
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §3.5, pp. 83–85.
@@ -58,7 +67,7 @@ private def queryLevel (ts : List Words) (i : ℕ) :
 private def queryData (n d : ℕ) (ts : List Words) : FunctionOracleComp Unit BucketInput := do
   let base ← ts.mapM (queryRow 0)
   let levels ← (List.range n).reverse.mapM (queryLevel ts)
-  pure (n, d, base, levels)
+  pure ⟨n, d, base, levels⟩
 
 /-- Goldreich–Levin with a specified number of independent triples. Use
 `d = ⌈8/τ²⌉` for threshold `τ` in the unit interval. -/
@@ -90,7 +99,7 @@ private theorem isOraclePPTOn_queryLevel :
 private theorem isOraclePPTOn_queryData :
     IsOraclePPTOn (encProd (encProd encUnary (encProd encUnary encUnary)) (encList encWords))
       encBucketInput (fun p => queryData p.1.1 p.1.2.1 p.2) := by
-  unfold queryData encBucketInput
+  unfold queryData
   apply IsOraclePPTOn.bind_with (middle := encBucketRows)
   · apply IsOraclePPTOn.mapMWith (item := encWords)
     · realize_ppt
@@ -242,8 +251,8 @@ theorem listHeavy_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < τ) (
     (uniform_not_accurate_prefix_le f hd' hm)
   intro ω h hω
   apply h
-  refine isHeavyList_boundedBuckets hd' (lt_of_lt_of_le (by positivity) hm) f hτ
-    ?_ ?_ ω ?_ hω
+  refine isHeavyList_boundedBuckets (lt_of_lt_of_le (by positivity) hm) f hτ
+    ?_ ?_ ω (l := (List.finRange n).reverse) ?_ hω.1
   · rw [mul_comm]
     exact (div_le_iff₀ (by positivity)).mp (Nat.le_ceil _)
   · have he := mul_lt_mul_of_pos_left (Nat.ceil_lt_add_one

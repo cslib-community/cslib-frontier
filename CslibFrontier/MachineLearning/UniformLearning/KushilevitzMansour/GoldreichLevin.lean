@@ -424,7 +424,7 @@ theorem uniform_abs_bucketEstimate_sub_ge_le_of_log (f : (ι → Bool) → Bool)
 /-- **The samples are accurate with high probability**: `m > 0` samples fail to be accurate at
 precision `θ² / 4` with probability at most `2 (n + 2) 2 ^ n exp (-m θ⁴ / 32)` for `n`
 coordinates. -/
-theorem uniform_not_accurate_le_on {l : List ι} (hl : l.length ≤ Fintype.card ι)
+theorem uniform_not_accurate_le {l : List ι} (hl : l.length ≤ Fintype.card ι)
     (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ) (hm : 0 < m) :
     (PMF.uniformOfFintype (Fin m → KMTriple ι)).toOuterMeasure
       {ω | ¬ KMAccurateOn l f (θ ^ 2 / 4) ω} ≤
@@ -476,14 +476,6 @@ theorem uniform_not_accurate_le_on {l : List ι} (hl : l.length ≤ Fintype.card
     _ ≤ ((n + 2) * 2 ^ n) * c := by gcongr
     _ = _ := by rw [hcdef]; ring
 
-/-- The bound for the default order of the entire coordinate set. -/
-theorem uniform_not_accurate_le (f : (ι → Bool) → Bool) (θ : ℝ) (m : ℕ) (hm : 0 < m) :
-    (PMF.uniformOfFintype (Fin m → KMTriple ι)).toOuterMeasure
-      {ω | ¬ KMAccurate f (θ ^ 2 / 4) ω} ≤
-      ENNReal.ofReal (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι *
-        Real.exp (-(m * θ ^ 4) / 32)) :=
-  uniform_not_accurate_le_on (l := (univ : Finset ι).toList) (by simp) f θ m hm
-
 /-- **Enough samples are accurate**: for `n` coordinates, `θ > 0` and `δ > 0`, from
 `m ≥ (32 / θ⁴) log (2 (n + 2) 2 ^ n / δ)` samples, the samples fail to be accurate at precision
 `θ² / 4` with probability at most `δ`. -/
@@ -497,7 +489,7 @@ theorem uniform_not_accurate_le_of_log_on {l : List ι} (hl : l.length ≤ Finty
     have hpow : (1 : ℝ) ≤ 2 ^ Fintype.card ι := one_le_pow₀ (by norm_num)
     nlinarith [Nat.cast_nonneg (α := ℝ) (Fintype.card ι)]
   refine toOuterMeasure_le_ofReal_of_mul_log hK (by positivity) hδ hm fun hm_pos =>
-    (uniform_not_accurate_le_on hl f θ m hm_pos).trans_eq ?_
+    (uniform_not_accurate_le hl f θ m hm_pos).trans_eq ?_
   congr 3
   field_simp
 

@@ -11,6 +11,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.KushilevitzMansour.G
 public import CslibFrontier.Foundations.Data.BitString.Support
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.EraseDupsBy
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
@@ -30,6 +31,16 @@ the differences of the two random words. A single dot product evaluates the
 two character factors. Capping every level keeps space polynomial even on
 bad samples.
 
+## Main definitions
+
+* `boundedBuckets` splits and filters the list of active masks.
+* `IsHeavyList` specifies the two coefficient thresholds and output size.
+
+## Main results
+
+* `computableInPolyTime_boundedBuckets` bounds the running time on all inputs.
+* `isHeavyList_boundedBuckets` proves correctness on accurate estimates.
+
 ## References
 
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §3.5, pp. 83–85.
@@ -45,14 +56,23 @@ open BitString Finset Turing.MultiTapeTM
 abbrev BucketRows := List (List Bool × Bool)
 
 /-- A dimension, inverse weight parameter, initial rows and split schedule. -/
-abbrev BucketInput := ℕ × ℕ × BucketRows × List (ℕ × BucketRows)
+structure BucketInput where
+  /-- Width of every candidate mask. -/
+  width : ℕ
+  /-- Maximum number of retained masks and denominator of the cutoff. -/
+  cap : ℕ
+  /-- Observations for the empty set of coordinates. -/
+  base : BucketRows
+  /-- Coordinate indices and corresponding observations, processed last to first. -/
+  levels : List (ℕ × BucketRows)
 
 /-- Frame the words and label bits independently. -/
 abbrev encBucketRows := encList (encProd encBits encBool)
 
 /-- The dimension, threshold parameter and split indices are unary. -/
-abbrev encBucketInput := encProd encUnary (encProd encUnary
-  (encProd encBucketRows (encList (encProd encUnary encBucketRows))))
+enc_structure encBucketInput : BucketInput where
+  width : encUnary, cap : encUnary, base : encBucketRows,
+  levels : (encList (encProd encUnary encBucketRows))
 
 /-- Test whether the mean signed vote is at least `4/d`, using natural arithmetic. -/
 def keepBucket (d : ℕ) (rows : BucketRows) (w : List Bool) : Bool :=
@@ -65,8 +85,8 @@ private def splitBuckets (d : ℕ) (ws : List (List Bool)) (a : ℕ × BucketRow
 
 /-- Run the splits last to first, matching the order of `bucketSearch`. -/
 def boundedBuckets (p : BucketInput) : List (List Bool) :=
-  p.2.2.2.reverse.foldl (splitBuckets p.2.1)
-    ([List.replicate p.1 false].filter (keepBucket p.2.1 p.2.2.1))
+  p.levels.reverse.foldl (splitBuckets p.cap)
+    ([List.replicate p.width false].filter (keepBucket p.cap p.base))
 
 /-- A polynomial-time multitape machine implements the capped search on arbitrary data. -/
 theorem computableInPolyTime_boundedBuckets :
@@ -79,15 +99,14 @@ theorem computableInPolyTime_boundedBuckets :
     simp_rw [List.set_eq_take_append_cons_drop]
     polytime
   have hsize : ComputableInPolyTime (fun p : BucketInput =>
-      (p.2.1 + 1) * (2 * p.1 + 1)) encBucketInput encUnary := by
-    unfold encBucketInput
+      (p.cap + 1) * (2 * p.width + 1)) encBucketInput encUnary := by
     polytime
-  refine ComputableInPolyTime.foldlWith_inv (step := splitBuckets) (par := fun p => p.2.1)
-    (list := fun p => p.2.2.2.reverse)
-    (init := fun p => [List.replicate p.1 false].filter (keepBucket p.2.1 p.2.2.1))
-    (by unfold encBucketInput; polytime) (by unfold encBucketInput; polytime)
-    (by unfold encBucketInput keepBucket encBucketRows; polytime) hs
-    (fun p ws => ws.length ≤ p.2.1 + 1 ∧ ∀ w ∈ ws, w.length = p.1)
+  refine ComputableInPolyTime.foldlWith_inv (step := splitBuckets) (par := fun p => p.cap)
+    (list := fun p => p.levels.reverse)
+    (init := fun p => [List.replicate p.width false].filter (keepBucket p.cap p.base))
+    (by polytime) (by polytime)
+    (by unfold keepBucket; polytime) hs
+    (fun p ws => ws.length ≤ p.cap + 1 ∧ ∀ w ∈ ws, w.length = p.width)
     ?_ ?_ hsize.polyBounded ?_
   · intro p
     exact ⟨List.length_filter_le _ _ |>.trans (by simp), by simp⟩
@@ -100,7 +119,7 @@ theorem computableInPolyTime_boundedBuckets :
     obtain ⟨v, hvw, rfl⟩ := List.mem_map.mp h'
     simpa using hw.2 v hvw
   · intro p ws hw
-    rw [length_encList_of_forall encBits ws (k := p.1) (by simpa using hw.2)]
+    rw [length_encList_of_forall encBits ws (k := p.width) (by simpa using hw.2)]
     exact Nat.mul_le_mul_right _ hw.1
 
 variable {n m d : ℕ}
@@ -153,7 +172,7 @@ theorem keepBucket_iff (hd : 0 < d) (hm : 0 < m) (f : BooleanFunction n)
 /-- The full input to the deterministic search, obtained by querying a given sample. -/
 @[expose] def bucketInput (f : BooleanFunction n) (ω : Fin m → KMTriple (Fin n)) (d : ℕ)
     (l : List (Fin n)) : BucketInput :=
-  (n, d, bucketRows f ω ∅, bucketSchedule f ω l)
+  ⟨n, d, bucketRows f ω ∅, bucketSchedule f ω l⟩
 
 private theorem perm_filter_masks {ws : List (List Bool)} {T : Finset (Finset (Fin n))}
     (hn : ws.Nodup) (h : ∀ w, w ∈ ws ↔ ∃ S ∈ T, indicatorList S = w)
@@ -221,7 +240,7 @@ theorem boundedBuckets_perm (hd : 0 < d) (hm : 0 < m) (f : BooleanFunction n)
 
 /-- A duplicate-free list of masks with the two Goldreich–Levin guarantees and
 the Parseval size bound. -/
-def IsHeavyList (f : BooleanFunction n) (τ : ℝ) (ws : List (List Bool)) : Prop :=
+@[expose] def IsHeavyList (f : BooleanFunction n) (τ : ℝ) (ws : List (List Bool)) : Prop :=
   ∃ T : Finset (Finset (Fin n)), ws.Perm (T.toList.map indicatorList) ∧
     (∀ S, τ ≤ |fourierCoeff (fun x => signVal (f x)) S| → S ∈ T) ∧
     (∀ S ∈ T, τ / 2 < |fourierCoeff (fun x => signVal (f x)) S|) ∧
@@ -229,17 +248,20 @@ def IsHeavyList (f : BooleanFunction n) (τ : ℝ) (ws : List (List Bool)) : Pro
 
 /-- The integer parameter can be rounded up from `8/τ²` for `0 < τ ≤ 1`.
 The slack in the estimates absorbs rounding and preserves the strict lower cutoff. -/
-theorem isHeavyList_boundedBuckets (hd : 0 < d) (hm : 0 < m) (f : BooleanFunction n)
+theorem isHeavyList_boundedBuckets (hm : 0 < m) (f : BooleanFunction n)
     {τ : ℝ} (hτ : 0 < τ) (hlo : 8 ≤ τ ^ 2 * d) (hhi : τ ^ 2 * d ≤ 9)
     (ω : Fin m → KMTriple (Fin n)) {l : List (Fin n)} (hl : l.toFinset = univ)
-    (hω : KMAccurateOn l f (1 / d) ω) :
+    (hω : ∀ J ∈ searchLevels l, ∀ S,
+      |bucketEstimate f ω J S - bucketWeight (fun x => signVal (f x)) J S| < 1 / (d : ℝ)) :
     IsHeavyList f τ (boundedBuckets (bucketInput f ω d l)) := by
   let F := fun x => signVal (f x)
   let T := bucketSearch (bucketEstimate f ω) (4 / (d : ℝ)) l
-  have hd' : 0 < (d : ℝ) := by positivity
+  have hd : 0 < d := by
+    by_contra! h
+    norm_num [Nat.eq_zero_of_le_zero h] at hlo
   have ht (S) (hs : S ∈ T) : τ ^ 2 / 4 < fourierCoeff F S ^ 2 := by
     have hb := le_of_mem_bucketSearch hs
-    have ha := (abs_lt.mp (hω.1 _ (toFinset_mem_searchLevels _) S)).2
+    have ha := (abs_lt.mp (hω _ (toFinset_mem_searchLevels _) S)).2
     rw [hl] at hb ha
     rw [bucketWeight_univ] at ha
     dsimp only [F]
@@ -248,18 +270,17 @@ theorem isHeavyList_boundedBuckets (hd : 0 < d) (hm : 0 < m) (f : BooleanFunctio
       linarith
     linarith
   refine ⟨T, boundedBuckets_perm hd hm f ω l fun J hJ S =>
-    (hω.1 J hJ S).trans (by gcongr; norm_num), ?_, ?_, ?_⟩
+    (hω J hJ S).trans (by gcongr; norm_num), ?_, ?_, ?_⟩
   · intro S hS
     have hs : τ ^ 2 ≤ fourierCoeff F S ^ 2 := by rwa [sq_le_sq, abs_of_pos hτ]
     have h := inter_mem_bucketSearch (l := l) (U := S) (est := bucketEstimate f ω)
         (τ := 4 / (d : ℝ)) fun J hJ => by
-      have ha := (abs_lt.mp (hω.1 J hJ (S ∩ J))).1
+      have ha := (abs_lt.mp (hω J hJ (S ∩ J))).1
       dsimp only [F] at hs
       have hbnd : 4 / (d : ℝ) + 1 / d ≤ τ ^ 2 := by
         field_simp
         linarith
-      linarith [sq_fourierCoeff_le_bucketWeight (fun x => signVal (f x)) J S,
-        show 0 < 1 / (d : ℝ) by positivity]
+      linarith [sq_fourierCoeff_le_bucketWeight (fun x => signVal (f x)) J S]
     rwa [hl, inter_univ] at h
   · intro S hS
     rw [← abs_of_pos (half_pos hτ), ← sq_lt_sq]
