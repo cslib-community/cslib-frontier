@@ -23,6 +23,7 @@ register_result "finite-transducer-standard-form" where
     Cslib.Automata.FiniteTransducer.translates_toStandard_iff
   ]
   corollaries := [
+    Cslib.Automata.FiniteTransducer.finite_toStandard_moves,
     Cslib.Automata.RationalTransducer.translates_toFiniteTransducer_iff
   ]
   review := .recorded
@@ -33,7 +34,9 @@ register_result "finite-transducer-standard-form" where
     Cslib.Automata.RationalTransducer. Theorem 2.17: FiniteTransducer.toStandard replaces each \
     move by a chain of single-letter moves through new states and defines the same \
     transduction. The chain first reads the input letters and then writes the output letters, \
-    while the chapter splits the input first and then the output; both give one-letter moves. \
+    while the chapter splits the input first (writing the output word on the first input letter) \
+    and then the output; both give one-letter moves. toStandard has finitely many moves \
+    (FiniteTransducer.finite_toStandard_moves), also over infinite alphabets. \
     Conversely, over finite alphabets every RationalTransducer is a FiniteTransducer with the \
     same transduction. The chapter sketches the construction and says the equivalence is clear; \
     the proof is original."
