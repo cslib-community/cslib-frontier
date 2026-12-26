@@ -327,17 +327,12 @@ theorem notMem_PSPACE_iff_exists_infinite_isComplexityCore :
       (fun _ hF => P_subset_PSPACE hF.mem_P) (fun _ hB _ hB' => union_mem_PSPACE hB hB') hA,
     fun ⟨_, _, hX, h⟩ hA => hX (h.finite_of_mem hA (compl_mem_PSPACE hA))⟩
 
-/-- **Problems outside `PSPACE` have infinite proper cores for `PSPACE`.** -/
-theorem exists_infinite_isComplexityCore_PSPACE_subset (hA : A ∉ PSPACE enc) :
-    ∃ X ⊆ A, X.Infinite ∧ IsComplexityCore (PSPACE enc) A X :=
-  notMem_PSPACE_iff_exists_infinite_isComplexityCore.mp hA
-
 /-- **A problem is outside `PSPACE` exactly when it has an infinite polynomial-space complexity
 core inside it.** -/
 theorem notMem_PSPACE_iff_exists_infinite_isPolySpaceCore :
     A ∉ PSPACE enc ↔ ∃ X ⊆ A, X.Infinite ∧ IsPolySpaceCore enc A X := by
   refine ⟨fun hA => ?_, fun ⟨_, _, hX, h⟩ hA => hX (h.finite_of_mem_PSPACE hA)⟩
-  obtain ⟨X, hXA, hX, hcore⟩ := exists_infinite_isComplexityCore_PSPACE_subset hA
+  obtain ⟨X, hXA, hX, hcore⟩ := notMem_PSPACE_iff_exists_infinite_isComplexityCore.mp hA
   exact ⟨X, hXA, hX, hcore.isPolySpaceCore⟩
 
 /-- **`PSPACE`-bi-immunity in terms of machines**: a decidable problem is `PSPACE`-bi-immune
