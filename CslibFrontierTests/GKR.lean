@@ -23,7 +23,6 @@ meta import CslibFrontier.Computability.Interactive.GKR.WiringEvaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Equality
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Foundations.Data.BitString.List.BinaryOrder
 import CslibFrontier.Tactic.LogSpace
 import CslibFrontier.Tactic.RealizePPT
@@ -408,7 +407,6 @@ example :
   let S := 66 * 2 ^ 60
   obtain ⟨check, t, Q, hm, _, htime, hc, _⟩ := exists_time_uniformVerifier_of_succinct
     isLogSpaceUniform_powerSumCircuit inputs (fun _ => S)
-    (fun _ => by change 2 ^ (powerSumCircuit expPS).width 0 ≤ 66 * 2 ^ 60; decide)
     (PolyBounded.const (expZeroInst.controlLength encPowerSumParams))
   exact ⟨check, t, Q S.log2, hm, htime, hc expZeroInst (by unfold expZeroInst; norm_num)
     (by decide) expZeroInst_correct⟩
@@ -486,11 +484,7 @@ example :
     rw [hpsLen, encNatList, encList_nil, List.length_nil]
     nlinarith
   obtain ⟨check, t, Q, hm, hQ, htime, hc, hs⟩ := exists_time_uniformVerifier_of_succinct
-    isLogSpaceUniform_powerSumCircuit inputs size
-    (fun j => by
-      change 2 ^ 1 ≤ 2 ^ (j.1 + 1)
-      exact Nat.pow_le_pow_right (by omega) (by omega))
-    hctrl
+    isLogSpaceUniform_powerSumCircuit inputs size hctrl
   refine ⟨p, check, t, Q, hm, hQ, fun m => ⟨hpPrime m, hpMin m⟩,
     fun m xs => by simpa only [inputs, hlog] using htime (m, xs), fun m => ?_, fun m P => ?_⟩
   · refine hc ⟨ps m, p m, [], []⟩ (hpPrime m) (hpMin m) ?_
@@ -518,6 +512,7 @@ example :
       ComputesOracleInTimeOn (encInstance ℕ encNat) encBool t
         (verifierWithLineCheck (fun n => parCircuit n.size) check) ∧
       Cslib.PolynomiallyBounded Q ∧
+      (∀ n, (p n).Prime ∧ minModulus (parCircuit n.size) ≤ p n) ∧
       (∀ n xs, t ⟨n, p n, xs, []⟩ ≤ ((encNatList xs).length + 1) * Q (n.size + 1)) ∧
       (∀ n, ∃ P, acceptProb
         (verifierWithLineCheck (fun n => parCircuit n.size) check ⟨n, p n, [], []⟩) P = 1) ∧
@@ -569,13 +564,9 @@ example :
     rw [hnLen, encNatList, encList_nil, List.length_nil]
     omega
   obtain ⟨check, t, Q, hm, hQ, htime, hc, hs⟩ := exists_time_verifier_of_succinct_lineLanguage
-    hd hw hline inputs size
-    (fun j => by
-      change 2 ^ 1 ≤ 2 ^ (j.1.size + 1)
-      exact Nat.pow_le_pow_right (by omega) (by omega))
-    hctrl
-  refine ⟨p, check, t, Q, hm, hQ, fun n xs => by simpa only [inputs, hlog] using htime (n, xs),
-    fun n => ?_, fun n P => ?_⟩
+    hd hw hline inputs size hctrl
+  refine ⟨p, check, t, Q, hm, hQ, fun n => ⟨hpPrime n, hpMin n⟩,
+    fun n xs => by simpa only [inputs, hlog] using htime (n, xs), fun n => ?_, fun n P => ?_⟩
   · refine hc ⟨n, p n, [], []⟩ (hpPrime n) (hpMin n) ?_
     rw [Instance.CorrectOutputFor]
     funext a
