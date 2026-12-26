@@ -34,6 +34,7 @@ place of the retention cutoff.
 
 ## Main results
 
+* `GroupInputsAt.stepAt`: the inputs of the step at these constants from the procedure inputs.
 * `updatedEntryProc_of_inputs`: the updated entry procedure (`UpdatedEntryProc`) at these
   constants from the procedure inputs of every group.
 -/
@@ -169,7 +170,7 @@ register width `s` holding the places of the budget, the tape width `W` holding 
 the base place `J` past the retention cutoff, give the inputs of the step at the need constants
 `2 * β`, `β`, `β` (`β = groupMargin`), the place factor `groupPlaceFactor`, the share
 `groupShare` and the frame width `groupFrame`. -/
-private theorem GroupInputsAt.stepAt {X : GroupProcs} {F : GroupFront} {S : Spec}
+theorem GroupInputsAt.stepAt {X : GroupProcs} {F : GroupFront} {S : Spec}
     {s L nI nR nS nr j : ℕ}
     (h : GroupInputsAt P read p N ζBits ηBits c margin M Q w W G pl Ok Y A E J D X F S
       groupPlaceFactor s L nI nR nS nr j)
