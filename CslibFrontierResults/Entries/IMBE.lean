@@ -196,7 +196,8 @@ register_result "imbe-error-correction" where
     { paper := TIA102BABA,
       theorem := "Equations (81) to (94) with the inversion of the bit modulation by the decoder; \
         the minimum separation of 3 symbols in Annex H",
-      locator := "Sections 7.3 to 7.5, pp. 41-45; Annex H, p. 94" }
+      locator := "Section 7, p. 37 (the errors that the decoder must correct); Sections 7.3 to \
+        7.5, pp. 41-45; Annex H, p. 94" }
   ]
   theorems := [
     Cslib.IMBE.decodeVectors_of_weight_le,
@@ -208,12 +209,12 @@ register_result "imbe-error-correction" where
     Cslib.IMBE.seven_le_weight_golayEncode,
     Cslib.IMBE.three_le_weight_hammingEncode
   ]
-  scope := "The first theorem says that, if the first code vector has at most three errors, the \
+  scope := "The first theorem says that, if the first vector has at most three errors, the \
     decoder finds each vector with at most three errors in the Golay code or at most one error in \
     the Hamming code. It thus finds the seed of the bit modulation and removes the modulation. The \
-    second says that two bits of the same code vector are at least three symbols apart. The \
-    standard says both without a proof. A corollary is not in the standard: the decoder corrects \
-    all errors within three consecutive symbols, except in the last vector, which has no \
-    protection. The decoder searches for the first message within the number of errors; the \
-    standard does not fix a method. The estimate of the number of errors, the repetition of \
-    frames and the encryption are not included."
+    second says that two bits of the same vector are at least three symbols apart. The standard \
+    says both without a proof. A corollary is not in the standard: the decoder corrects all errors \
+    within three consecutive symbols, except in the last vector, which has no protection. A \
+    missing bit of the received list is read as zero. The decoder of each code searches for the \
+    nearest codeword; the standard does not fix a method. The estimate of the number of errors, \
+    the repetition of frames and the encryption are not included."
