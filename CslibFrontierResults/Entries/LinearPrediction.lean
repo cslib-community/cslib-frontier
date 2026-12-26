@@ -9,6 +9,7 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelation
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
 
 /-!
 # Linear prediction
@@ -69,7 +70,7 @@ register_result "minimum-delay-prediction" where
       locator := "Section 4.7, pp. 112-115" }
   ]
   theorems := [
-    Cslib.LinearPrediction.forall_aeval_ne_zero_iff,
+    Cslib.LinearPrediction.forall_aeval_ne_zero_iff_exists_stepUp,
     Cslib.LinearPrediction.HasAutocorrelation.aeval_levinson_ne_zero
   ]
   corollaries := [
@@ -79,38 +80,46 @@ register_result "minimum-delay-prediction" where
     in the unit delay w, the inverse of the variable z of the source. No zero in the closed unit \
     disc of w means that all zeros in z are strictly inside the unit circle. A filter has this \
     property exactly if the step-up procedure gives it from reflection coefficients of magnitude \
-    less than one. The filter of the Levinson-Durbin recursion for a wide-sense stationary \
-    sequence has it if its error is not zero; the source assumes a nondeterministic process. The \
-    proof is not the one of the source, which only excludes zeros outside the unit circle; here \
-    zeros on the circle are excluded too. The infinite memory case is not included."
+    less than one; the source finds them by the step-down procedure, and one step up inverts one \
+    step down. The filter of the Levinson-Durbin recursion for a wide-sense stationary sequence \
+    has the property if its error is not zero. The source states this without a condition, but \
+    it fails for some deterministic processes, such as a constant one. The condition is weaker \
+    than a nondeterministic process. The proof is not the one of the source, which only excludes \
+    zeros outside the unit circle; here zeros on the circle are excluded too. Not included: that \
+    every filter with this property is the best predictor of some process, and the infinite \
+    memory case."
 
 register_result "autocorrelation-method" where
   title := "Deterministic processes and the autocorrelation method of linear prediction"
   topic := "signal processing"
   sources := [
     { paper := GershoGray1992,
-      theorem := "Theorems 4.8.1 and 4.8.2; the autocorrelation method, equations (4.6.3) and \
-        (4.6.7) to (4.6.9)",
+      theorem := "Theorems 4.8.1 and 4.8.2, and the uniqueness of the best predictor; the \
+        autocorrelation method, equations (4.6.3), (4.6.7) and (4.6.8)",
       locator := "Sections 4.6 and 4.8, pp. 109-111 and 115-117" }
   ]
   theorems := [
     Cslib.LinearPrediction.HasAutocorrelation.isNondeterministic_iff_filter,
     Cslib.LinearPrediction.HasAutocorrelation.posSemidef_autocorrelationMatrix,
     Cslib.LinearPrediction.HasAutocorrelation.isNondeterministic_iff_posDef,
+    Cslib.LinearPrediction.HasAutocorrelation.eq_levinson_of_norm_filter_le,
     Cslib.LinearPrediction.tsum_filter_levinson_sq_le,
     Cslib.LinearPrediction.aeval_levinson_timeAutocorrelation_ne_zero
   ]
   corollaries := [
-    Cslib.LinearPrediction.HasAutocorrelation.isNondeterministic_iff_levinson,
+    Cslib.LinearPrediction.isNondeterministic_iff_levinson,
+    Cslib.LinearPrediction.isNondeterministic_timeAutocorrelation_iff,
     Cslib.LinearPrediction.hasAutocorrelation_shifts
   ]
   scope := "Wide-sense stationary sequences in a real inner product space. A sequence is \
     nondeterministic if all its autocorrelation matrices are nonsingular. This holds exactly if \
-    no nonzero filter with finite memory has the output zero, exactly if all these matrices are \
-    positive definite, and exactly if the Levinson-Durbin recursion has no error zero. The \
-    autocorrelation method applies the recursion to the time average autocorrelation of a finite \
-    real signal, the windowed observations. Its filter minimizes the sum over all times of the \
-    squared prediction errors among the filters of this memory with the coefficient one at lag \
-    zero, and has minimum delay if the signal is not zero. Beyond the source: Theorem 4.8.2 is \
-    an equivalence. The covariance method and purely nondeterministic processes are not \
-    included."
+    no nonzero filter with finite memory has the output zero, and exactly if all these matrices \
+    are positive definite. The best predictor with memory m is unique if the matrix of order m \
+    is nonsingular. The autocorrelation method applies the Levinson-Durbin recursion to the \
+    autocorrelation of a finite real signal, the windowed observations. Its filter minimizes the \
+    sum over all times of the squared prediction errors among the filters of this memory with \
+    the coefficient one at lag zero, and always has minimum delay. Beyond the source: Theorem \
+    4.8.2 is an equivalence; for any even sequence over a field, all matrices are nonsingular \
+    exactly if the recursion has no error zero; a finite signal is deterministic only if it is \
+    zero. Not included: the covariance method, the ranks of the matrices of a deterministic \
+    process, and purely nondeterministic processes."
