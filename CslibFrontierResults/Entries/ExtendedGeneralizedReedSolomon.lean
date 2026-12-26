@@ -25,7 +25,9 @@ register_result "doubly-extended-grs" where
     Cslib.Code.orthogonal_grsParityCheckAtInfinity]
   corollaries := [Cslib.Code.le_minDist_parityCheckCode_grsParityCheckAtInfinity,
     Cslib.Code.grsInfinityDualWeights_ne_zero]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check and whole review of Roth Problem 5.2: \
+    https://github.com/cslib-community/cslib-frontier/pull/23013#issuecomment-8104181548"
   scope := "The parity-check matrix uses distinct finite locators and one infinity coordinate, \
     which has a nonzero weight only in the last check row. With r checks, the dimension is \
     length minus r and the distance is r + 1 for positive dimension. The zero code satisfies \
