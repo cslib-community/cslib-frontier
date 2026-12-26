@@ -45,12 +45,11 @@ at the same locators and weights [Roth2006], Problem 5.5(1). -/
 theorem generalizedReedSolomon_lt_succ (hα : Function.Injective α)
     (hv : ∀ i, v i ≠ 0) (hk : k < Fintype.card ι) :
     generalizedReedSolomon α v k < generalizedReedSolomon α v (k + 1) := by
-  refine lt_of_le_of_ne (Submodule.map_mono (reedSolomon_mono (Nat.le_succ k))) ?_
-  intro h
-  have he := congrArg (fun C : Submodule F (ι → F) => Module.finrank F C) h
+  refine Submodule.lt_of_le_of_finrank_lt_finrank
+    (Submodule.map_mono (reedSolomon_mono (Nat.le_succ k))) ?_
   rw [finrank_generalizedReedSolomon hv, finrank_generalizedReedSolomon hv,
-    finrank_reedSolomon hα hk.le, finrank_reedSolomon hα hk] at he
-  exact Nat.succ_ne_self k he.symm
+    finrank_reedSolomon hα hk.le, finrank_reedSolomon hα hk]
+  exact Nat.lt_succ_self k
 
 /-- Every ambient word is within the length minus the dimension parameter of a
 GRS codeword. Interpolation gives exact agreement on the chosen information set. -/
