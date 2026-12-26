@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.Hybrid
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Ports
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.NetPPT
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Tactic.EncLen
@@ -18,7 +19,7 @@ import CslibFrontier.Tactic.RealizePPT
 /-!
 # Strict-PPT Assembly for `hComMulHybridWord` and `hComMulWordProtocol`
 
-Certifies uniform strict polynomial time and polynomial oracle-call budgets for the word-port
+Certifies uniform strict polynomial time for the word-port
 multiplication hybrid protocol over `fHComAndWord` and `fMulOTWord` (#1212), building on the
 association-list definitions and UC execution equivalences of `HComMulProtocolWord.Hybrid` and the
 per-handler oracle-PPT realizations of `HComMulProtocolWord.NetPPT`.
@@ -30,17 +31,15 @@ per-handler oracle-PPT realizations of `HComMulProtocolWord.NetPPT`.
   `(hcomMulPartyPort, HComMulSimWord.mulNetPort, HComMulSimWord.hcomMulSubPartyPort)`.
 * `Cslib.Crypto.Protocols.UC.hComMulWordIdealSubs_isPPT`: uniform strict-PPT certificates for both
   word-port ideal subroutines in `hComMulWordIdealSubs cap`.
-* `Cslib.Crypto.Protocols.UC.hComMulHybridWord_polyBounded`: `4 * Polynomial.X + 8` per-activation
-  query bound for `hComMulHybridWord cap`.
 * `Cslib.Crypto.Protocols.UC.hComMulWordProtocol_isPPT`: uniform strict-PPT certification of
   `hComMulWordProtocol cap` over `(hcomMulPartyPort, HComMulSimWord.hcomMulCompNetPort)` via
   `StepPolyBounded.parFinDep` and `StepPolyBounded.isPPT_comp`.
 
 ## Scope and guarantees
 
-All certificates and bounds here target this library's static-corruption, pull-based word-port UC
-execution model (`Protocol.IsPPT`, `HetMultiHybridProtocol.IsPPT`,
-`HetMultiHybridProtocol.PolyBounded`), which tracks additive encoded-state growth per activation
+All certificates here target this library's static-corruption, pull-based word-port UC
+execution model (`Protocol.IsPPT`, `HetMultiHybridProtocol.IsPPT`), which tracks additive
+encoded-state growth per activation
 (`PPTCertificate`) and assumes poly-time binary output `encNat (cap κ)` from unary `encUnary κ`.
 The exact UC execution equivalence against `hComMulProtocol` (`eval_exec_hComMulWordProtocol_eq`) is
 established in `HComMulProtocolWord.Hybrid`. Completing simulator strict-PPT certification and
@@ -92,21 +91,6 @@ private theorem encNat_lt_reps_le {c κ mId j : ℕ} (hm : mId < c) (hj : j < mu
     omega
   have hcs : mulSlotStride κ ≤ c * mulSlotStride κ := Nat.le_mul_of_pos_left _ hc
   exact length_encNat_mono (by omega)
-
-private theorem length_encList_encNat_le {ids : List ℕ} {k B : ℕ} (hlen : ids.length ≤ k)
-    (hmem : ∀ x ∈ ids, (encNat x).length ≤ B) :
-    (encList encNat ids).length ≤ k * (2 * B + 2) + 1 := by
-  induction ids generalizing k with
-  | nil => enc_len
-  | cons a tl ih =>
-    cases k with
-    | zero => simp only [List.length_cons] at hlen; omega
-    | succ k' =>
-      have ha := hmem a List.mem_cons_self
-      have htl := ih (k := k') (by simp only [List.length_cons] at hlen; omega)
-        fun x hx => hmem x (List.mem_cons_of_mem a hx)
-      have hstep : (k' + 1) * (2 * B + 2) = k' * (2 * B + 2) + (2 * B + 2) := Nat.succ_mul _ _
-      enc_len
 
 private theorem mulSpec_enc_bounds {c κ : ℕ} {sp : MulSpec} (h : sp.inBounds c = true) :
     (encNat sp.idA).length ≤ mBits c κ ∧ (encNat sp.idB).length ≤ mBits c κ ∧
@@ -260,22 +244,11 @@ private theorem slen_p1_aborted (s : HComMulHybridWordState) (mId : ℕ) :
 
 private abbrev StateGrowOK {α : Type} (G : ℕ) (s : HComMulHybridWordState)
     (p : ProbOracleComp MulPartySpec (α × HComMulHybridWordState)) : Prop :=
-  ∀ y ∈ OracleComp.support p, slen y.2 ≤ slen s + G
-
-private theorem grow_pure {α : Type} {G : ℕ} {s s' : HComMulHybridWordState} (a : α)
-    (hs : slen s' ≤ slen s + G) : StateGrowOK G s (pure (a, s')) := fun _ hy => by
-  rw [OracleComp.eq_of_mem_supportWith_pure hy]; exact hs
+  AllOut (fun y => slen y.2 ≤ slen s + G) p
 
 private theorem grow_stay {α : Type} {G : ℕ} {s : HComMulHybridWordState} (a : α) :
     StateGrowOK G s (pure (a, s)) :=
-  grow_pure a (Nat.le_add_right _ _)
-
-private theorem grow_bind {α β : Type} {G : ℕ} {s : HComMulHybridWordState}
-    {p : ProbOracleComp MulPartySpec α}
-    {f : α → ProbOracleComp MulPartySpec (β × HComMulHybridWordState)}
-    (hf : ∀ a, StateGrowOK G s (f a)) : StateGrowOK G s (p >>= f) := fun y hy => by
-  obtain ⟨a, _, hy⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-  exact hf a y hy
+  allOut_pure (Nat.le_add_right _ _)
 
 private theorem grow_uniformBits {α : Type} {G : ℕ} {s : HComMulHybridWordState} (k : ℕ)
     {f : List Bool → ProbOracleComp MulPartySpec (α × HComMulHybridWordState)}
@@ -299,26 +272,26 @@ private theorem grow_partyHandle (c κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (
     StateGrowOK (mulStateGrowth c κ) s (hComMulPartyHandleWord c C i x s) := by
   dsimp only [hComMulPartyHandleWord, mulStateGrowth]
   refine grow_ite (fun _ => grow_stay none) (match x with
-    | .commit id b => grow_ite (fun hg => grow_bind fun _ => grow_ite (fun _ => grow_pure _ (by
+    | .commit id b => grow_ite (fun hg => allOut_bind fun _ => grow_ite (fun _ => allOut_pure (by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
         have := encNat_lt_c_le (κ := κ) hg.1
         exact (slen_p0_bits s id b).trans (by omega)))
-        (grow_pure _ (by
+        (allOut_pure (by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
           have := encNat_lt_c_le (κ := κ) hg.1
           exact (slen_p1_bits s id b).trans (by omega)))) (grow_stay none)
-    | .openLin _ => grow_ite (fun _ => grow_bind fun _ => grow_stay none) (grow_stay none)
-    | .queryCommit _ => grow_ite (fun _ => grow_bind fun _ => grow_stay _) (grow_stay none)
-    | .queryOpen _ => grow_ite (fun _ => grow_bind fun _ => grow_stay _) (grow_stay none)
-    | .proveAnd _ _ _ => grow_ite (fun _ => grow_bind fun _ => grow_stay none) (grow_stay none)
-    | .queryAnd _ _ _ => grow_ite (fun _ => grow_bind fun _ => grow_stay _) (grow_stay none)
+    | .openLin _ => grow_ite (fun _ => allOut_bind fun _ => grow_stay none) (grow_stay none)
+    | .queryCommit _ => grow_ite (fun _ => allOut_bind fun _ => grow_stay _) (grow_stay none)
+    | .queryOpen _ => grow_ite (fun _ => allOut_bind fun _ => grow_stay _) (grow_stay none)
+    | .proveAnd _ _ _ => grow_ite (fun _ => allOut_bind fun _ => grow_stay none) (grow_stay none)
+    | .queryAnd _ _ _ => grow_ite (fun _ => allOut_bind fun _ => grow_stay _) (grow_stay none)
     | .reqMul mId sp => grow_ite (fun hg => by
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
         have hm' := encNat_lt_c_le (κ := κ) hg.1
         have hsp' := length_encMulSpec_le (κ := κ) hg.2
         exact grow_ite (fun _ => grow_ite
-          (fun _ => grow_pure _ ((slen_p0_req s mId sp).trans (by omega))) (grow_stay none))
-          (grow_ite (fun _ => grow_pure _ ((slen_p1_req s mId sp).trans (by omega)))
+          (fun _ => allOut_pure ((slen_p0_req s mId sp).trans (by omega))) (grow_stay none))
+          (grow_ite (fun _ => allOut_pure ((slen_p1_req s mId sp).trans (by omega)))
             (grow_stay none))) (grow_stay none)
     | .queryMul _ => grow_ite (fun _ => grow_ite
         (fun _ => by cases List.lookup _ s.p0.outShare <;> exact grow_stay _)
@@ -327,7 +300,7 @@ private theorem grow_partyHandle (c κ : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (
 private theorem grow_initR (c κ mId : ℕ) (s : HComMulHybridWordState) :
     StateGrowOK (mulStateGrowth c κ) s (mulNetInitRWord c κ mId s) := by
   dsimp only [mulNetInitRWord, mulStateGrowth]
-  refine grow_ite (fun hg => grow_bind fun R => grow_bind fun _ => grow_pure _ ?_)
+  refine grow_ite (fun hg => allOut_bind fun R => allOut_bind fun _ => allOut_pure ?_)
     (grow_stay MulNetR.ack)
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
   have := encNat_lt_c_le (κ := κ) hg.1.1.1
@@ -342,7 +315,7 @@ private theorem grow_startOT0 (c κ mId j : ℕ) (s : HComMulHybridWordState) :
   cases lookupMulReq c s.p0.req mId <;> cases List.lookup mId s.p0.rBit <;>
     try exact grow_stay MulNetR.ack
   refine grow_uniformBits _ fun rM hrM => grow_uniformBits _ fun uM huM =>
-    grow_bind fun _ => grow_bind fun _ => grow_bind fun _ => grow_pure _ ?_
+    allOut_bind fun _ => allOut_bind fun _ => allOut_bind fun _ => allOut_pure ?_
   have hL : mulOTLen κ = 2 * mulCheckReps κ + 1 := rfl
   have hm' := encNat_lt_c_le (κ := κ) hm
   have hj' := encNat_lt_reps_le hm hj
@@ -355,7 +328,7 @@ private theorem grow_respondChal1 (c κ mId j : ℕ) (es : List Bool)
     (s : HComMulHybridWordState) :
     StateGrowOK (mulStateGrowth c κ) s (mulNetRespondChal1Word c κ mId j es s) := by
   dsimp only [mulNetRespondChal1Word, mulStateGrowth]
-  refine grow_ite (fun hg => grow_bind fun _ => grow_pure _ ?_) (grow_stay MulNetR.ack)
+  refine grow_ite (fun hg => allOut_bind fun _ => allOut_pure ?_) (grow_stay MulNetR.ack)
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
   have hm' := encNat_lt_c_le (κ := κ) hg.1.1.1.1.1
   have hj' := encNat_lt_reps_le hg.1.1.1.1.1 hg.1.1.1.1.2
@@ -370,8 +343,8 @@ private theorem grow_sendChal2 (c κ mId j : ℕ) (s : HComMulHybridWordState) :
   cases List.lookup (mId, j) s.p0.chal2 with
   | some es => exact grow_stay (MulNetR.challenge (some es))
   | none =>
-    refine grow_ite (fun _ => grow_bind fun _ => grow_bind fun _ =>
-      grow_ite (fun _ => grow_uniformBits _ fun es hes => grow_bind fun _ => grow_pure _ ?_)
+    refine grow_ite (fun _ => allOut_bind fun _ => allOut_bind fun _ =>
+      grow_ite (fun _ => grow_uniformBits _ fun es hes => allOut_bind fun _ => allOut_pure ?_)
         (grow_stay (MulNetR.challenge none))) (grow_stay (MulNetR.challenge none))
     have hm' := encNat_lt_c_le (κ := κ) hm
     have hj' := encNat_lt_reps_le hm hj
@@ -386,11 +359,11 @@ private theorem grow_verifyLoopRes {G : ℕ} {s passSt failSt : HComMulHybridWor
       | .waiting => pure (MulNetR.ack, s)
       | .passed _ => pure (MulNetR.ack, passSt)
       | .failed => pure (MulNetR.ack, failSt)) := by
-  refine grow_bind fun res => ?_
+  refine allOut_bind fun res => ?_
   cases res with
   | waiting => exact grow_stay MulNetR.ack
-  | passed _ => exact grow_pure _ hPass
-  | failed => exact grow_pure _ hFail
+  | passed _ => exact allOut_pure hPass
+  | failed => exact allOut_pure hFail
 
 private theorem grow_chalGuard {c κ mId j : ℕ} {s : HComMulHybridWordState} {c1 c2 : Bool}
     {prog : ProbOracleComp MulPartySpec (MulNetR × HComMulHybridWordState)}
@@ -429,7 +402,7 @@ private theorem grow_openD (c κ mId : ℕ) (s : HComMulHybridWordState) :
     cases List.lookup sp.idA s.p0.bits with
     | none => exact grow_stay MulNetR.ack
     | some a =>
-      exact grow_bind fun _ => grow_pure _ ((slen_p0_beaverD s mId (a ^^ R)).trans (by omega))
+      exact allOut_bind fun _ => allOut_pure ((slen_p0_beaverD s mId (a ^^ R)).trans (by omega))
 
 private theorem grow_commitOpenBranch {G : ℕ} {s abortSt : HComMulHybridWordState}
     {P : Prop} [Decidable P] (party : Fin 2) (lin1 : List ℕ) (id2 : ℕ)
@@ -445,13 +418,13 @@ private theorem grow_commitOpenBranch {G : ℕ} {s abortSt : HComMulHybridWordSt
       | some .aborted => pure (MulNetR.ack, abortSt)
       | _ => pure (MulNetR.ack, s)
     else pure (MulNetR.ack, s)) := by
-  refine grow_ite (fun _ => grow_bind fun oe => ?_) (grow_stay MulNetR.ack)
+  refine grow_ite (fun _ => allOut_bind fun oe => ?_) (grow_stay MulNetR.ack)
   cases oe with
   | none => exact grow_stay MulNetR.ack
   | some out =>
     cases out with
-    | openedLin _ e => exact grow_bind fun _ => grow_bind fun _ => grow_pure _ (hOk e)
-    | aborted => exact grow_pure _ hAb
+    | openedLin _ e => exact allOut_bind fun _ => allOut_bind fun _ => allOut_pure (hOk e)
+    | aborted => exact allOut_pure hAb
     | _ => exact grow_stay MulNetR.ack
 
 private theorem grow_commitU (c κ mId : ℕ) (s : HComMulHybridWordState) :
@@ -477,16 +450,16 @@ private theorem grow_finish0 (c κ mId : ℕ) (s : HComMulHybridWordState) :
   have hm' := encNat_lt_c_le (κ := κ) hg.1.1
   cases lookupMulReq c s.p0.req mId <;> cases List.lookup mId s.p0.beaverD <;>
     cases List.lookup mId s.p0.beaverU <;> try exact grow_stay MulNetR.ack
-  refine grow_bind fun ov => ?_
+  refine allOut_bind fun ov => ?_
   cases ov with
   | none => exact grow_stay MulNetR.ack
   | some out =>
     cases out with
     | openedLin _ b =>
       cases b
-      · exact grow_pure _ ((slen_p0_outShare s mId _).trans (by omega))
-      · exact grow_pure _ ((slen_p0_aborted s mId).trans (by omega))
-    | aborted => exact grow_pure _ ((slen_p0_aborted s mId).trans (by omega))
+      · exact allOut_pure ((slen_p0_outShare s mId _).trans (by omega))
+      · exact allOut_pure ((slen_p0_aborted s mId).trans (by omega))
+    | aborted => exact allOut_pure ((slen_p0_aborted s mId).trans (by omega))
     | _ => exact grow_stay MulNetR.ack
 
 private theorem grow_startOT1 (c κ mId j : ℕ) (s : HComMulHybridWordState) :
@@ -498,7 +471,7 @@ private theorem grow_startOT1 (c κ mId j : ℕ) (s : HComMulHybridWordState) :
   cases lookupMulReq c s.p1.req mId with
   | none => exact grow_stay MulNetR.ack
   | some _ =>
-    refine grow_bind fun ch => grow_bind fun _ => grow_pure _ ?_
+    refine allOut_bind fun ch => allOut_bind fun _ => allOut_pure ?_
     have hm' := encNat_lt_c_le (κ := κ) hm
     have hj' := encNat_lt_reps_le hm hj
     exact (slen_p1_choice s mId j ch).trans (by omega)
@@ -513,14 +486,14 @@ private theorem grow_commitOT1 (c κ mId j : ℕ) (s : HComMulHybridWordState) :
   have hj' := encNat_lt_reps_le hm hj
   cases lookupMulReq c s.p1.req mId <;> cases List.lookup (mId, j) s.p1.choice <;>
     try exact grow_stay MulNetR.ack
-  refine grow_bind fun out => ?_
+  refine allOut_bind fun out => ?_
   cases out with
   | none => exact grow_stay MulNetR.ack
   | some o =>
     cases o with
-    | aborted => exact grow_pure _ ((slen_p1_aborted s mId).trans (by omega))
+    | aborted => exact allOut_pure ((slen_p1_aborted s mId).trans (by omega))
     | delivered vs =>
-      refine grow_ite (fun hlen => grow_bind fun _ => grow_bind fun _ => grow_pure _ ?_)
+      refine grow_ite (fun hlen => allOut_bind fun _ => allOut_bind fun _ => allOut_pure ?_)
         (grow_stay MulNetR.ack)
       have hL : mulOTLen κ = 2 * κ + 3 := rfl
       exact (slen_p1_recvV s mId j vs).trans (by omega)
@@ -528,8 +501,8 @@ private theorem grow_commitOT1 (c κ mId j : ℕ) (s : HComMulHybridWordState) :
 private theorem grow_check0Com (c κ mId j : ℕ) (s : HComMulHybridWordState) :
     StateGrowOK (mulStateGrowth c κ) s (mulNetCheck0ComWord c κ mId j s) := by
   dsimp only [mulNetCheck0ComWord, mulStateGrowth]
-  refine grow_ite (fun hg => grow_bind fun _ => grow_bind fun _ => grow_bind fun _ =>
-    grow_ite (fun _ => grow_pure _ ?_) (grow_stay MulNetR.ack)) (grow_stay MulNetR.ack)
+  refine grow_ite (fun hg => allOut_bind fun _ => allOut_bind fun _ => allOut_bind fun _ =>
+    grow_ite (fun _ => allOut_pure ?_) (grow_stay MulNetR.ack)) (grow_stay MulNetR.ack)
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
   have hm' := encNat_lt_c_le (κ := κ) hg.1.1.1.1
   have hj' := encNat_lt_reps_le hg.1.1.1.1 hg.1.1.1.2
@@ -544,7 +517,7 @@ private theorem grow_sendChal1 (c κ mId j : ℕ) (s : HComMulHybridWordState) :
   cases List.lookup (mId, j) s.p1.chal1 with
   | some es => exact grow_stay (MulNetR.challenge (some es))
   | none =>
-    refine grow_ite (fun _ => grow_uniformBits _ fun es hes => grow_pure _ ?_)
+    refine grow_ite (fun _ => grow_uniformBits _ fun es hes => allOut_pure ?_)
       (grow_stay (MulNetR.challenge none))
     have hm' := encNat_lt_c_le (κ := κ) hm
     have hj' := encNat_lt_reps_le hm hj
@@ -575,14 +548,14 @@ private theorem grow_respondChal2 (c κ mId j : ℕ) (es : List Bool)
   have hj' := encNat_lt_reps_le hg.1.1.1.1.1 hg.1.1.1.1.2
   cases List.lookup (mId, j) s.p1.choice <;> cases List.lookup (mId, j) s.p1.recvV <;>
     try exact grow_stay MulNetR.ack
-  refine grow_bind fun res => ?_
+  refine allOut_bind fun res => ?_
   cases res with
   | waiting => exact grow_stay MulNetR.ack
   | passed _ =>
-    exact grow_bind fun _ => grow_pure _
+    exact allOut_bind fun _ => allOut_pure
       ((slen_p1_check2Ok_or_abort s mId j true s.p1.aborted (by omega)).trans (by omega))
   | failed =>
-    exact grow_pure _ ((slen_p1_check2Ok_or_abort s mId j false (mId :: s.p1.aborted)
+    exact allOut_pure ((slen_p1_check2Ok_or_abort s mId j false (mId :: s.p1.aborted)
       (by enc_len)).trans (by omega))
 
 private theorem grow_openE (c κ mId : ℕ) (s : HComMulHybridWordState) :
@@ -598,7 +571,7 @@ private theorem grow_openE (c κ mId : ℕ) (s : HComMulHybridWordState) :
     cases List.lookup sp.idB s.p1.bits with
     | none => exact grow_stay MulNetR.ack
     | some _ =>
-      exact grow_bind fun _ => grow_pure _ ((slen_p1_beaverE s mId _).trans (by omega))
+      exact allOut_bind fun _ => allOut_pure ((slen_p1_beaverE s mId _).trans (by omega))
 
 private theorem grow_commitV (c κ mId : ℕ) (s : HComMulHybridWordState) :
     StateGrowOK (mulStateGrowth c κ) s (mulNetCommitVWord c κ mId s) := by
@@ -624,8 +597,8 @@ private theorem grow_finish1 (c κ mId : ℕ) (s : HComMulHybridWordState) :
     cases List.lookup mId s.p1.beaverV <;> try exact grow_stay MulNetR.ack
   have hab : StateGrowOK (160 * mBits c κ + 64 * κ + 256) s
       (pure (MulNetR.ack, { s with p1 := { s.p1 with aborted := mId :: s.p1.aborted } })) :=
-    grow_pure _ ((slen_p1_aborted s mId).trans (by omega))
-  refine grow_bind fun od => grow_bind fun ou => ?_
+    allOut_pure ((slen_p1_aborted s mId).trans (by omega))
+  refine allOut_bind fun od => allOut_bind fun ou => ?_
   cases od with
   | none =>
     cases ou with
@@ -638,7 +611,7 @@ private theorem grow_finish1 (c κ mId : ℕ) (s : HComMulHybridWordState) :
       | some b =>
         cases b with
         | openedLin _ w =>
-          exact grow_ite (fun _ => grow_pure _ ((slen_p1_outShare s mId _).trans (by omega))) hab
+          exact grow_ite (fun _ => allOut_pure ((slen_p1_outShare s mId _).trans (by omega))) hab
         | aborted => exact hab
         | _ => exact grow_stay MulNetR.ack
       | none => exact grow_stay MulNetR.ack
@@ -651,7 +624,7 @@ private theorem grow_finish1 (c κ mId : ℕ) (s : HComMulHybridWordState) :
 private theorem grow_abort0 (c κ mId : ℕ) (s : HComMulHybridWordState) :
     StateGrowOK (mulStateGrowth c κ) s (mulNetAbort0Word c mId s) := by
   dsimp only [mulNetAbort0Word, mulStateGrowth]
-  refine grow_ite (fun hg => grow_ite (fun _ => grow_pure _ ?_)
+  refine grow_ite (fun hg => grow_ite (fun _ => allOut_pure ?_)
     (grow_stay MulNetR.ack)) (grow_stay MulNetR.ack)
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
   have hm' := encNat_lt_c_le (κ := κ) hg.1
@@ -660,7 +633,7 @@ private theorem grow_abort0 (c κ mId : ℕ) (s : HComMulHybridWordState) :
 private theorem grow_abort1 (c κ mId : ℕ) (s : HComMulHybridWordState) :
     StateGrowOK (mulStateGrowth c κ) s (mulNetAbort1Word c mId s) := by
   dsimp only [mulNetAbort1Word, mulStateGrowth]
-  refine grow_ite (fun hg => grow_ite (fun _ => grow_pure _ ?_)
+  refine grow_ite (fun hg => grow_ite (fun _ => allOut_pure ?_)
     (grow_stay MulNetR.ack)) (grow_stay MulNetR.ack)
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
   have hm' := encNat_lt_c_le (κ := κ) hg.1
@@ -893,11 +866,7 @@ private theorem mulStepOK_sample_bind {c κ qb : ℕ} {α β : Type}
     {f : α → ProbOracleComp MulPartySpec β} (hf : ∀ a, mulStepOK c κ qb (f a)) :
     mulStepOK c κ (qb + 1) (ProbOracleComp.sample s >>= f) :=
   mulStepOK_bind
-    ⟨Machine.isQueryBounded_sample hs,
-      OracleComp.IsCostBounded.of_le
-        (ProbOracleComp.isCostBounded_sample
-          (fun q => if mulPartyIface.requestCost (.inr q) ≤ mulPerQueryCost c κ then 0 else 1) s)
-        fun x => by cases x <;> simp [QOk]⟩
+    ⟨Machine.isQueryBounded_sample hs, ProbOracleComp.QueriesSatisfy.sample s⟩
     hf (Nat.add_comm 1 qb).le
 
 private theorem mulStepOK_uniformBits_bind {c κ qb k : ℕ} {α : Type}
@@ -936,14 +905,16 @@ private theorem requestCost_qHComAnd_list_le {c κ : ℕ} (party : Fin 2) {ids :
   have hi : (encFinEnum (Fin 2) party).length ≤ 1 := by
     have := Nat.le_of_lt_succ party.isLt
     enc_len [encFinEnum_fin_apply]
-  have hids := length_encList_encNat_le hlen fun x hx => length_encNat_mono (hmem x hx).le
-  have hexp : mulOTLen κ * (2 * mBits c κ + 2) + 1 ≤ 4 * (κ + 2) * (mBits c κ + 2) := by
+  have hids : (encList encNat ids).length ≤ mulOTLen κ * (2 * mBits c κ + 1) :=
+    Turing.MultiTapeTM.length_encList_le_mul encNat hlen
+      fun x hx => length_encNat_mono (hmem x hx).le
+  have hexp : mulOTLen κ * (2 * mBits c κ + 1) ≤ 4 * (κ + 2) * (mBits c κ + 2) := by
     have hL : mulOTLen κ = 2 * κ + 3 := rfl
-    have := Nat.mul_le_mul_left (2 * κ + 4) (show 2 * mBits c κ + 2 ≤ 2 * (mBits c κ + 2) by omega)
+    have := Nat.mul_le_mul (show mulOTLen κ ≤ 2 * (κ + 2) by omega)
+      (show 2 * mBits c κ + 1 ≤ 2 * (mBits c κ + 2) by omega)
     nlinarith
-  have hids' : (encList encNat ids).length ≤ 4 * (κ + 2) * (mBits c κ + 2) := by
-    change (encList encNat ids).length ≤ mulOTLen κ * (2 * mBits c κ + 2) + 1 at hids
-    exact hids.trans hexp
+  have hids' : (encList encNat ids).length ≤ 4 * (κ + 2) * (mBits c κ + 2) :=
+    hids.trans hexp
   have hbase : 4 * (κ + 2) * (mBits c κ + 2) + 128 ≤ mulPerQueryCost c κ := by
     have h48 : 4 * (κ + 2) * (mBits c κ + 2) ≤ 8 * (κ + 2) * (mBits c κ + 2) := by
       rw [Nat.mul_assoc 4, Nat.mul_assoc 8]
@@ -1659,28 +1630,6 @@ private theorem party_qHComAnd_cost_le {i : Fin 2} {y : HComAndInput} {x : HComM
     (encProd (encFinEnum (Fin 2)) encHComMulInput (i, x)).length + 32
   enc_len
 
-private theorem qb_partyHandle (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : HComMulInput)
-    (s : HComMulHybridWordState) :
-    OracleComp.IsQueryBounded (hComMulPartyHandleWord c C i x s) 1 := by
-  dsimp only [hComMulPartyHandleWord]
-  by_cases hiC : i ∈ C
-  · simp only [hiC, ↓reduceIte]; exact .pure _ _
-  simp only [hiC, ↓reduceIte]
-  cases x with
-  | commit _ _ =>
-    exact isCostBounded_qHComAnd_branch 1 i _ (by rfl) (fun _ => by
-      by_cases h0 : i = 0 <;> simp only [h0, ↓reduceIte] <;> exact .pure _ 0) _
-  | openLin _ | queryCommit _ | queryOpen _ | proveAnd _ _ _ | queryAnd _ _ _ =>
-    exact isCostBounded_qHComAnd_branch 1 i _ (by rfl) (fun _ => .pure _ 0) _
-  | reqMul _ _ => dsimp only; split_ifs <;> exact .pure _ _
-  | queryMul _ =>
-    dsimp only
-    split_ifs <;>
-      first
-      | exact .pure _ _
-      | (cases List.lookup _ s.p0.outShare <;> exact .pure _ _)
-      | (cases List.lookup _ s.p1.outShare <;> exact .pure _ _)
-
 private theorem cb_partyHandle (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : HComMulInput)
     (s : HComMulHybridWordState) :
     OracleComp.IsCostBounded mulPartyIface.requestCost (hComMulPartyHandleWord c C i x s)
@@ -1707,19 +1656,6 @@ private theorem cb_partyHandle (c : ℕ) (C : Finset (Fin 2)) (i : Fin 2) (x : H
       | exact .pure _ _
       | (cases List.lookup _ s.p0.outShare <;> exact .pure _ _)
       | (cases List.lookup _ s.p1.outShare <;> exact .pure _ _)
-
-/-! ### Polynomial call-budget theorem -/
-
-/-- `hComMulHybridWord cap` makes at most `4 * κ + 8` oracle calls per activation. -/
-theorem hComMulHybridWord_polyBounded (cap : ℕ → ℕ) :
-    (hComMulHybridWord cap).PolyBounded (4 * Polynomial.X + 8) := fun κ C => by
-  have hev : (4 * Polynomial.X + 8 : Polynomial ℕ).eval κ = 4 * κ + 8 := by
-    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_ofNat]
-  rw [hev]
-  refine ⟨.pure _ _, fun q s => ?_⟩
-  rcases q with ⟨i, x⟩ | q
-  · refine (qb_partyHandle (cap κ) C i x s).mono ?_; omega
-  · exact (mulStepOK_netHandle (cap κ) κ C q s).1
 
 /-! ### Uniform strict-PPT certification of `hComMulWordProtocol` -/
 
@@ -1845,10 +1781,13 @@ private example :
 
 private example :
     let cap : ℕ → ℕ := fun κ => κ + 1
-    (hComMulWordProtocol cap).IsPPT hcomMulPartyPort hcomMulCompNetPort ∧
-      (hComMulHybridWord cap).PolyBounded (4 * Polynomial.X + 8) := by
+    (hComMulHybridWord cap).IsPPT hcomMulPartyPort mulNetPort hcomMulSubPartyPort ∧
+      (hComMulWordProtocol cap).IsPPT hcomMulPartyPort hcomMulCompNetPort ∧
+      ∀ j : Fin 2, (hComMulWordIdealSubs cap j).IsPPT
+        (hcomMulSubPartyPort j) (hcomMulSubBackPort j) := by
   have hcap : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encNat := by realize_ppt
-  exact ⟨hComMulWordProtocol_isPPT hcap, hComMulHybridWord_polyBounded _⟩
+  exact ⟨hComMulHybridWord_isPPT hcap, hComMulWordProtocol_isPPT hcap,
+    hComMulWordIdealSubs_isPPT hcap⟩
 
 end Cslib.Crypto.Protocols.UC
 
