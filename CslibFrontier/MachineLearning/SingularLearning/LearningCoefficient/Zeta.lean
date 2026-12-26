@@ -348,7 +348,7 @@ private theorem weighted_tail {u t c C v : ℝ} {p : ℕ}
 
 -- Below the cutoff R the same integrable error D exp(-u) works for all 0 < t < l.
 private theorem tail_error {V : ℝ → ℝ} {p : ℕ} {c C M : ℝ} (hl : 0 < l)
-    (hc : 0 < c) (hcC : c ≤ C) (hM : 0 ≤ M) (hV : ∀ u, 0 ≤ V u ∧ V u ≤ M)
+    (hc : 0 < c) (hcC : c ≤ C) (hV : ∀ u, 0 ≤ V u ∧ V u ≤ M)
     (hv : ∀ᶠ u : ℝ in atTop, c * exp (-l * u) * u ^ p ≤ V u ∧
       V u ≤ C * exp (-l * u) * u ^ p) :
     ∃ D : ℝ, ∀ t : ℝ, 0 < t → t < l → ∀ u : ℝ, 0 < u →
@@ -381,7 +381,7 @@ private theorem tail_error {V : ℝ → ℝ} {p : ℕ} {c C M : ℝ} (hl : 0 < l
     refine le_trans ?_ ((le_max_right _ _).trans hx)
     have he := exp_le_exp.mpr (mul_le_mul htl.le h hu.le hl.le)
     exact mul_le_mul (hV u).2 (mul_le_mul he htl.le ht.le (exp_pos _).le)
-      (by positivity) hM
+      (by positivity) (hv0.trans (hV u).2)
 
 private theorem compare_integrals {μ : Measure ℝ} {g f e : ℝ → ℝ}
     (hg : Integrable g μ) (hf : Integrable f μ) (he : Integrable e μ)
@@ -408,7 +408,7 @@ private theorem scaled_moment {p : ℕ} (h : VolumeBounds K w r l p)
   have hV (u : ℝ) : 0 ≤ V u ∧ V u ≤ μ.real univ :=
     ⟨measureReal_nonneg, measureReal_mono (subset_univ _)⟩
   obtain ⟨c, C, hc, hcC, hv⟩ := volume_tail h hvol hK hp
-  obtain ⟨D, hD⟩ := tail_error hl hc hcC measureReal_nonneg hV hv
+  obtain ⟨D, hD⟩ := tail_error hl hc hcC hV hv
   let G := Gamma (p + 1 : ℝ)
   have hG : 0 < G := Gamma_pos_of_pos (by positivity)
   refine ⟨c * G, C * G, D + μ.real univ, by positivity, ?_⟩

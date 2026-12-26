@@ -27,7 +27,8 @@ Boundary witnesses for `LearningCoefficient`, `LearningCoefficient.Regular`,
 `LearningCoefficient.MonomialZeta` and `LearningCoefficient.PartitionLimit`:
 * tied and distinct monomial exponents give different multiplicities, pole orders and
   partition constants;
-* the fixed-ball theorem locates the monomial pole from the endpoint moment;
+* on sufficiently small balls, volume bounds recover the monomial pole order and analyticity
+  to its right.
 * a function bounded below by a positive constant has coefficient `⊤`;
 * the zero function on `ℝ` has volume exponent at most `0` in the unit ball;
 * `x ^ 2 + x ^ 3` has coefficient `1 / 2` at its zero critical point `0`;
