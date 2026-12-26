@@ -10333,7 +10333,7 @@ In [PolynomialThresholdWeight](../CslibFrontier/Foundations/BooleanAnalysis/Poly
 §3.6, p. 89, Exercise 3.32 (arXiv:2105.10386v1).
 [SparseGranularity](../CslibFrontier/Foundations/BooleanAnalysis/SparseGranularity.lean) preserves a coefficient by averaging against the corresponding restricted character on a parity kernel.
 For a Boolean sign function of Fourier sparsity `s > 1`, each coefficient is an integer multiple of `2^(1-floor(log₂ s))`.
-The proof inducts on the logarithmic support bound, using signed translations that cancel at least half the coefficients, in place of the dimension induction suggested in part (b).
+The proof inducts on the logarithmic support bound, using signed translations that cancel at least half the coefficients, in place of the dimension induction requested in part (b).
 Parseval excludes sparsities 2, 3, 5, 6, 7 and 9.
 §3.2, p. 74, Proposition 3.16, fourth item (a function to the integers computed by a decision tree of depth `k` has coefficients in multiples of `2^{−k}`), derived from that lemma in [DecisionTree/Granularity](../CslibFrontier/Computability/DecisionTree/Granularity.lean).
 §3.4, p. 82, Theorem 3.36 (for `k ≥ 1`, the functions of degree at most `k` are learnable from random examples with error `0` in time `n^k · poly(n, 2^k)`) and §3.6, p. 89, Exercise 3.36 (prove it by rounding estimates, in light of Exercise 1.11): [ExactLowDegree](../CslibFrontier/MachineLearning/UniformLearning/ExactLowDegree.lean) proves the sample-complexity step toward Theorem 3.36, following Exercise 3.36.
