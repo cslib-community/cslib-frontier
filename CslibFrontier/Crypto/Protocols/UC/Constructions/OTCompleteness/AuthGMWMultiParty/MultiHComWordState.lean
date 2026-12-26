@@ -54,10 +54,10 @@ single capacity field, which no `fMultiHCom` transition changes.
   laws.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fMultiHComWord_eq`: exact UC execution equivalence with
   `fMultiHCom`.
-* `Cslib.Crypto.Protocols.UC.fMultiHComWord_polyBounded`: zero-call budget bound for
-  `fMultiHComWord`.
 * `Cslib.Crypto.Protocols.UC.fMultiHComWord_isPPT`: uniform strict-PPT certificate for
   `fMultiHComWord` over `(multiHComPartyPort n, multiHComBackPort n)`.
+* `Cslib.Crypto.Protocols.UC.fMultiHComWord_polyBounded`: zero-call budget bound for
+  `fMultiHComWord`.
 
 ## Scope and guarantees
 
