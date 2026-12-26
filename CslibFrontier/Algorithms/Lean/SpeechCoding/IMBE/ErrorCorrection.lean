@@ -133,8 +133,9 @@ theorem hammingEncode_xor (a b : BitVec 11) :
 
 /-! ### Interleaving -/
 
-/-- The order of the 144 bits in the channel, Annex H. The pair `(j, n)` is bit `n` of the code
-vector `c j`. The symbol `s` has the places `2 * s` (bit 1) and `2 * s + 1` (bit 0). -/
+/-- The order of the 144 bits in the channel, Annex H. The pair `(j, n)` is bit `n` of the
+modulated code vector `c j`. The symbol `s` has the places `2 * s` (bit 1) and `2 * s + 1`
+(bit 0). -/
 def channelOrder : List (ℕ × ℕ) :=
   [(0, 22), (1, 21), (2, 20), (3, 19), (4, 10), (5, 1), (1, 20), (0, 21), (3, 18), (2, 19),
     (5, 0), (4, 9), (0, 20), (1, 19), (2, 18), (3, 17), (4, 8), (6, 14), (1, 18), (0, 19),
@@ -150,6 +151,9 @@ def channelOrder : List (ℕ × ℕ) :=
     (0, 3), (3, 0), (2, 1), (7, 4), (5, 6), (0, 2), (1, 1), (2, 0), (4, 14), (5, 5), (7, 3),
     (1, 0), (0, 1), (4, 13), (3, 22), (7, 2), (5, 4), (0, 0), (2, 22), (3, 21), (4, 12), (5, 3),
     (7, 1), (2, 21), (1, 22), (4, 11), (3, 20), (7, 0), (5, 2)]
+
+/-- No bit occurs twice, so that the first index of a bit is its only place. -/
+private example : channelOrder.Nodup := by decide +kernel
 
 /-- A frame has 144 bits. -/
 theorem length_channelOrder : channelOrder.length = 144 := by decide +kernel
@@ -186,7 +190,8 @@ theorem three_le_symbol_dist {j n m : ℕ} (hn : (j, n) ∈ channelOrder)
   /-- The vector `c 7`. -/
   rest : BitVec 7
 
-/-- The pseudo-random sequence of the bit modulation, equations (84) and (85). Its seed is `u 0`. -/
+/-- The pseudo-random sequence of the bit modulation, equations (84) and (85): a linear
+congruential generator. Its seed is `u 0`. -/
 def modulationSeq (u₀ : BitVec 12) : ℕ → ℕ
   | 0 => 16 * u₀.toNat
   | n + 1 => (173 * modulationSeq u₀ n + 13849) % 65536

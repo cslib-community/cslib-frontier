@@ -8,7 +8,6 @@ module
 
 public import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Tables
 
-import Batteries.Data.Nat.Lemmas
 import CslibFrontier.Foundations.Data.List.IdxOf
 
 /-!

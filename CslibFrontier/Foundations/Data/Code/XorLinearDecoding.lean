@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.BitString.WordOps
-public import CslibFrontier.Foundations.Data.Code.NearestDecoding
 
+import CslibFrontier.Foundations.Data.Code.NearestDecoding
 import Mathlib.Data.LawfulXor.Basic
 
 /-!
