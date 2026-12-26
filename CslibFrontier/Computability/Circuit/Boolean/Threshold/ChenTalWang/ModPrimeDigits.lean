@@ -15,33 +15,35 @@ import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Foundations.NumberTheory.PrimeCollision
 import Mathlib.Algebra.BigOperators.ModEq
-import Mathlib.Tactic.Linarith
 
 /-!
 # Exact thresholds modulo primes and base-`B` digit counts (after Chen–Tal–Wang)
 
-Specification layer for the top-gate reduction of [ChenTalWang2026], Section 6, toward #16252.
+Specification steps after the top-gate reduction of [ChenTalWang2026], toward #16252.
 `StructureLemmas` writes a `THR` gate as a disjoint OR of exact threshold (`ETHR`) gates
-(`thrToDorEthr`, Lemma 3.4 Item 2). This module continues with the next two steps of Lemma 3.4:
+(`thrToDorEthr`). Following the idea of [ChenTalWang2026], this module replaces each `ETHR` gate
+by modular tests and each modular test by digit counts. No running times are proved. The precise
+lemma and appendix numbers of these steps in [ChenTalWang2026] have not been checked against the
+paper, so they are not cited here.
 
-1. **Item 3 (`firstPrimes`, `ethrModPrime`).** An `ETHR` gate is replaced by its tests modulo the
-   first `P` primes. An accepted input passes all `P` tests
+1. **Modular tests (`firstPrimes`, `ethrModPrime`).** An `ETHR` gate is replaced by its tests
+   modulo the first `P` primes. An accepted input passes all `P` tests
    (`countP_ethrModPrime_firstPrimes_true`). A rejected input passes at most
    `ltfBits L + Nat.log 2 (n + 1)` of them, because a nonzero margin has only logarithmically
-   many prime divisors (`countP_ethrModPrime_firstPrimes_false_le`). So the `ETHR` gate is a gap-AND
-   of the modular tests.
+   many prime divisors (`countP_ethrModPrime_firstPrimes_false_le`). So the `ETHR` gate is a
+   gap-AND of the modular tests.
 2. **Gap form of `THR ⊆ DOR ∘ ETHR` (`countP_thrToDorEthr_modPrime_bounds`).** Combining both steps,
    the number of passed pairs `(g, p)` with `g ∈ thrToDorEthr n L` and `p ∈ firstPrimes P` lies in
    `[P, P + (k - 1) e]` if `L` accepts and in `[0, k e]` if `L` rejects, where `k` is the number of
    `ETHR` gates and `e` the uniform collision bound. This is the counting form in which the top
-   gate enters the proof of Theorem 6.1.
-3. **Item 4 (`Cslib.Radix.digit`, `expandWeightIndices`).** A test modulo `p ≤ B ^ D` depends only
-   on the `D` digit counts `S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ` with digits below `B`
-   (`ethrModPrime_eq_digitSum_mod`, [ChenTalWang2026], Appendix A.1). Each `S_d` is the number of
-   ones among inputs repeated by their digit (`countP_expandWeightIndices`), so it is a `1hotSUM`
-   input with bounded multiplicities.
+   gate enters the rest of the reduction.
+3. **Digit counts (`Cslib.Radix.digit`, `expandWeightIndices`).** A test modulo `p ≤ B ^ D`
+   depends only on the `D` digit counts `S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ` with digits below
+   `B` (`ethrModPrime_eq_digitSum_mod`). Each `S_d` is the
+   number of ones among inputs repeated by their digit (`countP_expandWeightIndices_digit`), so it
+   is a `1hotSUM` input with bounded multiplicities.
 
-Running-time certificates for these maps and the assembly of Theorem 6.1 are follow-ups
+Running-time certificates for these maps and the rest of the top-gate reduction are follow-ups
 (see #16252).
 
 ## Main results
@@ -49,14 +51,17 @@ Running-time certificates for these maps and the assembly of Theorem 6.1 are fol
 * `Cslib.Circuits.Boolean.ChenTalWang.length_firstPrimes`: `firstPrimes P` lists `P` primes.
 * `Cslib.Circuits.Boolean.ChenTalWang.countP_ethrModPrime_firstPrimes_true`,
   `Cslib.Circuits.Boolean.ChenTalWang.countP_ethrModPrime_firstPrimes_false_le`:
-  Lemma 3.4 Item 3.
+  the modular tests form a gap-AND (no running time).
 * `Cslib.Circuits.Boolean.ChenTalWang.countP_thrToDorEthr_modPrime_bounds`: the gap form.
-* `Cslib.Circuits.Boolean.ChenTalWang.ethrModPrime_eq_digitSum_mod`: Lemma 3.4 Item 4.
+* `Cslib.Circuits.Boolean.ChenTalWang.ethrModPrime_eq_digitSum_mod`: a modular test depends only on
+  digit counts (no running time).
+* `Cslib.Circuits.Boolean.ChenTalWang.countP_expandWeightIndices_digit`: each digit count `S_d` is
+  a count of ones among repeated inputs.
 
 ## References
 
 * [L. Chen, A. Tal, Y. Wang, *Super-quadratic Lower Bounds for Depth-2 Linear Threshold Circuits*,
-  ECCC TR26-039, Section 3, Lemma 3.4; Section 6; Appendix A.1][ChenTalWang2026]
+  ECCC TR26-039][ChenTalWang2026]
 -/
 
 public section
@@ -65,7 +70,7 @@ namespace Cslib.Circuits.Boolean.ChenTalWang
 
 open Finset Cslib Cslib.Circuits.Boolean Cslib.Circuits.Boolean.SymAnd
 
-/-! ### 1. Lemma 3.4 Item 3: the first `P` primes and modular `ETHR` tests -/
+/-! ### 1. The first `P` primes and modular `ETHR` tests -/
 
 /-- The first `P` prime numbers, found below Chebyshev's bound `Nat.chebyshevPrimeBound P`. -/
 @[expose] def firstPrimes (P : ℕ) : List ℕ :=
@@ -113,9 +118,9 @@ theorem countP_ethrModPrime_firstPrimes_true (n P : ℕ) (L : IntLTFCode) (x : F
     simp only [ethrModPrime, sub_eq_zero.mpr hx, Int.zero_emod, decide_true]
   rw [List.countP_eq_length.mpr hall, length_firstPrimes]
 
-/-- **Lemma 3.4 Item 3** ([ChenTalWang2026]): if the `ETHR` gate `L` rejects `x`, then `x` passes
-the test modulo at most `ltfBits L + Nat.log 2 (n + 1)` of the first `P` primes, for every
-`P`. -/
+/-- Collision bound, a step after [ChenTalWang2026]: if the `ETHR` gate `L` rejects `x`, then `x`
+passes the test modulo at most `ltfBits L + Nat.log 2 (n + 1)` of the first `P` primes, for every
+`P`. No running time is proved here. -/
 theorem countP_ethrModPrime_firstPrimes_false_le (n P : ℕ) (L : IntLTFCode) (x : Fin n → Bool)
     (hx : evalIntETHRCode n L x = false) :
     ((firstPrimes P).countP fun p => ethrModPrime n p L x) ≤
@@ -123,16 +128,8 @@ theorem countP_ethrModPrime_firstPrimes_false_le (n P : ℕ) (L : IntLTFCode) (x
   simp only [evalIntETHRCode, decide_eq_false_iff_not] at hx
   set Δ : ℤ := (∑ i : Fin n, if x i then L.weights.getD i.val 0 else 0) - L.threshold
   have hΔ_ne : Δ ≠ 0 := sub_ne_zero.mpr hx
-  have hΔ_lt : Δ.natAbs < (n + 1) * 2 ^ ltfBits L := by
-    have h1 := natAbs_ltfMargin_le_ltfAbsSum n L x
-    have ht := natAbs_threshold_lt_two_pow_ltfBits L
-    have hs : ((List.range n).map fun i => (L.weights.getD i 0).natAbs).sum ≤
-        n * 2 ^ ltfBits L := by
-      calc _ ≤ ((List.range n).map fun _ => 2 ^ ltfBits L).sum :=
-            List.sum_le_sum fun i _ => (natAbs_getD_lt_two_pow_ltfBits L i).le
-        _ = _ := by rw [List.map_const', List.sum_replicate, smul_eq_mul, List.length_range]
-    unfold ltfAbsSum at h1
-    nlinarith
+  have hΔ_lt : Δ.natAbs < (n + 1) * 2 ^ ltfBits L :=
+    (natAbs_ltfMargin_le_ltfAbsSum n L x).trans_lt (ltfAbsSum_lt_succ_mul_two_pow_ltfBits n L)
   have hpow_lt : Δ.natAbs < 2 ^ (ltfBits L + Nat.log 2 (n + 1) + 1) := by
     have hn1 : n + 1 < 2 ^ (Nat.log 2 (n + 1) + 1) := Nat.lt_pow_succ_log_self one_lt_two (n + 1)
     calc Δ.natAbs < (n + 1) * 2 ^ ltfBits L := hΔ_lt
@@ -198,7 +195,7 @@ private theorem sum_map_bounds_of_countP {α : Type*} {l : List α} {a : α → 
         show l.length + 1 - (l.countP a + 1) = l.length - l.countP a by omega, mul_add_one]
       omega
 
-/-- **Gap form of `THR ⊆ DOR ∘ ETHR`** (toward [ChenTalWang2026], Section 6). Let
+/-- Gap form of `THR ⊆ DOR ∘ ETHR`, a step after [ChenTalWang2026]. Let
 `k = (thrToDorEthr n L).length` and `e = thrModPrimeCollisionBound n L`. If the threshold gate `L`
 accepts `x`, the number of passed pairs `(g, p)` lies in `[P, P + (k - 1) * e]`; if it rejects,
 it is at most `k * e`. For `P > k * e` the two ranges are disjoint. -/
@@ -226,36 +223,35 @@ theorem countP_thrToDorEthr_modPrime_bounds (n P : ℕ) (L : IntLTFCode) (x : Fi
     rw [hexact, mul_zero, zero_add, Nat.sub_zero, mul_comm] at h₂
     exact h₂
 
-/-! ### 3. Lemma 3.4 Item 4: base-`B` digit counts (Appendix A.1) -/
+/-! ### 3. Base-`B` digit counts -/
 
-/-- The index list in which each coordinate `i < m` is repeated `v.getD i 0` times. -/
-@[expose] def expandWeightIndices (m : ℕ) (v : List ℕ) : List ℕ :=
-  (List.range m).flatMap fun i => List.replicate (v.getD i 0) i
+/-- The list in which each input `i : Fin m` is repeated `w i` times. -/
+@[expose] def expandWeightIndices {m : ℕ} (w : Fin m → ℕ) : List (Fin m) :=
+  (List.finRange m).flatMap fun i => List.replicate (w i) i
 
 @[simp]
-theorem length_expandWeightIndices (m : ℕ) (v : List ℕ) :
-    (expandWeightIndices m v).length = ((List.range m).map fun i => v.getD i 0).sum := by
-  simp [expandWeightIndices, List.length_flatMap]
+theorem length_expandWeightIndices {m : ℕ} (w : Fin m → ℕ) :
+    (expandWeightIndices w).length = ∑ i, w i := by
+  simp [expandWeightIndices, List.length_flatMap, Fin.sum_univ_def]
 
-/-- The number of ones among the repeated inputs is the weighted sum `∑ᵢ vᵢ · yᵢ`. -/
-theorem countP_expandWeightIndices (m : ℕ) (v : List ℕ) (y : Fin m → Bool) :
-    ((expandWeightIndices m v).countP fun i => if h : i < m then y ⟨i, h⟩ else false) =
-      ∑ i : Fin m, v.getD i.val 0 * (y i).toNat := by
-  have hsum : ∑ i : Fin m, v.getD i.val 0 * (y i).toNat =
-      ∑ i : Fin m, v.getD i.val 0 * (if h : i.val < m then y ⟨i.val, h⟩ else false).toNat :=
-    Finset.sum_congr rfl fun i _ => by simp [i.isLt]
-  rw [expandWeightIndices, List.countP_flatMap, hsum, Fin.sum_univ_eq_sum_range
-    (fun i => v.getD i 0 * (if h : i < m then y ⟨i, h⟩ else false).toNat),
-    ← List.sum_map_range_eq_sum_range]
+/-- The number of ones among the repeated inputs is the weighted sum `∑ᵢ wᵢ · yᵢ`. -/
+theorem countP_expandWeightIndices {m : ℕ} (w : Fin m → ℕ) (y : Fin m → Bool) :
+    (expandWeightIndices w).countP (fun i => y i) = ∑ i, w i * (y i).toNat := by
+  rw [expandWeightIndices, List.countP_flatMap, Fin.sum_univ_def]
   congr 1
-  refine List.map_congr_left fun i hi => ?_
-  have him : i < m := List.mem_range.mp hi
-  simp only [him, ↓reduceDIte]
-  cases hy : y ⟨i, him⟩ <;> simp [him, hy, List.countP_replicate]
+  refine List.map_congr_left fun i _ => ?_
+  cases hy : y i <;> simp [hy, List.countP_replicate]
 
-/-- **Lemma 3.4 Item 4** ([ChenTalWang2026], Appendix A.1): for a modulus `0 < p ≤ B ^ D`, the
-test `ethrModPrime m p L y` depends only on the `D` digit counts
-`S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ`, whose multiplicities are below `B`. -/
+/-- Each digit count `S_d(y) = ∑ᵢ digit_d(aᵢ) · yᵢ` of `ethrModPrime_eq_digitSum_mod` is the number
+of ones among the inputs repeated by their `d`-th digit. -/
+theorem countP_expandWeightIndices_digit {m : ℕ} (B d : ℕ) (a : Fin m → ℕ) (y : Fin m → Bool) :
+    (expandWeightIndices fun i => Cslib.Radix.digit B (a i) d).countP (fun i => y i) =
+      ∑ i, Cslib.Radix.digit B (a i) d * (y i).toNat :=
+  countP_expandWeightIndices _ y
+
+/-- Digit-count form, a step after [ChenTalWang2026]: for a modulus `0 < p ≤ B ^ D`, the test
+`ethrModPrime m p L y` depends only on the `D` digit counts `S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ`,
+whose multiplicities are below `B`. No running time is proved here. -/
 theorem ethrModPrime_eq_digitSum_mod {m p B D : ℕ} (hp : 0 < p) (hpB : p ≤ B ^ D)
     (L : IntLTFCode) (y : Fin m → Bool) :
     let a (i : ℕ) : ℕ := (L.weights.getD i 0 % (p : ℤ)).toNat
