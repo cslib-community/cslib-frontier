@@ -86,7 +86,8 @@ theorem isOverlapFree_iff_drop_ne_take : IsOverlapFree K ↔ ∀ x ∈ K, ∀ y 
     have l₁ := List.length_pos_iff.mpr h₁
     have l₂ := List.length_pos_iff.mpr h₂
     have l₃ := List.length_pos_iff.mpr h₃
-    refine h _ hx _ hy u₂.length (by simp; omega) l₂ (by simp; omega) ?_
+    refine h _ hx _ hy u₂.length (by simp only [List.length_append]; omega) l₂
+      (by simp only [List.length_append]; omega) ?_
     simp
 
 section Decidable

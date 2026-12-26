@@ -30,7 +30,7 @@ case `n = 1` is the source's `φ'`.
 
 * `Cslib.Language.exists_pairwise_inequiv_zetaFactorizations_zeroOneZero`: Example 2.1. The
   factorizations are sequences of powers of `w`, and the concatenation of any bi-infinite
-  sequence of nonempty powers of one nonempty word `v` is `⋯vvv⋯`.
+  sequence of nonempty powers of one word `v` is `⋯vvv⋯`.
 
 ## References
 
@@ -46,11 +46,11 @@ open Cslib.ωSequence
 
 variable {α : Type*} [Inhabited α]
 
-/-- A bi-infinite sequence of nonempty powers `v^{c i}` of one nonempty word `v` has the same
+/-- A bi-infinite sequence of nonempty powers `v^{c i}` of one word `v` has the same
 concatenation as the constant sequence `⋯vvv⋯`, with `φ 0` and `v` both starting at
 position `0`. -/
-private theorem zetaFlatten_eq_of_forall_eq_flatten_replicate {v : List α} (hv : v ≠ [])
-    {φ : ℤ → List α} {c : ℤ → ℕ} (hc : ∀ i, c i ≠ 0)
+private theorem zetaFlatten_eq_of_forall_eq_flatten_replicate {v : List α} {φ : ℤ → List α}
+    {c : ℤ → ℕ} (hc : ∀ i, c i ≠ 0)
     (hφ : ∀ i, φ i = (List.replicate (c i) v).flatten) :
     zetaFlatten φ = zetaFlatten fun _ => v := by
   funext i
@@ -58,14 +58,13 @@ private theorem zetaFlatten_eq_of_forall_eq_flatten_replicate {v : List α} (hv 
   | ofNat n =>
     change (⟨fun k => φ k⟩ : ωSequence (List α)).flatten n =
       (⟨fun _ => v⟩ : ωSequence (List α)).flatten n
-    rw [flatten_eq_flatten_const_of_forall_eq_flatten_replicate hv (fun k => hc k)
-      (fun k => hφ k)]
+    rw [flatten_eq_flatten_const_of_forall_eq_flatten_replicate (fun k => hc k) (fun k => hφ k)]
     rfl
   | negSucc n =>
     change (⟨fun k => (φ (.negSucc k)).reverse⟩ : ωSequence (List α)).flatten n =
       (⟨fun _ => v.reverse⟩ : ωSequence (List α)).flatten n
-    rw [flatten_eq_flatten_const_of_forall_eq_flatten_replicate
-      (List.reverse_ne_nil_iff.mpr hv) (fun k => hc (.negSucc k)) (fun k => ?_)]
+    rw [flatten_eq_flatten_const_of_forall_eq_flatten_replicate (fun k => hc (.negSucc k))
+      (fun k => ?_)]
     · rfl
     · change (φ (.negSucc k)).reverse = _
       simp [hφ, List.reverse_flatten, List.map_replicate, List.reverse_replicate]
@@ -90,7 +89,7 @@ theorem exists_pairwise_inequiv_zetaFactorizations_zeroOneZero :
   refine ⟨f, fun n => ⟨fun i => ?_, 0, fun i => ?_⟩, fun n m ⟨k, hk⟩ => ?_⟩
   · simp only [f]
     split_ifs <;> simp [w, ww]
-  · rw [zero_add, zetaFlatten_eq_of_forall_eq_flatten_replicate (v := w) (by simp [w])
+  · rw [zero_add, zetaFlatten_eq_of_forall_eq_flatten_replicate (v := w)
       (c := fun i => if ((n : ℤ) + 1) ∣ i then 2 else 1) (fun i => by split_ifs <;> simp)
       (fun i => by simp only [f]; split_ifs <;> simp [w, ww])]
   · have hk0 : ((m : ℤ) + 1) ∣ k := by

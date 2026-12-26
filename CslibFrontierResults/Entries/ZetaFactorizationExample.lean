@@ -25,8 +25,12 @@ register_result "zeta-factorizations-example-2-1" where
   theorems := [
     Cslib.Language.exists_pairwise_inequiv_zetaFactorizations_zeroOneZero
   ]
-  review := .recorded
-  reviewNote := "Awaiting independent source check; not human review."
+  review := .agentReviewed
+  reviewNote := "Separate-context agent primary-source check by claude-source-22797 at commit \
+    84ff1eba40 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8, printed \
+    pp. 516–522; scan SHA-256 10c9ada5…a83bab); \
+    https://github.com/cslib-community/cslib-frontier/pull/22797#issuecomment-8088546363; \
+    agent review, not human review. The later revision changes only a proof helper."
   scope := "Bi-infinite words are maps ℤ → Bool with 0 and 1 read as false and true; \
     factorizations are the members of zetaFactorizations (equal to the word up to a shift of \
     positions), and two factorizations are equivalent when they differ by a shift of the \

@@ -109,11 +109,14 @@ theorem flatten_flatten [Inhabited α] {M : ωSequence (List (List α))} (hM : �
   obtain ⟨N, hN, h⟩ := key n
   rw [← min_eq_right hN, ← take_take, h, take_take]
 
-/-- Flattening a sequence of nonempty powers `v^{c k}` of one nonempty word `v` gives `v^ω`. -/
+/-- Flattening a sequence of nonempty powers `v^{c k}` of one word `v` gives `v^ω`. -/
 theorem flatten_eq_flatten_const_of_forall_eq_flatten_replicate [Inhabited α] {v : List α}
-    (hv : v ≠ []) {s : ωSequence (List α)} {c : ℕ → ℕ} (hc : ∀ k, c k ≠ 0)
+    {s : ωSequence (List α)} {c : ℕ → ℕ} (hc : ∀ k, c k ≠ 0)
     (hs : ∀ k, s k = (List.replicate (c k) v).flatten) :
     s.flatten = (const v).flatten := by
+  rcases eq_or_ne v [] with rfl | hv
+  · congr 1
+    exact ωSequence.ext fun k => by simp [hs, get_const]
   let M : ωSequence (List (List α)) := ⟨fun k => List.replicate (c k) v⟩
   have hM : ∀ k, M k ≠ [] := fun k => by
     simpa [M, List.replicate_eq_nil_iff] using hc k

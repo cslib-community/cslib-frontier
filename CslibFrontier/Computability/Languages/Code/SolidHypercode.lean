@@ -24,8 +24,8 @@ The inclusions hold by definition, together with `Cslib.Language.isHypercode_of_
 `𝓛_u ⊆ 𝓛_h`. This module proves the properness of the four edges with binary witnesses, found
 by an original search; the source gives none:
 
-* `{00}` is a uniform code, hence a hypercode, but not a solid code, as `00` overlaps itself
-  (`exists_isUniformCode_not_isSolid`; the edges into `𝓛_h` and `𝓛_u`);
+* `{00}` is a uniform code and a hypercode, but not a solid code, as `00` overlaps itself
+  (`exists_isUniformCode_isHypercode_not_isSolid`; the edges into `𝓛_h` and `𝓛_u`);
 * `{0011, 00101}` is a solid code but not a hypercode, as `0011` is a scattered subword of
   `00101` (`exists_isSolid_not_isHypercode`; the edge into `𝓛_solid`);
 * `{00011, 010111}` is a solid hypercode but not a uniform code
@@ -33,7 +33,7 @@ by an original search; the source gives none:
 
 ## Main results
 
-* `Cslib.Language.exists_isUniformCode_not_isSolid`
+* `Cslib.Language.exists_isUniformCode_isHypercode_not_isSolid`
 * `Cslib.Language.exists_isSolid_not_isHypercode`
 * `Cslib.Language.exists_isSolid_isHypercode_not_isUniformCode`
 
@@ -48,12 +48,12 @@ public section
 namespace Cslib.Language
 
 /-- **[JurgensenKonstantinidis1997, Fig. 7.2, p. 561]** The inclusions
-`𝓛_u ∩ 𝓛_solid ⊆ 𝓛_u` and `𝓛_h ∩ 𝓛_solid ⊆ 𝓛_h` are proper: the uniform code `{00}`, a
-hypercode by `isHypercode_of_length_eq`, is not a solid code. -/
-theorem exists_isUniformCode_not_isSolid :
-    ∃ K : Set (List Bool), IsUniformCode K ∧ ¬IsSolid K :=
+`𝓛_u ∩ 𝓛_solid ⊆ 𝓛_u` and `𝓛_h ∩ 𝓛_solid ⊆ 𝓛_h` are proper: `{00}` is a uniform code and a
+hypercode, but not a solid code. -/
+theorem exists_isUniformCode_isHypercode_not_isSolid :
+    ∃ K : Set (List Bool), IsUniformCode K ∧ IsHypercode K ∧ ¬IsSolid K :=
   ⟨(({[false, false]} : Finset (List Bool)) : Set (List Bool)),
-    ⟨2, by norm_num, fun w hw => by simp_all⟩, by decide⟩
+    ⟨2, by norm_num, fun w hw => by simp_all⟩, by decide, by decide⟩
 
 /-- **[JurgensenKonstantinidis1997, Fig. 7.2, p. 561]** The inclusion `𝓛_h ∩ 𝓛_solid ⊆ 𝓛_solid`
 is proper: `{0011, 00101}` is a solid code but not a hypercode. -/
