@@ -8,7 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Basic
-public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
+public import Mathlib.Algebra.Order.Monoid.WithTop
+public import Mathlib.Data.Finset.Lattice.Fold
+public import Mathlib.Data.Fintype.Defs
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.EdgeGeneration
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.Soundness
 import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
@@ -98,6 +101,12 @@ structure IsReduced (N : STNU V K G) (O : V → V → WithTop G) : Prop where
 structure IsLowerPotential (N : STNU V K G) (O : V → V → WithTop G) (h : V → G) : Prop where
   ordinary (p q : V) : (h q : WithTop G) ≤ h p + O p q
   lower (k : K) : h (N.tgt k) ≤ h (N.act k) + N.lower k
+
+/-- A potential remains one when the ordinary edges get longer. -/
+theorem IsLowerPotential.anti [AddLeftMono G] {N : STNU V K G} {O O' : V → V → WithTop G}
+    {h : V → G} (hh : N.IsLowerPotential O h)
+    (hO : ∀ p q, O p q ≤ O' p q) : N.IsLowerPotential O' h :=
+  ⟨fun p q => (hh.ordinary p q).trans (add_le_add_right (hO p q) _), hh.lower⟩
 
 /-- The least of the lengths `a k` over the links `k` from `p` to `q`. -/
 def linkArc [Fintype K] [DecidableEq V] (N : STNU V K G) (a : K → WithTop G) (p q : V) :
@@ -335,7 +344,7 @@ private theorem exists_reveal [Finite V] [Finite K] [DecidableEq K] (hN : N.Well
     (hA : ∀ k, ¬ N.IsContingent (N.act k)) (hO : N.IsReduced O)
     (ha : ∀ j, (N.lower j : WithTop G) ≤ a j)
     (hθ : ∀ j ∈ S, N.lower j ≤ θ j ∧ θ j ≤ N.upper j ∧ (θ j : WithTop G) ≤ a j)
-    (hg : ∀ {p q e}, N.Step O a S θ p q e → g q ≤ g p + e) {k : K} (hk : k ∉ S)
+    (hg : ∀ {p q e}, N.Step O a S θ p q e → g q ≤ g p + e) {k : K}
     (hak : a k = N.lower k) {d : G} (hd : N.lower k ≤ d) (hd' : d ≤ N.upper k) :
     ∃ g' : V → G, (∀ {p q e}, N.Step O (Function.update a k d) (insert k S)
         (Function.update θ k d) p q e → g' q ≤ g' p + e) ∧ (∀ x, g x ≤ g' x) ∧
@@ -466,7 +475,7 @@ private theorem exists_isPlan [Finite V] [Fintype K] [DecidableEq K] (hN : N.Wel
           split_ifs with h
           exacts [WithTop.coe_le_coe.mpr (hθ j h).1, le_rfl])
         (fun j hj => ⟨(hθ j hj).1, (hθ j hj).2, by simp [Finset.mem_coe.mp hj]⟩) hg
-        (by simpa using hk) (by simp [hk]) hd.1 hd.2
+        (by simp [hk]) hd.1 hd.2
       have hS' : (insert k S)ᶜ.card = n := by
         rw [Finset.card_compl, Finset.card_insert_of_notMem hk]
         rw [Finset.card_compl] at hS
@@ -665,8 +674,8 @@ private def cycle : STNU (Fin 2) (Fin 2) ℤ where
   upper _ := 1
 
 /-- `IsReduced.isDynamicallyControllable` needs executable activations. -/
-example : cycle.WellFormed ∧ cycle.IsReduced cycle.req ∧ cycle.IsLowerPotential cycle.req 0 ∧
-    ¬ cycle.IsDynamicallyControllable .instantaneous := by
+private example : cycle.WellFormed ∧ cycle.IsReduced cycle.req ∧
+    cycle.IsLowerPotential cycle.req 0 ∧ ¬ cycle.IsDynamicallyControllable .instantaneous := by
   refine ⟨⟨by simp [cycle], by simp [cycle],
       by change Function.Injective fun k : Fin 2 => k + 1; decide⟩,
     ⟨by simp [cycle], by simp [cycle], by simp [cycle]⟩, ⟨by simp [cycle], by simp [cycle]⟩, ?_⟩

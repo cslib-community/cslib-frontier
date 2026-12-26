@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseReduction
 import CslibFrontier.Algorithms.ShortestPaths.BoundedSearch
+import Mathlib.Basic.Finite.Prod
 import Mathlib.Data.Set.Finite.Range
 
 /-!
@@ -28,16 +29,12 @@ source's algorithm.
 * `STNU.LowerOrdinaryEdge`: the generated edges and the lower-case edges, the LO-graph of the
   closure in the source.
 * `STNU.IsLowerConsistent`: they have no negative loop.
-* `STNU.shorten`: one round for a link, with the distances that its search has found
-  (`STNU.IsClosing`).
-* `STNU.ReducedAt`, `STNU.Finished`: the rules for one link are closed, and stay so.
 
 ## Main results
 
 * `STNU.isDynamicallyControllable_iff_isLowerConsistent`: the characterization.
 * `STNU.IsLowerConsistent.exists_isReduced`: without negative loops, some matrix of generated edges
   is closed under the rules.
-* `STNU.IsClosing.reducedAt_shorten`: after a round for a link, its rules are closed.
 
 ## Proof
 
@@ -90,21 +87,17 @@ variable [IsOrderedAddMonoid G]
 variable {N : STNU V K G} {O O' : V → V → WithTop G} {k : K}
 
 /-- Every finite entry is the length of a generated edge. -/
-@[expose] def Generated (N : STNU V K G) (O : V → V → WithTop G) : Prop :=
+private def Generated (N : STNU V K G) (O : V → V → WithTop G) : Prop :=
   ∀ {p q w}, O p q = (w : G) → N.ReductionEdge p q w
 
 /-- Closed under the rules for the link `k`. -/
-structure ReducedAt (N : STNU V K G) (O : V → V → WithTop G) (k : K) : Prop where
+private structure ReducedAt (N : STNU V K G) (O : V → V → WithTop G) (k : K) : Prop where
   relax {p q : V} : ¬ N.IsContingent q → p ≠ N.tgt k →
     O q (N.tgt k) < (N.upper k - N.lower k : G) → O p (N.tgt k) ≤ O p q + O q (N.tgt k)
   lower {j : K} : j ≠ k → O (N.tgt j) (N.tgt k) < (N.upper k - N.lower k : G) →
     O (N.act j) (N.tgt k) ≤ N.lower j + O (N.tgt j) (N.tgt k)
   upper {p : V} {v : G} : O p (N.tgt k) ≤ v →
     O p (N.act k) ≤ (max (v - N.upper k) (-N.lower k) : G)
-
-theorem IsLowerPotential.anti {h : V → G} (hh : N.IsLowerPotential O h)
-    (hO : ∀ p q, O p q ≤ O' p q) : N.IsLowerPotential O' h :=
-  ⟨fun p q => (hh.ordinary p q).trans (add_le_add_right (hO p q) _), hh.lower⟩
 
 /-- A matrix of generated edges has a potential together with the lower-case edges. -/
 private theorem IsLowerConsistent.exists_isLowerPotential [Finite V] [Finite K]
@@ -138,21 +131,21 @@ private theorem IsLowerConsistent.exists_isLowerPotential [Finite V] [Finite K]
 /-- The arcs along which the edges into the end of `k` are extended backwards: the lower-case edges
 of the other links, and the ordinary edges into an executable time-point, except those from the end
 of `k`. -/
-def closingArc [Fintype K] [DecidableEq K] [DecidableEq V] (N : STNU V K G)
+private def closingArc [Fintype K] [DecidableEq K] [DecidableEq V] (N : STNU V K G)
     (O : V → V → WithTop G) (k : K) (p q : V) : WithTop G :=
   if ∃ j, N.tgt j = q then N.linkArc (fun j => if j = k then ⊤ else N.lower j) p q
   else if p = N.tgt k then ⊤ else O p q
 
 /-- `d` has the lengths of generated edges into the end of `k`, closed under *relax* and *lower*. -/
-structure IsClosing [Fintype K] [DecidableEq K] [DecidableEq V] (N : STNU V K G)
+private structure IsClosing [Fintype K] [DecidableEq K] [DecidableEq V] (N : STNU V K G)
     (O : V → V → WithTop G) (k : K) (d : V → WithTop G) : Prop where
   le (p : V) : d p ≤ O p (N.tgt k)
   generated {p : V} {w : G} : d p = w → N.ReductionEdge p (N.tgt k) w
   closed (p q : V) : d q < (N.upper k - N.lower k : G) → d p ≤ N.closingArc O k p q + d q
 
 /-- Shorten the edges into the end of `k` to `d`, and those into its activation by *upper*. -/
-def shorten [DecidableEq V] (N : STNU V K G) (O : V → V → WithTop G) (k : K) (d : V → WithTop G)
-    (p q : V) : WithTop G :=
+private def shorten [DecidableEq V] (N : STNU V K G) (O : V → V → WithTop G) (k : K)
+    (d : V → WithTop G) (p q : V) : WithTop G :=
   if q = N.tgt k then d p
   else if q = N.act k then min (O p q) ((d p).map fun v => max (v - N.upper k) (-N.lower k))
   else O p q
@@ -162,19 +155,20 @@ section Shorten
 variable [DecidableEq V]
 
 omit [IsOrderedAddMonoid G] in
-theorem shorten_of_ne {d : V → WithTop G} {p q : V} (h₁ : q ≠ N.tgt k) (h₂ : q ≠ N.act k) :
+private theorem shorten_of_ne {d : V → WithTop G} {p q : V} (h₁ : q ≠ N.tgt k) (h₂ : q ≠ N.act k) :
     N.shorten O k d p q = O p q := by simp [shorten, h₁, h₂]
 
 omit [IsOrderedAddMonoid G] in
-@[simp] theorem shorten_tgt {d : V → WithTop G} (p : V) : N.shorten O k d p (N.tgt k) = d p := by
+@[simp] private theorem shorten_tgt {d : V → WithTop G} (p : V) :
+    N.shorten O k d p (N.tgt k) = d p := by
   simp [shorten]
 
 variable [Fintype K] [DecidableEq K]
 
 omit [IsOrderedAddMonoid G] in
 /-- A potential of the ordinary and the lower-case edges is one of the arcs of the search. -/
-theorem IsLowerPotential.le_closingArc {h : V → G} (hh : N.IsLowerPotential O h) (k : K) (p q : V) :
-    (h q : WithTop G) ≤ h p + N.closingArc O k p q := by
+private theorem IsLowerPotential.le_closingArc {h : V → G} (hh : N.IsLowerPotential O h) (k : K)
+    (p q : V) : (h q : WithTop G) ≤ h p + N.closingArc O k p q := by
   unfold closingArc
   split_ifs with h₁ h₂
   · cases e : N.linkArc (fun j => if j = k then ⊤ else N.lower j) p q with
@@ -189,7 +183,7 @@ theorem IsLowerPotential.le_closingArc {h : V → G} (hh : N.IsLowerPotential O 
 
 omit [IsOrderedAddMonoid G] in
 /-- Going backwards along an arc of the search is *relax* or *lower*. -/
-theorem Generated.closingArc (hO : N.Generated O) {p q : V} {v w : G}
+private theorem Generated.closingArc (hO : N.Generated O) {p q : V} {v w : G}
     (hv : N.closingArc O k p q = v) (hw : N.ReductionEdge q (N.tgt k) w)
     (hg : w < N.upper k - N.lower k) : N.ReductionEdge p (N.tgt k) (v + w) := by
   unfold STNU.closingArc at hv
@@ -202,19 +196,16 @@ theorem Generated.closingArc (hO : N.Generated O) {p q : V} {v w : G}
   · exact absurd hv WithTop.top_ne_coe
   · exact .relax h₁ (hO hv) hw hg
 
-namespace IsClosing
-
-variable {d : V → WithTop G} (hd : N.IsClosing O k d)
-include hd
-
-omit [IsOrderedAddMonoid G]
-
-theorem shorten_le (p q : V) : N.shorten O k d p q ≤ O p q := by
+omit [IsOrderedAddMonoid G] in
+private theorem IsClosing.shorten_le {d : V → WithTop G} (hd : N.IsClosing O k d) (p q : V) :
+    N.shorten O k d p q ≤ O p q := by
   unfold shorten
   split_ifs with h₁ h₂
   exacts [h₁ ▸ hd.le p, min_le_left _ _, le_rfl]
 
-theorem generated_shorten (hO : N.Generated O) : N.Generated (N.shorten O k d) := by
+omit [IsOrderedAddMonoid G] in
+private theorem IsClosing.generated_shorten {d : V → WithTop G} (hd : N.IsClosing O k d)
+    (hO : N.Generated O) : N.Generated (N.shorten O k d) := by
   intro p q w hw
   unfold shorten at hw
   split_ifs at hw with h₁ h₂
@@ -226,13 +217,11 @@ theorem generated_shorten (hO : N.Generated O) : N.Generated (N.shorten O k d) :
       exact h₂ ▸ .upper (hd.generated hv)
   · exact hO hw
 
-variable [IsOrderedAddMonoid G]
-
 /-- The shortened edges are closed under the rules for `k`, if they have a potential. -/
-theorem reducedAt_shorten (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k)) {h : V → G}
+private theorem IsClosing.reducedAt_shorten {d : V → WithTop G} (hd : N.IsClosing O k d)
+    (hN : N.WellFormed) (hne : N.act k ≠ N.tgt k) {h : V → G}
     (hh : N.IsLowerPotential (N.shorten O k d) h) : N.ReducedAt (N.shorten O k d) k := by
   have hlk := hN.lower_pos k
-  have hne : N.act k ≠ N.tgt k := fun e => hA k ⟨k, e.symm⟩
   have upper {p : V} {v : G} (hv : N.shorten O k d p (N.tgt k) ≤ v) :
       N.shorten O k d p (N.act k) ≤ (max (v - N.upper k) (-N.lower k) : G) := by
     rw [shorten_tgt] at hv
@@ -261,8 +250,6 @@ theorem reducedAt_shorten (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.
     rw [closingArc, ite_eq_left ⟨j, rfl⟩]
     exact (N.linkArc_le _ j).trans (by simp [hj])
 
-end IsClosing
-
 end Shorten
 
 /-- **One round.** The edges into the end of a link `k` and into its activation can be shortened so
@@ -279,22 +266,23 @@ private theorem exists_round [Finite V] [Finite K] (hN : N.WellFormed)
     hO.closingArc (d₀ := fun p => O p (N.tgt k)) hO
   have hd : N.IsClosing O k d := ⟨h₁, h₂, h₃⟩
   obtain ⟨h', hh'⟩ := hc.exists_isLowerPotential (hd.generated_shorten hO)
-  exact ⟨_, hd.generated_shorten hO, hd.shorten_le, hd.reducedAt_shorten hN hA hh',
+  exact ⟨_, hd.generated_shorten hO, hd.shorten_le,
+    hd.reducedAt_shorten hN (fun e => hA k ⟨k, e.symm⟩) hh',
     fun _ _ => shorten_of_ne⟩
 
 /-- The links in `P` are finished: their rules are closed, and no other link can change that. -/
-@[expose] def Finished (N : STNU V K G) (O : V → V → WithTop G) (P : Finset K) : Prop :=
+private def Finished (N : STNU V K G) (O : V → V → WithTop G) (P : Finset K) : Prop :=
   ∀ k ∈ P, N.ReducedAt O k ∧ ∀ j ∉ P, ¬ O (N.act j) (N.tgt k) < (N.upper k - N.lower k : G)
 
 omit [IsOrderedAddMonoid G] in
 /-- A round for an unfinished link leaves the finished ones finished. -/
-theorem Finished.of_round (hN : N.WellFormed) (hA : ∀ k, ¬ N.IsContingent (N.act k))
+private theorem Finished.of_round (hN : N.WellFormed) (hA : ¬ N.IsContingent (N.act k))
     {P : Finset K} (hP : N.Finished O P) (hk : k ∉ P) (hle : ∀ p q, O' p q ≤ O p q)
     (heq : ∀ p q, q ≠ N.tgt k → q ≠ N.act k → O' p q = O p q) : N.Finished O' P := by
   intro i hi
   have hik : N.tgt i ≠ N.tgt k := fun e => hk (hN.tgt_injective e ▸ hi)
   have e (p : V) : O' p (N.tgt i) = O p (N.tgt i) :=
-    heq p _ hik fun e => hA k ⟨i, e⟩
+    heq p _ hik fun e => hA ⟨i, e⟩
   obtain ⟨h, h'⟩ := hP i hi
   refine ⟨⟨fun {p q} hq hp hg => ?_, fun hj hg => ?_, fun hv => ?_⟩, fun j hj => ?_⟩
   · rw [e] at hg ⊢
@@ -320,7 +308,7 @@ private theorem exists_finish [Finite V] [Fintype K] [DecidableEq K] (hN : N.Wel
   induction n using Nat.strong_induction_on with | _ n ih
   intro O S k hS hO hP hkS hkP hord
   obtain ⟨O', hO', hle, hred, heq⟩ := exists_round hN hA hc hO k
-  have hP' := hP.of_round hN hA hkP hle heq
+  have hP' := hP.of_round hN (hA k) hkP hle heq
   by_cases hb : ∃ j ∉ P, O' (N.act j) (N.tgt k) < (N.upper k - N.lower k : G)
   · obtain ⟨j, hj, hg⟩ := hb
     have hlt {h : V → G} (hh : N.IsLowerPotential O' h) : h (N.act k) < h (N.act j) := by

@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.Group.Defs
+public import Mathlib.Algebra.Order.Monoid.Defs
 public import Mathlib.Algebra.Order.Monoid.WithTop
 public import Mathlib.Data.List.FinRange
 public import Mathlib.Data.List.MinMax
@@ -43,7 +43,7 @@ public section
 
 namespace Cslib.Algorithms.ShortestPaths
 
-variable {n : ℕ} {G : Type*} [AddCommGroup G] [LinearOrder G]
+variable {n : ℕ} {G : Type*} [AddCommMonoid G] [LinearOrder G]
 
 /-- Nearest-first search backwards along `arc`, only through `q` at a distance less than `Δ q`. The
 potential `h` gives the order. The number bounds the length of the queue. -/
@@ -56,7 +56,7 @@ def boundedSearch (arc : Fin n → Fin n → WithTop G) (h Δ : Fin n → G) :
     | some q => boundedSearch arc h Δ c (queue.erase q) <|
       if d[q] < Δ q then .ofFn fun p => min d[p] (arc p q + d[q]) else d
 
-variable [IsOrderedAddMonoid G]
+variable [IsOrderedCancelAddMonoid G]
 
 private theorem boundedSearch_aux {arc : Fin n → Fin n → WithTop G} {h Δ : Fin n → G}
     (hh : ∀ p q, (h q : WithTop G) ≤ h p + arc p q) {R : Fin n → G → Prop}
@@ -84,7 +84,8 @@ private theorem boundedSearch_aux {arc : Fin n → Fin n → WithTop G} {h Δ : 
     | some q =>
       have hqQ := List.argmin_mem hq
       have hout {r} (hr : r ∉ Q.erase q) : r = q ∨ r ∉ Q := by
-        rw [hn.mem_erase_iff] at hr; tauto
+        rw [hn.mem_erase_iff] at hr
+        tauto
       dsimp only
       set d' : Vector (WithTop G) n :=
         if d[q] < Δ q then .ofFn fun p => min d[p] (arc p q + d[q]) else d with hd'
@@ -116,7 +117,10 @@ private theorem boundedSearch_aux {arc : Fin n → Fin n → WithTop G} {h Δ : 
         · rcases hv p with e | ⟨-, e⟩ <;> rw [e]
           rw [← add_assoc]
           exact (ho p hp q hqQ).trans (add_le_add_left (hh p q) _)
-      have := ih (Q.erase q) d' (by rw [List.length_erase_of_mem hqQ]; omega) (hn.erase q)
+      have hl' : (Q.erase q).length ≤ c := by
+        rw [List.length_erase_of_mem hqQ]
+        omega
+      have := ih (Q.erase q) d' hl' (hn.erase q)
         (fun {p w} hw => ?_) (fun p r hr hr' => ?_) fun r hr p hp => ?_
       · exact ⟨fun p => (this.1 p).trans (hle p), this.2⟩
       · rcases hv p with e | ⟨hg, e⟩ <;> rw [e] at hw
