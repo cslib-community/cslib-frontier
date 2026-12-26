@@ -13,7 +13,7 @@ public import CslibFrontier.Foundations.Data.Code.WeightedChecks
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
 import CslibFrontier.Foundations.Data.Code.RootGenerator
-import Mathlib.FieldTheory.Finite.Basic
+import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusPolynomial
 
 /-!
 # Generalized Reed–Solomon codes are MDS, and their duals are GRS codes
@@ -38,6 +38,8 @@ on the same locators).
   Proposition 5.2.
 * `Cslib.Code.orthogonal_grsParityCheck_primitive`: the dual of a primitive code in Roth's
   parity-check convention, [Roth2006], Example 5.1.
+* `Cslib.Code.orthogonal_grsParityCheck_fullField`: normalized full-field GRS duality,
+  [Roth2006], Problem 5.1.
 
 ## References
 
@@ -154,6 +156,32 @@ theorem orthogonal_generalizedReedSolomon (hk : k ≤ N) (hα : Function.Injecti
     field_simp [hw i, hv i]
   rw [hgrs, orthogonal_parityCheckCode, range_transpose_grsParityCheck]
 
+-- Converting the target parity checks to evaluation form identifies the dual when its
+-- multipliers agree with the original ones up to a common sign.
+private theorem orthogonal_grsParityCheck_of_nodalWeight {u : Fin N → F}
+    (hα : Function.Injective α) (hu : ∀ i, u i ≠ 0)
+    (hWeight : ∀ i, Lagrange.nodalWeight univ α i / u i = -v i) :
+    Cslib.BitString.orthogonal (parityCheckCode (grsParityCheck α v (N - k))) =
+      parityCheckCode (grsParityCheck α u k) := by
+  rw [orthogonal_parityCheckCode]
+  by_cases hk : N ≤ k
+  · rw [Nat.sub_eq_zero_of_le hk, parityCheckCode_grsParityCheck_eq_bot hα hu hk,
+      LinearMap.range_eq_bot]
+    exact Subsingleton.elim _ _
+  have hParity := parityCheckCode_grsParityCheck (Nat.sub_le N k) hα hu
+  rw [show N - (N - k) = k by omega, show (fun i => Lagrange.nodalWeight univ α i / u i) =
+      -v from funext hWeight] at hParity
+  rw [range_transpose_grsParityCheck, hParity]
+  unfold generalizedReedSolomon
+  rw [show (LinearMap.pi fun i => (-v) i • (LinearMap.proj i : (Fin N → F) →ₗ[F] F)) =
+    -(LinearMap.pi fun i => v i • LinearMap.proj i) by
+      apply LinearMap.ext
+      intro x
+      funext i
+      simp only [LinearMap.pi_apply, LinearMap.smul_apply, Pi.neg_apply, LinearMap.neg_apply,
+        LinearMap.proj_apply, smul_eq_mul, neg_mul],
+    Submodule.map_neg]
+
 end Locators
 
 section Primitive
@@ -204,27 +232,10 @@ theorem orthogonal_grsParityCheck_primitive (hN : N = Fintype.card F - 1)
     (hα : Function.Injective α) (hα0 : ∀ i, α i ≠ 0) (hv : ∀ i, v i ≠ 0) :
     Cslib.BitString.orthogonal (parityCheckCode (grsParityCheck α v (N - k))) =
       parityCheckCode (grsParityCheck α (fun i => α i / v i) k) := by
-  have hDiv (i : Fin N) : α i / v i ≠ 0 := div_ne_zero (hα0 i) (hv i)
-  by_cases hk : N < k
-  · rw [Nat.sub_eq_zero_of_le hk.le, orthogonal_parityCheckCode,
-      parityCheckCode_grsParityCheck_eq_bot hα hDiv hk.le]
-    refine eq_bot_iff.mpr ?_
-    rintro _ ⟨x, rfl⟩
-    rw [Subsingleton.elim x 0, map_zero]
-    exact Submodule.zero_mem _
-  have hParity := parityCheckCode_grsParityCheck (Nat.sub_le N k) hα hDiv
-  rw [show N - (N - k) = k by omega] at hParity
-  rw [orthogonal_parityCheckCode, range_transpose_grsParityCheck, hParity]
-  have hMultiplier (i : Fin N) : Lagrange.nodalWeight univ α i / (α i / v i) = -v i := by
-    rw [nodalWeight_primitive hN hα hα0, neg_div, div_div_eq_mul_div]
-    field_simp [hα0 i]
-  rw [show (fun i => Lagrange.nodalWeight univ α i / (α i / v i)) = -v from
-    funext hMultiplier]
-  have hvNeg (i : Fin N) : (-v) i ≠ 0 := neg_ne_zero.mpr (hv i)
-  ext c
-  rw [mem_generalizedReedSolomon_iff_div_mem_reedSolomon hv,
-    mem_generalizedReedSolomon_iff_div_mem_reedSolomon hvNeg]
-  simp only [Pi.neg_apply, div_neg, ← Pi.neg_def, Submodule.neg_mem_iff]
+  refine orthogonal_grsParityCheck_of_nodalWeight hα
+    (fun i => div_ne_zero (hα0 i) (hv i)) fun i => ?_
+  rw [nodalWeight_primitive hN hα hα0, neg_div, div_div_eq_mul_div]
+  field_simp [hα0 i]
 
 -- The normalized length-two code over GF(3) has a narrow-sense dual.
 private example :
@@ -239,5 +250,42 @@ private example :
       (by decide) hα hα0 (fun _ => one_ne_zero))
 
 end Primitive
+
+section FullField
+
+variable [Fintype F] {N : ℕ} {α : Fin N → F}
+
+private theorem nodalWeight_fullField (hN : N = Fintype.card F)
+    (hα : Function.Injective α) (i : Fin N) : Lagrange.nodalWeight univ α i = -1 := by
+  classical
+  have hImage : univ.image α = univ :=
+    eq_of_subset_of_card_le (subset_univ _) (by
+      rw [card_image_of_injective _ hα, card_univ, card_univ, Fintype.card_fin, hN])
+  have hNodal : Lagrange.nodal univ α = (X ^ Fintype.card F - X : F[X]) := by
+    rw [Lagrange.nodal, ← prod_image (f := fun a : F => X - C a) hα.injOn, hImage,
+      Cslib.ForMathlib.FiniteField.X_pow_card_sub_X_eq_prod]
+  rw [Lagrange.nodalWeight_eq_eval_derivative_nodal (mem_univ i), hNodal,
+    derivative_sub, derivative_X, derivative_X_pow, Nat.cast_card_eq_zero F, C_0,
+    zero_mul, zero_sub, eval_neg, eval_one, inv_neg, inv_one]
+
+/-- The dual of a normalized singly extended primitive GRS code is again normalized
+and singly extended [Roth2006], Problem 5.1. The locators enumerate the whole field,
+including zero. Roth assumes `k < N`; at or above the length, the dual is zero. -/
+theorem orthogonal_grsParityCheck_fullField (hN : N = Fintype.card F)
+    (hα : Function.Injective α) :
+    Cslib.BitString.orthogonal (parityCheckCode (grsParityCheck α 1 (N - k))) =
+      parityCheckCode (grsParityCheck α 1 k) := by
+  refine orthogonal_grsParityCheck_of_nodalWeight hα (fun _ => one_ne_zero) fun i => ?_
+  simp only [Pi.one_apply, div_one, nodalWeight_fullField hN hα]
+
+-- The full-length normalized code over GF(3) interchanges dimensions one and two.
+private example :
+    let α : Fin 3 → ZMod 3 := ![0, 1, 2]
+    Cslib.BitString.orthogonal (parityCheckCode (grsParityCheck α 1 2)) =
+      parityCheckCode (grsParityCheck α 1 1) := by
+  intro α
+  exact orthogonal_grsParityCheck_fullField (α := α) (k := 1) (by decide) (by decide)
+
+end FullField
 
 end Cslib.Code

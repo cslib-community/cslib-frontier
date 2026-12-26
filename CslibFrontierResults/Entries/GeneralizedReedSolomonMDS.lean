@@ -106,3 +106,15 @@ register_result "primitive-grs-dual-multipliers" where
     matrix has N − k rows. Roth states duality for k < N. For k ≥ N, the original has no \
     checks and both descriptions of its dual are zero. In the normalized case vᵢ = 1, this \
     gives the narrow-sense dual."
+
+register_result "singly-extended-normalized-grs-dual" where
+  title := "The dual of a normalized singly extended primitive GRS code is of the same form"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Problem 5.1", locator := "Ch. 5, Problems, p. 163" }
+  ]
+  theorems := [Cslib.Code.orthogonal_grsParityCheck_fullField]
+  review := .recorded
+  scope := "The locators enumerate the whole finite field, including zero. The dual swaps \
+    the number of parity-check rows from q − k to k with all column multipliers equal to one. \
+    The statement also covers k at or above the length, when the dual is zero."
