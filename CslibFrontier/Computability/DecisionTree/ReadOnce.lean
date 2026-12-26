@@ -21,6 +21,11 @@ In a complete tree with globally distinct queries and opposite sibling leaves, e
 nontrivial subtree is balanced. A query at the last level is pivotal whenever it is
 reached. At earlier levels it is pivotal half the time conditional on being reached.
 
+## Main definitions
+
+* `Cslib.DecisionTree.IsCompleteReadOnce` describes the trees in Exercise 3.25.
+* `Cslib.DecisionTree.queryLevel` gives the zero-based level of a queried coordinate.
+
 ## Main results
 
 * `Cslib.DecisionTree.IsCompleteReadOnce.influence_eq` computes each queried influence.
@@ -53,7 +58,7 @@ inductive IsCompleteReadOnce : ℕ → DecisionTree ι Bool → Prop
 
 /-- The level of a query, counting from zero. For repeated queries this follows
 the first occurrence in preorder. Only used on members of `t.allQueries`. -/
-def queryLevel (j : ι) : DecisionTree ι Bool → ℕ
+@[expose] def queryLevel {β : Type*} (j : ι) : DecisionTree ι β → ℕ
   | .leaf _ => 0
   | .node i l r => if j = i then 0 else
       (if j ∈ l.allQueries then l.queryLevel j else r.queryLevel j) + 1
@@ -65,16 +70,19 @@ theorem IsCompleteReadOnce.depth_eq (h : t.IsCompleteReadOnce k) : t.depth = k :
   | leaf | last => rfl
   | branch _ _ _ _ ihl ihr => simp [ihl, ihr]
 
-private theorem eval_update_of_notMem_allQueries (hi : i ∉ t.allQueries) (x : ι → Bool) (b : Bool) :
+private theorem eval_update_of_notMem_allQueries {β : Type*} {t : DecisionTree ι β}
+    (hi : i ∉ t.allQueries) (x : ι → Bool) (b : Bool) :
     t.eval (update x i b) = t.eval x :=
   t.eval_eq_of_forall_mem_queries fun j hj =>
     update_of_ne (fun (e : j = i) => hi (e ▸ t.queries_subset_allQueries x hj)) _ _
 
 variable [Fintype ι]
 
-theorem influence_eq_zero_of_notMem_allQueries (hi : i ∉ t.allQueries) :
-    influence i (fun x => signVal (t.eval x)) = 0 := by
-  simp [influence_signVal, eval_update_of_notMem_allQueries hi]
+/-- A coordinate outside the tree has zero influence for any real scoring of its leaves. -/
+theorem influence_eq_zero_of_notMem_allQueries {β : Type*} {t : DecisionTree ι β}
+    {g : β → ℝ} (hi : i ∉ t.allQueries) :
+    influence i (fun x => g (t.eval x)) = 0 := by
+  simp [influence, derivative, eval_update_of_notMem_allQueries hi]
 
 /-- On disjoint coordinates any other tree disagrees with a positive-depth complete
 read-once tree with probability one half. -/
