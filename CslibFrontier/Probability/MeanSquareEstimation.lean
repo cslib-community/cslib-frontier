@@ -41,7 +41,7 @@ or affine in `X`, only depends on second moments.
 
 public section
 
-open MeasureTheory ProbabilityTheory Matrix
+open MeasureTheory ProbabilityTheory Matrix Cslib.ForMathlib.Matrix
 open scoped InnerProductSpace
 
 namespace Cslib.Probability
@@ -166,6 +166,17 @@ theorem forall_linearError_le_iff [Fintype K] {Y : K → Ω → ℝ} {X : N → 
       (congrArg _ (integral_finsetSum _ fun i _ => h i))
   rw [e, sub_eq_zero, eq_comm]
   simp [Matrix.mul_apply, momentMatrix, mul_assoc, integral_const_mul]
+
+/-- A best linear estimate always exists, also if the autocorrelation matrix is singular. -/
+theorem exists_forall_linearError_le [Fintype K] {Y : K → Ω → ℝ} {X : N → Ω → ℝ}
+    (hY : ∀ k, MemLp (Y k) 2 μ) (hX : ∀ n, MemLp (X n) 2 μ) :
+    ∃ A, ∀ C, linearError μ Y X A ≤ linearError μ Y X C := by
+  choose a ha using fun k => exists_gram_mulVec_eq (𝕜 := ℝ) (fun n => (hX n).toLp (X n))
+    ((hY k).toLp (Y k))
+  refine ⟨of a, (forall_linearError_le_iff_orthogonal hY hX _).2 fun k n => ?_⟩
+  have h := gram_mulVec_eq_iff.1 (ha k) n
+  rw [toLp_sub_sum, inner_toLp] at h
+  simpa only [mul_comm (X n _), of_apply] using h
 
 /-- If the autocorrelation matrix is invertible, `R_YX R_X⁻¹` is the only best linear estimate. -/
 theorem forall_linearError_le_iff_eq [Fintype K] [DecidableEq N] {Y : K → Ω → ℝ} {X : N → Ω → ℝ}

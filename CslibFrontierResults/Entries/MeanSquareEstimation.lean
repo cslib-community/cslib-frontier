@@ -30,6 +30,7 @@ register_result "mean-square-estimation" where
     Cslib.Probability.condExp_ae_eq_affine
   ]
   corollaries := [
+    Cslib.Probability.exists_forall_linearError_le,
     Cslib.Probability.forall_linearError_le_iff_eq
   ]
   scope := "Random vectors with finite second moments; a finite measure for the conditional \

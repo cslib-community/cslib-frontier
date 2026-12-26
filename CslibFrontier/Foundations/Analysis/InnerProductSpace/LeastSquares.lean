@@ -24,12 +24,14 @@ random variables that are only equal almost everywhere.
 
 ## Main results
 
-* `Matrix.gram_mulVec_eq_iff`: the normal equations say that the error is orthogonal to the `v i`.
-* `Matrix.norm_sub_sum_sq_of_gram_mulVec_eq`: the squared error of any other coefficients.
-* `Matrix.forall_norm_sub_sum_le_iff`: coefficients are optimal exactly if they solve the normal
-  equations.
-* `Matrix.norm_sub_smul_sq`: the squared error of a multiple of one vector.
-* `Matrix.exists_gram_mulVec_eq`: the normal equations always have a solution.
+* `Cslib.ForMathlib.Matrix.gram_mulVec_eq_iff`: the normal equations say that the error is
+  orthogonal to the `v i`.
+* `Cslib.ForMathlib.Matrix.norm_sub_sum_sq_of_gram_mulVec_eq`: the squared error of any other
+  coefficients.
+* `Cslib.ForMathlib.Matrix.forall_norm_sub_sum_le_iff`: coefficients are optimal exactly if they
+  solve the normal equations.
+* `Cslib.ForMathlib.Matrix.norm_sub_smul_sq`: the squared error of a multiple of one vector.
+* `Cslib.ForMathlib.Matrix.exists_gram_mulVec_eq`: the normal equations always have a solution.
 
 ## References
 
@@ -38,9 +40,10 @@ random variables that are only equal almost everywhere.
 
 public section
 
+open Matrix
 open scoped InnerProductSpace
 
-namespace Matrix
+namespace Cslib.ForMathlib.Matrix
 
 variable {𝕜 E ι : Type*} [RCLike 𝕜] [Fintype ι]
 
@@ -78,13 +81,6 @@ theorem norm_sub_sum_sq_eq_sub (ha : gram 𝕜 v *ᵥ a = fun i => ⟪v i, y⟫_
   simp only [Pi.zero_apply, zero_smul, Finset.sum_const_zero, sub_zero, zero_sub, neg_smul,
     Finset.sum_neg_distrib, norm_neg] at h
   linarith
-
-/-- The least squared error is the inner product of the error with `y`. -/
-theorem norm_sub_sum_sq_eq_inner (ha : gram 𝕜 v *ᵥ a = fun i => ⟪v i, y⟫_𝕜) :
-    ((‖y - ∑ i, a i • v i‖ ^ 2 : ℝ) : 𝕜) = ⟪y, y - ∑ i, a i • v i⟫_𝕜 := by
-  have h : ⟪∑ i, a i • v i, y - ∑ i, a i • v i⟫_𝕜 = 0 := by
-    simp [sum_inner, inner_smul_left, gram_mulVec_eq_iff.1 ha]
-  rw [RCLike.ofReal_pow, ← inner_self_eq_norm_sq_to_K, inner_sub_left, h, sub_zero]
 
 /-- The coefficient `⟪v, y⟫ / ‖v‖ ^ 2` solves the normal equation of one vector, also if
 `‖v‖ = 0`. -/
@@ -151,4 +147,4 @@ theorem exists_gram_mulVec_eq (v : ι → E) (y : E) :
   exact inner_eq_zero_symm.1
     (K.starProjection_inner_eq_zero y (v i) (Submodule.subset_span ⟨i, rfl⟩))
 
-end Matrix
+end Cslib.ForMathlib.Matrix

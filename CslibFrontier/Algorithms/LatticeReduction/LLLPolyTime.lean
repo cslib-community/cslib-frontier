@@ -446,7 +446,8 @@ private theorem gramSchmidt_exists_common_den {n m : ℕ} (b : Fin n → Fin m �
   obtain ⟨c, hc⟩ := (Submodule.mem_span_range_iff_exists_fun ℝ).1 hdiff
   let rZ : S → ℤ := fun u => dotProduct (b u.val) (b i)
   have hsys : MR *ᵥ c = fun u => (rZ u : ℝ) := by
-    refine (Matrix.gram_mulVec_eq_iff (y := bE i)).2 (fun u => ?_) |>.trans (funext fun u => ?_)
+    refine (Cslib.ForMathlib.Matrix.gram_mulVec_eq_iff (y := bE i)).2 (fun u => ?_) |>.trans
+      (funext fun u => ?_)
     · rw [hc, sub_sub_cancel, real_inner_comm]
       exact gramSchmidt_inv_triangular ℝ bE (Finset.mem_Iio.1 (Finset.mem_filter.1 u.property).1)
     · simp [bE, rZ, intToEuclidean_eq_ratToEuclidean, inner_ratToEuclidean, dotProduct]
