@@ -78,19 +78,24 @@ theorem filter_eq_sum_range (x : ℤ → E) (n : ℤ) {A : K[X]} {m : ℕ} (hA :
     filter x n A = ∑ k ∈ Finset.range m, A.coeff k • x (n - k) :=
   A.sum_over_range' (f := fun k a => a • x (n - k)) (fun _ => zero_smul _ _) m hA
 
-/-- For an even sequence the reversed filter has the reversed output. -/
-theorem filter_reflect {x : ℤ → E} (hx : x.Even) (n : ℤ) {A : K[X]} {N : ℕ}
-    (hA : A.natDegree ≤ N) : filter x n (A.reflect N) = filter x (N - n) A := by
+/-- The output of the reversed filter is the output of the filter for the reversed input. -/
+theorem filter_reflect (x : ℤ → E) (n : ℤ) {A : K[X]} {N : ℕ} (hA : A.natDegree ≤ N) :
+    filter x n (A.reflect N) = filter (fun k => x (-k)) (N - n) A := by
   have h : (A.reflect N).natDegree < N + 1 :=
     Nat.lt_succ_of_le (natDegree_reflect_le.trans (max_le le_rfl hA))
-  rw [filter_eq_sum_range x n h, filter_eq_sum_range x _ (Nat.lt_succ_of_le hA),
+  rw [filter_eq_sum_range x n h, filter_eq_sum_range _ _ (Nat.lt_succ_of_le hA),
     ← Finset.sum_range_reflect]
   refine Finset.sum_congr rfl fun k hk => ?_
   have hk' : k ≤ N := Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
-  rw [coeff_reflect, Nat.add_sub_cancel, revAt_le (Nat.sub_le N k), Nat.sub_sub_self hk', ← hx,
+  rw [coeff_reflect, Nat.add_sub_cancel, revAt_le (Nat.sub_le N k), Nat.sub_sub_self hk',
     Nat.cast_sub hk']
   congr 2
   ring
+
+/-- For an even sequence the reversed filter has the reversed output. -/
+theorem filter_reflect_of_even {x : ℤ → E} (hx : x.Even) (n : ℤ) {A : K[X]} {N : ℕ}
+    (hA : A.natDegree ≤ N) : filter x n (A.reflect N) = filter x (N - n) A := by
+  rw [filter_reflect x n hA, funext hx]
 
 end Filter
 
@@ -218,38 +223,32 @@ private theorem filter_levinson_succ {r : ℤ → K} (hr : r.Even) (m : ℕ) (j 
     filter r j (levinson r (m + 1)).poly = filter r j (levinson r m).poly +
       reflection r m * filter r ((m + 1 : ℕ) - j) (levinson r m).poly := by
   rw [poly_levinson_succ, map_add, ← smul_eq_C_mul, map_smul, smul_eq_mul,
-    filter_reflect hr j ((natDegree_levinson_le r m).trans m.le_succ)]
+    filter_reflect_of_even hr j ((natDegree_levinson_le r m).trans m.le_succ)]
 
-/-- The error of the recursion is `∑ k ≤ m, a k * r k` for the coefficients `a k` of the filter. -/
-theorem error_levinson_eq_sum (r : ℤ → K) (m : ℕ) :
-    (levinson r m).error = ∑ k ∈ Finset.range (m + 1), (levinson r m).poly.coeff k * r k := by
+private theorem filter_neg_levinson (r : ℤ → K) (m : ℕ) :
+    filter (fun k => r (-k)) 0 (levinson r m).poly = (levinson r m).error := by
   induction m with
-  | zero => simp [levinson]
+  | zero => simp [levinson, filter_eq_sum_range _ 0 (natDegree_one.trans_lt one_pos)]
   | succ m ih =>
-    have hd := Nat.lt_succ_of_le (natDegree_levinson_le r m)
-    have hrefl : ∑ k ∈ Finset.range (m + 1 + 1),
-        ((levinson r m).poly.reflect (m + 1)).coeff k * r k =
-          filter r (m + 1) (levinson r m).poly := by
-      rw [filter_eq_sum_range r _ (hd.trans (Nat.lt_succ_self _)), ← Finset.sum_range_reflect]
-      refine Finset.sum_congr rfl fun k hk => ?_
-      have hk' : k ≤ m + 1 := Nat.lt_succ_iff.1 (Finset.mem_range.1 hk)
-      rw [coeff_reflect, Nat.add_sub_cancel, revAt_le (Nat.sub_le _ k), Nat.sub_sub_self hk',
-        Nat.cast_sub hk', smul_eq_mul, Nat.cast_succ]
-    simp only [poly_levinson_succ, coeff_add, coeff_C_mul, add_mul, Finset.sum_add_distrib,
-      mul_assoc, ← Finset.mul_sum, hrefl]
-    rw [Finset.sum_range_succ, ← ih, coeff_eq_zero_of_natDegree_lt hd, zero_mul, add_zero,
-      error_levinson_succ]
+    rw [poly_levinson_succ, map_add, ← smul_eq_C_mul, map_smul, smul_eq_mul, ih,
+      filter_reflect _ 0 ((natDegree_levinson_le r m).trans m.le_succ), error_levinson_succ]
+    simp only [neg_neg, sub_zero, Nat.cast_succ]
     by_cases h : (levinson r m).error = 0
     · simp [reflection, Predictor.nextReflection, h]
     · have hκ : reflection r m * (levinson r m).error = -filter r (m + 1) (levinson r m).poly :=
         div_mul_cancel₀ _ h
-      linear_combination -reflection r m * hκ
+      linear_combination reflection r m * hκ
+
+/-- The error of the recursion is `∑ k ≤ m, a k * r k` for the coefficients `a k` of the filter. -/
+theorem error_levinson_eq_sum (r : ℤ → K) (m : ℕ) :
+    (levinson r m).error = ∑ k ∈ Finset.range (m + 1), (levinson r m).poly.coeff k * r k := by
+  rw [← filter_neg_levinson,
+    filter_eq_sum_range _ 0 (Nat.lt_succ_of_le (natDegree_levinson_le r m))]
+  simp only [zero_sub, neg_neg, smul_eq_mul]
 
 private theorem filter_zero_levinson {r : ℤ → K} (hr : r.Even) (m : ℕ) :
     filter r 0 (levinson r m).poly = (levinson r m).error := by
-  rw [error_levinson_eq_sum,
-    filter_eq_sum_range r 0 (Nat.lt_succ_of_le (natDegree_levinson_le r m))]
-  simp only [zero_sub, hr _, smul_eq_mul]
+  rw [← filter_neg_levinson, funext hr]
 
 /-- The recursion keeps the normal equations, if the error is zero only together with the next
 correlation. -/
@@ -382,7 +381,7 @@ theorem levinson_reflect_spec (h : HasAutocorrelation x r) (m : ℕ) (n : ℤ) :
   have hj : ∀ j ∈ Finset.Icc 1 m, filter r j ((levinson r m).poly.reflect (m + 1)) = 0 := by
     intro j hj
     rw [Finset.mem_Icc] at hj
-    rw [filter_reflect h.even _ hd,
+    rw [filter_reflect_of_even h.even _ hd,
       show ((m + 1 : ℕ) : ℤ) - j = ((m + 1 - j : ℕ) : ℤ) by push_cast [hj.2.trans m.le_succ]; ring]
     exact (h.levinson_spec m).2 _ (Finset.mem_Icc.2 ⟨by omega, by omega⟩)
   refine ⟨?_, fun j hm => by rw [h.inner_filter]; exact hj j hm⟩
@@ -390,7 +389,7 @@ theorem levinson_reflect_spec (h : HasAutocorrelation x r) (m : ℕ) (n : ℤ) :
     Nat.lt_succ_of_le (natDegree_reflect_le.trans (max_le le_rfl hd))
   rw [← real_inner_self_eq_norm_sq, h.inner_filter_filter n _ _ hr, Finset.sum_range_succ,
     Finset.sum_eq_zero fun k hk => ?_, zero_add, coeff_reflect, revAt_le le_rfl, Nat.sub_self,
-    coeff_zero_levinson, one_mul, filter_reflect h.even _ hd, sub_self,
+    coeff_zero_levinson, one_mul, filter_reflect_of_even h.even _ hd, sub_self,
     ← (h.levinson_spec m).1 n, ← real_inner_self_eq_norm_sq,
     h.inner_filter_eq n (h.levinson_spec m).2 (natDegree_levinson_le r m), coeff_zero_levinson,
     one_mul]
