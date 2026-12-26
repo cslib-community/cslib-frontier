@@ -21,7 +21,12 @@ register_result "binary-extended-bch-alternant" where
     { paper := Roth2006, theorem := "Example 5.9", locator := "Ch. 5, §5.6, p. 163" }
   ]
   theorems := [Cslib.Code.mem_alternantCode_binary_extended_bch_iff]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check at ed64c97fbc against Roth 2006, \
+    pp. 148–152, 157–158 and 161–163, with the parity convention on p. 32. The six-point \
+    record checks the coordinate order, designed distances, and membership condition. \
+    No human review was performed. \
+    https://github.com/cslib-community/cslib-frontier/pull/22996#issuecomment-8103280309"
   scope := "For locators α^i in coefficient order, followed by a zero locator, the normalized \
     binary alternant code at designed distance D consists of the narrow-sense BCH words at \
     designed distance D−1 with their parity appended. Roth takes an order-63 element of GF(64) \
