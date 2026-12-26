@@ -78,12 +78,9 @@ omit [Fintype ι] in
 /-- Distinct cells have different representatives. -/
 theorem center_injective : Function.Injective P.center := by
   intro i j h
-  have hz : P.center j + P.center j = 0 := by
-    ext a
-    simp only [Pi.add_apply, Pi.zero_apply, Bool.add_eq_xor]
-    cases P.center j a <;> rfl
-  exact (P.cover (P.center j)).unique (by rw [h, hz]; exact Submodule.zero_mem _)
-    (by rw [hz]; exact Submodule.zero_mem _)
+  exact (P.cover (P.center j)).unique
+    (by rw [h, BitString.add_self]; exact Submodule.zero_mem _)
+    (by rw [BitString.add_self]; exact Submodule.zero_mem _)
 
 variable [Fintype α] [DecidableEq ι] {k : ℕ}
 

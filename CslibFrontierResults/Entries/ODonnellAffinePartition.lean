@@ -27,15 +27,15 @@ register_result "odonnell-affine-partitions" where
     Cslib.BitString.AffinePartition.sum_abs_fourierCoeff_le,
     Cslib.BitString.AffinePartition.exists_fourierCoeff_eq_intCast_div,
     Cslib.BitString.AffinePartition.IsSubcube.codim_le,
-    Cslib.BitString.AffinePartition.IsSubcube.fourierCoeff_eq_zero
+    Cslib.BitString.AffinePartition.IsSubcube.fourierCoeff_eq_zero,
+    Cslib.MachineLearning.UniformLearning.kmCode_learns_affinePartition
   ]
   corollaries := [
     Cslib.DecisionTree.isParityTree_one,
     Cslib.DecisionTree.exists_affinePartition_mulVec,
     Cslib.DecisionTree.exists_subcubePartition,
     Cslib.DecisionTree.exists_parityTree_depth_one_fourierCoeff_pair,
-    Cslib.BitString.SubcubePartition.IsPartition.exists_affinePartition,
-    Cslib.MachineLearning.UniformLearning.kmCode_learns_affinePartition
+    Cslib.BitString.SubcubePartition.IsPartition.exists_affinePartition
   ]
   scope := "Ordinary trees test independent coordinate rows. Linear tests give a partition \
     of size at most the leaf count and codimension at most the depth, even for dependent rows. \
@@ -44,4 +44,5 @@ register_result "odonnell-affine-partitions" where
     any bound on attained absolute labels. Integer labels give 2^(-k) granularity. \
     Subcubes give degree at most k, while a single parity test can have degree two. \
     Boolean labels give polynomial-time query learning in n, s and 1/ε via Theorem 3.38 \
-    with failure probability at most 1/10 and the same unary budgets."
+    with failure probability at most 1/10. The machine takes unary n, s and ⌈1/ε⌉ for \
+    positive ε. It computes its budgets internally without a description of the cells."
