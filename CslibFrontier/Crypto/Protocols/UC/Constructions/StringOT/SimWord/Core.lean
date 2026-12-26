@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimCore
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.LinAlg
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
-import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 
 /-!
 # Computable Word-State Straight-Line Simulator for String OT
@@ -430,33 +429,11 @@ dummy-adversary simulator counterpart of `stringOTSim len`. -/
       init := pure {}
       handle := simHandleWord len κ C }
 
-private theorem queryStatus_qb : OracleComp.IsQueryBounded queryIdealStatus 1 :=
-  (OracleComp.IsCostBounded.query _).bind_zero_right fun r => by
-    rcases r with _ | (_ | _) <;> exact .pure _ 0
-
-private theorem extractMsg_qb (b : Bool) : OracleComp.IsQueryBounded (extractIdealMsg b) 3 :=
-  (OracleComp.IsCostBounded.query _).bind fun _ =>
-    (OracleComp.IsCostBounded.query _).bind fun _ =>
-      (OracleComp.IsCostBounded.query _).bind_zero_right fun r => by
-        rcases r with (_ | (_ | _)) | _ <;> exact .pure _ 0
-
 private theorem mapUniformBits_qb (n : ℕ) (f : List Bool → List Bool) :
     OracleComp.IsQueryBounded
       (ProbOracleComp.sample (spec := IdealNetSpec) (f <$> uniformBits n)) 1 :=
   Machine.isQueryBounded_sample <|
     (OracleComp.isCostBounded_map_iff _ _ _).mpr (uniformBits_isQueryBounded n)
-
-private theorem qb_bind {α β : Type} {p : ProbOracleComp IdealNetSpec α}
-    {k : α → ProbOracleComp IdealNetSpec β} {n r : ℕ}
-    (hp : OracleComp.IsQueryBounded p n) (hk : ∀ a, OracleComp.IsQueryBounded (k a) (r - n))
-    (hle : n ≤ r := by omega) : OracleComp.IsQueryBounded (p >>= k) r :=
-  (hp.bind hk).mono (by omega)
-
-private theorem qb_ite {α : Type} {c : Prop} [Decidable c]
-    {a b : ProbOracleComp IdealNetSpec α} {r : ℕ}
-    (ha : OracleComp.IsQueryBounded a r) (hb : OracleComp.IsQueryBounded b r) :
-    OracleComp.IsQueryBounded (if c then a else b) r := by
-  split_ifs <;> assumption
 
 private theorem simReadCipherWord_qb (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (s : StringOTSimWordState) :
@@ -465,17 +442,25 @@ private theorem simReadCipherWord_qb (len : ℕ → ℕ) (κ : ℕ) (C : Finset 
   have hcr : ∀ s0 s1, OracleComp.IsQueryBounded (simReadCipherCorruptRecvWord len κ s0 s1 s) 5 :=
     fun s0 s1 => by
       dsimp only [simReadCipherCorruptRecvWord]
-      refine qb_ite ?_ (qb_ite ?_ (qb_ite ?_ ?_))
-      · exact qb_bind (hub _) fun _ => qb_bind (hub _) fun _ => .pure _ _
-      · exact qb_bind (extractMsg_qb _) fun _ =>
-          qb_bind (mapUniformBits_qb _ _) fun _ => qb_bind (hub _) fun _ => .pure _ _
-      · exact qb_bind (extractMsg_qb _) fun _ =>
-          qb_bind (mapUniformBits_qb _ _) fun _ => qb_bind (hub _) fun _ => .pure _ _
-      · exact qb_bind (hub _) fun _ => qb_bind (hub _) fun _ => .pure _ _
+      refine isQueryBounded_ite ?_ (isQueryBounded_ite ?_ (isQueryBounded_ite ?_ ?_))
+      · exact isQueryBounded_bind_sub (hub _) fun _ =>
+          isQueryBounded_bind_sub (hub _) fun _ => .pure _ _
+      · exact isQueryBounded_bind_sub (extractIdealMsg_isQueryBounded _) fun _ =>
+          isQueryBounded_bind_sub (mapUniformBits_qb _ _) fun _ =>
+            isQueryBounded_bind_sub (hub _) fun _ => .pure _ _
+      · exact isQueryBounded_bind_sub (extractIdealMsg_isQueryBounded _) fun _ =>
+          isQueryBounded_bind_sub (mapUniformBits_qb _ _) fun _ =>
+            isQueryBounded_bind_sub (hub _) fun _ => .pure _ _
+      · exact isQueryBounded_bind_sub (hub _) fun _ =>
+          isQueryBounded_bind_sub (hub _) fun _ => .pure _ _
   dsimp only [simReadCipherWord]
-  exact qb_ite (.pure _ _) <| qb_bind queryStatus_qb fun _ =>
-    qb_ite (.pure _ _) <| qb_bind (hub _) fun s0 => qb_bind (hub _) fun s1 =>
-      qb_ite (qb_bind (hub _) fun _ => qb_bind (hub _) fun _ => .pure _ _) (hcr s0 s1)
+  exact isQueryBounded_ite (.pure _ _) <| isQueryBounded_bind_sub queryIdealStatus_isQueryBounded
+    fun _ => isQueryBounded_ite (.pure _ _) <| isQueryBounded_bind_sub (hub _) fun s0 =>
+      isQueryBounded_bind_sub (hub _) fun s1 =>
+        isQueryBounded_ite
+          (isQueryBounded_bind_sub (hub _) fun _ =>
+            isQueryBounded_bind_sub (hub _) fun _ => .pure _ _)
+          (hcr s0 s1)
 
 private theorem simDeliverSubWord_qb (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (sid : ℕ)
     (s : StringOTSimWordState) :
@@ -488,23 +473,30 @@ private theorem simDeliverSubWord_qb (len : ℕ → ℕ) (κ : ℕ) (C : Finset 
     cases (s.subAt sid).receiverChoice with
     | none => exact .pure _ _
     | some b =>
-      refine qb_bind queryStatus_qb fun _ => qb_ite (.pure _ _) ?_
+      refine isQueryBounded_bind_sub queryIdealStatus_isQueryBounded fun _ =>
+        isQueryBounded_ite (.pure _ _) ?_
       rcases s.sentCipher with _ | c
-      · exact qb_bind hbit fun _ => .pure _ _
+      · exact isQueryBounded_bind_sub hbit fun _ => .pure _ _
       · rcases s.extracted with _ | ⟨_, _⟩
-        · refine qb_ite (qb_bind hbit fun _ => .pure _ _) (qb_bind (extractMsg_qb b) fun _ => ?_)
-          exact qb_ite (qb_bind (mapUniformBits_qb _ _) fun _ => .pure _ _) (.pure _ _)
-        · exact qb_ite (.pure _ _) (qb_bind hbit fun _ => .pure _ _)
+        · refine isQueryBounded_ite (isQueryBounded_bind_sub hbit fun _ => .pure _ _)
+            (isQueryBounded_bind_sub (extractIdealMsg_isQueryBounded b) fun _ => ?_)
+          exact isQueryBounded_ite (isQueryBounded_bind_sub (mapUniformBits_qb _ _) fun _ =>
+            .pure _ _) (.pure _ _)
+        · exact isQueryBounded_ite (.pure _ _) (isQueryBounded_bind_sub hbit fun _ => .pure _ _)
   dsimp only [simDeliverSubWord]
-  refine qb_ite (.pure _ _) <| qb_ite ?_ (qb_ite (.pure _ _) (.pure _ _))
-  refine qb_ite (qb_ite (qb_ite (.pure _ _) (.pure _ _)) ?_) (qb_ite hcr ?_)
-  · refine qb_ite (.pure _ _) <| qb_bind queryStatus_qb fun _ =>
-      qb_ite (.pure _ _) <| qb_ite ?_ (.pure _ _)
+  refine isQueryBounded_ite (.pure _ _) <|
+    isQueryBounded_ite ?_ (isQueryBounded_ite (.pure _ _) (.pure _ _))
+  refine isQueryBounded_ite (isQueryBounded_ite (isQueryBounded_ite (.pure _ _) (.pure _ _)) ?_)
+    (isQueryBounded_ite hcr ?_)
+  · refine isQueryBounded_ite (.pure _ _) <| isQueryBounded_bind_sub queryIdealStatus_isQueryBounded
+      fun _ => isQueryBounded_ite (.pure _ _) <| isQueryBounded_ite ?_ (.pure _ _)
     split
-    · exact qb_bind (hq _) fun _ => qb_bind (hq _) fun _ => .pure _ _
+    · exact isQueryBounded_bind_sub (hq _) fun _ =>
+        isQueryBounded_bind_sub (hq _) fun _ => .pure _ _
     · exact .pure _ _
-  · exact qb_bind queryStatus_qb fun _ => qb_ite
-      (qb_ite (qb_bind (hq _) fun _ => .pure _ _) (.pure _ _)) (.pure _ _)
+  · exact isQueryBounded_bind_sub queryIdealStatus_isQueryBounded fun _ =>
+      isQueryBounded_ite (isQueryBounded_ite (isQueryBounded_bind_sub (hq _) fun _ => .pure _ _)
+        (.pure _ _)) (.pure _ _)
 
 /-- `stringOTSimWord len` makes at most `8` oracle calls and private samples per activation,
 uniformly in `len`, `κ`, and `C`. -/
@@ -518,16 +510,19 @@ theorem stringOTSimWord_polyBounded (len : ℕ → ℕ) : (stringOTSimWord len).
     dsimp only [stringOTSimWord, simHandleWord, simDeliverCipherWord, StateT.run]
   · exact .pure _ _
   · exact simReadCipherWord_qb len κ C s
-  · exact qb_ite (qb_ite (qb_ite (qb_bind (hq _) fun _ => .pure _ _) (.pure _ _)) (.pure _ _))
-      (.pure _ _)
-  · exact qb_ite (qb_ite (qb_bind (hq _) fun _ => qb_bind (hq _) fun _ => .pure _ _) (.pure _ _))
-      (.pure _ _)
-  · exact qb_ite (.pure _ _) (qb_ite (.pure _ _) (qb_ite (qb_bind (hq _) fun _ => .pure _ _)
-      (.pure _ _)))
-  · exact qb_ite (.pure _ _) (.pure _ _)
-  · exact qb_ite (qb_bind queryStatus_qb fun _ => .pure _ _) (.pure _ _)
+  · exact isQueryBounded_ite (isQueryBounded_ite (isQueryBounded_ite
+      (isQueryBounded_bind_sub (hq _) fun _ => .pure _ _) (.pure _ _)) (.pure _ _)) (.pure _ _)
+  · exact isQueryBounded_ite (isQueryBounded_ite
+      (isQueryBounded_bind_sub (hq _) fun _ => isQueryBounded_bind_sub (hq _) fun _ => .pure _ _)
+      (.pure _ _)) (.pure _ _)
+  · exact isQueryBounded_ite (.pure _ _) (isQueryBounded_ite (.pure _ _) (isQueryBounded_ite
+      (isQueryBounded_bind_sub (hq _) fun _ => .pure _ _) (.pure _ _)))
+  · exact isQueryBounded_ite (.pure _ _) (.pure _ _)
+  · exact isQueryBounded_ite (isQueryBounded_bind_sub queryIdealStatus_isQueryBounded fun _ =>
+      .pure _ _) (.pure _ _)
   · exact (simDeliverSubWord_qb len κ C sid s).mono (by omega)
-  · exact qb_ite (.pure _ _) (qb_ite (qb_bind (hq _) fun _ => .pure _ _) (.pure _ _))
+  · exact isQueryBounded_ite (.pure _ _)
+      (isQueryBounded_ite (isQueryBounded_bind_sub (hq _) fun _ => .pure _ _) (.pure _ _))
 
 end Cslib.Crypto.Protocols.UC
 

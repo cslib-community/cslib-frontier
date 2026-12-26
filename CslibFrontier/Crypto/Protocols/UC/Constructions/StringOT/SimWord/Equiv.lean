@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.Core
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
 import CslibFrontier.Probability.PMF.Bind
@@ -90,10 +91,7 @@ private theorem allDelivered_eq (N : ℕ) (s : StringOTSimWordState) :
 private theorem extractMsgs_eq (N l M : ℕ) (s : StringOTSimWordState) (c : StringOTCipher) :
     s.extractMsgs N l M c = (s.toSimState N).extractMsgs l M c := by
   simp only [StringOTSimWordState.extractMsgs, StringOTSimState.extractMsgs,
-    StringOTSimWordState.toSimState]
-  have hfn : ∀ f : ℕ → Bool, (List.range N).map f = List.ofFn fun i : Fin N => f i.val :=
-    fun f => List.ext_getElem (by simp) fun _ _ _ => by simp
-  rw [hfn, hfn]
+    StringOTSimWordState.toSimState, List.map_range_eq_ofFn]
 
 /-! ### `RunEq` combinators over `ProbOracleComp.runWith` -/
 
@@ -321,50 +319,6 @@ private theorem runEq_simDeliverSubCorruptRecv (len : ℕ → ℕ) (κ : ℕ) (C
         refine runEq_ite Iff.rfl (fun _ => runEq_pure (hset (r_ext.getD sid false))) fun _ =>
           runEq_sampleBool fun bit => runEq_pure (hset bit)
 
-private theorem runEq_simDeliverSub_corrupt0 (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (sF : FixedLenOTState) (sid : ℕ) (s : StringOTSimWordState) :
-    let s1W := { s with sub := (sid, { s.subAt sid with delivered := true }) :: s.sub }
-    let s1A := { s.toSimState (stringOTCount len κ) with
-      sub := Function.update (s.toSimState (stringOTCount len κ)).sub sid
-        { (s.toSimState (stringOTCount len κ)).sub sid with delivered := true } }
-    RunEq (R := RoutedNetR (OTOutput (List Bool)) StringOTCompNetR) len κ C sF
-      (if s1W.allDelivered (stringOTCount len κ) && !s1W.outerAborted && !s1W.idealDelivered &&
-          !s1W.idealAborted then
-        match s1W.effectiveRecvCipher with
-        | some c => do
-          let _ ← ProbOracleComp.query (spec := IdealNetSpec)
-            (.inl (0, .send (s1W.extractMsgs (stringOTCount len κ) (len κ)
-              (stringOTHashInput len κ) c)))
-          let _ ← ProbOracleComp.query (spec := IdealNetSpec) (.inr .deliver)
-          return (.inr (.inr (.inr .ack)), { s1W with idealDelivered := true })
-        | none => return (.inr (.inr (.inr .ack)), s1W)
-      else return (.inr (.inr (.inr .ack)), s1W))
-      (if s1A.allDelivered && !s1A.outerAborted && !s1A.idealDelivered && !s1A.idealAborted then
-        match s1A.recvCipher with
-        | some c => do
-          let _ ← ProbOracleComp.query (spec := IdealNetSpec)
-            (.inl (0, .send (s1A.extractMsgs (len κ) (stringOTHashInput len κ) c)))
-          let _ ← ProbOracleComp.query (spec := IdealNetSpec) (.inr .deliver)
-          return (.inr (.inr (.inr .ack)), { s1A with idealDelivered := true })
-        | none => return (.inr (.inr (.inr .ack)), s1A)
-      else return (.inr (.inr (.inr .ack)), s1A)) := by
-  intro s1W s1A
-  have hsub : s1W.toSimState (stringOTCount len κ) = s1A := toSimState_sub_cons _ s sid _
-  refine runEq_ite (by rw [allDelivered_eq, hsub]; rfl) (fun _ => ?_) (fun _ => runEq_pure hsub)
-  have hrc : s1A.recvCipher = s1W.effectiveRecvCipher := rfl
-  cases hc : s1W.effectiveRecvCipher with
-  | none =>
-    rw [hrc, hc]
-    exact runEq_pure hsub
-  | some c =>
-    have hst : ({ s1W with idealDelivered := true } : StringOTSimWordState).toSimState
-        (stringOTCount len κ) = { s1A with idealDelivered := true } :=
-      congrArg (fun t => { t with idealDelivered := true }) hsub
-    rw [hrc, hc] at hst ⊢
-    dsimp only at hst ⊢
-    rw [extractMsgs_eq, hsub]
-    exact runEq_bind _ fun _ _ => runEq_bind _ fun _ _ => runEq_pure hst
-
 private theorem runEq_simDeliverSub (len : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
     (sF : FixedLenOTState) (sid : ℕ) (s : StringOTSimWordState) :
     RunEq len κ C sF (simDeliverSubWord len κ C sid s)
@@ -380,8 +334,24 @@ private theorem runEq_simDeliverSub (len : ℕ → ℕ) (κ : ℕ) (C : Finset (
   · refine runEq_ite Iff.rfl
       (fun _ => runEq_ite Iff.rfl (fun _ => runEq_pure hsub) (fun _ => runEq_pure rfl))
       fun _ => runEq_ite Iff.rfl (fun _ => runEq_pure rfl) fun _ =>
-        runEq_bind _ fun st _ => runEq_ite Iff.rfl (fun _ => runEq_pure rfl) fun _ =>
-          runEq_simDeliverSub_corrupt0 len κ C _ sid s
+        runEq_bind _ fun st _ => runEq_ite Iff.rfl (fun _ => runEq_pure rfl) fun _ => ?_
+    have hrc : (s.toSimState (stringOTCount len κ)).recvCipher = s.effectiveRecvCipher := rfl
+    have heff : ({ s with sub := (sid, { s.subAt sid with delivered := true }) :: s.sub } :
+        StringOTSimWordState).effectiveRecvCipher = s.effectiveRecvCipher := rfl
+    refine runEq_ite (by rw [allDelivered_eq, hsub]; rfl) (fun _ => ?_) (fun _ => runEq_pure hsub)
+    rw [heff, hrc]
+    dsimp only at hsub
+    cases hc : s.effectiveRecvCipher with
+    | none =>
+      dsimp only
+      rw [hrc, hc] at hsub
+      exact runEq_pure hsub
+    | some c =>
+      dsimp only
+      rw [hrc, hc] at hsub
+      rw [extractMsgs_eq, hsub]
+      exact runEq_bind _ fun _ _ => runEq_bind _ fun _ _ =>
+        runEq_pure (congrArg (fun t => { t with idealDelivered := true }) hsub)
   · refine runEq_ite Iff.rfl
       (fun _ => runEq_simDeliverSubCorruptRecv len κ C sF sid hsid s) fun _ =>
       runEq_bind _ fun st _ => runEq_ite Iff.rfl (fun _ => ?_) (fun _ => runEq_pure rfl)

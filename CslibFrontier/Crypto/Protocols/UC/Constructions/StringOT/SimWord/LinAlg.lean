@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.LinearMask
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Probability.PMF.UniformFibers
 
 /-!
 # Computable `𝔽₂` Row Reduction and Uniform Fiber Samplers for String OT
@@ -236,23 +238,6 @@ private theorem isRref_tail {N : ℕ} {p : PivotEq} {tl : List PivotEq} (hp : Is
   off_false q hq r hr := hp.off_false q (List.mem_cons_of_mem _ hq) r (List.mem_cons_of_mem _ hr)
   nodup := (List.nodup_cons.mp hp.nodup).2
 
-private theorem getD_range_map {N i : ℕ} (f : ℕ → Bool) (hi : i < N) :
-    ((List.range N).map f).getD i false = f i := by
-  simp [List.getD_eq_getElem?_getD, hi]
-
-private theorem getD_zipWith_xor {u v : List Bool} {N i : ℕ} (hu : u.length = N)
-    (hv : v.length = N) :
-    (u.zipWith Bool.xor v).getD i false = (u.getD i false ^^ v.getD i false) := by
-  by_cases hi : i < N
-  · simp [List.getD, hu, hv, hi]
-  · simp [List.getD, hu, hv, Nat.not_lt.mp hi]
-
-private theorem ofList_zipWith_xor {N : ℕ} {u v : List Bool} (hu : u.length = N)
-    (hv : v.length = N) : ofList N (u.zipWith Bool.xor v) = ofList N u + ofList N v :=
-  funext fun i => by
-    simp only [ofList, Pi.add_apply, Bool.add_eq_xor]
-    exact getD_zipWith_xor hu hv
-
 private theorem firstTrueIdx_eq_none_iff {row : List Bool} :
     firstTrueIdx row = none ↔ ∀ i < row.length, row.getD i false = false := by
   dsimp only [firstTrueIdx]
@@ -292,7 +277,7 @@ private theorem reduceEq_vanish {ps : List PivotEq} {N i : ℕ}
     split_ifs
     · exact ih (fun q hq => hlen q (List.mem_cons_of_mem _ hq))
         (fun q hq => hvan q (List.mem_cons_of_mem _ hq)) (by simp [hrow, hpl])
-        (by rw [getD_zipWith_xor hrow hpl, hrv, hpv]; rfl) _
+        (by rw [getD_zipWith_xor (hrow.trans hpl.symm), hrv, hpv]; rfl) _
     · exact ih (fun q hq => hlen q (List.mem_cons_of_mem _ hq))
         (fun q hq => hvan q (List.mem_cons_of_mem _ hq)) hrow hrv rhs
 
@@ -311,7 +296,7 @@ private theorem reduceEq_spec {N : ℕ} {ps : List PivotEq} (hp : IsRref N ps)
     have hsp : step.1.getD p.col false = false := by
       dsimp only [step, reduceStep]
       split_ifs with h
-      · rw [getD_zipWith_xor hrow hpl, h, hp.diag_true p List.mem_cons_self]; rfl
+      · rw [getD_zipWith_xor (hrow.trans hpl.symm), h, hp.diag_true p List.mem_cons_self]; rfl
       · exact Bool.eq_false_iff.mpr h
     obtain ⟨hlen, hall⟩ := ih htl hslen step.2
     refine ⟨hlen, fun q hq => ?_⟩
@@ -337,7 +322,7 @@ private theorem reduceEq_preserves_dot {N : ℕ} {ps : List PivotEq}
     · change (ofList N (reduceEq tl _ _).1 ⬝ᵥ x ^^ (reduceEq tl _ _).2) = _
       rw [ih (fun q hq => hlen q (List.mem_cons_of_mem _ hq))
           (fun q hq => hx q (List.mem_cons_of_mem _ hq)) (by simp [hrow, hpl]) (rhs ^^ p.rhs),
-        ofList_zipWith_xor hrow hpl, add_dotProduct, hpx, Bool.add_eq_xor]
+        ofList_zipWith_xor (hrow.trans hpl.symm), add_dotProduct, hpx, Bool.add_eq_xor]
       cases (ofList N row ⬝ᵥ x) <;> cases p.rhs <;> cases rhs <;> rfl
     · exact ih (fun q hq => hlen q (List.mem_cons_of_mem _ hq))
         (fun q hq => hx q (List.mem_cons_of_mem _ hq)) hrow rhs
@@ -361,7 +346,7 @@ private theorem isRref_insertEq {N : ℕ} {st : RrefState} (hst : IsRref N st.pi
           else p.row.getD j false := by
       dsimp only [elimCol]
       split_ifs
-      · exact getD_zipWith_xor (hst.row_len p hp) hrlen
+      · exact getD_zipWith_xor ((hst.row_len p hp).trans hrlen.symm)
       · rfl
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · intro q hq
@@ -417,7 +402,7 @@ private theorem insertEq_vanish {N i : ℕ} {st : RrefState} (hst : IsRref N st.
     · exact hrv
     · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
       dsimp only [elimCol]; split_ifs
-      · rw [getD_zipWith_xor (hst.row_len p hp) hrlen, hvan p hp, hrv]; rfl
+      · rw [getD_zipWith_xor ((hst.row_len p hp).trans hrlen.symm), hvan p hp, hrv]; rfl
       · exact hvan p hp
 
 private def RrefState.SolSet (N : ℕ) (st : RrefState) (x : BitString N) : Prop :=
@@ -453,7 +438,7 @@ private theorem solSet_insertEq {N : ℕ} {st : RrefState} (hst : IsRref N st.pi
         intro p hp
         have hu := hall _ (List.mem_cons_of_mem _ (List.mem_map_of_mem hp))
         dsimp only [elimCol] at hu; split_ifs at hu
-        · rw [ofList_zipWith_xor (hst.row_len p hp) hrlen, add_dotProduct, hnew,
+        · rw [ofList_zipWith_xor ((hst.row_len p hp).trans hrlen.symm), add_dotProduct, hnew,
             Bool.add_eq_xor] at hu
           exact Bool.xor_left_inj.mp hu
         · exact hu
@@ -465,8 +450,8 @@ private theorem solSet_insertEq {N : ℕ} {st : RrefState} (hst : IsRref N st.pi
       · exact hnew
       · obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
         dsimp only [elimCol]; split_ifs
-        · rw [ofList_zipWith_xor (hst.row_len p hp) hrlen, add_dotProduct, hx p hp, hnew,
-            Bool.add_eq_xor]
+        · rw [ofList_zipWith_xor ((hst.row_len p hp).trans hrlen.symm), add_dotProduct,
+            hx p hp, hnew, Bool.add_eq_xor]
         · exact hx p hp
 
 private theorem foldl_insertEq_spec {N : ℕ} (eqs : List (List Bool × Bool))
@@ -541,7 +526,7 @@ private theorem completeFib_pivot {N : ℕ} {rev : List (ℕ × Bool)} {ps : Lis
     conv_lhs => rw [← ofFn_ofList (hp.row_len p hpm)]
     exact listDot_ofFn _ _
   dsimp only [ofList, completeFib]
-  rw [getD_range_map _ (hp.col_lt p hpm), revLookup_eq_none hnot, find_pivot_eq_some hp hpm]
+  rw [List.getD_map_range _ _ (hp.col_lt p hpm), revLookup_eq_none hnot, find_pivot_eq_some hp hpm]
   dsimp only
   rw [hdot, List.getD_eq_getElem?_getD, List.getElem?_ofFn, dite_eq_left (hp.col_lt p hpm)]
   simp only [Option.getD_some, Bool.add_eq_xor]
@@ -552,7 +537,7 @@ private theorem completeFib_free {N : ℕ} {rev : List (ℕ × Bool)} {ps : List
   have hf : (ps.find? fun p => p.col == i.val) = none :=
     List.find?_eq_none.mpr fun p hp => by simp [hnp p hp]
   dsimp only [ofList, completeFib]
-  rw [getD_range_map _ i.isLt, revLookup_eq_none hnot, hf]
+  rw [List.getD_map_range _ _ i.isLt, revLookup_eq_none hnot, hf]
   simp only [List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, ↓reduceDIte, Option.getD_some]
 
 private theorem dot_eq_of_eq_on_free {N : ℕ} {rev : List (ℕ × Bool)} {ps : List PivotEq}
@@ -591,7 +576,7 @@ private theorem completeFib_spec {N : ℕ} {rev : List (ℕ × Bool)} {ps : List
   refine ⟨fun i hi => by
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (mem_revSet.mp hi)
     simp only [r, ofList, completeFib, revVal]
-    rw [getD_range_map _ i.isLt, hb]; rfl, fun p hpm => ?_⟩
+    rw [List.getD_map_range _ _ i.isLt, hb]; rfl, fun p hpm => ?_⟩
   let pi : Fin N := ⟨p.col, hp.col_lt p hpm⟩
   have hnot_pi : pi ∉ revSet N rev := fun hi => by
     have := hvan p hpm pi hi; rw [hp.diag_true p hpm] at this; exact Bool.noConfusion this
@@ -636,34 +621,6 @@ private theorem completeFib_eq_iff {N : ℕ} {rev : List (ℕ × Bool)} {ps : Li
         cases r₀ ⟨q.col, hp.col_lt q hqm⟩ <;> rfl
       · push Not at hqp; rw [completeFib_free hi hqp u, huv i hi hqp]
 
-private theorem map_uniformOfFintype_eq_uniformOfFinset {α β : Type*}
-    [Fintype α] [Nonempty α] [DecidableEq β] (g : α → β) (F : Finset β) (hF : F.Nonempty)
-    (hmem : ∀ a, g a ∈ F)
-    (hcard : ∃ c : ℕ, ∀ b ∈ F, (Finset.univ.filter fun a => g a = b).card = c) :
-    (PMF.uniformOfFintype α).map g = PMF.uniformOfFinset F hF := by
-  classical
-  obtain ⟨c, hc⟩ := hcard
-  have htot : Fintype.card α = F.card * c := by
-    have h := Finset.card_eq_sum_card_fiberwise (f := g) (s := Finset.univ) (t := F)
-      fun a _ => hmem a
-    rw [Finset.card_univ] at h
-    refine h.trans ?_
-    rw [Finset.sum_congr rfl fun b hb => by convert hc b hb, Finset.sum_const, smul_eq_mul]
-  have hc_ne : (c : ℝ≥0∞) ≠ 0 := fun h0 =>
-    Fintype.card_ne_zero (by rw [Nat.cast_eq_zero.mp h0, mul_zero] at htot; exact htot)
-  ext b
-  rw [PMF.map_apply, PMF.uniformOfFinset_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, eq_comm (a := b)]
-  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
-  by_cases hb : b ∈ F
-  · rw [ite_eq_left hb, hc b hb, htot, Nat.cast_mul,
-      ENNReal.mul_inv (Or.inl (Nat.cast_ne_zero.mpr hF.card_pos.ne'))
-        (Or.inl (ENNReal.natCast_ne_top _)),
-      mul_left_comm, ENNReal.mul_inv_cancel hc_ne (ENNReal.natCast_ne_top _), mul_one]
-  · rw [ite_eq_right hb, Finset.filter_eq_empty_iff.mpr fun a _ h =>
-        hb ((show g a = b from h) ▸ hmem a),
-      Finset.card_empty, Nat.cast_zero, zero_mul]
-
 private theorem eval_completeFib_eq_uniformOfFinset {N : ℕ} {rev : List (ℕ × Bool)}
     {ps : List PivotEq} (hp : IsRref N ps)
     (hvan : ∀ p ∈ ps, ∀ i ∈ revSet N rev, p.row.getD i.val false = false)
@@ -679,7 +636,7 @@ private theorem eval_completeFib_eq_uniformOfFinset {N : ℕ} {rev : List (ℕ �
       (PMF.uniformOfFintype (BitString N)).map g := by
     simp [ProbComp.eval_map, eval_uniformBits, uniformList, PMF.map_comp, Function.comp_def, g]
   rw [hlaw]
-  refine map_uniformOfFintype_eq_uniformOfFinset g F hF
+  refine PMF.map_uniformOfFintype_eq_uniformOfFinset g F hF
     (fun u => (hF_iff _).mpr (completeFib_spec hp hvan u)) ?_
   refine ⟨(Finset.univ.filter fun u : BitString N =>
     ∀ i : Fin N, i ∉ revSet N rev → (∀ q ∈ ps, q.col ≠ i.val) → u i = false).card, fun r₀ hr₀ => ?_⟩
@@ -715,11 +672,11 @@ private theorem ofList_branchMaskedRow (b : Bool) (l M : ℕ) (seed : List Bool)
   refine Finset.sum_congr rfl fun i _ => ?_
   by_cases hi : i ∈ revSet (2 * l + M) rev
   · simp only [ofList, branchMaskedRow, maskAt_apply, hi, ↓reduceIte]
-    rw [getD_range_map _ i.isLt, mem_revSet.mp hi]
+    rw [List.getD_map_range _ _ i.isLt, mem_revSet.mp hi]
     simp [Bool.mul_eq_and]
   · have hni : (rev.lookup i.val).isSome = false := Bool.eq_false_iff.mpr (mt mem_revSet.mpr hi)
     simp only [ofList, branchMaskedRow, maskAt_apply, hi, ↓reduceIte]
-    rw [getD_range_map _ i.isLt, hni, ← branchMatBit_eq]; rfl
+    rw [List.getD_map_range _ _ i.isLt, hni, ← branchMatBit_eq]; rfl
 
 private theorem branchEqs_mem_iff (b : Bool) (l M : ℕ) (seed ct msg : List Bool)
     (rev : List (ℕ × Bool)) (r : BitString (2 * l + M))
@@ -735,13 +692,11 @@ private theorem branchEqs_mem_iff (b : Bool) (l M : ℕ) (seed ct msg : List Boo
     · simp [hi]
   have hvalS : (List.range (2 * l + M)).map (fun i => (rev.lookup i).getD false) =
       List.ofFn (revVal (2 * l + M) rev) :=
-    List.ext_getElem (by simp) fun _ _ _ => by simp [revVal]
+    List.map_range_eq_ofFn _ _
   have hfull (j : Fin l) :
       (List.range (2 * l + M)).map (fun i => branchMatBit b l M seed j.val i) =
         List.ofFn (branchMat b l M (block (ofList (l * M) seed)) j) :=
-    List.ext_getElem (by simp) fun i _ hi => by
-      have hi' : i < 2 * l + M := by simpa using hi
-      simpa using branchMatBit_eq b l M seed j ⟨i, hi'⟩
+    (List.map_range_eq_ofFn _ _).trans (congrArg List.ofFn (funext (branchMatBit_eq b l M seed j)))
   constructor
   · intro h; funext j
     have hj := h _ (List.mem_map.mpr ⟨j.val, List.mem_range.mpr j.isLt, rfl⟩)
@@ -768,7 +723,7 @@ private theorem branchEqs_len_vanish (b : Bool) (l M : ℕ) (seed ct msg : List 
   · obtain ⟨j, _, rfl⟩ := List.mem_map.mp heq; simp [branchMaskedRow]
   · obtain ⟨j, _, rfl⟩ := List.mem_map.mp heq
     dsimp only [branchMaskedRow]
-    rw [getD_range_map _ i.isLt, mem_revSet.mp hi]; rfl
+    rw [List.getD_map_range _ _ i.isLt, mem_revSet.mp hi]; rfl
 
 private theorem insertEq_pivots_length_le (st : RrefState) (eq : List Bool × Bool) :
     (insertEq st eq).pivots.length ≤ st.pivots.length + 1 := by
@@ -926,7 +881,7 @@ theorem isSurjWord_eq_true_iff (b : Bool) (l M : ℕ) (seed : List Bool) (rev : 
     intro i hi r hr
     obtain ⟨j, _, rfl⟩ := List.mem_map.mp hr
     dsimp only [branchMaskedRow]
-    rw [getD_range_map _ i.isLt, mem_revSet.mp hi]; rfl
+    rw [List.getD_map_range _ _ i.isLt, mem_revSet.mp hi]; rfl
   rw [show isSurjWord b l M seed rev = true ↔ (rref (rows.map (·, false))).pivots.length = l by
     simp [isSurjWord, rows, List.map_map, Function.comp_def]]
   constructor

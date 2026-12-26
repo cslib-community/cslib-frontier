@@ -24,10 +24,6 @@ open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.StringOTSimWord.Internal
 
 -- Codec round-trip and executability on representative word states.
-example (s : StringOTSimWordState) :
-    stringOTSimWordStateDecoder.decode (encStringOTSimWordState s) = s :=
-  stringOTSimWordStateDecoder.decode_enc s
-
 example :
     let ot : OTState Bool :=
       { senderMsgs := some ⟨true, false⟩, receiverChoice := some true,
@@ -39,8 +35,37 @@ example :
         outerAborted := false, idealDelivered := true, idealAborted := false,
         rev0 := [(0, true), (3, false)], rev1 := [(1, true)],
         extracted := some (true, [false, true, true, false]) }
-    stringOTSimWordStateDecoder.decode (encStringOTSimWordState s) = s :=
-  stringOTSimWordStateDecoder.decode_enc _
+    stringOTSimWordStateDecoder.decode (encStringOTSimWordState s) = s := by
+  intro ot c s
+  set d := stringOTSimWordStateDecoder.decode (encStringOTSimWordState s)
+  have hcheck :
+      (d.sub.map (fun p => (p.1, p.2.senderMsgs.map (fun m => (m.m₀, m.m₁)),
+          p.2.receiverChoice, p.2.delivered, p.2.aborted)) ==
+        [(2, some (true, false), some true, true, false)]) &&
+      (d.sentCipher.map (fun x => (x.seed0, x.seed1, x.ct0, x.ct1)) ==
+        some ([true, false], [false, true], [true], [false])) &&
+      d.recvCipher.isNone && d.recvFromSent && !d.outerAborted &&
+      d.idealDelivered && !d.idealAborted &&
+      (d.rev0 == [(0, true), (3, false)]) && (d.rev1 == [(1, true)]) &&
+      (d.extracted == some (true, [false, true, true, false])) = true := by
+    decide +kernel
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, Option.isNone_iff_eq_none,
+    Bool.not_eq_true'] at hcheck
+  rcases hcheck with ⟨⟨⟨⟨⟨⟨⟨⟨⟨hsub, hsc⟩, hrc⟩, hrfs⟩, hoa⟩, hid⟩, hia⟩, hr0⟩, hr1⟩, hext⟩
+  rcases d with ⟨sub, sc, rc, rfs, oa, id, ia, r0, r1, ext⟩
+  dsimp only at hsub hsc hrc hrfs hoa hid hia hr0 hr1 hext
+  rcases sub with _ | ⟨⟨sid, ⟨sm, rc', del, ab⟩⟩, _ | _⟩ <;>
+    simp only [List.map_nil, List.map_cons, List.cons.injEq, and_false, reduceCtorEq] at hsub
+  rcases sm with _ | ⟨m0, m1⟩ <;>
+    simp only [Option.map_none, Option.map_some, Option.some.injEq, Prod.mk.injEq,
+      and_false, false_and, reduceCtorEq] at hsub
+  rcases sc with _ | ⟨s0, s1, c0, c1⟩ <;>
+    simp only [Option.map_none, Option.map_some, Option.some.injEq, Prod.mk.injEq,
+      reduceCtorEq] at hsc
+  rcases hsub with ⟨⟨rfl, ⟨rfl, rfl⟩, rfl, rfl, rfl⟩, _⟩
+  rcases hsc with ⟨rfl, rfl, rfl, rfl⟩
+  subst hrc hrfs hoa hid hia hr0 hr1 hext
+  rfl
 
 -- Executable `isSurjWord` boundary checks (l = 0, full-rank on empty rev, rank-deficient when
 -- branch-0 systematic and middle bits are all revealed).
