@@ -645,10 +645,11 @@ theorem crt_boundary_witness_21 :
 
 /-- Positive and negative validation witnesses for `decrypt` and `decryptWord` at `N = 21`:
 valid `true`/`false` ciphertexts `(2, 18)` and `(5, 18)` decrypt to `some true` and `some false`
-under `secretKey 21 true 16` (and frame to `some [true, false]` under `decryptWord`), whereas
-zero non-units `(17 + 2 * 2) % 21 = 0`, prime-factor non-units `(20 + 2 * 2) % 21 = 3`,
-unreduced active or unused branch shifts `(2 + 21, 18)` and `(2, 18 + 21)`, non-canonical
-ciphertext/list framing, and malformed or zero-root secret keys all reject with `none`. -/
+under `secretKey 21 true 16` (and frame to `some []` on `[]` and `some [true, false]` under
+`decryptWord`), whereas zero non-units `(17 + 2 * 2) % 21 = 0`, prime-factor non-units
+`(20 + 2 * 2) % 21 = 3`, unreduced active or unused branch shifts `(2 + 21, 18)` and
+`(2, 18 + 21)`, non-canonical ciphertext/list framing, and malformed, non-unit, or even-modulus
+secret keys (including on the empty ciphertext `[]`) all reject with `none`. -/
 theorem decrypt_and_decryptWord_rejection_boundaries_21 :
     let encPair := Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat Turing.MultiTapeTM.encNat
     let encFrames := Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBits
@@ -664,9 +665,15 @@ theorem decrypt_and_decryptWord_rejection_boundaries_21 :
     decrypt [] (encPair (2, 18)) = none ∧
     decrypt [true] (encPair (2, 18)) = none ∧
     decrypt (secretKey 21 false 0) (encPair (2, 18)) = none ∧
+    decryptWord sk16 [] = some [] ∧
     decryptWord sk16 (encFrames [encPair (2, 18), encPair (5, 18)]) = some [true, false] ∧
     decryptWord sk16 (encFrames [encPair (2, 18), encPair (19, 18)]) = none ∧
-    decryptWord sk16 [true] = none := by
+    decryptWord sk16 [true] = none ∧
+    decryptWord [] [] = none ∧
+    decryptWord [true] [] = none ∧
+    decryptWord (secretKey 21 false 0) [] = none ∧
+    decryptWord (secretKey 21 true 3) [] = none ∧
+    decryptWord (secretKey 20 true 3) [] = none := by
   decide +kernel
 
 section Concrete

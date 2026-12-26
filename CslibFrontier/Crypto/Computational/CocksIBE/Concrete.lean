@@ -718,12 +718,6 @@ private theorem toOuterMeasure_decrypt_idealEncryptPair_false_eq_zero (d : Modul
       (d.p * d.q))]
   · exact Bool.false_ne_true hmem
 
-private theorem option_getD_false_ne_true_iff (o : Option Bool) :
-    (o.getD false ≠ true) ↔ (o ≠ some true) := by
-  cases o with
-  | none => decide
-  | some b => cases b <;> decide
-
 private theorem toOuterMeasure_decrypt_idealEncryptPair_true_ne_le_two_thirds (d : ModulusDesc)
     (hblum : IsBlumModulus d.p d.q) (usePos : Bool) {a : (ZMod (d.p * d.q))ˣ}
     {r : ZMod (d.p * d.q)} (hr : r ^ 2 = if usePos then (a : ZMod (d.p * d.q)) else -a) :
@@ -732,7 +726,11 @@ private theorem toOuterMeasure_decrypt_idealEncryptPair_true_ne_le_two_thirds (d
         {ct | (decrypt (secretKey (d.p * d.q) usePos r.val) ct).getD false ≠ true} ≤
       ((2 / 3 : ℝ≥0) : ℝ≥0∞) := by
   classical
-  simp only [option_getD_false_ne_true_iff]
+  rw [show {ct | (decrypt (secretKey (d.p * d.q) usePos r.val) ct).getD false ≠ true} =
+      {ct | decrypt (secretKey (d.p * d.q) usePos r.val) ct ≠ some true} by
+    ext ct
+    simp only [Set.mem_ofPred_eq]
+    rcases decrypt (secretKey (d.p * d.q) usePos r.val) ct with _ | _ | _ <;> decide]
   refine toOuterMeasure_decrypt_idealEncryptPair_ne_le_of_bad_le d usePos hr true ?_
   rw [Probability.PMF.toOuterMeasure_uniformOfFintype, Fintype.card_coe]
   refine (ENNReal.div_le_div_right (Nat.cast_le.mpr

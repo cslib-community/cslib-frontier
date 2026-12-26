@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Crypto.Computational.UnitSampling
+import CslibFrontier.Foundations.Data.Option
 import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.BindFailure
 import CslibFrontier.Probability.PMF.Event
@@ -65,9 +66,9 @@ tracked in `#5293`:
   `encProd encNat encNat` ciphertext framing, canonical residue bounds `c₁ < N` and `c₂ < N` on both
   branches, and coprimality `Nat.gcd ((c + 2 * r) % N) N = 1` on the selected branch
   (`decrypt_eq_none_iff`, rejecting non-unit zero or prime-factor evaluations with `none` instead of
-  silently returning `false`). `decryptWord` returns `Option (List Bool)`, validating canonical
-  `encList encBits` framing and propagating per-bit `Option` rejection via `List.mapM`
-  (`decryptWord_encList`). Both
+  silently returning `false`). `decryptWord` returns `Option (List Bool)`, validating
+  `isValidSecretKey sk` and canonical `encList encBits` framing before propagating per-bit
+  `Option` rejection via `List.mapM` (`decryptWord_encList`). Both
   1-bit encryption and bitwise multi-bit encryption (`encryptWord`) are certified uniform strict PPT
   (`isPPTOn_encrypt`, `isPPTOn_encryptWord`), while `decrypt` and `decryptWord` are computable in
   deterministic polynomial time under `encSilentOption` (`computableInPolyTime_decrypt`,
@@ -126,17 +127,14 @@ tracked in `#5293`:
 ## Main results
 
 * `Cslib.Crypto.CocksIBE.computableInPolyTime_extractKey`,
-  `Cslib.Crypto.CocksIBE.extractKeyNat_correct`,
-  `Cslib.Crypto.CocksIBE.extractKeyNat_eq_none_iff`,
-  `Cslib.Crypto.CocksIBE.extractKey_eq_none_iff`: polynomial-time Blum-root key extraction,
-  correctness on `jacobiPosSet d.p d.q`, and exact rejection characterizations.
+  `Cslib.Crypto.CocksIBE.extractKeyNat_correct`: polynomial-time Blum-root key extraction and
+  correctness on `jacobiPosSet d.p d.q`.
 * `Cslib.Crypto.CocksIBE.isPPTOn_keyGen`, `Cslib.Crypto.CocksIBE.isPPTOn_encrypt`,
   `Cslib.Crypto.CocksIBE.computableInPolyTime_decrypt`,
-  `Cslib.Crypto.CocksIBE.decrypt_eq_none_iff`, `Cslib.Crypto.CocksIBE.isPPTOn_encryptWord`,
+  `Cslib.Crypto.CocksIBE.isPPTOn_encryptWord`,
   `Cslib.Crypto.CocksIBE.computableInPolyTime_decryptWord`,
-  `Cslib.Crypto.CocksIBE.decryptWord_encList`,
   `Cslib.Crypto.CocksIBE.isPPTOn_qrDistinguisher`: polynomial-time and uniform strict-PPT
-  certificates and `Option`-decryption characterizations.
+  certificates.
 * `Cslib.Crypto.CocksIBE.closeTo_sampleNontrivialUnit`,
   `Cslib.Crypto.CocksIBE.exists_keyGen_support`: `5 / 2 ^ n` statistical-closeness bound for
   `sampleNontrivialUnit` and support decomposition of `keyGen` exposing `rUnit ^ 2 ≠ 1`.
@@ -258,19 +256,13 @@ theorem computableInPolyTime_extractKey :
       (by realize_ppt [secretKey, encSecretKey]))
     (.const none)
 
-private theorem ite_some_eq_none_iff {α : Type*} {p : Prop} [Decidable p] {x : α} :
-    (if p then some x else none) = none ↔ ¬ p := by
-  by_cases hp : p
-  · simp only [hp, ↓reduceIte, reduceCtorEq, not_true_eq_false]
-  · simp only [hp, ↓reduceIte, not_false_eq_true]
-
 /-- Exact rejection characterization for arithmetic Blum-root extraction `extractKeyNat`. -/
 theorem extractKeyNat_eq_none_iff {p q a : ℕ} :
     extractKeyNat p q a = none ↔
       ¬ (p % 4 = 3 ∧ q % 4 = 3 ∧ p ≠ q ∧ 0 < a ∧ a < p * q ∧
         Nat.Coprime a (p * q) ∧ jacobiSym (a : ℤ) (p * q) = 1) := by
-  rw [extractKeyNat, ite_some_eq_none_iff, Nat.coprime_iff_gcd_eq_one]
-  simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
+  rw [extractKeyNat, ite_eq_right_iff, Nat.coprime_iff_gcd_eq_one]
+  simp only [reduceCtorEq, imp_false, Bool.and_eq_true, decide_eq_true_eq, and_assoc]
 
 /-- Exact rejection characterization for word-level Blum-root extraction `extractKey`. -/
 theorem extractKey_eq_none_iff {msk : List Bool} {a : ℕ} :
@@ -741,31 +733,33 @@ theorem decrypt_eq_none_iff {sk ct : List Bool} :
             2 * ofBits (dropDelimited (dropDelimited sk))) % ofBits (undelimit sk))
           (ofBits (undelimit sk))) := by
   dsimp only [decrypt]
-  rw [ite_some_eq_none_iff, Nat.coprime_iff_gcd_eq_one]
-  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, and_assoc]
+  rw [ite_eq_right_iff, Nat.coprime_iff_gcd_eq_one]
+  simp only [reduceCtorEq, imp_false, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, and_assoc]
 
 /-- Bitwise multi-bit Cocks encryption (`Encryption.bitwiseEncrypt encrypt`). -/
 @[expose] noncomputable def encryptWord (n : ℕ) (pk bits : List Bool) : ProbComp (List Bool) :=
   Encryption.bitwiseEncrypt encrypt n pk bits
 
-/-- Bitwise multi-bit validated Cocks decryption: checks canonical `encList encBits` framing on the
-bit-ciphertext list `frames ct` and runs `List.mapM (decrypt sk)`, returning `none` on framing
-mismatch or any rejected bit ciphertext. -/
+/-- Bitwise multi-bit validated Cocks decryption: checks secret-key validity
+(`isValidSecretKey sk`) and canonical `encList encBits` framing on the bit-ciphertext list
+`frames ct`, then runs `List.mapM (decrypt sk)`, returning `none` on an invalid secret key,
+framing mismatch, or any rejected bit ciphertext. -/
 @[expose] def decryptWord (sk ct : List Bool) : Option (List Bool) :=
   let cts := frames ct
-  if ct == encList encBits cts then
+  if isValidSecretKey sk && (ct == encList encBits cts) then
     cts.mapM (decrypt sk)
   else
     none
 
-/-- On a canonically framed list of bit ciphertexts, `decryptWord sk` runs
+/-- On a valid secret key and canonically framed list of bit ciphertexts, `decryptWord sk` runs
 `List.mapM (decrypt sk)`. -/
-@[simp] theorem decryptWord_encList (sk : List Bool) (cts : List (List Bool)) :
+@[simp] theorem decryptWord_encList {sk : List Bool} (hsk : isValidSecretKey sk = true)
+    (cts : List (List Bool)) :
     decryptWord sk (encList encBits cts) = cts.mapM (decrypt sk) := by
   have hframes : frames (encList encBits cts) = cts := by
     rw [frames_encList]
     exact List.map_id cts
-  simp only [decryptWord, hframes, beq_self_eq_true, ↓reduceIte]
+  simp only [decryptWord, hsk, hframes, beq_self_eq_true, Bool.and_self, ↓reduceIte]
 
 /-- `encryptBitNat` is computable in polynomial time. -/
 theorem computableInPolyTime_encryptBitNat {α : Type} {input : α ↪ List Bool}
@@ -808,25 +802,14 @@ theorem isPPTOn_encryptWord :
       (fun ⟨n, pk, bits⟩ => encryptWord n pk bits) :=
   Encryption.isPPTOn_bitwiseEncrypt isPPTOn_encrypt
 
-private theorem list_mapM_option_bool_eq {α : Type*} (f : α → Option Bool) :
-    ∀ l : List α,
-      l.mapM f =
-        if l.all (fun a => (f a).isSome) then
-          some (l.map fun a => (f a).getD false)
-        else
-          none
-  | [] => rfl
-  | a :: as => by
-    rw [List.mapM_cons, list_mapM_option_bool_eq f as, List.all_cons, List.map_cons]
-    cases f a with
-    | none => rfl
-    | some _ => cases as.all (fun x => (f x).isSome) <;> rfl
-
 /-- `decryptWord` is computable in polynomial time under `encSilentOption encBits`. -/
 theorem computableInPolyTime_decryptWord :
     ComputableInPolyTime (fun x : List Bool × List Bool => decryptWord x.1 x.2)
       (encProd encBits encBits) (encSilentOption encBits) := by
   have hdec := computableInPolyTime_decrypt
+  have hvsk : ComputableInPolyTime (fun x : List Bool × List Bool => isValidSecretKey x.1)
+      (encProd encBits encBits) encBool :=
+    computableInPolyTime_isValidSecretKey.comp (ComputableInPolyTime.fst encBits encBits)
   have hcts : ComputableInPolyTime (fun x : List Bool × List Bool => frames x.2)
       (encProd encBits encBits) (encList encBits) :=
     computableInPolyTime_frames.comp (ComputableInPolyTime.snd encBits encBits)
@@ -834,6 +817,11 @@ theorem computableInPolyTime_decryptWord :
       (fun x : List Bool × List Bool => x.2 == encList encBits (frames x.2))
       (encProd encBits encBits) encBool :=
     (ComputableInPolyTime.snd encBits encBits).beq hcts.encoding_comp
+  have hvalid : ComputableInPolyTime
+      (fun x : List Bool × List Bool =>
+        isValidSecretKey x.1 && (x.2 == encList encBits (frames x.2)))
+      (encProd encBits encBits) encBool :=
+    ComputableInPolyTime.bool_and.comp (hvsk.prod hframe)
   have hall : ComputableInPolyTime
       (fun x : List Bool × List Bool => (frames x.2).all fun c => (decrypt x.1 c).isSome)
       (encProd encBits encBits) encBool :=
@@ -843,13 +831,14 @@ theorem computableInPolyTime_decryptWord :
         Encryption.bitwiseDecrypt (fun sk c => (decrypt sk c).getD false) x.1 x.2)
       (encProd encBits encBits) encBits :=
     Encryption.computableInPolyTime_bitwiseDecrypt (by realize_ppt)
-  refine ((ComputableInPolyTime.bool_and.comp (hframe.prod hall)).ite
-      ((ComputableInPolyTime.optionSome encBits).comp hmap) (.const none)).of_enc_eq fun ⟨sk, ct⟩ =>
-    ?_
+  refine ((ComputableInPolyTime.bool_and.comp (hvalid.prod hall)).ite
+      ((ComputableInPolyTime.optionSome encBits).comp hmap) (.const none)).of_enc_eq
+    fun ⟨sk, ct⟩ => ?_
   dsimp only [decryptWord, Encryption.bitwiseDecrypt, Function.comp_apply]
-  rw [list_mapM_option_bool_eq]
+  rw [Cslib.ForMathlib.Option.list_mapM_eq_if_all_isSome false]
   congr 1
-  rcases Bool.eq_false_or_eq_true (ct == encList encBits (frames ct)) with h₁ | h₁ <;>
+  rcases Bool.eq_false_or_eq_true (isValidSecretKey sk && (ct == encList encBits (frames ct)))
+      with h₁ | h₁ <;>
     rcases Bool.eq_false_or_eq_true ((frames ct).all fun c => (decrypt sk c).isSome)
       with h₂ | h₂ <;>
     simp only [h₁, h₂, Bool.and_self, Bool.and_false, Bool.false_and, Bool.false_eq_true,
@@ -1266,8 +1255,12 @@ theorem toOuterMeasure_decryptWord_encryptWord_keyGen_ne_le {gen : ℕ → ProbC
     (ProbComp.eval (encryptWord n keys.1 bits)).toOuterMeasure
         {ct | decryptWord keys.2 ct ≠ some bits} ≤
       (bits.length : ℝ≥0∞) * ((9 / 2 ^ n : ℝ≥0) : ℝ≥0∞) := by
+  obtain ⟨d, _, usePos, rUnit, _, -, -, -, hkeysEq⟩ := exists_keyGen_support hkeys
+  have hsk : isValidSecretKey keys.2 = true := by
+    rw [hkeysEq]
+    exact isValidSecretKey_secretKey_unit d usePos rUnit
   simp only [encryptWord, Encryption.bitwiseEncrypt, ProbComp.eval_map,
-    PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq, decryptWord_encList]
+    PMF.toOuterMeasure_map_apply, Set.preimage_ofPred_eq, decryptWord_encList hsk]
   exact toOuterMeasure_decryptWord_ne_some_le
     (toOuterMeasure_decrypt_encrypt_keyGen_ne_le hsize hkeys) bits
 
@@ -1582,23 +1575,25 @@ theorem wordINDCPA_cocksPKE {gen : ℕ → ProbComp ModulusDesc}
 
 /-- Positive witness at `N = 21`: `extractKey` extracts canonical Blum secret keys for `a = 4`
 (`QR_21`) and `a = 5` (`QNR_21^{+1}`), and `decrypt` / `decryptWord` recover `some true`,
-`some false`, and `some [true, false]` on valid dual-branch ciphertexts. -/
+`some false`, `some []`, and `some [true, false]` on valid dual-branch and empty ciphertexts. -/
 private example :
     let msk := encProd encNat encNat (3, 7)
-    let sk := secretKey 21 true 16
+    let sk16 := secretKey 21 true 16
     let ctT := encProd encNat encNat (2, 18)
     let ctF := encProd encNat encNat (5, 18)
-    extractKey msk 4 = some sk ∧
+    extractKey msk 4 = some sk16 ∧
     extractKey msk 5 = some (secretKey 21 false 4) ∧
-    decrypt sk ctT = some true ∧
-    decrypt sk ctF = some false ∧
-    decryptWord sk (encList encBits [ctT, ctF]) = some [true, false] := by
+    decrypt sk16 ctT = some true ∧
+    decrypt sk16 ctF = some false ∧
+    decryptWord sk16 [] = some [] ∧
+    decryptWord sk16 (encList encBits [ctT, ctF]) = some [true, false] := by
   decide +kernel
 
 /-- Negative boundary witness at `N = 21`: `extractKey` rejects non-units (`0`, `3`, `21`),
 `-1`-Jacobi residue `2`, non-Blum factors `(5, 13)`, and malformed `msk`, while `decrypt` and
 `decryptWord` reject zero/prime-factor non-units, out-of-range active or unused branches, and
-malformed secret-key or ciphertext framing with `none`. -/
+malformed or invalid secret keys (including on the empty ciphertext `[]`) or malformed ciphertext
+framing with `none`. -/
 private example :
     let msk := encProd encNat encNat (3, 7)
     let sk16 := secretKey 21 true 16
@@ -1616,7 +1611,10 @@ private example :
     decrypt sk16 [true, false, true, true] = none ∧
     decrypt [] (encProd encNat encNat (2, 18)) = none ∧
     decrypt (secretKey 21 false 0) (encProd encNat encNat (2, 18)) = none ∧
-    decryptWord sk16 [true] = none := by
+    decryptWord sk16 [true] = none ∧
+    decryptWord [] [] = none ∧
+    decryptWord (secretKey 21 false 0) [] = none ∧
+    decryptWord (secretKey 21 true 3) [] = none := by
   decide +kernel
 
 end Cslib.Crypto.CocksIBE
