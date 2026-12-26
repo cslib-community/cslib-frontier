@@ -170,6 +170,14 @@ private theorem potential_ratCast {n : ℕ} (φ : Fin n → ℚ) (k : ℕ) :
   unfold potential
   split_ifs <;> simp
 
+/-- A voltage read from the list `z` is that of its real unknowns. -/
+private theorem nodeVoltage_cast (z : List ℚ) (a b : ℕ) :
+    potential (fun j => realOfList c.size z (Fin.castAdd _ j)) a -
+      potential (fun j => realOfList c.size z (Fin.castAdd _ j)) b =
+        (c.nodeVoltage z a b : ℚ) := by
+  rw [nodeVoltage, Rat.cast_sub, ← potential_ratCast, ← potential_ratCast]
+  simp [realOfList, ofList_apply]
+
 private theorem realOfList_sourceList (w : ℕ → ℚ) :
     realOfList c.size (c.sourceList w) = c.mna.G *ᵥ (fun j => (w j : ℝ)) + c.mna.b := by
   funext r
@@ -202,16 +210,13 @@ theorem isClampedTrajectoryOn_of_isClampedSteady (hc : (c.withClamp p q).check =
     congr 3
     refine funext fun j : Fin (c.inputs + 1) => Fin.lastCases ?_ (fun j => ?_) j <;>
       simp [ClampCert.clampInput]
-  · rw [← Rails.current_ratCast, nodeVoltage, Rat.cast_sub, ← potential_ratCast,
-      ← potential_ratCast]
-    rfl
+  · rw [← Rails.current_ratCast]
+    exact congrArg _ (nodeVoltage_cast (c := c.withClamp p q) z p q).symm
 
 private theorem stored_realOfList (z : List ℚ) (b : Fin c.branches.length) :
     c.stored (fun j => realOfList c.size z (Fin.castAdd _ j))
       (fun b => realOfList c.size z (Fin.natAdd _ b)) b = (c.storedAt z b : ℚ) := by
-  have h (k : ℕ) : potential (fun j => realOfList c.size z (Fin.castAdd _ j)) k =
-      (potential (fun j : Fin c.nodes => z.getD j 0) k : ℚ) := (potential_ratCast _ k).symm ▸ rfl
-  simp only [stored, storedAt, branch_eq, h, nodeVoltage]
+  simp only [stored, storedAt, branch_eq, nodeVoltage_cast]
   split <;> simp_all [realOfList, ofList_apply]
 
 end Netlist

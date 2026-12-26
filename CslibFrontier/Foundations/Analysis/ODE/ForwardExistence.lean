@@ -20,7 +20,8 @@ solution from `x₀` on an interval `[0, S]` obeys a bound that depends only on 
 `S` (`exists_hasDerivWithinAt_Ici_of_bounded`): the solution cannot leave every bounded set in
 finite time. Mathlib's Picard–Lindelöf theorem is applied, on each `[0, T]`, to the field evaluated
 at the state clipped to a large box; the bound and the first-exit-time argument show that the
-clipping is never active.
+clipping is never active. Such solutions are unique, also in any normed space
+(`eqOn_Icc_of_hasDerivWithinAt`).
 -/
 
 public section
@@ -51,9 +52,10 @@ private theorem clip_eq {R : ℝ} {x : ι → ℝ} (h : ‖x‖ ≤ R) : clip R 
     rw [clip, min_eq_right this.2, max_eq_right this.1]
 
 /-- **Uniqueness.** Two solutions on `[0, T]` with the same initial value agree there. -/
-theorem eqOn_Icc_of_hasDerivWithinAt
+theorem eqOn_Icc_of_hasDerivWithinAt {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    {F : ℝ → E → E}
     (hl : ∀ R : ℝ, ∃ K : ℝ≥0, ∀ t ∈ Icc 0 R, LipschitzOnWith K (F t) (closedBall 0 R))
-    {T : ℝ} {x y : ℝ → ι → ℝ} (hx : ∀ t ∈ Icc 0 T, HasDerivWithinAt x (F t (x t)) (Icc 0 T) t)
+    {T : ℝ} {x y : ℝ → E} (hx : ∀ t ∈ Icc 0 T, HasDerivWithinAt x (F t (x t)) (Icc 0 T) t)
     (hy : ∀ t ∈ Icc 0 T, HasDerivWithinAt y (F t (y t)) (Icc 0 T) t) (h₀ : x 0 = y 0) :
     EqOn x y (Icc 0 T) := by
   have hxc : ContinuousOn x (Icc 0 T) := fun t ht => (hx t ht).continuousWithinAt
@@ -62,7 +64,7 @@ theorem eqOn_Icc_of_hasDerivWithinAt
   obtain ⟨R₂, h₂⟩ := isCompact_Icc.exists_bound_of_continuousOn hyc
   set R := max T (max R₁ R₂)
   obtain ⟨K, hK⟩ := hl R
-  have hd {z : ℝ → ι → ℝ} (hz : ∀ t ∈ Icc 0 T, HasDerivWithinAt z (F t (z t)) (Icc 0 T) t) :
+  have hd {z : ℝ → E} (hz : ∀ t ∈ Icc 0 T, HasDerivWithinAt z (F t (z t)) (Icc 0 T) t) :
       ∀ t ∈ Ico 0 T, HasDerivWithinAt z (F t (z t)) (Ici t) t := fun t ht =>
     (hz t (Ico_subset_Icc_self ht)).mono_of_mem_nhdsWithin (Icc_mem_nhdsGE_of_mem ht)
   exact ODE_solution_unique_of_mem_Icc_right (s := fun _ => closedBall 0 R)

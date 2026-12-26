@@ -10,15 +10,17 @@ module
 public import CslibFrontier.Foundations.Analysis.ODE.PositiveReal
 import CslibFrontier.Foundations.Analysis.ODE.ForwardExistence
 import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
+import CslibFrontier.Foundations.Analysis.Normed.Coercive
 
 /-!
 # Existence for linear systems with a monotone feedback
 
 Let `S` be a system `x' = A x + B w`, `y = C x + D w` with one input and one output, and close it
-by a nondecreasing law: `w = g t (e t - y)`. If the positive-real matrix of `S` with `A + α`,
-`α > 0`, is negative semidefinite for some `P ≻ 0`, the feedback never supplies energy to the
-difference of two solutions, and the storage `xᵀ P x` of the difference decays
-(`dotProduct_mulVec_le_exp_of_positiveReal`). This module proves that the solutions exist:
+by a nondecreasing law: `w = g t (e t - y)`. The feedback never supplies energy to the difference
+of two solutions. If the positive-real matrix of `S` with `A + α`, `α > 0`, is negative
+semidefinite for some `P ≻ 0`, the storage `xᵀ P x` of the difference decays
+(`dotProduct_mulVec_le_exp_of_positiveReal`). This module proves that the solutions exist, for
+which the matrix of `S` itself is enough, and that with `α > 0` one of them is constant:
 
 * `Cslib.ForMathlib.LTISystem.exists_isSolution_monotoneFeedback`: from every start, on all of
   `[0, ∞)`, for a law that is Lipschitz on bounded intervals and continuous in time
@@ -30,9 +32,9 @@ difference of two solutions, and the storage `xᵀ P x` of the difference decays
 `D ≥ 0`, and then the equation has a solution that is again a regular law of `e t - C x`
 (`Cslib.ForMathlib.IsRegularLaw.exists_resolvent`).
 
-**Global existence.** The field is only locally Lipschitz. The storage of a solution grows at most
-at a rate that the forcing and the feedback at the state `0` give, which bounds every solution on
-`[0, T]` and rules out escape in finite time
+**Global existence.** The field is only locally Lipschitz. The storage `V` of a solution
+obeys `V' ≤ V + C` on `[0, T]`, where `C` comes from the forcing and the feedback at the state
+`0`. This bounds every solution on `[0, T]` and rules out escape in finite time
 (`Cslib.ForMathlib.exists_hasDerivWithinAt_Ici_of_bounded`).
 
 **The steady state.** `A` is invertible, so the constant solutions reduce to one scalar equation
@@ -186,12 +188,12 @@ end IsRegularLaw
 
 namespace LTISystem
 
-variable {n : Type*} [Fintype n] [DecidableEq n] {S : LTISystem n (Fin 1) (Fin 1)}
-  {P : Matrix n n ℝ} {α : ℝ} {g : ℝ → ℝ → ℝ}
+variable {n : Type*} [Fintype n] {S : LTISystem n (Fin 1) (Fin 1)}
+  {P : Matrix n n ℝ} {g : ℝ → ℝ → ℝ}
 
 /-- The direct feedthrough of a system with a positive-real certificate is a resistance. -/
-theorem feedthrough_nonneg_of_positiveReal
-    (hM : (-positiveRealMatrix { S with A := S.A + α • 1 } P).PosSemidef) : 0 ≤ S.D 0 0 := by
+theorem feedthrough_nonneg_of_positiveReal (hM : (-positiveRealMatrix S P).PosSemidef) :
+    0 ≤ S.D 0 0 := by
   have := storage_rate_le_of_positiveReal hM 0 (fun _ => 1)
   simpa [mulVec, dotProduct] using this
 
@@ -202,147 +204,102 @@ private def field (S : LTISystem n (Fin 1) (Fin 1)) (G : ℝ → ℝ → ℝ) (f
 
 variable {f : ℝ → n → ℝ} {e : ℝ → ℝ}
 
-omit [DecidableEq n] in
 private theorem continuousOn_field (hg : IsRegularLaw g) (hf : ContinuousOn f (Ici 0))
     (he : ContinuousOn e (Ici 0)) (x : n → ℝ) : ContinuousOn (field S g f e · x) (Ici 0) := by
   have h := hg.continuousOn_apply (he.sub (continuousOn_const (c := (S.C *ᵥ x) 0)))
   exact (continuousOn_const.add ((continuous_const.matrix_mulVec continuous_id).comp_continuousOn
     (continuousOn_pi.2 fun _ => h))).add hf
 
-omit [DecidableEq n] in
 private theorem lipschitz_field (hg : IsRegularLaw g) (he : ContinuousOn e (Ici 0)) (R : ℝ) :
     ∃ K : ℝ≥0, ∀ t ∈ Icc 0 R, LipschitzOnWith K (field S g f e t) (closedBall 0 R) := by
   obtain ⟨E, hE⟩ := isCompact_Icc.exists_bound_of_continuousOn
     (he.mono (Icc_subset_Ici_self (a := R) (b := 0)))
   let LA := S.A.mulVecLin.toContinuousLinearMap
-  let LB := S.B.mulVecLin.toContinuousLinearMap
-  let LC := S.C.mulVecLin.toContinuousLinearMap
-  set R' := max R (E + ‖LC‖ * R)
-  obtain ⟨K, hK⟩ := hg.lipschitz R'
-  refine ⟨‖LA‖₊ + ‖LB‖₊ * (K * ‖LC‖₊), fun t ht => LipschitzOnWith.of_dist_le_mul
-    fun x hx y hy => ?_⟩
-  have hmem {x : n → ℝ} (hx : x ∈ closedBall 0 R) : e t - (S.C *ᵥ x) 0 ∈ Icc (-R') R' := by
-    refine abs_le.1 (le_trans ?_ (le_max_right _ _))
-    have h₁ : |(S.C *ᵥ x) 0| ≤ ‖LC‖ * R := (norm_le_pi_norm (S.C *ᵥ x) 0).trans
-      ((LC.le_opNorm x).trans (mul_le_mul_of_nonneg_left (mem_closedBall_zero_iff.1 hx)
-        (norm_nonneg _)))
-    exact (abs_sub _ _).trans (add_le_add (hE t ht) h₁)
-  have hw := (hK t ⟨ht.1, ht.2.trans (le_max_left _ _)⟩).dist_le_mul _ (hmem hx) _ (hmem hy)
-  have hC : dist (e t - (S.C *ᵥ x) 0) (e t - (S.C *ᵥ y) 0) ≤ ‖LC‖ * dist x y := by
-    rw [dist_sub_left]
-    exact (dist_le_pi_dist (S.C *ᵥ x) (S.C *ᵥ y) 0).trans (LC.lipschitzWith.dist_le_mul x y)
-  have hB := LB.lipschitzWith.dist_le_mul (fun _ => g t (e t - (S.C *ᵥ x) 0))
-    (fun _ => g t (e t - (S.C *ᵥ y) 0))
-  rw [dist_pi_const] at hB
-  simp only [field, dist_add_right]
-  refine (dist_add_add_le _ _ _ _).trans ?_
-  push_cast [coe_nnNorm]
-  rw [add_mul]
-  refine add_le_add (LA.lipschitzWith.dist_le_mul x y) (hB.trans ?_)
-  rw [mul_assoc]
-  refine mul_le_mul_of_nonneg_left ?_ (norm_nonneg _)
-  rw [mul_assoc]
-  exact hw.trans (mul_le_mul_of_nonneg_left hC K.coe_nonneg)
+  let LB := S.B.mulVecLin.toContinuousLinearMap.comp (.pi fun _ => .id ℝ ℝ)
+  let LC := (ContinuousLinearMap.proj 0).comp S.C.mulVecLin.toContinuousLinearMap
+  obtain ⟨K, hK⟩ := hg.lipschitz (max R (E + ‖LC‖ * R))
+  refine ⟨_, fun t ht => (LA.lipschitzWith.lipschitzOnWith.add
+    (LB.lipschitzWith.comp_lipschitzOnWith ((hK t ⟨ht.1, ht.2.trans (le_max_left _ _)⟩).comp
+      ((LipschitzWith.const (e t)).sub LC.lipschitzWith).lipschitzOnWith fun x hx => ?_))).add
+        (LipschitzWith.const (f t)).lipschitzOnWith⟩
+  exact abs_le.1 (((abs_sub _ _).trans (add_le_add (hE t ht)
+    (LC.le_opNorm_of_le (mem_closedBall_zero_iff.1 hx)))).trans (le_max_right _ _))
 
-/-- The storage of a solution of the loop grows at most at the rate that the input and the
-offset alone would give: with `w₀` the feedback at the state `0` and `h = B w₀ + f`,
-`V' ≤ hᵀ P h / (2 α)`. -/
-private theorem storage_rate_le (hg : IsRegularLaw g) (hP : P.PosDef) (hα : 0 < α)
-    (hM : (-positiveRealMatrix { S with A := S.A + α • 1 } P).PosSemidef) {t : ℝ} (ht : 0 ≤ t)
+/-- With `w₀` the feedback at the state `0` and `h = B w₀ + f`, the storage `V = xᵀ P x` of a
+solution of the loop obeys `V' ≤ V + hᵀ P h`. -/
+private theorem storage_rate_le (hg : IsRegularLaw g) (hP : P.PosSemidef)
+    (hM : (-positiveRealMatrix S P).PosSemidef) {t : ℝ} (ht : 0 ≤ t)
     (x f : n → ℝ) (e w w₀ : ℝ) (hw : w = g t (e - (S.C *ᵥ x) 0 - S.D 0 0 * w))
     (hw₀ : w₀ = g t (e - S.D 0 0 * w₀)) :
     (S.A *ᵥ x + S.B *ᵥ (fun _ => w) + f) ⬝ᵥ P *ᵥ x +
         x ⬝ᵥ P *ᵥ (S.A *ᵥ x + S.B *ᵥ (fun _ => w) + f) ≤
-      (2 * α)⁻¹ * ((S.B *ᵥ (fun _ => w₀) + f) ⬝ᵥ P *ᵥ (S.B *ᵥ (fun _ => w₀) + f)) := by
+      x ⬝ᵥ P *ᵥ x + (S.B *ᵥ (fun _ => w₀) + f) ⬝ᵥ P *ᵥ (S.B *ᵥ (fun _ => w₀) + f) := by
   set h := S.B *ᵥ (fun _ => w₀) + f
   have hsplit : S.A *ᵥ x + S.B *ᵥ (fun _ => w) + f =
       S.A *ᵥ x + S.B *ᵥ (fun _ => w - w₀) + h := by
-    have : (fun _ : Fin 1 => w) = (fun _ => w - w₀) + fun _ => w₀ := by ext; simp
-    rw [this, mulVec_add]
+    rw [show (fun _ : Fin 1 => w - w₀) = (fun _ => w) - fun _ => w₀ from rfl, mulVec_sub]
     simp only [h]
     abel
   have h₁ := storage_rate_le_of_positiveReal hM x (fun _ => w - w₀)
   have h₂ : (w - w₀) * ((S.C *ᵥ x) 0 + S.D 0 0 * (w - w₀)) ≤ 0 := by
     rcases le_total (e - (S.C *ᵥ x) 0 - S.D 0 0 * w) (e - S.D 0 0 * w₀) with hv | hv
-    · have := hg.monotone t ht hv
+    all_goals
+      have := hg.monotone t ht hv
       rw [← hw, ← hw₀] at this
-      exact mul_nonpos_of_nonpos_of_nonneg (by linarith) (by linarith)
-    · have := hg.monotone t ht hv
-      rw [← hw, ← hw₀] at this
-      exact mul_nonpos_of_nonneg_of_nonpos (by linarith) (by linarith)
-  have hsymm : h ⬝ᵥ P *ᵥ x = x ⬝ᵥ P *ᵥ h := by
-    rw [← dotProduct_transpose_mulVec, ← conjTranspose_eq_transpose_of_trivial,
-      hP.isHermitian.eq]
-  have h₃ := hP.posSemidef.dotProduct_mulVec_nonneg ((2 * α) • x - h)
-  have h₄ := mul_nonneg (inv_nonneg.2 (by positivity : (0 : ℝ) ≤ 2 * α)) h₃
-  simp only [star_trivial, mulVec_sub, mulVec_smul, dotProduct_sub, sub_dotProduct,
-    smul_dotProduct, dotProduct_smul, smul_eq_mul, hsymm] at h₄
-  rw [show ∀ a b c : ℝ, (2 * α)⁻¹ * (2 * α * (2 * α * a - b) - (2 * α * b - c)) =
-    2 * α * a - 2 * b + (2 * α)⁻¹ * c from fun a b c => by field_simp; ring] at h₄
-  have h₅ : ((fun _ => w - w₀) : Fin 1 → ℝ) ⬝ᵥ (S.C *ᵥ x + S.D *ᵥ fun _ => w - w₀) ≤ 0 := by
+      nlinarith
+  have h₃ : ((fun _ => w - w₀) : Fin 1 → ℝ) ⬝ᵥ (S.C *ᵥ x + S.D *ᵥ fun _ => w - w₀) ≤ 0 := by
     simpa [dotProduct, mulVec] using h₂
+  have h₄ := hP.dotProduct_mulVec_nonneg (x - h)
   rw [hsplit]
-  simp only [add_mulVec, smul_mulVec, one_mulVec, add_right_comm _ (α • x), add_dotProduct,
-    mulVec_add, mulVec_smul, dotProduct_add, smul_dotProduct, dotProduct_smul, smul_eq_mul, hsymm]
-    at h₁ h₅ ⊢
+  simp only [star_trivial, mulVec_sub, mulVec_add, dotProduct_sub, sub_dotProduct,
+    dotProduct_add, add_dotProduct] at h₁ h₃ h₄ ⊢
   linarith
 
-omit [DecidableEq n] in
-/-- A positive definite form bounds the greatest coordinate. -/
-private theorem exists_pos_mul_norm_sq_le (hP : P.PosDef) :
-    ∃ m > 0, ∀ y : n → ℝ, m * ‖y‖ ^ 2 ≤ y ⬝ᵥ P *ᵥ y := by
-  classical
-  obtain ⟨m, hm, h⟩ := exists_pos_mul_norm_sq_le_inner_apply (P := toEuclideanCLM (𝕜 := ℝ) P)
-    fun y hy => by
-      rw [inner_toEuclideanCLM]
-      exact hP.dotProduct_mulVec_pos (by simpa using hy)
-  refine ⟨m, hm, fun y => le_trans (mul_le_mul_of_nonneg_left ?_ hm.le)
-    ((h (WithLp.toLp 2 y)).trans_eq (inner_toEuclideanCLM P _ _))⟩
-  exact pow_le_pow_left₀ (norm_nonneg _) ((pi_norm_le_iff_of_nonneg (norm_nonneg _)).2
-    fun i => PiLp.norm_apply_le (WithLp.toLp 2 y) i) 2
-
 /-- **Existence for systems with a monotone feedback.** Let `S` have one input and one output, and
-let the positive-real matrix of `S` with `A + α`, `α > 0`, be negative semidefinite for some
-`P ≻ 0`. For a regular law `g`, a forcing `f` and an offset `e` continuous on `[0, ∞)`, the loop
-`x' = A x + B w + f t`, `w = g t (e t - (C x + D w))` has a solution on `[0, ∞)` from every start,
-with `w` continuous. -/
-theorem exists_isSolution_monotoneFeedback (hg : IsRegularLaw g) (hP : P.PosDef) (hα : 0 < α)
-    (hM : (-positiveRealMatrix { S with A := S.A + α • 1 } P).PosSemidef)
+let its positive-real matrix be negative semidefinite for some `P ≻ 0`. For a regular law `g`, a
+forcing `f` and an offset `e` continuous on `[0, ∞)`, the loop `x' = A x + B w + f t`,
+`w = g t (e t - (C x + D w))` has a solution on `[0, ∞)` from every start, with `w` continuous. -/
+theorem exists_isSolution_monotoneFeedback (hg : IsRegularLaw g) (hP : P.PosDef)
+    (hM : (-positiveRealMatrix S P).PosSemidef)
     (hf : ContinuousOn f (Ici 0)) (he : ContinuousOn e (Ici 0)) (x₀ : n → ℝ) :
     ∃ (x : ℝ → n → ℝ) (w : ℝ → ℝ), x 0 = x₀ ∧ ContinuousOn w (Ici 0) ∧
       ∀ t ≥ 0, HasDerivWithinAt x (S.A *ᵥ x t + S.B *ᵥ (fun _ => w t) + f t) (Ici 0) t ∧
         w t = g t (e t - (S.C *ᵥ x t + S.D *ᵥ fun _ => w t) 0) := by
   obtain ⟨G, hG, hGg⟩ := hg.exists_resolvent (feedthrough_nonneg_of_positiveReal hM)
-  obtain ⟨m, hm, hmP⟩ := exists_pos_mul_norm_sq_le hP
+  obtain ⟨m, hm, hmP⟩ := exists_pos_forall_mul_sq_norm_le (f := fun y => y ⬝ᵥ P *ᵥ y)
+    (by fun_prop) (fun c y => by simp [mulVec_smul]; ring)
+    (fun y hy => by simpa using hP.dotProduct_mulVec_pos hy)
   let h t := S.B *ᵥ (fun _ => G t (e t)) + f t
-  have hh : ContinuousOn (fun t => (2 * α)⁻¹ * (h t ⬝ᵥ P *ᵥ h t)) (Ici 0) := by
+  have hh : ContinuousOn (fun t => h t ⬝ᵥ P *ᵥ h t) (Ici 0) := by
     have : ContinuousOn h (Ici 0) := ((continuous_const.matrix_mulVec
       continuous_id).comp_continuousOn (continuousOn_pi.2 fun _ => hG.continuousOn_apply he)).add hf
-    exact continuousOn_const.mul (ContinuousOn.dotProduct this
-      ((continuous_const.matrix_mulVec continuous_id).comp_continuousOn this))
+    exact ContinuousOn.dotProduct this
+      ((continuous_const.matrix_mulVec continuous_id).comp_continuousOn this)
   obtain ⟨x, hx₀, hx⟩ := exists_hasDerivWithinAt_Ici_of_bounded (x₀ := x₀)
     (continuousOn_field (S := S) hG hf he) (lipschitz_field (S := S) (f := f) hG he) fun T => by
       obtain ⟨C, hC⟩ := isCompact_Icc.exists_bound_of_continuousOn
         (hh.mono (Icc_subset_Ici_self (a := T) (b := 0)))
-      refine ⟨Real.sqrt ((x₀ ⬝ᵥ P *ᵥ x₀ + C * T) / m), fun s hs x hx₀ hx => ?_⟩
-      have hCs : 0 ≤ C := (norm_nonneg _).trans (hC s hs)
+      refine ⟨Real.sqrt (Real.exp T * (x₀ ⬝ᵥ P *ᵥ x₀ + C) / m), fun s hs x hx₀ hx => ?_⟩
+      have hC₀ : 0 ≤ C := (norm_nonneg _).trans (hC s hs)
+      have hd t (ht : t ∈ Icc 0 s) := ((Real.hasDerivAt_exp (-t)).comp t
+        (hasDerivAt_neg t)).hasDerivWithinAt.fun_mul
+          ((hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt (P := P) (hx t ht)).add_const C)
       have hV := antitoneOn_of_hasDerivWithinAt_nonpos (convex_Icc 0 s)
-        (f := fun t => x t ⬝ᵥ P *ᵥ x t - C * t)
-        (fun t ht => ((hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt (P := P)
-          (hx t ht)).fun_sub ((hasDerivWithinAt_id t _).const_mul C)).continuousWithinAt)
-        (fun t ht => ((hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt (P := P)
-          (hx t (interior_subset ht))).fun_sub ((hasDerivWithinAt_id t _).const_mul C)).mono
-            interior_subset)
+        (fun t ht => (hd t ht).continuousWithinAt)
+        (fun t ht => (hd t (interior_subset ht)).mono interior_subset)
         (fun t ht => by
           have ht := interior_subset ht
-          have h₁ := storage_rate_le hg hP hα hM ht.1 (x t) (f t) (e t) _ _
+          have h₁ := storage_rate_le hg hP.posSemidef hM ht.1 (x t) (f t) (e t) _ _
             (hGg t ht.1 (e t - (S.C *ᵥ x t) 0)) (hGg t ht.1 (e t))
           have h₂ := (le_abs_self _).trans (hC t ⟨ht.1, ht.2.trans hs.2⟩)
-          simp only [field, mul_one] at h₁ h₂ ⊢
-          linarith) (left_mem_Icc.2 hs.1) (right_mem_Icc.2 hs.1) hs.1
-      simp only [hx₀, mul_zero, sub_zero] at hV
+          simp only [field, Function.comp_apply] at h₁ h₂ ⊢
+          nlinarith [Real.exp_pos (-t)]) (left_mem_Icc.2 hs.1) (right_mem_Icc.2 hs.1) hs.1
+      simp only [hx₀, Function.comp_apply, neg_zero, Real.exp_zero, one_mul, Real.exp_neg] at hV
+      rw [inv_mul_le_iff₀ (Real.exp_pos s)] at hV
       refine Real.le_sqrt_of_sq_le ((le_div_iff₀' hm).2 ((hmP _).trans ?_))
-      linarith [mul_le_mul_of_nonneg_left hs.2 hCs]
+      have := hP.posSemidef.dotProduct_mulVec_nonneg x₀
+      rw [star_trivial] at this
+      linarith [mul_le_mul_of_nonneg_right (Real.exp_le_exp.2 hs.2) (add_nonneg this hC₀)]
   refine ⟨x, fun t => G t (e t - (S.C *ᵥ x t) 0), hx₀, hG.continuousOn_apply (he.sub ?_),
     fun t ht => ⟨hx t ht, ?_⟩⟩
   · exact (continuous_apply 0).comp_continuousOn ((continuous_const.matrix_mulVec
@@ -351,11 +308,12 @@ theorem exists_isSolution_monotoneFeedback (hg : IsRegularLaw g) (hP : P.PosDef)
     simp only [Pi.add_apply, mulVec, dotProduct, Fin.sum_univ_one]
     ring
 
-/-- **The steady state of a system with a monotone feedback.** Under the certificate of
-`exists_isSolution_monotoneFeedback`, for a continuous nondecreasing `g` the constant solutions of
-`x' = A x + B w + f`, `w = g (e - (C x + D w))` exist for every constant `f` and `e`. -/
-theorem exists_steady_monotoneFeedback {g : ℝ → ℝ} (hg : Monotone g) (hc : Continuous g)
-    (hP : P.PosDef) (hα : 0 < α)
+/-- **The steady state of a system with a monotone feedback.** Let the positive-real matrix of `S`
+with `A + α`, `α > 0`, be negative semidefinite for some `P ≻ 0`. For a continuous nondecreasing
+`g`, a constant solution of `x' = A x + B w + f`, `w = g (e - (C x + D w))` exists for every
+constant `f` and `e`. -/
+theorem exists_steady_monotoneFeedback [DecidableEq n] {α : ℝ} {g : ℝ → ℝ} (hg : Monotone g)
+    (hc : Continuous g) (hP : P.PosDef) (hα : 0 < α)
     (hM : (-positiveRealMatrix { S with A := S.A + α • 1 } P).PosSemidef) (f : n → ℝ) (e : ℝ) :
     ∃ (x : n → ℝ) (w : ℝ), S.A *ᵥ x + S.B *ᵥ (fun _ => w) + f = 0 ∧
       w = g (e - (S.C *ᵥ x + S.D *ᵥ fun _ => w) 0) := by
