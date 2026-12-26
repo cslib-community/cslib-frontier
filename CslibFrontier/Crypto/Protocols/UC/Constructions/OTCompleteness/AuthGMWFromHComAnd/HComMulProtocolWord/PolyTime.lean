@@ -11,7 +11,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Ports
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -21,7 +20,8 @@ import CslibFrontier.Tactic.SuppCases
 
 Internal proof-support module consumed by `HComMulProtocolWord.NetPPT` and the downstream strict-PPT
 certificate for `hComMulWordProtocol` (#1212). Defines total `Decoder` codecs for `MulP0WordState`,
-`MulP1WordState`, `HComMulHybridWordState`, and `CheckLoopRes`; proves polynomial-time certificates
+`MulP1WordState`, and `HComMulHybridWordState` (reusing `CheckLoopRes` codecs from
+`HComMulSimWord.Ports`); proves polynomial-time certificates
 for the `HComMulLayout` parameter/slot/linear-opening helpers, `allNat`, `lookupMulReq`, and reply
 extractors; and certifies all six recursive `HComMulProtocol` subroutine loops as uniform strict
 oracle PPT over `hetMultiPartyInterface HComMulSimWord.hcomMulSubPartyPort` via
@@ -42,8 +42,6 @@ interactive Turing machine UC [Canetti2020] is claimed.
   `mulP0WordStateDecoder`, `encMulP1WordState`, `mulP1WordStateDecoder`,
   `encHComMulHybridWordState`, `hcomMulHybridWordStateDecoder`: total framed binary codecs for the
   association-list hybrid states.
-* `Cslib.Crypto.Protocols.UC.HComMulProtoWordInternal.encCheckLoopRes`, `checkLoopResDecoder`,
-  `checkLoopResEquiv`: total binary codec for `CheckLoopRes`.
 * `Cslib.Crypto.Protocols.UC.HComMulProtoWordInternal.mulPartyIface`, `mulLow`: shorthand for
   `hetMultiPartyInterface HComMulSimWord.hcomMulSubPartyPort` and
   `ProbOracleComp.lowerWith mulPartyIface`.
@@ -78,9 +76,6 @@ abbrev encOptAndOut : Option HComAndOutput ↪ List Bool := encSilentOption encH
 
 /-- Silent-option encoding of `Option (OTOutput (List Bool))`. -/
 abbrev encOptOTOut : Option (OTOutput (List Bool)) ↪ List Bool := encSilentOption encOTBitsOutput
-
-/-- Silent-option encoding of `Option (List Bool)`. -/
-abbrev encOptBits : Option (List Bool) ↪ List Bool := encSilentOption encBits
 
 /-- Silent-option encoding of `Option MulSpec`. -/
 abbrev encOptMulSpec : Option MulSpec ↪ List Bool := encSilentOption encMulSpec
@@ -119,12 +114,6 @@ dec_structure encHComMulHybridWordState hcomMulHybridWordStateDecoder :
     HComMulHybridWordState where
   p0 : mulP0WordStateDecoder,
   p1 : mulP1WordStateDecoder
-
-/-- Right-nested sum encoding, total decoder, and sum equivalence for `CheckLoopRes`. -/
-dec_inductive encCheckLoopRes checkLoopResDecoder checkLoopResEquiv : CheckLoopRes where
-  | waiting
-  | passed : Decoder.bits
-  | failed
 
 /-- Imported `Fin 2`-channel word interface of `hComMulHybridWord`. -/
 noncomputable abbrev mulPartyIface : WordInterface MulPartySpec :=
@@ -364,16 +353,6 @@ theorem computable_allNat_with {α : Type} {ea : α ↪ List Bool}
     (ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.range_binary' hk) hf)
     (.const true)).of_enc_eq fun a => congrArg encBool (foldl_and_range (f a) (k a)).symm
 
-/-- `List.all` on a framed `List ℕ` with a captured predicate is polynomial-time. -/
-theorem computable_slotListAll_with {α : Type} {ea : α ↪ List Bool}
-    {l : α → List ℕ} {f : α → ℕ → Bool}
-    (hl : ComputableInPolyTime l ea encSlotList)
-    (hf : ComputableInPolyTime (fun p : α × ℕ => f p.1 p.2) (encProd ea encNat) encBool) :
-    ComputableInPolyTime (fun a => (l a).all (f a)) ea encBool :=
-  (ComputableInPolyTime.bitsFoldlWithInput (· && ·)
-    (ComputableInPolyTime.mapToBitsWithInput hl hf) (.const true)).of_enc_eq fun a => by
-      simp only [List.foldl_map, foldl_and_eq_and_all, Bool.true_and]
-
 /-- `p0XorUWord` is polynomial-time with binary `mId` and unary `K`. -/
 theorem computable_p0XorUWord_with {α : Type} {ea : α ↪ List Bool}
     {p0 : α → MulP0WordState} {mId K : α → ℕ}
@@ -496,12 +475,12 @@ theorem computable_lookupMulReq_with {α : Type} {ea : α ↪ List Bool}
 
 /-- `otOutDelivered` is polynomial-time. -/
 @[fun_prop] theorem computable_otOutDelivered :
-    ComputableInPolyTime otOutDelivered encOptOTOut encOptBits := by
+    ComputableInPolyTime otOutDelivered encOptOTOut (encSilentOption encBits) := by
   have hconv : ComputableInPolyTime (fun o : Option (OTOutput (List Bool)) =>
-      o.map (otOutputEquiv (List Bool))) encOptOTOut (encSilentOption encOptBits) :=
+      o.map (otOutputEquiv (List Bool))) encOptOTOut (encSilentOption (encSilentOption encBits)) :=
     ComputableInPolyTime.of_eq fun o => by rcases o with _ | (_ | _) <;> rfl
   have hget : ComputableInPolyTime (fun o : Option (Option (List Bool)) => o.getD none)
-      (encSilentOption encOptBits) encOptBits := by realize_ppt
+      (encSilentOption (encSilentOption encBits)) (encSilentOption encBits) := by realize_ppt
   exact (hget.comp hconv).of_enc_eq fun o => by rcases o with _ | (_ | _) <;> rfl
 
 /-- `otOutIsAborted` is polynomial-time. -/
@@ -542,60 +521,13 @@ theorem computable_lookupMulReq_with {α : Type} {ea : α ↪ List Bool}
 
 /-! ### Oracle-PPT combinators over `mulPartyIface` -/
 
-/-- Pure polynomial-time return lowered over `mulPartyIface`. -/
-theorem mulOppt_pure {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {lim : α → ℕ} {f : α → β} (hf : ComputableInPolyTime f ea eb) :
-    IsOraclePPTOn ea eb fun a => mulLow (lim a) (pure (f a)) :=
-  (hf.isOraclePPTOn (Operation := Fin 2)).congr fun _ _ _ _ => by
-    rw [mulLow, ProbOracleComp.lowerWith_pure]; rfl
-
-/-- Monadic bind lowered over `mulPartyIface`, keeping the caller input. -/
-theorem mulOppt_bind {α β γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {ec : γ ↪ List Bool} {lim : α → ℕ}
-    {p : α → ProbOracleComp MulPartySpec β} {k : α × β → ProbOracleComp MulPartySpec γ}
-    (hp : IsOraclePPTOn ea eb fun a => mulLow (lim a) (p a))
-    (hk : IsOraclePPTOn (encProd ea eb) ec fun z => mulLow (lim z.1) (k z)) :
-    IsOraclePPTOn ea ec fun a => mulLow (lim a) (p a >>= fun b => k (a, b)) :=
-  (hp.bind_with (second := fun a b => mulLow (lim a) (k (a, b))) hk).congr fun _ _ _ _ => by
-    dsimp only [mulLow]; rw [ProbOracleComp.lowerWith_bind]; rfl
-
-/-- Sequencing lowered over `mulPartyIface` when the first result is discarded. -/
-theorem mulOppt_seq {α β γ : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {ec : γ ↪ List Bool} {lim : α → ℕ}
-    {p : α → ProbOracleComp MulPartySpec β} {k : α → ProbOracleComp MulPartySpec γ}
-    (hp : IsOraclePPTOn ea eb fun a => mulLow (lim a) (p a))
-    (hk : IsOraclePPTOn ea ec fun a => mulLow (lim a) (k a)) :
-    IsOraclePPTOn ea ec fun a => mulLow (lim a) (p a >>= fun _ => k a) :=
-  mulOppt_bind hp (hk.preprocess (ComputableInPolyTime.fst ea eb))
-
-/-- Boolean conditional lowered over `mulPartyIface`. -/
-theorem mulOppt_cond {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
-    {lim : α → ℕ} {cond : α → Bool} {yes no : α → ProbOracleComp MulPartySpec β}
-    (hc : ComputableInPolyTime cond ea encBool)
-    (hy : IsOraclePPTOn ea eb fun a => mulLow (lim a) (yes a))
-    (hn : IsOraclePPTOn ea eb fun a => mulLow (lim a) (no a)) :
-    IsOraclePPTOn ea eb fun a => mulLow (lim a) (if cond a then yes a else no a) :=
-  (IsOraclePPTOn.cond hc hy hn).congr fun a _ _ _ => by cases cond a <;> rfl
-
-/-- Sampling `unifBool` lowered over `mulPartyIface`. -/
-theorem mulOppt_sample_unifBool {α : Type} {ea : α ↪ List Bool} {lim : α → ℕ} :
-    IsOraclePPTOn ea encBool fun a => mulLow (lim a) (ProbOracleComp.sample unifBool) := by
-  have hp : IsPPTOn ea encBool (fun _ => unifBool) :=
-    (isPPTOn_uniform_bool ea).congr fun _ => by rw [ProbComp.eval_uniform, eval_unifBool]
-  exact (hp.isOraclePPTOn (Operation := Fin 2)).congr fun _ _ _ _ => by
-    rw [mulLow, ProbOracleComp.lowerWith_sample]; rfl
-
 /-- Sampling `uniformBits (k a)` lowered over `mulPartyIface` for unary `k`. -/
 theorem mulOppt_sample_uniformBits {α : Type} {ea : α ↪ List Bool}
     {lim k : α → ℕ} (hk : ComputableInPolyTime k ea encUnary) :
     IsOraclePPTOn ea encBits fun a =>
-      mulLow (lim a) (ProbOracleComp.sample (uniformBits (k a))) := by
-  have hp : IsPPTOn ea encBits (fun a => uniformBits (k a)) :=
-    ((isPPTOn_uniform_bool ea).replicate_bool hk).congr fun a => by
-      rw [ProbComp.eval_replicate, ProbComp.eval_uniform, Probability.PMF.pi_uniformOfFintype,
-        BitString.eval_uniformBits, BitString.uniformList]
-  exact (hp.isOraclePPTOn (Operation := Fin 2)).congr fun _ _ _ _ => by
-    rw [mulLow, ProbOracleComp.lowerWith_sample]; rfl
+      mulLow (lim a) (ProbOracleComp.sample (uniformBits (k a))) :=
+  mulPartyIface.isOraclePPTOn_lowerWith_sample
+    (hk.sampleList.congr fun a => by rw [BitString.eval_uniformBits, BitString.eval_sampleList])
 
 private theorem mulLow_query (lim : ℕ) (c : HetSubSessionCall 2 2 HComMulSubIn) :
     mulLow lim (ProbOracleComp.query (spec := MulPartySpec) c) =
@@ -728,9 +660,11 @@ private theorem mulOppt_checkLoop {α : Type} {ea : α ↪ List Bool}
       (p.1, (p.2.1, checkResYs p.2.2))) eP (encProd ea (encProd encUnary encBits)) := by realize_ppt
   have hstep : IsOraclePPTOn eP encCheckLoopRes fun p =>
       mulLow (lim p.1) (checkLoopStep (body p.1) p.2.1 p.2.2) :=
-    (mulOppt_cond (cond := fun p : α × (ℕ × CheckLoopRes) => checkResTag p.2.2 == 1)
+    (mulPartyIface.isOraclePPTOn_lowerWith_cond
+      (c := fun p : α × (ℕ × CheckLoopRes) => checkResTag p.2.2 == 1)
       (by realize_ppt) (hbody.preprocess hprep)
-      (mulOppt_pure ((ComputableInPolyTime.snd _ _).comp (.snd _ _)))).congr
+      (mulPartyIface.isOraclePPTOn_lowerWith_pure
+        ((ComputableInPolyTime.snd _ _).comp (.snd _ _)))).congr
       fun ⟨_, _, prev⟩ _ _ _ => by cases prev <;> rfl
   refine mulOppt_natLoop (.passed []) (fun a => checkLoopStep (body a)) loop h0 hsucc hcount
     hstep 2 fun a t prev v hv => ?_
@@ -764,8 +698,11 @@ theorem mulOppt_commitListLoop {α : Type} {ea : α ↪ List Bool}
   exact mulOppt_unitLoop
     (fun a t => qHComAnd party (.commit (slotFn a t) ((bs a).getD t false)) >>= fun _ => pure ())
     (fun a => commitListLoop party (slotFn a) (bs a)) (fun _ => rfl) (fun _ _ => rfl) hk
-    (mulOppt_seq (mulOppt_qHComAnd (hlim.comp (.fst _ _)) (.const party) hq)
-      (mulOppt_pure (.const ())))
+    (mulPartyIface.isOraclePPTOn_lowerWith_bind
+      (mulOppt_qHComAnd (hlim.comp (.fst _ _)) (.const party) hq)
+      (mulPartyIface.isOraclePPTOn_lowerWith_pure
+        (ea := encProd (encProd ea encUnary) encOptAndOut) (lim := fun z => lim z.1.1)
+        (.const ())))
 
 /-- `pollCommitsLoop` is uniform strict oracle PPT over `mulPartyIface`. -/
 theorem mulOppt_pollCommitsLoop {α : Type} {ea : α ↪ List Bool}
@@ -793,8 +730,11 @@ theorem mulOppt_pollCommitsLoop {α : Type} {ea : α ↪ List Bool}
         pure (out == some (.committed (slotFn a t))))
     (fun a => pollCommitsLoop party (slotFn a))
     (fun _ => rfl) (fun _ _ => rfl) hk
-    (mulOppt_cond (by realize_ppt) (mulOppt_pure (.const false))
-      (mulOppt_bind (mulOppt_qHComAnd (hlim.comp ha) (.const party) hq) (mulOppt_pure hpost)))
+    (mulPartyIface.isOraclePPTOn_lowerWith_cond (by realize_ppt)
+      (mulPartyIface.isOraclePPTOn_lowerWith_pure (.const false))
+      (mulPartyIface.isOraclePPTOn_lowerWith_bind
+        (mulOppt_qHComAnd (hlim.comp ha) (.const party) hq)
+        (mulPartyIface.isOraclePPTOn_lowerWith_pure hpost)))
     0 (fun _ _ acc v _ => by cases acc <;> cases v <;> decide)
 
 /-- `openCheckPairLoop` is uniform strict oracle PPT over `mulPartyIface`. -/
@@ -825,9 +765,14 @@ theorem mulOppt_openCheckPairLoop {α : Type} {ea : α ↪ List Bool}
       let _ ← qHComAnd 0 (.openLin (linA a t e))
       pure ())
     (fun a => openCheckPairLoop (linY a) (linA a) (es a)) (fun _ => rfl) (fun _ _ => rfl) hk
-    (mulOppt_seq (mulOppt_qHComAnd (hlim.comp (.fst _ _)) (.const 0) hqY)
-      (mulOppt_seq (mulOppt_qHComAnd (hlim.comp (.fst _ _)) (.const 0) hqA)
-        (mulOppt_pure (.const ()))))
+    (mulPartyIface.isOraclePPTOn_lowerWith_bind
+      (mulOppt_qHComAnd (hlim.comp (.fst _ _)) (.const 0) hqY)
+      (mulPartyIface.isOraclePPTOn_lowerWith_bind
+        (mulOppt_qHComAnd ((hlim.comp (.fst _ _)).comp (.fst _ _)) (.const 0)
+          (hqA.comp (.fst _ _)))
+        (mulPartyIface.isOraclePPTOn_lowerWith_pure
+          (ea := encProd (encProd (encProd ea encUnary) encOptAndOut) encOptAndOut)
+          (lim := fun z => lim z.1.1.1) (.const ()))))
 
 private def checkRecvCombine (ys : List Bool) (e vt v0 ch : Bool)
     (oy oa : Option HComAndOutput) : CheckLoopRes :=
@@ -928,9 +873,11 @@ theorem mulOppt_checkRecvLoop {α : Type} {ea : α ↪ List Bool}
     (fun a => checkRecvBody (linY a) (linA a) (vShift a) (es a) (vs a) (ch a))
     (fun a => checkRecvLoop (linY a) (linA a) (vShift a) (es a) (vs a) (ch a))
     (fun _ => rfl) (fun a => checkRecvLoop_succ _ _ _ _ _ _) hk
-    (mulOppt_bind (mulOppt_qHComAnd (hlim.comp ha) (.const 1) hqY)
-      (mulOppt_bind (mulOppt_qHComAnd ((hlim.comp ha).comp f1) (.const 1) (hqA.comp f1))
-        (mulOppt_pure hcomb)))
+    (mulPartyIface.isOraclePPTOn_lowerWith_bind
+      (mulOppt_qHComAnd (hlim.comp ha) (.const 1) hqY)
+      (mulPartyIface.isOraclePPTOn_lowerWith_bind
+        (mulOppt_qHComAnd ((hlim.comp ha).comp f1) (.const 1) (hqA.comp f1))
+        (mulPartyIface.isOraclePPTOn_lowerWith_pure hcomb)))
     fun a t ys v hv => ?_
   dsimp only [checkRecvBody] at hv
   supp_cases hv [mulLow, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
@@ -960,7 +907,11 @@ theorem mulOppt_openB2Loop {α : Type} {ea : α ↪ List Bool}
     (fun a t => qHComAnd 1 (.openLin (linB2 (c a) (κ a) (mId a) (j a) t
       ((es a).getD t false) ((ys a).getD t false))) >>= fun _ => pure ())
     (fun a => openB2Loop (c a) (κ a) (mId a) (j a) (es a) (ys a)) (fun _ => rfl) (fun _ _ => rfl) hk
-    (mulOppt_seq (mulOppt_qHComAnd (hlim.comp ha) (.const 1) hq) (mulOppt_pure (.const ())))
+    (mulPartyIface.isOraclePPTOn_lowerWith_bind
+      (mulOppt_qHComAnd (hlim.comp ha) (.const 1) hq)
+      (mulPartyIface.isOraclePPTOn_lowerWith_pure
+        (ea := encProd (encProd ea encUnary) encOptAndOut) (lim := fun z => lim z.1.1)
+        (.const ())))
 
 private def verifyB2Combine (a : Bool) (ob : Option HComAndOutput) : CheckLoopRes :=
   if (andOutOpenedBit ob).isSome then
@@ -1052,8 +1003,9 @@ theorem mulOppt_verifyB2Loop {α : Type} {ea : α ↪ List Bool}
     (fun a => verifyB2Body (c a) (κ a) (mId a) (j a) (R a) (rMasks a) (uMasks a) (es a))
     (fun a => verifyB2Loop (c a) (κ a) (mId a) (j a) (R a) (rMasks a) (uMasks a) (es a))
     (fun _ => rfl) (fun a => verifyB2Loop_succ _ _ _ _ _ _ _ _) hk
-    (mulOppt_bind (mulOppt_qHComAnd (lim := fun p => lim p.1) (by realize_ppt) (.const 0) hq)
-      (mulOppt_pure hpost))
+    (mulPartyIface.isOraclePPTOn_lowerWith_bind
+      (mulOppt_qHComAnd (lim := fun p => lim p.1) (by realize_ppt) (.const 0) hq)
+      (mulPartyIface.isOraclePPTOn_lowerWith_pure hpost))
     fun a t ys v hv => ?_
   dsimp only [verifyB2Body] at hv
   supp_cases hv [mulLow, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
