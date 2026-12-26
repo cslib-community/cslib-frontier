@@ -637,6 +637,28 @@ private theorem sum_le_of_forall_finset_sum_le [Fintype α] [Nonempty α] {C : S
     (List.mem_flatMap.mpr ⟨t, (List.mem_tails _ _).mpr htx, (List.mem_inits _ _).mpr hct⟩)⟩,
     hLC c hc⟩
 
+/-- If `w` is a factor of no word of `C` and `w ++ u ++ w` is a factor of a word of `C∗`, then
+`w ++ u ++ w = s ++ x ++ t` with `s` a prefix of `w`, `x ∈ C∗` and `t` a suffix of `w`. -/
+private theorem exists_decomp_of_thin {C : Set (List α)} {w u : List α}
+    (hw : ∀ v ∈ C, ¬ w <:+: v)
+    (hy : ∃ y : List α, FreeMonoid.ofList y ∈ submonoidOfLanguage C ∧ w ++ u ++ w <:+: y) :
+    ∃ s x t : List α, s <+: w ∧ FreeMonoid.ofList x ∈ submonoidOfLanguage C ∧ t <:+ w ∧
+      w ++ u ++ w = s ++ x ++ t := by
+  obtain ⟨y, hyM, hinf⟩ := hy
+  have hwz : w <+: w ++ u ++ w := (List.prefix_append w u).trans (List.prefix_append _ w)
+  rcases factor_of_submonoid_decomp hyM hinf with ⟨c, hc, hzc⟩ | ⟨s, x, t, hs, hxM, ht, he⟩
+  · exact (hw c hc (hwz.isInfix.trans hzc)).elim
+  refine ⟨s, x, t, ?_, hxM, ?_, he⟩
+  · rcases hs with rfl | ⟨c, hc, hsc⟩
+    · exact List.nil_prefix
+    · exact (List.prefix_or_prefix_of_prefix ⟨x ++ t, by rw [← List.append_assoc, he]⟩
+        hwz).resolve_right fun h => hw c hc (h.isInfix.trans hsc.isInfix)
+  · rcases ht with rfl | ⟨c, hc, htc⟩
+    · exact List.nil_suffix
+    · exact (List.suffix_or_suffix_of_suffix ⟨s ++ x, he.symm⟩
+        (List.suffix_append (w ++ u) w)).resolve_right
+        fun h => hw c hc (h.isInfix.trans htc.isInfix)
+
 /-- **Kraft sum of a complete thin language** [BerstelPerrin1985]: if `C` is complete and thin
 (some word `w` is a factor of no word of `C`) over a finite nonempty alphabet, then finite subsets
 of `C` have Kraft sums arbitrarily close to `1` or above it. Original proof after the classical
@@ -664,21 +686,7 @@ theorem IsCompleteLanguage.exists_lt_sum_of_thin [Fintype α] [Nonempty α] {C :
       (P ×ˢ (W ×ˢ Q)).image fun p => p.1 ++ p.2.1 ++ p.2.2 := fun z hz => by
     obtain ⟨u, hu, rfl⟩ := Finset.mem_image.mp hz
     obtain ⟨m, hm, hum⟩ := Finset.mem_biUnion.mp hu
-    have hwz : w <+: w ++ u ++ w := (List.prefix_append w u).trans (List.prefix_append _ w)
-    obtain ⟨y, hyM, hinf⟩ := hcomp (w ++ u ++ w)
-    rcases factor_of_submonoid_decomp hyM hinf with ⟨c, hc, hzc⟩ | ⟨s, x, t, hs, hxM, ht, he⟩
-    · exact (hw c hc (hwz.isInfix.trans hzc)).elim
-    have hsw : s <+: w := by
-      rcases hs with rfl | ⟨c, hc, hsc⟩
-      · exact List.nil_prefix
-      · exact (List.prefix_or_prefix_of_prefix ⟨x ++ t, by rw [← List.append_assoc, he]⟩
-          hwz).resolve_right fun h => hw c hc (h.isInfix.trans hsc.isInfix)
-    have htw : t <:+ w := by
-      rcases ht with rfl | ⟨c, hc, htc⟩
-      · exact List.nil_suffix
-      · exact (List.suffix_or_suffix_of_suffix ⟨s ++ x, he.symm⟩
-          (List.suffix_append (w ++ u) w)).resolve_right
-          fun h => hw c hc (h.isInfix.trans htc.isInfix)
+    obtain ⟨s, x, t, hsw, hxM, htw, he⟩ := exists_decomp_of_thin hw (hcomp (w ++ u ++ w))
     have hlen := congrArg List.length he
     simp only [List.length_append] at hlen
     exact Finset.mem_image.mpr ⟨(s, x, t), Finset.mk_mem_product
