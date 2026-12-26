@@ -65,6 +65,7 @@ reference distribution `seedLaw : PMF Seed` up to a bounded density factor `seed
      `seq_expected_amortized_ofFn` specialize the interface to a single deterministic abstract state
      `s : D.State` and distribution `ν : PMF (Seed × Data r_ds)` (preventing adaptive correlation
      between `s` and the latent seed `θ` in oblivious-adversary structures).
+     `step_exec_of_fixedSeed` lifts per-seed instruction bounds to this interface.
 
 The sequence theorems charge initialization and subroutine bodies for a fixed operation list.
 `prepare` delivers each operation's arguments by a semantic register replacement; its encoding
@@ -443,6 +444,46 @@ noncomputable abbrev ofFn {stepFn : (s : D.State) → (o : D.Op) → D.State × 
           exact ⟨(D.stepFn _ o).2, hs ▸ D.step_stepFn _ o, hdec, hrep', hmod⟩⟩)
       ν hsingle hseed hsupp fun _ ν_det hv hseed_d hsupp_d =>
         step_exec o ν_det hv hseed_d hsupp_d
+
+/-- Discharge the step obligation of `ofFn` for code that keeps its seed. If the time plus
+potential increase is at most `a * work + b` on each supported input and the expected work
+is at most `k`, the operation can be charged `a * k + b`. The machine state may depend on the
+seed. Only the seed marginal is preserved. -/
+theorem step_exec_of_fixedSeed {Seed : Type} {code : Code B r_ds}
+    {ν : PMF (Seed × Data r_ds)} {cap : Seed → ℝ≥0∞}
+    {post : Seed × Data r_ds → Seed × Data r_ds → Prop}
+    {Φ : Seed × Data r_ds → ℕ} {charge : ℕ}
+    (hseed : ∀ θ, (ν.map Prod.fst) θ ≤ cap θ)
+    (work : Seed × Data r_ds → ℕ) (a b k : ℕ)
+    (hmean : (∑' p, ν p * (work p : ℝ≥0∞)) ≤ k)
+    (hcharge : a * k + b ≤ charge)
+    (hrun : ∀ p ∈ ν.support, ∃ y t, ExecWithin w code p.2 y t ∧ post p (p.1, y) ∧
+      t + Φ (p.1, y) ≤ a * work p + b + Φ p) :
+    ∃ (μ : Seed × Data r_ds → PMF (Seed × Data r_ds)) (T : Seed × Data r_ds → ℝ≥0∞),
+      (∀ p ∈ ν.support, ExecCodeDist w code p.2 ((μ p).map Prod.snd) (T p) ∧
+        ∀ q ∈ (μ p).support, post p q) ∧
+      (∀ θ, ((ν.bind μ).map Prod.fst) θ ≤ cap θ) ∧
+      (∑' p, ν p * (T p + ∑' q, μ p q * (Φ q : ℝ≥0∞))) ≤
+        (charge : ℝ≥0∞) + ∑' p, ν p * (Φ p : ℝ≥0∞) := by
+  obtain ⟨p₀, _⟩ := ν.support_nonempty
+  let : Nonempty (Data r_ds) := ⟨p₀.2⟩
+  choose! y t he hpost hcost using hrun
+  refine ⟨fun p => PMF.pure (p.1, y p), fun p => t p, fun p hp => ?_, ?_, ?_⟩
+  · rw [PMF.pure_map]
+    exact ⟨ExecCodeDist.of_execWithin (he p hp), fun q hq =>
+      (PMF.mem_support_pure_iff _ _).mp hq ▸ hpost p hp⟩
+  · rw [PMF.map_bind]
+    simp only [PMF.pure_map]
+    exact hseed
+  · refine (Probability.PMF.tsum_mul_mono_support ν
+      (g := fun p => (a : ℝ≥0∞) * work p + b + Φ p) ?_).trans ?_
+    · intro p hp
+      rw [Probability.PMF.tsum_pure_mul]
+      dsimp only
+      exact_mod_cast hcost p hp
+    · simp only [mul_add (ν _) _ (↑(Φ _)), tsum_add, Probability.PMF.tsum_mul_affine]
+      refine add_le_add_left ?_ _
+      exact (add_le_add_left (mul_le_mul_right hmean _) _).trans (by exact_mod_cast hcharge)
 
 /-- Push a relational one-operation certificate over the lift `ν.map fun p => ⟨p.1, s, p.2⟩` of a
 `Seed × Data` distribution down to `Seed × Data` when `[D.HasStepFn stepFn]`. On the lift every
