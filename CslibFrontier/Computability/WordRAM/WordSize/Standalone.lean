@@ -161,7 +161,7 @@ theorem RunsBounded.toRuns {B : Basis} {r w L n : ℕ} {p : Program B r} {s t : 
 
 /-- Enlarge the memory-access bound `L₁ ≤ L₂`. -/
 theorem RunsBounded.mono_bound {B : Basis} {r w L₁ L₂ n : ℕ} {p : Program B r} {s t : State r}
-    (h : RunsBounded w L₁ p s t n) (hL : L₁ ≤ L₂) : RunsBounded w L₂ p s t n :=
+    (hL : L₁ ≤ L₂) (h : RunsBounded w L₁ p s t n) : RunsBounded w L₂ p s t n :=
   h.map id fun _ _ hs => ⟨hs.1, fun o ho => (hs.2 o ho).mono hL⟩
 
 /-- Forget the memory-access bound on `ExecutesBounded`. -/

@@ -36,8 +36,9 @@ The definitions are those of [Hunsberger2016][Hunsberger2016]: Definition 4 (`ST
 `STNU.WellFormed`), 5 (`STNU.IsSituation`), 8 and 9 (`STNU.IsViable`), 10 (`STNU.history`), 11
 (`STNU.IsDynamic`), 12 (`STNU.IsDynamicallyControllable`) and 24 (`STNU.HasEdge`), Table 1
 (`STNU.Rule`), and Definitions 25 (`STNU.Transforms`), 27 (`STNU.IsSemiReducible`) and 28
-(`STNU.HasSRNLoop`). `STNU.IsSemiReducibleLength` is the shortest length in Lemma 12, and
-`STNU.IsSemiReducibleDistance` the matrix of Definition 40. They differ as follows.
+(`STNU.HasSRNLoop`). `STNU.IsSemiReducibleLength` holds for the lengths of semi-reducible paths,
+of which Lemma 12 takes the least, and `STNU.IsSemiReducibleDistance` for the matrix of Definition
+40. They differ as follows.
 
 * Times and bounds lie in a linearly ordered commutative group instead of the reals.
 * The bounds of a link may be equal, where the source has `x < y`.

@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ConstraintTightening.Program
-public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Rows
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -21,8 +20,7 @@ and stacks in `σ`. There is one lemma for each kind of write.
 @[expose] public section
 namespace Cslib.Algorithms.WordRAM.ConstraintTightening
 open Cslib.DataStructure Cslib.WordRAM Cslib.WordRAM.Realization
-open Cslib.Algorithms.WordRAM.BellmanFord (encodeDist encodeDist_top encodeDist_coe)
-open EntryRemoval (HT rd cl foldLoop Bd Room cadd_eq cle_eq fit_add)
+open Cslib.Algorithms.WordRAM.BellmanFord (encodeDist)
 open Cslib.ForMathlib.Nat
 
 variable {n m : ℕ}
