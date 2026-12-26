@@ -18,6 +18,7 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.ExtremeDurations
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.QuickRemoval
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseChecker
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseClosure
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseReduction
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.Checker
@@ -684,4 +685,21 @@ register_result "cairo-hunsberger-rizzi-upper-case-reduction" where
     completeness fails without it. The soundness of the rules does not need it. The equivalence \
     combines completeness (Theorem 1) with soundness (Propositions 1 to 3). The proof of \
     completeness constructs a strategy, where the source transforms a semi-reducible negative \
-    loop. The source's algorithm and its running time are not covered."
+    loop. The entry cairo-hunsberger-rizzi-checker has the source's algorithm."
+
+register_result "cairo-hunsberger-rizzi-checker" where
+  title := "An algorithm that decides the dynamic controllability of simple temporal networks with \
+    uncertainty by reducing away upper-case edges (after Cairo, Hunsberger and Rizzi 2018)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoHunsbergerRizzi2018, theorem := "Algorithm 1", locator := "Section 3" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.reductionCheck_iff
+  ]
+  scope := "Correctness of the answers, for the hypotheses of the entry \
+    cairo-hunsberger-rizzi-upper-case-reduction, with numbered time-points and links. The \
+    program corrects the printed pseudocode, whose search for a link starts from the lower-case \
+    edge of that link too, and whose repair of the potential does not stop when there is a \
+    negative loop; the module docstring lists the differences. The nearest time-point is \
+    found by looking at all of them. The source's running time is not covered."
