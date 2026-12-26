@@ -224,8 +224,10 @@ register_result "imbe-error-correction" where
     authoring fleet, not human review), in a context separate from the code review, checked the \
     definitions and the entry at commit cf4bb6e954 against the standard: both generator \
     matrices, all 144 entries of Annex H, equations (84) to (94), and a simulation written from \
-    the standard. The later commits change imports, comments, examples and this note. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/22984#issuecomment-8102153976"
+    the standard. The agent fable-source-checker-168 checked the later change of the vectors to \
+    one structure at commit 9e09f249ee. Records: \
+    https://github.com/cslib-community/cslib-frontier/pull/22984#issuecomment-8102153976 and \
+    https://github.com/cslib-community/cslib-frontier/pull/23002#issuecomment-8103515377"
 
 register_result "imbe-frame" where
   title := "The Project 25 IMBE decoder finds the quantizer values of a transmitted frame"
@@ -251,3 +253,10 @@ register_result "imbe-frame" where
     symbols, the decoder finds the number of harmonics and all the bits of the values except \
     those in the last vector, which has no protection. The estimate of the number of errors, the \
     repetition of frames and the encryption are not included."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-168 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions and the entry at commit 9e09f249ee against the standard, by reading each step \
+    and by a simulation of the whole path written from the standard; the bit counts of the \
+    values were taken from the library. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23002#issuecomment-8103515377"
