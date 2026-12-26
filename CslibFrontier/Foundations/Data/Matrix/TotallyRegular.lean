@@ -139,6 +139,21 @@ theorem IsTotallyRegular.eq_zero_of_mulVec_eq_zero [Fintype n] [NoZeroDivisors R
     (Subtype.val_injective.comp r.injective) Subtype.val_injective) hzero
   exact funext fun j => if hj : j ∈ cols then by simpa using congrFun hvc ⟨j, hj⟩ else hv j hj
 
+/-- Multiplying rows and columns by nonzero factors preserves total regularity. -/
+theorem _root_.Cslib.ForMathlib.Matrix.IsTotallyRegular.row_column_scale [NoZeroDivisors R]
+    (hA : A.IsTotallyRegular)
+    {a : m → R} {b : n → R} (ha : ∀ i, a i ≠ 0) (hb : ∀ j, b j ≠ 0) :
+    (Matrix.of fun i j => a i * (b j * A i j)).IsTotallyRegular := by
+  intro k f g hf hg
+  have hDet := hA k f g hf hg
+  let _ : Nontrivial R := nontrivial_of_ne _ _ hDet
+  let B : Matrix (Fin k) (Fin k) R := of fun i j => b (g j) * (A.submatrix f g) i j
+  change (Matrix.of fun i j => a (f i) * B i j).det ≠ 0
+  rw [det_mul_column, show B.det = (∏ j, b (g j)) * (A.submatrix f g).det from
+    det_mul_row (fun j => b (g j)) (A.submatrix f g)]
+  exact mul_ne_zero (Finset.prod_ne_zero_iff.mpr fun i _ => ha (f i))
+    (mul_ne_zero (Finset.prod_ne_zero_iff.mpr fun j _ => hb (g j)) hDet)
+
 end CommRing
 
 /-! ### Cauchy matrices -/
@@ -192,6 +207,22 @@ matrix. -/
 theorem isTotallyRegular_cauchy {x : m → F} {y : n → F} (hx : Function.Injective x)
     (hy : Function.Injective y) (hxy : ∀ i j, x i ≠ y j) : (cauchy x y).IsTotallyRegular :=
   fun _ r c hr hc => det_cauchy_ne_zero (hx.comp hr) (hy.comp hc) fun i j => hxy (r i) (c j)
+
+/-- Every square submatrix of a scaled Cauchy matrix is nonsingular
+[Roth2006], Problem 5.9(2). -/
+theorem _root_.Cslib.ForMathlib.Matrix.isTotallyRegular_scaled_cauchy
+    {x : m → F} {y : n → F} (hx : Function.Injective x)
+    (hy : Function.Injective y) (hxy : ∀ i j, x i ≠ y j)
+    {s : m → F} {t : n → F} (hs : ∀ i, s i ≠ 0) (ht : ∀ j, t j ≠ 0) :
+    (Matrix.of fun i j => t j / (s i * (y j - x i))).IsTotallyRegular := by
+  have hC := isTotallyRegular_cauchy (x := fun i => -x i) (y := fun j => -y j)
+    (neg_injective.comp hx) (neg_injective.comp hy) (fun i j h => hxy i j (neg_injective h))
+  convert Cslib.ForMathlib.Matrix.IsTotallyRegular.row_column_scale hC
+    (a := fun i => (s i)⁻¹) (fun i => inv_ne_zero (hs i)) ht using 1
+  ext i j
+  simp only [of_apply, cauchy_apply, neg_sub_neg, div_eq_mul_inv]
+  rw [_root_.mul_inv_rev]
+  ac_rfl
 
 variable (F) in
 /-- The explicit `N × N` Cauchy matrix `A i j = 1 / (i - (N + j))`, with nodes `0, ..., N - 1`
