@@ -25,7 +25,8 @@ Checked boundary witnesses verifying that:
 * nonpositive sample budgets (`N = 0`, `N = -1`) give `vstatTol = ⊤` rather than collapsing
   `VSTAT` / `MVSTAT` to an exact zero-error oracle, accept wrong answers, and prevent any algorithm
   from distinguishing disjoint distributions, whereas positive budgets reject wrong answers and
-  admit a 1-query distinguisher.
+  admit a 1-query distinguisher (including a reply-dependent `ProbOracleComp` `MVSTAT` witness
+  realizing infinitely many distinct acceptance probabilities across valid oracles).
 -/
 
 set_option linter.privateModule false
@@ -384,7 +385,7 @@ example :
 
 /-- At `t = 0` and `t = -1`, `MVSTAT(t, 2)` accepts an arbitrarily wrong response vector and
 admits the constant-zero oracle for both `PMF.pure false` and `PMF.pure true`, so no randomized
-`DetMVStatAlg` can distinguish them, whereas `t = 1` rejects the wrong vector. -/
+`MVStatAlgorithm` can distinguish them, whereas `t = 1` rejects the wrong vector. -/
 example :
     let h : Bool → Fin 2 := fun b => if b then 1 else 0
     MVStatValid 0 2 (PMF.pure false) h {univ} (fun _ => 5) ∧
@@ -400,26 +401,118 @@ example :
   simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul] at hle
   norm_num at hle
 
-/-- No randomized `DetMVStatAlg` can distinguish `PMF.pure false` from `PMF.pure true` against
-`MVSTAT(t, 2)` for `t ≤ 0` (including `t = 0` and `t = -1`). -/
-example {q : ℕ} {Ω : Type*} [Fintype Ω] (μ : PMF Ω) (A : Ω → DetMVStatAlg Bool 2 q)
-    {t : ℝ} (ht : t ≤ 0)
-    (href : ∀ O, IsValidMVStatOracle t 2 (PMF.pure false) O →
-      (2 / 3 : ℝ) ≤ ∑ ω : Ω, if (A ω).run O = false then (μ ω).toReal else 0)
+/-- No randomized adaptive `MVStatAlgorithm` can distinguish `PMF.pure false` from `PMF.pure true`
+against `MVSTAT(t, 2)` for `t ≤ 0` (including `t = 0` and `t = -1`). -/
+example (A : MVStatAlgorithm Bool 2) {t : ℝ} (ht : t ≤ 0)
+    (href : ∀ O, IsValidMVStatOracle t 2 (PMF.pure false) O → acceptProbMVStat O A ≤ 1 / 3)
     (hplanted : ∀ O, IsValidMVStatOracle t 2 (PMF.pure true) O →
-      (2 / 3 : ℝ) ≤ ∑ ω : Ω, if (A ω).run O = true then (μ ω).toReal else 0) :
+      (2 / 3 : ℝ) ≤ acceptProbMVStat O A) :
     False := by
   let O0 : (Bool → Fin 2) → Finset (Finset (Fin 2)) → (Fin 2 → ℝ) := fun _ _ _ => 0
   have hvalid (D : PMF Bool) : IsValidMVStatOracle t 2 D O0 := fun _ _ _ _ => by
     rw [vstatTol_of_nonpos ht]
     exact le_top
-  have h1 := href O0 (hvalid (PMF.pure false))
-  have h2 := hplanted O0 (hvalid (PMF.pure true))
-  have hsum :
-      (∑ ω : Ω, if (A ω).run O0 = true then (μ ω).toReal else 0) +
-      (∑ ω : Ω, if (A ω).run O0 = false then (μ ω).toReal else 0) = 1 := by
-    rw [← Finset.sum_add_distrib, ← PMF.sum_toReal_mul_const μ 1]
-    exact Finset.sum_congr rfl fun ω _ => by cases (A ω).run O0 <;> simp
-  linarith
+  linarith [href O0 (hvalid (PMF.pure false)), hplanted O0 (hvalid (PMF.pure true))]
+
+/-- Query for the reply-dependent `MVSTAT(4, 2)` witness. -/
+private def boolBitQuery : MVStatQuery Bool 2 :=
+  ⟨fun b => if b then 1 else 0, {{1}}⟩
+
+/-- Adaptive `1`-query `ProbOracleComp` algorithm that draws a uniform sample over
+`Fin (⌊1 / v 1⌋₊ + 4)` whose range depends on the oracle reply `v 1`. -/
+private noncomputable def replyDependentMVStatAlg : MVStatAlgorithm Bool 2 :=
+  Cslib.OracleComp.query (Sum.inr boolBitQuery) >>= fun v =>
+    if 2 / 3 < v 1 then pure true
+    else if v 1 ≤ 0 then pure false
+    else Cslib.OracleComp.query (Sum.inl (Nat.floor (1 / v 1) + 3)) >>= fun r =>
+      pure (decide (r.val = 0))
+
+/-- Evaluation of the reply-dependent uniform draw branch in `replyDependentMVStatAlg`. -/
+private theorem acceptProbMVStat_replyBranch
+    (O : (Bool → Fin 2) → Finset (Finset (Fin 2)) → (Fin 2 → ℝ)) (k : ℕ) :
+    acceptProbMVStat O
+        (Cslib.OracleComp.query (Sum.inl (k + 3)) >>= fun r => pure (decide (r.val = 0))) =
+      1 / ((k : ℝ) + 4) := by
+  rw [acceptProbMVStat_unif_bind]
+  simp_rw [acceptProbMVStat_pure]
+  have hsum : ∑ r : Fin (k + 3 + 1), (if decide (r.val = 0) = true then (1 : ℝ) else 0) = 1 :=
+    (Finset.sum_eq_single (0 : Fin (k + 3 + 1)) (fun r _ hr => by simp [Fin.val_ne_zero_iff.mpr hr])
+      (fun h => absurd (mem_univ _) h)).trans (by simp)
+  rw [hsum]
+  push_cast
+  ring
+
+/-- `replyDependentMVStatAlg` makes at most `1` oracle query and distinguishes `PMF.pure false`
+from `PMF.pure true` against every valid `MVSTAT(4, 2)` oracle. -/
+example :
+    replyDependentMVStatAlg.IsQueryBounded 1 ∧
+    (∀ O, IsValidMVStatOracle 4 2 (PMF.pure false) O →
+      acceptProbMVStat O replyDependentMVStatAlg ≤ 1 / 3) ∧
+    (∀ O, IsValidMVStatOracle 4 2 (PMF.pure true) O →
+      (2 / 3 : ℝ) ≤ acceptProbMVStat O replyDependentMVStatAlg) := by
+  refine ⟨?_, fun O hO => ?_, fun O hO => ?_⟩
+  · dsimp only [replyDependentMVStatAlg]
+    refine .liftBind (Sum.inr boolBitQuery) _ 0 fun v => ?_
+    split_ifs
+    · exact .pure true 0
+    · exact .pure false 0
+    · exact .liftBind (Sum.inl _) _ 0 fun r => .pure _ 0
+  · have hle := (ofReal_le_vstatTol_iff.mp
+      (hO boolBitQuery.func boolBitQuery.subsets {1} (mem_singleton_self _))) (by norm_num)
+    have hprobF : mvstatProb 2 (PMF.pure false) boolBitQuery.func {1} = 0 := by
+      simp [mvstatProb, boolBitQuery]
+    rw [hprobF, sum_singleton] at hle
+    norm_num at hle
+    dsimp only [replyDependentMVStatAlg]
+    rw [acceptProbMVStat_query_bind, ite_eq_right (by linarith [(abs_le.mp hle).2])]
+    split_ifs
+    · rw [acceptProbMVStat_pure]
+      norm_num
+    · rw [acceptProbMVStat_replyBranch]
+      exact one_div_le_one_div_of_le (by norm_num)
+        (by linarith [Nat.cast_nonneg (α := ℝ) ⌊1 / O boolBitQuery.func boolBitQuery.subsets 1⌋₊])
+  · have hle := (ofReal_le_vstatTol_iff.mp
+      (hO boolBitQuery.func boolBitQuery.subsets {1} (mem_singleton_self _))) (by norm_num)
+    have hprobT : mvstatProb 2 (PMF.pure true) boolBitQuery.func {1} = 1 := by
+      simp [mvstatProb, boolBitQuery]
+    rw [hprobT, sum_singleton] at hle
+    norm_num at hle
+    dsimp only [replyDependentMVStatAlg]
+    rw [acceptProbMVStat_query_bind, ite_eq_left (by linarith [(abs_le.mp hle).1]),
+      acceptProbMVStat_pure]
+    norm_num
+
+/-- Across valid `MVSTAT(4, 2)` oracles for `PMF.pure false`, `replyDependentMVStatAlg` realizes
+infinitely many distinct acceptance probabilities `1 / (m + 4)` (`m ≥ 4`), strictly separating
+`ProbOracleComp` from any finitely supported mixture of deterministic decision trees. -/
+example (m : ℕ) (hm : 4 ≤ m) :
+    ∃ O, IsValidMVStatOracle 4 2 (PMF.pure false) O ∧
+      acceptProbMVStat O replyDependentMVStatAlg = 1 / ((m : ℝ) + 4) := by
+  classical
+  let Om : (Bool → Fin 2) → Finset (Finset (Fin 2)) → (Fin 2 → ℝ) := fun h _ =>
+    if h = boolBitQuery.func then fun ℓ => if ℓ = 1 then 1 / (m : ℝ) else 1 - 1 / (m : ℝ)
+    else fun ℓ => mvstatProb 2 (PMF.pure false) h {ℓ}
+  have hmpos : (0 : ℝ) < (m : ℝ) := by positivity
+  have hminv : (m : ℝ)⁻¹ ≤ 4⁻¹ := inv_anti₀ (by norm_num) (by exact_mod_cast hm)
+  refine ⟨Om, fun h 𝒮 => ?_, ?_⟩
+  · dsimp only [Om]
+    split_ifs with hh
+    · subst hh
+      intro Z _
+      rw [ofReal_le_vstatTol_iff]
+      refine fun _ => le_trans ?_ (le_max_left _ _)
+      have hprobZ : mvstatProb 2 (PMF.pure false) boolBitQuery.func Z =
+          if (0 : Fin 2) ∈ Z then 1 else 0 := by
+        simp [mvstatProb, boolBitQuery]
+      rw [hprobZ, ← univ_inter Z, ← Finset.sum_ite_mem univ Z, Fin.sum_univ_two]
+      by_cases h0 : (0 : Fin 2) ∈ Z <;> by_cases h1 : (1 : Fin 2) ∈ Z <;>
+        simp [h0, h1] <;> linarith
+    · exact mvstatValid_self 4 2 (PMF.pure false) h 𝒮
+  · dsimp only [replyDependentMVStatAlg]
+    rw [acceptProbMVStat_query_bind,
+      show Om boolBitQuery.func boolBitQuery.subsets 1 = 1 / (m : ℝ) by simp [Om],
+      ite_eq_right (by rw [one_div]; linarith),
+      ite_eq_right (not_le.mpr (one_div_pos.mpr hmpos)),
+      one_div_one_div, Nat.floor_natCast, acceptProbMVStat_replyBranch]
 
 end CslibFrontierTests.StatisticalQueryDistributional

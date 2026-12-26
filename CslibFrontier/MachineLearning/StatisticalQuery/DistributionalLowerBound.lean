@@ -46,10 +46,16 @@ and proves the adaptive randomized `1-MSTAT(L)` query-complexity lower bound
   `VSTAT`, and §7.2 (Theorems 7.3 and 7.6) gives the multivalued `MVSTAT` and `1-MSTAT` lower
   bounds. The Lean theorems formalize finite-domain decision versions with explicit constants
   rather than the asymptotic source statements.
-* **Oracle quantification**: `oneMStat_query_lower_bound_of_statDim` evaluates randomized
-  `1-MSTAT` decision trees via `DetOneMStatAlg.acceptProb D`, where the sampling law on each query
-  is determined directly by the distribution `D` rather than quantifying over external answer
-  functions.
+* **Oracle quantification and randomness**:
+  - `mvstat_query_lower_bound_of_statDim` (re-exported from `Distributional.MVStat`) quantifies
+    over randomized adaptive `MVStatAlgorithm X L` programs (`ProbOracleComp (MVStatSpec X L) Bool`
+    with private finite-uniform sampling `unifFin` and a structural query budget `IsQueryBounded q`)
+    and universally over all valid deterministic `MVSTAT(t, L)` answer functions `O`
+    (`IsValidMVStatOracle`).
+  - `oneMStat_query_lower_bound_of_statDim` evaluates finitely supported mixtures of deterministic
+    `1-MSTAT` decision trees via `DetOneMStatAlg.acceptProb D`, where the sampling law on each query
+    is determined directly by the distribution `D` rather than quantifying over external answer
+    functions.
 -/
 
 public section
