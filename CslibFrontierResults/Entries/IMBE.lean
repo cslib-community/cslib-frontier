@@ -218,3 +218,10 @@ register_result "imbe-error-correction" where
     missing bit of the received list is read as zero. The decoder of each code searches for the \
     nearest codeword; the standard does not fix a method. The estimate of the number of errors, \
     the repetition of frames and the encryption are not included."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-166 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions and the entry at commit cf4bb6e954 against the standard: both generator \
+    matrices, all 144 entries of Annex H, equations (84) to (94), and a simulation written from \
+    the standard. The later commits change imports, comments, examples and this note. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/22984#issuecomment-8102153976"
