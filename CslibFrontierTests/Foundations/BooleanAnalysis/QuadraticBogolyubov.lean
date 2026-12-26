@@ -11,6 +11,8 @@ public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Addi
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.Bogolyubov
 public import CslibFrontier.Foundations.BooleanAnalysis.QuadraticBogolyubov.U3Inverse
 
+import CslibFrontier.Foundations.Analysis.Fourier.GowersProperties
+
 /-!
 # Tests for `QuadraticBogolyubov`
 
@@ -20,12 +22,15 @@ Strict `module` client checks verifying:
   7-point quadratic self-correction (`quad_seven_point_recovery`), and 3-vertex sumset recovery
   (`cube_three_vertices_sum`);
 * non-vacuous theorem instantiations on dense half-spaces `A_n = {x ∈ 𝔽₂ⁿ : x₀ = 0}` above each
-  theorem's quantitative dimension threshold for `regularisation_step` (verifying sub-variety
-  carrier and direction inclusion), `robust_linear_bogolyubov` (`n = 34`, retaining `finrank ≥ 2`),
-  `u3_inverse_f2`, `PureQuadraticFactor.local_koopman_von_neumann_f2_exp` (retaining `quadCount`,
-  `finrank ≥ 2`, `U³`-uniformity `≤ 1 / 4`, plus a negative witness that the trivial factor has
-  `U³`-norm `1 / 2 > 1 / 4`), and `quadratic_bogolyubov_f2_exp` (retaining complexity and
-  `4 ≤ |W|`).
+  theorem's quantitative dimension threshold for `robust_linear_bogolyubov` (`n = 34`, retaining
+  `finrank ≥ 2`), `PureQuadraticFactor.local_koopman_von_neumann_f2_exp` (retaining `quadCount`,
+  `finrank ≥ 2`, `U³`-uniformity `≤ 1 / 4`, plus the negative witness `trivial_factor_halfSpace_u3`
+  showing that the trivial factor has `U³`-norm `1 / 2 > 1 / 4`), and `quadratic_bogolyubov_f2_exp`
+  (retaining complexity and `4 ≤ |W|`);
+* concrete finite-dimensional instantiations of `u3_inverse_f2` on the two-variable quadratic phase
+  `(-1)^{x₀ x₁}` on `𝔽₂²` (`concrete_u3_inverse_instantiation`), and of `regularisation_step`
+  regularising `varAnd2` against the disjoint singleton `{![1, 1]}`
+  (`regularisation_step_subset_witness`, verifying sub-variety carrier and direction inclusion).
 -/
 
 public section
@@ -169,35 +174,17 @@ theorem trivial_factor_halfSpace_u3 (n : ℕ) [NeZero n] :
         simp [halfSpace, hv]
       simp only [indicatorC, hnot, ite_false, hv1, zmod2SignC_one]
       norm_num
-  have hderiv : ∀ (h : Fin 3 → B₀.dir) (v : B₀.dir), iterMulDeriv h f v = (1 / 2 : ℂ) ^ 8 := by
-    intro h v
-    rw [hf_eq, iterMulDeriv_mul]
-    have hc : iterMulDeriv h (fun _ : B₀.dir => (1 / 2 : ℂ)) v = (1 / 2 : ℂ) ^ 8 := by
-      simp only [iterMulDeriv_succ, iterMulDeriv_zero, mulDeriv_apply, map_mul, map_div₀,
-        map_one, map_ofNat]
-      ring
-    have hs : iterMulDeriv h (fun y : B₀.dir => zmod2SignC (y.val 0)) v = 1 := by
-      have h1_idx : (Fin.succ (0 : Fin 2) : Fin 3) = 1 := rfl
-      have h2_idx : ((Fin.succ (0 : Fin 1)).succ : Fin 3) = 2 := rfl
-      simp only [iterMulDeriv_succ, iterMulDeriv_zero, mulDeriv_apply, zmod2SignC_conj,
-        ← zmod2SignC_add, h1_idx, h2_idx, Submodule.coe_add, Pi.add_apply]
-      rw [← zmod2SignC_zero]
-      congr 1
-      have h2 : (2 : ZMod 2) = 0 := by decide
-      linear_combination
-        (4 * v.val 0 + 2 * (h 0).val 0 + 2 * (h 1).val 0 + 2 * (h 2).val 0) * h2
-    rw [hc, hs, mul_one]
-  have hpow : gowersNormPow 3 f = (1 / 2 : ℂ) ^ 8 := by
-    rw [gowersNormPow_eq]
-    simp_rw [hderiv]
-    simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-      nsmul_eq_mul, Nat.cast_pow]
-    have hcard : (Fintype.card B₀.dir : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-    field_simp
+  let χ : AddChar B₀.dir ℂ :=
+    { toFun := fun v => zmod2SignC (v.val 0)
+      map_zero_eq_one' := zmod2SignC_zero
+      map_add_eq_mul' := fun x y => zmod2SignC_add (x.val 0) (y.val 0) }
   have hu3 : gowersNorm 3 f = 1 / 2 := by
-    rw [gowersNorm_eq, hpow, norm_pow, norm_div, norm_one, Complex.norm_ofNat,
-      ← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
-    norm_num
+    calc gowersNorm 3 f
+        = gowersNorm 3 (fun v : B₀.dir => (1 / 2 : ℂ) * χ v) := congrArg (gowersNorm 3) hf_eq
+      _ = gowersNorm 3 (fun _ : B₀.dir => (1 / 2 : ℂ)) :=
+            gowersNorm_mul_addChar (by decide) (fun _ => (1 / 2 : ℂ)) χ
+      _ = ‖(1 / 2 : ℂ)‖ := gowersNorm_const 3 (1 / 2 : ℂ)
+      _ = 1 / 2 := by norm_num
   exact ⟨hu3, by linarith⟩
 
 /-- Non-degenerate instantiations of `robust_linear_bogolyubov` (`n = 34`),
