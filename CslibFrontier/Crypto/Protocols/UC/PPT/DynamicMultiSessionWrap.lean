@@ -35,8 +35,6 @@ closure for `absorbDynHybrid`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.PPTCertificate.dynHybridWrap_growth`: explicit additive state-growth
-  equation for `PPTCertificate.dynHybridWrap`.
 * `Cslib.Crypto.Protocols.UC.Machine.IsReplyBounded.dynHybridWrap`: reply-bound preservation for
   `dynHybridWrap`.
 * `Cslib.Crypto.Protocols.UC.DynHybridProtocol.IsPPT.absorbDynHybrid`: absorbing a reply-bounded

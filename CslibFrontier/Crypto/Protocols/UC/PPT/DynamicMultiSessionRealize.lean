@@ -54,12 +54,14 @@ to Canetti's interactive Turing machine UC composition theorem ([Canetti2020], T
 claimed; unresolved scope is tracked under `#1212`, `#5293`, and `#11047`.
 
 * **Profile restrictions (not unrestricted `Computational.Realizes`):** `dynComposeSource`
-  restricts adversaries to `SteadyAdversaryAdmissible` (providing the state-independent
-  per-activation `WordInterface.requestCost` bound needed to certify
-  `compSim (dynHybridSimWord S) A`; unresolved scope tracked under `#5293`) plus `PolyBounded`, and
-  restricts testers to `Computational.AdversaryCap` plus `PolyBounded`. Accordingly, the
-  asymptotic theorems conclude `Computational.EmulatesOn` rather than unrestricted
-  `Computational.Realizes` over `Computational.Profile.all`.
+  restricts strict-PPT adversaries to `AdversaryRequestCostBounded` (providing the
+  state-independent, untruncated-reply-independent per-activation `WordInterface.requestCost` bound
+  needed to certify `compSim (dynHybridSimWord S) A`, without requiring
+  `SteadyAdversaryAdmissible.steady`, so stateful reply-retaining adversaries are admitted;
+  unresolved scope tracked under `#5293`) plus `PolyBounded`, and restricts testers to
+  `Computational.AdversaryCap` plus `PolyBounded`. Accordingly, the asymptotic theorems conclude
+  `Computational.EmulatesOn` rather than unrestricted `Computational.Realizes` over
+  `Computational.Profile.all`.
 * **Target reply caps (`#10521`):** `dynComposeTarget` carries `Computational.AdversaryCap` and
   tester `PolyBounded`, not `Computational.ProtocolCap` / `Computational.ExecCap`. When both `ρ`
   and `φ` are globally `Machine.IsReplyBounded`, `composeDyn_emulatesOn_execCut` and
@@ -113,11 +115,10 @@ claimed; unresolved scope is tracked under `#1212`, `#5293`, and `#11047`.
   `Cslib.Crypto.Protocols.UC.composeDynWord_emulatesOn`,
   `Cslib.Crypto.Protocols.UC.composeDynWord_emulatesOn_of_uniform`: exact `EmulatesOn` transfer and
   composition theorems for the word-state protocol `composeDynWord`.
-* `Cslib.Crypto.Protocols.UC.composeDyn_emulatesOn_trans`,
-  `Cslib.Crypto.Protocols.UC.composeDynWord_emulatesOn_trans`,
+* `Cslib.Crypto.Protocols.UC.composeDynWord_emulatesOn_trans`,
   `Cslib.Crypto.Protocols.UC.composeDyn_emulatesOn_execCut`,
-  `Cslib.Crypto.Protocols.UC.composeDynWord_emulatesOn_execCut`: transitive hybrid replacement and
-  `Computational.Profile.execCut` target refinement.
+  `Cslib.Crypto.Protocols.UC.composeDynWord_emulatesOn_execCut`: transitive word-state hybrid
+  replacement and `Computational.Profile.execCut` target refinement.
 
 ## References
 
@@ -269,8 +270,9 @@ section Profiles
 variable {SID : Type} {encSID : SID ↪ List Bool} {n : ℕ}
   {In Out NetQ NetR SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ AdvQ AdvR : Type}
 
-/-- Asymptotic source `Computational.Profile` for strict-PPT dynamic-SID composition: adversaries
-are `SteadyAdversaryAdmissible` (on `dynOuterNetPort`) and polynomially call-bounded; testers carry
+/-- Asymptotic source `Computational.Profile` for strict-PPT dynamic-SID composition: strict-PPT
+adversaries satisfy `AdversaryRequestCostBounded` (on `dynOuterNetPort`, without requiring
+`SteadyAdversaryAdmissible.steady`) and are polynomially call-bounded; testers carry
 `Computational.AdversaryCap` and are polynomially call-bounded. -/
 @[expose] noncomputable def dynComposeSource (dSID : Decoder encSID)
     (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
@@ -281,7 +283,7 @@ are `SteadyAdversaryAdmissible` (on `dynOuterNetPort`) and polynomially call-bou
       (NetR ⊕ RoutedNetR SubOut NR₁) AdvQ AdvR where
   network := dynOuterNetPort dSID party net subParty nq₁
   adversary A :=
-    SteadyAdversaryAdmissible (dynOuterNetPort dSID party net subParty nq₁) control A ∧
+    AdversaryRequestCostBounded (dynOuterNetPort dSID party net subParty nq₁) control A ∧
       ∃ pA, A.PolyBounded pA
   tester A C Z :=
     Computational.AdversaryCap party (dynOuterNetPort dSID party net subParty nq₁) control A C Z ∧
@@ -302,7 +304,9 @@ refinement when `ρ` and `φ` are globally reply-bounded). -/
     party control).andTester (fun _ _ Z => ∃ pZ, Z.PolyBounded pZ)
 
 /-- `RuntimeBudget`-indexed concrete source profile for dynamic-SID composition at a fixed
-adversary call-budget schedule `qA` and outer execution reply-cap floor `minCap`. -/
+adversary call-budget schedule `qA` and outer execution reply-cap floor `minCap`, admitting
+strict-PPT adversaries satisfying `AdversaryRequestCostBounded` (without requiring
+`SteadyAdversaryAdmissible.steady`). -/
 @[expose] noncomputable def dynComposeRuntimeSource (dSID : Decoder encSID)
     (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (nq₁ : WordPort NQ₁ NR₁)
@@ -313,7 +317,7 @@ adversary call-budget schedule `qA` and outer execution reply-cap floor `minCap`
   Computational.ConcreteProfile.ofRuntime party control
     { network := dynOuterNetPort dSID party net subParty nq₁
       adversary := fun A =>
-        SteadyAdversaryAdmissible (dynOuterNetPort dSID party net subParty nq₁) control A ∧
+        AdversaryRequestCostBounded (dynOuterNetPort dSID party net subParty nq₁) control A ∧
           ∀ κ C, (A κ C).IsBounded (qA κ)
       tester := fun _ _ _ => True }
     minCap
@@ -337,7 +341,7 @@ theorem dynComposeSource_eligible_dummy (dSID : Decoder encSID)
     (subParty : WordPort (Fin n × SubIn) (Option SubOut)) (nq₁ : WordPort NQ₁ NR₁) :
     let outer := dynOuterNetPort dSID party net subParty nq₁
     (dynComposeSource dSID party net subParty nq₁ outer).Eligible outer (dummyAdversary n _ _) :=
-  ⟨Adversary.isPPT_dummyAdversary n _, steadyAdversaryAdmissible_dummy n _,
+  ⟨Adversary.isPPT_dummyAdversary n _, (steadyAdversaryAdmissible_dummy n _).requestCostBounded,
     1, dummyAdversary_polyBounded n _ _⟩
 
 /-- Every strict-PPT, polynomially call-bounded environment is admitted by `dynComposeSource`
@@ -496,7 +500,8 @@ private theorem concreteWitness_runtime_of_ind
     (hS : S.IsPPT (WordPort.sum subParty nq₂) (WordPort.sum subParty nq₁))
     (hSR : Machine.IsReplyBounded S (WordInterface.net (WordPort.sum subParty nq₂))
       (WordInterface.net (WordPort.sum subParty nq₁)))
-    (hA : SteadyAdversaryAdmissible (dynOuterNetPort dSID party net subParty nq₁) control A)
+    (hA : A.IsPPT (dynOuterNetPort dSID party net subParty nq₁) control)
+    (hAcost : AdversaryRequestCostBounded (dynOuterNetPort dSID party net subParty nq₁) control A)
     (hmin : ∀ κ, minCap₂ κ ≤ minCap₁ κ)
     (hInd : Game.IndistinguishableWithin (ucGame (composeDyn ρ π) A)
       (ucGame (composeDyn ρ φ) (compSim (dynHybridSim S) A)) ucWithinCalls ε)
@@ -514,7 +519,7 @@ private theorem concreteWitness_runtime_of_ind
     intro κ qZ test htest
     simpa only [ucGame, exec_compSim_dynHybridSimWord] using hInd κ qZ test htest
   exact Computational.ConcreteWitness.of_ucWithinCalls_runtime hIndW
-    ⟨isPPT_compSim_dynHybridSimWord dSID party net hS hSR hA, trivial⟩
+    ⟨isPPT_compSim_dynHybridSimWord dSID party net hS hSR hA hAcost, trivial⟩
     (fun κ _ _ _ _ _ hcap _ => ⟨trivial, (hmin κ).trans hcap⟩)
     (fun κ C _ _ => hbdReal κ C) (fun κ C _ _ => hbdIdeal κ C)
 
@@ -545,7 +550,7 @@ theorem composeDyn_concreteWitness_runtime
       (fun κ b =>
         let r := ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) (qA κ)) (qρ κ)
         ((r + 1 : ℕ) : ℝ≥0) * ε κ (dynSessionHopBound r (qπ κ) (qφ κ) (qS κ))) :=
-  concreteWitness_runtime_of_ind dSID hS hSR hA.2.1 hmin
+  concreteWitness_runtime_of_ind dSID hS hSR hA.1 hA.2.1 hmin
     (indistinguishableWithin_composeDyn A hρ hπ hφ hS_q hA.2.2 hsingle) hbdReal hbdIdeal
 
 /-- `RuntimeBudget` concrete dynamic-SID emulation from a call-bounded `ucWithinCalls`
@@ -610,7 +615,7 @@ theorem composeDyn_concreteWitness_runtime_of_uniform
     advantage_composeDyn_le_of_uniform hstat test.corrupted test.env κ
       (ucAbsorbBound qZ (qρ κ)) test.aux
       (isQueryBounded_absorbDynHybrid_concrete test.corrupted (hρ κ test.corrupted) hZ)
-  exact concreteWitness_runtime_of_ind dSID hS hSR hA.2.1 hmin
+  exact concreteWitness_runtime_of_ind dSID hS hSR hA.1 hA.2.1 hmin
     (compSim_indistinguishableWithin_of_dummy hDum A hA.2.2) hbdReal hbdIdeal
 
 /-- `RuntimeBudget` concrete dynamic-SID emulation from an unconditional (uniform statistical)
@@ -679,9 +684,9 @@ private theorem lift_dummyWitness_dyn
       (dynComposeSource dSID party net subParty nq₁ control)
       (dynComposeTarget dSID party net subParty nq₂ control)
       X F A (compSim (dynHybridSimWord S) A) := by
-  rcases hA with ⟨hAppt, hAsteady, pA, hAq⟩
+  rcases hA with ⟨hAppt, hAcost, pA, hAq⟩
   refine hdum.of_dummy
-    ⟨isPPT_compSim_dynHybridSimWord dSID party net hS hSR hAsteady, trivial⟩
+    ⟨isPPT_compSim_dynHybridSimWord dSID party net hS hSR hAppt hAcost, trivial⟩
     (fun C Z ⟨hZ, hcapA, pZ, hZq⟩ =>
       dynComposeSource_tests_dummy dSID party net subParty nq₁ C
         (hZ.absorbAdversary_of_reachable hAppt C hcapA)
@@ -843,26 +848,6 @@ theorem composeDyn_emulatesOn_of_uniform (dSID : Decoder encSID)
         (absorbDynHybrid_polyBounded C hρ_q hZ_q κ z)
   exact fun A hA => ⟨compSim (dynHybridSimWord S) A, lift_dummyWitness_dyn dSID hS hSR hdum hA⟩
 
-private theorem emulatesOn_congr_exec {N₁ R₁ N₂ R₂ : Type}
-    {p : Computational.Profile n In Out N₁ R₁ AdvQ AdvR}
-    {t : Computational.Profile n In Out N₂ R₂ AdvQ AdvR}
-    {X₁ X₂ : Protocol n In Out N₁ R₁} {F₁ F₂ : Protocol n In Out N₂ R₂}
-    (hX : ∀ (A : ExecAdversary n In Out N₁ R₁ AdvQ AdvR) C
-      (Z : Environment n In Out AdvQ AdvR) κ z, exec X₁ A C Z κ z = exec X₂ A C Z κ z)
-    (hF : ∀ (S : ExecAdversary n In Out N₂ R₂ AdvQ AdvR) C
-      (Z : Environment n In Out AdvQ AdvR) κ z, exec F₁ S C Z κ z = exec F₂ S C Z κ z) :
-    Computational.EmulatesOn party control p t X₁ F₁ ↔
-      Computational.EmulatesOn party control p t X₂ F₂ := by
-  have hX' : ∀ (A : ExecAdversary n In Out N₁ R₁ AdvQ AdvR) C
-      (Z : Environment n In Out AdvQ AdvR), exec X₁ A C Z = exec X₂ A C Z := fun A C Z =>
-    funext fun κ => funext fun z => hX A C Z κ z
-  have hF' : ∀ (S : ExecAdversary n In Out N₂ R₂ AdvQ AdvR) C
-      (Z : Environment n In Out AdvQ AdvR), exec F₁ S C Z = exec F₂ S C Z := fun S C Z =>
-    funext fun κ => funext fun z => hF S C Z κ z
-  constructor <;> intro h A hA <;> obtain ⟨S, w⟩ := h A hA
-  · exact ⟨S, w.eligible, w.carry, fun C Z hz => by rw [← hX', ← hF']; exact w.close C Z hz⟩
-  · exact ⟨S, w.eligible, w.carry, fun C Z hz => by rw [hX', hF']; exact w.close C Z hz⟩
-
 /-- Exact `Computational.EmulatesOn` equivalence between `composeDynWord` and `composeDyn` on any
 fixed profile pair `(p, t)`. -/
 theorem emulatesOn_composeDynWord_iff
@@ -874,7 +859,7 @@ theorem emulatesOn_composeDynWord_iff
     (π : Protocol n SubIn SubOut NQ₁ NR₁) (φ : Protocol n SubIn SubOut NQ₂ NR₂) :
     Computational.EmulatesOn party control p t (composeDynWord ρ π) (composeDynWord ρ φ) ↔
       Computational.EmulatesOn party control p t (composeDyn ρ π) (composeDyn ρ φ) :=
-  emulatesOn_congr_exec (exec_composeDynWord ρ π) (exec_composeDynWord ρ φ)
+  Computational.emulatesOn_congr_exec (exec_composeDynWord ρ π) (exec_composeDynWord ρ φ)
 
 /-- Word-state strict-PPT dynamic-SID composition (`Computational.EmulatesOn`) for
 `composeDynWord ρ π` emulating `composeDynWord ρ φ`. -/
@@ -927,39 +912,6 @@ theorem composeDynWord_emulatesOn_of_uniform (dSID : Decoder encSID)
   (emulatesOn_composeDynWord_iff ρ π φ).mpr
     (composeDyn_emulatesOn_of_uniform dSID party net control hρ_q hε hS hSR hstat)
 
-/-- Transitive dynamic-SID hybrid replacement for `composeDyn`: chains `composeDyn_emulatesOn` with
-an outer emulation `composeDyn ρ φ` → `G` over `dynComposeTarget`. -/
-theorem composeDyn_emulatesOn_trans {GQ GR : Type} (dSID : Decoder encSID)
-    {u : Computational.Profile n In Out GQ GR AdvQ AdvR}
-    {G : Protocol n In Out GQ GR}
-    {pρ : Polynomial ℕ} (hρ_q : ρ.PolyBounded pρ)
-    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
-      encBits (encFinite (Fin n)))
-    (hsubParty : ComputableInPolyTime (fun w => (subParty.queryDecoder.decode w).1)
-      encBits (encFinite (Fin n)))
-    (hρ : ρ.IsPPT dSID party net subParty)
-    (hρR : Machine.IsReplyBounded ρ (WordInterface.net (WordPort.dynParty dSID subParty))
-      (WordInterface.protocol party net))
-    (hπ : π.IsPPT subParty nq₁)
-    (hπR : Machine.IsReplyBounded π WordInterface.empty (WordInterface.protocol subParty nq₁))
-    (hS : S.IsPPT (WordPort.sum subParty nq₂) (WordPort.sum subParty nq₁))
-    (hSR : Machine.IsReplyBounded S (WordInterface.net (WordPort.sum subParty nq₂))
-      (WordInterface.net (WordPort.sum subParty nq₁)))
-    (hφS : ∀ C, SSP.Package.IsPPT (fun κ => execMachine φ S κ C)
-      WordInterface.empty (WordInterface.exec subParty (WordPort.sum subParty nq₁)))
-    (hφSR : ∀ C, SSP.Package.IsReplyBounded (fun κ => execMachine φ S κ C)
-      WordInterface.empty (WordInterface.exec subParty (WordPort.sum subParty nq₁)))
-    (hsingle : ∀ C (D : Environment n SubIn SubOut
-        (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)),
-      D.IsPPT subParty (WordPort.sum subParty nq₁) →
-      Computational.Close (exec π (dummyAdversary n _ _) C D) (exec φ S C D))
-    (hρG : Computational.EmulatesOn party control
-      (dynComposeTarget dSID party net subParty nq₂ control) u (composeDyn ρ φ) G) :
-    Computational.EmulatesOn party control
-      (dynComposeSource dSID party net subParty nq₁ control) u (composeDyn ρ π) G :=
-  (composeDyn_emulatesOn dSID control hρ_q hparty hsubParty hρ hρR hπ hπR hS hSR hφS hφSR
-    hsingle).trans hρG
-
 /-- Transitive dynamic-SID hybrid replacement for the word-state protocol `composeDynWord ρ π`
 against any target protocol `G` (including `F.toProtocol`), chaining any emulation into
 `composeDyn ρ φ` (computational or uniform-statistical) with `composeDyn ρ φ` → `G`. -/
@@ -973,7 +925,8 @@ theorem composeDynWord_emulatesOn_trans {GQ GR : Type}
     (hstep : Computational.EmulatesOn party control p t (composeDyn ρ π) (composeDyn ρ φ))
     (hρG : Computational.EmulatesOn party control t u (composeDyn ρ φ) G) :
     Computational.EmulatesOn party control p u (composeDynWord ρ π) G :=
-  (emulatesOn_congr_exec (exec_composeDynWord ρ π) (fun _ _ _ _ _ => rfl)).mpr (hstep.trans hρG)
+  (Computational.emulatesOn_congr_exec (exec_composeDynWord ρ π)
+    (fun _ _ _ _ _ => rfl)).mpr (hstep.trans hρG)
 
 omit [DecidableEq SID] in
 private theorem emulatesOn_to_execCut {N₁ R₁ : Type} (dSID : Decoder encSID)
