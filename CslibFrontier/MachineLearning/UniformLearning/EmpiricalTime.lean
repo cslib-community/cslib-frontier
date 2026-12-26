@@ -30,9 +30,16 @@ For known batch size m, the number of negative summands r encodes the
 rational estimate (m - 2r) / m. A streaming machine emits one marker for
 each negative summand, then counts the markers in linear time.
 
+## Main definitions
+
+* `coefficientBatch` pairs the mask with the labeled examples.
+* `coefficientTally` counts the negative products and `tallyMean` decodes that count.
+* `tallyTime` is the clock for a streaming pass with a polynomial cost per record.
+
 ## Main results
 
 * `computableInO_coefficientTally` gives a time bound linear in the batch size.
+* `tallyTime_estimationBudget_le` gives the logarithmic dependence on inverse failure probability.
 * `coefficientTally_failure_le` gives the corresponding confidence guarantee.
 
 ## References
@@ -77,12 +84,13 @@ theorem tallyMean_coefficientTally (S : Finset (Fin n)) (e : LabeledSample (BitS
   (encCoefficientBatch p).length + (p.2.length + 1) *
     (p.1.length + listMax (fun a => (encProd encBits encBool a).length) p.2 + 1) ^ d
 
-/-- A single deterministic multitape machine writes the tally in unary. -/
-theorem computableInO_coefficientTally :
-    ∃ d, ComputableInOWithOutput coefficientTally encCoefficientBatch encUnary
-      (tallyTime d) (tallyTime d) := by
-  let step := fun p : List Bool × List Bool × Bool =>
-    if p.2.2 ^^ listDot p.2.1 p.1 then [true] else []
+/-- Count the examples passing a polynomial-time test with a shared word parameter. -/
+theorem computableInO_exampleCount (test : List Bool × List Bool × Bool → Bool)
+    (ht : ComputableInPolyTime test (encProd encBits (encProd encBits encBool)) encBool) :
+    ∃ d, ComputableInOWithOutput
+      (fun p : List Bool × List (List Bool × Bool) => (p.2.map fun a => test (p.1, a)).count true)
+      encCoefficientBatch encUnary (tallyTime d) (tallyTime d) := by
+  let step := fun p => if test p then [true] else []
   have hs : ComputableInPolyTime step (encProd encBits (encProd encBits encBool))
       (encList encBool) := by
     unfold step
@@ -91,12 +99,18 @@ theorem computableInO_coefficientTally :
   refine ⟨d, ((ComputableInOWithOutput.listLengthUnary encBool).comp_linear h).of_enc_eq ?_⟩
   rintro ⟨w, xs⟩
   apply congrArg encUnary
-  simp only [coefficientTally, Function.comp_apply]
+  simp only [Function.comp_apply]
   induction xs with
   | nil => rfl
   | cons a xs ih =>
     simp only [List.map_cons, List.count_cons, List.flatMap_cons, List.length_append, ← ih, step]
-    cases a.2 ^^ listDot a.1 w <;> simp [add_comm]
+    cases test (w, a) <;> simp [add_comm]
+
+/-- A single deterministic multitape machine writes the tally in unary. -/
+theorem computableInO_coefficientTally :
+    ∃ d, ComputableInOWithOutput coefficientTally encCoefficientBatch encUnary
+      (tallyTime d) (tallyTime d) :=
+  computableInO_exampleCount (fun p => p.2.2 ^^ listDot p.2.1 p.1) (by polytime)
 
 /-- The clock grows linearly in the sample count, including input framing. -/
 theorem tallyTime_le (d : ℕ) (S : Finset (Fin n)) (e : LabeledSample (BitString n) Bool m) :
@@ -140,7 +154,7 @@ theorem coefficientTally_failure_le (f : BooleanFunction n) (S : Finset (Fin n))
 
 /-- For the ceiling of the Hoeffding budget the factor in the machine clock is
 linear in log(1/δ), with a coefficient polynomial in the inverse accuracy. -/
-theorem ceil_estimationBudget_add_one_le {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
+private theorem ceil_estimationBudget_add_one_le {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
     (hδ' : δ ≤ 1 / 2) :
     (⌈2 / ε ^ 2 * Real.log (2 / δ)⌉₊ : ℝ) + 1 ≤
       (4 / ε ^ 2 + 4) * Real.log (1 / δ) := by
@@ -154,5 +168,16 @@ theorem ceil_estimationBudget_add_one_le {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 <
       (add_nonneg (Real.log_nonneg one_le_two) (by linarith : 0 ≤ Real.log (1 / δ))))
   rw [show 4 / ε ^ 2 = 2 * (2 / ε ^ 2) by ring]
   linarith [mul_le_mul_of_nonneg_left hlog (show 0 ≤ 2 / ε ^ 2 by positivity)]
+
+/-- On a batch of the prescribed size, the machine clock is polynomial in the dimension
+and inverse accuracy, and linear in the logarithm of the inverse failure probability. -/
+theorem tallyTime_estimationBudget_le (d : ℕ) (S : Finset (Fin n))
+    {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hδ' : δ ≤ 1 / 2)
+    (e : LabeledSample (BitString n) Bool ⌈2 / ε ^ 2 * Real.log (2 / δ)⌉₊) :
+    (tallyTime d (coefficientBatch S e) : ℝ) ≤
+      (4 / ε ^ 2 + 4) * Real.log (1 / δ) * (4 * n + 6 + (3 * n + 3 : ℝ) ^ d) := by
+  refine le_trans (Nat.cast_le (α := ℝ) |>.mpr (tallyTime_le d S e)) ?_
+  push_cast
+  exact mul_le_mul_of_nonneg_right (ceil_estimationBudget_add_one_le hε hδ hδ') (by positivity)
 
 end Cslib.MachineLearning.UniformLearning
