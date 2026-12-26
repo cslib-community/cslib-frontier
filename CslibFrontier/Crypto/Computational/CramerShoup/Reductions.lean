@@ -944,8 +944,8 @@ theorem decodeCramerShoupPublicKeyWords_dropDelimited_encodeCramerShoupPublicKey
     decodeCramerShoupPublicKeyWords_encCramerShoupPublicKeyWords]
 
 /-- Every public key generated from `a ← sampleNonzeroExp` and `sk ← sampleCramerShoupNonzeroSK`
-satisfies `isWellFormedCramerShoupPublicKey` whenever `isElem` accepts all encoded group
-elements. -/
+satisfies `isWellFormedCramerShoupPublicKey` whenever `isElem` accepts exactly the canonical
+encodings of group elements. -/
 theorem isWellFormedCramerShoupPublicKey_of_mem_support
     {isElem : F.Desc × List Bool → Bool}
     (hmem : ∀ d x, isElem (d, x) = true ↔ x ∈ Set.range (F.encode d))

@@ -1308,10 +1308,10 @@ it in the public key, as in [CramerShoup2003], Section 6.1, Figure 1. The group 
 is the fixed description `d n`; it is not sampled. [CramerShoup2003], Theorem 1, assumes only
 target collision resistance of the keyed hash. Unlike Exercise 12.27 (and [CramerShoup2003],
 Section 6.1, Figure 1), this hardened variant conditions `a`, the projected public-key elements,
-and `b` to be nonzero/non-identity, returns `[]` on malformed or degenerate public keys, and
-rejects `v = 0` or `w = 0` (and malformed or degenerate `skBits`) in decryption; see "Hardened
-non-degenerate sampling and non-identity validation" under "Scope and Quantitative Adaptation" in
-the module docstring. -/
+and `b` to be nonzero/non-identity, returns `[]` on malformed, non-subgroup, or degenerate public
+keys, and rejects `v = 0` or `w = 0` (and malformed or degenerate `skBits`) in decryption; see
+"Hardened non-degenerate sampling and non-identity validation" under "Scope and Quantitative
+Adaptation" in the module docstring. -/
 theorem DDH.indcca2ADOn_cramerShoup_bitStringAD
     {F : PrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}
@@ -1398,10 +1398,10 @@ it in the public key, as in [CramerShoup2003], Section 6.1, Figure 1. The group 
 is the fixed description `d n`; it is not sampled. [CramerShoup2003], Theorem 1, assumes only
 target collision resistance of the keyed hash. Unlike Exercise 12.27 (and [CramerShoup2003],
 Section 6.1, Figure 1), this hardened variant conditions `a`, the projected public-key elements,
-and `b` to be nonzero/non-identity, returns `[]` on malformed or degenerate public keys, and
-rejects `v = 0` or `w = 0` (and malformed or degenerate `skBits`) in decryption; see "Hardened
-non-degenerate sampling and non-identity validation" under "Scope and Quantitative Adaptation" in
-the module docstring. -/
+and `b` to be nonzero/non-identity, returns `[]` on malformed, non-subgroup, or degenerate public
+keys, and rejects `v = 0` or `w = 0` (and malformed or degenerate `skBits`) in decryption; see
+"Hardened non-degenerate sampling and non-identity validation" under "Scope and Quantitative
+Adaptation" in the module docstring. -/
 theorem DDH.indcca2On_cramerShoup
     {F : PrimeOrderGroupFamily}
     {H : (F.Desc × List Bool) × List Bool → List Bool}
