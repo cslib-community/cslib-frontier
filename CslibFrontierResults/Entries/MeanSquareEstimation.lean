@@ -1,0 +1,43 @@
+/-
+Copyright (c) 2026 Brandon Weeks. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Brandon Weeks
+-/
+
+module
+-- upstream: local-only (result registry collection)
+
+import CslibFrontierResults.Registry
+import CslibFrontier.Probability.MeanSquareEstimation
+
+/-!
+# Mean squared error estimation
+-/
+
+register_result "mean-square-estimation" where
+  title := "The best linear, affine and unrestricted estimates of a random vector"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "Theorems 4.2.1 to 4.2.4; Problem 4.4",
+      locator := "Section 4.2, pp. 84-93; Section 4.11, p. 126" }
+  ]
+  theorems := [
+    Cslib.Probability.eLpNorm_sub_condExp_le,
+    Cslib.Probability.forall_linearError_le_iff_orthogonal,
+    Cslib.Probability.forall_linearError_le_iff,
+    Cslib.Probability.forall_affineError_le_iff,
+    Cslib.Probability.condExp_ae_eq_affine
+  ]
+  corollaries := [
+    Cslib.Probability.forall_linearError_le_iff_eq
+  ]
+  scope := "Random vectors with finite second moments; a finite measure for the conditional \
+    expectation and a probability measure for affine estimates. The conditional expectation has \
+    the least mean squared error among all functions of the observations. A linear estimate is \
+    optimal exactly if its errors are orthogonal to the observations, and exactly if it solves \
+    the normal equations, also if the autocorrelation matrix is singular. An affine estimate is \
+    optimal exactly if it solves them for covariances and has mean error zero. For jointly \
+    Gaussian vectors the conditional expectation is this affine estimate. The source states only \
+    that solutions of the normal equations are optimal in Theorems 4.2.2 and 4.2.3; the converse \
+    is proved here too."
