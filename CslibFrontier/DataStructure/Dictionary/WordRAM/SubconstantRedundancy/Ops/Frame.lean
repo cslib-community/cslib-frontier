@@ -28,8 +28,6 @@ mutations whenever the `clmul` table, `[0, workTmpHdrOffOf P)`, and
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.RegionOrder`:
   adjacent canonical bitstream region-ordering inequalities from `mmLookupEndOff` through
   `layoutTotalBits h`.
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.sub3NodeOff`:
-  canonical bitstream offset of node `(j, v_rel)` inside level-3 DFS subtree slice `u₃`.
 
 ## Main results
 
@@ -72,10 +70,13 @@ mutations whenever the `clmul` table, `[0, workTmpHdrOffOf P)`, and
   tight per-region congruence transfers backing both the non-workspace frames here and
   single-region update frames in `UpdateOps.Frame`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.level_slot_end_le`,
-  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.sub3_slice_end_le`,
+  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.sub3NodeOff_eq`,
+  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.canonical_sub3_width_bounds`,
+  `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.sub3_node_bounds`,
   `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.leafSub_eq_ge3`:
-  cumulative level-slot end bound, level-3 DFS subtree slice end bound, and the `3 ≤ depth`
-  `leafSubBitOff` decomposition into `sub3NodeOff`.
+  cumulative level-slot end bound, left-associated `Layout.sub3NodeOff` expansion, level-3 DFS
+  subtree node-entry width and containment bounds, and the `3 ≤ depth` `leafSubBitOff`
+  decomposition into `Layout.sub3NodeOff`.
 
 ## References
 
@@ -310,22 +311,8 @@ theorem waitSlice_bounds_canonical (P : TreeSchedule) (w streamBase ℓ : ℕ)
   ⟨(Nat.le_add_right _ _).trans (Nat.le_add_right _ _),
     waitSlice_end_le P w streamBase h2 hℓ (Nat.lt_succ_of_le hℓ) u⟩
 
-/-- Canonical inner-node metadata slice for `(ℓ, u)` (`2 ≤ ℓ < depth`) lies inside
-`[metaRegionOffOf P, sub3BaseOffOf P)`. -/
-theorem innerMeta_bounds {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (w streamBase : ℕ) {ℓ : ℕ}
-    (h2 : 2 ≤ ℓ) (hlt : ℓ < (canonicalSchedule h).depth)
-    (u : Fin ((canonicalSchedule h).numNodes ℓ)) :
-    let P := canonicalSchedule h
-    let ie := nodeInnerTableEnv h w streamBase ℓ u.val
-    metaRegionOffOf P ≤ ie.metaBitOff ∧
-    ie.metaBitOff + innerMetaBits ie ≤ sub3BaseOffOf P :=
-  ⟨(Nat.le_add_right _ _).trans (Nat.le_add_right _ _),
-    level_slot_end_le (levelInnerMetaSliceBits (canonicalSchedule h)) hlt u.isLt
-      (ite_eq_left ⟨h2, hlt⟩)⟩
-
 /-- When `3 ≤ P.depth`, level-3 subtree slice `u₃` ends at or before `leafSub2BaseOffOf P`. -/
-theorem sub3_slice_end_le (P : TreeSchedule) (h3 : 3 ≤ P.depth)
+private theorem sub3_slice_end_le (P : TreeSchedule) (h3 : 3 ≤ P.depth)
     (u₃ : Fin (P.numNodes 3)) :
     sub3BaseOffOf P + u₃.val * sub3TotalBits P (leafSubBitsOf P) +
       sub3TotalBits P (leafSubBitsOf P) ≤ leafSub2BaseOffOf P := by
@@ -335,10 +322,77 @@ theorem sub3_slice_end_le (P : TreeSchedule) (h3 : 3 ≤ P.depth)
   dsimp only [leafSub2BaseOffOf]
   omega
 
-/-- Canonical bitstream offset of node `(j, v_rel)` inside level-3 DFS subtree slice `u₃`. -/
-@[expose] def sub3NodeOff (P : TreeSchedule) (u₃ j v_rel : ℕ) : ℕ :=
-  sub3BaseOffOf P + u₃ * sub3TotalBits P (leafSubBitsOf P) +
-    sub3RelOff P (leafSubBitsOf P) j + v_rel * sub3NodeBits P (leafSubBitsOf P) j
+/-- Left-associated expansion of `sub3NodeOff` matching `sub3SubtreeMatches_of_slice`. -/
+theorem sub3NodeOff_eq (P : TreeSchedule) (u₃ j v_rel : ℕ) :
+    sub3NodeOff P u₃ j v_rel = sub3BaseOffOf P + u₃ * sub3TotalBits P (leafSubBitsOf P) +
+      sub3RelOff P (leafSubBitsOf P) j + v_rel * sub3NodeBits P (leafSubBitsOf P) j := by
+  simp only [sub3NodeOff, sub3RelNodeOff, Nat.add_assoc]
+
+/-- Canonical word-width bounds for level-3 DFS subtree entries: whenever `U ≤ 2 ^ w` and
+`3 ≤ depth`, both `sub3TotalBits P (leafSubBitsOf P)` and `P.idBits 3 + 4` fit within `w` bits. -/
+theorem canonical_sub3_width_bounds {U V n R p_min q_min p_max q_max w : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
+    (h3 : 3 ≤ (canonicalSchedule h).depth) :
+    let P := canonicalSchedule h
+    sub3TotalBits P (leafSubBitsOf P) ≤ w ∧ P.idBits 3 + 4 ≤ w := by
+  intro P
+  have hn2 := h.two_le_n
+  have h2n := h.two_mul_n_le_univ
+  have hL_w : Nat.log 2 n ≤ w := (Nat.log_lt_of_lt_pow (by omega) (by omega)).le
+  have hL300 : 300 ≤ Nat.log 2 n := h.three_hundred_le_log_log.trans (Nat.log_le_self 2 _)
+  have hs3 := canonical_sub3TotalBits_add_idBits3_le h h3
+  dsimp only [P]
+  omega
+
+/-- For any node `(ℓ, u)` at level `3 ≤ ℓ ≤ P.depth`, its `sub3` node-entry width fits within
+`sub3TotalBits P (leafSubBitsOf P)` and its slice at `sub3NodeOff` lies inside
+`[sub3BaseOffOf P, leafSub2BaseOffOf P)`. -/
+theorem sub3_node_bounds (P : TreeSchedule) {ℓ : ℕ}
+    (h3 : 3 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
+    let cb := cumBranchFrom P 3 ℓ
+    let off := sub3NodeOff P (u.val / 2 ^ cb) ℓ (u.val % 2 ^ cb)
+    sub3NodeBits P (leafSubBitsOf P) ℓ ≤ sub3TotalBits P (leafSubBitsOf P) ∧
+    sub3BaseOffOf P ≤ off ∧
+    off + sub3NodeBits P (leafSubBitsOf P) ℓ ≤ leafSub2BaseOffOf P := by
+  intro cb off
+  have hdiv : u.val / 2 ^ cb < P.numNodes 3 :=
+    Nat.div_lt_of_lt_mul (n := 2 ^ cb) (lt_of_lt_of_eq u.isLt
+      ((numNodes_eq_mul_two_pow_cumBranchFrom P h3).trans (Nat.mul_comm _ _)))
+  have hrel := sub3RelOff_add_node_le_total P (leafSubBitsOf P) h3 hℓ
+    (Nat.mod_lt u.val (Nat.two_pow_pos cb))
+  have hsl := sub3_slice_end_le P (h3.trans hℓ) ⟨u.val / 2 ^ cb, hdiv⟩
+  dsimp only [off, sub3NodeOff, sub3RelNodeOff, cb] at hrel hsl ⊢
+  omega
+
+/-- Canonical inner-node metadata slice for `(ℓ, u)` (`2 ≤ ℓ < depth`) lies inside
+`[metaRegionOffOf P, leafSub2BaseOffOf P)` (in `[metaRegionOffOf P, sub3BaseOffOf P)` when `ℓ = 2`,
+and in `[sub3BaseOffOf P, leafSub2BaseOffOf P)` when `3 ≤ ℓ`). -/
+theorem innerMeta_bounds {U V n R p_min q_min p_max q_max : ℕ}
+    (h : ValidRegime U V n R p_min q_min p_max q_max) (w streamBase : ℕ) {ℓ : ℕ}
+    (h2 : 2 ≤ ℓ) (hlt : ℓ < (canonicalSchedule h).depth)
+    (u : Fin ((canonicalSchedule h).numNodes ℓ)) :
+    let P := canonicalSchedule h
+    let ie := nodeInnerTableEnv h w streamBase ℓ u.val
+    metaRegionOffOf P ≤ ie.metaBitOff ∧
+    ie.metaBitOff + innerMetaBits ie ≤ leafSub2BaseOffOf P := by
+  let P := canonicalSchedule h
+  dsimp only [nodeInnerTableEnv, innerMetaBits]
+  by_cases hlt3 : ℓ < 3
+  · rw [ite_eq_left hlt3]
+    have hhi : metaBaseOffOf P ℓ + u.val * nodeInnerMetaBits P ℓ + nodeInnerMetaBits P ℓ ≤
+        sub3BaseOffOf P :=
+      level_slot_end_le (levelInnerMetaSliceBits P) hlt u.isLt (ite_eq_left ⟨by omega, hlt⟩)
+    exact ⟨(Nat.le_add_right _ _).trans (Nat.le_add_right _ _),
+      hhi.trans (Nat.le_add_right _ _)⟩
+  · have h3 : 3 ≤ ℓ := Nat.le_of_not_lt hlt3
+    rw [ite_eq_right hlt3]
+    obtain ⟨-, hlo, hhi⟩ := sub3_node_bounds P h3 hlt.le u
+    have hsn : sub3NodeBits P (leafSubBitsOf P) ℓ =
+        P.nodeHashSeedBits ℓ + P.tableCap ℓ * (P.idBits ℓ + 4) :=
+      congrArg (P.nodeHashSeedBits ℓ + ·) (ite_eq_left hlt)
+    have hms : metaRegionOffOf P ≤ sub3BaseOffOf P := Nat.le_add_right _ _
+    dsimp only [P] at hlo hhi hsn hms ⊢
+    omega
 
 /-- When `3 ≤ P.depth`, `leafSubBitOff` for canonical leaf `u` lands right after its seed inside
 `sub3NodeOff`, with leaf stride `nodeHashSeedBits + leafSubBitsOf` and in-range level-3 ancestor. -/
@@ -363,10 +417,10 @@ theorem leafSub_eq_ge3 {U V n R p_min q_min p_max q_max w base : ℕ}
       P.nodeHashSeedBits P.depth + leafSubBitsOf P :=
     congrArg (P.nodeHashSeedBits P.depth + ·) (ite_eq_right (Nat.lt_irrefl _))
   refine ⟨?_, hsn, ?_⟩
-  · dsimp only [leafSubBitOff, sub3NodeOff, TreeLayout.leafStageEnv, canonicalTreeLayout,
+  · dsimp only [leafSubBitOff, TreeLayout.leafStageEnv, canonicalTreeLayout,
       canonicalMinimapReplaceLayout, mkCanonicalDfsEnv, cb, cumBranchFrom, P] at hns hsn ⊢
-    rw [ite_eq_right (Nat.not_lt.mpr h3), ite_eq_left h3, Nat.shiftRight_eq_div_pow,
-      Nat.and_two_pow_sub_one_eq_mod, hsn, hns]
+    rw [sub3NodeOff_eq, ite_eq_right (Nat.not_lt.mpr h3), ite_eq_left h3,
+      Nat.shiftRight_eq_div_pow, Nat.and_two_pow_sub_one_eq_mod, hsn, hns]
   · exact Nat.div_lt_of_lt_mul (n := 2 ^ cb) (lt_of_lt_of_eq u.isLt
       ((numNodes_eq_mul_two_pow_cumBranchFrom P h3).trans (Nat.mul_comm _ _)))
 
@@ -391,7 +445,7 @@ theorem leaf_hdr_bounds {U V n R p_min q_min p_max q_max w base : ℕ}
       (Nat.mod_lt u.val (Nat.two_pow_pos (cumBranchFrom P 3 P.depth)))
     have hsl := sub3_slice_end_le P h3 ⟨_, hdiv⟩
     have hl2 := r.l2_lsh
-    dsimp only [sub3NodeOff, ls, P] at hsub_eq hsn_d hrel hsl ⊢
+    dsimp only [sub3NodeOff, sub3RelNodeOff, ls, P] at hsub_eq hsn_d hrel hsl ⊢
     exact ⟨by omega, by omega, hsp⟩
   · have hm := StrideOmega.mul_add_le_of_lt (s := leafSubBitsOf P) u.isLt
     have hs2 := r.s3_l2
@@ -431,7 +485,7 @@ theorem sub3_node_disj_leafSub {U V n R p_min q_min p_max q_max w base : ℕ}
     rcases lt_or_eq_of_le hjd with hj_lt | hjeq
     · have hin := sub3RelOff_inner_le_depth P (leafSubBitsOf P) h3j hj_lt hv
       rw [Nat.succ_mul] at hin
-      dsimp only [sub3NodeOff, P] at hsub_eq hin hhi
+      dsimp only [sub3NodeOff, sub3RelNodeOff, P] at hsub_eq hin hhi
       exact Or.inl (by omega)
     · subst hjeq
       by_cases hve :
@@ -440,11 +494,11 @@ theorem sub3_node_disj_leafSub {U V n R p_min q_min p_max q_max w base : ℕ}
         exact Or.inl ((hsame rfl rfl rfl).trans_eq hsub_eq.symm)
       · have hd := StrideOmega.mul_trichotomy v_rel
           (u.val % 2 ^ cumBranchFrom P 3 P.depth) (sub3NodeBits P (leafSubBitsOf P) P.depth)
-        dsimp only [sub3NodeOff, P] at hsub_eq hsn_d hd hlo hhi
+        dsimp only [sub3NodeOff, sub3RelNodeOff, P] at hsub_eq hsn_d hd hlo hhi
         omega
   · have hd := StrideOmega.mul_trichotomy u₃
       (u.val / 2 ^ cumBranchFrom P 3 P.depth) (sub3TotalBits P (leafSubBitsOf P))
-    dsimp only [sub3NodeOff, P] at hsub_eq hsn_d hu_rel hj_rel hd hlo hhi
+    dsimp only [sub3NodeOff, sub3RelNodeOff, P] at hsub_eq hsn_d hu_rel hj_rel hd hlo hhi
     omega
 
 /-- Distinct canonical leaves `v ≠ u` have ordered-disjoint `leafSubBitOff` slices across both
@@ -489,7 +543,7 @@ theorem canonical_nodeInner_bounds {U V n R p_min q_min p_max q_max w streamBase
   have r := canonical_region_order h
   obtain ⟨_, hm_hi⟩ := innerMeta_bounds h w streamBase h2 hlt u
   obtain ⟨hp_lo, hp_hi⟩ := innerPayload_bounds_canonical h w streamBase ℓ h2 hlt u
-  exact ⟨(hm_hi.trans (r.s3_l2.trans r.l2_lsh)).trans_lt r.lsh_lt_wth,
+  exact ⟨(hm_hi.trans r.l2_lsh).trans_lt r.lsh_lt_wth,
     r.fbo_pay.trans hp_lo, hp_hi.trans_lt r.sl_lt_tb⟩
 
 /-- Canonical bit-offset bounds for waiting-list level `ℓ` and node `u` (`2 ≤ ℓ ≤ depth`): both
@@ -592,7 +646,7 @@ theorem treeMemRep_of_preserved_prefix
       fun pos _ hhi => hpre pos 1 (Nat.le_trans hhi hend)).symm
   refine ⟨hclmul, ?_,
     hrep0.mmTabRep.congr fun _ _ _ hb => hpre _ _ (hb.trans hlkp_alt),
-    hrep0.mmTransRep.congr fun _ _ _ hb => hpre _ _ (hb.trans hch_alt),
+    hrep0.mmTransRep.congr fun _ _ _ _ hb => hpre _ _ (hb.trans hch_alt),
     hrep0.chooseRep.congr fun _ _ _ hb => hpre _ _ (hb.trans hel_alt),
     hrep0.descRep.congr fun _ _ hb => hpre _ _ (hb.trans hds_alt),
     fun h3 => hrep0.dfsTabRep.congr (fun _ _ hb => hpre _ _ (hb.trans
@@ -633,20 +687,19 @@ theorem root_and_pot_congr {U V n R p_min q_min p_max q_max w base : ℕ}
   obtain ⟨h01, h12, h23, h34, h45, h5e, _, _, _, _, _⟩ := rootOff_le fe
   have h5 : rootPoolValOff fe ≤ payloadBaseOffOf h := (Nat.le_add_right _ _).trans_eq h5e
   exact ⟨hroot.congr hread, rootForestPot_eq_of_hdr_dir
-    (fun _ _ ha hb => hread _ _ ha (hb.trans (h12.trans (h23.trans (h34.trans (h45.trans h5))))))
-    (fun _ _ ha hb => hread _ _ ((h01.trans (h12.trans (h23.trans h34))).trans ha) (hb.trans h5))⟩
+    (fun _ ha hb => hread _ _ ha (hb.trans (h12.trans (h23.trans (h34.trans (h45.trans h5))))))
+    (fun _ ha hb => hread _ _ ((h01.trans (h12.trans (h23.trans h34))).trans ha) (hb.trans h5))⟩
 
-/-- Transfer `Sub3SubtreeMatches` at a single level-3 subtree `u₃` (`3 ≤ depth`) from `hsub0` under
-`U ≤ 2 ^ w` when, for the descendant indices `u_j = ⟨(u₃.val <<< cumBranchFrom P 3 j) + v_rel, _⟩`
-of `u₃`, `st'` preserves each descendant seed for `3 ≤ j ≤ depth` (`hseeds`) and each descendant
-inner `tableMeta` for `3 ≤ j < depth` (`hmeta`, vacuous at `depth = 3`), every non-leaf-sub-index
-DFS node slice inside `u₃` agrees with `mem₀` (`hnonleaf`), and for every descendant leaf `v` of
-`u₃` whose `leafSubBitOff` read in `mem₀` encodes `(st.leaves v).dom`, its read in `mem'` encodes
+/-- Transfer `Sub3SubtreeMatches` at a single level-3 subtree `u₃` (`3 ≤ depth`) from `hsub0` when,
+for the descendant indices `u_j = ⟨(u₃.val <<< cumBranchFrom P 3 j) + v_rel, _⟩` of `u₃`, `st'`
+preserves each descendant seed for `3 ≤ j ≤ depth` (`hseeds`) and each descendant inner `tableMeta`
+for `3 ≤ j < depth` (`hmeta`, vacuous at `depth = 3`), every non-leaf-sub-index DFS node slice
+inside `u₃` agrees with `mem₀` (`hnonleaf`), and for every descendant leaf `v` of `u₃` whose
+`leafSubBitOff` read in `mem₀` encodes `(st.leaves v).dom`, its read in `mem'` encodes
 `(st'.leaves v).dom` (`hleaf`). -/
 theorem sub3Matches_of_node_reads {U V n R p_min q_min p_max q_max w base : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {st st' : (canonicalSchedule h).TreeState} {mem₀ mem' : ℕ → ℕ}
-    (hU : U ≤ 2 ^ w)
     (h3 : 3 ≤ (canonicalSchedule h).depth) (u₃ : Fin ((canonicalSchedule h).numNodes 3))
     (hsub0 : Sub3SubtreeMatches (canonicalSchedule h) (canonicalSchedule h).cap w
       (canonicalTreeLayout h w base).mm.streamBase (leafSubBitsOf (canonicalSchedule h)) st u₃
@@ -704,18 +757,14 @@ theorem sub3Matches_of_node_reads {U V n R p_min q_min p_max q_max w base : ℕ}
         (sub3TotalBits (canonicalSchedule h) (leafSubBitsOf (canonicalSchedule h))) w mem') := by
   let P := canonicalSchedule h
   let bOff := sub3BaseOffOf P + u₃.val * sub3TotalBits P (leafSubBitsOf P)
-  have hn2 := h.two_le_n
-  have h2n := h.two_mul_n_le_univ
-  have hL : Nat.log 2 n ≤ w := (Nat.log_lt_of_lt_pow (by omega) (by omega)).le
-  have hlen : sub3TotalBits P (leafSubBitsOf P) ≤ w :=
-    ((Nat.le_add_right _ _).trans (canonical_sub3TotalBits_add_idBits3_le h h3)).trans
-      ((Nat.div_le_self _ _).trans hL)
   have hu3_end := sub3_slice_end_le P h3 u₃
   refine sub3SubtreeMatches_of_slice (P := P) (leafSubBits := leafSubBitsOf P) (baseOff := bOff)
-    hlen fun j h3j hjd v_rel hv_rel => ?_
+    hsub0.1 fun j h3j hjd v_rel hv_rel => ?_
   intro u_j nOff
-  obtain ⟨hs0, hm0⟩ := hsub0.2 bOff mem₀ rfl j h3j hjd v_rel hv_rel
+  obtain ⟨hs0, hm0⟩ := hsub0.2.2 bOff mem₀ rfl j h3j hjd v_rel hv_rel
   have hj_rel := sub3RelOff_add_node_le_total P (leafSubBitsOf P) h3j hjd hv_rel
+  have hnl := hnonleaf j v_rel h3j hjd hv_rel
+  rw [sub3NodeOff_eq] at hnl
   have hno_end : nOff + sub3NodeBits P (leafSubBitsOf P) j ≤ leafSub2BaseOffOf P := by
     dsimp only [nOff, bOff]
     omega
@@ -725,9 +774,8 @@ theorem sub3Matches_of_node_reads {U V n R p_min q_min p_max q_max w base : ℕ}
   · exact Eq.trans (hseeds j h3j hjd v_rel hv_rel) (hs0.trans (by
       simpa only [Nat.add_zero] using
         (extractNodeSeed_congr_of_slice (relOff := 0)
-          (hns_le.trans ((Nat.le_add_left _ _).trans (hj_rel.trans hlen))) (Nat.zero_add _).le
-          (hnonleaf j v_rel h3j hjd hv_rel nOff _ le_rfl hns_hi
-            (hns_hi.trans hno_end) fun _ => le_rfl)).symm))
+          (hns_le.trans ((Nat.le_add_left _ _).trans (hj_rel.trans hsub0.1))) (Nat.zero_add _).le
+          (hnl nOff _ le_rfl hns_hi (hns_hi.trans hno_end) fun _ => le_rfl)).symm))
   · by_cases hj_lt : j < P.depth
     · rw [dite_eq_left hj_lt]
       rw [dite_eq_left (show j < (canonicalSchedule h).depth from hj_lt)] at hm0
@@ -739,8 +787,7 @@ theorem sub3Matches_of_node_reads {U V n R p_min q_min p_max q_max w base : ℕ}
           (st.inner j (Nat.le_of_succ_le h3j) hj_lt u_j).table.tableMeta :=
         hmeta j h3j hj_lt v_rel hv_rel
       rw [hme_eq]
-      exact hm0.congr le_rfl rfl rfl (hnonleaf j v_rel h3j hjd hv_rel _ _
-        (Nat.le_add_right _ _) hme.le (hme.le.trans hno_end)
+      exact hm0.congr le_rfl rfl rfl (hnl _ _ (Nat.le_add_right _ _) hme.le (hme.le.trans hno_end)
         fun he => absurd he (Nat.ne_of_lt hj_lt))
     · rw [dite_eq_right hj_lt]
       rw [dite_eq_right (show ¬ j < (canonicalSchedule h).depth from hj_lt)] at hm0
@@ -754,23 +801,23 @@ theorem sub3Matches_of_node_reads {U V n R p_min q_min p_max q_max w base : ℕ}
       have hoff : nOff + P.nodeHashSeedBits P.depth =
           leafSubBitOff (canonicalTreeLayout h w base).leafStageEnv u_j.val := by
         dsimp only [nOff, bOff, P] at hq hr ⊢
-        rw [hdeq, hq, hr, sub3NodeOff]
+        rw [hdeq, hq, hr, sub3NodeOff_eq]
       dsimp only
       rw [hoff]
       exact hleaf v_rel hv_rel (Eq.trans (congrArg (fun o =>
         readBitsAt (canonicalTreeLayout h w base).mm.streamBase o
           (leafSubBitsOf P) w mem₀) hoff.symm) hm0)
 
-/-- Transfer `Sub3SubtreeMatches` for every level-3 subtree `u₃` (`3 ≤ depth`) from `hrep0` under
-`U ≤ 2 ^ w` when `st'` globally preserves `seeds`, inner `tableMeta` at all levels `3 ≤ j < depth`,
-and all leaf domains, and `[sub3BaseOffOf P, leafSpillHdrBaseOffOf P)` agrees with `mem₀`. -/
+/-- Transfer `Sub3SubtreeMatches` for every level-3 subtree `u₃` (`3 ≤ depth`) from `hrep0` when
+`st'` globally preserves `seeds`, inner `tableMeta` at all levels `3 ≤ j < depth`, and all leaf
+domains, and `[sub3BaseOffOf P, leafSpillHdrBaseOffOf P)` agrees with `mem₀`. -/
 theorem sub3Matches_congr_all {U V n R p_min q_min p_max q_max w base padCard : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
     {scheme : DynamicMatching.Scheme
       (2 ^ (canonicalSchedule h).idBits (canonicalSchedule h).depth)
       ((canonicalSchedule h).nLow (canonicalSchedule h).depth)}
     {st st' : (canonicalSchedule h).TreeState} {mem₀ mem' : ℕ → ℕ}
-    (hU : U ≤ 2 ^ w) (hrep0 : TreeMemRep h w base scheme st padCard mem₀)
+    (hrep0 : TreeMemRep h w base scheme st padCard mem₀)
     (hseeds : st'.seeds = st.seeds)
     (hmeta : ∀ (j : ℕ) (h3j : 3 ≤ j) (hlt : j < (canonicalSchedule h).depth)
       (v : Fin ((canonicalSchedule h).numNodes j)),
@@ -790,14 +837,13 @@ theorem sub3Matches_congr_all {U V n R p_min q_min p_max q_max w base padCard : 
         ((canonicalTreeLayout h w base).dfs.sub3BaseOff +
           u₃.val * (canonicalTreeLayout h w base).dfs.sub3TotalBits)
         (sub3TotalBits (canonicalSchedule h) (leafSubBitsOf (canonicalSchedule h))) w mem') :=
-  sub3Matches_of_node_reads hU h3 u₃ (hrep0.sub3Matches h3 u₃)
+  sub3Matches_of_node_reads h3 u₃ (hrep0.sub3Matches h3 u₃)
     (fun _ _ _ _ _ => hseeds ▸ rfl)
     (fun j h3j hlt _ _ => by
       intro u_j
       exact hmeta j h3j hlt u_j)
     (fun _ _ _ _ _ o wd hlo _ hend _ => hread o wd
-      (((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans
-        (Nat.le_add_right _ _))).trans hlo) (hend.trans (canonical_region_order h).l2_lsh))
+      ((Nat.le_add_right _ _).trans hlo) (hend.trans (canonical_region_order h).l2_lsh))
     (fun _ _ => by
       intro v hm0
       obtain ⟨hlo, hhi, _⟩ := leaf_hdr_bounds (w := w) (base := base) h v
@@ -805,7 +851,7 @@ theorem sub3Matches_congr_all {U V n R p_min q_min p_max q_max w base padCard : 
         (congrArg (fun S => (Cslib.BitString.subsetEquiv _ _ S).val) (Subtype.ext (hdom v).symm))))
 
 /-- Transfer `InnerTableRep` for every inner node from `hrep0` when `st'` preserves all inner
-tables and both `[metaRegionOffOf P, sub3BaseOffOf P)` and
+tables and both `[metaRegionOffOf P, leafSub2BaseOffOf P)` and
 `[payloadBaseOffOf h, leafSlotsBaseOffOf h)` agree with `mem₀`. -/
 theorem innerRep_congr_all {U V n R p_min q_min p_max q_max w base padCard : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max}
@@ -819,7 +865,7 @@ theorem innerRep_congr_all {U V n R p_min q_min p_max q_max w base padCard : ℕ
       (st'.inner j h2 hlt v).table = (st.inner j h2 hlt v).table)
     (hmeta_r : ∀ off width,
       metaRegionOffOf (canonicalSchedule h) ≤ off →
-      off + width ≤ sub3BaseOffOf (canonicalSchedule h) →
+      off + width ≤ leafSub2BaseOffOf (canonicalSchedule h) →
       readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w mem' =
         readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w mem₀)
     (hpay_r : ∀ off width,
@@ -957,15 +1003,15 @@ theorem congrTreeMemRep_nonwork {U V n R p_min q_min p_max q_max w base padCard 
         readBitsAt (canonicalTreeLayout h w base).mm.streamBase off width w mem) :
     TreeMemRep h w base scheme st padCard mem' := by
   have r := canonical_region_order h
-  have hs3_w := r.s3_l2.trans (r.l2_lsh.trans r.lsh_lt_wth.le)
-  have hm_w := r.m_s3.trans hs3_w
+  have hl2_w := r.l2_lsh.trans r.lsh_lt_wth.le
+  have hm_w := r.m_s3.trans (r.s3_l2.trans hl2_w)
   have hp_tb := r.pay_sl.trans r.sl_lt_tb.le
   exact treeMemRep_of_preserved_prefix hU hrep rfl rfl hclmul
     (fun o wd hb => hrba_pre o wd (hb.trans (r.alt_w.trans (r.w_m.trans hm_w))))
-    (sub3Matches_congr_all hU hrep rfl (fun _ _ _ _ => rfl) (fun _ => rfl)
+    (sub3Matches_congr_all hrep rfl (fun _ _ _ _ => rfl) (fun _ => rfl)
       fun o wd _ hb => hrba_pre o wd (hb.trans r.lsh_lt_wth.le))
     (root_and_pot_congr hrep.rootRep fun o wd ha hb => hrba_pay o wd ha (hb.trans hp_tb)).1
-    (innerRep_congr_all hrep (fun _ _ _ _ => rfl) (fun o wd _ hb => hrba_pre o wd (hb.trans hs3_w))
+    (innerRep_congr_all hrep (fun _ _ _ _ => rfl) (fun o wd _ hb => hrba_pre o wd (hb.trans hl2_w))
       fun o wd ha hb => hrba_pay o wd (r.fbo_pay.trans ha) (hb.trans r.sl_lt_tb.le))
     (waitRep_congr_all hrep (fun _ _ _ _ => rfl) fun o wd _ hb => hrba_pre o wd (hb.trans hm_w))
     (leavesRep_congr_all hrep (fun _ => rfl) (fun o wd _ hb => hrba_pre o wd hb)

@@ -40,6 +40,8 @@ depends only on the prepared state.
 
 ## Main results
 
+* `IsOraclePPTOn.exists_time_iterate_to_zero` allows polynomial-time initialization and
+  a polynomial-time oracle program in each round.
 * `Cslib.Probability.exists_computesOracleInTimeAndQueriesOn_countdown`: the clock and the query
   count of the whole program.
 -/
@@ -135,12 +137,14 @@ private theorem computesOracleInTimeOn_of_tidy {Operation α β : Type} [Decidab
       ((hM a) []).halted oracle s (M.initialConfig (input a))
         (Cfg.init_eq_wordsCfg M.initial (input a)) (fun _ => rfl)⟩⟩
 
-/-- A polynomial-time oracle round decreasing a binary or unary counter
+/-- After polynomial-time preparation, an oracle round decreasing a counter
 runs to completion in time linear in the number of rounds times a polynomial
 in the maximum encoded state size. The loop returns its entire final state. -/
-theorem IsOraclePPTOn.exists_time_iterate_to_zero {σ Operation : Type} [DecidableEq Operation]
+theorem IsOraclePPTOn.exists_time_iterate_to_zero {α σ Operation : Type} [DecidableEq Operation]
     {enc : σ ↪ List Bool} {step : σ → FunctionOracleComp Operation σ} {remaining size : σ → ℕ}
-    (hp : IsOraclePPTOn enc enc step) (hne : ∀ a, enc a ≠ [])
+    {input : α ↪ List Bool} {prepare : α → σ}
+    (hp : IsOraclePPTOn enc enc step) (hprep : ComputableInPolyTime prepare input enc)
+    (hne : ∀ a, enc a ≠ [])
     (htest : ComputableInPolyTime (fun a => decide (remaining a = 0)) enc encBool)
     (hdec : ∀ a, 0 < remaining a → ∀ b ∈ OracleComp.support (step a),
       remaining b + 1 = remaining a)
@@ -148,12 +152,24 @@ theorem IsOraclePPTOn.exists_time_iterate_to_zero {σ Operation : Type} [Decidab
     (hpreserve : ∀ a i x, i < remaining a → inv a i x →
       ∀ y ∈ OracleComp.support (step x), inv a (i + 1) y)
     (hbound : ∀ a i x, i ≤ remaining a → inv a i x → (enc x).length ≤ size a) :
-    ∃ Q : ℕ → ℕ, Cslib.PolynomiallyBounded Q ∧
-      ComputesOracleInTimeOn enc enc (fun a => (remaining a + 1) * Q (size a))
-        (fun a => OracleComp.iterate (remaining a) step a) := by
+    ∃ P Q : ℕ → ℕ, Cslib.PolynomiallyBounded P ∧ Cslib.PolynomiallyBounded Q ∧
+      ComputesOracleInTimeOn input enc
+        (fun x => P (input x).length + (remaining (prepare x) + 1) * Q (size (prepare x)))
+        (fun x => OracleComp.iterate (remaining (prepare x)) step (prepare x)) := by
   obtain ⟨Q, hQ, h, -⟩ := hp.oraclePhase.exists_time_iterate_to_zero
     hne htest hdec inv hbase hpreserve hbound
-  exact ⟨Q, hQ, computesOracleInTimeOn_of_tidy h⟩
+  let : Finite Operation := hp.oraclePhase.1
+  obtain ⟨c, d, hinit⟩ := (Internal.Oracle.IsTidyOraclePPTOn.of_computableInPolyTime
+    (Operation := Operation) hprep).exists_tidy_clock
+  have hc := hinit.bind h (u := fun x =>
+    (remaining (prepare x) + 1) * Q (size (prepare x))) (by
+      intro x State oracle s z hz
+      simp only [ProbOracleComp.runWith_pure, PMF.support_pure, Set.mem_singleton_iff] at hz
+      subst z
+      exact le_rfl)
+  refine ⟨fun n => 5 * (c * (n + 1) ^ d) + 9, Q, by fun_prop, hQ, ?_⟩
+  simp only [pure_bind] at hc
+  exact computesOracleInTimeOn_of_tidy (hc.mono fun x => le_of_eq (add_right_comm _ _ _))
 
 /-- **A countdown loop of queries at an explicit clock.** Let a program prepare a state from its
 input and keep a framed word, each within `read a` steps, then run `countdownStep` until the

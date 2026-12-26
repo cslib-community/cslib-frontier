@@ -12,8 +12,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Time.Countdown
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Foundations.Data.BitString.List.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Probabilistic.Oracle.Time
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -23,13 +22,13 @@ import Mathlib.Tactic.Linarith
 /-!
 # A streaming oracle machine for estimating one Fourier bucket weight
 
-The state contains two masks, a mode bit and binary counters. When the
+The state contains two masks, a mode bit, a round count and binary counters. When the
 Hoeffding budget reaches the number of possible triples, enumerate them all.
 Thus even at arbitrarily high confidence the counters have length O(n).
 
 ## Main results
 
-* `BucketCounter.time_run` certifies the running time of the countdown loop.
+* `BucketCounter.time_estimate` certifies preparation and the countdown loop.
 -/
 
 public section
@@ -46,16 +45,17 @@ structure BucketCounter where
   parityMask : List Bool
   /-- Use the indexed triple in place of a random one. -/
   exhaustive : Bool
+  /-- Total number of votes, retained for decoding the final tally. -/
+  rounds : ℕ
   /-- Rounds left. -/
   remaining : ℕ
   /-- Number of negative votes so far. -/
   negatives : ℕ
 
-/-- Framed masks, mode bit and remaining count, then the raw negative count.
-Both counters are binary. -/
+/-- Framed masks, mode bit and binary counts, with the negative count unframed. -/
 enc_structure encBucketCounter : BucketCounter where
   fixedMask : encBits, parityMask : encBits, exhaustive : encBool,
-  remaining : encNat, negatives : encNat
+  rounds : encNat, remaining : encNat, negatives : encNat
 
 namespace BucketCounter
 
@@ -137,17 +137,57 @@ increase by the number of remaining rounds. -/
 @[expose] def width (s : BucketCounter) :=
   (encBucketCounter s).length + (encNat s.remaining).length + 1
 
-/-- One halting oracle machine runs in time linear in the initial count
-times a polynomial in the maximum state width. -/
-theorem time_run :
-    ∃ Q : ℕ → ℕ, PolynomiallyBounded Q ∧
-      ComputesOracleInTimeOn encBucketCounter encBucketCounter
-        (fun s => (s.remaining + 1) * Q s.width) run := by
+/-- Size of the space of ordered triples. -/
+@[expose] def population (n : ℕ) : ℕ := 2 ^ n * (2 ^ n * 2 ^ n)
+
+/-- Two indicator masks followed by inverse accuracy and logarithmic confidence. -/
+abbrev Request := List Bool × List Bool × ℕ × ℕ
+
+/-- The accuracy parameter is unary and the confidence parameter is binary. -/
+abbrev encRequest := encProd encBits (encProd encBits (encProd encUnary encNat))
+
+/-- Set the counter from the precisions and choose between sampling and enumeration. -/
+@[expose] def prepare (p : Request) : BucketCounter :=
+  let (j, s, a, b) := p
+  let m := b * (2 * a * a)
+  let cap := population j.length
+  ⟨j, s, decide (cap ≤ m), min m cap, min m cap, 0⟩
+
+/-- Estimate a bucket weight from the two masks and precisions. -/
+@[expose] noncomputable def estimate (p : Request) : FunctionOracleComp Unit BucketCounter :=
+  (prepare p).run
+
+open ComputableInPolyTime in
+private theorem prepare_poly : ComputableInPolyTime prepare encRequest encBucketCounter := by
+  have hn : ComputableInPolyTime (fun p : Request => p.1.length) encRequest encUnary := by
+    unfold encRequest
+    polytime
+  have hb := binary_two_pow.comp hn
+  have hc := binary_mul.comp (hb.prod (binary_mul.comp (hb.prod hb)))
+  have ha : ComputableInPolyTime (fun p : Request => p.2.2.1) encRequest encUnary := by
+    unfold encRequest
+    polytime
+  have hconf : ComputableInPolyTime (fun p : Request => p.2.2.2) encRequest encNat := by
+    unfold encRequest
+    polytime
+  have hu := unary_to_binary.comp ha
+  have hm := binary_mul.comp (hconf.prod (binary_mul.comp ((binary_mul.comp
+    ((const 2).prod hu)).prod hu)))
+  exact encBucketCounter_mk_polyTime (fst _ _) ((fst _ _).comp (snd _ _))
+    (binary_le' hc hm) (binary_min' hm hc) (binary_min' hm hc) (const 0)
+
+/-- One halting oracle machine computes the budget, then runs in time linear
+in the capped count times a polynomial in the maximum state width. -/
+theorem time_estimate :
+    ∃ P Q : ℕ → ℕ, PolynomiallyBounded P ∧ PolynomiallyBounded Q ∧
+      ComputesOracleInTimeOn encRequest encBucketCounter
+        (fun p => P (encRequest p).length +
+          ((prepare p).remaining + 1) * Q (prepare p).width) estimate := by
   refine step_ppt.exists_time_iterate_to_zero (remaining := remaining)
-    (size := width) (fun s h => ?_) (by polytime) ?_
+    (size := width) prepare_poly (fun s h => ?_) (by polytime) ?_
     (fun s i t => t.fixedMask = s.fixedMask ∧ t.parityMask = s.parityMask ∧
-      t.remaining ≤ s.remaining ∧ t.negatives ≤ s.negatives + i)
-    (fun _ => ⟨rfl, rfl, le_rfl, le_rfl⟩) ?_ ?_
+      t.remaining ≤ s.remaining ∧ t.rounds = s.rounds ∧ t.negatives ≤ s.negatives + i)
+    (fun _ => ⟨rfl, rfl, le_rfl, rfl, le_rfl⟩) ?_ ?_
   · have hh := congrArg List.length h
     simp [encBucketCounter_apply, encBucketCounterFields] at hh
   · intro s hs t ht
@@ -155,17 +195,17 @@ theorem time_run :
     exact Nat.sub_add_cancel hs
   · intro s i t _ ht u hu
     obtain ⟨v, rfl⟩ := step_support t u hu
-    refine ⟨ht.1, ht.2.1, (Nat.sub_le _ _).trans ht.2.2.1, ?_⟩
-    have h := ht.2.2.2
+    refine ⟨ht.1, ht.2.1, (Nat.sub_le _ _).trans ht.2.2.1, ht.2.2.2.1, ?_⟩
+    have h := ht.2.2.2.2
     unfold tick
     dsimp only
     split <;> omega
   · intro s i t _ ht
     have hr := length_encNat_mono ht.2.2.1
     have hv := (length_encNat_mono (show t.negatives ≤ s.negatives + s.remaining by
-      have := ht.2.2.2
+      have := ht.2.2.2.2
       omega)).trans (length_encNat_add_le_add _ _)
-    enc_len [width, encBucketCounter_apply, encBucketCounterFields, ht.1, ht.2.1]
+    enc_len [width, encBucketCounter_apply, encBucketCounterFields, ht.1, ht.2.1, ht.2.2.2.1]
 
 end BucketCounter
 

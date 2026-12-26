@@ -13,6 +13,7 @@ import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Foundations.Data.Nat.SizePow
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 
@@ -21,7 +22,8 @@ import Mathlib.Tactic.Linarith
 
 ## Main results
 
-* `BucketCounter.failure_le` bounds the failure probability for the capped budget.
+* `BucketCounter.estimate_failure_le` bounds the failure probability at the requested precision.
+* `BucketCounter.estimate_time_le` gives the corresponding clock, including preparation.
 * `BucketCounter.width_le` bounds the width argument of the machine clock.
 
 ## References
@@ -37,17 +39,15 @@ open BitString Finset Cslib.Probability Turing.MultiTapeTM
 
 variable {n m : ℕ}
 
-/-- Size of the space of ordered triples. -/
-@[expose] def population (n : ℕ) : ℕ := 2 ^ n * (2 ^ n * 2 ^ n)
-
 /-- Supply the two masks and the desired number of samples. At the population
 size switch to exhaustive enumeration and cap the counter. -/
 @[expose] def start (J S : Finset (Fin n)) (m : ℕ) : BucketCounter :=
-  ⟨indicatorList J, indicatorList S, decide (population n ≤ m), min m (population n), 0⟩
+  ⟨indicatorList J, indicatorList S, decide (population n ≤ m),
+    min m (population n), min m (population n), 0⟩
 
-/-- The full state including both binary counters has width linear in dimension,
+/-- The full state including all three binary counts has width linear in dimension,
 independent of the size of the confidence parameter. -/
-theorem width_le (J S : Finset (Fin n)) (m : ℕ) : (start J S m).width ≤ 40 * (n + 1) := by
+theorem width_le (J S : Finset (Fin n)) (m : ℕ) : (start J S m).width ≤ 50 * (n + 1) := by
   have hp : population n = 2 ^ (n + (n + n)) := by simp only [population, pow_add]
   have h := length_encNat_mono (min_le_right m (population n))
   rw [hp] at h
@@ -76,8 +76,8 @@ private theorem vote_eq (f : BooleanFunction n) (J S : Finset (Fin n))
   simp only [vote, tripleWords, Prod.map, splice_eq, ofList_ofFn, signVal_xor]
   simp [indicatorList, listDot_ofFn, dotProduct_eq_parityOn, chi_eq_signVal_parityOn]
 
-private def initial (J S : Finset (Fin n)) (mode : Bool) (m r : ℕ) : BucketCounter :=
-  ⟨indicatorList J, indicatorList S, mode, m, r⟩
+private def initial (J S : Finset (Fin n)) (mode : Bool) (total m r : ℕ) : BucketCounter :=
+  ⟨indicatorList J, indicatorList S, mode, total, m, r⟩
 
 private def answers (f : BooleanFunction n) (J S : Finset (Fin n)) (mode : Bool) :
     ℕ → List KMTriplet → List Bool
@@ -86,16 +86,16 @@ private def answers (f : BooleanFunction n) (J S : Finset (Fin n)) (mode : Bool)
   | _, _ => []
 
 private theorem run_initial (f : BooleanFunction n) (J S : Finset (Fin n))
-    (mode : Bool) (m r : ℕ) :
-    ((initial J S mode m r).run).run (membershipOracle f) =
-      (fun ts => initial J S mode 0 (r + (answers f J S mode m ts).count true)) <$>
+    (mode : Bool) (total m r : ℕ) :
+    ((initial J S mode total m r).run).run (membershipOracle f) =
+      (fun ts => initial J S mode total 0 (r + (answers f J S mode m ts).count true)) <$>
         OracleComp.replicate m (sampleWords n) := by
   induction m generalizing r with
   | zero => simp [run, initial, answers]
   | succ m ih =>
     have hs :
-        (step (initial J S mode (m + 1) r)).run (membershipOracle f) =
-          (fun t => initial J S mode m
+        (step (initial J S mode total (m + 1) r)).run (membershipOracle f) =
+          (fun t => initial J S mode total m
             (if vote f J S (if mode then indexed n m else t) then r + 1 else r)) <$>
               sampleWords n := by
       simp only [step, ProbOracleComp.run_bind, ProbOracleComp.run_sample,
@@ -169,31 +169,109 @@ private theorem sample_mean (f : BooleanFunction n) (J S : Finset (Fin n))
 
 private theorem eval_initial (f : BooleanFunction n) (J S : Finset (Fin n))
     (mode : Bool) (m : ℕ) :
-    ProbComp.eval (((initial J S mode m 0).run).run (membershipOracle f)) =
+    ProbComp.eval (((initial J S mode m m 0).run).run (membershipOracle f)) =
       (PMF.uniformOfFintype (Fin m → KMTriple (Fin n))).map fun ω =>
-        initial J S mode 0
+        initial J S mode m 0
           ((answers f J S mode m (List.ofFn fun j => tripleWords (ω j))).count true) := by
   rw [run_initial, ProbComp.eval_map, ProbComp.eval_replicate_of_uniform _ _ _ (eval_sampleWords n),
     PMF.map_comp]
   simp [Function.comp_def]
 
 /-- **Proposition 3.40** [O'Donnell, p. 84][ODonnell2014]. Read the tally in the
-final state relative to the initial number of rounds. Supply the ceiling of the
-Hoeffding budget to obtain the linear dependence on log(1/δ). -/
+final state relative to the initial number of rounds. This covers any budget
+meeting the Hoeffding bound, including the one computed by `prepare`. -/
 theorem failure_le (f : BooleanFunction n) (J S : Finset (Fin n))
     {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hm : 2 / ε ^ 2 * Real.log (2 / δ) ≤ m) :
     (ProbComp.eval ((start J S m).run.run (membershipOracle f))).toOuterMeasure
-      {s | ε ≤ |tallyMean (start J S m).remaining s.negatives -
+      {s | ε ≤ |tallyMean s.rounds s.negatives -
         bucketWeight (fun x => signVal (f x)) J S|} ≤ ENNReal.ofReal δ := by
   by_cases he : population n ≤ m
-  · have hs : start J S m = initial J S true (population n) 0 := by
+  · have hs : start J S m = initial J S true (population n) (population n) 0 := by
       simp [start, initial, he]
     rw [hs, eval_initial, PMF.toOuterMeasure_map_apply]
     simp [initial, Set.preimage, exhaustive_mean, not_le.mpr hε]
-  · have hs : start J S m = initial J S false m 0 := by
+  · have hs : start J S m = initial J S false m m 0 := by
       simp [start, initial, min_eq_left (le_of_not_ge he), he]
     rw [hs, eval_initial, PMF.toOuterMeasure_map_apply]
     simpa only [Set.preimage, Set.mem_ofPred_eq, initial, sample_mean] using
       uniform_abs_bucketEstimate_sub_ge_le_of_log f J S hε hδ hm
+
+/-- The request for two given masks uses the same rounded precisions as
+coefficient estimation, encoding the length of the confidence list in binary. -/
+@[expose] noncomputable def request (J S : Finset (Fin n)) (ε δ : ℝ) : Request :=
+  let p := estimationPrecision ε δ
+  (indicatorList J, indicatorList S, p.1, p.2.length)
+
+private theorem prepare_request (J S : Finset (Fin n)) (ε δ : ℝ) :
+    prepare (request J S ε δ) = start J S (coefficientRequest (estimationPrecision ε δ)) := by
+  simp only [prepare, request, length_indicatorList, start, coefficientRequest]
+  rfl
+
+variable {ε δ : ℝ}
+
+/-- **Proposition 3.40** [O'Donnell, p. 84][ODonnell2014]. With probability at least
+`1 - δ` the negative tally, decoded against the returned number of rounds, estimates
+the weight within `ε`. No sample budget is supplied to the oracle program. -/
+theorem estimate_failure_le (f : BooleanFunction n) (J S : Finset (Fin n))
+    (hε : 0 < ε) (hδ : 0 < δ) :
+    let p := request J S ε δ
+    (ProbComp.eval ((estimate p).run (membershipOracle f))).toOuterMeasure
+      {s | ε ≤ |tallyMean s.rounds s.negatives -
+        bucketWeight (fun x => signVal (f x)) J S|} ≤ ENNReal.ofReal δ := by
+  simp only [estimate, prepare_request]
+  exact failure_le f J S hε hδ (le_coefficientRequest hε δ)
+
+private theorem preparation_le {P : ℕ → ℕ} (hP : PolynomiallyBounded P) :
+    ∃ c d : ℕ, ∀ (n : ℕ) (J S : Finset (Fin n)) (ε δ : ℝ),
+      let p := estimationPrecision ε δ
+      P (encRequest (request J S ε δ)).length ≤
+        (p.2.length + 1) * (c * (4 * n + 2 * p.1 + 4) ^ d) := by
+  obtain ⟨c, d, h⟩ := polynomiallyBounded_iff_le.mp hP
+  obtain ⟨k, hk⟩ := ForMathlib.Nat.size_pow_le_const_mul d
+  refine ⟨c * k, d, fun n J S ε δ => (h _).trans ?_⟩
+  let p := estimationPrecision ε δ
+  have hl : (encRequest (request J S ε δ)).length + 1 ≤
+      (4 * n + 2 * p.1 + 4) * (p.2.length.size + 1) := by
+    simp only [encRequest, request, length_encProd, encBits_apply, length_indicatorList,
+      encUnary_apply, List.length_replicate, length_encNat_eq_size, p]
+    nlinarith
+  refine (Nat.mul_le_mul_left c (Nat.pow_le_pow_left hl d)).trans ?_
+  rw [mul_pow]
+  exact (Nat.mul_le_mul_left c (Nat.mul_le_mul_left _ (hk p.2.length))).trans (by
+    dsimp only [p]
+    exact le_of_eq (by ring))
+
+/-- **Proposition 3.40** [O'Donnell, p. 84][ODonnell2014]. A single machine runs
+in time polynomial in `n` and `1/ε` times `log(1/δ)`. The first term pays for
+reading the two masks and the precisions and computing the capped budget.
+The second pays for the loop, including both queries per round. -/
+theorem estimate_time_le :
+    ∃ (t : Request → ℕ) (c d k l : ℕ),
+      ComputesOracleInTimeOn encRequest encBucketCounter t estimate ∧
+      ∀ (n : ℕ) (J S : Finset (Fin n)) (ε δ : ℝ), 0 < ε → 0 < δ → δ ≤ 1 / 2 →
+        let a := 1 / ε + 1
+        (t (request J S ε δ) : ℝ) ≤ 6 * Real.log (1 / δ) *
+          (c * (4 * n + 2 * a + 4) ^ d + (2 * a * a + 1) * (k * (50 * (n + 1 : ℝ) + 1) ^ l)) := by
+  obtain ⟨P, Q, hP, hQ, ht⟩ := time_estimate
+  obtain ⟨c, d, hc⟩ := preparation_le hP
+  obtain ⟨k, l, hk⟩ := polynomiallyBounded_iff_le.mp hQ
+  refine ⟨_, c, d, k, l, ht, fun n J S ε δ hε hδ hd => ?_⟩
+  obtain ⟨ha, hb⟩ := estimationPrecision_le hε hδ hd
+  have hlog : 0 ≤ 6 * Real.log (1 / δ) := le_trans (by positivity) hb
+  let p := estimationPrecision ε δ
+  have hq := (hk (start J S (coefficientRequest p)).width).trans
+    (Nat.mul_le_mul_left k (Nat.pow_le_pow_left (Nat.add_le_add_right (width_le J S _) 1) l))
+  have hr : (start J S (coefficientRequest p)).remaining + 1 ≤
+      (p.2.length + 1) * (2 * p.1 * p.1 + 1) := by
+    simp only [start, coefficientRequest]
+    nlinarith [min_le_left (p.2.length * (2 * p.1 * p.1)) (population n)]
+  dsimp only
+  rw [prepare_request]
+  refine (Nat.cast_le (α := ℝ) |>.mpr (Nat.add_le_add (hc n J S ε δ)
+    (Nat.mul_le_mul hr hq))).trans ?_
+  rw [mul_assoc (p.2.length + 1), ← mul_add]
+  push_cast
+  dsimp only [p]
+  gcongr
 
 end Cslib.MachineLearning.UniformLearning.BucketCounter
