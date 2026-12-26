@@ -181,7 +181,10 @@ register_result "optimal-temporal-decoupling-linear-scores" where
     recorded on #22255 \
     (https://github.com/cslib-community/cslib-frontier/pull/22255#issuecomment-8054553586). \
     It compared the statements and definitions with the published paper and followed \
-    the proofs in the new modules, but did not run a full build."
+    the proofs in the new modules, but did not run a full build. When membership in P became \
+    unconditional, Claude (Opus 5.5), 2026-12-26, checked linearDecoupling_mem_P against \
+    Theorem 5 at commit d12534514b, recorded on #22816 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22816#issuecomment-8089394731)."
   scope := "The instances are those of the entry on NP-hardness, with scores of degree at most \
     one. Theorem 5 of the source says that the problem can be solved in polynomial time, since \
     linear programs can; here the linear program is decided by Khachiyan's algorithm for \
