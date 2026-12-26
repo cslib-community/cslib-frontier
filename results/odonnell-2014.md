@@ -15,8 +15,8 @@ Following the project's statement fidelity rules ([policy/statements.md](../poli
 | Definition | 150 | 14 | 9.3% | 136 | 88 | 0 | 27 | 0 | 21 | **64.7%** | 58.7% |
 | Theorem | 309 | 9 | 2.9% | 300 | 134 | 4 | 73 | 0 | 89 | **46.0%** | 44.7% |
 | Lemma | 142 | 76 | 53.5% | 66 | 34 | 0 | 14 | 0 | 18 | **51.5%** | 23.9% |
-| Exercise | 440 | 115 | 26.1% | 325 | 89 | 2 | 35 | 0 | 199 | **28.0%** | 20.7% |
-| **All** | **1041** | **214** | **20.6%** | **827** | **345** | **6** | **149** | **0** | **327** | **42.4%** | **33.7%** |
+| Exercise | 440 | 115 | 26.1% | 325 | 90 | 2 | 35 | 0 | 198 | **28.3%** | 20.9% |
+| **All** | **1041** | **214** | **20.6%** | **827** | **346** | **6** | **149** | **0** | **326** | **42.6%** | **33.8%** |
 
 ### Rationale for non-reusable items
 
@@ -33,7 +33,7 @@ Of the **1041** audited items across O'Donnell's 11 chapters, **214 (20.6%)** ar
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Chapter 1 | Boolean functions and the Fourier expansion | 64 | 9 (14.1%) | 55 | 55 | 0 | 0 | 0 | **100.0%** |
 | Chapter 2 | Basic concepts and social choice | 122 | 16 (13.1%) | 106 | 72 | 0 | 17 | 17 | **67.9%** |
-| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 56 | 2 | 13 | 4 | **77.3%** |
+| Chapter 3 | Spectral structure and learning | 88 | 13 (14.8%) | 75 | 57 | 2 | 13 | 3 | **78.7%** |
 | Chapter 4 | DNF formulas and small-depth circuits | 57 | 11 (19.3%) | 46 | 8 | 0 | 18 | 20 | **17.4%** |
 | Chapter 5 | Majority and threshold functions | 90 | 23 (25.6%) | 67 | 23 | 1 | 5 | 38 | **35.8%** |
 | Chapter 6 | Pseudorandomness and F2-polynomials | 87 | 10 (11.5%) | 77 | 21 | 1 | 9 | 46 | **28.6%** |
@@ -245,7 +245,7 @@ Audited 122 items (106 formalizable, 16 not reusable): **72 covered** (67.9% of 
 
 ## Chapter 3: Spectral structure and learning
 
-Audited 88 items (75 formalizable, 13 not reusable): **58 covered** (77.3% of formalizable; 56 direct, 2 source corrected), 13 partial, 4 not located.
+Audited 88 items (75 formalizable, 13 not reusable): **59 covered** (78.7% of formalizable; 57 direct, 2 source corrected), 13 partial, 3 not located.
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
@@ -334,7 +334,7 @@ Audited 88 items (75 formalizable, 13 not reusable): **58 covered** (77.3% of fo
 | Ex. 3.40, Confidence boosting from 9/10 to 1 - δ in PAC learning | Exercise | 89 | **Partial.** `Cslib.MachineLearning.UniformLearning.QueryLearner.bestOf` and `Cslib.MachineLearning.UniformLearning.QueryLearner.learns_bestOf` in [BestOf.lean](../CslibFrontier/MachineLearning/UniformLearning/BestOf.lean) formalize hypothesis testing/selection confidence amplification; full algorithmic runtime wrapper is not stated. |
 | Ex. 3.41, Single-batch reuse and distance voting in the Low-Degree Algorithm | Exercise | 90 | **Covered.** In [DistanceVote.lean](../CslibFrontier/MachineLearning/UniformLearning/DistanceVote.lean), `uniform_exists_abs_empiricalCoeff_sub_ge_sqrt_le` proves the simultaneous estimates from a single polynomial-size batch. `lowDegreeHypothesis_eq_signRound_distance_vote` gives the exact Krawtchouk weights. The source asks for a distance-weighted vote in (b). |
 | Ex. 3.42, Extending Goldreich–Levin to [-1, 1]-valued functions | Exercise | 90 | **Not located.** Real-valued `[-1, 1]` Goldreich–Levin list-decoding extension is not located. |
-| Ex. 3.43, Exact learning of linear functions from O(n) random examples | Exercise | 90 | **Not located.** Sample/algorithmic Gaussian-elimination learner for parities is not located. |
+| Ex. 3.43, Exact learning of linear functions from O(n) random examples | Exercise | 90 | **Covered.** [LinearExamples.lean](../CslibFrontier/MachineLearning/UniformLearning/LinearExamples.lean) proves half agreement and an ambiguity bound of `2^n / 2^m`. With `m = n + 4`, `computableInPolyTime_parityMask` and `length_sampleSystem` give polynomial time on the labeled batch and `learns_parity_of_add_four_le` gives exact learning for the output circuit. The matrix multiplication exponent remark is separate. |
 | Ex. 3.44, Simpler query algorithm when τ ≥ 1/2 + ε | Exercise | 90 | **Covered.** [HeavyParity.lean](../CslibFrontier/MachineLearning/UniformLearning/HeavyParity.lean) recovers the mask by coordinatewise majority of self-corrected reads. `isOraclePPTOn_heavyParity` gives polynomial time in the unary dimension and inverse margin and `heavyParity_failure_le` bounds failure by 1/10. Uniqueness is `eq_of_one_half_lt_abs_fourierCoeff_signVal` in [SpectrumObstructions.lean](../CslibFrontier/Foundations/BooleanAnalysis/SpectrumObstructions.lean). |
 | Ex. 3.45, Goldreich–Levin hard-core bit from one-way permutations | Exercise | 90 | **Covered.** `Cslib.Crypto.GoldreichLevin.padded_hardCore` and `Cslib.Crypto.OneWayPermutation.pseudorandomGenerator` in [HardCore.lean](../CslibFrontier/Crypto/Computational/GoldreichLevin/HardCore.lean). |
 
