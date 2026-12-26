@@ -36,6 +36,17 @@ open _root_.MvPolynomial
 
 variable {σ R : Type*} [CommSemiring R]
 
+/-- Individual degree bounds add under multiplication, even for overlapping variables. -/
+theorem mul_mem_restrictDegree {p q : MvPolynomial σ R} {a b : ℕ}
+    (hp : p ∈ restrictDegree σ R a) (hq : q ∈ restrictDegree σ R b) :
+    p * q ∈ restrictDegree σ R (a + b) := by
+  classical
+  rw [mem_restrictDegree] at hp hq ⊢
+  intro s hs i
+  exact degreeOf_le_iff.mp ((degreeOf_mul_le i p q).trans <| Nat.add_le_add
+    (degreeOf_le_iff.mpr fun t ht => hp t ht i)
+    (degreeOf_le_iff.mpr fun t ht => hq t ht i)) s hs
+
 /-- A product of polynomials of degree at most `n` in each variable, with no variable in common,
 has degree at most `n` in each variable. -/
 theorem mul_mem_restrictDegree_of_disjoint_vars {p q : MvPolynomial σ R} {n : ℕ}
