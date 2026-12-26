@@ -13,7 +13,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Refresh
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftReceivedWidths
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshDemand
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshPieces
-import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshSelector
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftRefreshWidths
 
 /-!
@@ -132,7 +131,7 @@ theorem refreshStageData_shift (label : K → ℕ) {number : (T).table.PortParam
   have hw : (plan L N').blockWidth (here').1 = (plan L N).blockWidth (here).1 :=
     blockWidth_shift_of_region L t (here).1 region
   obtain ⟨bases, port⟩ :=
-    base_eq_and_tabulatedPort_eq_of_heq hw internal template _ inc ties dirs label
+    SelectorMap.base_eq_and_tabulatedPort_eq_of_heq hw internal template _ inc ties dirs label
   obtain ⟨fields, demands⟩ := refreshFields_demand_shift L ports hn nl slots v t
     (term := term) (term' := term') order ties region internal (fun q => congrFun bases _)
   -- The entries of the port map other than its demand do not read the chunks.
