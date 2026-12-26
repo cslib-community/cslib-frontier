@@ -7,13 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Certificate
 import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.Clique
-import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.IndependentSet
-import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.XP
+import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.DominatingSet
+import CslibFrontier.Computability.Complexity.Parameterized.WHierarchy.ShortTMAcceptance
 
-/-! Concrete tests for the W-hierarchy (`W[1]`, `W[P]`, `XP`), weft/depth, weighted circuit
-satisfiability, weft-one certificates, and the `WCS → Clique` / `IndependentSet → WCS` reductions.
+/-! Concrete tests for the W-hierarchy (`W[1]`, `W[2]`, `W[P]`, `XP`), weft/depth, weighted circuit
+satisfiability, weft-one and weft-two certificates, and the `WCS → Clique`, `IndependentSet → WCS`,
+`DominatingSet → WCS` and `WCS → DominatingSet` reductions.
 -/
 
 set_option linter.privateModule false
@@ -173,5 +173,132 @@ example : (⟨Graph.ofAdj [0, 1, 2] fun a b => a != b, 3⟩ : CliqueInstance) �
   omega
 
 end CliqueAndCertificates
+
+section DominatingSet
+
+open Cslib Cslib.Complexity Cslib.Circuits Cslib.Circuits.Boolean
+open Cslib.Circuits.Boolean.Unbounded WCS WCS.ToDominatingSet
+
+private def P4 : Graph := ⟨[0, 1, 2, 3], [(0, 1), (1, 2), (2, 3)]⟩
+
+private def first : WeftCircuit 2 0 :=
+  ⟨⟨2, ⟨Program.empty, fun _ => .input 0⟩⟩, by decide, by decide⟩
+
+private def nestedAnd3 : WeftCircuit 2 2 := ⟨seriesAnd3, by decide, by decide⟩
+
+-- Closed neighborhoods contain their vertex, and ignore undeclared vertices and repetitions.
+example : DominatingSet.closedNeighborhoods P4 = [[0, 1], [0, 1, 2], [1, 2, 3], [2, 3]] ∧
+    DominatingSet.closedNeighborhoods ⟨[4, 7], []⟩ = [[0], [1]] ∧
+    DominatingSet.closedNeighborhoods ⟨[0, 0], [(0, 0), (0, 5)]⟩ = [[0]] := by decide
+
+example : DominatingSet.circuitCode ⟨[], []⟩ = ([(.and 0, [])], [0]) ∧
+    DominatingSet.circuitCode ⟨[4, 7], [(4, 7)]⟩ =
+      ([(.or 2, [0, 1]), (.or 2, [0, 1]), (.and 2, [2, 3])], [4]) := by
+  simp only [DominatingSet.circuitCode_eq]
+  decide
+
+private theorem mem_WCS_iff {G : Graph} {k : ℕ} : DominatingSet.toWCS ⟨G, k⟩ ∈ WCS 2 2 ↔
+    ∃ S ∈ G.vertices.toFinset.powerset, S.card = k ∧ DominatingSet.isDominating G S.toList := by
+  rw [DominatingSet.toWCS_mem_WCS_iff, mem_DominatingSet_iff]
+  refine exists_congr fun S => ?_
+  rw [DominatingSet.isDominating_eq_true_iff]
+  simp only [Finset.mem_powerset, Finset.subset_iff, List.mem_toFinset, Finset.mem_toList]
+  tauto
+
+-- The empty graph is dominated by no vertices, and by no positive number of them; an isolated
+-- vertex must be chosen; one vertex of a clique dominates, and not more vertices than there are;
+-- the path on four vertices needs two.
+example : DominatingSet.toWCS ⟨⟨[], []⟩, 0⟩ ∈ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨⟨[], []⟩, 1⟩ ∉ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨⟨[4], []⟩, 0⟩ ∉ WCS 2 2 ∧ DominatingSet.toWCS ⟨⟨[4], []⟩, 1⟩ ∈ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨K3, 0⟩ ∉ WCS 2 2 ∧ DominatingSet.toWCS ⟨K3, 1⟩ ∈ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨K3, 3⟩ ∈ WCS 2 2 ∧ DominatingSet.toWCS ⟨K3, 4⟩ ∉ WCS 2 2 ∧
+    DominatingSet.toWCS ⟨P4, 1⟩ ∉ WCS 2 2 ∧ DominatingSet.toWCS ⟨P4, 2⟩ ∈ WCS 2 2 := by
+  have hdom {G : Graph} {k : ℕ} : DominatingSet.toWCS ⟨G, k⟩ ∈ WCS 2 2 ↔
+      ∃ S ∈ G.vertices.toFinset.powerset, S.card = k ∧
+        ∀ v ∈ G.vertices, v ∈ S ∨ ∃ s ∈ S, G.adjBool v s := by
+    simp only [mem_WCS_iff, DominatingSet.isDominating_eq_true_iff, Finset.mem_toList,
+      Finset.mem_powerset, Finset.subset_iff, List.mem_toFinset, ← Graph.adjBool_eq_true_iff]
+    exact exists_congr fun S => ⟨fun ⟨hS, hk, _, h⟩ => ⟨hS, hk, h⟩,
+      fun ⟨hS, hk, h⟩ => ⟨hS, hk, hS, h⟩⟩
+  simp only [hdom]
+  decide
+
+-- Weft two is not light, and weft one is; `lightWire` inherits `rawDepthWithTable`'s `0` default on
+-- malformed gate references while `WeftOne.smallDepths` keeps its `d + 1` rejection default, and
+-- the refuter of a true input claims it false.
+example : Circuit.rawDepthWithTable (largeGateCost Unbounded.signature) 3
+      [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] = [0, 0, 0, 1, 2] ∧
+    lightWire 1 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 3 = true ∧
+    lightWire 0 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 3 = false ∧
+    lightWire 2 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 4 = false ∧
+    lightWire 2 3 [(.and 3, [0, 1, 2]), (.and 3, [3, 1, 2])] 5 = false ∧
+    lightWire 1 0 [(.not, [0])] 0 = true ∧
+    WeftOne.smallDepths 1 0 [(.not, [0])] = [2] ∧
+    outerCerts 0 2 [] 0 = [[(0, true)]] ∧ refuters 0 2 [] [(0, true)] = [[(0, false)]] ∧
+    (toDominatingSet ⟨first, 0⟩).bound = 2 ∧
+    (toDominatingSet ⟨first, 1⟩).bound = 4 := by decide
+
+example : (toDominatingSet ⟨first, 0⟩).graph.vertices.length = 10 ∧
+    (toDominatingSet ⟨first, 1⟩).graph.vertices.length = 60 := by
+  simp only [toDominatingSet, ToDominatingSet.graph, DominatingSet.vertices_selectionGraph,
+    List.length_range]
+  decide
+
+example : toDominatingSet ⟨first, 0⟩ ∉ DominatingSet ∧ toDominatingSet ⟨first, 1⟩ ∈ DominatingSet ∧
+    toDominatingSet ⟨first, 3⟩ ∉ DominatingSet ∧
+    toDominatingSet ⟨nestedAnd3, 3⟩ ∈ DominatingSet ∧
+    toDominatingSet ⟨nestedAnd3, 2⟩ ∉ DominatingSet := by
+  simp only [toDominatingSet_mem_iff, mem_WCS, Circuit.SatisfiableWithWeight]
+  unfold BitString.weight
+  decide
+
+end DominatingSet
+
+section ShortTMAcceptance
+
+open Cslib.Complexity
+
+/-- Machine that accepts immediately in state `0`, with an outgoing rule leaving `0`. -/
+private def immediateWithExit : SingleTapeNTMDesc :=
+  ⟨0, [0], [⟨0, none, 1, some 5, .pos⟩]⟩
+
+/-- Machine that writes `9` at cell `0`, moves left to cell `-1` (blank), stays once while writing
+`4`, moves right back to cell `0`, erases `9` to blank, stays, and accepts only upon reading that
+blank (5 steps total). -/
+private def twoWayOverwrite : SingleTapeNTMDesc :=
+  ⟨0, [5],
+    [⟨0, some 1, 1, some 9, .neg⟩,
+     ⟨1, none, 2, some 4, .zero⟩,
+     ⟨2, some 4, 3, some 4, .pos⟩,
+     ⟨3, some 9, 4, none, .zero⟩,
+     ⟨4, none, 5, none, .pos⟩]⟩
+
+/-- Nondeterministic machine that branches at state `0`: one branch dies in state `2`, the other
+reads `2` at cell `1` and accepts in state `3` (with a duplicate rule in the table). -/
+private def branching : SingleTapeNTMDesc :=
+  ⟨0, [3],
+    [⟨0, some 1, 2, some 1, .pos⟩,
+     ⟨0, some 1, 1, some 1, .pos⟩,
+     ⟨0, some 1, 1, some 1, .pos⟩,
+     ⟨1, some 2, 3, none, .neg⟩]⟩
+
+/-- Executable `decide` checks across the `module` boundary: `k = 0`, empty machine, outgoing rule
+from an accepting state, left-of-origin movement, stay moves, blank overwrite, nondeterministic
+branching, duplicate rules, and tight step bounds. -/
+example :
+    (⟨immediateWithExit, [], 0⟩ : ShortTMAcceptanceInstance) ∈ ShortTMAcceptance ∧
+    (⟨immediateWithExit, [], 3⟩ : ShortTMAcceptanceInstance) ∈ ShortTMAcceptance ∧
+    (⟨⟨0, [], []⟩, [], 0⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨⟨0, [], []⟩, [1, 2], 4⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨twoWayOverwrite, [1], 5⟩ : ShortTMAcceptanceInstance) ∈ ShortTMAcceptance ∧
+    (⟨twoWayOverwrite, [1], 4⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨twoWayOverwrite, [], 5⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨branching, [1, 2, 99], 2⟩ : ShortTMAcceptanceInstance) ∈ ShortTMAcceptance ∧
+    (⟨branching, [1, 2], 1⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance ∧
+    (⟨branching, [1, 3], 2⟩ : ShortTMAcceptanceInstance) ∉ ShortTMAcceptance := by
+  decide
+
+end ShortTMAcceptance
 
 end CslibFrontierTests.WHierarchy

@@ -61,8 +61,11 @@ Section 5.6 and workspace scratch reuse toward Section 5.5, Algorithm 4). Provid
 
 ## Main results
 
-* `clientState_readWorkPathFieldGenProg`, `clientState_writeWorkPathFieldGenProg`: exact
-  post-state equations for the `workPathOff` reader and writer.
+* `clientState_readWorkPathFieldGenProg`, `memoryCost_readWorkPathFieldGenProg`,
+  `clientState_writeWorkPathFieldGenProg`: exact post-state equations for the `workPathOff` reader
+  and writer, and the exact `2`-call memory cost of `readWorkPathFieldGenProg`.
+* `workPathFieldPre_arith`: word-fit arithmetic bounds (`4 < 2 ^ w`, slot index, and expanded
+  `workPathBitOff`) extracted from `WorkPathFieldPre`.
 * `realizes_readWorkPathFieldGen`, `realizes_writeWorkPathFieldGen`: exact Word-RAM realization
   certificates under `WorkPathFieldPre`.
 * `workPathBitOff_bounds`, `workPathBitOff_disjoint`: canonical containment inside
@@ -176,6 +179,11 @@ theorem clientState_readWorkPathFieldGenProg (a : WorkPathFieldArgs) (s : Memory
     (Memory.spec 0).clientState s (readWorkPathFieldGenProg a) = s :=
   clientState_readBitsAtGenProg _ s
 
+/-- `readWorkPathFieldGenProg` issues exactly `2` memory operations. -/
+theorem memoryCost_readWorkPathFieldGenProg (a : WorkPathFieldArgs) (s : Memory.State) :
+    memoryCost (readWorkPathFieldGenProg a) s = 2 :=
+  memoryCost_readBitsAtGenProg _ s
+
 /-- `writeWorkPathFieldGenProg` updates memory via `writeBitsAt` at `workPathBitOff` and preserves
 `s.frontier`. -/
 theorem clientState_writeWorkPathFieldGenProg (a : WorkPathFieldArgs) (val : ℕ)
@@ -186,7 +194,9 @@ theorem clientState_writeWorkPathFieldGenProg (a : WorkPathFieldArgs) (val : ℕ
         frontier := s.frontier } :=
   clientState_writeBitsAtGenProg _ val s
 
-private theorem workPathFieldPre_arith {w : ℕ} {a : WorkPathFieldArgs} {s : Memory.State}
+/-- Word-fit arithmetic bounds extracted from `WorkPathFieldPre`: `4 < 2 ^ w`, the linear slot
+index `a.level * 4 + a.field < 2 ^ w`, and the expanded `workPathBitOff` sum `< 2 ^ w`. -/
+theorem workPathFieldPre_arith {w : ℕ} {a : WorkPathFieldArgs} {s : Memory.State}
     (h : WorkPathFieldPre w a s) :
     4 < 2 ^ w ∧
     a.level * 4 + a.field < 2 ^ w ∧
@@ -430,8 +440,8 @@ theorem waitPeekPrev_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
     (Nat.mul_pos (Nat.succ_pos e.cap) hrep.idPrev_pos).trans_le hrep.cap_vals_le_w
   have hcnt_pos : 0 < wl.entries.length :=
     List.length_pos_of_ne_nil (mt wl.entries_eq_nil_iff_dom_empty.mp hne.ne_empty)
-  have hhd : (wl.pop hne).1 = wl.entries[0] := by
-    rw [WaitingList.pop_eq_head_remove, List.head_eq_getElem]
+  have hhd : (wl.pop hne).1 = wl.entries[0] :=
+    (wl.popEntry_eq_head hne).trans (List.head_eq_getElem _)
   rcases hpop : wl.pop hne with ⟨⟨kPop, vPop⟩, wl'⟩
   rw [hpop] at hhd
   dsimp only [waitPeekPrevGenProg] at hhd ⊢
@@ -1229,9 +1239,8 @@ private theorem exists_sample_pushed_wait {off tb : ℕ} {s₀ : Memory.State}
   have hne : wl₁.dom.Nonempty := ⟨k, by
     rw [WaitingList.dom_push]
     exact Finset.mem_insert_self k wl₀.dom⟩
-  have hhd : (wl₁.pop hne).1 = (k, prev) := by
-    rw [WaitingList.pop_eq_head_remove]
-    simp only [wl₁, WaitingList.entries_push, List.head_cons]
+  have hhd : (wl₁.pop hne).1 = (k, prev) :=
+    (wl₁.popEntry_eq_head hne).trans (by simp only [wl₁, WaitingList.entries_push, List.head_cons])
   rcases hpop : wl₁.pop hne with ⟨pr, wl'⟩
   rw [hpop] at hhd
   dsimp only at hhd

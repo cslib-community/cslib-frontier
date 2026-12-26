@@ -61,9 +61,11 @@ No computational hardness assumptions or primary-source locators are claimed.
 * `Cslib.Crypto.RLWE.TFHE.succProbability_pbsDecodeErrorGame_le`: `δ_in + δ_bk + δ_ksk` tail
   union bound.
 * `Cslib.Crypto.RLWE.TFHE.halfModulus_lwe_phase`,
+  `Cslib.Crypto.RLWE.TFHE.exists_halfModulus_scaled_eq`,
+  `Cslib.Crypto.RLWE.TFHE.exists_halfModulus_scaled_le`,
   `Cslib.Crypto.RLWE.TFHE.modulusSwitch_neg_scaled_add_eq`,
   `Cslib.Crypto.RLWE.TFHE.succProbability_pbsDecodeErrorGame_halfModulus_eq_one`: half-modulus
-  phase-shift identity, negated scaled-message recovery, and exact `= 1` half-modulus
+  phase-shift identities, negated scaled-message recovery, and exact `= 1` half-modulus
   input-overflow failure.
 -/
 
@@ -405,6 +407,90 @@ theorem halfModulus_lwe_phase {d q n : ℕ} [NeZero d] (hdq : 2 * d ∣ q)
     show 2 * d * k / 2 = d * k by rw [mul_assoc, Nat.mul_div_cancel_left _ two_pos], add_zero]
   simpa [add_mul] using hmod.symm
 
+/-- With `2 * d ∣ q`, the scaled phase `(2 * d / q) * (m.val * (q / (2 * d)) + q / 2)` of slot
+`m` shifted by `q / 2` lands exactly on `m + d` up to a multiple of `2 * d`. -/
+theorem exists_halfModulus_scaled_eq {d q : ℕ} [NeZero q] (hdq : 2 * d ∣ q)
+    (m : ZMod (2 * d)) :
+    ∃ k_wrap : ℤ,
+      |(2 * d : ℚ) / q * (((m.val : ℤ) * (q / (2 * d) : ℕ) + (q / 2 : ℕ) : ℤ) : ℚ) -
+        (((m + (d : ZMod (2 * d))).val : ℚ) + (k_wrap : ℚ) * (2 * d : ℚ))| ≤ 0 := by
+  have hdpos : 0 < d :=
+    Nat.pos_of_ne_zero fun h => NeZero.ne q (zero_dvd_iff.mp (by simpa [h] using hdq))
+  have : NeZero (2 * d) := ⟨(Nat.mul_pos two_pos hdpos).ne'⟩
+  obtain ⟨c, rfl⟩ := hdq
+  obtain ⟨K, hK⟩ : ∃ K : ℕ, (m + (d : ZMod (2 * d))).val + 2 * d * K = m.val + d := by
+    rw [ZMod.val_add, ZMod.val_natCast, Nat.mod_eq_of_lt (lt_mul_of_one_lt_left hdpos one_lt_two)]
+    exact ⟨_, Nat.mod_add_div _ _⟩
+  have hKq : ((m + (d : ZMod (2 * d))).val : ℚ) + (K : ℚ) * (2 * d : ℚ) = (m.val : ℚ) + d := by
+    have hKq' : ((m + (d : ZMod (2 * d))).val : ℚ) + 2 * d * K = m.val + d := by exact_mod_cast hK
+    simpa [mul_comm (K : ℚ)] using hKq'
+  have hq0 : ((2 * d * c : ℕ) : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne (2 * d * c))
+  refine ⟨K, ?_⟩
+  rw [Nat.mul_div_cancel_left _ (Nat.mul_pos two_pos hdpos),
+    show 2 * d * c / 2 = d * c by rw [mul_assoc, Nat.mul_div_cancel_left _ two_pos],
+    abs_nonpos_iff, sub_eq_zero]
+  push_cast at hq0 ⊢
+  rw [← add_mul, div_mul_eq_mul_div, ← mul_assoc (2 * (d : ℚ)),
+    mul_comm (2 * (d : ℚ)) ((m.val : ℚ) + d), mul_assoc ((m.val : ℚ) + d),
+    mul_div_cancel_right₀ _ hq0, hKq]
+
+/-- For nonzero `q` and integer error `|e₀| ≤ B_in`, shifting the scaled slot `m` by `⌊q / 2⌋`
+lands within `(2 * d * B_in + m.val * (q % (2 * d)) + d * (q % 2)) / q` of `m + d` up to a
+multiple of `2 * d`. -/
+theorem exists_halfModulus_scaled_le {d q B_in : ℕ} [NeZero q]
+    (m : ZMod (2 * d)) {e₀ : ℤ} (he₀ : |e₀| ≤ (B_in : ℤ)) :
+    ∃ k_wrap : ℤ,
+      |(2 * d : ℚ) / q *
+          ((((m.val * (q / (2 * d)) : ℕ) : ℤ) + (e₀ + ((q / 2 : ℕ) : ℤ)) : ℤ) : ℚ) -
+        (((m + (d : ZMod (2 * d))).val : ℚ) + (k_wrap : ℚ) * (2 * d : ℚ))| ≤
+      (2 * (d : ℚ) * B_in + (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ) +
+        (d : ℚ) * ((q % 2 : ℕ) : ℚ)) / q := by
+  have hq_pos : (0 : ℚ) < q := Nat.cast_pos.mpr (NeZero.pos q)
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · refine ⟨0, ?_⟩
+    simp [hq_pos.ne']
+  have : NeZero (2 * d) := ⟨by omega⟩
+  have hm_lt : m.val < 2 * d := ZMod.val_lt m
+  refine ⟨if m.val < d then 0 else 1, ?_⟩
+  have hm_eq : ((m + (d : ZMod (2 * d))).val : ℚ) +
+      ((if m.val < d then (0 : ℤ) else 1 : ℤ) : ℚ) * (2 * d : ℚ) = (m.val : ℚ) + d := by
+    have h := ZMod.val_add m (d : ZMod (2 * d))
+    have hd_mod : (d : ZMod (2 * d)).val = d := by
+      rw [ZMod.val_natCast, Nat.mod_eq_of_lt (by omega : d < 2 * d)]
+    rw [hd_mod] at h
+    split_ifs with hlt
+    · simp only [h, Nat.mod_eq_of_lt (by omega : m.val + d < 2 * d), Int.cast_zero, zero_mul,
+        add_zero, Nat.cast_add]
+    · have hsub : (m.val + d) % (2 * d) = m.val + d - 2 * d := by
+        rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+      simp only [h, hsub, Int.cast_one, one_mul, Nat.cast_sub (by omega : 2 * d ≤ m.val + d),
+        Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat]
+      ring
+  have hdiv : (2 * (d : ℚ)) * ((q / (2 * d) : ℕ) : ℚ) = (q : ℚ) - ((q % (2 * d) : ℕ) : ℚ) :=
+    eq_sub_of_add_eq (by exact_mod_cast Nat.div_add_mod q (2 * d))
+  have hhalf : (2 : ℚ) * ((q / 2 : ℕ) : ℚ) = (q : ℚ) - ((q % 2 : ℕ) : ℚ) :=
+    eq_sub_of_add_eq (by exact_mod_cast Nat.div_add_mod q 2)
+  have hdiff : (2 * d : ℚ) / q *
+        ((((m.val * (q / (2 * d)) : ℕ) : ℤ) + (e₀ + ((q / 2 : ℕ) : ℤ)) : ℤ) : ℚ) -
+      ((m.val : ℚ) + d) =
+      (2 * (d : ℚ) * e₀ - (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ) -
+        (d : ℚ) * ((q % 2 : ℕ) : ℚ)) / q := by
+    simp only [Int.cast_add, Int.cast_mul, Int.cast_natCast, Nat.cast_mul]
+    field_simp
+    have h1 := congrArg (· * (m.val : ℚ)) hdiv
+    have h2 := congrArg (· * (d : ℚ)) hhalf
+    linarith
+  rw [hm_eq, hdiff, abs_div, abs_of_pos hq_pos]
+  refine div_le_div_of_nonneg_right ?_ hq_pos.le
+  have heQ : |(e₀ : ℚ)| ≤ B_in := by exact_mod_cast he₀
+  have htri1 := abs_sub (2 * (d : ℚ) * e₀ - (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ))
+    ((d : ℚ) * ((q % 2 : ℕ) : ℚ))
+  have htri2 := abs_sub (2 * (d : ℚ) * e₀) ((m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ))
+  rw [abs_of_nonneg (by positivity : (0 : ℚ) ≤ (d : ℚ) * ((q % 2 : ℕ) : ℚ))] at htri1
+  rw [abs_mul, abs_of_nonneg (by positivity : (0 : ℚ) ≤ 2 * d),
+    abs_of_nonneg (by positivity : (0 : ℚ) ≤ (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ))] at htri2
+  nlinarith
+
 /-- Negated scaled-message recovery under `ZMod.modulusSwitch`: if `|e| ≤ B` and
 `2 * p * B + 2 * (p - 1) * (q % p) < q`, then switching `-((outMsg.val : ℤ) * (q / p : ℕ)) + e`
 from modulus `q` to modulus `p` recovers `-outMsg`. -/
@@ -432,24 +518,13 @@ theorem exists_abs_scaled_div_sub_le {d q : ℕ} [NeZero q] (m : ZMod (2 * d)) {
       |(2 * d : ℚ) / q * (((m.val : ℤ) * (q / (2 * d) : ℕ) + e_in : ℤ) : ℚ) -
         ((m.val : ℚ) + (k_wrap : ℚ) * (2 * d : ℚ))| ≤
       2 * (d : ℚ) / q * B_in + (m.val : ℚ) * ((q % (2 * d) : ℕ) : ℚ) / q := by
-  refine ⟨0, ?_⟩
-  have h := abs_scaled_div_sub_le (q := q) (p := 2 * d) m.val e_in
-  push_cast at h ⊢
-  rw [zero_mul, add_zero]
-  refine h.trans ?_
-  gcongr
-
-private theorem neg_mul_div_zmod {d q p : ℕ} [NeZero p] (hpq : p ∣ q)
-    (f : ZMod (2 * d) → ZMod q) (hf : IsNegacyclicLUT d q f) (m : ZMod (2 * d))
-    (outMsg : ZMod p) (hfout : f m = (↑(↑outMsg.val * ↑(q / p) : ℤ) : ZMod q)) :
-    f (m + d) = (↑(↑(-outMsg).val * ↑(q / p) : ℤ) : ZMod q) := by
-  obtain ⟨t, rfl⟩ := hpq
-  rw [hf m, hfout, Nat.mul_div_cancel_left _ (NeZero.pos p)]
-  obtain ⟨u, hu⟩ := (ZMod.natCast_eq_zero_iff ((-outMsg).val + outMsg.val) p).mp (by simp)
-  refine (eq_neg_of_add_eq_zero_left ?_).symm
-  simpa [Nat.cast_add, Nat.cast_mul] using
-    (ZMod.natCast_eq_zero_iff ((-outMsg).val * t + outMsg.val * t) (p * t)).mpr
-      ⟨u, by rw [← add_mul, hu, mul_right_comm]⟩
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · exact ⟨0, by simp⟩
+  · have : NeZero (2 * d) := ⟨by omega⟩
+    have h := exists_abs_scaled_div_sub_le_of_dvd (B := d) (d := d) (q := q) (v := m.val)
+      dvd_rfl (fun _ => hE)
+    simpa only [Nat.div_self hd, mul_one, ZMod.val_natCast_of_lt (ZMod.val_lt m), Nat.cast_mul,
+      mul_div_assoc', Nat.cast_one] using h
 
 /-- Exact `= 1` bootstrapping input-overflow break: when `2 * d ∣ q`, `p ∣ q`, `outMsg ≠ -outMsg`,
 and `inErrLaw` injects the half-modulus shift `q / 2`, `pbsDecodeErrorGame` outputs failure
@@ -476,7 +551,11 @@ theorem succProbability_pbsDecodeErrorGame_halfModulus_eq_one {d q ℓ ℓ_ks n 
     kskErrLaw f m outMsg
   have hnn : (g.toOuterMeasure {false}).toNNReal ≤ 0 := by
     refine (pbsDecodeErrorGame_toOuterMeasure_le hq_bg hq_ks hf
-      (neg_mul_div_zmod hpq f hf m outMsg hfout) hmargin (badIn := {e | e ≠ ((q / 2 : ℕ) : ℤ)})
+      (by
+        rw [hf m, hfout, ← Int.cast_neg, ← neg_mul]
+        exact Cslib.ForMathlib.ZMod.intCast_mul_div_eq_of_dvd hpq (b := ((-outMsg).val : ℤ))
+          (by simp))
+      hmargin (badIn := {e | e ≠ ((q / 2 : ℕ) : ℤ)})
       (δ_in := 0) (δ_bk := 0) (δ_ksk := 0) (by simp)
       (Probability.PMF.toOuterMeasure_eq_zero_of_forall_notMem_support _
         fun _ h => not_not.mpr (hbk_supp _ h)).le
