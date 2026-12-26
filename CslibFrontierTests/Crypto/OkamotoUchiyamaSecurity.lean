@@ -251,15 +251,10 @@ theorem encrypt_support_nonzero_randomness (d : Desc) (n m : ℕ) :
       ((· + 1) <$> ProbComp.sampleModNat (n + (encNat d.modulus).length)
         (d.modulus - 1))).support := by
   intro pk
-  have hN1 : 1 < d.modulus := by
-    have hp := d.bp.prop.two_lt_fst
-    have hq := d.bp.prop.two_lt_snd
-    unfold Desc.modulus modulus
-    nlinarith
   refine ⟨fun ct hct => ?_, fun h0 => ?_⟩
-  · dsimp only [pk, publicKeyOf] at hct
-    obtain ⟨r, hr1, hrN, rfl⟩ := exists_of_mem_support_encrypt hct
-    exact ⟨r, hr1, hrN hN1, rfl⟩
+  · dsimp only [pk] at hct
+    obtain ⟨r, hr1, hrN, rfl⟩ := exists_of_mem_support_encrypt d.isValidOUPublicKey_pk hct
+    exact ⟨r, hr1, hrN, rfl⟩
   · simp only [ProbComp.eval_map, PMF.mem_support_map_iff] at h0
     obtain ⟨rRaw, _, hr0⟩ := h0
     omega
@@ -319,12 +314,14 @@ theorem not_pSubgroupHard_const (d : ModulusDesc) : ¬ PSubgroupHard (fun _ => P
 
 /-! ### Regression Checks: Mod-`p` / Mod-`q` Trivial-Base Rejection and Non-Degenerate `h ≠ 1` -/
 
-/-- Boundary checks across `0`, `1`, `2`, `(p = 3, q = 5)` (`N = 45`), and the Wieferich prime
-`(p = 1093, q = 5)` (`2 ^ 1092 ≡ 1 (mod 1093 ^ 2)`):
+/-- Boundary checks across `0`, `1`, `2`, `(p = 3, q = 5)` (`N = 45`), `(p = 3, q = 19)`
+(`N = 171`, where `2 ^ 171 ≡ 170 = N - 1`), and the Wieferich prime `(p = 1093, q = 5)`
+(`2 ^ 1092 ≡ 1 (mod 1093 ^ 2)`):
 - `isValidBase` rejects `0`, `1`, mod-`q` trivial bases (`11, 31, 41 ≡ 1 (mod 5)`), mod-`p` trivial
-  bases (`4, 7 ≡ 1 (mod 3)`), and Wieferich base `2` at `p = 1093`, while accepting the exact
-  `6 = (3 - 1) * (3 - 2) * (5 - 2)` valid bases `{2, 14, 23, 29, 32, 38}` modulo `45` and the
-  Wieferich-adjusted CRT base at `(1093, 5)`.
+  bases (`4, 7 ≡ 1 (mod 3)`), order-2 `h = N - 1` bases (`14, 29` mod `45` and `2` mod `171`), and
+  Wieferich base `2` at `p = 1093`, while accepting the exact `4` valid bases `{2, 23, 32, 38}`
+  modulo `45`, the switched fallback base `137` at `(3, 19)` (with `137 ^ 171 ≡ 134 (mod 171)`),
+  and the Wieferich-adjusted CRT base at `(1093, 5)`.
 - At `p = 1, q = 5`, `(validBaseUnits 1 5).card = 0` whereas `isValidBase 1 5 2 = true`, witnessing
   that `1 < p` in `mem_validBaseUnits_iff_isValidBase` cannot be dropped. -/
 theorem validBase_boundaries_and_wieferich_concrete :
@@ -337,92 +334,51 @@ theorem validBase_boundaries_and_wieferich_concrete :
     isValidBase 3 5 4 = false ∧
     isValidBase 3 5 7 = false ∧
     isValidBase 3 5 11 = false ∧
+    isValidBase 3 5 14 = false ∧
+    isValidBase 3 5 29 = false ∧
     isValidBase 3 5 31 = false ∧
     isValidBase 3 5 41 = false ∧
     decrypt (secretKeyOf 3 5 31) (encNat 2) = none ∧
     decrypt (secretKeyOf 3 5 11) (encNat 2) = none ∧
+    decrypt (secretKeyOf 3 5 29) (encNat 2) = none ∧
     decrypt (secretKeyOf 3 5 4) (encNat 2) = none ∧
-    (Finset.range 45).filter (fun g => isValidBase 3 5 g = true) = {2, 14, 23, 29, 32, 38} ∧
-    (validBaseUnits 3 5).card = 6 ∧
+    (Finset.range 45).filter (fun g => isValidBase 3 5 g = true) = {2, 23, 32, 38} ∧
+    (validBaseUnits 3 5).card = 4 ∧
     (validBaseUnits 1 5).card = 0 ∧
     isValidBase 1 5 2 = true ∧
+    powMod 171 2 171 = 170 ∧
+    isValidBase 3 19 2 = false ∧
+    isValidBase 3 19 137 = true ∧
+    powMod 171 137 171 = 134 ∧
     powMod (1093 ^ 2) 2 1092 = 1 ∧
     isValidBase 1093 5 2 = false ∧
     isValidBase 1093 5
       (crtCombine (1093 ^ 2) 5 (2 * (1 + 1093)) 2 (BinaryGcd.modInv (1093 ^ 2) 5)) = true := by
   decide +kernel
 
-private theorem mod_ne_zero_and_ne_one_of_coprime {r g : ℕ} (hr : r.Prime) (hg0 : 0 < g)
-    (hcg : Nat.Coprime g r) (hcg1 : Nat.Coprime (g - 1) r) :
-    (g : ZMod r) ≠ 0 ∧ (g : ZMod r) ≠ 1 := by
-  refine ⟨fun h0 => ?_, fun h1 => ?_⟩
-  · exact hr.not_dvd_one (hcg ▸ Nat.dvd_gcd ((ZMod.natCast_eq_zero_iff g r).mp h0) (dvd_refl r))
-  · have hsub : ((g - 1 : ℕ) : ZMod r) = 0 := by
-      rw [Nat.cast_sub hg0, h1, Nat.cast_one, sub_self]
-    exact hr.not_dvd_one
-      (hcg1 ▸ Nat.dvd_gcd ((ZMod.natCast_eq_zero_iff (g - 1) r).mp hsub) (dvd_refl r))
-
-private theorem dvd_sub_one_of_zmod_pow_prime_pow {r s g k : ℕ} (hr : r.Prime) (hs : s.Prime)
-    (hg0 : 0 < g) (hcg : Nat.Coprime g r) (hcg1 : Nat.Coprime (g - 1) r)
-    (hpow : (g : ZMod r) ^ (s ^ k) = 1) : s ≤ r - 1 := by
-  have : Fact r.Prime := ⟨hr⟩
-  obtain ⟨hne0, hne1⟩ := mod_ne_zero_and_ne_one_of_coprime hr hg0 hcg hcg1
-  let u : (ZMod r)ˣ := Units.mk0 (g : ZMod r) hne0
-  have hu1 : u ≠ 1 := fun h => hne1 (congrArg Units.val h)
-  have hupow : u ^ (s ^ k) = 1 := Units.ext (by simpa [u] using hpow)
-  obtain ⟨i, _, hi⟩ := (Nat.dvd_prime_pow hs).mp (orderOf_dvd_of_pow_eq_one hupow)
-  have hi_pos : 1 ≤ i := by
-    by_contra h0
-    have hi0 : i = 0 := by omega
-    rw [hi0, pow_zero] at hi
-    exact hu1 (orderOf_eq_one_iff.mp hi)
-  have hs_dvd : s ∣ r - 1 := by
-    have hcard : Fintype.card (ZMod r)ˣ = r - 1 := by
-      rw [ZMod.card_units_eq_totient, Nat.totient_prime hr]
-    exact dvd_trans (hi ▸ dvd_pow_self s (by omega)) (hcard ▸ orderOf_dvd_card (x := u))
-  exact Nat.le_of_dvd (Nat.sub_pos_of_lt hr.one_lt) hs_dvd
-
 /-- Every base `g` accepted by `isValidBase d.p d.q` has `Nat.gcd (g - 1) N = 1`, nontrivial
-residues `g % p ≠ 1` and `g % q ≠ 1`, and nontrivial subgroup generator
-`h = powMod N g N ≠ 1`. -/
+residues `g % p ≠ 1` and `g % q ≠ 1`, nontrivial subgroup generator
+`h = powMod N g N ∉ {1, N - 1}`, and induces a valid public key. -/
 theorem isValidBase_coprime_sub_one_and_powMod_ne_one (d : ModulusDesc) {g : ℕ}
     (hg : isValidBase d.p d.q g = true) :
     Nat.gcd (g - 1) (modulus d.p d.q) = 1 ∧
       g % d.p ≠ 1 ∧ g % d.q ≠ 1 ∧
-      powMod (modulus d.p d.q) g (modulus d.p d.q) ≠ 1 := by
-  obtain ⟨hg0, _, hcop, hcop1, _⟩ := isValidBase_iff.mp hg
+      powMod (modulus d.p d.q) g (modulus d.p d.q) ≠ 1 ∧
+      powMod (modulus d.p d.q) g (modulus d.p d.q) ≠ modulus d.p d.q - 1 ∧
+      isValidOUPublicKey
+        (publicKeyOf (modulus d.p d.q) g (powMod (modulus d.p d.q) g (modulus d.p d.q))) =
+        true := by
+  obtain ⟨hg0, _, _, hcop1, _, hpow_neg1⟩ := isValidBase_iff.mp hg
   have hpN : d.p ∣ modulus d.p d.q := ⟨d.p * d.q, by unfold modulus; ring⟩
   have hqN : d.q ∣ modulus d.p d.q := ⟨d.p ^ 2, by unfold modulus; ring⟩
-  have hcp : Nat.Coprime g d.p := Nat.Coprime.coprime_dvd_right hpN hcop
-  have hcp1 : Nat.Coprime (g - 1) d.p := Nat.Coprime.coprime_dvd_right hpN hcop1
-  have hcq : Nat.Coprime g d.q := Nat.Coprime.coprime_dvd_right hqN hcop
-  have hcq1 : Nat.Coprime (g - 1) d.q := Nat.Coprime.coprime_dvd_right hqN hcop1
-  have hmod_p : g % d.p ≠ 1 := fun h1 =>
-    (mod_ne_zero_and_ne_one_of_coprime d.prime_p hg0 hcp hcp1).2
-      (by rw [← ZMod.natCast_mod, h1, Nat.cast_one])
-  have hmod_q : g % d.q ≠ 1 := fun h1 =>
-    (mod_ne_zero_and_ne_one_of_coprime d.prime_q hg0 hcq hcq1).2
-      (by rw [← ZMod.natCast_mod, h1, Nat.cast_one])
-  refine ⟨hcop1, hmod_p, hmod_q, fun hpow => ?_⟩
-  have hN0 : modulus d.p d.q ≠ 0 := (modulus_pos d.prime_p.pos d.prime_q.pos).ne'
-  have : Fact d.p.Prime := ⟨d.prime_p⟩
-  have : Fact d.q.Prime := ⟨d.prime_q⟩
-  rw [powMod_of_ne_zero hN0] at hpow
-  have hpowZ : (g : ZMod (modulus d.p d.q)) ^ modulus d.p d.q = 1 := by
-    rw [← Nat.cast_pow, ← ZMod.natCast_mod, hpow, Nat.cast_one]
-  have hp_pow : (g : ZMod d.p) ^ (d.q ^ 1) = 1 := by
-    have h := congrArg (ZMod.castHom hpN (ZMod d.p)) hpowZ
-    simpa only [modulus, sq, mul_assoc, pow_mul, map_pow, map_natCast, map_one,
-      ZMod.pow_card, pow_one] using h
-  have hq_pow : (g : ZMod d.q) ^ (d.p ^ 2) = 1 := by
-    have h := congrArg (ZMod.castHom hqN (ZMod d.q)) hpowZ
-    simp only [map_pow, map_natCast, map_one] at h
-    rw [show modulus d.p d.q = d.q * d.p ^ 2 by unfold modulus; ring, pow_mul, ZMod.pow_card] at h
-    exact h
-  have hqp := dvd_sub_one_of_zmod_pow_prime_pow d.prime_p d.prime_q hg0 hcp hcp1 hp_pow
-  have hpq := dvd_sub_one_of_zmod_pow_prime_pow d.prime_q d.prime_p hg0 hcq hcq1 hq_pow
-  have := d.two_lt_p
-  omega
+  have hmod_ne {r : ℕ} (hr : r.Prime) (hrN : r ∣ modulus d.p d.q) : g % r ≠ 1 := fun h1 => by
+    have hdiv := Nat.div_add_mod g r
+    rw [h1] at hdiv
+    have hdvd : r ∣ g - 1 := ⟨g / r, by omega⟩
+    exact hr.not_dvd_one (hcop1 ▸ Nat.dvd_gcd hdvd hrN)
+  exact ⟨hcop1, hmod_ne d.prime_p hpN, hmod_ne d.prime_q hqN,
+    powMod_modulus_ne_one_of_isValidBase d.prime_p d.prime_q d.two_lt_p hg, hpow_neg1,
+    isValidOUPublicKey_of_isValidBase d.prime_p d.prime_q d.two_lt_p d.two_lt_q hg⟩
 
 /-- The former weak CRT fallback base `g₀ ≡ 1 + p (mod p ^ 2), 1 (mod q)` is universally rejected
 by `isValidBase` and excluded from both `sampleValidBase` and `validBaseUnits`. -/
@@ -448,30 +404,143 @@ theorem weakCrtBase_rejected_and_excluded (d : ModulusDesc) (n : ℕ) :
     rw [heq] at hv
     exact Bool.false_ne_true (hfalse ▸ hv)
 
-/-- Every public key in the support of `keyGenFromModulus gen n` or `publicKeyLaw` has
-`Nat.gcd (g - 1) N = 1` and `h ≠ 1`. -/
+/-- Every public key in the support of `keyGenFromModulus gen n` or `publicKeyLaw` satisfies
+`isValidOUPublicKey`, `Nat.gcd (g - 1) N = 1`, `h ≠ 1`, and `h ≠ N - 1`. -/
 theorem keyGenFromModulus_and_publicKeyLaw_publicH_ne_one
     (gen : ℕ → ProbComp ModulusDesc) (n : ℕ) :
     (∀ keys ∈ (ProbComp.eval (keyGenFromModulus gen n)).support,
       let N := pkModulus keys.1
       let g := ofBits (undelimit (dropDelimited keys.1))
       let h := ofBits (dropDelimited (dropDelimited keys.1))
-      Nat.gcd (g - 1) N = 1 ∧ h ≠ 1) ∧
+      isValidOUPublicKey keys.1 = true ∧ Nat.gcd (g - 1) N = 1 ∧ h ≠ 1 ∧ h ≠ N - 1) ∧
     (∀ pk ∈ (publicKeyLaw (fun k => ProbComp.eval (gen k)) n).support,
       let N := pkModulus pk
       let g := ofBits (undelimit (dropDelimited pk))
       let h := ofBits (dropDelimited (dropDelimited pk))
-      Nat.gcd (g - 1) N = 1 ∧ h ≠ 1) := by
+      isValidOUPublicKey pk = true ∧ Nat.gcd (g - 1) N = 1 ∧ h ≠ 1 ∧ h ≠ N - 1) := by
   refine ⟨fun keys hkeys => ?_, fun pk hpk => ?_⟩
-  · obtain ⟨d, _, g, hg, rfl⟩ := exists_of_mem_support_keyGenFromModulus gen n hkeys
-    obtain ⟨hcop1, _, _, hh⟩ := isValidBase_coprime_sub_one_and_powMod_ne_one d hg
-    simpa [publicKeyOf, pkModulus] using ⟨hcop1, hh⟩
+  · obtain ⟨d, _, g, hg, hk⟩ := exists_of_mem_support_keyGenFromModulus gen n hkeys
+    have hk1 : keys.1 =
+        publicKeyOf (modulus d.p d.q) g (powMod (modulus d.p d.q) g (modulus d.p d.q)) :=
+      congrArg Prod.fst hk
+    rw [hk1]
+    obtain ⟨hcop1, _, _, hh1, hhn1, hvpk⟩ := isValidBase_coprime_sub_one_and_powMod_ne_one d hg
+    refine ⟨hvpk, ?_⟩
+    simp only [pkModulus, publicKeyOf, undelimit_encProd, dropDelimited_encProd, ofBits_encNat]
+    exact ⟨hcop1, hh1, hhn1⟩
   · unfold publicKeyLaw at hpk
     simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.mem_support_bind_iff,
       PMF.mem_support_pure_iff] at hpk
     obtain ⟨d, _, u, _, rfl⟩ := hpk
     have hg := (mem_validBaseUnits_iff_isValidBase d.prime_p.one_lt u.val).mp u.property
-    obtain ⟨hcop1, _, _, hh⟩ := isValidBase_coprime_sub_one_and_powMod_ne_one d hg
-    simpa [publicKeyOf, pkModulus] using ⟨hcop1, hh⟩
+    obtain ⟨hcop1, _, _, hh1, hhn1, _⟩ := isValidBase_coprime_sub_one_and_powMod_ne_one d hg
+    refine ⟨isValidOUPublicKey_of_mem_validBaseUnits d u.property, ?_⟩
+    simp only [pkModulus, undelimit_publicKeyOf, dropDelimited_publicKeyOf, undelimit_encProd,
+      dropDelimited_encProd, ofBits_encNat]
+    exact ⟨hcop1, hh1, hhn1⟩
+
+/-! ### Regression Checks: Public-Key Framing, Range, Coprimality, and Order-2 `h` Validation -/
+
+/-- Concrete `decide +kernel` positive and negative checks for `isValidOUPublicKey`: accepts honest
+public keys `(45, 2, 17)` and `(175, 2, 2 ^ 175 mod 175)`, while rejecting malformed framings (`[]`,
+`[true]`, `[false]`, `delimitMalleated`, 2-tuple, trailing `false`), small moduli (`N ≤ 2`), invalid
+generators (`g ∈ {0, 1, N - 1, N}`, non-unit `g = 15`, `gcd(g - 1, N) = 5` at `g = 11`), and
+degenerate or non-unit subgroup bases (`h ∈ {0, 1, N - 1, N}`, non-unit `h = 15`). -/
+theorem isValidOUPublicKey_validation_concrete :
+    isValidOUPublicKey (publicKeyOf 45 2 17) = true ∧
+    isValidOUPublicKey (publicKeyOf 175 2 (powMod 175 2 175)) = true ∧
+    isValidOUPublicKey [] = false ∧
+    isValidOUPublicKey [true] = false ∧
+    isValidOUPublicKey [false] = false ∧
+    isValidOUPublicKey (delimitMalleated (encNat 45)) = false ∧
+    isValidOUPublicKey (encProd encNat encNat (45, 2)) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 2 17 ++ [false]) = false ∧
+    isValidOUPublicKey (publicKeyOf 0 1 1) = false ∧
+    isValidOUPublicKey (publicKeyOf 1 1 1) = false ∧
+    isValidOUPublicKey (publicKeyOf 2 1 1) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 0 17) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 1 17) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 44 17) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 45 17) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 11 17) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 15 17) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 2 0) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 2 1) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 2 44) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 2 45) = false ∧
+    isValidOUPublicKey (publicKeyOf 45 2 15) = false := by
+  decide +kernel
+
+/-- Universal public-key rejection in `encrypt`: `h = 1` (deterministic bypass), `h = N - 1`
+(order-2 collapse), `h = 0`, empty `pk = []`, and trailing-`false` `publicKeyOf N g h ++ [false]`
+all fail `isValidOUPublicKey`, return failure sentinel `pure []` in `encrypt`, and decrypt to `none`
+under every `sk`; by contrast, any valid `pk` emits strictly non-empty ciphertexts, separating
+`encrypt n (pk ++ [false]) m` from `encrypt n pk m`. -/
+theorem encrypt_rejects_malicious_and_unframed_pk (n N g h m : ℕ) (sk : List Bool) :
+    encrypt n (publicKeyOf N g 1) m = pure [] ∧
+    encrypt n (publicKeyOf N g (N - 1)) m = pure [] ∧
+    encrypt n (publicKeyOf N g 0) m = pure [] ∧
+    encrypt n [] m = pure [] ∧
+    encrypt n (publicKeyOf N g h ++ [false]) m = pure [] ∧
+    decrypt sk [] = none ∧
+    (isValidOUPublicKey (publicKeyOf N g h) = true →
+      (∀ ct ∈ (ProbComp.eval (encrypt n (publicKeyOf N g h) m)).support, ct ≠ []) ∧
+      ProbComp.eval (encrypt n (publicKeyOf N g h ++ [false]) m) ≠
+        ProbComp.eval (encrypt n (publicKeyOf N g h) m)) := by
+  have hfalse_of (p : List Bool) (hnot : ¬ isValidOUPublicKey p = true) :
+      encrypt n p m = pure [] :=
+    encrypt_of_isValidOUPublicKey_eq_false n (Bool.eq_false_iff.mpr hnot) m
+  have hdec_nil : decrypt sk [] = none := by
+    dsimp only [decrypt]
+    split_ifs with hc
+    · simp [decryptNat, show ofBits [] = 0 from rfl]
+    · rfl
+  have htrail : ¬ isValidOUPublicKey (publicKeyOf N g h ++ [false]) = true := fun hv => by
+    have hfr := (isValidOUPublicKey_iff.mp hv).1
+    have h1 : undelimit (publicKeyOf N g h ++ [false]) = encNat N := by
+      simp only [publicKeyOf, encProd_apply, List.append_assoc, undelimit_delimit_append]
+    have h2 : dropDelimited (publicKeyOf N g h ++ [false]) =
+        delimit (encNat g) ++ (encNat h ++ [false]) := by
+      simp only [publicKeyOf, encProd_apply, List.append_assoc, dropDelimited_delimit_append]
+    have h3 : undelimit (delimit (encNat g) ++ (encNat h ++ [false])) = encNat g :=
+      undelimit_delimit_append _ _
+    have h4 : dropDelimited (delimit (encNat g) ++ (encNat h ++ [false])) = encNat h ++ [false] :=
+      dropDelimited_delimit_append _ _
+    have h5 : ofBits (encNat h ++ [false]) = h := by
+      simp only [ofBits, List.foldr_append]
+      exact ofBits_encNat h
+    rw [h1, h2, h3, h4, h5, ofBits_encNat, ofBits_encNat] at hfr
+    have hlen := congrArg List.length hfr
+    simp [publicKeyOf] at hlen
+  refine ⟨hfalse_of _ fun hv => ?_, hfalse_of _ fun hv => ?_, hfalse_of _ fun hv => ?_,
+    hfalse_of _ (by decide), hfalse_of _ htrail, hdec_nil, fun hv => ?_⟩
+  · have := (isValidOUPublicKey_iff.mp hv).2.2.2.2.2.2.1
+    simp only [publicKeyOf, dropDelimited_encProd, ofBits_encNat] at this
+    omega
+  · have := (isValidOUPublicKey_iff.mp hv).2.2.2.2.2.2.2.1
+    simp only [publicKeyOf, undelimit_encProd, dropDelimited_encProd, ofBits_encNat] at this
+    omega
+  · have := (isValidOUPublicKey_iff.mp hv).2.2.2.2.2.2.1
+    simp only [publicKeyOf, dropDelimited_encProd, ofBits_encNat] at this
+    omega
+  · have hnonempty :
+        ∀ ct ∈ (ProbComp.eval (encrypt n (publicKeyOf N g h) m)).support, ct ≠ [] := by
+      intro ct hct hnil
+      obtain ⟨r, _, _, hct_eq⟩ := exists_of_mem_support_encrypt hv hct
+      have hv' := isValidOUPublicKey_iff.mp hv
+      simp only [publicKeyOf, undelimit_encProd, dropDelimited_encProd, ofBits_encNat] at hv'
+      have hcop : Nat.Coprime (powMod N g m * powMod N h r % N) N :=
+        (ZMod.coprime_mod_iff_coprime _ _).mpr
+          ((coprime_powMod hv'.2.2.2.2.1 m).mul_left (coprime_powMod hv'.2.2.2.2.2.2.2.2 r))
+      have h0 : powMod N g m * powMod N h r % N = 0 :=
+        encNat.injective (hct_eq.symm.trans hnil)
+      rw [h0, Nat.coprime_zero_left] at hcop
+      have hN2 := hv'.2.1
+      omega
+    refine ⟨hnonempty, fun heq => ?_⟩
+    have hmem : ([] : List Bool) ∈ (ProbComp.eval (encrypt n (publicKeyOf N g h) m)).support := by
+      rw [← heq, hfalse_of _ htrail, ProbComp.eval_pure, PMF.support_pure]
+      exact rfl
+    exact hnonempty [] hmem rfl
 
 end CslibFrontierTests.Crypto.OkamotoUchiyamaSecurity

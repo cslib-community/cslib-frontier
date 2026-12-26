@@ -146,7 +146,7 @@ law. Motivated by the informal `p`-subgroup problem of Okamoto and Uchiyama (EUR
 asserts that no uniform strict-PPT distinguisher can distinguish a uniform element of `⟨h⟩`
 (`h = g ^ N`) from a uniform element of the ambient cyclic subgroup `⟨g⟩` given `(N, g, h)` for
 uniform valid bases `g ∈ validBaseUnits d.p d.q` (requiring `IsUnit (g.val - 1)`, i.e.
-`Nat.gcd (g - 1) N = 1`, in addition to `(reducePSq p q g.val) ^ (p - 1) ≠ 1`).
+`Nat.gcd (g - 1) N = 1`, `g ^ N ≠ -1`, and `(reducePSq p q g.val) ^ (p - 1) ≠ 1`).
 
 Relation and plausibility: `PSubgroupHard` implies `ModulusFactoringHard` on the induced
 `p ^ 2 * q` modulus distribution (`PSubgroupHard.modulusFactoringHard`). For hard modulus
@@ -619,18 +619,17 @@ private theorem advantage_publicKeyGameOn_pSubgroupReal_le
       (pSubgroupRealGame (fun k => ProbComp.eval (gen k)) (ouDistinguisher adversary bit) n) ≤
       3 / 2 ^ n := by
   simp only [Encryption.publicKeyGameOn, publicKeyLaw, encrypt, pSubgroupRealGame, ouDistinguisher,
-    pSubgroupChallengeOf, PSubgroupChallenge.toPublicKey, publicKeyOf, undelimit_encProd,
-    dropDelimited_encProd, ofBits_encNat, pmf_norm]
+    pSubgroupChallengeOf, PSubgroupChallenge.toPublicKey, pmf_norm]
   peel_binds d g
-  simp_rw [show powMod (modulus d.p d.q) (g.val.val : ZMod (modulus d.p d.q)).val
-      (modulus d.p d.q) =
-      ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val from powMod_unit_val d g.val _]
+  simp only [isValidOUPublicKey_of_mem_validBaseUnits d g.property, ↓reduceIte,
+    undelimit_publicKeyOf, dropDelimited_publicKeyOf, undelimit_encProd, dropDelimited_encProd,
+    ofBits_encNat, pmf_norm]
+  simp_rw [show powMod (modulus d.p d.q) (g.val.val : ZMod _).val (modulus d.p d.q) =
+      ((publicHUnit d.p d.q g.val).val : ZMod _).val from powMod_unit_val d g.val _]
   rw [PMF.bind_comm (PMF.uniformOfFintype (Subgroup.zpowers (publicHUnit d.p d.q g.val)))]
   peel_binds choice
-  by_cases hv : validMessages n (encProd encNat (encProd encNat encNat)
-      (modulus d.p d.q, (g.val.val : ZMod (modulus d.p d.q)).val,
-        ((publicHUnit d.p d.q g.val).val : ZMod (modulus d.p d.q)).val))
-      choice.msg₀ choice.msg₁ = true
+  by_cases hv : validMessages n (publicKeyOf (modulus d.p d.q) (g.val.val : ZMod _).val
+      ((publicHUnit d.p d.q g.val).val : ZMod _).val) choice.msg₀ choice.msg₁ = true
   · simp only [hv, ↓reduceIte]
     exact advantage_encrypt_subgroup_le d g (hsize d d_mem) adversary choice.state _
   · simp only [hv, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.bind_const,
