@@ -241,29 +241,37 @@ example : 2 < dSchnorr23.order ∧
 --     scalars, and `sk ++ [false]` trailing-false aliases (making `.sign` return `pure []`).
 example (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
     (keys : List Bool × List Bool) (msg z c : List Bool)
-    (x : (ZMod (F.order d))ˣ) :
+    (x : (ZMod (F.order d))ˣ)
+    (roStrict : List Bool → Id (BitString m))
+    (roTyped : (F.Carrier d × F.Carrier d × List Bool) → Id (ZMod (F.order d))) :
     (0 : ZMod (F.order d)) ∉ ((eddsaNativeROMScheme F n d m).signCoins keys msg).support ∧
-      (0 : ZMod (F.order d)) ∉
-        ((schnorrStrictNativeROMScheme F n d m).signCoins keys.2 msg).support ∧
+      (∀ r ∈ ((schnorrStrictNativeROMScheme F n d m).signCoins
+          (F.encScalar d x.val) msg).support,
+        ((Decoder.bits.pair Decoder.bits).decode
+          ((OracleComp.interpret (m := Id) roStrict
+            ((schnorrStrictNativeROMScheme F n d m).sign
+              (F.encScalar d x.val) msg r)).run)).1 ≠ F.encode d 0) ∧
       (∀ coins ∈
         ((eddsaTypedROMScheme (M := List Bool) (Function.Embedding.refl _)
           (F.generator d)).signCoins (x.val, x.val • F.generator d) msg).support,
-        coins.1 ≠ 0) ∧
+        ((OracleComp.interpret (m := Id) roTyped
+          ((eddsaTypedROMScheme (M := List Bool) (Function.Embedding.refl _)
+            (F.generator d)).sign
+              (x.val, x.val • F.generator d) msg coins)).run).1 ≠ 0) ∧
       eddsaVerifyBits F d keys.1 msg (encProd encBits encBits (F.encode d 0, z)) c = false := by
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
   have hnz : (0 : ZMod (F.order d)) ∉
       ((ProbComp.eval (F.sampleNonzeroExp n d)).map
         (Nat.cast : ℕ → ZMod (F.order d))).support := by
     rw [PMF.mem_support_map_iff]
     rintro ⟨r, hr, h0⟩
     exact F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hr h0
-  refine ⟨hnz, hnz, ?_, ?_⟩
-  · intro coins hmem
-    dsimp only [eddsaTypedROMScheme] at hmem
-    obtain ⟨r, -, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hmem
-    have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
-    exact smul_ne_zero r.ne_zero (F.generator_ne_zero d)
-  · simp only [eddsaVerifyBits, Decoder.decode_enc, bne_self_eq_false, Bool.and_false,
-      Bool.false_and]
+  refine ⟨hnz, fun _ hr => schnorrStrictNativeROMScheme_sign_commit_ne_encode_zero F n d m
+      (eddsaSecretKeyValid_encScalar F.toPrimeOrderGroupFamily d x.ne_zero) msg hr roStrict,
+    fun _ hmem => eddsaTypedROMScheme_sign_fst_ne_zero _ (F.generator_ne_zero d) _ msg hmem
+      roTyped, ?_⟩
+  simp only [eddsaVerifyBits, Decoder.decode_enc, bne_self_eq_false, Bool.and_false,
+    Bool.false_and]
 
 example :
     eddsaVerifyBits schnorrDecodableGroups dSchnorr23 ((2 : ℕ).bits) [true]
@@ -290,13 +298,14 @@ example :
     simp only [eddsaVerifyBits, Decoder.decode_enc, hf, Bool.and_false, Bool.false_and]
 
 example (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
-    (pk sk msg : List Bool) (r : ZMod (F.order d)) :
+    (pk sk msg : List Bool) (r : ZMod (F.order d))
+    (rStrict : (schnorrStrictNativeROMScheme F n d m).SignCoins) :
     eddsaSecretKeyValid primeFields d23 ((5 : ℕ).bits) = true ∧
       eddsaSecretKeyValid primeFields d23 [] = false ∧
       eddsaSecretKeyValid primeFields d23 ((23 : ℕ).bits) = false ∧
       eddsaSecretKeyValid F.toPrimeOrderGroupFamily d (sk ++ [false]) = false ∧
       (eddsaNativeROMScheme F n d m).sign (pk, sk ++ [false]) msg r = pure [] ∧
-      (schnorrStrictNativeROMScheme F n d m).sign (sk ++ [false]) msg r = pure [] ∧
+      (schnorrStrictNativeROMScheme F n d m).sign (sk ++ [false]) msg rStrict = pure [] ∧
       (eddsaNativeROMScheme primeDecodableFields 1 d23 4).sign
         ((5 : ℕ).bits, (1 : ℕ).bits ++ [false]) [true]
         (2 : ZMod (primeDecodableFields.order d23)) ≠
@@ -320,7 +329,7 @@ example (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
     omega
   refine ⟨by decide, by decide, by decide, htrail _ _ _, ?_, ?_, ?_⟩
   · simp [eddsaNativeROMScheme, htrail]
-  · simp [schnorrStrictNativeROMScheme, schnorrStrictEncodedROMScheme, htrail]
+  · exact schnorrStrictEncodedROMScheme_sign_of_valid_eq_false F d m _ _ (htrail _ _ _) msg rStrict
   · intro hEq
     have hv1 : eddsaSecretKeyValid primeFields d23 ((1 : ℕ).bits) = true := by decide
     have hv0 := htrail primeFields d23 ((1 : ℕ).bits)

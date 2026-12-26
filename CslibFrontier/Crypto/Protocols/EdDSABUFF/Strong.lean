@@ -110,6 +110,10 @@ the following respects (full RFC 8032 Ed25519 computational SUF-CMA remains open
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.EdDSABUFF.schnorrStrictEncodedROMScheme_sign_of_valid_eq_false`,
+  `Cslib.Crypto.Protocols.EdDSABUFF.schnorrStrictNativeROMScheme_sign_commit_ne_encode_zero`:
+  invalid-secret-key rejection and non-identity honest-commitment interfaces for
+  `schnorrStrictEncodedROMScheme` and `schnorrStrictNativeROMScheme`.
 * `Cslib.Crypto.Protocols.EdDSABUFF.wordSufCmaGame_eddsaNativeROMScheme_eq`: exact SUF-CMA
   equivalence between `eddsaNativeROMScheme` and `schnorrStrictNativeROMScheme` via
   `eddsaToSchnorrForger`.
@@ -151,7 +155,7 @@ private lemma memoize_instBEq_eq {α β : Type} [DecidableEq α] [BEq α] [Lawfu
 /-- Canonical-scalar Schnorr ROM scheme parameterized by key and nonce laws (for statistical
 transport from actual samplers to ideal uniform samplers), enforcing canonical nonzero secret-key
 validation `eddsaSecretKeyValid` on signing and `eddsaVerifyBits` on verification. -/
-@[expose] noncomputable def schnorrStrictEncodedROMScheme (F : DecodablePrimeOrderGroupFamily)
+noncomputable def schnorrStrictEncodedROMScheme (F : DecodablePrimeOrderGroupFamily)
     (d : F.Desc) (m : ℕ) (keyLaw : PMF (List Bool × List Bool))
     (nonceLaw : PMF (ZMod (F.order d))) :
     Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (BitString m) where
@@ -171,6 +175,17 @@ validation `eddsaSecretKeyValid` on signing and `eddsaVerifyBits` on verificatio
     (fun c => eddsaVerifyBits F d pk msg sig (List.ofFn c)) <$>
       OracleComp.query (encProd encBits encBits (msg, tz.1))
 
+/-- Whenever `sk` fails `eddsaSecretKeyValid`, `schnorrStrictEncodedROMScheme.sign` rejects
+immediately with `pure []` without querying the random oracle. -/
+theorem schnorrStrictEncodedROMScheme_sign_of_valid_eq_false
+    (F : DecodablePrimeOrderGroupFamily) (d : F.Desc) (m : ℕ)
+    (keyLaw : PMF (List Bool × List Bool)) (nonceLaw : PMF (ZMod (F.order d)))
+    {sk : List Bool} (hsk : eddsaSecretKeyValid F.toPrimeOrderGroupFamily d sk = false)
+    (msg : List Bool)
+    (r : (schnorrStrictEncodedROMScheme F d m keyLaw nonceLaw).SignCoins) :
+    (schnorrStrictEncodedROMScheme F d m keyLaw nonceLaw).sign sk msg r = pure [] := by
+  simp [schnorrStrictEncodedROMScheme, hsk]
+
 /-- Native word-level canonical Schnorr ROM scheme (nonzero key sampler `eddsaKeyGen`, nonzero
 randomized nonce sampler `sampleNonzeroExp`, canonical secret-key validation `eddsaSecretKeyValid`,
 and subgroup-validated canonical verification `eddsaVerifyBits`). -/
@@ -179,6 +194,34 @@ noncomputable abbrev schnorrStrictNativeROMScheme (F : DecodablePrimeOrderGroupF
     Scheme (List Bool) (List Bool) (List Bool) (List Bool) (List Bool) (BitString m) :=
   schnorrStrictEncodedROMScheme F d m (ProbComp.eval (eddsaKeyGen F.toPrimeOrderGroupFamily n d))
     ((ProbComp.eval (F.sampleNonzeroExp n d)).map Nat.cast)
+
+/-- Honest signing in `schnorrStrictNativeROMScheme` on a valid secret key never produces the
+canonical identity commitment `F.encode d 0`. -/
+theorem schnorrStrictNativeROMScheme_sign_commit_ne_encode_zero
+    (F : DecodablePrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
+    {sk : List Bool} (hsk : eddsaSecretKeyValid F.toPrimeOrderGroupFamily d sk = true)
+    (msg : List Bool)
+    {r : (schnorrStrictNativeROMScheme F n d m).SignCoins}
+    (hr : r ∈ ((schnorrStrictNativeROMScheme F n d m).signCoins sk msg).support)
+    (ro : List Bool → Id (BitString m)) :
+    ((Decoder.bits.pair Decoder.bits).decode
+      ((OracleComp.interpret (m := Id) ro
+        ((schnorrStrictNativeROMScheme F n d m).sign sk msg r)).run)).1 ≠
+      F.encode d 0 := by
+  change ZMod (F.order d) at r
+  obtain ⟨α, -, hskEq⟩ :=
+    (eddsaSecretKeyValid_eq_true_iff F.toPrimeOrderGroupFamily d sk).mp hsk
+  obtain ⟨r₀, hr₀, rfl⟩ := (PMF.mem_support_map_iff _ _ r).mp hr
+  have hr_ne : (r₀ : ZMod (F.order d)) ≠ 0 :=
+    F.natCast_ne_zero_of_mem_sampleNonzeroExp n d hr₀
+  have : Fact (F.order d).Prime := ⟨F.prime_order d⟩
+  simp only [schnorrStrictNativeROMScheme, schnorrStrictEncodedROMScheme, hsk, ↓reduceIte,
+    OracleComp.interpret_map, OracleComp.interpret_query]
+  change ((Decoder.bits.pair Decoder.bits).decode (encProd encBits encBits
+    (F.schnorrSignCoins (d, sk, msg,
+      F.encScalar d (r₀ : ZMod (F.order d)), _)))).1 ≠ F.encode d 0
+  rw [hskEq, (Decoder.bits.pair Decoder.bits).decode_enc, F.schnorrSignCoins_encScalar]
+  exact fun h0 => smul_ne_zero hr_ne (F.generator_ne_zero d) (F.encode_injective d h0)
 
 /-! ### 2. Exact SUF-CMA Equivalence Between EdDSA and Schnorr via `eddsaToSchnorrForger` -/
 

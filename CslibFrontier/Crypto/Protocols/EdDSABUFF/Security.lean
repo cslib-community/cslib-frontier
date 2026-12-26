@@ -183,12 +183,14 @@ prime-order, framed-hash, canonical-encoding key-prefixed Schnorr scheme** over 
   `Cslib.Crypto.Protocols.EdDSABUFF.eufCma_eddsaNativeROMScheme`: certified asymptotic uniform
   strict-PPT EUF-CMA security of `eddsaNativeROMScheme` under `PrimeOrderGroupFamily.DiscreteLog`
   without `2 ^ width n ≤ q`.
-* `Cslib.Crypto.Protocols.EdDSABUFF.eddsaTypedROMScheme_verify`,
+* `Cslib.Crypto.Protocols.EdDSABUFF.eddsaTypedROMScheme_sign_fst_ne_zero`,
+  `Cslib.Crypto.Protocols.EdDSABUFF.eddsaTypedROMScheme_verify`,
   `Cslib.Crypto.Protocols.EdDSABUFF.eddsaTypedROMScheme_correct`,
   `Cslib.Crypto.Protocols.EdDSABUFF.ed25519SubgroupROMScheme_correct`,
-  `Cslib.Crypto.Protocols.EdDSABUFF.verifyStrict_encode_eq_ed25519Subgroup_verify`: verifier
-  interface, completeness of `eddsaTypedROMScheme` / `ed25519SubgroupROMScheme`, and algebraic
-  bridge from `Taxonomy.verifyStrict` to `(ed25519SubgroupROMScheme _).verify`.
+  `Cslib.Crypto.Protocols.EdDSABUFF.verifyStrict_encode_eq_ed25519Subgroup_verify`: non-identity
+  honest-commitment and verifier interfaces, completeness of `eddsaTypedROMScheme` /
+  `ed25519SubgroupROMScheme`, and algebraic bridge from `Taxonomy.verifyStrict` to
+  `(ed25519SubgroupROMScheme _).verify`.
 * `Cslib.Crypto.Protocols.EdDSABUFF.eddsa_mbs_rom_le`,
   `Cslib.Crypto.Protocols.EdDSABUFF.eddsa_ceo_rom_le`,
   `Cslib.Crypto.Protocols.EdDSABUFF.eddsa_deo_rom_le`,
@@ -438,15 +440,8 @@ uniform key law `F.schnorrIdealKeyGen d`. -/
 theorem closeTo_eddsaKeyGen_schnorrIdealKeyGen (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
     CloseTo (ProbComp.eval (eddsaKeyGen F n d)) (F.schnorrIdealKeyGen d)
       ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) := by
-  classical
-  have hscalar : CloseTo
-      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
-      (PMF.uniformOfFintype (ZMod (F.order d))) ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) := by
-    refine Game.closeTo_of_advantage_decide_le fun E => ?_
-    rw [PMF.map_comp, ← PMF.bind_pure_comp, ← PMF.bind_pure_comp]
-    exact F.advantage_bind_sampleNonzeroExp_le n d fun α => PMF.pure (decide (α ∈ E))
   rw [eval_eddsaKeyGen, PrimeOrderGroupFamily.schnorrIdealKeyGen]
-  exact hscalar.map _
+  exact (F.closeTo_sampleNonzeroExp_uniform n d).symm.map _
 
 /-- Canonical nonzero secret-key word check for prime-order Schnorr / EdDSA: accepts `sk` if and
 only if `sk` is the canonical `Nat.bits` encoding (with no trailing `false` bits) of a nonzero
@@ -964,36 +959,6 @@ theorem exists_poly_replyCap {F : PrimeOrderGroupFamily} {description : ℕ → 
   exact ((hlenOut.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left
     (Nat.add_le_add_right harg 1) _))).trans (hce n)).trans (Nat.le_add_left _ _)
 
-private lemma closeTo_eufCmaGame_schnorrEncodedROMScheme_sampleNonzeroExp
-    (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) (m : ℕ)
-    (keyLaw : PMF (List Bool × List Bool))
-    (A : Forger (List Bool) (List Bool) (List Bool) (List Bool) (BitString m))
-    {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro) :
-    CloseTo
-      (eufCmaGame (F.schnorrEncodedROMScheme d m keyLaw
-        ((ProbComp.eval (F.sampleNonzeroExp n d)).map Nat.cast)) A)
-      (eufCmaGame (F.schnorrEncodedROMScheme d m keyLaw
-        ((ProbComp.eval (F.sampleExp n d)).map Nat.cast)) A)
-      ↑(Qs * ((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n + 1 / 2 ^ n : ℝ≥0)) := by
-  have hnonce : CloseTo
-      ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
-      ((ProbComp.eval (F.sampleExp n d)).map (Nat.cast : ℕ → ZMod (F.order d)))
-      ↑((F.order d : ℝ≥0)⁻¹ + 1 / 2 ^ n + 1 / 2 ^ n : ℝ≥0) := by
-    simpa only [ENNReal.coe_add] using
-      (F.closeTo_sampleNonzeroExp_uniform n d).symm.trans (F.closeTo_uniform_sampleExp n d)
-  unfold eufCmaGame
-  simp only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    ← OracleComp.runWith_eq_run_interpret, PrimeOrderGroupFamily.schnorrEncodedROMScheme,
-    ENNReal.coe_mul, ENNReal.coe_natCast]
-  refine CloseTo.bind_right keyLaw fun keys _ => CloseTo.bind_right A.coins fun coins _ =>
-    ((hA keys.1 coins).1.closeTo_runWith (fun q st => ?_) ([], [])).bind_left _
-  cases q with
-  | inl _ =>
-    simpa only [signingCost, Nat.cast_one, one_mul, handler, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure] using hnonce.bind_left _
-  | inr _ =>
-    simpa only [signingCost, Nat.cast_zero, zero_mul, handler] using CloseTo.refl _
-
 /-- **Asymptotic Uniform Strict-PPT EUF-CMA Security of Prime-Order Key-Prefixed Schnorr
 (`eddsaNativeROMScheme`) under `DiscreteLog`**: over any growing `DecodablePrimeOrderGroupFamily`
 with polynomially bounded encoded descriptions and any polynomial-time challenge width `width`
@@ -1013,62 +978,29 @@ theorem eufCma_eddsaNativeROMScheme {F : DecodablePrimeOrderGroupFamily}
     ROMSignature.EUFCMA (fun n => encBitString (width n))
       (fun n => eddsaNativeROMScheme F n (description n) (width n)) := by
   have hinvQ := hDL.negligible_inv_order
-  have hδkey : Negligible fun n => (F.order (description n) : ℝ≥0)⁻¹ + 1 / 2 ^ n := by
+  have hδ : Negligible fun n => (F.order (description n) : ℝ≥0)⁻¹ + 1 / 2 ^ n := by
     have h0 : ∀ n, (((F.order (description n) : ℝ≥0)⁻¹ + 1 / 2 ^ n : ℝ≥0) : ℝ) ≤
         ((F.order (description n) : ℝ≥0)⁻¹ : ℝ) + 1 / 2 ^ n := fun n => by
       push_cast
       exact le_rfl
     negligible using h0
-  let keyGen' := eddsaKeyGen F.toPrimeOrderGroupFamily
   have hschnorr := PrimeOrderGroupFamily.DiscreteLog.eufCma_schnorrEncodedROMScheme
-    hDL hdescription hwidth hchallenge keyGen' (isPPTOn_eddsaKeyGen F.toPrimeOrderGroupFamily)
-    hδkey (fun n => closeTo_eddsaKeyGen_schnorrIdealKeyGen F.toPrimeOrderGroupFamily n _)
+    hDL hdescription hwidth hchallenge (eddsaKeyGen F.toPrimeOrderGroupFamily)
+    (isPPTOn_eddsaKeyGen F.toPrimeOrderGroupFamily)
+    hδ (fun n => closeTo_eddsaKeyGen_schnorrIdealKeyGen F.toPrimeOrderGroupFamily n _)
+    hδ (fun n => (F.closeTo_sampleNonzeroExp_uniform n _).symm)
   obtain ⟨cCap, eCap, hcapBound⟩ :=
     exists_poly_replyCap (F := F.toPrimeOrderGroupFamily) hdescription hwidth
   let cap : ℕ → ℕ := fun n => width n + cCap * (n + 1) ^ eCap
   have hcap : ComputableInPolyTime cap encUnary encUnary := by
     dsimp only [cap]
     realize_ppt
-  obtain ⟨gC, gD, hgLen⟩ := (isPPTOn_eddsaKeyGen F.toPrimeOrderGroupFamily).length_le
-  obtain ⟨keyC, keyD, hkeyBound⟩ := polynomiallyBounded_iff_le.mp
-    (show PolynomiallyBounded fun n =>
-        gC * ((encProd encUnary F.encDesc (n, description n)).length + 1) ^ gD by
-      simp only [length_encProd, encUnary_apply, List.length_replicate]
-      fun_prop)
   refine ROMSignature.EUFCMA.of_negligible fun program hprogram => ?_
-  have hforger' := isOraclePPT_eddsaToSchnorrForger hcap hprogram
-  have hbase := hschnorr.negligible (eddsaToSchnorrForger cap program) hforger'
-  obtain ⟨k, Control, _, machine, c, e, _, hgame⟩ := exists_eufCmaGame_savedCoinForger
-    (gen := fun n => keyGen' n (description n)) (fun n keys hkeys =>
-      (length_le_encProd_left encBits encBits keys).trans
-        ((hgLen (n, description n) keys hkeys).trans (hkeyBound n))) hforger'
-  have hbudget := polynomiallyBounded_savedCoinBudget c e keyC keyD
-  let scheme (n : ℕ) (nonce : PMF (ZMod (F.order (description n)))) :=
-    F.schnorrEncodedROMScheme (description n) (width n)
-      (ProbComp.eval (keyGen' n (description n))) nonce
-  have hbound : ∀ n, (Game.succProbability (wordEufCmaGame (encBitString (width n))
-      (eddsaNativeROMScheme F n (description n) (width n)) (program n)) : ℝ) ≤
-      (Game.succProbability (wordEufCmaGame (encBitString (width n))
-        (scheme n ((ProbComp.eval (F.sampleExp n (description n))).map Nat.cast))
-        (eddsaToSchnorrForger cap program n)) : ℝ) +
-      savedCoinBudget c e keyC keyD n *
-        (((F.order (description n) : ℝ≥0)⁻¹ : ℝ) + (1 / 2 ^ n : ℝ) + (1 / 2 ^ n : ℝ)) := by
-    intro n
-    have hred := NNReal.coe_le_coe.mpr (succProbability_wordEufCmaGame_eddsaNativeROMScheme_le
-      F n (description n) (width n) cap (Nat.le_add_right _ _) (hcapBound n) (program n))
-    obtain ⟨hcall, hEqNz⟩ := hgame n _ (encBitString (width n))
-      (scheme n ((ProbComp.eval (F.sampleNonzeroExp n (description n))).map Nat.cast)) rfl
-    obtain ⟨_, hEqExp⟩ := hgame n _ (encBitString (width n))
-      (scheme n ((ProbComp.eval (F.sampleExp n (description n))).map Nat.cast)) rfl
-    have hhop := Game.coe_succProbability_le_add_of_advantage_le (NNReal.coe_le_coe.mpr
-      (Game.closeTo_iff_advantage_le.mp
-        (closeTo_eufCmaGame_schnorrEncodedROMScheme_sampleNonzeroExp F.toPrimeOrderGroupFamily
-          n (description n) (width n) (ProbComp.eval (keyGen' n (description n)))
-          (savedCoinForger machine (encBitString (width n)) c e keyC keyD n) hcall)))
-    rw [← hEqNz, ← hEqExp] at hhop
-    push_cast at hhop
-    exact hred.trans hhop
-  negligible using hbound
+  exact negligible_of_le
+    (hschnorr.negligible (eddsaToSchnorrForger cap program)
+      (isOraclePPT_eddsaToSchnorrForger hcap hprogram))
+    fun n => succProbability_wordEufCmaGame_eddsaNativeROMScheme_le F n (description n) (width n)
+      cap (Nat.le_add_right _ _) (hcapBound n) (program n)
 
 /-! ### 2. Typed Prime-Order Key-Prefixed Schnorr Scheme and `verifyStrict` Bridge -/
 
@@ -1080,8 +1012,10 @@ variable {q : ℕ} [Fact q.Prime] {G C M : Type} [AddCommGroup G] [Module (ZMod 
 /-- Prime-order typed key-prefixed Schnorr signature scheme in the random-oracle model:
 keys and signing nonces are generated from nonzero scalars `x, r ∈ (ZMod q)ˣ` (`pk = x • g`,
 `R = r • g`), responses are canonical scalars `S : ZMod q`, the random oracle hashes `(R, pk, m)` in
-RFC 8032 order, and `verify` enforces `pk ≠ 0` directly inside the verifier. -/
-@[expose] noncomputable def eddsaTypedROMScheme (ι : C ↪ ZMod q) (g : G) :
+RFC 8032 order, and `verify` enforces `pk ≠ 0` directly inside the verifier while leaving `R`
+unconstrained in `G` (matching `strictSubgroupPolicy`'s `rejectSmallOrderR := false` in
+`verifyStrict_encode_eq_ed25519Subgroup_verify`). -/
+noncomputable def eddsaTypedROMScheme (ι : C ↪ ZMod q) (g : G) :
     Scheme G (ZMod q × G) M (G × ZMod q) (G × G × M) C where
   keyGen := (PMF.uniformOfFintype (ZMod q)ˣ).map fun x : (ZMod q)ˣ =>
     (x.val • g, (x.val, x.val • g))
@@ -1093,6 +1027,22 @@ RFC 8032 order, and `verify` enforces `pk ≠ 0` directly inside the verifier. -
   verify pk m σ :=
     (fun c => decide (pk ≠ 0) && (schnorr ι g).verify pk σ.1 c σ.2) <$>
       OracleComp.query (spec := fun _ : G × G × M => C) (σ.1, pk, m)
+
+omit [DecidableEq M] [Fintype C] [Nonempty C] in
+/-- Honest signing in `eddsaTypedROMScheme` over a nonzero generator `g ≠ 0` never produces the
+identity commitment `0`: for every coin in `(eddsaTypedROMScheme ι g).signCoins` support and every
+random-oracle reply, `(eddsaTypedROMScheme ι g).sign` outputs `(R, S)` with `R ≠ 0`. -/
+theorem eddsaTypedROMScheme_sign_fst_ne_zero (ι : C ↪ ZMod q) {g : G} (hg : g ≠ 0)
+    (sk : ZMod q × G) (m : M)
+    {coins : (eddsaTypedROMScheme (M := M) ι g).SignCoins}
+    (hcoins : coins ∈ ((eddsaTypedROMScheme (M := M) ι g).signCoins sk m).support)
+    (ro : (G × G × M) → Id C) :
+    ((OracleComp.interpret (m := Id) ro
+      ((eddsaTypedROMScheme (M := M) ι g).sign sk m coins)).run).1 ≠ 0 := by
+  change G × (schnorr ι g).State at coins
+  obtain ⟨r, -, rfl⟩ := (PMF.mem_support_map_iff _ _ coins).mp hcoins
+  simp only [eddsaTypedROMScheme, OracleComp.interpret_map, OracleComp.interpret_query]
+  exact smul_ne_zero r.ne_zero hg
 
 omit [DecidableEq M] [Fintype C] [Nonempty C] in
 /-- Interface equation for `(eddsaTypedROMScheme ι g).verify`: queries the random oracle at
