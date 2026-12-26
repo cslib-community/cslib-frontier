@@ -64,7 +64,7 @@ structure BucketInput where
   /-- Coordinate indices and corresponding observations, processed last to first. -/
   levels : List (ℕ × BucketRows)
 
-/-- Frame the words and label bits independently. -/
+/-- Each row contains a framed word followed by a single product bit. Frame each row. -/
 abbrev encBucketRows := encList (encProd encBits encBool)
 
 /-- The dimension, threshold parameter and split indices are unary. -/
