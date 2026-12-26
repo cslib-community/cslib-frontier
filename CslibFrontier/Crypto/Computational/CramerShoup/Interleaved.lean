@@ -47,7 +47,8 @@ method of Theorem 12.9, printed pp. 489–493, and Theorem 12.1, printed p. 468)
 collision resistance of $H'$ on its well-formed inputs $\mathbb{G}^3 \times \mathcal{D}$, here with
 $\mathcal{D} = \{[]\}$. Under the hypotheses of `DDH.indcca2On_cramerShoup`, the probabilistic
 polynomial-time scheme
-`(cramerShoupKeyGenProb d keyLen, cramerShoupEncryptProb H d, cramerShoupDecryptOpt H isElem d)`
+`(cramerShoupKeyGenProb d keyLen, cramerShoupEncryptProb H isElem d,
+cramerShoupDecryptOpt H isElem d)`
 satisfies the fully adaptive interleaved-query multi-challenge `Encryption.INDCCA2InterleavedOn`
 notion with respect to `cramerShoupValid isElem d`. Key generation draws a uniform
 `keyLen n`-bit hash key and publishes it in the public key, and the hash assumption is collision
@@ -76,12 +77,12 @@ theorem DDH.indcca2InterleavedOn_cramerShoup
     (hm : ∀ n, m n ≤ F.order (d n))
     (hinv : Negligible fun n => (1 / m n : ℝ≥0)) :
     INDCCA2InterleavedOn (F.cramerShoupValid isElem d) encBits encBits
-      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H d)
+      (F.cramerShoupKeyGenProb d keyLen) (F.cramerShoupEncryptProb H isElem d)
       (F.cramerShoupDecryptOpt H isElem d) :=
   (hDDH.indcca2On_cramerShoup hH hisElem hd hkeyLen hmem hCR hm0 hm hinv).indcca2InterleavedOn
     (F.computableInPolyTime_cramerShoupValid hisElem hd)
     (F.isPPTOn_cramerShoupKeyGenProb hd hkeyLen)
-    (F.isPPTOn_cramerShoupEncryptProb hH hd)
+    (F.isPPTOn_cramerShoupEncryptProb hH hisElem hd)
     (F.computableInPolyTime_cramerShoupDecryptOpt hH hisElem hd)
 
 end Cslib.Crypto.PrimeOrderGroupFamily

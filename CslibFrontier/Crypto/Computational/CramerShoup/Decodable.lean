@@ -28,6 +28,10 @@ theorems without `isElem`, `hisElem`, or `hmem` parameters.
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupValid`: challenge-pair group-membership
   admissibility using `F.isElem`.
+* `Cslib.Crypto.DecodablePrimeOrderGroupFamily.isWellFormedCramerShoupPublicKey`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupADEncryptProb`,
+  `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupEncryptProb`: public-key validation and
+  keyed Cramer-Shoup encryption using `F.isElem`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.decodeCramerShoup`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupADDecryptOpt`,
   `Cslib.Crypto.DecodablePrimeOrderGroupFamily.cramerShoupDecryptOpt`: Cramer–Shoup decryption
@@ -90,6 +94,23 @@ variable (F : DecodablePrimeOrderGroupFamily)
 a decodable family. -/
 abbrev cramerShoupValid (d : ℕ → F.Desc) : ℕ → List Bool → List Bool → List Bool → Bool :=
   F.toPrimeOrderGroupFamily.cramerShoupValid F.isElem d
+
+/-- Public-key well-formedness check for keyed Cramer-Shoup using `F.isElem`. -/
+abbrev isWellFormedCramerShoupPublicKey (d : F.Desc) (pk : List Bool) : Bool :=
+  F.toPrimeOrderGroupFamily.isWellFormedCramerShoupPublicKey F.isElem d pk
+
+/-- Probabilistic polynomial-time Cramer-Shoup encryption with associated data and a keyed hash,
+validating public keys with `F.isElem`. -/
+noncomputable abbrev cramerShoupADEncryptProb {AD : Type} (encAD : AD ↪ List Bool)
+    (H : F.withKey.Desc × List Bool → List Bool) (d : ℕ → F.Desc)
+    (n : ℕ) (pk m : List Bool) (ad : AD) : ProbComp (List Bool) :=
+  F.toPrimeOrderGroupFamily.cramerShoupADEncryptProb encAD H F.isElem d n pk m ad
+
+/-- Probabilistic polynomial-time Cramer-Shoup encryption with a keyed hash, validating public keys
+with `F.isElem`. -/
+noncomputable abbrev cramerShoupEncryptProb (H : F.withKey.Desc × List Bool → List Bool)
+    (d : ℕ → F.Desc) (n : ℕ) (pk m : List Bool) : ProbComp (List Bool) :=
+  F.toPrimeOrderGroupFamily.cramerShoupEncryptProb H F.isElem d n pk m
 
 /-- Word-level Cramer–Shoup decryption with associated data using `F.isElem`. -/
 abbrev decodeCramerShoup (H : F.Desc × List Bool → List Bool) (d : F.Desc)
