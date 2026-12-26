@@ -33,11 +33,14 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
 * **Support.** Types range over an announced interval `[0, h i]` on which the prior `μ i` is
   concentrated (`∀ᵐ v ∂μ i, v ∈ Icc 0 (h i)`). The equilibrium condition is required for *every*
   type in `[0, h i]`, not only almost every one. Having a density
-  (`HasValueDensity (μ i) (f i) (h i)`) is an additional property used by the virtual-valuation
-  and revenue-equivalence theorems below, not by `IsBayesNash`.
+  (`HasValueDensity (μ i) (f i) (h i)`) is an additional property used by the virtual-value
+  revenue formulas and expected-revenue equivalence theorems below, not by `IsBayesNash` or
+  type-by-type interim revenue equivalence
+  (`InterimOptimal.interimPayment_eq_of_interimAllocation_eq`).
 * **Deviations.** As in `Mechanism.IsDSIC`, legal bids are the nonnegative reals: strategies must
-  prescribe a nonnegative bid to every type in the support, and a type may deviate to any bid
-  `z ≥ 0`, inside or outside the range of its strategy.
+  prescribe a nonnegative bid to every type in the announced interval `[0, h i]` (not only on the
+  support of `μ i`), and a type may deviate to any bid `z ≥ 0`, inside or outside the range of its
+  strategy.
 * **Integrability.** The interim rules are Bochner integrals, which are `0` when the integrand is
   not integrable. The characterization below is purely about the interim rules and needs no
   integrability; `IsBayesNash` certifies integrability of the real-valued allocation and payment
