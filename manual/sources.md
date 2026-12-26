@@ -10366,6 +10366,15 @@ Both bounds combine with `leafCount_le_two_pow_depth` in [Leaves](../CslibFronti
 An attained value `b` after `d` queries gives a Fourier coefficient of magnitude at least `|b| / 2^d`.
 §3.6, p. 87, Exercise 3.23 (arXiv:2105.10386v1) asks for a linear threshold representation of a decision list.
 [LinearThreshold](../CslibFrontier/Computability/DecisionTree/LinearThreshold.lean) prepends a rule by adding a degree-one term that vanishes when the rule fails and dominates the remaining score when it fires.
+§3.6, pp. 87–88, Exercise 3.26(a)–(c), generalizing Proposition 3.16 (p. 74).
+[ParityPartition](../CslibFrontier/Computability/DecisionTree/ParityPartition.lean) reads linear queries as matrix rows, with independence required along each structural path for parity trees.
+Taking identity rows gives ordinary trees.
+The affine partition uses the simultaneous kernel of the queries on each reachable path, even for repeated or dependent queries.
+Subcube partitions are the coordinate case, with a bridge from partial assignments.
+[AffinePartition](../CslibFrontier/Foundations/BooleanAnalysis/AffinePartition.lean) derives the size bound from the constant Fourier coefficient of the partition of unity, and sparsity, spectral norm and integer granularity from the coset expansion.
+The degree bound holds for subcubes and fails for a single query of the parity of two bits.
+[AffineLearning](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/AffineLearning.lean) specializes the polynomial-time query algorithm of Theorem 3.38 at spectral norm bound s for a partition into at most s Boolean-labeled cells.
+The learner takes unary n, s and ⌈1/ε⌉ for positive ε and computes both budgets without access to the partition.
 §3.6, p. 87, Exercises 3.24–3.25 (arXiv:2105.10386v1).
 [ReadOnce](../CslibFrontier/Computability/DecisionTree/ReadOnce.lean) constructs complete read-once trees of depth `k` with opposite sibling labels and all `2^k - 1` queried variables relevant, giving the lower bound for Theorem 3.4.
 At level `d` the influence is `1/2^d` for the last queries and `1/2^(d+1)` for earlier queries.
@@ -10464,8 +10473,20 @@ The base 2 of `log` comes from the book's List of Notation (p. xvi), not from Pr
 The Lean form of bribing `J` is `x ↦ f(J.piecewise (fun _ => false) x)`, with the book's vote `1` as `false`.
 [CoalitionalInfluence](../CslibFrontier/Foundations/BooleanAnalysis/CoalitionalInfluence.lean) proves Exercise 9.25 (a)–(e), with (a) for the directed influence (the undirected case is `coalitionInfluence_singleton`) and (b) for the directed influence; (f) and (g) are not formalized.
 Read on 2026-11-23: §3.5, p. 83, Theorem 3.37 (a concept class whose members have spectra `ε/4`-concentrated on collections of at most `M` sets is learnable using queries with error `ε` in time `poly(M, n, 1/ε)`), and p. 84, Definition 3.39 (the Fourier weight of `f` on the sets whose intersection with `J` is `S`, for `S ⊆ J`) and Proposition 3.40 with its proof (query access to `f` estimates that weight within `ε` except with probability `δ` in time `poly(n, 1/ε) log(1/δ)`, by a Chernoff bound on `O(log(1/δ)/ε²)` samples); §3.6, p. 89, Exercise 3.39 (deduce Theorem 3.37 from the Goldreich–Levin Algorithm).
-[KushilevitzMansour](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean) proves the query and sample step toward Theorem 3.37 for the largest such class, `concentratedClass ι M (ε/4)`: it certifies samples and queries, not running time, which remains open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131) since the bucket search has no cap on the number of buckets.
-It goes through the combined error bound on accurate samples rather than through the Goldreich–Levin list guarantee followed by Theorem 3.29, the route of Exercise 3.39.
+[KushilevitzMansour](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour.lean) proves sample and query bounds for the uncapped search with general confidence.
+It bounds the error on jointly accurate samples.
+§3.5, p. 83, Theorems 3.37 and 3.38, and §3.6, p. 89, Exercise 3.37(a)–(c).
+[CircuitLearning](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/CircuitLearning.lean) implements the capped search on a polynomial-time membership-query machine.
+For positive error ε it receives unary dimension n, class bound s and r = ⌈1/ε⌉.
+Take s = M for ε/4-concentration on M unknown sets or s = ⌈L⌉ for spectral norm at most `L`.
+The machine computes `d = (2+16s)r + 32s²r² + 8s²` and generates `44d²(n+2)` independent uniform triples.
+It reuses their first points for coefficient estimation and writes signed parity instructions for a strict-majority circuit, with failure probability at most 1/10.
+For exact learning take r = 0 and a sparsity bound s, giving d = 8s².
+Exercise 3.32 puts every nonzero coefficient at magnitude at least 1/s, and the total absolute estimation error on the support is strictly below one.
+Depth-k decision trees and k-juntas admit s = 4^k, without providing the learner with the tree or relevant coordinates.
+Page 92 credits Kushilevitz and Mansour for the algorithm and Exercise 3.37(b), and Gopalan et al. for (c).
+The proof uses the granularity bound of Gopalan et al., *Testing Fourier Dimensionality and Sparsity*, §8.1, Theorem 8.1, and recovers the classifier by taking signs.
+It makes no claim of outputting the exact Fourier coefficients discussed on pp. 21–22 of that paper.
 For Proposition 3.40 only the sample bound of the proof is proved, with the explicit count `(2/ε²) log(2/δ)`; queries and time are not certified.
 §9.2, p. 256, inequality (9.7) (`W^{≤k}[f] ≤ 3^k α^{3/2}` for `f : {−1, 1}ⁿ → {0, 1}` of mean `α` and every `k`); §9.5, p. 264, the Level-k Inequalities (`W^{≤k}[f] ≤ (2e/k · ln(1/α))^k α²` for a positive integer `k ≤ 2 ln(1/α)`); §9.7, p. 273, Exercise 9.18 ((a) `W¹[f] ≤ (α^{2/(1+ρ)} − α²)/ρ` for `0 < ρ ≤ 1`; (b) the sharp Level-1 Inequality `W¹[f] ≤ 2α² ln(1/α)` of Remark 5.28, §5.4, p. 126, by letting `ρ` tend to `0` from above).
 [LevelK](../CslibFrontier/Foundations/BooleanAnalysis/LevelK.lean) proves (9.7), the Level-k Inequalities and both parts of Exercise 9.18 for `f = 1_A`, written `A.indicator 1`; Remark 5.28's extension of the sharp bound to `f : {−1, 1}ⁿ → [−1, 1]` with `α = E[|f|]` is not formalized.
@@ -10496,9 +10517,13 @@ With `m ≥ (32/τ⁴) log(2(n+2)2^n/δ)` samples and at most `m(2n+3)` non-adap
 This tree keeps estimates at least `τ²/2`, achieves the strict second guarantee `> τ/2` and does not need `τ ≤ 1`.
 [QueryTime](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/QueryTime.lean) implements the theorem from the dimension `n` and threshold precision `d = ⌈8/τ²⌉` in unary.
 The oracle machine computes `m = 44 d² (n+2)`, generates `m` independent triples and queries both recombinations at every prefix, reusing the triples.
-[BoundedBuckets](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/BoundedBuckets.lean) tests whether the estimate is at least `4/d` using exact integer arithmetic and retains at most `d` distinct masks at each level.
+[BoundedBuckets](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/BoundedBuckets.lean) tests whether the estimate is at least `4/d` using exact rational arithmetic and retains at most `d` distinct masks at each level.
 Accuracy within `1/d` prevents truncation and gives both list guarantees, including the strict lower cutoff.
 For every positive `τ`, the failure probability is at most `1/10` and the worst-case running time is polynomial in `n` and `1/τ`.
+§3.6, p. 90, Exercise 3.42 extends the same theorem to targets with rational values in [−1, 1] expressible with polynomially many bits.
+[QueryTime](../CslibFrontier/MachineLearning/UniformLearning/KushilevitzMansour/QueryTime.lean) uses the canonical binary numerator and denominator encoding, whose bit length is bounded by `(n+2)^k` for some fixed exponent `k`.
+From unary n and d the machine computes `m = 44 d² (n+2) + (n+2)^k` and reads at most m + 1 bits per reply, even for malformed responses.
+The same capped search and real-valued concentration bound give both thresholds and the list size guarantee, with failure probability at most 1/10 for positive `τ`.
 Read on 2026-11-26: §2.4, p. 54, Theorem 2.45 (for every `ρ ∈ [−1, 1]`, `lim Stab_ρ[Majₙ] = (2/π) arcsin ρ = 1 − (2/π) arccos ρ` as `n → ∞` through the odd numbers; equivalently `lim NS_δ[Majₙ] = (1/π) arccos(1 − 2δ)` for `δ ∈ [0, 1]`); §5.2, p. 121, Theorem 5.18 (for `ρ ∈ [0, 1)`, `Stab_ρ[Majₙ]` decreases in `n` and `(2/π) arcsin ρ ≤ Stab_ρ[Majₙ] ≤ (2/π) arcsin ρ + O(1/√(1 − ρ²) · 1/√n)`); p. 122, equation (5.9) (`arcsin z = Σ_{k odd} C(k − 1, (k − 1)/2) / (k 2^(k−1)) · z^k`) and (5.10); p. 123, Theorem 5.22 (for each fixed odd `k`, `W^k[Majₙ]` decreases to `[ρ^k]((2/π) arcsin ρ) = (4/(πk2^k)) C(k − 1, (k − 1)/2)`, with the error bound (5.15)) and its proof by Stirling's approximation; §5.6, p. 136, Exercise 5.18 (the series of `(1 − z²)^(−1/2)` and of `arcsin` for `|z| < 1`, and the endpoints).
 [MajorityStability](../CslibFrontier/Foundations/BooleanAnalysis/MajorityStability.lean) proves the limit in Theorem 5.22 by induction on the level, starting from `W¹[Majₙ] = 1/W_m` for the `m`-th Wallis product `W_m → π/2`, with the lower half of (5.15) from the monotonicity in `n` (Corollary 5.21); it then proves Theorem 2.45 in both forms from Theorem 5.22 and (5.9) by Tannery's theorem, the route of Exercise 5.25 in reverse, without the multidimensional central limit theorem of §5.2, and the lower bound of Theorem 5.18 on the closed interval `[0, 1]`.
 The upper half of (5.15) follows the book's proof with Wallis's inequality `C(2a, a)/4^a ≤ 1/√(πa)` in place of the monotone Stirling ratio, and Exercise 5.24 as the polynomial inequality `n⁴ ≤ (n + 2k)²(n − k)(n − 1)`.

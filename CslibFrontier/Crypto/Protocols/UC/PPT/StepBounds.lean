@@ -39,10 +39,14 @@ model; no equivalence with interactive Turing machine UC [Canetti2020] is claime
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.ofDecoder`: certificate for a decoder-backed protocol
   machine.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded`: polynomial-in-request reply and state-growth bound.
+* `Cslib.Crypto.Protocols.UC.pairParam`, `Cslib.Crypto.Protocols.UC.remapPartyWord`: parameter
+  restriction and encoded party-query remapping helpers for `embedPair`.
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.embedPair`: certificate for `Protocol.embedPair`.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.PPTCertificate.ofDecoder_branch`: lifts an oracle-PPT handler branch
+  over decoded state and port query to raw `encHandlerCall` wire words.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.exists_ideal`: a reply-bounded strict-PPT ideal
   functionality has a step-bounded certificate.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.embedPair`,
@@ -90,7 +94,10 @@ variable {n : ℕ} {ιI S In Out NetQ NetR : Type} {I : ιI → Type} {iI : Word
     StateT S (ProbOracleComp I) (protocolSpec n In Out NetQ NetR q))
   (step : ℕ → Fin n × In → S → Option Out × S)
 
-private theorem ofDecoder_branch {Q R ch : Type} [Finite ch] (port : WordPort Q R)
+/-- Lift a single oracle-PPT handler branch over decoded state and port query to raw
+`encHandlerCall` wire words using `dS` and `port.queryDecoder`, encoding the reply and next state
+back to bits. -/
+theorem PPTCertificate.ofDecoder_branch {Q R ch : Type} [Finite ch] (port : WordPort Q R)
     {f : (PPTParam n × S) × Q → FunctionOracleComp iI.Channel (R × S)}
     (hf : IsOraclePPTOn (encProd (encProd (encPPTParam n) encS) port.query)
       (encProd port.reply encS) f) :
@@ -132,13 +139,13 @@ private theorem ofDecoder_handle
       (fun _ _ => WordCodec.ofDecoder dS) x.1 (c, x.2.1.2) x.2.2)
     (by unfold encHandlerCall; realize_ppt) ?_
   rintro (⟨⟩ | ⟨⟩)
-  · refine (ofDecoder_branch dS party hstep.isOraclePPTOn).congr
+  · refine (PPTCertificate.ofDecoder_branch dS party hstep.isOraclePPTOn).congr
       fun ⟨p, ⟨_, w⟩, sw⟩ _ _ _ => congrArg (fun m => ProbOracleComp.runWith _ m _) ?_
     change _ = _ <$> ProbOracleComp.lowerWith iI p.replyBound
       ((handle p.secParam p.corrupted (.inl (party.queryDecoder.decode w))).run (dS.decode sw))
     rw [hparty]
     split_ifs <;> simp only [ProbOracleComp.lowerWith_pure, map_pure] <;> rfl
-  · exact (ofDecoder_branch dS net hnet).congr fun _ _ _ _ => rfl
+  · exact (PPTCertificate.ofDecoder_branch dS net hnet).congr fun _ _ _ _ => rfl
 
 /-- Certificate for a protocol machine with a decoder-backed state `S`, a deterministic party step
 that is silent on corrupted parties, and a network step certified by `hnet`. Every activation grows
@@ -329,23 +336,28 @@ theorem StepPolyBounded.isPPT_comp {n c d : ℕ} {ιI ιJ ιE : Type} {I : ιI �
 
 /-! ### Embedding two-party protocols on a pair of parties -/
 
-private def pairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) (p : PPTParam n) : PPTParam 2 :=
+/-- Restrict an `n`-party `PPTParam` to the embedded pair `{p0, p1}` via `pairCorrupt`. -/
+@[expose] def pairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) (p : PPTParam n) : PPTParam 2 :=
   ⟨p.secParam, p.replyBound, pairCorrupt p0 p1 hne p.corrupted⟩
 
-private theorem computable_pairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
+/-- `pairParam p0 p1 hne` is computable in polynomial time. -/
+theorem computable_pairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
     ComputableInPolyTime (pairParam p0 p1 hne) (encPPTParam n) (encPPTParam 2) := by
   have hc : ComputableInPolyTime (pairCorrupt p0 p1 hne)
       (encFinite (Finset (Fin n))) (encFinite (Finset (Fin 2))) := .of_finite _
   realize_ppt [pairParam]
 
-private def remapPartyWord {n : ℕ} [NeZero n] {In Out : Type} (inPort : WordPort In Out)
+/-- Decode an `n`-party query word over `WordPort.party inPort` and re-encode it for the embedded
+two-party role returned by `pairIndex p0 p1 hne` (or `[]` outside `{p0, p1}`). -/
+@[expose] def remapPartyWord {n : ℕ} [NeZero n] {In Out : Type} (inPort : WordPort In Out)
     (p0 p1 : Fin n) (hne : p0 ≠ p1) (w : List Bool) : List Bool :=
   let q := (WordPort.party (n := n) inPort).queryDecoder.decode w
   match pairIndex p0 p1 hne q.1 with
   | some role => (WordPort.party (n := 2) inPort).query (role, q.2)
   | none => []
 
-private theorem computable_remapPartyWord {n : ℕ} [NeZero n] {In Out : Type}
+/-- `remapPartyWord` is computable in polynomial time on encoded query words. -/
+theorem computable_remapPartyWord {n : ℕ} [NeZero n] {In Out : Type}
     (inPort : WordPort In Out) (p0 p1 : Fin n) (hne : p0 ≠ p1) :
     ComputableInPolyTime (remapPartyWord inPort p0 p1 hne) encBits encBits := by
   have hdec := (WordPort.party (n := n) inPort).queryDecoder.computableInPolyTime
@@ -360,7 +372,9 @@ private theorem computable_remapPartyWord {n : ℕ} [NeZero n] {In Out : Type}
     exact ((ComputableInPolyTime.const (encIn := encBits) (encOut := encFinEnum (Fin 2)) role).prod
       ((ComputableInPolyTime.snd _ _).comp hdec)).encoding_comp
 
-private theorem length_partyQuery_two_le {n : ℕ} [NeZero n] {In Out : Type}
+/-- Encoding any two-party role `role : Fin 2` with payload `x` adds at most `2` bits over encoding
+an `n`-party index `i : Fin n` with the same payload `x`. -/
+theorem length_partyQuery_two_le {n : ℕ} [NeZero n] {In Out : Type}
     (inPort : WordPort In Out) (role : Fin 2) (i : Fin n) (x : In) :
     ((WordPort.party (n := 2) inPort).query (role, x)).length ≤
       ((WordPort.party (n := n) inPort).query (i, x)).length + 2 := by
@@ -380,7 +394,8 @@ private theorem polyBounded_comp_prod {α β : Type} {eA : α ↪ List Bool} {eB
   hg.comp (g := fun x : α × List Bool => (p x.1, f x.2))
     ((hp.comp (.fst eA encBits)).prod (hf.comp (.snd eA encBits))).polyBounded_length
 
-private theorem decode_remap_party {n : ℕ} [NeZero n] {In Out : Type}
+/-- Decoding `remapPartyWord inPort p0 p1 hne w` when the decoded party maps to `some role`. -/
+theorem decode_remap_party {n : ℕ} [NeZero n] {In Out : Type}
     (inPort : WordPort In Out) {p0 p1 : Fin n} {hne : p0 ≠ p1} {w : List Bool} {role : Fin 2}
     (hr : pairIndex p0 p1 hne ((WordPort.party (n := n) inPort).queryDecoder.decode w).1 =
       some role) :
