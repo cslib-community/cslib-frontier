@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Algorithms.Ellipsoid.Khachiyan.FixedPoint
 public import CslibFrontier.Computability.Complexity.Problems.LinearProgramming
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary.Length
-import Mathlib.Tactic.Matrix.ListMatrix
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.IntBinary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
@@ -21,8 +20,6 @@ import CslibFrontier.Computability.PolyTime.Int.ExactDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Foundations.Data.List.OfFnZip
-import CslibFrontier.Foundations.Data.Nat.BinarySize
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 
 /-!
 # Khachiyan's algorithm in fixed point runs in polynomial time
