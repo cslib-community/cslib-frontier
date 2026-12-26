@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -740,38 +741,13 @@ theorem comAndSimWord_isPPT {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap
 
 /-- Composing `comAndSimWord cap` with any `SteadyAdversaryAdmissible` real-world adversary `A`
 yields a uniform strict-PPT ideal-world adversary `compSim (comAndSimWord cap) A` over
-`comAndIdealNetPort` and `control` via `PPTCertificate.isPPT_comp_of_steady`. -/
+`comAndIdealNetPort` and `control` via `SteadyAdversaryAdmissible.isPPT_compSim`. -/
 theorem isPPT_compSim_comAndSimWord {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) {Q R : Type} {control : WordPort Q R}
     {A : ExecAdversary 2 HComAndInput HComAndOutput ComAndFullNetQ ComAndFullNetR Q R}
     (hA : SteadyAdversaryAdmissible comAndRealNetPort control A) :
-    (compSim (comAndSimWord cap) A).IsPPT comAndIdealNetPort control := by
-  obtain ⟨⟨a, hsteady⟩, budget, hbudget, hsends⟩ := hA
-  obtain ⟨gC, hgC_poly, hgC⟩ := hcap.polyBounded_length
-  obtain ⟨cC, dC, hcC⟩ := polynomiallyBounded_iff_le.mp hgC_poly
-  let K (p : PPTParam 2) : ℕ :=
-    32 * (cC * (p.secParam + 1) ^ dC + 1) + 12 * p.secParam + 144
-  have hK : ComputableInPolyTime K (encPPTParam 2) encUnary := by
-    unfold K
-    realize_ppt
-  refine a.isPPT_comp_of_steady (comAndSimWordCertificate hcap) hsteady budget hbudget
-    (fun p req s => hsends p req.2 s) K hK fun p q s y hy => ?_
-  have hlog := log2_le_length_encNat (cap p.secParam)
-  have hcapL : (encNat (cap p.secParam)).length ≤ cC * (p.secParam + 1) ^ dC := by
-    simpa only [encUnary_apply, List.length_replicate] using
-      (hgC p.secParam).trans (hcC (encUnary p.secParam).length)
-  obtain ⟨hr, hg⟩ := growth_handle_all cap p q s hy
-  have hmul : 50 * (comAndRealNetPort.query q).length ≤
-      K p * (comAndRealNetPort.query q).length := by
-    refine Nat.mul_le_mul_right _ ?_
-    dsimp only [K]
-    omega
-  change (comAndRealNetPort.reply y.1).length ≤
-      slen s + K p * ((comAndRealNetPort.query q).length + 1) ∧
-    slen y.2 ≤ slen s + K p * ((comAndRealNetPort.query q).length + 1)
-  rw [Nat.mul_add, Nat.mul_one]
-  dsimp only [K] at hmul ⊢
-  omega
+    (compSim (comAndSimWord cap) A).IsPPT comAndIdealNetPort control :=
+  hA.isPPT_compSim (comAndSimWord_isPPT hcap)
 
 /-! ### Outgoing request cost and steady admissibility -/
 
