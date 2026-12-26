@@ -21,6 +21,10 @@ register_result "odonnell-circuit-learner" where
       locator := "arXiv:2105.10386v1, §3.4, printed pp. 78–79" }
   ]
   theorems := [
+    Cslib.MachineLearning.UniformLearning.SampleCircuitLearner.learns_iff,
+    Cslib.MachineLearning.UniformLearning.QueryCircuitLearner.learns_iff
+  ]
+  corollaries := [
     Cslib.MachineLearning.UniformLearning.SampleCircuitLearner.eval_toQueries,
     Cslib.MachineLearning.UniformLearning.SampleCircuitLearner.queriesAtMost_toQueries,
     Cslib.MachineLearning.UniformLearning.SampleCircuitLearner.learns_toQueries_iff

@@ -25,9 +25,25 @@ Conversely, the completeness of the De Morgan basis lets a function-valued sampl
 be represented with circuit output. This is an existence statement for fixed input dimension.
 Neither uniform computability across parameters nor efficiency of circuit construction follows.
 
+## Main definitions
+
+* `UniformLearning.Accuracy` allows error from zero to one half.
+* `UniformLearning.SampleCircuitLearner` takes a seed and a batch of labeled examples.
+* `UniformLearning.QueryCircuitLearner` selects an adaptive query tree from a seed.
+
+## Main results
+
+* `SampleCircuitLearner.learns_iff` and `QueryCircuitLearner.learns_iff` characterize
+  success by the probability of excessive error for each target.
+* `SampleCircuitLearner.learns_toQueries_iff` preserves the learning guarantee when
+  simulating examples by membership queries.
+
 ## References
 
+* [D. Angluin, *Queries and concept learning*][Angluin1988], for membership queries.
+
 * [R. O'Donnell, *Analysis of Boolean Functions*][ODonnell2014], §3.4, pp. 78–79.
+* [L. G. Valiant, *A theory of the learnable*][Valiant1984], for the PAC framework.
 -/
 
 public section
@@ -52,7 +68,7 @@ abbrev QueryCircuitLearner (n : ℕ) (Ω : Accuracy → Type) :=
 variable {n : ℕ} {Ω : Accuracy → Type} {m : Accuracy → ℕ}
 
 /-- Read a circuit-valued query learner as a function-valued one. -/
-def QueryCircuitLearner.toQueryLearner (A : QueryCircuitLearner n Ω) (ε : Accuracy) :
+@[expose] def QueryCircuitLearner.toQueryLearner (A : QueryCircuitLearner n Ω) (ε : Accuracy) :
     QueryLearner (Fin n) (Ω ε) :=
   fun ω => (A ε ω).map fun c x => c.eval Boolean.interpretation x 0
 
@@ -63,6 +79,16 @@ def QueryCircuitLearner.Learns (A : QueryCircuitLearner n Ω)
     (C : ConceptClass (BitString n) Bool) (ε : Accuracy) [Fintype (Ω ε)] [Nonempty (Ω ε)]
     (δ : ℝ := 1 / 10) : Prop :=
   (A.toQueryLearner ε).Learns (PMF.uniformOfFintype (Ω ε)) C ε δ
+
+/-- Query learning tests the error of the output circuit over the learner's seeds. -/
+theorem QueryCircuitLearner.learns_iff {A : QueryCircuitLearner n Ω}
+    {C : ConceptClass (BitString n) Bool} {ε : Accuracy} [Fintype (Ω ε)] [Nonempty (Ω ε)]
+    {δ : ℝ} :
+    A.Learns C ε δ ↔ ∀ f ∈ C, ((PMF.uniformOfFintype (Ω ε)).toOuterMeasure
+      {ω | (ε : ℝ) < uniformError f
+        (fun y => ((A ε ω).eval f).eval Boolean.interpretation y 0)}).toReal ≤ δ := by
+  rw [QueryCircuitLearner.Learns, QueryLearner.learns_iff]
+  simp only [toQueryLearner, DecisionTree.eval_map]
 
 namespace SampleCircuitLearner
 
@@ -92,16 +118,26 @@ theorem queriesAtMost_toQueries (ε : Accuracy) :
 The failure probability is over independent random coins and uniform examples. -/
 def Learns (C : ConceptClass (BitString n) Bool) (ε : Accuracy)
     [Fintype (Ω ε)] [Nonempty (Ω ε)] (δ : ℝ := 1 / 10) : Prop :=
-  ∀ f ∈ C, ((PMF.uniformOfFintype (Ω ε × (Fin (m ε) → BitString n))).toOuterMeasure
-    {p | (ε : ℝ) < uniformError f
-      (fun y => (A ε p.1 (examples f p.2)).eval Boolean.interpretation y 0)}).toReal ≤ δ
+  ∀ f ∈ C, (((PMF.uniformOfFintype (Ω ε × (Fin (m ε) → BitString n))).map
+    fun p => A ε p.1 (examples f p.2)).toOuterMeasure
+      {c | (ε : ℝ) < uniformError f (fun y => c.eval Boolean.interpretation y 0)}).toReal ≤ δ
+
+/-- Sample learning tests the error of the output circuit over seeds and input batches. -/
+theorem learns_iff {C : ConceptClass (BitString n) Bool} {ε : Accuracy}
+    [Fintype (Ω ε)] [Nonempty (Ω ε)] {δ : ℝ} :
+    A.Learns C ε δ ↔ ∀ f ∈ C,
+      ((PMF.uniformOfFintype (Ω ε × (Fin (m ε) → BitString n))).toOuterMeasure
+        {p | (ε : ℝ) < uniformError f
+          (fun y => (A ε p.1 (examples f p.2)).eval Boolean.interpretation y 0)}).toReal ≤ δ := by
+  simp_rw [Learns, PMF.toOuterMeasure_map_apply]
+  rfl
 
 /-- Membership queries subsume random examples with identical accuracy and confidence. -/
 theorem learns_toQueries_iff {C : ConceptClass (BitString n) Bool} {ε : Accuracy}
     [Fintype (Ω ε)] [Nonempty (Ω ε)] {δ : ℝ} :
     A.toQueries.Learns C ε δ ↔ A.Learns C ε δ := by
-  rw [QueryCircuitLearner.Learns, QueryLearner.learns_iff, Learns]
-  simp only [QueryCircuitLearner.toQueryLearner, DecisionTree.eval_map, eval_toQueries]
+  rw [QueryCircuitLearner.learns_iff, learns_iff]
+  simp only [eval_toQueries]
 
 /-- A sample learner returning an arbitrary Boolean function admits a circuit-valued
 realization for every accuracy, seed and sample. No size or time bound is asserted. -/
@@ -120,6 +156,7 @@ private example (g : BooleanFunction n) :
     fun S y => if (S 0).2 = g (S 0).1 then g y else !(g y)
   obtain ⟨A, hA⟩ := exists_computes (Ω := fun _ => Unit) (m := fun _ => 1) fun _ _ => B
   refine ⟨A, A.learns_toQueries_iff.mpr ?_⟩
+  rw [learns_iff]
   intro f hf
   have hB (x : Fin 1 → BitString n) : B (examples f x) = f := by
     rcases hf with rfl | hf
