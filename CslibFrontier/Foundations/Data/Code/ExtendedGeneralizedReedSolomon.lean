@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import CslibFrontier.Foundations.Data.Code.ReedSolomon
+import CslibFrontier.Foundations.Data.Code.GeneralizedReedSolomonMDS
 import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Foundations.Data.Code.Singleton
 
@@ -36,6 +37,8 @@ reading its highest allowed coefficient at infinity.
   when their number is at most the length.
 * `Cslib.Code.minDist_parityCheckCode_grsParityCheckAtInfinity`: positive-dimensional codes
   attain the Singleton bound.
+* `Cslib.Code.parityCheckCode_grsParityCheckAtInfinity_eq_bot`: at least as many checks
+  as coordinates force the code to be zero.
 * `Cslib.Code.orthogonal_grsParityCheckAtInfinity`: the dual has the same form at the same
   locators with explicit weights.
 
@@ -309,28 +312,68 @@ private theorem le_hammingNorm_grsParityCheckAtInfinity_transpose {N r : ℕ}
     have hNat : (p : F[X]).natDegree < r + 1 := (natDegree_lt_iff_degree_lt hp0).2 hp
     omega
 
+/-- At least as many checks as coordinates force the doubly extended code to be zero.
+The first `N` equations force the finite coordinates to vanish. The last check then
+forces the infinity coordinate to vanish. -/
+theorem parityCheckCode_grsParityCheckAtInfinity_eq_bot {N r : ℕ}
+    {α : Fin N → F} {v : Option (Fin N) → F} (hα : Function.Injective α)
+    (hv : ∀ i, v i ≠ 0) (hr : N + 1 ≤ r) :
+    parityCheckCode (grsParityCheckAtInfinity α v r) = ⊥ := by
+  refine eq_bot_iff.mpr fun c hc => ?_
+  have hChecks := mem_parityCheckCode_iff_forall_dotProduct.mp hc
+  have hFinite : (fun i => c (some i)) ∈
+      parityCheckCode (grsParityCheck α (fun i => v (some i)) N) := by
+    rw [mem_parityCheckCode_iff_forall_dotProduct]
+    intro i
+    let j : Fin r := Fin.castLE (by omega : N ≤ r) i
+    have hNotLast : (i : ℕ) + 1 ≠ r := by
+      have hi := i.isLt
+      omega
+    have h := hChecks j
+    simpa only [dotProduct, Fintype.sum_option, grsParityCheckAtInfinity_apply_finite,
+      grsParityCheckAtInfinity_apply_infinity, ite_eq_right hNotLast, zero_mul, zero_add,
+      grsParityCheck, Matrix.of_apply, j, Fin.val_castLE] using h
+  rw [parityCheckCode_grsParityCheck_eq_bot hα (fun i => hv (some i)) le_rfl] at hFinite
+  have hZero (i : Fin N) : c (some i) = 0 := congrFun ((Submodule.mem_bot F).mp hFinite) i
+  let j : Fin r := ⟨r - 1, by omega⟩
+  have hLast : (j : ℕ) + 1 = r := by
+    change r - 1 + 1 = r
+    omega
+  have h := hChecks j
+  simp only [dotProduct, Fintype.sum_option, grsParityCheckAtInfinity_apply_finite,
+    grsParityCheckAtInfinity_apply_infinity, ite_eq_left hLast, hZero, mul_zero, sum_const_zero,
+    add_zero] at h
+  refine (Submodule.mem_bot F).mpr (funext fun i => ?_)
+  cases i with
+  | none => exact (mul_eq_zero.mp h).resolve_left (hv none)
+  | some i => exact hZero i
+
 /-- Every nonzero doubly extended GRS codeword has weight greater than the number
 of parity checks [Roth2006], Problem 5.2(1). The zero code is included. -/
 theorem le_minDist_parityCheckCode_grsParityCheckAtInfinity {N r : ℕ}
     {α : Fin N → F} {v : Option (Fin N) → F} [DecidableEq F] (hα : Function.Injective α)
-    (hv : ∀ i, v i ≠ 0) (hr : r ≤ N + 1) :
+    (hv : ∀ i, v i ≠ 0) :
     ((r + 1 : ℕ) : ℕ∞) ≤ minDist
       (parityCheckCode (grsParityCheckAtInfinity α v r) : Set (Option (Fin N) → F)) := by
-  have hDual := congrArg Cslib.BitString.orthogonal
-    (orthogonal_grsParityCheckAtInfinity hα hv hr)
-  change _ = Cslib.BitString.orthogonal
-    (parityCheckCode (grsParityCheckAtInfinity α (grsInfinityDualWeights α v) (N + 1 - r))) at hDual
-  rw [Cslib.BitString.orthogonal_orthogonal, orthogonal_parityCheckCode] at hDual
-  rw [hDual]
-  refine (le_minDist_iff_hammingNorm _).2 ?_
-  generalize hK : N + 1 - r = k
-  rintro _ ⟨a, rfl⟩ ha
-  cases k with
-  | zero => exact (ha (Subsingleton.elim a 0 ▸ map_zero _)).elim
-  | succ k =>
-    exact Nat.cast_le.mpr ((show r + 1 ≤ N - k + 1 by omega).trans
-      (le_hammingNorm_grsParityCheckAtInfinity_transpose hα
-        (grsInfinityDualWeights_ne_zero hα hv) a ha))
+  by_cases hr : r ≤ N + 1
+  · have hDual := congrArg Cslib.BitString.orthogonal
+      (orthogonal_grsParityCheckAtInfinity hα hv hr)
+    change _ = Cslib.BitString.orthogonal
+      (parityCheckCode
+      (grsParityCheckAtInfinity α (grsInfinityDualWeights α v) (N + 1 - r))) at hDual
+    rw [Cslib.BitString.orthogonal_orthogonal, orthogonal_parityCheckCode] at hDual
+    rw [hDual]
+    refine (le_minDist_iff_hammingNorm _).2 ?_
+    generalize hK : N + 1 - r = k
+    rintro _ ⟨a, rfl⟩ ha
+    cases k with
+    | zero => exact (ha (Subsingleton.elim a 0 ▸ map_zero _)).elim
+    | succ k =>
+      exact Nat.cast_le.mpr ((show r + 1 ≤ N - k + 1 by omega).trans
+        (le_hammingNorm_grsParityCheckAtInfinity_transpose hα
+          (grsInfinityDualWeights_ne_zero hα hv) a ha))
+  · rw [parityCheckCode_grsParityCheckAtInfinity_eq_bot hα hv (by omega)]
+    exact (le_minDist_iff_hammingNorm _).2 fun _ hc hc0 => (hc0 ((Submodule.mem_bot F).mp hc)).elim
 
 /-- A positive-dimensional doubly extended GRS code attains the Singleton bound,
 with minimum distance one greater than the number of check rows [Roth2006],
@@ -347,7 +390,7 @@ theorem minDist_parityCheckCode_grsParityCheckAtInfinity {N r : ℕ}
     intro h
     rw [h, finrank_bot] at hd
     omega
-  refine le_antisymm ?_ (le_minDist_parityCheckCode_grsParityCheckAtInfinity hα hv (by omega))
+  refine le_antisymm ?_ (le_minDist_parityCheckCode_grsParityCheckAtInfinity hα hv)
   by_contra! h
   have hLower : ((r + 2 : ℕ) : ℕ∞) ≤ minDist (C : Set (Option (Fin N) → F)) := by
     rw [show r + 2 = (r + 1) + 1 by omega, Nat.cast_add, Nat.cast_one]

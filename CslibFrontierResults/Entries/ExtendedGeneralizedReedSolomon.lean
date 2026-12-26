@@ -30,5 +30,6 @@ register_result "doubly-extended-grs" where
     https://github.com/cslib-community/cslib-frontier/pull/23013#issuecomment-8104181548"
   scope := "The parity-check matrix uses distinct finite locators and one infinity coordinate, \
     which has a nonzero weight only in the last check row. With r checks, the dimension is \
-    length minus r and the distance is r + 1 for positive dimension. The zero code satisfies \
-    the distance lower bound. The dual uses the same locators and explicit nonzero weights."
+    length minus r for r at most the length. The distance is r + 1 for positive dimension. \
+    The distance lower bound holds for any r, with the zero code at or above the length. \
+    The dual uses the same locators and explicit nonzero weights."

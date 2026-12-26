@@ -35,7 +35,6 @@ transfers dimension, cardinality `2 ^ dim`, and rate from `ZMod 2`
 ## Main definitions
 
 * `Cslib.Code.grsParityCheck`: the GRS parity-check matrix with prescribed column weights.
-
 * `Cslib.Code.parityCheckCode`: the kernel of `H.mulVecLin`.
 * `Cslib.Code.syndrome`: the matrix-vector product `H *ᵥ x`.
 
@@ -58,6 +57,7 @@ transfers dimension, cardinality `2 ^ dim`, and rate from `ZMod 2`
 
 ## References
 
+* [R. M. Roth, *Introduction to Coding Theory*, §6.1][Roth2006]
 * [F. J. MacWilliams, N. J. A. Sloane, *The Theory of Error-Correcting Codes*]
   [MacWilliamsSloane1977]
 -/
