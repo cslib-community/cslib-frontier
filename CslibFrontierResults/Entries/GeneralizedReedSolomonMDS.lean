@@ -74,6 +74,6 @@ register_result "primitive-grs-dual-multipliers" where
   scope := "For a code using all nonzero elements of a finite field as distinct locators \
     αᵢ and nonzero parity-check multipliers vᵢ, the dual is the primitive GRS code with \
     parity-check multipliers αᵢ / vᵢ. Its parity-check matrix has k rows, where the original \
-    matrix has N − k rows. The source takes k ≤ N. For k > N, the original has no checks \
-    and both descriptions of its dual are zero. In the normalized case vᵢ = 1, this gives \
-    the narrow-sense dual."
+    matrix has N − k rows. Roth states duality for k < N. For k ≥ N, the original has no \
+    checks and both descriptions of its dual are zero. In the normalized case vᵢ = 1, this \
+    gives the narrow-sense dual."
