@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
-import Mathlib.Data.List.MinMax
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Compile
 
 /-!
