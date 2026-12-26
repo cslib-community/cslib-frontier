@@ -111,7 +111,7 @@ theorem uniform_exists_ne_forall_dotProduct_eq_le (a : BitString n) (m : ℕ) :
   exact div_le_div_of_nonneg_right (by exact_mod_cast hT) (by positivity)
 
 /-- The standard dense system for a batch of binary examples. -/
-def sampleSystem (S : LabeledSample (BitString n) Bool m) : Dense.Input :=
+@[expose] def sampleSystem (S : LabeledSample (BitString n) Bool m) : Dense.Input :=
   ⟨n, List.ofFn fun j => ⟨List.ofFn (S j).1, (S j).2⟩⟩
 
 /-- Unary width and framed rows give a quadratic input length at `m = n + 4`. -/

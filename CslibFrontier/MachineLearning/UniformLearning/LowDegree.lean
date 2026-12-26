@@ -166,6 +166,44 @@ theorem uniformError_signRound_sum_mul_chi_le (f : (ι → Bool) → Bool) (T : 
         exact pow_le_pow_left₀ (abs_nonneg _) (hc S hS) 2
     _ = #T * γ ^ 2 := by rw [sum_const, nsmul_eq_mul]
 
+/-- Uniform error bound for the empirical expansion on a nonempty concentrating
+family of masks. The exponential bound uses a single batch for all estimates. -/
+theorem uniform_lt_uniformError_signRound_empiricalCoeff_le (f : (ι → Bool) → Bool)
+    (T : Finset (Finset ι)) (hT : T.Nonempty) (hm : 0 < m) {ε : ℝ} (hε : 0 ≤ ε)
+    (hf : ∑ S ∈ Tᶜ, fourierCoeff (fun x => signVal (f x)) S ^ 2 ≤ ε / 2) :
+    (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
+      {x | ε < uniformError f
+        (signRound fun y => ∑ S ∈ T, empiricalCoeff (examples f x) S * chi ℝ S y)} ≤
+        ENNReal.ofReal (2 * #T * Real.exp (-(m * ε) / (4 * #T))) := by
+  set N : ℝ := (#T : ℝ)
+  set F : (ι → Bool) → ℝ := fun x => signVal (f x)
+  have hN : 0 < N := Nat.cast_pos.mpr (card_pos.mpr hT)
+  set μ := (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
+  set γ := Real.sqrt (ε / (2 * N))
+  have hγ : 0 ≤ γ := Real.sqrt_nonneg _
+  have hγsq : γ ^ 2 = ε / (2 * N) := Real.sq_sqrt (by positivity)
+  -- if every estimate is within `γ`, the hypothesis has error at most `ε`
+  have hsub :
+      {x : Fin m → ι → Bool | ε < uniformError f
+        (signRound fun y => ∑ S ∈ T, empiricalCoeff (examples f x) S * chi ℝ S y)} ⊆
+        {x | ∃ S ∈ T, γ ≤ |empiricalCoeff (examples f x) S - fourierCoeff F S|} := by
+    intro x hx
+    by_contra hgood
+    simp only [Set.mem_ofPred_eq, not_exists, not_and, not_le] at hgood
+    have herr := uniformError_signRound_sum_mul_chi_le f T (empiricalCoeff (examples f x))
+      fun S hS => (hgood S hS).le
+    have hest : (#T : ℝ) * γ ^ 2 = ε / 2 := by
+      rw [hγsq]
+      change N * (ε / (2 * N)) = ε / 2
+      field_simp
+    exact absurd hx (not_lt.2 (herr.trans (by linarith)))
+  refine (μ.mono hsub).trans ((uniform_exists_abs_empiricalCoeff_sub_ge_le hm f T hγ).trans_eq ?_)
+  rw [hγsq]
+  congr 1
+  change N * (2 * Real.exp (-(m * (ε / (2 * N))) / 2)) = 2 * N * Real.exp (-(m * ε) / (4 * N))
+  rw [show -(m * (ε / (2 * N))) / 2 = -(m * ε) / (4 * N) by field_simp; ring]
+  ring
+
 /-- Failure-probability bound for the noncomputable `lowDegreeHypothesis` on uniform random examples
 (statistical error step, with machine running time open on
 [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131)). If the Fourier weight of
@@ -179,37 +217,9 @@ theorem uniform_lt_uniformError_lowDegreeHypothesis_le (f : (ι → Bool) → Bo
       {x | ε < uniformError f (lowDegreeHypothesis t (examples f x))} ≤
         ENNReal.ofReal (2 * #{S : Finset ι | #S ≤ t} *
           Real.exp (-(m * ε) / (4 * #{S : Finset ι | #S ≤ t}))) := by
-  set T : Finset (Finset ι) := {S : Finset ι | #S ≤ t} with hT
-  set N : ℝ := (#T : ℝ)
-  set F : (ι → Bool) → ℝ := fun x => signVal (f x)
-  have hN1 : (1 : ℝ) ≤ N := Nat.one_le_cast.2 (card_filter_card_le_pos t)
-  have hN : 0 < N := one_pos.trans_le hN1
-  set μ := (PMF.uniformOfFintype (Fin m → ι → Bool)).toOuterMeasure
-  set γ := Real.sqrt (ε / (2 * N))
-  have hγ : 0 ≤ γ := Real.sqrt_nonneg _
-  have hγsq : γ ^ 2 = ε / (2 * N) := Real.sq_sqrt (by positivity)
-  -- if every estimate is within `γ`, the hypothesis has error at most `ε`
-  have hsub :
-      {x : Fin m → ι → Bool | ε < uniformError f (lowDegreeHypothesis t (examples f x))} ⊆
-        {x | ∃ S ∈ T, γ ≤ |empiricalCoeff (examples f x) S - fourierCoeff F S|} := by
-    intro x hx
-    by_contra hgood
-    simp only [Set.mem_ofPred_eq, not_exists, not_and, not_le] at hgood
-    have herr := uniformError_signRound_sum_mul_chi_le f T (empiricalCoeff (examples f x))
-      fun S hS => (hgood S hS).le
-    rw [hT, compl_filter] at herr
-    simp only [not_le] at herr
-    have hest : (#T : ℝ) * γ ^ 2 = ε / 2 := by
-      rw [hγsq]
-      change N * (ε / (2 * N)) = ε / 2
-      field_simp
-    exact absurd hx (not_lt.2 (herr.trans (by linarith)))
-  refine (μ.mono hsub).trans ((uniform_exists_abs_empiricalCoeff_sub_ge_le hm f T hγ).trans_eq ?_)
-  rw [hγsq]
-  congr 1
-  change N * (2 * Real.exp (-(m * (ε / (2 * N))) / 2)) = 2 * N * Real.exp (-(m * ε) / (4 * N))
-  rw [show -(m * (ε / (2 * N))) / 2 = -(m * ε) / (4 * N) by field_simp; ring]
-  ring
+  refine uniform_lt_uniformError_signRound_empiricalCoeff_le f {S : Finset ι | #S ≤ t}
+    (card_pos.mp (card_filter_card_le_pos t)) hm hε ?_
+  simpa only [compl_filter, not_le] using hf
 
 omit [Fintype ι] [DecidableEq ι] in
 /-- Turn a positive-sample exponential tail bound `K * exp (-(m / b))` into a confidence bound `δ`
