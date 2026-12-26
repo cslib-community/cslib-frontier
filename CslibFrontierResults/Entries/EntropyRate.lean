@@ -63,7 +63,15 @@ register_result "stationary-markov-entropy-rate" where
     Cslib.Probability.MarkovChain.entropyRate_toStationarySource,
     Cslib.Probability.MarkovChain.nextLetterEntropy_toStationarySource
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent source-checker-2 (Claude Opus 5.5, authoring \
+    side, not human review), in a context separate from the code reviews, checked the statements \
+    and opened definitions on 2026-12-26 against the 2nd edition, §2.1–2.2 and §4.1–4.2, \
+    pp. 14–17 and 71–78, by text extraction: the whole check at 61d39ad01d and the deltas to \
+    6dda164edd and 431f91352f. Accepted deviations: finite state spaces, a process given by its \
+    block laws, base-2 notation, and the step lim H(Xₙ | Xₙ₋₁) of (4.25) merged with the \
+    evaluation. Evidence: \
+    https://github.com/cslib-community/cslib-frontier/pull/23035#issuecomment-8106180845"
   scope := "Finite state spaces. The chain is a Cslib MarkovChain with a stationary law π \
     (IsStationary, π = πP as in (4.26)), started from X₁ ∼ π, and its blocks are pathLaw. \
     Logarithms are to base 2, as in the source. The conditional entropies are \
