@@ -370,6 +370,19 @@ private theorem eqNet_unambiguous_pairAtlas :
     simpa [hcut] using eqNet.hasUnambiguousRectangles_of_subsingleton {false} hsub
   exact ⟨hsub, heq, hrect, hrect.rank_le ℝ, hrect.nonnegRank_le ℝ⟩
 
+/-- Infinite-column `[CommSemiring]` regression: `HasUnambiguousRectangles.rank_le` holds without
+`[Finite n]` or `[CommRing R]`. -/
+private theorem hasUnambiguousRectangles_rank_le_infinite (R : Type*) [CommSemiring R]
+    [StrongRankCondition R] :
+    (Cslib.Communication.communicationMatrix R
+      (Matrix.of fun (b : Bool) (n : ℕ) => b && decide (n = 0))).rank ≤ 1 := by
+  have hrect :
+      Basis.HasUnambiguousRectangles
+        (Matrix.of fun (b : Bool) (n : ℕ) => b && decide (n = 0)) 1 :=
+    ⟨fun _ b => b, fun _ n => decide (n = 0), fun b n => by
+      cases b <;> by_cases hn : n = 0 <;> simp [hn]⟩
+  exact hrect.rank_le R
+
 end NetworkCutMultiplicity
 
 /-! ### 4. Uniform shared bit attaining `I(X; Y) = H(S) = 1` (and zero-mass state discarding) -/
