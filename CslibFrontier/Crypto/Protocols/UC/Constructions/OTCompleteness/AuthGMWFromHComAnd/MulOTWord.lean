@@ -12,8 +12,11 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
 public import CslibFrontier.Crypto.Protocols.UC.SubSessionPorts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Shared Word Ports and Session State for `MulOTSID` Multi-Session String OT
@@ -72,6 +75,10 @@ model (`CslibFrontier/Crypto/Protocols/UC/WordInterface.lean`,
 * `Cslib.Crypto.Protocols.UC.MulOTWordState.length_stepIn_le`,
   `MulOTWordState.length_stepBack_le`, `MulOTWordState.length_reply_stepIn_le`,
   `length_mulOTBackPort_reply_le`: encoded state-growth and reply-length bounds for one step.
+* `Cslib.Crypto.Protocols.UC.computable_lookupMulReq`, `computable_fitOTMessages`,
+  `computable_otMsgs_select`, `computable_mulOTWord_recvOut`, `computable_mulOTWord_stepIn`,
+  `computable_mulOTWord_stepBack`: composed polynomial-time certificates for `lookupMulReq`,
+  `fitOTMessages`, `OTMessages.select`, and `MulOTWordState` transitions.
 
 ## References
 
@@ -418,6 +425,195 @@ theorem length_mulOTBackPort_reply_le (r : OTBackdoorReply) :
   rcases r with ⟨a, b, c, d⟩ | _
   · cases a <;> cases b <;> cases c <;> cases d <;> decide
   · decide
+
+/-! ### Polynomial-time certificates -/
+
+/-- `lookupMulReq` is computable in polynomial time. -/
+@[fun_prop]
+theorem computable_lookupMulReq {γ : Type} {eg : γ ↪ List Bool}
+    {c : γ → ℕ} {l : γ → List (ℕ × MulSpec)} {mId : γ → ℕ}
+    (hc : ComputableInPolyTime c eg encNat)
+    (hl : ComputableInPolyTime l eg (encList (encProd encNat encMulSpec)))
+    (hm : ComputableInPolyTime mId eg encNat) :
+    ComputableInPolyTime (fun x => lookupMulReq (c x) (l x) (mId x))
+      eg (encSilentOption encMulSpec) := by
+  realize_ppt [lookupMulReq]
+
+/-- `fitOTMessages` is computable in polynomial time for unary width `l`. -/
+@[fun_prop]
+theorem computable_fitOTMessages {γ : Type} {eg : γ ↪ List Bool}
+    {l : γ → ℕ} {m : γ → OTMessages (List Bool)}
+    (hl : ComputableInPolyTime l eg encUnary) (hm : ComputableInPolyTime m eg encOTBitsMsgs) :
+    ComputableInPolyTime (fun x => fitOTMessages (l x) (m x)) eg encOTBitsMsgs := by
+  have hfit (xs : γ → List Bool) (hxs : ComputableInPolyTime xs eg encBits) :
+      ComputableInPolyTime (fun x => List.ofFn (BitString.ofList (l x) (xs x))) eg encBits :=
+    (ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.range.comp hl)
+      (by realize_ppt : ComputableInPolyTime (fun p : γ × ℕ => (xs p.1).getD p.2 false)
+        (encProd eg encUnary) encBool)).of_enc_eq fun x =>
+      congrArg encBits (List.map_range_eq_ofFn (l x) (fun t => (xs x).getD t false)).symm
+  have hm₀ := hfit (fun x => (m x).m₀) (by realize_ppt)
+  have hm₁ := hfit (fun x => (m x).m₁) (by realize_ppt)
+  realize_ppt [fitOTMessages]
+
+/-- `OTMessages.select` is computable in polynomial time. -/
+@[fun_prop]
+theorem computable_otMsgs_select {γ : Type} {eg : γ ↪ List Bool}
+    {m : γ → OTMessages (List Bool)} {b : γ → Bool}
+    (hm : ComputableInPolyTime m eg encOTBitsMsgs) (hb : ComputableInPolyTime b eg encBool) :
+    ComputableInPolyTime (fun x => (m x).select (b x)) eg encBits := by
+  realize_ppt [OTMessages.select]
+
+/-- `MulOTWordState.recvOut` is computable in polynomial time (unary width `L`). -/
+@[fun_prop]
+theorem computable_mulOTWord_recvOut {γ : Type} {eg : γ ↪ List Bool}
+    {L : γ → ℕ} {ot : γ → MulOTWordState} {sid : γ → MulOTSID}
+    (hL : ComputableInPolyTime L eg encUnary)
+    (hot : ComputableInPolyTime ot eg encMulOTWordState)
+    (hsid : ComputableInPolyTime sid eg encMulOTSID) :
+    ComputableInPolyTime (fun x => (ot x).recvOut (L x) (sid x))
+      eg (encSilentOption encOTBitsOutput) := by
+  have hSomeB : ComputableInPolyTime (Option.some : List Bool → Option (List Bool))
+      encBits (encSilentOption encBits) := by realize_ppt
+  have hSomeO : ComputableInPolyTime
+      (Option.some : OTOutput (List Bool) → Option (OTOutput (List Bool)))
+      encOTBitsOutput (encSilentOption encOTBitsOutput) := by realize_ppt
+  have hDel : ComputableInPolyTime (fun bs : List Bool => OTOutput.delivered bs)
+      encBits encOTBitsOutput :=
+    (ComputableInPolyTime.of_eq (f := (otOutputEquiv (List Bool)).symm)
+      (encIn := encSilentOption encBits) (encOut := encOTBitsOutput)
+      (fun o => by simp [encOTBitsOutput])).comp hSomeB
+  have hInner : ComputableInPolyTime (fun x =>
+      ((ot x).msgs.lookup (sid x)).elim (none : Option (OTOutput (List Bool))) fun msgs =>
+        ((ot x).choice.lookup (sid x)).elim none fun b =>
+          some (OTOutput.delivered (Cslib.BitString.listRow (L x) 0 (msgs.select b))))
+      eg (encSilentOption encOTBitsOutput) := by
+    refine ComputableInPolyTime.optionElimWithInput (by realize_ppt) (.const none) ?_
+    refine ComputableInPolyTime.optionElimWithInput (by realize_ppt) (.const none) ?_
+    have hrow : ComputableInPolyTime
+        (fun q : (γ × OTMessages (List Bool)) × Bool =>
+          Cslib.BitString.listRow (L q.1.1) 0 (q.1.2.select q.2))
+        (encProd (encProd eg encOTBitsMsgs) encBool) encBits :=
+      ComputableInPolyTime.bitsRowWithInput
+        (hL.comp ((ComputableInPolyTime.fst _ _).comp (.fst _ _))) (.const 0) (by realize_ppt)
+    exact hSomeO.comp (hDel.comp hrow)
+  have hAb : ComputableInPolyTime (fun x => (ot x).abort.contains (sid x)) eg encBool := by
+    realize_ppt
+  have hDl : ComputableInPolyTime (fun x => (ot x).deliv.contains (sid x)) eg encBool := by
+    realize_ppt
+  exact (ComputableInPolyTime.ite hAb (.const (some OTOutput.aborted))
+    (ComputableInPolyTime.ite hDl hInner (.const none))).of_enc_eq fun x =>
+      congrArg _ (by
+        dsimp only [MulOTWordState.recvOut]
+        cases (ot x).msgs.lookup (sid x) <;> cases (ot x).choice.lookup (sid x) <;> rfl)
+
+/-- `MulOTWordState.stepIn` is computable in polynomial time (unary width `L`). -/
+@[fun_prop]
+theorem computable_mulOTWord_stepIn {γ : Type} {eg : γ ↪ List Bool}
+    {L : γ → ℕ} {eagerNorm : γ → Bool} {i : γ → Fin 2}
+    {req : γ → SubSessionInput MulOTSID (OTInput (List Bool))} {ot : γ → MulOTWordState}
+    (hL : ComputableInPolyTime L eg encUnary)
+    (he : ComputableInPolyTime eagerNorm eg encBool)
+    (hi : ComputableInPolyTime i eg (encFinEnum (Fin 2)))
+    (hreq : ComputableInPolyTime req eg
+      (encSubSessionInput MulOTSID (OTInput (List Bool)) encMulOTSID encOTBitsInput))
+    (hot : ComputableInPolyTime ot eg encMulOTWordState) :
+    ComputableInPolyTime (fun x => (ot x).stepIn (L x) (eagerNorm x) (i x) (req x))
+      eg (encProd (encSilentOption encOTBitsOutput) encMulOTWordState) := by
+  let eOut := encProd (encSilentOption encOTBitsOutput) encMulOTWordState
+  have hInEq : ComputableInPolyTime (otInputEquiv (List Bool)) encOTBitsInput
+      (encSum encOTBitsMsgs (encSilentOption encBool)) := .of_eq fun _ => rfl
+  let fSend (x : γ) (m : OTMessages (List Bool)) :
+      Option (OTOutput (List Bool)) × MulOTWordState :=
+    if decide (i x = 0) && ((ot x).msgs.lookup (req x).ssid).isNone then
+      let msgs' := if eagerNorm x then fitOTMessages (L x) m else m
+      (none, { ot x with msgs := ((req x).ssid, msgs') :: (ot x).msgs })
+    else (none, ot x)
+  let fRest (x : γ) (ob : Option Bool) : Option (OTOutput (List Bool)) × MulOTWordState :=
+    match ob with
+    | some b =>
+      if !decide (i x = 0) && ((ot x).choice.lookup (req x).ssid).isNone then
+        (none, { ot x with choice := ((req x).ssid, b) :: (ot x).choice })
+      else (none, ot x)
+    | none =>
+      if !decide (i x = 0) then ((ot x).recvOut (L x) (req x).ssid, ot x)
+      else (none, ot x)
+  have hSend : ComputableInPolyTime (fun p : γ × OTMessages (List Bool) => fSend p.1 p.2)
+      (encProd eg encOTBitsMsgs) eOut := by
+    dsimp only [fSend]
+    realize_ppt
+  have hRest : ComputableInPolyTime (fun p : γ × Option Bool => fRest p.1 p.2)
+      (encProd eg (encSilentOption encBool)) eOut := by
+    refine ComputableInPolyTime.finite_cases (tagEncoding := encSilentOption encBool)
+      (tag := Prod.snd) (branch := fun ob p => fRest p.1 ob) (.snd _ _) fun ob => ?_
+    cases ob <;> dsimp only [fRest] <;> realize_ppt
+  have hSum := ComputableInPolyTime.sumElimSnd (left := fSend) (right := fRest) hSend hRest
+  have hInp : ComputableInPolyTime (fun x => (req x).input) eg encOTBitsInput := by realize_ppt
+  have harg : ComputableInPolyTime (fun x => (x, otInputEquiv (List Bool) (req x).input))
+      eg (encProd eg (encSum encOTBitsMsgs (encSilentOption encBool))) :=
+    ComputableInPolyTime.id'.prod (hInEq.comp hInp)
+  exact (hSum.comp harg).of_enc_eq fun x => congrArg eOut (by
+    dsimp only [MulOTWordState.stepIn, Function.comp_apply, fSend, fRest]
+    rcases (show ∀ k : Fin 2, k = 0 ∨ k = 1 by decide) (i x) with h0 | h1
+    · rw [h0]
+      cases (req x).input <;> rfl
+    · rw [h1]
+      cases (req x).input <;> rfl)
+
+/-- `MulOTWordState.stepBack` is computable in polynomial time. -/
+@[fun_prop]
+theorem computable_mulOTWord_stepBack {γ : Type} {eg : γ ↪ List Bool}
+    {q : γ → SubSessionBackdoor MulOTSID OTBackdoor} {ot : γ → MulOTWordState}
+    (hq : ComputableInPolyTime q eg mulOTBackPort.query)
+    (hot : ComputableInPolyTime ot eg encMulOTWordState) :
+    ComputableInPolyTime (fun x => (ot x).stepBack (q x))
+      eg (encProd mulOTBackPort.reply encMulOTWordState) := by
+  have _ := finite_otBackdoor
+  have hq' : ComputableInPolyTime q eg
+      (encSubSessionBackdoor MulOTSID OTBackdoor encMulOTSID fotBoolBackPort.query) := hq
+  have hSomeS : ComputableInPolyTime (Option.some : OTStatus → Option OTStatus)
+      encOTStatus (encSilentOption encOTStatus) := by realize_ppt
+  have hStat : ComputableInPolyTime (fun st : OTStatus => OTBackdoorReply.status st)
+      encOTStatus fotBoolBackPort.reply :=
+    (ComputableInPolyTime.of_eq (f := otBackdoorReplyEquiv.symm)
+      (encIn := encSilentOption encOTStatus) (encOut := fotBoolBackPort.reply)
+      (fun o => by cases o <;> rfl)).comp hSomeS
+  have hcmd : ComputableInPolyTime (fun x => (q x).query) eg fotBoolBackPort.query := by
+    realize_ppt
+  let fBack (cmd : OTBackdoor) (x : γ) : OTBackdoorReply × MulOTWordState :=
+    match cmd with
+    | .query => (.status ((ot x).statusOf (q x).ssid), ot x)
+    | .deliver =>
+      if ((ot x).msgs.lookup (q x).ssid).isSome && ((ot x).choice.lookup (q x).ssid).isSome &&
+          !(ot x).abort.contains (q x).ssid then
+        (.ack, { ot x with deliv := (q x).ssid :: (ot x).deliv })
+      else (.ack, ot x)
+    | .abort =>
+      if !(ot x).deliv.contains (q x).ssid then
+        (.ack, { ot x with abort := (q x).ssid :: (ot x).abort })
+      else (.ack, ot x)
+  have hcases : ComputableInPolyTime (fun x => fBack (q x).query x)
+      eg (encProd fotBoolBackPort.reply encMulOTWordState) := by
+    refine ComputableInPolyTime.finite_cases (tagEncoding := fotBoolBackPort.query)
+      (tag := fun x => (q x).query) (branch := fBack) hcmd fun cmd => ?_
+    cases cmd with
+    | query =>
+      have hSt : ComputableInPolyTime (fun x => (ot x).statusOf (q x).ssid) eg encOTStatus := by
+        realize_ppt [MulOTWordState.statusOf]
+      exact (hStat.comp hSt).prod hot
+    | deliver =>
+      have hc : ComputableInPolyTime (fun x =>
+          ((ot x).msgs.lookup (q x).ssid).isSome && ((ot x).choice.lookup (q x).ssid).isSome &&
+            !(ot x).abort.contains (q x).ssid) eg encBool := by realize_ppt
+      exact ComputableInPolyTime.ite hc
+        ((ComputableInPolyTime.const OTBackdoorReply.ack).prod (by realize_ppt))
+        ((ComputableInPolyTime.const OTBackdoorReply.ack).prod hot)
+    | abort =>
+      have hc : ComputableInPolyTime (fun x => !(ot x).deliv.contains (q x).ssid) eg encBool := by
+        realize_ppt
+      exact ComputableInPolyTime.ite hc
+        ((ComputableInPolyTime.const OTBackdoorReply.ack).prod (by realize_ppt))
+        ((ComputableInPolyTime.const OTBackdoorReply.ack).prod hot)
+  exact hcases.of_enc_eq fun x => rfl
 
 /-! ### Checked wire-layout and parameterized OT trace witnesses -/
 

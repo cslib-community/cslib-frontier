@@ -2147,13 +2147,12 @@ attribute [local instance] finite_openPoll finite_otBackdoor
 attribute [local fun_prop]
   cpt_hcomAnd_stepInput cpt_hcomAnd_stepBackdoor cpt_mulCheckReps_u cpt_mulOTLen_u
   cpt_mulCheckReps_b cpt_mulOTLen_b cpt_slotR cpt_linD cpt_linE cpt_linCheckU cpt_linCheckV
-  cpt_mulSpec_inBounds cpt_lookupMulReq cpt_toAnd? cpt_classifyOpen cpt_classifyOT
+  cpt_toAnd? cpt_classifyOpen cpt_classifyOT
   cpt_extractMulReq cpt_extractHComBack cpt_checkLoopToPoll cpt_finish1Poll cpt_deriveV
   cpt_deriveA? cpt_extractShare1 cpt_extractShare0 cpt_allLookupTrue cpt_allContainsPair
   cpt_andSlotIsIdle cpt_andSlotIsVerified cpt_commitZerosRangeWord cpt_pollRangeWord
-  cpt_setOpenedPairWord cpt_verifyB2SimWord cpt_check1Outcome cpt_check2Outcome cpt_ot_recvOut
-  cpt_ot_stepIn cpt_ot_stepBack cpt_populateP1ChoicesWord cpt_sub1LazyGuard cpt_simStartOT0Pure
-  cpt_otInput_choose
+  cpt_setOpenedPairWord cpt_verifyB2SimWord cpt_check1Outcome cpt_check2Outcome
+  cpt_populateP1ChoicesWord cpt_sub1LazyGuard cpt_simStartOT0Pure
 
 -- Concrete discrimination of `extractHComBack`, `checkLoopToPoll`, and `MulOTWordState.stepIn`
 -- under `eagerNorm = true` vs `eagerNorm = false` on over-wide messages (`mulOTLen 0 = 3`).
@@ -2223,38 +2222,45 @@ private example (C : Finset (Fin 2)) (sp : MulSpec) :
       (encProd encHComMulSimWordState (encProd encNat encUnary)) encUnary := by realize_ppt
   realize_ppt
 
--- External `module`-mode composition for remaining exported `PurePolyTime` helpers: `lookupMulReq`,
--- `HComMulOutput.toAnd?`, `extractMulReq`, `check1Outcome`, `check2Outcome`, `deriveV`,
--- `deriveA?`, `populateP1ChoicesWord`, `setOpenedPairWord`, `pollRangeWord`, and
--- `MulOTWordState.stepBack`.
+-- External `module`-mode composition for remaining exported `PurePolyTime` helpers:
+-- `computable_lookupMulReq`, `HComMulOutput.toAnd?`, `extractMulReq`, `check1Outcome`,
+-- `check2Outcome`, `deriveV`, `deriveA?`, `populateP1ChoicesWord`, `setOpenedPairWord`,
+-- `pollRangeWord`, and `MulOTWordState.stepBack` (with non-constant `HComMulBackR` and
+-- `HComMulOutput` inputs).
 private example (C : Finset (Fin 2)) (sp : MulSpec) :
     ComputableInPolyTime
-      (fun p : HComMulSimWordState × (ℕ × ℕ) =>
-        let c := p.2.1
-        let κ := p.2.2
+      (fun p : (HComMulSimWordState × (ℕ × ℕ)) × (HComMulBackR × HComMulOutput) =>
+        let c := p.1.2.1
+        let κ := p.1.2.2
         let sid : MulOTSID := ⟨sp, 0, 0⟩
-        let spec0 := (lookupMulReq c p.1.p0.req 0).getD sp
-        let p1 := populateP1ChoicesWord c κ 0 spec0 [] p.1.ot (mulCheckReps κ) (p.1.p1, p.1.hcom)
+        let spec0 := (lookupMulReq c p.1.1.p0.req 0).getD sp
+        let p1 := populateP1ChoicesWord c κ 0 spec0 [] p.1.1.ot (mulCheckReps κ)
+          (p.1.1.p1, p.1.1.hcom)
         let hcom1 := setOpenedPairWord c κ 0 0 0 [] [] [] (mulCheckReps κ) p1.2
         let c2 := check2Outcome c κ C 0 0 false [] [] hcom1
         let poll1 := check1Outcome c κ C 0 0 false [] [] c2.2
         let polled := pollRangeWord 0 0 (mulOTLen κ) c2.2
-        let otBack := (p.1.ot.stepBack ⟨sid, .query⟩).1
-        let _req := extractMulReq .ack 0
-        let _and := HComMulOutput.toAnd? (.committed 0)
-        let _da := deriveA? κ 0 C p.1.ot sid [] []
-        let _dv := deriveV (mulCheckReps κ) polled false ⟨[], [], []⟩
-        (poll1, c2.1, otBack, _req, _and, _da, _dv))
-      (encProd encHComMulSimWordState (encProd encNat encUnary))
+        let otBack := (p.1.1.ot.stepBack ⟨sid, .query⟩).1
+        let req := extractMulReq p.2.1 0
+        let hAnd := HComMulOutput.toAnd? p.2.2
+        let da := deriveA? κ 0 C p.1.1.ot sid [] []
+        let dv := deriveV (mulCheckReps κ) polled false ⟨[], [], []⟩
+        (poll1, c2.1, otBack, req, hAnd, da, dv))
+      (encProd (encProd encHComMulSimWordState (encProd encNat encUnary))
+        (encProd encHComMulBackR encHComMulOutput))
       (encProd encOpenPoll (encProd encOpenPoll (encProd mulOTBackPort.reply
         (encProd (encSilentOption encMulSpec) (encProd (encSilentOption encHComAndOutput)
           (encProd (encSilentOption encBits) encBits)))))) := by
   have hKu : ComputableInPolyTime
-      (fun p : HComMulSimWordState × (ℕ × ℕ) => mulCheckReps p.2.2)
-      (encProd encHComMulSimWordState (encProd encNat encUnary)) encUnary := by realize_ppt
+      (fun p : (HComMulSimWordState × (ℕ × ℕ)) × (HComMulBackR × HComMulOutput) =>
+        mulCheckReps p.1.2.2)
+      (encProd (encProd encHComMulSimWordState (encProd encNat encUnary))
+        (encProd encHComMulBackR encHComMulOutput)) encUnary := by realize_ppt
   have hLu : ComputableInPolyTime
-      (fun p : HComMulSimWordState × (ℕ × ℕ) => mulOTLen p.2.2)
-      (encProd encHComMulSimWordState (encProd encNat encUnary)) encUnary := by realize_ppt
+      (fun p : (HComMulSimWordState × (ℕ × ℕ)) × (HComMulBackR × HComMulOutput) =>
+        mulOTLen p.1.2.2)
+      (encProd (encProd encHComMulSimWordState (encProd encNat encUnary))
+        (encProd encHComMulBackR encHComMulOutput)) encUnary := by realize_ppt
   realize_ppt
 
 end PurePolyTimeTests
