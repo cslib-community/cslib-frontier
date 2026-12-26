@@ -9,10 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
+public import Mathlib.SetTheory.Cardinal.Finite
+import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import Mathlib.FieldTheory.Finiteness
+import Mathlib.Data.Set.Card
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Tactic.LinearCombination
 
 /-!
@@ -21,7 +24,7 @@ import Mathlib.Tactic.LinearCombination
 A table on the Boolean cube is given by an arbitrary polynomial extension. How many
 values suffice to decide whether the table contains a one if we can only query points
 outside the cube? With individual degree at most `d ≥ 2` we need exactly `d` queries
-per pair of corners over a sufficiently large finite field.
+per pair of corners over any field with at least `d + 3` elements.
 
 ## Main results
 
@@ -104,28 +107,6 @@ variable {m : ℕ}
 
 def flip (b : BitString m) (i : Fin m) : BitString m := update b i (!b i)
 def Separated (A : Finset (BitString m)) := ∀ b ∈ A, ∀ i, flip b i ∉ A
-
-def evenCorner (b : BitString m) := (∑ i, (b i).toNat) % 2 = 0
-
-theorem toggle (b : BitString m) (i : Fin m) : evenCorner (flip b i) ↔ ¬evenCorner b := by
-  have same : ∑ j ∈ univ.erase i, ((flip b i) j).toNat =
-      ∑ j ∈ univ.erase i, (b j).toNat :=
-    sum_congr rfl (fun j hj => by simp [flip, (mem_erase.mp hj).1])
-  unfold evenCorner
-  rw [← sum_erase_add _ _ (mem_univ i), ← sum_erase_add univ (fun j => (b j).toNat)
-    (mem_univ i), same]
-  simp only [flip, Function.update_self]
-  cases b i <;> simp <;> omega
-
-theorem half (H : Finset (BitString m)) :
-    ∃ A ⊆ H, Separated A ∧ (H.card + 1) / 2 ≤ A.card := by
-  classical
-  have bd := card_filter_add_card_filter_not (s := H) evenCorner
-  by_cases large : (H.card + 1) / 2 ≤ (H.filter evenCorner).card
-  · refine ⟨H.filter evenCorner, filter_subset _ _, ?_, large⟩
-    exact fun b hb i h => (toggle b i).mp (mem_filter.mp h).2 (mem_filter.mp hb).2
-  refine ⟨H.filter fun b => ¬evenCorner b, filter_subset _ _, ?_, by omega⟩
-  exact fun b hb i h => (mem_filter.mp h).2 ((toggle b i).mpr (mem_filter.mp hb).2)
 
 /-- A point outside the cube has a nonzero indicator outside any independent
 set of corners. Flip one non-Boolean coordinate if the first choice belongs to the set. -/
@@ -251,57 +232,70 @@ end Lower
 section Cost
 
 open MvPolynomial Function
-variable {F I : Type} [Field F] [Finite F] [Finite I] {m k : ℕ}
+variable {F I : Type} [Field F] [Finite I] {m k : ℕ}
 
 /-- Interpolation on the complement of Z gives independent extra traces. -/
 theorem reserve (R : I → Fin m → F) (Z : Finset (BitString m))
     (det : Determines R (k + 1)) {d : ℕ} (lo : 1 ≤ d) (le : d ≤ k + 1) :
     finrank F (traces R d (univ : Finset (BitString m))) + Zᶜ.card ≤ finrank F (traces R d Z) := by
   classical
-  let := Fintype.ofFinite F
-  let := Fintype.ofFinite I
   let U := traces R d (univ : Finset (BitString m))
   let V := traces R d Z
   let B := Zᶜ
   let t := fun (g : B → F) (b : BitString m) => if h : b ∈ B then g ⟨b, h⟩ else 0
-  have rep (x : U × (B → F)) : ∃ p : Poly m F, p ∈ restrictDegree _ _ d ∧
-      (∀ i, eval (R i) p = x.1.val i + eval (R i) (multilinearExtension (t x.2))) ∧
-      ∀ b : BitString m, eval (bitPoint b) p = t x.2 b := by
-    obtain ⟨p, hp, pe, pz⟩ := x.1.property
-    have md := multilinearExtension_mem_restrictDegree (t x.2)
-    rw [mem_restrictDegree] at md
-    refine ⟨p + multilinearExtension (t x.2), add_mem hp ?_, by simp [pe], ?_⟩
-    · rw [mem_restrictDegree]
-      exact fun s hs i => (md s hs i).trans lo
-    intro b
-    rw [map_add, pz _ (mem_univ _), zero_add]
-    exact eval_multilinearExtension _ _
-  choose p hd he hb using rep
-  let encode : U × (B → F) → V := fun x =>
-    ⟨fun i => eval (R i) (p x), p x, hd x, fun _ => rfl,
-      fun b hz => (hb x b).trans (by simp [t, B, hz])⟩
-  have inj : Injective encode := by
-    intro x y h
-    have same (i) : eval (R i) (p x) = eval (R i) (p y) :=
-      congrFun (congrArg Subtype.val h) i
-    have bd : p x - p y ∈ restrictDegree _ _ (k + 1) := by
-      have h₁ := sub_mem (hd x) (hd y)
-      rw [mem_restrictDegree] at h₁ ⊢
-      exact fun s hs i => (h₁ s hs i).trans le
-    have e : x.2 = y.2 := by
+  -- Extend the free corner values by zero on Z, then interpolate them at the probes.
+  let L : (B → F) →ₗ[F] (I → F) := {
+    toFun := fun g i => eval (R i) (multilinearExtension (t g))
+    map_add' := by
+      intro g h
+      have e : t (g + h) = t g + t h := by
+        funext b
+        by_cases hb : b ∈ B <;> simp [t, hb]
+      funext i
+      simp [e, eval_multilinearExtension_eq_sum, add_mul, Finset.sum_add_distrib]
+    map_smul' := by
+      intro c g
+      have e : t (c • g) = c • t g := by
+        funext b
+        by_cases hb : b ∈ B <;> simp [t, hb]
+      funext i
+      simp [e, eval_multilinearExtension_eq_sum, mul_assoc, Finset.mul_sum] }
+  have md (g : B → F) : multilinearExtension (t g) ∈ restrictDegree _ _ d := by
+    have h := multilinearExtension_mem_restrictDegree (t g)
+    rw [mem_restrictDegree] at h ⊢
+    exact fun s hs i => (h s hs i).trans lo
+  let enc : U × (B → F) →ₗ[F] V := (U.subtype.coprod L).codRestrict V (by
+    rintro ⟨u, g⟩
+    obtain ⟨p, hp, pe, pz⟩ := u.property
+    refine ⟨p + multilinearExtension (t g), add_mem hp (md g), ?_, ?_⟩
+    · intro i
+      rw [map_add, pe]
+      rfl
+    intro b hb
+    rw [map_add, pz b (mem_univ _), eval_multilinearExtension]
+    simp [t, B, hb])
+  -- Zero probes force zero free values by determination, hence the original trace is zero.
+  have inj : Injective enc := by
+    rw [← LinearMap.ker_eq_bot, LinearMap.ker_eq_bot']
+    rintro ⟨u, g⟩ h
+    obtain ⟨p, hp, pe, pz⟩ := u.property
+    have hd := add_mem hp (md g)
+    have bd : p + multilinearExtension (t g) ∈ restrictDegree _ _ (k + 1) := by
+      rw [mem_restrictDegree] at hd ⊢
+      exact fun s hs i => (hd s hs i).trans le
+    have eq := det _ bd (fun i => by
+      rw [map_add, pe]
+      exact congrFun (congrArg Subtype.val h) i)
+    have ez : g = 0 := by
       funext b
-      have eq := det _ bd (fun i => by rw [map_sub, same, sub_self]) b.val
-      rw [map_sub, hb, hb, sub_eq_zero] at eq
+      specialize eq b.val
+      rw [map_add, pz _ (mem_univ _), eval_multilinearExtension, zero_add] at eq
       simpa [t, b.property] using eq
-    refine Prod.ext (Subtype.ext (funext fun i => ?_)) e
-    have hi := same i
-    rw [he, he, e] at hi
-    exact add_right_cancel hi
-  have bd := Fintype.card_le_of_injective _ inj
-  rw [Fintype.card_prod, Module.card_eq_pow_finrank (K := F) (V := U),
-    Module.card_eq_pow_finrank (K := F) (V := V), Fintype.card_fun, Fintype.card_coe,
-    ← pow_add] at bd
-  exact (pow_le_pow_iff_right₀ Fintype.one_lt_card).mp bd
+    subst g
+    have h' : u.val + L 0 = 0 := congrArg Subtype.val h
+    exact Prod.ext (Subtype.ext (by simpa using h')) rfl
+  simpa only [finrank_prod, finrank_fintype_fun_eq_card, Fintype.card_coe] using
+    LinearMap.finrank_le_finrank_of_injective inj
 
 omit [Finite I] in
 theorem required [Fintype I] (R : I → Fin m → F) (A : Finset (BitString m))
@@ -334,114 +328,65 @@ theorem lower {t : ℕ} (P : Prog (m + 1) F)
     (k + 2) * 2 ^ m ≤ (zeroPath P).length := by
   classical
   let R := fun i : Fin (zeroPath P).length => (zeroPath P).get i
-  obtain ⟨A, _, ind, size⟩ := half (univ : Finset (BitString (m + 1)))
+  let A : Finset (BitString (m + 1)) := {b : BitString (m + 1) | parity (m + 1) b = false}
+  have ind : Separated A := by
+    intro b hb i h
+    have e := (mem_filter.mp h).2
+    rw [flip, parity_update_not, (mem_filter.mp hb).2] at e
+    contradiction
   have bd := required R A
     (fun i => outside_indicator (R i) A (outside (R i) (List.get_mem ..)) ind) (zero_test P ok)
-  simp only [card_univ, Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, pow_succ] at size
-  rw [Fintype.card_fin, pow_succ] at bd
-  have hs : 2 ^ m ≤ A.card := by omega
+  have size : A.card = 2 ^ m := card_filter_parity_eq_false (Nat.succ_pos m)
+  rw [Fintype.card_fin, pow_succ, size] at bd
   rw [Nat.add_mul]
-  have := Nat.mul_le_mul_left k hs
   omega
 
 end Cost
 
-section Interpolation
-
-open Polynomial
-
-variable {F : Type} [Field F] {d : ℕ}
-
-noncomputable def vanish (T : Finset F) : F[X] := ∏ a ∈ T, (X - C a)
-
-theorem degree (T : Finset F) : (vanish T).natDegree ≤ T.card := by
-  apply (natDegree_prod_le T (fun a => X - C a)).trans
-  simp
-
-theorem roots (T : Finset F) (a : F) : (vanish T).eval a = 0 ↔ a ∈ T := by
-  classical
-  simp [vanish, eval_prod, prod_eq_zero_iff, sub_eq_zero]
-
-private theorem many {T : Finset F} {p : F[X]} (nz : p ≠ 0)
-    (deg : p.natDegree ≤ d) (zero : ∀ a ∈ T, p.eval a = 0) : T.card ≤ d := by
-  classical
-  have sub : T ⊆ p.roots.toFinset := fun a ha =>
-    Multiset.mem_toFinset.mpr ((mem_roots nz).mpr (zero a ha))
-  exact (card_le_card sub).trans
-    (((Multiset.toFinset_card_le p.roots).trans (card_roots' p)).trans deg)
-
-def endpoints (T : Finset F) (p : F[X]) (d : ℕ) :=
-  ∃ a b : F, (T.card = d → a = b) ∧
-    p.eval 0 = (vanish T).eval 0 * a ∧ p.eval 1 = (vanish T).eval 1 * b
-
-theorem boundary {T : Finset F} {p : F[X]} (deg : p.natDegree ≤ d)
-    (zero : ∀ a ∈ T, p.eval a = 0) : endpoints T p d := by
-  classical
-  have atPoint (a : F) : p.eval a = (vanish T).eval a *
-      (p.eval a / (vanish T).eval a) := by
-    by_cases h : a ∈ T
-    · rw [zero a h, zero_div, mul_zero]
-    rw [mul_div_cancel₀ _ (mt (roots T a).mp h)]
-  let f := fun a => p.eval a / (vanish T).eval a
-  by_cases tight : T.card = d
-  · by_cases in0 : (0 : F) ∈ T
-    · exact ⟨f 1, f 1, fun _ => rfl, by rw [zero _ in0, (roots T 0).mpr in0, zero_mul], atPoint 1⟩
-    have eq : p = C (f 0) * vanish T := by
-      by_contra ne
-      have bd := many (T := insert 0 T) (sub_ne_zero.mpr ne)
-        ((natDegree_sub_le _ _).trans (max_le deg
-          ((natDegree_C_mul_le ..).trans ((degree T).trans_eq tight)))) (by
-            intro a ha
-            rw [eval_sub, eval_mul, eval_C]
-            rcases mem_insert.mp ha with rfl | mem
-            · rw [mul_comm, sub_eq_zero]
-              exact atPoint 0
-            rw [zero _ mem, (roots _ _).mpr mem, mul_zero, sub_zero])
-      rw [card_insert_of_notMem in0] at bd
-      omega
-    refine ⟨f 0, f 0, fun _ => rfl, atPoint 0, ?_⟩
-    exact (congrArg (eval 1) eq).trans (by rw [eval_mul, eval_C, mul_comm])
-  exact ⟨f 0, f 1, fun h => (tight h).elim, atPoint 0, atPoint 1⟩
-
-end Interpolation
-
 section Nodes
 
-open Polynomial
+open Polynomial Lagrange
 variable {F : Type} [Field F] {m d : ℕ}
 
 def Good (S : Finset F) : Prop :=
-  0 ∉ S ∧ 1 ∉ S ∧ (vanish S).eval 0 ≠ (vanish S).eval 1
+  0 ∉ S ∧ 1 ∉ S ∧ (nodal S id).eval 0 ≠ (nodal S id).eval 1
 
 /-- Choose the last node to separate the two endpoint values. At most one choice fails. -/
-theorem nodes [Fintype F] (d : ℕ) (room : d + 4 ≤ Fintype.card F) :
+theorem nodes (d : ℕ) (room : ↑(d + 4) ≤ ENat.card F) :
     ∃ S : Finset F, S.card = d + 1 ∧ Good S := by
   classical
-  let E := (univ : Finset F) \ {0, 1}
-  have size : E.card = Fintype.card F - 2 := by
-    simp [E, card_sdiff_of_subset]
+  rw [← Set.encard_univ] at room
+  obtain ⟨f, _, inj⟩ := (Set.le_encard_iff_exists_fin_injective _ _).mp room
+  let E := univ.image f \ {0, 1}
+  have size : d + 2 ≤ E.card := by
+    apply le_trans _ (le_card_sdiff _ _)
+    rw [card_image_of_injective _ inj, card_univ, Fintype.card_fin,
+      card_pair_eq_two_iff.mpr (zero_ne_one : (0 : F) ≠ 1)]
+    omega
   obtain ⟨T, sub, ct⟩ := exists_subset_card_eq (show d ≤ E.card by omega)
   have large : 1 < (E \ T).card := by rw [card_sdiff_of_subset sub]; omega
   obtain ⟨a, ha, b, hb, ne⟩ := one_lt_card.mp large
   have nt (x : F) (h : x ∈ E \ T) : x ∉ T := (mem_sdiff.mp h).2
-  have outside (x : F) (h : x ∈ E) : x ≠ 0 ∧ x ≠ 1 := by simpa [E] using h
+  have outside (x : F) (h : x ∈ E) : x ≠ 0 ∧ x ≠ 1 := by simpa using (mem_sdiff.mp h).2
   have z : 0 ∉ T := fun h => (outside _ (sub h)).1 rfl
   have o : 1 ∉ T := fun h => (outside _ (sub h)).2 rfl
   have pick (x : F) (h : x ∈ E \ T)
-      (diff : (0 - x) * (vanish T).eval 0 ≠ (1 - x) * (vanish T).eval 1) :
+      (diff : (0 - x) * (nodal T id).eval 0 ≠ (1 - x) * (nodal T id).eval 1) :
       ∃ S : Finset F, S.card = d + 1 ∧ Good S := by
     obtain ⟨hx, ho⟩ := outside x (mem_sdiff.mp h).1
     refine ⟨insert x T, by rw [card_insert_of_notMem (nt x h), ct], by simp [z, Ne.symm hx],
       by simp [o, Ne.symm ho], ?_⟩
-    simpa only [vanish, prod_insert (nt x h), eval_mul, eval_sub, eval_X, eval_C] using diff
-  by_cases h : (0 - a) * (vanish T).eval 0 = (1 - a) * (vanish T).eval 1
+    rw [nodal_insert_eq_nodal (nt x h), eval_mul, eval_mul, eval_sub, eval_sub,
+      eval_X, eval_X, eval_C, eval_C]
+    exact diff
+  by_cases h : (0 - a) * (nodal T id).eval 0 = (1 - a) * (nodal T id).eval 1
   · apply pick b hb
     intro k
-    have eq : (b - a) * ((vanish T).eval 0 - (vanish T).eval 1) = 0 := by
+    have eq : (b - a) * ((nodal T id).eval 0 - (nodal T id).eval 1) = 0 := by
       linear_combination h - k
     have same := sub_eq_zero.mp ((mul_eq_zero.mp eq).resolve_left (sub_ne_zero.mpr ne.symm))
     rw [same] at h
-    apply mt (roots T 1).mp o
+    apply eval_nodal_not_at_node (v := id) (s := T) (x := 1) (by simpa using o)
     linear_combination -h
   exact pick a ha h
 
@@ -449,15 +394,20 @@ theorem endpoints_zero {S : Finset F} (good : Good S) (p : F[X])
     (deg : p.natDegree ≤ S.card) (van : ∀ z ∈ S, p.eval z = 0)
     (h0 : p.eval 0 = 0 ∨ p.eval 0 = 1) (h1 : p.eval 1 = 0 ∨ p.eval 1 = 1) :
     p.eval 0 = 0 ∧ p.eval 1 = 0 := by
-  obtain ⟨a, b, same, ep, eq⟩ := boundary deg van
+  by_cases hp : p = 0
+  · simp [hp]
+  have dvd : nodal S id ∣ p := by
+    apply (Multiset.prod_X_sub_C_dvd_iff_le_roots hp S.val).mpr
+    exact (Multiset.le_iff_subset S.nodup).mpr fun x hx => (mem_roots hp).mpr (van x hx)
+  have eq := eq_mul_leadingCoeff_of_monic_of_dvd_of_natDegree_le nodal_monic dvd
+    (by rwa [natDegree_nodal])
   obtain ⟨z, o, diff⟩ := good
-  have h : a = b := same rfl
-  subst b
-  by_cases ha : a = 0
-  · simp [ep, eq, ha]
-  have p0 := h0.resolve_left (ep ▸ mul_ne_zero (mt (roots _ _).mp z) ha)
-  have p1 := h1.resolve_left (eq ▸ mul_ne_zero (mt (roots _ _).mp o) ha)
-  exact (diff (mul_right_cancel₀ ha (ep.symm.trans (p0.trans (p1.symm.trans eq))))).elim
+  rw [eq, eval_mul, eval_C] at h0 h1
+  have a := h0.resolve_left (mul_ne_zero (eval_nodal_not_at_node (by simpa using z))
+    (leadingCoeff_ne_zero.mpr hp))
+  have b := h1.resolve_left (mul_ne_zero (eval_nodal_not_at_node (by simpa using o))
+    (leadingCoeff_ne_zero.mpr hp))
+  exact (diff (mul_right_cancel₀ (leadingCoeff_ne_zero.mpr hp) (a.trans b.symm))).elim
 
 def loc (a : BitString m) (z : F) : Fin (m + 1) → F := Fin.cons z (bitPoint a)
 
@@ -475,14 +425,11 @@ theorem line (p : Poly (m + 1) F) (hp : p ∈ MvPolynomial.restrictDegree _ _ d)
     rw [MvPolynomial.mem_restrictDegree] at hp
     exact MvPolynomial.degreeOf_le_iff.mpr fun s hs => hp s hs _
   intro z
-  have hom : (evalRingHom z).comp (MvPolynomial.eval₂Hom (C : F →+* F[X]) g) =
-      MvPolynomial.eval (loc a z) := by
-    apply MvPolynomial.ringHom_ext
-    · intro x; simp
-    intro i
+  rw [Cslib.ForMathlib.MvPolynomial.eval_polynomial_aeval]
+  have eq : (fun i => Polynomial.eval z (g i)) = loc a z := by
+    funext i
     cases i using Fin.cases <;> simp [g, loc, bitPoint]
-  rw [MvPolynomial.aeval_eq_eval₂Hom, Polynomial.algebraMap_eq]
-  exact DFunLike.congr_fun hom p
+  rw [eq]
 
 end Nodes
 
@@ -531,7 +478,7 @@ theorem scan {F : Type} (L : List (Fin m → F)) (v : (Fin m → F) → F) :
     OracleComp.interpret (m := Id) v (readAll L) = L.map v ∧
     OracleComp.queriesWith v (readAll L) = L := by
   induction L with
-  | nil => simp [readAll]; rfl
+  | nil => exact ⟨rfl, rfl⟩
   | cons x xs ih =>
     simp only [readAll, OracleComp.interpret_bind, OracleComp.queriesWith_bind,
       OracleComp.queriesWith_pure, OracleComp.interpret_pure, ih.1, ih.2, List.append_nil]
@@ -590,9 +537,10 @@ open OffCube
 
 /-- For a table of `2 ^ (m + 1)` bits, deciding OR using only off-cube queries to an
 arbitrary extension of individual degree at most `k + 2` costs exactly `(k + 2) * 2 ^ m`
-queries. This counts deterministic adaptive queries, with no bound on local computation. -/
-public theorem isLeast_offCube_or (F : Type) [Field F] [Fintype F] (m k : ℕ)
-    (size : k + 5 ≤ Fintype.card F) :
+queries over a field with at least `k + 5` elements. The cost counts deterministic adaptive
+queries with no bound on local computation. -/
+public theorem isLeast_offCube_or (F : Type) [Field F] (m k : ℕ)
+    (size : ↑(k + 5) ≤ ENat.card F) :
     IsLeast {t | ∃ P : OracleComp (fun _ : Fin (m + 1) → F => F) Bool,
       ComputesFromExtensions (k + 2) (fun f => decide (∃ x, f x = true)) P t ∧
       ∀ v : (Fin (m + 1) → F) → F, ∀ y ∈ OracleComp.queriesWith v P,

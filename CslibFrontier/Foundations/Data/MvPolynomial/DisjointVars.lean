@@ -21,6 +21,8 @@ polynomials in disjoint sets of variables is multilinear.
 
 ## Main results
 
+* `Cslib.ForMathlib.MvPolynomial.mul_mem_restrictDegree` adds the two individual degree
+  bounds, allowing overlap of the variable sets.
 * `Cslib.ForMathlib.MvPolynomial.mul_mem_restrictDegree_of_disjoint_vars`: if `p` and `q` have
   degree at most `n` in each variable and no variable in common, so does `p * q`.
 * `Cslib.ForMathlib.MvPolynomial.X_mem_restrictDegree` and
