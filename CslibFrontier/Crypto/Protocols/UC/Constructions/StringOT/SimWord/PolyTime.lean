@@ -76,7 +76,7 @@ private theorem finite_subNetQ : Finite (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
     {s : α → StringOTSimWordState} {sid : α → ℕ}
     (hs : ComputableInPolyTime s ea encStringOTSimWordState)
     (hsid : ComputableInPolyTime sid ea encNat) :
-    ComputableInPolyTime (fun a => (s a).subAt (sid a)) ea encSimOTState := by
+    ComputableInPolyTime (fun a => (s a).subAt (sid a)) ea encOTBoolState := by
   realize_ppt [StringOTSimWordState.subAt]
 
 @[local fun_prop] private theorem computable_effectiveRecvCipher {α : Type} {ea : α ↪ List Bool}
@@ -128,9 +128,9 @@ private theorem finite_subNetQ : Finite (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
       encOTBitsMsgs := by
   have := finite_otBoolState
   have hm0 : ComputableInPolyTime (fun st : OTState Bool => (st.senderMsgs.map (·.m₀)).getD false)
-      encSimOTState encBool := .of_finite _
+      encOTBoolState encBool := .of_finite _
   have hm1 : ComputableInPolyTime (fun st : OTState Bool => (st.senderMsgs.map (·.m₁)).getD false)
-      encSimOTState encBool := .of_finite _
+      encOTBoolState encBool := .of_finite _
   have hi : ComputableInPolyTime (fun p : α × ℕ => p.2) (encProd ea encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (.snd _ _)
   have hr0 : ComputableInPolyTime (fun a => (List.range (N a)).map fun i =>
@@ -183,7 +183,7 @@ private theorem finite_subNetQ : Finite (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
   exact h1.of_enc_eq fun _ => rfl
 
 @[local fun_prop] private theorem computable_otState_status :
-    ComputableInPolyTime OTState.status encSimOTState encOTStatus := by
+    ComputableInPolyTime OTState.status encOTBoolState encOTStatus := by
   have := finite_otBoolState
   exact .of_finite _
 
@@ -195,8 +195,8 @@ private theorem finite_subNetQ : Finite (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
 @[local fun_prop] private theorem computable_fotBoolInput :
     ComputableInPolyTime
       (fun p : (Fin 2 × OTInput Bool) × OTState Bool => fotBoolInput p.1.1 p.1.2 p.2)
-      (encProd fotBoolPartyPort.query encSimOTState)
-      (encProd fotBoolPartyPort.reply encSimOTState) := by
+      (encProd fotBoolPartyPort.query encOTBoolState)
+      (encProd fotBoolPartyPort.reply encOTBoolState) := by
   have := finite_otInputBool
   have := finite_otBoolState
   exact .of_finite _

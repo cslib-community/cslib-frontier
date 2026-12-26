@@ -8,12 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.PPT
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.WordState
 public import CslibFrontier.Crypto.Protocols.UC.RuntimeConcrete
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.Equiv
+import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.WordState
 import CslibFrontier.Tactic.RealizePPT
 
 /-!

@@ -53,20 +53,6 @@ equivalence with interactive Turing machine UC is claimed.
 
 public section
 
-namespace Cslib.Crypto.Protocols.UC.StringOTSimWord.Internal
-
-open Turing.MultiTapeTM
-open Cslib.Crypto.Protocols.UC
-
-/-- Framed binary encoding and total decoder for `OTState Bool`. -/
-dec_structure encSimOTState simOTStateDecoder : OTState Bool where
-  senderMsgs : (Decoder.option otBoolMsgsDecoder),
-  receiverChoice : (Decoder.option Decoder.bool),
-  delivered : Decoder.bool,
-  aborted : Decoder.bool
-
-end Cslib.Crypto.Protocols.UC.StringOTSimWord.Internal
-
 namespace Cslib.Crypto.Protocols.UC
 
 open Polynomial
@@ -104,7 +90,7 @@ structure StringOTSimWordState : Type where
 
 /-- Framed binary encoding and total decoder for `StringOTSimWordState`. -/
 dec_structure encStringOTSimWordState stringOTSimWordStateDecoder : StringOTSimWordState where
-  sub : (Decoder.list (Decoder.nat.pair simOTStateDecoder)),
+  sub : (Decoder.list (Decoder.nat.pair otBoolStateDecoder)),
   sentCipher : (Decoder.option stringOTCipherDecoder),
   recvCipher : (Decoder.option stringOTCipherDecoder),
   recvFromSent : Decoder.bool,

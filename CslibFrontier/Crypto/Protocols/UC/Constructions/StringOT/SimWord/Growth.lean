@@ -102,13 +102,9 @@ private theorem allSupp_ite {α : Type} {P : α → Prop} {c : Prop} [Decidable 
 
 /-! ### Exact encoding lengths for simulator state and wire ports -/
 
-private theorem length_encSimOTState_le (st : OTState Bool) :
-    (encSimOTState st).length ≤ 20 := by
-  rcases st with ⟨_ | ⟨_ | _, _ | _⟩, _ | (_ | _), _ | _, _ | _⟩ <;> decide
-
 private theorem length_encStringOTSimWordState (s : StringOTSimWordState) :
     simStateLen s =
-      2 * (encList (encProd encNat encSimOTState) s.sub).length +
+      2 * (encList (encProd encNat encOTBoolState) s.sub).length +
       2 * (encSilentOption encStringOTCipher s.sentCipher).length +
       2 * (encSilentOption encStringOTCipher s.recvCipher).length +
       2 * (encList (encProd encNat encBool) s.rev0).length +
@@ -123,7 +119,7 @@ private theorem simStateLen_cons_sub_flags_le (s : StringOTSimWordState) (sid : 
         idealDelivered := idFlag
         idealAborted := iaFlag } : StringOTSimWordState) ≤
       simStateLen s + 8 * (encNat sid).length + 86 := by
-  have hst := length_encSimOTState_le st
+  have hst := length_encOTBoolState_le st
   rw [length_encStringOTSimWordState, length_encStringOTSimWordState]
   dsimp only
   enc_len [encList_cons, hst]
