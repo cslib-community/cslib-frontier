@@ -47,7 +47,12 @@ register_result "grs-systematic-generator-entries" where
   theorems := [Cslib.Code.generalizedReedSolomon_systematic_row_eq_prod]
   corollaries := [Cslib.Code.generalizedReedSolomon_systematic_row_eq_cauchy,
     Cslib.Code.generalizedReedSolomon_systematic_row_infinity]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check at e6789be572 with a delta check \
+    at d6c954ac97 against Roth 2006, pp. 150–151, 163–164, and 166–168. The record checks \
+    the weighted evaluation convention and the finite and infinity formulas. \
+    No human review was performed. \
+    https://github.com/cslib-community/cslib-frontier/pull/23001#issuecomment-8103429525"
   scope := "A row of the evaluation GRS code has a single unit coordinate on the designated \
     information set. Its entries are the corresponding Lagrange basis values scaled by \
     the ratio of column multipliers. Away from the pivot locator this gives the source's \
