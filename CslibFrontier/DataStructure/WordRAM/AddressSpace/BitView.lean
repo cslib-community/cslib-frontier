@@ -11,10 +11,8 @@ public import Batteries.Data.Nat.Basic
 public import CslibFrontier.Computability.WordRAM.AddressSpace
 public import CslibFrontier.DataStructure.Memory.BitSlice
 public import CslibFrontier.DataStructure.Memory.TripleFrame
-import Batteries.Data.Nat.Lemmas
 import CslibFrontier.Tactic.StrideOmega
 import Mathlib.Algebra.Order.BigOperators.Group.List
-import Mathlib.Algebra.Order.Group.Nat
 
 /-!
 # Semantic Bit-Level Views and Footprints over `AddressSpaceStore`

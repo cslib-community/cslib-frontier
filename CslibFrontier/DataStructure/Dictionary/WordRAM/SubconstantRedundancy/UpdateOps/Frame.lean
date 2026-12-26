@@ -226,7 +226,7 @@ private theorem treeMemRep_of_node_slots {U V n R p_min q_min p_max q_max w base
     hmod.toBits_eq (Set.notMem_empty rg) fun _ hi => (Set.mem_ofPred_eq.mp hi).elim
       (by
         rcases hrg with rfl | rfl <;>
-          simp only [nonRepStreamRegions, Set.mem_ofPred_eq, CoreRegion.toFin] <;> decide)
+          simp only [nonRepStreamRegions, Set.mem_ofPred_eq] <;> decide)
       (fun ⟨f, _, hp, _⟩ => by
         rcases hrg with rfl | rfl <;> cases f <;>
           dsimp only [nodeSpanWith] at hp <;> (try split_ifs at hp) <;> cases hp)

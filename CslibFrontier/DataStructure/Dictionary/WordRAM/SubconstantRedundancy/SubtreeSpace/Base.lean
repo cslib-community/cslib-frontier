@@ -35,9 +35,8 @@ and alternate seed banks share one disjointness proof.
 * `NodeSlot`, `SubtreeSlot`, `SubtreeSlot.resolve`, `RootSlot`, `RootSubtreeSlot`, `AncSpineSlot`,
   `OffSpineSlot`: per-node, recursive subtree, level-1 root, strict ancestor-spine, and off-spine
   sibling-subtree slot indices, plus recursive coordinate resolution.
-* `topSeedSpan`, `rootPoolValSpan`, `nodeSpanWith`, `rootSpanWith`: canonical
-  `BitSpan CoreRegion` placements for the level-0 seed, shared root-pool value array (ending at
-  `payloadBaseOffOf` by `rootPoolVal_add_eq`), internal/leaf node slots, and level-1 root slots.
+* `topSeedSpan`, `rootPoolValSpan`, `nodeSpanWith`, `rootSpanWith`: canonical `BitSpan CoreRegion`
+  placements for the level-0 seed, shared root-pool value array, and node and level-1 root slots.
 * `nonRepStreamRegions`: `CoreRegion`s outside `TreeStoreRep`'s framed bitstream state (`scratch`,
   `clmul`, `altSeeds`, workspace `tmpHdr` through `rKeys`, and `guard`; `clmul` is preserved
   separately by callers' `ClmulTabRep` premise).
@@ -50,7 +49,8 @@ and alternate seed banks share one disjointness proof.
 
 ## Main results
 
-* `rootOff_shift`: translation of canonical root-forest section offsets from `forestBitOff = 0`.
+* `rootPoolVal_add_eq`, `rootOff_shift`: `payloadBaseOffOf` endpoint of `rootPoolValSpan` and
+  translation of canonical root-forest section offsets from `forestBitOff = 0`.
 * `nodeSpanWith_fit`, `rootSpanWith_fit`, `nodeSpan_leaf_nodeMeta_eq`, `offSpine_disj_subtree`:
   region containment for every node and level-1 root slot, canonical `leafSubBitOff` alignment of a
   leaf's `nodeMeta` slot, and disjointness of `offSpineLayoutWith` from any footprint lifted along
