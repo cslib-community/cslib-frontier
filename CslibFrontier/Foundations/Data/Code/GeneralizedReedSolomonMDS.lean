@@ -14,6 +14,7 @@ public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
 import CslibFrontier.Foundations.Data.Code.RootGenerator
 import CslibFrontier.Foundations.FieldTheory.Finite.FrobeniusPolynomial
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Generalized Reed–Solomon codes are MDS, and their duals are GRS codes
