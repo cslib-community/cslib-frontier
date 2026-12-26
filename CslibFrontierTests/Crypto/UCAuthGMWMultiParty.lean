@@ -8,13 +8,16 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWCollusion
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWHonest
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealStepEval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWRealize
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState.Equiv
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWSimWordState
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.AuthGMWWordState.NetPPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # External-`module` tests for general `n`-party `authGMWProtocol`
@@ -57,6 +60,13 @@ Exercises the public surface of `AuthGMWMultiParty/` from an external `module` c
   corrupt single-step handler behavior, `toSimState_init` / `pairWF_init`, and exact UC execution
   equivalence (`eval_exec_authGMWSimWord_eq`, `eval_exec_fAuthGMWWord_authGMWSimWord_eq`) across
   `n = 0, 1, 2, 3` and empty, partial, and full corruption sets.
+* Strict-PPT certificates for that simulator (`authGMWSimWord_isPPT`,
+  `isPPT_compSim_authGMWSimWord`, `authGMWSimWordCertificate_step_le`) at `n = 1, 2, 3`, including
+  the superpolynomial binary capacity `cap κ = 2 ^ κ` and a concrete state-changing activation.
+* Synchronous-barrier strict-PPT emulation steps (`AuthGMWWordRealize`): numeric values of the error
+  `authGMWWordErr` (zero at `n = 1`, positive at `n = 2, 3`), pointwise advantage bounds, concrete
+  emulation at `n = 1, 2, 3` (including `cap κ = 2 ^ κ`), asymptotic emulation at `n = 2, 3` for
+  `cap κ = κ + 1`, and an explicit environment, sampler, and polynomial `RuntimeBudget` at `n = 3`.
 -/
 
 set_option linter.privateModule false
@@ -673,5 +683,159 @@ private example
     eval_exec_authGMWSimWord_eq 3 _ ∅ Z₃ κ z,
     eval_exec_fAuthGMWWord_authGMWSimWord_eq 3 _ {0, 2} Z₃ κ z,
     eval_exec_fAuthGMWWord_authGMWSimWord_eq 3 _ Finset.univ Z₃ κ z⟩
+
+/-- External-`module` witness for `authGMWSimWord_isPPT` and `isPPT_compSim_authGMWSimWord` across
+`n = 1` (`pairCount 1 = 0`), `n = 2`, and `n = 3`, including the binary capacity `cap κ = 2 ^ κ`
+that exceeds every polynomial in `κ`. -/
+private example :
+    (authGMWSimWord 1 fun _ => 0).IsPPT (authGMWIdealNetPort 1) (authGMWRealNetPort 1) ∧
+    (authGMWSimWord 2 id).IsPPT (authGMWIdealNetPort 2) (authGMWRealNetPort 2) ∧
+    (authGMWSimWord 3 fun κ => 2 ^ κ).IsPPT (authGMWIdealNetPort 3) (authGMWRealNetPort 3) ∧
+    (compSim (authGMWSimWord 1 fun κ => 2 ^ κ) (dummyAdversary 1 _ _)).IsPPT
+      (authGMWIdealNetPort 1) (authGMWRealNetPort 1) ∧
+    (compSim (authGMWSimWord 3 fun κ => 2 ^ κ) (dummyAdversary 3 _ _)).IsPPT
+      (authGMWIdealNetPort 3) (authGMWRealNetPort 3) :=
+  let hpow := Turing.MultiTapeTM.ComputableInPolyTime.binary_two_pow
+  ⟨authGMWSimWord_isPPT 1 (.const 0),
+    authGMWSimWord_isPPT 2 .unary_to_binary,
+    authGMWSimWord_isPPT 3 hpow,
+    isPPT_compSim_authGMWSimWord 1 hpow (steadyAdversaryAdmissible_dummy 1 (authGMWRealNetPort 1)),
+    isPPT_compSim_authGMWSimWord 3 hpow (steadyAdversaryAdmissible_dummy 3 (authGMWRealNetPort 3))⟩
+
+/-- `authGMWSimWordCertificate_step_le` on a concrete state-changing activation: the encoded state
+after honest party `0`'s `initZero` step at `C = {2}` stays within the certified increment, for
+every reply bound `b`. -/
+private example (b : ℕ) :
+    let C : Finset (Fin 3) := {2}
+    let s := AuthGMWSimWordState.init 3 1 2 C
+    let s' := AuthGMWSimWordState.simInitZeroWord C 0 s
+    let q : AuthGMWRealQ 3 := .inr (.outer (.initZero 0))
+    let codec := (authGMWSimWordCertificate 3
+      (cap := fun κ => 2 ^ κ) Turing.MultiTapeTM.ComputableInPolyTime.binary_two_pow).codec 1 C
+    s' ≠ s ∧ (codec.enc s').length ≤ (codec.enc s).length +
+      AuthGMWSimWordState.simStepFactor 3 1 2 * (((authGMWRealNetPort 3).query q).length + 1) := by
+  intro C s s' q codec
+  refine ⟨fun h => ?_, (authGMWSimWordCertificate_step_le 3 _ 1 C b q s (.inr (.inl .ack), s')
+    ?_).2⟩
+  · exact absurd (congrArg (fun t => (t.st.party 0).wire.zeroCommitted) h) (by decide)
+  · exact Set.mem_singleton ((.inr (.inl .ack), s') : AuthGMWRealR 3 × AuthGMWSimWordState 3)
+
+/-- Error values and pointwise bounds for `cap κ = κ + 1`: `authGMWWordErr` is `0` at `n = 1` and
+strictly between `0` and `1 / 2` at `n = 2, 3`, `κ = 10`. The advantage of any adversary is `0` for
+`C = ∅` and `C = Finset.univ`, and below `1 / 10` at `n = 2`, `C = {0}`, `κ = 10`. -/
+private example {Q R : Type}
+    (A₀ : ExecAdversary 0 (AuthGMWInput 0) AuthGMWOutput (AuthGMWCompNetQ 0) (AuthGMWCompNetR 0)
+      Q R)
+    (Z₀ : Environment 0 (AuthGMWInput 0) AuthGMWOutput Q R)
+    (A₂ : ExecAdversary 2 (AuthGMWInput 2) AuthGMWOutput (AuthGMWCompNetQ 2) (AuthGMWCompNetR 2)
+      Q R)
+    (Z₂ : Environment 2 (AuthGMWInput 2) AuthGMWOutput Q R)
+    (A₃ : ExecAdversary 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWCompNetQ 3) (AuthGMWCompNetR 3)
+      Q R)
+    (Z₃ : Environment 3 (AuthGMWInput 3) AuthGMWOutput Q R) (κ : ℕ) (z : List Bool) :
+    let cap : ℕ → ℕ := fun κ => κ + 1
+    authGMWWordErr 1 cap κ = 0 ∧
+    (0 < authGMWWordErr 2 cap 10 ∧ authGMWWordErr 2 cap 10 < 2⁻¹) ∧
+    (0 < authGMWWordErr 3 cap 10 ∧ authGMWWordErr 3 cap 10 < 2⁻¹) ∧
+    advantage (authGMWWordProtocol 0 cap) (fAuthGMWWord 0 cap).toProtocol A₀
+      (compSim (authGMWSimWord 0 cap) A₀) ∅ Z₀ κ z = 0 ∧
+    advantage (authGMWWordProtocol 3 cap) (fAuthGMWWord 3 cap).toProtocol A₃
+      (compSim (authGMWSimWord 3 cap) A₃) ∅ Z₃ κ z = 0 ∧
+    advantage (authGMWWordProtocol 3 cap) (fAuthGMWWord 3 cap).toProtocol A₃
+      (compSim (authGMWSimWord 3 cap) A₃) Finset.univ Z₃ κ z = 0 ∧
+    advantage (authGMWWordProtocol 2 cap) (fAuthGMWWord 2 cap).toProtocol A₂
+      (compSim (authGMWSimWord 2 cap) A₂) {0} Z₂ 10 z < 10⁻¹ := by
+  intro cap
+  refine ⟨by simp [authGMWWordErr], by norm_num [authGMWWordErr, cap],
+    by norm_num [authGMWWordErr, cap], le_antisymm ?_ zero_le, le_antisymm ?_ zero_le,
+    le_antisymm ?_ zero_le, ?_⟩
+  · simpa using advantage_authGMWWord_compSim_le 0 cap A₀ ∅ Z₀ κ z
+  · simpa using advantage_authGMWWord_compSim_le 3 cap A₃ ∅ Z₃ κ z
+  · simpa using advantage_authGMWWord_compSim_le 3 cap A₃ Finset.univ Z₃ κ z
+  · refine (advantage_authGMWWord_compSim_le 2 cap A₂ {0} Z₂ 10 z).trans_lt ?_
+    norm_num [cap]
+
+/-- Emulation steps over an arbitrary control port. The concrete step needs no polynomial bound on
+the capacity (`cap κ = 2 ^ κ`), and covers `n = 1`; the asymptotic steps are instantiated at
+`cap κ = κ + 1` for `n = 2, 3`, against both the word-state and the abstract functionality. -/
+private example {Q R : Type} (control : WordPort Q R) :
+    let cap : ℕ → ℕ := fun κ => κ + 1
+    Computational.ConcreteEmulates
+      (authGMWWordRuntimeSource 1 control) (authGMWWordRuntimeTarget 1 control)
+      (authGMWWordProtocol 1 cap) (fAuthGMWWord 1 cap).toProtocol (fun _ b => b)
+      (fun κ _ => authGMWWordErr 1 cap κ) ∧
+    Computational.ConcreteEmulates
+      (authGMWWordRuntimeSource 3 control) (authGMWWordRuntimeTarget 3 control)
+      (authGMWWordProtocol 3 fun κ => 2 ^ κ) (fAuthGMWWord 3 fun κ => 2 ^ κ).toProtocol
+      (fun _ b => b) (fun κ _ => authGMWWordErr 3 (fun κ => 2 ^ κ) κ) ∧
+    Computational.EmulatesOn (authGMWPartyPort 2) control
+      (authGMWWordSource 2 control) (authGMWWordTarget 2 Q R)
+      (authGMWWordProtocol 2 cap) (fAuthGMWWord 2 cap).toProtocol ∧
+    Computational.EmulatesOn (authGMWPartyPort 2) control
+      (authGMWWordSource 2 control) (authGMWWordTarget 2 Q R)
+      (authGMWWordProtocol 2 cap) (fAuthGMW 2 cap).toProtocol ∧
+    Computational.EmulatesOn (authGMWPartyPort 3) control
+      (authGMWWordSource 3 control) (authGMWWordTarget 3 Q R)
+      (authGMWWordProtocol 3 cap) (fAuthGMWWord 3 cap).toProtocol ∧
+    Computational.EmulatesOn (authGMWPartyPort 3) control
+      (authGMWWordSource 3 control) (authGMWWordTarget 3 Q R)
+      (authGMWWordProtocol 3 cap) (fAuthGMW 3 cap).toProtocol := by
+  intro cap
+  have hcap : Turing.MultiTapeTM.ComputableInPolyTime cap Turing.MultiTapeTM.encUnary
+      Cslib.Encoding.encNat := by realize_ppt
+  have hpoly : PolynomiallyBounded cap := by fun_prop
+  exact ⟨authGMWWord_concreteEmulates_of_syncBarrier 1 hcap control,
+    authGMWWord_concreteEmulates_of_syncBarrier 3
+      Turing.MultiTapeTM.ComputableInPolyTime.binary_two_pow control,
+    authGMWWord_emulatesOn_fAuthGMWWord_admissible_of_syncBarrier 2 hcap hpoly control,
+    authGMWWord_emulatesOn_admissible_of_syncBarrier 2 hcap hpoly control,
+    authGMWWord_emulatesOn_fAuthGMWWord_admissible_of_syncBarrier 3 hcap hpoly control,
+    authGMWWord_emulatesOn_admissible_of_syncBarrier 3 hcap hpoly control⟩
+
+/-- The premises are jointly satisfiable at `n = 3`, `cap κ = κ + 1`, for every corruption set: with
+the dummy adversary, an environment reading its auxiliary input, and the sampler `1 ^ κ`, both
+protocols are strict PPT, both witnesses give computational closeness, and some polynomial
+`RuntimeBudget` schedule passes the source tester and yields the concrete bound at every `κ`. -/
+private example (C : Finset (Fin 3)) :
+    let cap : ℕ → ℕ := fun κ => κ + 1
+    let D := dummyAdversary 3 (AuthGMWRealQ 3) (AuthGMWRealR 3)
+    let Z : Environment 3 (AuthGMWInput 3) AuthGMWOutput (AuthGMWRealQ 3) (AuthGMWRealR 3) :=
+      fun _ z => pure (z.headD false)
+    let draw : Computational.Sampler := fun κ => pure (Turing.MultiTapeTM.encUnary κ)
+    (authGMWWordProtocol 3 cap).IsPPT (authGMWPartyPort 3) (authGMWCompNetPort 3) ∧
+    (fAuthGMWWord 3 cap).IsPPT (authGMWPartyPort 3) (authGMWBackPort 3) ∧
+    Computational.Close (exec (authGMWWordProtocol 3 cap) D C Z)
+      (exec (fAuthGMWWord 3 cap).toProtocol (authGMWSimWord 3 cap) C Z) ∧
+    Computational.Close (exec (authGMWWordProtocol 3 cap) D C Z)
+      (exec (fAuthGMWWord 3 cap).toProtocol (compSim (authGMWSimWord 3 cap) D) C Z) ∧
+    ∃ budget : ℕ → Computational.RuntimeBudget,
+      Computational.RuntimeBudget.IsPolynomial budget ∧
+      ∀ κ, (authGMWWordRuntimeSource 3 (authGMWRealNetPort 3)).tester κ (budget κ) D C Z draw ∧
+        Cslib.Crypto.Game.advantage
+          (Computational.sampled (exec (authGMWWordProtocol 3 cap) D C Z) draw κ)
+          (Computational.sampled (exec (fAuthGMWWord 3 cap).toProtocol
+            (compSim (authGMWSimWord 3 cap) D) C Z) draw κ) ≤ authGMWWordErr 3 cap κ := by
+  intro cap D Z draw
+  have hcap : Turing.MultiTapeTM.ComputableInPolyTime cap Turing.MultiTapeTM.encUnary
+      Cslib.Encoding.encNat := by realize_ppt
+  have hpoly : PolynomiallyBounded cap := by fun_prop
+  have hZ : Z.IsPPT (authGMWPartyPort 3) (authGMWRealNetPort 3) := by
+    have hhead : Turing.MultiTapeTM.ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+        encEnvParam Cslib.Encoding.encBool := by realize_ppt
+    exact hhead.isOraclePPTOn.congr fun _ _ _ _ => rfl
+  have hdraw : IsPPTOn Turing.MultiTapeTM.encUnary Cslib.Encoding.encBits draw :=
+    (Turing.MultiTapeTM.ComputableInPolyTime.of_eq fun _ => rfl :
+      Turing.MultiTapeTM.ComputableInPolyTime (fun κ => Turing.MultiTapeTM.encUnary κ)
+        Turing.MultiTapeTM.encUnary Cslib.Encoding.encBits).isPPTOn
+  obtain ⟨budget, hbudget, _, hrun⟩ :=
+    Computational.exists_polyRuntimeSchedule hZ hdraw (fun _ => 0) (.const 0)
+  have hD := authGMWWordSource_eligible_dummy 3
+  have hconcrete := authGMWWord_concreteWitness_of_syncBarrier 3 hcap (authGMWRealNetPort 3) hD
+  exact ⟨authGMWWordProtocol_isPPT 3 hcap, fAuthGMWWord_isPPT 3 hcap,
+    (authGMWWordDummyWitness_of_syncBarrier 3 hcap hpoly).close C Z ⟨hZ, trivial⟩,
+    (authGMWWordWitness_of_syncBarrier 3 hcap hpoly _ hD).close C Z ⟨hZ, trivial⟩,
+    budget, hbudget, fun κ =>
+      have ht := ⟨trivial, Nat.zero_le _, hrun κ⟩
+      ⟨ht, hconcrete.bound κ (budget κ) C Z draw ht⟩⟩
 
 end CslibFrontierTests.Crypto.UCAuthGMWMultiParty
