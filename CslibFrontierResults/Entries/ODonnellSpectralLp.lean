@@ -25,9 +25,13 @@ register_result "odonnell-spectral-norm-comparison" where
   theorems := [
     Cslib.ForMathlib.PiLp.norm_toLp_le_of_exponent_le
   ]
+  corollaries := [
+    Cslib.BitString.norm_fourierCoeff_le_sqrt_expect_sq
+  ]
   scope := "For 0 < p ≤ q ≤ ∞, the counting-measure PiLp norm of any finite vector, in \
     particular the Fourier coefficients of a real function on a binary cube, decreases \
-    with the exponent."
+    with the exponent. For p ≥ 2, Parseval bounds the spectral p-norm by the root \
+    mean square of the function."
 
 register_result "odonnell-spectral-norm-extrema" where
   title := "Sharp spectral one-norm and largest coefficients of monotone functions"
@@ -37,16 +41,14 @@ register_result "odonnell-spectral-norm-extrema" where
       locator := "arXiv:2105.10386v1, §3.6, printed p. 86" }
   ]
   theorems := [
-    Cslib.BitString.norm_fourierCoeff_le_sqrt_expect_sq,
     Cslib.BitString.abs_fourierCoeff_le_singleton_of_monotone,
     Cslib.BitString.exists_card_le_one_norm_fourierCoeff_top_eq_of_monotone,
     Cslib.BitString.sum_abs_fourierCoeff_le_sqrt,
     Cslib.BitString.sum_abs_fourierCoeff_signVal_dotProduct_fstBits_sndBits
   ]
-  scope := "For p ≥ 2, the spectral p-norm of a real function is at most its root mean \
-    square. For monotone Boolean f read as signs, |f̂(S)| ≤ f̂({i}) whenever \
-    i ∈ S and some mask of size at most one attains the maximum magnitude. The spectral \
-    one-norm is bounded by √(2^n E[f²]), with equality for inner product on n = m+m bits."
+  scope := "For monotone Boolean f read as signs, |f̂(S)| ≤ f̂({i}) whenever i ∈ S and some \
+    mask of size at most one attains the maximum magnitude. The spectral one-norm is bounded \
+    by √(2^n E[f²]), with equality for inner product on n = m+m bits."
 
 register_result "odonnell-spectral-anti-concentration" where
   title := "Flat spectra and a corrected high-degree bound for random Boolean functions"
