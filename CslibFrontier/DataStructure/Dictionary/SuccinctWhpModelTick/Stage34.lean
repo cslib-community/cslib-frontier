@@ -225,15 +225,6 @@ theorem epochTickStage3_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     simpa only [epochTickStage3Finish, oldTr, oldEp, ite_eq_left (Nat.not_lt.mp hlt)] using
       epochTickStage3Finish_spec hc hom hs3 hsc_le hnone0
 
-private theorem ClearableBufTrie.clearSteps_pres :
-    ∀ (k : ℕ) {tr : BufTrie}, ClearableBufTrie tr →
-      ClearableBufTrie (bufClearSteps k tr) ∧ (bufClearSteps k tr).nodeAlloc ≤ max 1 tr.nodeAlloc
-  | 0, tr, hc => ⟨hc, le_max_right 1 tr.nodeAlloc⟩
-  | k + 1, tr, hc => by
-    obtain ⟨hc1, hna1⟩ := hc.clearOne_step
-    obtain ⟨hck, hnak⟩ := hc1.clearSteps_pres k
-    exact ⟨hck, hnak.trans (by have := hc.bounds.1; omega)⟩
-
 /-- Stage-4 tick clears 8 trie nodes of `buf oldEp` per step until empty (`rebStage = 5`). -/
 theorem epochTickStage4_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
     {fs : FastState} {dict : State U}
@@ -261,7 +252,7 @@ theorem epochTickStage4_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       (by simpa only [FastState.oldEp, oldEp, Nat.reduceLeDiff, Nat.reduceEqDiff, ↓reduceIte,
         Function.update_self] using ⟨hno_old, hv_empty, hna1, hia0⟩)
       (by simp [ValidEpochStage]) rfl
-  · obtain ⟨hclr', hna'⟩ := hclr.clearSteps_pres 8
+  · obtain ⟨hclr', hna'⟩ := hclr.clearSteps_step 8
     have h1_le : 1 ≤ oldTr.nodeAlloc := hclr.bounds.1
     rw [decide_eq_false hle8, ite_eq_right Bool.false_ne_true]
     refine step_of_inLiveTree_eq hc hom hc.epochClock_lt
@@ -271,7 +262,8 @@ theorem epochTickStage4_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_max}
       (fun _ _ _ _ => by simp [inLiveTree, hs4])
       (by simpa only [FastState.oldEp, oldEp, Nat.reduceLeDiff, ↓reduceIte,
         Function.update_self] using
-          ⟨hno_old, hclr', hna'.trans ((max_eq_right h1_le).trans_le hna_ub)⟩)
+          ⟨hno_old, hclr',
+            hna'.le.trans (max_le (h1_le.trans hna_ub) ((Nat.sub_le _ _).trans hna_ub))⟩)
       (by simp [ValidEpochStage]) rfl
 
 
