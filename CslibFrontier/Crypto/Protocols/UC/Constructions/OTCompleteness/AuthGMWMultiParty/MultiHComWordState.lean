@@ -54,6 +54,8 @@ single capacity field, which no `fMultiHCom` transition changes.
   laws.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fMultiHComWord_eq`: exact UC execution equivalence with
   `fMultiHCom`.
+* `Cslib.Crypto.Protocols.UC.fMultiHComWord_polyBounded`: zero-call budget bound for
+  `fMultiHComWord`.
 * `Cslib.Crypto.Protocols.UC.fMultiHComWord_isPPT`: uniform strict-PPT certificate for
   `fMultiHComWord` over `(multiHComPartyPort n, multiHComBackPort n)`.
 
@@ -312,6 +314,14 @@ end MultiHComWordState
   init κ _ := pure (MultiHComWordState.init (cap κ))
   onInput i x s := pure (s.stepInput i x)
   onBackdoor q s := pure (s.stepBackdoor q)
+
+/-- Deterministic word-state commitment functionality `fMultiHComWord n cap` makes `0` oracle
+queries per activation. -/
+theorem fMultiHComWord_polyBounded (n : ℕ) (cap : ℕ → ℕ) :
+    (fMultiHComWord n cap).toProtocol.PolyBounded 0 := fun _ _ => by
+  rw [Polynomial.eval_zero]
+  refine ⟨.pure _ _, fun q _ => ?_⟩
+  rcases q with ⟨_, _⟩ | _ <;> exact .pure _ _
 
 /-- Exact UC execution equivalence between `fMultiHComWord n cap` and `fMultiHCom n cap`. -/
 theorem eval_exec_fMultiHComWord_eq (n : ℕ) (cap : ℕ → ℕ) {AdvQ AdvR : Type}
