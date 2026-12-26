@@ -18,14 +18,17 @@ The circuits and their values are invented. Each is read from netlist text, and 
 output of an untrusted generator, is checked by the kernel (`decide +kernel`).
 
 * **A two-stage amplifier** (`ampText`, three capacitors, negative feedback through a filter) whose
-  output is clamped: from every start it settles at `400` per second. The rate is low because a
-  clamp that holds the output opens the feedback loop, and the first stage alone has a time
-  constant of 1 ms.
+  output is clamped: any two trajectories with the same input approach each other at `400` per
+  second. The rate is low because a clamp that holds the output opens the feedback loop, and the
+  first stage alone has a time constant of 1 ms.
 * **A clamp at a node without a capacitor** (`rcText`), where the clamp voltage depends on the clamp
   current at once. The circuit has trajectories: with a 1 kΩ resistor as the clamp,
   `rc_trajectory` is one that is not constant.
-* **Rejections**: a wrong storage matrix, a rate above that of the unclamped circuit, a rate of `0`,
-  and a certificate for another node.
+* **Rejections**: a wrong storage matrix, two changed rates (`0`, and one above that of the
+  unclamped circuit) with the old witnesses, and a certificate for another node.
+* **The new input port** (`dangling`): a netlist with a source that refers to an input port it does
+  not have. The clamp's port would take that number, so the netlist is rejected, although its
+  clamped version is well formed and every other condition of the certificate holds.
 -/
 
 set_option linter.privateModule false
@@ -101,10 +104,10 @@ def ampCert : ClampCert where
 
 theorem ampCert_check : ampCert.check amp 4 0 = true := by decide +kernel
 
-/-- **The amplifier settles from every start**, whatever nondecreasing law the clamp at its output
-follows, at `400` per second. -/
+/-- **Pairwise exponential convergence of the amplifier** at `400` per second, whatever
+nondecreasing law the clamp at its output follows. -/
 theorem amp_settles : amp.SettlesWithClamp 4 0 400 := by
-  simpa [ampCert] using (ClampCert.settlesWithClamp_of_check ampCert_check).2
+  simpa [ampCert] using ClampCert.settlesWithClamp_of_check ampCert_check
 
 /-- A storage matrix with one wrong entry is rejected. -/
 example : ({ ampCert with storage := { ampCert.storage with
@@ -168,9 +171,10 @@ def rcCert : ClampCert where
 theorem rcCert_check : rcCert.check rc 2 0 = true := by decide +kernel
 
 theorem rc_settles : rc.SettlesWithClamp 2 0 200000 := by
-  simpa [rcCert] using (ClampCert.settlesWithClamp_of_check rcCert_check).2
+  simpa [rcCert] using ClampCert.settlesWithClamp_of_check rcCert_check
 
-/-- Rates of `0`, and above the `500000` per second of the circuit without the clamp. -/
+/-- The witnesses for another rate: `0`, and one above the `500000` per second of the circuit
+without the clamp. -/
 example : ({ rcCert with rate := 0 } : ClampCert).check rc 2 0 = false := by decide +kernel
 example : ({ rcCert with rate := 600000 } : ClampCert).check rc 2 0 = false := by decide +kernel
 
@@ -197,5 +201,46 @@ theorem rc_trajectory : rc.IsClampedTrajectoryOn 2 0 (fun _ v => v / 1000) 0
       ring
     · simpa [rc, Netlist.withClamp, Element.Law, potential] using h'
     · simp [rc, Netlist.withClamp, Element.Law, potential, inputValue, Fin.snoc]
+
+/-! ### A dangling input reference -/
+
+/-- `1 Ω` and `1 F` in parallel with a source that refers to the input port `0`. The netlist
+declares no input ports. -/
+def dangling : Netlist where
+  nodes := 1
+  inputs := 0
+  branches := [⟨1, 0, .resistor 1⟩, ⟨1, 0, .capacitor 1⟩, ⟨1, 0, .currentSource 0 (some 0)⟩]
+
+/-- A certificate for `dangling` with the clamp at its node, where both sources carry the clamp
+current: the input matrix of the reduced system is `-2`, not `-1`. -/
+def danglingCert : ClampCert where
+  dec := {
+    k := 1
+    r := 4
+    T := [[(2, 1)], [(0, 1)], [(1, 1)], [(3, 1)], [(4, 1)]]
+    Tᵢ := [[(1, 1)], [(2, 1)], [(0, 1)], [(3, 1)], [(4, 1)]]
+    U := [[(0, 1)], [(2, 1)], [(1, 1)], [(3, 1)], [(4, 1)]]
+    Uᵢ := [[(0, 1)], [(2, 1)], [(1, 1)], [(3, 1)], [(4, 1)]]
+    LE := [[(0, 1)]]
+    UE := [[(0, 1)]]
+    LF := [[(0, 1)], [(1, 1)], [(2, 1)], [(3, 1)]]
+    UF := [[(0, -1), (1, -1), (2, -1), (3, -1)], [(1, -1)], [(2, -1)], [(3, -1)]]
+    K := [[(0, 1)], [(0, -1)], [], []]
+    A := [[-1]] }
+  real := { W := [[(0, 2)], [], [(0, -1)], [(0, -1)]], B := [[(0, -2)]] }
+  rate := 2 / 5
+  storage := ⟨[[1 / 2]], ⟨[[1]], [1 / 2]⟩, ⟨[[1], [0, 1]], [3 / 5, 0]⟩⟩
+
+/-- Only the check of `dangling` itself fails: the clamped netlist, the decoupling, its input data
+and the matrix conditions pass. -/
+example : let c := dangling.withClamp 1 0
+    (dangling.check, c.check, danglingCert.dec.check c.size c.eSparse c.fSparse,
+      danglingCert.real.check danglingCert.dec c.size c.eSparse c.fSparse c.gSparse,
+      danglingCert.storage.storage.checkPosDef 1 danglingCert.storage.P,
+      danglingCert.storage.lmi.checkPosSemidef 2
+        ((danglingCert.model dangling 1 0).positiveRealRows danglingCert.storage.P)) =
+      (false, true, true, true, true, true) := by decide +kernel
+
+example : danglingCert.check dangling 1 0 = false := by decide +kernel
 
 end CslibFrontierTests.ClampedNetlist
