@@ -35,7 +35,9 @@ namespace Cslib.Circuits.Frontier.ShrinkPacking.BinaryLane.RefreshNumbering
 
 open Recipe PortRefresh RotationMap SixPartyLayout
 
-private theorem template_eq {K D : Type} {n : ℕ} {G : RotationMap (Fin n) D}
+/-- Two port templates related by `HEq` along equal widths have the same base widths and the
+same tabulated port map, when their scalars are numbered by the same function. -/
+theorem base_eq_and_tabulatedPort_eq_of_heq {K D : Type} {n : ℕ} {G : RotationMap (Fin n) D}
     {w w' : RefreshTie (Fin n) → ℕ} {u u' : Fin n × D → ℕ}
     {T : G.PortTemplate w u K} {T' : G.PortTemplate w' u' K}
     (hw : w' = w) (hu : u' = u) (ht : HEq T' T) (v : Fin n)
@@ -91,7 +93,8 @@ theorem refreshFields_selector_shift (number : K → ℕ)
         (fun x => number ((T).parameters.scalar x)) := by
   have hw : (plan L N').blockWidth (here').1 = (plan L N).blockWidth (here).1 :=
     blockWidth_shift_of_region L t (here).1 region
-  obtain ⟨bases, table⟩ := template_eq hw internal template _ inc ties dirs number
+  obtain ⟨bases, table⟩ :=
+    base_eq_and_tabulatedPort_eq_of_heq hw internal template _ inc ties dirs number
   obtain ⟨fields, demands⟩ := refreshFields_demand_shift L ports hn nl slots v t
     (term := term) (term' := term') order ties region internal (fun q => congrFun bases _)
   refine ⟨fields, ?_⟩
