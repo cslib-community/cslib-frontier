@@ -611,15 +611,8 @@ private theorem molienSeriesCoeff_of_upperTriangular {n : ℕ}
       refine Finset.sum_congr rfl fun α _ => ?_
       simp_rw [mul_pow, ← map_pow]
       rw [Finset.prod_mul_distrib, ← map_prod, Finset.prod_pow_eq_pow_sum]
-    rw [hQexp, Polynomial.finsetSum_coeff]
-    have hterm : ∀ α ∈ Fintype.piFinset (fun _ : Fin n => Finset.range (d + 1)),
-        (Polynomial.C (∏ i : Fin n, U i i ^ α i) * Polynomial.X ^ (∑ i : Fin n, α i)).coeff j =
-        if ∑ i : Fin n, α i = j then ∏ i : Fin n, U i i ^ α i else 0 := fun α _ => by
-      simp only [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
-      by_cases hsum : ∑ i : Fin n, α i = j
-      · rw [hsum, ite_eq_left rfl, ite_eq_left rfl, mul_one]
-      · rw [ite_eq_right hsum, ite_eq_right (Ne.symm hsum), mul_zero]
-    rw [Finset.sum_congr rfl hterm, ← Finset.sum_filter]
+    simp only [hQexp, Polynomial.C_mul_X_pow_eq_monomial,
+      Cslib.ForMathlib.Polynomial.coeff_sum_monomial, ← Finset.sum_filter]
     have hfilt : (Fintype.piFinset fun _ : Fin n => Finset.range (d + 1)).filter
           (fun α => ∑ i : Fin n, α i = j) =
         (Fintype.piFinset fun _ : Fin n => Finset.range (j + 1)).filter

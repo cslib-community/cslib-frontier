@@ -119,8 +119,7 @@ distinct error locators `loc : Fin n → F` starting at exponent `b`. -/
 theorem bchSyndromePrefix_coeff {n : ℕ} (loc : Fin n → F) (b r : ℕ) (w : Fin n → F)
     {j : ℕ} (hj : j < r) :
     (bchSyndromePrefix loc b r w).coeff j = ∑ i, w i * loc i ^ (b + j) := by
-  rw [bchSyndromePrefix, Cslib.ForMathlib.Polynomial.coeff_sum_monomial]
-  simp only [Finset.sum_ite_eq', Finset.mem_range, ite_eq_left hj]
+  rw [bchSyndromePrefix, Cslib.ForMathlib.Polynomial.coeff_sum_range_monomial, ite_eq_left hj]
 
 /-- Syndrome polynomial `S(X) = ∑_{j < 2t} (∑_i r_i * loc_i ^ (b + j)) * X ^ j`. -/
 @[expose] noncomputable def bchSyndromePoly {n : ℕ} (loc : Fin n → F) (b t : ℕ)
