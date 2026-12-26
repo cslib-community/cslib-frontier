@@ -7,6 +7,7 @@ Authors: Mayank Rathee
 module
 
 public import CslibFrontier.Crypto.Protocols.FRI.Soundness
+import CslibFrontier.Foundations.RingTheory.RootsOfUnity.Principal
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import Mathlib.Algebra.Polynomial.Roots
 public import Mathlib.Data.ZMod.Basic
@@ -348,9 +349,9 @@ public theorem farWord_iopVerify_eq_false :
     fun k => (prefixChallenges sampleChals (Fin.last 2) k).foldScalar
   have h1le : 1 ≤ params257.m := by decide
   have hω0 : IsPrimitiveRoot (params257.ω ^ 2 ^ params257.cumLog 0) (2 * 4) :=
-    isPrimitiveRoot_pow_two_pow params257.hω (by decide : 0 ≤ params257.d)
+    Cslib.isPrimitiveRoot_pow_two_pow params257.hω (by decide : 0 ≤ params257.d)
   have hω1 : IsPrimitiveRoot (params257.ω ^ 2 ^ params257.cumLog 1) (2 * 2) :=
-    isPrimitiveRoot_pow_two_pow params257.hω (by decide : 1 ≤ params257.d)
+    Cslib.isPrimitiveRoot_pow_two_pow params257.hω (by decide : 1 ≤ params257.d)
   have hw1 : ∀ (zs1 : Fin 1 → ZMod 257) (j : Fin 4),
       friSmoothHonestWord params257 farWord 1 h1le zs1 j = (-1 : ZMod 257) ^ j.val := by
     intro zs1 j
@@ -860,5 +861,13 @@ example :
         (2 ^ params257.d - 2 ^ (params257.d - params257.firstStepLog))) le_rfl)
       zero_le)
     le_rfl
+
+/-- For any smooth FRI parameter set with uniform `stepLog = fun _ => 1` and `kFinal = 1`, the
+initial Reed–Solomon dimension equals `2 ^ params.m`. -/
+public theorem dim0_of_stepLog_one {F : Type} [Field F] {params : FRISmoothParams F}
+    (hstep : params.stepLog = fun _ => 1) (hk : params.kFinal = 1) :
+    params.dim 0 = 2 ^ params.m := by
+  simp only [FRISmoothParams.dim, FRISmoothParams.totalLog, FRISmoothParams.cumLog, hk, hstep,
+    friCumLog_const_one le_rfl, friCumLog_zero, Nat.sub_zero, one_mul]
 
 end CslibFrontierTests.Crypto.FRI

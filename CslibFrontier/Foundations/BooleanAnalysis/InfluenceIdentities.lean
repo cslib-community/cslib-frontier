@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.CoordinateOperators
+import CslibFrontier.Foundations.BooleanAnalysis.RestrictionDegree
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -18,15 +19,13 @@ import Mathlib.Tactic.Ring
 /-!
 # Derivative, influence, Laplacian, and sensitivity identities
 
-This file collects eight basic identities for discrete derivatives, coordinate influences, the
+This file collects seven basic identities for discrete derivatives, coordinate influences, the
 Laplacian, and sensitivity on the Boolean cube
 [O'Donnell, Definition 2.18, Proposition 2.37, and
-Exercises 2.11, 2.12, 2.14, 2.19–2.21][ODonnell2014]:
+Exercises 2.12, 2.14, 2.19–2.21][ODonnell2014]:
 
 * **Real-valued relevant coordinates** (Definition 2.18): `0 < Infᵢ[f]` iff flipping coordinate `i`
   changes `f` on some input (`BitString.influence_pos_iff_exists_update_ne`).
-* **Nonzero Fourier coefficient implies relevance** (Exercise 2.11): if `f̂(S) ≠ 0` and `i ∈ S`,
-  then `i` is relevant for `f` (`BitString.exists_update_ne_of_fourierCoeff_ne_zero`).
 * **Expected influence of a uniformly random Boolean function** (Exercise 2.12):
   `𝔼_f Infᵢ[f] = 1/2` (`BitString.expect_influence_signVal`) and `𝔼_f I[f] = n/2`
   (`BitString.expect_totalInfluence_signVal`).
@@ -34,7 +33,8 @@ Exercises 2.11, 2.12, 2.14, 2.19–2.21][ODonnell2014]:
   (`BitString.abs_derivative_abs_le`), hence `Infᵢ[|f|] ≤ Infᵢ[f]` (`BitString.influence_abs_le`)
   and `I[|f|] ≤ I[f]` (`BitString.totalInfluence_abs_le`).
 * **Pointwise Laplacian on Boolean functions** (Proposition 2.37):
-  `L f(x) = f(x) · sens_f(x)` (`BitString.laplacian_signVal`).
+  `L f(x) = f(x) · sens_f(x)` (`BitString.laplacian_signVal`), complementing the real-valued
+  coordinate-flip formula obtained by summing `coordLaplacian_eq_flip` in `laplacian`.
 * **Shifted derivative inner product** (Exercise 2.19): when `f` ignores `i` and `g` ignores `j`
   (`i ≠ j`), `𝔼[xᵢ xⱼ f g] = 𝔼[Dⱼ f · Dᵢ g]`
   (`BitString.expect_chi_mul_chi_mul_eq_expect_derivative_mul`).
@@ -43,7 +43,8 @@ Exercises 2.11, 2.12, 2.14, 2.19–2.21][ODonnell2014]:
   third-moment analogue fails on `AND₃`
   (`BitString.exists_expect_sensitivity_cube_ne_sum_card_cube`).
 * **Conditional variance and Efron–Stein forms of influence** (Exercise 2.21):
-  `Varᵢ f(x) = Var_{b}[f(x[i := b])]` (`BitString.coordVar`), `Infᵢ[f] = 𝔼_x Varᵢ f(x)`
+  `Varᵢ f(x) = Var_{b}[f(x[i := b])]` (`BitString.coordVar`), `Varᵢ f(x) = (Dᵢ f(x))²`
+  (`BitString.coordVar_eq_derivative_sq`), `Infᵢ[f] = 𝔼_x Varᵢ f(x)`
   (`BitString.influence_eq_expect_coordVar`), and
   `Infᵢ[f] = (1/2) 𝔼_{b, b'} 𝔼_{y} (f|_b(y) - f|_{b'}(y))²`
   (`BitString.influence_eq_half_expect_restrict_sub_sq`).
@@ -55,16 +56,15 @@ Exercises 2.11, 2.12, 2.14, 2.19–2.21][ODonnell2014]:
 ## Main results
 
 * `Cslib.BitString.influence_pos_iff_exists_update_ne`: Definition 2.18 for real functions.
-* `Cslib.BitString.exists_update_ne_of_fourierCoeff_ne_zero`: Exercise 2.11.
 * `Cslib.BitString.expect_influence_signVal`, `Cslib.BitString.expect_totalInfluence_signVal`:
   Exercise 2.12.
 * `Cslib.BitString.abs_derivative_abs_le`, `Cslib.BitString.influence_abs_le`,
   `Cslib.BitString.totalInfluence_abs_le`: Exercise 2.14.
-* `Cslib.BitString.laplacian_signVal`: pointwise bullet of Proposition 2.37.
+* `Cslib.BitString.laplacian_signVal`: pointwise Boolean bullet of Proposition 2.37.
 * `Cslib.BitString.expect_chi_mul_chi_mul_eq_expect_derivative_mul`: Exercise 2.19.
 * `Cslib.BitString.expect_sensitivity_sq_eq_sum_card_sq`,
   `Cslib.BitString.exists_expect_sensitivity_cube_ne_sum_card_cube`: Exercise 2.20.
-* `Cslib.BitString.influence_eq_expect_coordVar`,
+* `Cslib.BitString.coordVar_eq_derivative_sq`, `Cslib.BitString.influence_eq_expect_coordVar`,
   `Cslib.BitString.influence_eq_half_expect_restrict_sub_sq`: Exercise 2.21.
 
 ## References
@@ -135,14 +135,6 @@ theorem influence_pos_iff_exists_update_ne (f : (ι → Bool) → ℝ) (i : ι) 
   refine exists_congr fun x => ?_
   rw [derivative, div_ne_zero_iff, and_iff_left two_ne_zero, sub_ne_zero,
     not_iff_not, apply_update_false_eq_apply_update_true_iff]
-
-/-- **Exercise 2.11**: if `f̂(S) ≠ 0`, then every coordinate `i ∈ S` is relevant for `f`
-[O'Donnell, Exercise 2.11][ODonnell2014]. -/
-theorem exists_update_ne_of_fourierCoeff_ne_zero {f : (ι → Bool) → ℝ} {S : Finset ι}
-    (hS : fourierCoeff f S ≠ 0) {i : ι} (hi : i ∈ S) :
-    ∃ x, f (update x i (!x i)) ≠ f x := by
-  rw [← influence_pos_iff_exists_update_ne, influence_eq_sum_fourierCoeff_sq]
-  exact sum_pos' (fun T _ => sq_nonneg _) ⟨S, mem_filter.2 ⟨mem_univ S, hi⟩, sq_pos_of_ne_zero hS⟩
 
 /-- **Exercise 2.12 (coordinate influence)**: for a uniformly random Boolean function
 `f : (ι → Bool) → Bool`, the expected influence of any coordinate `i` is `1 / 2`
@@ -218,16 +210,14 @@ theorem expect_chi_mul_chi_mul_eq_expect_derivative_mul {i j : ι} (hij : i ≠ 
     (hg : ∀ x, g (update x j (!x j)) = g x) :
     𝔼 x, chi ℝ {i} x * chi ℝ {j} x * f x * g x =
       𝔼 x, derivative j f x * derivative i g x := by
-  have hf0 : ∀ S : Finset ι, i ∈ S → fourierCoeff f S = 0 := by
-    intro S hiS
-    by_contra hne
-    obtain ⟨x, hx⟩ := exists_update_ne_of_fourierCoeff_ne_zero hne hiS
-    exact hx (hf x)
-  have hg0 : ∀ S : Finset ι, j ∈ S → fourierCoeff g S = 0 := by
-    intro S hjS
-    by_contra hne
-    obtain ⟨x, hx⟩ := exists_update_ne_of_fourierCoeff_ne_zero hne hjS
-    exact hx (hg x)
+  have hf0 : ∀ S : Finset ι, i ∈ S → fourierCoeff f S = 0 := fun S hiS =>
+    by_contra fun hne =>
+      let ⟨x, hx⟩ := (exists_mem_fourierCoeff_ne_zero_iff f i).mp ⟨S, hiS, hne⟩
+      hx (hf x)
+  have hg0 : ∀ S : Finset ι, j ∈ S → fourierCoeff g S = 0 := fun S hjS =>
+    by_contra fun hne =>
+      let ⟨x, hx⟩ := (exists_mem_fourierCoeff_ne_zero_iff g j).mp ⟨S, hjS, hne⟩
+      hx (hg x)
   have hrewrite :
       (𝔼 x, chi ℝ {i} x * chi ℝ {j} x * f x * g x) =
         𝔼 x, (chi ℝ {j} x * f x) * (chi ℝ {i} x * g x) :=

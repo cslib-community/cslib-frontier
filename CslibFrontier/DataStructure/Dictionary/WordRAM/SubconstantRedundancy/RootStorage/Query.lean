@@ -18,8 +18,8 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
 [arXiv:2310.20536v1, Sections 5.2, 5.3, and 5.6](https://arxiv.org/html/2310.20536v1#S5)):
 
 * Root-array lookup characterization, header-count congruence, and domain-cardinality equality
-  (`rootMapPrefix_congr`, `rootMapPrefix_eq_some_iff`, `rootCountsOf_congr`,
-  `RootStorageRep.count_eq_card_dom`).
+  (`rootMapPrefix_congr`, `of_rootMapPrefix_eq_some`, `rootMapPrefix_eq_some_iff`,
+  `rootCountsOf_congr`, `RootStorageRep.count_eq_card_dom`).
 * Named Word-RAM I/O structures (`RootQueryResult`, `RootOverwriteArgs`) and parameter-free
   (`¬ReadsWidth`) `O(1)` worst-case operations `rootQueryGenProg` (`cost ≤ 270`, read-only) and
   `rootOverwriteGenProg` (`cost ≤ 274`, potential-preserving in-place payload overwrite),
@@ -33,6 +33,8 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
   arguments `(rootIdx, key, quot, val)`.
 * `RootStorage.RootPointOpPre`, `RootStorage.RootOverwritePre`: admissibility domains for
   `rootQueryGenProg` and `rootOverwriteGenProg`.
+* `RootStorage.readRootQuotGenProg`: non-exposed parameter-free reader returning the dense quotient
+  at local slot `(u₁, idx)` (`cost ≤ 2`).
 * `RootStorage.rootQueryGenProg`, `RootStorage.rootOverwriteGenProg`: `O(1)` worst-case
   lookup and in-place payload overwrite programs.
 
@@ -40,11 +42,16 @@ Extends `CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ro
 
 * `RootStorage.rootHdr_read_congr`, `RootStorage.rootArr_read_congr`,
   `RootStorage.rootPool_mem_congr`, `RootStorage.rootMapPrefix_congr`,
-  `RootStorage.rootMapPrefix_eq_some_iff`, `RootStorage.rootCountsOf_congr`,
+  `RootStorage.of_rootMapPrefix_eq_some`, `RootStorage.rootMapPrefix_eq_some_iff`,
+  `RootStorage.rootCountsOf_congr`,
   `RootStorage.rootForestPot_eq_of_hdr_dir`, `RootStorage.RootStorageRep.count_eq_card_dom`,
   `RootStorage.RootStorageRep.congr`: header/array/pool/count/potential/representation congruence,
   root-array lookup characterization, and active-count vs. `StorageTable` domain-cardinality
   equality.
+* `RootStorage.memoryCost_readRootQuotGenProg`, `RootStorage.readRootQuot_framedTriple`,
+  `RootStorage.realizes_readRootQuotGen`: exact `memoryCost` equation (`2` memory calls), read-only
+  `Memory.FramedTriple` (`cost ≤ 2`, `∅` frame), and `Realizes .exact` (`work = 0`) certificate for
+  `readRootQuotGenProg`.
 * `RootStorage.rootQueryGenProg_framedTriple`, `RootStorage.realizes_rootQueryGen`: exact
   read-only lookup certificates (`cost ≤ 270`, `∅` frame).
 * `RootStorage.rootOverwriteGenProg_framedTriple`, `RootStorage.realizes_rootOverwriteGen`:
@@ -189,19 +196,25 @@ theorem rootMapPrefix_congr {fe : RootForestEnv} {mem mem' : ℕ → ℕ} {u₁ 
     rootMapPrefix fe mem' u₁ len = rootMapPrefix fe mem u₁ len :=
   funext fun _ => List.find?_congr rfl fun idx hmem => by rw [hkey idx (List.mem_range.mp hmem)]
 
+/-- A successful `rootMapPrefix` lookup yields an index `< len` storing key `k`, without requiring
+distinctness of active keys. -/
+theorem of_rootMapPrefix_eq_some {fe : RootForestEnv} {mem : ℕ → ℕ} {u₁ len k idx : ℕ}
+    (hf : rootMapPrefix fe mem u₁ len k = some idx) :
+    idx < len ∧ readRootKey fe mem u₁ idx = k :=
+  ⟨List.mem_range.mp (List.mem_of_find?_eq_some hf),
+    eq_of_beq (List.find?_some (p := fun i => readRootKey fe mem u₁ i == k) hf)⟩
+
 /-- Characterization of `rootMapPrefix fe mem u₁ len k = some idx` under distinctness of active
 keys `< len`. -/
 theorem rootMapPrefix_eq_some_iff {fe : RootForestEnv} {mem : ℕ → ℕ} {u₁ len k idx : ℕ}
     (hinj : ∀ i < len, ∀ j < len,
       readRootKey fe mem u₁ i = readRootKey fe mem u₁ j → i = j) :
     rootMapPrefix fe mem u₁ len k = some idx ↔ idx < len ∧ readRootKey fe mem u₁ idx = k := by
-  refine ⟨fun hf => ⟨List.mem_range.mp (List.mem_of_find?_eq_some hf),
-      eq_of_beq (List.find?_some (p := fun i => readRootKey fe mem u₁ i == k) hf)⟩,
-    fun ⟨hidx, hk⟩ => ?_⟩
+  refine ⟨of_rootMapPrefix_eq_some, fun ⟨hidx, hk⟩ => ?_⟩
   rcases hf : rootMapPrefix fe mem u₁ len k with _ | j
   · exact absurd (beq_iff_eq.mpr hk) (List.find?_eq_none.mp hf idx (List.mem_range.mpr hidx))
-  · exact congrArg some <| hinj j (List.mem_range.mp (List.mem_of_find?_eq_some hf)) idx hidx <|
-      (eq_of_beq (List.find?_some (p := fun i => readRootKey fe mem u₁ i == k) hf)).trans hk.symm
+  · obtain ⟨hj, hkj⟩ := of_rootMapPrefix_eq_some hf
+    exact congrArg some (hinj j hj idx hidx (hkj.trans hk.symm))
 
 private theorem mem_dom_iff_isSome_rootMapOf {U V n R p_min q_min p_max q_max : ℕ}
     {h : ValidRegime U V n R p_min q_min p_max q_max} {fe : RootForestEnv} {vals : ℕ → ℕ → ℕ}
@@ -499,7 +512,9 @@ theorem clientResult_mkRootPoolEnvGenProg (fe : RootForestEnv) (s : Memory.State
 private def rootQuotSlotOffProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog ℕ
   | (fe, (u₁, idx)) => pure (rootQuotSlotOff fe u₁ idx)
 
-private def readRootQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog ℕ
+/-- Non-exposed parameter-free reader returning `readRootQuot fe mem u₁ idx` for dense local slot
+`(u₁, idx)` (`cost ≤ 2`). -/
+def readRootQuotGenProg : RootForestEnv × (ℕ × ℕ) → Memory.Prog ℕ
   | (fe, (u₁, idx)) => do
     let pos ← rootQuotSlotOffProg (fe, (u₁, idx))
     readBitsAtGenProg ⟨fe.streamBase, pos, fe.quot1Bits, fe.w⟩
@@ -549,7 +564,8 @@ private theorem realizes_rootQuotSlotOff :
       rootHdrBits, Fits] at *
     omega
 
-private theorem realizes_readRootQuotGen :
+/-- Uniform `Realizes .exact` certificate (`work = 0`) for `readRootQuotGenProg`. -/
+theorem realizes_readRootQuotGen :
     Realizes .exact readRootQuotGenProg encode encode RootLocalSlotPre (fun _ _ => 0) := by
   realize [realizes_rootQuotSlotOff, realizes_readBitsAtGen]
   · exact h
@@ -557,6 +573,25 @@ private theorem realizes_readRootQuotGen :
     exact ⟨t, hv.w_eq.symm, Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge, hv.quot1Bits_le,
       Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (rootQuotSlotOff_lt_totalBits hv hu hidx).1,
       hv.frontier_le⟩
+
+/-- Exact memory operation count for `readRootQuotGenProg` (`2` memory calls). -/
+theorem memoryCost_readRootQuotGenProg (d : RootForestEnv × (ℕ × ℕ)) (s : Memory.State) :
+    memoryCost (readRootQuotGenProg d) s = 2 := by
+  rcases d with ⟨fe, u₁, idx⟩
+  simp only [readRootQuotGenProg, rootQuotSlotOffProg, pure_bind, memoryCost_readBitsAtGenProg]
+
+/-- Read-only `Memory.FramedTriple` specification (`cost ≤ 2`, `∅` frame) for
+`readRootQuotGenProg`. -/
+theorem readRootQuot_framedTriple {w totalBits V u₁ idx : ℕ} {fe : RootForestEnv}
+    {s : Memory.State} (hv : RootForestEnvValid w totalBits V fe s) (hu : u₁ < fe.numRoots)
+    (hidx : idx < fe.tableCap1) :
+    Memory.FramedTriple w s (readRootQuotGenProg (fe, (u₁, idx))) 2 ∅ fun r t =>
+      r = readRootQuot fe s.mem u₁ idx ∧ t = s := by
+  rcases hv.w_eq with rfl
+  simp only [readRootQuotGenProg, rootQuotSlotOffProg, pure_bind]
+  exact readBitsAtGenProg_framedTriple rfl (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
+    (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) (rootQuotSlotOff_lt_totalBits hv hu hidx).1)
+    hv.frontier_le
 
 private theorem realizes_writeRootQuotGen :
     Realizes .exact writeRootQuotGenProg encode encode WriteRootQuotPre (fun _ _ => 0) := by
@@ -674,12 +709,9 @@ theorem rootQueryGenProg_framedTriple {U V n R p_min q_min p_max q_max w totalBi
   · cases hq
   · obtain ⟨hidx_cnt, _⟩ := (rootMapPrefix_eq_some_iff (hcore.key_inj _ hu)).mp hmap
     obtain ⟨hq_eq, hv_eq⟩ := Prod.mk.inj (Option.some.inj hq)
-    simp only [↓reduceIte, readRootQuotGenProg, rootQuotSlotOffProg, pure_bind]
-    refine (((readBitsAtGenProg_framedTriple rfl
-        (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
-        (Nat.lt_of_le_of_lt (Nat.le_add_right _ _)
-          (rootQuotSlotOff_lt_totalBits hv hu (hidx_cnt.trans_le (rootCount_le_tc hcore hu))).1)
-        hv.frontier_le).mono le_rfl fun _ _ ⟨hq', ht'⟩ => ?_).bind
+    simp only [↓reduceIte]
+    refine (((readRootQuot_framedTriple hv hu
+        (hidx_cnt.trans_le (rootCount_le_tc hcore hu))).mono le_rfl fun _ _ ⟨hq', ht'⟩ => ?_).bind
       (c₁ := 2) (c₂ := 6)).frame_mono (Set.empty_union _).subset
     rw [ht', hq', mkRootPoolEnvGenProg_eq, pure_bind]
     exact (((poolReadVal_framedTriple hv.pool hv.frontier_le hcore.pool hu
@@ -949,122 +981,6 @@ theorem realizes_rootOverwriteGen :
         readBitsAt_writeBitsAt_of_disjoint (Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge)
           (Or.inl ((rootQuotSlotOff_lt_totalBits hv hu htc).2.trans hlo)) s.mem d.2.quot,
       hu, hrc, hv_lt⟩
-
-/-! ## Section 4: Closed Non-Vacuity Witness -/
-
-private theorem witnessRegime2 :
-    ValidRegime (thresholdN 1 2 ^ 2) 2 (thresholdN 1 2) (2 ^ (thresholdLogN 1 2 - 2)) 1 1 2 1 := by
-  have h4 := ValidRegime.four_le_thresholdLogN 1 2
-  have htn := thresholdN_eq 1 2
-  have hlog : thresholdLogN 1 2 ≤ Nat.log 2 (thresholdN 1 2) :=
-    (Nat.le_log_iff_pow_le Nat.one_lt_two (htn ▸ (Nat.two_pow_pos _).ne')).mpr htn.symm.le
-  refine ⟨le_rfl, le_rfl, le_rfl, by decide, le_rfl, by rw [pow_one], ?_,
-    Nat.two_pow_pos _, htn ▸ Nat.pow_le_pow_right Nat.two_pos (by omega), ?_⟩
-  · rw [pow_one, htn]
-    exact Nat.pow_le_pow_right (Nat.two_pow_pos _) (by decide : 2 ≤ 1 + 2)
-  rw [show thresholdN 1 2 ^ 10 = (2 ^ (thresholdLogN 1 2 - 2)) ^ 10 * (2 ^ 2) ^ 10 by
-    rw [htn, ← Nat.mul_pow, ← Nat.pow_add, Nat.sub_add_cancel (by omega)]]
-  exact Nat.mul_le_mul_left _ <| ((by decide : (2 ^ 2) ^ 10 ≤ 2560000).trans
-    ((Nat.le_mul_of_pos_right _ (by decide : 1 ≤ (max 1 1 + 2 + 4) ^ 4)).trans
-      (poly_le_thresholdLogN 1 2))).trans hlog
-
-private theorem zero_rootStorageRep {w totalBits : ℕ} {fe : RootForestEnv} {s : Memory.State}
-    (hv : RootForestEnvValid w totalBits 2 fe s)
-    (hfe : fe = canonicalRootForestEnv witnessRegime2 fe.w fe.streamBase fe.forestBitOff)
-    (hs0 : s.mem = fun _ => 0) :
-    RootStorageRep witnessRegime2 fe
-      (fun _ => StorageTable.empty _ _ ((canonicalSchedule witnessRegime2).quotUniv_pos 1)
-        (canonicalSchedule witnessRegime2).val_pos) s.mem := by
-  have hmem0 : ∀ b o k w', readBitsAt b o k w' s.mem = 0 :=
-    fun _ _ _ _ => hs0 ▸ readBitSlice_zero rfl rfl
-  have hnot0 : ∀ b o k w' x, ¬ x < readBitsAt b o k w' s.mem :=
-    fun _ _ _ _ _ h => Nat.not_lt_zero _ (hmem0 _ _ _ _ ▸ h)
-  have hc0 : rootCountsOf fe s.mem = fun _ => 0 :=
-    funext fun _ => by simp only [rootCountsOf, readRootCount, hmem0, ite_self]
-  have hrm0 : ∀ u k, rootMapOf fe s.mem u k = none := fun _ _ => by
-    simp only [rootMapOf, rootMapPrefix, readRootCount, hmem0, List.range_zero, List.find?_nil]
-  have hpool0 : RootPoolRep 2 (rootPoolEnv fe) (rootCountsOf fe s.mem) (fun _ _ => 0) s.mem := by
-    rw [hc0]
-    exact ⟨by simp only [sum_const_zero, Nat.zero_le],
-      by simp only [readDirField, hmem0, Nat.zero_mul, Nat.add_zero, sum_const_zero],
-      fun _ _ => ⟨Nat.zero_le _, by simp only [readDirField, hmem0, Nat.zero_mul, le_refl],
-        by simpa only [readDirField, hmem0, Nat.zero_mul, Nat.sub_zero, rootPoolEnv] using
-          Nat.mul_pos Nat.two_pos hv.slabSize_ge, fun _ hk => (Nat.not_lt_zero _ hk).elim⟩,
-      fun _ _ _ hj => (hnot0 _ _ _ _ _ hj).elim, fun _ hps => (hnot0 _ _ _ _ _ hps).elim,
-      fun _ _ _ hord => (Nat.not_lt_zero _ (by
-        simpa only [readDirField, hmem0, Nat.zero_mul, Nat.sub_zero] using hord)).elim,
-      fun _ hpt => (hnot0 _ _ _ _ _ hpt).elim⟩
-  exact ⟨fun _ _ => 0, ⟨hfe, hpool0, fun _ _ => by simp only [readRootInsCount, hmem0, Nat.zero_le],
-    fun _ _ _ hi => (hnot0 _ _ _ _ _ hi).elim, fun _ _ _ hi _ _ => (hnot0 _ _ _ _ _ hi).elim,
-    fun _ _ => Or.inl ⟨by simp only [extractBTreeSlice, hmem0], funext (hrm0 _)⟩⟩,
-    fun _ _ => by simp only [StorageTable.query_empty, Option.map_none, hrm0]⟩
-
-private example :
-    ∃ (U V n R p_min q_min p_max q_max w totalBits : ℕ)
-      (hreg : ValidRegime U V n R p_min q_min p_max q_max) (s : Memory.State),
-      1 < V ∧
-      let fe := canonicalRootForestEnv hreg w 0 0
-      let tbl : Fin ((canonicalSchedule hreg).numNodes 1) →
-          StorageTable ((canonicalSchedule hreg).idBits 1) ((canonicalSchedule hreg).tableCap 1)
-            ((canonicalSchedule hreg).quotUniv 1) (canonicalSchedule hreg).valBound :=
-        fun _ => StorageTable.empty _ _ ((canonicalSchedule hreg).quotUniv_pos 1)
-          (canonicalSchedule hreg).val_pos
-      let u0 : Fin ((canonicalSchedule hreg).numNodes 1) :=
-        ⟨0, (canonicalSchedule hreg).numNodes_pos 1⟩
-      let k0 : Fin (2 ^ (canonicalSchedule hreg).idBits 1) := ⟨0, Nat.two_pow_pos _⟩
-      RootStorageRep hreg fe tbl s.mem ∧
-      readRootCount fe s.mem 0 = (tbl u0).tableMeta.dom.card ∧
-      Memory.FramedTriple w s (rootQueryGenProg (fe, (u0.val, k0.val))) 270 ∅
-        (fun res t => t = s ∧ res = ⟨0, 0, 0⟩) ∧
-      Memory.FramedTriple w s
-        (rootOverwriteGenProg (fe, ⟨u0.val, k0.val, 0, 0⟩)) 274
-        (Set.Ico fe.streamBase (fe.streamBase + packedWords totalBits 1 w)) (fun _ t =>
-          Memory.WellFormed w t ∧ t.frontier = s.frontier ∧
-          rootForestPot fe t.mem = rootForestPot fe s.mem ∧
-          RootStorageRep hreg fe tbl t.mem) := by
-  set totalBits := rootForestBits (canonicalRootForestEnv witnessRegime2 0 0 0) + 1
-  set w := max (2 * thresholdLogN 1 2) (Nat.clog 2 totalBits + 2)
-  let s : Memory.State := { mem := fun _ => 0, frontier := packedWords totalBits 1 w }
-  have hv := canonicalRootForestEnv_valid witnessRegime2 (totalBits := totalBits) (streamBase := 0)
-    (forestBitOff := 0) (s := s)
-    (by rw [thresholdN_eq 1 2, ← Nat.pow_mul, mul_comm]
-        exact Nat.pow_le_pow_right Nat.two_pos (le_max_left _ _))
-    (Nat.pow_le_pow_right Nat.two_pos
-      (le_trans (by decide : 1 ≤ 2) ((Nat.le_add_left 2 _).trans (le_max_right _ _))))
-    (Nat.zero_add _ ▸ Nat.lt_succ_self _)
-    ((Nat.le_pow_clog Nat.one_lt_two totalBits).trans
-      (Nat.pow_le_pow_right Nat.two_pos (le_trans (Nat.le_add_right _ 2) (le_max_right _ _))))
-    (Nat.zero_add _).le
-  have hw_pos : 0 < w := Nat.lt_of_lt_of_le (by decide : 0 < 96) hv.w_ge
-  have h2 : 2 ^ Nat.clog 2 totalBits * 4 ≤ 2 ^ w :=
-    Nat.pow_add 2 _ 2 ▸ Nat.pow_le_pow_right Nat.two_pos (le_max_right _ _)
-  have hwf : Memory.WellFormed w s := by
-    have hdiv : (totalBits * 1 + w - 1) / w ≤ totalBits := Nat.lt_succ_iff.mp <|
-      Nat.div_lt_of_lt_mul <| Nat.lt_of_lt_of_le (Nat.sub_lt (Nat.add_pos_right _ hw_pos)
-        Nat.one_pos) (le_of_eq_of_le (congrArg (· + w) (Nat.mul_one totalBits))
-          (Nat.mul_succ w totalBits ▸
-            Nat.add_le_add_right (Nat.le_mul_of_pos_left totalBits hw_pos) w))
-    have h1 := Nat.le_pow_clog Nat.one_lt_two totalBits
-    have : 1 ≤ 2 ^ Nat.clog 2 totalBits := Nat.two_pow_pos _
-    refine ⟨?_, fun _ => Nat.two_pow_pos _⟩
-    dsimp only [s, packedWords, Fits]
-    omega
-  have hrep := zero_rootStorageRep hv rfl rfl
-  let u0 : Fin ((canonicalSchedule witnessRegime2).numNodes 1) :=
-    ⟨0, (canonicalSchedule witnessRegime2).numNodes_pos 1⟩
-  let k0 : Fin (2 ^ (canonicalSchedule witnessRegime2).idBits 1) := ⟨0, Nat.two_pow_pos _⟩
-  let qv : Fin ((canonicalSchedule witnessRegime2).quotUniv 1) ×
-      Fin (canonicalSchedule witnessRegime2).valBound :=
-    (⟨0, (canonicalSchedule witnessRegime2).quotUniv_pos 1⟩,
-      ⟨0, (canonicalSchedule_valBound witnessRegime2).symm ▸ Nat.two_pos⟩)
-  exact ⟨_, _, _, _, _, _, _, _, w, totalBits, witnessRegime2, s, by decide, hrep,
-    hrep.count_eq_card_dom u0,
-    (rootQueryGenProg_framedTriple hv hrep u0 k0).mono le_rfl fun _ _ ⟨ht, hres⟩ =>
-      ⟨ht, by simpa only [StorageTable.query_empty] using hres⟩,
-    (rootOverwriteGenProg_framedTriple hv hwf hrep u0 k0 qv).mono le_rfl
-      fun _ _ ⟨hwf', hfr', hpot', hrep', _⟩ => ⟨hwf', hfr', hpot', by
-        simpa only [StorageTable.dom_empty, notMem_empty, dite_false,
-          Function.update_eq_self] using hrep'⟩⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage
 
