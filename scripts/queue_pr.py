@@ -65,8 +65,8 @@ without these lines. The `Proofs:` answers along that way must also name every p
 `proof_lengths.long_proofs` lists for the PR (read over REST at its merge base and head), unless the
 verdict with `Scope: whole` was posted before `PROOFS_NAMED_SINCE`.
 Free-text holds cannot be parsed: posts since the approval (outside fenced code blocks, inline
-code spans, structured records, verdict headers, and review-record fields) that use explicit
-hold, wait, or do-not-merge wording are listed as an advisory.
+code spans, structured records, and verdict headers) that use explicit hold, wait, or do-not-merge
+wording are listed as an advisory.
 
 It also refuses while the merge queue is frozen for another landing: an open pull request or
 issue labelled `queue-freeze` with a `FREEZE` line in force (`scripts/queue_freeze.py`), unless
@@ -90,7 +90,7 @@ running, 2 on a `gh` error. Requires an authenticated `gh` with write access to 
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 import contextlib
 import datetime
 import io
@@ -546,6 +546,34 @@ IGNORED_SHOWN = 10  # how many ignored records the advisory prints, newest last
 _QUEUE_VERB = r"(?:en)?queu(?:e|e?ing)"
 _MERGE_VERB = r"(?:auto[- ]?|squash[- ]?(?:and[- ]?)?)?merg(?:e|ing)"
 _ACTION_VERB = rf"(?:{_MERGE_VERB}|{_QUEUE_VERB}|land(?:ing)?)"
+_PR_REF = r"(?:[Pp][Rr]\s+)?#\d+"
+_NAMED_PR = r"(?:(?:the|an?)\s+)?(?:lower|other|upstream|dependency)\s+PR\b"
+_INLINE_CHECK_NAME = r"(?:[A-Za-z][A-Za-z0-9]*-)+checks?"
+_INLINE_HOLD_TARGET = re.compile(
+    rf"(?:{_INLINE_CHECK_NAME}|{_PR_REF}|@[A-Za-z0-9_.-]+(?:\[bot\])?|CI)"
+)
+_CHECK_TARGET = (
+    rf"(?:CI\b|{_INLINE_CHECK_NAME}\b|"
+    r"(?:(?:the|an?)\s+)?(?:primary[- ]?)?source\s+checks?\b|"
+    r"(?:(?:the|an?)\s+)?clean\s+run\b|"
+    r"(?:the|an?)\s+checks?\b|checks\b)"
+)
+_REVIEW_OR_ACTOR = (
+    r"(?:@[A-Za-z0-9_.-]+(?:\[bot\])?|"
+    r"(?:(?:the|an?)\s+)?(?:(?:human|further|maintainer|second)\s+)?review\b|"
+    r"my\s+review\b|"
+    r"(?:(?:the|an?)\s+)?(?:maintainer|author|approval|sign[- ]?off|restack|confirmation)\b|"
+    r"(?:(?:the|an?)\s+)?fix(?:es)?\b)"
+)
+_UNTIL_TARGET = (
+    rf"(?:{_PR_REF}\b|{_NAMED_PR}|{_CHECK_TARGET}|{_REVIEW_OR_ACTOR}|"
+    r"human\b|merg|(?:en)?queu|land|tomorrow\b|next\b|further\b)"
+)
+_LIST_BULLET_PREFIX = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
+_EMPHASIS_STAR = re.compile(r"\*+")
+_EMPHASIS_UNDER = re.compile(r"_+")
+_EMPHASIS_UNDER_OPEN_LEFT = frozenset(" \t\r\n([{\"'“‘")
+_EMPHASIS_UNDER_CLOSE_RIGHT = frozenset(" \t\r\n)]}\"'”’.,:;!?—–-")
 LEGACY_HOLD_PATTERNS = (
     # Uppercase HOLD marker (excluding HOLD-RELEASED), e.g. malformed `HOLD owner=...` or `HOLD: ...`.
     re.compile(r"\bHOLD\b(?!-RELEASED\b)"),
@@ -566,7 +594,8 @@ LEGACY_HOLD_PATTERNS = (
     # `hold`/`holding`/`held` with explicit PR/merge/queue/deferral context (excludes bare verbs,
     # `hold on`, capacity phrases like `disk space to hold`, and `Holding your PR's naming to ...`).
     re.compile(
-        r"\b(?:hold(?:ing)?|held)\s+(?:off|back)\b"
+        r"(?:^\s*|(?<=[.!?;:])\s*)(?:please\s+)?hold(?:\s*[:—–]|\s+--?(?=\s|$))"
+        r"|\b(?:hold(?:ing)?|held)\s+(?:off|back)\b"
         r"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|the)\s+(?:PR|pull\s+request)|PR(?:\s+#\d+)?)"
         r"(?!['’]s\b)\b"
         rf"|\b(?:hold(?:ing)?|held)\s+(?:the\s+)?(?:{_ACTION_VERB}|queue)\b"
@@ -574,16 +603,14 @@ LEGACY_HOLD_PATTERNS = (
         rf"(?:{_ACTION_VERB}|the\s+queue)\b"
         rf"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?before\s+{_ACTION_VERB}\b"
         r"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?pending\b"
-        r"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?until\s+"
-        r"(?:#\d+|CI\b|ci-checks\b|lean-checks\b|review\b|human\b|maintainer\b|"
-        r"@[A-Za-z0-9_.-]+(?:\[bot\])?|author\b|approval\b|merg|(?:en)?queu|land|"
-        r"tomorrow\b|next\b|further\b)"
-        r"|^\s*(?:please\s+)?hold(?:ing)?\s+(?:(?:this|that|it)\s+)?until\b"
+        rf"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?until\s+{_UNTIL_TARGET}"
+        r"|(?:^\s*|(?<=[.!?;:])\s*)(?:please\s+)?hold(?:ing)?\s+(?:(?:this|that|it)\s+)?until\b"
         r"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?for\s+"
-        r"(?:#\d+|CI\b|ci-checks\b|lean-checks\b|(?:an?\s+)?human\s+review\b|review\b|"
-        r"maintainer\b|@[A-Za-z0-9_.-]+(?:\[bot\])?|author\b|now\b|a\s+fix\b)"
-        r"|(?:^\s*|(?<=[.!?;])\s*)please\s+hold(?:\s+(?:this|that|it))?"
-        r"(?=[.,!?;:\s]*$|\s+(?:until|pending|before|for|unless)\b)"
+        rf"(?:{_PR_REF}\b|{_NAMED_PR}|{_CHECK_TARGET}|{_REVIEW_OR_ACTOR}|now\b)"
+        r"|\b(?:hold(?:ing)?|held)\s+(?:(?:this|that|it)\s+)?on\s+"
+        rf"(?:{_ACTION_VERB}\b|queue\b|{_PR_REF}\b|{_NAMED_PR}|{_CHECK_TARGET}|{_REVIEW_OR_ACTOR})"
+        r"|(?:^\s*|(?<=[.!?;:])\s*)please\s+hold(?:\s+(?:this|that|it))?"
+        r"(?=[.,!?;:\s]*$|\s+(?:until|pending|before|for|on|unless)\b)"
         r"|^\s*hold\s+(?:this|that)(?:\s+(?:PR|pull\s+request))?[.,!?\s]*$",
         re.IGNORECASE,
     ),
@@ -593,17 +620,10 @@ LEGACY_HOLD_PATTERNS = (
         r"|\b(?:wait(?:s|ing)?|awaiting)\b[^.!?\n]{0,80}\b"
         rf"(?:before\s+{_ACTION_VERB}|to\s+(?:{_ACTION_VERB}|pass))\b"
         r"|\b(?:wait(?:s|ing)?|awaiting)\s+(?:(?:for|on)\s+)?"
-        r"(?:#\d+|(?:the\s+)?(?:lower|other|upstream|dependency)\s+PR\b|PR\s+#\d+|CI\b|"
-        r"ci-checks\b|lean-checks\b|(?:a\s+clean\s+run|checks?)\b|"
-        r"(?:an?\s+)?human\s+review\b|(?:further\s+|maintainer\s+|second\s+|my\s+)?review\b|"
-        r"maintainer\b|@[A-Za-z0-9_.-]+(?:\[bot\])?|sign[- ]?off\b|approval\b|restack\b|"
-        rf"(?:the\s+)?(?:author|queue)\b|(?:a\s+)?fix(?:es)?\b|confirmation\b|me\b|{_ACTION_VERB}\b)"
-        r"|\b(?:wait(?:s|ing)?|awaiting)\s+until\s+"
-        r"(?:#\d+|CI\b|ci-checks\b|lean-checks\b|review\b|human\b|maintainer\b|"
-        r"@[A-Za-z0-9_.-]+(?:\[bot\])?|approval\b|sign[- ]?off\b|"
-        r"the\s+(?:lower|other|upstream|dependency)\s+PR\b|"
-        r"merg|(?:en)?queu|land|tomorrow\b|next\b|further\b)"
-        r"|^\s*(?:please\s+)?wait(?:ing)?\s+until\b"
+        rf"(?:{_PR_REF}\b|{_NAMED_PR}|{_CHECK_TARGET}|{_REVIEW_OR_ACTOR}|"
+        rf"(?:the\s+)?queue\b|me\b|{_ACTION_VERB}\b)"
+        rf"|\b(?:wait(?:s|ing)?|awaiting)\s+until\s+{_UNTIL_TARGET}"
+        r"|(?:^\s*|(?<=[.!?;:])\s*)(?:please\s+)?wait(?:ing)?\s+until\b"
         r"|\bplease\s+wait\b"
         r"|\b(?:needs?|requires?)\s+(?:an?\s+)?human\s+review\b"
         r"|\bhuman\s+review\s+(?:is\s+|was\s+)?(?:required|pending|needed|"
@@ -612,7 +632,8 @@ LEGACY_HOLD_PATTERNS = (
     ),
     # Explicit PR sequencing directives.
     re.compile(
-        r"\b(?:only\s+)?(?:merge|(?:en)?queue|land)\s+(?:only\s+)?(?:after|once|when)\s+#\d+\b",
+        r"\b(?:only\s+)?(?:merge|(?:en)?queue|land)\s+(?:only\s+)?(?:after|once|when)\s+"
+        rf"(?:{_PR_REF}\b|{_NAMED_PR})",
         re.IGNORECASE,
     ),
 )
@@ -620,7 +641,7 @@ _HOLD_CLAUSE_BREAK = re.compile(r"[.;!?—–()]|\b(?:but|however|though|althoug
                                 re.IGNORECASE)
 _NEGATED_HOLD_PREFIX = re.compile(
     r"(?:^|[\s,(])(?:no\s+longer|no\s+need\s+to|need\s+not|no\s+reason\s+to|not|no|never|"
-    r"without|don['’]t|do\s+not|didn['’]t|did\s+not|doesn['’]t|does\s+not|"
+    r"don['’]t|do\s+not|didn['’]t|did\s+not|doesn['’]t|does\s+not|"
     r"shouldn['’]t|should\s+not|wouldn['’]t|would\s+not|isn['’]t|aren['’]t|wasn['’]t|"
     r"weren['’]t|won['’]t|will\s+not|can['’]t|cannot|thanks\s+for)\s*$",
     re.IGNORECASE,
@@ -790,8 +811,12 @@ def _releases(owner: str, by: str, author: str) -> bool:
 
 
 def _strip_inline_code(line: str) -> str:
-    """Replace balanced CommonMark inline backtick code spans in `line` with `" \\x00 "` so adjacent
-    words separated by code cannot fuse into a hold phrase (e.g. ``on `x` hold``)."""
+    """Replace balanced CommonMark inline backtick code spans in `line` in linear time.
+
+    Target-like spans (`ci-checks`, `#123`, `PR #123`, `@handle`, `CI`) are unwrapped with
+    surrounding spaces (`" <target> "`) so `Wait for \\`ci-checks\\`` stays detectable without fusing
+    neighbors; all other spans become `" \\x00 "` so quoted hold examples and word-fusion
+    (e.g. ``on `x` hold``) stay suppressed."""
     runs: list[tuple[int, int]] = []
     by_len: dict[int, list[int]] = {}
     i, n = 0, len(line)
@@ -823,13 +848,44 @@ def _strip_inline_code(line: str) -> str:
             close_idx = positions[cur]
             close_pos, _ = runs[close_idx]
             out.append(line[text_pos:start])
-            out.append(" \x00 ")
+            inner = line[start + width:close_pos].strip()
+            out.append(f" {inner} " if _INLINE_HOLD_TARGET.fullmatch(inner) else " \x00 ")
             text_pos = close_pos + width
             run_idx = close_idx + 1
         else:
             run_idx += 1
     out.append(line[text_pos:])
     return "".join(out)
+
+
+def _strip_emphasis(line: str) -> str:
+    """Strip Markdown `*`/`_` emphasis markers around words in linear time without touching
+    intraword underscores (e.g. `@user_name`) or whitespace-isolated operators."""
+    def strip_stars(text: str) -> str:
+        end = len(text)
+
+        def repl(match: re.Match[str]) -> str:
+            s, e = match.start(), match.end()
+            left = s > 0 and not text[s - 1].isspace()
+            right = e < end and not text[e].isspace()
+            return "" if (left or right) else match.group(0)
+
+        return _EMPHASIS_STAR.sub(repl, text)
+
+    def strip_unders(text: str) -> str:
+        end = len(text)
+
+        def repl(match: re.Match[str]) -> str:
+            s, e = match.start(), match.end()
+            opening = ((s == 0 or text[s - 1] in _EMPHASIS_UNDER_OPEN_LEFT)
+                       and e < end and not text[e].isspace())
+            closing = (s > 0 and not text[s - 1].isspace()
+                       and (e == end or text[e] in _EMPHASIS_UNDER_CLOSE_RIGHT))
+            return "" if (opening or closing) else match.group(0)
+
+        return _EMPHASIS_UNDER.sub(repl, text)
+
+    return strip_unders(strip_stars(line))
 
 
 def _is_negated_hold_match(text: str, start: int) -> bool:
@@ -849,6 +905,10 @@ def _is_free_text_hold(line: str, *, strip_verdict_prefix: bool = False) -> bool
         if verdict := VERDICT_LINE.match(trimmed):
             candidate = trimmed[verdict.end():]
     cleaned = _strip_inline_code(candidate)
+    if not cleaned.strip(" \t\x00"):
+        return False
+    cleaned = _LIST_BULLET_PREFIX.sub("", cleaned, count=1)
+    cleaned = _strip_emphasis(cleaned)
     if not cleaned.strip(" \t\x00"):
         return False
     return any(
@@ -907,8 +967,8 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     reason (or any non-empty `Supersedes: <reason>` when unlabelled). A verdict names its reviewer
     by ` by <id>` on its line or, for ending a claim, anywhere in its post. Free-text holds cannot
     be parsed: posts since the newest approval at `sha` (else since `since`) whose unfenced lines
-    outside structured records, verdict headers, inline code spans, and review-record fields use
-    explicit hold, wait, or do-not-merge wording are listed as advisories.
+    outside structured records, verdict headers, and inline code spans use explicit hold, wait, or
+    do-not-merge wording are listed as advisories.
 
     Records and verdicts count only in posts from write-access accounts or allowlisted review bots
     (`ReviewPost.writer`); `ignored_records` lists the others. The maintainer's hold is released
@@ -961,20 +1021,18 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
     advisories: list[str] = []
     for index, post in enumerate(posts):
         unfenced = _unfenced_lines(post.body)
-        record_lines = {line_idx for line_idx, *_ in _iter_record_field_lines(unfenced)}
+        has_verdict = _verdict(post) is not None
         saw_non_empty = False
         free_text = []
         for number, raw in enumerate(unfenced):
             stripped = raw.strip()
-            is_first_non_empty = False
+            is_verdict_line = False
             if stripped and not saw_non_empty:
                 saw_non_empty = True
-                is_first_non_empty = True
+                is_verdict_line = has_verdict
             record = _record(raw)
             if record is None:
-                if number not in record_lines and _is_free_text_hold(
-                    raw, strip_verdict_prefix=is_first_non_empty
-                ):
+                if _is_free_text_hold(raw, strip_verdict_prefix=is_verdict_line):
                     free_text.append(stripped)
                 continue
             kind, match = record
@@ -1074,18 +1132,22 @@ RECORD_SECTION_BREAK = re.compile(r" {0,3}(?:#{1,6}(?:[ \t]|$)|([-*_])(?:[ \t]*\
 LIST_ITEM_INDENT = re.compile(r"([ \t]*)(?:[-*+][ \t]+|\d+\.[ \t]+)")
 
 
-def _iter_record_field_lines(lines: list[str]) -> Iterator[tuple[int, str, str, bool]]:
-    """Yield `(index, label, text, is_header)` for each line inside a `RECORD_LABEL_LINE` field,
-    up to the next label or section boundary (blank line, heading, horizontal rule, record control
-    line, or sibling list item)."""
-    current: str | None = None
+def _record_fields(body: str) -> dict[str, str]:
+    """The text after each record label in `body`, up to the next label or section boundary
+    (blank line, heading, horizontal rule, record control line, or sibling list item); the first
+    of each label wins."""
+    fields: dict[str, str] = {}
+    current = None
     bullet_indent: int | None = None
-    for index, line in enumerate(lines):
+    for line in _unfenced_lines(body):
         if match := RECORD_LABEL_LINE.match(line):
-            current = match[1]
-            item = LIST_ITEM_INDENT.match(line)
-            bullet_indent = len(item[1].expandtabs(4)) if item else None
-            yield index, current, match[2].strip(), True
+            current = match[1] if match[1] not in fields else None
+            if current is not None:
+                fields[current] = match[2].strip()
+                item = LIST_ITEM_INDENT.match(line)
+                bullet_indent = len(item[1].expandtabs(4)) if item else None
+            else:
+                bullet_indent = None
         elif current is not None and current != "Scope":
             if (not line.strip() or RECORD_SECTION_BREAK.match(line)
                     or _record(line) is not None or SUPERSEDES_LINE.match(line)):
@@ -1097,24 +1159,7 @@ def _iter_record_field_lines(lines: list[str]) -> Iterator[tuple[int, str, str, 
                 current = None
                 bullet_indent = None
             else:
-                yield index, current, line.strip(), False
-
-
-def _record_fields(body: str) -> dict[str, str]:
-    """The text after each record label in `body`, up to the next label or section boundary
-    (blank line, heading, horizontal rule, record control line, or sibling list item); the first
-    of each label wins."""
-    fields: dict[str, str] = {}
-    active: str | None = None
-    for _, label, text, is_header in _iter_record_field_lines(_unfenced_lines(body)):
-        if is_header:
-            if label not in fields:
-                fields[label] = text
-                active = label
-            else:
-                active = None
-        elif active == label:
-            fields[label] = f"{fields[label]} {text}".strip()
+                fields[current] = f"{fields[current]} {line.strip()}".strip()
     return fields
 
 
