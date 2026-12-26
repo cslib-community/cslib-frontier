@@ -7,16 +7,18 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.PAKE.CPace.Framing
 import CslibFrontier.Crypto.Protocols.PAKE.PQPAKE.Spec
+import CslibFrontier.Crypto.Protocols.PAKE.WPA3SAE.Protocol
 
 /-!
-# Adversarial edge-case vectors: CPace framing, RFC 9497 OPRF wire format, and PQ-PAKE
+# Adversarial edge-case vectors: CPace framing, RFC 9497 OPRF wire format, PQ-PAKE, and WPA3 SAE
 
 Kernel-checked adversarial edge-case theorems for `CPace` framing, RFC 9497 OPRF/VOPRF/POPRF wire
-transcripts, and CFRG PQ-PAKE (`PublicContext`, `RegistrationMsg`, `xorBytes`, `oquakeFinish`),
+transcripts, CFRG PQ-PAKE (`PublicContext`, `RegistrationMsg`, `xorBytes`, `oquakeFinish`), and
+WPA3 SAE / Dragonfly RFC 7664 §3.3 commit randomness and `StagePAKE` validation,
 covering non-duplicated cases beyond `CPace/{Framing,Spec}.lean`, `RFC9497/WireFormat.lean`,
-`PQPAKE/{Encoding,Spec}.lean`, and `Vectors/ProtocolsAndWire.lean`:
+`PQPAKE/{Encoding,Spec}.lean`, `WPA3SAE/{Dragonfly,Protocol,Security}.lean`, and
+`Vectors/ProtocolsAndWire.lean`:
 
 * CPace 3-to-4-byte LEB128 rollover (`2 ^ 21 - 1` vs. `2 ^ 21`) and truncated 3-byte continuation,
   `lvCat` concatenation-collision and arity separation, `transcriptIR` role-swap asymmetry vs.
@@ -28,6 +30,10 @@ covering non-duplicated cases beyond `CPace/{Framing,Spec}.lean`, `RFC9497/WireF
 * PQ-PAKE `decodePublicContext` / `decodeRegistration` truncation and trailing-byte rejections,
   `encodePublicContext` concatenation-collision separation, `xorBytes` mismatched-length zip
   truncation, and `oquakeFinish` silent `fallbackKey` fallback on `decaps = none`.
+* WPA3 SAE small-prime RFC 7664 §3.3 secret-emptiness boundary (`q = 2, 3` empty vs. `q = 5` card
+  `4`), `processCommitRfc` rejection of `scalar ∈ {0, 1}`, identity elements, reflection, and
+  mismatching-password `K = 0` cancellation, and `wpa3SaeStagePAKE` elimination of password-free
+  `K = 0` session keys and `rand = 0` passive offline dictionary oracles.
 -/
 
 -- This test module exercises exported protocol-framing APIs and exports no test fixtures.
@@ -35,10 +41,11 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.AdversarialVectors.PAKEAndFraming
 
-open Cslib.Crypto
+open Cslib Cslib.Crypto Cslib.Probability
 open Cslib.Crypto.Protocols.PAKE.CPace
 open Cslib.Crypto.Protocols.OPRF.RFC9497.Wire
 open Cslib.Crypto.Protocols.PAKE.PQPAKE
+open Cslib.Crypto.Protocols.PAKE.WPA3SAE
 
 /-! ### CPace LEB128 3-to-4-byte rollover, `lvCat`, transcripts, and `generatorString` -/
 
@@ -240,6 +247,165 @@ theorem pqpake_oquakeFinish_decapsNone_fallback :
         (oquakeFinish toyOquakeCfg st badCt fallback).map (·.key)) =
         some fallback ∧
       run.map (·.2.key) ≠ some fallback := by
+  decide +kernel
+
+/-! ### WPA3 SAE RFC 7664 §3.3 commit-secret boundary, `processCommitRfc`, and `wpa3SaeStagePAKE` -/
+
+private instance : Fact (Nat.Prime 2) := ⟨by decide⟩
+private instance : Fact (Nat.Prime 3) := ⟨by decide⟩
+private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
+
+/-- Minimal prime-order `ZMod 5` Dragonfly group mapping the leading password byte to `ZMod 5`. -/
+private def toyDragonflyZ5 : DragonflyParams 5 (ZMod 5) where
+  encode x := [⟨x.val, (ZMod.val_lt x).trans (by decide)⟩]
+  encodeShared x := [⟨x.val, (ZMod.val_lt x).trans (by decide)⟩]
+  decode
+    | [b] => if b.val < 5 then some (b.val : ZMod 5) else none
+    | _ => none
+  decode_encode x := by simp [ZMod.val_lt x]
+  hashPWE _ pw := match pw with | b :: _ => (b.val : ZMod 5) | [] => 1
+  hashToPT _ pw _ := match pw with | b :: _ => (b.val : ZMod 5) | [] => 1
+  deriveMacScalar _ := 1
+
+/-- Key schedule distinguishing nonzero shared secrets (`true`) from the neutral element `0`
+(`false`), with an injective 1-bit confirm tag sensitive to the shared secret and role tag. -/
+private def toySaeKs : SAEKeySchedule 1 1 1 1 where
+  kdfSAE shared _ := (fun _ => shared != [(0 : Byte)], fun _ => shared != [(0 : Byte)])
+  kdfSAEPK shared _ :=
+    (fun _ => shared != [(0 : Byte)], fun _ => shared != [(0 : Byte)], fun _ => false)
+  confirmMac kck msg := fun i => xor (kck i) (decide (msg.length % 2 = 1))
+
+/-- Sharp small-prime boundary for `RfcCommitSecrets`: primes `q = 2` and `q = 3` admit zero valid
+RFC 7664 §3.3 commit-secret pairs, whereas `q = 5` admits exactly `4` (`(2, 2)`, `(3, 4)`, `(4, 3)`,
+`(4, 4)`). -/
+theorem wpa3sae_rfcCommitSecrets_smallPrime_boundary :
+    ¬ Nonempty (RfcCommitSecrets 2) ∧
+      ¬ Nonempty (RfcCommitSecrets 3) ∧
+      Nonempty (RfcCommitSecrets 5) ∧
+      Fintype.card (RfcCommitSecrets 5) = 4 := by
+  refine ⟨?_, ?_, (nonempty_rfcCommitSecrets_iff (q := 5)).mpr (by decide), ?_⟩
+  · rw [nonempty_rfcCommitSecrets_iff (q := 2)]
+    decide
+  · rw [nonempty_rfcCommitSecrets_iff (q := 3)]
+    decide
+  · rw [Fintype.card_congr RfcCommitSecrets.equivSubtype]
+    decide
+
+/-- `processCommitRfc` accepts distinct RFC 7664 §3.3 commits (agreeing with `processCommitWire`),
+rejects `scalar = 0`, `scalar = 1` (even when `processCommitGroup` returns `some`), `element = 0`,
+and reflection, and rejects mismatching-password commits whose derived shared element cancels to `0`
+(`pweSTA = 1`, `pweAP = 3`, `secB = (3, 4)`). -/
+theorem wpa3sae_processCommitRfc_accepts_valid_and_rejects_degenerate :
+    let secA : RfcCommitSecrets 5 := ⟨2, 2, by decide⟩
+    let secB : RfcCommitSecrets 5 := ⟨3, 4, by decide⟩
+    let msgB := commitRfc (1 : ZMod 5) secB
+    processCommitRfc (1 : ZMod 5) secA.toCommitSecrets msgB = some 1 ∧
+      processCommitWire toyDragonflyZ5 (1 : ZMod 5) secA.toCommitSecrets
+        ⟨msgB.scalar.val, toyDragonflyZ5.encode msgB.element⟩ = some [0x01] ∧
+      processCommitRfc (1 : ZMod 5) secA.toCommitSecrets (commit (1 : ZMod 5) secA.toCommitSecrets)
+        = none ∧
+      processCommitRfc (1 : ZMod 5) secA.toCommitSecrets ⟨0, 2⟩ = none ∧
+      processCommitRfc (1 : ZMod 5) secA.toCommitSecrets ⟨1, 2⟩ = none ∧
+      processCommitGroup (1 : ZMod 5) secA.toCommitSecrets ⟨1, 2⟩ = some 1 ∧
+      processCommitRfc (1 : ZMod 5) secA.toCommitSecrets ⟨2, 0⟩ = none ∧
+      commitRfc (3 : ZMod 5) secB ≠ commit (1 : ZMod 5) secA.toCommitSecrets ∧
+      processCommitRfc (1 : ZMod 5) secA.toCommitSecrets (commitRfc (3 : ZMod 5) secB) = none := by
+  intro secA secB msgB
+  have hacc : processCommitRfc (1 : ZMod 5) secA.toCommitSecrets msgB = some 1 := by decide
+  exact ⟨hacc, processCommitWire_of_processCommitRfc_eq_some toyDragonflyZ5 1 _ hacc,
+    processCommitRfc_reflection_none 1 _, processCommitRfc_zero_scalar 1 _ 2,
+    processCommitRfc_one_scalar 1 _ 2, by decide, processCommitRfc_zero_element 1 _ 2,
+    by decide, by decide⟩
+
+/-- On the `ZMod 5` H2E `.saev3` instance (`pw = [0x01]`), `wpa3SaeStagePAKE` satisfies
+`StagePAKE.Correct`, matches `passiveCommitRfcLaw`, never satisfies the `rand = 0` passive offline
+dictionary equation `element + scalar • pwe = 0`, never outputs the password-free `K = 0` key as an
+accepted `some pmk`, and aborts to `none` on every reflected commit pair. -/
+theorem wpa3sae_stagePAKE_zmod5_blocks_zeroRand_keyCollapse_and_dictOracle :
+    let stage := wpa3SaeStagePAKE toyDragonflyZ5 toySaeKs .saev3 .hashToElement (by decide)
+      [0x53] [] [0x01] [0x02]
+    let pw : List Byte := [0x01]
+    let pwe := derivePWE toyDragonflyZ5 .hashToElement [0x53] pw [] [0x01] [0x02]
+    let ctxPubSTA : SAESessionCtx := ⟨[0x53], [], [], [0x01], [0x02], .sta⟩
+    let passiveZeroKey (tr : WPA3SAEStageTranscript 5 1 (ZMod 5)) : BitString 1 :=
+      (saeDeriveKeys toyDragonflyZ5 toySaeKs .saev3 false ctxPubSTA tr.staCommit tr.apCommit 0).pmk
+    stage.Correct ∧
+      (ProbComp.eval (stage.execute pw pw)).map
+        (fun out => (out.clientTranscript.staCommit, out.clientTranscript.apCommit)) =
+        passiveCommitRfcLaw 5 (by decide) pwe ∧
+      ∀ out ∈ (ProbComp.eval (stage.execute pw pw)).support,
+        1 < out.clientTranscript.staCommit.scalar.val ∧
+        out.clientTranscript.staCommit.element ≠ 0 ∧
+        out.clientTranscript.staCommit.element + out.clientTranscript.staCommit.scalar • pwe ≠ 0 ∧
+        out.clientKey ≠ some (passiveZeroKey out.clientTranscript) ∧
+        (out.clientTranscript.staCommit = out.clientTranscript.apCommit →
+          out.clientKey = none ∧ out.serverKey = none) := by
+  intro stage pw pwe ctxPubSTA passiveZeroKey
+  have hpwe : pwe ≠ 0 := by decide
+  refine ⟨wpa3SaeStagePAKE_correct toyDragonflyZ5 toySaeKs .saev3 .hashToElement (by decide)
+      [0x53] [] [0x01] [0x02],
+    wpa3SaeStagePAKE_commits_eq_passiveCommitRfcLaw toyDragonflyZ5 toySaeKs .saev3 .hashToElement
+      (by decide) [0x53] [] [0x01] [0x02] pw, fun out hmem => ?_⟩
+  obtain ⟨hscaA, _, hA, _⟩ := wpa3SaeStagePAKE_commit_valid toyDragonflyZ5 toySaeKs .saev3
+    .hashToElement (by decide) [0x53] [] [0x01] [0x02] pw pw hmem
+  obtain ⟨helemA, hrecA⟩ := hA hpwe
+  refine ⟨hscaA, helemA, hrecA, fun hzero => ?_, fun href => ?_⟩
+  · obtain ⟨_, _, trFull, kSTA, _, _, _, hkSTA, _, _, _, _, hc, _⟩ :=
+      wpa3SaeStagePAKE_accepted_sound toyDragonflyZ5 toySaeKs .saev3 .hashToElement (by decide)
+        [0x53] [] [0x01] [0x02] pw pw hmem (Or.inl hzero)
+    have hpmk := (hc hzero).1
+    have htrue : (saeDeriveKeys toyDragonflyZ5 toySaeKs .saev3 false ⟨[0x53], pw, [], [0x01],
+        [0x02], .sta⟩ trFull.staCommit trFull.apCommit kSTA).pmk 0 = true := by
+      fin_cases kSTA
+      · exact absurd rfl hkSTA
+      all_goals rfl
+    have hfalse : (passiveZeroKey out.clientTranscript) 0 = false := rfl
+    exact Bool.false_ne_true (hfalse.symm.trans ((congrFun hpmk 0).trans htrue))
+  · have hck0 : out.clientKey = none := by
+      cases hck : out.clientKey with
+      | none => rfl
+      | some pmk =>
+        obtain ⟨_, _, trFull, _, _, htr, hne, _⟩ :=
+          wpa3SaeStagePAKE_accepted_sound toyDragonflyZ5 toySaeKs .saev3 .hashToElement (by decide)
+            [0x53] [] [0x01] [0x02] pw pw hmem (Or.inl hck)
+        cases hca : out.clientTranscript.staConfirm with
+        | none => simp [WPA3SAEStageTranscript.toTranscript?, hca] at htr
+        | some cA =>
+          cases hcb : out.clientTranscript.apConfirm with
+          | none => simp [WPA3SAEStageTranscript.toTranscript?, hca, hcb] at htr
+          | some cB =>
+            simp only [WPA3SAEStageTranscript.toTranscript?, hca, hcb, Option.some.injEq] at htr
+            subst htr
+            exact absurd href hne
+    have hcorr := (wpa3SaeStagePAKE_correct toyDragonflyZ5 toySaeKs .saev3 .hashToElement
+      (by decide) [0x53] [] [0x01] [0x02] pw out hmem).2
+    exact ⟨hck0, hcorr.symm.trans hck0⟩
+
+/-- Concrete `wpa3SaeRunSession` acceptance and abort counts over `ZMod 5`: on matching `pw =
+[0x01]`, distinct secrets `(2, 2)` vs. `(3, 4)` accept with `some (fun _ => true)` while reflected
+`(2, 2)` vs. `(2, 2)` aborts both peers to `none`; on mismatching `(pw = [0x01], pw3 = [0x03])` at
+`(3, 4)` vs. `(3, 4)`, STA aborts at commit (`staConfirm = none`) while AP emits `apConfirm ≠ none`
+and then aborts to `serverKey = none` for lack of STA confirm. -/
+theorem wpa3sae_stagePAKE_zmod5_acceptance_and_asymmetric_abort :
+    let s22 : RfcCommitSecrets 5 := ⟨2, 2, by decide⟩
+    let s34 : RfcCommitSecrets 5 := ⟨3, 4, by decide⟩
+    let okRun := wpa3SaeRunSession toyDragonflyZ5 toySaeKs .saev3 .hashToElement
+      [0x53] [] [0x01] [0x02] [0x01] [0x01] s22 s34
+    let reflRun := wpa3SaeRunSession toyDragonflyZ5 toySaeKs .saev3 .hashToElement
+      [0x53] [] [0x01] [0x02] [0x01] [0x01] s22 s22
+    let asymRun := wpa3SaeRunSession toyDragonflyZ5 toySaeKs .saev3 .hashToElement
+      [0x53] [] [0x01] [0x02] [0x01] [0x03] s34 s34
+    okRun.clientTranscript.toTranscript?.isSome = true ∧
+      okRun.clientKey = some (fun _ => true) ∧
+      okRun.serverKey = some (fun _ => true) ∧
+      reflRun.clientTranscript.staConfirm = none ∧
+      reflRun.clientTranscript.apConfirm = none ∧
+      reflRun.clientKey = none ∧
+      reflRun.serverKey = none ∧
+      asymRun.clientTranscript.staConfirm = none ∧
+      asymRun.clientTranscript.apConfirm.isSome = true ∧
+      asymRun.clientKey = none ∧
+      asymRun.serverKey = none := by
   decide +kernel
 
 end CslibFrontierTests.Crypto.AdversarialVectors.PAKEAndFraming
