@@ -37,6 +37,22 @@ register_result "grs-codes-are-mds" where
     accompanying theorem identifies this code with the evaluation code {(v_i' p(α_i))_i \
     : deg p < k}, v_i' = w_i / v_i with w the barycentric weights."
 
+register_result "grs-systematic-generator-entries" where
+  title := "Systematic GRS generator rows have scaled Cauchy entries"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Problem 5.8(1)–(2)",
+      locator := "Ch. 5, Problems, pp. 167–168" }
+  ]
+  theorems := [Cslib.Code.generalizedReedSolomon_systematic_row_eq_prod]
+  corollaries := [Cslib.Code.generalizedReedSolomon_systematic_row_eq_cauchy]
+  review := .recorded
+  scope := "A row of the evaluation GRS code has a single unit coordinate on the designated \
+    information set. Its entries are the corresponding Lagrange basis values scaled by \
+    the ratio of column multipliers. Away from the pivot locator this gives the source's \
+    scaled Cauchy formula. The information coordinates may form any embedding, and their \
+    locators must be distinct and multipliers nonzero. The infinity column in part 3 is open."
+
 register_result "grs-dual-is-grs" where
   title := "The dual of a generalized Reed–Solomon code is a GRS code on the same locators"
   topic := "coding theory"
