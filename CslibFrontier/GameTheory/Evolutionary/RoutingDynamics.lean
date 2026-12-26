@@ -151,10 +151,14 @@ which reduces to `∑ p with (1 + ε) * G.cost x ≤ G.pathLatency x p, x p ≤ 
 is exact for all `G.rate () > 0`, and holds for the unique zero feasible flow when `G.rate () = 0`.
 
 Note: because Definition 29.11 uses the non-strict inequality `l_p(x) ≥ (1 + ε) l̄(x)`, whenever
-`G.rate () > 0` both a zero-cost flow (`G.cost x = 0`, for `0 < ε < 1`) and any positive-cost
-Wardrop equilibrium at `ε = 0` place all active flow in `P_ε`, giving total weight
-`G.rate () > ε * G.rate ()` and failing `IsApproxEquilibrium`. For `ε > 0`, every positive-cost
-Wardrop equilibrium satisfies `IsApproxEquilibrium ε x` (`IsWardrop.isApproxEquilibrium`). -/
+`G.rate () > 0` both a zero-cost flow whose used paths have nonnegative latency (in particular, any
+zero-cost Wardrop equilibrium, such as an all-zero-latency Wardrop flow of positive rate, for
+`0 < ε < 1`) and any positive-cost Wardrop equilibrium at `ε = 0` place all active flow in `P_ε`,
+giving total weight `G.rate () > ε * G.rate ()` and failing `IsApproxEquilibrium`. Because
+`NonatomicCongestionGame` permits signed latencies, a non-Wardrop zero-cost flow with negative and
+positive latencies on used paths excludes negative-latency paths from `P_ε` and can pass for
+`0 < ε < 1`. For `ε > 0`, every positive-cost Wardrop equilibrium satisfies
+`IsApproxEquilibrium ε x` (`IsWardrop.isApproxEquilibrium`). -/
 @[expose] noncomputable def IsApproxEquilibrium (ε : ℝ) (x : P → ℝ) : Prop :=
   G.IsFeasible x ∧
     ∑ p with (1 + ε) * G.cost x ≤ G.rate () * G.pathLatency x p, x p ≤ ε * G.rate ()
@@ -238,8 +242,13 @@ theorem sum_replicatorDrift_eq_zero (lam : (P → ℝ) → ℝ) {x : P → ℝ} 
 
 /-- **Every positive-cost Wardrop equilibrium is an `ε`-approximate equilibrium** for all `ε > 0`,
 linking Definition 29.10 (`IsWardrop`) to Definition 29.11 (`IsApproxEquilibrium`, [Suri2007],
-pp. 724-726). The hypothesis `0 < G.cost x` is necessary when `0 < ε < 1`, because a zero-cost
-flow with `G.rate () > 0` has `G.rate () * l_p(x) ≥ (1 + ε) * 0` on every path. -/
+pp. 724-726). The hypothesis `0 < G.cost x` is necessary when `0 < ε < 1`: for any zero-cost
+Wardrop equilibrium with `G.rate () > 0` (for example, an all-zero-latency Wardrop flow of positive
+rate), every used path has latency `0` and every path has `G.rate () * l_p(x) ≥ (1 + ε) * 0`,
+placing total weight `G.rate () > ε * G.rate ()` in `P_ε`. (Without the Wardrop condition, signed
+latencies allow a zero-cost flow with negative-latency paths to omit those paths from `P_ε`,
+whereas a zero-cost flow whose used paths have nonnegative latency still places all active flow in
+`P_ε`.) -/
 theorem IsWardrop.isApproxEquilibrium {x : P → ℝ} (hx : G.IsWardrop x)
     (hcost : 0 < G.cost x) {ε : ℝ} (hε : 0 < ε) : G.IsApproxEquilibrium ε x := by
   refine ⟨hx.1, ?_⟩

@@ -28,7 +28,8 @@ Ordinary `module` client of `CslibFrontier.GameTheory.Evolutionary.Basic` exerci
 * Rate-normalized `NonatomicCongestionGame.IsApproxEquilibrium`
   (`CslibFrontier.GameTheory.Evolutionary.RoutingDynamics`): non-unit traffic rates `r = 1 / 10`
   (positive Wardrop witness at `ε = 1 / 20` and `ε = 0` boundary) and `r = 100` (negative
-  imbalanced-flow witness at `ε = 1 / 100`).
+  imbalanced-flow witness at `ε = 1 / 100`), plus zero-cost boundary witnesses (all-zero-latency
+  Wardrop failure at `ε = 1 / 2` and signed-latency zero-cost flow passing at `ε = 3 / 4`).
 -/
 
 set_option linter.privateModule false
@@ -390,6 +391,77 @@ example :
   have hbad := (hval ▸ hle).trans hsum
   rw [hrate] at hbad
   norm_num at hbad
+
+/-- Single-commodity single-path routing game with constant latency `0` and unit rate. -/
+private def zeroLatencyRouting : NonatomicCongestionGame Unit (Fin 1) (Fin 1) where
+  commodity _ := ()
+  resources p := {p}
+  rate _ := 1
+  latency _ _ := 0
+
+/-- An all-zero-latency Wardrop flow of positive rate has `cost = 0` and fails
+`IsApproxEquilibrium (1 / 2)`, showing `0 < G.cost x` is necessary in
+`IsWardrop.isApproxEquilibrium`. -/
+example :
+    zeroLatencyRouting.IsWardrop (fun _ => 1) ∧
+      zeroLatencyRouting.cost (fun _ => 1) = 0 ∧
+      ¬ zeroLatencyRouting.IsApproxEquilibrium (1 / 2) (fun _ => 1) := by
+  have hfeas : zeroLatencyRouting.IsFeasible (fun _ => 1) :=
+    ⟨fun _ => zero_le_one, fun _ => by simp [zeroLatencyRouting]⟩
+  refine ⟨⟨hfeas, fun _ _ _ _ => le_rfl⟩,
+    by simp [NonatomicCongestionGame.cost, NonatomicCongestionGame.pathLatency, zeroLatencyRouting],
+    ?_⟩
+  rintro ⟨-, hsum⟩
+  simp only [NonatomicCongestionGame.cost, NonatomicCongestionGame.pathLatency, zeroLatencyRouting,
+    Finset.sum_singleton, mul_zero, Finset.sum_const_zero, Finset.univ_unique, Fin.default_eq_zero,
+    Finset.filter_true_of_mem (fun _ _ => le_rfl), mul_one] at hsum
+  norm_num at hsum
+
+/-- Single-commodity two-path routing game with unit rate and signed constant latencies `-1` and
+`1`. -/
+private def signedZeroCostRouting : NonatomicCongestionGame Unit (Fin 2) (Fin 2) where
+  commodity _ := ()
+  resources p := {p}
+  rate _ := 1
+  latency e _ := if e = 0 then -1 else 1
+
+/-- With signed latencies `-1` and `1`, the non-Wardrop flow `![1 / 2, 1 / 2]` has `cost = 0`, yet
+only path `1` enters the filter, so it satisfies `IsApproxEquilibrium (3 / 4)`. -/
+example :
+    signedZeroCostRouting.cost ![1 / 2, 1 / 2] = 0 ∧
+      signedZeroCostRouting.IsApproxEquilibrium (3 / 4) ![1 / 2, 1 / 2] := by
+  have hfeas : signedZeroCostRouting.IsFeasible ![1 / 2, 1 / 2] := by
+    refine ⟨fun p => by fin_cases p <;> norm_num, fun _ => ?_⟩
+    simp only [signedZeroCostRouting, Finset.filter_true, Fin.sum_univ_two, cons_val_zero,
+      cons_val_one]
+    norm_num
+  have hlat0 : signedZeroCostRouting.pathLatency ![1 / 2, 1 / 2] 0 = -1 := by
+    simp only [NonatomicCongestionGame.pathLatency, signedZeroCostRouting, Finset.sum_singleton,
+      ↓reduceIte]
+  have hlat1 : signedZeroCostRouting.pathLatency ![1 / 2, 1 / 2] 1 = 1 := by
+    simp only [NonatomicCongestionGame.pathLatency, signedZeroCostRouting, Finset.sum_singleton,
+      Fin.one_eq_zero_iff, OfNat.ofNat_ne_one, ↓reduceIte]
+  have hcost : signedZeroCostRouting.cost ![1 / 2, 1 / 2] = 0 := by
+    simp only [NonatomicCongestionGame.cost, Fin.sum_univ_two, hlat0, hlat1, cons_val_zero,
+      cons_val_one]
+    norm_num
+  have hrate : signedZeroCostRouting.rate () = 1 := rfl
+  refine ⟨hcost, hfeas, ?_⟩
+  have hfilt : (Finset.univ.filter fun p : Fin 2 =>
+      (1 + (3 / 4 : ℝ)) * signedZeroCostRouting.cost ![1 / 2, 1 / 2] ≤
+        signedZeroCostRouting.rate () * signedZeroCostRouting.pathLatency ![1 / 2, 1 / 2] p) =
+      {(1 : Fin 2)} := by
+    ext p
+    fin_cases p
+    · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, hcost, hrate,
+        Fin.zero_eta, hlat0]
+      norm_num
+    · simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton, hcost, hrate,
+        Fin.mk_one, hlat1]
+      norm_num
+  rw [hfilt, Finset.sum_singleton, hrate]
+  simp only [cons_val_one, cons_val_fin_one]
+  norm_num
 
 end RoutingDynamics
 
