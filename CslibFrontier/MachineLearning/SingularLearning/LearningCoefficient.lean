@@ -55,8 +55,12 @@ the pair of power and multiplicity by two-sided bounds on the sublevel volume in
 sufficiently small ball. When the pair exists, it is unique and its power is the local learning
 coefficient. For monomials with positive real exponents on a nonempty finite set of coordinates,
 it proves the asymptotic form above at the origin, including the leading constant. The
-multiplicity counts the coordinates of largest exponent. The identification of the power and
-multiplicity with the location and order of a zeta pole remains open.
+multiplicity counts the coordinates of largest exponent. On sufficiently small balls of finite
+volume, for an almost everywhere measurable loss bounded above almost everywhere and a
+positive power `l`, `HasVolumeOrder.zeta_rightmost` shows that a meromorphic continuation of
+the zeta integral to `-l`, if there is one, has a pole there of order `m` and no singularity
+to the right. Existence of a continuation is a hypothesis. It is proved here only for the
+monomials of `MonomialZeta`.
 
 The values lie in `EReal`. If `K` has a positive lower bound near a point, as when `K` is
 continuous and positive there, then the sublevel sets in small balls are eventually empty and
