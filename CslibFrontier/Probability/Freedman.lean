@@ -451,8 +451,7 @@ of `μ`. Of `n` independent draws from `μ`, those at the positions `S` sum unde
 `|S| E + t` with probability at most `exp (−t² / (2 (|S| v + b t / 3)))`. Here it follows from the
 sequential Bernstein–Freedman bound `seqProcess_exists_prefix_ge_and_var_le`, applied to `g` less
 its mean added up over the positions of `S` drawn so far. -/
-theorem iid_sum_ge_add_bernstein [Fintype α] (μ : PMF α) (g : α → ℝ) {v b t : ℝ} (hv : 0 ≤ v)
-    (hb : 0 ≤ b) (ht : 0 ≤ t)
+theorem iid_sum_ge_add_bernstein [Fintype α] (μ : PMF α) (g : α → ℝ) {v b t : ℝ} (ht : 0 ≤ t)
     (hvar : ∑ a, (μ a).toReal * (g a - ∑ y, (μ y).toReal * g y) ^ 2 ≤ v)
     (hupper : ∀ a ∈ μ.support, g a - ∑ y, (μ y).toReal * g y ≤ b) {n : ℕ} (S : Finset (Fin n))
     (hden : 0 < S.card * v + b * t / 3) :
@@ -461,6 +460,19 @@ theorem iid_sum_ge_add_bernstein [Fintype α] (μ : PMF α) (g : α → ℝ) {v 
       Real.exp (-t ^ 2 / (2 * (S.card * v + b * t / 3))) := by
   classical
   set E := ∑ y, (μ y).toReal * g y with hE
+  have hzero : ∑ x, (μ x).toReal * (g x - E) = 0 := by
+    rw [show ∑ x, (μ x).toReal * (g x - E) = E - E * ∑ x, (μ x).toReal by
+      rw [hE, Finset.mul_sum, ← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun x _ => by ring, sum_toReal]
+    simp
+  have hv : 0 ≤ v := (Finset.sum_nonneg fun _ _ => by positivity).trans hvar
+  have hb : 0 ≤ b := by
+    have h : ∑ x, (μ x).toReal * (g x - E) ≤ ∑ x, (μ x).toReal * b :=
+      Finset.sum_le_sum fun x _ => by
+        by_cases hx : x ∈ μ.support
+        · exact mul_le_mul_of_nonneg_left (hupper x hx) ENNReal.toReal_nonneg
+        · simp [(μ.apply_eq_zero_iff x).mpr hx]
+    rwa [hzero, ← Finset.sum_mul, sum_toReal, one_mul] at h
   set T : Finset ℕ := S.map Fin.valEmbedding
   have hmem (j : Fin n) : (j : ℕ) ∈ T ↔ j ∈ S := Finset.mem_map' Fin.valEmbedding
   set X : ∀ k : ℕ, (Fin k → α) → ℝ := fun k h =>
@@ -481,10 +493,7 @@ theorem iid_sum_ge_add_bernstein [Fintype α] (μ : PMF α) (g : α → ℝ) {v 
     (fun k _ h _ => by
       simp only [hinc, tsum_fintype]
       split_ifs
-      · rw [show ∑ x, (μ x).toReal * (g x - E) = E - E * ∑ x, (μ x).toReal by
-          rw [hE, Finset.mul_sum, ← Finset.sum_sub_distrib]
-          exact Finset.sum_congr rfl fun x _ => by ring, sum_toReal]
-        simp
+      · exact hzero.le
       · simp)
     (fun k _ h _ x hx => by
       rw [hinc]

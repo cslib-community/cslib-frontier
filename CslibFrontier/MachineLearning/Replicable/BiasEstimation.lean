@@ -12,7 +12,6 @@ public import CslibFrontier.MachineLearning.Replicable.Basic
 public import CslibFrontier.MachineLearning.Replicable.Rounding
 public import CslibFrontier.Languages.Probabilistic.Basic
 import CslibFrontier.Probability.Azuma
-import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.RealExpect
 import CslibFrontier.Probability.PMF.ToReal
