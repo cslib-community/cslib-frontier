@@ -1082,9 +1082,44 @@ example :
       (myerson (Vickrey.allocation (ι := Fin 2))).IsBayesNash
         (fun _ => Measure.dirac (1 / 2)) (fun _ => 1) (fun _ v => v) :=
   ⟨Measure.dirac_apply_of_mem (mem_singleton _),
-    myerson_isBayesNash_id (fun _ => (ae_dirac_iff measurableSet_Icc).2 (by norm_num))
+    myerson_isBayesNash_id (B := 1) (fun _ => (ae_dirac_iff measurableSet_Icc).2 (by norm_num))
       mechanism_isDSIC.isMonotone measurable_allocation fun b _ i => by
         rcases (allocation_mem_singleItemFeasible b).1 i with h | h <;> rw [h] <;> norm_num⟩
+
+/-- **General-bound witnesses:** `myerson_isBayesNash_id` admits signed allocation rules bounded by
+arbitrary `B` (here `B = 2`, taking values `-1` and `2` outside `[0, 1]`), and
+`myerson_isInterimIR_id` admits atomic priors with general nonnegative bound `B = 2`. -/
+example :
+    let xSigned : (Fin 1 → ℝ) → Fin 1 → ℝ := fun v i => if 1 ≤ v i then 2 else -1
+    let xScaled : (Fin 1 → ℝ) → Fin 1 → ℝ := fun v i => 2 * Vickrey.allocation v i
+    xSigned 0 0 < 0 ∧ 1 < xSigned (fun _ => 1) 0 ∧
+      (myerson xSigned).IsBayesNash (fun _ => Measure.dirac (1 / 2)) (fun _ => 1) (fun _ v => v) ∧
+      (myerson xScaled).IsInterimIR (fun _ => Measure.dirac (1 / 2)) (fun _ => 1)
+        (fun _ v => v) := by
+  intro xSigned xScaled
+  have hdirac : ∀ _ : Fin 1, ∀ᵐ v ∂Measure.dirac (1 / 2 : ℝ), v ∈ Icc (0 : ℝ) 1 :=
+    fun _ => (ae_dirac_iff measurableSet_Icc).2 (by norm_num)
+  refine ⟨by norm_num [xSigned], by norm_num [xSigned],
+    myerson_isBayesNash_id (B := 2) hdirac
+      (fun i b _ z₁ _ z₂ _ hle => by
+        simp only [xSigned, Function.update_self]
+        split_ifs with h1 h2 h2
+        · exact le_rfl
+        · exact absurd (h1.trans hle) h2
+        · norm_num
+        · exact le_rfl)
+      (fun i => Measurable.ite (measurableSet_le measurable_const (measurable_pi_apply i))
+        measurable_const measurable_const)
+      (fun v _ i => by
+        dsimp only [xSigned]
+        split_ifs <;> norm_num),
+    myerson_isInterimIR_id (B := 2) hdirac
+      (fun i b hb z₁ hz₁ z₂ hz₂ hle =>
+        mul_le_mul_of_nonneg_left (mechanism_isDSIC.isMonotone i b hb hz₁ hz₂ hle) (by norm_num))
+      (fun i => measurable_const.mul (measurable_allocation i))
+      (fun b _ i => by
+        dsimp only [xScaled]
+        rcases (allocation_mem_singleItemFeasible b).1 i with h | h <;> rw [h] <;> norm_num)⟩
 
 /-- Strictly randomized single-item mechanism for `1` bidder allocating with probability `1 / 2`
 at zero payment: excluded from deterministic `Vickrey.singleItemFeasible` yet admitted by the

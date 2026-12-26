@@ -37,7 +37,7 @@ certificates for Myerson's mechanisms are stated with the full integrability-gua
 predicate (`myerson_isBayesNash_id` in `CslibFrontier.GameTheory.Mechanism.Bayesian` for general
 independent probability laws on `[0, h i]`, and `Vickrey.myerson_ironedSellerReserve_isBayesNash_id`
 below for density-backed ironed single-item auctions); both are consequences in this library's
-model and add no cited endpoint to the registry.
+model.
 
 1. **Quantile-space upper concave envelope and right slope** (`upperConcaveEnvelope`, `rightSlope`):
    for a continuous nonnegative curve `R` on `[0, M]` with `R 0 = R M = 0`, the pointwise infimum
@@ -1016,15 +1016,18 @@ theorem Mechanism.IsIR.isInterimIR_id {M : Mechanism ι} (hIR : M.IsIR)
     simpa only [Pi.zero_apply, Mechanism.utility, Function.update_self] using
       hIR i (Function.update w i v) (update_nonneg hw i hv.1)
 
-/-- For any measurable, bounded, monotone allocation rule `x` with `0 ≤ x ≤ 1`, Myerson's mechanism
-`myerson x` is interim individually rational under truthful bidding. -/
-theorem myerson_isInterimIR_id (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
+/-- For any measurable, monotone allocation rule `x` with `0 ≤ x v i ≤ B` on nonnegative profiles
+and independent probability priors supported on `[0, h i]`, Myerson's mechanism `myerson x` is
+interim individually rational under truthful bidding. -/
+theorem myerson_isInterimIR_id (hμ : ∀ i, ∀ᵐ v ∂μ i, v ∈ Icc 0 (h i))
     {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
-    (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1) :
+    (hxm : ∀ i, Measurable fun v => x v i) {B : ℝ}
+    (hB : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ B) :
     (myerson x).IsInterimIR μ h (fun _ v => v) :=
-  let hbn := myerson_isBayesNash_id (fun i => (hμ i).ae_mem) hmono hxm hx01
-  (myerson_isIR fun b hb i => (hx01 b hb i).1).isInterimIR_id
-    (fun i => (hμ i).ae_mem.mono fun _ hv => hv.1)
+  let hbn := myerson_isBayesNash_id hμ hmono hxm fun v hv i =>
+    (abs_of_nonneg (hB v hv i).1).trans_le (hB v hv i).2
+  (myerson_isIR fun b hb i => (hB b hb i).1).isInterimIR_id
+    (fun i => (hμ i).mono fun _ hv => hv.1)
     (fun i _ hv => hbn.allocation i _ hv.1)
     (fun i _ hv => hbn.payment i _ hv.1)
 
@@ -1267,13 +1270,14 @@ theorem myerson_ironedSellerReserve_isBayesNash_id [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) :
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsBayesNash μ h (fun _ v => v) :=
   myerson_isBayesNash_id (fun i => (hμ i).ae_mem) (isMonotone_ironedSellerReserveAllocation hμ v₀)
-    (measurable_ironedSellerReserveAllocation hμ v₀)
-    fun b _ i => ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
+    (measurable_ironedSellerReserveAllocation hμ v₀) fun b _ i =>
+      let h01 := ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
+      (abs_of_nonneg h01.1).trans_le h01.2
 
 theorem myerson_ironedSellerReserve_isInterimIR_id [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) :
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsInterimIR μ h (fun _ v => v) :=
-  myerson_isInterimIR_id hμ (isMonotone_ironedSellerReserveAllocation hμ v₀)
+  myerson_isInterimIR_id (fun i => (hμ i).ae_mem) (isMonotone_ironedSellerReserveAllocation hμ v₀)
     (measurable_ironedSellerReserveAllocation hμ v₀)
     fun b _ i => ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
 
