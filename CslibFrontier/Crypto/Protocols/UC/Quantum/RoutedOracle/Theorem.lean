@@ -18,6 +18,11 @@ private state. A measured scratch word outside the encoding has zero weight.
 
 ## Main results
 
+* `Coupled.bind` closes lockstep coupled programs under sequencing with coupled continuations.
+* `Coupled.pathMass_eq_histMass` identifies table `pathMass` and compressed `histMass` for every
+  coupled pair.
+* `hosts_coupled_layoutCompressedRO` couples hosted executions of `TableRO` and
+  `layoutCompressedRO` for an arbitrary database layout `L`.
 * `runFrom_pathMass_eq_histMass` identifies the two path scores for every client and input vector.
 -/
 
@@ -175,13 +180,15 @@ private abbrev ow (l : Fin (a + n) ↪ WZ) : Fin n ↪ WZ ⊕ Empty :=
   (Fin.natAddEmb a).trans (l.trans Function.Embedding.inl)
 
 omit [DecidableEq X] in
-private theorem queryWires_resolve (l : Fin (a + n) ↪ WZ) :
-    (jointLayout WZ).queryEmb _ _ (OracleLayout.lentQuery (roLayout (X := X)) l) =
-      queryActWires.trans (resolve l) := by
+/-- Resolving the query activation wires of `layoutCompressedRO` on `L` through `resolve l`
+recovers `(OracleLayout.jointLayout L WZ).queryEmb` on the lent wires `l`. -/
+theorem queryWires_resolve {O : Type} [Wires O] (L : DBLayout O X n) (l : Fin (a + n) ↪ WZ) :
+    (OracleLayout.jointLayout L WZ).queryEmb _ _ (OracleLayout.lentQuery L l) =
+      (layoutQueryActWires L).trans (resolve l) := by
   ext i
   induction i using Fin.addCases with
   | left i =>
-    rw [Function.Embedding.trans_apply, show queryActWires (X := X) (Fin.castAdd _ i) =
+    rw [Function.Embedding.trans_apply, show layoutQueryActWires L (Fin.castAdd _ i) =
         Sum.inr i from appendEmb_castAdd _ _ _ i]
     induction i using Fin.addCases with
     | left i =>
@@ -191,8 +198,8 @@ private theorem queryWires_resolve (l : Fin (a + n) ↪ WZ) :
       simp only [DBLayout.queryEmb, appendEmb_castAdd, appendEmb_natAdd]
       rfl
   | right i =>
-    rw [Function.Embedding.trans_apply, show queryActWires (X := X) (Fin.natAdd _ i) =
-        Sum.inl (roLayout.dbEnum i) from appendEmb_natAdd _ _ _ i]
+    rw [Function.Embedding.trans_apply, show layoutQueryActWires L (Fin.natAdd _ i) =
+        Sum.inl (L.dbEnum i) from appendEmb_natAdd _ _ _ i]
     simp only [DBLayout.queryEmb, appendEmb_natAdd]
     rfl
 
@@ -205,27 +212,13 @@ theorem simulate_read {V V' : Type} [Wires V] [Wires V'] (L : DBLayout V X n)
   rw [readStep, readStep, DBLayout.readEmb_map]
   rfl
 
-/-- Hosting a common adaptive caller on `TableRO` and any machine `M` whose query and read handlers
-at state `s₀` apply the compressed query gate on `L` and `readStep` on `L` (leaving `s₀`
-unchanged) produces coupled programs under `OracleLayout.jointLayout L WZ` and
-`OracleLayout.progEmb WZ`. -/
-theorem hosts_coupled_of_handle {O : Type} [Wires O] (L : DBLayout O X n)
-    (M : QMachine O (fun _ : Empty => Empty) OracleSpec.empty
-      (Port.Lend (X := X) a n) (Port.Reply A))
-    (s₀ : M.State)
-    (qWires : Fin (a + n + Fintype.card X * (n + 1)) ↪ O ⊕ Fin (a + n))
-    (hqWires : ∀ l : Fin (a + n) ↪ WZ,
-      (OracleLayout.jointLayout L WZ).queryEmb _ _ (OracleLayout.lentQuery L l) =
-        qWires.trans (resolve l))
-    (hquery : ∀ S, (M.handle (.query S)).run s₀ = PFunctor.FreeM.liftBind (Sum.inr (Sum.inl
-      ⟨a + n + Fintype.card X * (n + 1), qWires,
-        .unitary (typedQueryGate enc (routedAddr addr S))⟩)) fun _ => pure ((), s₀))
-    (hread : ∀ x, (M.handle (.read x)).run s₀ =
-      readStep enc (L.map Function.Embedding.inl) x fun v => pure (v, s₀))
+/-- Hosting a common adaptive caller on `TableRO` and `layoutCompressedRO` produces coupled
+programs under `OracleLayout.jointLayout L WZ` and `OracleLayout.progEmb WZ`. -/
+theorem hosts_coupled_layoutCompressedRO {O : Type} [Wires O] (L : DBLayout O X n)
     (Z : ProbOracleComp (QPorts WZ (Port.Lend (X := X) a n) (Port.Reply A)) β) :
     Coupled enc (OracleLayout.jointLayout L WZ) (OracleLayout.progEmb WZ)
       (fun T => Prod.fst <$> ((TableRO A addr enc).host WZ).runFrom Z T)
-      (Prod.fst <$> (M.host WZ).runFrom Z s₀) := by
+      (Prod.fst <$> ((layoutCompressedRO A addr enc L).host WZ).runFrom Z ()) := by
   induction Z using PFunctor.FreeM.rec with
   | pure b => exact .pure b
   | liftBind qq cont ih =>
@@ -241,26 +234,22 @@ theorem hosts_coupled_of_handle {O : Type} [Wires O] (L : DBLayout O X n)
         have h := Coupled.query (L := OracleLayout.jointLayout L WZ) (ι := OracleLayout.progEmb WZ)
           (enc := enc) (aw l) (ow l) (OracleLayout.lentQuery L l) (routedAddr addr S)
           (fun T _ => Prod.fst <$> ((TableRO A addr enc).host WZ).runFrom (cont ()) T)
-          (fun _ => Prod.fst <$> (M.host WZ).runFrom (cont ()) s₀)
+          (fun _ => Prod.fst <$> ((layoutCompressedRO A addr enc L).host WZ).runFrom (cont ()) ())
           (ih ())
-        -- Unfold one hosted query step to rewrite by `hquery S`.
-        change Coupled _ _ _ _ (Prod.fst <$>
-          (ProbOracleComp.simulate (wireMap (resolve l)) ((M.handle (.query S)).run s₀) >>=
-            fun res => (M.host WZ).runFrom (cont res.1) res.2))
-        rw [hquery S]
-        rw [appendEmb_lent l _, hqWires l] at h
+        rw [appendEmb_lent l _, queryWires_resolve L l] at h
         exact h
       | read x =>
         have h := Coupled.read (L := OracleLayout.jointLayout L WZ) (ι := OracleLayout.progEmb WZ)
           (enc := enc) x
           (fun v T => Prod.fst <$> ((TableRO A addr enc).host WZ).runFrom (cont v) T)
-          (fun v => Prod.fst <$> (M.host WZ).runFrom (cont v) s₀)
+          (fun v => Prod.fst <$> ((layoutCompressedRO A addr enc L).host WZ).runFrom (cont v) ())
           ih
-        -- Unfold one hosted read step to rewrite by `hread x` and `simulate_read`.
+        -- Unfold one hosted read step to rewrite by `simulate_read`.
         change Coupled _ _ _ _ (Prod.fst <$>
-          (ProbOracleComp.simulate (wireMap (resolve l)) ((M.handle (.read x)).run s₀) >>=
-            fun res => (M.host WZ).runFrom (cont res.1) res.2))
-        rw [hread x, simulate_read]
+          (ProbOracleComp.simulate (wireMap (resolve l))
+            (readStep enc (L.map Function.Embedding.inl) x fun v => pure (v, ())) >>=
+            fun res => ((layoutCompressedRO A addr enc L).host WZ).runFrom (cont res.1) res.2))
+        rw [simulate_read]
         exact h
 
 /-- Hosting a common adaptive caller on both machines produces coupled programs. -/
@@ -269,8 +258,7 @@ theorem hosts_coupled
     Coupled enc (jointLayout WZ) (progEmb WZ)
       (fun T => Prod.fst <$> ((TableRO A addr enc).host WZ).runFrom Z T)
       (Prod.fst <$> ((CompressedRO A addr enc).host WZ).runFrom Z ()) :=
-  hosts_coupled_of_handle addr enc roLayout (CompressedRO A addr enc) () queryActWires
-    queryWires_resolve (fun _ => rfl) (fun _ => rfl) Z
+  hosts_coupled_layoutCompressedRO addr enc roLayout Z
 
 /-- The erased hosted executions have equal expected scores on every purified client state. -/
 theorem runFrom_pathMass_eq_histMass {Ref : Type} [Fintype Ref] [DecidableEq Ref]

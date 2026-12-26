@@ -8,6 +8,8 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.Recording
+import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Run
+import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.TableLocal
 
 /-!
 # First-hit comparison on two eleven-bit cells
@@ -84,9 +86,9 @@ private noncomputable def doubleRead :
   return x == y
 
 example (ρ : DeviceState (Wires.card Empty) Unit Unit) :
-    (layoutCompressedRO extraLayout (fun _ => Fin 11 → Bool) addr1
-      (fun _ => .refl _)).run doubleRead ρ = PMF.pure true := by
-  rw [run_layoutCompressedRO_eq_tableRO, QMachine.run_eq_bind]
+    (RoutedOracle.layoutCompressedRO (fun _ => Fin 11 → Bool) addr1
+      (fun _ => .refl _) extraLayout).run doubleRead ρ = PMF.pure true := by
+  rw [RoutedOracle.run_layoutCompressedRO_eq_tableRO, QMachine.run_eq_bind]
   suffices ∀ T : TableRegister.Table (fun _ : Bool => Fin 11 → Bool),
       (ProbOracleComp.runWith (closedHandler (Empty ⊕ Empty))
         (Prod.fst <$> ((TableRO (fun _ => Fin 11 → Bool) addr1
@@ -113,7 +115,7 @@ private noncomputable def twoCall :
 example : TableLocal Unit 2
     (fun T => Prod.fst <$> ((TableRO (fun _ => Fin 11 → Bool) addr1
       (fun _ => .refl _)).host (Fin (1 + 11))).runFrom twoCall T) := by
-  refine tableLocal_runFrom_tableRO addr1 (fun _ => .refl _) Unit twoCall ?_
+  refine RoutedOracle.tableLocal_runFrom_tableRO addr1 (fun _ => .refl _) Unit twoCall ?_
   refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by change 1 ≤ 2; omega, fun _ => ?_⟩
   refine OracleComp.IsCostBounded.liftBind_iff.mpr ⟨by change 1 ≤ 1; omega, fun _ => ?_⟩
   exact OracleComp.IsCostBounded.pure _ _

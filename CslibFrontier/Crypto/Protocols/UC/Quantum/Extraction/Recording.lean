@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Peter Rindal. All rights reserved.
+Copyright (c) 2026 Peter Rindal, Tim Huber. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Peter Rindal
+Authors: Peter Rindal, Tim Huber
 -/
 
 module
@@ -9,24 +9,18 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.Extraction.FirstHit
-public import CslibFrontier.Crypto.Protocols.UC.Quantum.OracleHistory.AdaptivePair
 public import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Theorem
 import CslibFrontier.Crypto.Protocols.UC.Quantum.RoutedOracle.Support
-import CslibFrontier.Computability.QueryComplexity.Quantum.PurifiedOracle.LocalQuery
 
 /-!
 # Recording a first hit alongside a layout-parameterized compressed oracle
 
-This module generalizes `RoutedOracle.CompressedRO` to an arbitrary database layout
-`DBLayout O X n` so the machine may hold extra private wires (such as a recording register)
-beside the compressed database and read scratch, proves query/read locality for both hosted
-table and compressed executions, and bounds the effect of inserting a wire-level first-hit
-recording step between two coupled stages of a closed program.
+This module proves database-side query locality for hosted `RoutedOracle.layoutCompressedRO`
+executions and bounds the effect of inserting a wire-level first-hit recording step between two
+coupled stages of a closed program.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.Quantum.Extraction.layoutCompressedRO`: the compressed routed oracle
-  hosted on an arbitrary `OracleLayout.DBLayout O X n` with optional extra private wires.
 * `Cslib.Crypto.Protocols.UC.Quantum.Extraction.firstHitXorGate`: the reversible XOR gate copying
   the encoded first-hit index for target `t` from dense database wires into an `m`-wire register.
 * `Cslib.Crypto.Protocols.UC.Quantum.Extraction.recordFirstHitStep`: the wire-level step that XORs
@@ -35,14 +29,8 @@ recording step between two coupled stages of a closed program.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.Quantum.Extraction.hosts_coupled_layoutCompressedRO`: hosting a
-  common adaptive caller on `TableRO` and `layoutCompressedRO` produces coupled programs.
-* `Cslib.Crypto.Protocols.UC.Quantum.Extraction.run_layoutCompressedRO_eq_tableRO`: the two
-  oracle machines induce the same output distribution for every adaptive caller and initial state.
-* `Cslib.Crypto.Protocols.UC.Quantum.Extraction.tableLocal_runFrom_tableRO`: hosting a `q`-bounded
-  caller on `TableRO` produces a `TableLocal` family of programs.
 * `Cslib.Crypto.Protocols.UC.Quantum.Extraction.dbLocal_runFrom_layoutCompressedRO`: hosting a
-  `q`-bounded caller on `layoutCompressedRO` produces a `DBLocal` program.
+  `q`-bounded caller on `RoutedOracle.layoutCompressedRO` produces a `DBLocal` program.
 * `Cslib.Crypto.Protocols.UC.Quantum.Extraction.histMass_recordFirstHitStep`: on any vector whose
   support vanishes when `rec` is nonzero, `recordFirstHitStep` acts as the projective first-hit
   measurement `DBLayout.firstHitMeas`.
@@ -53,8 +41,8 @@ recording step between two coupled stages of a closed program.
   when the score ignores the recorded address, recording differs from the coupled table
   experiment's `pathMass` by at most `q * (8 * √(2 / 2 ^ n)) * ‖φ‖ ^ 2`.
 * `Cslib.Crypto.Protocols.UC.Quantum.Extraction.abs_expect_recordFirstHit_sub_table_le`: expected
-  score comparison between the two-stage recording experiment and the uniform-table experiment on
-  any unit caller state.
+  score comparison between the two-stage recording experiment (with recorded address hidden from
+  `Y₂'` and `f`) and the uniform-table experiment on any pure unit state `ψ` on `W` and `Ref`.
 
 ## References
 
@@ -67,33 +55,6 @@ namespace Cslib.Crypto.Protocols.UC.Quantum.Extraction
 open Cslib Cslib.Quantum Cslib.Quantum.CompressedOracle OracleHistory
 
 public section
-
-/-- The layout of the compressed database and scratch plus optional extra private wires `O`,
-exposing `RoutedOracle.Port` for an arbitrary `DBLayout O X n` (generalizing
-`RoutedOracle.CompressedRO`, which fixes `O = ROWires X n` and `L = roLayout`). -/
-@[expose] noncomputable def layoutCompressedRO {X : Type} [Fintype X] [DecidableEq X]
-    {O : Type} [Wires O] {n : ℕ} (L : OracleLayout.DBLayout O X n)
-    (A : X → Type) [∀ x, Fintype (A x)] [∀ x, Nonempty (A x)] [∀ x, DecidableEq (A x)]
-    {a : ℕ} (addr : (Fin a → Bool) → Option X) (enc : (x : X) → A x ↪ (Fin n → Bool)) :
-    QMachine O (fun _ : Empty => Empty) OracleSpec.empty
-      (RoutedOracle.Port.Lend (X := X) a n) (RoutedOracle.Port.Reply A) where
-  State := Unit
-  init := pure ()
-  handle
-    | .query S => fun _ => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl
-        ⟨a + n + Fintype.card X * (n + 1),
-          (L.map Function.Embedding.inl).queryEmb
-            ((Fin.castAddEmb n).trans Function.Embedding.inr)
-            ((Fin.natAddEmb a).trans Function.Embedding.inr)
-            ⟨⟨fun _ _ => Sum.inr_ne_inl, fun _ _ => Sum.inr_ne_inl⟩,
-              ⟨fun _ _ => Sum.inr_ne_inl, fun _ _ => Sum.inr_ne_inl⟩, fun i j h => by
-                have h' := congrArg Fin.val (Sum.inr_injective h)
-                simp at h'
-                omega⟩,
-          .unitary (Cslib.Quantum.CompressedOracle.typedQueryGate enc
-            (RoutedOracle.routedAddr addr S))⟩)) fun _ => pure ((), ())
-    | .read x => fun _ =>
-        RoutedOracle.readStep enc (L.map Function.Embedding.inl) x fun v => pure (v, ())
 
 /-- Reversible XOR gate copying the encoded first-hit index for target `t` from the dense database
 wires into an `m`-wire recording register. -/
@@ -119,118 +80,10 @@ wires into an `m`-wire recording register. -/
       PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ⟨m, rec, .unitary (OracleLayout.xorConstGate h)⟩))
         fun _ => cont (Cslib.Quantum.CompressedOracle.typedDecode recEnc h)
 
-/-! ### Hosting and coupling for arbitrary layouts -/
-
-private theorem queryWires_act {X O : Type} [Wires O] {n a : ℕ}
-    (L : OracleLayout.DBLayout O X n) :
-    (L.map Function.Embedding.inl).QueryWires
-      ((Fin.castAddEmb n).trans Function.Embedding.inr)
-      ((Fin.natAddEmb a).trans Function.Embedding.inr) :=
-  ⟨⟨fun _ _ => Sum.inr_ne_inl, fun _ _ => Sum.inr_ne_inl⟩,
-    ⟨fun _ _ => Sum.inr_ne_inl, fun _ _ => Sum.inr_ne_inl⟩, fun i j h => by
-      have h' := congrArg Fin.val (Sum.inr_injective h)
-      simp only [Fin.castAddEmb_apply, Fin.natAddEmb_apply, Fin.val_castAdd, Fin.val_natAdd] at h'
-      omega⟩
-
-/-- Resolving a `layoutCompressedRO` query activation's wires yields `jointLayout.queryEmb`. -/
-private theorem layoutQueryEmb_resolve {X O WZ : Type} [Fintype X] [Wires O] [Wires WZ] {n a : ℕ}
-    (L : OracleLayout.DBLayout O X n) (l : Fin (a + n) ↪ WZ)
-    (hq : (L.map Function.Embedding.inl).QueryWires
-      ((Fin.castAddEmb n).trans Function.Embedding.inr)
-      ((Fin.natAddEmb a).trans Function.Embedding.inr)) :
-    (OracleLayout.jointLayout L WZ).queryEmb _ _ (OracleLayout.lentQuery L l) =
-      ((L.map Function.Embedding.inl).queryEmb _ _ hq).trans (resolve l) := by
-  ext i
-  induction i using Fin.addCases with
-  | left i =>
-    induction i using Fin.addCases <;>
-      simp only [OracleLayout.DBLayout.queryEmb, OracleLayout.appendEmb_castAdd,
-        OracleLayout.appendEmb_natAdd, Function.Embedding.trans_apply] <;>
-      rfl
-  | right i =>
-    simp only [OracleLayout.DBLayout.queryEmb, OracleLayout.appendEmb_natAdd,
-      Function.Embedding.trans_apply]
-    rfl
-
-/-- Hosting a common adaptive caller on `TableRO` and `layoutCompressedRO` produces coupled
-programs under `OracleLayout.jointLayout L WZ` and `OracleLayout.progEmb WZ`. -/
-theorem hosts_coupled_layoutCompressedRO {X : Type} [Fintype X] [DecidableEq X]
-    {A : X → Type} [∀ x, Fintype (A x)] [∀ x, Nonempty (A x)] [∀ x, DecidableEq (A x)]
-    {O : Type} [Wires O] {n a : ℕ} (L : OracleLayout.DBLayout O X n)
-    (addr : (Fin a → Bool) → Option X) (enc : (x : X) → A x ↪ (Fin n → Bool))
-    {WZ β : Type} [Wires WZ]
-    (Z : ProbOracleComp (QPorts WZ (RoutedOracle.Port.Lend (X := X) a n)
-      (RoutedOracle.Port.Reply A)) β) :
-    RoutedOracle.Coupled enc (OracleLayout.jointLayout L WZ) (OracleLayout.progEmb WZ)
-      (fun T => Prod.fst <$> ((RoutedOracle.TableRO A addr enc).host WZ).runFrom Z T)
-      (Prod.fst <$> ((layoutCompressedRO L A addr enc).host WZ).runFrom Z ()) :=
-  RoutedOracle.hosts_coupled_of_handle addr enc L (layoutCompressedRO L A addr enc) ()
-    ((L.map Function.Embedding.inl).queryEmb _ _ (queryWires_act L))
-    (fun l => layoutQueryEmb_resolve L l (queryWires_act L)) (fun _ => rfl) (fun _ => rfl) Z
-
-/-- `layoutCompressedRO` and `TableRO` agree for every adaptive caller, arbitrary output type, and
-arbitrary joint input state on the caller and its reference. -/
-theorem run_layoutCompressedRO_eq_tableRO {X : Type} [Fintype X] [DecidableEq X]
-    {A : X → Type} [∀ x, Fintype (A x)] [∀ x, Nonempty (A x)] [∀ x, DecidableEq (A x)]
-    {O : Type} [Wires O] {n a : ℕ} (L : OracleLayout.DBLayout O X n)
-    (addr : (Fin a → Bool) → Option X) (enc : (x : X) → A x ↪ (Fin n → Bool))
-    {WZ Ref β : Type} [Wires WZ] [Fintype Ref] [DecidableEq Ref]
-    (Z : ProbOracleComp (QPorts WZ (RoutedOracle.Port.Lend (X := X) a n)
-      (RoutedOracle.Port.Reply A)) β)
-    (ρ : Cslib.Quantum.DeviceState (Wires.card WZ) Ref Unit) :
-    (layoutCompressedRO L A addr enc).run Z ρ = (RoutedOracle.TableRO A addr enc).run Z ρ :=
-  RoutedOracle.run_eq_table_of_coupled addr enc L (layoutCompressedRO L A addr enc) () rfl
-    (hosts_coupled_layoutCompressedRO L addr enc) Z ρ
-
 /-! ### Locality of hosted runs -/
 
-/-- Hosting a caller of port budget at most `q` on `TableRO` produces a `TableLocal` family. -/
-theorem tableLocal_runFrom_tableRO {X : Type} [Fintype X] [DecidableEq X]
-    {A : X → Type} [∀ x, Fintype (A x)] [∀ x, Nonempty (A x)]
-    {n a : ℕ} (addr : (Fin a → Bool) → Option X) (enc : (x : X) → A x ↪ (Fin n → Bool))
-    {WZ β : Type} [Wires WZ] (Ref : Type) [Fintype Ref] [DecidableEq Ref]
-    (Z : ProbOracleComp (QPorts WZ (RoutedOracle.Port.Lend (X := X) a n)
-      (RoutedOracle.Port.Reply A)) β)
-    {q : ℕ} (hZ : OracleComp.IsCostBounded (portCost fun _ => 1) Z q) :
-    OracleHistory.TableLocal Ref q
-      (fun T => Prod.fst <$> ((RoutedOracle.TableRO A addr enc).host WZ).runFrom Z T) := by
-  induction hZ with
-  | pure b _ =>
-    exact .pure b
-  | liftBind qq cont m _ ih =>
-    rcases qq with k | (⟨k, w, U | _⟩ | ⟨p, l⟩)
-    · exact .sample k
-        (fun T i => Prod.fst <$> ((RoutedOracle.TableRO A addr enc).host WZ).runFrom (cont i) T)
-        ih
-    · exact .same (w.trans Function.Embedding.inl) U
-        (fun T _ => Prod.fst <$> ((RoutedOracle.TableRO A addr enc).host WZ).runFrom (cont ()) T)
-        (ih ())
-    · exact .measure (w.trans Function.Embedding.inl)
-        (fun T x => Prod.fst <$> ((RoutedOracle.TableRO A addr enc).host WZ).runFrom (cont x) T)
-        ih
-    · cases p with
-      | query S =>
-        have hloc := PurifiedOracle.isLocalKraus_xorGate_decode (V := A)
-          (RoutedOracle.routedAddr addr S) (fun x v => enc x v) (fun _ _ => false)
-          (fun T => Cslib.Quantum.CompressedOracle.typedTableAnswer enc
-            (RoutedOracle.routedAddr addr S) T)
-          (fun _ _ => rfl)
-        exact OracleHistory.TableLocal.queryGate
-          (Function.Embedding.inr.trans (resolve l))
-          (fun T => Cslib.Quantum.xorGate
-            (Cslib.Quantum.CompressedOracle.typedTableAnswer enc
-              (RoutedOracle.routedAddr addr S) T))
-          hloc
-          (cont := fun T _ =>
-            Prod.fst <$> ((RoutedOracle.TableRO A addr enc).host WZ).runFrom (cont ()) T)
-          (ih ())
-      | read x =>
-        exact .read x
-          (fun v T => Prod.fst <$> ((RoutedOracle.TableRO A addr enc).host WZ).runFrom (cont v) T)
-          ih
-
-/-- Hosting a caller of port budget at most `q` on `layoutCompressedRO` produces a `DBLocal`
-program with respect to `OracleLayout.jointLayout L WZ`. -/
+/-- Hosting a caller of port budget at most `q` on `RoutedOracle.layoutCompressedRO` produces a
+`DBLocal` program with respect to `OracleLayout.jointLayout L WZ`. -/
 theorem dbLocal_runFrom_layoutCompressedRO {X : Type} [Fintype X]
     [LinearOrder X] {O : Type} [Wires O] {n a : ℕ} (L : OracleLayout.DBLayout O X n)
     (addr : (Fin a → Bool) → Option X)
@@ -239,26 +92,26 @@ theorem dbLocal_runFrom_layoutCompressedRO {X : Type} [Fintype X]
       (RoutedOracle.Port.Reply fun _ => Fin n → Bool)) β)
     {q : ℕ} (hZ : OracleComp.IsCostBounded (portCost fun _ => 1) Z q) :
     DBLocal (OracleLayout.jointLayout L WZ) q
-      (Prod.fst <$> ((layoutCompressedRO L (fun _ => Fin n → Bool) addr
-        (fun _ => Function.Embedding.refl _)).host WZ).runFrom Z ()) := by
+      (Prod.fst <$> ((RoutedOracle.layoutCompressedRO (fun _ => Fin n → Bool) addr
+        (fun _ => Function.Embedding.refl _) L).host WZ).runFrom Z ()) := by
   induction hZ with
   | pure b _ =>
     exact .pure b
   | liftBind qq cont m _ ih =>
     rcases qq with k | (⟨k, w, U | _⟩ | ⟨p, l⟩)
     · exact .sample k
-        (fun i => Prod.fst <$> ((layoutCompressedRO L (fun _ => Fin n → Bool) addr
-          (fun _ => Function.Embedding.refl _)).host WZ).runFrom (cont i) ())
+        (fun i => Prod.fst <$> ((RoutedOracle.layoutCompressedRO (fun _ => Fin n → Bool) addr
+          (fun _ => Function.Embedding.refl _) L).host WZ).runFrom (cont i) ())
         ih
     · exact DBLocal.same (L := OracleLayout.jointLayout L WZ) (w.trans Function.Embedding.inl)
         ⟨fun _ _ => Sum.inl_ne_inr, fun _ _ => Sum.inl_ne_inr⟩ U
-        (fun _ => Prod.fst <$> ((layoutCompressedRO L (fun _ => Fin n → Bool) addr
-          (fun _ => Function.Embedding.refl _)).host WZ).runFrom (cont ()) ())
+        (fun _ => Prod.fst <$> ((RoutedOracle.layoutCompressedRO (fun _ => Fin n → Bool) addr
+          (fun _ => Function.Embedding.refl _) L).host WZ).runFrom (cont ()) ())
         (ih ())
     · exact DBLocal.measure (L := OracleLayout.jointLayout L WZ) (w.trans Function.Embedding.inl)
         ⟨fun _ _ => Sum.inl_ne_inr, fun _ _ => Sum.inl_ne_inr⟩
-        (fun x => Prod.fst <$> ((layoutCompressedRO L (fun _ => Fin n → Bool) addr
-          (fun _ => Function.Embedding.refl _)).host WZ).runFrom (cont x) ())
+        (fun x => Prod.fst <$> ((RoutedOracle.layoutCompressedRO (fun _ => Fin n → Bool) addr
+          (fun _ => Function.Embedding.refl _) L).host WZ).runFrom (cont x) ())
         ih
     · cases p with
       | query S =>
@@ -269,23 +122,23 @@ theorem dbLocal_runFrom_layoutCompressedRO {X : Type} [Fintype X]
             (OracleLayout.progEmb WZ))
           (OracleLayout.lentQuery L l)
           (RoutedOracle.routedAddr addr S)
-          (fun _ => Prod.fst <$> ((layoutCompressedRO L (fun _ => Fin n → Bool) addr
-            (fun _ => Function.Embedding.refl _)).host WZ).runFrom (cont ()) ())
+          (fun _ => Prod.fst <$> ((RoutedOracle.layoutCompressedRO (fun _ => Fin n → Bool) addr
+            (fun _ => Function.Embedding.refl _) L).host WZ).runFrom (cont ()) ())
           (ih ())
-        rw [layoutQueryEmb_resolve L l (queryWires_act L)] at h
+        rw [RoutedOracle.queryWires_resolve L l] at h
         exact h
       | read x =>
         have h := DBLocal.read (L := OracleLayout.jointLayout L WZ) x
-          (fun v => Prod.fst <$> ((layoutCompressedRO L (fun _ => Fin n → Bool) addr
-            (fun _ => Function.Embedding.refl _)).host WZ).runFrom (cont v) ())
+          (fun v => Prod.fst <$> ((RoutedOracle.layoutCompressedRO (fun _ => Fin n → Bool) addr
+            (fun _ => Function.Embedding.refl _) L).host WZ).runFrom (cont v) ())
           ih
         -- Unfold one hosted read step to expose `ProbOracleComp.simulate (wireMap (resolve l))`.
         change DBLocal (OracleLayout.jointLayout L WZ) _
           (Prod.fst <$> (ProbOracleComp.simulate (wireMap (resolve l))
             (RoutedOracle.readStep (fun _ => Function.Embedding.refl _)
               (L.map Function.Embedding.inl) x (fun v => pure (v, ()))) >>=
-            fun res => ((layoutCompressedRO L (fun _ => Fin n → Bool) addr
-              (fun _ => Function.Embedding.refl _)).host WZ).runFrom (cont res.1) res.2))
+            fun res => ((RoutedOracle.layoutCompressedRO (fun _ => Fin n → Bool) addr
+              (fun _ => Function.Embedding.refl _) L).host WZ).runFrom (cont res.1) res.2))
         rw [RoutedOracle.simulate_read]
         exact h
 
@@ -513,8 +366,9 @@ theorem abs_histMass_recordFirstHit_sub_pathMass_le
   rw [hfst, hlast, ← hcoup] at hbound
   exact hbound
 
-/-- For any unit caller state `ψ` and `[0, 1]`-valued score `f`, the expected score of the
-two-stage recording experiment differs from the uniform-table experiment by at most
+/-- For any pure unit state `ψ` on `W` and `Ref` and `[0, 1]`-valued score `f`, the expected
+score of the two-stage recording experiment (with the recorded first-hit address hidden from
+both `Y₂'` and `f`) differs from the uniform-table experiment by at most
 `q * (8 * √(2 / 2 ^ n))`. -/
 theorem abs_expect_recordFirstHit_sub_table_le
     {W V : Type} [Wires W] [Wires V] {X : Type} [Fintype X] [LinearOrder X]
