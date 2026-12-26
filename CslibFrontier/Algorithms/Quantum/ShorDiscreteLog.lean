@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Computability.Circuit.Quantum.Classical
 public import CslibFrontier.Computability.Circuit.Quantum.Uniform
-public import Mathlib.Data.ZMod.Basic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat
 public import CslibFrontier.Foundations.Data.BitString.Counter
+public import Mathlib.Data.ZMod.Basic
+public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Algorithms.Quantum.DLogRecovery
 import CslibFrontier.Algorithms.Quantum.KitaevDiscreteLog
 import CslibFrontier.Algorithms.Quantum.PhaseDecoderBits
@@ -20,12 +22,7 @@ import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Data.Nat.Totient
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.LsbValue
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import Mathlib.Analysis.Complex.ExponentialBounds
 import CslibFrontier.Tactic.PolyTime
 
@@ -41,8 +38,9 @@ on its first `3 w` qubits a number `ℓ'` with `g ^ ℓ' ≡ h (mod N)` (some lo
 necessarily the least), with probability at least
 `2 / 3`.
 
-The circuit is an instance of the repeat-and-select circuit
-(`Cslib.Quantum.exists_uniformCircuitFamily_repeatSelect`) on inputs of length `n = 3 w`.
+The circuit is an instance of the repeat-and-select assembly
+(`Cslib.Quantum.exists_uniformCircuitFamily_dlogRepeatSelect`, built on
+`Cslib.Quantum.exists_uniformCircuitFamily_repeatSelect`) on inputs of length `n = 3 w`.
 
 1. **Blocks**: `k = 4 w` blocks, each started on `|0…0⟩|N⟩|g⟩|h⟩|1⟩`.
 2. **Two phase estimates**: in every block, Kitaev's phase estimation with `m = 2 w` levels and
@@ -51,8 +49,10 @@ The circuit is an instance of the repeat-and-select circuit
    `(s ℓ mod r) / r` for the order `r` of `g` and a uniform `s < r`. Both estimates are within
    `2 ^ -(m + 2)` with `s` coprime to `r` with probability at least `φ(r) / (2 r) ≥ 1 / (2 w)`.
    Some block of the `4 w` succeeds with probability at least `1 - e ^ (-2) ≥ 2 / 3`.
-3. **Selection**: Shor's post-processing (`Cslib.Quantum.dlogCandidate`) of every block, and the
-   first candidate that passes the check `g ^ ℓ' ≡ h (mod N)`.
+3. **Selection**: Shor's post-processing (`Cslib.Quantum.dlogCandidate`) of every block yields
+   `ℓ % r` on any successful block, and a classical polynomial-time selector combines the `4 w`
+   block candidates (first match here, or minimum valid candidate in
+   `CslibFrontier/Algorithms/Quantum/ShorDiscreteLogDecision.lean`).
 
 **Scope.** Step 6 of the Shor plan (issue 20506): discrete logarithms as a search problem, with
 an explicit input encoding and success probability, and with no gate-approximation cost.
@@ -67,8 +67,16 @@ his recovery of the logarithm modulo the prime powers dividing `p - 1` (pp. 22�
 bound on the circuit size is existential, not explicit. The classical post-processing runs inside
 the circuit.
 
+## Main definitions
+
+* `Cslib.Quantum.dlogPart`: extract the `i`-th `n / 3`-bit numeral from a packed input of length
+  `n`.
+* `Cslib.Quantum.dlogBlockLog`: the discrete-logarithm candidate recovered from one Kitaev block.
+
 ## Main results
 
+* `Cslib.Quantum.exists_uniformCircuitFamily_dlogRepeatSelect`: shared repeat-and-select assembly
+  for Shor's discrete-logarithm circuits over `4 w` Kitaev blocks.
 * `Cslib.Quantum.exists_uniformCircuitFamily_discreteLog`: Shor's theorem for discrete
   logarithms.
 
@@ -100,7 +108,7 @@ private abbrev dlogT (n : ℕ) : ℕ := dlogPrec n * 2 * dlogReps n
 
 /-- The part `i` of the input `x` of length `n`: the number on its `n / 3` bits from
 `i (n / 3)` on. -/
-private def dlogPart (n i : ℕ) (x : List Bool) : ℕ :=
+def dlogPart (n i : ℕ) (x : List Bool) : ℕ :=
   lsbValue ((x.drop (i * (n / 3))).take (n / 3))
 
 /-- The check `g ^ ℓ ≡ h (mod N)` for the parts `N`, `g`, `h` of the input `x`. -/
@@ -109,7 +117,7 @@ private def dlogCheck (n : ℕ) (x : List Bool) (ℓ : ℕ) : Bool :=
 
 /-- The logarithm candidate of one block with measured bits `l`: Shor's post-processing of its
 two phase estimates. -/
-private def dlogBlockLog (n : ℕ) (x l : List Bool) : ℕ :=
+def dlogBlockLog (n : ℕ) (x l : List Bool) : ℕ :=
   dlogCandidate (dlogPart n 0 x) (dlogPart n 1 x) (dlogPart n 2 x)
     (phaseDecodeBits (dlogPrec n) (dlogReps n) (l.take (dlogT n)))
     (phaseDecodeBits (dlogPrec n) (dlogReps n) ((l.drop (dlogT n)).take (dlogT n)))
@@ -122,7 +130,9 @@ private def dlogOutput (B k : ℕ → ℕ) (q : ℕ × List Bool) : List Bool :=
     (dlogCheck q.1 (q.2.take q.1))).getD 0)
 
 open ComputableInPolyTime in
-private theorem dlogPart_polyTime {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ}
+/-- Extracting part `i` of the packed input is computable in polynomial time. -/
+@[fun_prop]
+theorem dlogPart_polyTime {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ}
     {x : γ → List Bool} (i : ℕ) (hn : ComputableInPolyTime n enc encUnary)
     (hx : ComputableInPolyTime x enc encBits) :
     ComputableInPolyTime (fun a => dlogPart (n a) i (x a)) enc encNat := by
@@ -130,7 +140,9 @@ private theorem dlogPart_polyTime {γ : Type} {enc : γ ↪ List Bool} {n : γ �
   polytime
 
 open ComputableInPolyTime in
-private theorem dlogBlockLog_polyTime {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ}
+/-- Computing the logarithm candidate of one block is polynomial-time. -/
+@[fun_prop]
+theorem dlogBlockLog_polyTime {γ : Type} {enc : γ ↪ List Bool} {n : γ → ℕ}
     {x l : γ → List Bool} (hn : ComputableInPolyTime n enc encUnary)
     (hx : ComputableInPolyTime x enc encBits) (hl : ComputableInPolyTime l enc encBits) :
     ComputableInPolyTime (fun a => dlogBlockLog (n a) (x a) (l a)) enc encNat := by
@@ -160,7 +172,7 @@ private theorem dlogOutput_polyTime {B k : ℕ → ℕ} (hB : ComputableInPolyTi
     ((findWithInput (mapWith hblock id' (by polytime)) hcheck).optionGetDWithInput (const 0))
 
 /-- The parts of the input `N ‖ g ‖ h` are `N`, `g` and `h`. -/
-private theorem dlogPart_input {w N g h : ℕ} (hN : N < 2 ^ w) (hg : g < 2 ^ w) (hh : h < 2 ^ w) :
+theorem dlogPart_input {w N g h : ℕ} (hN : N < 2 ^ w) (hg : g < 2 ^ w) (hh : h < 2 ^ w) :
     dlogPart (3 * w) 0 (lowBits w N ++ lowBits w g ++ lowBits w h) = N ∧
       dlogPart (3 * w) 1 (lowBits w N ++ lowBits w g ++ lowBits w h) = g ∧
       dlogPart (3 * w) 2 (lowBits w N ++ lowBits w g ++ lowBits w h) = h := by
@@ -211,12 +223,12 @@ private abbrev DLogBlockFinds (n r ℓ : ℕ) (l : List Bool) : Prop :=
     ‖(phaseDecodeBits (dlogPrec n) (dlogReps n) ((l.drop (dlogT n)).take (dlogT n)) : ℝ) -
       (s * ℓ % r : ℕ) / r‖ₒ ≤ 1 / 2 ^ (dlogPrec n + 2)
 
-/-- **A successful block yields a logarithm**: Shor's post-processing of its two phase
-estimates is a logarithm of `h` to the base `g`. -/
-private theorem pow_dlogBlockLog {w N g h r ℓ : ℕ} (hNw : N < 2 ^ w)
+/-- **A successful block yields the least logarithm**: Shor's post-processing of its two phase
+estimates equals `ℓ % r`. -/
+private theorem dlogBlockLog_eq_mod_orderOf {w N g h r ℓ : ℕ} (hNw : N < 2 ^ w)
     (hgw : g < 2 ^ w) (hhw : h < 2 ^ w) (hr : orderOf (g : ZMod N) = r)
     (hh : (h : ZMod N) = (g : ZMod N) ^ ℓ) {l : List Bool} (hl : DLogBlockFinds (3 * w) r ℓ l) :
-    (g : ZMod N) ^ dlogBlockLog (3 * w) (lowBits w N ++ lowBits w g ++ lowBits w h) l = h := by
+    dlogBlockLog (3 * w) (lowBits w N ++ lowBits w g ++ lowBits w h) l = ℓ % r := by
   obtain ⟨hpN, hpg, hph⟩ := dlogPart_input hNw hgw hhw
   obtain ⟨s, hs, hcop, h₁, h₂⟩ := hl
   have hprec : (1 : ℝ) / 2 ^ (dlogPrec (3 * w) + 2) ≤ 1 / 2 ^ (2 * Nat.clog 2 N) := by
@@ -224,7 +236,7 @@ private theorem pow_dlogBlockLog {w N g h r ℓ : ℕ} (hNw : N < 2 ^ w)
     exact one_div_le_one_div_of_le (by positivity)
       (pow_le_pow_right₀ one_le_two (by simp only [dlogPrec]; omega))
   rw [dlogBlockLog, hpN, hpg, hph]
-  exact pow_dlogCandidate hr (by omega) hh hcop (h₁.trans hprec) (h₂.trans hprec)
+  exact dlogCandidate_eq_mod_orderOf hr (by omega) hh hcop (h₁.trans hprec) (h₂.trans hprec)
 
 /-! ### One block -/
 
@@ -378,20 +390,31 @@ private theorem dlogBlockCodes_polyTime {C : ℕ × List ℕ × List ℕ → Lis
   exact computableInPolyTime_kitaevCodes (by polytime) (by polytime)
     (hC.comp dlogParams_polyTime)
 
-/-- **Shor's theorem for discrete logarithms**: discrete logarithms are computed with bounded
-error in polynomial time on a quantum computer. A polynomial-time uniform family of quantum
-circuits over the Hadamard, NOT, CNOT and Toffoli gates does the following for all `N > 1`, `g`
-coprime to `N` and `h ≡ g ^ ℓ (mod N)`, all below `2 ^ w`. On the input `N ‖ g ‖ h` of three
-binary numerals of `w` bits (least significant bit first), it leaves a number `ℓ'` with
-`g ^ ℓ' ≡ h (mod N)` (some logarithm, not necessarily the least) on its first `3 w` qubits with
-probability at least `2 / 3`. -/
-theorem exists_uniformCircuitFamily_discreteLog :
-    ∃ F : UniformCircuitFamily, ∀ (w N g h : ℕ), 1 < N → N < 2 ^ w → g < 2 ^ w → h < 2 ^ w →
+/-- **Repeat-and-select assembly for Shor's discrete-logarithm circuits**: given a polynomial-time
+classical selection `F B` that, for any polynomial-time block width `B`, outputs `n` bits
+satisfying `P w N g h` whenever the input is `N ‖ g ‖ h` and at least one of the `4 w` Kitaev
+blocks produces the exact least discrete logarithm `ℓ % orderOf (g : ZMod N)`, there is a
+polynomial-time uniform family of quantum circuits whose first `3 w` qubits satisfy `P w N g h`
+with probability at least `2 / 3`. -/
+theorem exists_uniformCircuitFamily_dlogRepeatSelect
+    {F : (ℕ → ℕ) → ℕ × List Bool → List Bool}
+    (hF : ∀ {B : ℕ → ℕ}, ComputableInPolyTime B encUnary encUnary →
+      ComputableInPolyTime (F B) (encProd encUnary encBits) encBits)
+    (hFlen : ∀ B n bits, (F B (n, bits)).length = n)
+    (P : ℕ → ℕ → ℕ → ℕ → List Bool → Prop) [∀ w N g h, DecidablePred (P w N g h)]
+    (hpost : ∀ (B : ℕ → ℕ) (w N g h ℓ : ℕ), 1 < N → N < 2 ^ w → g < 2 ^ w → h < 2 ^ w →
+      Nat.Coprime g N → (h : ZMod N) = (g : ZMod N) ^ ℓ →
+      ∀ bits : List Bool, bits.take (3 * w) = lowBits w N ++ lowBits w g ++ lowBits w h →
+      (∃ j < 4 * w, dlogBlockLog (3 * w) (bits.take (3 * w))
+        ((bits.drop (3 * w + j * B (3 * w))).take (B (3 * w))) =
+        ℓ % orderOf (g : ZMod N)) →
+      P w N g h (F B (3 * w, bits))) :
+    ∃ G : UniformCircuitFamily, ∀ (w N g h : ℕ), 1 < N → N < 2 ^ w → g < 2 ^ w → h < 2 ^ w →
       Nat.Coprime g N → (∃ ℓ : ℕ, (h : ZMod N) = (g : ZMod N) ^ ℓ) →
-      2 / 3 ≤ measureProb (Circuit.run (Circuit.ofCodes (F.width (3 * w)) (F.gates (3 * w)))
-          (inputState (F.width (3 * w)) (lowBits w N ++ lowBits w g ++ lowBits w h)))
+      2 / 3 ≤ measureProb (Circuit.run (Circuit.ofCodes (G.width (3 * w)) (G.gates (3 * w)))
+          (inputState (G.width (3 * w)) (lowBits w N ++ lowBits w g ++ lowBits w h)))
         (univ.filter fun Y =>
-          (g : ZMod N) ^ lsbValue (List.ofFn fun i : Fin (3 * w) => readBit Y i) = h) := by
+          P w N g h (List.ofFn fun i : Fin (3 * w) => readBit Y i)) := by
   obtain ⟨wC, C, -, hw, hC, hwle, -, hcl, hrun⟩ := exists_kitaevRegDiscreteLog_phaseDecode
   have hB : ComputableInPolyTime (dlogWidth wC) encUnary encUnary := hw.comp dlogParams_polyTime
   have hT : ComputableInPolyTime (fun n => dlogT n + dlogT n) encUnary encUnary := by polytime
@@ -403,8 +426,8 @@ theorem exists_uniformCircuitFamily_discreteLog :
       simp [dlogExpsG]] at this
   obtain ⟨G, hG⟩ := exists_uniformCircuitFamily_repeatSelect (B := dlogWidth wC)
     (t := fun n => dlogT n + dlogT n) (u := id) (k := fun n => 4 * (n / 3))
-    (blk := dlogBlockCodes C) (F := dlogOutput (dlogWidth wC) fun n => 4 * (n / 3)) hB hT
-    ComputableInPolyTime.id' hk hblk (dlogOutput_polyTime hB hk) (fun _ _ => length_lowBits _ _)
+    (blk := dlogBlockCodes C) (F := F (dlogWidth wC)) hB hT
+    ComputableInPolyTime.id' hk hblk (hF hB) (hFlen _)
     (fun n => wellFormed_kitaevCodes (by have := hsize n; omega) _ fun g hg => (hcl _ g hg).2)
     (fun _ => le_rfl) (fun n hk => by have := hsize n; simp only [id]; omega)
   refine ⟨G, fun w N g h hN hNw hgw hhw hcop ⟨ℓ, hh⟩ => ?_⟩
@@ -421,10 +444,34 @@ theorem exists_uniformCircuitFamily_discreteLog :
   have : NeZero (orderOf (g : ZMod N)) := ⟨hr0.ne'⟩
   have hrN : orderOf (g : ZMod N) ≤ N := orderOf_le_card_univ.trans (ZMod.card N).le
   refine (two_thirds_le_dlog_bound hw0 hr0 (by omega)).trans (hG'
-    (DLogBlockFinds (3 * w) (orderOf (g : ZMod N)) ℓ) (fun l => (g : ZMod N) ^ lsbValue l = h) _
+    (DLogBlockFinds (3 * w) (orderOf (g : ZMod N)) ℓ) (P w N g h) _
     (le_measureProb_dlogBlock hrun hwle hw0 hN hNw hgw hhw rfl hh)
-    fun bits _ htake ⟨j, hj, hQ⟩ => pow_lsbValue_dlogOutput hN hNw hgw hhw htake ⟨j, hj, ?_⟩)
+    fun bits _ htake ⟨j, hj, hQ⟩ => hpost (dlogWidth wC) w N g h ℓ hN hNw hgw hhw hcop hh
+      bits htake ⟨j, by omega, ?_⟩)
   rw [htake]
-  exact pow_dlogBlockLog hNw hgw hhw rfl hh hQ
+  exact dlogBlockLog_eq_mod_orderOf hNw hgw hhw rfl hh hQ
+
+/-- **Shor's theorem for discrete logarithms**: discrete logarithms are computed with bounded
+error in polynomial time on a quantum computer. A polynomial-time uniform family of quantum
+circuits over the Hadamard, NOT, CNOT and Toffoli gates does the following for all `N > 1`, `g`
+coprime to `N` and `h ≡ g ^ ℓ (mod N)`, all below `2 ^ w`. On the input `N ‖ g ‖ h` of three
+binary numerals of `w` bits (least significant bit first), it leaves a number `ℓ'` with
+`g ^ ℓ' ≡ h (mod N)` (some logarithm, not necessarily the least) on its first `3 w` qubits with
+probability at least `2 / 3`. -/
+theorem exists_uniformCircuitFamily_discreteLog :
+    ∃ F : UniformCircuitFamily, ∀ (w N g h : ℕ), 1 < N → N < 2 ^ w → g < 2 ^ w → h < 2 ^ w →
+      Nat.Coprime g N → (∃ ℓ : ℕ, (h : ZMod N) = (g : ZMod N) ^ ℓ) →
+      2 / 3 ≤ measureProb (Circuit.run (Circuit.ofCodes (F.width (3 * w)) (F.gates (3 * w)))
+          (inputState (F.width (3 * w)) (lowBits w N ++ lowBits w g ++ lowBits w h)))
+        (univ.filter fun Y =>
+          (g : ZMod N) ^ lsbValue (List.ofFn fun i : Fin (3 * w) => readBit Y i) = h) :=
+  exists_uniformCircuitFamily_dlogRepeatSelect
+    (F := fun B => dlogOutput B fun n => 4 * (n / 3))
+    (fun hB => dlogOutput_polyTime hB (by polytime))
+    (fun _ _ _ => length_lowBits _ _)
+    (fun _ N g h l => (g : ZMod N) ^ lsbValue l = h)
+    fun _ _ _ _ _ _ hN hNw hgw hhw _ hh _ htake ⟨j, hj, hlog⟩ =>
+      pow_lsbValue_dlogOutput hN hNw hgw hhw htake
+        ⟨j, by omega, by rw [hlog, pow_mod_orderOf, ← hh]⟩
 
 end Cslib.Quantum
