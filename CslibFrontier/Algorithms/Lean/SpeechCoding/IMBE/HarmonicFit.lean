@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Fourier.DiscreteTime
 import CslibFrontier.Foundations.Analysis.InnerProductSpace.LeastSquares
-import Mathlib.Analysis.InnerProductSpace.PiL2
 
 /-!
 # The harmonic fit of the IMBE vocoder
