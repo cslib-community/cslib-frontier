@@ -13,14 +13,15 @@ public import CslibFrontier.Languages.Electrical.SparseDecoupling
 import CslibFrontier.Foundations.Analysis.ODE.PolytopicLyapunov
 
 /-!
-# Circuits with one clamp: settling from every start
+# Circuits with one clamp: any two trajectories approach each other exponentially
 
-An amplifier whose output reaches its supply rails, or a node held by a limiter, is modelled here
-as a linear netlist with one extra branch, the **clamp**, whose current `g t v` is a nondecreasing
-function of its voltage `v`. A certificate proves that such a circuit settles: any two of its
-trajectories with the same input approach each other exponentially, however far apart they start
-and whatever nondecreasing law the clamp follows. A linear stability certificate says nothing of
-this kind, since it holds only while the clamp is inactive.
+An amplifier whose output reaches its supply rails, or a node with a limiter, is modelled here as a
+linear netlist with one extra branch, the **clamp**, whose current `g t v` is a nondecreasing
+function of its voltage `v`. A certificate proves **pairwise exponential convergence**: any two
+trajectories with the same law and the same input approach each other exponentially, however far
+apart they start and whatever nondecreasing law the clamp follows. Both may keep moving for ever, if
+the input or the law varies in time. A linear stability certificate says nothing of this kind, since
+it holds only while the clamp carries no current.
 
 ## The model
 
@@ -28,10 +29,15 @@ this kind, since it holds only while the clamp is inactive.
   node `p` to node `q`, driven by a new input port. `Netlist.IsClampedTrajectoryOn` feeds this port
   the current `g t (φ_p - φ_q)`, so its trajectories obey the Kirchhoff semantics of
   `CslibFrontier.Languages.Electrical.LinearCircuit` with the clamp current in the node equations.
+  The augmentation is meant for a **well-formed** `c` (`Netlist.check`): then no source of `c`
+  refers to the port `c.inputs`, which is the clamp's. A source of `c` with that dangling reference
+  would read the clamp current after the augmentation, so the checker requires `c.check` as well as
+  that of `c.withClamp p q`.
 * **The law** may be any `g : ℝ → ℝ → ℝ` with `g t` nondecreasing for each `t ≥ 0`: rails at any
   voltages, soft or steep, varying in time, or no clamp at all (`g = 0`). It need not be
   continuous.
-* **No wind-up.** A clamp holds the voltage at the node to which it is connected. An amplifier
+* **No wind-up.** The clamp current is a function of the time and of the present voltage of the
+  clamp alone: it has no state. It limits that voltage only as far as the law is steep. An amplifier
   whose internal state runs on while its output is stuck (integrator wind-up, delayed overload
   recovery), a slew-rate limit and a second clipping stage are different models, and nothing is
   claimed about them; for some of them the statement is false.
@@ -78,8 +84,8 @@ nondecreasing law. The distance is measured in the capacitor charges and inducto
 
 ## Main results
 
-* `Cslib.Electrical.ClampCert.settlesWithClamp_of_check`: an accepted certificate proves that the
-  clamped circuit settles at its rate, which is positive.
+* `Cslib.Electrical.ClampCert.settlesWithClamp_of_check`: an accepted certificate proves pairwise
+  exponential convergence at its rate, which is positive.
 * `Cslib.Electrical.ClampCert.exists_isClampedTrajectoryOn`,
   `Cslib.Electrical.ClampCert.eqOn_of_isClampedTrajectoryOn`: existence and uniqueness of the
   trajectory from every start.
@@ -97,7 +103,8 @@ namespace Netlist
 variable (c : Netlist) (p q : ℕ)
 
 /-- The netlist `c` with a clamp branch from node `p` to node `q`: a current source driven by a
-new input port, numbered `c.inputs`. -/
+new input port, numbered `c.inputs`. For a well-formed `c` (`Netlist.check`) no source of `c` uses
+that number, so the branches of `c` keep their meaning. -/
 @[expose] def withClamp : Netlist where
   nodes := c.nodes
   inputs := c.inputs + 1
@@ -112,13 +119,14 @@ clamp is the last entry of `i`. This is a clamp model: it has no internal state 
   (c.withClamp p q).IsTrajectoryOn
     (fun t => Fin.snoc (u t) (g t (potential (φ t) p - potential (φ t) q))) φ i s
 
-/-- **The clamped circuit settles at the rate `α`**: with one constant `M` for every nondecreasing
-(possibly time-varying) clamp law `g` and every input `u`, any two trajectories on `[0, ∞)` with
-the same law and input approach each other, in all capacitor charges and inductor fluxes, at least
-as fast as `M exp (-α t)` times their distance at time `0`. The trajectories are given: that one
-exists from every start is `ClampCert.exists_isClampedTrajectoryOn`, for regular laws. -/
+/-- **Pairwise exponential convergence of the clamped circuit, at the rate `α > 0`**: with one
+constant `M` for every clamp law `g`, nondecreasing at each time, and every input `u`, any two
+trajectories on `[0, ∞)` with the same law and input approach each other, in all capacitor charges
+and inductor fluxes, at least as fast as `M exp (-α t)` times their distance at time `0`. The
+trajectories are given: for regular laws, `ClampCert.exists_isClampedTrajectoryOn` gives
+one from every start. -/
 @[expose] def SettlesWithClamp (α : ℝ) : Prop :=
-  ∃ M : ℝ, ∀ g : ℝ → ℝ → ℝ, (∀ t ≥ 0, Monotone (g t)) → ∀ u φ i φ' i',
+  0 < α ∧ ∃ M : ℝ, ∀ g : ℝ → ℝ → ℝ, (∀ t ≥ 0, Monotone (g t)) → ∀ u φ i φ' i',
     c.IsClampedTrajectoryOn p q g u φ i (Ici 0) → c.IsClampedTrajectoryOn p q g u φ' i' (Ici 0) →
     ∀ t ≥ 0, ‖WithLp.toLp 2 ((c.withClamp p q).stored (φ t) (i t) -
         (c.withClamp p q).stored (φ' t) (i' t))‖ ≤
@@ -127,7 +135,7 @@ exists from every start is `ClampCert.exists_isClampedTrajectoryOn`, for regular
 
 end Netlist
 
-/-- An untrusted certificate that a circuit with one clamp settles. -/
+/-- An untrusted certificate of `Netlist.SettlesWithClamp`. -/
 structure ClampCert where
   /-- The index-one decoupling of the modified nodal equations of the clamped circuit. -/
   dec : SparseDecouplingCert
@@ -152,10 +160,12 @@ shifted by the rate. -/
       sparseGet ((SparseRealizationCert.outputRows cert.dec H).getD 0 []) j]
     D := [[sparseGet ((cert.real.feedthroughRows cert.dec H).getD 0 []) c.inputs]] }
 
-/-- Whether `cert` is accepted for the circuit `c` clamped from node `p` to node `q`. -/
+/-- Whether `cert` is accepted for the circuit `c` clamped from node `p` to node `q`. Both `c` and
+the clamped netlist must be well formed: the check of the latter alone would let a source of `c`
+refer to the new input port. -/
 @[expose] def check : Bool :=
   let c' := c.withClamp p q
-  c'.check && cert.dec.check c'.size c'.eSparse c'.fSparse &&
+  c.check && c'.check && cert.dec.check c'.size c'.eSparse c'.fSparse &&
     cert.real.check cert.dec c'.size c'.eSparse c'.fSparse c'.gSparse && 0 < cert.rate &&
     cert.storage.storage.checkPosDef cert.dec.k cert.storage.P &&
     cert.storage.lmi.checkPosSemidef (cert.dec.k + 1)
@@ -167,9 +177,9 @@ private theorem mulVec_single_last {k m : ℕ} (M : List (List (ℕ × ℚ))) (w
     realOfSparse k (m + 1) M *ᵥ Pi.single (Fin.last m) w =
       realOfRows k 1 ((List.range k).map fun i => [sparseGet (M.getD i []) m]) *ᵥ
         fun _ => w := by
+  rw [Matrix.mulVec_single]
   ext i
-  simp [mulVec, dotProduct, ofSparse_apply, realOfRows, ofLists_apply, ofList_apply,
-    Pi.single_apply]
+  simp [mulVec, dotProduct, ofSparse_apply, realOfRows, ofLists_apply, ofList_apply]
 
 /-- The system of `model`, without the shift. -/
 private noncomputable def system (cert : ClampCert) (c : Netlist) (p q : ℕ) :
@@ -257,7 +267,7 @@ private theorem exists_decoupling (h : cert.check c p q = true) :
           D.Q₂ * D.P₂ * (c.withClamp p q).mna.G) *ᵥ Pi.single (Fin.last c.inputs) w =
         (cert.system c p q).D *ᵥ fun _ => w := by
   simp only [check, Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨-, hd⟩, he⟩, -⟩, -⟩, -⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨-, -⟩, hd⟩, he⟩, -⟩, -⟩, -⟩ := h
   have hS := SparseRealizationCert.realization_toDecoupling Netlist.mna_E_eq Netlist.mna_F_eq
     Netlist.mna_G_eq hd he 1 ((c.withClamp p q).probeSparse [.voltage q p])
   rw [Netlist.probeSparse, realOfSparse_sparseOfRows] at hS
@@ -313,19 +323,19 @@ private theorem facts_of_check (h : cert.check c p q = true) :
         A := (cert.system c p q).A + (cert.rate : ℝ) • 1 }
         ((ofLists cert.dec.k cert.dec.k cert.storage.P).map (↑))).PosSemidef := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨hc, -⟩, -⟩, hα⟩, hP⟩, hM⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨-, hc⟩, -⟩, -⟩, hα⟩, hP⟩, hM⟩ := h
   have hR := (cert.storage.lmi.posSemidef_of_checkPosSemidef hM).submatrix finSumFinEquiv
   rw [RatLTI.map_ofLists_positiveRealRows, toSystem_model] at hR
   exact ⟨hc, hα, cert.storage.storage.posDef_of_checkPosDef hP, hR⟩
 
-/-- **An accepted certificate proves that the clamped circuit settles** at its rate `α > 0`: any
-two given trajectories with the same nondecreasing clamp law and input approach each other
-exponentially, from every start. Clamp model, without wind-up. -/
+/-- **An accepted certificate proves pairwise exponential convergence** at its rate: any two given
+trajectories with the same nondecreasing clamp law and the same input approach each other
+exponentially, wherever they start. Clamp model, without wind-up. -/
 theorem settlesWithClamp_of_check (h : cert.check c p q = true) :
-    0 < cert.rate ∧ c.SettlesWithClamp p q cert.rate := by
+    c.SettlesWithClamp p q cert.rate := by
   obtain ⟨D, hD⟩ := isSolutionOn_system h
   obtain ⟨hc, hα, hP, hR⟩ := facts_of_check h
-  refine ⟨hα, ?_⟩
+  refine ⟨Rat.cast_pos.2 hα, ?_⟩
   obtain ⟨M, hM0, hMP⟩ := Cslib.ForMathlib.Matrix.exists_norm_le_exp_of_dotProduct_mulVec_le hP
   obtain ⟨K₁, hK₁, hE⟩ := exists_pos_forall_div_le_norm ((c.withClamp p q).mna.E * D.Q₁)
   obtain ⟨K₂, hK₂, hX⟩ := exists_pos_forall_div_le_norm D.P₁
@@ -494,7 +504,7 @@ theorem eqOn_of_isClampedTrajectoryOn (h : cert.check c p q = true)
     (h₀ : (c.withClamp p q).stored (φ 0) (i 0) = (c.withClamp p q).stored (φ' 0) (i' 0)) :
     EqOn φ φ' (Ici 0) ∧ EqOn i i' (Ici 0) := by
   obtain ⟨hc, -, -, hM⟩ := facts_of_check h
-  obtain ⟨M, hset⟩ := (settlesWithClamp_of_check h).2
+  obtain ⟨-, M, hset⟩ := settlesWithClamp_of_check h
   obtain ⟨D, hD⟩ := isSolutionOn_system h
   obtain ⟨δ, hδ, hN, hv, hzero⟩ := exists_half_sub hc hφ hφ'
   suffices H : ∀ t ≥ 0, δ t = 0 from
@@ -542,7 +552,7 @@ theorem exists_steady (h : cert.check c p q = true) {g : ℝ → ℝ} (hg : Mono
         Tendsto (fun t => (c.withClamp p q).stored (φ t) (i t)) atTop
           (𝓝 ((c.withClamp p q).stored φ₀ i₀)) := by
   obtain ⟨hc, hα, hP, hM⟩ := facts_of_check h
-  obtain ⟨M, hset⟩ := (settlesWithClamp_of_check h).2
+  obtain ⟨-, M, hset⟩ := settlesWithClamp_of_check h
   obtain ⟨D, f, e, -, -, hD⟩ := exists_loop h
   obtain ⟨x, w, hx, hw⟩ := Cslib.ForMathlib.LTISystem.exists_steady_monotoneFeedback
     hg hgc hP (Rat.cast_pos.2 hα) hM (f u) (e u)
