@@ -39,6 +39,16 @@ register_result "chong-han-lam-lightest-leaving-edge-stages" where
   corollaries := [
     Cslib.Multigraph.exists_isStaged
   ]
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-25 at commit b579f05457 by a Claude agent that did not write \
+    the code, in a separate context (agent review, not human review), against ChongHanLam2001, \
+    Journal of the ACM 48(2), pp. 300–302 and 320–321 (https://doi.org/10.1145/375827.375847; \
+    PDF of the journal article, 27 pages, SHA-256 69d3e5fe, statements read from page images), \
+    and the Lean declarations joined, IsLightestLeaving, Hooks, ExitBounded, Grown, upTo, \
+    IsStaged, the nine registered theorems and exists_isStaged. The 6-point record is posted \
+    on https://github.com/cslib-community/cslib-frontier/pull/22701. Not checked: the proofs \
+    step by step, JáJá 1992, and the paper outside those pages. Confirmed faithful with the \
+    deviations stated in scope."
   scope := "Graph facts only: no machine, no time and no processor bound. The running times \
     stated in §2 (p. 301), the concurrent threads of §3 to §5 and the bounds of §6 are not \
     covered. A finite edge set S of a multigraph ends : E → Sym2 V with weights w : E → W in a \
