@@ -20,7 +20,7 @@ import Mathlib.Algebra.Order.Star.Real
 The covariance method computes a predictor from the values of a signal, without a window. It
 minimizes the sum of the squared prediction errors over a finite set `N` of times. If `N` only has
 times for which all the past samples needed are observed, no value of the signal has to be made up.
-The pitch predictor is the case of one past sample, `P` steps back.
+The pitch predictor uses one past sample, `P` steps back.
 
 ## Main definitions
 
@@ -33,9 +33,10 @@ The pitch predictor is the case of one past sample, `P` steps back.
 * `Cslib.LinearPrediction.forall_sumSqError_le_iff`: coefficients are optimal exactly if they solve
   the normal equations. `Cslib.LinearPrediction.exists_forall_sumSqError_le`: they always exist.
 * `Cslib.LinearPrediction.eq_of_sumSqError_le`: they are unique if the matrix is nonsingular.
-* `Cslib.LinearPrediction.exists_sumSqError_le_and_zero`: the optimal filter need not have minimum
-  delay.
-* `Cslib.LinearPrediction.sum_sq_sub_pitch`: the error of a pitch predictor.
+* `Cslib.LinearPrediction.exists_forall_sumSqError_le_imp_zero`: the optimal filter need not have
+  minimum delay.
+* `Cslib.LinearPrediction.sum_sub_mul_sq`, `Cslib.LinearPrediction.sum_sub_div_mul_sq_le`: the error
+  of a pitch predictor and the optimal factor.
 
 ## References
 
@@ -50,14 +51,15 @@ open scoped InnerProductSpace Matrix
 
 namespace Cslib.LinearPrediction
 
-/-- The sum over the times in `N` of the products of the signal `i` and `j` steps back. -/
-@[expose] def sampleCovariance {K : Type*} [NonUnitalNonAssocSemiring K] (s : ℤ → K) (N : Finset ℤ)
+/-- The sum over the times in `N` of the products of the signal `i` and `j` steps back. The mean is
+not subtracted and the sum is not normalized. -/
+@[expose] def sampleCovariance {K : Type*} [Mul K] [AddCommMonoid K] (s : ℤ → K) (N : Finset ℤ)
     (i j : ℤ) : K :=
   ∑ n ∈ N, s (n - i) * s (n - j)
 
 /-- The matrix of the normal equations for the memory `m`. The index `i` stands for `i + 1` steps
 back. -/
-@[expose] def sampleCovarianceMatrix {K : Type*} [NonUnitalNonAssocSemiring K] (s : ℤ → K)
+@[expose] def sampleCovarianceMatrix {K : Type*} [Mul K] [AddCommMonoid K] (s : ℤ → K)
     (N : Finset ℤ) (m : ℕ) : Matrix (Fin m) (Fin m) K :=
   Matrix.of fun i j => sampleCovariance s N (i + 1) (j + 1)
 
@@ -151,41 +153,55 @@ theorem posDef_sampleCovarianceMatrix_iff (m : ℕ) : (sampleCovarianceMatrix s 
   rfl
 
 /-- **The covariance method does not always give a minimum delay filter.** For the samples `1, 2`
-and memory one the optimal filter is `1 - 2 w`, with a zero inside the unit disc of the delay. -/
-theorem exists_sumSqError_le_and_zero : ∃ (s : ℤ → ℝ) (a : Fin 1 → ℝ),
-    (∀ b : Fin 1 → ℝ, sumSqError s (Finset.Icc 1 1) a ≤ sumSqError s (Finset.Icc 1 1) b) ∧
+and memory one every optimal filter is `1 - 2 w`, with a zero inside the unit disc of the delay. -/
+theorem exists_forall_sumSqError_le_imp_zero : ∃ s : ℤ → ℝ, ∀ a : Fin 1 → ℝ,
+    (∀ b : Fin 1 → ℝ, sumSqError s (Finset.Icc 1 1) a ≤ sumSqError s (Finset.Icc 1 1) b) →
       ∃ w : ℂ, ‖w‖ < 1 ∧ aeval w (errorFilter a) = 0 := by
-  refine ⟨fun n => n + 1, fun _ => -2, fun b => ?_, 1 / 2, ?_, ?_⟩
-  · have : sumSqError (fun n : ℤ => (n + 1 : ℝ)) (Finset.Icc 1 1) (fun _ : Fin 1 => -2) = 0 := by
-      norm_num [sumSqError, filter_errorFilter]
-    rw [this]
-    exact Finset.sum_nonneg fun _ _ => sq_nonneg _
-  · norm_num
-  · norm_num [errorFilter, aeval_monomial]
+  refine ⟨fun n => n + 1, fun a ha => ⟨1 / 2, by norm_num, ?_⟩⟩
+  have hs (c : Fin 1 → ℝ) :
+      sumSqError (fun n : ℤ => (n + 1 : ℝ)) (Finset.Icc 1 1) c = (2 + c 0) ^ 2 := by
+    norm_num [sumSqError, filter_errorFilter]
+  have h := ha fun _ => -2
+  rw [hs, hs] at h
+  have h₂ : a 0 = -2 := by nlinarith [sq_nonneg (2 + a 0)]
+  norm_num [errorFilter, aeval_monomial, h₂]
 
 /-! ### The pitch predictor -/
 
+section Pitch
+
+variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+
 /-- **The pitch predictor**: the error of the prediction `β * s (n - P)`, as a square around the
 optimal factor `β`. If the signal is zero at all times `n - P`, every factor is optimal. -/
-theorem sum_sq_sub_pitch (P : ℤ) (β : ℝ) :
+theorem sum_sub_mul_sq (s : ℤ → K) (N : Finset ℤ) (P : ℤ) (β : K) :
     ∑ n ∈ N, (s n - β * s (n - P)) ^ 2 = sampleCovariance s N 0 0 -
       sampleCovariance s N 0 P ^ 2 / sampleCovariance s N P P +
         (β - sampleCovariance s N 0 P / sampleCovariance s N P P) ^ 2 *
           sampleCovariance s N P P := by
-  have h := ForMathlib.norm_sub_smul_sq (𝕜 := ℝ) (past s N P) (past s N 0) β
-  have h₁ : ‖past s N 0 - β • past s N P‖ ^ 2 = ∑ n ∈ N, (s n - β * s (n - P)) ^ 2 := by
-    rw [EuclideanSpace.norm_sq_eq, ← Finset.sum_coe_sort N]
-    refine Finset.sum_congr rfl fun n _ => ?_
-    simp [past, sq_abs]
-  have h₂ (i : ℤ) : ‖past s N i‖ ^ 2 = sampleCovariance s N i i := by
-    rw [← real_inner_self_eq_norm_sq, inner_past]
-  rw [h₁, h₂, h₂, real_inner_comm, inner_past, Real.norm_eq_abs, Real.norm_eq_abs, sq_abs,
-    sq_abs] at h
+  have h : ∑ n ∈ N, (s n - β * s (n - P)) ^ 2 = sampleCovariance s N 0 0 -
+      2 * β * sampleCovariance s N 0 P + β ^ 2 * sampleCovariance s N P P := by
+    simp only [sampleCovariance, sub_zero, Finset.mul_sum, ← Finset.sum_sub_distrib,
+      ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun n _ => by ring
   rw [h]
-  simp only [RCLike.ofReal_real_eq_id, id_eq]
   by_cases h0 : sampleCovariance s N P P = 0
-  · simp [h0]
+  · have hz : ∀ n ∈ N, s (n - P) = 0 := fun n hn => mul_self_eq_zero.1
+      ((Finset.sum_eq_zero_iff_of_nonneg fun _ _ => mul_self_nonneg _).1 h0 n hn)
+    have h1 : sampleCovariance s N 0 P = 0 :=
+      Finset.sum_eq_zero fun n hn => by rw [hz n hn, mul_zero]
+    simp [h0, h1]
   · field_simp
     ring
+
+/-- The factor `φ(0, P) / φ(P, P)` is optimal, for the sample covariance `φ`. -/
+theorem sum_sub_div_mul_sq_le (s : ℤ → K) (N : Finset ℤ) (P : ℤ) (β : K) :
+    ∑ n ∈ N, (s n - sampleCovariance s N 0 P / sampleCovariance s N P P * s (n - P)) ^ 2 ≤
+      ∑ n ∈ N, (s n - β * s (n - P)) ^ 2 := by
+  rw [sum_sub_mul_sq, sum_sub_mul_sq, sub_self, zero_pow two_ne_zero, zero_mul, add_zero]
+  exact le_add_of_nonneg_right
+    (mul_nonneg (sq_nonneg _) (Finset.sum_nonneg fun _ _ => mul_self_nonneg _))
+
+end Pitch
 
 end Cslib.LinearPrediction

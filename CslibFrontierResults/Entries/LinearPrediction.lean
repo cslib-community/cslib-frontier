@@ -150,24 +150,27 @@ register_result "covariance-method" where
   ]
   theorems := [
     Cslib.LinearPrediction.forall_sumSqError_le_iff,
-    Cslib.LinearPrediction.exists_forall_sumSqError_le,
-    Cslib.LinearPrediction.eq_of_sumSqError_le,
-    Cslib.LinearPrediction.sum_sq_sub_pitch
+    Cslib.LinearPrediction.sum_sub_mul_sq,
+    Cslib.LinearPrediction.sum_sub_div_mul_sq_le
   ]
   corollaries := [
+    Cslib.LinearPrediction.exists_forall_sumSqError_le,
+    Cslib.LinearPrediction.eq_of_sumSqError_le,
     Cslib.LinearPrediction.posSemidef_sampleCovarianceMatrix,
     Cslib.LinearPrediction.posDef_sampleCovarianceMatrix_iff,
-    Cslib.LinearPrediction.exists_sumSqError_le_and_zero
+    Cslib.LinearPrediction.exists_forall_sumSqError_le_imp_zero
   ]
-  scope := "A real signal and any finite set of times; the source takes the times m to M, for \
-    which the past samples needed are observed, and (4.6.3) to (4.6.6) for a general set. The \
-    predictor coefficients minimize the sum of the squared prediction errors over these times \
-    exactly if they solve the normal equations. They always exist, and they are unique if the \
-    matrix is nonsingular. The matrix is positive semidefinite, and positive definite exactly if \
-    no nonzero combination of the past samples vanishes at all these times. An example with two \
-    samples shows that the optimal filter need not have minimum delay, which the source says \
-    without an example. The pitch predictor is the case of one past sample P steps back: the \
-    error is a square around the optimal factor plus the least error, also if all the past \
-    samples used are zero, where the quotient is zero by convention. Not included: the Cholesky \
-    decomposition, the stabilized covariance method, and that the matrix is positive definite \
-    for a process with positive definite autocorrelation matrices."
+  scope := "A real signal and any finite set of times. The source leaves a finite interval of \
+    times open in (4.6.3) to (4.6.6) and takes the times m to M for the covariance method, for \
+    which the past samples needed are observed. The predictor coefficients minimize the sum of \
+    the squared prediction errors over these times exactly if they solve the normal equations. \
+    The matrix is positive semidefinite. The pitch predictor, over any linearly ordered field, \
+    uses one past sample P steps back: the error is a square around the optimal factor plus the \
+    least error. If all the past samples used are zero, the quotient is zero by convention and \
+    every factor is optimal. Beyond the source: optimal coefficients always exist, and they are \
+    unique if the matrix is nonsingular; the matrix is positive definite exactly if no nonzero \
+    combination of the past samples vanishes at all these times; and an example with two samples \
+    in which every optimal filter has a zero that violates minimum delay, which the source says \
+    can happen. Not included: the search over the lag P, the Cholesky decomposition, the \
+    stabilized covariance method, and that the matrix is positive definite for a process with \
+    positive definite autocorrelation matrices."
