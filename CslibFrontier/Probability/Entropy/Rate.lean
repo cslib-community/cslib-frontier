@@ -14,7 +14,6 @@ import Mathlib.Analysis.Subadditive
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Entropy.Pi
 import Mathlib.Analysis.Asymptotics.SpecificAsymptotics
-import Mathlib.Topology.Order.MonotoneConvergence
 
 /-!
 # The entropy rate of a stationary source
@@ -224,8 +223,8 @@ noncomputable def iid (p : PMF α) : StationarySource α where
   map_init n := PMF.pi_map_comp_injective (fun _ : Fin (n + 1) => p) (Fin.castSucc_injective n)
   map_tail n := PMF.pi_map_comp_injective (fun _ : Fin (n + 1) => p) (Fin.succ_injective n)
 
-@[simp] theorem iid_block (p : PMF α) (n : ℕ) : (iid p).block n = PMF.pi fun _ : Fin n => p := by
-  simp only [iid]
+@[simp] theorem iid_block (p : PMF α) (n : ℕ) : (iid p).block n = PMF.pi fun _ : Fin n => p :=
+  (rfl)
 
 /-- An i.i.d. source has the entropy of a single letter as its entropy rate
 ([CoverThomas2006], §4.2, Example 2, (4.11), p. 74). -/

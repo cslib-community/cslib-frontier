@@ -30,7 +30,14 @@ register_result "stationary-entropy-rate" where
     Cslib.Probability.StationarySource.entropyRate_le_nextLetterEntropy,
     Cslib.Probability.StationarySource.entropyRate_iid
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent source-checker-1 (Claude Opus 5.5, authoring \
+    side, not human review), in a context separate from the code reviews, checked the statements \
+    and opened definitions on 2026-12-26 against the 2nd edition, §2.1, §2.6 and §4.1–4.2, \
+    pp. 14–15, 29 and 71–78, by text extraction: the whole check at f086bc11fc and the deltas to \
+    cda2312bf2. Accepted deviations: finite alphabets, a process given by its block laws, Fekete's \
+    lemma for the limit (4.10), and the index of the conditional entropies. Evidence: \
+    https://github.com/cslib-community/cslib-frontier/pull/23008#issuecomment-8104946175"
   scope := "Finite alphabets only; Cover and Thomas allow any discrete alphabet. A stationary \
     source is given by consistent, shift-invariant laws of its finite blocks, which yields \
     stationarity in the sense of (4.1), p. 71. Theorem 4.2.1 is split into the existence of \
