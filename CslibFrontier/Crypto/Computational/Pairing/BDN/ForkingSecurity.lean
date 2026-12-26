@@ -218,13 +218,16 @@ private def bdnStepWeightOracle (P : BiDecodablePairingGroupFamily) (d : P.G₀.
   | false, m => pure (bdnStepTab₀Pure P.toPairingGroupFamily d u₀Word v₀Word true m st)
   | true, [] => pure ([], st)
   | true, false :: m => pure (bdnStepTab₀Pure P.toPairingGroupFamily d u₀Word v₀Word false m st)
-  | true, true :: req => do
+  | true, true :: req =>
       let dec := (Decoder.bits.pair Decoder.bits.list).decode req
-      let (entry, tab₁', nq', remAns') :=
-        bdnStepTab₁Pure u₁Word (P.G₀.order d) K Q (dec.2.map (cleanG₁ P d)) st
-      let w ← queryWtOracle P d K u₁Word entry (cleanG₁ P d dec.1)
-      return (encNat w,
-        ⟨st.tab₀, tab₁', st.signed, st.aborted, st.count + 1, nq', st.remBank.tail, remAns'⟩)
+      if P.isElem₁ (d, dec.1) && dec.2.all (fun w => P.isElem₁ (d, w)) then do
+        let (entry, tab₁', nq', remAns') :=
+          bdnStepTab₁Pure u₁Word (P.G₀.order d) K Q (dec.2.map (cleanG₁ P d)) st
+        let w ← queryWtOracle P d K u₁Word entry (cleanG₁ P d dec.1)
+        return (encNat w,
+          ⟨st.tab₀, tab₁', st.signed, st.aborted, st.count + 1, nq', st.remBank.tail, remAns'⟩)
+      else
+        pure ([], st)
 
 @[local simp]
 private theorem run_bdnStepWeightOracle_sign (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
@@ -246,14 +249,16 @@ private theorem run_bdnStepWeightOracle_H₀ (P : BiDecodablePairingGroupFamily)
 private theorem run_bdnStepWeightOracle_H₁ (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
     (K Q : ℕ) (u₀Word u₁Word v₀Word req : List Bool) (st : BDNForkPureState) :
     (bdnStepWeightOracle P d K Q u₀Word u₁Word v₀Word (true, true :: req)).run st =
-      (do
-        let dec := (Decoder.bits.pair Decoder.bits.list).decode req
-        let (entry, tab₁', nq', remAns') :=
-          bdnStepTab₁Pure u₁Word (P.G₀.order d) K Q (dec.2.map (cleanG₁ P d)) st
-        let w ← queryWtOracle P d K u₁Word entry (cleanG₁ P d dec.1)
-        return (encNat w,
-          ⟨st.tab₀, tab₁', st.signed, st.aborted, st.count + 1, nq', st.remBank.tail,
-            remAns'⟩)) := rfl
+      (let dec := (Decoder.bits.pair Decoder.bits.list).decode req
+       if P.isElem₁ (d, dec.1) && dec.2.all (fun w => P.isElem₁ (d, w)) then do
+         let (entry, tab₁', nq', remAns') :=
+           bdnStepTab₁Pure u₁Word (P.G₀.order d) K Q (dec.2.map (cleanG₁ P d)) st
+         let w ← queryWtOracle P d K u₁Word entry (cleanG₁ P d dec.1)
+         return (encNat w,
+           ⟨st.tab₀, tab₁', st.signed, st.aborted, st.count + 1, nq', st.remBank.tail,
+             remAns'⟩)
+       else
+         pure ([], st)) := rfl
 
 private def bdnAggWeightOracle (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (K : ℕ)
     (u₁Word : List Bool) (pksEntry : BDNTab₁Entry) :
@@ -365,8 +370,10 @@ private theorem isQueryBounded_bdnPassWeightOracle (P : BiDecodablePairingGroupF
       ((bdnStepWeightOracle P d K Q u₀Word u₁Word v₀Word q).run st).IsQueryBounded 1 := by
     rintro ⟨_ | _, _ | ⟨_ | _, _⟩⟩ st <;> try exact (IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
     simp only [bdnStepWeightOracle, StateT.run]
-    exact ((isQueryBounded_queryWtOracle P d K u₁Word _ _).bind fun _ =>
-      IsCostBounded.pure _ 0).mono (by omega)
+    split_ifs
+    · exact ((isQueryBounded_queryWtOracle P d K u₁Word _ _).bind fun _ =>
+        IsCostBounded.pure _ 0).mono (by omega)
+    · exact (IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
   refine (IsCostBounded.run_interpret (cost := fun _ => 1) hstep
     (isQueryBounded_savedRawWordReplay machine _ (fun _ _ => IsCostBounded.query _)
       c e keyC keyD n (encProd P.G₀.encDesc encBits (d, u₁Word)) s) _).bind fun ⟨rawOut, st₁⟩ => ?_
@@ -476,13 +483,19 @@ private theorem eval_bdnForkWordStep_eq_memoize (P : BiDecodablePairingGroupFami
     · simp [bdnForkWordStep, interp_norm, pmf_norm, BDNForkPassState.toPure]
     · simp [bdnForkWordStep, bdnStepTab₀Pure, interp_norm, pmf_norm, BDNForkPassState.toPure]
     · simp only [bdnForkWordStep, run_bdnStepWeightOracle_H₁, Bool.not_true,
-        Bool.false_eq_true, List.isEmpty_cons, List.headD_cons, List.tail_cons, ↓reduceIte,
-        interp_norm, StateT.run_bind, StateT.run_pure, pmf_norm, BDNForkPureState.toPass,
-        BDNForkPassState.toPure]
-      rw [← eval_lookupOrSampleWt_eq_memoize P caller.secParam
-        caller.groupParameters caller.bank.length caller.leftOneWord _ _ st.wtCache]
-      simp only [pmf_norm, Function.comp_def]
-      rfl
+        Bool.false_eq_true, List.isEmpty_cons, List.headD_cons, List.tail_cons, ↓reduceIte]
+      by_cases hval :
+          P.isElem₁ (caller.groupParameters, ((Decoder.bits.pair Decoder.bits.list).decode rest).1)
+            && ((Decoder.bits.pair Decoder.bits.list).decode rest).2.all
+              (fun w => P.isElem₁ (caller.groupParameters, w))
+      · simp only [hval, ↓reduceIte, interp_norm, StateT.run_bind, StateT.run_pure, pmf_norm,
+          BDNForkPureState.toPass, BDNForkPassState.toPure]
+        rw [← eval_lookupOrSampleWt_eq_memoize P caller.secParam
+          caller.groupParameters caller.bank.length caller.leftOneWord _ _ st.wtCache]
+        simp only [pmf_norm, Function.comp_def]
+        rfl
+      · simp only [hval, Bool.false_eq_true, ↓reduceIte, interp_norm, StateT.run_pure, pmf_norm,
+          BDNForkPassState.toPure]
 
 private theorem eval_bdnForkPass_eq_memoize (P : BiDecodablePairingGroupFamily)
     {k : ℕ} {Control : Type} (machine : MultiTapePTM k Bool Control Bool)
@@ -937,6 +950,35 @@ private theorem passRel_step_H₁ (P : BiDecodablePairingGroupFamily) (d : P.G�
     exact ⟨hLrel, by omega, hnq, hql, hsig, hab, by rw [hremB, List.tail_drop],
       by rw [htape, List.tail_drop], hremA, htab0, htab1⟩
 
+private theorem mapM_decode₁_eq_some_of_all (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (ws : List (List Bool)) (hall : ws.all (fun w => P.isElem₁ (d, w)) = true) :
+    ws.mapM (P.decode₁ d) = some (ws.map fun w => (P.decode₁ d w).getD 0) := by
+  induction ws with
+  | nil => rfl
+  | cons a as ih =>
+      simp only [List.all_cons, Bool.and_eq_true] at hall
+      obtain ⟨y, hy, _⟩ := P.G₁Dec.exists_decode_eq_some_of_isElem hall.1
+      change P.G₁.Carrier d at y
+      change P.decode₁ d a = some y at hy
+      simp only [List.mapM_cons, hy, Option.bind_eq_bind, Option.bind_some, ih hall.2,
+        Option.pure_def, List.map_cons, Option.getD_some]
+
+private theorem plainWordQuery_of_H₁_valid (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc)
+    (rest : List Bool)
+    (hval : let dec := (Decoder.bits.pair Decoder.bits.list).decode rest
+      P.isElem₁ (d, dec.1) && dec.2.all (fun w => P.isElem₁ (d, w)) = true) :
+    let dec := (Decoder.bits.pair Decoder.bits.list).decode rest
+    let pk' := (P.decode₁ d dec.1).getD 0
+    let L := dec.2.map fun w => (P.decode₁ d w).getD 0
+    plainWordQuery P d true (true :: rest) =
+      (fun w => encNat (w pk').val) <$>
+        OracleComp.query (spec := Spec P.toPairingGroupFamily d) (.inr (.inr L)) := by
+  have hval' := Bool.and_eq_true_iff.mp hval
+  obtain ⟨y, hy, _⟩ := P.G₁Dec.exists_decode_eq_some_of_isElem hval'.1
+  change P.G₁.Carrier d at y
+  change P.decode₁ d _ = some y at hy
+  simp only [plainWordQuery, hy, mapM_decode₁_eq_some_of_all P d _ hval'.2, Option.getD_some]
+
 private theorem passRel_run (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc) (K Q : ℕ)
     (u₀ v₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d)
     (bank : List BLSBankSample) (ans : List ℕ) (hbank : bank.length = K)
@@ -974,8 +1016,7 @@ private theorem passRel_run (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc
         ((ans.map Nat.cast).drop queries.length)
       let StepGoal : Prop := ∃ stW₁ : BDNForkPureState,
         OracleComp.interpret (fun key => PMF.pure (table key).val) ((hW req).run stW) =
-          PMF.pure (r1.1.1, stW₁) ∧
-        stW₁.count ≤ stW.count + 1 ∧ stW₁.nq ≤ stW.nq + 1 ∧
+          PMF.pure (r1.1.1, stW₁) ∧ stW₁.count ≤ stW.count + 1 ∧ stW₁.nq ≤ stW.nq + 1 ∧
         PassRel P d K Q u₀ v₀ u₁ bank ans table stW₁ r1.1.2.1 r1.1.2.2 (queries ++ r1.2)
       have hstep : StepGoal := by
         have htab₀ (isSign : Bool) (m : List Bool)
@@ -987,32 +1028,36 @@ private theorem passRel_run (P : BiDecodablePairingGroupFamily) (d : P.G₀.Desc
               by simpa [r1, plainWordQuery, interp_norm, runWithAnswers_map] using hs.2⟩
             simpa [hW, r1, plainWordQuery, interp_norm, runWithAnswers_map, pmf_norm] using
               congrArg (fun x => PMF.pure (x, (bdnStepTab₀Pure _ _ _ _ _ m stW).2)) hs.1
+        have hnil (hq : plainWordQuery P d req.1 req.2 = pure [])
+            (hw : (hW req).run stW = pure ([], stW)) : StepGoal :=
+          ⟨stW, by simp only [hw, r1, hq, interp_norm, runWithAnswers_pure, pmf_norm],
+            Nat.le_succ _, Nat.le_succ _,
+            by simpa [r1, hq, interp_norm, runWithAnswers_pure] using hrel⟩
         rcases req with ⟨false | true, word⟩
         · exact htab₀ true word rfl
         · rcases word with _ | ⟨false | true, rest⟩
-          · exact ⟨stW, by simp only [hW, run_bdnStepWeightOracle_nil, r1, plainWordQuery,
-              interp_norm, runWithAnswers_pure, pmf_norm], Nat.le_succ _, Nat.le_succ _,
-              by simpa [r1, plainWordQuery, interp_norm, runWithAnswers_pure] using hrel⟩
+          · exact hnil rfl (run_bdnStepWeightOracle_nil ..)
           · exact htab₀ false rest rfl
           · set dec := (Decoder.bits.pair Decoder.bits.list).decode rest
-            set pk' := (P.decode₁ d dec.1).getD 0
-            set L := dec.2.map fun w => (P.decode₁ d w).getD 0
-            have hs := passRel_step_H₁ P d K Q u₀ v₀ u₁ bank ans table L stW
-              (by omega) (by omega) stT tapeT queries hrel
-            dsimp only at hs
-            set res1 := bdnStepTab₁Pure (P.G₁.encode d u₁) (P.G₀.order d) K Q
-              (L.map (P.G₁.encode d)) stW
-            refine ⟨⟨stW.tab₀, res1.2.1, stW.signed, stW.aborted, stW.count + 1, res1.2.2.1,
-              stW.remBank.tail, res1.2.2.2⟩, ?_, le_rfl, bdnStepTab₁_nq_le ..,
-              by simpa only [r1, plainWordQuery, interp_norm, runWithAnswers_map, dec, L, res1]
-                using hs.2⟩
-            simp only [hW, run_bdnStepWeightOracle_H₁, dec, map_cleanG₁_eq, cleanG₁_eq_encode,
-              L, r1, plainWordQuery, interp_norm, runWithAnswers_map, pmf_norm,
-              interpret_pure_queryWtOracle, res1]
-            exact congrArg PMF.pure (Prod.ext (congrArg encNat (hs.1.2.2 pk')) rfl)
+            by_cases hval : P.isElem₁ (d, dec.1) && dec.2.all (fun w => P.isElem₁ (d, w))
+            · have hq := plainWordQuery_of_H₁_valid P d rest hval
+              have hs := passRel_step_H₁ P d K Q u₀ v₀ u₁ bank ans table
+                (dec.2.map fun w => (P.decode₁ d w).getD 0) stW (by omega) (by omega)
+                stT tapeT queries hrel
+              refine ⟨⟨stW.tab₀, _, stW.signed, stW.aborted, stW.count + 1, _, stW.remBank.tail,
+                _⟩, ?_, le_rfl, bdnStepTab₁_nq_le ..,
+                by simpa only [r1, hq, interp_norm, runWithAnswers_map] using hs.2⟩
+              simp only [hW, run_bdnStepWeightOracle_H₁, dec, hval, ↓reduceIte, map_cleanG₁_eq,
+                cleanG₁_eq_encode, r1, hq, interp_norm, runWithAnswers_map, pmf_norm,
+                interpret_pure_queryWtOracle]
+              exact congrArg PMF.pure (Prod.ext (congrArg encNat (hs.1.2.2 _)) rfl)
+            · exact hnil (plainWordQuery_eq_pure_nil_of_not_isElem₁ P d rest (by
+                  simpa only [Bool.and_eq_false_iff, List.all_eq_false, Bool.not_eq_true] using
+                    Bool.eq_false_iff.mpr hval))
+                (by simp only [hW, run_bdnStepWeightOracle_H₁, dec, hval, Bool.false_eq_true,
+                  ↓reduceIte])
       obtain ⟨stW₁, h1eq, hc₁, hnq₁, hrel₁⟩ := hstep
-      simp only [interp_norm, StateT.run_bind, runWithAnswers_bind, pmf_norm]
-      rw [h1eq, PMF.pure_bind]
+      simp only [interp_norm, StateT.run_bind, runWithAnswers_bind, h1eq, pmf_norm]
       obtain ⟨stW', heq, hc', hnq', hrel'⟩ := ih r1.1.1 stW₁ r1.1.2.1 r1.1.2.2 (queries ++ r1.2)
         (by omega) (by omega) hrel₁
       rw [List.length_append, ← List.drop_drop] at heq hrel'
@@ -1584,7 +1629,7 @@ theorem CoCDH.plainWordEufCma_bdn (P : BiDecodablePairingGroupFamily)
           (((budget n + 1 : ℕ) : ℝ) * (invOrd n : ℝ) +
             Real.sqrt (((budget n + 1 : ℕ) : ℝ) *
               ((pAdv n : ℝ) + ((9 * budget n + 4 : ℕ) : ℝ) / 2 ^ n))) +
-          ((3 * budget n + 2 : ℕ) : ℝ) * (invOrd n : ℝ) + 1 / 2 ^ n := by
+          ((3 * budget n + 3 : ℕ) : ℝ) * (invOrd n : ℝ) + 1 / 2 ^ n := by
     let d := description n
     let coin := ProbComp.eval (ProbComp.sampleDyadicCoin (budget n) 1)
     have hword := succProbability_plainWordEufCmaGame_le_eufCmaGame P n d A machine c e keyC keyD
@@ -1614,12 +1659,13 @@ theorem CoCDH.plainWordEufCma_bdn (P : BiDecodablePairingGroupFamily)
     have hdy : (dyadicSize (budget n) : ℝ) ≤ (2 * (budget n + 1) : ℕ) :=
       mod_cast dyadicSize_le (budget n)
     dsimp only [bdnIdealForkCoCdhGame, forkK, forkQ] at hadv
-    refine hword.trans ((add_le_add hfork le_rfl).trans ?_)
-    rw [div_eq_mul_inv, div_eq_mul_inv,
-      show (budget n + budget n + budget n + 2 : ℝ) = ((3 * budget n + 2 : ℕ) : ℝ) by
-        push_cast; ring,
+    refine hword.trans ((add_le_add (add_le_add hfork le_rfl) le_rfl).trans ?_)
+    rw [div_eq_mul_inv, div_eq_mul_inv, add_assoc _ (_ * (P.G₀.order d : ℝ)⁻¹) (P.G₀.order d : ℝ)⁻¹,
+      show ((budget n : ℝ) + (budget n : ℝ) + (budget n : ℝ) + 2) * (P.G₀.order d : ℝ)⁻¹ +
+          (P.G₀.order d : ℝ)⁻¹ =
+          ((3 * budget n + 3 : ℕ) : ℝ) * (P.G₀.order d : ℝ)⁻¹ by push_cast; ring,
       show (budget n + 1 : ℝ) = ((budget n + 1 : ℕ) : ℝ) by push_cast; ring]
-    simp only [invOrd, NNReal.coe_inv, NNReal.coe_natCast]
+    simp only [invOrd, NNReal.coe_inv, NNReal.coe_natCast, d]
     gcongr
   negligible using hle
 
