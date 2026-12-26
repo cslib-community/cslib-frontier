@@ -9,10 +9,8 @@ module
 
 public import CslibFrontier.MachineLearning.UniformLearning.ValidationCircuit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -150,37 +148,31 @@ theorem boostTime_le (d : ℕ) (f : BooleanFunction n) (w : List Bool)
   gcongr
   exact listMax_le fun a ha => (he a ha).le
 
-/-- Both sufficient budgets are linear in log(1/δ). The validation coefficient
-is polynomial in 1/ε, as in part (a) of the exercise. -/
-theorem exists_boost_counts {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hu : δ ≤ 1 / 2) :
-    ∃ k t : ℕ, 0 < k ∧ Real.log (2 / δ) ≤ 9 / 10 * k ∧
-      Real.log (4 * k / δ) ≤ 2 * t * (ε / 4) ^ 2 ∧
-      (k : ℝ) ≤ 6 * Real.log (1 / δ) ∧ (t : ℝ) ≤ (80 / ε ^ 2 + 2) * Real.log (1 / δ) := by
-  let L := Real.log (1 / δ)
-  have hl : Real.log 2 ≤ L := Real.log_le_log two_pos ((le_div_iff₀ hδ).mpr (by linarith))
-  have half : 1 / 2 ≤ L := by linarith [Real.one_sub_inv_le_log_of_pos two_pos]
-  have hp : 0 < L := by linarith
-  let k := ⌈4 * L⌉₊
-  let t := ⌈80 / ε ^ 2 * L⌉₊
-  have hk : 4 * L ≤ k := Nat.le_ceil _
-  have hk' : (k : ℝ) ≤ 6 * L := by
-    unfold k
-    linarith [Nat.ceil_lt_add_one (by positivity : 0 ≤ 4 * L)]
-  have hkp : (0 : ℝ) < k := by linarith
-  refine ⟨k, t, Nat.cast_pos.mp hkp, ?_, ?_, hk', ?_⟩
-  · rw [show 2 / δ = 2 * (1 / δ) by ring, Real.log_mul two_ne_zero (by positivity)]
-    change Real.log 2 + L ≤ _
-    linarith
-  · have ht : 80 / ε ^ 2 * L ≤ t := Nat.le_ceil _
-    have ht' := mul_le_mul_of_nonneg_right ht (sq_nonneg (ε / 4))
-    rw [show 80 / ε ^ 2 * L * (ε / 4) ^ 2 = 5 * L by field_simp; ring] at ht'
-    rw [show 4 * (k : ℝ) / δ = 2 ^ 2 * (k : ℝ) * (1 / δ) by ring,
-      Real.log_mul (by positivity) (by positivity), Real.log_mul (by positivity) hkp.ne',
-      Real.log_pow]
-    change (↑(2 : ℕ) : ℝ) * Real.log 2 + Real.log k + L ≤ _
-    linarith [Real.log_le_sub_one_of_pos hkp]
-  · change (⌈80 / ε ^ 2 * L⌉₊ : ℝ) ≤ _ * L
-    linarith [Nat.ceil_lt_add_one (by positivity : 0 ≤ 80 / ε ^ 2 * L)]
+/-- Both sample requirements of best-of-k hold at the computed counts. -/
+theorem plan_sufficient {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hu : δ ≤ 1 / 2) :
+    let p := plan (precision ε δ)
+    0 < p.runs ∧ Real.log (2 / δ) ≤ 9 / 10 * p.runs ∧
+      Real.log (4 * p.runs / δ) ≤ 2 * p.holdout * (ε / 4) ^ 2 := by
+  let a := (precision ε δ).1
+  let b := (precision ε δ).2
+  have hb : Real.log (2 / δ) ≤ (b : ℝ) := by
+    simp only [b, precision, estimationPrecision, List.length_replicate]
+    exact Nat.le_ceil _
+  have hb' : 0 < (b : ℝ) :=
+    lt_of_lt_of_le (Real.log_pos ((one_lt_div hδ).mpr (by linarith))) hb
+  have ha : 8 ≤ (a : ℝ) * ε := by
+    rw [← div_le_iff₀ hε, show 8 / ε = 1 / (ε / 8) by ring]
+    exact Nat.le_ceil _
+  have hs : (8 : ℝ) ^ 2 ≤ (a * ε) ^ 2 := by gcongr
+  have hbp : 0 < b := Nat.cast_pos.mp hb'
+  change 0 < 2 * b ∧ Real.log (2 / δ) ≤ 9 / 10 * ((2 * b : ℕ) : ℝ) ∧
+    Real.log (4 * ((2 * b : ℕ) : ℝ) / δ) ≤ 2 * ((b * (2 * a * a) : ℕ) : ℝ) * (ε / 4) ^ 2
+  push_cast
+  refine ⟨by positivity, by linarith, ?_⟩
+  rw [show 4 * (2 * (b : ℝ)) / δ = 2 / δ * (4 * b) by ring,
+    Real.log_mul (by positivity) (by positivity)]
+  nlinarith [Real.log_le_sub_one_of_pos (show 0 < 4 * (b : ℝ) by positivity),
+    mul_le_mul_of_nonneg_left hs hb'.le]
 
 variable (train : Trainer) (w : List Bool)
 
@@ -198,36 +190,40 @@ private theorem eval_base (s : Seed n r m) (f : BooleanFunction n) :
   rw [this]
 
 /-- **Exercise 3.40(b)** [O'Donnell, pp. 89–90][ODonnell2014]. Given a learner
-with error ε/2 and failure at most 1/10, the description generated from k
-independent trials and t fresh examples learns to error ε with failure at most δ. -/
-theorem boost_failure_le [NeZero k]
-    {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ)
-    (hk : Real.log (2 / δ) ≤ 9 / 10 * k)
-    (ht : Real.log (4 * k / δ) ≤ 2 * t * (ε / 4) ^ 2)
+with error ε/2 and failure at most 1/10, the description generated from the
+planned independent trials and fresh examples learns to error ε with failure at most δ. -/
+theorem boost_failure_le {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hu : δ ≤ 1 / 2)
     (f : BooleanFunction n)
     (C : Seed n r m → Circuit Boolean.signature n 1)
     (hc : ∀ s, train (w, trial f s) = Boolean.evalPrefix (C s))
     (ha : ((PMF.uniformOfFintype (Seed n r m)).toOuterMeasure
       {s | ε / 2 < uniformError f fun y =>
         (C s).eval Boolean.interpretation y 0}).toReal ≤ 1 / 10) :
+    let k := (plan (precision ε δ)).runs
+    let t := (plan (precision ε δ)).holdout
     ((bestOfSeed (PMF.uniformOfFintype (Seed n r m)) k t).toOuterMeasure
       {s | ¬ ∃ j : Fin k,
         winner runCode (boost train (input f w s)) = Boolean.evalPrefix (C (s.1 j)) ∧
           uniformError f (fun y => (C (s.1 j)).eval Boolean.interpretation y 0) ≤ ε}).toReal
       ≤ δ := by
+  intro k t
+  obtain ⟨hk0, hk, ht⟩ := plan_sufficient hε hδ hu
+  let : NeZero k := ⟨hk0.ne'⟩
   have hb : (base train w).Learns (PMF.uniformOfFintype (Seed n r m))
       {f} (ε / 2) (1 - 9 / 10) := by
     rw [QueryLearner.learns_iff]
     rintro g (rfl : g = f)
     simp_rw [eval_base, hc, runCode_evalPrefix]
     exact ha.trans (by norm_num)
-  have hh := learns_bestOf_of_success hb (by positivity) hδ hk ht
+  have hh := learns_bestOf_of_success (k := k) (t := t) hb
+    (by positivity) hδ hk ht
   rw [show ε / 2 + 2 * (ε / 4) = ε by ring, QueryLearner.learns_iff] at hh
   refine le_trans (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
     (MeasureTheory.measure_mono ?_)) (hh f rfl)
   rintro ⟨ω, x⟩ h
   simp only [Set.mem_ofPred_eq, boost, input, List.map_ofFn, Function.comp_def,
-    winner_eq_selectBest, eval_bestOf, eval_base, hc, runCode_evalPrefix] at h ⊢
+    winner_eq_selectBest, eval_bestOf (base train w) k t f ω x, eval_base, hc,
+    runCode_evalPrefix] at h ⊢
   exact lt_of_not_ge fun hle => h ⟨_, rfl, hle⟩
 
 end Cslib.MachineLearning.UniformLearning.Validation

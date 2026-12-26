@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
+import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -71,11 +72,6 @@ private theorem mem_lowerWith_sample_iff {ι α : Type} {I : ι → Type} (iI : 
       a ∈ m.eval.support := by
   rw [ProbOracleComp.lowerWith_sample, ProbOracleComp.support_sample]
 
-private theorem isPPTOn_uniformBits_with {α : Type} {ea : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n ea encUnary) :
-    IsPPTOn ea encBits fun a => uniformBits (n a) :=
-  (isPPTOn_sampleList.preprocess hn).congr fun a => by rw [eval_sampleList, eval_uniformBits]
-
 private theorem polyBounded_secParam_of {α : Type} {f : α → ℕ} {g : α → PPTParam 2}
     (hg : PolyBounded f fun a => (encPPTParam 2 (g a)).length) :
     PolyBounded f fun a => (g a).secParam := hg.mono fun a => by enc_len [encPPTParam_apply]
@@ -90,10 +86,6 @@ private theorem step_bound_bind {α β : Type} {lim : ℕ} {m : ProbOracleComp B
     ∃ a ∈ OracleComp.support (lowerOT lim m),
       b ∈ OracleComp.support (lowerOT lim (f a)) := by
   rw [lowerOT, ProbOracleComp.lowerWith_bind] at h; exact OracleComp.mem_supportWith_bind_iff.mp h
-
-private theorem lowerWith_map {α β : Type} (lim : ℕ) (f : α → β)
-    (m : ProbOracleComp BitOTDynSpec α) : lowerOT lim (f <$> m) = f <$> lowerOT lim m :=
-  ProbOracleComp.simulate_map _ _ _
 
 private structure StringOTRaw : Type where
   msgs : Option (OTMessages (List Bool))
@@ -428,13 +420,15 @@ theorem stringOTHybrid_isReplyBounded {len : ℕ → ℕ} (hlen : Cslib.Polynomi
 
 /-! ### Polynomial-time helpers for codec, masking, and network queries -/
 
-@[local fun_prop] private theorem computable_stringOTHashInput {α : Type} {ea : α ↪ List Bool}
+/-- `stringOTHashInput len` is unary-to-unary computable in polynomial time whenever `len` is. -/
+@[fun_prop] theorem computable_stringOTHashInput {α : Type} {ea : α ↪ List Bool}
     {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary)
     {k : α → ℕ} (hk : ComputableInPolyTime k ea encUnary) :
     ComputableInPolyTime (fun a => stringOTHashInput len (k a)) ea encUnary := by
   realize_ppt [stringOTHashInput]
 
-@[local fun_prop] private theorem computable_stringOTCount {α : Type} {ea : α ↪ List Bool}
+/-- `stringOTCount len` is unary-to-unary computable in polynomial time whenever `len` is. -/
+@[fun_prop] theorem computable_stringOTCount {α : Type} {ea : α ↪ List Bool}
     {len : ℕ → ℕ} (hlen : ComputableInPolyTime len encUnary encUnary)
     {k : α → ℕ} (hk : ComputableInPolyTime k ea encUnary) :
     ComputableInPolyTime (fun a => stringOTCount len (k a)) ea encUnary := by
@@ -536,14 +530,16 @@ theorem stringOTHybrid_isReplyBounded {len : ℕ → ℕ} (hlen : Cslib.Polynomi
          aborted := aborted a } : StringOTRaw)) ea encStringOTRaw by realize_ppt).of_enc_eq
     fun _ => rfl
 
-@[local fun_prop] private theorem computable_stringOTCipher_seed {α : Type} {ea : α ↪ List Bool}
+/-- `StringOTCipher.seed` is computable in polynomial time. -/
+@[fun_prop] theorem computable_stringOTCipher_seed {α : Type} {ea : α ↪ List Bool}
     {c : α → StringOTCipher} {b : α → Bool}
     (hc : ComputableInPolyTime c ea encStringOTCipher)
     (hb : ComputableInPolyTime b ea encBool) :
     ComputableInPolyTime (fun a => (c a).seed (b a)) ea encBits := by
   realize_ppt [StringOTCipher.seed]
 
-@[local fun_prop] private theorem computable_stringOTCipher_ct {α : Type} {ea : α ↪ List Bool}
+/-- `StringOTCipher.ct` is computable in polynomial time. -/
+@[fun_prop] theorem computable_stringOTCipher_ct {α : Type} {ea : α ↪ List Bool}
     {c : α → StringOTCipher} {b : α → Bool}
     (hc : ComputableInPolyTime c ea encStringOTCipher)
     (hb : ComputableInPolyTime b ea encBool) :
@@ -557,14 +553,16 @@ theorem stringOTHybrid_isReplyBounded {len : ℕ → ℕ} (hlen : Cslib.Polynomi
   (show ComputableInPolyTime (fun a => (some (some (m a)) : Option (Option (List Bool))))
     ea (encSilentOption (encSilentOption encBits)) by realize_ppt).of_enc_eq fun _ => rfl
 
-@[local fun_prop] private theorem computable_stringOTNetR_cipher {α : Type} {ea : α ↪ List Bool}
+/-- `StringOTNetR.cipher` is computable in polynomial time. -/
+@[fun_prop] theorem computable_stringOTNetR_cipher {α : Type} {ea : α ↪ List Bool}
     {c : α → Option StringOTCipher}
     (hc : ComputableInPolyTime c ea (encSilentOption encStringOTCipher)) :
     ComputableInPolyTime (fun a => StringOTNetR.cipher (c a)) ea stringOTNetPort.reply :=
   (show ComputableInPolyTime (fun a => (some (c a) : Option (Option StringOTCipher))) ea
     (encSilentOption (encSilentOption encStringOTCipher)) by realize_ppt).of_enc_eq fun _ => rfl
 
-@[local fun_prop] private theorem computable_maskMsg {α : Type} {ea : α ↪ List Bool}
+/-- `maskMsg` is computable in polynomial time (unary `l, M`). -/
+@[fun_prop] theorem computable_maskMsg {α : Type} {ea : α ↪ List Bool}
     {b : α → Bool} {l M : α → ℕ} {m seed r : α → List Bool}
     (hb : ComputableInPolyTime b ea encBool) (hl : ComputableInPolyTime l ea encUnary)
     (hM : ComputableInPolyTime M ea encUnary) (hm : ComputableInPolyTime m ea encBits)
@@ -711,7 +709,8 @@ private theorem isOraclePPTOn_lowerWith_unitRange {α : Type} {ea : α ↪ List 
     IsOraclePPTOn (Operation := Unit) ea encUnit fun a => lowerOT (lim a)
         ((fun _ => ()) <$> rangeQueryLoop (q a) (count a)) :=
   ((isOraclePPTOn_lowerWith_rangeQuery hcount hlim hq).map
-    (ComputableInPolyTime.const ())).of_eq fun a => (lowerWith_map (lim a) _ _).symm
+    (ComputableInPolyTime.const ())).of_eq fun a =>
+      (ProbOracleComp.lowerWith_map bitOTDynIface (lim a) _ _).symm
 
 @[local fun_prop] private theorem computable_mkDynCall {α : Type} {ea : α ↪ List Bool}
     {sid : α → ℕ} {pq : α → Fin 2 × OTInput Bool} (hsid : ComputableInPolyTime sid ea encUnary)
@@ -831,9 +830,9 @@ private theorem oppt_sendBranch (len : ℕ → ℕ) (hlen : ComputableInPolyTime
     (by realize_ppt [encPartyIn, fotFixedLenPartyPort, WordPort.party]) ?_
     (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt))
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
-    (isPPTOn_uniformBits_with (by realize_ppt)) ?_
+    (ComputableInPolyTime.uniformBits (by realize_ppt)) ?_
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
-    (isPPTOn_uniformBits_with (by realize_ppt)) ?_
+    (ComputableInPolyTime.uniformBits (by realize_ppt)) ?_
   have hloop : IsOraclePPTOn (Operation := Unit) (encProd (encProd encPartyIn encBits) encBits)
       encUnit fun z => lowerOT z.1.1.1.1.replyBound
         (sendBitOTLoop z.1.2 z.2 (stringOTCount len z.1.1.1.1.secParam)) := by
@@ -984,9 +983,9 @@ private theorem oppt_readCipher (len : ℕ → ℕ) (hlen : ComputableInPolyTime
   refine bitOTDynIface.isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_
     (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt))
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
-    (isPPTOn_uniformBits_with (by realize_ppt)) ?_
+    (ComputableInPolyTime.uniformBits (by realize_ppt)) ?_
   refine bitOTDynIface.isOraclePPTOn_lowerWith_sampleBind
-    (isPPTOn_uniformBits_with (by realize_ppt))
+    (ComputableInPolyTime.uniformBits (by realize_ppt))
     (bitOTDynIface.isOraclePPTOn_lowerWith_pure (by realize_ppt [mkReadCipher]))
 
 private theorem oppt_abortBranch (len : ℕ → ℕ) (hlen : ComputableInPolyTime len encUnary encUnary) :

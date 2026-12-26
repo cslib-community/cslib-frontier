@@ -7,14 +7,10 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.UniformLearning.EmpiricalTime
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+public import CslibFrontier.MachineLearning.UniformLearning.ValidationPlan
 public import CslibFrontier.MachineLearning.UniformLearning.BestOf
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
@@ -145,23 +141,31 @@ theorem score_rows (h : List Bool) (f g : BooleanFunction n) (x : Fin m → BitS
 δ, accept a hypothesis of error at most ε/2 and reject one of error above ε. -/
 theorem check_failure_le (h : List Bool) (f g : BooleanFunction n)
     (he : ∀ y, eval (h, List.ofFn y) = g y)
-    {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hm : 8 / ε ^ 2 * Real.log (2 / δ) ≤ m) :
-    (PMF.uniformOfFintype (Fin m → BitString n)).toOuterMeasure
-      {x | let yes := check eval ⟨⌈m * (1 - 3 * ε / 4)⌉₊, h, rows f x⟩
+    {ε δ : ℝ} (hε : 0 < ε) (hu : ε ≤ 1) (hδ : 0 < δ) :
+    let p := plan (precision ε δ)
+    (PMF.uniformOfFintype (Fin p.holdout → BitString n)).toOuterMeasure
+      {x | let yes := check eval ⟨p.cutoff, h, rows f x⟩
            (uniformError f g ≤ ε / 2 ∧ yes = false) ∨ (ε < uniformError f g ∧ yes = true)} ≤
       ENNReal.ofReal δ := by
-  refine toOuterMeasure_le_ofReal_of_mul_log one_le_two (by positivity) hδ hm fun _ => ?_
-  refine le_trans ?_ ((toOuterMeasure_agreeCount_dev_le (t := m) f g
-    (show 0 ≤ ε / 4 by positivity)).trans_eq ?_)
+  let p := plan (precision ε δ)
+  obtain ⟨hl, hr⟩ := cutoff_bounds hε hu δ
+  refine toOuterMeasure_le_ofReal_of_mul_log one_le_two (by positivity) hδ
+    (le_holdout hε δ) fun _ => ?_
+  refine le_trans ?_ ((toOuterMeasure_agreeCount_dev_le (t := p.holdout) f g
+    (show 0 ≤ ε / 16 by positivity)).trans_eq ?_)
   · apply MeasureTheory.measure_mono
     intro x hx
     simp only [Set.mem_ofPred_eq, check, score_rows h f g x he, decide_eq_false_iff_not,
-      decide_eq_true_eq, Nat.ceil_le, not_le] at hx ⊢
+      decide_eq_true_eq, not_le] at hx
+    change (p.holdout : ℝ) * (ε / 16) ≤
+      |(agreeCount f g x : ℝ) - p.holdout * (1 - uniformError f g)|
     rcases hx with ⟨hg, hy⟩ | ⟨hg, hy⟩
-    · exact le_trans (by nlinarith : _ ≤ -((agreeCount f g x : ℝ) - m * (1 - uniformError f g)))
-        (neg_le_abs _)
-    · exact le_trans (by nlinarith : _ ≤ (agreeCount f g x : ℝ) - m * (1 - uniformError f g))
-        (le_abs_self _)
+    · have hy' : (agreeCount f g x : ℝ) < p.cutoff := by exact_mod_cast hy
+      apply le_trans _ (neg_le_abs _)
+      nlinarith [mul_le_mul_of_nonneg_left hg (Nat.cast_nonneg (α := ℝ) p.holdout)]
+    · have hy' : (p.cutoff : ℝ) ≤ agreeCount f g x := by exact_mod_cast hy
+      apply le_trans _ (le_abs_self _)
+      nlinarith [mul_le_mul_of_nonneg_left hg.le (Nat.cast_nonneg (α := ℝ) p.holdout)]
   · congr 3
     field_simp
     ring
