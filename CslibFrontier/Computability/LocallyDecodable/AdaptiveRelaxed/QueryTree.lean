@@ -7,11 +7,13 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.DecisionTree.FreeM.QueryTree
 public import CslibFrontier.Computability.DecisionTree.QueryTree
 public import CslibFrontier.Computability.LocallyDecodable.Basic
 public import CslibFrontier.Init
 
-import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.Product.Resample
 
 /-!
 # Bounded-depth adaptive query-tree compilation for relaxed local decoders
@@ -44,19 +46,26 @@ into a finite distribution over `Cslib.QueryTree` (`toQueryTreePMF`) preserving 
 
 ## Main results
 
+* `Cslib.Code.toQueryTreePMF_interpret_query`: compiling a coin-free oracle program recovers its
+  deterministic query tree `Cslib.QueryTree.ofOracleComp` as a point mass.
 * `Cslib.Code.map_eval_toQueryTreePMF`:
   `(toQueryTreePMF q prog hq).map (·.eval y) = decodeLaw prog y`.
+* `Cslib.Code.map_queryList_eval_toQueryTreePMF`:
+  `(toQueryTreePMF q prog hq).map (fun t => (t.queryList y, t.eval y)) = decodeTraceLaw prog y`.
+* `Cslib.Code.expectedReads_eq_tsum_toQueryTreePMF`:
+  `expectedReads prog y j = ∑' t, toQueryTreePMF q prog hq t * ((t.queryList y).count j : ℝ≥0∞)`.
 * `Cslib.Code.IsAdaptiveRelaxedTargetDecoder.toTreeTargetDecoder`,
   `Cslib.Code.IsAdaptiveRelaxedLDC.toAdaptiveTreeLDC`: embedding `ProbOracleComp` relaxed decoders
   into bounded-depth adaptive query-tree distributions.
 -/
 
-public section
-
 namespace Cslib.Code
 
 open Finset OracleComp
 open Cslib.Probability.PMF
+open scoped ENNReal
+
+public section
 
 /-! ### Adaptive relaxed decoders and tree compilation -/
 
@@ -116,45 +125,53 @@ noncomputable def toQueryTreePMF {P B α : Type} [Finite P] [Fintype B] [Finite 
     (ProbComp.unifOracle n).bind fun c =>
       toQueryTreePMF q (cont c) ((IsCostBounded.liftBind_iff.mp h).2 c)
   | 0, .liftBind (.inr _) _, h =>
-    False.elim (by have := (IsCostBounded.liftBind_iff.mp h).1; simp at this)
+    False.elim (Nat.not_succ_le_zero 0 (IsCostBounded.liftBind_iff.mp h).1)
   | q + 1, .liftBind (.inr j) cont, h =>
-    (Cslib.Probability.PMF.pi fun b : B => toQueryTreePMF q (cont b) (by
-      have h2 := (IsCostBounded.liftBind_iff.mp h).2 b
-      simpa using h2)).map (.query j)
+    (Cslib.Probability.PMF.pi fun b : B =>
+      toQueryTreePMF q (cont b) ((IsCostBounded.liftBind_iff.mp h).2 b)).map (.query j)
+
+/-- Evaluating both the ordered query trace and output of the compiled query-tree distribution
+on `y` reproduces `decodeTraceLaw prog y`. -/
+theorem map_queryList_eval_toQueryTreePMF {P B α : Type} [Finite P] [Fintype B] [Finite α]
+    (q : ℕ) (prog : ProbOracleComp (fun _ : P => B) α) (hq : prog.IsQueryBounded q)
+    (y : P → B) :
+    (toQueryTreePMF q prog hq).map (fun t => (t.queryList y, t.eval y)) =
+      decodeTraceLaw prog y := by
+  induction prog generalizing q with
+  | pure a =>
+    simp only [toQueryTreePMF, decodeTraceLaw, PMF.pure_map, QueryTree.queryList_ret,
+      QueryTree.eval_ret]
+  | liftBind q' cont ih =>
+    cases q' with
+    | inl n =>
+      simp only [toQueryTreePMF, decodeTraceLaw, PMF.map_bind]
+      exact congrArg _ (funext fun c => ih c q _)
+    | inr j =>
+      cases q with
+      | zero => exact False.elim (Nat.not_succ_le_zero 0 (IsCostBounded.liftBind_iff.mp hq).1)
+      | succ q' =>
+        simp only [toQueryTreePMF, decodeTraceLaw, PMF.map_comp]
+        rw [← ih (y j) q' ((IsCostBounded.liftBind_iff.mp hq).2 (y j)), PMF.map_comp,
+          ← pi_map_eval (fun b : B => toQueryTreePMF q' (cont b)
+            ((IsCostBounded.liftBind_iff.mp hq).2 b)) (y j), PMF.map_comp]
+        rfl
 
 /-- Evaluating the compiled query-tree distribution on `y` reproduces `decodeLaw prog y`. -/
 theorem map_eval_toQueryTreePMF {P B α : Type} [Finite P] [Fintype B] [Finite α] (q : ℕ)
     (prog : ProbOracleComp (fun _ : P => B) α) (hq : prog.IsQueryBounded q) (y : P → B) :
     (toQueryTreePMF q prog hq).map (·.eval y) = decodeLaw prog y := by
-  induction prog generalizing q with
-  | pure a =>
-    change (PMF.pure (QueryTree.ret a : QueryTree P B α q)).map (·.eval y) = decodeLaw (pure a) y
-    rw [PMF.pure_map, decodeLaw_pure]
-    rfl
-  | liftBind q' cont ih =>
-    cases q' with
-    | inl n =>
-      change ((ProbComp.unifOracle n).bind fun c =>
-          toQueryTreePMF q (cont c) _).map (·.eval y) =
-        decodeLaw (OracleComp.query (.inl n) >>= cont) y
-      rw [PMF.map_bind, decodeLaw_bind, decodeLaw_query_inl]
-      exact congrArg _ (funext fun c => ih c q _)
-    | inr j =>
-      cases q with
-      | zero => exact False.elim (by have := (IsCostBounded.liftBind_iff.mp hq).1; simp at this)
-      | succ q' =>
-        change ((Cslib.Probability.PMF.pi fun b : B => toQueryTreePMF q' (cont b) _).map
-            (QueryTree.query j)).map (·.eval y) =
-          decodeLaw (OracleComp.query (.inr j) >>= cont) y
-        rw [PMF.map_comp]
-        have hcomp : ((fun t : QueryTree P B α (q' + 1) => t.eval y) ∘
-            QueryTree.query j) =
-            (fun next : B → QueryTree P B α q' => (next (y j)).eval y) := rfl
-        rw [hcomp,
-          show (fun next : B → QueryTree P B α q' => (next (y j)).eval y) =
-            (fun t : QueryTree P B α q' => t.eval y) ∘ (fun next => next (y j)) from rfl,
-          ← PMF.map_comp, pi_map_eval, decodeLaw_bind, decodeLaw_query_inr, PMF.pure_bind]
-        exact ih (y j) q' _
+  rw [← map_snd_decodeTraceLaw, ← map_queryList_eval_toQueryTreePMF q prog hq y, PMF.map_comp]
+  rfl
+
+/-- The expected number of reads of position `j` against `y` equals the `toQueryTreePMF`-average
+of the query multiplicity `(t.queryList y).count j`. -/
+theorem expectedReads_eq_tsum_toQueryTreePMF {P B α : Type} [Finite P] [DecidableEq P]
+    [Fintype B] [Finite α] (q : ℕ) (prog : ProbOracleComp (fun _ : P => B) α)
+    (hq : prog.IsQueryBounded q) (y : P → B) (j : P) :
+    expectedReads prog y j =
+      ∑' t, toQueryTreePMF q prog hq t * ((t.queryList y).count j : ℝ≥0∞) := by
+  rw [expectedReads_eq_tsum_decodeTraceLaw, ← map_queryList_eval_toQueryTreePMF q prog hq y,
+    tsum_map_mul]
 
 /-- Any `IsAdaptiveRelaxedTargetDecoder` induces an `IsAdaptiveTreeTargetDecoder`. -/
 theorem IsAdaptiveRelaxedTargetDecoder.toTreeTargetDecoder [Fintype P] [Fintype B]
@@ -178,6 +195,32 @@ theorem IsAdaptiveRelaxedLDC.toAdaptiveTreeLDC [Fintype P] [Finite B]
   let := Fintype.ofFinite B
   exact let ⟨_, hD⟩ := hC; ⟨_, hD.toTreeTargetDecoder⟩
 
+/-- Compiling a coin-free `q`-query-bounded oracle program with `toQueryTreePMF` recovers its
+deterministic query tree `Cslib.QueryTree.ofOracleComp` as a point mass. -/
+theorem toQueryTreePMF_interpret_query {P B α : Type} [Finite P] [Fintype B] [Finite α]
+    (q : ℕ) (p : OracleComp (fun _ : P => B) α) (hq : p.IsQueryBounded q) :
+    toQueryTreePMF q (OracleComp.interpret ProbOracleComp.query p)
+        (ProbOracleComp.isCostBounded_interpret_query hq) =
+      PMF.pure (QueryTree.ofOracleComp p hq) := by
+  induction p generalizing q with
+  | pure a => cases q <;> rfl
+  | liftBind j cont ih =>
+    cases q with
+    | zero => exact False.elim (Nat.not_succ_le_zero 0 (IsCostBounded.liftBind_iff.mp hq).1)
+    | succ q' =>
+      -- `interpret ProbOracleComp.query` reduces definitionally on `.liftBind` under `hq`.
+      change (Cslib.Probability.PMF.pi fun b : B =>
+          toQueryTreePMF q' (OracleComp.interpret ProbOracleComp.query (cont b)) _).map
+            (QueryTree.query j) =
+        PMF.pure (QueryTree.query j fun b => QueryTree.ofOracleComp (cont b) _)
+      rw [show (fun b : B =>
+          toQueryTreePMF q' (OracleComp.interpret ProbOracleComp.query (cont b)) _) =
+        (fun b : B => PMF.pure (QueryTree.ofOracleComp (cont b) _)) from
+          funext fun b => ih b q' _,
+        Cslib.Probability.PMF.pi_pure, PMF.pure_map]
+
 end Decoders
+
+end
 
 end Cslib.Code
