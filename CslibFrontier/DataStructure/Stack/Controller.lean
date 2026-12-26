@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.WordRAM.Realization.Client.MemoryStack
-public import CslibFrontier.Computability.WordRAM.Realization.Backend
 public import CslibFrontier.Computability.WordRAM.Realization.Function
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.FinCases
@@ -174,49 +173,17 @@ public theorem program_spec {w n : ℕ} {s : Memory.State} (hf : Fits w (s.front
 the single-word encoding `[n]` at every fitting word width of at least three bits. -/
 public theorem positive_constTime :
     UniformComputableInTime .standard positive (fun _ n => [n])
-      (fun _ _ => 7 + realizes_program.factor * 16 + 1) (fun _ w => 3 ≤ w) := by
-  let r := 1 + (1 + realizes_program.scratchSize + 1) + 1
-  let fr : Fin r := ⟨0, by omega⟩
-  let src : Fin 1 → Fin r := fun j => ⟨j.val + 1, by omega⟩
-  let tmp : Fin (1 + realizes_program.scratchSize + 1) → Fin r := fun j => ⟨2 + j.val, by omega⟩
-  have hsrc : Function.Injective src := fun _ _ h =>
-    Fin.ext (Nat.add_right_cancel (congrArg Fin.val h))
-  have htmp : Function.Injective tmp := fun _ _ h =>
-    Fin.ext (Nat.add_left_cancel (congrArg Fin.val h))
-  have hd : ∀ a b, src a ≠ tmp b := fun a b h => by
-    have hval := congrArg Fin.val h
-    change a.val + 1 = 2 + b.val at hval
-    omega
-  have hf : ∀ b, tmp b ≠ fr := fun b h => by
-    have hval := congrArg Fin.val h
-    change 2 + b.val = 0 at hval
-    omega
-  have hs : ∀ a, src a ≠ fr := fun a h => by
-    have hval := congrArg Fin.val h
-    change a.val + 1 = 0 at hval
-    omega
-  refine UniformComputableInTime.of_code
-    ((Code.seq (inputPrefix fr (tmp (Fin.last _)) src)
-      (realizes_program.code fr src tmp)).mapSimulates .exactStandard)
-    (tmp (Fin.castAdd (realizes_program.scratchSize + 1) 0))
-    (time := fun _ _ => 7 + realizes_program.factor * 16)
-    (inputAdmissible_of_widthIndependent _ _) fun n w hw hin => ?_
-  have h4 : Fits w 4 := (show Fits 3 4 by decide).mono hw
-  have hroom : Fits w ((Memory.State.init [n]).frontier + 2) :=
-    h4.of_le (by simp [Memory.State.init])
-  obtain ⟨hres, hval, hcost⟩ := program_spec hroom (hin.2 n (by simp))
-  obtain ⟨x, ex, hx, hm, hwords, -⟩ := inputPrefix_exec fr (tmp (Fin.last _)) src [n]
-    hsrc (hf _) (fun j => hd j _) hs (by simp) (h4.of_le (by simp)) hin
-  obtain ⟨y, ey, -, hy, -⟩ := (realizes_program.code_spec fr src tmp htmp hd hf hs).2 w n x hx
-    (funext fun j => by
+      (fun _ _ => 7 + realizes_program.factor * 16 + 1) (fun _ w => 3 ≤ w) :=
+  realizes_program.uniformComputableInTime .exactStandard 0 (time := fun _ _ => 15)
+    (inputAdmissible_of_widthIndependent _ _) (fun _ _ j => by
       fin_cases j
-      exact (hwords 0).trans rfl)
-    (hm ▸ hroom) (hm ▸ hval)
-  rw [hm] at ey hy
-  refine ⟨y, ((ex.seq ey).mapSimulates .exactStandard).mono
-    (Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega)) _), ?_⟩
-  simpa only [Equiv.coe_toEmbedding, Equiv.funUnique_symm_apply, uniqueElim_const] using
-    (hy 0).trans hres
+      rfl) fun n w hw hin => by
+    have h4 : Fits w 4 := (show Fits 3 4 by decide).mono hw
+    have hroom : Fits w ((Memory.State.init [n]).frontier + 2) :=
+      h4.of_le (by simp [Memory.State.init])
+    obtain ⟨hres, hval, hcost⟩ := program_spec hroom (hin.2 n (by simp))
+    refine ⟨le_rfl, h4.of_le (show 2 ≤ 4 by decide), hroom, hval, ?_, by rwa [Nat.add_zero]⟩
+    simpa only [Equiv.coe_toEmbedding, Equiv.funUnique_symm_apply, uniqueElim_const] using hres
 
 /-- The client, compiled to one flat word-RAM program, computes `positive` in constant (hence
 polynomial) time on the single-word encoding `[n]` with unit input size `fun _ => 1`. -/
