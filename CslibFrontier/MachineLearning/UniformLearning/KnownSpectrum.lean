@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Data.BitString.Support
 import CslibFrontier.Computability.Circuit.Boolean.PopulationCount
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
+import CslibFrontier.Foundations.Data.BitString.Discriminator
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Tactic.FieldSimp
@@ -72,15 +73,6 @@ private theorem eval_termCircuit (e : Dense.Row) (x : BitString n) :
   · next h => simp [h, Circuit.eval_comp, Boolean.interpretation]
   · next h => simp [Bool.eq_false_iff.mpr h]
 
-private theorem sum_signVal_eq (v : BitString m) :
-    (∑ i, signVal (v i)) = (m : ℝ) - 2 * weight v := by
-  rw [weight_eq_sum_toNat, Nat.cast_sum, mul_sum]
-  simp only [signVal_eq_one_sub_two_mul_bitVal, sum_sub_distrib, sum_const, card_univ,
-    Fintype.card_fin, nsmul_eq_mul, mul_one]
-  congr 1
-  refine sum_congr rfl fun i _ => ?_
-  cases v i <;> simp
-
 private theorem eval_spectrumCircuit_iff (code : Dense.System) (x : BitString n) :
     (spectrumCircuit n code).eval Boolean.interpretation x 0 = true ↔
       (code.map fun e => signVal
@@ -88,7 +80,7 @@ private theorem eval_spectrumCircuit_iff (code : Dense.System) (x : BitString n)
   rw [spectrumCircuit, Circuit.eval_comp, Boolean.eval_linearThresholdCircuit,
     single_apply, threshold_eq_true_iff, Circuit.eval_pi]
   conv_rhs => rw [← List.ofFn_get code, List.map_ofFn, List.sum_ofFn]
-  simp only [Function.comp_def, eval_termCircuit, sum_signVal_eq]
+  simp only [Function.comp_def, eval_termCircuit, sum_signVal_eq_sub_two_mul_weight]
   rw [sub_neg]
   norm_cast
   omega
@@ -195,7 +187,7 @@ theorem learns_spectrumVotes (T : Finset (Finset (Fin n)))
     (toOuterMeasure_le_ofReal_of_mul_log (by linarith) (by positivity) (by norm_num) hlog
       fun hm' => ?_)
   simp_rw [eval_spectrumCircuit T hL _ hm']
-  refine (uniform_lt_uniformError_signRound_empiricalCoeff_le f T hT hm' hε.le hf).trans_eq ?_
+  refine (uniform_lt_uniformError_signRound_empiricalCoeff_le f T hT hm' hf).trans_eq ?_
   congr 3
   field_simp
 
