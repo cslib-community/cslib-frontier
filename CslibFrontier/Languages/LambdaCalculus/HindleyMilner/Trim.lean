@@ -189,30 +189,26 @@ theorem trim_size_le : s.trim.size ≤ s.size := by
 
 variable {s} {Base : Type u} {X : Type v}
 
-/-- A generic valuation of the original table supplies the unreachable vertices
-in the reverse direction. It exists on every accepted binary result. -/
+/-- Restrict the generic valuation to the compact graph and rename its
+leaves. Factoring a compact solution through it extends the solution at the
+root to the whole table, including any unreachable descriptors. -/
 theorem trim_admits_iff {τ : Fin s.size → Mono Base (Fin s.size)}
     (h : s.edges.Generic τ) {a : Mono Base X} : s.trim.Admits a ↔ s.Admits a := by
   constructor
   · rintro ⟨σ, valid, eq⟩
-    let δ := σ ∘ s.renumber
-    refine (admits_iff h).mpr ⟨δ, ?_⟩
-    suffices ∀ i, s.Reachable i → (τ i).subst δ = δ i from (this _ .root).trans eq
-    intro i hi
-    induction size : (τ i).arrowDepth using Nat.strong_induction_on generalizing i with
-    | ind d ih =>
-      cases edge : s.edges i with
-      | none =>
-        rw [h.2 _ edge]
-        rfl
-      | some pair =>
-        obtain ⟨j, k⟩ := pair
-        have children := valid (s.renumber i) (s.renumber j) (s.renumber k) (by
-          simp only [trim, pack_eq, s.back i hi, edge, Option.map_some, Prod.map])
-        rw [h.1 i j k edge, Ty.arrowDepth] at size
-        rw [h.1 i j k edge, show δ i = .arrow (δ j) (δ k) from children]
-        exact congrArg₂ Ty.arrow (ih _ (by omega) j (.child hi edge (.inl rfl)) rfl)
-          (ih _ (by omega) k (.child hi edge (.inr rfl)) rfl)
+    let rename (i : Fin s.size) : Mono Base (Fin s.trim.size) := unknown (s.renumber i)
+    have compact : s.trim.edges.Generic (fun i => (τ (s.origin i)).subst rename) := by
+      constructor
+      · intro i j k edge
+        exact h.1.subst rename _ _ _ (by rw [← s.origin_edges, edge]; rfl)
+      · intro i leaf
+        have back : s.renumber (s.origin i) = i :=
+          s.origin.injective (s.back _ ((s.reachable_iff _).mpr ⟨i, rfl⟩))
+        have src := h.2 (s.origin i) (by rw [← s.origin_edges, leaf]; rfl)
+        exact (congrArg (Ty.subst rename) src).trans (congrArg unknown back)
+    have fact := compact.factor valid s.trim.root
+    rw [s.origin_root, Ty.subst_subst] at fact
+    exact (admits_iff h).mpr ⟨_, fact.trans eq⟩
   · rintro ⟨σ, valid, rfl⟩
     refine ⟨σ ∘ s.origin, ?_, congrArg σ s.origin_root⟩
     intro i j k eq

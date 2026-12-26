@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.RowPartition
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.GraphOutput
 
 /-!
 # Assembling independent numerical problems
@@ -21,7 +21,6 @@ Both the result port and the binder port move with a row.
 
 * `Assembly.solutions_iff` restricts a solution to each block.
 * `Assembly.extend` pastes all the local valuations simultaneously.
-* `Assembly.partition` separates the blocks in the least quotient.
 -/
 
 public section
@@ -35,6 +34,16 @@ open ScopedRow IndexedTypeGraph
 namespace Assembly
 
 variable {m n : ℕ}
+
+theorem result_eq (i : Fin n) : resultPort i = requestEquiv n (i, 0) := by
+  apply Fin.ext
+  rw [resultPort_val, requestEquiv_val, Fin.val_zero]
+  omega
+
+theorem binder_eq (i : Fin n) : binderPort i = requestEquiv n (i, 1) := by
+  apply Fin.ext
+  rw [binderPort_val, requestEquiv_val]
+  omega
 
 /-- Relocate all references of a row. -/
 @[expose] def relocate (f : Fin m → Fin n) : ScopedRow m → ScopedRow n
@@ -112,21 +121,6 @@ theorem solutions_iff :
       exact sol j k
     · rw [arr.padding i inside]
       exact pad i inside
-
-/-- One block name per row, with `none` for unused addresses. -/
-noncomputable def owner : Fin n → Option Job :=
-  Function.extend arr.addr (fun p => some p.1) (fun _ => none)
-
-theorem owner_addr (j : Job) (i : Fin (size j)) : arr.owner (arr.addr ⟨j, i⟩) = some j :=
-  arr.addr.injective.extend_apply _ _ _
-
-theorem partition : RowPartition rows arr.owner := by
-  intro i
-  by_cases inside : i ∈ Set.range arr.addr
-  · obtain ⟨⟨j, k⟩, rfl⟩ := inside
-    rw [arr.entry]
-    cases blocks j k <;> simp [relocate, owner_addr]
-  · rw [arr.padding i inside]
 
 /-- Extend all local solutions. Padding ports may use one common type. -/
 theorem extend (defaultType : Ty α) {σ : ∀ j, Fin (2 * size j) → Ty α}
