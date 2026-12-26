@@ -64,7 +64,8 @@ sharpness/refutation witnesses over `CslibFrontier.Crypto.Protocols.FNPPSI` and
    operating regimes (`fnpConcreteClientError_lt_one_of_bounds`,
    `fnpNativeConcreteClientError_lt_one_of_bounds`), and recovers uniform strict-PPT
    `Encryption.INDCPAOn` (`fnpWordClientPrivate_of_paillierControlWithin`,
-   `fnpWordClientPrivate_of_dcrControlWithin`, `fnpWordClientPrivate_native_of_dcrControlWithin`).
+   `fnpWordClientPrivate_of_dcrControlWithin`) and `Encryption.INDCPAOptOn`
+   (`fnpWordClientPrivate_native_of_dcrControlWithin`).
 4. **Word-level client-privacy boundaries and concrete breaks (standard model, semi-honest,
    single-challenge, client-message-only):**
    When `nX n = 0`, `advantage_fnpWordClientGame_eq_zero_of_nX_zero` shows `0` IND-CPA advantage.
@@ -110,7 +111,8 @@ sharpness/refutation witnesses over `CslibFrontier.Crypto.Protocols.FNPPSI` and
 * `Cslib.Crypto.Protocols.FNPPSI.fnpWordClientPrivate_of_paillierControlWithin`,
   `Cslib.Crypto.Protocols.FNPPSI.fnpWordClientPrivate_of_dcrControlWithin`,
   `Cslib.Crypto.Protocols.FNPPSI.fnpWordClientPrivate_native_of_dcrControlWithin`: asymptotic
-  `Encryption.INDCPAOn` client-message privacy recovery from finite-control concrete bounds.
+  `Encryption.INDCPAOn` and `Encryption.INDCPAOptOn` client-message privacy recovery from
+  finite-control concrete bounds.
 * `Cslib.Crypto.Protocols.FNPPSI.advantage_fnpWordClientGame_eq_zero_of_nX_zero`,
   `Cslib.Crypto.Protocols.FNPPSI.isPPT_fnpTotientCPAAdv`,
   `Cslib.Crypto.Protocols.FNPPSI.advantage_fnpWordClientGame_totientCPAAdv_eq_one`:
@@ -118,13 +120,13 @@ sharpness/refutation witnesses over `CslibFrontier.Crypto.Protocols.FNPPSI` and
 
 ## Scope and limitations
 
-* **Model and notion:** Sections 1–2 work in the fixed-modulus typed model (`Paillier.Finite`,
+* **Model and notion:** Sections 1-2 work in the fixed-modulus typed model (`Paillier.Finite`,
   exact uniform sampling) and treat semi-honest information-theoretic server privacy (client view
-  only). Sections 3–4 work in the standard model and treat semi-honest, single-challenge,
+  only). Sections 3-4 work in the standard model and treat semi-honest, single-challenge,
   client-message-only privacy (`fnpWordClientMsg`, which is the server's entire view). Full
-  two-party semi-honest protocol security of [FreedmanNissimPinkas2004]—including word-level
+  two-party semi-honest protocol security of [FreedmanNissimPinkas2004], including word-level
   server-response evaluation, certified simulator efficiency for `fnpSim`, malicious-party security,
-  and hashing-based balanced allocation—remains open in `#5293`.
+  and hashing-based balanced allocation, remains open in `#5293`.
 * **Intermediate steps (`#5293`):** `fnpWordClient_indcpaControlWithin_nativePaillier` and
   `fnpWordClientPrivate_native_of_dcrControlWithin` assume concrete DCR security relative to the
   conditioned law `Paillier.balancedModulusSetup` (`genBalancedModulus (max n 3)` conditioned on
@@ -859,6 +861,10 @@ theorem fnpWordClient_indcpaControlWithin_paillier {nX : ℕ → ℕ}
   exact ⟨ovC, ovG, kGlue, sGlue, c, d, fun hsize hDCR => by
     simpa only [fnpConcreteClientError] using hpaillier (hpaillierDCR hsize hDCR)⟩
 
+private theorem fnpValidClientSets_nil (nX : ℕ → ℕ) (n : ℕ) (xs₀ xs₁ : List ℕ) :
+    fnpValidClientSets nX n [] xs₀ xs₁ = false := by
+  simp [fnpValidClientSets, ofBits]
+
 /-- **Step toward finite-control concrete `(k, s, t, ε)` standard-model, semi-honest,
 single-challenge client-message-only privacy for native Paillier** (`Paillier.nativeKeyGen`;
 closing the setup gap and full two-party protocol security are tracked in `#5293`): assumes
@@ -885,10 +891,6 @@ theorem fnpWordClient_indcpaControlWithin_nativePaillier {nX : ℕ → ℕ}
               ⟨ovC.controlProfile B.choose, ovG.controlProfile B.guess⟩)) n := by
   obtain ⟨ovC, ovG, hpaillier⟩ := fnpWordClient_indcpaControlWithin_of_paillier hnX
   obtain ⟨kGlue, sGlue, c, d, -, -, hnative⟩ := Paillier.indcpaControlWithin_nativePaillier
-  have hnilP : ∀ n m₀ m₁, Paillier.validMessages n [] m₀ m₁ = false := fun _ _ _ => by
-    simp [Paillier.validMessages, ofBits]
-  have hnilF : ∀ n xs₀ xs₁, fnpValidClientSets nX n [] xs₀ xs₁ = false := fun _ _ _ => by
-    simp [fnpValidClientSets, ofBits]
   refine ⟨ovC, ovG, kGlue, sGlue, c, d, fun {εDCR} hDCR n B A hA => ?_⟩
   have hP : Game.IndistinguishableWithin
       (fun D k => ProbComp.eval
@@ -898,10 +900,10 @@ theorem fnpWordClient_indcpaControlWithin_nativePaillier {nX : ℕ → ℕ}
         (gameOn Paillier.validMessages (orEmptyKeyGen Paillier.nativeKeyGen) Paillier.encrypt D
           true k))
       (WithinStageControl encNat) _ := fun k B' D hD => by
-    simpa only [← eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnilP k)] using
+    simpa only [← eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen (Paillier.validMessages_nil k)] using
       hnative hDCR k B' D hD
   simpa only [fnpNativeConcreteClientError,
-    eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnilF n)] using
+    eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen (fnpValidClientSets_nil nX n)] using
     hpaillier hP n B A hA
 
 /-- **Conditional concrete-to-asymptotic step for standard-model, semi-honest, single-challenge
@@ -959,18 +961,10 @@ theorem fnpWordClientPrivate_native_of_dcrControlWithin {nX : ℕ → ℕ}
     (hneg : ∀ b : ControlProfile, PolynomiallyBounded b.profile → Negligible fun n => εDCR n b) :
     INDCPAOptOn (fnpValidClientSets nX) (encList encNat) Paillier.nativeKeyGen
       (fnpWordClientMsg nX) := by
-  have hnilP : ∀ n m₀ m₁, Paillier.validMessages n [] m₀ m₁ = false := fun _ _ _ => by
-    simp [Paillier.validMessages, ofBits]
-  have hnilF : ∀ n xs₀ xs₁, fnpValidClientSets nX n [] xs₀ xs₁ = false := fun _ _ _ => by
-    simp [fnpValidClientSets, ofBits]
-  have hopt := Paillier.DCR.indcpaOn_nativePaillier (Paillier.dcr_of_controlWithin hDCR hneg)
-  have hCPA : INDCPAOn Paillier.validMessages encNat (orEmptyKeyGen Paillier.nativeKeyGen)
-      Paillier.encrypt := fun adv hA => by
-    simpa only [← eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnilP _)] using
-      hopt adv hA
-  have hFNP := INDCPAOn.fnpWordClientPrivate hnX hCPA
-  intro A hA
-  simpa only [eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnilF _)] using hFNP A hA
+  rw [indcpaOptOn_iff_indcpaOn_orEmptyKeyGen (fnpValidClientSets_nil nX)]
+  exact INDCPAOn.fnpWordClientPrivate hnX
+    ((indcpaOptOn_iff_indcpaOn_orEmptyKeyGen Paillier.validMessages_nil).mp
+      (Paillier.DCR.indcpaOn_nativePaillier (Paillier.dcr_of_controlWithin hDCR hneg)))
 
 /-! ### Section 4: Client-privacy boundaries, sharpness, and concrete breaks -/
 

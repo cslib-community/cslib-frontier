@@ -11,6 +11,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Crypto.Computational.CompositeResiduosity.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Concrete
 import CslibFrontier.Crypto.Computational.Paillier.Statistical
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.NormNum.Prime
@@ -30,9 +31,10 @@ Consolidates concrete witnesses for `Paillier`, `Paillier.Finite`, `Paillier.Mod
 3. Statistical homomorphism bound (`5 / 8` at `N = 143, n = 4`) and a concrete negative witness
    showing exact fixed-ciphertext rerandomization fails at `N = 35, n = 0` (`23 / 64` vs `1 / 32`).
 4. Concrete finite-control IND-CPA non-vacuous native regime (`n ≥ 12`), exact `advantage = 1`
-   break on fixed `d143` (and exact `advantage = 0` abort on `nativeKeyGen` for `n < 3`),
-   `factorToDCR` `WithinDCRControl` break, and hoisted-overhead (`1 ≤ c ∧ 1 ≤ d`)
-   parameter-independent and capped-budget positive and negative witnesses.
+   break and `¬ INDCPAOptOn` falsification witness on fixed `d143` (and exact `advantage = 0`
+   abort on `nativeKeyGen` for `n < 3`), `factorToDCR` `WithinDCRControl` break, and
+   hoisted-overhead (`1 ≤ c ∧ 1 ≤ d`) parameter-independent and capped-budget positive and
+   negative witnesses.
 5. Canonical unit ciphertext and secret-key framing validation (`validCiphertext`, `decryptNat`,
    `decrypt`, and `addCiphertexts` positive round-trip and negative non-unit, out-of-range,
    non-canonical padding, and malformed-key rejection witnesses).
@@ -308,6 +310,32 @@ example :
     simp [keyGen, ProbComp.eval_pure]
   simpa only [Encryption.advantage] using
     hε.trans_eq (advantage_gameOn_totientCPAAdv_eq_one d143 hpk).symm
+
+-- Closed falsification / cheating witness for `optGameOn` and `INDCPAOptOn`: an insecure fallible
+-- key generator that always emits `some` of the fixed `d143` (`N = 143`) key pair is broken by the
+-- uniform strict-PPT attacker `totientCPAAdv d143.p d143.q` with exact `optGameOn` advantage `1`
+-- at every security parameter `n`, refuting `INDCPAOptOn`.
+example :
+    (∀ n, Encryption.advantage
+      (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k) encrypt
+        (totientCPAAdv d143.p d143.q)) n = 1) ∧
+    ¬ INDCPAOptOn validMessages encNat
+        (fun k => some <$> keyGen (fun _ => pure d143) k) encrypt := by
+  have hadv (n : ℕ) : Encryption.advantage
+      (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k) encrypt
+        (totientCPAAdv d143.p d143.q)) n = 1 := by
+    simp only [Encryption.advantage,
+      eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen (validMessages_nil n)]
+    refine advantage_gameOn_totientCPAAdv_eq_one d143 ?_
+    simp only [orEmptyKeyGen, keyGen, ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_map, PMF.pure_bind, Option.getD_some]
+  refine ⟨hadv, fun hind => not_negligible_const (c := 1) one_ne_zero ?_⟩
+  have hneg := hind (totientCPAAdv d143.p d143.q) (isPPT_totientCPAAdv d143.p d143.q)
+  simpa only [show ∀ n, Game.advantage
+    (ProbComp.eval (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k)
+      encrypt (totientCPAAdv d143.p d143.q) false n))
+    (ProbComp.eval (optGameOn validMessages (fun k => some <$> keyGen (fun _ => pure d143) k)
+      encrypt (totientCPAAdv d143.p d143.q) true n)) = (1 : ℝ≥0) from hadv] using hneg
 
 example :
     ∃ b : Probability.ControlTime.ControlProfile, PolynomiallyBounded b.profile ∧

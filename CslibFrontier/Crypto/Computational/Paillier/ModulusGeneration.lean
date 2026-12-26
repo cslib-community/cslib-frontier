@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
+public import CslibFrontier.Crypto.Computational.Encryption.OptKeyGen
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Computability.Complexity.Problems.Primes
@@ -50,9 +51,6 @@ to `balancedModulusSetup` (the output law of `genBalancedModulus (max n 3)` cond
 
 ## Main definitions
 
-* `Cslib.Crypto.Encryption.optGameOn`, `Cslib.Crypto.Encryption.INDCPAOptOn`,
-  `Cslib.Crypto.Encryption.orEmptyKeyGen`: single-challenge chosen-message experiment, IND-CPA
-  security notion, and empty-key totalizer for fallible (`Option`-returning) key generators.
 * `Cslib.Crypto.Paillier.isBalancedModulusPair`: decidable runtime check for `BalancedModulus.Valid`
   (`p.Prime ∧ q.Prime ∧ p ≠ q ∧ 2 < p ∧ 2 < q ∧ p.size = q.size`).
 * `Cslib.Crypto.Paillier.genBalancedModulus`: strict-PPT fallible balanced-modulus pair generator
@@ -68,8 +66,6 @@ to `balancedModulusSetup` (the output law of `genBalancedModulus (max n 3)` cond
 
 ## Main results
 
-* `Cslib.Crypto.Encryption.eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen`: equivalence between
-  `optGameOn` and `gameOn` over `orEmptyKeyGen` whenever `valid n []` rejects all challenge pairs.
 * `Cslib.Crypto.Paillier.isBalancedModulusPair_eq_true_iff`: exact equivalence between
   `isBalancedModulusPair p q = true` and `BalancedModulus.Valid (p, q)`.
 * `Cslib.Crypto.Paillier.isPPTOn_genBalancedModulus`,
@@ -97,10 +93,12 @@ to `balancedModulusSetup` (the output law of `genBalancedModulus (max n 3)` cond
   `Cslib.Crypto.Paillier.closeTo_decrypt_addCiphertexts_nativeKeyGen_of_lt`,
   `Cslib.Crypto.Paillier.closeTo_addCiphertexts_nativeKeyGen`: statistical correctness and additive
   rerandomization (`10 / 2 ^ n`) under `nativeKeyGen`.
-* `Cslib.Crypto.Paillier.advantage_nativeGame_le_dcr`,
-  `Cslib.Crypto.Paillier.DCR.indcpaOn_nativePaillier`: quantitative and asymptotic step toward
-  Paillier IND-CPA security (`INDCPAOptOn`) for `(nativeKeyGen, encrypt)` under
-  `DCR balancedModulusSetup` (after [KatzLindell2020], Theorem 15.13, locator not verified).
+* `Cslib.Crypto.Paillier.validMessages_nil`,
+  `Cslib.Crypto.Paillier.advantage_nativeGame_le_dcr`,
+  `Cslib.Crypto.Paillier.DCR.indcpaOn_nativePaillier`: empty-key challenge rejection and
+  quantitative and asymptotic steps toward Paillier IND-CPA security (`INDCPAOptOn`) for
+  `(nativeKeyGen, encrypt)` under `DCR balancedModulusSetup` (after [KatzLindell2020],
+  Theorem 15.13, locator not verified).
 
 ## References
 
@@ -110,69 +108,6 @@ to `balancedModulusSetup` (the output law of `genBalancedModulus (max n 3)` cond
 -/
 
 public section
-
-namespace Cslib.Crypto.Encryption
-
-open Probability
-
-/-- Single-challenge chosen-message experiment with admissibility predicate `valid` for a fallible
-key generator `keyGen : ℕ → ProbComp (Option (List Bool × List Bool))`: returns `false` when key
-generation fails (`none`), and runs the chosen-message experiment on the emitted key pair
-otherwise. -/
-@[expose] def optGameOn {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (keyGen : ℕ → ProbComp (Option (List Bool × List Bool)))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (adversary : AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool := do
-  match ← keyGen n with
-  | none => return false
-  | some keys =>
-    let choice ← adversary.choose n keys.1
-    if valid n keys.1 choice.msg₀ choice.msg₁ then
-      let ciphertext ← encrypt n keys.1
-        (if bit then choice.msg₁ else choice.msg₀)
-      adversary.guess n choice.state ciphertext
-    else
-      return false
-
-/-- Single-challenge IND-CPA security for encryption with a fallible key generator
-`keyGen : ℕ → ProbComp (Option (List Bool × List Bool))` against every uniform strict PPT adversary
-over message encoding `encMsg`. -/
-@[expose] def INDCPAOptOn {Msg : Type} (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (encMsg : Msg ↪ List Bool)
-    (keyGen : ℕ → ProbComp (Option (List Bool × List Bool)))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)) : Prop :=
-  Game.Indistinguishable
-    (fun adversary n => ProbComp.eval (optGameOn valid keyGen encrypt adversary false n))
-    (fun adversary n => ProbComp.eval (optGameOn valid keyGen encrypt adversary true n))
-    (AdversaryOf.IsPPT encMsg)
-
-/-- Wrap a fallible key generator `keyGen : ℕ → ProbComp (Option (List Bool × List Bool))` as a
-total key generator mapping `none` to `([], [])` (for delegating to `gameOn` when `valid` rejects
-empty public keys `[]`). -/
-@[expose] def orEmptyKeyGen (keyGen : ℕ → ProbComp (Option (List Bool × List Bool))) (n : ℕ) :
-    ProbComp (List Bool × List Bool) :=
-  (·.getD ([], [])) <$> keyGen n
-
-/-- Whenever `valid n []` rejects every challenge pair, `optGameOn` has the exact same output
-distribution as `gameOn` over `orEmptyKeyGen keyGen`. -/
-theorem eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen {Msg : Type}
-    (valid : ℕ → List Bool → Msg → Msg → Bool)
-    (keyGen : ℕ → ProbComp (Option (List Bool × List Bool)))
-    (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
-    (adversary : AdversaryOf Msg) (bit : Bool) (n : ℕ)
-    (hnil : ∀ m₀ m₁, valid n [] m₀ m₁ = false) :
-    ProbComp.eval (optGameOn valid keyGen encrypt adversary bit n) =
-      ProbComp.eval (gameOn valid (orEmptyKeyGen keyGen) encrypt adversary bit n) := by
-  simp only [optGameOn, gameOn, orEmptyKeyGen, ProbComp.eval_bind, ProbComp.eval_map, PMF.bind_map]
-  refine congrArg (PMF.bind _) (funext fun keys? => ?_)
-  cases keys? with
-  | none =>
-    simp only [Function.comp_apply, Option.getD_none, hnil, Bool.false_eq_true, ↓reduceIte,
-      ProbComp.eval_pure, PMF.bind_const]
-  | some keys =>
-    simp only [Function.comp_apply, Option.getD_some, ProbComp.eval_bind]
-
-end Cslib.Crypto.Encryption
 
 namespace Cslib.Crypto.Paillier
 
@@ -244,14 +179,6 @@ private theorem one_le_nativeModulusErr_of_lt_three {n : ℕ} (hn : n < 3) :
 
 section Efficiency
 
-@[local fun_prop]
-private theorem computableInPolyTime_decide_prime {α : Type} {enc : α ↪ List Bool}
-    {f : α → ℕ} (hf : ComputableInPolyTime f enc encNat) :
-    ComputableInPolyTime (fun x => decide (f x).Prime) enc encBool := by
-  obtain ⟨isPrime, hisPrime, hprime⟩ := Complexity.mem_P.mp Complexity.primes_mem_P
-  refine (hisPrime.comp hf).of_enc_eq fun x => ?_
-  exact congrArg encBool (Bool.eq_iff_iff.mpr (decide_eq_true_iff.trans (hprime (f x))))
-
 /-- Postprocessing `genModulus` into a validated optional pair is computable in polynomial time. -/
 private theorem computableInPolyTime_pairOfGenModulusOut :
     ComputableInPolyTime pairOfGenModulusOut
@@ -276,21 +203,8 @@ theorem isPPTOn_genBalancedModulus :
 private theorem computableInPolyTime_map_keyPairOfFactors :
     ComputableInPolyTime (Option.map keyPairOfFactors)
       (encSilentOption (encProd encNat encNat))
-      (encSilentOption (encProd encBits encBits)) := by
-  let EPair := encSilentOption (encProd encNat encNat)
-  have hbody : ComputableInPolyTime
-      (fun t : Option (ℕ × ℕ) × (ℕ × ℕ) => some (keyPairOfFactors t.snd))
-      (encProd EPair (encProd encNat encNat))
-      (encSilentOption (encProd encBits encBits)) := by
-    have hkp : ComputableInPolyTime keyPairOfFactors
-        (encProd encNat encNat) (encProd encBits encBits) := by
-      realize_ppt [keyPairOfFactors]
-    exact (ComputableInPolyTime.optionSome _).comp (hkp.comp (ComputableInPolyTime.snd _ _))
-  have helim := ComputableInPolyTime.optionElimWithInput
-    (body := fun _ (pq : ℕ × ℕ) => some (keyPairOfFactors pq))
-    (ComputableInPolyTime.id' (encIn := EPair)) (.const none) hbody
-  refine helim.of_enc_eq fun pq? => ?_
-  cases pq? <;> rfl
+      (encSilentOption (encProd encBits encBits)) :=
+  ComputableInPolyTime.id'.optionMapWithInput (by realize_ppt [keyPairOfFactors])
 
 /-- `nativeKeyGen` is uniform strict PPT in `n`. -/
 theorem isPPTOn_nativeKeyGen :
@@ -766,7 +680,8 @@ theorem closeTo_addCiphertexts_nativeKeyGen (n m₁ m₂ : ℕ) :
 
 /-! ### IND-CPA step under DCR on `balancedModulusSetup` -/
 
-private theorem validMessages_nil (n m₀ m₁ : ℕ) : validMessages n [] m₀ m₁ = false := by
+/-- The empty public key `[]` decodes to modulus `0`, rejecting every challenge message pair. -/
+@[simp] theorem validMessages_nil (n m₀ m₁ : ℕ) : validMessages n [] m₀ m₁ = false := by
   simp [validMessages, ofBits]
 
 /-- Quantitative IND-CPA security bound for native Paillier (step after [KatzLindell2020],
@@ -781,12 +696,8 @@ theorem advantage_nativeGame_le_dcr (adversary : AdversaryOf ℕ) (n : ℕ) :
       Game.advantage (dcrRealGame balancedModulusSetup (dcrDistinguisher adversary true) n)
         (dcrRandomGame balancedModulusSetup (dcrDistinguisher adversary true) n) +
       ((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n := by
-  have heq : Encryption.advantage (optGameOn validMessages nativeKeyGen encrypt adversary) n =
-      Encryption.advantage (gameOn validMessages (orEmptyKeyGen nativeKeyGen) encrypt adversary)
-        n := by
-    simp only [Encryption.advantage,
-      eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (validMessages_nil n)]
-  rw [heq]
+  simp only [Encryption.advantage,
+    eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen (validMessages_nil n)]
   refine (advantage_gameOn_le_dcr_of_closeTo (keyGen := orEmptyKeyGen nativeKeyGen)
     (setup := balancedModulusSetup) (ε := nativeModulusErr n)
     (closeTo_orEmptyKeyGen_nativeKeyGen_idealKeyGen n)
@@ -805,12 +716,10 @@ theorem DCR.indcpaOn_nativePaillier (hDCR : DCR balancedModulusSetup) :
     INDCPAOptOn validMessages encNat nativeKeyGen encrypt := by
   have hneg : Negligible nativeModulusErr :=
     (show PolynomiallyBounded fun n => 6 * n ^ 2 + 6 * n + 2 by fun_prop).negligible_div_two_pow
-  have hbase : INDCPAOn validMessages encNat (orEmptyKeyGen nativeKeyGen) encrypt :=
-    DCR.indcpaOn_of_closeTo (keyGen := orEmptyKeyGen nativeKeyGen) (setup := balancedModulusSetup)
-      (ε := nativeModulusErr) closeTo_orEmptyKeyGen_nativeKeyGen_idealKeyGen hneg
-      mem_support_balancedModulusSetup_size hDCR
-  intro adversary hA
-  simpa only [eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (validMessages_nil _)] using
-    hbase adversary hA
+  rw [indcpaOptOn_iff_indcpaOn_orEmptyKeyGen validMessages_nil]
+  exact DCR.indcpaOn_of_closeTo (keyGen := orEmptyKeyGen nativeKeyGen)
+    (setup := balancedModulusSetup) (ε := nativeModulusErr)
+    closeTo_orEmptyKeyGen_nativeKeyGen_idealKeyGen hneg
+    mem_support_balancedModulusSetup_size hDCR
 
 end Cslib.Crypto.Paillier

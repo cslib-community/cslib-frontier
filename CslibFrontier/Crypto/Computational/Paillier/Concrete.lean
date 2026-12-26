@@ -289,16 +289,12 @@ theorem indcpaControlWithin_nativePaillier :
           fun n B => 2 * ε n (twoStageWrapperControlProfile kGlue sGlue c d B) +
             ((12 * n ^ 2 + 12 * n + 14 : ℕ) : ℝ≥0) / 2 ^ n := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hclose⟩ := indcpaControlWithin_of_closeTo
-  have hnil : ∀ n m₀ m₁, validMessages n [] m₀ m₁ = false := fun _ _ _ => by
-    simp [validMessages, ofBits]
   refine ⟨kGlue, sGlue, c, d, hc, hd, fun {ε} hDCR n B adversary hA => ?_⟩
-  have h := hclose (keyGen := orEmptyKeyGen nativeKeyGen) (setup := balancedModulusSetup)
+  dsimp only
+  simp only [eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen (validMessages_nil n)]
+  refine (hclose (keyGen := orEmptyKeyGen nativeKeyGen) (setup := balancedModulusSetup)
     (εKey := nativeModulusErr) closeTo_orEmptyKeyGen_nativeKeyGen_idealKeyGen
-    mem_support_balancedModulusSetup_size hDCR n B adversary hA
-  dsimp only at h ⊢
-  rw [eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnil n),
-    eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen _ _ _ _ _ _ (hnil n)]
-  refine h.trans_eq ?_
+    mem_support_balancedModulusSetup_size hDCR n B adversary hA).trans_eq ?_
   dsimp only [nativeModulusErr]
   push_cast
   ring
