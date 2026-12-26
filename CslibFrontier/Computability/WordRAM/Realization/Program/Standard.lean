@@ -238,11 +238,9 @@ theorem exists_standard_init_program_state_from_words
     (hm.symm ▸ hsafe) (hm.symm ▸ hv)
   rw [hm] at ey hmem hout
   obtain ⟨steps, hsteps, erun⟩ := ex.seq ey
-  have hr := erun.runs (pc := 0) (p := prog) (Program.Contains.self _).append_left
-  refine ⟨y, steps, ?_, ?_, hmem, hout, ?_⟩
-  · simpa only [Nat.zero_add, State.init, code] using hr
+  refine ⟨y, steps, erun.runs_program _, ?_, hmem, hout, ?_⟩
   · rw [← hout i]
-    exact step_halt (by simp [prog, Code.program])
+    exact code.step_program_size _ y
   · rw [Nat.add_mul, Nat.mul_add (2 * k + 5), Nat.mul_one]
     omega
 
@@ -346,11 +344,9 @@ theorem exists_standard_basis_init_program_state_from_words
   rw [hm] at ey hmem hout
   obtain ⟨steps, hsteps, erun⟩ := ex.seq ey
   have erunStd := erun.mapSimulates .exactStandard
-  have hr := erunStd.runs (pc := 0) (p := prog) (Program.Contains.self _).append_left
-  refine ⟨y, steps, ?_, ?_, hmem, hout, ?_⟩
-  · simpa only [Nat.zero_add, State.init, codeStd, code] using hr
+  refine ⟨y, steps, erunStd.runs_program _, ?_, hmem, hout, ?_⟩
   · rw [← hout i]
-    exact step_halt (by simp [prog, Code.program])
+    exact codeStd.step_program_size _ y
   · rw [Nat.add_mul, Nat.mul_add (2 * k + 5), Nat.mul_one]
     omega
 
