@@ -46,7 +46,6 @@ encoded-state growth lemmas consumed by `HomomorphicCommitment.AndWordState`.
   `Cslib.Crypto.Protocols.UC.HCom2WordState.stepInput_toHCom2State`,
   `Cslib.Crypto.Protocols.UC.HCom2WordState.stepBackdoor_toHCom2State`: exact simulation laws.
 * `Cslib.Crypto.Protocols.UC.computable_hcom2Word_bank`,
-  `Cslib.Crypto.Protocols.UC.computable_hcom2Word_setBank`,
   `Cslib.Crypto.Protocols.UC.computable_hcom2Word_stepInput`,
   `Cslib.Crypto.Protocols.UC.computable_hcom2Word_stepBackdoor`,
   `Cslib.Crypto.Protocols.UC.computable_hcom2Word_setBankBit`,
@@ -274,14 +273,13 @@ theorem computable_hcom2Word_bank {γ : Type} {eg : γ ↪ List Bool}
     ComputableInPolyTime (fun x => (s x).bank (i x)) eg encHComWordState := by
   realize_ppt [HCom2WordState.bank]
 
-/-- `HCom2WordState.setBank` is computable in polynomial time. -/
-@[fun_prop]
-theorem computable_hcom2Word_setBank {γ : Type} {eg : γ ↪ List Bool}
-    {s : γ → HCom2WordState} {i : γ → Fin 2} {b : γ → HComWordState}
-    (hs : ComputableInPolyTime s eg encHCom2WordState)
-    (hi : ComputableInPolyTime i eg (encFinEnum (Fin 2)))
-    (hb : ComputableInPolyTime b eg encHComWordState) :
-    ComputableInPolyTime (fun x => (s x).setBank (i x) (b x)) eg encHCom2WordState := by
+@[local fun_prop]
+private theorem computable_hcom2Word_setBank :
+    ComputableInPolyTime (fun p : HCom2WordState × Fin 2 × HComWordState => p.1.setBank p.2.1 p.2.2)
+      (encProd encHCom2WordState (encProd (encFinEnum (Fin 2)) encHComWordState))
+      encHCom2WordState := by
+  have hDec0 : ComputableInPolyTime (fun i : Fin 2 => decide (i = 0))
+      (encFinEnum (Fin 2)) encBool := .of_finite _
   realize_ppt [HCom2WordState.setBank]
 
 /-- `HCom2WordState.setBankBit` is computable in polynomial time. -/

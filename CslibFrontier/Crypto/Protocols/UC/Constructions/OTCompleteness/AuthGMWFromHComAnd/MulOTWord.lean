@@ -77,7 +77,7 @@ model (`CslibFrontier/Crypto/Protocols/UC/WordInterface.lean`,
   `computable_slotR`, `computable_slotMaskR`, `computable_slotMaskU`, `computable_slotChoiceC`,
   `computable_slotRecvV`, `computable_linB2`, `computable_linD`, `computable_linE`,
   `computable_linCheckU`, `computable_linCheckV`, `computable_lookupMulReq`,
-  `computable_mulOTWord_recvOut`, `computable_mulOTWord_stepIn`, `computable_mulOTWord_stepBack`:
+  `computable_mulOTWord_stepIn`, `computable_mulOTWord_stepBack`:
   shared `@[fun_prop]` polynomial-time certificates for `HComMulLayout` schedules/slots/linear
   openings, `lookupMulReq`, and `MulOTWordState` transitions.
 
@@ -573,9 +573,8 @@ theorem computable_lookupMulReq {γ : Type} {eg : γ ↪ List Bool}
       eg (encSilentOption encMulSpec) := by
   realize_ppt [lookupMulReq]
 
-/-- `MulOTWordState.recvOut` is computable in polynomial time (unary width `L`). -/
-@[fun_prop]
-theorem computable_mulOTWord_recvOut {γ : Type} {eg : γ ↪ List Bool}
+@[local fun_prop]
+private theorem computable_mulOTWord_recvOut {γ : Type} {eg : γ ↪ List Bool}
     {L : γ → ℕ} {ot : γ → MulOTWordState} {sid : γ → MulOTSID}
     (hL : ComputableInPolyTime L eg encUnary)
     (hot : ComputableInPolyTime ot eg encMulOTWordState)

@@ -421,7 +421,9 @@ theorem cpt_andSlotIsIdle {γ : Type} {eg : γ ↪ List Bool}
     (hs : ComputableInPolyTime sender eg (encFinEnum (Fin 2)))
     (hi : ComputableInPolyTime idD eg encNat) :
     ComputableInPolyTime (fun x => andSlotIsIdle (h x) (sender x) (idD x)) eg encBool := by
-  realize_ppt [andSlotIsIdle, clearBankAbort]
+  have hDec0 : ComputableInPolyTime (fun i : Fin 2 => decide (i = 0))
+      (encFinEnum (Fin 2)) encBool := .of_finite _
+  realize_ppt [andSlotIsIdle, clearBankAbort, HCom2WordState.setBank]
 
 /-- `andSlotIsVerified` in composed form. -/
 @[local fun_prop]

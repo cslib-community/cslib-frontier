@@ -20,12 +20,12 @@ import CslibFrontier.Tactic.SuppCases
 
 Internal proof-support module consumed by `HComMulProtocolWord.NetPPT` and the downstream strict-PPT
 certificate for `hComMulWordProtocol` (#1212). Defines total `Decoder` codecs for `MulP0WordState`,
-`MulP1WordState`, and `HComMulHybridWordState` (reusing `CheckLoopRes` codecs and
-`length_encCheckLoopRes` from `HComMulSimWord.Ports`, `MulSpec.inBounds` from `HComMulPorts`,
-shared layout and `lookupMulReq` certificates from `MulOTWord`, and `OTInput.send` from
-`Functionality.StringOT.Ports`); proves polynomial-time certificates for `mulExtCap`, `linY1`,
-`linA1`, `linY2`, `linA2`, `allNat`, `p0XorUWord`/`p1XorCWord`/`p1XorVWord`, and reply extractors;
-and certifies all six recursive `HComMulProtocol` subroutine loops as uniform strict oracle PPT over
+`MulP1WordState`, and `HComMulHybridWordState` (reusing `CheckLoopRes` codecs from
+`HComMulSimWord.Ports`, `MulSpec.inBounds` from `HComMulPorts`, shared layout and `lookupMulReq`
+certificates from `MulOTWord`, and `OTInput.send` from `Functionality.StringOT.Ports`); proves
+polynomial-time certificates for `mulExtCap`, `linY1`, `linA1`, `linY2`, `linA2`, `allNat`,
+`p0XorUWord`/`p1XorCWord`/`p1XorVWord`, and reply extractors; and certifies all six recursive
+`HComMulProtocol` subroutine loops as uniform strict oracle PPT over
 `hetMultiPartyInterface HComMulSimWord.hcomMulSubPartyPort` via
 `IsOraclePPTOn.iterateWith_of_bounded_growth`.
 
@@ -491,6 +491,14 @@ private theorem mulOppt_checkLoop {α : Type} {ea : α ↪ List Bool}
     rw [OracleComp.eq_of_mem_supportWith_pure hv]; omega
   | passed ys => exact hgrow a t ys v hv
 
+private theorem length_encCheckLoopRes_passed (ys : List Bool) :
+    (encCheckLoopRes (.passed ys)).length = ys.length + 2 := by
+  rw [encCheckLoopRes_apply]; enc_len [encCheckLoopRes_toSum]
+
+private theorem length_encCheckLoopRes_waiting : (encCheckLoopRes .waiting).length = 1 := by decide
+
+private theorem length_encCheckLoopRes_failed : (encCheckLoopRes .failed).length = 2 := by decide
+
 /-- `commitListLoop` is uniform strict oracle PPT over `mulPartyIface`. -/
 theorem mulOppt_commitListLoop {α : Type} {ea : α ↪ List Bool}
     {lim : α → ℕ} (party : Fin 2) {slotFn : α → ℕ → ℕ} {bs : α → List Bool} {k : α → ℕ}
@@ -598,7 +606,8 @@ private theorem length_checkRecvCombine_le (ys : List Bool) (e vt v0 ch : Bool)
       (encCheckLoopRes (.passed ys)).length + 2 := by
   dsimp only [checkRecvCombine]
   split_ifs <;>
-    simp only [length_encCheckLoopRes, List.length_append, List.length_singleton] <;>
+    simp only [length_encCheckLoopRes_passed, length_encCheckLoopRes_failed,
+      length_encCheckLoopRes_waiting, List.length_append, List.length_singleton] <;>
     omega
 
 private theorem computable_checkRecvCombine_with {β : Type} {eb : β ↪ List Bool}
@@ -820,7 +829,8 @@ theorem mulOppt_verifyB2Loop {α : Type} {ea : α ↪ List Bool}
   supp_cases hv [mulLow, ProbOracleComp.lowerWith_bind, ProbOracleComp.lowerWith_pure,
     OracleComp.support, FunctionOracleComp, ProbOracleComp, mulPartyIface, hetMultiPartyInterface]
   dsimp only [verifyB2Combine]
-  split_ifs <;> simp only [length_encCheckLoopRes, List.length_nil] <;> omega
+  split_ifs <;> simp only [length_encCheckLoopRes_passed, length_encCheckLoopRes_failed,
+    length_encCheckLoopRes_waiting, List.length_nil] <;> omega
 
 end Cslib.Crypto.Protocols.UC.HComMulProtoWordInternal
 
