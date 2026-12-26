@@ -7,35 +7,34 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Ports
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Core
-public import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.WordState
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT.WordState
-public import CslibFrontier.Crypto.Protocols.UC.PPT
-public import CslibFrontier.Crypto.Protocols.UC.PPT.DynamicMultiSessionWrap
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.Finite
+import CslibFrontier.Computability.Probabilistic.Sampling.BitString
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.PolyTimeHelpers
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Pure Polytime and Sub-Loop Certificates for `hComSim0Word`
 
-Defines the routed binary network `WordPort` interfaces (`hComIdealNetPort`, `hComCompNetPort`,
-`hComRealNetPort`) matching `hComNetPort` (`HCom.Ports`) and `fHComWord`, and certifies the pure
-`SimOTTables` transitions, sampling loops (`setupTagsLoopWord`, `openTagLoopWord`), setup/open
-checkers (`checkSetupResp`, `checkOpenMsg`, `dotMain`), and `subCorruptVerifier` oracle-free
-corrupt-verifier OT handler for `hComSim0Word cap` (`HCom.SimWord.Core`, #1212). Outer-network
-handlers and `HComWordInternal.isOraclePPTOn_hComSim0Word_wordHandle` are built atop these lemmas
-in `HCom.SimWord.PolyTime`.
+Certifies the pure `SimOTTables` transitions, sampling loops (`setupTagsLoopWord`,
+`openTagLoopWord`), vector/mask helpers (`linVecWord`, `strictMajorityWord`, `setupSampleMask`),
+and `subCorruptVerifier` oracle-free corrupt-verifier OT handler for `hComSim0Word cap`
+(`HCom.SimWord.Core`, #1212). Routed network ports live in `HCom.SimWord.Ports`, shared `HCom`
+GF(2) and setup/opening checkers live in `HCom.PolyTimeHelpers`, and the outer-network handlers and
+`HComWordInternal.isOraclePPTOn_hComSim0Word_wordHandle` live in `HCom.SimWord.PolyTime`.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.hComIdealNetPort`, `hComCompNetPort`, `hComRealNetPort`: routed
-  ideal and composed real network `WordPort` presentations for `hComProtocol0` and `hComSim0Word`.
+* `Cslib.Crypto.Protocols.UC.HComWordInternal.encNatBoolList`: framed encoding for
+  `List (ℕ × Bool)`.
+* `Cslib.Crypto.Protocols.UC.HComWordInternal.pollStep`: one fold step summarizing sub-session
+  abort/delivery status.
 
 ## Main results
 
@@ -62,29 +61,9 @@ machine UC [Canetti2020] is claimed.
 
 public section
 
-namespace Cslib.Crypto.Protocols.UC
+namespace Cslib.Crypto.Protocols.UC.HComWordInternal
 
 open Turing.MultiTapeTM Cslib.Probability Cslib.BitString HCom
-
-/-! ### Certified binary network word ports for `hComSim0Word` -/
-
-/-- Certified routed ideal network word port for `fHCom`, formed by combining `hcomPartyPort` and
-`hcomBackPort`. -/
-@[reducible, expose] def hComIdealNetPort :
-    WordPort (RoutedNetQ 2 HComInput HComBackdoor) (RoutedNetR HComOutput (Option HComOutput)) :=
-  WordPort.sum hcomPartyPort hcomBackPort
-
-/-- Certified dynamic-SID composed network word port for `hComProtocol0`, combining `hComNetPort`
-with `fotFixedLenIdealNetPort` via `WordPort.dynNet Decoder.nat`. -/
-@[reducible, expose] noncomputable def hComCompNetPort : WordPort HComCompNetQ HComCompNetR :=
-  WordPort.dynNet Decoder.nat hComNetPort fotFixedLenIdealNetPort
-
-/-- Certified routed real network word port for `hComProtocol0` and `hComSim0Word`. -/
-@[reducible, expose] noncomputable def hComRealNetPort :
-    WordPort (RoutedNetQ 2 HComInput HComCompNetQ) (RoutedNetR HComOutput HComCompNetR) :=
-  WordPort.sum hcomPartyPort hComCompNetPort
-
-namespace HComWordInternal
 
 /-- Word encoding for association tables mapping indices to booleans (`sentD`, `recvD`). -/
 abbrev encNatBoolList : List (ℕ × Bool) ↪ List Bool :=
@@ -456,144 +435,7 @@ theorem computable_foldl_pollStep :
     (size := fun _ => 2) (PolyBounded.const 2) fun _ acc _ => by
       rcases acc with _ | (_ | _) <;> decide
 
-/-! ### Pure GF(2), setup-check, opening, and delivery helpers -/
-
-private theorem dotMain_eq_listDot (c : ℕ) (e v : List Bool) :
-    dotMain c e v = listDot (listRow c 0 e) (listRow c 0 v) := by
-  simp only [dotMain, listRow_zero, listDot_ofFn]
-
-@[fun_prop]
-theorem computable_dotMain :
-    ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => dotMain p.1.1 p.1.2 p.2)
-      (encProd (encProd encUnary encBits) encBits) encBool := by
-  have h : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool =>
-      listDot (listRow p.1.1 0 p.1.2) (listRow p.1.1 0 p.2))
-      (encProd (encProd encUnary encBits) encBits) encBool := by
-    realize_ppt
-  exact h.of_enc_eq fun ⟨⟨c, e⟩, v⟩ => by simp only [dotMain_eq_listDot]
-
-@[local fun_prop]
-private theorem computable_checkVal :
-    ComputableInPolyTime
-      (fun p : ((ℕ × ℕ) × List Bool) × List Bool => checkVal p.1.1.1 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd encUnary encUnary) encBits) encBits) encBool := by
-  realize_ppt [checkVal]
-
-@[fun_prop]
-theorem computable_xorBits_list :
-    ComputableInPolyTime (fun p : List (ℕ × Bool) × List ℕ => xorBits (fun id => p.1.lookup id) p.2)
-      (encProd encNatBoolList (encList encNat)) encBool :=
-  computable_xorBits_with (read := fun (p : List (ℕ × Bool) × List ℕ) (id : ℕ) => p.1.lookup id)
-    (by realize_ppt) (ComputableInPolyTime.snd _ _)
-
-private theorem checkSetupResp_eq_range (c κ : ℕ) (delta : List Bool) (qs es : List (List Bool))
-    (resp : SetupResp) :
-    checkSetupResp c κ delta qs es resp =
-      (List.range κ).all fun t =>
-        (List.range (4 * κ)).all fun j =>
-          (resp.tags.getD t []).getD j false ==
-            (checkVal c t (es.getD t []) (qs.getD j []) ^^
-              (delta.getD j false && resp.ys.getD t false)) := by
-  rw [checkSetupResp, Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-  refine ⟨fun h t ht => List.all_eq_true.mpr fun j hj => ?_, fun h t _ =>
-    List.all_eq_true.mpr fun j _ => ?_⟩
-  · have h' := List.all_eq_true.mp (h ⟨t, List.mem_range.mp ht⟩ (List.mem_finRange _))
-      ⟨j, List.mem_range.mp hj⟩ (List.mem_finRange _)
-    exact h'
-  · exact List.all_eq_true.mp (h t.val (List.mem_range.mpr t.isLt))
-      j.val (List.mem_range.mpr j.isLt)
-
-@[fun_prop]
-theorem computable_checkSetupResp :
-    ComputableInPolyTime
-      (fun p : (((((ℕ × ℕ) × List Bool) × List (List Bool)) × List (List Bool)) × SetupResp) =>
-        checkSetupResp p.1.1.1.1.1 p.1.1.1.1.2 p.1.1.1.2 p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd (encProd (encProd encUnary encUnary) encBits) (encList encBits))
-        (encList encBits)) encSetupResp)
-      encBool := by
-  have h : ComputableInPolyTime
-      (fun p : (((((ℕ × ℕ) × List Bool) × List (List Bool)) × List (List Bool)) × SetupResp) =>
-        (List.range p.1.1.1.1.2).all fun t =>
-          (List.range (4 * p.1.1.1.1.2)).all fun j =>
-            (p.2.tags.getD t []).getD j false ==
-              (checkVal p.1.1.1.1.1 t (p.1.2.getD t []) (p.1.1.2.getD j []) ^^
-                (p.1.1.1.2.getD j false && p.2.ys.getD t false)))
-      (encProd (encProd (encProd (encProd (encProd encUnary encUnary) encBits) (encList encBits))
-        (encList encBits)) encSetupResp)
-      encBool := by
-    realize_ppt
-  exact h.of_enc_eq fun ⟨⟨⟨⟨⟨c, κ⟩, d⟩, qs⟩, es⟩, r⟩ => by
-    simp only [checkSetupResp_eq_range]
-
-@[fun_prop]
-theorem computable_bitsGetD_binary {γ : Type} {encIn : γ ↪ List Bool}
-    {word : γ → List Bool} {idx : γ → ℕ}
-    (hword : ComputableInPolyTime word encIn encBits)
-    (hidx : ComputableInPolyTime idx encIn encNat) :
-    ComputableInPolyTime (fun x => (word x).getD (idx x) false) encIn encBool := by
-  have h1 : ComputableInPolyTime (fun x => ((word x : List Bool))[idx x]?)
-      encIn (encSilentOption encBool) :=
-    ComputableInPolyTime.listGetElem?_binary_with (encA := encBool)
-      (ComputableInPolyTime.bitsToList.comp hword) hidx
-  exact (ComputableInPolyTime.optionGetDWithInput h1 (ComputableInPolyTime.const false)).of_enc_eq
-    fun x => by simp [List.getD_eq_getElem?_getD]
-
-@[local fun_prop]
-private theorem computable_xorList :
-    ComputableInPolyTime (fun p : List Bool × List ℕ => xorList p.1 p.2)
-      (encProd encBits (encList encNat)) encBool := by
-  have hgetBin := computable_bitsGetD_binary
-    (encIn := encProd (encProd (encProd encBits (encList encNat)) encBool) encNat)
-    (word := fun q => q.1.1.1) (idx := fun q => q.2) (by realize_ppt) (ComputableInPolyTime.snd _ _)
-  have hstep : ComputableInPolyTime
-      (fun q : ((List Bool × List ℕ) × Bool) × ℕ => q.1.2 ^^ q.1.1.1.getD q.2 false)
-      (encProd (encProd (encProd encBits (encList encNat)) encBool) encNat) encBool :=
-    ComputableInPolyTime.bool_xor.comp
-      (((ComputableInPolyTime.snd (encProd encBits (encList encNat)) encBool).comp
-        (ComputableInPolyTime.fst _ encNat)).prod hgetBin)
-  exact (ComputableInPolyTime.foldlWith_inv (encA := encNat) (encB := encBool)
-    (par := id) (list := Prod.snd) (init := fun _ => false)
-    (step := fun p acc id => acc ^^ p.1.getD id false)
-    .id' (ComputableInPolyTime.snd _ _) (ComputableInPolyTime.const false) hstep
-    (fun _ _ => True) (fun _ => trivial) (fun _ _ _ _ _ => trivial)
-    (size := fun _ => 1) (PolyBounded.const 1) fun _ b _ => by cases b <;> rfl).of_enc_eq
-    fun _ => rfl
-
-private theorem checkOpenMsg_eq_range (κ : ℕ) (delta : List Bool) (qs : List (List Bool))
-    (recvD : ℕ → Option Bool) (ids : List ℕ) (y : Bool) (tag : List Bool) :
-    checkOpenMsg κ delta qs recvD ids y tag =
-      (List.range (4 * κ)).all fun j =>
-        tag.getD j false ==
-          (xorList (qs.getD j []) ids ^^
-            (delta.getD j false && (y ^^ xorBits recvD ids))) := by
-  rw [checkOpenMsg, Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
-  exact ⟨fun h j hj => h ⟨j, List.mem_range.mp hj⟩ (List.mem_finRange _),
-    fun h j _ => h j.val (List.mem_range.mpr j.isLt)⟩
-
-@[fun_prop]
-theorem computable_checkOpenMsg :
-    ComputableInPolyTime
-      (fun p : (((((ℕ × List Bool) × List (List Bool)) × List (ℕ × Bool)) ×
-          List ℕ) × Bool) × List Bool =>
-        checkOpenMsg p.1.1.1.1.1.1 p.1.1.1.1.1.2 p.1.1.1.1.2 (fun id => p.1.1.1.2.lookup id)
-          p.1.1.2 p.1.2 p.2)
-      (encProd (encProd (encProd (encProd (encProd (encProd encUnary encBits) (encList encBits))
-        encNatBoolList) (encList encNat)) encBool) encBits)
-      encBool := by
-  have h : ComputableInPolyTime
-      (fun p : (((((ℕ × List Bool) × List (List Bool)) × List (ℕ × Bool)) ×
-          List ℕ) × Bool) × List Bool =>
-        (List.range (4 * p.1.1.1.1.1.1)).all fun j =>
-          p.2.getD j false ==
-            (xorList (p.1.1.1.1.2.getD j []) p.1.1.2 ^^
-              (p.1.1.1.1.1.2.getD j false &&
-                (p.1.2 ^^ xorBits (fun id => p.1.1.1.2.lookup id) p.1.1.2))))
-      (encProd (encProd (encProd (encProd (encProd (encProd encUnary encBits) (encList encBits))
-        encNatBoolList) (encList encNat)) encBool) encBits)
-      encBool := by
-    realize_ppt
-  exact h.of_enc_eq fun ⟨⟨⟨⟨⟨⟨κ, d⟩, qs⟩, rd⟩, ids⟩, y⟩, tag⟩ => by
-    simp only [checkOpenMsg_eq_range]
+/-! ### Pure vector, mask, and delivery helpers -/
 
 @[local fun_prop]
 private theorem computable_openEqsAt :
@@ -677,15 +519,6 @@ private theorem computable_recordDelivery :
 
 /-! ### Closed sampling loops and `subCorruptVerifier` -/
 
-theorem isPPTOn_uniformBits_with {α : Type} {ea : α ↪ List Bool} {n : α → ℕ}
-    (hn : ComputableInPolyTime n ea encUnary) :
-    IsPPTOn ea encBits fun a => uniformBits (n a) :=
-  (isPPTOn_sampleList.preprocess hn).congr fun a => by rw [eval_sampleList, eval_uniformBits]
-
-theorem isPPTOn_unifBool_const {α : Type} (ea : α ↪ List Bool) :
-    IsPPTOn ea encBool fun _ => unifBool :=
-  (isPPTOn_uniform_bool ea).congr fun _ => by rw [ProbComp.eval_uniform, eval_unifBool]
-
 private structure SetupLoopIn where
   c : ℕ
   κ : ℕ
@@ -730,36 +563,22 @@ private theorem isPPTOn_setupIterStep :
     IsPPTOn (encProd encSetupLoopIn (encProd encUnary (encList (encProd encUnary encBits))))
       (encProd encUnary (encList (encProd encUnary encBits)))
       (fun p => setupIterStep p.1 p.2) := by
-  have hnone : IsPPTOn
+  have hnone := (ComputableInPolyTime.uniformBits
+    (by realize_ppt : ComputableInPolyTime
+      (fun p : SetupLoopIn × (ℕ × List (ℕ × List Bool)) => p.1.κ)
       (encProd encSetupLoopIn (encProd encUnary (encList (encProd encUnary encBits))))
-      (encProd encUnary (encList (encProd encUnary encBits)))
-      (fun p => (fun col => (p.2.1 + 1, (p.2.1, col) :: p.2.2)) <$> uniformBits p.1.κ) := by
-    have hκ : ComputableInPolyTime
-        (fun p : SetupLoopIn × (ℕ × List (ℕ × List Bool)) => p.1.κ)
-        (encProd encSetupLoopIn (encProd encUnary (encList (encProd encUnary encBits))))
-        encUnary := by
-      realize_ppt
-    exact (isPPTOn_uniformBits_with hκ).map_with (by realize_ppt)
+      encUnary)).map_with
+    (f := fun p col => (p.2.1 + 1, (p.2.1, col) :: p.2.2)) (by realize_ppt)
   have hsome : IsPPTOn
       (encProd (encProd encSetupLoopIn (encProd encUnary (encList (encProd encUnary encBits))))
         encDelQWord)
       (encProd encUnary (encList (encProd encUnary encBits)))
       (fun z => pure (z.1.2.1 + 1,
         (z.1.2.1, maskColumn z.1.1.c z.1.1.κ z.1.1.es z.1.1.ys z.2.main z.2.choice
-          fun t => z.2.mask.getD t false) :: z.1.2.2)) := by
-    have hp : ComputableInPolyTime
-        (fun z : (SetupLoopIn × (ℕ × List (ℕ × List Bool))) × DelQWord =>
-          (z.1.2.1 + 1,
-            (z.1.2.1, maskColumn z.1.1.c z.1.1.κ z.1.1.es z.1.1.ys z.2.main z.2.choice
-              fun t => z.2.mask.getD t false) :: z.1.2.2))
-        (encProd (encProd encSetupLoopIn (encProd encUnary (encList (encProd encUnary encBits))))
-          encDelQWord)
-        (encProd encUnary (encList (encProd encUnary encBits))) := by
-      realize_ppt
-    exact hp.isPPTOn
+          fun t => z.2.mask.getD t false) :: z.1.2.2)) :=
+    (by realize_ppt : ComputableInPolyTime _ _ _).isPPTOn
   exact (IsPPTOn.optionElim
     (opt := fun p : SetupLoopIn × (ℕ × List (ℕ × List Bool)) => p.1.delQ.lookup p.2.1)
-    (onNone := fun p => (fun col => (p.2.1 + 1, (p.2.1, col) :: p.2.2)) <$> uniformBits p.1.κ)
     (onSome := fun p q => pure (p.2.1 + 1,
       (p.2.1, maskColumn p.1.c p.1.κ p.1.es p.1.ys q.main q.choice
         fun t => q.mask.getD t false) :: p.2.2))
@@ -885,92 +704,37 @@ private theorem iterate_openIterStep_eq (x : OpenLoopIn) :
       dsimp only
       split_ifs <;> simp [Functor.map_map]
 
-private theorem isPPTOn_openIterStep_none :
+private theorem isPPTOn_openIterStep :
     IsPPTOn (encProd encOpenLoopIn encOpenLoopSt) encOpenLoopSt
-      (fun p => do
-        let eqs0 := (openEqsAt p.2.2.2 p.2.1).map fun e => (e.vec, e.tagBit)
-        let h0 := gf2Consistent p.1.c ((p.1.a, false) :: eqs0)
-        let h1 := gf2Consistent p.1.c ((p.1.a, true) :: eqs0)
-        let bit ← if h0 && h1 then unifBool else pure (if h0 then false else true)
-        return (p.2.1 + 1, (p.2.1, bit) :: p.2.2.1,
-          (p.2.1, ⟨p.1.a, p.1.v, bit⟩) :: p.2.2.2)) := by
+      (fun p => openIterStep p.1 p.2) := by
   have hh (b : Bool) : ComputableInPolyTime
       (fun p : OpenLoopIn × OpenLoopSt =>
         gf2Consistent p.1.c ((p.1.a, b) ::
           (openEqsAt p.2.2.2 p.2.1).map fun e => (e.vec, e.tagBit)))
       (encProd encOpenLoopIn encOpenLoopSt) encBool :=
     computableInPolyTime_gf2Consistent (by realize_ppt) (by realize_ppt)
-  have hbit : IsPPTOn (encProd encOpenLoopIn encOpenLoopSt) encBool
-      (fun p =>
-        let eqs0 := (openEqsAt p.2.2.2 p.2.1).map fun e => (e.vec, e.tagBit)
-        let h0 := gf2Consistent p.1.c ((p.1.a, false) :: eqs0)
-        let h1 := gf2Consistent p.1.c ((p.1.a, true) :: eqs0)
-        if h0 && h1 then unifBool else pure (if h0 then false else true)) :=
-    IsPPTOn.cond (ComputableInPolyTime.bool_and' (hh false) (hh true)) (isPPTOn_unifBool_const _)
-      (ComputableInPolyTime.ite (hh false) (ComputableInPolyTime.const false)
-        (ComputableInPolyTime.const true)).isPPTOn
-  have hkBin : ComputableInPolyTime (fun q : (OpenLoopIn × OpenLoopSt) × Bool => q.1.2.1)
+  have hbit := IsPPTOn.cond (ComputableInPolyTime.bool_and' (hh false) (hh true))
+    ((isPPTOn_uniform_bool _).congr (program' := fun _ => unifBool) fun _ => by
+      rw [ProbComp.eval_uniform, eval_unifBool])
+    (ComputableInPolyTime.ite (hh false) (ComputableInPolyTime.const false)
+      (ComputableInPolyTime.const true)).isPPTOn
+  have _ : ComputableInPolyTime (fun q : (OpenLoopIn × OpenLoopSt) × Bool => q.1.2.1)
       (encProd (encProd encOpenLoopIn encOpenLoopSt) encBool) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by realize_ppt)
-  have heqWord : ComputableInPolyTime
-      (fun q : (OpenLoopIn × OpenLoopSt) × Bool => (⟨q.1.1.a, q.1.1.v, q.2⟩ : OpenEqWord))
-      (encProd (encProd encOpenLoopIn encOpenLoopSt) encBool) encOpenEqWord := by
-    realize_ppt
-  have htailEq : ComputableInPolyTime
-      (fun q : (OpenLoopIn × OpenLoopSt) × Bool => q.1.2.2.2)
-      (encProd (encProd encOpenLoopIn encOpenLoopSt) encBool)
-      (encList (encProd encNat encOpenEqWord)) := by
-    realize_ppt
-  have heqList : ComputableInPolyTime
-      (fun q : (OpenLoopIn × OpenLoopSt) × Bool =>
-        (q.1.2.1, (⟨q.1.1.a, q.1.1.v, q.2⟩ : OpenEqWord)) :: q.1.2.2.2)
-      (encProd (encProd encOpenLoopIn encOpenLoopSt) encBool)
-      (encList (encProd encNat encOpenEqWord)) :=
-    (ComputableInPolyTime.cons (encProd encNat encOpenEqWord)).comp
-      ((hkBin.prod heqWord).prod htailEq)
-  have hstep1 : ComputableInPolyTime
-      (fun q : (OpenLoopIn × OpenLoopSt) × Bool => q.1.2.1 + 1)
-      (encProd (encProd encOpenLoopIn encOpenLoopSt) encBool) encUnary := by
-    realize_ppt
-  have hstep2 : ComputableInPolyTime
-      (fun q : (OpenLoopIn × OpenLoopSt) × Bool => (q.1.2.1, q.2) :: q.1.2.2.1)
-      (encProd (encProd encOpenLoopIn encOpenLoopSt) encBool)
-      (encList (encProd encUnary encBool)) := by
-    realize_ppt
-  exact (hbit.map_with (f := fun p bit => (p.2.1 + 1, (p.2.1, bit) :: p.2.2.1,
-    (p.2.1, ⟨p.1.a, p.1.v, bit⟩) :: p.2.2.2))
-    (hstep1.prod (hstep2.prod heqList))).congr fun p => by
-      dsimp only
-      split_ifs <;> simp [ProbComp.eval_map]
-
-private theorem isPPTOn_openIterStep :
-    IsPPTOn (encProd encOpenLoopIn encOpenLoopSt) encOpenLoopSt
-      (fun p => openIterStep p.1 p.2) := by
-  have hsome : IsPPTOn (encProd (encProd encOpenLoopIn encOpenLoopSt) encDelQWord) encOpenLoopSt
-      (fun z =>
-        let bit := dotMain z.1.1.c z.1.1.a z.2.main ^^
-          (z.2.choice && (z.1.1.v ^^ xorBits (fun id => z.1.1.sentD.lookup id) z.1.1.ids))
-        pure (z.1.2.1 + 1, (z.1.2.1, bit) :: z.1.2.2.1, z.1.2.2.2)) := by
-    have hp : ComputableInPolyTime
-        (fun z : (OpenLoopIn × OpenLoopSt) × DelQWord =>
-          (z.1.2.1 + 1,
-            (z.1.2.1, dotMain z.1.1.c z.1.1.a z.2.main ^^
-              (z.2.choice &&
-                (z.1.1.v ^^ xorBits (fun id => z.1.1.sentD.lookup id) z.1.1.ids))) ::
-              z.1.2.2.1,
-            z.1.2.2.2))
-        (encProd (encProd encOpenLoopIn encOpenLoopSt) encDelQWord) encOpenLoopSt := by
-      realize_ppt
-    exact hp.isPPTOn
+  have hnone := hbit.map_with (f := fun p bit =>
+    (p.2.1 + 1, (p.2.1, bit) :: p.2.2.1, (p.2.1, ⟨p.1.a, p.1.v, bit⟩) :: p.2.2.2)) (by realize_ppt)
   exact (IsPPTOn.optionElim
     (opt := fun p : OpenLoopIn × OpenLoopSt => p.1.delQ.lookup p.2.1)
-    (onSome := fun z q =>
-      let bit := dotMain z.1.c z.1.a q.main ^^
-        (q.choice && (z.1.v ^^ xorBits (fun id => z.1.sentD.lookup id) z.1.ids))
-      pure (z.2.1 + 1, (z.2.1, bit) :: z.2.2.1, z.2.2.2))
-    (by realize_ppt) isPPTOn_openIterStep_none hsome).congr fun ⟨x, st⟩ => by
+    (onSome := fun p q =>
+      let bit := dotMain p.1.c p.1.a q.main ^^
+        (q.choice && (p.1.v ^^ xorBits (fun id => p.1.sentD.lookup id) p.1.ids))
+      pure (p.2.1 + 1, (p.2.1, bit) :: p.2.2.1, p.2.2.2))
+    (by realize_ppt) hnone
+    (by realize_ppt : ComputableInPolyTime _ _ encOpenLoopSt).isPPTOn).congr fun ⟨x, st⟩ => by
       dsimp only [openIterStep]
-      cases x.delQ.lookup st.1 <;> rfl
+      cases x.delQ.lookup st.1 with
+      | some _ => rfl
+      | none => dsimp only; split_ifs <;> simp [ProbComp.eval_map]
 
 private theorem length_encOpenEqWord_cons_le (k : ℕ) (a : List Bool) (v bit : Bool)
     (eqs : List (ℕ × OpenEqWord)) :
@@ -991,39 +755,25 @@ private theorem openIterStep_invariant (x : OpenLoopIn) (i : ℕ) (st next : Ope
       (encList (encProd encNat encOpenEqWord) next.2.2).length ≤
         (encList (encProd encNat encOpenEqWord) x.openEqs).length +
           (i + 1) * (4 * (4 * x.κ) + 8 * x.a.length + 17) := by
-  rcases st with ⟨k, bits, eqs⟩
-  rcases hinv with ⟨rfl, hlen, hmem, heqs⟩
+  rcases st with ⟨k, bits, eqs⟩; rcases hinv with ⟨rfl, hlen, hmem, heqs⟩
+  have hcons_lt (b : Bool) : ∀ p ∈ (k, b) :: bits, p.1 < k + 1 := fun p hp =>
+    (List.mem_cons.mp hp).elim (· ▸ Nat.lt_succ_self _) fun hp' => Nat.lt_succ_of_lt (hmem p hp')
   dsimp only [openIterStep] at hnext
-  have addBound :
-      (encList (encProd encNat encOpenEqWord) x.openEqs).length +
-          k * (4 * (4 * x.κ) + 8 * x.a.length + 17) ≤
-        (encList (encProd encNat encOpenEqWord) x.openEqs).length +
-          (k + 1) * (4 * (4 * x.κ) + 8 * x.a.length + 17) := by
-    nlinarith
   cases hk : x.delQ.lookup k with
   | some q =>
-    rw [hk, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext
-    subst hnext
-    refine ⟨rfl, by simp [hlen], fun p hp => ?_, heqs.trans addBound⟩
-    rcases List.mem_cons.mp hp with rfl | hp'
-    · exact Nat.lt_succ_self _
-    · exact Nat.lt_succ_of_lt (hmem p hp')
+    rw [hk, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hnext; subst hnext
+    exact ⟨rfl, by simp [hlen], hcons_lt _, by nlinarith⟩
   | none =>
+    rw [hk] at hnext; dsimp only at hnext
     have hbit : ∃ bit, next = (k + 1, (k, bit) :: bits, (k, ⟨x.a, x.v, bit⟩) :: eqs) := by
-      rw [hk] at hnext
-      dsimp only at hnext
       split_ifs at hnext <;>
         (rw [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hnext
          obtain ⟨bit, _, hret⟩ := hnext
          rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hret
          exact ⟨bit, hret⟩)
     obtain ⟨bit, rfl⟩ := hbit
-    refine ⟨rfl, by simp [hlen], fun p hp => ?_, ?_⟩
-    · rcases List.mem_cons.mp hp with rfl | hp'
-      · exact Nat.lt_succ_self _
-      · exact Nat.lt_succ_of_lt (hmem p hp')
-    · have hcons := length_encOpenEqWord_cons_le k x.a x.v bit eqs
-      nlinarith
+    have hcons := length_encOpenEqWord_cons_le k x.a x.v bit eqs
+    exact ⟨rfl, by simp [hlen], hcons_lt bit, by nlinarith⟩
 
 private theorem isPPTOn_openTagLoopWord_in :
     IsPPTOn encOpenLoopIn
@@ -1041,15 +791,13 @@ private theorem isPPTOn_openTagLoopWord_in :
   have hsize : PolyBounded (fun x => (encOpenLoopIn x).length) size := by
     have hκ : PolyBounded (fun x => (encOpenLoopIn x).length) (fun x => x.κ) :=
       PolyBounded.self.mono fun x => by
-        rw [encOpenLoopIn_apply]
-        enc_len [encOpenLoopInFields, encUnary_apply]
+        rw [encOpenLoopIn_apply]; enc_len [encOpenLoopInFields, encUnary_apply]
     have ha : PolyBounded (fun x => (encOpenLoopIn x).length) (fun x => x.a.length) :=
       PolyBounded.self.mono fun x => by rw [encOpenLoopIn_apply]; enc_len [encOpenLoopInFields]
     have he : PolyBounded (fun x => (encOpenLoopIn x).length)
         (fun x => (encList (encProd encNat encOpenEqWord) x.openEqs).length) :=
       PolyBounded.self.mono fun x => by rw [encOpenLoopIn_apply]; enc_len [encOpenLoopInFields]
-    dsimp only [size]
-    growth_poly [hκ, ha, he]
+    dsimp only [size]; growth_poly [hκ, ha, he]
   have hspec := IsPPTOn.iterateWith_spec
     (count := fun x : OpenLoopIn => 4 * x.κ) (initial := fun x : OpenLoopIn => (0, [], x.openEqs))
     (step := openIterStep) (by realize_ppt) (by realize_ppt) isPPTOn_openIterStep
@@ -1066,10 +814,8 @@ private theorem isPPTOn_openTagLoopWord_in :
       have hk : (encUnary k).length ≤ 4 * x.κ := by simpa [encUnary_apply] using hi
       have heqs' : (encList (encProd encNat encOpenEqWord) eqs).length ≤
           (encList (encProd encNat encOpenEqWord) x.openEqs).length +
-            4 * x.κ * (4 * (4 * x.κ) + 8 * x.a.length + 17) := by
-        nlinarith
-      dsimp only [size]
-      enc_len [hk, hbits, heqs']
+            4 * x.κ * (4 * (4 * x.κ) + 8 * x.a.length + 17) := by nlinarith
+      dsimp only [size]; enc_len [hk, hbits, heqs']
   exact (hspec.1.map (f := Prod.snd) (by realize_ppt)).congr fun x => by
     simp only [iterate_openIterStep_eq, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
     exact PMF.map_id _
@@ -1103,23 +849,16 @@ private theorem isPPTOn_deliverMask :
         (encProd (encList encBits) (encProd encBits (encList encBits))))
       encBits
       (fun z => pure (maskColumn z.1.1.1.1.1 z.1.1.1.1.2 z.2.1 z.2.2.1 z.1.2.2 z.1.2.1
-        fun t => (z.2.2.2.getD t []).getD z.1.1.2 false)) := by
-    have hp : ComputableInPolyTime
-        (fun z : (((((ℕ × ℕ) × HComSimWordState) × ℕ) × (Bool × List Bool)) ×
-            (List (List Bool) × List Bool × List (List Bool))) =>
-          maskColumn z.1.1.1.1.1 z.1.1.1.1.2 z.2.1 z.2.2.1 z.1.2.2 z.1.2.1
-            fun t => (z.2.2.2.getD t []).getD z.1.1.2 false)
-        (encProd (encProd (encProd (encProd (encProd encUnary encUnary) encHComSimWordState) encNat)
-            (encProd encBool encBits))
-          (encProd (encList encBits) (encProd encBits (encList encBits))))
-        encBits := by
-      realize_ppt
-    exact hp.isPPTOn
+        fun t => (z.2.2.2.getD t []).getD z.1.1.2 false)) :=
+    (computable_maskColumn_with (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (by realize_ppt) (by realize_ppt) (by realize_ppt)
+      (ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
+        (by realize_ppt) (by realize_ppt))).isPPTOn
   have hnone : IsPPTOn
       (encProd (encProd (encProd (encProd encUnary encUnary) encHComSimWordState) encNat)
         (encProd encBool encBits))
       encBits (fun p => uniformBits p.1.1.1.2) :=
-    isPPTOn_uniformBits_with (by realize_ppt)
+    ComputableInPolyTime.uniformBits (by realize_ppt)
   exact (IsPPTOn.optionElim
     (by realize_ppt : ComputableInPolyTime
       (fun p : ((((ℕ × ℕ) × HComSimWordState) × ℕ) × (Bool × List Bool)) => p.1.1.2.setupResp)
@@ -1139,20 +878,11 @@ private theorem isPPTOn_deliver :
       (encSilentOption encBits)
       (fun p => sampleGF2Affine p.1.1.1 (p.1.2.deliverEqs p.1.1.1 p.2.1 p.2.2)) :=
     isPPTOn_sampleGF2Affine (by realize_ppt) (by realize_ppt)
-  have hpre : ComputableInPolyTime
-      (fun z : (((ℕ × ℕ) × HComSimWordState) × (ℕ × Bool)) × Option (List Bool) =>
-        ((((z.1.1.1.1, z.1.1.1.2), z.1.1.2), z.1.2.1), (z.1.2.2, z.2.getD [])))
-      (encProd (encProd (encProd (encProd encUnary encUnary) encHComSimWordState)
-          (encProd encNat encBool)) (encSilentOption encBits))
-      (encProd (encProd (encProd (encProd encUnary encUnary) encHComSimWordState) encNat)
-        (encProd encBool encBits)) := by
-    realize_ppt
-  have hmask : IsPPTOn
-      (encProd (encProd (encProd (encProd encUnary encUnary) encHComSimWordState)
-          (encProd encNat encBool)) (encSilentOption encBits))
-      encBits
-      (fun z => z.1.1.2.deliverMask z.1.1.1.1 z.1.1.1.2 z.1.2.1 z.1.2.2 (z.2.getD [])) :=
-    isPPTOn_deliverMask.preprocess hpre
+  have hmask := isPPTOn_deliverMask.preprocess
+    (input := encProd (encProd (encProd (encProd encUnary encUnary) encHComSimWordState)
+      (encProd encNat encBool)) (encSilentOption encBits))
+    (prepare := fun z : (((ℕ × ℕ) × HComSimWordState) × (ℕ × Bool)) × Option (List Bool) =>
+      ((((z.1.1.1.1, z.1.1.1.2), z.1.1.2), z.1.2.1), (z.1.2.2, z.2.getD []))) (by realize_ppt)
   have hfin : ComputableInPolyTime
       (fun q : ((((ℕ × ℕ) × HComSimWordState) × (ℕ × Bool)) × Option (List Bool)) × List Bool =>
         q.1.1.1.2.recordDelivery q.1.1.1.1.1 q.1.1.1.1.2 q.1.1.2.1 q.1.1.2.2 (q.1.2.getD []) q.2)
@@ -1165,180 +895,73 @@ private theorem isPPTOn_deliver :
 private theorem isPPTOn_subCorruptVerifier_inl :
     IsPPTOn (encProd encSubStepCtx fotFixedLenPartyPort.query)
       (encProd fotFixedLenIdealNetPort.reply encHComSimWordState)
-      (fun z =>
-        if z.2.1 = 1 then
-          let p := z.1.1.2.sub.stepInput (z.1.1.1.1 + z.1.1.1.2) z.1.2 1 z.2.2
-          pure ((.inl p.1 : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply),
-            { z.1.1.2 with sub := p.2 })
-        else pure (.inl none, z.1.1.2)) := by
+      (fun z => z.1.1.2.subCorruptVerifier z.1.1.1.1 z.1.1.1.2 z.1.2 (.inl z.2)) := by
   have hcond : ComputableInPolyTime
       (fun z : (((ℕ × ℕ) × HComSimWordState) × ℕ) × (Fin 2 × OTInput (List Bool)) =>
         decide (z.2.1 = 1))
       (encProd encSubStepCtx fotFixedLenPartyPort.query) encBool :=
     (ComputableInPolyTime.of_finite (fun i : Fin 2 => decide (i = 1))).comp
       (ComputableInPolyTime.fst _ _ |>.comp (ComputableInPolyTime.snd _ _))
-  have hc := computable_stepInputRouted (eg := encSubStepCtx) (es := encHComSimWordState)
+  exact (computable_stepInputRouted (eg := encSubStepCtx) (es := encHComSimWordState)
     (P := fun _ i => i = 1) (L := fun a => a.1.1.1 + a.1.1.2) (sid := fun a => a.2)
     (st := fun a => a.1.2) (tbl := fun s => s.sub) (upd := fun s t => { s with sub := t })
-    hcond (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-  exact hc.isPPTOn.congr fun z => by
-    by_cases h : z.2.1 = 1
-    · simp [h]
-    · simp [h]
-
-private theorem isPPTOn_subCorruptVerifier_query :
-    IsPPTOn encSubStepCtx
-      (encProd fotFixedLenIdealNetPort.reply encHComSimWordState)
-      (fun q => pure ((.inr (.status (q.1.2.sub.toSub (q.1.1.1 + q.1.1.2) q.2).ot.status) :
-        RoutedNetR (OTOutput (List Bool)) OTBackdoorReply), q.1.2)) := by
-  have := finite_otStatus
-  have hstat : ComputableInPolyTime OTBackdoorReply.status encOTStatus fotBoolBackPort.reply :=
-    ComputableInPolyTime.of_finite _
-  have hst : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × HComSimWordState) × ℕ =>
-        OTBackdoorReply.status ⟨(q.1.2.sub.msgs.lookup q.2).isSome,
-          (q.1.2.sub.choice.lookup q.2).isSome, q.1.2.sub.deliv.contains q.2,
-          q.1.2.sub.abort.contains q.2⟩)
-      encSubStepCtx fotBoolBackPort.reply := by
-    realize_ppt
-  have hp : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × HComSimWordState) × ℕ =>
-        ((.inr (.status ⟨(q.1.2.sub.msgs.lookup q.2).isSome,
-          (q.1.2.sub.choice.lookup q.2).isSome, q.1.2.sub.deliv.contains q.2,
-          q.1.2.sub.abort.contains q.2⟩) :
-          RoutedNetR (OTOutput (List Bool)) OTBackdoorReply), q.1.2))
-      encSubStepCtx (encProd fotFixedLenIdealNetPort.reply encHComSimWordState) :=
-    ((ComputableInPolyTime.sumInr fotFixedLenPartyPort.reply fotBoolBackPort.reply).comp hst).prod
-      ((ComputableInPolyTime.snd (encProd encUnary encUnary) encHComSimWordState).comp
-        (ComputableInPolyTime.fst _ encNat))
-  exact hp.isPPTOn.congr fun _ => by
-    simp only [SimOTTables.toSub, OTState.status, Option.isSome_map]
-
-private theorem isPPTOn_subCorruptVerifier_abort :
-    IsPPTOn encSubStepCtx
-      (encProd fotFixedLenIdealNetPort.reply encHComSimWordState)
-      (fun q =>
-        let p := q.1.2.sub.stepBackdoor (q.1.1.1 + q.1.1.2) q.2 .abort
-        pure ((.inr p.1 : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply),
-          { q.1.2 with sub := p.2 })) := by
-  have : Finite OTBackdoor := Finite.of_equiv _ otBackdoorEquiv.symm
-  have hzero : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × HComSimWordState) × ℕ => q.1.2.sub.stepBackdoor 0 q.2 .abort)
-      encSubStepCtx (encProd fotBoolBackPort.reply encSimOTTables) := by
-    realize_ppt
-  have hpost : ComputableInPolyTime
-      (fun p : (((ℕ × ℕ) × HComSimWordState) × ℕ) × (OTBackdoorReply × SimOTTables) =>
-        ((.inr p.2.1 : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply),
-          { p.1.1.2 with sub := p.2.2 }))
-      (encProd encSubStepCtx (encProd fotBoolBackPort.reply encSimOTTables))
-      (encProd fotFixedLenIdealNetPort.reply encHComSimWordState) :=
-    ((ComputableInPolyTime.sumInr fotFixedLenPartyPort.reply fotBoolBackPort.reply).comp
-      ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _))).prod
-      (by realize_ppt)
-  exact (hpost.comp (ComputableInPolyTime.id'.prod hzero)).isPPTOn.congr fun q => by
-    simp only [SimOTTables.stepBackdoor, ProbComp.eval_pure, Function.comp_apply]
-
-private theorem isPPTOn_subCorruptVerifier_deliver :
-    IsPPTOn encSubStepCtx
-      (encProd fotFixedLenIdealNetPort.reply encHComSimWordState)
-      (fun q =>
-        if q.2 < 4 * q.1.1.2 && q.1.2.committerSetup && !q.1.2.sub.deliv.contains q.2 &&
-            !q.1.2.sub.abort.contains q.2 then
-          match q.1.2.sub.choice.lookup q.2 with
-          | some δ => (fun s' => ((.inr .ack : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply),
-              s')) <$> q.1.2.deliver q.1.1.1 q.1.1.2 q.2 δ
-          | none => pure (.inr .ack, q.1.2)
-        else pure (.inr .ack, q.1.2)) := by
-  have := finite_otBackdoorReply
-  have hret : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × HComSimWordState) × ℕ =>
-        ((.inr .ack : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply), q.1.2))
-      encSubStepCtx (encProd fotFixedLenIdealNetPort.reply encHComSimWordState) :=
-    (ComputableInPolyTime.const _).prod
-      ((ComputableInPolyTime.snd (encProd encUnary encUnary) encHComSimWordState).comp
-        (ComputableInPolyTime.fst _ encNat))
-  have hret2 : ComputableInPolyTime
-      (fun q : ((((ℕ × ℕ) × HComSimWordState) × ℕ) × Bool) × HComSimWordState =>
-        ((.inr .ack : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply), q.2))
-      (encProd (encProd encSubStepCtx encBool) encHComSimWordState)
-      (encProd fotFixedLenIdealNetPort.reply encHComSimWordState) :=
-    (ComputableInPolyTime.const _).prod (ComputableInPolyTime.snd _ _)
-  have hpre : ComputableInPolyTime
-      (fun z : (((ℕ × ℕ) × HComSimWordState) × ℕ) × Bool => ((z.1.1.1, z.1.1.2), (z.1.2, z.2)))
-      (encProd encSubStepCtx encBool)
-      (encProd (encProd (encProd encUnary encUnary) encHComSimWordState)
-        (encProd encNat encBool)) := by
-    realize_ppt
-  have hdel : IsPPTOn (encProd encSubStepCtx encBool)
-      (encProd fotFixedLenIdealNetPort.reply encHComSimWordState)
-      (fun z => (fun s' => ((.inr .ack : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply),
-          s')) <$> z.1.1.2.deliver z.1.1.1.1 z.1.1.1.2 z.1.2 z.2) :=
-    ((isPPTOn_deliver.preprocess hpre).map_with
-      (f := fun _ s' => ((.inr .ack : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply), s'))
-      hret2).congr fun _ => by simp only [ProbComp.eval_map]
-  have hopt : IsPPTOn encSubStepCtx
-      (encProd fotFixedLenIdealNetPort.reply encHComSimWordState)
-      (fun q => Option.elim (q.1.2.sub.choice.lookup q.2) (pure (.inr .ack, q.1.2))
-        fun δ => (fun s' => (.inr .ack, s')) <$> q.1.2.deliver q.1.1.1 q.1.1.2 q.2 δ) :=
-    IsPPTOn.optionElim (opt := fun q : ((ℕ × ℕ) × HComSimWordState) × ℕ =>
-        q.1.2.sub.choice.lookup q.2)
-      (by realize_ppt) hret.isPPTOn hdel
-  exact (IsPPTOn.cond (condition := fun q : ((ℕ × ℕ) × HComSimWordState) × ℕ =>
-      q.2 < 4 * q.1.1.2 && q.1.2.committerSetup && !q.1.2.sub.deliv.contains q.2 &&
-        !q.1.2.sub.abort.contains q.2)
-      (by realize_ppt) hopt hret.isPPTOn).congr fun q => by
-    by_cases hc : (q.2 < 4 * q.1.1.2 && q.1.2.committerSetup && !q.1.2.sub.deliv.contains q.2 &&
-        !q.1.2.sub.abort.contains q.2) = true
-    · simp only [hc, ↓reduceIte]
-      cases q.1.2.sub.choice.lookup q.2 <;> rfl
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte]
+    hcond (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
+    (by realize_ppt)).isPPTOn.congr fun z => by
+      dsimp only [HComSimWordState.subCorruptVerifier]
+      by_cases h : z.2.1 = 1 <;> simp [h]
 
 private theorem isPPTOn_subCorruptVerifier_inr :
     IsPPTOn (encProd encSubStepCtx fotBoolBackPort.query)
       (encProd fotFixedLenIdealNetPort.reply encHComSimWordState)
-      (fun z => match z.2 with
-        | .query => pure (.inr (.status (z.1.1.2.sub.toSub (z.1.1.1.1 + z.1.1.1.2)
-            z.1.2).ot.status), z.1.1.2)
-        | .deliver =>
-          if z.1.2 < 4 * z.1.1.1.2 && z.1.1.2.committerSetup &&
-              !z.1.1.2.sub.deliv.contains z.1.2 && !z.1.1.2.sub.abort.contains z.1.2 then
-            match z.1.1.2.sub.choice.lookup z.1.2 with
-            | some δ => (fun s' => (.inr .ack, s')) <$>
-                z.1.1.2.deliver z.1.1.1.1 z.1.1.1.2 z.1.2 δ
-            | none => pure (.inr .ack, z.1.1.2)
-          else pure (.inr .ack, z.1.1.2)
-        | .abort =>
-          let p := z.1.1.2.sub.stepBackdoor (z.1.1.1.1 + z.1.1.1.2) z.1.2 .abort
-          pure (.inr p.1, { z.1.1.2 with sub := p.2 })) := by
+      (fun z => z.1.1.2.subCorruptVerifier z.1.1.1.1 z.1.1.1.2 z.1.2 (.inr z.2)) := by
   have : Finite OTBackdoor := Finite.of_equiv _ otBackdoorEquiv.symm
-  have hOt : ComputableInPolyTime
-      (fun z : (((ℕ × ℕ) × HComSimWordState) × ℕ) × OTBackdoor => otBackdoorEquiv z.2)
-      (encProd encSubStepCtx fotBoolBackPort.query) (encSilentOption encBool) :=
-    (ComputableInPolyTime.of_finite otBackdoorEquiv).comp (ComputableInPolyTime.snd _ _)
-  have hB : IsPPTOn (encProd encSubStepCtx fotBoolBackPort.query)
-      (encProd fotFixedLenIdealNetPort.reply encHComSimWordState)
-      (fun z => (otBackdoorEquiv z.2).elim
-        (pure (.inr (.status (z.1.1.2.sub.toSub (z.1.1.1.1 + z.1.1.1.2) z.1.2).ot.status),
-          z.1.1.2))
-        fun b => if b then
-          let p := z.1.1.2.sub.stepBackdoor (z.1.1.1.1 + z.1.1.1.2) z.1.2 .abort
-          pure (.inr p.1, { z.1.1.2 with sub := p.2 })
-        else
-          if z.1.2 < 4 * z.1.1.1.2 && z.1.1.2.committerSetup && !z.1.1.2.sub.deliv.contains z.1.2 &&
-              !z.1.1.2.sub.abort.contains z.1.2 then
-            match z.1.1.2.sub.choice.lookup z.1.2 with
-            | some δ => (fun s' => (.inr .ack, s')) <$>
-                z.1.1.2.deliver z.1.1.1.1 z.1.1.1.2 z.1.2 δ
-            | none => pure (.inr .ack, z.1.1.2)
-          else pure (.inr .ack, z.1.1.2)) :=
-    IsPPTOn.optionElim hOt
-      (isPPTOn_subCorruptVerifier_query.preprocess (ComputableInPolyTime.fst _ _))
-      (IsPPTOn.cond (ComputableInPolyTime.snd _ _)
-        (isPPTOn_subCorruptVerifier_abort.preprocess
-          ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)))
-        (isPPTOn_subCorruptVerifier_deliver.preprocess
-          ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))))
-  exact hB.congr fun ⟨pre, bq⟩ => by cases bq <;> rfl
+  have := finite_otStatus
+  have := finite_otBackdoorReply
+  have : ComputableInPolyTime OTBackdoorReply.status encOTStatus fotBoolBackPort.reply :=
+    .of_finite _
+  refine (IsPPTOn.finite_cases (tagEncoding := fotBoolBackPort.query) (tag := Prod.snd)
+    (branch := fun bq (z : (((ℕ × ℕ) × HComSimWordState) × ℕ) × OTBackdoor) =>
+      z.1.1.2.subCorruptVerifier z.1.1.1.1 z.1.1.1.2 z.1.2 (.inr bq))
+    (by realize_ppt) fun bq => ?_).congr fun _ => rfl
+  let eIn := encProd encSubStepCtx fotBoolBackPort.query
+  let eOut := encProd fotFixedLenIdealNetPort.reply encHComSimWordState
+  cases bq with
+  | query =>
+    refine (by realize_ppt [eIn, eOut, fotFixedLenIdealNetPort, WordPort.sum] :
+      ComputableInPolyTime (fun z : (((ℕ × ℕ) × HComSimWordState) × ℕ) × OTBackdoor =>
+        ((.inr (.status ⟨(z.1.1.2.sub.msgs.lookup z.1.2).isSome,
+          (z.1.1.2.sub.choice.lookup z.1.2).isSome, z.1.1.2.sub.deliv.contains z.1.2,
+          z.1.1.2.sub.abort.contains z.1.2⟩) :
+          RoutedNetR (OTOutput (List Bool)) OTBackdoorReply), z.1.1.2)) eIn eOut).isPPTOn.congr
+      fun _ => by simp only [HComSimWordState.subCorruptVerifier, SimOTTables.toSub,
+        OTState.status, Option.isSome_map]
+  | abort =>
+    refine (by realize_ppt [eIn, eOut, fotFixedLenIdealNetPort, WordPort.sum] :
+      ComputableInPolyTime (fun z : (((ℕ × ℕ) × HComSimWordState) × ℕ) × OTBackdoor =>
+        let p := z.1.1.2.sub.stepBackdoor 0 z.1.2 .abort
+        ((.inr p.1 : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply),
+          { z.1.1.2 with sub := p.2 })) eIn eOut).isPPTOn.congr fun _ => by
+      simp only [HComSimWordState.subCorruptVerifier, SimOTTables.stepBackdoor]
+  | deliver =>
+    have hstay : IsPPTOn eIn eOut (fun z =>
+        pure ((.inr .ack : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply), z.1.1.2)) :=
+      (by realize_ppt [eIn, eOut, fotFixedLenIdealNetPort, WordPort.sum] :
+        ComputableInPolyTime _ eIn eOut).isPPTOn
+    have hdel : IsPPTOn (encProd eIn encBool) eOut (fun z =>
+        (fun s' => ((.inr .ack : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply), s')) <$>
+          z.1.1.1.2.deliver z.1.1.1.1.1 z.1.1.1.1.2 z.1.1.2 z.2) :=
+      ((isPPTOn_deliver.preprocess (input := encProd eIn encBool)
+        (prepare := fun z => ((z.1.1.1.1, z.1.1.1.2), (z.1.1.2, z.2)))
+        (by realize_ppt [eIn])).map_with
+        (f := fun _ s' => ((.inr .ack : RoutedNetR (OTOutput (List Bool)) OTBackdoorReply), s'))
+        (by realize_ppt [eIn, eOut, fotFixedLenIdealNetPort, WordPort.sum])).congr fun _ => by
+          simp only [ProbComp.eval_map]
+    dsimp only [HComSimWordState.subCorruptVerifier]
+    refine IsPPTOn.cond (by realize_ppt) ?_ hstay
+    exact (IsPPTOn.optionElim
+      (opt := fun z : (((ℕ × ℕ) × HComSimWordState) × ℕ) × OTBackdoor =>
+        z.1.1.2.sub.choice.lookup z.1.2) (by realize_ppt [eIn]) hstay hdel).congr fun z => by
+      cases z.1.1.2.sub.choice.lookup z.1.2 <;> rfl
 
 @[fun_prop]
 theorem isPPTOn_subCorruptVerifier :
@@ -1353,18 +976,13 @@ theorem isPPTOn_subCorruptVerifier :
         ((p.1, p.2.1), p.2.2))
       (encProd (encProd (encProd encUnary encUnary) encHComSimWordState)
         (encProd encNat fotFixedLenIdealNetPort.query))
-      (encProd (encProd (encProd (encProd encUnary encUnary) encHComSimWordState) encNat)
-        (encSum fotFixedLenPartyPort.query fotBoolBackPort.query)) := by
+      (encProd encSubStepCtx (encSum fotFixedLenPartyPort.query fotBoolBackPort.query)) := by
     unfold fotFixedLenIdealNetPort WordPort.sum
     realize_ppt
   exact ((IsPPTOn.sumElimSnd isPPTOn_subCorruptVerifier_inl
     isPPTOn_subCorruptVerifier_inr).preprocess hre).congr fun p => by
-    rcases p with ⟨⟨⟨c, κ⟩, s⟩, ⟨sid, (⟨i, x⟩ | bq)⟩⟩
-    · rfl
-    · cases bq <;> rfl
+    rcases p with ⟨⟨⟨c, κ⟩, s⟩, ⟨sid, (⟨i, x⟩ | bq)⟩⟩ <;> rfl
 
-end HComWordInternal
-
-end Cslib.Crypto.Protocols.UC
+end Cslib.Crypto.Protocols.UC.HComWordInternal
 
 end
