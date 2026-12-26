@@ -70,7 +70,12 @@ register_result "primitive-grs-dual-multipliers" where
     { paper := Roth2006, theorem := "Example 5.1", locator := "Ch. 5, §5.1.1, p. 150" }
   ]
   theorems := [Cslib.Code.orthogonal_grsParityCheck_primitive]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check at 927fa353c9, with a delta check \
+    at afdebfb471, against Roth 2006, pp. 148–150. The six-point record covers the parity-check \
+    convention, the multiplier formula, and the extra boundary case. No human review \
+    was performed. \
+    https://github.com/cslib-community/cslib-frontier/pull/22982#issuecomment-8102092705"
   scope := "For a code using all nonzero elements of a finite field as distinct locators \
     αᵢ and nonzero parity-check multipliers vᵢ, the dual is the primitive GRS code with \
     parity-check multipliers αᵢ / vᵢ. Its parity-check matrix has k rows, where the original \
