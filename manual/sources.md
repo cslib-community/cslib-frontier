@@ -10355,7 +10355,15 @@ Both bounds combine with `leafCount_le_two_pow_depth` in [Leaves](../CslibFronti
 An attained value `b` after `d` queries gives a Fourier coefficient of magnitude at least `|b| / 2^d`.
 §3.6, p. 87, Exercise 3.23 (arXiv:2105.10386v1) asks for a linear threshold representation of a decision list.
 [LinearThreshold](../CslibFrontier/Computability/DecisionTree/LinearThreshold.lean) prepends a rule by adding a degree-one term that vanishes when the rule fails and dominates the remaining score when it fires.
+§3.6, p. 87, Exercises 3.24–3.25 (arXiv:2105.10386v1).
+[ReadOnce](../CslibFrontier/Computability/DecisionTree/ReadOnce.lean) constructs complete read-once trees of depth `k` with opposite sibling labels and all `2^k - 1` queried variables relevant, giving the lower bound for Theorem 3.4.
+At level `d` the influence is `1/2^d` for the last queries and `1/2^(d+1)` for earlier queries.
+Total influence is `(k+1)/2` at positive depth, with zero for a leaf.
 §3.2, p. 74, Proposition 3.16, fourth item (a function to the integers computed by a decision tree of depth `k` has coefficients in multiples of `2^{−k}`), derived from that lemma in [DecisionTree/Granularity](../CslibFrontier/Computability/DecisionTree/Granularity.lean).
+§3.6, p. 90, Exercise 3.41, with the estimation tolerance on pp. 80–81 in the proof of Theorem 3.29 (arXiv:2105.10386v1).
+[DistanceVote](../CslibFrontier/MachineLearning/UniformLearning/DistanceVote.lean) proves that one batch of at least `160 (2 + (n^t)^2)^2 / ε` independent uniform examples suffices for all `N` estimates at degree at most `t` to be within `√(ε / (4N))` simultaneously, except with probability at most `1/10`.
+Each label contributes a vote with weight equal to the sum of binary Krawtchouk polynomials of degrees zero through `t` evaluated at the Hamming distance, divided by the batch size.
+The machine running time of the Low-Degree Algorithm remains open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
 §3.4, p. 82, Theorem 3.36 (for `k ≥ 1`, the functions of degree at most `k` are learnable from random examples with error `0` in time `n^k · poly(n, 2^k)`) and §3.6, p. 89, Exercise 3.36 (prove it by rounding estimates, in light of Exercise 1.11): [ExactLowDegree](../CslibFrontier/MachineLearning/UniformLearning/ExactLowDegree.lean) proves the sample-complexity step toward Theorem 3.36, following Exercise 3.36.
 It rounds each estimate to the nearest multiple of `2^{1−k}`, takes the failure probability `δ` as a parameter where the book fixes it at `1/10` (§3.4, p. 79, after Definition 3.27), and certifies the number of examples, `2 · 4^k · log(2N/δ)` for the `N` sets of at most `k` coordinates.
 Its learner is noncomputable, and the running time `n^k · poly(n, 2^k)` with a circuit as output remains open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
