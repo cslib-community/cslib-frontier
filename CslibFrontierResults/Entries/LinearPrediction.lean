@@ -36,6 +36,13 @@ register_result "levinson-durbin" where
     Cslib.LinearPrediction.HasAutocorrelation.abs_reflection_lt_one,
     Cslib.LinearPrediction.hasAutocorrelation_toLp
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-172 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 4a96495525 against the page \
+    images of Sections 4.3 to 4.5. Both files are unchanged since then except for this note. \
+    Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23031#issuecomment-8105646447"
   scope := "Wide-sense stationary sequences in a real inner product space: the inner products \
     only depend on the difference of the times. This includes random variables with finite \
     second moments, with no condition on the mean. For each memory m the recursion gives a \
