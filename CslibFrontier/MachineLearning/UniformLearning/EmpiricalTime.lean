@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort.Complexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import CslibFrontier.Foundations.Data.BitString.Balanced

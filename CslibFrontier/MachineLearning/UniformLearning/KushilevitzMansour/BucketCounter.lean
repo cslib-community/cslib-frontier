@@ -17,7 +17,6 @@ import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.EncLen
-import Mathlib.Tactic.Linarith
 
 /-!
 # A streaming oracle machine for estimating one Fourier bucket weight
