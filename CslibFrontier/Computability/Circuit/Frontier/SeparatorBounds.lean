@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.PairAtlas
 public import CslibFrontier.Computability.Circuit.Frontier.BranchingProgram
 public import CslibFrontier.Computability.Circuit.Frontier.Correlation.CutMultiplicity
+public import CslibFrontier.Computability.Circuit.Frontier.CutFun
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegRank
-import CslibFrontier.Computability.Circuit.Frontier.Correlation.BinomialBasis
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.SeparatorFactor
 
 /-!
@@ -30,9 +30,7 @@ branching programs:
   by `|U| ^ |(N.edgeCut L)|` (`1` when `N.edgeCut L = ∅`), with multiple witnesses sharing a cut
   assignment counted once (`Network.coverNumberFun_accepted_le_encard_activeCutStates`,
   `Network.coverNumberFun_accepted_le_card_cut`,
-  `Network.coverNumberFun_accepted_le_one_of_edgeCut_empty`). For Boolean networks,
-  `Network.coverNumberFun_accepted_bool_le_two_pow` also records the direct derivation from
-  `Network.exists_feasibleCutStateData`.
+  `Network.coverNumberFun_accepted_le_one_of_edgeCut_empty`).
 * **Read-once nondeterministic branching programs (`ReadOnceNBP`).** Fixing layer `t` fixes the
   input bipartition `P.revealed t | (P.revealed t)ᶜ` across **all** states through which some
   accepting path passes (`ReadOnceNBP.activeLayerStates`). By `IsAcceptingPath.splice`, every
@@ -45,17 +43,16 @@ branching programs:
   rank by `|U| ^ |(N.edgeCut L)|` (`Network.rank_cutMultiplicityMatrix_le`,
   `Network.hasNonnegFactorization_cutMultiplicityMatrix`,
   `Network.nonnegRank_cutMultiplicityMatrix_le`). In characteristic zero, its nonzero support is
-  exact acceptance (`Network.cutAcceptFun_eq_true_iff_cutMultiplicityMatrix_ne_zero`), and it
+  exact acceptance (`Network.cutFun_eq_true_iff_cutMultiplicityMatrix_ne_zero`), and it
   equals the `{0, 1}` communication matrix if and only if every input has at most one feasible cut
   state (`Network.cutMultiplicityMatrix_eq_communicationMatrix_iff_subsingleton`). In that
   unambiguous regime, `Network.hasUnambiguousRectangles_of_subsingleton` matches the
-  `Basis.HasUnambiguousRectangles` interface of `PairAtlas`, recovering its rank and nonnegative
-  rank bounds on the Boolean acceptance matrix.
+  `Basis.HasUnambiguousRectangles` interface of `PairAtlas`, so callers obtain its rank and
+  nonnegative rank bounds on the Boolean acceptance matrix directly via
+  `Basis.HasUnambiguousRectangles.rank_le` and `Basis.HasUnambiguousRectangles.nonnegRank_le`.
 
 ## Main definitions
 
-* `Cslib.Circuits.Frontier.cutAcceptFun`: Boolean acceptance function of `T ⊆ (ι → U)` across a
-  coordinate cut `X : Set ι`.
 * `Cslib.Circuits.Frontier.Network.activeCutStates`: crossing-edge assignments feasible on at
   least one input.
 * `Cslib.Circuits.Frontier.Network.cutMultiplicityMatrix`: arithmetic feasible-state multiplicity
@@ -68,9 +65,8 @@ branching programs:
 
 * `Cslib.Circuits.Frontier.Network.coverNumberFun_accepted_le_encard_activeCutStates`,
   `Cslib.Circuits.Frontier.Network.coverNumberFun_accepted_le_card_cut`,
-  `Cslib.Circuits.Frontier.Network.coverNumberFun_accepted_le_one_of_edgeCut_empty`,
-  `Cslib.Circuits.Frontier.Network.coverNumberFun_accepted_bool_le_two_pow`: cover bounds across
-  network cuts.
+  `Cslib.Circuits.Frontier.Network.coverNumberFun_accepted_le_one_of_edgeCut_empty`: cover bounds
+  across network cuts.
 * `Cslib.Circuits.Frontier.ReadOnceNBP.mem_feasibleLayerStates_iff`,
   `Cslib.Circuits.Frontier.ReadOnceNBP.coverNumberFun_accepted_le_encard_activeLayerStates`,
   `Cslib.Circuits.Frontier.ReadOnceNBP.coverNumberFun_accepted_le_card_states`: cover bounds at a
@@ -79,13 +75,11 @@ branching programs:
   `Cslib.Circuits.Frontier.Network.hasNonnegFactorization_cutMultiplicityMatrix`,
   `Cslib.Circuits.Frontier.Network.nonnegRank_cutMultiplicityMatrix_le`: matrix rank and
   nonnegative rank bounds on cut multiplicity.
-* `Cslib.Circuits.Frontier.Network.cutAcceptFun_eq_true_iff_cutMultiplicityMatrix_ne_zero`,
+* `Cslib.Circuits.Frontier.Network.cutFun_eq_true_iff_cutMultiplicityMatrix_ne_zero`,
   `Cslib.Circuits.Frontier.Network.cutMultiplicityMatrix_eq_communicationMatrix_iff_subsingleton`:
   Boolean support vs. arithmetic multiplicity.
-* `Cslib.Circuits.Frontier.Network.hasUnambiguousRectangles_of_subsingleton`,
-  `Cslib.Circuits.Frontier.Network.rank_communicationMatrix_le_of_subsingleton`,
-  `Cslib.Circuits.Frontier.Network.nonnegRank_communicationMatrix_le_of_subsingleton`: unambiguous
-  cut agreement with `PairAtlas`.
+* `Cslib.Circuits.Frontier.Network.hasUnambiguousRectangles_of_subsingleton`: unambiguous cut
+  agreement with `PairAtlas`.
 -/
 
 public section
@@ -93,25 +87,6 @@ public section
 namespace Cslib.Circuits.Frontier
 
 open Set Matrix
-
-section CutAcceptFun
-
-variable {ι U : Type*}
-
-/-- Boolean acceptance function of `T ⊆ (ι → U)` across the coordinate cut `X : Set ι`, gluing
-`p : X → U` and `q : ↥Xᶜ → U` via `Equiv.piEquivPiSubtypeProd`. -/
-noncomputable def cutAcceptFun (T : Set (ι → U)) (X : Set ι) (p : X → U) (q : ↥Xᶜ → U) : Bool :=
-  letI := Classical.propDecidable
-  decide ((Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => U).symm (p, q) ∈ T)
-
-open Classical in
-/-- `cutAcceptFun T X p q = true` iff the glued input belongs to `T`. -/
-@[simp] theorem cutAcceptFun_eq_true_iff (T : Set (ι → U)) (X : Set ι) (p : X → U) (q : ↥Xᶜ → U) :
-    cutAcceptFun T X p q = true ↔
-      (Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => U).symm (p, q) ∈ T := by
-  simp only [cutAcceptFun, decide_eq_true_eq]
-
-end CutAcceptFun
 
 namespace Network
 
@@ -128,7 +103,7 @@ rectangular feasibility fiber (`Network.mem_feasibleCutStates_iff`), so the nond
 Multiple witnesses inducing the same crossing assignment count once. -/
 theorem coverNumberFun_accepted_le_encard_activeCutStates (N : Network U ι V E) (L : Set V) :
     Communication.Nondeterministic.coverNumberFun true
-        (cutAcceptFun N.accepted (N.readIn L)) Set.univ Set.univ ≤
+        (cutFun N.accepted (N.readIn L)) Set.univ Set.univ ≤
       (N.activeCutStates L).encard := by
   let X := N.readIn L
   let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => U
@@ -147,10 +122,10 @@ theorem coverNumberFun_accepted_le_encard_activeCutStates (N : Network U ι V E)
               show Xᶜ.domRestrict (e.symm (p₁, q₂)) = q₂ from
                 congrArg Prod.snd (e.apply_symm_apply _)], h₂⟩⟩)
     (fun p _ q _ hs => by
-      simpa only [cutAcceptFun_eq_true_iff] using (N.nonempty_feasibleCutStates_iff L _).1 hs)
+      simpa only [cutFun_eq_true_iff] using (N.nonempty_feasibleCutStates_iff L _).1 hs)
     (fun p _ q _ hne => (N.nonempty_feasibleCutStates_iff L _).2 <| by
-      have ht : cutAcceptFun N.accepted X p q = true := by simpa [Bool.eq_not] using hne
-      exact (cutAcceptFun_eq_true_iff N.accepted X p q).1 ht)).trans ?_
+      have ht : cutFun N.accepted X p q = true := by simpa [Bool.eq_not] using hne
+      exact (cutFun_eq_true_iff N.accepted X p q).1 ht)).trans ?_
   exact Set.encard_le_encard fun s ⟨p, _, q, _, hs⟩ => ⟨e.symm (p, q), hs⟩
 
 /-- **Network-cut cover bound by the crossing assignment budget.** With finite alphabet `U` and
@@ -159,7 +134,7 @@ finitely many edges `E`, the `true`-cover number of acceptance across `N.readIn 
 theorem coverNumberFun_accepted_le_card_cut [Fintype U] [Finite E] (N : Network U ι V E)
     (L : Set V) :
     Communication.Nondeterministic.coverNumberFun true
-        (cutAcceptFun N.accepted (N.readIn L)) Set.univ Set.univ ≤
+        (cutFun N.accepted (N.readIn L)) Set.univ Set.univ ≤
       (Fintype.card U ^ (N.edgeCut L).ncard : ℕ) := by
   classical
   let := Fintype.ofFinite ↥(N.edgeCut L)
@@ -174,37 +149,11 @@ assignment (`|S| = 1`), so the `true`-cover number of acceptance is at most `1`.
 theorem coverNumberFun_accepted_le_one_of_edgeCut_empty (N : Network U ι V E) {L : Set V}
     (hempty : N.edgeCut L = ∅) :
     Communication.Nondeterministic.coverNumberFun true
-        (cutAcceptFun N.accepted (N.readIn L)) Set.univ Set.univ ≤ 1 := by
+        (cutFun N.accepted (N.readIn L)) Set.univ Set.univ ≤ 1 := by
   have hsub : (N.activeCutStates L).Subsingleton := fun s _ t _ =>
     funext fun e => False.elim (by simpa [hempty] using e.property)
   exact (N.coverNumberFun_accepted_le_encard_activeCutStates L).trans
     (Set.encard_le_one_iff.mpr fun _ _ ha hb => hsub ha hb)
-
-open Classical in
-/-- **Boolean network cover bound via `exists_feasibleCutStateData`.** Directly instantiates
-`coverNumberFun_le_card_of_rectangularFibers` using the rectangular feasible-state family from
-`BinomialBasis.lean`. -/
-theorem coverNumberFun_accepted_bool_le_two_pow [Finite E] (N : Network Bool ι V E) (L : Set V) :
-    Communication.Nondeterministic.coverNumberFun true
-        (cutAcceptFun N.accepted (N.readIn L)) Set.univ Set.univ ≤
-      (2 ^ (N.edgeCut L).ncard : ℕ) := by
-  let := Fintype.ofFinite ↥(N.edgeCut L)
-  let e := Equiv.piEquivPiSubtypeProd (· ∈ N.readIn L) fun _ => Bool
-  obtain ⟨A, _, hacc, hrect⟩ := N.exists_feasibleCutStateData L
-  have hcard : Fintype.card (N.edgeCut L → Bool) = 2 ^ (N.edgeCut L).ncard := by
-    simp [Set.fintypeCard_eq_ncard]
-  rw [← hcard]
-  refine Communication.Nondeterministic.coverNumberFun_le_card_of_rectangularFibers
-    (S := N.edgeCut L → Bool) (fun p q s => s ∈ A (e.symm (p, q))) (fun s => ?_) fun p _ q _ => ?_
-  · obtain ⟨U, V, huv⟩ := hrect s
-    refine ⟨U, V, fun p _ q _ => ?_⟩
-    have h := Set.ext_iff.mp huv (e.symm (p, q))
-    have hp : (N.readIn L).domRestrict (e.symm (p, q)) = p :=
-      congrArg Prod.fst (e.apply_symm_apply _)
-    have hq : (N.readIn L)ᶜ.domRestrict (e.symm (p, q)) = q :=
-      congrArg Prod.snd (e.apply_symm_apply _)
-    simpa [rectangle, hp, hq] using h
-  · rw [cutAcceptFun_eq_true_iff, hacc, Finset.card_ne_zero, Finset.Nonempty]
 
 /-! ### Cut multiplicity matrix, rank, nonnegative rank, and `PairAtlas` unambiguity -/
 
@@ -288,25 +237,25 @@ theorem nonnegRank_cutMultiplicityMatrix_le (R : Type*) [Semiring R] [PartialOrd
   exact (N.hasNonnegFactorization_cutMultiplicityMatrix R L).nonnegRank_le
 
 /-- **Boolean support vs. arithmetic multiplicity.** In characteristic zero, the nonzero support of
-`N.cutMultiplicityMatrix R L` is exactly `cutAcceptFun N.accepted (N.readIn L)`. -/
-theorem cutAcceptFun_eq_true_iff_cutMultiplicityMatrix_ne_zero (R : Type*) [Semiring R]
+`N.cutMultiplicityMatrix R L` is exactly `cutFun N.accepted (N.readIn L)`. -/
+theorem cutFun_eq_true_iff_cutMultiplicityMatrix_ne_zero (R : Type*) [Semiring R]
     [CharZero R] [Finite U] [Finite E] (N : Network U ι V E) (L : Set V)
     (p : N.readIn L → U) (q : ↥(N.readIn L)ᶜ → U) :
-    cutAcceptFun N.accepted (N.readIn L) p q = true ↔ N.cutMultiplicityMatrix R L p q ≠ 0 := by
+    cutFun N.accepted (N.readIn L) p q = true ↔ N.cutMultiplicityMatrix R L p q ≠ 0 := by
   classical
-  rw [cutAcceptFun_eq_true_iff, cutMultiplicityMatrix, Matrix.of_apply, Nat.cast_ne_zero,
+  rw [cutFun_eq_true_iff, cutMultiplicityMatrix, Matrix.of_apply, Nat.cast_ne_zero,
     ← Nat.pos_iff_ne_zero, Set.ncard_pos, N.nonempty_feasibleCutStates_iff]
 
 /-- **Exact characterization of when cut multiplicity equals the Boolean acceptance matrix.** Over
 any characteristic-zero semiring, `N.cutMultiplicityMatrix R L` coincides with
-`Communication.communicationMatrix R (cutAcceptFun N.accepted (N.readIn L))` if and only if every
+`Communication.communicationMatrix R (cutFun N.accepted (N.readIn L))` if and only if every
 input has at most one feasible crossing-edge assignment (unambiguous cut). Whenever some input has
 two or more feasible crossing assignments, the multiplicity matrix exceeds the `{0, 1}` Boolean
 support matrix at that entry. -/
 theorem cutMultiplicityMatrix_eq_communicationMatrix_iff_subsingleton (R : Type*) [Semiring R]
     [CharZero R] [Finite U] [Finite E] (N : Network U ι V E) (L : Set V) :
     N.cutMultiplicityMatrix R L =
-        Communication.communicationMatrix R (cutAcceptFun N.accepted (N.readIn L)) ↔
+        Communication.communicationMatrix R (cutFun N.accepted (N.readIn L)) ↔
       ∀ x, (N.feasibleCutStates L x).Subsingleton := by
   classical
   set e := Equiv.piEquivPiSubtypeProd (· ∈ N.readIn L) fun _ => U
@@ -316,7 +265,7 @@ theorem cutMultiplicityMatrix_eq_communicationMatrix_iff_subsingleton (R : Type*
     have hback : e.symm ((N.readIn L).domRestrict x, (N.readIn L)ᶜ.domRestrict x) = x :=
       e.symm_apply_apply x
     simp only [cutMultiplicityMatrix, Communication.communicationMatrix, Matrix.of_apply,
-      cutAcceptFun_eq_true_iff] at hent
+      cutFun_eq_true_iff] at hent
     change ((N.feasibleCutStates L (e.symm _)).ncard : R) =
       if e.symm _ ∈ N.accepted then 1 else 0 at hent
     rw [hback] at hent
@@ -332,7 +281,7 @@ theorem cutMultiplicityMatrix_eq_communicationMatrix_iff_subsingleton (R : Type*
   · intro hsub
     ext p q
     simp only [cutMultiplicityMatrix, Communication.communicationMatrix, Matrix.of_apply,
-      cutAcceptFun_eq_true_iff]
+      cutFun_eq_true_iff]
     change ((N.feasibleCutStates L (e.symm (p, q))).ncard : R) =
       if e.symm (p, q) ∈ N.accepted then 1 else 0
     by_cases hx : e.symm (p, q) ∈ N.accepted
@@ -350,7 +299,7 @@ crossing-edge assignment across `L`, the Boolean acceptance matrix across `N.rea
 unambiguous `|U| ^ |(N.edgeCut L)|`-rectangle partition (`Basis.HasUnambiguousRectangles`). -/
 theorem hasUnambiguousRectangles_of_subsingleton [Fintype U] [Finite E] (N : Network U ι V E)
     (L : Set V) (hsub : ∀ x, (N.feasibleCutStates L x).Subsingleton) :
-    Basis.HasUnambiguousRectangles (cutAcceptFun N.accepted (N.readIn L))
+    Basis.HasUnambiguousRectangles (cutFun N.accepted (N.readIn L))
       (Fintype.card U ^ (N.edgeCut L).ncard) := by
   classical
   let := Fintype.ofFinite ↥(N.edgeCut L)
@@ -378,22 +327,6 @@ theorem hasUnambiguousRectangles_of_subsingleton [Fintype U] [Finite E] (N : Net
     ((N.cutMultiplicityMatrix_eq_communicationMatrix_iff_subsingleton ℕ L).2 hsub)
   simpa only [cutMultiplicityMatrix, Communication.communicationMatrix, Matrix.of_apply,
     Nat.cast_id] using heq
-
-/-- **Unambiguous-cut rank bound via `PairAtlas`.** -/
-theorem rank_communicationMatrix_le_of_subsingleton (R : Type*) [CommRing R]
-    [StrongRankCondition R] [Fintype U] [Finite ι] [Finite E] (N : Network U ι V E) (L : Set V)
-    (hsub : ∀ x, (N.feasibleCutStates L x).Subsingleton) :
-    (Communication.communicationMatrix R (cutAcceptFun N.accepted (N.readIn L))).rank ≤
-      Fintype.card U ^ (N.edgeCut L).ncard :=
-  (N.hasUnambiguousRectangles_of_subsingleton L hsub).rank_le R
-
-/-- **Unambiguous-cut nonnegative rank bound via `PairAtlas`.** -/
-theorem nonnegRank_communicationMatrix_le_of_subsingleton (R : Type*) [Semiring R] [PartialOrder R]
-    [ZeroLEOneClass R] [Fintype U] [Finite E] (N : Network U ι V E) (L : Set V)
-    (hsub : ∀ x, (N.feasibleCutStates L x).Subsingleton) :
-    (Communication.communicationMatrix R (cutAcceptFun N.accepted (N.readIn L))).nonnegRank ≤
-      (Fintype.card U ^ (N.edgeCut L).ncard : ℕ) :=
-  (N.hasUnambiguousRectangles_of_subsingleton L hsub).nonnegRank_le R
 
 end Network
 
@@ -438,7 +371,7 @@ paths passing through the same boundary state count once, giving `C¹ ≤ |(P.ac
 -/
 theorem coverNumberFun_accepted_le_encard_activeLayerStates (P : ReadOnceNBP ι U M) (t : ℕ) :
     Communication.Nondeterministic.coverNumberFun true
-        (cutAcceptFun P.accepted (P.revealed t)) Set.univ Set.univ ≤
+        (cutFun P.accepted (P.revealed t)) Set.univ Set.univ ≤
       (P.activeLayerStates t).encard := by
   let X := P.revealed t
   let e := Equiv.piEquivPiSubtypeProd (· ∈ X) fun _ => U
@@ -457,16 +390,16 @@ theorem coverNumberFun_accepted_le_encard_activeLayerStates (P : ReadOnceNBP ι 
               show Xᶜ.domRestrict (e.symm (p₁, q₂)) = q₂ from
                 congrArg Prod.snd (e.apply_symm_apply _)], h₂⟩⟩)
     (fun p _ q _ hm => by
-      simpa only [cutAcceptFun_eq_true_iff] using (P.nonempty_feasibleLayerStates_iff t _).1 hm)
+      simpa only [cutFun_eq_true_iff] using (P.nonempty_feasibleLayerStates_iff t _).1 hm)
     (fun p _ q _ hne => (P.nonempty_feasibleLayerStates_iff t _).2 <| by
-      have ht : cutAcceptFun P.accepted X p q = true := by simpa [Bool.eq_not] using hne
-      exact (cutAcceptFun_eq_true_iff P.accepted X p q).1 ht)).trans ?_
+      have ht : cutFun P.accepted X p q = true := by simpa [Bool.eq_not] using hne
+      exact (cutFun_eq_true_iff P.accepted X p q).1 ht)).trans ?_
   exact Set.encard_le_encard fun m ⟨p, _, q, _, hm⟩ => ⟨e.symm (p, q), hm⟩
 
 /-- **Read-once NBP cover bound by ambient state cardinality.** -/
 theorem coverNumberFun_accepted_le_card_states [Fintype M] (P : ReadOnceNBP ι U M) (t : ℕ) :
     Communication.Nondeterministic.coverNumberFun true
-        (cutAcceptFun P.accepted (P.revealed t)) Set.univ Set.univ ≤
+        (cutFun P.accepted (P.revealed t)) Set.univ Set.univ ≤
       Fintype.card M :=
   (P.coverNumberFun_accepted_le_encard_activeLayerStates t).trans <|
     (Set.encard_le_encard (Set.subset_univ _)).trans_eq (by simp)

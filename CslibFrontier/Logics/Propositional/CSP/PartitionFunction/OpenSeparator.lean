@@ -74,7 +74,7 @@ variable {Rel V D R : Type*}
     (pinnedWeight wt) (declared \ openVars)
 
 /-- Open-variable relational satisfiability of `F` over `declared`, extending a fixed assignment
-`α : openVars → D` on `openVars` (and `default` outside `declared`). -/
+`α : openVars → D` on `openVars` (and `default` outside `declared ∪ openVars`). -/
 @[expose] def OpenSatisfiable [DecidableEq V] [Inhabited D]
     (sem : Rel → List D → Prop) (F : CSP Rel V) (declared openVars : Finset V)
     (α : openVars → D) : Prop :=
@@ -279,75 +279,33 @@ theorem sum_openPartitionFunctionOn_separator [Semiring R] [DecidableEq V] [Fint
       (hd₂.mono_left (Finset.subset_union_right.trans Finset.subset_union_left))
       (hd₂.mono_left Finset.subset_union_right) s]
 
-private lemma assign_agree_side [DecidableEq V] [Inhabited D] {X Y B d₁ d₂ declared : Finset V}
-    (hXY : Disjoint X Y) (hB : B ⊆ declared \ (X ∪ Y))
-    (hpart : d₁ ∪ d₂ = (declared \ (X ∪ Y)) \ B)
-    (hXB : Disjoint X B) (hs₁ : (X ∪ B ∪ d₁) \ (X ∪ B) = d₁)
-    (x : X → D) (y : Y → D) (h : (i : ↥(B ∪ (d₁ ∪ d₂))) → D)
-    {v : V} (hv : v ∈ X ∪ B ∪ d₁) :
-    (if h₁ : v ∈ X ∪ Y then Equiv.piFinsetUnion (fun _ => D) hXY (x, y) ⟨v, h₁⟩
-      else if h₂ : v ∈ declared \ (X ∪ Y) then
+private lemma assign_agree_side [DecidableEq V] [Inhabited D] {S Z B d I declared : Finset V}
+    (hZS : Z ⊆ S) (hdI : d ⊆ I) (hB : B ⊆ declared \ S) (hpart : I = (declared \ S) \ B)
+    (hZB : Disjoint Z B) (hs : (Z ∪ B ∪ d) \ (Z ∪ B) = d)
+    (α : S → D) (z : Z → D) (hα : ∀ (v : V) (hv : v ∈ Z), α ⟨v, hZS hv⟩ = z ⟨v, hv⟩)
+    (h : (i : ↥(B ∪ I)) → D) {v : V} (hv : v ∈ Z ∪ B ∪ d) :
+    (if h₁ : v ∈ S then α ⟨v, h₁⟩
+      else if h₂ : v ∈ declared \ S then
         h ⟨v, by rwa [hpart, Finset.union_sdiff_of_subset hB]⟩
       else default) =
-    (if h₁ : v ∈ X ∪ B then
-        Equiv.piFinsetUnion (fun _ => D) hXB
-          (x, fun i => h ⟨i.val, Finset.mem_union_left _ i.property⟩) ⟨v, h₁⟩
-      else if h₂ : v ∈ (X ∪ B ∪ d₁) \ (X ∪ B) then
-        h ⟨v, Finset.mem_union_right _ (Finset.mem_union_left _ (hs₁ ▸ h₂))⟩
+    (if h₁ : v ∈ Z ∪ B then
+        Equiv.piFinsetUnion (fun _ => D) hZB
+          (z, fun i => h ⟨i.val, Finset.mem_union_left _ i.property⟩) ⟨v, h₁⟩
+      else if h₂ : v ∈ (Z ∪ B ∪ d) \ (Z ∪ B) then
+        h ⟨v, Finset.mem_union_right _ (hdI (hs ▸ h₂))⟩
       else default) := by
-  have hBdisj : Disjoint B (X ∪ Y) := (Finset.disjoint_sdiff.mono_right hB).symm
-  by_cases hvX : v ∈ X
-  · have hvXY : v ∈ X ∪ Y := Finset.mem_union_left Y hvX
-    have hvXB : v ∈ X ∪ B := Finset.mem_union_left B hvX
-    simp [hvX, hvXY, hvXB, Equiv.piFinsetUnion_left]
+  by_cases hvZ : v ∈ Z
+  · simp [hvZ, hZS hvZ, Finset.mem_union_left B hvZ, hα v hvZ, Equiv.piFinsetUnion_left]
   · by_cases hvB : v ∈ B
-    · have hvXY : v ∉ X ∪ Y := Finset.disjoint_left.mp hBdisj hvB
-      have hvXB : v ∈ X ∪ B := Finset.mem_union_right X hvB
-      have hvs : v ∈ declared \ (X ∪ Y) := hB hvB
-      simp [hvB, hvXY, hvXB, hvs, Equiv.piFinsetUnion_right]
-    · have hvd : v ∈ d₁ := by
+    · have hvs : v ∈ declared \ S := hB hvB
+      simp [hvB, (Finset.mem_sdiff.mp hvs).2, Finset.mem_union_right Z hvB, hvs,
+        Equiv.piFinsetUnion_right]
+    · have hvd : v ∈ d := by
         simp only [Finset.mem_union] at hv
         tauto
-      have hvs : v ∈ declared \ (X ∪ Y) :=
-        Finset.sdiff_subset (hpart ▸ Finset.mem_union_left d₂ hvd)
-      have hvXY : v ∉ X ∪ Y := (Finset.mem_sdiff.mp hvs).2
-      have hvXB : v ∉ X ∪ B := by simp [hvX, hvB]
-      simp [hvXY, hvXB, hvs, hvd]
-
-private lemma assign_agree_right [DecidableEq V] [Inhabited D] {X Y B d₁ d₂ declared : Finset V}
-    (hXY : Disjoint X Y) (hB : B ⊆ declared \ (X ∪ Y))
-    (hpart : d₁ ∪ d₂ = (declared \ (X ∪ Y)) \ B)
-    (hYB : Disjoint Y B) (hs₂ : (Y ∪ B ∪ d₂) \ (Y ∪ B) = d₂)
-    (x : X → D) (y : Y → D) (h : (i : ↥(B ∪ (d₁ ∪ d₂))) → D)
-    {v : V} (hv : v ∈ Y ∪ B ∪ d₂) :
-    (if h₁ : v ∈ X ∪ Y then Equiv.piFinsetUnion (fun _ => D) hXY (x, y) ⟨v, h₁⟩
-      else if h₂ : v ∈ declared \ (X ∪ Y) then
-        h ⟨v, by rwa [hpart, Finset.union_sdiff_of_subset hB]⟩
-      else default) =
-    (if h₁ : v ∈ Y ∪ B then
-        Equiv.piFinsetUnion (fun _ => D) hYB
-          (y, fun i => h ⟨i.val, Finset.mem_union_left _ i.property⟩) ⟨v, h₁⟩
-      else if h₂ : v ∈ (Y ∪ B ∪ d₂) \ (Y ∪ B) then
-        h ⟨v, Finset.mem_union_right _ (Finset.mem_union_right _ (hs₂ ▸ h₂))⟩
-      else default) := by
-  have hBdisj : Disjoint B (X ∪ Y) := (Finset.disjoint_sdiff.mono_right hB).symm
-  by_cases hvY : v ∈ Y
-  · have hvXY : v ∈ X ∪ Y := Finset.mem_union_right X hvY
-    have hvYB : v ∈ Y ∪ B := Finset.mem_union_left B hvY
-    simp [hvY, hvXY, hvYB, Equiv.piFinsetUnion_left, Equiv.piFinsetUnion_right]
-  · by_cases hvB : v ∈ B
-    · have hvXY : v ∉ X ∪ Y := Finset.disjoint_left.mp hBdisj hvB
-      have hvYB : v ∈ Y ∪ B := Finset.mem_union_right Y hvB
-      have hvs : v ∈ declared \ (X ∪ Y) := hB hvB
-      simp [hvB, hvXY, hvYB, hvs, Equiv.piFinsetUnion_right]
-    · have hvd : v ∈ d₂ := by
-        simp only [Finset.mem_union] at hv
-        tauto
-      have hvs : v ∈ declared \ (X ∪ Y) :=
-        Finset.sdiff_subset (hpart ▸ Finset.mem_union_right d₁ hvd)
-      have hvXY : v ∉ X ∪ Y := (Finset.mem_sdiff.mp hvs).2
-      have hvYB : v ∉ Y ∪ B := by simp [hvY, hvB]
-      simp [hvXY, hvYB, hvs, hvd]
+      have hvs : v ∈ declared \ S := Finset.sdiff_subset (hpart ▸ hdI hvd)
+      have hvZB : v ∉ Z ∪ B := by simp [hvZ, hvB]
+      simp [(Finset.mem_sdiff.mp hvs).2, hvZB, hvs, hvd]
 
 /-- **Relational open-variable separator factorization for CSPs.** -/
 theorem openSatisfiable_separator [DecidableEq V] [Inhabited D]
@@ -403,25 +361,24 @@ theorem openSatisfiable_separator [DecidableEq V] [Inhabited D]
       fun ⟨u₂, hu₂⟩ => ⟨fun i => u₂ ⟨i.val, by simpa only [hs₂] using i.property⟩, hu₂⟩⟩
   simp_rw [heq₁, heq₂,
     ← Cslib.ForMathlib.Matrix.exists_separator_factor (fun _ => D) hdisj hBI P₁ P₂ x y]
-  refine ⟨fun ⟨τ, hτ⟩ => ⟨fun i => τ ⟨i.val, by simpa only [hdom] using i.property⟩,
-      fun c hc => ?_, fun c hc => ?_⟩,
-    fun ⟨h, hl, hr⟩ => ⟨fun i => h ⟨i.val, by simpa only [hdom] using i.property⟩,
-      fun c hc => ?_⟩⟩
-  · have hmap := fun (v : V) (hv : v ∈ c.scope) => assign_agree_side hXY hB hpart hXB hs₁ x y
-      (fun i => τ ⟨i.val, by simpa only [hdom] using i.property⟩)
+  have hL (h : (i : ↥(B ∪ (d₁ ∪ d₂))) → D) {c} (hc : c ∈ F₁) :=
+    List.map_congr_left fun v hv => assign_agree_side Finset.subset_union_left
+      Finset.subset_union_left hB hpart hXB hs₁ (Equiv.piFinsetUnion (fun _ => D) hXY (x, y)) x
+      (fun _ hv => Equiv.piFinsetUnion_left _ hXY hv _) h
       (h₁ (List.mem_toFinset.mpr (List.mem_flatMap.mpr ⟨c, hc, hv⟩)))
-    simpa only [List.map_congr_left hmap] using hτ c (List.mem_append_left F₂ hc)
-  · have hmap := fun (v : V) (hv : v ∈ c.scope) => assign_agree_right hXY hB hpart hYB hs₂ x y
-      (fun i => τ ⟨i.val, by simpa only [hdom] using i.property⟩)
+  have hR (h : (i : ↥(B ∪ (d₁ ∪ d₂))) → D) {c} (hc : c ∈ F₂) :=
+    List.map_congr_left fun v hv => assign_agree_side Finset.subset_union_right
+      Finset.subset_union_right hB hpart hYB hs₂ (Equiv.piFinsetUnion (fun _ => D) hXY (x, y)) y
+      (fun _ hv => Equiv.piFinsetUnion_right _ hXY hv _) h
       (h₂ (List.mem_toFinset.mpr (List.mem_flatMap.mpr ⟨c, hc, hv⟩)))
-    simpa only [List.map_congr_left hmap] using hτ c (List.mem_append_right F₁ hc)
-  · rcases List.mem_append.mp hc with hc₁ | hc₂
-    · have hmap := fun (v : V) (hv : v ∈ c.scope) => assign_agree_side hXY hB hpart hXB hs₁ x y h
-        (h₁ (List.mem_toFinset.mpr (List.mem_flatMap.mpr ⟨c, hc₁, hv⟩)))
-      simpa only [List.map_congr_left hmap] using hl c hc₁
-    · have hmap := fun (v : V) (hv : v ∈ c.scope) => assign_agree_right hXY hB hpart hYB hs₂ x y h
-        (h₂ (List.mem_toFinset.mpr (List.mem_flatMap.mpr ⟨c, hc₂, hv⟩)))
-      simpa only [List.map_congr_left hmap] using hr c hc₂
+  refine ⟨fun ⟨τ, hτ⟩ =>
+      let h : (i : ↥(B ∪ (d₁ ∪ d₂))) → D := fun i => τ ⟨i.val, hdom ▸ i.property⟩
+      ⟨h, fun c hc => (hL h hc).subst (motive := sem c.rel) (hτ c (List.mem_append_left F₂ hc)),
+        fun c hc => (hR h hc).subst (motive := sem c.rel) (hτ c (List.mem_append_right F₁ hc))⟩,
+    fun ⟨h, hl, hr⟩ => ⟨fun i => h ⟨i.val, by simpa only [hdom] using i.property⟩,
+      fun c hc => (List.mem_append.mp hc).elim
+        (fun hc₁ => by simpa only [hL h hc₁] using hl c hc₁)
+        (fun hc₂ => by simpa only [hR h hc₂] using hr c hc₂)⟩⟩
 
 /-- Under `0`/`1` natural weights, `openPartitionFunctionOn` is nonzero iff `OpenSatisfiable`. -/
 theorem openPartitionFunctionOn_ne_zero_iff_openSatisfiable [DecidableEq V] [Fintype D]

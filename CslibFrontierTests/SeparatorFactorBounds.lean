@@ -228,7 +228,7 @@ private theorem sharedBoundaryNBP_two_paths_one_state :
     pathHigh 1 = false ∧
     sharedBoundaryNBP.activeLayerStates 1 = {false} ∧
     coverNumberFun true
-        (cutAcceptFun sharedBoundaryNBP.accepted (sharedBoundaryNBP.revealed 1))
+        (cutFun sharedBoundaryNBP.accepted (sharedBoundaryNBP.revealed 1))
         Set.univ Set.univ ≤ 1 := by
   have hne : pathLow ≠ pathHigh := fun h => by
     have h2 := congrFun h 2
@@ -252,7 +252,7 @@ private theorem sharedBoundaryNBP_two_paths_one_state :
       exact ⟨fun _ => true, pathLow, hlow, rfl⟩
   have hcov :
       coverNumberFun true
-          (cutAcceptFun sharedBoundaryNBP.accepted (sharedBoundaryNBP.revealed 1))
+          (cutFun sharedBoundaryNBP.accepted (sharedBoundaryNBP.revealed 1))
           Set.univ Set.univ ≤ 1 := by
     have h := sharedBoundaryNBP.coverNumberFun_accepted_le_encard_activeLayerStates 1
     simpa [hactive] using h
@@ -282,11 +282,11 @@ private theorem ambigNet_two_feasible_states :
     (ambigNet.feasibleCutStates {false} (fun _ => true)).ncard = 2 ∧
     ambigNet.cutMultiplicityMatrix ℝ {false} (fun _ => true) (fun _ => true) = 2 ∧
     Cslib.Communication.communicationMatrix ℝ
-      (cutAcceptFun ambigNet.accepted (ambigNet.readIn {false}))
+      (cutFun ambigNet.accepted (ambigNet.readIn {false}))
       (fun _ => true) (fun _ => true) = 1 ∧
     ambigNet.cutMultiplicityMatrix ℝ {false} ≠
       Cslib.Communication.communicationMatrix ℝ
-        (cutAcceptFun ambigNet.accepted (ambigNet.readIn {false})) ∧
+        (cutFun ambigNet.accepted (ambigNet.readIn {false})) ∧
     (ambigNet.cutMultiplicityMatrix ℝ {false}).rank ≤ 2 ∧
     (ambigNet.cutMultiplicityMatrix ℝ {false}).nonnegRank ≤ 2 := by
   have hfeas : ambigNet.feasibleCutStates {false} (fun _ => true) = univ := by
@@ -312,15 +312,15 @@ private theorem ambigNet_two_feasible_states :
     ⟨fun _ => false, fun _ => rfl⟩
   have hcomm :
       Cslib.Communication.communicationMatrix ℝ
-        (cutAcceptFun ambigNet.accepted (ambigNet.readIn {false}))
+        (cutFun ambigNet.accepted (ambigNet.readIn {false}))
         (fun _ => true) (fun _ => true) = 1 := by
-    simp only [Cslib.Communication.communicationMatrix, Matrix.of_apply, cutAcceptFun_eq_true_iff]
+    simp only [Cslib.Communication.communicationMatrix, Matrix.of_apply, cutFun_eq_true_iff]
     rw [hglue]
     exact ite_eq_left hacc
   have hneq :
       ambigNet.cutMultiplicityMatrix ℝ {false} ≠
         Cslib.Communication.communicationMatrix ℝ
-          (cutAcceptFun ambigNet.accepted (ambigNet.readIn {false})) := by
+          (cutFun ambigNet.accepted (ambigNet.readIn {false})) := by
     intro h
     have h21 := congrArg (fun M => M (fun _ => true) (fun _ => true)) h
     rw [hmult, hcomm] at h21
@@ -348,12 +348,12 @@ private theorem eqNet_unambiguous_pairAtlas :
     (∀ x, (eqNet.feasibleCutStates {false} x).Subsingleton) ∧
     eqNet.cutMultiplicityMatrix ℝ {false} =
       Cslib.Communication.communicationMatrix ℝ
-        (cutAcceptFun eqNet.accepted (eqNet.readIn {false})) ∧
-    Basis.HasUnambiguousRectangles (cutAcceptFun eqNet.accepted (eqNet.readIn {false})) 2 ∧
+        (cutFun eqNet.accepted (eqNet.readIn {false})) ∧
+    Basis.HasUnambiguousRectangles (cutFun eqNet.accepted (eqNet.readIn {false})) 2 ∧
     (Cslib.Communication.communicationMatrix ℝ
-      (cutAcceptFun eqNet.accepted (eqNet.readIn {false}))).rank ≤ 2 ∧
+      (cutFun eqNet.accepted (eqNet.readIn {false}))).rank ≤ 2 ∧
     (Cslib.Communication.communicationMatrix ℝ
-      (cutAcceptFun eqNet.accepted (eqNet.readIn {false}))).nonnegRank ≤ 2 := by
+      (cutFun eqNet.accepted (eqNet.readIn {false}))).nonnegRank ≤ 2 := by
   have hsub : ∀ x, (eqNet.feasibleCutStates {false} x).Subsingleton := by
     rintro x s ⟨α, hα, rfl⟩ t ⟨β, hβ, rfl⟩
     funext ⟨⟨⟩, _⟩
@@ -366,7 +366,7 @@ private theorem eqNet_unambiguous_pairAtlas :
     simp
   have heq := (eqNet.cutMultiplicityMatrix_eq_communicationMatrix_iff_subsingleton ℝ {false}).2 hsub
   have hrect :
-      Basis.HasUnambiguousRectangles (cutAcceptFun eqNet.accepted (eqNet.readIn {false})) 2 := by
+      Basis.HasUnambiguousRectangles (cutFun eqNet.accepted (eqNet.readIn {false})) 2 := by
     simpa [hcut] using eqNet.hasUnambiguousRectangles_of_subsingleton {false} hsub
   exact ⟨hsub, heq, hrect, hrect.rank_le ℝ, hrect.nonnegRank_le ℝ⟩
 
@@ -466,6 +466,22 @@ private theorem sharedBit_nonneg_factor_discards_zero_mass :
       simpa [Real.logb_self_eq_one] using h1
     linarith
   exact ⟨hL, hR, hZ, hcard, hI, hH⟩
+
+private theorem sharedBit_factorKernels_apply_toReal (b : Bool) :
+    ∃ (hL : ∀ x s, 0 ≤ sharedBitL x s) (hR : ∀ s y, 0 ≤ sharedBitR s y)
+      (hb : 0 < (∑ x : Bool, sharedBitL x (some b)) * (∑ y : Bool, sharedBitR (some b) y)),
+      (∀ x : Bool,
+        (factorLeftKernel sharedBitL sharedBitR hL hR ⟨some b, hb⟩ x).toReal =
+          if x = b then 1 else 0) ∧
+      (∀ y : Bool,
+        (factorRightKernel sharedBitL sharedBitR hL hR ⟨some b, hb⟩ y).toReal =
+          if b = y then 1 else 0) := by
+  obtain ⟨hL, hR, _, _⟩ := sharedBit_nonneg_factor_discards_zero_mass
+  refine ⟨hL, hR, by cases b <;> simp [sharedBitL, sharedBitR], fun x => ?_, fun y => ?_⟩
+  · rw [factorLeftKernel_apply_toReal]
+    cases b <;> cases x <;> simp [sharedBitL]
+  · rw [factorRightKernel_apply_toReal]
+    cases b <;> cases y <;> simp [sharedBitR]
 
 end UniformSharedBit
 

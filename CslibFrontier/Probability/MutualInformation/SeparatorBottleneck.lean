@@ -251,6 +251,14 @@ noncomputable def factorLeftKernel (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
     ⟨fun x => div_nonneg (hL x s.val) (leftMass_pos_of_stateMass_pos hL hR s.property).le,
       by rw [← Finset.sum_div, div_self (leftMass_pos_of_stateMass_pos hL hR s.property).ne']⟩
 
+omit [Fintype S] in
+/-- Pointwise real probability mass of `factorLeftKernel`. -/
+@[simp] theorem factorLeftKernel_apply_toReal (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
+    (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y)
+    (s : {s : S // 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)}) (x : X) :
+    (factorLeftKernel L R hL hR s x).toReal = L x s.val / ∑ x' : X, L x' s.val :=
+  ofRealWeights_toReal _ x
+
 /-- Right conditional kernel on positive-mass states, dividing `R s y` by its strictly positive
 row sum `∑ y', R s y'`. -/
 noncomputable def factorRightKernel (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
@@ -259,6 +267,14 @@ noncomputable def factorRightKernel (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
   ofRealWeights (w := fun y => R s.val y / ∑ y' : Y, R s.val y')
     ⟨fun y => div_nonneg (hR s.val y) (rightMass_pos_of_stateMass_pos hL hR s.property).le,
       by rw [← Finset.sum_div, div_self (rightMass_pos_of_stateMass_pos hL hR s.property).ne']⟩
+
+omit [Fintype S] in
+/-- Pointwise real probability mass of `factorRightKernel`. -/
+@[simp] theorem factorRightKernel_apply_toReal (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
+    (hL : ∀ x s, 0 ≤ L x s) (hR : ∀ s y, 0 ≤ R s y)
+    (s : {s : S // 0 < (∑ x : X, L x s) * (∑ y : Y, R s y)}) (y : Y) :
+    (factorRightKernel L R hL hR s y).toReal = R s.val y / ∑ y' : Y, R s.val y' :=
+  ofRealWeights_toReal _ y
 
 /-- **Normalized nonnegative factors realize a separator law on positive-mass states.** Discarding
 zero-mass states before dividing preserves every joint entry of `(L * R) / Z`. -/
@@ -277,8 +293,8 @@ theorem factorJointPMF_eq_sepJoint (L : Matrix X S ℝ) (R : Matrix S Y ℝ)
           ((factorLeftKernel L R hL hR s x).toReal *
             (factorRightKernel L R hL hR s y).toReal) =
         L x s.val * R s.val y / ∑ x' : X, ∑ y' : Y, (L * R) x' y' := by
-    rw [factorStateLaw_apply_toReal, factorLeftKernel, factorRightKernel,
-      ofRealWeights_toReal, ofRealWeights_toReal]
+    rw [factorStateLaw_apply_toReal, factorLeftKernel_apply_toReal,
+      factorRightKernel_apply_toReal]
     have hl := (leftMass_pos_of_stateMass_pos hL hR s.property).ne'
     have hr := (rightMass_pos_of_stateMass_pos hL hR s.property).ne'
     field_simp [hl, hr, hZ.ne']
