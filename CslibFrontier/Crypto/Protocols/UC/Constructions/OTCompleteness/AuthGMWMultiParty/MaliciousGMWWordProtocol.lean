@@ -33,7 +33,8 @@ Composes the authenticated-wire-share hybrid protocol `maliciousGMWAuthHybrid`
   fixed-instance, non-circuit-uniform `IsOraclePPTOn.finite_cases` PPT witness from
   `maliciousGMWAuthHybrid_handle_isOraclePPT_of_fixedFinite` (`MaliciousGMW.SimStep`, with
   computable `n`-bit binary state codec `Decoder.bitString n`).
-* `maliciousGMWWordProtocol_isPPT` establishes strict PPT (`Protocol.IsPPT`) in the library's
+* `maliciousGMWWordProtocol_isPPT_of_fixedFinite` establishes intermediate fixed-instance strict PPT
+  (`Protocol.IsPPT`) in the library's
   word-port model only. `realizes_maliciousGMWWord_of_syncBarrier` transfers the call-bounded
   statistical `Realizes` (`Emulates`) theorem of `maliciousGMWProtocolOfHComMul`
   (`AuthGMWCompose.lean`), **not** computational strict-PPT `EmulatesOn`. No distributed,
@@ -48,9 +49,10 @@ Composes the authenticated-wire-share hybrid protocol `maliciousGMWAuthHybrid`
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.maliciousGMWWordProtocol_isPPT`: strict-PPT (`Protocol.IsPPT`)
-  certificate over `(sfePartyPort n wIn wOut, maliciousGMWWordNetPort n)` for every fixed
-  `n ≥ 1` (`[NeZero n]`) and fixed Boolean circuit `C`.
+* `Cslib.Crypto.Protocols.UC.maliciousGMWWordProtocol_isPPT_of_fixedFinite`: intermediate
+  fixed-instance / synchronous-barrier strict-PPT (`Protocol.IsPPT`) certificate over
+  `(sfePartyPort n wIn wOut, maliciousGMWWordNetPort n)` for every fixed `n ≥ 1` (`[NeZero n]`) and
+  fixed Boolean circuit `C` (`#1212` / `#5285`).
 * `Cslib.Crypto.Protocols.UC.eval_exec_maliciousGMWWordProtocol_eq`: exact UC execution
   distribution equality between `maliciousGMWWordProtocol` and `maliciousGMWProtocolOfHComMul`
   for all adversaries, corruption sets, environments, security parameters, and auxiliary inputs.
@@ -107,7 +109,7 @@ stand-ins (`#1212`, `#5285`). -/
 
 end Definitions
 
-/-! ### Strict-PPT word certification (`maliciousGMWWordProtocol_isPPT`) -/
+/-! ### Strict-PPT word certification (`maliciousGMWWordProtocol_isPPT_of_fixedFinite`) -/
 
 section StrictPPT
 
@@ -145,15 +147,16 @@ private theorem exists_maliciousGMWAuthHybrid_queryLen_le (n wIn wOut : ℕ) [Ne
       dsimp only [p_a, iE, cert, Q_hyb, R_max, st'] at hr hs hcw ⊢
       omega))
 
-/-- Strict-PPT (`Protocol.IsPPT`) certificate for `maliciousGMWWordProtocol n wIn wOut C` over
-`(sfePartyPort n wIn wOut, maliciousGMWWordNetPort n)` at every fixed `n ≥ 1` (`[NeZero n]`) and
-fixed Boolean circuit `C`.
-
-Inherits the synchronous-barrier, circuit-`C`-dependent branching, implicit-relay, and
-shared-transcript stand-ins of `authGMWHybridWord`, together with the non-circuit-uniform
-`IsOraclePPTOn.finite_cases` witness of `maliciousGMWAuthHybrid_handle_isOraclePPT_of_fixedFinite`
-(using computable `n`-bit binary state codec `Decoder.bitString n`). Not ITM UC [Canetti2020]. -/
-theorem maliciousGMWWordProtocol_isPPT (n wIn wOut : ℕ) [NeZero n]
+/-- Intermediate fixed-instance / synchronous-barrier step of `#1212` / `#5285` (falls short of
+uniform `poly(n, wIn, wOut, |C|)` strict PPT across growing circuit families because
+`(n, wIn, wOut, C)` and constant `gmwCap n wIn wOut C` are fixed outside `Protocol.IsPPT`, the
+outer hybrid uses `maliciousGMWAuthHybrid_isPPT_of_fixedFinite` via `IsOraclePPTOn.finite_cases`
+with computable `n`-bit binary state codec `Decoder.bitString n`, and the subprotocol retains
+`authGMWHybridWord`'s synchronous-barrier, circuit-`C`-dependent branching, implicit-relay, and
+shared-transcript stand-ins; not ITM UC [Canetti2020]): `maliciousGMWWordProtocol n wIn wOut C`
+satisfies `Protocol.IsPPT` over `(sfePartyPort n wIn wOut, maliciousGMWWordNetPort n)` at every
+fixed `n ≥ 1` (`[NeZero n]`) and fixed Boolean circuit `C`. -/
+theorem maliciousGMWWordProtocol_isPPT_of_fixedFinite (n wIn wOut : ℕ) [NeZero n]
     (C : Circuit Boolean.signature (n * wIn) (n * wOut)) :
     (maliciousGMWWordProtocol n wIn wOut C).IsPPT
       (sfePartyPort n wIn wOut) (maliciousGMWWordNetPort n) :=
@@ -235,11 +238,11 @@ end ExecutionAndRealization
 
 section Witnesses
 
-/-- Non-vacuity `n = 1` boundary witness for `maliciousGMWWordProtocol_isPPT` (`pairCount 1 = 0`,
-only `fMultiHComWord 1` in the subroutine family). -/
+/-- Non-vacuity `n = 1` boundary witness for `maliciousGMWWordProtocol_isPPT_of_fixedFinite`
+(`pairCount 1 = 0`, only `fMultiHComWord 1` in the subroutine family). -/
 private example (C : Circuit Boolean.signature (1 * 1) (1 * 1)) :
     (maliciousGMWWordProtocol 1 1 1 C).IsPPT (sfePartyPort 1 1 1) (maliciousGMWWordNetPort 1) :=
-  maliciousGMWWordProtocol_isPPT 1 1 1 C
+  maliciousGMWWordProtocol_isPPT_of_fixedFinite 1 1 1 C
 
 /-- Non-vacuity `n = 2` joint witness bundling strict PPT (`IsPPT`), unconditional call budget
 `maliciousGMWWordProtocol_polyBounded`, component call budgets for `authGMWHybridWord` and
@@ -254,7 +257,7 @@ private example (C : Circuit Boolean.signature (2 * 1) (2 * 1)) :
     (fMultiHComWord 2 (authGMWMultiCap 2 (gmwCap 2 1 1 C))).toProtocol.PolyBounded 0 ∧
     Realizes (maliciousGMWWordProtocol 2 1 1 C)
       (fsfe (MPC.circuitFunctionality 2 1 1 C)) :=
-  ⟨maliciousGMWWordProtocol_isPPT 2 1 1 C,
+  ⟨maliciousGMWWordProtocol_isPPT_of_fixedFinite 2 1 1 C,
     maliciousGMWWordProtocol_polyBounded 2 1 1 C,
     authGMWHybridWord_polyBounded 2 (gmwCap 2 1 1 C),
     fMultiHComWord_polyBounded 2 (authGMWMultiCap 2 (gmwCap 2 1 1 C)),

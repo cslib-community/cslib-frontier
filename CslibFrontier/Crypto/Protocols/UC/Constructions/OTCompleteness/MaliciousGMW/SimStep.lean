@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.Ports
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.BitString
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Pi
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Crypto.Protocols.UC.Functionality.AuthGMW.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
@@ -606,24 +606,6 @@ theorem length_encBoundedAuthState_le (n M : ℕ) [NeZero n] (b : BoundedAuthSta
       boundedAuthStateLenBound, length_encProd, encBool_apply, List.length_singleton]
     nlinarith
 
-private theorem wordStep_pure_of_narrow_isPPT_codec {Q R S QT : Type}
-    [Finite S] [Finite QT] {encQT : QT ↪ List Bool} {encS : S ↪ List Bool}
-    (port : WordPort Q R) (decS : Decoder encS) (narrowQ : Q → QT) (unnarrowQ : QT → Q)
-    (step : Q → S → R × S)
-    (hnarrow : ComputableInPolyTime (fun w : List Bool => narrowQ (port.queryDecoder.decode w))
-      encBits encQT)
-    (heq : ∀ (q : Q) (s : S), step q s = step (unnarrowQ (narrowQ q)) s) :
-    IsPPTOn (encProd encBits encBits) (encProd encBits encBits)
-      (IdealFunctionality.wordStep port (WordCodec.ofDecoder decS)
-        fun q s => pure (step q s)) :=
-  IdealFunctionality.wordStep_isPPTOn decS (fun p => step p.1 p.2) (fun q s => pure (step q s))
-    (fun _ _ => rfl)
-    (((ComputableInPolyTime.of_finite (encIn := encProd encQT encS)
-        (encOut := encProd port.reply encS) fun p : QT × S => step (unnarrowQ p.1) p.2).comp
-      ((hnarrow.comp ((ComputableInPolyTime.of_eq (encIn := port.query) (encOut := encBits)
-        (f := port.query) fun _ => rfl).comp (.fst _ _))).prod (.snd _ _))).of_enc_eq
-      fun ⟨q, s⟩ => by simp only [Function.comp_apply, port.queryDecoder.decode_enc, ← heq])
-
 /-- Intermediate fixed-instance step of `#1212` / `#5285` (falls short of constructive `poly(n, M)`
 step computability across growing capacities because `(n, M)` are fixed outside `IsPPTOn` and
 transitions are certified via `ComputableInPolyTime.of_finite` over narrowed finite tags;
@@ -641,7 +623,7 @@ theorem fAuthGMWBounded_onInput_isPPT_of_fixedFinite (n M : ℕ) [NeZero n] :
   have _ := WordPort.computable_partyIndex (n := n) (authGMWInputPort n)
   have _ := computable_narrowAuthInput n M
   have _ := (authGMWPartyPort n).queryDecoder.computableInPolyTime
-  refine wordStep_pure_of_narrow_isPPT_codec (authGMWPartyPort n) (boundedAuthStateDecoder n M)
+  refine wordStep_pure_of_narrow_isPPT (authGMWPartyPort n) (boundedAuthStateDecoder n M)
     (fun q => (q.1, narrowAuthInput n M q.2)) (fun q => (q.1, unnarrowInput q.2))
     (fun q b => b.stepInput q.1 q.2) (by realize_ppt) fun q b => ?_
   dsimp only [BoundedAuthState.stepInput]
@@ -662,7 +644,7 @@ theorem fAuthGMWBounded_onBackdoor_isPPT_of_fixedFinite (n M : ℕ) [NeZero n] :
   dsimp only [codec, fAuthGMWBounded]
   have _ := computable_narrowAuthBackQ n M
   have _ := (authGMWBackPort n).queryDecoder.computableInPolyTime
-  exact wordStep_pure_of_narrow_isPPT_codec (authGMWBackPort n) (boundedAuthStateDecoder n M)
+  exact wordStep_pure_of_narrow_isPPT (authGMWBackPort n) (boundedAuthStateDecoder n M)
     (narrowAuthBackQ n M) unnarrowBackQ
     (fun q b => b.stepBackdoor q)
     (by realize_ppt)
