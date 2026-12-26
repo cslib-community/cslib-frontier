@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Automata.Transducers.Rational
 
 import Mathlib.Basic.Finite.Sigma
 import Mathlib.Basic.Finite.Sum
-import Mathlib.Data.Set.Finite.Basic
+import Mathlib.Data.Set.Finite.Range
 
 /-!
 # Finite transducers with word moves and their standard form
@@ -37,15 +37,18 @@ quadruples in `(Σ ∪ {λ}) × Q × Q × (Δ ∪ {λ})`. This module adds the w
 
 * `Cslib.Automata.FiniteTransducer.translates_toStandard_iff`: every finite transducer is
   equivalent to its standard form [Yu1997, Theorem 2.17].
+* `Cslib.Automata.FiniteTransducer.finite_toStandard_moves`: the standard form has finitely many
+  moves, also over infinite alphabets.
 * `Cslib.Automata.RationalTransducer.translates_toFiniteTransducer_iff`: conversely, over finite
   alphabets every standard-form transducer is a finite transducer.
 
 ## Implementation notes
 
-The chapter (p. 69) first splits the input of each move into single letters and then splits the
-output. Here a move `(p, a₁ ⋯ aⱼ, q, b₁ ⋯ bₖ)` with `j + k ≥ 1` becomes one chain of `j + k`
-moves through `j + k - 1` new states that first reads `a₁, …, aⱼ` (writing `λ`) and then writes
-`b₁, …, bₖ` (reading `λ`); a move with `j = k = 0` stays a single `λ/λ` move.
+The chapter (p. 69) first splits the input of each move into single letters, writing the whole
+output word on the first of them, and then splits each output word. Here a move
+`(p, a₁ ⋯ aⱼ, q, b₁ ⋯ bₖ)` with `j + k ≥ 1` becomes one chain of `j + k` moves through
+`j + k - 1` new states that first reads `a₁, …, aⱼ` (writing `λ`) and then writes `b₁, …, bₖ`
+(reading `λ`); a move with `j = k = 0` stays a single `λ/λ` move.
 
 ## References
 
@@ -126,7 +129,7 @@ variable {α β : Type} (T : FiniteTransducer α β)
 
 /-- The single-letter steps of a move: first read the input letters, then write the output
 letters. -/
-def Move.steps {State : Type} (m : Move State α β) : List (Option α × Option β) :=
+private def Move.steps {State : Type} (m : Move State α β) : List (Option α × Option β) :=
   m.input.map (fun a ↦ (some a, none)) ++ m.output.map (fun b ↦ (none, some b))
 
 /-- The input read by the steps of `m` from position `k` on. -/
@@ -155,11 +158,11 @@ private theorem Move.outputFrom_eq_cons {State : Type} (m : Move State α β) {k
 
 /-- The states of the standard form: the old states and, for each move and each position inside
 its chain of steps, a new state. -/
-abbrev StdState : Type := T.State ⊕ (Σ m : T.moves, Fin m.val.steps.length)
+private abbrev StdState : Type := T.State ⊕ (Σ m : T.moves, Fin m.val.steps.length)
 
 /-- The state of the chain for `m` after `k` steps: `src` before the first step, `dst` after
 the last one, and a new state in between. -/
-@[expose] def chainState (m : T.moves) (k : ℕ) : T.StdState :=
+private def chainState (m : T.moves) (k : ℕ) : T.StdState :=
   if h : 0 < k ∧ k < m.val.steps.length then .inr ⟨m, k, h.2⟩
   else if k = 0 ∧ m.val.steps ≠ [] then .inl m.val.src else .inl m.val.dst
 
@@ -169,7 +172,7 @@ private theorem chainState_length (m : T.moves) :
 
 /-- The equivalent transducer in standard form [Yu1997, p. 69]: each move becomes a chain of
 single-letter steps through new states. -/
-@[expose] def toStandard : RationalTransducer α β where
+def toStandard : RationalTransducer α β where
   State := T.StdState
   finiteState := by
     have := T.finite_moves.to_subtype
@@ -199,7 +202,7 @@ private theorem run_chainState (m : T.moves) :
     rw [m.val.inputFrom_eq_cons hlt, m.val.outputFrom_eq_cons hlt]
     exact RationalTransducer.MovesRun.step hmv (run_chainState m j (k + 1) (by omega)) rfl
 
-theorem run_toStandard_of_mem {m : Move T.State α β} (hm : m ∈ T.moves) :
+private theorem run_toStandard_of_mem {m : Move T.State α β} (hm : m ∈ T.moves) :
     T.toStandard.Run (Sum.inl m.src) (Sum.inl m.dst) m.input m.output := by
   by_cases hs : m.steps = []
   · have hmv : (⟨none, .inl m.src, .inl m.dst, none⟩ : RationalTransducer.Move T.StdState α β) ∈
@@ -211,7 +214,7 @@ theorem run_toStandard_of_mem {m : Move T.State α β} (hm : m ∈ T.moves) :
       T.run_chainState ⟨m, hm⟩ _ 0 (Nat.zero_add _)
 
 variable {T} in
-theorem Run.toStandard {p q : T.State} {u : List α} {v : List β} (h : T.Run p q u v) :
+private theorem Run.toStandard {p q : T.State} {u : List α} {v : List β} (h : T.Run p q u v) :
     T.toStandard.Run (Sum.inl p) (Sum.inl q) u v := by
   induction h with
   | refl => exact .refl _
@@ -284,6 +287,19 @@ theorem translates_toStandard_iff {u : List α} {v : List β} :
   · rintro ⟨q, hq, h⟩
     exact ⟨.inl q, ⟨q, hq, rfl⟩, h.toStandard⟩
 
+/-- The standard form has finitely many moves, so it is again a finite transducer in the sense of
+[Yu1997, p. 66], also over infinite alphabets. -/
+theorem finite_toStandard_moves : T.toStandard.moves.Finite := by
+  have := T.finite_moves.to_subtype
+  refine ((Set.finite_range fun m : T.moves ↦
+    (⟨none, .inl m.val.src, .inl m.val.dst, none⟩ : RationalTransducer.Move T.StdState α β)).union
+    (Set.finite_range fun i : Σ m : T.moves, Fin m.val.steps.length ↦
+      (⟨(i.1.val.steps[i.2]).1, T.chainState i.1 i.2, T.chainState i.1 (i.2 + 1),
+        (i.1.val.steps[i.2]).2⟩ : RationalTransducer.Move T.StdState α β))).subset ?_
+  rintro mv (⟨m, -, rfl⟩ | ⟨m, k, rfl⟩)
+  · exact .inl ⟨m, rfl⟩
+  · exact .inr ⟨⟨m, k⟩, rfl⟩
+
 end Standard
 
 end FiniteTransducer
@@ -294,13 +310,13 @@ variable {α β : Type v} [Finite α] [Finite β] (T : RationalTransducer α β)
 
 /-- Over finite alphabets, a transducer in standard form is a finite transducer
 [Yu1997, p. 69]. -/
-@[expose] def toFiniteTransducer : FiniteTransducer α β where
+def toFiniteTransducer : FiniteTransducer α β where
   State := T.State
   finiteState := T.finiteState
   start := T.start
   accept := T.accept
   moves := (fun m ↦ ⟨m.input.toList, m.src, m.dst, m.output.toList⟩) '' T.moves
-  finite_moves := by exact Set.Finite.image _ (Set.toFinite _)
+  finite_moves := Set.Finite.image _ (Set.toFinite _)
 
 private theorem run_of_run_toFiniteTransducer {s s' : T.toFiniteTransducer.State} {u : List α}
     {v : List β} (h : T.toFiniteTransducer.Run s s' u v) : T.Run s s' u v := by
