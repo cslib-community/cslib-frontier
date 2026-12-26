@@ -11,7 +11,6 @@ public import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Levins
 public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.InnerProductSpace.GramMatrix
 public import Mathlib.Analysis.InnerProductSpace.l2Space
-public import Mathlib.RingTheory.Polynomial.Basic
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
 import Mathlib.Algebra.Order.Star.Real
 
@@ -58,24 +57,28 @@ namespace Cslib.LinearPrediction
 
 section Matrix
 
-variable {K : Type*} [Field K] {r : ℤ → K}
+variable {K : Type*} {r : ℤ → K}
 
 /-- The autocorrelation matrix of `m` consecutive samples. -/
-def autocorrelationMatrix {K : Type*} (r : ℤ → K) (m : ℕ) : Matrix (Fin m) (Fin m) K :=
+def autocorrelationMatrix (r : ℤ → K) (m : ℕ) : Matrix (Fin m) (Fin m) K :=
   Matrix.of fun i j => r (i - j)
 
-@[simp] theorem autocorrelationMatrix_apply {K : Type*} (r : ℤ → K) (m : ℕ) (i j : Fin m) :
+@[simp] theorem autocorrelationMatrix_apply (r : ℤ → K) (m : ℕ) (i j : Fin m) :
     autocorrelationMatrix r m i j = r (i - j) := by
   rw [autocorrelationMatrix, Matrix.of_apply]
 
 /-- A process with the autocorrelation `r` is nondeterministic if all its autocorrelation matrices
 are nonsingular. -/
-def IsNondeterministic (r : ℤ → K) : Prop :=
+def IsNondeterministic [CommRing K] (r : ℤ → K) : Prop :=
   ∀ m, (autocorrelationMatrix r m).det ≠ 0
 
-/-- The matrix is nonsingular if a filter with memory less than `m` is determined by its first `m`
-outputs. -/
-theorem det_autocorrelationMatrix_ne_zero_iff (r : ℤ → K) (m : ℕ) :
+theorem isNondeterministic_iff [CommRing K] :
+    IsNondeterministic r ↔ ∀ m, (autocorrelationMatrix r m).det ≠ 0 := by
+  rfl
+
+/-- The matrix is nonsingular exactly if a filter with memory less than `m` is determined by its
+first `m` outputs. -/
+theorem det_autocorrelationMatrix_ne_zero_iff [CommRing K] [IsDomain K] (r : ℤ → K) (m : ℕ) :
     (autocorrelationMatrix r m).det ≠ 0 ↔
       ∀ A : K[X], A.degree < m → (∀ i < m, filter r i A = 0) → A = 0 := by
   have hv (A : degreeLT K m) (i : Fin m) :
@@ -107,6 +110,8 @@ theorem det_autocorrelationMatrix_ne_zero_iff (r : ℤ → K) (m : ℕ) :
         exact this.symm
     rw [← (degreeLTEquiv K m).apply_symm_apply v, hA, map_zero]
 
+variable [Field K]
+
 /-- Two filters see the autocorrelation in the same way. -/
 private theorem sum_coeff_mul_filter_comm (hr : r.Even) {A B : K[X]} {m : ℕ}
     (hA : A.natDegree < m) (hB : B.natDegree < m) :
@@ -120,7 +125,7 @@ private theorem sum_coeff_mul_filter_comm (hr : r.Even) {A B : K[X]} {m : ℕ}
 /-- **A process is nondeterministic exactly if no finite memory gives a perfect prediction.** -/
 theorem isNondeterministic_iff_levinson (hr : r.Even) :
     IsNondeterministic r ↔ ∀ m, (levinson r m).error ≠ 0 := by
-  simp only [IsNondeterministic, det_autocorrelationMatrix_ne_zero_iff]
+  simp only [isNondeterministic_iff, det_autocorrelationMatrix_ne_zero_iff]
   constructor
   · intro h m
     induction m using Nat.strong_induction_on with
@@ -201,7 +206,7 @@ private theorem norm_filter_eq_zero_iff (h : HasAutocorrelation x r) (n : ℤ) {
 zero.** By stationarity it does not matter at which time `n`. -/
 theorem isNondeterministic_iff_filter (h : HasAutocorrelation x r) (n : ℤ) :
     IsNondeterministic r ↔ ∀ A : ℝ[X], A ≠ 0 → ‖filter x n A‖ ≠ 0 := by
-  simp only [IsNondeterministic, det_autocorrelationMatrix_ne_zero_iff]
+  simp only [isNondeterministic_iff, det_autocorrelationMatrix_ne_zero_iff]
   constructor
   · intro hR A hA h0
     exact hA (hR (A.natDegree + 1) A ((natDegree_lt_iff_degree_lt hA).1 A.natDegree.lt_succ_self)
@@ -240,6 +245,10 @@ end HasAutocorrelation
 /-- The autocorrelation of a finite signal `s`, a sum over all times without normalization. -/
 noncomputable def timeAutocorrelation (s : ℤ →₀ ℝ) (j : ℤ) : ℝ :=
   ∑' t, s t * s (t + j)
+
+theorem timeAutocorrelation_apply (s : ℤ →₀ ℝ) (j : ℤ) :
+    timeAutocorrelation s j = ∑' t, s t * s (t + j) := by
+  rfl
 
 private theorem memℓp_shift (s : ℤ →₀ ℝ) (n : ℤ) :
     Memℓp (fun t => s (t + n)) (2 : ENNReal) := by
