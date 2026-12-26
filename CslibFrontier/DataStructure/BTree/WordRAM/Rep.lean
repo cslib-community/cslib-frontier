@@ -41,6 +41,7 @@ initializer `initCode` (`initCode_spec`).
   logarithmic height bound from `Rep`.
 * `Cslib.DataStructure.BTree.WordRAM.Rep.allocCount_le_cap`,
   `Cslib.DataStructure.BTree.WordRAM.Rep.set_of_ne`,
+  `Cslib.DataStructure.BTree.WordRAM.Rep.of_frame`,
   `Cslib.DataStructure.BTree.WordRAM.Rep.setKey`,
   `Cslib.DataStructure.BTree.WordRAM.Rep.setKeyVal`: node-count bound and register framing for
   `Rep`.
@@ -58,11 +59,12 @@ namespace Reg
 @[expose] def rBase : Fin 20 := 0
 /-- Persistent minimum degree `t` (`2 ≤ t`). -/
 @[expose] def rDeg : Fin 20 := 1
-/-- Search or insertion key `k`. -/
+/-- Search or insertion key `k`; the order queries return the key of their entry here. -/
 @[expose] def rKey : Fin 20 := 2
-/-- Insertion value `v` (input to `insertCode`) / lookup value (output of `lookupCode`). -/
+/-- Insertion value `v` (input to `insertCode`) / value of the entry found (output of `lookupCode`
+and of the order queries). -/
 @[expose] def rVal : Fin 20 := 3
-/-- Lookup hit flag (`1` when `k` is present, `0` when absent). -/
+/-- Hit flag (`1` when `lookupCode` finds `k` or an order query has an entry, `0` otherwise). -/
 @[expose] def rFound : Fin 20 := 4
 end Reg
 
@@ -109,18 +111,26 @@ theorem Rep.allocCount_le_cap {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x 
     (hr : Rep base capNodes t w tr x) : allocCount base x ≤ capNodes :=
   hr.cnt_le_cap
 
+/-- `Rep` depends on the state only through its memory, `rBase`, `rDeg` and boundedness. -/
+theorem Rep.of_frame {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x y : Data 20}
+    (hr : Rep base capNodes t w tr x) (hb : y.Bounded w) (hmem : y.mem = x.mem)
+    (hbase : y.regs rBase = x.regs rBase) (hdeg : y.regs rDeg = x.regs rDeg) :
+    Rep base capNodes t w tr y where
+  bounded := hb
+  two_le := hr.two_le
+  base_eq := hbase.trans hr.base_eq
+  deg_eq := hdeg.trans hr.deg_eq
+  fits_arena := hr.fits_arena
+  cnt_le_cap := by rw [hmem]; exact hr.cnt_le_cap
+  tree_spec := by rw [hmem]; exact hr.tree_spec
+
 /-- Setting any register other than `rBase` and `rDeg` to a `w`-bit word preserves `Rep`. -/
 theorem Rep.set_of_ne {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
     (hr : Rep base capNodes t w tr x) {r : Fin 20} (hb : r ≠ rBase) (hd : r ≠ rDeg)
     {v : ℕ} (hv : Fits w v) :
-    Rep base capNodes t w tr (x.set r v) where
-  bounded := hr.bounded.set hv
-  two_le := hr.two_le
-  base_eq := (Data.set_regs_of_ne hb.symm v).trans hr.base_eq
-  deg_eq := (Data.set_regs_of_ne hd.symm v).trans hr.deg_eq
-  fits_arena := hr.fits_arena
-  cnt_le_cap := hr.cnt_le_cap
-  tree_spec := hr.tree_spec
+    Rep base capNodes t w tr (x.set r v) :=
+  hr.of_frame (hr.bounded.set hv) rfl (Data.set_regs_of_ne hb.symm v)
+    (Data.set_regs_of_ne hd.symm v)
 
 /-- Setting `rKey` to a `w`-bit word preserves `Rep`. -/
 theorem Rep.setKey {base capNodes t w : ℕ} {tr : BTree ℕ ℕ} {x : Data 20}
