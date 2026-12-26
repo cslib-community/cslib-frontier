@@ -27,7 +27,7 @@ with coefficients acting on the left.
 ## Main results
 
 * `Cslib.ForMathlib.Valuation.selectColumns_spec` bounds the number of labels by the number of
-  rows and shows that the selected columns span every input column over `v.integer`.
+  rows and shows that the selected columns span every input column over the valuation ring.
 * `Cslib.ForMathlib.Valuation.mem_of_mem_span_of_forall_lt` shows why a test with a unique
   nonzero maximum forces its maximizer to be among the generators.
 
