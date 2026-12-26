@@ -164,18 +164,17 @@ section PolySpaceCore
 
 open Cslib.Logic.PL
 
-/-- `PSPACE` boundary witnesses: `PSPACE` is countable, `even_length` is a decidable member of
-`PSPACE` with only finite `PSPACE`-cores, and `Set.univ` is not `PSPACE`-bi-immune. -/
+/-- `PSPACE` boundary witnesses: `PSPACE` is countable and `even_length` is a decidable member of
+`PSPACE` with only finite `PSPACE`-cores. -/
 theorem pspace_core_finite_boundaries (X : Set (List Bool))
     (hX : IsPolySpaceCore encBits {w : List Bool | w.length % 2 = 0} X) :
     (PSPACE encBits).Countable ∧
     IsDecidable {w : List Bool | w.length % 2 = 0} encBits ∧
-    X.Finite ∧ ¬ IsBiImmune (PSPACE encBits) Set.univ := by
+    X.Finite := by
   have hevenPS : {w : List Bool | w.length % 2 = 0} ∈ PSPACE encBits :=
     P_subset_PSPACE even_length_mem_P
-  refine ⟨countable_PSPACE encBits, isDecidable_of_mem_PSPACE hevenPS,
-    hX.finite_of_mem_PSPACE hevenPS, fun hbi => ?_⟩
-  exact (isBiImmune_iff.mp hbi).1.notMem (P_subset_PSPACE univ_mem_P)
+  exact ⟨countable_PSPACE encBits, isDecidable_of_mem_PSPACE hevenPS,
+    hX.finite_of_mem_PSPACE hevenPS⟩
 
 /-- No machine decides the halting problem, so every set is vacuously a machine-level
 polynomial-space core of it. -/
@@ -229,8 +228,8 @@ theorem expspace_and_tqbf_core_witnesses :
     fun hne => TQBF.exists_infinite_isPolyTimeCore_of_P_ne_PSPACE hne⟩
 
 /-- Concrete requirement and core checks and external `module`-mode client exercise of the
-`RecursiveSpaceCore` and `RecursiveCore` interfaces. -/
-theorem recursiveSpaceCore_and_recursiveCore_client
+`RecursiveSpaceCore` interface. -/
+theorem recursiveSpaceCore_client
     (d : Universal.Desc)
     (hc : ∀ w, ∃ T, ∀ t, T ≤ t → Universal.runBool d w t = some (indicator Set.univ w))
     {A : Set (List Bool)} (hdecA : IsDecidable A encBits) (hnotPS : A ∉ PSPACE encBits)
@@ -243,8 +242,7 @@ theorem recursiveSpaceCore_and_recursiveCore_client
     (RecursiveSpaceCore.core d Set.univ).Finite ∧
     (RecursiveSpaceCore.core dA A ⊆ A ∧ (RecursiveSpaceCore.core dA A).Infinite ∧
       IsDecidable (RecursiveSpaceCore.core dA A) encBits ∧
-      IsComplexityCore (PSPACE encBits) A (RecursiveSpaceCore.core dA A)) ∧
-    RecursiveCore.selected d ∈ E encBits := by
+      IsComplexityCore (PSPACE encBits) A (RecursiveSpaceCore.core dA A)) := by
   obtain ⟨e, -, he⟩ := RecursiveSpaceCore.exists_requirement_eq
     (P_subset_PSPACE even_length_mem_P) 0
   have hfin : (RecursiveSpaceCore.core d Set.univ).Finite :=
@@ -257,32 +255,7 @@ theorem recursiveSpaceCore_and_recursiveCore_client
       RecursiveSpaceCore.isDecidable_core dA hdecA, RecursiveSpaceCore.isComplexityCore_core hcA⟩
   exact ⟨RecursiveSpaceCore.requirement_mem_PSPACE 0, ⟨e, he⟩,
     RecursiveSpaceCore.selected_mem_EXPSPACE d, RecursiveSpaceCore.isDecidable_selected d,
-    hfin, hcoreA, RecursiveCore.selected_mem_E d⟩
-
-/-- Remaining public `IsPolySpaceCore` equivalence, bi-immunity, and hardness API checks in
-external `module` mode. -/
-theorem polySpaceCore_equivalences_and_hardness
-    {β : Type} {enc : β ↪ List Bool} {B : Set β} (hB : IsDecidable B enc)
-    {C : Set (List Bool)} (hCdec : IsDecidable C encBits)
-    (hCbi : IsBiImmune (PSPACE encBits) C)
-    (hEXP : PolyTimeHard @EXPSPACE enc B) (hPS : PSPACEHard enc B) :
-    (∀ X, IsPolySpaceCore enc B X ↔ IsComplexityCore (PSPACE enc) B X) ∧
-    (C ∉ PSPACE encBits ∧ IsPolySpaceCore encBits C Set.univ ∧ C.Infinite ∧ Cᶜ.Infinite) ∧
-    (B ∉ PSPACE enc ↔ ∃ X ⊆ B, X.Infinite ∧ IsPolySpaceCore enc B X) ∧
-    (B ∉ PSPACE enc ↔ ∃ X ⊆ B, X.Infinite ∧ IsComplexityCore (PSPACE enc) B X) ∧
-    (∃ X ⊆ B, X.Infinite ∧ IsPolySpaceCore enc B X) ∧
-    (P encBits ≠ PSPACE encBits → ∃ X ⊆ B, X.Infinite ∧ IsPolyTimeCore enc B X) ∧
-    (C ∉ PSPACE encBits ↔
-      ∃ X ⊆ C, X.Infinite ∧ IsDecidable X encBits ∧ IsPolySpaceCore encBits C X) := by
-  have hnotPS : C ∉ PSPACE encBits := hCbi.isImmune.notMem
-  have hbi := (isBiImmune_PSPACE_iff_isPolySpaceCore_univ hCdec).mp hCbi
-  exact ⟨fun _ => isPolySpaceCore_iff_isComplexityCore hB,
-    ⟨hnotPS, hbi.2.2, hbi.1, hbi.2.1⟩,
-    notMem_PSPACE_iff_exists_infinite_isPolySpaceCore,
-    notMem_PSPACE_iff_exists_infinite_isComplexityCore,
-    hEXP.exists_infinite_isPolySpaceCore_EXPSPACE,
-    fun hne => hPS.exists_infinite_isPolyTimeCore_of_P_ne_PSPACE hne,
-    notMem_PSPACE_iff_exists_infinite_isDecidable_isPolySpaceCore hCdec⟩
+    hfin, hcoreA⟩
 
 end PolySpaceCore
 

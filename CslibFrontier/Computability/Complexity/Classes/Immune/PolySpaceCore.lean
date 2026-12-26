@@ -178,6 +178,43 @@ private theorem exists_budget_poly_bound {k : ℕ} {State : Type} [Fintype State
       _ ≤ K * (w.length + 1) ^ (d + 1) + K :=
           Nat.add_le_add (Nat.mul_le_mul_right _ hK) hK2
 
+/-- Testing whether `budgetedUniversal` on polynomial-time description, word, and unary-budget
+inputs halts within `2 ^ b` steps and configuration budget `b` with singleton output `[eBit r]`
+is computable in polynomial space. -/
+private theorem computableInPolySpace_budgetedUniversal_eq_singleton {α : Type}
+    {encIn : α ↪ List Bool} {d : α → Desc} {w : α → List Bool} {b : α → ℕ}
+    (hd : ComputableInPolyTime d encIn eDesc) (hw : ComputableInPolyTime w encIn encBits)
+    (hb : ComputableInPolyTime b encIn encUnary) (r : Bool) :
+    ComputableInPolySpace
+      (fun a => decide (budgetedUniversal (d a, (w a).map eBit, 2 ^ b a, b a) =
+        ([eBit r], true)))
+      encIn encBool := by
+  have hpow : ComputableInPolyTime (fun a => 2 ^ b a) encIn encNat :=
+    ComputableInPolyTime.binary_two_pow.comp hb
+  have hin : ComputableInPolyTime
+      (fun a => (d a, (w a).map eBit, 2 ^ b a, b a)) encIn eInS := by
+    unfold eInS
+    fun_prop
+  have hsim : ComputableInPolySpace
+      (fun a => budgetedUniversal (d a, (w a).map eBit, 2 ^ b a, b a)) encIn eOut :=
+    computableInPolySpace_budgetedUniversal.comp (.of_polyTime hin)
+  have hdec : ComputableInPolyTime (fun p : List ℕ × Bool => decide (p = ([eBit r], true)))
+      eOut encBool := by unfold eOut; fun_prop
+  exact (ComputableInPolySpace.of_polyTime hdec).comp hsim
+
+/-- Completeness of `budgetedUniversal` on a binary decider `tm` computing `[r]`: if the step
+clock `t` dominates the configuration-counting halting bound and `b` dominates `cfgSpace` at step
+`t`, then `budgetedUniversal` halts with single output bit `r`. -/
+private theorem budgetedUniversal_desc_eq_singleton {k : ℕ} {State : Type} [Fintype State]
+    (eS : State ↪ ℕ) (tm : MultiTapeTM k Bool State) {w : List Bool} {r : Bool} {u s t b : ℕ}
+    (hcts : tm.ComputesInTimeAndSpace w [r] u s)
+    (htime : (w.length + 2) * storageBound Bool State k s ≤ t)
+    (hcfg : cfgSpace (desc eS eBit tm) (w.map eBit) t ≤ b) :
+    budgetedUniversal (desc eS eBit tm, w.map eBit, t, b) = ([eBit r], true) := by
+  obtain ⟨hhalt, hout⟩ := hcts.of_card.runFrom_of_le htime
+  simp only [budgetedUniversal_desc eS eBit tm w t b hcfg, hout, List.map_singleton,
+    List.take_succ_cons, List.take_nil, hhalt, Option.isNone_none]
+
 /-! ### Machine-level polynomial-space complexity cores -/
 
 section PolySpaceCore
@@ -216,18 +253,8 @@ theorem IsComplexityCore.isPolySpaceCore (h : IsComplexityCore (PSPACE enc) A X)
   have hBPS (b : Bool) : B b ∈ PSPACE enc := by
     have he : ComputableInPolyTime (fun a : β => enc a) enc encBits := .of_eq fun _ => rfl
     have hbud : ComputableInPolyTime bud enc encUnary := by unfold bud; fun_prop
-    have hpow : ComputableInPolyTime (fun a : β => 2 ^ bud a) enc encNat :=
-      ComputableInPolyTime.binary_two_pow.comp hbud
-    have hin : ComputableInPolyTime
-        (fun a : β => (desc eS eBit tm, (enc a).map eBit, 2 ^ bud a, bud a)) enc eInS := by
-      unfold eInS
-      fun_prop
-    have hsim : ComputableInPolySpace
-        (fun a : β => budgetedUniversal (desc eS eBit tm, (enc a).map eBit, 2 ^ bud a, bud a))
-        enc eOut := computableInPolySpace_budgetedUniversal.comp (.of_polyTime hin)
-    have hdec : ComputableInPolyTime (fun p : List ℕ × Bool => decide (p = ([eBit b], true)))
-        eOut encBool := by unfold eOut; fun_prop
-    exact ⟨_, (ComputableInPolySpace.of_polyTime hdec).comp hsim, fun a => by simp [B]⟩
+    exact ⟨_, computableInPolySpace_budgetedUniversal_eq_singleton
+      (.const (desc eS eBit tm)) he hbud b, fun a => by simp [B]⟩
   have hfin (b : Bool) : (B b ∩ X).Finite :=
     isComplexityCore_iff.mp h _ (hBPS b) <| by
       cases b
@@ -240,12 +267,8 @@ theorem IsComplexityCore.isPolySpaceCore (h : IsComplexityCore (PSPACE enc) A X)
   have hcts : tm.ComputesInTimeAndSpace (enc x) [indicator A x] u (s (enc x).length) :=
     ⟨⟨u, hu, hout⟩, runsInTime_of_halted hu, hxs⟩
   obtain ⟨htime, hcfg⟩ := hK (enc x) (s (enc x).length) (hcd (enc x).length)
-  obtain ⟨hhalt, hout'⟩ := hcts.of_card.runFrom_of_le htime
-  have hmem : x ∈ B (indicator A x) := by
-    have hbu := budgetedUniversal_desc eS eBit tm (enc x) (2 ^ bud x) (bud x) (hcfg hxs _)
-    simp only [B, Set.mem_ofPred_eq, bud, hbu, hout', List.map_singleton, List.take_succ_cons,
-      List.take_nil, Prod.mk.injEq, true_and, Option.isNone_iff_eq_none]
-    exact hhalt
+  have hmem : x ∈ B (indicator A x) :=
+    budgetedUniversal_desc_eq_singleton eS tm hcts htime (hcfg hxs _)
   cases hb : indicator A x
   · exact .inl ⟨hb ▸ hmem, hxX⟩
   · exact .inr ⟨hb ▸ hmem, hxX⟩
@@ -297,17 +320,17 @@ theorem IsPolySpaceCore.isPolyTimeCore (h : IsPolySpaceCore enc A X) :
   exact isPolyTimeCore_iff.mp
     ((h.isComplexityCore hdec).mono P_subset_PSPACE).isPolyTimeCore k State tm htm p hp
 
-/-- **Problems outside `PSPACE` have infinite proper cores for `PSPACE`.** -/
-theorem exists_infinite_isComplexityCore_PSPACE_subset (hA : A ∉ PSPACE enc) :
-    ∃ X ⊆ A, X.Infinite ∧ IsComplexityCore (PSPACE enc) A X :=
-  exists_infinite_isComplexityCore_subset (countable_PSPACE enc)
-    (fun _ hF => P_subset_PSPACE hF.mem_P) (fun _ hB _ hB' => union_mem_PSPACE hB hB') hA
-
 /-- **A problem is outside `PSPACE` exactly when it has an infinite core for `PSPACE`.** -/
 theorem notMem_PSPACE_iff_exists_infinite_isComplexityCore :
     A ∉ PSPACE enc ↔ ∃ X ⊆ A, X.Infinite ∧ IsComplexityCore (PSPACE enc) A X :=
-  ⟨exists_infinite_isComplexityCore_PSPACE_subset,
+  ⟨fun hA => exists_infinite_isComplexityCore_subset (countable_PSPACE enc)
+      (fun _ hF => P_subset_PSPACE hF.mem_P) (fun _ hB _ hB' => union_mem_PSPACE hB hB') hA,
     fun ⟨_, _, hX, h⟩ hA => hX (h.finite_of_mem hA (compl_mem_PSPACE hA))⟩
+
+/-- **Problems outside `PSPACE` have infinite proper cores for `PSPACE`.** -/
+theorem exists_infinite_isComplexityCore_PSPACE_subset (hA : A ∉ PSPACE enc) :
+    ∃ X ⊆ A, X.Infinite ∧ IsComplexityCore (PSPACE enc) A X :=
+  notMem_PSPACE_iff_exists_infinite_isComplexityCore.mp hA
 
 /-- **A problem is outside `PSPACE` exactly when it has an infinite polynomial-space complexity
 core inside it.** -/
@@ -368,20 +391,8 @@ private example : memReq 0 0 [] = false := by
 theorem requirement_mem_PSPACE (e : ℕ) : requirement e ∈ PSPACE encBits := by
   have hbud : ComputableInPolyTime (fun w : List Bool => clock e w.length)
       encBits encUnary := by unfold clock; fun_prop
-  have hpow : ComputableInPolyTime (fun w : List Bool => 2 ^ clock e w.length)
-      encBits encNat := ComputableInPolyTime.binary_two_pow.comp hbud
-  have hin : ComputableInPolyTime
-      (fun w : List Bool => (decodeDesc (undelimit (word e)), w.map eBit,
-        2 ^ clock e w.length, clock e w.length)) encBits eInS := by
-    unfold eInS
-    fun_prop
-  have hsim : ComputableInPolySpace
-      (fun w : List Bool => budgetedUniversal (decodeDesc (undelimit (word e)), w.map eBit,
-        2 ^ clock e w.length, clock e w.length)) encBits eOut :=
-    computableInPolySpace_budgetedUniversal.comp (.of_polyTime hin)
-  have hdec : ComputableInPolyTime (fun p : List ℕ × Bool => decide (p = ([eBit true], true)))
-      eOut encBool := by unfold eOut; fun_prop
-  exact ⟨_, (ComputableInPolySpace.of_polyTime hdec).comp hsim, fun w => by simp [requirement]⟩
+  exact ⟨_, computableInPolySpace_budgetedUniversal_eq_singleton
+    (.const (decodeDesc (undelimit (word e)))) .id' hbud true, fun w => by simp [requirement]⟩
 
 /-- **Every problem in `PSPACE encBits` is a space requirement**, with arbitrarily large index. -/
 theorem exists_requirement_eq {B : Set (List Bool)} (hB : B ∈ PSPACE encBits) (N : ℕ) :
@@ -401,15 +412,10 @@ theorem exists_requirement_eq {B : Set (List Bool)} (hB : B ∈ PSPACE encBits) 
   obtain ⟨htime, hcfg⟩ := hK w (s w) (hcd w)
   have hts : tm.ComputesInTimeAndSpace w [f w] (t w) (s w) := by
     simpa only [encBits_apply, encBool_apply] using htm w
-  have htime' : (w.length + 2) * storageBound Bool State k (s w) ≤ 2 ^ clock e w.length :=
-    htime.trans (Nat.pow_le_pow_right (by norm_num) hle)
-  have hcfg' : cfgSpace (desc eS eBit tm) (w.map eBit) (2 ^ clock e w.length) ≤
-      clock e w.length := (hcfg hts.2.2 _).trans hle
-  obtain ⟨hhalt, hout⟩ := hts.of_card.runFrom_of_le htime'
-  simp only [requirement, Set.mem_ofPred_eq, hdesc,
-    budgetedUniversal_desc eS eBit tm w _ _ hcfg', hout, List.map_singleton,
-    List.take_succ_cons, List.take_nil, Option.isNone_iff_eq_none, hhalt, Prod.mk.injEq,
-    and_true, List.singleton_inj, eBit.injective.eq_iff, ← hf w]
+  have hbu := budgetedUniversal_desc_eq_singleton eS tm hts
+    (htime.trans (Nat.pow_le_pow_right (by norm_num) hle)) ((hcfg hts.2.2 _).trans hle)
+  simp only [requirement, Set.mem_ofPred_eq, hdesc, hbu, Prod.mk.injEq, and_true,
+    List.singleton_inj, eBit.injective.eq_iff, ← hf w]
 
 private theorem computableInPolySpace_memReq :
     ComputableInPolySpace (fun p : ℕ × ℕ × List Bool => memReq p.1 p.2.1 p.2.2)
@@ -417,28 +423,13 @@ private theorem computableInPolySpace_memReq :
   let cap : ℕ × ℕ × List Bool → ℕ := fun p => capPow (2 * p.2.2.length + 2) p.1 (p.2.1 + 1)
   have hcap : ComputableInPolyTime cap
       (encProd encUnary (encProd encUnary encBits)) encUnary := by unfold cap; fun_prop
-  have hpow : ComputableInPolyTime (fun p => 2 ^ cap p)
-      (encProd encUnary (encProd encUnary encBits)) encNat :=
-    ComputableInPolyTime.binary_two_pow.comp hcap
-  have hin : ComputableInPolyTime
-      (fun p => (decodeDesc (undelimit (word p.1)), p.2.2.map eBit, 2 ^ cap p, cap p))
-      (encProd encUnary (encProd encUnary encBits)) eInS := by
-    unfold eInS
-    fun_prop
-  have hsim : ComputableInPolySpace
-      (fun p => budgetedUniversal (decodeDesc (undelimit (word p.1)), p.2.2.map eBit,
-        2 ^ cap p, cap p))
-      (encProd encUnary (encProd encUnary encBits)) eOut :=
-    computableInPolySpace_budgetedUniversal.comp (.of_polyTime hin)
-  have hdec : ComputableInPolyTime (fun q : List ℕ × Bool => decide (q = ([eBit true], true)))
-      eOut encBool := by unfold eOut; fun_prop
+  have hsim := computableInPolySpace_budgetedUniversal_eq_singleton
+    (d := fun p : ℕ × ℕ × List Bool => decodeDesc (undelimit (word p.1)))
+    (w := fun p : ℕ × ℕ × List Bool => p.2.2) (by fun_prop) (by fun_prop) hcap true
   have hcond : ComputableInPolyTime (fun p => decide (cap p ≤ p.2.1))
       (encProd encUnary (encProd encUnary encBits)) encBool := by fun_prop
-  have hand : ComputableInPolyTime (fun q : Bool × Bool => q.1 && q.2)
-      (encProd encBool encBool) encBool := by fun_prop
-  exact ((ComputableInPolySpace.of_polyTime hand).comp
-    ((ComputableInPolySpace.of_polyTime hcond).prod
-      ((ComputableInPolySpace.of_polyTime hdec).comp hsim))).congr fun _ => rfl
+  exact ((ComputableInPolySpace.of_polyTime .bool_and).comp
+    ((ComputableInPolySpace.of_polyTime hcond).prod hsim)).congr fun _ => rfl
 
 /-- The words selected by their stage. -/
 def selected (d : Desc) : Set (List Bool) := DelayedDiagonal.selected memReq d
