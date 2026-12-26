@@ -29,6 +29,8 @@ Range index and duplicate-free natural-list length bounds shared across certific
   `range N`, or `N` when there is none, is `N` exactly when there is no hit.
 * `Cslib.ForMathlib.List.find?_range_getD_le_of_le`: the first hit of a search over `range m`,
   or `N ≥ m` when there is none, is at most `N`.
+* `Cslib.ForMathlib.List.find?_range_countP_eq`: the first number below `n` that passes a test
+  and is preceded by exactly `o` passing numbers is the `o`-th passing number below `n`.
 -/
 
 public section
@@ -110,3 +112,26 @@ theorem Cslib.ForMathlib.List.find?_range_getD_le_of_le (p : ℕ → Bool) {m N 
   cases h : (List.range m).find? p with
   | none => simp
   | some u => exact ((List.mem_range.1 (List.mem_of_find?_eq_some h)).trans_le hm).le
+
+/-- The first number below `n` that passes the test `K` and is preceded by exactly `o` numbers
+that pass it is the `o`-th number below `n` that passes `K`, if there is one. -/
+theorem Cslib.ForMathlib.List.find?_range_countP_eq (K : ℕ → Bool) (o : ℕ) : ∀ n : ℕ,
+    (List.range n).find? (fun a => K a && decide ((List.range a).countP K = o)) =
+      ((List.range n).filter K)[o]?
+  | 0 => by simp
+  | n + 1 => by
+    have hlen : ((List.range n).filter K).length = (List.range n).countP K :=
+      (List.countP_eq_length_filter ..).symm
+    rw [List.range_succ, List.find?_append, List.filter_append, find?_range_countP_eq K o n]
+    by_cases ho : o < (List.range n).countP K
+    · rw [List.getElem?_append_left (by omega), List.getElem?_eq_getElem (by omega),
+        Option.some_or]
+    · rw [List.getElem?_eq_none (by omega), Option.none_or, List.getElem?_append_right (by omega),
+        hlen]
+      cases hK : K n
+      · simp [hK]
+      · by_cases he : (List.range n).countP K = o
+        · simp [hK, he]
+        · simp only [List.find?_cons, hK, he, decide_false, Bool.and_false, List.find?_nil,
+            List.filter_cons_of_pos hK, List.filter_nil]
+          rw [List.getElem?_eq_none (by simp only [List.length_singleton]; omega)]
