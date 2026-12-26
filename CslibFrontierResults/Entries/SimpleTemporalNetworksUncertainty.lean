@@ -29,12 +29,18 @@ register_result "hunsberger-stnu-fundamental-theorem" where
   topic := "graph algorithms"
   sources := [
     { paper := Hunsberger2016,
-      theorem := "Theorem 9, equivalence of (1) and (2)",
+      theorem := "Theorem 9",
       locator := "Section 4, p. 137; Theorem 4, p. 118, and Theorem 8, p. 130; Table 1, p. 105; \
-        Definitions 4-12, pp. 95-98, and 24-28, pp. 104-109" }
+        Definitions 4-12, pp. 95-98, and 24-28, pp. 104-109; Lemma 12, p. 124, Corollary 3 and \
+        Definitions 39 and 40, pp. 126-127" }
   ]
   theorems := [
-    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_iff_not_hasSRNLoop
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_iff_not_hasSRNLoop,
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_tfae
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.exists_isSemiReducibleDistance,
+    Cslib.Algorithms.TemporalNetworks.STNU.isSemiReducibleDistance_of_table_succ_eq
   ]
   review := .agentReviewed
   reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
@@ -47,14 +53,18 @@ register_result "hunsberger-stnu-fundamental-theorem" where
   scope := "Finitely many time-points, hence finitely many contingent links, with times in any \
     linearly ordered commutative group (the source uses the reals), lower bounds above zero, and \
     lower bounds at most the upper bounds (the source has them strictly below). Activations may \
-    be contingent. Requirements are a matrix, with one bound for each ordered pair. \
-    There may be no time-points. The rules do not ask that a lower-case edge be its link's own, \
-    or that label removal end at the activation; on paths of the network both always hold. \
-    The agent reacts strictly after what it observes; instantaneous reaction is not treated. \
-    Conditions (3) and (4) of Theorem 9, on shortest semi-reducible paths, are not stated. The \
-    direction from loops to uncontrollability follows the source rule by rule, reading an \
-    upper-case edge as a bound on the contingent time-point, which implies a wait of \
-    the source's form. The converse uses \
+    be contingent. Requirements are a matrix, with one bound for each ordered pair. There may be \
+    no time-points. The rules do not ask that a lower-case edge be its link's own, or that label \
+    removal end at the activation; on paths of the network both always hold. The agent reacts \
+    strictly after what it observes; instantaneous reaction is not treated. Conditions (3) and \
+    (4) of Theorem 9 are on shortest semi-reducible paths. The source defines the matrix in (4) \
+    only for networks without semi-reducible negative loops, so here (4) also says that the \
+    matrix exists. That alone makes its diagonal 0, since the empty path counts, so the condition \
+    that no diagonal entry is negative adds nothing here; the entry stnu-controllability-checker \
+    has the version in which it is a real test. The source takes the length of the shortest loop, \
+    or infinity, on p. 125, and loops of length 0 in footnote 22. The direction from loops to \
+    uncontrollability follows the source rule by rule, reading an upper-case edge as a bound on \
+    the contingent time-point, which implies a wait of the source's form. The converse uses \
     another strategy than Theorem 8: it waits for the earliest deadline instead of halving the \
     time left, so it needs no division, and it reduces paths by an edge at most as long as the \
     one that the proof of Theorem 8 takes from the set of shortest edges. A strategy that acts as \

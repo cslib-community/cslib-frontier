@@ -360,6 +360,20 @@ def HasSRNLoop [AddCommGroup G] [LE G] [LT G] (N : STNU V K G)
   ∃ u es, (edgeGraph V K G).IsWalk N.HasEdge u u es ∧ N.IsSemiReducible es r ∧
     (edgeGraph V K G).walkWeight es < 0
 
+/-- Some semi-reducible path from `u` to `v` has length `w`. The empty path is one from `u` to
+`u`. -/
+def IsSemiReducibleLength [AddCommGroup G] [LE G] [LT G] (N : STNU V K G) (u v : V) (w : G)
+    (r : Reaction := .delayed) : Prop :=
+  ∃ es, (edgeGraph V K G).IsWalk N.HasEdge u v es ∧ N.IsSemiReducible es r ∧
+    (edgeGraph V K G).walkWeight es = w
+
+/-- `D u v` is the length of a shortest semi-reducible path from `u` to `v`, or `⊤` if there is no
+semi-reducible path. -/
+structure IsSemiReducibleDistance [AddCommGroup G] [LE G] [LT G] (N : STNU V K G)
+    (D : V → V → WithTop G) (r : Reaction := .delayed) : Prop where
+  le {u v : V} {w : G} : N.IsSemiReducibleLength u v w r → D u v ≤ w
+  attained {u v : V} {w : G} : D u v = w → N.IsSemiReducibleLength u v w r
+
 section
 
 variable [AddCommGroup G] [LE G] [LT G] {N : STNU V K G} {r : Reaction}
