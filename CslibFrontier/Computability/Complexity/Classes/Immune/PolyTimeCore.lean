@@ -15,10 +15,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Pol
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinators
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Machine
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Splice
 
 /-!
 # Polynomial complexity cores of machines
@@ -150,33 +147,6 @@ theorem IsComplexityCore.isPolyTimeCore (h : IsComplexityCore (P enc) A X) :
   cases hb : indicator A x
   · exact .inl ⟨hb ▸ hmem, hxX⟩
   · exact .inr ⟨hb ▸ hmem, hxX⟩
-
-/-- Splicing a decider of `B` with a decider of `A` when `indicator A` is constant `b` on `B`
-produces a decider of `A` whose time and space on `B` scale linearly in the test's bounds plus
-`|enc x| + 1`. -/
-theorem exists_decider_ite_of_indicator_eq {β : Type} {enc : β ↪ List Bool}
-    {A B : Set β} (hA : IsDecidable A enc) {c : β → Bool} {Tc Sc : β → ℕ}
-    (hcO : ComputableInOWithOutput c enc encBool Tc Sc) (hcB : ∀ x, x ∈ B ↔ c x = true)
-    {b : Bool} (hBA : ∀ x ∈ B, indicator A x = b) :
-    ∃ (k k' : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k' Bool State),
-      (∀ a, tm.Computes (enc a) [indicator A a]) ∧
-      ∀ x ∈ B, tm.ComputesInTimeAndSpace (enc x) [indicator A x]
-        (k * (Tc x + (enc x).length + 1)) (k * (Sc x + (enc x).length + 1)) := by
-  obtain ⟨tA, sA, hAc⟩ := hA
-  have hAO : ComputableInOWithOutput (indicator A) enc encBool tA (fun a => tA a + sA a) :=
-    .of_bounds hAc 1 (fun _ => by omega) (fun _ => by omega) fun a =>
-      le_trans (hAc.length_le a) (by omega)
-  have hite := hcO.ite (ComputableInOWithOutput.const (encMid := encBool) b) hAO
-  have heq : (fun x => if c x then b else indicator A x) = indicator A := funext fun x => by
-    split_ifs with hx
-    · exact (hBA x ((hcB x).mpr hx)).symm
-    · rfl
-  rw [heq] at hite
-  obtain ⟨k, ⟨k', State, hfin, tm, htm⟩, -⟩ := hite
-  refine ⟨k, k', State, hfin, tm, fun a => (htm a).1, fun x hxB => ?_⟩
-  have hx := htm x
-  simp only [(hcB x).mp hxB, ↓reduceIte] at hx
-  exact hx
 
 /-- A problem in `P` on which the decidable problem `A` is constant, with value `b`, meets every
 polynomial complexity core of `A` in a finite set: deciding `B` first and answering `b` on it

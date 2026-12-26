@@ -15,8 +15,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Cl
 import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.Decidable
 import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.Padding
 import CslibFrontier.Computability.Complexity.Classes.EXPSPACE.Separation
-import CslibFrontier.Computability.Complexity.Classes.Immune.RecursiveCore
-import CslibFrontier.Computability.Complexity.Classes.Ladner.PolyTime
+import CslibFrontier.Computability.Complexity.Classes.Immune.DelayedDiagonal
 import CslibFrontier.Computability.Complexity.Classes.Ladner.Stages
 import CslibFrontier.Computability.Complexity.Classes.P.Finite
 import CslibFrontier.Computability.Complexity.Classes.Space.Closure
@@ -24,8 +23,8 @@ import CslibFrontier.Computability.Complexity.Classes.Space.Countable
 import CslibFrontier.Computability.Complexity.Classes.Space.TQBF
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.SmallSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolySpace.Plain -- shake: keep
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Splice
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.PolySpace
 import CslibFrontier.Tactic.PolyTime
 
@@ -47,16 +46,17 @@ cores for `PSPACE` (`Cslib.Complexity.isPolySpaceCore_iff_isComplexityCore`):
   decider `tm` stays within space `s |enc x|`, configuration counting bounds its halting time by
   `2 ^ poly(|enc x|)` and `Universal.cfgSpace_desc_le` bounds its simulated configuration size by
   `poly(|enc x|)`. Simulating `tm` via `Universal.budgetedUniversal` therefore puts the
-  bounded-space halting instances for each answer bit inside a `PSPACE` subset of `A` or `Aᶜ`.
+  bounded-space halting instances for each answer bit inside a `PSPACE` subset of `A` or of its
+  complement.
 * From `IsPolySpaceCore enc A X` to `IsComplexityCore (PSPACE enc) A X`: for `B ∈ PSPACE enc`
-  contained in `A` or `Aᶜ`, deciding `B` first and answering the constant bit on `B` yields a
-  decider of `A` running in polynomial space on `B`.
+  contained in `A` or in its complement, deciding `B` first and answering the constant bit on `B`
+  yields a decider of `A` running in polynomial space on `B`.
 
 Because `PSPACE enc` is countable (`Cslib.Complexity.countable_PSPACE`), contains all finite sets,
 and is closed under union and complement, every problem outside `PSPACE enc` has an infinite proper
 `PSPACE`-complexity core (`Cslib.Complexity.notMem_PSPACE_iff_exists_infinite_isPolySpaceCore`).
 For any decidable problem `A` on bit strings outside `PSPACE`, instantiating
-`Cslib.Complexity.DelayedDiagonal` (`Immune.RecursiveCore`) over space-budgeted universal
+`Cslib.Complexity.DelayedDiagonal` (`Immune.DelayedDiagonal`) over space-budgeted universal
 simulations constructs an `EXPSPACE` **selector** `Cslib.Complexity.RecursiveSpaceCore.selected d`
 (`Cslib.Complexity.RecursiveSpaceCore.selected_mem_EXPSPACE`), whose intersection
 `core d A = A ∩ selected d` yields an infinite **decidable** proper `PSPACE`-complexity core
@@ -354,10 +354,9 @@ private def memReq (e n : ℕ) (w : List Bool) : Bool :=
 
 private theorem memReq_iff {e n : ℕ} {w : List Bool} :
     memReq e n w = true ↔ clock e w.length ≤ n ∧ w ∈ requirement e := by
-  simp only [memReq, requirement, Set.mem_ofPred_eq, capPow, clock, Bool.and_eq_true]
-  by_cases hc : (2 * w.length + 2) ^ e ≤ n
-  · simp [Nat.min_eq_left (Nat.le_succ_of_le hc), hc]
-  · simp [hc]
+  rw [memReq, capPow_gate_iff fun t => decide (budgetedUniversal
+    (decodeDesc (undelimit (word e)), w.map eBit, 2 ^ t, t) = ([eBit true], true))]
+  simp [requirement]
 
 private example : memReq 0 0 [] = false := by
   rw [Bool.eq_false_iff, Ne, memReq_iff]
@@ -441,36 +440,20 @@ private theorem computableInPolySpace_memReq :
     ((ComputableInPolySpace.of_polyTime hcond).prod
       ((ComputableInPolySpace.of_polyTime hdec).comp hsim))).congr fun _ => rfl
 
-private theorem setOf_index_mem_EXPSPACE_of_computableInPolySpace {sel : ℕ → Bool}
-    (hsel : ComputableInPolySpace sel encUnary encBool) :
-    {y : List Bool | sel (index y) = true} ∈ EXPSPACE encBits := by
-  let findIdx : List Bool × ℕ → ℕ :=
-    fun p => ((List.range (2 * p.2)).find? fun j => decide (word j = p.1)).elim 0 id
-  have hfind : ComputableInPolyTime findIdx (encProd encBits encUnary) encUnary := by
-    unfold findIdx; fun_prop
-  have hmem := setOf_mem_EXPSPACE_of_computableInPolySpace_pad
-    (hsel.comp (.of_polyTime hfind)) ComputableInPolyTime.length_bits
-  have heq : {y : List Bool | sel (index y) = true} =
-      {y : List Bool | sel (findIdx (y, 2 ^ y.length)) = true} := by
-    ext y
-    have hy : index y < 2 * 2 ^ y.length := by
-      have := index_add_two_le y
-      rw [pow_succ] at this
-      omega
-    simp only [Set.mem_ofPred_eq, findIdx, find?_word_eq hy, Option.elim_some, id_eq]
-  rwa [heq]
-
 /-- The words selected by their stage. -/
 def selected (d : Desc) : Set (List Bool) := DelayedDiagonal.selected memReq d
 
 /-- **The `PSPACE` core**: the selected words of `A`. -/
 def core (d : Desc) (A : Set (List Bool)) : Set (List Bool) := DelayedDiagonal.core memReq d A
 
-/-- **The selected words form a problem in `EXPSPACE`.** -/
+/-- **The selected words form a problem in `EXPSPACE`**: the decision at each stage is
+polynomial-space in the stage, and the stage of a word is found by the shared index search
+(`Cslib.Complexity.Ladner.searchIndex`). -/
 theorem selected_mem_EXPSPACE (d : Desc) : selected d ∈ EXPSPACE encBits := by
   rw [selected, DelayedDiagonal.selected_eq]
-  exact setOf_index_mem_EXPSPACE_of_computableInPolySpace
-    (DelayedDiagonal.computableInPolySpace_selects computableInPolySpace_memReq d)
+  simpa using setOf_mem_EXPSPACE_of_computableInPolySpace_pad
+    ((DelayedDiagonal.computableInPolySpace_selects computableInPolySpace_memReq d).comp
+      (.of_polyTime computableInPolyTime_searchIndex)) ComputableInPolyTime.length_bits
 
 theorem isDecidable_selected (d : Desc) : IsDecidable (selected d) encBits :=
   isDecidable_of_mem_EXPSPACE (selected_mem_EXPSPACE d)
@@ -553,13 +536,5 @@ theorem PSPACEHard.exists_infinite_isPolyTimeCore_of_P_ne_PSPACE {β : Type} {en
 theorem TQBF.exists_infinite_isPolyTimeCore_of_P_ne_PSPACE (hne : P encBits ≠ PSPACE encBits) :
     ∃ X ⊆ TQBF, X.Infinite ∧ IsPolyTimeCore encQBF TQBF X :=
   TQBF_pspaceHard.exists_infinite_isPolyTimeCore_of_P_ne_PSPACE hne
-
-private example (Y : Set (Cslib.Logic.PL.QBF ℕ)) (hY : IsPolySpaceCore encQBF TQBF Y) :
-    Y.Finite ∧ ∃ A ∈ EXPSPACE encBits, ∃ X ⊆ A, X.Infinite ∧ IsDecidable X encBits ∧
-      IsPolySpaceCore encBits A X ∧ IsPolyTimeCore encBits A X := by
-  obtain ⟨A, hA, X, hXA, hinf, hdec, hcore⟩ :=
-    exists_mem_EXPSPACE_infinite_isDecidable_isPolySpaceCore
-  exact ⟨hY.finite_of_mem_PSPACE TQBF_pspaceComplete.1, A, hA, X, hXA, hinf, hdec, hcore,
-    hcore.isPolyTimeCore⟩
 
 end Cslib.Complexity
