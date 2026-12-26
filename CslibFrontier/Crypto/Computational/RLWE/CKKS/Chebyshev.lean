@@ -84,8 +84,10 @@ rescale are out of scope. No `CslibFrontierResults/` entry is claimed.
 * `Cslib.Crypto.RLWE.CKKS.ckksScalar`: trivial noiseless-mask encryption of a constant real scalar.
 * `Cslib.Crypto.RLWE.CKKS.ckksLinCombRescale`: real-scalar linear combination of level-`ℓ + 1`
   ciphertexts followed by rescaling to level `ℓ`.
-* `Cslib.Crypto.RLWE.CKKS.ckksDropLevel`: drop a ciphertext by one level via scalar multiplication
-  by `1` and rescaling.
+* `Cslib.Crypto.RLWE.CKKS.ckksDropLevel`, `Cslib.Crypto.RLWE.CKKS.ckksDropLevels`,
+  `Cslib.Crypto.RLWE.CKKS.dropLevelsErr`: drop a ciphertext by one or `r` levels via scalar
+  multiplication by `1` and rescaling, with exposed multi-level error recurrence `dropLevelsErr`
+  parameterized by an explicit slot magnitude bound `M : ℝ`.
 
 ## Main results
 
@@ -97,8 +99,9 @@ rescale are out of scope. No `CslibFrontierResults/` entry is claimed.
   error bound discharging `y₀` in `CKKS.evalMod_realScalar_error_le` from `ckksChebBSGS`.
 * `Cslib.Crypto.RLWE.CKKS.ckksScalar_phase_and_error_le`,
   `Cslib.Crypto.RLWE.CKKS.ckksLinCombRescale_phase_and_error_le`,
-  `Cslib.Crypto.RLWE.CKKS.ckksDropLevel_phase_and_error_le`: phase identity and canonical-embedding
-  error bounds for `ckksScalar`, `ckksLinCombRescale`, and `ckksDropLevel`.
+  `Cslib.Crypto.RLWE.CKKS.ckksDropLevel_phase_and_error_le`,
+  `Cslib.Crypto.RLWE.CKKS.ckksDropLevels_phase_and_error_le`: phase identity and canonical-embedding
+  error bounds for `ckksScalar`, `ckksLinCombRescale`, `ckksDropLevel`, and `ckksDropLevels`.
 
 ## References
 
@@ -419,7 +422,7 @@ private lemma approxAt_linCombRescale {m N ℓ : ℕ} {P : LeveledParams m}
     ring]
   refine (norm_add_le _ _).trans ?_
   rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hr_nn]
-  unfold linCombErr rescaleNoise
+  unfold linCombErr rescaleNoise rescaleNoiseOfBound
   nlinarith [mul_le_mul_of_nonneg_left hinner hr_nn, hrs_emb j]
 
 private lemma approxAt_dropLevel {m ℓ : ℕ} {P : LeveledParams m} {s_key : Negacyclic ℤ (2 ^ m)}
@@ -491,6 +494,42 @@ theorem ckksDropLevel_phase_and_error_le {m ℓ : ℕ} (P : LeveledParams m)
       ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v' j - (P.Δ ℓ : ℂ) * (t j : ℂ)‖ ≤
         dropErr P ℓ M E :=
   approxAt_dropLevel hs hM ⟨v, hph, hE⟩
+
+/-- Drop `r` levels with `ckksDropLevel`, from level `ℓ + r` to level `ℓ`. -/
+noncomputable def ckksDropLevels {m : ℕ} (P : LeveledParams m) :
+    (r ℓ : ℕ) → Ciphertext (2 ^ m) (P.q (ℓ + r)) → Ciphertext (2 ^ m) (P.q ℓ)
+  | 0, _, ct => ct
+  | r + 1, ℓ, ct => ckksDropLevels P r ℓ (ckksDropLevel P (ℓ + r) ct)
+
+/-- Canonical-embedding `ℓ_∞` error bound after dropping `r` levels from input error `E`, for real
+slot values bounded in magnitude by `M`. -/
+@[expose] noncomputable def dropLevelsErr {m : ℕ} (P : LeveledParams m) (M : ℝ) : ℕ → ℕ → ℝ → ℝ
+  | 0, _, E => E
+  | r + 1, ℓ, E => dropLevelsErr P M r ℓ (dropErr P (ℓ + r) M E)
+
+/-- Phase and canonical-embedding error bound for `ckksDropLevels`: if `ct` has phase `v` with
+`‖σ(v) j - Δ_{ℓ + r} * t j‖ ≤ E` and (when `r ≠ 0`) `|s_key.coeffs i| ≤ P.secretBound` and
+`|t j| ≤ M`, then `ckksDropLevels P r ℓ ct` has a phase `v'` with
+`‖σ(v') j - Δ_ℓ * t j‖ ≤ dropLevelsErr P M r ℓ E`. -/
+theorem ckksDropLevels_phase_and_error_le {m : ℕ} (P : LeveledParams m)
+    {s_key : Negacyclic ℤ (2 ^ m)} (r ℓ : ℕ)
+    (hs : r ≠ 0 → ∀ i, |s_key.coeffs i| ≤ P.secretBound)
+    (ct : Ciphertext (2 ^ m) (P.q (ℓ + r))) (v : Negacyclic ℤ (2 ^ m))
+    (t : Fin (2 ^ m / 2) → ℝ) {M E : ℝ} (hM : r ≠ 0 → ∀ j, |t j| ≤ M)
+    (hph : ct.phase (castPoly (q := P.q (ℓ + r)) s_key) = castPoly (q := P.q (ℓ + r)) v)
+    (hE : ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v j - (P.Δ (ℓ + r) : ℂ) * (t j : ℂ)‖ ≤ E) :
+    ∃ v' : Negacyclic ℤ (2 ^ m),
+      (ckksDropLevels P r ℓ ct).phase (castPoly (q := P.q ℓ) s_key) = castPoly (q := P.q ℓ) v' ∧
+      ∀ j, ‖embedInt (pow_ne_zero m two_ne_zero) v' j - (P.Δ ℓ : ℂ) * (t j : ℂ)‖ ≤
+        dropLevelsErr P M r ℓ E := by
+  induction r generalizing E v with
+  | zero => exact ⟨v, hph, hE⟩
+  | succ r ih =>
+    have hs' := hs (Nat.succ_ne_zero r)
+    have hM' := hM (Nat.succ_ne_zero r)
+    obtain ⟨v₁, hp₁, he₁⟩ := ckksDropLevel_phase_and_error_le P hs' ct v t hM' hph hE
+    obtain ⟨v₂, hp₂, he₂⟩ := ih (fun _ => hs') _ v₁ (fun _ => hM') hp₁ he₁
+    exact ⟨v₂, hp₂, fun j => he₂ j⟩
 
 private lemma approxAt_babyTable {m : ℕ} {P : LeveledParams m} {s_key : Negacyclic ℤ (2 ^ m)}
     {rlk : (k : ℕ) → KeySwitchKey (2 ^ m) (P.q k) (P.ksLen k)}
@@ -856,12 +895,9 @@ private example :
   have hE_in : ∀ j : Fin (2 ^ 2 / 2),
       ‖embedInt (pow_ne_zero 2 two_ne_zero)
           (encode (m := 2) (by decide) (P.Δ 4) (fun i => (u i : ℂ)) + e_err) j -
-        (P.Δ 4 : ℂ) * (u j : ℂ)‖ ≤ 6 := fun j => by
-    rw [map_add, Pi.add_apply, add_sub_right_comm]
-    have h1 := norm_embedInt_encode_sub_le (m := 2) (by decide) (P.Δ_pos 4) (fun i => (u i : ℂ)) j
-    have h2 := norm_embedInt_le (pow_ne_zero 2 two_ne_zero) e_err (B := 1)
-      (fun i => by exact_mod_cast he i) j
-    exact (norm_add_le _ _).trans ((add_le_add h1 h2).trans (by norm_num))
+        (P.Δ 4 : ℂ) * (u j : ℂ)‖ ≤ 6 := fun j =>
+    (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 2) (by decide) (P.Δ 4) (B := 1)
+      (fun i => (u i : ℂ)) e_err (fun i => by exact_mod_cast he i) j).trans (by norm_num)
   have herr : E < 2 ^ 15 := by
     simp only [E, ckksChebBSGSErr, bsgsRecErr, linCombErr, babyTableErr, giantHeadErr, dropErr,
       mulRescaleErr, rescaleNoise, chebQuot, chebRem, P, witnessParams, c,
