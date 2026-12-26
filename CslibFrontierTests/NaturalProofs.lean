@@ -5,7 +5,6 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Generator
-import CslibFrontier.Computability.Circuit.Boolean.NaturalProof.Williams
 import Cslib.Crypto.Primitives.PRG.Basic
 
 /-! Truth-table languages on concrete words, a `P/poly`-natural property, a large property useful
@@ -308,14 +307,13 @@ example :
   rw [h0, Nat.mul_zero] at hle
   exact (Nat.two_pow_pos _).not_ge hle
 
-/-- In contrast to `¬ IsLarge` alone, the strengthened infinitely-often non-largeness conclusion of
-`not_isLarge_of_useful_PWithAdvice_log_of_generator` rules out `P/O(log N)`-constructivity of the
-parity-thinned `evenHard` property under a subexponentially secure PRG. -/
-example {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d c : ℕ}
+/-- In contrast to `¬ IsLarge` and `¬ IsNatural PPoly` alone, the infinitely-often largeness
+barrier `not_frequently_large_of_isUseful_PPoly_of_generator` rules out `P/poly`-constructivity of
+the parity-thinned `evenHard` property under a subexponentially secure PRG. -/
+example {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d : ℕ}
     (hsize : PolynomiallyBounded fun k => complexity interpretation ⇑(G k))
     (hG : PRG.IsSubexponentiallySecure G d) :
-    (truthTableLanguage evenHard : Set (List Bool)) ∉
-      Complexity.PWithAdvice (fun N => c * (Nat.log 2 N + 1)) := by
+    truthTableLanguage evenHard ∉ PPoly := by
   intro hcons
   have huseful : IsUseful PPoly evenHard :=
     isUseful_PPoly_setOf_lt_complexity.anti le_rfl fun n => by
@@ -323,8 +321,8 @@ example {G : ∀ k, PRG.Generator (BitString k) (BitString (2 * k))} {d c : ℕ}
       split_ifs
       · exact subset_rfl
       · exact Set.empty_subset _
-  have hnotIO := (not_isLarge_of_useful_PWithAdvice_log_of_generator hsize hG huseful hcons).1
-  refine hnotIO ⟨1, frequently_atTop.2 fun N => ⟨2 * max N 8, by omega, ?_⟩⟩
+  refine not_frequently_large_of_isUseful_PPoly_of_generator hsize hG huseful hcons
+    ⟨1, frequently_atTop.2 fun N => ⟨2 * max N 8, by omega, ?_⟩⟩
   rw [evenHard, ite_eq_left (by omega)]
   exact (two_pow_two_pow_le_two_mul_ncard_setOf_lt_complexity (by omega)).trans
     (Nat.mul_le_mul_right _ (by simpa only [one_mul] using Nat.le_self_pow (by omega) 2))
