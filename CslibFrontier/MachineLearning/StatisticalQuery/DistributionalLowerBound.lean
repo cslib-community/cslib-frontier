@@ -43,23 +43,31 @@ the adaptive randomized `1-MSTAT(L)` query-complexity lower bound
 
 * **Sources**: follows Feldman, Perkins, and Vempala [FeldmanPerkinsVempala2018], *On the
   Complexity of Random Satisfiability Problems with Planted Solutions* (SIAM J. Comput. 47(4),
-  1294-1338, 2018): Definition 2.3 introduces `MVSTAT(t, L)`, §7.1 introduces the discrimination
-  norm and distributional statistical dimension $\mathrm{SDN}$, Theorems 3.4(1) (p. 1307) and
-  7.6(1) (p. 1326) prove the `MVSTAT` lower bound, and Theorem 7.3 (p. 1325) proves the `1-MSTAT`
-  lower bound. The Lean theorems formalize independent finite-domain decision versions with explicit
-  constants credited to [FeldmanPerkinsVempala2018] rather than the asymptotic source statements.
+  1294-1338, 2018): Definition 2.3 (p. 1304) introduces `MVSTAT(L, t)` for positive integers `t`
+  and `L` with query cost equal to the number of subsets in the query, Section 3.3 introduces the
+  discrimination norm and Definition 3.3 (pp. 1306-1307) defines the distributional statistical
+  dimension $\mathrm{SDN}$ (applied in Section 7.1), Theorems 3.4(1) (p. 1307) and 7.6(1)
+  (p. 1326) impose `L ≥ 2` and prove the call-count `MVSTAT` lower bound, and Theorem 7.3
+  (p. 1325) proves the `1-MSTAT` lower bound. The Lean theorems formalize independent
+  finite-domain decision versions with explicit constants credited to [FeldmanPerkinsVempala2018]
+  rather than the asymptotic source statements.
 * **Model comparisons and oracle quantification**:
-  - `mvstat_query_lower_bound_of_statDim` (re-exported from `Distributional.MVStat`) uses a finite
-    domain `[Fintype X]`, real-valued sample budget `t : ℝ` (`⊤` tolerance for `t ≤ 0`) and
-    `1 ≤ L` rather than Definition 2.3's integer `t` and `L ≥ 2`, and counts external oracle calls
-    via `ProbOracleComp.IsQueryBounded q` (matching the call-count lower bounds in Theorems 3.4(1)
-    and 7.6(1), whereas Definition 2.3 defines query cost as the subset count `|𝒮|` per query
-    `(h, 𝒮)`).
+  - `MVStatValid` takes a real-valued sample budget `t : ℝ` (`⊤` tolerance for `t ≤ 0`) and
+    agrees with Definition 2.3's positive-budget variance tolerance, written `MVSTAT(t, L)`. The
+    re-exported bound `mvstat_query_lower_bound_of_statDim` (`Distributional.MVStat`) uses a
+    finite domain `[Fintype X]`, allows `1 ≤ L` rather than the `L ≥ 2` hypothesis of Theorems
+    3.4(1) and 7.6(1), and counts external oracle calls via `ProbOracleComp.IsQueryBounded q`
+    (matching the call-count lower bounds in Theorems 3.4(1) and 7.6(1), whereas Definition 2.3
+    charges each query by the number of subsets in the query).
   - Algorithms are `MVStatAlgorithm X L` (`ProbOracleComp (MVStatSpec X L) Bool`) with adaptive
     private finite-uniform coins (`unifFin`) rather than continuous or countably-infinite private
-    randomness, evaluated for per-input success probability at least `2 / 3` universally over all
-    fixed valid deterministic `MVSTAT(t, L)` answer functions `O` (`IsValidMVStatOracle`), whereas
-    Theorem 3.4 also gives a balanced hard-input guarantee.
+    randomness; compared with finitely supported `PMF Ω` mixtures of deterministic decision trees
+    (whose finite `PMF Ω` permitted arbitrary real weights), the finite-uniform evaluator yields
+    rational acceptance for each fixed oracle while reply-dependent draws establish an
+    expressiveness gain in a different direction across varying valid oracles. Evaluation requires
+    per-input success probability at least `2 / 3` universally over all fixed valid deterministic
+    `MVSTAT(t, L)` answer functions `O` (`IsValidMVStatOracle`), whereas Theorem 3.4 also gives a
+    balanced hard-input guarantee.
   - `oneMStat_query_lower_bound_of_statDim` evaluates finitely supported mixtures of deterministic
     `1-MSTAT` decision trees via `DetOneMStatAlg.acceptProb D`, where the sampling law on each query
     is determined directly by the distribution `D` rather than quantifying over external answer

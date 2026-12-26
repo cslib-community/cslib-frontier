@@ -487,8 +487,10 @@ example :
     norm_num
 
 /-- Across valid `MVSTAT(4, 2)` oracles for `PMF.pure false`, `replyDependentMVStatAlg` realizes
-infinitely many distinct acceptance probabilities `1 / (m + 4)` (`m ≥ 4`), strictly separating
-`ProbOracleComp` from any finitely supported mixture of deterministic decision trees. -/
+infinitely many distinct rational acceptance probabilities `1 / (m + 4)` (`m ≥ 4`), whereas any
+fixed finitely supported `PMF` mixture of deterministic decision trees takes only finitely many
+values across all oracles (conversely, finite `PMF` mixtures permit arbitrary real weights while
+`ProbOracleComp` yields rational acceptance for each fixed oracle). -/
 example (m : ℕ) (hm : 4 ≤ m) :
     ∃ O, IsValidMVStatOracle 4 2 (PMF.pure false) O ∧
       acceptProbMVStat O replyDependentMVStatAlg = 1 / ((m : ℝ) + 4) := by
@@ -561,8 +563,7 @@ private lemma expect_complementUnif_sub {n : ℕ} [NeZero n] (hn : 2 ≤ n) (a :
   have hn1 : (n : ℝ) - 1 ≠ 0 := by linarith
   have hn0 : (n : ℝ) ≠ 0 := by linarith
   have hexpD : PMF.expect (PMF.uniformOfFintype (Fin n)) h = (∑ x : Fin n, h x) / (n : ℝ) := by
-    simp only [PMF.expect, uniformOfFintype_apply_toReal, Fintype.card_fin, inv_mul_eq_div,
-      ← sum_div]
+    rw [PMF.expect_uniformOfFintype, Fintype.expect_eq_sum_div_card, Fintype.card_fin]
   have hexpA : PMF.expect (complementUnif hn a) h =
       ((∑ x : Fin n, h x) - h a) / ((n : ℝ) - 1) := by
     simp only [PMF.expect, complementUnif_apply_toReal]
@@ -593,24 +594,15 @@ private lemma discNorm_complementUnif_le {n : ℕ} [NeZero n] [DecidableEq (PMF 
   intro h hh
   let D := PMF.uniformOfFintype (Fin n)
   set μ := PMF.expect D h
-  have hsq_sum : ∑ x : Fin n, h x ^ 2 = (n : ℝ) := by
-    have h1 : PMF.expect D (fun x => h x ^ 2) = 1 := (PMF.l2Norm_eq_one_iff D h).mp hh
-    simp only [PMF.expect, D, uniformOfFintype_apply_toReal, Fintype.card_fin, inv_mul_eq_div,
-      ← sum_div] at h1
-    exact (div_eq_one_iff_eq hnpos.ne').mp h1
-  have hsum_h : ∑ x : Fin n, h x = (n : ℝ) * μ := by
-    have h1 : μ = (∑ x : Fin n, h x) / (n : ℝ) := by
-      simp only [μ, PMF.expect, D, uniformOfFintype_apply_toReal, Fintype.card_fin, inv_mul_eq_div,
-        ← sum_div]
-    rw [h1, mul_div_cancel₀ _ hnpos.ne']
   have hvar_sum : ∑ x : Fin n, (μ - h x) ^ 2 ≤ (n : ℝ) := by
-    have hexp : ∑ x : Fin n, (μ - h x) ^ 2 =
-        (n : ℝ) * μ ^ 2 - 2 * μ * (∑ x : Fin n, h x) + ∑ x : Fin n, h x ^ 2 := by
-      simp_rw [sub_sq]
-      rw [sum_add_distrib, sum_sub_distrib, sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul,
-        ← mul_sum]
-    rw [hexp, hsum_h, hsq_sum]
-    nlinarith [sq_nonneg μ]
+    rw [← div_le_one hnpos]
+    have hvar_eq : (∑ x : Fin n, (μ - h x) ^ 2) / (n : ℝ) = PMF.variance D h := by
+      simp_rw [μ, D, PMF.variance_uniformOfFintype, PMF.expect_uniformOfFintype,
+        Fintype.expect_eq_sum_div_card, Fintype.card_fin]
+      congr 1
+      exact sum_congr rfl fun x _ => sub_sq_comm _ _
+    exact hvar_eq.trans_le <|
+      (PMF.variance_le_expect_sq D h).trans_eq ((PMF.l2Norm_eq_one_iff D h).mp hh)
   let A : Finset (Fin n) := univ.filter fun a => complementUnif hn a ∈ S
   have hSA : A.image (complementUnif hn) = S := by
     ext P

@@ -30,14 +30,22 @@ randomized adaptive `q`-query `MVSTAT(1 / (12 κ² L), L)` algorithm distinguish
   parameters may depend on prior oracle responses, subject to a structural call budget
   `ProbOracleComp.IsQueryBounded q` (at most `q` external oracle calls on every path; private
   draws are uncharged). Continuous or countably-infinite private randomness outside finite-uniform
-  draws is not modeled by `ProbOracleComp`.
-* **Oracle quantification and paper conventions**: `mvstat_query_lower_bound_of_statDim` works on a
-  finite domain `[Fintype X]` with real sample budget `t : ℝ` (`⊤` tolerance for `t ≤ 0`) and
-  `1 ≤ L`, counts oracle calls via `IsQueryBounded q` (matching the call-count lower bounds in
-  Theorems 3.4(1) and 7.6(1), whereas Definition 2.3 uses integer `t`, `L ≥ 2`, and subset-count
-  query cost `|𝒮|`), and quantifies universally over all valid deterministic `MVSTAT(t, L)` answer
-  functions `O` (`IsValidMVStatOracle`) with per-input success probability at least `2 / 3`
-  (Theorem 3.4 also gives a balanced hard-input guarantee).
+  draws is not modeled by `ProbOracleComp`; compared with finitely supported `PMF Ω` mixtures of
+  deterministic decision trees, `PMF Ω` permitted arbitrary real weights whereas the
+  finite-uniform evaluator yields rational acceptance for each fixed oracle, while reply-dependent
+  `unifFin` draws establish an expressiveness gain in a different direction across varying valid
+  oracles.
+* **Oracle quantification and paper conventions**: in [FeldmanPerkinsVempala2018], Definition 2.3
+  (p. 1304) defines `MVSTAT(L, t)` for positive integers `t` and `L` with query cost equal to the
+  number of subsets in the query, whereas Theorems 3.4(1) (p. 1307) and 7.6(1) (p. 1326) impose
+  `L ≥ 2` and count oracle calls; Section 3.3 introduces the discrimination norm and
+  Definition 3.3 (pp. 1306-1307) defines `SDN`, which Section 7.1 applies. Here `MVStatValid`
+  takes real `t : ℝ` (`⊤` tolerance for `t ≤ 0`) and agrees with the positive-budget variance
+  tolerance, written `MVSTAT(t, L)`. The bound `mvstat_query_lower_bound_of_statDim` works on a
+  finite domain `[Fintype X]` with `1 ≤ L`, counts calls via `IsQueryBounded q`, and quantifies
+  universally over all valid deterministic `MVSTAT(t, L)` answer functions `O`
+  (`IsValidMVStatOracle`) with per-input success probability at least `2 / 3` (Theorem 3.4 also
+  gives a balanced hard-input guarantee).
 
 ## Main definitions
 
