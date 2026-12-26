@@ -34,6 +34,7 @@ place of the retention cutoff.
 
 ## Main results
 
+* `le_groupFrame`: a frame of at most the places of a budget is within its frame.
 * `GroupInputsAt.stepAt`: the inputs of the step at these constants from the procedure inputs.
 * `updatedEntryProc_of_inputs`: the updated entry procedure (`UpdatedEntryProc`) at these
   constants from the procedure inputs of every group.
@@ -70,6 +71,11 @@ the previous group. -/
 
 /-- The frame width of the budget `M` with the base place `J`. -/
 @[expose] def groupFrame (J M : ℕ) : ℕ := (J + groupPlaceFactor * (2 * (M + 1))) / 4 + 24
+
+/-- A frame of a quarter of at most the places of a budget, plus `24`, is within its frame. -/
+theorem le_groupFrame {J J' M : ℕ} (h : J' ≤ J + groupPlaceFactor * (2 * (M + 1))) :
+    J' / 4 + 24 ≤ groupFrame J M :=
+  Nat.add_le_add_right (Nat.div_le_div_right h) _
 
 /-- The need of the threshold leaves beyond its value at zero. -/
 private theorem cutoffLeafNeed_le (D s b P : ℕ) :
@@ -194,7 +200,7 @@ theorem GroupInputsAt.stepAt {X : GroupProcs} {F : GroupFront} {S : Spec}
     unfold retentionPlace
     omega
   have hB : (J + groupPlaceFactor * (2 * dyadicSlack (groups M) j)) / 4 + 24 ≤ groupFrame J M :=
-    Nat.add_le_add_right (Nat.div_le_div_right (by omega)) _
+    le_groupFrame (by omega)
   have hβ : groupShare s nR nS + 19 * D + groupConst D s (c + 4 + margin + 2) ηBits nI nr ≤
       groupMargin D s (c + 4 + margin + 2) ηBits nI nR nS nr := le_rfl
   refine ⟨h, by omega, hB, hWB,

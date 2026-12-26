@@ -9,8 +9,8 @@ module
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.RetentionDigits
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomCutoffs
-import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyNumExpr
-import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
+public import CslibFrontier.Computability.LogSpaceDerandomization.HierarchyNumExpr
+public import CslibFrontier.Foundations.Analysis.SignedDigitStream.NumFunctions
 
 /-!
 # Outputs from the final clamped row
@@ -39,6 +39,9 @@ signals and this rank in the same fixed dyadic unit.
 * `HierarchyParams.H4RankEnvironment.plain_unitRowExpr`: these three rows have no reciprocal.
 * `HierarchyParams.H4RankEnvironment.rowDecoderExpr_value`: the general row decoder represents
   the estimator's entry output in the output unit.
+* `HierarchyParams.H4RankEnvironment.rowDecoderExpr_eq_bind`,
+  `HierarchyParams.H4RankEnvironment.rowDecoderDen_spec`: the row decoder is a product with the
+  reciprocal of its denominator, which lies in `[1/2, 1]`.
 * `HierarchyParams.H4RankEnvironment.correctionEntryExpr_spec`: the correction cutoff fits in
   half the output unit.
 -/
@@ -170,12 +173,42 @@ theorem plain_unitRowExpr (s : ℕ) (kind : UnitRowOutput) :
   · exact ⟨NumExpr.plain_switch _ _ _ hf, hρ⟩
   · exact ⟨NumExpr.plain_switch _ _ _ hf, NumExpr.plain_coSwitch _ _ _ hr⟩
 
+/-- The denominator of the row decoder: the clipped second signal, at least `1 / 2`. -/
+@[expose] def rowDecoderDen (s ζBits : ℕ) : NumExpr RowOutputInput :=
+  .maximum (.const 1 2) (.clip 0 (2 ^ (s + ζBits)) (.leaf .second))
+
 /-- The arithmetic expression for the general entry decoder. The supplied entry expression
 represents the entry cutoff divided by the eventual output unit. -/
 def rowDecoderExpr (s ζBits : ℕ) (entry : NumExpr RowOutputInput) : NumExpr RowOutputInput :=
-  let den : NumExpr RowOutputInput := .maximum (.const 1 2)
-    (.clip 0 (2 ^ (s + ζBits)) (.leaf .second))
-  .scale 64 (.mul (.mul entry (exprρ s (.leaf .rank))) (.recip den))
+  .scale 64 (.mul (.mul entry (exprρ s (.leaf .rank))) (.recip (rowDecoderDen s ζBits)))
+
+/-- The two factors of the row decoder: the entry times the row gate (`false`), and the
+reciprocal of the denominator (`true`). -/
+@[expose] def rowDecoderLeaf (s ζBits : ℕ) (entry : NumExpr RowOutputInput) :
+    Bool → NumExpr RowOutputInput
+  | true => .recip (rowDecoderDen s ζBits)
+  | false => .mul entry (exprρ s (.leaf .rank))
+
+/-- **The row decoder as a substitution** of its two factors (`rowDecoderLeaf`) into the product
+with `64` of two leaves. -/
+theorem rowDecoderExpr_eq_bind (s ζBits : ℕ) (entry : NumExpr RowOutputInput) :
+    rowDecoderExpr s ζBits entry = (NumExpr.scale 64 (.mul (.leaf false) (.leaf true))).bind
+      (rowDecoderLeaf s ζBits entry) := by
+  rw [NumExpr.bind_scale]
+  rfl
+
+/-- The denominator of the row decoder is normalized and is the clipped second signal. -/
+theorem rowDecoderDen_spec (s ζBits : ℕ) {a : RowOutputInput → ℝ} (hv : |a .second| ≤ 1) :
+    (rowDecoderDen s ζBits).Valid a ∧
+      (rowDecoderDen s ζBits).eval a = clip (2 ^ (s + ζBits) * a .second) := by
+  let y : NumExpr RowOutputInput := .leaf .second
+  have hy : y.Valid a := hv
+  have hpow : (1 : ℚ) ≤ 2 ^ (s + ζBits) := one_le_pow₀ (by norm_num)
+  refine ⟨⟨⟨by decide, by decide⟩, NumExpr.valid_clip hy (by norm_num) (by linarith)⟩, ?_⟩
+  change max _ ((NumExpr.clip 0 (2 ^ (s + ζBits)) y).eval a) = _
+  rw [NumExpr.eval_clip (by positivity)]
+  simp only [NumExpr.eval, Nat.cast_one, Nat.cast_ofNat, Rat.cast_pow, Rat.cast_ofNat,
+    Rat.cast_zero, sub_zero, ← max_assoc, max_eq_left (by norm_num : (0 : ℝ) ≤ 1 / 2), clip, y]
 
 /-- If the supplied entry expression fits in half the output unit, the decoder is normalized
 and applies the row gate and the clipped denominator. -/
@@ -186,17 +219,9 @@ theorem rowDecoderExpr_spec (s ζBits : ℕ) {entry : NumExpr RowOutputInput}
       (rowDecoderExpr s ζBits entry).eval a =
         entry.eval a * concreteParams.ρ (2 ^ s * a .rank) /
           clip (2 ^ (s + ζBits) * a .second) := by
-  let y : NumExpr RowOutputInput := .leaf .second
-  let den : NumExpr RowOutputInput := .maximum (.const 1 2) (.clip 0 (2 ^ (s + ζBits)) y)
-  have hy : y.Valid a := hv
-  have hpow : (1 : ℚ) ≤ 2 ^ (s + ζBits) := one_le_pow₀ (by norm_num)
-  have hdenValid : den.Valid a :=
-    ⟨⟨by decide, by decide⟩, NumExpr.valid_clip hy (by norm_num) (by linarith)⟩
-  have hden : den.eval a = clip (2 ^ (s + ζBits) * a .second) := by
-    change max _ ((NumExpr.clip 0 (2 ^ (s + ζBits)) y).eval a) = _
-    rw [NumExpr.eval_clip (by positivity)]
-    simp only [NumExpr.eval, Nat.cast_one, Nat.cast_ofNat, Rat.cast_pow, Rat.cast_ofNat,
-      Rat.cast_zero, sub_zero, ← max_assoc, max_eq_left (by norm_num : (0 : ℝ) ≤ 1 / 2), clip, y]
+  let den := rowDecoderDen s ζBits
+  obtain ⟨hdenValid, hden⟩ : den.Valid a ∧ den.eval a = clip (2 ^ (s + ζBits) * a .second) :=
+    rowDecoderDen_spec s ζBits hv
   obtain ⟨hgate, hgateVal⟩ := exprρ_spec s (show (NumExpr.leaf RowOutputInput.rank).Valid a from hr)
   have hd := clip_bounds (2 ^ (s + ζBits) * a .second)
   have hrec : den.eval a ∈ Set.Icc (1 / 4 : ℝ) 1 := hden ▸ ⟨by linarith [hd.1], hd.2⟩
