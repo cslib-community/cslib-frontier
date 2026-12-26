@@ -48,8 +48,9 @@ prime-order `ZMod q`-module `G`, directly aligned with `CslibFrontier.Crypto.Pro
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.processCommitGroup`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.processCommitRfc`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.processCommitWire`: Dragonfly Commit construction
-  `scalar = rand + mask`, `element = -(mask • PWE)`, group- and wire-level `1 < scalar < q`
-  validation, reflection/validity guards, and shared-secret recovery
+  `scalar = rand + mask`, `element = -(mask • PWE)`, group-level (`processCommitRfc`) and
+  wire-level (`processCommitWire`) `1 < scalar < q` validation alongside `processCommitGroup`
+  reflection/non-identity/nonzero-`K` guards, and shared-secret recovery
   `K = rand • (peer.element + peer.scalar • PWE)` (RFC 7664 §3.3).
 * `Cslib.Crypto.Protocols.PAKE.WPA3SAE.commitFullLaw`,
   `Cslib.Crypto.Protocols.PAKE.WPA3SAE.passiveCommitFullLaw`,
@@ -405,8 +406,8 @@ theorem commitRfc_element_ne_zero [Fact q.Prime] {pwe : G} (hpwe : pwe ≠ 0)
   exact hpwe h0
 
 /-- Every RFC 7664 §3.3 valid commit over a nonzero `pwe` has nonzero unmasked share
-`element + scalar • pwe = rand • pwe ≠ 0`, preventing the `rand = 0` passive offline dictionary
-test `element + scalar • pwe = 0`. -/
+`element + scalar • pwe = rand • pwe ≠ 0`, eliminating the `rand = 0` zero-unmasked-share
+degeneracy (which paired with `K = 0` confirm-tag detection would expose `pwe`). -/
 theorem commitRfc_recover_ne_zero [Fact q.Prime] {pwe : G} (hpwe : pwe ≠ 0)
     (sec : RfcCommitSecrets q) :
     (commitRfc pwe sec).element + (commitRfc pwe sec).scalar • pwe ≠ 0 := by
@@ -481,9 +482,10 @@ therefore produces the exact same derived shared secret `K` for every `ownRand`.
 /-- Validated group-level Dragonfly commit processing (RFC 7664 §3.3): aborts with `none` on
 reflection (`peer = commit pwe ownSec`), invalid peer scalar/element (`scalar = 0 ∨ element = 0`),
 or neutral shared secret `K = 0`; otherwise returns `some K`. (Note: RFC 7664 §3.3 additionally
-requires `1 < scalar < q`, i.e., `scalar ≠ 1` and unreduced wire range `< q`; this group-level
-guard checks `scalar ≠ 0` while `processCommitWire` enforces the full wire-level `1 < scalar < q`
-check.) -/
+requires `1 < scalar < q`, excluding `scalar = 1` and unreduced values `≥ q`; this relaxed
+unit-secret guard checks `scalar ≠ 0`, whereas `processCommitRfc` adds group-level
+`1 < peer.scalar.val ∧ peer.scalar.val < q` validation matching `commit` / `commitRfc`, and
+`processCommitWire` enforces the wire-level `1 < peer.scalar ∧ peer.scalar < q` check.) -/
 def processCommitGroup [DecidableEq G] (pwe : G) (ownSec : CommitSecrets q)
     (peer : CommitMsg q G) : Option G :=
   if peer = commit pwe ownSec ∨ peer.scalar = 0 ∨ peer.element = 0 then
@@ -582,13 +584,14 @@ theorem processCommitWire_commitRfc_eq_some [Fact q.Prime] [DecidableEq G]
   processCommitWire_honest_eq_some p pwe secA.toCommitSecrets secB.toCommitSecrets hpwe hne
     secB.scalar_val_gt_one
 
-/-- Validated group-level RFC 7664 §3.3 commit processing: enforces `1 < peer.scalar.val`
-(excluding both `0` and `1` in `ZMod q`, matching `processCommitWire` on canonical scalars) and
-delegates to `processCommitGroup` (rejecting reflection, identity elements `0`, and neutral shared
-secrets `K = 0`). -/
+/-- Validated group-level RFC 7664 §3.3 commit processing: enforces
+`1 < peer.scalar.val ∧ peer.scalar.val < q` (excluding `0` and `1` in `ZMod q` and rejecting all
+commits at degenerate `q = 0`, matching `processCommitWire` on canonical scalars for every `q : ℕ`)
+and delegates to `processCommitGroup` (rejecting reflection, identity elements `0`, and neutral
+shared secrets `K = 0`). -/
 def processCommitRfc [DecidableEq G] (pwe : G) (ownSec : CommitSecrets q)
     (peer : CommitMsg q G) : Option G :=
-  if 1 < peer.scalar.val then processCommitGroup pwe ownSec peer else none
+  if 1 < peer.scalar.val ∧ peer.scalar.val < q then processCommitGroup pwe ownSec peer else none
 
 /-- RFC 7664 §3.3 reflection check on `processCommitRfc`: echoing a party's own commit aborts. -/
 @[simp] theorem processCommitRfc_reflection_none [DecidableEq G]
@@ -607,15 +610,7 @@ def processCommitRfc [DecidableEq G] (pwe : G) (ownSec : CommitSecrets q)
 @[simp] theorem processCommitRfc_one_scalar [DecidableEq G]
     (pwe : G) (ownSec : CommitSecrets q) (elem : G) :
     processCommitRfc pwe ownSec ⟨1, elem⟩ = none := by
-  have hle : (1 : ZMod q).val ≤ 1 := by
-    cases q with
-    | zero => decide
-    | succ n =>
-      cases n with
-      | zero => decide
-      | succ m =>
-        have : NeZero (m + 1 + 1) := ⟨by omega⟩
-        rw [ZMod.val_one'' (by omega)]
+  have hle : (1 : ZMod q).val ≤ 1 := (ZMod.val_one_eq_one_mod q).trans_le (Nat.mod_le 1 q)
   simp [processCommitRfc, show ¬(1 < (1 : ZMod q).val) by omega]
 
 /-- A peer commit with identity element `0` always aborts under `processCommitRfc`. -/
@@ -625,45 +620,53 @@ def processCommitRfc [DecidableEq G] (pwe : G) (ownSec : CommitSecrets q)
   simp [processCommitRfc]
 
 /-- Exact characterization of `processCommitRfc = some k`: the peer commit satisfies
-`1 < peer.scalar.val`, is accepted by `processCommitGroup`, is non-reflected and non-identity, and
-yields a nonzero shared group element `k = deriveSharedGroup pwe ownSec.rand peer`. -/
+`1 < peer.scalar.val` and `peer.scalar.val < q`, is non-reflected and non-identity, and yields a
+nonzero shared group element `k = deriveSharedGroup pwe ownSec.rand peer`. -/
 theorem processCommitRfc_eq_some_iff [DecidableEq G] (pwe : G)
     (ownSec : CommitSecrets q) (peer : CommitMsg q G) (k : G) :
     processCommitRfc pwe ownSec peer = some k ↔
-      1 < peer.scalar.val ∧ processCommitGroup pwe ownSec peer = some k ∧
+      1 < peer.scalar.val ∧ peer.scalar.val < q ∧
         peer ≠ commit pwe ownSec ∧ peer.element ≠ 0 ∧
         deriveSharedGroup pwe ownSec.rand peer = k ∧ k ≠ 0 := by
   unfold processCommitRfc
-  by_cases h1 : 1 < peer.scalar.val
-  · rw [ite_eq_left h1]
+  by_cases hrange : 1 < peer.scalar.val ∧ peer.scalar.val < q
+  · rw [ite_eq_left hrange]
+    have hs0 : peer.scalar ≠ 0 := fun hs => by
+      rw [hs, ZMod.val_zero] at hrange
+      omega
     unfold processCommitGroup
     by_cases href : peer = commit pwe ownSec ∨ peer.scalar = 0 ∨ peer.element = 0
     · rw [ite_eq_left href]
-      rcases href with h | h | h <;> simp [h]
+      rcases href with h | h | h
+      · simp [h]
+      · exact absurd h hs0
+      · simp [h]
     · rw [ite_eq_right href]
       push Not at href
       rcases href with ⟨hne, _, helem⟩
       by_cases hk0 : deriveSharedGroup pwe ownSec.rand peer = 0
-      · simp [hk0, h1]
-      · simp only [hk0, ↓reduceIte, Option.some.injEq, h1, hne, helem, ne_eq, not_false_eq_true,
-          true_and]
-        exact ⟨fun h => ⟨h, h, h ▸ hk0⟩, fun h => h.1⟩
-  · rw [ite_eq_right h1]
-    simp [h1]
+      · simp only [hk0, ↓reduceIte, reduceCtorEq, false_iff]
+        rintro ⟨_, _, _, _, rfl, hne0⟩
+        exact hne0 rfl
+      · simp only [hk0, ↓reduceIte, Option.some.injEq, hrange.1, hrange.2, hne, helem, ne_eq,
+          not_false_eq_true, true_and]
+        exact ⟨fun h => ⟨h, h ▸ hk0⟩, fun h => h.1⟩
+  · rw [ite_eq_right hrange]
+    exact ⟨by simp, fun ⟨h1, hlt, _⟩ => absurd ⟨h1, hlt⟩ hrange⟩
 
 /-- Every commit accepted by `processCommitRfc` is also accepted by `processCommitWire` on its
-canonical wire encoding. -/
-theorem processCommitWire_of_processCommitRfc_eq_some [NeZero q] [DecidableEq G]
+canonical wire encoding (for every `q : ℕ`, since `peer.scalar.val < q` excludes `q = 0`). -/
+theorem processCommitWire_of_processCommitRfc_eq_some [DecidableEq G]
     (p : DragonflyParams q G) (pwe : G) (ownSec : CommitSecrets q)
     {peer : CommitMsg q G} {k : G}
     (h : processCommitRfc pwe ownSec peer = some k) :
     processCommitWire p pwe ownSec ⟨peer.scalar.val, p.encode peer.element⟩ =
       some (p.encodeShared k) := by
-  obtain ⟨h1, hgrp, _⟩ := (processCommitRfc_eq_some_iff pwe ownSec peer k).mp h
-  have hlt : peer.scalar.val < q := ZMod.val_lt _
-  simp only [processCommitWire, h1, hlt, and_self, ↓reduceIte, p.decode_encode,
-    ZMod.natCast_zmod_val]
-  rw [show (⟨peer.scalar, peer.element⟩ : CommitMsg q G) = peer from rfl, hgrp]
+  unfold processCommitRfc at h
+  split_ifs at h with hrange
+  have : NeZero q := ⟨by omega⟩
+  simp only [processCommitWire, hrange, p.decode_encode, ZMod.natCast_zmod_val]
+  rw [show (⟨peer.scalar, peer.element⟩ : CommitMsg q G) = peer from rfl, h]
   rfl
 
 /-- Honest `processCommitRfc` acceptance for distinct RFC 7664 §3.3 secret pairs over any nonzero
@@ -673,13 +676,14 @@ theorem processCommitRfc_commitRfc_eq_some [Fact q.Prime] [DecidableEq G]
     processCommitRfc pwe secA.toCommitSecrets (commitRfc pwe secB) =
       some ((secA.rand * secB.rand) • pwe) := by
   have h1 : 1 < (commitRfc pwe secB).scalar.val := secB.scalar_val_gt_one
+  have hlt : (commitRfc pwe secB).scalar.val < q := ZMod.val_lt _
   have hsca0 : (commit pwe secB.toCommitSecrets).scalar ≠ 0 := fun h => by
     change (commitRfc pwe secB).scalar = 0 at h
     rw [h, ZMod.val_zero] at h1
     omega
   have hmsgNe : commit pwe secB.toCommitSecrets ≠ commit pwe secA.toCommitSecrets :=
     fun h => hne (commitRfc_injective hpwe h)
-  rw [processCommitRfc, ite_eq_left h1, commitRfc_eq_commit]
+  rw [processCommitRfc, ite_eq_left ⟨h1, hlt⟩, commitRfc_eq_commit]
   exact processCommitGroup_honest_eq_some pwe secA.toCommitSecrets secB.toCommitSecrets
     hpwe hmsgNe hsca0
 
@@ -776,10 +780,9 @@ theorem two_le_card_rfcCommitSecrets [NeZero q] (hq : 5 ≤ q) :
     ⟨fun h => Nat.ne_of_gt (Nat.zero_lt_one.trans hx)
         (by simpa only [ZMod.val_zero] using congrArg ZMod.val h),
      fun h => Nat.ne_of_gt hx (by simpa only [h1val] using congrArg ZMod.val h)⟩
-  have h2gt : 1 < (2 : ZMod q).val := by
-    have h2val : (2 : ZMod q).val = 2 := by
-      simpa only [Nat.cast_ofNat] using ZMod.val_natCast_of_lt (a := 2) (n := q) (by omega)
-    omega
+  have h2val : (2 : ZMod q).val = 2 := by
+    simpa only [Nat.cast_ofNat] using ZMod.val_natCast_of_lt (a := 2) (n := q) (by omega)
+  have h2gt : 1 < (2 : ZMod q).val := by omega
   have h4gt : 1 < ((2 : ZMod q) + 2).val := by
     have h4val : ((2 : ZMod q) + 2).val = 4 := by
       rw [show (2 : ZMod q) + 2 = ((4 : ℕ) : ZMod q) by norm_num]
@@ -804,8 +807,6 @@ theorem two_le_card_rfcCommitSecrets [NeZero q] (hq : 5 ≤ q) :
     ⟨c, c, (hok c hcgt).1, (hok c hcgt).2, (hok c hcgt).1, (hok c hcgt).2,
       (hok _ hccgt).1, (hok _ hccgt).2⟩
   have hsne : s₁ ≠ s₂ := fun h => by
-    have h2val : (2 : ZMod q).val = 2 := by
-      simpa only [Nat.cast_ofNat] using ZMod.val_natCast_of_lt (a := 2) (n := q) (by omega)
     have heq := congrArg (fun s => s.rand.val) h
     dsimp only [s₁, s₂] at heq
     omega
@@ -824,31 +825,13 @@ theorem uniformOfFintype_rfcCommitSecrets_map [NeZero q] (hq : 5 ≤ q) (pwe : G
         (commitRfc pwe) =
       commitRfcLaw q hq pwe := by
   have := RfcCommitSecrets.nonempty q hq
+  have : Nonempty ↥(rfcCommitSecretSet q) := (rfcCommitSecretSet_nonempty q hq).to_subtype
   let e : RfcCommitSecrets q ≃ ↥(rfcCommitSecretSet q) :=
     RfcCommitSecrets.equivSubtype.trans
       (Equiv.subtypeEquivRight fun p => by simp [rfcCommitSecretSet])
-  have hcard : Fintype.card (RfcCommitSecrets q) = (rfcCommitSecretSet q).card :=
-    (Fintype.card_congr e).trans (Fintype.card_coe (rfcCommitSecretSet q))
-  have hpair : (PMF.uniformOfFintype (RfcCommitSecrets q)).map (fun s => (s.rand, s.mask)) =
-      PMF.uniformOfFinset (rfcCommitSecretSet q) (rfcCommitSecretSet_nonempty q hq) := by
-    ext ⟨r, m⟩
-    rw [PMF.map_apply, PMF.uniformOfFinset_apply]
-    by_cases hmem : (r, m) ∈ rfcCommitSecretSet q
-    · have hv : IsRfcCommitSecrets r m := (Finset.mem_filter.mp hmem).2
-      rw [ite_eq_left hmem, tsum_eq_single ⟨r, m, hv⟩]
-      · simp [PMF.uniformOfFintype_apply, hcard]
-      · rintro ⟨r', m', _⟩ hne
-        have hne' : (r, m) ≠ (r', m') := fun h =>
-          hne (by obtain ⟨rfl, rfl⟩ := Prod.mk.inj h; rfl)
-        simp [hne']
-    · rw [ite_eq_right hmem]
-      refine tsum_eq_zero_iff.mpr fun s => ?_
-      have hs : (s.rand, s.mask) ∈ rfcCommitSecretSet q :=
-        Finset.mem_filter.mpr ⟨Finset.mem_univ _, s.valid⟩
-      have hne' : (r, m) ≠ (s.rand, s.mask) := fun h => hmem (h ▸ hs)
-      simp [hne']
-  rw [commitRfcLaw, ← hpair, PMF.map_comp]
-  rfl
+  rw [commitRfcLaw,
+    ← Cslib.Probability.PMF.uniformOfFintype_finset_map_val (rfcCommitSecretSet q)]
+  relabel_uniform e
 
 /-- Passive two-message Dragonfly commit transcript distribution under independent exact
 RFC 7664 §3.3 secret sampling (`5 ≤ q`). -/

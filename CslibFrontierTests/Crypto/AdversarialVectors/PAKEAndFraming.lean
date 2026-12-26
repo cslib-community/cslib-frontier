@@ -31,9 +31,11 @@ covering non-duplicated cases beyond `CPace/{Framing,Spec}.lean`, `RFC9497/WireF
   `encodePublicContext` concatenation-collision separation, `xorBytes` mismatched-length zip
   truncation, and `oquakeFinish` silent `fallbackKey` fallback on `decaps = none`.
 * WPA3 SAE small-prime RFC 7664 §3.3 secret-emptiness boundary (`q = 2, 3` empty vs. `q = 5` card
-  `4`), `processCommitRfc` rejection of `scalar ∈ {0, 1}`, identity elements, reflection, and
-  mismatching-password `K = 0` cancellation, and `wpa3SaeStagePAKE` elimination of password-free
-  `K = 0` session keys and `rand = 0` passive offline dictionary oracles.
+  `4`), `processCommitRfc` rejection of degenerate `q = 0` (`ZMod 0 = ℤ`), `scalar ∈ {0, 1}`,
+  identity elements, reflection, and mismatching-password `K = 0` cancellation, `wpa3SaeStagePAKE`
+  elimination of `K = 0` session keys and the `rand = 0` zero-unmasked-share degeneracy
+  (`element + scalar • pwe ≠ 0`), and `wpa3SaeRunSession` confirm-tag mismatch rejection
+  (`saeVerifyConfirm = false`).
 -/
 
 -- This test module exercises exported protocol-framing APIs and exports no test fixtures.
@@ -251,8 +253,6 @@ theorem pqpake_oquakeFinish_decapsNone_fallback :
 
 /-! ### WPA3 SAE RFC 7664 §3.3 commit-secret boundary, `processCommitRfc`, and `wpa3SaeStagePAKE` -/
 
-private instance : Fact (Nat.Prime 2) := ⟨by decide⟩
-private instance : Fact (Nat.Prime 3) := ⟨by decide⟩
 private instance : Fact (Nat.Prime 5) := ⟨by decide⟩
 
 /-- Minimal prime-order `ZMod 5` Dragonfly group mapping the leading password byte to `ZMod 5`. -/
@@ -267,8 +267,9 @@ private def toyDragonflyZ5 : DragonflyParams 5 (ZMod 5) where
   hashToPT _ pw _ := match pw with | b :: _ => (b.val : ZMod 5) | [] => 1
   deriveMacScalar _ := 1
 
-/-- Key schedule distinguishing nonzero shared secrets (`true`) from the neutral element `0`
-(`false`), with an injective 1-bit confirm tag sensitive to the shared secret and role tag. -/
+/-- Toy 1-bit key schedule setting `KCK` and `PMK` to the indicator `shared != [0]` (distinguishing
+nonzero encoded shared secrets from `[0]`) and computing a 1-bit confirm tag by XORing `kck i` with
+`decide (msg.length % 2 = 1)`. -/
 private def toySaeKs : SAEKeySchedule 1 1 1 1 where
   kdfSAE shared _ := (fun _ => shared != [(0 : Byte)], fun _ => shared != [(0 : Byte)])
   kdfSAEPK shared _ :=
@@ -292,16 +293,22 @@ theorem wpa3sae_rfcCommitSecrets_smallPrime_boundary :
     decide
 
 /-- `processCommitRfc` accepts distinct RFC 7664 §3.3 commits (agreeing with `processCommitWire`),
-rejects `scalar = 0`, `scalar = 1` (even when `processCommitGroup` returns `some`), `element = 0`,
-and reflection, and rejects mismatching-password commits whose derived shared element cancels to `0`
-(`pweSTA = 1`, `pweAP = 3`, `secB = (3, 4)`). -/
+rejects `q = 0` commits (`ZMod 0 = ℤ`, where `(2 : ZMod 0).val = 2 > 1` and `processCommitGroup`
+returns `some 5`), rejects `scalar = 0`, `scalar = 1` (even when `processCommitGroup` returns
+`some`), `element = 0`, and reflection, and rejects mismatching-password commits whose derived
+shared element cancels to `0` (`pweSTA = 1`, `pweAP = 3`, `secB = (3, 4)`). -/
 theorem wpa3sae_processCommitRfc_accepts_valid_and_rejects_degenerate :
     let secA : RfcCommitSecrets 5 := ⟨2, 2, by decide⟩
     let secB : RfcCommitSecrets 5 := ⟨3, 4, by decide⟩
     let msgB := commitRfc (1 : ZMod 5) secB
+    let sec0 : CommitSecrets 0 := ⟨1, 1⟩
+    let peer0 : CommitMsg 0 (ZMod 0) := ⟨2, 3⟩
     processCommitRfc (1 : ZMod 5) secA.toCommitSecrets msgB = some 1 ∧
       processCommitWire toyDragonflyZ5 (1 : ZMod 5) secA.toCommitSecrets
         ⟨msgB.scalar.val, toyDragonflyZ5.encode msgB.element⟩ = some [0x01] ∧
+      1 < peer0.scalar.val ∧
+      processCommitGroup (1 : ZMod 0) sec0 peer0 = some 5 ∧
+      processCommitRfc (1 : ZMod 0) sec0 peer0 = none ∧
       processCommitRfc (1 : ZMod 5) secA.toCommitSecrets (commit (1 : ZMod 5) secA.toCommitSecrets)
         = none ∧
       processCommitRfc (1 : ZMod 5) secA.toCommitSecrets ⟨0, 2⟩ = none ∧
@@ -310,17 +317,19 @@ theorem wpa3sae_processCommitRfc_accepts_valid_and_rejects_degenerate :
       processCommitRfc (1 : ZMod 5) secA.toCommitSecrets ⟨2, 0⟩ = none ∧
       commitRfc (3 : ZMod 5) secB ≠ commit (1 : ZMod 5) secA.toCommitSecrets ∧
       processCommitRfc (1 : ZMod 5) secA.toCommitSecrets (commitRfc (3 : ZMod 5) secB) = none := by
-  intro secA secB msgB
+  intro secA secB msgB sec0 peer0
   have hacc : processCommitRfc (1 : ZMod 5) secA.toCommitSecrets msgB = some 1 := by decide
   exact ⟨hacc, processCommitWire_of_processCommitRfc_eq_some toyDragonflyZ5 1 _ hacc,
+    by decide, by decide, by decide,
     processCommitRfc_reflection_none 1 _, processCommitRfc_zero_scalar 1 _ 2,
     processCommitRfc_one_scalar 1 _ 2, by decide, processCommitRfc_zero_element 1 _ 2,
     by decide, by decide⟩
 
 /-- On the `ZMod 5` H2E `.saev3` instance (`pw = [0x01]`), `wpa3SaeStagePAKE` satisfies
-`StagePAKE.Correct`, matches `passiveCommitRfcLaw`, never satisfies the `rand = 0` passive offline
-dictionary equation `element + scalar • pwe = 0`, never outputs the password-free `K = 0` key as an
-accepted `some pmk`, and aborts to `none` on every reflected commit pair. -/
+`StagePAKE.Correct`, matches `passiveCommitRfcLaw`, eliminates the `rand = 0` zero-unmasked-share
+degeneracy (`element + scalar • pwe ≠ 0`, which paired with `K = 0` confirm-tag detection would
+expose `pwe`), never outputs the `K = 0` key as an accepted `some pmk`, and aborts to `none` on
+every reflected commit pair. -/
 theorem wpa3sae_stagePAKE_zmod5_blocks_zeroRand_keyCollapse_and_dictOracle :
     let stage := wpa3SaeStagePAKE toyDragonflyZ5 toySaeKs .saev3 .hashToElement (by decide)
       [0x53] [] [0x01] [0x02]
@@ -350,7 +359,7 @@ theorem wpa3sae_stagePAKE_zmod5_blocks_zeroRand_keyCollapse_and_dictOracle :
     .hashToElement (by decide) [0x53] [] [0x01] [0x02] pw pw hmem
   obtain ⟨helemA, hrecA⟩ := hA hpwe
   refine ⟨hscaA, helemA, hrecA, fun hzero => ?_, fun href => ?_⟩
-  · obtain ⟨_, _, trFull, kSTA, _, _, _, hkSTA, _, _, _, _, hc, _⟩ :=
+  · obtain ⟨_, _, trFull, kSTA, _, _, _, _, _, _, hkSTA, _, _, _, _, _, _, _, hc, _⟩ :=
       wpa3SaeStagePAKE_accepted_sound toyDragonflyZ5 toySaeKs .saev3 .hashToElement (by decide)
         [0x53] [] [0x01] [0x02] pw pw hmem (Or.inl hzero)
     have hpmk := (hc hzero).1
@@ -365,7 +374,7 @@ theorem wpa3sae_stagePAKE_zmod5_blocks_zeroRand_keyCollapse_and_dictOracle :
       cases hck : out.clientKey with
       | none => rfl
       | some pmk =>
-        obtain ⟨_, _, trFull, _, _, htr, hne, _⟩ :=
+        obtain ⟨_, _, trFull, _, _, _, htr, _, _, hne, _⟩ :=
           wpa3SaeStagePAKE_accepted_sound toyDragonflyZ5 toySaeKs .saev3 .hashToElement (by decide)
             [0x53] [] [0x01] [0x02] pw pw hmem (Or.inl hck)
         cases hca : out.clientTranscript.staConfirm with
@@ -381,11 +390,11 @@ theorem wpa3sae_stagePAKE_zmod5_blocks_zeroRand_keyCollapse_and_dictOracle :
       (by decide) [0x53] [] [0x01] [0x02] pw out hmem).2
     exact ⟨hck0, hcorr.symm.trans hck0⟩
 
-/-- Concrete `wpa3SaeRunSession` acceptance and abort counts over `ZMod 5`: on matching `pw =
-[0x01]`, distinct secrets `(2, 2)` vs. `(3, 4)` accept with `some (fun _ => true)` while reflected
-`(2, 2)` vs. `(2, 2)` aborts both peers to `none`; on mismatching `(pw = [0x01], pw3 = [0x03])` at
-`(3, 4)` vs. `(3, 4)`, STA aborts at commit (`staConfirm = none`) while AP emits `apConfirm ≠ none`
-and then aborts to `serverKey = none` for lack of STA confirm. -/
+/-- Three individual `wpa3SaeRunSession` runs over `ZMod 5`: on matching `pw = [0x01]`, distinct
+secrets `(2, 2)` vs. `(3, 4)` accept with `some (fun _ => true)` while reflected `(2, 2)` vs.
+`(2, 2)` aborts both peers to `none`; on mismatching `(pw = [0x01], pw3 = [0x03])` at `(3, 4)` vs.
+`(3, 4)`, STA aborts at commit (`staConfirm = none`) while AP emits `apConfirm ≠ none` and then
+aborts to `serverKey = none` for lack of STA confirm. -/
 theorem wpa3sae_stagePAKE_zmod5_acceptance_and_asymmetric_abort :
     let s22 : RfcCommitSecrets 5 := ⟨2, 2, by decide⟩
     let s34 : RfcCommitSecrets 5 := ⟨3, 4, by decide⟩
@@ -406,6 +415,44 @@ theorem wpa3sae_stagePAKE_zmod5_acceptance_and_asymmetric_abort :
       asymRun.clientTranscript.apConfirm.isSome = true ∧
       asymRun.clientKey = none ∧
       asymRun.serverKey = none := by
+  decide +kernel
+
+/-- Key schedule distinguishing shared secret `2` (`KCK = true`) from `4` (`KCK = false`) so
+mismatching passwords that both pass `processCommitRfc` fail `saeVerifyConfirm`. -/
+private def toySaeConfirmDiffKs : SAEKeySchedule 1 1 1 1 where
+  kdfSAE shared _ := (fun _ => shared == [(0x02 : Byte)], fun _ => shared != [(0 : Byte)])
+  kdfSAEPK shared _ :=
+    (fun _ => shared == [(0x02 : Byte)], fun _ => shared != [(0 : Byte)], fun _ => false)
+  confirmMac kck msg := fun i => xor (kck i) (decide (msg.length % 2 = 1))
+
+/-- Confirm-rejection branch of `wpa3SaeRunSession` (`saeVerifyConfirm = false`): on mismatching
+passwords `([0x01], [0x02])` with secrets `(2, 2)` vs. `(4, 3)`, both STA and AP pass
+`processCommitRfc` (with distinct nonzero shared elements `2` and `4`) and emit confirm tags
+(`toTranscript?.isSome = true`), after which both `saeVerifyConfirm` checks evaluate to `false` and
+reject to `clientKey = none` and `serverKey = none`. -/
+theorem wpa3sae_runSession_zmod5_confirm_mismatch_rejects :
+    let s22 : RfcCommitSecrets 5 := ⟨2, 2, by decide⟩
+    let s43 : RfcCommitSecrets 5 := ⟨4, 3, by decide⟩
+    let ctxSTA : SAESessionCtx := ⟨[0x53], [0x01], [], [0x01], [0x02], .sta⟩
+    let ctxAP : SAESessionCtx := ⟨[0x53], [0x02], [], [0x02], [0x01], .ap⟩
+    let msgA := commitRfc (1 : ZMod 5) s22
+    let msgB := commitRfc (2 : ZMod 5) s43
+    let keysSTA := saeDeriveKeys toyDragonflyZ5 toySaeConfirmDiffKs .saev3 false ctxSTA msgA msgB 2
+    let keysAP := saeDeriveKeys toyDragonflyZ5 toySaeConfirmDiffKs .saev3 false ctxAP msgB msgA 4
+    let cA := saeMakeConfirm toyDragonflyZ5 toySaeConfirmDiffKs .saev3 ctxSTA keysSTA.kck 1 msgA
+      msgB
+    let cB := saeMakeConfirm toyDragonflyZ5 toySaeConfirmDiffKs .saev3 ctxAP keysAP.kck 1 msgB msgA
+    let badConfirmRun := wpa3SaeRunSession toyDragonflyZ5 toySaeConfirmDiffKs .saev3 .hashToElement
+      [0x53] [] [0x01] [0x02] [0x01] [0x02] s22 s43
+    processCommitRfc (1 : ZMod 5) s22.toCommitSecrets msgB = some 2 ∧
+      processCommitRfc (2 : ZMod 5) s43.toCommitSecrets msgA = some 4 ∧
+      saeVerifyConfirm toyDragonflyZ5 toySaeConfirmDiffKs .saev3 ctxSTA keysSTA.kck 1 msgA msgB
+        cB = false ∧
+      saeVerifyConfirm toyDragonflyZ5 toySaeConfirmDiffKs .saev3 ctxAP keysAP.kck 1 msgB msgA
+        cA = false ∧
+      badConfirmRun.clientTranscript.toTranscript?.isSome = true ∧
+      badConfirmRun.clientKey = none ∧
+      badConfirmRun.serverKey = none := by
   decide +kernel
 
 end CslibFrontierTests.Crypto.AdversarialVectors.PAKEAndFraming
