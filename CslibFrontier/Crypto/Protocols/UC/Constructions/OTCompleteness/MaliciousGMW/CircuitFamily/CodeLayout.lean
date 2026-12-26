@@ -241,12 +241,6 @@ theorem gmwCircuitFamilyCap_eq_code (n : ℕ) (wIn wOut : ℕ → ℕ)
     gmwCircuitFamilyCap n wIn wOut C κ = gmwCodeCap n (wIn κ) (C κ).code :=
   (gmwCodeCap_eq_gmwCapVal n (wIn κ) (wOut κ) (C κ)).symm
 
-private theorem zipIdx_eq_map_range {α : Type} (l : List α) (d : α) :
-    l.zipIdx = (List.range l.length).map fun k => (l.getD k d, k) :=
-  List.ext_getElem (by simp) fun k h _ => by
-    rw [List.length_zipIdx] at h
-    simp [h]
-
 private theorem codeInSpec_eq (n wIn : ℕ) :
     ((List.finRange n).flatMap fun owner =>
       (List.range wIn).map fun k => (owner.val * wIn + k, AuthGMWWireOp.input owner)) =
@@ -272,12 +266,13 @@ theorem gmwCodeWireSpec_eq_gmwWireSpec (n wIn wOut : ℕ)
   dsimp only [gmwCodeWireSpec]
   refine congrArg₂ (· ++ ·) (congrArg₂ (· ++ ·)
     (congrArg₂ (· ++ ·) (codeInSpec_eq n wIn) rfl) ?_) ?_
-  · rw [zipIdx_eq_map_range _ (.const false, []), Circuit.length_code_fst,
-      ← List.map_coe_finRange_eq_range, List.map_map, List.flatMap_map]
+  · have hzip : C.code.1.zipIdx =
+        (List.finRange C.size).map fun k => ((C.program.lines k).code, k.val) :=
+      List.ext_getElem (by simp [Circuit.code, Program.code_eq_ofFn_lines]) fun k _ _ => by
+        simp [Circuit.code, Program.code_eq_ofFn_lines]
+    rw [hzip, List.flatMap_map]
     refine List.flatMap_congr fun k _ => ?_
-    have hget : C.code.1.getD k.val (.const false, []) = (C.program.lines k).code :=
-      Program.getD_code C.program k (.const false, [])
-    simp only [Function.comp_apply, hget]
+    dsimp only [Function.comp_apply]
     rcases C.program.lines k with ⟨op, ws⟩
     cases op with
     | const _ => rfl
