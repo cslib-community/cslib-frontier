@@ -39,8 +39,8 @@ again through Theorem 3.6.
 * `Cslib.ForMathlib.Language.density_add`: Theorem 3.8 (d).
 * `Cslib.ForMathlib.Language.density_inf_le`: Theorem 3.8 (e).
 * `Cslib.ForMathlib.Language.density_mul_le_pow`: Theorem 3.8 (f), with the exponent `k + l + 1`;
-  `Cslib.ForMathlib.Language.exists_density_le_one_add_one_le_density_mul` shows that the printed
-  `O(n^(k+l))` is false.
+  `Cslib.ForMathlib.Language.exists_isRegular_density_eq_one_add_one_le_density_mul` shows that
+  the printed `O(n^(k+l))` is false.
 * `Cslib.ForMathlib.Language.IsRegular.exists_density_image_le`: Theorem 3.8 (g).
 * `Cslib.ForMathlib.Language.density_fractionalPart_le`: the upper bound of Theorem 3.8 (h).
 
@@ -264,8 +264,10 @@ theorem density_inf_le [Finite α] (A B : _root_.Language α) (n : ℕ) :
     density (A ⊓ B) n ≤ min (density A n) (density B n) :=
   le_min (density_mono inf_le_left n) (density_mono inf_le_right n)
 
-/-- **Theorem 3.8 (f)** [Yu1997, §3.5, p. 81]: over a finite alphabet, the concatenation of
-languages of densities `O(nᵏ)` and `O(nˡ)` has density `O(n^(k+l+1))`. -/
+/-- **Theorem 3.8 (f), corrected** [Yu1997, §3.5, p. 81]: over a finite alphabet, the
+concatenation of languages of densities `O(nᵏ)` and `O(nˡ)` has density `O(n^(k+l+1))`. The
+chapter prints `O(n^(k+l))`, which is false by
+`exists_isRegular_density_eq_one_add_one_le_density_mul`. -/
 theorem density_mul_le_pow [Finite α] {A B : _root_.Language α} {k l C D : ℕ}
     (hA : ∀ n, density A n ≤ C * (n + 1) ^ k) (hB : ∀ n, density B n ≤ D * (n + 1) ^ l)
     (n : ℕ) : density (A * B) n ≤ C * D * (n + 1) ^ (k + l + 1) := by
@@ -280,14 +282,22 @@ theorem density_mul_le_pow [Finite α] {A B : _root_.Language α} {k l C D : ℕ
         rw [Finset.sum_const, Finset.card_range, smul_eq_mul]
         ring
 
-/-- The exponent `k + l + 1` in Theorem 3.8 (f) cannot be lowered to the printed `k + l`: `a*` and
-`b*` have density at most `1 = (n+1)⁰`, but `a* b*` has `n + 1` words of each length `n`. -/
-theorem exists_density_le_one_add_one_le_density_mul :
-    ∃ A B : _root_.Language Bool, (∀ n, density A n ≤ 1) ∧ (∀ n, density B n ≤ 1) ∧
-      ∀ n, n + 1 ≤ density (A * B) n := by
-  refine ⟨starChain [] [([true], [])], starChain [] [([false], [])],
-    fun n => by simpa using density_starChain_le [] [([true], [])] n,
-    fun n => by simpa using density_starChain_le [] [([false], [])] n, fun n => ?_⟩
+/-- The language `b*` has exactly one word of each length. -/
+private theorem density_starChain_single (b : Bool) (n : ℕ) :
+    density (starChain [] [([b], [])]) n = 1 := by
+  refine le_antisymm (by simpa using density_starChain_le [] [([b], [])] n)
+    ((Set.ncard_pos (finite_setOf_mem_length_eq _ n)).2 ⟨List.replicate n b, ?_, by simp⟩)
+  exact mem_starChain_cons.2 ⟨n, [], rfl, by simp [wordPow]⟩
+
+/-- The exponent `k + l + 1` in Theorem 3.8 (f) cannot be lowered to the printed `k + l`: the
+regular languages `a*` and `b*` have density `1 = (n+1)⁰` at every length, but `a* b*` has `n + 1`
+words of each length `n`. -/
+theorem exists_isRegular_density_eq_one_add_one_le_density_mul :
+    ∃ A B : _root_.Language Bool, A.IsRegular ∧ B.IsRegular ∧ (∀ n, density A n = 1) ∧
+      (∀ n, density B n = 1) ∧ ∀ n, n + 1 ≤ density (A * B) n := by
+  refine ⟨starChain [] [([true], [])], starChain [] [([false], [])], isRegular_starChain _ _,
+    isRegular_starChain _ _, density_starChain_single true, density_starChain_single false,
+    fun n => ?_⟩
   let f : ℕ → List Bool := fun i => List.replicate i true ++ List.replicate (n - i) false
   have hf : Set.InjOn f (range (n + 1) : Set ℕ) := fun i _ j _ h => by
     simpa [f, List.count_replicate] using congrArg (List.count true) h
