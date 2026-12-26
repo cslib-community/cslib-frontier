@@ -208,19 +208,33 @@ theorem isTotallyRegular_cauchy {x : m → F} {y : n → F} (hx : Function.Injec
     (hy : Function.Injective y) (hxy : ∀ i j, x i ≠ y j) : (cauchy x y).IsTotallyRegular :=
   fun _ r c hr hc => det_cauchy_ne_zero (hx.comp hr) (hy.comp hc) fun i j => hxy (r i) (c j)
 
+/-- The scaled Cauchy block with row scales `s` in the denominator and column scales `t`
+in the numerator, as in [Roth2006], Problem 5.9. Here the difference is column node minus
+row node, the transpose convention for `Matrix.cauchy`. -/
+def _root_.Cslib.ForMathlib.Matrix.scaledCauchy (x : m → F) (y : n → F)
+    (s : m → F) (t : n → F) : Matrix m n F :=
+  of fun i j => t j / (s i * (y j - x i))
+
+@[simp]
+theorem _root_.Cslib.ForMathlib.Matrix.scaledCauchy_apply (x : m → F) (y : n → F)
+    (s : m → F) (t : n → F) (i : m) (j : n) :
+    Cslib.ForMathlib.Matrix.scaledCauchy x y s t i j = t j / (s i * (y j - x i)) :=
+  rfl
+
 /-- Every square submatrix of a scaled Cauchy matrix is nonsingular
 [Roth2006], Problem 5.9(2). -/
 theorem _root_.Cslib.ForMathlib.Matrix.isTotallyRegular_scaled_cauchy
     {x : m → F} {y : n → F} (hx : Function.Injective x)
     (hy : Function.Injective y) (hxy : ∀ i j, x i ≠ y j)
     {s : m → F} {t : n → F} (hs : ∀ i, s i ≠ 0) (ht : ∀ j, t j ≠ 0) :
-    (Matrix.of fun i j => t j / (s i * (y j - x i))).IsTotallyRegular := by
-  have hC := isTotallyRegular_cauchy (x := fun i => -x i) (y := fun j => -y j)
-    (neg_injective.comp hx) (neg_injective.comp hy) (fun i j h => hxy i j (neg_injective h))
+    (Cslib.ForMathlib.Matrix.scaledCauchy x y s t).IsTotallyRegular := by
+  have hC := (isTotallyRegular_cauchy (x := y) (y := x) hy hx
+    (fun j i => (hxy i j).symm)).transpose
   convert Cslib.ForMathlib.Matrix.IsTotallyRegular.row_column_scale hC
     (a := fun i => (s i)⁻¹) (fun i => inv_ne_zero (hs i)) ht using 1
   ext i j
-  simp only [of_apply, cauchy_apply, neg_sub_neg, div_eq_mul_inv]
+  simp only [Cslib.ForMathlib.Matrix.scaledCauchy_apply, of_apply, transpose_apply,
+    cauchy_apply, div_eq_mul_inv]
   rw [_root_.mul_inv_rev]
   ac_rfl
 
