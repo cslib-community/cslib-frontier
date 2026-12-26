@@ -179,11 +179,12 @@ theorem card_mul_card_fourierCoeff_ne_zero_eq_iff (hf : f ≠ 0) :
   rw [mul_comm]
   exact_mod_cast mul_right_cancel₀ (show f x ≠ 0 from hx) he
 
-omit [DecidableEq ι] in
+omit [Fintype ι] [DecidableEq ι] in
 /-- A four-point set with zero sum is an affine plane. -/
 private theorem affine_of_card_four {B : Finset (ι → Bool)} (hc : #B = 4)
     (hs : ∑ x ∈ B, x = 0) :
     ∃ V : AffineSubspace Bool (ι → Bool), (V : Set (ι → Bool)) = B := by
+  classical
   apply affine_of_add_add
   intro x hx y hy z hz
   by_cases hxy : x = y
