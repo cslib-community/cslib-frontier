@@ -19,25 +19,31 @@ register_result "levinson-durbin" where
   topic := "signal processing"
   sources := [
     { paper := GershoGray1992,
-      theorem := "Table 4.1; equations (4.3.9), (4.3.13), (4.4.10), (4.4.27) and (4.4.29)",
-      locator := "Sections 4.3 to 4.5, pp. 94-107" }
+      theorem := "Table 4.1; equations (4.3.9), (4.3.13), (4.4.10), (4.4.27) and (4.4.29); the \
+        bound on the reflection coefficients; the step-up and step-down procedures",
+      locator := "Sections 4.3 to 4.5, pp. 93-108" }
   ]
   theorems := [
     Cslib.LinearPrediction.HasAutocorrelation.levinson_spec,
     Cslib.LinearPrediction.HasAutocorrelation.norm_filter_levinson_le,
     Cslib.LinearPrediction.HasAutocorrelation.levinson_reflect_spec,
+    Cslib.LinearPrediction.HasAutocorrelation.norm_filter_levinson_reflect_le,
     Cslib.LinearPrediction.stepDown_stepUp
   ]
   corollaries := [
+    Cslib.LinearPrediction.HasAutocorrelation.error_levinson_eq_sum,
     Cslib.LinearPrediction.HasAutocorrelation.abs_reflection_le_one,
     Cslib.LinearPrediction.HasAutocorrelation.abs_reflection_lt_one,
     Cslib.LinearPrediction.hasAutocorrelation_toLp
   ]
-  scope := "Sequences in a real inner product space whose inner products only depend on the \
-    difference of the times, which includes random variables with finite second moments. For each \
-    memory m the recursion gives a filter that solves the normal equations, its squared error, and \
-    the least error among all filters of this memory. The reversed filter solves the backward \
-    prediction. The step-down procedure inverts a step-up step if the reflection coefficient is \
-    not 1 or -1. Beyond the source: the recursion is also correct for a deterministic process, \
-    where an error is zero and the reflection coefficient is a division by zero. The running time \
-    and the lattice filter are not included."
+  scope := "Wide-sense stationary sequences in a real inner product space: the inner products only \
+    depend on the difference of the times. This includes random variables with finite second \
+    moments; the mean need not be zero. For each memory m the recursion gives a filter that solves \
+    the normal equations, and its squared error, which is the least one among the filters of this \
+    memory with the coefficient one at lag zero. The reversed filter is the best backward \
+    predictor. The coefficient `reflection r m` is the K_{m+1} of the source. It has magnitude \
+    less than one if the next error is not zero; the source assumes a nondeterministic process. \
+    One step down inverts one step up over any field if the square of the reflection coefficient \
+    is not one; the source assumes a magnitude less than one. Beyond the source: the recursion is \
+    also correct for a deterministic process, where the reflection coefficients after an error \
+    zero are zero by convention. The running time and the lattice filter are not included."
