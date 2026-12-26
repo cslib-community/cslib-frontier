@@ -448,12 +448,24 @@ def core (d : Desc) (A : Set (List Bool)) : Set (List Bool) := DelayedDiagonal.c
 
 /-- **The selected words form a problem in `EXPSPACE`**: the decision at each stage is
 polynomial-space in the stage, and the stage of a word is found by the shared index search
-(`Cslib.Complexity.Ladner.searchIndex`). -/
+(`Cslib.Complexity.Ladner.searchIndex?`). -/
 theorem selected_mem_EXPSPACE (d : Desc) : selected d ∈ EXPSPACE encBits := by
   rw [selected, DelayedDiagonal.selected_eq]
-  simpa using setOf_mem_EXPSPACE_of_computableInPolySpace_pad
-    ((DelayedDiagonal.computableInPolySpace_selects computableInPolySpace_memReq d).comp
-      (.of_polyTime computableInPolyTime_searchIndex)) ComputableInPolyTime.length_bits
+  have hsearch := computableInPolyTime_searchIndex?
+  have hisSome : ComputableInPolyTime (fun p : List Bool × ℕ => (searchIndex? p).isSome)
+      (encProd encBits encUnary) encBool := by fun_prop
+  have hgetD : ComputableInPolyTime (fun p : List Bool × ℕ => (searchIndex? p).getD 0)
+      (encProd encBits encUnary) encUnary := by fun_prop
+  have hsel : ComputableInPolySpace
+      (fun p : List Bool × ℕ => (searchIndex? p).elim false (DelayedDiagonal.selects memReq d))
+      (encProd encBits encUnary) encBool :=
+    (ComputableInPolySpace.ite (.of_polyTime hisSome)
+      ((DelayedDiagonal.computableInPolySpace_selects computableInPolySpace_memReq d).comp
+        (.of_polyTime hgetD))
+      (.of_polyTime (ComputableInPolyTime.const false))).congr fun p => by
+        cases searchIndex? p <;> rfl
+  simpa only [searchIndex?_two_pow, Option.elim_some] using
+    setOf_mem_EXPSPACE_of_computableInPolySpace_pad hsel ComputableInPolyTime.length_bits
 
 theorem isDecidable_selected (d : Desc) : IsDecidable (selected d) encBits :=
   isDecidable_of_mem_EXPSPACE (selected_mem_EXPSPACE d)

@@ -27,7 +27,8 @@ A delayed diagonalization that builds, for a decidable problem `A` on bit string
 requirements `req : ℕ → Set (List Bool)` covering `C` and a Boolean test `memReq e n w`, which
 holds when the clock of `e` (`Cslib.Complexity.Ladner.clock`) on `w` is at most `n` and `w` is in
 requirement `e`. `Immune.RecursiveCore` instantiates it for `P` with clocked universal simulation,
-and `Immune.PolySpaceCore` for `PSPACE` with space-budgeted universal simulation.
+while `Cslib.Complexity.DelayedDiagonal.computableInPolySpace_selects` prepares the stage
+certificate for polynomial-space requirement tests.
 
 ## The construction
 
