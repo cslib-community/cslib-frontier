@@ -358,7 +358,8 @@ private theorem bounds_simDeliverSubCorruptRecvWord (len : ℕ → ℕ) (κ qLen
     have h := hset b bit
     dsimp only [SimStepOK, simReplyBound, simStepGrowth]
     omega
-  dsimp only [simDeliverSubCorruptRecvWord]
+  dsimp only [simDeliverSubCorruptRecvWord, simDeliverSubCorruptRecvSomeWord,
+    simDeliverSubCorruptRecvNoneExtWord, simDeliverSubCorruptRecvSetBit]
   cases (s.subAt sid).receiverChoice with
   | none => exact allSupp_pure (simStepOK_const hack)
   | some b =>
@@ -552,7 +553,8 @@ private theorem isCostBounded_simDeliverSubWord (len : ℕ → ℕ) (κ : ℕ) (
         StringOTSimWordState).effectiveRecvCipher with
     | none => exact .pure _ (3 * len κ + 10)
     | some _ => exact isCostBounded_sendAndDeliver ..
-  · dsimp only [simDeliverSubCorruptRecvWord]
+  · dsimp only [simDeliverSubCorruptRecvWord, simDeliverSubCorruptRecvSomeWord,
+      simDeliverSubCorruptRecvNoneExtWord, simDeliverSubCorruptRecvSetBit]
     cases (s.subAt sid).receiverChoice with
     | none => exact .pure _ _
     | some b =>

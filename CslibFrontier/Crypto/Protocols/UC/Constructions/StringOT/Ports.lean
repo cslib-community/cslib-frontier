@@ -135,7 +135,14 @@ theorem length_encStringOTCipher_le_corruptCipher (c : StringOTCipher) :
 
 private example (c : StringOTCipher) (sid : ℕ) :
     let dN := stringOTNetPort.queryDecoder.decode
-    dN (stringOTNetPort.query (.corruptCipher c)) = .corruptCipher c ∧
+    encStringOTCipher c =
+        encProd encBits (encProd encBits (encProd encBits encBits))
+          (c.seed0, c.seed1, c.ct0, c.ct1) ∧
+      encStringOTCipher
+          { seed0 := [true, false], seed1 := [false, true], ct0 := [true], ct1 := [false] } =
+        [true, true, true, false, false, true, false, true, true, false, true, true, false,
+          false] ∧
+      dN (stringOTNetPort.query (.corruptCipher c)) = .corruptCipher c ∧
       dN (stringOTNetPort.query .readCipher) = .readCipher ∧
       dN (stringOTNetPort.query .deliverCipher) = .deliverCipher ∧
       dN (stringOTNetPort.query .abort) = .abort ∧
@@ -151,12 +158,12 @@ private example (c : StringOTCipher) (sid : ℕ) :
       stringOTRealNetPort.replyDecoder.decode
         (stringOTRealNetPort.reply (.inr (.inr .ack))) = .inr (.inr .ack) ∧
       (encStringOTCipher ⟨[true], [false], [true, true], []⟩).length = 11 :=
-  ⟨stringOTNetPort.queryDecoder.decode_enc _, stringOTNetPort.queryDecoder.decode_enc _,
+  ⟨rfl, by decide, stringOTNetPort.queryDecoder.decode_enc _,
     stringOTNetPort.queryDecoder.decode_enc _, stringOTNetPort.queryDecoder.decode_enc _,
-    by decide, by decide, stringOTNetPort.replyDecoder.decode_enc _,
-    stringOTRealNetPort.queryDecoder.decode_enc _, stringOTRealNetPort.queryDecoder.decode_enc _,
-    stringOTRealNetPort.replyDecoder.decode_enc _, stringOTRealNetPort.replyDecoder.decode_enc _,
-    by rw [length_encStringOTCipher]; rfl⟩
+    stringOTNetPort.queryDecoder.decode_enc _, by decide, by decide,
+    stringOTNetPort.replyDecoder.decode_enc _, stringOTRealNetPort.queryDecoder.decode_enc _,
+    stringOTRealNetPort.queryDecoder.decode_enc _, stringOTRealNetPort.replyDecoder.decode_enc _,
+    stringOTRealNetPort.replyDecoder.decode_enc _, by rw [length_encStringOTCipher]; rfl⟩
 
 end Cslib.Crypto.Protocols.UC
 

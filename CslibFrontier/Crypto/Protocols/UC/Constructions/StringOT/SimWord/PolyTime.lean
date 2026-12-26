@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT.WordState
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
+import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.LinAlgPolyTime
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.WordState
 import CslibFrontier.Tactic.RealizePPT
@@ -201,28 +202,6 @@ private theorem finite_subNetQ : Finite (RoutedNetQ 2 (OTInput Bool) OTBackdoor)
   have := finite_otBoolState
   exact .of_finite _
 
-@[local fun_prop] private theorem computable_bitsGetD_bin {α : Type} {ea : α ↪ List Bool}
-    {xs : α → List Bool} {idx : α → ℕ} {d : Bool}
-    (hxs : ComputableInPolyTime xs ea encBits) (hidx : ComputableInPolyTime idx ea encNat) :
-    ComputableInPolyTime (fun a => (xs a).getD (idx a) d) ea encBool := by
-  have hmin : ComputableInPolyTime (fun a => min (xs a).length (idx a)) ea encUnary :=
-    ComputableInPolyTime.binary_min_unary'
-      (ComputableInPolyTime.length_bits_comp hxs) hidx
-  exact (ComputableInPolyTime.bitsGetDWithInput hxs hmin d).of_enc_eq fun a => by
-    congr 1
-    by_cases h : idx a < (xs a).length
-    · rw [Nat.min_eq_right h.le]
-    · rw [Nat.min_eq_left (Nat.le_of_not_lt h), List.getD_eq_getElem?_getD,
-        List.getD_eq_getElem?_getD, List.getElem?_eq_none le_rfl,
-        List.getElem?_eq_none (Nat.le_of_not_lt h)]
-
-@[local fun_prop] private theorem computable_lt_nat_unary {α : Type} {ea : α ↪ List Bool}
-    {x y : α → ℕ} (hx : ComputableInPolyTime x ea encNat)
-    (hy : ComputableInPolyTime y ea encUnary) :
-    ComputableInPolyTime (fun a => decide (x a < y a)) ea encBool := by
-  have hyb : ComputableInPolyTime y ea encNat := ComputableInPolyTime.unary_to_binary.comp hy
-  realize_ppt
-
 /-! ### Lowered sampling and ideal-oracle helpers -/
 
 private theorem oppt_sampleBits {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
@@ -232,9 +211,7 @@ private theorem oppt_sampleBits {α β : Type} {ea : α ↪ List Bool} {eb : β 
       low (lim p.1) (k p.1 p.2)) :
     IsOraclePPTOn (Operation := Unit) ea eb fun a =>
       low (lim a) (ProbOracleComp.sample (uniformBits (n a)) >>= k a) :=
-  idealIf.isOraclePPTOn_lowerWith_sampleBind
-    ((isPPTOn_sampleList.preprocess hn).congr fun a => by rw [eval_sampleList, eval_uniformBits])
-    hk
+  idealIf.isOraclePPTOn_lowerWith_sampleBind (ComputableInPolyTime.uniformBits hn) hk
 
 private theorem oppt_sampleAffBind {α β : Type} {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     {lim N : α → ℕ} {rev : α → List (ℕ × Bool)}
@@ -245,8 +222,7 @@ private theorem oppt_sampleAffBind {α β : Type} {ea : α ↪ List Bool} {eb : 
     IsOraclePPTOn (Operation := Unit) ea eb fun a =>
       low (lim a) (ProbOracleComp.sample (sampleAffWord (N a) (rev a)) >>= k a) :=
   idealIf.isOraclePPTOn_lowerWith_sampleBind
-    (((isPPTOn_sampleList.preprocess hN).congr fun a => by
-      rw [eval_sampleList, eval_uniformBits]).map_with (f := fun a u => completeAff (N a) (rev a) u)
+    ((ComputableInPolyTime.uniformBits hN).map_with (f := fun a u => completeAff (N a) (rev a) u)
       (by realize_ppt))
     hk
 
@@ -452,27 +428,10 @@ private theorem oppt_simDeliverSubCorruptRecv_noneExt {len : ℕ → ℕ}
     IsOraclePPTOn (Operation := Unit)
       (encProd (encProd (encProd (encProd encSimCtx encNat) encBool) encOTStatus) encStringOTCipher)
       encSimOut fun q =>
-        let p := q.1.1.1.1.1; let s := q.1.1.1.1.2; let sid := q.1.1.1.2
-        let b := q.1.1.2; let c := q.2
-        let l := len p.secParam; let M := stringOTHashInput len p.secParam
-        let N := stringOTCount len p.secParam
-        let setBit (bit : Bool) (st0 : StringOTSimWordState) : StringOTSimWordState :=
-          let st1 := st0.recordRev b sid bit
-          let prev' : OTState Bool :=
-            { st1.subAt sid with senderMsgs := some ⟨bit, bit⟩, delivered := true }
-          { st1 with sub := (sid, prev') :: st1.sub }
-        low p.replyBound (if isSurjWord b l M (c.seed b) ((sid, false) :: s.revList b) then do
-            let bit ← ProbOracleComp.sample unifBool
-            return (.inr (.inr (.inr .ack)), setBit bit s)
-          else do
-            let mb ← extractIdealMsg b
-            let rrefSt := rref (branchEqs b l M (c.seed b) (c.ct b) mb (s.revList b))
-            if rrefSt.consistent then do
-              let rb ← ProbOracleComp.sample (completeFib N (s.revList b) rrefSt.pivots <$>
-                uniformBits N)
-              let s' := setBit (rb.getD sid false) s
-              return (.inr (.inr (.inr .ack)), { s' with extracted := some (b, rb) })
-            else return (.inr (.inr (.inr .ack)), s)) := by
+        low q.1.1.1.1.1.replyBound
+          (simDeliverSubCorruptRecvNoneExtWord len q.1.1.1.1.1.secParam q.1.1.1.2 q.1.1.2
+            q.2 q.1.1.1.1.2) := by
+  dsimp only [simDeliverSubCorruptRecvNoneExtWord, simDeliverSubCorruptRecvSetBit]
   refine idealIf.isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_ ?_
   · exact idealIf.isOraclePPTOn_lowerWith_sampleBool eval_unifBool
       (idealIf.isOraclePPTOn_lowerWith_pure (by realize_ppt))
@@ -481,48 +440,19 @@ private theorem oppt_simDeliverSubCorruptRecv_noneExt {len : ℕ → ℕ}
     refine idealIf.isOraclePPTOn_lowerWith_cond (by realize_ppt) ?_
       (idealIf.isOraclePPTOn_lowerWith_pure (by realize_ppt))
     refine idealIf.isOraclePPTOn_lowerWith_sampleBind
-      (((isPPTOn_sampleList.preprocess
-        (prepare := fun z : (((((SimCtx × ℕ) × Bool) × OTStatus) × StringOTCipher) × List Bool) =>
+      ((ComputableInPolyTime.uniformBits
+        (n := fun z : (((((SimCtx × ℕ) × Bool) × OTStatus) × StringOTCipher) × List Bool) =>
           stringOTCount len z.1.1.1.1.1.1.secParam)
-        (by realize_ppt)).congr fun _ => by rw [eval_sampleList, eval_uniformBits]).map_with
-          (right := encBits) (by realize_ppt)) ?_
+        (by realize_ppt)).map_with (right := encBits) (by realize_ppt)) ?_
+    have hget : ComputableInPolyTime
+        (fun z :
+          (((((SimCtx × ℕ) × Bool) × OTStatus) × StringOTCipher) × List Bool) × List Bool =>
+          z.2.getD z.1.1.1.1.1.2 false)
+        (encProd (encProd (encProd (encProd (encProd (encProd encSimCtx encNat) encBool)
+          encOTStatus) encStringOTCipher) encBits) encBits) encBool :=
+      ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
+        (by realize_ppt) (by realize_ppt)
     exact idealIf.isOraclePPTOn_lowerWith_pure (by realize_ppt)
-
-private def simDeliverSubCorruptRecvSomeWord (len : ℕ → ℕ) (x : SimCtx × ℕ) (b : Bool) :
-    ProbOracleComp IdealNetSpec SimOut := do
-  let st ← queryIdealStatus
-  if !st.senderReady then return (.inr (.inr (.inr .ack)), x.1.2)
-  else
-    let setBit (bit : Bool) (st0 : StringOTSimWordState) : StringOTSimWordState :=
-      let st1 := st0.recordRev b x.2 bit
-      let prev' : OTState Bool :=
-        { st1.subAt x.2 with senderMsgs := some ⟨bit, bit⟩, delivered := true }
-      { st1 with sub := (x.2, prev') :: st1.sub }
-    x.1.2.sentCipher.elim
-      (do let bit ← ProbOracleComp.sample unifBool
-          return (.inr (.inr (.inr .ack)), setBit bit x.1.2))
-      fun c => x.1.2.extracted.elim
-        (if isSurjWord b (len x.1.1.secParam) (stringOTHashInput len x.1.1.secParam)
-            (c.seed b) ((x.2, false) :: x.1.2.revList b) then do
-            let bit ← ProbOracleComp.sample unifBool
-            return (.inr (.inr (.inr .ack)), setBit bit x.1.2)
-          else do
-            let mb ← extractIdealMsg b
-            let rrefSt := rref (branchEqs b (len x.1.1.secParam)
-              (stringOTHashInput len x.1.1.secParam) (c.seed b) (c.ct b) mb
-              (x.1.2.revList b))
-            if rrefSt.consistent then do
-              let rb ← ProbOracleComp.sample (completeFib (stringOTCount len x.1.1.secParam)
-                (x.1.2.revList b) rrefSt.pivots <$>
-                uniformBits (stringOTCount len x.1.1.secParam))
-              let s' := setBit (rb.getD x.2 false) x.1.2
-              return (.inr (.inr (.inr .ack)), { s' with extracted := some (b, rb) })
-            else return (.inr (.inr (.inr .ack)), x.1.2))
-        fun ext => if b = ext.1 then
-            return (.inr (.inr (.inr .ack)), setBit (ext.2.getD x.2 false) x.1.2)
-          else do
-            let bit ← ProbOracleComp.sample unifBool
-            return (.inr (.inr (.inr .ack)), setBit bit x.1.2)
 
 private theorem oppt_simDeliverSubCorruptRecvWord {len : ℕ → ℕ}
     (hlen : ComputableInPolyTime len encUnary encUnary) :
@@ -530,8 +460,17 @@ private theorem oppt_simDeliverSubCorruptRecvWord {len : ℕ → ℕ}
       low x.1.1.replyBound (simDeliverSubCorruptRecvWord len x.1.1.secParam x.2 x.1.2) := by
   have hsome : IsOraclePPTOn (Operation := Unit)
       (encProd (encProd encSimCtx encNat) encBool) encSimOut fun q =>
-      low q.1.1.1.replyBound (simDeliverSubCorruptRecvSomeWord len q.1 q.2) :=
-    idealIf.isOraclePPTOn_lowerWith_bind (oppt_queryIdealStatus (by realize_ppt)) <|
+      low q.1.1.1.replyBound
+        (simDeliverSubCorruptRecvSomeWord len q.1.1.1.secParam q.1.2 q.2 q.1.1.2) := by
+    dsimp only [simDeliverSubCorruptRecvSomeWord, simDeliverSubCorruptRecvSetBit]
+    have hget : ComputableInPolyTime
+        (fun z : ((((SimCtx × ℕ) × Bool) × OTStatus) × StringOTCipher) × (Bool × List Bool) =>
+          z.2.2.getD z.1.1.1.1.2 false)
+        (encProd (encProd (encProd (encProd (encProd encSimCtx encNat) encBool) encOTStatus)
+          encStringOTCipher) (encProd encBool encBits)) encBool :=
+      ComputableInPolyTime.listGetD_binary (encA := encBool) (encL := encBits) false
+        (by realize_ppt) (by realize_ppt)
+    exact idealIf.isOraclePPTOn_lowerWith_bind (oppt_queryIdealStatus (by realize_ppt)) <|
       idealIf.isOraclePPTOn_lowerWith_cond (by realize_ppt)
         (idealIf.isOraclePPTOn_lowerWith_pure (by realize_ppt)) <|
         idealIf.isOraclePPTOn_lowerWith_optionCases encStringOTCipher
@@ -545,28 +484,21 @@ private theorem oppt_simDeliverSubCorruptRecvWord {len : ℕ → ℕ}
             (oppt_simDeliverSubCorruptRecv_noneExt hlen))
           (idealIf.isOraclePPTOn_lowerWith_sampleBool eval_unifBool
             (idealIf.isOraclePPTOn_lowerWith_pure (by realize_ppt)))
-  have h := idealIf.isOraclePPTOn_lowerWith_optionCases encBool
+  exact idealIf.isOraclePPTOn_lowerWith_optionCases encBool
     (lim := fun x : SimCtx × ℕ => x.1.1.replyBound)
     (o := fun x : SimCtx × ℕ => (x.1.2.subAt x.2).receiverChoice) (by realize_ppt) hsome
     (idealIf.isOraclePPTOn_lowerWith_pure
       (f := fun x : SimCtx × ℕ => ((.inr (.inr (.inr .ack)), x.1.2) : SimOut)) (by realize_ppt))
-  refine h.of_eq fun x => ?_
-  dsimp only [simDeliverSubCorruptRecvWord]
-  cases (x.1.2.subAt x.2).receiverChoice with
-  | none => rfl
-  | some b =>
-    dsimp only [Option.elim_some, simDeliverSubCorruptRecvSomeWord]
-    refine congrArg (low _) (congrArg (Bind.bind _) (funext fun st => ?_))
-    split_ifs
-    · rfl
-    · cases x.1.2.sentCipher with
-      | none => rfl
-      | some c => rcases x.1.2.extracted with _ | ⟨_, _⟩ <;> rfl
 
 private theorem oppt_simDeliverSubWord {len : ℕ → ℕ}
     (hlen : ComputableInPolyTime len encUnary encUnary) :
     IsOraclePPTOn (Operation := Unit) (encProd encSimCtx encNat) encSimOut fun x =>
       low x.1.1.replyBound (simDeliverSubWord len x.1.1.secParam x.1.1.corrupted x.2 x.1.2) := by
+  have _ : ComputableInPolyTime
+      (fun x : SimCtx × ℕ => decide (x.2 < stringOTCount len x.1.1.secParam))
+      (encProd encSimCtx encNat) encBool :=
+    ComputableInPolyTime.binary_lt' (by realize_ppt)
+      (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt))
   refine idealIf.isOraclePPTOn_lowerWith_cond (by realize_ppt)
     (idealIf.isOraclePPTOn_lowerWith_pure (by realize_ppt)) <|
     idealIf.isOraclePPTOn_lowerWith_ite (by realize_ppt) ?_
@@ -795,8 +727,13 @@ private theorem oppt_branch_subAbort {len : ℕ → ℕ}
           if sid < N && (1 : Fin 2) ∉ p.corrupted && !s1.idealDelivered && !s1.idealAborted then do
             let _ ← ProbOracleComp.query (spec := IdealNetSpec) (.inr .abort)
             return (.inr (.inr (.inr .ack)), { s1 with idealAborted := true })
-          else pure (.inr (.inr (.inr .ack)), s1)) :=
-  idealIf.isOraclePPTOn_lowerWith_cond (by realize_ppt)
+          else pure (.inr (.inr (.inr .ack)), s1)) := by
+  have _ : ComputableInPolyTime
+      (fun x : SimIn => decide (simQuerySid x.2 < stringOTCount len x.1.1.secParam))
+      encSimIn encBool :=
+    ComputableInPolyTime.binary_lt' (by realize_ppt)
+      (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt))
+  exact idealIf.isOraclePPTOn_lowerWith_cond (by realize_ppt)
     (idealIf.isOraclePPTOn_lowerWith_pure (by realize_ppt)) <|
     oppt_idealAbort_cond (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
 
@@ -852,7 +789,12 @@ private theorem oppt_simHandleWord {len : ℕ → ℕ}
   · exact oppt_branch_outerAbort hlen
   · exact oppt_branch_subParty.preprocess
       (prepare := fun x : SimIn => ((x.1, simQuerySid x.2), simQuerySubParty x.2)) (by realize_ppt)
-  · exact idealIf.isOraclePPTOn_lowerWith_cond (by realize_ppt)
+  · have _ : ComputableInPolyTime
+        (fun x : SimIn => decide (simQuerySid x.2 < stringOTCount len x.1.1.secParam))
+        encSimIn encBool :=
+      ComputableInPolyTime.binary_lt' (by realize_ppt)
+        (ComputableInPolyTime.unary_to_binary.comp (by realize_ppt))
+    exact idealIf.isOraclePPTOn_lowerWith_cond (by realize_ppt)
       (idealIf.isOraclePPTOn_lowerWith_bind (oppt_queryIdealStatus (by realize_ppt))
         (idealIf.isOraclePPTOn_lowerWith_pure (by realize_ppt)))
       (idealIf.isOraclePPTOn_lowerWith_pure (by realize_ppt))

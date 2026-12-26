@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.LinAlg
+public import CslibFrontier.Crypto.Protocols.UC.GF2AffineCodec
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
@@ -32,8 +33,9 @@ Proves uniform multi-tape Turing-machine `ComputableInPolyTime` certificates for
 * `encRrefState`: encodes `RrefState` as `(pivots, consistent)` under
   `(encList encPivotEq, encBool)`.
 * Revealed-coordinate association lists `rev : List (ℕ × Bool)` are encoded under
-  `encList (encProd encNat encBool)` matching `StringOTSimWordState`, while matrix dimensions
-  `l, M, N` and column/row indices use `encUnary`.
+  `encList (encProd encNat encBool)` matching `StringOTSimWordState`, augmented `𝔽₂` equation lists
+  reuse `encGF2AffineEqs` (`UC.GF2AffineCodec`), and matrix dimensions `l, M, N` and column/row
+  indices use `encUnary`.
 
 ## Main definitions
 
@@ -73,11 +75,6 @@ enc_structure encRrefState : RrefState where
 keys (`encNat`) and Boolean values (`encBool`). -/
 abbrev encRevList : List (ℕ × Bool) ↪ List Bool :=
   encList (encProd encNat encBool)
-
-/-- Framing abbreviation for augmented 𝔽₂ equation lists `List (List Bool × Bool)` with raw row
-bit-lists (`encBits`) and right-hand-side bits (`encBool`). -/
-abbrev encEqList : List (List Bool × Bool) ↪ List Bool :=
-  encList (encProd encBits encBool)
 
 /-! ### Local length and lookup helpers -/
 
@@ -234,8 +231,8 @@ private theorem foldl_insertEq_bounds {B : ℕ} (xs : List (List Bool × Bool)) 
 
 /-- `rref` is computable in polynomial time over arbitrary lists of augmented 𝔽₂ equations. -/
 @[fun_prop] theorem computable_rref :
-    ComputableInPolyTime rref encEqList encRrefState := by
-  let B (eqs : List (List Bool × Bool)) : ℕ := (encEqList eqs).length
+    ComputableInPolyTime rref encGF2AffineEqs encRrefState := by
+  let B (eqs : List (List Bool × Bool)) : ℕ := (encGF2AffineEqs eqs).length
   refine ComputableInPolyTime.foldl' (encA := encProd encBits encBool) (encB := encRrefState)
     (list := id) (init := fun _ => ({} : RrefState)) (step := insertEq)
     ComputableInPolyTime.id' (ComputableInPolyTime.const ({} : RrefState)) computable_insertEq
@@ -307,7 +304,7 @@ private theorem foldl_insertEq_bounds {B : ℕ} (xs : List (List Bool × Bool)) 
     (hrev : ComputableInPolyTime rev ea encRevList) :
     ComputableInPolyTime
       (fun a => branchEqs (b a) (l a) (M a) (seed a) (ct a) (msg a) (rev a))
-      ea encEqList := by
+      ea encGF2AffineEqs := by
   have hvalS : ComputableInPolyTime
       (fun a => (List.range (2 * l a + M a)).map fun i => ((rev a).lookup i).getD false)
       ea encBits :=
@@ -336,7 +333,7 @@ private theorem foldl_insertEq_bounds {B : ℕ} (xs : List (List Bool × Bool)) 
   have heqs : ComputableInPolyTime
       (fun a => (List.range (l a)).map fun j =>
         (branchMaskedRow (b a) (l a) (M a) (seed a) (rev a) j, false))
-      ea encEqList :=
+      ea encGF2AffineEqs :=
     ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range.comp hl) (by realize_ppt)
   have hlen : ComputableInPolyTime
       (fun a => (rref ((List.range (l a)).map fun j =>

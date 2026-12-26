@@ -21,6 +21,66 @@ namespace CslibFrontierTests.Crypto.UCStringOTSimWord
 
 open Cslib.Crypto.Protocols.UC
 open Cslib.Crypto.Protocols.UC.StringOTSimWord.Internal
+open Turing.MultiTapeTM
+
+-- Codec framing pins matching the pre-consolidation field encodings for `OTState Bool`,
+-- `StringOTCipher`, and `StringOTSimWordState` (`policy/statements.md#encodings-in-statements`),
+-- plus a concrete `by decide` bit-list check on a non-empty simulator state.
+example (ot : OTState Bool) (c : StringOTCipher) (s : StringOTSimWordState) :
+    let oldEncOT :=
+      encProd (encSilentOption encOTBoolMsgs)
+        (encProd (encSilentOption encBool) (encProd encBool encBool))
+    let oldEncCipher := encProd encBits (encProd encBits (encProd encBits encBits))
+    let oldEncSim :=
+      encProd (encList (encProd encNat oldEncOT))
+        (encProd (encSilentOption oldEncCipher) (encProd (encSilentOption oldEncCipher)
+          (encProd encBool (encProd encBool (encProd encBool (encProd encBool
+            (encProd (encList (encProd encNat encBool))
+              (encProd (encList (encProd encNat encBool))
+                (encSilentOption (encProd encBool encBits))))))))))
+    let compactOT : OTState Bool :=
+      { senderMsgs := some ⟨true, false⟩, receiverChoice := none,
+        delivered := true, aborted := false }
+    let compactCipher : StringOTCipher :=
+      { seed0 := [true], seed1 := [], ct0 := [false], ct1 := [] }
+    let compactSim : StringOTSimWordState :=
+      { sub := [(0, compactOT)],
+        sentCipher := some compactCipher,
+        recvFromSent := true,
+        idealDelivered := true,
+        rev0 := [(0, true)],
+        extracted := some (false, [true]) }
+    let compactSub : List (ℕ × (Option (OTMessages Bool) × Option Bool × Bool × Bool)) :=
+      [(0, (some ⟨true, false⟩, none, true, false))]
+    let compactCipherTuple : List Bool × List Bool × List Bool × List Bool :=
+      ([true], [], [false], [])
+    encOTBoolState ot = oldEncOT (ot.senderMsgs, ot.receiverChoice, ot.delivered, ot.aborted) ∧
+      encStringOTCipher c = oldEncCipher (c.seed0, c.seed1, c.ct0, c.ct1) ∧
+      encStringOTSimWordState s =
+        encProd (encList (encProd encNat encOTBoolState))
+          (encProd (encSilentOption encStringOTCipher)
+            (encProd (encSilentOption encStringOTCipher)
+              (encProd encBool (encProd encBool (encProd encBool (encProd encBool
+                (encProd (encList (encProd encNat encBool))
+                  (encProd (encList (encProd encNat encBool))
+                    (encSilentOption (encProd encBool encBits))))))))))
+          (s.sub, s.sentCipher, s.recvCipher, s.recvFromSent, s.outerAborted,
+            s.idealDelivered, s.idealAborted, s.rev0, s.rev1, s.extracted) ∧
+      encStringOTSimWordState compactSim =
+        oldEncSim
+          (compactSub, some compactCipherTuple, none, true, false, true, false,
+            [(0, true)], [], some (false, [true])) ∧
+      encStringOTSimWordState compactSim =
+        [true, true, true, false, true, true, true, true, true, true, true, true, true, true,
+          true, true, true, true, true, true, true, true, true, true, true, true, true, true,
+          true, true, true, true, true, true, true, false, true, true, true, true, true, true,
+          true, false, true, true, true, false, true, true, true, false, true, true, true, true,
+          true, true, true, true, true, true, true, false, true, true, true, false, true, false,
+          false, true, true, true, true, true, true, true, false, true, false, true, true, true,
+          false, true, false, false, false, true, true, false, true, false, false, true, true,
+          false, true, false, false, true, true, true, false, true, true, true, true, true, false,
+          false, false, true, true, false, false, true] := by
+  refine ⟨rfl, rfl, rfl, ?_, ?_⟩ <;> decide
 
 -- Codec round-trip and executability on representative word states.
 example :

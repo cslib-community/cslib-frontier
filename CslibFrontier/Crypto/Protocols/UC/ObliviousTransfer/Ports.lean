@@ -184,9 +184,19 @@ theorem length_encOTBoolState_le (s : OTState Bool) :
 /-! ### Checked layout pins -/
 
 /- Encoded-word and equivalence pins for `otInputEquiv` / `otOutputEquiv` (at `Bool` and
-`List Bool`), `fotBoolPartyPort`, `fotBoolBackPort`, and `fotBoolIdealNetPort`. -/
-private example :
-    otInputEquiv Bool (.send ⟨false, true⟩) = .inl ⟨false, true⟩ ∧
+`List Bool`), `encOTBoolState` (matching the consolidated pre-unification field framing),
+`fotBoolPartyPort`, `fotBoolBackPort`, and `fotBoolIdealNetPort`. -/
+private example (s : OTState Bool) :
+    encOTBoolState s =
+        encProd (encSilentOption encOTBoolMsgs)
+          (encProd (encSilentOption encBool) (encProd encBool encBool))
+          (s.senderMsgs, s.receiverChoice, s.delivered, s.aborted) ∧
+      encOTBoolState
+          { senderMsgs := some ⟨true, false⟩, receiverChoice := some true,
+            delivered := true, aborted := false } =
+        [true, true, true, true, true, true, true, false, true, false, false, true, true, true,
+          true, false, true, true, false, false] ∧
+      otInputEquiv Bool (.send ⟨false, true⟩) = .inl ⟨false, true⟩ ∧
       otOutputEquiv Bool (.delivered true) = some true ∧
       otInputEquiv (List Bool) (.send ⟨[true], [false]⟩) = .inl ⟨[true], [false]⟩ ∧
       otInputEquiv (List Bool) (.choose true) = .inr (some true) ∧
@@ -205,7 +215,6 @@ private example :
       fotBoolBackPort.query .abort = [true, true] ∧
       fotBoolIdealNetPort.reply (.inr (.status ⟨true, false, false, true⟩)) =
         [true, true, true, true, false, true, false, false, true, false, false, true] := by
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
-  decide
+  refine ⟨rfl, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩ <;> decide
 
 end Cslib.Crypto.Protocols.UC

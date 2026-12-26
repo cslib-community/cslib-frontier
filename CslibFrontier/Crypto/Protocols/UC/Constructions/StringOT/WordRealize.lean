@@ -22,8 +22,8 @@ Intermediate `#1212` step module (falls short of unrestricted `Computational.Rea
 explicit-`fauth` realization: `stringOTHybrid` models sender `0`'s authenticated `0 → 1`
 ciphertext channel inline on `StringOTNetQ` via `readCipher` / `deliverCipher` rather than
 factoring over `fauth`, `stringOTSource` restricts general adversaries to
-`SteadyAdversaryAdmissible`, and `stringOTTarget` is uncapped without `ExecCap`; `#1212`, `#5293`,
-and `#10521` remain open).
+`SteadyAdversaryAdmissible`, and `stringOTTarget` is uncapped without `ExecCap`; unresolved scope
+is tracked under `#1212`, `#5293`, and `#10521`).
 
 Composes the unconditional dynamic-SID bit-OT-to-string-OT simulation theorems
 `eval_exec_stringOT_dummy_eq_of_not_corruptReceiver` and `advantage_stringOT_dummy_le`
@@ -230,7 +230,8 @@ theorem advantage_stringOTSimWord_compSim_le (len : ℕ → ℕ) {Q R : Type}
 explicit-`fauth` realization: `stringOTHybrid` models sender `0`'s authenticated `0 → 1`
 ciphertext channel inline on `StringOTNetQ`; restricts general adversaries to
 `SteadyAdversaryAdmissible`, `#5293`, and leaves `stringOTTarget` uncapped without `ExecCap`,
-`#10521`; pull-based word-port model, not ITM UC [Canetti2020]; `#1212` remains open):
+`#10521`; pull-based word-port model, not ITM UC [Canetti2020]; unresolved scope tracked under
+`#1212`):
 `RuntimeBudget`-indexed `Computational.ConcreteWitness` pairing any `stringOTSource`-eligible
 adversary `A` with `compSim (stringOTSimWord len) A` for `stringOTProtocol len` targeting
 `(fotFixedLen len).toProtocol` whenever `ComputableInPolyTime len encUnary encUnary`, with identity
@@ -255,7 +256,8 @@ theorem stringOTWord_concreteWitness {len : ℕ → ℕ}
 explicit-`fauth` realization: `stringOTHybrid` models sender `0`'s authenticated `0 → 1`
 ciphertext channel inline on `StringOTNetQ`; restricts general adversaries to
 `SteadyAdversaryAdmissible`, `#5293`, and leaves `stringOTTarget` uncapped without `ExecCap`,
-`#10521`; pull-based word-port model, not ITM UC [Canetti2020]; `#1212` remains open):
+`#10521`; pull-based word-port model, not ITM UC [Canetti2020]; unresolved scope tracked under
+`#1212`):
 `RuntimeBudget`-indexed `Computational.ConcreteEmulates` step targeting
 `(fotFixedLen len).toProtocol` for `stringOTProtocol len` over any control port `control`, whenever
 `ComputableInPolyTime len encUnary encUnary`, with identity budget map and concrete statistical
@@ -278,8 +280,9 @@ private theorem negligible_stringOT_err :
 /-- Intermediate step of `#1212` (falls short of an explicit-`fauth` realization and of a capped
 target: `stringOTHybrid` models sender `0`'s authenticated `0 → 1` ciphertext channel inline on
 `StringOTNetQ`; `stringOTTarget` is uncapped without `ExecCap`, `#10521`; pull-based word-port
-model, not ITM UC [Canetti2020]; `#1212` remains open): designated uniform strict-PPT
-`Computational.Witness` pairing `dummyAdversary` directly with `stringOTSimWord len` over
+model, not ITM UC [Canetti2020]; unresolved scope tracked under `#1212`): designated uniform
+strict-PPT `Computational.Witness` pairing `dummyAdversary` directly with `stringOTSimWord len`
+over
 `stringOTRoutedNetPort` for `stringOTProtocol len` targeting `(fotFixedLen len).toProtocol`, for
 every strict-PPT environment `Z`, uniform strict-PPT sampler `draw`, and static corruption set
 `C : Finset (Fin 2)`, whenever `ComputableInPolyTime len encUnary encUnary`. No
@@ -302,7 +305,8 @@ theorem stringOTWordDummyWitness {len : ℕ → ℕ}
 explicit-`fauth` realization: `stringOTHybrid` models sender `0`'s authenticated `0 → 1`
 ciphertext channel inline on `StringOTNetQ`; restricts general adversaries to
 `SteadyAdversaryAdmissible`, `#5293`, and leaves `stringOTTarget` uncapped without `ExecCap`,
-`#10521`; pull-based word-port model, not ITM UC [Canetti2020]; `#1212` remains open): designated
+`#10521`; pull-based word-port model, not ITM UC [Canetti2020]; unresolved scope tracked under
+`#1212`): designated
 uniform strict-PPT `Computational.Witness` pairing any `stringOTSource`-eligible adversary `A` with
 `compSim (stringOTSimWord len) A` for `stringOTProtocol len` targeting
 `(fotFixedLen len).toProtocol` over any control port `control`, derived from
@@ -324,7 +328,8 @@ theorem stringOTWordWitness {len : ℕ → ℕ}
 explicit-`fauth` realization: `stringOTHybrid` models sender `0`'s authenticated `0 → 1`
 ciphertext channel inline on `StringOTNetQ`; restricts general adversaries to
 `SteadyAdversaryAdmissible`, `#5293`, and leaves `stringOTTarget` uncapped without `ExecCap`,
-`#10521`; pull-based word-port model, not ITM UC [Canetti2020]; `#1212` remains open): uniform
+`#10521`; pull-based word-port model, not ITM UC [Canetti2020]; unresolved scope tracked under
+`#1212`): uniform
 strict-PPT computational UC emulation step (`Computational.EmulatesOn`) targeting
 `(fotFixedLen len).toProtocol` for `stringOTProtocol len` over `stringOTSource control` and
 `stringOTTarget Q R` across all four static corruption sets `∅, {0}, {1}, {0, 1}`, whenever
