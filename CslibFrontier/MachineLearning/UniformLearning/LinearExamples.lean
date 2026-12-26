@@ -10,12 +10,10 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Parity
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT.Dense
 public import CslibFrontier.MachineLearning.UniformLearning.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Probability.IID.Event
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Tactic.FunProp
 
 /-!
 # Learning linear functions from uniform examples
@@ -28,6 +26,12 @@ can have that bit set. When the solution is unique the answers are exactly its b
 The machine outputs a circuit description with one instruction per input, to skip it
 or append an XOR gadget. This solves [O'Donnell, Exercise 3.43][ODonnell2014] without
 the optional matrix multiplication exponent refinement.
+
+## Main definitions
+
+* `sampleSystem` encodes the labeled examples as a dense binary linear system.
+* `parityMask` computes one output bit for each input column.
+* `parityCircuit` reads the mask as instructions for a De Morgan circuit.
 
 ## Main results
 
@@ -57,6 +61,10 @@ is set exactly when the examples are consistent with a mask having that bit set.
 def parityMask (q : Dense.Input) : List Bool :=
   (List.range q.width).map fun i =>
     Dense.decide ⟨q.width, ⟨(List.range q.width).map fun j => decide (j = i), true⟩ :: q.rows⟩
+
+/-- The output always contains one instruction per input, even on ambiguous batches. -/
+theorem length_parityMask (q : Dense.Input) : (parityMask q).length = q.width := by
+  simp [parityMask]
 
 /-- The recovery algorithm takes polynomial time in the unary width and framed rows. -/
 theorem computableInPolyTime_parityMask :
@@ -111,7 +119,7 @@ theorem uniform_exists_ne_forall_dotProduct_eq_le (a : BitString n) (m : ℕ) :
   exact div_le_div_of_nonneg_right (by exact_mod_cast hT) (by positivity)
 
 /-- The standard dense system for a batch of binary examples. -/
-def sampleSystem (S : LabeledSample (BitString n) Bool m) : Dense.Input :=
+@[expose] def sampleSystem (S : LabeledSample (BitString n) Bool m) : Dense.Input :=
   ⟨n, List.ofFn fun j => ⟨List.ofFn (S j).1, (S j).2⟩⟩
 
 /-- Unary width and framed rows give a quadratic input length at `m = n + 4`. -/
@@ -140,7 +148,7 @@ its mask. Each extra equation fixes just one bit of a candidate solution. -/
 theorem parityMask_sampleSystem (a : BitString n) (x : Fin m → BitString n)
     (h : ∀ b : BitString n, (∀ j, x j ⬝ᵥ a = x j ⬝ᵥ b) → b = a) :
     parityMask (sampleSystem (examples (fun y => y ⬝ᵥ a) x)) = List.ofFn a := by
-  refine List.ext_getElem (by simp [parityMask, sampleSystem]) fun i hi hi' => ?_
+  refine List.ext_getElem (by simp [length_parityMask, sampleSystem]) fun i hi hi' => ?_
   have hi₀ : i < n := by simpa using hi'
   let k : Fin n := ⟨i, hi₀⟩
   simp only [parityMask, sampleSystem, List.getElem_map, List.getElem_range,
