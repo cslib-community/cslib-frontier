@@ -9,8 +9,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Threshold.ChenTalWang.StructureLemmas
+public import CslibFrontier.Foundations.Data.Nat.Radix
 public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.Nat.Radix.Digit
 import CslibFrontier.Foundations.NumberTheory.PrimeCollision
 import Mathlib.Algebra.BigOperators.ModEq
 import Mathlib.Tactic.Linarith
@@ -25,7 +27,7 @@ Specification layer for the top-gate reduction of [ChenTalWang2026], Section 6, 
 1. **Item 3 (`firstPrimes`, `ethrModPrime`).** An `ETHR` gate is replaced by its tests modulo the
    first `P` primes. An accepted input passes all `P` tests
    (`countP_ethrModPrime_firstPrimes_true`). A rejected input passes at most
-   `ltfBits L + Nat.log 2 (n + 1) + 1` of them, because a nonzero margin has only logarithmically
+   `ltfBits L + Nat.log 2 (n + 1)` of them, because a nonzero margin has only logarithmically
    many prime divisors (`countP_ethrModPrime_firstPrimes_false_le`). So the `ETHR` gate is a gap-AND
    of the modular tests.
 2. **Gap form of `THR ⊆ DOR ∘ ETHR` (`countP_thrToDorEthr_modPrime_bounds`).** Combining both steps,
@@ -33,21 +35,14 @@ Specification layer for the top-gate reduction of [ChenTalWang2026], Section 6, 
    `[P, P + (k - 1) e]` if `L` accepts and in `[0, k e]` if `L` rejects, where `k` is the number of
    `ETHR` gates and `e` the uniform collision bound. This is the counting form in which the top
    gate enters the proof of Theorem 6.1.
-3. **Item 4 (`baseDigitWeight`, `expandWeightIndices`).** A test modulo `p ≤ B ^ D` depends only on
-   the `D` digit counts `S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ` with digits below `B`
+3. **Item 4 (`Cslib.Radix.digit`, `expandWeightIndices`).** A test modulo `p ≤ B ^ D` depends only
+   on the `D` digit counts `S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ` with digits below `B`
    (`ethrModPrime_eq_digitSum_mod`, [ChenTalWang2026], Appendix A.1). Each `S_d` is the number of
    ones among inputs repeated by their digit (`countP_expandWeightIndices`), so it is a `1hotSUM`
    input with bounded multiplicities.
 
 Running-time certificates for these maps and the assembly of Theorem 6.1 are follow-ups
 (see #16252).
-
-## Provenance
-
-Items 3 and 4 restore, adapted to the current `ltfBits` interface, the Section 6 material that
-Samuel Schlesinger wrote for #18561 (commit `f21eb959a2`) and trimmed before that PR closed. It
-agrees with an independent prototype of the same steps by Alexej Horner. The gap form in
-`countP_thrToDorEthr_modPrime_bounds` is new here.
 
 ## Main results
 
@@ -119,12 +114,12 @@ theorem countP_ethrModPrime_firstPrimes_true (n P : ℕ) (L : IntLTFCode) (x : F
   rw [List.countP_eq_length.mpr hall, length_firstPrimes]
 
 /-- **Lemma 3.4 Item 3** ([ChenTalWang2026]): if the `ETHR` gate `L` rejects `x`, then `x` passes
-the test modulo at most `ltfBits L + Nat.log 2 (n + 1) + 1` of the first `P` primes, for every
+the test modulo at most `ltfBits L + Nat.log 2 (n + 1)` of the first `P` primes, for every
 `P`. -/
 theorem countP_ethrModPrime_firstPrimes_false_le (n P : ℕ) (L : IntLTFCode) (x : Fin n → Bool)
     (hx : evalIntETHRCode n L x = false) :
     ((firstPrimes P).countP fun p => ethrModPrime n p L x) ≤
-      ltfBits L + Nat.log 2 (n + 1) + 1 := by
+      ltfBits L + Nat.log 2 (n + 1) := by
   simp only [evalIntETHRCode, decide_eq_false_iff_not] at hx
   set Δ : ℤ := (∑ i : Fin n, if x i then L.weights.getD i.val 0 else 0) - L.threshold
   have hΔ_ne : Δ ≠ 0 := sub_ne_zero.mpr hx
@@ -143,8 +138,8 @@ theorem countP_ethrModPrime_firstPrimes_false_le (n P : ℕ) (L : IntLTFCode) (x
     calc Δ.natAbs < (n + 1) * 2 ^ ltfBits L := hΔ_lt
       _ ≤ 2 ^ (Nat.log 2 (n + 1) + 1) * 2 ^ ltfBits L := Nat.mul_le_mul_right _ hn1.le
       _ = 2 ^ (ltfBits L + Nat.log 2 (n + 1) + 1) := by rw [← pow_add]; congr 1; ring
-  have hlog_le : Nat.log 2 Δ.natAbs ≤ ltfBits L + Nat.log 2 (n + 1) + 1 :=
-    (Nat.log_lt_of_lt_pow (Int.natAbs_ne_zero.mpr hΔ_ne) hpow_lt).le
+  have hlog_le : Nat.log 2 Δ.natAbs ≤ ltfBits L + Nat.log 2 (n + 1) :=
+    Nat.lt_succ_iff.mp (Nat.log_lt_of_lt_pow (Int.natAbs_ne_zero.mpr hΔ_ne) hpow_lt)
   have hcoll := Nat.card_filter_prime_dvd_le_log (Q := (firstPrimes P).toFinset)
     (fun p hp => (mem_firstPrimes_spec (List.mem_toFinset.mp hp)).1) hΔ_ne
   have hcnt : ((firstPrimes P).countP fun p => ethrModPrime n p L x) =
@@ -162,7 +157,7 @@ theorem countP_ethrModPrime_firstPrimes_false_le (n P : ℕ) (L : IntLTFCode) (x
 /-- Uniform collision bound for the `ETHR` gates of `thrToDorEthr n L`: a rejected gate passes at
 most this many of the modular tests. -/
 @[expose] def thrModPrimeCollisionBound (n : ℕ) (L : IntLTFCode) : ℕ :=
-  2 * ltfBits L + 2 * (n + 4).size + 16 + Nat.log 2 (n + 1) + 1
+  2 * ltfBits L + 2 * (n + 4).size + 16 + Nat.log 2 (n + 1)
 
 /-- Number of pairs `(g, p)` with `g ∈ thrToDorEthr n L`, `p ∈ firstPrimes P` and
 `ethrModPrime n p g x`. -/
@@ -179,8 +174,8 @@ private theorem countP_modPrime_le_of_mem_thrToDorEthr (n P : ℕ) (L : IntLTFCo
   omega
 
 /-- Sum over a list whose summands are `P` where `a` holds and at most `e` elsewhere. -/
-private theorem sum_map_bounds_of_countP {l : List IntLTFCode} {a : IntLTFCode → Bool}
-    {f : IntLTFCode → ℕ} {P e : ℕ} (hacc : ∀ g ∈ l, a g = true → f g = P)
+private theorem sum_map_bounds_of_countP {α : Type*} {l : List α} {a : α → Bool}
+    {f : α → ℕ} {P e : ℕ} (hacc : ∀ g ∈ l, a g = true → f g = P)
     (hrej : ∀ g ∈ l, a g = false → f g ≤ e) :
     P * l.countP a ≤ (l.map f).sum ∧
       (l.map f).sum ≤ P * l.countP a + e * (l.length - l.countP a) := by
@@ -233,26 +228,6 @@ theorem countP_thrToDorEthr_modPrime_bounds (n P : ℕ) (L : IntLTFCode) (x : Fi
 
 /-! ### 3. Lemma 3.4 Item 4: base-`B` digit counts (Appendix A.1) -/
 
-/-- The `d`-th base-`B` digit of `a`. -/
-@[expose] def baseDigitWeight (B d a : ℕ) : ℕ := (a / B ^ d) % B
-
-/-- Base-`B` expansion: every `a < B ^ D` is the sum of its first `D` digits times powers of
-`B`. -/
-theorem sum_baseDigitWeight_eq {B D a : ℕ} (hB : 0 < B) (ha : a < B ^ D) :
-    ∑ d ∈ Finset.range D, B ^ d * baseDigitWeight B d a = a := by
-  induction D generalizing a with
-  | zero => simp at ha; simp [ha]
-  | succ D ih =>
-    rw [Finset.sum_range_succ']
-    simp only [pow_zero, one_mul, baseDigitWeight, Nat.div_one]
-    have hdiv_lt : a / B < B ^ D := by
-      rw [Nat.div_lt_iff_lt_mul hB]; rwa [pow_succ] at ha
-    have hshift : ∀ d : ℕ, B ^ (d + 1) * ((a / B ^ (d + 1)) % B) =
-        B * (B ^ d * baseDigitWeight B d (a / B)) := fun d => by
-      simp only [baseDigitWeight, pow_succ', Nat.div_div_eq_div_mul, Nat.mul_assoc]
-    simp_rw [hshift, ← Finset.mul_sum, ih hdiv_lt]
-    exact Nat.div_add_mod a B
-
 /-- The index list in which each coordinate `i < m` is repeated `v.getD i 0` times. -/
 @[expose] def expandWeightIndices (m : ℕ) (v : List ℕ) : List ℕ :=
   (List.range m).flatMap fun i => List.replicate (v.getD i 0) i
@@ -281,10 +256,10 @@ theorem countP_expandWeightIndices (m : ℕ) (v : List ℕ) (y : Fin m → Bool)
 /-- **Lemma 3.4 Item 4** ([ChenTalWang2026], Appendix A.1): for a modulus `0 < p ≤ B ^ D`, the
 test `ethrModPrime m p L y` depends only on the `D` digit counts
 `S_d(y) = ∑ᵢ digit_d(wᵢ mod p) · yᵢ`, whose multiplicities are below `B`. -/
-theorem ethrModPrime_eq_digitSum_mod {m p B D : ℕ} (hp : 0 < p) (hB : 0 < B) (hpB : p ≤ B ^ D)
+theorem ethrModPrime_eq_digitSum_mod {m p B D : ℕ} (hp : 0 < p) (hpB : p ≤ B ^ D)
     (L : IntLTFCode) (y : Fin m → Bool) :
     let a (i : ℕ) : ℕ := (L.weights.getD i 0 % (p : ℤ)).toNat
-    let S (d : ℕ) : ℕ := ∑ i : Fin m, baseDigitWeight B d (a i) * (y i).toNat
+    let S (d : ℕ) : ℕ := ∑ i : Fin m, Cslib.Radix.digit B (a i) d * (y i).toNat
     ethrModPrime m p L y =
       decide ((∑ d ∈ Finset.range D, B ^ d * S d) % p = (L.threshold % (p : ℤ)).toNat) := by
   intro a S
@@ -298,7 +273,8 @@ theorem ethrModPrime_eq_digitSum_mod {m p B D : ℕ} (hp : 0 < p) (hB : 0 < B) (
     rw [Finset.sum_comm]
     refine Finset.sum_congr rfl fun i _ => ?_
     simp_rw [← mul_assoc]
-    rw [← Finset.sum_mul, sum_baseDigitWeight_eq hB ((ha_lt i.val).trans_le hpB)]
+    rw [← Finset.sum_mul, Cslib.Radix.sum_digit_mul_pow,
+      Nat.mod_eq_of_lt ((ha_lt i.val).trans_le hpB)]
   rw [hS_eq, ethrModPrime, decide_eq_decide]
   have hsum_mod : ((∑ i : Fin m, if y i then L.weights.getD i.val 0 else 0) : ℤ) % (p : ℤ) =
       ((∑ i : Fin m, a i * (y i).toNat : ℕ) : ℤ) % (p : ℤ) := by
