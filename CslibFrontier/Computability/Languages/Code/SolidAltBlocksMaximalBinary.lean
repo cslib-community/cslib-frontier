@@ -760,12 +760,6 @@ theorem ne_of_maximal_isSolid (hmax : Maximal IsSolid C) (hC : C ⊆ twoOrFourBl
     omega
   simpa [hC0] using hmax.2 hs (by simp [hC0]) (Set.mem_singleton [a])
 
-/-- The word of `C` of a shape `(j, i) ∈ N₁`. -/
-theorem UniqueWords.mem_pair (h₃ : UniqueWords a b C f g) {j i : ℕ}
-    (hx : ![j, i] ∈ blockShapes a b C 1) :
-    altBlockWord a b (f 1 ![j, i]) [j, i] (g 1 ![j, i]) ∈ C := by
-  simpa using h₃.mem_one hx
-
 /-- A word `a^F b^j a^i b^G` of `C` is the word of its shape `(j, i) ∈ N₁`. -/
 theorem UniqueWords.shape_four (hab : a ≠ b) (h₃ : UniqueWords a b C f g) {F j i G : ℕ}
     (hF : 0 < F) (hj : 0 < j) (hi : 0 < i) (hG : 0 < G)
@@ -926,20 +920,20 @@ private theorem maximal_isSolid_of_galConv (hab : a ≠ b) (hX : ∀ c : α, c =
   have hmem : ∀ j i, 0 < j → 0 < i → Q j → Q' i → ![j, i] ∈ blockShapes a b C 1 :=
     fun j i hj hi hq hq' => (hN₁ j i hj hi).2 ⟨hq, hq'⟩
   refine maximal_isSolid_of_chain hab hX hmax
-    ⟨_, h₃.mem_pair (hmem 1 1 one_pos one_pos hQ₁.1 hQ₁.2)⟩
+    ⟨_, h₃.mem_one (hmem 1 1 one_pos one_pos hQ₁.1 hQ₁.2)⟩
     (Lo := fun j i p => Q j ∧ (Q' i → f 1 ![j, i] ≤ p))
     (Hi := fun j i q => Q' i ∧ (Q j → g 1 ![j, i] ≤ q))
     (fun p j i q hp hj hi hq hhi => ?_) (fun p j i q hp hj hi hq hlo hhi => ?_)
     (fun p j i e hp hj hi he hlo => ?_) (fun j i j' i' hj hi hj' hi' hhi => ?_)
   · by_cases hQj : Q j
-    · have hw := h₃.mem_pair (hmem j i hj hi hQj hhi.1)
+    · have hw := h₃.mem_one (hmem j i hj hi hQj hhi.1)
       by_cases hF : f 1 ![j, i] ≤ p
       · exact Or.inl (infixIn_four hw hF (hhi.2 hQj))
       · exact Or.inr (prefixHit_four hp hw (by omega) (hhi.2 hQj))
     · exact Or.inr (hout p j i q hp hj hi hq hQj)
-  · exact infixIn_four (h₃.mem_pair (hmem j i hj hi hlo.1 hhi.1)) (hlo.2 hhi.1) (hhi.2 hlo.1)
+  · exact infixIn_four (h₃.mem_one (hmem j i hj hi hlo.1 hhi.1)) (hlo.2 hhi.1) (hhi.2 hlo.1)
   · by_cases hQi : Q' i
-    · have hw := h₃.mem_pair (hmem j i hj hi hlo.1 hQi)
+    · have hw := h₃.mem_one (hmem j i hj hi hlo.1 hQi)
       by_cases hG : g 1 ![j, i] ≤ e
       · exact Or.inl (infixIn_four hw (hlo.2 hQi) hG)
       · exact Or.inr (suffixHit_four he hw (hlo.2 hQi) (by omega))
@@ -970,7 +964,7 @@ private theorem maximal_isSolid_of_galConv_two (hab : a ≠ b) (hX : ∀ c : α,
     (fun p j i e hp hj hi he hlo => ?_) (fun j i j' i' hj hi hj' hi' hhi => ?_)
   · by_cases hjm : j < m
     · by_cases hin : i < n
-      · have hw := h₃.mem_pair (hmem j i hj hi hjm hin)
+      · have hw := h₃.mem_one (hmem j i hj hi hjm hin)
         by_cases hF : f 1 ![j, i] ≤ p
         · exact Or.inl (infixIn_four hw hF (hhi.1 hjm hin))
         · exact Or.inr (prefixHit_four hp hw (by omega) (hhi.1 hjm hin))
@@ -980,12 +974,12 @@ private theorem maximal_isSolid_of_galConv_two (hab : a ≠ b) (hX : ∀ c : α,
       · exact Or.inr (prefixHit_two hp hw₂ (by omega) (by omega))
   · by_cases hjm : j < m
     · by_cases hin : i < n
-      · exact infixIn_four (h₃.mem_pair (hmem j i hj hi hjm hin)) (hlo.1 hjm hin) (hhi.1 hjm hin)
+      · exact infixIn_four (h₃.mem_one (hmem j i hj hi hjm hin)) (hlo.1 hjm hin) (hhi.1 hjm hin)
       · exact infixIn_two_right hw₂ (by omega) (hhi.2 hjm (by omega))
     · exact infixIn_two_left hw₂ (hlo.2 (by omega)) (by omega)
   · by_cases hjm : j < m
     · by_cases hin : i < n
-      · have hw := h₃.mem_pair (hmem j i hj hi hjm hin)
+      · have hw := h₃.mem_one (hmem j i hj hi hjm hin)
         by_cases hG : g 1 ![j, i] ≤ e
         · exact Or.inl (infixIn_four hw (hlo.1 hjm hin) hG)
         · exact Or.inr (suffixHit_four he hw (hlo.1 hjm hin) (by omega))

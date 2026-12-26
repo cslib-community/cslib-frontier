@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Languages.Code.SolidAltBlocksMaximalBinary
-public import CslibFrontier.Computability.Languages.ContextFreeLanguage
+public import Mathlib.Computability.ContextFreeGrammar
+public import Mathlib.Computability.DFA
+import CslibFrontier.Computability.Languages.ContextFreeLanguage
 import CslibFrontier.Computability.Languages.RegularLanguage
 import CslibFrontier.Computability.Languages.Dyck
 import CslibFrontier.Foundations.Computability.ContextFreeGrammar
@@ -263,7 +265,7 @@ private theorem eq_image2_of_shapeMapsMonotone (hC : C ⊆ twoOrFourBlocks a b)
       le_antisymm (hmono.1 _ hz x hx (by simp)) (hmono.1 x hx _ hz (by simp))
     have hg : g 1 ![x 0, y 1] = g 1 y :=
       le_antisymm (hmono.2 _ hz y hy (by simp)) (hmono.2 y hy _ hz (by simp))
-    have := h₃.mem_pair hz
+    have := h₃.mem_one hz
     rw [hf, hg] at this
     simpa [append_assoc] using this
 
@@ -550,10 +552,11 @@ private theorem not_isRegular_of_tendsto (hab : a ≠ b)
       replicate v a)
     (fun v => replicate (v.property.choose + 1) b ++ replicate 1 a ++
       replicate (g 1 ![v.property.choose + 1, 1]) b) (fun v => ?_) (fun v w hvw hw => ?_)
-  · have hw := h₃.mem_pair (hN (v.property.choose + 1) (by omega))
+  · have hw := h₃.mem_one (hN (v.property.choose + 1) (by omega))
     rw [hv] at hw
     change _ ∈ (C : Set (List α))
-    simpa only [altBlockWord, altBlocks_cons, altBlocks_nil, append_assoc, append_nil] using hw
+    simpa only [altBlockWord, altBlocks_cons, altBlocks_nil, append_assoc, append_nil,
+      Matrix.cons_val_zero, Matrix.cons_val_one] using hw
   · have hj := hN (v.property.choose + 1) (by omega)
     replace hw : _ ∈ (C : Set (List α)) := hw
     have hw' : altBlockWord a b w [v.property.choose + 1, 1]
