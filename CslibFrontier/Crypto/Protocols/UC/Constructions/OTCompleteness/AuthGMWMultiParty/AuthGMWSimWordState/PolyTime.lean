@@ -32,9 +32,6 @@ helpers are reused directly from the companion pure polynomial-time module, whil
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.isOraclePPTOn_handleWord`: typed per-activation
-  uniform strict oracle-PPT certificate for `handleWord` over `authGMWIdealNetPort n` and
-  `authGMWRealNetPort n` for every fixed `n ≥ 1` and polynomial-time `cap`.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.isOraclePPTOn_authGMWSimWord_wordHandle`:
   word-level `wordHandle` uniform strict oracle-PPT certificate for `authGMWSimWord n cap` over
   `authGMWIdealNetPort n`, `authGMWRealNetPort n`, and `authGMWSimWordStateDecoder n`.
@@ -93,81 +90,6 @@ private abbrev encNetOut (n : ℕ) : (AuthGMWNetR × AuthGMWSimWordState n) ↪ 
 private abbrev encRealOut (n : ℕ) [NeZero n] :
     (AuthGMWRealR n × AuthGMWSimWordState n) ↪ List Bool :=
   encProd (authGMWRealNetPort n).reply (encAuthGMWSimWordState n)
-
-private theorem computable_backQ_of_equiv {n : ℕ} [NeZero n] {γ : Type} {eg : γ ↪ List Bool}
-    {f : γ → AuthGMWBackQ n}
-    {g : γ → Option (((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n)) ⊕
-      ((ℕ × AuthGMWWireOp n) ⊕ (ℕ × Fin n)))}
-    (hfg : ∀ a, authGMWBackQEquiv n (f a) = g a)
-    (hg : ComputableInPolyTime g eg
-      (encSilentOption (encSum
-        (encSum (encProd encNat (encAuthGMWWireOp n)) (encProd encNat (encFinEnum (Fin n))))
-        (encSum (encProd encNat (encAuthGMWWireOp n)) (encProd encNat (encFinEnum (Fin n))))))) :
-    ComputableInPolyTime f eg (authGMWBackPort n).query :=
-  hg.of_enc_eq fun a => by rw [authGMWBackPort_query_apply, hfg]
-
-private theorem computable_inputQ_of_equiv {n : ℕ} [NeZero n] {γ : Type} {eg : γ ↪ List Bool}
-    {f : γ → AuthGMWInput n}
-    {g : γ → (ℕ × Fin n × Bool) ⊕ ((ℕ × AuthGMWGateOp) ⊕ ((ℕ × Fin n) ⊕ (ℕ ⊕ ℕ)))}
-    (hfg : ∀ a, authGMWInputEquiv n (f a) = g a)
-    (hg : ComputableInPolyTime g eg
-      (encSum (encProd encNat (encProd (encFinEnum (Fin n)) encBool))
-        (encSum (encProd encNat encAuthGMWGateOp)
-          (encSum (encProd encNat (encFinEnum (Fin n))) (encSum encNat encNat))))) :
-    ComputableInPolyTime f eg (authGMWInputPort n).query :=
-  hg.of_enc_eq fun a => (authGMWInputPort_query_apply n (f a)).trans (congrArg _ (hfg a))
-
-@[local fun_prop] private theorem computable_backQ_queryWire {n : ℕ} [NeZero n] {γ : Type}
-    {eg : γ ↪ List Bool} {w : γ → ℕ} {op : γ → AuthGMWWireOp n}
-    (hw : ComputableInPolyTime w eg encNat)
-    (hop : ComputableInPolyTime op eg (encAuthGMWWireOp n)) :
-    ComputableInPolyTime (fun a => AuthGMWBackQ.queryWire (w a) (op a)) eg
-      (authGMWBackPort n).query :=
-  computable_backQ_of_equiv (g := fun a => some (.inl (.inl (w a, op a)))) (fun _ => rfl)
-    (by realize_ppt)
-
-@[local fun_prop] private theorem computable_backQ_deliverWire {n : ℕ} [NeZero n] {γ : Type}
-    {eg : γ ↪ List Bool} {w : γ → ℕ} {op : γ → AuthGMWWireOp n}
-    (hw : ComputableInPolyTime w eg encNat)
-    (hop : ComputableInPolyTime op eg (encAuthGMWWireOp n)) :
-    ComputableInPolyTime (fun a => AuthGMWBackQ.deliverWire (w a) (op a)) eg
-      (authGMWBackPort n).query :=
-  computable_backQ_of_equiv (g := fun a => some (.inr (.inl (w a, op a)))) (fun _ => rfl)
-    (by realize_ppt)
-
-@[local fun_prop] private theorem computable_backQ_queryOpen {n : ℕ} [NeZero n] {γ : Type}
-    {eg : γ ↪ List Bool} {w : γ → ℕ} {r : γ → Fin n}
-    (hw : ComputableInPolyTime w eg encNat)
-    (hr : ComputableInPolyTime r eg (encFinEnum (Fin n))) :
-    ComputableInPolyTime (fun a => AuthGMWBackQ.queryOpen (w a) (r a)) eg
-      (authGMWBackPort n).query :=
-  computable_backQ_of_equiv (g := fun a => some (.inl (.inr (w a, r a)))) (fun _ => rfl)
-    (by realize_ppt)
-
-@[local fun_prop] private theorem computable_backQ_deliverOpen {n : ℕ} [NeZero n] {γ : Type}
-    {eg : γ ↪ List Bool} {w : γ → ℕ} {r : γ → Fin n}
-    (hw : ComputableInPolyTime w eg encNat)
-    (hr : ComputableInPolyTime r eg (encFinEnum (Fin n))) :
-    ComputableInPolyTime (fun a => AuthGMWBackQ.deliverOpen (w a) (r a)) eg
-      (authGMWBackPort n).query :=
-  computable_backQ_of_equiv (g := fun a => some (.inr (.inr (w a, r a)))) (fun _ => rfl)
-    (by realize_ppt)
-
-@[local fun_prop] private theorem computable_inputQ_openTo {n : ℕ} [NeZero n] {γ : Type}
-    {eg : γ ↪ List Bool} {w : γ → ℕ} {r : γ → Fin n}
-    (hw : ComputableInPolyTime w eg encNat)
-    (hr : ComputableInPolyTime r eg (encFinEnum (Fin n))) :
-    ComputableInPolyTime (fun a => AuthGMWInput.openTo (w a) (r a)) eg
-      (authGMWInputPort n).query :=
-  computable_inputQ_of_equiv (g := fun a => .inr (.inr (.inl (w a, r a)))) (fun _ => rfl)
-    (by realize_ppt)
-
-@[local fun_prop] private theorem computable_inputQ_queryOpen {n : ℕ} [NeZero n] {γ : Type}
-    {eg : γ ↪ List Bool} {w : γ → ℕ} (hw : ComputableInPolyTime w eg encNat) :
-    ComputableInPolyTime (fun a => (AuthGMWInput.queryOpen (w a) : AuthGMWInput n)) eg
-      (authGMWInputPort n).query :=
-  computable_inputQ_of_equiv (g := fun a => .inr (.inr (.inr (.inr (w a))))) (fun _ => rfl)
-    (by realize_ppt)
 
 private theorem computable_mhShareBits {n : ℕ} {γ : Type} {eg : γ ↪ List Bool}
     {κ w : γ → ℕ} {mh : γ → MultiHComWordState}
@@ -270,21 +192,6 @@ private theorem oppt_mapAck {n : ℕ} [NeZero n] {α : Type} {ea : α ↪ List B
     ((authGMWIdealNetPort n).lowerWith_pure (by realize_ppt))).of_eq fun a => by
       simp only [map_eq_bind_pure_comp, Function.comp_def]
       rfl
-
-private theorem oppt_honestAck {n : ℕ} [NeZero n] {α : Type} {ea : α ↪ List Bool}
-    {p : α → SimCtx n} {i : α → Fin n}
-    {body : α → ProbOracleComp (IdealNetSpec n) (AuthGMWSimWordState n)}
-    (hp : ComputableInPolyTime p ea (encSimCtx n))
-    (hi : ComputableInPolyTime i ea (encFinEnum (Fin n)))
-    (hbody : IsOraclePPTOn ea (encAuthGMWSimWordState n) fun a =>
-      low n (p a).param.replyBound (body a)) :
-    IsOraclePPTOn ea (encNetOut n) fun a =>
-      low n (p a).param.replyBound
-        (if i a ∈ (p a).param.corrupted then pure (.ack, (p a).state)
-         else (fun s' => (AuthGMWNetR.ack, s')) <$> body a) :=
-  (authGMWIdealNetPort n).lowerWith_ite (by realize_ppt)
-    ((authGMWIdealNetPort n).lowerWith_pure (by realize_ppt))
-    (oppt_mapAck hbody)
 
 /-! ### Per-command oracle-PPT certificates for `simNetWord` -/
 
@@ -519,9 +426,10 @@ private theorem oppt_sacAck {n : ℕ} [NeZero n]
       low n x.1.param.replyBound
         (if x.2.2.1 ∈ x.1.param.corrupted then pure (.ack, x.1.state)
           else (AuthGMWNetR.ack, ·) <$> b (x.1, x.2.2)) :=
-  oppt_honestAck (by realize_ppt) (by realize_ppt)
-    (hb.preprocess (prepare := fun x : SimCtx n × AuthGMWNetQSacPayload n => (x.1, x.2.2))
-      (by realize_ppt))
+  (authGMWIdealNetPort n).lowerWith_ite (by realize_ppt)
+    ((authGMWIdealNetPort n).lowerWith_pure (by realize_ppt))
+    (oppt_mapAck (hb.preprocess (prepare := fun x : SimCtx n × AuthGMWNetQSacPayload n =>
+      (x.1, x.2.2)) (by realize_ppt)))
 
 private theorem oppt_simNetSac (n : ℕ) [NeZero n] :
     IsOraclePPTOn (encProd (encSimCtx n) (encAuthGMWNetQSacPayload n)) (encNetOut n) fun x =>
@@ -564,20 +472,6 @@ private theorem oppt_simNetWord (n : ℕ) [NeZero n] :
 
 /-! ### Simulated subroutine handler `simSubWord` -/
 
-private def backdoorComputeMulArgs : HComMulBackdoor → Option (ℕ × Bool)
-  | .computeMul mId cs => some (mId, cs)
-  | _ => none
-
-@[local fun_prop] private theorem computable_backdoorComputeMulArgs :
-    ComputableInPolyTime backdoorComputeMulArgs encHComMulBackdoor
-      (encSilentOption (encProd encNat encBool)) := by
-  refine ((encHComMulBackdoor_elim_polyTime (encP := encUnit)
-    (encE := encSilentOption (encProd encNat encBool))
-    (g0 := fun _ => none) (g1 := fun _ => none) (g2 := fun p => some p.2) (g3 := fun _ => none)
-    (g4 := fun _ => none) (g5 := fun _ => none) ?_ ?_ ?_ ?_ ?_ ?_).comp
-      ((ComputableInPolyTime.const ()).prod .id')).of_enc_eq fun q => by cases q <;> rfl
-  all_goals realize_ppt
-
 private theorem isPPTOn_simPairBackdoorWord (n : ℕ) (e : Fin (pairCount n)) :
     IsPPTOn (encProd (encProd (encPPTParam n) encHComMulWordState) encHComMulBackdoor)
       (encProd encHComMulBackR encHComMulWordState) fun z =>
@@ -585,7 +479,7 @@ private theorem isPPTOn_simPairBackdoorWord (n : ℕ) (e : Fin (pairCount n)) :
   let encIn := encProd (encProd (encPPTParam n) encHComMulWordState) encHComMulBackdoor
   let encOut := encProd encHComMulBackR encHComMulWordState
   let step (z : (PPTParam n × HComMulWordState) × HComMulBackdoor) (v : Bool) :=
-    let args := (backdoorComputeMulArgs z.2).getD (0, false)
+    let args := (hcomMulBackdoorComputeMulArgs z.2).getD (0, false)
     ((.ack : HComMulBackR),
       simPairComputeMulWith z.1.1.secParam z.1.1.corrupted e v args.1 args.2 z.1.2)
   have hcm : ComputableInPolyTime (fun p => step p.1 p.2) (encProd encIn encBool) encOut := by
@@ -595,11 +489,12 @@ private theorem isPPTOn_simPairBackdoorWord (n : ℕ) (e : Fin (pairCount n)) :
   have hcond : ComputableInPolyTime
       (fun z : (PPTParam n × HComMulWordState) × HComMulBackdoor =>
         !z.1.2.corrupt0 && !z.1.2.corrupt1 && !(isPivot z.1.1.corrupted (pair0 e) &&
-          isPad1MulId z.1.1.secParam ((backdoorComputeMulArgs z.2).getD (0, false)).1))
+          isPad1MulId z.1.1.secParam ((hcomMulBackdoorComputeMulArgs z.2).getD (0, false)).1))
       encIn encBool := by
     have _ : ComputableInPolyTime (fun _ => pair0 e) encIn (encFinEnum (Fin n)) := .const _
     realize_ppt
-  refine (IsPPTOn.cond (condition := fun z => (backdoorComputeMulArgs z.2).isSome) (by realize_ppt)
+  refine (IsPPTOn.cond (condition := fun z => (hcomMulBackdoorComputeMulArgs z.2).isSome)
+    (by realize_ppt)
     (IsPPTOn.cond hcond
       (((isPPTOn_uniform_bool encIn).congr (program' := fun _ => unifBool)
         fun _ => by rw [ProbComp.eval_uniform, eval_unifBool]).bind_with
@@ -713,10 +608,10 @@ private theorem computable_compNetQToSum (n : ℕ) [NeZero n] :
       (encSum (authGMWNetPort n).query (encProd (encFinite (Fin (pairCount n + 1))) encBits)) :=
   ComputableInPolyTime.of_eq fun cq => by cases cq <;> rfl
 
-/-- One activation of `AuthGMWSimWordState.handleWord`, lowered over `authGMWIdealNetPort n`, is
+/- One activation of `AuthGMWSimWordState.handleWord`, lowered over `authGMWIdealNetPort n`, is
 uniform strict oracle PPT for every fixed `n ≥ 1` whenever `cap` is computable in polynomial time
 from unary `κ` to binary `encNat`. -/
-theorem isOraclePPTOn_handleWord (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+private theorem isOraclePPTOn_handleWord (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     IsOraclePPTOn
       (encProd (encProd (encPPTParam n) (encAuthGMWSimWordState n)) (authGMWRealNetPort n).query)
@@ -804,6 +699,21 @@ theorem isOraclePPTOn_authGMWSimWord_wordHandle (n : ℕ) [NeZero n] {cap : ℕ 
 
 /-! ### Non-vacuity checks -/
 
+/- Boundary `n = 1` (`pairCount 1 = 0`, no pairwise sessions) and `n = 2, 3` non-vacuity
+instantiations of `isOraclePPTOn_authGMWSimWord_wordHandle` with non-constant `cap`. -/
+private example :
+    pairCount 1 = 0 ∧
+      IsOraclePPTOn
+        (encHandlerCall (encPPTParam 1)
+          (encFinite (WordInterface.net (authGMWRealNetPort 1)).Channel) encBits)
+        (encProd encBits encBits) fun x =>
+          wordHandle (authGMWSimWord 1 fun κ => κ + 1)
+            (WordInterface.net (authGMWIdealNetPort 1))
+            (WordInterface.net (authGMWRealNetPort 1))
+            (fun _ _ => WordCodec.ofDecoder (authGMWSimWordStateDecoder 1)) x.1 x.2.1 x.2.2 :=
+  ⟨rfl, isOraclePPTOn_authGMWSimWord_wordHandle 1
+    (ComputableInPolyTime.unary_succ_binary ComputableInPolyTime.id')⟩
+
 private example :
     IsOraclePPTOn
       (encHandlerCall (encPPTParam 2)
@@ -817,23 +727,16 @@ private example :
     (ComputableInPolyTime.unary_succ_binary ComputableInPolyTime.id')
 
 private example :
-    (IsOraclePPTOn
-      (encProd (encProd (encPPTParam 3) (encAuthGMWSimWordState 3)) (authGMWRealNetPort 3).query)
-      (encProd (authGMWRealNetPort 3).reply (encAuthGMWSimWordState 3))
-      fun x : (PPTParam 3 × AuthGMWSimWordState 3) × AuthGMWRealQ 3 =>
-        ProbOracleComp.lowerWith (WordInterface.net (authGMWIdealNetPort 3)) x.1.1.replyBound
-          (handleWord x.1.1.secParam (x.1.1.secParam + 1) x.1.1.corrupted x.2 x.1.2)) ∧
-      (IsOraclePPTOn
-        (encHandlerCall (encPPTParam 3)
-          (encFinite (WordInterface.net (authGMWRealNetPort 3)).Channel) encBits)
-        (encProd encBits encBits) fun x =>
-          wordHandle (authGMWSimWord 3 fun κ => κ + 1)
-            (WordInterface.net (authGMWIdealNetPort 3))
-            (WordInterface.net (authGMWRealNetPort 3))
-            (fun _ _ => WordCodec.ofDecoder (authGMWSimWordStateDecoder 3)) x.1 x.2.1 x.2.2) :=
-  let hcap : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encNat :=
-    ComputableInPolyTime.unary_succ_binary ComputableInPolyTime.id'
-  ⟨isOraclePPTOn_handleWord 3 hcap, isOraclePPTOn_authGMWSimWord_wordHandle 3 hcap⟩
+    IsOraclePPTOn
+      (encHandlerCall (encPPTParam 3)
+        (encFinite (WordInterface.net (authGMWRealNetPort 3)).Channel) encBits)
+      (encProd encBits encBits) fun x =>
+        wordHandle (authGMWSimWord 3 fun κ => κ + 1)
+          (WordInterface.net (authGMWIdealNetPort 3))
+          (WordInterface.net (authGMWRealNetPort 3))
+          (fun _ _ => WordCodec.ofDecoder (authGMWSimWordStateDecoder 3)) x.1 x.2.1 x.2.2 :=
+  isOraclePPTOn_authGMWSimWord_wordHandle 3
+    (ComputableInPolyTime.unary_succ_binary ComputableInPolyTime.id')
 
 end
 
