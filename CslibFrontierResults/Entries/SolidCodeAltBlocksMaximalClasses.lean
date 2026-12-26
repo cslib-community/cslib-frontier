@@ -30,8 +30,7 @@ register_result "maximal-solid-codes-two-or-four-blocks" where
     Cslib.Language.NonExtendableType.solidityCondition_of_maximalHolds
   ]
   corollaries := [
-    Cslib.Language.NonExtendableType.maximalHolds_of_maximal,
-    Cslib.Language.isSolid_insert_sixBlocks
+    Cslib.Language.NonExtendableType.maximalHolds_of_maximal
   ]
   review := .recorded
   scope := "For distinct letters `a`, `b` (the source's `0`, `1`) that are the only letters of \
@@ -42,8 +41,12 @@ register_result "maximal-solid-codes-two-or-four-blocks" where
     Theorem 11.9 (`NonExtendableType.MaximalHolds`, with the monotonicity clauses \
     `ShapeMapsMonotone`); the last paragraph of Theorem 11.9 (these conditions imply \
     `Sol(N, f, g)`) is `NonExtendableType.solidityCondition_of_maximalHolds`. \
-    Interpretations: \"increasing\" is read as non-decreasing (the strict reading fails, for \
-    example for type `II` with `f₁(j, i) = ⌈j / 2⌉` and `g₁(j, i) = 2i + 1`); \
+    Interpretations: \"increasing\" is read as non-decreasing, as the source itself requires: \
+    the finite limits `g₁(j, l) → m` in (2c) and `f₁(l, i) → n` in (2d) are impossible for \
+    strictly increasing maps, and the remark on p. 594 gives type-`FF` codes with `n = 2` and \
+    `m = k`, where `f₁` takes values in `{1, 2}` on `k - 1` values of `j`, so for `k ≥ 4` it is \
+    not strictly increasing (the strict reading \
+    also fails for type `II`, with `f₁(j, i) = ⌈j / 2⌉` and `g₁(j, i) = 2i + 1`); \
     \"`g₁(j, i) = min G_i`\" is `IsLeast`; the clause that `f₁` and `g₁` \"determine each other \
     uniquely\" is what the `min` formulas express and is not a separate condition; the \
     hypothesis `C ≠ ∅` is not needed. The chapter credits Theorem 11.9 to its reference [55] and \
@@ -67,10 +70,12 @@ register_result "maximal-solid-codes-two-or-four-blocks-classes" where
     Cslib.Language.exists_eq_image2_of_maximal_isSolid
   ]
   review := .recorded
-  scope := "For distinct letters `a`, `b` (the source's `0`, `1`) and `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` \
-    with `f`, `g` as in Lemma 11.1 and of type `τ` (Theorem 11.8): Theorem 11.10(1), `C` is \
-    finite iff `τ` is `O` or `FF` (for every such `C`, maximal or not); Theorem 11.10(2), a \
-    maximal solid code `C` is regular (Mathlib's `Language.IsRegular`) iff `τ ≠ II`; the \
+  scope := "For letters `a`, `b` (the source's `0`, `1`; a maximal code here forces `a ≠ b`) \
+    and `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` of type `τ` (Theorem 11.8, `τ.Holds (N, f, g)`; in 11.10(1) the \
+    maps `f`, `g` give the words of `C` as in Lemma 11.1(3)): Theorem 11.10(1), `C` is finite \
+    iff `τ` is `O` or `FF` (for every such `C`, maximal or not); Theorem 11.10(2), a maximal \
+    solid code `C` is regular (Mathlib's `Language.IsRegular`) iff `τ ≠ II` (the type is \
+    determined by the sets `N_k`, so any `f`, `g` witnessing it may be used); the \
     first sentence of Theorem 11.10(3) is the contrapositive of (2) and is not stated \
     separately; the \"moreover\" parts of (2) and (3), over the alphabet `{a, b}`: infinitely \
     many infinite regular, and infinitely many context-free (Mathlib's \

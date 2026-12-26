@@ -80,32 +80,28 @@ private theorem finite_of_finite_shapes (hC : C ⊆ twoOrFourBlocks a b)
   · exact Or.inl h
   · exact Or.inr ⟨x, hx, rfl⟩
 
-private theorem infinite_of_infinite_shapes (hab : a ≠ b)
-    (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
-    (h₃ : UniqueWords a b C f g) (hN : (blockShapes a b C 1).Infinite) : C.Infinite := by
-  refine Set.Infinite.mono ?_ (hN.image (f := fun x => altBlockWord a b (f 1 x) [x 0, x 1] (g 1 x))
-    fun x hx y hy h => ?_)
-  · rintro _ ⟨x, hx, rfl⟩
-    exact h₃.mem_one hx
-  · have := altBlockWord_inj hab (h₁ 1 x hx).1 (h₁ 1 x hx).2 (h₁ 1 y hy).1 (h₁ 1 y hy).2
-      (by simp [(pos_of_mem_one hx).1, (pos_of_mem_one hx).2])
-      (by simp [(pos_of_mem_one hy).1, (pos_of_mem_one hy).2]) ⟨1, rfl⟩ ⟨1, rfl⟩ h
-    simp only [cons.injEq, and_true] at this
-    rw [← (List.ofFn_inj.mp rfl : ![x 0, x 1] = x), ← (List.ofFn_inj.mp rfl : ![y 0, y 1] = y),
-      this.2.1.1, this.2.1.2]
+/-- A code whose shapes in `N₁` have unbounded coordinate sums has words of unbounded length. -/
+private theorem infinite_of_unbounded (h₃ : UniqueWords a b C f g)
+    (hN : ∀ M, ∃ x ∈ blockShapes a b C 1, M < x 0 + x 1) : C.Infinite := fun hfin => by
+  obtain ⟨M, hM⟩ := (hfin.image length).bddAbove
+  obtain ⟨x, hx, hMx⟩ := hN M
+  have := hM ⟨_, h₃.mem_one hx, rfl⟩
+  simp only [altBlockWord, altBlocks_cons, altBlocks_nil, length_append, length_replicate,
+    length_nil] at this
+  omega
 
 private theorem finite_setOf_left_lt_right_lt (m n : ℕ) :
     {x : Fin (2 * 1) → ℕ | 0 < x 0 ∧ x 0 < m ∧ 0 < x 1 ∧ x 1 < n}.Finite := by
   refine (Set.Finite.prod (Set.finite_lt_nat m) (Set.finite_lt_nat n)).image (fun p => ![p.1, p.2])
     |>.subset fun x hx => ⟨(x 0, x 1), ⟨hx.2.1, hx.2.2.2⟩, List.ofFn_inj.mp rfl⟩
 
-/-- **[JurgensenKonstantinidis1997, §11, Theorem 11.10(1), p. 594]** A solid code
-`C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` of one of the types of Theorem 11.8 is finite iff it is of type `O` or
-`FF`. The source states this for maximal solid codes over `{0, 1}`; here neither maximality nor
-the alphabet assumption is needed (by Theorem 11.8, a maximal solid code has a type). The
-source refers to [55]; this proof is original. -/
-theorem finite_iff_of_nonExtendableType_holds (hab : a ≠ b) (hC : C ⊆ twoOrFourBlocks a b)
-    (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
+/-- **[JurgensenKonstantinidis1997, §11, Theorem 11.10(1), p. 594]** A code
+`C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` of one of the types of Theorem 11.8, with `f`, `g` giving its words
+(property (3) of Lemma 11.1), is finite iff it is of type `O` or `FF`. The source states this
+for maximal solid codes over `{0, 1}`; here neither maximality nor the alphabet assumption is
+needed (by Theorem 11.8, a maximal solid code has a type). The source refers to [55]; this
+proof is original. -/
+theorem finite_iff_of_nonExtendableType_holds (hC : C ⊆ twoOrFourBlocks a b)
     (h₃ : ∀ k, ∀ x ∈ blockShapes a b C k, C ∩ posPowWrap a (altBlocks b a (ofFn x)) b =
       {altBlockWord a b (f k x) (ofFn x) (g k x)})
     {τ : NonExtendableType} (hτ : τ.Holds (blockShapes a b C) f g) :
@@ -120,24 +116,58 @@ theorem finite_iff_of_nonExtendableType_holds (hab : a ≠ b) (hC : C ⊆ twoOrF
       (by rw [hτ.2.2.2.1]; exact finite_setOf_left_lt_right_lt _ _)
   | II =>
     simp only [reduceCtorEq, or_self, iff_false]
-    refine (infinite_of_infinite_shapes hab h₁ h₃ ?_)
-    rw [hτ.2.1]
-    exact Set.infinite_of_injective_forall_mem (f := fun j : ℕ => ![j + 1, 1])
-      (fun j j' h => by simpa using congrFun h 0) fun j => by simp
+    exact infinite_of_unbounded h₃ fun M => ⟨![M + 1, 1], by rw [hτ.2.1]; simp, by simp⟩
   | IF =>
     simp only [reduceCtorEq, or_self, iff_false]
     obtain ⟨m, hm, hN, -⟩ := hτ.2.1
-    refine (infinite_of_infinite_shapes hab h₁ h₃ ?_)
-    rw [hN]
-    exact Set.infinite_of_injective_forall_mem (f := fun i : ℕ => ![1, i + 1])
-      (fun i i' h => by simpa using congrFun h 1) fun i => by simp [hm]
+    exact infinite_of_unbounded h₃ fun M => ⟨![1, M + 1], by rw [hN]; simp [hm], by simp; omega⟩
   | FI =>
     simp only [reduceCtorEq, or_self, iff_false]
     obtain ⟨n, hn, hN, -⟩ := hτ.2.1
-    refine (infinite_of_infinite_shapes hab h₁ h₃ ?_)
-    rw [hN]
-    exact Set.infinite_of_injective_forall_mem (f := fun j : ℕ => ![j + 1, 1])
-      (fun j j' h => by simpa using congrFun h 0) fun j => by simp [hn]
+    exact infinite_of_unbounded h₃ fun M => ⟨![M + 1, 1], by rw [hN]; simp [hn], by simp⟩
+
+/-- The type of `(N, f, g)` is determined by `N`: by whether `N₀` is nonempty, whether
+`(1, 1) ∈ N₁`, and whether `N₁` contains all `(j, 1)` and all `(1, i)`. -/
+private theorem NonExtendableType.sig_of_holds {N : (k : ℕ) → Set (Fin (2 * k) → ℕ)}
+    {τ : NonExtendableType} (h : τ.Holds N f g) :
+    (Fin.elim0 ∈ N 0 ↔ τ = .O ∨ τ = .FF) ∧ (![1, 1] ∈ N 1 ↔ τ ≠ .O) ∧
+      ((∀ M, ![M + 1, 1] ∈ N 1) ↔ τ = .II ∨ τ = .FI) ∧
+      ((∀ M, ![1, M + 1] ∈ N 1) ↔ τ = .II ∨ τ = .IF) := by
+  cases τ with
+  | O => simp [h.1, h.2.1 1 le_rfl]
+  | FF =>
+    obtain ⟨h0, hf, hg, h1, -⟩ := h
+    simp only [h0, h1]
+    refine ⟨by simp, by simp [hf, hg], ⟨fun H => absurd (H (g 0 Fin.elim0)) (by simp), by simp⟩,
+      ⟨fun H => absurd (H (f 0 Fin.elim0)) (by simp), by simp⟩⟩
+  | II => simp [h.1, h.2.1]
+  | IF =>
+    obtain ⟨h0, ⟨m, hm, h1, -⟩, -⟩ := h
+    simp only [h0, h1]
+    exact ⟨by simp, by simp [hm], ⟨fun H => absurd (H m) (by simp), by simp⟩, by simp [hm]⟩
+  | FI =>
+    obtain ⟨h0, ⟨n, hn, h1, -⟩, -⟩ := h
+    simp only [h0, h1]
+    exact ⟨by simp, by simp [hn], by simp [hn], ⟨fun H => absurd (H n) (by simp), by simp⟩⟩
+
+private theorem NonExtendableType.eq_of_holds {N : (k : ℕ) → Set (Fin (2 * k) → ℕ)}
+    {f' g' : (k : ℕ) → (Fin (2 * k) → ℕ) → ℕ} {τ τ' : NonExtendableType} (h : τ.Holds N f g)
+    (h' : τ'.Holds N f' g') : τ = τ' := by
+  have s := NonExtendableType.sig_of_holds h
+  have s' := NonExtendableType.sig_of_holds h'
+  cases τ <;> cases τ' <;> simp_all
+
+/-- For a maximal solid code `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` of type `τ`, there are `f`, `g` giving the
+words of `C` (property (3) of Lemma 11.1) for which `(N, f, g)` is of type `τ`. -/
+private theorem exists_uniqueWords_holds (hmax : Maximal IsSolid C)
+    (hC : C ⊆ twoOrFourBlocks a b) {τ : NonExtendableType}
+    (hτ : τ.Holds (blockShapes a b C) f g) :
+    ∃ f₀ g₀, UniqueWords a b C f₀ g₀ ∧ τ.Holds (blockShapes a b C) f₀ g₀ := by
+  obtain ⟨f₀, g₀, -, -, h₃, τ₀, hτ₀⟩ :=
+    (maximal_isSolid_twoOrFourBlocks_iff (ne_of_maximal_isSolid hmax hC) hC).1
+      ⟨⟨hmax.1, hC⟩, fun D hD hCD => hmax.2 hD.1 hCD⟩
+  obtain rfl := NonExtendableType.eq_of_holds hτ hτ₀
+  exact ⟨f₀, g₀, h₃, hτ₀⟩
 
 private theorem eq_of_append_replicate_append_replicate (hab : a ≠ b) {t : List α}
     {p j p' j' : ℕ} (hp : 0 < p) (h : t ++ (replicate p a ++ replicate j b) =
@@ -267,24 +297,24 @@ private theorem prefixes_suffixes_spec (hab : a ≠ b) (hC : C ⊆ twoOrFourBloc
     rw [le_antisymm (hmono.2 x hx y hy e.le) (hmono.2 y hy x hx e.ge), e]
 
 /-- **[JurgensenKonstantinidis1997, §11, Theorem 11.11, p. 595]** Let `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` be
-an infinite maximal solid code, with `f`, `g` as in Lemma 11.1 and of type `τ`. Then `C = PS`
+an infinite maximal solid code of type `τ` (that is, `(N, f, g)` is of type `τ` for some `f`,
+`g`; the type is determined by the sets `N_k`). Then `C = PS`
 for a suffix code `P ⊆ a⁺b⁺` and a prefix code `S ⊆ a⁺b⁺`, where `P` and `S` are infinite for
 type `II`, `P` is finite and `S` infinite for type `IF`, and `P` is infinite and `S` finite for
 type `FI`. The source assumes `X = {0, 1}`; the alphabet is arbitrary here (over a larger
 alphabet no such `C` is maximal). The source refers to [55]; this proof is original. -/
-theorem exists_eq_image2_of_maximal_isSolid (hab : a ≠ b) (hC : C ⊆ twoOrFourBlocks a b)
-    (hmax : Maximal IsSolid C) (hinf : C.Infinite)
-    (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
-    (h₂ : SolidityCondition a b (blockShapes a b C) f g)
-    (h₃ : ∀ k, ∀ x ∈ blockShapes a b C k, C ∩ posPowWrap a (altBlocks b a (ofFn x)) b =
-      {altBlockWord a b (f k x) (ofFn x) (g k x)})
-    {τ : NonExtendableType} (hτ : τ.Holds (blockShapes a b C) f g) :
+theorem exists_eq_image2_of_maximal_isSolid (hC : C ⊆ twoOrFourBlocks a b)
+    (hmax : Maximal IsSolid C) (hinf : C.Infinite) {τ : NonExtendableType}
+    (hτ : τ.Holds (blockShapes a b C) f g) :
     ∃ P S : Set (List α), C = Set.image2 (· ++ ·) P S ∧ P ⊆ posPowAppend a b ∧
       S ⊆ posPowAppend a b ∧ IsSuffixFree P ∧ InformationTheory.IsPrefixFree S ∧
       (τ = .II → P.Infinite ∧ S.Infinite) ∧ (τ = .IF → P.Finite ∧ S.Infinite) ∧
       (τ = .FI → P.Infinite ∧ S.Finite) := by
-  have hτ' := NonExtendableType.maximalHolds_of_maximal hab hmax hC h₁ h₂ h₃ hτ
-  have hfin := finite_iff_of_nonExtendableType_holds hab hC h₁ h₃ hτ
+  have hab := ne_of_maximal_isSolid hmax hC
+  obtain ⟨f, g, h₃', hτ⟩ := exists_uniqueWords_holds hmax hC hτ
+  have h₁ := h₃'.pos hab
+  have hτ' := NonExtendableType.maximalHolds_of_maximal hmax hC h₃' hτ
+  have hfin := finite_iff_of_nonExtendableType_holds hC h₃' hτ
   have hmono : ShapeMapsMonotone (blockShapes a b C) f g := by
     cases τ with
     | O => exact absurd (hfin.2 (Or.inl rfl)) hinf
@@ -292,7 +322,6 @@ theorem exists_eq_image2_of_maximal_isSolid (hab : a ≠ b) (hC : C ⊆ twoOrFou
     | II => exact hτ'.1
     | IF => exact hτ'.1
     | FI => exact hτ'.1
-  have h₃' : UniqueWords a b C f g := h₃
   cases τ with
   | O => exact absurd (hfin.2 (Or.inl rfl)) hinf
   | FF => exact absurd (hfin.2 (Or.inr rfl)) hinf
@@ -534,86 +563,83 @@ private theorem not_isRegular_of_tendsto (hab : a ≠ b)
     have hpos : 0 < (w : ℕ) := by
       obtain ⟨j, hj⟩ := w.property
       exact hj ▸ (h₁ 1 _ (hN _ j.succ_pos)).1
-    have e := (h₃.shape_four hab h₁ hpos (by omega) one_pos (h₁ 1 _ hj).2 hw').2.1
+    have e := (h₃.shape_four hab hpos (by omega) one_pos (h₁ 1 _ hj).2 hw').2.1
     rw [hv] at e
     exact hvw.ne' (Subtype.ext e)
 
-/-- Theorem 11.10(2) for type `IF`: `C` is a finite language times a regular one. -/
-private theorem isRegular_of_IF (hab : a ≠ b) (hC : C ⊆ twoOrFourBlocks a b)
-    (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x) (h₃' : UniqueWords a b C f g)
-    (hτ : NonExtendableType.IF.Holds (blockShapes a b C) f g)
-    (hτ' : NonExtendableType.IF.MaximalHolds (blockShapes a b C) f g) : Language.IsRegular C := by
-  obtain ⟨hmono, m, hN₁, -, htend⟩ := hτ'
-  obtain ⟨hN₀, ⟨m', hm', hN₁', -⟩, -⟩ := hτ
-  have hm : 1 < m := by
-    have h11 : ![1, 1] ∈ blockShapes a b C 1 := hN₁' ▸ ⟨one_pos, hm', one_pos⟩
-    rw [hN₁] at h11
-    exact h11.2.1
-  obtain ⟨e, -, -, -, -⟩ := prefixes_suffixes_spec hab hC h₁ h₃' hN₀ hmono
-    (by rw [hN₁]; exact fun x hx y hy => ⟨hx.1, hx.2.1, hy.2.2⟩)
-  rw [e]
-  change Language.IsRegular ((_ : Language α) * (_ : Language α))
-  refine IsRegular.mul (IsRegular.of_finite ?_) ?_
-  · refine finite_prefixes_of_forall_lt hmono (m := m) (i := 1) ?_ ?_ <;> rw [hN₁]
-    · exact fun x hx => hx.2.1
-    · rintro _ x hx rfl
-      exact ⟨hx.1, hx.2.1, one_pos⟩
-  rw [suffixes_eq hmono (j := 1) (by rw [hN₁]; exact fun x hx => ⟨one_pos, hm, hx.2.2⟩)
-    (fun i hi => by rw [hN₁]; exact ⟨one_pos, hm, hi⟩) (by rw [hN₁]; exact fun x hx => hx.2.2)]
-  exact isRegular_setOf_replicate_of_eventually_eq a b
-    (eventually_eq_of_tendsto (htend 1 one_pos hm)).choose_spec
-
-/-- Theorem 11.10(2) for type `FI`: `C` is a regular language times a finite one. -/
-private theorem isRegular_of_FI (hab : a ≠ b) (hC : C ⊆ twoOrFourBlocks a b)
-    (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x) (h₃' : UniqueWords a b C f g)
-    (hτ : NonExtendableType.FI.Holds (blockShapes a b C) f g)
-    (hτ' : NonExtendableType.FI.MaximalHolds (blockShapes a b C) f g) : Language.IsRegular C := by
-  obtain ⟨hmono, n, hN₁, -, htend⟩ := hτ'
-  obtain ⟨hN₀, ⟨n', hn', hN₁', -⟩, -⟩ := hτ
-  have hn : 1 < n := by
-    have h11 : ![1, 1] ∈ blockShapes a b C 1 := hN₁' ▸ ⟨one_pos, one_pos, hn'⟩
-    rw [hN₁] at h11
-    exact h11.2.2
-  obtain ⟨e, -, -, -, -⟩ := prefixes_suffixes_spec hab hC h₁ h₃' hN₀ hmono
-    (by rw [hN₁]; exact fun x hx y hy => ⟨hx.1, hy.2.1, hy.2.2⟩)
-  rw [e]
-  change Language.IsRegular ((_ : Language α) * (_ : Language α))
-  refine IsRegular.mul ?_ (IsRegular.of_finite ?_)
-  · rw [prefixes_eq hmono (i := 1) (by rw [hN₁]; exact fun x hx => ⟨hx.1, one_pos, hn⟩)
-      (fun j hj => by rw [hN₁]; exact ⟨hj, one_pos, hn⟩) (by rw [hN₁]; exact fun x hx => hx.1)]
-    exact isRegular_setOf_replicate_of_eventually_eq' a b
-      (eventually_eq_of_tendsto (htend 1 one_pos hn)).choose_spec
-  · refine finite_suffixes_of_forall_lt hmono (n := n) (j := 1) ?_ ?_ <;> rw [hN₁]
-    · exact fun x hx => hx.2.2
-    · rintro _ x hx rfl
-      exact ⟨one_pos, hx.2.1, hx.2.2⟩
+/-- For types `II`, `IF`, `FI`, the code `C = PS` is regular if `P` and `S` are. -/
+private theorem isRegular_of_image2 (hab : a ≠ b) (hC : C ⊆ twoOrFourBlocks a b)
+    (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x) (h₃ : UniqueWords a b C f g)
+    (hN₀ : blockShapes a b C 0 = ∅) (hmono : ShapeMapsMonotone (blockShapes a b C) f g)
+    (hprod : ∀ x ∈ blockShapes a b C 1, ∀ y ∈ blockShapes a b C 1,
+      ![x 0, y 1] ∈ blockShapes a b C 1)
+    (hP : Language.IsRegular (show Language α from
+      {u | ∃ x ∈ blockShapes a b C 1, u = replicate (f 1 x) a ++ replicate (x 0) b}))
+    (hS : Language.IsRegular (show Language α from
+      {v | ∃ x ∈ blockShapes a b C 1, v = replicate (x 1) a ++ replicate (g 1 x) b})) :
+    Language.IsRegular C := by
+  rw [(prefixes_suffixes_spec hab hC h₁ h₃ hN₀ hmono hprod).1]
+  exact IsRegular.mul hP hS
 
 /-- **[JurgensenKonstantinidis1997, §11, Theorem 11.10(2), p. 594]** Let
-`C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` be a maximal solid code, with `f`, `g` as in Lemma 11.1 and of type `τ`.
-Then `C` is regular if and only if `τ ≠ II`. The source assumes `X = {0, 1}`; the alphabet is
-arbitrary here (over a larger alphabet no such `C` is maximal). The source refers to [55]; this
-proof is original. -/
-theorem isRegular_iff_of_maximal_isSolid (hab : a ≠ b) (hC : C ⊆ twoOrFourBlocks a b)
-    (hmax : Maximal IsSolid C) (h₁ : ∀ k, ∀ x ∈ blockShapes a b C k, 0 < f k x ∧ 0 < g k x)
-    (h₂ : SolidityCondition a b (blockShapes a b C) f g)
-    (h₃ : ∀ k, ∀ x ∈ blockShapes a b C k, C ∩ posPowWrap a (altBlocks b a (ofFn x)) b =
-      {altBlockWord a b (f k x) (ofFn x) (g k x)})
-    {τ : NonExtendableType} (hτ : τ.Holds (blockShapes a b C) f g) :
+`C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` be a maximal solid code of type `τ` (that is, `(N, f, g)` is of type `τ`
+for some `f`, `g`; the type is determined by the sets `N_k`). Then `C` is regular if and only if
+`τ ≠ II`. The source assumes `X = {0, 1}`; the alphabet is arbitrary here (over a larger
+alphabet no such `C` is maximal). The source refers to [55]; this proof is original. -/
+theorem isRegular_iff_of_maximal_isSolid (hC : C ⊆ twoOrFourBlocks a b)
+    (hmax : Maximal IsSolid C) {τ : NonExtendableType} (hτ : τ.Holds (blockShapes a b C) f g) :
     Language.IsRegular C ↔ τ ≠ .II := by
-  have hτ' := NonExtendableType.maximalHolds_of_maximal hab hmax hC h₁ h₂ h₃ hτ
-  have hfin := finite_iff_of_nonExtendableType_holds hab hC h₁ h₃ hτ
-  have h₃' : UniqueWords a b C f g := h₃
+  have hab := ne_of_maximal_isSolid hmax hC
+  obtain ⟨f, g, h₃, hτ⟩ := exists_uniqueWords_holds hmax hC hτ
+  have h₁ := h₃.pos hab
+  have hτ' := NonExtendableType.maximalHolds_of_maximal hmax hC h₃ hτ
+  have hfin := finite_iff_of_nonExtendableType_holds hC h₃ hτ
   cases τ with
   | O => exact iff_of_true (IsRegular.of_finite (hfin.2 (Or.inl rfl))) (by simp)
   | FF => exact iff_of_true (IsRegular.of_finite (hfin.2 (Or.inr rfl))) (by simp)
   | II =>
-    obtain ⟨-, hN₁, -⟩ := hτ
-    refine iff_of_false (not_isRegular_of_tendsto hab h₁ h₃' (fun j hj => ?_)
+    refine iff_of_false (not_isRegular_of_tendsto hab h₁ h₃ (fun j hj => ?_)
       (hτ'.2.2.1 1 one_pos)) (by simp)
-    rw [hN₁]
+    rw [hτ.2.1]
     exact ⟨hj, one_pos⟩
-  | IF => exact iff_of_true (isRegular_of_IF hab hC h₁ h₃' hτ hτ') (by simp)
-  | FI => exact iff_of_true (isRegular_of_FI hab hC h₁ h₃' hτ hτ') (by simp)
+  | IF =>
+    obtain ⟨hmono, m, hN₁, -, htend⟩ := hτ'
+    have hm : 1 < m := by
+      obtain ⟨m', hm', hN₁', -⟩ := hτ.2.1
+      have h11 : ![1, 1] ∈ blockShapes a b C 1 := hN₁' ▸ ⟨one_pos, hm', one_pos⟩
+      rw [hN₁] at h11
+      exact h11.2.1
+    refine iff_of_true (isRegular_of_image2 hab hC h₁ h₃ hτ.1 hmono ?_ (IsRegular.of_finite ?_)
+      ?_) (by simp)
+    · rw [hN₁]
+      exact fun x hx y hy => ⟨hx.1, hx.2.1, hy.2.2⟩
+    · refine finite_prefixes_of_forall_lt hmono (m := m) (i := 1) ?_ ?_ <;> rw [hN₁]
+      · exact fun x hx => hx.2.1
+      · rintro _ x hx rfl
+        exact ⟨hx.1, hx.2.1, one_pos⟩
+    · rw [suffixes_eq hmono (j := 1) (by rw [hN₁]; exact fun x hx => ⟨one_pos, hm, hx.2.2⟩)
+        (fun i hi => by rw [hN₁]; exact ⟨one_pos, hm, hi⟩) (by rw [hN₁]; exact fun x hx => hx.2.2)]
+      exact isRegular_setOf_replicate_of_eventually_eq a b
+        (eventually_eq_of_tendsto (htend 1 one_pos hm)).choose_spec
+  | FI =>
+    obtain ⟨hmono, n, hN₁, -, htend⟩ := hτ'
+    have hn : 1 < n := by
+      obtain ⟨n', hn', hN₁', -⟩ := hτ.2.1
+      have h11 : ![1, 1] ∈ blockShapes a b C 1 := hN₁' ▸ ⟨one_pos, one_pos, hn'⟩
+      rw [hN₁] at h11
+      exact h11.2.2
+    refine iff_of_true (isRegular_of_image2 hab hC h₁ h₃ hτ.1 hmono ?_ ?_
+      (IsRegular.of_finite ?_)) (by simp)
+    · rw [hN₁]
+      exact fun x hx y hy => ⟨hx.1, hy.2.1, hy.2.2⟩
+    · rw [prefixes_eq hmono (i := 1) (by rw [hN₁]; exact fun x hx => ⟨hx.1, one_pos, hn⟩)
+        (fun j hj => by rw [hN₁]; exact ⟨hj, one_pos, hn⟩) (by rw [hN₁]; exact fun x hx => hx.1)]
+      exact isRegular_setOf_replicate_of_eventually_eq' a b
+        (eventually_eq_of_tendsto (htend 1 one_pos hn)).choose_spec
+    · refine finite_suffixes_of_forall_lt hmono (n := n) (j := 1) ?_ ?_ <;> rw [hN₁]
+      · exact fun x hx => hx.2.2
+      · rintro _ x hx rfl
+        exact ⟨one_pos, hx.2.1, hx.2.2⟩
 
 end Regular
 
@@ -680,16 +706,11 @@ theorem infinite_setOf_maximal_isSolid_infinite_isRegular (hab : a ≠ b)
   have hC := pairCode_subset (a := a) (b := b) hR (fun _ => one_pos)
     (fun _ => (by omega : 0 < m + 2))
   obtain ⟨hτ, hτ'⟩ := IF_pairCode (a := a) (b := b) hab (m := m + 2) (by omega)
-  have h₁ := fun k x (_ : x ∈ blockShapes a b (pairCode a b
-      (fun j i => 0 < j ∧ j < m + 2 ∧ 0 < i) (fun _ => 1) (fun _ => m + 2)) k) =>
-    pairF_pos_pairG_pos (φ := fun _ => 1) (γ := fun _ => m + 2) (fun _ => one_pos)
-      (fun _ => by omega) k x
   have h₃ := uniqueWords_pairCode (a := a) (b := b) hab hR (fun _ => one_pos)
     (fun _ => (by omega : 0 < m + 2))
   have hmax := maximal_isSolid_pairCode hab hX hR (fun _ => one_pos) (fun _ => by omega) hτ hτ'
-  refine ⟨hmax, fun hfin => ?_, (isRegular_iff_of_maximal_isSolid hab hC hmax h₁
-    (NonExtendableType.solidityCondition_of_maximalHolds hab hτ hτ') h₃ hτ).2 (by simp), ?_⟩
-  · simpa using (finite_iff_of_nonExtendableType_holds hab hC h₁ h₃ hτ).1 hfin
+  refine ⟨hmax, fun hfin => ?_, (isRegular_iff_of_maximal_isSolid hC hmax hτ).2 (by simp), ?_⟩
+  · simpa using (finite_iff_of_nonExtendableType_holds hC h₃ hτ).1 hfin
   · rintro _ ⟨j, i, h, rfl⟩
     exact ⟨_, _, _, _, one_pos, h.1, h.2.2, by dsimp only; omega, rfl⟩
 
@@ -697,48 +718,26 @@ end RegularFamily
 
 section ContextFree
 
-private theorem isDyck_replicate_append_replicate (n : ℕ) :
-    IsDyck (replicate n (DyckSymbol.opening ()) ++ replicate n (DyckSymbol.closing ())) := by
-  induction n with
-  | zero => exact .nil
-  | succ n ih =>
-    rw [replicate_succ, replicate_succ', cons_append, ← append_assoc]
-    exact IsDyck.wrap () ih
-
-private theorem count_opening_eq_of_isDyck {w : List (DyckSymbol Unit)} (hw : IsDyck w) :
-    w.count (.opening ()) = w.count (.closing ()) := by
-  induction hw with
-  | nil => rfl
-  | wrap_append _ _ _ ihu ihv =>
-    simp only [count_cons, count_append, beq_iff_eq, reduceCtorEq, reduceIte, add_zero]
-    omega
-
-/-- The language `{c^n d^n | n ∈ ℕ}`. -/
-private abbrev balancedPairs (c d : α) : Language α :=
-  {w | ∃ n, w = replicate n c ++ replicate n d}
-
-/-- The words `c^n d^n` form a context-free language. -/
-private theorem isContextFree_balancedPairs (c d : α) :
-    Language.IsContextFree (balancedPairs c d) := by
-  let h : DyckSymbol Unit → α := fun | .opening _ => c | .closing _ => d
-  have e : balancedPairs c d =
-      Language.map h (dyckLanguage Unit ⊓
-        ((show Language (DyckSymbol Unit) from {w | ∀ x ∈ w, x = .opening ()}) *
-          (show Language (DyckSymbol Unit) from {w | ∀ x ∈ w, x = .closing ()}))) := by
+/-- The words `c^{k+n} d^{n+1}` form a context-free language: `c^k {cⁿdⁿ} d`. -/
+private theorem isContextFree_shifted (c d : α) (k : ℕ) :
+    Language.IsContextFree
+      ({w | ∃ n, w = replicate (k + n) c ++ replicate (n + 1) d} : Language α) := by
+  have e : ({w | ∃ n, w = replicate (k + n) c ++ replicate (n + 1) d} : Language α) =
+      ({replicate k c} : Language α) *
+        (show Language α from {w | ∃ n, w = replicate n c ++ replicate n d}) *
+          ({[d]} : Language α) := by
     ext w
     constructor
     · rintro ⟨n, rfl⟩
-      refine ⟨_, ⟨isDyck_replicate_append_replicate n, _, fun x hx => eq_of_mem_replicate hx,
-        _, fun x hx => eq_of_mem_replicate hx, rfl⟩, by simp [h]⟩
-    · rintro ⟨_, ⟨hv, u, hu, u', hu', rfl⟩, rfl⟩
-      have hv' : IsDyck (u ++ u') := hv
-      rw [eq_replicate_iff.2 ⟨rfl, hu⟩, eq_replicate_iff.2 ⟨rfl, hu'⟩] at hv' ⊢
-      have hlen : u.length = u'.length := by
-        simpa [count_replicate] using count_opening_eq_of_isDyck hv'
-      exact ⟨u.length, by simp [h, hlen]⟩
+      exact ⟨_, ⟨_, rfl, _, ⟨n, rfl⟩, rfl⟩, _, rfl, by
+        simp only [replicate_add, replicate_succ', append_assoc]⟩
+    · rintro ⟨_, ⟨_, rfl, _, ⟨n, rfl⟩, rfl⟩, _, rfl, rfl⟩
+      exact ⟨n, by simp only [replicate_add, replicate_succ', append_assoc]⟩
   rw [e]
-  exact IsContextFree.map h (IsContextFree.inf_isRegular (isContextFree_dyckLanguage Unit)
-    (IsRegular.mul (IsRegular.setOf_forall_mem _) (IsRegular.setOf_forall_mem _)))
+  exact IsContextFree.mul (IsContextFree.mul
+    (Language.IsContextFree.of_finite (Set.finite_singleton _))
+    (isContextFree_replicate_append_replicate c d))
+    (Language.IsContextFree.of_finite (Set.finite_singleton _))
 
 end ContextFree
 
@@ -779,68 +778,37 @@ private theorem II_pairCode (hab : a ≠ b) (c : ℕ) :
     omega
 
 /-- The type-`II` code of `II_pairCode` is context-free: it is the product of
-`a^{c+2} {a^n b^n} b` and `{a^i b | 0 < i ≤ c} ∪ a^{c+1} {a^n b^n} b`. -/
+`{a^{c+2+n} b^{n+1}}` and `{a^i b | 0 < i ≤ c} ∪ {a^{c+1+n} b^{n+1}}`. -/
 private theorem isContextFree_II_pairCode (a b : α) (c : ℕ) :
     Language.IsContextFree
       (pairCode a b (fun j i => 0 < j ∧ 0 < i) (· + c + 1) (fun i => max 1 (i - c))) := by
-  have AB := isContextFree_balancedPairs a b
-  have hP : ({u | ∃ j, 0 < j ∧ u = replicate (j + c + 1) a ++ replicate j b} : Language α) =
-      ({replicate (c + 2) a} : Language α) *
-        balancedPairs a b * ({[b]} : Language α) := by
-    ext u
-    constructor
-    · rintro ⟨_ | n, hj, rfl⟩
-      · omega
-      refine ⟨_, ⟨_, rfl, _, ⟨n, rfl⟩, rfl⟩, _, rfl, ?_⟩
-      rw [show n + 1 + c + 1 = c + 2 + n by omega, replicate_add (c + 2) n a,
-        replicate_succ' (a := b)]
-      simp only [append_assoc]
-    · rintro ⟨_, ⟨_, rfl, _, ⟨n, rfl⟩, rfl⟩, _, rfl, rfl⟩
-      refine ⟨n + 1, n.succ_pos, ?_⟩
-      rw [show n + 1 + c + 1 = c + 2 + n by omega, replicate_add (c + 2) n a,
-        replicate_succ' (a := b)]
-      simp only [append_assoc]
-  have hS : ({v | ∃ i, 0 < i ∧ v = replicate i a ++ replicate (max 1 (i - c)) b} :
-        Language α) =
-      (show Language α from (fun i => replicate i a ++ [b]) '' Set.Ioc 0 c) +
-        ({replicate (c + 1) a} : Language α) *
-          balancedPairs a b * ({[b]} : Language α) := by
-    ext v
-    constructor
-    · rintro ⟨i, hi, rfl⟩
-      by_cases hic : i ≤ c
-      · exact Or.inl ⟨i, ⟨hi, hic⟩, by rw [show max 1 (i - c) = 1 by omega]; rfl⟩
-      obtain ⟨n, rfl⟩ : ∃ n, i = c + 1 + n := ⟨i - c - 1, by omega⟩
-      refine Or.inr ⟨_, ⟨_, rfl, _, ⟨n, rfl⟩, rfl⟩, _, rfl, ?_⟩
-      rw [show max 1 (c + 1 + n - c) = n + 1 by omega, replicate_succ' (a := b),
-        replicate_add (c + 1) n a]
-      simp only [append_assoc]
-    · rintro (⟨i, ⟨hi, hic⟩, rfl⟩ | ⟨_, ⟨_, rfl, _, ⟨n, rfl⟩, rfl⟩, _, rfl, rfl⟩)
-      · exact ⟨i, hi, by rw [show max 1 (i - c) = 1 by omega]; rfl⟩
-      refine ⟨c + 1 + n, by omega, ?_⟩
-      rw [show max 1 (c + 1 + n - c) = n + 1 by omega, replicate_succ' (a := b),
-        replicate_add (c + 1) n a]
-      simp only [append_assoc]
-  have hC : pairCode a b (fun j i => 0 < j ∧ 0 < i) (· + c + 1) (fun i => max 1 (i - c)) =
-      Set.image2 (· ++ ·)
-        {u | ∃ j, 0 < j ∧ u = replicate (j + c + 1) a ++ replicate j b}
-        {v | ∃ i, 0 < i ∧ v = replicate i a ++ replicate (max 1 (i - c)) b} := by
+  have e : pairCode a b (fun j i => 0 < j ∧ 0 < i) (· + c + 1) (fun i => max 1 (i - c)) =
+      Set.image2 (· ++ ·) {w | ∃ n, w = replicate (c + 2 + n) a ++ replicate (n + 1) b}
+        ((fun i => replicate i a ++ [b]) '' Set.Ioc 0 c ∪
+          {w | ∃ n, w = replicate (c + 1 + n) a ++ replicate (n + 1) b}) := by
     ext w
+    simp only [pairCode, altBlockWord, altBlocks_cons, altBlocks_nil, append_nil, append_assoc,
+      Set.mem_ofPred_eq, Set.mem_image2, Set.mem_union, Set.mem_image, Set.mem_Ioc]
     constructor
     · rintro ⟨j, i, ⟨hj, hi⟩, rfl⟩
-      exact ⟨_, ⟨j, hj, rfl⟩, _, ⟨i, hi, rfl⟩, by
-        simp only [altBlockWord, altBlocks_cons, altBlocks_nil, append_assoc, append_nil]⟩
-    · rintro ⟨_, ⟨j, hj, rfl⟩, _, ⟨i, hi, rfl⟩, rfl⟩
-      exact ⟨j, i, ⟨hj, hi⟩, by
-        simp only [altBlockWord, altBlocks_cons, altBlocks_nil, append_assoc, append_nil]⟩
-  rw [hC]
-  change Language.IsContextFree ((_ : Language α) * (_ : Language α))
-  refine IsContextFree.mul (hP ▸ IsContextFree.mul (IsContextFree.mul
-    (Language.IsContextFree.of_finite (Set.finite_singleton _)) AB)
-      (Language.IsContextFree.of_finite (Set.finite_singleton _))) (hS ▸ IsContextFree.add
-    (Language.IsContextFree.of_finite ((Set.finite_Ioc 0 c).image _)) (IsContextFree.mul
-      (IsContextFree.mul (Language.IsContextFree.of_finite (Set.finite_singleton _)) AB)
-      (Language.IsContextFree.of_finite (Set.finite_singleton _))))
+      refine ⟨_, ⟨j - 1, rfl⟩, replicate i a ++ replicate (max 1 (i - c)) b, ?_, ?_⟩
+      · by_cases hic : i ≤ c
+        · exact Or.inl ⟨i, ⟨hi, hic⟩, by rw [show max 1 (i - c) = 1 by omega]; rfl⟩
+        · exact Or.inr ⟨i - c - 1, by
+            rw [show c + 1 + (i - c - 1) = i by omega, show max 1 (i - c) = i - c - 1 + 1 by omega]⟩
+      · rw [show c + 2 + (j - 1) = j + c + 1 by omega, show j - 1 + 1 = j by omega, append_assoc]
+    · rintro ⟨_, ⟨n, rfl⟩, _, ⟨i, ⟨hi, hic⟩, rfl⟩ | ⟨n', rfl⟩, rfl⟩
+      · refine ⟨n + 1, i, ⟨n.succ_pos, hi⟩, ?_⟩
+        rw [show max 1 (i - c) = 1 by omega, show c + 2 + n = n + 1 + c + 1 by omega]
+        simp only [append_assoc, replicate_one]
+      · refine ⟨n + 1, c + 1 + n', ⟨n.succ_pos, by omega⟩, ?_⟩
+        rw [show max 1 (c + 1 + n' - c) = n' + 1 by omega, show c + 2 + n = n + 1 + c + 1 by omega]
+        simp only [append_assoc]
+  rw [e]
+  change Language.IsContextFree ((_ : Language α) * ((_ : Language α) + (_ : Language α)))
+  exact IsContextFree.mul (isContextFree_shifted a b (c + 2)) (IsContextFree.add
+    (Language.IsContextFree.of_finite ((Set.finite_Ioc 0 c).image _))
+    (isContextFree_shifted a b (c + 1)))
 
 /-- **[JurgensenKonstantinidis1997, §11, Theorem 11.10(3), "Moreover", p. 594]** Over the
 alphabet `{a, b}`, there are infinitely many context-free, non-regular maximal solid codes in
@@ -868,10 +836,7 @@ theorem infinite_setOf_maximal_isSolid_isContextFree_not_isRegular (hab : a ≠ 
   obtain ⟨hτ, hτ'⟩ := II_pairCode (a := a) (b := b) hab c
   have hmax := maximal_isSolid_pairCode hab hX hR hφ hγ hτ hτ'
   refine ⟨hmax, isContextFree_II_pairCode a b c, fun hreg => ?_, ?_⟩
-  · exact (isRegular_iff_of_maximal_isSolid hab hC hmax
-      (fun k x _ => pairF_pos_pairG_pos hφ hγ k x)
-      (NonExtendableType.solidityCondition_of_maximalHolds hab hτ hτ')
-      (uniqueWords_pairCode hab hR hφ hγ) hτ).1 hreg rfl
+  · exact (isRegular_iff_of_maximal_isSolid hC hmax hτ).1 hreg rfl
   · rintro _ ⟨j, i, h, rfl⟩
     exact ⟨_, _, _, _, hφ j, h.1, h.2, hγ i, rfl⟩
 
