@@ -32,8 +32,6 @@ finite fields `F` (prime or extension).
 * `Cslib.Code.MacWilliamsGleason.vecHammingDist`: computable Hamming distance on `Fin n → α`.
 * `Cslib.Code.MacWilliamsGleason.weightCount`: number `A_w(C)` of codewords of weight `w`.
 * `Cslib.Code.MacWilliamsGleason.homWeightEnum`: homogeneous weight enumerator in `ℤ[X, Y]`.
-* `Cslib.Code.MacWilliamsGleason.intChoose`: signed integer binomial coefficient `C(m, r)` for
-  `m : ℤ` and `r : ℕ`.
 * `Cslib.Code.MacWilliamsGleason.krawtchoukInt`: integer `q`-ary Krawtchouk polynomial value,
   valid for all `q n k w : ℕ` (including `w > n`).
 
@@ -96,65 +94,26 @@ universe u
     MvPolynomial.C (weightCount C w : ℤ) *
       MvPolynomial.X 0 ^ (n - w) * MvPolynomial.X 1 ^ w
 
-/-- Signed integer binomial coefficient `C(m, r)` for `m : ℤ` and `r : ℕ`, equal to `C(n, r)`
-for `m = n ≥ 0` and `(-1)^r * C(a + r, r)` for `m = -(a + 1) < 0`. -/
-@[expose] def intChoose : ℤ → ℕ → ℤ
-  | Int.ofNat m, r => (m.choose r : ℤ)
-  | Int.negSucc a, r => (-1 : ℤ) ^ r * ((a + r).choose r : ℤ)
-
-/-- For a natural number `m : ℕ`, `intChoose (m : ℤ) r` equals `m.choose r`. -/
-@[simp] theorem intChoose_natCast (m r : ℕ) : intChoose (m : ℤ) r = (m.choose r : ℤ) := rfl
-
-/-- `intChoose m 0 = 1` for every integer `m`. -/
-@[simp] theorem intChoose_zero_right (m : ℤ) : intChoose m 0 = 1 := by
-  cases m <;> simp [intChoose]
-
-/-- `intChoose 0 r` equals `1` if `r = 0` and `0` otherwise. -/
-@[simp] theorem intChoose_zero_left (r : ℕ) : intChoose 0 r = if r = 0 then 1 else 0 := by
-  cases r <;> rfl
-
-private theorem descPochhammer_eval_neg_succ {K : Type*} [Field K] (a r : ℕ) :
-    (descPochhammer K r).eval (-((a + 1 : ℕ) : K)) =
-      (-1 : K) ^ r * (((a + r).descFactorial r : ℕ) : K) := by
-  induction r with
-  | zero => simp
-  | succ r ih =>
-    rw [descPochhammer_succ_right, Polynomial.eval_mul, Polynomial.eval_sub,
-      Polynomial.eval_X, Polynomial.eval_natCast, ih,
-      show a + (r + 1) = (a + r) + 1 by omega, Nat.succ_descFactorial_succ]
-    push_cast
-    ring
-
-/-- Casting `intChoose m r` to any characteristic-zero field `K` agrees with evaluating
-`Polynomial.binomPoly K r` at `(m : K)`. -/
-@[simp] theorem intCast_intChoose {K : Type*} [Field K] [CharZero K] (m : ℤ) (r : ℕ) :
-    (intChoose m r : K) = (Polynomial.binomPoly K r).eval (m : K) := by
-  cases m with
-  | ofNat n =>
-    simp [intChoose, Polynomial.eval_binomPoly_natCast_of_charZero]
-  | negSucc a =>
-    have hfac : ((r.factorial : ℕ) : K) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.factorial_ne_zero r)
-    rw [intChoose, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one, Int.cast_natCast,
-      Int.cast_negSucc, Polynomial.binomPoly, Polynomial.eval_mul, Polynomial.eval_C,
-      descPochhammer_eval_neg_succ, Nat.descFactorial_eq_factorial_mul_choose, Nat.cast_mul,
-      mul_left_comm ((-1 : K) ^ r), ← mul_assoc, inv_mul_cancel₀ hfac, one_mul]
-
 /-- Integer `q`-ary Krawtchouk value
 `K_k(w; n, q) = ∑_{j=0}^k (-1)^j (q - 1)^{k - j} C(w, j) C(n - w, k - j)`, valid for all
-`q n k w : ℕ` (including `w > n`, using `intChoose` on `(n : ℤ) - (w : ℤ)`). -/
+`q n k w : ℕ` (including `w > n`, using `Ring.choose` on `(n : ℤ) - (w : ℤ)`). -/
 @[expose] def krawtchoukInt (q n k w : ℕ) : ℤ :=
   ∑ j ∈ range (k + 1),
     (-1 : ℤ) ^ j * ((q : ℤ) - 1) ^ (k - j) *
-      (w.choose j : ℤ) * intChoose ((n : ℤ) - (w : ℤ)) (k - j)
+      (w.choose j : ℤ) * Ring.choose ((n : ℤ) - (w : ℤ)) (k - j)
 
 /-- Casting `krawtchoukInt q n k w` to any characteristic-zero field `K` equals evaluating
 `Polynomial.krawtchoukPoly K (q : K) n k` at `(w : K)`, for all `q n k w : ℕ`. -/
 @[simp] theorem intCast_krawtchoukInt {K : Type*} [Field K] [CharZero K] (q n k w : ℕ) :
     (krawtchoukInt q n k w : K) = (Polynomial.krawtchoukPoly K (q : K) n k).eval (w : K) := by
+  have hchoose (m : ℤ) (r : ℕ) :
+      ((Ring.choose m r : ℤ) : K) = (Polynomial.binomPoly K r).eval (m : K) := by
+    rw [Cslib.ForMathlib.Polynomial.eval_binomPoly_eq_ringChoose]
+    exact Ring.map_choose (Int.castRingHom K) m r
   simp only [krawtchoukInt, Polynomial.krawtchoukPoly, Int.cast_sum, Int.cast_mul, Int.cast_pow,
     Int.cast_neg, Int.cast_one, Int.cast_sub, Int.cast_natCast, Polynomial.eval_finsetSum,
     Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_comp, Polynomial.eval_sub,
-    Polynomial.eval_X, Polynomial.eval_binomPoly_natCast_of_charZero, intCast_intChoose]
+    Polynomial.eval_X, Polynomial.eval_binomPoly_natCast_of_charZero, hchoose]
 
 /-- When `w ≤ n`, `krawtchoukInt q n k w` reduces to the natural-number binomial formula,
 agreeing with `Polynomial.eval_krawtchoukPoly_natCast`. -/
@@ -163,7 +122,7 @@ theorem krawtchoukInt_eq_sum_of_le (q : ℕ) {n w : ℕ} (hw : w ≤ n) (k : ℕ
       ∑ j ∈ range (k + 1),
         (-1 : ℤ) ^ j * ((q : ℤ) - 1) ^ (k - j) *
           (w.choose j : ℤ) * ((n - w).choose (k - j) : ℤ) := by
-  simp only [krawtchoukInt, ← Nat.cast_sub hw, intChoose_natCast]
+  simp only [krawtchoukInt, ← Nat.cast_sub hw, Ring.choose_natCast]
 
 private example :
     krawtchoukInt 2 2 1 3 = -4 ∧
