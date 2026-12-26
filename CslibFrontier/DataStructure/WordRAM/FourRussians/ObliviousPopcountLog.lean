@@ -458,20 +458,17 @@ private theorem codeExecPeak_capMixedCode {r w bound : ℕ}
     CodeExecPeak w (FourRussians.AddressSpace.capMixedCode 0 w
       (c.mapSimulates (popcountFamily.uncapWidthSim (fun _ => 0) id monotone_const monotone_id)))
       x post bound := by
-  induction h with
-  | skip hp => exact .skip hp
-  | @op o _ _ _ he hp =>
-    cases o with
-    | alu f _ _ => cases f <;> exact .op he hp
-    | _ => exact .op he hp
-  | seq _ _ ih₁ ih₂ => exact ih₁.seq ih₂
-  | branch_pos hc _ ih => exact .branch_pos hc ih
-  | branch_neg hc _ ih => exact .branch_neg hc ih
-  | loop_exit hc hp => exact .loop_exit hc hp
-  | loop_iter hc _ _ ihb ihl => exact .loop_iter hc ihb ihl
-  | loopUntil_exit hc hp => exact .loopUntil_exit hc hp
-  | loopUntil_iter hc _ _ ihb ihl => exact .loopUntil_iter hc ihb ihl
-  | mono _ hpost hb ih => exact ih.mono hpost hb
+  have hcomp {α β γ τ : Type} (g : β → γ) (f : α → β) (p : Cslib.Program.Code α τ) :
+      (p.map f id).map g id = p.map (g ∘ f) id := by
+    induction p <;> simp only [Cslib.Program.Code.map, Function.comp_apply, id_eq, *]
+  dsimp only [FourRussians.AddressSpace.capMixedCode, Code.mapSimulates]
+  rw [hcomp]
+  refine (h.map (σ₂ := FullSig) (B' := LogBasis (some 0) (some w)) _ id id id
+    (fun _ => rfl) (fun _ _ => rfl) (fun o _ _ he => ?_) (fun _ _ => Iff.rfl)).mono
+    (fun _ _ ⟨_, _, hp, rfl, rfl⟩ => hp) le_rfl
+  cases o with
+  | alu f _ _ => cases f <;> exact ⟨_, rfl, he⟩
+  | _ => exact ⟨_, rfl, he⟩
 
 private abbrev logCallStore (w : ℕ) (b : WordRAM.AddressSpace) (o : PopcountLogOp) : LogStore :=
   callStore b (logEncode w o) w (logOutLen o)
@@ -484,11 +481,17 @@ private theorem log_ofList_pair {w a c : ℕ} (ha : Fits w a) (hc : Fits w c) :
   WordRAM.AddressSpace.bounded_ofList_iff.mpr
     (List.forall_mem_cons.mpr ⟨ha, List.forall_mem_cons.mpr ⟨hc, fun _ h => nomatch h⟩⟩)
 
+private theorem log_set_getD (s : LogStore) (t : Port) {o : Option WordRAM.AddressSpace}
+    {c : WordRAM.AddressSpace} (ho : o = some c) :
+    Function.update s t (o.getD (s t)) t = c := by
+  rw [Function.update_self, ho, Option.getD_some]
+
 private theorem log_update_frontier_le {s : LogStore} {pk : Port → ℕ} {t : Port}
-    {c : WordRAM.AddressSpace} (hs : ∀ p, (s p).frontier ≤ pk p) (hc : c.frontier ≤ pk t)
-    (p : Port) : (Function.update s t c p).frontier ≤ pk p := by
+    {o : Option WordRAM.AddressSpace} {c : WordRAM.AddressSpace}
+    (hs : ∀ p, (s p).frontier ≤ pk p) (ho : o = some c) (hc : c.frontier ≤ pk t)
+    (p : Port) : (Function.update s t (o.getD (s t)) p).frontier ≤ pk p := by
   rcases eq_or_ne p t with rfl | hp
-  · rwa [Function.update_self]
+  · rwa [log_set_getD _ _ ho]
   · exact (congrArg WordRAM.AddressSpace.frontier (Function.update_of_ne hp _ _)).le.trans (hs p)
 
 private theorem LogRep.of_update {w : ℕ} {m : Fin (2 ^ (w - 1))} {st : List ℕ}
@@ -568,39 +571,38 @@ private theorem log_step_exec {n C w : ℕ} {emit : LogOpEmit n} (hspec : LogOpS
   | push x =>
     have hm : Fits w m.val := m.isLt.trans (Nat.pow_lt_pow_right one_lt_two (by omega))
     have hle : b.frontier + 1 ≤ 1 + logStackLen pref + 1 := by omega
-    let b₁ : WordRAM.AddressSpace := ⟨b.width, b.frontier + 1, Function.update b.mem b.frontier 0⟩
-    let s₁ := Function.update (logCallStore w b (.push x)) pState b₁
-    let b₂ := { s₁ pState with mem := Function.update (s₁ pState).mem b.frontier (x ^^^ b.mem 0) }
-    have hs₁ : s₁ pState = b₁ := Function.update_self _ _ _
+    have hpg := (push?_eq_some (t := b)).mpr ⟨fits_zero b.width, rfl⟩
+    let s₁ := Function.update (logCallStore w b (.push x)) pState ((b.push? 0).getD b)
+    have hs₁ : s₁ pState = _ := log_set_getD (logCallStore w b (.push x)) pState hpg
+    have hwr : b.frontier < (s₁ pState).frontier ∧ Fits (s₁ pState).width (x ^^^ b.mem 0) := by
+      simp only [hs₁, hr.width_eq, hr.mask_eq]
+      exact ⟨Nat.lt_succ_self _, Nat.xor_lt_two_pow hval hm⟩
+    have hw₂ := (write?_eq_some (t := s₁ pState)).mpr ⟨hwr.1, hwr.2, rfl⟩
     have hal : (st ++ [x ^^^ m.val]).length = st.length + 1 := List.length_append
     obtain ⟨he, hbd'⟩ := log_run_op hspec hw hr hlen hpk (log_ofList_pair (fits_zero w) hval)
       ⟨⟨Nat.zero_lt_two, fits_zero w⟩, ⟨Nat.one_lt_two, hval⟩,
-        ⟨show 0 < b.frontier by omega, hr.mask_eq.le.trans_lt hm⟩, hle.trans_lt hpk,
-        show b.frontier < (s₁ pState).frontier ∧ Fits (s₁ pState).width (x ^^^ b.mem 0) by
-          simp only [hs₁, b₁, hr.width_eq, hr.mask_eq]
-          exact ⟨Nat.lt_succ_self _, Nat.xor_lt_two_pow hval hm⟩, trivial⟩
+        ⟨show 0 < b.frontier by omega, hr.mask_eq.le.trans_lt hm⟩, hle.trans_lt hpk, hwr, trivial⟩
       le_rfl (fun h0 p =>
-        let hp₁ := log_update_frontier_le (t := pState) (c := b₁) h0 hle
+        let hp₁ := log_update_frontier_le (t := pState) h0 hpg hle
         max_le (h0 p) (max_le (h0 p) (max_le (h0 p) (max_le (h0 p) (max_le (hp₁ p)
-          (log_update_frontier_le (t := pState) (c := b₂) hp₁ (hp₁ pState) p))))))
-    have hb₂ : Function.update s₁ pState b₂ pState = b₂ := by rw [Function.update_self]
+          (log_update_frontier_le (t := pState) hp₁ hw₂ (hp₁ pState) p))))))
     exact ⟨log_ofList_pair (fits_zero w) hval, he,
       hr.of_update b.frontier (x ^^^ m.val) (b.frontier + 1) (st ++ [x ^^^ m.val]) hbd'
-        (hb₂.trans (by simp only [b₂, hs₁, b₁, Function.update_idem, hr.mask_eq]))
+        ((log_set_getD s₁ pState hw₂).trans (by simp only [hs₁, Function.update_idem, hr.mask_eq]))
         (by omega) (by omega) hfr.le (fun _ _ => List.getElem?_append_left (by omega))
         (fun i _ _ => ⟨by omega, by
           rw [show i = st.length by omega, List.getElem?_concat_length]⟩), rfl⟩
   | pop =>
-    have hpos : 0 < st.length := lt_of_lt_of_eq hval hlen.symm
-    have hdl := st.length_dropLast
+    have ⟨hpos, hdl⟩ : 0 < st.length ∧ _ := ⟨lt_of_lt_of_eq hval hlen.symm, st.length_dropLast⟩
     have h1 : Fits w 1 := WordRAM.fits_one (by omega)
     have hin := bounded_ofList_iff.mpr (List.forall_mem_singleton.mpr h1)
+    have hpop := (pop?_eq_some (t := b)).mpr ⟨by omega, rfl⟩
     obtain ⟨he, hbd'⟩ := log_run_op hspec hw hr hlen hpk hin
       ⟨⟨Nat.zero_lt_one, h1⟩, show 1 ≤ b.frontier by omega, trivial⟩ (show 2 ≤ 5 by decide)
       (fun h0 p => max_le (h0 p) (max_le (h0 p)
-        (log_update_frontier_le h0 ((Nat.sub_le _ _).trans (h0 pState)) p)))
+        (log_update_frontier_le (t := pState) h0 hpop ((Nat.sub_le _ 1).trans (h0 pState)) p)))
     exact ⟨hin, he, hr.of_update (b.frontier - 1) 0 (b.frontier - 1) st.dropLast hbd'
-      (Function.update_self _ _ _) (by omega) (by omega) (by omega)
+      (log_set_getD (logCallStore w b .pop) pState hpop) (by omega) (by omega) (by omega)
       (fun _ _ => by rw [List.getElem?_dropLast, ite_eq_left (by omega)]) (fun _ _ _ => by omega),
       rfl⟩
   | queryAt i =>
@@ -609,18 +611,19 @@ private theorem log_step_exec {n C w : ℕ} {emit : LogOpEmit n} (hspec : LogOpS
     have hi : Fits w i := (show i < 1 + logStackLen pref by omega).trans hpk
     have hv : Fits w (b.mem (1 + i)) := hr.width_eq ▸ hr.bounded.1 (1 + i) (by omega)
     have hpf := (popcountBitOp_le w ⟨b.mem (1 + i), hv⟩).trans_lt (fits_self w)
-    let m₁ : ℕ → ℕ := Function.update (fun _ => 0) 0 (b.mem (1 + i)).bitIndices.length
+    have hwq := (write?_eq_some (t := ⟨w, 1, fun _ => 0⟩) (a := 0)
+      (v := (b.mem (1 + i)).bitIndices.length)).mpr ⟨Nat.one_pos, hpf, rfl⟩
     obtain ⟨he, _⟩ := log_run_op hspec hw hr hlen hpk (log_ofList_pair h2 hi)
       ⟨⟨Nat.zero_lt_two, h2⟩, ⟨Nat.one_lt_two, hi⟩, ⟨show 1 + i < b.frontier by omega, hv⟩,
         hr.width_eq.le.trans_lt (fits_self w), ⟨Nat.zero_lt_one, hpf⟩, trivial⟩
       le_rfl (fun h0 p => max_le (h0 p) (max_le (h0 p) (max_le (h0 p) (max_le (h0 p) (max_le (h0 p)
-        (log_update_frontier_le (t := pOut) (c := ⟨w, 1, m₁⟩) h0 (h0 pOut) p))))))
+        (log_update_frontier_le (t := pOut) h0 hwq (h0 pOut) p))))))
     have hst : logNextStore w b (.queryAt i) pState = b :=
       (congrFun (Store.clientState_weaken querySig_le w logQueryProg
         (logCallStore w b (.queryAt i))) pState).trans (Store.clientState_ro w logQueryProg _ rfl)
     refine ⟨log_ofList_pair h2 hi, he, hst.symm ▸ hr, read?_eq_some.mpr ?_⟩
-    rw [show logNextStore w b (.queryAt i) pOut = ⟨w, 1, m₁⟩ from Function.update_self pOut _ _]
-    exact ⟨Nat.one_pos, by simp only [m₁, Function.update_self, hr.elem_eq i hidx, popcountLogStep]⟩
+    rw [show logNextStore w b (.queryAt i) pOut = _ from log_set_getD _ pOut hwq]
+    exact ⟨Nat.one_pos, by simp only [Function.update_self, hr.elem_eq i hidx, popcountLogStep]⟩
 
 private theorem log_steps_exec {n C w : ℕ} {emit : LogOpEmit n} (hspec : LogOpSpec n C emit)
     (hw : 2 ≤ w) :

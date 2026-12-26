@@ -20,16 +20,19 @@ public import CslibFrontier.DataStructure.StateTransition
 boolean capability witness from `σ : AddressSpaceSig ι` (`canWrite`, `canGrow`, `canShrink`), so
 programs over `Store.Prog σ` cannot alter any port whose mode forbids writing (`clientState_ro`).
 
-The transition function `step` is total and independent of the CPU register width `w`, while
-`valid w` records the exact admissibility preconditions needed at CPU width `w` (including
-`Fits w ((s t).mem a)` on `read` and `Fits (s t).width v` on `write`, since a port's cell width
-may differ from `w`, and `1 ≤ (s t).frontier` on `shrink` so `step`'s truncated `frontier - 1` is
-never exercised on admissible runs). At `w = 0`, `grow` is always inadmissible while `shrink`
-remains admissible whenever `1 ≤ (s t).frontier`. Programs are parameterized by a
-universe-polymorphic port index type `ι : Type u` and keep result types in `Type` to match
-`Op.Result` and `PFunctor.FreeM.liftM`. The `Op.len` constructor is included in `Op` without a
-standalone `Store.len` client abbreviation or `Realizes.len` rule, which are omitted here until
-their first caller. All definitions and results are original library infrastructure.
+The transition function `step` is total and independent of the CPU register width `w`: its three
+mutating branches delegate directly to `AddressSpace.write?`, `AddressSpace.push?`, and
+`AddressSpace.pop?` with an explicit `Option.getD` fallback leaving port `t` unchanged when the
+partial operation returns `none` (`push? 0` always succeeds since `0` fits every cell width).
+Separately, `valid w` records the exact admissibility preconditions needed at CPU width `w`
+(including `Fits w ((s t).mem a)` on `read`, `Fits (s t).width v` on `write` since a port's cell
+width may differ from `w`, `Fits w ((s t).frontier + 1)` on `grow`, and `1 ≤ (s t).frontier` on
+`shrink`, so the fallback is never exercised on admissible runs). At `w = 0`, `grow` is always
+inadmissible while `shrink` remains admissible whenever `1 ≤ (s t).frontier`. Programs are
+parameterized by a universe-polymorphic port index type `ι : Type u` and keep result types in `Type`
+to match `Op.Result` and `PFunctor.FreeM.liftM`. The `Op.len` constructor is included in `Op`
+without a standalone `Store.len` client abbreviation or `Realizes.len` rule, which are omitted here
+until their first caller. All definitions and results are original library infrastructure.
 
 ## Main definitions
 
@@ -106,21 +109,16 @@ abbrev Op.Result {σ : AddressSpaceSig ι} : Op σ → Type
   | .read _ _ | .grow _ _ | .len _ | .width _ => ℕ
   | .write _ _ _ _ | .shrink _ _ => Unit
 
-/-- Total, CPU-width-free transition function for a single store operation. Out-of-bounds and
-empty-port `shrink` steps are excluded separately by `valid`. -/
+/-- Total, CPU-width-free transition function for a single store operation. Mutating operations
+delegate directly to `AddressSpace.write?`, `AddressSpace.push?`, and `AddressSpace.pop?`, leaving
+port `t` unchanged via `Option.getD` when the partial operation returns `none`; out-of-bounds,
+non-fitting, and empty-port steps (along with CPU-width bounds) are excluded by `valid`. -/
 @[expose] def step [DecidableEq ι] {σ : AddressSpaceSig ι} (s : AddressSpaceStore ι) :
     (o : Op σ) → AddressSpaceStore ι × o.Result
   | .read t a => (s, (s t).mem a)
-  | .write t _ a v =>
-    (Function.update s t
-      ⟨(s t).width, (s t).frontier, Function.update (s t).mem a v⟩, ())
-  | .grow t _ =>
-    (Function.update s t
-      ⟨(s t).width, (s t).frontier + 1, Function.update (s t).mem (s t).frontier 0⟩,
-      (s t).frontier)
-  | .shrink t _ =>
-    (Function.update s t
-      ⟨(s t).width, (s t).frontier - 1, Function.update (s t).mem ((s t).frontier - 1) 0⟩, ())
+  | .write t _ a v => (Function.update s t (((s t).write? a v).getD (s t)), ())
+  | .grow t _ => (Function.update s t (((s t).push? 0).getD (s t)), (s t).frontier)
+  | .shrink t _ => (Function.update s t ((s t).pop?.getD (s t)), ())
   | .len t => (s, (s t).frontier)
   | .width t => (s, (s t).width)
 

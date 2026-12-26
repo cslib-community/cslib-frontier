@@ -77,7 +77,8 @@ public section
 namespace Cslib.DataStructure.WordRAM.AddressSpace.Store
 
 open Cslib.WordRAM (AddressSpaceSig AddressSpaceStore Basis Cond Fits fits_zero)
-open Cslib.WordRAM.AddressSpace (Code CodeExecPeak Data)
+open Cslib.WordRAM.AddressSpace
+  (Code CodeExecPeak Data pop?_eq_some push?_eq_some write?_eq_some)
 open Cslib.WordRAM.Realization
   (RealizesBounded appendWords bindSharedLeft bindSharedRight bindShared_appendWords
     bindShared_layout bind_cost_le branch_cost_le memoryCost memoryCost_pure memoryState test
@@ -271,31 +272,44 @@ theorem write (input : δ ↪ (Fin k → ℕ)) (t : ι) (ht : (σ t).canWrite = 
     have ⟨ha, hfit⟩ :
         input d i < (x.addressSpaces t).frontier ∧ Fits (x.addressSpaces t).width (input d j) :=
       hv.1
-    refine (CodeExecPeak.store (x := x) (t := t) (ht := ht) (a := src i) (s := src j)
-      (hi.symm ▸ ha) (hj.symm ▸ hfit)).mono
-      (fun _ _ ⟨hz, hp⟩ => ⟨?_, fun q => (hp q).le.trans (Nat.le_max_left _ _)⟩) le_rfl
-    rw [hi, hj] at hz
-    exact hz
+    obtain ⟨b', hw⟩ : ∃ b', (x.addressSpaces t).write? (input d i) (input d j) = some b' :=
+      ⟨_, write?_eq_some.mpr ⟨ha, hfit, rfl⟩⟩
+    refine .op (y := x.setAddressSpace t
+        (((x.addressSpaces t).write? (input d i) (input d j)).getD (x.addressSpaces t)))
+      ?_ ⟨rfl, fun _ => le_rfl⟩
+    change ((x.addressSpaces t).write? (x.regs (src i)) (x.regs (src j))).map
+      (x.setAddressSpace t) = some _
+    rw [hi, hj, hw]
+    rfl
 
 /-- Realize `Store.grow t ht` via a single `Op.grow`, returning the previous frontier. -/
 theorem grow (input : δ ↪ (Fin k → ℕ)) (t : ι) (ht : (σ t).canGrow = true) :
     Realizes σ B (fun _ => Store.grow t ht) input
       (Equiv.funUnique (Fin 1) ℕ).symm.toEmbedding
       (fun _ _ _ => True) (fun _ _ => 0) :=
-  of_op_word (fun _ dst => .grow dst t ht) (fun _ _ => id) fun _ dst _ _ x _ hv =>
-    (CodeExecPeak.op_grow (x := x) (d := dst) (t := t) (ht := ht) hv.1).mono
-      (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun q => by
-        rw [hp q, hz]
-        exact Nat.le_max_right _ _⟩) le_rfl
+  of_op_word (fun _ dst => .grow dst t ht) (fun _ _ => id) fun _ dst _ _ x _ hv => by
+    obtain ⟨b', hp⟩ : ∃ b', (x.addressSpaces t).push? 0 = some b' :=
+      ⟨_, push?_eq_some.mpr ⟨fits_zero _, rfl⟩⟩
+    refine .op (y := (x.setAddressSpace t
+        (((x.addressSpaces t).push? 0).getD (x.addressSpaces t))).set dst
+        (x.addressSpaces t).frontier)
+      (Cslib.WordRAM.AddressSpace.Op.eval_grow_eq_some.mpr ⟨hv.1, b', hp, ?_⟩)
+      ⟨rfl, fun _ => le_rfl⟩
+    rw [hp, Option.getD_some]
 
 /-- Realize `Store.shrink t ht` via a single `Op.shrink`. -/
 theorem shrink (input : δ ↪ (Fin k → ℕ)) (t : ι) (ht : (σ t).canShrink = true) :
     Realizes σ B (fun _ => Store.shrink t ht) input
       (Equiv.ofUnique Unit (Fin 0 → ℕ)).toEmbedding
       (fun _ _ _ => True) (fun _ _ => 0) :=
-  of_op_unit (fun _ => .shrink t ht) (fun _ => id) fun _ _ _ x _ hv =>
-    (CodeExecPeak.shrink (x := x) (t := t) (hs := ht) hv.1).mono
-      (fun _ _ ⟨hz, hp⟩ => ⟨hz, fun q => (hp q).le.trans (Nat.le_max_left _ _)⟩) le_rfl
+  of_op_unit (fun _ => .shrink t ht) (fun _ => id) fun _ _ _ x _ hv => by
+    obtain ⟨b', hp⟩ : ∃ b', (x.addressSpaces t).pop? = some b' :=
+      ⟨_, pop?_eq_some.mpr ⟨hv.1, rfl⟩⟩
+    refine .op (y := x.setAddressSpace t ((x.addressSpaces t).pop?.getD (x.addressSpaces t)))
+      ?_ ⟨rfl, fun _ => le_rfl⟩
+    change (x.addressSpaces t).pop?.map (x.setAddressSpace t) = some _
+    rw [hp]
+    rfl
 
 /-- Realize `Store.width t` via a single `Op.addressSpaceWidth`, reading port `t`'s stored cell
 width without reading the CPU register width `w`. -/
