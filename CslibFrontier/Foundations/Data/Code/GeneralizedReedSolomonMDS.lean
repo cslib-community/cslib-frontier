@@ -12,6 +12,8 @@ public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import CslibFrontier.Foundations.Data.Code.WeightedChecks
 public import CslibFrontier.Foundations.Data.BitString.ZModSpace
 import CslibFrontier.Foundations.Data.Code.LinearCodeIOPP.ReedSolomonDual
+import CslibFrontier.Foundations.Data.Code.RootGenerator
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Generalized Reed–Solomon codes are MDS, and their duals are GRS codes
@@ -34,6 +36,8 @@ on the same locators).
   Proposition 5.1.
 * `Cslib.Code.orthogonal_generalizedReedSolomon`: the dual of a GRS code, [Roth2006],
   Proposition 5.2.
+* `Cslib.Code.orthogonal_grsParityCheck_primitive`: the dual of a primitive code in Roth's
+  parity-check convention, [Roth2006], Example 5.1.
 
 ## References
 
@@ -95,6 +99,26 @@ theorem parityCheckCode_grsParityCheck (hk : k ≤ N) (hα : Function.Injective 
   simp only [Pi.mul_apply]
   field_simp [hw i, hv i]
 
+/-- With distinct locators and nonzero multipliers, at least as many check rows as
+coordinates force the GRS kernel to be zero. -/
+theorem parityCheckCode_grsParityCheck_eq_bot {N r : ℕ} {α v : Fin N → F}
+    (hα : Function.Injective α) (hv : ∀ i, v i ≠ 0) (hr : N ≤ r) :
+    parityCheckCode (grsParityCheck α v r) = ⊥ := by
+  have h0 := parityCheckCode_grsParityCheck (k := 0) (Nat.zero_le N) hα hv
+  rw [Nat.sub_zero] at h0
+  refine eq_bot_iff.2 fun c hc => ?_
+  have hc' : c ∈ parityCheckCode (grsParityCheck α v N) :=
+    mem_parityCheckCode_grsParityCheck.2 fun j hj =>
+      mem_parityCheckCode_grsParityCheck.1 hc j (by omega)
+  rw [h0, mem_generalizedReedSolomon] at hc'
+  obtain ⟨x, hx, rfl⟩ := hc'
+  obtain ⟨p, hp, rfl⟩ := mem_reedSolomon.1 hx
+  have : p = 0 := by
+    by_contra h
+    exact absurd hp (not_lt.2 (by exact_mod_cast zero_le_degree_iff.2 h))
+  funext i
+  simp [this]
+
 /-- **GRS codes are MDS** [Roth2006], Proposition 5.1 (p. 148). With distinct code locators,
 nonzero column multipliers and `1 ≤ k ≤ n`, the code with Roth's canonical parity-check matrix
 (5.1) has dimension `k` and minimum distance `n - k + 1`. -/
@@ -131,5 +155,89 @@ theorem orthogonal_generalizedReedSolomon (hk : k ≤ N) (hα : Function.Injecti
   rw [hgrs, orthogonal_parityCheckCode, range_transpose_grsParityCheck]
 
 end Locators
+
+section Primitive
+
+variable [Fintype F] {N : ℕ} {α v : Fin N → F}
+
+private theorem nodal_primitive (hN : N = Fintype.card F - 1) (hα : Function.Injective α)
+    (hα0 : ∀ i, α i ≠ 0) :
+    Lagrange.nodal univ α = (X ^ N - 1 : F[X]) := by
+  classical
+  have hNpos : 0 < N := by
+    have := Fintype.one_lt_card (α := F)
+    omega
+  have hPower (i : Fin N) : α i ^ N = 1 := by
+    rw [hN]
+    exact FiniteField.pow_card_sub_one_eq_one _ (hα0 i)
+  have hProduct : rootGenerator F (univ.image α) = Lagrange.nodal univ α := by
+    rw [rootGenerator_self_eq_prod, Lagrange.nodal, prod_image hα.injOn]
+  have hDvd : Lagrange.nodal univ α ∣ (X ^ N - 1 : F[X]) := by
+    rw [← hProduct]
+    apply rootGenerator_dvd_X_pow_sub_one
+    simpa only [forall_mem_image, mem_univ, true_implies] using hPower
+  refine (eq_of_monic_of_dvd_of_natDegree_le Lagrange.nodal_monic
+    (monic_X_pow_sub_one hNpos.ne') hDvd ?_).symm
+  rw [Lagrange.natDegree_nodal, card_univ, Fintype.card_fin]
+  exact le_of_eq (by simpa only [C_1] using (natDegree_X_pow_sub_C (n := N) (1 : F)))
+
+private theorem nodalWeight_primitive (hN : N = Fintype.card F - 1) (hα : Function.Injective α)
+    (hα0 : ∀ i, α i ≠ 0) (i : Fin N) :
+    Lagrange.nodalWeight univ α i = -α i := by
+  have hNpos : 0 < N := Fin.pos i
+  have hCard : N.succ = Fintype.card F := by omega
+  have hCast : (N : F) = -1 := by
+    have hZero : (N : F) + 1 = 0 := by
+      rw [← Nat.cast_succ, hCard, Nat.cast_card_eq_zero]
+    exact eq_neg_of_add_eq_zero_left hZero
+  rw [Lagrange.nodalWeight_eq_eval_derivative_nodal (mem_univ i), nodal_primitive hN hα hα0,
+    derivative_sub, derivative_X_pow, derivative_one, sub_zero, eval_mul, eval_C, eval_pow,
+    eval_X, hCast]
+  apply inv_eq_of_mul_eq_one_right
+  rw [neg_one_mul, neg_mul_neg, ← pow_succ, Nat.sub_add_cancel hNpos, hN]
+  exact FiniteField.pow_card_sub_one_eq_one _ (hα0 i)
+
+/-- The dual of a primitive GRS code in Roth's parity-check convention has multipliers
+equal to the locators divided by the original multipliers [Roth2006], Example 5.1.
+Roth assumes `k < N`. This statement also covers `k ≥ N`, when the dual is zero. -/
+theorem orthogonal_grsParityCheck_primitive (hN : N = Fintype.card F - 1)
+    (hα : Function.Injective α) (hα0 : ∀ i, α i ≠ 0) (hv : ∀ i, v i ≠ 0) :
+    Cslib.BitString.orthogonal (parityCheckCode (grsParityCheck α v (N - k))) =
+      parityCheckCode (grsParityCheck α (fun i => α i / v i) k) := by
+  have hDiv (i : Fin N) : α i / v i ≠ 0 := div_ne_zero (hα0 i) (hv i)
+  by_cases hk : N < k
+  · rw [Nat.sub_eq_zero_of_le hk.le, orthogonal_parityCheckCode,
+      parityCheckCode_grsParityCheck_eq_bot hα hDiv hk.le]
+    refine eq_bot_iff.mpr ?_
+    rintro _ ⟨x, rfl⟩
+    rw [Subsingleton.elim x 0, map_zero]
+    exact Submodule.zero_mem _
+  have hParity := parityCheckCode_grsParityCheck (Nat.sub_le N k) hα hDiv
+  rw [show N - (N - k) = k by omega] at hParity
+  rw [orthogonal_parityCheckCode, range_transpose_grsParityCheck, hParity]
+  have hMultiplier (i : Fin N) : Lagrange.nodalWeight univ α i / (α i / v i) = -v i := by
+    rw [nodalWeight_primitive hN hα hα0, neg_div, div_div_eq_mul_div]
+    field_simp [hα0 i]
+  rw [show (fun i => Lagrange.nodalWeight univ α i / (α i / v i)) = -v from
+    funext hMultiplier]
+  have hvNeg (i : Fin N) : (-v) i ≠ 0 := neg_ne_zero.mpr (hv i)
+  ext c
+  rw [mem_generalizedReedSolomon_iff_div_mem_reedSolomon hv,
+    mem_generalizedReedSolomon_iff_div_mem_reedSolomon hvNeg]
+  simp only [Pi.neg_apply, div_neg, ← Pi.neg_def, Submodule.neg_mem_iff]
+
+-- The normalized length-two code over GF(3) has a narrow-sense dual.
+private example :
+    let α : Fin 2 → ZMod 3 := ![1, 2]
+    Cslib.BitString.orthogonal (parityCheckCode (grsParityCheck α 1 1)) =
+      parityCheckCode (grsParityCheck α α 1) := by
+  intro α
+  have hα : Function.Injective α := by decide
+  have hα0 : ∀ i, α i ≠ 0 := by decide
+  simpa only [Pi.one_apply, div_one] using
+    (orthogonal_grsParityCheck_primitive (α := α) (v := 1) (k := 1)
+      (by decide) hα hα0 (fun _ => one_ne_zero))
+
+end Primitive
 
 end Cslib.Code

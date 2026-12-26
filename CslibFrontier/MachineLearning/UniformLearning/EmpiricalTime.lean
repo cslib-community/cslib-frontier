@@ -15,7 +15,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Un
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort.Complexity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
 import CslibFrontier.Foundations.Data.BitString.Balanced
@@ -90,13 +89,12 @@ theorem tallyMean_coefficientTally (S : Finset (Fin n)) (e : LabeledSample (BitS
   (encCoefficientBatch p).length + (p.2.length + 1) *
     (p.1.length + listMax (fun a => (encProd encBits encBool a).length) p.2 + 1) ^ d
 
-/-- A single deterministic multitape machine writes the tally in unary. -/
-theorem computableInO_coefficientTally :
-    ∃ d, ComputableInOWithOutput coefficientTally encCoefficientBatch encUnary
-      (tallyTime d) (tallyTime d) := by
-  have ht : ComputableInPolyTime (fun p : List Bool × List Bool × Bool =>
-      p.2.2 ^^ listDot p.2.1 p.1) (encProd encBits (encProd encBits encBool)) encBool := by
-    polytime
+/-- Count the examples passing a polynomial-time test with a shared word parameter. -/
+theorem computableInO_exampleCount (test : List Bool × List Bool × Bool → Bool)
+    (ht : ComputableInPolyTime test (encProd encBits (encProd encBits encBool)) encBool) :
+    ∃ d, ComputableInOWithOutput
+      (fun p : List Bool × List (List Bool × Bool) => (p.2.map fun a => test (p.1, a)).count true)
+      encCoefficientBatch encUnary (tallyTime d) (tallyTime d) := by
   obtain ⟨d, h⟩ := ComputableInOWithOutput.streamFilterWith ht
   have hc := (ComputableInOWithOutput.listLengthUnary (encProd encBits encBool)).comp_linear h
   refine ⟨d, (hc.mono_le ?_ ?_).of_enc_eq ?_⟩
@@ -105,8 +103,14 @@ theorem computableInO_coefficientTally :
       (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))
   · intro p
     apply congrArg encUnary
-    rw [coefficientTally, List.count_eq_countP, List.countP_map, List.countP_eq_length_filter]
+    rw [List.count_eq_countP, List.countP_map, List.countP_eq_length_filter]
     simp [Function.comp_def]
+
+/-- A single deterministic multitape machine writes the tally in unary. -/
+theorem computableInO_coefficientTally :
+    ∃ d, ComputableInOWithOutput coefficientTally encCoefficientBatch encUnary
+      (tallyTime d) (tallyTime d) :=
+  computableInO_exampleCount (fun p => p.2.2 ^^ listDot p.2.1 p.1) (by polytime)
 
 /-- The clock grows linearly in the sample count, including input framing. -/
 theorem tallyTime_le (d : ℕ) (S : Finset (Fin n)) (e : LabeledSample (BitString n) Bool m) :
@@ -188,7 +192,8 @@ theorem computableInO_coefficientRequest :
 
 variable {ε δ : ℝ}
 
-private theorem estimationPrecision_le (hε : 0 < ε) (hδ : 0 < δ) (hd : δ ≤ 1 / 2) :
+/-- The unary accuracy and logarithmic confidence precisions obey the source bounds. -/
+theorem estimationPrecision_le (hε : 0 < ε) (hδ : 0 < δ) (hd : δ ≤ 1 / 2) :
     ((estimationPrecision ε δ).1 : ℝ) ≤ 1 / ε + 1 ∧
     ((estimationPrecision ε δ).2.length : ℝ) + 1 ≤ 6 * Real.log (1 / δ) := by
   have hlog : Real.log 2 ≤ Real.log (1 / δ) :=
@@ -201,6 +206,16 @@ private theorem estimationPrecision_le (hε : 0 < ε) (hδ : 0 < δ) (hd : δ �
   linarith [Nat.ceil_lt_add_one
     (add_nonneg (Real.log_nonneg one_le_two) (by linarith : 0 ≤ Real.log (1 / δ)))]
 
+/-- Rounding the two precisions separately meets the Hoeffding sample bound. -/
+theorem le_coefficientRequest (hε : 0 < ε) (δ : ℝ) :
+    2 / ε ^ 2 * Real.log (2 / δ) ≤ coefficientRequest (estimationPrecision ε δ) := by
+  simp only [coefficientRequest, estimationPrecision, List.length_replicate]
+  push_cast
+  rw [show 2 / ε ^ 2 * Real.log (2 / δ) =
+      Real.log (2 / δ) * (2 * (1 / ε) * (1 / ε)) by ring]
+  exact mul_le_mul (Nat.le_ceil _) (by gcongr <;> exact Nat.le_ceil _) (by positivity)
+    (by positivity)
+
 /-- **Proposition 3.30** [O'Donnell, p. 80][ODonnell2014]. The example service
 returns one independent uniform labeled example per unary request. The tally
 on its response, decoded with the requested count, achieves the stated accuracy. -/
@@ -211,12 +226,7 @@ theorem estimate_failure_le (f : BooleanFunction n) (S : Finset (Fin n))
       {x | ε ≤ |tallyMean k (coefficientTally (coefficientBatch S (examples f x))) -
         fourierCoeff (fun y => signVal (f y)) S|} ≤ ENNReal.ofReal δ := by
   apply coefficientTally_failure_le f S hε hδ
-  simp only [coefficientRequest, estimationPrecision, List.length_replicate]
-  push_cast
-  rw [show 2 / ε ^ 2 * Real.log (2 / δ) =
-      Real.log (2 / δ) * (2 * (1 / ε) * (1 / ε)) by ring]
-  exact mul_le_mul (Nat.le_ceil _) (by gcongr <;> exact Nat.le_ceil _) (by positivity)
-    (by positivity)
+  exact le_coefficientRequest hε δ
 
 /-- Combined cost of generating the requests, transferring the framed response
 and tallying it. The tally clock already includes one full input length. -/

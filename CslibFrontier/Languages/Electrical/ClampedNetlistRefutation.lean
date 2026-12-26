@@ -113,9 +113,10 @@ private theorem current_eq_zero {v : ℝ} (hl : R.lo ≤ v) (hh : v ≤ R.hi) : 
 variable (R) in
 /-- The law of the rails is Lipschitz. -/
 theorem lipschitzWith_current :
-    LipschitzWith (‖(R.conductance : ℝ)‖₊ * (1 + 1)) (R.current (K := ℝ)) := by
+    LipschitzWith (‖(R.conductance : ℝ)‖₊ * 2) (R.current (K := ℝ)) := by
   have h (a : ℝ) : LipschitzWith 1 fun v : ℝ => v - a :=
     LipschitzWith.of_dist_le_mul fun x y => by simp
+  rw [← one_add_one_eq_two]
   exact (lipschitzWith_smul (R.conductance : ℝ)).comp
     (((h _).max_const 0).add ((h _).min_const 0))
 
@@ -185,37 +186,6 @@ private theorem stored_realOfList (z : List ℚ) (b : Fin c.branches.length) :
   split <;> simp_all [realOfList, ofList_apply]
 
 end Netlist
-
-/-! ### The law with a resistance in the loop -/
-
-/-- **The clamp current as a function of the drive**: for a nondecreasing Lipschitz law `g` and a
-resistance `r ≥ 0`, the solution `W η` of `w = g (η - r w)` is Lipschitz, and it is `0` wherever
-`g` is. -/
-private theorem exists_lipschitz_resolvent {g : ℝ → ℝ} (hg : Monotone g) {K : ℝ≥0}
-    (hK : LipschitzWith K g) {r : ℝ} (hr : 0 ≤ r) :
-    ∃ W : ℝ → ℝ, LipschitzWith K W ∧ (∀ η, W η = g (η - r * W η)) ∧ ∀ η, g η = 0 → W η = 0 := by
-  choose W hW using Cslib.ForMathlib.exists_eq_apply_sub_mul hg hK.continuous hr
-  have hlip (η η' : ℝ) (h : η' - r * W η' ≤ η - r * W η) :
-      |η - r * W η - (η' - r * W η')| ≤ |η - η'| := by
-    have h₁ := mul_le_mul_of_nonneg_left (hg h) hr
-    rw [← hW, ← hW] at h₁
-    rw [abs_of_nonneg (sub_nonneg.2 h)]
-    exact le_trans (by linarith) (le_abs_self _)
-  refine ⟨W, LipschitzWith.of_dist_le_mul fun η η' => ?_, hW, fun η hη => ?_⟩
-  · rw [hW η, hW η']
-    refine (hK.dist_le_mul _ _).trans (mul_le_mul_of_nonneg_left ?_ K.coe_nonneg)
-    rw [Real.dist_eq, Real.dist_eq]
-    rcases le_total (η' - r * W η') (η - r * W η) with h | h
-    · exact hlip _ _ h
-    · rw [abs_sub_comm, abs_sub_comm η]
-      exact hlip _ _ h
-  · rcases le_total 0 (W η) with h | h
-    · refine le_antisymm ?_ h
-      rw [hW, ← hη]
-      exact hg (by linarith [mul_nonneg hr h])
-    · refine le_antisymm h ?_
-      rw [hW, ← hη]
-      exact hg (by linarith [mul_nonpos_of_nonneg_of_nonpos hr h])
 
 /-! ### The certificates -/
 
@@ -288,8 +258,8 @@ private theorem exists_field {dec : SparseDecouplingCert} {real : SparseRealizat
   obtain ⟨D, f, e, hA, hD⟩ := ClampCert.exists_loop_of_decoupling hd he
   set b := realOfList dec.k (ClampCert.clampColumn c real)
   set l := realOfList dec.k (ClampCert.clampRow c p q dec)
-  obtain ⟨W, hWK, hW, hW₀⟩ := exists_lipschitz_resolvent (Rails.monotone_current hR)
-    R.lipschitzWith_current (Rat.cast_nonneg.2 hr : (0 : ℝ) ≤ _)
+  obtain ⟨W, hWK, hW, hW₀⟩ := Cslib.ForMathlib.exists_lipschitz_resolvent
+    (Rails.monotone_current hR) R.lipschitzWith_current (Rat.cast_nonneg.2 hr : (0 : ℝ) ≤ _)
   set v : Fin c.inputs → ℝ := fun j => (u.getD j 0 : ℝ)
   set z : Fin (c.withClamp p q).size → ℝ := realOfList _ z₀
   have hV := Netlist.nodeVoltage_cast (c := c.withClamp p q) z₀ p q
@@ -310,7 +280,9 @@ private theorem exists_field {dec : SparseDecouplingCert} {real : SparseRealizat
   let Lb : ℝ →L[ℝ] Fin dec.k → ℝ := (ContinuousLinearMap.id ℝ ℝ).smulRight b
   have hcont : Continuous fun x => e v - Ll x := by fun_prop
   have hnear : ∀ᶠ x in 𝓝 x₀, (R.lo : ℝ) < e v - Ll x ∧ e v - Ll x < R.hi := by
-    have hx₀ : e v - Ll x₀ = (c.nodeVoltage z₀ p q : ℚ) := by rw [hLl, ← hv₀]; exact hV
+    have hx₀ : e v - Ll x₀ = (c.nodeVoltage z₀ p q : ℚ) := by
+      rw [hLl, ← hv₀]
+      exact hV
     have hlim := hcont.tendsto' x₀ _ hx₀
     exact (hlim.eventually_const_lt hlo').and (hlim.eventually_lt_const hhi')
   obtain ⟨r, hr₀, hball⟩ := Metric.nhds_basis_closedBall.mem_iff.1 hnear
@@ -368,7 +340,9 @@ theorem exists_not_tendsto_of_check {dec : SparseDecouplingCert} {real : SparseR
     exact this.symm
   have hgrow := tendsto_norm_of_toLp (InstabilityCert.tendsto_norm_of_check hinst hrate)
   have hdense := Cslib.ForMathlib.dense_not_tendsto_of_eq_mulVec hF hr hlin
-    (by rw [hA]; exact hgrow)
+    (by
+      rw [hA]
+      exact hgrow)
   obtain ⟨a, ⟨x, rfl, hx, hlim⟩, hnear⟩ := hdense.inter_nhds_nonempty
     ((hs.tendsto _).eventually (Metric.ball_mem_nhds _ hε))
   obtain ⟨φ, i, hφ, hxφ⟩ := htraj x fun t _ => (hx t).hasDerivWithinAt
@@ -403,10 +377,9 @@ theorem check_eq_false {settle : ClampCert} {fail : ClampRefutation}
   have hR : R.check = true := by
     simp only [check, Bool.and_eq_true] at hf
     exact hf.1.2
-  obtain ⟨φ, i, φ', i', hφ, hφ', hn⟩ := needNotSettle_of_check hf
   obtain ⟨φ₀, i₀, -, hlim⟩ := ClampCert.exists_steady h (Rails.monotone_current hR)
     R.lipschitzWith_current.continuous fun j => (u.getD j 0 : ℝ)
-  exact hn (by simpa using (hlim φ i hφ).sub (hlim φ' i' hφ'))
+  exact (needNotSettle_of_check hf).not_exists_limit ⟨_, hlim⟩
 
 end ClampRefutation
 

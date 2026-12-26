@@ -233,6 +233,14 @@ theorem IsStrongDispatch.isDispatch (h : IsStrongDispatch D s l) : IsDispatch D 
     · exact hxa ▸ h.le_add i (by simp [hi]) x (by simp [hxa])
     · exact h.le_deadline a (by simp) x (by simp [hx, hxa]) i (by simp [hi])
 
+theorem IsDispatchable.isStronglyDispatchable (h : IsDispatchable D) : IsStronglyDispatchable D :=
+  fun s l hl => h s l hl.isDispatch
+
+/-- Such a network has finitely many time-points, because executing it ends. -/
+theorem IsStronglyDispatchable.finite (h : IsStronglyDispatchable D) : Finite V := by
+  obtain ⟨-, l, -, -, hl⟩ := h (fun _ => 0) [] ⟨⟨by simp, by simp, by simp, by simp⟩, by simp⟩
+  exact Set.finite_univ_iff.mp ((List.finite_toSet l).subset fun v _ => hl v)
+
 /-- A dispatchable network has a schedule. -/
 theorem IsDispatchable.exists_schedule (h : IsDispatchable D) :
     ∃ t : V → G, ∀ i j, (t j : WithTop G) ≤ t i + D i j := by
@@ -902,7 +910,7 @@ Consistency is not assumed: an inconsistent network has neither property. -/
 theorem isDispatchable_iff_hasVeePaths [IsOrderedAddMonoid G] [Finite V]
     {D : V → V → WithTop G} : IsDispatchable D ↔ HasVeePaths D := by
   constructor
-  · exact fun h => hasVeePaths_of_strong fun s l hl => h s l hl.isDispatch
+  · exact fun h => hasVeePaths_of_strong h.isStronglyDispatchable
   · intro h
     obtain ⟨d, hd, π, hπ⟩ := exists_distances_of_shortest_cycles fun k hk => by
       obtain ⟨p, q, hw, -, -, hmin⟩ := h k k hk
@@ -916,10 +924,11 @@ theorem isDispatchable_iff_hasVeePaths [IsOrderedAddMonoid G] [Finite V]
 /-- **The stronger check is no different** ([Morris2016], Theorem 2, (i) ⇔ (ii)): a network is
 dispatchable exactly when every sequence that passes the check of all deadlines, not only those of
 enabled time-points, can be completed. -/
-theorem isDispatchable_iff_strong [IsOrderedAddMonoid G] [Finite V] {D : V → V → WithTop G} :
+theorem isDispatchable_iff_strong [IsOrderedAddMonoid G] {D : V → V → WithTop G} :
     IsDispatchable D ↔ IsStronglyDispatchable D :=
-  ⟨fun h s l hl => h s l hl.isDispatch,
-    fun h => isDispatchable_iff_hasVeePaths.mpr (hasVeePaths_of_strong h)⟩
+  ⟨IsDispatchable.isStronglyDispatchable, fun h =>
+    have := h.finite
+    isDispatchable_iff_hasVeePaths.mpr (hasVeePaths_of_strong h)⟩
 
 /-! ### Hook-paths -/
 

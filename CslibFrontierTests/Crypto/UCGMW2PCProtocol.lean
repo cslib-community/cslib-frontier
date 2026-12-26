@@ -27,6 +27,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFro
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Concrete
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.CodeLayout
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.MaliciousGMW.CircuitFamily.DenseAuthState
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ReceiverAnd
 import CslibFrontier.Crypto.Protocols.UC.Functionality.HomomorphicCommitment.AndWordState -- shake: keep
 import CslibFrontier.Tactic.RealizePPT
@@ -1926,6 +1927,140 @@ private example :
     by decide, by decide, by decide, by decide, by decide,
     gmwCodeWireSpec_eq_gmwWireSpec 2 1 1 (bitwiseAndOrFamily 0),
     by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+
+/-- External `module`-mode instantiation of `DenseAuthState` polynomial-time certificates
+(`computableInPolyTime_empty` and `computableInPolyTime_normalizeCap`) on the growing
+`bitwiseAndOrFamily` capacity schedule (at `n = 2`) and at `n = 0`. -/
+private example :
+    let w : ℕ → ℕ := fun κ => κ + 1
+    let cap : ℕ → ℕ := fun κ => gmwCapVal 2 (w κ) (w κ) (bitwiseAndOrFamily κ)
+    ComputableInPolyTime
+      (fun κ => (DenseAuthState.empty (cap κ) true : DenseAuthState 2))
+      encUnary (encDenseAuthState 2) ∧
+    ComputableInPolyTime
+      (fun p : ℕ × DenseAuthState 2 => p.2.normalizeCap (cap p.1))
+      (encProd encUnary (encDenseAuthState 2)) (encDenseAuthState 2) ∧
+    ComputableInPolyTime
+      (fun κ => (DenseAuthState.empty (w κ) false : DenseAuthState 0))
+      encUnary (encDenseAuthState 0) ∧
+    ComputableInPolyTime
+      (fun p : ℕ × DenseAuthState 0 => p.2.normalizeCap (w p.1))
+      (encProd encUnary (encDenseAuthState 0)) (encDenseAuthState 0) := by
+  have hw : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encUnary :=
+    ComputableInPolyTime.unary_add' .id' (.const 1)
+  have hcap : ComputableInPolyTime
+      (fun κ => gmwCapVal 2 (κ + 1) (κ + 1) (bitwiseAndOrFamily κ)) encUnary encUnary :=
+    (ComputableInPolyTime.unary_add'
+      (ComputableInPolyTime.unary_mul' (.const 12) hw) (.const 2)).of_enc_eq fun κ => by
+        congr 1
+        rw [gmwCapVal_eq, gmwOutBase_eq]
+        change 2 * (2 * (κ + 1)) + 2 + 3 * ((κ + 1) + (κ + 1)) + 2 * (κ + 1) = 12 * (κ + 1) + 2
+        omega
+  exact ⟨DenseAuthState.computableInPolyTime_empty 2 hcap (.const true),
+    DenseAuthState.computableInPolyTime_normalizeCap 2 (hcap.comp (.fst _ _)) (.snd _ _),
+    DenseAuthState.computableInPolyTime_empty 0 hw (.const false),
+    DenseAuthState.computableInPolyTime_normalizeCap 0 (hw.comp (.fst _ _)) (.snd _ _)⟩
+
+/-- Concrete `DenseAuthState` normalization (negative invalid witness: oversized `wires`, empty
+`inputVal`, out-of-bounds `.gate (.not 99)` dropped while `.gate (.not 1)` is kept, plus
+idempotence on valid states), decoder round-trips at `n = 0` and `n = 2`, exact `M = 0` bound
+sharpness (`9` bits), a multi-step commit/gate/deliver/open/selective-abort trace (repeated
+`.openTo` and `.deliverOpen` leave the state unchanged, `canAbort = false` is a no-op),
+malformed-spec synchronization (first duplicate entry wins, out-of-bounds operand and wire ID
+dropped), concrete honest synchronization overwriting stale honest entries while preserving a
+corrupted party's entry, and exact `gmwSimSyncHonest` commutation on `bitwiseAndOrFamily 0`. -/
+private example :
+    let bad : DenseAuthState 2 :=
+      { wires := [some true, none, none, some false]
+        inputVal := []
+        wireCmd := [fun j => if j = 0 then some (.gate (.not 99)) else some (.gate (.not 1))] }
+    let norm := bad.normalizeCap 3
+    let s0 : DenseAuthState 2 := DenseAuthState.empty 3 true
+    let s1 := (s0.stepInput 3 0 (.commitInput 0 0 true)).2
+    let s2 := (s1.stepInput 3 1 (.commitInput 0 0 false)).2
+    let s3 := (s2.stepInput 3 0 (.commitInput 1 1 false)).2
+    let s4 := (s3.stepInput 3 1 (.commitInput 1 1 false)).2
+    let s5 := (s4.stepInput 3 0 (.gate 2 (.xor 0 1))).2
+    let s6 := (s5.stepInput 3 1 (.gate 2 (.xor 0 1))).2
+    let s7 := (s6.stepBackdoor 3 (.deliverWire 0 (.input 0))).2
+    let s8 := (s7.stepBackdoor 3 (.deliverWire 1 (.input 1))).2
+    let s9 := (s8.stepBackdoor 3 (.deliverWire 2 (.gate (.xor 0 1)))).2
+    let s10 := (s9.stepInput 3 0 (.openTo 2 0)).2
+    let s11 := (s10.stepInput 3 1 (.openTo 2 0)).2
+    let s12 := (s11.stepBackdoor 3 (.deliverOpen 2 0)).2
+    let s13 := (s12.stepBackdoor 3 .abort).2
+    let pre := ((((DenseAuthState.empty 14 true : DenseAuthState 2).stepInput 14 0
+      (.commitInput 0 0 true)).2.stepInput 14 0 (.gate 9 (.const true))).2.stepInput 14 1
+      (.gate 9 (.const false))).2
+    let spec14 : List (ℕ × AuthGMWWireOp 2) :=
+      [(0, .input 0), (1, .input 1), (9, .gate (.xor 0 1))]
+    let opens14 : Fin 2 → List ℕ := fun r => if r = 0 then [5, 12] else [5, 13]
+    let synced := pre.syncHonest 14 1 spec14 opens14 {1} (fun _ => true)
+    let malformed := s13.syncHonest 3 1
+      [(0, .gate (.const true)), (0, .gate (.const false)), (1, .gate (.not 99)),
+        (7, .gate (.const true))] (fun _ => [2, 2, 9]) {1} (fun _ => true)
+    let M0 := gmwCapVal 2 1 1 (bitwiseAndOrFamily 0)
+    ¬ bad.Valid 3 ∧
+    bad.evalWireOp 99 (.gate (.not 0)) =
+      (bad.toBoundedAuthState 3).toAuthState.evalWireOp 99 (.gate (.not 0)) ∧
+    bad.evalWireOp 0 (.input 0) =
+      (bad.toBoundedAuthState 3).toAuthState.evalWireOp 0 (.input 0) ∧
+    norm.Valid 3 ∧
+    norm.wires = [some true, none, none] ∧
+    norm.inputVal.length = 3 ∧
+    norm.wireCmd.getD 0 (fun _ => none) 0 = none ∧
+    norm.wireCmd.getD 0 (fun _ => none) 1 = some (.gate (.not 1)) ∧
+    norm.normalizeCap 3 = norm ∧
+    (encDenseAuthState 2 norm).length ≤ denseAuthStateBound 2 3 ∧
+    (encDenseAuthState 2 (DenseAuthState.empty 0 false)).length = denseAuthStateBound 2 0 ∧
+    (denseAuthStateDecoder 2).decode (encDenseAuthState 2 norm) = norm ∧
+    (denseAuthStateDecoder 0).decode (encDenseAuthState 0 (DenseAuthState.empty 2 false)) =
+      DenseAuthState.empty 2 false ∧
+    (s13.stepInput 3 0 (.queryOpen 2)).1 = some (.opened true) ∧
+    (s13.stepInput 3 1 (.queryOpen 2)).1 = some .aborted ∧
+    (s11.stepInput 3 1 (.openTo 2 0)).2 = s11 ∧
+    (s12.stepBackdoor 3 (.deliverOpen 2 0)).2 = s12 ∧
+    malformed.wireCmd.map (· 0) = [some (.gate (.const true)), none, none] ∧
+    malformed.wireCmd.map (· 1) = s13.wireCmd.map (· 1) ∧
+    malformed.openVote.map (· 1 0) = [false, false, true] ∧
+    ((DenseAuthState.empty 3 false : DenseAuthState 2).stepBackdoor 3 .abort).2.aborted = false ∧
+    synced.inputVal.getD 0 (fun _ => none) 0 = some false ∧
+    synced.inputVal.getD 1 (fun _ => none) 0 = none ∧
+    synced.wireCmd.getD 9 (fun _ => none) 0 = some (.gate (.xor 0 1)) ∧
+    synced.wireCmd.getD 9 (fun _ => none) 1 = some (.gate (.const false)) ∧
+    synced.openVote.getD 12 (fun _ _ => false) 0 0 = true ∧
+    synced.openVote.getD 12 (fun _ _ => false) 0 1 = false ∧
+    synced.syncHonest 14 1 spec14 opens14 {1} (fun _ => true) = synced ∧
+    M0 = 14 ∧
+    ((pre.syncHonest M0 1 (gmwWireSpec 2 1 1 (bitwiseAndOrFamily 0))
+        (gmwPartyOpenWires 2 1 1 (bitwiseAndOrFamily 0)) {1} (fun _ => true)).toBoundedAuthState
+        M0).toAuthState =
+      gmwSimSyncHonest (bitwiseAndOrFamily 0) {1} (fun _ => true)
+        (pre.toBoundedAuthState M0).toAuthState := by
+  refine ⟨fun hv => absurd hv.wires_length (by decide),
+    DenseAuthState.evalWireOp_toAuthState _ (by simp [AuthGMWWireOp.deps]),
+    DenseAuthState.evalWireOp_toAuthState _ (by decide),
+    DenseAuthState.valid_normalizeCap 3 _,
+    ?_, ?_, ?_, ?_,
+    DenseAuthState.normalizeCap_eq_self_of_valid (DenseAuthState.valid_normalizeCap 3 _),
+    DenseAuthState.length_enc_normalizeCap_le 3 _,
+    by decide,
+    (denseAuthStateDecoder 2).decode_enc _,
+    (denseAuthStateDecoder 0).decode_enc _,
+    by decide, by decide, rfl, rfl,
+    ?_, ?_, ?_,
+    by decide,
+    ?_, ?_, ?_, ?_, ?_, ?_,
+    DenseAuthState.syncHonest_idem 14 1 _ _ {1} (fun _ => true) _,
+    (by
+      rw [gmwCapVal_eq, gmwOutBase_eq]
+      decide),
+    DenseAuthState.toAuthState_syncHonest (bitwiseAndOrFamily 0) {1} (fun _ => true) _⟩
+  all_goals
+    first
+    | rw [DenseAuthState.normalizeCap_eq]
+    | rw [DenseAuthState.syncHonest_eq]
+    decide
 
 end CslibFrontierTests.Crypto.FSFECircuitFamilyTests
 

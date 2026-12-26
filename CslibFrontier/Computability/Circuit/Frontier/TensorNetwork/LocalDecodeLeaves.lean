@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BinaryHistoryHalo
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeIteration
-public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LocalRecipeShrinkCongr
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.PreparedScalarBank
 
 /-!
@@ -17,11 +16,10 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Prepare
 
 The bundle `NativeOwnerSchedule.SelectedShrinks.bundle` of a selected shrinking history at a
 position is a tree of local data whose leaves are the stage data of the steps of the history.
-This file shows that two selections of one history have bundles of the same shape, and that
-each leaf is fixed by a short list of numbers of the selection, its *keys*. For the leaf of a
-step at a position these are the input widths of the darts read there
-(`ShrinkVertexStep.NeedDart`) and the descriptor rows of the motifs with a site there
-(`ShrinkVertexStep.NeedMotif`), which fix its stage data (`ShrinkVertexStep.shrinkStageData_congr`).
+This file shows that two selections of one history have bundles of the same shape, and lists for
+each leaf a short list of numbers of the selection, its *keys*. For the leaf of a step at a
+position these are the input widths of the darts read there (`ShrinkVertexStep.NeedDart`) and the
+descriptor rows of the motifs with a site there (`ShrinkVertexStep.NeedMotif`).
 
 A key is a *stage quantity* (`ShrinkVertexHistory.StageQuantity`): the width of a numbered arc
 after some steps, or a column of a descriptor row of the guess tape. The keys of a leaf are
@@ -43,11 +41,8 @@ numbers of the bundle, which fix the paths, are read in any scalar bank.
 
 * `NativeOwnerSchedule.SelectedShrinks.bundle_match`: two selections of one history have
   matching bundles at every position.
-* `NativeOwnerSchedule.SelectedShrinks.keysAt_eq`: two selections of one history have the same
-  keys at every position where both have a bank.
-* `NativeOwnerSchedule.SelectedShrinks.bundle_leafAgree`: two selections of one history have the
-  same leaves wherever their values agree on the keys of the leaf, in banks into an injective
-  scalar list.
+* `NativeOwnerSchedule.SelectedShrinks.keysAt_cons_owner`: the keys of a lower stage of a step
+  are the step keys of its owner.
 -/
 
 @[expose] public section
@@ -281,10 +276,6 @@ private theorem dite_owners_eq {V E W F : Type} [Finite V] {src dst : E → V}
   · rw [dite_eq_left hi, dite_eq_left (hi.trans_eq hlen), h.owners_symm i hi (hi.trans_eq hlen)]
   · rw [dite_eq_right hi, dite_eq_right fun h' => hi (h'.trans_eq hlen.symm)]
 
-/-- A left inverse of an injective scalar list, `0` off the list. -/
-private noncomputable def scalarLabel (scalar : Fin k → K) (x : K) : ℕ :=
-  ((Function.partialInv scalar x).map Fin.val).getD 0
-
 section ConsPair
 
 variable {n j : ℕ} {js : List ℕ}
@@ -292,36 +283,23 @@ variable {n j : ℕ} {js : List ℕ}
   {B : Level (n * 2 ^ tagBits (2 ^ j)) (2 ^ js.headD port) (laneBits port suffix js)}
   {C : Level (beforeRefresh js (n * 2 ^ tagBits (2 ^ j))) (2 ^ port) (port + suffix)}
   {step : ShrinkVertexStep A B} {rest : ShrinkVertexHistory port suffix js B C}
-  {N N' : A.Network K} {M M' : C.Network K}
-  {words words' : PayloadTape (guessRows port suffix (j :: js) n)}
+  {N : A.Network K} {M : C.Network K} {words : PayloadTape (guessRows port suffix (j :: js) n)}
   {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ js.headD port)
     (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
-  {term' : step.geometry.PackedTerm (step.inputNetwork N') step.layout (2 ^ js.headD port)
-    (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
   {order : term.order = relativeBundleOrder step.geometry}
-  {order' : term'.order = relativeBundleOrder step.geometry}
   {layout : step.layout = cheaperLayout term.width}
-  {layout' : step.layout = cheaperLayout term'.width}
   {grid : S.SelectedGridTerm (step.inputNetwork N) term}
-  {grid' : S.SelectedGridTerm (step.inputNetwork N') term'}
   {stored : ∀ (i : Fin (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j)))) e,
     ((grid.choice (step.motifAt i)).val e).val =
       words (Fin.castAdd (guessRows port suffix js _) i) (supplyOrder.symm e)}
-  {stored' : ∀ (i : Fin (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j)))) e,
-    ((grid'.choice (step.motifAt i)).val e).val =
-      words' (Fin.castAdd (guessRows port suffix js _) i) (supplyOrder.symm e)}
   {later : SelectedShrinks S port suffix rest (step.outputNumbering.network term.network) M
     (words ∘ Fin.natAdd (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j))))}
-  {later' : SelectedShrinks S port suffix rest (step.outputNumbering.network term'.network) M'
-    (words' ∘ Fin.natAdd (bundleCount n j (laneBits port suffix js) * (3 * quarter (2 ^ j))))}
   (orders : StageOrders) (old : RecordFamily (NumberedPosition n (laneBits port suffix (j :: js))))
   (ord : AddrOrder old) (v : NumberedPosition (beforeRefresh (j :: js) n) (port + suffix))
 
 local notation "earlierOrd" => step.addrOrder (orders.shrink step) ord
 local notation "selCons" => SelectedShrinks.cons term order layout grid stored later
-local notation "selCons'" => SelectedShrinks.cons term' order' layout' grid' stored' later'
 local notation "laterBun " b:max => later.bundle orders (step.terminalRecords old) earlierOrd v b
-local notation "laterBun' " b:max => later'.bundle orders (step.terminalRecords old) earlierOrd v b
 
 /-- The keys of a lower stage of a step are the step keys of the owner with that number, in the
 bundle of the remaining steps in any bank. -/
@@ -345,119 +323,7 @@ theorem keysAt_cons_owner (b : (later.prepared (step.terminalRecords old)).Scala
   rw [keysAt_cons_succ orders old ord v b, dite_eq_left ((laterBun b).owners mid).isLt]
   simp only [Fin.eta, Equiv.symm_apply_apply]
 
-/-- Two selections with the same keys of the remaining steps have the same keys. -/
-private theorem keysAt_cons_eq (bank : ((selCons).prepared old).ScalarBank v scalar)
-    (bank' : ((selCons').prepared old).ScalarBank v scalar)
-    (hk : later.keysAt orders scalar _ earlierOrd v = later'.keysAt orders scalar _ earlierOrd v) :
-    keysAt orders scalar selCons old ord v = keysAt orders scalar selCons' old ord v := by
-  funext p
-  rcases p with _ | ⟨_ | i, q⟩
-  · rfl
-  · exact congrArg (List.map StageQuantity.lift) (congrFun hk q)
-  · rw [keysAt_cons_succ orders old ord v bank.upper,
-      keysAt_cons_succ orders old ord v bank'.upper]
-    exact dite_owners_eq (bundle_match orders later later' _ _ v _ _)
-      (fun u => stepKeys step u.val) i
-
-private theorem stageValue_lift
-    (p : StageQuantity port suffix js (n * 2 ^ tagBits (2 ^ j))) :
-    (selCons).stageValue (StageQuantity.lift p) = later.stageValue p := by
-  rcases p with p | p <;> rfl
-
-/-- In a bank into an injective scalar list, a parameter is numbered by the label of its
-scalar. -/
-private theorem shrinkStageData_eq_label (hinj : Function.Injective scalar) {N : A.Network K}
-    {term : step.geometry.PackedTerm (step.inputNetwork N) step.layout (2 ^ js.headD port)
-      (cyclicTag (BitString.zmodEquivFin (tagBits (2 ^ j))))}
-    (grid : S.SelectedGridTerm (step.inputNetwork N) term)
-    (w : NumberedPosition (n * 2 ^ tagBits (2 ^ j)) (laneBits port suffix js))
-    (O : step.ShrinkOrders w) (bank : (step.preparedTerm N term S grid).ScalarBank w scalar) :
-    step.shrinkStageData N term w O.owners O.privOrder O.order S grid O.mapOrder O.inc
-        (fun m a => (bank.number m a).val) =
-      step.shrinkStageData N term w O.owners O.privOrder O.order S grid O.mapOrder O.inc
-        (fun m => scalarLabel scalar ∘ S.scalar (grid.direction m.motif)) := by
-  refine congrArg _ (funext fun m => funext fun a => ?_)
-  change _ = scalarLabel scalar (((step.preparedTerm N term S grid).mapParameters w m).scalar a)
-  rw [← bank.value_eq m a]
-  simp [scalarLabel, Function.partialInv_left hinj]
-
-/-- **The leaves of a step agree** when the remaining steps agree on theirs: the upper stage by
-the lifted keys, and each lower stage by the step keys of its owner. -/
-private theorem leafAgree_cons (hinj : Function.Injective scalar)
-    (bank : ((selCons).prepared old).ScalarBank v scalar)
-    (bank' : ((selCons').prepared old).ScalarBank v scalar)
-    (hU : LocalData.LeafAgree (laterBun bank.upper).data (laterBun' bank'.upper).data
-        (later.keysAt orders scalar _ earlierOrd v) later.stageValue later'.stageValue) :
-    LocalData.LeafAgree ((selCons).bundle orders old ord v bank).data
-      ((selCons').bundle orders old ord v bank').data ((selCons).keysAt orders scalar old ord v)
-      (selCons).stageValue (selCons').stageValue := by
-  refine Bundle.leafAgree_append _ _ (bundle_match orders later later' _ _ v _ _).owners
-    ((LocalData.LeafAgree.map_iff (keys := later.keysAt orders scalar _ earlierOrd v) _).mpr
-      (hU.congr_val fun _ _ _ h => by simpa only [Function.comp_apply, stageValue_lift] using h))
-    fun mid => LocalData.LeafAgree.mono (keys := fun _ => stepKeys step mid.val)
-      (LocalData.LeafAgree.rekey (LocalData.LeafAgree.shrink fun hk => ?_))
-      fun p q hq => (congrArg (q ∈ ·) (keysAt_cons_owner orders old ord v bank.upper mid p)).mpr hq
-  classical
-  obtain ⟨widths, rows⟩ := forall_stepInputs.mp hk
-  have site (a : step.geometry.LocalSite step.layout (step.outputNumbering.nodes.symm mid.val)) :
-      step.NeedMotif ∅ {mid.val} a.val.1 := Or.inl ⟨mid.val, rfl, a.val.2, a.property⟩
-  refine (shrinkStageData_eq_label hinj grid mid.val _ (bank.lower mid).unrekey).trans
-    ((step.shrinkStageData_congr _ _ _ _ _ _ (order.trans order'.symm) (fun a e he => ?_)
-      fun a p => step.choice_val_eq_of_row S grid grid' (Fin.castAdd _) words words' stored
-        stored' _ (funext (rows _ (by rw [Equiv.apply_symm_apply]; exact site a))) p).trans
-      (shrinkStageData_eq_label hinj grid' mid.val _ (bank'.lower mid).unrekey).symm)
-  let x := step.inputNumbering.edges.symm e
-  have hx : step.NeedDart ∅ {mid.val} (step.inputNumbering.edges x) := by
-    rw [Equiv.apply_symm_apply]
-    exact Or.inr ⟨a.val.1, site a, order ▸ he⟩
-  exact (widthNum_arcNumber N x).symm.trans ((widths x hx).trans (widthNum_arcNumber N' x))
-
 end ConsPair
-
-variable {js : List ℕ} {n : ℕ} {A : Level n (2 ^ js.headD port) (laneBits port suffix js)}
-  {C : Level (beforeRefresh js n) (2 ^ port) (port + suffix)}
-  {hist : ShrinkVertexHistory port suffix js A C} {N N' : A.Network K} {M M' : C.Network K}
-  {words words' : PayloadTape (guessRows port suffix js n)}
-
-/-- **Two selections of one history have the same keys** at every position, when both have a
-bank into the scalar list there. -/
-theorem keysAt_eq (orders : StageOrders) (sel : SelectedShrinks S port suffix hist N M words)
-    (sel' : SelectedShrinks S port suffix hist N' M' words')
-    (old : RecordFamily (NumberedPosition n (laneBits port suffix js))) (ord : AddrOrder old)
-    (v : NumberedPosition (beforeRefresh js n) (port + suffix))
-    (bank : (sel.prepared old).ScalarBank v scalar)
-    (bank' : (sel'.prepared old).ScalarBank v scalar) :
-    sel.keysAt orders scalar old ord v = sel'.keysAt orders scalar old ord v := by
-  induction sel with
-  | nil => cases sel' with | nil => rfl
-  | @cons n j js A B C step rest N M words term order layout grid stored later ih =>
-    cases sel' with | cons term' order' layout' grid' stored' later' =>
-    exact keysAt_cons_eq orders old ord v bank bank'
-      (ih later' _ (step.addrOrder (orders.shrink step) ord) v bank.upper bank'.upper)
-
-/-- **Two selections of one history have the same leaves** at every position wherever their
-values agree on the keys of the leaf, in banks into an injective scalar list. -/
-theorem bundle_leafAgree (orders : StageOrders) (hinj : Function.Injective scalar)
-    (sel : SelectedShrinks S port suffix hist N M words)
-    (sel' : SelectedShrinks S port suffix hist N' M' words')
-    (old : RecordFamily (NumberedPosition n (laneBits port suffix js))) (ord : AddrOrder old)
-    (v : NumberedPosition (beforeRefresh js n) (port + suffix))
-    (bank : (sel.prepared old).ScalarBank v scalar)
-    (bank' : (sel'.prepared old).ScalarBank v scalar) :
-    LocalData.LeafAgree (sel.bundle orders old ord v bank).data
-      (sel'.bundle orders old ord v bank').data (sel.keysAt orders scalar old ord v)
-      sel.stageValue sel'.stageValue := by
-  induction sel with
-  | @nil n A N words =>
-    cases sel' with | nil N' _ =>
-    refine LocalData.LeafAgree.identity fun hk => Finset.sum_congr rfl fun i _ => ?_
-    have hq := hk (.inl (0, (arcNumber _ _ _ (A.halfArc v (finSumFinEquiv.symm i)) : ℕ)))
-      (List.mem_map_of_mem (List.mem_finRange i))
-    exact (widthNum_arcNumber N _).symm.trans (hq.trans (widthNum_arcNumber N' _))
-  | @cons n j js A B C step rest N M words term order layout grid stored later ih =>
-    cases sel' with | cons term' order' layout' grid' stored' later' =>
-    exact leafAgree_cons orders old ord v hinj bank bank'
-      (ih later' _ (step.addrOrder (orders.shrink step) ord) v bank.upper bank'.upper)
 
 end NativeOwnerSchedule.SelectedShrinks
 

@@ -7,14 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.Core
+import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.DynWordRealize
 
 /-!
 # External Tests for `stringOTSimWord`
 
 Exercises the computable word-state straight-line simulator `stringOTSimWord`, its total binary
-decoder `stringOTSimWordStateDecoder`, its `𝔽₂` row-reduction helpers, and its call-budget bound
-`stringOTSimWord_polyBounded` from an external `module`.
+decoder `stringOTSimWordStateDecoder`, its `𝔽₂` row-reduction helpers, its call-budget bound
+`stringOTSimWord_polyBounded`, and the public interface and wire-port decoders of
+`DynWordRealize` from an external `module`.
 -/
 
 namespace CslibFrontierTests.Crypto.UCStringOTSimWord
@@ -179,5 +180,61 @@ example :
       | .inr (.sub 3 (.inr .deliver)) => true
       | _ => false) = true := by
   decide +kernel
+
+-- Kernel-reduced round-trip checks for `dynStringOTPartyPort`, `dynStringOTMultiIdealNetPort`, and
+-- `dynStringOTRoutedNetPort` at `SID = ℕ`, plus the concrete `dynStringOTReplyCap` value at
+-- `len = 4, κ = 0`.
+example :
+    let dP := dynStringOTPartyPort Decoder.nat
+    let dM := dynStringOTMultiIdealNetPort Decoder.nat
+    let dR := dynStringOTRoutedNetPort Decoder.nat
+    (match dP.queryDecoder.decode (dP.query (0, ⟨7, .send ⟨[true, false], [false]⟩⟩)) with
+      | (0, ⟨7, .send ⟨[true, false], [false]⟩⟩) => true
+      | _ => false) = true ∧
+    (match dM.queryDecoder.decode (dM.query (.inr ⟨5, .deliver⟩)) with
+      | .inr ⟨5, .deliver⟩ => true
+      | _ => false) = true ∧
+    (match dR.queryDecoder.decode (dR.query (.inr (.outer ()))) with
+      | .inr (.outer ()) => true
+      | _ => false) = true ∧
+    (match dR.queryDecoder.decode (dR.query (.inr (.sub 2 (.inr (.outer .readCipher))))) with
+      | .inr (.sub 2 (.inr (.outer .readCipher))) => true
+      | _ => false) = true ∧
+    dynStringOTReplyCap (fun _ => 4) 0 = 918 := by
+  decide +kernel
+
+-- External-module instantiation of `DynWordRealize` at `SID = ℕ`, nonzero constant `len = 4`,
+-- verifying `public import` and `module` visibility using only the public module interface.
+example :
+    let len : ℕ → ℕ := fun _ => 4
+    let outer := dynStringOTRoutedNetPort Decoder.nat
+    let cap := dynStringOTReplyCap len
+    let qA : ℕ → ℕ := fun κ => κ + 1
+    (stringOTWordProtocol len).IsPPT fotFixedLenPartyPort stringOTRealNetPort ∧
+      (dynStringOTWordProtocol ℕ len).IsPPT
+        (dynStringOTPartyPort Decoder.nat) (dynStringOTRealNetPort Decoder.nat) ∧
+      (dynStringOTWordSim ℕ len).PolyBounded 35 ∧
+      Computational.ConcreteEmulates
+        (dynStringOTRuntimeSource Decoder.nat outer qA cap cap)
+        (dynStringOTMultiRuntimeTarget Decoder.nat outer cap)
+        (dynStringOTWordProtocol ℕ len)
+        ((fotFixedLen len).multiSession ℕ).toProtocol
+        (fun _ b => b)
+        (fun κ b =>
+          ((ucAbsorbBound (ucAbsorbBound (2 * b.env.steps) (qA κ)) 1 + 1 : ℕ) : NNReal) *
+            (2 : NNReal)⁻¹ ^ (κ + 1)) ∧
+      Computational.EmulatesOn (dynStringOTPartyPort Decoder.nat) outer
+        (dynStringOTSource Decoder.nat outer)
+        (Computational.Profile.execCut (dynStringOTPartyPort Decoder.nat)
+          (dynStringOTBackPort Decoder.nat) outer ((fotFixedLen len).multiSession ℕ).toProtocol)
+        (dynStringOTWordProtocol ℕ len)
+        ((fotFixedLen len).multiSession ℕ).toProtocol := by
+  have hlen : ComputableInPolyTime (fun _ : ℕ => 4) encUnary encUnary := .const 4
+  exact ⟨stringOTWordProtocol_isPPT hlen,
+    dynStringOTWordProtocol_isPPT Decoder.nat hlen,
+    dynStringOTWordSim_polyBounded ℕ (fun _ => 4),
+    dynStringOTWord_multiSession_concreteEmulates_runtime Decoder.nat hlen _
+      (fun _ => le_rfl) (fun _ => le_rfl) (fun _ => le_rfl),
+    dynStringOTWord_multiSession_emulatesOn_execCut Decoder.nat hlen _⟩
 
 end CslibFrontierTests.Crypto.UCStringOTSimWord

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Communication.Nondeterministic.Basic
 public import Mathlib.Data.Nat.Log
+public import Mathlib.Data.Set.Card
 import CslibFrontier.Foundations.Data.ENat.IInf
 
 /-!
@@ -49,6 +50,10 @@ complexity by the logarithm of its size.
   bound on cover numbers.
 * `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`: nondeterministic
   cover-number lower bound `⌈log₂ |X|⌉ ≤ C¹(NE_X)` for non-equality on a finite type `X`.
+* `Cslib.Communication.Nondeterministic.isCover_of_rectangularFibers`,
+  `Cslib.Communication.Nondeterministic.coverNumber_le_encard_of_rectangularFibers`,
+  `Cslib.Communication.Nondeterministic.coverNumberFun_le_card_of_rectangularFibers`: cover bounds
+  from feasible-state families with rectangular fibers.
 
 ## References
 
@@ -209,6 +214,59 @@ theorem clog_card_le_coverNumberFun_ne [Fintype X] [DecidableEq X] :
   have hcard := Fintype.card_le_of_injective sig hinj
   simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hcard
   exact Nat.clog_le_of_le_pow hcard
+
+/-- **Feasible-state cover from rectangular fibers.** If every state `s : S` has a rectangular
+feasibility fiber on `A × B` (closed under splicing), every feasible state witnesses `R x y z`,
+and every pair of `A × B` where `!z` is unacceptable has a feasible state, then the realized
+states `{s : S | ∃ x ∈ A, ∃ y ∈ B, Feas x y s}` index a `z`-cover of `R` on `A × B`. Multiple
+witnesses sharing the same state collapse into one rectangle. -/
+theorem isCover_of_rectangularFibers {S : Type*} (Feas : X → Y → S → Prop)
+    (hsplice : ∀ s, ∀ x₁ ∈ A, ∀ y₁ ∈ B, ∀ x₂ ∈ A, ∀ y₂ ∈ B,
+      Feas x₁ y₁ s → Feas x₂ y₂ s → Feas x₁ y₂ s)
+    (hsound : ∀ x ∈ A, ∀ y ∈ B, (∃ s, Feas x y s) → R x y z)
+    (hcomplete : ∀ x ∈ A, ∀ y ∈ B, ¬R x y (!z) → ∃ s, Feas x y s) :
+    IsCover z R A B fun s : ({s : S | ∃ x ∈ A, ∃ y ∈ B, Feas x y s} : Set S) =>
+      ({x ∈ A | ∃ y ∈ B, Feas x y s.val}, {y ∈ B | ∃ x ∈ A, Feas x y s.val}) :=
+  ⟨fun s x hxA ⟨_, y₁, hy₁B, h₁⟩ y hyB ⟨_, x₂, hx₂A, h₂⟩ =>
+      hsound x hxA y hyB ⟨s.val, hsplice s.val x hxA y₁ hy₁B x₂ hx₂A y hyB h₁ h₂⟩,
+    fun x hxA y hyB hR =>
+      let ⟨s, hs⟩ := hcomplete x hxA y hyB hR
+      ⟨⟨s, x, hxA, y, hyB, hs⟩, ⟨hxA, y, hyB, hs⟩, ⟨hyB, x, hxA, hs⟩⟩⟩
+
+/-- **Rectangular-fiber cover bound by realized states.** Under the rectangular-fiber hypotheses
+of `isCover_of_rectangularFibers`, `coverNumber z R A B` is at most the extended cardinality
+(`Set.encard`) of the realized states `{s : S | ∃ x ∈ A, ∃ y ∈ B, Feas x y s}`, with no
+finiteness assumption on the ambient state type `S`. -/
+theorem coverNumber_le_encard_of_rectangularFibers {S : Type*} (Feas : X → Y → S → Prop)
+    (hsplice : ∀ s, ∀ x₁ ∈ A, ∀ y₁ ∈ B, ∀ x₂ ∈ A, ∀ y₂ ∈ B,
+      Feas x₁ y₁ s → Feas x₂ y₂ s → Feas x₁ y₂ s)
+    (hsound : ∀ x ∈ A, ∀ y ∈ B, (∃ s, Feas x y s) → R x y z)
+    (hcomplete : ∀ x ∈ A, ∀ y ∈ B, ¬R x y (!z) → ∃ s, Feas x y s) :
+    coverNumber z R A B ≤ {s : S | ∃ x ∈ A, ∃ y ∈ B, Feas x y s}.encard := by
+  by_cases hfin : {s : S | ∃ x ∈ A, ∃ y ∈ B, Feas x y s}.Finite
+  · have := hfin.fintype
+    simpa only [Set.encard_eq_coe_toFinset_card, Set.toFinset_card] using
+      (isCover_of_rectangularFibers Feas hsplice hsound hcomplete).coverNumber_le
+  · rw [Set.encard_eq_top_iff.mpr hfin]
+    exact le_top
+
+/-- **Rectangular-fiber cover bound for a Boolean function over a finite state space `S`.**
+If `f x y = z ↔ ∃ s : S, Feas x y s` on `A × B` and every state's feasibility fiber is a
+rectangle on `A × B`, then `coverNumberFun z f A B ≤ Fintype.card S`. A singleton state type
+(such as assignments to an empty crossing-wire tuple) gives cover number at most `1`, and
+multiple witnesses with the same state count once. -/
+theorem coverNumberFun_le_card_of_rectangularFibers {S : Type*} [Fintype S]
+    (Feas : X → Y → S → Prop)
+    (hrect : ∀ s, ∃ (U : Set X) (V : Set Y), ∀ x ∈ A, ∀ y ∈ B, Feas x y s ↔ x ∈ U ∧ y ∈ V)
+    (hiff : ∀ x ∈ A, ∀ y ∈ B, f x y = z ↔ ∃ s, Feas x y s) :
+    coverNumberFun z f A B ≤ Fintype.card S := by
+  refine (coverNumber_le_encard_of_rectangularFibers Feas
+    (fun s x₁ hx₁ y₁ hy₁ x₂ hx₂ y₂ hy₂ h₁ h₂ =>
+      let ⟨U, V, huv⟩ := hrect s
+      (huv x₁ hx₁ y₂ hy₂).2 ⟨((huv x₁ hx₁ y₁ hy₁).1 h₁).1, ((huv x₂ hx₂ y₂ hy₂).1 h₂).2⟩)
+    (fun x hx y hy hs => (hiff x hx y hy).2 hs)
+    (fun x hx y hy hne => (hiff x hx y hy).1 (by simpa [Bool.eq_not] using hne))).trans ?_
+  exact (Set.encard_le_encard (Set.subset_univ _)).trans_eq (by simp)
 
 end Nondeterministic
 

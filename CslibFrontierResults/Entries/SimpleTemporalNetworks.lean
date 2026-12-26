@@ -435,16 +435,16 @@ register_result "hunsberger-rigidity" where
   scope := "Finitely many time-points and real distances. The source's sum over pairs i < j is \
     rmsRigidity_eq. The source says that rigid networks have rigidity 1 and networks without \
     constraints rigidity 0; here these are equivalences, the first for at least two time-points, \
-    where 0 means that no pair is bounded on both sides. With one time-point the source's formula \
-    divides by 0, and the rigidity here is 0. A missing path has distance infinity, as in \
-    Definition 3 of the paper; Definition 4.14 of the thesis has minus infinity, which does not \
-    fit its own formula. That tightening does not lower the rigidity is not in the source. The \
-    rule for choosing an edge takes one whose pass changes the rigidity least, from any nonempty \
-    finite set of edges between different agents; the source draws 1, 2, 4 or 8 edges at random, \
-    all of them tight and with a shortfall, and no probabilities appear here. The new entries for \
-    each candidate are given and must be ones that a pass allows. The rule alone does not bound \
-    the number of passes, since a pass may change nothing. The source's experiments and its \
-    remarks on running time are not covered."
+    where 0 means that no pair is bounded on both sides. With fewer than two time-points the \
+    source's formula divides by 0, and the rigidity here is 0. A missing path has distance \
+    infinity, as in Definition 3 of the paper; Definition 4.14 of the thesis has minus infinity, \
+    which does not fit its own formula. That tightening does not lower the rigidity is not in the \
+    source. The rule for choosing an edge takes one whose pass changes the rigidity least, from \
+    any nonempty finite set of edges between different agents; the source draws 1, 2, 4 or 8 \
+    edges at random, all of them tight and with a shortfall, and no probabilities appear here. \
+    The new entries for each candidate are given and must be ones that a pass allows. The rule \
+    alone does not bound the number of passes, since a pass may change nothing. The source's \
+    experiments and its remarks on running time are not covered."
 
 register_result "minimal-temporal-decoupling" where
   title := "Splitting a simple temporal network between agents: any split can be loosened in one \

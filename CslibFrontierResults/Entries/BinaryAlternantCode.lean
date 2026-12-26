@@ -14,6 +14,25 @@ import CslibFrontier.Foundations.Data.Code.BinaryAlternantExamples
 # Binary narrow-sense and normalized alternant codes
 -/
 
+register_result "binary-extended-bch-alternant" where
+  title := "A singly-extended normalized binary alternant code is a parity-extended BCH code"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Example 5.9", locator := "Ch. 5, §5.6, p. 163" }
+  ]
+  theorems := [Cslib.Code.mem_alternantCode_binary_extended_bch_iff]
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check at ed64c97fbc against Roth 2006, \
+    pp. 148–152, 157–158 and 161–163, with the parity convention on p. 32. The six-point \
+    record checks the coordinate order, designed distances, and membership condition. \
+    No human review was performed. \
+    https://github.com/cslib-community/cslib-frontier/pull/22996#issuecomment-8103280309"
+  scope := "For locators α^i in coefficient order, followed by a zero locator, the normalized \
+    binary alternant code at designed distance D consists of the narrow-sense BCH words at \
+    designed distance D−1 with their parity appended. Roth takes an order-63 element of GF(64) \
+    and D=12. The kernel equality holds at every length and D ≥ 2. The order of α matters \
+    separately for the BCH distance guarantee."
+
 register_result "binary-narrow-sense-alternant-dimension" where
   title := "Odd checks give the binary narrow-sense alternant dimension bound"
   topic := "coding theory"

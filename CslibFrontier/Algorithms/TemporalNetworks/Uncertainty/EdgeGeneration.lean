@@ -715,7 +715,8 @@ private theorem exists_table_upper (n : ℕ) (k : K) :
 /-- **Shortest semi-reducible paths** ([Hunsberger2016][Hunsberger2016], Corollary 3, p. 127):
 without semi-reducible negative loops, the distances along the shortest edges of a table that a
 round does not change, whatever their labels, are the lengths of the shortest semi-reducible
-paths. -/
+paths. The assumption on loops follows from the others: see
+`isSemiReducibleDistance_of_isShortestDistanceMatrix` in `Controllability`. -/
 theorem isSemiReducibleDistance_of_table_succ_eq (hN : N.WellFormed) (hS : ¬ N.HasSRNLoop) {n : ℕ}
     (hn : N.table (n + 1) = N.table n) {D : V → V → WithTop G}
     (hD : IsShortestDistanceMatrix (shortest (N.table n)) D) : N.IsSemiReducibleDistance D := by

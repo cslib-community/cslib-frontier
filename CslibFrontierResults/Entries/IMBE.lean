@@ -11,6 +11,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.BitOrder
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Coder
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.ErrorCorrection
+import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Frame
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Pitch
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Prediction
 
@@ -223,5 +224,39 @@ register_result "imbe-error-correction" where
     authoring fleet, not human review), in a context separate from the code review, checked the \
     definitions and the entry at commit cf4bb6e954 against the standard: both generator \
     matrices, all 144 entries of Annex H, equations (84) to (94), and a simulation written from \
-    the standard. The later commits change imports, comments, examples and this note. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/22984#issuecomment-8102153976"
+    the standard. The agent fable-source-checker-168 checked the later change of the vectors to \
+    one structure at commit 9e09f249ee. Records: \
+    https://github.com/cslib-community/cslib-frontier/pull/22984#issuecomment-8102153976 and \
+    https://github.com/cslib-community/cslib-frontier/pull/23002#issuecomment-8103515377"
+
+register_result "imbe-frame" where
+  title := "The Project 25 IMBE decoder finds the quantizer values of a transmitted frame"
+  topic := "signal processing"
+  sources := [
+    { paper := TIA102BABA,
+      theorem := "The decoder reverses the bit manipulations of the encoder, Figures 20 and 21; \
+        it finds the number of harmonics from the pitch code",
+      locator := "Section 6.1, p. 24; Section 7, pp. 37-45; Annex H, p. 94" }
+  ]
+  theorems := [
+    Cslib.IMBE.decodeFrame_encodeFrame
+  ]
+  corollaries := [
+    Cslib.IMBE.receivedCount_of_burst,
+    Cslib.IMBE.testBit_decodeFrame_of_burst
+  ]
+  scope := "The encoder gives the 144 transmitted bits of the quantizer values of a frame. The \
+    theorem says that the decoder finds each value that fits in its number of bits, from the \
+    transmitted bits alone, if the pitch code is one of the 208 codes of the standard and the \
+    encoder uses the number of harmonics of this code. The standard says this without a proof. \
+    The corollaries are not in the standard: if all the wrong bits are in three consecutive \
+    symbols, the decoder finds the number of harmonics and all the bits of the values except \
+    those in the last vector, which has no protection. The estimate of the number of errors, the \
+    repetition of frames and the encryption are not included."
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-168 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked the \
+    definitions and the entry at commit 9e09f249ee against the standard, by reading each step \
+    and by a simulation of the whole path written from the standard; the bit counts of the \
+    values were taken from the library. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23002#issuecomment-8103515377"

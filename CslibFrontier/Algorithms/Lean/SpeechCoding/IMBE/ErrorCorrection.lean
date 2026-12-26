@@ -28,9 +28,9 @@ bits of the same word are at least three symbols apart in the channel. The decod
 every burst of errors within three consecutive symbols, except in the last 7 bits. The standard does
 not state this result on bursts.
 
-The order of the 88 uncoded bits is in `CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.BitOrder`;
-the vectors here are not yet connected to it. The estimate of the number of errors, the repetition
-of frames and the encryption are not included.
+The module `CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Frame` connects the vectors to the
+values of a frame. The estimate of the number of errors, the repetition of frames and the encryption
+are not included.
 
 ## Main definitions
 
@@ -38,6 +38,7 @@ of frames and the encryption are not included.
 * `Cslib.IMBE.modulation`: the vectors of the bit modulation.
 * `Cslib.IMBE.encodeVectors`, `Cslib.IMBE.decodeVectors`: the encoder and the decoder of the
   vectors.
+* `Cslib.IMBE.FrameVectors`: the eight vectors of a frame, with their lists of bits.
 * `Cslib.IMBE.channelOrder`: the order of the bits in the channel.
 
 ## Main results
@@ -152,9 +153,6 @@ def channelOrder : List (ℕ × ℕ) :=
     (1, 0), (0, 1), (4, 13), (3, 22), (7, 2), (5, 4), (0, 0), (2, 22), (3, 21), (4, 12), (5, 3),
     (7, 1), (2, 21), (1, 22), (4, 11), (3, 20), (7, 0), (5, 2)]
 
-/-- No bit occurs twice, so that the first index of a bit is its only place. -/
-private example : channelOrder.Nodup := by decide +kernel
-
 /-- A frame has 144 bits. -/
 theorem length_channelOrder : channelOrder.length = 144 := by decide +kernel
 
@@ -171,24 +169,20 @@ theorem three_le_symbol_dist {j n m : ℕ} (hn : (j, n) ∈ channelOrder)
 
 /-! ### The vectors of a frame and the bit modulation -/
 
-/-- The vectors `u 0, …, u 7` of the 88 uncoded bits of a frame. The Golay code protects `u 0` to
-`u 3` and the Hamming code `u 4` to `u 6`. The vector `u 7` has no protection. -/
-@[ext] structure Payload where
-  /-- The vectors `u 0` to `u 3`. -/
-  golay : Fin 4 → BitVec 12
-  /-- The vectors `u 4` to `u 6`. -/
-  hamming : Fin 3 → BitVec 11
-  /-- The vector `u 7`. -/
+/-- The eight vectors of a frame: four of `g` bits, three of `h` bits and one of 7 bits. -/
+@[ext] structure FrameVectors (g h : ℕ) where
+  /-- The vectors 0 to 3, which the Golay code protects. -/
+  golay : Fin 4 → BitVec g
+  /-- The vectors 4 to 6, which the Hamming code protects. -/
+  hamming : Fin 3 → BitVec h
+  /-- The vector 7, which has no protection. -/
   rest : BitVec 7
 
+/-- The vectors `u 0, …, u 7` of the 88 uncoded bits of a frame. -/
+abbrev Payload := FrameVectors 12 11
+
 /-- Eight vectors with the lengths of the modulated code vectors `c 0, …, c 7`: 144 bits. -/
-@[ext] structure CodeVectors where
-  /-- The vectors `c 0` to `c 3`. -/
-  golay : Fin 4 → BitVec 23
-  /-- The vectors `c 4` to `c 6`. -/
-  hamming : Fin 3 → BitVec 15
-  /-- The vector `c 7`. -/
-  rest : BitVec 7
+abbrev CodeVectors := FrameVectors 23 15
 
 /-- The pseudo-random sequence of the bit modulation, equations (84) and (85): a linear
 congruential generator. Its seed is `u 0`. -/
@@ -253,65 +247,115 @@ theorem decodeVectors_of_weight_le {u : Payload} {c : CodeVectors}
 
 /-! ### The bits in the channel -/
 
-/-- Bit `n` of the vector `c j`, for `j` up to 7. -/
-def CodeVectors.bit (c : CodeVectors) (j n : ℕ) : Bool :=
-  if h : j < 4 then (c.golay ⟨j, h⟩).getLsbD n
-  else if h : j - 4 < 3 then (c.hamming ⟨j - 4, h⟩).getLsbD n
+namespace FrameVectors
+
+variable {g h : ℕ} {c d : FrameVectors g h} {l : List (ℕ × ℕ)} {r : List Bool} {j n : ℕ}
+
+/-- Bit `n` of the vector `j`, for `j` up to 7. -/
+def bit (c : FrameVectors g h) (j n : ℕ) : Bool :=
+  if hj : j < 4 then (c.golay ⟨j, hj⟩).getLsbD n
+  else if hj : j - 4 < 3 then (c.hamming ⟨j - 4, hj⟩).getLsbD n
   else c.rest.getLsbD n
 
-/-- The 144 bits of the vectors in the order of the channel. -/
-def interleave (c : CodeVectors) : List Bool := channelOrder.map fun p => c.bit p.1 p.2
+/-- The bits of the eight vectors, one vector after the other, each from its most significant bit.
+The pair `(j, n)` is bit `n` of the vector `j`. -/
+def bitList (g h : ℕ) : List (ℕ × ℕ) :=
+  (List.range 8).flatMap fun j =>
+    (List.range (if j < 4 then g else if j < 7 then h else 7)).reverse.map (j, ·)
 
-/-- The vectors from the received bits. A missing bit is read as zero. -/
-def deinterleave (r : List Bool) : CodeVectors where
-  golay j := equivBitVec fun n => r.getD (channelOrder.idxOf (j.val, n.val)) false
-  hamming j := equivBitVec fun n => r.getD (channelOrder.idxOf (j.val + 4, n.val)) false
-  rest := equivBitVec fun n => r.getD (channelOrder.idxOf (7, n.val)) false
-
-/-- The channel has all the bits of the eight vectors and no others. -/
-theorem mem_channelOrder {j n : ℕ} :
-    (j, n) ∈ channelOrder ↔ j < 4 ∧ n < 23 ∨ 4 ≤ j ∧ j < 7 ∧ n < 15 ∨ j = 7 ∧ n < 7 := by
+/-- The bits of the eight vectors. -/
+theorem mem_bitList :
+    (j, n) ∈ bitList g h ↔ j < 4 ∧ n < g ∨ 4 ≤ j ∧ j < 7 ∧ n < h ∨ j = 7 ∧ n < 7 := by
+  simp only [bitList, List.mem_flatMap, List.mem_range, List.mem_map, List.mem_reverse,
+    Prod.mk.injEq]
   constructor
-  · have : ∀ p ∈ channelOrder, p.1 < 4 ∧ p.2 < 23 ∨ 4 ≤ p.1 ∧ p.1 < 7 ∧ p.2 < 15 ∨
-        p.1 = 7 ∧ p.2 < 7 := by decide +kernel
-    exact this (j, n)
-  · have h1 : ∀ j < 4, ∀ n < 23, (j, n) ∈ channelOrder := by decide +kernel
-    have h2 : ∀ j < 7, 4 ≤ j → ∀ n < 15, (j, n) ∈ channelOrder := by decide +kernel
-    have h3 : ∀ n < 7, (7, n) ∈ channelOrder := by decide +kernel
-    rintro (⟨hj, hn⟩ | ⟨hj, hj', hn⟩ | ⟨rfl, hn⟩)
-    exacts [h1 j hj n hn, h2 j hj' hj n hn, h3 n hn]
+  · rintro ⟨j, hj, n, hn, rfl, rfl⟩
+    split_ifs at hn <;> omega
+  · intro hm
+    refine ⟨j, by omega, n, ?_, rfl, rfl⟩
+    split_ifs <;> omega
 
-/-- The channel has bit `n` of `c j` at the place of `(j, n)`. -/
-theorem getD_interleave {c : CodeVectors} {j n : ℕ} (h : (j, n) ∈ channelOrder) :
-    (interleave c).getD (channelOrder.idxOf (j, n)) false = c.bit j n :=
-  ForMathlib.List.getD_map_idxOf _ h _
+/-- No bit occurs twice. -/
+theorem nodup_bitList : (bitList g h).Nodup := by
+  refine List.nodup_flatMap.2 ⟨fun j _ => ?_, List.nodup_range.imp fun {i j} hij => ?_⟩
+  · exact (List.nodup_reverse.2 List.nodup_range).map fun a b hab => (Prod.mk.inj hab).2
+  · simp only [Function.onFun, List.disjoint_left, List.mem_map]
+    rintro _ ⟨x, _, rfl⟩ ⟨y, _, hy⟩
+    exact hij (Prod.mk.inj hy).1.symm
 
-/-- The decoder reads bit `n` of `c j` at the place of `(j, n)`. -/
-theorem bit_deinterleave {r : List Bool} {j n : ℕ} (h : (j, n) ∈ channelOrder) :
-    (deinterleave r).bit j n = r.getD (channelOrder.idxOf (j, n)) false := by
-  rcases mem_channelOrder.1 h with ⟨hj, hn⟩ | ⟨hj, hj', hn⟩ | ⟨rfl, hn⟩
-  · simp [CodeVectors.bit, deinterleave, hj, hn]
+/-- The bits of the vectors in the order `l`. -/
+def toList (l : List (ℕ × ℕ)) (c : FrameVectors g h) : List Bool := l.map fun p => c.bit p.1 p.2
+
+/-- The vectors from their bits in the order `l`. A missing bit is read as zero. -/
+def ofList (l : List (ℕ × ℕ)) (r : List Bool) : FrameVectors g h where
+  golay j := equivBitVec fun n => r.getD (l.idxOf (j.val, n.val)) false
+  hamming j := equivBitVec fun n => r.getD (l.idxOf (j.val + 4, n.val)) false
+  rest := equivBitVec fun n => r.getD (l.idxOf (7, n.val)) false
+
+/-- The list has bit `n` of the vector `j` at the place of `(j, n)`. -/
+theorem getD_toList (hm : (j, n) ∈ l) : (c.toList l).getD (l.idxOf (j, n)) false = c.bit j n :=
+  ForMathlib.List.getD_map_idxOf _ hm _
+
+/-- Bit `n` of the vector `j` is read at the first index of `(j, n)`. -/
+theorem bit_ofList (hm : (j, n) ∈ bitList g h) :
+    (ofList l r : FrameVectors g h).bit j n = r.getD (l.idxOf (j, n)) false := by
+  rcases mem_bitList.1 hm with ⟨hj, hn⟩ | ⟨hj, hj', hn⟩ | ⟨rfl, hn⟩
+  · simp [bit, ofList, hj, hn]
   · have h4 : ¬j < 4 := by omega
     have h3 : j - 4 < 3 := by omega
-    simp [CodeVectors.bit, deinterleave, h4, h3, hn, Nat.sub_add_cancel hj]
-  · simp [CodeVectors.bit, deinterleave, hn]
+    simp [bit, ofList, h4, h3, hn, Nat.sub_add_cancel hj]
+  · simp [bit, ofList, hn]
 
-/-- Eight vectors are equal if they have the same bits in the channel. -/
-theorem CodeVectors.ext_bit {c d : CodeVectors}
-    (h : ∀ j n, (j, n) ∈ channelOrder → c.bit j n = d.bit j n) : c = d := by
+/-- Eight vectors are equal if they have the same bits. -/
+private theorem ext_bit (hb : ∀ j n, (j, n) ∈ bitList g h → c.bit j n = d.bit j n) : c = d := by
+  replace hb j n hm : c.bit j n = d.bit j n := hb j n (mem_bitList.2 hm)
   ext1
   · funext j
     ext n hn
-    simpa [bit, hn] using h j n (mem_channelOrder.2 (.inl ⟨j.isLt, hn⟩))
+    simpa [bit, hn] using hb j n (.inl ⟨j.isLt, hn⟩)
   · funext j
     ext n hn
-    simpa [bit, hn] using h (j + 4) n (mem_channelOrder.2 (.inr (.inl ⟨by omega, by omega, hn⟩)))
+    simpa [bit, hn] using hb (j + 4) n (.inr (.inl ⟨by omega, by omega, hn⟩))
   · ext n hn
-    simpa [bit, hn] using h 7 n (mem_channelOrder.2 (.inr (.inr ⟨rfl, hn⟩)))
+    simpa [bit, hn] using hb 7 n (.inr (.inr ⟨rfl, hn⟩))
+
+/-- The bits of the vectors 0 to 6 do not depend on the vector 7. -/
+theorem bit_congr (hg : c.golay = d.golay) (hh : c.hamming = d.hamming) (hj : j < 7) :
+    c.bit j n = d.bit j n := by
+  have h3 : j - 4 < 3 := by omega
+  simp [bit, hg, hh, h3]
+
+/-- The vectors come back from the list of their bits. -/
+theorem ofList_toList (hl : l.Perm (bitList g h)) (c : FrameVectors g h) :
+    ofList l (c.toList l) = c :=
+  ext_bit fun _ _ hm => (bit_ofList hm).trans (getD_toList (hl.mem_iff.2 hm))
+
+/-- The list of bits comes back from the vectors. -/
+theorem toList_ofList (hl : l.Perm (bitList g h)) (hr : r.length = l.length) :
+    (ofList l r : FrameVectors g h).toList l = r :=
+  (List.map_congr_left fun _ hp => bit_ofList (hl.mem_iff.1 hp)).trans
+    (ForMathlib.List.map_getD_idxOf (hl.nodup_iff.2 nodup_bitList) hr _)
+
+end FrameVectors
+
+/-- The 144 bits of the vectors in the order of the channel. -/
+def interleave (c : CodeVectors) : List Bool := c.toList channelOrder
+
+/-- The vectors from the received bits. A missing bit is read as zero. -/
+def deinterleave (r : List Bool) : CodeVectors := .ofList channelOrder r
+
+/-- The channel has each bit of the eight vectors exactly once. -/
+theorem perm_channelOrder : channelOrder.Perm (FrameVectors.bitList 23 15) :=
+  List.isPerm_iff.1 (by decide +kernel)
+
+/-- Each bit of the eight vectors is in the channel. -/
+theorem mem_channelOrder {j n : ℕ} :
+    (j, n) ∈ channelOrder ↔ j < 4 ∧ n < 23 ∨ 4 ≤ j ∧ j < 7 ∧ n < 15 ∨ j = 7 ∧ n < 7 :=
+  perm_channelOrder.mem_iff.trans FrameVectors.mem_bitList
 
 /-- The vectors come back from the channel. -/
 theorem deinterleave_interleave (c : CodeVectors) : deinterleave (interleave c) = c :=
-  CodeVectors.ext_bit fun _ _ h => (bit_deinterleave h).trans (getD_interleave h)
+  FrameVectors.ofList_toList perm_channelOrder c
 
 /-- Without errors, the decoder finds all the vectors, also `u 7`. -/
 theorem decodeVectors_deinterleave_interleave (u : Payload) :
@@ -337,7 +381,9 @@ private theorem weight_le_one_of_burst {r : List Bool} {c : CodeVectors} {s j n 
   have hb (i : Fin n) (h : equivBitVec.symm (v ^^^ w) i ≠ 0) :=
     hr (channelOrder.idxOf (j, i.val))
       (length_channelOrder ▸ List.idxOf_lt_length_of_mem (hj i i.isLt)) (by
-        rw [getD_interleave (hj i i.isLt), ← bit_deinterleave (hj i i.isLt), ← hv, ← hw]
+        rw [interleave, FrameVectors.getD_toList (hj i i.isLt),
+          ← FrameVectors.bit_ofList (perm_channelOrder.mem_iff.1 (hj i i.isLt)), ← deinterleave,
+          ← hv, ← hw]
         intro he
         have he : v[i.val] = w[i.val] := by simpa using he
         exact h (.trans (b := v[i.val] ^^ w[i.val]) (by simp) (by rw [he, Bool.xor_self]; rfl)))
@@ -360,12 +406,12 @@ theorem decode_of_burst (u : Payload) (r : List Bool) (s : ℕ)
   have hg (j : Fin 4) : weight (equivBitVec.symm
       ((deinterleave r).golay j ^^^ (encodeVectors u).golay j)) ≤ 1 :=
     weight_le_one_of_burst hr (fun i hi => mem_channelOrder.2 (.inl ⟨j.isLt, hi⟩))
-      (fun i => by simp [CodeVectors.bit]) (fun i => by simp [CodeVectors.bit])
+      (fun i => by simp [FrameVectors.bit]) (fun i => by simp [FrameVectors.bit])
   have hh (j : Fin 3) : weight (equivBitVec.symm
       ((deinterleave r).hamming j ^^^ (encodeVectors u).hamming j)) ≤ 1 :=
     weight_le_one_of_burst (j := j + 4) hr
       (fun i hi => mem_channelOrder.2 (.inr (.inl ⟨by omega, by omega, hi⟩)))
-      (fun i => by simp [CodeVectors.bit]) (fun i => by simp [CodeVectors.bit])
+      (fun i => by simp [FrameVectors.bit]) (fun i => by simp [FrameVectors.bit])
   have := decodeVectors_of_weight_le (u := u) (c := deinterleave r) ((hg 0).trans (by decide))
   exact ⟨funext fun j => this.1 j ((hg j).trans (by decide)), funext fun j => this.2 j (hh j)⟩
 

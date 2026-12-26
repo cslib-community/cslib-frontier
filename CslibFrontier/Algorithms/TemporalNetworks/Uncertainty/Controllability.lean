@@ -633,6 +633,20 @@ theorem isDynamicallyControllable_iff_not_hasSRNLoop [Finite V] (hN : N.WellForm
   obtain ⟨B, hB⟩ := exists_isDerivedBound hN h
   exact hB.isDynamicallyControllable hN
 
+/-- **Shortest semi-reducible paths from the table** ([Hunsberger2016][Hunsberger2016], Corollary 3,
+p. 127): if a round of edge generation changes nothing, the shortest distances along the shortest
+edges of the table are the lengths of the shortest semi-reducible paths. That there is no
+semi-reducible negative loop, which the source assumes, follows: there would be no such distances.
+-/
+theorem isSemiReducibleDistance_of_isShortestDistanceMatrix [Fintype V] [Fintype K] [DecidableEq V]
+    [DecidableEq K] (hN : N.WellFormed) {n : ℕ} (hn : N.table (n + 1) = N.table n)
+    {D : V → V → WithTop G} (hD : IsShortestDistanceMatrix (shortest (N.table n)) D) :
+    N.IsSemiReducibleDistance D := by
+  obtain ⟨B, hB⟩ := exists_isDerivedBound_of_table_succ_eq hN hn
+    (exists_isShortestDistanceMatrix_iff_walkWeight_nonneg.mp ⟨D, hD⟩)
+  exact isSemiReducibleDistance_of_table_succ_eq hN
+    ((isDynamicallyControllable_iff_not_hasSRNLoop hN).mp (hB.isDynamicallyControllable hN)) hn hD
+
 /-- **The fundamental theorem with shortest semi-reducible paths**
 ([Hunsberger2016][Hunsberger2016], Theorem 9): for a well-formed network with finitely many
 time-points these are equivalent.

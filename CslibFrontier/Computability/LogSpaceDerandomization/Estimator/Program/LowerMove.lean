@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.CappedDescentEdge
-import CslibFrontier.Foundations.Data.List.GetD
 
 /-!
 # The move of a line along a lower row
@@ -170,21 +169,6 @@ theorem EdgeRb.pop {v k : ℕ} {g : List ℕ} {x : ℕ}
     fun j hj => ?_⟩, getD_write_self _ _ _⟩
   rw [getD_write_ne fun e : j = node => hXn (e ▸ hj),
     getD_write_ne fun e : j = ctx => hXc (e ▸ hj), h.1.2.2 j hj]
-
-/-- **The layout determines the global registers**: with the kept registers `X` holding the
-values `f`, the cursor, the context and the node fix them. -/
-theorem CtxRb.eq {v : ℕ} {g g' : List ℕ} {x : ℕ} (h : CtxRb Lg cur node ctx v X f g x)
-    (h' : CtxRb Lg cur node ctx v X f g' x) (hn : g.getD node 0 = g'.getD node 0) : g = g' := by
-  refine Cslib.ForMathlib.List.ext_getD 0 (h.1.1.trans h'.1.1.symm) fun j _ => ?_
-  by_cases hc : j = cur
-  · rw [hc, h.1.2.1, h'.1.2.1]
-  by_cases hj : j = node
-  · rw [hj, hn]
-  by_cases hr : j = ctx
-  · rw [hr, h.2.1, h'.2.1]
-  by_cases hX : X j
-  · rw [h.2.2 j hX, h'.2.2 j hX]
-  · rw [h.1.2.2 j ⟨hc, hj, hr, hX⟩, h'.1.2.2 j ⟨hc, hj, hr, hX⟩]
 
 end Layout
 

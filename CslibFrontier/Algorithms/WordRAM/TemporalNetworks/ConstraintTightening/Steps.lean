@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.ConstraintTightening.Memory
+public import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval.Rows
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Tactic.WramOmega
 
@@ -303,7 +304,7 @@ variable (g) (c : WithTop ℤ) (v : Fin n) (p : St n m × ℕ) (k : ℕ)
 end Compare
 
 /-- Passing on along another arc, with another head, keeps the condition. -/
-theorem PassOk.pass {x y : WithTop ℤ} {i j : Fin (2 * m)} {top : ℕ} (h : PassOk M g x y σ j)
+private theorem PassOk.pass {x y : WithTop ℤ} {i j : Fin (2 * m)} {top : ℕ} (h : PassOk M g x y σ j)
     (hij : j ≠ i) (hh : g.head j ≠ g.head i) :
     PassOk M g x y (St.pass g x y (σ, top) i).1 j := by
   unfold St.pass

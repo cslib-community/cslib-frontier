@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.DescentCandEq
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.DescentVisit
 public import CslibFrontier.Computability.Catalytic.VertexEqualityWithCalls
-import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Program.LowerMove
 
 /-!
 # The visit of a candidate and the vertex test over two candidates
@@ -222,11 +221,10 @@ theorem visR_close {T T' : VertexCatState Bv n₀} {pre post g' : List ℕ} {x :
       (x, k))
     (hR' : visR D root B Lg cur node ctx v vis base Bv n₀ sk T' g' (x, k'))
     (hpre : pre.length = base) (hvis : vis < base ∨ base + 12 ≤ vis)
-    (hcK : ¬ visKept vis base cur) (hrK : ¬ visKept vis base ctx) (hnK : ¬ visKept vis base node)
-    (hnL : node < Lg) (hnc : node ≠ cur) (hnr : node ≠ ctx) :
+    (hc : cur < base ∨ base + 12 ≤ cur) (hr : ctx < base ∨ base + 12 ≤ ctx)
+    (hnK : ¬ visKept vis base node) (hnL : node < Lg) (hnc : node ≠ cur) (hnr : node ≠ ctx) :
     write g' node (D.pk root B k) = pre ++ (visBlock Bv n₀ T' ++ post) := by
-  have h1 := hR.1.block_set hpre (visBlock_length T) (visBlock_length T') hvis
-    (by simp only [visKept] at hcK; omega) (by simp only [visKept] at hrK; omega)
+  have h1 := hR.1.block_set hpre (visBlock_length T) (visBlock_length T') hvis hc hr
   refine CtxRb.eq (hR'.1.write_node hnL hnc hnr hnK) h1 ?_
   rw [getD_write_self, getD_block_out hpre (visBlock_length T) (visBlock_length T')
     fun h => hnK (.inr h), hR.2]
@@ -284,6 +282,12 @@ theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpa
           (if p.val % 2 = 0 then e₀ else e₁) (T, 0)).1 ++ post) ∧
         z.2.getD 0 0 =
           ((vertexEqProc Bv n₀).step p (if p.val % 2 = 0 then e₀ else e₁) (T, 0)).2.val := by
+  have hcb : cur < base ∨ base + 12 ≤ cur := by
+    simp only [visKept] at hcK
+    omega
+  have hrb : ctx < base ∨ base + 12 ≤ ctx := by
+    simp only [visKept] at hrK
+    omega
   have hRw : visR D root B Lg cur a.node ctx v vis base Bv n₀ sk T
       (write (pre ++ (visBlock Bv n₀ T ++ post)) a.node
         (D.pk root B (candNode rs ℓ (sideCode u (p.val % 2)))))
@@ -293,8 +297,7 @@ theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpa
   set sp := (vertexEqProc Bv n₀).step p (if p.val % 2 = 0 then e₀ else e₁) (T, 0)
   have hR₁ : visR D root B Lg cur a.node ctx v vis base Bv n₀ sk sp.1
       (pre ++ (visBlock Bv n₀ sp.1 ++ post)) (x, .walk rs ℓ o) :=
-    ⟨hR.1.block_set hpre (visBlock_length T) (visBlock_length _) hvis
-      (by simp only [visKept] at hcK; omega) (by simp only [visKept] at hrK; omega), by
+    ⟨hR.1.block_set hpre (visBlock_length T) (visBlock_length _) hvis hcb hrb, by
       rw [getD_block_out hpre (visBlock_length T) (visBlock_length _) fun h => hnK (.inr h),
         hR.2]⟩
   have h64 : (64 : ℕ) ≤ 2 ^ sF := (Nat.pow_le_pow_right (by norm_num) hsF₀).trans' (by norm_num)
@@ -315,7 +318,7 @@ theorem candEq_visit {S : Spec} {P : WithCalls} {w : List Bool} {W G n s sF unpa
   · have hy : y = (if p.val % 2 = 0 then e₀ else e₁, kₛ) :=
       Tour.first_stop_unique (stop := fun z => stopAt rs.length z.2) hk hst hno' hke hkₛ hno
     subst hy
-    exact ⟨hR'.2, hfit _ _ _ hR' hz', visR_close hR hR' hpre hvis hcK hrK hnK hnL hnc hnr,
+    exact ⟨hR'.2, hfit _ _ _ hR' hz', visR_close hR hR' hpre hvis hcb hrb hnK hnL hnc hnr,
       hr⟩
   · exact absurd (hdead kₑ _ hke) (by simp [hkₛ])
 

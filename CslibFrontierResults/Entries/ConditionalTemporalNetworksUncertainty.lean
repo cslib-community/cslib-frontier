@@ -40,17 +40,18 @@ register_result "hunsberger-posenato-cstnu-reduction" where
     (https://github.com/cslib-community/cslib-frontier/pull/21686#issuecomment-8018282894). \
     Not checked: that dynamic controllability is the same without the condition on the \
     order of the observations."
-  scope := "Networks with finitely many time-points, propositions and contingent links, labels \
-    on constraints only (streamlined, Definition 4 of the source), and positive least durations. \
-    The source states that its conversion preserves dynamic controllability, and refers to Cairo \
-    and Rizzi (2017) for the restriction to the least and the greatest durations, which is there \
-    for networks without observations and with delayed reaction (Corollary 14). The proof here is \
-    not from the source. Strategies have to order the observations in agreement with their times, \
-    which the source defines (Definition 10) but does not ask for in Definition 13. Times lie in \
-    any linearly ordered commutative group and end within a horizon, which is the same for both \
-    networks. The program takes integers as bounds, and its answer also holds for integer \
-    multiples of one positive element. Algorithm 2 of the source is a separate entry. The \
-    running time of the program is not covered. That the conversion takes polynomial time is \
+  scope := "Networks with finitely many time-points, propositions and contingent links, labels on \
+    constraints only (streamlined, Definition 4 of the source), and positive least durations. The \
+    least and the greatest duration of a link may be equal, while the source asks that they \
+    differ. The source states that its conversion preserves dynamic controllability, and refers \
+    to Cairo and Rizzi (2017) for the restriction to the least and the greatest durations, which \
+    is there for networks without observations and with delayed reaction (Corollary 14). The \
+    proof here is not from the source. Strategies have to order the observations in agreement \
+    with their times, which the source defines (Definition 10) but does not ask for in Definition \
+    13. Times lie in any linearly ordered commutative group and end within a horizon, which is \
+    the same for both networks. The program takes integers as bounds, and its answer also holds \
+    for integer multiples of one positive element. Algorithm 2 of the source is a separate entry. \
+    The running time of the program is not covered. That the conversion takes polynomial time is \
     part of the entry bhargava-williams-cstnu-pspace-complete."
 
 register_result "hunsberger-posenato-cstnu-propagation" where
@@ -83,20 +84,21 @@ register_result "hunsberger-posenato-cstnu-propagation" where
     (https://github.com/cslib-community/cslib-frontier/pull/21753#issuecomment-8021766104). \
     Both compared the statements and definitions with the published paper and did not \
     build the code."
-  scope := "Networks with finitely many time-points, propositions and contingent links, labels \
-    on constraints only (streamlined, Definition 4 of the source), and positive least durations. \
-    Strategies have to order the observations in agreement with their times, which the source \
-    defines (Definition 10) but does not ask for in Definition 13. \
-    The rules are those of Table 3, for lower bounds of times, but three of them are also used \
-    when the new bound is not positive. The proof is not from the source, which sketches \
-    the one of completeness: here both directions go through the network in which \
-    observations replace the durations. Times lie in a linearly ordered commutative group, which \
-    is Archimedean for completeness, and end within a given horizon. The source uses the horizon \
-    M * n for n time-points and the largest absolute value M of a negative edge, which is at \
-    least every greatest duration, without a proof that it is enough for uncertain durations; \
-    here M * (n - 1) is proved to be enough, and the program uses it. The program takes integers \
-    as bounds, and its answer also holds for integer multiples of one positive element. It uses \
-    all rules on all bounds in every round. No running-time claim."
+  scope := "Networks with finitely many time-points, propositions and contingent links, labels on \
+    constraints only (streamlined, Definition 4 of the source), and positive least durations. The \
+    least and the greatest duration of a link may be equal, while the source asks that they \
+    differ. Strategies have to order the observations in agreement with their times, which the \
+    source defines (Definition 10) but does not ask for in Definition 13. The rules are those of \
+    Table 3, for lower bounds of times, but three of them are also used when the new bound is not \
+    positive. The proof is not from the source, which sketches the one of completeness: here both \
+    directions go through the network in which observations replace the durations. Times lie in a \
+    linearly ordered commutative group, which is Archimedean for completeness, and end within a \
+    given horizon. The source uses the horizon M * n for n time-points and the largest absolute \
+    value M of a negative edge, which is at least every greatest duration, without a proof that \
+    it is enough for uncertain durations; here M * (n - 1) is proved to be enough, and the \
+    program uses it. The program takes integers as bounds, and its answer also holds for integer \
+    multiples of one positive element. It uses all rules on all bounds in every round. No \
+    running-time claim."
 
 register_result "bhargava-williams-cstnu-pspace-complete" where
   title := "Dynamic controllability of conditional simple temporal networks with uncertainty and \
@@ -124,22 +126,23 @@ register_result "bhargava-williams-cstnu-pspace-complete" where
     (https://github.com/cslib-community/cslib-frontier/pull/22940#issuecomment-8099048537). \
     It compared the statements, definitions and the reduction with both papers, and did not \
     build the code. The arXiv version of the first source was checked, not the journal version."
-  scope := "Networks with finitely many time-points, propositions and contingent links, \
-    integers in binary as bounds, and labels on constraints only, as in Definition 8 of the \
-    first source. Times and durations lie in any linearly ordered commutative ring, such as \
-    the real numbers. The first source describes dynamic controllability in words. The \
-    definition here follows the second one: observations and ends of links can be used at the \
-    time at which they happen, and observations at one time are ordered. The definition here \
-    also asks that this order agrees with the times, and that all times are at most some \
-    horizon. One time-point is at time 0, and no time is negative. Least durations are \
-    positive, while the first source allows 0, and also real bounds. A network in which two \
-    propositions have the same observation, or a link ends at an observation, is a negative \
-    instance, while the first source allows both. So is one in which two links have the same \
-    end, or a link has a least duration that is not positive or is above its greatest. In the \
-    first source a link starts at a time-point that is not the end of another link, which is \
-    not required here. Hardness comes from networks without links, as in the first source. For \
-    membership, observations replace the links in polynomial time (Algorithm 1 of the second \
-    source, which says that it takes linear time). The first source has a recursive algorithm \
-    that tries finitely many times and durations. It assumes that all numbers have a fixed \
-    number of bits, and does not prove that this makes no difference for real times. Its \
-    theorem also covers networks with disjunctions, which are not covered here."
+  scope := "Networks with finitely many time-points, propositions and contingent links, integers \
+    in binary as bounds, and labels on constraints only, as in Definition 8 of the first source. \
+    Times and durations lie in any linearly ordered commutative ring, such as the real numbers. \
+    The first source describes dynamic controllability in words. The definition here follows the \
+    second one: observations and ends of links can be used at the time at which they happen, and \
+    observations at one time are ordered. The definition here also asks that this order agrees \
+    with the times, and that all times are at most some horizon. One time-point is at time 0, and \
+    no time is negative. Least durations are positive, while the first source allows 0, and also \
+    real bounds. The least and the greatest duration of a link may be equal, while the second \
+    source asks that they differ. A network in which two propositions have the same observation, \
+    or a link ends at an observation, is a negative instance, while the first source allows both. \
+    So is one in which two links have the same end, or a link has a least duration that is not \
+    positive or is above its greatest. In the first source a link starts at a time-point that is \
+    not the end of another link, which is not required here. Hardness comes from networks without \
+    links, as in the first source. For membership, observations replace the links in polynomial \
+    time (Algorithm 1 of the second source, which says that it takes linear time). The first \
+    source has a recursive algorithm that tries finitely many times and durations. It assumes \
+    that all numbers have a fixed number of bits, and does not prove that this makes no \
+    difference for real times. Its theorem also covers networks with disjunctions, which are not \
+    covered here."

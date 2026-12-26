@@ -649,7 +649,8 @@ namespace Netlist
 
 variable (c : Netlist) (p q : ℕ)
 
-/-- The unknowns of a list: `z` lists the node potentials, then the branch currents. -/
+/-- The voltage `φ_p - φ_q` for the unknowns `z`, which lists the node potentials, then the branch
+currents. -/
 @[expose] def nodeVoltage (z : List ℚ) (p q : ℕ) : ℚ :=
   potential (fun j : Fin c.nodes => z.getD j 0) p - potential (fun j : Fin c.nodes => z.getD j 0) q
 

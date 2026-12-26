@@ -475,6 +475,40 @@ theorem hetMultiHybridSim_eq_pkg
     hetMultiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S =
       pkgMultiHybridSim (hetReplyPkg m SubOut NR₁) (hetReplyPkg m SubOut NR₂) S := by rfl
 
+/-- Unfolding of `hetMultiHybridSim` at `(κ, C)` as a `Machine` over the dependent per-session
+state family `(j : Fin m) → (S j κ C).State`. -/
+theorem hetMultiHybridSim_apply
+    (S : (j : Fin m) →
+      Adversary n (RoutedNetQ n (SubIn j) (NQ₁ j)) (RoutedNetR (SubOut j) (NR₁ j))
+        (RoutedNetQ n (SubIn j) (NQ₂ j)) (RoutedNetR (SubOut j) (NR₂ j)))
+    (κ : ℕ) (C : Finset (Fin n)) :
+    hetMultiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S κ C =
+      { State := (j : Fin m) → (S j κ C).State
+        init := OracleComp.pi fun j => (S j κ C).init
+        handle := fun
+          | .inl p => StateT.lift (outerReply <$> ProbOracleComp.query (.inl p))
+          | .inr (.outer q) => StateT.lift (outerReply <$> ProbOracleComp.query (.inr (.outer q)))
+          | .inr (.sub j q) => fun s =>
+              OracleComp.interpret
+                (sumHandler (fun k => OracleComp.query (.inl k)) fun sq =>
+                  (fun
+                    | .inr (.inr sr) => (hetReplyPkg m SubOut NR₂).proj j sr
+                    | _ => .inl none) <$> ProbOracleComp.query (.inr (.sub j sq)))
+                ((fun x => (Sum.inr (Sum.inr ⟨j, x.1⟩), Function.update s j x.2)) <$>
+                  ((S j κ C).handle q).run (s j)) } := by
+  dsimp only [hetMultiHybridSim, pkgMultiHybridSim, pkgMultiHybridSimMachine, liftPkgMultiSubNet,
+    hetReplyPkg]
+  congr 1
+  funext q
+  rcases q with _ | (_ | ⟨j, q⟩)
+  · rfl
+  · rfl
+  · funext s
+    refine congrArg (OracleComp.interpret · _) (funext fun q' => by
+      cases q' with
+      | inl _ => rfl
+      | inr _ => exact congrArg (· <$> _) (funext fun r => by rcases r with _ | (_ | _) <;> rfl))
+
 /-- Absorbing `ρ κ C` into an environment `Z` produces a distinguisher against the `m`-session
 heterogeneous subroutine interface. -/
 @[expose] def absorbHetMultiHybrid (C : Finset (Fin n))

@@ -1,0 +1,901 @@
+/-
+Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Phillipp Schoppmann
+-/
+
+module
+-- upstream: candidate
+
+public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
+public import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
+import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
+import CslibFrontier.Languages.Probabilistic.Oracle.Vector
+import CslibFrontier.Tactic.RealizePPT
+
+/-!
+# Single-Slot Heterogeneous Multi-Session Simulator Lifting and Steady Composition
+
+Generic single-slot (`0` of `m + 1`) simulator lifting, strict-PPT certification, and
+`SSP.parFinDep` composition infrastructure in this library's fixed-`n`, static-corruption,
+pull-based word-port UC model (#1212; unresolved scope tracked under #1212 / #5293 / #10521;
+no equivalence with interactive Turing machine UC [Canetti2020] is claimed).
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.singleSlotPort`, `singleSlotProto`: dependent `Fin (m + 1)`
+  combinators placing slot `0` atop a `Fin m` tail family.
+* `Cslib.Crypto.Protocols.UC.singleSlotSub0ReplyBack`, `singleSlotLiftSub0`, `hetNon0Reply`,
+  `singleSlotSim`, `singleSlotSimFamily`: single-slot simulator lifting session `0` via `S₀`.
+* `Cslib.Crypto.Protocols.UC.PPTCertificate.singleSlotSim`: strict-PPT `singleSlotSim` wrapper.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.exec_singleSlotSim_eq`: exact program equality between executing any
+  protocol `P` against `singleSlotSim` and against `hetMultiHybridSim (singleSlotSimFamily S₀)`.
+* `Cslib.Crypto.Protocols.UC.advantage_composeHetFamily_singleSlot_le`: concrete UC lifting bound
+  when replacing session `0` (`π₀ ⇝ φ₀`).
+* `Cslib.Crypto.Protocols.UC.Adversary.IsPPT.singleSlotSim`: `Adversary.IsPPT` preservation for
+  `singleSlotSim`.
+* `Cslib.Crypto.Protocols.UC.hetSessionRouter_singleSlot_isPPT_comp`: steady strict-PPT
+  composition for `composeHetFamily ρ (singleSlotProto M₀ Mtail)`.
+
+## References
+
+* [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 4 and 6.3.
+-/
+
+public section
+
+namespace Cslib.Crypto.Protocols.UC
+
+open Probability Turing.MultiTapeTM
+open scoped NNReal
+
+/-! ### Part A: Single-slot simulator and exact execution lifting -/
+
+section SingleSlotSim
+
+variable {m n : ℕ} {In Out NetQ NetR : Type} {SubIn SubOut : Fin (m + 1) → Type}
+  {NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type} {TailNQ TailNR : Fin m → Type}
+
+/-- Lift a slot-`0` word port and a `Fin m` tail port family to a dependent `Fin (m + 1)` family. -/
+@[expose] def singleSlotPort {NQ₀ NR₀ : Type} (back₀ : WordPort NQ₀ NR₀)
+    (tailBack : (e : Fin m) → WordPort (TailNQ e) (TailNR e)) :
+    (j : Fin (m + 1)) → WordPort (Fin.cases (motive := fun _ => Type) NQ₀ TailNQ j)
+      (Fin.cases (motive := fun _ => Type) NR₀ TailNR j) :=
+  Fin.cases (motive := _) back₀ tailBack
+
+/-- Lift a slot-`0` protocol and a `Fin m` tail protocol family to `Fin (m + 1)`. -/
+@[expose] def singleSlotProto {NQ₀ NR₀ : Type}
+    (π₀ : Protocol n (SubIn 0) (SubOut 0) NQ₀ NR₀)
+    (tail : (e : Fin m) → Protocol n (SubIn e.succ) (SubOut e.succ) (TailNQ e) (TailNR e)) :
+    (j : Fin (m + 1)) → Protocol n (SubIn j) (SubOut j)
+      (Fin.cases (motive := fun _ => Type) NQ₀ TailNQ j)
+      (Fin.cases (motive := fun _ => Type) NR₀ TailNR j) :=
+  Fin.cases (motive := _) π₀ tail
+
+/-- Extract a session-`0` backdoor reply from a composed `HetMultiNetQ (m + 1)` reply. -/
+@[expose] def singleSlotSub0ReplyBack :
+    RoutedNetR Out
+        (NetR ⊕ ((i : Fin (m + 1)) ×
+          RoutedNetR (SubOut i) (Fin.cases (motive := fun _ => Type) NR₂₀ TailNR i))) →
+      RoutedNetR (SubOut 0) NR₂₀
+  | .inr (.inr r) =>
+      (hetReplyPkg (m + 1) SubOut (Fin.cases (motive := fun _ => Type) NR₂₀ TailNR)).proj 0 r
+  | _ => .inl none
+
+/-- Lift a session-`0` simulator query computation to the composed heterogeneous network. -/
+@[expose] def singleSlotLiftSub0 {α : Type}
+    (prog : ProbOracleComp
+      (netSpec (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀)) α) :
+    ProbOracleComp
+      (netSpec
+        (RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ fun j =>
+          RoutedNetQ n (SubIn j) (Fin.cases (motive := fun _ => Type) NQ₂₀ TailNQ j)))
+        (RoutedNetR Out
+          (NetR ⊕ ((i : Fin (m + 1)) ×
+            RoutedNetR (SubOut i) (Fin.cases (motive := fun _ => Type) NR₂₀ TailNR i)))))
+      α :=
+  OracleComp.interpret
+    (OracleComp.sumHandler
+      (fun k => OracleComp.query (.inl k))
+      fun q => (singleSlotSub0ReplyBack (Out := Out) (NetR := NetR) (SubOut := SubOut)
+          (NR₂₀ := NR₂₀) (TailNR := TailNR)) <$>
+        ProbOracleComp.query (.inr (.sub 0 q)))
+    prog
+
+/-- Extract a tail (`e.succ`) subroutine reply from a composed `HetMultiNetQ (m + 1)` reply,
+falling back to `.inr (.inr ⟨e.succ, .inl none⟩)` on unexpected shapes or index mismatches. -/
+@[expose] def hetNon0Reply (e : Fin m) :
+    RoutedNetR Out (NetR ⊕ ((i : Fin (m + 1)) ×
+        RoutedNetR (SubOut i) (Fin.cases (motive := fun _ => Type) NR₂₀ TailNR i))) →
+      RoutedNetR Out (NetR ⊕ ((i : Fin (m + 1)) ×
+        RoutedNetR (SubOut i) (Fin.cases (motive := fun _ => Type) NR₁₀ TailNR i)))
+  | .inr (.inr r) =>
+      .inr (.inr ⟨e.succ,
+        (hetReplyPkg (m + 1) SubOut (Fin.cases (motive := fun _ => Type) NR₂₀ TailNR)).proj
+          e.succ r⟩)
+  | _ => .inr (.inr ⟨e.succ, .inl none⟩)
+
+/-- Composed single-slot simulator replacing only session `0` via `S₀`, forwarding outer and
+`j = e.succ` subroutine queries identically. -/
+@[expose] def singleSlotSim (In Out NetQ NetR : Type)
+    (S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀)) :
+    Adversary n
+      (RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ fun j =>
+        RoutedNetQ n (SubIn j) (Fin.cases (motive := fun _ => Type) NQ₁₀ TailNQ j)))
+      (RoutedNetR Out
+        (NetR ⊕ ((i : Fin (m + 1)) ×
+          RoutedNetR (SubOut i) (Fin.cases (motive := fun _ => Type) NR₁₀ TailNR i))))
+      (RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ fun j =>
+        RoutedNetQ n (SubIn j) (Fin.cases (motive := fun _ => Type) NQ₂₀ TailNQ j)))
+      (RoutedNetR Out
+        (NetR ⊕ ((i : Fin (m + 1)) ×
+          RoutedNetR (SubOut i) (Fin.cases (motive := fun _ => Type) NR₂₀ TailNR i)))) :=
+  fun κ C =>
+    { State := (S₀ κ C).State
+      init := (S₀ κ C).init
+      handle := fun q s => match q with
+        | .inl p => (fun r => (outerReply r, s)) <$> ProbOracleComp.query (.inl p)
+        | .inr (.outer nq) =>
+            (fun r => (outerReply r, s)) <$> ProbOracleComp.query (.inr (.outer nq))
+        | .inr (.sub j sq) => Fin.cases (motive := fun j => RoutedNetQ n (SubIn j)
+            (Fin.cases (motive := fun _ => Type) NQ₁₀ TailNQ j) → _)
+          (fun q₀ => singleSlotLiftSub0 ((fun x => (Sum.inr (Sum.inr ⟨(0 : Fin (m + 1)), x.1⟩),
+            x.2)) <$> ((S₀ κ C).handle q₀).run s)) (fun e qₑ => (fun r => (hetNon0Reply
+              (NR₁₀ := NR₁₀) e r, s)) <$> ProbOracleComp.query (.inr (.sub e.succ qₑ))) j sq }
+
+/-- Heterogeneous simulator family placing `S₀` at session `0` and `dummyAdversary` at every
+tail session `e.succ`. -/
+@[expose] def singleSlotSimFamily
+    (S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀)) :
+    (j : Fin (m + 1)) → Adversary n
+      (RoutedNetQ n (SubIn j) (Fin.cases (motive := fun _ => Type) NQ₁₀ TailNQ j))
+      (RoutedNetR (SubOut j) (Fin.cases (motive := fun _ => Type) NR₁₀ TailNR j))
+      (RoutedNetQ n (SubIn j) (Fin.cases (motive := fun _ => Type) NQ₂₀ TailNQ j))
+      (RoutedNetR (SubOut j) (Fin.cases (motive := fun _ => Type) NR₂₀ TailNR j)) :=
+  Fin.cases (motive := _) S₀ fun _ => dummyAdversary n _ _
+
+private abbrev HNQ (m n : ℕ) (SubIn : Fin (m + 1) → Type) (NQ₀ : Type) (TailNQ : Fin m → Type)
+    (j : Fin (m + 1)) :=
+  RoutedNetQ n (SubIn j) (Fin.cases (motive := fun _ => Type) NQ₀ TailNQ j)
+
+private abbrev HNR (m : ℕ) (SubOut : Fin (m + 1) → Type) (NR₀ : Type) (TailNR : Fin m → Type)
+    (j : Fin (m + 1)) :=
+  RoutedNetR (SubOut j) (Fin.cases (motive := fun _ => Type) NR₀ TailNR j)
+
+private abbrev SSAdversary (n : ℕ) (SubIn0 SubOut0 NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type) :=
+  Adversary n (RoutedNetQ n SubIn0 NQ₁₀) (RoutedNetR SubOut0 NR₁₀)
+    (RoutedNetQ n SubIn0 NQ₂₀) (RoutedNetR SubOut0 NR₂₀)
+
+private theorem link_liftAdversary_eq_of_map_state {n : ℕ} {In Out NQ NR AQ AR α : Type}
+    {A₁ A₂ : Machine (netSpec NQ NR) (netSpec AQ AR)}
+    (h : ∃ f : A₂.State → A₁.State, A₁.init = f <$> A₂.init ∧
+      ∀ q s, (A₁.handle q).run (f s) = Prod.map _root_.id f <$> (A₂.handle q).run s)
+    (prog : ProbOracleComp (execSpec n In Out AQ AR) α) :
+    (liftAdversary (n := n) (In := In) (Out := Out) A₁).link prog =
+      (liftAdversary (n := n) (In := In) (Out := Out) A₂).link prog := by
+  obtain ⟨f, hinit, hstep⟩ := h
+  have hlift : ∀ q s, ((liftAdversary (n := n) (In := In) (Out := Out) A₁).handle q).run (f s) =
+      Prod.map _root_.id f <$>
+        ((liftAdversary (n := n) (In := In) (Out := Out) A₂).handle q).run s := by
+    rintro (p | q) s
+    · simp only [liftAdversary, Machine.liftRight, StateT.run_lift, bind_pure_comp, Functor.map_map]
+      rfl
+    · change Machine.liftRightProgram (partySpec n In Out) ((A₁.handle q).run (f s)) =
+        Prod.map _root_.id f <$> Machine.liftRightProgram (partySpec n In Out) ((A₂.handle q).run s)
+      rw [hstep q s, Machine.liftRightProgram_map]
+  dsimp only [Machine.link]
+  refine (congrArg (· >>= _) ((congrArg ProbOracleComp.sample hinit).trans
+    (ProbOracleComp.sample_map _ _))).trans ((bind_map_left f _ _).trans (bind_congr fun s => ?_))
+  exact (congrArg (Prod.fst <$> ·) (Machine.runFrom_map_state
+    (liftAdversary A₁) (liftAdversary A₂) f hlift prog s)).trans (Functor.map_map _ _ _)
+
+/-- Running any protocol `P` against `singleSlotSim In Out NetQ NetR S₀` is the exact same program
+as running `P` against `hetMultiHybridSim (singleSlotSimFamily S₀)`, via the adversary-level state
+representation `s ↦ Fin.cons s (fun _ => PUnit.unit)`. -/
+theorem exec_singleSlotSim_eq
+    (P : Protocol n In Out
+      (HetMultiNetQ (m + 1) NetQ fun j =>
+        RoutedNetQ n (SubIn j) (Fin.cases (motive := fun _ => Type) NQ₂₀ TailNQ j))
+      (NetR ⊕ ((i : Fin (m + 1)) ×
+        RoutedNetR (SubOut i) (Fin.cases (motive := fun _ => Type) NR₂₀ TailNR i))))
+    (S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀))
+    (C : Finset (Fin n))
+    (Z : Environment n In Out
+      (RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ fun j =>
+        RoutedNetQ n (SubIn j) (Fin.cases (motive := fun _ => Type) NQ₁₀ TailNQ j)))
+      (RoutedNetR Out
+        (NetR ⊕ ((i : Fin (m + 1)) ×
+          RoutedNetR (SubOut i) (Fin.cases (motive := fun _ => Type) NR₁₀ TailNR i)))))
+    (κ : ℕ) (z : List Bool) :
+    exec P (singleSlotSim In Out NetQ NetR S₀) C Z κ z =
+      exec P (hetMultiHybridSim (singleSlotSimFamily (TailNQ := TailNQ) (TailNR := TailNR) S₀))
+        C Z κ z := by
+  let Sfam := singleSlotSimFamily (TailNQ := TailNQ) (TailNR := TailNR) S₀
+  let repA : (S₀ κ C).State → (j : Fin (m + 1)) → (Sfam j κ C).State :=
+    fun s => Fin.cons s (fun _ => PUnit.unit)
+  have hinit : OracleComp.pi (fun j => (Sfam j κ C).init) = repA <$> (S₀ κ C).init :=
+    (OracleComp.pi_succ fun j => (Sfam j κ C).init).trans
+      ((bind_congr fun s =>
+        (congrArg (Fin.cons (α := fun j => (Sfam j κ C).State) s <$> ·)
+          (OracleComp.pi_pure (α := fun _ : Fin m => PUnit) (fun _ => PUnit.unit))).trans
+          (map_pure _ _)).trans (bind_pure_comp repA (S₀ κ C).init))
+  simp only [exec, execMachine, Machine.run_comp]
+  refine (congrArg (corruptRouter C (P κ C)).run ?_).symm
+  rw [hetMultiHybridSim_apply]
+  apply link_liftAdversary_eq_of_map_state
+  refine ⟨repA, hinit, fun q s => ?_⟩
+  match q with
+  | .inl _ | .inr (.outer _) =>
+    refine ((StateT.run_lift _ _).trans (bind_pure_comp _ _)).trans
+      ((Functor.map_map _ _ _).trans ?_)
+    symm
+    exact Functor.map_map _ _ _
+  | .inr (.sub j sq) =>
+    cases j using Fin.cases with
+    | zero =>
+      have hupd : ∀ s' : (Sfam 0 κ C).State, Function.update (repA s) 0 s' = repA s' := fun s' =>
+        funext (Fin.cases (Function.update_self 0 s' (repA s)) fun e =>
+          Function.update_of_ne (Fin.succ_ne_zero e) s' (repA s))
+      refine (OracleComp.interpret_map _ _ _).trans ?_
+      symm
+      refine (congrArg (Prod.map _root_.id repA <$> ·) (OracleComp.interpret_map _ _ _)).trans
+        ((Functor.map_map _ _ _).trans ?_)
+      refine congr (congrArg Functor.map (funext fun x => Prod.ext rfl (hupd x.2).symm)) ?_
+      refine congrArg (OracleComp.interpret · _) (funext fun q' => by
+        cases q' with
+        | inl _ => rfl
+        | inr _ => exact congrArg (· <$> _) (funext fun r => by rcases r with _ | (_ | _) <;> rfl))
+    | succ e =>
+      have hupd : Function.update (repA s) e.succ (PUnit.unit : (Sfam e.succ κ C).State) =
+          repA s := Function.update_eq_self e.succ (repA s)
+      let sq' : RoutedNetQ n (SubIn e.succ) (TailNQ e) := sq
+      have hdm : ((dummyAdversary n _ (RoutedNetR (SubOut e.succ) (TailNR e)) κ C).handle
+          sq').run PUnit.unit = (fun r => (r, PUnit.unit)) <$> ProbOracleComp.query sq' :=
+        (StateT.run_lift _ _).trans (bind_pure_comp _ _)
+      refine (OracleComp.interpret_map _ _ _).trans
+        ((congrArg (_ <$> ·) ((congrArg (OracleComp.interpret _) hdm).trans
+          ((OracleComp.interpret_map _ _ _).trans
+            (congrArg (_ <$> ·) (ProbOracleComp.interpret_query _ _ sq'))))).trans ?_)
+      refine (Functor.map_map _ _ _).trans ((Functor.map_map _ _ _).trans ?_)
+      symm
+      exact (Functor.map_map _ _ _).trans (congrArg (· <$> _) (funext fun r =>
+        Prod.ext (by rcases r with _ | (_ | _) <;> rfl) hupd.symm))
+
+/-- Concrete single-slot lifting bound: replacing session `0` (`π₀ ⇝ φ₀`) via `singleSlotSim S₀`
+is bounded directly by session `0`'s advantage against `hetSessionHopEnv ... 0`. -/
+theorem advantage_composeHetFamily_singleSlot_le
+    (ρ : HetMultiHybridProtocol (m + 1) n In Out NetQ NetR SubIn SubOut)
+    (π₀ : Protocol n (SubIn 0) (SubOut 0) NQ₁₀ NR₁₀)
+    (φ₀ : Protocol n (SubIn 0) (SubOut 0) NQ₂₀ NR₂₀)
+    (tail : (e : Fin m) → Protocol n (SubIn e.succ) (SubOut e.succ) (TailNQ e) (TailNR e))
+    (S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀)) (C : Finset (Fin n))
+    (Z : Environment n In Out
+      (RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ fun j => RoutedNetQ n (SubIn j)
+        (Fin.cases (motive := fun _ => Type) NQ₁₀ TailNQ j)))
+      (RoutedNetR Out (NetR ⊕ ((i : Fin (m + 1)) × RoutedNetR (SubOut i)
+        (Fin.cases (motive := fun _ => Type) NR₁₀ TailNR i))))) (κ : ℕ) (z : List Bool) :
+    let π := singleSlotProto π₀ tail
+    let φ := singleSlotProto φ₀ tail
+    let Sfam := singleSlotSimFamily (TailNQ := TailNQ) (TailNR := TailNR) S₀
+    advantage (composeHetFamily ρ π) (composeHetFamily ρ φ) (dummyAdversary n _ _)
+        (singleSlotSim In Out NetQ NetR S₀) C Z κ z ≤
+      advantage π₀ φ₀ (dummyAdversary n _ _) S₀ C (hetSessionHopEnv C ρ π φ Sfam Z 0) κ z := by
+  intro π φ Sfam
+  rw [show advantage (composeHetFamily ρ π) (composeHetFamily ρ φ) (dummyAdversary n _ _)
+      (singleSlotSim In Out NetQ NetR S₀) C Z κ z = advantage (composeHetFamily ρ π)
+      (composeHetFamily ρ φ) (dummyAdversary n _ _) (hetMultiHybridSim Sfam) C Z κ z by
+    dsimp only [advantage]
+    rw [exec_singleSlotSim_eq]]
+  refine (advantage_composeHetFamily_le_sum ρ π φ Sfam C Z κ z).trans_eq ?_
+  rw [Fin.sum_univ_succ]
+  simp only [show ∀ e : Fin m, advantage (π e.succ) (φ e.succ) (dummyAdversary n _ _) (Sfam e.succ)
+      C (hetSessionHopEnv C ρ π φ Sfam Z e.succ) κ z = 0 from
+    fun e => Game.advantage_self _, Finset.sum_const_zero, add_zero]
+  rfl
+
+end SingleSlotSim
+
+/-! ### Part B: Uniform strict-PPT closure for `singleSlotSim` -/
+
+section SingleSlotSimPPT
+
+variable {m n : ℕ}
+
+private theorem decodeQuery_sum_hetMultiNet {In Out NetQ NetR : Type}
+    {SubQ SubR : Fin (m + 1) → Type}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
+    (subNet : (j : Fin (m + 1)) → WordPort (SubQ j) (SubR j)) (w : List Bool) :
+    (WordPort.sum party (WordPort.hetMultiNet net subNet)).queryDecoder.decode w =
+      if w.headD false then
+        if w.tail.headD false then
+          let j := (Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail)
+          .inr (.sub j ((subNet j).queryDecoder.decode (dropDelimited w.tail.tail)))
+        else .inr (.outer (net.queryDecoder.decode w.tail.tail))
+      else .inl (party.queryDecoder.decode w.tail) := by
+  dsimp only [WordPort.sum, Decoder.sum, WordPort.hetMultiNet, WordPort.ofEquiv, Decoder.map,
+    Decoder.mapEquiv]
+  cases w.headD false <;> simp only [Bool.false_eq_true, ↓reduceIte]
+  cases w.tail.headD false <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, Nat.succ_pos, ↓reduceDIte] <;> rfl
+
+private theorem decodeReply_sum_hetMultiNet {In Out NetQ NetR : Type}
+    {SubQ SubR : Fin (m + 1) → Type}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
+    (subNet : (j : Fin (m + 1)) → WordPort (SubQ j) (SubR j)) (w : List Bool) :
+    (WordPort.sum party (WordPort.hetMultiNet net subNet)).replyDecoder.decode w =
+      if w.headD false then
+        if w.tail.headD false then
+          let j := (Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail)
+          .inr (.inr ⟨j, (subNet j).replyDecoder.decode (dropDelimited w.tail.tail)⟩)
+        else .inr (.inl (net.replyDecoder.decode w.tail.tail))
+      else .inl (party.replyDecoder.decode w.tail) := by
+  dsimp only [WordPort.sum, Decoder.sum, WordPort.hetMultiNet, WordPort.ofEquiv, Decoder.map,
+    Decoder.mapEquiv]
+  cases w.headD false <;> simp only [Bool.false_eq_true, ↓reduceIte]
+  cases w.tail.headD false <;>
+    simp only [Bool.false_eq_true, ↓reduceIte, Nat.succ_pos, ↓reduceDIte] <;> rfl
+
+private noncomputable def singleSlotSub0ReplyWord (m : ℕ) (c₀ w : List Bool) : List Bool :=
+  if w.headD false && w.tail.headD false &&
+      ((Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail) == (0 : Fin (m + 1))) then
+    dropDelimited w.tail.tail
+  else false :: c₀
+
+private noncomputable def singleSlotSub0PortMap {In Out NetQ NetR : Type}
+    {SubIn SubOut : Fin (m + 1) → Type} {NQ₂₀ NR₂₀ : Type} {TailNQ TailNR : Fin m → Type}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
+    (subParty : (j : Fin (m + 1)) → WordPort (Fin n × SubIn j) (Option (SubOut j)))
+    (back₂₀ : WordPort NQ₂₀ NR₂₀) (tailBack : (e : Fin m) → WordPort (TailNQ e) (TailNR e)) :
+    WordInterface.PortMap (WordInterface.net (WordPort.sum (subParty 0) back₂₀))
+      (WordInterface.net (WordPort.sum party (WordPort.hetMultiNet net fun j =>
+        WordPort.sum (subParty j) (singleSlotPort back₂₀ tailBack j)))) where
+  queryMap q₀ := .inr (.sub 0 q₀)
+  replyBack _ := singleSlotSub0ReplyBack
+  channelMap _ := ()
+  wordMap _ w := true :: true :: encProd (encFinite (Fin (m + 1))) encBits ((0 : Fin (m + 1)), w)
+  replyMap _ w := singleSlotSub0ReplyWord m ((subParty 0).reply none) w
+  channelMap_channel _ := rfl
+  wordMap_request _ := rfl
+  decodeReply_replyMap _ w := by
+    let subNet := fun j => WordPort.sum (subParty j) (singleSlotPort back₂₀ tailBack j)
+    change (WordPort.sum (subParty 0) back₂₀).replyDecoder.decode _ =
+      singleSlotSub0ReplyBack ((party.sum (net.hetMultiNet subNet)).replyDecoder.decode w)
+    rw [decodeReply_sum_hetMultiNet party net subNet w]
+    have hnone : (WordPort.sum (subParty 0) back₂₀).replyDecoder.decode
+        (false :: (subParty 0).reply none) = .inl none :=
+      (WordPort.sum (subParty 0) back₂₀).replyDecoder.decode_enc (.inl none)
+    dsimp only [singleSlotSub0ReplyWord]
+    cases w.headD false <;> cases w.tail.headD false <;> simp only [Bool.false_and,
+      Bool.and_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte, singleSlotSub0ReplyBack,
+      hetReplyPkg, hnone]
+    cases (Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail) using Fin.cases with
+    | zero => rfl
+    | succ e =>
+      simp only [beq_false_of_ne (Fin.succ_ne_zero e), Bool.and_false,
+        Bool.false_eq_true, ↓reduceIte, hnone, Fin.succ_ne_zero, ↓reduceDIte]
+      rfl
+  wordMap_poly := by realize_ppt
+  replyMap_poly := by
+    unfold singleSlotSub0ReplyWord
+    realize_ppt
+
+private theorem singleSlotSub0PortMap_reply_fit {In Out NetQ NetR : Type}
+    {SubIn SubOut : Fin (m + 1) → Type} {NQ₂₀ NR₂₀ : Type} {TailNQ TailNR : Fin m → Type}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
+    (subParty : (j : Fin (m + 1)) → WordPort (Fin n × SubIn j) (Option (SubOut j)))
+    (back₂₀ : WordPort NQ₂₀ NR₂₀) (tailBack : (e : Fin m) → WordPort (TailNQ e) (TailNR e))
+    (b : ℕ) (c : Unit) (w : List Bool) :
+    ((singleSlotSub0PortMap party net subParty back₂₀ tailBack).replyMap c (List.take b w)).length ≤
+      b + ((subParty 0).reply none).length + 1 := by
+  dsimp only [singleSlotSub0PortMap, singleSlotSub0ReplyWord]
+  split_ifs
+  · have := List.length_take_le b w
+    have := Cslib.Encoding.length_dropDelimited_le (List.take b w).tail.tail
+    simp only [List.length_tail] at *
+    omega
+  · simp
+
+private noncomputable def ssOtherReplyWord (m : ℕ) (c₀ : List Bool)
+    (miss : Fin (m + 1) → List Bool) (w u : List Bool) : List Bool :=
+  if w.headD false && w.tail.headD false then
+    let j := (Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail)
+    if u.headD false && u.tail.headD false &&
+        ((Decoder.finite (Fin (m + 1))).decode (undelimit u.tail.tail) == j)
+    then u else miss j
+  else if u.headD false then if u.tail.headD false then false :: c₀ else u else u
+
+section
+
+variable {In Out NetQ NetR : Type} {SubIn SubOut : Fin (m + 1) → Type}
+  {NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type} {TailNQ TailNR : Fin m → Type}
+  (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
+  (subParty : (j : Fin (m + 1)) → WordPort (Fin n × SubIn j) (Option (SubOut j)))
+  (back₁₀ : WordPort NQ₁₀ NR₁₀) (back₂₀ : WordPort NQ₂₀ NR₂₀)
+  (tailBack : (e : Fin m) → WordPort (TailNQ e) (TailNR e))
+
+private theorem non0ReplyWord_eq (e : Fin m)
+    (r : RoutedNetR Out (NetR ⊕ ((i : Fin (m + 1)) ×
+      RoutedNetR (SubOut i) (Fin.cases NR₂₀ TailNR i)))) :
+    let u := (party.sum (net.hetMultiNet fun j =>
+      (subParty j).sum (singleSlotPort back₂₀ tailBack j))).reply r
+    (if u.headD false && u.tail.headD false &&
+        ((Decoder.finite (Fin (m + 1))).decode (undelimit u.tail.tail) == e.succ) then
+      u else true :: true :: encProd (encFinite (Fin (m + 1))) encBits
+        (e.succ, false :: (subParty e.succ).reply none)) =
+      (party.sum (net.hetMultiNet fun j => (subParty j).sum
+        (singleSlotPort back₁₀ tailBack j))).reply (hetNon0Reply (NR₁₀ := NR₁₀) e r) := by
+  rcases r with _ | (_ | ⟨j, rj⟩)
+  · rfl
+  · rfl
+  · have hdec := (party.sum (net.hetMultiNet fun j =>
+      (subParty j).sum (singleSlotPort back₂₀ tailBack j))).replyDecoder.decode_enc
+        (.inr (.inr ⟨j, rj⟩))
+    rw [decodeReply_sum_hetMultiNet] at hdec
+    have hj := congrArg Sigma.fst (Sum.inr.inj (Sum.inr.inj hdec))
+    dsimp only at hj ⊢
+    rw [hj]
+    by_cases hje : j = e.succ
+    · subst hje
+      simp only [beq_self_eq_true, hetNon0Reply, hetReplyPkg, ↓reduceDIte]
+      rfl
+    · simp only [beq_false_of_ne hje, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+        hetNon0Reply, hetReplyPkg, hje, ↓reduceDIte]
+      rfl
+
+/- Checked off-index reply boundary on `ssOtherReplyWord` (via `non0ReplyWord_eq`): at two distinct
+tail sessions `(0 : Fin 2).succ` and `(1 : Fin 2).succ`, a matching reply is preserved and differs
+from the fallback, while an off-index reply collapses to the silent encoded `none` fallback. -/
+private example :
+    let p : WordPort (Fin 1 × List Bool) (Option (List Bool)) :=
+      WordPort.ofDecoder ((Decoder.finite (Fin 1)).pair Decoder.bits) Decoder.bits.option
+    let b : WordPort (List Bool) (List Bool) := WordPort.ofDecoder Decoder.bits Decoder.bits
+    let net := p.sum (b.hetMultiNet fun j : Fin 3 =>
+      p.sum (singleSlotPort (m := 2) b (fun _ => b) j))
+    let miss : Fin 3 → List Bool := fun j =>
+      true :: true :: encProd (encFinite (Fin 3)) encBits (j, false :: p.reply none)
+    let w := net.query (.inr (.sub (0 : Fin 2).succ (.inr [])))
+    let rMatch : RoutedNetR (List Bool) (List Bool ⊕ ((i : Fin 3) ×
+        RoutedNetR (List Bool) (Fin.cases (List Bool) (fun _ : Fin 2 => List Bool) i))) :=
+      .inr (.inr ⟨(0 : Fin 2).succ, .inr [true]⟩)
+    let rMiss : RoutedNetR (List Bool) (List Bool ⊕ ((i : Fin 3) ×
+        RoutedNetR (List Bool) (Fin.cases (List Bool) (fun _ : Fin 2 => List Bool) i))) :=
+      .inr (.inr ⟨(1 : Fin 2).succ, .inr [true]⟩)
+    ssOtherReplyWord 2 (p.reply none) miss w (net.reply rMatch) = net.reply rMatch ∧
+      net.reply rMatch ≠ miss (0 : Fin 2).succ ∧
+      ssOtherReplyWord 2 (p.reply none) miss w (net.reply rMiss) = miss (0 : Fin 2).succ ∧
+      miss (0 : Fin 2).succ ≠ net.reply rMiss := by
+  intro p b net miss w rMatch rMiss
+  have hj : (Decoder.finite (Fin 3)).decode (undelimit w.tail.tail) = (0 : Fin 2).succ := by
+    change (Decoder.finite (Fin 3)).decode
+      (undelimit (delimit (encFinite (Fin 3) (0 : Fin 2).succ) ++ _)) = _
+    rw [undelimit_delimit_append, (Decoder.finite (Fin 3)).decode_enc]
+  have hm := non0ReplyWord_eq p b (fun _ => p) b b (fun _ => b) (0 : Fin 2) rMatch
+  have hx := non0ReplyWord_eq p b (fun _ => p) b b (fun _ => b) (0 : Fin 2) rMiss
+  have hrm : hetNon0Reply (Out := List Bool) (NetR := List Bool) (SubOut := fun _ => List Bool)
+      (NR₁₀ := List Bool) (NR₂₀ := List Bool) (TailNR := fun _ => List Bool) (0 : Fin 2) rMatch =
+      rMatch := by
+    simp only [hetNon0Reply, hetReplyPkg, rMatch, ↓reduceDIte]
+  have hrx : hetNon0Reply (Out := List Bool) (NetR := List Bool) (SubOut := fun _ => List Bool)
+      (NR₁₀ := List Bool) (NR₂₀ := List Bool) (TailNR := fun _ => List Bool) (0 : Fin 2) rMiss =
+      .inr (.inr ⟨(0 : Fin 2).succ, .inl none⟩) := by
+    simp only [hetNon0Reply, hetReplyPkg, rMiss, show (1 : Fin 2).succ ≠ (0 : Fin 2).succ by decide,
+      ↓reduceDIte]
+  dsimp only [ssOtherReplyWord]
+  have hw1 : w.headD false = true := rfl
+  have hw2 : w.tail.headD false = true := rfl
+  rw [hw1, hw2, hj]
+  have hinj := net.replyDecoder.decode_enc
+  refine ⟨by simpa only [Bool.true_and, ↓reduceIte, hrm] using hm, fun h => ?_, ?_, fun h => ?_⟩
+  · have hd := congrArg net.replyDecoder.decode h
+    change _ = net.replyDecoder.decode (net.reply (.inr (.inr ⟨(0 : Fin 2).succ, .inl none⟩))) at hd
+    rw [hinj, hinj] at hd
+    dsimp only [rMatch] at hd
+    cases hd
+  · simp only [Bool.true_and, ↓reduceIte]
+    rw [hrx] at hx
+    exact hx
+  · have hd := congrArg net.replyDecoder.decode h
+    change net.replyDecoder.decode (net.reply (.inr (.inr ⟨(0 : Fin 2).succ, .inl none⟩))) = _ at hd
+    rw [hinj, hinj] at hd
+    exact (by decide : (0 : Fin 2).succ ≠ (1 : Fin 2).succ)
+      (congrArg Sigma.fst (Sum.inr.inj (Sum.inr.inj hd)))
+
+private theorem wordHandle_singleSlotSim_sub0
+    {S₀ : SSAdversary n (SubIn 0) (SubOut 0) NQ₁₀ NR₁₀ NQ₂₀ NR₂₀}
+    (codec : ∀ κ C, WordCodec (S₀ κ C).State) (p : PPTParam n) (w state : List Bool)
+    (h1 : w.headD false = true) (h2 : w.tail.headD false = true)
+    (hj0 : (Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail) = (0 : Fin (m + 1))) :
+    let iK := WordInterface.net (party.sum (net.hetMultiNet fun j =>
+      (subParty j).sum (singleSlotPort back₂₀ tailBack j)))
+    let iE := WordInterface.net (party.sum (net.hetMultiNet fun j =>
+      (subParty j).sum (singleSlotPort back₁₀ tailBack j)))
+    let iSub₀ := WordInterface.net ((subParty 0).sum back₁₀)
+    wordHandle (singleSlotSim In Out NetQ NetR (TailNQ := TailNQ) (TailNR := TailNR) S₀)
+        iK iE codec p ((), w) state =
+      (fun out => (true :: true :: encProd (encFinite (Fin (m + 1))) encBits
+          ((0 : Fin (m + 1)), out.1), out.2)) <$>
+        ((fun res : RoutedNetR (SubOut 0) NR₁₀ × (S₀ p.secParam p.corrupted).State =>
+            (iSub₀.reply (iSub₀.decodeQuery () (dropDelimited w.tail.tail)) res.1,
+              (codec p.secParam p.corrupted).enc res.2)) <$>
+          ProbOracleComp.lowerWith iK p.replyBound ((singleSlotSub0PortMap party net subParty back₂₀
+            tailBack).adapt (((S₀ p.secParam p.corrupted).handle (iSub₀.decodeQuery ()
+              (dropDelimited w.tail.tail))).run
+                ((codec p.secParam p.corrupted).decode state)))) := by
+  intro iK iE iSub₀
+  have hq : iE.decodeQuery () w = .inr (.sub 0
+      (((subParty 0).sum back₁₀).queryDecoder.decode (dropDelimited w.tail.tail))) := by
+    change (party.sum (net.hetMultiNet _)).queryDecoder.decode w = _
+    rw [decodeQuery_sum_hetMultiNet, h1, h2, hj0]
+    rfl
+  have hadapt : ∀ {α : Type} (prog : ProbOracleComp (netSpec (RoutedNetQ n (SubIn 0) NQ₂₀)
+      (RoutedNetR (SubOut 0) NR₂₀)) α),
+      (singleSlotSub0PortMap party net subParty back₂₀ tailBack).adapt prog =
+        singleSlotLiftSub0 prog := fun prog => by
+    rw [WordInterface.PortMap.adapt, ProbOracleComp.simulate, OracleComp.substitute_eq_interpret]
+    exact congrArg (OracleComp.interpret · prog) (funext fun | .inl _ => rfl | .inr _ => rfl)
+  dsimp only [wordHandle]
+  rw [hq]
+  refine (congrArg (_ <$> ·) ((congrArg (ProbOracleComp.lowerWith iK p.replyBound)
+    ((hadapt _).symm.trans (ProbOracleComp.simulate_map _ _ _))).trans
+    (ProbOracleComp.simulate_map _ _ _))).trans ((Functor.map_map _ _ _).trans ?_)
+  symm
+  exact Functor.map_map _ _ _
+
+private theorem wordHandle_singleSlotSim_fwd
+    {S₀ : SSAdversary n (SubIn 0) (SubOut 0) NQ₁₀ NR₁₀ NQ₂₀ NR₂₀}
+    (subNet₁ : (j : Fin (m + 1)) →
+      WordPort (HNQ m n SubIn NQ₁₀ TailNQ j) (HNR m SubOut NR₁₀ TailNR j))
+    (subNet₂ : (j : Fin (m + 1)) →
+      WordPort (HNQ m n SubIn NQ₂₀ TailNQ j) (HNR m SubOut NR₂₀ TailNR j))
+    (codec : ∀ κ C, WordCodec (S₀ κ C).State) (p : PPTParam n) (w state : List Bool)
+    {qE : RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ (HNQ m n SubIn NQ₁₀ TailNQ))}
+    {qK : RoutedNetQ n In (HetMultiNetQ (m + 1) NetQ (HNQ m n SubIn NQ₂₀ TailNQ))}
+    {g : RoutedNetR Out (NetR ⊕ ((i : Fin (m + 1)) × HNR m SubOut NR₂₀ TailNR i)) →
+      RoutedNetR Out (NetR ⊕ ((i : Fin (m + 1)) × HNR m SubOut NR₁₀ TailNR i))}
+    {f : List Bool → List Bool}
+    (hqE : (WordInterface.net (party.sum (net.hetMultiNet subNet₁))).decodeQuery () w = qE)
+    (hqK : (WordInterface.net (party.sum (net.hetMultiNet subNet₂))).decodeQuery () w = qK)
+    (hsim : ((singleSlotSim In Out NetQ NetR (TailNQ := TailNQ) (TailNR := TailNR) S₀ p.secParam
+        p.corrupted).handle qE).run ((codec p.secParam p.corrupted).decode state) =
+      (fun r => (g r, (codec p.secParam p.corrupted).decode state)) <$> ProbOracleComp.query qK)
+    (hrep : ∀ r, (party.sum (net.hetMultiNet subNet₁)).reply (g r) =
+      f ((party.sum (net.hetMultiNet subNet₂)).reply r)) :
+    let iK := WordInterface.net (party.sum (net.hetMultiNet subNet₂))
+    let iE := WordInterface.net (party.sum (net.hetMultiNet subNet₁))
+    wordHandle (singleSlotSim In Out NetQ NetR (TailNQ := TailNQ) (TailNR := TailNR) S₀)
+        iK iE codec p ((), w) state =
+      (fun res => (f res.1, res.2)) <$> ((fun r => (iK.reply (iK.decodeQuery () w) r,
+        (codec p.secParam p.corrupted).enc ((codec p.secParam p.corrupted).decode state))) <$>
+          ProbOracleComp.lowerWith iK p.replyBound (ProbOracleComp.query
+            (iK.decodeQuery () w))) := by
+  intro iK iE
+  dsimp only [wordHandle]
+  rw [hqE, (congrArg (_ <$> ·) ((congrArg (ProbOracleComp.lowerWith iK p.replyBound) hsim).trans
+    (ProbOracleComp.simulate_map _ _ _))).trans (Functor.map_map _ _ _), hqK, Functor.map_map]
+  exact congrArg (· <$> _) (funext fun r => Prod.ext (hrep r) rfl)
+
+private theorem wordHandle_singleSlotSim_other
+    {S₀ : SSAdversary n (SubIn 0) (SubOut 0) NQ₁₀ NR₁₀ NQ₂₀ NR₂₀}
+    (codec : ∀ κ C, WordCodec (S₀ κ C).State) (p : PPTParam n) (w state : List Bool)
+    (hnot0 : (w.headD false && w.tail.headD false && ((Decoder.finite (Fin (m + 1))).decode
+      (undelimit w.tail.tail) == (0 : Fin (m + 1)))) = false) :
+    let iK := WordInterface.net (party.sum (net.hetMultiNet fun j =>
+      (subParty j).sum (singleSlotPort back₂₀ tailBack j)))
+    let iE := WordInterface.net (party.sum (net.hetMultiNet fun j =>
+      (subParty j).sum (singleSlotPort back₁₀ tailBack j)))
+    wordHandle (singleSlotSim In Out NetQ NetR (TailNQ := TailNQ) (TailNR := TailNR) S₀)
+        iK iE codec p ((), w) state =
+      (fun res => (ssOtherReplyWord m (party.reply none) (fun j => true :: true ::
+          encProd (encFinite (Fin (m + 1))) encBits (j, false :: (subParty j).reply none)) w res.1,
+          res.2)) <$>
+        ((fun r => (iK.reply (iK.decodeQuery () w) r,
+            (codec p.secParam p.corrupted).enc ((codec p.secParam p.corrupted).decode state))) <$>
+          ProbOracleComp.lowerWith iK p.replyBound (ProbOracleComp.query
+            (iK.decodeQuery () w))) := by
+  let subNet₁ := fun j => (subParty j).sum (singleSlotPort back₁₀ tailBack j)
+  let subNet₂ := fun j => (subParty j).sum (singleSlotPort back₂₀ tailBack j)
+  by_cases h12 : (w.headD false && w.tail.headD false) = true
+  · obtain ⟨h1, h2⟩ := (Bool.and_eq_true _ _).mp h12
+    cases hj : (Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail) using Fin.cases with
+    | zero =>
+      rw [h1, h2, hj] at hnot0
+      cases hnot0
+    | succ e =>
+      have hsub : ∀ {SubQ SubR : Fin (m + 1) → Type}
+          (sn : (j : Fin (m + 1)) → WordPort (SubQ j) (SubR j)),
+          (party.sum (net.hetMultiNet sn)).queryDecoder.decode w =
+            .inr (.sub e.succ ((sn e.succ).queryDecoder.decode (dropDelimited w.tail.tail))) :=
+        fun sn => by
+          rw [decodeQuery_sum_hetMultiNet, h1, h2, hj]
+          rfl
+      exact wordHandle_singleSlotSim_fwd party net subNet₁ subNet₂ codec p w state
+        (hsub subNet₁) (hsub subNet₂) rfl fun r => by
+          dsimp only [ssOtherReplyWord]
+          rw [h1, h2, hj]
+          simp only [Bool.true_and, ↓reduceIte]
+          exact (non0ReplyWord_eq party net subParty back₁₀ back₂₀ tailBack e r).symm
+  · have hout := fun {SubQ SubR : Fin (m + 1) → Type}
+        (sn : (j : Fin (m + 1)) → WordPort (SubQ j) (SubR j)) =>
+      (decodeQuery_sum_hetMultiNet party net sn w).trans
+        (show _ = if w.headD false then .inr (.outer (net.queryDecoder.decode w.tail.tail))
+          else .inl (party.queryDecoder.decode w.tail) by
+            cases h1 : w.headD false <;> cases h2 : w.tail.headD false <;>
+              simp_all only [Bool.and_self, not_true_eq_false, Bool.false_eq_true, ↓reduceIte])
+    exact wordHandle_singleSlotSim_fwd party net subNet₁ subNet₂ codec p w state (hout subNet₁)
+      (hout subNet₂) (by cases w.headD false <;> rfl) fun r => by
+        simp only [ssOtherReplyWord, h12, Bool.false_eq_true, ↓reduceIte]
+        rcases r with _ | (_ | ⟨_, _⟩) <;> rfl
+
+end
+
+/-- Lift a `PPTCertificate` for `S₀` through `singleSlotSim` over
+`party.sum (net.hetMultiNet _)`. -/
+noncomputable def PPTCertificate.singleSlotSim {In Out NetQ NetR : Type}
+    {SubIn SubOut : Fin (m + 1) → Type} {NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type} {TailNQ TailNR : Fin m → Type}
+    {S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀)}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
+    (subParty : (j : Fin (m + 1)) → WordPort (Fin n × SubIn j) (Option (SubOut j)))
+    (back₁₀ : WordPort NQ₁₀ NR₁₀) (back₂₀ : WordPort NQ₂₀ NR₂₀)
+    (tailBack : (e : Fin m) → WordPort (TailNQ e) (TailNR e))
+    (cert₀ : PPTCertificate S₀ (WordInterface.net ((subParty 0).sum back₂₀))
+      (WordInterface.net ((subParty 0).sum back₁₀))) :
+    PPTCertificate (singleSlotSim In Out NetQ NetR S₀) (WordInterface.net (party.sum
+      (net.hetMultiNet fun j => (subParty j).sum (singleSlotPort back₂₀ tailBack j))))
+      (WordInterface.net (party.sum (net.hetMultiNet fun j =>
+        (subParty j).sum (singleSlotPort back₁₀ tailBack j)))) :=
+  let iK := WordInterface.net (party.sum (net.hetMultiNet fun j =>
+    (subParty j).sum (singleSlotPort back₂₀ tailBack j)))
+  let iE := WordInterface.net (party.sum (net.hetMultiNet fun j =>
+    (subParty j).sum (singleSlotPort back₁₀ tailBack j)))
+  let c₀ := ((subParty 0).reply none).length + 1
+  let isSub0 := fun w : List Bool => w.headD false && w.tail.headD false &&
+    ((Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail) == (0 : Fin (m + 1)))
+  let g := fun (p : PPTParam n) (w : List Bool) =>
+    cert₀.growth ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩ (dropDelimited w.tail.tail)
+  let hsub0 := (CertifiedStep.adapt (chOut := Unit) cert₀
+    (singleSlotSub0PortMap party net subParty back₂₀ tailBack)
+    (fun p => ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩) (by fun_prop) (fun _ => rfl)
+    (fun _ => rfl) (fun p => singleSlotSub0PortMap_reply_fit party net subParty back₂₀ tailBack
+      p.replyBound) () (fun w => dropDelimited w.tail.tail) (by realize_ppt)
+    fun _ _ => le_rfl).mapReply (fun _ u => true :: true ::
+      encProd (encFinite (Fin (m + 1))) encBits ((0 : Fin (m + 1)), u)) (by realize_ppt)
+  let miss : Fin (m + 1) → List Bool := fun j =>
+    true :: true :: encProd (encFinite (Fin (m + 1))) encBits (j, false :: (subParty j).reply none)
+  have hmiss : ComputableInPolyTime miss (encFinite (Fin (m + 1))) encBits :=
+    ComputableInPolyTime.finite_cases (tagEncoding := encFinite (Fin (m + 1))) (tag := _root_.id)
+      (branch := fun j _ => miss j) (by realize_ppt) fun _ => .const _
+  let hother := (CertifiedStep.forward (chOut := Unit) cert₀ iK (g := g) () id
+    (by realize_ppt)).mapReply (ssOtherReplyWord m (party.reply none) miss)
+    (by realize_ppt [ssOtherReplyWord])
+  let hstep : CertifiedStep cert₀ iK g (fun p ch w s =>
+      wordHandle (UC.singleSlotSim In Out NetQ NetR S₀) iK iE cert₀.codec p (ch, w) s) :=
+    (CertifiedStep.cond (fun _ w => isSub0 w) (by realize_ppt [isSub0]) hsub0 hother).congr
+      fun p _ w state => by
+        by_cases hc : isSub0 w = true
+        · obtain ⟨⟨hc1, hc2⟩, hc3⟩ := (by
+            simpa only [isSub0, Bool.and_eq_true, beq_iff_eq] using hc :
+              (w.headD false = true ∧ w.tail.headD false = true) ∧
+                (Decoder.finite (Fin (m + 1))).decode (undelimit w.tail.tail) = 0)
+          simp only [hc, ↓reduceIte]
+          exact wordHandle_singleSlotSim_sub0 party net subParty back₁₀ back₂₀ tailBack cert₀.codec
+            p w state hc1 hc2 hc3
+        · have hc' : isSub0 w = false := Bool.eq_false_of_ne_true hc
+          simp only [hc', Bool.false_eq_true, ↓reduceIte]
+          exact wordHandle_singleSlotSim_other party net subParty back₁₀ back₂₀ tailBack cert₀.codec
+            p w state hc'
+  let hshift : ComputableInPolyTime (fun x : PPTParam n × List Bool => ((⟨x.1.secParam,
+      x.1.replyBound + c₀, x.1.corrupted⟩ : PPTParam n), dropDelimited x.2.tail.tail))
+      (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) :=
+    ComputableInPolyTime.prod (by fun_prop) (by realize_ppt)
+  ⟨cert₀.codec, cert₀.init, hstep.ppt, cert₀.normalize, g,
+    cert₀.growth_poly.comp hshift.polyBounded_length, fun p req => hstep.preserve p req.1 req.2⟩
+
+/-- Preserves `Adversary.IsPPT` under single-slot lifting `singleSlotSim`. -/
+theorem Adversary.IsPPT.singleSlotSim {In Out NetQ NetR : Type}
+    {SubIn SubOut : Fin (m + 1) → Type} {NQ₁₀ NR₁₀ NQ₂₀ NR₂₀ : Type} {TailNQ TailNR : Fin m → Type}
+    {S₀ : Adversary n (RoutedNetQ n (SubIn 0) NQ₁₀) (RoutedNetR (SubOut 0) NR₁₀)
+      (RoutedNetQ n (SubIn 0) NQ₂₀) (RoutedNetR (SubOut 0) NR₂₀)}
+    (party : WordPort (Fin n × In) (Option Out)) (net : WordPort NetQ NetR)
+    (subParty : (j : Fin (m + 1)) → WordPort (Fin n × SubIn j) (Option (SubOut j)))
+    (back₁₀ : WordPort NQ₁₀ NR₁₀) (back₂₀ : WordPort NQ₂₀ NR₂₀)
+    (tailBack : (e : Fin m) → WordPort (TailNQ e) (TailNR e))
+    (hS₀ : S₀.IsPPT ((subParty 0).sum back₂₀) ((subParty 0).sum back₁₀)) :
+    (UC.singleSlotSim In Out NetQ NetR S₀).IsPPT
+      (party.sum (net.hetMultiNet fun j => (subParty j).sum (singleSlotPort back₂₀ tailBack j)))
+      (party.sum (net.hetMultiNet fun j => (subParty j).sum (singleSlotPort back₁₀ tailBack j))) :=
+  let ⟨cert₀⟩ := hS₀
+  ⟨cert₀.singleSlotSim party net subParty back₁₀ back₂₀ tailBack⟩
+
+end SingleSlotSimPPT
+
+/-! ### Part C: Steady-growth composition with `SSP.parFinDep` and `hetSessionRouter` -/
+
+section SingleSlotCompPPT
+
+open Cslib.Crypto.Protocols.SSP
+
+variable {m n : ℕ}
+
+private abbrev SSDepMach {m n : ℕ} {ι : Fin (m + 1) → Type} {E : (j : Fin (m + 1)) → ι j → Type}
+    (M₀ : ℕ → Finset (Fin n) → Machine Cslib.OracleSpec.empty (E 0))
+    (Mtail : (e : Fin m) → ℕ → Finset (Fin n) → Machine Cslib.OracleSpec.empty (E e.succ)) :
+    (j : Fin (m + 1)) → ℕ → Finset (Fin n) → Machine Cslib.OracleSpec.empty (E j) :=
+  Fin.cases (motive := _) M₀ Mtail
+
+private theorem parFinDep_singleSlot_step {ι : Fin (m + 1) → Type}
+    {E : (j : Fin (m + 1)) → ι j → Type} {M₀ : ℕ → Finset (Fin n) → Machine
+      Cslib.OracleSpec.empty (E 0)} {Mtail : (e : Fin m) → ℕ → Finset (Fin n) → Machine
+      Cslib.OracleSpec.empty (E e.succ)} {iSub : (j : Fin (m + 1)) → WordInterface (E j)}
+    (d₀ : PPTCertificate M₀ WordInterface.empty (iSub 0)) {tail : (e : Fin m) → PPTCertificate
+      (Mtail e) WordInterface.empty (iSub e.succ)} {c₀ deg₀ c_s deg_s c_t deg_t : ℕ}
+    (hrep₀ : ∀ (p : PPTParam n) q s (y : E 0 q × _), y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith WordInterface.empty p.replyBound (((M₀ p.secParam
+        p.corrupted).handle q).run s)) → ((iSub 0).reply q y.1).length ≤ ((d₀.codec p.secParam
+        p.corrupted).enc s).length + c₀ * (p.secParam + ((iSub 0).request q).length + 1) ^ deg₀)
+    (hst₀ : ∀ (p : PPTParam n) q s (y : E 0 q × _), y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith WordInterface.empty p.replyBound (((M₀ p.secParam
+        p.corrupted).handle q).run s)) → ((d₀.codec p.secParam p.corrupted).enc y.2).length ≤
+        ((d₀.codec p.secParam p.corrupted).enc s).length + c_s * (p.secParam +
+          ((iSub 0).request q).length + 1) ^ deg_s)
+    (htail : ∀ e : Fin m, StepPolyBounded (tail e) c_t deg_t)
+    (budget : PPTParam n → List Bool → ℕ) :
+    let d : (j : Fin (m + 1)) → PPTCertificate (SSDepMach M₀ Mtail j) WordInterface.empty
+      (iSub j) := Fin.cases (motive := _) d₀ tail
+    let K : PPTParam n → List Bool → ℕ := fun p w => c₀ * (p.secParam + budget p w) ^ deg₀ +
+      2 * (c_s * (p.secParam + budget p w) ^ deg_s) + 2 * (c_t * (budget p w) ^ deg_t)
+    ∀ (p : PPTParam n) (w : List Bool) (q : (j : Fin (m + 1)) × ι j) s y,
+      ((depSessionInterface iSub).request q).length + 1 ≤ budget p w → y ∈ OracleComp.support
+        (ProbOracleComp.lowerWith WordInterface.empty p.replyBound (((parFinDep fun j =>
+          SSDepMach M₀ Mtail j p.secParam p.corrupted).handle q).run s)) →
+      ((depSessionInterface iSub).reply q y.1).length ≤ (((parFinDepCert d).codec p.secParam
+        p.corrupted).enc s).length + K p w * (((depSessionInterface iSub).request q).length + 1)
+        ∧ (((parFinDepCert d).codec p.secParam p.corrupted).enc y.2).length ≤
+          (((parFinDepCert d).codec p.secParam p.corrupted).enc s).length +
+            K p w * (((depSessionInterface iSub).request q).length + 1) := by
+  intro d K p w ⟨j, q⟩ s y hreq hy
+  dsimp only [parFinDep_handle] at hy
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at hy
+  obtain ⟨yj, hyj, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hy
+  rw [parFinDepCert_codec]
+  let cs := fun k => (d k).codec p.secParam p.corrupted
+  have hK : K p w ≤ K p w * (((iSub j).request q).length + 1) :=
+    Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
+  have hfin {kR kS : ℕ} (h1 : kR ≤ K p w) (h2 : 2 * kS ≤ K p w)
+      (hr : ((iSub j).reply q yj.1).length ≤ ((cs j).enc (s j)).length + kR)
+      (hs : ((cs j).enc yj.2).length ≤ ((cs j).enc (s j)).length + kS) :=
+    And.intro (hr.trans (Nat.add_le_add (length_apply_le_finPiCodec cs s j) (h1.trans hK)))
+      ((length_finPiCodec_update_le cs s j yj.2 hs).trans (Nat.add_le_add_left (h2.trans hK) _))
+  dsimp only [depSessionInterface] at hreq
+  dsimp only [K] at hfin
+  cases j using Fin.cases with
+  | zero =>
+    have hb : p.secParam + ((iSub 0).request q).length + 1 ≤ p.secParam + budget p w :=
+      (Nat.add_assoc _ _ _).trans_le (Nat.add_le_add_left hreq _)
+    have h0 := Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left hb deg₀)
+    have hs := Nat.mul_le_mul_left c_s (Nat.pow_le_pow_left hb deg_s)
+    exact hfin (by omega) (by omega) (hrep₀ p q (s 0) yj hyj) (hst₀ p q (s 0) yj hyj)
+  | succ e =>
+    have ht := Nat.mul_le_mul_left c_t (Nat.pow_le_pow_left hreq deg_t)
+    obtain ⟨hR, hS⟩ := htail e p q (s e.succ) yj hyj
+    exact hfin (by omega) (by omega) hR hS
+
+private theorem parFinDep_singleSlot_isPPT_comp {ι : Fin (m + 1) → Type}
+    {E : (j : Fin (m + 1)) → ι j → Type} {ιE : Type} {OutE : ιE → Type}
+    {A : ℕ → Finset (Fin n) → Machine (depSessionSpec E) OutE}
+    {M₀ : ℕ → Finset (Fin n) → Machine Cslib.OracleSpec.empty (E 0)}
+    {Mtail : (e : Fin m) → ℕ → Finset (Fin n) → Machine Cslib.OracleSpec.empty (E e.succ)}
+    {iSub : (j : Fin (m + 1)) → WordInterface (E j)} {iE : WordInterface OutE}
+    (a : PPTCertificate A (depSessionInterface iSub) iE)
+    (steady : ∀ p b w, a.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ a.growth p w)
+    (budget : PPTParam n → List Bool → ℕ) (hbudget : ComputableInPolyTime (fun x : PPTParam n ×
+      List Bool => budget x.1 x.2) (encProd (encPPTParam n) encBits) encUnary)
+    (sends : ∀ p (req : iE.Channel × List Bool) s, OracleComp.IsCostBounded
+      (depSessionInterface iSub).requestCost (((A p.secParam p.corrupted).handle
+        (iE.decodeQuery req.1 req.2)).run s) (budget p req.2))
+    (d₀ : PPTCertificate M₀ WordInterface.empty (iSub 0)) {c₀ deg₀ : ℕ}
+    (hrep₀ : ∀ (p : PPTParam n) q s (y : E 0 q × _), y ∈ OracleComp.support
+      (ProbOracleComp.lowerWith WordInterface.empty p.replyBound (((M₀ p.secParam
+        p.corrupted).handle q).run s)) → ((iSub 0).reply q y.1).length ≤ ((d₀.codec p.secParam
+        p.corrupted).enc s).length + c₀ * (p.secParam + ((iSub 0).request q).length + 1) ^ deg₀)
+    {tail : (e : Fin m) → PPTCertificate (Mtail e) WordInterface.empty (iSub e.succ)}
+    {c_t deg_t : ℕ} (htail : ∀ e : Fin m, StepPolyBounded (tail e) c_t deg_t) :
+    Machine.IsPPTFamily (fun κ C => (A κ C).comp (parFinDep fun j =>
+      SSDepMach M₀ Mtail j κ C)) WordInterface.empty iE := by
+  obtain ⟨_, _, cG, deg_s, _, _, _, _, hbd⟩ := d₀.exists_empty_handle_bounds
+  let c_s := cG * (2 * Nat.card (Finset (Fin n)) + 7) ^ deg_s
+  let K : PPTParam n → List Bool → ℕ := fun p w => c₀ * (p.secParam + budget p w) ^ deg₀ +
+    2 * (c_s * (p.secParam + budget p w) ^ deg_s) + 2 * (c_t * (budget p w) ^ deg_t)
+  have hsec : ComputableInPolyTime (fun x : PPTParam n × List Bool =>
+      x.1.secParam + budget x.1 x.2) (encProd (encPPTParam n) encBits) encUnary := by realize_ppt
+  have := (ComputableInPolyTime.unary_pow deg₀).comp hsec
+  have := (ComputableInPolyTime.unary_pow deg_s).comp hsec
+  have := (ComputableInPolyTime.unary_pow deg_t).comp hbudget
+  refine a.isPPT_comp_of_steady_budget (parFinDepCert (Fin.cases (motive := _) d₀ tail)) steady
+    budget K hbudget (by realize_ppt [K]) sends
+    (parFinDep_singleSlot_step d₀ hrep₀ (fun p q s y hy => ?_) htail budget)
+  refine (hbd p q s y hy).2.trans (Nat.add_le_add_left ?_ _)
+  dsimp only [ControlTime.gluePoly, c_s]
+  rw [Nat.mul_assoc, ← Nat.mul_pow]
+  exact Nat.mul_le_mul_left cG (Nat.pow_le_pow_left (by nlinarith) deg_s)
+
+/-- Certify PPT for `composeHetFamily ρ (singleSlotProto M₀ Mtail)` from steady `ρ`,
+polynomial query budgets for `ρ`, a `PPTCertificate` on `M₀` with polynomial normalized
+reply lengths, and uniform `StepPolyBounded` certificates on the tail protocols `Mtail`. -/
+theorem hetSessionRouter_singleSlot_isPPT_comp {In Out NetQ NetR : Type}
+    {SubIn SubOut : Fin (m + 1) → Type} {NQ₀ NR₀ : Type} {TailNQ TailNR : Fin m → Type}
+    {ρ : HetMultiHybridProtocol (m + 1) n In Out NetQ NetR SubIn SubOut}
+    {M₀ : Protocol n (SubIn 0) (SubOut 0) NQ₀ NR₀}
+    {Mtail : (e : Fin m) → Protocol n (SubIn e.succ) (SubOut e.succ) (TailNQ e) (TailNR e)}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
+    {subParty : (j : Fin (m + 1)) → WordPort (Fin n × SubIn j) (Option (SubOut j))}
+    {back₀ : WordPort NQ₀ NR₀} {tailBack : (e : Fin m) → WordPort (TailNQ e) (TailNR e)}
+    (hsubParty : ∀ j, ComputableInPolyTime (fun w => ((subParty j).queryDecoder.decode w).1)
+      encBits (encFinite (Fin n))) (certρ : PPTCertificate ρ (hetMultiPartyInterface subParty)
+      (WordInterface.protocol party net)) (steadyρ : ∀ p b w,
+      certρ.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ certρ.growth p w)
+    (budget : PPTParam n → List Bool → ℕ) (hbudget : ComputableInPolyTime
+      (fun x : PPTParam n × List Bool => budget x.1 x.2) (encProd (encPPTParam n) encBits) encUnary)
+    (sends : ∀ p (req : (WordInterface.protocol party net).Channel × List Bool) s,
+      OracleComp.IsCostBounded (hetMultiPartyInterface subParty).requestCost
+        (((ρ p.secParam p.corrupted).handle
+          ((WordInterface.protocol party net).decodeQuery req.1 req.2)).run s) (budget p req.2))
+    (d₀ : PPTCertificate M₀ WordInterface.empty (WordInterface.protocol (subParty 0) back₀))
+    (hrep₀ : ∃ c₀ deg₀ : ℕ, ∀ (κ : ℕ) (C : Finset (Fin n)) (lim : ℕ) q s y,
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+        (((routeCorrupt C (M₀ κ C)).handle q).run s)) →
+      ((WordInterface.protocol (subParty 0) ((subParty 0).sum back₀)).reply q y.1).length ≤
+        c₀ * (κ + ((WordInterface.protocol (subParty 0)
+          ((subParty 0).sum back₀)).request q).length + 1) ^ deg₀)
+    {tail : (e : Fin m) → PPTCertificate (Mtail e) WordInterface.empty
+      (WordInterface.protocol (subParty e.succ) (tailBack e))}
+    {c_t deg_t : ℕ} (htail : ∀ e : Fin m, StepPolyBounded (tail e) c_t deg_t) :
+    (composeHetFamily ρ (singleSlotProto M₀ Mtail)).IsPPT party
+      (net.hetMultiNet fun j => (subParty j).sum (singleSlotPort back₀ tailBack j)) := by
+  let subNet := fun j => (subParty j).sum (singleSlotPort back₀ tailBack j)
+  let compNet := net.hetMultiNet subNet
+  let cNone := Finset.univ.sup fun k : Fin m => ((subParty k.succ).reply none).length
+  let budget' : PPTParam n → List Bool → ℕ := fun p w => budget p w + budget p w.tail +
+    ((compNet.query (compNet.queryDecoder.decode w)).length + 1)
+  have hqLen := ComputableInPolyTime.length_bits.comp
+    (compNet.queryDecoder.computableInPolyTime.encoding_comp.comp (.snd (encPPTParam n) encBits))
+  dsimp only [Function.comp_def] at hqLen
+  obtain ⟨c₀, deg₀, hrep₀'⟩ := hrep₀
+  have hcomp := parFinDep_singleSlot_isPPT_comp (certρ.hetMultiHybridWrap subNet)
+    (fun p b w => by
+      simpa only [PPTCertificate.hetMultiHybridWrap_growth] using
+        Nat.add_le_add (Nat.add_le_add (steadyρ _ _ _) (steadyρ _ _ _)) (steadyρ _ _ _))
+    budget' (by realize_ppt [budget'])
+    (fun p req s => isCostBounded_pkgMultiHybridWrap_hetMultiNet party net subParty subNet
+      (ρ p.secParam p.corrupted) _ req s
+      (fun _ => (sends p (.inl (), req.2) s).mono ((Nat.le_add_right _ _).trans
+        (Nat.le_add_right _ _)))
+      (fun nq _ hnq => by
+        rcases hnq with rfl | ⟨hm, _⟩
+        · exact (sends p (.inr (), req.2.tail) s).mono ((Nat.le_add_left _ _).trans
+            (Nat.le_add_right _ _))
+        · cases hm)
+      (Nat.le_add_left _ _))
+    (d₀.routeCorrupt (hsubParty 0)) (fun p q s y hy =>
+      le_add_of_nonneg_of_le (Nat.zero_le _) (hrep₀' p.secParam p.corrupted p.replyBound q s y hy))
+    (c_t := c_t + cNone + 1) (deg_t := deg_t + 1) fun e =>
+      ((htail e).routeCorrupt_of_party (hsubParty e.succ)).mono (Nat.add_le_add_right
+        (Nat.add_le_add_left (Finset.le_sup
+          (f := fun k : Fin m => ((subParty k.succ).reply none).length) (Finset.mem_univ e)) _) 1)
+        le_rfl
+  refine Eq.subst (motive := fun P => Protocol.IsPPT P party compNet) ?_ hcomp
+  exact funext fun κ => funext fun C =>
+    congrArg _ (congrArg parFinDep (funext (Fin.cases rfl fun _ => rfl)))
+
+end SingleSlotCompPPT
+
+end Cslib.Crypto.Protocols.UC
+
+end
