@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Foundations.Data.Code.Krawtchouk
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
-import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -21,6 +20,13 @@ import Mathlib.Tactic.Positivity
 Swapping the sums in the empirical expansion turns the hypothesis into a weighted
 vote of the labels. Each degree contributes a binary Krawtchouk polynomial in the
 distance from the example to the query.
+
+## Main results
+
+* `UniformLearning.uniform_exists_abs_empiricalCoeff_sub_ge_sqrt_le` bounds the probability
+  that any coefficient estimate from the shared batch misses its tolerance.
+* `UniformLearning.lowDegreeHypothesis_eq_signRound_distance_vote` computes each vote's
+  weight from the Hamming distance.
 
 ## References
 
