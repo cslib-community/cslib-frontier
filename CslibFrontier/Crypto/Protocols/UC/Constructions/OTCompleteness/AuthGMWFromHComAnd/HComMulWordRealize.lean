@@ -108,9 +108,10 @@ assumptions. No equivalence with interactive Turing machine UC [Canetti2020] is 
   (`CslibFrontier/Crypto/Protocols/UC/Constructions/OTCompleteness/AuthGMWFromHComMul/Ports.lean`).
   Honest-run completeness (`eval_exec_hComMulHonestEnv` in `HComMulCompleteness.lean`, at `C = ∅`
   and `4 ≤ cap κ`) transfers directly to `hComMulWordProtocol` via
-  `eval_exec_hComMulWordProtocol_eq`. Realizing `fHComAndWord` and `fMulOTWord` down to bit OT in
-  the strict-PPT layer and composing `hComMulWordProtocol` into the two-party and multi-party
-  authenticated-GMW and circuit-evaluation layers are unresolved scope of #1212.
+  `eval_exec_hComMulWordProtocol_eq`. The sibling module `AuthGMWFromHComMul.AuthGMW2WordOfHComAnd`
+  composes `hComMulWordProtocol` into the two-party authenticated-GMW layer. Realizing
+  `fHComAndWord` and `fMulOTWord` down to bit OT in the strict-PPT layer and composing into the
+  multi-party authenticated-GMW and circuit-evaluation layers are unresolved scope of #1212.
 
 ## Main definitions
 
@@ -144,6 +145,8 @@ assumptions. No equivalence with interactive Turing machine UC [Canetti2020] is 
 * `Cslib.Crypto.Protocols.UC.hComMulWord_emulatesOn_fHComMulWord_admissible`,
   `Cslib.Crypto.Protocols.UC.hComMulWord_emulatesOn_admissible`: asymptotic
   `Computational.EmulatesOn` of `fHComMulWord` and of the abstract functionality `fHComMul`.
+* `Cslib.Crypto.Protocols.UC.negligible_hComMulWord_error`: that error is negligible whenever `cap`
+  is polynomially bounded.
 
 ## References
 
@@ -310,7 +313,9 @@ theorem hComMulWord_concreteEmulates {cap : ℕ → ℕ}
 
 /-! ### Asymptotic uniform strict-PPT witnesses and `Computational.EmulatesOn` -/
 
-private theorem negligible_hComMul_err {cap : ℕ → ℕ} (hcapPoly : PolynomiallyBounded cap) :
+/-- The statistical error of `hComMulWordProtocol cap` is negligible when `cap` is polynomially
+bounded. -/
+theorem negligible_hComMulWord_error {cap : ℕ → ℕ} (hcapPoly : PolynomiallyBounded cap) :
     Negligible (fun κ => (cap κ : ℝ≥0) * ((κ + 2 : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
   have hpb : PolynomiallyBounded (fun κ : ℕ => cap κ * (κ + 2)) := hcapPoly.mul (by fun_prop)
   simpa only [Nat.cast_mul, pow_succ, inv_pow, ← mul_assoc] using
@@ -336,7 +341,7 @@ theorem hComMulWordDummyWitness {cap : ℕ → ℕ}
       (hComMulSimWord cap) where
   eligible := ⟨hComMulSimWord_isPPT hcap, trivial⟩
   carry _ _ h := ⟨h.1, trivial⟩
-  close C Z _ draw _ := negligible_of_le (negligible_hComMul_err hcapPoly) fun κ =>
+  close C Z _ draw _ := negligible_of_le (negligible_hComMulWord_error hcapPoly) fun κ =>
     Game.advantage_bind_le_of_support (draw κ).eval _ _ fun z _ =>
       advantage_hComMulWord_dummy_le cap C Z κ z
 
@@ -357,7 +362,7 @@ theorem hComMulWordWitness {cap : ℕ → ℕ}
     Computational.Witness hcomMulPartyPort control (hComMulSource control) (hComMulTarget Q R)
       (hComMulWordProtocol cap) (fHComMulWord cap).toProtocol A (compSim (hComMulSimWord cap) A) :=
   (hComMulWord_concreteWitness hcap control hA).toWitness_runtime (.const 0) fun _ _ =>
-    negligible_hComMul_err hcapPoly
+    negligible_hComMulWord_error hcapPoly
 
 /-- Intermediate step toward `#1212` (two-party static-corruption pull-based word-port model over
 ideal `fHComAndWord (mulExtCap cap)` and `fMulOTWord mulOTLen`, neither unrestricted
@@ -376,7 +381,7 @@ theorem hComMulWord_emulatesOn_fHComMulWord_admissible {cap : ℕ → ℕ}
     Computational.EmulatesOn hcomMulPartyPort control (hComMulSource control) (hComMulTarget Q R)
       (hComMulWordProtocol cap) (fHComMulWord cap).toProtocol :=
   (hComMulWord_concreteEmulates hcap control).toEmulatesOn_runtime (.const 0) fun _ _ =>
-    negligible_hComMul_err hcapPoly
+    negligible_hComMulWord_error hcapPoly
 
 /-- Intermediate step toward `#1212` (same model boundary, `SteadyAdversaryAdmissible` `#5293`, and
 uncapped-target `#10521` restrictions as `hComMulWord_emulatesOn_fHComMulWord_admissible`; neither
