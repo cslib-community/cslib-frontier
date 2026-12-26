@@ -43,8 +43,6 @@ verification in `AuthGMWFromHComMul.WordState.NetPPT` without `Decoder.finite` t
   `Cslib.Crypto.Protocols.UC.authGMW2WordProtocol_exists_linear_cert`: certificates of
   `authGMW2WordProtocol cap` and of its statically routed form with linear-in-request replies, for
   use as the callee of a further strict-PPT composition.
-* `Cslib.Crypto.Protocols.UC.isCostBounded_agmwNetHandleWord`: linear bound on the length of the
-  `fHComMulWord` requests made by one outer-network activation of the hybrid.
 
 ## Scope and guarantees
 
@@ -599,10 +597,7 @@ private theorem isCostBounded_netOpenWord (c : ℕ) (C : Finset (Fin 2)) (i : Fi
         exact OracleComp.IsCostBounded.pure _ 0
     · exact OracleComp.IsCostBounded.pure _ _
 
-/-- Request-cost bound of the word-state hybrid: one outer-network activation `q` of
-`authGMW2HybridWord` spends at most `128 * |q| + 512` bits in requests to `fHComMulWord`,
-independently of the state, the capacity, and the corruption set. -/
-theorem isCostBounded_agmwNetHandleWord (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
+private theorem isCostBounded_agmwNetHandleWord (c : ℕ) (C : Finset (Fin 2)) (q : AGMWNetQ)
     (st : AGMW2HybridWordState) :
     (agmwNetHandleWord c C q st).IsCostBounded
       (Sum.elim (fun _ => 0) fun p => (hcomMulPartyPort.query p).length + 1)

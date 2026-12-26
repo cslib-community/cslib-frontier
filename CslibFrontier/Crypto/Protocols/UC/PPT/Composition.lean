@@ -469,13 +469,10 @@ theorem isCostBounded_liftParty {In Out NetQ NetR α : Type}
     (hp : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) fun q => (party.query q).length + 1)
       prog B) :
     OracleComp.IsCostBounded (WordInterface.protocol party net).requestCost
-      (liftParty (NetQ := NetQ) (NetR := NetR) prog) B := by
-  induction hp with
-  | pure a m => exact .pure a m
-  | liftBind q cont m _ ih =>
-    cases q with
-    | inl k => exact OracleComp.IsCostBounded.liftBind (Sum.inl k) _ m ih
-    | inr r => exact OracleComp.IsCostBounded.liftBind (Sum.inr (Sum.inl r)) _ m ih
+      (liftParty (NetQ := NetQ) (NetR := NetR) prog) B :=
+  hp.interpret fun
+    | .inl _ => .query _
+    | .inr _ => .query _
 
 /-- Spending `cost ≤ B` units of budget at rate `K` keeps the current step within the total
 budget `M` and pays for callee state growth plus the remaining budget. -/

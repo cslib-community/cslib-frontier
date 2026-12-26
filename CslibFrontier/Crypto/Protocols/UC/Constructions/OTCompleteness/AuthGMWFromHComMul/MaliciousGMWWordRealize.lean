@@ -32,8 +32,9 @@ wOut C` with `authGMW2WordProtocol (gmwCap 2 wIn wOut C)`, inheriting `authGMW2H
 monolithic `finalizeWire` synchronous barrier, cross-party `wireCmd` reads, `i ∈ C`
 short-circuiting, atomic honest `ready` logs via `agmwSetReadyWord`, and `Finset.Nonempty`-gated
 `AGMWNetQ.abort` via `agmwSetAbortWord`, plus fixed `(wIn, wOut, C)` circuit uniformity;
-`#1212`, `#5285`, `#5293`, and `#10521` remain open). Composes `maliciousGMWAuthHybrid 2 wIn wOut C`
-(`MaliciousGMW`) with `authGMW2WordProtocol (gmwCap 2 wIn wOut C)` (`AuthGMWFromHComMul.WordState`)
+unresolved scope tracked under `#1212` / `#5285` / `#5293` / `#10521`). Composes
+`maliciousGMWAuthHybrid 2 wIn wOut C` (`MaliciousGMW`) with
+`authGMW2WordProtocol (gmwCap 2 wIn wOut C)` (`AuthGMWFromHComMul.WordState`)
 as `maliciousGMW2WordProtocol wIn wOut C` directly over `fHComMulWord` and certifies uniform strict
 PPT (`maliciousGMW2WordProtocol_isPPT`), concrete `RuntimeBudget`-indexed emulation
 (`maliciousGMW2Word_concreteEmulates_of_syncBarrier`), and asymptotic runtime emulation
@@ -76,10 +77,11 @@ to interactive Turing machine UC [Canetti2020] is claimed:
   `eval_exec_compose_hybridSim`, `exec_maliciousGMWAuth_eq`, and `exec_compSim`),
   `Computational.ConcreteWitness.of_eval_eq` and
   `Computational.ConcreteEmulates.toEmulatesOn_runtime` yield both `Computational.ConcreteEmulates`
-  and `Computational.EmulatesOn` without the uniform `κ`-only `IsBounded` adversary bound or
-  `ExecReplyBoundedOn` assumptions of
-  `CslibFrontier/Crypto/Protocols/UC/RuntimeCompositionConcrete.lean` (which cannot hold for
-  `dummyAdversary` over `maliciousGMW2WordRealNetPort`).
+  and `Computational.EmulatesOn` without requiring either a uniform `κ`-only `Machine.IsBounded`
+  call-count bound on general adversaries `A` or the `ExecReplyBoundedOn` execution reply-length
+  premise of `CslibFrontier/Crypto/Protocols/UC/RuntimeCompositionConcrete.lean` (`dummyAdversary`
+  does satisfy `Machine.IsBounded 1` at every port, whereas a uniform `κ`-only `ExecReplyBoundedOn`
+  reply-length bound cannot hold for `dummyAdversary` over `maliciousGMW2WordRealNetPort`).
 * `authGMW2HybridWord`'s outer-network `finalizeWire` activation remains a monolithic synchronous
   public-control barrier and `AGMWNetQ.abort` branches directly on `Finset.Nonempty` with zero
   `fHComMulWord` calls; `fHComMulWord` itself remains an ideal hybrid functionality not yet realized
@@ -396,10 +398,11 @@ theorem eval_exec_maliciousGMW2Word_eq {wIn wOut : ℕ}
 `finalizeWire` barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting, atomic honest
 `ready` logs, and `Finset.Nonempty`-gated `AGMWNetQ.abort`, at fixed `(wIn, wOut, C)`, with the
 `SteadyAdversaryAdmissible` gate (`#5293`) and an uncapped target profile (`#10521`); not
-unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]; `#1212` and `#5285` remain
-open): every eligible adversary `A` has an explicit strict-PPT simulator witnessing zero-error
-`RuntimeBudget`-indexed concrete emulation of `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` by
-`maliciousGMW2WordProtocol wIn wOut C` over `fHComMulWord`. -/
+unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]; unresolved scope tracked under
+`#1212` / `#5285` / `#5293` / `#10521`): every eligible adversary `A` has an explicit strict-PPT
+simulator witnessing zero-error `RuntimeBudget`-indexed concrete emulation of
+`fsfe (MPC.circuitFunctionality 2 wIn wOut C)` by `maliciousGMW2WordProtocol wIn wOut C` over
+`fHComMulWord`. -/
 theorem maliciousGMW2Word_concreteWitness_of_syncBarrier {wIn wOut : ℕ}
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 (SFEInput (BitString wIn)) (SFEOutput (BitString wOut))
@@ -423,10 +426,12 @@ theorem maliciousGMW2Word_concreteWitness_of_syncBarrier {wIn wOut : ℕ}
 `finalizeWire` barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting, atomic honest
 `ready` logs, and `Finset.Nonempty`-gated `AGMWNetQ.abort`, at fixed `(wIn, wOut, C)`, with the
 `SteadyAdversaryAdmissible` gate (`#5293`) and an uncapped target profile (`#10521`); not
-unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]; `#1212` and `#5285` remain
-open): `maliciousGMW2WordProtocol wIn wOut C` concretely emulates
+unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]; unresolved scope tracked under
+`#1212` / `#5285` / `#5293` / `#10521`): `maliciousGMW2WordProtocol wIn wOut C` concretely emulates
 `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` over `fHComMulWord` with error `0` at every
-`RuntimeBudget`, with the resource budget preserved. -/
+environment/sampler `RuntimeBudget` (`WithinRuntime`), preserving that environment/sampler
+`RuntimeBudget` (the adversary and simulator enter through separate uniform strict-PPT
+certificates). -/
 theorem maliciousGMW2Word_concreteEmulates_of_syncBarrier {wIn wOut : ℕ}
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) {Q R : Type} (control : WordPort Q R) :
     Computational.ConcreteEmulates
@@ -442,8 +447,8 @@ theorem maliciousGMW2Word_concreteEmulates_of_syncBarrier {wIn wOut : ℕ}
 `finalizeWire` barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting, atomic honest
 `ready` logs, and `Finset.Nonempty`-gated `AGMWNetQ.abort`, at fixed `(wIn, wOut, C)`, and against
 `dummyAdversary` only; not unrestricted `Computational.Realizes` and not ITM UC [Canetti2020];
-`#1212`, `#5285`, and `#10521` remain open): `maliciousGMW2WordDummySim wIn wOut C` witnesses
-asymptotic strict-PPT emulation of `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` over
+unresolved scope tracked under `#1212` / `#5285` / `#10521`): `maliciousGMW2WordDummySim wIn wOut C`
+witnesses asymptotic strict-PPT emulation of `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` over
 `fHComMulWord` at `maliciousGMW2WordRealNetPort wIn wOut`, for every static corruption set. -/
 theorem maliciousGMW2WordDummyWitness_of_syncBarrier {wIn wOut : ℕ}
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) :
@@ -465,9 +470,9 @@ theorem maliciousGMW2WordDummyWitness_of_syncBarrier {wIn wOut : ℕ}
 `finalizeWire` barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting, atomic honest
 `ready` logs, and `Finset.Nonempty`-gated `AGMWNetQ.abort`, at fixed `(wIn, wOut, C)`, with the
 `SteadyAdversaryAdmissible` gate (`#5293`) and an uncapped target profile (`#10521`); not
-unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]; `#1212` and `#5285` remain
-open): for every `control` port and eligible adversary `A`, the composed simulator is a
-`Computational.Witness` for `maliciousGMW2WordProtocol wIn wOut C` against
+unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]; unresolved scope tracked under
+`#1212` / `#5285` / `#5293` / `#10521`): for every `control` port and eligible adversary `A`, the
+composed simulator is a `Computational.Witness` for `maliciousGMW2WordProtocol wIn wOut C` against
 `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` over `fHComMulWord`. -/
 theorem maliciousGMW2WordWitness_of_syncBarrier {wIn wOut : ℕ}
     (C : Circuit Boolean.signature (2 * wIn) (2 * wOut)) {Q R : Type} (control : WordPort Q R)
@@ -488,8 +493,8 @@ theorem maliciousGMW2WordWitness_of_syncBarrier {wIn wOut : ℕ}
 `finalizeWire` barrier with cross-party `wireCmd` reads, `i ∈ C` short-circuiting, atomic honest
 `ready` logs, and `Finset.Nonempty`-gated `AGMWNetQ.abort`, at fixed `(wIn, wOut, C)`, with the
 `SteadyAdversaryAdmissible` gate (`#5293`) and an uncapped target profile (`#10521`); not
-unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]; `#1212` and `#5285` remain
-open): `maliciousGMW2WordProtocol wIn wOut C` emulates
+unrestricted `Computational.Realizes` and not ITM UC [Canetti2020]; unresolved scope tracked under
+`#1212` / `#5285` / `#5293` / `#10521`): `maliciousGMW2WordProtocol wIn wOut C` emulates
 `fsfe (MPC.circuitFunctionality 2 wIn wOut C)` over `fHComMulWord` against every adversary eligible
 for `maliciousGMW2WordSource wIn wOut control`, for every static corruption set. -/
 theorem maliciousGMW2Word_emulatesOn_admissible_of_syncBarrier {wIn wOut : ℕ}
