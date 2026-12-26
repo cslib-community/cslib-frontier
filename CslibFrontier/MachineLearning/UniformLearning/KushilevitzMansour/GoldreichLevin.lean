@@ -55,8 +55,8 @@ used by `UniformLearning.sampleCoeff` and the Kushilevitz–Mansour hypothesis. 
 inequality and a union bound make all `(n + 2) 2 ^ n` estimates accurate except with probability at
 most `2 (n + 2) 2 ^ n exp (-m θ⁴ / 32)` (`UniformLearning.uniform_not_accurate_le`), giving the
 query and sample step toward the Goldreich–Levin Theorem
-(`UniformLearning.uniform_not_kmCandidatesTree_heavy_le_of_log`), whose running time
-`poly(n, 1 / θ)` remains open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+(`UniformLearning.uniform_not_kmCandidatesTree_heavy_le_of_log`).
+See `KushilevitzMansour.QueryTime` for the capped polynomial-time oracle implementation.
 
 ## Main definitions
 
@@ -92,8 +92,7 @@ query and sample step toward the Goldreich–Levin Theorem
   with high probability.
 * `Cslib.MachineLearning.UniformLearning.uniform_not_kmCandidatesTree_heavy_le_of_log`: the query
   and sample step toward the Goldreich–Levin Theorem [O'Donnell, Section 3.5][ODonnell2014],
-  whose running time remains open on
-  [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
+  with the runtime of the capped algorithm certified in `KushilevitzMansour.QueryTime`.
 
 ## References
 
@@ -517,10 +516,9 @@ theorem uniform_not_accurate_le_of_log (f : (ι → Bool) → Bool) {θ δ : ℝ
 the query tree `kmCandidatesTree τ ω` run on the target `f` outputs every set `U` with
 `|f̂(U)| ≥ τ`, only sets with `|f̂(U)| > τ / 2`, and at most `4 / τ²` sets. The tree makes at most
 `m (2 n + 3)` non-adaptive membership queries (`depth_kmCandidatesTree_le`), polynomially many in
-`n`, `1 / τ` and `log (1 / δ)`; these bounds are loose for the search alone. Only samples and
-queries are certified: the book's `poly(n, 1 / τ)` running time is not, and the bucket search has
-no cap on the number of buckets, so it remains open on
-[#2131](https://github.com/cslib-community/cslib-frontier/issues/2131). -/
+`n`, `1 / τ` and `log (1 / δ)`; these bounds are loose for the search alone.
+This tree has no cap on the number of buckets. The polynomial-time implementation in
+`KushilevitzMansour.QueryTime` uses an explicit cap. -/
 theorem uniform_not_kmCandidatesTree_heavy_le_of_log (f : (ι → Bool) → Bool) {τ δ : ℝ}
     (hτ : 0 < τ) (hδ : 0 < δ) {m : ℕ}
     (hm : 32 / τ ^ 4 * Real.log (2 * (Fintype.card ι + 2) * 2 ^ Fintype.card ι / δ) ≤ m) :

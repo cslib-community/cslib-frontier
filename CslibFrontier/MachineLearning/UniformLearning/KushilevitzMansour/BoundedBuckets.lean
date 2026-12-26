@@ -145,7 +145,7 @@ theorem keepBucket_iff (hd : 0 < d) (hm : 0 < m) (f : BooleanFunction n)
   constructor <;> intro h <;> linarith
 
 /-- Supply the rows for each split in the order of the search list. -/
-def bucketSchedule (f : BooleanFunction n) (ω : Fin m → KMTriple (Fin n)) :
+@[expose] def bucketSchedule (f : BooleanFunction n) (ω : Fin m → KMTriple (Fin n)) :
     List (Fin n) → List (ℕ × BucketRows)
   | [] => []
   | i :: l => (i.val, bucketRows f ω (insert i l.toFinset)) :: bucketSchedule f ω l
