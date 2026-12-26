@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.GramMatrix
+import Mathlib.Analysis.InnerProductSpace.Completion
 
 /-!
 # Linear least squares
@@ -18,8 +19,7 @@ the one whose error is orthogonal to every `v i`. In coordinates these are the n
 `gram 𝕜 v *ᵥ a = fun i => ⟪v i, y⟫`.
 
 Mathlib has the orthogonal projection onto a complete subspace. This file is about the
-coefficients. The vectors may be linearly dependent. The space may be seminormed, except in
-`Cslib.ForMathlib.Matrix.exists_gram_mulVec_eq`, which is about normed spaces.
+coefficients. The vectors may be linearly dependent. The space may be seminormed.
 
 ## Main results
 
@@ -152,11 +152,8 @@ theorem forall_norm_sub_sum_le_iff :
 
 end Seminormed
 
-variable [NormedAddCommGroup E] [InnerProductSpace 𝕜 E]
-
-/-- The normal equations always have a solution, also for linearly dependent vectors. -/
-theorem exists_gram_mulVec_eq (v : ι → E) (y : E) :
-    ∃ a : ι → 𝕜, gram 𝕜 v *ᵥ a = fun i => ⟪v i, y⟫_𝕜 := by
+private theorem exists_gram_mulVec_eq_of_normed [NormedAddCommGroup E] [InnerProductSpace 𝕜 E]
+    (v : ι → E) (y : E) : ∃ a : ι → 𝕜, gram 𝕜 v *ᵥ a = fun i => ⟪v i, y⟫_𝕜 := by
   let K := Submodule.span 𝕜 (Set.range v)
   have : FiniteDimensional 𝕜 K := FiniteDimensional.span_of_finite 𝕜 (Set.finite_range v)
   obtain ⟨a, ha⟩ := (Submodule.mem_span_range_iff_exists_fun 𝕜).1
@@ -165,6 +162,14 @@ theorem exists_gram_mulVec_eq (v : ι → E) (y : E) :
   rw [ha]
   exact inner_eq_zero_symm.1
     (K.starProjection_inner_eq_zero y (v i) (Submodule.subset_span ⟨i, rfl⟩))
+
+/-- The normal equations always have a solution, also for linearly dependent vectors. -/
+theorem exists_gram_mulVec_eq [SeminormedAddCommGroup E] [InnerProductSpace 𝕜 E] (v : ι → E)
+    (y : E) : ∃ a : ι → 𝕜, gram 𝕜 v *ᵥ a = fun i => ⟪v i, y⟫_𝕜 := by
+  obtain ⟨a, ha⟩ := exists_gram_mulVec_eq_of_normed (𝕜 := 𝕜)
+    (fun i => SeparationQuotient.mk (v i)) (SeparationQuotient.mk y)
+  refine ⟨a, ?_⟩
+  simpa only [gram, SeparationQuotient.inner_mk_mk] using ha
 
 end Matrix
 
