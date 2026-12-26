@@ -40,9 +40,11 @@ register_result "mean-square-estimation" where
   reviewNote := "Independent non-author agent fable-source-checker-170 (Claude Fable 5.2, \
     authoring fleet, not human review), in a context separate from the code review, checked all \
     registered statements, the definitions and the entry at commit 58ef646f4e against the page \
-    images of Section 4.2 and Problem 4.4. The later commit changes a docstring and this entry's \
-    text. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23019#issuecomment-8104638747"
+    images of Section 4.2 and Problem 4.4. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23019#issuecomment-8104638747 It then \
+    checked the four registered statements whose hypotheses were weakened, and the scope, at \
+    commit 273cd79f80. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23019#issuecomment-8105575406"
   scope := "Random vectors with finite second moments; for the conditional expectation, an \
     integrable one. The measure is finite for the conditional expectation, the covariances and \
     the existence of affine estimates, and a probability measure for the formulas of affine \

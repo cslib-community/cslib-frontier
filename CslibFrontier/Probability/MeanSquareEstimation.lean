@@ -24,8 +24,8 @@ of the mean squared error, is the conditional expectation. The best estimate tha
 or affine in `X`, only depends on second moments.
 
 In all results on linear and affine estimates the variables have finite second moments. The results
-on covariances and the existence of a best affine estimate need a finite measure, and the formulas
-for the best affine estimates a probability measure.
+on covariances and the existence of a best affine estimate are stated for a finite measure, and the
+formulas for the best affine estimates for a probability measure.
 
 ## Main definitions
 
