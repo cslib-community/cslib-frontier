@@ -24,28 +24,30 @@ of the noise operator `T_ρ` on the discrete cube [O'Donnell, Exercises 2.33–2
   pointwise (`BitString.abs_noiseOp_le`); when `-1 < ρ < 1`, equality at any point holds iff `f`
   has constant sign (`BitString.abs_noiseOp_eq_iff`) [O'Donnell, Exercise 2.34][ODonnell2014].
 * For `i : ι` and `ρ : ℝ`, the single-coordinate noise operator
-  `T_ρ^i f = ρ f + (1 - ρ) E_i f = E_i f + ρ L_i f` (`BitString.coordNoiseOp`) averages `f` over
-  a `ρ`-correlated bit in coordinate `i` (`BitString.coordNoiseOp_eq_flip_average`), satisfies
-  `T_{ρ₁}^i ∘ T_{ρ₂}^i = T_{ρ₁ ρ₂}^i` (`BitString.coordNoiseOp_comp`), and commutes across
-  coordinates (`BitString.coordNoiseOp_comm`). Composing `T_{ρ_i}^i` over all coordinates gives the
-  multi-parameter noise operator `T_ρ⃗` (`BitString.multiNoiseOp`), specializing to `T_ρ` at a
-  constant vector (`BitString.multiNoiseOp_const`) and to `T_ρ^i` when all other entries are `1`
-  (`BitString.multiNoiseOp_update_one`) [O'Donnell, Exercise 2.35(a)–(c)][ODonnell2014].
-* For `1 ≤ p` and correlation parameters in `[-1, 1]`, each `T_ρ^i`, hence `T_ρ⃗`, and in
-  particular `T_ρ`, is a contraction on `L^p` (`BitString.lpNorm_coordNoiseOp_le`,
-  `BitString.lpNorm_multiNoiseOp_le`, `BitString.lpNorm_noiseOp_le`)
-  [O'Donnell, Exercises 2.33 and 2.35(d)][ODonnell2014].
+  `T_ρ^i f = ρ f + (1 - ρ) E_i f = E_i f + ρ L_i f` (`BitString.coordNoiseOp`) equals
+  `(1 + ρ) / 2 · f(x) + (1 - ρ) / 2 · f(x^{⊕i})` (`BitString.coordNoiseOp_eq_flip_average`),
+  which for `ρ ∈ [-1, 1]` averages `f` over a `ρ`-correlated bit in coordinate `i`. For all real
+  parameters it satisfies `T_{ρ₁}^i ∘ T_{ρ₂}^i = T_{ρ₁ ρ₂}^i` (`BitString.coordNoiseOp_comp`) and
+  commutes across coordinates (`BitString.coordNoiseOp_comm`). Composing `T_{ρ_i}^i` over all
+  coordinates gives the multi-parameter noise operator (`BitString.multiNoiseOp`), specializing to
+  `T_ρ` at a constant vector (`BitString.multiNoiseOp_const`) and to `T_ρ^i` when all other entries
+  are `1` (`BitString.multiNoiseOp_update_one`) [O'Donnell, Exercise 2.35(a)–(c)][ODonnell2014].
+* For `1 ≤ p` and correlation parameters in `[-1, 1]`, each `T_ρ^i`, hence the multi-parameter
+  noise operator `multiNoiseOp`, and in particular `T_ρ`, is a contraction on `L^p`
+  (`BitString.lpNorm_coordNoiseOp_le`, `BitString.lpNorm_multiNoiseOp_le`,
+  `BitString.lpNorm_noiseOp_le`) [O'Donnell, Exercises 2.33 and 2.35(d)][ODonnell2014].
 
 ## Main definitions
 
 * `Cslib.BitString.coordNoiseOp`: the single-coordinate noise operator `T_ρ^i`.
-* `Cslib.BitString.multiNoiseOp`: the multi-parameter noise operator `T_ρ⃗ = ∏_i T_{ρ_i}^i`.
+* `Cslib.BitString.multiNoiseOp`: the multi-parameter noise operator `∏_i T_{ρ_i}^i`.
 
 ## Main results
 
 * `Cslib.BitString.noiseOp_mono`, `Cslib.BitString.abs_noiseOp_le`,
-  `Cslib.BitString.abs_noiseOp_eq_iff`: pointwise monotonicity, triangle inequality, and strict
-  sign-constancy equality case for `T_ρ` (Exercise 2.34).
+  `Cslib.BitString.abs_noiseOp_eq_iff`: pointwise monotonicity, triangle inequality, and
+  constant-sign equality case (for `|ρ| < 1`, everywhere nonnegative or everywhere nonpositive)
+  for `T_ρ` (Exercise 2.34).
 * `Cslib.BitString.coordNoiseOp_eq_coordExpect_add_coordLaplacian`,
   `Cslib.BitString.coordNoiseOp_eq_flip_average`, `Cslib.BitString.coordNoiseOp_comp`,
   `Cslib.BitString.coordNoiseOp_comm`, `Cslib.BitString.fourierCoeff_coordNoiseOp`:
@@ -243,13 +245,13 @@ private theorem fourierCoeff_multiNoiseOpOn (s : Finset ι) (ρ : ι → ℝ)
   | @insert a t ha ih =>
     rw [multiNoiseOpOn_insert ha, fourierCoeff_coordNoiseOp, ih, prod_insert ha, mul_assoc]
 
-/-- The **multi-parameter noise operator** `T_ρ⃗ = ∏_i T_{ρ_i}^i`, composing the commuting
+/-- The **multi-parameter noise operator** `∏_i T_{ρ_i}^i`, composing the commuting
 single-coordinate noise operators over all coordinates `i : ι`
 [O'Donnell, Exercise 2.35(c)][ODonnell2014]. -/
 noncomputable def multiNoiseOp (ρ : ι → ℝ) (f : (ι → Bool) → ℝ) : (ι → Bool) → ℝ :=
   multiNoiseOpOn univ ρ f
 
-/-- Fourier coefficients of `T_ρ⃗ f`: each set `S` is multiplied by `∏_{i ∈ S} ρ_i`. -/
+/-- Fourier coefficients of `multiNoiseOp ρ f`: each set `S` is multiplied by `∏_{i ∈ S} ρ_i`. -/
 theorem fourierCoeff_multiNoiseOp (ρ : ι → ℝ) (f : (ι → Bool) → ℝ) (S : Finset ι) :
     fourierCoeff (multiNoiseOp ρ f) S = (∏ i ∈ S, ρ i) * fourierCoeff f S := by
   rw [multiNoiseOp, fourierCoeff_multiNoiseOpOn, prod_ite_mem, univ_inter]
@@ -333,8 +335,8 @@ private theorem lpNorm_multiNoiseOpOn_le {p : ℝ} (hp : 1 ≤ p) (s : Finset ι
     exact (lpNorm_coordNoiseOp_le hp ha'.1 ha'.2 a _).trans
       (ih fun j hj => hρ j (mem_insert_of_mem hj))
 
-/-- **Exercise 2.35(d)**: the multi-parameter noise operator `T_ρ⃗` with `ρ_i ∈ [-1, 1]` is a
-contraction on `L^p` for all `p ≥ 1` [O'Donnell, Exercise 2.35(d)][ODonnell2014]. -/
+/-- **Exercise 2.35(d)**: the multi-parameter noise operator `multiNoiseOp ρ` with `ρ_i ∈ [-1, 1]`
+is a contraction on `L^p` for all `p ≥ 1` [O'Donnell, Exercise 2.35(d)][ODonnell2014]. -/
 theorem lpNorm_multiNoiseOp_le {p : ℝ} (hp : 1 ≤ p) {ρ : ι → ℝ}
     (hρ : ∀ i, -1 ≤ ρ i ∧ ρ i ≤ 1) (f : (ι → Bool) → ℝ) :
     lpNorm p (multiNoiseOp ρ f) ≤ lpNorm p f :=

@@ -26,7 +26,7 @@ register_result "odonnell-noise-op-lp-contraction" where
     contraction bound (Exercise 2.35(d))."
 
 register_result "odonnell-noise-op-abs-bound" where
-  title := "Pointwise bound |T_ρ f| ≤ T_ρ |f| and its strict sign-constancy equality case"
+  title := "Pointwise bound |T_ρ f| ≤ T_ρ |f| and its constant-sign equality case"
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014, theorem := "Exercise 2.34",
@@ -41,7 +41,7 @@ register_result "odonnell-noise-op-abs-bound" where
     at any point x holds if and only if f is everywhere nonnegative or everywhere nonpositive."
 
 register_result "odonnell-coord-noise-op" where
-  title := "Single-coordinate and multi-parameter noise operators T_ρ^i and T_ρ⃗"
+  title := "Single-coordinate and multi-parameter noise operators"
   topic := "analysis of Boolean functions"
   sources := [
     { paper := ODonnell2014, theorem := "Exercise 2.35",
@@ -57,9 +57,11 @@ register_result "odonnell-coord-noise-op" where
     Cslib.BitString.lpNorm_coordNoiseOp_le,
     Cslib.BitString.lpNorm_multiNoiseOp_le
   ]
-  scope := "Defines T_ρ^i f = ρ f + (1 − ρ) E_i f = E_i f + ρ L_i f and proves: (a) the \
-    coordinatewise ρ-correlated average formula (1+ρ)/2 · f(x) + (1−ρ)/2 · f(x^{⊕i}); \
-    (b) semigroup law T_{ρ₁}^i ∘ T_{ρ₂}^i = T_{ρ₁ ρ₂}^i and commutativity across coordinates; \
-    (c) multi-parameter composition T_ρ⃗ = ∏_i T_{ρ_i}^i over any finite coordinate type, \
-    specializing to T_ρ at constant ρ and to T_ρ^i at update (fun _ => 1) i ρ; and (d) L^p \
-    contraction of T_ρ⃗ for ρ_i ∈ [−1, 1] and p ≥ 1."
+  scope := "Defines T_ρ^i f = ρ f + (1 − ρ) E_i f = E_i f + ρ L_i f and proves: (a) the algebraic \
+    flip-average formula (1+ρ)/2 · f(x) + (1−ρ)/2 · f(x^{⊕i}), which for ρ ∈ [−1, 1] is the \
+    expectation over a ρ-correlated replacement of coordinate i; (b) semigroup law \
+    T_{ρ₁}^i ∘ T_{ρ₂}^i = T_{ρ₁ ρ₂}^i and commutativity across coordinates (for all real \
+    parameters); (c) multi-parameter composition ∏_i T_{ρ_i}^i over any finite coordinate type \
+    (for all real parameters), specializing to T_ρ at constant ρ and to T_ρ^i at \
+    update (fun _ => 1) i ρ; and (d) L^p contraction of the multi-parameter noise operator for \
+    ρ_i ∈ [−1, 1] and p ≥ 1."
