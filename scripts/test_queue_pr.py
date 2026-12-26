@@ -736,8 +736,13 @@ class ReviewRecordTests(unittest.TestCase):
                        f"CLAIM review head={SHA} by=rev-b until=2026-11-25T05:30Z\n```\n"
                        "~~~text\nHOLD owner=rev-c until=2026-11-25T08:00Z reason=y\n~~~\n"
                        "Holding nothing here.", "2026-11-25T04:50:00Z", "example")
-        self.assertEqual(self.check(approve(), example),
-                         ([], ["example: Holding nothing here."]))
+        self.assertEqual(self.check(approve(), example), ([], []))
+        example_hold = post("Use this form:\n```\nHOLD owner=rev-b until=2026-11-25T08:00Z reason=x\n"
+                            "```\n~~~text\nHOLD owner=rev-c until=2026-11-25T08:00Z reason=y\n~~~\n"
+                            "Please hold off merging until #10 lands.",
+                            "2026-11-25T04:50:00Z", "example-hold")
+        self.assertEqual(self.check(approve(), example_hold),
+                         ([], ["example-hold: Please hold off merging until #10 lands."]))
         after = post("```\nnot closed\nHOLD owner=rev-b until=2026-11-25T08:00Z reason=x",
                      "2026-11-25T04:50:00Z")
         self.assertEqual(self.check(approve(), after)[0], [])
@@ -1024,8 +1029,7 @@ class ReviewRecordTests(unittest.TestCase):
         plural = post("Holds. None remain; the threshold holds.", "2026-11-25T04:25:00Z")
         refusals, advisories = self.check(before, approve(), malformed, prose, plural)
         self.assertEqual(refusals, [])
-        self.assertEqual(advisories, ["malformed: HOLD owner=rev-b until=tomorrow reason=x",
-                                      "prose: The hypotheses hold for every n."])
+        self.assertEqual(advisories, ["malformed: HOLD owner=rev-b until=tomorrow reason=x"])
         # Without an approval at the head, posts since the head was committed are listed.
         self.assertEqual(self.check(post("hold this", "2026-11-25T02:00:00Z", "old"),
                                     post("hold that", "2026-11-25T03:10:00Z", "new"))[1],
@@ -1033,6 +1037,176 @@ class ReviewRecordTests(unittest.TestCase):
         structured = post("HOLD owner=rev-b until=2026-11-25T04:10Z reason=expired",
                           "2026-11-25T04:05:00Z")
         self.assertEqual(self.check(approve(), structured), ([], []))
+
+    def test_mathematical_and_ordinary_prose_do_not_trigger_hold_advisories(self) -> None:
+        false_positives = (
+            "success means here that all entries of the projection hold, not only the requirements",
+            "`countQueries_lookupQ_le` and its siblings, hold for every oracle",
+            "The two theorems hold for every H.",
+            "The bound holds for all n; theorem holds for all n.",
+            "the two parties hold opposite control bits",
+            "slots 17 and 13 hold the zero and one success",
+            "...so the bounds hold for every positive modulus.",
+            "Holding your PR's naming to a rule that merged code does not follow would be unfair.",
+            "I did not build locally — two other reviews are holding the shared disk near its "
+            "floor — so elaboration of the strengthened definition against its downstream users "
+            "rests on CI.",
+            "Not enough disk space to hold the build outputs.",
+            "Hold on, let me check one more detail.",
+            "The invariants hold on every boundary node.",
+            "All invariants hold until the loop terminates.",
+            "This PR is no longer on hold; not on hold; no hold here.",
+            "No need to wait for CI; not waiting for human review.",
+            "HOLD-RELEASED by=rev-b",
+            "See `--hold-hubs`, `on hold`, `hold this PR`, `do not merge`, and `HOLD` in docs.",
+            "on `x` hold",
+            "do not `simp` merge",
+            "Multi-backtick `` `on hold` `` and `` `do not merge` `` in docs.",
+            "Do not equeue this.",
+        )
+        for text in false_positives:
+            with self.subTest(text=text):
+                p = post(text, "2026-11-25T04:20:00Z", "fp")
+                self.assertEqual(self.check(approve(), p), ([], []))
+
+    def test_verdict_sections_and_claims_exclude_prose_but_keep_explicit_holds(self) -> None:
+        verdict = post(
+            f"**APPROVE** at {SHA} by rev-a\n\n"
+            "I did not build locally — two other reviews are holding the shared disk near its "
+            "floor — so elaboration rests on CI.\n\n"
+            "Scope: whole\n"
+            "Callers: checked `Foo.bar` holds for all inputs\n"
+            "Nearest results: `Mathlib.Foo` holds; no need to wait for upstream\n"
+            "**Strength:** ...so the bounds hold for every positive modulus.\n"
+            "  Even a wrapped continuation line mentioning wait for step 2 or hold back.\n"
+            "Proofs: `Foo.thm` holds for every n\n"
+            "Removals: none",
+            "2026-11-25T04:10:00Z",
+            "verdict",
+        )
+        claim = post(
+            f"CLAIM review head={SHA} by=rev-a until=2026-11-25T05:30Z",
+            "2026-11-25T04:05:00Z",
+            "claim",
+        )
+        claim_rel = post(
+            f"CLAIM-RELEASED head={SHA} by=rev-a reason=holding off for another reviewer",
+            "2026-11-25T04:08:00Z",
+            "claim-rel",
+        )
+        self.assertEqual(self.check(claim, claim_rel, verdict), ([], []))
+
+        # Standalone `**Strength:**` record sections are ignored, while an explicit hold after a
+        # blank line in the verdict post IS still flagged as an advisory.
+        standalone_record = post(
+            "**Strength:** the bound holds for all n; hold for every positive modulus.",
+            "2026-11-25T04:20:00Z",
+            "strength",
+        )
+        self.assertEqual(self.check(verdict, standalone_record), ([], []))
+
+        verdict_with_hold = post(
+            f"**APPROVE** at {SHA} by rev-a\n\n"
+            "Scope: whole\n"
+            "Callers: ok\n"
+            "Nearest results: ok\n"
+            "**Strength:** the bound holds for all n.\n"
+            "Proofs: ok\n"
+            "Removals: none\n\n"
+            "Please hold off on merging until #123 lands.",
+            "2026-11-25T04:25:00Z",
+            "verdict-hold",
+        )
+        self.assertEqual(
+            self.check(verdict_with_hold),
+            ([], ["verdict-hold: Please hold off on merging until #123 lands."]),
+        )
+
+        inline_header_hold = post(
+            f"**APPROVE** at {SHA} by rev-a (held until #7 lands)",
+            "2026-11-25T04:25:00Z",
+            "inline-hold",
+        )
+        self.assertEqual(
+            self.check(inline_header_hold),
+            ([], [f"inline-hold: **APPROVE** at {SHA} by rev-a (held until #7 lands)"]),
+        )
+
+        # Reviewer IDs containing hold words in `VERDICT_LINE` do not trigger false positives.
+        for reviewer_id in ("HOLD", "hold-bot", "`on-hold`"):
+            with self.subTest(reviewer_id=reviewer_id):
+                clean_verdict = post(
+                    f"**APPROVE** at {SHA} by {reviewer_id}\n\nScope: whole\nStrength: holds.",
+                    "2026-11-25T04:25:00Z",
+                    "hold-id",
+                )
+                self.assertEqual(self.check(clean_verdict), ([], []))
+
+    def test_genuine_informal_holds_and_waits_are_caught_and_linear(self) -> None:
+        genuine_holds = (
+            "HOLD: waiting for #5",
+            "**HOLD** pending #12",
+            "don't merge",
+            "Do not merge until CI finishes.",
+            "Please don't queue this PR yet.",
+            "do not enqueue",
+            "avoid merging before #123",
+            "avoid enqueueing until #123 lands",
+            "pause queueing",
+            "please hold off on merging",
+            "hold off merging",
+            "hold back merging until #123 lands",
+            "hold this PR",
+            "hold queueing",
+            "holding the queue until CI finishes",
+            "this PR is on hold",
+            "put a hold on this",
+            "placed a hold on this PR",
+            "keeps a hold on merging",
+            "left a hold until CI passes",
+            "added a hold pending review",
+            "wait to merge",
+            "wait for #123 before merging",
+            "wait for `PR #123` before merging",
+            "waiting for CI",
+            "wait for @reviewer",
+            "hold for @reviewer",
+            "wait until @maintainer checks",
+            "wait until #123 lands",
+            "Wait until the lower PR lands.",
+            "This needs human review.",
+            "Human review is required before merge.",
+            "only merge after #123",
+            "Please hold this until I push the fix.",
+            "No. Please hold.",
+            "No. Please hold this until I push the fix.",
+            "I think not. Please hold.",
+            "  Please hold.",
+            "Not waiting for CI, but do not merge.",
+        )
+        for text in genuine_holds:
+            with self.subTest(text=text):
+                p = post(text, "2026-11-25T04:20:00Z", "hold")
+                self.assertEqual(
+                    self.check(approve(), p),
+                    ([], [f"hold: {queue_pr._excerpt(text.strip())}"]),
+                )
+
+        # Structured HOLD still produces a blocking refusal (not an advisory).
+        structured = post(
+            "HOLD owner=rev-b until=2026-11-25T08:00Z reason=waiting on #123",
+            "2026-11-25T04:20:00Z",
+            "struct",
+        )
+        refusals, advisories = self.check(approve(), structured)
+        self.assertEqual(len(refusals), 1)
+        self.assertIn("HOLD owner=rev-b", refusals[0])
+        self.assertEqual(advisories, [])
+
+        # Linear-time smoke check on pathological backticks and repeated HOLD/wait tokens.
+        self.assertFalse(queue_pr._is_free_text_hold("`a``b```c" * 5_000))
+        self.assertTrue(queue_pr._is_free_text_hold("HOLD " * 5_000))
+        self.assertFalse(queue_pr._is_free_text_hold("wait " * 5_000))
 
 
 class RecordAuthorTests(unittest.TestCase):
