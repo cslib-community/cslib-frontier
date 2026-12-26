@@ -284,21 +284,21 @@ section Algorithm
 
 variable {m k : ℕ}
 
-/-- A state stored as data: a `Matrix` is a function, so a run that passed matrices from step to
-step would recompute every earlier step for each entry. -/
-structure StoredState (k : ℕ) where
+/-- A state stored as data, with entries in `α`: a `Matrix` is a function, so a run that passed
+matrices from step to step would recompute every earlier step for each entry. -/
+structure StoredState (α : Type*) (k : ℕ) where
   /-- The rows of the shape matrix. -/
-  shape : Vector (Vector ℚ k) k
+  shape : Vector (Vector α k) k
   /-- The center. -/
-  center : Vector ℚ k
+  center : Vector α k
 
 /-- The state that a stored state represents. -/
-@[expose] def StoredState.toState (s : StoredState k) : RatState (Fin k) where
+@[expose] def StoredState.toState (s : StoredState ℚ k) : RatState (Fin k) where
   shape := of fun i j => s.shape[i][j]
   center := fun i => s.center[i]
 
 /-- A state stored as data. -/
-@[expose] def StoredState.ofState (s : RatState (Fin k)) : StoredState k where
+@[expose] def StoredState.ofState (s : RatState (Fin k)) : StoredState ℚ k where
   shape := Vector.ofFn fun i => Vector.ofFn fun j => s.shape i j
   center := Vector.ofFn s.center
 
@@ -339,7 +339,7 @@ first violated row of `∑ j, A i j * x j ≤ b i`. -/
 /-- Whether one of the next `N` centers, from the stored state `s`, solves the system: the loop
 that carries the state from step to step. -/
 @[expose] def searchFrom (p : ℕ) (A : Matrix (Fin m) (Fin k) ℤ) (b : Fin m → ℚ) :
-    ℕ → StoredState k → Bool
+    ℕ → StoredState ℚ k → Bool
   | 0, _ => false
   | N + 1, s =>
     let c := s.toState.center
@@ -568,11 +568,12 @@ theorem radius_pos {m d B : ℕ} (hd : 0 < d) : 0 < radius m d B := by
 
 /-- The precision condition of `IsRoundedRun` for `N` steps from the first ball:
 `108 d³ 2⁻ᵖ 4ᴺ ≤ R²`. -/
-theorem mul_inv_two_pow_precision_le_radius_sq (m B : ℕ) {d : ℕ} (hd : 0 < d) :
-    108 * (d : ℝ) ^ 3 * (2 ^ precision m d B)⁻¹ * 4 ^ steps m d B ≤
-      (((radius m d B : ℚ)) : ℝ) ^ 2 := by
+theorem mul_inv_two_pow_precision_le_radius_sq (m d B : ℕ) :
+    108 * (d : ℝ) ^ 3 * (2 ^ precision m d B)⁻¹ * 4 ^ steps m d B ≤ (radius m d B : ℝ) ^ 2 := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · simp
   have h108 := mul_inv_two_pow_precision_le m d B
-  have hR1 : (1 : ℝ) ≤ (radius m d B : ℚ) := by exact_mod_cast radius_pos (m := m) (B := B) hd
+  have hR1 : (1 : ℝ) ≤ radius m d B := by exact_mod_cast radius_pos (m := m) (B := B) hd
   nlinarith
 
 /-- The number of steps is more than `5 n² ln (R / r)`. -/
@@ -685,7 +686,7 @@ theorem isFeasible_iff (A : Matrix (Fin m) (Fin n) ℤ) (b : Fin m → ℤ) :
     have hδR : 108 * (Fintype.card (Fin (n + 2)) : ℝ) ^ 3 * (2 ^ precision m d B)⁻¹ *
         4 ^ steps m d B ≤ ((radius m d B : ℚ) : ℝ) ^ 2 := by
       rw [hcard]
-      exact mul_inv_two_pow_precision_le_radius_sq m B (by omega)
+      exact_mod_cast mul_inv_two_pow_precision_le_radius_sq m d B
     have hδ1 : 108 * (Fintype.card (Fin (n + 2)) : ℝ) ^ 3 * (2 ^ precision m d B)⁻¹ ≤ 1 := by
       rw [hcard]
       nlinarith

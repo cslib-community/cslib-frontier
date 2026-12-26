@@ -115,8 +115,10 @@ register_result "korte-vygen-khachiyan-feasibility" where
     The fixed-point corollaries were checked by Claude (Opus 5.5), 2026-12-25, at commit \
     72bad4d31d, recorded on #22690 \
     (https://github.com/cslib-community/cslib-frontier/pull/22690#issuecomment-8081417516). \
-    Each check compared the definitions and statements with the book, read from page images, \
-    read the proofs, and built the modules."
+    After that check, review on #22690 removed the hypothesis 0 < R, which follows from the \
+    others, and made intSearch carry its states as data, which changes no statement about the \
+    source. Each check compared the definitions and statements with the book, read from page \
+    images, read the proofs, and built the modules."
   scope := "Correctness only: the running time is not analysed, so this is not the statement \
     that the algorithm runs in polynomial time. Feasibility of an integer system with m rows, n \
     columns and entries at most B, where the source optimizes a rational linear program through \

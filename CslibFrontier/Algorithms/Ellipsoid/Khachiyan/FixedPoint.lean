@@ -33,8 +33,9 @@ All definitions are exposed, so that tests can evaluate them by `decide +kernel`
 ## Main definitions
 
 * `Cslib.Algorithms.Ellipsoid.Khachiyan.IntState`, with `IntState.toRat`: a state on the grid.
-* `Cslib.Algorithms.Ellipsoid.Khachiyan.intStep`, `intIterate`, `intSearch`: the method in fixed
-  point.
+* `Cslib.Algorithms.Ellipsoid.Khachiyan.intStep`, `intIterate`: the method in fixed point.
+* `Cslib.Algorithms.Ellipsoid.Khachiyan.intSearchFrom`, `intSearch`: the search, which carries each
+  state as data (`StoredState ℤ k`), so that evaluating it does not recompute earlier steps.
 * `Cslib.Algorithms.Ellipsoid.Khachiyan.isFeasibleFixed`: Khachiyan's algorithm in fixed point, with
   the parameters of `isFeasible`.
 
@@ -42,6 +43,8 @@ All definitions are exposed, so that tests can evaluate them by `decide +kernel`
 
 * `Cslib.Algorithms.Ellipsoid.Khachiyan.toRat_intStep`, `toRat_intIterate`, `intSearch_eq_search`:
   the fixed-point run is the rational run while the cuts are nonzero, and the two searches agree.
+* `Cslib.Algorithms.Ellipsoid.Khachiyan.intSearch_eq_true_iff`: the stored search accepts when one
+  of the first `N` centers of `intIterate` solves the system.
 * `Cslib.Algorithms.Ellipsoid.Khachiyan.abs_intIterate_le`: while the cuts are nonzero, the entries
   of the `l`-th fixed-point shape are at most `R² 2ˡ 2ᵖ` and those of its center at most
   `l (1 + R 2ˡ 2ᵖ)`. The center bound is per coordinate and weaker than Lemma 4.13 of
@@ -105,13 +108,6 @@ private theorem toRat_mulVec (p : ℕ) (s : IntState ι) (a : ι → ℤ) :
     Finset.sum_div]
   exact Finset.sum_congr rfl fun j _ => by ring
 
-/-- `⌊z / d⌋ = z / d` for integers `z` and `d > 0`. -/
-private theorem floor_intCast_div_intCast (z : ℤ) {d : ℤ} (hd : 0 < d) :
-    ⌊(z : ℚ) / d⌋ = z / d := by
-  have := Rat.floor_intCast_div_natCast z d.toNat
-  have hd' : ((d.toNat : ℕ) : ℚ) = (d : ℚ) := by exact_mod_cast Int.toNat_of_nonneg hd.le
-  rwa [hd', Int.toNat_of_nonneg hd.le] at this
-
 omit [DecidableEq ι] in
 /-- **The fixed-point step is the rational step.** -/
 theorem toRat_intStep (p : ℕ) {s : IntState ι} {a : ι → ℤ}
@@ -139,7 +135,7 @@ theorem toRat_intStep (p : ℕ) {s : IntState ι} {a : ι → ℤ}
   constructor
   · ext i j
     simp only [of_apply, map_apply, Rat.roundDown]
-    rw [← floor_intCast_div_intCast _ hD]
+    rw [← Cslib.ForMathlib.Rat.floor_intCast_div_intCast _ hD.le]
     congr 2
     simp only [Matrix.smul_apply, Matrix.sub_apply, vecMulVec_apply, of_apply, smul_eq_mul]
     push_cast
@@ -160,7 +156,7 @@ theorem toRat_intStep (p : ℕ) {s : IntState ι} {a : ι → ℤ}
         rw [show (4 : ℚ) ^ p = 2 ^ p * 2 ^ p by rw [← mul_pow, show (2 : ℚ) * 2 = 4 by norm_num]]
         push_cast
         field_simp
-      rw [hq, ← Int.floor_toNat, floor_intCast_div_intCast _ (by positivity)]
+      rw [hq, ← Int.floor_toNat, Cslib.ForMathlib.Rat.floor_intCast_div_intCast _ (by positivity)]
     rw [hfl]
     by_cases h : v i < 0
     · simp only [h, hu.2 h, ite_true]
@@ -197,11 +193,65 @@ def intIterate (p : ℕ) (A : Matrix (Fin m) (Fin k) ℤ) (β : Fin m → ℤ) (
     let s := intIterate p A β E R k
     intStep p s (intCut p A β E s.center)
 
+/-- The integer state that a stored state represents. -/
+def StoredState.toIntState (s : StoredState ℤ k) : IntState (Fin k) where
+  shape := of fun i j => s.shape[i][j]
+  center := fun i => s.center[i]
+
+/-- An integer state stored as data. -/
+def StoredState.ofIntState (s : IntState (Fin k)) : StoredState ℤ k where
+  shape := Vector.ofFn fun i => Vector.ofFn fun j => s.shape i j
+  center := Vector.ofFn s.center
+
+@[simp] theorem StoredState.toIntState_ofIntState (s : IntState (Fin k)) :
+    (StoredState.ofIntState s).toIntState = s := by
+  cases s
+  simp only [StoredState.toIntState, StoredState.ofIntState, IntState.mk.injEq]
+  exact ⟨by ext; simp, by ext; simp⟩
+
+/-- Whether one of the next `N` centers in fixed point, from the stored state `s`, solves the
+system: the loop that carries the state from step to step. -/
+def intSearchFrom (p : ℕ) (A : Matrix (Fin m) (Fin k) ℤ) (β : Fin m → ℤ) (E : ℕ) :
+    ℕ → StoredState ℤ k → Bool
+  | 0, _ => false
+  | N + 1, s =>
+    let c := s.toIntState.center
+    (intViolated p A β E c).isNone ||
+      intSearchFrom p A β E N (StoredState.ofIntState (intStep p s.toIntState (intCut p A β E c)))
+
 /-- Whether one of the first `N` centers of the run in fixed point solves the system. -/
 def intSearch (p N : ℕ) (A : Matrix (Fin m) (Fin k) ℤ) (β : Fin m → ℤ) (E R : ℕ) : Bool :=
-  (List.range N).any fun k => (intViolated p A β E (intIterate p A β E R k).center).isNone
+  intSearchFrom p A β E N (StoredState.ofIntState (intIterate p A β E R 0))
 
 variable {p : ℕ} {A : Matrix (Fin m) (Fin k) ℤ} {β : Fin m → ℤ} {E R : ℕ}
+
+/-- From the `l`-th state, the stored search accepts when one of the next `N` centers solves the
+system. -/
+theorem intSearchFrom_intIterate_eq_true (N l : ℕ) :
+    intSearchFrom p A β E N (StoredState.ofIntState (intIterate p A β E R l)) = true ↔
+      ∃ j < N, intViolated p A β E (intIterate p A β E R (l + j)).center = none := by
+  induction N generalizing l with
+  | zero => simp [intSearchFrom]
+  | succ N ih =>
+    have h := ih (l + 1)
+    simp only [intIterate] at h
+    simp only [intSearchFrom, StoredState.toIntState_ofIntState, Bool.or_eq_true,
+      Option.isNone_iff_eq_none, h]
+    constructor
+    · rintro (h0 | ⟨j, hj, hj'⟩)
+      · exact ⟨0, by omega, h0⟩
+      · exact ⟨j + 1, by omega, by rwa [show l + (j + 1) = l + 1 + j by omega]⟩
+    · rintro ⟨j, hj, hj'⟩
+      rcases j with _ | j
+      · exact Or.inl hj'
+      · exact Or.inr ⟨j, by omega, by rwa [show l + 1 + j = l + (j + 1) by omega]⟩
+
+/-- The stored search accepts when one of the first `N` centers solves the system. -/
+theorem intSearch_eq_true_iff {N : ℕ} :
+    intSearch p N A β E R = true ↔
+      ∃ l < N, intViolated p A β E (intIterate p A β E R l).center = none := by
+  simpa [intSearch] using intSearchFrom_intIterate_eq_true (p := p) (A := A) (β := β) (E := E)
+    (R := R) N 0
 
 /-- The fixed-point test is the rational test at the center `X / 2ᵖ`. -/
 theorem intViolated_eq (hE : 0 < E) (X : Fin k → ℤ) :
@@ -238,12 +288,24 @@ private theorem hδ_mono {c R : ℝ} {l N : ℕ} (hl : l ≤ N)
     108 * c ^ 3 * (2 ^ p)⁻¹ * 4 ^ l ≤ R :=
   le_trans (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by norm_num) hl) (by positivity)) h
 
+/-- The precision condition forces a positive radius. -/
+private theorem pos_of_precision {c : ℝ} {N : ℕ} (hc : 0 < c)
+    (h : 108 * c ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ (R : ℝ) ^ 2) : 0 < R :=
+  Nat.pos_of_ne_zero fun h0 => by
+    subst h0
+    have : (0 : ℝ) < 108 * c ^ 3 * (2 ^ p)⁻¹ * 4 ^ N := by positivity
+    simp only [Nat.cast_zero, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true, zero_pow] at h
+    linarith
+
 /-- **The fixed-point run is the rational run** for as long as the cuts are nonzero. -/
-theorem toRat_intIterate (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) (hR : 0 < R) {N : ℕ}
-    (hδR : 108 * (Fintype.card (Fin k) : ℝ) ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ (((R : ℚ) : ℝ)) ^ 2) :
+theorem toRat_intIterate (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) {N : ℕ}
+    (hδR : 108 * (Fintype.card (Fin k) : ℝ) ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ (R : ℝ) ^ 2) :
     ∀ l ≤ N, (∀ j < l, cut A (fun i => (β i : ℚ) / E)
       (iterate p A (fun i => (β i : ℚ) / E) R j).center ≠ 0) →
       (intIterate p A β E R l).toRat p = iterate p A (fun i => (β i : ℚ) / E) R l := by
+  have hR := pos_of_precision (Nat.cast_pos.2 (by omega)) hδR
+  replace hδR : 108 * (Fintype.card (Fin k) : ℝ) ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ ((R : ℚ) : ℝ) ^ 2 := by
+    rwa [Rat.cast_natCast]
   intro l
   induction l with
   | zero =>
@@ -284,13 +346,12 @@ theorem toRat_intIterate (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) (hR : 0 
     rw [toRat_intStep p hσ, hcutEq, hs]
 
 /-- **The fixed-point search agrees with the rational search.** -/
-theorem intSearch_eq_search (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) (hR : 0 < R) {N : ℕ}
-    (hδR : 108 * (Fintype.card (Fin k) : ℝ) ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ (((R : ℚ) : ℝ)) ^ 2) :
+theorem intSearch_eq_search (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) {N : ℕ}
+    (hδR : 108 * (Fintype.card (Fin k) : ℝ) ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ (R : ℝ) ^ 2) :
     intSearch p N A β E R = search p N A (fun i => (β i : ℚ) / E) R := by
   set b : Fin m → ℚ := fun i => (β i : ℚ) / E
-  have hE' : (0 : ℚ) < E := by exact_mod_cast hE
   by_cases hz : ∀ i, (∀ j, A i j = 0) → 0 ≤ b i
-  · have hcorr := toRat_intIterate (p := p) (A := A) (β := β) hE hn hR hδR
+  · have hcorr := toRat_intIterate (p := p) (A := A) (β := β) hE hn hδR
     -- the two tests agree at `l` once the earlier rational centers violate the system
     have htest {l : ℕ} (hl : l ≤ N)
         (hviol : ∀ j < l, violated A b (iterate p A b R j).center ≠ none) :
@@ -298,8 +359,7 @@ theorem intSearch_eq_search (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) (hR :
           violated A b (iterate p A b R l).center := by
       rw [intViolated_eq hE, ← hcorr l hl fun j hj => cut_ne_zero_of_violated hz (hviol j hj)]
       rfl
-    rw [Bool.eq_iff_iff, search_eq_true_iff]
-    simp only [intSearch, List.any_eq_true, List.mem_range, Option.isNone_iff_eq_none]
+    rw [Bool.eq_iff_iff, search_eq_true_iff, intSearch_eq_true_iff]
     classical
     constructor
     · rintro ⟨l, hl, hnone⟩
@@ -323,9 +383,8 @@ theorem intSearch_eq_search (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) (hR :
       rw [Bool.eq_false_iff, ne_eq, search_eq_true_iff]
       rintro ⟨l, -, hl⟩
       exact hv _ hl
-    rw [hr, Bool.eq_false_iff, ne_eq]
-    simp only [intSearch, List.any_eq_true, List.mem_range, Option.isNone_iff_eq_none,
-      not_exists, not_and]
+    rw [hr, Bool.eq_false_iff, ne_eq, intSearch_eq_true_iff]
+    simp only [not_exists, not_and]
     intro l _ hl
     exact hv _ ((intViolated_eq hE _).symm.trans hl)
 
@@ -333,18 +392,21 @@ theorem intSearch_eq_search (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) (hR :
 by `R² 2ˡ 2ᵖ` and the center entries by `l (1 + R 2ˡ 2ᵖ)`. The center bound is per coordinate and
 weaker than that of Lemma 4.13 of [KorteVygen2008] by the factor `l`
 (`IsRoundedRun.abs_center_sub_le`). -/
-theorem abs_intIterate_le (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) (hR : 0 < R) {N : ℕ}
-    (hδR : 108 * (Fintype.card (Fin k) : ℝ) ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ (((R : ℚ) : ℝ)) ^ 2)
+theorem abs_intIterate_le (hE : 0 < E) (hn : 2 ≤ Fintype.card (Fin k)) {N : ℕ}
+    (hδR : 108 * (Fintype.card (Fin k) : ℝ) ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ (R : ℝ) ^ 2)
     {l : ℕ} (hl : l ≤ N)
     (hcut : ∀ j < l, cut A (fun i => (β i : ℚ) / E)
       (iterate p A (fun i => (β i : ℚ) / E) R j).center ≠ 0) :
     (∀ i j, |(intIterate p A β E R l).shape i j| ≤ R ^ 2 * 2 ^ l * 2 ^ p) ∧
       ∀ i, |(intIterate p A β E R l).center i| ≤ l * (1 + R * 2 ^ l * 2 ^ p) := by
+  have hcorr := toRat_intIterate (p := p) (A := A) (β := β) hE hn hδR l hl hcut
+  have hR := pos_of_precision (Nat.cast_pos.2 (by omega)) hδR
+  replace hδR : 108 * (Fintype.card (Fin k) : ℝ) ^ 3 * (2 ^ p)⁻¹ * 4 ^ N ≤ ((R : ℚ) : ℝ) ^ 2 := by
+    rwa [Rat.cast_natCast]
   have hδR' := hδ_mono hl hδR (Nat.cast_nonneg _)
   have hR' : (0 : ℝ) < ((R : ℚ) : ℝ) := by exact_mod_cast hR
   have hrun := isRoundedRun_iterate (p := p) (A := A) (b := fun i => (β i : ℚ) / E) hn
     (by exact_mod_cast hR) hδR' hcut
-  have hcorr := toRat_intIterate (p := p) (A := A) (β := β) hE hn hR hδR l hl hcut
   have h2 : (0 : ℝ) < 2 ^ p := by positivity
   have hS (i j : Fin k) : (iterate p A (fun i => (β i : ℚ) / E) R l).toReal.shape i j =
       ((intIterate p A β E R l).shape i j : ℝ) / 2 ^ p := by
@@ -394,14 +456,14 @@ theorem isFeasibleFixed_eq_isFeasible (A : Matrix (Fin m) (Fin n) ℤ) (b : Fin 
   have hE : 0 < E := Nat.succ_pos _
   have hcard : Fintype.card (Fin (n + 2)) = n + 2 := Fintype.card_fin _
   have hδR : 108 * (Fintype.card (Fin (n + 2)) : ℝ) ^ 3 * (2 ^ precision m (n + 2) B)⁻¹ *
-      4 ^ steps m (n + 2) B ≤ (((radius m (n + 2) B : ℚ)) : ℝ) ^ 2 := by
+      4 ^ steps m (n + 2) B ≤ (radius m (n + 2) B : ℝ) ^ 2 := by
     rw [hcard]
-    exact mul_inv_two_pow_precision_le_radius_sq m B (by omega)
+    exact_mod_cast mul_inv_two_pow_precision_le_radius_sq m (n + 2) B
   have hn : 2 ≤ Fintype.card (Fin (n + 2)) := by
     rw [hcard]
     omega
   have hs := intSearch_eq_search (p := precision m (n + 2) B) (A := pad A)
-    (β := fun i => b i * E + 1) hE hn (radius_pos (m := m) (B := B) (d := n + 2) (by omega)) hδR
+    (β := fun i => b i * E + 1) hE hn hδR
   have hb : (fun i => (((b i * E + 1 : ℤ)) : ℚ) / E) = fun i => (b i : ℚ) + 1 / (E : ℚ) := by
     have hE' : (E : ℚ) ≠ 0 := by exact_mod_cast hE.ne'
     funext i
