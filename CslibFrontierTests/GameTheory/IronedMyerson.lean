@@ -836,7 +836,7 @@ example :
     (myerson (Vickrey.ironedOptimalAllocation (fun _ : Fin 2 => bimodal) (fun _ => 3))).IsDSIC ∧
       (myerson (Vickrey.ironedOptimalAllocation (fun _ : Fin 2 => bimodal) (fun _ => 3))).IsIR ∧
       (myerson (Vickrey.ironedOptimalAllocation (fun _ : Fin 2 => bimodal)
-        (fun _ => 3))).InterimOptimal (fun _ => bimodal) (fun _ => 3) (fun _ v => v) ∧
+        (fun _ => 3))).IsBayesNash (fun _ => bimodal) (fun _ => 3) (fun _ v => v) ∧
       (myerson (Vickrey.ironedOptimalAllocation (fun _ : Fin 2 => bimodal)
         (fun _ => 3))).IsInterimIR (fun _ => bimodal) (fun _ => 3) (fun _ v => v) ∧
       ∫ v, ∑ i, (Vickrey.mechanism (ι := Fin 2)).payment v i ∂Measure.pi (fun _ => bimodal) ≤
@@ -844,7 +844,7 @@ example :
           (fun _ => 3))).payment v i ∂Measure.pi (fun _ => bimodal) :=
   ⟨Vickrey.myerson_ironedSellerReserve_isDSIC (fun _ => hasValueDensity_bimodal) 0,
     Vickrey.myerson_ironedSellerReserve_isIR _ _ 0,
-    Vickrey.myerson_ironedSellerReserve_interimOptimal_id (fun _ => hasValueDensity_bimodal) 0,
+    Vickrey.myerson_ironedSellerReserve_isBayesNash_id (fun _ => hasValueDensity_bimodal) 0,
     Vickrey.myerson_ironedSellerReserve_isInterimIR_id (fun _ => hasValueDensity_bimodal) 0,
     Vickrey.integral_sum_payment_le_ironed (fun _ => hasValueDensity_bimodal)
       mechanism_isDSIC mechanism_isIR
@@ -967,16 +967,16 @@ example :
     measurable_allocation
 
 /-- **Strictly interim-IR (non-ex-post-IR) BIC witness:** adding the zero-mean opponent transfer
-`b (1 - i) - 1 / 2` to 2-bidder `U[0, 1]` Vickrey preserves `InterimOptimal` and `IsInterimIR` while
-violating ex-post `IsIR` at `![0, 1]`, and is directly bounded by
-`Vickrey.InterimOptimal.integral_sum_payment_le_ironed`. -/
+`b (1 - i) - 1 / 2` to 2-bidder `U[0, 1]` Vickrey preserves `IsBayesNash` (including off-path
+integrability for all `z ≥ 0`) and `IsInterimIR` while violating ex-post `IsIR` at `![0, 1]`, and
+is directly bounded by `Vickrey.InterimOptimal.integral_sum_payment_le_ironed`. -/
 noncomputable def sidePaymentVickrey : Mechanism (Fin 2) where
   allocation := Vickrey.mechanism.allocation
   payment b i := Vickrey.mechanism.payment b i + (b (1 - i) - 1 / 2)
 
 example :
     ¬ sidePaymentVickrey.IsIR ∧
-      sidePaymentVickrey.InterimOptimal (fun _ => unif) (fun _ => 1) (fun _ v => v) ∧
+      sidePaymentVickrey.IsBayesNash (fun _ => unif) (fun _ => 1) (fun _ v => v) ∧
       sidePaymentVickrey.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) ∧
       ∫ v, ∑ i, sidePaymentVickrey.payment v i ∂Measure.pi (fun _ => unif) ≤
         ∫ v, ∑ i, (myerson (Vickrey.ironedOptimalAllocation (fun _ : Fin 2 => unif)
@@ -1113,7 +1113,10 @@ example :
       rw [Real.norm_eq_abs, abs_le]
       exact ⟨by linarith [(hw (1 - i)).1], by linarith [(hw (1 - i)).2]⟩
     exact h1.add h2
-  exact ⟨hnotIR, hs_bne, hs_iir,
+  exact ⟨hnotIR,
+    ⟨fun _ => inferInstance, fun _ => hasValueDensity_uniform.ae_mem, hint_valloc,
+      fun i z hz => (hint_vpay i z hz).add (hint_side i z), hs_bne⟩,
+    hs_iir,
     Vickrey.InterimOptimal.integral_sum_payment_le_ironed (fun _ => hasValueDensity_uniform)
       hs_bne hs_iir
       (fun b _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible b))
@@ -1135,7 +1138,7 @@ example :
     halfLottery.allocation 0 ∉ Vickrey.singleItemFeasible ∧
       (∀ b, 0 ≤ b → halfLottery.allocation b ∈ Vickrey.singleItemSimplex) ∧
       halfLottery.IsDSIC ∧ halfLottery.IsIR ∧
-      halfLottery.InterimOptimal (fun _ => unif) (fun _ => 1) (fun _ v => v) ∧
+      halfLottery.IsBayesNash (fun _ => unif) (fun _ => 1) (fun _ v => v) ∧
       halfLottery.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) ∧
       (∫ v, ∑ i, halfLottery.payment v i ∂Measure.pi (fun _ => unif) ≤
         ∫ v, ∑ i, (myerson (Vickrey.ironedOptimalAllocation (fun _ : Fin 1 => unif)
@@ -1164,8 +1167,9 @@ example :
   have hir : halfLottery.IsIR := fun i b hb => by
     simp only [halfLottery, Mechanism.utility, sub_zero]
     exact mul_nonneg (hb i) (by norm_num)
-  have hbn : halfLottery.InterimOptimal (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
-    fun _ _ hv => ⟨hv.1, fun _ _ => le_rfl⟩
+  have hbn : halfLottery.IsBayesNash (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
+    hdsic.isBayesNash_id (fun _ => hasValueDensity_uniform.ae_mem)
+      (fun _ _ _ => integrable_const _) (fun _ _ _ => integrable_zero _ _ _)
   have hiir : halfLottery.IsInterimIR (fun _ => unif) (fun _ => 1) (fun _ v => v) :=
     ⟨fun _ _ _ => integrable_const _, fun _ _ _ => integrable_zero _ _ _, fun _ _ hv => by
       simp only [Mechanism.interimAllocation, Mechanism.interimPayment, halfLottery,
@@ -1177,9 +1181,9 @@ example :
     fun _ => measurable_const
   exact ⟨hnot_det, hsimplex, hdsic, hir, hbn, hiir,
     Vickrey.InterimOptimal.integral_sum_payment_le_ironed (fun _ => hasValueDensity_uniform)
-      hbn hiir hsimplex hpay_int hm,
+      hbn.optimal hiir hsimplex hpay_int hm,
     Vickrey.InterimOptimal.integral_profit_le_ironed_sellerReserve
-      (fun _ => hasValueDensity_uniform) (1 / 3) hbn hiir hsimplex hpay_int hm,
+      (fun _ => hasValueDensity_uniform) (1 / 3) hbn.optimal hiir hsimplex hpay_int hm,
     Vickrey.integral_profit_le_sellerReserve (ι := Fin 1)
       isRegular_uniform (by norm_num) hdsic hir hsimplex hm⟩
 

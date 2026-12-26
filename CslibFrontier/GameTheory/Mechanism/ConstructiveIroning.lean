@@ -22,9 +22,14 @@ import Mathlib.MeasureTheory.Integral.Pi
 
 This module completes the constructive half of Myerson's ironing theory ([Myerson1981];
 [HartlineKarlin2007], §13.2.2, p. 337; Exercise 13.1 & Exercise 13.3, p. 360) and extends
-Myerson's revenue optimality from dominant-strategy (`IsDSIC`) mechanisms to arbitrary
-Bayes–Nash equilibria (`InterimOptimal`, including Bayesian incentive-compatible direct mechanisms
-`InterimOptimal μ h (fun _ v => v)`) satisfying interim individual rationality (`IsInterimIR`).
+Myerson's revenue optimality from dominant-strategy (`IsDSIC`) mechanisms to mechanisms satisfying
+the unguarded interim-optimality inequalities (`InterimOptimal`, in particular every Bayes-Nash
+equilibrium `IsBayesNash` via `IsBayesNash.optimal` and every Bayesian incentive-compatible direct
+mechanism `β = fun _ v => v`) together with interim individual rationality (`IsInterimIR`).
+Keeping `InterimOptimal` in hypothesis position makes the revenue upper bounds strictly more
+general, while positive equilibrium certificates for Myerson's mechanisms are stated with the full
+integrability-guarded `IsBayesNash` predicate (`myerson_isBayesNash_id`,
+`Vickrey.myerson_ironedSellerReserve_isBayesNash_id`).
 
 1. **Quantile-space upper concave envelope and right slope** (`upperConcaveEnvelope`, `rightSlope`):
    for a continuous nonnegative curve `R` on `[0, M]` with `R 0 = R M = 0`, the pointwise infimum
@@ -44,8 +49,10 @@ Bayes–Nash equilibria (`InterimOptimal`, including Bayesian incentive-compatib
    `DiscretePrior.isDiscreteIronedVirtualValue_ironedVirtualValue` from
    `CslibFrontier.GameTheory.Mechanism.Ironing`, together with
    `expectedDiscreteSumPayment_le_ironed`): unconditional multi-bidder discrete revenue optimality.
-4. **Interim IR, Bayes–Nash / BIC optimality, and unconditional irregular auctions**
-   (`Mechanism.IsInterimIR`, `Mechanism.InterimOptimal.integral_sum_payment_le_ironed`,
+4. **Interim IR, Bayes-Nash / BIC optimality, and unconditional irregular auctions**
+   (`Mechanism.IsInterimIR`, `myerson_isBayesNash_id`,
+   `Vickrey.myerson_ironedSellerReserve_isBayesNash_id`,
+   `Mechanism.InterimOptimal.integral_sum_payment_le_ironed`,
    `integral_sum_payment_le_ironed_myerson`,
    `Mechanism.InterimOptimal.integral_sum_payment_le_ironed_myerson`,
    `Vickrey.ironedOptimalAllocation`, `Vickrey.integral_sum_payment_le_ironed`,
@@ -1019,14 +1026,24 @@ private theorem myerson_integrable_update (hμ : ∀ i, HasValueDensity (μ i) (
           h1.trans (mul_le_of_le_one_right hz (hx01 _ hwz i).2))⟩
 
 /-- For any measurable, bounded, monotone allocation rule `x` with `0 ≤ x ≤ 1`, Myerson's mechanism
-`myerson x` satisfies the interim inequalities `InterimOptimal μ h (fun _ v => v)`. -/
+`myerson x` is a Bayes-Nash equilibrium (`IsBayesNash`, including off-path integrability of
+allocations and payments for all `z ≥ 0`) under truthful bidding. -/
+theorem myerson_isBayesNash_id (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
+    {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
+    (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1) :
+    (myerson x).IsBayesNash μ h (fun _ v => v) :=
+  (myerson_isDSIC hmono).isBayesNash_id (fun i => (hμ i).ae_mem)
+    (fun i _ hz => (myerson_integrable_update hμ hmono hxm hx01 i hz).1)
+    (fun i _ hz => (myerson_integrable_update hμ hmono hxm hx01 i hz).2)
+
+/-- For any measurable, bounded, monotone allocation rule `x` with `0 ≤ x ≤ 1`, Myerson's mechanism
+`myerson x` satisfies the unguarded interim inequalities `InterimOptimal μ h (fun _ v => v)`.
+For the full equilibrium predicate with off-path integrability, see `myerson_isBayesNash_id`. -/
 theorem myerson_interimOptimal_id (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i))
     {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
     (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1) :
     (myerson x).InterimOptimal μ h (fun _ v => v) :=
-  (myerson_isDSIC hmono).interimOptimal_id (fun i => (hμ i).ae_mem.mono fun _ hv => hv.1)
-    (fun i _ hz => (myerson_integrable_update hμ hmono hxm hx01 i hz).1)
-    (fun i _ hz => (myerson_integrable_update hμ hmono hxm hx01 i hz).2)
+  (myerson_isBayesNash_id hμ hmono hxm hx01).optimal
 
 /-- For any measurable, bounded, monotone allocation rule `x` with `0 ≤ x ≤ 1`, Myerson's mechanism
 `myerson x` is interim individually rational under truthful bidding. -/
@@ -1258,12 +1275,20 @@ theorem myerson_ironedSellerReserve_isNormalized (μ : ι → Measure ℝ) (h : 
     (myerson (ironedSellerReserveAllocation μ h v₀)).IsNormalized :=
   myerson_isNormalized _
 
+/-- The unconditional single-item ironed Myerson mechanism with seller reserve `v₀` is a
+Bayes-Nash equilibrium (`IsBayesNash`, with off-path integrability for all `z ≥ 0`) under truthful
+bidding. -/
+theorem myerson_ironedSellerReserve_isBayesNash_id [Fintype ι]
+    (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) :
+    (myerson (ironedSellerReserveAllocation μ h v₀)).IsBayesNash μ h (fun _ v => v) :=
+  myerson_isBayesNash_id hμ (isMonotone_ironedSellerReserveAllocation hμ v₀)
+    (measurable_ironedSellerReserveAllocation hμ v₀)
+    fun b _ i => ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
+
 theorem myerson_ironedSellerReserve_interimOptimal_id [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) :
     (myerson (ironedSellerReserveAllocation μ h v₀)).InterimOptimal μ h (fun _ v => v) :=
-  myerson_interimOptimal_id hμ (isMonotone_ironedSellerReserveAllocation hμ v₀)
-    (measurable_ironedSellerReserveAllocation hμ v₀)
-    fun b _ i => ironedSellerReserveAllocation_nonneg_le_one μ h v₀ b i
+  (myerson_ironedSellerReserve_isBayesNash_id hμ v₀).optimal
 
 theorem myerson_ironedSellerReserve_isInterimIR_id [Fintype ι]
     (hμ : ∀ i, HasValueDensity (μ i) (f i) (h i)) (v₀ : ℝ) :
