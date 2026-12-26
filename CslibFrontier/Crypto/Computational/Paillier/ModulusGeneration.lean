@@ -242,15 +242,9 @@ private theorem pairOfGenModulusOut_eq_none_of_lt_three {n : ℕ} (hn : n < 3)
 `PMF.pure none`. -/
 theorem eval_genBalancedModulus_lt_three {n : ℕ} (hn : n < 3) :
     ProbComp.eval (genBalancedModulus n) = PMF.pure none := by
-  ext pq?
-  simp only [genBalancedModulus, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_apply]
-  have hcongr : ∀ out,
-      (ProbComp.eval (genModulus n)) out * (PMF.pure (pairOfGenModulusOut out)) pq? =
-        (ProbComp.eval (genModulus n)) out * (PMF.pure none) pq? := fun out => by
-    by_cases hout : out ∈ (ProbComp.eval (genModulus n)).support
-    · rw [pairOfGenModulusOut_eq_none_of_lt_three hn hout]
-    · rw [(PMF.apply_eq_zero_iff (ProbComp.eval (genModulus n)) out).mpr hout, zero_mul, zero_mul]
-  rw [tsum_congr hcongr, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  simp only [genBalancedModulus, ProbComp.eval_bind, ProbComp.eval_pure]
+  exact PMF.bind_eq_pure_of_forall_mem_support fun _ hout =>
+    congrArg PMF.pure (pairOfGenModulusOut_eq_none_of_lt_three hn hout)
 
 /-- Every `some pq` in the support of `genBalancedModulus n` is a valid balanced prime pair whose
 factors both have exact bit length `n`. -/
@@ -462,21 +456,13 @@ theorem map_val_balancedModulusSetup {n : ℕ} (hn : 3 ≤ n) :
       (ProbComp.eval (genBalancedModulus n)).filter
         {out | ∃ pq, out = some pq ∧ GoodBalancedPair n pq}
         (exists_goodBalancedPair_mem_support hn) := by
-  have hmax : max n 3 = n := max_eq_left hn
-  ext out
   rw [balancedModulusSetup]
-  simp_rw [hmax]
-  rw [PMF.map_comp, PMF.map_apply]
-  refine Eq.trans ?_ (tsum_ite_eq' out _)
-  refine tsum_congr fun x => ?_
-  dsimp only [Function.comp_apply]
-  by_cases hx : x ∈ ((ProbComp.eval (genBalancedModulus n)).filter
-      {y | ∃ pq, y = some pq ∧ GoodBalancedPair n pq}
-      (exists_goodBalancedPair_mem_support hn)).support
-  · rw [PMF.mem_support_filter_iff] at hx
-    rcases hx with ⟨⟨pq, rfl, hv, _, _⟩, _⟩
-    simp only [toBalancedDescOpt_some hv]
-  · simp only [(PMF.apply_eq_zero_iff _ _).mpr hx, ite_self]
+  simp_rw [max_eq_left hn]
+  rw [PMF.map_comp]
+  refine (PMF.map_congr_on_support _ _ id fun x hx => ?_).trans (PMF.map_id _)
+  rw [PMF.mem_support_filter_iff] at hx
+  rcases hx with ⟨⟨pq, rfl, hv, _, _⟩, _⟩
+  simp only [Function.comp_apply, toBalancedDescOpt_some hv, id_eq]
 
 /-- `genBalancedModulus n` is within `nativeModulusErr n` statistical distance (`CloseTo`) of the
 conditioned law `(balancedModulusSetup n).map (fun d => some d.val)`. -/

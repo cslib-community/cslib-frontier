@@ -59,14 +59,7 @@ otherwise. -/
     (adversary : AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool := do
   match ← keyGen n with
   | none => return false
-  | some keys =>
-    let choice ← adversary.choose n keys.1
-    if valid n keys.1 choice.msg₀ choice.msg₁ then
-      let ciphertext ← encrypt n keys.1
-        (if bit then choice.msg₁ else choice.msg₀)
-      adversary.guess n choice.state ciphertext
-    else
-      return false
+  | some keys => gameOn valid (fun _ => pure keys) encrypt adversary bit n
 
 /-- Single-challenge IND-CPA security for encryption with a fallible key generator
 `keyGen : ℕ → ProbComp (Option (List Bool × List Bool))` against every uniform strict PPT adversary
@@ -104,7 +97,8 @@ theorem eval_optGameOn_eq_eval_gameOn_orEmptyKeyGen {Msg : Type}
     simp only [Function.comp_apply, Option.getD_none, hnil, Bool.false_eq_true, ↓reduceIte,
       ProbComp.eval_pure, PMF.bind_const]
   | some keys =>
-    simp only [Function.comp_apply, Option.getD_some, ProbComp.eval_bind]
+    simp only [Function.comp_apply, Option.getD_some, ProbComp.eval_bind, ProbComp.eval_pure,
+      PMF.pure_bind]
 
 /-- Whenever `valid n []` rejects every challenge pair at every parameter `n`, `INDCPAOptOn` is
 equivalent to `INDCPAOn` over `orEmptyKeyGen keyGen`. -/
