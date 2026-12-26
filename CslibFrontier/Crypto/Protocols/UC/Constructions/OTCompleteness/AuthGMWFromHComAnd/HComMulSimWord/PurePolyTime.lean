@@ -21,10 +21,11 @@ import CslibFrontier.Tactic.RealizePPT
 # Polynomial-Time Certificates for Pure `hComMulSimWord` Helpers
 
 Certifies `ComputableInPolyTime` (in composed `{γ} {eg : γ ↪ List Bool}` form, avoiding nested
-positional tuple projections) for the pure helpers, layout functions, and range-indexed folds in
+positional tuple projections) for the pure helpers and range-indexed folds in
 `HComMulSimWord.Core` (#1212) needed by downstream `HComMulSimWord` simulator complexity proofs,
-reusing shared certificates from `ObliviousTransfer.Ports`, `HomomorphicCommitment.WordState2`,
-`AuthGMWFromHComAnd.HComMulPorts`, `AuthGMWFromHComAnd.MulOTWord`, and growth bounds from
+reusing shared certificates from `ObliviousTransfer.Ports`, `Functionality.StringOT.Ports`,
+`HomomorphicCommitment.WordState2`, `AuthGMWFromHComAnd.HComMulPorts`,
+`AuthGMWFromHComAnd.MulOTWord`, `HComMulSimWord.Ports`, and growth bounds from
 `HComMulSimWord.Bounds`.
 
 ## Main definitions
@@ -38,8 +39,7 @@ reusing shared certificates from `ObliviousTransfer.Ports`, `HomomorphicCommitme
 
 * Finite instance `finite_openPoll`.
 * Composed `ComputableInPolyTime` certificates (in the internal simulator namespace) for
-  `HComAndWordState.stepInput`/`stepBackdoor`, `mulCheckReps`, `mulOTLen`, `mulSlotStride`,
-  `slotR`–`slotRecvV`, `linD`, `linE`, `linCheckU`, `linCheckV`, `HComMulOutput.toAnd?`,
+  `HComAndWordState.stepInput`/`stepBackdoor`, `HComMulOutput.toAnd?`,
   `classifyOpen`, `classifyOT`, `extractMulReq`, `extractHComBack`, `checkLoopToPoll`,
   `finish1Poll`, `deriveV`, `deriveA?`, `extractShare0`, `extractShare1`, `allLookupTrue`,
   `allContainsPair`, `andSlotIsIdle`, `andSlotIsVerified`, `commitZerosRangeWord`,
@@ -106,97 +106,7 @@ theorem cpt_hcomAnd_stepBackdoor {γ : Type} {eg : γ ↪ List Bool}
       (encProd (encSilentOption encHComAndOutput) encHComAndWordState) :=
   computable_hcomAndWord_stepBackdoor.comp (hq.prod hh)
 
-/-! ### Parameter schedule, slot layout, and linear-opening lists -/
-
-/-- `mulCheckReps` from unary `κ` to unary. -/
-@[local fun_prop]
-theorem cpt_mulCheckReps_u {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
-    (hκ : ComputableInPolyTime κ eg encUnary) :
-    ComputableInPolyTime (fun x => mulCheckReps (κ x)) eg encUnary := by
-  realize_ppt [mulCheckReps]
-
-/-- `mulOTLen` from unary `κ` to unary. -/
-@[local fun_prop]
-theorem cpt_mulOTLen_u {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
-    (hκ : ComputableInPolyTime κ eg encUnary) :
-    ComputableInPolyTime (fun x => mulOTLen (κ x)) eg encUnary := by
-  realize_ppt [mulOTLen]
-
-/-- `mulCheckReps` from unary `κ` to binary `encNat`. -/
-@[local fun_prop]
-theorem cpt_mulCheckReps_b {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
-    (hκ : ComputableInPolyTime κ eg encUnary) :
-    ComputableInPolyTime (fun x => mulCheckReps (κ x)) eg encNat :=
-  ComputableInPolyTime.unary_to_binary.comp (cpt_mulCheckReps_u hκ)
-
-/-- `mulOTLen` from unary `κ` to binary `encNat`. -/
-@[local fun_prop]
-theorem cpt_mulOTLen_b {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
-    (hκ : ComputableInPolyTime κ eg encUnary) :
-    ComputableInPolyTime (fun x => mulOTLen (κ x)) eg encNat :=
-  ComputableInPolyTime.unary_to_binary.comp (cpt_mulOTLen_u hκ)
-
-/-- `mulSlotStride` from unary `κ` to binary `encNat`. -/
-@[local fun_prop]
-theorem cpt_mulSlotStride_b {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
-    (hκ : ComputableInPolyTime κ eg encUnary) :
-    ComputableInPolyTime (fun x => mulSlotStride (κ x)) eg encNat := by
-  have hK := cpt_mulCheckReps_b hκ
-  have hL := cpt_mulOTLen_b hκ
-  realize_ppt [mulSlotStride]
-
-/-- `slotR` in composed form (unary `κ`, binary `c, mId`). -/
-@[local fun_prop]
-theorem cpt_slotR {γ : Type} {eg : γ ↪ List Bool} {c κ mId : γ → ℕ}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) :
-    ComputableInPolyTime (fun x => slotR (c x) (κ x) (mId x)) eg encNat := by
-  have hs := cpt_mulSlotStride_b hκ
-  realize_ppt [slotR]
-
-/-- `slotMaskR` in composed form (unary `κ`, binary `c, mId, j, t`). -/
-@[local fun_prop]
-theorem cpt_slotMaskR {γ : Type} {eg : γ ↪ List Bool} {c κ mId j t : γ → ℕ}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat)
-    (ht : ComputableInPolyTime t eg encNat) :
-    ComputableInPolyTime (fun x => slotMaskR (c x) (κ x) (mId x) (j x) (t x)) eg encNat := by
-  have hR := cpt_slotR hc hκ hm
-  have hL := cpt_mulOTLen_b hκ
-  realize_ppt [slotMaskR]
-
-/-- `slotMaskU` in composed form (unary `κ`, binary `c, mId, j, t`). -/
-@[local fun_prop]
-theorem cpt_slotMaskU {γ : Type} {eg : γ ↪ List Bool} {c κ mId j t : γ → ℕ}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat)
-    (ht : ComputableInPolyTime t eg encNat) :
-    ComputableInPolyTime (fun x => slotMaskU (c x) (κ x) (mId x) (j x) (t x)) eg encNat := by
-  have hR := cpt_slotR hc hκ hm
-  have hK := cpt_mulCheckReps_b hκ
-  have hL := cpt_mulOTLen_b hκ
-  realize_ppt [slotMaskU]
-
-/-- `slotChoiceC` in composed form (unary `κ`, binary `c, mId, j`). -/
-@[local fun_prop]
-theorem cpt_slotChoiceC {γ : Type} {eg : γ ↪ List Bool} {c κ mId j : γ → ℕ}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat) :
-    ComputableInPolyTime (fun x => slotChoiceC (c x) (κ x) (mId x) (j x)) eg encNat := by
-  have hR := cpt_slotR hc hκ hm
-  have hL := cpt_mulOTLen_b hκ
-  realize_ppt [slotChoiceC]
-
-/-- `slotRecvV` in composed form (unary `κ`, binary `c, mId, j, t`). -/
-@[local fun_prop]
-theorem cpt_slotRecvV {γ : Type} {eg : γ ↪ List Bool} {c κ mId j t : γ → ℕ}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat)
-    (ht : ComputableInPolyTime t eg encNat) :
-    ComputableInPolyTime (fun x => slotRecvV (c x) (κ x) (mId x) (j x) (t x)) eg encNat := by
-  have hR := cpt_slotR hc hκ hm
-  have hL := cpt_mulOTLen_b hκ
-  realize_ppt [slotRecvV]
+/-! ### Simulator-specific shifted linear-opening and stride helpers -/
 
 @[local fun_prop]
 private theorem cpt_linYShift {γ : Type} {eg : γ ↪ List Bool}
@@ -221,80 +131,12 @@ private theorem cpt_linAShift {γ : Type} {eg : γ ↪ List Bool}
   realize_ppt [linAShift]
 
 @[local fun_prop]
-private theorem cpt_linB2 {γ : Type} {eg : γ ↪ List Bool}
-    {c κ mId j t : γ → ℕ} {e y : γ → Bool}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat)
-    (ht : ComputableInPolyTime t eg encNat) (he : ComputableInPolyTime e eg encBool)
-    (hy : ComputableInPolyTime y eg encBool) :
-    ComputableInPolyTime (fun x => linB2 (c x) (κ x) (mId x) (j x) (t x) (e x) (y x))
-      eg (encList encNat) := by
-  have hK := cpt_mulCheckReps_b hκ
-  realize_ppt [linB2]
-
-@[local fun_prop]
 private theorem cpt_strideSlots {γ : Type} {eg : γ ↪ List Bool} {base stride K : γ → ℕ}
     (hb : ComputableInPolyTime base eg encNat) (hs : ComputableInPolyTime stride eg encNat)
     (hK : ComputableInPolyTime K eg encUnary) :
     ComputableInPolyTime (fun x => strideSlots (base x) (stride x) (K x))
       eg (encList encNat) :=
   ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range_binary' hK) (by realize_ppt)
-
-/-- `linD` in composed form. -/
-@[local fun_prop]
-theorem cpt_linD {γ : Type} {eg : γ ↪ List Bool} {c κ mId idA : γ → ℕ}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) (hi : ComputableInPolyTime idA eg encNat) :
-    ComputableInPolyTime (fun x => linD (c x) (κ x) (mId x) (idA x)) eg (encList encNat) := by
-  realize_ppt [linD]
-
-/-- `linE` in composed form. -/
-@[local fun_prop]
-theorem cpt_linE {γ : Type} {eg : γ ↪ List Bool} {c κ mId idB : γ → ℕ}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) (hi : ComputableInPolyTime idB eg encNat) :
-    ComputableInPolyTime (fun x => linE (c x) (κ x) (mId x) (idB x)) eg (encList encNat) := by
-  have hmap : ComputableInPolyTime
-      (fun x => (List.range (mulCheckReps (κ x))).map (slotChoiceC (c x) (κ x) (mId x)))
-      eg (encList encNat) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range_binary' (cpt_mulCheckReps_u hκ))
-      (by realize_ppt)
-  realize_ppt [linE]
-
-/-- `linCheckU` in composed form. -/
-@[local fun_prop]
-theorem cpt_linCheckU {γ : Type} {eg : γ ↪ List Bool} {c κ mId idU : γ → ℕ} {e : γ → Bool}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) (hi : ComputableInPolyTime idU eg encNat)
-    (he : ComputableInPolyTime e eg encBool) :
-    ComputableInPolyTime (fun x => linCheckU (c x) (κ x) (mId x) (idU x) (e x))
-      eg (encList encNat) := by
-  have hmap : ComputableInPolyTime
-      (fun x => (List.range (mulCheckReps (κ x))).map (fun j => slotMaskU (c x) (κ x) (mId x) j 0))
-      eg (encList encNat) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range_binary' (cpt_mulCheckReps_u hκ))
-      (by realize_ppt)
-  realize_ppt [linCheckU]
-
-/-- `linCheckV` in composed form. -/
-@[local fun_prop]
-theorem cpt_linCheckV {γ : Type} {eg : γ ↪ List Bool} {c κ mId idV : γ → ℕ} {d : γ → Bool}
-    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
-    (hm : ComputableInPolyTime mId eg encNat) (hi : ComputableInPolyTime idV eg encNat)
-    (hd : ComputableInPolyTime d eg encBool) :
-    ComputableInPolyTime (fun x => linCheckV (c x) (κ x) (mId x) (idV x) (d x))
-      eg (encList encNat) := by
-  have hV : ComputableInPolyTime
-      (fun x => (List.range (mulCheckReps (κ x))).map (fun j => slotRecvV (c x) (κ x) (mId x) j 0))
-      eg (encList encNat) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range_binary' (cpt_mulCheckReps_u hκ))
-      (by realize_ppt)
-  have hC : ComputableInPolyTime
-      (fun x => (List.range (mulCheckReps (κ x))).map (slotChoiceC (c x) (κ x) (mId x)))
-      eg (encList encNat) :=
-    ComputableInPolyTime.mapWithInput (ComputableInPolyTime.range_binary' (cpt_mulCheckReps_u hκ))
-      (by realize_ppt)
-  realize_ppt [linCheckV]
 
 /-! ### Wire classifiers and bit-vector helpers -/
 
@@ -504,8 +346,8 @@ theorem cpt_extractShare1 {γ : Type} {eg : γ ↪ List Bool}
     (hm : ComputableInPolyTime mId eg encNat) (hd : ComputableInPolyTime d eg encBool)
     (hh : ComputableInPolyTime h eg encHComAndWordState) :
     ComputableInPolyTime (fun x => extractShare1 (c x) (κ x) (mId x) (d x) (h x)) eg encBool := by
-  have hKu := cpt_mulCheckReps_u hκ
-  have hLb := cpt_mulOTLen_b hκ
+  have hKu := computable_mulCheckReps_unary hκ
+  have hLb := computable_mulOTLen_bin hκ
   have hV1 : ComputableInPolyTime (fun x => xorBitsWord (h x).hcom.bank1.bits
       (strideSlots (slotR (c x) (κ x) (mId x) + 2) (2 * mulOTLen (κ x)) (mulCheckReps (κ x))))
       eg encBool :=
@@ -528,9 +370,9 @@ theorem cpt_extractShare0 {γ : Type} {eg : γ ↪ List Bool}
     (hh : ComputableInPolyTime h eg encHComAndWordState) :
     ComputableInPolyTime (fun x => extractShare0 (c x) (κ x) (mId x) (d x) (e x) (h x))
       eg encBool := by
-  have hKu := cpt_mulCheckReps_u hκ
-  have hKb := cpt_mulCheckReps_b hκ
-  have hLb := cpt_mulOTLen_b hκ
+  have hKu := computable_mulCheckReps_unary hκ
+  have hKb := computable_mulCheckReps_bin hκ
+  have hLb := computable_mulOTLen_bin hκ
   have hU0 : ComputableInPolyTime (fun x => xorBitsWord (h x).hcom.bank0.bits
       (strideSlots (slotR (c x) (κ x) (mId x) + 1 + 2 * mulCheckReps (κ x))
         (2 * mulOTLen (κ x)) (mulCheckReps (κ x))))
@@ -719,7 +561,7 @@ private theorem cpt_b2_fold {γ : Type} {eg : γ ↪ List Bool}
             ((es x).getD t false) ((ys x).getD t false))).length + off) :
     ComputableInPolyTime (fun x => (List.range (k x)).foldl (step x) (h x))
       eg encHComAndWordState := by
-  have hKb := cpt_mulCheckReps_b hκ
+  have hKb := computable_mulCheckReps_bin hκ
   have htop : ComputableInPolyTime
       (fun x => slotRecvV (c x) (κ x) (mId x) (j x) (mulCheckReps (κ x) + k x + 1))
       eg encNat := by realize_ppt
@@ -769,13 +611,6 @@ private theorem cpt_openB2Word {γ : Type} {eg : γ ↪ List Bool}
     fun x acc t _ => length_stepInput_openLin_le acc 1 _
 
 /-! ### Check-loop folds and outcomes -/
-
-private theorem checkLoopRes_encLen (r : CheckLoopRes) :
-    (encCheckLoopRes r).length = match r with
-      | .waiting => 1
-      | .passed ys => ys.length + 2
-      | .failed => 2 := by
-  cases r <;> rw [encCheckLoopRes_apply] <;> enc_len [encCheckLoopRes_toSum, encUnit_apply]
 
 private theorem honestCheckRes_encLen (r : HonestCheckRes) :
     (encHonestCheckRes r).length = match r with
@@ -829,7 +664,7 @@ private theorem cpt_checkRecvWord {γ : Type} {eg : γ ↪ List Bool}
   have hshb := ComputableInPolyTime.unary_to_binary.comp hsh
   refine cpt_range_foldl_growth hk (.const (CheckLoopRes.passed [])) (fun _ => by realize_ppt)
     (.const 1) fun x acc t _ => ?_
-  rw [checkLoopRes_encLen, checkLoopRes_encLen]
+  rw [length_encCheckLoopRes, length_encCheckLoopRes]
   cases acc with
     | waiting | failed => simp [checkRecvStep]
     | passed ys =>
@@ -925,7 +760,7 @@ theorem cpt_verifyB2SimWord {γ : Type} {eg : γ ↪ List Bool}
       eg encCheckLoopRes := by
   refine cpt_range_foldl_growth hk (.const (CheckLoopRes.passed [])) (fun _ => by realize_ppt)
     (.const 1) fun x acc t _ => ?_
-  rw [checkLoopRes_encLen, checkLoopRes_encLen]
+  rw [length_encCheckLoopRes, length_encCheckLoopRes]
   cases acc with
     | waiting | failed => simp [verifyB2Step]
     | passed ys =>
@@ -948,12 +783,14 @@ theorem cpt_check1Outcome (C : Finset (Fin 2)) {γ : Type} {eg : γ ↪ List Boo
       (fun x => check1Outcome (c x) (κ x) C (mId x) (j x) (ch x) (vs x) (es x) (h x))
       eg encOpenPoll := by
   by_cases h0 : (0 : Fin 2) ∈ C
-  · have hcr := cpt_checkRecvWord hc hκ hm hj (.const 0) hes hvs hch (cpt_mulCheckReps_u hκ) hh
+  · have hcr := cpt_checkRecvWord hc hκ hm hj (.const 0) hes hvs hch
+      (computable_mulCheckReps_unary hκ) hh
     exact (cpt_checkLoopToPoll hcr).of_enc_eq fun x => congrArg _ (by
       simp only [check1Outcome, h0, ↓reduceIte, checkLoopToPoll]
       cases checkRecvWord (c x) (κ x) (mId x) (j x) 0 (es x) (vs x) (ch x)
         (mulCheckReps (κ x)) (h x) <;> rfl)
-  · have hcr := cpt_checkRecvHonestWord hc hκ hm hj (.const 0) hes (cpt_mulCheckReps_u hκ) hh
+  · have hcr := cpt_checkRecvHonestWord hc hκ hm hj (.const 0) hes
+      (computable_mulCheckReps_unary hκ) hh
     have helim := encHonestCheckRes_elim_polyTime (encP := encUnit) (encE := encOpenPoll)
       (g0 := fun _ : Unit × Unit => OpenPoll.waiting)
       (g1 := fun _ : Unit × (List Bool × List Bool) => OpenPoll.opened true)
@@ -982,7 +819,7 @@ theorem cpt_check2Outcome (C : Finset (Fin 2)) {γ : Type} {eg : γ ↪ List Boo
     ComputableInPolyTime
       (fun x => check2Outcome (c x) (κ x) C (mId x) (j x) (ch x) (vs x) (es x) (h x))
       eg (encProd encOpenPoll encHComAndWordState) := by
-  have hKu := cpt_mulCheckReps_u hκ
+  have hKu := computable_mulCheckReps_unary hκ
   by_cases h0 : (0 : Fin 2) ∈ C
   · have hcr := cpt_checkRecvWord hc hκ hm hj hKu hes hvs hch hKu hh
     exact ((encCheckLoopRes_elim_polyTime
@@ -997,7 +834,7 @@ theorem cpt_check2Outcome (C : Finset (Fin 2)) {γ : Type} {eg : γ ↪ List Boo
         simp only [check2Outcome, h0, ↓reduceIte, Function.comp_apply]
         cases checkRecvWord (c x) (κ x) (mId x) (j x) (mulCheckReps (κ x))
           (es x) (vs x) (ch x) (mulCheckReps (κ x)) (h x) <;> rfl)
-  · have hcr := cpt_checkRecvHonestWord hc hκ hm hj (cpt_mulCheckReps_b hκ) hes hKu hh
+  · have hcr := cpt_checkRecvHonestWord hc hκ hm hj (computable_mulCheckReps_bin hκ) hes hKu hh
     exact ((encHonestCheckRes_elim_polyTime
       (g0 := fun p : γ × Unit => (OpenPoll.waiting, h p.1))
       (g1 := fun p : γ × (List Bool × List Bool) =>
@@ -1028,8 +865,8 @@ theorem cpt_populateP1ChoicesWord {γ : Type} {eg : γ ↪ List Bool}
       (fun x => populateP1ChoicesWord (c x) (κ x) (mId x) (sp x) (cs x) (ot x) (k x) (st x))
       eg (encProd encMulP1SimWord encHComAndWordState) := by
   have hkb := ComputableInPolyTime.unary_to_binary.comp hk
-  have hLu := cpt_mulOTLen_u hκ
-  have hLb := cpt_mulOTLen_b hκ
+  have hLu := computable_mulOTLen_unary hκ
+  have hLb := computable_mulOTLen_bin hκ
   have htop : ComputableInPolyTime
       (fun x => slotRecvV (c x) (κ x) (mId x) (k x) (mulOTLen (κ x))) eg encNat := by
     realize_ppt
@@ -1065,7 +902,7 @@ theorem cpt_sub1LazyGuard (C : Finset (Fin 2)) {γ : Type} {eg : γ ↪ List Boo
     (hsid : ComputableInPolyTime sid eg encMulOTSID)
     (hs : ComputableInPolyTime s eg encHComMulSimWordState) :
     ComputableInPolyTime (fun x => sub1LazyGuard (c x) (κ x) C (sid x) (s x)) eg encBool := by
-  have hKb := cpt_mulCheckReps_b hκ
+  have hKb := computable_mulCheckReps_bin hκ
   have h0 : ComputableInPolyTime (fun _ : γ => decide ((0 : Fin 2) ∉ C)) eg encBool := .const _
   have h1 : ComputableInPolyTime (fun _ : γ => decide ((1 : Fin 2) ∈ C)) eg encBool := .const _
   realize_ppt [sub1LazyGuard]
@@ -1079,20 +916,12 @@ theorem cpt_simStartOT0Pure (C : Finset (Fin 2)) {γ : Type} {eg : γ ↪ List B
     (hs : ComputableInPolyTime s eg encHComMulSimWordState) :
     ComputableInPolyTime (fun x => simStartOT0Pure (c x) (κ x) C (mId x) (j x) (s x))
       eg encHComMulSimWordState := by
-  have hInl : ComputableInPolyTime
-      (Sum.inl : OTMessages (List Bool) → OTMessages (List Bool) ⊕ Option Bool)
-      encOTBitsMsgs (encSum encOTBitsMsgs (encSilentOption encBool)) := by realize_ppt
-  have hSend : ComputableInPolyTime (fun m : OTMessages (List Bool) => OTInput.send m)
-      encOTBitsMsgs encOTBitsInput :=
-    (ComputableInPolyTime.of_eq (f := (otInputEquiv (List Bool)).symm)
-      (encIn := encSum encOTBitsMsgs (encSilentOption encBool)) (encOut := encOTBitsInput)
-      (fun v => by simp [encOTBitsInput])).comp hInl
-  have hKu := cpt_mulCheckReps_u hκ
+  have hKu := computable_mulCheckReps_unary hκ
   have h2Ku : ComputableInPolyTime (fun x => 2 * mulCheckReps (κ x)) eg encUnary :=
     (show ComputableInPolyTime (fun x => mulCheckReps (κ x) + mulCheckReps (κ x)) eg encUnary by
       realize_ppt).of_enc_eq fun x => congrArg encUnary (Nat.two_mul _)
-  have hKb := cpt_mulCheckReps_b hκ
-  have hLu := cpt_mulOTLen_u hκ
+  have hKb := computable_mulCheckReps_bin hκ
+  have hLu := computable_mulOTLen_unary hκ
   have h0 : ComputableInPolyTime (fun _ : γ => decide ((0 : Fin 2) ∉ C)) eg encBool := .const _
   have hG : ComputableInPolyTime (fun x =>
       decide ((0 : Fin 2) ∉ C) && decide (mId x < c x) && decide (j x < mulCheckReps (κ x)) &&
@@ -1104,7 +933,7 @@ theorem cpt_simStartOT0Pure (C : Finset (Fin 2)) {γ : Type} {eg : γ ↪ List B
   have hSendIn : ComputableInPolyTime (fun p : γ × MulSpec =>
       OTInput.send ⟨List.replicate (mulOTLen (κ p.1)) false,
         List.replicate (mulOTLen (κ p.1)) false⟩)
-      (encProd eg encMulSpec) encOTBitsInput := hSend.comp hMsgs
+      (encProd eg encMulSpec) encOTBitsInput := computable_otInput_send.comp hMsgs
   let fBody (x : γ) (sp : MulSpec) : HComMulSimWordState :=
     let zsU := List.replicate (mulOTLen (κ x)) false
     let h1 := commitZerosRangeWord 0 (slotMaskR (c x) (κ x) (mId x) (j x) 0)

@@ -2145,8 +2145,7 @@ open Turing.MultiTapeTM
 
 attribute [local instance] finite_openPoll finite_otBackdoor
 attribute [local fun_prop]
-  cpt_hcomAnd_stepInput cpt_hcomAnd_stepBackdoor cpt_mulCheckReps_u cpt_mulOTLen_u
-  cpt_mulCheckReps_b cpt_mulOTLen_b cpt_slotR cpt_linD cpt_linE cpt_linCheckU cpt_linCheckV
+  cpt_hcomAnd_stepInput cpt_hcomAnd_stepBackdoor
   cpt_toAnd? cpt_classifyOpen cpt_classifyOT
   cpt_extractMulReq cpt_extractHComBack cpt_checkLoopToPoll cpt_finish1Poll cpt_deriveV
   cpt_deriveA? cpt_extractShare1 cpt_extractShare0 cpt_allLookupTrue cpt_allContainsPair

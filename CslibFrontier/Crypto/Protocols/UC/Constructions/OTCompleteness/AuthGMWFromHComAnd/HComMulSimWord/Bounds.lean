@@ -32,9 +32,8 @@ request-cost bounds live in `HComMulSimWord.Cost`.
 
 * `Cslib.Crypto.Protocols.UC.HComMulSimWord.Internal.length_stepInput_commit_le`,
   `length_stepInput_openLin_le`, `length_linYShift_le`, `length_linAShift_le`, `length_linB2_le`,
-  `length_setBitsRangeWord_le`, `length_populateP1Step_prod_le`: encoded-length bounds for
-  single `HComAndWordState` steps, linear-opening lists, `setBitsRangeWord`, and
-  `populateP1Step`.
+  `length_populateP1Step_prod_le`: encoded-length bounds for single `HComAndWordState` steps,
+  linear-opening lists, and `populateP1Step`.
 
 ## Main results
 
@@ -243,7 +242,7 @@ theorem length_linB2_le {c κ mId j t B : ℕ} (e y : Bool)
       List.singleton_append]
 
 /-- Encoded-length growth of `setBitsRangeWord` over `k` slots bounded in `B` bits. -/
-theorem length_setBitsRangeWord_le (sender : Fin 2) (base : ℕ) (bs : List Bool)
+private theorem length_setBitsRangeWord_le (sender : Fin 2) (base : ℕ) (bs : List Bool)
     (k : ℕ) {B : ℕ} (hB : ∀ t < k, (encNat (base + t)).length ≤ B) (h : HComAndWordState) :
     (encHComAndWordState (setBitsRangeWord sender base bs k h)).length ≤
       (encHComAndWordState h).length + k * (32 * B + 40) :=

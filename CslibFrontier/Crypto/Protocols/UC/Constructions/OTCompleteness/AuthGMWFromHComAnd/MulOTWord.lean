@@ -13,8 +13,8 @@ public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT.Ports
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer.Ports
 public import CslibFrontier.Crypto.Protocols.UC.SubSessionPorts
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
-import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupUpdate
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -72,10 +72,14 @@ model (`CslibFrontier/Crypto/Protocols/UC/WordInterface.lean`,
 * `Cslib.Crypto.Protocols.UC.MulOTWordState.length_stepIn_le`,
   `MulOTWordState.length_stepBack_le`, `MulOTWordState.length_reply_stepIn_le`,
   `length_mulOTBackPort_reply_le`: encoded state-growth and reply-length bounds for one step.
-* `Cslib.Crypto.Protocols.UC.computable_lookupMulReq`, `computable_fitOTMessages`,
-  `computable_otMsgs_select`, `computable_mulOTWord_recvOut`, `computable_mulOTWord_stepIn`,
-  `computable_mulOTWord_stepBack`: composed polynomial-time certificates for `lookupMulReq`,
-  `fitOTMessages`, `OTMessages.select`, and `MulOTWordState` transitions.
+* `Cslib.Crypto.Protocols.UC.computable_mulCheckReps_unary`, `computable_mulOTLen_unary`,
+  `computable_mulCheckReps_bin`, `computable_mulOTLen_bin`, `computable_mulSlotStride_bin`,
+  `computable_slotR`, `computable_slotMaskR`, `computable_slotMaskU`, `computable_slotChoiceC`,
+  `computable_slotRecvV`, `computable_linB2`, `computable_linD`, `computable_linE`,
+  `computable_linCheckU`, `computable_linCheckV`, `computable_lookupMulReq`,
+  `computable_mulOTWord_recvOut`, `computable_mulOTWord_stepIn`, `computable_mulOTWord_stepBack`:
+  shared `@[fun_prop]` polynomial-time certificates for `HComMulLayout` schedules/slots/linear
+  openings, `lookupMulReq`, and `MulOTWordState` transitions.
 
 ## References
 
@@ -399,6 +403,165 @@ theorem length_mulOTBackPort_reply_le (r : OTBackdoorReply) :
 
 /-! ### Polynomial-time certificates -/
 
+/-- `mulCheckReps` is computable in polynomial time from unary `κ` to unary. -/
+@[fun_prop]
+theorem computable_mulCheckReps_unary {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
+    (hκ : ComputableInPolyTime κ eg encUnary) :
+    ComputableInPolyTime (fun x => mulCheckReps (κ x)) eg encUnary := by
+  realize_ppt [mulCheckReps]
+
+/-- `mulOTLen` is computable in polynomial time from unary `κ` to unary. -/
+@[fun_prop]
+theorem computable_mulOTLen_unary {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
+    (hκ : ComputableInPolyTime κ eg encUnary) :
+    ComputableInPolyTime (fun x => mulOTLen (κ x)) eg encUnary := by
+  realize_ppt [mulOTLen]
+
+/-- `mulCheckReps` is computable in polynomial time from unary `κ` to binary `encNat`. -/
+@[fun_prop]
+theorem computable_mulCheckReps_bin {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
+    (hκ : ComputableInPolyTime κ eg encUnary) :
+    ComputableInPolyTime (fun x => mulCheckReps (κ x)) eg encNat :=
+  ComputableInPolyTime.unary_to_binary.comp (computable_mulCheckReps_unary hκ)
+
+/-- `mulOTLen` is computable in polynomial time from unary `κ` to binary `encNat`. -/
+@[fun_prop]
+theorem computable_mulOTLen_bin {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
+    (hκ : ComputableInPolyTime κ eg encUnary) :
+    ComputableInPolyTime (fun x => mulOTLen (κ x)) eg encNat :=
+  ComputableInPolyTime.unary_to_binary.comp (computable_mulOTLen_unary hκ)
+
+/-- `mulSlotStride` is computable in polynomial time from unary `κ` to binary `encNat`. -/
+@[fun_prop]
+theorem computable_mulSlotStride_bin {γ : Type} {eg : γ ↪ List Bool} {κ : γ → ℕ}
+    (hκ : ComputableInPolyTime κ eg encUnary) :
+    ComputableInPolyTime (fun x => mulSlotStride (κ x)) eg encNat := by
+  have hK := computable_mulCheckReps_bin hκ
+  have hL := computable_mulOTLen_bin hκ
+  realize_ppt [mulSlotStride]
+
+/-- `slotR` is computable in polynomial time with binary `c, mId` and unary `κ`. -/
+@[fun_prop]
+theorem computable_slotR {γ : Type} {eg : γ ↪ List Bool} {c κ mId : γ → ℕ}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) :
+    ComputableInPolyTime (fun x => slotR (c x) (κ x) (mId x)) eg encNat := by
+  have hs := computable_mulSlotStride_bin hκ
+  realize_ppt [slotR]
+
+/-- `slotMaskR` is computable in polynomial time with binary `c, mId, j, t` and unary `κ`. -/
+@[fun_prop]
+theorem computable_slotMaskR {γ : Type} {eg : γ ↪ List Bool} {c κ mId j t : γ → ℕ}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat)
+    (ht : ComputableInPolyTime t eg encNat) :
+    ComputableInPolyTime (fun x => slotMaskR (c x) (κ x) (mId x) (j x) (t x)) eg encNat := by
+  have hR := computable_slotR hc hκ hm
+  have hL := computable_mulOTLen_bin hκ
+  realize_ppt [slotMaskR]
+
+/-- `slotMaskU` is computable in polynomial time with binary `c, mId, j, t` and unary `κ`. -/
+@[fun_prop]
+theorem computable_slotMaskU {γ : Type} {eg : γ ↪ List Bool} {c κ mId j t : γ → ℕ}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat)
+    (ht : ComputableInPolyTime t eg encNat) :
+    ComputableInPolyTime (fun x => slotMaskU (c x) (κ x) (mId x) (j x) (t x)) eg encNat := by
+  have hR := computable_slotR hc hκ hm
+  have hK := computable_mulCheckReps_bin hκ
+  have hL := computable_mulOTLen_bin hκ
+  realize_ppt [slotMaskU]
+
+/-- `slotChoiceC` is computable in polynomial time with binary `c, mId, j` and unary `κ`. -/
+@[fun_prop]
+theorem computable_slotChoiceC {γ : Type} {eg : γ ↪ List Bool} {c κ mId j : γ → ℕ}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat) :
+    ComputableInPolyTime (fun x => slotChoiceC (c x) (κ x) (mId x) (j x)) eg encNat := by
+  have hR := computable_slotR hc hκ hm
+  have hL := computable_mulOTLen_bin hκ
+  realize_ppt [slotChoiceC]
+
+/-- `slotRecvV` is computable in polynomial time with binary `c, mId, j, t` and unary `κ`. -/
+@[fun_prop]
+theorem computable_slotRecvV {γ : Type} {eg : γ ↪ List Bool} {c κ mId j t : γ → ℕ}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat)
+    (ht : ComputableInPolyTime t eg encNat) :
+    ComputableInPolyTime (fun x => slotRecvV (c x) (κ x) (mId x) (j x) (t x)) eg encNat := by
+  have hR := computable_slotR hc hκ hm
+  have hL := computable_mulOTLen_bin hκ
+  realize_ppt [slotRecvV]
+
+/-- `linB2` is computable in polynomial time with binary `c, mId, j, t` and unary `κ`. -/
+@[fun_prop]
+theorem computable_linB2 {γ : Type} {eg : γ ↪ List Bool}
+    {c κ mId j t : γ → ℕ} {e y : γ → Bool}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) (hj : ComputableInPolyTime j eg encNat)
+    (ht : ComputableInPolyTime t eg encNat) (he : ComputableInPolyTime e eg encBool)
+    (hy : ComputableInPolyTime y eg encBool) :
+    ComputableInPolyTime (fun x => linB2 (c x) (κ x) (mId x) (j x) (t x) (e x) (y x))
+      eg (encList encNat) := by
+  have hK := computable_mulCheckReps_bin hκ
+  realize_ppt [linB2]
+
+/-- `linD` is computable in polynomial time with binary `c, mId, idA` and unary `κ`. -/
+@[fun_prop]
+theorem computable_linD {γ : Type} {eg : γ ↪ List Bool} {c κ mId idA : γ → ℕ}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) (hi : ComputableInPolyTime idA eg encNat) :
+    ComputableInPolyTime (fun x => linD (c x) (κ x) (mId x) (idA x)) eg (encList encNat) := by
+  realize_ppt [linD]
+
+/-- `linE` is computable in polynomial time with binary `c, mId, idB` and unary `κ`. -/
+@[fun_prop]
+theorem computable_linE {γ : Type} {eg : γ ↪ List Bool} {c κ mId idB : γ → ℕ}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) (hi : ComputableInPolyTime idB eg encNat) :
+    ComputableInPolyTime (fun x => linE (c x) (κ x) (mId x) (idB x)) eg (encList encNat) := by
+  have hmap : ComputableInPolyTime
+      (fun x => (List.range (mulCheckReps (κ x))).map (slotChoiceC (c x) (κ x) (mId x)))
+      eg (encList encNat) :=
+    ComputableInPolyTime.mapWithInput
+      (ComputableInPolyTime.range_binary' (computable_mulCheckReps_unary hκ)) (by realize_ppt)
+  realize_ppt [linE]
+
+/-- `linCheckU` is computable in polynomial time with binary `c, mId, idU` and unary `κ`. -/
+@[fun_prop]
+theorem computable_linCheckU {γ : Type} {eg : γ ↪ List Bool} {c κ mId idU : γ → ℕ} {e : γ → Bool}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) (hi : ComputableInPolyTime idU eg encNat)
+    (he : ComputableInPolyTime e eg encBool) :
+    ComputableInPolyTime (fun x => linCheckU (c x) (κ x) (mId x) (idU x) (e x))
+      eg (encList encNat) := by
+  have hmap : ComputableInPolyTime
+      (fun x => (List.range (mulCheckReps (κ x))).map (fun j => slotMaskU (c x) (κ x) (mId x) j 0))
+      eg (encList encNat) :=
+    ComputableInPolyTime.mapWithInput
+      (ComputableInPolyTime.range_binary' (computable_mulCheckReps_unary hκ)) (by realize_ppt)
+  realize_ppt [linCheckU]
+
+/-- `linCheckV` is computable in polynomial time with binary `c, mId, idV` and unary `κ`. -/
+@[fun_prop]
+theorem computable_linCheckV {γ : Type} {eg : γ ↪ List Bool} {c κ mId idV : γ → ℕ} {d : γ → Bool}
+    (hc : ComputableInPolyTime c eg encNat) (hκ : ComputableInPolyTime κ eg encUnary)
+    (hm : ComputableInPolyTime mId eg encNat) (hi : ComputableInPolyTime idV eg encNat)
+    (hd : ComputableInPolyTime d eg encBool) :
+    ComputableInPolyTime (fun x => linCheckV (c x) (κ x) (mId x) (idV x) (d x))
+      eg (encList encNat) := by
+  have hV : ComputableInPolyTime
+      (fun x => (List.range (mulCheckReps (κ x))).map (fun j => slotRecvV (c x) (κ x) (mId x) j 0))
+      eg (encList encNat) :=
+    ComputableInPolyTime.mapWithInput
+      (ComputableInPolyTime.range_binary' (computable_mulCheckReps_unary hκ)) (by realize_ppt)
+  have hC : ComputableInPolyTime
+      (fun x => (List.range (mulCheckReps (κ x))).map (slotChoiceC (c x) (κ x) (mId x)))
+      eg (encList encNat) :=
+    ComputableInPolyTime.mapWithInput
+      (ComputableInPolyTime.range_binary' (computable_mulCheckReps_unary hκ)) (by realize_ppt)
+  realize_ppt [linCheckV]
+
 /-- `lookupMulReq` is computable in polynomial time. -/
 @[fun_prop]
 theorem computable_lookupMulReq {γ : Type} {eg : γ ↪ List Bool}
@@ -409,30 +572,6 @@ theorem computable_lookupMulReq {γ : Type} {eg : γ ↪ List Bool}
     ComputableInPolyTime (fun x => lookupMulReq (c x) (l x) (mId x))
       eg (encSilentOption encMulSpec) := by
   realize_ppt [lookupMulReq]
-
-/-- `fitOTMessages` is computable in polynomial time for unary width `l`. -/
-@[fun_prop]
-theorem computable_fitOTMessages {γ : Type} {eg : γ ↪ List Bool}
-    {l : γ → ℕ} {m : γ → OTMessages (List Bool)}
-    (hl : ComputableInPolyTime l eg encUnary) (hm : ComputableInPolyTime m eg encOTBitsMsgs) :
-    ComputableInPolyTime (fun x => fitOTMessages (l x) (m x)) eg encOTBitsMsgs := by
-  have hfit (xs : γ → List Bool) (hxs : ComputableInPolyTime xs eg encBits) :
-      ComputableInPolyTime (fun x => List.ofFn (BitString.ofList (l x) (xs x))) eg encBits :=
-    (ComputableInPolyTime.mapToBitsWithInput (ComputableInPolyTime.range.comp hl)
-      (by realize_ppt : ComputableInPolyTime (fun p : γ × ℕ => (xs p.1).getD p.2 false)
-        (encProd eg encUnary) encBool)).of_enc_eq fun x =>
-      congrArg encBits (List.map_range_eq_ofFn (l x) (fun t => (xs x).getD t false)).symm
-  have hm₀ := hfit (fun x => (m x).m₀) (by realize_ppt)
-  have hm₁ := hfit (fun x => (m x).m₁) (by realize_ppt)
-  realize_ppt [fitOTMessages]
-
-/-- `OTMessages.select` is computable in polynomial time. -/
-@[fun_prop]
-theorem computable_otMsgs_select {γ : Type} {eg : γ ↪ List Bool}
-    {m : γ → OTMessages (List Bool)} {b : γ → Bool}
-    (hm : ComputableInPolyTime m eg encOTBitsMsgs) (hb : ComputableInPolyTime b eg encBool) :
-    ComputableInPolyTime (fun x => (m x).select (b x)) eg encBits := by
-  realize_ppt [OTMessages.select]
 
 /-- `MulOTWordState.recvOut` is computable in polynomial time (unary width `L`). -/
 @[fun_prop]
