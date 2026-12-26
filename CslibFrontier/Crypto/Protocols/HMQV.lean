@@ -51,7 +51,8 @@ derived in the two-message HMQV key-exchange protocol of Krawczyk (CRYPTO 2005) 
   (`hmqvExecutionProb_support_valid`), exact odd-prime acceptance characterization
   (`hmqvExecutionProb_nonvacuous_iff`), `KeyExchange.Correct` (`hmqvKeyExchangeProb_correct`), and
   `KeyExchange.EavSecureForTarget` relative to the uniform non-identity ideal key `hmqvIdealKey`
-  under `DDH` when `H` satisfies `IsPolyTimeChallenge`.
+  under `DDH` when `H` satisfies `IsPolyTimeChallenge` and is nonvanishing on non-identity
+  elements of supported setup groups.
 
 ## Scope
 
@@ -80,11 +81,12 @@ derived in the two-message HMQV key-exchange protocol of Krawczyk (CRYPTO 2005) 
 * `Cslib.Crypto.Protocols.HMQV.HMQVTranscript`,
   `Cslib.Crypto.Protocols.HMQV.encHMQVTranscript`: transcript `(d, A, B, X, Y)` and encoding.
 * `Cslib.Crypto.Protocols.HMQV.HMQVKey`, `Cslib.Crypto.Protocols.HMQV.encHMQVKey`: optional raw key
-  type `Option (F.Carrier d)` and silent option encoding.
+  type `Option (F.Carrier d)` and silent option encoding
+  (`none ↦ []`, `some k ↦ true :: F.encode d k`).
 * `Cslib.Crypto.Protocols.HMQV.HMQVChallengeInput`,
   `Cslib.Crypto.Protocols.HMQV.encHMQVChallengeInput`,
   `Cslib.Crypto.Protocols.HMQV.IsPolyTimeChallenge`: challenge input record, encoding, and
-  polynomial-time nonvanishing challenge predicate.
+  polynomial-time challenge predicate.
 * `Cslib.Crypto.Protocols.HMQV.hmqvIdealKey`, `Cslib.Crypto.Protocols.HMQV.hmqvExecutionProb`,
   `Cslib.Crypto.Protocols.HMQV.hmqvKeyExchangeProb`, `Cslib.Crypto.Protocols.HMQV.hmqvEavToDDH`:
   uniform non-identity ideal key law, nonzero-exponent fair-coin execution, passive `KeyExchange`
@@ -399,7 +401,8 @@ enc_structure encHMQVTranscript (F : PrimeOrderGroupFamily) : HMQVTranscript F w
 abbrev HMQVKey (F : PrimeOrderGroupFamily) (transcript : HMQVTranscript F) : Type :=
   Option (F.Carrier transcript.groupParameters)
 
-/-- Encoding of `HMQVKey F transcript` via `encSilentOption` over `F.encode`. -/
+/-- Encoding of `HMQVKey F transcript` via `encSilentOption` over `F.encode`
+(`none ↦ []`, `some k ↦ true :: F.encode transcript.groupParameters k`). -/
 @[expose] def encHMQVKey (F : PrimeOrderGroupFamily) (transcript : HMQVTranscript F) :
     HMQVKey F transcript ↪ List Bool :=
   encSilentOption ⟨F.encode transcript.groupParameters, F.encode_injective _⟩
@@ -430,14 +433,13 @@ enc_structure encHMQVChallengeInput (F : PrimeOrderGroupFamily) : HMQVChallengeI
   groupParameters : F.encDesc,
   point : (F.encode groupParameters) using (F.encode_injective groupParameters)
 
-/-- Polynomial-time nonvanishing per-group scalar challenge map `c`: given an
-`HMQVChallengeInput F` encoded via `encHMQVChallengeInput F`, `(c d P).val` is computable in
-binary via `encNat`, and `c d P ≠ 0` on every non-identity group element `P ≠ 0`. -/
-@[expose] def IsPolyTimeChallenge (F : PrimeOrderGroupFamily)
+/-- Polynomial-time computability of a per-group scalar challenge map `c`: given an
+`HMQVChallengeInput F` encoded via `encHMQVChallengeInput F`, the scalar `(c d P).val` is
+computable in binary via `encNat`. -/
+abbrev IsPolyTimeChallenge (F : PrimeOrderGroupFamily)
     (c : (d : F.Desc) → F.Carrier d → ZMod (F.order d)) : Prop :=
   ComputableInPolyTime (fun x : HMQVChallengeInput F => (c x.groupParameters x.point).val)
-    (encHMQVChallengeInput F) encNat ∧
-    ∀ (d : F.Desc) (P : F.Carrier d), P ≠ 0 → c d P ≠ 0
+    (encHMQVChallengeInput F) encNat
 
 /-- Validated DDH reduction from a passive eavesdropper on `HMQVTranscript`: samples nonzero static
 exponents `(a, b)` via `F.sampleNonzeroExp` and applies `validatedKey` to the shifted candidate
@@ -483,11 +485,11 @@ private theorem computableInPolyTime_hmqvDDHShift (F : PrimeOrderGroupFamily) {I
             hmqvDDHShift (F.generator p.ddh.groupParameters) (H p.ddh.groupParameters)
               idA idB p.alpha p.beta p.ddh.leftPublic p.ddh.rightPublic))
       (encHMQVShiftIn F) encBits := by
-  have _ := hHB.1.comp (by realize_ppt :
+  have _ := hHB.comp (by realize_ppt :
     ComputableInPolyTime (fun p : HMQVShiftIn F =>
       (⟨p.ddh.groupParameters, p.ddh.leftPublic⟩ : HMQVChallengeInput F))
       (encHMQVShiftIn F) (encHMQVChallengeInput F))
-  have _ := hHA.1.comp (by realize_ppt :
+  have _ := hHA.comp (by realize_ppt :
     ComputableInPolyTime (fun p : HMQVShiftIn F =>
       (⟨p.ddh.groupParameters, p.ddh.rightPublic⟩ : HMQVChallengeInput F))
       (encHMQVShiftIn F) (encHMQVChallengeInput F))
@@ -562,10 +564,10 @@ private theorem computableInPolyTime_hmqvValidatedKey (F : PrimeOrderGroupFamily
         hmqvDDHShift (F.generator p.ddh.groupParameters) (H p.ddh.groupParameters)
           idA idB p.alpha p.beta p.ddh.leftPublic p.ddh.rightPublic))
     (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt) (by realize_ppt)
-    (hHB.1.comp (by realize_ppt : ComputableInPolyTime
+    (hHB.comp (by realize_ppt : ComputableInPolyTime
       (fun p : HMQVShiftIn F => (⟨p.ddh.groupParameters, p.ddh.leftPublic⟩ : HMQVChallengeInput F))
       (encHMQVShiftIn F) (encHMQVChallengeInput F)))
-    (hHA.1.comp (by realize_ppt : ComputableInPolyTime
+    (hHA.comp (by realize_ppt : ComputableInPolyTime
       (fun p : HMQVShiftIn F => (⟨p.ddh.groupParameters, p.ddh.rightPublic⟩ : HMQVChallengeInput F))
       (encHMQVShiftIn F) (encHMQVChallengeInput F)))
     (computableInPolyTime_hmqvDDHShift F H idA idB hHB hHA)).of_enc_eq fun p => ?_
@@ -843,22 +845,23 @@ theorem advantage_eavGame_hmqvKeyExchangeProb_le (F : PrimeOrderGroupFamily) {Id
           ((b : ZMod (F.order d)) • g) (y • g) w⟩)).symm
   game_trans using [hreal, hmidReal, le_rfl, hmidRand, hideal]
 
-/-- Under DDH and efficient nonvanishing challenge maps `H`, `hmqvKeyExchangeProb` is passively
-secure against uniform strict PPT eavesdroppers relative to the uniform non-identity ideal key
-`hmqvIdealKey`. -/
+/-- Under DDH and efficient challenge maps `H` that are nonvanishing on non-identity elements of
+supported setup groups, `hmqvKeyExchangeProb` is passively secure against uniform strict PPT
+eavesdroppers relative to the uniform non-identity ideal key `hmqvIdealKey`. -/
 theorem hmqvKeyExchangeProb_eavSecure (F : PrimeOrderGroupFamily) {Id : Type*}
     (H : (d : F.Desc) → F.Carrier d → Id → ZMod (F.order d)) (idA idB : Id)
     (setup : ℕ → PMF F.Desc) (hDDH : F.DDH setup)
     (hHB : IsPolyTimeChallenge F (fun d P => H d P idB))
-    (hHA : IsPolyTimeChallenge F (fun d P => H d P idA)) :
+    (hHA : IsPolyTimeChallenge F (fun d P => H d P idA))
+    (hHBNe : ∀ n, ∀ d ∈ (setup n).support, ∀ P : F.Carrier d, P ≠ 0 → H d P idB ≠ 0)
+    (hHANe : ∀ n, ∀ d ∈ (setup n).support, ∀ P : F.Carrier d, P ≠ 0 → H d P idA ≠ 0) :
     (hmqvKeyExchangeProb F H idA idB setup).EavSecureForTarget (encHMQVTranscript F) (encHMQVKey F)
       fun _ => hmqvIdealKey F := by
   intro adversary hA
   have hddh := hDDH _ (isPPT_hmqvEavToDDH F H idA idB hHB hHA hA)
   have hord := hDDH.negligible_expected_inv_order
   negligible using fun n =>
-    advantage_eavGame_hmqvKeyExchangeProb_le F H idA idB setup adversary n
-      (fun d _ P hP => hHB.2 d P hP) (fun d _ P hP => hHA.2 d P hP)
+    advantage_eavGame_hmqvKeyExchangeProb_le F H idA idB setup adversary n (hHBNe n) (hHANe n)
 
 end PassiveKeyExchange
 

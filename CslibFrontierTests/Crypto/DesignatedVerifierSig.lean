@@ -1907,7 +1907,7 @@ example :
 
 /-- Positive and negative end-to-end regressions on `schnorrGroups` at
 `DesignatedVerifierSig.schnorrDesc23` (`p = 23, q = 11, g = 2`):
-1. `H ≡ 1` satisfies `IsPolyTimeChallenge`, whereas `H ≡ 0` fails `IsPolyTimeChallenge`;
+1. both `H ≡ 1` and `H ≡ 0` satisfy pure `IsPolyTimeChallenge`;
 2. every honest `hmqvExecutionProb` outcome has non-identity shares, matching keys, and never
    outputs `some 0`, while `hmqvExecutionProb` accepts non-vacuously with `some σ` (`σ ≠ 0`);
 3. `initiatorKey` rejects identity own/peer keys, zero challenges, and Krawczyk's non-identity
@@ -1920,7 +1920,7 @@ example :
     let H0 : (d : schnorrGroups.Desc) → schnorrGroups.Carrier d → Bool →
         ZMod (schnorrGroups.order d) := fun _ _ _ => 0
     IsPolyTimeChallenge schnorrGroups (fun d P => H1 d P true) ∧
-    ¬ IsPolyTimeChallenge schnorrGroups (fun d P => H0 d P true) ∧
+    IsPolyTimeChallenge schnorrGroups (fun d P => H0 d P true) ∧
     (∀ out ∈ (ProbComp.eval (hmqvExecutionProb schnorrGroups H1 false true 4 d23)).support,
       out.transcript.aliceStatic ≠ 0 ∧ out.transcript.bobStatic ≠ 0 ∧
       out.transcript.aliceEphemeral ≠ 0 ∧ out.transcript.bobEphemeral ≠ 0 ∧
@@ -1940,15 +1940,13 @@ example :
   intro d23 g H1 H0
   have hg : g ≠ 0 := schnorrGroups.generator_ne_zero d23
   have h1PT : IsPolyTimeChallenge schnorrGroups (fun d P => H1 d P true) := by
-    refine ⟨(ComputableInPolyTime.const (encOut := encNat) 1).of_enc_eq fun x => ?_,
-      fun d _ _ => ?_⟩
-    · have : Fact (schnorrGroups.order x.groupParameters).Prime :=
-        ⟨schnorrGroups.prime_order x.groupParameters⟩
-      exact congrArg encNat (ZMod.val_one (schnorrGroups.order x.groupParameters))
-    · have : Fact (schnorrGroups.order d).Prime := ⟨schnorrGroups.prime_order d⟩
-      exact one_ne_zero
-  have h0NotPT : ¬ IsPolyTimeChallenge schnorrGroups (fun d P => H0 d P true) :=
-    fun h => h.2 d23 g hg rfl
+    refine (ComputableInPolyTime.const (encOut := encNat) 1).of_enc_eq fun x => ?_
+    have : Fact (schnorrGroups.order x.groupParameters).Prime :=
+      ⟨schnorrGroups.prime_order x.groupParameters⟩
+    exact congrArg encNat (ZMod.val_one (schnorrGroups.order x.groupParameters))
+  have h0PT : IsPolyTimeChallenge schnorrGroups (fun d P => H0 d P true) :=
+    (ComputableInPolyTime.const (encOut := encNat) 0).of_enc_eq fun _ =>
+      congrArg encNat ZMod.val_zero
   have h1Ne23 : (1 : ZMod (schnorrGroups.order d23)) ≠ 0 := by
     change (1 : ZMod 11) ≠ 0
     decide
@@ -1963,7 +1961,7 @@ example :
   have hrogue0 : g + H1 d23 g false • ((-1 : ZMod (schnorrGroups.order d23)) • g) = 0 := by
     dsimp only [H1]
     rw [one_smul, neg_one_smul, add_neg_cancel]
-  refine ⟨h1PT, h0NotPT, fun _ h =>
+  refine ⟨h1PT, h0PT, fun _ h =>
     hmqvExecutionProb_support_valid schnorrGroups H1 false true 4 d23 h, hnonvac,
     hnegG, hg, fun a x => ?_⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -1974,10 +1972,14 @@ example :
   · simp only [initiatorKey, validatedKey, H0, true_or, or_true, ↓reduceIte]
   · simp only [initiatorKey, validatedKey, hrogue0, smul_zero, or_true, ↓reduceIte]
 
-/-- Hypothesis-sharpness falsification witness for `advantage_eavGame_hmqvKeyExchangeProb_le`:
-dropping `hHB` (`H ≡ 0` on `DesignatedVerifierSig.schnorrDesc23` at `n = 4`) makes `realGame`
-always output `none`, `idealGame` always output `some _`, and `ddhRealGame = ddhRandomGame`, so
-`fun _ v => pure v.key.isSome` achieves advantage `1 > 0 + 5 / 11 + 4 / 2 ^ 4 = 31 / 44`. -/
+/-- Hypothesis-sharpness falsification and PPT witness for `isPPT_hmqvEavToDDH`,
+`advantage_eavGame_hmqvKeyExchangeProb_le`, and `hmqvKeyExchangeProb_eavSecure`:
+`H ≡ 0` satisfies `IsPolyTimeChallenge` and `isPPT_hmqvEavToDDH` certifies
+`(hmqvEavToDDH schnorrGroups H0 false true adv).IsPPT` without any nonvanishing premise, while
+dropping the support-scoped nonvanishing premise on `DesignatedVerifierSig.schnorrDesc23` at
+`n = 4` makes `realGame` always output `none`, `idealGame` always output `some _`, and
+`ddhRealGame = ddhRandomGame`, so `fun _ v => pure v.key.isSome` achieves advantage
+`1 > 0 + 5 / 11 + 4 / 2 ^ 4 = 31 / 44`. -/
 example :
     let d23 := DesignatedVerifierSig.schnorrDesc23
     let setup : ℕ → PMF schnorrGroups.Desc := fun _ => PMF.pure d23
@@ -1985,6 +1987,7 @@ example :
         ZMod (schnorrGroups.order d) := fun _ _ _ => 0
     let adv : KeyExchange.Eavesdropper (HMQVTranscript schnorrGroups) (HMQVKey schnorrGroups) :=
       fun _ v => pure v.key.isSome
+    (hmqvEavToDDH schnorrGroups H0 false true adv).IsPPT ∧
     Game.advantage
       (schnorrGroups.ddhRealGame setup (hmqvEavToDDH schnorrGroups H0 false true adv) 4)
       (schnorrGroups.ddhRandomGame setup (hmqvEavToDDH schnorrGroups H0 false true adv) 4) +
@@ -1995,6 +1998,22 @@ example :
       ((hmqvKeyExchangeProb schnorrGroups H0 false true setup).idealGame
         (fun _ => hmqvIdealKey schnorrGroups) adv 4) := by
   intro d23 setup H0 adv
+  have hadv : adv.IsPPT (encHMQVTranscript schnorrGroups) (encHMQVKey schnorrGroups) := by
+    have hkey : ComputableInPolyTime
+        (fun input : ℕ × KeyExchange.View (HMQVTranscript schnorrGroups) (HMQVKey schnorrGroups) =>
+          input.2.key.isSome)
+        (KeyExchange.encEavInput (encHMQVTranscript schnorrGroups) (encHMQVKey schnorrGroups))
+        encBool :=
+      (((by realize_ppt :
+          ComputableInPolyTime (fun w : List Bool => !decide (w = [])) encBits encBool).comp
+        (KeyExchange.encView_key_polyTime (encHMQVTranscript schnorrGroups)
+          (encHMQVKey schnorrGroups) (.snd encUnary _))).of_enc_eq fun input => by
+        dsimp only [Function.comp_apply]
+        cases input.2.key <;> simp)
+    exact hkey.isPPTOn
+  have h0PT : ∀ b, IsPolyTimeChallenge schnorrGroups (fun d P => H0 d P b) := fun _ =>
+    (ComputableInPolyTime.const (encOut := encNat) 0).of_enc_eq fun _ =>
+      congrArg encNat ZMod.val_zero
   have hreal : (hmqvKeyExchangeProb schnorrGroups H0 false true setup).realGame adv 4 =
       PMF.pure false := by
     simp only [KeyExchange.realGame, Game.withSetup, KeyExchange.realView, hmqvKeyExchangeProb,
@@ -2018,11 +2037,46 @@ example :
     rw [tsum_eq_single d23 fun d hd => by simp [setup, PMF.pure_apply, hd]]
     simp only [setup, PMF.pure_apply, ↓reduceIte, one_mul, ENNReal.toNNReal_inv]
     rfl
+  refine ⟨isPPT_hmqvEavToDDH schnorrGroups H0 false true (h0PT true) (h0PT false) hadv, ?_⟩
   rw [hreal, hideal, hddhR, hddhI, Game.advantage_self, hord, ← NNReal.coe_lt_coe,
     Game.coe_advantage]
   simp only [Game.coe_succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one]
   push_cast
   norm_num
+
+/-- Support-scoped nonvanishing witness for `hmqvKeyExchangeProb_eavSecure`: a challenge map
+`Hnot11` that vanishes on `DesignatedVerifierSig.schnorrDesc23` (`order = 11`) still satisfies
+`IsPolyTimeChallenge` and discharges `hmqvKeyExchangeProb_eavSecure` for every `DDH` setup
+supported on groups of order `≠ 11`. -/
+example :
+    let Hnot11 : (d : schnorrGroups.Desc) → schnorrGroups.Carrier d → Bool →
+        ZMod (schnorrGroups.order d) :=
+      fun d _ _ => if schnorrGroups.order d = 11 then 0 else 1
+    (∃ d : schnorrGroups.Desc, ∃ P : schnorrGroups.Carrier d, P ≠ 0 ∧ Hnot11 d P true = 0) ∧
+    (∀ (setup : ℕ → PMF schnorrGroups.Desc), schnorrGroups.DDH setup →
+      (∀ n, ∀ d ∈ (setup n).support, schnorrGroups.order d ≠ 11) →
+      (hmqvKeyExchangeProb schnorrGroups Hnot11 false true setup).EavSecureForTarget
+        (encHMQVTranscript schnorrGroups) (encHMQVKey schnorrGroups)
+        fun _ => hmqvIdealKey schnorrGroups) := by
+  intro Hnot11
+  have hPT : ∀ b, IsPolyTimeChallenge schnorrGroups (fun d P => Hnot11 d P b) := fun b => by
+    refine (by realize_ppt : ComputableInPolyTime
+      (fun x : HMQVChallengeInput schnorrGroups =>
+        if decide (schnorrGroups.order x.groupParameters = 11) then 0 else 1)
+      (encHMQVChallengeInput schnorrGroups) encNat).of_enc_eq fun x => ?_
+    have : Fact (schnorrGroups.order x.groupParameters).Prime :=
+      ⟨schnorrGroups.prime_order x.groupParameters⟩
+    refine congrArg encNat ?_
+    dsimp only [Hnot11]
+    simp only [decide_eq_true_eq]
+    split_ifs <;> simp [ZMod.val_one]
+  refine ⟨⟨DesignatedVerifierSig.schnorrDesc23,
+      schnorrGroups.generator DesignatedVerifierSig.schnorrDesc23,
+      schnorrGroups.generator_ne_zero _, rfl⟩,
+    fun setup hDDH hsupp => hmqvKeyExchangeProb_eavSecure schnorrGroups Hnot11 false true setup
+      hDDH (hPT true) (hPT false) (fun n d hd _ _ => ?_) (fun n d hd _ _ => ?_)⟩ <;>
+  · have : Fact (schnorrGroups.order d).Prime := ⟨schnorrGroups.prime_order d⟩
+    simp [Hnot11, hsupp n d hd]
 
 end CslibFrontierTests.Crypto.HMQV
 
