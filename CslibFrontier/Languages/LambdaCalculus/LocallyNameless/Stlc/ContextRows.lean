@@ -85,15 +85,6 @@ private theorem intern (Δ : List (Ty (Base ⊕ F))) :
     let a : Fin atoms.length := ⟨i.val, before⟩
     exact ⟨a, rfl, Sum.inl.inj (Ty.base.inj ((value a).symm.trans h))⟩
 
-private theorem split_rows (c l : ℕ) :
-    let first := (List.finRange c).map (Fin.castLEEmb (Nat.le_add_right c l))
-    let last := List.ofFn (Fin.natAdd c : Fin l → Fin (c + l))
-    (last ++ first).Perm (List.finRange (c + l)) := by
-  rw [← List.ofFn_id (c + l), List.ofFn_add]
-  dsimp only [id_eq]
-  rw [List.ofFn_eq_map (f := fun i : Fin c => i.castLE (Nat.le_add_right c l))]
-  exact List.perm_append_comm
-
 /-- Any well-scoped fragment with enclosing stack `Δ` has a resolved layout
 with at most one row per syntax occurrence and unshared type node. The
 construction works even for an empty stack or an untypable source. -/
@@ -115,7 +106,8 @@ theorem exists_layout [DecidableEq Var] (Δ : List (Ty (Base ⊕ F))) (free : t.
   let n := c + l
   let row : Fin c ↪ Fin n := Fin.castLEEmb (Nat.le_add_right c l)
   let places := List.ofFn (Fin.natAdd c : Fin l → Fin n)
-  have partition : (places ++ (List.finRange c).map row).Perm (List.finRange n) := split_rows c l
+  have partition : (places ++ (List.finRange c).map row).Perm (List.finRange n) :=
+    ResolvedLayout.split_rows c l
   obtain ⟨unique, _, separate⟩ := List.nodup_append'.mp
     (partition.nodup_iff.mpr (List.nodup_finRange _))
   have sub (i : Fin c) : pool.get i ∈ Δ.flatMap Ty.subtrees :=
@@ -143,8 +135,8 @@ theorem exists_layout [DecidableEq Var] (Δ : List (Ty (Base ⊕ F))) (free : t.
     have length := congrArg List.length stack
     rw [List.length_map] at length ⊢
     rwa [length]
-  obtain ⟨rows, root, source, preorder, other⟩ :=
-    ResolvedLayout.realize free indices places unique (List.length_ofFn) initial
+  obtain ⟨rows, root, source, _, preorder, other⟩ :=
+    ResolvedLayout.resolve_spec free indices places unique (List.length_ofFn) initial
   have stored (i) : rows (row i) = data i :=
     (other _ (List.disjoint_right.mp separate
       (List.mem_map.mpr ⟨i, List.mem_finRange _, rfl⟩))).trans (row.injective.extend_apply _ _ i)

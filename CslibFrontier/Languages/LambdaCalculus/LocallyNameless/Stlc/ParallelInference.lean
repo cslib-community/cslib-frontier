@@ -95,6 +95,11 @@ abbrev InferenceResult (layout : InferenceLayout n M) (Base : Type*)
 @[expose] def InferenceLayout.Accepts (layout : InferenceLayout n M) (memory : Memory M w) : Prop :=
   (memory layout.finish.peel.flagRoot).val = 0
 
+instance (layout : InferenceLayout n M) (memory : Memory M w) :
+    Decidable (layout.Accepts memory) := by
+  unfold InferenceLayout.Accepts
+  infer_instance
+
 /-- On acceptance, a type over any carrier of unknowns is a typing of
 the input precisely when it is an instance of the principal type. -/
 theorem InferenceResult.principal {layout : InferenceLayout n M}
