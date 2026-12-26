@@ -325,6 +325,23 @@ theorem bilateral_spider_and_refutation :
   exact ⟨hc, hps, hps.diam_le_two_mul_sqrt_add_one (by norm_num) hc,
     exists_isPairwiseStable_poa_gt_of_alpha_lt_sqrt_card 10⟩
 
+/-- **Concrete quantitative spider evaluation at `L = 6` (Exercise 19.8)**: with `m = 1944`
+legs of length `6` (`|V| = 11665`) and `α = 108 < √11665`, `spiderGraph 1944 6` is a pairwise
+stable tree whose bilateral social cost strictly exceeds `2` times the optimal star cost. -/
+theorem bilateral_spider_L6_poa_gt_two :
+    (1 : ℝ) ≤ 108 ∧
+      (108 : ℝ) < Real.sqrt (Fintype.card (Option (Fin 1944 × Fin 6))) ∧
+      (spiderGraph 1944 6).IsTree ∧
+      IsPairwiseStable (108 : ℝ) (spiderGraph 1944 6) ∧
+      (2 : ℝ) * BilateralLocalConnection.socialCost (108 : ℝ)
+        (starGraph (none : Option (Fin 1944 × Fin 6))) <
+        BilateralLocalConnection.socialCost (108 : ℝ) (spiderGraph 1944 6) := by
+  have h := spiderGraph_isPairwiseStable_poa_gt_div_three (L := 6) (by omega)
+  have hα : 3 * ((6 : ℕ) : ℝ) ^ 2 = (108 : ℝ) := by norm_num
+  have hrat : ((6 : ℕ) : ℝ) / 3 = (2 : ℝ) := by norm_num
+  rw [hα, hrat] at h
+  exact h
+
 end CslibFrontierTests.GameTheory.LocalConnectionBilateral
 
 /-!
