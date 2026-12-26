@@ -7,9 +7,11 @@ Authors: Christian Reitwiessner
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Languages.Code.ChannelsDeletion
+public import CslibFrontier.Computability.Languages.Code.ChannelsZeta
 import CslibFrontier.Computability.Languages.Code.ChannelsDeletionPChannel
 import CslibFrontier.Foundations.Data.OmegaSequence.Flatten
+import Mathlib.Order.Int.LeastGreatest
+import Mathlib.Tactic.Ring
 
 /-!
 # The remaining claims of Example 4.1 for the deletion channel `δ(1, l)`
@@ -39,8 +41,17 @@ example that ChannelsDeletion leaves open.
   output on both `(0011)(010111)^ω` and `(010111)^ω`; `Channel.isOmegaCode_example414`: `K` is
   an ω-code.
 
-The claim of Example 4.1(3) that `K` is even `(γ, ζ)`-correcting is not formalized: the channel
-model here has no bi-infinite messages.
+* `ZetaChannel.isZetaCorrecting_deletion_example413`: Example 4.1(3): `K = {0001, 01011}` is
+  even `(δ(1, 5), ζ)`-correcting, for the channel `δ(1, 5)` on bi-infinite words of module
+  ChannelsZeta; `isZetaCode_example413`: `K` is a ζ-code. The source says only that "extending
+  these considerations one can show" the claim; the proof here is original. Two decompositions of
+  a common bi-infinite output into the outputs of codewords are compared. A common cut point
+  propagates to the right (as in the ω case) and, by a second finite check, to the left, so the
+  two codeword sequences agree up to a shift. Without a common cut point, neither sequence
+  contains `0001`: a finite search shows that next to an output of `0001` and the codeword before
+  it every decomposition has a cut point at the start of one of the two codewords or at the end of
+  the second one. So both messages are `(01011)^ζ`. Taking no deletions, the same argument shows
+  that `K` is a ζ-code.
 
 ## References
 
@@ -323,6 +334,524 @@ theorem isOmegaCorrecting_deletion_example413 :
     rw [eq_of_isDeletion (cw := cw413) (by decide) (by decide) step413
       (fun k => mem_example413.mp (h₁ k)) (fun k => mem_example413.mp (h₂ k)) hD₁ hD₂ hdel₁
       hdel₂]
+
+end Channel
+
+section
+
+open Channel
+
+/-! ### Example 4.1(3) for bi-infinite messages -/
+
+/-- A function on `ℤ` that increases at every step brackets every integer. -/
+private theorem exists_bracket {f : ℤ → ℤ} (hf : ∀ p, f p < f (p + 1)) (x : ℤ) :
+    ∃ b, f b ≤ x ∧ x < f (b + 1) := by
+  have key : ∀ n : ℕ, ∀ a, f a + n ≤ f (a + n) := by
+    intro n
+    induction n with
+    | zero => simp
+    | succ n ih =>
+      intro a
+      have := hf (a + n)
+      have := ih a
+      push_cast
+      rw [show a + ((n : ℤ) + 1) = a + n + 1 by ring]
+      omega
+  obtain ⟨b, hb, hmax⟩ := Int.exists_greatest_of_bdd (P := fun b => f b ≤ x)
+    ⟨max 0 (x - f 0), fun z hz => by
+      by_contra h
+      have := key z.toNat 0
+      simp only [zero_add] at this
+      rw [Int.toNat_of_nonneg (by omega)] at this
+      omega⟩
+    ⟨-((f 0 - x).toNat : ℤ), by
+      have := key (f 0 - x).toNat (-((f 0 - x).toNat : ℤ))
+      rw [neg_add_cancel] at this
+      omega⟩
+  exact ⟨b, hb, not_le.mp fun h => by have := hmax _ h; omega⟩
+
+/-- Two brackets of the same integer by a strictly increasing function coincide. -/
+private theorem bracket_unique {g : ℤ → ℤ} (hg : StrictMono g) {x a b : ℤ}
+    (ha : g (a - 1) < x ∧ x ≤ g a) (hb : g (b - 1) < x ∧ x ≤ g b) : a = b := by
+  by_contra hne
+  rcases lt_or_gt_of_ne hne with h | h
+  · have := hg.monotone (show a ≤ b - 1 by omega); omega
+  · have := hg.monotone (show b ≤ a - 1 by omega); omega
+
+/-- Partial sums on `ℤ`: `s 0 = 0` and `s (p + 1) = s p + f p`. -/
+private theorem exists_partialSum (f : ℤ → ℤ) :
+    ∃ s : ℤ → ℤ, s 0 = 0 ∧ ∀ p, s (p + 1) = s p + f p := by
+  refine ⟨fun p => if 0 ≤ p then ∑ k ∈ Finset.range p.toNat, f k
+    else -∑ k ∈ Finset.range (-p).toNat, f (-(k + 1 : ℕ)), by simp, fun p => ?_⟩
+  dsimp only
+  rcases le_or_gt 0 p with hp | hp
+  · have hp' : 0 ≤ p + 1 := by omega
+    simp only [hp, hp', ite_true]
+    rw [ show (p + 1).toNat = p.toNat + 1 by omega,
+      Finset.sum_range_succ, Int.toNat_of_nonneg hp]
+  · have hp' : ¬0 ≤ p := by omega
+    simp only [hp', ite_false]
+    by_cases h : p + 1 = 0
+    · obtain rfl : p = -1 := by omega
+      simp
+    · have hp'' : ¬0 ≤ p + 1 := by omega
+      simp only [hp'', ite_false]
+      rw [show (-p).toNat = (-(p + 1)).toNat + 1 by omega,
+        Finset.sum_range_succ, show (((-(p + 1)).toNat + 1 : ℕ) : ℤ) = -p by omega, neg_neg]
+      omega
+
+/-- The start positions `s p` of the words `φ p` in the concatenation `[φ]`. -/
+private theorem exists_blockStart [Inhabited α] {φ : ℤ → List α} (hφ : ∀ i, φ i ≠ []) :
+    ∃ s : ℤ → ℤ, (∀ p, s (p + 1) = s p + (φ p).length) ∧
+      ∀ p (n : ℕ) (h : n < (φ p).length), zetaFlatten φ (s p + n) = (φ p)[n] := by
+  obtain ⟨s, h0, hs⟩ := exists_partialSum fun p => (φ p).length
+  have key : ∀ p m, zetaFlatten (fun i => φ (p + i)) m = zetaFlatten φ (s p + m) := by
+    intro p
+    induction p using Int.induction_on with
+    | zero => simp [h0]
+    | succ p ih =>
+      intro m
+      have := zetaFlatten_one_add (φ := fun i => φ (p + i)) (fun i => hφ _) m
+      simp only [add_zero] at this
+      rw [show (fun i => φ (p + 1 + i)) = fun i => φ (p + (1 + i)) from
+        funext fun i => by rw [add_assoc], this, ih, hs, add_assoc]
+    | pred p ih =>
+      intro m
+      have := zetaFlatten_one_add (φ := fun i => φ (-(p : ℤ) - 1 + i)) (fun i => hφ _)
+        (m - (φ (-(p : ℤ) - 1)).length)
+      simp only [add_zero] at this
+      rw [show (fun i => φ (-(p : ℤ) - 1 + (1 + i))) = fun i => φ (-(p : ℤ) + i) from
+        funext fun i => by congr 1; omega, ih, add_sub_cancel] at this
+      rw [← this, show -(p : ℤ) = -(p : ℤ) - 1 + 1 by ring, hs]
+      congr 1
+      simp only [add_sub_cancel_right]
+      omega
+  refine ⟨s, hs, fun p n hn => ?_⟩
+  rw [← key, zetaFlatten_natCast (fun i => hφ _) (by simpa using hn)]
+  simp
+
+/-! ### Bi-infinite outputs, codeword by codeword -/
+
+/-- A decomposition of a bi-infinite word `z` into the outputs of the codewords `cw (φ i)`,
+each with at most one deleted letter: the output of `cw (φ i)` starts at position `o i`. -/
+private structure BlockParse (cw : Bool → List Bool) (l : ℕ) (φ : ℤ → Bool) (z : ℤ → Bool) where
+  /-- The deleted position of the `i`-th codeword, if any. -/
+  t : ℤ → Option (Fin l)
+  /-- The position of the output of the `i`-th codeword. -/
+  o : ℤ → ℤ
+  valid : ∀ i, delValid cw (φ i) (t i)
+  gap : ∀ i, delGap cw l (φ i) (t i) (t (i + 1))
+  o_succ : ∀ i, o (i + 1) = o i + (delBlock cw (φ i) (t i)).length
+  out : ∀ i (j : ℕ) (h : j < (delBlock cw (φ i) (t i)).length),
+    z (o i + j) = (delBlock cw (φ i) (t i))[j]
+
+/-- Reading a bi-infinite deletion from the input position `x` on, where `o` is the first output
+position that comes from `x` or later, gives a deletion from a right-infinite word. -/
+private theorem exists_suffix_of_bracket {D : Set ℤ} {g : ℤ → ℤ} (hg : StrictMono g)
+    (hr : Set.range g = Dᶜ) {x o : ℤ} (ho : g (o - 1) < x ∧ x ≤ g o) :
+    ∃ g' : ℕ → ℕ, StrictMono g' ∧ Set.range g' = {j : ℕ | x + j ∈ D}ᶜ ∧
+      ∀ n, (g' n : ℤ) = g (o + n) - x := by
+  have hge : ∀ n : ℕ, x ≤ g (o + n) := fun n => ho.2.trans (hg.monotone (by omega))
+  refine ⟨fun n => (g (o + n) - x).toNat, fun a b hab => ?_, ?_,
+    fun n => by have := hge n; dsimp only; omega⟩
+  · dsimp only
+    have := hg (show o + a < o + b by omega)
+    have := hge a
+    have := hge b
+    omega
+  · ext j
+    simp only [Set.mem_range, Set.mem_compl_iff, Set.mem_ofPred_eq]
+    rw [← Set.mem_compl_iff, ← hr]
+    constructor
+    · rintro ⟨n, rfl⟩
+      exact ⟨o + n, by have := hge n; omega⟩
+    · rintro ⟨k, hk⟩
+      have hko : o ≤ k := by
+        by_contra h
+        have := hg.monotone (show k ≤ o - 1 by omega)
+        have := ho.1
+        omega
+      exact ⟨(k - o).toNat, by rw [Int.toNat_of_nonneg (by omega), add_sub_cancel, hk]; omega⟩
+
+/-- Under `δ(1, l)`, a word `w` of length at most `l` at the input positions from `x` on loses at
+most one letter, and what remains is the output between the first output positions `o` and `o'`
+that come from `x` or later and from `x + |w|` or later. -/
+private theorem exists_blockOutput {l : ℕ} {D : Set ℤ}
+    (hD : ∀ c : ℤ, IsWindowed 1 l {j : ℕ | c + j ∈ D}) {g : ℤ → ℤ} (hg : StrictMono g)
+    (hr : Set.range g = Dᶜ) {u z : ℤ → Bool} (hz : ∀ k, z k = u (g k)) {w : List Bool}
+    (hw : w.length ≤ l) {x o o' : ℤ} (hu : ∀ (n : ℕ) (h : n < w.length), u (x + n) = w[n])
+    (ho : g (o - 1) < x ∧ x ≤ g o) (ho' : g (o' - 1) < x + w.length ∧ x + w.length ≤ g o') :
+    ∃ t : Option (Fin l), (t.all fun i => i.val < w.length) ∧
+      (∀ i : Fin l, t = some i → x + (i : ℕ) ∈ D) ∧ o' = o + (eraseIdxOpt w t).length ∧
+      ∀ (j : ℕ) (h : j < (eraseIdxOpt w t).length), z (o + j) = (eraseIdxOpt w t)[j] := by
+  obtain ⟨g', hmono, hrange, hg'e⟩ := exists_suffix_of_bracket hg hr ho
+  obtain ⟨k, hk, hkg⟩ := eraseFrom_take_eq_take_of_strictMono
+    (s := ⟨fun n => u (x + n)⟩) (s' := ⟨fun n => z (o + n)⟩) hmono hrange (fun n => by
+      change z (o + (n : ℤ)) = u (x + ((g' n : ℕ) : ℤ))
+      rw [hz, hg'e]; ring_nf) w.length
+  have htake : ωSequence.take w.length (⟨fun n => u (x + n)⟩ : ωSequence Bool) = w := by
+    refine List.ext_getElem (by simp) fun n h₁ h₂ => ?_
+    have := ωSequence.getElem?_take (s := (⟨fun n => u (x + n)⟩ : ωSequence Bool)) h₂
+    rw [List.getElem?_eq_getElem h₁] at this
+    rw [Option.some_inj.mp this]
+    exact hu n h₂
+  rw [htake] at hk
+  obtain ⟨t, hv, het, htD⟩ := exists_eraseFrom_eq_eraseIdxOpt (hD x) 0 hw
+  rw [het] at hk
+  have hlen : (eraseIdxOpt w t).length = k := by simpa using congrArg List.length hk
+  refine ⟨t, hv, fun i hi => by simpa using htD i hi, ?_, fun j hj => ?_⟩
+  · rw [hlen]
+    refine bracket_unique hg ho' ⟨?_, ?_⟩
+    · rcases Nat.eq_zero_or_pos k with h0 | h0
+      · subst h0
+        have := ho.1
+        simp only [Nat.cast_zero, add_zero]
+        omega
+      · have := (hkg (k - 1)).mpr (by omega)
+        have := hg'e (k - 1)
+        rw [show o + (k : ℤ) - 1 = o + ((k - 1 : ℕ) : ℤ) by omega]
+        omega
+    · have := (hkg k).not.mpr (lt_irrefl k)
+      have := hg'e k
+      omega
+  · have := ωSequence.getElem?_take (s := (⟨fun n => z (o + n)⟩ : ωSequence Bool))
+      (show j < k by rw [← hlen]; exact hj)
+    rw [← hk, List.getElem?_eq_getElem hj] at this
+    exact (Option.some_inj.mp this).symm
+
+/-- An output of `δ(1, l)` on a bi-infinite message over the codewords `cw a` of length at most
+`l` decomposes into the outputs of the codewords. -/
+private theorem nonempty_blockParse {l : ℕ} {cw : Bool → List Bool}
+    (hcw : ∀ a, (cw a).length ≤ l) (hpos : ∀ a, cw a ≠ []) {φ : ℤ → Bool} {z : ℤ → Bool}
+    {D : Set ℤ} (hD : ∀ c : ℤ, IsWindowed 1 l {j : ℕ | c + j ∈ D}) {g : ℤ → ℤ}
+    (hg : StrictMono g) (hr : Set.range g = Dᶜ)
+    (hz : ∀ k, z k = zetaFlatten (fun i => cw (φ i)) (g k)) :
+    Nonempty (BlockParse cw l φ z) := by
+  obtain ⟨s, hs, hu⟩ := exists_blockStart (φ := fun i => cw (φ i)) fun i => hpos _
+  have hbr : ∀ x, ∃ o, g (o - 1) < x ∧ x ≤ g o := fun x => by
+    obtain ⟨b, hb, hb'⟩ := exists_bracket (fun p => hg (lt_add_one p)) (x - 1)
+    exact ⟨b + 1, by simpa using (show g b < x by omega), by omega⟩
+  choose o ho using fun p => hbr (s p)
+  have key := fun p => exists_blockOutput hD hg hr hz (hcw (φ p)) (hu p) (ho p)
+    (by rw [← hs]; exact ho (p + 1))
+  choose t hv htD hso hout using key
+  refine ⟨⟨t, o, hv, fun p => ?_, hso, hout⟩⟩
+  refine delGap_of (hD (s p)) (k := 0) (hv p) (fun i hi => by simpa using htD p i hi) fun i hi => ?_
+  have := htD (p + 1) i hi
+  rw [hs] at this
+  change s p + ((0 + (cw (φ p)).length + i : ℕ) : ℤ) ∈ D
+  push_cast
+  convert this using 1
+  ring
+
+/-- Decoding one codeword from the right: the output of a codeword together with the last output
+letter of the previous codeword determines the codeword and the length of its output. -/
+private theorem step413_rev : ∀ (a₁ a₂ b₁ b₂ : Bool) (t₁ t₂ u₁ u₂ : Option (Fin 5)),
+    delValid cw413 a₁ t₁ → delValid cw413 a₂ t₂ → delValid cw413 b₁ u₁ → delValid cw413 b₂ u₂ →
+    delGap cw413 5 b₁ u₁ t₁ → delGap cw413 5 b₂ u₂ t₂ →
+    ((delBlock cw413 a₁ t₁).reverse ++ (delBlock cw413 b₁ u₁).reverse.take 1 <+:
+        (delBlock cw413 a₂ t₂).reverse ++ (delBlock cw413 b₂ u₂).reverse.take 1 ∨
+      (delBlock cw413 a₂ t₂).reverse ++ (delBlock cw413 b₂ u₂).reverse.take 1 <+:
+        (delBlock cw413 a₁ t₁).reverse ++ (delBlock cw413 b₁ u₁).reverse.take 1) →
+    a₁ = a₂ ∧ (delBlock cw413 a₁ t₁).length = (delBlock cw413 a₂ t₂).length := by
+  decide +kernel
+
+private theorem length_delBlock413 : ∀ (a : Bool) (t : Option (Fin 5)),
+    3 ≤ (delBlock cw413 a t).length ∧ (delBlock cw413 a t).length ≤ 5 := by
+  decide
+
+/-- Two lists that agree with the same sequence are comparable for the prefix order. -/
+private theorem prefix_or_prefix_of_getElem {L₁ L₂ : List α} {f : ℕ → α}
+    (h₁ : ∀ j (h : j < L₁.length), L₁[j] = f j) (h₂ : ∀ j (h : j < L₂.length), L₂[j] = f j) :
+    L₁ <+: L₂ ∨ L₂ <+: L₁ := by
+  wlog hle : L₁.length ≤ L₂.length generalizing L₁ L₂
+  · exact (this h₂ h₁ (by omega)).symm
+  refine .inl (List.prefix_iff_eq_take.mpr (List.ext_getElem (by simp; omega) fun j hj hj' => ?_))
+  rw [List.getElem_take, h₁, h₂]
+
+/-- The outputs of two consecutive codewords. -/
+private theorem BlockParse.getElem_append {φ z : ℤ → Bool} (P : BlockParse cw413 5 φ z) (i : ℤ)
+    (j : ℕ)
+    (h : j < (delBlock cw413 (φ i) (P.t i) ++ delBlock cw413 (φ (i + 1)) (P.t (i + 1))).length) :
+    (delBlock cw413 (φ i) (P.t i) ++ delBlock cw413 (φ (i + 1)) (P.t (i + 1)))[j] =
+      z (P.o i + j) := by
+  rw [List.getElem_append]
+  split_ifs with hj
+  · exact (P.out i j hj).symm
+  · rw [← P.out (i + 1) _ (by simp at h; omega), P.o_succ]
+    congr 1
+    omega
+
+private theorem BlockParse.o_lt {φ z : ℤ → Bool} (P : BlockParse cw413 5 φ z) (i : ℤ) :
+    P.o i < P.o (i + 1) := by
+  have := (length_delBlock413 (φ i) (P.t i)).1
+  rw [P.o_succ]
+  omega
+
+variable {φ ψ z : ℤ → Bool}
+
+/-- A common cut point of two decompositions stays a common cut point after the next codeword,
+and the codewords agree. -/
+private theorem BlockParse.fwd (P : BlockParse cw413 5 φ z) (Q : BlockParse cw413 5 ψ z) {a b : ℤ}
+    (h : P.o a = Q.o b) : φ a = ψ b ∧ P.o (a + 1) = Q.o (b + 1) := by
+  have hL : ∀ {χ : ℤ → Bool} (R : BlockParse cw413 5 χ z) (i : ℤ) (j : ℕ)
+      (hj : j < (delBlock cw413 (χ i) (R.t i) ++
+        (delBlock cw413 (χ (i + 1)) (R.t (i + 1))).take 1).length),
+      (delBlock cw413 (χ i) (R.t i) ++ (delBlock cw413 (χ (i + 1)) (R.t (i + 1))).take 1)[j] =
+        z (R.o i + j) := by
+    intro χ R i j hj
+    rw [← R.getElem_append i j (by simp at hj ⊢; omega), List.getElem_append, List.getElem_append]
+    split_ifs <;> simp
+  obtain ⟨hab, hlen⟩ := step413 _ _ _ _ _ _ _ _ (P.valid a) (Q.valid b) (P.gap a) (Q.gap b)
+    (prefix_or_prefix_of_getElem (f := fun j => z (P.o a + j)) (hL P a) (h ▸ hL Q b))
+  refine ⟨hab, ?_⟩
+  rw [P.o_succ, Q.o_succ, h, hlen]
+
+/-- A common cut point of two decompositions is also one before the previous codeword, and the
+previous codewords agree. -/
+private theorem BlockParse.bwd (P : BlockParse cw413 5 φ z) (Q : BlockParse cw413 5 ψ z) {a b : ℤ}
+    (h : P.o (a + 1) = Q.o (b + 1)) : φ a = ψ b ∧ P.o a = Q.o b := by
+  have hL : ∀ {χ : ℤ → Bool} (R : BlockParse cw413 5 χ z) (i : ℤ) (j : ℕ)
+      (hj : j < ((delBlock cw413 (χ i) (R.t i)).reverse ++
+        (delBlock cw413 (χ (i - 1)) (R.t (i - 1))).reverse.take 1).length),
+      ((delBlock cw413 (χ i) (R.t i)).reverse ++
+        (delBlock cw413 (χ (i - 1)) (R.t (i - 1))).reverse.take 1)[j] =
+        z (R.o (i + 1) - 1 - j) := by
+    intro χ R i j hj
+    have h1 := R.o_succ i
+    have h2 := R.o_succ (i - 1)
+    rw [sub_add_cancel] at h2
+    have hl := (length_delBlock413 (χ (i - 1)) (R.t (i - 1))).1
+    rw [List.getElem_append]
+    split_ifs with hj'
+    · simp only [List.length_reverse] at hj'
+      rw [List.getElem_reverse]
+      refine (R.out i _ ?_).symm.trans ?_
+      congr 1
+      push_cast [Nat.sub_sub,
+        Nat.cast_sub (show j + 1 ≤ (delBlock cw413 (χ i) (R.t i)).length by omega)]
+      omega
+    · simp only [List.length_reverse] at hj' hj ⊢
+      have hj2 : j = (delBlock cw413 (χ i) (R.t i)).length := by simp at hj; omega
+      subst hj2
+      rw [List.getElem_take, List.getElem_reverse]
+      refine (R.out (i - 1) _ ?_).symm.trans ?_
+      congr 1
+      simp only [Nat.sub_self, Nat.sub_zero]
+      push_cast [Nat.cast_sub (show 1 ≤ (delBlock cw413 (χ (i - 1)) (R.t (i - 1))).length by omega)]
+      omega
+  have hg : ∀ {χ : ℤ → Bool} (R : BlockParse cw413 5 χ z) (i : ℤ),
+      delGap cw413 5 (χ (i - 1)) (R.t (i - 1)) (R.t i) := fun R i => by
+    simpa using R.gap (i - 1)
+  obtain ⟨hab, hlen⟩ := step413_rev _ _ _ _ _ _ _ _ (P.valid a) (Q.valid b) (P.valid (a - 1))
+    (Q.valid (b - 1)) (hg P a) (hg Q b)
+    (prefix_or_prefix_of_getElem (f := fun j => z (P.o (a + 1) - 1 - j)) (hL P a) (h ▸ hL Q b))
+  refine ⟨hab, ?_⟩
+  have := P.o_succ a
+  have := Q.o_succ b
+  omega
+
+/-- All codewords of `example413` with at most one deleted position. -/
+private def allDel413 : List (Bool × Option (Fin 5)) :=
+  [false, true].flatMap fun a => (none :: (List.finRange 5).map some).map fun t => (a, t)
+
+private theorem mem_allDel413 : ∀ (a : Bool) (t : Option (Fin 5)), (a, t) ∈ allDel413 := by
+  decide
+
+/-- The word `B` placed at position `p` agrees with the partially known word `S`. -/
+private def fits (S : List (Option Bool)) (p : ℕ) (B : List Bool) : Bool :=
+  (List.range B.length).all fun j => (S.getD (p + j) none).all (· == B.getD j false)
+
+/-- Every decomposition into outputs of codewords that has a cut point at `p`, after a codeword
+`prev` (if known), and agrees with `S` has a cut point in `T` before passing the end of `S`. -/
+private def chk (S : List (Option Bool)) (T : List ℕ) :
+    ℕ → ℕ → Option (Bool × Option (Fin 5)) → Bool
+  | 0, p, _ => T.contains p
+  | n + 1, p, prev => T.contains p || (decide (p < S.length) && allDel413.all fun x =>
+      !(delValid cw413 x.1 x.2 && prev.all (fun y => delGap cw413 5 y.1 y.2 x.2) &&
+        fits S p (delBlock cw413 x.1 x.2)) ||
+      chk S T n (p + (delBlock cw413 x.1 x.2).length) (some x))
+
+/-- Near a codeword `0001` (with at most one deleted letter) and the codeword before it, every
+decomposition has a cut point at the start of one of the two codewords or at the end of the
+second one. -/
+private theorem window413 : ∀ (a : Bool) (t tA : Option (Fin 5)), delValid cw413 a t →
+    delValid cw413 false tA → delGap cw413 5 a t tA → ∀ p : Fin 5,
+    chk (List.replicate 4 none ++ (delBlock cw413 a t ++ delBlock cw413 false tA).map some)
+      [4, 4 + (delBlock cw413 a t).length,
+        4 + (delBlock cw413 a t).length + (delBlock cw413 false tA).length] 6 p none = true := by
+  decide +kernel
+
+/-- Soundness of `chk`: a decomposition `Q` with a cut point at `base + p` has a cut point at
+`base + q` for some `q ∈ T`. -/
+private theorem chk_sound {S : List (Option Bool)} {T : List ℕ} (Q : BlockParse cw413 5 ψ z)
+    (base : ℤ) (hS : ∀ j c, S.getD j none = some c → z (base + j) = c) :
+    ∀ (n : ℕ) (b : ℤ) (p : ℕ) (prev : Option (Bool × Option (Fin 5))), Q.o b = base + p →
+      (∀ y, prev = some y → y = (ψ (b - 1), Q.t (b - 1))) → chk S T n p prev = true →
+      ∃ q ∈ T, ∃ b', Q.o b' = base + q := by
+  intro n
+  induction n with
+  | zero =>
+    intro b p prev hb _ h
+    exact ⟨p, by simpa [chk] using h, b, hb⟩
+  | succ n ih =>
+    intro b p prev hb hprev h
+    simp only [chk, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
+    rcases h with h | ⟨-, h⟩
+    · exact ⟨p, by simpa using h, b, hb⟩
+    have hx := h (ψ b, Q.t b) (mem_allDel413 _ _)
+    have hgap : prev.all (fun y => delGap cw413 5 y.1 y.2 (Q.t b)) = true := by
+      rcases prev with _ | y
+      · rfl
+      · obtain rfl := hprev y rfl
+        have := Q.gap (b - 1)
+        rw [sub_add_cancel] at this
+        exact this
+    have hfits : fits S p (delBlock cw413 (ψ b) (Q.t b)) = true := by
+      refine List.all_eq_true.mpr fun j hj => ?_
+      rw [List.mem_range] at hj
+      rcases hc : S.getD (p + j) none with _ | c
+      · rfl
+      · have := hS _ _ hc
+        rw [Nat.cast_add, ← add_assoc, ← hb, Q.out b j hj] at this
+        simp only [Option.all_some, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj,
+          Option.getD_some, ← this, beq_self_eq_true]
+    simp only [Q.valid b, hgap, hfits, Bool.and_self, Bool.not_true, Bool.false_eq_true,
+      false_or] at hx
+    exact ih (b + 1) (p + (delBlock cw413 (ψ b) (Q.t b)).length) (some (ψ b, Q.t b))
+      (by rw [Q.o_succ, hb]; push_cast; ring) (by simp) hx
+
+/-- Near a codeword `0001` of one decomposition, two decompositions of the same word have a
+common cut point. -/
+private theorem BlockParse.exists_cut (P : BlockParse cw413 5 φ z) (Q : BlockParse cw413 5 ψ z)
+    {a : ℤ} (ha : φ a = false) : ∃ a' b, P.o a' = Q.o b := by
+  have hQ : ∀ i, Q.o i < Q.o (i + 1) := Q.o_lt
+  obtain ⟨b, hb₁, hb₂⟩ := exists_bracket hQ (P.o (a - 1))
+  have hl := (length_delBlock413 (ψ b) (Q.t b)).2
+  have hb₃ := Q.o_succ b
+  set base := P.o (a - 1) - 4
+  have h1 := P.o_succ (a - 1)
+  have h2 := P.o_succ a
+  rw [sub_add_cancel] at h1
+  have hgap := P.gap (a - 1)
+  rw [sub_add_cancel] at hgap
+  have hva := P.valid a
+  rw [ha] at hva h2
+  have hS : ∀ (j : ℕ) c, (List.replicate 4 none ++ (delBlock cw413 (φ (a - 1)) (P.t (a - 1)) ++
+      delBlock cw413 false (P.t a)).map some).getD j none = some c → z (base + j) = c := by
+    intro j c hc
+    rw [List.getD_eq_getElem?_getD] at hc
+    rcases lt_or_ge j 4 with hj | hj
+    · rw [List.getElem?_append_left (by simpa using hj)] at hc
+      simp only [List.getElem?_replicate, hj, ↓reduceIte, Option.getD_some, reduceCtorEq] at hc
+    · rw [List.getElem?_append_right (by simpa using hj), List.getElem?_map] at hc
+      simp only [List.length_replicate] at hc
+      rcases hm : (delBlock cw413 (φ (a - 1)) (P.t (a - 1)) ++
+          delBlock cw413 false (P.t a))[j - 4]? with _ | c'
+      · simp [hm] at hc
+      · simp only [hm, Option.map_some, Option.getD_some, Option.some_inj] at hc
+        obtain ⟨hlt, hc'⟩ := List.getElem?_eq_some_iff.mp hm
+        have := P.getElem_append (a - 1) (j - 4) (by rw [sub_add_cancel, ha]; exact hlt)
+        simp only [sub_add_cancel, ha] at this
+        rw [hc', hc] at this
+        rw [this]
+        congr 1
+        omega
+  obtain ⟨q, hq, b', hb'⟩ := chk_sound Q base hS 6 b (Q.o b - base).toNat none
+    (by omega) (by simp)
+    (window413 _ _ _ (P.valid (a - 1)) hva hgap ⟨(Q.o b - base).toNat, by omega⟩)
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hq
+  rcases hq with rfl | rfl | rfl
+  · exact ⟨a - 1, b', by rw [hb']; push_cast; omega⟩
+  · exact ⟨a, b', by rw [hb', h1]; push_cast; omega⟩
+  · exact ⟨a + 1, b', by rw [hb', h2, h1]; push_cast; omega⟩
+
+/-- Two decompositions of the same bi-infinite word into outputs of codewords of `example413`
+come from equivalent sequences of codewords. -/
+private theorem BlockParse.exists_shift (P : BlockParse cw413 5 φ z)
+    (Q : BlockParse cw413 5 ψ z) : ∃ n, ∀ i, φ i = ψ (n + i) := by
+  by_cases h : ∃ a b, P.o a = Q.o b
+  · obtain ⟨a, b, h⟩ := h
+    have hk : ∀ k : ℤ, P.o (a + k) = Q.o (b + k) := by
+      intro k
+      induction k using Int.induction_on with
+      | zero => simpa using h
+      | succ k ih => rw [← add_assoc, ← add_assoc]; exact (P.fwd Q ih).2
+      | pred k ih =>
+        refine (P.bwd Q (a := a + (-k - 1)) (b := b + (-k - 1)) ?_).2
+        rwa [show a + (-k - 1) + 1 = a + -k by ring, show b + (-k - 1) + 1 = b + -k by ring]
+    refine ⟨b - a, fun i => ?_⟩
+    have := (P.fwd Q (hk (i - a))).1
+    rwa [show a + (i - a) = i by ring, show b + (i - a) = b - a + i by ring] at this
+  · simp only [not_exists] at h
+    have h₁ : ∀ a, φ a = true := fun a => by
+      by_contra ha
+      obtain ⟨a', b, hab⟩ := P.exists_cut Q (by simpa using ha)
+      exact h a' b hab
+    have h₂ : ∀ b, ψ b = true := fun b => by
+      by_contra hb
+      obtain ⟨b', a, hab⟩ := Q.exists_cut P (by simpa using hb)
+      exact h a b' hab.symm
+    exact ⟨0, fun i => by rw [h₁, h₂]⟩
+
+private theorem exists_eq_cw413 {φ : ℤ → List Bool} (h : ∀ i, φ i ∈ example413) :
+    ∃ χ : ℤ → Bool, φ = fun i => cw413 (χ i) := by
+  choose χ hχ using fun i => mem_example413.mp (h i)
+  exact ⟨χ, funext hχ⟩
+
+/-- The noiseless transmission of `[φ]`, shifted by `j`, as a deletion of no letters. -/
+private theorem nonempty_blockParse413_of_eq {χ : ℤ → Bool} {y : ℤ → Bool} {j : ℤ}
+    (h : ∀ i, zetaFlatten (fun i => cw413 (χ i)) i = y (j + i)) :
+    Nonempty (BlockParse cw413 5 χ y) :=
+  nonempty_blockParse (by decide) (by decide) (D := ∅) (fun _ _ => by simp)
+    (g := fun k => k - j) (fun a b hab => by simpa using hab)
+    (by ext x; simpa using ⟨x + j, by omega⟩) fun k => by
+      rw [h]
+      congr 1
+      omega
+
+/-- **[JurgensenKonstantinidis1997, Example 4.1(3)]** `K = {0001, 01011}` is a ζ-code, which
+Definition 4.1 requires of a `(γ, ζ)`-correcting code. The proof (original) compares two
+factorizations of a bi-infinite word as decompositions without deletions. -/
+theorem isZetaCode_example413 : IsZetaCode example413 := by
+  refine ⟨by simp [example413], fun y φ₁ hφ₁ φ₂ hφ₂ => ?_⟩
+  obtain ⟨χ₁, rfl⟩ := exists_eq_cw413 hφ₁.1
+  obtain ⟨χ₂, rfl⟩ := exists_eq_cw413 hφ₂.1
+  obtain ⟨P⟩ := nonempty_blockParse413_of_eq hφ₁.2.choose_spec
+  obtain ⟨Q⟩ := nonempty_blockParse413_of_eq hφ₂.2.choose_spec
+  obtain ⟨n, hn⟩ := P.exists_shift Q
+  exact ⟨n, fun i => by simp only [hn]⟩
+
+/-- **[JurgensenKonstantinidis1997, Example 4.1(3)]** `K = {0001, 01011}` is
+`(δ(1, 5), ζ)`-correcting: ζ-messages over `K` that are not equal up to a shift have disjoint
+sets of outputs under the deletion channel `δ(1, 5)` on bi-infinite words. The source states the
+claim without proof; the proof here is original (see the module documentation). -/
+theorem ZetaChannel.isZetaCorrecting_deletion_example413 :
+    (ZetaChannel.deletion 1 5 : ZetaChannel Bool).IsZetaCorrecting example413 := by
+  refine ⟨isZetaCode_example413, ?_⟩
+  rintro u ⟨φ₁, hφ₁, j₁, hj₁⟩ w ⟨φ₂, hφ₂, j₂, hj₂⟩ hne
+  obtain ⟨χ₁, rfl⟩ := exists_eq_cw413 hφ₁
+  obtain ⟨χ₂, rfl⟩ := exists_eq_cw413 hφ₂
+  rw [← ZetaChannel.outputs_eq_of_shift _ hj₁, ← ZetaChannel.outputs_eq_of_shift _ hj₂]
+  refine Set.disjoint_left.mpr fun z hz₁ hz₂ => hne ?_
+  obtain ⟨D₁, hD₁, g₁, hg₁, hr₁, hz₁⟩ := ZetaChannel.mem_outputs_deletion.mp hz₁
+  obtain ⟨D₂, hD₂, g₂, hg₂, hr₂, hz₂⟩ := ZetaChannel.mem_outputs_deletion.mp hz₂
+  obtain ⟨P⟩ := nonempty_blockParse (by decide) (by decide) hD₁ hg₁ hr₁ hz₁
+  obtain ⟨Q⟩ := nonempty_blockParse (by decide) (by decide) hD₂ hg₂ hr₂ hz₂
+  obtain ⟨n, hn⟩ := P.exists_shift Q
+  obtain ⟨c, hc⟩ := exists_position_of_shift (φ := fun i => cw413 (χ₂ i))
+    (fun i => by cases χ₂ i <;> simp [cw413]) n
+  refine ⟨j₂ + c - j₁, fun i => ?_⟩
+  have h₁ := hj₁ (i - j₁)
+  rw [show j₁ + (i - j₁) = i by omega, show (fun i => cw413 (χ₁ i)) =
+    fun i => cw413 (χ₂ (n + i)) from funext fun i => by rw [hn], hc, hj₂] at h₁
+  rw [← h₁]
+  congr 1
+  omega
+
+end
+
+namespace Channel
 
 /-! ### Example 4.1(4) -/
 
