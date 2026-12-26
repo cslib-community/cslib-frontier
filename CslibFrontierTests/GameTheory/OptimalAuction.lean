@@ -17,8 +17,9 @@ is not a virtual-welfare maximizer. Myerson's theorem compares Vickrey with and 
 two i.i.d. uniform bidders, so its hypotheses are satisfiable. The rising density `2v` on `[0, 1]`
 (`F(v) = v²`), which vanishes at `0` with `φ(v) → −∞` as `v → 0⁺`, satisfies `IsRegular` with
 reserve price `1 / √3`, and its reserve auction is DSIC, IR and revenue-optimal despite the
-division-by-zero value `φ(0) = 0`. Atomic-prior and signed general-bound (`B = 2`) witnesses also
-exercise `myerson_isBayesNash_id` and `integrable_myerson_update`.
+division-by-zero value `φ(0) = 0`. Atomic-prior, signed general-bound (`B = 2`), and negative
+point-mass (`Measure.dirac (-1)`) witnesses also exercise `myerson_isBayesNash_id` and
+`integrable_myerson_update`.
 -/
 
 namespace CslibFrontierTests.GameTheory.OptimalAuction
@@ -390,12 +391,33 @@ example :
         (by norm_num : (2 : ℝ) ∈ Ici 0) (by norm_num)
       simp only [xNonMono, Function.update_self] at h
       norm_num at h,
-    integrable_myerson_update (B := 2) (fun i => (hdirac i).mono fun _ hv => hv.1) 0
+    integrable_myerson_update (B := 2) 0 (fun j _ => (hdirac j).mono fun _ hv => hv.1)
       (Measurable.ite (measurableSet_le (measurable_pi_apply 0) measurable_const)
         measurable_const measurable_const)
       (fun v _ => by
         dsimp only [xNonMono]
         split_ifs <;> norm_num)
+      (by norm_num)⟩
+
+/-- Negative point-mass check: on `Fin 1` with `Measure.dirac (-1)`, `integrable_myerson_update`
+still succeeds because bidder `0`'s own marginal is overwritten by `z ≥ 0`. -/
+example :
+    let x : (Fin 1 → ℝ) → Fin 1 → ℝ := fun v i => if 0 ≤ v i then 1 else -5
+    Measure.dirac (-1 : ℝ) {-1} = 1 ∧
+      (Integrable (fun w => x (Function.update w 0 2) 0)
+          (Measure.pi fun _ : Fin 1 => Measure.dirac (-1 : ℝ)) ∧
+        Integrable (fun w => myersonPayment x (Function.update w 0 2) 0)
+          (Measure.pi fun _ : Fin 1 => Measure.dirac (-1 : ℝ))) := by
+  intro x
+  refine ⟨Measure.dirac_apply_of_mem (mem_singleton _),
+    integrable_myerson_update (B := 1) (0 : Fin 1) (fun j hj => absurd (Subsingleton.elim j 0) hj)
+      (Measurable.ite (measurableSet_le measurable_const (measurable_pi_apply 0))
+        measurable_const measurable_const)
+      (fun v hv => by
+        dsimp only [x]
+        split_ifs with h0
+        · norm_num
+        · exact absurd (hv 0) h0)
       (by norm_num)⟩
 
 end CslibFrontierTests.GameTheory.OptimalAuction
