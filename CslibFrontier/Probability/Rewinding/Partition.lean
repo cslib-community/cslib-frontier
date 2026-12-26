@@ -41,7 +41,7 @@ disjoint. A quadratic inequality (`rewinding_real_algebra`) then turns the sum o
   `Pr[Bad] ≤ ε + √(2 * Pr[(x, y) ∈ GoodPair])` for a finite-class cover under two independent draws.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Probability.Rewinding
 
