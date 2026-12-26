@@ -50,9 +50,9 @@ pairing:
   `α'_{i,r} • h + (Mᵢ v)_r • (x • h)` with a key `α'` of secret `0` (and leaves kernel shares
   unchanged when `Mᵢ v = 0`).
 * `map_realView_eq_map_simView`: hence, under every translation-invariant key source (in particular
-  `ProbComp.uniform (LinearKey P)` as sampled by `lsssKeyGen`), the joint distribution of the shares
-  of `s`, all verification keys and all partial signatures equals the output of a simulator that
-  knows only `x • g₁` and the map `h ↦ x • h`.
+  `ProbComp.uniform (LinearKey P)`), the joint distribution of the shares of `s`, all verification
+  keys and all partial signatures equals the output of a simulator that knows only `x • g₁` and the
+  map `h ↦ x • h`.
 
 ## Scope
 
@@ -85,11 +85,12 @@ while abstracting row weights `W` and `H` as parameters and omitting Constructio
 output and `Lin(J)` weight derivation (Theorem 22.14(a)); partial verification is exposed separately
 via `lsssVerifyShare`. Single-signer BLS is not redefined here: `lsssVerify` states the pairing
 check directly over `PairingGroupFamily`. To rule out degenerate identity master keys (`pk.pk = 0`,
-under which `σ = 0` would forge on every message), `lsssKeyGen` samples `x` uniformly from
-`(ZMod q)ˣ` (within statistical distance `1 / q` of uniform over `ZMod q`) while sampling the LSSS
-sharing key `k` uniformly over the full space `LinearKey P` so that the exact translation-invariant
-simulation `map_realView_eq_map_simView` applies directly for every `x ∈ (ZMod q)ˣ`, and
-`lsssVerify` and `lsssVerifyShare` reject identity master public keys `pk.pk = 0`.
+under which `σ = 0` would forge on every message) and degenerate zero sharing tails (`k = 0`, under
+which `vk` collapses to scalar multiples of `pk` and a single row with nonzero first column exposes
+`x`), `lsssKeyGen` samples `x` uniformly from `(ZMod q)ˣ` and, whenever `0 < P.tailDim`, samples `k`
+uniformly from `{ k : LinearKey P // k ≠ 0 }` (within statistical distance `1 / q` and
+`1 / q ^ P.tailDim` of the respective uniform laws on `ZMod q` and `LinearKey P`), and `lsssVerify`
+and `lsssVerifyShare` reject identity master public keys `pk.pk = 0`.
 
 `lsssScheme_not_secure` shows that the access structure matters: if `w` gives valid recombination
 weights for a coalition `s` that `A` does not authorize, any scheme `lsssScheme PG d A P W H`
@@ -418,14 +419,20 @@ theorem lsssPublicKey_pk_ne_zero_iff (P : MonotoneSpanProgram (ZMod (PG.G₀.ord
 
 variable (PG d) in
 /-- Key generation of `lsssScheme`: a uniform nonzero signing key `x ∈ (ZMod q)ˣ`, a uniform
-sharing key `k ∈ LinearKey P`, the public key, and the shares `linearShare P k x`
-(Construction 22.2, excluding only the degenerate identity signing key `x = 0` while keeping `k`
-uniform over all of `LinearKey P` for exact translation-invariant simulation). -/
+nonzero sharing key `k ∈ { k : LinearKey P // k ≠ 0 }` when `0 < P.tailDim` (or `k = 0` when
+`P.tailDim = 0`), the public key, and the shares `linearShare P k x` (Construction 22.2, excluding
+both the degenerate identity signing key `x = 0` and, whenever `0 < P.tailDim`, the degenerate zero
+sharing tail `k = 0`, within statistical distance `(q ^ P.tailDim)⁻¹ ≤ q⁻¹` of uniform over
+`LinearKey P`). -/
 @[expose] noncomputable def lsssKeyGen (P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party) :
     ProbComp (LsssPublicKey PG d P × ((i : Party) → LinearShare P i)) := do
   let x ← ProbComp.uniform (ZMod (PG.G₀.order d))ˣ
-  let k ← ProbComp.uniform (LinearKey P)
-  return (lsssPublicKey P k x.val, linearShare P k x.val)
+  if h : 0 < P.tailDim then
+    let k ← @ProbComp.uniform { k : LinearKey P // k ≠ 0 } inferInstance
+      ⟨⟨fun _ => 1, fun h0 => one_ne_zero (congrFun h0 ⟨0, h⟩)⟩⟩
+    return (lsssPublicKey P k.val x.val, linearShare P k.val x.val)
+  else
+    return (lsssPublicKey P 0 x.val, linearShare P 0 x.val)
 
 /-- The verification test of `lsssScheme`: non-identity master public key `pk.pk ≠ 0` together with
 the BLS pairing equation `e(σ, g₁) = e(H(m), pk)`. -/
@@ -504,20 +511,29 @@ theorem combineSmul_eq_of_lsssVerifyShare
   rw [hσ', combineSmul_linearShareSmul P k x (H m) w hw]
 
 /-- The support of `lsssKeyGen` consists precisely of key pairs `(lsssPublicKey P k x,
-linearShare P k x)` with nonzero signing key `x ≠ 0` and arbitrary sharing key `k`. -/
+linearShare P k x)` with nonzero signing key `x ≠ 0` and sharing key `k` that is nonzero whenever
+`0 < P.tailDim`. -/
 theorem mem_support_lsssKeyGen_iff
     {P : MonotoneSpanProgram (ZMod (PG.G₀.order d)) Party}
     {keys : LsssPublicKey PG d P × ((i : Party) → LinearShare P i)} :
     keys ∈ (ProbComp.eval (lsssKeyGen PG d P)).support ↔
       ∃ (x : ZMod (PG.G₀.order d)) (k : LinearKey P),
-        x ≠ 0 ∧ keys = (lsssPublicKey P k x, linearShare P k x) := by
-  simp only [lsssKeyGen, ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
-    PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype, PMF.mem_support_pure_iff, true_and]
-  constructor
-  · rintro ⟨u, k, hkeys⟩
-    exact ⟨u.val, k, u.ne_zero, hkeys⟩
-  · rintro ⟨x, k, hx, hkeys⟩
-    exact ⟨Units.mk0 x hx, k, hkeys⟩
+        x ≠ 0 ∧ (0 < P.tailDim → k ≠ 0) ∧
+          keys = (lsssPublicKey P k x, linearShare P k x) := by
+  by_cases h : 0 < P.tailDim
+  · simp only [lsssKeyGen, h, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype,
+      PMF.mem_support_pure_iff, true_and]
+    exact ⟨fun ⟨u, k, hkeys⟩ => ⟨u.val, k.val, u.ne_zero, fun _ => k.property, hkeys⟩,
+      fun ⟨x, k, hx, hk, hkeys⟩ => ⟨Units.mk0 x hx, ⟨k, hk trivial⟩, hkeys⟩⟩
+  · have h0 : P.tailDim = 0 := Nat.eq_zero_of_not_pos h
+    simp only [lsssKeyGen, h, ↓reduceDIte, ProbComp.eval_bind, ProbComp.eval_uniform,
+      ProbComp.eval_pure, PMF.mem_support_bind_iff, PMF.mem_support_uniformOfFintype,
+      PMF.mem_support_pure_iff, true_and]
+    refine ⟨fun ⟨u, hkeys⟩ => ⟨u.val, 0, u.ne_zero, False.elim, hkeys⟩,
+      fun ⟨x, k, hx, _, hkeys⟩ => ⟨Units.mk0 x hx, ?_⟩⟩
+    have hk0 : k = 0 := funext fun j => Fin.elim0 (h0 ▸ j)
+    exact hk0 ▸ hkeys
 
 /-- **Correctness of the LSSS-based scheme**: if the weights `W J` are valid on every coalition `J`
 authorized by `A`, then `lsssScheme` is correct. -/
@@ -528,7 +544,7 @@ theorem lsssScheme_correct (A : AccessStructure Party)
     (hW : ∀ J, A.authorized J → ∑ i : J, Matrix.vecMul (W J i) (P.matrix i) = P.target) :
     (lsssScheme PG d A P W H).Correct := by
   intro keys hkeys m J hJ σ hσ
-  obtain ⟨x, k, hx, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
+  obtain ⟨x, k, hx, _, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
   have hσ' : σ = fun i : J => linearShareSmul P k x (H m) i := by
     funext i
     have hi := hσ i
@@ -566,7 +582,7 @@ theorem succProbability_combineForger (A : AccessStructure Party)
   rw [Experiment.succProbability, AccessSignatureScheme.eval_experiment]
   refine Game.succProbability_bind_eq_of_support _ fun keys hkeys =>
     Game.succProbability_eq_one_iff.mpr ?_
-  obtain ⟨x, k, hx, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
+  obtain ⟨x, k, hx, _, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
   have hcomb : (combineSmul P w fun i r => linearShare P k x i r • H m₀) = x • H m₀ :=
     combineSmul_linearShareSmul P k x (H m₀) w hw
   have hver : lsssVerify P H (lsssPublicKey P k x) m₀ (x • H m₀) = true :=

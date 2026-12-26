@@ -27,13 +27,15 @@ are valid on both minimal coalitions but not on `{0, 1, 2}`.
    whose share the key shift does change.
 2. **Pairing-level boundary over every `PairingGroupFamily`**: correctness of `lsssScheme` with
    the executable `MonotoneSpanProgram.recombination` weights, rejection of a shifted partial
-   signature, key-generation support (nonzero signing key `x ≠ 0` with full uniform sharing key `k`,
-   including `k = 0` and the `tailDim = 0` boundary), rejection of degenerate `pk.pk = 0` public
-   keys, the zero-probability bound against the 0-corruption `σ = 0` forgery attack, the forgery
-   boundary (coalition `{2}` forges with probability `1` against `AccessStructure.all (Fin 3)` even
-   when the scheme's combiner table is identically `0`, and with probability `0` against the
-   recognized access structure), and Attack Game 22.8 message-level freshness (an adversary querying
-   party `0` on `m₀` has probability `0` of forging on `m₀` even when `{0}` is unauthorized).
+   signature, key-generation support (nonzero signing key `x ≠ 0` with nonzero sharing key `k ≠ 0`
+   when `0 < tailDim`, exclusion of `x = 0` and `k = 0` on `tailDim = 1`, and inclusion of `k = 0`
+   at the `tailDim = 0` boundary), rejection of degenerate `pk.pk = 0` public keys, the
+   zero-probability bounds against both the 0-corruption `σ = 0` forgery attack and the 1-party
+   unauthorized zero-tail recovery attack, the forgery boundary (coalition `{2}` forges with
+   probability `1` against `AccessStructure.all (Fin 3)` even when the scheme's combiner table is
+   identically `0`, and with probability `0` against the recognized access structure), and Attack
+   Game 22.8 message-level freshness (an adversary querying party `0` on `m₀` has probability `0` of
+   forging on `m₀` even when `{0}` is unauthorized).
 -/
 
 set_option linter.privateModule false
@@ -104,6 +106,24 @@ private theorem testMsp_not_accepts_1 : ¬ (testMsp F).Accepts {1} := by
 /-- The only row of each party. -/
 private def row₀ (F : Type) [Field F] (i : Fin 3) : Fin ((testMsp F).rowDim i) :=
   ⟨0, Nat.one_pos⟩
+
+/-- The only tail coordinate of `testMsp`. -/
+private def tail₀ (F : Type) [Field F] : Fin ((testMsp F).tailDim) :=
+  ⟨0, Nat.one_pos⟩
+
+private theorem linearShare_testMsp_zero (k : LinearKey (testMsp F)) (x : F) :
+    linearShare (testMsp F) k x 0 (row₀ F 0) = x + k (tail₀ F) := by
+  change ∑ i : Fin 2, (![1, 1] : Fin 2 → F) i * (Fin.cons x k : Fin 2 → F) i = x + k (tail₀ F)
+  rw [Fin.sum_univ_two]
+  change (1 : F) * x + 1 * k (tail₀ F) = x + k (tail₀ F)
+  rw [one_mul, one_mul]
+
+private theorem linearShare_testMsp_one (k : LinearKey (testMsp F)) (x : F) :
+    linearShare (testMsp F) k x 1 (row₀ F 1) = -k (tail₀ F) := by
+  change ∑ i : Fin 2, (![0, -1] : Fin 2 → F) i * (Fin.cons x k : Fin 2 → F) i = -k (tail₀ F)
+  rw [Fin.sum_univ_two]
+  change (0 : F) * x + (-1) * k (tail₀ F) = -k (tail₀ F)
+  rw [zero_mul, zero_add, neg_one_mul]
 
 /-! ### Executable combination and simulation over `ZMod 11` -/
 
@@ -180,23 +200,57 @@ private def singletonMsp (F : Type) [Field F] : MonotoneSpanProgram F (Fin 1) wh
   rowDim _ := 1
   matrix _ := !![1]
 
--- Positive and boundary support witness for `lsssKeyGen`: every sharing key `k` (including `k = 0`)
--- with nonzero `x` lies in the support on `testMsp` (`tailDim = 1`), `k = 0` lies in the support on
--- `singletonMsp` (`tailDim = 0`), and every supported key pair has `pk.pk ≠ 0`.
+-- Positive, negative, and `tailDim = 0` boundary support witnesses for `lsssKeyGen`: every nonzero
+-- sharing key `k ≠ 0` with nonzero `x` lies in the support on `testMsp` (`tailDim = 1`), both
+-- `x = 0` and `k = 0` are excluded on `testMsp`, `k = 0` lies in the support on `singletonMsp`
+-- (`tailDim = 0`), and every supported key pair on `testMsp` has `pk.pk ≠ 0` and non-collapsed
+-- `pk.vk 1 ≠ 0`.
 example :
-    (∀ k, (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k 1,
-      linearShare (testMsp (ZMod (PG.G₀.order d))) k 1) ∈
-        (Cslib.ProbComp.eval (lsssKeyGen PG d (testMsp (ZMod (PG.G₀.order d))))).support) ∧
+    (∀ k : LinearKey (testMsp (ZMod (PG.G₀.order d))), k ≠ 0 →
+      (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k 1,
+        linearShare (testMsp (ZMod (PG.G₀.order d))) k 1) ∈
+          (Cslib.ProbComp.eval (lsssKeyGen PG d (testMsp (ZMod (PG.G₀.order d))))).support) ∧
+    (∀ k : LinearKey (testMsp (ZMod (PG.G₀.order d))),
+      (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k 0,
+        linearShare (testMsp (ZMod (PG.G₀.order d))) k 0) ∉
+          (Cslib.ProbComp.eval (lsssKeyGen PG d (testMsp (ZMod (PG.G₀.order d))))).support) ∧
+    (∀ x : ZMod (PG.G₀.order d),
+      (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) 0 x,
+        linearShare (testMsp (ZMod (PG.G₀.order d))) 0 x) ∉
+          (Cslib.ProbComp.eval (lsssKeyGen PG d (testMsp (ZMod (PG.G₀.order d))))).support) ∧
     (lsssPublicKey (singletonMsp (ZMod (PG.G₀.order d))) 0 1,
       linearShare (singletonMsp (ZMod (PG.G₀.order d))) 0 1) ∈
         (Cslib.ProbComp.eval (lsssKeyGen PG d (singletonMsp (ZMod (PG.G₀.order d))))).support ∧
     (∀ keys ∈ (Cslib.ProbComp.eval
-        (lsssKeyGen PG d (testMsp (ZMod (PG.G₀.order d))))).support, keys.1.pk ≠ 0) := by
-  refine ⟨fun k => mem_support_lsssKeyGen_iff.mpr ⟨1, k, one_ne_zero, rfl⟩,
-    mem_support_lsssKeyGen_iff.mpr ⟨1, 0, one_ne_zero, rfl⟩,
+        (lsssKeyGen PG d (testMsp (ZMod (PG.G₀.order d))))).support,
+        keys.1.pk ≠ 0 ∧ keys.1.vk 1 (row₀ _ 1) ≠ 0) := by
+  refine ⟨fun k hk => mem_support_lsssKeyGen_iff.mpr ⟨1, k, one_ne_zero, fun _ => hk, rfl⟩,
+    fun k hmem => ?_, fun x hmem => ?_,
+    mem_support_lsssKeyGen_iff.mpr ⟨1, 0, one_ne_zero, fun h => (Nat.not_lt_zero 0 h).elim, rfl⟩,
     fun keys hkeys => ?_⟩
-  obtain ⟨x, k, hx, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
-  exact (lsssPublicKey_pk_ne_zero_iff _ k x).mpr hx
+  · obtain ⟨x, k', hx, _, hEq⟩ := mem_support_lsssKeyGen_iff.mp hmem
+    have hpk : (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k' x).pk = 0 := by
+      simpa only [lsssPublicKey, zero_smul] using
+        (congrArg LsssPublicKey.pk (Prod.mk.inj hEq).1).symm
+    exact ((lsssPublicKey_pk_ne_zero_iff _ k' x).mpr hx) hpk
+  · obtain ⟨x', k', _, hk', hEq⟩ := mem_support_lsssKeyGen_iff.mp hmem
+    have hrow := congrFun (congrFun (Prod.mk.inj hEq).2 1) (row₀ _ 1)
+    rw [linearShare_testMsp_one, linearShare_testMsp_one] at hrow
+    have hk0 : k' (tail₀ _) = 0 :=
+      neg_eq_zero.mp (by simpa only [Pi.zero_apply, neg_zero] using hrow.symm)
+    exact hk' Nat.one_pos (funext fun ⟨j, hj⟩ => by
+      have hj0 : j = 0 := Nat.lt_one_iff.mp hj
+      subst hj0
+      exact hk0)
+  · obtain ⟨x, k, hx, hk, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
+    have hk0 : k (tail₀ _) ≠ 0 := fun h0 => hk Nat.one_pos (funext fun ⟨j, hj⟩ => by
+      have hj0 : j = 0 := Nat.lt_one_iff.mp hj
+      subst hj0
+      exact h0)
+    refine ⟨(lsssPublicKey_pk_ne_zero_iff _ k x).mpr hx, ?_⟩
+    simp only [lsssPublicKey, linearShareSmul, linearShare_testMsp_one, ne_eq, smul_eq_zero,
+      neg_eq_zero, not_or]
+    exact ⟨hk0, PG.G₁.generator_ne_zero d⟩
 
 -- Both `lsssVerify` and `lsssVerifyShare` unconditionally reject identity master keys `pk.pk = 0`,
 -- even on `σ = 0` and any hash function `H`.
@@ -299,7 +353,7 @@ example (m₀ : M) (hm₀ : H m₀ ≠ 0) :
     rw [AccessSignatureScheme.eval_experiment]
     refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
       fun keys hkeys => ?_).trans (_root_.PMF.bind_const _ _)
-    obtain ⟨x, k, hx, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
+    obtain ⟨x, k, hx, _, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
     have hfalse : lsssVerify (testMsp (ZMod (PG.G₀.order d))) H
         (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k x) m₀ 0 = false := by
       rw [Bool.eq_false_iff, ne_eq, lsssVerify_eq_true_iff]
@@ -307,6 +361,47 @@ example (m₀ : M) (hm₀ : H m₀ ≠ 0) :
       have hsmul : x • H m₀ = 0 := hzero.symm
       exact hm₀ ((inv_smul_smul₀ hx (H m₀)).symm.trans (by rw [hsmul, smul_zero]))
     simp only [zeroKeyForger, lsssScheme, Cslib.ProbOracleComp.runLog,
+      Cslib.ProbOracleComp.runState_pure, StateT.run_pure, Cslib.ProbComp.eval_pure, PMF.pure_map,
+      hfalse, Bool.false_and]
+  simp [Experiment.succProbability, Game.succProbability, heval]
+
+/-- Unauthorized single-party (`corrupt = {0}`), zero-query adversary trying the zero-tail
+extraction candidate `(m₀, share_{0,0} • H m₀)`. -/
+private def zeroTailForger (m₀ : M) :
+    AccessSignatureAdversary (Fin 3) (LsssPublicKey PG d (testMsp (ZMod (PG.G₀.order d))))
+      (LinearShare (testMsp (ZMod (PG.G₀.order d)))) M
+      (fun i => Fin ((testMsp (ZMod (PG.G₀.order d))).rowDim i) → PG.G₀.Carrier d)
+      (PG.G₀.Carrier d) where
+  corrupt := {0}
+  forge _ shares :=
+    pure (m₀, shares ⟨0, Finset.mem_singleton_self 0⟩ (row₀ _ 0) • H m₀)
+
+-- Nonzero tail generation blocks the unauthorized 1-party (`{0}`) zero-tail recovery attack:
+-- `zeroTailForger` wins with probability `0` whenever `H m₀ ≠ 0`.
+example (m₀ : M) (hm₀ : H m₀ ≠ 0) :
+    ((lsssScheme PG d (testMsp (ZMod (PG.G₀.order d))).accessStructure
+        (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H).experiment
+        (zeroTailForger PG d H m₀)).succProbability = 0 := by
+  have heval : Cslib.ProbComp.eval ((lsssScheme PG d
+      (testMsp (ZMod (PG.G₀.order d))).accessStructure
+      (testMsp (ZMod (PG.G₀.order d))) (ones (ZMod (PG.G₀.order d))) H).experiment
+      (zeroTailForger PG d H m₀)) = PMF.pure false := by
+    rw [AccessSignatureScheme.eval_experiment]
+    refine (Cslib.Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure false)
+      fun keys hkeys => ?_).trans (_root_.PMF.bind_const _ _)
+    obtain ⟨x, k, _, hk, rfl⟩ := mem_support_lsssKeyGen_iff.mp hkeys
+    have hk0 : k (tail₀ _) ≠ 0 := fun h0 => hk Nat.one_pos (funext fun ⟨j, hj⟩ => by
+      have hj0 : j = 0 := Nat.lt_one_iff.mp hj
+      subst hj0
+      exact h0)
+    have hfalse : lsssVerify (testMsp (ZMod (PG.G₀.order d))) H
+        (lsssPublicKey (testMsp (ZMod (PG.G₀.order d))) k x) m₀
+        (linearShare (testMsp (ZMod (PG.G₀.order d))) k x 0 (row₀ _ 0) • H m₀) = false := by
+      rw [Bool.eq_false_iff, ne_eq, lsssVerify_eq_true_iff, linearShare_testMsp_zero, add_smul]
+      rintro ⟨_, hEq⟩
+      have hsmul : k (tail₀ _) • H m₀ = 0 := add_eq_left.mp hEq
+      exact hm₀ ((inv_smul_smul₀ hk0 (H m₀)).symm.trans (by rw [hsmul, smul_zero]))
+    simp only [zeroTailForger, lsssScheme, Cslib.ProbOracleComp.runLog,
       Cslib.ProbOracleComp.runState_pure, StateT.run_pure, Cslib.ProbComp.eval_pure, PMF.pure_map,
       hfalse, Bool.false_and]
   simp [Experiment.succProbability, Game.succProbability, heval]
