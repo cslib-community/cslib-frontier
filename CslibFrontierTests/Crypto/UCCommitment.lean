@@ -27,6 +27,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.C
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.ProtocolWord.Growth
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.WordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.SwapTransport
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2WordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.Realize
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CommitmentConcrete
@@ -2621,3 +2622,243 @@ private example (κ : ℕ) {Q R : Type} (control : WordPort Q R)
   fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun
 
 end CslibFrontierTests.Crypto.HCom2SwapTransportTests
+
+/-! ### Two-session composition (`HCom2.PairSim` and `HCom2WordRealize`) tests -/
+
+namespace CslibFrontierTests.Crypto.HCom2WordRealizeTests
+
+open Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Probability Turing.MultiTapeTM
+
+-- Concrete branch and off-branch checks for `hCom2PairSubReply`.
+private example :
+    hCom2PairSubReply (.inl (some .aborted)) = .inl none ∧
+      hCom2PairSubReply (.inr (.inr (.inl (some .aborted)))) = .inl (some .aborted) ∧
+      hCom2PairSubReply (.inr (.inr (.inr (some (.committed 0))))) =
+        .inr (some (.committed 0)) :=
+  ⟨rfl, rfl, rfl⟩
+
+-- Non-vacuous PPT certification of `hCom2PairSim` over `[dummyAdversary, embedDummySim]`.
+private theorem hCom2PairSim_embedPair_isPPT :
+    (hCom2PairSim (NQ := HComBackdoor) (NR := Option HComOutput) fun j : Fin 2 =>
+      match j with
+      | ⟨0, _⟩ => dummyAdversary 2 _ _
+      | ⟨1, _⟩ => embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide)
+          (dummyAdversary 2 _ _)).IsPPT
+      hCom2RealNetPort (hCom2RealNetPortOf hcomBackPort) := by
+  refine hCom2PairSim_isPPT hcomBackPort _ fun j => ?_
+  fin_cases j
+  · exact Adversary.isPPT_dummyAdversary 2 (WordPort.sum hcomPartyPort hcomBackPort)
+  · exact embedDummySim_swap_isPPT hcomIn
+      (Adversary.isPPT_dummyAdversary 2 (WordPort.sum hcomPartyPort hcomBackPort))
+
+-- Concrete querying strict-PPT environment querying both party and sub-session `1` ports.
+private def pairQueryEnv : Environment 2 HComInput HComOutput
+    (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
+    (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))) :=
+  fun _ z => do
+    let _ ← Cslib.ProbOracleComp.query
+      (spec := execSpec 2 HComInput HComOutput
+        (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
+        (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))))
+      (.inl (0, .commit 0 (z.headD false)))
+    let r ← Cslib.ProbOracleComp.query
+      (spec := execSpec 2 HComInput HComOutput
+        (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
+        (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))))
+      (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0)))))
+    pure (match r with
+      | .inl _ => false
+      | .inr _ => true)
+
+private theorem pairQueryEnv_isPPT :
+    pairQueryEnv.IsPPT hcomPartyPort (hCom2RealNetPortOf hcomBackPort) := by
+  let iE := WordInterface.exec hcomPartyPort (hCom2RealNetPortOf hcomBackPort)
+  have hq1 : ComputableInPolyTime
+      (fun e : EnvParam => iE.request (.inl (0, .commit 0 (e.aux.headD false))))
+      encEnvParam encBits := by
+    have haux : ComputableInPolyTime (fun e : EnvParam => e.aux) encEnvParam encBits := by
+      realize_ppt
+    have hb : ComputableInPolyTime (fun e : EnvParam => e.aux.headD false)
+        encEnvParam encBool :=
+      (ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp haux
+    have hmsg : ComputableInPolyTime
+        (fun b : Bool => iE.request (.inl (0, .commit 0 b))) encBool encBits :=
+      .of_finite _
+    exact hmsg.comp hb
+  have hq2 : ComputableInPolyTime
+      (fun _ : EnvParam × List Bool =>
+        iE.request (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0))))))
+      (encProd encEnvParam encBits) encBits :=
+    .const _
+  have hlim1 : ComputableInPolyTime (fun e : EnvParam => e.replyBound)
+      encEnvParam encUnary := by
+    realize_ppt
+  have hlim2 : ComputableInPolyTime (fun x : EnvParam × List Bool => x.1.replyBound)
+      (encProd encEnvParam encBits) encUnary := by
+    realize_ppt
+  have hout : ComputableInPolyTime
+      (fun x : (EnvParam × List Bool) × List Bool =>
+        match iE.decodeReply (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0))))) x.2 with
+        | .inl _ => false
+        | .inr _ => true)
+      (encProd (encProd encEnvParam encBits) encBits) encBool := by
+    have hp : ComputableInPolyTime (fun x : (EnvParam × List Bool) × List Bool => x.2)
+        (encProd (encProd encEnvParam encBits) encBits) encBits := by
+      realize_ppt
+    have hdec := ((hCom2RealNetPortOf hcomBackPort).replyDecoder.computableInPolyTime).comp hp
+    have hbits : ComputableInPolyTime
+        (fun x : (EnvParam × List Bool) × List Bool =>
+          (hCom2RealNetPortOf hcomBackPort).reply
+            ((hCom2RealNetPortOf hcomBackPort).replyDecoder.decode x.2))
+        (encProd (encProd encEnvParam encBits) encBits) encBits :=
+      hdec.encoding_comp
+    exact ((ComputableInPolyTime.headD (encA := encBool) (encL := encBits) false).comp
+      hbits).of_enc_eq fun x => by
+      change encBool (match (hCom2RealNetPortOf hcomBackPort).replyDecoder.decode x.2 with
+        | .inl _ => false
+        | .inr _ => true) =
+        encBool (((WordPort.sum hcomPartyPort (hCom2CompNetPortOf hcomBackPort)).reply
+          ((hCom2RealNetPortOf hcomBackPort).replyDecoder.decode x.2)).headD false)
+      cases (hCom2RealNetPortOf hcomBackPort).replyDecoder.decode x.2
+      · simp only [WordPort.sum, encSum_inl, List.headD_cons]
+      · simp only [WordPort.sum, encSum_inr, List.headD_cons]
+  have hk2 : IsOraclePPTOn (Operation := iE.Channel)
+      (encProd encEnvParam encBits) encBool fun x =>
+        Cslib.ProbOracleComp.lowerWith iE x.1.replyBound
+          (Cslib.ProbOracleComp.query
+            (spec := execSpec 2 HComInput HComOutput
+              (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
+              (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))))
+            (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0))))) >>=
+            fun r => pure (match r with
+              | .inl _ => false
+              | .inr _ => true)) := by
+    refine (iE.isOraclePPTOn_lowerWith_queryBind
+      (q := fun _ => .inr (.inr (.sub 1 (.inl (1, .queryCommit 0)))))
+      (k := fun _ w => pure (match
+          iE.decodeReply (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0))))) w with
+        | .inl _ => false
+        | .inr _ => true))
+      (.const (Sum.inr () : iE.Channel)) hq2 hlim2 (iE.isOraclePPTOn_lowerWith_pure hout)).congr
+      fun x _ oracle s => ?_
+    have hrep : ∀ r : RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput)),
+        iE.decodeReply (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0)))))
+          (iE.reply (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0))))) r) = r :=
+      fun r => (hCom2RealNetPortOf hcomBackPort).replyDecoder.decode_enc r
+    simp only [hrep]
+  have hk1 := iE.isOraclePPTOn_lowerWith_queryBind
+    (q := fun e : EnvParam => .inl (0, .commit 0 (e.aux.headD false)))
+    (k := fun _ _ =>
+      Cslib.ProbOracleComp.query
+        (spec := execSpec 2 HComInput HComOutput
+          (RoutedNetQ 2 HComInput (MultiNetQ 2 Empty (RoutedNetQ 2 HComInput HComBackdoor)))
+          (RoutedNetR HComOutput (Empty ⊕ RoutedNetR HComOutput (Option HComOutput))))
+        (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0))))) >>=
+        fun r => pure (match r with
+          | .inl _ => false
+          | .inr _ => true))
+    (.const (Sum.inl () : iE.Channel)) hq1 hlim1 hk2
+  exact hk1.congr fun e _ oracle s => by
+    change Cslib.ProbOracleComp.runWith oracle
+      (Cslib.ProbOracleComp.lowerWith iE e.replyBound (pairQueryEnv e.secParam e.aux)) s = _
+    simp only [pairQueryEnv, Cslib.ProbOracleComp.lowerWith, Cslib.ProbOracleComp.simulate_bind]
+    rfl
+
+private theorem pairQueryEnv_eligible :
+    (hCom2CostBoundedSource hcomBackPort).tester (dummyAdversary 2 _ _) ∅ pairQueryEnv := by
+  let iE := WordInterface.exec hcomPartyPort (hCom2RealNetPortOf hcomBackPort)
+  let B : ℕ × List Bool → ℕ := fun _ =>
+    (iE.request (.inl (0, .commit 0 false))).length +
+      (iE.request (.inl (0, .commit 0 true))).length +
+      (iE.request (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0)))))).length + 4
+  dsimp only [hCom2CostBoundedSource]
+  refine ⟨pairQueryEnv_isPPT, B, .const _, fun κ z => ?_⟩
+  refine ((Cslib.OracleComp.IsCostBounded.query (cost := iE.requestCost) _).bind fun _ =>
+    (Cslib.OracleComp.IsCostBounded.query (cost := iE.requestCost) _).bind fun _ =>
+      Cslib.OracleComp.IsCostBounded.pure _ 0).mono ?_
+  change (iE.request (.inl (0, .commit 0 (z.headD false)))).length + 1 +
+      ((iE.request (.inr (.inr (.sub 1 (.inl (1, .queryCommit 0)))))).length + 1 + 0) ≤ B (κ, z)
+  cases z.headD false <;> dsimp only [B] <;> omega
+
+-- `absorbMultiHybrid C hCom2Hybrid` stays strict PPT on `pairQueryEnv`.
+private theorem absorbMultiHybrid_pairQueryEnv_isPPT :
+    IsOraclePPTOn encEnvParam encBool fun e =>
+      Cslib.ProbOracleComp.lowerWith
+        (Cslib.Crypto.Protocols.SSP.depSessionInterface fun _ : Fin 2 =>
+          WordInterface.exec hcomPartyPort (hcomPartyPort.sum hcomBackPort))
+        e.replyBound (absorbMultiHybrid ∅ hCom2Hybrid pairQueryEnv e.secParam e.aux) :=
+  absorbMultiHybrid_hCom2Hybrid_isPPT hcomBackPort ∅ pairQueryEnv pairQueryEnv_isPPT
+
+-- End-to-end lifting from one directional realization `(π₀, S₀)` of `fHComWord 0 (2 * κ + 3)`
+-- to `fHCom2Word` and abstract `fHCom2`, plus polynomial `RuntimeBudget` extraction and
+-- zero-state rejection.
+private theorem hCom2_of_hCom0_scaling_and_runtime
+    (π₀ : Protocol 2 HComInput HComOutput HComBackdoor (Option HComOutput))
+    (S₀ : ExecAdversary 2 HComInput HComOutput HComBackdoor (Option HComOutput)
+      (RoutedNetQ 2 HComInput HComBackdoor) (RoutedNetR HComOutput (Option HComOutput)))
+    (hπ₀_ppt : π₀.IsPPT hcomPartyPort hcomBackPort)
+    (hS₀_steady : SteadyAdversaryAdmissible (hcomPartyPort.sum hcomBackPort)
+      (hcomPartyPort.sum hcomBackPort) S₀)
+    (h0 : Computational.Witness hcomPartyPort (hcomPartyPort.sum hcomBackPort)
+      (Computational.Profile.all (hcomPartyPort.sum hcomBackPort))
+      (Computational.Profile.all (hcomPartyPort.sum hcomBackPort))
+      π₀ (fHComWord 0 (fun κ => 2 * κ + 3)).toProtocol (dummyAdversary 2 _ _) S₀) :
+    let cap : ℕ → ℕ := fun κ => 2 * κ + 3
+    let src := hCom2RuntimeSource (hCom2RealNetPortOf hcomBackPort)
+    let draw : Computational.Sampler := fun κ => pure (encUnary κ)
+    let proto := composeFamily hCom2Hybrid fun j : Fin 2 =>
+      match j with
+      | ⟨0, _⟩ => π₀
+      | ⟨1, _⟩ => π₀.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)
+    let S := compSim hCom2Sim (hCom2PairSim fun j : Fin 2 =>
+      match j with
+      | ⟨0, _⟩ => S₀
+      | ⟨1, _⟩ => embedDummySim (1 : Fin 2) (0 : Fin 2) (by decide) S₀)
+    S.IsPPT hCom2IdealNetPort (hCom2RealNetPortOf hcomBackPort) ∧
+      Computational.Close (exec proto (dummyAdversary 2 _ _) ∅ pairQueryEnv)
+        (exec (fHCom2Word cap).toProtocol S ∅ pairQueryEnv) ∧
+      Computational.Close (exec proto (dummyAdversary 2 _ _) ∅ pairQueryEnv)
+        (exec (fHCom2 cap).toProtocol S ∅ pairQueryEnv) ∧
+      (∃ budget : ℕ → Computational.RuntimeBudget,
+        Computational.RuntimeBudget.IsPolynomial budget ∧
+        ∀ κ, src.tester κ (budget κ) (dummyAdversary 2 _ _) ∅ pairQueryEnv draw) ∧
+      ¬ (∃ budget : ℕ → Computational.RuntimeBudget,
+        (∀ κ, (budget κ).env.states = 0) ∧
+        ∀ κ, src.tester κ (budget κ) (dummyAdversary 2 _ _) ∅ pairQueryEnv draw) := by
+  intro cap src draw proto S
+  have hcap : ComputableInPolyTime cap encUnary encNat := by
+    change ComputableInPolyTime (fun κ : ℕ => 2 * κ + 3) encUnary encNat
+    realize_ppt
+  have w := hCom2Hybrid_of_hCom0_dummyWitness hcomBackPort hcap π₀ S₀ hπ₀_ppt hS₀_steady h0
+  have hCloseWord : Computational.Close (exec proto (dummyAdversary 2 _ _) ∅ pairQueryEnv)
+      (exec (fHCom2Word cap).toProtocol S ∅ pairQueryEnv) :=
+    w.close ∅ pairQueryEnv ⟨pairQueryEnv_isPPT, pairQueryEnv_eligible⟩
+  have hCloseAbs : Computational.Close (exec proto (dummyAdversary 2 _ _) ∅ pairQueryEnv)
+      (exec (fHCom2 cap).toProtocol S ∅ pairQueryEnv) :=
+    Game.Indistinguishable.trans hCloseWord
+      (Computational.Close.of_eval_eq fun κ z =>
+        eval_exec_fHCom2Word_eq cap S ∅ pairQueryEnv κ z)
+  have hdraw : IsPPTOn encUnary encBits draw :=
+    (ComputableInPolyTime.of_eq fun κ => rfl :
+      ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
+  obtain ⟨budget, hpoly, _, hrun⟩ :=
+    Computational.exists_polyRuntimeSchedule pairQueryEnv_isPPT hdraw (fun _ => 0) (.const 0)
+  have hneg : ¬ (∃ budget : ℕ → Computational.RuntimeBudget,
+      (∀ κ, (budget κ).env.states = 0) ∧
+      ∀ κ, src.tester κ (budget κ) (dummyAdversary 2 _ _) ∅ pairQueryEnv draw) := by
+    rintro ⟨b0, hz, ht⟩
+    obtain ⟨_, _, hWithin⟩ := ht 0
+    have h0' : (b0 0).env = ⟨(b0 0).env.tapes, 0, (b0 0).env.steps⟩ := by
+      cases he : (b0 0).env
+      have hz0 := hz 0
+      simp [he] at hz0
+      simp [hz0]
+    have hEnv : Computational.WithinEnvControlTime hcomPartyPort
+        (hCom2RealNetPortOf hcomBackPort) 0 (b0 0).replyCap (b0 0).auxLen (b0 0).env
+        pairQueryEnv := hWithin.1
+    rw [h0'] at hEnv
+    exact Computational.not_withinEnvControlTime_zero_states hEnv
+  exact ⟨w.eligible.1, hCloseWord, hCloseAbs, ⟨budget, hpoly, fun κ =>
+    ⟨trivial, Nat.zero_le _, hrun κ⟩⟩, hneg⟩
+
+end CslibFrontierTests.Crypto.HCom2WordRealizeTests
