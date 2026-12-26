@@ -147,8 +147,8 @@ register_result "korte-vygen-khachiyan-feasibility" where
     and 108 d³ 4^N ≤ R² 2^p, and takes no step otherwise."
 
 register_result "korte-vygen-lp-feasibility-in-p" where
-  title := "Rational linear-programming feasibility is in P: Khachiyan's algorithm decides in \
-    polynomial time whether an integer system of linear inequalities has a rational solution \
+  title := "Linear-programming feasibility is in P: Khachiyan's algorithm decides in polynomial \
+    time whether a system of linear inequalities with rational data has a rational solution \
     (Korte and Vygen, proof of Theorem 4.18)"
   topic := "linear programming"
   sources := [
@@ -156,23 +156,30 @@ register_result "korte-vygen-lp-feasibility-in-p" where
       locator := "Section 4.5, pp. 87-88" }
   ]
   theorems := [
-    Cslib.Complexity.LPFeasibility.mem_P
+    Cslib.Complexity.rationalLPFeasibility_mem_P
   ]
   corollaries := [
+    Cslib.Complexity.LPFeasibility.mem_P,
+    Cslib.Complexity.realLPFeasibility_mem_P,
     Cslib.Complexity.LPFeasibility.khachiyan_iff,
     Cslib.Complexity.LPFeasibility.khachiyan_poly
   ]
   review := .agentReviewed
-  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+  reviewNote := "Source checks by agents that did not write the change, not human review: \
     Claude (Opus 5.5), 2026-12-25, at commit 5210dff60f, recorded on #22783 \
-    (https://github.com/cslib-community/cslib-frontier/pull/22783#issuecomment-8087236599). \
-    The check compared the statements with the book, read from page images. Afterwards \
-    the rows of the run became LinearInequality values, which changes no statement about \
-    the source."
-  scope := "Feasibility of an integer system, the problem LPFeasibility with its signed-binary \
-    encoding, where the source solves a rational linear program through Proposition 4.16. The \
-    algorithm is isFeasibleFixed, the ellipsoid method on integer multiples of 2^-p, with the \
-    differences listed in the entry korte-vygen-khachiyan-feasibility. A multitape Turing machine \
-    computes its parameters from the number of rows m, the longest coefficient list n and the \
-    largest entry B, with p and N in unary, and runs it. The running time is shown to be \
-    polynomial; its exponent, the subject of Exercise 9 of Chapter 4, is not computed."
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#issuecomment-8087236599), \
+    and an independent Codex agent at commit 88b00f4f1a, recorded on #22783 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#pullrequestreview-6513111635). \
+    Both compared the statements with the book. Following the second, the rational-data result \
+    rationalLPFeasibility_mem_P is the headline, from the existing denominator-clearing \
+    reduction."
+  scope := "Feasibility, not optimization through Proposition 4.16: whether a system of linear \
+    inequalities with rational data, under encRationalSystem, has a rational solution \
+    (rationalLPFeasibility_mem_P) or a real one (realLPFeasibility_mem_P). Denominators are \
+    cleared by polyTimeReducible_rationalLP_lpFeasibility, and the integer system, under the \
+    signed-binary encoding of LPFeasibility, is decided by isFeasibleFixed, the ellipsoid method \
+    on integer multiples of 2^-p, with the differences listed in the entry \
+    korte-vygen-khachiyan-feasibility. A multitape Turing machine computes its parameters from \
+    the number of rows m, the longest coefficient list n and the largest entry B, with p and N \
+    in unary, and runs it. The running time is shown to be polynomial; its exponent, the \
+    subject of Exercise 9 of Chapter 4, is not computed."

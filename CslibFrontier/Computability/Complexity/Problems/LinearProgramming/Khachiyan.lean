@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Problems.LinearProgramming
+public import CslibFrontier.Computability.Complexity.Problems.RationalLinearProgramming
 public import CslibFrontier.Computability.PolyTime.LinearAlgebra.Khachiyan
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryOrder
@@ -19,10 +20,13 @@ import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Fold
 
 /-!
-# Rational linear-programming feasibility is in `P`
+# Linear-programming feasibility is in `P`
 
-Khachiyan's algorithm decides `LPFeasibility`, and a multitape Turing machine runs it in time
-polynomial in the length of the encoded system (Khachiyan; Korte and Vygen, Theorem 4.18).
+Khachiyan's algorithm decides `LPFeasibility`, whether a system of linear inequalities with
+integer data has a rational solution, and a multitape Turing machine runs it in time polynomial in
+the length of the encoded system (Khachiyan; Korte and Vygen, Theorem 4.18). With the existing
+reduction that clears denominators, the same holds for systems with rational data, whether the
+solution is sought over the rationals or the reals.
 
 A system `C` of `m` inequalities is read as the matrix `matrix C n` with `n = width C` columns,
 the length of its longest coefficient list, and its entries are at most `B = entryMax C` in
@@ -39,15 +43,18 @@ and the radius `R` and the scale `1 / ε` in binary. It then runs the stored fix
 
 * `Cslib.Complexity.LPFeasibility.khachiyan_iff`: it decides `LPFeasibility`.
 * `Cslib.Complexity.LPFeasibility.khachiyan_poly`: it runs in polynomial time.
-* `Cslib.Complexity.LPFeasibility.mem_P`: `LPFeasibility ∈ P`.
+* `Cslib.Complexity.LPFeasibility.mem_P`: `LPFeasibility ∈ P`, for integer data.
+* `Cslib.Complexity.rationalLPFeasibility_mem_P`, `Cslib.Complexity.realLPFeasibility_mem_P`:
+  the same for rational data.
 
 ## Differences from the source
 
 The source shows that linear programming, an optimization problem with rational data, is solvable
-in polynomial time; here the problem is feasibility of an integer system, the problem
-`LPFeasibility` of this library. The differences of `isFeasibleFixed` from the source's algorithm
-are listed in `Cslib.Algorithms.Ellipsoid.Khachiyan.FixedPoint`: the parameters come from `m`,
-`n` and `B` rather than from the encoding length, and the rounding is to the grid `2⁻ᵖ`. The
+in polynomial time; here the problem is feasibility, of an integer system (`LPFeasibility`) or
+of a rational one (`RationalLPFeasibility`). The differences of `isFeasibleFixed` from the
+source's algorithm are listed in `Cslib.Algorithms.Ellipsoid.Khachiyan.FixedPoint`: the
+parameters come from `m`, `n` and `B` rather than from the encoding length, and the rounding is
+to the grid `2⁻ᵖ`. The
 running time is shown to be polynomial; its exponent, the subject of Exercise 9 of Chapter 4, is not
 computed.
 
@@ -263,9 +270,22 @@ private theorem runInput_poly : ComputableInPolyTime runInput encSystem encRunIn
 theorem khachiyan_poly : ComputableInPolyTime khachiyan encSystem encBool :=
   runL_poly.comp runInput_poly
 
-/-- **Rational linear-programming feasibility is in `P`** (Khachiyan; Korte and Vygen, proof of
-Theorem 4.18). -/
+/-- **Linear-programming feasibility is in `P`** for integer data and rational solutions
+(Khachiyan; Korte and Vygen, proof of Theorem 4.18). -/
 theorem mem_P : LPFeasibility ∈ P encSystem :=
   ⟨khachiyan, khachiyan_poly, fun C => (khachiyan_iff C).symm⟩
 
 end Cslib.Complexity.LPFeasibility
+
+namespace Cslib.Complexity
+
+/-- **Linear-programming feasibility of a rational system is in `P`** (Khachiyan; Korte and
+Vygen, proof of Theorem 4.18): clear denominators and run Khachiyan's algorithm. -/
+theorem rationalLPFeasibility_mem_P : RationalLPFeasibility ∈ P encRationalSystem :=
+  polyTimeReducible_rationalLP_lpFeasibility.mem_P LPFeasibility.mem_P
+
+/-- Real feasibility of a rational system of linear inequalities is in `P`. -/
+theorem realLPFeasibility_mem_P : RealLPFeasibility ∈ P encRationalSystem :=
+  realLPFeasibility_eq_rationalLPFeasibility ▸ rationalLPFeasibility_mem_P
+
+end Cslib.Complexity

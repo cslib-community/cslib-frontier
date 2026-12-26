@@ -250,4 +250,10 @@ example : feasibleRatSys ∈ SingleVarRationalLPFeasibility :=
 example : infeasibleRatSys ∉ SingleVarRationalLPFeasibility := fun ⟨_, hrat⟩ =>
   infeasibleRatSys_notMem_real (realLPFeasibility_eq_rationalLPFeasibility.symm ▸ hrat)
 
+/-! ### Rational and real feasibility are in `P` -/
+
+example : RationalLPFeasibility ∈ P encRationalSystem := rationalLPFeasibility_mem_P
+
+example : RealLPFeasibility ∈ P encRationalSystem := realLPFeasibility_mem_P
+
 end CslibFrontierTests.Computability.Complexity.Problems.RationalLinearProgramming

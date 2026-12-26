@@ -122,16 +122,24 @@ register_result "nrtv-log-bounded-divisible-order-matching-in-p" where
     LogBoundedDivisibleOrderMatching_mem_NP_inter_coNP
   ]
   review := .agentReviewed
-  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
-    Claude (Opus 5.5), 2026-12-25, at commit 5210dff60f, recorded on #22783 \
-    (https://github.com/cslib-community/cslib-frontier/pull/22783#issuecomment-8087236599). \
-    The check confirmed the composition with LPFeasibility.mem_P; the chapter was not available \
-    to compare wording. Afterwards the rows of the run became LinearInequality values, which \
-    changes no statement about the source."
-  scope := "O(log n) base events is formalized as LogBoundedEvents C c: 2 to the number of \
-    distinct base variables is at most C (|enc O| + 1)^c, for constants C and c, on the \
-    encOrderList encoding. The reduction goes to LPFeasibility, which is in P by Khachiyan's \
-    algorithm (LPFeasibility.mem_P, entry korte-vygen-lp-feasibility-in-p)."
+  reviewNote := "Source checks by agents that did not write the change, not human review: \
+    Claude (Opus 5.5), 2026-12-25, at commit 5210dff60f, which checked the composition with \
+    LPFeasibility.mem_P without the chapter, recorded on #22783 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#issuecomment-8087236599), \
+    and an independent Codex agent at commit 88b00f4f1a, which compared the statement with the \
+    final chapter, §26.3.1, pp. 658–661, including Definition 26.5, recorded on #22783 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22783#pullrequestreview-6513111635)."
+  scope := "Orders are given by CNF formulas, where the chapter allows general Boolean \
+    formulas: each order is a CNF event, a CNF condition, a rational price and a rational \
+    quantity, encoded by encOrderList. The source's question, whether the auctioneer can accept \
+    orders so as to maximize total acceptance without risk, is decided in the equivalent form: \
+    is there a positive trade, a fraction in [0, 1] of each order with positive total traded \
+    quantity, whose auctioneer payoff is nonnegative in every state. Orders of quantity zero \
+    cannot witness a match. O(log n) base events is formalized as LogBoundedEvents C c: 2 to \
+    the number of distinct base variables in the events and conditions is at most \
+    C (|enc O| + 1)^c, for constants C and c, and inputs outside the bound are rejected. The \
+    reduction goes to LPFeasibility, which is in P by Khachiyan's algorithm \
+    (LPFeasibility.mem_P, entry korte-vygen-lp-feasibility-in-p)."
 
 register_result "nrtv-lmsr-conditional-securities" where
   title := "Conditional LMSR cost function, integral pricing, and post-trade share update"
