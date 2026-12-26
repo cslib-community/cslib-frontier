@@ -8,18 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.GameTheory.Mechanism.ConstructiveIroning
-import Mathlib.Analysis.Calculus.Deriv.Add
-import Mathlib.Analysis.Calculus.Deriv.Mul
-import Mathlib.Analysis.Calculus.Deriv.Pow
 import Mathlib.Analysis.SpecialFunctions.Integrals.Basic
-import Mathlib.Data.Fin.VecNotation
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Myerson ironing, discrete virtual valuations, monopoly pricing, and empirical Myerson: clients
@@ -984,96 +973,74 @@ example :
   have hnotIR : ¬ sidePaymentVickrey.IsIR := by
     intro hIR
     have h0 := hIR 0 ![0, 1] (fun i => by fin_cases i <;> norm_num)
-    have hpay0 : Vickrey.mechanism.payment (![0, 1] : Fin 2 → ℝ) 0 = 0 := by
-      simp only [Vickrey.mechanism, Vickrey.allocation]
-      have hnot : ¬ Wins (![0, 1] : Fin 2 → ℝ) 0 := fun hw => by
-        have := (hw 1 (by decide)).1; norm_num at this
-      simp [hnot]
-    have hall0 : Vickrey.mechanism.allocation (![0, 1] : Fin 2 → ℝ) 0 = 0 := by
-      simp only [Vickrey.mechanism, Vickrey.allocation]
-      have hnot : ¬ Wins (![0, 1] : Fin 2 → ℝ) 0 := fun hw => by
-        have := (hw 1 (by decide)).1; norm_num at this
-      simp [hnot]
-    simp only [Mechanism.utility, sidePaymentVickrey, hall0, hpay0, zero_add] at h0
+    have hnot : ¬ Wins (![0, 1] : Fin 2 → ℝ) 0 := fun hw => by
+      have := (hw 1 (by decide)).1
+      norm_num at this
+    have hall0 : Vickrey.allocation (![0, 1] : Fin 2 → ℝ) 0 = 0 := allocation_eq_zero_iff.2 hnot
+    simp only [Mechanism.utility, sidePaymentVickrey, Vickrey.mechanism, hall0, mul_zero,
+      zero_add] at h0
     norm_num at h0
   have hint_id : ∫ x : ℝ, (x - 1 / 2) ∂unif = 0 := by
-    rw [unif, integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le zero_le_one]
-    have h1 : ∫ x in (0 : ℝ)..1, (x - 1 / 2) =
-        (∫ x in (0 : ℝ)..1, x) - ∫ _ in (0 : ℝ)..1, (1 / 2 : ℝ) :=
-      intervalIntegral.integral_sub (continuous_id.intervalIntegrable _ _)
-        intervalIntegrable_const
-    rw [h1, integral_id, intervalIntegral.integral_const]
+    rw [unif, integral_Icc_eq_integral_Ioc, ← intervalIntegral.integral_of_le zero_le_one,
+      intervalIntegral.integral_sub (f := fun x : ℝ => x) (continuous_id.intervalIntegrable _ _)
+        intervalIntegrable_const,
+      integral_id, intervalIntegral.integral_const]
     norm_num
-  have hzero_side : ∀ (i : Fin 2) (z : ℝ),
+  have hupd_other (i : Fin 2) (w : Fin 2 → ℝ) (z : ℝ) :
+      Function.update w i z (1 - i) = w (1 - i) :=
+    Function.update_of_ne (by fin_cases i <;> decide) z w
+  have hzero_side (i : Fin 2) (z : ℝ) :
       ∫ w : Fin 2 → ℝ, (Function.update w i z (1 - i) - 1 / 2) ∂Measure.pi (fun _ => unif) = 0 := by
-    intro i z
-    have hne : (1 - i : Fin 2) ≠ i := by fin_cases i <;> decide
-    have hfun : (fun w : Fin 2 → ℝ => Function.update w i z (1 - i) - 1 / 2) =
-        fun w => (fun x : ℝ => x - 1 / 2) (Function.eval (1 - i) w) :=
-      funext fun w => by simp [Function.update_of_ne hne]
-    rw [hfun]
     have hmp := MeasureTheory.measurePreserving_eval (fun _ : Fin 2 => unif) (1 - i)
+    simp_rw [hupd_other]
     rw [← integral_map (f := fun x : ℝ => x - 1 / 2) hmp.measurable.aemeasurable
         (measurable_id.sub measurable_const).aestronglyMeasurable, hmp.map_eq]
     exact hint_id
-  have hint_vpay : ∀ (i : Fin 2) (z : ℝ), 0 ≤ z →
+  have hvpay_norm (i : Fin 2) {b : Fin 2 → ℝ} (hb : ∀ j ≠ i, b j ≤ 1) :
+      ‖Vickrey.mechanism.payment b i‖ ≤ 1 := by
+    have hle1 : highestOtherBid b i ≤ 1 := highestOtherBid_le_iff.2 ⟨zero_le_one, hb⟩
+    change ‖highestOtherBid b i * allocation b i‖ ≤ 1
+    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg (highestOtherBid_nonneg b i)]
+    rcases (allocation_mem_singleItemFeasible b).1 i with h0 | h1
+    · rw [h0, abs_zero, mul_zero]
+      exact zero_le_one
+    · rw [h1, abs_one, mul_one]
+      exact hle1
+  have hint_vpay (i : Fin 2) (z : ℝ) (_ : 0 ≤ z) :
       Integrable (fun w : Fin 2 → ℝ =>
-        Vickrey.mechanism.payment (Function.update w i z) i) (Measure.pi fun _ => unif) := by
-    intro i z hz
-    have hupd_meas : Measurable fun w : Fin 2 → ℝ => Function.update w i z :=
-      Measurable.of_eval fun j => by
-        by_cases hji : j = i
-        · subst hji; simpa only [Function.update_self] using measurable_const
-        · simpa only [Function.update_of_ne hji] using measurable_pi_apply j
-    have hpay_meas : Measurable fun w : Fin 2 → ℝ =>
-        Vickrey.mechanism.payment (Function.update w i z) i :=
-      ((measurable_highestOtherBid i).mul (measurable_allocation i)).comp hupd_meas
-    refine Integrable.of_bound hpay_meas.aestronglyMeasurable 1 ?_
-    filter_upwards [ae_mem_box (fun _ : Fin 2 => hasValueDensity_uniform)] with w hw
-    have hnn : 0 ≤ highestOtherBid (Function.update w i z) i := highestOtherBid_nonneg _ i
-    have hle1 : highestOtherBid (Function.update w i z) i ≤ 1 :=
-      highestOtherBid_le_iff.2 ⟨zero_le_one, fun j hj => by
-        rw [Function.update_of_ne hj]; exact (hw j).2⟩
-    change ‖highestOtherBid (Function.update w i z) i * allocation (Function.update w i z) i‖ ≤ 1
-    rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hnn]
-    rcases (allocation_mem_singleItemFeasible (Function.update w i z)).1 i with h0 | h1
-    · rw [h0, abs_zero, mul_zero]; exact zero_le_one
-    · rw [h1, abs_one, mul_one]; exact hle1
-  have hint_side : ∀ (i : Fin 2) (z : ℝ),
+        Vickrey.mechanism.payment (Function.update w i z) i) (Measure.pi fun _ => unif) :=
+    Integrable.of_bound
+      (((measurable_highestOtherBid i).mul (measurable_allocation i)).comp
+        measurable_update_left).aestronglyMeasurable 1
+      ((ae_mem_box (fun _ : Fin 2 => hasValueDensity_uniform)).mono fun w hw =>
+        hvpay_norm i fun j hj => by
+          rw [Function.update_of_ne hj]
+          exact (hw j).2)
+  have hint_side (i : Fin 2) (z : ℝ) :
       Integrable (fun w : Fin 2 → ℝ =>
         Function.update w i z (1 - i) - 1 / 2) (Measure.pi fun _ => unif) := by
-    intro i z
-    have hne : (1 - i : Fin 2) ≠ i := by fin_cases i <;> decide
-    have hfun : (fun w : Fin 2 → ℝ => Function.update w i z (1 - i) - 1 / 2) =
-        fun w => w (1 - i) - 1 / 2 := funext fun w => by rw [Function.update_of_ne hne]
-    rw [hfun]
+    simp_rw [hupd_other]
     refine Integrable.of_bound
       ((measurable_pi_apply (1 - i)).sub measurable_const).aestronglyMeasurable 1 ?_
     filter_upwards [ae_mem_box (fun _ : Fin 2 => hasValueDensity_uniform)] with w hw
-    have h1 := hw (1 - i)
     rw [Real.norm_eq_abs, abs_le]
-    exact ⟨by linarith [h1.1], by linarith [h1.2]⟩
-  have hinterim_eq : ∀ (i : Fin 2) (z : ℝ), 0 ≤ z →
+    exact ⟨by linarith [(hw (1 - i)).1], by linarith [(hw (1 - i)).2]⟩
+  have hinterim_eq (i : Fin 2) (z : ℝ) (hz : 0 ≤ z) :
       sidePaymentVickrey.interimPayment (fun _ => unif) (fun _ v => v) i z =
         Vickrey.mechanism.interimPayment (fun _ => unif) (fun _ v => v) i z := by
-    intro i z hz
     simp only [Mechanism.interimPayment, sidePaymentVickrey]
     rw [integral_add (hint_vpay i z hz) (hint_side i z), hzero_side i z, add_zero]
-  have hint_valloc : ∀ (i : Fin 2) (z : ℝ), 0 ≤ z →
+  have hint_valloc (i : Fin 2) (z : ℝ) (_ : 0 ≤ z) :
       Integrable (fun w : Fin 2 → ℝ =>
-        Vickrey.mechanism.allocation (Function.update w i z) i) (Measure.pi fun _ => unif) := by
-    intro i z _
-    have hupd_meas : Measurable fun w : Fin 2 → ℝ => Function.update w i z :=
-      Measurable.of_eval fun j => by
-        by_cases hji : j = i
-        · subst hji; simpa only [Function.update_self] using measurable_const
-        · simpa only [Function.update_of_ne hji] using measurable_pi_apply j
-    refine Integrable.of_bound ((measurable_allocation i).comp hupd_meas).aestronglyMeasurable 1 ?_
-    refine Filter.Eventually.of_forall fun w => ?_
-    change ‖allocation (Function.update w i z) i‖ ≤ 1
-    rcases (allocation_mem_singleItemFeasible (Function.update w i z)).1 i with h0 | h1
-    · rw [h0, norm_zero]; exact zero_le_one
-    · rw [h1, norm_one]
+        Vickrey.mechanism.allocation (Function.update w i z) i) (Measure.pi fun _ => unif) :=
+    Integrable.of_bound
+      ((measurable_allocation i).comp measurable_update_left).aestronglyMeasurable 1
+      (Filter.Eventually.of_forall fun w => by
+        change ‖allocation (Function.update w i z) i‖ ≤ 1
+        rcases (allocation_mem_singleItemFeasible (Function.update w i z)).1 i with h0 | h1
+        · rw [h0, norm_zero]
+          exact zero_le_one
+        · rw [h1, norm_one])
   have hv_bne : (Vickrey.mechanism (ι := Fin 2)).InterimOptimal (fun _ => unif) (fun _ => 1)
       (fun _ v => v) :=
     mechanism_isDSIC.interimOptimal_id (fun _ => hasValueDensity_uniform.ae_mem.mono fun _ h => h.1)
@@ -1091,28 +1058,13 @@ example :
     ⟨fun i v hv => hint_valloc i v hv.1,
      fun i v hv => (hint_vpay i v hv.1).add (hint_side i v),
      fun i v hv => (hinterim_eq i v hv.1).symm ▸ hv_iir.utility_nonneg i v hv⟩
-  have hs_pay_int : ∀ i : Fin 2, Integrable (fun v => sidePaymentVickrey.payment v i)
-      (Measure.pi fun _ => unif) := by
-    intro i
-    have h1 : Integrable (fun v => Vickrey.mechanism.payment v i) (Measure.pi fun _ => unif) := by
-      refine Integrable.of_bound
-        ((measurable_highestOtherBid i).mul (measurable_allocation i)).aestronglyMeasurable 1 ?_
-      filter_upwards [ae_mem_box (fun _ : Fin 2 => hasValueDensity_uniform)] with w hw
-      have hnn : 0 ≤ highestOtherBid w i := highestOtherBid_nonneg w i
-      have hle1 : highestOtherBid w i ≤ 1 :=
-        highestOtherBid_le_iff.2 ⟨zero_le_one, fun j _ => (hw j).2⟩
-      change ‖highestOtherBid w i * allocation w i‖ ≤ 1
-      rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hnn]
-      rcases (allocation_mem_singleItemFeasible w).1 i with h0 | h1
-      · rw [h0, abs_zero, mul_zero]; exact zero_le_one
-      · rw [h1, abs_one, mul_one]; exact hle1
-    have h2 : Integrable (fun v : Fin 2 → ℝ => v (1 - i) - 1 / 2) (Measure.pi fun _ => unif) := by
-      refine Integrable.of_bound
-        ((measurable_pi_apply (1 - i)).sub measurable_const).aestronglyMeasurable 1 ?_
-      filter_upwards [ae_mem_box (fun _ : Fin 2 => hasValueDensity_uniform)] with w hw
-      rw [Real.norm_eq_abs, abs_le]
-      exact ⟨by linarith [(hw (1 - i)).1], by linarith [(hw (1 - i)).2]⟩
-    exact h1.add h2
+  have hs_pay_int (i : Fin 2) : Integrable (fun v => sidePaymentVickrey.payment v i)
+      (Measure.pi fun _ => unif) :=
+    (Integrable.of_bound
+        ((measurable_highestOtherBid i).mul (measurable_allocation i)).aestronglyMeasurable 1
+        ((ae_mem_box (fun _ : Fin 2 => hasValueDensity_uniform)).mono fun w hw =>
+          hvpay_norm i fun j _ => (hw j).2)).add
+      ((hint_side i 0).congr (.of_forall fun w => congrArg (· - 1 / 2) (hupd_other i w 0)))
   exact ⟨hnotIR,
     ⟨fun _ => inferInstance, fun _ => hasValueDensity_uniform.ae_mem, hint_valloc,
       fun i z hz => (hint_vpay i z hz).add (hint_side i z), hs_bne⟩,
@@ -1121,6 +1073,18 @@ example :
       hs_bne hs_iir
       (fun b _ => singleItemFeasible_subset_singleItemSimplex (allocation_mem_singleItemFeasible b))
       hs_pay_int measurable_allocation⟩
+
+/-- **Atomic-prior Bayes-Nash witness:** `myerson_isBayesNash_id` admits atomic probability laws
+supported on `[0, h i]` without `HasValueDensity`, here checked on 2-bidder point-mass priors
+`Measure.dirac (1 / 2)` on `[0, 1]`. -/
+example :
+    Measure.dirac (1 / 2 : ℝ) {1 / 2} = 1 ∧
+      (myerson (Vickrey.allocation (ι := Fin 2))).IsBayesNash
+        (fun _ => Measure.dirac (1 / 2)) (fun _ => 1) (fun _ v => v) :=
+  ⟨Measure.dirac_apply_of_mem (mem_singleton _),
+    myerson_isBayesNash_id (fun _ => (ae_dirac_iff measurableSet_Icc).2 (by norm_num))
+      mechanism_isDSIC.isMonotone measurable_allocation fun b _ i => by
+        rcases (allocation_mem_singleItemFeasible b).1 i with h | h <;> rw [h] <;> norm_num⟩
 
 /-- Strictly randomized single-item mechanism for `1` bidder allocating with probability `1 / 2`
 at zero payment: excluded from deterministic `Vickrey.singleItemFeasible` yet admitted by the

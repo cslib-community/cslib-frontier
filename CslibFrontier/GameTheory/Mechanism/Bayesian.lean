@@ -72,6 +72,10 @@ integrals over the product prior `Measure.pi μ` in which coordinate `i` is over
   integrable, truthful bidding satisfies the interim inequalities.
 * `SingleParameter.Mechanism.IsDSIC.isBayesNash_id`: with probability priors supported on
   `[0, hᵢ]` and integrability for every legal deviation, truthfulness is a Bayes–Nash equilibrium.
+* `SingleParameter.myerson_isBayesNash_id`: for any measurable, monotone allocation rule with values
+  in `[0, 1]` and independent probability priors supported on `[0, hᵢ]`, Myerson's mechanism
+  `myerson x` has truthful bidding as a Bayes-Nash equilibrium (including off-path integrability for
+  every `z ≥ 0`).
 * `SingleParameter.Mechanism.InterimOptimal.integral_payment_eq_integral_interimAllocation`,
   `SingleParameter.Mechanism.InterimOptimal.integral_sum_payment_eq`: under interim optimality
   bidder `i`'s expected payment is `pᵢ(0) + E[φᵢ(vᵢ) xᵢ(vᵢ)]` for its interim allocation rule `xᵢ`,
@@ -290,6 +294,51 @@ theorem IsDSIC.isBayesNash_id (hM : M.IsDSIC) (hμ : ∀ i, ∀ᵐ v ∂μ i, v 
     M.IsBayesNash μ h (fun _ v => v) :=
   ⟨fun _ => inferInstance, hμ, hx, hp,
     hM.interimOptimal_id (fun i => (hμ i).mono fun _ hv => hv.1) hx hp⟩
+
+end Mechanism
+
+private theorem myerson_integrable_update {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {μ : ι → Measure ℝ} [∀ i, IsProbabilityMeasure (μ i)] (hμ : ∀ i, ∀ᵐ v ∂μ i, 0 ≤ v)
+    {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
+    (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1)
+    (i : ι) {z : ℝ} (hz : 0 ≤ z) :
+    Integrable (fun w => x (Function.update w i z) i) (Measure.pi μ) ∧
+      Integrable (fun w => myersonPayment x (Function.update w i z) i) (Measure.pi μ) := by
+  have hae : ∀ᵐ w ∂Measure.pi μ, 0 ≤ w :=
+    ae_all_iff.mpr fun j => (Measure.quasiMeasurePreserving_eval μ j).ae (hμ j)
+  refine ⟨Integrable.of_bound ((hxm i).comp measurable_update_left).aestronglyMeasurable 1
+      (hae.mono fun w hw => by
+        have h01 := hx01 _ (update_nonneg hw i hz) i
+        exact (Real.norm_of_nonneg h01.1).trans_le h01.2),
+    Integrable.of_bound
+      ((measurable_myersonPayment i (hxm i)).comp measurable_update_left).aestronglyMeasurable z
+      (hae.mono fun w hw => by
+        have hwz := update_nonneg hw i hz
+        have h1 := myersonPayment_le hmono hwz i (hx01 _ (update_nonneg hwz i le_rfl) i).1
+        rw [Function.update_self] at h1
+        exact (Real.norm_of_nonneg (myersonPayment_nonneg hmono hwz i)).trans_le <|
+          h1.trans (mul_le_of_le_one_right hz (hx01 _ hwz i).2))⟩
+
+/-- For any measurable, bounded, monotone allocation rule `x` with `0 ≤ x ≤ 1` and independent
+probability priors supported on `[0, h i]`, Myerson's mechanism `myerson x` is a Bayes-Nash
+equilibrium (`Mechanism.IsBayesNash`, including off-path integrability of allocations and payments
+for all `z ≥ 0`) under truthful bidding. -/
+theorem myerson_isBayesNash_id {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {μ : ι → Measure ℝ} [∀ i, IsProbabilityMeasure (μ i)] {h : ι → ℝ}
+    (hμ : ∀ i, ∀ᵐ v ∂μ i, v ∈ Icc 0 (h i))
+    {x : (ι → ℝ) → ι → ℝ} (hmono : IsMonotone x)
+    (hxm : ∀ i, Measurable fun v => x v i) (hx01 : ∀ v, 0 ≤ v → ∀ i, 0 ≤ x v i ∧ x v i ≤ 1) :
+    (myerson x).IsBayesNash μ h (fun _ v => v) :=
+  let hnn := fun i => (hμ i).mono fun _ hv => hv.1
+  (myerson_isDSIC hmono).isBayesNash_id hμ
+    (fun i _ hz => (myerson_integrable_update hnn hmono hxm hx01 i hz).1)
+    (fun i _ hz => (myerson_integrable_update hnn hmono hxm hx01 i hz).2)
+
+namespace Mechanism
+
+variable {ι : Type*} [Fintype ι] [DecidableEq ι]
+variable {M : Mechanism ι} {μ : ι → Measure ℝ} {h : ι → ℝ} {β : ι → ℝ → ℝ}
+variable [∀ i, IsProbabilityMeasure (μ i)] {f : ι → ℝ → NNReal}
 
 /-- Bidder `i`'s expected payment is the expectation of its interim payment `pᵢ(vᵢ)` over its own
 valuation (Fubini over coordinate `i`). -/
