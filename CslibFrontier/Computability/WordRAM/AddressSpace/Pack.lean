@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.AddressSpace.Call
 import CslibFrontier.Computability.WordRAM.AddressSpace.Resize
-import CslibFrontier.Foundations.Data.List.Fold
+import CslibFrontier.Foundations.Data.Fin.Fold
 import CslibFrontier.Tactic.Fits
 
 /-!
@@ -66,6 +66,7 @@ public section
 
 namespace Cslib.WordRAM.AddressSpace
 
+open Cslib.ForMathlib.Fin (foldl_invariant)
 open Cslib.Program (Contains)
 open Cslib.WordRAM.RegisterReduce (exactAdditive not_readsWidth_exactAdditive)
 open AddressSpaceAdapter (fixedSlice passthrough tailSlice)
@@ -101,15 +102,6 @@ private abbrev packPre {k : ℕ} (pre : Fin k → AddressSpace) (a : ℕ) : ℕ 
     if packOffset L i.val ≤ a ∧ a < packOffset L i.val + L i then
       (pre i).mem (a - packOffset L i.val) else acc) 0
 
-private theorem fin_foldl_inv {α : Type*} {n : ℕ} (f : α → Fin n → α) (P : ℕ → α → Prop)
-    {init : α} (h0 : P 0 init)
-    (hstep : ∀ (i : Fin n) (x : α), P i.val x → P (i.val + 1) (f x i)) :
-    P n (Fin.foldl n f init) := by
-  have h := List.foldl_take_invariant (List.finRange n) f init P h0 (fun i hi x hx => by
-    simpa only [List.getElem_finRange, Fin.val_cast] using
-      hstep (Fin.cast List.length_finRange ⟨i, hi⟩) x hx) (List.finRange n).length le_rfl
-  rwa [List.take_length, List.length_finRange, ← Fin.foldl_eq_finRange_foldl] at h
-
 private theorem packOffset_succ_fin {k : ℕ} (L : Fin k → ℕ) (i : Fin k) :
     packOffset L (i.val + 1) = packOffset L i.val + L i := by
   simp only [packOffset, i.isLt, ↓reduceDIte]
@@ -137,7 +129,7 @@ private theorem packPre_eq {k : ℕ} (pre : Fin k → AddressSpace) {a : ℕ} (i
     packPre pre a = (pre i).mem (a - packOffset (fun j => (pre j).frontier) i.val) := by
   let L : Fin k → ℕ := fun j => (pre j).frontier
   refine (dite_eq_right (Nat.not_lt_of_ge ((packOffset_mono L (Nat.zero_le _)).trans hlo))).trans ?_
-  refine fin_foldl_inv _ (fun m v => i.val < m → v = (pre i).mem (a - packOffset L i.val))
+  refine foldl_invariant (fun m v => i.val < m → v = (pre i).mem (a - packOffset L i.val)) _ 0
     (fun h => absurd h (Nat.not_lt_zero _)) (fun j _ ih hm => ?_) i.isLt
   rcases eq_or_ne j.val i.val with he | hne
   · obtain rfl : j = i := Fin.ext he
@@ -574,9 +566,8 @@ def packPrologue : Code σ B r_p :=
 /-- `packPrologue` assembles to exactly `3 * k` instructions (`0` at `k = 0`, `3` at `k = 1`). -/
 @[simp] theorem packPrologue_size : (packPrologue (σ := σ) tHost φ regs).size = 3 * k := by
   rw [packPrologue]
-  exact fin_foldl_inv (n := k) (init := Code.skip)
-    (fun (c : Code σ B r_p) (i : Fin k) => .seq c (packPrologueStep (σ := σ) tHost φ regs i))
-    (fun m c => c.size = 3 * m) rfl fun _ _ hc => by
+  exact foldl_invariant (n := k) (fun m (c : Code σ B r_p) => c.size = 3 * m)
+    (fun c i => .seq c (packPrologueStep (σ := σ) tHost φ regs i)) Code.skip rfl fun _ _ hc => by
     dsimp only [packPrologueStep]
     split_ifs <;> simp only [Cslib.Program.Code.size] <;> omega
 
@@ -690,9 +681,9 @@ variable {k : ℕ} {ι : Type*} [DecidableEq ι] {σ : AddressSpaceSig ι} {B : 
 theorem packWithHeader_not_readsWidth {code : Code (Sum.elim sf σ) B r_c} (hc : ¬code.ReadsWidth) :
     ¬(packWithHeader tHost sf hfix hhost φ regs code).ReadsWidth := by
   simp only [packWithHeader, packPrologue, Code.readsWidth_seq, not_or]
-  refine ⟨fin_foldl_inv (n := k) (init := Code.skip)
-      (fun (c : Code σ B r_p) (i : Fin k) => .seq c (packPrologueStep (σ := σ) tHost φ regs i))
-      (fun _ c => ¬c.ReadsWidth) Code.readsWidth_skip fun _ _ ih => by
+  refine ⟨foldl_invariant (n := k) (fun _ (c : Code σ B r_p) => ¬c.ReadsWidth)
+      (fun c i => .seq c (packPrologueStep (σ := σ) tHost φ regs i)) Code.skip
+      Code.readsWidth_skip fun _ _ ih => by
       dsimp only [packPrologueStep]
       split_ifs <;> simp only [Code.readsWidth_seq, Code.readsWidth_op, not_or] <;>
         exact ⟨ih, ⟨id, id⟩, not_readsWidth_exactAdditive φ ⟨.bin .add, by decide⟩⟩,
