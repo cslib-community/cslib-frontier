@@ -54,6 +54,10 @@ single capacity field, which no `fMultiHCom` transition changes.
   laws.
 * `Cslib.Crypto.Protocols.UC.eval_exec_fMultiHComWord_eq`: exact UC execution equivalence with
   `fMultiHCom`.
+* `Cslib.Crypto.Protocols.UC.length_encMultiHComWordState`,
+  `Cslib.Crypto.Protocols.UC.length_encMultiHComWordState_stepInput_le`,
+  `Cslib.Crypto.Protocols.UC.length_encMultiHComWordState_stepBackdoor_le`: exact encoded-state
+  length and additive per-step growth bounds.
 * `Cslib.Crypto.Protocols.UC.fMultiHComWord_isPPT`: uniform strict-PPT certificate for
   `fMultiHComWord` over `(multiHComPartyPort n, multiHComBackPort n)`.
 
@@ -385,7 +389,8 @@ private theorem computable_multiHComWord_stepBackdoor (n : ℕ) [NeZero n] :
 
 /-! ### Encoded-state growth and strict-PPT certificate -/
 
-private theorem length_encMultiHComWordState (s : MultiHComWordState) :
+/-- Bit-length decomposition of `encMultiHComWordState`. -/
+theorem length_encMultiHComWordState (s : MultiHComWordState) :
     (encMultiHComWordState s).length =
       2 * (encNat s.cap).length +
       2 * (encList (encProd (encProd encNat encNat) encBool) s.bits).length +
@@ -395,7 +400,8 @@ private theorem length_encMultiHComWordState (s : MultiHComWordState) :
       (encList encNat s.aborted).length + 5 := by
   enc_len [encMultiHComWordState_apply, encMultiHComWordStateFields]
 
-private theorem length_encMultiHComWordState_stepInput_le {n : ℕ} [NeZero n]
+/-- One `MultiHComWordState.stepInput` grows the encoded state by at most `8 * |q| + 32`. -/
+theorem length_encMultiHComWordState_stepInput_le {n : ℕ} [NeZero n]
     (q : Fin n × MultiHComInput n) (s : MultiHComWordState) :
     (encMultiHComWordState (s.stepInput q.1 q.2).2).length ≤
       (encMultiHComWordState s).length + 8 * ((multiHComPartyPort n).query q).length + 32 := by
@@ -424,7 +430,8 @@ private theorem length_encMultiHComWordState_stepInput_le {n : ℕ} [NeZero n]
     dsimp only [MultiHComWordState.stepInput]
     split_ifs <;> dsimp only <;> omega
 
-private theorem length_encMultiHComWordState_stepBackdoor_le {n : ℕ} [NeZero n]
+/-- One `MultiHComWordState.stepBackdoor` grows the encoded state by at most `8 * |q| + 32`. -/
+theorem length_encMultiHComWordState_stepBackdoor_le {n : ℕ} [NeZero n]
     (q : MultiHComBackdoor n) (s : MultiHComWordState) :
     (encMultiHComWordState (s.stepBackdoor q).2).length ≤
       (encMultiHComWordState s).length + 8 * ((multiHComBackPort n).query q).length + 32 := by

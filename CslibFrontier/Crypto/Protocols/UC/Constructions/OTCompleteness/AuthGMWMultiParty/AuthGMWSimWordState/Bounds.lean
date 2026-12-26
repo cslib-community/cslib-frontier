@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
-import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Encoded-State Growth, Reply-Length, and Request-Cost Bounds for `authGMWSimWord`
@@ -21,44 +20,31 @@ Proves the quantitative bounds consumed by `Cslib.Crypto.Protocols.UC.AuthGMWSim
 assemble the uniform strict-PPT certificate for `authGMWSimWord n cap` and its composition via
 `PPTCertificate.isPPT_comp_of_steady` (#1212):
 
-1. **Initial state bound (`length_encAuthGMWSimWordState_init_le`):** `(encAuthGMWSimWordState n
-   (init n κ c C)).length` is bounded by `simInitLenBound n κ c` (linear in `pairCount n` and
-   `AuthGMWWordState.slotLenBound n κ c`, via the companion NetBounds module).
-2. **State-independent additive growth (`length_simNetWord_le`, `bounds_handleWord`,
-   `authGMWSimWord_stepBounds`):** every supported activation of `authGMWSimWord` (lowered over any
-   reply bound) increases `(encAuthGMWSimWordState n s).length` by at most
-   `simGrowthSlope n * |q| + simGrowthConst n κ (cap κ)`, independently of `s` and
-   `PPTParam.replyBound` (reusing `AuthGMWWordState.slotLenBound`, `HComMulWordState` bounds, and
-   `MultiHComWordState` transitions).
-3. **Reply-length bounds (`bounds_handleWord`, `authGMWSimWord_stepBounds`):** outer `simNetWord`
-   replies encode in at most `3` bits on `authGMWNetPort n` (`5` bits on `authGMWRealNetPort n`),
-   session-`0` subroutine replies encode in `≤ 2 * |q| + 16` bits, and pairwise subroutine replies
-   encode in `≤ (encAuthGMWSimWordState n s).length + 64 * |q| + 256` bits (matching
-   `PPTCertificate.isPPT_comp_of_steady`).
-4. **Outgoing request cost (`isCostBounded_handleWord`, `isCostBounded_authGMWSimWord`):** every
-   activation issues ideal-network queries of total
-   `(WordInterface.net (authGMWIdealNetPort n)).requestCost` at most `simCostBound n q`, depending
-   only on `n` and `|(authGMWRealNetPort n).query q|`.
-5. **Polytime growth witnesses (`computable_simStepFactor`, `polyBounded_simGrowth`):** ready-to-use
-   `ComputableInPolyTime` and `PolyBounded` witnesses for `AuthGMWSimWordState`'s strict-PPT
-   certificate.
+1. **State-independent additive growth (`authGMWSimWord_stepBounds`):** every supported activation
+   of `authGMWSimWord` (lowered over any reply bound) increases the encoded state length by at most
+   `simStepFactor n κ (cap κ) * (|q| + 1)`, independently of `s` and `PPTParam.replyBound`.
+2. **Reply length (`authGMWSimWord_stepBounds`):** every reply encodes within the current encoded
+   state length plus the same increment, as required by `PPTCertificate.isPPT_comp_of_steady`.
+3. **Outgoing request cost (`isCostBounded_authGMWSimWord`):** every activation issues ideal-network
+   queries of total `(WordInterface.net (authGMWIdealNetPort n)).requestCost` at most
+   `simCostBound n q`, depending only on `n` and `|(authGMWRealNetPort n).query q|`.
+4. **Polytime growth witnesses (`computable_simStepFactor`, `polyBounded_simGrowth`):** ready-to-use
+   `ComputableInPolyTime` and `PolyBounded` witnesses for the strict-PPT certificate.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.simStepFactor`, `simCostBound` (alongside
-  `simGrowthSlope`, `simGrowthConst`, `simInitLenBound` re-exported from the companion
-  NetBounds module): fixed-`n` step-factor and outgoing request-cost bounds.
+* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.simStepFactor`, `simCostBound`: fixed-`n`
+  step-factor and outgoing request-cost bounds.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.bounds_handleWord`, `authGMWSimWord_stepBounds`:
-  combined reply-length and additive state-growth bounds for `handleWord` and `authGMWSimWord`.
-* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.isCostBounded_handleWord`,
-  `isCostBounded_authGMWSimWord`: outgoing ideal-network `requestCost` bounds.
+* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.authGMWSimWord_stepBounds`: combined reply-length
+  and additive state-growth bounds for `authGMWSimWord`.
+* `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.isCostBounded_authGMWSimWord`: outgoing
+  ideal-network `requestCost` bound.
 * `Cslib.Crypto.Protocols.UC.AuthGMWSimWordState.computable_simStepFactor`,
   `polyBounded_simGrowth`: polynomial-time and polynomial-bound witnesses for downstream strict-PPT
-  certification (with `length_encAuthGMWSimWordState_init_le` and `length_simNetWord_le`
-  re-exported from the companion NetBounds module).
+  certification.
 
 ## Scope and guarantees
 
@@ -79,14 +65,8 @@ public section
 namespace Cslib.Crypto.Protocols.UC.AuthGMWSimWordState
 
 open Turing.MultiTapeTM Cslib.Probability
-open AuthGMWSim (IdealNetSpec edgeParty edgeCorrupt isPivot pivot? qIdealParty qIdealBack
-  forCorrupt)
-open AuthGMWWordState (HybridState PartyState PubState WireState SacState OpenState
-  encWireState encWireState_apply encWireStateFields encSacState encSacState_apply encSacStateFields
-  encOpenState encOpenState_apply encOpenStateFields encPartyState encPartyState_apply
-  encPartyStateFields encPubState encPubState_apply encPubStateFields encHybridState
-  encHybridState_apply encHybridStateFields wireOpAsInput wireOpAsAnd wireOpAsAnd_wireCmdAt_lt
-  slotLenBound)
+open AuthGMWSim (IdealNetSpec pivot? qIdealParty qIdealBack forCorrupt)
+open AuthGMWWordState (wireOpAsAnd slotLenBound)
 
 local macro "enc_netq" : tactic =>
   `(tactic| enc_len [encAuthGMWNetQ, Function.Embedding.trans_apply, Equiv.coe_toEmbedding,
@@ -104,327 +84,129 @@ local macro "enc_netq" : tactic =>
 @[expose] noncomputable def simCostBound (n : ℕ) [NeZero n] (q : AuthGMWRealQ n) : ℕ :=
   (n + 2) * (2 * ((authGMWRealNetPort n).query q).length + 3 * n + 32)
 
-/-! ### Shadow `MultiHComWordState` and pair-update helpers -/
-
-private theorem slen_le_simBudget {n κ c qlen : ℕ} {s s' : AuthGMWSimWordState n} {d : ℕ}
-    (h : (encAuthGMWSimWordState n s').length ≤ (encAuthGMWSimWordState n s).length + d)
-    (hd : d ≤ 131072 * (pairCount n + n + 1) * qlen + 1048576) :
-    (encAuthGMWSimWordState n s').length ≤
-      (encAuthGMWSimWordState n s).length + (simGrowthSlope n * qlen + simGrowthConst n κ c) := by
-  have hc : 1048576 ≤ simGrowthConst n κ c := by unfold simGrowthConst; nlinarith
-  unfold simGrowthSlope; omega
-
-private theorem slen_updHm_le {n : ℕ} (s : AuthGMWSimWordState n) (e : Fin (pairCount n))
-    (h' : HComMulWordState) {d : ℕ}
-    (hd : (encHComMulWordState h').length ≤ (encHComMulWordState (s.hm e)).length + d) :
-    (encAuthGMWSimWordState n { s with hm := Function.update s.hm e h' }).length ≤
-      (encAuthGMWSimWordState n s).length + 2 * d :=
-  (slen_mk3_le s s.st s.mh _ (Nat.le_add_right _ 0) (Nat.le_add_right _ 0)
-    (length_encFinFn_update_le _ s.hm e h' hd)).trans (by omega)
-
-private theorem mhlen_stepInput_le {n : ℕ} [NeZero n] (i : Fin n) (x : MultiHComInput n)
-    (mh : MultiHComWordState) :
-    (encMultiHComWordState (mh.stepInput i x).2).length ≤
-      (encMultiHComWordState mh).length +
-        (8 * ((multiHComPartyPort n).query (i, x)).length + 32) := by
-  have hi := length_encNat_le_self i.val
-  cases x with
-  | commit id b =>
-    have hq := length_commit_le_multiHComPartyPort i id b
-    dsimp only [MultiHComWordState.stepInput]; split_ifs
-    · rw [length_encMultiHCom, length_encMultiHCom, encList_cons]; dsimp only; enc_len
-    · dsimp only; omega
-  | openLin ids =>
-    have hq := length_openLin_le_multiHComPartyPort i ids
-    dsimp only [MultiHComWordState.stepInput]; split_ifs
-    · rw [length_encMultiHCom, length_encMultiHCom, encList_cons]; dsimp only; enc_len
-    · dsimp only; omega
-  | queryCommit _ _ | queryOpen _ _ =>
-    dsimp only [MultiHComWordState.stepInput]; split_ifs <;> (dsimp only; omega)
-
-private theorem mhlen_stepBackdoor_le {n : ℕ} [NeZero n] (q : MultiHComBackdoor n)
-    (mh : MultiHComWordState) :
-    (encMultiHComWordState (mh.stepBackdoor q).2).length ≤
-      (encMultiHComWordState mh).length + (8 * ((multiHComBackPort n).query q).length + 32) := by
-  cases q with
-  | queryCommit _ _ | queryOpen _ _ =>
-    dsimp only [MultiHComWordState.stepBackdoor]; omega
-  | deliverCommit sender id r =>
-    have hq := length_deliverCommit_le_multiHComBackPort sender id r
-    have hs := length_encNat_le_self sender.val
-    have hr := length_encNat_le_self r.val
-    dsimp only [MultiHComWordState.stepBackdoor]; split_ifs
-    · rw [length_encMultiHCom, length_encMultiHCom, encList_cons]; dsimp only; enc_len
-    · dsimp only; omega
-  | deliverOpen sender ids r =>
-    have hq := length_deliverOpen_le_multiHComBackPort sender ids r
-    have hs := length_encNat_le_self sender.val
-    have hr := length_encNat_le_self r.val
-    dsimp only [MultiHComWordState.stepBackdoor]; split_ifs
-    · rw [length_encMultiHCom, length_encMultiHCom, encList_cons]; dsimp only; enc_len
-    · dsimp only; omega
-  | abort sender =>
-    have hq := length_abort_le_multiHComBackPort sender
-    have hs := length_encNat_le_self sender.val
-    dsimp only [MultiHComWordState.stepBackdoor]
-    rw [length_encMultiHCom, length_encMultiHCom, encList_cons]; dsimp only; enc_len
-
 /-! ### Subroutine handler, combined `handleWord` bounds, and polytime growth witnesses -/
-
-private theorem bounds_simSubWord_zero {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n))
-    (subQ : RoutedNetQ n (AuthGMWSubIn n 0) (AuthGMWSubBackQ n 0)) (s : AuthGMWSimWordState n) :
-    let subQ0 : RoutedNetQ n (MultiHComInput n) (MultiHComBackdoor n) := subQ
-    let res := routedPure C MultiHComWordState.stepInput MultiHComWordState.stepBackdoor subQ0 s.mh
-    ((authGMWSubNetPort n 0).reply res.1).length ≤
-        2 * ((authGMWSubNetPort n 0).query subQ).length + 16 ∧
-      (encAuthGMWSimWordState n { s with mh := res.2 }).length ≤
-        (encAuthGMWSimWordState n s).length +
-          (simGrowthSlope n * ((authGMWSubNetPort n 0).query subQ).length +
-            simGrowthConst n κ c) := by
-  intro subQ0 res
-  have h1 := MultiHComWordState.stepInput_toMultiHComState (n := n)
-  have h2 := MultiHComWordState.stepBackdoor_toMultiHComState (n := n)
-  have hqm {qm qs : ℕ} (hle : qm ≤ qs) :
-      16 * qm ≤ 131072 * (pairCount n + n + 1) * qs := by nlinarith only [hle]
-  rcases subQ with ⟨i, x⟩ | bq
-  · let x0 : MultiHComInput n := x
-    change ((authGMWSubNetPort n 0).reply (routedPure C MultiHComWordState.stepInput
-        MultiHComWordState.stepBackdoor (.inl (i, x0)) s.mh).1).length ≤ _ ∧
-      (encAuthGMWSimWordState n { s with mh := (routedPure C MultiHComWordState.stepInput
-        MultiHComWordState.stepBackdoor (.inl (i, x0)) s.mh).2 }).length ≤ _
-    simp only [routedPure_inl]
-    have hqq : ((authGMWSubNetPort n 0).query (.inl (i, x))).length =
-        ((multiHComPartyPort n).query (i, x0)).length + 1 := rfl
-    have hqr : ((authGMWSubNetPort n 0).reply (.inl (s.mh.stepInput i x0).1)).length =
-        ((multiHComPartyPort n).reply (s.mh.stepInput i x0).1).length + 1 := rfl
-    split_ifs
-    · have hf : (s.mh.stepInput i x0).1 = ((s.mh.toMultiHComState n).stepInput i x0).1 :=
-        congrArg Prod.fst (h1 i x0 s.mh)
-      have hr := length_reply_multiHComPartyPort_le i x0 (s.mh.toMultiHComState n)
-      have hs := slen_mk3_le s s.st (s.mh.stepInput i x0).2 s.hm (Nat.le_add_right _ 0)
-        (mhlen_stepInput_le i x0 s.mh) (Nat.le_add_right _ 0)
-      have hq' : ((multiHComPartyPort n).query (i, x0)).length ≤
-          ((authGMWSubNetPort n 0).query (.inl (i, x))).length := by rw [hqq]; omega
-      refine ⟨?_, slen_le_simBudget hs (by nlinarith only [hqm hq'])⟩
-      change ((authGMWSubNetPort n 0).reply (.inl (s.mh.stepInput i x0).1)).length ≤
-        2 * ((authGMWSubNetPort n 0).query (.inl (i, x))).length + 16
-      rw [hqr, hqq, hf]
-      omega
-    · have hn : ((authGMWSubNetPort n 0).reply (.inl none)).length ≤ 16 := by
-        change (false :: encSilentOption (encMultiHComOutput n) none).length ≤ 16
-        simp
-      refine ⟨?_, Nat.le_add_right _ _⟩
-      change ((authGMWSubNetPort n 0).reply (.inl none)).length ≤
-        2 * ((authGMWSubNetPort n 0).query (.inl (i, x))).length + 16
-      exact hn.trans (Nat.le_add_left _ _)
-  · let bq0 : MultiHComBackdoor n := bq
-    change ((authGMWSubNetPort n 0).reply (routedPure C MultiHComWordState.stepInput
-        MultiHComWordState.stepBackdoor (.inr bq0) s.mh).1).length ≤ _ ∧
-      (encAuthGMWSimWordState n { s with mh := (routedPure C MultiHComWordState.stepInput
-        MultiHComWordState.stepBackdoor (.inr bq0) s.mh).2 }).length ≤ _
-    simp only [routedPure_inr]
-    have hqq : ((authGMWSubNetPort n 0).query (.inr bq)).length =
-        ((multiHComBackPort n).query bq0).length + 1 := rfl
-    have hqr : ((authGMWSubNetPort n 0).reply (.inr (s.mh.stepBackdoor bq0).1)).length =
-        ((multiHComBackPort n).reply (s.mh.stepBackdoor bq0).1).length + 1 := rfl
-    have hf : (s.mh.stepBackdoor bq0).1 = ((s.mh.toMultiHComState n).stepBackdoor bq0).1 :=
-      congrArg Prod.fst (h2 bq0 s.mh)
-    have hr := length_reply_multiHComBackPort_le bq0 (s.mh.toMultiHComState n)
-    have hs := slen_mk3_le s s.st (s.mh.stepBackdoor bq0).2 s.hm (Nat.le_add_right _ 0)
-      (mhlen_stepBackdoor_le bq0 s.mh) (Nat.le_add_right _ 0)
-    have hq' : ((multiHComBackPort n).query bq0).length ≤
-        ((authGMWSubNetPort n 0).query (.inr bq)).length := by rw [hqq]; omega
-    refine ⟨?_, slen_le_simBudget hs (by nlinarith only [hqm hq'])⟩
-    change ((authGMWSubNetPort n 0).reply (.inr (s.mh.stepBackdoor bq0).1)).length ≤
-      2 * ((authGMWSubNetPort n 0).query (.inr bq)).length + 16
-    rw [hqr, hqq, hf]
-    omega
 
 private theorem hcomMulWordState_entry_le {n : ℕ} (s : AuthGMWSimWordState n)
     (e : Fin (pairCount n)) :
     (encHComMulWordState (s.hm e)).length ≤ (encAuthGMWSimWordState n s).length := by
-  have h1 := length_encSimState s
-  have h2 : (encHComMulWordState (s.hm e)).length ≤
-      (encFinFn (pairCount n) encHComMulWordState s.hm).length := by
-    rw [length_encFinFn]
-    have hs := Finset.single_le_sum (f := fun k => 2 * (encHComMulWordState (s.hm k)).length + 1)
-      (fun _ _ => Nat.zero_le _) (Finset.mem_univ e)
-    omega
+  rw [length_encSimState s, length_encFinFn]
+  have hs := Finset.single_le_sum (f := fun k => 2 * (encHComMulWordState (s.hm k)).length + 1)
+    (fun _ _ => Nat.zero_le _) (Finset.mem_univ e)
   omega
 
-private theorem bounds_simSubWord_pair_in {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n))
-    (e : Fin (pairCount n)) (i : Fin n) (x : HComMulInput) (s : AuthGMWSimWordState n)
-    (y : RoutedNetR HComMulOutput HComMulBackR × HComMulWordState)
-    (hy : y ∈ (ProbComp.eval (simPairRoutedWord κ C e (.inl (i, x)) (s.hm e))).support) :
-    ((authGMWSubNetPort n e.succ).reply y.1).length ≤
-        (encAuthGMWSimWordState n s).length +
-          64 * ((authGMWSubNetPort n e.succ).query (.inl (i, x))).length + 256 ∧
-      (encAuthGMWSimWordState n { s with hm := Function.update s.hm e y.2 }).length ≤
-        (encAuthGMWSimWordState n s).length +
-          (simGrowthSlope n * ((authGMWSubNetPort n e.succ).query (.inl (i, x))).length +
-            simGrowthConst n κ c) := by
-  rw [ProbComp.support_eval] at hy
-  have hhm_le := hcomMulWordState_entry_le s e
-  have hq : ∀ role : Fin 2, (hcomMulPartyPort.query (role, x)).length ≤
-      ((authGMWSubNetPort n e.succ).query (.inl (i, x))).length + 4 := fun role => by
-    have hr := ((length_encFinEnum_lt role).trans_eq (Nat.card_fin 2)).le
-    change (encProd (encFinEnum (Fin 2)) encHComMulInput (role, x)).length ≤
-      (false :: encProd (encFinEnum (Fin n)) encHComMulInput (i, x)).length + 4
-    enc_len
-  have hnone : ((authGMWSubNetPort n e.succ).reply (.inl none)).length ≤
-        (encAuthGMWSimWordState n s).length +
-          64 * ((authGMWSubNetPort n e.succ).query (.inl (i, x))).length + 256 ∧
-      (encAuthGMWSimWordState n { s with hm := Function.update s.hm e (s.hm e) }).length ≤
-        (encAuthGMWSimWordState n s).length +
-          (simGrowthSlope n * ((authGMWSubNetPort n e.succ).query (.inl (i, x))).length +
-            simGrowthConst n κ c) := by
-    have hn : ((authGMWSubNetPort n e.succ).reply (.inl none)).length ≤ 256 := by
-      change (false :: encSilentOption encHComMulOutput none).length ≤ 256; simp
-    rw [Function.update_eq_self]
-    exact ⟨hn.trans (Nat.le_add_left _ _), Nat.le_add_right _ _⟩
-  dsimp only [simPairRoutedWord] at hy; split_ifs at hy
-  · rcases hpi : pairIndex (pair0 e) (pair1 e) (pair0_ne_pair1 e) i with _ | role
-    · simp only [hpi] at hy
-      rw [OracleComp.eq_of_mem_supportWith_pure hy]; exact hnone
-    · simp only [hpi] at hy
-      rw [OracleComp.eq_of_mem_supportWith_pure hy]; dsimp only
-      have hr := HComMulWordState.length_reply_stepInput_le role x (s.hm e)
-      have hs : (encHComMulWordState ((s.hm e).stepInput role x).2).length ≤
-          (encHComMulWordState (s.hm e)).length +
-            64 * (hcomMulPartyPort.query (role, x)).length + 192 :=
-        HComMulWordState.length_stepInput_le (role, x) (s.hm e)
-      have hq' := hq role
-      have hupd := slen_updHm_le s e _ (hs.trans_eq (Nat.add_assoc _ _ _))
-      have hrep : ((authGMWSubNetPort n e.succ).reply (.inl ((s.hm e).stepInput role x).1 :
-          RoutedNetR (AuthGMWSubOut n e.succ) (AuthGMWSubBackR n e.succ))).length =
-          (hcomMulPartyPort.reply ((s.hm e).stepInput role x).1).length + 1 := rfl
-      refine ⟨?_, slen_le_simBudget hupd (by nlinarith only [hq'])⟩
-      change ((authGMWSubNetPort n e.succ).reply (.inl ((s.hm e).stepInput role x).1 :
-        RoutedNetR (AuthGMWSubOut n e.succ) (AuthGMWSubBackR n e.succ))).length ≤ _
-      omega
-  · rw [OracleComp.eq_of_mem_supportWith_pure hy]; exact hnone
+/-- Reply-length and state-growth budget of one session-`j` subroutine activation. -/
+private abbrev SubStepLe {n : ℕ} [NeZero n] (j : Fin (pairCount n + 1))
+    (subQ : RoutedNetQ n (AuthGMWSubIn n j) (AuthGMWSubBackQ n j)) (s s' : AuthGMWSimWordState n)
+    (r : RoutedNetR (AuthGMWSubOut n j) (AuthGMWSubBackR n j)) : Prop :=
+  ((authGMWSubNetPort n j).reply r).length ≤
+      (encAuthGMWSimWordState n s).length + 64 * ((authGMWSubNetPort n j).query subQ).length + 256 ∧
+    (encAuthGMWSimWordState n s').length ≤
+      (encAuthGMWSimWordState n s).length +
+        (128 * ((authGMWSubNetPort n j).query subQ).length + 1024)
 
-private theorem bounds_simSubWord_pair_back_cm {n : ℕ} [NeZero n] (κ c : ℕ)
-    (C : Finset (Fin n)) (e : Fin (pairCount n)) (mId : ℕ) (cs : Bool) (s : AuthGMWSimWordState n)
+/-- Lifts bounds on an inner reply and query through their shared one-bit routing tag. -/
+private theorem subStep_of {n : ℕ} [NeZero n] {j : Fin (pairCount n + 1)}
+    {subQ : RoutedNetQ n (AuthGMWSubIn n j) (AuthGMWSubBackQ n j)} {s s' : AuthGMWSimWordState n}
+    {r : RoutedNetR (AuthGMWSubOut n j) (AuthGMWSubBackR n j)} (ql rl : ℕ)
+    (hq : ((authGMWSubNetPort n j).query subQ).length = ql + 1)
+    (hr : ((authGMWSubNetPort n j).reply r).length = rl + 1)
+    (h1 : rl ≤ (encAuthGMWSimWordState n s).length + 64 * ql + 256)
+    (h2 : (encAuthGMWSimWordState n s').length ≤
+      (encAuthGMWSimWordState n s).length + (128 * ql + 1024)) : SubStepLe j subQ s s' r := by
+  rw [SubStepLe, hq, hr]
+  exact ⟨by omega, h2.trans (Nat.add_le_add_left (by omega) _)⟩
+
+private theorem simSub_zero_le {n : ℕ} [NeZero n] (C : Finset (Fin n))
+    (subQ : RoutedNetQ n (MultiHComInput n) (MultiHComBackdoor n)) (s : AuthGMWSimWordState n) :
+    let res := routedPure C MultiHComWordState.stepInput MultiHComWordState.stepBackdoor subQ s.mh
+    SubStepLe 0 subQ s { s with mh := res.2 } res.1 := by
+  have hmk {mh' : MultiHComWordState} {q : ℕ} (h : (encMultiHComWordState mh').length ≤
+      (encMultiHComWordState s.mh).length + 8 * q + 32) :=
+    slen_mk3_le s s.st mh' s.hm (Nat.le_add_right _ 0) (h.trans_eq (Nat.add_assoc _ _ _))
+      (Nat.le_add_right _ 0)
+  rcases subQ with ⟨i, x⟩ | bq
+  · dsimp only
+    rw [routedPure_inl]
+    split_ifs
+    · have hr := length_reply_multiHComPartyPort_le i x (s.mh.toMultiHComState n)
+      rw [← MultiHComWordState.stepInput_toMultiHComState] at hr
+      exact subStep_of ((multiHComPartyPort n).query (i, x)).length _ rfl rfl (hr.trans (by omega))
+        ((hmk (length_encMultiHComWordState_stepInput_le (i, x) s.mh)).trans (by omega))
+    · exact subStep_of ((multiHComPartyPort n).query (i, x)).length 0 rfl rfl (Nat.zero_le _)
+        (Nat.le_add_right _ _)
+  · have hr := length_reply_multiHComBackPort_le bq (s.mh.toMultiHComState n)
+    rw [← MultiHComWordState.stepBackdoor_toMultiHComState] at hr
+    exact subStep_of ((multiHComBackPort n).query bq).length _ rfl rfl (hr.trans (by omega))
+      ((hmk (length_encMultiHComWordState_stepBackdoor_le bq s.mh)).trans (by omega))
+
+private theorem simSub_pairBackdoor_le {n : ℕ} (κ : ℕ) (C : Finset (Fin n))
+    (e : Fin (pairCount n)) (bq : HComMulBackdoor) (h : HComMulWordState)
     (res : HComMulBackR × HComMulWordState)
-    (hres : res ∈ OracleComp.support (simPairBackdoorWord κ C e (.computeMul mId cs) (s.hm e)))
-    (hq : (hcomMulBackPort.query (.computeMul mId cs)).length + 1 ≤
-      ((authGMWSubNetPort n e.succ).query (.inr (.computeMul mId cs))).length) :
-    ((authGMWSubNetPort n e.succ).reply (.inr res.1)).length ≤
-        (encAuthGMWSimWordState n s).length +
-          64 * ((authGMWSubNetPort n e.succ).query (.inr (.computeMul mId cs))).length + 256 ∧
-      (encAuthGMWSimWordState n { s with hm := Function.update s.hm e res.2 }).length ≤
-        (encAuthGMWSimWordState n s).length +
-          (simGrowthSlope n *
-            ((authGMWSubNetPort n e.succ).query (.inr (.computeMul mId cs))).length +
-            simGrowthConst n κ c) := by
-  have hAck : ((authGMWSubNetPort n e.succ).reply (.inr .ack)).length ≤ 256 := by
-    change (true :: hcomMulBackPort.reply .ack).length ≤ 256
-    simp only [List.length_cons, Order.add_one_le_iff]
-    decide
-  have hmul (v : Bool) :
-      (encHComMulWordState (simPairComputeMulWith κ C e v mId cs (s.hm e))).length ≤
-      (encHComMulWordState (s.hm e)).length +
-        (64 * (hcomMulBackPort.query (.computeMul mId cs)).length + 192) := by
-    dsimp only [simPairComputeMulWith]
-    repeat' split
-    all_goals first
-      | omega
-      | exact (HComMulWordState.length_addShares_le (s.hm e) mId cs _).trans (by omega)
-  dsimp only [simPairBackdoorWord] at hres
-  split_ifs at hres
-  · obtain ⟨v, _, hres'⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
-    rw [OracleComp.eq_of_mem_supportWith_pure hres']
-    dsimp only
-    exact ⟨hAck.trans (Nat.le_add_left _ _),
-      slen_le_simBudget (slen_updHm_le s e _ (hmul v)) (by nlinarith only [hq])⟩
-  · rw [OracleComp.eq_of_mem_supportWith_pure hres]
-    dsimp only
-    exact ⟨hAck.trans (Nat.le_add_left _ _),
-      slen_le_simBudget (slen_updHm_le s e _ (hmul false)) (by nlinarith only [hq])⟩
+    (hres : res ∈ OracleComp.support (simPairBackdoorWord κ C e bq h)) :
+    (hcomMulBackPort.reply res.1).length ≤
+        (encHComMulWordState h).length + 64 * (hcomMulBackPort.query bq).length + 256 ∧
+      (encHComMulWordState res.2).length ≤
+        (encHComMulWordState h).length + 64 * (hcomMulBackPort.query bq).length + 192 := by
+  cases bq with
+  | computeMul mId cs =>
+    have hAck : (hcomMulBackPort.reply .ack).length ≤ 256 := by decide
+    have hmul (v : Bool) : (encHComMulWordState (simPairComputeMulWith κ C e v mId cs h)).length ≤
+        (encHComMulWordState h).length +
+          64 * (hcomMulBackPort.query (.computeMul mId cs)).length + 192 := by
+      dsimp only [simPairComputeMulWith]
+      repeat' split
+      all_goals first
+        | omega
+        | exact HComMulWordState.length_addShares_le h mId cs _
+    dsimp only [simPairBackdoorWord] at hres
+    split_ifs at hres
+    · obtain ⟨v, _, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
+      rw [OracleComp.eq_of_mem_supportWith_pure hret]
+      exact ⟨hAck.trans (Nat.le_add_left _ _), hmul v⟩
+    · rw [OracleComp.eq_of_mem_supportWith_pure hres]
+      exact ⟨hAck.trans (Nat.le_add_left _ _), hmul false⟩
+  | _ =>
+    rw [OracleComp.eq_of_mem_supportWith_pure hres]
+    exact ⟨HComMulWordState.length_reply_stepBackdoorWith_le false _ h,
+      HComMulWordState.length_stepBackdoorWith_le false _ h⟩
 
-private theorem bounds_simSubWord_pair_back {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n))
-    (e : Fin (pairCount n)) (bq : HComMulBackdoor) (s : AuthGMWSimWordState n)
-    (y : RoutedNetR HComMulOutput HComMulBackR × HComMulWordState)
-    (hy : y ∈ (ProbComp.eval (simPairRoutedWord κ C e (.inr bq) (s.hm e))).support) :
-    ((authGMWSubNetPort n e.succ).reply y.1).length ≤
-        (encAuthGMWSimWordState n s).length +
-          64 * ((authGMWSubNetPort n e.succ).query (.inr bq)).length + 256 ∧
-      (encAuthGMWSimWordState n { s with hm := Function.update s.hm e y.2 }).length ≤
-        (encAuthGMWSimWordState n s).length +
-          (simGrowthSlope n * ((authGMWSubNetPort n e.succ).query (.inr bq)).length +
-            simGrowthConst n κ c) := by
-  rw [ProbComp.support_eval] at hy
-  have hhm_le := hcomMulWordState_entry_le s e
-  have hq : (hcomMulBackPort.query bq).length + 1 ≤
-      ((authGMWSubNetPort n e.succ).query (.inr bq)).length := by
-    change (encHComMulBackdoor bq).length + 1 ≤ (true :: encHComMulBackdoor bq).length
-    simp
-  dsimp only [simPairRoutedWord] at hy
-  obtain ⟨res, hres, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
-  rw [OracleComp.eq_of_mem_supportWith_pure hret]
-  dsimp only
-  by_cases hcm : ∃ mId cs, bq = .computeMul mId cs
-  · rcases hcm with ⟨mId, cs, rfl⟩
-    exact bounds_simSubWord_pair_back_cm κ c C e mId cs s res hres hq
-  · have hstep : simPairBackdoorWord κ C e bq (s.hm e) =
-        pure ((s.hm e).stepBackdoorWith false bq) := by
-      cases bq <;> simp_all [simPairBackdoorWord]
-    rw [hstep] at hres
-    let r1 : HComMulBackR × HComMulWordState := (s.hm e).stepBackdoorWith false bq
-    have hres_eq : res = r1 := OracleComp.eq_of_mem_supportWith_pure hres
-    subst hres_eq
-    have hr : (hcomMulBackPort.reply r1.1).length ≤
-        (encHComMulWordState (s.hm e)).length + 64 * (hcomMulBackPort.query bq).length + 256 :=
-      HComMulWordState.length_reply_stepBackdoorWith_le false bq (s.hm e)
-    have hs : (encHComMulWordState r1.2).length ≤
-        (encHComMulWordState (s.hm e)).length + 64 * (hcomMulBackPort.query bq).length + 192 :=
-      HComMulWordState.length_stepBackdoorWith_le false bq (s.hm e)
-    have hupd := slen_updHm_le s e r1.2 (hs.trans_eq (Nat.add_assoc _ _ _))
-    have hrep : ((authGMWSubNetPort n e.succ).reply
-        (.inr r1.1 : RoutedNetR (AuthGMWSubOut n e.succ) (AuthGMWSubBackR n e.succ))).length =
-        (hcomMulBackPort.reply r1.1).length + 1 := rfl
-    refine ⟨?_, slen_le_simBudget hupd (by nlinarith only [hq])⟩
-    change ((authGMWSubNetPort n e.succ).reply
-      (.inr r1.1 : RoutedNetR (AuthGMWSubOut n e.succ) (AuthGMWSubBackR n e.succ))).length ≤ _
-    omega
-
-private theorem bounds_simSubWord_lift {n : ℕ} [NeZero n] (κ c : ℕ)
-    (j : Fin (pairCount n + 1)) (subQ : RoutedNetQ n (AuthGMWSubIn n j) (AuthGMWSubBackQ n j))
-    (r : RoutedNetR (AuthGMWSubOut n j) (AuthGMWSubBackR n j)) (s s' : AuthGMWSimWordState n)
-    (hr : ((authGMWSubNetPort n j).reply r).length ≤
-      (encAuthGMWSimWordState n s).length +
-        64 * ((authGMWSubNetPort n j).query subQ).length + 256)
-    (hs : (encAuthGMWSimWordState n s').length ≤
-      (encAuthGMWSimWordState n s).length +
-        (simGrowthSlope n * ((authGMWSubNetPort n j).query subQ).length + simGrowthConst n κ c)) :
-    ((authGMWRealNetPort n).reply (.inr (.inr ⟨j, r⟩))).length ≤
-        (encAuthGMWSimWordState n s).length +
-          (simGrowthSlope n * ((authGMWRealNetPort n).query (.inr (.sub j subQ))).length +
-            simGrowthConst n κ c) ∧
-      (encAuthGMWSimWordState n s').length ≤
-        (encAuthGMWSimWordState n s).length +
-          (simGrowthSlope n * ((authGMWRealNetPort n).query (.inr (.sub j subQ))).length +
-            simGrowthConst n κ c) := by
-  have hq : ((authGMWSubNetPort n j).query subQ).length ≤
-      ((authGMWRealNetPort n).query (.inr (.sub j subQ))).length := by
-    change _ ≤ (true :: true :: encProd (encFinite (Fin (pairCount n + 1))) encBits
-      (j, (authGMWSubNetPort n j).query subQ)).length
-    enc_len
-  have hre : ((authGMWRealNetPort n).reply (.inr (.inr ⟨j, r⟩))).length ≤
-      ((authGMWSubNetPort n j).reply r).length + 2 * (pairCount n + 1) + 4 := by
-    have hj := ((length_encFinite_lt j).trans_eq (Nat.card_fin (pairCount n + 1))).le
-    change (true :: true :: encProd (encFinite (Fin (pairCount n + 1))) encBits
-      (j, (authGMWSubNetPort n j).reply r)).length ≤ _
-    enc_len
-  have hmul : 64 * ((authGMWSubNetPort n j).query subQ).length ≤
-      simGrowthSlope n * ((authGMWRealNetPort n).query (.inr (.sub j subQ))).length := by
-    unfold simGrowthSlope; nlinarith only [hq]
-  have hcon : 256 + (2 * (pairCount n + 1) + 4) ≤ simGrowthConst n κ c := by
-    unfold simGrowthConst; nlinarith only []
-  have hst := hs.trans (Nat.add_le_add_left
-    (Nat.add_le_add_right (Nat.mul_le_mul_left _ hq) _) _)
-  exact ⟨hre.trans (by linarith only [hr, hmul, hcon]), hst⟩
+private theorem simSub_pair_le {n : ℕ} [NeZero n] (κ : ℕ) (C : Finset (Fin n))
+    (e : Fin (pairCount n)) (subQ : RoutedNetQ n HComMulInput HComMulBackdoor)
+    (s : AuthGMWSimWordState n) (res : RoutedNetR HComMulOutput HComMulBackR × HComMulWordState)
+    (hres : res ∈ OracleComp.support
+      (ProbOracleComp.sample (spec := IdealNetSpec n) (simPairRoutedWord κ C e subQ (s.hm e)))) :
+    SubStepLe e.succ subQ s { s with hm := Function.update s.hm e res.2 } res.1 := by
+  rw [ProbOracleComp.support_sample, ProbComp.support_eval] at hres
+  have hhm := hcomMulWordState_entry_le s e
+  have hupd {h' : HComMulWordState} {q : ℕ} (hd : (encHComMulWordState h').length ≤
+      (encHComMulWordState (s.hm e)).length + 64 * q + 192) :=
+    slen_mk3_le s s.st s.mh _ (Nat.le_add_right _ 0) (Nat.le_add_right _ 0)
+      (length_encFinFn_update_le _ s.hm e h' (hd.trans_eq (Nat.add_assoc _ _ _)))
+  rcases subQ with ⟨i, x⟩ | bq
+  · have hstep {s' r} := subStep_of (j := e.succ) (subQ := .inl (i, x)) (s := s) (s' := s') (r := r)
+      (encProd (encFinEnum (Fin n)) encHComMulInput (i, x)).length
+    dsimp only [simPairRoutedWord] at hres
+    split at hres
+    · split at hres
+      · rename_i role _
+        have hrole := ((length_encFinEnum_lt role).trans_eq (Nat.card_fin 2)).le
+        have hq : (hcomMulPartyPort.query (role, x)).length ≤
+            (encProd (encFinEnum (Fin n)) encHComMulInput (i, x)).length + 4 := by
+          change (encProd (encFinEnum (Fin 2)) encHComMulInput (role, x)).length ≤ _
+          enc_len
+        rw [OracleComp.eq_of_mem_supportWith_pure hres]
+        exact hstep _ rfl rfl
+          ((HComMulWordState.length_reply_stepInput_le role x (s.hm e)).trans (by omega))
+          ((hupd (HComMulWordState.length_stepInput_le (role, x) (s.hm e))).trans (by omega))
+      · rw [OracleComp.eq_of_mem_supportWith_pure hres, Function.update_eq_self]
+        exact hstep 0 rfl rfl (Nat.zero_le _) (Nat.le_add_right _ _)
+    · rw [OracleComp.eq_of_mem_supportWith_pure hres, Function.update_eq_self]
+      exact hstep 0 rfl rfl (Nat.zero_le _) (Nat.le_add_right _ _)
+  · obtain ⟨r, hr, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hres
+    obtain ⟨h1, h2⟩ := simSub_pairBackdoor_le κ C e bq (s.hm e) r hr
+    rw [OracleComp.eq_of_mem_supportWith_pure hret]
+    exact subStep_of (hcomMulBackPort.query bq).length _ rfl rfl (h1.trans (by omega))
+      ((hupd h2).trans (by omega))
 
 private theorem bounds_simSubWord {n : ℕ} [NeZero n] (κ c lim : ℕ) (C : Finset (Fin n))
     (j : Fin (pairCount n + 1)) (subQ : RoutedNetQ n (AuthGMWSubIn n j) (AuthGMWSubBackQ n j))
@@ -439,63 +221,24 @@ private theorem bounds_simSubWord {n : ℕ} [NeZero n] (κ c lim : ℕ) (C : Fin
         (encAuthGMWSimWordState n s).length +
           (simGrowthSlope n * ((authGMWRealNetPort n).query (.inr (.sub j subQ))).length +
             simGrowthConst n κ c) := by
-  have hy' := ProbOracleComp.support_lowerWith_subset _ _ _ hy
-  rcases Fin.eq_zero_or_eq_succ j with rfl | ⟨e, rfl⟩
-  · let subQ0 : RoutedNetQ n (MultiHComInput n) (MultiHComBackdoor n) := subQ
-    change y ∈ OracleComp.support (simSubWord κ C 0 subQ0 s) at hy'
-    dsimp only [simSubWord] at hy'
-    rw [Fin.cases_zero] at hy'
-    rw [OracleComp.eq_of_mem_supportWith_pure hy']
-    obtain ⟨hr, hs⟩ := bounds_simSubWord_zero κ c C subQ s
-    exact bounds_simSubWord_lift κ c 0 subQ _ s _ (hr.trans (by omega)) hs
-  · let subQe : RoutedNetQ n HComMulInput HComMulBackdoor := subQ
-    change y ∈ OracleComp.support (simSubWord κ C e.succ subQe s) at hy'
-    dsimp only [simSubWord] at hy'
-    rw [Fin.cases_succ] at hy'
-    obtain ⟨res, hres, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hy'
-    rw [OracleComp.eq_of_mem_supportWith_pure hret]
-    simp only [ProbOracleComp.support_sample] at hres
-    obtain ⟨hr, hs⟩ : ((authGMWSubNetPort n e.succ).reply res.1).length ≤
-        (encAuthGMWSimWordState n s).length +
-          64 * ((authGMWSubNetPort n e.succ).query subQe).length + 256 ∧
-        (encAuthGMWSimWordState n { s with hm := Function.update s.hm e res.2 }).length ≤
-        (encAuthGMWSimWordState n s).length +
-          (simGrowthSlope n * ((authGMWSubNetPort n e.succ).query subQe).length +
-            simGrowthConst n κ c) := by
-      rcases hsub : subQe with ⟨i, x⟩ | bq
-      · rw [hsub] at hres; exact bounds_simSubWord_pair_in κ c C e i x s res hres
-      · rw [hsub] at hres; exact bounds_simSubWord_pair_back κ c C e bq s res hres
-    exact bounds_simSubWord_lift κ c e.succ subQe res.1 s _ hr hs
-
-private theorem length_handleWord_reply_le {n : ℕ} [NeZero n] (κ c lim : ℕ) (C : Finset (Fin n))
-    (q : AuthGMWRealQ n) (s : AuthGMWSimWordState n) (y : AuthGMWRealR n × AuthGMWSimWordState n)
-    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith
-      (WordInterface.net (authGMWIdealNetPort n)) lim (handleWord κ c C q s))) :
-    ((authGMWRealNetPort n).reply y.1).length ≤
-      (encAuthGMWSimWordState n s).length +
-        (simGrowthSlope n * ((authGMWRealNetPort n).query q).length + simGrowthConst n κ c) := by
-  rcases q with _ | (nq | ⟨j, subQ⟩)
-  · rw [WordInterface.eq_of_mem_lowerWith_pure hy]
-    have h0 : ((authGMWRealNetPort n).reply (.inl none)).length ≤ 16 := by
-      change (false :: (authGMWPartyPort n).reply none).length ≤ 16
-      simp [authGMWPartyPort, WordPort.party]
-    have hc : 16 ≤ simGrowthConst n κ c := by unfold simGrowthConst; nlinarith
-    dsimp only; omega
-  · rw [handleWord, map_eq_pure_bind, WordInterface.mem_lowerWith_bind_iff] at hy
-    obtain ⟨⟨r, _⟩, _, hret⟩ := hy
-    rw [WordInterface.eq_of_mem_lowerWith_pure hret]
-    have hr := length_authGMWNetPort_reply_le n r
-    have hre : ((authGMWRealNetPort n).reply (.inr (.inl r))).length ≤
-        ((authGMWNetPort n).reply r).length + 2 := by
-      change (true :: false :: (authGMWNetPort n).reply r).length ≤ _
-      simp only [List.length_cons]; omega
-    have hc : 5 ≤ simGrowthConst n κ c := by unfold simGrowthConst; nlinarith
-    dsimp only; omega
-  · exact (bounds_simSubWord κ c lim C j subQ s y hy).1
+  obtain ⟨r, s', rfl, hr, hs⟩ : ∃ r s', y = (.inr (.inr ⟨j, r⟩), s') ∧ SubStepLe j subQ s s' r := by
+    replace hy := ProbOracleComp.support_lowerWith_subset _ _ _ hy
+    refine Fin.cases (fun subQ hy => ?_) (fun e subQ hy => ?_) j subQ hy
+    · exact ⟨_, _, OracleComp.eq_of_mem_supportWith_pure hy, simSub_zero_le C subQ s⟩
+    · obtain ⟨res, hres, hret⟩ := OracleComp.mem_supportWith_bind_iff.mp hy
+      exact ⟨_, _, OracleComp.eq_of_mem_supportWith_pure hret, simSub_pair_le κ C e subQ s res hres⟩
+  have hj := ((length_encFinite_lt j).trans_eq (Nat.card_fin (pairCount n + 1))).le
+  have hlen (l : List Bool) : (true :: true :: encProd (encFinite (Fin (pairCount n + 1))) encBits
+      (j, l)).length = 2 * (encFinite (Fin (pairCount n + 1)) j).length + l.length + 3 := by
+    enc_len
+  have hq : ((authGMWRealNetPort n).query (.inr (.sub j subQ))).length = _ := hlen _
+  have hre : ((authGMWRealNetPort n).reply (.inr (.inr ⟨j, r⟩))).length = _ := hlen _
+  unfold simGrowthSlope simGrowthConst
+  constructor <;> nlinarith only [hr, hs, hq, hre, hj]
 
 /-- Combined single-activation reply-length and state-independent additive encoded-state growth
 bounds for `handleWord κ c C q s`, independent of `s` and `lim`. -/
-theorem bounds_handleWord {n : ℕ} [NeZero n] (κ c lim : ℕ) (C : Finset (Fin n))
+private theorem bounds_handleWord {n : ℕ} [NeZero n] (κ c lim : ℕ) (C : Finset (Fin n))
     (q : AuthGMWRealQ n) (s : AuthGMWSimWordState n) (y : AuthGMWRealR n × AuthGMWSimWordState n)
     (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith
       (WordInterface.net (authGMWIdealNetPort n)) lim (handleWord κ c C q s))) :
@@ -505,18 +248,22 @@ theorem bounds_handleWord {n : ℕ} [NeZero n] (κ c lim : ℕ) (C : Finset (Fin
       (encAuthGMWSimWordState n y.2).length ≤
         (encAuthGMWSimWordState n s).length +
           (simGrowthSlope n * ((authGMWRealNetPort n).query q).length + simGrowthConst n κ c) := by
-  refine ⟨length_handleWord_reply_le κ c lim C q s y hy, ?_⟩
+  have hc : 16 ≤ simGrowthConst n κ c := by unfold simGrowthConst; nlinarith only []
   rcases q with _ | (nq | ⟨j, subQ⟩)
-  · rw [WordInterface.eq_of_mem_lowerWith_pure hy]; exact Nat.le_add_right _ _
+  · rw [WordInterface.eq_of_mem_lowerWith_pure hy]
+    have h0 : ((authGMWRealNetPort n).reply (.inl none)).length = 1 := rfl
+    exact ⟨by dsimp only; omega, Nat.le_add_right _ _⟩
   · rw [handleWord, map_eq_pure_bind, WordInterface.mem_lowerWith_bind_iff] at hy
     obtain ⟨⟨r, s'⟩, hrs, hret⟩ := hy
     rw [WordInterface.eq_of_mem_lowerWith_pure hret]
-    have hq : ((authGMWNetPort n).query nq).length ≤
-        ((authGMWRealNetPort n).query (.inr (.outer nq))).length := by
-      change _ ≤ (true :: false :: (authGMWNetPort n).query nq).length
-      simp only [List.length_cons]; omega
-    exact (length_simNetWord_le κ c lim C nq s (r, s') hrs).trans (by nlinarith)
-  · exact (bounds_simSubWord κ c lim C j subQ s y hy).2
+    have hr := length_authGMWNetPort_reply_le n r
+    have hre : ((authGMWRealNetPort n).reply (.inr (.inl r))).length =
+        ((authGMWNetPort n).reply r).length + 2 := rfl
+    have hq : ((authGMWRealNetPort n).query (.inr (.outer nq))).length =
+        ((authGMWNetPort n).query nq).length + 2 := rfl
+    exact ⟨by dsimp only; omega, (length_simNetWord_le κ c lim C nq s (r, s') hrs).trans
+      (by rw [hq]; nlinarith only [])⟩
+  · exact bounds_simSubWord κ c lim C j subQ s y hy
 
 /-- `PPTCertificate.isPPT_comp_of_steady`-ready step bound for `authGMWSimWord n cap`. -/
 theorem authGMWSimWord_stepBounds {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (p : PPTParam n)
@@ -532,13 +279,13 @@ theorem authGMWSimWord_stepBounds {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (p : 
         (encAuthGMWSimWordState n s).length +
           simStepFactor n p.secParam (cap p.secParam) *
             (((authGMWRealNetPort n).query q).length + 1) := by
-  obtain ⟨hr, hs⟩ := bounds_handleWord p.secParam (cap p.secParam) p.replyBound p.corrupted q s y hy
-  have hle : simGrowthSlope n * ((authGMWRealNetPort n).query q).length +
-      simGrowthConst n p.secParam (cap p.secParam) ≤
-      simStepFactor n p.secParam (cap p.secParam) *
-        (((authGMWRealNetPort n).query q).length + 1) := by
-    unfold simStepFactor; nlinarith
-  exact ⟨hr.trans (by omega), hs.trans (by omega)⟩
+  have hle {a : ℕ} (h : a ≤ (encAuthGMWSimWordState n s).length + _) :=
+    h.trans (Nat.add_le_add_left (by unfold simStepFactor; nlinarith only [] :
+      simGrowthSlope n * ((authGMWRealNetPort n).query q).length +
+          simGrowthConst n p.secParam (cap p.secParam) ≤
+        simStepFactor n p.secParam (cap p.secParam) *
+          (((authGMWRealNetPort n).query q).length + 1)) _)
+  exact (bounds_handleWord p.secParam _ p.replyBound p.corrupted q s y hy).imp hle hle
 
 /-- `simStepFactor n p.secParam (cap p.secParam)` is computable in polynomial time from
 `encPPTParam n` to `encUnary` whenever `cap` is computable in polynomial time from unary `κ` to
@@ -591,12 +338,6 @@ private theorem cost_ite {n : ℕ} [NeZero n] {α : Type} {P : Prop} [Decidable 
     (ha : P → a.IsCostBounded (idealCost n) B) (hb : b.IsCostBounded (idealCost n) B) :
     (if P then a else b).IsCostBounded (idealCost n) B :=
   iteInduction (motive := (OracleComp.IsCostBounded (idealCost n) · B)) ha fun _ => hb
-
-private theorem cost_map {n : ℕ} [NeZero n] {α β : Type} {f : α → β}
-    {p : ProbOracleComp (IdealNetSpec n) α} {B : ℕ}
-    (hp : p.IsCostBounded (idealCost n) B) :
-    (f <$> p).IsCostBounded (idealCost n) B := by
-  rw [map_eq_pure_bind]; exact hp.bind_pure
 
 private theorem cost_qIdealParty {n : ℕ} [NeZero n] (i : Fin n) (x : AuthGMWInput n) :
     (qIdealParty i x).IsCostBounded (idealCost n)
@@ -704,9 +445,9 @@ private theorem cost_simSendOpen {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (
   have hq : (encNat w).length ≤ ((authGMWNetPort n).query (.sendOpen sender w r)).length := by
     change _ ≤ (encAuthGMWNetQ n _).length; enc_netq
   dsimp only [simNetWord, simSendOpenWord]
-  refine cost_map (cost_ite
-    (fun _ => cost_ite (fun _ => cost_pure _ _) (cost_ite ?_ (cost_pure _ _)))
-    (cost_pure _ _))
+  refine (OracleComp.isCostBounded_map_iff ..).mpr ?_
+  refine cost_ite (fun _ => cost_ite (fun _ => cost_pure _ _) (cost_ite ?_ (cost_pure _ _)))
+    (cost_pure _ _)
   intro _
   cases authGMWExtractMulShare (pairReplyWord s.hm sender r _) with
   | none => exact cost_pure _ _
@@ -728,13 +469,14 @@ private theorem cost_simFinalizeWire {n : ℕ} [NeZero n] (κ c : ℕ) (C : Fins
       ((authGMWNetPort n).query (.finalizeWire w op)).length := by
     change _ ≤ (encAuthGMWNetQ n _).length; enc_netq
   dsimp only [simNetWord, simFinalizeWireWord]
+  refine (OracleComp.isCostBounded_map_iff ..).mpr ?_
   cases pivot? C with
-  | none => exact cost_map (cost_pure _ _)
+  | none => exact cost_pure _ _
   | some h₀ =>
-    refine (cost_map (cost_ite (fun _ =>
+    refine (cost_ite (fun _ =>
       (cost_forCorrupt C (fun j => corruptWireVoteWord κ h₀ j s.mh s.hm w op) fun j _ =>
         cost_corruptVote_le κ h₀ j s.mh s.hm w op).bind fun _ =>
-      (cost_qIdealBack (.deliverWire w op)).bind_pure) (cost_pure _ _))).mono ?_
+      (cost_qIdealBack (.deliverWire w op)).bind_pure) (cost_pure _ _)).mono ?_
     have hd := cost_deliverWire_le (n := n) w op; nlinarith only [hq, hd]
 
 private theorem cost_simStartWire {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n)) (i : Fin n)
@@ -745,8 +487,9 @@ private theorem cost_simStartWire {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset 
       ((authGMWNetPort n).query (.startWire i w op)).length := by
     change _ ≤ (encAuthGMWNetQ n _).length; enc_netq
   dsimp only [simNetWord, simStartWireWord]
-  refine (cost_map (cost_ite (fun _ => cost_pure _ _)
-    (cost_ite (fun _ => (cost_qIdealBack (.queryWire w op)).bind_pure) (cost_pure _ _)))).mono ?_
+  refine (OracleComp.isCostBounded_map_iff ..).mpr ?_
+  refine (cost_ite (fun _ => cost_pure _ _)
+    (cost_ite (fun _ => (cost_qIdealBack (.queryWire w op)).bind_pure) (cost_pure _ _))).mono ?_
   have hdw := cost_queryWire_le (n := n) w op; nlinarith only [hq, hdw]
 
 private theorem cost_queryOpenBack_le {n : ℕ} [NeZero n] (w : ℕ) (r : Fin n) :
@@ -762,9 +505,10 @@ private theorem cost_simStartOpen {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset 
   have hq : (encNat w).length ≤ ((authGMWNetPort n).query (.startOpen i w r)).length := by
     change _ ≤ (encAuthGMWNetQ n _).length; enc_netq
   dsimp only [simNetWord, simStartOpenWord]
-  refine (cost_map (cost_ite (fun _ => cost_ite (fun _ => cost_pure _ _) (cost_pure _ _))
+  refine (OracleComp.isCostBounded_map_iff ..).mpr ?_
+  refine (cost_ite (fun _ => cost_ite (fun _ => cost_pure _ _) (cost_pure _ _))
     (cost_ite (fun _ => (cost_qIdealBack (.queryOpen w r)).bind_zero_right fun _ =>
-      cost_ite (fun _ => cost_pure _ _) (cost_pure _ _)) (cost_pure _ _)))).mono ?_
+      cost_ite (fun _ => cost_pure _ _) (cost_pure _ _)) (cost_pure _ _))).mono ?_
   have hd := cost_queryOpenBack_le w r; nlinarith only [hq, hd]
 
 private theorem cost_simFinalizeOpen {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n))
@@ -774,7 +518,8 @@ private theorem cost_simFinalizeOpen {n : ℕ} [NeZero n] (κ c : ℕ) (C : Fins
   have hq : (encNat w).length ≤ ((authGMWNetPort n).query (.finalizeOpen w r)).length := by
     change _ ≤ (encAuthGMWNetQ n _).length; enc_netq
   dsimp only [simNetWord, simFinalizeOpenWord]
-  refine cost_map (cost_ite (fun _ => cost_pure _ _) (cost_ite ?_ (cost_pure _ _)))
+  refine (OracleComp.isCostBounded_map_iff ..).mpr ?_
+  refine cost_ite (fun _ => cost_pure _ _) (cost_ite ?_ (cost_pure _ _))
   intro _
   cases collectPeerOpenWord κ w s.hm r with
   | none => exact cost_pure _ _
@@ -792,25 +537,29 @@ private theorem cost_simSacZero {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (F
       ((n + 2) * (2 * ((authGMWNetPort n).query nq).length + 3 * n + 32)) := by
   rcases hnq with ⟨i, w, t, rfl⟩ | ⟨i, w, t, rfl⟩ | ⟨i, w, t, rfl⟩ | ⟨i, w, t, rfl⟩
   · dsimp only [simNetWord, simSacStartWord]
-    refine cost_ite (fun _ => cost_pure _ _) (cost_map (cost_ite ?_ (cost_pure _ _)))
+    refine cost_ite (fun _ => cost_pure _ _)
+      ((OracleComp.isCostBounded_map_iff ..).mpr (cost_ite ?_ (cost_pure _ _)))
     intro _; cases wireOpAsAnd _ with
     | none => exact cost_pure _ _
     | some _ =>
       exact cost_ite (fun _ => cost_pure _ _)
         (ProbOracleComp.isCostBounded_sample_bind fun _ => cost_pure _ _)
   · dsimp only [simNetWord, simSacCommitCoinWord]
-    refine cost_ite (fun _ => cost_pure _ _) (cost_map (cost_ite ?_ (cost_pure _ _)))
+    refine cost_ite (fun _ => cost_pure _ _)
+      ((OracleComp.isCostBounded_map_iff ..).mpr (cost_ite ?_ (cost_pure _ _)))
     intro _; cases wireOpAsAnd _ with
     | none => exact cost_pure _ _
     | some _ =>
       exact cost_ite (fun _ => cost_ite (fun _ => cost_pure _ _)
         (ProbOracleComp.isCostBounded_sample_bind fun _ => cost_pure _ _)) (cost_pure _ _)
   · dsimp only [simNetWord, simSacOpenCoinWord]
-    exact cost_ite (fun _ => cost_pure _ _) (cost_map (cost_ite (fun _ => cost_ite (fun _ =>
-      ProbOracleComp.isCostBounded_sample_bind fun _ => cost_pure _ _) (cost_pure _ _))
+    exact cost_ite (fun _ => cost_pure _ _) ((OracleComp.isCostBounded_map_iff ..).mpr
+      (cost_ite (fun _ => cost_ite (fun _ => ProbOracleComp.isCostBounded_sample_bind fun _ =>
+        cost_pure _ _) (cost_pure _ _))
       (cost_pure _ _)))
   · dsimp only [simNetWord, simSacOpenDWord]
-    refine cost_ite (fun _ => cost_pure _ _) (cost_map (cost_ite ?_ (cost_pure _ _)))
+    refine cost_ite (fun _ => cost_pure _ _)
+      ((OracleComp.isCostBounded_map_iff ..).mpr (cost_ite ?_ (cost_pure _ _)))
     intro _; cases wireOpAsAnd _ with
     | none => exact cost_pure _ _
     | some _ => cases collectPeerMHOpenWord s.mh i _ with
@@ -856,54 +605,44 @@ private theorem isCostBounded_simNetWord {n : ℕ} [NeZero n] (κ c : ℕ) (C : 
   | finalizeOpen w r => exact cost_simFinalizeOpen κ c C w r s
   | abort =>
     dsimp only [simNetWord, simAbortWord]
-    refine (cost_map (cost_ite (fun _ => cost_ite (fun _ => cost_pure _ _)
-      ((cost_qIdealBack .abort).bind_pure)) (cost_pure _ _))).mono ?_
+    refine (OracleComp.isCostBounded_map_iff ..).mpr ?_
+    refine (cost_ite (fun _ => cost_ite (fun _ => cost_pure _ _)
+      ((cost_qIdealBack .abort).bind_pure)) (cost_pure _ _)).mono ?_
     have ha : ((authGMWBackPort n).query .abort).length + 2 ≤ 4 := by
       rw [authGMWBackPort_query_apply]; simp only [authGMWBackQEquiv, Equiv.coe_fn_mk]; enc_len
     nlinarith only [ha]
 
 /-- State-independent outgoing `(WordInterface.net (authGMWIdealNetPort n)).requestCost` bound for
-one activation of `handleWord κ c C q s`. -/
-theorem isCostBounded_handleWord {n : ℕ} [NeZero n] (κ c : ℕ) (C : Finset (Fin n))
-    (q : AuthGMWRealQ n) (s : AuthGMWSimWordState n) :
-    (handleWord κ c C q s).IsCostBounded
+one activation of `authGMWSimWord n cap`. -/
+theorem isCostBounded_authGMWSimWord {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (κ : ℕ)
+    (C : Finset (Fin n)) (q : AuthGMWRealQ n) (s : AuthGMWSimWordState n) :
+    (((authGMWSimWord n cap κ C).handle q).run s).IsCostBounded
       (WordInterface.net (authGMWIdealNetPort n)).requestCost (simCostBound n q) := by
+  change (handleWord κ (cap κ) C q s).IsCostBounded (idealCost n) _
   rcases q with _ | (nq | ⟨j, subQ⟩)
   · exact .pure _ _
-  · have hq : ((authGMWNetPort n).query nq).length ≤
-        ((authGMWRealNetPort n).query (.inr (.outer nq))).length := by
-      change _ ≤ (true :: false :: (authGMWNetPort n).query nq).length
-      simp only [List.length_cons]; omega
+  · have hq : ((authGMWRealNetPort n).query (.inr (.outer nq))).length =
+        ((authGMWNetPort n).query nq).length + 2 := rfl
     dsimp only [handleWord]
-    exact (cost_map (isCostBounded_simNetWord κ c C nq s)).mono
-      (by unfold simCostBound; nlinarith only [hq])
+    exact ((OracleComp.isCostBounded_map_iff ..).mpr
+      (isCostBounded_simNetWord κ (cap κ) C nq s)).mono (by
+        rw [simCostBound, hq]; nlinarith only [])
   · refine Fin.cases (fun _ => ?_) (fun e subQ => ?_) j subQ
     · simp only [handleWord, simSubWord, Fin.cases_zero]; exact .pure _ _
     · simp only [handleWord, simSubWord, Fin.cases_succ]
       exact ((ProbOracleComp.isCostBounded_sample _
         (simPairRoutedWord κ C e subQ (s.hm e))).bind_pure).mono (Nat.zero_le _)
 
-/-- Outgoing `(WordInterface.net (authGMWIdealNetPort n)).requestCost` bound for
-`authGMWSimWord n cap`. -/
-theorem isCostBounded_authGMWSimWord {n : ℕ} [NeZero n] (cap : ℕ → ℕ) (κ : ℕ)
-    (C : Finset (Fin n)) (q : AuthGMWRealQ n) (s : AuthGMWSimWordState n) :
-    (((authGMWSimWord n cap κ C).handle q).run s).IsCostBounded
-      (WordInterface.net (authGMWIdealNetPort n)).requestCost (simCostBound n q) :=
-  isCostBounded_handleWord κ (cap κ) C q s
-
 /-! ### Checked instantiation and usability witnesses -/
 
-/- Boundary `n = 1` (`pairCount 1 = 0`) and `n = 3` (`pairCount 3 = 3`) with `cap := id`:
-`init` size bound, `handleWord` step bounds, `requestCost` bound, and polytime step-factor /
-growth witnesses all instantiate cleanly. -/
+/- Boundary `n = 1` (`pairCount 1 = 0`) and `n = 3` (`pairCount 3 = 3`) with `cap := id`: step
+bounds, `requestCost` bound, and polytime step-factor / growth witnesses all instantiate cleanly. -/
 private example (C : Finset (Fin 1)) (q : AuthGMWRealQ 1) :
-    (encAuthGMWSimWordState 1 (init 1 2 2 C)).length ≤ simInitLenBound 1 2 2 ∧
-      (((authGMWSimWord 1 id 2 C).handle q).run (init 1 2 2 C)).IsCostBounded
+    (((authGMWSimWord 1 id 2 C).handle q).run (init 1 2 2 C)).IsCostBounded
         (WordInterface.net (authGMWIdealNetPort 1)).requestCost (simCostBound 1 q) ∧
       ComputableInPolyTime (fun p : PPTParam 1 => simStepFactor 1 p.secParam (id p.secParam))
         (encPPTParam 1) encUnary :=
-  ⟨length_encAuthGMWSimWordState_init_le 1 2 2 C,
-    isCostBounded_authGMWSimWord id 2 C q _,
+  ⟨isCostBounded_authGMWSimWord id 2 C q _,
     computable_simStepFactor 1 ComputableInPolyTime.unary_to_binary⟩
 
 private example (p : PPTParam 3) (q : AuthGMWRealQ 3) (s : AuthGMWSimWordState 3)
