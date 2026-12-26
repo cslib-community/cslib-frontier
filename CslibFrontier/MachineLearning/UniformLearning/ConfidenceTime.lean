@@ -7,25 +7,25 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.MachineLearning.UniformLearning.ValidationCircuit
+public import CslibFrontier.MachineLearning.UniformLearning.ConfidenceTraining
+public import CslibFrontier.MachineLearning.UniformLearning.ConfidencePartition
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.StreamBatch
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Tactic.Linarith
 
 /-!
 # Confidence amplification for a learner from examples
 
-Supply the base machine with its parameter word, random tape and labeled examples.
-Generate a circuit description by streaming the independent training sets through
-the machine and copying the shared validation set once. The representation in
-`ValidationCircuit` keeps the cost of writing the description linear in the
-number of runs plus the number of validation points.
+Stream independent blocks through the trainer and validation selector.
+The result is a circuit with one selected subcircuit per prefix and a
+minterm instruction per extra example. Its layout depends only on dimensions.
+Only the number of blocks and minterms grows with logarithmic confidence.
 
 ## Main results
 
-* `computableInO_boost` and `boostTime_le` certify the cost of the learner.
-* `boost_failure_le` verifies the confidence of the decoded circuit.
+* `computableInO_boost` and `boostTime_le` certify the cost including selection.
+* `boost_eq` identifies the emitted circuit instructions on every draw.
+* `boost_failure_le` bounds the failure probability of the resulting circuit.
 
 ## References
 
@@ -38,59 +38,54 @@ namespace Cslib.MachineLearning.UniformLearning.Validation
 
 open Turing.MultiTapeTM BitString Cslib.Probability QueryLearner Circuits PACLearning
 
-/-- One training run. -/
-structure Trial where
-  /-- Private random bits. -/
-  tape : List Bool
-  /-- Labeled training examples. -/
-  samples : List (List Bool × Bool)
-
-/-- Framed random tape followed by the labeled training batch. -/
-enc_structure encTrial : Trial where
-  tape : encBits, samples : encRows
-
-/-- Inputs to the confidence amplifier. -/
+/-- Input to the amplifier. -/
 structure Input where
-  /-- Independent validation examples. -/
-  validation : List (List Bool × Bool)
+  /-- Examples for the small-domain minterms. -/
+  points : List (List Bool × Bool)
   /-- Parameters of the base learner. -/
   params : List Bool
-  /-- Independent training trials. -/
-  trials : List Trial
+  /-- Independent training and validation blocks. -/
+  blocks : List Block
 
-/-- A framed parameter word followed by one trial. -/
-abbrev encTrialInput := encProd encBits encTrial
-
-/-- Framed validation set and parameter word followed by framed trials. -/
+/-- Framed examples and parameter word followed by the training blocks. -/
 enc_structure encInput : Input where
-  validation : encRows, params : encBits, trials : (encList encTrial)
+  points : encRows, params : encBits, blocks : (encList encBlock)
 
-/-- A base machine operating on parameters, coins, and pre-supplied examples. -/
-abbrev Trainer := List Bool × Trial → List Bool
+/-- Instructions for the fixed layout `amplifier`. -/
+structure Program where
+  /-- Labeled minterms, one bit per literal and one enabling bit. -/
+  terms : List (List Bool × Bool)
+  /-- Selected subcircuit codes in prefix order. -/
+  circuits : List (List Bool)
 
-/-- Write the validation data once and produce one candidate code per training trial. -/
-@[expose] def boost (train : Trainer) (p : Input) : Description :=
-  ⟨p.validation, p.trials.map fun a => train (p.params, a)⟩
+/-- Minterms followed by framed subcircuit codes. -/
+enc_structure encProgram : Program where
+  terms : encRows, circuits : (encList encBits)
+
+/-- Write the minterm instructions and a selected circuit per block. -/
+@[expose] def boost (train : Trainer) (p : Input) : Program :=
+  ⟨p.points, p.blocks.map fun a => trainBlock train (p.params, a)⟩
 
 /-- The streaming clock with degree depending only on the base machine. -/
 @[expose] def boostTime (d : ℕ) (p : Input) : ℕ :=
   let w := p.params
-  let ts := p.trials
+  let ts := p.blocks
   3 * (encInput p).length + (ts.length + 1) *
-    (w.length + listMax (fun a => (encTrial a).length) ts + 1) ^ d
+    (w.length + listMax (fun a => (encBlock a).length) ts + 1) ^ d
 
 open ComputableInOWithOutput in
 /-- The time for generating the description includes writing its entire encoding. -/
 theorem computableInO_boost {train : Trainer}
     (ht : ComputableInPolyTime train encTrialInput encBits) :
-    ∃ d, ComputableInOWithOutput (boost train) encInput encDescription
+    ∃ d, ComputableInOWithOutput (boost train) encInput encProgram
       (boostTime d) (boostTime d) := by
-  obtain ⟨d, h⟩ := computableInO_streamMapWith train ht
-  let e := encProd encBits (encList encTrial)
+  obtain ⟨d, h⟩ := computableInO_streamMapWith (trainBlock train)
+    (computableInPolyTime_trainBlock ht)
+  let e := encProd encBits (encList encBlock)
   have hc := (fst encRows e).prod (h.comp (snd encRows e))
   have hi := hc.of_encIn_eq (encD := encInput)
-    (fun p => (p.validation, p.params, p.trials)) (fun _ => rfl)
-  refine ⟨d, (hi.of_enc_eq (g := boost train) (encC := encDescription)
+    (fun p => (p.points, p.params, p.blocks)) (fun _ => rfl)
+  refine ⟨d, (hi.of_enc_eq (g := boost train) (encC := encProgram)
     (fun _ => rfl)).mono 1 ?_ ?_⟩ <;> rintro ⟨xs, w, ts⟩ <;>
     have hl := length_le_encProd_right encRows e (xs, w, ts) <;>
     simp only [Function.comp_apply, boostTime, encInput_apply, encInputFields,
@@ -98,19 +93,15 @@ theorem computableInO_boost {train : Trainer}
     rw [← add_assoc, ← add_assoc] <;> apply Nat.le_succ_of_le <;>
     apply Nat.add_le_add_right <;> omega
 
-variable {n r m k t : ℕ}
+variable {n r m k t d u b : ℕ}
 
-/-- Independent random bits and independent uniform points in one trial. -/
-abbrev Seed (n r m : ℕ) := BitString r × (Fin m → BitString n)
+/-- All the independent draws supplied to the amplifier. -/
+abbrev Samples (n r m k t b u : ℕ) := (Fin b → Draw n r m k t) × (Fin u → BitString n)
 
-/-- Supply the example labels at the sampled points. -/
-@[expose] def trial (f : BooleanFunction n) (s : Seed n r m) : Trial :=
-  ⟨List.ofFn s.1, rows f s.2⟩
-
-/-- Input to the amplified learner, with an independent holdout set. -/
+/-- Label each example with the target function. -/
 @[expose] def input (f : BooleanFunction n) (w : List Bool)
-    (s : (Fin k → Seed n r m) × (Fin t → BitString n)) : Input :=
-  ⟨rows f s.2, w, List.ofFn fun j => trial f (s.1 j)⟩
+    (s : Samples n r m k t b u) : Input :=
+  ⟨rows f s.2, w, List.ofFn fun j => block f (s.1 j)⟩
 
 private theorem rows_length (f : BooleanFunction n) (x : Fin m → BitString n) :
     (encRows (rows f x)).length = m * (2 * (2 * n + 2) + 1) := by
@@ -125,105 +116,134 @@ private theorem trial_length (f : BooleanFunction n) (s : Seed n r m) :
   change (encProd encBits encRows (List.ofFn s.1, rows f s.2)).length = _
   enc_len [rows_length, List.length_ofFn, trialSize]
 
-/-- The two sample counts k and t enter additively. For a T-step learner the
-parameters, random tape and training sample count can be padded to T. -/
-theorem boostTime_le (d : ℕ) (f : BooleanFunction n) (w : List Bool)
-    (s : (Fin k → Seed n r m) × (Fin t → BitString n)) :
-    boostTime d (input f w s) ≤ 3 * (2 * (t * (2 * (2 * n + 2) + 1)) + 1 +
-      (2 * w.length + 1 + k * (2 * trialSize n r m + 1))) +
-        (k + 1) * (w.length + trialSize n r m + 1) ^ d := by
+/-- Encoded size of one complete block. -/
+@[expose] def blockSize (n r m k t : ℕ) :=
+  2 * (t * (2 * (2 * n + 2) + 1)) + 1 + k * (2 * trialSize n r m + 1)
+
+private theorem block_length (f : BooleanFunction n) (s : Draw n r m k t) :
+    (encBlock (block f s)).length = blockSize n r m k t := by
   let ts := List.ofFn fun j => trial f (s.1 j)
   have he (a) (ha : a ∈ ts) : (encTrial a).length = trialSize n r m := by
     obtain ⟨j, rfl⟩ := List.mem_ofFn.mp ha
     exact trial_length _ _
-  have hl := length_encList_of_forall _ _ he
   have ht : ts.length = k := List.length_ofFn
-  have hp : (encInput (input f w s)).length = 2 * (t * (2 * (2 * n + 2) + 1)) + 1 +
-      (2 * w.length + 1 + k * (2 * trialSize n r m + 1)) := by
+  change (encBlock ⟨rows f s.2, ts⟩).length = _
+  enc_len [encBlock_apply, encBlockFields, rows_length, length_encList_of_forall _ _ he, ht,
+    blockSize]
+
+/-- The clock grows linearly in blocks and extra points. For a T-step trainer
+the parameters, tape and training sample count can be padded to T. -/
+theorem boostTime_le (d : ℕ) (f : BooleanFunction n) (w : List Bool)
+    (s : Samples n r m k t b u) :
+    boostTime d (input f w s) ≤ 3 * (2 * (u * (2 * (2 * n + 2) + 1)) + 1 +
+      (2 * w.length + 1 + b * (2 * blockSize n r m k t + 1))) +
+        (b + 1) * (w.length + blockSize n r m k t + 1) ^ d := by
+  let ts := List.ofFn fun j => block f (s.1 j)
+  have he (a) (ha : a ∈ ts) : (encBlock a).length = blockSize n r m k t := by
+    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp ha
+    exact block_length _ _
+  have hl := length_encList_of_forall _ _ he
+  have ht : ts.length = b := List.length_ofFn
+  have hp : (encInput (input f w s)).length = 2 * (u * (2 * (2 * n + 2) + 1)) + 1 +
+      (2 * w.length + 1 + b * (2 * blockSize n r m k t + 1)) := by
     change (encInput ⟨rows f s.2, w, ts⟩).length = _
     enc_len [encInput_apply, encInputFields, rows_length, hl, ht]
   change 3 * (encInput (input f w s)).length + (ts.length + 1) *
-      (w.length + listMax (fun a => (encTrial a).length) ts + 1) ^ d ≤ _
+      (w.length + listMax (fun a => (encBlock a).length) ts + 1) ^ d ≤ _
   rw [hp, ht]
   gcongr
   exact listMax_le fun a ha => (he a ha).le
 
-/-- Both sample requirements of best-of-k hold at the computed counts. -/
-theorem plan_sufficient {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hu : δ ≤ 1 / 2) :
+/-- Concrete instructions for `amplifier C xs`, with fixed widths and arities. -/
+@[expose] def program (C : Fin (2 ^ d) → Circuit Boolean.signature n 1)
+    (xs : Fin u → BitString n × Bool) : Program :=
+  ⟨List.ofFn fun i => (List.ofFn (xs i).1, (xs i).2),
+    List.ofFn fun i => Boolean.evalPrefix (C i)⟩
+
+private theorem prefix_size (C : Circuit Boolean.signature n 1) :
+    C.size ≤ (Boolean.evalPrefix C).length := by
+  have h := length_le_length_encList Boolean.encGate C.code.1
+  rw [Circuit.length_code_fst] at h
+  rw [Boolean.evalPrefix, length_delimit, Boolean.gatesOutputWord, length_encProd]
+  dsimp only
+  omega
+
+/-- The gate count is linear in the number of bits actually emitted by the machine. -/
+theorem size_program_le (C : Fin (2 ^ d) → Circuit Boolean.signature n 1)
+    (xs : Fin u → BitString n × Bool) :
+    (amplifier C xs).size ≤ 482 * ((encProgram (program C xs)).length + 1) := by
+  let cs := List.ofFn fun i => Boolean.evalPrefix (C i)
+  let ts := (program C xs).terms
+  have ht := length_le_length_encList (encProd encBits encBool) ts
+  have hc := length_le_length_encList encBits cs
+  rw [show ts.length = u from List.length_ofFn] at ht
+  rw [show cs.length = 2 ^ d from List.length_ofFn] at hc
+  have hs : ∑ i, (C i).size ≤ (encList encBits cs).length := by
+    apply le_trans _ (sum_length_le_length_encList encBits cs)
+    unfold cs
+    rw [List.map_ofFn, List.sum_ofFn]
+    exact Finset.sum_le_sum fun i _ => prefix_size _
+  change _ ≤ 482 * ((encProd (encList (encProd encBits encBool)) (encList encBits)
+    (ts, cs)).length + 1)
+  rw [length_encProd]
+  dsimp only
+  have := size_amplifier_le C xs
+  omega
+
+private theorem plan_tail {ε δ : ℝ} (hε : 0 < ε) (he : ε ≤ 1) :
     let p := plan (precision ε δ)
-    0 < p.runs ∧ Real.log (2 / δ) ≤ 9 / 10 * p.runs ∧
-      Real.log (4 * p.runs / δ) ≤ 2 * p.holdout * (ε / 4) ^ 2 := by
+    Real.log (2 / δ) ≤ 2 * (p.blocks : ℝ) * (ε / 8) ^ 2 ∧
+    Real.log (2 / δ) + p.blocks ≤ 2 * p.points * ε ^ 2 := by
+  intro p
+  have hm : p.holdout ≤ p.blocks := (Nat.lt_size_self p.holdout).le
+  have hl := (le_holdout hε δ).trans (Nat.cast_le.mpr hm)
+  rw [div_mul_eq_mul_div, div_le_iff₀ (by positivity)] at hl
+  have hk : 0 ≤ (p.blocks : ℝ) := by positivity
+  have h1 : Real.log (2 / δ) ≤ p.blocks := by
+    nlinarith [mul_le_mul_of_nonneg_left (show ε ^ 2 ≤ 1 by nlinarith) hk]
   let a := (precision ε δ).1
-  let b := (precision ε δ).2
-  have hb : Real.log (2 / δ) ≤ (b : ℝ) := by
-    simp only [b, precision, estimationPrecision, List.length_replicate]
-    exact Nat.le_ceil _
-  have hb' : 0 < (b : ℝ) :=
-    lt_of_lt_of_le (Real.log_pos ((one_lt_div hδ).mpr (by linarith))) hb
   have ha : 8 ≤ (a : ℝ) * ε := by
     rw [← div_le_iff₀ hε, show 8 / ε = 1 / (ε / 8) by ring]
     exact Nat.le_ceil _
-  have hs : (8 : ℝ) ^ 2 ≤ (a * ε) ^ 2 := by gcongr
-  have hbp : 0 < b := Nat.cast_pos.mp hb'
-  change 0 < 2 * b ∧ Real.log (2 / δ) ≤ 9 / 10 * ((2 * b : ℕ) : ℝ) ∧
-    Real.log (4 * ((2 * b : ℕ) : ℝ) / δ) ≤ 2 * ((b * (2 * a * a) : ℕ) : ℝ) * (ε / 4) ^ 2
+  have hs : 1 ≤ ((a : ℝ) * ε) ^ 2 := by nlinarith
+  rw [show p.points = p.blocks * a * a from rfl]
   push_cast
-  refine ⟨by positivity, by linarith, ?_⟩
-  rw [show 4 * (2 * (b : ℝ)) / δ = 2 / δ * (4 * b) by ring,
-    Real.log_mul (by positivity) (by positivity)]
-  nlinarith [Real.log_le_sub_one_of_pos (show 0 < 4 * (b : ℝ) by positivity),
-    mul_le_mul_of_nonneg_left hs hb'.le]
+  constructor
+  · nlinarith [mul_nonneg hk (sq_nonneg ε)]
+  · nlinarith [mul_le_mul_of_nonneg_left hs hk]
 
-variable (train : Trainer) (w : List Bool)
+variable (train : Trainer) (w : List Bool) (f : BooleanFunction n)
+  (C : Seed n r m → Circuit Boolean.signature n 1)
 
-private def base : QueryLearner (Fin n) (Seed n r m) := fun s =>
-  DecisionTree.queryAll (fun f y => runCode (train (w, trial f s), List.ofFn y))
-    (List.ofFn s.2) fun _ => false
+/-- On every draw, the clocked learner emits exactly the instructions of the
+stated circuit. No validation or selection remains to be performed. -/
+theorem boost_eq [NeZero k] (hc : ∀ s, train (w, trial f s) = Boolean.evalPrefix (C s))
+    (s : Samples n r m k t (2 ^ d) u) :
+    boost train (input f w s) =
+      program (selected f C ∘ s.1) (fun i => (s.2 i, f (s.2 i))) := by
+  simp only [boost, input, program, List.map_ofFn, Function.comp_def, trainBlock_eq train w hc,
+    rows]
 
-private theorem eval_base (s : Seed n r m) (f : BooleanFunction n) :
-    (base train w s).eval f =
-      fun y => runCode (train (w, trial f s), List.ofFn y) := by
-  apply DecisionTree.eval_queryAll_of_congr
-  intro g g' h
-  have : trial g s = trial g' s := by
-    simp only [trial, rows, h _ (List.mem_ofFn.mpr ⟨_, rfl⟩)]
-  rw [this]
-
-/-- **Exercise 3.40(b)** [O'Donnell, pp. 89–90][ODonnell2014]. Given a learner
-with error ε/2 and failure at most 1/10, the description generated from the
-planned independent trials and fresh examples learns to error ε with failure at most δ. -/
-theorem boost_failure_le {ε δ : ℝ} (hε : 0 < ε) (hδ : 0 < δ) (hu : δ ≤ 1 / 2)
-    (f : BooleanFunction n)
-    (C : Seed n r m → Circuit Boolean.signature n 1)
+/-- **Exercise 3.40(b)** [O'Donnell, pp. 89–90][ODonnell2014]. From success
+at error ε/2 with probability 9/10, the generated circuit has error at most ε
+except with probability at most δ. -/
+theorem boost_failure_le {ε δ : ℝ} (hε : 0 < ε) (he : ε ≤ 1) (hδ : 0 < δ)
     (hc : ∀ s, train (w, trial f s) = Boolean.evalPrefix (C s))
     (ha : ((PMF.uniformOfFintype (Seed n r m)).toOuterMeasure
       {s | ε / 2 < uniformError f fun y =>
         (C s).eval Boolean.interpretation y 0}).toReal ≤ 1 / 10) :
-    let k := (plan (precision ε δ)).runs
-    let t := (plan (precision ε δ)).holdout
-    ((bestOfSeed (PMF.uniformOfFintype (Seed n r m)) k t).toOuterMeasure
-      {s | ¬ ∃ j : Fin k,
-        winner runCode (boost train (input f w s)) = Boolean.evalPrefix (C (s.1 j)) ∧
-          uniformError f (fun y => (C (s.1 j)).eval Boolean.interpretation y 0) ≤ ε}).toReal
-      ≤ δ := by
-  intro k t
-  obtain ⟨hk0, hk, ht⟩ := plan_sufficient hε hδ hu
-  let : NeZero k := ⟨hk0.ne'⟩
-  have hb : (base train w).Learns (PMF.uniformOfFintype (Seed n r m))
-      {f} (ε / 2) (1 - 9 / 10) := by
-    rw [QueryLearner.learns_iff]
-    rintro g (rfl : g = f)
-    simp_rw [eval_base, hc, runCode_evalPrefix]
-    exact ha.trans (by norm_num)
-  have hh := learns_bestOf_of_success (k := k) (t := t) hb
-    (by positivity) hδ hk ht
-  rw [show ε / 2 + 2 * (ε / 4) = ε by ring, QueryLearner.learns_iff] at hh
-  refine le_trans (ENNReal.toReal_mono (PMF.toOuterMeasure_ne_top _ _)
-    (MeasureTheory.measure_mono ?_)) (hh f rfl)
-  rintro ⟨ω, x⟩ h
-  simp only [Set.mem_ofPred_eq, boost, input, List.map_ofFn, Function.comp_def,
-    winner_eq_selectBest, eval_bestOf (base train w) k t f ω x, eval_base, hc,
-    runCode_evalPrefix] at h ⊢
-  exact lt_of_not_ge fun hle => h ⟨_, rfl, hle⟩
+    let p := plan (precision ε δ)
+    letI : NeZero p.runs := ⟨(plan_sufficient hε he δ).1.ne'⟩
+    let S := Samples n r m p.runs p.tests (2 ^ p.holdout.size) p.points
+    ((PMF.uniformOfFintype S).toOuterMeasure
+      {s | ε < uniformError f fun y =>
+        (amplifier (selected f C ∘ s.1) fun i => (s.2 i, f (s.2 i))).eval
+          Boolean.interpretation y 0}).toReal ≤ δ := by
+  intro p S
+  let : NeZero p.runs := ⟨(plan_sufficient hε he δ).1.ne'⟩
+  obtain ⟨hlog, hu⟩ := plan_tail (δ := δ) hε he
+  rw [show p.blocks = 2 ^ p.holdout.size from rfl, Nat.cast_pow, Nat.cast_ofNat] at hlog hu
+  exact amplifier_failure_le hε hδ hlog hu f (selected f C)
+    (selected_mean_le train w hε he δ hc ha)
 
 end Cslib.MachineLearning.UniformLearning.Validation

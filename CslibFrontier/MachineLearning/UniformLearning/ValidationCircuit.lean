@@ -13,16 +13,16 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Tactic.PolyTime
 
 /-!
-# A circuit description with a validation selector
+# Selecting a candidate by validation
 
-A description carries candidate circuits and a shared table of labeled constants.
-Its decoder keeps the first candidate maximizing the number of agreements.
+A validation job carries candidate circuits and a shared table of examples.
+The selector keeps the first candidate maximizing the number of agreements.
 The selector is independent of the input to the circuit. It can be resolved once
 by a polynomial-time machine, yielding an ordinary candidate code.
 
 ## Main results
 
-* `computableInPolyTime_winner` certifies the decoder.
+* `computableInPolyTime_winner` certifies the selection pass.
 * `winner_eq_selectBest` identifies the circuit with the best-of-k selection rule.
 
 ## References
@@ -38,7 +38,7 @@ open Turing.MultiTapeTM BitString QueryLearner Circuits
 
 /-- A shared validation table and a list of candidate circuit codes. -/
 structure Description where
-  /-- Labeled constants used to resolve the selection. -/
+  /-- Labeled examples used for scoring. -/
   validation : List (List Bool × Bool)
   /-- Framed De Morgan gate lists and output wires in trial order. -/
   candidates : List (List Bool)

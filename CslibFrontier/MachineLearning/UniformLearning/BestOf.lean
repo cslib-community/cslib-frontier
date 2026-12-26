@@ -229,6 +229,12 @@ uniform sample points. -/
 noncomputable def bestOfSeed (μ : PMF Ω) (k t : ℕ) : PMF ((Fin k → Ω) × (Fin t → ι → Bool)) :=
   (PMF.iid μ k).bind fun ω => (PMF.uniformOfFintype (Fin t → ι → Bool)).map (ω, ·)
 
+/-- Independent uniform training and validation draws give a uniform pair. -/
+theorem bestOfSeed_uniform [Fintype Ω] [Nonempty Ω] (k t : ℕ) :
+    bestOfSeed (ι := ι) (PMF.uniformOfFintype Ω) k t =
+      PMF.uniformOfFintype ((Fin k → Ω) × (Fin t → ι → Bool)) := by
+  rw [bestOfSeed, PMF.iid_uniformOfFintype, PMF.uniformOfFintype_prod]
+
 /-- A uniform point is classified correctly with probability `1 - uniformError f h`. -/
 private theorem sum_uniform_agree (f h : (ι → Bool) → Bool) :
     ∑ a, ((PMF.uniformOfFintype (ι → Bool)) a).toReal * (if h a = f a then 1 else 0) =

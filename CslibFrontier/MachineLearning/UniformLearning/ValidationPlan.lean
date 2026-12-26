@@ -11,19 +11,20 @@ public import CslibFrontier.MachineLearning.UniformLearning.EmpiricalTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTimePow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
+import CslibFrontier.Foundations.Data.Nat.Doubling
 import CslibFrontier.Foundations.Data.Nat.SizePow
 import Mathlib.Tactic.Linarith
 
 /-!
 # Choosing the validation batch and agreement cutoff
 
-Both parts of Exercise 3.40 use the same validation batch size. The two input
+The validation batch size also sets the number of independent blocks. The input
 precisions are rounded separately, so the machine only needs integer arithmetic.
 
 ## Main results
 
 * `computableInO_plan` computes the number of trials, validation size and cutoff.
-* `plan_bounds` bounds all three counts and the preparation clock.
+* `plan_bounds` bounds the counts and the preparation clock.
 
 ## References
 
@@ -38,16 +39,23 @@ open Turing.MultiTapeTM
 
 /-- Parameters for validation and independent training. -/
 structure Plan where
-  /-- Number of independent runs of the trainer. -/
+  /-- Number of independent runs of the trainer in one block. -/
   runs : ℕ
-  /-- Number of examples in the shared validation batch. -/
+  /-- Number of examples in the test in part (a). -/
   holdout : ℕ
   /-- Minimum number of agreements for the test in part (a). -/
   cutoff : ℕ
+  /-- Validation examples per block. -/
+  tests : ℕ
+  /-- Number of independent blocks, a power of two. -/
+  blocks : ℕ
+  /-- Number of minterm instructions. -/
+  points : ℕ
 
-/-- All three output counts in binary. -/
+/-- All output counts in binary. -/
 enc_structure encPlan : Plan where
-  runs : encNat, holdout : encNat, cutoff : encNat
+  runs : encNat, holdout : encNat, cutoff : encNat,
+  tests : encNat, blocks : encNat, points : encNat
 
 /-- Unary inverse accuracy and binary logarithmic confidence. -/
 abbrev encPrecision := encProd encUnary encNat
@@ -60,7 +68,8 @@ abbrev encPrecision := encProd encUnary encNat
 /-- With precisions `a,b`, request `2a²b` examples and allow `12ab` mismatches. -/
 @[expose] def plan (p : ℕ × ℕ) : Plan :=
   let m := p.2 * (2 * p.1 * p.1)
-  ⟨2 * p.2, m, m - 12 * p.2 * p.1⟩
+  let k := 2 ^ m.size
+  ⟨2 * p.1, m, m - 12 * p.2 * p.1, 8 * p.1 * p.1 * p.1, k, k * p.1 * p.1⟩
 
 /-- The time for preparing the counts is linear in logarithmic confidence. -/
 @[expose] def planTime (d : ℕ) (p : ℕ × ℕ) := (p.2 + 1) * (2 * p.1 + 2) ^ d
@@ -73,9 +82,13 @@ theorem computableInO_plan :
   have hb := snd encUnary encNat
   have hm := binary_mul.comp (hb.prod (binary_mul.comp ((binary_mul.comp
     ((const 2).prod ha)).prod ha)))
+  have hk := binary_two_pow.comp (binary_size.comp hm)
+  have ht := binary_mul.comp ((binary_mul.comp ((binary_mul.comp
+    ((const 8).prod ha)).prod ha)).prod ha)
   have hp : ComputableInPolyTime plan encPrecision encPlan :=
-    encPlan_mk_polyTime (binary_mul.comp ((const 2).prod hb)) hm
+    encPlan_mk_polyTime (binary_mul.comp ((const 2).prod ha)) hm
       (binary_sub' hm (binary_mul.comp ((binary_mul.comp ((const 12).prod hb)).prod ha)))
+      ht hk (binary_mul.comp ((binary_mul.comp (hk.prod ha)).prod ha))
   obtain ⟨d, h⟩ := hp.exists_computableInO_pow
   obtain ⟨c, hc⟩ := ForMathlib.Nat.size_pow_le_const_mul d
   have ht (p : ℕ × ℕ) : ((encPrecision p).length + 1) ^ d ≤ c * planTime d p := by
@@ -96,7 +109,10 @@ theorem plan_bounds (d : ℕ) (hε : 0 < ε) (hδ : 0 < δ) (hu : δ ≤ 1 / 2) 
     let p := precision ε δ
     let a := 1 / (ε / 8) + 1
     (plan p).cutoff ≤ (plan p).holdout ∧
-    ((plan p).runs : ℝ) ≤ 12 * Real.log (1 / δ) ∧
+    ((plan p).runs : ℝ) ≤ 2 * a ∧
+    ((plan p).tests : ℝ) ≤ 8 * a * a * a ∧
+    (plan p).blocks ≤ 2 * (plan p).holdout + 1 ∧
+    ((plan p).points : ℝ) ≤ (plan p).blocks * a * a ∧
     ((plan p).holdout : ℝ) ≤ 6 * Real.log (1 / δ) * (2 * a * a) ∧
     (planTime d p : ℝ) ≤ 6 * Real.log (1 / δ) * (2 * a + 2) ^ d := by
   obtain ⟨ha, hb⟩ := estimationPrecision_le (by positivity : 0 < ε / 8) hδ hu
@@ -105,11 +121,10 @@ theorem plan_bounds (d : ℕ) (hε : 0 < ε) (hδ : 0 < δ) (hu : δ ≤ 1 / 2) 
   have hb' : ((precision ε δ).2 : ℝ) ≤ 6 * Real.log (1 / δ) :=
     (le_add_of_nonneg_right zero_le_one).trans hb
   have hl : 0 ≤ 6 * Real.log (1 / δ) := le_trans (by positivity) hb'
-  refine ⟨Nat.sub_le _ _, ?_, ?_, ?_⟩
-  · simp only [plan, Nat.cast_mul, Nat.cast_ofNat]
-    linarith
-  · simp only [plan, Nat.cast_mul, Nat.cast_ofNat]
-    gcongr
+  refine ⟨Nat.sub_le _ _, ?_, ?_, Nat.two_pow_size_le _, ?_, ?_, ?_⟩
+  iterate 4
+    · simp only [plan, Nat.cast_mul, Nat.cast_ofNat]
+      gcongr
   · simp only [planTime, Nat.cast_mul, Nat.cast_add, Nat.cast_one, Nat.cast_ofNat, Nat.cast_pow]
     gcongr
 

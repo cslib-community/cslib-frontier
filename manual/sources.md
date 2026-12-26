@@ -10493,14 +10493,16 @@ The cap keeps the binary counters linear in the dimension.
 The machine returns both the negative tally and the capped number of rounds, which together encode the estimate.
 The time bound includes computing the budget and is linear in `log(1/δ)` for `0 < δ ≤ 1/2`.
 §3.6, pp. 89–90, Exercise 3.40(a,b), with the random-example and circuit conventions of §3.4, pp. 78–79.
-[ValidationPlan](../CslibFrontier/MachineLearning/UniformLearning/ValidationPlan.lean) computes the trial count `2b`, validation size `2a²b` and minimum agreement count `2a²b − 12ab` from unary `a = ⌈8/ε⌉` and binary `b = ⌈ln(2/δ)⌉`.
-[Validation](../CslibFrontier/MachineLearning/UniformLearning/Validation.lean) tests a hypothesis on fresh examples, separating error at most `ε/2` from error above `ε`.
-[ConfidenceTime](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceTime.lean) uses independent training batches and random tapes, with a polynomial-time trainer on parameters, tape and example count padded to `T`.
-The machine writes a circuit description containing the original candidate codes and one shared validation table.
-[ValidationCircuit](../CslibFrontier/MachineLearning/UniformLearning/ValidationCircuit.lean) proves that the polynomial-time decoder returns the first highest-scoring De Morgan circuit, including its original gate list and output wire.
-For `0 < ε ≤ 1/2` and `0 < δ ≤ 1/2`, planning, testing and description generation each take time `poly(n,T,1/ε) log(1/δ)`.
+[ValidationPlan](../CslibFrontier/MachineLearning/UniformLearning/ValidationPlan.lean) computes the counts and agreement cutoff from unary `a = ⌈8/ε⌉` and binary `b = ⌈ln(2/δ)⌉`.
+[Validation](../CslibFrontier/MachineLearning/UniformLearning/Validation.lean) tests a hypothesis on `M = 2a²b` fresh examples, separating error at most `ε/2` from error above `ε`.
+[ConfidenceTraining](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceTraining.lean) runs a polynomial-time trainer on `2a` independent trials per block, with parameters, random tape and example count padded to `T`.
+[ValidationCircuit](../CslibFrontier/MachineLearning/UniformLearning/ValidationCircuit.lean) selects the first best scorer on `8a³` fresh examples in each block.
+[ConfidenceTime](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceTime.lean) writes one selected De Morgan subcircuit per prefix of length `d = Nat.size M` and `2^d a²` labeled minterms.
+[ConfidenceCircuit](../CslibFrontier/MachineLearning/UniformLearning/ConfidenceCircuit.lean) routes each input by its prefix when `d ≤ n` and uses the minterm disjunction otherwise.
+[ConfidencePartition](../CslibFrontier/MachineLearning/UniformLearning/ConfidencePartition.lean) bounds the failure probability via independent slice errors or a union bound over all functions on the small cube.
+For `0 < ε, δ ≤ 1/2`, planning, testing and circuit generation including selection each take time `poly(n,T,1/ε) log(1/δ)`.
 Part (b) prints `ε` in the polynomial, corrected to inverse accuracy as in part (a).
-The clocks exclude acquiring the supplied batches, converting an interactive learner to batch form and expanding the description to a standalone gate list.
+The clocks exclude acquiring the supplied batches, converting an interactive learner to batch form and expanding the fixed circuit wiring.
 §9.2, p. 256, inequality (9.7) (`W^{≤k}[f] ≤ 3^k α^{3/2}` for `f : {−1, 1}ⁿ → {0, 1}` of mean `α` and every `k`); §9.5, p. 264, the Level-k Inequalities (`W^{≤k}[f] ≤ (2e/k · ln(1/α))^k α²` for a positive integer `k ≤ 2 ln(1/α)`); §9.7, p. 273, Exercise 9.18 ((a) `W¹[f] ≤ (α^{2/(1+ρ)} − α²)/ρ` for `0 < ρ ≤ 1`; (b) the sharp Level-1 Inequality `W¹[f] ≤ 2α² ln(1/α)` of Remark 5.28, §5.4, p. 126, by letting `ρ` tend to `0` from above).
 [LevelK](../CslibFrontier/Foundations/BooleanAnalysis/LevelK.lean) proves (9.7), the Level-k Inequalities and both parts of Exercise 9.18 for `f = 1_A`, written `A.indicator 1`; Remark 5.28's extension of the sharp bound to `f : {−1, 1}ⁿ → [−1, 1]` with `α = E[|f|]` is not formalized.
 List of Notation, p. xvi (`log x` is `log₂ x`); §3.2, p. 73, Definition 3.13 (decision trees, with no coordinate appearing more than once on any root-to-leaf path); p. 74, Definition 3.14 (the size of a decision tree is its number of leaves) and Proposition 3.17 (if `f : F₂ⁿ → {−1, 1}` is computable by a decision tree of size `s` and `ε ∈ (0, 1]`, then the spectrum of `f` is `ε`-concentrated on degree up to `log(s/ε)`); §3.6, p. 87, Exercise 3.22 (truncate each path of a decision tree of size `s` to length at most `log(s/ε)`, labelling new leaves `−1` or `1` arbitrarily; the resulting tree computes a function `ε`-close to `f`; deduce Proposition 3.17).

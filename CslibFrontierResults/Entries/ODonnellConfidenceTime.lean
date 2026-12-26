@@ -46,18 +46,23 @@ register_result "odonnell-confidence-time" where
   theorems := [
     Cslib.MachineLearning.UniformLearning.Validation.computableInO_boost,
     Cslib.MachineLearning.UniformLearning.Validation.boostTime_le,
-    Cslib.MachineLearning.UniformLearning.Validation.plan_sufficient,
+    Cslib.MachineLearning.UniformLearning.Validation.boost_eq,
+    Cslib.MachineLearning.UniformLearning.Validation.size_program_le,
     Cslib.MachineLearning.UniformLearning.Validation.boost_failure_le
   ]
   corollaries := [
+    Cslib.MachineLearning.UniformLearning.Validation.plan_sufficient,
+    Cslib.MachineLearning.UniformLearning.Validation.computableInPolyTime_trainBlock,
+    Cslib.MachineLearning.UniformLearning.Validation.selected_mean_le,
+    Cslib.MachineLearning.UniformLearning.Validation.amplifier_failure_le,
     Cslib.MachineLearning.UniformLearning.Validation.computableInPolyTime_winner,
     Cslib.MachineLearning.UniformLearning.Validation.winner_eq_selectBest
   ]
-  scope := "For 0 < ε ≤ 1/2 and 0 < δ ≤ 1/2, use the counts computed in part (a). For a \
-    polynomial-time trainer on T-padded parameters, independent random tapes and batches, \
-    the amplifier writes the original De Morgan codes and one shared validation table. \
-    The description denotes the first best-scoring circuit. Generation takes time \
-    poly(n,T,1/ε) log(1/δ), correcting the printed ε to inverse accuracy as in (a). \
-    A separate polynomial-time decoder returns the exact winning gate list and output wire. \
-    The clock excludes this optional expansion, example acquisition and conversion of an \
-    interactive learner to batch form."
+  scope := "For 0 < ε, δ ≤ 1/2, suppose a polynomial-time trainer on T-padded inputs \
+    achieves error ε/2 with probability at least 9/10. The amplifier achieves error ε \
+    with probability at least 1 − δ. It selects a circuit per prefix by local validation \
+    and writes a fixed layout of subcircuits and labeled minterms. If the cube is smaller \
+    than the prefix count the layout uses the minterms. Generation including selection \
+    takes poly(n,T,1/ε) log(1/δ) time, correcting ε as in (a). This counts writing the \
+    circuit instructions and excludes acquiring the supplied independent uniform examples, \
+    converting an interactive learner to batch form and expanding fixed wiring."
