@@ -110,7 +110,9 @@ theorem monotone_current (h : R.check = true) : Monotone (R.current (K := ℝ)) 
 private theorem current_eq_zero {v : ℝ} (hl : R.lo ≤ v) (hh : v ≤ R.hi) : R.current v = 0 := by
   rw [current, max_eq_right (by linarith), min_eq_right (by linarith), add_zero, mul_zero]
 
-private theorem lipschitzWith_current :
+variable (R) in
+/-- The law of the rails is Lipschitz. -/
+theorem lipschitzWith_current :
     LipschitzWith (‖(R.conductance : ℝ)‖₊ * (1 + 1)) (R.current (K := ℝ)) := by
   have h (a : ℝ) : LipschitzWith 1 fun v : ℝ => v - a :=
     LipschitzWith.of_dist_le_mul fun x y => by simp
