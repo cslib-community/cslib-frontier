@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
+import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -121,12 +122,8 @@ theorem exists_average_add_le {ι : Type*} [Finite ι] [Nonempty ι] (u : PMF ι
     ∃ c, ∑' d, u d * a d + y c ≤ x c + ∑' d, u d * b d := by
   obtain ⟨c, hc⟩ := Finite.exists_max fun c => (x c).toReal - (y c).toReal
   have hstep (d) : a d + y c ≤ x c + b d := by
-    have hd := (ENNReal.toReal_le_toReal (ENNReal.add_ne_top.mpr ⟨ha d, hy d⟩)
-      (ENNReal.add_ne_top.mpr ⟨hx d, hb d⟩)).mpr (h d)
-    rw [← ENNReal.toReal_le_toReal (ENNReal.add_ne_top.mpr ⟨ha d, hy c⟩)
-      (ENNReal.add_ne_top.mpr ⟨hx c, hb d⟩), ENNReal.toReal_add (ha d) (hy c),
-      ENNReal.toReal_add (hx c) (hb d)]
-    rw [ENNReal.toReal_add (ha d) (hy d), ENNReal.toReal_add (hx d) (hb d)] at hd
+    have hd := h d
+    ennreal_to_real at hd ⊢
     linarith [hc d]
   have havg (f : ι → ℝ≥0∞) (e : ℝ≥0∞) : ∑' d, u d * (f d + e) = ∑' d, u d * f d + e := by
     simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
@@ -198,12 +195,10 @@ theorem exists_isQueryBounded_advantage_le {Q : Type} {E : Q → Type}
   simp only [← eval_run_true_eq_weightedAccept] at hω
   refine ⟨fixedCoins prog ω, (ProbOracleComp.isQueryBounded_fixCoins hq ω).interpret
     fun _ => OracleComp.IsCostBounded.query _, ?_⟩
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_advantage]
   have hfin (g : Game) : g true ≠ ⊤ := PMF.apply_ne_top _ _
-  have h' := ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨hfin _, hfin _⟩) hω
-  rw [ENNReal.toNNReal_add (hfin _) (hfin _), ENNReal.toNNReal_add (hfin _) (hfin _),
-    ← NNReal.coe_le_coe, NNReal.coe_add, NNReal.coe_add] at h'
-  rw [abs_of_nonneg (sub_nonneg.mpr (NNReal.coe_le_coe.mpr (ENNReal.toNNReal_mono (hfin _) h)))]
+  ennreal_to_real at h hω
+  simp only [← NNReal.coe_le_coe, Game.coe_advantage, Game.coe_succProbability]
+  rw [abs_of_nonneg (sub_nonneg.mpr h)]
   exact le_trans (by linarith) (le_abs_self _)
 
 end Machine
