@@ -339,7 +339,7 @@ theorem dynOTInteractiveEnv_hasCost :
 -- `fun κ => pure (encUnary κ)`: exercises both dummy and admissible `Profile.execCut` witnesses,
 -- `Computational.Close`, `isPPT_ideal_exec_dynStringOTWord_execCut`,
 -- `isPPT_real_exec_dynStringOTWord_execCut` (without `AdversaryRequestCostBounded`), and
--- `isPPT_multiIdeal_exec_dynStringOTWord_execCut_of_not_corruptReceiver`.
+-- `isPPT_multiIdeal_exec_dynStringOTWord_execCut`.
 example (C : Finset (Fin 2)) :
     let len : ℕ → ℕ := fun κ => κ + 2
     let dP := dynStringOTPartyPort Decoder.nat
@@ -372,9 +372,8 @@ example (C : Finset (Fin 2)) :
       exec (composeDynWord (dynStringOTForward ℕ) (fotFixedLen len).toProtocol)
         (compSim S₁ D) C dynOTInteractiveEnv κ z) ∧
     IsPPT encBool (fun κ z => exec (dynStringOTWordProtocol ℕ len) D C dynOTInteractiveEnv κ z) ∧
-    (((0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C) →
-      IsPPT encBool (fun κ z => exec ((fotFixedLen len).multiSession ℕ).toProtocol
-        (compSim S₂ D) C dynOTInteractiveEnv κ z)) := by
+    IsPPT encBool (fun κ z => exec ((fotFixedLen len).multiSession ℕ).toProtocol
+      (compSim S₂ D) C dynOTInteractiveEnv κ z) := by
   intro len dP outer D S₁ S₂ draw
   have hlen : ComputableInPolyTime len encUnary encUnary := by realize_ppt
   have hD := dynStringOTExecCutSource_eligible_dummy Decoder.nat
@@ -392,8 +391,23 @@ example (C : Finset (Fin 2)) :
     isPPT_ideal_exec_dynStringOTWord_execCut Decoder.nat hlen outer hD C hZ,
     isPPT_real_exec_dynStringOTWord_execCut Decoder.nat hlen outer
       (Adversary.isPPT_dummyAdversary 2 _) C hZ,
-    fun hC => isPPT_multiIdeal_exec_dynStringOTWord_execCut_of_not_corruptReceiver Decoder.nat
-      hlen outer (Adversary.isPPT_dummyAdversary 2 _) hC hZ⟩
+    isPPT_multiIdeal_exec_dynStringOTWord_execCut Decoder.nat hlen outer hD C hZ⟩
+
+-- Explicit `C = {1}` (corrupt receiver) instantiation of
+-- `isPPT_multiIdeal_exec_dynStringOTWord_execCut`.
+example :
+    let len : ℕ → ℕ := fun κ => κ + 2
+    let S₂ := dynStringOTWordSim ℕ len
+    let D := dummyAdversary 2
+      (RoutedNetQ 2 (SubSessionInput ℕ (OTInput (List Bool))) (DynStringOTCompNetQ ℕ))
+      (RoutedNetR (OTOutput (List Bool)) DynStringOTCompNetR)
+    IsPPT encBool (fun κ z => exec ((fotFixedLen len).multiSession ℕ).toProtocol
+      (compSim S₂ D) {1} dynOTInteractiveEnv κ z) := by
+  have hlen : ComputableInPolyTime (fun κ : ℕ => κ + 2) encUnary encUnary := by realize_ppt
+  exact isPPT_multiIdeal_exec_dynStringOTWord_execCut Decoder.nat hlen
+    (dynStringOTRoutedNetPort Decoder.nat)
+    (dynStringOTExecCutSource_eligible_dummy Decoder.nat) {1}
+    ⟨dynOTInteractiveEnv_isPPT, dynOTInteractiveEnv_hasCost⟩
 
 -- Explicit instantiation of all four static corruption sets `{∅, {0}, {1}, {0, 1}}`, arbitrary
 -- control ports, `Computational.Profile.tests_execCut_iff`, and premise-minimal
@@ -422,9 +436,6 @@ example {Q R : Type} (control : WordPort Q R) (P : ℕ → Prop) [DecidablePred 
     Computational.EmulatesOn dP control (dynStringOTExecCutSource Decoder.nat control)
       (dynStringOTMultiExecCutTarget Decoder.nat lenC control) (dynStringOTWordProtocol ℕ lenC)
       ((fotFixedLen lenC).multiSession ℕ).toProtocol ∧
-    AdversaryRequestCostBounded (WordPort.sum dP (dynStringOTIdealNetPort Decoder.nat)) outer
-      (dynHybridSimWord (SID := ℕ) (In := SubSessionInput ℕ (OTInput (List Bool)))
-        (Out := OTOutput (List Bool)) (NetQ := Unit) (NetR := Unit) (stringOTSimWord lenP)) ∧
     (∀ C ∈ ({∅, {0}, {1}, {0, 1}} : Finset (Finset (Fin 2))),
       Computational.ExecCap dP (dynStringOTIdealNetPort Decoder.nat) outer
         (composeDynWord (dynStringOTForward ℕ) (fotFixedLen lenP).toProtocol) S₁ C
@@ -445,7 +456,6 @@ example {Q R : Type} (control : WordPort Q R) (P : ℕ → Prop) [DecidablePred 
       split_ifs <;> omega⟩
   exact ⟨dynStringOTWord_emulatesOn_execCut_admissible Decoder.nat hlenC control,
     dynStringOTWord_multiSession_emulatesOn_execCut_admissible Decoder.nat hlenC control,
-    adversaryRequestCostBounded_dynHybridSimWord_stringOTSimWord Decoder.nat hlenP,
     fun C _ => ⟨execCap_dynStringOTIdeal_of_cost Decoder.nat hlenP hS₁ C dynOTInteractiveEnv
         dynOTInteractiveEnv_hasCost,
       execCap_dynStringOTMultiIdeal_of_cost Decoder.nat hlenP hS₂ C dynOTInteractiveEnv
@@ -816,40 +826,6 @@ theorem not_protocolCap_of_four_steps {NQ NR : Type} {net : WordPort NQ NR}
   change ((dynStringOTPartyPort Decoder.nat).reply _).length ≤ cap ⟨κ, 0, []⟩ at hlen
   omega
 
-private theorem testForwardWrap_comp_inl {SID NQ NR : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (R : Machine OracleSpec.empty (Cslib.Crypto.Protocols.SSP.dynSessionSpec SID
-      (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool)) NQ NR)))
-    (i : Fin 2) (req : SubSessionInput SID (OTInput (List Bool))) (tbl : R.State) :
-    (((dynHybridWrap (dynStringOTForward SID κ C)).comp R).handle (.inl (i, req))).run
-        ((), tbl) =
-      (fun x : Option (OTOutput (List Bool)) × R.State => (x.1, ((), x.2))) <$>
-        (R.handle (req.ssid, .inl (i, req.input))).run tbl := by
-  change Equiv.prodAssoc _ Unit R.State <$> R.runFrom (liftDynParty (ProbOracleComp.query
-    (spec := dynPartySpec SID 2 (OTInput (List Bool)) (OTOutput (List Bool)))
-    ⟨req.ssid, i, req.input⟩ >>= fun a => pure (a, ()))) tbl = _
-  rw [liftDynParty_bind, liftDynParty_query]
-  change Equiv.prodAssoc _ Unit R.State <$> R.runFrom (ProbOracleComp.query
-    (spec := Cslib.Crypto.Protocols.SSP.dynSessionSpec SID
-      (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool)) NQ NR))
-    (req.ssid, .inl (i, req.input)) >>= fun a => pure (a, ())) tbl = _
-  rw [Machine.runFrom_bind, Machine.runFrom_query, map_bind, map_eq_bind_pure_comp]
-  exact bind_congr fun ⟨_, _⟩ => (congrArg _ (Machine.runFrom_pure _ _ _)).trans (map_pure _ _)
-
-private theorem testForwardWrap_comp_sub {SID NQ NR : Type} (κ : ℕ) (C : Finset (Fin 2))
-    (R : Machine OracleSpec.empty (Cslib.Crypto.Protocols.SSP.dynSessionSpec SID
-      (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool)) NQ NR)))
-    (sid : SID) (rq : NQ) (tbl : R.State) :
-    (((dynHybridWrap (dynStringOTForward SID κ C)).comp R).handle (.inr (.sub sid rq))).run
-        ((), tbl) =
-      (fun x : NR × R.State => (Sum.inr (α := Unit) x.1, ((), x.2))) <$>
-        (R.handle (sid, .inr rq)).run tbl := by
-  change Equiv.prodAssoc _ Unit R.State <$> R.runFrom ((Sum.inr <$> ProbOracleComp.query
-    (spec := Cslib.Crypto.Protocols.SSP.dynSessionSpec SID
-      (protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool)) NQ NR))
-    (sid, .inr rq)) >>= fun a => pure (a, ())) tbl = _
-  rw [bind_map_left, Machine.runFrom_bind, Machine.runFrom_query, map_bind, map_eq_bind_pure_comp]
-  exact bind_congr fun ⟨_, _⟩ => (congrArg _ (Machine.runFrom_pure _ _ _)).trans (map_pure _ _)
-
 private theorem testStateT_map_app {σ α β : Type} {m : Type → Type} [Monad m] [LawfulMonad m]
     (f : α → β) (x : StateT σ m α) (s : σ) :
     (f <$> x) s = Prod.map f _root_.id <$> x s :=
@@ -890,14 +866,14 @@ example :
     exact (PMF.mem_support_pure_iff _ _).mpr rfl
   · rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty 0)]
     dsimp only [composeDynWord]
-    refine (testForwardWrap_comp_inl _ _ _ _ _ _).trans ?_
+    refine (forwardWrap_comp_inl _ _ _ _ _ _).trans ?_
     simp [dynSessionRouterWord, parFinLazyWord, corruptRouter, IdealFunctionality.toProtocol,
       fotFixedLen, fotFixedLenInput, testFitOTMessages_empty, StateT.run,
       ProbOracleComp.sample_pure, List.lookup, Cslib.ForMathlib.List.upsertAssoc, st₁, msg]
     rfl
   · rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty 1)]
     dsimp only [composeDynWord]
-    refine (testForwardWrap_comp_inl _ _ _ _ _ _).trans ?_
+    refine (forwardWrap_comp_inl _ _ _ _ _ _).trans ?_
     simp [dynSessionRouterWord, parFinLazyWord, corruptRouter, IdealFunctionality.toProtocol,
       fotFixedLen, fotFixedLenInput, StateT.run, List.lookup, Cslib.ForMathlib.List.upsertAssoc,
       st₁, st₂]
@@ -906,14 +882,14 @@ example :
     refine (StateT.run_map _ _ _).trans ?_
     dsimp only [composeDynWord]
     refine (congrArg (Prod.map Sum.inr _root_.id <$> ·)
-      (testForwardWrap_comp_sub _ _ _ _ _ _)).trans ?_
+      (forwardWrap_comp_sub _ _ _ _ _ _)).trans ?_
     simp [dynSessionRouterWord, parFinLazyWord, corruptRouter, IdealFunctionality.toProtocol,
       fotFixedLen, fotFixedLenBackdoor, testStateT_map_app, StateT.run, List.lookup,
       Cslib.ForMathlib.List.upsertAssoc, st₂, st₃]
     rfl
   · rw [corruptRouter_handle_inl_of_notMem _ _ (Finset.notMem_empty 1)]
     dsimp only [composeDynWord]
-    refine (testForwardWrap_comp_inl _ _ _ _ _ _).trans ?_
+    refine (forwardWrap_comp_inl _ _ _ _ _ _).trans ?_
     simp [dynSessionRouterWord, parFinLazyWord, corruptRouter, IdealFunctionality.toProtocol,
       fotFixedLen, fotFixedLenInput, OTState.receiverOutput, OTMessages.select, StateT.run,
       List.lookup, Cslib.ForMathlib.List.upsertAssoc, st₃, msg]
