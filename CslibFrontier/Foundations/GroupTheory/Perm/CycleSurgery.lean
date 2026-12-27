@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.GroupTheory.Perm.InsertAfter
 public import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
 public import Mathlib.Dynamics.PeriodicPts.Lemmas
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 import Mathlib.Data.List.Basic
 import Mathlib.GroupTheory.Perm.Cycle.Factors
 import Mathlib.SetTheory.Cardinal.NatCard
@@ -46,17 +47,15 @@ end Equiv
 
 namespace Equiv.Perm.CycleSurgery
 
+open Cslib.ForMathlib.Equiv.Perm
+  (SameCycle.iff_of_forall_apply_iff SameCycle.of_forall_sameCycle_apply)
+
 open Equiv
 open Insertion
 
 variable {α : Type*} [DecidableEq α] [Finite α]
 
-omit [DecidableEq α] in
-private theorem sameCycle_predicate {f : Perm α} {p : α → Prop}
-    (hp : ∀ x, p (f x) ↔ p x) {x y : α} (h : f.SameCycle x y) : p x ↔ p y :=
-  Iff.of_eq (Perm.sameCycle_one.mp (h.map_of_semiconj
-    (show Function.Semiconj p f (1 : Perm Prop) from fun z => propext (hp z))))
-
+omit [Finite α] in
 /-- An outgoing swap inside one orbit splits it along any invariant predicate separating
 the two swapped points. Every other orbit retains its exact members. -/
 theorem sameCycle_mul_swap_iff_of_separating {f : Perm α} {a b : α}
@@ -72,13 +71,12 @@ theorem sameCycle_mul_swap_iff_of_separating {f : Perm α} {a b : α}
     rw [swap_apply_of_ne_of_ne hza hzb]
   have hstep (z : α) : f.SameCycle (g z) z := Perm.sameCycle_apply_left.mpr (hswap z)
   have hsub {u v : α} (h : g.SameCycle u v) : f.SameCycle u v :=
-    (sameCycle_predicate (p := f.SameCycle u) (fun z =>
-      ⟨fun hz => hz.trans (hstep z), fun hz => hz.trans (hstep z).symm⟩) h).mp .rfl
+    SameCycle.of_forall_sameCycle_apply (fun z => (hstep z).symm) h
   have hinvariant (q : α → Prop) (hq : ∀ z, q (g z) ↔ q z) (hqa : q a ↔ q b)
       (z : α) : q (f z) ↔ q z := by
     simpa [g] using (hq (swap a b z)).trans (Equiv.predicate_swap q a b hqa z)
   change g.SameCycle x y ↔ _
-  refine ⟨fun h => ⟨hsub h, sameCycle_predicate hp h⟩, ?_⟩
+  refine ⟨fun h => ⟨hsub h, SameCycle.iff_of_forall_apply_iff hp h⟩, ?_⟩
   rintro ⟨hxy, hpxy⟩
   by_cases hxa : f.SameCycle x a
   · let q (z : α) := g.SameCycle a z ∨ g.SameCycle b z
@@ -87,10 +85,11 @@ theorem sameCycle_mul_swap_iff_of_separating {f : Perm α} {a b : α}
       ⟨fun _ => Or.inr .rfl, fun _ => Or.inl .rfl⟩
     have choose_orbit (z : α) (hz : f.SameCycle a z) :
         (p z → g.SameCycle a z) ∧ (¬ p z → g.SameCycle b z) := by
-      have hcover := (sameCycle_predicate hq hz).mp (Or.inl .rfl)
+      have hcover := (SameCycle.iff_of_forall_apply_iff hq hz).mp (Or.inl .rfl)
       rcases hcover with hza | hzb
-      · exact ⟨fun _ => hza, fun hn => (hn ((sameCycle_predicate hp hza).mp ha)).elim⟩
-      · exact ⟨fun hz => (hb ((sameCycle_predicate hp hzb).mpr hz)).elim, fun _ => hzb⟩
+      · exact ⟨fun _ => hza, fun hn => (hn ((SameCycle.iff_of_forall_apply_iff hp hza).mp ha)).elim⟩
+      · exact ⟨fun hz => (hb ((SameCycle.iff_of_forall_apply_iff hp hzb).mpr hz)).elim,
+          fun _ => hzb⟩
     have hx := choose_orbit x hxa.symm
     have hy := choose_orbit y (hxa.symm.trans hxy)
     by_cases hpx : p x
@@ -99,7 +98,7 @@ theorem sameCycle_mul_swap_iff_of_separating {f : Perm α} {a b : α}
   · have hxb : ¬ f.SameCycle x b := fun h => hxa (h.trans hab.symm)
     have hq := hinvariant (g.SameCycle x) (fun _ => Perm.sameCycle_apply_right)
       ⟨fun h => (hxa (hsub h)).elim, fun h => (hxb (hsub h)).elim⟩
-    exact (sameCycle_predicate hq hxy).mp .rfl
+    exact (SameCycle.iff_of_forall_apply_iff hq hxy).mp .rfl
 
 omit [DecidableEq α] in
 private theorem sameCycle_optionCongr (f : Perm α) (a b : α) :
