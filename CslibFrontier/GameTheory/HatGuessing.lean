@@ -7,6 +7,7 @@ Authors: Brandon Weeks
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.Flip
 public import CslibFrontier.Foundations.Data.Code.Basic
 public import Mathlib.Data.Rat.Defs
 import CslibFrontier.Foundations.Data.BitString.Hamming
@@ -60,6 +61,14 @@ at distance at most one. This convention permits loops. -/
 @[expose] def IsHypercubeDigraph (G : (ι → Bool) → (ι → Bool) → Prop) : Prop :=
   ∀ ⦃x y⦄, G x y → hammingDist x y ≤ 1
 
+-- A graph of loops is admitted by the exercise's convention, and its vertices cannot win.
+private example :
+    IsHypercubeDigraph (fun (x y : Fin 1 → Bool) => x = y) ∧
+      ¬ WinningSink (fun (x y : Fin 1 → Bool) => x = y) (fun _ => false) := by
+  refine ⟨?_, fun hs => hs.2 _ rfl⟩
+  intro _ _ h
+  simp [h]
+
 /-- The probability of a set of worlds under independent, uniformly random hats. -/
 @[expose] noncomputable def probability (P : (ι → Bool) → Prop) : ℚ :=
   open Classical in
@@ -71,7 +80,7 @@ variable [DecidableEq ι]
 
 /-- A directed edge records a player's guess that would be wrong at its source
 and correct at its target. -/
-def strategyGraph (S : Strategy ι) (x y : ι → Bool) : Prop :=
+@[expose] def strategyGraph (S : Strategy ι) (x y : ι → Bool) : Prop :=
   ∃ i : ι, flipOn {i} x = y ∧ S i (fun j => x j.val) = some (y i)
 
 omit [Fintype ι] in

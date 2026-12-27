@@ -38,7 +38,7 @@ namespace Cslib.Code
 open BitString Finset Function Matrix
 
 /-- Parity rows of the systematic encoder in [GuruswamiRudraSudan2025, §1.5]. -/
-def hamming74ParityMatrix : Matrix (Fin 3) (Fin 4) Bool :=
+@[expose] def hamming74ParityMatrix : Matrix (Fin 3) (Fin 4) Bool :=
   !![0, 1, 1, 1; 1, 0, 1, 1; 1, 1, 0, 1]
 
 /-- The systematic seven-bit Hamming encoder of §1.5. -/

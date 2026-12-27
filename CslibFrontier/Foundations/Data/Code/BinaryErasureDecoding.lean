@@ -41,6 +41,12 @@ variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 def erasedCoordinates {α : Type*} (y : ι → Option α) : Finset ι :=
   univ.filter fun i => (y i).isNone
 
+omit [DecidableEq ι] in
+/-- An erased coordinate carries the value `none`. -/
+@[simp] theorem mem_erasedCoordinates {α : Type*} (y : ι → Option α) (i : ι) :
+    i ∈ erasedCoordinates y ↔ y i = none := by
+  cases hy : y i <;> simp [erasedCoordinates, hy]
+
 /-- Across the all-zero and all-one fillings, an erased coordinate contributes once,
 an unerased wrong bit twice and an unerased correct bit zero times. -/
 theorem hammingDist_fill_binary_add (y : ι → Option Bool) (x : ι → Bool) :
@@ -73,13 +79,13 @@ theorem receivedErrorCount_eq {α : Type*} [DecidableEq α] (y : ι → Option �
   congr 1
   ext i
   cases hy : y i with
-  | none => simp [erasedCoordinates, hy]
+  | none => simp [hy]
   | some a =>
     have hi : (y i).isSome := by simp [hy]
     have he := hw i hi
     rw [hy] at he
     have ha := Option.some.inj he
-    simp [erasedCoordinates, hy, ha]
+    simp [hy, ha]
 
 /-- Run the error decoder on the zero filling and keep its answer if at most `e` unerased
 bits disagree. Otherwise run the decoder on the one filling. -/

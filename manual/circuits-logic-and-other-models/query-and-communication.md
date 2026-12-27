@@ -780,8 +780,8 @@ checks parity detection and row-wise majority decoding.
 [BinaryErasureDecoding](../../CslibFrontier/Foundations/Data/Code/BinaryErasureDecoding.lean)
 uses the same errors-only decoder on the all-zero and all-one completions to recover a word
 when `2e + s < d`. The [Word-RAM wrapper](../../CslibFrontier/Algorithms/WordRAM/BinaryErasureDecoding.lean)
-uses at most `51T` instructions when the supplied decoder runs in `T` instructions and
-writes to a separate output buffer.
+uses at most `51T` instructions at positive block length and sufficient word width.
+The supplied decoder runs in `T` instructions and writes to a separate output buffer.
 
 ## Expander codes and flip decoding
 

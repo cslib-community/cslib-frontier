@@ -22,7 +22,7 @@ even distance.
 ## Main results
 
 * `Cslib.Code.exists_card_eq_minDist_puncture`: an exact-distance, size-preserving puncturing.
-* `Cslib.Code.minDist_image_parityComplete`: exact distance of an odd-distance parity extension.
+* `Cslib.Code.card_eq_and_minDist_image_parityComplete`: size and distance after parity extension.
 -/
 
 public section
@@ -32,7 +32,7 @@ namespace Cslib.Code
 open Finset
 
 /-- Removing a coordinate removes its contribution to Hamming distance. -/
-theorem hammingDist_succAbove_add {n : ℕ} {α : Type*} [DecidableEq α]
+private theorem hammingDist_succAbove_add {n : ℕ} {α : Type*} [DecidableEq α]
     (i : Fin (n + 1)) (x y : Fin (n + 1) → α) :
     hammingDist (x ∘ i.succAbove) (y ∘ i.succAbove) + (if x i ≠ y i then 1 else 0) =
       hammingDist x y := by
@@ -79,16 +79,13 @@ theorem exists_card_eq_minDist_puncture {n d : ℕ} {α : Type*} [DecidableEq α
   · rintro _ ⟨u, hu, rfl⟩ _ ⟨v, hv, rfl⟩ hne
     exact_mod_cast hbound u v hu hv (fun h => hne (congrArg (· ∘ i.succAbove) h))
 
-/-- Parity extension preserves the number of codewords. -/
-theorem card_image_parityComplete {n : ℕ} (C : Set (Fin n → Bool)) :
-    Nat.card (BitString.parityComplete false '' C) = Nat.card C :=
-  Nat.card_image_of_injective (BitString.parityComplete_injective false n) C
-
-/-- Appending the parity bit changes an odd minimum distance `d` to exactly `d+1`
-[GuruswamiRudraSudan2025, Exercise 1.7(2)]. -/
-theorem minDist_image_parityComplete {n d : ℕ} {C : Set (Fin n → Bool)}
+/-- Appending the parity bit preserves code size and changes an odd minimum distance
+`d` to exactly `d + 1` [GuruswamiRudraSudan2025, Exercise 1.7(2)]. -/
+theorem card_eq_and_minDist_image_parityComplete {n d : ℕ} {C : Set (Fin n → Bool)}
     (hd : Odd d) (hC : minDist C = (d : ℕ∞)) :
-    minDist (BitString.parityComplete false '' C) = ((d + 1 : ℕ) : ℕ∞) := by
+    Nat.card (BitString.parityComplete false '' C) = Nat.card C ∧
+      minDist (BitString.parityComplete false '' C) = ((d + 1 : ℕ) : ℕ∞) := by
+  refine ⟨Nat.card_image_of_injective (BitString.parityComplete_injective false n) C, ?_⟩
   have hnt : C.Nontrivial := by
     rw [← Set.not_subsingleton_iff, ← minDist_eq_top_iff, hC]
     exact ENat.natCast_ne_top _
