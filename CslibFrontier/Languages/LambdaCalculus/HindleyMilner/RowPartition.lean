@@ -196,4 +196,27 @@ end RowPartition
 
 end
 
+namespace Assembly
+
+variable {n : ℕ} {Job : Type u} {size : Job → ℕ} {rows : Fin n → ScopedRow n}
+  {blocks : ∀ j, Fin (size j) → ScopedRow (size j)}
+  (arr : Assembly blocks rows)
+
+/-- One block name per row, with `none` for unused addresses. -/
+noncomputable def owner : Fin n → Option Job :=
+  Function.extend arr.addr (fun p => some p.1) (fun _ => none)
+
+theorem owner_addr (j : Job) (i : Fin (size j)) : arr.owner (arr.addr ⟨j, i⟩) = some j :=
+  arr.addr.injective.extend_apply _ _ _
+
+theorem partition : RowPartition rows arr.owner := by
+  intro i
+  by_cases inside : i ∈ Set.range arr.addr
+  · obtain ⟨⟨j, k⟩, rfl⟩ := inside
+    rw [arr.entry]
+    cases blocks j k <;> simp [relocate, owner_addr]
+  · rw [arr.padding i inside]
+
+end Assembly
+
 end Cslib.LambdaCalculus.HindleyMilner
