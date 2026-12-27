@@ -57,8 +57,9 @@ and alternate seed banks share one disjointness proof.
   level-1 root slot, canonical `metaBitOff` and `leafSubBitOff` alignment of inner and leaf
   `nodeMeta` slots, and disjointness of `offSpineLayoutWith` from any footprint lifted along
   `subtreeLayoutWith`.
-* `nodeSpan_disj_rootPoolVal`: disjointness of `rootPoolValSpan` from every `nodeSpanWith` slot
-  occupying `CoreRegion.valStore`.
+* `nodeSpan_disj_rootPoolVal`, `rootPoolValSpan_fit`: disjointness of `rootPoolValSpan` from every
+  `nodeSpanWith` slot occupying `CoreRegion.valStore`, and containment of `rootPoolValSpan` inside
+  `CoreRegion.valStore`.
 * `coreSpan_disj_of_cb`: specializes the per-region disjointness callback of
   `Layout.coreModifies_of_stream_bits` to a fitted `BitSpan CoreRegion` inside a footprint.
 * `SubtreeRep.congr_state`, `SubtreeRep.iff_forall_inSubtree`: subtree-local `TreeState` congruence
@@ -761,6 +762,19 @@ theorem nodeSpan_leaf_nodeMeta_eq (h : ValidRegime U V n R p_min q_min p_max q_m
       canonicalTreeLayout, canonicalMinimapReplaceLayout, mkCanonicalDfsEnv]
     rw [ite_eq_left (Nat.lt_of_not_ge h3)]
     exact ⟨rfl, rfl⟩
+
+/-- The shared root-pool value span `rootPoolValSpan h` fits inside `CoreRegion.valStore`. -/
+theorem rootPoolValSpan_fit (h : ValidRegime U V n R p_min q_min p_max q_max) :
+    coreStreamCut h (rootPoolValSpan h).port.toFin.val +
+      (rootPoolValSpan h).off + (rootPoolValSpan h).len ≤
+      coreStreamCut h ((rootPoolValSpan h).port.toFin.val + 1) := by
+  let P := canonicalSchedule h
+  let fe0 := canonicalRootForestEnv h 0 0 (forestBitOffOf P)
+  have hvp := rootPoolVal_add_eq h
+  obtain ⟨_, hpl, hsl⟩ := valStore_subregion_le h
+  change rootPoolValOff fe0 + 0 + P.rootValPoolCap * Nat.clog 2 P.valBound ≤ layoutTotalBits h - 1
+  dsimp only [fe0, P] at hvp ⊢
+  omega
 
 /-- Specialize the per-region disjointness callback of `Layout.coreModifies_of_stream_bits` to a
 `BitSpan CoreRegion` fitting inside its port whose bits lie in `G.bits p.port`. -/

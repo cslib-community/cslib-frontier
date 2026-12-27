@@ -7,16 +7,17 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.NodeQuery
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeHarvest.SlotDecode
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSample.ExecSteps
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeSpace
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layout.Bounds
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Delete
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
 import CslibFrontier.Foundations.Data.Nat.RadixUpdate
-import CslibFrontier.Tactic.StrideOmega
+import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
 # Pass-3 Subtree Materialization: Program, Realization, and Branch Step Rule
@@ -354,6 +355,32 @@ private theorem realizesBounded_pass3LeafKPow :
       clientResult_readBitsAtGenProg] at *
     first | exact hso | exact hr1 | exact hr2 | exact hr3 | omega
 
+private def pass3CommitLeafSlotProg :
+    (BitAccess × BitAccess) × (LeafSpillWord × ℕ) → Memory.Prog Unit
+  | ((sa, ha), (out, kPowR)) => do
+    let curAcc ← readBitsAtGenProg ha
+    writeLeafSlotGenProg (sa, (out.mLo, out.mHi))
+    writeBitsAtGenProg (ha, curAcc + out.spill * kPowR)
+
+private def Pass3CommitLeafSlotPre (w : ℕ) :
+    (BitAccess × BitAccess) × (LeafSpillWord × ℕ) → Memory.State → Prop
+  | ((sa, ha), (out, kPowR)), s =>
+    let curAcc := (Memory.spec 0).clientResult s (readBitsAtGenProg ha)
+    let s₁ := (Memory.spec 0).clientState s (readBitsAtGenProg ha)
+    let s₂ := (Memory.spec 0).clientState s₁ (writeLeafSlotGenProg (sa, (out.mLo, out.mHi)))
+    BitAccessPre w ha s ∧ LeafSlotPre w sa s₁ ∧
+    Fits w (curAcc + out.spill * kPowR) ∧ BitAccessPre w ha s₂
+
+private theorem realizesBounded_pass3CommitLeafSlot :
+    RealizesBounded .exact pass3CommitLeafSlotProg encode encode
+      Pass3CommitLeafSlotPre (fun _ _ => 0) := by
+  realize [realizesBounded_readBitsAtGen, realizesBounded_writeLeafSlotGen,
+    realizesBounded_writeBitsAtGen]
+  all_goals
+    rcases d with ⟨⟨sa, ha⟩, out, kPowR⟩
+    obtain ⟨hrh, hws, _, hwh⟩ := h
+    first | exact hrh | exact hws | exact hwh | wram_omega
+
 private structure P3LeafItemArgs where
   ls : LeafStageEnv
   sp : LeafSpillParams
@@ -371,11 +398,9 @@ private def pass3WriteLeafItemProg (a : P3LeafItemArgs) : Memory.Prog Unit := do
     (a.opMode, a.highV))
   let out ← packLeafSpilloverGenProg (a.sp, (a.q, v))
   let hdrOff := a.ls.leafSpillHdrBaseOff + a.node * a.ls.leafSpillHdrBits
-  let curAcc ← readBitsAtGenProg ⟨a.ls.mm.streamBase, hdrOff, a.ls.leafSpillHdrBits, a.ls.mm.w⟩
-  writeLeafSlotGenProg (⟨a.ls.mm.streamBase, slotOff, a.sp.memBits, a.ls.mm.w⟩,
-    (out.mLo, out.mHi))
-  writeBitsAtGenProg (⟨a.ls.mm.streamBase, hdrOff, a.ls.leafSpillHdrBits, a.ls.mm.w⟩,
-    curAcc + out.spill * kPowR)
+  pass3CommitLeafSlotProg
+    ((⟨a.ls.mm.streamBase, slotOff, a.sp.memBits, a.ls.mm.w⟩,
+      ⟨a.ls.mm.streamBase, hdrOff, a.ls.leafSpillHdrBits, a.ls.mm.w⟩), (out, kPowR))
 
 private def Pass3WriteLeafItemPre (w : ℕ) (a : P3LeafItemArgs) (s : Memory.State) : Prop :=
   let kp := pass3LeafKPowProg (a.ls, (a.node, a.k))
@@ -390,26 +415,21 @@ private def Pass3WriteLeafItemPre (w : ℕ) (a : P3LeafItemArgs) (s : Memory.Sta
   let out := (Memory.spec 0).clientResult s₂ pp
   let s₃ := (Memory.spec 0).clientState s₂ pp
   let hdrOff := a.ls.leafSpillHdrBaseOff + a.node * a.ls.leafSpillHdrBits
-  let ha : BitAccess := ⟨a.ls.mm.streamBase, hdrOff, a.ls.leafSpillHdrBits, a.ls.mm.w⟩
-  let curAcc := (Memory.spec 0).clientResult s₃ (readBitsAtGenProg ha)
-  let s₄ := (Memory.spec 0).clientState s₃ (readBitsAtGenProg ha)
-  let sa : BitAccess := ⟨a.ls.mm.streamBase, slotOff, a.sp.memBits, a.ls.mm.w⟩
-  let s₅ := (Memory.spec 0).clientState s₄ (writeLeafSlotGenProg (sa, (out.mLo, out.mHi)))
   Pass3LeafKPowPre w (a.ls, (a.node, a.k)) s ∧
   Fits w (a.node * a.ls.mm.nLeaf + a.sc) ∧ Fits w slotOff ∧ Fits w hdrOff ∧
   ReadCombineBitsPre w rca s₁ ∧ PackLeafSpilloverPre w (a.sp, (a.q, v)) s₂ ∧
-  BitAccessPre w ha s₃ ∧ LeafSlotPre w sa s₄ ∧
-  Fits w (curAcc + out.spill * kPowR) ∧ BitAccessPre w ha s₅
+  Pass3CommitLeafSlotPre w
+    ((⟨a.ls.mm.streamBase, slotOff, a.sp.memBits, a.ls.mm.w⟩,
+      ⟨a.ls.mm.streamBase, hdrOff, a.ls.leafSpillHdrBits, a.ls.mm.w⟩), (out, kPowR)) s₃
 
 private theorem realizesBounded_pass3WriteLeafItem :
     RealizesBounded .exact pass3WriteLeafItemProg encode encode
       Pass3WriteLeafItemPre (fun _ _ => 0) := by
   realize [realizesBounded_pass3LeafKPow, realizesBounded_readCombineBits,
-    realizesBounded_packLeafSpilloverGen, realizesBounded_readBitsAtGen,
-    realizesBounded_writeLeafSlotGen, realizesBounded_writeBitsAtGen]
+    realizesBounded_packLeafSpilloverGen, realizesBounded_pass3CommitLeafSlot]
   all_goals
-    obtain ⟨hkp, _, _, _, hrc, hpk, hrh, hws, _, hwh⟩ := h
-    first | exact hkp | exact hrc | exact hpk | exact hrh | exact hws | exact hwh | wram_omega
+    obtain ⟨hkp, _, _, _, hrc, hpk, hcm⟩ := h
+    first | exact hkp | exact hrc | exact hpk | exact hcm | wram_omega
 
 attribute [irreducible] pass3WriteRootItemProg pass3WriteInnerItemProg pass3WriteLeafItemProg
 
@@ -479,8 +499,7 @@ private def pass3SubStepProg : P3SubLoopEnv × ℕ → Memory.Prog Unit
       pass3WriteRootItemProg ⟨e.a.fe, e.a.rootU1, sc, it.f0, it.f2, it.f5, e.lv, e.a.opMode⟩
     else if lc < e.a.ns.ls.depth then
       pass3WriteInnerItemProg
-        ⟨e.a.ns.ip, ⟨e.a.ns.ls.sub3BaseOff, e.a.ns.ls.sub3TotalBits, e.a.ns.ls.cumBranchBits3⟩,
-          lc, it.f3, sc, it.f0, it.f2, it.f5, e.lv, e.a.opMode⟩
+        ⟨e.a.ns.ip, sub3ParamsOfSub e.a.ns, lc, it.f3, sc, it.f0, it.f2, it.f5, e.lv, e.a.opMode⟩
     else if lc = e.a.ns.ls.depth then
       pass3WriteLeafItemProg
         ⟨e.a.ns.ls, e.a.ns.sp, it.f3, sc, it.f0, it.f2, it.f5, e.lv, e.a.opMode⟩
@@ -498,8 +517,8 @@ private def Pass3SubStepPre (w : ℕ) : P3SubLoopEnv × ℕ → Memory.State →
     (lc = 1 → Pass3WriteRootItemPre w
       ⟨e.a.fe, e.a.rootU1, sc, it.f0, it.f2, it.f5, e.lv, e.a.opMode⟩ s₁) ∧
     (lc ≠ 1 → lc < e.a.ns.ls.depth → Pass3WriteInnerItemPre w
-      ⟨e.a.ns.ip, ⟨e.a.ns.ls.sub3BaseOff, e.a.ns.ls.sub3TotalBits, e.a.ns.ls.cumBranchBits3⟩,
-        lc, it.f3, sc, it.f0, it.f2, it.f5, e.lv, e.a.opMode⟩ s₁) ∧
+      ⟨e.a.ns.ip, sub3ParamsOfSub e.a.ns, lc, it.f3, sc, it.f0, it.f2, it.f5, e.lv, e.a.opMode⟩
+        s₁) ∧
     (lc ≠ 1 → lc = e.a.ns.ls.depth → Pass3WriteLeafItemPre w
       ⟨e.a.ns.ls, e.a.ns.sp, it.f3, sc, it.f0, it.f2, it.f5, e.lv, e.a.opMode⟩ s₁)
 
@@ -1014,66 +1033,6 @@ private theorem p3s_rootLow_spec {w totalBits u₁ sc lv opMode val : ℕ} {pe :
         ⟨hr ▸ (hbd sc hsc).trans_le (Nat.pow_le_pow_right Nat.two_pos hpv.hval_w),
           hr ▸ hlo hop, ht⟩
 
-private theorem p3s_rootItem_mod {w base u₁ sc k q : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) {s s₃ s₄ : Memory.State}
-    (hw : 0 < w) (hu : u₁ < (canonicalTreeLayout h w base).fe.numRoots)
-    (hsc : sc < (canonicalTreeLayout h w base).fe.tableCap1)
-    (hfr : base + totalSpaceWords h w ≤ s.frontier) (hfr₃ : s₃.frontier = s.frontier)
-    (hm₃ : Memory.Modifies (p3s_reg h w base) s s₃)
-    (hm₄ : Memory.Modifies (p3s_reg h w base) s₃ s₄)
-    (hs₃ : s₃ =
-      { mem := writeBitsAt (canonicalTreeLayout h w base).fe.streamBase
-          (rootQuotSlotOff (canonicalTreeLayout h w base).fe u₁ sc)
-          (canonicalTreeLayout h w base).fe.quot1Bits w
-          (writeBitsAt (canonicalTreeLayout h w base).fe.streamBase
-            (rootKeySlotOff (canonicalTreeLayout h w base).fe u₁ sc)
-            (canonicalTreeLayout h w base).fe.fpBits w s.mem k) q,
-        frontier := s.frontier })
-    (hdis₄ : ∀ o wd, (o + wd ≤ rootPoolValOff (canonicalTreeLayout h w base).fe ∨
-        rootPoolValOff (canonicalTreeLayout h w base).fe +
-          poolValBits (rootPoolEnv (canonicalTreeLayout h w base).fe) ≤ o) →
-      readBitsAt (canonicalTreeLayout h w base).fe.streamBase o wd w s₄.mem =
-        readBitsAt (canonicalTreeLayout h w base).fe.streamBase o wd w s₃.mem) :
-    ModifiesStore (pass3SubRootFp h u₁) (coreView h w base s.mem) (coreView h w base s₄.mem) := by
-  let P := canonicalSchedule h
-  let fe0 := canonicalRootForestEnv h 0 0 (forestBitOffOf P)
-  obtain ⟨⟨hk1, hk2⟩, ⟨hq1, hq2⟩⟩ := p3s_rootKQ_in_span (w := w) (base := base) (u₁ := u₁) h hsc
-  have hcm₃ : ModifiesStore (pass3SubRootFp h u₁)
-      (coreView h w base s.mem) (coreView h w base s₃.mem) :=
-    coreModifies_of_stream_bits h (pass3SubRootFp h u₁) hm₃ hfr fun o _ hcb => by
-      have sk : o + 1 ≤ forestBitOffOf P + (rootSpanWith h .seeds u₁ .keys).off ∨
-          forestBitOffOf P + (rootSpanWith h .seeds u₁ .keys).off +
-            (rootSpanWith h .seeds u₁ .keys).len ≤ o :=
-        coreSpan_disj_of_cb h hcb (rootSpanWith h .seeds u₁ .keys)
-          (rootSpanWith_fit h (.inl rfl) hu .keys) fun _ hj => .inl ⟨rfl, hj⟩
-      have sq : o + 1 ≤ forestBitOffOf P + (rootSpanWith h .seeds u₁ .quots).off ∨
-          forestBitOffOf P + (rootSpanWith h .seeds u₁ .quots).off +
-            (rootSpanWith h .seeds u₁ .quots).len ≤ o :=
-        coreSpan_disj_of_cb h hcb (rootSpanWith h .seeds u₁ .quots)
-          (rootSpanWith_fit h (.inl rfl) hu .quots) fun _ hj => .inr (.inl ⟨rfl, hj⟩)
-      change readBitsAt (canonicalTreeLayout h w base).fe.streamBase o 1 w s₃.mem =
-        readBitsAt (canonicalTreeLayout h w base).fe.streamBase o 1 w s.mem
-      rw [hs₃]
-      dsimp only [P] at sk sq ⊢
-      rw [readBitsAt_writeBitsAt_of_disjoint hw (by omega),
-        readBitsAt_writeBitsAt_of_disjoint hw (by omega)]
-  have hvp := rootPoolVal_add_eq h
-  obtain ⟨_, hpl, hsl⟩ := valStore_subregion_le h
-  have hvp_fit : coreStreamCut h (rootPoolValSpan h).port.toFin.val +
-      (rootPoolValSpan h).off + (rootPoolValSpan h).len ≤
-      coreStreamCut h ((rootPoolValSpan h).port.toFin.val + 1) := by
-    change rootPoolValOff fe0 + 0 + P.rootValPoolCap * Nat.clog 2 P.valBound ≤
-      layoutTotalBits h - 1
-    dsimp only [fe0, P] at hvp ⊢
-    omega
-  refine hcm₃.trans (coreModifies_of_stream_bits h (pass3SubRootFp h u₁) hm₄
-    (hfr.trans_eq hfr₃.symm) fun o _ hcb => ?_)
-  have sv : o + 1 ≤ rootPoolValOff fe0 + 0 ∨
-      rootPoolValOff fe0 + 0 + P.rootValPoolCap * Nat.clog 2 P.valBound ≤ o :=
-    coreSpan_disj_of_cb h hcb (rootPoolValSpan h) hvp_fit fun _ hj => .inr (.inr ⟨rfl, hj⟩)
-  rw [Nat.add_zero] at sv
-  exact hdis₄ o 1 sv
-
 private theorem pass3WriteRootItem_spec {w base u₁ sc k q highV opMode val : ℕ}
     {cnts : ℕ → ℕ} {vs : ℕ → ℕ → ℕ} {s : Memory.State}
     (hv : RootForestEnvValid w (layoutTotalBits h) V (canonicalTreeLayout h w base).fe s)
@@ -1095,7 +1054,6 @@ private theorem pass3WriteRootItem_spec {w base u₁ sc k q highV opMode val : �
     { hv.pool with hV_vb := le_rfl }
   have hu2 : u₁ < 2 * fe.numRoots := lt_rootPoolEnv_numRoots hu
   have hsc_tc : sc < fe.tableCap1 := hsc.trans_le (hrep.root_bounds u₁ hu2).1
-  have hq_p : q < 2 ^ fe.quot1Bits := hq.trans_le (Nat.le_pow_clog Nat.one_lt_two _)
   have hval_p : val < 2 ^ fe.valBits := hval.trans_le hv.pool.hV_vb
   obtain ⟨rl, s₁, hr1, hs1, hft1, _, hrl_lt, hrl_m, hs1e⟩ :=
     (p3s_rootLow_spec (pe := rootPoolEnv fe) hpv hv.frontier_le hrep hu2 hsc hz hlo).exists_eq
@@ -1103,11 +1061,11 @@ private theorem pass3WriteRootItem_spec {w base u₁ sc k q highV opMode val : �
     combineVal_spec s (valLowBitsOf_le_w h hV.le) hrl_lt (hval.trans hV) hrl_m hhi
   obtain ⟨rv, s₂, hr2, hs2, hft2, _, hrve, hs2e⟩ := hc_raw.exists_eq
   obtain ⟨_, s₃, _, hs3, hft3, hm₃, hwf₃, hfr₃, hk₃, hq₃, hoth₃, hdis₃⟩ :=
-    (writeRootKeyQuot_framedTriple hv hwf hu hsc_tc hk hq_p).exists_eq
+    (writeRootKeyQuot_framedTriple hv hwf hu hsc_tc hk
+      (hq.trans_le (Nat.le_pow_clog Nat.one_lt_two _))).exists_eq
   have hrep₃ := rootPool_mem_congr hrep fun o wd ho => hdis₃ o wd (.inr ho)
-  obtain ⟨_, s₄, _, _, hft4, hm₄, ⟨hfr₄, hrep₄, hdis₄⟩, hwf₄⟩ :=
-    ((poolWriteVal_framedTriple hpv hwf₃ (hv.frontier_le.trans_eq hfr₃.symm) hrep₃ hu2 hsc
-      hval_p).wellFormed hwf₃).exists_eq
+  obtain ⟨_, s₄, _, _, hft4, hm₄, ⟨hfr₄, hrep₄, hdis₄⟩, hwf₄⟩ := ((poolWriteVal_framedTriple hpv
+    hwf₃ (hv.frontier_le.trans_eq hfr₃.symm) hrep₃ hu2 hsc hval_p).wellFormed hwf₃).exists_eq
   have hkq4 (s' : ℕ) (hs' : s' < fe.tableCap1) :
       readRootKey fe s₄.mem u₁ s' = readRootKey fe s₃.mem u₁ s' ∧
       readRootQuot fe s₄.mem u₁ s' = readRootQuot fe s₃.mem u₁ s' := by
@@ -1116,28 +1074,40 @@ private theorem pass3WriteRootItem_spec {w base u₁ sc k q highV opMode val : �
     exact ⟨hdis₄ _ _ (.inl ((hk2.trans (rootSpanWith_fit h (.inl rfl) hu .keys)).trans h45)),
       hdis₄ _ _ (.inl ((hq2.trans (rootSpanWith_fit h (.inl rfl) hu .quots)).trans h45))⟩
   have hfw : fe.w = w := rfl
+  unfold pass3WriteRootItemProg
+  dsimp only [Pass3WriteRootItemPre, a]
   refine ⟨?_, ?_⟩
-  · dsimp only [Pass3WriteRootItemPre, a]
-    rw [hr1, hs1, hs1e, hfw, hr2, hs2, hrve, hs2e, hs3]
+  · rw [hr1, hs1, hs1e, hfw, hr2, hs2, hrve, hs2e, hs3]
     exact ⟨⟨layoutTotalBits h, V, hv⟩,
       fun _ _ => ⟨layoutTotalBits h, 2 ^ fe.valBits, cnts, vs, hpv, hv.frontier_le, hrep, hu2, hsc⟩,
       hcp, ⟨layoutTotalBits h, V, hv, hu, hsc_tc⟩,
       ⟨layoutTotalBits h, 2 ^ fe.valBits, cnts, vs, hpv, hv.frontier_le.trans_eq hfr₃.symm,
         hrep₃, hu2, hsc, hval_p⟩⟩
-  · unfold pass3WriteRootItemProg
-    dsimp only [a]
-    rw [mkRootPoolEnvGenProg_eq, pure_bind]
+  · rw [mkRootPoolEnvGenProg_eq, pure_bind]
     refine hft1.call_eq (c₂ := 16) (Set.empty_subset _) ?_
     rw [hs1e, hfw]
     refine hft2.call_eq (c₂ := 16) (Set.empty_subset _) ?_
     rw [hrve, hs2e]
-    exact hft3.call_eq (c₂ := 8) subset_rfl (hft4.call_eq_tail subset_rfl
-      ⟨hfr₄.trans hfr₃, hwf₄, p3s_rootItem_mod h (Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge)
-        hu hsc_tc hfr hfr₃ hm₃ hm₄
-        (hs3.symm.trans (clientState_writeRootKeyQuotGenProg fe u₁ sc k q s)) hdis₄,
-        hrep₄, (hkq4 sc hsc_tc).1.trans hk₃, (hkq4 sc hsc_tc).2.trans hq₃,
-        fun s' hs' hne => ⟨(hkq4 s' hs').1.trans (hoth₃ u₁ hu s' hs' (.inr hne)).1,
-          (hkq4 s' hs').2.trans (hoth₃ u₁ hu s' hs' (.inr hne)).2⟩⟩)
+    refine hft3.call_eq (c₂ := 8) subset_rfl (hft4.call_eq_tail subset_rfl
+      ⟨hfr₄.trans hfr₃, hwf₄, ?_, hrep₄, (hkq4 sc hsc_tc).1.trans hk₃,
+        (hkq4 sc hsc_tc).2.trans hq₃, fun s' hs' hne =>
+          ⟨(hkq4 s' hs').1.trans (hoth₃ u₁ hu s' hs' (.inr hne)).1,
+            (hkq4 s' hs').2.trans (hoth₃ u₁ hu s' hs' (.inr hne)).2⟩⟩)
+    obtain ⟨⟨k1, k2⟩, ⟨q1, q2⟩⟩ := p3s_rootKQ_in_span (w := w) (base := base) (u₁ := u₁) h hsc_tc
+    have hw0 : 0 < w := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 95) hv.w_ge
+    refine coreModifies_of_stream_bits h (pass3SubRootFp h u₁) (hm₃.trans hm₄) hfr fun o _ hcb => ?_
+    have sk := coreSpan_disj_of_cb h hcb (rootSpanWith h .seeds u₁ .keys)
+      (rootSpanWith_fit h (.inl rfl) hu .keys) fun _ hj => .inl ⟨rfl, hj⟩
+    have sq := coreSpan_disj_of_cb h hcb (rootSpanWith h .seeds u₁ .quots)
+      (rootSpanWith_fit h (.inl rfl) hu .quots) fun _ hj => .inr (.inl ⟨rfl, hj⟩)
+    have sv := coreSpan_disj_of_cb h hcb (rootPoolValSpan h) (rootPoolValSpan_fit h)
+      fun _ hj => .inr (.inr ⟨rfl, hj⟩)
+    refine (hdis₄ o 1 (sv.imp (·.trans_eq (Nat.add_zero _))
+      fun hx => (Nat.add_le_add_right (Nat.le_add_right (rootPoolValOff fe) 0) _).trans hx)).trans
+      ?_
+    rw [hs3.symm.trans (clientState_writeRootKeyQuotGenProg fe u₁ sc k q s)]
+    exact (readBitsAt_writeBitsAt_of_disjoint hw0 (sq.symm.imp q2.trans (·.trans q1)) _ _).trans
+      (readBitsAt_writeBitsAt_of_disjoint hw0 (sk.symm.imp k2.trans (·.trans k1)) _ _)
 
 private theorem pass3WriteInnerItem_spec {w base j u sc k q highV opMode val : ℕ}
     {s : Memory.State}
@@ -1317,155 +1287,89 @@ private theorem pass3LeafKPow_spec {w base u k : ℕ}
     exact (readBitsAtGenProg_framedTriple rfl hctx.w_pos hp_lt hfr_f).mono le_rfl
       fun _ _ ⟨hr, ht⟩ => ⟨hr.trans (htab.powK_eq r.val r.isLt.le), ht⟩
 
-private theorem p3s_leaf_arith {w base u sc : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) {s : Memory.State}
-    (hU : U ≤ 2 ^ w) (hV : V < 2 ^ w) (hfr : base + totalSpaceWords h w ≤ s.frontier)
+private theorem pass3CommitLeafSlot_spec {w base u sc kPowR : ℕ} {out : LeafSpillWord}
+    {s : Memory.State} (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
+    (hfr : base + totalSpaceWords h w ≤ s.frontier) (hwf : Memory.WellFormed w s)
     (hu : u < (canonicalSchedule h).numNodes (canonicalSchedule h).depth)
-    (hsc : sc < leafN (canonicalSchedule h)) :
+    (hsc : sc < leafN (canonicalSchedule h))
+    (hmSp : (canonicalTreeLayout h w base).sp.memBits ≤ 2 * w)
+    (hnew_lt : readBitsAt (canonicalTreeLayout h w base).mm.streamBase
+        (leafSpillHdrBitOff (canonicalTreeLayout h w base).leafStageEnv u)
+        (leafSpillHdrBitsOf (canonicalSchedule h)) w s.mem + out.spill * kPowR <
+      2 ^ leafSpillHdrBitsOf (canonicalSchedule h))
+    (olo : out.mLo < 2 ^ min (canonicalTreeLayout h w base).sp.memBits w)
+    (ohi : out.mHi < 2 ^ ((canonicalTreeLayout h w base).sp.memBits - w)) :
     let P := canonicalSchedule h
     let tl := canonicalTreeLayout h w base
     let mSp := tl.sp.memBits
-    let slotOff := leafSlotsBaseOffOf h + (u * leafN P + sc) * mSp
-    11 ≤ w ∧ layoutTotalBits h < 2 ^ w ∧
-    tl.mm.streamBase + packedWords (layoutTotalBits h) 1 w ≤ s.frontier ∧
-    leafSpillHdrBitsOf P ≤ w ∧
-    leafSpillHdrBitOff tl.leafStageEnv u + leafSpillHdrBitsOf P < forestBitOffOf P ∧
-    leafSpillHdrBitOff tl.leafStageEnv u < layoutTotalBits h ∧
-    u * leafN P + sc < 2 ^ w ∧ slotOff + mSp < layoutTotalBits h ∧
-    slotOff = leafSlotsBitOff tl.leafStageEnv mSp u + sc * mSp ∧
-    mSp < 2 * w ∧ P.quotUniv P.depth ≤ 2 ^ w ∧
-    Spillover.spillUniv (leafX P) (leafN P) ≤ 2 ^ w ∧
-    (leafSpillRadix P) ^ (leafN P) ≤ 2 ^ leafSpillHdrBitsOf P := by
-  intro P tl mSp slotOff
-  have hw96 := (canonical_rootForestEnvValid (base := base) h hU hV.le hfr).w_ge
-  obtain ⟨_, hfit_tb, _⟩ := fits_layoutTotalBits_and_space h hU hV.le
-  obtain ⟨hsp_w, _, hsp_end, _, _⟩ := canonical_leaf_stage_bounds (base := base) h hU s ⟨u, hu⟩
-  have hsp_end' : leafSpillHdrBitOff tl.leafStageEnv u + leafSpillHdrBitsOf P <
-      forestBitOffOf P := hsp_end
-  have hfbo_tb : forestBitOffOf P ≤ layoutTotalBits h :=
-    (coreStreamCut_mono h (by decide : 23 ≤ 26)).trans (Nat.sub_le _ 1)
-  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  obtain ⟨hidx, _⟩ := leafSlot_bounds h hu hsc
-  have h2n := h.two_mul_n_le_univ
-  obtain ⟨hnl_nf, hnl_u⟩ := P.nLow_le h1d le_rfl
-  have hidx_n : u * leafN P + sc < n :=
-    (hidx.trans_le ((Nat.mul_le_mul_left _ hnl_nf).trans (P.numNodes_mul_nFloor_le_cap le_rfl)))
-      |>.trans_eq (canonicalSchedule_cap h)
-  have hstep : (u * leafN P + sc) * mSp + mSp ≤ P.numNodes P.depth * (leafN P * mSp) :=
-    (Cslib.Tactic.StrideOmega.mul_add_le_of_lt hidx).trans_eq (Nat.mul_assoc _ _ _)
-  have h2q : 2 * P.quotUniv P.depth < 2 ^ w := (two_mul_quotUniv_lt_univ h h1d le_rfl).trans_le hU
-  have hQw : P.quotUniv P.depth ≤ 2 ^ w := by omega
-  have hVw : P.valBound < 2 ^ w := (canonicalSchedule_valBound h).trans_lt hV
-  have hmSp : mSp < 2 * w := memBits_lt_of_lt_two_pow (by omega) (by
-    rw [two_mul, Nat.pow_add]
-    exact (Nat.mul_le_mul_right _ hQw).trans_lt
-      (Nat.mul_lt_mul_of_pos_left hVw (Nat.two_pow_pos w)))
-  have h2u : 2 * 2 ^ P.idBits P.depth < 2 ^ w :=
-    (two_mul_two_pow_idBits_lt_univ h h1d le_rfl).trans_le hU
-  have hsu := Spillover.spillUniv_le_two_mul (X := leafX P) (P.nLow_pos le_rfl)
-  refine ⟨by omega, hfit_tb, (canonical_streamBase_add_eq h).trans_le hfr, hsp_w, hsp_end',
-    by omega, by omega,
-    Nat.lt_succ_of_le ((Nat.add_assoc _ _ _).le.trans (Nat.add_le_add_left hstep _)), ?_,
-    hmSp, hQw, show Spillover.spillUniv (leafX P) (P.nLow P.depth) ≤ 2 ^ w by omega,
-    (Nat.le_pow_clog Nat.one_lt_two _).trans (Nat.pow_le_pow_right Nat.two_pos (le_max_right _ _))⟩
-  change leafSlotsBaseOffOf h + (u * leafN P + sc) * mSp =
-    leafSlotsBaseOffOf h + u * (leafN P * mSp) + sc * mSp
-  rw [Nat.add_mul, Nat.mul_assoc, ← Nat.add_assoc]
-
-private theorem p3s_leaf_write_tail {w base u sc mLo mHi newRaw newVal slotVal : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) {s : Memory.State}
-    (hw_pos : 0 < w) (htb_lt : layoutTotalBits h < 2 ^ w)
-    (hu : u < (canonicalSchedule h).numNodes (canonicalSchedule h).depth)
-    (hsc : sc < leafN (canonicalSchedule h)) (hfr : base + totalSpaceWords h w ≤ s.frontier)
-    (hfr_tb : (canonicalTreeLayout h w base).mm.streamBase +
-      packedWords (layoutTotalBits h) 1 w ≤ s.frontier)
-    (hwf : Memory.WellFormed w s)
-    (hmSp_le : (canonicalTreeLayout h w base).sp.memBits ≤ 2 * w)
-    (hsl_tb : leafSlotsBaseOffOf h + (u * leafN (canonicalSchedule h) + sc) *
-        (canonicalTreeLayout h w base).sp.memBits +
-        (canonicalTreeLayout h w base).sp.memBits < layoutTotalBits h)
-    (hsp_w : leafSpillHdrBitsOf (canonicalSchedule h) ≤ w)
-    (hsp_end : leafSpillHdrBitOff (canonicalTreeLayout h w base).leafStageEnv u +
-      leafSpillHdrBitsOf (canonicalSchedule h) < forestBitOffOf (canonicalSchedule h))
-    (hhdr_lt : leafSpillHdrBitOff (canonicalTreeLayout h w base).leafStageEnv u <
-      layoutTotalBits h)
-    (hso_eq : leafSlotsBaseOffOf h + (u * leafN (canonicalSchedule h) + sc) *
-        (canonicalTreeLayout h w base).sp.memBits =
-      leafSlotsBitOff (canonicalTreeLayout h w base).leafStageEnv
-        (canonicalTreeLayout h w base).sp.memBits u +
-        sc * (canonicalTreeLayout h w base).sp.memBits)
-    (hnew_eq : newRaw = newVal) (hnew_lt : newVal < 2 ^ leafSpillHdrBitsOf (canonicalSchedule h))
-    (olo : mLo < 2 ^ min (canonicalTreeLayout h w base).sp.memBits w)
-    (ohi : mHi < 2 ^ ((canonicalTreeLayout h w base).sp.memBits - w))
-    (om : mLo + mHi * 2 ^ w = slotVal) :
-    let P := canonicalSchedule h
-    let tl := canonicalTreeLayout h w base
-    let mSp := tl.sp.memBits
-    let sa : BitAccess := ⟨tl.mm.streamBase, leafSlotsBaseOffOf h + (u * leafN P + sc) * mSp,
-      mSp, w⟩
-    let ha : BitAccess := ⟨tl.mm.streamBase, leafSpillHdrBitOff tl.leafStageEnv u,
-      leafSpillHdrBitsOf P, w⟩
-    LeafSlotPre w sa s ∧
-    BitAccessPre w ha ((Memory.spec 0).clientState s (writeLeafSlotGenProg (sa, (mLo, mHi)))) ∧
-    Memory.FramedTriple w s
-      (writeLeafSlotGenProg (sa, (mLo, mHi)) >>= fun _ => writeBitsAtGenProg (ha, newRaw))
-      12 (p3s_reg h w base) fun _ t =>
-        Pass3SubLeafEffect h w base u sc newVal slotVal s t := by
-  intro P tl mSp sa ha
-  let slotOff := leafSlotsBaseOffOf h + (u * leafN P + sc) * mSp
+    let sa : BitAccess :=
+      ⟨tl.mm.streamBase, leafSlotsBitOff tl.leafStageEnv mSp u + sc * mSp, mSp, w⟩
+    let ha : BitAccess :=
+      ⟨tl.mm.streamBase, leafSpillHdrBitOff tl.leafStageEnv u, leafSpillHdrBitsOf P, w⟩
+    let newAcc := readBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl.leafStageEnv u)
+      (leafSpillHdrBitsOf P) w s.mem + out.spill * kPowR
+    Pass3CommitLeafSlotPre w ((sa, ha), (out, kPowR)) s ∧
+    Memory.FramedTriple w s (pass3CommitLeafSlotProg ((sa, ha), (out, kPowR))) 14
+      (p3s_reg h w base) fun _ t =>
+        Pass3SubLeafEffect h w base u sc newAcc (out.mLo + out.mHi * 2 ^ w) s t := by
+  intro P tl mSp sa ha newAcc
+  let lsOff := leafSlotsBitOff tl.leafStageEnv mSp u
   let hdrOff := leafSpillHdrBitOff tl.leafStageEnv u
+  have hw_pos : 0 < w := (canonical_preForest_ctx h hU).w_pos
+  obtain ⟨_, htb_lt, _⟩ := fits_layoutTotalBits_and_space h hU hV
+  have hfr_tb := (canonical_streamBase_add_eq (w := w) (base := base) h).trans_le hfr
+  obtain ⟨hsp_w, _, hsp_end, _, _⟩ := canonical_leaf_stage_bounds (base := base) h hU s ⟨u, hu⟩
   have hsp_e : hdrOff + leafSpillHdrBitsOf P < forestBitOffOf P := hsp_end
-  have hso' : slotOff = leafSlotsBitOff tl.leafStageEnv mSp u + sc * mSp := hso_eq
-  have hsl' : slotOff + mSp < layoutTotalBits h := hsl_tb
-  obtain ⟨_, hpl_sub, _⟩ := valStore_subregion_le h
+  have hhdr_lt : hdrOff < layoutTotalBits h :=
+    ((Nat.le_add_right _ _).trans_lt hsp_e).trans (forestBitOff_lt_layoutTotalBits h)
+  have hsm : sc * mSp + mSp ≤ leafN P * mSp := Cslib.Tactic.StrideOmega.mul_add_le_of_lt hsc
+  have hls_tb : lsOff + leafN P * mSp ≤ layoutTotalBits h :=
+    ((Nat.add_assoc (leafSlotsBaseOffOf h) _ _).le.trans (Nat.add_le_add_left
+      (Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := leafN P * mSp) hu) _)).trans (Nat.le_succ _)
+  have hsl_le : lsOff + sc * mSp + mSp ≤ layoutTotalBits h := by omega
   have hfbo_pay : forestBitOffOf P ≤ payloadBaseOffOf h := Nat.le_add_right _ _
-  have hpay_ls : payloadBaseOffOf h ≤ leafSlotsBitOff tl.leafStageEnv mSp u :=
-    hpl_sub.trans (Nat.le_add_right _ _)
-  obtain ⟨_, s₅, _, hws_st, hft5, hm₅, ⟨hs₅, hwf₅⟩⟩ :=
-    ((writeLeafSlotGenProg_framedTriple (a := sa) (mLo := mLo) (mHi := mHi) rfl hmSp_le
-      hsl_tb.le hwf hfr_tb).wellFormed hwf).exists_eq
-  have hfr₅ : s₅.frontier = s.frontier := by rw [hs₅]
-  obtain ⟨_, s₆, _, _, hft6, hm₆, hs₆⟩ :=
-    (writeBitsAtGenProg_framedTriple (a := ha) (val := newRaw) rfl hsp_w hhdr_lt hwf₅
-      (hfr_tb.trans_eq hfr₅.symm)).exists_eq
+  have hpay_ls : payloadBaseOffOf h ≤ lsOff := ((Nat.le_add_right _ _).trans
+    (Nat.le_add_right _ _)).trans (Nat.le_add_right (leafSlotsBaseOffOf h) _)
+  obtain ⟨_, s₁, _, hws_st, hft1, hm₁, ⟨hs₁, hwf₁⟩⟩ := ((writeLeafSlotGenProg_framedTriple (a := sa)
+    (mLo := out.mLo) (mHi := out.mHi) rfl hmSp hsl_le hwf hfr_tb).wellFormed hwf).exists_eq
+  have hfr₁ : s₁.frontier = s.frontier := by rw [hs₁]
+  obtain ⟨_, s₂, _, _, hft2, hm₂, hs₂⟩ := (writeBitsAtGenProg_framedTriple (a := ha) (val := newAcc)
+    rfl hsp_w hhdr_lt hwf₁ (hfr_tb.trans_eq hfr₁.symm)).exists_eq
   have hdis (o wd : ℕ) (hd1 : o + wd ≤ hdrOff ∨ hdrOff + leafSpillHdrBitsOf P ≤ o)
-      (hd2 : o + wd ≤ slotOff ∨ slotOff + mSp ≤ o) :
-      readBitsAt tl.mm.streamBase o wd w s₆.mem = readBitsAt tl.mm.streamBase o wd w s.mem := by
-    rw [hs₆, hs₅]
+      (hd2 : o + wd ≤ lsOff + sc * mSp ∨ lsOff + sc * mSp + mSp ≤ o) :
+      readBitsAt tl.mm.streamBase o wd w s₂.mem = readBitsAt tl.mm.streamBase o wd w s.mem := by
+    rw [hs₂, hs₁]
     exact (readBitsAt_writeBitsAt_of_disjoint hw_pos hd1.symm _ _).trans
       (readBitsAt_writeLeafSlot_of_disjoint hw_pos hd2.symm s.mem)
-  refine ⟨⟨layoutTotalBits h, rfl, hw_pos, hmSp_le, hsl_tb.le, fun hwm => ?_, hfr_tb⟩, ?_,
-    hft5.call_eq (c₂ := 4) subset_rfl (hft6.call_eq_tail subset_rfl
-      ⟨by rw [hs₆, hs₅], hs₆ ▸ hwf₅.writeBitsAt hsp_w newRaw, ?_,
-        fun o wd h1 h2 => hdis o wd (.inr (hsp_e.le.trans h1)) (.inl (h2.trans (by omega))), ?_, ?_,
-        fun s' _ _ o wd (_ : leafSlotsBitOff tl.leafStageEnv mSp u + s' * mSp ≤ o)
-            (_ : o + wd ≤ leafSlotsBitOff tl.leafStageEnv mSp u + s' * mSp + mSp) =>
-          have := Cslib.Tactic.StrideOmega.mul_trichotomy s' sc mSp
-          hdis o wd (.inr (by omega)) (by omega)⟩)⟩
-  · change w < mSp at hwm
-    change slotOff + w < 2 ^ w
-    omega
-  · rw [hws_st]
-    exact ⟨layoutTotalBits h, rfl, hw_pos, hsp_w, hhdr_lt, hfr_tb.trans_eq hfr₅.symm⟩
-  · obtain ⟨_, hplf, hps⟩ := pass3Sub_node_spans_eq (w := w) (base := base) h
-    obtain ⟨hso, hsl⟩ := hps u
-    obtain ⟨hpo, hpl⟩ := hplf u
-    have hsm : sc * mSp + mSp ≤ leafN P * mSp := Cslib.Tactic.StrideOmega.mul_add_le_of_lt hsc
-    refine p3s_node_mod_two h P.two_le_depth le_rfl hu .spillHdr (.inr ⟨rfl, rfl⟩) hfr
-      (hm₅.trans hm₆) fun o sm sp => ?_
-    have sp' : o + 1 ≤ leafSlotsBitOff tl.leafStageEnv mSp u ∨
-        leafSlotsBitOff tl.leafStageEnv mSp u + leafN P * mSp ≤ o :=
-      sp.imp (·.trans_eq hpo) (congrArg₂ (· + ·) hpo hpl).symm.trans_le
-    exact hdis o 1 (sm.imp (·.trans_eq hso) (congrArg₂ (· + ·) hso hsl).symm.trans_le) (by omega)
-  · rw [hs₆, hnew_eq]
-    exact readBitsAt_writeBitsAt_self _ _ _ _ _ hnew_lt
-  · dsimp only [readLeafSlotVal]
-    rw [← hso', hs₆, hs₅]
-    dsimp only [ha, sa]
-    have hhs : hdrOff + leafSpillHdrBitsOf P ≤ slotOff := by omega
-    rw [readLeafSlot_writeBitsAt_of_disjoint hw_pos (.inl hhs),
-      readLeafSlot_writeLeafSlot_self hw_pos olo ohi]
-    exact om
+  dsimp only [Pass3CommitLeafSlotPre, pass3CommitLeafSlotProg]
+  refine ⟨?_, ?_⟩
+  · rw [clientResult_readBitsAtGenProg, clientState_readBitsAtGenProg, hws_st]
+    exact ⟨⟨layoutTotalBits h, rfl, hw_pos, hsp_w, hhdr_lt, hfr_tb⟩,
+      ⟨layoutTotalBits h, rfl, hw_pos, hmSp, hsl_le, fun (hwm : w < mSp) =>
+        (show lsOff + sc * mSp + w < layoutTotalBits h by omega).trans htb_lt, hfr_tb⟩,
+      hnew_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos hsp_w),
+      ⟨layoutTotalBits h, rfl, hw_pos, hsp_w, hhdr_lt, hfr_tb.trans_eq hfr₁.symm⟩⟩
+  · refine readBitsAtGenProg_framedTriple_bind (c₂ := 12) hw_pos tl.mm.streamBase hdrOff
+      (leafSpillHdrBitsOf P) hhdr_lt hfr_tb (hft1.call_eq (c₂ := 4) subset_rfl
+        (hft2.call_eq_tail subset_rfl ⟨by rw [hs₂, hs₁], hs₂ ▸ hwf₁.writeBitsAt hsp_w newAcc, ?_,
+          fun _ _ h1 h2 => hdis _ _ (.inr (hsp_e.le.trans h1)) (.inl (h2.trans (by omega))), ?_, ?_,
+          fun s' _ _ o wd (_ : lsOff + s' * mSp ≤ o) (_ : o + wd ≤ lsOff + s' * mSp + mSp) =>
+            have := Cslib.Tactic.StrideOmega.mul_trichotomy s' sc mSp
+            hdis o wd (.inr (by omega)) (by omega)⟩))
+    · obtain ⟨_, hplf, hps⟩ := pass3Sub_node_spans_eq (w := w) (base := base) h
+      exact p3s_node_mod_two h P.two_le_depth le_rfl hu .spillHdr (.inr ⟨rfl, rfl⟩) hfr
+        (hm₁.trans hm₂) fun o sm sp => hdis o 1
+          (sm.imp (·.trans_eq (hps u).1) (congrArg₂ (· + ·) (hps u).1 (hps u).2).symm.trans_le)
+          (sp.imp (fun hx => (hx.trans_eq (hplf u).1).trans (Nat.le_add_right _ _)) fun hx =>
+            ((Nat.add_assoc lsOff _ _).le.trans (Nat.add_le_add_left hsm _)).trans
+              ((congrArg₂ (· + ·) (hplf u).1 (hplf u).2).symm.trans_le hx))
+    · rw [hs₂]
+      exact readBitsAt_writeBitsAt_self _ _ _ _ _ hnew_lt
+    · rw [hs₂, hs₁]
+      dsimp only [readLeafSlotVal, ha, sa]
+      rw [readLeafSlot_writeBitsAt_of_disjoint hw_pos
+          (.inl (show hdrOff + leafSpillHdrBitsOf P ≤ lsOff + sc * mSp by omega)),
+        readLeafSlot_writeLeafSlot_self hw_pos olo ohi]
 
 private theorem pass3WriteLeafItem_spec {w base u sc k q highV opMode : ℕ}
     {scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h))}
@@ -1507,63 +1411,62 @@ private theorem pass3WriteLeafItem_spec {w base u sc k q highV opMode : ℕ}
       Pass3SubLeafEffect h w base u sc
         (finFunctionFinEquiv (Function.update sv r enc.1)).val enc.2.val s t := by
   intro P tl r enc a
-  obtain ⟨hw11, htb_lt, hfr_tb, hsp_w, hsp_end, hhdr_lt, hidx_w, hsl_tb, hso_eq, hmSp_lt, hQw,
-    hsu, hKp_le⟩ := p3s_leaf_arith h hU hV hfr hu hsc
-  have hw_pos : 0 < w := by omega
-  let slotOff := leafSlotsBaseOffOf h + (u * leafN P + sc) * tl.sp.memBits
-  let ha : BitAccess :=
-    ⟨tl.mm.streamBase, leafSpillHdrBitOff tl.leafStageEnv u, leafSpillHdrBitsOf P, w⟩
+  have hw96 := (canonical_rootForestEnvValid (base := base) h hU hV.le hfr).w_ge
+  obtain ⟨_, htb_lt, _⟩ := fits_layoutTotalBits_and_space h hU hV.le
+  obtain ⟨_, _, hsp_end, _, _⟩ := canonical_leaf_stage_bounds (base := base) h hU s ⟨u, hu⟩
+  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
+  obtain ⟨hidx, hsl_lv⟩ := leafSlot_bounds h hu hsc
+  obtain ⟨hnl_nf, hnl_u⟩ := P.nLow_le h1d le_rfl
+  have hidx_w := ((hidx.trans_le ((Nat.mul_le_mul_left _ hnl_nf).trans
+    (P.numNodes_mul_nFloor_le_cap le_rfl))).trans_eq (canonicalSchedule_cap h)).trans_le
+    ((Nat.le_mul_of_pos_left n Nat.two_pos).trans (h.two_mul_n_le_univ.trans hU))
+  let slotOff := leafSlotsBitOff tl.leafStageEnv tl.sp.memBits u + sc * tl.sp.memBits
+  have hso_eq : leafSlotsBaseOffOf h + (u * leafN P + sc) * tl.sp.memBits = slotOff := by
+    change _ = leafSlotsBaseOffOf h + u * (leafN P * tl.sp.memBits) + sc * tl.sp.memBits
+    rw [Nat.add_mul, Nat.mul_assoc, ← Nat.add_assoc]
+  have hsl_lt := (Nat.le_add_right _ _).trans_lt hsl_lv
   obtain ⟨hkp_p, hkp_raw⟩ := pass3LeafKPow_spec hU hfr htab hu hcard hk hmem hsub_eq
   obtain ⟨rk, s₁, hkr, hks, hft1, _, hrke, hs₁e⟩ := hkp_raw.exists_eq
-  obtain ⟨hrc_p, hrc_raw⟩ := readCombineBits_spec (sb := tl.mm.streamBase) (off := slotOff) hw_pos
-    (valLowBitsOf_le_w h hV.le) ((Nat.le_add_right _ _).trans_lt hsl_tb) hfr_tb (val.isLt.trans hV)
-    hhi hz (fun hop => by
-      dsimp only [slotOff]
-      exact hso_eq.symm ▸ hlo hop)
+  obtain ⟨hrc_p, hrc_raw⟩ := readCombineBits_spec (w := w) (sb := tl.mm.streamBase)
+    (off := slotOff) (by omega) (valLowBitsOf_le_w h hV.le) (hso_eq.symm.trans_lt hsl_lt)
+    ((canonical_streamBase_add_eq h).trans_le hfr) (val.isLt.trans hV) hhi hz hlo
   obtain ⟨rv, s₂, hrr, hrs, hrc_ft, _, hrve, hs₂e⟩ := hrc_raw.exists_eq
-  obtain ⟨hpk_p, hpk_raw⟩ := packLeafSpillover_framedTriple (sp := tl.sp) (s := s)
-    (Q := P.quotUniv P.depth) (V := P.valBound) (n' := leafN P) rfl hw11 rfl
-    ((canonicalSchedule_valBound h).trans_lt hV) rfl hQw hq
-    (val.isLt.trans_eq (canonicalSchedule_valBound h).symm) hsu
+  obtain ⟨hpk_p, hpk_raw⟩ := packLeafSpillover_framedTriple (w := w) (sp := tl.sp) (s := s)
+    (Q := P.quotUniv P.depth) (V := P.valBound) (n' := leafN P) rfl (by omega) rfl
+    ((canonicalSchedule_valBound h).trans_lt hV) rfl ((Nat.le_mul_of_pos_left _ Nat.two_pos).trans
+      ((two_mul_quotUniv_lt_univ h h1d le_rfl).le.trans hU)) hq
+    (val.isLt.trans_eq (canonicalSchedule_valBound h).symm)
+    (((Spillover.spillUniv_le_two_mul (X := leafX P) (P.nLow_pos le_rfl)).trans
+      (Nat.mul_le_mul_left 2 hnl_u)).trans
+      ((two_mul_two_pow_idBits_lt_univ h h1d le_rfl).le.trans hU))
+  have ⟨_, _, hmSp_lt, _⟩ := hpk_p
   obtain ⟨out, s₃, hpr, hps, hft3, _, hs₃e, osp, om, olo, ohi⟩ := hpk_raw.exists_eq
-  obtain ⟨ca, s₄, har, has, hft4, _, hcae, hs₄e⟩ :=
-    (readBitsAtGenProg_framedTriple (a := ha) rfl hw_pos hhdr_lt hfr_tb).exists_eq
-  have hnew_eq : (finFunctionFinEquiv sv).val + out.spill * (leafSpillRadix P) ^ r.val =
-      (finFunctionFinEquiv (Function.update sv r enc.1)).val := by
-    have hu_add := Nat.finFunctionFinEquiv_update_add sv r enc.1
-    rw [hsv0, Nat.zero_mul, Nat.add_zero] at hu_add
-    rw [osp]
-    exact hu_add.symm
-  have hnew_lt := (finFunctionFinEquiv (Function.update sv r enc.1)).isLt.trans_le hKp_le
-  obtain ⟨hws_p, hwh_p, htail⟩ := p3s_leaf_write_tail h hw_pos htb_lt hu hsc hfr hfr_tb hwf
-    hmSp_lt.le hsl_tb hsp_w hsp_end hhdr_lt hso_eq hnew_eq hnew_lt olo ohi om
-  have hca_eq : ca = (finFunctionFinEquiv sv).val := hcae.trans hacc
+  have hu_add := Nat.finFunctionFinEquiv_update_add sv r enc.1
+  rw [hsv0, Nat.zero_mul, Nat.add_zero] at hu_add
+  have hnew_eq := (congrArg₂ (· + ·) hacc
+    (congrArg (· * (leafSpillRadix P) ^ r.val) osp)).trans hu_add.symm
+  obtain ⟨hcm_p, hcm_ft⟩ := pass3CommitLeafSlot_spec (out := out) hU hV.le hfr hwf hu hsc hmSp_lt.le
+    (hnew_eq.trans_lt ((finFunctionFinEquiv (Function.update sv r enc.1)).isLt.trans_le
+      ((Nat.le_pow_clog Nat.one_lt_two _).trans
+        (Nat.pow_le_pow_right Nat.two_pos (le_max_right _ _))))) olo ohi
   have hba (wd : ℕ) : (⟨tl.leafStageEnv.mm.streamBase, tl.leafStageEnv.leafSlotsBaseOff +
       (u * tl.leafStageEnv.mm.nLeaf + sc) * tl.sp.memBits, wd,
-      tl.leafStageEnv.mm.w⟩ : BitAccess) = ⟨tl.mm.streamBase, slotOff, wd, w⟩ := rfl
-  have hha : (⟨tl.leafStageEnv.mm.streamBase, tl.leafStageEnv.leafSpillHdrBaseOff +
-      u * tl.leafStageEnv.leafSpillHdrBits, tl.leafStageEnv.leafSpillHdrBits,
-      tl.leafStageEnv.mm.w⟩ : BitAccess) = ha := rfl
+      tl.leafStageEnv.mm.w⟩ : BitAccess) = ⟨tl.mm.streamBase, slotOff, wd, w⟩ :=
+    congrArg (fun o => (⟨tl.mm.streamBase, o, wd, w⟩ : BitAccess)) hso_eq
+  unfold pass3WriteLeafItemProg
+  dsimp only [Pass3WriteLeafItemPre, a]
+  rw [hba (valLowBitsOf h), hba tl.sp.memBits]
   refine ⟨?_, ?_⟩
-  · dsimp only [Pass3WriteLeafItemPre, a]
-    rw [hba (valLowBitsOf h), hha, hba tl.sp.memBits, hkr, hks, hrke, hs₁e, hrr, hrs, hrve, hs₂e,
-      hpr, hps, hs₃e, har, has, hca_eq, hs₄e]
-    exact ⟨hkp_p, hidx_w, ((Nat.le_add_right _ _).trans_lt hsl_tb).trans htb_lt,
-      hhdr_lt.trans htb_lt, hrc_p, hpk_p,
-      ⟨layoutTotalBits h, rfl, hw_pos, hsp_w, hhdr_lt, hfr_tb⟩, hws_p,
-      lt_of_eq_of_lt hnew_eq (hnew_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos hsp_w)), hwh_p⟩
-  · unfold pass3WriteLeafItemProg
-    dsimp only [a]
-    rw [hba (valLowBitsOf h), hha, hba tl.sp.memBits]
-    refine hft1.call_eq (c₂ := 16) (Set.empty_subset _) ?_
+  · rw [hkr, hks, hrke, hs₁e, hrr, hrs, hrve, hs₂e, hpr, hps, hs₃e]
+    exact ⟨hkp_p, hidx_w, hsl_lt.trans htb_lt, (((Nat.le_add_right _ _).trans_lt hsp_end).trans
+      (forestBitOff_lt_layoutTotalBits h)).trans htb_lt, hrc_p, hpk_p, hcm_p⟩
+  · refine hft1.call_eq (c₂ := 16) (Set.empty_subset _) ?_
     rw [hrke, hs₁e]
     refine hrc_ft.call_eq (c₂ := 14) (Set.empty_subset _) ?_
     rw [hrve, hs₂e]
     refine hft3.call_eq (c₂ := 14) (Set.empty_subset _) ?_
-    rw [hs₃e]
-    refine hft4.call_eq (c₂ := 12) (Set.empty_subset _) ?_
-    rw [hca_eq, hs₄e]
-    exact htail
+    rw [hs₃e, ← hnew_eq, ← show out.mLo + out.mHi * 2 ^ w = enc.2.val from om]
+    exact hcm_ft
 
 /-! ## Section 6: Four-Branch Loop-Induction Rule -/
 
@@ -1576,69 +1479,6 @@ variable {scheme :
 variable {cnts : ℕ → ℕ} {rawVals : ℕ → ℕ → ℕ} {valOf : Fin len → Fin V}
 variable {leafSet : Fin ((canonicalSchedule h).numNodes (canonicalSchedule h).depth) →
   Finset (Fin (leafU (canonicalSchedule h)))}
-
-private theorem p3s_step_branch {k : ℕ} {s : Memory.State}
-    (ctx : Pass3SubCtx h w base ℓ₀ u₁ len opMode c1 u₀ scheme cnts rawVals valOf leafSet s₀)
-    (rules : Pass3SubStepRules h w base ℓ₀ u₁ len opMode u₀ scheme cnts valOf leafSet s₀ inv)
-    (hk : k < len) (hinv : inv k s) :
-    let P := canonicalSchedule h
-    let tl := canonicalTreeLayout h w base
-    let it := readItemTuple (canonicalItemBuf h w base) s₀.mem k
-    let lc := slotCodeLevel (P.idBits ℓ₀ / 4) it.f1
-    let sc := slotCodeSlot (P.idBits ℓ₀ / 4) it.f1
-    let ra : P3RootItemArgs := ⟨tl.fe, u₁, sc, it.f0, it.f2, it.f5, valLowBitsOf h, opMode⟩
-    let ia : P3InnerItemArgs := ⟨innerParamsOf tl, sub3ParamsOf tl, lc, it.f3, sc, it.f0, it.f2,
-      it.f5, valLowBitsOf h, opMode⟩
-    let la : P3LeafItemArgs :=
-      ⟨tl.leafStageEnv, tl.sp, it.f3, sc, it.f0, it.f2, it.f5, valLowBitsOf h, opMode⟩
-    (lc = 1 → Pass3WriteRootItemPre w ra s) ∧
-    (lc ≠ 1 → lc < P.depth → Pass3WriteInnerItemPre w ia s) ∧
-    (lc ≠ 1 → lc = P.depth → Pass3WriteLeafItemPre w la s) ∧
-    Memory.FramedTriple w s
-      (if lc = 1 then pass3WriteRootItemProg ra
-       else if lc < P.depth then pass3WriteInnerItemProg ia
-       else if lc = P.depth then pass3WriteLeafItemProg la
-       else pure ()) 64 (p3s_reg h w base) fun () t => inv (k + 1) t := by
-  intro P tl it lc sc ra ia la
-  obtain ⟨hfr_s, hwf_s, hdesc_s, hmm_s, _, hsub_s⟩ := rules.static ⟨k, hk⟩ s hinv
-  have hfr : base + totalSpaceWords h w ≤ s.frontier := ctx.frontier_le.trans_eq hfr_s.symm
-  have hv := canonical_rootForestEnvValid (base := base) h ctx.univ_le ctx.val_lt.le hfr
-  have hd2 := P.two_le_depth
-  rcases ctx.item_place ⟨k, hk⟩ with ⟨hlc, hℓ1, hsc⟩ | ⟨h2₀, hlt, hsc, hv', hin⟩ |
-      ⟨hlc, hv', hk0, hcard, hmem, hin, hsc⟩ | hlc
-  · have hlc' : lc = 1 := hlc
-    obtain ⟨hf0, hf2, hf5, hfz⟩ := ctx.item_fields ⟨k, hk⟩ (show lc ≤ P.depth by omega)
-    obtain ⟨vs, hrep, hlo, hstep⟩ := rules.on_root ⟨k, hk⟩ s hinv hlc hℓ1
-    obtain ⟨hp, hft⟩ := pass3WriteRootItem_spec hv ctx.val_lt hfr hwf_s (ctx.root_lt hℓ1) hrep
-      (hsc.trans_le (ctx.c1_le hℓ1)) (hlc ▸ hf0) (hlc ▸ hf2) (valOf ⟨k, hk⟩).isLt hf5 hfz hlo
-    refine ⟨fun _ => hp, fun hx => (hx hlc).elim, fun hx => (hx hlc).elim, ?_⟩
-    rw [ite_eq_left hlc]
-    exact hft.mono (by decide) fun _ t => hstep t
-  · have h2 : 2 ≤ lc := h2₀
-    have hlt' : lc < P.depth := hlt
-    obtain ⟨hf0, hf2, hf5, hfz⟩ := ctx.item_fields ⟨k, hk⟩ hlt.le
-    obtain ⟨hlo, hstep⟩ := rules.on_inner ⟨k, hk⟩ s hinv h2 hlt hsc hv' hin
-    obtain ⟨hp, hft⟩ := pass3WriteInnerItem_spec ctx.univ_le ctx.val_lt hfr hwf_s hdesc_s
-      h2 hlt hv' hsc hf0 hf2 (valOf ⟨k, hk⟩).isLt hf5 hfz hlo
-    refine ⟨fun _ => by omega, fun _ _ => hp, fun _ _ => by omega, ?_⟩
-    rw [ite_eq_right (by omega), ite_eq_left hlt]
-    exact hft.mono le_rfl fun _ t => hstep t
-  · have hlc' : lc = P.depth := hlc
-    obtain ⟨_, hf2, hf5, hfz⟩ := ctx.item_fields ⟨k, hk⟩ hlc.le
-    have hq : it.f2 < P.quotUniv P.depth := hlc ▸ hf2
-    obtain ⟨_, _, hsub0⟩ := ctx.leaf_init ⟨it.f3, hv'⟩ hin
-    obtain ⟨sv, hacc, hsv0, hlo, hstep⟩ :=
-      rules.on_leaf ⟨k, hk⟩ s hinv hlc hv' hk0 hq hcard hmem hin
-    obtain ⟨hp, hft⟩ := pass3WriteLeafItem_spec ctx.univ_le ctx.val_lt hfr hwf_s hmm_s hv'
-      (hsc ▸ Fin.isLt _) hcard hk0 hmem hq ((hsub_s ⟨it.f3, hv'⟩).trans hsub0) hacc hsv0
-      hf5 hfz hlo
-    refine ⟨fun _ => by omega, fun _ _ => by omega, fun _ _ => hp, ?_⟩
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left hlc]
-    exact hft.mono (by decide) fun _ t => hstep t
-  · have hlc' : lc = P.depth + 1 := hlc
-    refine ⟨fun _ => by omega, fun _ _ => by omega, fun _ _ => by omega, ?_⟩
-    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
-    exact Memory.FramedTriple.pure (rules.on_skip ⟨k, hk⟩ s hinv hlc)
 
 private theorem pass3SubStep_spec {k : ℕ} {s : Memory.State}
     (ctx : Pass3SubCtx h w base ℓ₀ u₁ len opMode c1 u₀ scheme cnts rawVals valOf leafSet s₀)
@@ -1654,42 +1494,64 @@ private theorem pass3SubStep_spec {k : ℕ} {s : Memory.State}
       fun () t => inv (k + 1) t := by
   intro P tl arg env
   let it := readItemTuple (canonicalItemBuf h w base) s₀.mem k
-  obtain ⟨hfr_s, _, _, _, hit_s, _⟩ := rules.static ⟨k, hk⟩ s hinv
+  let lc := slotCodeLevel (P.idBits ℓ₀ / 4) it.f1
+  obtain ⟨hfr_s, hwf_s, hdesc_s, hmm_s, hit_s, hsub_s⟩ := rules.static ⟨k, hk⟩ s hinv
   have hctx := canonical_preForest_ctx h ctx.univ_le
   have hfr : base + totalSpaceWords h w ≤ s.frontier := ctx.frontier_le.trans_eq hfr_s.symm
   have hfr_f := canonical_forest_frontier hfr
   have hv := canonical_rootForestEnvValid (base := base) h ctx.univ_le ctx.val_lt.le hfr
   have hw96 := hv.w_ge
-  have hw_lt : w < 2 ^ w := Nat.lt_two_pow_self
+  have hd2 := P.two_le_depth
   have hid_w : P.idBits ℓ₀ ≤ w :=
     (canonical_idBits_le_descFieldBits h ctx.lvl0_pos ctx.lvl0_le).2.trans hctx.fb_le_w
   have hib := hctx.itemBuf_valid hfr_f (Nat.succ_le_of_lt (hk.trans_le ctx.len_le))
   have ⟨_, _, _, _, hbd, _, _⟩ := hib
-  obtain ⟨rit, s₁, hrr, hrs, hr_ft, _, hrite, hs₁e⟩ :=
-    (readItemTupleGenProg_framedTriple (e := canonicalItemBuf h w base) rfl hctx.w_pos rfl hbd
-      hfr_f).exists_eq
+  obtain ⟨rit, s₁, hrr, hrs, hr_ft, _, hrite, hs₁e⟩ := (readItemTupleGenProg_framedTriple
+    (e := canonicalItemBuf h w base) rfl hctx.w_pos rfl hbd hfr_f).exists_eq
   have hrit : rit = it := hrite.trans hit_s
-  have hbuf : (⟨(innerParamsOf tl).w, (innerParamsOf tl).streamBase, workSubtreeItemsOffOf P,
+  have hlc_e : it.f1 >>> (2 * (P.idBits ℓ₀ / 4)) = lc := Nat.shiftRight_eq_div_pow _ _
+  dsimp only [Pass3SubStepPre, pass3SubStepProg, env, arg, nodeSubEnvOf]
+  rw [show (⟨(innerParamsOf tl).w, (innerParamsOf tl).streamBase, workSubtreeItemsOffOf P,
       (innerParamsOf tl).descFieldBits, 6 * (innerParamsOf tl).descFieldBits + 1⟩ : ItemBufEnv) =
-      canonicalItemBuf h w base := rfl
-  have hlc_e : it.f1 >>> (2 * (P.idBits ℓ₀ / 4)) = slotCodeLevel (P.idBits ℓ₀ / 4) it.f1 :=
-    Nat.shiftRight_eq_div_pow _ _
-  have hsc_e : it.f1 &&& ((1 <<< (P.idBits ℓ₀ / 4)) - 1) =
-      slotCodeSlot (P.idBits ℓ₀ / 4) it.f1 := by
-    rw [Nat.one_shiftLeft, Nat.and_two_pow_sub_one_eq_mod]
-    rfl
-  have hde : tl.leafStageEnv.depth = P.depth := rfl
-  obtain ⟨hpr, hpi, hpl, hbft⟩ := p3s_step_branch ctx rules hk hinv
-  refine ⟨?_, ?_⟩
-  · dsimp only [Pass3SubStepPre, env, arg, nodeSubEnvOf]
-    rw [hbuf, hrr, hrs, hrit, hs₁e, hlc_e, hsc_e, hde]
-    exact ⟨show 6 < 2 ^ w by omega, hctx.fits_stride, by omega, ⟨forestBitOffOf P, hib⟩,
-      hpr, hpi, hpl⟩
-  · dsimp only [pass3SubStepProg, env, arg, nodeSubEnvOf]
-    rw [hbuf]
-    refine hr_ft.call_eq (c₂ := 64) (Set.empty_subset _) ?_
-    rw [hrit, hs₁e, pure_bind, pure_bind, hlc_e, hsc_e, hde]
-    exact hbft
+      canonicalItemBuf h w base from rfl]
+  refine And.imp (fun hp => ⟨(show 6 < w by omega).trans Nat.lt_two_pow_self, hctx.fits_stride,
+      by omega, ⟨forestBitOffOf P, hib⟩, hp⟩)
+    (fun hf => hr_ft.call_eq (c₂ := 64) (Set.empty_subset _) hf) ?_
+  rw [hrr, hrs, hrit, hs₁e, pure_bind, pure_bind, hlc_e, Nat.one_shiftLeft,
+    Nat.and_two_pow_sub_one_eq_mod, show tl.leafStageEnv.depth = P.depth from rfl]
+  rcases ctx.item_place ⟨k, hk⟩ with ⟨hlc, hℓ1, hsc⟩ | ⟨h2₀, hlt, hsc, hv', hin⟩ |
+      ⟨hlc, hv', hk0, hcard, hmem, hin, hsc⟩ | hlc
+  · obtain ⟨hf0, hf2, hf5, hfz⟩ := ctx.item_fields ⟨k, hk⟩ (hlc.le.trans (Nat.one_le_of_lt hd2))
+    obtain ⟨vs, hrep, hlo, hstep⟩ := rules.on_root ⟨k, hk⟩ s hinv hlc hℓ1
+    obtain ⟨hp, hft⟩ := pass3WriteRootItem_spec hv ctx.val_lt hfr hwf_s (ctx.root_lt hℓ1) hrep
+      (hsc.trans_le (ctx.c1_le hℓ1)) (hlc ▸ hf0) (hlc ▸ hf2) (valOf ⟨k, hk⟩).isLt hf5 hfz hlo
+    rw [ite_eq_left hlc]
+    exact ⟨⟨fun _ => hp, fun hx => (hx hlc).elim, fun hx => (hx hlc).elim⟩,
+      hft.mono (by decide) fun _ t => hstep t⟩
+  · have ⟨h2, hlt'⟩ : 2 ≤ lc ∧ lc < P.depth := ⟨h2₀, hlt⟩
+    obtain ⟨hf0, hf2, hf5, hfz⟩ := ctx.item_fields ⟨k, hk⟩ hlt.le
+    obtain ⟨hlo, hstep⟩ := rules.on_inner ⟨k, hk⟩ s hinv h2 hlt hsc hv' hin
+    obtain ⟨hp, hft⟩ := pass3WriteInnerItem_spec ctx.univ_le ctx.val_lt hfr hwf_s hdesc_s
+      h2 hlt hv' hsc hf0 hf2 (valOf ⟨k, hk⟩).isLt hf5 hfz hlo
+    rw [ite_eq_right (by omega), ite_eq_left hlt']
+    exact ⟨⟨fun _ => by omega, fun _ _ => hp, fun _ _ => by omega⟩,
+      hft.mono le_rfl fun _ t => hstep t⟩
+  · have hlc' : lc = P.depth := hlc
+    obtain ⟨_, hf2, hf5, hfz⟩ := ctx.item_fields ⟨k, hk⟩ hlc.le
+    have hq : it.f2 < P.quotUniv P.depth := hlc ▸ hf2
+    obtain ⟨_, _, hsub0⟩ := ctx.leaf_init ⟨it.f3, hv'⟩ hin
+    obtain ⟨sv, hacc, hsv0, hlo, hstep⟩ :=
+      rules.on_leaf ⟨k, hk⟩ s hinv hlc hv' hk0 hq hcard hmem hin
+    obtain ⟨hp, hft⟩ := pass3WriteLeafItem_spec ctx.univ_le ctx.val_lt hfr hwf_s hmm_s hv'
+      (hsc ▸ Fin.isLt _) hcard hk0 hmem hq ((hsub_s ⟨it.f3, hv'⟩).trans hsub0) hacc hsv0
+      hf5 hfz hlo
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left hlc']
+    exact ⟨⟨fun _ => by omega, fun _ _ => by omega, fun _ _ => hp⟩,
+      hft.mono (by decide) fun _ t => hstep t⟩
+  · have hlc' : lc = P.depth + 1 := hlc
+    rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_right (by omega)]
+    exact ⟨⟨fun _ => by omega, fun _ _ => by omega, fun _ _ => by omega⟩,
+      Memory.FramedTriple.pure (rules.on_skip ⟨k, hk⟩ s hinv hlc)⟩
 
 /-- Paired `Pass3SubPre` and `Memory.FramedTriple` (`cost ≤ 48 + 76 * len`) four-branch
 loop-induction rule for `pass3SubGenProg`. -/

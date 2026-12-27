@@ -129,14 +129,6 @@ private theorem p3r_rootPool_mod {w base : ℕ}
   let P := canonicalSchedule h
   let fe := (canonicalTreeLayout h w base).fe
   let fe0 := canonicalRootForestEnv h 0 0 (forestBitOffOf P)
-  have hvp_eq := rootPoolVal_add_eq h
-  obtain ⟨_, hpl, hsl⟩ := valStore_subregion_le h
-  have hvp_fit : coreStreamCut h (rootPoolValSpan h).port.toFin.val +
-      (rootPoolValSpan h).off + (rootPoolValSpan h).len ≤
-      coreStreamCut h ((rootPoolValSpan h).port.toFin.val + 1) := by
-    change rootPoolValOff fe0 + 0 + P.rootValPoolCap * Nat.clog 2 P.valBound ≤ layoutTotalBits h - 1
-    dsimp only [fe0, P] at hvp_eq ⊢
-    omega
   have hpo : (rootPoolEnv fe).dirBitOff = rootPoolOff fe0 := rfl
   have hpv : (rootPoolEnv fe).valPoolBitOff = rootPoolValOff fe0 := rfl
   have hpend : (rootPoolEnv fe).valPoolBitOff + poolValBits (rootPoolEnv fe) =
@@ -150,7 +142,7 @@ private theorem p3r_rootPool_mod {w base : ℕ}
     hcb .rootPoolDir le_rfl le_rfl fun j _ _ => hdir_in j
   have hv : o + 1 ≤ rootPoolValOff fe0 + 0 ∨
       rootPoolValOff fe0 + 0 + P.rootValPoolCap * Nat.clog 2 P.valBound ≤ o :=
-    coreSpan_disj_of_cb h hcb (rootPoolValSpan h) hvp_fit hval_in
+    coreSpan_disj_of_cb h hcb (rootPoolValSpan h) (rootPoolValSpan_fit h) hval_in
   refine hdisj o 1 ?_
   change o + 1 ≤ (rootPoolEnv fe).dirBitOff ∨
     ((rootPoolEnv fe).dirBitOff + poolDirBits (rootPoolEnv fe) ≤ o ∧

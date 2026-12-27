@@ -13,6 +13,7 @@ import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Layo
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Ops.Ready
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.RootStorage.Query
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SubtreeRebuild.Base
 import CslibFrontier.Tactic.StrideOmega.Facts
 
 /-!
@@ -409,12 +410,11 @@ private theorem p3s_subFp_pots {w base ℓ₀ u₁ : ℕ}
     change rootSlicesOff fe = forestBitOffOf (canonicalSchedule h) + rootSlicesOff fe0 at hs
     change o + j - forestBitOffOf (canonicalSchedule h) < rootSlicesOff fe0
     omega
-  dsimp only [fe0] at hlt o12 o23
   rcases hm with ⟨_, ⟨_, hk⟩ | ⟨_, hq⟩ | ⟨hp, _⟩⟩ | ⟨j', _, _, v, _, hn⟩
-  · simp only [BitSpan.bits, Set.mem_Ico, rootSpanWith] at hk
-    omega
-  · simp only [BitSpan.bits, Set.mem_Ico, rootSpanWith] at hq
-    omega
+  · exact absurd (o12.trans (Nat.le_trans
+      (Nat.le_add_right _ (u₁ * (fe0.tableCap1 * fe0.fpBits))) hk.1)) (Nat.not_le.mpr hlt)
+  · exact absurd ((o12.trans o23).trans (Nat.le_trans
+      (Nat.le_add_right _ (u₁ * (fe0.tableCap1 * fe0.quot1Bits))) hq.1)) (Nat.not_le.mpr hlt)
   · cases hp
   · exact p3s_nodeFp_port_ne h j' v.val (.inr (.inr (.inl rfl))) _ hn
 
@@ -819,62 +819,6 @@ private theorem p3s_step_root
     obtain ⟨hh, hp⟩ := hon.2 v.val v.isLt (.inl (by omega))
     exact p3s_keep_leaf_node (v := v) ctx (.inl (by omega)) hh hp (hinv.leaf v hin)
 
-private theorem p3s_upd_inner_self
-    (ctx : Pass3SubCtx h w base ℓ₀ u₁ len opMode c1 u₀ scheme cnts rawVals valOf leafSet s₀)
-    {k : Fin len} {s t : Memory.State}
-    (h2 : 2 ≤ slotCodeLevel ((canonicalSchedule h).idBits ℓ₀ / 4) (p3s_it h w base s₀ k).f1)
-    (hlt : slotCodeLevel ((canonicalSchedule h).idBits ℓ₀ / 4) (p3s_it h w base s₀ k).f1 <
-      (canonicalSchedule h).depth)
-    (heff :
-      let it := p3s_it h w base s₀ k
-      let qB := (canonicalSchedule h).idBits ℓ₀ / 4
-      Pass3SubInnerEffect h w base (slotCodeLevel qB it.f1) it.f3 (slotCodeSlot qB it.f1)
-        it.f0 it.f2 (valOf k).val s t)
-    (hnode : P3InnerNodeInv h w base ℓ₀ len valOf s₀
-      (slotCodeLevel ((canonicalSchedule h).idBits ℓ₀ / 4) (p3s_it h w base s₀ k).f1)
-      (p3s_it h w base s₀ k).f3 k.val s.mem) :
-    P3InnerNodeInv h w base ℓ₀ len valOf s₀
-      (slotCodeLevel ((canonicalSchedule h).idBits ℓ₀ / 4) (p3s_it h w base s₀ k).f1)
-      (p3s_it h w base s₀ k).f3 (k.val + 1) t.mem := by
-  obtain ⟨_, _, _, _, hmw, hqr, hvr, hoth⟩ := heff
-  let qB := (canonicalSchedule h).idBits ℓ₀ / 4
-  let it := p3s_it h w base s₀ k
-  let lc := slotCodeLevel qB it.f1
-  let sc := slotCodeSlot qB it.f1
-  let ie := nodeInnerTableEnv h w (canonicalTreeLayout h w base).mm.streamBase lc it.f3
-  have hsb : innerSlotBits ie = ie.quotBits + ie.valBits := rfl
-  have hlv : valLowBitsOf h ≤ ie.valBits := (valLowBitsOf_le h).1
-  dsimp only [ie, lc, it, qB] at hsb hlv
-  obtain ⟨hf0, _⟩ := ctx.item_fields k hlt.le
-  have hk1 : it.f0 + 1 < 2 ^ (ie.idBits + 4) := by
-    have hf0' : it.f0 < 2 ^ (canonicalSchedule h).idBits lc := hf0
-    have hpow : 2 ^ ((canonicalSchedule h).idBits lc + 4) =
-        2 ^ (canonicalSchedule h).idBits lc * 16 := Nat.pow_add _ _ _
-    change it.f0 + 1 < 2 ^ ((canonicalSchedule h).idBits lc + 4)
-    omega
-  obtain ⟨hdone, hfree⟩ := hnode
-  refine ⟨fun i hi hli hfi => ?_, fun sl hsl hno => ?_⟩
-  · by_cases heq : i = k
-    · subst heq
-      refine ⟨?_, hqr, hvr⟩
-      rw [hmw, laneGet_wordUpdateAt hk1, ite_eq_left rfl]
-    · have hik : i.val < k.val := by
-        have : i.val ≠ k.val := fun hx => heq (Fin.ext hx)
-        omega
-      have hsne : slotCodeSlot qB (p3s_it h w base s₀ i).f1 ≠ sc :=
-        fun hx => heq (ctx.inner_inj i k (hli ▸ h2) (hli ▸ hlt) hli hfi (.inl hx))
-      have hsi := p3s_inner_sc_lt ctx h2 hlt hli
-      obtain ⟨dl, dq, dv⟩ := hdone i hik hli hfi
-      refine ⟨?_, (hoth _ hsi hsne _ _ (by omega) (by omega)).trans dq,
-        (hoth _ hsi hsne _ _ (by omega) (by omega)).trans dv⟩
-      rw [hmw, laneGet_wordUpdateAt hk1, ite_eq_right hsne]
-      exact dl
-  · have hsne : sl ≠ sc := (hno k (Nat.lt_succ_self _) rfl rfl).symm
-    obtain ⟨fl, flo⟩ := hfree sl hsl fun i hi => hno i (Nat.lt_succ_of_lt hi)
-    refine ⟨?_, (hoth sl hsl hsne _ _ (by omega) (by omega)).trans flo⟩
-    rw [hmw, laneGet_wordUpdateAt hk1, ite_eq_right hsne]
-    exact fl
-
 private theorem p3s_step_inner
     (ctx : Pass3SubCtx h w base ℓ₀ u₁ len opMode c1 u₀ scheme cnts rawVals valOf leafSet s₀)
     (k : Fin len) (s : Memory.State)
@@ -902,22 +846,45 @@ private theorem p3s_step_inner
     ∀ t, Pass3SubInnerEffect h w base lc it.f3 sc it.f0 it.f2 (valOf k).val s t →
       P3SubInv h w base ℓ₀ u₁ len u₀ cnts rawVals valOf leafSet s₀ (k.val + 1) t := by
   intro P tl it lc sc ie
-  have hself := hinv.inner lc h2 hlt ⟨it.f3, hv⟩ hin
-  refine ⟨fun hop => ?_, fun t heff => ?_⟩
+  obtain ⟨hdone, hfree⟩ := hinv.inner lc h2 hlt ⟨it.f3, hv⟩ hin
+  refine ⟨fun hop => ?_, fun t ⟨hft, hwft, hmt, hfo, hmw, hqr, hvr, hoth⟩ => ?_⟩
   · obtain ⟨_, hlo_in, _⟩ := ctx.item_low k hop
-    have hfr_k := (hself.2 sc hsc fun i hi hli hfi hsi => by
+    exact (hfree sc hsc fun i hi hli hfi hsi => by
       have heq := congrArg Fin.val
         (ctx.inner_inj i k (h2.trans_eq hli.symm) (hli.trans_lt hlt) hli hfi (.inl hsi))
-      omega).2
-    exact hfr_k.trans (hlo_in h2 hlt)
-  have ⟨hft, hwft, hmt, hfo, _⟩ := heff
+      omega).2.trans (hlo_in h2 hlt)
   obtain ⟨hm', hon⟩ := p3s_node_widen h h2 hlt.le hv hin hinv.wf hwft hinv.mod hmt
   refine ⟨hft.trans hinv.fr, hwft, hm', p3s_keep_pool ctx (by omega) hfo hinv.pool, ?_, ?_⟩
   · intro j h2' hlt' v hin'
     by_cases heq : j = lc ∧ v.val = it.f3
     · rcases heq with ⟨rfl, hvu⟩
       rw [hvu]
-      exact p3s_upd_inner_self ctx h2 hlt heff hself
+      have hk1 : it.f0 + 1 < 2 ^ (ie.idBits + 4) := by
+        have hf0 : it.f0 < 2 ^ P.idBits lc := (ctx.item_fields k hlt.le).1
+        have hpow : 2 ^ (P.idBits lc + 4) = 2 ^ P.idBits lc * 16 := Nat.pow_add _ _ _
+        change it.f0 + 1 < 2 ^ (P.idBits lc + 4)
+        omega
+      refine ⟨fun i hi hli hfi => ?_, fun sl hsl hno => ?_⟩
+      · by_cases hik_eq : i = k
+        · subst hik_eq
+          exact ⟨by rw [hmw, laneGet_wordUpdateAt hk1, ite_eq_left rfl], hqr, hvr⟩
+        · have hik := Nat.lt_of_le_of_ne (Nat.lt_succ_iff.mp hi) (fun hx => hik_eq (Fin.ext hx))
+          have hsne : slotCodeSlot (P.idBits ℓ₀ / 4) (p3s_it h w base s₀ i).f1 ≠ sc :=
+            fun hx => hik_eq (ctx.inner_inj i k (h2.trans_eq hli.symm) (hli.trans_lt hlt)
+              hli hfi (.inl hx))
+          have hsi := p3s_inner_sc_lt ctx h2 hlt hli
+          obtain ⟨dl, dq, dv⟩ := hdone i hik hli hfi
+          refine ⟨?_,
+            (hoth _ hsi hsne _ _ le_rfl (Nat.add_le_add_left (Nat.le_add_right _ _) _)).trans dq,
+            (hoth _ hsi hsne _ _ (Nat.le_add_right _ _) (Nat.add_assoc _ _ _).le).trans dv⟩
+          rw [hmw, laneGet_wordUpdateAt hk1, ite_eq_right hsne]
+          exact dl
+      · have hsne : sl ≠ sc := (hno k (Nat.lt_succ_self _) rfl rfl).symm
+        obtain ⟨fl, flo⟩ := hfree sl hsl fun i hi => hno i (Nat.lt_succ_of_lt hi)
+        refine ⟨?_, (hoth sl hsl hsne _ _ (Nat.le_add_right _ _) ((Nat.add_assoc _ _ _).le.trans
+          (Nat.add_le_add_left (Nat.add_le_add_left (valLowBitsOf_le h).1 _) _))).trans flo⟩
+        rw [hmw, laneGet_wordUpdateAt hk1, ite_eq_right hsne]
+        exact fl
     · have hne : j ≠ lc ∨ v.val ≠ it.f3 := not_and_or.mp heq
       obtain ⟨hm, hp⟩ := hon.1 j h2' hlt' v.val v.isLt hne
       exact p3s_keep_inner_node ctx h2' hlt' hne hm hp (hinv.inner j h2' hlt' v hin')
@@ -1303,193 +1270,8 @@ end Loop
 
 section Witness
 
-private def p3s_writeArr (sb off₀ k w : ℕ) (f : ℕ → ℕ) : ℕ → (ℕ → ℕ) → (ℕ → ℕ)
-  | 0, mem => mem
-  | m + 1, mem => writeBitsAt sb (off₀ + m * k) k w (p3s_writeArr sb off₀ k w f m mem) (f m)
-
-private theorem p3s_writeArr_spec {sb off₀ k w m : ℕ} {f : ℕ → ℕ} {s : Memory.State}
-    (hw : 0 < w) (hkw : k ≤ w) (hwf : Memory.WellFormed w s) (hf : ∀ i < m, f i < 2 ^ k) :
-    let mem' := p3s_writeArr sb off₀ k w f m s.mem
-    Memory.WellFormed w ⟨mem', s.frontier⟩ ∧
-    (∀ i < m, readBitsAt sb (off₀ + i * k) k w mem' = f i) ∧
-    (∀ o wd, o + wd ≤ off₀ → readBitsAt sb o wd w mem' = readBitsAt sb o wd w s.mem) := by
-  induction m with
-  | zero => exact ⟨hwf, fun _ hi => (Nat.not_lt_zero _ hi).elim, fun _ _ _ => rfl⟩
-  | succ m ih =>
-    obtain ⟨hwf', hrd, hpre⟩ := ih fun i hi => hf i (Nat.lt_succ_of_lt hi)
-    refine ⟨hwf'.writeBitsAt hkw (f m), fun i hi => ?_, fun o wd ho => ?_⟩
-    · rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | rfl
-      · have hle := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := k) hlt
-        exact (readBitsAt_writeBitsAt_of_disjoint hw (.inr (by omega)) _ _).trans (hrd i hlt)
-      · exact readBitsAt_writeBitsAt_self _ _ _ _ _ (hf _ (Nat.lt_succ_self _))
-    · exact (readBitsAt_writeBitsAt_of_disjoint hw (.inr (by omega)) _ _).trans (hpre o wd ho)
-
-private theorem p3s_two_le_leafChoose {U V n R p_min q_min p_max q_max : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) :
-    let P := canonicalSchedule h
-    0 < leafU P ∧ 2 ≤ (leafU P).choose (leafN P) := by
-  intro P
-  have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-  have hnl_pos : 1 ≤ leafN P := P.nLow_pos le_rfl
-  have hnl_lt : leafN P < leafU P := by
-    have h1 := (P.nLow_le h1d le_rfl).1
-    have h2 := P.nHigh_le_two_pow_idBits P.depth h1d le_rfl
-    have hd : 0 < P.delta P.depth := delta_pos_of_le_depth h le_rfl
-    change P.nLow P.depth < 2 ^ P.idBits P.depth
-    omega
-  obtain ⟨a, ha⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : leafN P ≠ 0)
-  obtain ⟨b, hb⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : leafU P ≠ 0)
-  refine ⟨Nat.zero_lt_of_lt hnl_lt, ?_⟩
-  rw [ha, hb, Nat.choose_succ_succ]
-  have := Nat.choose_pos (by omega : a ≤ b)
-  have := Nat.choose_pos (by omega : a.succ ≤ b)
-  omega
-
-private theorem p3s_fill_mm {U V n R p_min q_min p_max q_max w : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) (hw : 0 < w)
-    (scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h)))
-    {s : Memory.State} (hwf : Memory.WellFormed w s) :
-    ∃ s' : Memory.State, s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-      MinimapTablesRep (canonicalTreeLayout h w 0).mm
-        (leafX (canonicalSchedule h)) scheme s'.mem := by
-  let P := canonicalSchedule h
-  let mm := (canonicalTreeLayout h w 0).mm
-  have hmv : MinimapEnv.Valid mm (leafX P) := canonicalMinimapEnv_valid h hU mm.streamBase
-  obtain ⟨hu_pos, hch2⟩ := p3s_two_le_leafChoose h
-  obtain ⟨hwf₁, hpow, _⟩ := p3s_writeArr_spec (sb := mm.streamBase) (off₀ := mm.mmTabBitOff)
-    (k := mm.hdrBits) (m := mm.nLeaf + 1) (f := fun r => mm.spillRadix ^ r) hw hmv.hdrBits_le_w hwf
-    fun r hr => by
-      have hKr := Nat.pow_le_pow_right hmv.spillRadix_pos (Nat.lt_succ_iff.mp hr)
-      have hKp : 0 < mm.spillRadix ^ mm.nLeaf := Nat.pow_pos hmv.spillRadix_pos
-      have h2K : 2 * mm.spillRadix ^ mm.nLeaf ≤ 2 ^ mm.hdrBits :=
-        (Nat.mul_le_mul_right (mm.spillRadix ^ mm.nLeaf) hch2).trans hmv.hdrUniv_le_pow
-      omega
-  let entry (sIdx : Fin (mm.uLeaf.choose mm.nLeaf)) (u : Fin mm.uLeaf) : ℕ :=
-    let S := (Cslib.BitString.subsetEquiv mm.uLeaf mm.nLeaf).symm sIdx
-    if hu : u ∈ S.val then
-      1 + ((S.val.orderIsoOfFin S.property).symm ⟨u, hu⟩).val +
-        mm.nLeaf * (DynamicMatching.matching scheme S.val S.property.le ⟨u, hu⟩).val
-    else 0
-  have hse : 1 + mm.nLeaf * mm.nLeaf ≤ 2 ^ mm.subEntryBits :=
-    (Nat.le_pow_clog Nat.one_lt_two _).trans (Nat.pow_le_pow_right Nat.two_pos (le_max_right _ _))
-  have hent_lt (sIdx : Fin (mm.uLeaf.choose mm.nLeaf)) (u : Fin mm.uLeaf) :
-      entry sIdx u < 2 ^ mm.subEntryBits := by
-    let S := (Cslib.BitString.subsetEquiv mm.uLeaf mm.nLeaf).symm sIdx
-    dsimp only [entry]
-    by_cases hu : u ∈ S.val
-    · rw [dite_eq_left hu]
-      have hlt : _ < mm.nLeaf * mm.nLeaf := Nat.mul_add_lt_mul_of_lt_of_lt
-        (DynamicMatching.matching scheme S.val S.property.le ⟨u, hu⟩).isLt
-        ((S.val.orderIsoOfFin S.property).symm ⟨u, hu⟩).isLt
-      dsimp only [S] at hlt
-      omega
-    · rw [dite_eq_right hu]
-      exact Nat.two_pow_pos _
-  let fSub (idx : ℕ) : ℕ :=
-    if hi : idx < mm.uLeaf.choose mm.nLeaf * mm.uLeaf then
-      entry ⟨idx / mm.uLeaf, (Nat.div_lt_iff_lt_mul hu_pos).mpr hi⟩
-        ⟨idx % mm.uLeaf, Nat.mod_lt _ hu_pos⟩
-    else 0
-  obtain ⟨hwf₂, hsub, hpre₂⟩ := p3s_writeArr_spec (sb := mm.streamBase) (off₀ := mm.subTabOff)
-    (k := mm.subEntryBits) (m := mm.uLeaf.choose mm.nLeaf * mm.uLeaf) (f := fSub) hw
-    hmv.subEntryBits_le_w hwf₁ fun idx hi => by
-      simp only [fSub, dite_eq_left hi]
-      exact hent_lt _ _
-  refine ⟨_, ?_, hwf₂,
-    { toValid := hmv, powK_eq := fun r hr => ?_, subTab_eq := fun sIdx u => ?_ }⟩
-  · rfl
-  · have hle := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := mm.hdrBits) (Nat.lt_succ_of_le hr)
-    exact (hpre₂ _ _ ((Nat.add_assoc _ _ _).le.trans (Nat.add_le_add_left hle _))).trans
-      (hpow r (Nat.lt_succ_of_le hr))
-  · have hlin : sIdx.val * mm.uLeaf + u.val < mm.uLeaf.choose mm.nLeaf * mm.uLeaf :=
-      Nat.mul_comm sIdx.val mm.uLeaf ▸ Nat.mul_add_lt_mul_of_lt_of_lt sIdx.isLt u.isLt
-    refine (hsub _ hlin).trans (?_ : _ = entry sIdx u)
-    simp only [fSub, dite_eq_left hlin]
-    exact congrArg₂ entry
-      (Fin.ext (by
-        dsimp only
-        rw [Nat.mul_comm, Nat.mul_add_div (m := mm.uLeaf) hu_pos,
-          Nat.div_eq_of_lt (show u.val < mm.uLeaf from u.isLt), Nat.add_zero]))
-      (Fin.ext (Nat.mul_add_mod_of_lt (a := sIdx.val) u.isLt))
-
-private theorem p3s_fill_desc {U V n R p_min q_min p_max q_max w : ℕ}
-    (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
-    {s : Memory.State} (hwf : Memory.WellFormed w s)
-    (hfr : 0 + totalSpaceWords h w ≤ s.frontier) :
-    let P := canonicalSchedule h
-    let tl := canonicalTreeLayout h w 0
-    ∃ s' : Memory.State, s'.frontier = s.frontier ∧ Memory.WellFormed w s' ∧
-      LevelDescTableRep P (canonicalLayoutOffsets P) tl.mm.streamBase tl.dfs.descBaseOff
-        tl.dfs.descFieldBits w P.cap s'.mem ∧
-      (∀ o wd, o + wd ≤ descBaseOffOf P →
-        readBitsAt tl.mm.streamBase o wd w s'.mem = readBitsAt tl.mm.streamBase o wd w s.mem) := by
-  intro P tl
-  have hctx := canonical_preForest_ctx h hU
-  have hfr_f := canonical_forest_frontier hfr
-  let fb := descFieldBits P
-  have go : ∀ m ≤ P.depth + 1, ∃ t : Memory.State,
-      t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
-      (∀ ℓ < m, readLevelDescPure ⟨tl.mm.streamBase, descBaseOffOf P, fb, w, ℓ⟩ t.mem =
-        mkCanonicalLevelDesc P (canonicalLayoutOffsets P) P.cap ℓ) ∧
-      (∀ o wd, o + wd ≤ descBaseOffOf P →
-        readBitsAt tl.mm.streamBase o wd w t.mem = readBitsAt tl.mm.streamBase o wd w s.mem) := by
-    intro m
-    induction m with
-    | zero =>
-      exact fun _ => ⟨s, rfl, hwf, fun _ hℓ => (Nat.not_lt_zero _ hℓ).elim, fun _ _ _ => rfl⟩
-    | succ m ih =>
-      intro hm
-      obtain ⟨t, hft, hwft, hrd, hpre⟩ := ih (Nat.le_of_succ_le hm)
-      have hbd : descBaseOffOf P + (m + 1) * (24 * fb) ≤ forestBitOffOf P :=
-        (Nat.add_le_add_left (Nat.mul_le_mul_right _ hm) _).trans hctx.desc_le_fbo
-      obtain ⟨_, t', _, _, _, _, hft', hwft', hrm, hdis⟩ :=
-        (writeLevelDesc_framedTriple (loc := ⟨tl.mm.streamBase, descBaseOffOf P, fb, w, m⟩)
-          rfl hctx.fb_pos hctx.fb_le_w (canonical_levelDescFieldsLt h (Nat.lt_succ_iff.mp hm))
-          hbd hwft (hfr_f.trans_eq hft.symm)).exists_eq
-      refine ⟨t', hft'.trans hft, hwft', fun ℓ hℓ => ?_,
-        fun o wd ho => (hdis o wd (.inl (ho.trans (Nat.le_add_right _ _)))).trans (hpre o wd ho)⟩
-      rcases Nat.lt_succ_iff_lt_or_eq.mp hℓ with hlt | rfl
-      · refine readLevelDescPure_eq_of_enc fun k => ?_
-        rw [← hrd ℓ hlt, encLevelDesc_readLevelDescPure]
-        have h1 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 24 * fb) hlt
-        have h2 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := fb) k.isLt
-        dsimp only at hdis ⊢
-        exact hdis _ _ (.inl (by omega))
-      · exact hrm
-  obtain ⟨t, hft, hwft, hrd, hpre⟩ := go (P.depth + 1) le_rfl
-  exact ⟨t, hft, hwft, fun ℓ hℓ => hrd ℓ (Nat.lt_succ_of_le hℓ), hpre⟩
-
-private theorem p3s_fill_items {w totalBits m : ℕ} {e : ItemBufEnv} {s : Memory.State}
-    (f : ℕ → ItemTuple) (hew : e.w = w) (hfbw : e.fieldBits ≤ w)
-    (hst : e.stride = 6 * e.fieldBits + 1) (hbd : e.itemsBitOff + m * e.stride ≤ totalBits)
-    (hwf : Memory.WellFormed w s) (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier)
-    (hf : ∀ i < m, (f i).ltPow e.fieldBits) :
-    ∃ t : Memory.State, t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
-      (∀ i < m, readItemTuple e t.mem i = f i) ∧
-      (∀ o wd, o + wd ≤ e.itemsBitOff →
-        readBitsAt e.streamBase o wd w t.mem = readBitsAt e.streamBase o wd w s.mem) := by
-  induction m with
-  | zero => exact ⟨s, rfl, hwf, fun _ hi => (Nat.not_lt_zero _ hi).elim, fun _ _ _ => rfl⟩
-  | succ m ih =>
-    obtain ⟨t, hft, hwft, hrd, hpre⟩ := ih
-      ((Nat.add_le_add_left (Nat.mul_le_mul_right _ (Nat.le_succ m)) _).trans hbd)
-      (fun i hi => hf i (Nat.lt_succ_of_lt hi))
-    obtain ⟨_, t', _, _, _, _, _, hft', hwft', hrm, hdis⟩ :=
-      (writeItemTupleGenProg_framedTriple hew hfbw hst hbd hwft (hfr.trans_eq hft.symm)
-        (hf m (Nat.lt_succ_self _))).exists_eq
-    refine ⟨t', hft'.trans hft, hwft', fun i hi => ?_,
-      fun o wd ho => (hdis o wd (.inl (ho.trans (Nat.le_add_right _ _)))).trans (hpre o wd ho)⟩
-    rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | rfl
-    · have hle := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := e.stride) hlt
-      refine (readItemTuple_congr fun o wd _ h2 => ?_).trans (hrd i hlt)
-      rw [hew]
-      dsimp only [itemDoneBitOff, itemSlotBitOff] at h2 hdis
-      exact hdis o wd (.inl (by omega))
-    · exact hrm
-
 private theorem p3s_mk_leaf_state {U V n R p_min q_min p_max q_max w : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w)
-    (scheme : DynamicMatching.Scheme (leafU (canonicalSchedule h)) (leafN (canonicalSchedule h)))
     (sIdx : Fin ((leafU (canonicalSchedule h)).choose (leafN (canonicalSchedule h))))
     (fIt : ℕ → ItemTuple) (hlen : leafN (canonicalSchedule h) ≤
       workMaxSubtreeItems (canonicalSchedule h))
@@ -1501,7 +1283,7 @@ private theorem p3s_mk_leaf_state {U V n R p_min q_min p_max q_max w : ℕ}
       0 + totalSpaceWords h w ≤ s.frontier ∧ Memory.WellFormed w s ∧
       LevelDescTableRep P (canonicalLayoutOffsets P) tl.mm.streamBase tl.dfs.descBaseOff
         tl.dfs.descFieldBits w P.cap s.mem ∧
-      MinimapTablesRep tl.mm (leafX P) scheme s.mem ∧
+      MinimapTablesRep tl.mm (leafX P) (fun _ => Equiv.refl _) s.mem ∧
       RootPoolRep (2 ^ tl.fe.valBits) (rootPoolEnv tl.fe) (fun _ => 0) (fun _ _ => 0) s.mem ∧
       readBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl.leafStageEnv 0)
         (leafSpillHdrBitsOf P) w s.mem = 0 ∧
@@ -1515,26 +1297,27 @@ private theorem p3s_mk_leaf_state {U V n R p_min q_min p_max q_max w : ℕ}
   let s₀ : Memory.State := ⟨fun _ => 0, totalSpaceWords h w⟩
   have hwf₀ : Memory.WellFormed w s₀ :=
     ⟨hsp_lt.trans (validRegime_eight_mul_n_mul_w_lt_two_pow h hU), fun _ => Nat.two_pow_pos _⟩
-  obtain ⟨s₁, hf₁, hwf₁, hmm₁⟩ := p3s_fill_mm h hU hctx.w_pos scheme hwf₀
+  obtain ⟨s₁, hf₁, hwf₁, hmm₁, _⟩ := exists_canonical_minimap_tables (w := w) h hU hwf₀
+    (canonical_forest_frontier (h := h) (base := 0) (s := s₀) (Nat.zero_add _).le)
   have hfr₁ : 0 + totalSpaceWords h w ≤ s₁.frontier := (Nat.zero_add _).trans_le hf₁.ge
-  obtain ⟨s₂, hf₂, hwf₂, hdesc₂, hp₂⟩ := p3s_fill_desc h hU hwf₁ hfr₁
-  have hrl := canonicalMinimapReplaceLayout_valid h hU tl.mm.streamBase
+  obtain ⟨s₂, hf₂, hwf₂, hdesc₂, hp₂⟩ :=
+    exists_canonical_desc_table (w := w) h hU hwf₁ (canonical_forest_frontier hfr₁)
   obtain ⟨hsp_w, _, _, _, _⟩ := canonical_leaf_stage_bounds (base := 0) h hU s₂ u₀
   obtain ⟨hs_lo, hs_hi, hsp_hi⟩ := leaf_hdr_bounds (w := w) (base := 0) h u₀
   let s₃a : Memory.State := ⟨writeBitsAt tl.mm.streamBase (leafSubBitOff tl.leafStageEnv 0)
     (leafSubBitsOf P) w s₂.mem sIdx.val, s₂.frontier⟩
   let s₃ : Memory.State := ⟨writeBitsAt tl.mm.streamBase (leafSpillHdrBitOff tl.leafStageEnv 0)
     (leafSpillHdrBitsOf P) w s₃a.mem 0, s₂.frontier⟩
-  have hwf₃ : Memory.WellFormed w s₃ :=
-    (hwf₂.writeBitsAt hrl.subBits_le_w sIdx.val).writeBitsAt hsp_w 0
+  have hwf₃ : Memory.WellFormed w s₃ := (hwf₂.writeBitsAt
+    (canonicalMinimapReplaceLayout_valid h hU tl.mm.streamBase).subBits_le_w _).writeBitsAt hsp_w 0
   have hfr₃ : 0 + totalSpaceWords h w ≤ s₃.frontier := hfr₁.trans_eq hf₂.symm
   have hbc := workSubtreeItemsOffOf_add_mul_le_workBucketCntOffOf P hlen
-  obtain ⟨s₄, hf₄, hwf₄, hit₄, hp₄⟩ := p3s_fill_items (e := canonicalItemBuf h w 0) fIt rfl
-    hctx.fb_le_w rfl (hbc.trans hctx.bc_le_fbo) hwf₃ (canonical_forest_frontier hfr₃) hf
+  obtain ⟨s₄, hf₄, hwf₄, _, hit₄, hp₄⟩ := exists_filled_item_prefix (w := w)
+    (e := canonicalItemBuf h w 0) rfl hctx.fb_le_w rfl hwf₃ (canonical_forest_frontier hfr₃)
+    fIt (leafN P) (hbc.trans hctx.bc_le_fbo) hf
   have hv₄ := canonical_rootForestEnvValid (base := 0) h hU hV (hfr₃.trans_eq hf₄.symm)
-  obtain ⟨_, s₅, _, _, _, _, hf₅, hwf₅, hpool₅, _, hp₅⟩ :=
-    (poolInitDir_framedTriple (V := 2 ^ tl.fe.valBits) { hv₄.pool with hV_vb := le_rfl }
-      hwf₄ hv₄.frontier_le).exists_eq
+  obtain ⟨_, s₅, _, _, _, _, hf₅, hwf₅, hpool₅, _, hp₅⟩ := (poolInitDir_framedTriple
+    (V := 2 ^ tl.fe.valBits) { hv₄.pool with hV_vb := le_rfl } hwf₄ hv₄.frontier_le).exists_eq
   have hfbo_rp : forestBitOffOf P ≤ rootPoolOff tl.fe := coreStreamCut_mono h (by decide : 23 ≤ 24)
   have hkeep3 (o wd : ℕ) (ho : o + wd ≤ workTmpHdrOffOf P) :
       readBitsAt tl.mm.streamBase o wd w s₅.mem = readBitsAt tl.mm.streamBase o wd w s₃.mem :=
@@ -1556,9 +1339,8 @@ private theorem p3s_mk_leaf_state {U V n R p_min q_min p_max q_max w : ℕ}
         (hp₂ _ _ (h2.trans hmm_d)),
     hpool₅, (hkeep3 _ _ hsp_hi).trans (readBitsAt_writeBitsAt_self _ _ _ _ _ (Nat.two_pow_pos _)),
     (hkeep3 _ _ (hs_hi.trans (coreStreamCut_mono h (by decide : 10 ≤ 11)))).trans <|
-      (readBitsAt_writeBitsAt_of_disjoint hctx.w_pos
-        (.inr (hs_hi.trans (Nat.le_add_right _ _))) _ _).trans
-        (readBitsAt_writeBitsAt_self _ _ _ _ _
+      (readBitsAt_writeBitsAt_of_disjoint hctx.w_pos (.inr (hs_hi.trans (Nat.le_add_right _ _)))
+        _ _).trans (readBitsAt_writeBitsAt_self _ _ _ _ _
           ((Nat.lt_succ_of_lt sIdx.isLt).trans_le (Nat.le_pow_clog Nat.one_lt_two _))),
     fun i hi => (readItemTuple_congr (e := canonicalItemBuf h w 0) fun o wd _ h2 =>
       hp₅ o wd (.inl ?_)).trans (hit₄ i hi)⟩
@@ -1628,7 +1410,7 @@ private theorem p3s_mk_leaf_witness {L : ℕ}
   have hlen := (P.nLow_le_nHigh P.depth).trans (nHigh_le_workMax P h1d le_rfl)
   obtain ⟨S₀, hcard₀, fIt, hmem₀, hf_lt, hspec⟩ := p3s_mk_leaf_items h scheme
   obtain ⟨s, hfr, hwf, hdesc, hmm, hpool, hsp0, hsub0, hit⟩ :=
-    p3s_mk_leaf_state h le_rfl hV.le scheme
+    p3s_mk_leaf_state h le_rfl hV.le
       (Cslib.BitString.subsetEquiv (leafU P) (leafN P) ⟨S₀, hcard₀⟩) fIt hlen hf_lt
   have hs (i : Fin (leafN P)) :=
     hspec i (i.isLt.trans_le hnl_le) ((hmem₀ _).mpr i.isLt)
