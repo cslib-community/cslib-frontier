@@ -11,11 +11,13 @@ public import CslibFrontier.Init
 public import Mathlib.MeasureTheory.Measure.Typeclasses.Finite
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.MeasureTheory.Integral.Lebesgue.Basic
+public import Mathlib.MeasureTheory.Function.ConditionalLExpectation
 import Mathlib.Analysis.PSeries
 import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
 import Mathlib.MeasureTheory.Integral.Lebesgue.Map
 import Mathlib.MeasureTheory.Integral.Lebesgue.Markov
 import Mathlib.MeasureTheory.OuterMeasure.BorelCantelli
+import Mathlib.MeasureTheory.Measure.WithDensity
 
 /-!
 # The sandwich lemma of the Shannon–McMillan–Breiman theorem
@@ -27,10 +29,13 @@ only by a subexponential factor, almost surely. Its proof uses nothing about the
 nonnegative random variable `Zₙ` with `E Zₙ ≤ 1` is below `(n + 1)²` from some point on almost
 surely, by Markov's inequality and the Borel–Cantelli lemma, so `limsup (1/n) log Zₙ ≤ 0`.
 
-This file proves that general step and the first half of Lemma 16.8.3, (16.197), in a form that
+This file proves that general step and both halves of Lemma 16.8.3. The first half, (16.197),
 allows any random block `Yₙ` with countably many values and any competing sub-probability `qₙ`, in
-place of the `k`-th order Markov approximation `pₖ`. The second half, (16.198), conditions on the
-infinite past and is not stated here.
+place of the `k`-th order Markov approximation `pₖ`. The second half, (16.198), compares the law of
+`Yₙ` with its conditional law given a sub-σ-algebra `m`, in place of the infinite past
+`X₋₁, X₋₂, …`; the conditional law is built from `MeasureTheory.condLExp`. Conditioning needs
+pulling a known factor out of a conditional Lebesgue expectation, which mathlib lists as a to-do;
+its integrated form is `Cslib.ForMathlib.MeasureTheory.lintegral_mul_condLExp`.
 
 ## Main results
 
@@ -43,6 +48,10 @@ infinite past and is not stated here.
   [CoverThomas2006] Lemma 16.8.3, (16.197): for a random block `Yₙ` with countably many values and a
   sub-probability `qₙ` on them, almost surely `(1/n) log (qₙ(Yₙ) / P(Yₙ = y)|_{y = Yₙ}) ≤ ε` for all
   large `n`, for every `ε > 0`.
+* `Cslib.Probability.ae_eventually_log_div_condLExp_le`: the second half, (16.198): almost surely
+  `(1/n) log (P(Yₙ = y) / P(Yₙ = y | m)|_{y = Yₙ}) ≤ ε` for all large `n`, for every `ε > 0`.
+* `Cslib.ForMathlib.MeasureTheory.lintegral_mul_condLExp`: `∫⁻ g X = ∫⁻ g P⁻[X|m]` for
+  `m`-measurable `g`.
 
 ## References
 
@@ -54,6 +63,34 @@ public section
 
 open MeasureTheory Filter Topology
 open scoped ENNReal
+
+namespace Cslib.ForMathlib.MeasureTheory
+
+variable {Ω : Type*} {m mΩ : MeasurableSpace Ω}
+
+/-- **Pulling out a known factor** from a conditional Lebesgue expectation, in integrated form: for
+`m`-measurable `g`, `∫⁻ g X = ∫⁻ g P⁻[X|m]`. Mathlib lists the pull-out property of `condLExp` as a
+to-do. -/
+theorem lintegral_mul_condLExp (hm : m ≤ mΩ) (P : Measure[mΩ] Ω) [SigmaFinite (P.trim hm)]
+    {X g : Ω → ℝ≥0∞} (hX : AEMeasurable X P) (hg : Measurable[m] g) :
+    ∫⁻ ω, g ω * X ω ∂P = ∫⁻ ω, g ω * condLExp m P X ω ∂P := by
+  have key : (P.withDensity X).trim hm = (P.withDensity (condLExp m P X)).trim hm := by
+    refine @Measure.ext Ω m _ _ fun s hs => ?_
+    rw [trim_measurableSet_eq hm hs, trim_measurableSet_eq hm hs, withDensity_apply _ (hm s hs),
+      withDensity_apply _ (hm s hs), setLIntegral_condLExp hm P X hs]
+  have hg' : Measurable g := hg.mono hm le_rfl
+  calc ∫⁻ ω, g ω * X ω ∂P = ∫⁻ ω, g ω ∂(P.withDensity X) := by
+        rw [lintegral_withDensity_eq_lintegral_mul₀ hX hg'.aemeasurable]
+        simp only [Pi.mul_apply, mul_comm]
+    _ = ∫⁻ ω, g ω ∂((P.withDensity X).trim hm) := (lintegral_trim hm hg).symm
+    _ = ∫⁻ ω, g ω ∂((P.withDensity (condLExp m P X)).trim hm) := by rw [key]
+    _ = ∫⁻ ω, g ω ∂(P.withDensity (condLExp m P X)) := lintegral_trim hm hg
+    _ = ∫⁻ ω, g ω * condLExp m P X ω ∂P := by
+        rw [lintegral_withDensity_eq_lintegral_mul₀
+          (measurable_condLExp' m P X).aemeasurable hg'.aemeasurable]
+        simp only [Pi.mul_apply, mul_comm]
+
+end Cslib.ForMathlib.MeasureTheory
 
 namespace Cslib.Probability
 
@@ -148,5 +185,65 @@ theorem ae_eventually_log_div_le [IsFiniteMeasure P] {β : ℕ → Type*}
     (fun n => ((measurable_of_countable (g n)).comp (hY n)).aemeasurable) h1] with ω hω ε hε
   refine (hω ε hε).mono fun n hn => ?_
   simpa only [Function.comp_apply, g, ENNReal.toReal_div, measureReal_def] using hn
+
+end Cslib.Probability
+
+namespace Cslib.Probability
+
+variable {Ω : Type*} {m mΩ : MeasurableSpace Ω} {P : Measure[mΩ] Ω}
+
+/-- **The sandwich lemma, second half** ([CoverThomas2006], Lemma 16.8.3, (16.198), p. 648): let
+`m` be a sub-σ-algebra (in the source, the infinite past `X₋₁, X₋₂, …`) and `Yₙ` a random block
+with countably many values. Then almost surely
+`(1/n) log (P(Yₙ = y) / P(Yₙ = y | m)|_{y = Yₙ}) ≤ ε` for all large `n`, for every `ε > 0`. The
+conditional probability `P(Yₙ = y | m)` is the conditional Lebesgue expectation of the indicator of
+`{Yₙ = y}`, a version chosen separately for each of the countably many `y`. The proof is the
+source's (16.203)–(16.206): conditioning on `m` shows that the likelihood ratio has mean at most
+`1`, and the rest is (16.207)–(16.211). Real division and `Real.log` give `0` where the conditional
+probability is `0` or `∞`; on `{Yₙ = y}` both happen only on a null set. -/
+theorem ae_eventually_log_div_condLExp_le [IsProbabilityMeasure P] (hm : m ≤ mΩ)
+    {β : ℕ → Type*} [∀ n, MeasurableSpace (β n)]
+    [∀ n, MeasurableSingletonClass (β n)] [∀ n, Countable (β n)]
+    {Y : (n : ℕ) → Ω → β n} (hY : ∀ n, Measurable[mΩ] (Y n)) :
+    ∀ᵐ ω ∂P, ∀ ε > 0, ∀ᶠ n : ℕ in atTop,
+      (n : ℝ)⁻¹ * Real.log (P.real (Y n ⁻¹' {Y n ω}) /
+        (condLExp m P ((Y n ⁻¹' {Y n ω}).indicator 1) ω).toReal) ≤ ε := by
+  set c : (n : ℕ) → β n → Ω → ℝ≥0∞ := fun n y => condLExp m P ((Y n ⁻¹' {y}).indicator 1)
+  set g : (n : ℕ) → β n → Ω → ℝ≥0∞ := fun n y ω => P (Y n ⁻¹' {y}) / c n y ω
+  have hfib : ∀ n (y : β n), MeasurableSet[mΩ] (Y n ⁻¹' {y}) := fun n y =>
+    hY n (measurableSet_singleton y)
+  have hgm : ∀ n y, Measurable[m] (g n y) := fun n y =>
+    (measurable_condLExp m P _).const_div _
+  -- the ratio, written as a sum over the countably many values
+  have hZ : ∀ n ω, g n (Y n ω) ω = ∑' y, (Y n ⁻¹' {y}).indicator 1 ω * g n y ω := fun n ω => by
+    rw [tsum_eq_single (Y n ω) fun y hy => by
+      simp [Set.indicator_of_notMem (show ω ∉ Y n ⁻¹' {y} from fun h => hy h.symm)]]
+    simp
+  -- (16.203)–(16.206): the ratio has mean at most `1`
+  have h1 : ∀ n, ∫⁻ ω, g n (Y n ω) ω ∂P ≤ 1 := fun n => by
+    simp_rw [hZ n]
+    rw [lintegral_tsum (f := fun y ω => (Y n ⁻¹' {y}).indicator 1 ω * g n y ω) fun y =>
+      ((measurable_one.indicator (hfib n y)).mul ((hgm n y).mono hm le_rfl)).aemeasurable]
+    calc ∑' y, ∫⁻ ω, (Y n ⁻¹' {y}).indicator 1 ω * g n y ω ∂P
+        = ∑' y, ∫⁻ ω, g n y ω * c n y ω ∂P := by
+          refine tsum_congr fun y => ?_
+          simp_rw [mul_comm ((Y n ⁻¹' {y}).indicator 1 _)]
+          exact Cslib.ForMathlib.MeasureTheory.lintegral_mul_condLExp hm P
+            (measurable_one.indicator (hfib n y)).aemeasurable (hgm n y)
+      _ ≤ ∑' y, ∫⁻ _, P (Y n ⁻¹' {y}) ∂P := by
+          refine tsum_le_tsum fun y => lintegral_mono fun ω => ?_
+          rw [mul_comm]
+          exact ENNReal.mul_div_le
+      _ = ∑' y, P (Y n ⁻¹' {y}) := by simp
+      _ ≤ P (⋃ y, Y n ⁻¹' {y}) := tsum_meas_le_meas_iUnion_of_disjoint P (hfib n)
+          fun i j hij => Set.disjoint_left.2 fun ω hi hj => hij (hi.symm.trans hj)
+      _ ≤ 1 := prob_le_one
+  have hmeas : ∀ n, AEMeasurable (fun ω => g n (Y n ω) ω) P := fun n => by
+    rw [show (fun ω => g n (Y n ω) ω) = _ from funext (hZ n)]
+    exact (Measurable.tsum fun y =>
+      (measurable_one.indicator (hfib n y)).mul ((hgm n y).mono hm le_rfl)).aemeasurable
+  filter_upwards [ae_eventually_log_le_of_lintegral_le_one hmeas h1] with ω hω ε hε
+  refine (hω ε hε).mono fun n hn => ?_
+  simpa only [g, c, ENNReal.toReal_div, measureReal_def] using hn
 
 end Cslib.Probability
