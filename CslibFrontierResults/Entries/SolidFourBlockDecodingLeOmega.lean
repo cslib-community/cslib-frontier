@@ -21,7 +21,7 @@ register_result "four-block-codes-deletion-decodable-le-omega" where
     { paper := JurgensenKonstantinidis1997,
       theorem := "Theorem 12.1 (decodability part, η = ≤ω) and Example 12.1; Definitions 4.1(b) \
         and 4.4",
-      locator := "Section 12, pp. 597–598; Section 4, pp. 531 and 538; Section 2, p. 516" }
+      locator := "Section 12, pp. 597–598; Section 4, pp. 531 and 538; Section 2, pp. 516 and 519" }
   ]
   theorems := [
     Cslib.Language.Channel.isCorrectingLeOmega_and_isRightDecodableLeOmega_deletion_fourBlockCode,

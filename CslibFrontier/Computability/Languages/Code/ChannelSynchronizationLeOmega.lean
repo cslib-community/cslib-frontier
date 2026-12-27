@@ -347,7 +347,7 @@ theorem IsUniformlySynchronousLeOmega.isUniformlySynchronous [Inhabited α]
     exact ⟨z₁, z, h₁, fin_mem_finMessages_of_mem_union (by simpa using h₂),
       fin_mem_finMessages_of_mem_union (by simpa using h₃), isAdmissibleForTail_fin_iff.mp hA⟩
 
-/-- A sanity check of Definition 4.2 for `η = ≤ω`: for the noiseless channel, uniform
+/-- Original: a sanity check of Definition 4.2 for `η = ≤ω`: for the noiseless channel, uniform
 `(γ, ≤ω)`-synchronization with delay `n` implies the usual uniform synchronization with delay `n`
 (`Language.IsUniformlySynchronous`). -/
 theorem isUniformlySynchronous_of_isUniformlySynchronousLeOmega_noiseless [Inhabited α]
