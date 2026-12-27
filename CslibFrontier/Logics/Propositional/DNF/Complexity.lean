@@ -65,11 +65,8 @@ theorem width_le_iff {φ : DNF V} {w : ℕ} :
     change max t.length (width φ) ≤ w ↔ _
     simp [max_le_iff, ih]
 
-private theorem width_clean_le [DecidableEq V] (φ : DNF V) : width φ.clean ≤ width φ := by
-  refine width_le_iff.mpr fun t ht => ?_
-  obtain ⟨s, hs, rfl⟩ := List.mem_map.mp ht
-  exact (List.dedup_sublist s).length_le.trans
-    (width_le_iff.mp le_rfl s (List.mem_filter.mp hs).1)
+private theorem width_clean_le [DecidableEq V] (φ : DNF V) : width φ.clean ≤ width φ :=
+  width_le_iff.mpr (length_le_of_mem_clean (width_le_iff.mp le_rfl))
 
 /-- **Exercise 4.1** [O'Donnell][ODonnell2014]. A single DNF meets both bounds,
 with no repeated variable or conflicting signs in any term. -/

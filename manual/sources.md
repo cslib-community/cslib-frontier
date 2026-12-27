@@ -10461,7 +10461,8 @@ Theorems 6.42 and 6.43 are not formalized.
 The Derandomized BLR Test, p. 159, and Theorem 6.44, p. 159 (proof to p. 160), with Remark 6.45, p. 159: [DerandomizedBLR](../CslibFrontier/Foundations/BooleanAnalysis/DerandomizedBLR.lean) defines the acceptance probability `derandomizedBLRAcceptance` for `y` drawn from a distribution, states the theorem for every `θ` with `|θ| ≤ |2 acc − 1|`, which covers the book's exact acceptance `1/2 + θ/2` of either sign and acceptance at least `1/2 + θ/2` for `θ ≥ 0`, and also in a spectral form for `θ = 2 acc − 1`; the bound `δ + ε / (2 (1 − 2δ))` for Remark 6.45's "nearly `δ`-close provided `ε ≪ δ`" is not in the book.
 §4.1, pp. 93–94, Definitions 4.1, 4.3 and 4.4, Proposition 4.5, and §4.6, p. 107, Exercises 4.1–4.3.
 [DNF/Complexity](../CslibFrontier/Logics/Propositional/DNF/Complexity.lean) measures size by list length and width by the maximum term length, zero for the empty list.
-Each minimum is attained with distinct variables within every term. Removing contradictions and repeated literals preserves evaluation and cannot increase either cost.
+Each minimum is attained with distinct variables within every term.
+Removing contradictions and repeated literals preserves evaluation and cannot increase either cost.
 Reinterpreting the same clauses as terms computes the Boolean dual, giving a DNF of size at most `2^n` and width at most `n` from the dual function's truth table.
 [DecisionTree/NormalFormSize](../CslibFrontier/Computability/DecisionTree/NormalFormSize.lean) bounds the combined count of DNF terms and CNF clauses by the leaf count of Definition 3.14 (p. 74).
 [DecisionTree/NormalForm](../CslibFrontier/Computability/DecisionTree/NormalForm.lean) gives correctness and the depth bound on both widths.
