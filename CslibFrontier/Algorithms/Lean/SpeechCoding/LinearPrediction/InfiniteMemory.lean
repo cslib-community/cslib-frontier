@@ -187,6 +187,23 @@ private theorem eq_zero_of_aeval_shift (B : ℂ[X]) (hB : ∀ w : ℂ, ‖w‖ �
 
 end Recurrence
 
+/-- The distance from the output of a filter with constant coefficient one to the innovation. -/
+theorem norm_filter_sub_innovation_sq {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {x : ℤ → E} {P : ℝ[X]} (h0 : P.coeff 0 = 1) (n : ℤ)
+    [(past ℝ x n).HasOrthogonalProjection] :
+    ‖filter x n P - innovation ℝ x n‖ ^ 2 = ‖filter x n P‖ ^ 2 - ‖innovation ℝ x n‖ ^ 2 := by
+  have h1 : filter x n P - innovation ℝ x n ∈ past ℝ x n := by
+    have h2 : x n - filter x n P ∈ past ℝ x n := by
+      rw [filter_eq_sum_range x n P.natDegree.lt_succ_self, Finset.sum_range_succ', h0, one_smul,
+        Nat.cast_zero, sub_zero, sub_add_cancel_right]
+      exact neg_mem (sum_mem fun k _ => Submodule.smul_mem _ _ (mem_past ℝ (by lia)))
+    simpa using sub_mem (sub_innovation_mem_past ℝ x n) h2
+  have h2 : ⟪filter x n P - innovation ℝ x n, innovation ℝ x n⟫_ℝ = 0 :=
+    inner_innovation_right h1
+  have h3 := norm_add_sq_real (filter x n P - innovation ℝ x n) (innovation ℝ x n)
+  rw [sub_add_cancel, h2] at h3
+  linarith
+
 namespace HasAutocorrelation
 
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] {x : ℤ → E} {r : ℤ → ℝ}

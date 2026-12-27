@@ -271,6 +271,16 @@ theorem hasAutocorrelation_shifts (s : ℤ →₀ ℝ) :
   rw [shifts_apply, shifts_apply, Equiv.coe_addRight, RCLike.inner_apply, conj_trivial,
     show t + j + (i - j) = t + i by ring, mul_comm]
 
+/-- The shifts of a single sample are white noise. -/
+theorem hasAutocorrelation_shifts_single (a : ℝ) :
+    HasAutocorrelation (shifts (Finsupp.single 0 a)) (Pi.single 0 (a ^ 2)) := by
+  intro i j
+  rw [lp.inner_eq_tsum, tsum_eq_single (-i) fun t ht => by
+    simp [shifts_apply, show (0 : ℤ) ≠ t + i by lia]]
+  rcases eq_or_ne i j with rfl | hij
+  · simp [shifts_apply, sq]
+  · simp [shifts_apply, show (0 : ℤ) ≠ -i + j by lia, Pi.single_eq_of_ne (show i - j ≠ 0 by lia)]
+
 /-- The squared error of the filter `A` is the sum of its squared outputs at all times. -/
 theorem norm_filter_shifts_sq (s : ℤ →₀ ℝ) (A : ℝ[X]) :
     ‖filter (shifts s) 0 A‖ ^ 2 = ∑' t : ℤ, filter s t A ^ 2 := by
