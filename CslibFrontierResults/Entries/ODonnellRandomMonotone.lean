@@ -30,12 +30,13 @@ register_result "odonnell-random-monotone-dnf" where
     Cslib.Logic.PL.DNF.RandomMonotone.card_pattern,
     Cslib.Logic.PL.DNF.RandomMonotone.conditional_sensitivity_ge
   ]
-  scope := "Choose each variable independently with replacement. On a fixed central input, \
-    the formula is false with probability at least 10⁻⁹. Given a false output the rows are \
-    independent, and each has a single false occurrence with probability at least \
-    w/(324 · 2^w). Given the pattern of these rows, their distinguished indices are \
-    independent uniform false coordinates. For n = w², w ≥ 2592 · 10^10 and 2^w rows, \
-    conditional sensitivity is at least w/1296 with probability at least 1 − 10⁻¹⁰."
+  scope := "For n = w² with w ≥ 8, sample 2^w rows of w indices independently with replacement. \
+    Fix an input with absolute normalized sign sum at most two. The formula is false with \
+    probability at least 10⁻⁹. Given a false output the rows are independent, and each has \
+    one false occurrence with probability at least w/(324 · 2^w). Given the pattern of these \
+    rows, their distinguished indices are independent uniform false coordinates. For \
+    w ≥ 2592 · 10^10, conditional sensitivity is at least w/1296 with probability at \
+    least 1 − 10⁻¹⁰."
 
 register_result "odonnell-monotone-sensitivity-comparison" where
   title := "Widespread sensitivity of a monotone function compared with majority"
