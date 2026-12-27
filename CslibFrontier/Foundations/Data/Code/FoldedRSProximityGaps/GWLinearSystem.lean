@@ -229,10 +229,7 @@ theorem gw_linear_system_of_agree {F K : Type*} [Field F] [Field K] {ℓ p Δ r 
     let xpt (α : P.D) (k : ℕ) : K := φ (MvPolynomial.C (P.γ ^ k * (α : F)))
     have hcard_le := Polynomial.card_le_natDegree_of_injOn_eval_eq_zero hne
       (s := S ×ˢ (univ : Finset (Fin (P.s - r + 1))))
-      (Set.injOn_of_injective fun (q1 q2 : P.D × Fin (P.s - r + 1)) heq =>
-        let ⟨h1, h2⟩ := Prod.mk.inj <| P.horb (a₁ := (q1.1, ⟨q1.2.val, by omega⟩))
-          (a₂ := (q2.1, ⟨q2.2.val, by omega⟩)) (hφC heq)
-        Prod.ext h1 (Fin.ext (congrArg (fun x : Fin P.s => (x : ℕ)) h2)))
+      (fun _ _ _ _ heq => P.orbit_window_injective (by omega) (hφC heq))
       fun ⟨α, τ⟩ hmem => by
         change Ppoly.eval (xpt α τ) = 0
         rw [← map_zero φ, ← hid α τ]
