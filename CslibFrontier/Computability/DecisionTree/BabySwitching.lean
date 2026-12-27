@@ -136,14 +136,8 @@ theorem rpProb_nonconstant_le (hw : ∀ t ∈ F, t.length ≤ w) (hp : 0 ≤ p) 
     exact (div_le_iff₀ (by linarith : 0 < 1 - p)).mpr (by nlinarith)
   by_cases hw0 : w = 0
   · subst w
-    have hc (ρ : PartialAssignment (Fin n)) : F.queried ρ = [] := by
-      unfold queried
-      cases ht : F.firstTerm ρ with
-      | none => rfl
-      | some t =>
-        have hnil := List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero
-          (hw t (List.mem_of_find?_eq_some ht)))
-        simp [hnil, Term.freeVars]
+    have hc (ρ : PartialAssignment (Fin n)) : F.queried ρ = [] :=
+      List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero (length_queried_le hw ρ))
     simp [eval_fill_of_queried_eq_nil (hc _), rpProb]
   refine (rpProb_mono hp hp' (subset_univ _)).trans ?_
   rw [rpProb, sum_rpWeight]
