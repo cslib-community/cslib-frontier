@@ -16,12 +16,13 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.H
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Equiv
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.Growth
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.PolyTime
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.PPT
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.IdleElim
 import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.Growth
-import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.PolyTime
+import CslibFrontier.Crypto.Protocols.UC.Constructions.StringOT.SimWord.PPT
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.SuppCases
@@ -155,7 +156,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.BitString Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
 open Cslib.ForMathlib.List (upsertAssoc)
-open HCom HComWordInternal StringOTSimWord.Internal
+open HCom StringOTSimWord.Internal
 open scoped NNReal
 
 /-! ### 1. Ports, composed protocol, simulator, and profiles -/
@@ -231,26 +232,6 @@ private theorem computable_hComOTLen {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) :
     ComputableInPolyTime (hComOTLen cap) encUnary encUnary := by
   realize_ppt [hComOTLen]
-
-private theorem isCostBounded_sample_bind_of_support {Query : Type} {spec : Query → Type}
-    {α β : Type} {cost : Query → ℕ} {s : ProbComp α} {next : α → ProbOracleComp spec β} {n : ℕ}
-    (hnext : ∀ a ∈ s.eval.support,
-      OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (next a) n) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-      (ProbOracleComp.sample s >>= next) n := by
-  induction s using OracleComp.induction with
-  | pure a =>
-    simpa only [ProbOracleComp.sample_pure, pure_bind] using
-      hnext a (by simp [ProbComp.eval_pure])
-  | query_bind q k ih =>
-    change OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost)
-      (ProbOracleComp.sample (ProbComp.unifFin q >>= k) >>= next) n
-    rw [ProbOracleComp.sample_bind, bind_assoc]
-    refine (ProbOracleComp.isCostBounded_sample cost (ProbComp.unifFin q)).bind_zero_left fun r =>
-      ih r fun a ha => hnext a ?_
-    change a ∈ (ProbComp.unifFin q >>= k).eval.support
-    rw [ProbComp.eval_bind, PMF.mem_support_bind_iff]
-    exact ⟨r, by simp [ProbComp.eval_unifFin], ha⟩
 
 private noncomputable abbrev strOTReqCost :
     ℕ ⊕ DynSessionCall ℕ 2 (OTInput (List Bool)) → ℕ :=
@@ -354,7 +335,9 @@ private theorem isCostBounded_hComHybrid0Word (cap : ℕ → ℕ) (κ : ℕ) (C 
       split_ifs
       · exact .pure _ _
       · refine ProbOracleComp.isCostBounded_sample_bind fun r =>
-          isCostBounded_sample_bind_of_support fun m0s hm0s => ?_
+          ((ProbOracleComp.isCostBounded_sample _ _).bind_on_support
+            fun m0s hm0s => ?_).mono (Nat.zero_add _).le
+        rw [ProbOracleComp.support_sample] at hm0s
         have hmem := (ProbComp.mem_support_replicate_iff N (uniformBits (cap κ + κ)) m0s).mp hm0s
         have hlen : ∀ m ∈ m0s, m.length = L := fun m hm => by
           have hu := hmem.2 m hm
@@ -414,64 +397,6 @@ section SimPPT
 
 private abbrev hComSimRate (cap : ℕ → ℕ) (p : PPTParam 2) : ℕ :=
   368 * (p.secParam + 1) * (cap p.secParam + p.secParam + 1) + 128
-
-private noncomputable def mkHComSimCert {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encUnary) :
-    PPTCertificate (hComSim0Word cap)
-      (WordInterface.net hComIdealNetPort) (WordInterface.net hComRealNetPort) :=
-  let g (p : PPTParam 2) (w : List Bool) : ℕ :=
-    16 * (hComRealNetPort.query (hComRealNetPort.queryDecoder.decode w)).length + hComSimRate cap p
-  have hg : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => g x.1 x.2)
-      (encProd (encPPTParam 2) encBits) encUnary := by
-    have _ := hComRealNetPort.queryDecoder.computableInPolyTime.encoding_comp
-    realize_ppt [g, hComSimRate]
-  { codec := fun _ _ => WordCodec.ofDecoder hComSimWordStateDecoder
-    init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits)
-      (encHComSimWordState {})).isPPTOn.congr fun _ => by
-        simp only [hComSim0Word, map_pure]
-        rfl
-    handle := isOraclePPTOn_hComSim0Word_wordHandle hcap
-    normalize := WordCodec.computable_normalize_ofDecoder hComSimWordStateDecoder
-    growth := g
-    growth_poly := hg.polyBounded
-    preserve := fun p req s _ hr => by
-      unfold wordHandle at hr
-      rw [WordCodec.decode_enc] at hr
-      obtain ⟨⟨r, s'⟩, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-      have hle := (length_hComSim0Word_handle_le cap p.secParam p.replyBound p.corrupted
-        (hComRealNetPort.queryDecoder.decode req.2) s hy).2
-      change (encHComSimWordState s').length ≤ (encHComSimWordState s).length + g p req.2
-      dsimp only [g, hComSimRate]
-      simp only [Nat.add_assoc] at hle ⊢
-      exact hle }
-
-private noncomputable def mkStringOTSimCert {len : ℕ → ℕ}
-    (hlen : ComputableInPolyTime len encUnary encUnary) :
-    PPTCertificate (stringOTSimWord len)
-      (WordInterface.net (WordPort.sum fotFixedLenPartyPort fotBoolBackPort))
-      (WordInterface.net (WordPort.sum fotFixedLenPartyPort stringOTRealNetPort)) :=
-  let g (p : PPTParam 2) (w : List Bool) : ℕ :=
-    simStepGrowth len p.secParam
-      (stringOTRoutedNetPort.query (stringOTRoutedNetPort.queryDecoder.decode w)).length
-  have hg : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => g x.1 x.2)
-      (encProd (encPPTParam 2) encBits) encUnary := by
-    have _ := stringOTRoutedNetPort.queryDecoder.computableInPolyTime.encoding_comp
-    realize_ppt [g, simStepGrowth, stringOTCount, stringOTHashInput]
-  { codec := fun _ _ => WordCodec.ofDecoder stringOTSimWordStateDecoder
-    init := (ComputableInPolyTime.const (encIn := encPPTParam 2) (encOut := encBits)
-      (encStringOTSimWordState {})).isPPTOn.congr fun _ => by
-        simp only [stringOTSimWord, map_pure]
-        rfl
-    handle := isOraclePPTOn_stringOTSimWord_wordHandle hlen
-    normalize := WordCodec.computable_normalize_ofDecoder stringOTSimWordStateDecoder
-    growth := g
-    growth_poly := hg.polyBounded
-    preserve := fun p req s _ hr => by
-      unfold wordHandle at hr
-      rw [WordCodec.decode_enc] at hr
-      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hr
-      exact (bounds_simHandleWord len p.secParam p.corrupted _ s y
-        (ProbOracleComp.support_lowerWith_subset _ _ _ hy)).2 }
 
 private theorem support_liftDynSubNet_subset {α : Type} (sid : ℕ)
     (prog : ProbOracleComp StringOT.IdealNetSpec α) :
@@ -578,7 +503,11 @@ private noncomputable def mkDynStringOTSimCert {len : ℕ → ℕ}
       (dynHybridSimWord (SID := ℕ) (In := HComInput) (Out := HComOutput)
         (NetQ := HComNetQ) (NetR := HComNetR) (stringOTSimWord len))
       (WordInterface.net hComRealNetPort) (WordInterface.net hComBitOTRoutedNetPort) :=
-  let base := (mkStringOTSimCert hlen).dynHybridSimWord Decoder.nat hcomPartyPort hComNetPort
+  let cert0 : PPTCertificate (stringOTSimWord len)
+      (WordInterface.net (WordPort.sum fotFixedLenPartyPort fotBoolBackPort))
+      (WordInterface.net (WordPort.sum fotFixedLenPartyPort stringOTRealNetPort)) :=
+    stringOTSimWordCert hlen
+  let base := cert0.dynHybridSimWord Decoder.nat hcomPartyPort hComNetPort
   have hg : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => dynSimGrowth len x.1 x.2)
       (encProd (encPPTParam 2) encBits) encUnary := by
     have _ := hComBitOTRoutedNetPort.queryDecoder.computableInPolyTime.encoding_comp
@@ -593,6 +522,8 @@ private noncomputable def mkDynStringOTSimCert {len : ℕ → ℕ}
       have hy' := ProbOracleComp.support_lowerWith_subset _ _ _ hy
       dsimp only [base]
       rw [PPTCertificate.dynHybridSimWord_codec]
+      dsimp only [cert0]
+      rw [stringOTSimWordCert_codec]
       exact preserve_dynStringOTSim len p
         (hComBitOTRoutedNetPort.queryDecoder.decode req.2) tbl hy' }
 
@@ -675,7 +606,7 @@ private theorem exists_hComBitOTSimWord_cert {cap : ℕ → ℕ}
     ∃ cert : PPTCertificate (hComBitOTSimWord cap)
         (WordInterface.net hComIdealNetPort) (WordInterface.net hComBitOTRoutedNetPort),
       cert.codec = (mkDynStringOTSimCert (computable_hComOTLen hcap)).codec.comp
-        (mkHComSimCert hcap).codec := by
+        (hComSim0WordCertificate hcap).codec := by
   have hlen := computable_hComOTLen hcap
   have hbudget : ComputableInPolyTime
       (fun x : PPTParam 2 × List Bool => dynSimBudget (hComOTLen cap) x.1 x.2)
@@ -685,7 +616,7 @@ private theorem exists_hComBitOTSimWord_cert {cap : ℕ → ℕ}
   have hK : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => hComSimRate cap x.1)
       (encProd (encPPTParam 2) encBits) encUnary := by
     realize_ppt [hComSimRate]
-  refine (mkDynStringOTSimCert hlen).exists_comp_of_steady_budget (mkHComSimCert hcap)
+  refine (mkDynStringOTSimCert hlen).exists_comp_of_steady_budget (hComSim0WordCertificate hcap)
     (fun _ _ _ => le_rfl) (dynSimBudget (hComOTLen cap)) (fun p _ => hComSimRate cap p)
     hbudget hK (fun p req tbl => isCostBounded_dynStringOTSim (hComOTLen cap) p req.2 tbl)
     fun p _ q s y _ hy => ?_
@@ -693,6 +624,7 @@ private theorem exists_hComBitOTSimWord_cert {cap : ℕ → ℕ}
   have h16 : 16 * (hComRealNetPort.query q).length ≤
       hComSimRate cap p * (hComRealNetPort.query q).length :=
     Nat.mul_le_mul_right _ ((by decide : 16 ≤ 128).trans (Nat.le_add_left 128 _))
+  simp only [hComSim0WordCertificate_codec]
   refine ⟨hstep.1, ?_⟩
   have h2 : (encHComSimWordState y.2).length ≤
       (encHComSimWordState s).length +
@@ -836,8 +768,9 @@ theorem isPPT_compSim_hComBitOTSimWord {cap : ℕ → ℕ}
       ((certS.codec p.secParam p.corrupted).enc (tbl, sH)).length := by
     rw [hcodec]
     change (encHComSimWordState sH).length ≤
-      (encProd _ encHComSimWordState (tbl, sH)).length
-    rw [length_encProd]
+      (encProd _ ((hComSim0WordCertificate hcap).codec p.secParam p.corrupted).enc
+        (tbl, sH)).length
+    rw [hComSim0WordCertificate_codec, length_encProd]
     dsimp only
     exact Nat.le_add_left _ _
   exact hrep.trans (Nat.add_le_add_right hsH _)
