@@ -410,7 +410,10 @@ register_result "singular-autocorrelation" where
     authoring fleet, not human review), in a context separate from the code review, checked all \
     registered statements, the definitions and the entry at commit 21aa7a2594 (before a rebase) \
     against the page images of Section 4.8 and Problem 4.7. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23170#issuecomment-8114824039"
+    https://github.com/cslib-community/cslib-frontier/pull/23170#issuecomment-8114824039. The \
+    same agent then checked the weaker hypothesis of the statement for Problem 4.7 and the \
+    changed scope sentences at commit 2d708fcb2b. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23170#issuecomment-8115875899"
   scope := "Wide-sense stationary real sequences in a real inner product space. The \
     autocorrelation matrix of order m is nonsingular exactly if no memory less than m gives a \
     perfect prediction, so all orders after a singular matrix are singular. If d is the least \
