@@ -12,7 +12,6 @@ public import Mathlib.Analysis.Complex.Basic
 public import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringSequence
 import Mathlib.Analysis.Complex.Polynomial.Basic
-import Mathlib.Analysis.InnerProductSpace.Projection.Submodule
 
 /-!
 # Linear prediction from the infinite past
@@ -36,7 +35,6 @@ square of the innovation.
 * `Cslib.LinearPrediction.HasAutocorrelation.innovation`: the innovation is white noise.
 * `Cslib.LinearPrediction.HasAutocorrelation.tendsto_error_levinson`: the errors of the
   Levinson-Durbin recursion converge to the infinite memory error.
-* `Cslib.LinearPrediction.HasAutocorrelation.notMem_past_iff`: purely nondeterministic sequences.
 * `Cslib.LinearPrediction.HasAutocorrelation.filter_eq_innovation`: a minimum delay filter with a
   white output gives the innovation.
 * `Cslib.LinearPrediction.HasAutocorrelation.add_eq_innovation_iff`: the Wiener-Hopf equations.
@@ -53,13 +51,6 @@ open Filter Polynomial Set Submodule
 open scoped InnerProductSpace Topology
 
 namespace Cslib.LinearPrediction
-
-/-- The projection onto a subspace is the point of the subspace with the least distance. -/
-private theorem norm_sub_starProjection_le {𝕜 E : Type*} [RCLike 𝕜] [NormedAddCommGroup E]
-    [InnerProductSpace 𝕜 E] {W : Submodule 𝕜 E} [W.HasOrthogonalProjection] (v : E) {w : E}
-    (hw : w ∈ W) : ‖v - W.starProjection v‖ ≤ ‖v - w‖ := by
-  rw [starProjection_minimal]
-  exact ciInf_le ⟨0, by rintro _ ⟨_, rfl⟩; exact norm_nonneg _⟩ (⟨w, hw⟩ : W)
 
 section Innovation
 
@@ -118,8 +109,9 @@ variable {𝕜 x} in
 /-- **The best prediction from the infinite past**: no prediction from the past has a smaller
 error. -/
 theorem norm_innovation_le {n : ι} [(past 𝕜 x n).HasOrthogonalProjection] {y : E}
-    (hy : y ∈ past 𝕜 x n) : ‖innovation 𝕜 x n‖ ≤ ‖x n - y‖ :=
-  norm_sub_starProjection_le _ hy
+    (hy : y ∈ past 𝕜 x n) : ‖innovation 𝕜 x n‖ ≤ ‖x n - y‖ := by
+  rw [innovation, starProjection_minimal]
+  exact ciInf_le ⟨0, by rintro _ ⟨_, rfl⟩; exact norm_nonneg _⟩ (⟨y, hy⟩ : past 𝕜 x n)
 
 /-- The error is zero exactly if the value is determined by the past. -/
 theorem innovation_eq_zero_iff (n : ι) [(past 𝕜 x n).HasOrthogonalProjection] :
@@ -260,28 +252,6 @@ theorem norm_innovation_sq_le (h : HasAutocorrelation x r) (n : ℤ)
     [(past ℝ x n).HasOrthogonalProjection] (m : ℕ) :
     ‖innovation ℝ x n‖ ^ 2 ≤ (levinson r m).error :=
   h.antitone_error_levinson.le_of_tendsto (h.tendsto_error_levinson n) m
-
-/-- **Purely nondeterministic sequences**: the value at the time `n` is not determined by the past
-exactly if the finite memory errors have a positive lower bound. A deterministic component is
-allowed, unlike in other uses of the name. -/
-theorem notMem_past_iff (h : HasAutocorrelation x r) (n : ℤ) :
-    x n ∉ past ℝ x n ↔ ∃ c > 0, ∀ m, c ≤ (levinson r m).error := by
-  refine ⟨fun h0 => ?_, fun ⟨c, h0, hc⟩ hx => ?_⟩
-  · by_contra! hc
-    refine h0 (Metric.mem_closure_iff.2 fun ε hε => ?_)
-    obtain ⟨m, hm⟩ := hc (ε ^ 2) (by positivity)
-    have hw : window x n m ≤ span ℝ (x '' Iio n) := span_mono (image_mono Ico_subset_Iio_self)
-    refine ⟨(window x n m).starProjection (x n), hw (starProjection_apply_mem _ _), ?_⟩
-    rw [dist_eq_norm, ← h.filter_levinson_eq]
-    exact lt_of_pow_lt_pow_left₀ 2 hε.le (by rwa [(h.levinson_spec m).1])
-  · rw [← closure_iSup_window] at hx
-    obtain ⟨y, hy, hxy⟩ := Metric.mem_closure_iff.1 hx (√c) (Real.sqrt_pos.2 h0)
-    obtain ⟨m, hm⟩ := (mem_iSup_of_directed _ (window_mono n).directed_le).1 hy
-    have h1 : √c ≤ ‖filter x n (levinson r m).poly‖ :=
-      Real.sqrt_le_iff.2 ⟨norm_nonneg _, by rw [(h.levinson_spec m).1]; exact hc m⟩
-    rw [h.filter_levinson_eq] at h1
-    rw [dist_eq_norm] at hxy
-    exact (h1.trans (norm_sub_starProjection_le _ hm)).not_gt hxy
 
 /-- **The innovation of a stationary sequence is white noise.** -/
 theorem innovation [∀ n, (past ℝ x n).HasOrthogonalProjection] (h : HasAutocorrelation x r) :
