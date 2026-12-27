@@ -73,7 +73,7 @@ private theorem rpProb_not_falsifiedBy_le (t : Term (Fin n)) {p : ℝ}
   refine mem_filter.mpr ⟨mem_univ _, fun i hi he => (mem_filter.mp hρ).2 ⟨(i, x i), ?_, he⟩⟩
   obtain ⟨⟨j, b⟩, hb, rfl⟩ := List.mem_map.mp (List.mem_toFinset.mp hi)
   by_cases h : (j, true) ∈ t
-  · simpa [x, h] using h
+  · simp [x, h]
   · cases b
     · simpa [x, h] using hb
     · contradiction
