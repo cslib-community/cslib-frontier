@@ -10477,7 +10477,7 @@ Width one gives a one-bit function, for which the exact balance and factor-two c
 Separately, [KKL](../CslibFrontier/Foundations/BooleanAnalysis/KahnKalaiLinial.lean) and [equality of influences under transitive symmetry](../CslibFrontier/Foundations/BooleanAnalysis/TransitiveSymmetric.lean) give total influence at least `Var[f] ln(n)/4` on every nonempty cube of dimension `n`.
 §4.2, pp. 96–97, Definition 4.11 and Propositions 4.12–4.13.
 [TribesAsymptotics](../CslibFrontier/Foundations/BooleanAnalysis/TribesAsymptotics.lean) takes the maximal tribe count `s = tribesSize w` from [Tribes](../CslibFrontier/Foundations/BooleanAnalysis/Tribes.lean) and writes the input length as `n = s w`.
-For positive widths, the deficit of `s` from `(ln 2) 2^w` lies between `1/8` and `2`, so the deficit of the length from `(ln 2) w 2^w` lies between `w/8` and `2w`.
+For positive widths, the deficit of `s` from `(ln 2) 2^w` lies between `1/4` and `1 + ln 2`, so the deficit of the length from `(ln 2) w 2^w` lies between `w/4` and `(1 + ln 2) w`.
 As the width tends to infinity, the ratio of successive lengths tends to two, `w − log₂ n + log₂(ln n)` tends to zero and `n/(2^w ln n)` tends to one.
 The true probability is eventually within `2 ln(n)/n` of one half from below.
 The constants in these bounds are ours.

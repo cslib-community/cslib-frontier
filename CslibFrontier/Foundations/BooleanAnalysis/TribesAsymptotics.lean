@@ -28,12 +28,15 @@ away from zero.
 
 ## Main results
 
-* `tribesSize_gap` and `tribes_length_gap` give explicit bounds on the deficits.
-* `tendsto_tribes_length_ratio` gives the ratio of consecutive input lengths.
-* `tendsto_tribes_length_div_log_mul_inv_pow` and `tendsto_tribes_width_sub`
+* `Cslib.BitString.tribesSize_gap` and
+  `Cslib.BitString.tribes_length_gap` give explicit bounds on the deficits.
+* `Cslib.BitString.tendsto_tribes_length_ratio` gives the ratio of consecutive input lengths.
+* `Cslib.BitString.tendsto_tribes_length_div_log_mul_inv_pow` and
+  `Cslib.BitString.tendsto_tribes_width_sub`
   relate the width to the input length.
-* `eventually_tribes_bias_le` bounds the bias in terms of the input length.
-* `eventually_influence_tribes_div_log` and `tendsto_totalInfluence_tribes_div_log`
+* `Cslib.BitString.eventually_tribes_bias_le` bounds the bias in terms of the input length.
+* `Cslib.BitString.eventually_influence_tribes_div_log` and
+  `Cslib.BitString.tendsto_totalInfluence_tribes_div_log`
   identify the leading constants of the influences.
 
 ## References
@@ -49,21 +52,15 @@ namespace Cslib.BitString
 open Filter Real
 open scoped Topology BigOperators
 
-private theorem log_one_sub_le_neg_add_sq {p : ℝ} (hp : 0 ≤ p) (hp' : p < 1) :
-    log (1 - p) ≤ -(p + p ^ 2 / 4) := by
-  have h := log_le_sub_one_of_pos (sqrt_pos.mpr (sub_pos.mpr hp'))
-  rw [log_sqrt (by linarith)] at h
-  have hs := sq_sqrt (sub_nonneg.mpr hp'.le)
-  have hle : p / 2 ≤ 1 - √(1 - p) := by nlinarith [sq_nonneg (1 - √(1 - p))]
-  nlinarith [pow_le_pow_left₀ (by positivity : 0 ≤ p / 2) hle 2]
-
 /-- **Number of tribes** [O'Donnell, Proposition 4.12][ODonnell2014].
 The constants bounding the deficit are explicit. Multiplication by `w` gives
 the corresponding linear deficit for the input length. -/
 theorem tribesSize_gap {w : ℕ} (hw : 1 ≤ w) :
-    1 / 8 ≤ log 2 * 2 ^ w - tribesSize w ∧ log 2 * 2 ^ w - tribesSize w ≤ 2 := by
+    1 / 4 ≤ log 2 * 2 ^ w - tribesSize w ∧ log 2 * 2 ^ w - tribesSize w ≤ 1 + log 2 := by
   let p := (2⁻¹ : ℝ) ^ w
-  have hp : 0 < p := by unfold p; positivity
+  have hp : 0 < p := by
+    unfold p
+    positivity
   have hp' : p < 1 := pow_lt_one₀ (by norm_num) (by norm_num) (by omega)
   have hcancel : (2 : ℝ) ^ w * p = 1 := by simp [p]
   have hbase := sub_pos.mpr hp'
@@ -78,7 +75,11 @@ theorem tribesSize_gap {w : ℕ} (hw : 1 ≤ w) :
       have he : (2 : ℝ) ^ w = 2 ^ (w - 1) * 2 := by rw [← pow_succ, Nat.sub_add_cancel hw]
       rw [he] at hcancel
       nlinarith [mul_le_mul_of_nonneg_right hs hp.le]
-    have hu := mul_le_mul_of_nonneg_left (log_one_sub_le_neg_add_sq hp.le hp')
+    have hquad : log (1 - p) ≤ -(p + p ^ 2 / 2) := by
+      have ht := one_add_le_exp_sub_sq_div_two_add_cube_div_three (-p)
+      rw [← sub_eq_add_neg, ← log_le_iff_le_exp hbase] at ht
+      linarith only [ht, pow_pos hp 3]
+    have hu := mul_le_mul_of_nonneg_left hquad
       (Nat.cast_nonneg (tribesSize w) : (0 : ℝ) ≤ _)
     apply le_of_mul_le_mul_right _ hp
     linarith only [h₁.trans hu, congrArg (log 2 * ·) hcancel,
@@ -87,16 +88,16 @@ theorem tribesSize_gap {w : ℕ} (hw : 1 ≤ w) :
       (by positivity : (0 : ℝ) ≤ tribesSize w + 1)
     have hb := mul_le_mul_of_nonneg_right (hl.trans h₂) hbase.le
     have he : (1 - (1 - p)⁻¹) * (1 - p) = -p := by
-      rw [sub_mul, inv_mul_cancel₀ hbase.ne']; ring
+      rw [sub_mul, inv_mul_cancel₀ hbase.ne']
+      ring
     rw [mul_assoc, he] at hb
     apply le_of_mul_le_mul_right _ hp
-    have hlog : log 2 ≤ 1 := by linarith [log_le_sub_one_of_pos (by norm_num : (0 : ℝ) < 2)]
-    nlinarith only [hb, congrArg (log 2 * ·) hcancel, mul_le_mul_of_nonneg_right hlog hp.le]
+    linarith only [hb, congrArg (log 2 * ·) hcancel]
 
 /-- The input length falls short of its leading term by an amount linear in the width. -/
 theorem tribes_length_gap {w : ℕ} (hw : 1 ≤ w) :
-    (w : ℝ) / 8 ≤ log 2 * w * 2 ^ w - tribesSize w * w ∧
-      log 2 * w * 2 ^ w - tribesSize w * w ≤ 2 * w := by
+    (w : ℝ) / 4 ≤ log 2 * w * 2 ^ w - tribesSize w * w ∧
+      log 2 * w * 2 ^ w - tribesSize w * w ≤ (1 + log 2) * w := by
   obtain ⟨h₁, h₂⟩ := tribesSize_gap hw
   have hp := Nat.cast_nonneg (α := ℝ) w
   constructor
@@ -109,9 +110,10 @@ private theorem tendsto_inv_two_pow :
 
 private theorem tendsto_tribesSize_mul_inv_pow :
     Tendsto (fun w : ℕ => tribesSize w * (2⁻¹ : ℝ) ^ w) atTop (𝓝 (log 2)) := by
-  have hlo := (tendsto_const_nhds (x := log 2)).sub (tendsto_inv_two_pow.const_mul 2)
+  have hlo := (tendsto_const_nhds (x := log 2)).sub (tendsto_inv_two_pow.const_mul (1 + log 2))
   rw [mul_zero, sub_zero] at hlo
-  have hb : ∀ᶠ w : ℕ in atTop, log 2 - 2 * (2⁻¹ : ℝ) ^ w ≤ tribesSize w * (2⁻¹ : ℝ) ^ w ∧
+  have hb : ∀ᶠ w : ℕ in atTop,
+      log 2 - (1 + log 2) * (2⁻¹ : ℝ) ^ w ≤ tribesSize w * (2⁻¹ : ℝ) ^ w ∧
       tribesSize w * (2⁻¹ : ℝ) ^ w ≤ log 2 := by
     filter_upwards [eventually_ge_atTop 1] with w hw
     have hp : (0 : ℝ) ≤ 2⁻¹ ^ w := by positivity
@@ -164,7 +166,9 @@ theorem tendsto_tribes_length_div_log_mul_inv_pow :
   have hlog := log_pos (by norm_num : (1 : ℝ) < 2)
   have h := tendsto_tribesSize_mul_inv_pow.div tendsto_log_tribes_length_div hlog.ne'
   rw [div_self hlog.ne'] at h
-  exact h.congr fun w => by simp only [Pi.div_apply, div_div_eq_mul_div]; ring
+  exact h.congr fun w => by
+    simp only [Pi.div_apply, div_div_eq_mul_div]
+    ring
 
 private theorem tribes_length_gt_one {w : ℕ} (hw : 2 ≤ w) :
     (1 : ℝ) < tribesSize w * w := by
@@ -201,8 +205,11 @@ theorem eventually_tribes_bias_le :
     with w hw h
   have h₁ := one_div_two_le_pow_tribesSize w
   have hb := abs_expect_bitVal_tribes_sub_half_le h₁ (pow_tribesSize_add_one_lt_one_div_two w)
-  refine ⟨by rw [expect_bitVal_tribes]; linarith, le_trans ?_ (hb.trans ?_)⟩
-  · rw [abs_sub_comm]; exact le_abs_self _
+  refine ⟨?_, le_trans ?_ (hb.trans ?_)⟩
+  · rw [expect_bitVal_tribes]
+    linarith
+  · rw [abs_sub_comm]
+    exact le_abs_self _
   have hn := tribes_length_gt_one hw
   have hl := log_pos hn
   rw [le_div_iff₀ (zero_lt_one.trans hn)]
@@ -236,7 +243,9 @@ theorem tendsto_totalInfluence_tribes_div_log :
   have hp : 0 < 1 - (2⁻¹ : ℝ) ^ w :=
     sub_pos.mpr (pow_lt_one₀ (by norm_num) (by norm_num) (by omega))
   have he : (2⁻¹ : ℝ) ^ (w - 1) = 2 * 2⁻¹ ^ w := by
-    conv => rhs; rw [← Nat.sub_add_cancel hw, pow_succ]
+    conv =>
+      rhs
+      rw [← Nat.sub_add_cancel hw, pow_succ]
     ring
   have he' : (1 - (2⁻¹ : ℝ) ^ w) ^ tribesSize w / (1 - 2⁻¹ ^ w) =
       (1 - 2⁻¹ ^ w) ^ (tribesSize w - 1) := by
