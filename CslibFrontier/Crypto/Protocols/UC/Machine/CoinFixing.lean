@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Execution
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
