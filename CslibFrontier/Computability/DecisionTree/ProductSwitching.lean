@@ -239,26 +239,12 @@ private noncomputable def enters (A : Finset (PartialAssignment (Fin n))) (U : F
 private theorem rpProb_enters_le (ha : IsFilter A) (hp : 0 ≤ p) (hp' : p < 1) (ht : T ⊆ S) :
     rpProb p (enters A U z F k S T) ≤ (2 * p / (1 - p)) ^ #S *
       rpProb p ((branch A U S T z).filter (Deep F (k - #S))) := by
-  unfold rpProb
-  rw [mul_sum]
-  have hsub {ρ} (hr : ρ ∈ enters A U z F k S T) : S ⊆ ρ.free :=
-    (mem_filter.mp hr).2.1 ▸ inter_subset_right
-  refine sum_le_sum_of_injOn (fun ρ => ρ.assign S (flipOn T z)) ?_ ?_ ?_ ?_
-  · intro a ha b hb he
-    have h := congrArg (fun θ : PartialAssignment (Fin n) => θ.unassign (∅ ∪ S)) he
-    simpa only [PartialAssignment.unassign_union_assign (hsub ha),
-      PartialAssignment.unassign_union_assign (hsub hb), PartialAssignment.unassign_empty] using h
-  · intro _ hm
-    obtain ⟨ρ, hρ, rfl⟩ := mem_image.mp hm
-    obtain ⟨hr, hs, hd⟩ := mem_filter.mp hρ
-    obtain ⟨hr, hc⟩ := mem_filter.mp hr
-    exact mem_filter.mpr ⟨assign_mem_branch ha hr hc hs ht, hd⟩
-  · intro ρ hρ
-    exact (rpWeight_ratio hp'.ne (by
-      rw [PartialAssignment.free_assign, card_sdiff_add_card_eq_card (hsub hρ)])).le
-  · intro θ _ _
-    exact mul_nonneg (pow_nonneg (div_nonneg (by positivity) (by linarith)) _)
-      (rpWeight_nonneg hp hp'.le θ)
+  refine rpProb_le_mul_of_assign hp hp' S (flipOn T z) ?_ ?_
+  · exact fun _ hρ => (mem_filter.mp hρ).2.1 ▸ inter_subset_right
+  intro ρ hρ
+  obtain ⟨hr, hs, hd⟩ := mem_filter.mp hρ
+  obtain ⟨hr, hc⟩ := mem_filter.mp hr
+  exact mem_filter.mpr ⟨assign_mem_branch ha hr hc hs ht, hd⟩
 
 private theorem rpProb_deep_compatible_le_sum (hp : 0 ≤ p) (hp' : p ≤ 1) (hk : 0 < k)
     (ht : ∀ x, t.eval x = true ↔ ∀ i ∈ U, x i = z i) :
