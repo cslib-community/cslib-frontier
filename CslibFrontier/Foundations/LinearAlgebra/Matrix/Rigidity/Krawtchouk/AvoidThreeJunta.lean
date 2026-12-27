@@ -11,6 +11,7 @@ public import Cslib.Computability.Circuit.Basic
 public import CslibFrontier.Init
 public import Mathlib.Data.ZMod.Basic
 import Cslib.Computability.Circuit.Depth
+import CslibFrontier.Tactic.CheckNatIntervals
 import Mathlib.FieldTheory.Finite.Basic
 
 /-!
@@ -206,25 +207,10 @@ def isNpnEquiv3 (tt₁ tt₂ : Fin 256) : Bool :=
 @[expose] def npnCanons14 : List (Fin 256) :=
   [0, 1, 3, 6, 7, 15, 22, 23, 24, 25, 27, 30, 60, 105]
 
-/-- Depth-`d` binary-tree universal check over `[lo, lo + 2^d)`. -/
-private def allPow2 (p : Nat → Bool) : Nat → Nat → Bool
-  | 0, lo => p lo
-  | d + 1, lo => allPow2 p d lo && allPow2 p d (lo + 2 ^ d)
-
-private theorem allPow2_spec (p : Nat → Bool) :
-    ∀ (d lo : Nat), allPow2 p d lo = true → ∀ k, lo ≤ k → k < lo + 2 ^ d → p k = true
-  | 0, lo, h, k, hlo, hhi => (show k = lo by omega) ▸ h
-  | d + 1, lo, h, k, hlo, hhi => by
-      rw [allPow2, Bool.and_eq_true] at h
-      rw [Nat.pow_succ] at hhi
-      by_cases hlt : k < lo + 2 ^ d
-      · exact allPow2_spec p d lo h.1 k hlo hlt
-      · exact allPow2_spec p d (lo + 2 ^ d) h.2 k (by omega) (by omega)
-
-private theorem forall_fin256_of_allPow2 (p : Fin 256 → Bool)
-    (h : allPow2 (fun k => if hk : k < 256 then p ⟨k, hk⟩ else false) 8 0 = true) :
+private theorem forall_fin256_of_checkNatInterval (p : Fin 256 → Bool)
+    (h : checkNatInterval (fun k => if hk : k < 256 then p ⟨k, hk⟩ else false) 8 0 = true) :
     ∀ x : Fin 256, p x = true := fun x => by
-  simpa [x.isLt] using allPow2_spec _ 8 0 h x.val (Nat.zero_le _) (by simp)
+  simpa [x.isLt] using checkNatInterval_sound _ 8 0 x.val x.isLt h
 
 /-- Depth-`d` binary-tree count over `[lo, lo + 2^d)`. -/
 private def countPow2 (p : Nat → Bool) : Nat → Nat → Nat
@@ -303,7 +289,7 @@ theorem junta3_tierIV_characterization :
     ∀ tt : Fin 256, tierOfJunta3 tt = .tierIV →
       isUnate3 tt = false ∧ isCubic3 tt = true ∧
         (weight3 tt = 3 ∨ weight3 tt = 5) ∧ linearizerCount3 tt = 0 := fun tt htt => by
-  have h := forall_fin256_of_allPow2 (fun tt =>
+  have h := forall_fin256_of_checkNatInterval (fun tt =>
     !(tierOfJunta3 tt == .tierIV) ||
       (!isUnate3 tt && isCubic3 tt &&
         (weight3 tt == 3 || weight3 tt == 5) && linearizerCount3 tt == 0)) (by decide) tt
@@ -324,7 +310,7 @@ theorem junta3_npn_generators_invariant :
         hasAffineFiber3 tt' == hasAffineFiber3 tt &&
         linearizerCount3 tt' == linearizerCount3 tt &&
         tierOfJunta3 tt' == tierOfJunta3 tt) = true := by
-  exact forall_fin256_of_allPow2 _ (by decide)
+  exact forall_fin256_of_checkNatInterval _ (by decide)
 
 /-- Pairwise NPN-inequivalence of the 14 canonical representatives. -/
 theorem junta3_npnCanons14_pairwise_inequiv :
@@ -458,7 +444,7 @@ private def fiberSpec3Ok (tt : Fin 256) : Bool :=
             eqs.all fun e => dotMask3 e.1 x == e.2
 
 private theorem fiberSpec3_check_all : ∀ tt : Fin 256, fiberSpec3Ok tt = true :=
-  forall_fin256_of_allPow2 fiberSpec3Ok (by decide)
+  forall_fin256_of_checkNatInterval fiberSpec3Ok (by decide)
 
 private theorem dotMask3_eq_sum_fin :
     ∀ (m : Fin 8) (b0 b1 b2 : ZMod 2),
