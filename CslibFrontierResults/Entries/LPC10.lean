@@ -17,6 +17,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.LPC10.Frame
 register_result "lpc10-stable-synthesis" where
   title := "Every decoded synthesis filter of the speech codec LPC-10 is stable"
   topic := "signal processing"
+  original := true
   sources := [
     { paper := FEDSTD1015,
       theorem := "The tables of Sections 3.4 to 3.6",
@@ -57,6 +58,7 @@ register_result "lpc10-stable-synthesis" where
 register_result "lpc10-nonvoiced-burst" where
   title := "Bursts of four wrong bits in a nonvoiced frame of the speech codec LPC-10"
   topic := "signal processing"
+  original := true
   sources := [
     { paper := FEDSTD1015,
       theorem := "The tables of Sections 3.3.2, 3.3.3 and 3.7",
