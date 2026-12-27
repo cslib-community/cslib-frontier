@@ -139,15 +139,7 @@ private theorem npHard_planarHamiltonian_restrict (undirected : Bool) (S : Set G
     (output : ∀ φ : CNF ℕ, (if undirected then (reduce φ).split else reduce φ) ∈ S) :
     PromiseProblem.NPHard encGraph ((planarHamiltonian undirected).restrict S) := by
   let f (φ : CNF ℕ) := if undirected then (reduce φ).split else reduce φ
-  have time : ComputableInPolyTime f encCNF encGraph := by
-    cases undirected
-    · exact computableInPolyTime_reduce
-    · exact Graph.computableInPolyTime_split.comp computableInPolyTime_reduce
-  have correct (φ : CNF ℕ) :
-      f φ ∈ (if undirected then HamCycle else DirHamCycle) ↔ φ ∈ ThreeSAT := by
-    cases undirected
-    · exact reduce_mem_iff φ
-    · exact split_reduce_mem_iff φ
+  obtain ⟨time, correct⟩ := reduce_choice_certificate undirected
   refine (PromiseProblem.npHard_ofSet_iff.mpr ThreeSAT_npHard).trans ⟨f, time, ?_, ?_⟩
   · exact fun φ h => (reduce_planar_restrict_sides undirected S output φ).1 ((correct φ).mpr h)
   · exact fun φ h => (reduce_planar_restrict_sides undirected S output φ).2 (mt (correct φ).mp h)
