@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.BatchCost
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.RunBatch
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Routing
 
 /-!

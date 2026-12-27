@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.RunBatch
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Controller
 import CslibFrontier.Foundations.Data.Nat.Log
 
 /-!

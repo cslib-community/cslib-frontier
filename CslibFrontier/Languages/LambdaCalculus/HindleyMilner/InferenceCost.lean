@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.BatchCost
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.ParallelHM
 
 /-!
@@ -22,8 +23,8 @@ and the words have logarithmic width. `D = 3N` is valid unconditionally.
 The program starts with the compiled rows and fixed wiring and ends at the
 shared output graph or error. Generating that input and unfolding the graph
 are outside the bound. `Plan.rowCount_le` bounds `N` by a function of
-source size, lambda depth, outer depth and slot capacity. The reserve used
-for one guaranteed run may grow exponentially with the source.
+source size, lambda depth, outer depth and slot capacity. For the syntax-derived
+reserve, `Plan.reserved_rows_le` gives a bound exponential in source size.
 
 ## Main results
 
@@ -48,7 +49,7 @@ variable {rule : WriteRule} {machine : ∀ n, Kernel rule n}
   {n b d time lanes words : ℕ} {bits : ℕ → ℕ} {p : Plan} {e : Expr}
   {Base : Type u} {ans : Answer}
 
-/-- Uniform resource bounds for the programs at every problem size. -/
+/-- Size-independent coefficients for the resource bounds. -/
 @[expose] def Estimate (machine : ∀ n, Kernel rule n) (time lanes words : ℕ)
     (bits : ℕ → ℕ) : Prop :=
   ∀ {n b p d ans}, Measured machine n b p d ans →

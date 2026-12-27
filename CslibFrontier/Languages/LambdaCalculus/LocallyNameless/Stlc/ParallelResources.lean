@@ -244,12 +244,11 @@ available between the compiler output and the graph. -/
 @[expose] def callerCells (n M : ℕ) : Set (Fin M) :=
   {a | a.val < 3 * n ∨ (7 * n ≤ a.val ∧ a.val < 9 * n)}
 
-/-- A scratch region starting at the descriptor table or later is disjoint
-from all the words reserved for callers. -/
-theorem disjoint_callerCells {s : Set (Fin M)} (low : ∀ a ∈ s, tableBase n ≤ a.val) :
+/-- Any region past the first nine columns is disjoint from the caller cells. -/
+theorem disjoint_callerCells {s : Set (Fin M)} (low : ∀ a ∈ s, 9 * n ≤ a.val) :
     Disjoint s (callerCells n M) := by
   refine Set.disjoint_left.mpr fun a h loc => ?_
-  have bound := (le_tableBase n).trans (low a h)
+  have bound := low a h
   change a.val < 3 * n ∨ (7 * n ≤ a.val ∧ a.val < 9 * n) at loc
   omega
 

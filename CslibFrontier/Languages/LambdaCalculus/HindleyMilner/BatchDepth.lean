@@ -8,7 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.JobDepth
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.PlanDepth
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Snapshot
+import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.JobDepth
 import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Execution
 
 /-!

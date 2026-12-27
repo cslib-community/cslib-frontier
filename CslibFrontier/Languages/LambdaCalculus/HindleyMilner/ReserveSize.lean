@@ -98,10 +98,11 @@ theorem Plan.reserved_rows_le {p : Plan} {n : ℕ} {e : Expr} (eq : plan n e = s
     p.rowCount n (RoundTable.reserve (p.jobs n)) ≤
       (1 + 2 * e.nodes * 2 ^ e.nodes) * ((3 * (n + e.lambdaDepth) + 6) * e.nodes) +
       e.nodes := by
-  rw [rowCount, RoundTable.volume_eq]
-  refine (Nat.add_le_add (Nat.mul_le_mul (plan_references eq)
-    (Nat.succ_le_succ (RoundTable.reserve_le eq))) (plan_size eq).2).trans ?_
-  simp only [Nat.mul_succ, Nat.add_mul 1, Nat.one_mul]
+  refine (Plan.rowCount_le eq _).trans ?_
+  have slots := Nat.add_le_add_left (RoundTable.reserve_le eq) (3 * (n + e.lambdaDepth))
+  refine (Nat.mul_le_mul_right e.nodes (Nat.add_le_add_right slots 7)).trans ?_
+  have shift (x y : ℕ) : x + y + 7 = x + 6 + y + 1 := by omega
+  rw [shift, Nat.add_mul, Nat.add_mul, Nat.add_mul 1, Nat.one_mul, Nat.one_mul]
   exact le_of_eq (by ac_rfl)
 
 end Cslib.LambdaCalculus.HindleyMilner

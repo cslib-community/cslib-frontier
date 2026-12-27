@@ -64,13 +64,23 @@ theorem not_flag : k.control net ∉ Set.range (k.flags net).cell := by
   have := net.jobs_le
   omega
 
+theorem fields_flags :
+    Disjoint (Set.range k.fields.cell) (Set.range (k.flags net).cell) :=
+  Block.cells_disjoint_of_before (by simp only [fields, flags]; omega)
+
+theorem fields_control : k.control net ∉ Set.range k.fields.cell := by
+  rw [Block.mem_range_cell]
+  simp only [fields, control]
+  omega
+
 theorem index_frame {mem out : Memory k.memory k.width}
     (frame : Modifies k.marking.cells mem out) :
     Set.EqOn out mem (callerCells n k.memory) := by
   apply frame.eqOn
   refine disjoint_callerCells fun a h => ?_
   rw [Marking.Layout.cells, Block.mem_range_cell] at h
-  exact (Nat.le_add_right _ _).trans (show workspaceWords n ≤ a.val from h.1)
+  exact (le_tableBase n).trans ((Nat.le_add_right _ _).trans
+    (show workspaceWords n ≤ a.val from h.1))
 
 theorem tick_frame {mem out : Memory k.memory k.width}
     (frame : Modifies (Set.range k.scan.cell ∪ Set.range k.work.cell ∪

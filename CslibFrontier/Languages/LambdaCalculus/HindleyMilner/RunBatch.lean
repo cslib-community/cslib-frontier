@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Decision
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.LoopState
+import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.Decision
 
 /-!
 # Termination and correctness of the synchronous machine

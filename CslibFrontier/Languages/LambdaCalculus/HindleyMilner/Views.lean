@@ -21,7 +21,8 @@ descriptors at the start of the job's interval.
 
 ## Main results
 
-* `Graph.Window.Valid.lookup` reads each source type with the same valuation.
+* `Graph.Window.Valid` gives one valuation for the whole window.
+  `Graph.Window.Valid.lookup` projects the admitted type at one port.
 * `Graph.Views.Correct` specifies the interface used by source reconstruction.
 -/
 

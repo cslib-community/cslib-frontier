@@ -8,8 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.BatchDepth
 public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.InferenceCost
+public import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.PlanDepth
+import CslibFrontier.Languages.LambdaCalculus.HindleyMilner.BatchDepth
 
 /-!
 # Cost of parallel HM at the depth of the source plan

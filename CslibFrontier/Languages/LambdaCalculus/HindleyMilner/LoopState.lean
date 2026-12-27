@@ -100,15 +100,6 @@ are stored by the scheduler. -/
     Snapshot rs Base t table ∧ Wiring.Pending rs t (k.flags net) mem ∧
     k.solver.layout.compiler.Encodes mem (net.rows input table))
 
-theorem fields_flags :
-    Disjoint (Set.range k.fields.cell) (Set.range (k.flags net).cell) :=
-  Block.cells_disjoint_of_before (by simp only [fields, flags]; omega)
-
-theorem fields_control : k.control net ∉ Set.range k.fields.cell := by
-  rw [Block.mem_range_cell]
-  simp only [fields, control]
-  omega
-
 theorem beginBatch_spec (Base : Type u) (X : Type v) :
     (k.beginBatch net).FramedSpec rule (k.start net input) Set.univ
       (startLimit rs.length k.memory)

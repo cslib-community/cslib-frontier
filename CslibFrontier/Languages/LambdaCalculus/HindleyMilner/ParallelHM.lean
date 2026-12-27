@@ -24,6 +24,7 @@ type error or a shared answer with a measured cost.
 ## Main results
 
 * `Batch.total` proves that the chosen reserve suffices.
+* `Batch.infer_eq_some_iff` identifies the exact graph of the measured execution.
 * `Batch.infer_iff` identifies every specialization with declarative
   Hindley–Milner typing, jointly in the outer stack and result type.
 * `Batch.principal_iff` and `Batch.accepts_iff` give the closed scheme
@@ -60,6 +61,14 @@ def infer : Option Signature := do
 variable {Base : Type u} {X : Type v} {p : Plan} {e n} {a : Mono Base X}
   {Δ : List (Mono Base X)} {ans : Answer} {g : Signature}
 
+/-- The measured execution returns exactly the inferred graph. -/
+theorem infer_eq_some_iff :
+    infer machine n e = some g ↔
+      ∃ ans, execute machine n e = some ans ∧ ans.verdict = .complete g := by
+  unfold infer
+  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff]
+  exact exists_congr fun ans => and_congr_right fun _ => by cases ans.verdict <;> simp
+
 theorem total (eq : plan n e = some p) :
     ∃ ans, execute machine n e = some ans ∧ ans.verdict ≠ .exhausted ∧
       Measured machine n (reserve (p.jobs n)) p
@@ -83,8 +92,8 @@ theorem infer_iff :
       Typing (Δ.map Scheme.mono) e a := by
   cases eq : plan Δ.length e with
   | none =>
-    simp only [infer, execute, eq, Option.bind_eq_bind, Option.bind_none, reduceCtorEq,
-      false_and, exists_false]
+    simp only [infer_eq_some_iff, execute, eq, Option.bind_eq_bind, Option.bind_none,
+      reduceCtorEq, false_and, exists_false]
     apply iff_of_false id
     intro h
     have scopeOK := h.scoped
@@ -95,7 +104,7 @@ theorem infer_iff :
     simp only [execute, eq, Option.bind_eq_bind, Option.bind_some] at done
     rw [← iff eq done enough]
     cases v : ans.verdict <;>
-      simp [infer, ran, v, Verdict.Admits]
+      simp [infer_eq_some_iff, ran, v, Verdict.Admits]
 
 theorem principal_iff [DecidableEq Base] {s : Scheme Base Empty} :
     (∃ g, infer machine 0 e = some g ∧ g.Admits s.body) ↔
@@ -105,17 +114,12 @@ theorem principal_iff [DecidableEq Base] {s : Scheme Base Empty} :
 
 theorem generic (Base : Type u) (get : infer machine n e = some g) :
     ∃ τ : Fin g.size → Mono Base (Fin g.size), g.edges.Generic τ := by
-  simp only [infer, execute, Option.bind_eq_bind, Option.bind_eq_some_iff] at get
-  obtain ⟨ans, ⟨p, eq, done⟩, found⟩ := get
+  obtain ⟨ans, ran, found⟩ := (infer_eq_some_iff machine).mp get
+  obtain ⟨p, eq, done⟩ := Option.bind_eq_some_iff.mp ran
   have reason := concludes (plan_ordered eq) done Base Unit
-  cases h : ans.verdict with
-  | rejected | exhausted => simp [h] at found
-  | complete s =>
-    rw [h] at reason
-    simp only [h, Option.some.injEq] at found
-    obtain rfl := found
-    cases reason with
-    | complete _ _ exactRep => exact exactRep.generic
+  rw [found] at reason
+  cases reason with
+  | complete _ _ exactRep => exact exactRep.generic
 
 theorem accepts_iff (Base : Type u) [DecidableEq Base] :
     (infer machine 0 e).isSome ↔ (inferClosed Base e).isSome := by
