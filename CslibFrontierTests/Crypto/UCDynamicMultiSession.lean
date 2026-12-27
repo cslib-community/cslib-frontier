@@ -7,9 +7,11 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann, Jonathan Katz
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.MultiWordState
 import CslibFrontier.Crypto.Protocols.UC.DynamicMultiSession
 import CslibFrontier.Crypto.Protocols.UC.HetMultiSessionConcrete
 import CslibFrontier.Tactic.Negligible
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # UC dynamic and heterogeneous multi-session tests
@@ -1212,5 +1214,180 @@ example
     exact ⟨N, hN, hw_le, hE, hnot⟩
 
 end CslibFrontierTests.Crypto.UCHetMultiSession
+
+end
+
+/-! ## Multi-session, multi-sender bounded-payload broadcast and Dolev–Strong tests -/
+
+section
+
+namespace CslibFrontierTests.Crypto.UCMultiBCDSWordState
+
+open Cslib Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.DolevStrong
+open Turing.MultiTapeTM
+
+private def testCap (κ : ℕ) : ℕ := κ + 1
+
+private def testMsgCap (_ : ℕ) : ℕ := 8
+
+-- Computability witnesses (non-`noncomputable` bindings across the `module` boundary):
+private def bc3 := fMultiBCWord 3 testCap testMsgCap
+private def ss3 := fMultiSyncSigWord 3 3 testCap testMsgCap
+private def ds3 := multiDSWordProtocol 3 2 testCap testMsgCap
+private def bcNet3 := multiBCNetPort 3
+private def dsNet3 := multiDSRoutedNetPort 3
+
+private theorem testCap_poly : ComputableInPolyTime testCap encUnary encNat :=
+  ComputableInPolyTime.binary_add' ComputableInPolyTime.unary_to_binary (.const 1)
+
+private theorem testMsgCap_poly : ComputableInPolyTime testMsgCap encUnary encNat :=
+  .const 8
+
+private theorem testMsgCap_bounded : PolynomiallyBounded testMsgCap :=
+  polynomiallyBounded_iff_le.mpr ⟨8, 0, fun _ => by simp [testMsgCap]⟩
+
+/-- Concrete `n = 3, t = 2, cap κ = κ + 1, msgCap _ = 8` strict-PPT, `StepPolyBounded`,
+call-budget, reachable reply-cap, negative `Machine.IsReplyBounded`, and port round-trip
+witnesses. -/
+theorem multiBCDS_ppt_and_reply_witnesses (C : Finset (Fin 3))
+    (Z : ℕ → List Bool → ProbOracleComp (protocolSpec 3 (MultiBCInput 3)
+      (BroadcastOutput (List Bool)) (MultiBCBackQ 3) (BroadcastBackR 3 (List Bool))) Bool) :
+    bc3.IsPPT (multiBCPartyPort 3) (multiBCBackPort 3) ∧
+      (∃ (c : ℕ) (cert : PPTCertificate bc3.toProtocol WordInterface.empty
+          (WordInterface.protocol (multiBCPartyPort 3) (multiBCBackPort 3))),
+        StepPolyBounded cert c 1) ∧
+      bc3.toProtocol.PolyBounded 0 ∧
+      Computational.ReplyCapOn bc3.toProtocol WordInterface.empty
+        (WordInterface.protocol (multiBCPartyPort 3) (multiBCBackPort 3)) C Z ∧
+      ¬ Machine.IsReplyBounded bc3.toProtocol WordInterface.empty
+        (WordInterface.protocol (multiBCPartyPort 3) (multiBCBackPort 3)) ∧
+      ss3.IsPPT (multiSyncSigPartyPort 3) (multiSyncSigBackPort 3) ∧
+      ds3.IsPPT (multiBCPartyPort 3) (multiDSFullNetPort 3) ∧
+      (∃ (c : ℕ) (cert : PPTCertificate ds3 WordInterface.empty
+          (WordInterface.protocol (multiBCPartyPort 3) (multiDSFullNetPort 3))),
+        StepPolyBounded cert c 1) ∧
+      ds3.PolyBounded 0 ∧
+      bcNet3.queryDecoder.decode (bcNet3.query (.inr (⟨1, 2⟩, .poll))) = .inr (⟨1, 2⟩, .poll) ∧
+      dsNet3.queryDecoder.decode (dsNet3.query (.inr (.inl (⟨0, 1⟩, .stepParty 2)))) =
+        .inr (.inl (⟨0, 1⟩, .stepParty 2)) :=
+  ⟨fMultiBCWord_isPPT 3 testCap_poly testMsgCap_poly,
+    fMultiBCWord_exists_stepPolyBounded 3 testCap_poly testMsgCap_poly,
+    fMultiBCWord_polyBounded 3 testCap testMsgCap,
+    fMultiBCWord_replyCapOn 3 testCap testMsgCap_bounded C Z,
+    not_isReplyBounded_fMultiBCWord 3 testCap testMsgCap,
+    fMultiSyncSigWord_isPPT 3 3 testCap_poly testMsgCap_poly,
+    multiDSWordProtocol_isPPT 3 2 testCap_poly testMsgCap_poly,
+    multiDSWordProtocol_exists_stepPolyBounded 3 2 testCap_poly testMsgCap_poly,
+    multiDSWordProtocol_polyBounded 3 2 testCap testMsgCap,
+    bcNet3.queryDecoder.decode_enc _,
+    dsNet3.queryDecoder.decode_enc _⟩
+
+/-- Exact `exec` equivalence witness and explicit `RepliesFitOn` cap (`4 * 8 + 3 * 3 + 9 = 50` bits)
+at `n = 3, t = 2, κ = 1`. -/
+theorem multiBCDS_repliesFitOn_and_compose_witness (C : Finset (Fin 3))
+    (oracle : WordInterface.empty.Channel × List Bool → StateT Unit PMF (List Bool))
+    (prog : ProbOracleComp (protocolSpec 3 (MultiBCInput 3) (BroadcastOutput (List Bool))
+      (MultiBCBackQ 3) (BroadcastBackR 3 (List Bool))) Bool)
+    (Z : Environment 3 (MultiBCInput 3) (BroadcastOutput (List Bool))
+      (RoutedNetQ 3 (MultiBCInput 3) (MultiDSFullNetQ 3))
+      (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 3 (List Bool)))) :
+    RepliesFitOn (bc3.toProtocol 1 C) WordInterface.empty
+      (WordInterface.protocol (multiBCPartyPort 3) (multiBCBackPort 3)) 0 50 oracle prog
+      (MultiBCState.init 2 8 C) () ∧
+    exec ds3 (dummyAdversary 3 _ _) C Z 1 [] =
+      exec (compose (multiDSHybrid 3 2 testCap testMsgCap) ss3.toProtocol)
+        (dummyAdversary 3 _ _) C Z 1 [] :=
+  ⟨fMultiBCWord_repliesFitOn 3 testCap testMsgCap 1 0 8 C oracle prog _
+      ⟨le_rfl, fun _ h => by simp [MultiBCState.init] at h⟩ (),
+    exec_multiDSWordProtocol_eq_compose 2 testCap testMsgCap _ C Z 1 []⟩
+
+/-- Non-vacuous multi-session separation on `fMultiBCWord` (`n = 3, κ = 1`, `cap = 2, msgCap = 8`):
+sessions `(0, 0)` and `(1, 1)` deliver distinct bitstrings `[true]` and `[false, true]` to party `2`
+without cross-session interference, while untouched `(0, 1)` returns `none` and the table stays
+well-formed with at most `2 * 3` entries. -/
+theorem multiBC_session_separation :
+    let k₀ : MultiBCSid 3 := ⟨0, 0⟩
+    let k₁ : MultiBCSid 3 := ⟨1, 1⟩
+    let s₀ : MultiBCState 3 := MultiBCState.init 2 8 ∅
+    let s₁ := (s₀.onInput 0 (k₀, .broadcast [true])).2
+    let s₂ := (s₁.onInput 1 (k₁, .broadcast [false, true])).2
+    let s₃ := (s₂.onBackdoor (k₀, .finalize)).2
+    let s₄ := (s₃.onBackdoor (k₁, .finalize)).2
+    let s₅ := (s₄.onBackdoor (k₀, .deliver 2)).2
+    let s₆ := (s₅.onBackdoor (k₁, .deliver 2)).2
+    (s₆.onInput 2 (k₀, .poll)).1 = some (.delivered (some [true])) ∧
+      (s₆.onInput 2 (k₁, .poll)).1 = some (.delivered (some [false, true])) ∧
+      (s₆.onInput 2 (⟨0, 1⟩, .poll)).1 = none ∧
+      (s₆.onInput 0 (k₁, .poll)).1 = none ∧
+      s₆.sessions.length = 2 ∧
+      s₆.sessions.length ≤ 2 * 3 := by
+  decide
+
+private def stepAll3 (k : MultiBCSid 3) (tbl : MultiDSWordState 3) : MultiDSWordState 3 :=
+  let t0 := (multiDSWordStep 2 2 8 ∅ (.inr (.inl (k, .stepParty 0))) tbl).2
+  let t1 := (multiDSWordStep 2 2 8 ∅ (.inr (.inl (k, .stepParty 1))) t0).2
+  (multiDSWordStep 2 2 8 ∅ (.inr (.inl (k, .stepParty 2))) t1).2
+
+private def runRound3 (k : MultiBCSid 3) (tbl : MultiDSWordState 3) : MultiDSWordState 3 :=
+  (multiDSWordStep 2 2 8 ∅ (.inr (.inr (.inr (k, .advanceRound)))) (stepAll3 k tbl)).2
+
+/-- Non-vacuous multi-session separation on `multiDSWordProtocol` (`n = 3, t = 2, cap = 2,
+msgCap = 8, C = ∅`): interleaved 3-round executions of `(0, 0)` and `(1, 1)` deliver `[true]` and
+`[false, true]` independently to party `2`, leaving untouched `(0, 1)` at `none`. -/
+theorem multiDS_session_separation :
+    let k₀ : MultiBCSid 3 := ⟨0, 0⟩
+    let k₁ : MultiBCSid 3 := ⟨1, 1⟩
+    let t0 : MultiDSWordState 3 := []
+    let t1 := (multiDSWordStep 2 2 8 ∅ (.inl (0, (k₀, .broadcast [true]))) t0).2
+    let t2 := (multiDSWordStep 2 2 8 ∅ (.inl (1, (k₁, .broadcast [false, true]))) t1).2
+    let t3 := runRound3 k₁ (runRound3 k₀ t2)
+    let t4 := runRound3 k₀ (runRound3 k₁ t3)
+    let t5 := runRound3 k₁ (runRound3 k₀ t4)
+    let t6 := stepAll3 k₁ (stepAll3 k₀ t5)
+    (multiDSWordStep 2 2 8 ∅ (.inl (2, (k₀, .poll))) t6).1 = some (.delivered (some [true])) ∧
+      (multiDSWordStep 2 2 8 ∅ (.inl (2, (k₁, .poll))) t6).1 =
+        some (.delivered (some [false, true])) ∧
+      (multiDSWordStep 2 2 8 ∅ (.inl (2, (⟨0, 1⟩, .poll))) t6).1 = none ∧
+      t6.length = 2 := by
+  decide
+
+/-- Negative and exact boundary checks at `n = 3, cap = 2, msgCap = 8`: oversized `9`-bit payloads
+and out-of-range `sid = 2` are rejected across `fMultiBCWord`, `fMultiSyncSigWord`, and
+`multiDSWordProtocol` without mutating or growing state (including corrupt-sender backdoor calls),
+while `sid = 1` with an `8`-bit payload is accepted. -/
+theorem multiBCDS_boundary_rejections :
+    let big := List.replicate 9 true
+    let exact8 := List.replicate 8 true
+    let bigCh : SyncSigChain 3 (List Bool) := ⟨big, [0]⟩
+    let sBC : MultiBCState 3 := MultiBCState.init 2 8 {0}
+    let sSS : MultiSyncSigWordState 3 := MultiSyncSigWordState.init 2 8 {0}
+    let sDS : MultiDSWordState 3 := []
+    (sBC.onInput 1 (⟨0, 1⟩, .broadcast big)).1 = none ∧
+      (sBC.onInput 1 (⟨0, 1⟩, .broadcast big)).2.sessions.length = 0 ∧
+      (sBC.onBackdoor (⟨0, 0⟩, .corruptBroadcast (some big))).1 = .ack ∧
+      (sBC.onBackdoor (⟨0, 0⟩, .corruptBroadcast (some big))).2.sessions.length = 0 ∧
+      (sBC.onInput 1 (⟨2, 1⟩, .broadcast [true])).1 = none ∧
+      (sBC.onInput 1 (⟨2, 1⟩, .broadcast [true])).2.sessions.length = 0 ∧
+      (sBC.onBackdoor (⟨2, 0⟩, .poll)).1 = .ack ∧
+      (sBC.onBackdoor (⟨2, 0⟩, .poll)).2.sessions.length = 0 ∧
+      (sBC.onInput 1 (⟨1, 1⟩, .broadcast exact8)).2.sessions.length = 1 ∧
+      (sSS.onInput 3 1 (⟨0, 1⟩, .sendRound 0 {bigCh})).1 = none ∧
+      (sSS.onInput 3 1 (⟨0, 1⟩, .sendRound 0 {bigCh})).2.sessions.length = 0 ∧
+      (sSS.onBackdoor 3 (⟨0, 0⟩, .inject 1 bigCh)).1 = .injected false ∧
+      (sSS.onBackdoor 3 (⟨0, 0⟩, .inject 1 bigCh)).2.sessions.length = 0 ∧
+      (sSS.onInput 3 1 (⟨2, 1⟩, .readInbox)).1 = none ∧
+      (sSS.onBackdoor 3 (⟨2, 0⟩, .advanceRound)).1 = .advanced false ∧
+      (sSS.onBackdoor 3 (⟨2, 0⟩, .advanceRound)).2.sessions.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inl (1, (⟨0, 1⟩, .broadcast big))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0}
+        (.inr (.inr (.inl (0, (⟨0, 0⟩, .sendRound 0 {bigCh}))))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inr (.inr (.inr (⟨0, 0⟩, .inject 1 bigCh)))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inl (1, (⟨2, 1⟩, .broadcast [true]))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inr (.inl (⟨2, 1⟩, .stepParty 1))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inr (.inr (.inr (⟨2, 0⟩, .advanceRound)))) sDS).2.length = 0 ∧
+      (multiDSWordStep 2 2 8 {0} (.inl (1, (⟨1, 1⟩, .broadcast exact8))) sDS).2.length = 1 := by
+  decide
+
+end CslibFrontierTests.Crypto.UCMultiBCDSWordState
 
 end

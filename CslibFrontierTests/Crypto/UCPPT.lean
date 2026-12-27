@@ -14,8 +14,13 @@ import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 public import CslibFrontier.Computability.Probabilistic.Sampling
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.ProtocolWord.PPT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.SimWord.PPT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom.WordRealize
 public import CslibFrontier.Crypto.Protocols.UC.PPT
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
+import CslibFrontier.Tactic.RealizePPT
 public import Mathlib.Probability.ProbabilityMassFunction.Monad
 
 /-!
@@ -41,6 +46,12 @@ Non-degenerate witnesses for `CslibFrontier.Crypto.Protocols.UC.PPT`:
 4. Machine-level witness that `PPTParam.replyBound` matters: on `dummyAdversary 2 Unit (List Bool)`
    against an oracle returning `[true, true, true]`, `replyBound = 2` truncates the word reply to
    `[true, true]`, `replyBound = 3` fits and returns `[true, true, true]`, and the two runs differ.
+5. External `module`-mode usability and boundary checks for `hComProtocol0Word_isPPT` and
+   `steadyAdversaryAdmissible_hComSim0Word` at `cap κ = κ + 2`, paired with `hComWordDummyWitness`,
+   party-swap certificate transport (`PPTCertificate.embedPair`), outer simulator composition
+   (`SteadyAdversaryAdmissible.isPPT_compSim`), reply-bound independence and positivity of the
+   simulator's request-cost budget, and a Cantor refutation of `Protocol.IsPPT` for the
+   function-state `composeDyn` counterpart.
 -/
 
 set_option linter.privateModule false
@@ -723,5 +734,108 @@ theorem dummyAdversary_wordHandle_replyBound_truncates_and_fits
   simp at hv
 
 end ReplyBoundWitness
+
+/-! ### 5. `hComProtocol0Word_isPPT` and `steadyAdversaryAdmissible_hComSim0Word` -/
+
+section HCom0PPTAndSteady
+
+private def hCom0Cap (κ : ℕ) : ℕ := κ + 2
+
+private theorem computable_hCom0Cap : ComputableInPolyTime hCom0Cap encUnary encUnary := by
+  unfold hCom0Cap
+  realize_ppt
+
+-- At `cap κ = κ + 2`, `hComProtocol0Word_isPPT` (and its party swap via `embedPair`),
+-- `steadyAdversaryAdmissible_hComSim0Word` (composed as a steady caller via `isPPT_compSim`),
+-- and `hComWordDummyWitness` line up on `hComCompNetPort` and `hComRealNetPort` without conversion.
+example :
+    (hComProtocol0Word hCom0Cap).IsPPT hcomPartyPort hComCompNetPort ∧
+      ((hComProtocol0Word hCom0Cap).embedPair (1 : Fin 2) (0 : Fin 2) (by decide)).IsPPT
+        hcomPartyPort hComCompNetPort ∧
+      SteadyAdversaryAdmissible hComIdealNetPort hComRealNetPort (hComSim0Word hCom0Cap) ∧
+      (compSim (dummyAdversary 2 _ _) (hComSim0Word hCom0Cap)).IsPPT
+        hComIdealNetPort hComRealNetPort ∧
+      Computational.Witness hcomPartyPort hComRealNetPort (hComSource hComRealNetPort)
+        (hComTarget (RoutedNetQ 2 HComInput HComCompNetQ) (RoutedNetR HComOutput HComCompNetR))
+        (hComProtocol0Word hCom0Cap) (fHComWord 0 hCom0Cap).toProtocol
+        (dummyAdversary 2 _ _) (hComSim0Word hCom0Cap) := by
+  have hπ := hComProtocol0Word_isPPT computable_hCom0Cap
+  obtain ⟨certπ⟩ := hπ
+  have hS := steadyAdversaryAdmissible_hComSim0Word computable_hCom0Cap
+  exact ⟨⟨certπ⟩, ⟨certπ.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)⟩, hS,
+    hS.isPPT_compSim (Adversary.isPPT_dummyAdversary 2 hComIdealNetPort),
+    hComWordDummyWitness computable_hCom0Cap⟩
+
+-- Non-vacuity of `steadyAdversaryAdmissible_hComSim0Word`: the certified growth is invariant under
+-- changing `replyBound`, and the outgoing request-cost budget is strictly positive on a
+-- corrupt-committer `recvCommit` activation (which emits ideal-network queries).
+example (w : List Bool) :
+    (∃ cert : PPTCertificate (hComSim0Word hCom0Cap)
+        (WordInterface.net hComIdealNetPort) (WordInterface.net hComRealNetPort),
+      cert.growth ⟨1, 1000, ∅⟩ w = cert.growth ⟨1, 0, ∅⟩ w) ∧
+    (∃ budget : PPTParam 2 → List Bool → ℕ,
+      ComputableInPolyTime (fun x : PPTParam 2 × List Bool => budget x.1 x.2)
+        (encProd (encPPTParam 2) encBits) encUnary ∧
+      (∀ p req s, OracleComp.IsCostBounded (WordInterface.net hComIdealNetPort).requestCost
+        (((hComSim0Word hCom0Cap p.secParam p.corrupted).handle
+          (hComRealNetPort.queryDecoder.decode req)).run s) (budget p req)) ∧
+      1 ≤ budget ⟨1, 0, {0}⟩ (hComRealNetPort.query (.inr (.outer (.recvCommit 0 true))))) ∧
+    ¬ OracleComp.IsCostBounded (WordInterface.net hComIdealNetPort).requestCost
+        (((hComSim0Word hCom0Cap 1 {0}).handle
+          (hComRealNetPort.queryDecoder.decode
+            (hComRealNetPort.query (.inr (.outer (.recvCommit 0 true)))))).run
+          ({ setupPassed := true } : HCom.HComSimWordState)) 0 := by
+  obtain ⟨⟨cert, hsteady⟩, budget, hbudget, hsends⟩ :=
+    steadyAdversaryAdmissible_hComSim0Word computable_hCom0Cap
+  let s : HCom.HComSimWordState := { setupPassed := true }
+  have hpos : ∀ b : ℕ,
+      OracleComp.IsCostBounded (WordInterface.net hComIdealNetPort).requestCost
+        (((hComSim0Word hCom0Cap 1 {0}).handle
+          (hComRealNetPort.queryDecoder.decode
+            (hComRealNetPort.query (.inr (.outer (.recvCommit 0 true)))))).run s) b → 1 ≤ b := by
+    intro b hc
+    rw [hComRealNetPort.queryDecoder.decode_enc] at hc
+    dsimp only [hComSim0Word, StateT.run, HCom.HComSimWordState.netHandle,
+      HCom.HComSimWordState.netRecvCommit, hCom0Cap, s] at hc
+    have h1 : (1 : Fin 2) ∉ ({0} : Finset (Fin 2)) := by decide
+    have h0 : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)) := by decide
+    simp only [h1, h0, decide_false, decide_true, Bool.not_true, Bool.or_self,
+      List.lookup_nil, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+      show (0 : ℕ) < 1 + 2 by omega] at hc
+    have hc' := (OracleComp.isCostBounded_map_iff _ _ _).mp hc
+    change OracleComp.IsCostBounded _
+      (PFunctor.FreeM.liftBind (Sum.inr (Sum.inl ((0 : Fin 2), HComInput.commit 0 _))) _) _ at hc'
+    exact (Nat.succ_le_succ (Nat.zero_le _)).trans
+      (OracleComp.IsCostBounded.liftBind_iff.mp hc').1
+  exact ⟨⟨cert, le_antisymm (hsteady ⟨1, 0, ∅⟩ 1000 w) (hsteady ⟨1, 1000, ∅⟩ 0 w)⟩,
+    ⟨budget, hbudget, hsends,
+      hpos _ (hsends ⟨1, 0, {0}⟩ (hComRealNetPort.query (.inr (.outer (.recvCommit 0 true)))) s)⟩,
+    fun hzero => Nat.not_succ_le_zero 0 (hpos 0 hzero)⟩
+
+-- Sharp boundary: replacing `composeDynWord` with function-state `composeDyn` gives an uncountable
+-- session table `ℕ → Option FixedLenOTState`, so no `WordCodec` or `Protocol.IsPPT` exists.
+example :
+    ¬ (composeDyn (hComHybrid0Word hCom0Cap) (fotFixedLen (hComOTLen hCom0Cap)).toProtocol).IsPPT
+      hcomPartyPort hComCompNetPort := by
+  rintro ⟨cert⟩
+  let emb : (ℕ → Bool) → List Bool := fun f =>
+    (cert.codec 0 ∅).enc ({}, fun k => if f k then some {} else none)
+  have hinj : Function.Injective emb := fun f g h => funext fun k => by
+    have hk := congrFun (congrArg Prod.snd ((cert.codec 0 ∅).enc.injective h)) k
+    cases hf : f k <;> cases hg : g k <;> simp [hf, hg] at hk ⊢
+  have : Countable (ℕ → Bool) := hinj.countable
+  classical
+  obtain ⟨e, he⟩ := exists_injective_nat (ℕ → Bool)
+  let surj : ℕ → (ℕ → Bool) := fun n =>
+    if h : ∃ f, e f = n then Classical.choose h else fun _ => false
+  have hsurj : Function.Surjective surj := fun f => ⟨e f, by
+    dsimp only [surj]
+    rw [dite_eq_left ⟨f, rfl⟩]
+    exact he (Classical.choose_spec (⟨f, rfl⟩ : ∃ g, e g = e f))⟩
+  obtain ⟨n, hn⟩ := hsurj fun k => !(surj k k)
+  have hd := congrFun hn n
+  cases h : surj n n <;> simp [h] at hd
+
+end HCom0PPTAndSteady
 
 end CslibFrontierTests.Crypto.UCPPT

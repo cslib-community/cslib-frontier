@@ -781,69 +781,6 @@ end SimPPT
 
 section Statistical
 
-private theorem queriesSatisfy_sendLoop (m L : ℕ) (r : List Bool) (m0s : List (List Bool)) :
-    ∀ k, k ≤ m → (sendStringOTLoop L r m0s k).QueriesSatisfy fun c => c.sid < m
-  | 0, _ => .pure _
-  | k + 1, hk =>
-    (queriesSatisfy_sendLoop m L r m0s k (Nat.le_of_succ_le hk)).bind fun _ =>
-      (ProbOracleComp.QueriesSatisfy.query (spec := StringOTDynSpec) (p := fun c => c.sid < m)
-        (q := { sid := k, party := 0, input := _ }) (Nat.lt_of_succ_le hk)).bind fun _ => .pure _
-
-private theorem queriesSatisfy_chooseLoop (m : ℕ) (delta : List Bool) :
-    ∀ k, k ≤ m → (chooseStringOTLoop delta k).QueriesSatisfy fun c => c.sid < m
-  | 0, _ => .pure _
-  | k + 1, hk =>
-    (queriesSatisfy_chooseLoop m delta k (Nat.le_of_succ_le hk)).bind fun _ =>
-      (ProbOracleComp.QueriesSatisfy.query (spec := StringOTDynSpec) (p := fun c => c.sid < m)
-        (q := { sid := k, party := 1, input := _ }) (Nat.lt_of_succ_le hk)).bind fun _ => .pure _
-
-private theorem queriesSatisfy_pollLoop (m : ℕ) :
-    ∀ k, k ≤ m → (pollStringOTLoop k).QueriesSatisfy fun c => c.sid < m
-  | 0, _ => .pure _
-  | k + 1, hk =>
-    (queriesSatisfy_pollLoop m k (Nat.le_of_succ_le hk)).bind fun _ =>
-      (ProbOracleComp.QueriesSatisfy.query (spec := StringOTDynSpec) (p := fun c => c.sid < m)
-        (q := { sid := k, party := 1, input := .query }) (Nat.lt_of_succ_le hk)).bind
-        fun _ => .pure _
-
-private theorem queriesSatisfy_hComHybrid0Word (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    (q : (Fin 2 × HComInput) ⊕ HComNetQ) (s : HComHybridWordState) :
-    (((hComHybrid0Word cap κ C).handle q).run s).QueriesSatisfy fun c => c.sid < 4 * κ := by
-  rcases q with ⟨_, _⟩ | nq
-  · exact .pure _
-  · cases nq with
-    | startCommitterSetup =>
-      dsimp only [hComHybrid0Word, StateT.run, HComHybridWordState.netHandle,
-        HComHybridWordState.netStartCommitterSetup]
-      split_ifs
-      · exact .pure _
-      · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun r =>
-          (ProbOracleComp.QueriesSatisfy.sample _).bind fun m0s =>
-            (queriesSatisfy_sendLoop (4 * κ) _ r m0s (4 * κ) le_rfl).bind fun _ => .pure _
-    | startVerifierSetup =>
-      dsimp only [hComHybrid0Word, StateT.run, HComHybridWordState.netHandle,
-        HComHybridWordState.netStartVerifierSetup]
-      split_ifs
-      · exact .pure _
-      · exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun delta =>
-          (queriesSatisfy_chooseLoop (4 * κ) delta (4 * κ) le_rfl).bind fun _ => .pure _
-    | sendSetupChallenge =>
-      dsimp only [hComHybrid0Word, StateT.run, HComHybridWordState.netHandle,
-        HComHybridWordState.netSendSetupChallenge]
-      cases s.receiver.chal with
-      | some _ => split_ifs <;> exact .pure _
-      | none =>
-        dsimp only
-        split_ifs
-        · exact .pure _
-        · exact .pure _
-        · refine (queriesSatisfy_pollLoop (4 * κ) (4 * κ) le_rfl).bind fun res => ?_
-          cases res with
-          | ready _ => exact (ProbOracleComp.QueriesSatisfy.sample _).bind fun _ => .pure _
-          | aborted | pending => exact .pure _
-    | sendSetupResponse _ | verifySetup _ | sendCommit _ | recvCommit _ _
-    | sendOpen _ | recvOpen _ _ _ => exact .pure _
-
 private theorem eval_exec_hComProtocol0Word_eq_ideal_of_not_corruptCommitter (cap : ℕ → ℕ)
     {C : Finset (Fin 2)} (hC : (0 : Fin 2) ∉ C ∨ (1 : Fin 2) ∈ C)
     (Z : Environment 2 HComInput HComOutput
@@ -869,9 +806,9 @@ theorem eval_exec_hComBitOTWord_dummy_eq (cap : ℕ → ℕ) {C : Finset (Fin 2)
       (exec (fHComWord 0 cap).toProtocol (hComBitOTSimWord cap) C Z κ z).eval := by
   have h1 : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C := by tauto
   have h2 : (0 : Fin 2) ∉ C ∨ (1 : Fin 2) ∈ C := by tauto
-  exact (eval_exec_composeDynWord_stringOT_eq_of_not_corruptReceiver (hComHybrid0Word cap)
-    (hComOTLen cap) (hComHybrid0Word_polyBounded cap κ C) h1 Z z).trans
-    (eval_exec_hComProtocol0Word_eq_ideal_of_not_corruptCommitter cap h2 Z κ z)
+  rw [eval_exec_composeDynWord_stringOT_eq_of_not_corruptReceiver (hComHybrid0Word cap)
+    (hComOTLen cap) (hComHybrid0Word_polyBounded cap κ C) h1 Z z, ← exec_composeDynWord]
+  exact eval_exec_hComProtocol0Word_eq_ideal_of_not_corruptCommitter cap h2 Z κ z
 
 /-- Unconditional pointwise distinguishing advantage at most `max (κ + 1) (2 * κ) * 2⁻¹ ^ κ` between
 `hComBitOTWordProtocol cap` with `dummyAdversary` and `(fHComWord 0 cap).toProtocol` with
@@ -887,9 +824,9 @@ theorem advantage_hComBitOTWord_dummy_le (cap : ℕ → ℕ) (C : Finset (Fin 2)
   by_cases hC : (0 : Fin 2) ∈ C ∨ (1 : Fin 2) ∉ C
   · have hmid : (exec (hComBitOTWordProtocol cap) (dummyAdversary 2 _ _) C Z κ z).eval =
         (exec (hComProtocol0Word cap)
-          (dynHybridSimWord (stringOTSimWord (hComOTLen cap))) C Z κ z).eval :=
-      eval_exec_composeDynWord_stringOT_eq_of_not_corruptReceiver (hComHybrid0Word cap)
-        (hComOTLen cap) (hComHybrid0Word_polyBounded cap κ C) hC Z z
+          (dynHybridSimWord (stringOTSimWord (hComOTLen cap))) C Z κ z).eval := by
+      rw [eval_exec_composeDynWord_stringOT_eq_of_not_corruptReceiver (hComHybrid0Word cap)
+        (hComOTLen cap) (hComHybrid0Word_polyBounded cap κ C) hC Z z, ← exec_composeDynWord]
     rw [advantage, hmid, hComBitOTSimWord]
     exact (advantage_hComProtocol0Word_compSim_le cap _ C Z κ z).trans
       (mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (le_max_left _ _)) zero_le)
@@ -898,8 +835,10 @@ theorem advantage_hComBitOTWord_dummy_le (cap : ℕ → ℕ) (C : Finset (Fin 2)
       ← eval_exec_hComProtocol0Word_eq_ideal_of_not_corruptCommitter cap (Or.inl hC.1) Z κ z]
     have hmid : advantage (hComBitOTWordProtocol cap) (hComProtocol0Word cap)
         (dummyAdversary 2 _ _) (dynHybridSimWord (stringOTSimWord (hComOTLen cap))) C Z κ z ≤
-        ((4 * κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) :=
-      advantage_composeDynWord_stringOT_le_of_corruptReceiver (hComHybrid0Word cap)
+        ((4 * κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) := by
+      rw [advantage, exec_composeDynWord (hComHybrid0Word cap)
+        (fotFixedLen (hComOTLen cap)).toProtocol]
+      exact advantage_composeDynWord_stringOT_le_of_corruptReceiver (hComHybrid0Word cap)
         (hComOTLen cap) (hComHybrid0Word_polyBounded cap κ C)
         (queriesSatisfy_hComHybrid0Word cap κ C) hC.1 hC.2 Z z
     have h4 : ((4 * κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1) =
