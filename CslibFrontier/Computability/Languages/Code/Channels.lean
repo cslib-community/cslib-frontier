@@ -452,7 +452,7 @@ theorem IsOmegaCorrecting.isCorrecting_of_mem_outputs_append [Inhabited α]
   have key : ∀ L₁ L₂ : List (List α), (∀ w ∈ L₁, w ∈ K) → (∀ w ∈ L₂, w ∈ K) →
       L₁.length ≤ L₂.length → ∀ z, z ∈ γ.outputs (.fin L₁.flatten) →
         z ∈ γ.outputs (.fin L₂.flatten) → L₁ = L₂ := by
-    intro L₁ L₂ h₁ h₂ hle z ⟨n₁, n₁', hz₁⟩ ⟨n₂, n₂', hz₂⟩
+    intro L₁ L₂ h₁ h₂ hle z hz₁ hz₂
     obtain ⟨a, haK, ha⟩ : ∃ a ∈ K, ∀ h : L₂ ≠ [], L₂.getLast h ≠ a := by
       obtain ⟨x, hx, y, hy, hxy⟩ := hK
       by_cases hL : ∃ h : L₂ ≠ [], L₂.getLast h = x
@@ -477,18 +477,17 @@ theorem IsOmegaCorrecting.isCorrecting_of_mem_outputs_append [Inhabited α]
       intro L hL
       rw [← append_flatten (hpos L hL) L.length, take_append_of_le_length (h := le_rfl),
         List.take_length, drop_append_ωSequence]
-    have hout : ∀ L : List (List α), (∀ w ∈ L, w ∈ K) → ∀ n n',
-        γ (z.atTime n') ((WordSchema.fin L.flatten).atTime n) →
-          z ++ .inf (ωSequence.const a).flatten ∈
-            γ.outputs (.inf (L ++ω ωSequence.const a).flatten) := by
-      intro L hL n n' hz
+    have hout : ∀ L : List (List α), (∀ w ∈ L, w ∈ K) → z ∈ γ.outputs (.fin L.flatten) →
+        z ++ .inf (ωSequence.const a).flatten ∈
+          γ.outputs (.inf (L ++ω ωSequence.const a).flatten) := by
+      intro L hL hz
       rw [hflat L hL]
-      exact hγ _ _ z ⟨n, n', hz⟩
+      exact hγ _ _ z hz
     have heq : (WordSchema.inf (L₁ ++ω ωSequence.const a).flatten : WordSchema α) =
         .inf (L₂ ++ω ωSequence.const a).flatten := by
       by_contra hne
       exact Set.disjoint_left.mp (h.2 _ ⟨_, hmem L₁ h₁, rfl⟩ _ ⟨_, hmem L₂ h₂, rfl⟩ hne)
-        (hout L₁ h₁ _ _ hz₁) (hout L₂ h₂ _ _ hz₂)
+        (hout L₁ h₁ hz₁) (hout L₂ h₂ hz₂)
     exact eq_of_append_const_eq hle ha
       (h.1.2 _ _ (hmem L₁ h₁) (hmem L₂ h₂) (by simpa using heq))
   rintro _ ⟨L₁, h₁, rfl⟩ _ ⟨L₂, h₂, rfl⟩ hne

@@ -103,9 +103,10 @@ def Equiv : AnySchema α → AnySchema α → Prop
   | u, w => u = w
 
 /-- The concatenation `uv` of word schemata [JurgensenKonstantinidis1997, p. 518], defined when
-`u ∈ X^{≤-ω}` and `v ∈ X^{≤ω}`; the empty word schema is neutral on both sides. The origin of
-`uv` is that of `u` if `u` is finite, that of `v` if `u` is left-infinite and `v` is
-right-infinite, and the last position otherwise. -/
+`u ∈ X^{≤-ω}` and `v ∈ X^{≤ω}`; the empty word schema is neutral on both sides. For nonempty
+`u` and `v`, the origin of `uv` is that of `u` if `u` is finite, that of `v` if `u` is
+left-infinite and `v` is right-infinite, and the last position otherwise; if one of them is
+empty, it is that of the other. -/
 def append : AnySchema α → AnySchema α → Option (AnySchema α)
   | ofSchema (.fin u), ofSchema v => some (ofSchema (.fin u ++ v))
   | ofSchema (.fin []), y => some y
@@ -203,9 +204,6 @@ theorem Equiv.refl (u : AnySchema α) : u.Equiv u := by
   rcases u with u | s | y
   exacts [rfl, rfl, ⟨0, fun i => by simp⟩]
 
-theorem equiv_bi {y y' : ℤ → α} {j : ℤ} (h : ∀ i, y i = y' (j + i)) : (bi y).Equiv (bi y') :=
-  ⟨j, h⟩
-
 /-- Equivalent word schemata have the same instances, up to a shift of the time. -/
 theorem Equiv.atTime {u w : AnySchema α} (h : u.Equiv w) :
     ∃ j : ℤ, ∀ n, u.atTime n = w.atTime (n - j) := by
@@ -286,6 +284,26 @@ theorem append₃_reverse {u v w x : AnySchema α} (h : append₃ u v w = some x
   case neg.ofSchema.fin.cons.ofSchema.inf =>
     simpa [cons_append_ωSequence] using equiv_bi_reverse (b :: v) s r
   case neg.ofSchema.inf.ofSchema.fin.nil => simpa using equiv_bi_reverse [] s t
+
+/-- A bi-infinite word schema has only empty contexts. -/
+theorem append₃_bi {u w x : AnySchema α} {y : ℤ → α} (h : append₃ u (bi y) w = some x) :
+    x = bi y := by
+  rcases u with ((_ | ⟨a, u⟩) | s) | s | y₀ <;>
+    simp only [append₃, append, Option.bind_none, Option.bind_some, reduceCtorEq] at h
+  rcases w with ((_ | ⟨b, w⟩) | t) | t | y₁ <;>
+    simp only [Option.some.injEq, reduceCtorEq] at h
+  exact h.symm
+
+/-- Concatenation respects the equivalence of the middle factor: equivalent word schemata other
+than equal ones are bi-infinite, and those have only empty contexts. -/
+theorem append₃_equiv {u v v' w x x' : AnySchema α} (hx : append₃ u v w = some x)
+    (hx' : append₃ u v' w = some x') (h : v'.Equiv v) : x'.Equiv x := by
+  rcases h.eq_or with rfl | ⟨y, y', j, rfl, rfl, hj⟩
+  · simp only [hx', Option.some.injEq] at hx
+    exact hx ▸ Equiv.refl _
+  · rw [append₃_bi hx, append₃_bi hx']
+    exact ⟨j, hj⟩
+
 /-- The positions of the instance `[w, n]`. -/
 def InDom : AnySchema α → ℤ → ℤ → Prop
   | ofSchema (.fin w), n, i => n ≤ i ∧ i < n + w.length
@@ -305,7 +323,7 @@ theorem isSome_toInst (w : AnySchema α) (n i : ℤ) : (w.toInst n i).isSome ↔
   · by_cases h : i ≤ n <;> simp [h]
   · simp
 
-theorem inDom_iff_of_toInst_eq {u w : AnySchema α} {n m : ℤ} (h : u.toInst n = w.toInst m)
+private theorem inDom_iff_of_toInst_eq {u w : AnySchema α} {n m : ℤ} (h : u.toInst n = w.toInst m)
     (i : ℤ) : u.InDom n i ↔ w.InDom m i := by
   rw [← isSome_toInst, ← isSome_toInst, h]
 
@@ -433,7 +451,7 @@ def IsStationary : Prop :=
 def outputs (y : AnySchema α) : Set (AnySchema α) :=
   {y' | ∃ n n' : ℤ, γ (y'.atTime n') (y.atTime n)}
 
-/-- Two word schemata have the same index set. -/
+/-- Two word schemata have the same type of index set (`*`, `ω`, `-ω` or `ζ`). -/
 def SameIndex : AnySchema α → AnySchema α → Prop
   | ofSchema (.fin _), ofSchema (.fin _) => True
   | ofSchema (.inf _), ofSchema (.inf _) => True

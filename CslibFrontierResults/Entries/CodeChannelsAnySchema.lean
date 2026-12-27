@@ -40,6 +40,7 @@ register_result "channel-all-schemata-proposition-4-1" where
     Cslib.Language.FullChannel.isZetaCorrecting_noiseless_iff,
     Cslib.Language.FullChannel.isNegOmegaDetecting_noiseless_iff,
     Cslib.Language.FullChannel.isZetaDetecting_noiseless_iff,
+    Cslib.Language.FullChannel.isContextIndependent_noiseless,
     Cslib.Language.FullChannel.hasContextIndependentOutputs_noiseless,
     Cslib.Language.Channel.IsOmegaCorrecting.isCorrecting_of_mem_outputs_append
   ]
@@ -76,8 +77,8 @@ register_result "channel-all-schemata-proposition-4-1" where
     reuses the existing proof on Channel, now stated from the consequence of 𝒫₂ it uses \
     (Channel.IsOmegaCorrecting.isCorrecting_of_mem_outputs_append). Sanity: for the noiseless \
     channel the detecting and correcting codes are exactly the codes, ω-, (−ω)- and ζ-codes, \
-    and it satisfies 𝒫₀ and the consequence of 𝒫₂ above \
-    (hasContextIndependentOutputs_noiseless). \
+    and it is stationary and satisfies 𝒫₀, 𝒫₂ (isContextIndependent_noiseless) and 𝒫₃, so the \
+    hypotheses of Proposition 4.1 hold together. \
     Not covered: Definition 3.2 (admissible factorizations) and condition 𝒫₁ for left-infinite \
     and bi-infinite schemata, hence Definition 3.3 (P-channels) on all schemata, and Theorem 4.1 \
     (SID channels are P-channels) beyond 𝓘(X^{≤ω}); the η ∈ {≤ω, ≤−ω, ≤ζ} cases of \
