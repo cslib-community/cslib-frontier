@@ -59,51 +59,11 @@ end ConcreteZMod11
 
 section NonVacuity
 
-private def tsdhGuessOneAdversary (P : PairingGroupFamily) : P.TSDHAdversary :=
-  fun _ d _ _ => pure ⟨0, P.G₀.generator d⟩
-
-private theorem tsdhGuessOneAdversary_isPPT (P : PairingGroupFamily) :
-    (tsdhGuessOneAdversary P).IsPPT := by
-  have h : (fun x : P.TSDHInput => TSDHOutput.encode x.groupParameters <$>
-      tsdhGuessOneAdversary P x.secParam x.groupParameters x.degree x.srs) =
-      fun x : P.TSDHInput => pure ⟨0, P.G₀.encode x.groupParameters
-        (P.G₀.generator x.groupParameters)⟩ := by
-    funext x
-    simp [tsdhGuessOneAdversary, TSDHOutput.encode]
-  rw [TSDHAdversary.IsPPT, h]
-  have hd := encTSDHInput_groupParameters_polyTime P (ComputableInPolyTime.id')
-  have hw := P.G₀.computableInPolyTime_encode_generator hd
-  exact ((encTSDHOutputWord_mk_polyTime (.const 0) hw).of_enc_eq fun _ => rfl).isPPTOn
-
-/-- `PairingGroupFamily.TSDH` fails for every constant group setup `fun _ => PMF.pure d` because
-guessing `τ = 1` wins with constant nonzero probability `1 / P.G₀.order d`. -/
+/-- `PairingGroupFamily.TSDH` fails for every constant group setup `fun _ => PMF.pure d`
+(specializing `not_tSDH_const_group` at constant degree `fun _ => deg`). -/
 theorem not_tSDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ) :
-    ¬ P.TSDH (fun _ => PMF.pure d) (fun _ => deg) := by
-  intro hTSDH
-  have hneg := hTSDH (tsdhGuessOneAdversary P) (tsdhGuessOneAdversary_isPPT P)
-  have hbound (n : ℕ) :
-      ((1 : ℝ≥0) / (P.G₀.order d : ℝ≥0)) ≤
-        (P.tsdhGame (fun _ => PMF.pure d) (fun _ => deg)
-          (tsdhGuessOneAdversary P) n).succProbability := by
-    have happly : (1 : ℝ≥0∞) / (Fintype.card (ZMod (P.G₀.order d)) : ℝ≥0∞) ≤
-        (P.tsdhGame (fun _ => PMF.pure d) (fun _ => deg) (tsdhGuessOneAdversary P) n) true := by
-      simp only [tsdhGame, tsdhGuessOneAdversary, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.pure_bind, PMF.bind_apply, PMF.pure_apply,
-        PMF.uniformOfFintype_apply]
-      refine le_trans ?_ (le_tsum _ (1 : ZMod (P.G₀.order d)))
-      simp [KZGSRS.setup, P.pair_generator, one_div]
-    have hcard : Fintype.card (ZMod (P.G₀.order d)) = P.G₀.order d := by
-      have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-      exact ZMod.card (P.G₀.order d)
-    rw [hcard] at happly
-    have hnn := ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) happly
-    change ((1 / (P.G₀.order d : ℝ≥0∞)).toNNReal : ℝ≥0) ≤ _ at hnn
-    rw [ENNReal.toNNReal_div, ENNReal.toNNReal_one, ENNReal.toNNReal_natCast] at hnn
-    exact hnn
-  have hnot : ¬ Negligible fun _ : ℕ => ((1 : ℝ≥0) / (P.G₀.order d : ℝ≥0)) :=
-    not_negligible_const
-      (div_ne_zero one_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
-  exact hnot (by negligible using hbound)
+    ¬ P.TSDH (fun _ => PMF.pure d) (fun _ => deg) :=
+  not_tSDH_const_group P d (fun _ => deg)
 
 private def brokenEquivAdversary (P : PairingGroupFamily) : P.EvalBindingAdversary :=
   fun _ d _ _ => pure ⟨0, 1, 0, 0, 1, P.G₀.generator d⟩
@@ -158,81 +118,11 @@ theorem not_evalBindingSecure_brokenSRS (P : PairingGroupFamily) (d : P.G₀.Des
   simp only [hsucc] at hneg
   exact not_negligible_const one_ne_zero hneg
 
-private def honestGuessOneAdversary (P : PairingGroupFamily) : P.EvalBindingAdversary :=
-  fun _ d _ _ => pure ⟨0, 0, 0, 0, 1, (-1 : ZMod (P.G₀.order d)) • P.G₀.generator d⟩
-
-private theorem honestGuessOneAdversary_isPPT (P : PairingGroupFamily) :
-    (honestGuessOneAdversary P).IsPPT := by
-  have h : (fun x : P.TSDHInput => EvalEquivocation.encode x.groupParameters <$>
-      honestGuessOneAdversary P x.secParam x.groupParameters x.degree x.srs) =
-      fun x : P.TSDHInput =>
-        pure ⟨P.G₀.encode x.groupParameters 0, 0, 0, P.G₀.encode x.groupParameters 0,
-          1, P.G₀.encode x.groupParameters (-P.G₀.generator x.groupParameters)⟩ := by
-    funext x
-    have : Fact (1 < P.G₀.order x.groupParameters) := ⟨(P.G₀.prime_order x.groupParameters).one_lt⟩
-    simp only [honestGuessOneAdversary, map_pure, EvalEquivocation.encode, ZMod.val_zero,
-      ZMod.val_one, neg_one_smul]
-  rw [EvalBindingAdversary.IsPPT, h]
-  have hd := encTSDHInput_groupParameters_polyTime P (ComputableInPolyTime.id')
-  have h0 := P.G₀.computableInPolyTime_encode_zero hd
-  have hnegG0 := P.G₀.computableInPolyTime_encode_neg hd
-    (P.G₀.computableInPolyTime_encode_generator hd)
-  exact ((encEvalEquivocationWord_mk_polyTime h0 (.const 0) (.const 0) h0 (.const 1)
-    hnegG0).of_enc_eq fun _ => rfl).isPPTOn
-
 /-- `PairingGroupFamily.EvalBindingSecure` fails for `kzgHonestSetup` on any constant group `d`
-since guessing `τ = 1` succeeds with probability `≥ 1 / P.G₀.order d - 1 / 2 ^ n`. -/
+(specializing `not_evalBindingSecure_kzgHonestSetup_const` at constant degree `fun _ => deg`). -/
 theorem not_evalBindingSecure_const (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ) :
-    ¬ P.EvalBindingSecure (P.kzgHonestSetup (fun _ => PMF.pure d) (fun _ => deg)) := by
-  intro hSec
-  have hneg := hSec (honestGuessOneAdversary P) (honestGuessOneAdversary_isPPT P)
-  have hne : (0 : ZMod (P.G₀.order d)) ≠ 1 := by
-    have : Fact (1 < P.G₀.order d) := ⟨(P.G₀.prime_order d).one_lt⟩
-    exact zero_ne_one
-  have hv1 : kzgVerifySingle (KZGSRS.setup P d deg 1) 0 0 0 0 = true := by
-    rw [kzgVerifySingle_eq_true_iff]
-    simp [KZGSRS.setup]
-  have hv2 : kzgVerifySingle (KZGSRS.setup P d deg 1) 0 0 1
-      ((-1 : ZMod (P.G₀.order d)) • P.G₀.generator d) = true := by
-    rw [kzgVerifySingle_eq_true_iff]
-    simp [KZGSRS.setup]
-  have hideal (n : ℕ) :
-      ((1 : ℝ≥0) / (P.G₀.order d : ℝ≥0)) ≤
-        (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d) (fun _ => deg))
-          (honestGuessOneAdversary P) n).succProbability + (1 / 2 ^ n : ℝ≥0) := by
-    have hadv := P.evalBindingGame_honest_ideal_advantage_le (fun _ => PMF.pure d) (fun _ => deg)
-      (honestGuessOneAdversary P) n
-    let gHon := P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d) (fun _ => deg))
-      (honestGuessOneAdversary P) n
-    let gId := P.evalBindingGame (P.kzgIdealSetup (fun _ => PMF.pure d) (fun _ => deg))
-      (honestGuessOneAdversary P) n
-    have htri : gId.succProbability ≤ gHon.succProbability + (1 / 2 ^ n : ℝ≥0) := by
-      have h1 : gId.succProbability ≤ gHon.succProbability + Game.advantage gHon gId := by
-        simpa only [Game.advantage_pure_false, Game.advantage_comm gId gHon, add_comm] using
-          Game.advantage_triangle gId gHon (PMF.pure false)
-      exact h1.trans (add_le_add le_rfl hadv)
-    have hlow : (1 : ℝ≥0∞) / (Fintype.card (ZMod (P.G₀.order d)) : ℝ≥0∞) ≤
-        (P.evalBindingGame (P.kzgIdealSetup (fun _ => PMF.pure d) (fun _ => deg))
-          (honestGuessOneAdversary P) n) true := by
-      simp only [evalBindingGame, kzgIdealSetup, honestGuessOneAdversary, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, ProbComp.eval_pure, PMF.bind_map, Function.comp_def, PMF.pure_bind,
-        PMF.bind_apply, PMF.pure_apply, PMF.uniformOfFintype_apply]
-      have hv2' : kzgVerifySingle (KZGSRS.setup P d deg 1) 0 0 1 (-P.G₀.generator d) = true := by
-        simpa only [neg_one_smul] using hv2
-      refine le_trans ?_ (le_tsum _ (1 : ZMod (P.G₀.order d)))
-      simp [hne, hv1, hv2', one_div]
-    have hcard : Fintype.card (ZMod (P.G₀.order d)) = P.G₀.order d := by
-      have : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-      exact ZMod.card (P.G₀.order d)
-    rw [hcard] at hlow
-    have hnn := ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) hlow
-    change ((1 / (P.G₀.order d : ℝ≥0∞)).toNNReal : ℝ≥0) ≤ _ at hnn
-    rw [ENNReal.toNNReal_div, ENNReal.toNNReal_one, ENNReal.toNNReal_natCast] at hnn
-    exact hnn.trans htri
-  have hnot : ¬ Negligible fun _ : ℕ => ((1 : ℝ≥0) / (P.G₀.order d : ℝ≥0)) :=
-    not_negligible_const
-      (div_ne_zero one_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
-  exact hnot (by negligible using hideal)
+    ¬ P.EvalBindingSecure (P.kzgHonestSetup (fun _ => PMF.pure d) (fun _ => deg)) :=
+  not_evalBindingSecure_kzgHonestSetup_const P d (fun _ => deg)
 
 end NonVacuity
 
@@ -330,28 +220,49 @@ section ConcreteAndWordWitnesses
 
 open Cslib.Probability.ControlTime
 
-/-- Fixed-group concrete `< 1` regime witness: for any pairing group family `P`, fixed group
-description `d₀`, degree schedule `deg`, and concrete `TSDH` bound `εTSDH` below `1 / 2` at
-`n ≥ 1`, `exists_evalBinding_succWithin_of_tSDHControlWithin` transfers it to a non-vacuous `< 1`
-concrete evaluation-binding bound on `setup := fun _ => PMF.pure d₀`, while `zeroTauTSDHAdversary`
-and `zeroTauEvalEquivocator` enforce the `1 / P.G₀.order d₀` sharpness floor. -/
-private example (P : PairingGroupFamily) (d₀ : P.G₀.Desc) (deg : ℕ → ℕ) :
-    ∃ kGlue sGlue c d : ℕ, 1 ≤ c ∧ 1 ≤ d ∧
-      (∀ (εTSDH : ℕ → ControlProfile → ℝ≥0),
-        Game.SuccWithin (P.tsdhGame (fun _ => PMF.pure d₀) deg) (WithinTSDHControl P) εTSDH →
-        Game.SuccWithin (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d₀) deg))
-          (WithinEvalBindingControl P)
-          (fun n B => εTSDH n (keepPrepPostControlProfile kGlue sGlue c d B) +
-            (1 / 2 ^ n : ℝ≥0))) ∧
-      (∀ {n : ℕ} {ε : ℝ≥0}, 1 ≤ n → ε < 1 / 2 → ε + (1 / 2 ^ n : ℝ≥0) < 1) := by
-  obtain ⟨kGlue, sGlue, c, d, hc, hd, htrans⟩ :=
+/-- Fixed-group concrete `< 1` regime instantiation for both typed `evalBindingGame` and raw-word
+`evalBindingWordGame`: for any pairing group family `P`, membership check `cm`, fixed group
+description `d₀`, and degree schedule `deg`, a `B'`-dependent cutoff `WithinTSDHControl` bound
+below `1 / 2` (`1 / 4` below state cutoff `S₀ + sGlue`) transfers at `n = 4` to concrete
+evaluation-binding success probability strictly below `1` (`1 / 4 + 1 / 2 ^ 4 < 1`). -/
+private example (P : PairingGroupFamily) (cm : CanonicalElemMembership P.G₀) (d₀ : P.G₀.Desc)
+    (deg : ℕ → ℕ) :
+    (∃ sGlue : ℕ,
+      ∀ (S₀ : ℕ) (B : ControlProfile), B.states ≤ S₀ →
+        Game.SuccWithin (P.tsdhGame (fun _ => PMF.pure d₀) deg) (WithinTSDHControl P)
+          (fun _ B' => if B'.states ≤ S₀ + sGlue then (1 / 4 : ℝ≥0) else 1) →
+        ∀ (adversary : P.EvalBindingAdversary), WithinEvalBindingControl P 4 B adversary →
+          (P.evalBindingGame (P.kzgHonestSetup (fun _ => PMF.pure d₀) deg)
+            adversary 4).succProbability < 1) ∧
+    (∃ sGlue : ℕ,
+      ∀ (S₀ : ℕ) (B : ControlProfile), B.states ≤ S₀ →
+        Game.SuccWithin (P.tsdhGame (fun _ => PMF.pure d₀) deg) (WithinTSDHControl P)
+          (fun _ B' => if B'.states ≤ S₀ + sGlue then (1 / 4 : ℝ≥0) else 1) →
+        ∀ (adversary : P.EvalBindingWordAdversary), WithinEvalBindingWordControl P 4 B adversary →
+          (P.evalBindingWordGame cm (P.kzgHonestSetup (fun _ => PMF.pure d₀) deg)
+            adversary 4).succProbability < 1) := by
+  obtain ⟨k₁, s₁, c₁, d₁, _, _, hTyped⟩ :=
     exists_evalBinding_succWithin_of_tSDHControlWithin P
-  exact ⟨kGlue, sGlue, c, d, hc, hd, fun εTSDH hTSDH => htrans _ deg εTSDH hTSDH,
-    fun hn hε => kzgEvalBindingConcreteBound_lt_one hn hε⟩
+  obtain ⟨k₂, s₂, c₂, d₂, _, _, hWord⟩ :=
+    exists_evalBindingWord_succWithin_of_tSDHControlWithin P cm
+  have hlt : (1 / 4 : ℝ≥0) + (1 / 2 ^ 4 : ℝ≥0) < 1 :=
+    kzgEvalBindingConcreteBound_lt_one (by decide) (by norm_num)
+  refine ⟨⟨s₁, fun S₀ B hB hTSDH adv hw => ?_⟩,
+    ⟨s₂, fun S₀ B hB hTSDH adv hw => ?_⟩⟩
+  · have hle := hTyped _ deg _ hTSDH 4 B adv hw
+    have hst : (keepPrepPostControlProfile k₁ s₁ c₁ d₁ B).states ≤ S₀ + s₁ := by
+      dsimp [keepPrepPostControlProfile]; omega
+    simp only [hst, ↓reduceIte] at hle
+    exact hle.trans_lt hlt
+  · have hle := hWord _ deg _ hTSDH 4 B adv hw
+    have hst : (keepPrepPostControlProfile k₂ s₂ c₂ d₂ B).states ≤ S₀ + s₂ := by
+      dsimp [keepPrepPostControlProfile]; omega
+    simp only [hst, ↓reduceIte] at hle
+    exact hle.trans_lt hlt
 
 /-- Concrete fixed-group sharpness witness on `testPairing` at `d11` (`q = 11`): any finite-control
-bound on `tsdhGame` or `evalBindingGame` admitting the `τ = 0` witnesses is refuted strictly below
-`1 / 11` (resp. `1 / 11 - 1 / 2 ^ 4 = 1 / 11 - 1 / 16 > 0`). -/
+bound on `tsdhGame`, typed `evalBindingGame`, or raw-word `evalBindingWordGame` admitting the
+`τ = 0` witnesses is refuted strictly below `1 / 11` (resp. `1 / 11 - 1 / 2 ^ 4 > 1 / 40`). -/
 private example (deg : ℕ → ℕ) :
     (∃ B : ControlProfile, WithinTSDHControl testPairing 4 B (zeroTauTSDHAdversary testPairing) ∧
       ¬ Game.SuccWithin (testPairing.tsdhGame (fun _ => PMF.pure d11) deg)
@@ -360,18 +271,30 @@ private example (deg : ℕ → ℕ) :
       WithinEvalBindingControl testPairing 4 B (zeroTauEvalEquivocator testPairing) ∧
       ¬ Game.SuccWithin
           (testPairing.evalBindingGame (testPairing.kzgHonestSetup (fun _ => PMF.pure d11) deg))
-          (WithinEvalBindingControl testPairing) (fun _ _ => (1 : ℝ≥0) / 40)) := by
+          (WithinEvalBindingControl testPairing) (fun _ _ => (1 : ℝ≥0) / 40)) ∧
+    (∃ B : ControlProfile,
+      WithinEvalBindingWordControl testPairing 4 B (zeroTauEvalWordEquivocator testPairing) ∧
+      ¬ Game.SuccWithin
+          (testPairing.evalBindingWordGame testPairingCM
+            (testPairing.kzgHonestSetup (fun _ => PMF.pure d11) deg))
+          (WithinEvalBindingWordControl testPairing) (fun _ _ => (1 : ℝ≥0) / 40)) := by
   obtain ⟨B₁, _, hw₁⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_zeroTauTSDHAdversary testPairing)
   obtain ⟨B₂, _, hw₂⟩ :=
     exists_withinControlProfile_of_isPPTOn (isPPT_zeroTauEvalEquivocator testPairing)
-  refine ⟨⟨B₁, hw₁ 4, not_tSDH_succWithin_const_lt testPairing d11 deg (hw₁ 4) ?_⟩,
-    ⟨B₂, hw₂ 4, not_evalBinding_succWithin_const_lt testPairing d11 deg (hw₂ 4) ?_⟩⟩
-  · change (1 : ℝ≥0) / 12 < (11 : ℝ≥0)⁻¹
+  obtain ⟨B₃, _, hw₃⟩ :=
+    exists_withinControlProfile_of_isPPTOn (isPPT_zeroTauEvalWordEquivocator testPairing)
+  have h12 : (1 : ℝ≥0) / 12 < (testPairing.G₀.order d11 : ℝ≥0)⁻¹ := by
+    change (1 : ℝ≥0) / 12 < (11 : ℝ≥0)⁻¹
     norm_num
-  · change (1 : ℝ≥0) / 40 < (11 : ℝ≥0)⁻¹ - (1 / 2 ^ 4 : ℝ≥0)
+  have h40 : (1 : ℝ≥0) / 40 < (testPairing.G₀.order d11 : ℝ≥0)⁻¹ - (1 / 2 ^ 4 : ℝ≥0) := by
+    change (1 : ℝ≥0) / 40 < (11 : ℝ≥0)⁻¹ - (1 / 2 ^ 4 : ℝ≥0)
     rw [lt_tsub_iff_right]
     norm_num
+  exact ⟨⟨B₁, hw₁ 4, not_tSDH_succWithin_const_lt testPairing d11 deg (hw₁ 4) h12⟩,
+    ⟨B₂, hw₂ 4, not_evalBinding_succWithin_const_lt testPairing d11 deg (hw₂ 4) h40⟩,
+    ⟨B₃, hw₃ 4, not_evalBindingWord_succWithin_const_lt testPairing testPairingCM d11 deg
+      (hw₃ 4) h40⟩⟩
 
 /-- Positive and negative raw-word witnesses for `evalBindingWordGame` on `testPairing`/`d11`:
 `zeroTauEvalWordEquivocator` is strict PPT, lifts through `isPPT_evalBindingWordToTSDH`, and wins

@@ -42,7 +42,6 @@ raw-word single-point evaluation binding (`evalBindingWordGame`), finite-control
   reduction step via `extractTrapdoor_of_equivocation` and statistical closeness of
   `kzgSampleInstance` to uniform `τ : ZMod q` within `1 / 2 ^ n`.
 * **Finite-control concrete security (`WithinTSDHControl`, `WithinEvalBindingControl`,
-  `evalBinding_succWithin_of_tSDHControlWithin`,
   `exists_evalBinding_succWithin_of_tSDHControlWithin`, `tSDH_of_controlWithin`,
   `evalBindingSecure_of_controlWithin`):** lifts `evalBindingToTSDH` through finite-control
   `ControlProfile` budgets with uniform overheads hoisted outside `setup`, `deg`, and `εTSDH`,
@@ -50,7 +49,7 @@ raw-word single-point evaluation binding (`evalBindingWordGame`), finite-control
   setup including fixed pairing curves (`setup := fun _ => PMF.pure d₀`), together with asymptotic
   recovery on growing-order pairing group families.
 * **Membership-checked raw-word evaluation binding (`EvalBindingWordAdversary`,
-  `evalBindingWordGame`, `evalBindingWordToTSDH`, `evalBindingWord_succWithin_of_tSDHControlWithin`,
+  `evalBindingWordGame`, `evalBindingWordToTSDH`,
   `exists_evalBindingWord_succWithin_of_tSDHControlWithin`,
   `evalBindingWord_indistinguishable_of_tSDH`):** pairs raw bit-string adversary outputs directly
   with `kzgVerifySingleWord cm` under `cm : CanonicalElemMembership P.G₀` and reduces both
@@ -426,9 +425,9 @@ Requires a growing-order `PairingGroupFamily` so that `P.TSDH setup deg` and
 `setup := fun _ => PMF.pure d₀` (such as a concrete pairing curve), both premise and conclusion are
 provably `False` (`not_tSDH_const_group`, `not_evalBindingSecure_kzgHonestSetup_const`). For fixed
 pairing groups and non-asymptotic parameter regimes, use the finite-control concrete
-`Game.SuccWithin` transfers (`evalBinding_succWithin_of_tSDHControlWithin`,
-`exists_evalBinding_succWithin_of_tSDHControlWithin`), and for raw bit-string outputs under
-`kzgVerifySingleWord cm`, use `evalBindingWord_succWithin_of_tSDHControlWithin` or
+`Game.SuccWithin` transfer (`exists_evalBinding_succWithin_of_tSDHControlWithin`), and for raw
+bit-string outputs under `kzgVerifySingleWord cm`, use
+`exists_evalBindingWord_succWithin_of_tSDHControlWithin` or
 `evalBindingWord_indistinguishable_of_tSDH`. -/
 theorem evalBindingSecure_of_tSDH {P : PairingGroupFamily} {setup : ℕ → PMF P.G₀.Desc}
     {deg : ℕ → ℕ} (hTSDH : P.TSDH setup deg) :
@@ -499,21 +498,6 @@ theorem exists_withinTSDHControl_evalBindingToTSDH (P : PairingGroupFamily) :
   refine (hwrap n B _ hw).congr fun x => ?_
   simp only [evalBindingToTSDH, pmf_norm, evalEquivocationWordExtract_encode]
 
-/-- Zero-existential finite-control concrete transfer from `tsdhGame` to typed-output
-`evalBindingGame (P.kzgHonestSetup setup deg)`: holds for every `setup` (including fixed pairing
-curves `setup := fun _ => PMF.pure d₀`) and every degree schedule `deg`. -/
-theorem evalBinding_succWithin_of_tSDHControlWithin {P : PairingGroupFamily}
-    {setup : ℕ → PMF P.G₀.Desc} {deg : ℕ → ℕ}
-    {lift : ControlProfile → ControlProfile} {εTSDH : ℕ → ControlProfile → ℝ≥0}
-    (hLift : ∀ n B adversary, WithinEvalBindingControl P n B adversary →
-      WithinTSDHControl P n (lift B) (P.evalBindingToTSDH adversary))
-    (hTSDH : Game.SuccWithin (P.tsdhGame setup deg) (WithinTSDHControl P) εTSDH) :
-    Game.SuccWithin (P.evalBindingGame (P.kzgHonestSetup setup deg))
-      (WithinEvalBindingControl P)
-      (fun n B => εTSDH n (lift B) + (1 / 2 ^ n : ℝ≥0)) := fun n B adversary hw =>
-  (P.succProbability_evalBindingGame_le_tsdhGame setup deg adversary n).trans
-    (add_le_add (hTSDH n (lift B) (P.evalBindingToTSDH adversary) (hLift n B adversary hw)) le_rfl)
-
 /-- Hoisted finite-control concrete transfer from `tsdhGame` to typed-output `evalBindingGame`:
 reduction overheads `(kGlue, sGlue, c, d)` depend only on `P` (hoisted outside `setup`, `deg`,
 and `εTSDH`) and yield `εTSDH n (keepPrepPostControlProfile kGlue sGlue c d B) + 1 / 2 ^ n` for
@@ -527,8 +511,9 @@ theorem exists_evalBinding_succWithin_of_tSDHControlWithin (P : PairingGroupFami
           (fun n B => εTSDH n (keepPrepPostControlProfile kGlue sGlue c d B) +
             (1 / 2 ^ n : ℝ≥0)) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hLift⟩ := exists_withinTSDHControl_evalBindingToTSDH P
-  exact ⟨kGlue, sGlue, c, d, hc, hd, fun _ _ _ hTSDH =>
-    evalBinding_succWithin_of_tSDHControlWithin hLift hTSDH⟩
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun setup deg εTSDH hTSDH n B adversary hw =>
+    (P.succProbability_evalBindingGame_le_tsdhGame setup deg adversary n).trans
+      (add_le_add (hTSDH n _ (P.evalBindingToTSDH adversary) (hLift n B adversary hw)) le_rfl)⟩
 
 /-- Non-vacuous `< 1` regime criterion for the concrete KZG evaluation-binding bound
 `ε + 1 / 2 ^ n`: whenever `1 ≤ n` and `ε < 1 / 2`, the bound is strictly below `1`. -/
@@ -809,22 +794,6 @@ theorem succProbability_evalBindingWordGame_le_tsdhGame (P : PairingGroupFamily)
   exact hdist.trans (add_le_add (P.succProbability_evalBindingWordGame_ideal_le_tsdhGame cm setup
     deg adversary n) hadv)
 
-/-- Zero-existential finite-control concrete transfer from `tsdhGame` to raw-word
-`evalBindingWordGame cm (P.kzgHonestSetup setup deg)` under `kzgVerifySingleWord cm`: holds for
-every `setup` (including fixed pairing curves `setup := fun _ => PMF.pure d₀`) and every `deg`. -/
-theorem evalBindingWord_succWithin_of_tSDHControlWithin {P : PairingGroupFamily}
-    {cm : CanonicalElemMembership P.G₀} {setup : ℕ → PMF P.G₀.Desc} {deg : ℕ → ℕ}
-    {lift : ControlProfile → ControlProfile} {εTSDH : ℕ → ControlProfile → ℝ≥0}
-    (hLift : ∀ n B adversary, WithinEvalBindingWordControl P n B adversary →
-      WithinTSDHControl P n (lift B) (P.evalBindingWordToTSDH cm adversary))
-    (hTSDH : Game.SuccWithin (P.tsdhGame setup deg) (WithinTSDHControl P) εTSDH) :
-    Game.SuccWithin (P.evalBindingWordGame cm (P.kzgHonestSetup setup deg))
-      (WithinEvalBindingWordControl P)
-      (fun n B => εTSDH n (lift B) + (1 / 2 ^ n : ℝ≥0)) := fun n B adversary hw =>
-  (P.succProbability_evalBindingWordGame_le_tsdhGame cm setup deg adversary n).trans
-    (add_le_add (hTSDH n (lift B) (P.evalBindingWordToTSDH cm adversary) (hLift n B adversary hw))
-      le_rfl)
-
 /-- Hoisted finite-control concrete transfer from `tsdhGame` to raw-word `evalBindingWordGame cm`:
 overheads `(kGlue, sGlue, c, d)` depend only on `(P, cm)` and apply to every `setup` (including
 fixed pairing curves `setup := fun _ => PMF.pure d₀`) and degree schedule `deg`. -/
@@ -839,15 +808,17 @@ theorem exists_evalBindingWord_succWithin_of_tSDHControlWithin (P : PairingGroup
             (1 / 2 ^ n : ℝ≥0)) := by
   obtain ⟨kGlue, sGlue, c, d, hc, hd, hLift⟩ :=
     exists_withinTSDHControl_evalBindingWordToTSDH P cm
-  exact ⟨kGlue, sGlue, c, d, hc, hd, fun _ _ _ hTSDH =>
-    evalBindingWord_succWithin_of_tSDHControlWithin hLift hTSDH⟩
+  exact ⟨kGlue, sGlue, c, d, hc, hd, fun setup deg εTSDH hTSDH n B adversary hw =>
+    (P.succProbability_evalBindingWordGame_le_tsdhGame cm setup deg adversary n).trans
+      (add_le_add (hTSDH n _ (P.evalBindingWordToTSDH cm adversary) (hLift n B adversary hw))
+        le_rfl)⟩
 
 /-- Raw-word single-point evaluation-binding reduction step under the novel bilateral `TSDH`
 assumption and `cm : CanonicalElemMembership P.G₀`: for any growing-order setup `setup` and degree
 schedule `deg`, `P.TSDH setup deg` implies asymptotic indistinguishability of
 `P.evalBindingWordGame cm (P.kzgHonestSetup setup deg)` from `PMF.pure false` against uniform
 strict-PPT raw-word adversaries. On fixed pairing curves, use
-`evalBindingWord_succWithin_of_tSDHControlWithin`. -/
+`exists_evalBindingWord_succWithin_of_tSDHControlWithin`. -/
 theorem evalBindingWord_indistinguishable_of_tSDH {P : PairingGroupFamily}
     (cm : CanonicalElemMembership P.G₀) {setup : ℕ → PMF P.G₀.Desc} {deg : ℕ → ℕ}
     (hTSDH : P.TSDH setup deg) :

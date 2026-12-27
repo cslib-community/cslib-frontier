@@ -812,20 +812,27 @@ theorem kzgVerifyMultiWord_openMultiWord (P : PairingGroupFamily)
   simpa only [List.map_map, Function.comp_def] using
     kzgVerifyMulti_openMulti (P := P) (desc := d) (d := deg) (τ : ZMod (P.G₀.order d)) hdeg hS
 
-/-- Singleton batch verification agreement at the word level (`1 ≤ deg`). -/
+/-- Singleton batch verification agreement at the word level (`1 ≤ deg`) for arbitrary bit strings
+`comm` and `pi`. -/
 theorem kzgVerifyMultiWord_singleton (P : PairingGroupFamily) (cm : CanonicalElemMembership P.G₀)
-    (d : P.G₀.Desc) (deg : ℕ) (hd : 1 ≤ deg) (τ : ℕ) (comm : P.G₀.Carrier d) (z y : ℕ)
-    (pi : P.G₀.Carrier d) :
+    (d : P.G₀.Desc) (deg : ℕ) (hd : 1 ≤ deg) (τ : ℕ) (comm : List Bool) (z y : ℕ)
+    (pi : List Bool) :
     let srsW := kzgSetupWord P d deg τ
-    kzgVerifyMultiWord P cm d srsW (P.G₀.encode d comm) [(z, y)] (P.G₀.encode d pi) =
-      kzgVerifySingleWord P cm d srsW (P.G₀.encode d comm) z y (P.G₀.encode d pi) := by
+    kzgVerifyMultiWord P cm d srsW comm [(z, y)] pi =
+      kzgVerifySingleWord P cm d srsW comm z y pi := by
   dsimp only
-  rw [kzgSetupWord_eq_toWord, kzgVerifySingleWord_eq,
-    kzgVerifyMultiWord_eq P cm d deg _ comm (by simp)
-      (fun _ => (y : ZMod (P.G₀.order d))) (by simp)]
-  simpa using kzgVerifyMulti_singleton (P := P) (desc := d) (d := deg)
-    (τ : ZMod (P.G₀.order d)) hd comm (z : ZMod (P.G₀.order d))
-    (fun _ => (y : ZMod (P.G₀.order d))) pi
+  cases hcomm : cm.isElem d comm
+  · simp [kzgVerifyMultiWord, kzgVerifySingleWord, hcomm]
+  · cases hpi : cm.isElem d pi
+    · simp [kzgVerifyMultiWord, kzgVerifySingleWord, hpi]
+    · obtain ⟨comm', rfl⟩ := (cm.isElem_iff d comm).mp hcomm
+      obtain ⟨pi', rfl⟩ := (cm.isElem_iff d pi).mp hpi
+      rw [kzgSetupWord_eq_toWord, kzgVerifySingleWord_eq,
+        kzgVerifyMultiWord_eq P cm d deg _ comm' (by simp)
+          (fun _ => (y : ZMod (P.G₀.order d))) (by simp)]
+      simpa using kzgVerifyMulti_singleton (P := P) (desc := d) (d := deg)
+        (τ : ZMod (P.G₀.order d)) hd comm' (z : ZMod (P.G₀.order d))
+        (fun _ => (y : ZMod (P.G₀.order d))) pi'
 
 @[fun_prop] theorem computableInPolyTime_kzgOpenSingleWord (P : PairingGroupFamily) :
     ComputableInPolyTime
