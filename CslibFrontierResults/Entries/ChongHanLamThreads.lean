@@ -40,13 +40,16 @@ register_result "chong-han-lam-threads-forest" where
   review := .agentReviewed
   reviewNote := "Checked 2026-12-27 at commit da23fec73f by a Claude agent that did not write \
     the code, in a separate context (agent review, not human review), against \
-    ChongHanLam2001, Journal of the ACM 48(2), pp. 300–307 and 316–317 \
+    ChongHanLam2001, Journal of the ACM 48(2), pp. 300–308 and 316–317 \
     (https://doi.org/10.1145/375827.375847; PDF of the journal article, 27 pages, SHA-256 \
     69d3e5fe, statements read from page images), and the Lean declarations reach, cap, \
     lists, report, report_eq, reach_log, cap_log, State, output, Requirements, lighterAt, \
     initial, step, between, upTo, IsStaged, msf, the two registered theorems and the \
     corollary. The 6-point record is \
-    https://github.com/cslib-community/cslib-frontier/pull/23136#issuecomment-8112968566. \
+    https://github.com/cslib-community/cslib-frontier/pull/23136#issuecomment-8112968566; \
+    the same agent checked the locator's pages for the requirements and the opening of §5 \
+    at commit 5869f87da8, \
+    https://github.com/cslib-community/cslib-frontier/pull/23136#issuecomment-8113535222. \
     Not checked: the proofs step by step, the build, and §6 of the paper. Confirmed faithful \
     with the deviations stated in scope."
   scope := "Graph facts only: no machine, no time and no processor bound. Not covered: \
