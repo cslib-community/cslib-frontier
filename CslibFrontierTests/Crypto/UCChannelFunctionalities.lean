@@ -7,15 +7,11 @@ Authors: Karn Seth
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Certificates
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.ExecCut
-import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Realize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.Simulation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SyncSig.StateCodec
-import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 import CslibFrontier.Crypto.Protocols.UC.Functionality.ChannelConcrete
 import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
@@ -695,29 +691,36 @@ private theorem test_syncSig_sim_ports_and_ppt :
 
 /-- 2-party distinguishing environment witnessing a forgery on the deliberately forgeable scheme
 `tagWordSig` at `sender = 0, rounds = 1, C = {1}`: party `0` signs `[true]`, the adversary reads
-`pk0` via `inspectKey 0`, injects a forged chain on unsigned `[false]`, advances the round, and
-checks whether party `0` delivers `⟨[false], [0]⟩`. -/
-private def forgeTagEnv :
+`pk0` via `inspectKey 0`, injects a chain on unsigned `[false]` tagged with `key κ pk0`, advances
+the round, and checks whether party `0` delivers `⟨[false], [0]⟩`. -/
+private def forgeTagEnvWith (key : ℕ → List Bool → List Bool) :
     Environment 2 (SyncSigIn 2 (List Bool)) (SyncSigOut 2 (List Bool))
-      (SyncSigRealQ 2) (SyncSigRealR 2) := fun _ _ => do
+      (SyncSigRealQ 2) (SyncSigRealR 2) := fun κ _ => do
   let _ ← queryParty 0 (.sendRound 0 {⟨[true], [0]⟩})
   let kr ← queryAdv (.inr (.inr (.inr (.inspectKey 0))))
   let pk := match kr with
     | .inr (.inr (.inr (.key (some k)))) => k
     | _ => []
-  let _ ← queryAdv (.inr (.inr (.inr (.inject 0 ⟨[false], [⟨0, pk ++ [false]⟩]⟩))))
+  let _ ← queryAdv (.inr (.inr (.inr (.inject 0 ⟨[false], [⟨0, key κ pk ++ [false]⟩]⟩))))
   let _ ← queryAdv (.inr (.inr (.inr .advanceRound)))
   let out ← queryParty 0 .readInbox
   return match out with
     | some (.inbox _ cs) => decide (⟨[false], [0]⟩ ∈ cs)
     | _ => false
 
-/-- Concrete `tagWordSig` real-world execution of `forgeTagEnv` accepts the forged chain with
-probability `1` for every security parameter `κ` and auxiliary input `z`. -/
-private theorem eval_real_forgeTagEnv (κ : ℕ) (z : List Bool) :
-    (exec (syncSigProtocol tagWordSig 2 0 1) (dummyAdversary 2 _ _) {1} forgeTagEnv κ z).eval =
-      PMF.pure true := by
+/-- `forgeTagEnvWith` using the inspected key verbatim. -/
+private abbrev forgeTagEnv :
+    Environment 2 (SyncSigIn 2 (List Bool)) (SyncSigOut 2 (List Bool))
+      (SyncSigRealQ 2) (SyncSigRealR 2) := forgeTagEnvWith fun _ pk => pk
+
+/-- Concrete `tagWordSig` real-world execution of `forgeTagEnvWith key` accepts the forged chain
+with probability `1` whenever `key κ` fixes the honest key `true :: encUnary κ`. -/
+private theorem eval_real_forgeTagEnv {key : ℕ → List Bool → List Bool} {κ : ℕ}
+    (hkey : key κ (true :: encUnary κ) = true :: encUnary κ) (z : List Bool) :
+    (exec (syncSigProtocol tagWordSig 2 0 1) (dummyAdversary 2 _ _) {1}
+      (forgeTagEnvWith key) κ z).eval = PMF.pure true := by
   let pk : List Bool := true :: encUnary κ
+  have hkey' : key κ pk = pk := hkey
   let keys : Fin 2 → SyncSigKeyPair :=
     fun i => if i ∈ ({1} : Finset (Fin 2)) then ⟨[], []⟩ else ⟨pk, pk⟩
   let scT : SyncSignedChain 2 := ⟨[true], [⟨0, pk ++ [true]⟩]⟩
@@ -738,7 +741,7 @@ private theorem eval_real_forgeTagEnv (κ : ℕ) (z : List Bool) :
     simp [tagWordSig, assembleSignedBatch, extendSignedChain, scT]
   rw [eval_exec_syncSigReal_eq_joint, hkeys, PMF.pure_bind]
   have h01 : (0 : Fin 2) ∉ ({1} : Finset (Fin 2)) := by decide
-  dsimp only [forgeTagEnv, queryParty, queryAdv]
+  dsimp only [forgeTagEnvWith, queryParty, queryAdv]
   simp only [ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
     syncSigRealStep, syncSigRoutedProtoStep, syncSigProtocolStep, syncSigJointInit, h01,
     ↓reduceIte, keys, hbatch, ProbComp.eval_map, ProbComp.eval_pure,
@@ -747,7 +750,7 @@ private theorem eval_real_forgeTagEnv (κ : ℕ) (z : List Bool) :
     SyncNetState.registerKey_ready, routedPure_inr, Nat.zero_lt_one, and_self]
   refine congrArg PMF.pure (decide_eq_true_iff.mpr (Finset.mem_image.mpr ⟨scF, ?_, rfl⟩))
   simp [SyncNetState.prevInbox, verifiedInbox, SyncSignedChain.verify, SyncNetState.registerKey,
-    tagWordSig, scF, show ∀ i : Fin 2, i ∉ ({1} : Finset (Fin 2)) → i = 0 by decide,
+    tagWordSig, scF, hkey', show ∀ i : Fin 2, i ∉ ({1} : Finset (Fin 2)) → i = 0 by decide,
     show ({1} : Finset (Fin 2)).Nonempty from ⟨1, Finset.mem_singleton_self 1⟩]
 
 private def ForgeTagNoFalse (s : SyncSigWordState 2) : Prop :=
@@ -814,13 +817,14 @@ private theorem forgeTagNoFalse_idealNet_step (q : SyncSigIdealQ 2)
       · exact ⟨hc, hnf, hob, hph, hpi, hinj⟩
 
 /-- No simulator `Sim` can make `fSyncSigWord 2 0 1` accept the unsigned chain `⟨[false], [0]⟩`
-in party `0`'s inbox during `forgeTagEnv`: `fSyncSigWord` rejects every injected chain naming
-honest `0` on a message not in `signed 0`. -/
-private theorem eval_ideal_forgeTagEnv_eq_false
+in party `0`'s inbox during `forgeTagEnvWith key`: `fSyncSigWord` rejects every injected chain
+naming honest `0` on a message not in `signed 0`. -/
+private theorem eval_ideal_forgeTagEnv_eq_false (key : ℕ → List Bool → List Bool)
     (Sim : ExecAdversary 2 (SyncSigIn 2 (List Bool)) (SyncSigOut 2 (List Bool))
       (SyncSigBackQ 2 (List Bool)) (SyncSigBackR 2 (List Bool)) (SyncSigRealQ 2) (SyncSigRealR 2))
     (κ : ℕ) (z : List Bool) :
-    (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} forgeTagEnv κ z).eval = PMF.pure false := by
+    (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} (forgeTagEnvWith key) κ z).eval =
+      PMF.pure false := by
   have hsim : ∀ (q : SyncSigRealQ 2) (st : (Sim κ {1}).State × (fSyncSigWord 2 0 1).State),
       ForgeTagNoFalse st.2 →
       ∀ y ∈ (Machine.closeEval (((execMachine (fSyncSigWord 2 0 1).toProtocol Sim κ {1}).handle
@@ -833,11 +837,13 @@ private theorem eval_ideal_forgeTagEnv_eq_false
       ForgeTagNoFalse (fun q s hs a s' h => forgeTagNoFalse_idealNet_step q s hs (a, s') h)
       (((Sim κ {1}).handle q).run sA) sF hs r sF' hr
   suffices hsupp :
-      ∀ b ∈ (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} forgeTagEnv κ z).eval.support,
+      ∀ b ∈ (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} (forgeTagEnvWith key) κ z).eval.support,
         b = false by
-    have ht0 : (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} forgeTagEnv κ z).eval true = 0 :=
+    have ht0 : (exec (fSyncSigWord 2 0 1).toProtocol Sim {1}
+        (forgeTagEnvWith key) κ z).eval true = 0 :=
       (PMF.apply_eq_zero_iff _ _).mpr fun ht => absurd (hsupp true ht) (by decide)
-    have hsum := (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} forgeTagEnv κ z).eval.tsum_coe
+    have hsum := (exec (fSyncSigWord 2 0 1).toProtocol Sim {1}
+      (forgeTagEnvWith key) κ z).eval.tsum_coe
     rw [tsum_bool, ht0, add_zero] at hsum
     exact PMF.ext fun b => by cases b <;> simp [hsum, ht0]
   intro b hb
@@ -846,7 +852,7 @@ private theorem eval_ideal_forgeTagEnv_eq_false
   obtain ⟨s0, h0, hb1⟩ := hb
   obtain ⟨⟨b', st5'⟩, hb2, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hb1
   rw [Machine.closeEval_runFrom] at hb2
-  simp only [forgeTagEnv, queryParty, queryAdv, ProbOracleComp.runWith_bind,
+  simp only [forgeTagEnvWith, queryParty, queryAdv, ProbOracleComp.runWith_bind,
     ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure] at hb2
   simp only [PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hb2
   obtain ⟨⟨r1, st1⟩, h1, ⟨kr, st2⟩, h2, ⟨r3, st3⟩, h3, ⟨r4, st4⟩, h4, ⟨out, st5⟩, h5, he⟩ := hb2
@@ -985,10 +991,12 @@ private theorem forgeTagInjectReq_poly :
       ((ComputableInPolyTime.sumInr (syncNetPartyPort 2).query
         (syncNetBackPort 2).query).comp hbq))).encoding_comp
 
-/-- `forgeTagEnv` is uniform strict oracle PPT over `(syncSigPartyPort 2, syncSigRealNetPort 2)`.
--/
-private theorem forgeTagEnv_isPPT :
-    forgeTagEnv.IsPPT (syncSigPartyPort 2) (syncSigRealNetPort 2) := by
+/-- `forgeTagEnvWith key` is uniform strict oracle PPT over
+`(syncSigPartyPort 2, syncSigRealNetPort 2)` for every polynomial-time `key`. -/
+private theorem forgeTagEnv_isPPT {key : ℕ → List Bool → List Bool}
+    (hkey : ComputableInPolyTime (fun p : ℕ × List Bool => key p.1 p.2)
+      (encProd encUnary encBits) encBits) :
+    (forgeTagEnvWith key).IsPPT (syncSigPartyPort 2) (syncSigRealNetPort 2) := by
   let iE := WordInterface.exec (syncSigPartyPort 2) (syncSigRealNetPort 2)
   let q1 : (Fin 2 × SyncSigIn 2 (List Bool)) ⊕ SyncSigRealQ 2 :=
     .inl (0, .sendRound 0 {⟨[true], [0]⟩})
@@ -1017,19 +1025,23 @@ private theorem forgeTagEnv_isPPT :
       (h5.preprocess (ComputableInPolyTime.fst _ _))
   have h3 : IsOraclePPTOn (encProd encEnvParam (syncSigRealNetPort 2).reply) encBool fun z =>
       ProbOracleComp.lowerWith iE z.1.replyBound
-        (ProbOracleComp.query (q3 (forgeTagExtractPk z.2)) >>= fun _ =>
+        (ProbOracleComp.query (q3 (key z.1.secParam (forgeTagExtractPk z.2))) >>= fun _ =>
           ProbOracleComp.query q4 >>= fun _ =>
             ProbOracleComp.query q5 >>= fun out => pure (forgeTagInboxHit out)) := by
     have hq3 := IsOraclePPTOn.iff_encoded.mpr (iE.isOraclePPTOn_lowerWith_query
-      (query := fun z : EnvParam × SyncSigRealR 2 => q3 (forgeTagExtractPk z.2))
+      (query := fun z : EnvParam × SyncSigRealR 2 =>
+        q3 (key z.1.secParam (forgeTagExtractPk z.2)))
       (limit := fun z => z.1.replyBound) (.const (Sum.inr ()))
-      (forgeTagInjectReq_poly.comp (forgeTagExtractPk_poly.comp (ComputableInPolyTime.snd _ _)))
+      (forgeTagInjectReq_poly.comp (hkey.comp
+        ((show ComputableInPolyTime EnvParam.secParam encEnvParam encUnary by fun_prop).comp
+          (ComputableInPolyTime.fst _ _) |>.prod
+            (forgeTagExtractPk_poly.comp (ComputableInPolyTime.snd _ _)))))
       (by fun_prop))
     exact iE.isOraclePPTOn_lowerWith_bind hq3 (h4.preprocess (ComputableInPolyTime.fst _ _))
   have h2 : IsOraclePPTOn encEnvParam encBool fun e =>
       ProbOracleComp.lowerWith iE e.replyBound
         (ProbOracleComp.query q2 >>= fun kr =>
-          ProbOracleComp.query (q3 (forgeTagExtractPk kr)) >>= fun _ =>
+          ProbOracleComp.query (q3 (key e.secParam (forgeTagExtractPk kr))) >>= fun _ =>
             ProbOracleComp.query q4 >>= fun _ =>
               ProbOracleComp.query q5 >>= fun out => pure (forgeTagInboxHit out)) :=
     iE.isOraclePPTOn_lowerWith_bind (hqConst q2 (by fun_prop)) h3
@@ -1242,7 +1254,7 @@ private theorem forgeTagEnv_repliesFit (e : EnvParam) (State : Type)
     rw [length_encSortedFinset, Finset.sum_insert (by decide), Finset.sum_singleton,
       length_encSyncSigChain, length_encSyncSigChain]
     enc_len [hn1, hf0]
-  dsimp only [forgeTagEnv, queryParty, queryAdv]
+  dsimp only [forgeTagEnv, forgeTagEnvWith, queryParty, queryAdv]
   exact forgeTag_fit_step e.secParam e.replyBound (forgeTagCap e) oracle hs1 hl1 <|
     forgeTag_fit_step e.secParam e.replyBound (forgeTagCap e) oracle hs2 hl2 <|
     forgeTag_fit_step e.secParam e.replyBound (forgeTagCap e) oracle hs3 hl3 <|
@@ -1254,7 +1266,7 @@ at `C = {1}` (`IsPPT`, `AdversaryCap`, and `ProtocolCap`). -/
 private theorem forgeTagEnv_tests_syncSigSource :
     (syncSigSource tagWordSig 2 0 1 (syncSigRealNetPort 2)).Tests
       (syncSigPartyPort 2) (syncSigRealNetPort 2) (dummyAdversary 2 _ _) {1} forgeTagEnv := by
-  refine ⟨forgeTagEnv_isPPT, ?_, ?_⟩
+  refine ⟨forgeTagEnv_isPPT (.snd _ _), ?_, ?_⟩
   · apply Computational.ReplyCap.of_global
     simpa only [dummyAdversary, liftAdversary, Machine.liftRight_id] using
       (Machine.isReplyBounded_id (n := 2)
@@ -1264,38 +1276,45 @@ private theorem forgeTagEnv_tests_syncSigSource :
     exact ⟨forgeTagCap, forgeTagCap_poly, fun e State oracle sO s0 hs0 =>
       forgeTagEnv_repliesFit e State oracle sO s0 hs0⟩
 
+/-- `syncSigProtocol tagWordSig 2 0 1` does not emulate `fSyncSigWord 2 0 1` from any source profile
+that admits `dummyAdversary` and `forgeTagEnvWith key` at `C = {1}`, for any target profile. -/
+private theorem not_emulatesOn_of_forgeTagEnv {key : ℕ → List Bool → List Bool}
+    (hkey : ∀ κ, key κ (true :: encUnary κ) = true :: encUnary κ)
+    {src : Computational.Profile 2 (SyncSigIn 2 (List Bool)) (SyncSigOut 2 (List Bool))
+      (SyncSigFullNetQ 2) (SyncSigFullNetR 2) (SyncSigRealQ 2) (SyncSigRealR 2)}
+    {tgt : Computational.Profile 2 (SyncSigIn 2 (List Bool)) (SyncSigOut 2 (List Bool))
+      (SyncSigBackQ 2 (List Bool)) (SyncSigBackR 2 (List Bool)) (SyncSigRealQ 2) (SyncSigRealR 2)}
+    (helig : src.Eligible (syncSigRealNetPort 2) (dummyAdversary 2 _ _))
+    (htests : src.Tests (syncSigPartyPort 2) (syncSigRealNetPort 2) (dummyAdversary 2 _ _) {1}
+      (forgeTagEnvWith key)) :
+    ¬ Computational.EmulatesOn (syncSigPartyPort 2) (syncSigRealNetPort 2) src tgt
+      (syncSigProtocol tagWordSig 2 0 1) (fSyncSigWord 2 0 1).toProtocol := by
+  intro hEm
+  obtain ⟨Sim, hW⟩ := hEm (dummyAdversary 2 _ _) helig
+  have hneg := hW.close {1} _ htests (fun _ => pure ([] : List Bool))
+    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+  have heq : (fun κ => Game.advantage
+      (Computational.sampled
+        (exec (syncSigProtocol tagWordSig 2 0 1) (dummyAdversary 2 _ _) {1} (forgeTagEnvWith key))
+        (fun _ => pure []) κ)
+      (Computational.sampled
+        (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} (forgeTagEnvWith key))
+        (fun _ => pure []) κ)) = fun _ => (1 : ℝ≥0) := by
+    funext κ
+    simp only [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind,
+      eval_real_forgeTagEnv (hkey κ), eval_ideal_forgeTagEnv_eq_false]
+    simp [Game.advantage, Game.succProbability]
+  rw [heq] at hneg
+  exact not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0) hneg
+
 /-- Profiled computational UC falsification witness: `syncSigProtocol tagWordSig 2 0 1` does not
 emulate `fSyncSigWord 2 0 1` over `(syncSigSource, syncSigTarget)` at `syncSigRealNetPort 2`. -/
 private theorem not_emulatesOn_tagWordSig :
     ¬ Computational.EmulatesOn (syncSigPartyPort 2) (syncSigRealNetPort 2)
       (syncSigSource tagWordSig 2 0 1 (syncSigRealNetPort 2)) (syncSigTarget 2 _ _)
-      (syncSigProtocol tagWordSig 2 0 1) (fSyncSigWord 2 0 1).toProtocol := by
-  intro hEm
-  obtain ⟨Sim, hW⟩ := hEm (dummyAdversary 2 _ _) (syncSigSource_eligible_dummy tagWordSig 2 0 1)
-  have hclose := hW.close {1} forgeTagEnv forgeTagEnv_tests_syncSigSource
-  have hneg := hclose (fun _ => pure ([] : List Bool))
-    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
-  have heq : (fun κ => Game.advantage
-      (Computational.sampled
-        (exec (syncSigProtocol tagWordSig 2 0 1) (dummyAdversary 2 _ _) {1} forgeTagEnv)
-        (fun _ => pure []) κ)
-      (Computational.sampled
-        (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} forgeTagEnv)
-        (fun _ => pure []) κ)) = fun _ => (1 : ℝ≥0) := by
-    funext κ
-    have hreal : Computational.sampled
-        (exec (syncSigProtocol tagWordSig 2 0 1) (dummyAdversary 2 _ _) {1} forgeTagEnv)
-        (fun _ => pure []) κ = PMF.pure true := by
-      rw [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
-      exact eval_real_forgeTagEnv κ []
-    have hideal : Computational.sampled
-        (exec (fSyncSigWord 2 0 1).toProtocol Sim {1} forgeTagEnv)
-        (fun _ => pure []) κ = PMF.pure false := by
-      rw [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
-      exact eval_ideal_forgeTagEnv_eq_false Sim κ []
-    simp [Game.advantage, Game.succProbability, hreal, hideal]
-  rw [heq] at hneg
-  exact not_negligible_const (one_ne_zero : (1 : ℝ≥0) ≠ 0) hneg
+      (syncSigProtocol tagWordSig 2 0 1) (fSyncSigWord 2 0 1).toProtocol :=
+  not_emulatesOn_of_forgeTagEnv (fun _ => rfl) (syncSigSource_eligible_dummy tagWordSig 2 0 1)
+    forgeTagEnv_tests_syncSigSource
 
 /-- Instantiates `succProbability_eufCmaGame_syncSigCutForger` on `forgeTagEnv` (`n = 2, C = {1}`),
 witnessing non-zero dyadic-scaled EUF-CMA success probability against `tagWordSig`. -/
@@ -1325,13 +1344,13 @@ private theorem forgeTagEnv_cutForger_witness (κ : ℕ) (z : List Bool) :
       (exec (syncSigProtocol tagWordSig 2 0 1) (dummyAdversary 2 _ _) {1} forgeTagEnv)
       (fun _ => pure z) κ = PMF.pure true := by
     rw [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
-    exact eval_real_forgeTagEnv κ z
+    exact eval_real_forgeTagEnv rfl z
   have hideal : Computational.sampled
       (exec (fSyncSigWord 2 0 1).toProtocol
         (compSim (syncSigSim tagWordSig 2 0 1) (dummyAdversary 2 _ _)) {1} forgeTagEnv)
       (fun _ => pure z) κ = PMF.pure false := by
     rw [Computational.sampled, ProbComp.eval_pure, PMF.pure_bind]
-    exact eval_ideal_forgeTagEnv_eq_false _ κ z
+    exact eval_ideal_forgeTagEnv_eq_false _ _ κ z
   rw [hreal, hideal, absorbAdversary_dummy, hcut, h0, mul_zero] at hadv
   simp [Game.advantage, Game.succProbability] at hadv
 
@@ -1350,11 +1369,11 @@ private theorem test_syncSig_adversarial_separation (κ : ℕ) (z : List Bool) :
         (exec (fSyncSigWord 2 0 1).toProtocol
           (compSim (syncSigSim tagWordSig 2 0 1) (dummyAdversary 2 _ _))
           ∅ forgeTagEnv κ z).eval := by
-  have hreal := eval_real_forgeTagEnv κ z
+  have hreal := eval_real_forgeTagEnv (key := fun _ pk => pk) (κ := κ) rfl z
   have hadv : ∀ Sim,
       advantage (syncSigProtocol tagWordSig 2 0 1) (fSyncSigWord 2 0 1).toProtocol
         (dummyAdversary 2 _ _) Sim {1} forgeTagEnv κ z = 1 := fun Sim => by
-    have hideal := eval_ideal_forgeTagEnv_eq_false Sim κ z
+    have hideal := eval_ideal_forgeTagEnv_eq_false (fun _ pk => pk) Sim κ z
     rw [exec_dummyAdversary] at hreal
     simp [advantage, exec_dummyAdversary, hreal, hideal, Game.advantage_pure_false,
       Game.succProbability]
@@ -2229,8 +2248,8 @@ private theorem test_syncSig_execCut_nonsteady_minimal_hyp :
   let M := B (0, [])
   let bigPk : List Bool := List.replicate (M + 1) true
   have h0 := hB 0 []
-  dsimp only [UCSyncSig.forgeTagEnv, queryParty, queryAdv, ProbOracleComp.query,
-    OracleComp.query] at h0
+  dsimp only [UCSyncSig.forgeTagEnv, UCSyncSig.forgeTagEnvWith, queryParty, queryAdv,
+    ProbOracleComp.query, OracleComp.query] at h0
   have h1 := ((OracleComp.IsCostBounded.liftBind_iff.mp h0).2 none).mono (Nat.sub_le _ _)
   have h2 := ((OracleComp.IsCostBounded.liftBind_iff.mp h1).2
     (.inr (.inr (.inr (.key (some bigPk)))))).mono (Nat.sub_le _ _)
@@ -2251,5 +2270,47 @@ private theorem test_syncSig_execCut_nonsteady_minimal_hyp :
   change ((syncNetBackPort 2).query
     (.inject 0 ⟨[false], [⟨0, bigPk ++ [false]⟩]⟩)).length + 3 + 1 ≤ M at h3
   omega
+
+/-! ### Falsification without `S.EUFCMA` under `syncSigExecCutSource` -/
+
+/-- Request-cost-bounded variant of `forgeTagEnv`: it recomputes the honest key from `κ` instead of
+forwarding the untruncated `inspectKey` reply. -/
+private abbrev forgeTagCostEnv :
+    Environment 2 (SyncSigIn 2 (List Bool)) (SyncSigOut 2 (List Bool))
+      (SyncSigRealQ 2) (SyncSigRealR 2) := UCSyncSig.forgeTagEnvWith fun κ _ => true :: encUnary κ
+
+private theorem forgeTagCostEnv_tests :
+    (syncSigExecCutSource 2 (syncSigRealNetPort 2)).Tests (syncSigPartyPort 2)
+      (syncSigRealNetPort 2) (dummyAdversary 2 _ _) {1} forgeTagCostEnv := by
+  have hkey : ComputableInPolyTime (fun p : ℕ × List Bool => true :: encUnary p.1)
+      (encProd encUnary encBits) encBits :=
+    ComputableInPolyTime.bitsAppend (.const [true]) (ComputableInPolyTime.fst _ _).encoding_comp
+  have hi := ComputableInPolyTime.length_bits.comp (UCSyncSig.forgeTagInjectReq_poly.comp hkey)
+  let c1 := ((syncSigPartyPort 2).query (0, .sendRound 0 {⟨[true], [0]⟩})).length + 1
+  let c2 := ((syncSigRealNetPort 2).query (.inr (.inr (.inr (.inspectKey 0))))).length + 1
+  let c4 := ((syncSigRealNetPort 2).query (.inr (.inr (.inr .advanceRound)))).length + 1
+  let c5 := ((syncSigPartyPort 2).query (0, .readInbox)).length + 1
+  exact ⟨UCSyncSig.forgeTagEnv_isPPT hkey, fun p =>
+    c1 + (c2 + ((((syncSigRealNetPort 2).query (.inr (.inr (.inr (.inject 0
+      ⟨[false], [⟨0, (true :: encUnary p.1) ++ [false]⟩]⟩))))).length + 1) + (c4 + (c5 + 0)))),
+    (ComputableInPolyTime.const c1).unary_add' ((ComputableInPolyTime.const c2).unary_add'
+      ((hi.unary_add' (.const 1)).unary_add' (.const (c4 + (c5 + 0))))),
+    fun _ _ =>
+      (OracleComp.IsCostBounded.query _).bind fun _ =>
+        (OracleComp.IsCostBounded.query _).bind fun _ =>
+          (OracleComp.IsCostBounded.query _).bind fun _ =>
+            (OracleComp.IsCostBounded.query _).bind fun _ =>
+              (OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0⟩
+
+/-- `S.EUFCMA` cannot be dropped from `syncSig_emulatesOn_execCut_admissible`: on the forgeable
+`tagWordSig` with `n = 2, sender = 0, rounds = 1`, emulation fails under `syncSigExecCutSource`
+itself, witnessed by `forgeTagCostEnv` at `C = {1}`. -/
+private theorem not_emulatesOn_execCut_tagWordSig :
+    ¬ Computational.EmulatesOn (syncSigPartyPort 2) (syncSigRealNetPort 2)
+      (syncSigExecCutSource 2 (syncSigRealNetPort 2))
+      (syncSigExecCutTarget 2 0 1 (syncSigRealNetPort 2))
+      (syncSigProtocol UCSyncSig.tagWordSig 2 0 1) (fSyncSigWord 2 0 1).toProtocol :=
+  UCSyncSig.not_emulatesOn_of_forgeTagEnv (fun _ => rfl) (syncSigExecCutSource_eligible_dummy 2)
+    forgeTagCostEnv_tests
 
 end CslibFrontierTests.Crypto.UCSyncSigExecCut
