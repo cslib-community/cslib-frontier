@@ -7,8 +7,9 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.DecisionTree.Switching
+public import CslibFrontier.Computability.DecisionTree.CanonicalTree
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomRestriction
+import CslibFrontier.Computability.DecisionTree.Switching
 import CslibFrontier.Logics.Propositional.DNF.ModelCount
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
@@ -17,10 +18,11 @@ import Mathlib.Tactic.Linarith
 /-!
 # Baby switching under independent random restrictions
 
-A nonconstant restricted DNF has a first unfalsified term with a free variable.
+After removing inconsistent terms, a nonconstant restricted DNF has a first
+unfalsified term with a free variable.
 Fixing any such variable to satisfy its literal preserves that first term. To undo
 the change we need only specify one of its at most `w` variables. The weight ratio
-for the change is exactly `2p/(1-p)`.
+for the change is exactly `2p/(1-p)` when `p < 1`.
 
 ## Main results
 

@@ -10473,11 +10473,12 @@ Reinterpreting the same clauses as terms computes the Boolean dual, giving a DNF
 [DecisionTree/BabySwitching](../CslibFrontier/Computability/DecisionTree/BabySwitching.lean) bounds the probability of a nonconstant restricted DNF or CNF by `3δw`, improving the lemma’s constant five.
 Each coordinate independently stays free with probability `δ` or takes either bit with probability `(1−δ)/2` each.
 For a nonconstant restricted DNF with consistent terms, the first unfalsified term has a free variable.
-[DecisionTree/Switching](../CslibFrontier/Computability/DecisionTree/Switching.lean) proves the uniqueness in (a) for any such variable, including the least one.
+[DecisionTree/Switching](../CslibFrontier/Computability/DecisionTree/Switching.lean) proves the uniqueness in (a) via `existsUnique_firstTerm_update` for any such variable, including the least one.
 Its position in the term recovers the old restriction, so each output has at most `w` preimages in (b).
-For (c), [RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) gives the exact ratio `2δ/(1−δ)` for `δ < 1`.
+For (c), [RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) gives the exact ratio `2δ/(1−δ)` via `rpWeight_eq_mul_update_some` for `δ < 1`.
 Summing over the fibers proves (d) for `δ ≤ 1/3`, and the unit probability bound suffices for larger `δ` and positive width.
-Width zero gives a constant directly. Cleaning handles repeated literals and inconsistent terms, and negation transfers the bound to CNFs.
+Width zero gives a constant directly.
+Cleaning handles repeated literals and inconsistent terms, and negation transfers the bound to CNFs.
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
 In [DNF/Width](../CslibFrontier/Logics/Propositional/DNF/Width.lean) the CNF case is read as giving a CNF, `0 < ε` suffices, and the narrow formula also has at most `s` terms.
 The library's terms may repeat a literal or contain both signs of a variable, so the theorems also state that the narrow formula has no repeated literal in any term or clause, that each term of the narrow DNF is consistent (`Term.consistent`) and that no clause of the narrow CNF is a tautology (`CNF.isTautClause`): Definition 4.1's restriction, carried to clauses by Definition 4.4.

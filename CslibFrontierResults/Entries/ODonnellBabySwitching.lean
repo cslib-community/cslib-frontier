@@ -23,9 +23,7 @@ register_result "odonnell-baby-switching" where
   theorems := [
     Cslib.Logic.PL.DNF.rpProb_nonconstant_le,
     Cslib.Logic.PL.CNF.rpProb_nonconstant_le,
-    Cslib.Logic.PL.DNF.existsUnique_firstTerm_update,
-    Cslib.Logic.PL.DNF.card_filter_firstTerm_update_le,
-    Cslib.BitString.rpWeight_eq_mul_update_some
+    Cslib.Logic.PL.DNF.card_filter_firstTerm_update_le
   ]
   scope := "For any DNF or CNF of width at most w, the probability of remaining nonconstant \
     under independent restrictions of free probability p in [0,1] is at most 3 p w. For a \
