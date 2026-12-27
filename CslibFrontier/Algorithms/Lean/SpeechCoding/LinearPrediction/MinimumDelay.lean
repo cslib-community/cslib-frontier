@@ -91,7 +91,7 @@ private theorem norm_aeval_reflect_le {A : ℝ[X]} {m : ℕ} (hA : A.natDegree �
     ‖aeval w (A.reflect m)‖ ≤ ‖aeval w A‖ := by
   have := ForMathlib.Polynomial.norm_eval_le_of_forall_norm_eq_one
     (A := (A.reflect m).map (algebraMap ℝ ℂ)) (B := A.map (algebraMap ℝ ℂ))
-    (by simpa only [eval_map_algebraMap] using h) (fun z hz => ?_) hw
+    (by simpa only [eval_map_algebraMap] using fun z hz => h z hz.le) (fun z hz => ?_) hw
   · simpa only [eval_map_algebraMap] using this
   · rw [eval_map_algebraMap, eval_map_algebraMap,
       ForMathlib.Polynomial.aeval_reflect_of_norm_eq_one hA hz, norm_mul, norm_pow, hz, one_pow,

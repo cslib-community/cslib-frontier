@@ -293,25 +293,22 @@ register_result "rational-density-prediction" where
     Cslib.LinearPrediction.HasSpectralDensity.filter_innovation_eq
   ]
   corollaries := [
-    Cslib.LinearPrediction.innovation_of_density_cos_two_mul
+    Cslib.LinearPrediction.HasSpectralDensity.exists_filter,
+    Cslib.LinearPrediction.innovation_of_density_cos_two_mul,
+    Cslib.LinearPrediction.exists_density_cos_two_mul
   ]
-  review := .agentReviewed
-  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
-    authoring fleet, not human review), in a context separate from the code review, checked all \
-    registered statements, the definitions and the entry at commit b384f8e843 against the page \
-    images of Section 4.9 and Problems 4.9 and 4.15 of Gersho and Gray. No registered statement \
-    has changed since then. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23083#issuecomment-8109400822"
   scope := "A stationary sequence in a real inner product space with a spectral density. The \
     factorization is for a quotient of two cosine polynomials that are positive on the unit \
     circle; the factors have real coefficients, constant coefficient one and no zeros in the \
     closed unit disc of the delay. The source assumes a nonzero density. The least error formula \
-    here allows zeros on the unit circle. The optimal filter A / B is proved only for factors \
-    without zeros on the unit circle; the case with zeros is not included. It is stated as a \
-    difference equation between the prediction errors and the sequence, not as a convolution \
-    with an infinite impulse response. The projection onto the closed span of the earlier values \
-    must exist, which is always so in a complete space. For the density 17 - 15 cos 2w, the \
-    least error and the moving average equation are given; the autocorrelation, and the \
-    whitening filter with unit variance output and the predictor as transfer functions, which \
-    the problems also ask for, are not. Not included: the factorization of densities that are \
-    not rational, and the simulation of a process with a given density."
+    and the optimal filter A / B also hold for factors with zeros on the unit circle. The optimal \
+    filter is stated as a difference equation between the prediction errors and the sequence, not \
+    as a convolution with an infinite impulse response. The projection onto the closed span of \
+    the earlier values must exist, which is always so in a complete space. A filter with finite \
+    memory multiplies the spectral density by the squared absolute value of its transfer \
+    function, which the source uses in (4.9.8). For the density 17 - 15 cos 2w, the least error \
+    and the moving average equation are given, and the moving average of white noise with mean \
+    square 25/2 has this density; the autocorrelation, and the whitening filter with unit \
+    variance output and the predictor as transfer functions, which the problems also ask for, are \
+    not. Not included: the factorization of densities that are not rational, and the simulation \
+    of a process with a given density."

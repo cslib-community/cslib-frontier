@@ -31,13 +31,6 @@ register_result "fejer-riesz-positive" where
   corollaries := [
     Cslib.ForMathlib.FejerRiesz.exists_re_aeval_eq
   ]
-  review := .agentReviewed
-  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
-    authoring fleet, not human review), in a context separate from the code review, checked all \
-    registered statements, the definitions and the entry at commit b384f8e843 against Sections 1 \
-    and 2 of the arXiv version of Dritschel and Rovnyak. No registered statement has changed \
-    since then. Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23083#issuecomment-8109400822"
   scope := "A trigonometric polynomial with complex coefficients and strictly positive values on \
     the unit circle, written as P z / z ^ m for a polynomial P; its degree is then at most 2 m. \
     The factor has degree at most m and no zeros in the closed unit disc. The source states the \
@@ -45,10 +38,10 @@ register_result "fejer-riesz-positive" where
     corollary is for a cosine polynomial, the real part of a polynomial with real coefficients: \
     the factor then has real coefficients and constant coefficient one, and a positive constant \
     takes the place of the normalization at zero. The uniqueness is for complex polynomials with \
-    the same constant coefficient, where one of them has no zeros in the closed unit disc. The \
-    source mentions the uniqueness without proof, in the remark that closes Section 2, for outer \
-    factors with a nonnegative value at zero; a scalar polynomial is outer if it has no zeros in \
-    the open disc. Here the equality of the constant coefficients is a hypothesis, and the \
-    uniqueness of the positive constant in the corollary is not proved. Not included: \
-    trigonometric polynomials with zeros on the unit circle, and the versions for matrices and \
-    operators."
+    the same constant coefficient, where one of them has no zeros in the open unit disc, which is \
+    the condition of the source. The source mentions the uniqueness without proof, in the remark \
+    that closes Section 2, for outer factors with a nonnegative value at zero; a scalar \
+    polynomial is outer if it has no zeros in the open disc. Here the equality of the constant \
+    coefficients is a hypothesis, and the uniqueness of the positive constant in the corollary is \
+    not proved. Not included: trigonometric polynomials with zeros on the unit circle, and the \
+    versions for matrices and operators."

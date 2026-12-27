@@ -31,7 +31,7 @@ disc.
   coefficients.
 * `Cslib.ForMathlib.FejerRiesz.exists_re_aeval_eq`: a cosine polynomial has a factor with real
   coefficients.
-* `Cslib.ForMathlib.FejerRiesz.eq_of_norm_eval_eq`: a polynomial without zeros in the closed unit
+* `Cslib.ForMathlib.FejerRiesz.eq_of_norm_eval_eq`: a polynomial without zeros in the open unit
   disc is determined by its constant coefficient and its absolute values on the unit circle.
 
 ## Proof outline
@@ -69,18 +69,23 @@ private theorem ne_zero_of_norm_eq_one {z : ℂ} (hz : ‖z‖ = 1) : z ≠ 0 :=
   norm_ne_zero_iff.1 (hz ▸ one_ne_zero)
 
 /-- A polynomial with positive values of `P z / z ^ m` on the unit circle is its own conjugate
-reciprocal. -/
-private theorem reflect_conj_eq {P : ℂ[X]} {m : ℕ} (hP : P.natDegree ≤ 2 * m)
+reciprocal, up to the power of `X` that makes up for a larger degree. -/
+private theorem reflect_conj_eq_mul_pow {P : ℂ[X]} {m : ℕ} (k : ℕ) (hP : P.natDegree ≤ 2 * m + k)
     (h : ∀ z : ℂ, ‖z‖ = 1 → ∃ t : ℝ, 0 < t ∧ P.eval z = t * z ^ m) :
-    (P.map (starRingEnd ℂ)).reflect (2 * m) = P := by
+    (P.map (starRingEnd ℂ)).reflect (2 * m + k) = P * X ^ k := by
   refine eq_of_circle fun z hz => ?_
   have hzz : z * conj z = 1 := by
     rw [← Complex.inv_eq_conj hz, mul_inv_cancel₀ (ne_zero_of_norm_eq_one hz)]
   obtain ⟨t, -, ht⟩ := h z hz
-  rw [eval_reflect_conj hP (ne_zero_of_norm_eq_one hz), ← eq_inv_of_mul_eq_one_left hzz, ht,
-    map_mul, Complex.conj_ofReal, map_pow, two_mul, pow_add]
-  calc z ^ m * z ^ m * (t * conj z ^ m) = t * z ^ m * (z * conj z) ^ m := by ring
-    _ = t * z ^ m := by rw [hzz, one_pow, mul_one]
+  rw [eval_reflect_conj hP (ne_zero_of_norm_eq_one hz), ← eq_inv_of_mul_eq_one_left hzz, eval_mul,
+    eval_pow, eval_X, ht, map_mul, Complex.conj_ofReal, map_pow]
+  calc z ^ (2 * m + k) * (t * conj z ^ m) = t * z ^ m * z ^ k * (z * conj z) ^ m := by ring
+    _ = t * z ^ m * z ^ k := by rw [hzz, one_pow, mul_one]
+
+private theorem reflect_conj_eq {P : ℂ[X]} {m : ℕ} (hP : P.natDegree ≤ 2 * m)
+    (h : ∀ z : ℂ, ‖z‖ = 1 → ∃ t : ℝ, 0 < t ∧ P.eval z = t * z ^ m) :
+    (P.map (starRingEnd ℂ)).reflect (2 * m) = P := by
+  simpa using reflect_conj_eq_mul_pow 0 hP h
 
 /-- The zeros come in pairs `b` and `1 / conj b`, and there are none on the circle. -/
 private theorem exists_root_pair {P : ℂ[X]} {m : ℕ} (hP : P.natDegree ≤ 2 * (m + 1))
@@ -205,16 +210,8 @@ private theorem natDegree_le_two_mul {P : ℂ[X]} {m : ℕ}
     (h : ∀ z : ℂ, ‖z‖ = 1 → ∃ t : ℝ, 0 < t ∧ P.eval z = t * z ^ m) : P.natDegree ≤ 2 * m := by
   by_contra hN
   obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_lt (not_le.1 hN)
-  have he : (P.map (starRingEnd ℂ)).reflect P.natDegree = P * X ^ (k + 1) := by
-    refine eq_of_circle fun z hz => ?_
-    have hzz : z * conj z = 1 := by
-      rw [← Complex.inv_eq_conj hz, mul_inv_cancel₀ (ne_zero_of_norm_eq_one hz)]
-    obtain ⟨t, -, ht⟩ := h z hz
-    rw [eval_reflect_conj le_rfl (ne_zero_of_norm_eq_one hz), ← eq_inv_of_mul_eq_one_left hzz,
-      eval_mul, eval_pow, eval_X, ht, map_mul, Complex.conj_ofReal, map_pow, hk]
-    calc z ^ (2 * m + k + 1) * (t * conj z ^ m) = t * z ^ m * z ^ (k + 1) * (z * conj z) ^ m := by
-          ring
-      _ = t * z ^ m * z ^ (k + 1) := by rw [hzz, one_pow, mul_one]
+  have he := reflect_conj_eq_mul_pow (k + 1) hk.le h
+  rw [← add_assoc, ← hk] at he
   have h0 := congrArg (fun Q : ℂ[X] => Q.coeff 0) he
   have hP : P = 0 := by
     simpa [coeff_reflect, revAt_le, mul_coeff_zero] using h0
@@ -229,15 +226,15 @@ theorem exists_eval_eq_norm_sq {P : ℂ[X]} {m : ℕ}
       ∀ z : ℂ, ‖z‖ = 1 → P.eval z = (‖A.eval z‖ ^ 2 : ℝ) * z ^ m :=
   exists_factor m P (natDegree_le_two_mul h) h
 
-/-- A polynomial without zeros in the closed unit disc is determined by its constant coefficient and
+/-- A polynomial without zeros in the open unit disc is determined by its constant coefficient and
 its absolute values on the unit circle, even among all polynomials. -/
 theorem eq_of_norm_eval_eq {A B : ℂ[X]}
-    (hB : ∀ z : ℂ, ‖z‖ ≤ 1 → B.eval z ≠ 0) (h0 : A.coeff 0 = B.coeff 0)
+    (hB : ∀ z : ℂ, ‖z‖ < 1 → B.eval z ≠ 0) (h0 : A.coeff 0 = B.coeff 0)
     (h : ∀ z : ℂ, ‖z‖ = 1 → ‖A.eval z‖ = ‖B.eval z‖) : A = B := by
   let f : ℂ → ℂ := fun z => A.eval z / B.eval z
   have hf : DifferentiableOn ℂ f (Metric.ball 0 1) := fun z hz =>
     (A.differentiable.differentiableAt.div B.differentiable.differentiableAt
-      (hB z (mem_ball_zero_iff.1 hz).le)).differentiableWithinAt
+      (hB z (mem_ball_zero_iff.1 hz))).differentiableWithinAt
   have h1 : f 0 = 1 := by
     simp only [f, ← coeff_zero_eq_eval_zero, h0]
     exact div_self (by rw [coeff_zero_eq_eval_zero]; exact hB 0 (by simp))
@@ -252,7 +249,7 @@ theorem eq_of_norm_eval_eq {A B : ℂ[X]}
     (Metric.ball_mem_nhds 0 one_pos)).mono fun z hz => ?_)
   have := hc hz
   simp only [Function.const_apply, h1, f] at this
-  exact (div_eq_one_iff_eq (hB z (mem_ball_zero_iff.1 hz).le)).1 this
+  exact (div_eq_one_iff_eq (hB z (mem_ball_zero_iff.1 hz))).1 this
 
 private theorem exists_factor_real {P : ℝ[X]} {m : ℕ}
     (h : ∀ z : ℂ, ‖z‖ = 1 → ∃ t : ℝ, 0 < t ∧ aeval z P = t * z ^ m) :
@@ -268,7 +265,7 @@ private theorem exists_factor_real {P : ℝ[X]} {m : ℕ}
   have hBn (z : ℂ) : ‖A.eval z‖ = ‖A.coeff 0‖ * ‖B.eval z‖ := by
     simp [B, ha]
   have hconj : B.map (starRingEnd ℂ) = B := by
-    refine eq_of_norm_eval_eq hBz (by simp [hB0]) fun z hz => ?_
+    refine eq_of_norm_eval_eq (fun z hz => hBz z hz.le) (by simp [hB0]) fun z hz => ?_
     have hz' : ‖conj z‖ = 1 := by rwa [Complex.norm_conj]
     have he : (B.map (starRingEnd ℂ)).eval z = conj (B.eval (conj z)) := by
       conv_lhs => rw [← Complex.conj_conj z, eval_map_apply]
