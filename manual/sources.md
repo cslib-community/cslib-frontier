@@ -10542,7 +10542,8 @@ The subtraction is truncated at zero, and width zero gives a constant function.
 §4.4, p. 102, Theorems 4.24 and 4.25.
 [Unbounded/DNFSpectralBound](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/DNFSpectralBound.lean) bounds the sum of absolute Fourier coefficients through degree `k` by `(3/2) (20 w)^k` for every positive upper bound `w` on term length.
 The printed proof takes `p = 1/(20w)`, so it implicitly needs positive width.
-Every width-zero DNF is constant. The empty DNF is false, and any nonempty width-zero DNF contains an empty term and is true.
+Every width-zero DNF is constant.
+The empty DNF is false, and any nonempty width-zero DNF contains an empty term and is true.
 In either case the constant coefficient has absolute value one, whereas the printed bound vanishes for every `k ≥ 1`.
 At this choice of `p`, Håstad’s Switching Lemma bounds the probability of decision tree complexity at least `s` by `(1/4)^s`.
 Summing the increments of the exponential moment gives an upper bound of `3/2`, so Lemma 4.23 improves the printed factor `2` to `3/2`.
