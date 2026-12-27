@@ -188,6 +188,7 @@ register_result "grs-polynomial-residue-checks" where
     Cslib.Code.dvd_sub_mul_grsResidueColumn,
     Cslib.Code.mem_grsParityCheck_iff_residueCheck_eq_zero,
     Cslib.Code.mem_grsParityCheck_iff_weighted_residueCheck_eq_zero,
+    Cslib.Code.mem_grsParityCheck_iff_dvd_weighted_residueCheck,
     Cslib.Code.mem_grsParityCheck_iff_dvd_interpolate,
     Cslib.Code.mem_grsParityCheck_iff_dvd_sum_nodal_erase,
     Cslib.Code.mem_alternantCode_iff_residueCheck_eq_zero]
