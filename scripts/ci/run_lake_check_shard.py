@@ -205,8 +205,8 @@ SHARDS: tuple[ShardSpec, ...] = (
         name="crypto-protocols-other",
         prefixes=("CslibFrontier.Crypto.Protocols",),
         description="Remaining cryptographic protocols (MPC, PIR, VOLE, KEM, etc.)",
-        max_batch_modules=600,
-        paranoid_max_batch_modules=400,
+        max_batch_modules=320,
+        paranoid_max_batch_modules=240,
     ),
     ShardSpec(
         name="crypto-other",

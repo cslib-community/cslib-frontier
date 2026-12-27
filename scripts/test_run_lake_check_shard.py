@@ -238,6 +238,12 @@ class SyntheticPartitionTests(unittest.TestCase):
         self.assertEqual(quantum_spec.max_batch_modules, 350)
         self.assertEqual(quantum_spec.paranoid_max_batch_modules, 250)
 
+        crypto_other_spec = shard_runner.SHARD_BY_NAME["crypto-protocols-other"]
+        self.assertEqual(crypto_other_spec.max_batch_modules, 320)
+        self.assertEqual(crypto_other_spec.paranoid_max_batch_modules, 240)
+        self.assertEqual(crypto_other_spec.effective_max_batch_modules(paranoid=False), 320)
+        self.assertEqual(crypto_other_spec.effective_max_batch_modules(paranoid=True), 240)
+
     def test_chunk_modules_balances_batches(self):
         mods = [f"M{i}" for i in range(10)]
         chunks = shard_runner.chunk_modules(mods, 4)
