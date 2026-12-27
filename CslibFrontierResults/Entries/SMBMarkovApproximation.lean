@@ -36,9 +36,10 @@ register_result "smb-markov-approximation" where
     nextLetterEntropy k, H(Xₖ | X₀ … Xₖ₋₁), the form (16.174). pₖ is (16.180) with the \
     conditional probabilities p(xᵢ | xᵢ₋ₖ … xᵢ₋₁) of the source, taken as the ratio of \
     block probabilities, 0 where the conditioning block has probability 0; for n < k, \
-    where the source leaves pₖ undefined, the product is empty. The logarithm is log₂, as \
-    in the source, and Real.logb gives 0 at 0; almost surely every block of the process \
-    has positive probability, so this never occurs on the event of the theorem. The proof \
-    is the source's: the first block over n tends to 0, and the rest is a Birkhoff sum of \
-    −log p(Xᵢ | Xᵢ₋ₖ … Xᵢ₋₁), to which Birkhoff's ergodic theorem (Einsiedler and Ward, \
-    Theorem 2.30, birkhoff-pointwise-ergodic-theorem) applies."
+    where the source leaves pₖ undefined, the product is empty. The logarithm is log₂, the \
+    book's convention from §2.1 (§16.8 names no base, and the limit holds in any base with \
+    H in the same unit), and Real.logb gives 0 at 0; almost surely every block of the \
+    process has positive probability, so this never occurs on the event of the theorem. \
+    The proof is the source's: the first block over n tends to 0, and the rest is a \
+    Birkhoff sum of −log p(Xᵢ | Xᵢ₋ₖ … Xᵢ₋₁), to which Birkhoff's ergodic theorem \
+    (Einsiedler and Ward, Theorem 2.30, birkhoff-pointwise-ergodic-theorem) applies."

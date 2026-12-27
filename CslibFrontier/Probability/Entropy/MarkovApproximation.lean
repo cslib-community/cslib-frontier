@@ -17,10 +17,11 @@ import Mathlib.Probability.ProbabilityMassFunction.Integrals
 # The process of a stationary transformation, and its Markov approximations
 
 [Cover and Thomas, §16.8, p. 644][CoverThomas2006] present a stationary ergodic source as a
-probability space `(Ω, P)` with a measure-preserving transformation `T`, the time shift, and a
-random variable `X`; the process is `Xₙ = X ∘ Tⁿ`. When `X` takes finitely many values, the laws of
-the blocks `(X₀, …, Xₙ₋₁)` form a `StationarySource`, so the process has the entropy rate and the
-conditional entropies `Hₖ = H(Xₖ | X₀ … Xₖ₋₁)` of `Rate.lean`.
+probability space `(Ω, P)` with a stationary (measure-preserving) transformation `T`, the time
+shift, and a random variable `X`; the process is `Xₙ = X ∘ Tⁿ`. When `X` takes countably many
+values, the laws of the blocks `(X₀, …, Xₙ₋₁)` form a `StationarySource`; for finitely many, the
+process then has the entropy rate and the conditional entropies `Hₖ = H(Xₖ | X₀ … Xₖ₋₁)`, its
+`nextLetterEntropy k`.
 
 The `k`-th order Markov approximation of the probability of a block (16.180) is
 `pₖ(x₀ … xₙ₋₁) = p(x₀ … xₖ₋₁) ∏_{i = k}^{n - 1} p(xᵢ | xᵢ₋ₖ … xᵢ₋₁)`, where the conditional
@@ -47,20 +48,20 @@ probabilities are those of the source. For an ergodic `T`, Birkhoff's theorem gi
   §16.8, pp. 644–647.
 -/
 
-@[expose] public section
+public section
 
 open MeasureTheory Filter Topology Cslib.Probability.PMF
 
 namespace Cslib.Probability
 
 variable {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSingletonClass α]
-  [Finite α]
+  [Countable α]
 
 /-- The block `(X₀, …, Xₙ₋₁)` of the process `Xᵢ = X ∘ Tⁱ` at the point `ω`. -/
 def processBlock (T : Ω → Ω) (X : Ω → α) (n : ℕ) (ω : Ω) : Fin n → α :=
   fun i => X (T^[i] ω)
 
-omit [MeasurableSingletonClass α] [Finite α] in
+omit [MeasurableSingletonClass α] [Countable α] in
 theorem measurable_processBlock {T : Ω → Ω} {X : Ω → α} (hT : Measurable T) (hX : Measurable X)
     (n : ℕ) : Measurable (processBlock T X n) :=
   measurable_pi_iff.2 fun i => hX.comp (hT.iterate i)
@@ -108,12 +109,13 @@ noncomputable def condProb (k : ℕ) (x : Fin (k + 1) → α) : ℝ :=
 /-- The `k`-th order Markov approximation of the probability of the first `n` letters of the
 sequence `x` (Cover and Thomas, (16.180)):
 `pₖ(x₀ … xₙ₋₁) = p(x₀ … xₖ₋₁) ∏_{i = k}^{n - 1} p(xᵢ | xᵢ₋ₖ … xᵢ₋₁)`. The source defines it for
-`n ≥ k`; for `n < k` the product is empty. -/
+`n ≥ k`; for `n < k` the product is empty, and the value is `p(x₀ … xₖ₋₁)`, which reads letters
+past the first `n`. -/
 noncomputable def markovApprox (k : ℕ) (x : ℕ → α) (n : ℕ) : ℝ :=
   (S.block k fun j => x j).toReal *
     ∏ i ∈ Finset.Ico k n, S.condProb k fun j => x (i - k + j)
 
-omit [MeasurableSpace α] [MeasurableSingletonClass α] [Finite α] in
+omit [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α] in
 /-- A block is at most as likely as its prefix. -/
 private lemma block_le_block_init {k : ℕ} (x : Fin (k + 1) → α) :
     S.block (k + 1) x ≤ S.block k (Fin.init x) := by
@@ -179,7 +181,7 @@ Markov approximation (16.180) and `Hₖ = H(Xₖ | X₀ … Xₖ₋₁)` the con
 stationary source of the process `Xᵢ = X ∘ Tⁱ`. The proof is the source's (16.189)–(16.190):
 `log pₖ` splits into the first block and a Birkhoff sum of `log p(Xᵢ | Xᵢ₋ₖ … Xᵢ₋₁)`, to which the
 ergodic theorem applies. -/
-theorem ae_tendsto_neg_logb_markovApprox (hT : Ergodic T P) (hX : Measurable X) (k : ℕ) :
+theorem ae_tendsto_neg_logb_markovApprox [Finite α] (hT : Ergodic T P) (hX : Measurable X) (k : ℕ) :
     ∀ᵐ ω ∂P, Tendsto (fun n : ℕ => -(n : ℝ)⁻¹ * Real.logb 2
         ((ofMeasurePreserving hT.toMeasurePreserving hX).markovApprox k
           (fun i => X (T^[i] ω)) n)) atTop
@@ -200,30 +202,25 @@ theorem ae_tendsto_neg_logb_markovApprox (hT : Ergodic T P) (hX : Measurable X) 
       PMF.integral_eq_sum]
     simpa only [smul_eq_mul] using S.sum_neg_logb_condProb k
   -- Almost surely, every window of length `k` or `k + 1` has positive probability.
-  have hpos : ∀ᵐ ω ∂P, ∀ j m, m ∈ ({k, k + 1} : Set ℕ) →
-      S.block m (processBlock T X m (T^[j] ω)) ≠ 0 := by
-    refine ae_all_iff.2 fun j => ?_
-    have hk := (hT'.iterate j).quasiMeasurePreserving.ae (ae_block_ne_zero hT' hX k)
-    have hk1 := (hT'.iterate j).quasiMeasurePreserving.ae (ae_block_ne_zero hT' hX (k + 1))
-    filter_upwards [hk, hk1] with ω h h1 m hm
-    rcases hm with rfl | rfl
-    exacts [h, h1]
-  filter_upwards [hpos, Cslib.ForMathlib.Ergodic.ae_tendsto_birkhoffAverage_integral hT hg]
-    with ω hω hB
+  have hpos : ∀ m, ∀ᵐ ω ∂P, ∀ j, S.block m (processBlock T X m (T^[j] ω)) ≠ 0 := fun m =>
+    ae_all_iff.2 fun j => (hT'.iterate j).quasiMeasurePreserving.ae (ae_block_ne_zero hT' hX m)
+  filter_upwards [hpos k, hpos (k + 1),
+    Cslib.ForMathlib.Ergodic.ae_tendsto_birkhoffAverage_integral hT hg]
+    with ω hωk hωk1 hB
   -- The window of length `k + 1` ending at `i ≥ k` is the block at `T^[i - k] ω`.
   have hwin : ∀ i, k ≤ i → (fun j : Fin (k + 1) => X (T^[i - k + j] ω)) =
       processBlock T X (k + 1) (T^[i - k] ω) :=
     fun i _ => funext fun j => by
       simp only [processBlock, ← Function.iterate_add_apply, add_comm]
   have hcond : ∀ j, S.condProb k (processBlock T X (k + 1) (T^[j] ω)) ≠ 0 := fun j => by
-    have h1 := hω j (k + 1) (by simp)
-    have h0 := hω j k (by simp)
+    have h1 := hωk1 j
+    have h0 := hωk j
     rw [condProb, show Fin.init (processBlock T X (k + 1) (T^[j] ω)) =
       processBlock T X k (T^[j] ω) from rfl]
     exact div_ne_zero (ENNReal.toReal_ne_zero.2 ⟨h1, PMF.apply_ne_top _ _⟩)
       (ENNReal.toReal_ne_zero.2 ⟨h0, PMF.apply_ne_top _ _⟩)
   have hfirst : (S.block k fun j => X (T^[j] ω)).toReal ≠ 0 :=
-    ENNReal.toReal_ne_zero.2 ⟨hω 0 k (by simp), PMF.apply_ne_top _ _⟩
+    ENNReal.toReal_ne_zero.2 ⟨hωk 0, PMF.apply_ne_top _ _⟩
   -- Split `−(1/n) log₂ pₖ` into the first block and a Birkhoff sum of `g`.
   have hsplit : ∀ n, k ≤ n →
       -(n : ℝ)⁻¹ * Real.logb 2 (S.markovApprox k (fun i => X (T^[i] ω)) n) =
