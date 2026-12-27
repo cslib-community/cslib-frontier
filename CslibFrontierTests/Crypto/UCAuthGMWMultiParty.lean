@@ -21,9 +21,9 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMul
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MaliciousGMWWordOfHCom2
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MaliciousGMWWordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.AgreedBit
-import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.BroadcastSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.ProtocolPPT
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.MultiWordSteps
 import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiNetCases
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyAdversary
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
@@ -1836,6 +1836,27 @@ example {κ : ℕ} {key key' : MultiHComBCKey 3} (hs : key.sender ∉ ({0, 1} : 
     simp
   · rw [hsend key' hv', ite_eq_right hne, agreedBit_init]
 
+/-- Agreed bits persist under backdoor queries without needing `BroadcastInv`, and inputs of any
+party other than an honest sender (corrupt or non-sender honest) leave its agreed bit unchanged. -/
+example (s : MultiBCState 3) {κ : ℕ} (q : MultiBCBackQ 3) (qi : MultiBCInput 3)
+    {key : MultiHComBCKey 3} {b : Bool} (h : agreedBit {0, 1} κ s key = some b)
+    (hk : key.sender = 2) :
+    agreedBit {0, 1} κ (s.onBackdoor q).2 key = some b ∧
+      (∀ (i : Fin 3), i ≠ 2 →
+        agreedBit {0, 1} κ (s.onInput i qi).2 key = agreedBit {0, 1} κ s key) := by
+  have hhon : key.sender ∉ ({0, 1} : Finset (Fin 3)) := by rw [hk]; decide
+  exact ⟨agreedBit_onBackdoor_of_some q h, fun i hi =>
+    agreedBit_onInput_of_corrupt s (by rw [hk]; exact hi) qi hhon⟩
+
+/-- When `C = {0}` and `key.sender = 2`, inputs from both the non-sender honest party `1 ≠ 2`
+and the corrupted party `0 ≠ 2` leave the agreed bit unchanged. -/
+example (s : MultiBCState 3) {κ : ℕ} (qi : MultiBCInput 3) {key : MultiHComBCKey 3}
+    (hk : key.sender = 2) :
+    agreedBit {0} κ (s.onInput 1 qi).2 key = agreedBit {0} κ s key ∧
+      agreedBit {0} κ (s.onInput 0 qi).2 key = agreedBit {0} κ s key :=
+  ⟨agreedBit_onInput_of_corrupt s (by rw [hk]; decide) qi (by rw [hk]; decide),
+    agreedBit_onInput_of_corrupt s (by rw [hk]; decide) qi (by rw [hk]; decide)⟩
+
 /-- An honest party with a valid key polls slot `0` and records a delivered bit in its own view. -/
 example {n κ : ℕ} {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C) {key : MultiHComBCKey n}
     (hv : key.valid κ (bcCap κ) = true) (st : MultiHComBCWordState n) :
@@ -1855,8 +1876,9 @@ example (st : MultiHComBCWordState 3) (key : MultiHComBCKey 3) :
         pure (.ack, st) :=
   ⟨ite_eq_right fun h => absurd (by decide) h.1, ite_eq_right fun h => absurd h.2 (by decide), rfl⟩
 
-/-- After all acknowledgements are in the challenger `2`'s view, a fresh challenge query samples a
-bit, broadcasts it in the session of its own key, and records it in `st.view 2` (`get = none`). -/
+/-- After all acknowledgements are in the challenger `2`'s view, a fresh challenge query
+(starting from `get = none`) samples a bit, broadcasts it in the session of its own key, and
+records it in `st.view 2`. -/
 example (st : MultiHComBCWordState 3)
     (hst : st.view 2 = { pubAckMask := [⟨1, bcRound⟩, ⟨2, bcRound⟩] }) :
     (st.view 2).get (.challenge bcRound) = none ∧

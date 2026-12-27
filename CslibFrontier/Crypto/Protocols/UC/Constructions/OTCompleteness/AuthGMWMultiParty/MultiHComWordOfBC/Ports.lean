@@ -68,10 +68,6 @@ abbrev encMultiHComBCKeyPayload (n : ℕ) :=
 theorem encMultiHComBCKey_apply {n : ℕ} (key : MultiHComBCKey n) :
     encMultiHComBCKey n key = encMultiHComBCKeyPayload n (multiHComBCKeyEquiv n key) := rfl
 
-/-- `encMultiHComNetQ` encodes the constructor payload. -/
-theorem encMultiHComNetQ_apply {n : ℕ} (q : MultiHComNetQ n) :
-    encMultiHComNetQ n q = encMultiHComNetQPayload n (multiHComNetQEquiv n q) := rfl
-
 /-- Total decoder for `encMultiHComBCKey n` (`n ≥ 1`). -/
 @[expose] def multiHComBCKeyDecoder (n : ℕ) [NeZero n] : Decoder (encMultiHComBCKey n) :=
   ((verKeyDecoder n).sum ((checkKeyDecoder n).sum

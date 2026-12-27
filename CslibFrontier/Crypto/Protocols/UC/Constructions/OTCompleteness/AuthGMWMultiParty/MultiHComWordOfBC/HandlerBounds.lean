@@ -46,27 +46,6 @@ variable {n : ℕ}
 
 /-! ### Encoded-state growth -/
 
-private theorem length_party (p : MultiHComPartyWordState n) :
-    (encMultiHComPartyWordState n p).length =
-      2 * (encList (encProd encNat encBool) p.localBit).length +
-      2 * (encList (encList encNat) p.openReq).length +
-      2 * (encList encNat p.dataCommitted).length +
-      2 * (encList (encProd (encMaskKey n) encBool) p.mask).length +
-      2 * (encList (encList encNat) p.openSent).length +
-      2 * (encList (encProd (encFinEnum (Fin n)) encNat) p.comDelivered).length +
-      2 * (encList (encProd (encProd (encFinEnum (Fin n)) (encList encNat)) encBool)
-        p.opened).length +
-      (encList (encFinEnum (Fin n)) p.aborted).length + 7 := by
-  enc_len [encMultiHComPartyWordState_apply, encMultiHComPartyWordStateFields]
-
-private theorem length_view (pub : MultiHComPubWordState n) :
-    (encMultiHComPubWordState n pub).length =
-      2 * (encList (encVerKey n) pub.pubAckMask).length +
-      2 * (encList (encProd (encCheckKey n) encBool) pub.challenge).length +
-      2 * (encList (encProd (encCheckKey n) encBool) pub.response).length +
-      (encList (encVerKey n) pub.pubVer).length + 3 := by
-  enc_len [encMultiHComPubWordState_apply, encMultiHComPubWordStateFields]
-
 private theorem length_state (st : MultiHComBCWordState n) :
     (encMultiHComBCWordState n st).length =
       2 * (encFinFn n (encMultiHComPartyWordState n) st.party).length +
@@ -80,7 +59,7 @@ theorem length_record_le (κ c : ℕ) (key : MultiHComBCKey n) (b : Bool)
       (encMultiHComPubWordState n pub).length + (8 * (encMultiHComBCKey n key).length + 16) := by
   dsimp only [MultiHComPubWordState.record]
   split_ifs
-  · rw [length_view, length_view, encMultiHComBCKey_apply]
+  · rw [length_encPub, length_encPub, encMultiHComBCKey_apply]
     cases key <;> dsimp only [MultiHComPubWordState.insert] <;> rw [encList_cons] <;>
       enc_len [multiHComBCKeyEquiv, Equiv.coe_fn_mk]
   · exact Nat.le_add_right _ _
@@ -89,7 +68,9 @@ theorem length_record_le (κ c : ℕ) (key : MultiHComBCKey n) (b : Bool)
 theorem length_multiHComNetQ_bcKey_le {q : MultiHComNetQ n} {key : MultiHComBCKey n}
     (h : q.bcKey = some key) :
     (encMultiHComBCKey n key).length ≤ (encMultiHComNetQ n q).length + 4 := by
-  rw [encMultiHComNetQ_apply, encMultiHComBCKey_apply]
+  rw [show ∀ q' : MultiHComNetQ n,
+      encMultiHComNetQ n q' = encMultiHComNetQPayload n (multiHComNetQEquiv n q') from fun _ => rfl,
+    encMultiHComBCKey_apply]
   cases q <;> cases h <;> enc_len [multiHComNetQEquiv, multiHComBCKeyEquiv, Equiv.coe_fn_mk]
 
 private abbrev growthConst (n : ℕ) : ℕ := 2 * n * (2 * n + 1) + 64
@@ -126,7 +107,7 @@ private theorem partyGrowsBy_abort (C : Finset (Fin n)) (sender : Fin n)
     dsimp only [MultiHComHybridWordState.setAbortAll]
     split_ifs
     · exact Nat.le_add_right _ _
-    · rw [length_party, length_party, encList_cons]
+    · rw [length_encParty, length_encParty, encList_cons]
       enc_len [encFinEnum_fin_apply]
   have hsum := (Finset.sum_le_sum (s := (Finset.univ : Finset (Fin n))) fun i _ =>
     hstep i).trans_eq Finset.sum_add_distrib
@@ -138,7 +119,9 @@ private theorem partyGrowsBy_abort (C : Finset (Fin n)) (sender : Fin n)
   omega
 
 local macro "enc_party" : tactic =>
-  `(tactic| (rw [length_party, length_party, encList_cons, encMultiHComNetQ_apply]
+  `(tactic| (rw [length_encParty, length_encParty, encList_cons, show ∀ q' : MultiHComNetQ n,
+               encMultiHComNetQ n q' = encMultiHComNetQPayload n (multiHComNetQEquiv n q') from
+                 fun _ => rfl]
              enc_len [multiHComNetQEquiv, Equiv.coe_fn_mk, encCheckKey_apply, encCheckKeyFields]))
 
 /-- A scheduling query that broadcasts nothing grows the private states linearly. -/
@@ -261,28 +244,10 @@ theorem length_multiHComBCPartyStep_le [NeZero n] (c : ℕ) (i : Fin n) (x : Mul
       party := Function.update st.party i ((st.party i).stepInput c i x).2 }).length ≤
       (encMultiHComBCWordState n st).length +
         (64 * ((multiHComPartyPort n).query (i, x)).length + multiHComBCGrowthConst n) := by
-  have hp : (encMultiHComPartyWordState n ((st.party i).stepInput c i x).2).length ≤
-      (encMultiHComPartyWordState n (st.party i)).length +
-        (8 * ((multiHComPartyPort n).query (i, x)).length + 16) := by
-    cases x with
-    | commit id b =>
-      have hq := length_commit_le_multiHComPartyPort i id b
-      dsimp only [MultiHComPartyWordState.stepInput]
-      split_ifs
-      · rw [length_party, length_party, encList_cons]
-        enc_len
-      · exact Nat.le_add_right _ _
-    | openLin ids =>
-      have hq := length_openLin_le_multiHComPartyPort i ids
-      dsimp only [MultiHComPartyWordState.stepInput]
-      split_ifs
-      · rw [length_party, length_party, encList_cons]
-        enc_len
-      · exact Nat.le_add_right _ _
-    | queryCommit _ _ | queryOpen _ _ =>
-      dsimp only [MultiHComPartyWordState.stepInput]
-      split_ifs <;> exact Nat.le_add_right _ _
-  have hu := length_encFinFn_update_le (encMultiHComPartyWordState n) st.party i _ hp
+  have hp := (length_partyStepInput_le c (i, x) (st.party i)).trans_eq (Nat.add_assoc _ _ _)
+  dsimp only at hp
+  have hu := length_encFinFn_update_le (encMultiHComPartyWordState n) st.party i
+    ((st.party i).stepInput c i x).2 hp
   rw [length_state, length_state]
   dsimp only [multiHComBCGrowthConst]
   omega
@@ -319,48 +284,18 @@ section Cost
 
 variable [NeZero n] {B : ℕ}
 
-private theorem isCostBounded_qPairSub {i j : Fin n} (hne : i ≠ j) {x : HComInput}
-    (hx : (encHComInput x).length + 2 * n + 2 ≤ B) :
-    (qPairSub i j hne x).IsCostBounded (subIface n).requestCost B := by
-  refine (OracleComp.IsCostBounded.query (spec := probOracleSpec (MultiHComSubSpec n))
-    (cost := (subIface n).requestCost) (Sum.inr ⟨findPair i j hne, i, x⟩)).mono (le_trans ?_ hx)
-  have hi : i.val < n := i.isLt
-  change (encProd (encFinEnum (Fin n)) encHComInput (i, x)).length + 1 ≤ _
-  enc_len [encFinEnum_fin_apply]
-
-private theorem isCostBounded_qAllPeers (sender : Fin n) {x : HComInput}
-    (hx : (encHComInput x).length + 2 * n + 2 ≤ B) :
-    (qAllPeers sender x).IsCostBounded (subIface n).requestCost (n * B) := by
-  have hfold : ∀ xs : List (Fin n), (xs.foldlM (fun _ j =>
-      if h : j ≠ sender then do
-        let _ ← qPairSub sender j h.symm x
-        pure ()
-      else pure ()) ()).IsCostBounded (subIface n).requestCost (xs.length * B) := by
-    intro xs
-    induction xs with
-    | nil => exact .pure _ _
-    | cons j xs ih =>
-      rw [List.foldlM_cons, List.length_cons, Nat.succ_mul, Nat.add_comm]
-      refine OracleComp.IsCostBounded.bind ?_ fun _ => ih
-      split_ifs
-      · exact (isCostBounded_qPairSub _ hx).bind_pure
-      · exact .pure _ _
-  have h := hfold (List.finRange n)
-  rw [List.length_finRange] at h
-  exact h
-
 private theorem isCostBounded_qAllPeers_pure {α : Type} (sender : Fin n) {x : HComInput} {a : α}
     (hx : (encHComInput x).length + 2 * n + 2 ≤ B) :
     (qAllPeers sender x >>= fun _ => pure a).IsCostBounded (subIface n).requestCost
       ((n + 2) * B) :=
-  (isCostBounded_qAllPeers sender hx).bind_pure.mono (Nat.mul_le_mul_right B (Nat.le_add_right n 2))
+  (isCostBounded_qAllPeers sender x).bind_pure.mono (Nat.mul_le_mul (Nat.le_add_right n 2) hx)
 
 private theorem isCostBounded_qPairSub_bind {α : Type} {i j : Fin n} (hne : i ≠ j) {x : HComInput}
     {k : Option HComOutput → ProbOracleComp (MultiHComSubSpec n) α}
     (hx : (encHComInput x).length + 2 * n + 2 ≤ B)
     (hk : ∀ r, (k r).IsCostBounded (subIface n).requestCost B) :
     (qPairSub i j hne x >>= k).IsCostBounded (subIface n).requestCost ((n + 2) * B) := by
-  refine ((isCostBounded_qPairSub hne hx).bind hk).mono ?_
+  refine ((isCostBounded_qPairSub hne x).bind hk).mono ?_
   nlinarith [Nat.zero_le (n * B)]
 
 private theorem isCostBounded_netAckMask (κ c : ℕ) (C : Finset (Fin n)) (vk : VerKey n)
@@ -373,7 +308,7 @@ private theorem isCostBounded_netAckMask (κ c : ℕ) (C : Finset (Fin n)) (vk :
   split_ifs
   · exact .pure _ _
   · refine isCostBounded_qPairSub_bind _ hd fun _ => ?_
-    refine (isCostBounded_qPairSub _ hm).bind_zero_right fun _ => ?_
+    refine ((isCostBounded_qPairSub _ _).mono hm).bind_zero_right fun _ => ?_
     split_ifs <;> exact .pure _ _
   all_goals exact .pure _ _
 

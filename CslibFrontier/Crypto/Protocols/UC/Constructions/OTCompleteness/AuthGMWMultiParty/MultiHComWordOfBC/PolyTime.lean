@@ -7,10 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Probabilistic.Oracle.Combinators
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordOfBC.Ports
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Lookup
 import CslibFrontier.Tactic.RealizePPT
 
@@ -32,7 +30,6 @@ enumerating them needs it in unary.
 * `Cslib.Crypto.Protocols.UC.computable_bcSid`, `Cslib.Crypto.Protocols.UC.computable_view_get`,
   `Cslib.Crypto.Protocols.UC.computable_view_ready`,
   `Cslib.Crypto.Protocols.UC.computable_view_record`,
-  `Cslib.Crypto.Protocols.UC.computable_view_canDeliverCommit`,
   `Cslib.Crypto.Protocols.UC.computable_multiHComBCReadBit`: session keys and view operations.
 * `Cslib.Crypto.Protocols.UC.computable_multiHComNetQ_actor`,
   `Cslib.Crypto.Protocols.UC.computable_multiHComNetQ_bcKey`,
@@ -155,31 +152,6 @@ private theorem computable_bcKey_phase :
 
 end Keys
 
-/-- The data slot of a computed commitment index is computable in polynomial time. -/
-@[fun_prop]
-theorem computable_dataSlot {κ id : γ → ℕ} (hκ : ComputableInPolyTime κ enc encNat)
-    (hid : ComputableInPolyTime id enc encNat) :
-    ComputableInPolyTime (fun x => multiHComDataSlot n (κ x) (id x)) enc encNat := by
-  realize_ppt [multiHComDataSlot]
-
-/-- The mask slot of a computed round is computable in polynomial time. -/
-@[fun_prop]
-theorem computable_checkKey_maskSlot {κ : γ → ℕ} {ck : γ → CheckKey n}
-    (hκ : ComputableInPolyTime κ enc encNat) (hck : ComputableInPolyTime ck enc (encCheckKey n)) :
-    ComputableInPolyTime (fun x => multiHComMaskSlot (κ x) (ck x).id (ck x).challenger (ck x).round)
-      enc encNat := by
-  realize_ppt [multiHComMaskSlot]
-
-/-- The index list opened in a computed round is computable in polynomial time. -/
-@[fun_prop]
-theorem computable_checkKey_checkIds {κ : γ → ℕ} {ck : γ → CheckKey n} {ch : γ → Bool}
-    (hκ : ComputableInPolyTime κ enc encNat) (hck : ComputableInPolyTime ck enc (encCheckKey n))
-    (hch : ComputableInPolyTime ch enc encBool) :
-    ComputableInPolyTime
-      (fun x => multiHComCheckIds (κ x) (ck x).id (ck x).challenger (ck x).round (ch x))
-      enc (encList encNat) := by
-  realize_ppt [multiHComCheckIds]
-
 /-- The `fMultiBCWord` session of a key is computable in polynomial time. -/
 @[fun_prop]
 theorem computable_bcSid {κ : γ → ℕ} {key : γ → MultiHComBCKey n}
@@ -231,12 +203,6 @@ variable {pub : γ → MultiHComPubWordState n}
 
 include hpub
 
-@[local fun_prop]
-private theorem computable_view_allAckMask {ck : γ → CheckKey n}
-    (hck : ComputableInPolyTime ck enc (encCheckKey n)) :
-    ComputableInPolyTime (fun x => (pub x).allAckMask (ck x)) enc encBool :=
-  ComputableInPolyTime.allConst (List.finRange n) fun j _ => by realize_ppt
-
 /-- Reading a view is computable in polynomial time. -/
 @[fun_prop]
 theorem computable_view_get {key : γ → MultiHComBCKey n}
@@ -275,29 +241,6 @@ theorem computable_view_record {κ c : γ → ℕ} {key : γ → MultiHComBCKey 
   have hready := computable_view_ready hpub hkey
   have hvalid := computable_bcKey_valid hκ hc hkey
   dsimp only [MultiHComPubWordState.record]
-  realize_ppt
-
-/-- The delivery check of a commitment is computable in polynomial time. -/
-@[fun_prop]
-theorem computable_view_canDeliverCommit {κ id : γ → ℕ} {sender : γ → Fin n}
-    (hκ : ComputableInPolyTime κ enc encUnary)
-    (hs : ComputableInPolyTime sender enc (encFinEnum (Fin n)))
-    (hid : ComputableInPolyTime id enc encNat) :
-    ComputableInPolyTime (fun x => (pub x).canDeliverCommit (κ x) (sender x) (id x)) enc
-      encBool := by
-  refine ComputableInPolyTime.allConst (List.finRange n) fun j _ => ?_
-  have hinner : ComputableInPolyTime (fun x => (List.finRange n).all fun k =>
-      if k = sender x then true
-      else (List.range (κ x + 1)).all fun t =>
-        (pub x).pubAckMask.contains ⟨j, ⟨sender x, id x, k, t⟩⟩ &&
-          (pub x).pubVer.contains ⟨j, ⟨sender x, id x, k, t⟩⟩) enc encBool := by
-    refine ComputableInPolyTime.allConst (List.finRange n) fun k _ => ?_
-    have hrounds := ComputableInPolyTime.allWithInput
-      (test := fun x t => (pub x).pubAckMask.contains ⟨j, ⟨sender x, id x, k, t⟩⟩ &&
-        (pub x).pubVer.contains ⟨j, ⟨sender x, id x, k, t⟩⟩)
-      (ComputableInPolyTime.range_binary' (by realize_ppt :
-        ComputableInPolyTime (fun x => κ x + 1) enc encUnary)) (by realize_ppt)
-    realize_ppt
   realize_ppt
 
 end Views

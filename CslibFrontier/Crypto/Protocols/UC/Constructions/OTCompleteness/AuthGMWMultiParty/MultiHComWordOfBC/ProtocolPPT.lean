@@ -378,65 +378,34 @@ theorem isCostBounded_multiHComHybridWordOfBC (cap : ℕ → ℕ) (p : PPTParam 
 
 /-! ### The composed protocol -/
 
-private theorem subFamily_exists_poly_cert (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) :
-    ∃ (c d : ℕ) (certs : (j : Fin (pairCount n + 1)) →
-      PPTCertificate (multiHComBCSubFamily n cap j) WordInterface.empty
-        (WordInterface.protocol (multiHComBCSubPartyPort n j) (multiHComBCSubBackPort n j))),
-      ∀ j, StepPolyBounded (certs j) c d := by
-  obtain ⟨c₀, cert₀, h₀⟩ := fMultiBCWord_exists_stepPolyBounded n
-    (computable_multiHComBCCap n hcap) (msgCap := multiHComBCMsgCap) (.const 1)
-  obtain ⟨c₁, d₁, certs, h₁⟩ := pairSubsWord_exists_poly_cert n hcap
-  exact ⟨c₀ + c₁, 1 + d₁, Fin.cases cert₀ certs,
-    Fin.cases (h₀.mono (Nat.le_add_right _ _) (Nat.le_add_right _ _)) fun e =>
-      (h₁ e).mono (Nat.le_add_left _ _) (Nat.le_add_left _ _)⟩
-
 /-- Every subroutine slot of `multiHComWordProtocolOfBC n cap` is uniform strict PPT. -/
 theorem multiHComBCSubFamily_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (j : Fin (pairCount n + 1)) :
     (multiHComBCSubFamily n cap j).IsPPT (multiHComBCSubPartyPort n j)
-      (multiHComBCSubBackPort n j) :=
-  let ⟨_, _, certs, _⟩ := subFamily_exists_poly_cert n hcap
-  ⟨certs j⟩
+      (multiHComBCSubBackPort n j) := by
+  induction j using Fin.cases with
+  | zero =>
+    obtain ⟨_, cert₀, _⟩ := fMultiBCWord_exists_stepPolyBounded n
+      (computable_multiHComBCCap n hcap) (msgCap := multiHComBCMsgCap) (.const 1)
+    exact ⟨cert₀⟩
+  | succ e =>
+    obtain ⟨_, _, certs, _⟩ := pairSubsWord_exists_poly_cert n hcap
+    exact ⟨certs e⟩
 
 /-- `multiHComWordProtocolOfBC n cap` is uniform strict PPT for every fixed `n ≥ 1` whenever `cap`
 is computable in polynomial time from unary `κ`. -/
 theorem multiHComWordProtocolOfBC_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
-    (multiHComWordProtocolOfBC n cap).IsPPT (multiHComPartyPort n) (multiHComBCCompNetPort n) := by
-  obtain ⟨c, d, certs, h⟩ := subFamily_exists_poly_cert n hcap
-  have hroute : ∀ j, ∃ cert : PPTCertificate
-      (fun κ C => corruptRouter C (multiHComBCSubFamily n cap j κ C)) WordInterface.empty
-      (WordInterface.exec (multiHComBCSubPartyPort n j) (multiHComBCSubNetPort n j)),
-      StepPolyBounded cert (c + 1) (d + 1) :=
-    Fin.cases ⟨_, (h 0).routeCorrupt (inPort := multiBCInputPort n)⟩ fun e =>
-      ⟨_, (h e.succ).routeCorrupt (inPort := hcomIn)⟩
-  choose routed hrouted using hroute
-  let compNet := multiHComBCCompNetPort n
-  let budget (p : PPTParam n) (w : List Bool) : ℕ := multiHComHybridWordOfBCBudget n p w.tail +
-    ((compNet.query (compNet.queryDecoder.decode w)).length + 1)
-  have hbudget : ComputableInPolyTime (fun x : PPTParam n × List Bool => budget x.1 x.2)
-      (encProd (encPPTParam n) encBits) encUnary := by
-    have ht : ComputableInPolyTime (fun x : PPTParam n × List Bool => (x.1, x.2.tail))
-        (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by realize_ppt
-    have hb := (computable_multiHComHybridWordOfBCBudget n).comp ht
-    have hl := ComputableInPolyTime.length_bits.comp
-      (compNet.queryDecoder.computableInPolyTime.encoding_comp.comp (.snd (encPPTParam n) encBits))
-    dsimp only [Function.comp_def] at hb hl
-    realize_ppt [budget]
-  refine (StepPolyBounded.parFinDep hrouted).isPPT_comp
-    ((multiHComHybridWordOfBCCert n hcap).hetMultiHybridWrap (multiHComBCSubNetPort n))
-    (fun p b w => by simp only [PPTCertificate.hetMultiHybridWrap_growth]; exact le_rfl)
-    budget hbudget fun p req s => isCostBounded_pkgMultiHybridWrap_hetMultiNet
-      (multiHComPartyPort n) (multiHComBCNetPort n) (multiHComBCSubPartyPort n)
-      (multiHComBCSubNetPort n) (multiHComHybridWordOfBC n cap p.secParam p.corrupted) _ req s
-      (fun _ => ?_) (fun nq _ hnq => ?_) (Nat.le_add_left _ _)
-  · change OracleComp.IsCostBounded _ (if _ then pure (none, s) else pure _) _
-    split_ifs <;> exact .pure _ _
-  · rcases hnq with rfl | ⟨hm, _⟩
-    · exact (isCostBounded_multiHComHybridWordOfBC cap p (.inr (), req.2.tail) s).mono
-        (Nat.le_add_right _ _)
-    · cases hm
+    (multiHComWordProtocolOfBC n cap).IsPPT (multiHComPartyPort n) (multiHComBCCompNetPort n) :=
+  composeHetFamily_isPPT_of_steady
+    (Fin.cases (WordPort.computable_partyIndex (multiBCInputPort n)) fun _ =>
+      WordPort.computable_partyIndex hcomIn)
+    (multiHComHybridWordOfBCCert n hcap)
+    (multiHComHybridWordOfBCCert_growth_replyBound n hcap)
+    (multiHComHybridWordOfBCBudget n)
+    (computable_multiHComHybridWordOfBCBudget n)
+    (isCostBounded_multiHComHybridWordOfBC cap)
+    (multiHComBCSubFamily_isPPT n hcap)
 
 end Cslib.Crypto.Protocols.UC
 

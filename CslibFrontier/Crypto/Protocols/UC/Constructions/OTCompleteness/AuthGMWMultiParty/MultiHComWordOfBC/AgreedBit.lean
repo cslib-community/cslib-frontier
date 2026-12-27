@@ -32,8 +32,8 @@ protocol uses.
   `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_onBackdoor_of_some`: agreed bits
   persist.
 * `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_onInput_of_corrupt`,
-  `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_onBackdoor_of_honest`: the adversary
-  cannot set the bit of an honest sender.
+  `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_onBackdoor_of_honest`: inputs of parties
+  other than an honest sender, and backdoor queries, cannot change its agreed bit.
 * `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_send`: effect of an honest send.
 * `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_of_poll`: every delivered bit is the
   agreed bit.
@@ -126,7 +126,7 @@ private theorem payload_onInput {n : ℕ} {corrupt : Bool} {s : BroadcastState n
     · exact h
 
 private theorem payload_onBackdoor {n : ℕ} {corrupt : Bool} {s : BroadcastState n (List Bool)}
-    (hs : SessionInv corrupt s) (q : BroadcastBackQ n (List Bool)) {m : List Bool}
+    (q : BroadcastBackQ n (List Bool)) {m : List Bool}
     (h : sessionPayload corrupt s = some m) :
     sessionPayload corrupt (s.onBackdoor q).2 = some m := by
   cases corrupt with
@@ -137,12 +137,11 @@ private theorem payload_onBackdoor {n : ℕ} {corrupt : Bool} {s : BroadcastStat
   | true =>
     simp only [sessionPayload, ↓reduceIte] at h ⊢
     have ho : s.outcome = some (some m) := Option.join_eq_some_iff.mp h
-    have hst := hs.status
     cases q with
     | poll => exact h
     | finalize =>
       dsimp only [BroadcastState.onBackdoor]
-      cases s.submitted <;> simp [hst, h]
+      cases s.submitted <;> simp [ho]
     | corruptBroadcast _ | deliver _ => simp [BroadcastState.onBackdoor, ho]
 
 /-! ### All sessions of `fMultiBCWord` -/
@@ -224,26 +223,24 @@ theorem agreedBit_onInput_of_some {n κ : ℕ} {C : Finset (Fin n)} {s : MultiBC
   · exact h
 
 /-- An agreed bit persists under every backdoor query. -/
-theorem agreedBit_onBackdoor_of_some {n κ c : ℕ} {C : Finset (Fin n)} {s : MultiBCState n}
-    (hs : BroadcastInv C c s) (q : MultiBCBackQ n) {key : MultiHComBCKey n} {b : Bool}
+theorem agreedBit_onBackdoor_of_some {n κ : ℕ} {C : Finset (Fin n)} {s : MultiBCState n}
+    (q : MultiBCBackQ n) {key : MultiHComBCKey n} {b : Bool}
     (h : agreedBit C κ s key = some b) : agreedBit C κ (s.onBackdoor q).2 key = some b := by
   rw [agreedBit, readBit_eq_some] at h ⊢
   rw [MultiBCState.getSession_onBackdoor q.1 _ q.2 s]
   split_ifs with hk
   · rw [← hk.2.2]
-    exact payload_onBackdoor (hs.session (key.bcSid κ)) q.2 h
+    exact payload_onBackdoor q.2 h
   · exact h
 
-/-- Inputs of a corrupted party do not change the agreed bit of an honest sender. -/
+/-- Inputs of any party other than the honest sender do not change its agreed bit. -/
 theorem agreedBit_onInput_of_corrupt {n κ : ℕ} {C : Finset (Fin n)} (s : MultiBCState n)
-    {i : Fin n} (hi : i ∈ C) (q : MultiBCInput n) {key : MultiHComBCKey n}
+    {key : MultiHComBCKey n} {i : Fin n} (hi : i ≠ key.sender) (q : MultiBCInput n)
     (hkey : key.sender ∉ C) : agreedBit C κ (s.onInput i q).2 key = agreedBit C κ s key := by
   dsimp only [agreedBit]
   rw [MultiBCState.getSession_onInput i q.1 _ q.2 s]
   split_ifs with hk
-  · have hne : i ≠ q.1.sender := fun he =>
-      hkey (by rw [← show q.1.sender = key.sender from congrArg MultiBCSid.sender hk.2.2.symm,
-        ← he]; exact hi)
+  · have hne : i ≠ q.1.sender := fun he => hi (he.trans (congrArg MultiBCSid.sender hk.2.2.symm))
     simp only [sessionPayload, hkey, decide_false, Bool.false_eq_true, ↓reduceIte,
       BroadcastState.onInput_submitted_of_ne hne, hk.2.2]
   · rfl
