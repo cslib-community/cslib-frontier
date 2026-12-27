@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.PartialAssignment.RandomR
 public import CslibFrontier.Logics.Propositional.DNF
 import CslibFrontier.Computability.DecisionTree.Restrict
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.BitString.Flip
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Algebra.BigOperators.Ring.Finset
 
@@ -112,9 +113,6 @@ private def Compatible (U : Finset (Fin n)) (z : BitString n)
     (ρ : PartialAssignment (Fin n)) : Prop :=
   ∀ i ∈ U, ρ i = none ∨ ρ i = some (z i)
 
-private def flipOn (z : BitString n) (T : Finset (Fin n)) : BitString n :=
-  fun i => if i ∈ T then !z i else z i
-
 private def Deep (F : DNF (Fin n)) (k : ℕ) (ρ : PartialAssignment (Fin n)) : Prop :=
   k ≤ complexity (fun x => F.eval (ρ.fill x))
 
@@ -153,7 +151,7 @@ If the queries alone reach the threshold, any falsifying choice suffices. -/
 private theorem exists_deep_branch (hk : 0 < k)
     (ht : ∀ x : BitString n, t.eval (ρ.fill x) = true ↔ ∀ i ∈ S, x i = z i)
     (hs : S ⊆ ρ.free) (hb : Deep (t :: F) k ρ) :
-    ∃ T ∈ S.powerset.erase ∅, Deep F (k - #S) (ρ.assign S (flipOn z T)) := by
+    ∃ T ∈ S.powerset.erase ∅, Deep F (k - #S) (ρ.assign S (flipOn T z)) := by
   classical
   by_cases hsmall : k ≤ #S
   · obtain ⟨i, hi⟩ := card_pos.mp (hk.trans_le hsmall)
@@ -174,13 +172,13 @@ private theorem exists_deep_branch (hk : 0 < k)
     · have hconst : complexity (g a) = 0 := complexity_eq_zero_iff.mpr fun x y => by
         simp [g, (ha x).mpr hT, (ha y).mpr hT]
       exact hconst.le.trans (Nat.zero_le _)
-    have hf : ρ.assign S a = ρ.assign S (flipOn z T) := by
+    have hf : ρ.assign S a = ρ.assign S (flipOn T z) := by
       funext i
       by_cases hi : i ∈ S
-      · simp only [PartialAssignment.assign_of_mem hi, flipOn, T, mem_filter, hi, true_and]
+      · simp only [PartialAssignment.assign_of_mem hi, flipOn_apply, T, mem_filter, hi, true_and]
         cases a i <;> cases z i <;> simp
       · simp [hi]
-    have he : g a = fun x => F.eval ((ρ.assign S (flipOn z T)).fill x) := by
+    have he : g a = fun x => F.eval ((ρ.assign S (flipOn T z)).fill x) := by
       funext x
       have h := Bool.eq_false_iff.mpr (mt (ha x).mp hT)
       simp only [g, DNF.eval_cons, h, Bool.false_or, ← hf]
@@ -216,10 +214,10 @@ the new event closed under extension even when changing those values would
 take the assignment outside the old event. -/
 private def branch (A : Finset (PartialAssignment (Fin n))) (U S T : Finset (Fin n))
     (z : BitString n) : Finset (PartialAssignment (Fin n)) :=
-  {θ | θ.assign S z ∈ A ∧ ∀ i ∈ U, θ i = some (flipOn z T i)}
+  {θ | θ.assign S z ∈ A ∧ ∀ i ∈ U, θ i = some (flipOn T z i)}
 
 private theorem mem_branch :
-    θ ∈ branch A U S T z ↔ θ.assign S z ∈ A ∧ ∀ i ∈ U, θ i = some (flipOn z T i) := by
+    θ ∈ branch A U S T z ↔ θ.assign S z ∈ A ∧ ∀ i ∈ U, θ i = some (flipOn T z i) := by
   simp only [branch, mem_filter, mem_univ, true_and]
 
 private theorem stable_branch (ha : Stable A) : Stable (branch A U S T z) := by
@@ -234,7 +232,7 @@ private theorem stable_branch (ha : Stable A) : Stable (branch A U S T z) := by
 
 private theorem assign_mem_branch (ha : Stable A) (hr : ρ ∈ A)
     (hc : Compatible U z ρ) (hs : S = U ∩ ρ.free) (ht : T ⊆ S) :
-    ρ.assign S (flipOn z T) ∈ branch A U S T z := by
+    ρ.assign S (flipOn T z) ∈ branch A U S T z := by
   have hsub : S ⊆ ρ.free := hs ▸ inter_subset_right
   refine mem_branch.mpr ⟨?_, ?_⟩
   · rw [PartialAssignment.assign_assign]
@@ -244,16 +242,16 @@ private theorem assign_mem_branch (ha : Stable A) (hr : ρ ∈ A)
   · simp [h]
   have hf : ρ i ≠ none := fun he => h (hs.symm ▸
     mem_inter.mpr ⟨hi, PartialAssignment.mem_free.mpr he⟩)
-  simpa [h, flipOn, mt (@ht i) h] using (hc i hi).resolve_left hf
+  simpa [h, flipOn_apply, mt (@ht i) h] using (hc i hi).resolve_left hf
 
 private theorem rpProb_branch_le (hp : 0 ≤ p) (hp' : p ≤ 1) (hs : S ⊆ U) (ht : T ⊆ S) :
     rpProb p (branch A U S T z) ≤ rpProb p (A.filter (Compatible U z)) := by
   have hfix {θ} (h : θ ∈ branch A U S T z) :
-      θ.assign S (flipOn z T) = θ :=
+      θ.assign S (flipOn T z) = θ :=
     PartialAssignment.assign_eq_self fun i hi => (mem_branch.mp h).2 i (hs hi)
   refine sum_le_sum_of_injOn (fun θ => θ.assign S z) ?_ ?_ ?_ ?_
   · intro a ha b hb he
-    have h := congrArg (fun θ : PartialAssignment (Fin n) => θ.assign S (flipOn z T)) he
+    have h := congrArg (fun θ : PartialAssignment (Fin n) => θ.assign S (flipOn T z)) he
     simpa only [PartialAssignment.assign_assign, hfix ha, hfix hb] using h
   · intro _ hm
     obtain ⟨θ, hθ, rfl⟩ := mem_image.mp hm
@@ -261,7 +259,7 @@ private theorem rpProb_branch_le (hp : 0 ≤ p) (hp' : p ≤ 1) (hs : S ⊆ U) (
     refine mem_filter.mpr ⟨ha, fun i hi => Or.inr ?_⟩
     by_cases h : i ∈ S
     · simp [h]
-    · simp [h, hu i hi, flipOn, mt (@ht i) h]
+    · simp [h, hu i hi, flipOn_apply, mt (@ht i) h]
   · intro θ hθ
     have h := congrArg PartialAssignment.free (hfix hθ)
     rw [PartialAssignment.free_assign] at h
@@ -271,7 +269,7 @@ private theorem rpProb_branch_le (hp : 0 ≤ p) (hp' : p ≤ 1) (hs : S ⊆ U) (
 private noncomputable def enters (A : Finset (PartialAssignment (Fin n))) (U : Finset (Fin n))
     (z : BitString n) (F : DNF (Fin n)) (k : ℕ) (S T : Finset (Fin n)) :=
   (A.filter (Compatible U z)).filter fun ρ =>
-    S = U ∩ ρ.free ∧ Deep F (k - #S) (ρ.assign S (flipOn z T))
+    S = U ∩ ρ.free ∧ Deep F (k - #S) (ρ.assign S (flipOn T z))
 
 private theorem rpProb_enters_le (ha : Stable A) (hp : 0 ≤ p) (hp' : p < 1) (ht : T ⊆ S) :
     rpProb p (enters A U z F k S T) ≤ (2 * p / (1 - p)) ^ #S *
@@ -280,7 +278,7 @@ private theorem rpProb_enters_le (ha : Stable A) (hp : 0 ≤ p) (hp' : p < 1) (h
   rw [mul_sum]
   have hsub {ρ} (hr : ρ ∈ enters A U z F k S T) : S ⊆ ρ.free :=
     (mem_filter.mp hr).2.1 ▸ inter_subset_right
-  refine sum_le_sum_of_injOn (fun ρ => ρ.assign S (flipOn z T)) ?_ ?_ ?_ ?_
+  refine sum_le_sum_of_injOn (fun ρ => ρ.assign S (flipOn T z)) ?_ ?_ ?_ ?_
   · intro a ha b hb he
     funext i
     by_cases hi : i ∈ S
@@ -304,7 +302,7 @@ private theorem rpProb_deep_compatible_le_sum (hp : 0 ≤ p) (hp' : p ≤ 1) (hk
     rpProb p ((A.filter (Compatible U z)).filter (Deep (t :: F) k)) ≤
       ∑ S ∈ U.powerset, ∑ T ∈ S.powerset.erase ∅, rpProb p (enters A U z F k S T) := by
   let f (ρ : PartialAssignment (Fin n)) (S T : Finset (Fin n)) :=
-    if S = U ∩ ρ.free ∧ Deep F (k - #S) (ρ.assign S (flipOn z T)) then rpWeight p ρ else 0
+    if S = U ∩ ρ.free ∧ Deep F (k - #S) (ρ.assign S (flipOn T z)) then rpWeight p ρ else 0
   have hn (ρ : PartialAssignment (Fin n)) (S T) : 0 ≤ f ρ S T := by
     unfold f
     exact ite_nonneg (rpWeight_nonneg hp hp' _) le_rfl
