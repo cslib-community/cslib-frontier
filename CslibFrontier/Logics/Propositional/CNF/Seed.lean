@@ -21,7 +21,7 @@ Conflicting demands admit no output.
 
 ## Main results
 
-* `IsSeedOutput.unique` and `IsSeedOutput.eval` give determinism and soundness.
+* `IsSeedOutput.unique` and `IsSeedOutput.eval_iff` give determinism and soundness.
 * `seedProb_eq` counts the seeds producing any particular satisfying assignment.
 * `two_rpow_le_seedProb_mul` bounds its probability via the average forced count.
 * `one_div_le_forced_fraction` bounds the chance of forcing a sensitive coordinate.
@@ -75,12 +75,17 @@ theorem IsSeedOutput.unique (hx : φ.IsSeedOutput σ r x) (hy : φ.IsSeedOutput 
 
 /-- **Exercise 4.17(a)** [O'Donnell][ODonnell2014]. The last variable of
 each initially nonempty clause prevents a falsifying output. -/
-theorem IsSeedOutput.eval (h : φ.IsSeedOutput σ r x) (hne : [] ∉ φ) : φ.eval x = true := by
+theorem IsSeedOutput.eval_iff (h : φ.IsSeedOutput σ r x) : φ.eval x = true ↔ [] ∉ φ := by
+  constructor
+  · intro hx hnil
+    have := (CNF.eval_eq_true_iff _ _).mp hx [] hnil
+    simp at this
+  intro hne
   refine (CNF.eval_eq_true_iff x φ).2 fun c hc => (Clause.eval_eq_true_iff x c).2 ?_
   by_contra! hf
-  have hne' : c.toFinset.Nonempty := List.toFinset_nonempty.mpr (by
-    intro he
-    exact hne (he ▸ hc))
+  have hne' : c.toFinset.Nonempty := by
+    obtain ⟨l, hl⟩ := List.exists_mem_of_ne_nil c (fun he => hne (he ▸ hc))
+    exact ⟨l, List.mem_toFinset.mpr hl⟩
   obtain ⟨⟨i, b⟩, hi, hlast⟩ := exists_max_image c.toFinset (fun l => σ l.1) hne'
   have hmem := List.mem_toFinset.mp hi
   refine hf _ hmem ((h i).1 b ⟨c, hc, hmem, fun l hl hn => ⟨?_, hf l hl⟩⟩)
@@ -104,6 +109,14 @@ private theorem Demands.eq_of_eval {i : Fin n} {b : Bool} (h : φ.Demands σ x i
   obtain rfl : l = (i, b) := by_contra fun hn => (hr l hl hn).2 he
   exact he
 
+/-- On a non-aborting trace, the forced coordinates in the coding lemma are
+exactly the steps at which the residual CNF contains a unit clause on that variable. -/
+theorem IsSeedOutput.mem_forced_iff (h : φ.IsSeedOutput σ r x) (i : Fin n) :
+    i ∈ φ.forced σ x ↔ ∃ b, φ.Demands σ x i b := by
+  refine ⟨fun hi => ⟨x i, mem_forced.mp hi⟩, ?_⟩
+  rintro ⟨b, hb⟩
+  exact mem_forced.mpr (show φ.Demands σ x i (x i) from ((h i).1 b hb).symm ▸ hb)
+
 /-- A satisfying assignment is produced precisely by the seeds agreeing off its
 forced coordinates. In particular the assignment itself is such a seed. -/
 theorem isSeedOutput_iff (hx : φ.eval x = true) :
@@ -111,12 +124,16 @@ theorem isSeedOutput_iff (hx : φ.eval x = true) :
   simp only [agreeOffForced, mem_filter, mem_univ, true_and]
   constructor
   · intro h i hi
-    refine ((h i).2 ?_).symm
-    rintro ⟨b, hb⟩
-    exact hi (mem_forced.mpr (show φ.Demands σ x i (x i) from (hb.eq_of_eval hx).symm ▸ hb))
+    exact ((h i).2 (mt (h.mem_forced_iff i).mpr hi)).symm
   · intro h i
     exact ⟨fun _ hb => hb.eq_of_eval hx,
       fun hn => (h i fun hi => hn ⟨x i, mem_forced.mp hi⟩).symm⟩
+
+/-- Running with a satisfying assignment as seed reproduces it, with the forced
+coordinates recorded by `forced`. -/
+theorem isSeedOutput_self (hx : φ.eval x = true) (σ : Equiv.Perm (Fin n)) :
+    φ.IsSeedOutput σ x x :=
+  (isSeedOutput_iff hx).mpr (mem_filter.mpr ⟨mem_univ _, fun _ _ => rfl⟩)
 
 open scoped Classical in
 /-- Probability of producing `x` for independent uniform order and seed. -/
@@ -130,8 +147,8 @@ theorem seedProb_eq (hx : φ.eval x = true) :
     φ.seedProb x = ∑ σ : Equiv.Perm (Fin n), (1 / n.factorial : ℝ) *
       (1 / 2) ^ (n - (φ.forced σ x).card) := by
   classical
-  refine sum_congr rfl fun σ _ => congrArg (_ * ·) ?_
-  have h : {r : BitString n | φ.IsSeedOutput σ r x} = φ.agreeOffForced σ x := by
+  refine sum_congr rfl fun σ _ => congrArg ((1 / n.factorial : ℝ) * ·) ?_
+  have h : (univ.filter fun r => φ.IsSeedOutput σ r x) = φ.agreeOffForced σ x := by
     ext
     simp only [mem_filter, mem_univ, true_and, isSeedOutput_iff hx]
   rw [h, agreeOffForced, BitString.card_filter_forall_notMem_eq, Nat.cast_pow, Nat.cast_ofNat,
@@ -145,17 +162,22 @@ theorem two_rpow_le_seedProb_mul (hx : φ.eval x = true) :
       2 ^ n * φ.seedProb x := by
   rw [seedProb_eq hx, mul_sum]
   refine (two_rpow_average_card_forced_le φ x).trans_eq (sum_congr rfl fun σ _ => ?_)
-  rw [mul_left_comm, div_pow, one_pow, ← mul_div_assoc, mul_one,
-    eq_div_iff (by positivity), ← pow_add,
+  rw [mul_left_comm, div_pow, one_pow, ← mul_div_assoc, mul_one]
+  congr 1
+  rw [eq_div_iff (by positivity), ← pow_add,
     Nat.add_sub_of_le (by simpa using card_le_univ (φ.forced σ x))]
 
 /-- **Exercise 4.17(d)** [O'Donnell][ODonnell2014]. An isolated direction is
 last in a critical clause with probability at least `1/w`. -/
-theorem one_div_le_forced_fraction (hw : 1 ≤ w) (hk : ∀ c ∈ φ, c.length ≤ w)
+theorem one_div_le_forced_fraction (hk : ∀ c ∈ φ, c.length ≤ w)
     (hx : φ.eval x = true) {i : Fin n} (hi : φ.eval (Function.update x i (!x i)) = false) :
     (1 : ℝ) / w ≤
       (#{σ : Equiv.Perm (Fin n) | i ∈ φ.forced σ x} : ℝ) / n.factorial := by
+  have h := factorial_le_mul_card_filter_mem_forced hk hx hi
+  have hw : 0 < w := Nat.pos_of_ne_zero fun he => by
+    rw [he, zero_mul] at h
+    exact n.factorial_pos.not_ge h
   rw [div_le_div_iff₀ (by positivity) (by positivity), one_mul, mul_comm]
-  exact_mod_cast factorial_le_mul_card_filter_mem_forced hk hx hi
+  exact_mod_cast h
 
 end Cslib.Logic.PL.CNF

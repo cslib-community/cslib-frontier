@@ -228,16 +228,18 @@ private theorem card_mul_two_rpow_le_sum {s t : Finset (BitString N)} {f : BitSt
   exact (sum_le_sum fun x hx => Real.rpow_le_rpow_of_exponent_le (by norm_num) (hμ x hx)).trans
     (sum_le_sum_of_subset_of_nonneg hst fun _ _ _ => by positivity)
 
-/-- For each word, the geometric mean of its seed counts over all orders
-is bounded by their arithmetic mean. -/
+private theorem sum_order_weights (N : ℕ) :
+    ∑ _σ : Equiv.Perm (Fin N), (1 / N.factorial : ℝ) = 1 := by
+  simp [Fintype.card_perm, mul_inv_cancel₀ (Nat.cast_ne_zero (R := ℝ).2 N.factorial_ne_zero)]
+
+/-- For each word, the geometric mean of `2 ^ #forced` over orders is at most
+its arithmetic mean. On a solution these powers count the seeds giving that solution. -/
 theorem two_rpow_average_card_forced_le (φ : CNF (Fin N)) (x : BitString N) :
     (2 : ℝ) ^ ((∑ σ : Equiv.Perm (Fin N), ((φ.forced σ x).card : ℝ)) / N.factorial) ≤
       ∑ σ : Equiv.Perm (Fin N), (1 / N.factorial : ℝ) * 2 ^ (φ.forced σ x).card := by
-  have hP : ∑ _σ : Equiv.Perm (Fin N), (1 / N.factorial : ℝ) = 1 := by
-    simp [Fintype.card_perm, mul_inv_cancel₀ (Nat.cast_ne_zero (R := ℝ).2 N.factorial_ne_zero)]
   refine Eq.trans_le ?_ (Real.geom_mean_le_arith_mean_weighted univ
     (fun _ => (1 / N.factorial : ℝ)) (fun σ => (2 : ℝ) ^ (φ.forced σ x).card)
-    (fun _ _ => by positivity) hP (fun _ _ => by positivity))
+    (fun _ _ => by positivity) (sum_order_weights N) (fun _ _ => by positivity))
   rw [div_eq_mul_one_div, sum_mul, Real.rpow_sum_of_pos two_pos]
   exact prod_congr rfl fun σ _ => by rw [← Real.rpow_natCast, ← Real.rpow_mul zero_le_two]
 
@@ -248,11 +250,9 @@ theorem sum_two_rpow_average_card_forced_le (φ : CNF (Fin N)) :
     ∑ x ∈ univ.filter fun x : BitString N => φ.eval x = true,
         (2 : ℝ) ^ ((∑ σ : Equiv.Perm (Fin N), ((φ.forced σ x).card : ℝ)) / N.factorial) ≤
       2 ^ N := by
-  have hP : ∑ _σ : Equiv.Perm (Fin N), (1 / N.factorial : ℝ) = 1 := by
-    simp [Fintype.card_perm, mul_inv_cancel₀ (Nat.cast_ne_zero (R := ℝ).2 N.factorial_ne_zero)]
   refine (sum_le_sum fun x _ => two_rpow_average_card_forced_le φ x).trans ?_
   rw [sum_comm]
-  refine (sum_le_sum fun σ _ => ?_).trans_eq (by rw [← sum_mul, hP, one_mul])
+  refine (sum_le_sum fun σ _ => ?_).trans_eq (by rw [← sum_mul, sum_order_weights, one_mul])
   rw [← mul_sum]
   exact mul_le_mul_of_nonneg_left (mod_cast sum_two_pow_card_forced_le φ σ) (by positivity)
 
