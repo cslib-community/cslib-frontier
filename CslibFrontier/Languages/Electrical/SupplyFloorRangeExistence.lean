@@ -229,7 +229,7 @@ theorem exists_constantPower (hj : jumps = true) {u₁ : Fin c₁.inputs → ℝ
       ∀ t ≥ 0, w t = L.maxCurrent + L.maxPower / (potential (φ t) p - potential (φ t) q) := by
   have hL : L.check = true := by
     simp only [check, Bool.and_eq_true] at h
-    exact h.1.1.1.1.1.1.1.2
+    exact h.1.1.1.1.1.1.1.1.2
   set W := fun v : ℝ => (L.maxCurrent : ℝ) + L.maxPower / max v L.floor
   obtain ⟨z, hz, hz₀⟩ := (transport_of_check h hc₁ (FeedbackSolutions c p q)).2
     (feedbackSolutions h (fun r hr => by exact_mod_cast hv r hr) hj)

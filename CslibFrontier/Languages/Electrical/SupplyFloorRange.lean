@@ -21,11 +21,11 @@ assumptions with one certificate.
   at once with the load current. Below the floor nothing is assumed of the load, so a load that
   jumps could jump there, and the conclusion is false in general. The statement for this case
   (`jumps = false` in `Netlist.HoldsUpWithin`) therefore assumes that the **voltage is continuous**,
-  except at given times, after which the load current is not above `SupplyLoad.peak`. For a load
-  current without jumps that starts in its range this is no restriction
-  (`SupplyRangeCert.floor_lt_of_continuousOn`). If the certificate shows that the voltage depends on
-  the state alone, the statement holds without this assumption, for loads that jump
-  (`jumps = true`), as in `Netlist.HoldsUp`.
+  except at given times, after which the load current is not above `SupplyLoad.peak` and not below
+  `SupplyLoad.minCurrent`. For a load current without jumps that starts in its range this is no
+  restriction (`SupplyRangeCert.floor_lt_of_continuousOn`). If the certificate shows that the
+  voltage depends on the state alone, the statement holds without this assumption, for loads that
+  jump (`jumps = true`), as in `Netlist.HoldsUp`.
 * **Varying sources.** The input ports of the netlist may have any signals within given ranges
   (`SignalRange`), at any speed.
 * **Tolerances.** The statement holds for every circuit whose resistors, capacitors and inductors
@@ -44,8 +44,8 @@ are the ports, the load current, and one more input per varying component, a con
 times a branch current or voltage (`Netlist.isSolutionOn_gainSystem_iff`). Each input is in a sector
 of a signal, so `Cslib.LinearAlgebra.InvariantEllipsoidCert` applies: one ellipsoid about the rest
 state in the middle of the ranges contains the rest states of all the circuits, and no load, no
-source and no component value in the ranges leads out of it. The size of the certificate grows
-linearly with the number of ranges.
+source and no component value in the ranges leads out of it. The matrices of the
+certificate have one row per range; no corners of the ranges are enumerated.
 
 A rejected certificate says nothing about the circuit.
 
@@ -233,7 +233,7 @@ theorem holdsUpWithin_of_check {jumps : Bool} (h : cert.check c rs p q L U jumps
   have hc₁' := check_withClamp h hc₁ fun r hr =>
     (values_of_check h r hr).1.trans_le (hv r hr).1
   simp only [check, Bool.and_eq_true] at h
-  have hL := h.1.1.1.1.1.1.1.2
+  have hL := h.1.1.1.1.1.1.1.1.2
   have hvolt := voltage_append (p := p) (q := q) hc₁
   have hport {u : Fin c₁.inputs → ℝ} {w : ℝ} (hu : c₁.InputsWithin U u)
       (hw : w ∈ Icc (L.minCurrent : ℝ) L.peak) (j : Fin (c₁.withClamp p q).inputs) :
