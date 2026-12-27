@@ -823,6 +823,37 @@ example {Q R : Type} (A : ExecAdversary 2 HComInput HComOutput HCom2BitOTCompNet
   ⟨(advantage_hCom2BitOTWord_compSim_le cap A C Z 10 z).trans_lt (by norm_num),
     fun _ hC' κ => eval_exec_hCom2BitOTWord_dummy_eq cap (by decide +revert) commitPollEnv κ z⟩
 
+-- Concrete `RuntimeBudget` schedule witness (scaling sampler `draw κ = 1^κ`) and zero-state
+-- `RuntimeBudget` rejection for `hCom2BitOTRuntimeSource`, mirroring §8.
+example (C : Finset (Fin 2)) (κ₀ : ℕ) {Q R : Type} (control : WordPort Q R)
+    (A : ExecAdversary 2 HComInput HComOutput HCom2BitOTCompNetQ HCom2BitOTCompNetR Q R)
+    (Z : Environment 2 HComInput HComOutput Q R) (draw₀ : Computational.Sampler) :
+    let D := dummyAdversary 2 (RoutedNetQ 2 HComInput HCom2BitOTCompNetQ)
+      (RoutedNetR HComOutput HCom2BitOTCompNetR)
+    let draw : Computational.Sampler := fun κ => pure (encUnary κ)
+    let rSrc := hCom2BitOTRuntimeSource hCom2BitOTRoutedNetPort
+    let err (κ : ℕ) : ℝ≥0 := ((2 * max (κ + 1) (2 * κ) : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ
+    (∃ budget : ℕ → Computational.RuntimeBudget,
+      Computational.RuntimeBudget.IsPolynomial budget ∧
+      ∀ κ, rSrc.tester κ (budget κ) D C commitPollEnv draw ∧
+        Game.advantage
+          (Computational.sampled (exec (hCom2BitOTWordProtocol cap) D C commitPollEnv) draw κ)
+          (Computational.sampled (exec (fHCom2Word cap).toProtocol
+            (compSim (hCom2BitOTSimWord cap) D) C commitPollEnv) draw κ) ≤ err κ) ∧
+      ¬ (hCom2BitOTRuntimeSource control).tester κ₀
+        ⟨⟨0, 0, 0⟩, ⟨0, 0, 0⟩, 0, 0⟩ A C Z draw₀ := by
+  intro D draw rSrc err
+  have hdraw : IsPPTOn encUnary encBits draw :=
+    (ComputableInPolyTime.id' (encIn := encUnary)).encoding_comp.isPPTOn
+  obtain ⟨budget, hpoly, _, hrun⟩ :=
+    Computational.exists_polyRuntimeSchedule commitPollEnv_isPPT hdraw (fun _ => 0) (.const 0)
+  have wC := hCom2BitOTWord_concreteWitness computable_cap hCom2BitOTRoutedNetPort
+    hCom2BitOTSource_eligible_dummy
+  exact ⟨⟨budget, hpoly, fun κ =>
+      let ht := ⟨trivial, Nat.zero_le _, hrun κ⟩
+      ⟨ht, wC.bound κ (budget κ) C commitPollEnv draw ht⟩⟩,
+    fun ⟨_, _, hEnv, _⟩ => Computational.not_withinEnvControlTime_zero_states hEnv⟩
+
 -- Negative distinguishing witness: `commitPollEnv` separates a broken protocol, which reports a
 -- receipt that was never delivered, from `fHCom2Word` with advantage `1` against every simulator.
 example (S : ExecAdversary 2 HComInput HComOutput HCom2Backdoor (Option HComOutput)

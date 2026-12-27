@@ -14,7 +14,6 @@ import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.PairSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.SwapTransport
-import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Strict-PPT Word-Port UC Emulation of `fHCom2Word` over Bit OT
@@ -55,8 +54,11 @@ toward #1212, short of `Cslib.Crypto.Protocols.UC.Computational.BoundedEmulation
   execution reply cap (#10521); strict-PPT environments read replies truncated at their own reply
   bound.
 * **Hybrid functionality.** The remaining ideal subroutine is `Cslib.Crypto.Protocols.UC.fot` on
-  Booleans, in dynamic-SID sessions nested below each of the two commitment sessions. Authenticated
-  channels between honest parties are modeled inline.
+  Booleans, in dynamic-SID sessions nested below each of the two commitment sessions: session `0`
+  (committer `0` to verifier `1`) uses `fot Bool` (`0 → 1` bit OT), while session `1` (committer
+  `1` to verifier `0`) runs the party-swapped protocol using `(fot Bool).embedPair 1 0 _`
+  (`1 → 0` bit OT; pairwise bidirectional bit OT, no OT reversal). Authenticated channels between
+  honest parties are modeled inline.
 * **Capacity.** The strict-PPT results assume the capacity schedule is computable in polynomial time
   from `Turing.MultiTapeTM.encUnary` to `Turing.MultiTapeTM.encUnary`, since the parties exchange
   strings of length `cap κ + κ`. The pointwise bounds hold for every schedule.
@@ -171,44 +173,13 @@ theorem hCom2BitOTSource_eligible_dummy :
 
 /-! ### 2. Uniform strict-PPT certificates -/
 
-/-- `composeFamily hCom2Hybrid P` is uniform strict PPT for any two uniform strict-PPT session
-protocols. Unlike `hCom2Hybrid_composeFamily_isPPT`, no `StepPolyBounded` certificate is needed:
-the wrapped `hCom2Hybrid` is stateless and forwards at most one request per activation. -/
-private theorem hCom2Hybrid_composeFamily_isPPT_of_isPPT {NQ NR : Type} {subNet : WordPort NQ NR}
-    {P : Fin 2 → Protocol 2 HComInput HComOutput NQ NR}
-    (hP : ∀ j, (P j).IsPPT hcomPartyPort subNet) :
-    (composeFamily hCom2Hybrid P).IsPPT hcomPartyPort (hCom2CompNetPortOf subNet) := by
-  obtain ⟨wrap⟩ := hCom2HybridWrap_isPPTFamily subNet
-  obtain ⟨caller, hsteady⟩ := wrap.exists_steady_of_subsingleton fun _ _ =>
-    inferInstanceAs (Subsingleton PUnit)
-  have := hcomPartyPort.queryDecoder.computableInPolyTime.encoding_comp
-  have := (hCom2CompNetPortOf subNet).queryDecoder.computableInPolyTime.encoding_comp
-  refine caller.isPPT_comp_of_steady_cost
-    ⟨parFinDepCert fun j => Classical.choice
-      ((hP j).corruptRouter (WordPort.computable_partyIndex hcomIn))⟩ hsteady
-    (fun _ w => (hcomPartyPort.query (hcomPartyPort.queryDecoder.decode w)).length +
-      ((hCom2CompNetPortOf subNet).query
-        ((hCom2CompNetPortOf subNet).queryDecoder.decode w)).length + 1)
-    (by realize_ppt) fun p req s => isCostBounded_multiHybridWrap_handle hcomPartyPort
-      hcomPartyPort (WordPort.sum hcomPartyPort subNet) (hCom2CompNetPortOf subNet)
-      (hCom2Hybrid p.secParam p.corrupted) _ req s (fun _ => ?_) (fun e => e.elim)
-      fun j sq _ hq => ?_
-  · rcases hcomPartyPort.queryDecoder.decode req.2 with ⟨_, _ | _ | _ | _⟩ <;>
-      exact ((OracleComp.IsCostBounded.query _).bind fun _ => .pure _ 0).mono
-        (Nat.add_le_add_right (Nat.le_add_right _ _) 1)
-  · rw [hq]
-    change _ ≤ _ + (Encoding.delimit (encFinEnum (Fin 2) j) ++
-      (WordPort.sum hcomPartyPort subNet).query sq).length + 1
-    rw [List.length_append]
-    omega
-
 /-- `hCom2BitOTWordProtocol cap` is uniform strict PPT whenever `cap` is computable in polynomial
 time from unary `κ` to unary `cap κ`. -/
 theorem hCom2BitOTWordProtocol_isPPT {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) :
     (hCom2BitOTWordProtocol cap).IsPPT hcomPartyPort (hCom2CompNetPortOf hComBitOTRealNetPort) :=
   let ⟨cert⟩ := hComBitOTWordProtocol_isPPT hcap
-  hCom2Hybrid_composeFamily_isPPT_of_isPPT
+  hCom2Hybrid_composeFamily_isPPT
     (Fin.forall_fin_two.mpr ⟨⟨cert⟩, ⟨cert.embedPair (1 : Fin 2) (0 : Fin 2) (by decide)⟩⟩)
 
 /-- The simulator `hCom2BitOTSimWord cap` is uniform strict PPT whenever `cap` is computable in
