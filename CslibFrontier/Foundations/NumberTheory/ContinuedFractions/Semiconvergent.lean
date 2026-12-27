@@ -13,14 +13,11 @@ public import Mathlib.Algebra.ContinuedFractions.Computation.Basic
 public import Mathlib.Data.Rat.Floor
 import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Foundations.NumberTheory.ContinuedFractions.BestApproximation
-import CslibFrontier.Foundations.Data.Rat.Basic
-import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.ContinuedFractions.Computation.Approximations
 import Mathlib.Algebra.ContinuedFractions.Computation.CorrectnessTerminating
 import Mathlib.Algebra.ContinuedFractions.Computation.TerminatesIffRat
 import Mathlib.Algebra.Order.Floor.Semifield
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Positivity
 
 /-!
