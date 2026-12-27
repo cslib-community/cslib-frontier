@@ -14,8 +14,6 @@ import CslibFrontier.Computability.DecisionTree.Influence
 import CslibFrontier.Computability.QueryComplexity.Threshold
 import CslibFrontier.Foundations.Data.BitString.Balanced
 import CslibFrontier.Probability.BitString.Rademacher
-import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.FieldSimp
 
 /-!
 # Monotone functions with sensitivity on a constant fraction of the cube
@@ -26,9 +24,9 @@ many sensitive coordinates on a constant fraction of inputs.
 
 ## Main results
 
-* `central_band_ge` gives the central-band estimate.
-* `exists_sensitive_dnf` constructs the monotone example.
-* `sensitivity_comparison` contrasts this example with majority.
+* `Cslib.Logic.PL.DNF.RandomMonotone.central_band_ge` gives the central-band estimate.
+* `Cslib.Logic.PL.DNF.RandomMonotone.exists_sensitive_dnf` constructs the monotone example.
+* `Cslib.Logic.PL.DNF.RandomMonotone.sensitivity_comparison` contrasts this example with majority.
 
 ## References
 

@@ -16,10 +16,6 @@ import CslibFrontier.Foundations.Probability.FiniteOccupancy
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 import Mathlib.Analysis.Complex.ExponentialBounds
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.BigOperators.GroupWithZero.Finset
 
 /-!
 # Independent random monotone terms
@@ -31,17 +27,25 @@ identifies a sensitive coordinate, even when other variables repeat.
 
 ## Main definitions
 
-* `formula` reads a table as a positive DNF.
-* `miss` and `near` describe a false term and a term with a unique false occurrence.
+* `Cslib.Logic.PL.DNF.RandomMonotone.formula` reads a table as a positive DNF.
+* `Cslib.Logic.PL.DNF.RandomMonotone.miss` and
+  `Cslib.Logic.PL.DNF.RandomMonotone.near`
+  describe a false term and a term with a unique false occurrence.
 
 ## Main results
 
-* `card_miss` and `card_false` count the events of Exercise 4.18(a).
-* `card_near` counts one false occurrence in a specified set of coordinates.
-* `conditional_product` gives the joint law under conditioning on a false output.
-* `central_false_ge` and `conditional_near_ge` give explicit lower bounds.
-* `card_pattern` identifies the conditional law of the distinguished indices.
-* `conditional_sensitivity_ge` proves the sensitivity bound on the central band.
+* `Cslib.Logic.PL.DNF.RandomMonotone.card_miss` and
+  `Cslib.Logic.PL.DNF.RandomMonotone.card_false` count the events of Exercise 4.18(a).
+* `Cslib.Logic.PL.DNF.RandomMonotone.card_near`
+  counts one false occurrence in a specified set of coordinates.
+* `Cslib.Logic.PL.DNF.RandomMonotone.conditional_product`
+  gives the joint law under conditioning on a false output.
+* `Cslib.Logic.PL.DNF.RandomMonotone.central_false_ge` and
+  `Cslib.Logic.PL.DNF.RandomMonotone.conditional_near_ge` give explicit lower bounds.
+* `Cslib.Logic.PL.DNF.RandomMonotone.card_pattern`
+  identifies the conditional law of the distinguished indices.
+* `Cslib.Logic.PL.DNF.RandomMonotone.conditional_sensitivity_ge`
+  proves the sensitivity bound on the central band.
 
 ## References
 
@@ -304,7 +308,6 @@ theorem isSensitiveCoord_of_near {R : Fin s → Fin w → Fin n} {x : BitString 
     rw [Function.update_of_ne hn]
     exact hk l hl
 
-
 private def falseTables (s w : ℕ) (x : BitString n) : Finset (Fin s → Fin w → Fin n) :=
   {R : Fin s → Fin w → Fin n | (formula R).eval x = false}
 
@@ -315,6 +318,11 @@ private theorem near_probability (w : ℕ) (x : BitString n) (A : Finset (Fin n)
     (#(near w x A) : ℝ) / #(miss w x) = #{i ∈ A | x i = false} * singleProb w x := by
   rw [card_near, Nat.cast_mul, Nat.cast_mul, Nat.cast_pow, singleProb]
   ring
+
+private theorem near_mass_le_one (w : ℕ) (x : BitString n) (A : Finset (Fin n)) :
+    (#{i ∈ A | x i = false} : ℝ) * singleProb w x ≤ 1 := by
+  rw [← near_probability]
+  exact div_le_one_of_le₀ (Nat.cast_le.mpr (card_le_card (near_subset_miss w x A))) (by positivity)
 
 private theorem avoid_count (s : ℕ) (x : BitString n) (hm : 0 < #(miss w x))
     (A : Finset (Fin n)) :
@@ -339,17 +347,14 @@ private theorem avoid_pair_le (s : ℕ) (x : BitString n) (hm : 0 < #(miss w x))
     simp only [mem_near, mem_insert, mem_singleton, mem_union, or_and_right, exists_or]
   have hc : #{a ∈ ({i, k} : Finset (Fin n)) | x a = false} = 2 := by
     rw [filter_insert, ite_eq_left hi, filter_singleton, ite_eq_left hk, card_pair hne]
-  have hl : (2 : ℝ) * singleProb w x ≤ 1 := by
-    have h := (div_le_one (by positivity : (0 : ℝ) < #(miss w x))).mpr
-      (Nat.cast_le.mpr (card_le_card (near_subset_miss w x {i, k})))
-    rwa [near_probability, hc, Nat.cast_ofNat] at h
+  have hl := near_mass_le_one w x {i, k}
+  rw [hc, Nat.cast_ofNat] at hl
   have he := avoid_count s x hm {i, k}
   simp only [hu, hc, Nat.cast_ofNat, mem_union, not_or, forall_and] at he
   rw [he, pow_right_comm (1 - singleProb w x) s 2]
   exact mul_le_mul_of_nonneg_left
     (pow_le_pow_left₀ (sub_nonneg.mpr hl) (by nlinarith [sq_nonneg (singleProb w x)]) s)
     (by positivity)
-
 
 private theorem occupied_mean_ge (x : BitString n) (hw : 8 ≤ w) (hn : n = w ^ 2)
     (h : |1 - 2 * ((weight x : ℝ) / n)| * w ≤ 2) :
@@ -370,17 +375,10 @@ private theorem occupied_mean_ge (x : BitString n) (hw : 8 ≤ w) (hn : n = w ^ 
     have he : (n : ℝ) = (w : ℝ) ^ 2 := by exact_mod_cast hn
     nlinarith
   have hp : p ≤ 1 := by
-    have hpos : 0 < #{i | x i = false} := by
-      have : 0 < N := by linarith
-      unfold N at this
-      exact_mod_cast this
-    obtain ⟨i, hi⟩ := card_pos.mp hpos
-    have hl := div_le_one_of_le₀
-      (Nat.cast_le.mpr (card_le_card (near_subset_miss w x {i})) :
-        (#(near w x {i}) : ℝ) ≤ #(miss w x)) (by positivity)
-    rw [near_probability, filter_singleton, ite_eq_left (mem_filter.mp hi).2,
-      card_singleton, Nat.cast_one, one_mul] at hl
-    exact hl
+    have hpos : (0 : ℝ) < #{i | x i = false} := show 0 < N by linarith
+    obtain ⟨i, hi⟩ := card_pos.mp (Nat.cast_pos.mp hpos)
+    simpa only [filter_singleton, ite_eq_left (mem_filter.mp hi).2, card_singleton,
+      Nat.cast_one, one_mul] using near_mass_le_one w x {i}
   have hb := Real.one_sub_pow_mul_one_add_mul_le_one hp (2 ^ w)
   rw [Nat.cast_pow, Nat.cast_ofNat] at hb
   have hl := conditional_near_ge x hw h
@@ -416,7 +414,6 @@ private theorem few_sensitive (s : ℕ) (x : BitString n) (hm : 0 < #(miss w x))
   intro i hi
   obtain ⟨j, hj⟩ := not_forall.mp (mem_filter.mp hi).2
   exact mem_sensitiveCoords.mpr (isSensitiveCoord_of_near (mem_filter.mp hf).2 (not_not.mp hj))
-
 
 /-- Exercise 4.18(d). For each input in the central band, conditioned on
 a false output, with probability at least `1 − 10⁻¹⁰` at least `√n / 1296`
