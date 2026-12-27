@@ -69,7 +69,6 @@ example {K g : ℝ → ℝ} {w : ℝ} {n : ℕ} (hn : 0 < n)
   filter_upwards [he] with x hx
   rw [hx, abs_mul, abs_pow, Real.rpow_natCast, mul_comm]
 
-
 example {E : Type*} [PseudoMetricSpace E] [MeasureSpace E] (K : E → ℝ) {δ : ℝ} (hδ : 0 < δ)
     (hK : ∀ x, δ ≤ K x) (w : E) : learningCoeff K w = ⊤ := by
   refine top_le_iff.1 (le_trans ?_ (volumeExponent_le_learningCoeff K w one_pos))
