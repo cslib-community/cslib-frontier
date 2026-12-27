@@ -7,6 +7,7 @@ Authors: Vincent Liew
 module
 -- upstream: candidate
 
+public import Cslib.Computability.QueryComplexity.Measures
 public import CslibFrontier.Logics.Propositional.DNF.Monotone
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.Fintype.Pi
@@ -280,5 +281,26 @@ theorem card_pattern (w : ℕ) (x : BitString n) (J : Finset (Fin s))
     · have hn : (#{i | x i = false} : ℝ) ≠ 0 := by exact_mod_cast hx
       field_simp
   · simp [hj]
+
+
+/-- A single false occurrence in one of the rows witnesses sensitivity to
+the corresponding variable whenever the whole formula is false. -/
+theorem isSensitiveCoord_of_near {R : Fin s → Fin w → Fin n} {x : BitString n}
+    (hf : (formula R).eval x = false) {i : Fin n} {j : Fin s} (hj : R j ∈ near w x {i}) :
+    IsSensitiveCoord (formula R).eval x i := by
+  obtain ⟨k, hi, hx, hk⟩ := mem_near.mp hj
+  obtain rfl := mem_singleton.mp hi
+  simp only [IsSensitiveCoord, hf, ne_eq, eval_eq_false_iff]
+  intro h
+  apply mem_miss.mp (h j)
+  intro l
+  by_cases hl : l = k
+  · simp [hl, hx]
+  · have hn : R j l ≠ R j k := by
+      intro he
+      have ht := hk l hl
+      simp [he, hx] at ht
+    rw [Function.update_of_ne hn]
+    exact hk l hl
 
 end Cslib.Logic.PL.DNF.RandomMonotone
