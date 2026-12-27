@@ -166,15 +166,11 @@ injective. -/
 theorem altBlockWord_inj (hab : a ≠ b) {m n m' n' : ℕ} {X Y : List ℕ} (hX : ∀ z ∈ X, 0 < z)
     (hY : ∀ z ∈ Y, 0 < z) (hXe : Even X.length) (hYe : Even Y.length)
     (h : altBlockWord a b m X n = altBlockWord a b m' Y n') : m = m' ∧ X = Y ∧ n = n' := by
-  have hd : ∀ {L : List ℕ}, (∀ z ∈ L, 0 < z) → (altBlocks b a L).head? ≠ some a := by
-    intro L hL
-    cases L with
-    | nil => simp
-    | cons z L => exact head?_replicate_append_ne hab (hL z mem_cons_self) _
   obtain ⟨L, hL, hXL, hL'⟩ := exists_altBlocks_eq a b hX hXe n
   obtain ⟨M, hM, hYM, hM'⟩ := exists_altBlocks_eq a b hY hYe n'
   simp only [altBlockWord, append_assoc, hXL, hYM] at h
-  obtain ⟨rfl, hLM⟩ := replicate_append_inj_of_head?_ne h (hd hL) (hd hM)
+  obtain ⟨rfl, hLM⟩ := replicate_append_inj_of_head?_ne h (head?_altBlocks_ne hab hL)
+    (head?_altBlocks_ne hab hM)
   replace hLM := altBlocks_injective hab.symm hL hM hLM
   refine ⟨rfl, ?_⟩
   rcases hL' with ⟨rfl, rfl⟩ | ⟨rfl, hn⟩ <;> rcases hM' with ⟨rfl, rfl⟩ | ⟨rfl, hn'⟩
@@ -622,10 +618,7 @@ theorem IsSolid.bound (hC' : IsSolid C) (h₃ : UniqueWords a b C f g) :
   have hab : a ≠ b := by
     rintro rfl
     obtain ⟨-, w, hw, m, n, hm, hn, rfl⟩ := hz
-    obtain ⟨l, hl⟩ : ∃ l, m + n = l + 2 := ⟨m + n - 2, by omega⟩
-    rw [ofFn_zero, altBlocks_nil, append_nil, replicate_append_replicate, hl] at hw
-    exact hC'.2.2 [a] (replicate (l + 1) a) [a] (by simp) (by simp) (by simp) hw
-      (by rwa [← replicate_succ'])
+    exact hC'.replicate_append_replicate_not_mem hm hn _ hw
   have h₁ := h₃.pos hab
   exact hC'.lt_and_lt_of_two_four hab (h₁ 0 z hz).1 (h₁ 0 z hz).2 (h₁ 1 x hx).1
     (pos_of_mem_one hx).1 (pos_of_mem_one hx).2 (h₁ 1 x hx).2 (h₃.mem_zero hz) (h₃.mem_one hx)

@@ -714,25 +714,14 @@ private theorem UniqueWords.solidityCondition (hab : a ≠ b) (hCs : IsSolid C)
   rw [(e k x hx).1, (e k y hy).2]
   exact h₂ k x hx y hy
 
-/-- A maximal solid code `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` has `a ≠ b`: for `a = b`, every word `a^l`
-(`l ≥ 2`) overlaps itself, so `C = ∅`, but `{a}` is a solid code. -/
+/-- A maximal solid code `C ⊆ a⁺b⁺ ∪ a⁺b⁺a⁺b⁺` has `a ≠ b`: for `a = b`, every word
+`a^m w a^n` (`m, n ≥ 1`) overlaps itself, so `C = ∅`, but `{a}` is a solid code. -/
 theorem ne_of_maximal_isSolid (hmax : Maximal IsSolid C) (hC : C ⊆ twoOrFourBlocks a b) :
     a ≠ b := by
   rintro rfl
   have hC0 : C = ∅ := Set.eq_empty_of_forall_notMem fun w hw => by
-    obtain ⟨l, rfl⟩ : ∃ l, w = replicate (l + 2) a := by
-      rcases hC hw with ⟨m, n, hm, hn, rfl⟩ | ⟨m, j, i, n, hm, hj, hi, hn, rfl⟩
-      · refine ⟨m + n - 2, ?_⟩
-        simp only [altBlockWord, altBlocks_nil, append_nil, replicate_append_replicate]
-        congr 1
-        omega
-      · refine ⟨m + j + i + n - 2, ?_⟩
-        simp only [altBlockWord, altBlocks_cons, altBlocks_nil, append_nil,
-          replicate_append_replicate]
-        congr 1
-        omega
-    refine hmax.1.2.2 [a] (replicate (l + 1) a) [a] (by simp) (by simp) (by simp) hw ?_
-    rwa [← replicate_succ']
+    rcases hC hw with ⟨m, n, hm, hn, rfl⟩ | ⟨m, j, i, n, hm, -, -, hn, rfl⟩ <;>
+      exact hmax.1.replicate_append_replicate_not_mem hm hn _ hw
   have hs : IsSolid ({[a]} : Set (List α)) := by
     refine ⟨by simp, fun x hx y hy _ => hx.trans hy.symm, fun u₁ u₂ u₃ h₁ h₂ _ hx _ => ?_⟩
     have := congrArg length (Set.mem_singleton_iff.1 hx)
