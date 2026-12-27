@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Khrap
 import CslibFrontier.Computability.DecisionTree.NormalForm
 import CslibFrontier.Computability.DecisionTree.ProductSwitching
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogbSqrt
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogEstimates
 
 /-!
 # Depth reduction for alternating circuits
@@ -133,15 +134,12 @@ private theorem deep_comp (a : Bool) (f : BitString n → Fin k → Bool) (out :
   refine comp_le hp hp' (by positivity) ((div_le_one (by positivity)).mpr (by linarith))
     _ _ (by positivity) ?_
   intro ρ hρ
-  have hf (i) : (DecisionTree.complexity (fun x => f (ρ.fill x) i) : ℝ) ≤ ℓ := by
-    by_contra! h
-    exact hρ (mem_biUnion.mpr ⟨i, mem_univ i, mem_filter.mpr
-      ⟨mem_univ _, Nat.ceil_le.mpr h.le⟩⟩)
-  refine le_trans ?_ (switch_trees a (fun x => f (ρ.fill x)) out hℓ hf r)
-  apply rpProb_mono (by positivity) ((div_le_one (by positivity)).mpr (by linarith))
-  intro θ hθ
-  simpa only [deep, mem_filter, mem_biUnion, mem_univ, true_and, PartialAssignment.fill_comp]
-    using hθ
+  have hf : ∀ i, (DecisionTree.complexity (fun x => f (ρ.fill x) i) : ℝ) < ℓ := by
+    simpa [deep, Nat.ceil_le] using hρ
+  refine le_trans (le_of_eq (congrArg (rpProb _) ?_))
+    (switch_trees a (fun x => f (ρ.fill x)) out hℓ (fun i => (hf i).le) r)
+  ext θ
+  simp [deep, PartialAssignment.fill_comp]
 
 private theorem deep_le (L : Layers n d a m) (hd : 2 ≤ d) (hw : 1 ≤ w)
     (hb : (L.width : ℝ) ≤ w) (hℓ : 1 ≤ ℓ) (r : ℕ) :
@@ -168,12 +166,11 @@ private theorem deep_le (L : Layers n d a m) (hd : 2 ≤ d) (hw : 1 ≤ w)
     rw [show d + 1 - 2 = d - 2 + 1 by omega, pow_succ, ← mul_assoc]
     refine (deep_comp (!a) prev.eval out (by positivity) hp hℓ r).trans
       (add_le_add ?_ le_rfl)
-    have hg : k ≤ prev.gates := by cases prev <;> simp [Layers.gates]
     refine (ih h2 hb ⌈ℓ⌉₊).trans_eq ?_
-    rw [← add_mul, ← Nat.cast_add, Nat.sub_add_cancel hg]
+    rw [← add_mul, ← Nat.cast_add, Nat.sub_add_cancel prev.last_le_gates]
 
 private theorem pos_of_ne (L : Layers n d a m) {x y : BitString n} (hne : L.eval x ≠ L.eval y) :
-    0 < L.width ∧ 0 < L.gates ∧ (2 ≤ d → m < L.gates) := by
+    0 < L.width ∧ d ≤ L.gates := by
   induction L with
   | bottom a src h =>
     obtain ⟨i, hi⟩ := Function.ne_iff.mp hne
@@ -181,22 +178,17 @@ private theorem pos_of_ne (L : Layers n d a m) {x y : BitString n} (hne : L.eval
       intro he
       simp [Layers.eval, he, Layers.combine] at hi
     exact ⟨lt_of_lt_of_le (List.length_pos_of_ne_nil hsrc)
-      (le_sup (f := fun j => (src j).length) (mem_univ i)), Fin.pos i, by omega⟩
+      (le_sup (f := fun j => (src j).length) (mem_univ i)), Fin.pos i⟩
   | step prev src h ih =>
-    have hne' : prev.eval x ≠ prev.eval y := by
-      intro he
-      exact hne (funext fun i => by rw [Layers.eval, Layers.eval, he])
-    obtain ⟨hw, hg, _⟩ := ih hne'
-    rw [Layers.gates]
-    exact ⟨hw, by omega, by omega⟩
+    obtain ⟨i, hi⟩ := Function.ne_iff.mp hne
+    have hne' : prev.eval x ≠ prev.eval y := fun he =>
+      hi (by rw [Layers.eval, Layers.eval, he])
+    obtain ⟨hw, hg⟩ := ih hne'
+    exact ⟨hw, Nat.add_le_add hg (Fin.pos i)⟩
 
 private theorem error_le {s ε : ℝ} (hs : 0 < s) (hε : 0 < ε) :
     s * (1 / 2 : ℝ) ^ ⌈Real.logb 2 (2 * s / ε)⌉₊ ≤ ε / 2 := by
-  have he : 2 * s / ε ≤ (2 : ℝ) ^ ⌈Real.logb 2 (2 * s / ε)⌉₊ := by
-    refine le_trans (Real.rpow_logb (by norm_num : (0 : ℝ) < 2)
-      (by norm_num) (by positivity : 0 < 2 * s / ε)).symm.le ?_
-    rw [← Real.rpow_natCast]
-    exact Real.rpow_le_rpow_of_exponent_le (by norm_num) (Nat.le_ceil _)
+  have he := ForMathlib.Real.le_pow_ceil_logb one_lt_two (by positivity : 0 < 2 * s / ε)
   rw [one_div, inv_pow, ← div_eq_mul_inv, div_le_div_iff₀ (by positivity) (by norm_num)]
   linarith [(div_le_iff₀ hε).mp he]
 
@@ -217,15 +209,14 @@ theorem Alternating.rpProb_complexity_ge_le (C : Alternating n d) {ε : ℝ}
       ForMathlib.Real.one_le_logb_two ((le_div_iff₀ hε).mpr (by linarith))
     have hz (ρ : PartialAssignment (Fin n)) :
         DecisionTree.complexity (fun x => C.eval (ρ.fill x)) = 0 :=
-      complexity_eq_zero_iff.mpr (fun _ _ => hc _ _)
+      complexity_eq_zero_iff.mpr (hc.comp_right ρ.fill)
     simpa [hz, not_le.mpr (lt_of_lt_of_le zero_lt_one hr), rpProb] using hε.le
   obtain ⟨x, hx⟩ := not_forall.mp hc
   obtain ⟨y, hxy⟩ := not_forall.mp hx
   have hn : C.layers.eval x ≠ C.layers.eval y := fun e => hxy (congrFun e 0)
-  have hw : 1 ≤ (C.width : ℝ) := by exact_mod_cast (pos_of_ne C.layers hn).1
-  have hs : 1 ≤ (C.size : ℝ) := by
-    suffices 0 < C.size by exact_mod_cast this
-    exact Nat.sub_pos_of_lt ((pos_of_ne C.layers hn).2.2 C.two_le)
+  obtain ⟨hw, hd⟩ := pos_of_ne C.layers hn
+  have hw : 1 ≤ (C.width : ℝ) := by exact_mod_cast hw
+  have hs : 1 ≤ (C.size : ℝ) := by exact_mod_cast Nat.sub_pos_of_lt (C.two_le.trans hd)
   have hℓ : 1 ≤ ℓ := ForMathlib.Real.one_le_logb_two ((le_div_iff₀ hε).mpr (by linarith))
   have h := deep_le C.layers C.two_le hw le_rfl hℓ ⌈Real.logb 2 (2 / ε)⌉₊
   have he : deep C.layers.eval ⌈Real.logb 2 (2 / ε)⌉₊ =

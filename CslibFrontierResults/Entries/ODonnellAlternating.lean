@@ -31,5 +31,6 @@ register_result "odonnell-alternating-layers" where
     layer, and two literals per variable. Size counts interior gates and width is the maximum \
     first-layer fan-in. Each DNF or CNF with distinct variables per term or clause embeds at \
     depth two with unchanged value, size and width. Every layered circuit compiles into the \
-    general model with AND/OR depth at most d and AND/OR cost equal to size plus one. The \
-    converse layering observation on p. 104 lies outside these two definitions."
+    general model with AND/OR depth at most d and AND/OR cost equal to size plus one. \
+    Exactly n additional gates negate the inputs. The converse layering observation on \
+    p. 104 lies outside these two definitions."
