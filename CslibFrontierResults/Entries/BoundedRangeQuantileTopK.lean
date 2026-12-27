@@ -50,10 +50,11 @@ register_result "bounded-range-zcdp-peeling-topk" where
   ]
   review := .recorded
   scope := "Discrete mechanisms M : D → PMF R over arbitrary (D, Adj) using cross-multiplied ℝ≥0∞ \
-    BoundedRange (with 0 ≤ ε) and 1-parameter ρ-zCDP (finite orders 1 < α). BoundedRange.zeroConcentratedDP \
-    proves the exact (ε² / 8)-zCDP bound via Hoeffding's lemma without formalizing the negative-ξ \
-    refinement of CesarRogers2020 p. 12, set-wise adaptive parameter selection (§3), or optimal \
-    non-adaptive composition (§4); BoundedRange.differentiallyPrivate_adaptiveComposition sharpens \
+    BoundedRange (with 0 ≤ ε) and 1-parameter ρ-zCDP (finite orders 1 < α). \
+    BoundedRange.zeroConcentratedDP proves the 1-parameter (ε² / 8)-zCDP bound via Hoeffding's \
+    lemma without formalizing the negative-ξ refinement of CesarRogers2020 p. 12, set-wise \
+    adaptive parameter selection (§3), or optimal non-adaptive composition (§4); \
+    BoundedRange.differentiallyPrivate_adaptiveComposition sharpens DurfeeRogers2019 Lemma 4.4's \
     DurfeeRogers2019 Lemma 4.4's drift term from ∑ εᵢ² / 2 to ∑ εᵢ² / 8. exponentialMechanism uses \
     Dwork–Roth ε / (2 Δ) scaling (recovering DurfeeRogers2019 Definition 4.1's ε / Δ scaling at \
     Δ / 2). peelingExponentialMechanism formalizes the known-domain discrete peeling mechanism \
@@ -95,7 +96,7 @@ register_result "private-quantiles-exponential-mechanism" where
     clamped to [a, b], extreme bins 0 and m are open-ended (x i < cand (o 0) and cand (o (m - 1)) \
     ≤ x i), matching [a, o₁) and [oₘ, b] whenever data lie in [a, b]. Sensitivity is 1 for \
     quantileUtility (Lemma 7) and 2 independent of m for jointQuantileUtility (Lemma 3), yielding \
-    exact (ε, 0)-DP, ε-BoundedRange, sharp (ε² / 8)-zCDP, and log |R| / m log |R| utility bounds. \
+    pure (ε, 0)-DP, ε-BoundedRange, sharp (ε² / 8)-zCDP, and log |R| / m log |R| utility bounds. \
     The continuous-to-interval equivalence (Lemma 5), dynamic-programming FFT sampler and \
     O(m n log n + m² n) time / O(m² n) space bounds (Theorem 1), and add-remove sensitivity \
     refinement are not formalized; sampling cost is not modelled."

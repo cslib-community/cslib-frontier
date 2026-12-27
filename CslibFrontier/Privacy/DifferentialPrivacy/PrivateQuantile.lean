@@ -117,22 +117,28 @@ variable {ι α R : Type*}
     (x : ι → α) (r : R) : ℝ :=
   -|((rankCount x (cand r) : ℕ) : ℝ) - q * Fintype.card ι|
 
-/-- Changing one row changes `rankCount x c` by at most `1`. -/
-theorem rankCount_le_add_one_of_hammingAdjacent [Fintype ι] [LinearOrder α] {x y : ι → α}
-    (hxy : HammingAdjacent x y) (c : α) : rankCount x c ≤ rankCount y c + 1 := by
+private theorem card_filter_le_add_one_of_hammingAdjacent [Fintype ι] (P : α → Prop)
+    [DecidablePred P] {x y : ι → α} (hxy : HammingAdjacent x y) :
+    (Finset.univ.filter fun i : ι => P (x i)).card ≤
+      (Finset.univ.filter fun i : ι => P (y i)).card + 1 := by
   classical
   by_cases heq : x = y
   · subst heq
     exact Nat.le_succ _
   obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp heq
-  have hsub : (Finset.univ.filter fun i : ι => x i ≤ c) ⊆
-      insert i₀ (Finset.univ.filter fun i : ι => y i ≤ c) := fun i hi => by
+  have hsub : (Finset.univ.filter fun i : ι => P (x i)) ⊆
+      insert i₀ (Finset.univ.filter fun i : ι => P (y i)) := fun i hi => by
     rcases eq_or_ne i i₀ with rfl | hne
     · exact Finset.mem_insert_self i _
     · refine Finset.mem_insert_of_mem (Finset.mem_filter.mpr ⟨Finset.mem_univ i, ?_⟩)
       rw [← hxy.eq_of_ne hi₀ hne]
       exact (Finset.mem_filter.mp hi).2
   exact (Finset.card_le_card hsub).trans (Finset.card_insert_le i₀ _)
+
+/-- Changing one row changes `rankCount x c` by at most `1`. -/
+theorem rankCount_le_add_one_of_hammingAdjacent [Fintype ι] [LinearOrder α] {x y : ι → α}
+    (hxy : HammingAdjacent x y) (c : α) : rankCount x c ≤ rankCount y c + 1 :=
+  card_filter_le_add_one_of_hammingAdjacent (fun a => a ≤ c) hxy
 
 /-- **Sensitivity of the single-quantile utility** [GillenwaterJosephKulesza2021, §5.1, Lemma 7]:
 under `HammingAdjacent`, `quantileUtility cand q` has pointwise sensitivity at most `1`. -/
@@ -360,20 +366,8 @@ masses [GillenwaterJosephKulesza2021, §3.1]. -/
 /-- Changing one row changes `binCount o x j` by at most `1`. -/
 theorem binCount_le_add_one_of_hammingAdjacent [Fintype ι] [LinearOrder α] {m : ℕ}
     (o : Fin m → α) {x y : ι → α} (hxy : HammingAdjacent x y) (j : Fin (m + 1)) :
-    binCount o x j ≤ binCount o y j + 1 := by
-  classical
-  by_cases heq : x = y
-  · subst heq
-    exact Nat.le_succ _
-  obtain ⟨i₀, hi₀⟩ := Function.ne_iff.mp heq
-  have hsub : (Finset.univ.filter fun i : ι => intervalIndex o (x i) = j) ⊆
-      insert i₀ (Finset.univ.filter fun i : ι => intervalIndex o (y i) = j) := fun i hi => by
-    rcases eq_or_ne i i₀ with rfl | hne
-    · exact Finset.mem_insert_self i _
-    · refine Finset.mem_insert_of_mem (Finset.mem_filter.mpr ⟨Finset.mem_univ i, ?_⟩)
-      rw [← hxy.eq_of_ne hi₀ hne]
-      exact (Finset.mem_filter.mp hi).2
-  exact (Finset.card_le_card hsub).trans (Finset.card_insert_le i₀ _)
+    binCount o x j ≤ binCount o y j + 1 :=
+  card_filter_le_add_one_of_hammingAdjacent (fun a => intervalIndex o a = j) hxy
 
 /-- **Sensitivity of `jointQuantileUtility`** [GillenwaterJosephKulesza2021, §3.1, Lemma 3]:
 under `HammingAdjacent`, `jointQuantileUtility cand q` has pointwise sensitivity at most `2`,
@@ -533,20 +527,38 @@ end JointQuantiles
 /-! ### Non-vacuous concrete witnesses -/
 
 /-- Concrete single-quantile witness: median (`q = 1 / 2`) on the 4-point dataset `(1, 2, 3, 4)`
-over candidates `{1, 2, 3, 4}` at `ε = 1` satisfies `(1, 0)`-DP, `(1 / 8)`-zCDP, and exact
-`γ = 0` rank-error tail `≤ 1 / 2`. -/
+over candidates `{1, 2, 3, 4}` at `ε = 8` satisfies `(8, 0)`-DP, `8`-zCDP, and `γ = 0` rank-error
+tail `≤ 1 / 2` on a genuinely nonempty failure event (witnessed by candidate `0`, whose rank error
+is `1 > 2 / 8 * log 8`). -/
 private example :
     let cand : Fin 4 → ℝ := fun r => (r.val : ℝ) + 1
     let x : Fin 4 → ℝ := fun i => (i.val : ℝ) + 1
-    DifferentiallyPrivate HammingAdjacent (privateQuantile (ι := Fin 4) cand (1 / 2) 1) 1 0 ∧
-      ZeroConcentratedDP HammingAdjacent (privateQuantile (ι := Fin 4) cand (1 / 2) 1) (1 / 8) ∧
-      (privateQuantile cand (1 / 2) 1 x).toOuterMeasure
-          {r : Fin 4 | 2 * Real.log (4 / (1 / 2)) ≤ |(rankCount x (cand r) : ℝ) - 1 / 2 * 4|} ≤
-        ENNReal.ofReal (1 / 2) := by
-  intro cand x
-  refine ⟨differentiallyPrivate_privateQuantile cand (1 / 2) zero_le_one, ?_, ?_⟩
-  · simpa only [one_pow] using zeroConcentratedDP_privateQuantile (ι := Fin 4) cand (1 / 2)
-      zero_le_one
+    let bad : Set (Fin 4) :=
+      {r : Fin 4 | 2 / 8 * Real.log (4 / (1 / 2)) ≤ |(rankCount x (cand r) : ℝ) - 1 / 2 * 4|}
+    DifferentiallyPrivate HammingAdjacent (privateQuantile (ι := Fin 4) cand (1 / 2) 8) 8 0 ∧
+      ZeroConcentratedDP HammingAdjacent (privateQuantile (ι := Fin 4) cand (1 / 2) 8) 8 ∧
+      (0 : Fin 4) ∈ bad ∧
+      (privateQuantile cand (1 / 2) 8 x).toOuterMeasure bad ≤ ENNReal.ofReal (1 / 2) := by
+  intro cand x bad
+  refine ⟨differentiallyPrivate_privateQuantile cand (1 / 2) (by norm_num), ?_, ?_, ?_⟩
+  · simpa only [show (8 : ℝ) ^ 2 / 8 = 8 by norm_num] using
+      zeroConcentratedDP_privateQuantile (ι := Fin 4) cand (1 / 2) (by norm_num : (0 : ℝ) ≤ 8)
+  · have hrc0 : rankCount x (cand 0) = 1 := by
+      have hset : (Finset.univ.filter fun i : Fin 4 => x i ≤ cand 0) = {0} := by
+        ext i
+        fin_cases i <;> simp [x, cand]
+      simp [rankCount, hset]
+    have hlog8 : Real.log 8 < 4 := by
+      rw [Real.log_lt_iff_lt_exp (by norm_num)]
+      have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+      have hpow : (2 : ℝ) ^ 4 ≤ Real.exp 4 := by
+        simpa only [← Real.exp_natCast_mul, Nat.cast_ofNat, mul_one] using
+          pow_le_pow_left₀ (by norm_num) h2 4
+      linarith [show (8 : ℝ) < 2 ^ 4 by norm_num]
+    change 2 / 8 * Real.log (4 / (1 / 2)) ≤ |(rankCount x (cand 0) : ℝ) - 1 / 2 * 4|
+    rw [hrc0, show (4 : ℝ) / (1 / 2) = 8 by norm_num]
+    norm_num
+    linarith
   · have hγ : ∃ r₀ : Fin 4, |(rankCount x (cand r₀) : ℝ) - 1 / 2 * Fintype.card (Fin 4)| ≤ 0 := by
       refine ⟨1, ?_⟩
       have hrc : rankCount x (cand 1) = 2 := by
@@ -556,27 +568,64 @@ private example :
         simp [rankCount, hset]
       rw [hrc]
       norm_num
-    simpa only [zero_add, div_one, Fintype.card_fin, Nat.cast_ofNat] using
-      privateQuantile_toOuterMeasure_rankError_ge_le_beta cand (1 / 2) (ε := 1) (γ := 0)
-        (β := 1 / 2) one_pos (by norm_num) x hγ
+    simpa only [bad, zero_add, Fintype.card_fin, Nat.cast_ofNat] using
+      privateQuantile_toOuterMeasure_rankError_ge_le_beta cand (1 / 2) (ε := 8) (γ := 0)
+        (β := 1 / 2) (by norm_num) (by norm_num) x hγ
 
 /-- Concrete joint 2-quantile witness: tertiles (`q = (1 / 3, 2 / 3)`) on the 3-point dataset
-`(0, 1, 2)` over candidates `{0, 1, 2}` at `ε = 1` satisfy `(1, 0)`-DP, `(1 / 8)`-zCDP, and exact
-`γ = 0` joint bin-error tail `≤ 1 / 2`. -/
+`(0, 1, 2)` over candidates `{0, 1, 2}` at `ε = 10` satisfy `(10, 0)`-DP, `(25 / 2)`-zCDP, and
+`γ = 0` joint bin-error tail `≤ 1 / 2` on a genuinely nonempty failure event (witnessed by the
+constant tuple `(0, 0)`, whose total `ℓ₁` bin error is `4 > 4 / 10 * (2 * log 3 + log 2)`). -/
 private example :
     let cand : Fin 3 → ℝ := fun r => (r.val : ℝ)
     let q : Fin 2 → ℝ := fun j => if j.val = 0 then 1 / 3 else 2 / 3
     let x : Fin 3 → ℝ := fun i => (i.val : ℝ)
-    DifferentiallyPrivate HammingAdjacent (jointPrivateQuantile (ι := Fin 3) cand q 1) 1 0 ∧
-      ZeroConcentratedDP HammingAdjacent (jointPrivateQuantile (ι := Fin 3) cand q 1) (1 / 8) ∧
-      (jointPrivateQuantile cand q 1 x).toOuterMeasure
-          {o : OrderedCandidates cand 2 |
-            4 * (2 * Real.log 3 + Real.log 2) ≤ -jointQuantileUtility cand q x o} ≤
-        ENNReal.ofReal (1 / 2) := by
-  intro cand q x
-  refine ⟨differentiallyPrivate_jointPrivateQuantile cand q zero_le_one, ?_, ?_⟩
-  · simpa only [one_pow] using zeroConcentratedDP_jointPrivateQuantile (ι := Fin 3) cand q
-      zero_le_one
+    let bad : Set (OrderedCandidates cand 2) :=
+      {o : OrderedCandidates cand 2 |
+        4 / 10 * (2 * Real.log 3 + Real.log 2) ≤ -jointQuantileUtility cand q x o}
+    DifferentiallyPrivate HammingAdjacent (jointPrivateQuantile (ι := Fin 3) cand q 10) 10 0 ∧
+      ZeroConcentratedDP HammingAdjacent (jointPrivateQuantile (ι := Fin 3) cand q 10) (25 / 2) ∧
+      (⟨fun _ => (0 : Fin 3), fun _ _ _ => le_rfl⟩ : OrderedCandidates cand 2) ∈ bad ∧
+      (jointPrivateQuantile cand q 10 x).toOuterMeasure bad ≤ ENNReal.ofReal (1 / 2) := by
+  intro cand q x bad
+  have hmass : ∀ j : Fin 3, targetBinMass q 3 j = 1 := by
+    intro j
+    fin_cases j <;> simp [targetBinMass, quantileBoundary, q] <;> norm_num
+  refine ⟨differentiallyPrivate_jointPrivateQuantile cand q (by norm_num), ?_, ?_, ?_⟩
+  · simpa only [show (10 : ℝ) ^ 2 / 8 = 25 / 2 by norm_num] using
+      zeroConcentratedDP_jointPrivateQuantile (ι := Fin 3) cand q (by norm_num : (0 : ℝ) ≤ 10)
+  · let obad : OrderedCandidates cand 2 := ⟨fun _ => (0 : Fin 3), fun _ _ _ => le_rfl⟩
+    have hidx_bad : ∀ i : Fin 3, intervalIndex (fun k => cand (obad.val k)) (x i) = 2 := by
+      intro i
+      apply Fin.ext
+      have hset : (Finset.univ.filter fun k : Fin 2 => cand (obad.val k) ≤ x i) = Finset.univ := by
+        ext k
+        fin_cases i <;> fin_cases k <;> simp [cand, obad, x]
+      simp [intervalIndex, hset]
+    have hbin0 : binCount (fun k => cand (obad.val k)) x 0 = 0 := by
+      simp [binCount, hidx_bad]
+    have hbin1 : binCount (fun k => cand (obad.val k)) x 1 = 0 := by
+      simp [binCount, hidx_bad]
+    have hbin2 : binCount (fun k => cand (obad.val k)) x 2 = 3 := by
+      simp [binCount, hidx_bad]
+    have herr : -jointQuantileUtility cand q x obad = 4 := by
+      rw [jointQuantileUtility, neg_neg, Fin.sum_univ_three]
+      simp only [Fintype.card_fin, hbin0, hbin1, hbin2, hmass]
+      norm_num
+    have hlog18 : 2 * Real.log 3 + Real.log 2 < 5 := by
+      have hcomb : 2 * Real.log 3 + Real.log 2 = Real.log 18 := by
+        rw [show (2 : ℝ) * Real.log 3 = Real.log (3 ^ 2) by rw [Real.log_pow]; norm_num,
+          ← Real.log_mul (by norm_num) (by norm_num)]
+        norm_num
+      rw [hcomb, Real.log_lt_iff_lt_exp (by norm_num)]
+      have h2 : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
+      have hpow : (2 : ℝ) ^ 5 ≤ Real.exp 5 := by
+        simpa only [← Real.exp_natCast_mul, Nat.cast_ofNat, mul_one] using
+          pow_le_pow_left₀ (by norm_num) h2 5
+      linarith [show (18 : ℝ) < 2 ^ 5 by norm_num]
+    change 4 / 10 * (2 * Real.log 3 + Real.log 2) ≤ -jointQuantileUtility cand q x obad
+    rw [herr]
+    linarith
   · let o₀ : OrderedCandidates cand 2 := ⟨fun j => if j.val = 0 then 1 else 2, by
       intro a b hab
       fin_cases a <;> fin_cases b <;> simp [cand] at hab ⊢⟩
@@ -607,12 +656,9 @@ private example :
           ext i
           simp
         rw [hsing, Finset.card_singleton]
-      have hmass : ∀ j : Fin 3, targetBinMass q 3 j = 1 := by
-        intro j
-        fin_cases j <;> simp [targetBinMass, quantileBoundary, q] <;> norm_num
       simp [jointQuantileUtility, hbin, hmass]
-    simpa only [zero_add, div_one, Fintype.card_fin, Nat.cast_ofNat, one_div, inv_inv] using
-      jointPrivateQuantile_toOuterMeasure_error_ge_le_beta cand q (ε := 1) (γ := 0) (β := 1 / 2)
-        one_pos (by norm_num) x hγ
+    simpa only [bad, zero_add, Fintype.card_fin, Nat.cast_ofNat, one_div, inv_inv] using
+      jointPrivateQuantile_toOuterMeasure_error_ge_le_beta cand q (ε := 10) (γ := 0) (β := 1 / 2)
+        (by norm_num) (by norm_num) x hγ
 
 end Cslib.Privacy
