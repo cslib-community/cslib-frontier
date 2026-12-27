@@ -26,8 +26,10 @@ the exponential moment needed for [O'Donnell, Theorem 4.24][ODonnell2014].
 ## Main results
 
 * `sum_abs_fourierCoeff_le_of_width` bounds the spectral norm through degree `k` by
-  `2 (20 w)^k` for positive width bounds `w`. `empty_dnf_low_degree_sum_gt` tests width zero.
+  `2 (20 w)^k` for positive width bounds `w`.
 * `exists_card_le_sum_fourierCoeff_sq_le_of_width` gives sparse concentration.
+
+The empty DNF witnesses failure of the low-degree bound at zero width.
 
 ## References
 
@@ -111,7 +113,7 @@ theorem empty_dnf_low_degree_sum_gt :
 We give half the error to the degree tail and half to the discarded small
 coefficients of the low-degree part. -/
 theorem exists_card_le_sum_fourierCoeff_sq_le_of_width (hw : ∀ t ∈ F, t.length ≤ w)
-    (hw' : 0 < w) {ε : ℝ} (hε : 0 < ε) :
+    {ε : ℝ} (hε : 0 < ε) :
     let k := 68 * w * max 4 (Nat.clog 2 ⌈2 / (ε / 2)⌉₊) - 1
     ∃ T : Finset (Finset (Fin n)), (#T : ℝ) ≤ (2 * (20 * (w : ℝ)) ^ k) ^ 2 / (ε / 2) ∧
       ∑ S ∈ Tᶜ, fourierCoeff (fun x => signVal (F.eval x)) S ^ 2 ≤ ε := by
@@ -124,7 +126,13 @@ theorem exists_card_le_sum_fourierCoeff_sq_le_of_width (hw : ∀ t ∈ F, t.leng
   refine ⟨T, hcard.trans (div_le_div_of_nonneg_right ?_ he.le), ?_⟩
   · apply pow_le_pow_left₀ (sum_nonneg fun _ _ => abs_nonneg _) _ 2
     simp only [fourierCoeff_lowDegreePart, apply_ite abs, abs_zero, ← sum_filter]
-    exact sum_abs_fourierCoeff_le_of_width hw hw' k
+    by_cases hw' : 0 < w
+    · exact sum_abs_fourierCoeff_le_of_width hw hw' k
+    · have hz : w = 0 := by omega
+      have hk : k = 0 := by simp [k, hz]
+      simpa only [hk, pow_zero] using
+        sum_abs_fourierCoeff_le_of_width (F := F) (w := 1)
+          (fun t ht => (hw t ht).trans (by omega)) (by decide) 0
   · rw [sum_filter] at ht
     calc
       _ ≤ ∑ S ∈ Tᶜ, (fourierCoeff (lowDegreePart k f) S ^ 2 +

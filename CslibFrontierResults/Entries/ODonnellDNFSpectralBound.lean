@@ -38,7 +38,8 @@ register_result "odonnell-dnf-sparse-concentration" where
       locator := "arXiv:2105.10386v1, §4.4, printed p. 102" }
   ]
   theorems := [Cslib.Logic.PL.DNF.exists_card_le_sum_fourierCoeff_sq_le_of_width]
-  scope := "For w > 0 and ε > 0, put k = 68 w max(4, ceil(log₂(4/ε))) − 1. A DNF of width \
+  scope := "For any natural w and ε > 0, put k = 68 w max(4, ceil(log₂(4/ε))) − 1, \
+    with subtraction truncated at zero. A DNF of width \
     at most w has squared Fourier mass at most ε outside a collection of cardinality at \
     most 8 (20 w)^(2k) / ε. This is w^O(w log(1/ε)) when w ≥ 2 and ε ≤ 1/2. Both bounds \
     are independent of the number of terms and the input length."
