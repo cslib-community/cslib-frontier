@@ -11,6 +11,7 @@ import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.BitOrder
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.ClosedLoop
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Coder
+import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Enhancement
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.ErrorCorrection
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Frame
 import CslibFrontier.Algorithms.Lean.SpeechCoding.IMBE.Pitch
@@ -300,3 +301,33 @@ register_result "imbe-closed-loop" where
     and 30 harmonics; here it is arbitrary. The last corollary adds an error that dies out if the \
     decoder starts with other amplitudes than the encoder. All values are real numbers. Channel \
     errors, the repetition of frames and the coding of the number of harmonics are not included."
+
+register_result "imbe-amplitude-enhancement" where
+  title := "The amplitude enhancement of the Project 25 IMBE decoder keeps the energy"
+  topic := "signal processing"
+  sources := [
+    { paper := TIA102BABA,
+      theorem := "The enhancement of the spectral amplitudes, equations (105) to (110)",
+      locator := "Section 8, pp. 47-48" }
+  ]
+  theorems := [
+    Cslib.IMBE.amplitudeEnergy_enhance,
+    Cslib.IMBE.enhance_mem_Icc
+  ]
+  corollaries := [
+    Cslib.IMBE.weightRatio_pos,
+    Cslib.IMBE.mul_harmonicCount_lt_pi,
+    Cslib.IMBE.enhance_const_mul
+  ]
+  scope := "The standard gives the formulas and says that the scaling removes the difference in \
+    energy; it has no proofs, and the other results are not in it. The amplitudes are real \
+    numbers. The first theorem says that the enhanced amplitudes have the same sum of squares as \
+    the decoded ones, for any amplitudes and any frequency. The second says that the enhanced \
+    amplitude of each of the harmonics 1 to L is between 5/12 and 12/5 times the decoded one, if \
+    that is not negative. Both use only that the weights are limited to the interval from 0.5 to \
+    1.2. The first corollary says that the quotient under the fourth root in (107) and its \
+    denominator are positive if some amplitude is not zero and all harmonics are below half the \
+    sampling rate. The second says that the number of harmonics of the standard satisfies the \
+    last condition for every frequency. The third says that louder amplitudes give the same \
+    enhanced amplitudes, louder by the same factor, which may be zero. The local energy (111), \
+    the smoothing of the amplitudes and any claim about how the speech sounds are not included."
