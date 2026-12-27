@@ -9,6 +9,7 @@ module
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.AverageSensitivity
 import CslibFrontier.Computability.Circuit.Boolean.PippengerFischer
+import CslibFrontier.Logics.Propositional.DNF.Influence
 
 /-!
 # Collected results: Boppana AC⁰ average sensitivity and Pippenger–Fischer circuit simulation

@@ -28,7 +28,7 @@ Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024], Sect
 and single-word SWAR `WaitingList` (`wait{Clear,Lookup,Push,Remove,Pop}GenProg`) over
 `SuccinctWhpSwarProg`, `Bitstream`, and `SwarOnes` into parameter-free (`¬ReadsWidth`) `Memory.Prog`
 subroutines with `Memory.FramedTriple` (`cost ≤ 6` lookup, `≤ 12` clear, `≤ 18` push/remove/pop)
-and `RealizesBounded`/`Realizes .exact` certificates.
+and `RealizesBounded .exact` certificates.
 
 ## Main definitions
 
@@ -47,10 +47,10 @@ and `RealizesBounded`/`Realizes .exact` certificates.
   pure and `RealizesBounded .exact` certificates for `swarFindEq`.
 * `WaitingListRep.congr`, `waitClear_framedTriple`, `waitLookup_framedTriple`,
   `waitPush_framedTriple`, `waitRemove_framedTriple`, `waitPop_framedTriple`,
-  `realizes_waitClearGen`, `realizes_waitLookupGen`, `realizes_waitPushGen`,
-  `realizes_waitRemoveGen`, `realizes_waitPopGen`:
-  congruence, `Memory.FramedTriple`, and `Realizes .exact` certificates for bitstream waiting
-  lists.
+  `realizesBounded_waitClearGen`, `realizesBounded_waitLookupGen`, `realizesBounded_waitPushGen`,
+  `realizesBounded_waitRemoveGen`, `realizesBounded_waitPopGen`:
+  congruence, `Memory.FramedTriple`, and frontier-bounded `RealizesBounded .exact` certificates
+  for bitstream waiting lists.
 
 ## References
 
@@ -297,11 +297,6 @@ theorem realizesBounded_swarFindEqGen :
     | omega
     | fits [hmW_lt, hW_lt, htop_lt, honesM_w, hadd0, hle01, hmul1, hmono, hlt1_w, hprod_w, hout_w]
 
-private theorem realizes_swarFindEqGen :
-    Realizes .exact swarFindEqGenProg WordEncoding.encode WordEncoding.encode
-      SwarFindEqPre (fun _ _ => 0) :=
-  realizesBounded_swarFindEqGen.toRealizes
-
 /-! ## Section 2: Bitstream-backed SWAR `WaitingList` (`2 ≤ ℓ ≤ depth`) -/
 
 /-- Runtime environment for a single node's bitstream-backed `WaitingList`. -/
@@ -500,12 +495,12 @@ private def WaitWrite3Pre (w : ℕ) (e : WaitListEnv) (s : Memory.State) : Prop 
     e.waitBitOff + waitSliceBits e < totalBits ∧ Fits w totalBits ∧
     e.streamBase + packedWords totalBits 1 w ≤ s.frontier
 
-private theorem realizes_waitWrite3 :
-    Realizes .exact
+private theorem realizesBounded_waitWrite3 :
+    RealizesBounded .exact
       (fun ((e, cntVal), (keysVal, valsVal)) => waitWrite3Prog e cntVal keysVal valsVal)
       (WordEncoding.encode (α := (WaitListEnv × ℕ) × (ℕ × ℕ))) (WordEncoding.encode (α := Unit))
       (fun w ((e, _), _) s => WaitWrite3Pre w e s) (fun _ _ => 0) := by
-  realize [realizes_writeBitsAtGen]
+  realize [realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨⟨e, _⟩, ⟨_, _⟩⟩
     obtain ⟨totalBits, rfl, hc_w, hic4_w, hip_w, hk_w, hv_w, hbd, hfit_tb, hfr⟩ := h
@@ -718,11 +713,12 @@ theorem waitClear_framedTriple {w totalBits : ℕ} {e : WaitListEnv} {s : Memory
         (fun _ hj => absurd (hnil ▸ hj) (Nat.not_lt_zero _))
         (fun _ hj => absurd (hnil ▸ hj) (Nat.not_lt_zero _)), hout⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `waitClearGenProg`. -/
-theorem realizes_waitClearGen :
-    Realizes .exact waitClearGenProg (WordEncoding.encode (α := WaitListEnv))
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`waitClearGenProg`. -/
+theorem realizesBounded_waitClearGen :
+    RealizesBounded .exact waitClearGenProg (WordEncoding.encode (α := WaitListEnv))
       (WordEncoding.encode (α := Unit)) WaitClearPre (fun _ _ => 0) := by
-  realize [realizes_waitWrite3]
+  realize [realizesBounded_waitWrite3]
   set e := d
   obtain ⟨totalBits, rfl, hc_w, hk1_w, hv1_w, hbd, hfit_tb, hfr⟩ := h
   exact ⟨totalBits, rfl, hc_w,
@@ -805,10 +801,10 @@ private theorem wait_key_swarPre {w k : ℕ} {e : WaitListEnv}
   exact ⟨⟨h2m_le, hk1_lt, hrep.keys_lt, wait_key_lanes_lt hrep⟩,
     hk1_lt.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega : e.idCurBits + 2 ≤ e.w))⟩
 
-private theorem realizes_waitFindGen :
-    Realizes .exact waitFindGenProg (WordEncoding.encode (α := WaitListEnv × ℕ))
+private theorem realizesBounded_waitFindGen :
+    RealizesBounded .exact waitFindGenProg (WordEncoding.encode (α := WaitListEnv × ℕ))
       (WordEncoding.encode (α := WaitFindOut)) WaitKeyPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_swarFindEqGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_swarFindEqGen]
   all_goals
     rcases d with ⟨e, k⟩
     obtain ⟨totalBits, wl, rfl, hk_lt, hrep, hbd, hfit_tb, hfr⟩ := h
@@ -913,11 +909,12 @@ theorem waitLookup_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
     rw [(wl.lookup_eq_some_iff k _).mpr hmem]
     exact Memory.FramedTriple.pure ⟨rfl, rfl⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `waitLookupGenProg`. -/
-theorem realizes_waitLookupGen :
-    Realizes .exact waitLookupGenProg (WordEncoding.encode (α := WaitListEnv × ℕ))
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`waitLookupGenProg`. -/
+theorem realizesBounded_waitLookupGen :
+    RealizesBounded .exact waitLookupGenProg (WordEncoding.encode (α := WaitListEnv × ℕ))
       (WordEncoding.encode (α := ℕ × ℕ)) WaitKeyPre (fun _ _ => 0) := by
-  realize [realizes_waitFindGen, realizes_readBitsAtGen, realizesBounded_laneGetGen.toRealizes]
+  realize [realizesBounded_waitFindGen, realizesBounded_readBitsAtGen, realizesBounded_laneGetGen]
   all_goals
     rcases d with ⟨e, k⟩
     first
@@ -1009,11 +1006,13 @@ theorem waitPush_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
             laneGet_wordInsertAt_cons (fun p => p.2.val) prev.isLt rfl hrep.val_lane_eq
               (WaitingList.entries_push .. ▸ hj)), hout⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `waitPushGenProg`. -/
-theorem realizes_waitPushGen :
-    Realizes .exact waitPushGenProg (WordEncoding.encode (α := WaitListEnv × (ℕ × ℕ)))
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`waitPushGenProg`. -/
+theorem realizesBounded_waitPushGen :
+    RealizesBounded .exact waitPushGenProg (WordEncoding.encode (α := WaitListEnv × (ℕ × ℕ)))
       (WordEncoding.encode (α := Unit)) WaitPushPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizesBounded_wordInsertAtGen.toRealizes, realizes_waitWrite3]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_wordInsertAtGen,
+    realizesBounded_waitWrite3]
   all_goals
     rcases d with ⟨e, k, prev⟩
     obtain ⟨totalBits, wl, rfl, hk_lt, hp_lt, hlen1, hrep, hbd, hfit_tb, hfr⟩ := h
@@ -1152,12 +1151,13 @@ theorem waitRemove_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
       hrep.cap_vals_mul_le_w hbd hfr (wl.entries.length - 1) kw' vw').mono le_rfl
       fun _ _ ⟨hfr', hmem', hout⟩ => ⟨hfr', hmem'.symm ▸ hrw, hout⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `waitRemoveGenProg`. -/
-theorem realizes_waitRemoveGen :
-    Realizes .exact waitRemoveGenProg (WordEncoding.encode (α := WaitListEnv × ℕ))
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`waitRemoveGenProg`. -/
+theorem realizesBounded_waitRemoveGen :
+    RealizesBounded .exact waitRemoveGenProg (WordEncoding.encode (α := WaitListEnv × ℕ))
       (WordEncoding.encode (α := Unit)) WaitKeyPre (fun _ _ => 0) := by
-  realize [realizes_waitFindGen, realizes_readBitsAtGen,
-    realizesBounded_wordDeleteAtGen.toRealizes, realizes_waitWrite3]
+  realize [realizesBounded_waitFindGen, realizesBounded_readBitsAtGen,
+    realizesBounded_wordDeleteAtGen, realizesBounded_waitWrite3]
   all_goals
     rcases d with ⟨e, k⟩
     first
@@ -1240,12 +1240,13 @@ theorem waitPop_framedTriple {w totalBits : ℕ} {e : WaitListEnv}
       by rw [← hhd_eq, Nat.add_one_sub_one], hmem'.symm ▸ waitEraseIdx_rep hrep hcnt_pos hentries,
       hout⟩
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `waitPopGenProg`. -/
-theorem realizes_waitPopGen :
-    Realizes .exact waitPopGenProg (WordEncoding.encode (α := WaitListEnv))
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`waitPopGenProg`. -/
+theorem realizesBounded_waitPopGen :
+    RealizesBounded .exact waitPopGenProg (WordEncoding.encode (α := WaitListEnv))
       (WordEncoding.encode (α := ℕ × ℕ)) WaitPopPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizesBounded_laneGetGen.toRealizes,
-    realizesBounded_wordDeleteAtGen.toRealizes, realizes_waitWrite3]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_laneGetGen,
+    realizesBounded_wordDeleteAtGen, realizesBounded_waitWrite3]
   all_goals
     obtain ⟨totalBits, wl, rfl, hne, hrep, hbd, hfit_tb, hfr⟩ := h
     have hcnt_pos := wait_len_pos_of_nonempty hne

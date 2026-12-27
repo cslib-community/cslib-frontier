@@ -22,7 +22,7 @@ no single clause can be false at both inputs.
 
 ## Main results
 
-* `CNF.isLeast_length_of_eval_eq_tribes` proves the lower bound of Exercise 4.14
+* `Cslib.Logic.PL.CNF.isLeast_length_of_eval_eq_tribes` proves the lower bound of Exercise 4.14
   and shows it is attained, including the cases of empty tribes or no tribes.
 
 ## References

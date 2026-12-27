@@ -70,9 +70,9 @@ back. -/
 theorem filter_errorFilter {K E : Type*} [Semiring K] [AddCommMonoid E] [Module K E] (x : ℤ → E)
     (n : ℤ) {m : ℕ} (a : Fin m → K) :
     filter x n (errorFilter a) = x n + ∑ l, a l • x (n - (l + 1)) := by
-  have h (k : ℕ) (c : K) : filter x n (monomial k c) = c • x (n - k) := by simp [filter]
-  rw [errorFilter, map_add, map_sum, ← monomial_zero_one, h, one_smul, Nat.cast_zero, sub_zero]
-  simp only [h, Nat.cast_add, Nat.cast_one]
+  rw [errorFilter, map_add, map_sum, ← monomial_zero_one, filter_monomial, one_smul, Nat.cast_zero,
+    sub_zero]
+  simp only [filter_monomial, Nat.cast_add, Nat.cast_one]
 
 /-- The sum over the times in `N` of the squared prediction errors for the coefficients `a`. -/
 @[expose] noncomputable def sumSqError {K : Type*} [Semiring K] (s : ℤ → K) (N : Finset ℤ) {m : ℕ}
@@ -125,6 +125,20 @@ theorem exists_forall_sumSqError_le (m : ℕ) :
   obtain ⟨a, ha⟩ := ForMathlib.Matrix.exists_gram_mulVec_eq (𝕜 := ℝ)
     (fun i : Fin m => past s N (i + 1)) (past s N 0)
   exact ⟨-a, (forall_sumSqError_le_iff s N _).2 ((mulVec_neg_iff s N _).1 (by rwa [neg_neg]))⟩
+
+theorem sumSqError_nonneg (a : Fin m → ℝ) : 0 ≤ sumSqError s N a :=
+  Finset.sum_nonneg fun _ _ => sq_nonneg _
+
+/-- A last coefficient zero does not change the error. -/
+theorem sumSqError_snoc_zero (b : Fin m → ℝ) :
+    sumSqError s N (Fin.snoc b 0 : Fin (m + 1) → ℝ) = sumSqError s N b := by
+  simp [sumSqError, errorFilter, Fin.sum_univ_castSucc]
+
+/-- The error of optimal coefficients does not increase with the memory. -/
+theorem sumSqError_succ_le {a : Fin (m + 1) → ℝ}
+    (ha : ∀ c : Fin (m + 1) → ℝ, sumSqError s N a ≤ sumSqError s N c) (b : Fin m → ℝ) :
+    sumSqError s N a ≤ sumSqError s N b :=
+  (ha _).trans_eq (sumSqError_snoc_zero s N b)
 
 /-- **Optimal coefficients are unique** if the matrix is nonsingular. -/
 theorem eq_of_sumSqError_le {a b : Fin m → ℝ} (hN : (sampleCovarianceMatrix s N m).det ≠ 0)

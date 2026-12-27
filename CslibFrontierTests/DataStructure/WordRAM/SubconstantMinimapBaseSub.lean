@@ -265,7 +265,8 @@ theorem test_native_matchRoundLoop :
     (fun b => by
       rw [DynamicMatching.stateAt_zero]
       exact testMem_round_actB b) test_matchRound_hsubA
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_matchRoundLoop
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_matchRoundLoop.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testBaseEnv.mm.w
     (((testBaseEnv, 0, 0), 0), testBaseEnv.mm.nLeaf) ⟨roundMem0, 90⟩
     (fits_prod (fits_prod (fits_prod testBaseEnv_fits (fits_prod fits_nat fits_nat))
@@ -346,7 +347,8 @@ theorem test_native_commitRoundLoop :
       fin_cases r
       · exact roundMatchOpt_pair_0.symm ▸ rfl
       · exact roundMatchOpt_pair_1.symm ▸ rfl) Finset.Subset.rfl
-  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ := runNativeShared realizes_commitRoundLoop
+  obtain ⟨r, C, frontier, src, _, c, hnw, hrun⟩ :=
+    runNativeShared realizesBounded_commitRoundLoop.toRealizes
   obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun testBaseEnv.mm.w
     (((testBaseEnv, 0), 0), testBaseEnv.mm.nLeaf) ⟨commitMem0, 90⟩
     (fits_prod (fits_prod (fits_prod testBaseEnv_fits fits_nat) fits_nat) fits_nat)

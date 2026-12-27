@@ -19,7 +19,7 @@ import CslibFrontier.Logics.Propositional.DNF.Separation
 An input `x` of a Boolean function `g` is an *isolated true input* when `g x` is true and `g` is
 false at every neighbour of `x`. Between two distinct isolated true inputs there is a false
 neighbour obtained by flipping a bit where they differ. The subcube bound
-(`DNF.card_le_length_of_pairwise_separated`) therefore gives at least as many terms
+(`Cslib.Logic.PL.DNF.card_le_length_of_pairwise_separated`) therefore gives at least as many terms
 as `g` has isolated true inputs (`DNF.card_isolatedInputs_le_length`), and dually a formula in
 conjunctive normal form has at least as many clauses as isolated false inputs. Every input is
 isolated for parity (`BitString.card_isolatedInputs_parity`), so its normal forms on `n ≥ 1` bits
