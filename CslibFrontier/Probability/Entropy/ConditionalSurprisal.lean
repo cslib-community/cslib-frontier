@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Probability.Entropy.NoGap
-public import Mathlib.MeasureTheory.Function.ConditionalExpectation.Real
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.MeasureTheory.Measure.WithDensity
 
@@ -90,26 +89,27 @@ end CondExp
 
 section Surprisal
 
-variable {Ω α : Type*} [Fintype α]
+variable {Ω α : Type*}
 
 /-- The conditional probability `p(X | m)` of the observed value of `X` given the
 sub-σ-algebra `m`: at `ω`, the conditional expectation `μ[{X = a}.indicator 1 | m]` evaluated
 at `a = X ω`. It is determined up to a null set; this is the version mathlib's `condExp` picks. -/
 noncomputable def condProbObs (m : MeasurableSpace Ω) [MeasurableSpace Ω] (μ : Measure Ω)
     (X : Ω → α) (ω : Ω) : ℝ :=
-  ∑ a, (X ⁻¹' {a}).indicator (μ[(X ⁻¹' {a}).indicator fun _ => (1 : ℝ) | m]) ω
+  μ[(X ⁻¹' {X ω}).indicator fun _ => (1 : ℝ) | m] ω
+
+/-- `p(X | m)` at `ω` is the conditional probability of `{X = X ω}` given `m`, at `ω`. -/
+theorem condProbObs_eq (m : MeasurableSpace Ω) [MeasurableSpace Ω] (μ : Measure Ω) (X : Ω → α)
+    (ω : Ω) : condProbObs m μ X ω = μ[(X ⁻¹' {X ω}).indicator fun _ => (1 : ℝ) | m] ω := by
+  rw [condProbObs]
+
+variable [Fintype α]
 
 /-- A sum over the letters of indicators of the events `{X = a}` picks out the observed letter. -/
 private lemma sum_indicator_preimage_singleton (X : Ω → α) (g : α → Ω → ℝ) (ω : Ω) :
     ∑ a, (X ⁻¹' {a}).indicator (g a) ω = g (X ω) ω :=
   (Fintype.sum_eq_single (X ω) fun _ hb => Set.indicator_of_notMem (Ne.symm hb) _).trans
     (Set.indicator_of_mem rfl _)
-
-/-- `p(X | m)` at `ω` is the conditional probability of `{X = X ω}` given `m`, at `ω`. -/
-theorem condProbObs_eq (m : MeasurableSpace Ω) [MeasurableSpace Ω] (μ : Measure Ω) (X : Ω → α)
-    (ω : Ω) : condProbObs m μ X ω = μ[(X ⁻¹' {X ω}).indicator fun _ => (1 : ℝ) | m] ω := by
-  rw [condProbObs, sum_indicator_preimage_singleton X
-    (fun a => μ[(X ⁻¹' {a}).indicator fun _ => (1 : ℝ) | m]) ω]
 
 variable {m : MeasurableSpace Ω} [mΩ : MeasurableSpace Ω] {μ : Measure Ω} [IsFiniteMeasure μ]
   [MeasurableSpace α] [MeasurableSingletonClass α] {X : Ω → α}
@@ -155,16 +155,14 @@ private lemma integrable_indicator_neg_logb_condExp (hm : m ≤ mΩ) (hX : Measu
   rw [HasFiniteIntegral, lintegral_congr_ae (ae_restrict_of_ae (hI.mono fun ω hω =>
       Real.eNorm_eq_ofReal (neg_nonneg.2 (Real.logb_nonpos one_lt_two hω.1 hω.2)))),
     setLIntegral_neg_logb_condExp hm hX a]
-  refine lt_of_le_of_lt (lintegral_mono_ae (g := fun _ => ENNReal.ofReal (1 / Real.log 2)) ?_)
-    (by rw [lintegral_const]; exact ENNReal.mul_lt_top ENNReal.ofReal_lt_top (measure_lt_top _ _))
-  filter_upwards [hI] with ω hω
-  exact ENNReal.ofReal_le_ofReal (div_le_div_of_nonneg_right
-    ((Real.negMulLog_le_one_sub_self hω.1).trans (by linarith [hω.1]))
-    (Real.log_pos one_lt_two).le)
+  exact lt_of_le_of_lt (lintegral_mono fun ω => Real.ofReal_le_eNorm _)
+    ((integrable_negMulLog_condExp hm hX a).div_const (Real.log 2)).hasFiniteIntegral
 
+omit [Fintype α] in
 /-- The surprisal `−log₂ p(X | m)` of the observed value is integrable. -/
-theorem integrable_neg_logb_condProbObs (hm : m ≤ mΩ) (hX : Measurable X) :
+theorem integrable_neg_logb_condProbObs [Finite α] (hm : m ≤ mΩ) (hX : Measurable X) :
     Integrable (fun ω => -Real.logb 2 (condProbObs m μ X ω)) μ := by
+  have := Fintype.ofFinite α
   simp_rw [neg_logb_condProbObs]
   exact integrable_finsetSum _ fun a _ => integrable_indicator_neg_logb_condExp hm hX a
 
@@ -185,7 +183,7 @@ theorem integral_neg_logb_condProbObs (hm : m ≤ mΩ) (hX : Measurable X) :
   rw [integral_indicator (hX (measurableSet_singleton a)), ← integral_div,
     integral_eq_lintegral_of_nonneg_ae (ae_restrict_of_ae (hI.mono fun ω hω =>
       neg_nonneg.2 (Real.logb_nonpos one_lt_two hω.1 hω.2)))
-      (((Real.measurable_log.comp hqm).div_const _).neg.mono hm le_rfl).aestronglyMeasurable,
+      ((measurable_neg_logb_condExp (μ := μ) X a).mono hm le_rfl).aestronglyMeasurable,
     integral_eq_lintegral_of_nonneg_ae (hI.mono fun ω hω =>
       div_nonneg (Real.negMulLog_nonneg hω.1 hω.2) (Real.log_pos one_lt_two).le)
       ((Real.continuous_negMulLog.measurable.comp (hqm.mono hm le_rfl)).div_const
