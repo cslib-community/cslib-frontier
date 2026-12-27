@@ -10485,7 +10485,7 @@ If there are `k` such coordinates, the expectation of `2^k` is at most `s + 1` b
 A full uniform assignment supplies those bits, with its unused coordinates ignored.
 The restricted function on the original cube is `fun x => f (ρ.fill x)`.
 Its expected coefficient on `S` is `p^|S|` times the original coefficient.
-For its expected square each superset `U` contributes the original squared coefficient times `p^|S| (1-p)^|U ∖ S|`.
+For its expected square each superset `U` contributes the original squared coefficient times `p^|S| (1-p)^(|U| - |S|)`.
 For each free set, averaging over fixed bits preserves the influence of each free coordinate and gives zero for each fixed coordinate.
 Averaging over free sets gives the factor `p` for coordinate and total influences.
 These polynomial identities hold for every real `p`, with the probability interpretation for `0 ≤ p ≤ 1`.
