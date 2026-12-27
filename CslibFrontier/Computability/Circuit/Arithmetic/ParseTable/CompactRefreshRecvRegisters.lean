@@ -89,7 +89,7 @@ its index word, held in register `refWordReg`; a padding slot is `0`. -/
 /-- The number of registers `emitRefreshRecvRegs` appends: the copy count, the tie directions,
 the restored widths and received offsets of the `d₀ + d₀` half-wires, and the tie offsets of the
 two external bundles. -/
-def refreshRecvRegCount (p d₀ : ℕ) : ℕ :=
+@[expose] def refreshRecvRegCount (p d₀ : ℕ) : ℕ :=
   1 + (tieEnum (2 ^ p)).length + (d₀ + d₀) + (d₀ + d₀) + 2 ^ p + 2 ^ p
 
 variable (res power : ℕ) (v : Fin (n * 2 ^ p) × BitString r)

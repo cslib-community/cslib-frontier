@@ -14,20 +14,22 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.DP
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.WordRAM.Defs
 public import CslibFrontier.Computability.WordRAM.NondetTuring.Prefilter
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
-import CslibFrontier.Computability.WordRAM.Native
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
 # Domain records, trace checking, memory events, and verifier definitions
 
 Defines the query and trace records (`AdditiveExecQuery`, `AdditiveExecListQuery`, `TraceSnap`,
-`MemEvent`), polynomial-time decoders and per-instruction transition/event checkers (`checkInstr`,
-`stepMemEvents`, `checkTraceAndHalt`), memory-event streams and radix-sort keys (`memBlockEvents`,
-`traceMemEvents`, `memEventKey`, `sortMemEvents`, `checkMemSorted`), and the unified additive
-Word-RAM trace verifier (`verifyAdditiveCore`, `verifyAdditiveExec`, `verifyAdditiveExecList`).
+`RawSnap`, `RawAddInstr`, `MemEvent`), shared raw/typed snapshot decoders and per-instruction
+transition/event checkers (`decodeRawSnap`, `decodeTraceSnap`, `rawCheckInstr`, `checkInstr`,
+`rawStepMemEvents`, `stepMemEvents`, `rawHaltOutputReg`, `checkTraceAndHalt`), memory-event
+streams and radix-sort keys (`memBlockEvents`, `traceMemEvents`, `memEventKey`, `sortMemEvents`,
+`checkMemSorted`), and the unified additive Word-RAM trace verifier (`verifyAdditiveCore`,
+`verifyAdditiveExec`, `verifyAdditiveExecList`).
 
 ## Main definitions
 
@@ -44,29 +46,17 @@ Word-RAM trace verifier (`verifyAdditiveCore`, `verifyAdditiveExec`, `verifyAddi
 namespace Cslib.WordRAM
 
 open Turing
-open Turing.MultiTapeTM (encBits encBool encNat encProd encList encOption encFinFn
-  encFinFn_apply length_encFinFn_le undelimit dropDelimited frames ofBits evalBits radixSortLSB
-  ComputableInDegree length_encProd length_encNat_eq_size length_encNat_ofBits_le
+open Turing.MultiTapeTM (encBits encBool encNat encUnary encProd encList encOption encFinFn
+  encFinFn_apply length_encFinFn_le undelimit dropDelimited frames ofBits ofBits_encNat evalBits
+  radixSortLSB length_encProd length_encNat_eq_size length_encNat_ofBits_le
   length_encNat_le_of_lt_two_pow length_undelimit_le length_dropDelimited_le
   undelimit_delimit_append dropDelimited_delimit_append frames_encList frames_of_ne_nil
-  computableInPolyTime_frames evalBits_append evalBits_bits padBits length_padBits
+  evalBits_append evalBits_bits padBits length_padBits
   evalBits_padBits_bits encProd_apply)
 
-/-! ### 1. Fixed-width register-vector polynomial-time helpers -/
+/-! ### 1. List and framing helpers -/
 
 section Helpers
-
-private abbrev TMPoly {α β : Type*} (f : α → β) (encA : α ↪ List Bool) (encB : β ↪ List Bool) :
-    Prop := MultiTapeTM.ComputableInPolyTime f encA encB
-
-private theorem finVec_update_polyTime {α : Type} {encIn : α ↪ List Bool} {r : ℕ}
-    {vals : α → Fin r → ℕ} {val : α → ℕ} (hvals : TMPoly vals encIn (encFinFn r encNat))
-    (hval : TMPoly val encIn encNat) (d : Fin r) :
-    TMPoly (fun a => Function.update (vals a) d (val a)) encIn (encFinFn r encNat) :=
-  MultiTapeTM.ComputableInPolyTime.finFn fun j =>
-    if hjd : j = d then hjd ▸ hval.of_enc_eq fun _ => by simp
-    else ((MultiTapeTM.ComputableInPolyTime.finFn_apply encNat j).comp hvals).of_enc_eq fun _ => by
-      simp [Function.update_of_ne hjd]
 
 private theorem length_getD_frames_le (w : List Bool) (i : ℕ) :
     ((frames w).getD i []).length ≤ w.length := by
@@ -160,26 +150,52 @@ public structure MemEvent where
 public enc_structure encMemEvent : MemEvent where
   addr : encNat, time : encNat, isWrite : encBool, val : encNat
 
+/-- Snapshot bit-length upper-bound kernel parameterized by program-counter bit-width `pcSize`,
+register count `r`, and word width `w`. -/
+@[expose] public def additiveTraceSnapBoundOfSize (pcSize r w : ℕ) : ℕ :=
+  2 * pcSize + r * (2 * w + 1) + 4
+
 /-- Bit-length upper bound on a single encoded `TraceSnap r` with `pc ≤ pLen` and `w`-bit words. -/
 @[expose] public def additiveTraceSnapBound (pLen r w : ℕ) : ℕ :=
-  2 * Nat.size pLen + r * (2 * w + 1) + 4
+  additiveTraceSnapBoundOfSize (Nat.size pLen) r w
+
+/-- Padded certificate bit-length kernel parameterized by program-counter bit-width `pcSize`,
+register count `r`, word width `w`, and step budget `stepBound`. -/
+@[expose] public def additiveCertLenOfSize (pcSize r w stepBound : ℕ) : ℕ :=
+  2 * stepBound * (2 * additiveTraceSnapBoundOfSize pcSize r w + 1) + 1
 
 /-- Exact padded bit-length bound for a valid trace certificate of at most `stepBound` snapshots
 at word width `w` for a program of length `pLen` with `r` registers. -/
 @[expose] public def additiveCertLen (pLen r w stepBound : ℕ) : ℕ :=
-  2 * stepBound * (2 * additiveTraceSnapBound pLen r w + 1) + 1
+  additiveCertLenOfSize (Nat.size pLen) r w stepBound
 
-/-- Binary polynomial-time computability of `additiveCertLen pLen r` in `(w, stepBound)`. -/
-public theorem additiveCertLen_polyTime (pLen r : ℕ) :
-    MultiTapeTM.ComputableInPolyTime (fun q : ℕ × ℕ => additiveCertLen pLen r q.1 q.2)
-      (encProd encNat encNat) encNat := by
-  open MultiTapeTM.ComputableInPolyTime in
-  unfold additiveCertLen additiveTraceSnapBound
-  have hsnap := binary_add' (binary_add' (const (2 * Nat.size pLen))
-    (binary_mul' (const r) (binary_add' (binary_mul' (const 2) (fst encNat encNat)) (const 1))))
-    (const 4)
-  exact binary_add' (binary_mul' (binary_mul' (const 2) (snd encNat encNat))
-    (binary_add' (binary_mul' (const 2) hsnap) (const 1))) (const 1)
+/-- Binary polynomial-time computability of `additiveTraceSnapBoundOfSize` in
+`((pcSize, r), w)`. -/
+public theorem additiveTraceSnapBoundOfSize_polyTime :
+    MultiTapeTM.ComputableInPolyTime
+      (fun ⟨⟨pcSize, r⟩, w⟩ => additiveTraceSnapBoundOfSize pcSize r w)
+      (encProd (encProd encNat encNat) encNat) encNat := by
+  unfold additiveTraceSnapBoundOfSize
+  fun_prop
+
+/-- Binary polynomial-time computability of `additiveCertLenOfSize` in
+`((pcSize, r), (w, stepBound))` (matching `additiveCertLen pLen r w stepBound` at
+`pcSize = Nat.size pLen`). -/
+public theorem additiveCertLen_polyTime :
+    MultiTapeTM.ComputableInPolyTime
+      (fun ⟨⟨pcSize, r⟩, ⟨w, stepBound⟩⟩ => additiveCertLenOfSize pcSize r w stepBound)
+      (encProd (encProd encNat encNat) (encProd encNat encNat)) encNat := by
+  let encQ := encProd (encProd encNat encNat) (encProd encNat encNat)
+  have h1 : MultiTapeTM.ComputableInPolyTime
+      (fun ⟨snap, sb⟩ => 2 * sb * (2 * snap + 1) + 1) (encProd encNat encNat) encNat := by
+    fun_prop
+  have h2 : MultiTapeTM.ComputableInPolyTime
+      (fun ⟨⟨pcSize, r⟩, ⟨w, _⟩⟩ => ((pcSize, r), w))
+      encQ (encProd (encProd encNat encNat) encNat) := by fun_prop
+  have h3 : MultiTapeTM.ComputableInPolyTime
+      (fun ⟨⟨_, _⟩, ⟨_, sb⟩⟩ => sb) encQ encNat := by fun_prop
+  exact (h1.comp ((additiveTraceSnapBoundOfSize_polyTime.comp h2).prod h3)).of_enc_eq
+    fun ⟨⟨_, _⟩, ⟨_, _⟩⟩ => rfl
 
 /-- Encoded bit-length bound on a valid `TraceSnap r`. -/
 public theorem length_encTraceSnap_le {pLen r w : ℕ} (snap : TraceSnap r)
@@ -191,30 +207,75 @@ public theorem length_encTraceSnap_le {pLen r w : ℕ} (snap : TraceSnap r)
   have hregs_len : (encFinFn r encNat snap.regs).length ≤ r * (2 * w + 1) :=
     length_encFinFn_le r encNat snap.regs fun i => length_encNat_le_of_lt_two_pow (hregs i)
   rw [encTraceSnap_apply, encTraceSnapFields, length_encProd]
-  dsimp only [additiveTraceSnapBound]
+  dsimp only [additiveTraceSnapBound, additiveTraceSnapBoundOfSize]
   omega
 
 /-! ### 3. Snapshot decoding, additive transitions, and trace validation -/
 
 section TraceSteps
 
-/-- Total polynomial-time decoder for a single `TraceSnap r`. -/
+/-- Program- and register-count-independent raw snapshot representation `(pc, regs)`. -/
+public structure RawSnap where
+  /-- Control label `pc`. -/
+  pc : ℕ
+  /-- Register values stored as a list. -/
+  regs : List ℕ
+  deriving DecidableEq
+
+/-- Framed tuple encoding of `RawSnap` (bit-identical to `encTraceSnap r` on `toRawSnap`). -/
+public enc_structure encRawSnap : RawSnap where
+  pc : encNat, regs : (encList encNat)
+
+/-- Convert a typed `TraceSnap r` into a `RawSnap`. -/
+@[expose] public def toRawSnap {r : ℕ} (s : TraceSnap r) : RawSnap :=
+  ⟨s.pc, List.ofFn s.regs⟩
+
+/-- `encRawSnap (toRawSnap s)` is bit-identical to `encTraceSnap r s`. -/
+public theorem encRawSnap_toRawSnap {r : ℕ} (s : TraceSnap r) :
+    encRawSnap (toRawSnap s) = encTraceSnap r s := by
+  rw [encRawSnap_apply, encRawSnapFields, MultiTapeTM.encProd_apply,
+    encTraceSnap_apply, encTraceSnapFields, MultiTapeTM.encProd_apply, toRawSnap, encFinFn_apply]
+
+/-- `encList encRawSnap` on `snaps.map toRawSnap` is bit-identical to `encList (encTraceSnap r)`.
+-/
+public theorem encList_toRawSnap {r : ℕ} (snaps : List (TraceSnap r)) :
+    encList encRawSnap (snaps.map toRawSnap) = encList (encTraceSnap r) snaps := by
+  induction snaps with
+  | nil => rfl
+  | cons s rest ih =>
+    simp only [List.map_cons, MultiTapeTM.encList_cons, encRawSnap_toRawSnap, ih]
+
+/-- Shared total decoder for a raw snapshot of `r` registers from a framed bitstring. -/
+@[expose] public def decodeRawSnap (r : ℕ) (bs : List Bool) : RawSnap :=
+  ⟨ofBits (undelimit bs),
+    (List.range r).map fun i => ofBits ((frames (dropDelimited bs)).getD i [])⟩
+
+/-- Total decoder for a single `TraceSnap r`, projecting from `decodeRawSnap`. -/
 @[expose] public def decodeTraceSnap (r : ℕ) (bs : List Bool) : TraceSnap r :=
-  ⟨ofBits (undelimit bs), fun i => ofBits ((frames (dropDelimited bs)).getD i.val [])⟩
+  let raw := decodeRawSnap r bs
+  ⟨raw.pc, fun i => raw.regs.getD i.val 0⟩
+
+/-- Converting a decoded `TraceSnap r` to `RawSnap` agrees with `decodeRawSnap`. -/
+public theorem toRawSnap_decodeTraceSnap (r : ℕ) (bs : List Bool) :
+    toRawSnap (decodeTraceSnap r bs) = decodeRawSnap r bs := by
+  simp only [toRawSnap, decodeTraceSnap, decodeRawSnap, RawSnap.mk.injEq, true_and]
+  apply List.ext_getElem (by simp)
+  intro _ _ _
+  simp
 
 /-- Decoding an encoded `TraceSnap r` recovers it exactly. -/
 public theorem decodeTraceSnap_encTraceSnap (r : ℕ) (snap : TraceSnap r) :
     decodeTraceSnap r (encTraceSnap r snap) = snap := by
   rcases snap with ⟨pc, regs⟩
-  unfold decodeTraceSnap
+  dsimp only [decodeTraceSnap, decodeRawSnap]
   rw [encTraceSnap_apply, encTraceSnapFields, encProd_apply, undelimit_delimit_append,
     dropDelimited_delimit_append, encFinFn_apply, frames_encList]
-  have hpc : ofBits (encNat pc) = pc := Nat.foldr_bit_bits pc
+  have hpc : ofBits (encNat pc) = pc := ofBits_encNat pc
   congr 1
   funext i
-  rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_ofFn]
-  simp only [i.isLt, ↓reduceDIte, Option.map_some, Option.getD_some]
-  exact Nat.foldr_bit_bits (regs i)
+  simp only [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range i.isLt,
+    Option.map_some, Option.getD_some, List.getElem?_ofFn, i.isLt, ↓reduceDIte]
+  exact ofBits_encNat (regs i)
 
 /-- Re-encoding a decoded `TraceSnap r` is linear in the raw frame length. -/
 public theorem length_encTraceSnap_decode_le (r : ℕ) (bs : List Bool) :
@@ -223,22 +284,13 @@ public theorem length_encTraceSnap_decode_le (r : ℕ) (bs : List Bool) :
   have hpc : (encNat (ofBits (undelimit bs))).length ≤ bs.length :=
     (length_encNat_ofBits_le _).trans (length_undelimit_le bs)
   have hregs : (encFinFn r encNat (decodeTraceSnap r bs).regs).length ≤ r * (2 * bs.length + 1) :=
-    length_encFinFn_le r encNat _ fun i => (length_encNat_ofBits_le _).trans
-      ((length_getD_frames_le (dropDelimited bs) i.val).trans (length_dropDelimited_le bs))
-  dsimp only [decodeTraceSnap] at hregs ⊢
+    length_encFinFn_le r encNat _ fun i => by
+      simp only [decodeTraceSnap, decodeRawSnap, List.getD_eq_getElem?_getD, List.getElem?_map,
+        List.getElem?_range i.isLt, Option.map_some, Option.getD_some]
+      exact (length_encNat_ofBits_le _).trans
+        ((length_getD_frames_le (dropDelimited bs) i.val).trans (length_dropDelimited_le bs))
+  dsimp only [decodeTraceSnap, decodeRawSnap] at hregs ⊢
   nlinarith
-
-/-- `decodeTraceSnap r` is computable in polynomial time. -/
-public theorem decodeTraceSnap_polyTime (r : ℕ) :
-    MultiTapeTM.ComputableInPolyTime (decodeTraceSnap r) encBits (encTraceSnap r) := by
-  open MultiTapeTM.ComputableInPolyTime in
-  have hfr := computableInPolyTime_frames.comp
-    (ComputableInDegree.of_dropDelimited (encIn := encBits) (encMid := encBits)
-      fun _ => rfl).computableInPolyTime
-  exact encTraceSnap_mk_polyTime r
-    (bitsToNat.comp (ComputableInDegree.of_undelimit (encIn := encBits) (encMid := encBits)
-      fun _ => rfl).computableInPolyTime)
-    (finFn fun i => bitsToNat.comp (listGetDWithInput hfr (const i.val) []))
 
 /-- Every primitive operation in `Basis.additive` has arity `2`. -/
 public theorem additiveOp_arity (f : Basis.additive.Op) : Basis.additive.Arity f = 2 := by
@@ -261,40 +313,292 @@ public theorem additiveOp_interp_eq {r : ℕ} (w : ℕ) (f : Basis.additive.Op)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hop
   rcases hop with rfl | rfl <;> rfl
 
-/-- Check local register-and-PC consistency of one instruction between `prev` and `cur`. -/
+/-- Tag-encoded, register-count-independent representation of an additive Word-RAM instruction. -/
+public structure RawAddInstr where
+  /-- Instruction opcode tag (`0`..`9` for valid additive ops, `10` for `rand`/out-of-bounds). -/
+  tag : ℕ
+  /-- Primary register index (destination or branch/store left operand). -/
+  reg1 : ℕ
+  /-- Secondary register index (source, address, or branch/ALU first operand). -/
+  reg2 : ℕ
+  /-- Tertiary register index (ALU second operand). -/
+  reg3 : ℕ
+  /-- Immediate constant or jump/branch target label. -/
+  imm : ℕ
+  deriving DecidableEq
+
+/-- Framed tuple encoding of `RawAddInstr` (with unary register indices for list indexing). -/
+public enc_structure encRawAddInstr : RawAddInstr where
+  tag : encNat, reg1 : encUnary, reg2 : encUnary, reg3 : encUnary, imm : encNat
+
+/-- Encode a typed `Instr .additive r` into a `RawAddInstr`. -/
+@[expose] public def toRawInstr {r : ℕ} : Instr .additive r → RawAddInstr
+  | .op (.const d v) => ⟨0, d.val, 0, 0, v⟩
+  | .op (.copy d s) => ⟨1, d.val, s.val, 0, 0⟩
+  | .op (.alu f d args) =>
+    let i0 : Fin (Basis.additive.Arity f) := Fin.cast (additiveOp_arity f).symm 0
+    let i1 : Fin (Basis.additive.Arity f) := Fin.cast (additiveOp_arity f).symm 1
+    ⟨if f.val = .bin .add then 2 else 3, d.val, (args i0).val, (args i1).val, 0⟩
+  | .op (.load d a) => ⟨4, d.val, a.val, 0, 0⟩
+  | .op (.store a s) => ⟨5, a.val, s.val, 0, 0⟩
+  | .jump t => ⟨6, 0, 0, 0, t⟩
+  | .branch (.eq i j) t => ⟨7, i.val, j.val, 0, t⟩
+  | .branch (.lt i j) t => ⟨8, i.val, j.val, 0, t⟩
+  | .halt i => ⟨9, i.val, 0, 0, 0⟩
+  | .rand _ _ => ⟨10, 0, 0, 0, 0⟩
+
+/-- Look up an instruction in a raw program list at `pc`.
+Admissible inputs have `pc < prog.length`; when `prog.length ≤ pc`, returns the sentinel invalid
+instruction `⟨10, 0, 0, 0, 0⟩` (tag `10`). The typed verifier bridges `p[pc]?` to this lookup via
+`rawProgLookup_map`. -/
+@[expose] public def rawProgLookup (prog : List RawAddInstr) (pc : ℕ) : RawAddInstr :=
+  prog.getD pc ⟨10, 0, 0, 0, 0⟩
+
+/-- Looking up `pc` in `p.map toRawInstr` matches `p[pc]?`. -/
+public theorem rawProgLookup_map {r : ℕ} (p : Program .additive r) (pc : ℕ) :
+    rawProgLookup (p.map toRawInstr) pc =
+      match p[pc]? with | none => ⟨10, 0, 0, 0, 0⟩ | some ins => toRawInstr ins := by
+  rw [rawProgLookup, List.getD_eq_getElem?_getD, List.getElem?_map]
+  cases p[pc]? <;> rfl
+
+/-- Shared raw register-writing instruction check for tags `0`..`4` (`0`: `const`, `1`: `copy`,
+`2`: `add`, `3`: `sub`, `4`: `load`).
+
+Input contract:
+* Admissible opcode tags are `0`..`4`; tags `≥ 5` fall through to the `load` (`else`) branch, so
+  general callers should dispatch through `rawCheckInstr` (which guards `ins.tag < 5`).
+* Intended for bounded register indices `ins.reg1, ins.reg2, ins.reg3 < r` and exact-length
+  snapshots `prev.regs.length = cur.regs.length = r`.
+* Out-of-range behavior: `List.getD ... 0` returns `0` when an index is at least `regs.length`, and
+  `prev.regs.set ins.reg1 newVal` leaves `prev.regs` unchanged when `prev.regs.length ≤ ins.reg1`.
+* Typed verifier bridge: `checkInstr`, `checkInstr_const`, `checkInstr_copy`, `checkInstr_alu`,
+  `checkInstr_load`, and `rawCheckInstr_eq_checkInstrAt` supply bounded `Fin r` indices and
+  exact-length snapshots via `toRawInstr` and `toRawSnap`. -/
+@[expose] public def rawCheckWrite (w : ℕ) (ins : RawAddInstr) (prev cur : RawSnap) : Bool :=
+  let v2 := prev.regs.getD ins.reg2 0
+  let v3 := prev.regs.getD ins.reg3 0
+  let newVal :=
+    if ins.tag = 0 then ins.imm
+    else if ins.tag = 1 then v2
+    else if ins.tag = 2 then v2 + v3
+    else if ins.tag = 3 then v2 - v3
+    else cur.regs.getD ins.reg1 0
+  let fitsOk :=
+    if ins.tag = 0 then decide (Fits w ins.imm)
+    else if ins.tag = 1 then true
+    else if ins.tag = 2 then decide (Fits w (v2 + v3))
+    else if ins.tag = 3 then decide (Fits w (v2 - v3))
+    else decide (Fits w v2)
+  fitsOk && decide (cur.pc = prev.pc + 1) && decide (cur.regs = prev.regs.set ins.reg1 newVal)
+
+/-- Shared raw control and store instruction check for tags `5`..`8` (`5`: `store`, `6`: `jump`,
+`7`: `branch eq`, `8`: `branch lt`).
+
+Input contract:
+* Admissible opcode tags are `5`..`8`; all other tags (including `9` for `halt`, `10` for
+  `rand`/out-of-bounds, and tags `< 5` or `> 10`) return `false`.
+* Intended for bounded register indices `ins.reg1, ins.reg2 < r` and exact-length snapshots
+  `prev.regs.length = cur.regs.length = r`.
+* Out-of-range behavior: `List.getD ... 0` returns `0` when `ins.reg1` or `ins.reg2` is at least
+  `prev.regs.length`.
+* Typed verifier bridge: `checkInstr`, `checkInstr_store`, `checkInstr_jump`,
+  `checkInstr_branch_eq`, `checkInstr_branch_lt`, `checkInstr_halt`, `checkInstr_rand`, and
+  `rawCheckInstr_eq_checkInstrAt` supply bounded `Fin r` indices and exact-length snapshots via
+  `toRawInstr` and `toRawSnap`. -/
+@[expose] public def rawCheckCtrl (w : ℕ) (ins : RawAddInstr) (prev cur : RawSnap) : Bool :=
+  let v1 := prev.regs.getD ins.reg1 0
+  let v2 := prev.regs.getD ins.reg2 0
+  let stepOk :=
+    if ins.tag = 5 then decide (Fits w v1) && decide (cur.pc = prev.pc + 1)
+    else if ins.tag = 6 then decide (cur.pc = ins.imm)
+    else if ins.tag = 7 then decide (cur.pc = if v1 = v2 then ins.imm else prev.pc + 1)
+    else if ins.tag = 8 then decide (cur.pc = if v1 < v2 then ins.imm else prev.pc + 1)
+    else false
+  stepOk && decide (cur.regs = prev.regs)
+
+/-- Shared raw single-instruction transition check between `prev` and `cur`.
+
+Input contract:
+* Dispatches `ins.tag < 5` to `rawCheckWrite` (`0`..`4`: `const`, `copy`, `add`, `sub`, `load`) and
+  `5 ≤ ins.tag` to `rawCheckCtrl` (`5`..`8`: `store`, `jump`, `branch eq`, `branch lt`; tag `9`
+  `halt`, tag `10` `rand`/out-of-bounds, and any tag `> 10` return `false`).
+* Intended for bounded register indices `ins.reg1, ins.reg2, ins.reg3 < r` and exact-length
+  snapshots `prev.regs.length = cur.regs.length = r`.
+* Out-of-range behavior: out-of-range `List.getD ... 0` reads return `0`, and out-of-range
+  `List.set` leaves `prev.regs` unchanged.
+* Typed verifier bridge: `checkInstr` and `rawCheckInstr_eq_checkInstrAt` supply bounded `Fin r`
+  indices and exact-length snapshots via `toRawInstr` and `toRawSnap`. -/
+@[expose] public def rawCheckInstr (w : ℕ) (ins : RawAddInstr) (prev cur : RawSnap) : Bool :=
+  if ins.tag < 5 then rawCheckWrite w ins prev cur else rawCheckCtrl w ins prev cur
+
+/-- Shared raw memory-event extractor for `load` (tag `4`) and `store` (tag `5`).
+
+Input contract:
+* Admissible memory-access tags are `4` (`load`, read event) and `5` (`store`, write event); all
+  other tags return `[]`.
+* Intended for bounded register indices `ins.reg1, ins.reg2 < r` and exact-length snapshots
+  `prev.regs.length = cur.regs.length = r`.
+* Out-of-range behavior: out-of-range `List.getD ... 0` reads return `0`.
+* Typed verifier bridge: `stepMemEvents`, `stepMemEvents_load`, `stepMemEvents_store`, and
+  `rawStepMemEvents_eq` supply bounded `Fin r` indices and exact-length snapshots via `toRawInstr`
+  and `toRawSnap`. -/
+@[expose] public def rawStepMemEvents (time : ℕ) (ins : RawAddInstr) (prev cur : RawSnap) :
+    List MemEvent :=
+  if ins.tag = 4 then [⟨prev.regs.getD ins.reg2 0, time, false, cur.regs.getD ins.reg1 0⟩]
+  else if ins.tag = 5 then [⟨prev.regs.getD ins.reg1 0, time, true, prev.regs.getD ins.reg2 0⟩]
+  else []
+
+/-- Shared raw halt output-register extractor for tag `9` (`halt`).
+
+Input contract:
+* Returns `some (last.regs.getD ins.reg1 0)` when `ins.tag = 9`, and `none` for every other tag
+  (including `10` for `rand`/out-of-bounds).
+* Intended for a bounded register index `ins.reg1 < r` and exact-length snapshot
+  `last.regs.length = r`.
+* Out-of-range behavior: when `ins.tag = 9` and `last.regs.length ≤ ins.reg1`, `List.getD ... 0`
+  defaults to `0` so the result is `some 0`.
+* Typed verifier bridge: `haltOutputRegAt`, `haltOutputRegAt_eq`, and `rawHaltOutputReg_eq` supply
+  bounded `Fin r` indices and exact-length snapshots via `toRawInstr` and `toRawSnap`. -/
+@[expose] public def rawHaltOutputReg (ins : RawAddInstr) (last : RawSnap) : Option ℕ :=
+  if ins.tag = 9 then some (last.regs.getD ins.reg1 0) else none
+
+/-- Check local register-and-PC consistency of one instruction between `prev` and `cur`,
+delegating to the shared raw instruction checker `rawCheckInstr`. -/
 @[expose] public def checkInstr {r : ℕ} (w : ℕ) (ins : Instr .additive r)
     (prev cur : TraceSnap r) : Bool :=
-  match ins with
-  | .op (.const d v) =>
-    decide (Fits w v) && decide (cur.pc = prev.pc + 1) &&
-      decide (cur.regs = Function.update prev.regs d v)
-  | .op (.copy d s) =>
-    decide (cur.pc = prev.pc + 1) && decide (cur.regs = Function.update prev.regs d (prev.regs s))
-  | .op (.alu f d args) =>
-    let val := additiveOpEval f args prev.regs
-    decide (Fits w val) && decide (cur.pc = prev.pc + 1) &&
-      decide (cur.regs = Function.update prev.regs d val)
-  | .op (.load d a) =>
-    decide (Fits w (prev.regs a)) && decide (cur.pc = prev.pc + 1) &&
-      decide (cur.regs = Function.update prev.regs d (cur.regs d))
-  | .op (.store a _) =>
-    decide (Fits w (prev.regs a)) && decide (cur.pc = prev.pc + 1) && decide (cur.regs = prev.regs)
-  | .jump t => decide (cur.pc = t) && decide (cur.regs = prev.regs)
-  | .branch (.eq i j) t =>
-    decide (cur.pc = if prev.regs i = prev.regs j then t else prev.pc + 1) &&
-      decide (cur.regs = prev.regs)
-  | .branch (.lt i j) t =>
-    decide (cur.pc = if prev.regs i < prev.regs j then t else prev.pc + 1) &&
-      decide (cur.regs = prev.regs)
-  | .halt _ | .rand _ _ => false
+  rawCheckInstr w (toRawInstr ins) (toRawSnap prev) (toRawSnap cur)
 
-/-- Memory event emitted by a single `load` or `store` instruction at timestamp `time`. -/
+/-- Memory event emitted by a single `load` or `store` instruction at timestamp `time`,
+delegating to the shared raw extractor `rawStepMemEvents`. -/
 @[expose] public def stepMemEvents {r : ℕ} (time : ℕ) (ins : Instr .additive r)
     (prev cur : TraceSnap r) : List MemEvent :=
-  match ins with
-  | .op (.load d a) => [⟨prev.regs a, time, false, cur.regs d⟩]
-  | .op (.store a s) => [⟨prev.regs a, time, true, prev.regs s⟩]
-  | _ => []
+  rawStepMemEvents time (toRawInstr ins) (toRawSnap prev) (toRawSnap cur)
+
+/-- Typed equation for `checkInstr` on `const`. -/
+@[simp] public theorem checkInstr_const {r : ℕ} (w : ℕ) (d : Fin r) (v : ℕ)
+    (prev cur : TraceSnap r) :
+    checkInstr w (.op (.const d v)) prev cur =
+      (decide (Fits w v) && decide (cur.pc = prev.pc + 1) &&
+        decide (cur.regs = Function.update prev.regs d v)) := by
+  rw [Bool.eq_iff_iff]
+  dsimp only [checkInstr, rawCheckInstr, rawCheckWrite, toRawInstr, toRawSnap]
+  simp [List.set_ofFn]
+
+/-- Typed equation for `checkInstr` on `copy`. -/
+@[simp] public theorem checkInstr_copy {r : ℕ} (w : ℕ) (d s : Fin r)
+    (prev cur : TraceSnap r) :
+    checkInstr w (.op (.copy d s)) prev cur =
+      (decide (cur.pc = prev.pc + 1) &&
+        decide (cur.regs = Function.update prev.regs d (prev.regs s))) := by
+  rw [Bool.eq_iff_iff]
+  dsimp only [checkInstr, rawCheckInstr, rawCheckWrite, toRawInstr, toRawSnap]
+  simp [List.set_ofFn]
+
+/-- Typed equation for `checkInstr` on `alu`. -/
+@[simp] public theorem checkInstr_alu {r : ℕ} (w : ℕ) (f : Basis.additive.Op) (d : Fin r)
+    (args : Fin (Basis.additive.Arity f) → Fin r) (prev cur : TraceSnap r) :
+    checkInstr w (.op (.alu f d args)) prev cur =
+      (decide (Fits w (additiveOpEval f args prev.regs)) && decide (cur.pc = prev.pc + 1) &&
+        decide (cur.regs = Function.update prev.regs d (additiveOpEval f args prev.regs))) := by
+  rw [Bool.eq_iff_iff]
+  dsimp only [checkInstr, rawCheckInstr, rawCheckWrite, toRawInstr, toRawSnap, additiveOpEval]
+  by_cases hadd : f.val = .bin .add <;> simp [hadd, List.set_ofFn]
+
+/-- Typed equation for `checkInstr` on `load`. -/
+@[simp] public theorem checkInstr_load {r : ℕ} (w : ℕ) (d a : Fin r)
+    (prev cur : TraceSnap r) :
+    checkInstr w (.op (.load d a)) prev cur =
+      (decide (Fits w (prev.regs a)) && decide (cur.pc = prev.pc + 1) &&
+        decide (cur.regs = Function.update prev.regs d (cur.regs d))) := by
+  rw [Bool.eq_iff_iff]
+  dsimp only [checkInstr, rawCheckInstr, rawCheckWrite, toRawInstr, toRawSnap]
+  simp [List.set_ofFn]
+
+/-- Typed equation for `checkInstr` on `store`. -/
+@[simp] public theorem checkInstr_store {r : ℕ} (w : ℕ) (a s : Fin r)
+    (prev cur : TraceSnap r) :
+    checkInstr w (.op (.store a s)) prev cur =
+      (decide (Fits w (prev.regs a)) && decide (cur.pc = prev.pc + 1) &&
+        decide (cur.regs = prev.regs)) := by
+  rw [Bool.eq_iff_iff]
+  dsimp only [checkInstr, rawCheckInstr, rawCheckCtrl, toRawInstr, toRawSnap]
+  simp
+
+/-- Typed equation for `checkInstr` on `jump`. -/
+@[simp] public theorem checkInstr_jump {r : ℕ} (w t : ℕ) (prev cur : TraceSnap r) :
+    checkInstr w (.jump t) prev cur = (decide (cur.pc = t) && decide (cur.regs = prev.regs)) := by
+  rw [Bool.eq_iff_iff]
+  dsimp only [checkInstr, rawCheckInstr, rawCheckCtrl, toRawInstr, toRawSnap]
+  simp
+
+/-- Typed equation for `checkInstr` on `branch (.eq i j) t`. -/
+@[simp] public theorem checkInstr_branch_eq {r : ℕ} (w : ℕ) (i j : Fin r) (t : ℕ)
+    (prev cur : TraceSnap r) :
+    checkInstr w (.branch (.eq i j) t) prev cur =
+      (decide (cur.pc = if prev.regs i = prev.regs j then t else prev.pc + 1) &&
+        decide (cur.regs = prev.regs)) := by
+  rw [Bool.eq_iff_iff]
+  simp [checkInstr, rawCheckInstr, rawCheckCtrl, toRawInstr, toRawSnap]
+
+/-- Typed equation for `checkInstr` on `branch (.lt i j) t`. -/
+@[simp] public theorem checkInstr_branch_lt {r : ℕ} (w : ℕ) (i j : Fin r) (t : ℕ)
+    (prev cur : TraceSnap r) :
+    checkInstr w (.branch (.lt i j) t) prev cur =
+      (decide (cur.pc = if prev.regs i < prev.regs j then t else prev.pc + 1) &&
+        decide (cur.regs = prev.regs)) := by
+  rw [Bool.eq_iff_iff]
+  simp [checkInstr, rawCheckInstr, rawCheckCtrl, toRawInstr, toRawSnap]
+
+/-- Typed equation for `checkInstr` on `halt`. -/
+@[simp] public theorem checkInstr_halt {r : ℕ} (w : ℕ) (i : Fin r) (prev cur : TraceSnap r) :
+    checkInstr w (.halt i) prev cur = false := rfl
+
+/-- Typed equation for `checkInstr` on `rand`. -/
+@[simp] public theorem checkInstr_rand {r : ℕ} (w : ℕ) (d s : Fin r) (prev cur : TraceSnap r) :
+    checkInstr w (.rand d s) prev cur = false := rfl
+
+/-- Typed equation for `stepMemEvents` on `load`. -/
+@[simp] public theorem stepMemEvents_load {r : ℕ} (time : ℕ) (d a : Fin r)
+    (prev cur : TraceSnap r) :
+    stepMemEvents time (.op (.load d a)) prev cur = [⟨prev.regs a, time, false, cur.regs d⟩] := by
+  simp [stepMemEvents, rawStepMemEvents, toRawInstr, toRawSnap]
+
+/-- Typed equation for `stepMemEvents` on `store`. -/
+@[simp] public theorem stepMemEvents_store {r : ℕ} (time : ℕ) (a s : Fin r)
+    (prev cur : TraceSnap r) :
+    stepMemEvents time (.op (.store a s)) prev cur = [⟨prev.regs a, time, true, prev.regs s⟩] := by
+  simp [stepMemEvents, rawStepMemEvents, toRawInstr, toRawSnap]
+
+/-- Typed equation for `stepMemEvents` on `const`. -/
+@[simp] public theorem stepMemEvents_const {r : ℕ} (time : ℕ) (d : Fin r) (v : ℕ)
+    (prev cur : TraceSnap r) : stepMemEvents time (.op (.const d v)) prev cur = [] := rfl
+
+/-- Typed equation for `stepMemEvents` on `copy`. -/
+@[simp] public theorem stepMemEvents_copy {r : ℕ} (time : ℕ) (d s : Fin r)
+    (prev cur : TraceSnap r) : stepMemEvents time (.op (.copy d s)) prev cur = [] := rfl
+
+/-- Typed equation for `stepMemEvents` on `alu`. -/
+@[simp] public theorem stepMemEvents_alu {r : ℕ} (time : ℕ) (f : Basis.additive.Op) (d : Fin r)
+    (args : Fin (Basis.additive.Arity f) → Fin r) (prev cur : TraceSnap r) :
+    stepMemEvents time (.op (.alu f d args)) prev cur = [] := by
+  by_cases hadd : f.val = .bin .add <;> simp [stepMemEvents, rawStepMemEvents, toRawInstr, hadd]
+
+/-- Typed equation for `stepMemEvents` on `jump`. -/
+@[simp] public theorem stepMemEvents_jump {r : ℕ} (time t : ℕ) (prev cur : TraceSnap r) :
+    stepMemEvents time (.jump t) prev cur = [] := rfl
+
+/-- Typed equation for `stepMemEvents` on `branch`. -/
+@[simp] public theorem stepMemEvents_branch {r : ℕ} (time : ℕ) (c : Cond r) (t : ℕ)
+    (prev cur : TraceSnap r) : stepMemEvents time (.branch c t) prev cur = [] := by
+  cases c <;> rfl
+
+/-- Typed equation for `stepMemEvents` on `halt`. -/
+@[simp] public theorem stepMemEvents_halt {r : ℕ} (time : ℕ) (i : Fin r)
+    (prev cur : TraceSnap r) : stepMemEvents time (.halt i) prev cur = [] := rfl
+
+/-- Typed equation for `stepMemEvents` on `rand`. -/
+@[simp] public theorem stepMemEvents_rand {r : ℕ} (time : ℕ) (d s : Fin r)
+    (prev cur : TraceSnap r) : stepMemEvents time (.rand d s) prev cur = [] := rfl
 
 /-- Dispatch `f` on the instruction of `p` at index `pc - idx`, or return `dflt`. -/
 @[expose] public def dispatchInstrAt {r : ℕ} {β : Type} (pc : ℕ) (dflt : β)
@@ -319,22 +623,6 @@ private theorem dispatchInstrAt_eq {r : ℕ} {β : Type} (pc : ℕ) (dflt : β)
         simp [hle, this, hsub]
       · simp [hle, show ¬ (idx + 1 ≤ pc) by omega]
 
-private theorem dispatchInstrAt_polyTime {α β : Type} {encIn : α ↪ List Bool}
-    {encOut : β ↪ List Bool} {r : ℕ} {pc : α → ℕ}
-    (hpc : MultiTapeTM.ComputableInPolyTime pc encIn encNat) (dflt : β)
-    {f : Instr .additive r → α → β}
-    (hf : ∀ ins, MultiTapeTM.ComputableInPolyTime (f ins) encIn encOut) (idx : ℕ)
-    (p : List (Instr .additive r)) :
-    MultiTapeTM.ComputableInPolyTime
-      (fun a => dispatchInstrAt (pc a) dflt (fun ins => f ins a) idx p) encIn encOut := by
-  induction p generalizing idx with
-  | nil => exact MultiTapeTM.ComputableInPolyTime.const dflt
-  | cons ins rest ih =>
-    exact ((MultiTapeTM.ComputableInPolyTime.decide_eq' hpc
-      (MultiTapeTM.ComputableInPolyTime.const idx)).ite' (hf ins) (ih (idx + 1))).of_enc_eq
-      fun a => congrArg encOut
-        (by rw [dispatchInstrAt.eq_def]; by_cases h : pc a = idx <;> simp [h])
-
 /-- Dispatch `checkInstr` at `prev.pc`. -/
 public abbrev checkInstrAt {r : ℕ} (w : ℕ) (prev cur : TraceSnap r) (idx : ℕ)
     (p : List (Instr .additive r)) : Bool :=
@@ -345,11 +633,12 @@ public abbrev stepMemEventsAt {r : ℕ} (time : ℕ) (prev cur : TraceSnap r) (i
     (p : List (Instr .additive r)) : List MemEvent :=
   dispatchInstrAt prev.pc [] (fun ins => stepMemEvents time ins prev cur) idx p
 
-/-- Extract the halted output register value if `last.pc` points to a `.halt i` instruction. -/
+/-- Extract the halted output register value if `last.pc` points to a `.halt i` instruction,
+delegating to the shared raw extractor `rawHaltOutputReg`. -/
 public abbrev haltOutputRegAt {r : ℕ} (last : TraceSnap r) (idx : ℕ)
     (p : List (Instr .additive r)) : Option ℕ :=
   dispatchInstrAt last.pc none
-    (fun ins => match ins with | .halt i => some (last.regs i) | _ => none) idx p
+    (fun ins => rawHaltOutputReg (toRawInstr ins) (toRawSnap last)) idx p
 
 public theorem checkInstrAt_eq {r : ℕ} (w : ℕ) (prev cur : TraceSnap r) (idx : ℕ)
     (p : List (Instr .additive r)) : checkInstrAt w prev cur idx p =
@@ -371,106 +660,39 @@ public theorem haltOutputRegAt_eq {r : ℕ} (last : TraceSnap r) (idx : ℕ)
   split_ifs with h
   · cases p[last.pc - idx]? with
     | none => rfl
-    | some ins => cases ins <;> rfl
+    | some ins =>
+      rcases ins with (o | _ | c | i | _) <;> try rfl
+      · rcases o with (_ | _ | ⟨f, _, _⟩ | _ | _) <;> try rfl
+        by_cases hadd : f.val = .bin .add <;> simp [rawHaltOutputReg, toRawInstr, hadd]
+      · cases c <;> rfl
+      · simp [rawHaltOutputReg, toRawInstr, toRawSnap]
   · rfl
 
-private theorem checkInstr_polyTime {r : ℕ} (ins : Instr .additive r) : TMPoly
-      (fun q : ℕ × (TraceSnap r × TraceSnap r) => checkInstr q.1 ins q.2.1 q.2.2)
-      (encProd encNat (encProd (encTraceSnap r) (encTraceSnap r))) encBool := by
-  open MultiTapeTM.ComputableInPolyTime in
-  let encQ := encProd encNat (encProd (encTraceSnap r) (encTraceSnap r))
-  have hw := fst encNat (encProd (encTraceSnap r) (encTraceSnap r))
-  have hps := snd encNat (encProd (encTraceSnap r) (encTraceSnap r))
-  have hprev := (fst (encTraceSnap r) (encTraceSnap r)).comp hps
-  have hcur := (snd (encTraceSnap r) (encTraceSnap r)).comp hps
-  have hppc := encTraceSnap_pc_polyTime r hprev
-  have hpregs := encTraceSnap_regs_polyTime r hprev
-  have hcpc := encTraceSnap_pc_polyTime r hcur
-  have hcregs := encTraceSnap_regs_polyTime r hcur
-  have hpc_succ := decide_eq' hcpc (binary_add' hppc (const 1))
-  have hreg_eq := decide_eq' hcregs hpregs
-  have getP : ∀ i : Fin r, TMPoly (fun q => q.2.1.regs i) encQ encNat :=
-    fun i => (finFn_apply encNat i).comp hpregs
-  cases ins with
-  | op o =>
-    cases o with
-    | const d v =>
-      exact bool_and' (bool_and' (nat_fits_polyTime hw (const v)) hpc_succ)
-        (decide_eq' hcregs (finVec_update_polyTime hpregs (const v) d))
-    | copy d s =>
-      exact bool_and' hpc_succ (decide_eq' hcregs (finVec_update_polyTime hpregs (getP s) d))
-    | alu f d args =>
-      let i0 : Fin (Basis.additive.Arity f) := Fin.cast (additiveOp_arity f).symm 0
-      let i1 : Fin (Basis.additive.Arity f) := Fin.cast (additiveOp_arity f).symm 1
-      have hval : TMPoly (fun q => additiveOpEval f args q.2.1.regs) encQ encNat := by
-        unfold additiveOpEval
-        by_cases hadd : f.val = .bin .add
-        · simp only [hadd, ↓reduceIte]
-          exact binary_add' (getP (args i0)) (getP (args i1))
-        · simp only [hadd, ↓reduceIte]
-          exact binary_sub' (getP (args i0)) (getP (args i1))
-      exact bool_and' (bool_and' (nat_fits_polyTime hw hval) hpc_succ)
-        (decide_eq' hcregs (finVec_update_polyTime hpregs hval d))
-    | load d a =>
-      exact bool_and' (bool_and' (nat_fits_polyTime hw (getP a)) hpc_succ)
-        (decide_eq' hcregs
-          (finVec_update_polyTime hpregs ((finFn_apply encNat d).comp hcregs) d))
-    | store a _ => exact bool_and' (bool_and' (nat_fits_polyTime hw (getP a)) hpc_succ) hreg_eq
-  | jump t => exact bool_and' (decide_eq' hcpc (const t)) hreg_eq
-  | branch c t =>
-    cases c with
-    | eq i j =>
-      exact bool_and' (decide_eq' hcpc (((decide_eq' (getP i) (getP j)).ite' (const t)
-        (binary_add' hppc (const 1))).of_enc_eq fun _ => congrArg encNat (by simp))) hreg_eq
-    | lt i j =>
-      exact bool_and' (decide_eq' hcpc (((binary_lt' (getP i) (getP j)).ite' (const t)
-        (binary_add' hppc (const 1))).of_enc_eq fun _ => congrArg encNat (by simp))) hreg_eq
-  | halt _ | rand _ _ => exact const false
+/-- Raw instruction check at `prev.pc` agrees with `checkInstrAt`. -/
+public theorem rawCheckInstr_eq_checkInstrAt {r : ℕ} (p : Program .additive r)
+    (w : ℕ) (prev cur : TraceSnap r) :
+    rawCheckInstr w (rawProgLookup (p.map toRawInstr) prev.pc)
+      (toRawSnap prev) (toRawSnap cur) = checkInstrAt w prev cur 0 p := by
+  rw [checkInstrAt_eq, rawProgLookup_map]
+  simp only [Nat.zero_le, ↓reduceIte, Nat.sub_zero]
+  cases p[prev.pc]? <;> rfl
 
-public theorem checkInstrAt_polyTime {r : ℕ} (idx : ℕ) (p : List (Instr .additive r)) :
-    MultiTapeTM.ComputableInPolyTime
-      (fun q : ℕ × (TraceSnap r × TraceSnap r) => checkInstrAt q.1 q.2.1 q.2.2 idx p)
-      (encProd encNat (encProd (encTraceSnap r) (encTraceSnap r))) encBool :=
-  dispatchInstrAt_polyTime (encTraceSnap_pc_polyTime r (by fun_prop)) false checkInstr_polyTime
-    idx p
+/-- Raw memory-event extraction at `prev.pc` agrees with `stepMemEventsAt`. -/
+public theorem rawStepMemEvents_eq {r : ℕ} (p : Program .additive r)
+    (time : ℕ) (prev cur : TraceSnap r) :
+    rawStepMemEvents time (rawProgLookup (p.map toRawInstr) prev.pc)
+      (toRawSnap prev) (toRawSnap cur) = stepMemEventsAt time prev cur 0 p := by
+  rw [stepMemEventsAt_eq, rawProgLookup_map]
+  simp only [Nat.zero_le, ↓reduceIte, Nat.sub_zero]
+  cases p[prev.pc]? <;> rfl
 
-private theorem stepMemEvents_polyTime {r : ℕ} (ins : Instr .additive r) : TMPoly
-      (fun q : ℕ × (TraceSnap r × TraceSnap r) => stepMemEvents q.1 ins q.2.1 q.2.2)
-      (encProd encNat (encProd (encTraceSnap r) (encTraceSnap r))) (encList encMemEvent) := by
-  open MultiTapeTM.ComputableInPolyTime in
-  have ht := fst encNat (encProd (encTraceSnap r) (encTraceSnap r))
-  have hpregs := encTraceSnap_regs_polyTime r ((fst (encTraceSnap r) (encTraceSnap r)).comp
-    (snd encNat (encProd (encTraceSnap r) (encTraceSnap r))))
-  have hcregs := encTraceSnap_regs_polyTime r ((snd (encTraceSnap r) (encTraceSnap r)).comp
-    (snd encNat (encProd (encTraceSnap r) (encTraceSnap r))))
-  cases ins with
-  | op o =>
-    cases o with
-    | load d a => exact (encMemEvent_mk_polyTime ((finFn_apply encNat a).comp hpregs) ht
-        (const false) ((finFn_apply encNat d).comp hcregs)).cons' (const [])
-    | store a s => exact (encMemEvent_mk_polyTime ((finFn_apply encNat a).comp hpregs) ht
-        (const true) ((finFn_apply encNat s).comp hpregs)).cons' (const [])
-    | _ => exact const []
-  | _ => exact const []
-
-public theorem stepMemEventsAt_polyTime {r : ℕ} (idx : ℕ) (p : List (Instr .additive r)) :
-    MultiTapeTM.ComputableInPolyTime
-      (fun q : ℕ × (TraceSnap r × TraceSnap r) => stepMemEventsAt q.1 q.2.1 q.2.2 idx p)
-      (encProd encNat (encProd (encTraceSnap r) (encTraceSnap r))) (encList encMemEvent) :=
-  dispatchInstrAt_polyTime (encTraceSnap_pc_polyTime r (by fun_prop)) [] stepMemEvents_polyTime
-    idx p
-
-public theorem haltOutputRegAt_polyTime {r : ℕ} (idx : ℕ) (p : List (Instr .additive r)) :
-    MultiTapeTM.ComputableInPolyTime (fun s : TraceSnap r => haltOutputRegAt s idx p)
-      (encTraceSnap r) (encOption encNat) :=
-  dispatchInstrAt_polyTime (encTraceSnap_pc_polyTime r MultiTapeTM.ComputableInPolyTime.id') none
-    (fun ins => by
-      cases ins with
-      | halt i =>
-        open MultiTapeTM.ComputableInPolyTime in
-        exact ((optionSome encNat).comp ((finFn_apply encNat i).comp
-          (encTraceSnap_regs_polyTime r id'))).of_enc_eq fun _ => rfl
-      | _ => exact MultiTapeTM.ComputableInPolyTime.const none) idx p
+/-- Raw halt-register extraction at `last.pc` agrees with `haltOutputRegAt`. -/
+public theorem rawHaltOutputReg_eq {r : ℕ} (p : Program .additive r) (last : TraceSnap r) :
+    rawHaltOutputReg (rawProgLookup (p.map toRawInstr) last.pc) (toRawSnap last) =
+      haltOutputRegAt last 0 p := by
+  rw [haltOutputRegAt, dispatchInstrAt_eq, rawProgLookup_map]
+  simp only [Nat.zero_le, ↓reduceIte, Nat.sub_zero]
+  cases p[last.pc]? <;> rfl
 
 /-- All-zero snapshot `⟨0, fun _ => 0⟩`. -/
 @[expose] public def zeroSnap (r : ℕ) : TraceSnap r := ⟨0, fun _ => 0⟩
@@ -489,11 +711,6 @@ public structure StepCheckState (r : ℕ) where
   stepIdx : ℕ
   /-- Most recently consumed trace snapshot. -/
   prev : TraceSnap r
-
-/-- Framed tuple encoding of `StepCheckState r`. -/
-public enc_structure encStepCheckState (r : ℕ) : StepCheckState r where
-  w : encNat, stepBound : encNat, ok : encBool, started : encBool, stepIdx : encNat,
-  prev : (encTraceSnap r)
 
 /-- Single-snapshot transition of the trace checker fold. -/
 @[expose] public def stepCheckStep {r : ℕ} (p : Program .additive r)

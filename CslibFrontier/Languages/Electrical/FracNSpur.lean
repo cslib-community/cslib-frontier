@@ -9,7 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Algebra.Order.Round
+public import CslibFrontier.Foundations.Data.Rat.LimitDenominator
 public import Mathlib.Data.Rat.Floor
+import CslibFrontier.Foundations.Data.Rat.Basic
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -56,6 +58,9 @@ outside it.
 
 ## Main definitions
 
+* `Cslib.Electrical.closestSetting`: the frequency `r (N + F / M')` closest to a request among
+  those with modulus `M'` at most a bound, by best rational approximation
+  (`Cslib.ForMathlib.Rat.limitDenominator`).
 * `Cslib.Electrical.distEnclosure`: integer bounds on `Cslib.distMul x r` for `x` in an integer
   interval.
 * `Cslib.Electrical.FracNPlan`: divider bands, two references, the toggle threshold, the domain
@@ -68,6 +73,12 @@ outside it.
 
 ## Main results
 
+* `Cslib.Electrical.abs_closestSetting_sub_le`, `Cslib.Electrical.abs_closestSetting_sub_le_div`:
+  the closest setting is at least as close to the request as every setting with modulus at most
+  `M`, and is within `r / (2 M)` of it.
+* `Cslib.Electrical.distMul_closestSetting_eq_zero_iff`: it is an integer multiple of `r` exactly
+  when the request is within `r / (2 M)` of one.
+* `Cslib.Electrical.FracNPlan.isRealization_closestSetting`: a valid plan admits it.
 * `Cslib.Electrical.FracNPlan.spurFree_of_checkCells`: every frequency of a `good` cell is
   spur-free.
 * `Cslib.Electrical.FracNPlan.spurForced_of_checkCells`: every frequency of a `bad` cell has a
@@ -79,6 +90,73 @@ outside it.
 public section
 
 namespace Cslib.Electrical
+
+/-! ### The closest fractional setting -/
+
+open ForMathlib.Rat (limitDenominator isBestApprox_limitDenominator
+  limitDenominator_den_eq_one_iff)
+
+/-- The closest frequency to `y` among the settings `r (N + F / M')` with `0 < M' ≤ M`: the integer
+part is `N = ⌊y / r⌋`, and `F / M'` is the best approximation of the fractional part of `y / r`
+(`Cslib.ForMathlib.Rat.limitDenominator`). The best approximation may be `1`, which carries into
+the integer part. For `M = 0` there is no setting, and the value is `y` itself when `r ≠ 0`. -/
+@[expose] def closestSetting (y r : ℚ) (M : ℕ) : ℚ :=
+  r * (⌊y / r⌋ + limitDenominator (Int.fract (y / r)) M)
+
+private lemma abs_mul_floor_add_sub {y r : ℚ} (hr : 0 < r) (t : ℚ) :
+    |r * (⌊y / r⌋ + t) - y| = r * |Int.fract (y / r) - t| := by
+  rw [abs_sub_comm, ← abs_of_pos hr, ← abs_mul, abs_of_pos hr, Int.fract]
+  congr 1
+  field_simp
+  ring
+
+/-- `closestSetting y r M` is at least as close to `y` as every setting `r (N + F / M')` with
+`0 < M' ≤ M`. -/
+theorem abs_closestSetting_sub_le {y r : ℚ} {M M' : ℕ} (hr : 0 < r) (N F : ℤ) (hM' : 0 < M')
+    (hle : M' ≤ M) : |closestSetting y r M - y| ≤ |r * (N + F / M') - y| := by
+  have hden : (((F + (N - ⌊y / r⌋) * M' : ℤ) : ℚ) / M').den ≤ M := by
+    refine le_trans ?_ hle
+    simpa only [Int.cast_natCast, Int.natAbs_natCast] using
+      Rat.den_intCast_div_le (F + (N - ⌊y / r⌋) * M') (n := M')
+        (Int.natCast_ne_zero.2 hM'.ne')
+  have h := (isBestApprox_limitDenominator (Int.fract (y / r)) (hM'.trans_le hle)).2 _ hden
+  have hM'q : (M' : ℚ) ≠ 0 := Nat.cast_ne_zero.2 hM'.ne'
+  have hsplit : (N + F / M' : ℚ) = ⌊y / r⌋ + ((F + (N - ⌊y / r⌋) * M' : ℤ) : ℚ) / M' := by
+    push_cast
+    field_simp
+    ring
+  rw [closestSetting, hsplit, abs_mul_floor_add_sub hr, abs_mul_floor_add_sub hr]
+  exact mul_le_mul_of_nonneg_left h hr.le
+
+/-- The closest setting with modulus at most `M` is within `r / (2 M)` of the request. -/
+theorem abs_closestSetting_sub_le_div {y r : ℚ} {M : ℕ} (hr : 0 < r) (hM : 0 < M) :
+    |closestSetting y r M - y| ≤ r / (2 * M) := by
+  rw [closestSetting, abs_mul_floor_add_sub hr, div_eq_mul_one_div r]
+  exact mul_le_mul_of_nonneg_left
+    (isBestApprox_limitDenominator _ hM).abs_sub_le_one_div_two_mul hr.le
+
+/-- **Integer settings.** The closest setting is an integer multiple of `r`, so that it has no
+integer-boundary spur, exactly when the request is within `r / (2 M)` of a multiple of `r`. At
+equality the integer multiple ties with a setting of modulus `M`, and the tie rule of
+`limitDenominator` picks the integer multiple. -/
+theorem distMul_closestSetting_eq_zero_iff {y r : ℚ} {M : ℕ} (hr : 0 < r) (hM : 0 < M) :
+    distMul (closestSetting y r M) r = 0 ↔ distMul y r ≤ r / (2 * M) := by
+  have hy : distMul y r = r * |Int.fract (y / r) - round (Int.fract (y / r))| := by
+    have hround : round (y / r) = ⌊y / r⌋ + round (Int.fract (y / r)) := by
+      conv_lhs => rw [← Int.floor_add_fract (y / r), round_intCast_add]
+    rw [distMul, hround, Int.cast_add, abs_sub_comm, abs_mul_floor_add_sub hr]
+  rw [hy, div_eq_mul_one_div r (2 * (M : ℚ)), mul_le_mul_iff_right₀ hr,
+    ← limitDenominator_den_eq_one_iff hM]
+  set q := limitDenominator (Int.fract (y / r)) M
+  have hx : closestSetting y r M / r = ⌊y / r⌋ + q := by
+    rw [closestSetting, mul_div_cancel_left₀ _ hr.ne']
+  rw [distMul, abs_eq_zero, sub_eq_zero, mul_comm r, ← div_eq_iff hr.ne', hx]
+  constructor
+  · intro h
+    have : q = ((round ((⌊y / r⌋ : ℚ) + q) - ⌊y / r⌋ : ℤ) : ℚ) := by push_cast; linarith
+    rw [this, Rat.den_intCast]
+  · intro h
+    rw [← Rat.intCast_num_of_den_eq_one h, ← Int.cast_add, round_intCast]
 
 /-! ### Integer enclosure of the distance to the nearest multiple -/
 
@@ -509,35 +587,31 @@ private lemma offset_enc (hF : ValidFacts p) {f x : ℚ} {lo hi : ℤ} {D : ℕ}
   have hm := mem_widened hf hx
   exact distEnclosure_spec (hF.ref_pos s) (hF.two_dvd s) hm.1 hm.2
 
-/-- A valid plan has an admissible realization of every request with every reference: the
-closest fraction with modulus `maxDen`. -/
-theorem exists_isRealization (hv : p.valid = true) (f : ℚ) (D : ℕ) (s : Bool) :
-    ∃ x, p.IsRealization f D (p.ref s) x := by
+/-- A valid plan admits the closest setting with modulus at most `maxDen` for every request and
+every reference. -/
+theorem isRealization_closestSetting (hv : p.valid = true) (f : ℚ) (D : ℕ) (s : Bool) :
+    p.IsRealization f D (p.ref s) (closestSetting (D * f) (p.ref s) p.maxDen) := by
   have hF := validFacts hv
   have hr : (0 : ℚ) < p.ref s := by exact_mod_cast hF.ref_pos s
-  have hM' : (0 : ℚ) < p.maxDen := by exact_mod_cast hF.maxDen_pos
-  set z := D * f * p.maxDen / p.ref s
-  refine ⟨p.ref s * (0 + round z / p.maxDen),
-    ⟨0, round z, p.maxDen, hF.maxDen_pos, le_rfl, by simp⟩, ?_⟩
-  have hz : p.ref s * (0 + round z / p.maxDen) - D * f =
-      p.ref s / p.maxDen * (round z - z) := by
-    simp only [z]
-    field_simp [hr.ne']
-    ring
-  rw [hz, abs_mul, abs_of_pos (div_pos hr hM'), abs_sub_comm]
-  refine (mul_le_mul_of_nonneg_left (abs_sub_round z) (div_pos hr hM').le).trans ?_
-  rw [div_mul_div_comm, div_le_iff₀ (by positivity)]
-  linarith [hF.ref_le s]
+  have hM : (0 : ℚ) < p.maxDen := by exact_mod_cast hF.maxDen_pos
+  set q := limitDenominator (Int.fract (D * f / p.ref s)) p.maxDen with hq
+  refine ⟨⟨⌊D * f / p.ref s⌋, q.num, q.den, q.den_pos,
+    (isBestApprox_limitDenominator _ hF.maxDen_pos).1, ?_⟩,
+    (abs_closestSetting_sub_le_div hr hF.maxDen_pos).trans ?_⟩
+  · rw [Rat.num_div_den, hq, closestSetting]
+  · rw [div_le_iff₀ (by positivity)]
+    linarith [hF.ref_le s]
 
 /-- A valid plan has an admissible run on every request that has a divider. -/
 theorem exists_outcome (hv : p.valid = true) {f : ℚ} {D : ℕ} (hD : p.HasDivider f D)
     (s : Bool) : ∃ δ, p.Outcome s f δ := by
-  obtain ⟨x₀, hx₀⟩ := exists_isRealization hv f D s
-  obtain ⟨x₁, hx₁⟩ := exists_isRealization hv f D (!s)
+  have hx₀ := isRealization_closestSetting hv f D s
+  have hx₁ := isRealization_closestSetting hv f D (!s)
+  set x₀ := closestSetting (D * f) (p.ref s) p.maxDen
   have hy : |x₀ / p.obsDiv D - x₀ / p.obsDiv D| ≤ p.obsErr := by
     simpa using (validFacts hv).obsErr_nonneg
   by_cases hfl : p.Flags (p.ref s) (x₀ / p.obsDiv D)
-  · exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inr ⟨hfl, x₁, hx₁, rfl⟩⟩
+  · exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inr ⟨hfl, _, hx₁, rfl⟩⟩
   · exact ⟨_, D, hD, x₀, _, hx₀, hy, Or.inl ⟨hfl, rfl⟩⟩
 
 private lemma hasDivider_of_bandsCover {lo hi : ℤ} (h : p.bandsCover lo hi = true)

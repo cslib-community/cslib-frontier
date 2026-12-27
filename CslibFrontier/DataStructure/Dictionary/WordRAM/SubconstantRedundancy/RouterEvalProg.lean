@@ -35,7 +35,8 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
    dispatches between `evalDoubleTabGenProg` and `evalTrinomialGenProg` over the 18-word
    `RouterEvalParams` bundle for generic `doubleTabHash` / `trinomialPolyHash` evaluation, and
    evaluates `(xL, xR) ↦ (xL ^^^ trinomialPolyHash ..., xR)`, certified with `Memory.FramedTriple`
-   and parameter-free `Realizes .exact`. Section 3 bridges `TreeSchedule.routerRound` and
+   and parameter-free `RealizesBounded .exact`. Section 3 bridges
+   `TreeSchedule.routerRound` and
    `FeistelPerm.idCompressorRound`; full coordinate-step compilation
    (`FeistelPerm.idCompressorPerm`) follows downstream.
 
@@ -74,10 +75,12 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
   `RouterRoundValid.eval_eq_of_modifies`, `RouterRoundValid.scratch_disjoint_stream`,
   `RouterRoundValid.scratch_disjoint_clmul`: validity transport, seed/evaluator invariance, and
   footprint disjointness across both regimes.
-* `routerRoundGenProg_framedTriple`, `realizes_routerRoundGen`: framed correctness-and-cost and
-  parameter-free `Realizes .exact` certificates across double-tabulation and trinomial regimes.
-* `idCompressorGenProg_framedTriple`, `realizes_idCompressorGen`: framed correctness-and-cost
-  and parameter-free `Realizes .exact` certificates for `idCompressorGenProg`.
+* `routerRoundGenProg_framedTriple`, `realizesBounded_routerRoundGen`:
+  framed correctness-and-cost and parameter-free `RealizesBounded .exact`
+  certificates across double-tabulation and trinomial regimes.
+* `idCompressorGenProg_framedTriple`, `realizesBounded_idCompressorGen`:
+  framed correctness-and-cost and parameter-free `RealizesBounded .exact`
+  certificates for `idCompressorGenProg`.
 * `routerThenId_framedTriple`, `idThenRouter_framedTriple`: sequential two-call composition across
   disjoint seed-stream and lookup-table footprints.
 * `TrinomialLevelAgree.half_eq`, `TrinomialLevelLayout.half_eq`, `idLevelLayout_fit_deg`,
@@ -544,13 +547,14 @@ theorem routerRoundGenProg_framedTriple {w totalBits t_step U : ℕ} {rp : Route
   · exact evalTrinomialGenProg_framedTriple (hr.tri_vp h1) hwf₀ (hr.tri_tab h1)
       (hz_fit h1) (hz_deg h1) (hr.tri_fit_deg h1) (z := z)
 
-/-- Parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for `routerRoundGenProg`. -/
-theorem realizes_routerRoundGen :
-    Realizes .exact routerRoundGenProg
+/-- Parameter-free (`¬ReadsWidth`) frontier-bounded `RealizesBounded .exact` certificate for
+`routerRoundGenProg`. -/
+theorem realizesBounded_routerRoundGen :
+    RealizesBounded .exact routerRoundGenProg
       (WordEncoding.encode (α := RouterEvalParams × ℕ))
       (WordEncoding.encode (α := ℕ))
       RouterRoundPre (fun _ _ => 0) := by
-  realize [realizes_evalDoubleTabGen, realizes_evalTrinomialGen]
+  realize [realizesBounded_evalDoubleTabGen, realizesBounded_evalTrinomialGen]
   · rcases d with ⟨rp, zVal⟩
     dsimp only [RouterRoundPre] at h
     split_ifs at h
@@ -586,13 +590,14 @@ theorem idCompressorGenProg_framedTriple {w totalBits t_step U xL : ℕ} {tp : T
   exact ((evalTrinomialGenProg_framedTriple hvp hwf₀ htab₀ hz_fit hz_deg hfit_deg (z := z)).mono
     le_rfl fun _ _ ⟨hf, hfr, hwf⟩ => ⟨hf ▸ rfl, hfr, hwf⟩).map _
 
-/-- Parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for `idCompressorGenProg`. -/
-theorem realizes_idCompressorGen :
-    Realizes .exact idCompressorGenProg
+/-- Parameter-free (`¬ReadsWidth`) frontier-bounded `RealizesBounded .exact` certificate for
+`idCompressorGenProg`. -/
+theorem realizesBounded_idCompressorGen :
+    RealizesBounded .exact idCompressorGenProg
       (WordEncoding.encode (α := TrinomialEvalParams × (ℕ × ℕ)))
       (WordEncoding.encode (α := ℕ × ℕ))
       IdCompressorPre (fun _ _ => 0) := by
-  realize [realizes_evalTrinomialGen]
+  realize [realizesBounded_evalTrinomialGen]
   · exact h
   · rcases d with ⟨tp, xL, xR⟩
     obtain ⟨totalBits, t_step, hvp, htab, hxR, hxR_deg, hfit_deg⟩ := h

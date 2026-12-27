@@ -1,8 +1,9 @@
 # Probability Guide (`CslibFrontier/Probability/`)
 
-Supplement to [AGENTS.md](../../AGENTS.md), [policy/taste.md](../../policy/taste.md), and
+Supplement to [AGENTS.md](../../AGENTS.md), [policy/taste.md](../../policy/taste.md),
 [probabilistic-workflows.md](../../manual/workflows/probabilistic-workflows.md) (`pmf_swap`,
-`supp_cases`, game hops, randomized-routine certification).
+`supp_cases`, game hops, randomized-routine certification), and
+[specs-junk-and-parsers.md](../../review/rubrics/traps/specs-junk-and-parsers.md).
 
 ## Canonical Spine
 

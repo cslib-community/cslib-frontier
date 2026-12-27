@@ -30,7 +30,7 @@ clearing newly matched balls and bins out of the active-item bitmask `act` towar
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizes_commitRoundLoop`,
+* `Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.realizesBounded_commitRoundLoop`,
   `commitRoundLoopProg_ft`, `frontier_commitRoundStep`, `clientResult_commitRoundStep`,
   `clientState_commitRoundStep_wf_elem`.
 
@@ -69,10 +69,10 @@ def commitRoundStepProg : (MinimapBaseSubEnv × ℕ) × ℕ → Memory.Prog ℕ
   | ((env, subIdx), r), s =>
     ∃ X, env.mm.w = w ∧ env.Valid X s.frontier ∧ subIdx < env.chooseUn ∧ r < env.mm.nLeaf
 
-private theorem realizes_commitRoundStep :
-    Realizes .exact commitRoundStepProg WordEncoding.encode WordEncoding.encode
+private theorem realizesBounded_commitRoundStep :
+    RealizesBounded .exact commitRoundStepProg WordEncoding.encode WordEncoding.encode
       CommitRoundStepPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_writeBitsAtGen]
   all_goals
     clear hwords
     rcases d with ⟨⟨env, subIdx⟩, r⟩
@@ -111,12 +111,12 @@ private theorem realizes_commitRoundStep :
 @[expose] def commitRoundLoopProg : ((MinimapBaseSubEnv × ℕ) × ℕ) × ℕ → Memory.Prog ℕ
   | ((es, r₀), fuel) => iterate commitRoundStepProg es fuel r₀
 
-/-- Uniform `Realizes .exact` certificate for `commitRoundLoopProg`. -/
-theorem realizes_commitRoundLoop :
-    Realizes .exact commitRoundLoopProg WordEncoding.encode WordEncoding.encode
+/-- Uniform frontier-bounded `RealizesBounded .exact` certificate for `commitRoundLoopProg`. -/
+theorem realizesBounded_commitRoundLoop :
+    RealizesBounded .exact commitRoundLoopProg WordEncoding.encode WordEncoding.encode
       (fun w ((es, r₀), fuel) s =>
         iterationSafe commitRoundStepProg CommitRoundStepPre w es fuel r₀ s) (fun _ _ => 0) :=
-  Realizes.iterate₀ WordEncoding.encode WordEncoding.encode realizes_commitRoundStep
+  RealizesBounded.iterate₀ WordEncoding.encode WordEncoding.encode realizesBounded_commitRoundStep
     fun ⟨⟨_, _⟩, _⟩ _ => by
       prog_cost [commitRoundStepProg, memoryCost_readBitsAtGenProg]
 

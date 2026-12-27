@@ -209,6 +209,13 @@ def DNF.clean (φ : DNF V) : DNF V :=
 theorem DNF.length_clean_le (φ : DNF V) : (DNF.clean φ).length ≤ φ.length :=
   (List.length_map _).trans_le (List.length_filter_le _ _)
 
+/-- Cleaning preserves a uniform bound on term lengths. -/
+theorem DNF.length_le_of_mem_clean {φ : DNF V} {k : ℕ} (h : ∀ t ∈ φ, t.length ≤ k) :
+    ∀ t ∈ φ.clean, t.length ≤ k := by
+  intro t ht
+  obtain ⟨s, hs, rfl⟩ := List.mem_map.mp ht
+  exact (List.dedup_sublist s).length_le.trans (h s (List.mem_filter.mp hs).1)
+
 /-- Cleaning a DNF formula preserves its value on every assignment. -/
 @[simp] theorem DNF.eval_clean (σ : V → Bool) (φ : DNF V) :
     (DNF.clean φ).eval σ = φ.eval σ := by
