@@ -11,11 +11,10 @@ public import CslibFrontier.Algorithms.ShortestPaths.NegativeTriangle
 public import CslibFrontier.Algorithms.TemporalNetworks.Dispatchability
 public import Mathlib.Algebra.Order.AddGroupWithTop
 public import Mathlib.Algebra.Order.Group.Int
-public import Mathlib.Basic.Finite.Sum
 public import Mathlib.Data.Set.Card
-import CslibFrontier.Algorithms.ShortestPaths.DistancePotential
+import CslibFrontier.Algorithms.ShortestPaths.Closure
 import CslibFrontier.Algorithms.TemporalNetworks.SmallestNetwork
-import Mathlib.Algebra.Order.Group.Abs
+import Mathlib.Basic.Finite.Sum
 
 /-!
 # Negative triangles from smallest temporal networks
@@ -36,9 +35,10 @@ to `j`. The weights of `A` and `B` are shifted by a constant `S`, and a weight `
 `2 * S - 1 - c`. So `i`, `j` and `k` form a negative triangle if and only if the constraint from `i`
 to `j` follows from the other two (`isNegTriangle_iff`).
 
-For a large `S` all constraints are positive. They only lead from one part to a later one, so no
-two time-points are at a fixed distance, and the smallest network is unique. If the graph has an arc
-from `i` to `j`, the smallest network leaves it out exactly if the pair is on a negative triangle
+The constraints only lead from one part to a later one, so no two time-points are at a fixed
+distance, and the smallest network is unique. If `S` is large enough that the constraints from `k`
+to `j` are nonnegative, that network is also dispatchable. If the graph has an arc from `i` to `j`,
+the smallest network leaves it out exactly if the pair is on a negative triangle
 (`ne_top_iff_of_ncard_le`).
 
 ## Scope
@@ -46,9 +46,9 @@ from `i` to `j`, the smallest network leaves it out exactly if the pair is on a 
 * The given network is dispatchable (`isDispatchable_triangleNetwork`) and has no uncertain
   durations. So the reduction also applies to networks that are known to be dispatchable, and it
   does so whether or not the result has to be dispatchable.
-* This is the correctness of the reduction. The network has `|I| + |K| + |J|` time-points, and its
-  entries are at most `3 * S`, but nothing is proved here about the running time of a program that
-  writes it down. The statement about all-pairs shortest paths is not formalized here either.
+* This is the correctness of the reduction. The network has `|I| + |K| + |J|` time-points, but
+  nothing is proved here about the running time of a program that writes it down. The statement
+  about all-pairs shortest paths is not formalized here either.
   `CslibFrontier.Algorithms.Lean.Query.ShortestPaths.SubcubicEquivalences` has reductions of the
   source that count queries.
 * The cubic bound is of interest for dense networks. For networks with few constraints, faster
@@ -85,7 +85,7 @@ open ShortestPaths MinTropical
 variable {I J K : Type*}
 
 /-- The network of a weighted tripartite graph. The time-points are its vertices, and `S` shifts the
-weights to make all entries positive. -/
+weights. -/
 @[expose] def triangleNetwork (S : ℤ) (A : Matrix I K (MinTropical (WithTop ℤ)))
     (B : Matrix K J (MinTropical (WithTop ℤ))) (C : Matrix I J (MinTropical (WithTop ℤ))) :
     I ⊕ K ⊕ J → I ⊕ K ⊕ J → WithTop ℤ
@@ -95,23 +95,7 @@ weights to make all entries positive. -/
   | _, _ => ⊤
 
 variable {A : Matrix I K (MinTropical (WithTop ℤ))} {B : Matrix K J (MinTropical (WithTop ℤ))}
-  {C : Matrix I J (MinTropical (WithTop ℤ))} {S : ℤ} {M : ℕ}
-
-/-- For a large `S` all entries are positive. -/
-theorem triangleNetwork_pos (hA : FiniteEntriesBounded A M) (hB : FiniteEntriesBounded B M)
-    (hC : FiniteEntriesBounded C M) (hS : M < S) (x y : I ⊕ K ⊕ J) :
-    0 < triangleNetwork S A B C x y := by
-  have pos {a : WithTop ℤ} (h : ∀ x : ℤ, a = x → |x| ≤ M) : 0 < a + S := by
-    cases a with
-    | top => simp
-    | coe a => have := abs_le.mp (h a rfl); norm_cast; omega
-  rcases x with i | k | j <;> rcases y with i' | k' | j' <;> simp only [triangleNetwork] <;>
-    try exact WithTop.coe_lt_top _
-  · exact pos (hA i k')
-  · cases h : untrop (C i j') with
-    | top => simp
-    | coe c => have := abs_le.mp (hC i j' c h); rw [WithTop.map_coe]; norm_cast; omega
-  · exact pos (hB k j')
+  {C : Matrix I J (MinTropical (WithTop ℤ))} {S : ℤ}
 
 /-- The way through `k` is no longer than the entry from `i` to `j` if and only if the three form a
 negative triangle. -/
@@ -143,14 +127,35 @@ private theorem rank_lt {x y : I ⊕ K ⊕ J} (h : triangleNetwork S A B C x y �
     rank x < rank y := by
   rcases x with i | k | j <;> rcases y with i' | k' | j' <;> simp_all [triangleNetwork, rank]
 
-section Distances
-
-variable {d : I ⊕ K ⊕ J → I ⊕ K ⊕ J → WithTop ℤ}
-
 private theorem rank_le_of_isWalk {x y : I ⊕ K ⊕ J} : ∀ {p},
     (distanceGraph (triangleNetwork S A B C)).IsWalk (fun _ => True) x y p → rank x ≤ rank y
   | [], h => (congrArg rank h).le
   | a :: _, ⟨h, _, hp⟩ => h ▸ (rank_lt a.property).le.trans (rank_le_of_isWalk hp)
+
+/-- There are always shortest distances, because no walk leads back. -/
+private theorem exists_dist [Finite I] [Finite J] [Finite K] :
+    ∃ d, IsShortestDistanceMatrix (triangleNetwork S A B C) d :=
+  exists_isShortestDistanceMatrix_iff_walkWeight_nonneg.mpr fun
+    | _, [], _ => le_rfl
+    | _, a :: _, ⟨h, _, hp⟩ => absurd ((rank_lt a.property).trans_le (rank_le_of_isWalk hp))
+        (h ▸ lt_irrefl _)
+
+/-- A network with constraints from one part to a later one is dispatchable if the ones between the
+last two parts are nonnegative. -/
+private theorem isDispatchable_of_rank_lt [Finite I] [Finite J] [Finite K]
+    {D : I ⊕ K ⊕ J → I ⊕ K ⊕ J → WithTop ℤ} (hr : ∀ x y, D x y ≠ ⊤ → rank x < rank y)
+    (hD : ∀ k j, 0 ≤ D (.inr (.inl k)) (.inr (.inr j))) : IsDispatchable D :=
+  isDispatchable_iff_hasVeePaths.mpr <| hasVeePaths_of_merge (rank := rank)
+    (fun x y h => hr x y h.ne_top) fun x y z c e hc he _ hneg => by
+      have h₁ := hr x y (hc ▸ WithTop.coe_ne_top)
+      have h₂ := hr y z (he ▸ WithTop.coe_ne_top)
+      rcases y with _ | k | _ <;> rcases z with _ | _ | j <;> simp only [rank] at h₁ h₂ <;>
+        try omega
+      exact absurd hneg (not_lt.mpr (by exact_mod_cast he ▸ hD k j))
+
+section Distances
+
+variable {d : I ⊕ K ⊕ J → I ⊕ K ⊕ J → WithTop ℤ}
 
 /-- A shortest path between different time-points starts with an arc. -/
 private theorem exists_arc (hd : IsShortestDistanceMatrix (triangleNetwork S A B C) d)
@@ -189,6 +194,15 @@ private theorem eq_of_atFixedDistance (hd : IsShortestDistanceMatrix (triangleNe
     (x y : I ⊕ K ⊕ J) (h : AtFixedDistance d x y) : x = y :=
   by_contra fun hxy => absurd (exists_arc hd hxy h.ne_top).1
     (exists_arc hd (Ne.symm hxy) h.symm.ne_top).1.not_gt
+
+private theorem rank_lt_of_linkMatrix (hd : IsShortestDistanceMatrix (triangleNetwork S A B C) d)
+    (x y : I ⊕ K ⊕ J) (h : linkMatrix d x y ≠ ⊤) : rank x < rank y := by
+  unfold linkMatrix at h
+  split_ifs at h with hl
+  · refine (exists_arc hd ?_ h).1
+    rintro rfl
+    exact hl.not_atFixedDistance (hd.atFixedDistance_self x)
+  · exact absurd rfl h
 
 /-- The links from the first to the last part are the arcs on no negative triangle. -/
 private theorem isLink_iff (hd : IsShortestDistanceMatrix (triangleNetwork S A B C) d) (i : I)
@@ -232,17 +246,16 @@ section Smallest
 variable [Finite I] [Finite J] [Finite K]
 
 /-- The network of a graph is dispatchable. -/
-theorem isDispatchable_triangleNetwork (hA : FiniteEntriesBounded A M)
-    (hB : FiniteEntriesBounded B M) (hC : FiniteEntriesBounded C M) (hS : M < S) :
+theorem isDispatchable_triangleNetwork (hB : ∀ k j, 0 ≤ untrop (B k j) + S) :
     IsDispatchable (triangleNetwork S A B C) :=
-  isDispatchable_of_nonneg fun x y => (triangleNetwork_pos hA hB hC hS x y).le
+  isDispatchable_of_rank_lt (fun _ _ => rank_lt) hB
 
 /-- **A smallest network shows which arcs are on a negative triangle.** Let `E` have the same
 schedules as the network of the graph, and no more entries than any dispatchable network that has
 them. Then `E` has an entry from `i` to `j` if and only if the graph has an arc there that is on no
 negative triangle. -/
-theorem ne_top_iff_of_ncard_le (hA : FiniteEntriesBounded A M) (hB : FiniteEntriesBounded B M)
-    (hC : FiniteEntriesBounded C M) (hS : M < S) {E : I ⊕ K ⊕ J → I ⊕ K ⊕ J → WithTop ℤ}
+theorem ne_top_iff_of_ncard_le (hB : ∀ k j, 0 ≤ untrop (B k j) + S)
+    {E : I ⊕ K ⊕ J → I ⊕ K ⊕ J → WithTop ℤ}
     (hs : ∀ s, (distanceGraph E).IsFeasiblePotential (fun _ => True) s ↔
       (distanceGraph (triangleNetwork S A B C)).IsFeasiblePotential (fun _ => True) s)
     (hmin : ∀ E' : I ⊕ K ⊕ J → I ⊕ K ⊕ J → WithTop ℤ, IsDispatchable E' →
@@ -251,17 +264,16 @@ theorem ne_top_iff_of_ncard_le (hA : FiniteEntriesBounded A M) (hB : FiniteEntri
       {e : (I ⊕ K ⊕ J) × (I ⊕ K ⊕ J) | E e.1 e.2 ≠ ⊤}.ncard ≤
         {e : (I ⊕ K ⊕ J) × (I ⊕ K ⊕ J) | E' e.1 e.2 ≠ ⊤}.ncard) (i : I) (j : J) :
     E (.inl i) (.inr (.inr j)) ≠ ⊤ ↔ C i j ≠ 0 ∧ ¬ OnNegTriangle A B C i j := by
-  have hpos := triangleNetwork_pos hA hB hC hS
-  -- All time-points can be simultaneous, so networks with these schedules have no negative entry.
-  have h0 : (distanceGraph (triangleNetwork S A B C)).IsFeasiblePotential (fun _ => True) fun _ =>
-      0 := isFeasiblePotential_distanceGraph_iff.mpr fun x y => by simp [(hpos x y).le]
-  obtain ⟨d, hd⟩ := exists_isShortestDistanceMatrix_iff.mpr ⟨_, h0⟩
+  obtain ⟨d, hd⟩ := exists_dist (S := S) (A := A) (B := B) (C := C)
   have hl := isGreatest_linkMatrix_of_isFeasiblePotential_iff hd (eq_of_atFixedDistance hd)
   have heq := Set.eq_of_subset_of_ncard_le
     (s := {e : (I ⊕ K ⊕ J) × (I ⊕ K ⊕ J) | linkMatrix d e.1 e.2 ≠ ⊤})
     (fun e he => ne_top_of_le_ne_top he (hl.2 hs e.1 e.2))
-    (hmin _ (isDispatchable_of_nonneg fun x y => by
-      simpa using isFeasiblePotential_distanceGraph_iff.mp ((hl.1 _).mpr h0) x y) hl.1)
+    (hmin _ (isDispatchable_of_rank_lt (rank_lt_of_linkMatrix hd) fun k j => by
+      unfold linkMatrix
+      split_ifs
+      exacts [(hB k j).trans
+        (le_dist hd (x := .inr (.inl k)) (y := .inr (.inr j)) rfl), le_top]) hl.1)
     (Set.toFinite _)
   refine (Set.ext_iff.mp heq (.inl i, .inr (.inr j))).symm.trans (Iff.trans ?_ (isLink_iff hd i j))
   simp only [Set.mem_ofPred_eq, linkMatrix]
@@ -271,8 +283,7 @@ theorem ne_top_iff_of_ncard_le (hA : FiniteEntriesBounded A M) (hB : FiniteEntri
 
 /-- **A smallest network decides whether there is a negative triangle**: there is one if and only if
 the network leaves out an arc from `I` to `J`. -/
-theorem hasNegTriangle_iff_exists_eq_top (hA : FiniteEntriesBounded A M)
-    (hB : FiniteEntriesBounded B M) (hC : FiniteEntriesBounded C M) (hS : M < S)
+theorem hasNegTriangle_iff_exists_eq_top (hB : ∀ k j, 0 ≤ untrop (B k j) + S)
     {E : I ⊕ K ⊕ J → I ⊕ K ⊕ J → WithTop ℤ}
     (hs : ∀ s, (distanceGraph E).IsFeasiblePotential (fun _ => True) s ↔
       (distanceGraph (triangleNetwork S A B C)).IsFeasiblePotential (fun _ => True) s)
@@ -283,7 +294,7 @@ theorem hasNegTriangle_iff_exists_eq_top (hA : FiniteEntriesBounded A M)
         {e : (I ⊕ K ⊕ J) × (I ⊕ K ⊕ J) | E' e.1 e.2 ≠ ⊤}.ncard) :
     HasNegTriangle A B C ↔ ∃ i j, C i j ≠ 0 ∧ E (.inl i) (.inr (.inr j)) = ⊤ := by
   refine exists₂_congr fun i j => ?_
-  have h := ne_top_iff_of_ncard_le hA hB hC hS hs hmin i j
+  have h := ne_top_iff_of_ncard_le hB hs hmin i j
   have hc : OnNegTriangle A B C i j → C i j ≠ 0 := fun ⟨_, hk⟩ => hk.ne_zero_right
   change OnNegTriangle A B C i j ↔ _
   tauto

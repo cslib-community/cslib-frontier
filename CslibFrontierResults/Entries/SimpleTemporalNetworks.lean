@@ -313,7 +313,9 @@ register_result "stn-smallest-network-negative-triangles" where
     on #23492 \
     (https://github.com/cslib-community/cslib-frontier/pull/23492#issuecomment-8130193710). It \
     compared the background claims with both papers and checked the statements by hand. It did \
-    not build the code. The agent had suggested changes to an earlier version."
+    not build the code. The agent had suggested changes to an earlier version. After the check, \
+    the theorems lost the hypotheses on the size of the weights, except that the shifted weights \
+    between the last two parts are nonnegative."
 
 register_result "hunsberger-temporal-decoupling" where
   title := "A simple temporal network can be split between agents exactly when it has a schedule, \
