@@ -207,6 +207,18 @@ register_result "infinite-memory-prediction" where
     Cslib.LinearPrediction.HasAutocorrelation.notMem_past_iff,
     Cslib.LinearPrediction.eq_innovation_of_whitening
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-178 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    statements registered then, the definitions and the entry at commit 4230abdff3 against the \
+    page images of Sections 4.8 and 4.9. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23057#issuecomment-8107482467 \
+    Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, authoring fleet, \
+    not human review) then checked the statement on condition (4.8.8), the statements with \
+    weaker hypotheses and the changed entry at commit ab776a5cca. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23159#issuecomment-8114126780 The \
+    same agent checked the last changes at commit f7d93c9791. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23159#issuecomment-8114127087"
   scope := "A stationary sequence in a real inner product space, for example a random process \
     with finite second moments; it need not be nondeterministic. The projection onto the closed \
     span of the earlier values must exist, which is always so in a complete space; condition \
@@ -342,8 +354,10 @@ register_result "rational-density-simulation" where
     against the page images of Sections 4.7 and 4.10 of Gersho and Gray. Record: \
     https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556689 The \
     same agent then checked the later changes of the title and the scope at commit 03deb68237. \
-    Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556964"
+    Record: https://github.com/cslib-community/cslib-frontier/pull/23104#issuecomment-8111556964 \
+    After that, poly_levinson_eq got a weaker hypothesis, which the same agent checked at commit \
+    ab776a5cca. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23159#issuecomment-8114126780"
   scope := "Sequences in a real inner product space, for example random processes with finite \
     second moments. The white noise is an orthogonal sequence with constant mean square; \
     independence and Gaussian values are not needed. The recursion is A y = B e for two \
