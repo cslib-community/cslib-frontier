@@ -31,6 +31,12 @@ For terminal arcs `W` and terminal positions `X`, the quantities of the halo
 (`BlockTables.VertexIteration.quantities`) list its words and the widths of its width halo, sorted
 by rank. The dependencies of a listed width are listed, at a smaller rank.
 
+The keys that the leaves of the first block read are listed too. At a restored position that the
+remaining blocks place in `X`, the refresh keys of the first block and the keys of its shrinking
+summand are quantities of the halo; and a quantity of the remaining blocks, lifted to one more
+block, is a quantity of the halo of the whole iteration exactly when it is one of the remaining
+blocks.
+
 ## Main definitions
 
 * `BlockTables.HaloQuantity.rank`: the stage of a halo quantity, `0` for a word.
@@ -42,6 +48,11 @@ by rank. The dependencies of a listed width are listed, at a smaller rank.
 
 * `BlockTables.VertexIteration.deps_mem_quantities`: the dependencies of a listed width are
   listed, at a smaller rank.
+* `BlockTables.VertexIteration.refreshKeys_mem_quantities`,
+  `BlockTables.VertexIteration.blockKeys_mem_quantities`: the refresh keys of the first block at
+  a position whose region is read, and its block keys at a position placed in `X`, are listed.
+* `BlockTables.VertexIteration.lift_mem_quantities_iff`: a lifted quantity of the remaining blocks
+  is listed exactly when it is listed for the remaining blocks.
 -/
 
 public section
@@ -202,6 +213,123 @@ theorem word_not_mem_widthList : ∀ {k n : ℕ}
       · exact word_not_mem_widthList rest w' hq
       · cases he
 
+/-! ### Listed quantities of the first block -/
+
+section Cons
+
+open RefreshNumbering
+
+variable {e} {L : Level n (2 ^ T.degrees.headD T.port) (T.inputLanes r (k + 1))}
+  {A : Level (T.nextBases n) (2 ^ T.degrees.headD T.port) (T.inputLanes r k)}
+  {F : Level (T.outputBases k (T.nextBases n)) (2 ^ T.degrees.headD T.port) r}
+  {hn : 2 ≤ 2 ^ T.port} {nl : ∀ j i, T.graph.neighbor j i ≠ j}
+  {block : BlockVertexHistory T.graph hn nl T.slots T.degrees L A}
+  {rest : VertexIteration T r k A F}
+  {W : Set (Arc (T.outputBases k (T.nextBases n)) (2 ^ T.degrees.headD T.port) r)}
+  {X : Set (Fin (T.outputBases k (T.nextBases n)) × BitString r)}
+
+/-- A listed quantity of the shrinking summand of the first block, for its width halo and the
+pre-refresh positions restored to positions that the remaining blocks place in `X`, is a quantity
+of the halo of `W` and `X`. -/
+private theorem shrinkQuantity_mem_quantities
+    {q : ShrinkVertexHistory.StageQuantity T.port (T.inputLanes r k) T.degrees n}
+    (hq : block.shrinking.HaloListed (block.midArcs (rest.need W X) {y | rest.place y ∈ X})
+      (vertices _ _ _ ⁻¹' {y | rest.place y ∈ X}) q) :
+    shrinkQuantity T q ∈ (cons block rest).quantities e W X := by
+  refine (mem_quantities e (.cons block rest) W X _).mpr ?_
+  rcases q with ⟨_, _⟩ | ⟨i, c⟩
+  · exact Or.inr (List.mem_append_left _ (List.mem_map_of_mem hq))
+  · exact Or.inl (List.mem_map_of_mem ((mem_wordList e _ _ _ _).mpr
+      (Or.inl ⟨_, Or.inl ⟨(i, c), ⟨hq, Set.mem_univ _⟩, rfl⟩, rfl⟩)))
+
+/-- **The refresh keys of the first block are listed.** At a restored position `u` whose
+pre-refresh region is read, that is, lies in the `RefreshNumbering.regions` of the width halo of
+the remaining blocks and of the positions they place in `X`, every refresh key of the first block
+at `u` is a quantity of the halo of `W` and `X`. -/
+theorem refreshKeys_mem_quantities {u : NumberedPosition (T.nextBases n) (T.inputLanes r k)}
+    {q : T.HaloQuantity r (k + 1) n} (hq : q ∈ refreshKeys e block u)
+    (hu : ((output block.middle T.graph hn nl T.slots).nodes.symm u).1 ∈
+      regions (rest.need W X) {y | rest.place y ∈ X}) :
+    q ∈ (cons block rest).quantities e W X := by
+  revert q
+  rw [forall_refreshKeys]
+  exact ⟨fun _ ha => shrinkQuantity_mem_quantities (q := .inl (_, _))
+      ((block.shrinking.mem_widthList_length).mpr
+        (mem_arcNums.mpr ⟨_, incidentArcs_mono _ (Set.singleton_subset_iff.mpr hu) ha, rfl⟩)),
+    fun p d => (mem_quantities e (.cons block rest) W X _).mpr
+      (Or.inl (List.mem_map_of_mem ((mem_wordList e _ _ _ _).mpr
+        (Or.inl ⟨_, Or.inr ⟨(_, p, d), ⟨hu, Set.mem_univ _⟩, rfl⟩, rfl⟩))))⟩
+
+/-- Every half-wire of a pre-refresh position restored into `X` is an arc of the width halo
+`midArcs` of `W` and `X`. -/
+private theorem halfArc_mem_midArcs
+    {W : Set (Arc (T.nextBases n) (2 ^ T.degrees.headD T.port) (T.inputLanes r k))}
+    {X : Set (Fin (T.nextBases n) × BitString (T.inputLanes r k))}
+    {y : Fin (beforeRefresh T.degrees n) × BitString (T.port + T.inputLanes r k)}
+    (hy : y ∈ vertices _ _ _ ⁻¹' X) (s : Fin (2 ^ T.port) ⊕ Fin (2 ^ T.port)) :
+    block.middle.halfArc y s ∈ block.midArcs W X := by
+  have hreg : ((input block.middle).nodes y).1 ∈ regions W X :=
+    Or.inl ⟨_, hy, congrArg Prod.fst (Equiv.symm_apply_apply
+      (output block.middle T.graph hn nl T.slots).nodes ((input block.middle).nodes y))⟩
+  rcases s with i | i
+  · have h := congrArg Prod.fst ((input block.middle).source_eq (block.middle.halfArc y (.inl i)))
+    exact Or.inl (h ▸ hreg)
+  · have h := congrArg Prod.fst ((input block.middle).target_eq (block.middle.halfArc y (.inr i)))
+    exact Or.inr ((h.trans (congrArg (fun z => ((input block.middle).nodes z).1)
+      (block.middle.site_route_halfArc_inr y i))) ▸ hreg)
+
+/-- **The block keys of the first block are listed.** At a restored position that the remaining
+blocks place in `X`, every key of every leaf of the bundle of the first block, read in banks into
+any `scalar`, is a quantity of the halo of `W` and `X`. -/
+theorem blockKeys_mem_quantities [CommSemiring K] {orders : StageOrders} {m : ℕ}
+    {scalar : Fin m → K} {input : L.Network K} {middle : block.middle.Network K}
+    {tape : PayloadTape (guessRows T.port (T.inputLanes r k) T.degrees n)}
+    {shrinking : NativeOwnerSchedule.SelectedShrinks T.grid T.port (T.inputLanes r k)
+      block.shrinking input middle tape}
+    {old : RecordFamily (NumberedPosition n (T.inputLanes r (k + 1)))} {ord : AddrOrder old}
+    {u : NumberedPosition (T.nextBases n) (T.inputLanes r k)} (hu : rest.place u ∈ X)
+    {p : List ℕ} {q : T.HaloQuantity r (k + 1) n}
+    (hq : q ∈ blockKeys e orders scalar shrinking old ord u p) :
+    q ∈ (cons block rest).quantities e W X := by
+  rcases p with _ | ⟨_ | i, p⟩
+  · exact absurd hq List.not_mem_nil
+  · exact refreshKeys_mem_quantities hq (Or.inl ⟨u, hu, rfl⟩)
+  · obtain ⟨q', hq', rfl⟩ := List.mem_map.mp hq
+    have hy : (vertices (beforeRefresh T.degrees n) T.port (T.inputLanes r k)).symm u ∈
+        vertices _ _ _ ⁻¹' {y | rest.place y ∈ X} :=
+      (congrArg (rest.place · ∈ X) (Equiv.apply_symm_apply _ u)).mpr hu
+    exact shrinkQuantity_mem_quantities
+      (shrinking.keysAt_listed orders old ord (halfArc_mem_midArcs hy) hy p hq')
+
+/-- **Lifted quantities of the remaining blocks are listed**: a quantity of the remaining blocks,
+lifted to one more block, is a quantity of the halo of the whole iteration exactly when it is a
+quantity of the halo of the remaining blocks. -/
+theorem lift_mem_quantities_iff {q : T.HaloQuantity r k (T.nextBases n)} :
+    q.lift ∈ (cons block rest).quantities e W X ↔ q ∈ rest.quantities e W X := by
+  have inj : Function.Injective (HaloQuantity.lift (T := T) (r := r) (k := k) (n := n)) := by
+    rintro (_ | ⟨_, _, _⟩) (_ | ⟨_, _, _⟩) h <;> cases h <;> rfl
+  rw [mem_quantities e (.cons block rest) W X, mem_quantities e rest W X]
+  constructor
+  · rintro (h | h)
+    · obtain ⟨w, hw, he⟩ := List.mem_map.mp h
+      rcases q with q | _ <;> cases he
+      rcases List.mem_append.mp hw with h | h
+      · obtain ⟨_, -, he⟩ := List.mem_map.mp h
+        cases he
+      · obtain ⟨_, h, he⟩ := List.mem_map.mp h
+        cases he
+        exact Or.inl (List.mem_map_of_mem h)
+    · rcases List.mem_append.mp h with h | h
+      · obtain ⟨⟨_, _⟩, -, he⟩ := List.mem_map.mp h
+        rcases q with _ | _ <;> cases he
+      · exact Or.inr ((List.mem_map_of_injective inj).mp h)
+  · rintro (h | h)
+    · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp h
+      exact Or.inl (List.mem_map_of_mem (List.mem_append_right _ (List.mem_map_of_mem hw)))
+    · exact Or.inr (List.mem_append_right _ (List.mem_map_of_mem h))
+
+end Cons
+
 /-! ### Listed dependencies -/
 
 /-- A listed width at stage `(0, 0)` is an arc of the width halo. -/
@@ -235,20 +363,13 @@ private theorem refreshDeps_listed
           p ∈ (cons block rest).widthList W X) ∧
         p.rank < (HaloQuantity.width 1 0 a : T.HaloQuantity r (k + 1) n).rank := by
   obtain ⟨c, hc, hd⟩ := decodeArc_of_mem_arcNums (rest.mem_arcNums_need_of_mem_widthList h)
-  have hy : ((RefreshNumbering.output block.middle T.graph hn nl T.slots).nodes.symm
-      (site c)).1 ∈ RefreshNumbering.regions (rest.need W X) {y | rest.place y ∈ X} :=
-    Or.inr ⟨c, hc, rfl⟩
-  simp only [refreshDeps, hd, forall_refreshKeys]
-  exact ⟨fun _ ha₀ =>
-      ⟨Or.inr (List.mem_append_left _ (List.mem_map.mpr ⟨(_, _),
-        (block.shrinking.mem_widthList_length).mpr
-          (mem_arcNums.mpr ⟨_, RefreshNumbering.incidentArcs_mono _
-            (Set.singleton_subset_iff.mpr hy) ha₀, rfl⟩), rfl⟩)),
-       by simp [HaloQuantity.rank]⟩,
-    fun p d =>
-      ⟨Or.inl (List.mem_map_of_mem ((mem_wordList e _ _ _ _).mpr
-        (Or.inl ⟨_, Or.inr ⟨(_, p, d), ⟨hy, Set.mem_univ _⟩, rfl⟩, rfl⟩))),
-       by simp [HaloQuantity.rank]⟩⟩
+  simp only [refreshDeps, hd]
+  intro p hp
+  refine ⟨(mem_quantities e (.cons block rest) W X p).mp
+    (refreshKeys_mem_quantities hp (Or.inr ⟨c, hc, rfl⟩)), ?_⟩
+  revert p
+  rw [forall_refreshKeys]
+  exact ⟨fun _ _ => by simp [HaloQuantity.rank], fun _ _ => by simp [HaloQuantity.rank]⟩
 
 /-- The dependencies of a listed width are listed, at a smaller rank. -/
 private theorem deps_listed : ∀ {k n : ℕ}
@@ -266,12 +387,11 @@ private theorem deps_listed : ∀ {k n : ℕ}
     · obtain ⟨⟨_, _⟩, hl, ⟨⟩⟩ := List.mem_map.mp h
       obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hp
       obtain ⟨h₁, h₂⟩ := block.shrinking.depsAt_listed hl p' hp'
-      rcases p' with ⟨_, _⟩ | ⟨i, c⟩
-      · exact ⟨Or.inr (List.mem_append_left _ (List.mem_map_of_mem h₁)),
-          by simpa [shrinkQuantity, HaloQuantity.rank] using h₂ _ rfl⟩
-      · exact ⟨Or.inl (List.mem_map_of_mem ((mem_wordList e _ _ _ _).mpr
-            (Or.inl ⟨_, Or.inl ⟨(i, c), ⟨h₁, Set.mem_univ _⟩, rfl⟩, rfl⟩))),
-          by simp [shrinkQuantity, HaloQuantity.rank]⟩
+      refine ⟨(mem_quantities e (.cons block rest) W X _).mp
+        (shrinkQuantity_mem_quantities h₁), ?_⟩
+      rcases p' with ⟨_, _⟩ | _
+      · simpa [shrinkQuantity, HaloQuantity.rank] using h₂ _ rfl
+      · simp [shrinkQuantity, HaloQuantity.rank]
     · obtain ⟨q, hq, he⟩ := List.mem_map.mp h
       rcases q with _ | ⟨b', s', a'⟩; · cases he
       cases he
@@ -282,10 +402,8 @@ private theorem deps_listed : ∀ {k n : ℕ}
       · simp only [deps, ite_eq_right hbs] at hp
         obtain ⟨p', hp', rfl⟩ := List.mem_map.mp hp
         obtain ⟨hm, hlt⟩ := deps_listed rest hq p' hp'
-        refine ⟨hm.elim (fun hm => by
-            obtain ⟨_, hw, rfl⟩ := List.mem_map.mp hm
-            exact Or.inl (List.mem_map_of_mem (List.mem_append_right _ (List.mem_map_of_mem hw))))
-          (fun hm => Or.inr (List.mem_append_right _ (List.mem_map_of_mem hm))), ?_⟩
+        refine ⟨(mem_quantities e (.cons block rest) W X _).mp
+          (lift_mem_quantities_iff.mpr ((mem_quantities e rest W X p').mpr hm)), ?_⟩
         change p'.lift.rank < (HaloQuantity.width b' s a : T.HaloQuantity r k _).lift.rank
         rw [HaloQuantity.rank_lift (q := .width b' s a) (by simp [HaloQuantity.rank])]
         rcases p' with _ | ⟨_, _, _⟩

@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.MulOTWord
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.StringOT
+public import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulReal
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwineConcrete
 import CslibFrontier.Crypto.Protocols.UC.PPT.FiniteNetwork
-import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -54,6 +54,8 @@ receiver reply length bounded by `|enc s| + O(1)`.
 * `Cslib.Crypto.Protocols.UC.fMulOTWord_exists_linear_cert`: uniform strict-PPT certificate for
   `corruptRouter C ((fMulOTWord len).toProtocol κ C)` with explicit linear-in-request reply and
   encoded-state growth bounds (`16 * |req| + 64`).
+* `Cslib.Crypto.Protocols.UC.fMulOTWord_exists_stepPolyBounded`: the same growth bounds before
+  corruption routing, as a `StepPolyBounded` certificate.
 
 ## Scope and guarantees
 
@@ -330,6 +332,48 @@ theorem fMulOTWord_isPPT {len : ℕ → ℕ}
     (fMulOTWord len).IsPPT mulOTPartyPort mulOTBackPort :=
   ⟨fMulOTWordCert hlen⟩
 
+private theorem fMulOTWord_step_bounds (len : ℕ → ℕ) (p : PPTParam 2) (q)
+    (s : FixedLenMulOTWordState) {y}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty p.replyBound
+      ((((fMulOTWord len).toProtocol p.secParam p.corrupted).handle q).run s))) :
+    ((WordInterface.protocol mulOTPartyPort mulOTBackPort).reply q y.1).length ≤
+        (encFixedLenMulOTWordState s).length +
+          (16 * ((WordInterface.protocol mulOTPartyPort mulOTBackPort).request q).length + 64) ∧
+      (encFixedLenMulOTWordState y.2).length ≤ (encFixedLenMulOTWordState s).length +
+        (16 * ((WordInterface.protocol mulOTPartyPort mulOTBackPort).request q).length + 64) := by
+  rcases q with ⟨i, x⟩ | bq
+  · dsimp only [IdealFunctionality.toProtocol, fMulOTWord, StateT.run] at hy
+    rw [ProbOracleComp.sample_pure] at hy
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
+    exact ⟨(length_reply_mulOT_stepInput_le (i, x) s).trans (by
+        simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, Sum.elim_inl]
+        omega),
+      (length_mulOT_stepInput_le (i, x) s).trans (by
+        simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, Sum.elim_inl]
+        omega)⟩
+  · dsimp only [IdealFunctionality.toProtocol, fMulOTWord, StateT.run, Functor.map,
+      StateT.map] at hy
+    rw [ProbOracleComp.sample_pure] at hy
+    obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
+    exact ⟨(length_reply_mulOT_stepBackdoor_le bq s).trans (by
+        simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, Sum.elim_inr]
+        omega),
+      (length_mulOT_stepBackdoor_le bq s).trans (by
+        simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, Sum.elim_inr]
+        omega)⟩
+
+/-- `fMulOTWord len` as a protocol, before corruption routing, has a strict-PPT certificate with
+linear per-activation reply and state growth. -/
+theorem fMulOTWord_exists_stepPolyBounded {len : ℕ → ℕ}
+    (hlen : ComputableInPolyTime len encUnary encUnary) :
+    ∃ cert : PPTCertificate (fMulOTWord len).toProtocol WordInterface.empty
+      (WordInterface.protocol mulOTPartyPort mulOTBackPort), StepPolyBounded cert 64 1 :=
+  ⟨(fMulOTWordCert hlen).toProtocol, fun p q s y hy => by
+    have h := fMulOTWord_step_bounds len p q s hy
+    rw [pow_one]
+    exact h.imp (·.trans (Nat.add_le_add_left (by omega) _))
+      (·.trans (Nat.add_le_add_left (by omega) _))⟩
+
 /-- Uniform strict-PPT certificate for `corruptRouter C ((fMulOTWord len).toProtocol κ C)` with
 explicit linear-in-request reply and encoded-state growth bounds for downstream
 `PPTCertificate.isPPT_comp_of_steady` consumers. -/
@@ -364,19 +408,8 @@ theorem fMulOTWord_exists_linear_cert {len : ℕ → ℕ}
     p.corrupted WordInterface.empty p.replyBound mulOTPartyPort mulOTBackPort
     (fun s => (encFixedLenMulOTWordState s).length) (fun L => 16 * L + 64)
     (fun _ => by omega) (by decide) hy
-    (fun i x _ r s' hr => by
-      dsimp only [IdealFunctionality.toProtocol, fMulOTWord, StateT.run] at hr
-      rw [ProbOracleComp.sample_pure] at hr
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
-      exact ⟨le_trans (length_reply_mulOT_stepInput_le (i, x) s) (by omega),
-        le_trans (length_mulOT_stepInput_le (i, x) s) (by omega)⟩)
-    (fun bq _ r s' hr => by
-      dsimp only [IdealFunctionality.toProtocol, fMulOTWord, StateT.run,
-        Functor.map, StateT.map] at hr
-      rw [ProbOracleComp.sample_pure] at hr
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (WordInterface.eq_of_mem_lowerWith_pure hr)
-      exact ⟨le_trans (length_reply_mulOT_stepBackdoor_le bq s) (by omega),
-        le_trans (length_mulOT_stepBackdoor_le bq s) (by omega)⟩)
+    (fun i x _ _ _ hr => fMulOTWord_step_bounds len p (.inl (i, x)) s hr)
+    (fun bq _ _ _ hr => fMulOTWord_step_bounds len p (.inr bq) s hr)
   exact ⟨hb.1.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm),
     hb.2.trans (Nat.le_of_eq (Nat.add_assoc _ _ _).symm)⟩
 

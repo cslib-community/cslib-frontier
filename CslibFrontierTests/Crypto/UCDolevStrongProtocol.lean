@@ -7,11 +7,17 @@ Authors: Karn Seth
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.UC.ComposeStep
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.ExecCut
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.Realize
+import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.WordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.DolevStrong.WordState
+import CslibFrontier.Crypto.Protocols.UC.Functionality.Broadcast.WordState
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSig.PPT
 import CslibFrontier.Crypto.Protocols.UC.Functionality.SyncSigConcrete
+import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
+import CslibFrontier.Foundations.Analysis.SpecificLimits.PolyLtPow
+import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Tactic.NormNum
 
 /-!
@@ -941,3 +947,899 @@ theorem dsWordProtocol_ppt_and_boundaries (m : List Bool) (κ : ℕ) (z : List B
 end CslibFrontierTests.Crypto.DolevStrongWordState
 
 end DolevStrongWordStateTests
+
+/-!
+## Word-State `dsWordSim` Strict-PPT, UC Emulation, `RuntimeBudget`, and `ReplyCapOn` Tests
+-/
+
+section DolevStrongWordRealizeTests
+
+namespace CslibFrontierTests.Crypto.DolevStrongWordRealize
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.DolevStrong
+open Cslib.Probability Turing.MultiTapeTM
+open scoped NNReal
+
+/-- Confirms `dsWordSim` compiles as a computable Lean definition (not `noncomputable`). -/
+private def computableSim3 := dsWordSim 3 0 2
+
+/-- Concrete `n = 1, 2, 3` instantiations of `dsWordSim` and `dsWordProtocol` strict-PPT UC
+emulation of `fbc` (including dishonest-majority `t = n - 1` and threshold `n = 3, t = 1`),
+computable-simulator initialization, `broadcastRoutedNetPort` and transported state-decoder
+round-trips, arbitrary-payload ideal-world honest completeness, and sharp negative witnesses
+(`not_dsSim_isPPT`, `not_isReplyBounded_dsWordSim`, `not_stepPolyBounded_dsWordSim`, and
+`dsWordSim_reachable_reply_gt`). -/
+theorem dsWordRealize_ppt_emulation_and_boundaries {Q R : Type} (control : WordPort Q R)
+    (m : List Bool) (κ : ℕ) (z : List Bool) :
+    let qI : RoutedNetQ 3 (BroadcastInput (List Bool)) (BroadcastBackQ 3 (List Bool)) :=
+      .inr (.corruptBroadcast (some m))
+    let st0 : DSWordSimState 3 := { syncSig := { corrupt := ∅ } }
+    let dSim := (dsWordStateDecoder 3 2 0).mapEquiv (DSWordSimState.equivWordState 3)
+    (computableSim3 0 ∅).init = pure st0 ∧
+      (broadcastRoutedNetPort 3).queryDecoder.decode ((broadcastRoutedNetPort 3).query qI) = qI ∧
+      dSim.decode (encDSWordState 3 2 0 (DSWordSimState.equivWordState 3 st0)) = st0 ∧
+      (fbc 3 (0 : Fin 3) (List Bool)).IsPPT (broadcastPartyPort 3 .bits)
+        (broadcastBackPort 3 .bits) ∧
+      (dsWordSim 1 0 0).IsPPT (broadcastRoutedNetPort 1) (dsRoutedNetPort 1) ∧
+      (dsWordSim 2 0 1).IsPPT (broadcastRoutedNetPort 2) (dsRoutedNetPort 2) ∧
+      (dsWordSim 3 0 1).IsPPT (broadcastRoutedNetPort 3) (dsRoutedNetPort 3) ∧
+      (dsWordSim 3 0 2).IsPPT (broadcastRoutedNetPort 3) (dsRoutedNetPort 3) ∧
+      (dsWordSim 3 0 2).PolyBounded 2 ∧
+      OracleComp.IsCostBounded (WordInterface.net (broadcastRoutedNetPort 3)).requestCost
+        (((dsWordSim 3 0 2 0 ∅).handle (.inr (.inl (.stepParty 0)))).run st0)
+        ((encDSWordState 3 2 0 (DSWordSimState.equivWordState 3 st0)).length + 3 + 6) ∧
+      (∃ cert : PPTCertificate (dsWordSim 3 0 2)
+          (WordInterface.net (broadcastRoutedNetPort 3)) (WordInterface.net (dsRoutedNetPort 3)),
+        ∀ (p : PPTParam 3)
+          (q : RoutedNetQ 3 (BroadcastInput (List Bool)) (DSFullNetQ 3 (List Bool)))
+          (s : DSWordSimState 3)
+          (y : RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 3 (List Bool)) ×
+            DSWordSimState 3),
+          y ∈ OracleComp.support (ProbOracleComp.lowerWith
+            (WordInterface.net (broadcastRoutedNetPort 3)) p.replyBound
+            (((dsWordSim 3 0 2 p.secParam p.corrupted).handle q).run s)) →
+          ((dsRoutedNetPort 3).reply y.1).length ≤
+              ((cert.codec p.secParam p.corrupted).enc s).length +
+                (3 + 8) * (((dsRoutedNetPort 3).query q).length + 1) ∧
+            ((cert.codec p.secParam p.corrupted).enc y.2).length ≤
+              ((cert.codec p.secParam p.corrupted).enc s).length +
+                dsGrowthConst 3 2 *
+                  (((dsRoutedNetPort 3).query q).length + p.replyBound + 1)) ∧
+      (compSim (dsWordSim 3 0 2) (dummyAdversary 3 _ _)).IsPPT
+        (broadcastRoutedNetPort 3) (dsRoutedNetPort 3) ∧
+      Computational.ConcreteEmulates (dsWordRuntimeSource 1 control) (dsWordRuntimeTarget 1 control)
+        (dsWordProtocol 1 0 0) (fbc 1 0 (List Bool)).toProtocol (fun _ b => b) (fun _ _ => 0) ∧
+      Computational.ConcreteEmulates (dsWordRuntimeSource 2 control) (dsWordRuntimeTarget 2 control)
+        (dsWordProtocol 2 0 1) (fbc 2 0 (List Bool)).toProtocol (fun _ b => b) (fun _ _ => 0) ∧
+      Computational.ConcreteEmulates (dsWordRuntimeSource 3 control) (dsWordRuntimeTarget 3 control)
+        (dsWordProtocol 3 0 2) (fbc 3 0 (List Bool)).toProtocol (fun _ b => b) (fun _ _ => 0) ∧
+      Computational.ConcreteEmulates (dsWordThresholdRuntimeSource 3 1 control)
+        (dsWordRuntimeTarget 3 control) (dsWordProtocol 3 0 1) (fbc 3 0 (List Bool)).toProtocol
+        (fun _ b => b) (fun _ _ => 0) ∧
+      Computational.EmulatesOn (broadcastPartyPort 1 .bits) control
+        (dsWordSource 1 control) (dsWordTarget 1 Q R)
+        (dsWordProtocol 1 0 0) (fbc 1 0 (List Bool)).toProtocol ∧
+      Computational.EmulatesOn (broadcastPartyPort 2 .bits) control
+        (dsWordSource 2 control) (dsWordTarget 2 Q R)
+        (dsWordProtocol 2 0 1) (fbc 2 0 (List Bool)).toProtocol ∧
+      Computational.EmulatesOn (broadcastPartyPort 3 .bits) control
+        (dsWordSource 3 control) (dsWordTarget 3 Q R)
+        (dsWordProtocol 3 0 2) (fbc 3 0 (List Bool)).toProtocol ∧
+      Computational.EmulatesOn (broadcastPartyPort 3 .bits) control
+        (dsWordThresholdSource 3 1 control) (dsWordTarget 3 Q R)
+        (dsWordProtocol 3 0 1) (fbc 3 0 (List Bool)).toProtocol ∧
+      (exec (fbc 2 (0 : Fin 2) (List Bool)).toProtocol (dsWordSim 2 0 1) ∅
+        (honestBroadcastEnv 2 0 1 (List Bool) m) κ z).eval = PMF.pure true ∧
+      (exec (fbc 3 (0 : Fin 3) (List Bool)).toProtocol (dsWordSim 3 0 2) ∅
+        (honestBroadcastEnv 3 0 2 (List Bool) m) κ z).eval = PMF.pure true ∧
+      ¬ (dsSim 1 0 0 (List Bool)).IsPPT (broadcastRoutedNetPort 1) (dsRoutedNetPort 1) ∧
+      ¬ (dsSim 2 0 1 (List Bool)).IsPPT (broadcastRoutedNetPort 2) (dsRoutedNetPort 2) ∧
+      ¬ (dsSim 3 0 2 (List Bool)).IsPPT (broadcastRoutedNetPort 3) (dsRoutedNetPort 3) ∧
+      ¬ Machine.IsReplyBounded (dsWordSim 2 0 1)
+        (WordInterface.net (broadcastRoutedNetPort 2)) (WordInterface.net (dsRoutedNetPort 2)) ∧
+      ¬ Machine.IsReplyBounded (dsWordSim 3 0 2)
+        (WordInterface.net (broadcastRoutedNetPort 3)) (WordInterface.net (dsRoutedNetPort 3)) ∧
+      (∀ (c d : ℕ) (cert : PPTCertificate (dsWordSim 3 0 2)
+        (WordInterface.net (broadcastRoutedNetPort 3)) (WordInterface.net (dsRoutedNetPort 3))),
+        ¬ StepPolyBounded cert c d) ∧
+      40 < ((dsRoutedNetPort 3).reply
+        (.inr (.inr (dsSyncSigStepRouted (0 : Fin 3) 3 Finset.univ (.inl (0, .readInbox))
+          (dsSyncSigStepRouted (0 : Fin 3) 3 Finset.univ (.inr .advanceRound)
+            (dsSyncSigStepRouted (0 : Fin 3) 3 Finset.univ
+              (.inr (.inject 0 ⟨List.replicate 40 false, [0]⟩))
+              { corrupt := Finset.univ }).2).2).1))).length := by
+  intro qI st0 dSim
+  exact ⟨rfl, (broadcastRoutedNetPort 3).queryDecoder.decode_enc qI, dSim.decode_enc st0,
+    fbc_isPPT 0 .bits, dsWordSim_isPPT 1 0 0, dsWordSim_isPPT 2 0 1,
+    dsWordSim_isPPT 3 0 1, dsWordSim_isPPT 3 0 2, dsWordSim_polyBounded 3 0 2,
+    isCostBounded_dsWordSim 3 0 2 0 ∅ (.inr (.inl (.stepParty 0))) st0,
+    dsWordSim_exists_stepBound 3 0 2,
+    isPPT_compSim_dsWordSim 3 0 2 (steadyAdversaryAdmissible_dummy 3 (dsRoutedNetPort 3)),
+    dsWord_concreteEmulates 1 0 control, dsWord_concreteEmulates 2 0 control,
+    dsWord_concreteEmulates 3 0 control, dsWord_concreteEmulates_of_card_le 3 0 1 control,
+    dsWord_emulatesOn_admissible 1 0 control, dsWord_emulatesOn_admissible 2 0 control,
+    dsWord_emulatesOn_admissible 3 0 control,
+    dsWord_emulatesOn_admissible_of_card_le 3 0 1 control,
+    (eval_exec_dsWordProtocol_eq_ideal (0 : Fin 2) 1 ∅ (Or.inl (by simp)) _ κ z).symm.trans
+      (eval_exec_dsWordProtocol_honest_complete 0 1 m κ z),
+    (eval_exec_dsWordProtocol_eq_ideal (0 : Fin 3) 2 ∅ (Or.inl (by simp)) _ κ z).symm.trans
+      (eval_exec_dsWordProtocol_honest_complete 0 2 m κ z),
+    not_dsSim_isPPT 1 0 0 _ _, not_dsSim_isPPT 2 0 1 _ _, not_dsSim_isPPT 3 0 2 _ _,
+    not_isReplyBounded_dsWordSim 2 0 1, not_isReplyBounded_dsWordSim 3 0 2,
+    not_stepPolyBounded_dsWordSim 3 0 2, dsWordSim_reachable_reply_gt 3 0 2 40⟩
+
+private def runNetList {n : ℕ} :
+    List (DSFullNetQ n (List Bool)) → ProbOracleComp (DSExecSpec n (List Bool)) Unit
+  | [] => pure ()
+  | a :: rest => do
+    let _ ← queryAdv (.inr a)
+    runNetList rest
+
+/-- Active environment submitting its auxiliary word `z` to `sender`, driving a fixed schedule of
+network activations `acts`, and checking whether party `target` outputs `.delivered (some z)`. -/
+private def activeBroadcastEnv (n : ℕ) (sender target : Fin n)
+    (acts : List (DSFullNetQ n (List Bool))) :
+    Environment n (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
+      (RoutedNetQ n (BroadcastInput (List Bool)) (DSFullNetQ n (List Bool)))
+      (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool))) :=
+  fun _ z => do
+    let _ ← queryParty sender (.broadcast z)
+    runNetList acts
+    let out ← queryParty target .poll
+    pure (decide (out = some (.delivered (some z))))
+
+private theorem activeBroadcastEnv_isPPT (n : ℕ) [NeZero n] (sender target : Fin n)
+    (acts : List (DSFullNetQ n (List Bool))) :
+    (activeBroadcastEnv n sender target acts).IsPPT
+      (broadcastPartyPort n .bits) (dsRoutedNetPort n) := by
+  let iface := WordInterface.exec (broadcastPartyPort n .bits) (dsRoutedNetPort n)
+  have hlim : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
+    realize_ppt
+  have hbc : ComputableInPolyTime
+      (fun e : EnvParam => (broadcastPartyPort n .bits).query (sender, .broadcast e.aux))
+      encEnvParam encBits :=
+    (show ComputableInPolyTime (fun e : EnvParam => (sender, some e.aux))
+      encEnvParam (encProd (encFinEnum (Fin n)) (encSilentOption encBits)) by
+        realize_ppt).encoding_comp
+  have hacts : ∀ l : List (DSFullNetQ n (List Bool)),
+      IsOraclePPTOn encEnvParam encUnit fun e =>
+        ProbOracleComp.lowerWith iface e.replyBound (runNetList l) := by
+    intro l
+    induction l with
+    | nil => exact iface.isOraclePPTOn_lowerWith_pure (.const ())
+    | cons a rest ih =>
+      exact iface.isOraclePPTOn_lowerWith_queryIgnore (fun _ => .inr (.inr a))
+        (.const _) (.const _) hlim ih
+  have hpoll : IsOraclePPTOn encEnvParam encBool fun e =>
+      ProbOracleComp.lowerWith iface e.replyBound
+        (ProbOracleComp.query (Sum.inl (target, BroadcastInput.poll)) >>= fun out =>
+          pure (decide ((broadcastPartyPort n .bits).reply out =
+            (broadcastPartyPort n .bits).reply (some (.delivered (some e.aux)))))) := by
+    refine iface.isOraclePPTOn_lowerWith_queryBind (q := fun _ => Sum.inl (target, .poll))
+      (k := fun e w => pure (decide (w =
+        (broadcastPartyPort n .bits).reply (some (.delivered (some e.aux))))))
+      (.const _) (.const _) hlim (iface.isOraclePPTOn_lowerWith_pure ?_)
+    have hexp : ComputableInPolyTime
+        (fun p : EnvParam × List Bool =>
+          (broadcastPartyPort n .bits).reply (some (.delivered (some p.1.aux))))
+        (encProd encEnvParam encBits) encBits :=
+      (show ComputableInPolyTime (fun p : EnvParam × List Bool => some (some p.1.aux))
+        (encProd encEnvParam encBits) (encSilentOption (encSilentOption encBits)) by
+          realize_ppt).encoding_comp
+    have _ := hexp
+    realize_ppt
+  have hpoll' : IsOraclePPTOn encEnvParam encBool fun e =>
+      ProbOracleComp.lowerWith iface e.replyBound
+        (queryParty target .poll >>= fun out =>
+          pure (decide (out = some (.delivered (some e.aux))))) :=
+    hpoll.congr fun e _ o s => congrArg (fun m => ProbOracleComp.runWith o m s) <|
+      congrArg (ProbOracleComp.lowerWith iface e.replyBound) <| bind_congr fun out =>
+        congrArg pure (decide_eq_decide.mpr (broadcastPartyPort n .bits).reply.injective.eq_iff)
+  exact iface.isOraclePPTOn_lowerWith_queryIgnore (fun e => .inl (sender, .broadcast e.aux))
+    (.const (Sum.inl () : iface.Channel)) hbc hlim <|
+    iface.isOraclePPTOn_lowerWith_bind
+      (k := fun e _ => queryParty target .poll >>= fun out =>
+        pure (decide (out = some (.delivered (some e.aux)))))
+      (hacts acts)
+      (hpoll'.preprocess (ComputableInPolyTime.fst encEnvParam encUnit))
+
+private theorem closeEval_runNetList_dsWord {n : ℕ} (sender : Fin n) (t κ : ℕ)
+    (C : Finset (Fin n)) (acts : List (DSFullNetQ n (List Bool))) (st : DSWordState n) :
+    Machine.closeEval ((corruptRouter C (dsWordProtocol n sender t κ C)).runFrom
+        (runNetList acts) st) =
+      PMF.pure ((), acts.foldl (fun s a => (dsWordStep sender t C (.inr a) s).2) st) := by
+  let M := corruptRouter C (dsWordProtocol n sender t κ C)
+  induction acts generalizing st with
+  | nil =>
+    exact (congrArg Machine.closeEval (Machine.runFrom_pure M () st)).trans
+      (Machine.closeEval_pure _)
+  | cons a rest ih =>
+    have hstep : Machine.closeEval ((M.handle (.inr (.inr a))).run st) =
+        PMF.pure (.inr (dsWordStep sender t C (.inr a) st).1,
+          (dsWordStep sender t C (.inr a) st).2) := by
+      let P := dsWordProtocol n sender t κ C
+      let stP : P.State := st
+      let f : DSFullNetR n (List Bool) →
+          RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR n (List Bool)) := Sum.inr
+      have hp : (P.handle (.inr a)).run stP = pure (dsWordStep sender t C (.inr a) st) :=
+        dsWordProtocol_handle_eq_pure sender t κ C (.inr a) st
+      have hm : (f <$> P.handle (.inr a)).run stP =
+          pure (.inr (dsWordStep sender t C (.inr a) st).1,
+            (dsWordStep sender t C (.inr a) st).2) := by
+        rw [StateT.run_map, hp]
+        exact map_pure _ _
+      exact (congrArg Machine.closeEval hm).trans (Machine.closeEval_pure _)
+    exact (Machine.closeEval_runFrom_query_pure M (.inr (.inr a)) st _ _ _ hstep).trans (ih _)
+
+private def honestActs2 : List (DSFullNetQ 2 (List Bool)) :=
+  [ .inl (.stepParty 0), .inl (.stepParty 1), .inr (.inr .advanceRound),
+    .inl (.stepParty 0), .inl (.stepParty 1), .inr (.inr .advanceRound),
+    .inl (.stepParty 0), .inl (.stepParty 1) ]
+
+private theorem honestActs2_decided :
+    (honestActs2.foldl (fun s a => (dsWordStep (0 : Fin 2) 1 ∅ (.inr a) s).2)
+      (dsWordStep (0 : Fin 2) 1 ∅ (.inl (0, .broadcast [true, false, true]))
+        ({}, { corrupt := ∅ })).2).1.decided 1 1 = some (some [true, false, true]) := by
+  decide
+
+private theorem activeBroadcastEnv_eval_of_decided (m : List Bool)
+    (acts : List (DSFullNetQ 2 (List Bool)))
+    (hdec : (acts.foldl (fun s a => (dsWordStep (0 : Fin 2) 1 ∅ (.inr a) s).2)
+      (dsWordStep (0 : Fin 2) 1 ∅ (.inl (0, .broadcast m))
+        ({}, { corrupt := ∅ })).2).1.decided 1 1 = some (some m)) :
+    (exec (dsWordProtocol 2 0 1) (dummyAdversary 2 _ _) ∅
+      (activeBroadcastEnv 2 0 1 acts) 0 m).eval = PMF.pure true := by
+  rw [exec_dummyAdversary, Machine.eval_run_eq_bind_closeEval]
+  let P := dsWordProtocol 2 0 1 0 ∅
+  let M := corruptRouter (∅ : Finset (Fin 2)) P
+  let w₀ : DSWordState 2 := ({}, { corrupt := ∅ })
+  let w₁ : DSWordState 2 := (dsWordStep (0 : Fin 2) 1 ∅ (.inl (0, .broadcast m)) w₀).2
+  let w₂ : DSWordState 2 :=
+    acts.foldl (fun s a => (dsWordStep (0 : Fin 2) 1 ∅ (.inr a) s).2) w₁
+  let s₀ : M.State := w₀
+  let s₁ : M.State := w₁
+  let s₂ : M.State := w₂
+  have hinit : M.init.eval = PMF.pure s₀ := by
+    simp only [M, P, s₀, w₀, corruptRouter, dsWordProtocol, compose, Machine.comp, hybridWrap,
+      dsHybrid, IdealFunctionality.toProtocol, fSyncSigWord, pure_bind, ProbComp.eval_pure]
+  have hparty : ∀ (i : Fin 2) (x : BroadcastInput (List Bool)) (w : DSWordState 2),
+      Machine.closeEval ((M.handle (.inl (i, x))).run w) =
+        PMF.pure (dsWordStep (0 : Fin 2) 1 ∅ (.inl (i, x)) w) := fun i x w =>
+    (congrArg Machine.closeEval
+      ((congrFun (congrArg StateT.run
+        (corruptRouter_handle_inl_of_notMem ∅ P (Finset.notMem_empty i) x)) w).trans
+        (dsWordProtocol_handle_eq_pure (0 : Fin 2) 1 0 ∅ (.inl (i, x)) w))).trans
+      (Machine.closeEval_pure _)
+  have hbc_step : dsWordStep (0 : Fin 2) 1 ∅ (.inl (0, .broadcast m)) w₀ = (none, w₁) := by
+    simp [dsWordStep, w₁]
+  have hbc : Machine.closeEval ((M.handle (.inl (0, .broadcast m))).run s₀) =
+      PMF.pure (none, s₁) :=
+    (hparty 0 (.broadcast m) w₀).trans (congrArg PMF.pure hbc_step)
+  have hpoll_step : dsWordStep (0 : Fin 2) 1 ∅ (.inl (1, .poll)) w₂ =
+      (some (.delivered (some m)), w₂) := by
+    have hdec' : w₂.1.decided 1 1 = some (some m) := hdec
+    simp [dsWordStep, hdec']
+  have hpoll : Machine.closeEval ((M.handle (.inl (1, .poll))).run s₂) =
+      PMF.pure (some (.delivered (some m)), s₂) :=
+    (hparty 1 .poll w₂).trans (congrArg PMF.pure hpoll_step)
+  have hacts : Machine.closeEval (M.runFrom (runNetList acts) s₁) = PMF.pure ((), s₂) :=
+    closeEval_runNetList_dsWord (0 : Fin 2) 1 0 ∅ acts w₁
+  have hrun : Machine.closeEval (M.runFrom (activeBroadcastEnv 2 0 1 acts 0 m) s₀) =
+      PMF.pure (true, s₂) := by
+    refine (Machine.closeEval_runFrom_query_pure M (.inl (0, .broadcast m)) s₀ _ _ _ hbc).trans ?_
+    rw [Machine.runFrom_bind, Machine.closeEval_bind, hacts, PMF.pure_bind]
+    refine (Machine.closeEval_runFrom_query_pure M (.inl (1, .poll)) s₂ _ _ _ hpoll).trans ?_
+    rw [Machine.runFrom_pure, Machine.closeEval_pure, decide_eq_true rfl]
+  change M.init.eval.bind (fun s =>
+    (Machine.closeEval (M.runFrom (activeBroadcastEnv 2 0 1 acts 0 m) s)).map Prod.fst) = _
+  rw [hinit, PMF.pure_bind, hrun, PMF.pure_map]
+
+/-- Non-vacuity of `RuntimeBudget` schedules (extracted via `exists_polyRuntimeSchedule` with zero
+assumed `hZ` on an active, scaling-payload environment `activeBroadcastEnv` and scaling sampler
+`draw κ = pure (encUnary κ)`), exact `PMF.pure true` honest evaluation on both real and ideal
+worlds at `n = 2, t = 1`, threshold-`1` acceptance and rejection at `n = 3`, and zero-state
+`RuntimeBudget` rejection witnesses. -/
+theorem dsWordRealize_runtimeBudget_nonvacuity (C₂ : Finset (Fin 2)) (C₃ : Finset (Fin 3))
+    (tapes steps : ℕ) :
+    let D₂ := dummyAdversary 2
+      (RoutedNetQ 2 (BroadcastInput (List Bool)) (DSFullNetQ 2 (List Bool)))
+      (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 2 (List Bool)))
+    let D₃ := dummyAdversary 3
+      (RoutedNetQ 3 (BroadcastInput (List Bool)) (DSFullNetQ 3 (List Bool)))
+      (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 3 (List Bool)))
+    let Z₂ := activeBroadcastEnv 2 0 1 honestActs2
+    let Z₃ := activeBroadcastEnv 3 0 2 [.inl (.stepParty 0)]
+    let draw : Computational.Sampler := fun κ => pure (encUnary κ)
+    let m : List Bool := [true, false, true]
+    (exec (dsWordProtocol 2 0 1) D₂ ∅ Z₂ 0 m).eval = PMF.pure true ∧
+      (exec (fbc 2 (0 : Fin 2) (List Bool)).toProtocol (dsWordSim 2 0 1) ∅ Z₂ 0 m).eval =
+        PMF.pure true ∧
+      Computational.Close (exec (dsWordProtocol 2 0 1) D₂ C₂ Z₂)
+        (exec (fbc 2 (0 : Fin 2) (List Bool)).toProtocol (dsWordSim 2 0 1) C₂ Z₂) ∧
+      Computational.Close (exec (dsWordProtocol 2 0 1) D₂ C₂ Z₂)
+        (exec (fbc 2 (0 : Fin 2) (List Bool)).toProtocol (compSim (dsWordSim 2 0 1) D₂) C₂ Z₂) ∧
+      (∃ budget : ℕ → Computational.RuntimeBudget,
+        Computational.RuntimeBudget.IsPolynomial budget ∧
+        ∀ κ, (dsWordRuntimeSource 2 (dsRoutedNetPort 2)).tester κ (budget κ) D₂ C₂ Z₂ draw ∧
+          Game.advantage
+            (Computational.sampled (exec (dsWordProtocol 2 0 1) D₂ C₂ Z₂) draw κ)
+            (Computational.sampled (exec (fbc 2 (0 : Fin 2) (List Bool)).toProtocol
+              (compSim (dsWordSim 2 0 1) D₂) C₂ Z₂) draw κ) = 0) ∧
+      (∃ budget : ℕ → Computational.RuntimeBudget,
+        Computational.RuntimeBudget.IsPolynomial budget ∧
+        ∀ κ, (dsWordRuntimeSource 3 (dsRoutedNetPort 3)).tester κ (budget κ) D₃ C₃ Z₃ draw ∧
+          (dsWordThresholdRuntimeSource 3 1 (dsRoutedNetPort 3)).tester κ (budget κ)
+            D₃ {0} Z₃ draw ∧
+          (dsWordThresholdRuntimeSource 3 1 (dsRoutedNetPort 3)).tester κ (budget κ)
+            D₃ Finset.univ Z₃ draw ∧
+          ¬ (dsWordThresholdRuntimeSource 3 1 (dsRoutedNetPort 3)).tester κ (budget κ)
+            D₃ {0, 1} Z₃ draw) ∧
+      ¬ (dsWordRuntimeSource 2 (dsRoutedNetPort 2)).tester 0
+        ⟨⟨tapes, 0, steps⟩, ⟨1, 1, 1⟩, 0, 0⟩ D₂ C₂ Z₂ draw ∧
+      ¬ (dsWordRuntimeSource 3 (dsRoutedNetPort 3)).tester 0
+        ⟨⟨1, 1, 1⟩, ⟨tapes, 0, steps⟩, 0, 0⟩ D₃ C₃ Z₃ draw := by
+  intro D₂ D₃ Z₂ Z₃ draw m
+  have hZ₂ := activeBroadcastEnv_isPPT 2 0 1 honestActs2
+  have hZ₃ := activeBroadcastEnv_isPPT 3 0 2 [.inl (.stepParty 0)]
+  have hdraw : IsPPTOn encUnary encBits draw :=
+    (ComputableInPolyTime.of_eq fun _ => rfl :
+      ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
+  obtain ⟨b₂, hb₂, -, hrun₂⟩ :=
+    Computational.exists_polyRuntimeSchedule hZ₂ hdraw (fun _ => 0) (.const 0)
+  obtain ⟨b₃, hb₃, -, hrun₃⟩ :=
+    Computational.exists_polyRuntimeSchedule hZ₃ hdraw (fun _ => 0) (.const 0)
+  have hreal : (exec (dsWordProtocol 2 0 1) D₂ ∅ Z₂ 0 m).eval = PMF.pure true :=
+    activeBroadcastEnv_eval_of_decided m honestActs2 honestActs2_decided
+  have wC₂ := dsWord_concreteWitness 2 0 (dsRoutedNetPort 2) (dsWordSource_eligible_dummy 2)
+  exact ⟨hreal,
+    (eval_exec_dsWordProtocol_eq_ideal (0 : Fin 2) 1 ∅ (Or.inl (by simp)) Z₂ 0 m).symm.trans hreal,
+    (dsWordDummyWitness 2 0).close C₂ Z₂ ⟨hZ₂, trivial⟩,
+    (dsWordWitness 2 0 (dsRoutedNetPort 2) (dsWordSource_eligible_dummy 2)).close C₂ Z₂
+      ⟨hZ₂, trivial⟩,
+    ⟨b₂, hb₂, fun κ =>
+      let ht := ⟨trivial, Nat.zero_le _, hrun₂ κ⟩
+      ⟨ht, le_antisymm (wC₂.bound κ (b₂ κ) C₂ Z₂ draw ht) zero_le⟩⟩,
+    ⟨b₃, hb₃, fun κ =>
+      ⟨⟨trivial, Nat.zero_le _, hrun₃ κ⟩,
+        ⟨Or.inl (by decide), Nat.zero_le _, hrun₃ κ⟩,
+        ⟨Or.inr rfl, Nat.zero_le _, hrun₃ κ⟩,
+        fun ⟨hC, _⟩ => (by decide : ¬ (({0, 1} : Finset (Fin 3)).card ≤ 1 ∨
+          ({0, 1} : Finset (Fin 3)) = Finset.univ)) hC⟩⟩,
+    fun ⟨_, _, hrun, _⟩ => Computational.not_withinEnvControlTime_zero_states hrun,
+    fun ⟨_, _, _, hsamp, _⟩ => Computational.not_withinSamplerControlTime_zero_states hsamp⟩
+
+/-- Non-vacuity of `Machine.IsPPTFamily.replyCapOn_of_cost` (for `dsWordProtocol_isPPT` and
+`dsWordSim_isPPT`) and `fbc_replyCapOn` on active callers submitting arbitrary scaling
+auxiliary-word payloads `z : List Bool` at `n = 3`. -/
+theorem dsWordRealize_replyCapOn_nonvacuity :
+    let Zp : ℕ → List Bool → ProbOracleComp
+        (protocolSpec 3 (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
+          (DSFullNetQ 3 (List Bool)) (DSFullNetR 3 (List Bool))) Bool := fun _ z => do
+      let _ ← ProbOracleComp.query (.inl (0, .broadcast z))
+      let _ ← ProbOracleComp.query (.inr (.inl (.stepParty 0)))
+      let _ ← ProbOracleComp.query (.inr (.inr (.inr (.inspectParty 0))))
+      pure true
+    let Zs : ℕ → List Bool → ProbOracleComp
+        (netSpec (RoutedNetQ 3 (BroadcastInput (List Bool)) (DSFullNetQ 3 (List Bool)))
+          (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 3 (List Bool)))) Bool :=
+      fun _ z => do
+        let _ ← queryNet (.inr (.inr (.inr (.inject 0 ⟨z, [0]⟩))))
+        let _ ← queryNet (.inr (.inr (.inr .advanceRound)))
+        let _ ← queryNet (.inr (.inr (.inl (0, .readInbox))))
+        pure true
+    let Zf : ℕ → List Bool → ProbOracleComp
+        (protocolSpec 3 (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
+          (BroadcastBackQ 3 (List Bool)) (BroadcastBackR 3 (List Bool))) Bool := fun _ z => do
+      let _ ← ProbOracleComp.query (.inl (0, .broadcast z))
+      let _ ← ProbOracleComp.query (.inr .poll)
+      pure true
+    Computational.ReplyCapOn (dsWordProtocol 3 0 2) WordInterface.empty
+        (WordInterface.protocol (broadcastPartyPort 3 .bits) (dsFullNetPort 3)) ∅ Zp ∧
+      Computational.ReplyCapOn (dsWordSim 3 0 2)
+        (WordInterface.net (broadcastRoutedNetPort 3))
+        (WordInterface.net (dsRoutedNetPort 3)) Finset.univ Zs ∧
+      Computational.ReplyCapOn (fbc 3 (0 : Fin 3) (List Bool)).toProtocol WordInterface.empty
+        (WordInterface.protocol (broadcastPartyPort 3 .bits) (broadcastBackPort 3 .bits)) ∅ Zf := by
+  intro Zp Zs Zf
+  have hbcLen (z : List Bool) :
+      ((broadcastPartyPort 3 .bits).query (0, .broadcast z)).length = z.length + 2 := rfl
+  refine ⟨?_, ?_, ?_⟩
+  · refine (dsWordProtocol_isPPT 3 0 2).replyCapOn_of_cost ∅ Zp
+      ⟨fun p => p.2.length + 10, by realize_ppt, fun _ z => ?_⟩
+    let c := (WordInterface.protocol (broadcastPartyPort 3 .bits) (dsFullNetPort 3)).requestCost
+    refine ((OracleComp.IsCostBounded.query (cost := c)
+        (Sum.inr (.inl (0, .broadcast z)))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := c)
+        (Sum.inr (.inr (.inl (.stepParty 0))))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := c)
+        (Sum.inr (.inr (.inr (.inr (.inspectParty 0)))))).bind fun _ => .pure _ 0).mono ?_
+    have h1 : c (Sum.inr (.inl (0, .broadcast z))) = z.length + 3 := congrArg (· + 1) (hbcLen z)
+    have h2 : c (Sum.inr (.inr (.inl (.stepParty 0)))) = 2 := rfl
+    have h3 : c (Sum.inr (.inr (.inr (.inr (.inspectParty 0))))) = 5 := rfl
+    dsimp only
+    omega
+  · refine (dsWordSim_isPPT 3 0 2).replyCapOn_of_cost Finset.univ Zs
+      ⟨fun p => 2 * p.2.length + 20, by realize_ppt, fun _ z => ?_⟩
+    let c := (WordInterface.net (dsRoutedNetPort 3)).requestCost
+    refine ((OracleComp.IsCostBounded.query (cost := c)
+        (Sum.inr (.inr (.inr (.inr (.inject 0 ⟨z, [0]⟩)))))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := c)
+        (Sum.inr (.inr (.inr (.inr .advanceRound))))).bind fun _ =>
+      (OracleComp.IsCostBounded.query (cost := c)
+        (Sum.inr (.inr (.inr (.inl (0, .readInbox)))))).bind fun _ => .pure _ 0).mono ?_
+    have h1 : c (Sum.inr (.inr (.inr (.inr (.inject 0 ⟨z, [0]⟩))))) =
+        (encSyncSigChain 3 ⟨z, [0]⟩).length + 7 := rfl
+    have hch : (encSyncSigChain 3 ⟨z, [0]⟩).length = 2 * z.length + 2 := by
+      rw [length_encSyncSigChain]
+      rfl
+    have h2 : c (Sum.inr (.inr (.inr (.inr .advanceRound)))) = 4 := rfl
+    have h3 : c (Sum.inr (.inr (.inr (.inl (0, .readInbox))))) = 5 := rfl
+    dsimp only
+    omega
+  · refine fbc_replyCapOn 0 .bits ∅ (B := fun e => e.aux.length + 2)
+      (by realize_ppt) fun e => ?_
+    refine OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨?_, fun _ =>
+      OracleComp.QueriesSatisfy.liftBind_iff.mpr ⟨?_, fun _ => .pure _⟩⟩
+    · exact (hbcLen e.aux).le
+    · change ((broadcastBackPort 3 .bits).query .poll).length ≤ e.aux.length + 2
+      exact Nat.le_add_left 1 _ |>.trans (Nat.le_succ _)
+
+end CslibFrontierTests.Crypto.DolevStrongWordRealize
+
+end DolevStrongWordRealizeTests
+
+/-!
+## Execution-Capped `Profile.execCut` Hardening and Separation Tests (`#1212`, `#10521`)
+-/
+
+section DolevStrongExecCutTests
+
+namespace CslibFrontierTests.Crypto.DolevStrongExecCut
+
+open Cslib Cslib.Crypto Cslib.Crypto.Protocols.UC Cslib.Crypto.Protocols.UC.DolevStrong
+open Cslib.Probability Turing.MultiTapeTM
+open Cslib.ForMathlib (eventually_mul_add_one_pow_lt_pow)
+
+private def netListCost {n : ℕ} [NeZero n] : List (DSFullNetQ n (List Bool)) → ℕ
+  | [] => 0
+  | a :: rest => ((dsRoutedNetPort n).query (.inr a)).length + 1 + netListCost rest
+
+private theorem runNetList_isCostBounded {n : ℕ} [NeZero n]
+    (acts : List (DSFullNetQ n (List Bool))) :
+    OracleComp.IsCostBounded
+      (WordInterface.exec (broadcastPartyPort n .bits) (dsRoutedNetPort n)).requestCost
+      (DolevStrongWordRealize.runNetList acts) (netListCost acts) := by
+  induction acts with
+  | nil => exact .pure () 0
+  | cons a rest ih =>
+    exact (OracleComp.IsCostBounded.query (Sum.inr (Sum.inr (Sum.inr a)))).bind fun _ => ih
+
+private theorem activeBroadcastEnv_cost (n : ℕ) [NeZero n] (sender target : Fin n)
+    (acts : List (DSFullNetQ n (List Bool))) :
+    ∃ B : ℕ × List Bool → ℕ,
+      ComputableInPolyTime B (encProd encUnary encBits) encUnary ∧
+      ∀ κ z, OracleComp.IsCostBounded
+        (WordInterface.exec (broadcastPartyPort n .bits) (dsRoutedNetPort n)).requestCost
+        (DolevStrongWordRealize.activeBroadcastEnv n sender target acts κ z) (B (κ, z)) := by
+  let K := 2 * sender.val + 2 * target.val + netListCost acts + 5
+  refine ⟨fun p => p.2.length + K, by realize_ppt, fun _ z => ?_⟩
+  let c := (WordInterface.exec (broadcastPartyPort n .bits) (dsRoutedNetPort n)).requestCost
+  have hbc : c (Sum.inr (.inl (sender, .broadcast z))) = 2 * sender.val + z.length + 3 := by
+    change (encProd (encFinEnum (Fin n)) (encSilentOption encBits) (sender, some z)).length + 1 = _
+    have hs : (encSilentOption encBits (some z)).length = z.length + 1 := rfl
+    rw [length_encProd, encFinEnum_fin_apply, encUnary_apply, List.length_replicate, hs]
+    dsimp only
+    omega
+  have hpoll : c (Sum.inr (.inl (target, .poll))) = 2 * target.val + 2 := by
+    change (encProd (encFinEnum (Fin n)) (encSilentOption encBits) (target, none)).length + 1 = _
+    have hn : (encSilentOption encBits none).length = 0 := rfl
+    rw [length_encProd, encFinEnum_fin_apply, encUnary_apply, List.length_replicate, hn]
+  refine ((OracleComp.IsCostBounded.query (cost := c)
+      (Sum.inr (.inl (sender, .broadcast z)))).bind fun _ =>
+    (runNetList_isCostBounded acts).bind fun _ =>
+    (OracleComp.IsCostBounded.query (cost := c)
+      (Sum.inr (.inl (target, .poll)))).bind fun _ => .pure _ 0).mono ?_
+  dsimp only [K]
+  omega
+
+/-- Full 3-round corrupt-sender schedule at `n = 3, t = 2, C = {0, 1}` injecting `[true, false]`
+from corrupted sender `0` to honest party `2` and stepping party `2` through decision round `3`. -/
+private def corruptActs3 : List (DSFullNetQ 3 (List Bool)) :=
+  [ .inl (.stepParty 2),
+    .inr (.inr (.inject 2 { msg := [true, false], signers := [0] })),
+    .inr (.inr .advanceRound),
+    .inl (.stepParty 2), .inr (.inr .advanceRound),
+    .inl (.stepParty 2), .inr (.inr .advanceRound),
+    .inl (.stepParty 2) ]
+
+/-- Full 3-round honest-sender schedule at `n = 3, t = 2, C = {1, 2}` stepping honest sender `0`
+through round `0` (triggering `dsWordSim`'s `BroadcastBackQ.poll` and `finalize`) to round `3`. -/
+private def honestSenderActs3 : List (DSFullNetQ 3 (List Bool)) :=
+  [ .inl (.stepParty 0), .inr (.inr .advanceRound),
+    .inl (.stepParty 0), .inr (.inr .advanceRound),
+    .inl (.stepParty 0), .inr (.inr .advanceRound),
+    .inl (.stepParty 0) ]
+
+private theorem corruptActs3_decided :
+    (corruptActs3.foldl
+      (fun s a => (dsWordStep (0 : Fin 3) 2 ({0, 1} : Finset (Fin 3)) (.inr a) s).2)
+      ({}, { corrupt := ({0, 1} : Finset (Fin 3)) })).1.decided 2 2 =
+      some (some [true, false]) := by
+  decide
+
+/-- Concrete non-vacuity instantiation at `n = 3, t = 2` with dishonest-majority `C = {0, 1}`
+(corrupted sender `0`), explicit strict-PPT `activeBroadcastEnv`, explicit request-cost bound, and
+growing `encUnary` sampler, exercising `dsWord_execCut_dummy_witness`,
+`dsWord_execCut_admissible_witness`, `dsWord_emulatesOn_execCut_admissible`,
+`isPPT_ideal_exec_dsWord_execCut`, and `isPPT_real_exec_dsWord_execCut`. -/
+example :
+    let D₃ := dummyAdversary 3
+      (RoutedNetQ 3 (BroadcastInput (List Bool)) (DSFullNetQ 3 (List Bool)))
+      (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 3 (List Bool)))
+    let C : Finset (Fin 3) := {0, 1}
+    let Z := DolevStrongWordRealize.activeBroadcastEnv 3 0 2 corruptActs3
+    let draw : Computational.Sampler := fun κ => pure (encUnary κ)
+    (corruptActs3.foldl (fun s a => (dsWordStep (0 : Fin 3) 2 C (.inr a) s).2)
+        ({}, { corrupt := C })).1.decided 2 2 = some (some [true, false]) ∧
+      (dsWordExecCutSource 3 (dsRoutedNetPort 3)).Eligible (dsRoutedNetPort 3) D₃ ∧
+      (dsWordExecCutTarget 3 0 (dsRoutedNetPort 3)).Tests (broadcastPartyPort 3 .bits)
+        (dsRoutedNetPort 3) (dsWordSim 3 0 2) C Z ∧
+      (dsWordExecCutTarget 3 0 (dsRoutedNetPort 3)).Tests (broadcastPartyPort 3 .bits)
+        (dsRoutedNetPort 3) (compSim (dsWordSim 3 0 2) D₃) C Z ∧
+      Negligible (fun κ => Game.advantage
+        (Computational.sampled (exec (dsWordProtocol 3 0 2) D₃ C Z) draw κ)
+        (Computational.sampled
+          (exec (fbc 3 0 (List Bool)).toProtocol (dsWordSim 3 0 2) C Z) draw κ)) ∧
+      Negligible (fun κ => Game.advantage
+        (Computational.sampled (exec (dsWordProtocol 3 0 2) D₃ C Z) draw κ)
+        (Computational.sampled
+          (exec (fbc 3 0 (List Bool)).toProtocol (compSim (dsWordSim 3 0 2) D₃) C Z) draw κ)) ∧
+      IsPPT encBool (fun κ z => exec (fbc 3 0 (List Bool)).toProtocol
+        (compSim (dsWordSim 3 0 2) D₃) C Z κ z) ∧
+      IsPPT encBool (fun κ z => exec (dsWordProtocol 3 0 2) D₃ C Z κ z) ∧
+      Computational.EmulatesOn (broadcastPartyPort 3 .bits) (dsRoutedNetPort 3)
+        (dsWordExecCutSource 3 (dsRoutedNetPort 3)) (dsWordExecCutTarget 3 0 (dsRoutedNetPort 3))
+        (dsWordProtocol 3 0 2) (fbc 3 0 (List Bool)).toProtocol := by
+  intro D₃ C Z draw
+  have hD : (dsWordExecCutSource 3 (dsRoutedNetPort 3)).Eligible (dsRoutedNetPort 3) D₃ :=
+    dsWordSource_eligible_dummy 3
+  have hZ : (dsWordExecCutSource 3 (dsRoutedNetPort 3)).Tests
+      (broadcastPartyPort 3 .bits) (dsRoutedNetPort 3) D₃ C Z :=
+    ⟨DolevStrongWordRealize.activeBroadcastEnv_isPPT 3 0 2 corruptActs3,
+      activeBroadcastEnv_cost 3 0 2 corruptActs3⟩
+  have hdraw : IsPPTOn encUnary encBits draw :=
+    (ComputableInPolyTime.of_eq fun _ => rfl :
+      ComputableInPolyTime (fun κ => encUnary κ) encUnary encBits).isPPTOn
+  have wDum : Computational.Witness (broadcastPartyPort 3 .bits) (dsRoutedNetPort 3)
+      (dsWordExecCutSource 3 (dsRoutedNetPort 3)) (dsWordExecCutTarget 3 0 (dsRoutedNetPort 3))
+      (dsWordProtocol 3 0 2) (fbc 3 0 (List Bool)).toProtocol D₃ (dsWordSim 3 0 2) :=
+    dsWord_execCut_dummy_witness 3 0
+  have wAdm : Computational.Witness (broadcastPartyPort 3 .bits) (dsRoutedNetPort 3)
+      (dsWordExecCutSource 3 (dsRoutedNetPort 3)) (dsWordExecCutTarget 3 0 (dsRoutedNetPort 3))
+      (dsWordProtocol 3 0 2) (fbc 3 0 (List Bool)).toProtocol D₃
+      (compSim (dsWordSim 3 0 2) D₃) :=
+    dsWord_execCut_admissible_witness 3 0 (dsRoutedNetPort 3) hD
+  have hIdeal := isPPT_ideal_exec_dsWord_execCut 3 0 (dsRoutedNetPort 3) hD C hZ
+  have hReal := isPPT_real_exec_dsWord_execCut 3 0 (dsRoutedNetPort 3) hD C hZ
+  rw [show (3 : ℕ) - 1 = 2 from rfl] at hIdeal hReal
+  exact ⟨corruptActs3_decided, hD, wDum.carry C Z hZ, wAdm.carry C Z hZ,
+    wDum.close C Z hZ draw hdraw, wAdm.close C Z hZ draw hdraw,
+    hIdeal, hReal, dsWord_emulatesOn_execCut_admissible 3 0 (dsRoutedNetPort 3)⟩
+
+/-- Companion `n = 3` instantiations covering the honest-sender dishonest-majority branch
+(`C = {1, 2}`, `sender = 0 ∉ C`, `t = 2`) and the threshold-`1` (`_of_card_le`) variants, including
+acceptance at `{0}` and `Finset.univ` and rejection at `{0, 1}`. -/
+example :
+    let D₃ := dummyAdversary 3
+      (RoutedNetQ 3 (BroadcastInput (List Bool)) (DSFullNetQ 3 (List Bool)))
+      (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 3 (List Bool)))
+    let Z := DolevStrongWordRealize.activeBroadcastEnv 3 0 2 corruptActs3
+    let ZH := DolevStrongWordRealize.activeBroadcastEnv 3 0 0 honestSenderActs3
+    IsPPT encBool (fun κ z => exec (fbc 3 0 (List Bool)).toProtocol
+        (compSim (dsWordSim 3 0 2) D₃) ({1, 2} : Finset (Fin 3)) ZH κ z) ∧
+      IsPPT encBool (fun κ z => exec (dsWordProtocol 3 0 2) D₃ ({1, 2} : Finset (Fin 3)) ZH κ z) ∧
+      Computational.EmulatesOn (broadcastPartyPort 3 .bits) (dsRoutedNetPort 3)
+        (dsWordExecCutThresholdSource 3 1 (dsRoutedNetPort 3))
+        (dsWordExecCutTarget 3 0 (dsRoutedNetPort 3))
+        (dsWordProtocol 3 0 1) (fbc 3 0 (List Bool)).toProtocol ∧
+      IsPPT encBool (fun κ z => exec (fbc 3 0 (List Bool)).toProtocol
+        (compSim (dsWordSim 3 0 1) D₃) ({0} : Finset (Fin 3)) Z κ z) ∧
+      IsPPT encBool (fun κ z => exec (dsWordProtocol 3 0 1) D₃ ({0} : Finset (Fin 3)) Z κ z) ∧
+      (dsWordExecCutThresholdSource 3 1 (dsRoutedNetPort 3)).Tests (broadcastPartyPort 3 .bits)
+        (dsRoutedNetPort 3) D₃ Finset.univ Z ∧
+      ¬ (dsWordExecCutThresholdSource 3 1 (dsRoutedNetPort 3)).Tests (broadcastPartyPort 3 .bits)
+        (dsRoutedNetPort 3) D₃ ({0, 1} : Finset (Fin 3)) Z := by
+  intro D₃ Z ZH
+  have hD : (dsWordExecCutSource 3 (dsRoutedNetPort 3)).Eligible (dsRoutedNetPort 3) D₃ :=
+    dsWordSource_eligible_dummy 3
+  have hD1 : (dsWordExecCutThresholdSource 3 1 (dsRoutedNetPort 3)).Eligible
+      (dsRoutedNetPort 3) D₃ := dsWordSource_eligible_dummy 3
+  have hZppt := DolevStrongWordRealize.activeBroadcastEnv_isPPT 3 0 2 corruptActs3
+  have hZcost := activeBroadcastEnv_cost 3 0 2 corruptActs3
+  have hZH : (dsWordExecCutSource 3 (dsRoutedNetPort 3)).Tests
+      (broadcastPartyPort 3 .bits) (dsRoutedNetPort 3) D₃ {1, 2} ZH :=
+    ⟨DolevStrongWordRealize.activeBroadcastEnv_isPPT 3 0 0 honestSenderActs3,
+      activeBroadcastEnv_cost 3 0 0 honestSenderActs3⟩
+  have hZ1 : (dsWordExecCutThresholdSource 3 1 (dsRoutedNetPort 3)).Tests
+      (broadcastPartyPort 3 .bits) (dsRoutedNetPort 3) D₃ {0} Z :=
+    ⟨hZppt, hZcost, Or.inl (by decide)⟩
+  exact ⟨isPPT_ideal_exec_dsWord_execCut 3 0 (dsRoutedNetPort 3) hD {1, 2} hZH,
+    isPPT_real_exec_dsWord_execCut 3 0 (dsRoutedNetPort 3) hD {1, 2} hZH,
+    dsWord_emulatesOn_execCut_admissible_of_card_le 3 0 1 (dsRoutedNetPort 3),
+    isPPT_ideal_exec_dsWord_execCut_of_card_le 3 0 1 (dsRoutedNetPort 3) hD1 {0} hZ1,
+    isPPT_real_exec_dsWord_execCut_of_card_le 3 0 1 (dsRoutedNetPort 3) hD1 {0} hZ1,
+    ⟨hZppt, hZcost, Or.inr rfl⟩,
+    fun h => (by decide : ¬ (({0, 1} : Finset (Fin 3)).card ≤ 1 ∨
+      ({0, 1} : Finset (Fin 3)) = Finset.univ)) h.2.2⟩
+
+/-! ### Negative echo-doubling separation: `dsWordTarget` vs `dsWordExecCutTarget` -/
+
+private abbrev bitsPort : WordPort (List Bool) (List Bool) :=
+  WordPort.ofDecoder .bits .bits
+
+/-- Stateless, zero-network-query adversary that doubles every incoming bit string `w ↦ w ++ w`. -/
+private def doubleAdv (NQ NR : Type) : Adversary 3 (List Bool) (List Bool) NQ NR :=
+  fun _ _ =>
+    { State := Unit
+      init := pure ()
+      handle := fun w _ => pure (w ++ w, ()) }
+
+private theorem doubleAdv_isPPT {NQ NR : Type} (net : WordPort NQ NR) :
+    (doubleAdv NQ NR).IsPPT net bitsPort := by
+  let codec : WordCodec Unit := WordCodec.ofDecoder Decoder.unit
+  have hbody : IsOraclePPTOn
+      (encProd (encProd (encPPTParam 3) encUnit) bitsPort.query)
+      (encProd bitsPort.reply encUnit)
+      (fun x => ProbOracleComp.lowerWith (WordInterface.net net) x.1.1.replyBound
+        (((doubleAdv NQ NR x.1.1.secParam x.1.1.corrupted).handle x.2).run x.1.2)) :=
+    net.lowerWith_pure (by
+      change ComputableInPolyTime (fun x : (PPTParam 3 × Unit) × List Bool => (x.2 ++ x.2, ()))
+        (encProd (encProd (encPPTParam 3) encUnit) encBits) (encProd encBits encUnit)
+      realize_ppt)
+  refine ⟨{
+    codec := fun _ _ => codec
+    init := (ComputableInPolyTime.const (encIn := encPPTParam 3) (encOut := encBits)
+      (codec.enc ())).isPPTOn
+    handle := (PPTCertificate.ofDecoder_branch (iI := WordInterface.net net)
+      Decoder.unit bitsPort hbody).of_eq fun _ => rfl
+    normalize := WordCodec.computable_normalize_ofDecoder Decoder.unit
+    growth := fun _ _ => 0
+    growth_poly := .const 0
+    preserve := fun _ _ _ res hres => by
+      dsimp only [wordHandle] at hres
+      obtain ⟨y, hy, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
+      obtain rfl := WordInterface.eq_of_mem_lowerWith_pure hy
+      exact Nat.le_add_right _ _ }⟩
+
+private theorem doubleAdv_steady {NQ NR : Type} (net : WordPort NQ NR) :
+    SteadyAdversaryAdmissible net bitsPort (doubleAdv NQ NR) where
+  steady := by
+    obtain ⟨c⟩ := doubleAdv_isPPT net
+    exact c.exists_steady_of_subsingleton fun _ _ => inferInstanceAs (Subsingleton Unit)
+  sends := ⟨fun _ _ => 0, .const 0, fun _ _ _ => .pure _ 0⟩
+
+/-- Strict-PPT environment iterating `κ + 1` sequential `queryAdv` calls starting from `[true]`. -/
+private def iterEchoEnv :
+    Environment 3 (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
+      (List Bool) (List Bool) :=
+  fun κ _ => (fun _ => true) <$>
+    OracleComp.iterate (κ + 1) (fun w => ProbOracleComp.query
+      (spec := execSpec 3 (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
+        (List Bool) (List Bool)) (Sum.inr w)) [true]
+
+private theorem iterEchoEnv_isPPT :
+    iterEchoEnv.IsPPT (broadcastPartyPort 3 .bits) bitsPort := by
+  let iE := WordInterface.exec (broadcastPartyPort 3 .bits) bitsPort
+  have hrc : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
+    realize_ppt
+  have hcnt : ComputableInPolyTime (fun e : EnvParam => e.secParam + 1) encEnvParam encUnary := by
+    realize_ppt
+  have hq0 := iE.isOraclePPTOn_lowerWith_query
+    (query := fun pair : EnvParam × List Bool => Sum.inr pair.2)
+    (limit := fun pair => pair.1.replyBound)
+    (.const (Sum.inr () : iE.Channel))
+    (.snd encEnvParam encBits)
+    (hrc.comp (.fst encEnvParam encBits))
+  have hloop : IsOraclePPTOn encEnvParam encBits fun e : EnvParam =>
+      OracleComp.iterate (e.secParam + 1)
+        (fun w => ProbOracleComp.lowerWith iE e.replyBound
+          (ProbOracleComp.query (spec := execSpec 3 (BroadcastInput (List Bool))
+            (BroadcastOutput (List Bool)) (List Bool) (List Bool)) (Sum.inr w))) [true] := by
+    refine IsOraclePPTOn.iterateWith_of_bounded_growth hcnt (.const [true])
+      (hq0.of_eq fun _ => rfl)
+      (by simpa only [encUnary_apply, List.length_replicate] using hrc.polyBounded_length)
+      fun e _ next hnext => ?_
+    obtain ⟨u, hu, rfl⟩ := iE.exists_word_of_mem_support_lowerWith_query e.replyBound _ hnext
+    exact hu.trans (Nat.le_add_left _ _)
+  refine (hloop.map (.const true)).of_eq fun e => ?_
+  rw [iterEchoEnv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_map, ProbOracleComp.simulate,
+    OracleComp.substitute_eq_interpret, OracleComp.interpret_iterate]
+  rfl
+
+private theorem repliesFitOn_query_inv {ιI ιE α State : Type} {I : ιI → Type} {E : ιE → Type}
+    {m : Machine I E} {iI : WordInterface I} {iE : WordInterface E} {b L : ℕ}
+    {oracle : iI.Channel × List Bool → StateT State PMF (List Bool)}
+    {q : ιE} {cont : E q → ProbOracleComp E α} {s0 : m.State} {s : State}
+    (h : RepliesFitOn m iI iE b L oracle (ProbOracleComp.query q >>= cont) s0 s) :
+    ∀ x ∈ (ProbOracleComp.runWith oracle
+        (ProbOracleComp.lowerWith iI b ((m.handle q).run s0)) s).support,
+      (iE.reply q x.1.1).length ≤ L ∧
+        RepliesFitOn m iI iE b L oracle (cont x.1.1) x.1.2 x.2 := by
+  generalize hp : (ProbOracleComp.query q >>= cont) = prog at h
+  cases h with
+  | pure _ _ _ => cases hp
+  | coin _ => cases hp
+  | query fits next =>
+    cases hp
+    exact fun x hx => ⟨fits x hx, next x hx⟩
+
+private theorem repliesFitOn_double_iter {NQ NR α : Type}
+    (net : WordPort NQ NR) (M : Machine (netSpec NQ NR) (netSpec (List Bool) (List Bool)))
+    (s : M.State) (hstep : ∀ w, (M.handle w).run s = pure (w ++ w, s))
+    (L k : ℕ) (w : List Bool)
+    (cont : List Bool → ProbOracleComp (execSpec 3 (BroadcastInput (List Bool))
+      (BroadcastOutput (List Bool)) (List Bool) (List Bool)) α)
+    (hfit : RepliesFitOn (liftAdversary M)
+      (WordInterface.exec (broadcastPartyPort 3 .bits) net)
+      (WordInterface.exec (broadcastPartyPort 3 .bits) bitsPort) 0 L
+      (fun _ _ => PMF.pure ([], ()))
+      (OracleComp.iterate k (fun u => ProbOracleComp.query (Sum.inr u)) w >>= cont) s ()) :
+    (0 < k → 2 ^ k * w.length ≤ L) ∧
+      RepliesFitOn (liftAdversary M)
+        (WordInterface.exec (broadcastPartyPort 3 .bits) net)
+        (WordInterface.exec (broadcastPartyPort 3 .bits) bitsPort) 0 L
+        (fun _ _ => PMF.pure ([], ()))
+        (cont (Nat.iterate (fun u => u ++ u) k w)) s () := by
+  induction k generalizing cont with
+  | zero =>
+    rw [OracleComp.iterate_zero, pure_bind] at hfit
+    exact ⟨fun h => absurd h (Nat.lt_irrefl 0), hfit⟩
+  | succ k ih =>
+    rw [OracleComp.iterate_succ, bind_assoc] at hfit
+    have hnext := (ih (fun u => ProbOracleComp.query (Sum.inr u) >>= cont) hfit).2
+    let wₖ := Nat.iterate (fun u => u ++ u) k w
+    have hinv := repliesFitOn_query_inv hnext
+    let iI := WordInterface.exec (broadcastPartyPort 3 .bits) net
+    let o : iI.Channel × List Bool → StateT Unit PMF (List Bool) := fun _ _ => PMF.pure ([], ())
+    have hrun : (((liftAdversary (n := 3) (In := BroadcastInput (List Bool))
+        (Out := BroadcastOutput (List Bool)) M).handle (Sum.inr wₖ)).run s) =
+        pure (wₖ ++ wₖ, s) := by
+      rw [liftAdversary_handle_inr, hstep, Machine.liftRightProgram_pure]
+    have hpure : ProbOracleComp.runWith o
+        (ProbOracleComp.lowerWith iI 0 (pure (wₖ ++ wₖ, s))) () =
+        PMF.pure ((wₖ ++ wₖ, s), ()) := by
+      rw [ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
+    have heval : ProbOracleComp.runWith o (ProbOracleComp.lowerWith iI 0
+        (((liftAdversary (n := 3) (In := BroadcastInput (List Bool))
+          (Out := BroadcastOutput (List Bool)) M).handle (Sum.inr wₖ)).run s)) () =
+        PMF.pure ((wₖ ++ wₖ, s), ()) :=
+      (congrArg (fun p => ProbOracleComp.runWith o (ProbOracleComp.lowerWith iI 0 p) ())
+        hrun).trans hpure
+    have hmem : ((wₖ ++ wₖ, s), ()) ∈ (ProbOracleComp.runWith o (ProbOracleComp.lowerWith iI 0
+        (((liftAdversary (n := 3) (In := BroadcastInput (List Bool))
+          (Out := BroadcastOutput (List Bool)) M).handle (Sum.inr wₖ)).run s)) ()).support :=
+      heval.symm ▸ (PMF.mem_support_pure_iff _ _).mpr rfl
+    obtain ⟨hlen, hrest⟩ := hinv _ hmem
+    have hlen' : (wₖ ++ wₖ).length ≤ L := hlen
+    have hwk : ∀ j (u : List Bool),
+        (Nat.iterate (fun v => v ++ v) j u).length = 2 ^ j * u.length := by
+      intro j
+      induction j with
+      | zero =>
+        intro u
+        simp
+      | succ j ihj =>
+        intro u
+        rw [Function.iterate_succ_apply, ihj, List.length_append, pow_succ]
+        ring
+    refine ⟨fun _ => ?_, ?_⟩
+    · rw [List.length_append, hwk k w] at hlen'
+      have hpow : 2 ^ (k + 1) * w.length = 2 ^ k * w.length + 2 ^ k * w.length := by ring
+      omega
+    · simpa only [wₖ, Function.iterate_succ_apply'] using hrest
+
+private theorem not_adversaryCap_of_double
+    (S : ExecAdversary 3 (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
+      (BroadcastBackQ 3 (List Bool)) (BroadcastBackR 3 (List Bool)) (List Bool) (List Bool))
+    (C : Finset (Fin 3))
+    (hS : ∀ κ, ∃ s : (S κ C).State, s ∈ (S κ C).init.eval.support ∧
+      ∀ w, ((S κ C).handle w).run s = pure (w ++ w, s)) :
+    ¬ Computational.AdversaryCap (broadcastPartyPort 3 .bits) (broadcastRoutedNetPort 3)
+        bitsPort S C iterEchoEnv := by
+  rintro ⟨cap, hcap, hreach⟩
+  have hp : ComputableInPolyTime (fun κ : ℕ => (⟨κ, 0, []⟩ : EnvParam)) encUnary encEnvParam := by
+    realize_ppt
+  obtain ⟨c, d, hcd⟩ := (hcap.comp hp).polyBounded_length.exists_le
+  obtain ⟨κ, hκR⟩ := Filter.eventually_atTop.mp
+    (eventually_mul_add_one_pow_lt_pow (c : ℝ) d (by norm_num : (1 : ℝ) < 2))
+  have hκ : c * (κ + 1) ^ d < 2 ^ κ := by exact_mod_cast hκR κ le_rfl
+  have hcapLe : cap ⟨κ, 0, []⟩ ≤ c * (κ + 1) ^ d := by
+    simpa only [Function.comp_apply, encUnary_apply, List.length_replicate] using hcd κ
+  obtain ⟨s, hs, hstep⟩ := hS κ
+  have hfit := hreach ⟨κ, 0, []⟩ Unit (fun _ _ => PMF.pure ([], ())) () s hs
+  rw [iterEchoEnv, map_eq_bind_pure_comp] at hfit
+  have hge := (repliesFitOn_double_iter (broadcastRoutedNetPort 3) (S κ C) s hstep
+    (cap ⟨κ, 0, []⟩) (κ + 1) [true] _ hfit).1 (Nat.succ_pos κ)
+  simp only [List.length_singleton, mul_one, pow_succ] at hge
+  omega
+
+/-- Separation witness at `n = 3, t = 2, C = {0, 1}` (`#10521`): `doubleAdv` is a non-dummy
+`SteadyAdversaryAdmissible` strict-PPT adversary (accepted with a 1-query bounded-cost environment),
+and `iterEchoEnv` is strict PPT, so uncapped `dsWordSource` and `dsWordTarget` accept
+`(doubleSim, {0, 1}, iterEchoEnv)` and `(compSim (dsWordSim 3 0 2) doubleReal, {0, 1},
+iterEchoEnv)`. Yet `dsWordExecCutTarget` rejects both (failing `Computational.AdversaryCap`),
+`dsWordExecCutSource` rejects `iterEchoEnv`, and `compSim (dsWordSim 3 0 2) doubleReal` cannot
+witness emulation from uncapped `dsWordSource` into `dsWordExecCutTarget`. -/
+example :
+    let C : Finset (Fin 3) := {0, 1}
+    let party := broadcastPartyPort 3 .bits
+    let doubleReal := doubleAdv
+      (RoutedNetQ 3 (BroadcastInput (List Bool)) (DSFullNetQ 3 (List Bool)))
+      (RoutedNetR (BroadcastOutput (List Bool)) (DSFullNetR 3 (List Bool)))
+    let doubleSim := doubleAdv
+      (RoutedNetQ 3 (BroadcastInput (List Bool)) (BroadcastBackQ 3 (List Bool)))
+      (RoutedNetR (BroadcastOutput (List Bool)) (BroadcastBackR 3 (List Bool)))
+    let onePingEnv : Environment 3 (BroadcastInput (List Bool)) (BroadcastOutput (List Bool))
+        (List Bool) (List Bool) := fun _ z => (fun _ => true) <$> queryAdv z
+    (dsWordExecCutSource 3 bitsPort).Eligible bitsPort doubleReal ∧
+      IsPPT encBool (fun κ z => exec (fbc 3 0 (List Bool)).toProtocol
+        (compSim (dsWordSim 3 0 2) doubleReal) C onePingEnv κ z) ∧
+      IsPPT encBool (fun κ z => exec (dsWordProtocol 3 0 2) doubleReal C onePingEnv κ z) ∧
+      (dsWordTarget 3 (List Bool) (List Bool)).Eligible bitsPort doubleSim ∧
+      (dsWordTarget 3 (List Bool) (List Bool)).Tests party bitsPort doubleSim C iterEchoEnv ∧
+      ¬ (dsWordExecCutTarget 3 0 bitsPort).Tests party bitsPort doubleSim C iterEchoEnv ∧
+      (dsWordSource 3 bitsPort).Tests party bitsPort doubleReal C iterEchoEnv ∧
+      ¬ (dsWordExecCutSource 3 bitsPort).Tests party bitsPort doubleReal C iterEchoEnv ∧
+      ¬ (dsWordExecCutTarget 3 0 bitsPort).Tests party bitsPort
+        (compSim (dsWordSim 3 0 2) doubleReal) C iterEchoEnv ∧
+      ¬ Computational.Witness party bitsPort (dsWordSource 3 bitsPort)
+        (dsWordExecCutTarget 3 0 bitsPort) (dsWordProtocol 3 0 2)
+        (fbc 3 0 (List Bool)).toProtocol doubleReal (compSim (dsWordSim 3 0 2) doubleReal) := by
+  intro C party doubleReal doubleSim onePingEnv
+  have hReal : (dsWordExecCutSource 3 bitsPort).Eligible bitsPort doubleReal :=
+    ⟨doubleAdv_isPPT _, doubleAdv_steady _⟩
+  let iE := WordInterface.exec party bitsPort
+  have hOnePPT : onePingEnv.IsPPT party bitsPort := by
+    have hreq : ComputableInPolyTime (fun e : EnvParam => iE.request (Sum.inr e.aux))
+        encEnvParam encBits := by
+      change ComputableInPolyTime (fun e : EnvParam => e.aux) encEnvParam encBits
+      realize_ppt
+    have hlim : ComputableInPolyTime (fun e : EnvParam => e.replyBound)
+        encEnvParam encUnary := by
+      realize_ppt
+    have hq := iE.isOraclePPTOn_lowerWith_queryIgnore
+      (fun e : EnvParam => (Sum.inr e.aux : (Fin 3 × BroadcastInput (List Bool)) ⊕ List Bool))
+      (.const (Sum.inr () : iE.Channel)) hreq hlim
+      (iE.isOraclePPTOn_lowerWith_pure (.const (encOut := encBool) true))
+    exact hq.of_eq fun _ => by
+      simp only [iE, onePingEnv, queryAdv, map_eq_bind_pure_comp, Function.comp_def]
+  have hOne : (dsWordExecCutSource 3 bitsPort).Tests party bitsPort doubleReal C onePingEnv :=
+    ⟨hOnePPT, fun p => p.2.length + 1, by realize_ppt, fun _ z =>
+      (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        (OracleComp.IsCostBounded.query (cost := iE.requestCost) (Sum.inr (Sum.inr z)))⟩
+  have hNotSim : ¬ (dsWordExecCutTarget 3 0 bitsPort).Tests party bitsPort
+      doubleSim C iterEchoEnv := fun h =>
+    not_adversaryCap_of_double doubleSim C
+      (fun _ => ⟨(), (PMF.mem_support_pure_iff () ()).mpr rfl, fun _ => rfl⟩) h.2.1
+  have hNotComp : ¬ (dsWordExecCutTarget 3 0 bitsPort).Tests party bitsPort
+      (compSim (dsWordSim 3 0 2) doubleReal) C iterEchoEnv := fun h =>
+    not_adversaryCap_of_double (compSim (dsWordSim 3 0 2) doubleReal) C
+      (fun _ => ⟨((), { syncSig := { corrupt := C } }), by
+        simp only [compSim, Machine.comp, doubleReal, doubleAdv, dsWordSim, pure_bind,
+          ProbComp.eval_pure]
+        exact (PMF.mem_support_pure_iff _ _).mpr rfl,
+        fun _ => rfl⟩) h.2.1
+  exact ⟨hReal,
+    isPPT_ideal_exec_dsWord_execCut 3 0 bitsPort hReal C hOne,
+    isPPT_real_exec_dsWord_execCut 3 0 bitsPort hReal C hOne,
+    ⟨doubleAdv_isPPT _, trivial⟩,
+    ⟨iterEchoEnv_isPPT, trivial⟩,
+    hNotSim,
+    ⟨iterEchoEnv_isPPT, trivial⟩,
+    fun h => hNotComp ((dsWord_execCut_admissible_witness 3 0 bitsPort hReal).carry C _ h),
+    hNotComp,
+    fun w => hNotComp (w.carry C iterEchoEnv ⟨iterEchoEnv_isPPT, trivial⟩)⟩
+
+end CslibFrontierTests.Crypto.DolevStrongExecCut
+
+end DolevStrongExecCutTests

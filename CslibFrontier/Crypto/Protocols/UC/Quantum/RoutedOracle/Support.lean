@@ -159,44 +159,73 @@ section History
 variable {W V Ref : Type} [Wires W] [Wires V] [Fintype Ref] [DecidableEq Ref]
   {L : DBLayout V X n} {ι : W ↪ V} {α : Type}
 
+/-- Every individual history of a coupled program preserves the range of the typed bridge and
+restricts its purified-table preimage to tables satisfying any output postcondition `P` guaranteed
+by the table-side histories on tables satisfying the initial support predicate `Q`. -/
+theorem Coupled.exists_typedBridge_placedKraus_of_support {enc : (x : X) → A x ↪ (Fin n → Bool)}
+    {Y : Table A → ProbOracleComp (ClosedPorts W) α} {Y' : ProbOracleComp (ClosedPorts V) α}
+    (hc : Coupled enc L ι Y Y') (hι : L.Avoids ι)
+    (φ : EuclideanSpace ℂ (ClosedDev W Ref × Table A))
+    (Q : Table A → Prop) (hφ : ∀ p, φ.ofLp p ≠ 0 → Q p.2)
+    (P : Table A → α → Prop)
+    (hP : ∀ T, Q T → ∀ (h : History (Y T)), P T (History.output (Y T) h))
+    (b : History Y') :
+    ∃ χ, (placedKraus Ref Y' b).toEuclideanLin (DBLayout.typedBridge Ref enc hι φ) =
+        DBLayout.typedBridge Ref enc hι χ ∧
+      ∀ p, χ.ofLp p ≠ 0 → P p.2 (History.output Y' b) := by
+  induction hc generalizing φ Q with
+  | pure y =>
+    exact ⟨φ, by rw [show placedKraus Ref (PFunctor.FreeM.pure y : ProbOracleComp (ClosedPorts V) α)
+        b = 1 from placedKraus_pure y, Matrix.toLpLin_one, LinearMap.id_apply],
+      fun p hp => hP p.2 (hφ p hp) b⟩
+  | sample k cont cont' _ ih =>
+    obtain ⟨i, b⟩ := b
+    rw [History.output_sample]
+    exact ih i φ Q hφ (fun T hQ h => by simpa only [History.output_sample] using hP T hQ ⟨i, h⟩) b
+  | measure w cont cont' _ ih =>
+    obtain ⟨v, b⟩ := b
+    rw [placedKraus_measure, toEuclideanLin_mul_apply, DBLayout.typedBridge_measure,
+      History.output_measure]
+    exact ih v _ Q (by rw [onDevice_eq_ctrl]; exact support_ctrl_of_support _ φ Q hφ)
+      (fun T hQ h => by simpa only [History.output_measure] using hP T hQ ⟨v, h⟩) b
+  | same w U cont cont' _ ih =>
+    -- A unitary step adds no outcome, so `History` reduces definitionally to `History (cont' ())`.
+    change History (cont' ()) at b
+    rw [placedKraus_unitary (Ref := Ref) _ U cont' b, toEuclideanLin_mul_apply,
+      DBLayout.typedBridge_same, History.output_unitary]
+    exact ih _ Q (by rw [onDevice_eq_ctrl]; exact support_ctrl_of_support _ φ Q hφ)
+      (fun T hQ h => by simpa only [History.output_unitary] using hP T hQ h) b
+  | query aw ow hq addr cont cont' _ ih =>
+    -- A unitary query adds no outcome, so `History` reduces definitionally to `History (cont' ())`.
+    change History (cont' ()) at b
+    rw [placedKraus_unitary (Ref := Ref) _ _ cont' b, toEuclideanLin_mul_apply,
+      DBLayout.typedBridge_query, History.output_unitary]
+    exact ih _ Q (support_ctrl_of_support _ φ Q hφ)
+      (fun T hQ h => by simpa only [History.output_unitary] using hP T hQ h) b
+  | read x cont cont' _ ih =>
+    obtain ⟨s, b⟩ := b
+    rw [placedKraus_readStep enc x cont' s b, toEuclideanLin_mul_apply, toEuclideanLin_mul_apply,
+      toEuclideanLin_mul_apply, DBLayout.typedBridge_read]
+    refine ih (typedDecode (enc x) s) _ (fun T => Q T ∧ T x = typedDecode (enc x) s)
+      (fun p hp => ⟨support_ctrl_of_support _ φ Q hφ p hp, ?_⟩) (fun T ⟨hQT, hTx⟩ => ?_) b
+    · by_contra hne
+      apply hp
+      rw [← slice_apply, slice_ctrl]
+      have hne' : enc x (p.2 x) ≠ s := fun hs => hne (by rw [← hs, typedDecode_apply])
+      simp [hne']
+    · rw [← hTx]
+      exact hP T hQT
+
 /-- Every individual history of a coupled program preserves the range of the typed bridge. -/
 theorem Coupled.exists_typedBridge_placedKraus {enc : (x : X) → A x ↪ (Fin n → Bool)}
     {Y : Table A → ProbOracleComp (ClosedPorts W) α} {Y' : ProbOracleComp (ClosedPorts V) α}
     (hc : Coupled enc L ι Y Y') (hι : L.Avoids ι)
     (φ : EuclideanSpace ℂ (ClosedDev W Ref × Table A)) (b : History Y') :
     ∃ χ, (placedKraus Ref Y' b).toEuclideanLin (DBLayout.typedBridge Ref enc hι φ) =
-      DBLayout.typedBridge Ref enc hι χ := by
-  induction hc generalizing φ with
-  | pure y =>
-    refine ⟨φ, ?_⟩
-    rw [show placedKraus Ref (PFunctor.FreeM.pure y : ProbOracleComp (ClosedPorts V) α) b = 1 from
-      placedKraus_pure y, Matrix.toLpLin_one, LinearMap.id_apply]
-  | sample k cont cont' _ ih =>
-    obtain ⟨i, b⟩ := b
-    exact ih i φ b
-  | measure w cont cont' _ ih =>
-    obtain ⟨v, b⟩ := b
-    rw [placedKraus_measure, toEuclideanLin_mul_apply, DBLayout.typedBridge_measure]
-    exact ih v _ b
-  | same w U cont cont' _ ih =>
-    rw [placedKraus_unitary (Ref := Ref) _ U cont' b, toEuclideanLin_mul_apply,
-      DBLayout.typedBridge_same]
-    exact ih _ b
-  | query aw ow hq addr cont cont' _ ih =>
-    rw [placedKraus_unitary (Ref := Ref) _ _ cont' b, toEuclideanLin_mul_apply,
-      DBLayout.typedBridge_query]
-    exact ih _ b
-  | read x cont cont' _ ih =>
-    obtain ⟨s, b⟩ := b
-    have he : placedKraus Ref (readStep enc L x cont') ⟨s, b⟩ =
-        placedKraus Ref (cont' (typedDecode (enc x) s)) b *
-          placedGate Ref L.scr (xorConstGate s) * placedOutcome Ref L.scr s *
-          placedGate Ref (L.readEmb x) (typedReadGate (enc x)) := by
-      simp only [placedKraus, placedGate, placedOutcome, ← mul_kronecker_mul, Matrix.mul_one]
-      rfl
-    rw [he, toEuclideanLin_mul_apply, toEuclideanLin_mul_apply, toEuclideanLin_mul_apply,
-      DBLayout.typedBridge_read]
-    exact ih (typedDecode (enc x) s) _ b
+      DBLayout.typedBridge Ref enc hι χ :=
+  let ⟨χ, hχ, _⟩ := hc.exists_typedBridge_placedKraus_of_support hι φ (fun _ => True)
+    (fun _ _ => trivial) (fun _ _ => True) (fun _ _ _ => trivial) b
+  ⟨χ, hχ⟩
 
 end History
 
@@ -221,19 +250,6 @@ private theorem exists_typedBridge_link (addr : (Fin a → Bool) → Option X)
   rw [hl, ← hs]
   exact (hosts_coupled addr enc Z).exists_typedBridge_placedKraus (avoids_progEmb W) _
 
-omit [DecidableEq X] in
-private theorem cSparse_initial (ψ : EuclideanSpace ℂ (ClosedDev W Ref)) :
-    (jointLayout (X := X) (n := n) W).CSparse Ref 0 (zeroExtVec (Wires.card (ROWires X n)) ψ) := by
-  classical
-  rw [← embedVec_devEmb_zeroExtVec (roLayout (X := X) (w := n))]
-  intro z hz
-  apply embedVec_apply_of_not
-  rintro ⟨d, rfl⟩
-  change 0 < dbSize (dbDec ((jointLayout W).dbWires ((jointLayout W).assemble (progEmb W)
-    d.1 (dbEmbed X n fun _ => none)))) at hz
-  rw [(avoids_progEmb W).dbWires_assemble, dbDec_dbEmbed] at hz
-  simp [dbSize] at hz
-
 /-- On every linked history, each computational-basis state of nonzero amplitude has zero
 scratch and its database belongs to the finite typed basis of size `card_sparseBasis enc t`.
 The caller starts in any joint pure state with its reference and the oracle starts at zero.
@@ -249,7 +265,11 @@ theorem support_link (addr : (Fin a → Bool) → Option X)
     (jointLayout W).scrBits z.1 = (fun _ => false) ∧
       (jointLayout W).dbWires z.1 ∈ sparseBasis enc t := by
   obtain ⟨χ, hχ⟩ := exists_typedBridge_link enc addr Z ψ h
-  have hs := cSparse_link enc addr hZ (cSparse_initial (X := X) (n := n) ψ) h
+  have h0 : (jointLayout (X := X) (n := n) W).CSparse Ref 0
+      (zeroExtVec (Wires.card (ROWires X n)) ψ) := by
+    rw [← embedVec_devEmb_zeroExtVec (roLayout (X := X) (w := n))]
+    exact (avoids_progEmb (X := X) (n := n) W).cSparse_embedVec_devEmb Ref _
+  have hs := cSparse_link enc addr hZ h0 h
   have hsize : dbSize (dbDec ((jointLayout W).dbWires z.1)) ≤ t := by
     by_contra! hgt
     apply hz (hs z ?_)

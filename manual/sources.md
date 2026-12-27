@@ -1286,7 +1286,10 @@ Cited by [Generalization.lean](../CslibFrontier/MachineLearning/Kernel/Generaliz
 Libor Barto and Marcin Kozik.
 "Absorbing Subalgebras, Cyclic Terms, and the Constraint Satisfaction Problem."
 *Logical Methods in Computer Science* 8(1), 1:07, 1–26, 2012 (bibliography key `BartoKozik2012`). https://doi.org/10.2168/lmcs-8(1:7)2012 ; open LMCS/arXiv copy arXiv:1201.0557v3, https://arxiv.org/pdf/1201.0557 . Inspected in the published LMCS PDF arXiv:1201.0557v3 (27 pp., SHA-256 `f367c162d8971d124a0367e26034de9c4aa5cc22630b05c4b6fbb0e6e6bb7d5e`) on 2026-12-07 UTC: Section 1.2 (pp. 4–5, subalgebras, congruences, subdirect products), Section 2.1 Definitions 2.1–2.2 & Theorem 2.3 (pp. 7–8, absorbing subalgebras, linked relations, and Absorption Theorem), Section 2.2 Proposition 2.4, Lemma 2.5, & Theorem 2.11 (pp. 8–12, proof of the Absorption Theorem for linked subdirect products), and Section 3.1 (pp. 14–15, smooth digraphs and cycles).
-Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean).
+Further inspected in that PDF on 2026-12-27 UTC: Section 1.2 (p. 4, algebraic signatures, terms, star-composition `t₁ * t₂`, and generated subalgebras), Section 1.3 (p. 5, Taylor terms, Definition 1.1, and Theorem 1.2 characterizing idempotent Taylor varieties by omission of a two-element projection algebra), Section 3 Theorem 3.1 (p. 14, Smooth Theorem), Section 3.2 Theorems 3.4–3.6 (p. 16, smooth-digraph retraction and algebraic-length-1 loop theorems; note there is no Theorem 3.2, only Section 3.1 Proposition 3.2 on p. 15), and Section 4 Theorem 4.1 (p. 19, Cyclic Term Theorem, whose proof begins in Section 4.1 with Theorem 4.2 on p. 19).
+Scope note for `IdemAlg.lean`, `Absorption/Taylor.lean`, and `Absorption.lean`: `IdemAlg.lean` covers Section 1.2 signatures (generalized from finite sets to arbitrary positive-arity `FirstOrder.Language.{w, 0}`), terms, star-composition, subalgebras, and products, plus Section 1.3 Taylor terms; `Absorption.lean` formalizes Section 2.1 Definition 2.1, Section 2.2 Proposition 2.4 (`isAbsorbingIn_trans`, `isAbsorbingIn_inter`), and Section 2.2 Theorem 2.11 (forward direction of Section 2.1 Theorem 2.3; the converse is not formalized) via `exists_proper_absorbing_of_subdirect_linked` and `subdirect_linked_eq_univ`; `not_hasTaylorTerm_iff_exists_projQuotient` (via `Absorption/Taylor.lean`) states the finite-algebra form of Section 1.3 Theorem 1.2 concretely via a surjective 2-element projection quotient of a finite subpower (`F_2(A)`).
+Section 3 Theorem 3.1 (Smooth Theorem), Section 3.2 Theorems 3.4–3.6, and Section 4 Theorem 4.1 (Cyclic Term Theorem) are distinct and are not proved here.
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean), [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean), [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean), [Absorption/Taylor.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Taylor.lean), and [Absorption.lean](../CslibFrontier/Logics/Polymorphism/Absorption.lean).
 
 <a id="bartokrokhinwillard2017"></a>
 ## bartokrokhinwillard2017
@@ -1294,7 +1297,10 @@ Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricA
 Libor Barto, Andrei Krokhin and Ross Willard.
 "Polymorphisms, and How to Use Them."
 In *The Constraint Satisfaction Problem: Complexity and Approximability*, Dagstuhl Follow-Ups 7, 1–44, 2017 (bibliography key `BartoKrokhinWillard2017`). https://doi.org/10.4230/DFU.Vol7.15301.1 ; open volume PDF at https://drops.dagstuhl.de/storage/02dagstuhl-follow-ups/dfu-vol007/DFU.Vol7.15301/DFU.Vol7.15301.pdf . Inspected in that volume PDF (SHA-256 `948670b57b6afac5022446081b373fab318160876f20540e5c342b41d91c8cd4`) on 2026-12-16 UTC: Definition 56 and Theorem 57 (p. 26, width 1 if and only if there are totally symmetric polymorphisms of all arities), Theorem 58 (p. 27, decided by the canonical LP relaxation if and only if there are symmetric polymorphisms of all arities), and the remark closing Section 5.2 (p. 28, the two conditions are not equivalent, contrary to [Kun et al.](#kunodonnelltamakiyoshidazhou2012)).
-Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean).
+Further inspected in that volume PDF on 2026-12-27 UTC: Section 3 (p. 7, log-space reduction setup for nonempty relations), Section 3.1 Definition 14 and Theorem 15 (p. 8, primitive-positive interpretations and log-space reductions), Section 3.2 Theorem 16 with the following core paragraph and Theorem 17 (p. 9, core retractions and adding constants to a core), Section 3.4 Corollary 20 (p. 10, reduction implied by pp-construction, which is broader than a single pp-interpretation), and Section 4.2 Theorem 32 (p. 14, Inv–Pol Galois correspondence).
+Also inspected in that volume PDF on 2026-12-27 UTC: Section 4.4 Definition 39 (p. 17, Taylor operations of arity `k ≥ 2`, without requiring idempotence), Theorem 40 (p. 18, a constraint language does not pp-construct 3-SAT iff it has a Taylor polymorphism), Theorem 41 (p. 18, equivalence of Taylor, WNU, cyclic, and Siggers polymorphisms), and Corollary 42 (p. 18, no-Taylor NP-completeness).
+`IdemAlg.lean`, `Absorption/Taylor.lean`, and `Absorption.lean` cite Section 4.4 Definition 39 and Theorem 40 only as background context; Section 4.4 Theorem 40's pp-constructibility equivalence, Theorem 41's WNU/cyclic/Siggers equivalences, and Corollary 42 (p. 18, the no-Taylor NP-completeness criterion) are distinct and are not proved by `npComplete_of_proj_quotient_on_core` or by `Absorption.lean` (which formalizes only the algebraic Taylor / 2-element projection-quotient equivalence `not_hasTaylorTerm_iff_exists_projQuotient`, and `IdemAlg.IsTaylorTerm` omits the explicit `k ≥ 2` constraint since `k = 1` holds only on subsingletons under idempotency).
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean), [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean), [Absorption/Taylor.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Taylor.lean), [Absorption.lean](../CslibFrontier/Logics/Polymorphism/Absorption.lean), [Hardness/Core.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/Core.lean), [Hardness/PPInterp.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/PPInterp.lean), and [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean).
 
 <a id="baryossefjayramkerenidis2004"></a>
 ## baryossefjayramkerenidis2004
@@ -2174,6 +2180,19 @@ Donald Beaver, Silvio Micali, Phillip Rogaway.
 *Proceedings of the 22nd Annual ACM Symposium on Theory of Computing (STOC '90)*, 503–513, 1990. https://doi.org/10.1145/100216.100287 . Bibliographic data from the DOI record and secondary listings, cited as the usual source of the point-and-permute technique.
 The full text was not inspected in this pass.
 
+<a id="bodirsky2026"></a>
+## bodirsky2026
+
+Manuel Bodirsky.
+"Graph Homomorphisms and Universal Algebra."
+Preprint arXiv:2602.14243v3, September 14, 2026, https://arxiv.org/abs/2602.14243v3 (bibliography key `Bodirsky2026`).
+Inspected in the arXiv v3 HTML version on 2026-12-27 UTC: Section 2.4 Proposition 2.7 (digraph core via minimum-image endomorphism, extended to relational structures in Section 17.1), Section 15.3 Lemma 17.2 (pp-definability reductions), Section 17.1 Lemma 17.3, Proposition 17.4, and Corollary 17.5 (automorphism-orbit pp-definability and adding constants to a finite core), Section 17.2 Definition 17.6 and Theorem 19.1 (primitive-positive interpretations and polynomial-time reductions), Section 21.2 Theorem 22.5 and Corollary 22.6 (Inv–Pol characterization and polymorphism-inclusion reductions), and Section 38.2 Theorem 38.10 (if direction: invariant subpowers and quotients yield primitive-positive interpretations).
+In `Hardness.lean`, `exists_ppInterp_of_hom_sub_pow` formalizes only the if direction of Theorem 38.10 under nonempty interpreted relations (`PPDefEq` without primitive falsity `⊥`), and `polyTimeReducible_of_ppInterp` proves native multi-tape Turing machine `PolyTimeReducible` on typed exact-arity `ExactCSPSAT` inputs (positive dimension `0 < dim`, total assignment required including on empty formulas).
+Section 17.2 Corollary 19.2 (`K₃`-source hardness formulation) and Section 42.3 Theorem 42.14 / Corollaries 42.15–42.16 (power elimination and equivalent characterizations) are distinct and are not proved by `npComplete_of_proj_quotient_on_core`.
+Also inspected in the arXiv v3 HTML version (SHA-256 `1f8f6c05eccc251e2b263c7dee1fe6646637670987eb6a21f7fce69585047043`) on 2026-12-27 UTC: Section 42.3 Corollary 42.16 (for a finite idempotent algebra `B`, equivalence of no clone homomorphism `Clo(B) → Proj`, a non-trivial finite set of identities, no at-least-2-element projection algebra in `HSP(B)`, and none in `HS(B)`), and Section 49.5 Definition 49.14 (Taylor operations/terms of arity `n ≥ 2`, without requiring idempotence), Theorem 49.16 (an idempotent algebra has a Taylor term iff there is no minion homomorphism `Clo(B) → Proj`), and Remark 49.17 (clone-homomorphism formulation).
+In `IdemAlg.lean`, `Absorption/Taylor.lean`, and `Absorption.lean`, `not_hasTaylorTerm_iff_exists_projQuotient` formalizes the finite-subpower projection-quotient characterization concretely via `F_2(A)` rather than eliminating powers to `HS(A)` (Section 42.3 Theorem 42.14 / Corollary 42.16 item 4) or formulating minion homomorphisms (Section 49.5 Theorem 49.16).
+Cited by [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean), [Absorption/Taylor.lean](../CslibFrontier/Logics/Polymorphism/Absorption/Taylor.lean), [Absorption.lean](../CslibFrontier/Logics/Polymorphism/Absorption.lean), [InvPol.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/InvPol.lean), [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Reduction.lean), [Hardness/Core.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/Core.lean), [Hardness/PPInterp.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness/PPInterp.lean), and [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean).
+
 <a id="bodlaenderdowneyfellowshermelin2009"></a>
 ## bodlaenderdowneyfellowshermelin2009
 
@@ -2958,7 +2977,7 @@ Stanley Burris and H. P. Sankappanavar.
 *A Course in Universal Algebra*.
 Springer, 1981 (bibliography key `BurrisSankappanavar1981`). https://doi.org/10.1007/978-1-4613-8130-3 ; free author-hosted Millennium Edition (2012 update) PDF at https://www.math.uwaterloo.ca/~snburris/htdocs/UALG/univ-algebra2012.pdf . Inspected in `univ-algebra2012.pdf` (SHA-256 `73b9caad7441f372a2f309a498e68271a9b16cabd0caf4973c5f25972aa39549`) on 2026-12-07 UTC: Chapter II §6 Theorem 6.12 (p. 46, Homomorphism Theorem) & Theorem 6.20 (p. 49, Correspondence Theorem for quotient congruences), and Chapter II §8 Definition 8.8 & Theorem 8.9 (p. 59, `A/θ` is simple iff `θ` is a maximal congruence or `∇`).
 Original Springer 1981 print pagination was not inspected locally.
-Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean).
+Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [IdemAlg.lean](../CslibFrontier/Logics/Polymorphism/IdemAlg.lean).
 
 <a id="burrowswheeler94"></a>
 ## burrowswheeler94
@@ -3480,6 +3499,16 @@ Bernard Chazelle.
 Cited by [SoftHeap.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap.lean), [Params.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap/Params.lean), and [Standard.lean](../CslibFrontier/DataStructure/PriorityQueue/WordRAM/SoftHeap/Standard.lean) for a single-heap Word-RAM soft-heap step toward [#8624](https://github.com/cslib-community/cslib-frontier/issues/8624) (`insert`, `extractMin`, and `collectCorrupted`, without `meld` or arbitrary-handle `delete`) parameterized by arbitrary rank threshold `r : ℕ` and `rankThresholdForEps ε` (`0 < ε : ℚ`).
 The dismantling-free binary-tree representation, `defill` (`targetSize r k = 2 ^ ((k - r + 1) / 2)`), `12 / 2 ^ r` `sizeCap` recurrence (`shInv_corrupted_le`), `rankThresholdForEps ε` for arbitrary `0 < ε : ℚ` (extending Theorem 1.1's `0 < ε ≤ 1 / 2`), and `+(r : ℚ)` baseline credit in `itemPhi` are that module's self-contained Word-RAM adaptation rather than locators claimed from `Chazelle2000`.
 
+<a id="chen2006csp"></a>
+## chen2006csp
+
+Hubie Chen.
+"A Rendezvous of Logic, Complexity, and Algebra."
+Preprint arXiv:cs/0611018v1, November 3, 2006, https://arxiv.org/abs/cs/0611018v1 (bibliography key `Chen2006CSP`).
+Inspected in arXiv:cs/0611018v1 on 2026-12-27 UTC: Definition 3.7 and Proposition 3.9 (p. 8, primitive-positive definability without primitive falsity `⊥` and reductions via pp-definitions), Theorem 3.13 and Exercise 3.14 (pp. 9–10, finite-domain Inv–Pol Galois correspondence used as the Inv–Pol ingredient in `exists_ppInterp_of_hom_sub_pow`), Theorem 3.15 (p. 11, polymorphism-inclusion polynomial-time reduction), and Lemma 5.2 (p. 18, reduction from a Boolean CSP to its self-dual transform, with the reference-bit construction in its proof).
+In `Hardness.lean`, `npComplete_of_proj_quotient_on_core` specializes that reference-bit construction to ternary clauses via `SelfDualThreeSAT.npComplete` as its base NP-complete source problem.
+Cited by [SelfDualThreeSAT.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/SelfDualThreeSAT.lean), [InvPol.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/InvPol.lean), [Reduction.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Reduction.lean), and [Hardness.lean](../CslibFrontier/Computability/Complexity/Problems/CSP/FiniteDomain/Hardness.lean).
+
 <a id="chenchencuipiresstockwell2025"></a>
 ## chenchencuipiresstockwell2025
 
@@ -3589,13 +3618,16 @@ Ka Wong Chong, Yijie Han and Tak Wah Lam.
 "Concurrent threads and optimal parallel minimum spanning trees algorithm."
 *Journal of the ACM* 48(2), 297–323, 2001 (bibliography key `ChongHanLam2001`).
 DOI: [10.1145/375827.375847](https://doi.org/10.1145/375827.375847).
-§2 (pp. 300–302), §4 (pp. 305–307) and the Appendix (pp. 320–321) of the journal version were checked against the development below.
+§2 (pp. 300–302), §3.2 (pp. 303–304), §4 (pp. 305–307), §5 (pp. 307–317) and the Appendix (pp. 320–321) of the journal version were checked against the development below.
 [LightestLeavingEdge.lean](../CslibFrontier/Foundations/Combinatorics/Multigraph/LightestLeavingEdge.lean) formalizes their graph statements: Lemmas 2.1 and 2.2 (p. 300), the stages of procedure Iterative-MST and their invariant (p. 301), Lemma 2.3 (p. 302) and the Claim of the Appendix (p. 320).
 The results are stated for multigraphs that need not be connected, Lemma 2.3 for a vertex subset of a tree where the paper has a connected subtree, and the Claim both for connections in the graph and for connections by the tree's own edges.
 [Requirements.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Requirements.lean) formalizes §4: the requirements R1 to R5 on the lists of a thread (pp. 305 and 307), Lemma 4.1 (p. 306), the summary that lists of length one report a stage (p. 307), and the lists of Phase 0 (p. 305).
 It differs from the paper in three stated places: R3 is stated for every tree, so that the representation of small trees that the paper's R1 asks for is proved, for trees that an edge leaves; R4 asks for a threshold that is not light; and R5 is the stronger form that the paper states after it.
 Lemma 4.1 is stated for the stages of §2, and the lists of Phase 0 are shown to satisfy the requirements for distinct weights on graphs without loops and parallel edges.
-Not formalized: the running times stated in §2 (p. 301), the phases of §5 and the algorithm of §5.4, the schedule of §3.2, and the time and processor bounds of §6.
+[Phase.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Phase.lean) defines a phase of a thread on those lists (steps 1 to 3 of procedure Thread i, p. 317), and [Preservation.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Preservation.lean) proves that the lists after a phase that receives further stages satisfy the requirements for the new forest (§5, pp. 307–316).
+The length bound of step 1(b) is a parameter that is at least the paper's bound, and the removal of step 2(b) is a test on the lists alone.
+[Threads.lean](../CslibFrontier/Algorithms/Lean/ChongHanLam/Threads.lean) defines the threads on those lists, with the stages each phase receives (§3.2, pp. 303–304) and the report of procedure Thread i (p. 317), and proves that the reports are stages of §2, so that the first `⌊log₂ |V|⌋` of them are the minimum spanning forest of a finite graph with distinct weights and no loops or parallel edges.
+Not formalized: the running times stated in §2 (p. 301), the supersteps at which the phases of §3.2 run, the merging of lists by pointers of §3.3, and the time and processor bounds of §6.
 Cited in [SpanningForestAndPRAM.lean](../CslibFrontier/Computability/Circuit/Boolean/UniformNC/SpanningForestAndPRAM.lean) as context for the intermediate `O(log n)`-round parallel pointer-jumping forest-flattening step (Chong–Han–Lam's `O(log n)`-time `EREW` PRAM optimal MST algorithm is not formalized there).
 
 <a id="choukumarsolomon2019"></a>
@@ -6113,7 +6145,7 @@ Cited in [EDCS.lean](../CslibFrontier/Algorithms/Lean/MaxFlow/EDCS.lean) for `ep
 
 Yuri Gurevich and Saharon Shelah.
 "Nearly Linear Time."
-*Logic at Botik '89*, Lecture Notes in Computer Science 363, 108–118, Springer, 1989 (bibliography key `GurevichShelah1989`). https://doi.org/10.1007/3-540-51237-3_10 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*Logic at Botik '89*, Lecture Notes in Computer Science 363, 108-118, Springer, 1989 (bibliography key `GurevichShelah1989`). https://doi.org/10.1007/3-540-51237-3_10 ; Jan 1989 author PDF https://web.eecs.umich.edu/~gurevich/Opera/82.pdf#page=6 ; LNCS 363 PDF https://shelah.logic.at/files/130101/277.pdf#page=6 . Checked against both editions: Section 3, Theorem 2 (`NQL = NNLT`) appears at LNCS 363 p. 113 (`https://shelah.logic.at/files/130101/277.pdf#page=6`) and Jan 1989 author PDF p. 6 (`https://web.eecs.umich.edu/~gurevich/Opera/82.pdf#page=6`, SHA-256 `28091996`).
 Cited in [WordRAM/NondetTuring.lean](../CslibFrontier/Computability/WordRAM/NondetTuring.lean) for the chronological-trace and memory-sort quasilinear nondeterministic simulation of RAMs.
 
 <a id="guruswamilyuwang2022"></a>
@@ -10329,6 +10361,10 @@ Its claim that `NS_δ[f]` increases on `[0, 1/2]` for Boolean `f` is `Cslib.BitS
 [StabilityParity](../CslibFrontier/Foundations/BooleanAnalysis/StabilityParity.lean) proves both cases for every real function and every real `ρ`, reading `f(−x)` as `f` at the complemented string and comparing Fourier coefficients through `fourierCoeff_comp_not`.
 §2.6, pp. 62, 64–65, Exercises 2.18 (`L f(x) = d/dρ T_ρ f(x)|_{ρ=1} = −d/dt T_{e^{−t}} f(x)|_{t=0}`), 2.41 (`ρ ↦ Stab_ρ[f]` is convex on `[0, 1]`), 2.46 (`|Stab_ρ[f] − Stab_{ρ−ε}[f]| ≤ (ε/(1−ρ)) Var[f]` for `0 ≤ ρ − ε ≤ ρ < 1`), and 2.48 (convexity of `f ↦ ∑ c_S f̂(S)²` for `c_S ≥ 0`) (arXiv:2105.10386v1, checked 2026-12-24).
 [StabilityConvexity](../CslibFrontier/Foundations/BooleanAnalysis/StabilityConvexity.lean) proves Exercise 2.41 on `[0, ∞)` as a nonnegative sum of convex monomials, Exercise 2.46 via the Mean Value Theorem from `hasDerivAt_noiseStability` and `mul_totalStableInfluence_le`, and Exercises 2.18 and 2.48 directly from the Fourier expansions.
+§2.6, pp. 63–64, Exercises 2.33 (`T_ρ` is a contraction on `L^p` for `p ≥ 1` and `ρ ∈ [−1, 1]`), 2.34 (`|T_ρ f| ≤ T_ρ |f|` pointwise for `|ρ| ≤ 1`, with equality for `−1 < ρ < 1` iff `f` has constant sign, i.e., everywhere nonnegative or everywhere nonpositive), and 2.35 (single-coordinate noise operators `T_ρ^i = ρ f + (1 − ρ) E_i f = E_i f + ρ L_i f`, their flip-average formula which is the `N_ρ(x_i)` average for `ρ ∈ [−1, 1]`, algebraic semigroup law and commutativity for all real parameters, multi-parameter noise operator `∏_i T_{ρ_i}^i`, and `L^p` contraction for `ρ_i ∈ [−1, 1]` and `p ≥ 1`) (arXiv:2105.10386v1, checked 2026-12-24).
+[NoiseContraction](../CslibFrontier/Foundations/BooleanAnalysis/NoiseContraction.lean) defines `coordNoiseOp` and `multiNoiseOp` over any finite coordinate type, derives `L^p` contraction by convexity of `|·|^p` on one coordinate followed by finite induction, and specializes to `T_ρ`; [EldanGross](../CslibFrontier/Foundations/BooleanAnalysis/EldanGross.lean) reuses its `noiseOp_mono`, `abs_noiseOp_le`, `multiNoiseOp`, `fourierCoeff_multiNoiseOp`, `multiNoiseOp_const`, `multiNoiseOp_comp`, and `lpNorm_multiNoiseOp_le`.
+§2.2, p. 47, Definition 2.18 (real-valued relevance `Inf_i[f] > 0`); §2.3, pp. 51–52, Proposition 2.37 (whose first bullet follows by summing `coordLaplacian_eq_flip` in `laplacian` in [CoordinateOperators](../CslibFrontier/Foundations/BooleanAnalysis/CoordinateOperators.lean), whose third and fourth bullets are `fourierCoeff_laplacian` and `expect_mul_laplacian`, and whose second bullet is pointwise `L f(x) = f(x) sens_f(x)`); §2.6, p. 62, Exercises 2.11 (`f̂(S) ≠ 0` implies every `i ∈ S` is relevant, covered by `exists_mem_fourierCoeff_ne_zero_iff` in [RestrictionDegree](../CslibFrontier/Foundations/BooleanAnalysis/RestrictionDegree.lean)), 2.12 (`𝔼[Inf_i[f]] = 1/2` and `𝔼[I[f]] = n/2` for a random Boolean function), 2.14 (`|D_i |f|| ≤ |D_i f|`, `Inf_i[|f|] ≤ Inf_i[f]`, `I[|f|] ≤ I[f]`), 2.19 (`𝔼[x_i x_j f g] = 𝔼[D_j f D_i g]`), 2.20 (`𝔼[sens_f(x)²] = 𝔼[|S|²]`, with 3-bit `AND` disproving the cube analogue), and 2.21 (`Var_i f`, `Inf_i[f] = 𝔼[Var_i f]`, and the independent-restriction `L²` formula) (arXiv:2105.10386v1, checked 2026-12-24).
+[InfluenceIdentities](../CslibFrontier/Foundations/BooleanAnalysis/InfluenceIdentities.lean) proves the seven new items over arbitrary finite coordinate types `ι`.
 §7.4, pp. 191–195, for Definition 7.37 (Dictator-vs.-No-Notables tests, p. 191), Remarks 7.38–7.39 (pp. 191–192) and Theorems 7.40–7.42 (p. 192), the Odd BLR Test and Proposition 7.46 (p. 193), and the proof of Theorem 7.42 with the Håstad_δ Test, (7.4), (7.5) and (7.6) (pp. 194–195); Proposition 7.46's bound `1/2 + 1/2 max_{|S| odd} f̂(S)` needs that maximum to be nonnegative, which its proof uses and the NAND of two bits (accepted with probability `3/8`) shows is necessary, so [HastadTest](../CslibFrontier/Foundations/BooleanAnalysis/HastadTest.lean) states it for any nonnegative bound.
 Exercise 1.4 (p. 35), the expectation of a function under independent bits with given means is its multilinear expansion at the means; §7.3, Definitions 7.22, 7.24 and 7.26 (pp. 184–186) and the identification of testers with CSP instances (pp. 186–187); Exercise 7.20 (pp. 198–199), whose part (c) evaluates a constraint at a randomized assignment with values in `[-1, 1]` by the multilinear expansion of its predicate; and Exercise 7.22 (p. 199), the acceptance probability of a tester on functions with values in `[-1, 1]` and (7.4) for them.
 [DictatorVsNoNotables](../CslibFrontier/Logics/Propositional/CSP/DictatorVsNoNotables.lean) states Definition 7.37 for testers that are CSP instances over a finite constraint language, with both amendments of Remark 7.38, reading each query of a function with values in `[-1, 1]` as an independent sign position by position, as Exercise 7.22 does; [CSP/HastadTest](../CslibFrontier/Logics/Propositional/CSP/HastadTest.lean) realizes the noise of the Håstad test at a rational flip probability by uniform digits, as the identification of testers with CSP instances on p. 187 requires (the book ignores irrational rates there), and proves Theorem 7.42 for every real `δ` through a rational flip probability at most `δ`.
@@ -10459,6 +10495,87 @@ The Lean bucket-weight bounds apply to real `f` with `|f| ≤ 1` and arbitrary `
 The machine implementations and running-time bounds remain open on [#2131](https://github.com/cslib-community/cslib-frontier/issues/2131).
 Theorems 6.42 and 6.43 are not formalized.
 The Derandomized BLR Test, p. 159, and Theorem 6.44, p. 159 (proof to p. 160), with Remark 6.45, p. 159: [DerandomizedBLR](../CslibFrontier/Foundations/BooleanAnalysis/DerandomizedBLR.lean) defines the acceptance probability `derandomizedBLRAcceptance` for `y` drawn from a distribution, states the theorem for every `θ` with `|θ| ≤ |2 acc − 1|`, which covers the book's exact acceptance `1/2 + θ/2` of either sign and acceptance at least `1/2 + θ/2` for `θ ≥ 0`, and also in a spectral form for `θ = 2 acc − 1`; the bound `δ + ε / (2 (1 − 2δ))` for Remark 6.45's "nearly `δ`-close provided `ε ≪ δ`" is not in the book.
+§4.1, pp. 93–94, Definitions 4.1, 4.3 and 4.4, Proposition 4.5, and §4.6, p. 107, Exercises 4.1–4.3.
+[DNF/Complexity](../CslibFrontier/Logics/Propositional/DNF/Complexity.lean) measures size by list length and width by the maximum term length, zero for the empty list.
+Each minimum is attained with distinct variables within every term.
+Removing contradictions and repeated literals preserves evaluation and cannot increase either cost.
+Reinterpreting the same clauses as terms computes the Boolean dual, giving a DNF of size at most `2^n` and width at most `n` from the dual function's truth table.
+[DecisionTree/NormalFormSize](../CslibFrontier/Computability/DecisionTree/NormalFormSize.lean) bounds the combined count of DNF terms and CNF clauses by the leaf count of Definition 3.14 (p. 74).
+[DecisionTree/NormalForm](../CslibFrontier/Computability/DecisionTree/NormalForm.lean) gives correctness and the depth bound on both widths.
+[DNF/Monotone](../CslibFrontier/Logics/Propositional/DNF/Monotone.lean) characterizes monotone functions by positive DNFs and exhibits a formula with a negated literal computing the constant true function.
+§4.1, p. 95, Proposition 4.7 and Corollary 4.8, and §4.3, pp. 99–100, Theorem 4.20.
+[DNF/Influence](../CslibFrontier/Logics/Propositional/DNF/Influence.lean) derives the bound on total influence by twice the minimum DNF width from the existing bound for formulas of bounded width in distinct variables.
+For width at most `w` and `ε > 0`, Proposition 3.2 then bounds the Fourier weight above degree `⌊2w/ε⌋` by `ε`.
+For minimum size `s`, the same module proves the explicit bound `2 log₂(s + 1)`, including the empty formula.
+Each true-to-false pivotal coordinate must occur in every satisfied term.
+If there are `k` such coordinates, the expectation of `2^k` is at most `s + 1` because each term on `r` distinct variables is satisfied with probability at most `2^(-r)`.
+§4.3, pp. 98–99, Definitions 4.15–4.16, Proposition 4.17 and Corollary 4.18.
+[PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) assigns each coordinate weight `p` for a free bit and `(1 - p)/2` for each fixed value.
+[BooleanAnalysis/RandomRestriction](../CslibFrontier/Foundations/BooleanAnalysis/RandomRestriction.lean) proves that the same expectation results from sampling a Bernoulli free set and then independent uniform fixed bits.
+A full uniform assignment supplies those bits, with its unused coordinates ignored.
+The restricted function on the original cube is `fun x => f (ρ.fill x)`.
+Its expected coefficient on `S` is `p^|S|` times the original coefficient.
+For its expected square each superset `U` contributes the original squared coefficient times `p^|S| (1-p)^(|U| - |S|)`.
+For each free set, averaging over fixed bits preserves the influence of each free coordinate and gives zero for each fixed coordinate.
+Averaging over free sets gives the factor `p` for coordinate and total influences.
+These polynomial identities hold for every real `p`, with the probability interpretation for `0 ≤ p ≤ 1`.
+For Lemma 4.19 (p. 99), [DecisionTree/TermRestriction](../CslibFrontier/Computability/DecisionTree/TermRestriction.lean) gives each distinct variable in a consistent term probability `(1 + p)/2` of escaping falsification.
+For `p = 1/2`, retaining width at least a positive `w` requires at least `w` variables initially and survival of every literal, giving probability at most `(3/4)^w`.
+The bound also holds at `w = 0` and for terms outside Definition 4.1 with both signs of some variable.
+In the latter case, survival requires at least one chosen literal per variable to escape falsification.
+The width counts distinct free variables, which for consistent terms counts each remaining literal once by `Term.length_dedup_of_consistent` in [DNF/ModelCount](../CslibFrontier/Logics/Propositional/DNF/ModelCount.lean).
+§4.4, p. 100, Håstad’s Switching Lemma and the Baby Switching Lemma.
+[DecisionTree/ProductSwitching](../CslibFrontier/Computability/DecisionTree/ProductSwitching.lean) proves the bound `(5pw)^k` for DNFs and CNFs under independent restrictions with free probability `p`.
+At `k = 1`, [DecisionTree/Basic](../CslibFrontier/Computability/DecisionTree/Basic.lean) identifies positive complexity with nonconstancy.
+The induction on terms allows conditioning on any event closed under fixing additional variables, using the same [filter predicate](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/Extensions.lean) as the formula shrinkage proof.
+If the first term survives, query its free variables.
+Of the assignments to these variables, one satisfies the term and only the others need the remaining formula.
+[PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) gives the weight ratio for fixing a set of variables.
+Summing over the possible sets and their falsifying assignments gives the constant five without conditioning on the number of free coordinates.
+The numerical estimate uses `exp(2x) ≤ 2 + x` on `[0,4/9]` from [ExpBounds](../CslibFrontier/Foundations/Analysis/SpecialFunctions/ExpBounds.lean).
+§4.4, p. 100, Baby Switching Lemma, and §4.6, p. 110, Exercise 4.19.
+[DecisionTree/BabySwitching](../CslibFrontier/Computability/DecisionTree/BabySwitching.lean) bounds the probability of a nonconstant restricted DNF or CNF by `3δw`, improving the lemma’s constant five.
+Each coordinate independently stays free with probability `δ` or takes either bit with probability `(1−δ)/2` each.
+For a nonconstant restricted DNF with consistent terms, the first unfalsified term has a free variable.
+[DecisionTree/Switching](../CslibFrontier/Computability/DecisionTree/Switching.lean) proves the uniqueness in (a) via `existsUnique_firstTerm_update` for any such variable, including the least one.
+Its position in the term recovers the old restriction, so each output has at most `w` preimages in (b).
+For (c), [RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) proves that the old weight equals `2δ/(1−δ)` times the new weight for `δ < 1` via `rpWeight_eq_mul_update_some`.
+Summing over the fibers proves (d) for `δ ≤ 1/3`, and the unit probability bound suffices for larger `δ` and positive width.
+Width zero gives a constant directly.
+Cleaning handles repeated literals and inconsistent terms, and negation transfers the bound to CNFs.
+§4.4, pp. 101–102, Lemma 4.21, Theorem 4.22 and Lemma 4.23.
+[DecisionTree/RestrictionSpectrum](../CslibFrontier/Computability/DecisionTree/RestrictionSpectrum.lean) proves both lemmas using independent restrictions with free probability `p`.
+For a frequency `U`, let `X` count the surviving coordinates.
+[PartialAssignment/RandomRestriction](../CslibFrontier/Foundations/Data/BitString/PartialAssignment/RandomRestriction.lean) computes the generating function `E[t^X] = (1-p+pt)^|U|`.
+The self-composition lower bound uses the same identity for all coordinates.
+The expectation of `2^(-X)` equals `(1-p/2)^|U|`, at most `2^(-k)` when `p |U| ≥ 2k`.
+Thus the probability of `X < k` is at most one half.
+Combining this with the expected restricted weight bounds the original weight on degrees at least `2k/p` by twice the probability of restricted decision tree complexity at least `k`.
+The first Fourier moment and the decision tree spectral norm bound give Lemma 4.23, including the endpoint `p = 0`.
+[Unbounded/BazziRazborovDNF](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/BazziRazborovDNF.lean) uses its fixed-size switching estimate for Theorem 4.22.
+With `s = max(4,⌈log₂(2/ε)⌉)` and width `w`, the weight above degree `68 w s − 1` is at most `ε`.
+The subtraction is truncated at zero, and width zero gives a constant function.
+§4.4, p. 102, Theorems 4.24 and 4.25.
+[Unbounded/DNFSpectralBound](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/DNFSpectralBound.lean) bounds the sum of absolute Fourier coefficients through degree `k` by `(3/2) (20 w)^k` for every positive upper bound `w` on term length.
+The printed proof takes `p = 1/(20w)`, so it implicitly needs positive width.
+Every width-zero DNF is constant.
+The empty DNF is false, and any nonempty width-zero DNF contains an empty term and is true.
+In either case the constant coefficient has absolute value one, whereas the printed bound vanishes for every `k ≥ 1`.
+At this choice of `p`, Håstad’s Switching Lemma bounds the probability of decision tree complexity at least `s` by `(1/4)^s`.
+Summing the increments of the exponential moment gives an upper bound of `3/2`, so Lemma 4.23 improves the printed factor `2` to `3/2`.
+For Theorem 4.25, take `k = 68 w max(4,⌈log₂(4/ε)⌉) - 1`.
+Theorem 4.22 controls the degree tail by half the error, and Exercise 3.16 applied to the low-degree part accounts for the other half.
+The cardinality bound `(9/2) (20 w)^(2k) / ε` is `w^O(w log(1/ε))` for `w ≥ 2` and `0 < ε ≤ 1/2`.
+§4.5, pp. 103–107, Definitions 4.26–4.27, the LMN Theorem, Theorem 4.30 and Corollary 4.32.
+The AND/OR gate count of a layered circuit of size `s` is `M = s + 1` including the output, with negations of input literals free.
+Its AND/OR depth is at most the number of layers above the literals.
+The bounds below hold for general unbounded circuits with these resources, without requiring alternation or layering.
+[Unbounded/MultiSwitchingHastadTal](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/MultiSwitchingHastadTal.lean) applies Tal's tail estimate with `r = ⌈log₂(2d/ε)⌉` to give error at most `ε`.
+For fixed `d ≥ 2`, `s > 1` and `0 < ε ≤ 1/2`, the resulting degree is `O_d((log s)^(d−1) log(1/ε))`, which suffices for the LMN Theorem.
+[Unbounded/AverageSensitivity](../CslibFrontier/Computability/Circuit/Boolean/Unbounded/AverageSensitivity.lean) already proves Theorem 4.30 with an explicit bound of order `(log(M + 4))^(d−1)` at fixed depth.
+For Corollary 4.32, agreement at least `1/2 + ε` implies absolute parity correlation at least `2ε`.
+Choosing a natural `r` with `d/2^r < 2ε`, Håstad's correlation bound in MultiSwitchingHastadTal forces `M > 2^k` for every integer `k ≥ 1` with `68 · 340^(d−1) · max(1,r) · k^(d−1) ≤ n`.
+Thus `s ≥ 2^k`, where the largest such `k` grows as `Θ(n^(1/(d−1)))` for fixed depth and advantage.
 §4.1, p. 93, Definition 4.1 (a DNF is an OR of terms, each an AND of literals, no term contains a variable and its negation, and the width of a term is its number of literals); p. 94, Definitions 4.3 (the size of a DNF is its number of terms and its width the maximum width of a term) and 4.4 (the same for CNFs); pp. 95–96, Proposition 4.9 (a function computed by a DNF or CNF of size `s` is `ε`-close, for `ε ∈ (0, 1]`, to one computed by a DNF of width `log(s/ε)`), proved by deleting the terms with more than `log(s/ε)` literals and a union bound, with "a similar proof" for CNFs.
 In [DNF/Width](../CslibFrontier/Logics/Propositional/DNF/Width.lean) the CNF case is read as giving a CNF, `0 < ε` suffices, and the narrow formula also has at most `s` terms.
 The library's terms may repeat a literal or contain both signs of a variable, so the theorems also state that the narrow formula has no repeated literal in any term or clause, that each term of the narrow DNF is consistent (`Term.consistent`) and that no clause of the narrow CNF is a tautology (`CNF.isTautClause`): Definition 4.1's restriction, carried to clauses by Definition 4.4.

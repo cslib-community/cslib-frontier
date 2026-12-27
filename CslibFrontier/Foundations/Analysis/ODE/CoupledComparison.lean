@@ -20,7 +20,9 @@ with nonnegative entries off the diagonal, and let
   `V' ≤ G V + r`  (entry by entry)
 
 along a trajectory: each form may be pushed up by the others. Then the family stays below every
-level that the linear system `u' = G u + r` does not leave:
+level that the linear system `u' = G u + r` does not leave.
+
+## Main results
 
 * `le_one_of_eventually_deriv_le`: if `G 1 + r ≤ 0`, the region `V ≤ 1` (all forms at most `1`) is
   invariant. The inequality is needed only **near the times at which the trajectory is in the
@@ -103,14 +105,14 @@ every time at which `V` is in the region, `V' ≤ G V + r`. -/
 theorem le_one_of_eventually_deriv_le (hG : ∀ i j, i ≠ j → 0 ≤ G i j) {r : ι → ℝ}
     (hr : G *ᵥ 1 + r ≤ 0) {V V' : ℝ → ι → ℝ} {a b : ℝ}
     (hV : ∀ t ∈ Icc a b, HasDerivWithinAt V (V' t) (Icc a b) t)
-    (hle : ∀ t ∈ Icc a b, V t ≤ 1 → ∀ᶠ s in 𝓝[Icc a b] t, V' s ≤ G *ᵥ V s + r)
+    (hle : ∀ t ∈ Ico a b, V t ≤ 1 → ∀ᶠ s in 𝓝[Icc a b] t, V' s ≤ G *ᵥ V s + r)
     (h₀ : V a ≤ 1) : ∀ t ∈ Icc a b, V t ≤ 1 := by
   have hVc : ContinuousOn V (Icc a b) := fun t ht => (hV t ht).continuousWithinAt
   refine IsClosed.Icc_subset_of_forall_mem_nhdsWithin (s := {t | V t ≤ 1}) ?_ h₀ fun τ hτ => ?_
   · rw [inter_comm]
     exact hVc.preimage_isClosed_of_isClosed isClosed_Icc isClosed_Iic
   have hnear : ∀ᶠ s in 𝓝[≥] τ, V' s ≤ G *ᵥ V s + r ∧ s < b :=
-    ((hle τ (Ico_subset_Icc_self hτ.2) hτ.1).filter_mono (nhdsWithin_le_of_mem
+    ((hle τ hτ.2 hτ.1).filter_mono (nhdsWithin_le_of_mem
       (Icc_mem_nhdsGE_of_mem hτ.2))).and (mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds hτ.2.2))
   obtain ⟨c, hc, hcU⟩ := (mem_nhdsGE_iff_exists_Icc_subset).1 hnear
   have hsub : Icc τ c ⊆ Icc a b := Icc_subset_Icc hτ.2.1 (hcU ⟨le_of_lt hc, le_rfl⟩).2.le

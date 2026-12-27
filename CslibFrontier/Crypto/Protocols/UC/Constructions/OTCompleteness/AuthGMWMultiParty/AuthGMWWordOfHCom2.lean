@@ -61,10 +61,14 @@ word-port UC composition step:
 ## Main theorems
 
 * `Cslib.Crypto.Protocols.UC.authGMWWordProtocolOfHCom2_isPPT`: uniform strict-PPT certificate
-  for `authGMWWordProtocolOfHCom2` via `hetSessionRouter_singleSlot_isPPT_comp`.
+  for `authGMWWordProtocolOfHCom2` via `composeHetFamily_isPPT_of_steady`.
 * `Cslib.Crypto.Protocols.UC.authGMWWordSimOfHCom2_isPPT`: uniform strict-PPT simulator
   certificate via `Adversary.IsPPT.singleSlotSim`.
+* `Cslib.Crypto.Protocols.UC.steadyAdversaryAdmissible_authGMWWordSimOfHCom2`:
+  `SteadyAdversaryAdmissible` certificate for `authGMWWordSimOfHCom2` via
+  `SteadyAdversaryAdmissible.singleSlotSim`.
 * `Cslib.Crypto.Protocols.UC.advantage_authGMWWordProtocolOfHCom2_compSim_le`,
+  `Cslib.Crypto.Protocols.UC.negligible_authGMWOfHCom2_err`,
   `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2DummyConcreteWitness`,
   `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2_concreteEmulates_dummy`
 * `Cslib.Crypto.Protocols.UC.authGMWWordOfHCom2DummyWitness`,
@@ -203,19 +207,13 @@ theorem authGMWOfHCom2DummySource_eligible (n : ℕ) [NeZero n] :
 theorem authGMWWordProtocolOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     (authGMWWordProtocolOfHCom2 n cap).IsPPT
-      (authGMWPartyPort n) (authGMWOfHCom2CompNetPort n) := by
-  have hsubParty : ∀ j : Fin (pairCount n + 1), ComputableInPolyTime
-      (fun w => ((authGMWSubPartyPort n j).queryDecoder.decode w).1)
-      encBits (encFinite (Fin n)) := fun j => by
-    cases j using Fin.cases with
-    | zero => exact WordPort.computable_partyIndex (multiHComIn n)
-    | succ _ => exact WordPort.computable_partyIndex hcomMulIn
-  obtain ⟨d₀⟩ := multiHComWordProtocol_isPPT n (computable_authGMWMultiCap n hcap)
-  obtain ⟨cert1, hcert1⟩ := fHComMulWord_exists_linear_step_cert (computable_authGMWPairCap hcap)
-  have hstep1 : StepPolyBounded cert1 256 1 := fun p q s y hy => by
-    have h := hcert1 p q s y hy
-    exact ⟨h.1.trans (by nlinarith), h.2.trans (by nlinarith)⟩
-  exact hetSessionRouter_singleSlot_isPPT_comp hsubParty
+      (authGMWPartyPort n) (authGMWOfHCom2CompNetPort n) :=
+  composeHetFamily_isPPT_of_steady (subParty := authGMWSubPartyPort n)
+    (back := singleSlotPort (multiHComCompNetPort n) fun _ => hcomMulBackPort)
+    (fun j => by
+      cases j using Fin.cases with
+      | zero => exact WordPort.computable_partyIndex (multiHComIn n)
+      | succ _ => exact WordPort.computable_partyIndex hcomMulIn)
     (authGMWHybridWordCert n hcap) (authGMWHybridWordCert_growth_replyBound n hcap)
     (fun p _ => netCostBound n p.secParam (cap p.secParam))
     ((computable_netCostBound n hcap).comp (by realize_ppt))
@@ -227,15 +225,10 @@ theorem authGMWWordProtocolOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ
       | inr _ =>
         exact isCostBounded_netHandleWord p.secParam (cap p.secParam) p.corrupted
           ((authGMWNetPort n).queryDecoder.decode w) s)
-    d₀ ⟨2 * (pairCount n + 1) + 20, 1, fun κ C lim q s y hy => by
-      have h := multiHComWordProtocol_reply_le (authGMWMultiCap n cap) κ C lim q s y hy
-      dsimp only [authGMWSubPartyPort]
-      change ((WordInterface.protocol (multiHComPartyPort n) (multiHComRealNetPort n)).reply q
-        y.1).length ≤ (2 * (pairCount n + 1) + 20) * (κ + ((WordInterface.protocol
-        (multiHComPartyPort n) (multiHComRealNetPort n)).request q).length + 1) ^ 1
-      rw [pow_one]
-      nlinarith⟩
-    fun e => hstep1.embedPair (pair0 e) (pair1 e) (pair0_ne_pair1 e)
+    (fun j => by
+      cases j using Fin.cases with
+      | zero => exact multiHComWordProtocol_isPPT n (computable_authGMWMultiCap n hcap)
+      | succ e => exact authGMWSubFamilyWord_isPPT n hcap e.succ)
 
 /-- Uniform strict-PPT certificate for `authGMWWordSimOfHCom2 n cap`. -/
 theorem authGMWWordSimOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
@@ -245,6 +238,18 @@ theorem authGMWWordSimOfHCom2_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
   Adversary.IsPPT.singleSlotSim (authGMWPartyPort n) (authGMWNetPort n)
     (authGMWSubPartyPort n) (multiHComCompNetPort n) (multiHComBackPort n)
     (fun _ => hcomMulBackPort) (multiHComSimWord_isPPT n (computable_authGMWMultiCap n hcap))
+
+/-- `authGMWWordSimOfHCom2 n cap` is `SteadyAdversaryAdmissible` against `authGMWRealNetPort n`
+under control port `authGMWOfHCom2RealNetPort n` whenever `cap` is computable in polynomial time
+from unary `κ` to binary `encNat`, allowing outer simulators to compose with it. -/
+theorem steadyAdversaryAdmissible_authGMWWordSimOfHCom2 (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    SteadyAdversaryAdmissible (authGMWRealNetPort n) (authGMWOfHCom2RealNetPort n)
+      (authGMWWordSimOfHCom2 n cap) :=
+  SteadyAdversaryAdmissible.singleSlotSim (authGMWPartyPort n) (authGMWNetPort n)
+    (authGMWSubPartyPort n) (multiHComCompNetPort n) (multiHComBackPort n)
+    (fun _ => hcomMulBackPort)
+    (steadyAdversaryAdmissible_multiHComSimWord n (computable_authGMWMultiCap n hcap))
 
 /-! ### UC security and concrete/asymptotic `EmulatesOn` composition -/
 
@@ -325,7 +330,10 @@ theorem authGMWWordOfHCom2_concreteEmulates_dummy (n : ℕ) [NeZero n] {cap : �
     subst hEq
     exact ⟨authGMWWordSimOfHCom2 n cap, authGMWWordOfHCom2DummyConcreteWitness n hcap⟩
 
-private theorem negligible_authGMWOfHCom2_err (n : ℕ) {cap : ℕ → ℕ}
+/-- The statistical error `n * authGMWMultiCap n cap κ * 2⁻¹ ^ (κ + 1)` of
+`advantage_authGMWWordProtocolOfHCom2_compSim_le` is negligible whenever `cap` is polynomially
+bounded. -/
+theorem negligible_authGMWOfHCom2_err (n : ℕ) {cap : ℕ → ℕ}
     (hpb : PolynomiallyBounded cap) :
     Negligible (fun κ => ((n * authGMWMultiCap n cap κ : ℕ) : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ (κ + 1)) := by
   have hmc : PolynomiallyBounded (authGMWMultiCap n cap) :=

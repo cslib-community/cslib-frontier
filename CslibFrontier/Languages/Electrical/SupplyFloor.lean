@@ -327,7 +327,7 @@ theorem Supports.exists_isLoop (h : cert.Supports c p q L u) :
         realOfList (c.withClamp p q).size cert.rest ∧
       cert.IsLoop c p q L (fun j => (u.getD j 0 : ℝ)) D x₀ := by
   have hr := h.resistance
-  obtain ⟨D, f, e, hQ, hA, hD⟩ := ClampCert.exists_loop_and_state_of_decoupling h.dec h.real
+  obtain ⟨D, f, e, hQ, hA, hD⟩ := ClampCert.exists_loop_of_decoupling h.dec h.real
   obtain ⟨hrec, hst⟩ := ClampCert.eq_reconstruct_of_const D
     (Netlist.isSolutionOn_of_isSteadyAt h.rest)
   have hv := Netlist.nodeVoltage_cast (c := c.withClamp p q) cert.rest p q

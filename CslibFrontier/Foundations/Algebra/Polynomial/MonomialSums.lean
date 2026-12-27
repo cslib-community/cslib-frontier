@@ -1,7 +1,8 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger, Mayank Rathee, Anton Kovsharov. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Mayank Rathee, Anton Kovsharov, Karn Seth.
+All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger, Mayank Rathee, Anton Kovsharov, Brandon Weeks
+Authors: Samuel Schlesinger, Mayank Rathee, Anton Kovsharov, Brandon Weeks, Karn Seth
 -/
 
 module
@@ -11,16 +12,19 @@ public import CslibFrontier.Init
 public import Mathlib.RingTheory.Polynomial.Basic
 import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import Mathlib.Algebra.Polynomial.BigOperators
+import Mathlib.Algebra.Polynomial.Eval.Degree
 
 /-!
-# Coefficients and degree bounds for finite monomial sums
+# Polynomial coefficients and degree bounds for monomial sums
 
 These identities read coefficients from finite, prefix, and subset-indexed
 sums of monomials, and bound their degree from the supplied exponents. They
-serve the BCH syndrome decoder and Reed–Solomon list-decoding proofs.
+serve the BCH syndrome decoder and Reed–Solomon list-decoding proofs. The binomial
+coefficient formula also serves the Krawtchouk and MacWilliams calculations.
 
 ## Main results
 
+* `Cslib.ForMathlib.Polynomial.coeff_mul_eq_sum_range`: a product coefficient over a finite range.
 * `Cslib.ForMathlib.Polynomial.coeff_sum_monomial`: extract the coefficients of a sum.
 * `Cslib.ForMathlib.Polynomial.degree_sum_monomial_lt`: bound the degree from the exponents.
 * `Cslib.ForMathlib.Polynomial.coeff_sum_finset_C_mul_X_pow`: read a coefficient in a
@@ -32,6 +36,13 @@ public section
 namespace Cslib.ForMathlib.Polynomial
 
 open Finset _root_.Polynomial
+
+/-- Coefficient formula for a product of polynomials written as a `Finset.range` sum. -/
+theorem coeff_mul_eq_sum_range {R : Type*} [Semiring R]
+    (p q : R[X]) (m : ℕ) :
+    (p * q).coeff m = ∑ j ∈ Finset.range (m + 1), p.coeff j * q.coeff (m - j) := by
+  rw [Polynomial.coeff_mul,
+    Finset.Nat.sum_antidiagonal_eq_sum_range_succ (fun i j => p.coeff i * q.coeff j)]
 
 /-- The coefficient of a finite monomial sum is the sum of the contributions
 whose exponents equal the requested index. -/
@@ -110,5 +121,12 @@ theorem coeff_sum_subtype_C_mul_X_pow {R : Type*} [Semiring R] {k : ℕ}
     simp
   · exact sum_eq_zero fun j _ => by
       simp [show (j.val : ℕ) ≠ (u : ℕ) from fun h => hu (Fin.ext h ▸ j.property)]
+
+/-- The coefficient of a power of a linear polynomial with constant term one. -/
+theorem coeff_one_add_C_mul_X_pow {R : Type*} [CommSemiring R] (c : R) (m n : ℕ) :
+    ((1 + C c * X) ^ m).coeff n = c ^ n * (m.choose n : R) := by
+  rw [show (1 + C c * X : R[X]) ^ m = ((1 + X : R[X]) ^ m).comp (C c * X) by
+        rw [pow_comp, add_comp, one_comp, X_comp],
+    comp_C_mul_X_coeff, _root_.Polynomial.coeff_one_add_X_pow, mul_comm]
 
 end Cslib.ForMathlib.Polynomial

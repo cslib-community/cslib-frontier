@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.SupplyRegion
+import CslibFrontier.Foundations.Analysis.ODE.CoupledComparison
 import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.Complex.Exponential

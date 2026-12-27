@@ -48,6 +48,7 @@ and the autocorrelation `r` are `filter r j A = 0` for `1 ≤ j ≤ m`: by
 * `Cslib.LinearPrediction.HasAutocorrelation.abs_reflection_le_one`: the bound on the reflection
   coefficients.
 * `Cslib.LinearPrediction.hasAutocorrelation_toLp`: random variables with finite second moments.
+* `Cslib.LinearPrediction.stepUpOnce_stepDown`: a step up inverts a step down.
 * `Cslib.LinearPrediction.stepDown_stepUp`: a step down inverts a step up.
 
 ## References
@@ -78,6 +79,14 @@ theorem filter_eq_sum_range (x : ℤ → E) (n : ℤ) {A : K[X]} {m : ℕ} (hA :
     filter x n A = ∑ k ∈ Finset.range m, A.coeff k • x (n - k) :=
   A.sum_over_range' (f := fun k a => a • x (n - k)) (fun _ => zero_smul _ _) m hA
 
+/-- The output of a filter of degree less than `m`, as a sum over `Fin m`. -/
+theorem filter_eq_sum_fin (x : ℤ → E) (n : ℤ) {A : K[X]} {m : ℕ} (hA : A.degree < m) :
+    filter x n A = ∑ k : Fin m, A.coeff k • x (n - (k : ℕ)) := by
+  rw [Fin.sum_univ_eq_sum_range fun k => A.coeff k • x (n - k)]
+  by_cases h0 : A = 0
+  · simp [h0]
+  · exact filter_eq_sum_range x n ((natDegree_lt_iff_degree_lt h0).2 hA)
+
 /-- The output of the reversed filter is the output of the filter for the reversed input. -/
 theorem filter_reflect (x : ℤ → E) (n : ℤ) {A : K[X]} {N : ℕ} (hA : A.natDegree ≤ N) :
     filter x n (A.reflect N) = filter (fun k => x (-k)) (N - n) A := by
@@ -96,6 +105,31 @@ theorem filter_reflect (x : ℤ → E) (n : ℤ) {A : K[X]} {N : ℕ} (hA : A.na
 theorem filter_reflect_of_even {x : ℤ → E} (hx : x.Even) (n : ℤ) {A : K[X]} {N : ℕ}
     (hA : A.natDegree ≤ N) : filter x n (A.reflect N) = filter x (N - n) A := by
   rw [filter_reflect x n hA, funext hx]
+
+@[simp] theorem filter_monomial (x : ℤ → E) (n : ℤ) (k : ℕ) (c : K) :
+    filter x n (monomial k c) = c • x (n - k) := by
+  simp [filter]
+
+/-- Two filters one after the other. -/
+theorem filter_filter {K E : Type*} [CommSemiring K] [AddCommMonoid E] [Module K E] (x : ℤ → E)
+    (n : ℤ) (A B : K[X]) : filter (fun m => filter x m A) n B = filter x n (A * B) := by
+  induction B using Polynomial.induction_on' with
+  | add B B' h h' => rw [map_add, h, h', mul_add, map_add]
+  | monomial j b =>
+    rw [filter_monomial]
+    induction A using Polynomial.induction_on' with
+    | add A A' h h' => rw [map_add, smul_add, h, h', add_mul, map_add]
+    | monomial i a =>
+      rw [filter_monomial, monomial_mul_monomial, filter_monomial, smul_smul, mul_comm b,
+        Nat.cast_add, sub_sub, add_comm (j : ℤ)]
+
+/-- One more unit of delay. -/
+theorem filter_X_mul (x : ℤ → E) (n : ℤ) (A : K[X]) :
+    filter x n (X * A) = filter x (n - 1) A := by
+  induction A using Polynomial.induction_on' with
+  | add A B h h' => rw [mul_add, map_add, map_add, h, h']
+  | monomial k a =>
+    rw [X_mul_monomial, filter_monomial, filter_monomial, Nat.cast_succ, sub_sub, add_comm (1 : ℤ)]
 
 end Filter
 
@@ -142,6 +176,14 @@ theorem reflect_stepUp_succ (κ : ℕ → K) (m : ℕ) : (stepUp κ (m + 1)).ref
     (stepUp κ m).reflect (m + 1) + C (κ m) * stepUp κ m := by
   rw [stepUp, stepUpOnce, reflect_add, reflect_C_mul, reflect_reflect]
 
+/-- The filter with memory `m` depends only on the first `m` reflection coefficients. -/
+theorem stepUp_congr {κ κ' : ℕ → K} {m : ℕ} (h : ∀ i < m, κ i = κ' i) :
+    stepUp κ m = stepUp κ' m := by
+  induction m with
+  | zero => rfl
+  | succ m ih => rw [stepUp, stepUp, ih fun i hi => h i (hi.trans m.lt_succ_self),
+      h m m.lt_succ_self]
+
 end StepUp
 
 section StepDown
@@ -162,6 +204,21 @@ theorem stepDown_stepUp {κ : ℕ → K} {m : ℕ} (h : κ m ^ 2 ≠ 1) :
         C (1 - κ m ^ 2) * stepUp κ m := by
     rw [map_sub, map_one, map_pow]; noncomm_ring
   rw [h', ← mul_assoc, ← map_mul, inv_mul_cancel₀ (sub_ne_zero.2 (Ne.symm h)), map_one, one_mul]
+
+/-- **A step up inverts a step down**, if the square of the last coefficient is not one. -/
+theorem stepUpOnce_stepDown {A : K[X]} {m : ℕ}
+    (h : A.coeff (m + 1) ^ 2 ≠ 1) :
+    stepUpOnce m (A.coeff (m + 1)) (stepDown m A) = A := by
+  have h' : 1 - A.coeff (m + 1) ^ 2 ≠ 0 := sub_ne_zero.2 (Ne.symm h)
+  have hc : Commute (A.coeff (m + 1)) (1 - A.coeff (m + 1) ^ 2)⁻¹ :=
+    ((Commute.one_right _).sub_right ((Commute.refl _).pow_right 2)).inv_right₀
+  rw [stepUpOnce, stepDown, reflect_C_mul, reflect_sub, reflect_C_mul, reflect_reflect,
+    ← mul_assoc, ← C_mul, hc.eq, C_mul, mul_assoc, ← mul_add]
+  have h₂ : A - C (A.coeff (m + 1)) * A.reflect (m + 1) +
+      C (A.coeff (m + 1)) * (A.reflect (m + 1) - C (A.coeff (m + 1)) * A) =
+        C (1 - A.coeff (m + 1) ^ 2) * A := by
+    rw [map_sub, map_one, map_pow]; noncomm_ring
+  rw [h₂, ← mul_assoc, ← C_mul, inv_mul_cancel₀ h', map_one, one_mul]
 
 end StepDown
 
@@ -246,13 +303,15 @@ theorem error_levinson_eq_sum (r : ℤ → K) (m : ℕ) :
     filter_eq_sum_range _ 0 (Nat.lt_succ_of_le (natDegree_levinson_le r m))]
   simp only [zero_sub, neg_neg, smul_eq_mul]
 
-private theorem filter_zero_levinson {r : ℤ → K} (hr : r.Even) (m : ℕ) :
+/-- The output at lag zero of the filter of the recursion, for the autocorrelation as input, is the
+error. -/
+theorem filter_zero_levinson {r : ℤ → K} (hr : r.Even) (m : ℕ) :
     filter r 0 (levinson r m).poly = (levinson r m).error := by
   rw [← filter_neg_levinson, funext hr]
 
 /-- The recursion keeps the normal equations, if the error is zero only together with the next
 correlation. -/
-private theorem filter_levinson {r : ℤ → K} (hr : r.Even) {m : ℕ}
+theorem filter_levinson {r : ℤ → K} (hr : r.Even) {m : ℕ}
     (hD : ∀ i < m, (levinson r i).error = 0 → filter r (i + 1) (levinson r i).poly = 0) :
     ∀ j ∈ Finset.Icc 1 m, filter r j (levinson r m).poly = 0 := by
   induction m with
@@ -355,6 +414,15 @@ theorem norm_filter_levinson_le (h : HasAutocorrelation x r) (n : ℤ) {B : ℝ[
 
 theorem error_levinson_nonneg (h : HasAutocorrelation x r) (m : ℕ) : 0 ≤ (levinson r m).error := by
   rw [← (h.levinson_spec m).1 0]; positivity
+
+/-- More memory does not increase the error. -/
+theorem antitone_error_levinson (h : HasAutocorrelation x r) :
+    Antitone fun m => (levinson r m).error :=
+  antitone_nat_of_succ_le fun m => by
+    rw [← (h.levinson_spec m).1 0, ← (h.levinson_spec (m + 1)).1 0]
+    gcongr
+    exact h.norm_filter_levinson_le 0 ((natDegree_levinson_le r m).trans m.le_succ)
+      (coeff_zero_levinson r m)
 
 /-- Reflection coefficients have magnitude at most one. -/
 theorem abs_reflection_le_one (h : HasAutocorrelation x r) (m : ℕ) : |reflection r m| ≤ 1 := by

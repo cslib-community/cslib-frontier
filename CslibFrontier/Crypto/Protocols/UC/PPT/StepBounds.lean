@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 public import CslibFrontier.Crypto.Protocols.UC.PairEmbed
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -45,6 +46,8 @@ model; no equivalence with interactive Turing machine UC [Canetti2020] is claime
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.computable_cert_pure_branch`: recovers a deterministic polynomial-time
+  word-level step from a pure channel of a closed `PPTCertificate`.
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.ofDecoder_branch`: lifts an oracle-PPT handler branch
   over decoded state and port query to raw `encHandlerCall` wire words.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.exists_ideal`: a reply-bounded strict-PPT ideal
@@ -56,6 +59,8 @@ model; no equivalence with interactive Turing machine UC [Canetti2020] is claime
   corruption routing and finite parallel families.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.isPPT_comp`: steady composition with a caller of
   polynomially bounded request cost.
+* `Cslib.Crypto.Protocols.UC.StepPolyBounded.execMachine_isPPT`: strict PPT of `execMachine` for a
+  step-bounded protocol and a `SteadyAdversaryAdmissible` adversary.
 * `Cslib.Crypto.Protocols.UC.HybridProtocol.IsPPT.compose_of_queryBounded`: strict-PPT composition
   of a query-bounded hybrid protocol over a constant-reply imported party port with an arbitrary
   `Protocol.IsPPT` subprotocol.
@@ -83,6 +88,34 @@ private theorem mem_wordHandle_enc_iff {n : ℕ} {ιI ιE : Type} {I : ιI → T
           (codec p.secParam p.corrupted).enc y.2) = res := by
   dsimp only [wordHandle]
   rw [(codec p.secParam p.corrupted).decode_enc, OracleComp.mem_supportWith_map_iff]
+
+/-- Recover a deterministic polynomial-time word-level step from one channel of a closed
+`PPTCertificate` whose `wordHandle` evaluates to `pure` on every encoded query and raw state
+word. -/
+theorem computable_cert_pure_branch {n : ℕ} {ιE Q R : Type} {E : ιE → Type}
+    {M : ℕ → Finset (Fin n) → Machine OracleSpec.empty E} {iE : WordInterface E}
+    (cert : PPTCertificate M WordInterface.empty iE) (port : WordPort Q R) (ch : iE.Channel)
+    (step : PPTParam n → Q → List Bool → R × List Bool)
+    (hstep : ∀ p q sw,
+      wordHandle M WordInterface.empty iE cert.codec p (ch, port.query q) sw =
+        pure (port.reply (step p q sw).1, (step p q sw).2)) :
+    ComputableInPolyTime (fun x : (PPTParam n × Q) × List Bool => step x.1.1 x.1.2 x.2)
+      (encProd (encProd (encPPTParam n) port.query) encBits) (encProd port.reply encBits) := by
+  let ePQ := encProd (encPPTParam n) port.query
+  have _ : ComputableInPolyTime port.query port.query encBits := .of_eq fun _ => rfl
+  have hprep : ComputableInPolyTime
+      (fun x : (PPTParam n × Q) × List Bool => (x.1.1, (ch, port.query x.1.2), x.2))
+      (encProd ePQ encBits) (encHandlerCall (encPPTParam n) (encFinite iE.Channel) encBits) := by
+    unfold ePQ encHandlerCall
+    realize_ppt
+  have hppt : IsPPTOn (encProd ePQ encBits) (encProd encBits encBits)
+      (fun x => pure (port.reply (step x.1.1 x.1.2 x.2).1, (step x.1.1 x.1.2 x.2).2)) :=
+    isPPTOn_iff_isOraclePPTOn_empty.mpr <|
+      (cert.handle.preprocess hprep).congr fun ⟨⟨p, q⟩, sw⟩ _ _ _ => by
+        dsimp only [Function.comp_apply]
+        rw [hstep p q sw, ProbOracleComp.sample_pure]
+        rfl
+  exact (computable_of_isPPTOn_pure hppt).of_enc_eq fun _ => rfl
 
 /-! ### Decoder-backed protocol machines -/
 
@@ -340,6 +373,32 @@ theorem StepPolyBounded.isPPT_comp {n c d : ℕ} {ιI ιJ ιE : Type} {I : ιI �
       (Nat.le_mul_of_pos_right _ (Nat.succ_pos _))
   obtain ⟨hr, hs⟩ := h p q s y hy
   exact ⟨hr.trans (Nat.add_le_add_left hrate _), hs.trans (Nat.add_le_add_left hrate _)⟩
+
+/-- Executing a `StepPolyBounded` protocol against a `SteadyAdversaryAdmissible` adversary is
+uniform strict PPT. -/
+theorem StepPolyBounded.execMachine_isPPT {n c d : ℕ} [NeZero n] {In Out NetQ NetR Q R : Type}
+    {inPort : WordPort In Out} {net : WordPort NetQ NetR} {control : WordPort Q R}
+    {φ : Protocol n In Out NetQ NetR}
+    {cert : PPTCertificate φ WordInterface.empty
+      (WordInterface.protocol (WordPort.party inPort) net)}
+    (h : StepPolyBounded cert c d) {S : ExecAdversary n In Out NetQ NetR Q R}
+    (hS : SteadyAdversaryAdmissible ((WordPort.party inPort).sum net) control S) :
+    Machine.IsPPTFamily (fun κ C => execMachine φ S κ C) WordInterface.empty
+      (WordInterface.exec (WordPort.party inPort) control) := by
+  let party := WordPort.party (n := n) inPort
+  obtain ⟨certS, hsteady⟩ := hS.steady
+  obtain ⟨b, hb, hsends⟩ := hS.sends
+  have := party.queryDecoder.computableInPolyTime.encoding_comp
+  refine h.routeCorrupt.isPPT_comp (certS.liftAdversary party) (fun p b w => hsteady p b w)
+    (fun p w => b p w + ((party.query (party.queryDecoder.decode w)).length + 1))
+    (by realize_ppt) ?_
+  rintro p ⟨⟨⟩ | ⟨⟩, w⟩ s
+  · exact ((OracleComp.IsCostBounded.query
+      (cost := (WordInterface.protocol party (party.sum net)).requestCost)
+      (Sum.inr (.inl (party.queryDecoder.decode w)))).bind fun _ => .pure _ 0).mono
+        (Nat.le_add_left _ _)
+  · exact (isCostBounded_liftRightProgram (WordInterface.net party)
+      (WordInterface.net (party.sum net)) (hsends p w s)).mono (Nat.le_add_right _ _)
 
 /-! ### Embedding two-party protocols on a pair of parties -/
 

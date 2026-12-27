@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.SupplyFloor
-public import CslibFrontier.Foundations.Analysis.ODE.CoupledComparison
+import CslibFrontier.Foundations.Analysis.ODE.CoupledComparison
 import CslibFrontier.Foundations.Analysis.ODE.LinearLyapunov
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Data.List.GetD
@@ -137,7 +137,8 @@ from node `p` to node `q`. -/
 variable {cert c p q L} {u : List ℚ}
 
 /-- An accepted certificate meets the conditions on the circuit, the rest state and the voltage. -/
-theorem supports_of_check (h : cert.check c p q L u = true) : cert.sum.Supports c p q L u := by
+theorem supports_of_check (h : cert.check c p q L u = true) :
+    cert.sum.Supports c p q L u := by
   simp only [check, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨-, h₁⟩, h₂⟩, h₃⟩, h₄⟩, h₅⟩, h₆⟩, h₇⟩, h₈⟩, -⟩, -⟩ := h
   exact ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩
@@ -288,8 +289,8 @@ private theorem sum_rates_neg (h : cert.check c p q L u = true) (i : Fin cert.fo
 
 /-- **The rate of the forms** at the state `y` under a load current `d`, in units of half its range
 about the middle. -/
-theorem value_rate_le (h : cert.check c p q L u = true) (y : Fin cert.dec.k → ℝ) (d : Fin 1 → ℝ)
-    (i : Fin cert.forms.length) :
+theorem value_rate_le (h : cert.check c p q L u = true) (y : Fin cert.dec.k → ℝ)
+    (d : Fin 1 → ℝ) (i : Fin cert.forms.length) :
     (cert.sum.A *ᵥ y + (cert.sum.model c L).toSystem.B *ᵥ d) ⬝ᵥ (cert.form i *ᵥ y) +
         y ⬝ᵥ (cert.form i *ᵥ (cert.sum.A *ᵥ y + (cert.sum.model c L).toSystem.B *ᵥ d)) ≤
       (cert.rates *ᵥ cert.value y) i + 2 * cert.forms[i].gain * (d ⬝ᵥ d) :=
@@ -368,8 +369,8 @@ theorem keeps (h : cert.check c p q L u = true) (hD : cert.sum.IsLoop c p q L v 
     have hU : {y | (L.floor : ℝ) < (c.nodeVoltage cert.rest p q : ℚ) - realOfList cert.dec.k
         (ClampCert.clampRow c p q cert.dec) ⬝ᵥ y} ∈ 𝓝 (y t) := (isOpen_lt continuous_const
       (continuous_const.sub (continuous_const.dotProduct continuous_id))).mem_nhds (hfl hV)
-    filter_upwards [(hstate ht).1.continuousWithinAt.eventually hU, self_mem_nhdsWithin]
-      with s hs hsI i
+    filter_upwards [(hstate (Ico_subset_Icc_self ht)).1.continuousWithinAt.eventually hU,
+      self_mem_nhdsWithin] with s hs hsI i
     obtain ⟨d, hd, hdb⟩ := SupplyFloorCert.exists_disturbance (cert := cert.sum) (c := c)
       (SupplyFloorCert.mem_Icc_of_admits hS.load (hw s hsI) (by rw [(hstate hsI).2]; exact hs.le))
     rw [hdb]

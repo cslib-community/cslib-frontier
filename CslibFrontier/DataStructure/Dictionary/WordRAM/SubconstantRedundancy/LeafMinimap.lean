@@ -27,9 +27,9 @@ Intermediate Word-RAM realization step toward `#5349` ([LiLiangYuZhou2024]; [Pat
 (`MinimapEnv`, `MinimapTablesRep`, `LeafMinimapRep`, `LeafCtxValid`) and compiles header lookup
 (`minimapLookupHeaderGenProg`), full query (`minimapQueryGenProg`), and in-place overwrite
 (`minimapOverwriteGenProg`) into parameter-free (`¬ReadsWidth`) `Memory.Prog` subroutines certified
-via `Memory.FramedTriple` and `Realizes .exact`. Atomic key replacement with relocation
-(`Minimap.replace`) is realized in `LeafMinimapReplace`; the full dynamic dictionary tree remains
-open under `#5349`.
+via `Memory.FramedTriple` and `RealizesBounded .exact`. Atomic key replacement
+with relocation (`Minimap.replace`) is realized in `LeafMinimapReplace`; the full dynamic dictionary
+tree remains open under `#5349`.
 
 The bitstream layout, register records, and Word-RAM realizations are original formalization
 infrastructure over `Minimap`.
@@ -48,10 +48,11 @@ infrastructure over `Minimap`.
 
 * `MinimapTablesRep.congr`, `LeafMinimapRep.congr`: frame congruence for shared lookup tables and
   leaves.
-* `minimapLookupHeader_framedTriple` (`≤ 6`), `realizes_minimapLookupHeaderGen`,
-  `minimapQuery_framedTriple` (`≤ 12`), `realizes_minimapQueryGen`,
+* `minimapLookupHeader_framedTriple` (`≤ 6`), `realizesBounded_minimapLookupHeaderGen`,
+  `minimapQuery_framedTriple` (`≤ 12`), `realizesBounded_minimapQueryGen`,
   `minimapOverwrite_framedTriple` (`≤ 22`), `minimapOverwrite_framedTriple_of_notMem` (`≤ 8`),
-  `realizes_minimapOverwriteGen`: framed specifications and uniform `Realizes .exact` certificates.
+  `realizesBounded_minimapOverwriteGen`: framed specifications and uniform
+  `RealizesBounded .exact` certificates.
 
 ## References
 
@@ -393,11 +394,12 @@ private theorem mm_subTab_off_lt {totalBits subIdx u : ℕ} {e : MinimapEnv}
   wram_omega [StrideOmega.mul_add_le_of_lt (s := e.subEntryBits)
     (Nat.mul_comm subIdx e.uLeaf ▸ Nat.mul_add_lt_mul_of_lt_of_lt hsub_lt hu_lt)]
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `minimapLookupHeaderGenProg`. -/
-theorem realizes_minimapLookupHeaderGen :
-    Realizes .exact minimapLookupHeaderGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`minimapLookupHeaderGenProg`. -/
+theorem realizesBounded_minimapLookupHeaderGen :
+    RealizesBounded .exact minimapLookupHeaderGenProg WordEncoding.encode WordEncoding.encode
       MinimapLookupHeaderPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen]
+  realize [realizesBounded_readBitsAtGen]
   all_goals
     rcases d with ⟨e, hdr, u⟩
     obtain ⟨totalBits, rfl, hn1, hK1, hhb_w, hseb1, hseb_w, hu_lt, hhdr_lt,
@@ -659,12 +661,13 @@ theorem minimapQuery_framedTriple (hc : LeafCtxValid w totalBits Q V ctx scheme 
 
 end
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `minimapQueryGenProg`. -/
-theorem realizes_minimapQueryGen :
-    Realizes .exact minimapQueryGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`minimapQueryGenProg`. -/
+theorem realizesBounded_minimapQueryGen :
+    RealizesBounded .exact minimapQueryGenProg WordEncoding.encode WordEncoding.encode
       MinimapQueryPre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_minimapLookupHeaderGen, realizes_readLeafSlotGen,
-    realizes_unpackLeafSpilloverGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_minimapLookupHeaderGen,
+    realizesBounded_readLeafSlotGen, realizesBounded_unpackLeafSpilloverGen]
   all_goals
     rcases d with ⟨ctx, u⟩
     obtain ⟨totalBits, Q, scheme, enc, hctx, hmuLo, hmuHi, hu_lt, hfit_tb⟩ := h
@@ -859,12 +862,14 @@ theorem minimapOverwrite_framedTriple_of_notMem {w totalBits X : ℕ} {ctx : Min
       t = s :=
   minimapGuard_framedTriple_of_notMem hew hhdr_bd htab_bd hfr htab hdr hhdr u hu _
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `minimapOverwriteGenProg`. -/
-theorem realizes_minimapOverwriteGen :
-    Realizes .exact minimapOverwriteGenProg WordEncoding.encode WordEncoding.encode
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`minimapOverwriteGenProg`. -/
+theorem realizesBounded_minimapOverwriteGen :
+    RealizesBounded .exact minimapOverwriteGenProg WordEncoding.encode WordEncoding.encode
       MinimapOverwritePre (fun _ _ => 0) := by
-  realize [realizes_readBitsAtGen, realizes_minimapLookupHeaderGen, realizes_packLeafSpilloverGen,
-    realizes_writeLeafSlotGen, realizes_writeBitsAtGen]
+  realize [realizesBounded_readBitsAtGen, realizesBounded_minimapLookupHeaderGen,
+    realizesBounded_packLeafSpilloverGen, realizesBounded_writeLeafSlotGen,
+    realizesBounded_writeBitsAtGen]
   all_goals
     rcases d with ⟨ctx, entry⟩
     obtain ⟨totalBits, Q, scheme, enc, hctx, hq_lt, hv_lt, hu_lt, hfit_tb⟩ := h

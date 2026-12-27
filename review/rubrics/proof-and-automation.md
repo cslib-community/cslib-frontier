@@ -58,6 +58,10 @@ Flag concrete maintainability or stability defects (with exact file:line and rep
 - **Heartbeat and `simp` hazards**: AC-`simp` / `simp [*]` combinator explosions, non-terminal bare
   `simp`, `set_option maxHeartbeats` / `maxRecDepth` overrides without justification or with
   avoidable proof cost, or `[simp]` placed on machine step functions or transition tables.
+- **Computable runtime traps**: when the PR adds computable `def`s, executable routines, or
+  `decide`/`#eval` tests, also check
+  [traps/executable-runtime.md](traps/executable-runtime.md) from the trusted checkout for
+  quadratic/exponential runtime blowups.
 
 ## 4. Automation changes must pay for themselves
 

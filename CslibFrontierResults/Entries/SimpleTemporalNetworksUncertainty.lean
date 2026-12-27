@@ -18,10 +18,12 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.ExtremeDurations
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.QuickRemoval
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseChecker
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseClosure
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseReduction
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.Checker
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval
+import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.SparseChecker
 
 /-! # Dynamic controllability of simple temporal networks with uncertainty -/
 
@@ -543,14 +545,21 @@ register_result "stnu-minimum-dispatchable-networks" where
     and recomputed the examples. It did not check the proofs. The later changes, among \
     them that the size may be infinite, were checked by another such agent at commit \
     33da6c0484adfd2cee2e7a4ab85083baa3558252 \
-    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8010421937)."
+    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8010421937). \
+    At those commits the theorem on the fewest entries also assumed that every link has a least \
+    duration strictly below its greatest. The removal of this assumption was compared with \
+    Definitions 3 and 9 and Theorem 6 of the source by another such agent, 2026-12-26, at commit \
+    af8755ce4b1bdcb85cbed04cb27dcbef697fbb59 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23043#issuecomment-8106835967). \
+    It did not build the code."
   scope := "Finitely many contingent links, positive least durations, distinct contingent \
     time-points for distinct links, and times in any linearly ordered commutative group. \
     The source leaves the distinctness implicit. Another hypothesis is not in the \
     source: there are no durations for which two time-points that no chain of links \
     joins are at a fixed distance from each other. An example in the module shows that \
-    the conclusion can fail without it. Every link has a least duration strictly below \
-    its greatest, as in the source's Definition 3; whether this is needed is left open. \
+    the conclusion can fail without it. The least and greatest \
+    duration of a link may be equal; the source's Definition 3 has the least strictly below \
+    the greatest. \
     The source's algorithm and its Theorems 5 and 6 about it are not formalized. The \
     algorithm removes edges with the help of stand-in edges and then removes those; here \
     every removal has to keep the network equivalent and dispatchable. Theorem 6 states \
@@ -587,7 +596,13 @@ register_result "stnu-entry-removal" where
     (https://github.com/cslib-community/cslib-frontier/pull/21731#issuecomment-8020537055). \
     It read Definitions 1-11, Algorithms 1-3, Lemmas 1-3, Theorems 1-6 and Corollary 1 \
     of the source, compared the statements and definitions with them, and recomputed the \
-    examples. It did not build the code or check the Lean proofs."
+    examples. It did not build the code or check the Lean proofs. \
+    At that commit the theorem on the fewest entries also assumed that every link has a least \
+    duration strictly below its greatest. The removal of this assumption was compared with \
+    Definitions 3 and 9 and Theorem 6 of the source by another such agent, 2026-12-26, at commit \
+    af8755ce4b1bdcb85cbed04cb27dcbef697fbb59 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23043#issuecomment-8106835967). \
+    It did not build the code."
   scope := "Finitely many time-points and contingent links, positive least durations, distinct \
     contingent time-points for distinct links, and times in any linearly ordered commutative \
     group, nontrivial except in the corollary on the fewest entries. The list of entries has to \
@@ -599,8 +614,8 @@ register_result "stnu-entry-removal" where
     the test first fixes the duration of its link at one value. The result is irredundant: no \
     equivalent dispatchable network is left when some of its entries are removed. Requirements \
     from a time-point to itself are not counted. It has the fewest entries among all equivalent \
-    dispatchable networks if every link has a least duration strictly below its greatest and only \
-    links fix distances. An example in the module shows that if more than links fix distances, \
+    dispatchable networks if only links fix distances. The least and greatest duration of a link \
+    may be equal. An example in the module shows that if more than links fix distances, \
     the size can depend on the order in which entries are tested. The source's Theorem 6 states a \
     minimal number of edges without the condition that only links fix distances. Equivalent \
     networks have the same links here. The source's algorithm and its theorems are not \
@@ -684,4 +699,62 @@ register_result "cairo-hunsberger-rizzi-upper-case-reduction" where
     completeness fails without it. The soundness of the rules does not need it. The equivalence \
     combines completeness (Theorem 1) with soundness (Propositions 1 to 3). The proof of \
     completeness constructs a strategy, where the source transforms a semi-reducible negative \
-    loop. The source's algorithm and its running time are not covered."
+    loop. The entry cairo-hunsberger-rizzi-checker has the source's algorithm."
+
+register_result "cairo-hunsberger-rizzi-checker" where
+  title := "An algorithm that decides the dynamic controllability of simple temporal networks with \
+    uncertainty by reducing away upper-case edges (after Cairo, Hunsberger and Rizzi 2018)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoHunsbergerRizzi2018, theorem := "Algorithm 1", locator := "Section 3" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.reductionCheck_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-26, at commit 74467b4ecd4628d9fb842ed08ad0653ad7705037, \
+    recorded on #23046 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23046#issuecomment-8106919567). \
+    It compared the program and the statement with Sections 2 and 3 and Algorithms 1 to 3 of \
+    the source, and ran the source's pseudocode on small networks. A later check found the \
+    program and the statement unchanged at commit c5d982c788122f7e367adcf55f5a9cc05a84f578."
+  scope := "Correctness of the answers, for the hypotheses of the entry \
+    cairo-hunsberger-rizzi-upper-case-reduction, with numbered time-points and links. The \
+    program corrects the printed pseudocode, whose search for a link starts from the lower-case \
+    edge of that link too, and whose repair of the potential does not stop when there is a \
+    negative loop; the module docstring lists the differences. The nearest time-point is \
+    found by looking at all of them. The entry cairo-hunsberger-rizzi-running-time has the \
+    source's running time."
+
+register_result "cairo-hunsberger-rizzi-running-time" where
+  title := "Dynamic controllability of simple temporal networks with uncertainty is decided in \
+    O(MN + K^2 N + KN log N) time on the word RAM (after Cairo, Hunsberger and Rizzi 2018)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoHunsbergerRizzi2018,
+      theorem := "The running time of Algorithm 1, for integer bounds",
+      locator := "Section 4, and the end of Section 2.2, for the running time; Section 3 for \
+        Algorithms 1 to 3 and the bound of 2K rounds; stated in the abstract" }
+  ]
+  theorems := [
+    Cslib.Algorithms.WordRAM.TemporalNetworks.exists_sparse_checker
+  ]
+  corollaries := [
+    Cslib.Algorithms.WordRAM.TemporalNetworks.SparseInstance.inputAdmissible_encode
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-26, at commit 900cd75570b899b3717855428da83587002a7770, recorded \
+    on #23111 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23111#issuecomment-8111961181)."
+  scope := "A fixed word-RAM program that does not read the word width and halts within \
+    C (M n + m^2 n + m n (log n + 1) + n + 1) instructions, for n time-points, m contingent links \
+    and M requirements, at every word width that fits a bound polynomial in n, m and M and linear \
+    in the largest absolute value of a bound. The constant C is not computed, \
+    and the terms n + 1 are for networks without links and requirements. Times and durations are \
+    real numbers, or integers. Bounds are integers of one word each, where the source has reals \
+    and no machine model. The hypotheses are \
+    those of the entry cairo-hunsberger-rizzi-upper-case-reduction. The input lists the \
+    requirements, and may list several for a pair of time-points. The program follows \
+    cairo-hunsberger-rizzi-checker, with a Fibonacci heap for the searches."
