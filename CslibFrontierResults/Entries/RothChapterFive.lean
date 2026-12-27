@@ -192,12 +192,11 @@ register_result "grs-polynomial-residue-checks" where
     Cslib.Code.mem_grsParityCheck_iff_dvd_interpolate,
     Cslib.Code.mem_grsParityCheck_iff_dvd_sum_nodal_erase,
     Cslib.Code.mem_alternantCode_iff_residueCheck_eq_zero]
-  corollaries := [Polynomial.coeff_divByMonic_X_sub_C]
   review := .recorded
   scope := "An additive constant makes the check polynomial nonvanishing on the stated locator \
     range. Divided differences give weighted residue checks, and interpolation gives \
     the nodal product divisibility form. The coefficient formula in part (2) uses \
-    the linear-divisor coefficient lemma with the scalar and sign from the column. \
+    the Mathlib linear-divisor coefficient lemma with the scalar and sign from the column. \
     The residue representative uses the sign \
     specified by the polynomial inverse identity."
 
