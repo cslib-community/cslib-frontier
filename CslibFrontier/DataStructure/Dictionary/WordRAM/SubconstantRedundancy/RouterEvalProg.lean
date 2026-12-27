@@ -75,8 +75,8 @@ double-tabulation evaluator (`DoubleTabEvalProg`), and the trinomial polynomial 
   `RouterRoundValid.eval_eq_of_modifies`, `RouterRoundValid.scratch_disjoint_stream`,
   `RouterRoundValid.scratch_disjoint_clmul`: validity transport, seed/evaluator invariance, and
   footprint disjointness across both regimes.
-* `routerRoundGenProg_framedTriple`, `realizesBounded_routerRoundGen`, `realizes_routerRoundGen`:
-  framed correctness-and-cost and parameter-free `RealizesBounded .exact` and `Realizes .exact`
+* `routerRoundGenProg_framedTriple`, `realizesBounded_routerRoundGen`:
+  framed correctness-and-cost and parameter-free `RealizesBounded .exact`
   certificates across double-tabulation and trinomial regimes.
 * `idCompressorGenProg_framedTriple`, `realizesBounded_idCompressorGen`, `realizes_idCompressorGen`:
   framed correctness-and-cost and parameter-free `RealizesBounded .exact` and `Realizes .exact`
@@ -562,14 +562,6 @@ theorem realizesBounded_routerRoundGen :
     · exact Nat.one_lt_two_pow h.choose_spec.choose_spec.1.w_pos.ne'
   · simpa only [RouterRoundPre, ite_eq_left hc] using h
   · simpa only [RouterRoundPre, ite_eq_right hc] using h
-
-/-- Parameter-free (`¬ReadsWidth`) `Realizes .exact` certificate for `routerRoundGenProg`. -/
-theorem realizes_routerRoundGen :
-    Realizes .exact routerRoundGenProg
-      (WordEncoding.encode (α := RouterEvalParams × ℕ))
-      (WordEncoding.encode (α := ℕ))
-      RouterRoundPre (fun _ _ => 0) :=
-  realizesBounded_routerRoundGen.toRealizes
 
 /-- XOR-hash step `(xL, xR) ↦ (xL ^^^ trinomialPolyHash ... xR, xR)` (the Feistel primitive
 underlying `FeistelPerm.idCompressorPerm`). -/
