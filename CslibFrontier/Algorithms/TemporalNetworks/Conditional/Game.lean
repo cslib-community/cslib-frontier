@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.StrictHorizon
 public import Mathlib.Data.Fintype.Card
+public import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
-import Mathlib.Order.Prod.Lex.Basic
 import Mathlib.Tactic.Push
 
 /-!
@@ -45,6 +45,8 @@ be used at once, as for `CSTN`.
   `Cslib.Algorithms.TemporalNetworks.LabeledCSTN.IsDynamic.onlyUsesPast_fill`: if time-points have
   labels, what is not executed can get a late time.
 * `Cslib.Algorithms.TemporalNetworks.CSTN.IsDynamic.of_monotone`: strategies with other times.
+* `Cslib.Algorithms.TemporalNetworks.CSTN.exists_isDynamic_of_onlyUsesPast`: observations made at
+  one time can be ordered.
 * `Cslib.Algorithms.TemporalNetworks.ObservationGame.wins_lt_iff`: strategies and wins, if an
   observation can only be used later.
 * `Cslib.Algorithms.TemporalNetworks.ObservationGame.wins_le_iff`: strategies and wins, if an
@@ -178,6 +180,54 @@ theorem CSTN.IsDynamic.of_monotone {G H : Type*} [LinearOrder G] [LinearOrder H]
       · rw [ho, hpos]; exact hp.2
     rw [hpos]
     exact ⟨le_antisymm (hle _ _ _ _ this.1.le) (hle _ _ _ _ this.1.ge), this.2⟩
+
+/-- **Simultaneous observations can be ordered.** Let the times be pairs in lexicographic order that
+only use the past. Then their first components are the times of a dynamic strategy, for some order
+of the observations. -/
+theorem CSTN.exists_isDynamic_of_onlyUsesPast [LinearOrder K] [Finite V] [Finite P]
+    {N : CSTN V P K} {τ : (P → Bool) → V → K ×ₗ ℕ} (hτ : OnlyUsesPast N.obs τ) :
+    ∃ o, N.IsDynamic ⟨fun s x => (ofLex (τ s x)).1, o⟩ := by
+  classical
+  obtain ⟨m, ⟨e⟩⟩ := Finite.exists_equiv_fin P
+  have := Fintype.ofFinite P
+  let κ : (P → Bool) → P → (K ×ₗ ℕ) ×ₗ Fin m := fun s p => toLex (τ s (N.obs p), e p)
+  let ρ : (P → Bool) → P → ℕ := fun s p => (Finset.univ.filter fun q => κ s q < κ s p).card
+  have hρ : ∀ s p q, κ s p < κ s q → ρ s p < ρ s q := fun s p q h => Finset.card_lt_card <|
+    Finset.ssubset_iff_of_subset (fun u hu => by
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
+      exact hu.trans h) |>.mpr ⟨p, by simp [h], by simp⟩
+  let σ : CSTN.Strategy V P K := ⟨fun s x => (ofLex (τ s x)).1, ρ⟩
+  refine ⟨ρ, fun s p q hpq => ?_, fun s p q hpq => ?_, fun s₁ s₂ x he => ?_⟩
+  · have hκ : κ s p = κ s q := by
+      rcases lt_trichotomy (κ s p) (κ s q) with h | h | h
+      · exact absurd hpq (hρ s p q h).ne
+      · exact h
+      · exact absurd hpq (hρ s q p h).ne'
+    exact e.injective (congrArg (fun a => (ofLex a).2) hκ)
+  · refine hρ s p q (Prod.Lex.toLex_lt_toLex.mpr (.inl ?_))
+    exact not_le.mp fun hle => (Prod.Lex.monotone_fst _ _ hle).not_gt hpq
+  · -- everything that is observed before `x` is in the history
+    have hag : ∀ p, τ s₁ (N.obs p) < τ s₁ x → s₂ p = s₁ p := fun p hp => by
+      have hpos : (σ.order s₁ p : ℕ∞) < N.pos σ s₁ x :=
+        (ENat.add_one_le_iff (ENat.natCast_ne_top _)).mp <| le_iInf₂ fun q hq => by
+          subst hq
+          exact_mod_cast hρ s₁ p q (Prod.Lex.toLex_lt_toLex.mpr (.inl hp))
+      exact ((Set.ext_iff.mp he (p, s₁ p)).mp ⟨rfl, Prod.Lex.monotone_fst _ _ hp.le, hpos⟩).1.symm
+    have key := fun y => hτ.eq_of_le hag (x := y)
+    have hx := key x (.inl le_rfl)
+    refine ⟨congrArg (fun a => (ofLex a).1) hx, iInf_congr fun q => iInf_congr fun hq => ?_⟩
+    subst hq
+    refine congrArg (Nat.cast : ℕ → ℕ∞) (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))
+    have hq : κ s₂ q = κ s₁ q := congrArg (fun a => toLex (a, e q)) hx
+    have hu : ∀ {s}, κ s u < κ s q → τ s (N.obs u) ≤ τ s (N.obs q) := fun h =>
+      Prod.Lex.monotone_fst _ _ h.le
+    constructor
+    · intro h
+      have := key (N.obs u) (.inr ((hu h).trans_eq hx))
+      rwa [hq, show κ s₂ u = κ s₁ u from congrArg (fun a => toLex (a, e u)) this] at h
+    · intro h
+      have := key (N.obs u) (.inl (hu h))
+      rwa [hq, show κ s₂ u = κ s₁ u from congrArg (fun a => toLex (a, e u)) this]
 
 namespace ObservationGame
 
@@ -430,49 +480,9 @@ private theorem wins_of_isDynamic (hN : Function.Injective N.obs) {σ : CSTN.Str
 private theorem Wins.exists_isDynamic {r : ℕ} {t : V → K} {s₀ : P → Bool}
     (h : Wins N.obs F (· ≤ ·) r none ∅ t s₀) :
     ∃ σ : CSTN.Strategy V P K, (∀ s, F s (σ.time s)) ∧ N.IsDynamic σ := by
-  classical
   obtain ⟨τ, hF, hτ⟩ := (h.lift (j := 0) (t := fun x => toLex (t x, 0))).exists_onlyUsesPast
-  obtain ⟨m, ⟨e⟩⟩ := Finite.exists_equiv_fin P
-  have := Fintype.ofFinite P
-  let κ : (P → Bool) → P → (K ×ₗ ℕ) ×ₗ Fin m := fun s p => toLex (τ s (N.obs p), e p)
-  let ρ : (P → Bool) → P → ℕ := fun s p => (Finset.univ.filter fun q => κ s q < κ s p).card
-  have hρ : ∀ s p q, κ s p < κ s q → ρ s p < ρ s q := fun s p q h => Finset.card_lt_card <|
-    Finset.ssubset_iff_of_subset (fun u hu => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
-      exact hu.trans h) |>.mpr ⟨p, by simp [h], by simp⟩
-  let σ : CSTN.Strategy V P K := ⟨fun s x => (ofLex (τ s x)).1, ρ⟩
-  refine ⟨σ, hF, fun s p q hpq => ?_,
-    fun s p q hpq => ?_, fun s₁ s₂ x he => ?_⟩
-  · have hκ : κ s p = κ s q := by
-      rcases lt_trichotomy (κ s p) (κ s q) with h | h | h
-      · exact absurd hpq (hρ s p q h).ne
-      · exact h
-      · exact absurd hpq (hρ s q p h).ne'
-    exact e.injective (congrArg (fun a => (ofLex a).2) hκ)
-  · refine hρ s p q (Prod.Lex.toLex_lt_toLex.mpr (.inl ?_))
-    exact not_le.mp fun hle => (Prod.Lex.monotone_fst _ _ hle).not_gt hpq
-  · -- everything that is observed before `x` is in the history
-    have hag : ∀ p, τ s₁ (N.obs p) < τ s₁ x → s₂ p = s₁ p := fun p hp => by
-      have hpos : (σ.order s₁ p : ℕ∞) < N.pos σ s₁ x :=
-        (ENat.add_one_le_iff (ENat.natCast_ne_top _)).mp <| le_iInf₂ fun q hq => by
-          subst hq
-          exact_mod_cast hρ s₁ p q (Prod.Lex.toLex_lt_toLex.mpr (.inl hp))
-      exact ((Set.ext_iff.mp he (p, s₁ p)).mp ⟨rfl, Prod.Lex.monotone_fst _ _ hp.le, hpos⟩).1.symm
-    have key := fun y => hτ.eq_of_le hag (x := y)
-    have hx := key x (.inl le_rfl)
-    refine ⟨congrArg (fun a => (ofLex a).1) hx, iInf_congr fun q => iInf_congr fun hq => ?_⟩
-    subst hq
-    refine congrArg (Nat.cast : ℕ → ℕ∞) (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))
-    have hq : κ s₂ q = κ s₁ q := congrArg (fun a => toLex (a, e q)) hx
-    have hu : ∀ {s}, κ s u < κ s q → τ s (N.obs u) ≤ τ s (N.obs q) := fun h =>
-      Prod.Lex.monotone_fst _ _ h.le
-    constructor
-    · intro h
-      have := key (N.obs u) (.inr ((hu h).trans_eq hx))
-      rwa [hq, show κ s₂ u = κ s₁ u from congrArg (fun a => toLex (a, e u)) this] at h
-    · intro h
-      have := key (N.obs u) (.inl (hu h))
-      rwa [hq, show κ s₂ u = κ s₁ u from congrArg (fun a => toLex (a, e u)) this]
+  obtain ⟨o, ho⟩ := CSTN.exists_isDynamic_of_onlyUsesPast hτ
+  exact ⟨_, hF, ho⟩
 
 /-- **A win is a strategy**, if an observation can be used at the same time. The times `t` and the
 scenario `s₀` do not matter, since nothing has been executed. -/

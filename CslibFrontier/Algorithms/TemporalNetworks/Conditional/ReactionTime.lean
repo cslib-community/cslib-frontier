@@ -9,18 +9,14 @@ module
 
 public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Checker
 public import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Game
-public import Mathlib.Algebra.Order.Floor.Defs
+public import Mathlib.Algebra.Order.Archimedean.Defs
 import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Squeeze
-import Mathlib.Order.Prod.Lex.Basic
 import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Horizon
-import CslibFrontier.Foundations.Data.Finset.Rank
+import CslibFrontier.Algorithms.TemporalNetworks.Conditional.Rounding
 import Mathlib.Algebra.Order.Field.Basic
-import Mathlib.Algebra.Order.Floor.Ring
 import Mathlib.Basic.Finite.Sum
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Conditional temporal networks with a reaction time
@@ -40,12 +36,10 @@ strategy that only uses an observation later exactly if there is one with a reac
 
 From left to right, the time-points of the old network keep their times. For the converse, the new
 observations get the times they have to have. Those at one time also need an order, and any fixed
-one works: two scenarios that agree on everything observed before a new observation agree on what
-was observed `ε` before the old one, so all old observations made by then have the same times in
-both.
+one works (`CSTN.exists_isDynamic_of_onlyUsesPast`).
 
-For integer bounds, every time keeps its integer part, and the fractional parts of the finitely many
-times are spread evenly. This keeps their order, and with it all constraints.
+For integer bounds, the finitely many times are rounded to multiples of the reaction time
+(`exists_isRounding`). This keeps their order and all constraints.
 
 ## Relation to the source
 
@@ -57,8 +51,8 @@ it from earlier work. They differ as follows.
 * As in `CSTN`, there is one bound for two time-points and a label, no time is before that of
   `zero`, and a strategy ends within some horizon. The new network can need a horizon that is `ε`
   later.
-* Times lie in any linearly ordered commutative group, and in Theorem 2 in any ordered field with
-  integer parts. Both sources have real numbers.
+* Times lie in any linearly ordered commutative group, and in Theorem 2 in any Archimedean
+  ordered field. Both sources have real numbers.
 * Several propositions can share an observation.
 * `delay` has the constraints for the new observations under every label, instead of under the empty
   one. That is the same.
@@ -202,11 +196,6 @@ private theorem pos_inl (τ : Strategy (V ⊕ P) P G) (s : P → Bool) (x : V) :
     (N.delay ε).pos τ s (.inl x) = ⊤ := by
   simp [pos, delay]
 
-omit [LinearOrder G] [IsOrderedAddMonoid G] in
-private theorem pos_inr (τ : Strategy (V ⊕ P) P G) (s : P → Bool) (p : P) :
-    (N.delay ε).pos τ s (.inr p) = τ.order s p :=
-  pos_obs (N := N.delay ε) delay_obs_injective s p
-
 private theorem IsViable.delay (hε : 0 ≤ ε) (hv : N.IsViable h σ) (o : (P → Bool) → P → ℕ) :
     (N.delay ε).IsViable (h + ε)
       ⟨fun s => Sum.elim (σ.time s) fun p => σ.time s (N.obs p) + ε, o⟩ := by
@@ -234,52 +223,27 @@ theorem IsDynamicallyConsistent.of_delay (hc : (N.delay ε).IsDynamicallyConsist
   rw [pos_inl, hist, hist]
   exact hx
 
-/-- A strategy for the old network gives one for the new network. Simultaneous observations are
-taken in a fixed order. -/
+/-- A strategy for the old network gives one for the new network. At one time, the observations come
+first. -/
 theorem IsDelayedConsistent.delay [Finite V] [Finite P] (hε : 0 < ε)
     (hc : N.IsDelayedConsistent ε h) : (N.delay ε).IsDynamicallyConsistent (h + ε) := by
-  classical
   obtain ⟨σ, hv, hd⟩ := hc
-  obtain ⟨m, ⟨e⟩⟩ := Finite.exists_equiv_fin P
-  have := Fintype.ofFinite P
-  let κ : (P → Bool) → P → G ×ₗ Fin m := fun s p => toLex (σ.time s (N.obs p), e p)
-  let ρ : (P → Bool) → P → ℕ := fun s p => (Finset.univ.filter fun q => κ s q < κ s p).card
-  have hρ : ∀ s p q, κ s p < κ s q → ρ s p < ρ s q := fun s p q h => Finset.card_lt_card <|
-    Finset.ssubset_iff_of_subset (fun u hu => by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hu ⊢
-      exact hu.trans h) |>.mpr ⟨p, by simp [h], by simp⟩
-  have hlt : ∀ s p q, σ.time s (N.obs p) < σ.time s (N.obs q) → ρ s p < ρ s q := fun s p q h =>
-    hρ s p q (Prod.Lex.toLex_lt_toLex.mpr (.inl h))
-  let τ : Strategy (V ⊕ P) P G := ⟨fun s => Sum.elim (σ.time s) fun p => σ.time s (N.obs p) + ε, ρ⟩
-  refine ⟨τ, hv.delay hε.le ρ, ⟨fun s p q hpq => ?_, fun s p q hpq =>
-    hlt s p q (by simpa [τ, CSTN.delay] using hpq),
-    fun s₁ s₂ x he => ?_⟩⟩
-  · rcases lt_trichotomy (κ s p) (κ s q) with h | h | h
-    · exact absurd hpq (hρ s p q h).ne
-    · exact e.injective (congrArg (fun a => (ofLex a).2) h)
-    · exact absurd hpq (hρ s q p h).ne'
-  · rcases x with x | r
-    · rw [pos_inl, pos_inl]
-      refine ⟨hd.time_eq hε (fun p hp => ?_) (.inl le_rfl), rfl⟩
-      rw [pos_inl] at he
-      exact ((Set.ext_iff.mp he (p, s₁ p)).mp ⟨rfl, hp, ENat.natCast_lt_top _⟩).1.symm
-    · rw [pos_inr] at he
-      -- what is observed at least `ε` before the old observation comes before the new one
-      have key := fun y => hd.time_eq hε (s₁ := s₁) (s₂ := s₂) (t := σ.time s₁ (N.obs r))
-        (fun p hp => by
-          have hp' := (lt_add_of_pos_right _ hε).trans_le hp
-          exact ((Set.ext_iff.mp he (p, s₁ p)).mp
-            ⟨rfl, add_le_add_left hp'.le ε, by exact_mod_cast hlt s₁ p r hp'⟩).1.symm) (x := y)
-      have hr := key (N.obs r) (.inl le_rfl)
-      refine ⟨congrArg (· + ε) hr, ?_⟩
-      rw [pos_inr, pos_inr]
-      refine congrArg (Nat.cast : ℕ → ℕ∞) (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))
-      have hu : ∀ {s}, κ s u < κ s r → σ.time s (N.obs u) ≤ σ.time s (N.obs r) := fun h =>
-        Prod.Lex.monotone_fst _ _ h.le
-      have cong : σ.time s₂ (N.obs u) = σ.time s₁ (N.obs u) → (κ s₂ u < κ s₂ r ↔ κ s₁ u < κ s₁ r) :=
-        fun h => by simp only [κ, h, hr]
-      exact ⟨fun h => (cong (key _ (.inr ((hu h).trans_eq hr)))).mp h,
-        fun h => (cong (key _ (.inl (hu h)))).mpr h⟩
+  let τ : (P → Bool) → V ⊕ P → G ×ₗ ℕ := fun s =>
+    Sum.elim (fun x => toLex (σ.time s x, 1)) fun p => toLex (σ.time s (N.obs p) + ε, 0)
+  have hτ : OnlyUsesPast (N.delay ε).obs τ := by
+    rintro s s' (x | r) hs
+    · refine congrArg (fun a => toLex (a, 1)) (hd.time_eq hε (fun p hp => hs p ?_) (.inl le_rfl))
+      exact Prod.Lex.toLex_lt_toLex.mpr (hp.lt_or_eq.imp id fun h => ⟨h, one_pos⟩)
+    · refine congrArg (fun a => toLex (a + ε, 0))
+        (hd.time_eq hε (fun p hp => hs p ?_) (.inl le_rfl))
+      exact Prod.Lex.toLex_lt_toLex.mpr
+        (.inl (add_lt_add_left ((lt_add_of_pos_right _ hε).trans_le hp) ε))
+  obtain ⟨o, ho⟩ := exists_isDynamic_of_onlyUsesPast hτ
+  have e : (fun s x => (ofLex (τ s x)).1) =
+      fun s => Sum.elim (σ.time s) fun p => σ.time s (N.obs p) + ε := by
+    funext s x
+    cases x <;> rfl
+  exact ⟨_, e ▸ hv.delay hε.le o, ho⟩
 
 /-- **A reaction time can be replaced by instantaneous reaction to later observations.** -/
 theorem delay_iff [Finite V] [Finite P] (hε : 0 < ε) :
@@ -331,7 +295,7 @@ section Checker
 variable {n k : ℕ}
 
 /-- Does a network with whole numbers as bounds have a viable strategy that needs the time `e` to
-react? -/
+react? This is meant for `0 < e`. -/
 def isConsistentWithDelay (N : CSTN (Fin n) (Fin k) ℤ) (e : ℤ) : Bool :=
   ((N.delay e).relabel finSumFinEquiv (.refl _)).isConsistent
 
@@ -371,55 +335,11 @@ theorem IsDelayedConsistent.mono [Finite V] {δ : G} (hε : 0 < ε) (hδ : δ �
   exact ⟨σ, hv, fun s₁ _ _ he => hσ.time_eq hε (fun p hp => ((Set.ext_iff.mp he (p, s₁ p)).mp
     ⟨rfl, (add_le_add_right hδ _).trans hp⟩).1.symm) (.inl le_rfl)⟩
 
-section Spread
-variable {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K] [FloorRing K] (T : Finset K)
-
-/-- The time `t` with its fractional part replaced by a multiple of `1 / T.card`. The order of the
-fractional parts of the times in `T` stays the same. -/
-private noncomputable def spread (t : K) : K :=
-  ⌊t⌋ + ((T.image Int.fract).orderedRank (Int.fract t) : K) / T.card
-
-variable {T}
-
-private theorem spread_add_intCast (t : K) (n : ℤ) : spread T (t + n) = spread T t + n := by
-  simp only [spread, Int.floor_add_intCast, Int.fract_add_intCast, Int.cast_add]
-  ring
-
-/-- Different times in `T` get times that differ by at least `1 / T.card`. -/
-private theorem spread_add_le {a b : K} (ha : a ∈ T) (h : a < b) :
-    spread T a + 1 / T.card ≤ spread T b := by
-  have hT : (0 : K) < T.card := by exact_mod_cast Finset.card_pos.mpr ⟨a, ha⟩
-  have ha' := Finset.mem_image_of_mem Int.fract ha
-  unfold spread
-  rw [add_assoc, ← add_div]
-  rcases (Int.floor_le_floor h.le).eq_or_lt with hf | hf
-  · have : Int.fract a < Int.fract b := by
-      rw [Int.fract, Int.fract, hf]
-      exact sub_lt_sub_right h _
-    rw [hf]
-    gcongr
-    exact_mod_cast card_filter_lt_lt_card_filter_lt ha' this
-  · have h₁ : (((T.image Int.fract).orderedRank (Int.fract a) : K) + 1) / T.card ≤ 1 :=
-      (div_le_one hT).mpr <| by
-        exact_mod_cast (Finset.card_lt_card (Finset.filter_ssubset (p := (· < Int.fract a)).mpr
-          ⟨_, ha', lt_irrefl (Int.fract a)⟩)).trans_le Finset.card_image_le
-    have h₂ : (⌊a⌋ : K) + 1 ≤ ⌊b⌋ := by exact_mod_cast hf
-    have h₃ : (0 : K) ≤ ((T.image Int.fract).orderedRank (Int.fract b) : K) / T.card := by
-      positivity
-    linarith
-
-private theorem spread_le_spread {a b : K} (ha : a ∈ T) (h : a ≤ b) : spread T a ≤ spread T b := by
-  rcases h.eq_or_lt with rfl | h
-  · rfl
-  · exact (le_add_of_nonneg_right (by positivity)).trans (spread_add_le ha h)
-
-private theorem spread_zero : spread T 0 = 0 := by
-  simp [spread, Finset.orderedRank, Finset.filter_eq_empty_iff, Int.fract_nonneg]
-
 /-- **With integers as bounds, an arbitrarily short reaction time is no better than a certain fixed
 one.** There is a strategy that only uses an observation later exactly if there is one that needs
 the time `1 / (2 ^ k * n)` to react, for `n` time-points and `k` propositions. -/
-theorem exists_onlyUsesPast_iff [Fintype V] [Fintype P] {N : CSTN V P ℤ} :
+theorem exists_onlyUsesPast_iff {K : Type*} [Field K] [LinearOrder K] [IsStrictOrderedRing K]
+    [Archimedean K] [Fintype V] [Fintype P] {N : CSTN V P ℤ} :
     (∃ h σ, (N.scale (1 : K)).IsViable h σ ∧ OnlyUsesPast N.obs σ.time) ↔
       ∃ h, (N.scale (1 : K)).IsDelayedConsistent
         (1 / (2 ^ Fintype.card P * Fintype.card V : K)) h := by
@@ -428,20 +348,21 @@ theorem exists_onlyUsesPast_iff [Fintype V] [Fintype P] {N : CSTN V P ℤ} :
   have hV : (0 : K) < Fintype.card V := by exact_mod_cast Fintype.card_pos
   constructor
   · rintro ⟨h, σ, hv, hσ⟩
-    let T : Finset K := Finset.univ.image fun i : (P → Bool) × V => σ.time i.1 i.2
-    have hT : ∀ s x, σ.time s x ∈ T := fun s x =>
+    let S : Finset K := Finset.univ.image fun i : (P → Bool) × V => σ.time i.1 i.2
+    have hS : ∀ s x, σ.time s x ∈ S := fun s x =>
       Finset.mem_image_of_mem (fun i : (P → Bool) × V => σ.time i.1 i.2) (Finset.mem_univ (s, x))
-    have hc : (1 / (2 ^ Fintype.card P * Fintype.card V) : K) ≤ 1 / T.card := by
-      refine one_div_le_one_div_of_le
-        (by exact_mod_cast Finset.card_pos.mpr ⟨_, hT (fun _ => true) N.zero⟩) ?_
-      have : T.card ≤ 2 ^ Fintype.card P * Fintype.card V :=
-        Finset.card_image_le.trans (by simp)
-      exact_mod_cast this
-    refine ⟨spread T h, ⟨fun s x => spread T (σ.time s x), σ.order⟩, ⟨fun s => ?_, fun s x => ?_,
-      fun s x => spread_le_spread (hT s x) (hv.le s x), fun s x y l hl => ?_⟩, fun s₁ s₂ x he => ?_⟩
-    · exact (congrArg _ (hv.zero s)).trans spread_zero
-    · have := spread_le_spread (hT s N.zero) ((hv.zero s).trans_le (hv.nonneg s x))
-      rwa [show σ.time s N.zero = 0 from hv.zero s, spread_zero] at this
+    obtain ⟨B, hB⟩ := exists_nat_ge h
+    set R := 2 ^ Fintype.card P * Fintype.card V with hR
+    have hR0 : (0 : K) < R := by rw [hR]; push_cast; positivity
+    obtain ⟨f, hf⟩ := exists_isRounding S (B := B) (R := R) (by
+        simp only [S, Finset.forall_mem_image]
+        exact fun i _ => ⟨hv.nonneg _ _, (hv.le _ _).trans hB⟩) (by
+      rw [Finset.insert_eq_of_mem (hv.zero (fun _ => true) ▸ hS _ _)]
+      exact Finset.card_image_le.trans (by simp [hR]))
+    refine ⟨B, ⟨fun s x => f (σ.time s x) / R, σ.order⟩, ⟨fun s => ?_, fun s x => by positivity,
+      fun s x => (div_le_iff₀ hR0).mpr (by exact_mod_cast hf.le _ (hS s x)), fun s x y l hl => ?_⟩,
+      fun s₁ s₂ x he => ?_⟩
+    · simp [show σ.time s (N.scale (1 : K)).zero = 0 from hv.zero s, hf.zero]
     · have := hv.meets s x y l hl
       revert this
       cases h : N.con x y l with
@@ -449,14 +370,19 @@ theorem exists_onlyUsesPast_iff [Fintype V] [Fintype P] {N : CSTN V P ℤ} :
       | coe w =>
         simp only [scale, h, WithTop.map_coe, zsmul_eq_mul, mul_one, ← WithTop.coe_add,
           WithTop.coe_le_coe]
-        exact fun this => (spread_le_spread (hT s y) this).trans_eq (spread_add_intCast _ _)
-    · refine congrArg (spread T) (hσ s₁ s₂ x fun p hp =>
+        intro this
+        rw [div_le_iff₀ hR0, add_mul, div_mul_cancel₀ _ hR0.ne']
+        exact_mod_cast (hf.le_iff _ (hS s y) _ (hS s x) w).mp this
+    · refine congrArg (fun a => (f a : K) / R) (hσ s₁ s₂ x fun p hp =>
         ((Set.ext_iff.mp he (p, s₁ p)).mp ⟨rfl, ?_⟩).1.symm)
-      exact (add_le_add_right hc _).trans (spread_add_le (hT s₁ _) hp)
+      have : f (σ.time s₁ (N.obs p)) + 1 ≤ f (σ.time s₁ x) := (hf.lt_iff (hS _ _) (hS _ _)).mpr hp
+      rw [show (1 / (2 ^ Fintype.card P * Fintype.card V) : K) = 1 / R by simp [hR]]
+      change (f (σ.time s₁ (N.obs p)) : K) / R + 1 / R ≤ f (σ.time s₁ x) / R
+      rw [← add_div]
+      gcongr
+      exact_mod_cast this
   · rintro ⟨h, σ, hv, hσ⟩
     exact ⟨h, σ, hv, hσ.onlyUsesPast (by positivity)⟩
-
-end Spread
 
 /-! ### Examples -/
 

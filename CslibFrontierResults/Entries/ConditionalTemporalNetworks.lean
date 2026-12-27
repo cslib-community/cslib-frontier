@@ -265,10 +265,10 @@ register_result "cairo-comin-rizzi-cstn-short-reaction-time" where
     Posenato (2018), which is equivalent for such finite networks. One of the n time-points is \
     fixed at 0 and none comes before it. The source has no such time-point; a network without one \
     needs an extra time-point here, which counts in n. A strategy ends within some horizon, which \
-    the source does not ask for. Times lie in any ordered field with integer parts, such as the \
-    real numbers. The corollary is the second half of Theorem 2: a shorter reaction time does no \
-    harm. The source does not prove the theorem; the proof here spreads the fractional parts of \
-    all times evenly."
+    the source does not ask for. Times lie in any Archimedean ordered field, such as the real \
+    numbers. The corollary is the second half of Theorem 2: a shorter reaction time does no harm. \
+    The source does not prove the theorem; the proof here rounds all times to multiples of the \
+    reaction time."
 
 register_result "cairo-rizzi-cstn-pspace-hard" where
   title := "Dynamic consistency of conditional simple temporal networks is PSPACE-hard (Cairo and \
