@@ -128,9 +128,12 @@ register_result "autocorrelation-method" where
   reviewNote := "Independent non-author agent fable-source-checker-174 (Claude Fable 5.2, \
     authoring fleet, not human review), in a context separate from the code review, checked all \
     registered statements, the definitions and the entry at commit e321075c6b against the page \
-    images of Sections 4.6 to 4.8. No registered statement or scope has changed since then. \
-    Record: \
-    https://github.com/cslib-community/cslib-frontier/pull/23040#issuecomment-8106541595"
+    images of Sections 4.6 to 4.8. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23040#issuecomment-8106541595 \
+    Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, authoring fleet, \
+    not human review) then checked the uniqueness statement, which became an equivalence, and \
+    the changed scope sentences at commit 21aa7a2594 (before a rebase). Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23170#issuecomment-8114824039"
   scope := "Wide-sense stationary sequences in a real inner product space. A sequence is \
     nondeterministic if all its autocorrelation matrices are nonsingular. This holds exactly if \
     no nonzero filter with finite memory has the output zero, and exactly if all these matrices \
@@ -402,6 +405,12 @@ register_result "singular-autocorrelation" where
     Cslib.LinearPrediction.HasAutocorrelation.det_autocorrelationMatrix_eq_zero_of_le,
     Cslib.LinearPrediction.HasAutocorrelation.eq_zero_of_sum_window_eq_zero
   ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 21aa7a2594 (before a rebase) \
+    against the page images of Section 4.8 and Problem 4.7. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23170#issuecomment-8114824039"
   scope := "Wide-sense stationary real sequences in a real inner product space. The \
     autocorrelation matrix of order m is nonsingular exactly if no memory less than m gives a \
     perfect prediction, so all orders after a singular matrix are singular. If d is the least \
