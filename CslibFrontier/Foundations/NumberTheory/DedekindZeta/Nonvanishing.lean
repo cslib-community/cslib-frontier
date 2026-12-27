@@ -19,12 +19,16 @@ import CslibFrontier.Foundations.NumberTheory.DedekindZeta.ThreeFourOne
 # Unconditional non-vanishing of `dedekindZeta` on `Re(s) = 1`
 
 Composes the Hecke meromorphic continuation
-`Cslib.ForMathlib.NumberTheory.DedekindZeta.zetaContinuation` with the conditional `3-4-1`
-boundary non-vanishing lemma
+`Cslib.ForMathlib.NumberTheory.DedekindZeta.zetaContinuation` ([Hecke1917Zeta]) with the
+conditional `3-4-1` boundary non-vanishing lemma
 `Cslib.ForMathlib.NumberTheory.DedekindZeta.dedekindZeta_extension_ne_zero_of_re_eq_one` to
-establish unconditional non-vanishing on the entire line `Re(s) = 1`, together with the genuine
-simple pole (nonzero residue `NumberField.dedekindZeta_residue K`) at `s = 1`
-([Landau1903], Part II, Introduction, fact 2, p. 666).
+establish unconditional non-vanishing on the line `Re(s) = 1` (`s ≠ 1`; [Landau1903], Part II,
+Introduction, fact 2, p. 666 / PDF p. 23), together with the genuine simple pole at `s = 1`
+([Landau1903], Part II, Introduction, fact 1, p. 666 / PDF p. 23, which states continuation
+holomorphic away from a simple pole at `s = 1` in `Re(s) > 1 - 1/[K:ℚ]`). Beyond Landau's facts 1
+and 2, Hecke ([Hecke1917Zeta], via `zetaContinuation`) supplies the whole-plane meromorphic
+continuation to `ℂ`, and Mathlib (`NumberField.dedekindZeta_residue`) supplies the exact residue
+identification `g 1 = (NumberField.dedekindZeta_residue K : ℂ) ≠ 0` as additional conclusions.
 
 ## Main results
 
@@ -41,7 +45,13 @@ simple pole (nonzero residue `NumberField.dedekindZeta_residue K`) at `s = 1`
 ## References
 
 * E. Landau, *Neuer Beweis des Primzahlsatzes und Beweis des Primidealsatzes*, Math. Ann. 56
-  (1903), 645–670 (`[Landau1903]`, Part II, Introduction, fact 2, p. 666 / PDF p. 23).
+  (1903), 645-670 ([Landau1903], Part II, Introduction, fact 1 for continuation holomorphic away
+  from a simple pole at `s = 1` in `Re(s) > 1 - 1/[K:ℚ]` and fact 2 for non-vanishing on
+  `Re(s) = 1`, `s ≠ 1`, p. 666 / PDF p. 23).
+* E. Hecke, *Über die Zetafunktion beliebiger algebraischer Zahlkörper*, Nachr. Ges. Wiss.
+  Göttingen, Math.-Phys. Kl. (1917), 77-89 ([Hecke1917Zeta], p. 77 and §§3-4, pp. 84-88;
+  supplies the whole-plane meromorphic continuation `zetaContinuation` as an additional
+  conclusion beyond Landau's fact 1).
 -/
 
 public section
@@ -68,7 +78,9 @@ theorem dedekindZeta_continuation_ne_zero_of_re_eq_one
     (hf_diff.differentiableAt (isOpen_compl_singleton.mem_nhds h2s_ne)).continuousAt
 
 /-- **Unconditional non-vanishing of the Dedekind zeta function on `Re(s) = 1`**
-([Landau1903], Part II, Introduction, fact 2, p. 666): there exists a meromorphic continuation
+([Landau1903], Part II, Introduction, fact 2, p. 666 / PDF p. 23, for non-vanishing on
+`Re(s) = 1`, `s ≠ 1`, and fact 1, p. 666 / PDF p. 23, for continuation holomorphic away from a
+simple pole at `s = 1` in `Re(s) > 1 - 1/[K:ℚ]`): there exists a meromorphic continuation
 `f : ℂ → ℂ` of `NumberField.dedekindZeta K`, holomorphic on `{1}ᶜ` and meromorphic at `s = 1`,
 such that:
 1. `(s - 1) * f s` agrees away from `1` with an entire function `g` satisfying
@@ -76,7 +88,12 @@ such that:
 2. `f s = dedekindZeta K s` for all `1 < s.re`;
 3. `f s ≠ 0` for all `s` with `s.re = 1` and `s ≠ 1`;
 4. `f` is nonzero on a punctured neighborhood of `1` and has a genuine pole (`¬ ContinuousAt f 1`)
-   at `s = 1`. -/
+   at `s = 1`.
+
+As additional conclusions beyond Landau's facts 1 and 2, Hecke ([Hecke1917Zeta], via
+`zetaContinuation`) supplies the whole-plane meromorphic continuation to `ℂ` and Mathlib
+(`NumberField.dedekindZeta_residue`) supplies the exact residue identification
+`g 1 = (dedekindZeta_residue K : ℂ)`. -/
 theorem exists_zetaContinuation_ne_zero_of_re_eq_one
     (K : Type*) [Field K] [NumberField K] :
     ∃ f : ℂ → ℂ,

@@ -20,9 +20,10 @@ register_result "dedekind-zeta-nonvanishing" where
   topic := "number theory"
   sources := [
     { paper := Landau1903,
-      theorem := "Part II, Introduction, fact 2 (ζ_K(s) ≠ 0 on Re(s) = 1, s ≠ 1, \
-        with simple pole at s = 1)",
-      locator := "Math. Ann. 56 (1903), Part II, Introduction, fact 2, p. 666 (PDF p. 23)" }
+      theorem := "Part II, Introduction, fact 2 (ζ_K(s) ≠ 0 on Re(s) = 1, s ≠ 1) and fact 1 \
+        (continuation holomorphic away from a simple pole at s = 1 in Re(s) > 1 - 1/[K:ℚ])",
+      locator := "Math. Ann. 56 (1903), Part II, Introduction, facts 1 and 2, p. 666 \
+        (PDF p. 23)" }
   ]
   theorems := [
     exists_zetaContinuation_ne_zero_of_re_eq_one,
@@ -30,7 +31,7 @@ register_result "dedekind-zeta-nonvanishing" where
   ]
   review := .recorded
   reviewNote := "Awaits independent non-author 6-point primary-source check against Landau1903 \
-    Part II, Introduction, fact 2, p. 666 (GDZ scan PPN235181684_0056/LOG_0045, SHA-256 \
+    Part II, Introduction, facts 1 and 2, p. 666 (GDZ scan PPN235181684_0056/LOG_0045, SHA-256 \
     d893fa8837a60f9409293cc28372d6e255417ed82e23c5541fd736c2cd7b618d). Composes the already \
     reviewed prerequisites zetaContinuation (#18907) and \
     dedekindZeta_extension_ne_zero_of_re_eq_one (#19115)."
@@ -40,5 +41,13 @@ register_result "dedekind-zeta-nonvanishing" where
     meromorphic at 1 with entire g agreeing with (s - 1) * f s away from 1 and nonzero residue \
     g 1 = (NumberField.dedekindZeta_residue K : ℂ) ≠ 0 (hence nonzero on a punctured \
     neighborhood of 1 and genuinely discontinuous at 1), and satisfies f s ≠ 0 for every s with \
-    s.re = 1 and s ≠ 1. dedekindZeta_continuation_ne_zero_of_re_eq_one proves the same line \
-    non-vanishing for any extension holomorphic on {1}ᶜ."
+    s.re = 1 and s ≠ 1. Non-vanishing on Re(s) = 1 (s ≠ 1) matches Landau1903 Part II, \
+    Introduction, fact 2 (p. 666 / PDF p. 23), and the simple pole at s = 1 matches Landau1903 \
+    Part II, Introduction, fact 1 (p. 666 / PDF p. 23, which states continuation holomorphic \
+    away from a simple pole at s = 1 in Re(s) > 1 - 1/[K:ℚ]). As additional conclusions beyond \
+    Landau1903 facts 1 and 2, Hecke1917Zeta (via zetaContinuation) supplies the whole-plane \
+    meromorphic continuation to ℂ, and Mathlib's class number formula \
+    (NumberField.dedekindZeta_residue) supplies the exact residue identification \
+    g 1 = (NumberField.dedekindZeta_residue K : ℂ). \
+    dedekindZeta_continuation_ne_zero_of_re_eq_one proves the same Re(s) = 1 non-vanishing for \
+    any extension holomorphic on {1}ᶜ."
