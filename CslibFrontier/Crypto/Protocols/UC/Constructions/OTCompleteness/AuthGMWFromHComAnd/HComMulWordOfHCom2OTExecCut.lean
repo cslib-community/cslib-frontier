@@ -238,10 +238,14 @@ private theorem execCap_fHComMulWord_compSim_of_cost (cap : ℕ → ℕ)
       (hasPolyRequestCost_absorbAdversary hcomMulPartyPort hComMulOfHCom2OTRealNetPort control
         hA.2.requestCostBounded C Z hcost))
 
-/-- Concrete `Computational.Witness` for `hComMulWordProtocolOfHCom2OT cap` realizing
+/-- Intermediate step of `#1212` (two-party, static-corruption, pull-based word-port UC over
+ideal `(fHCom2Word, fot Bool)` with inline authenticated channels, restricting adversaries to
+`SteadyAdversaryAdmissible` `#5293` and environments to `HasPolyRequestCost` `#10521`; neither
+`Computational.BoundedEmulation`, `Computational.Realizes`, nor ITM UC [Canetti2020]):
+concrete `Computational.Witness` for `hComMulWordProtocolOfHCom2OT cap` realizing
 `(fHComMulWord cap).toProtocol` from `hComMulOfHCom2OTExecCutSource control` into
 `hComMulExecCutTarget cap control` for every `hComMulOfHCom2OTExecCutSource`-eligible adversary
-(#10521). -/
+`A`. -/
 theorem hComMulWordOfHCom2OT_execCut_admissible_witness {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hcapPoly : PolynomiallyBounded cap)
     {Q R : Type} (control : WordPort Q R)
@@ -258,7 +262,11 @@ theorem hComMulWordOfHCom2OT_execCut_admissible_witness {cap : ℕ → ℕ}
   close C Z hTests :=
     close_hComMulWordOfHCom2OT_of_cost hcap hcapPoly control hA C Z hTests.1 hTests.2
 
-/-- Dummy-adversary specialization of `hComMulWordOfHCom2OT_execCut_admissible_witness` (#10521). -/
+/-- Intermediate step of `#1212` (same model boundary over ideal `(fHCom2Word, fot Bool)` with
+`HasPolyRequestCost` `#10521` and `SteadyAdversaryAdmissible` `#5293`; not ITM UC
+[Canetti2020]): dummy-adversary specialization of
+`hComMulWordOfHCom2OT_execCut_admissible_witness`, certifying `hComMulWordSimOfHCom2OT cap`
+into `hComMulExecCutTarget`. -/
 theorem hComMulWordOfHCom2OT_execCut_dummy_witness {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hcapPoly : PolynomiallyBounded cap) :
     Computational.Witness hcomMulPartyPort hComMulOfHCom2OTRealNetPort
@@ -276,10 +284,13 @@ theorem hComMulWordOfHCom2OT_execCut_dummy_witness {cap : ℕ → ℕ}
       hComMulOfHCom2OTSource_eligible_dummy C Z hTests.1 hTests.2).trans
       (Computational.Close.of_eval_eq fun κ z => by rw [exec_compSim, absorbAdversary_dummy])
 
-/-- Asymptotic `Computational.EmulatesOn` for `hComMulWordProtocolOfHCom2OT cap` realizing
-`(fHComMulWord cap).toProtocol` from `hComMulOfHCom2OTExecCutSource control` into
-`hComMulExecCutTarget cap control` across all static corruption sets `C : Finset (Fin 2)`
-(#10521). -/
+/-- Intermediate step of `#1212` (two-party, static-corruption, pull-based word-port UC over
+ideal `(fHCom2Word, fot Bool)`, restricted to `SteadyAdversaryAdmissible` `#5293` adversaries and
+`HasPolyRequestCost` `#10521` environments; neither `Computational.BoundedEmulation`,
+`Computational.Realizes`, nor ITM UC [Canetti2020]): uniform strict-PPT emulation of
+`(fHComMulWord cap).toProtocol` by `hComMulWordProtocolOfHCom2OT cap` from
+`hComMulOfHCom2OTExecCutSource control` into `hComMulExecCutTarget cap control` across all static
+corruption sets `C : Finset (Fin 2)`. -/
 theorem hComMulWordOfHCom2OT_emulatesOn_execCut_admissible {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) (hcapPoly : PolynomiallyBounded cap)
     {Q R : Type} (control : WordPort Q R) :

@@ -8,20 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulWordOfHCom2OT
+public import CslibFrontier.Crypto.Protocols.UC.RuntimeRunFits
 import CslibFrontier.Crypto.Protocols.UC.Norm
 import CslibFrontier.Crypto.Protocols.UC.PPT.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
-import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
-# Runtime and State-Invariant Bridge for `HComMulWordOfHCom2OTExecCut`
+# State-Invariant and Reply-Cap Bridge for `HComMulWordOfHCom2OTExecCut`
 
 Provides the `cap`-independent trace/state-invariant reply-length bounds for `fHComMulWord`
-and the runtime-fitting query-extraction bridge for `hComMulWordProtocolOfHCom2OT` used by
+and the polynomial reply-cap `RunFits` bridge for `hComMulWordProtocolOfHCom2OT` used by
 `HComMulWordOfHCom2OTExecCut` (#1212, #10521).
 
 ## Scope and model boundary
@@ -30,20 +29,10 @@ and the runtime-fitting query-extraction bridge for `hComMulWordProtocolOfHCom2O
   `(fHCom2Word, fot Bool)` with no computational hardness assumption and no claimed equivalence to
   interactive Turing machine UC [Canetti2020].
 
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.MulStateInv`: state invariant bounding stored `MulSpec` request
-  lengths and active committed-AND pair lengths in `HComMulState`.
-* `Cslib.Crypto.Protocols.UC.RunFits`: inductive predicate asserting that every oracle reply on a
-  reachable execution branch fits inside length bound `L`.
-
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.repliesFitOn_of_fHComMulWord_empty`: `cap`-independent
   `RepliesFitOn` certificate for `fHComMulWord` along any cost-bounded `(S, Z)` composition.
-* `Cslib.Crypto.Protocols.UC.exec_eq_queryBounded_of_withinEnv`: reduces an execution under a
-  `RunFits` machine to a query-bounded environment program extracted from
-  `Computational.WithinEnvControlTime`.
 * `Cslib.Crypto.Protocols.UC.exists_polyReplyCap_hComMulWordOfHCom2OT`: produces a polynomial reply
   cap certifying `RunFits` for both the `(fHCom2Word, fot Bool)` real execution and the lifted
   `hComMulWordProtocolOfHCom2` hybrid execution.
@@ -52,8 +41,6 @@ and the runtime-fitting query-extraction bridge for `hComMulWordProtocolOfHCom2O
 
 * [R. Canetti, *Universally Composable Security*][Canetti2020], Sections 4–5.
 -/
-
-@[expose] public section
 
 namespace Cslib.Crypto.Protocols.UC
 
@@ -68,17 +55,16 @@ private abbrev HComMulProtoSpec : HComMulProtoQ → Type :=
   protocolSpec 2 HComMulInput HComMulOutput (RoutedNetQ 2 HComMulInput HComMulBackdoor)
     (RoutedNetR HComMulOutput HComMulBackR)
 
+open scoped Classical in
 private noncomputable def replayTraceEnv (C : Finset (Fin 2)) :
     List (Σ q : HComMulProtoQ, HComMulProtoSpec q) → ProbOracleComp HComMulProtoSpec Bool
   | [] => pure true
-  | ⟨.inl (i, x), r⟩ :: rest => by
-    classical
-    exact if i ∈ C then (if r = none then replayTraceEnv C rest else pure false)
-      else ProbOracleComp.query (.inl (i, x)) >>= fun r' =>
-        if r' = r then replayTraceEnv C rest else pure false
-  | ⟨.inr nq, r⟩ :: rest => by
-    classical
-    exact ProbOracleComp.query (.inr nq) >>= fun r' =>
+  | ⟨.inl (i, x), r⟩ :: rest =>
+    if i ∈ C then (if r = none then replayTraceEnv C rest else pure false)
+    else ProbOracleComp.query (.inl (i, x)) >>= fun r' =>
+      if r' = r then replayTraceEnv C rest else pure false
+  | ⟨.inr nq, r⟩ :: rest =>
+    ProbOracleComp.query (.inr nq) >>= fun r' =>
       if r' = r then replayTraceEnv C rest else pure false
 
 private def traceCost (tr : List (Σ q : HComMulProtoQ, HComMulProtoSpec q)) : ℕ :=
@@ -313,9 +299,7 @@ private theorem reachesTrace_fHComMul_of_fHComMulWord (cap : ℕ → ℕ)
   rw [eval_exec_fHComMulWord_eq] at h1
   exact reaches_of_exec_replayTraceEnv (fHComMul cap).toProtocol C κ h1
 
-/-- State invariant for `fHComMul`: every stored multiplication specification `sp` and every
-pending/verified committed-AND pair `(idA, idB)` has encoding length bounded by `M`. -/
-def MulStateInv (M : ℕ) (s : HComMulState) : Prop :=
+private def MulStateInv (M : ℕ) (s : HComMulState) : Prop :=
   (∀ mId (i : Fin 2) sp, (s.mulSlots mId).req i = some sp → (encMulSpec sp).length ≤ M) ∧
   (∀ (j : Fin 2) idD idA idB,
     (s.hcomAnd.andSlots j idD = .pending idA idB ∨
@@ -378,10 +362,6 @@ private theorem mulStateInv_setAnd {M : ℕ} {s : HComMulState} (hinv : MulState
         s.hcomAnd.andSlots j from by update_simp] at h
     exact hinv.2 j idD' idA idB h
 
-private theorem mulStateInv_setBankBit {M : ℕ} {s : HComMulState} (hinv : MulStateInv M s)
-    (party : Fin 2) (id : ℕ) (b : Bool) : MulStateInv M (s.setBankBit party id b) :=
-  ⟨hinv.1, hinv.2⟩
-
 private theorem eq_ack_inv_of_pure {M : ℕ} {s : HComMulState} (hinv : MulStateInv M s)
     {r : HComMulBackR} {s' : HComMulState}
     (hr : (r, s') ∈ (ProbComp.eval (pure (.ack, s))).support) :
@@ -389,14 +369,6 @@ private theorem eq_ack_inv_of_pure {M : ℕ} {s : HComMulState} (hinv : MulState
   rw [ProbComp.eval_pure, _root_.PMF.mem_support_pure_iff] at hr
   obtain ⟨rfl, rfl⟩ := hr
   exact ⟨rfl, hinv⟩
-
-private theorem ack_reply_inv_of_pure {M bound : ℕ} {s : HComMulState}
-    (hinv : MulStateInv M s) {r : HComMulBackR} {s' : HComMulState}
-    (hr : (r, s') ∈ (ProbComp.eval (pure (.ack, s))).support)
-    (hb : (hcomMulBackPort.reply .ack).length ≤ bound) :
-    (hcomMulBackPort.reply r).length ≤ bound ∧ MulStateInv M s' := by
-  obtain ⟨rfl, hs'⟩ := eq_ack_inv_of_pure hinv hr
-  exact ⟨hb, hs'⟩
 
 private theorem length_hcomMulPartyReply_le (o : Option HComMulOutput) :
     (hcomMulPartyPort.reply o).length ≤
@@ -578,10 +550,82 @@ private theorem hcom2Backdoor_payload_le {b : HCom2Backdoor} {n : ℕ}
         encHCom2Backdoor_apply, encHCom2BackdoorFields, hcmd,
         encHComBackdoor_apply, encHComBackdoor_toSum, encHComBackdoorPayload]
 
-/-- State invariant and backdoor reply-length bound for the `HComAndState` subcomponent of
-`HComMulState.stepBackdoor`. -/
-theorem MulStateInv.stepBackdoor_hcomAnd {M : ℕ} {s : HComMulState} (hinv : MulStateInv M s)
-    (bq : HComAndBackdoor) :
+private theorem mulStateInv_stepBackdoor_hcom {M : ℕ} {s : HComMulState} (b : HCom2Backdoor) :
+    (hcomMulBackPort.reply (.hcomAnd (s.hcomAnd.stepBackdoor (.hcom b)).1)).length ≤
+      64 * (M + (hcomMulBackPort.query (.hcomAnd (.hcom b))).length) + 256 := by
+  dsimp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor]
+  cases hcmd : b.cmd with
+  | queryCommit id =>
+    have hq := hcom2Backdoor_payload_le (.inl ⟨id, hcmd, rfl⟩)
+    dsimp only [HComState.stepBackdoor]
+    split_ifs <;> simp only [Option.map_some, Option.map_none, HComOutput.toAnd] <;>
+      exact (length_hcomMulBackReply_le _).trans (by dsimp only; omega)
+  | queryOpen ids =>
+    have hq := hcom2Backdoor_payload_le (.inr ⟨ids, hcmd, rfl⟩)
+    dsimp only [HComState.stepBackdoor]
+    cases (s.hcomAnd.hcom.bank b.sender).opened ids <;> split_ifs <;>
+      simp only [Option.map_some, Option.map_none, HComOutput.toAnd] <;>
+      exact (length_hcomMulBackReply_le _).trans (by dsimp only; omega)
+  | deliverCommit _ | deliverOpen _ | abort =>
+    dsimp only [HComState.stepBackdoor]
+    try split_ifs
+    all_goals simp only [Option.map_none]
+    all_goals exact (length_hcomMulBackReply_le _).trans (by dsimp only; omega)
+
+private theorem mulStateInv_stepBackdoor_queryAnd {M : ℕ} {s : HComMulState}
+    (hinv : MulStateInv M s) (sender : Fin 2) (idD : ℕ) :
+    (hcomMulBackPort.reply
+        (.hcomAnd (s.hcomAnd.stepBackdoor (.queryAnd sender idD)).1)).length ≤
+        64 * (M + (hcomMulBackPort.query (.hcomAnd (.queryAnd sender idD))).length) + 256 ∧
+      MulStateInv (M + (hcomMulBackPort.query (.hcomAnd (.queryAnd sender idD))).length + 1)
+        { s with hcomAnd := (s.hcomAnd.stepBackdoor (.queryAnd sender idD)).2 } := by
+  have hweak := mulStateInv_mono (Nat.le_succ_of_le
+    (Nat.le_add_right M (hcomMulBackPort.query (.hcomAnd (.queryAnd sender idD))).length)) hinv
+  have hq : (encNat idD).length ≤
+      (hcomMulBackPort.query (.hcomAnd (.queryAnd sender idD))).length := by
+    change (encNat idD).length ≤ (encHComMulBackdoor _).length
+    enc_len [encHComMulBackdoor_apply, encHComMulBackdoor_toSum, encHComMulBackdoorPayload,
+      encHComAndBackdoor_apply, encHComAndBackdoor_toSum, encHComAndBackdoorPayload]
+  dsimp only [HComAndState.stepBackdoor]
+  cases hs : s.hcomAnd.andSlots sender idD with
+  | idle =>
+    exact ⟨by split_ifs <;> exact (length_hcomMulBackReply_le _).trans (by dsimp only; omega),
+      hweak⟩
+  | aborted => exact ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega), hweak⟩
+  | pending idA idB | verified idA idB =>
+    have hid := hinv.2 sender idD idA idB (by simp [hs])
+    exact ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega), hweak⟩
+
+private theorem mulStateInv_stepBackdoor_deliverAnd {M : ℕ} {s : HComMulState}
+    (hinv : MulStateInv M s) (sender : Fin 2) (idD : ℕ) :
+    (hcomMulBackPort.reply
+        (.hcomAnd (s.hcomAnd.stepBackdoor (.deliverAnd sender idD)).1)).length ≤ 256 ∧
+      MulStateInv M { s with hcomAnd := (s.hcomAnd.stepBackdoor (.deliverAnd sender idD)).2 } := by
+  have hNone : (hcomMulBackPort.reply (.hcomAnd none)).length ≤ 256 := by decide
+  dsimp only [HComAndState.stepBackdoor]
+  split_ifs
+  · cases hs : s.hcomAnd.andSlots sender idD with
+    | pending _ _ =>
+      refine ⟨hNone, mulStateInv_setAnd hinv fun a b h => ?_⟩
+      rcases h with h | h <;> cases h
+      exact hinv.2 sender idD _ _ (.inl hs)
+    | _ => exact ⟨hNone, hinv⟩
+  · exact ⟨hNone, hinv⟩
+
+private theorem mulStateInv_stepBackdoor_abortAnd {M : ℕ} {s : HComMulState}
+    (hinv : MulStateInv M s) (sender : Fin 2) (idD : ℕ) :
+    (hcomMulBackPort.reply
+        (.hcomAnd (s.hcomAnd.stepBackdoor (.abortAnd sender idD)).1)).length ≤ 256 ∧
+      MulStateInv M { s with hcomAnd := (s.hcomAnd.stepBackdoor (.abortAnd sender idD)).2 } := by
+  have hNone : (hcomMulBackPort.reply (.hcomAnd none)).length ≤ 256 := by decide
+  dsimp only [HComAndState.stepBackdoor]
+  cases s.hcomAnd.andSlots sender idD with
+  | verified _ _ => exact ⟨hNone, hinv⟩
+  | _ => exact ⟨hNone,
+      mulStateInv_setAnd hinv fun _ _ h => by rcases h with h | h <;> cases h⟩
+
+private theorem mulStateInv_stepBackdoor_hcomAnd {M : ℕ} {s : HComMulState}
+    (hinv : MulStateInv M s) (bq : HComAndBackdoor) :
     (hcomMulBackPort.reply (.hcomAnd (s.hcomAnd.stepBackdoor bq).1)).length ≤
         64 * (M + (hcomMulBackPort.query (.hcomAnd bq)).length) + 256 ∧
       MulStateInv (M + (hcomMulBackPort.query (.hcomAnd bq)).length + 1)
@@ -589,209 +633,70 @@ theorem MulStateInv.stepBackdoor_hcomAnd {M : ℕ} {s : HComMulState} (hinv : Mu
   have hweak := mulStateInv_mono (Nat.le_succ_of_le
     (Nat.le_add_right M (hcomMulBackPort.query (.hcomAnd bq)).length)) hinv
   cases bq with
-  | hcom b =>
-    refine ⟨?_, hweak⟩
-    dsimp only [HComAndState.stepBackdoor, HCom2State.stepBackdoor]
-    cases hcmd : b.cmd with
-    | queryCommit id =>
-      have hq := hcom2Backdoor_payload_le (.inl ⟨id, hcmd, rfl⟩)
-      dsimp only [HComState.stepBackdoor]
-      split_ifs <;> simp only [Option.map_some, Option.map_none, HComOutput.toAnd] <;>
-        exact (length_hcomMulBackReply_le _).trans (by dsimp only; omega)
-    | queryOpen ids =>
-      have hq := hcom2Backdoor_payload_le (.inr ⟨ids, hcmd, rfl⟩)
-      dsimp only [HComState.stepBackdoor]
-      cases (s.hcomAnd.hcom.bank b.sender).opened ids <;> split_ifs
-      all_goals simp only [Option.map_some, Option.map_none, HComOutput.toAnd]
-      all_goals exact (length_hcomMulBackReply_le _).trans (by dsimp only; omega)
-    | deliverCommit _ | deliverOpen _ | abort =>
-      dsimp only [HComState.stepBackdoor]
-      try split_ifs
-      all_goals simp only [Option.map_none]
-      all_goals exact (length_hcomMulBackReply_le _).trans (by dsimp only; omega)
-  | queryAnd sender idD =>
-    have hq : (encNat idD).length ≤
-        (hcomMulBackPort.query (.hcomAnd (.queryAnd sender idD))).length := by
-      change (encNat idD).length ≤ (encHComMulBackdoor _).length
-      enc_len [encHComMulBackdoor_apply, encHComMulBackdoor_toSum, encHComMulBackdoorPayload,
-        encHComAndBackdoor_apply, encHComAndBackdoor_toSum, encHComAndBackdoorPayload]
-    dsimp only [HComAndState.stepBackdoor]
-    cases hs : s.hcomAnd.andSlots sender idD with
-    | idle =>
-      refine ⟨?_, hweak⟩
-      split_ifs <;> exact (length_hcomMulBackReply_le _).trans (by dsimp only; omega)
-    | aborted => exact ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega), hweak⟩
-    | pending idA idB | verified idA idB =>
-      have hid := hinv.2 sender idD idA idB (by simp [hs])
-      exact ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega), hweak⟩
+  | hcom b => exact ⟨mulStateInv_stepBackdoor_hcom b, hweak⟩
+  | queryAnd sender idD => exact mulStateInv_stepBackdoor_queryAnd hinv sender idD
   | deliverAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor]
-    split_ifs
-    · cases hs : s.hcomAnd.andSlots sender idD with
-      | pending pA pB =>
-        refine ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega),
-          mulStateInv_setAnd hweak fun a b h => ?_⟩
-        rcases h with h | h <;> cases h
-        exact hweak.2 sender idD pA pB (.inl hs)
-      | _ => exact ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega), hweak⟩
-    · exact ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega), hweak⟩
+    have hm := mulStateInv_stepBackdoor_deliverAnd hinv sender idD
+    exact ⟨hm.1.trans (by omega), mulStateInv_mono (by omega) hm.2⟩
   | abortAnd sender idD =>
-    dsimp only [HComAndState.stepBackdoor]
-    cases hs : s.hcomAnd.andSlots sender idD with
-    | verified _ _ => exact ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega), hweak⟩
-    | _ =>
-      exact ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega),
-        mulStateInv_setAnd hweak fun _ _ h => by rcases h with h | h <;> cases h⟩
+    have hm := mulStateInv_stepBackdoor_abortAnd hinv sender idD
+    exact ⟨hm.1.trans (by omega), mulStateInv_mono (by omega) hm.2⟩
 
-/-- `MulStateInv` preservation and reply-length bound on
-`HComMulState.stepBackdoor (.queryMul mId)`. -/
-theorem MulStateInv.stepBackdoor_queryMul {M : ℕ} {s : HComMulState} (hinv : MulStateInv M s)
-    (mId : ℕ) {r : HComMulBackR} {s' : HComMulState}
+private theorem mulStateInv_stepBackdoor_queryMul {M : ℕ} {s : HComMulState}
+    (hinv : MulStateInv M s) (mId : ℕ) {r : HComMulBackR} {s' : HComMulState}
     (hr : (r, s') ∈ (ProbComp.eval (s.stepBackdoor (.queryMul mId))).support) :
     (hcomMulBackPort.reply r).length ≤
         64 * (M + (hcomMulBackPort.query (.queryMul mId)).length + 1) + 256 ∧
-      MulStateInv (M + (hcomMulBackPort.query (.queryMul mId)).length + 1) s' := by
-  have hweak := mulStateInv_mono
-    (Nat.le_succ_of_le (Nat.le_add_right M (hcomMulBackPort.query (.queryMul mId)).length)) hinv
+      MulStateInv M s' := by
+  have hopt (j : Fin 2) : (encSilentOption encMulSpec ((s.mulSlots mId).req j)).length ≤ M + 1 := by
+    cases hsp : (s.mulSlots mId).req j with
+    | none => exact Nat.zero_le _
+    | some sp =>
+      rw [encSilentOption_some]
+      exact Nat.add_le_add_right (hinv.1 mId j sp hsp) 1
   dsimp only [HComMulState.stepBackdoor] at hr
-  by_cases hm : mId < s.cap
-  · simp only [hm, ↓reduceIte, ProbComp.eval_pure, _root_.PMF.mem_support_pure_iff] at hr
+  by_cases hm : mId < s.cap <;>
+    simp only [hm, ↓reduceIte, ProbComp.eval_pure, _root_.PMF.mem_support_pure_iff] at hr <;>
     obtain ⟨rfl, rfl⟩ := hr
-    have hopt (j : Fin 2) :
-        (encSilentOption encMulSpec ((s.mulSlots mId).req j)).length ≤ M + 1 := by
-      cases hsp : (s.mulSlots mId).req j with
-      | none => exact Nat.zero_le _
-      | some sp =>
-        rw [encSilentOption_some]
-        exact Nat.add_le_add_right (hinv.1 mId j sp hsp) 1
-    have h0 := hopt 0
-    have h1 := hopt 1
-    exact ⟨(length_hcomMulBackReply_le _).trans (by dsimp only; omega), hweak⟩
-  · simp only [hm, ↓reduceIte, ProbComp.eval_pure, _root_.PMF.mem_support_pure_iff] at hr
-    obtain ⟨rfl, rfl⟩ := hr
-    have hNil : (hcomMulBackPort.reply (.mulStatus (fun _ => none) false
-        (fun _ => false) (fun _ => false))).length ≤ 256 := by decide
-    exact ⟨hNil.trans (by omega), hweak⟩
+  · exact ⟨(length_hcomMulBackReply_le _).trans
+      (by have := hopt 0; have := hopt 1; dsimp only; omega), hinv⟩
+  · exact ⟨(by decide : (hcomMulBackPort.reply (.mulStatus (fun _ => none) false
+        (fun _ => false) (fun _ => false))).length ≤ 256).trans (by omega), hinv⟩
 
-/-- `MulStateInv` preservation and `.ack` guarantee on
-`HComMulState.stepBackdoor (.computeMul mId cs)`. -/
-theorem MulStateInv.stepBackdoor_computeMul {M : ℕ} {s : HComMulState} (hinv : MulStateInv M s)
-    (mId : ℕ) (cs : Bool) {r : HComMulBackR} {s' : HComMulState}
-    (hr : (r, s') ∈ (ProbComp.eval (s.stepBackdoor (.computeMul mId cs))).support) :
+private theorem mulStateInv_stepBackdoor_ack {M : ℕ} {s : HComMulState} (hinv : MulStateInv M s)
+    (bq : HComMulBackdoor) (h1 : ∀ bq', bq ≠ .hcomAnd bq') (h2 : ∀ mId, bq ≠ .queryMul mId)
+    {r : HComMulBackR} {s' : HComMulState}
+    (hr : (r, s') ∈ (ProbComp.eval (s.stepBackdoor bq)).support) :
     r = .ack ∧ MulStateInv M s' := by
-  dsimp only [HComMulState.stepBackdoor] at hr
-  by_cases hm : mId < s.cap
-  · simp only [hm, ↓reduceIte] at hr
-    by_cases hcan : ((s.mulSlots mId).shares.isNone && s.canComputeMul (s.mulSlots mId)) = true
-    · simp only [hcan, ↓reduceIte] at hr
-      cases hr0 : (s.mulSlots mId).req 0 <;> cases hr1 : (s.mulSlots mId).req 1 <;>
-        simp only [hr0, hr1] at hr
-      all_goals try exact eq_ack_inv_of_pure hinv hr
-      rename_i sp0 sp1
-      by_cases hsp : sp0 = sp1
-      · subst hsp
-        simp only [↓reduceIte] at hr
-        cases hb0 : (s.hcomAnd.hcom.bank 0).bits sp0.idA <;>
-          cases hb1 : (s.hcomAnd.hcom.bank 1).bits sp0.idB <;> simp only [hb0, hb1] at hr
-        all_goals try exact eq_ack_inv_of_pure hinv hr
-        by_cases hcor : s.corrupt = ∅
-        · simp only [hcor, ↓reduceIte] at hr
-          supp_cases hr
-          exact ⟨rfl, mulStateInv_setMul_of_req_eq hinv rfl⟩
-        · simp only [hcor, ↓reduceIte] at hr
-          supp_cases hr
-          exact ⟨rfl, mulStateInv_setMul_of_req_eq hinv rfl⟩
-      · simp only [hsp, ↓reduceIte] at hr
-        exact eq_ack_inv_of_pure hinv hr
-    · simp only [hcan, Bool.false_eq_true, ↓reduceIte] at hr
-      exact eq_ack_inv_of_pure hinv hr
-  · simp only [hm, ↓reduceIte] at hr
-    exact eq_ack_inv_of_pure hinv hr
+  cases bq with
+  | hcomAnd bq' => exact absurd rfl (h1 bq')
+  | queryMul mId => exact absurd rfl (h2 mId)
+  | computeMul mId _ | commitMulOut mId _ | deliverMul mId _ | abortMul mId _ =>
+    dsimp only [HComMulState.stepBackdoor, HComMulState.abortMulSlot] at hr
+    repeat' split at hr
+    all_goals first
+      | exact eq_ack_inv_of_pure hinv hr
+      | supp_cases hr
+        exact ⟨rfl, mulStateInv_setMul_of_req_eq hinv rfl⟩
 
-/-- `MulStateInv` preservation and `.ack` guarantee on
-`HComMulState.stepBackdoor (.commitMulOut mId i)`. -/
-theorem MulStateInv.stepBackdoor_commitMulOut {M : ℕ} {s : HComMulState} (hinv : MulStateInv M s)
-    (mId : ℕ) (i : Fin 2) {r : HComMulBackR} {s' : HComMulState}
-    (hr : (r, s') ∈ (ProbComp.eval (s.stepBackdoor (.commitMulOut mId i))).support) :
-    r = .ack ∧ MulStateInv M s' := by
-  dsimp only [HComMulState.stepBackdoor] at hr
-  by_cases hm : mId < s.cap
-  · simp only [hm, ↓reduceIte] at hr
-    by_cases hab : (!(s.mulSlots mId).aborted i) = true
-    · simp only [hab, ↓reduceIte] at hr
-      cases hr0 : (s.mulSlots mId).req 0 <;> cases hsh : (s.mulSlots mId).shares <;>
-        simp only [hr0, hsh] at hr
-      all_goals try exact eq_ack_inv_of_pure hinv hr
-      rename_i sp uv
-      by_cases hbit : (s.hcomAnd.hcom.bank i).bits (if i = 0 then sp.idU else sp.idV) = none
-      · simp only [hbit, ↓reduceIte] at hr
-        supp_cases hr
-        refine ⟨rfl, mulStateInv_setBankBit ?_ _ _ _⟩
-        exact mulStateInv_setMul_of_req_eq hinv rfl
-      · simp only [hbit, ↓reduceIte] at hr
-        exact eq_ack_inv_of_pure hinv hr
-    · simp only [hab, Bool.false_eq_true, ↓reduceIte] at hr
-      exact eq_ack_inv_of_pure hinv hr
-  · simp only [hm, ↓reduceIte] at hr
-    exact eq_ack_inv_of_pure hinv hr
-
-/-- `MulStateInv` preservation and reply-length bound on every `HComMulState.stepBackdoor`
-activation. -/
-theorem MulStateInv.stepBackdoor {M : ℕ} {s : HComMulState} (hinv : MulStateInv M s)
+private theorem mulStateInv_stepBackdoor {M : ℕ} {s : HComMulState} (hinv : MulStateInv M s)
     (bq : HComMulBackdoor) {r : HComMulBackR} {s' : HComMulState}
     (hr : (r, s') ∈ (ProbComp.eval (s.stepBackdoor bq)).support) :
     (hcomMulBackPort.reply r).length ≤ 64 * (M + (hcomMulBackPort.query bq).length + 1) + 256 ∧
       MulStateInv (M + (hcomMulBackPort.query bq).length + 1) s' := by
   have hAck : (hcomMulBackPort.reply .ack).length ≤ 256 := by decide
-  have hweak := mulStateInv_mono
-    (Nat.le_succ_of_le (Nat.le_add_right M (hcomMulBackPort.query bq).length)) hinv
   cases bq with
   | hcomAnd bq' =>
     dsimp only [HComMulState.stepBackdoor] at hr
     supp_cases hr
-    have h1 := hinv.stepBackdoor_hcomAnd bq'
+    have h1 := mulStateInv_stepBackdoor_hcomAnd hinv bq'
     exact ⟨h1.1.trans (by omega), h1.2⟩
-  | queryMul mId => exact hinv.stepBackdoor_queryMul mId hr
-  | computeMul mId cs =>
-    obtain ⟨rfl, hs'⟩ := hinv.stepBackdoor_computeMul mId cs hr
-    exact ⟨hAck.trans (by omega), mulStateInv_mono (Nat.le_succ_of_le (Nat.le_add_right _ _)) hs'⟩
-  | commitMulOut mId i =>
-    obtain ⟨rfl, hs'⟩ := hinv.stepBackdoor_commitMulOut mId i hr
-    exact ⟨hAck.trans (by omega), mulStateInv_mono (Nat.le_succ_of_le (Nat.le_add_right _ _)) hs'⟩
-  | deliverMul mId i =>
-    dsimp only [HComMulState.stepBackdoor] at hr
-    by_cases hm : mId < s.cap
-    · simp only [hm, ↓reduceIte] at hr
-      by_cases hc : (!(s.mulSlots mId).aborted i && !(s.mulSlots mId).delivered i) = true
-      · simp only [hc, ↓reduceIte] at hr
-        cases hr0 : (s.mulSlots mId).req 0 <;> cases hsh : (s.mulSlots mId).shares <;>
-          simp only [hr0, hsh] at hr
-        all_goals try exact ack_reply_inv_of_pure hweak hr (hAck.trans (by omega))
-        rename_i sp uv
-        by_cases hok : (((0 : Fin 2) ∈ s.corrupt ∨ (s.mulSlots mId).outCommitted 0 = true) ∧
-            ((1 : Fin 2) ∈ s.corrupt ∨ (s.mulSlots mId).outCommitted 1 = true) ∧
-            (s.hcomAnd.hcom.bank 0).bits sp.idU = some uv.1 ∧
-            (s.hcomAnd.hcom.bank 1).bits sp.idV = some uv.2)
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true hok)] at hr
-          supp_cases hr
-          exact ⟨hAck.trans (by omega), mulStateInv_setMul_of_req_eq hweak rfl⟩
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false hok)] at hr
-          exact ack_reply_inv_of_pure hweak hr (hAck.trans (by omega))
-      · simp only [hc, Bool.false_eq_true, ↓reduceIte] at hr
-        exact ack_reply_inv_of_pure hweak hr (hAck.trans (by omega))
-    · simp only [hm, ↓reduceIte] at hr
-      exact ack_reply_inv_of_pure hweak hr (hAck.trans (by omega))
-  | abortMul mId i =>
-    dsimp only [HComMulState.stepBackdoor] at hr
-    by_cases hm : mId < s.cap
-    · simp only [hm, ↓reduceIte] at hr
-      supp_cases hr
-      dsimp only [HComMulState.abortMulSlot]
-      split_ifs
-      · exact ⟨hAck.trans (by omega), mulStateInv_setMul_of_req_eq hweak rfl⟩
-      · exact ⟨hAck.trans (by omega), hweak⟩
-    · simp only [hm, ↓reduceIte] at hr
-      exact ack_reply_inv_of_pure hweak hr (hAck.trans (by omega))
+  | queryMul mId =>
+    have hq := mulStateInv_stepBackdoor_queryMul hinv mId hr
+    exact ⟨hq.1, mulStateInv_mono (by omega) hq.2⟩
+  | computeMul _ _ | commitMulOut _ _ | deliverMul _ _ | abortMul _ _ =>
+    obtain ⟨rfl, hs'⟩ := mulStateInv_stepBackdoor_ack hinv _ (by rintro _ ⟨⟩) (by rintro _ ⟨⟩) hr
+    exact ⟨hAck.trans (by omega), mulStateInv_mono (by omega) hs'⟩
 
 private theorem wordProtocol_net_bounds :
     (∀ (i : Fin 2) (x : HComMulInput) (rO : Option HComMulOutput),
@@ -884,21 +789,20 @@ private theorem mulStateInv_step_ideal {cap : ℕ → ℕ} {κ : ℕ} {C : Finse
       have hq' : (r0, s'H) ∈ (Machine.closeEval
           (ProbOracleComp.sample (pure (sH.stepInput i x)))).support := hq
       rw [Machine.closeEval_sample, ProbComp.eval_pure, _root_.PMF.mem_support_pure_iff] at hq'
+      obtain ⟨hr_eq, hs_eq⟩ := Prod.mk.inj hq'
       have hq_le : (hcomMulPartyPort.query (i, x)).length ≤
           ((WordInterface.protocol hcomMulPartyPort hcomMulIdealNetPort).request
             (.inl (i, x))).length := le_rfl
-      obtain ⟨hr_eq, hs_eq⟩ := Prod.mk.inj hq'
-      exact ⟨by
-          change (hcomMulPartyPort.reply r0).length ≤ _
-          rw [hr_eq]
-          exact (stepInput_reply_le i x sH).trans (by omega),
-        by
-          change MulStateInv _ s'H
-          rw [hs_eq]
-          exact mulStateInv_stepInput_state hinvH i x⟩
+      refine ⟨?_, ?_⟩
+      · change (hcomMulPartyPort.reply r0).length ≤ _
+        rw [hr_eq]
+        exact (stepInput_reply_le i x sH).trans (by omega)
+      · change MulStateInv _ s'H
+        rw [hs_eq]
+        exact mulStateInv_mono (by omega) (mulStateInv_stepInput_state hinvH i x)
   · by_cases hi : i ∈ C
     · obtain ⟨hr_eq, hs_eq⟩ := fHComMul_handle_inr_inl_of_mem hi x hq
-      have ⟨hqlen, hrlen⟩ := wordProtocol_net_bounds.1 i x (sH.stepInput i x).1
+      have ⟨_, hrlen⟩ := wordProtocol_net_bounds.1 i x (sH.stepInput i x).1
       have hrep := stepInput_reply_le i x sH
       refine ⟨?_, ?_⟩
       · change (iE.reply (.inr (.inl (i, x))) _).length ≤ _
@@ -914,8 +818,8 @@ private theorem mulStateInv_step_ideal {cap : ℕ → ℕ} {κ : ℕ} {C : Finse
         decide
       exact ⟨hNone.trans (by omega), hweak⟩
   · obtain ⟨r', hr_eq, hr'⟩ := fHComMul_handle_inr_inr bq hq
-    have h1 := hinvH.stepBackdoor bq hr'
-    have ⟨hqlen, hrlen⟩ := wordProtocol_net_bounds.2 bq r'
+    have h1 := mulStateInv_stepBackdoor hinvH bq hr'
+    have ⟨_, hrlen⟩ := wordProtocol_net_bounds.2 bq r'
     refine ⟨?_, ?_⟩
     · change (iE.reply (.inr (.inr bq)) _).length ≤ _
       rw [hr_eq]
@@ -1021,7 +925,7 @@ private theorem repliesFitOn_of_fHComMulWord_trace {cap : ℕ → ℕ} {κ b B :
 
 /-- Every cost-bounded program against `corruptRouter C ((fHComMulWord cap).toProtocol κ C)`
 produces replies bounded linearly by `64 * B + 258`, independently of `cap : ℕ → ℕ`. -/
-theorem repliesFitOn_of_fHComMulWord_empty {cap : ℕ → ℕ} {κ b B : ℕ} {C : Finset (Fin 2)}
+public theorem repliesFitOn_of_fHComMulWord_empty {cap : ℕ → ℕ} {κ b B : ℕ} {C : Finset (Fin 2)}
     {State : Type} {oracle : WordInterface.empty.Channel × List Bool → StateT State PMF (List Bool)}
     {α : Type}
     (prog : ProbOracleComp
@@ -1037,284 +941,7 @@ theorem repliesFitOn_of_fHComMulWord_empty {cap : ℕ → ℕ} {κ b B : ℕ} {C
       oracle prog s₀ sO :=
   repliesFitOn_of_fHComMulWord_trace prog hs₀ [] (.refl s₀) (by simp [traceCost]) hprog sO
 
-/-! ### 2. Runtime query-extraction bridge for `hComMulWordProtocolOfHCom2OT` -/
-
-/-- Branch-wise reply-length fit predicate on a `ProbOracleComp` executed against stateful oracle
-`oracle` starting from state `s`. -/
-inductive RunFits {ιE α σ : Type} {E : ιE → Type}
-    (iE : WordInterface E) (oracle : (q : ιE) → StateT σ PMF (E q)) (L : ℕ) :
-    ProbOracleComp E α → σ → Prop where
-  | pure (a : α) (s : σ) : RunFits iE oracle L (.pure a) s
-  | coin {k : ℕ} {cont : Fin (k + 1) → ProbOracleComp E α} {s : σ}
-      (next : ∀ a, RunFits iE oracle L (cont a) s) :
-      RunFits iE oracle L (PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ιE) cont) s
-  | query {q : ιE} {cont : E q → ProbOracleComp E α} {s : σ}
-      (fits : ∀ x ∈ (oracle q s).support, (iE.reply q x.1).length ≤ L)
-      (next : ∀ x ∈ (oracle q s).support, RunFits iE oracle L (cont x.1) x.2) :
-      RunFits iE oracle L (PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) cont) s
-
-/-- Under `RunFits iE oracle L prog s`, lowering `prog` via `lowerWith iE L` against
-`iE.encodeOracle oracle` preserves the exact joint distribution of `runWith oracle prog s`. -/
-theorem RunFits.runWith_lowerWith {ιE α σ : Type} {E : ιE → Type}
-    {iE : WordInterface E} {oracle : (q : ιE) → StateT σ PMF (E q)} {L : ℕ}
-    {prog : ProbOracleComp E α} {s : σ} (h : RunFits iE oracle L prog s) :
-    ProbOracleComp.runWith (iE.encodeOracle oracle) (prog.lowerWith iE L) s =
-      ProbOracleComp.runWith oracle prog s := by
-  induction h with
-  | pure a s => uc_norm [ProbOracleComp.lowerWith_pure, ProbOracleComp.runWith_pure]
-  | @coin k cont s _ ih =>
-    have hk : PFunctor.FreeM.liftBind (Sum.inl k : ℕ ⊕ ιE) cont =
-        (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) := rfl
-    uc_norm [hk, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_sample, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample]
-    exact congrArg (PMF.bind _) (funext fun a => ih a)
-  | @query q cont s fits _ ih =>
-    have hq : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) cont =
-        (ProbOracleComp.query q >>= cont) := rfl
-    have hstep : ProbOracleComp.runWith (iE.encodeOracle oracle) (iE.lowerQuery L q) s =
-        oracle q s := by
-      rw [WordInterface.lowerQuery, ProbOracleComp.runWith_map, ProbOracleComp.runWith_map,
-        ProbOracleComp.runWith_query, iE.encodeOracle_apply]
-      generalize hqd : iE.decodeQuery (iE.channel q) (iE.request q) = q'
-      rw [iE.decodeQuery_request] at hqd
-      subst hqd
-      simp only [_root_.PMF.map_comp, Function.comp_def]
-      exact (Probability.PMF.map_congr_on_support (oracle q s) _ id fun x hx => by
-        dsimp only [Prod.map_apply, id_eq]
-        rw [List.take_of_length_le (fits x hx), iE.decodeReply_reply]).trans
-        (_root_.PMF.map_id _)
-    uc_norm [hq, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
-      ProbOracleComp.simulate_query, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query,
-      hstep]
-    exact Probability.PMF.bind_congr_on_support _ _ _ fun x hx => ih x hx
-
-/-- Convert `RepliesFitOn` over `WordInterface.empty` into `RunFits` for `Machine.handle`. -/
-theorem RunFits.of_repliesFitOn_empty {ιE α σ : Type} {E : ιE → Type}
-    {M : Machine OracleSpec.empty E} {iE : WordInterface E} {b L : ℕ}
-    {oracle : WordInterface.empty.Channel × List Bool → StateT σ PMF (List Bool)}
-    {prog : ProbOracleComp E α} {s₀ : M.State} {s : σ}
-    (h : RepliesFitOn M WordInterface.empty iE b L oracle prog s₀ s) :
-    RunFits iE (fun q st => Machine.closeEval ((M.handle q).run st)) L prog s₀ := by
-  induction h with
-  | pure a s0 _ => exact .pure a s0
-  | coin _ ih => exact .coin ih
-  | @query q cont s0 s fits _ ih =>
-    have hm : ∀ x ∈ (Machine.closeEval ((M.handle q).run s0)).support,
-        (x, s) ∈ (ProbOracleComp.runWith oracle
-          (ProbOracleComp.lowerWith WordInterface.empty b ((M.handle q).run s0)) s).support :=
-      fun x hx => by
-        rw [runWith_lowerWith_empty, _root_.PMF.mem_support_map_iff]
-        exact ⟨x, hx, rfl⟩
-    exact .query (fun x hx => fits (x, s) (hm x hx)) fun x hx => ih (x, s) (hm x hx)
-
-/-- Split `RunFits` across a monadic bind `p >>= k`. -/
-theorem RunFits.of_bind {ιE α β σ : Type} {E : ιE → Type}
-    {iE : WordInterface E} {o : (q : ιE) → StateT σ PMF (E q)} {L : ℕ}
-    {p : ProbOracleComp E α} {k : α → ProbOracleComp E β} {s : σ}
-    (h : RunFits iE o L (p >>= k) s) :
-    RunFits iE o L p s ∧
-      ∀ a s', (a, s') ∈ (ProbOracleComp.runWith o p s).support → RunFits iE o L (k a) s' := by
-  induction p generalizing s with
-  | pure a =>
-    refine ⟨.pure a s, fun a' s' hx => ?_⟩
-    rw [show (PFunctor.FreeM.pure a : ProbOracleComp E α) = _root_.Pure.pure a from rfl,
-      ProbOracleComp.runWith_pure, _root_.PMF.mem_support_pure_iff] at hx
-    obtain ⟨rfl, rfl⟩ := hx
-    exact h
-  | liftBind op cont ih =>
-    cases op with
-    | inl m =>
-      have hk : PFunctor.FreeM.liftBind (Sum.inl m : ℕ ⊕ ιE) cont >>= k =
-          PFunctor.FreeM.liftBind (Sum.inl m : ℕ ⊕ ιE) (fun u => cont u >>= k) := rfl
-      rw [hk] at h
-      cases h with | coin next =>
-      have hs : PFunctor.FreeM.liftBind (Sum.inl m : ℕ ⊕ ιE) cont =
-          (ProbOracleComp.sample (ProbComp.unifFin m) >>= cont) := rfl
-      refine ⟨.coin fun u => (ih u (next u)).1, fun a' s' hx => ?_⟩
-      uc_norm [hs, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_sample] at hx
-      rw [_root_.PMF.mem_support_bind_iff] at hx
-      obtain ⟨u, _, hu⟩ := hx
-      exact (ih u (next u)).2 a' s' hu
-    | inr q =>
-      have hk : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) cont >>= k =
-          PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) (fun r => cont r >>= k) := rfl
-      rw [hk] at h
-      cases h with | query fits next =>
-      have hs : PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ιE) cont =
-          (ProbOracleComp.query q >>= cont) := rfl
-      refine ⟨.query fits fun x hx => (ih x.1 (next x hx)).1, fun a' s' hx => ?_⟩
-      uc_norm [hs, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query] at hx
-      rw [_root_.PMF.mem_support_bind_iff] at hx
-      obtain ⟨⟨r, st⟩, hr, hcont⟩ := hx
-      exact (ih r (next (r, st) hr)).2 a' s' hcont
-
-/-- Extract branch-wise `RunFits` of the continuation `k a` for every sampled outcome
-`a ∈ p.eval.support`. -/
-theorem RunFits.of_sample_bind {ιE α β σ : Type} {E : ιE → Type}
-    {iE : WordInterface E} {o : (q : ιE) → StateT σ PMF (E q)} {L : ℕ}
-    {p : ProbComp α} {k : α → ProbOracleComp E β} {s : σ}
-    (h : RunFits iE o L (ProbOracleComp.sample p >>= k) s) :
-    ∀ a ∈ p.eval.support, RunFits iE o L (k a) s := by
-  induction p generalizing s with
-  | pure a =>
-    intro a' ha'
-    rw [show (PFunctor.FreeM.pure a : ProbComp α) = _root_.Pure.pure a from rfl,
-      ProbComp.eval_pure, _root_.PMF.mem_support_pure_iff] at ha'
-    subst ha'
-    rw [show (PFunctor.FreeM.pure a' : ProbComp α) = _root_.Pure.pure a' from rfl,
-      ProbOracleComp.sample_pure, pure_bind] at h
-    exact h
-  | liftBind m cont ih =>
-    have hs : ProbOracleComp.sample (spec := E) (PFunctor.FreeM.liftBind m cont) =
-        PFunctor.FreeM.liftBind (Sum.inl m : ℕ ⊕ ιE)
-          (fun u => ProbOracleComp.sample (spec := E) (cont u)) := by
-      have hq : PFunctor.FreeM.liftBind m cont = ((OracleComp.query m : ProbComp _) >>= cont) := rfl
-      rw [hq, ProbOracleComp.sample_bind]
-      rfl
-    have hbind : PFunctor.FreeM.liftBind (Sum.inl m : ℕ ⊕ ιE)
-          (fun u => ProbOracleComp.sample (spec := E) (cont u)) >>= k =
-        PFunctor.FreeM.liftBind (Sum.inl m : ℕ ⊕ ιE)
-          (fun u => ProbOracleComp.sample (spec := E) (cont u) >>= k) := rfl
-    rw [hs, hbind] at h
-    cases h with | coin next =>
-    intro a' ha'
-    have hq : PFunctor.FreeM.liftBind m cont = ((OracleComp.query m : ProbComp _) >>= cont) := rfl
-    rw [hq, ProbComp.eval_bind, _root_.PMF.mem_support_bind_iff] at ha'
-    obtain ⟨u, _, hu⟩ := ha'
-    exact ih u (next u) a' hu
-
-/-- Compose outer `RepliesFitOn` on `M₁` with inner `RunFits` on `M₂` into `RunFits` for
-`M₁.comp M₂`. -/
-theorem RunFits.of_comp_reachable {ι₁ ι₂ α : Type} {E₁ : ι₁ → Type} {E₂ : ι₂ → Type}
-    {M₁ : Machine E₂ E₁} {M₂ : Machine OracleSpec.empty E₂}
-    {i₁ : WordInterface E₁} {i₂ : WordInterface E₂}
-    {L₂ L₁ : ℕ} {prog : ProbOracleComp E₁ α} {s₁ : M₁.State} {s₂ : M₂.State}
-    (h₁ : RepliesFitOn M₁ i₂ i₁ L₂ L₁
-      (i₂.encodeOracle fun q st => Machine.closeEval ((M₂.handle q).run st)) prog s₁ s₂)
-    (h₂ : RunFits i₂ (fun q st => Machine.closeEval ((M₂.handle q).run st)) L₂
-      (M₁.runFrom prog s₁) s₂) :
-    RunFits i₁ (fun q st => Machine.closeEval (((M₁.comp M₂).handle q).run st)) L₁ prog
-      (s₁, s₂) := by
-  let o₂ q st := Machine.closeEval ((M₂.handle q).run st)
-  induction prog generalizing s₁ s₂ with
-  | pure a => exact .pure a (s₁, s₂)
-  | liftBind op cont ih =>
-    cases op with
-    | inl m =>
-      cases h₁ with | coin next₁ =>
-      have hrf : M₁.runFrom (PFunctor.FreeM.liftBind (Sum.inl m : ℕ ⊕ ι₁) cont) s₁ =
-          PFunctor.FreeM.liftBind (Sum.inl m : ℕ ⊕ ι₂) (fun u => M₁.runFrom (cont u) s₁) := rfl
-      rw [hrf] at h₂
-      cases h₂ with | coin next₂ =>
-      exact .coin fun a => ih a (next₁ a) (next₂ a)
-    | inr q =>
-      cases h₁ with | query fits₁ next₁ =>
-      have hrf : M₁.runFrom (PFunctor.FreeM.liftBind (Sum.inr q : ℕ ⊕ ι₁) cont) s₁ =
-          ((M₁.handle q).run s₁ >>= fun res => M₁.runFrom (cont res.1) res.2) := by
-        change M₁.runFrom (ProbOracleComp.query q >>= cont) s₁ = _
-        uc_norm [Machine.runFrom_bind, Machine.runFrom_query]
-      rw [hrf] at h₂
-      obtain ⟨hfit_p, hcont_p⟩ := RunFits.of_bind h₂
-      have hlow : ProbOracleComp.runWith (i₂.encodeOracle o₂)
-            (ProbOracleComp.lowerWith i₂ L₂ ((M₁.handle q).run s₁)) s₂ =
-          ProbOracleComp.runWith o₂ ((M₁.handle q).run s₁) s₂ := hfit_p.runWith_lowerWith
-      have hcomp : Machine.closeEval (((M₁.comp M₂).handle q).run (s₁, s₂)) =
-          (ProbOracleComp.runWith o₂ ((M₁.handle q).run s₁) s₂).map (Equiv.prodAssoc _ _ _) := by
-        rw [Machine.closeEval_comp_handle, Machine.closeEval_runFrom]
-      refine .query (fun x hx => ?_) (fun x hx => ?_)
-      · obtain ⟨⟨⟨r, s₁'⟩, s₂'⟩, hy, hxy⟩ :=
-          (_root_.PMF.mem_support_map_iff (Equiv.prodAssoc (E₁ q) M₁.State M₂.State) _ x).mp
-            (hcomp ▸ hx)
-        have hxy' : x = (r, (s₁', s₂')) := hxy.symm
-        subst hxy'
-        exact fits₁ ((r, s₁'), s₂') (hlow ▸ hy)
-      · obtain ⟨⟨⟨r, s₁'⟩, s₂'⟩, hy, hxy⟩ :=
-          (_root_.PMF.mem_support_map_iff (Equiv.prodAssoc (E₁ q) M₁.State M₂.State) _ x).mp
-            (hcomp ▸ hx)
-        have hxy' : x = (r, (s₁', s₂')) := hxy.symm
-        subst hxy'
-        exact ih r (next₁ ((r, s₁'), s₂') (hlow ▸ hy)) (hcont_p (r, s₁') s₂' hy)
-
-private theorem isQueryBounded_simulate_ptmRunFrom {k : ℕ} {Control Op : Type} [DecidableEq Op]
-    {ιE : Type} {E : ιE → Type} (lift : Op × List Bool → ProbOracleComp E (List Bool))
-    (hlift : ∀ q, OracleComp.IsQueryBounded (lift q) 1)
-    (M : Turing.MultiTapePTM k Bool Control Op) {inp : List Bool} (fuel : ℕ)
-    (cfg : Turing.MultiTapeMachine.Config k Bool Control Op inp) :
-    OracleComp.IsQueryBounded
-      (ProbOracleComp.simulate lift
-        (M.runFrom (ProbOracleComp.sample (ProbComp.uniform Bool))
-          (fun op w => ProbOracleComp.query (spec := fun _ : Op × List Bool => List Bool) (op, w))
-          fuel cfg))
-      (2 * fuel) := by
-  induction fuel generalizing cfg with
-  | zero =>
-    simpa [Turing.MultiTapePTM.runFrom_zero, ProbOracleComp.simulate_pure] using
-      OracleComp.IsCostBounded.pure _ 0
-  | succ f ih =>
-    rw [Turing.MultiTapePTM.runFrom_succ]
-    cases cfg.tapes.state with
-    | none =>
-      simpa [ProbOracleComp.simulate_pure] using OracleComp.IsCostBounded.pure _ _
-    | some ctrl =>
-      uc_norm [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_sample]
-      refine ((Machine.isQueryBounded_sample (Cslib.ProbComp.isQueryBounded_uniform Bool)).bind
-        (m := 1 + 2 * f) fun coin => ?_).mono (by omega)
-      cases M.tr ctrl cfg.tapes.inputSymbol cfg.tapes.workTapeSymbols cfg.answerSymbols coin with
-      | step _ _ _ => exact (ih _).mono (by omega)
-      | query _ _ =>
-        uc_norm [ProbOracleComp.simulate_bind, ProbOracleComp.simulate_query]
-        exact ((hlift _).bind fun _ => ih _).mono (by omega)
-
-/-- Under `Computational.WithinEnvControlTime`, extract a single query-bounded program Zq
-reproducing the exact evaluation distribution of `(M_cl.run (Z κ z)).eval` for every closed machine
-M_cl whose execution replies satisfy `RunFits`. -/
-theorem exec_eq_queryBounded_of_withinEnv {n : ℕ} {I O NQ NR : Type}
-    {party : WordPort (Fin n × I) (Option O)} {net : WordPort NQ NR}
-    {κ rcMax auxLen rc : ℕ} {b : StageControlBudget}
-    {Z : Environment n I O NQ NR}
-    (hEnv : Computational.WithinEnvControlTime party net κ rcMax auxLen b Z)
-    (hrc : rc ≤ rcMax) {z : List Bool} (hz : z.length ≤ auxLen) :
-    ∃ Zq : ProbOracleComp (execSpec n I O NQ NR) Bool,
-      OracleComp.IsQueryBounded Zq (2 * b.steps) ∧
-      ∀ M_cl : Machine OracleSpec.empty (execSpec n I O NQ NR),
-        (∀ s ∈ M_cl.init.eval.support,
-          RunFits (WordInterface.exec party net)
-            (fun q st => Machine.closeEval ((M_cl.handle q).run st)) rc (Z κ z) s) →
-        (M_cl.run (Z κ z)).eval = (M_cl.run Zq).eval := by
-  obtain ⟨T, k, Control, hfin, M, hk, hcard, hTle, hM⟩ := hEnv
-  let iface := WordInterface.exec party net
-  let lift (cw : iface.Channel × List Bool) : ProbOracleComp (execSpec n I O NQ NR) (List Bool) :=
-    iface.reply (iface.decodeQuery cw.1 cw.2) <$> ProbOracleComp.query (iface.decodeQuery cw.1 cw.2)
-  let Zq : ProbOracleComp (execSpec n I O NQ NR) Bool := Decoder.bool.decode <$>
-    ProbOracleComp.simulate lift (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩))
-  refine ⟨Zq, (OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (isQueryBounded_simulate_ptmRunFrom lift (fun _ =>
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)) M _ _),
-    fun M_cl hfits => ?_⟩
-  rw [Machine.eval_run_eq_bind_closeEval, Machine.eval_run_eq_bind_closeEval]
-  refine Probability.PMF.bind_congr_on_support _ _ _ fun s hs => ?_
-  let o_cl q st := Machine.closeEval ((M_cl.handle q).run st)
-  rw [Machine.closeEval_runFrom, Machine.closeEval_runFrom]
-  obtain ⟨hlaw, hhalt⟩ := hM ⟨κ, rc, z⟩ _ (iface.encodeOracle o_cl) s
-  have hpad := Turing.MultiTapePTM.run_interpret_runOracleConfigFrom_eq_of_halted M
-    (iface.encodeOracle o_cl) (M.initialConfig _) (hTle rc hrc z hz) s hhalt
-  have hdec : (_root_.PMF.map (Decoder.bool.decode ∘ Prod.fst)
-      (ProbOracleComp.runWith (iface.encodeOracle o_cl)
-        (encBool <$> ProbOracleComp.lowerWith iface rc (Z κ z)) s)) =
-      _root_.PMF.map Prod.fst (ProbOracleComp.runWith o_cl (Z κ z) s) := by
-    uc_norm [ProbOracleComp.runWith_map, Decoder.decode_enc]
-    rw [(hfits s hs).runWith_lowerWith]
-  have hsim : _root_.PMF.map Prod.fst (ProbOracleComp.runWith o_cl Zq s) =
-      _root_.PMF.map (Decoder.bool.decode ∘ Prod.fst)
-        (ProbOracleComp.runWith (iface.encodeOracle o_cl)
-          (M.runOracle b.steps (encEnvParam ⟨κ, rc, z⟩)) s) := by
-    uc_norm [Zq, ProbOracleComp.runWith_map, runWith_norm]
-    refine congrArg (_root_.PMF.map _) (congrArg (fun f => ProbOracleComp.runWith f _ s) ?_)
-    exact funext fun ⟨ch, w⟩ => funext fun t => (iface.encodeOracle_apply o_cl ch w t).symm
-  change _root_.PMF.map Prod.fst (ProbOracleComp.runWith o_cl (Z κ z) s) =
-    _root_.PMF.map Prod.fst (ProbOracleComp.runWith o_cl Zq s)
-  rw [← hdec, hlaw, Turing.MultiTapePTM.runOracle_eq_map, ProbOracleComp.runWith_map, ← hpad,
-    ← ProbOracleComp.runWith_map, ← Turing.MultiTapePTM.runOracle_eq_map, ← hsim]
+/-! ### 2. Polynomial reply-cap `RunFits` certificate for `hComMulWordProtocolOfHCom2OT` -/
 
 private theorem cap_eval_le_of_poly {cap : EnvParam → ℕ} {c d κ rc₀ auxLen : ℕ}
     (hcd : ∀ x, (encUnary (cap x)).length ≤ c * ((encEnvParam x).length + 1) ^ d)
@@ -1329,7 +956,7 @@ private theorem cap_eval_le_of_poly {cap : EnvParam → ℕ} {c d κ rc₀ auxLe
 /-- Construct a uniform polynomial reply cap `rc : ℕ → ℕ` certifying `RunFits` on the support
 of `draw κ` for both the `(fHCom2Word, fot Bool)` real execution and the lifted
 `(fHCom2Word, fMulOTWord)` execution with `hComMulWordSlotSimOfOT`. -/
-theorem exists_polyReplyCap_hComMulWordOfHCom2OT {cap : ℕ → ℕ}
+public theorem exists_polyReplyCap_hComMulWordOfHCom2OT {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat)
     {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary 2 HComMulInput HComMulOutput HComMulOfHCom2OTCompNetQ

@@ -8,7 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulWordOfHCom2OT
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.ProtocolWord
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.Core
 import CslibFrontier.Crypto.Protocols.UC.Norm
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.SuppCases
@@ -32,21 +36,6 @@ open Cslib.Crypto Cslib.Probability Cslib.Probability.ControlTime Turing Turing.
 
 section CapIndepOTProtocol
 
-private theorem mem_of_lookup_eq_some {α β : Type} [DecidableEq α] {l : List (α × β)} {a : α}
-    {b : β} (h : l.lookup a = some b) : (a, b) ∈ l := by
-  induction l with
-  | nil => simp at h
-  | cons hd tl ih =>
-    rcases hd with ⟨k, v⟩
-    dsimp only [List.lookup] at h
-    by_cases hka : (a == k) = true
-    · simp only [hka, Option.some.injEq] at h
-      have hk : a = k := beq_iff_eq.mp hka
-      subst hk h
-      simp
-    · simp only [hka] at h
-      exact List.mem_cons_of_mem _ (ih h)
-
 private theorem lookup_cons_isSome {α β : Type} [BEq α] [LawfulBEq α]
     (a k : α) (v : β) (l : List (α × β))
     (h : (List.lookup k ((a, v) :: l)).isSome = true) :
@@ -56,17 +45,6 @@ private theorem lookup_cons_isSome {α β : Type} [BEq α] [LawfulBEq α]
   · simp only [hk] at h
     exact Or.inr h
   · exact Or.inl (beq_iff_eq.mp hk)
-
-private theorem length_toAnd_opt_le (o : Option HComOutput) :
-    (hcomAndPartyPort.reply (o.map HComOutput.toAnd)).length ≤
-      (hcomPartyPort.reply o).length + 2 := by
-  have hu : (encUnit ()).length = 0 := rfl
-  rcases o with _ | x
-  · decide
-  · change (encSilentOption encHComAndOutput (some _)).length ≤
-      (encSilentOption encHComOutput (some _)).length + 2
-    cases x <;> enc_len [HComOutput.toAnd, encSilentOption_some, encHComAndOutput_apply,
-      encHComAndOutput_toSum, encHComOutput_apply, encHComOutput_toSum, hu]
 
 private theorem len_hcomParty_none_and_aborted :
     (hcomPartyPort.reply none).length ≤ 8 ∧
@@ -137,10 +115,6 @@ private theorem hcom2_bank_setBank (s : HCom2WordState) (i b : Fin 2) (hw : HCom
     (s.setBank i hw).bank b = if b = i then hw else s.bank b := by
   fin_cases i <;> fin_cases b <;> rfl
 
-private abbrev hcom2RealNetPort :
-    WordPort (RoutedNetQ 2 HComInput HCom2Backdoor) (RoutedNetR HComOutput (Option HComOutput)) :=
-  WordPort.sum hcomPartyPort hcom2BackPort
-
 private theorem hcom2SentinelInv_stepInput {c : ℕ} {s : HCom2WordState}
     (hs : HCom2SentinelInv c s) (i : Fin 2) (x : HComInput) :
     HCom2SentinelInv c (s.stepInput i x).2 := by
@@ -149,8 +123,11 @@ private theorem hcom2SentinelInv_stepInput {c : ℕ} {s : HCom2WordState}
     intro s₀ hs₀ b
     rw [hcom2_bank_setBank]
     by_cases hbi : b = i
-    · subst hbi; simp only [↓reduceIte]; exact hs₀ b
-    · simp only [hbi, ↓reduceIte]; exact hs₀ b
+    · subst hbi
+      simp only [↓reduceIte]
+      exact hs₀ b
+    · simp only [hbi, ↓reduceIte]
+      exact hs₀ b
   cases x with
   | commit id val =>
     dsimp only [HCom2WordState.stepInput, HComWordState.stepSender]
@@ -176,8 +153,11 @@ private theorem hcom2SentinelInv_stepInput {c : ℕ} {s : HCom2WordState}
     · intro b
       rw [hcom2_bank_setBank]
       by_cases hbi : b = i
-      · subst hbi; simp only [↓reduceIte]; exact hs b
-      · simp only [hbi, ↓reduceIte]; exact hs b
+      · subst hbi
+        simp only [↓reduceIte]
+        exact hs b
+      · simp only [hbi, ↓reduceIte]
+        exact hs b
     · exact hself s hs
   | queryCommit _ | queryOpen _ => exact hs
 
@@ -223,8 +203,8 @@ private theorem fHCom2Word_routed_step {cap' : ℕ → ℕ} {κ : ℕ} {C : Fins
       (((corruptRouter C ((fHCom2Word cap').toProtocol κ C)).handle q).run s)).support) :
     HCom2SentinelInv (cap' κ) s' ∧ match q with
       | .inl _ => True
-      | .inr subQ => (hcom2RealNetPort.reply r).length ≤
-          2 * (hcom2RealNetPort.query subQ).length + 12 := by
+      | .inr subQ => (hCom2IdealNetPort.reply r).length ≤
+          2 * (hCom2IdealNetPort.query subQ).length + 12 := by
   rcases q with ⟨i, x⟩ | ⟨i, x⟩ | bq
   · by_cases hi : i ∈ C
     · erw [corruptRouter_handle_inl_of_mem C _ hi, Machine.closeEval_pure,
@@ -524,7 +504,7 @@ private theorem comAndProverBound_proverAt_ann {c B : ℕ} {s : ComAndHybridWord
   · cases hl : (s.proverList sender).lookup idD with
     | none => simp [hl, ProverProofState.ann?] at hann
     | some st =>
-      have hmem := mem_of_lookup_eq_some hl
+      have hmem := List.mem_of_lookup_eq_some hl
       have hst := hs sender idD st hmem
       rw [hl] at hann
       dsimp only [Option.getD] at hann
@@ -550,7 +530,7 @@ private theorem comAnd_pollHCom_step (cap : ℕ → ℕ) (B κ : ℕ) (C : Finse
   dsimp only [ComAndProtocolWord.pollHComWord]
   refine safeComAndProg_bind (safeComAndProg_queryInput i subq) fun o ho =>
     safeComAndProg_pure ⟨hsC, ?_⟩
-  exact (length_toAnd_opt_le o).trans (by omega)
+  exact (len_toAnd_opt_le o).trans (by omega)
 
 private theorem comAnd_pollHCom_sentinel (cap : ℕ → ℕ) (B κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (sC : ComAndHybridWordState) (hsC : ComAndProverBound B sC) :
@@ -561,7 +541,7 @@ private theorem comAnd_pollHCom_sentinel (cap : ℕ → ℕ) (B κ : ℕ) (C : F
   dsimp only [ComAndProtocolWord.pollHComWord]
   refine safeComAndProg_bind (safeComAndProg_querySentinel i) fun o ho =>
     safeComAndProg_pure ⟨hsC, ?_⟩
-  exact (length_toAnd_opt_le o).trans (by omega)
+  exact (len_toAnd_opt_le o).trans (by omega)
 
 private theorem comAnd_party_proveAnd_step (cap : ℕ → ℕ) (B κ : ℕ) (C : Finset (Fin 2))
     (i : Fin 2) (idA idB idD : ℕ) (sC : ComAndHybridWordState) (hsC : ComAndProverBound B sC)
@@ -658,12 +638,6 @@ private theorem comAnd_partyHandle_step (cap : ℕ → ℕ) (B κ : ℕ) (C : Fi
         ⟨⟨h.1.1, h.1.2.trans (by omega)⟩, h.2⟩
   | queryAnd idA idB idD => exact comAnd_party_queryAnd_step cap B κ C i idA idB idD sC hsC
 
-private theorem len_mem_support_sampleBits {k : ℕ} {es : List Bool}
-    (hes : es ∈ (sampleBits k).eval.support) : es.length = k := by
-  rw [eval_sampleBits, _root_.PMF.mem_support_map_iff] at hes
-  obtain ⟨f, -, rfl⟩ := hes
-  exact List.length_ofFn
-
 private theorem comAnd_net_sendChallenge_idle (cap : ℕ → ℕ) (B κ : ℕ) (C : Finset (Fin 2))
     (sender : Fin 2) (idA idB idD : ℕ) (sC : ComAndHybridWordState)
     (hsC : ComAndProverBound B sC)
@@ -685,7 +659,7 @@ private theorem comAnd_net_sendChallenge_idle (cap : ℕ → ℕ) (B κ : ℕ) (
     safeComAndProg_bind (safeComAndProg_queryAny _ _) fun _ _ =>
     safeComAndProg_bind (safeComAndProg_checkAuxComLoop _ _ _ κ) fun _ _ =>
     safeComAndProg_ite (fun _ => safeComAndProg_bind
-      (safeComAndProg_sample _ fun _ hes => len_mem_support_sampleBits hes) fun es hes =>
+      (safeComAndProg_sample _ fun _ hes => length_sampleBits_of_mem_eval_support hes) fun es hes =>
       safeComAndProg_pure ⟨comAndProverBound_setVerifier hsC sender idD _,
         ((len_comAndNet_challenge es).trans (by rw [hes])).trans (by omega)⟩)
       fun _ => hnone) fun _ => hnone
@@ -898,7 +872,7 @@ private theorem comAnd_routed_outerNet_step (cap : ℕ → ℕ) (BState κ : ℕ
 
 private theorem comAnd_routed_subNet_step (cap : ℕ → ℕ) (BState Bq κ : ℕ)
     (C : Finset (Fin 2)) (subQ : RoutedNetQ 2 HComInput HCom2Backdoor)
-    (hqLen : (hcom2RealNetPort.query subQ).length ≤ Bq)
+    (hqLen : (hCom2IdealNetPort.query subQ).length ≤ Bq)
     {s s' : (corruptRouter C (comAndWordProtocol (mulExtCap cap) κ C)).State}
     {r : RoutedNetR HComAndOutput ComAndFullNetR}
     (hs : ComAndWordInv cap BState κ s)
@@ -919,7 +893,7 @@ private theorem comAnd_routed_subNet_step (cap : ℕ → ℕ) (BState Bq κ : �
   erw [Machine.runFrom_query] at hrSub
   have hstep := fHCom2Word_routed_step hs.2 hrSub
   refine ⟨⟨hs.1, h2' ▸ (hstep.1 : HCom2SentinelInv _ (id sF''))⟩, ?_⟩
-  change (encSum _ (encSum encComAndNetR hcom2RealNetPort.reply) (.inr (.inr rSub))).length ≤
+  change (encSum _ (encSum encComAndNetR hCom2IdealNetPort.reply) (.inr (.inr rSub))).length ≤
     2 * Bq + 20
   rw [encSum_inr, encSum_inr, List.length_cons, List.length_cons]
   have hrep := hstep.2.trans (Nat.add_le_add_right (Nat.mul_le_mul_left 2 hqLen) 12)
@@ -950,7 +924,7 @@ private theorem comAndWordProtocol_routed_step (cap : ℕ → ℕ) (BState Bq κ
     exact ⟨h.1, h.2.trans (by omega)⟩
   · have h := comAnd_routed_outerNet_step cap BState κ C nq hs hq
     exact ⟨h.1, h.2.trans (by omega)⟩
-  · have hlen : (hcom2RealNetPort.query subQ).length ≤ Bq := by
+  · have hlen : (hCom2IdealNetPort.query subQ).length ≤ Bq := by
       simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net,
         WordPort.sum, comAndFullNetPort, Sum.elim_inr, encSum_inr, List.length_cons] at hqLen
       change ((encSum hcomPartyPort.query hcom2BackPort.query) subQ).length ≤ Bq
@@ -1235,7 +1209,7 @@ private theorem safeMulProg_mulNetP0_sendChal2 {cap : ℕ → ℕ} {capMax BStat
   refine .ite ?_ (SafeMulProg.pure _ (mulNetOut_none hChal))
   cases hlu : s.p0.chal2.lookup (mId, j) with
   | some es => exact .pure _ ⟨hChal, length_encMulNetR_challenge_some
-      (hChal.1 ((mId, j), es) (mem_of_lookup_eq_some hlu))⟩
+      (hChal.1 ((mId, j), es) (List.mem_of_lookup_eq_some hlu))⟩
   | none =>
     exact .ite ((safeMulProg_qHComAnd_any 0 _).bind fun _ _ =>
       (safeMulProg_pollCommitsLoop 0 _ _).bind fun _ _ => .ite
@@ -1332,7 +1306,7 @@ private theorem safeMulProg_mulNetP1_sendChal1 {cap : ℕ → ℕ} {capMax BStat
   refine .ite ?_ hNone
   cases hlu : s.p1.chal1.lookup (mId, j) with
   | some es => exact .pure _ ⟨hChal, length_encMulNetR_challenge_some
-      (hChal.2 ((mId, j), es) (mem_of_lookup_eq_some hlu))⟩
+      (hChal.2 ((mId, j), es) (List.mem_of_lookup_eq_some hlu))⟩
   | none =>
     exact .ite ((SafeMulProg.sample _ fun _ hes => length_uniformBits_mem hes).bind fun es hes =>
       .pure _ ⟨⟨hChal.1, fun p hp => (List.mem_cons.mp hp).elim (fun h => h ▸ hes)
