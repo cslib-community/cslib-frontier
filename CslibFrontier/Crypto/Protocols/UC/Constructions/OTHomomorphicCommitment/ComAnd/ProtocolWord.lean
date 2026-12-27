@@ -14,6 +14,7 @@ public import CslibFrontier.Crypto.Protocols.UC.PPT.Wrappers
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.ProtocolWord.PolyTime
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.ComAnd.WordState
+import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Combinators
 import CslibFrontier.Tactic.EncLen
@@ -800,18 +801,24 @@ private theorem cost_netHandleWord (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (F
       obtain ⟨hD, hA, hB, _⟩ := verifierAt_challenged_bounds hvf
       exact cost_abortGuard cap κ (cost_verifyAuxLoop hD hA hB).bind_pure (by omega)
 
-private theorem cost_liftParty {α : Type} {prog : ProbOracleComp HCom2PartySpec α} {B : ℕ}
-    (hp : prog.IsCostBounded subCost B) :
-    (liftParty (NetQ := RoutedNetQ 2 HComInput HCom2Backdoor)
-      (NetR := RoutedNetR HComOutput (Option HComOutput)) prog).IsCostBounded
-      (WordInterface.protocol hcomPartyPort
-        (WordPort.sum hcomPartyPort hcom2BackPort)).requestCost B := by
+private theorem cost_liftPartyOf {α NQ NR : Type} (subQ : WordPort NQ NR)
+    {prog : ProbOracleComp HCom2PartySpec α} {B : ℕ} (hp : prog.IsCostBounded subCost B) :
+    (liftParty (NetQ := NQ) (NetR := NR) prog).IsCostBounded
+      (WordInterface.protocol hcomPartyPort subQ).requestCost B := by
   induction hp with
   | pure a n => exact .pure a n
   | liftBind q _ n _ ih =>
     cases q with
     | inl k => exact .liftBind (Sum.inl k) _ n ih
     | inr p => exact .liftBind (Sum.inr (Sum.inl p)) _ n ih
+
+private theorem cost_liftParty {α : Type} {prog : ProbOracleComp HCom2PartySpec α} {B : ℕ}
+    (hp : prog.IsCostBounded subCost B) :
+    (liftParty (NetQ := RoutedNetQ 2 HComInput HCom2Backdoor)
+      (NetR := RoutedNetR HComOutput (Option HComOutput)) prog).IsCostBounded
+      (WordInterface.protocol hcomPartyPort
+        (WordPort.sum hcomPartyPort hcom2BackPort)).requestCost B :=
+  cost_liftPartyOf (WordPort.sum hcomPartyPort hcom2BackPort) hp
 
 private def comAndCompBudget (cap : ℕ → ℕ) (p : PPTParam 2) (w : List Bool) : ℕ :=
   (2 * p.secParam + 4) * slotQueryCost (encNat (extCap cap p.secParam)).length +
@@ -1017,6 +1024,52 @@ theorem comAndWordProtocol_exists_reply_bound {cap : ℕ → ℕ}
       rw [Nat.add_one_mul]
       exact (Nat.zero_add _).trans_le (Nat.add_le_add h1 ((by omega : ℓ ≤ κ + ℓ + 1).trans h2))
     exact key _
+
+/-- Composing `comAndHybridWord cap` with any uniform strict-PPT protocol `σ` over the `fHCom2`
+party interface `hcomPartyPort`, whatever its network port `subQ`, is uniform strict PPT whenever
+`cap` is computable in polynomial time from unary `κ` to binary `encNat`. -/
+theorem comAndHybridWord_isPPT_compose {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) {NQ NR : Type}
+    {σ : Protocol 2 HComInput HComOutput NQ NR} {subQ : WordPort NQ NR}
+    (hσ : σ.IsPPT hcomPartyPort subQ) :
+    (compose (comAndHybridWord cap) σ).IsPPT hcomAndPartyPort
+      (WordPort.sum comAndNetPort (WordPort.sum hcomPartyPort subQ)) := by
+  let subRouted := WordPort.sum hcomPartyPort subQ
+  let netPort := WordPort.sum comAndNetPort subRouted
+  let budget (p : PPTParam 2) (w : List Bool) : ℕ :=
+    (2 * p.secParam + 4) * slotQueryCost (encNat (extCap cap p.secParam)).length +
+      (hcomAndPartyPort.query (hcomAndPartyPort.queryDecoder.decode w)).length +
+      (netPort.query (netPort.queryDecoder.decode w)).length + 1
+  have hbudget : ComputableInPolyTime (fun x : PPTParam 2 × List Bool => budget x.1 x.2)
+      (encProd (encPPTParam 2) encBits) encUnary := by
+    have _ := computable_extCap hcap
+    have _ := hcomAndPartyPort.queryDecoder.computableInPolyTime.encoding_comp
+    have _ := netPort.queryDecoder.computableInPolyTime.encoding_comp
+    realize_ppt [budget, slotQueryCost]
+  refine ((comAndHybridWordCert hcap).hybridWrap (nq := subRouted)).isPPT_comp_of_steady_cost
+    (hσ.corruptRouter (WordPort.computable_partyIndex hcomIn)) (fun _ _ _ => by
+      dsimp only [PPTCertificate.hybridWrap, comAndHybridWordCert]
+      exact le_rfl)
+    budget hbudget fun p req s => ?_
+  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
+  · exact (cost_liftPartyOf subRouted (cost_partyHandleWord _ _ _ _ _ s)).mono
+      ((Nat.le_add_right _ _).trans (Nat.le_add_right _ 1))
+  · change OracleComp.IsCostBounded _ (((hybridWrap (comAndHybridWord cap p.secParam
+      p.corrupted)).handle (.inr (netPort.queryDecoder.decode w))).run s) (budget p w)
+    cases hq : netPort.queryDecoder.decode w with
+    | inl nq =>
+      rw [hybridWrap_handle_inr_inl (comAndHybridWord cap p.secParam p.corrupted) nq s]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((cost_liftPartyOf subRouted (cost_netHandleWord _ _ _ nq s)).mono
+          ((Nat.le_add_right _ _).trans ((Nat.le_add_right _ _).trans (Nat.le_add_right _ 1))))
+    | inr sq =>
+      rw [hybridWrap_handle_inr_inr (comAndHybridWord cap p.secParam p.corrupted) sq s]
+      refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.liftBind _ _ 0 fun _ => .pure _ 0).mono ?_)
+      rw [Nat.zero_add]
+      dsimp only [budget]
+      rw [hq]
+      exact Nat.add_le_add_right ((Nat.le_succ _).trans (Nat.le_add_left _ _)) 1
 
 /-- In the composed two-party word-port UC model over `(hcomAndPartyPort, comAndFullNetPort)`,
 `comAndWordProtocol cap` is uniform strict PPT whenever `cap` is computable in polynomial time from
