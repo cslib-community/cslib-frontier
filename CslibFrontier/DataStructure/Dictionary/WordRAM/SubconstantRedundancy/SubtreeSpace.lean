@@ -39,8 +39,8 @@ read bounds directly from `U ≤ 2 ^ w` and `V ≤ 2 ^ w` (with `V ≤ 2 ^ w` su
 ## Main results
 
 * `clmulRep_core_iff`, `innerTableRep_core_iff`, `waitRep_core_iff`, `splitLeafRep_core_iff`,
-  `rootStorageRep_core_iff`: component equivalences between flat canonical predicates and
-  projected `coreLayout` views.
+  `sharedRootPoolRep_core_iff`, `rootNodeRep_core_iff`, `rootStorageRep_core_iff`: component
+  equivalences between flat canonical predicates and projected `coreLayout` views.
 * `rootForestPot_congr`: `rootForestPot` invariance under equal `toBits` views of the `rootMeta`
   and `rootPoolDir` ports (requiring only `U ≤ 2 ^ w`).
 * `treeMemRep_iff_treeStoreRep`: full equivalence between `Layout.TreeMemRep` and `TreeStoreRep`
@@ -531,7 +531,10 @@ private theorem rootPoolRep_transfer (e₁ e₂ : RootPoolEnv)
     obtain ⟨hu, hord, heq⟩ := hr.tail_bwd t ht'
     exact ⟨hu, (hc _ hu).symm ▸ hord, heq⟩
 
-private theorem sharedRootPoolRep_core_iff {w fr base : ℕ}
+/-- Equivalence between flat `RootPoolRep` on the canonical doubled root value pool (for arbitrary
+bucket counts `cnts`) and `SharedRootPoolRep` on the projected `coreLayout` view under `U ≤ 2 ^ w`
+and `V ≤ 2 ^ w`. -/
+theorem sharedRootPoolRep_core_iff {w fr base : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max)
     (hU : U ≤ 2 ^ w) (hV : V ≤ 2 ^ w) (hfr : base + totalSpaceWords h w ≤ fr)
     (cnts : ℕ → ℕ) (vals : ℕ → ℕ → ℕ) (mem : ℕ → ℕ) :
@@ -668,7 +671,10 @@ private theorem rootArr_core_eq {w fr base a0 a1 m width i : ℕ}
   simp only [Nat.add_assoc]
   rfl
 
-private theorem rootNodeRep_core_iff {w fr base tc : ℕ}
+/-- Equivalence between `RootNodeRep` for a single level-1 root `u` on the projected `coreLayout`
+view and its flat canonical count, quotient, key-injectivity, B+-tree slice, and query invariants
+under `U ≤ 2 ^ w`, given seed agreement `hseed`. -/
+theorem rootNodeRep_core_iff {w fr base tc : ℕ}
     (h : ValidRegime U V n R p_min q_min p_max q_max) (hU : U ≤ 2 ^ w)
     (hfr : base + totalSpaceWords h w ≤ fr) (u : Fin ((canonicalSchedule h).numNodes 1))
     (rn : (canonicalSchedule h).RootNode) (row : ℕ → ℕ) (mem : ℕ → ℕ)

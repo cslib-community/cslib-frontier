@@ -12,6 +12,7 @@ import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelati
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.InfiniteMemory
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.ModifiedCovariance
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MovingAverage
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MultiStep
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.RationalDensity
@@ -190,8 +191,8 @@ register_result "covariance-method" where
     combination of the past samples vanishes at all these times; and an example with two samples \
     in which every optimal filter has a zero that violates minimum delay, which the source says \
     can happen. Not included: the search over the lag P, the Cholesky decomposition, the \
-    stabilized covariance method, and that the matrix is positive definite for a process with \
-    positive definite autocorrelation matrices."
+    stabilized covariance method (see modified-covariance-method), and that the matrix is \
+    positive definite for a process with positive definite autocorrelation matrices."
 
 register_result "infinite-memory-prediction" where
   title := "Linear prediction from the infinite past"
@@ -503,3 +504,36 @@ register_result "moving-average-prediction" where
     closed formulas for each memory, which are not in the source. The errors tend to the larger \
     one of 1 and the square of b, which is the error for the infinite past if this has an \
     orthogonal projection. Not included: the prediction gain in decibels and its plot."
+
+register_result "modified-covariance-method" where
+  title := "The modified covariance method gives a minimum delay prediction error filter"
+  topic := "signal processing"
+  sources := [
+    { paper := KabalLibtsp2003,
+      theorem := "Routine SPcovMXpc",
+      locator := "Section Description" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.aeval_stepUp_modifiedReflection_ne_zero
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.sumSqError_succ_eq,
+    Cslib.LinearPrediction.abs_modifiedReflection_lt_one
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-182 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit 89bfad809d (before a rebase) \
+    against the description of the routine and Gersho and Gray, Section 4.6. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23221#issuecomment-8117324645. The \
+    same agent then checked the corollary on the bound of the reflection coefficients, which no \
+    longer assumes optimal coefficients, and the changed scope sentence at commit 3723b1f452. \
+    Record: https://github.com/cslib-community/cslib-frontier/pull/23221#issuecomment-8119203443"
+  scope := "Real signals and sums over a finite set of times, for any optimal predictors of the \
+    covariance method, also for singular matrices. The magnitudes of the reflection coefficients \
+    come from the ratios of successive errors and the signs from the last coefficients of the \
+    prediction error filters. The filter has no zero in the closed unit disc of the delay for \
+    each memory with a nonzero error. The bound on the reflection coefficients also holds for \
+    coefficients that are not optimal. Gersho and Gray, Section 4.6, p. 112, mention the method \
+    without its equations. Not included: the Cholesky decomposition, the treatment of matrices \
+    that are numerically not positive definite, and the error of the new filter on the signal."
