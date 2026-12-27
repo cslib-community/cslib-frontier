@@ -98,8 +98,7 @@ pieces. -/
     | .d =>
       [.slice [(O.order (step.cdHalfKey v lm false hp)).val]
         fib.zeroR (inReg (step.motifArc lm.motif)), .zero (padR.pad k)]
-    | .m => [.zero (padR.pad k)]
-    | .n => [.zero (padR.pad k)]
+    | .m | .n => [.zero (padR.pad k)]
   | .inr (.inr ⟨⟨p, m, .inr (.inr (.inl e))⟩, owner⟩) =>
     let lm : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) :=
       ⟨⟨(m, SixPartyLayout.site step.layout p), owner⟩, ⟨p, rfl⟩⟩
@@ -149,15 +148,20 @@ every local map in map order, and the old half-wires of every owner. -/
         (inReg (step.ownerHalfArc v O.owners o i))
   .shrink ⟨priv.hiddenR, fieldSpecs, maps, oldOut⟩
 
-/-- Every output position carries a local map: an A map at a motif with its A site there. -/
-private theorem one_le_mapCount : 1 ≤ O.mapCount := by
-  have h := step.geometry.card_roleSite step.layout (SixPartyLayout.site step.layout .a)
-    (step.outputNumbering.nodes.symm v)
-  have hq := two_le_quarter j
-  unfold quarter at hq
-  obtain ⟨⟨m, hm⟩⟩ := (Nat.card_ne_zero.mp (h.trans_ne
-    (Nat.mul_ne_zero (Nat.two_pow_pos j).ne' (by omega)))).1
-  exact (O.mapOrder ⟨⟨(m, SixPartyLayout.site step.layout .a), hm⟩, ⟨.a, rfl⟩⟩).pos
+/-- There are `6 * roleCount j` local maps at `v`: one for every party and every motif with the
+site of that party at `v`. -/
+private theorem mapCount_eq : O.mapCount = 6 * roleCount j := by
+  let e : step.geometry.LocalMap step.layout (step.outputNumbering.nodes.symm v) ≃
+      (p : Party) × {m : step.geometry.Motif // step.geometry.roleSite step.layout m
+        (SixPartyLayout.site step.layout p) = step.outputNumbering.nodes.symm v} :=
+    { toFun := fun x => ⟨x.snd.val, x.fst.val.fst, by rw [x.snd.property]; exact x.fst.property⟩
+      invFun := fun y =>
+        ⟨⟨(y.snd.val, SixPartyLayout.site step.layout y.fst), y.snd.property⟩, y.fst, rfl⟩
+      left_inv := fun x => Sigma.subtype_ext (Subtype.ext (Prod.ext rfl x.snd.property)) rfl
+      right_inv := fun _ => rfl }
+  have hc : Fintype.card Party = 6 := by decide
+  rw [← Nat.card_eq_of_equiv_fin O.mapOrder, Nat.card_congr e, Nat.card_sigma]
+  simp only [step.geometry.card_roleSite, Finset.sum_const, Finset.card_univ, hc, smul_eq_mul]
 
 /-- A half-wire of an owner of the fiber of `v` has an end at `v`, so its width is read at `v`. -/
 private theorem needDart_ownerHalfArc (o : Fin O.ownerCount) (i : Fin (2 ^ j + 2 ^ j)) :
@@ -268,6 +272,16 @@ variable (res power : ℕ) (v : Fin (n * 2 ^ tagBits (2 ^ j)) × BitString r)
   (O : step.ShrinkOrders v) (inReg : Arc n (2 ^ j) (shrinkBits j r) → ℕ)
   (payReg : step.geometry.Motif → Supply → ℕ) (prog : List CompactReg)
 
+/-- `compileShrinkLeaf` appends more registers than there are immediate records. -/
+private theorem count_le_regCount :
+    O.count ≤ shrinkLeafRegCount O.ownerCount O.privCount O.mapCount j out := by
+  obtain ⟨hoc, -, -, -, hc⟩ := step.shrinkOrders_bounds v O
+  have hc' : O.count = 2 * out + fiberCount j * (2 * 2 ^ j) + roleCount j * 32 := hc
+  have hFF : fiberCount j * (2 * 2 ^ j) = fiberCount j * (2 ^ j + 2 ^ j) := by ring
+  unfold shrinkLeafRegCount shrinkFiberRegCount shrinkOutRegCount shrinkMapPadRegCount
+  rw [hoc, step.mapCount_eq v O]
+  omega
+
 /-- Compile the shrinking leaf at `v` for a grid of resolution `res` and power `power`: append
 the fiber, private, output, map-direction and map-padding registers to `prog`, reading the
 input-arc widths from the registers `inReg` and the motif payloads from the registers `payReg`,
@@ -301,16 +315,16 @@ theorem compileShrinkLeaf_length :
 /-- The instructions appended by `compileShrinkLeaf` satisfy `CompactReg.Bounded M L B_bits`, and
 its operation satisfies `CompactOp.Bounded M L`, if the instructions of `prog` do, the registers
 of the input arcs read at `v` (`NeedDart ∅ {v}`) and the payload registers of the motifs read at
-`v` (`NeedMotif ∅ {v}`) are at most `M`, the final program length, `power * res`, `power` and
-every field index (`O.count ≤ M + 1`) are at most `M`, and the number `O.count` of immediate
-records is at most `L`. -/
+`v` (`NeedMotif ∅ {v}`) are at most `M`, the final program length, `power * res` and `power` are
+at most `M`, and the number `O.count` of immediate records is at most `L`. The field indices are
+below `O.count`, which is at most the final program length. -/
 theorem compileShrinkLeaf_bounded {M L B_bits : ℕ}
     (hp : ∀ g ∈ prog, g.Bounded M L B_bits)
     (hin : ∀ a, step.NeedDart ∅ {v} (step.inputNumbering.edges a) → inReg a ≤ M)
     (hpay : ∀ m, step.NeedMotif ∅ {v} m → ∀ e, payReg m e ≤ M)
     (hL : O.count ≤ L)
     (hM_prog : prog.length + shrinkLeafRegCount O.ownerCount O.privCount O.mapCount j out ≤ M)
-    (hM_pr : power * res ≤ M) (hM_p : power ≤ M) (hM_cnt : O.count ≤ M + 1) :
+    (hM_pr : power * res ≤ M) (hM_p : power ≤ M) :
     (∀ g ∈ (step.compileShrinkLeaf res power v O inReg payReg prog).2, g.Bounded M L B_bits) ∧
       (step.compileShrinkLeaf res power v O inReg payReg prog).1.Bounded M L := by
   obtain ⟨hab, hcd, hpay, hhalf⟩ := step.reads_le v O inReg payReg hin hpay
@@ -329,13 +343,8 @@ theorem compileShrinkLeaf_bounded {M L B_bits : ℕ}
   have fibCap : prog.length + shrinkFiberRegCount O.ownerCount j ≤ M :=
     (step.emitShrinkFiberRegs_length ..).symm.trans_le (Nat.le_of_add_right_le privCap)
   have quarterLen : quarter (2 ^ j) ≤ L := by omega
-  -- The map registers alone number at least `3 * quarter (2 ^ j) + 6`, since there is a map.
-  have hmaps : 3 * quarter (2 ^ j) + 6 ≤ M := by
-    have hmc := Nat.le_mul_of_pos_left (3 * quarter (2 ^ j)) (step.one_le_mapCount v O)
-    have hreg := hM_prog
-    unfold shrinkLeafRegCount shrinkMapDirRegCount at hreg
-    have := step.one_le_mapCount v O
-    omega
+  have hcnt : O.count ≤ M :=
+    (step.count_le_regCount v O).trans ((Nat.le_add_left _ _).trans hM_prog)
   have grid := max_le hM_pr hM_p
   have hmap (k : Fin O.mapCount) := (O.mapOrder.symm k).roleSite_eq
   have hsite (s : Fin (out + out)) {e m i}
@@ -371,7 +380,7 @@ theorem compileShrinkLeaf_bounded {M L B_bits : ℕ}
     privW privOff hidden outHalfW recvOff demAb copies dirAb dirCd abOff pad supW
     hL (by have := Nat.one_le_two_pow (n := j); omega) (hL_map.trans hL)
     ((le_of_max_le_left hL_fib).trans hL) quarterLen
-    (fun e => (hL_kept e).trans hL) (hL_8.trans hL) hM_cnt (by omega)⟩
+    (fun e => (hL_kept e).trans hL) (hL_8.trans hL) (by omega) (by omega)⟩
 
 end CompileShrinkLeaf
 
