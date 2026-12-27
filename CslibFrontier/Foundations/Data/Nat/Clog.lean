@@ -23,6 +23,8 @@ is at most `m · ⌈log_b n⌉` (`Nat.clog_pow_le_mul`), the cost of encoding ea
 * `Nat.clog_mul_le`: `⌈log_b (a * c)⌉ ≤ ⌈log_b a⌉ + ⌈log_b c⌉`.
 * `Nat.add_clog_le_clog_mul_add_one`: `⌈log_b a⌉ + ⌈log_b c⌉ ≤ ⌈log_b (a * c)⌉ + 1` for `1 ≤ a, c`.
 * `Nat.clog_succ_le`: `⌈log_b (n + 1)⌉ ≤ ⌈log_b n⌉ + 1`.
+* `Nat.clog_succ`: `⌈log_b (n + 1)⌉ = ⌈log_b n⌉` if `n < b ^ ⌈log_b n⌉`, else `⌈log_b n⌉ + 1`,
+  for `1 < b`.
 * `Nat.clog_le_self`: `⌈log_b n⌉ ≤ n`.
 * `Nat.clog_add_one_le_of_le_div`: `⌈log_b t⌉ + 1 ≤ ⌈log_b n⌉` when `t ≤ (n + b - 1) / b`.
 * `Nat.clog_two_eq_size_pred`: `⌈log₂ n⌉ = (n - 1).size`.
@@ -86,6 +88,15 @@ theorem clog_succ_le (b n : ℕ) : clog b (n + 1) ≤ clog b n + 1 := by
     calc n + 1 ≤ b ^ clog b n + b ^ clog b n := Nat.add_le_add h1 h2
       _ = 2 * b ^ clog b n := (Nat.two_mul _).symm
       _ ≤ b * b ^ clog b n := Nat.mul_le_mul_right _ hb
+
+/-- Exact step formula for the ceiling logarithm: for `1 < b`, incrementing `n` keeps
+`⌈log_b n⌉` unchanged when `n < b ^ ⌈log_b n⌉` and increases it by `1` otherwise. -/
+theorem clog_succ {b : ℕ} (hb : 1 < b) (n : ℕ) :
+    clog b (n + 1) = if n < b ^ clog b n then clog b n else clog b n + 1 := by
+  split_ifs with hlt
+  · exact le_antisymm (clog_le_of_le_pow hlt) (clog_mono_right b (Nat.le_succ n))
+  · exact le_antisymm (clog_succ_le b n)
+      ((lt_clog_iff_pow_lt hb).mpr (Nat.lt_succ_of_le (Nat.le_of_not_lt hlt)))
 
 /-- Ceiling logarithm is bounded by its argument: `⌈log_b n⌉ ≤ n`. -/
 theorem clog_le_self (b n : ℕ) : clog b n ≤ n := by

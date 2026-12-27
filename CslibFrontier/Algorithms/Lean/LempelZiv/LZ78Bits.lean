@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Counter
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.Nat.Clog
 import CslibFrontier.Tactic.LinarithCast
 
 /-!
@@ -39,8 +40,8 @@ never expands its input by more than a vanishing fraction over the fixed-length 
 * `Cslib.Algorithms.Lean.LempelZiv.LZ78.encodeBits`,
   `Cslib.Algorithms.Lean.LempelZiv.LZ78.decodeBits`: the LZ78 bit code.
 * `Cslib.Algorithms.Lean.LempelZiv.LZ78.bitsToPairsImpl`,
-  `Cslib.Algorithms.Lean.LempelZiv.LZ78.decodeBitsImpl`: linear-time compiler implementations of
-  `bitsToPairs` and `decodeBits`.
+  `Cslib.Algorithms.Lean.LempelZiv.LZ78.decodeBitsImpl`: single-pass and array-backed compiler
+  implementations of `bitsToPairs` and `decodeBits` (no formal running-time theorem is claimed).
 
 ## Main results
 
@@ -351,23 +352,6 @@ private theorem readLsb_eq (n : ℕ) (bs : List Bool) (pow2 acc : ℕ) :
       cases bit <;>
         simp only [Bool.false_eq_true, ↓reduceIte, Bool.toNat_false, Bool.toNat_true] <;> ring_nf
 
-private theorem clog_two_succ {n : ℕ} :
-    Nat.clog 2 (n + 1) = if n < 2 ^ Nat.clog 2 n then Nat.clog 2 n else Nat.clog 2 n + 1 := by
-  have hle : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by norm_num) n
-  have hmono : Nat.clog 2 n ≤ Nat.clog 2 (n + 1) := Nat.clog_mono_right 2 (Nat.le_succ n)
-  split_ifs with hlt
-  · exact le_antisymm (Nat.clog_le_of_le_pow hlt) hmono
-  · have hgt : Nat.clog 2 n < Nat.clog 2 (n + 1) := by
-      by_contra hnot
-      have h1 : n + 1 ≤ 2 ^ Nat.clog 2 n := (Nat.le_pow_clog (b := 2) (by norm_num) (n + 1)).trans
-        (Nat.pow_le_pow_right (by norm_num) (by omega))
-      omega
-    have hpow : n + 1 ≤ 2 ^ (Nat.clog 2 n + 1) := by
-      have : 0 < 2 ^ Nat.clog 2 n := Nat.pos_of_ne_zero (by positivity)
-      rw [Nat.pow_succ]
-      omega
-    exact le_antisymm (Nat.clog_le_of_le_pow hpow) hgt
-
 private def bitsToPairsLoop (e : α ≃ Fin k) (b : ℕ) :
     ℕ → ℕ → ℕ → ℕ → ℕ → List Bool → List (ℕ × α) → Option (List (ℕ × α))
   | 0, _, _, _, _, _, _ => none
@@ -414,7 +398,7 @@ private theorem bitsToPairsLoop_eq (e : α ≃ Fin k) (fuel : ℕ) :
             have hnext :
                 (if i + 1 < 2 ^ w then (w, 2 ^ w) else (w + 1, 2 ^ w + 2 ^ w)) =
                 (Nat.clog 2 (i + 1 + 1), 2 ^ Nat.clog 2 (i + 1 + 1)) := by
-              rw [clog_two_succ]
+              rw [Nat.clog_succ Nat.one_lt_two]
               split_ifs
               · rfl
               · simp only [w, Nat.pow_succ, Nat.mul_two]

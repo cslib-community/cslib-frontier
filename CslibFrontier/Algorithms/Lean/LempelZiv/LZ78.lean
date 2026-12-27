@@ -374,7 +374,7 @@ private structure TrieInv (dict : List (List α)) (trie : Array (List (α × ℕ
   prefix_closed : ∀ q ∈ dict, ∀ r, r <+: q → r ≠ [] → r ∈ dict
   sound : ∀ (u : ℕ) (hu : u < trie.size) (a : α) (v : ℕ),
     trie[u].lookup a = some v →
-      ∃ hv : v < trie.size, v ≠ 0 ∧
+      ∃ hv : v < trie.size,
         ([] :: dict)[v]'(by simp only [List.length_cons]; omega) =
           ([] :: dict)[u]'(by simp only [List.length_cons]; omega) ++ [a]
   complete : ∀ (u : ℕ) (hu : u < trie.size) (a : α),
@@ -396,13 +396,13 @@ private theorem trieInv_init : TrieInv ([] : List (List α)) #[[]] where
 private theorem trieInv_step_some {dict : List (List α)} {trie : Array (List (α × ℕ))}
     (hinv : TrieInv dict trie) {u : ℕ} (hu : u < trie.size) {a : α} {v : ℕ}
     (hfind : trie[u].lookup a = some v) :
-    ∃ hv : v < trie.size, v ≠ 0 ∧
+    ∃ hv : v < trie.size,
       ([] :: dict)[v]'(by simp only [List.length_cons]; have := hinv.size_eq; omega) =
         ([] :: dict)[u]'(by simp only [List.length_cons]; have := hinv.size_eq; omega) ++ [a] ∧
       ([] :: dict)[u]'(by simp only [List.length_cons]; have := hinv.size_eq; omega) ++ [a] ∈
         dict := by
-  obtain ⟨hv, hv0, hval⟩ := hinv.sound u hu a v hfind
-  refine ⟨hv, hv0, hval, ?_⟩
+  obtain ⟨hv, hval⟩ := hinv.sound u hu a v hfind
+  refine ⟨hv, hval, ?_⟩
   have hmem : ([] :: dict)[v]'(by simp only [List.length_cons]; have := hinv.size_eq; omega) ∈
       [] :: dict := List.getElem_mem _
   rcases List.mem_cons.1 hmem with hnil | hmem'
@@ -457,15 +457,15 @@ private theorem trieInv_insert {dict : List (List α)} {trie : Array (List (α �
       · obtain ⟨rfl, rfl⟩ := hit
         simp only [Array.getElem_modify_self, List.lookup_cons_self, Option.some.injEq] at hf
         subst hf
-        exact ⟨by omega, by omega, by rw [hget_eq, hget_lt hw', hp]⟩
+        exact ⟨by omega, by rw [hget_eq, hget_lt hw', hp]⟩
       · have hf' : trie[w].lookup b = some v := by
           rw [Array.getElem_modify] at hf
           split_ifs at hf with hwu
           · simpa [List.lookup_cons,
               beq_eq_false_iff_ne.2 fun h => hit ⟨hwu.symm, h.symm⟩] using hf
           · exact hf
-        obtain ⟨hv, hv0, hval⟩ := hinv.sound w hw' b v hf'
-        exact ⟨by omega, hv0, by rw [hget_lt hv, hget_lt hw', hval]⟩
+        obtain ⟨hv, hval⟩ := hinv.sound w hw' b v hf'
+        exact ⟨by omega, by rw [hget_lt hv, hget_lt hw', hval]⟩
     · simp at hf
   · intro w hw b hmem
     have hw' : w < trie.size := Nat.lt_of_le_of_ne (by omega) fun heq => by
@@ -567,7 +567,7 @@ private theorem parseTrieGo_eq (xs : List α) :
       simp only [List.isEmpty_nil, ↓reduceIte, Array.toList_push, List.append_assoc,
         List.singleton_append, splitPhraseAux, hacc, hnot]
     · dsimp only
-      obtain ⟨hv, _, hval, hmem⟩ := trieInv_step_some hinv hu hfind
+      obtain ⟨hv, hval, hmem⟩ := trieInv_step_some hinv hu hfind
       have hmem' : revAcc.reverse ++ [a] ∈ dict := hacc ▸ hmem
       have hacc' : (a :: revAcc).reverse =
           ([] :: dict)[v]'(by simp only [List.length_cons]; have := hinv.size_eq; omega) := by
@@ -668,7 +668,7 @@ private theorem encodeTrieGo_eq (xs : List α) :
         List.singleton_append]
       rw [hinv.nodup.idxOf_getElem]
     · dsimp only
-      obtain ⟨hv, _, hval, hmem⟩ := trieInv_step_some hinv hu hfind
+      obtain ⟨hv, hval, hmem⟩ := trieInv_step_some hinv hu hfind
       rw [ih dict trie u v (some a) out hinv hu hv (by simp)
         (fun b hb => Option.some.inj hb ▸ hval)]
       simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte, splitPhraseAux, hmem, hval]
