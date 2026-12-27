@@ -197,6 +197,34 @@ def stepCopyPre : Code .exact 48 :=
 def stepEmitPreRec : Code .exact 48 :=
   .seq storePreClaims (.seq storeMid storePost)
 
+/-! ### Register frames
+
+Of the loop-state registers `0` to `9`, each phase keeps those it does not write, so that a
+caller can carry them across a phase without unfolding it. -/
+
+/-- `stepInit` keeps `hdrBase` and `sCur`; it writes the other loop-state registers. -/
+theorem stepInit_preserves {i : Fin 48} (hi : i = hdrBase ∨ i = sCur) : stepInit.Preserves i := by
+  rcases hi with rfl | rfl <;> decide
+
+/-- `stepEmitLane` keeps the loop-state registers. -/
+theorem stepEmitLane_preserves {i : Fin 48} (hi : i.val < 10) : stepEmitLane.Preserves i := by
+  unfold stepEmitLane
+  refine ⟨?_, ?_, Code.preserves_rename_of_offset _ _ (fun _ => rfl) i (.inl (by omega))⟩ <;>
+    (revert hi; revert i; decide)
+
+/-- `stepCopyPre` keeps the loop-state registers. -/
+theorem stepCopyPre_preserves {i : Fin 48} (hi : i.val < 10) : stepCopyPre.Preserves i := by
+  unfold stepCopyPre
+  refine ⟨?_, Code.preserves_rename_of_offset _ _ (fun _ => rfl) i (.inl (by omega)), ?_,
+    Code.preserves_rename_of_offset _ _ (fun _ => rfl) i (.inl (by omega))⟩ <;>
+    (revert hi; revert i; decide)
+
+/-- `stepEmitPreRec` keeps the loop-state registers other than `arenaPtr`, which it writes. -/
+theorem stepEmitPreRec_preserves {i : Fin 48} (hi : i.val < 10) (hne : i ≠ arenaPtr) :
+    stepEmitPreRec.Preserves i := by
+  unfold stepEmitPreRec
+  revert hne hi; revert i; decide
+
 /-! ### Contracts -/
 
 /-- In twenty steps and without writing memory, `stepInit` sets the constants, starts the job
