@@ -331,37 +331,44 @@ private theorem Tables.le_of_mem_records_shorten {T : Tables n m} {M : ℕ}
     · have := hM (mem_records.mpr (.inr (.inr ⟨j, hj, by simpa [shorten, hjk] using h⟩)))
       omega
 
-/-- The new edges are at least `-n * W`, even before the potential is repaired. -/
-private theorem Small.neg_le_shorten (hs : N.Small W h₀ r.edge (r.pot[·]))
-    (hr : N.IsLowerPotential r.edge (r.pot[·])) (hO : ∀ p q, r.edge p q ≤ N.req p q)
-    (hreq : ∀ {p q} {v : ℤ}, N.req p q = v → -(W : ℤ) ≤ v) (hlow : ∀ k, -(W : ℤ) ≤ N.lower k)
-    (hk : N.lower k ≤ W) {p q : Fin n} {v : ℤ}
-    (hv : N.shorten r.edge k ((N.close r k)[·]) p q = v) : -((n * W : ℕ) : ℤ) ≤ v := by
+/-- The new lengths are at least `-n * W`, even before the potential is repaired. -/
+private theorem Tables.neg_le_of_mem_records_shorten {T : Tables n m} (hT : T.Represents N r.edge)
+    (hs : N.Small W h₀ r.edge (r.pot[·])) (hr : N.IsLowerPotential r.edge (r.pot[·]))
+    (hO : ∀ p q, r.edge p q ≤ N.req p q) (hreq : ∀ {p q} {v : ℤ}, N.req p q = v → -(W : ℤ) ≤ v)
+    (hlow : ∀ k, -(W : ℤ) ≤ N.lower k) (hk : N.lower k ≤ W) {p q : Fin n} {c : ℤ}
+    (hc : (p, q, (c : WithTop ℤ)) ∈ (T.shorten N k ((N.close r k)[·])).records N) :
+    -((n * W : ℕ) : ℤ) ≤ c := by
   obtain ⟨s, hs₁, hs₂⟩ := hs.exists_potential hr hO hreq hlow
   have hpot := hs.basic hs₂
-  have hold {v : ℤ} (hv : r.edge p q = v) : -((n * W : ℕ) : ℤ) ≤ v := by
-    have := hpot.ordinary p q
-    rw [hv] at this
-    exact neg_le_of_potential hs₁ (by exact_mod_cast this)
-  unfold shorten at hv
-  split_ifs at hv with h₁ h₂
-  · have := hpot.le_close (k := k) hr p
-    dsimp only at hv
-    rw [hv] at this
-    exact neg_le_of_potential hs₁ (p := p) (q := N.tgt k) (by exact_mod_cast this)
-  · rcases min_choice (r.edge p q) (((N.close r k)[p]).map
-      fun v => max (v - N.upper k) (-N.lower k)) with e | e <;> rw [e] at hv
-    · exact hold hv
-    · cases e' : (N.close r k)[p] with
-      | top => simp [e'] at hv
-      | coe w =>
-        rw [e', WithTop.map_coe, WithTop.coe_inj] at hv
-        have h₃ := le_max_right (w - N.upper k) (-N.lower k)
-        have h₄ : W ≤ n * W := Nat.le_mul_of_pos_left W p.pos
-        zify at h₄
-        push_cast
-        omega
-  · exact hold hv
+  have hold {q : Fin n} (h : T.Has N p q c) : -((n * W : ℕ) : ℤ) ≤ c :=
+    neg_le_of_potential hs₁ (p := p) (q := q) (by
+      exact_mod_cast (hpot.ordinary p q).trans (add_le_add_right (hT.le h) _))
+  rcases mem_records.mp hc with h | ⟨j, hj, h⟩ | ⟨j, hj, h⟩
+  · exact hold (.inl h)
+  · by_cases hjk : j = k
+    · subst hjk
+      have h : (N.close r j)[p] = c := by simpa [shorten] using h
+      have := hpot.le_close (k := j) hr p
+      rw [h] at this
+      exact neg_le_of_potential hs₁ (p := p) (q := N.tgt j) (by exact_mod_cast this)
+    · exact hold (.inr (.inl ⟨j, hj, by simpa [shorten, hjk] using h⟩))
+  · by_cases hjk : j = k
+    · subst hjk
+      have h : min (T.start j p) (((N.close r j)[p]).map
+          fun v => max (v - N.upper j) (-N.lower j)) = c := by simpa [shorten] using h
+      rcases min_choice (T.start j p) (((N.close r j)[p]).map
+        fun v => max (v - N.upper j) (-N.lower j)) with e | e <;> rw [e] at h
+      · exact hold (.inr (.inr ⟨j, hj, h⟩))
+      · cases e' : (N.close r j)[p] with
+        | top => simp [e'] at h
+        | coe w =>
+          rw [e', WithTop.map_coe, WithTop.coe_inj] at h
+          have h₁ := le_max_right (w - N.upper j) (-N.lower j)
+          have h₂ : W ≤ n * W := Nat.le_mul_of_pos_left W p.pos
+          zify at h₂
+          push_cast
+          omega
+    · exact hold (.inr (.inr ⟨j, hj, by simpa [shorten, hjk] using h⟩))
 
 /-- The numbers in the network are at most `W`, and the lower bounds are not negative. -/
 structure Within (N : STNU (Fin n) (Fin m) ℤ) (W : ℕ) : Prop where
@@ -440,9 +447,8 @@ theorem Tracks.natAbs_le (h : N.Tracks W h₀ i T r) (hW : N.Within W) {p q : Fi
   constructor <;> linarith
 
 /-- The new lengths are bounded even before the potential is repaired. -/
-theorem Tracks.natAbs_shorten_le (h : N.Tracks W h₀ i T r) (hW : N.Within W)
-    (hka : N.act k ≠ N.tgt k) {p q : Fin n} {c : ℤ}
-    (hc : (p, q, (c : WithTop ℤ)) ∈ (T.shorten N k ((N.close r k)[·])).records N) :
+theorem Tracks.natAbs_shorten_le (h : N.Tracks W h₀ i T r) (hW : N.Within W) {p q : Fin n}
+    {c : ℤ} (hc : (p, q, (c : WithTop ℤ)) ∈ (T.shorten N k ((N.close r k)[·])).records N) :
     c.natAbs ≤ (n + i + 2) * W := by
   have hU := hW.upper_le k
   have hL := hW.lower_le k
@@ -451,13 +457,9 @@ theorem Tracks.natAbs_shorten_le (h : N.Tracks W h₀ i T r) (hW : N.Within W)
   have h₄ := Tables.le_of_mem_records_shorten (M := (i + 1) * W) (W := W) h.represents h.pot
     (fun j => by have := hW.lower_le j; have := hW.upper_le j; push_cast; omega) hL₀ (by omega)
     hU (fun hc => by push_cast; exact h.records_le hc) hc
-  have hle := (h.represents.shorten hka (N.close_le r k)).le (Tables.mem_records.mp hc)
-  have h₃ : -((n * W : ℕ) : ℤ) ≤ c := by
-    obtain ⟨v, hv⟩ := WithTop.ne_top_iff_exists.mp (hle.trans_lt (WithTop.coe_lt_top c)).ne
-    have h₃ := h.small.neg_le_shorten h.pot h.le (fun hv => by have := hW.req hv; omega)
-      (fun k => by have := hW.lower_nonneg k; omega) (by omega) hv.symm
-    rw [← hv] at hle
-    exact h₃.trans (by exact_mod_cast hle)
+  have h₃ := Tables.neg_le_of_mem_records_shorten h.represents h.small h.pot h.le
+    (fun hv => by have := hW.req hv; omega) (fun k => by have := hW.lower_nonneg k; omega)
+    (by omega) hc
   have h₅ : (0 : ℤ) ≤ n * W := by positivity
   push_cast at h₃ h₄
   zify
