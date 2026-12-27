@@ -65,7 +65,10 @@ register_result "markov-code-redundancy-three-halves-log-log" where
     96c91612f6 against JurgensenKonstantinidis1997 (first edition, Vol. 1, Ch. 8; scan SHA-256 \
     10c9ada5…a83bab), printed pp. 590–591 from rendered page images: PASS; delta re-check by \
     claude-source-main-22833 at main commit 0c42ff01d7: PASS \
-    (https://github.com/cslib-community/cslib-frontier/pull/22833#issuecomment-8117637776)."
+    (https://github.com/cslib-community/cslib-frontier/pull/22833#issuecomment-8117637776); \
+    separate-context check by claude-source-22836 at commit 3dc4008a4b of the general count \
+    mul_ncard_markovLayer: PASS \
+    (https://github.com/cslib-community/cslib-frontier/pull/22836#issuecomment-8127735978)."
   scope := "Theorem 11.5(2): there is an injective, length-monotonic κ : ℕ → {0, 1}* whose image \
     is Markov's K(2), an overlap-free prefix code, with ϱ_κ(n) ≤ (1 + ε)(3/2) log₂ log₂ n \
     eventually for every ε > 0 (the chapter's ≲). For every length-monotonic κ with image K(2) \
