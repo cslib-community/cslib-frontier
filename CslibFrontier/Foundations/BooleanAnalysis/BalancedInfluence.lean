@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 import CslibFrontier.Foundations.BooleanAnalysis.KahnKalaiLinial
 import CslibFrontier.Foundations.BooleanAnalysis.Pivotal
 import CslibFrontier.Foundations.BooleanAnalysis.TribesInfluence
-import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
