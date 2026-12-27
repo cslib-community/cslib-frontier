@@ -12,6 +12,7 @@ public import Mathlib.Algebra.Order.BigOperators.Group.Finset
 public import Mathlib.Data.ENat.Lattice
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import CslibFrontier.Foundations.Data.ENat.IInf
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 
 /-!
@@ -173,12 +174,11 @@ theorem HasNonnegFactorization.transpose {ρ : Type*} [Fintype ρ]
 
 /-- **Rank is at most nonnegative rank**: a nonnegative factorization with inner dimension `r` is
 in particular a factorization through `R ^ r`. -/
-theorem rank_le_nonnegRank [StrongRankCondition R] [Finite n] :
+theorem rank_le_nonnegRank [StrongRankCondition R] :
     (M.rank : ℕ∞) ≤ M.nonnegRank :=
   le_nonnegRank_iff.2 fun r ⟨T, U, _, _, hTU⟩ => by
     rw [← hTU]
-    exact_mod_cast (rank_mul_le_right T U).trans (rank_le_card_height U |>.trans_eq
-      (Fintype.card_fin r))
+    exact_mod_cast (Cslib.ForMathlib.Matrix.rank_mul_le_card T U).trans_eq (Fintype.card_fin r)
 
 end CommSemiring
 

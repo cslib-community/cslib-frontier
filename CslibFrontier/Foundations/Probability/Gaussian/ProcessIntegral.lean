@@ -48,6 +48,7 @@ Gaussian, because the Gaussian random variables form a closed subset of `L²`.
 public section
 
 open MeasureTheory ProbabilityTheory Filter Set Function
+open Cslib.ForMathlib.MeasureTheory.L2 (coeFn_sum_smul_toLp)
 open scoped ENNReal Topology
 
 namespace Cslib.ForMathlib.ProbabilityTheory
@@ -89,15 +90,6 @@ private theorem isClosed_hasGaussianLaw [IsProbabilityMeasure P] :
       Function.comp_def] using h.tendsto_charFun t
   simp only [key, ofPred_forall]
   exact isClosed_iInter fun t => isClosed_eq (hchar t) (by fun_prop)
-
-private theorem coeFn_sum_smul_toLp {κ : Type*} {Z : κ → Ω → ℝ} (hZ : ∀ k, MemLp (Z k) 2 P)
-    (J : Finset κ) (c : κ → ℝ) :
-    (∑ k ∈ J, c k • (hZ k).toLp : Lp ℝ 2 P) =ᵐ[P] fun ω => ∑ k ∈ J, c k * Z k ω := by
-  filter_upwards [Lp.coeFn_fun_finsetSum J fun k => c k • (hZ k).toLp,
-    (Finset.eventually_all J).2 fun k _ => (Lp.coeFn_smul (c k) (hZ k).toLp).and (hZ k).coeFn_toLp]
-    with ω h h'
-  rw [h]
-  exact Finset.sum_congr rfl fun k hk => by simp [(h' k hk).1, (h' k hk).2]
 
 /-- Random variables in the closed linear span of a Gaussian process in `L²` form a Gaussian
 process. -/

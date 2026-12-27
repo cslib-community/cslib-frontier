@@ -262,7 +262,7 @@ theorem massFirst_eq_sum_histMass (Y : ProbOracleComp (ClosedPorts V) α)
 
 /-- Measuring last, with a score blind to the outcome, is the path functional of the
 program. -/
-private theorem massLast_const
+theorem massLast_const
     (hM : ∀ u, ∑ ξ, ‖(M ξ).toEuclideanLin u‖ ^ 2 = ‖u‖ ^ 2)
     (Y : ProbOracleComp (ClosedPorts V) α)
     (φ : EuclideanSpace ℂ (ClosedDev V Ref)) (f : α → ℝ) :
