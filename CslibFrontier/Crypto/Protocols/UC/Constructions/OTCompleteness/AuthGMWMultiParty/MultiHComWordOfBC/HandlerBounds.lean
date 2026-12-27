@@ -59,7 +59,9 @@ theorem length_record_le (κ c : ℕ) (key : MultiHComBCKey n) (b : Bool)
       (encMultiHComPubWordState n pub).length + (8 * (encMultiHComBCKey n key).length + 16) := by
   dsimp only [MultiHComPubWordState.record]
   split_ifs
-  · rw [length_encPub, length_encPub, encMultiHComBCKey_apply]
+  · rw [length_encPub, length_encPub,
+      show encMultiHComBCKey n key = encMultiHComBCKeyPayload n (multiHComBCKeyEquiv n key)
+        from rfl]
     cases key <;> dsimp only [MultiHComPubWordState.insert] <;> rw [encList_cons] <;>
       enc_len [multiHComBCKeyEquiv, Equiv.coe_fn_mk]
   · exact Nat.le_add_right _ _
@@ -70,7 +72,8 @@ theorem length_multiHComNetQ_bcKey_le {q : MultiHComNetQ n} {key : MultiHComBCKe
     (encMultiHComBCKey n key).length ≤ (encMultiHComNetQ n q).length + 4 := by
   rw [show ∀ q' : MultiHComNetQ n,
       encMultiHComNetQ n q' = encMultiHComNetQPayload n (multiHComNetQEquiv n q') from fun _ => rfl,
-    encMultiHComBCKey_apply]
+    show encMultiHComBCKey n key = encMultiHComBCKeyPayload n (multiHComBCKeyEquiv n key)
+      from rfl]
   cases q <;> cases h <;> enc_len [multiHComNetQEquiv, multiHComBCKeyEquiv, Equiv.coe_fn_mk]
 
 private abbrev growthConst (n : ℕ) : ℕ := 2 * n * (2 * n + 1) + 64
@@ -99,24 +102,8 @@ private theorem partyGrowsBy_update {st : MultiHComHybridWordState n} {q : Multi
 
 private theorem partyGrowsBy_abort (C : Finset (Fin n)) (sender : Fin n)
     (st : MultiHComHybridWordState n) :
-    PartyGrowsBy st (.abort sender) (.ack, st.setAbortAll C sender) := by
-  have hstep (i : Fin n) : 2 * (encMultiHComPartyWordState n
-        ((st.setAbortAll C sender).party i)).length + 1 ≤
-      (2 * (encMultiHComPartyWordState n (st.party i)).length + 1) + 2 * (2 * n + 1) := by
-    have hs : sender.val < n := sender.isLt
-    dsimp only [MultiHComHybridWordState.setAbortAll]
-    split_ifs
-    · exact Nat.le_add_right _ _
-    · rw [length_encParty, length_encParty, encList_cons]
-      enc_len [encFinEnum_fin_apply]
-  have hsum := (Finset.sum_le_sum (s := (Finset.univ : Finset (Fin n))) fun i _ =>
-    hstep i).trans_eq Finset.sum_add_distrib
-  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin,
-    smul_eq_mul, ← length_encFinFn, ← length_encFinFn] at hsum
-  dsimp only [PartyGrowsBy, growthConst]
-  refine hsum.trans ?_
-  rw [show n * (2 * (2 * n + 1)) = 2 * n * (2 * n + 1) by ring]
-  omega
+    PartyGrowsBy st (.abort sender) (.ack, st.setAbortAll C sender) :=
+  (length_setAbortAll_party_le C sender st).trans (by dsimp only [growthConst]; omega)
 
 local macro "enc_party" : tactic =>
   `(tactic| (rw [length_encParty, length_encParty, encList_cons, show ∀ q' : MultiHComNetQ n,

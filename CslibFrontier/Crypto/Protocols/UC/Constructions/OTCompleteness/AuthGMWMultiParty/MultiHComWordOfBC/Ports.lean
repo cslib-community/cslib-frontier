@@ -64,10 +64,6 @@ abbrev encMultiHComBCKeyPayload (n : ℕ) :=
 @[expose] def encMultiHComBCKey (n : ℕ) : MultiHComBCKey n ↪ List Bool :=
   (multiHComBCKeyEquiv n).toEmbedding.trans (encMultiHComBCKeyPayload n)
 
-/-- `encMultiHComBCKey` encodes the constructor payload. -/
-theorem encMultiHComBCKey_apply {n : ℕ} (key : MultiHComBCKey n) :
-    encMultiHComBCKey n key = encMultiHComBCKeyPayload n (multiHComBCKeyEquiv n key) := rfl
-
 /-- Total decoder for `encMultiHComBCKey n` (`n ≥ 1`). -/
 @[expose] def multiHComBCKeyDecoder (n : ℕ) [NeZero n] : Decoder (encMultiHComBCKey n) :=
   ((verKeyDecoder n).sum ((checkKeyDecoder n).sum

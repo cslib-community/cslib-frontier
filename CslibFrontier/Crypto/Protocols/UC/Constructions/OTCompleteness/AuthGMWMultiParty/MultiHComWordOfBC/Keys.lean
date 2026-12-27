@@ -26,10 +26,10 @@ not a globally shared state component.
 
 `MultiHComBCKey.index κ key = 4 * (maskSlot * n + sender) + phase`, where
 `maskSlot = multiHComMaskSlot κ id challenger round` is injective on `round < κ + 1`. The
-broadcaster itself is the `MultiBCSid.sender` component. Hence valid keys map injectively to
-sessions (`MultiHComBCKey.bcSid_injOn`) with index below `multiHComBCCap n cap κ`
-(`MultiHComBCKey.index_lt_cap`), which is polynomially bounded and polynomial-time computable
-whenever `cap` is.
+broadcaster itself is the `MultiBCSid.sender` component. Hence keys with `round < κ + 1` map
+injectively to sessions (`MultiHComBCKey.bcSid_injOn`), while valid keys have index below
+`multiHComBCCap n cap κ` (`MultiHComBCKey.index_lt_cap`), which is polynomially bounded and
+polynomial-time computable whenever `cap` is.
 
 ## Main definitions
 
@@ -46,8 +46,8 @@ whenever `cap` is.
 ## Main results
 
 * `Cslib.Crypto.Protocols.UC.MultiHComBCKey.bcSid_injOn`,
-  `Cslib.Crypto.Protocols.UC.MultiHComBCKey.index_lt_cap`: distinct valid keys use distinct
-  in-range broadcast sessions.
+  `Cslib.Crypto.Protocols.UC.MultiHComBCKey.index_lt_cap`: keys with in-range rounds use distinct
+  broadcast sessions, and valid keys stay below the session cap.
 * `Cslib.Crypto.Protocols.UC.multiHComBCCap_polynomiallyBounded`: polynomial cap growth.
 
 ## References
@@ -162,12 +162,11 @@ theorem index_lt_cap {n : ℕ} {cap : ℕ → ℕ} {κ : ℕ} {key : MultiHComBC
   dsimp only [index, multiHComBCCap]
   omega
 
-/-- Distinct valid keys are broadcast in distinct `fMultiBCWord` sessions. -/
-theorem bcSid_injOn {n κ c : ℕ} {k₁ k₂ : MultiHComBCKey n} (h₁ : k₁.valid κ c = true)
-    (h₂ : k₂.valid κ c = true) (h : k₁.bcSid κ = k₂.bcSid κ) : k₁ = k₂ := by
+/-- Keys with in-range rounds (`round < κ + 1`) are broadcast in distinct `fMultiBCWord`
+sessions. -/
+theorem bcSid_injOn {n κ : ℕ} {k₁ k₂ : MultiHComBCKey n} (hr₁ : k₁.check.round < κ + 1)
+    (hr₂ : k₂.check.round < κ + 1) (h : k₁.bcSid κ = k₂.bcSid κ) : k₁ = k₂ := by
   obtain ⟨hidx, hs⟩ := MultiBCSid.ext_iff.mp h
-  obtain ⟨_, _, hr₁⟩ := CheckKey.valid_iff.mp (check_valid h₁)
-  obtain ⟨_, _, hr₂⟩ := CheckKey.valid_iff.mp (check_valid h₂)
   have hp₁ := k₁.phase_lt
   have hp₂ := k₂.phase_lt
   dsimp only [bcSid, index] at hidx hs

@@ -45,6 +45,7 @@ machine UC [Canetti2020] is claimed.
 * `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.length_encParty`,
   `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.length_encPub`,
   `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.length_partyStepInput_le`,
+  `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.length_setAbortAll_party_le`,
   `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.isCostBounded_qPairSub`,
   `Cslib.Crypto.Protocols.UC.MultiHComProtocolWord.isCostBounded_qAllPeers`: shared encoded-state
   length bounds and pairwise-subroutine request-cost bounds.
@@ -187,6 +188,28 @@ theorem length_partyStepInput_le {n : ℕ} [NeZero n] (c : ℕ) (q : Fin n × Mu
   | queryCommit _ _ | queryOpen _ _ =>
     dsimp only [MultiHComPartyWordState.stepInput]; split_ifs <;> dsimp only <;> omega
 
+/-- `MultiHComHybridWordState.setAbortAll` grows the encoded party-state vector by at most
+`2 * n * (2 * n + 1)`. -/
+theorem length_setAbortAll_party_le {n : ℕ} (C : Finset (Fin n)) (sender : Fin n)
+    (st : MultiHComHybridWordState n) :
+    (encFinFn n (encMultiHComPartyWordState n) (st.setAbortAll C sender).party).length ≤
+      (encFinFn n (encMultiHComPartyWordState n) st.party).length + 2 * n * (2 * n + 1) := by
+  have hstep (i : Fin n) : 2 * (encMultiHComPartyWordState n
+        ((st.setAbortAll C sender).party i)).length + 1 ≤
+      (2 * (encMultiHComPartyWordState n (st.party i)).length + 1) + 2 * (2 * n + 1) := by
+    have hs : sender.val < n := sender.isLt
+    dsimp only [MultiHComHybridWordState.setAbortAll]
+    split_ifs
+    · exact Nat.le_add_right _ _
+    · rw [length_encParty, length_encParty, encList_cons]
+      enc_len [encFinEnum_fin_apply]
+  have hsum := (Finset.sum_le_sum (s := (Finset.univ : Finset (Fin n))) fun i _ =>
+    hstep i).trans_eq Finset.sum_add_distrib
+  rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+    smul_eq_mul, ← length_encFinFn, ← length_encFinFn] at hsum
+  refine hsum.trans_eq (congrArg _ ?_)
+  rw [Nat.mul_left_comm, Nat.mul_assoc]
+
 /-- Querying a single pairwise `fHCom2Word` subroutine has request cost bounded linearly in the
 query length. -/
 theorem isCostBounded_qPairSub {n : ℕ} [NeZero n] {i j : Fin n} (hne : i ≠ j)
@@ -289,11 +312,9 @@ theorem computable_multiHComPairCap (n : ℕ) {cap : ℕ → ℕ}
     (hκ : ComputableInPolyTime κ encIn encUnary)
     (hids : ComputableInPolyTime ids encIn (encList encNat)) :
     ComputableInPolyTime (fun a => (ids a).map (multiHComDataSlot n (κ a)))
-      encIn (encList encNat) := by
-  have hbin : ComputableInPolyTime (fun p : ℕ × ℕ => multiHComDataSlot n p.1 p.2)
-      (encProd encNat encNat) encNat := by
-    realize_ppt [multiHComDataSlot]
-  exact ComputableInPolyTime.mapWith hbin (ComputableInPolyTime.unary_to_binary.comp hκ) hids
+      encIn (encList encNat) :=
+  ComputableInPolyTime.mapWith (computable_dataSlot (.fst encNat encNat) (.snd encNat encNat))
+    (ComputableInPolyTime.unary_to_binary.comp hκ) hids
 
 /-- The mask slot of a computed round is computable in polynomial time. -/
 @[fun_prop] theorem computable_checkKey_maskSlot {n : ℕ} {γ : Type} {encIn : γ ↪ List Bool}

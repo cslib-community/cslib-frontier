@@ -126,18 +126,11 @@ private theorem length_setAbortAll_le {n : ℕ} (C : Finset (Fin n)) (sender : F
     (st : MultiHComHybridWordState n) :
     (encMultiHComHybridWordState n (st.setAbortAll C sender)).length ≤
       (encMultiHComHybridWordState n st).length + 4 * n * (2 * n + 1) := by
-  have hstep (i : Fin n) : 2 * (encMultiHComPartyWordState n
-        ((st.setAbortAll C sender).party i)).length + 1 ≤
-      (2 * (encMultiHComPartyWordState n (st.party i)).length + 1) + 2 * (2 * n + 1) := by
-    dsimp only [MultiHComHybridWordState.setAbortAll]
-    split_ifs <;> [exact Nat.le_add_right _ _; skip]
-    have _ : sender.val < n := sender.isLt
-    rw [length_encParty, length_encParty, encList_cons]; dsimp only
-    enc_len [encFinEnum_fin_apply]
-  have hsum := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin n))) fun i _ => hstep i
-  rw [length_encHybrid, length_encHybrid, length_encFinFn, length_encFinFn]
-  simp only [MultiHComHybridWordState.setAbortAll, Finset.sum_add_distrib, Finset.sum_const,
-    Finset.card_univ, Fintype.card_fin, smul_eq_mul] at hsum ⊢; nlinarith
+  have hp := length_setAbortAll_party_le C sender st
+  rw [length_encHybrid, length_encHybrid]
+  change 2 * (encFinFn n (encMultiHComPartyWordState n) (st.setAbortAll C sender).party).length +
+      (encMultiHComPubWordState n st.pub).length + 1 ≤ _
+  nlinarith
 
 private abbrev hybridGrowthConst (n : ℕ) : ℕ := 4 * n * (2 * n + 1) + 128
 

@@ -1762,10 +1762,11 @@ example : (bcKeys.map fun key => (key.index 1, key.sender)) =
       = true := by
   decide
 
-/-- No collision between any two valid keys, in any phases, for every `n`, `κ`, and capacity. -/
-example {n κ : ℕ} {k₁ k₂ : MultiHComBCKey n} (h₁ : k₁.valid κ (bcCap κ) = true)
-    (h₂ : k₂.valid κ (bcCap κ) = true) (hne : k₁ ≠ k₂) : k₁.bcSid κ ≠ k₂.bcSid κ :=
-  fun h => hne (MultiHComBCKey.bcSid_injOn h₁ h₂ h)
+/-- No collision between any two keys with rounds `< κ + 1`, in any phases, for every `n`
+and `κ`. -/
+example {n κ : ℕ} {k₁ k₂ : MultiHComBCKey n} (hr₁ : k₁.check.round < κ + 1)
+    (hr₂ : k₂.check.round < κ + 1) (hne : k₁ ≠ k₂) : k₁.bcSid κ ≠ k₂.bcSid κ :=
+  fun h => hne (MultiHComBCKey.bcSid_injOn hr₁ hr₂ h)
 
 /-- Delivery in all four phases: party `1` reads exactly the bit sent by the key's broadcaster, no
 other phase's session carries it, and nothing is read by a party it was not delivered to. -/
@@ -1820,21 +1821,20 @@ example : bcKeys.all (fun key => [false, true].all fun b => [0, 1, 2].all fun i 
     decide (agreedBit {0, 1} 1 s key = some b ∧ bcPoll s key i = some b)) = true := by
   decide
 
-/-- After an honest send, no adversarial query changes the agreed bit, and no other valid message
-acquires one. -/
+/-- After an honest send, no adversarial query changes the agreed bit, and no other key with an
+in-range round acquires one. -/
 example {κ : ℕ} {key key' : MultiHComBCKey 3} (hs : key.sender ∉ ({0, 1} : Finset (Fin 3)))
-    (hv : key.valid κ (bcCap κ) = true) (hv' : key'.valid κ (bcCap κ) = true) (hne : key' ≠ key)
-    (b : Bool) (q : MultiBCBackQ 3) :
+    (hr : key.check.round < κ + 1) (hcap : key.index κ < multiHComBCCap 3 bcCap κ)
+    (hr' : key'.check.round < κ + 1) (hne : key' ≠ key) (b : Bool) (q : MultiBCBackQ 3) :
     let s := ((MultiBCState.init (multiHComBCCap 3 bcCap κ) 1 {0, 1}).onInput key.sender
       (key.bcSid κ, .broadcast [b])).2
     agreedBit {0, 1} κ (s.onBackdoor q).2 key = some b ∧ agreedBit {0, 1} κ s key' = none := by
-  have hsend := fun k (hk : MultiHComBCKey.valid κ (bcCap κ) k = true) =>
-    agreedBit_send (BroadcastInv.init {0, 1} (multiHComBCCap 3 bcCap κ)) hs hv
-      (MultiHComBCKey.index_lt_cap hv) b hk
+  have hsend := fun (k : MultiHComBCKey 3) (hk : k.check.round < κ + 1) =>
+    agreedBit_send (BroadcastInv.init {0, 1} (multiHComBCCap 3 bcCap κ)) hs hr hcap b hk
   refine ⟨?_, ?_⟩
-  · rw [agreedBit_onBackdoor_of_honest _ q hs, hsend key hv, agreedBit_init]
+  · rw [agreedBit_onBackdoor_of_honest _ q hs, hsend key hr, agreedBit_init]
     simp
-  · rw [hsend key' hv', ite_eq_right hne, agreedBit_init]
+  · rw [hsend key' hr', ite_eq_right hne, agreedBit_init]
 
 /-- Agreed bits persist under backdoor queries without needing `BroadcastInv`, and inputs of any
 party other than an honest sender (corrupt or non-sender honest) leave its agreed bit unchanged. -/
@@ -1843,19 +1843,21 @@ example (s : MultiBCState 3) {κ : ℕ} (q : MultiBCBackQ 3) (qi : MultiBCInput 
     (hk : key.sender = 2) :
     agreedBit {0, 1} κ (s.onBackdoor q).2 key = some b ∧
       (∀ (i : Fin 3), i ≠ 2 →
-        agreedBit {0, 1} κ (s.onInput i qi).2 key = agreedBit {0, 1} κ s key) := by
-  have hhon : key.sender ∉ ({0, 1} : Finset (Fin 3)) := by rw [hk]; decide
-  exact ⟨agreedBit_onBackdoor_of_some q h, fun i hi =>
-    agreedBit_onInput_of_corrupt s (by rw [hk]; exact hi) qi hhon⟩
+        agreedBit {0, 1} κ (s.onInput i qi).2 key = agreedBit {0, 1} κ s key) :=
+  ⟨agreedBit_onBackdoor_of_some q h, fun i hi =>
+    agreedBit_onInput_of_ne_sender s (fun _ => by rw [hk]; exact hi) qi⟩
 
-/-- When `C = {0}` and `key.sender = 2`, inputs from both the non-sender honest party `1 ≠ 2`
-and the corrupted party `0 ≠ 2` leave the agreed bit unchanged. -/
-example (s : MultiBCState 3) {κ : ℕ} (qi : MultiBCInput 3) {key : MultiHComBCKey 3}
-    (hk : key.sender = 2) :
+/-- When `C = {0}`, inputs from both a non-sender honest party (`1 ≠ 2`) and a corrupted party
+(`0 ≠ 2`) leave an honest sender's (`key.sender = 2`) agreed bit unchanged, and for a corrupted
+sender (`key'.sender = 0 ∈ C`) even the sender's own input (`i = 0`) leaves it unchanged. -/
+example (s : MultiBCState 3) {κ : ℕ} (qi : MultiBCInput 3) {key key' : MultiHComBCKey 3}
+    (hk : key.sender = 2) (hk' : key'.sender = 0) :
     agreedBit {0} κ (s.onInput 1 qi).2 key = agreedBit {0} κ s key ∧
-      agreedBit {0} κ (s.onInput 0 qi).2 key = agreedBit {0} κ s key :=
-  ⟨agreedBit_onInput_of_corrupt s (by rw [hk]; decide) qi (by rw [hk]; decide),
-    agreedBit_onInput_of_corrupt s (by rw [hk]; decide) qi (by rw [hk]; decide)⟩
+      agreedBit {0} κ (s.onInput 0 qi).2 key = agreedBit {0} κ s key ∧
+      agreedBit {0} κ (s.onInput 0 qi).2 key' = agreedBit {0} κ s key' :=
+  ⟨agreedBit_onInput_of_ne_sender s (fun _ => by rw [hk]; decide) qi,
+    agreedBit_onInput_of_ne_sender s (fun _ => by rw [hk]; decide) qi,
+    agreedBit_onInput_of_ne_sender s (fun h => absurd (by rw [hk']; decide) h) qi⟩
 
 /-- An honest party with a valid key polls slot `0` and records a delivered bit in its own view. -/
 example {n κ : ℕ} {C : Finset (Fin n)} {i : Fin n} (hi : i ∉ C) {key : MultiHComBCKey n}

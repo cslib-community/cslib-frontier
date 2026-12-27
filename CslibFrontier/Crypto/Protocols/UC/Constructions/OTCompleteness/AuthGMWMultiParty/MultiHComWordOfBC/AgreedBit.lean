@@ -31,9 +31,9 @@ protocol uses.
 * `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_onInput_of_some`,
   `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_onBackdoor_of_some`: agreed bits
   persist.
-* `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_onInput_of_corrupt`,
+* `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_onInput_of_ne_sender`,
   `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_onBackdoor_of_honest`: inputs of parties
-  other than an honest sender, and backdoor queries, cannot change its agreed bit.
+  other than an honest sender, and backdoor queries, cannot change a session's agreed bit.
 * `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_send`: effect of an honest send.
 * `Cslib.Crypto.Protocols.UC.MultiHComBroadcast.agreedBit_of_poll`: every delivered bit is the
   agreed bit.
@@ -233,16 +233,20 @@ theorem agreedBit_onBackdoor_of_some {n κ : ℕ} {C : Finset (Fin n)} {s : Mult
     exact payload_onBackdoor q.2 h
   · exact h
 
-/-- Inputs of any party other than the honest sender do not change its agreed bit. -/
-theorem agreedBit_onInput_of_corrupt {n κ : ℕ} {C : Finset (Fin n)} (s : MultiBCState n)
-    {key : MultiHComBCKey n} {i : Fin n} (hi : i ≠ key.sender) (q : MultiBCInput n)
-    (hkey : key.sender ∉ C) : agreedBit C κ (s.onInput i q).2 key = agreedBit C κ s key := by
+/-- Inputs of any party other than an honest sender do not change the session's agreed bit. -/
+theorem agreedBit_onInput_of_ne_sender {n κ : ℕ} {C : Finset (Fin n)} (s : MultiBCState n)
+    {key : MultiHComBCKey n} {i : Fin n} (hi : key.sender ∉ C → i ≠ key.sender)
+    (q : MultiBCInput n) : agreedBit C κ (s.onInput i q).2 key = agreedBit C κ s key := by
   dsimp only [agreedBit]
   rw [MultiBCState.getSession_onInput i q.1 _ q.2 s]
   split_ifs with hk
-  · have hne : i ≠ q.1.sender := fun he => hi (he.trans (congrArg MultiBCSid.sender hk.2.2.symm))
-    simp only [sessionPayload, hkey, decide_false, Bool.false_eq_true, ↓reduceIte,
-      BroadcastState.onInput_submitted_of_ne hne, hk.2.2]
+  · by_cases hkey : key.sender ∈ C
+    · simp only [sessionPayload, hkey, decide_true, ↓reduceIte,
+        BroadcastState.onInput_outcome_eq, hk.2.2]
+    · have hne : i ≠ q.1.sender := fun he =>
+        hi hkey (he.trans (congrArg MultiBCSid.sender hk.2.2.symm))
+      simp only [sessionPayload, hkey, decide_false, Bool.false_eq_true, ↓reduceIte,
+        BroadcastState.onInput_submitted_of_ne hne, hk.2.2]
   · rfl
 
 /-- Backdoor queries do not change the agreed bit of an honest sender. -/
@@ -290,12 +294,13 @@ theorem agreedBit_of_poll {n κ c : ℕ} {C : Finset (Fin n)} {s : MultiBCState 
     · cases h
   · cases h
 
-/-- An honest send in the session of a valid key fixes its agreed bit, unless one was agreed on
-before, and leaves the agreed bits of all other valid keys unchanged. -/
-theorem agreedBit_send {n κ c c' : ℕ} {C : Finset (Fin n)} {s : MultiBCState n}
-    (hs : BroadcastInv C c' s) {key : MultiHComBCKey n} (hkey : key.sender ∉ C)
-    (hv : key.valid κ c = true) (hcap : key.index κ < c') (b : Bool) {key' : MultiHComBCKey n}
-    (hv' : key'.valid κ c = true) :
+/-- An honest send in the session of a key with an in-range round fixes its agreed bit, unless
+one was agreed on before, and leaves the agreed bits of all other keys with in-range rounds
+unchanged. -/
+theorem agreedBit_send {n κ c : ℕ} {C : Finset (Fin n)} {s : MultiBCState n}
+    (hs : BroadcastInv C c s) {key : MultiHComBCKey n} (hkey : key.sender ∉ C)
+    (hr : key.check.round < κ + 1) (hcap : key.index κ < c) (b : Bool) {key' : MultiHComBCKey n}
+    (hr' : key'.check.round < κ + 1) :
     agreedBit C κ (s.onInput key.sender (key.bcSid κ, .broadcast [b])).2 key' =
       if key' = key then some ((agreedBit C κ s key).getD b) else agreedBit C κ s key' := by
   by_cases he : key' = key
@@ -324,7 +329,7 @@ theorem agreedBit_send {n κ c c' : ℕ} {C : Finset (Fin n)} {s : MultiBCState 
         BroadcastState.onInput]
       rw [ite_eq_left ⟨rfl, by rw [hsub]; rfl, by rw [hout]; rfl⟩]
   · have hne : key'.bcSid κ ≠ key.bcSid κ := fun h =>
-      he (MultiHComBCKey.bcSid_injOn hv' hv h)
+      he (MultiHComBCKey.bcSid_injOn hr' hr h)
     simp only [agreedBit, MultiBCState.getSession_onInput, hne, and_false, ↓reduceIte, he]
 
 end Cslib.Crypto.Protocols.UC.MultiHComBroadcast
