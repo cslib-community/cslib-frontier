@@ -496,7 +496,9 @@ theorem exists_loop_of_decoupling {dec : SparseDecouplingCert} {real : SparseRea
     simp [cert, system, model, RatLTI.toSystem, mulVec, dotProduct, realOfList, ofLists_apply,
       ofList_apply]
 
-private theorem stored_eq_iff {c : Netlist} {φ φ' : Fin c.nodes → ℝ}
+/-- The charges and fluxes agree exactly when the terms under the derivative of the nodal equations
+do. -/
+theorem stored_eq_iff {c : Netlist} {φ φ' : Fin c.nodes → ℝ}
     {i i' : Fin c.branches.length → ℝ} :
     c.stored φ i = c.stored φ' i' ↔
       c.mna.E *ᵥ Fin.append φ i = c.mna.E *ᵥ Fin.append φ' i' := by
@@ -504,11 +506,12 @@ private theorem stored_eq_iff {c : Netlist} {φ φ' : Fin c.nodes → ℝ}
   exact ⟨fun h => h ▸ rfl, fun h => funext fun b => by
     simpa using congrFun h (Fin.natAdd c.nodes b)⟩
 
-private theorem isTrajectoryOn_of_isSolutionOn {c : Netlist} (hc : c.check = true)
-    {v : ℝ → Fin c.inputs → ℝ} {z : ℝ → Fin c.size → ℝ} (hz : c.mna.IsSolutionOn v z (Ici 0)) :
-    c.IsTrajectoryOn v (fun t j => z t (Fin.castAdd _ j)) (fun t b => z t (Fin.natAdd _ b))
-      (Ici 0) := by
-  refine (Netlist.isTrajectoryOn_iff hc (uniqueDiffOn_Ici 0)).2 ?_
+/-- A solution of the nodal equations is a trajectory. -/
+theorem isTrajectoryOn_of_isSolutionOn {c : Netlist} (hc : c.check = true) {s : Set ℝ}
+    (hs : UniqueDiffOn ℝ s) {v : ℝ → Fin c.inputs → ℝ} {z : ℝ → Fin c.size → ℝ}
+    (hz : c.mna.IsSolutionOn v z s) :
+    c.IsTrajectoryOn v (fun t j => z t (Fin.castAdd _ j)) (fun t b => z t (Fin.natAdd _ b)) s := by
+  refine (Netlist.isTrajectoryOn_iff hc hs).2 ?_
   simpa only [Fin.append_castAdd_natAdd] using hz
 
 /-- A solution `z` of the nodal equations whose clamp input `w` obeys the law is a trajectory. -/
@@ -519,7 +522,7 @@ theorem isClampedTrajectoryOn_of_isSolutionOn (hc : (c.withClamp p q).check = tr
       potential (fun j => z t (Fin.castAdd _ j)) q)) :
     c.IsClampedTrajectoryOn p q g u (fun t j => z t (Fin.castAdd _ j))
       (fun t b => z t (Fin.natAdd _ b)) (Ici 0) :=
-  isTrajectoryOn_of_isSolutionOn (c := c.withClamp p q) (z := z) hc fun t ht =>
+  isTrajectoryOn_of_isSolutionOn (c := c.withClamp p q) (z := z) hc (uniqueDiffOn_Ici 0) fun t ht =>
     (hz t ht).congr_deriv (congrArg (fun a => (c.withClamp p q).mna.F *ᵥ z t +
       (c.withClamp p q).mna.G *ᵥ clampInput c p q (u t) a + (c.withClamp p q).mna.b) (hw t ht))
 
@@ -680,7 +683,8 @@ theorem nodeVoltage_cast (z : List ℚ) (a b : ℕ) :
   rw [nodeVoltage, Rat.cast_sub, ← potential_ratCast, ← potential_ratCast]
   simp [realOfList, ofList_apply]
 
-private theorem realOfList_sourceList (w : ℕ → ℚ) :
+/-- The list of the source terms is `G w + b`. -/
+theorem realOfList_sourceList (w : ℕ → ℚ) :
     realOfList c.size (c.sourceList w) = c.mna.G *ᵥ (fun j => (w j : ℝ)) + c.mna.b := by
   funext r
   simp only [realOfList, ofList_apply, sourceList, Pi.add_apply, b_apply, mulVec, dotProduct,

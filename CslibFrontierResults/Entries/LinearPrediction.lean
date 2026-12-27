@@ -9,6 +9,7 @@ module
 
 import CslibFrontierResults.Registry
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.Autocorrelation
+import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.CovarianceMethod
 import CslibFrontier.Algorithms.Lean.SpeechCoding.LinearPrediction.MinimumDelay
 
 /-!
@@ -137,3 +138,46 @@ register_result "autocorrelation-method" where
     exactly if the recursion has no error zero; a finite signal is deterministic only if it is \
     zero. Not included: the covariance method, the ranks of the matrices of a deterministic \
     process, and purely nondeterministic processes."
+
+register_result "covariance-method" where
+  title := "The covariance method of linear prediction and the pitch predictor"
+  topic := "signal processing"
+  sources := [
+    { paper := GershoGray1992,
+      theorem := "The covariance method, equations (4.6.3) to (4.6.6) and (4.6.10) to (4.6.13); \
+        Problem 4.11",
+      locator := "Section 4.6, pp. 109-112, and Section 4.11, p. 127" }
+  ]
+  theorems := [
+    Cslib.LinearPrediction.forall_sumSqError_le_iff,
+    Cslib.LinearPrediction.sum_sub_mul_sq,
+    Cslib.LinearPrediction.sum_sub_div_mul_sq_le
+  ]
+  corollaries := [
+    Cslib.LinearPrediction.exists_forall_sumSqError_le,
+    Cslib.LinearPrediction.eq_of_sumSqError_le,
+    Cslib.LinearPrediction.posSemidef_sampleCovarianceMatrix,
+    Cslib.LinearPrediction.posDef_sampleCovarianceMatrix_iff,
+    Cslib.LinearPrediction.exists_forall_sumSqError_le_imp_zero
+  ]
+  review := .agentReviewed
+  reviewNote := "Independent non-author agent fable-source-checker-176 (Claude Fable 5.2, \
+    authoring fleet, not human review), in a context separate from the code review, checked all \
+    registered statements, the definitions and the entry at commit f480758721 against the page \
+    images of Section 4.6 and Problem 4.11. No registered statement or scope has changed since \
+    then. Record: \
+    https://github.com/cslib-community/cslib-frontier/pull/23045#issuecomment-8106900711"
+  scope := "A real signal and any finite set of times. The source leaves a finite interval of \
+    times open in (4.6.3) to (4.6.6) and takes the times m to M for the covariance method, for \
+    which the past samples needed are observed. The predictor coefficients minimize the sum of \
+    the squared prediction errors over these times exactly if they solve the normal equations. \
+    The matrix is positive semidefinite. The pitch predictor, over any linearly ordered field, \
+    uses one past sample P steps back: the error is a square around the optimal factor plus the \
+    least error. If all the past samples used are zero, the quotient is zero by convention and \
+    every factor is optimal. Beyond the source: optimal coefficients always exist, and they are \
+    unique if the matrix is nonsingular; the matrix is positive definite exactly if no nonzero \
+    combination of the past samples vanishes at all these times; and an example with two samples \
+    in which every optimal filter has a zero that violates minimum delay, which the source says \
+    can happen. Not included: the search over the lag P, the Cholesky decomposition, the \
+    stabilized covariance method, and that the matrix is positive definite for a process with \
+    positive definite autocorrelation matrices."
