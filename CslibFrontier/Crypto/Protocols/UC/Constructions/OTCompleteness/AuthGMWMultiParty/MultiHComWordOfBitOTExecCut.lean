@@ -38,11 +38,11 @@ uniform strict-PPT output laws (#1212).
   unary-computable `WordInterface.requestCost`.
 * **Simulator request cost.** `multiHComSimWordOfBitOT n cap` composes `multiHComSimWord n cap`
   with `multiHybridSim (multiHComPairSimOfBitOT n cap)`. Combining
-  `steadyAdversaryAdmissible_multiHComSimWord` (requiring only
-  `ComputableInPolyTime cap encUnary encNat`, with no `PolynomiallyBounded cap` assumption) with
-  `adversaryRequestCostBounded_hCom2BitOTSimWord`, `AdversaryRequestCostBounded.embedDummySim`,
-  `AdversaryRequestCostBounded.multiHybridSim`, and `AdversaryRequestCostBounded.compSim` proves
-  `adversaryRequestCostBounded_multiHComSimWordOfBitOT` for every fixed `n ≥ 1`.
+  `adversaryRequestCostBounded_multiHComSimWord` (requiring no computability or growth assumption
+  on `cap`) with `adversaryRequestCostBounded_hCom2BitOTSimWord`,
+  `AdversaryRequestCostBounded.embedDummySim`, `AdversaryRequestCostBounded.multiHybridSim`, and
+  `AdversaryRequestCostBounded.compSim` proves `adversaryRequestCostBounded_multiHComSimWordOfBitOT`
+  for every fixed `n ≥ 1` and every `cap : ℕ → ℕ`.
 * **Environment restriction and ideal `ExecCap`.** Because a strict-PPT certificate bounds a reply
   only relative to the request and stored state, an environment feeding replies back as requests
   can double their length per round. The simulator-independent source profile
@@ -93,12 +93,12 @@ machine UC [Canetti2020] is claimed. The remaining restrictions are:
 * **Party count and capacity schedule:** `n ≥ 1` (`[NeZero n]`) is a fixed constant, not a function
   of `κ` (at `n = 0`, `MultiHComOfBitOTCompNetQ 0` is empty so no total `WordPort` exists, while
   the pointwise bounds in `MultiHComWordOfBitOT` still hold; at `n = 1`, `pairCount 1 = 0`).
-  Re-exported `protocolCap_fMultiHComWord_of_cost` and `execCap_fMultiHComWord_of_cost` hold for
-  arbitrary `cap : ℕ → ℕ`; `adversaryRequestCostBounded_multiHComSimWordOfBitOT` requires only
-  `ComputableInPolyTime cap encUnary encNat` (covering exponential `cap κ = 2 ^ κ`); and the
-  real-side cap, witnesses, emulation, and closed-execution PPT theorems require
-  `ComputableInPolyTime cap encUnary encUnary` (matching the bit-OT string width
-  `multiHComPairCap n cap κ + κ`, which already implies polynomial growth).
+  Re-exported `protocolCap_fMultiHComWord_of_cost` and `execCap_fMultiHComWord_of_cost`, as well as
+  `adversaryRequestCostBounded_multiHComSimWordOfBitOT`, hold for arbitrary `cap : ℕ → ℕ`
+  (covering exponential `cap κ = 2 ^ κ` and super-exponential `cap κ = 2 ^ 2 ^ κ` with no
+  computability or growth assumption); the real-side cap, witnesses, emulation, and
+  closed-execution PPT theorems require `ComputableInPolyTime cap encUnary encUnary` (matching the
+  bit-OT string width `multiHComPairCap n cap κ + κ`, which already implies polynomial growth).
 * **Auxiliary input and computability:** `Computational.Close` quantifies over uniform strict-PPT
   auxiliary-input samplers rather than non-uniform advice. `multiHComWordOfBitOTExecCutSource` is
   `noncomputable` (inheriting from `multiHComOfBitOTRealNetPort`), while the underlying protocol
@@ -116,7 +116,7 @@ machine UC [Canetti2020] is claimed. The remaining restrictions are:
 All declarations below live in `Cslib.Crypto.Protocols.UC`:
 
 * `adversaryRequestCostBounded_multiHComSimWordOfBitOT`: simulator ideal-network request-cost bound
-  under `ComputableInPolyTime cap encUnary encNat`.
+  for arbitrary `cap : ℕ → ℕ`.
 * `execCap_multiHComWordProtocolOfBitOT_of_cost`: real-side execution cap (reusing
   `execCap_fMultiHComWord_of_cost` on the ideal side).
 * `multiHComWordOfBitOT_execCut_dummy_witness_of_implicitBroadcast`,
@@ -163,13 +163,12 @@ unary-encoded (hence polynomially bounded) function of `(1^κ, z)`, whatever rep
 
 /-- `multiHComSimWordOfBitOT n cap` satisfies `AdversaryRequestCostBounded` over
 `(multiHComIdealNetPort n, multiHComOfBitOTRealNetPort n)` for every fixed `n ≥ 1` (including
-`n = 1` where `pairCount 1 = 0`) whenever `cap` is computable in polynomial time from unary `κ` to
-binary `encNat` (no `PolynomiallyBounded cap` or unary-output assumption is required). -/
-theorem adversaryRequestCostBounded_multiHComSimWordOfBitOT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
-    (hcap : ComputableInPolyTime cap encUnary encNat) :
+`n = 1` where `pairCount 1 = 0`) and every capacity schedule `cap : ℕ → ℕ` (no computability or
+growth assumption on `cap` is required). -/
+theorem adversaryRequestCostBounded_multiHComSimWordOfBitOT (n : ℕ) [NeZero n] (cap : ℕ → ℕ) :
     AdversaryRequestCostBounded (multiHComIdealNetPort n) (multiHComOfBitOTRealNetPort n)
       (multiHComSimWordOfBitOT n cap) :=
-  (steadyAdversaryAdmissible_multiHComSimWord n hcap).requestCostBounded.compSim
+  (adversaryRequestCostBounded_multiHComSimWord n cap).compSim
     (AdversaryRequestCostBounded.multiHybridSim (multiHComPartyPort n) (multiHComNetPort n)
       fun e =>
         (adversaryRequestCostBounded_hCom2BitOTSimWord (multiHComPairCap n cap)).embedDummySim
@@ -201,10 +200,12 @@ theorem execCap_multiHComWordProtocolOfBitOT_of_cost (n : ℕ) [NeZero n] {cap :
 /-! ### 3. Emulation into the execution-capped target -/
 
 /-- Implicit-broadcast step of `#1212` (restrictions as in the module docstring:
-`MultiHComHybridWordState.pub`, `MultiHComHybridWordState.setAbortAll`, and inline authenticated
-channels over pairwise bidirectional `fot Bool`; not ITM UC [Canetti2020]):
-`multiHComSimWordOfBitOT n cap` simulates `dummyAdversary` for every static corruption set and
-carries full `Computational.ExecCap` against `(fMultiHComWord n cap).toProtocol` (#10521). -/
+`MultiHComHybridWordState.pub`, `MultiHComHybridWordState.setAbortAll`, inline authenticated
+channels over pairwise bidirectional `fot Bool`, and polynomial-time unary environment `requestCost`
+bound `#10521`; neither `Computational.BoundedEmulation` nor `Computational.Realizes` nor ITM UC
+[Canetti2020]): `multiHComSimWordOfBitOT n cap` simulates `dummyAdversary` for every static
+corruption set and carries full `Computational.ExecCap` against `(fMultiHComWord n cap).toProtocol`
+(#10521). -/
 theorem multiHComWordOfBitOT_execCut_dummy_witness_of_implicitBroadcast (n : ℕ) [NeZero n]
     {cap : ℕ → ℕ} (hcap : ComputableInPolyTime cap encUnary encUnary) :
     Computational.Witness (multiHComPartyPort n) (multiHComOfBitOTRealNetPort n)
@@ -216,15 +217,16 @@ theorem multiHComWordOfBitOT_execCut_dummy_witness_of_implicitBroadcast (n : ℕ
   eligible := ⟨multiHComSimWordOfBitOT_isPPT n hcap, trivial⟩
   carry C Z hZ := ⟨hZ.1, execCap_fMultiHComWord_of_cost n cap
     (multiHComSimWordOfBitOT_isPPT n hcap)
-    (adversaryRequestCostBounded_multiHComSimWordOfBitOT n
-      (ComputableInPolyTime.unary_to_binary.comp hcap)) C Z hZ.2⟩
+    (adversaryRequestCostBounded_multiHComSimWordOfBitOT n cap) C Z hZ.2⟩
   close C Z hZ := (multiHComWordOfBitOT_dummyWitness_of_implicitBroadcast n hcap).close C Z
     ⟨hZ.1, trivial⟩
 
 /-- Implicit-broadcast step of `#1212` (restrictions as in the module docstring:
 `MultiHComHybridWordState.pub`, `MultiHComHybridWordState.setAbortAll`, inline authenticated
-channels over pairwise bidirectional `fot Bool`, and `SteadyAdversaryAdmissible` #5293; not ITM UC
-[Canetti2020]): `compSim (multiHComSimWordOfBitOT n cap) A` simulates every
+channels over pairwise bidirectional `fot Bool`, `SteadyAdversaryAdmissible` `#5293`, and
+polynomial-time unary environment `requestCost` bound `#10521`; neither
+`Computational.BoundedEmulation` nor `Computational.Realizes` nor ITM UC [Canetti2020]):
+`compSim (multiHComSimWordOfBitOT n cap) A` simulates every
 `multiHComWordOfBitOTExecCutSource`-eligible adversary `A` for every static corruption set and
 carries full `Computational.ExecCap` against `(fMultiHComWord n cap).toProtocol` (#10521). -/
 theorem multiHComWordOfBitOT_execCut_admissible_witness_of_implicitBroadcast (n : ℕ) [NeZero n]
@@ -240,15 +242,16 @@ theorem multiHComWordOfBitOT_execCut_admissible_witness_of_implicitBroadcast (n 
   eligible := ⟨isPPT_compSim_multiHComSimWordOfBitOT n hcap hA.2, trivial⟩
   carry C Z hZ := ⟨hZ.1, execCap_fMultiHComWord_of_cost n cap
     (isPPT_compSim_multiHComSimWordOfBitOT n hcap hA.2)
-    ((adversaryRequestCostBounded_multiHComSimWordOfBitOT n
-      (ComputableInPolyTime.unary_to_binary.comp hcap)).compSim hA.2.requestCostBounded)
+    ((adversaryRequestCostBounded_multiHComSimWordOfBitOT n cap).compSim
+      hA.2.requestCostBounded)
     C Z hZ.2⟩
   close C Z hZ := (multiHComWordOfBitOT_admissibleWitness_of_implicitBroadcast n hcap control
     hA).close C Z ⟨hZ.1, trivial⟩
 
 /-- Implicit-broadcast step of `#1212` (restrictions as in the module docstring:
 `MultiHComHybridWordState.pub`, `MultiHComHybridWordState.setAbortAll`, inline authenticated
-channels over pairwise bidirectional `fot Bool`, and `SteadyAdversaryAdmissible` #5293; neither
+channels over pairwise bidirectional `fot Bool`, `SteadyAdversaryAdmissible` `#5293`, and
+polynomial-time unary environment `requestCost` bound `#10521`; neither
 `Computational.BoundedEmulation` nor `Computational.Realizes` nor ITM UC [Canetti2020]): uniform
 strict-PPT emulation of `(fMultiHComWord n cap).toProtocol` by `multiHComWordProtocolOfBitOT n cap`
 into `multiHComExecCutTarget`, for every constant `n ≥ 1`, every static corruption set, every
@@ -266,9 +269,10 @@ theorem multiHComWordOfBitOT_emulatesOn_execCut_admissible_of_implicitBroadcast 
 
 /-! ### 4. Strict-PPT output laws of the untruncated executions -/
 
-/-- Under `multiHComWordOfBitOTExecCutSource`, one uniform closed strict-PPT machine in `(1^κ, z)`
-realizes the output law of the untruncated ideal execution of `(fMultiHComWord n cap).toProtocol`
-with `compSim (multiHComSimWordOfBitOT n cap) A` (#10521, #5293). -/
+/-- Under `multiHComWordOfBitOTExecCutSource` (implicit-broadcast / `fot Bool` model boundary of
+`#1212`, `#10521`, `#5293`), one uniform closed strict-PPT machine in `(1^κ, z)` realizes the
+output law of the untruncated ideal execution of `(fMultiHComWord n cap).toProtocol` with
+`compSim (multiHComSimWordOfBitOT n cap) A`. -/
 theorem isPPT_ideal_exec_multiHComWordOfBitOT_execCut (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary n (MultiHComInput n) (MultiHComOutput n)
@@ -285,10 +289,9 @@ theorem isPPT_ideal_exec_multiHComWordOfBitOT_execCut (n : ℕ) [NeZero n] {cap 
     (WordPort.computable_partyIndex (multiHComIn n))
     (fMultiHComWord_isPPT n (ComputableInPolyTime.unary_to_binary.comp hcap)).toProtocol hZ
 
-/-- Under `multiHComWordOfBitOTExecCutSource`, one uniform closed strict-PPT machine in `(1^κ, z)`
-realizes the output law of the untruncated real execution of `multiHComWordProtocolOfBitOT n cap`
-with `A` (#10521, #5293), where the protocol has the implicit broadcast and synchronous abort of
-`multiHComHybridWord` over pairwise bidirectional `fot Bool`. -/
+/-- Under `multiHComWordOfBitOTExecCutSource` (implicit-broadcast / `fot Bool` model boundary of
+`#1212`, `#10521`, `#5293`), one uniform closed strict-PPT machine in `(1^κ, z)` realizes the
+output law of the untruncated real execution of `multiHComWordProtocolOfBitOT n cap` with `A`. -/
 theorem isPPT_real_exec_multiHComWordOfBitOT_execCut (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encUnary) {Q R : Type} (control : WordPort Q R)
     {A : ExecAdversary n (MultiHComInput n) (MultiHComOutput n)

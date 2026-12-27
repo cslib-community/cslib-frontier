@@ -709,11 +709,12 @@ end CslibFrontierTests.Crypto.UCMultiHComExecCut
 /-!
 ## Execution-capped emulation of `fMultiHComWord` over bit OT (#1212, #10521)
 
-External checks of `AuthGMWMultiParty.MultiHComWordOfBitOTExecCut`: boundary coverage at `n = 0`,
-`n = 1` (`pairCount 1 = 0`), `n = 2`, and `n = 3`; exponential and super-exponential capacity
-schedules (`2 ^ κ`, `2 ^ 2 ^ κ`) on request-cost and ideal-side execution caps; interactive scaling
-(`κ + 1`) emulation and closed `IsPPT encBool` laws at `n = 3`, `C = {0, 1}`; and an echo-doubling
-adversary + feedback environment negative separation against `multiHComExecCutTarget` and
+External checks of `AuthGMWMultiParty.MultiHComWordOfBitOTExecCut` and
+`AuthGMWMultiParty.MultiHComSimWord`: boundary coverage at `n = 0`, `n = 1` (`pairCount 1 = 0`),
+`n = 2`, and `n = 3`; arbitrary, exponential, and super-exponential capacity schedules (`cap'`,
+`2 ^ κ`, `2 ^ 2 ^ κ`) on request-cost and ideal-side execution caps; interactive scaling (`κ + 1`)
+emulation and closed `IsPPT encBool` laws at `n = 3`, `C = {0, 1}`; and an echo-doubling adversary
++ feedback environment negative separation against `multiHComExecCutTarget` and
 `multiHComWordOfBitOTExecCutSource`.
 -/
 
@@ -836,10 +837,10 @@ private theorem pureEnv_cost {n : ℕ} [NeZero n] {Q R : Type} (control : WordPo
   ⟨fun _ => 0, .const 0, fun _ _ => .pure _ 0⟩
 
 /-- Boundary check across `n = 0`, `n = 1` (`pairCount 1 = 0`, i.e., `m = 0` pairwise bit-OT
-sessions), and `n = 2` (`pairCount 2 = 1`) with scaling capacity `cap κ = κ + 1`: pointwise
-zero-error equality at `n = 0, 1`; `Profile.execCut` emulation over an arbitrary control port at
-`n = 1, 2, 3`; and closed `IsPPT encBool` ideal/real execution laws at `n = 1` (`C = ∅`,
-`C = Finset.univ`) and `n = 2` (crossing `C = {0}`). -/
+sessions), `n = 2` (`pairCount 2 = 1`), and `n = 3` with scaling capacity `cap κ = κ + 1`: pointwise
+zero-error equality at `n = 0, 1` (`C = ∅`); `Profile.execCut` emulation over an arbitrary control
+port at `n = 1, 2, 3`; and closed `IsPPT encBool` ideal/real execution laws at `n = 1`
+(`C = Finset.univ`) and `n = 2` (`C = {0}`). -/
 private example {Q R : Type} (control : WordPort Q R)
     (Z₀ : Environment 0 (MultiHComInput 0) (MultiHComOutput 0)
       (MultiHComOfBitOTRealQ 0) (MultiHComOfBitOTRealR 0))
@@ -950,15 +951,22 @@ private example :
   · exact fun κ => advantage_multiHComWordOfBitOT_compSim_le cap D C bitOTSlotPollEnv κ
       (encUnary κ)
 
-/-- Exponential (`2 ^ κ`) and super-exponential (`2 ^ 2 ^ κ`) capacity checks:
-`adversaryRequestCostBounded_multiHComSimWordOfBitOT` requires only `encUnary → encNat`
-(accepting `2 ^ κ` at both `n = 1` and `n = 3`), `execCap_fMultiHComWord_of_cost` accepts both
-`2 ^ κ` and `2 ^ 2 ^ κ` without any assumption on `cap`, and
+/-- Arbitrary/unconstrained (`cap' : ℕ → ℕ`), exponential (`2 ^ κ`), and super-exponential
+(`2 ^ 2 ^ κ`) capacity checks: `adversaryRequestCostBounded_multiHComSimWord` and
+`adversaryRequestCostBounded_multiHComSimWordOfBitOT` require no assumption on `cap` (accepting
+arbitrary `cap' : ℕ → ℕ` and `2 ^ κ` at `n = 1` and `n = 3`), `execCap_fMultiHComWord_of_cost`
+accepts both `2 ^ κ` and `2 ^ 2 ^ κ` without any assumption on `cap`, and
 `execCap_multiHComWordProtocolOfBitOT_of_cost` holds for scaling `cap κ = κ + 1` against
 `bitOTSlotPollEnv`. -/
-private example (C : Finset (Fin 3)) :
+private example (cap' : ℕ → ℕ) (C : Finset (Fin 3)) :
+    AdversaryRequestCostBounded (multiHComIdealNetPort 1) (multiHComRealNetPort 1)
+      (multiHComSimWord 1 cap') ∧
+    AdversaryRequestCostBounded (multiHComIdealNetPort 3) (multiHComRealNetPort 3)
+      (multiHComSimWord 3 fun κ => 2 ^ κ) ∧
     AdversaryRequestCostBounded (multiHComIdealNetPort 1) (multiHComOfBitOTRealNetPort 1)
-      (multiHComSimWordOfBitOT 1 fun κ => 2 ^ κ) ∧
+      (multiHComSimWordOfBitOT 1 cap') ∧
+    AdversaryRequestCostBounded (multiHComIdealNetPort 3) (multiHComOfBitOTRealNetPort 3)
+      (multiHComSimWordOfBitOT 3 cap') ∧
     AdversaryRequestCostBounded (multiHComIdealNetPort 3) (multiHComOfBitOTRealNetPort 3)
       (multiHComSimWordOfBitOT 3 fun κ => 2 ^ κ) ∧
     Computational.ExecCap (multiHComPartyPort 3) (multiHComBackPort 3) (multiHComRealNetPort 3)
@@ -976,10 +984,13 @@ private example (C : Finset (Fin 3)) :
   have hpow : ComputableInPolyTime (fun κ : ℕ => 2 ^ κ) encUnary encNat :=
     ComputableInPolyTime.binary_two_pow
   have hcap : ComputableInPolyTime (fun κ : ℕ => κ + 1) encUnary encUnary := by realize_ppt
-  exact ⟨adversaryRequestCostBounded_multiHComSimWordOfBitOT 1 hpow,
-    adversaryRequestCostBounded_multiHComSimWordOfBitOT 3 hpow,
+  exact ⟨adversaryRequestCostBounded_multiHComSimWord 1 cap',
+    adversaryRequestCostBounded_multiHComSimWord 3 (fun κ => 2 ^ κ),
+    adversaryRequestCostBounded_multiHComSimWordOfBitOT 1 cap',
+    adversaryRequestCostBounded_multiHComSimWordOfBitOT 3 cap',
+    adversaryRequestCostBounded_multiHComSimWordOfBitOT 3 (fun κ => 2 ^ κ),
     execCap_fMultiHComWord_of_cost 3 (fun κ => 2 ^ κ) (multiHComSimWord_isPPT 3 hpow)
-      (steadyAdversaryAdmissible_multiHComSimWord 3 hpow).requestCostBounded C _ (pureEnv_cost _),
+      (adversaryRequestCostBounded_multiHComSimWord 3 _) C _ (pureEnv_cost _),
     execCap_fMultiHComWord_of_cost 3 (fun κ => 2 ^ 2 ^ κ) (Adversary.isPPT_dummyAdversary 3 _)
       (steadyAdversaryAdmissible_dummy 3 _).requestCostBounded C _ (pureEnv_cost _),
     execCap_multiHComWordProtocolOfBitOT_of_cost 3 hcap (Adversary.isPPT_dummyAdversary 3 _)
