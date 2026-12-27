@@ -74,8 +74,11 @@ exact-`PMF` core in `CslibFrontier.Crypto.Protocols.BatchVerify`.
   `batchVerifySchnorrWordSmall_eq_pure_false_of_not_isValid`,
   `batchVerifySchnorrWord_eq_pure_false_of_not_isValid`,
   `batchBLSCheckShared_eq_false_of_invalid_pk`,
-  `batchVerifyBLSWordShared_eq_pure_false_of_invalid_pk`: unconditional rejection of
-  non-canonical or identity-key Schnorr entries and non-subgroup or identity BLS public keys.
+  `batchBLSCheckShared_eq_false_of_zero_digest`,
+  `batchVerifyBLSWordShared_eq_pure_false_of_invalid_pk`,
+  `batchVerifyBLSWordShared_eq_pure_false_of_limit_zero`: unconditional rejection of
+  non-canonical, identity-key, or identity-commitment Schnorr entries, non-subgroup or identity
+  BLS public keys, identity BLS digests, and `limit = 0` BLS verification.
 * `batchSchnorrCheck_iff_batchVerifySchnorrSmall`, `batchSchnorrCheck_iff_batchVerifySchnorr`,
   `batchBLSCheckShared_iff_batchVerifyPairingShared`: exact bridges to `Protocols.BatchVerify`.
 * `batchSchnorrCheck_of_forall_verify`, `batchBLSCheckShared_of_forall_verify`: completeness for
@@ -410,8 +413,8 @@ theorem computableInPolyTime_isValidSchnorrBatchEntry {α : Type} {encIn : α �
 /-- Deterministic word-level batch Schnorr check against challenge words `cs` and integer weights
 `ws`: verifies non-emptiness, length alignment, nonzero weights modulo `F.order d`, canonical
 `isValidSchnorrBatchEntry` membership (canonical non-identity `pk`, canonical pair framing on
-`sig`, canonical commitment `R`, and canonical reduced scalar `z`), and the combined Schnorr
-equation. -/
+`sig`, canonical non-identity commitment `R`, and canonical reduced scalar `z`), and the combined
+Schnorr equation. -/
 @[expose] def batchSchnorrCheck (d : F.Desc) (entries : List WordSchnorrBatchEntry)
     (cs : List (List Bool)) (ws : List ℕ) : Bool :=
   let items := (entries.zip cs).zip ws

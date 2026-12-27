@@ -543,9 +543,9 @@ variable (F : DecodablePrimeOrderGroupFamily)
 
 /-- **Small-exponent single-challenge-key, heterogeneous multi-key word-level Schnorr batch EUF-CMA
 game**: the adversary adaptively queries the native Schnorr signing oracle for the single honest
-challenge key `keys.1` and the shared random oracle, then outputs a (possibly heterogeneous
-multi-key) batch of `(pk, msg, sig)` entries under `keys.1` and arbitrary adversary-chosen co-batch
-keys. The adversary wins iff:
+nonzero challenge key `keys.1` (sampled by `F.nonzeroSigKeyGen`) and the shared random oracle,
+then outputs a (possibly heterogeneous multi-key) batch of `(pk, msg, sig)` entries under `keys.1`
+and arbitrary adversary-chosen co-batch keys. The adversary wins iff:
 1. `batchVerifySchnorrWordSmall` accepts against the shared random oracle; and
 2. at least one entry targets the challenger's public key `keys.1` with a message never queried to
    the signing oracle. -/

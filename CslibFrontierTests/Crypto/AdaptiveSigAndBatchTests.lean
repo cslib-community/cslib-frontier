@@ -1295,7 +1295,8 @@ private example (F : DecodablePrimeOrderGroupFamily) (P : BiDecodablePairingGrou
     hnoZeroP⟩
 
 -- Concrete boundary witnesses on `d23` and `d7`: zero-commitment Schnorr `(R = 1, z = 0)` at
--- zero challenge, zero-digest BLS, and undersized-limit (`limit = 1`) BLS truncation of `5.bits`.
+-- zero challenge, zero-digest BLS, and undersized-limit (`limit = 1`) BLS truncation of `5.bits`
+-- and `6.bits` via `batchVerifyBLSWordShared`.
 private example :
     let pk23 := (8 : ℕ).bits
     let eZeroR23 := schnorrEntry23 pk23 [false] 1 0
@@ -1303,14 +1304,27 @@ private example :
     let eZero7 : WordBLSBatchEntry := ⟨[false], []⟩
     schnorrDecodableGroups.batchSchnorrCheck d23 [eZeroR23] [[]] [1] = false ∧
     biDecodablePrimePairing.batchBLSCheckShared d7 pk7 [eZero7] [[]] [1] = false ∧
-    decide ((List.take (1 + 1) (5 : ℕ).bits).length ≤ 1) = false := by
-  refine ⟨?_, ?_, by decide⟩
+    Prod.fst <$> ProbOracleComp.runWith (fun _ s => PMF.pure ((5 : ℕ).bits, s))
+      (biDecodablePrimePairing.batchVerifyBLSWordShared 1 d7 1 pk7 [⟨[false], pk7⟩]) () =
+      PMF.pure false ∧
+    Prod.fst <$> ProbOracleComp.runWith (fun _ s => PMF.pure ((6 : ℕ).bits, s))
+      (biDecodablePrimePairing.batchVerifyBLSWordShared 1 d7 1 pk7
+        [⟨[false], (3 : ℕ).bits⟩]) () = PMF.pure false := by
+  have his : biDecodablePrimePairing.isElem₁ (d7, (5 : ℕ).bits) = true := by decide
+  have hlen5 : ¬ (5 : ℕ).bits.length ≤ 1 := by decide
+  have hlen6 : ¬ (6 : ℕ).bits.length ≤ 1 := by decide
+  have hmap (μ : PMF (List ℕ)) : μ.map (fun _ => false) = PMF.pure false := PMF.map_const μ false
+  refine ⟨?_, ?_, ?_, ?_⟩
   · simp only [DecodablePrimeOrderGroupFamily.batchSchnorrCheck, List.all_cons, List.all_nil,
       DecodablePrimeOrderGroupFamily.isValidSchnorrBatchEntry, schnorrDecodableGroups_isElem,
       PrimeOrderGroupFamily.isScalarWord]
     decide
   · exact biDecodablePrimePairing.batchBLSCheckShared_eq_false_of_zero_digest d7 _ _ _ _
       (by simp)
+  · simp [BiDecodablePairingGroupFamily.batchVerifyBLSWordShared, his, runWith_norm, pmf_norm,
+      hlen5, hmap]
+  · simp [BiDecodablePairingGroupFamily.batchVerifyBLSWordShared, his, runWith_norm, pmf_norm,
+      hlen6, hmap]
 
 -- Negative regression: zero public key `F.encode d 0`, empty batches, zero/multiple-of-order
 -- weights, `ℓ = 0`, and zero-weight sampling support are rejected across every
