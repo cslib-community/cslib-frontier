@@ -18,6 +18,7 @@ import CslibFrontier.Computability.Circuit.Arithmetic.ParseTable.CompactIteratio
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftBlockBundles
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftDecision
 import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.LaneShiftOrbitOwners
+import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.SelectedScalarCoverage
 
 /-!
 # The compact local head of a summand at the base of a lane orbit
@@ -36,9 +37,10 @@ bits of a decoded summand `j'` with these layout bits at a terminal position `x`
 moved to the base by the lane `x.2` (`BlockTables.orbitEmbedding`), the head decodes to the
 recipe of `j'` at `x`, and its last registers hold the departure widths of `j'` at `x`. The proof
 moves `x` to the base: the translated bits decode to a summand with the same layout bits and the
-same local data at the base (`BlockTables.exists_shift_summand`), and with translated departure
-widths (`NativeOwnerSchedule.SelectedBlocks.shiftAgree_of_tapeShift`). At the base, the head
-compiled from `j` is sound for that summand by
+same local data at the base (`BlockTables.exists_shift_summand`), with a bank at the base
+(`NativeOwnerSchedule.SelectedBlocks.scalar_mem_range_of_shiftAgree`), and with translated
+departure widths (`NativeOwnerSchedule.SelectedBlocks.shiftAgree_of_tapeShift`). At the base,
+the head compiled from `j` is sound for that summand by
 `NativeOwnerSchedule.SelectedBlocks.compileLeafAt_sound`, since two selections of one iteration
 have bundles of the same shape (`NativeOwnerSchedule.SelectedBlocks.bundle_match`).
 
@@ -89,22 +91,15 @@ bank, the head has no operations and its program skips the leaves. -/
     ([], qty.1)
   ((paths j).appendDepartureWidths e N x qty.2 leaves.2, leaves.1)
 
-/-- The program of the head extends the program of the halo quantities. -/
-private theorem compileQuantities_prefix_summandCompactHead (Wd : ℕ) (j : I)
-    (b : Fin (B.outputBases t n)) :
-    ((paths j).compileQuantities e N Wd (b, 0)).1 <+:
-      (ScalarBank.withBank
-        (fun bank : ((sel j).prepared (RecordFamily.original _)).ScalarBank (b, 0) scalar =>
-          ((sel j).extract orders (b, 0) bank).compileWith
-            ((sel j).compileLeafAt e orders scalar (RecordFamily.original _)
-              (AddrOrder.original _) (b, 0) ((paths j).compileQuantities e N Wd (b, 0)).2)
-            ((paths j).compileQuantities e N Wd (b, 0)).1)
-        ([], ((paths j).compileQuantities e N Wd (b, 0)).1)).2 := by
+/-- A list extended by the second component of every branch of `ScalarBank.withBank` is extended
+by its second component. -/
+private theorem prefix_withBank {α β : Type} {j : I} {b : Fin (B.outputBases t n)} {p : List β}
+    (f : ((sel j).prepared (RecordFamily.original _)).ScalarBank (b, 0) scalar → α × List β)
+    (fallback : α × List β) (hf : ∀ bank, p <+: (f bank).2) (hfallback : p <+: fallback.2) :
+    p <+: (ScalarBank.withBank f fallback).2 := by
   unfold ScalarBank.withBank
   split
-  · exact LocalData.compileWith_prefix _ (SelectedBlocks.compileLeafAt_prefix e orders scalar _ _ _
-      _ _) _ _
-  · exact List.prefix_refl _
+  exacts [hf _, hfallback]
 
 /-- Two selections of one iteration without blocks on one input network have outputs of the same
 total width at every terminal position. -/
@@ -175,6 +170,27 @@ private theorem decodeCompactRecipe_core (label : K → ℕ)
       (fun q' h => (hQ q' h).mono hq) (fun b s a _ => sel₁.widthAt_le hW b s a)
       (fun w _ => (tapeWord_lt_of_tapeFits hfits w).le) hout hrecv
 
+/-- Selections of iterations with the same layout bits on translated tapes, following the fixed
+grid, when their input widths agree under translation: their output widths agree under
+translation, and the first has a bank into `scalar` at a terminal position when the second has one
+at its translate. -/
+private theorem shift_of_layouts (s : BitString r)
+    {F₁ F₂ : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
+    {h₁ : VertexIteration B r t L F₁} {h₂ : VertexIteration B r t L F₂} {M₁ : F₁.Network K}
+    {M₂ : F₂.Network K} {tape₁ tape₂ : B.IterationTape r t n}
+    (sel₁ : SelectedBlocks valid r h₁ N M₁ tape₁) (sel₂ : SelectedBlocks valid r h₂ N M₂ tape₂)
+    (hl : h₁.layouts = h₂.layouts) (htape : tape₂ = B.tapeShift s t n tape₁)
+    (hg₁ : sel₁.AllFollowGrid) (hg₂ : sel₂.AllFollowGrid)
+    (hN : ∀ a, N.width (shiftNum (B.iterationLaneEmbed r t s) a) = N.width a) :
+    (∀ a, M₂.width (shiftNum s a) = M₁.width a) ∧
+      ∀ v, Nonempty ((sel₂.prepared (RecordFamily.original _)).ScalarBank (shiftNum s v) scalar) →
+        Nonempty ((sel₁.prepared (RecordFamily.original _)).ScalarBank v scalar) := by
+  obtain ⟨rfl, ⟨⟩⟩ := VertexIteration.eq_of_layouts h₁ h₂ hl
+  have h := sel₁.shiftAgree_of_tapeShift s sel₂ htape hg₁ hg₂ hN
+  exact ⟨h.2, fun v hv => ScalarBank.nonempty_iff.mpr
+    (SelectedBlocks.scalar_mem_range_of_shiftAgree s sel₁ sel₂ _ h.1 v
+      (ScalarBank.nonempty_iff.mp hv))⟩
+
 /-- **The head of a summand decodes to the recipe of every decoded summand with its layout bits.**
 Let `hd` be the decision tree of an iteration whose summands `paths` follow the fixed grid
 (`fixed`), with input widths at most `W` and invariant under translation by the input lane of a
@@ -182,10 +198,10 @@ terminal position `x` (`hN`), whose guess tapes fit the public widths from `Wd` 
 guess bits `c` decode to the summand `j`, and let `j₀` be a summand with the layout bits of `j`.
 Suppose that the stage orders `orders` are lane-invariant (`hinv`), that their shrinking incident
 orders and their refresh incident, tie and direction orders are those the catalog lists (`hinc`,
-`hrefresh`), that `label` numbers the scalar list (`hlabel`), that every summand with the layout
-bits of `j` has a bank into `scalar` at the base `(x.1, 0)` (`hbank`), and that `root ^ 10` is at
-least `qtyCeiling B t W Wd` (`hqty`) and the caps of the shrinking steps (`hout`) and of the
-refresh leaves (`hrecv`) at the width bound `B.fieldGrowth ^ t * (W + 1)` and the word bound
+`hrefresh`), that `label` numbers the scalar list (`hlabel`), that `j₀` has a bank `bank₀` into
+`scalar` at the base `(x.1, 0)`, and that `root ^ 10` is at least `qtyCeiling B t W Wd` (`hqty`)
+and the caps of the shrinking steps (`hout`) and of the refresh leaves (`hrecv`) at the width
+bound `B.fieldGrowth ^ t * (W + 1)` and the word bound
 `2 ^ (stageBits B.fieldGrowth Wd + t * Nat.clog 2 (B.fieldGrowth + 1))`. Then the head of `j₀` at
 the base `x.1`, materialized from `numberedCatalog label B` on the guess bits of `c` at `x`, decodes
 to the recipe of the local data of `j` at `x` in any bank `bank`. -/
@@ -213,8 +229,7 @@ theorem decodeCompactRecipe_summandCompactHead (hinv : orders.LaneInvariant) (la
     {c : BitString (guessBitCharge B B.fieldGrowth r t n Wd)} {j : I}
     (hj : (chargedDecoder B e B.fieldGrowth dec fits).read c = some j) {j₀ : I}
     (hj₀ : (paths j₀).layouts = (paths j).layouts)
-    (hbank : ∀ i, (paths i).layouts = (paths j).layouts →
-      Nonempty (((sel i).prepared (RecordFamily.original _)).ScalarBank (x.1, 0) scalar))
+    (bank₀ : ((sel j₀).prepared (RecordFamily.original _)).ScalarBank (x.1, 0) scalar)
     (bank : ((sel j).prepared (RecordFamily.original _)).ScalarBank x scalar) :
     decodeCompactRecipe (numberedCatalog label B) root
         (summandCompactHead e orders scalar fixed Wd j₀ x.1)
@@ -222,14 +237,20 @@ theorem decodeCompactRecipe_summandCompactHead (hinv : orders.LaneInvariant) (la
       ((sel j).extract orders x bank).recipe := by
   obtain ⟨j₁, hj₁, hlay₁, hrec₁⟩ :=
     exists_shift_summand orders scalar fixed hinv label hlabel e fits x.2 hd hN hj
-  obtain ⟨bank₀⟩ := hbank j₀ hj₀
-  obtain ⟨bank₁⟩ := hbank j₁ hlay₁
+  have htape : dec.write j = B.tapeShift x.2 t n (dec.write j₁) := by
+    rw [(dec.correct _ _).mp hj₁, iterationBits_symm_bitShift B (wordShift B) B.fieldGrowth e
+      (visitOrder_selectionShift B e), tapeShift_involutive]
+    exact (dec.correct _ _).mp hj
+  have hx : shiftNum x.2 (x.1, 0) = x := Prod.ext rfl (zero_add x.2)
+  obtain ⟨bank₁⟩ := (shift_of_layouts scalar x.2 (sel j₁) (sel j) hlay₁ htape
+    (SelectedBlocks.ofMatchesGridWords_allFollowGrid _)
+    (SelectedBlocks.ofMatchesGridWords_allFollowGrid _) hN).2 (x.1, 0) (by rw [hx]; exact ⟨bank⟩)
   have hrec (y) (hy : shiftNum x.2 (x.1, 0) = y)
       (bk : ((sel j).prepared (RecordFamily.original _)).ScalarBank y scalar) :
       ((sel j).extract orders y bk).recipe = ((sel j₁).extract orders (x.1, 0) bank₁).recipe := by
     subst hy
     exact congrArg LocalData.recipe (hrec₁ (x.1, 0) bank₁ bk)
-  rw [hrec x (Prod.ext rfl (zero_add x.2)) bank]
+  rw [hrec x hx bank]
   exact decodeCompactRecipe_core e orders scalar fixed label hinc hrefresh hlabel hW hqty hout hrecv
     j₀ x.1 _ (sel j₁) (hj₀.trans hlay₁.symm) (SelectedBlocks.ofMatchesGridWords_allFollowGrid _)
     ((dec.correct _ _).mp hj₁) (fun a => Nat.le_of_succ_le (hd.width_le W hW j₁ a)) bank₀ bank₁
@@ -254,22 +275,9 @@ private theorem departure_core {W Wd bound : ℕ} (hW : ∀ a, N.width a ≤ W)
   exact (paths j₀).runCompactRegs_appendDepartureWidths e sel₁ (b, 0)
     (fun d => (hM _).trans
       ((le_max_left ..).trans ((max_le_qtyCeiling B t W Wd).trans hqty)))
-    fun q hq => (hQ q hq).mono
-      (compileQuantities_prefix_summandCompactHead e orders scalar fixed Wd j₀ b)
-
-/-- Selections of iterations with the same layout bits on translated tapes, following the fixed
-grid, have output widths that agree under translation, when their input widths do. -/
-private theorem width_shiftNum_of_layouts (s : BitString r)
-    {F₁ F₂ : Level (B.outputBases t n) (2 ^ B.degrees.headD B.port) r}
-    {h₁ : VertexIteration B r t L F₁} {h₂ : VertexIteration B r t L F₂} {M₁ : F₁.Network K}
-    {M₂ : F₂.Network K} {tape₁ tape₂ : B.IterationTape r t n}
-    (sel₁ : SelectedBlocks valid r h₁ N M₁ tape₁) (sel₂ : SelectedBlocks valid r h₂ N M₂ tape₂)
-    (hl : h₁.layouts = h₂.layouts) (htape : tape₂ = B.tapeShift s t n tape₁)
-    (hg₁ : sel₁.AllFollowGrid) (hg₂ : sel₂.AllFollowGrid)
-    (hN : ∀ a, N.width (shiftNum (B.iterationLaneEmbed r t s) a) = N.width a) (a) :
-    M₂.width (shiftNum s a) = M₁.width a := by
-  obtain ⟨rfl, ⟨⟩⟩ := VertexIteration.eq_of_layouts h₁ h₂ hl
-  exact (sel₁.shiftAgree_of_tapeShift s sel₂ htape hg₁ hg₂ hN).2 a
+    fun q hq => (hQ q hq).mono (prefix_withBank scalar fixed _ _
+      (fun _ => LocalData.compileWith_prefix _
+        (SelectedBlocks.compileLeafAt_prefix e orders scalar _ _ _ _ _) _ _) (List.prefix_refl _))
 
 /-- **The last registers of the head of a summand hold the departure widths of every decoded
 summand with its layout bits.** Let `hd` be the decision tree of an iteration whose summands
@@ -303,9 +311,9 @@ theorem runCompactRegs_summandCompactHead_departure {W Wd bound : ℕ}
     exact (dec.correct _ _).mp hj
   have hshift (d : Fin (2 ^ B.degrees.headD B.port)) :
       (M j).width ((x.1, d), x.2) = (M j₁).width ((x.1, d), 0) := by
-    simpa [shiftNum] using width_shiftNum_of_layouts x.2 (sel j₁) (sel j) hlay₁ htape
+    simpa [shiftNum] using (shift_of_layouts scalar x.2 (sel j₁) (sel j) hlay₁ htape
       (SelectedBlocks.ofMatchesGridWords_allFollowGrid _)
-      (SelectedBlocks.ofMatchesGridWords_allFollowGrid _) hN ((x.1, d), 0)
+      (SelectedBlocks.ofMatchesGridWords_allFollowGrid _) hN).1 ((x.1, d), 0)
   obtain ⟨hlen, hdep⟩ := departure_core e orders scalar fixed hW hqty j₀ x.1
     (c ∘ bitShift B (wordShift B) B.fieldGrowth x.2 t n Wd) (sel j₁) (hj₀.trans hlay₁.symm)
     (by
