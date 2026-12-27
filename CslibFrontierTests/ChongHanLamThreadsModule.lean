@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Algorithms.Lean.ChongHanLam.Threads
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CircularLists
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 
 /-! Clients of the Chong–Han–Lam threads and of the merging of circular lists under module
 encapsulation. -/
@@ -60,3 +61,45 @@ example : IsListing twoEnds (∅ ∪ {()}) (id : Bool → Bool) Set.univ (1 * sw
     (fun _ _ x y hxy => by
       have hne : x ≠ y := by rintro rfl; simp [twoEnds] at hxy
       simpa using hne)
+
+/-- A path `0 – 1 – 2`: the edge `false` joins `0` and `1`, the edge `true` joins `1` and `2`. -/
+private abbrev pathEnds : Bool → Sym2 (Fin 3) := fun e => if e then s(1, 2) else s(0, 1)
+
+/-- The entry `(e, side)` is the end of the edge `e` at its first or its second vertex. -/
+private abbrev pathPt : Bool × Bool → Fin 3 := fun d =>
+  if d.1 then (if d.2 then 2 else 1) else (if d.2 then 1 else 0)
+
+/-- The middle vertex has two entries, which are each other's successors. -/
+private abbrev pathNext : Perm (Bool × Bool) := swap (false, true) (true, false)
+
+/-- Every entry is sent to the other end of its edge. -/
+private abbrev pathMate : Perm (Bool × Bool) :=
+  swap (false, false) (false, true) * swap (true, false) (true, true)
+
+-- The lists of the three vertices, before any merge.
+private theorem pathListing : IsListing pathEnds ∅ pathPt Set.univ pathNext := by
+  refine ⟨fun _ => Iff.rfl, fun {d d'} hd hd' => ?_⟩
+  clear hd hd'
+  rw [joins_empty_iff]
+  refine ⟨Cslib.ForMathlib.Equiv.Perm.apply_eq_of_sameCycle (f := pathPt) (by decide), ?_⟩
+  revert d d'
+  have hstep (d : Bool × Bool) : pathNext.SameCycle d (pathNext d) :=
+    Perm.sameCycle_apply_right.2 .rfl
+  rintro ⟨_ | _, _ | _⟩ ⟨_ | _, _ | _⟩ h <;>
+    first | exact .rfl | exact hstep _ | exact absurd h (by decide)
+
+-- Two exchanges at once: the two edges of the path merge the three lists into one. The
+-- second exchange joins a list that the first has already merged.
+example : IsListing pathEnds (∅ ∪ Set.univ) pathPt Set.univ (pathNext * pathMate) :=
+  pathListing.mul (θ := pathMate) (edge := Prod.fst) (T := Set.univ) Set.finite_univ
+    (fun d _ => ⟨trivial, trivial, by revert d; decide⟩)
+    (by decide)
+    (fun e _ => ⟨(e, false), by cases e <;> decide, rfl⟩)
+    (fun e he x y hxy => by
+      have hset : (∅ ∪ Set.univ \ {e} : Set Bool) = insert (!e) ∅ := by
+        ext b; cases b <;> cases e <;> simp
+      rw [hset, joins_insert_iff]
+      simp only [joins_empty_iff]
+      clear hset he
+      revert e x y
+      decide)
