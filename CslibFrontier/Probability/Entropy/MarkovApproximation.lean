@@ -35,12 +35,15 @@ probabilities are those of the source. For an ergodic `T`, Birkhoff's theorem gi
 * `Cslib.Probability.processBlock`: the block `(X₀, …, Xₙ₋₁)` of the process `Xᵢ = X ∘ Tⁱ`.
 * `Cslib.Probability.StationarySource.ofMeasurePreserving`: the laws of these blocks, a
   stationary source.
+* `Cslib.Probability.StationarySource.condProb`: `p(xₖ | x₀ … xₖ₋₁)` under the source.
 * `Cslib.Probability.StationarySource.markovApprox`: the `k`-th order Markov approximation (16.180).
 
 ## Main results
 
 * `Cslib.Probability.StationarySource.ae_tendsto_neg_logb_markovApprox`: for an ergodic `T`,
   `−(1/n) log₂ pₖ(X₀ … Xₙ₋₁) → Hₖ` almost surely.
+* `Cslib.Probability.StationarySource.sum_mul_neg_logb_condProb`: the expected value of
+  `−log₂ p(Xₖ | X₀ … Xₖ₋₁)` is `Hₖ`.
 
 ## References
 
@@ -55,18 +58,17 @@ open MeasureTheory Filter Topology Cslib.Probability.PMF
 namespace Cslib.Probability
 
 variable {Ω α : Type*} [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSingletonClass α]
-  [Countable α]
 
 /-- The block `(X₀, …, Xₙ₋₁)` of the process `Xᵢ = X ∘ Tⁱ` at the point `ω`. -/
 def processBlock (T : Ω → Ω) (X : Ω → α) (n : ℕ) (ω : Ω) : Fin n → α :=
   fun i => X (T^[i] ω)
 
-omit [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α] in
+omit [MeasurableSpace Ω] [MeasurableSpace α] [MeasurableSingletonClass α] in
 theorem processBlock_apply (T : Ω → Ω) (X : Ω → α) (n : ℕ) (ω : Ω) (i : Fin n) :
     processBlock T X n ω i = X (T^[i] ω) := by
   rw [processBlock]
 
-omit [MeasurableSingletonClass α] [Countable α] in
+omit [MeasurableSingletonClass α] in
 theorem measurable_processBlock {T : Ω → Ω} {X : Ω → α} (hT : Measurable T) (hX : Measurable X)
     (n : ℕ) : Measurable (processBlock T X n) :=
   measurable_pi_iff.2 fun i => hX.comp (hT.iterate i)
@@ -74,6 +76,7 @@ theorem measurable_processBlock {T : Ω → Ω} {X : Ω → α} (hT : Measurable
 namespace StationarySource
 
 variable {P : Measure Ω} [IsProbabilityMeasure P] {T : Ω → Ω} {X : Ω → α}
+  [Countable α]
 
 /-- The stationary source of the process `Xᵢ = X ∘ Tⁱ` for a measure-preserving `T`
 (Cover and Thomas, §16.8, p. 644): the law of the first `n` letters is the law of
@@ -120,18 +123,18 @@ noncomputable def markovApprox (k : ℕ) (x : ℕ → α) (n : ℕ) : ℝ :=
   (S.block k fun j => x j).toReal *
     ∏ i ∈ Finset.Ico k n, S.condProb k fun j => x (i - k + j)
 
-omit [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α] in
+omit [MeasurableSpace α] [MeasurableSingletonClass α] in
 theorem condProb_eq (k : ℕ) (x : Fin (k + 1) → α) :
     S.condProb k x = (S.block (k + 1) x).toReal / (S.block k (Fin.init x)).toReal := by
   rw [condProb]
 
-omit [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α] in
+omit [MeasurableSpace α] [MeasurableSingletonClass α] in
 theorem markovApprox_eq (k : ℕ) (x : ℕ → α) (n : ℕ) :
     S.markovApprox k x n = (S.block k fun j => x j).toReal *
       ∏ i ∈ Finset.Ico k n, S.condProb k fun j => x (i - k + j) := by
   rw [markovApprox]
 
-omit [MeasurableSpace α] [MeasurableSingletonClass α] [Countable α] in
+omit [MeasurableSpace α] [MeasurableSingletonClass α] in
 /-- A block is at most as likely as its prefix. -/
 private lemma block_le_block_init {k : ℕ} (x : Fin (k + 1) → α) :
     S.block (k + 1) x ≤ S.block k (Fin.init x) := by
@@ -140,6 +143,7 @@ private lemma block_le_block_init {k : ℕ} (x : Fin (k + 1) → α) :
   refine le_trans ?_ (le_tsum _ x)
   simp
 
+omit [MeasurableSpace α] [MeasurableSingletonClass α] in
 /-- The expected value of `−log₂ p(Xₖ | X₀ … Xₖ₋₁)` under the source is `Hₖ`. -/
 theorem sum_mul_neg_logb_condProb [Fintype α] (k : ℕ) :
     ∑ x, (S.block (k + 1) x).toReal * -Real.logb 2 (S.condProb k x) =
@@ -158,6 +162,7 @@ theorem sum_mul_neg_logb_condProb [Fintype α] (k : ℕ) :
   have hinit : ∑ x : Fin (k + 1) → α,
       (S.block (k + 1) x).toReal * surprisal (S.block k) (Fin.init x) =
         ∑ y : Fin k → α, (S.block k y).toReal * surprisal (S.block k) y := by
+    let _ : MeasurableSpace α := ⊤
     have e : ∫ x, surprisal (S.block k) (Fin.init x) ∂(S.block (k + 1)).toMeasure =
         ∫ y, surprisal (S.block k) y ∂(S.block k).toMeasure := by
       rw [← S.map_init k, ← PMF.toMeasure_map _ _ .of_discrete,
@@ -174,7 +179,8 @@ namespace StationarySource
 variable {P : Measure Ω} [IsProbabilityMeasure P] {T : Ω → Ω} {X : Ω → α}
 
 /-- Almost surely, every block of the process has positive probability under its source. -/
-private lemma ae_block_ne_zero (hT : MeasurePreserving T P P) (hX : Measurable X) (n : ℕ) :
+private lemma ae_block_ne_zero [Countable α] (hT : MeasurePreserving T P P) (hX : Measurable X)
+    (n : ℕ) :
     ∀ᵐ ω ∂P, (ofMeasurePreserving hT hX).block n (processBlock T X n ω) ≠ 0 := by
   have hmeas := measurable_processBlock hT.measurable hX n
   have h : (P.map (processBlock T X n)) {y | (ofMeasurePreserving hT hX).block n y = 0} = 0 := by
