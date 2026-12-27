@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Data.Polynomial.HermiteInterpolation
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.NatDegree
 import Mathlib.Algebra.BigOperators.Field
+import Mathlib.Algebra.Polynomial.Eval.Degree
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Algebra.Polynomial.Taylor
 import Mathlib.LinearAlgebra.Dimension.Constructions
@@ -364,11 +365,7 @@ private theorem frs_shift_op_finrank_ker_le {k D_X r : ℕ} {γ : F}
     · exact hjm_max j h0
   have hcoeff_comp : (v.val.comp (C (γ ^ (j : ℕ)) * X)).coeff v.val.natDegree =
       (γ ^ (j : ℕ)) ^ v.val.natDegree := by
-    rw [Polynomial.comp_eq_sum_left, Polynomial.sum_def, Polynomial.finsetSum_coeff]
-    simp_rw [mul_pow, ← C_pow, ← mul_assoc, ← C_mul, Polynomial.coeff_C_mul_X_pow]
-    rw [Finset.sum_ite_eq, ite_eq_left (Polynomial.mem_support_iff.2 fun h0 =>
-      hv_monic.ne_zero (Polynomial.leadingCoeff_eq_zero.1 h0)),
-      Polynomial.coeff_natDegree, hv_monic.leadingCoeff, one_mul]
+    rw [Polynomial.comp_C_mul_X_coeff, Polynomial.coeff_natDegree, hv_monic.leadingCoeff, one_mul]
   have hnd_comp : (v.val.comp (C (γ ^ (j : ℕ)) * X)).natDegree ≤ v.val.natDegree :=
     Polynomial.natDegree_comp_le.trans (by
       simpa only [mul_one] using Nat.mul_le_mul_left v.val.natDegree

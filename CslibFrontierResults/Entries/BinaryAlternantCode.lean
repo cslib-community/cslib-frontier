@@ -8,11 +8,30 @@ module
 -- upstream: local-only (result registry collection)
 
 import CslibFrontierResults.Registry
-import CslibFrontier.Foundations.Data.Code.BinaryAlternantCode
+import CslibFrontier.Foundations.Data.Code.BinaryAlternantExamples
 
 /-!
-# Binary narrow-sense alternant codes
+# Binary narrow-sense and normalized alternant codes
 -/
+
+register_result "binary-extended-bch-alternant" where
+  title := "A singly-extended normalized binary alternant code is a parity-extended BCH code"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Example 5.9", locator := "Ch. 5, §5.6, p. 163" }
+  ]
+  theorems := [Cslib.Code.mem_alternantCode_binary_extended_bch_iff]
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check at ed64c97fbc against Roth 2006, \
+    pp. 148–152, 157–158 and 161–163, with the parity convention on p. 32. The six-point \
+    record checks the coordinate order, designed distances, and membership condition. \
+    No human review was performed. \
+    https://github.com/cslib-community/cslib-frontier/pull/22996#issuecomment-8103280309"
+  scope := "For locators α^i in coefficient order, followed by a zero locator, the normalized \
+    binary alternant code at designed distance D consists of the narrow-sense BCH words at \
+    designed distance D−1 with their parity appended. Roth takes an order-63 element of GF(64) \
+    and D=12. The kernel equality holds at every length and D ≥ 2. The order of α matters \
+    separately for the BCH distance guarantee."
 
 register_result "binary-narrow-sense-alternant-dimension" where
   title := "Odd checks give the binary narrow-sense alternant dimension bound"
@@ -55,3 +74,43 @@ register_result "binary-narrow-sense-alternant-distance-two-three" where
     coordinatewise field embedding. The exact GRS parameters follow from the existing MDS \
     theorem. N ≥ 3 makes the requested distance-three GRS code nonzero. The extension need \
     not be finite."
+
+register_result "binary-normalized-alternant-dimension" where
+  title := "One additional parity check gives the binary normalized alternant dimension bound"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Example 5.6", locator := "Ch. 5, §5.5, p. 161" }
+  ]
+  theorems := [Cslib.Code.sub_le_finrank_alternantCode_binary_normalized]
+  corollaries := [Cslib.Code.mem_alternantCode_binary_normalized_iff]
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check at fadcd64413 against Roth 2006, \
+    pp. 148–150, 157–158, and 160–161. The six-point record includes the source edition, \
+    accepted extensions, and unchecked items. No human review was performed. \
+    https://github.com/cslib-community/cslib-frontier/pull/22793#issuecomment-8099145657"
+  scope := "For D ≥ 2, the normalized binary alternant code is the kernel with narrow-sense \
+    multipliers at designed distance D − 1 intersected with the even-parity code. This \
+    gives dimension at least n − (1 + floor((D − 1)/2)m), equivalent to Roth's bound for \
+    even D. Zero is a valid locator in the normalized kernel and models the singly-extended \
+    case. At the zero locator the positive-exponent rows vanish, even though Roth excludes \
+    zero from narrow-sense GRS locators. The Lean bound also applies to odd D and repeated \
+    locators, and to D = 0 and D = 1 where there are no checks. The existing alternant \
+    distance bound applies with distinct locators."
+
+register_result "binary-extended-alternant-length-sixty-four" where
+  title := "The length-64 extended binary alternant code has dimension at least 36"
+  topic := "coding theory"
+  sources := [
+    { paper := Roth2006, theorem := "Example 5.7", locator := "Ch. 5, §5.5, pp. 161–162" }
+  ]
+  theorems := [Cslib.Code.binary_extended_alternant_length_sixty_four]
+  review := .agentReviewed
+  reviewNote := "Independent non-author Codex source check at c705a22c06 against Roth 2006, \
+    pp. 148–150, 157–158, and 160–162. The six-point record checks the locator set, retained \
+    checks, and rank and distance bounds. No human review was performed. \
+    https://github.com/cslib-community/cslib-frontier/pull/22983#issuecomment-8102092719"
+  scope := "The normalized code has all 64 elements of GF(64) as locators, including zero. \
+    The ninth-power row lies in the roots of X^8 − X and adds at most three constraints, \
+    giving dimension at least 36 at designed distance 12. The established alternant \
+    distance bound gives minimum distance at least 12. The proof gives a bound on the \
+    rank of the check without constructing the expanded binary matrix."

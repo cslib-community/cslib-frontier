@@ -227,6 +227,17 @@ structure IsTrajectoryOn (u : ℝ → Fin c.inputs → ℝ) (φ : ℝ → Fin c.
     (fun τ => potential (φ τ) (c.branches.get b).pos - potential (φ τ) (c.branches.get b).neg)
     (fun τ => i τ b) φ u s t
 
+variable {c} in
+/-- A trajectory restricts to a smaller set of times. -/
+theorem IsTrajectoryOn.mono {u : ℝ → Fin c.inputs → ℝ} {φ : ℝ → Fin c.nodes → ℝ}
+    {i : ℝ → Fin c.branches.length → ℝ} {s s' : Set ℝ} (h : c.IsTrajectoryOn u φ i s)
+    (hs : s' ⊆ s) : c.IsTrajectoryOn u φ i s' where
+  kcl t ht := h.kcl t (hs ht)
+  law t ht b := by
+    have := h.law t (hs ht) b
+    cases hb : (c.branches.get b).elem <;> rw [hb] at this <;>
+      first | exact this | exact HasDerivWithinAt.mono this hs
+
 end Netlist
 
 end Cslib.Electrical

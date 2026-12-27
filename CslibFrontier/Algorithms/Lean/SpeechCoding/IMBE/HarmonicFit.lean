@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.Fourier.DiscreteTime
+import CslibFrontier.Foundations.Analysis.InnerProductSpace.LeastSquares
 
 /-!
 # The harmonic fit of the IMBE vocoder
@@ -71,21 +72,21 @@ radians per sample. It is also the upper edge of the band before, equation (27).
 @[expose] noncomputable def harmonic (ω : ℝ) (m : ℤ) : ℕ :=
   ⌊m / (256 / (2 * Real.pi) * ω) + 1 / 2⌋₊
 
-private theorem bins_eq_empty_of_nonpos {ω : ℝ} (hω : ω ≤ 0) (l : ℕ) :
-    bins ω l (l + 1) = ∅ := by
+/-- For a frequency that is not positive all bands are empty. -/
+theorem bins_eq_empty_of_nonpos {ω : ℝ} (hω : ω ≤ 0) {p q : ℕ} (h : p ≤ q) : bins ω p q = ∅ := by
   rw [bins, Ico_eq_empty_iff, not_lt]
   refine Int.ceil_mono ?_
   unfold bandEdge
-  have : 256 / (2 * Real.pi) * ω ≤ 0 := mul_nonpos_of_nonneg_of_nonpos (by positivity) hω
-  push_cast
-  linarith
+  have h₁ : 256 / (2 * Real.pi) * ω ≤ 0 := mul_nonpos_of_nonneg_of_nonpos (by positivity) hω
+  have h₂ : (p : ℝ) ≤ q := by exact_mod_cast h
+  nlinarith
 
 /-- `harmonic` inverts the bands. -/
 theorem harmonic_eq_of_mem_bins {ω : ℝ} {l : ℕ} {m : ℤ} (hm : m ∈ bins ω l (l + 1)) :
     harmonic ω m = l := by
   have hω : 0 < ω := by
     by_contra h
-    simp [bins_eq_empty_of_nonpos (not_lt.1 h)] at hm
+    simp [bins_eq_empty_of_nonpos (not_lt.1 h) l.le_succ] at hm
   have hc : 0 < 256 / (2 * Real.pi) * ω := by positivity
   rw [bins, mem_Ico, Int.ceil_le, Int.lt_ceil, bandEdge, bandEdge] at hm
   have h1 : (l : ℝ) - 1 / 2 ≤ m / (256 / (2 * Real.pi) * ω) := by
@@ -97,6 +98,14 @@ theorem harmonic_eq_of_mem_bins {ω : ℝ} {l : ℕ} {m : ℤ} (hm : m ∈ bins 
 
 private theorem monotone_ceil_bandEdge {ω : ℝ} (hω : 0 ≤ ω) : Monotone fun l => ⌈bandEdge ω l⌉ :=
   fun k l h => Int.ceil_mono <| by unfold bandEdge; gcongr
+
+/-- The band of a harmonic is part of the bands of any range with that harmonic. -/
+theorem bins_subset (ω : ℝ) {p q l : ℕ} (hl : l ∈ Ico p q) : bins ω l (l + 1) ⊆ bins ω p q := by
+  rcases le_total 0 ω with hω | hω
+  · exact Ico_subset_Ico (monotone_ceil_bandEdge hω (mem_Ico.1 hl).1)
+      (monotone_ceil_bandEdge hω (mem_Ico.1 hl).2)
+  · rw [bins_eq_empty_of_nonpos hω l.le_succ]
+    exact empty_subset _
 
 /-- The bands of consecutive harmonics cover their bins once. -/
 theorem sum_bins {ω : ℝ} (hω : 0 ≤ ω) {M : Type*} [AddCommMonoid M] (p q : ℕ)
@@ -197,29 +206,21 @@ theorem fitError_eq (hω : 0 ≤ ω) (p q : ℕ) (a : ℕ → ℂ) :
         ∑ m ∈ bins ω l (l + 1), ‖shape w ω l m‖ ^ 2 := by
   rw [fitError, sum_bins hω, sum_bins hω, ← sum_add_distrib]
   refine sum_congr rfl fun l _ => ?_
-  have hA : ∑ m ∈ bins ω l (l + 1), S m * conj (shape w ω l m) = amplitude w ω S l *
-      ((∑ m ∈ bins ω l (l + 1), ‖shape w ω l m‖ ^ 2 : ℝ) : ℂ) := by
-    by_cases h : ∑ m ∈ bins ω l (l + 1), ‖shape w ω l m‖ ^ 2 = 0
-    · rw [h, Complex.ofReal_zero, mul_zero]
-      refine sum_eq_zero fun m hm => ?_
-      have := (sum_eq_zero_iff_of_nonneg fun m _ => sq_nonneg ‖shape w ω l m‖).1 h m hm
-      simp [norm_eq_zero.1 (pow_eq_zero_iff two_ne_zero |>.1 this)]
-    · exact (div_mul_cancel₀ _ (Complex.ofReal_ne_zero.2 h)).symm
-  set A := amplitude w ω S l
-  have term (m : ℤ) (hm : m ∈ bins ω l (l + 1)) : ‖S m - synthetic w ω a m‖ ^ 2 =
-      ‖S m‖ ^ 2 + ‖a l‖ ^ 2 * ‖shape w ω l m‖ ^ 2 -
-        2 * (S m * conj (shape w ω l m) * conj (a l)).re := by
-    rw [synthetic, harmonic_eq_of_mem_bins hm, ← mul_pow, ← norm_mul]
-    simp only [← Complex.normSq_eq_norm_sq, Complex.normSq_sub, map_mul]
-    ring_nf
-  rw [sum_congr rfl term, sum_sub_distrib, sum_add_distrib, ← mul_sum, ← mul_sum, ← Complex.re_sum,
-    ← sum_mul, hA, mul_right_comm, Complex.re_mul_ofReal]
-  have hn : ‖a l - A‖ ^ 2 = ‖a l‖ ^ 2 + ‖A‖ ^ 2 - 2 * (A * conj (a l)).re := by
-    rw [norm_sub_rev]
-    simp only [← Complex.normSq_eq_norm_sq, Complex.normSq_sub]
-    ring
-  rw [hn]
-  ring
+  let v : EuclideanSpace ℂ (bins ω l (l + 1)) := WithLp.toLp 2 fun m => shape w ω l m
+  let y : EuclideanSpace ℂ (bins ω l (l + 1)) := WithLp.toLp 2 fun m => S m
+  have hv : ‖v‖ ^ 2 = ∑ m ∈ bins ω l (l + 1), ‖shape w ω l m‖ ^ 2 :=
+    (EuclideanSpace.norm_sq_eq v).trans (sum_coe_sort _ fun m => ‖shape w ω l m‖ ^ 2)
+  have hA : inner ℂ v y / (RCLike.ofReal (‖v‖ ^ 2) : ℂ) = amplitude w ω S l := by
+    rw [hv, amplitude, PiLp.inner_apply, ← sum_coe_sort (bins ω l (l + 1)) fun m =>
+      S m * conj (shape w ω l m)]
+    rfl
+  have h := ForMathlib.norm_sub_smul_sq v y (a l)
+  rw [hA, hv, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq,
+    sum_coe_sort (bins ω l (l + 1)) fun m => ‖S m‖ ^ 2] at h
+  rw [← h, ← sum_coe_sort]
+  refine sum_congr rfl fun m _ => ?_
+  rw [synthetic, harmonic_eq_of_mem_bins m.property]
+  rfl
 
 /-- **The amplitudes of the standard are optimal**: no other amplitudes give a smaller error. -/
 theorem fitError_amplitude_le (hω : 0 ≤ ω) (p q : ℕ) (a : ℕ → ℂ) :
@@ -238,7 +239,7 @@ theorem eq_amplitude_of_fitError_le {a : ℕ → ℂ}
     a l = amplitude w ω S l := by
   have hω : 0 ≤ ω := by
     by_contra h
-    simp [bins_eq_empty_of_nonpos (not_le.1 h).le] at hpos
+    simp [bins_eq_empty_of_nonpos (not_le.1 h).le (Nat.le_succ _)] at hpos
   rw [fitError_eq hω, fitError_eq hω, add_le_add_iff_left, ← sub_nonpos, ← sum_sub_distrib] at ha
   have hn (k) (_ : k ∈ Ico p q) := mul_nonneg (sq_nonneg ‖a k - amplitude w ω S k‖)
     (sum_nonneg fun m (_ : m ∈ bins ω k (k + 1)) => sq_nonneg ‖shape w ω k m‖)
@@ -270,7 +271,7 @@ theorem voicing_mem_Icc : voicing w ω S p q ∈ Set.Icc 0 1 := by
   · exact (fitError_amplitude_le h p q 0).trans_eq h0
   · have : amplitude w ω S = 0 := by
       funext l
-      simp [amplitude, bins_eq_empty_of_nonpos h]
+      simp [amplitude, bins_eq_empty_of_nonpos h (Nat.le_succ _)]
     rw [this, h0]
 
 end Cslib.IMBE

@@ -7,14 +7,23 @@ Authors: Abdulrahman Diaa
 module
 -- upstream: local-only (tests)
 
+import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Correctness
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Chebyshev -- shake: keep
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Concrete
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.InverseApprox -- shake: keep
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.LayerNorm
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.MaxSort
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.MaxSortNoise
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.SigmoidApprox
 import CslibFrontier.Crypto.Computational.RLWE.CKKS.Softmax
+import CslibFrontier.Crypto.Computational.RLWE.CKKS.SqrtApprox
 import CslibFrontier.Crypto.Computational.RLWE.CKKSAndTFHE.LiMicciancio
+import CslibFrontier.Crypto.Computational.RLWE.MultiKey.MatMul
 import CslibFrontier.Crypto.Negligible.Dyadic
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm -- shake: keep
 import CslibFrontier.Probability.PMF.Support
+import CslibFrontier.Probability.Product.SubGaussian
 import CslibFrontier.Tactic.RealizePPT
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Real.Pi.Bounds
@@ -39,8 +48,22 @@ Exercises the CKKS API on concrete parameters:
    algebraic key recovery, and a 2-Enc/0-Dec passive break on zero-noise symmetric unit-mask CKKS.
 5. Shared dyadic `m = 2` leveled approximate arithmetic witnesses
    (`section LeveledApproxWitnesses`): exercises `ckksInv`, `ckksDiv`, `ckksChebBSGS` +
-   `bootstrap_modReduce_of_chebyshev`, and `ckksSoftmax` (including `r = 0` / `r_inv = 0`
-   boundaries) on a single shared fixture.
+   `bootstrap_modReduce_of_chebyshev`, `ckksSoftmax`, `ckksAbs`, `ckksCompareSwap`,
+   `ckksTournamentMax`, and `ckksBitonicSort` (including `r = 0` / `r_inv = 0` boundaries) on a
+   single shared fixture.
+6. Shared unit-slot `m = 1` approximate activation and root witnesses
+   (`section UnitSlotApproxWitnesses`): exercises `ckksSqrt`, `ckksInvSqrt`, `ckksSigmoid`,
+   `ckksTanh`, and `ckksSilu` (including `r = 0` / `r_inv = 0` boundaries) on a single
+   parameterized fixture (`unitParams q0 Δs`).
+7. Multi-key packed CKKS matrix multiplication witnesses (`section MultiKeyMatMulWitnesses`):
+   exercises `mkMatMul`, `mkCKKSDecrypt_matMul_error_le`, and
+   `mkMatMul_multiCombine_closeTo_of_ne_univ` for `2 × 2` (`m = 3, r = 2`) non-commuting matrices
+   and `r = 1` (`m = 1`) rotation-free / `Q = 0` boundaries (with `B_diag := 0`).
+8. Shared `m = 2` probabilistic max/min/abs and bitonic-sort decoding-error witnesses
+   (`section MaxSortNoiseWitnesses`): exercises sub-Gaussian `< 1` tails, exact `= 1` shift
+   failures, and `r = 0` boundaries for `ckksAbsDecodeErrorGame`,
+   `ckksCompareSwapDecodeErrorGame`, `ckksTournamentMaxDecodeErrorGame`, and
+   `ckksBitonicSortDecodeErrorGame` (reusing the shared `Pow2ErrCfg` error-bound helpers).
 -/
 
 namespace CslibFrontierTests.Crypto.CKKS
@@ -892,12 +915,12 @@ private theorem dyadicRlk_valid : dyadicParams.ValidRelinKeys dyadicKey dyadicRl
   ⟨abs_dyadicKey_le, fun _ => ⟨fun _ => dyadicErr, isKSK_kskEncrypt _ _ _ _ _,
     fun _ => abs_dyadicErr_le⟩⟩
 
-private noncomputable def dyadicRotKeys :
-    Fin (2 - 1) → KeySwitchKey (2 ^ 2) (dyadicParams.q 3) (dyadicParams.ksLen 3) := fun r =>
-  let s' := castPoly (q := dyadicParams.q 3) dyadicKey
+private noncomputable def dyadicRotKeys (k : ℕ) :
+    Fin (2 - 1) → KeySwitchKey (2 ^ 2) (dyadicParams.q k) (dyadicParams.ksLen k) := fun r =>
+  let s' := castPoly (q := dyadicParams.q k) dyadicKey
   let target := galoisAutomorph (Nat.powMod 5 (2 ^ r.val) (2 * 2 ^ 2))
     (odd_powMod_five 2 (2 ^ r.val)) s'
-  kskEncrypt dyadicParams.b s' target (fun _ => dyadicMask 3) (fun _ => dyadicErr)
+  kskEncrypt dyadicParams.b s' target (fun _ => dyadicMask k) (fun _ => dyadicErr)
 
 private theorem dyadicSoftmaxErr_lt :
     ckksSoftmaxErr dyadicParams 2 2 0 1 (1 / 3) 6 < 2 ^ 23 := by
@@ -1093,14 +1116,15 @@ private example :
       ∀ j : Fin (2 ^ 2 / 2),
         ‖decrypt (pow_ne_zero 2 two_ne_zero) (dyadicParams.Δ 0)
           (castPoly (q := dyadicParams.q 0) dyadicKey)
-          (ckksSoftmax dyadicParams dyadicRlk 2 2 0 dyadicRotKeys 1 ct_x) j - (softmax x j : ℂ)‖ <
+          (ckksSoftmax dyadicParams dyadicRlk 2 2 0 (dyadicRotKeys 3) 1 ct_x) j -
+            (softmax x j : ℂ)‖ <
           1 / 10 := by
   intro x ct_x
   have hrot (r : Fin (2 - 1)) :
       IsKSK dyadicParams.b (castPoly (q := dyadicParams.q 3) dyadicKey)
         (galoisAutomorph (Nat.powMod 5 (2 ^ r.val) (2 * 2 ^ 2))
           (odd_powMod_five 2 (2 ^ r.val)) (castPoly (q := dyadicParams.q 3) dyadicKey))
-        (dyadicRotKeys r) (fun _ => dyadicErr) :=
+        (dyadicRotKeys 3 r) (fun _ => dyadicErr) :=
     isKSK_kskEncrypt _ _ _ _ _
   have hx i : |x i - 1| ≤ 1 := by fin_cases i <;> norm_num [x]
   have hlow i : -(2 ^ 2 : ℝ) ≤ x i - 1 := by fin_cases i <;> norm_num [x]
@@ -1129,7 +1153,7 @@ private example :
     norm_num [x] at hval
   refine ⟨hdistinct, fun j => ?_⟩
   have hdec := decrypt_ckksSoftmax_error_le (r_exp := 2) (r_inv := 2) (ℓ := 0)
-    dyadicParams dyadicRlk_valid dyadicRotKeys (fun _ _ => dyadicErr)
+    dyadicParams dyadicRlk_valid (dyadicRotKeys 3) (fun _ _ => dyadicErr)
     (fun _ => hrot) (fun _ _ _ => abs_dyadicErr_le) 1 ct_x _ x hx hlow (fun _ => hMy)
     (phase_encrypt _ _ _ _)
     (dyadicEncode_err_le 6 (fun i => (x i : ℂ)) dyadicErr abs_dyadicErr_le) hnowrap j
@@ -1191,6 +1215,2105 @@ private example
   rw [hSa]
   norm_num [expApprox, x]
 
+private structure Pow2ErrCfg where
+  P : LeveledParams 2
+  a : ℕ
+  s : ℕ
+  maxℓ : ℕ
+  rn : ℝ
+  Emax : ℝ
+  hq : ∀ ℓ, P.q ℓ = 2 ^ (a + s * ℓ)
+  hΔ : ∀ ℓ, P.Δ ℓ = 2 ^ s
+  hrn_eq : rescaleNoise P = rn
+  hrn0 : 0 ≤ rn
+  hks : ∀ ℓ' ≤ maxℓ,
+    16 * (P.ksLen (ℓ' + 1) : ℝ) * ((2 ^ P.b - 1 : ℕ) : ℝ) * (P.kskBound : ℝ) ≤ (2 : ℝ) ^ s
+  hEmax_half : 1 / 2 ≤ Emax
+  hEmax : 200 * Emax ≤ (2 : ℝ) ^ s
+  hcap_b : (5 + 1 / 100) * (Emax + 1 / 2) + (3 * rn + 4) ≤ (2 : ℝ) ^ s / 40
+  hrn_cap : rn + 2 ≤ (2 : ℝ) ^ s / 640
+  hs30 : 30 ≤ s
+
+private theorem pow2_q_div (cfg : Pow2ErrCfg) (ℓ : ℕ) :
+    (cfg.P.q ℓ : ℝ) / (cfg.P.q (ℓ + 1) : ℝ) = 1 / (2 : ℝ) ^ cfg.s := by
+  have hpow : (2 : ℝ) ^ (cfg.a + cfg.s * (ℓ + 1)) =
+      (2 : ℝ) ^ (cfg.a + cfg.s * ℓ) * (2 : ℝ) ^ cfg.s := by
+    rw [← pow_add]
+    congr 1
+    ring
+  rw [cfg.hq ℓ, cfg.hq (ℓ + 1)]
+  push_cast
+  rw [hpow, div_mul_eq_div_div, div_self (by positivity), one_div]
+
+private theorem pow2_dropErr_le (cfg : Pow2ErrCfg) {ℓ : ℕ} {M E : ℝ}
+    (hM : 0 ≤ M) (hE0 : 0 ≤ E) (hE : E ≤ (2 : ℝ) ^ cfg.s) :
+    0 ≤ dropErr cfg.P ℓ M E ∧ dropErr cfg.P ℓ M E ≤ E + M / 2 + (cfg.rn + 1) := by
+  unfold dropErr
+  rw [pow2_q_div cfg, cfg.hΔ, cfg.hrn_eq]
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ cfg.s := by positivity
+  have hfrac : E / (2 : ℝ) ^ cfg.s ≤ 1 := (div_le_one hpos).mpr hE
+  have hrn0 := cfg.hrn0
+  have hcalc : 1 / (2 : ℝ) ^ cfg.s * (((2 : ℝ) ^ cfg.s + 1 / 2) * E +
+        (2 : ℝ) ^ cfg.s * M / 2) + cfg.rn =
+      E + M / 2 + E / (2 * (2 : ℝ) ^ cfg.s) + cfg.rn := by
+    field_simp
+    ring
+  have hfrac2 : E / (2 * (2 : ℝ) ^ cfg.s) ≤ 1 := by
+    rw [div_le_one (by positivity)]
+    linarith
+  refine ⟨by positivity, ?_⟩
+  rw [hcalc]
+  linarith
+
+private theorem pow2_dropLevelsErr_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (k : ℕ) {M E : ℝ}
+    (hM : 0 ≤ M) (hE0 : 0 ≤ E) (hE : E + (k : ℝ) * (M / 2 + (cfg.rn + 1)) ≤ (2 : ℝ) ^ cfg.s) :
+    0 ≤ dropLevelsErr cfg.P M k ℓ E ∧
+      dropLevelsErr cfg.P M k ℓ E ≤ E + (k : ℝ) * (M / 2 + (cfg.rn + 1)) := by
+  induction k generalizing ℓ E with
+  | zero =>
+    simp only [dropLevelsErr, Nat.cast_zero, zero_mul, add_zero]
+    exact ⟨hE0, le_rfl⟩
+  | succ k ih =>
+    have hrn0 := cfg.hrn0
+    have hd := pow2_dropErr_le cfg (ℓ := ℓ + k) hM hE0 (by
+      have : 0 ≤ ((k + 1 : ℕ) : ℝ) * (M / 2 + (cfg.rn + 1)) := by positivity
+      linarith)
+    have hrest := ih (ℓ := ℓ) hd.1 (by
+      push_cast at hE
+      linarith)
+    refine ⟨hrest.1, hrest.2.trans ?_⟩
+    push_cast
+    linarith
+
+private theorem pow2_mulRescaleErr_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ ≤ cfg.maxℓ)
+    {M₁ M₂ E₁ E₂ : ℝ} (hM₁ : 0 ≤ M₁) (hM₂ : 0 ≤ M₂) (hE₁0 : 0 ≤ E₁) (hE₂0 : 0 ≤ E₂) :
+    0 ≤ mulRescaleErr cfg.P ℓ M₁ M₂ E₁ E₂ ∧
+      mulRescaleErr cfg.P ℓ M₁ M₂ E₁ E₂ ≤
+        M₁ * E₂ + M₂ * E₁ + E₁ * E₂ / (2 : ℝ) ^ cfg.s + (cfg.rn + 1) := by
+  unfold mulRescaleErr
+  dsimp only
+  rw [pow2_q_div cfg, cfg.hΔ, cfg.hrn_eq]
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ cfg.s := by positivity
+  have hks : 1 / (2 : ℝ) ^ cfg.s *
+      (4 * (cfg.P.ksLen (ℓ + 1) : ℝ) * 4 * ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) *
+        (cfg.P.kskBound : ℝ)) ≤ 1 := by
+    rw [one_div_mul_eq_div, div_le_one hpos]
+    linarith [cfg.hks ℓ hℓ]
+  have hrn0 := cfg.hrn0
+  have hcalc : 1 / (2 : ℝ) ^ cfg.s *
+      ((2 : ℝ) ^ cfg.s * M₁ * E₂ + (2 : ℝ) ^ cfg.s * M₂ * E₁ + E₁ * E₂ +
+        4 * (cfg.P.ksLen (ℓ + 1) : ℝ) * 4 *
+          ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) * (cfg.P.kskBound : ℝ)) + cfg.rn =
+      M₁ * E₂ + M₂ * E₁ + E₁ * E₂ / (2 : ℝ) ^ cfg.s +
+        1 / (2 : ℝ) ^ cfg.s * (4 * (cfg.P.ksLen (ℓ + 1) : ℝ) * 4 *
+          ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) * (cfg.P.kskBound : ℝ)) + cfg.rn := by
+    field_simp
+  refine ⟨?_, by
+    rw [show ((2 ^ 2 : ℕ) : ℝ) = 4 by norm_num, hcalc]
+    linarith⟩
+  have : (0 : ℝ) ≤ ((2 ^ cfg.P.b - 1 : ℕ) : ℝ) := by positivity
+  positivity
+
+private theorem pow2_linCombErr_le (cfg : Pow2ErrCfg) {ℓ N : ℕ} (c : Fin N → ℝ) {M E : ℝ}
+    (hM : 0 ≤ M) (hE0 : 0 ≤ E) :
+    0 ≤ linCombErr cfg.P ℓ c M E ∧
+      linCombErr cfg.P ℓ c M E ≤
+        (∑ i, |c i|) * E + (N : ℝ) * (E / (2 : ℝ) ^ (cfg.s + 1) + M / 2) + cfg.rn := by
+  unfold linCombErr
+  rw [pow2_q_div cfg, cfg.hΔ, cfg.hrn_eq]
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ cfg.s := by positivity
+  have hrn0 := cfg.hrn0
+  refine ⟨add_nonneg (mul_nonneg (by positivity) (Finset.sum_nonneg fun i _ => by positivity)) hrn0,
+    ?_⟩
+  have hsum : ∑ i : Fin N, (((2 : ℝ) ^ cfg.s * |c i| + 1 / 2) * E +
+        (2 : ℝ) ^ cfg.s * M / 2) =
+      (2 : ℝ) ^ cfg.s * (∑ i : Fin N, |c i|) * E +
+        (N : ℝ) * (E / 2 + (2 : ℝ) ^ cfg.s * M / 2) := by
+    simp only [add_mul, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.sum_mul,
+      Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
+    ring
+  rw [hsum]
+  have hcalc : 1 / (2 : ℝ) ^ cfg.s *
+      ((2 : ℝ) ^ cfg.s * (∑ i, |c i|) * E + (N : ℝ) * (E / 2 + (2 : ℝ) ^ cfg.s * M / 2)) +
+      cfg.rn = (∑ i, |c i|) * E + (N : ℝ) * (E / (2 : ℝ) ^ (cfg.s + 1) + M / 2) + cfg.rn := by
+    rw [pow_succ]
+    field_simp
+  rw [hcalc]
+
+private theorem pow2_cheb_step_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 2 ≤ cfg.maxℓ)
+    (c : Fin (2 ^ (1 + 1)) → ℝ) {sq sr E : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ cfg.Emax)
+    (hsq : ∑ i : Fin 2, |chebQuot 2 (fun j => c (Fin.cast (by decide) j)) i| = sq)
+    (hsr : ∑ i : Fin 2, |chebRem 2 (fun j => c (Fin.cast (by decide) j)) i| = sr)
+    (hsq0 : 0 ≤ sq) (hsq1 : sq ≤ 1 / 4) (hsr0 : 0 ≤ sr) (hsr1 : sr ≤ 5 / 4) :
+    0 ≤ ckksChebBSGSErr cfg.P 1 1 ℓ E c ∧
+      ckksChebBSGSErr cfg.P 1 1 ℓ E c ≤
+        (5 + 1 / 100) * (2 * sq + sr + 1 / 100) * (E + 1 / 2) +
+          ((2 * sq + sr + 1 / 100) * (3 * cfg.rn + 4) +
+            (sq + 1 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + sr / 2) := by
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ cfg.s := by positivity
+  have h2s : (2 : ℝ) ^ 30 ≤ (2 : ℝ) ^ cfg.s := by
+    exact_mod_cast Nat.pow_le_pow_right (by decide) cfg.hs30
+  have hrn0 := cfg.hrn0
+  have hcap_b := cfg.hcap_b
+  have hrn_cap := cfg.hrn_cap
+  set e0 := max (1 / 2) E
+  have hE0' : e0 ≤ cfg.Emax := max_le cfg.hEmax_half hE
+  have hE00 : 0 ≤ e0 := le_trans (by norm_num) (le_max_left _ _)
+  have hdb := pow2_dropErr_le cfg (ℓ := ℓ + 2) zero_le_one hE00 (by linarith [cfg.hEmax])
+  have hmb := pow2_mulRescaleErr_le cfg (ℓ := ℓ + 2) hℓ zero_le_one zero_le_one hE00 hE00
+  have hsqd : e0 * e0 / (2 : ℝ) ^ cfg.s ≤ e0 / 200 := by
+    rw [div_le_iff₀ hpos]
+    nlinarith [mul_le_mul_of_nonneg_left hE0' hE00, mul_le_mul_of_nonneg_left cfg.hEmax hE00]
+  set eb := babyTableErr cfg.P E 1 (ℓ + 2)
+  have hEb0 : 0 ≤ eb := by
+    have : 0 ≤ max (1 / 2) (dropErr cfg.P (ℓ + 2) 1 e0) :=
+      le_trans (by norm_num) (le_max_left _ _)
+    exact add_nonneg this (mul_nonneg (by norm_num) hmb.1)
+  have hEb : eb ≤ (5 + 1 / 100) * (E + 1 / 2) + (3 * cfg.rn + 4) := by
+    have hdm : max (1 / 2) (dropErr cfg.P (ℓ + 2) 1 e0) ≤ e0 + (cfg.rn + 3 / 2) :=
+      max_le (by linarith) (by linarith [hdb.2])
+    have hmax : e0 ≤ E + 1 / 2 := max_le (by linarith) (by linarith)
+    change max (1 / 2) (dropErr cfg.P (ℓ + 2) 1 e0) +
+      2 * mulRescaleErr cfg.P (ℓ + 2) 1 1 e0 e0 ≤ _
+    linarith [hmb.2, hsqd, hdm]
+  have hEb_cap : eb ≤ (2 : ℝ) ^ cfg.s / 40 := by linarith
+  have hEg := pow2_dropErr_le cfg (ℓ := ℓ + 1) zero_le_one hEb0 (by linarith)
+  have hEq := pow2_linCombErr_le cfg (ℓ := ℓ + 1)
+    (chebQuot 2 (fun j => c (Fin.cast (by decide) j))) zero_le_one hEb0
+  have hEr := pow2_linCombErr_le cfg (ℓ := ℓ + 1)
+    (chebRem 2 (fun j => c (Fin.cast (by decide) j))) zero_le_one hEb0
+  rw [hsq] at hEq
+  rw [hsr] at hEr
+  have h2eb : 2 * (eb / (2 : ℝ) ^ (cfg.s + 1)) = eb / (2 : ℝ) ^ cfg.s := by
+    rw [pow_succ]
+    field_simp
+  have hdiv_eb : 2 * (eb / (2 : ℝ) ^ cfg.s) ≤ (1 / 100 - 1 / 128) * eb := by
+    rw [mul_div_assoc', div_le_iff₀ hpos]
+    nlinarith
+  have hEb_d : eb / (2 : ℝ) ^ cfg.s ≤ 1 := (div_le_one hpos).mpr (by linarith)
+  have hEq_cap : linCombErr cfg.P (ℓ + 1) (chebQuot 2 (fun j => c (Fin.cast (by decide) j))) 1 eb ≤
+      (2 : ℝ) ^ cfg.s / 128 := by nlinarith [hEq.2, h2eb, mul_le_mul_of_nonneg_right hsq1 hEb0]
+  have hEr_cap : linCombErr cfg.P (ℓ + 1) (chebRem 2 (fun j => c (Fin.cast (by decide) j))) 1 eb ≤
+      (2 : ℝ) ^ cfg.s := by nlinarith [hEr.2, h2eb, mul_le_mul_of_nonneg_right hsr1 hEb0]
+  have hmu := pow2_mulRescaleErr_le cfg (ℓ := ℓ) (by omega) zero_le_one (hsq ▸ hsq0) hEg.1 hEq.1
+  have hdp := pow2_dropErr_le cfg (ℓ := ℓ) (hsr ▸ hsr0) hEr.1 hEr_cap
+  have hmul : dropErr cfg.P (ℓ + 1) 1 eb *
+      linCombErr cfg.P (ℓ + 1) (chebQuot 2 (fun j => c (Fin.cast (by decide) j))) 1 eb /
+        (2 : ℝ) ^ cfg.s ≤ dropErr cfg.P (ℓ + 1) 1 eb / 128 := by
+    rw [div_le_div_iff₀ hpos (by norm_num : (0 : ℝ) < 128)]
+    nlinarith [hEq_cap, hEg.1]
+  simp only [ckksChebBSGSErr, bsgsRecErr, giantHeadErr, Nat.reducePow, Nat.add_zero]
+  simp only [Fin.cast_eq_self, Nat.cast_ofNat] at hsq hsr hEq hEr hmu hdp hmul ⊢
+  rw [show ℓ + 1 + 1 = ℓ + 2 from rfl, hsq, hsr]
+  rw [hsq] at hmu
+  rw [hsr] at hdp
+  refine ⟨add_nonneg hmu.1 hdp.1, ?_⟩
+  linarith [hmu.2, hdp.2, hEq.2, hEr.2, hEg.2, h2eb, hdiv_eb, hmul,
+    mul_le_mul_of_nonneg_left hEg.2 hsq0,
+    mul_le_mul_of_nonneg_left hEb (by linarith : 0 ≤ 2 * sq + sr + 1 / 100)]
+
+private theorem pow2_sign_step_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 2 ≤ cfg.maxℓ)
+    {E c0 : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ cfg.Emax)
+    (hc0 : (885 / 100) * (1 / 2) + (176 / 100) * (3 * cfg.rn + 4) +
+      (33 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 5 / 8 ≤ c0) :
+    0 ≤ ckksChebBSGSErr cfg.P 1 1 ℓ E signStepCoeffs ∧
+      ckksChebBSGSErr cfg.P 1 1 ℓ E signStepCoeffs ≤ (885 / 100) * E + c0 := by
+  have h := pow2_cheb_step_le cfg hℓ signStepCoeffs (sq := 1 / 4) (sr := 5 / 4) hE0 hE
+    (by
+      simp only [chebQuot, signStepCoeffs, Fin.sum_univ_two]
+      norm_num)
+    (by
+      simp only [chebRem, signStepCoeffs, Fin.sum_univ_two]
+      norm_num)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  exact ⟨h.1, h.2.trans (by linarith)⟩
+
+private theorem pow2_comp_step_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 2 ≤ cfg.maxℓ)
+    {E c0 : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ cfg.Emax)
+    (hc0 : (695 / 100) * (1 / 2) + (1385 / 1000) * (3 * cfg.rn + 4) +
+      (17 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 9 / 16 ≤ c0) :
+    0 ≤ ckksChebBSGSErr cfg.P 1 1 ℓ E compStepCoeffs ∧
+      ckksChebBSGSErr cfg.P 1 1 ℓ E compStepCoeffs ≤ (695 / 100) * E + c0 := by
+  have h := pow2_cheb_step_le cfg hℓ compStepCoeffs (sq := 1 / 8) (sr := 9 / 8) hE0 hE
+    (by
+      simp only [chebQuot, compStepCoeffs, Fin.sum_univ_two]
+      norm_num)
+    (by
+      simp only [chebRem, compStepCoeffs, Fin.sum_univ_two]
+      norm_num)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  exact ⟨h.1, h.2.trans (by linarith)⟩
+
+private theorem pow2_reluErr_one_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 6 ≤ cfg.maxℓ)
+    {E cS0 cC0 c0 : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ cfg.Emax)
+    (hS0 : (885 / 100) * (1 / 2) + (176 / 100) * (3 * cfg.rn + 4) +
+      (33 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 5 / 8 ≤ cS0)
+    (hC0 : (695 / 100) * (1 / 2) + (1385 / 1000) * (3 * cfg.rn + 4) +
+      (17 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 9 / 16 ≤ cC0)
+    (hS_cap : (885 / 100) * E + cS0 ≤ cfg.Emax)
+    (hC_cap : (695 / 100) * ((885 / 100) * E + cS0) + cC0 ≤ (2 : ℝ) ^ cfg.s / 32)
+    (hc0 : (1 + 1 / 32) * (6 * (cfg.rn + 3 / 2)) + (695 / 100) * cS0 + cC0 + (cfg.rn + 1) ≤ c0) :
+    0 ≤ ckksReluErr cfg.P 1 ℓ E ∧ ckksReluErr cfg.P 1 ℓ E ≤ 63 * E + c0 := by
+  have hs := pow2_sign_step_le cfg (ℓ := ℓ + 4) (by omega) hE0 hE hS0
+  have hc := pow2_comp_step_le cfg (ℓ := ℓ + 1) (by omega) hs.1 (by linarith [hs.2]) hC0
+  have hdl := pow2_dropLevelsErr_le cfg (ℓ := ℓ + 1) 6 zero_le_one hE0 (by
+    have h2s : (2 : ℝ) ^ 30 ≤ (2 : ℝ) ^ cfg.s := by
+      exact_mod_cast Nat.pow_le_pow_right (by decide) cfg.hs30
+    linarith [cfg.hEmax, cfg.hrn_cap])
+  have hm := pow2_mulRescaleErr_le cfg (ℓ := ℓ) (by omega) zero_le_one zero_le_one hdl.1 hc.1
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ cfg.s := by positivity
+  have hprod : dropLevelsErr cfg.P 1 6 (ℓ + 1) E *
+      ckksChebBSGSErr cfg.P 1 1 (ℓ + 1)
+        (ckksChebBSGSErr cfg.P 1 1 (ℓ + 4) E signStepCoeffs) compStepCoeffs /
+        (2 : ℝ) ^ cfg.s ≤ dropLevelsErr cfg.P 1 6 (ℓ + 1) E / 32 := by
+    rw [div_le_div_iff₀ hpos (by norm_num : (0 : ℝ) < 32)]
+    nlinarith [hc.2, hs.2, hC_cap, hdl.1]
+  simp only [ckksReluErr, ckksCompareErr, ckksIterSignErr, Nat.reduceAdd, Nat.reduceMul]
+  refine ⟨hm.1, ?_⟩
+  linarith [hm.2, hc.2, hs.2, hdl.2, hprod]
+
+private theorem pow2_csErr_one_le (cfg : Pow2ErrCfg) {ℓ : ℕ} (hℓ : ℓ + 6 ≤ cfg.maxℓ)
+    {E cS0 cC0 cR0 c0 : ℝ} (hE0 : 0 ≤ E) (h2E : E + E ≤ cfg.Emax)
+    (hS0 : (885 / 100) * (1 / 2) + (176 / 100) * (3 * cfg.rn + 4) +
+      (33 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 5 / 8 ≤ cS0)
+    (hC0 : (695 / 100) * (1 / 2) + (1385 / 1000) * (3 * cfg.rn + 4) +
+      (17 / 128) * (cfg.rn + 3 / 2) + 4 * cfg.rn + 4 + 9 / 16 ≤ cC0)
+    (hS_cap : (885 / 100) * (E + E) + cS0 ≤ cfg.Emax)
+    (hC_cap : (695 / 100) * ((885 / 100) * (E + E) + cS0) + cC0 ≤ (2 : ℝ) ^ cfg.s / 32)
+    (hR0 : (1 + 1 / 32) * (6 * (cfg.rn + 3 / 2)) + (695 / 100) * cS0 + cC0 + (cfg.rn + 1) ≤ cR0)
+    (hc0 : 7 * (cfg.rn + 3 / 2) + cR0 ≤ c0) :
+    0 ≤ ckksCompareSwapErr cfg.P 1 ℓ E E ∧ ckksCompareSwapErr cfg.P 1 ℓ E E ≤ 127 * E + c0 := by
+  have hr := pow2_reluErr_one_le cfg hℓ (by linarith : 0 ≤ E + E) h2E hS0 hC0 hS_cap hC_cap hR0
+  have hdl := pow2_dropLevelsErr_le cfg (ℓ := ℓ) 7 zero_le_one hE0 (by
+    have h2s : (2 : ℝ) ^ 30 ≤ (2 : ℝ) ^ cfg.s := by
+      exact_mod_cast Nat.pow_le_pow_right (by decide) cfg.hs30
+    linarith [cfg.hEmax, cfg.hrn_cap])
+  simp only [ckksCompareSwapErr, Nat.reduceAdd, Nat.reduceMul, max_self]
+  refine ⟨by linarith [hdl.1, hr.1], ?_⟩
+  linarith [hdl.2, hr.2]
+
+private theorem pow2_nowrap (cfg : Pow2ErrCfg) {m_val E : ℝ}
+    (hE : (2 : ℝ) ^ cfg.s * m_val + E < (2 : ℝ) ^ cfg.a / 2) :
+    cfg.P.Δ 0 * m_val + E < (cfg.P.q 0 : ℝ) / 2 := by
+  rw [cfg.hΔ 0, cfg.hq 0]
+  push_cast
+  simpa only [mul_zero, add_zero] using hE
+
+private noncomputable def dyadicCfg : Pow2ErrCfg where
+  P := dyadicParams
+  a := 40
+  s := 30
+  maxℓ := 28
+  rn := 10
+  Emax := 4500000
+  hq _ := rfl
+  hΔ _ := rfl
+  hrn_eq := by
+    simp only [rescaleNoise, rescaleNoiseOfBound, dyadicParams]
+    norm_num
+  hrn0 := by norm_num
+  hks ℓ' hℓ' := by
+    simp only [dyadicParams]
+    have h1 : 4 + 3 * (ℓ' + 1) ≤ 91 := by omega
+    have h2 : ((4 + 3 * (ℓ' + 1) : ℕ) : ℝ) ≤ 91 := by exact_mod_cast h1
+    push_cast at h2
+    norm_num
+    linarith
+  hEmax_half := by norm_num
+  hEmax := by norm_num
+  hcap_b := by norm_num
+  hrn_cap := by norm_num
+  hs30 := by decide
+
+private theorem dyadic_sign_step_le {ℓ : ℕ} (hℓ : ℓ ≤ 25) {E : ℝ} (hE0 : 0 ≤ E)
+    (hE : E ≤ 2 ^ 19) :
+    0 ≤ ckksChebBSGSErr dyadicParams 1 1 ℓ E signStepCoeffs ∧
+      ckksChebBSGSErr dyadicParams 1 1 ℓ E signStepCoeffs ≤ (885 / 100) * E + 120 :=
+  pow2_sign_step_le dyadicCfg (by
+    change ℓ + 2 ≤ 28
+    omega) hE0 (by
+    norm_num [dyadicCfg]
+    linarith) (by norm_num [dyadicCfg])
+
+private theorem dyadic_reluErr_one_le {ℓ : ℕ} (hℓ : ℓ ≤ 21) {E : ℝ} (hE0 : 0 ≤ E)
+    (hE : E ≤ 488000) :
+    0 ≤ ckksReluErr dyadicParams 1 ℓ E ∧ ckksReluErr dyadicParams 1 ℓ E ≤ 63 * E + 1060 :=
+  pow2_reluErr_one_le dyadicCfg (cS0 := 120) (cC0 := 110) (by
+    change ℓ + 6 ≤ 28
+    omega) hE0 (by
+    norm_num [dyadicCfg]
+    linarith) (by norm_num [dyadicCfg]) (by norm_num [dyadicCfg]) (by
+    norm_num [dyadicCfg]
+    linarith) (by
+    norm_num [dyadicCfg]
+    linarith) (by norm_num [dyadicCfg])
+
+private theorem dyadic_csErr_one_le {ℓ : ℕ} (hℓ : ℓ ≤ 21) {E : ℝ} (hE0 : 0 ≤ E)
+    (hE : E ≤ 244000) :
+    0 ≤ ckksCompareSwapErr dyadicParams 1 ℓ E E ∧
+      ckksCompareSwapErr dyadicParams 1 ℓ E E ≤ 127 * E + 1150 :=
+  pow2_csErr_one_le dyadicCfg (cS0 := 120) (cC0 := 110) (cR0 := 1060) (by
+    change ℓ + 6 ≤ 28
+    omega) hE0 (by
+    norm_num [dyadicCfg]
+    linarith) (by norm_num [dyadicCfg]) (by norm_num [dyadicCfg]) (by
+    norm_num [dyadicCfg]
+    linarith) (by
+    norm_num [dyadicCfg]
+    linarith) (by norm_num [dyadicCfg]) (by norm_num [dyadicCfg])
+
+private theorem dyadic_dropLevelsErr_le {ℓ : ℕ} (s : ℕ) {M E : ℝ} (hM : 0 ≤ M) (hE0 : 0 ≤ E)
+    (hE : E + (s : ℝ) * (M / 2 + 11) ≤ 2 ^ 25) :
+    0 ≤ dropLevelsErr dyadicParams M s ℓ E ∧
+      dropLevelsErr dyadicParams M s ℓ E ≤ E + (s : ℝ) * (M / 2 + 11) := by
+  have h := pow2_dropLevelsErr_le dyadicCfg (ℓ := ℓ) s hM hE0 (by
+    change E + (s : ℝ) * (M / 2 + (10 + 1)) ≤ (2 : ℝ) ^ 30
+    linarith)
+  change 0 ≤ dropLevelsErr dyadicParams M s ℓ E ∧
+    dropLevelsErr dyadicParams M s ℓ E ≤ E + (s : ℝ) * (M / 2 + (10 + 1)) at h
+  rw [show (10 : ℝ) + 1 = 11 by norm_num] at h
+  exact h
+
+private theorem dyadic_mulRescaleErr_le {ℓ : ℕ} (hℓ : ℓ ≤ 28) {M₁ M₂ E₁ E₂ : ℝ}
+    (hM₁ : 0 ≤ M₁) (hM₂ : 0 ≤ M₂) (hE₁0 : 0 ≤ E₁) (hE₂0 : 0 ≤ E₂) :
+    0 ≤ mulRescaleErr dyadicParams ℓ M₁ M₂ E₁ E₂ ∧
+      mulRescaleErr dyadicParams ℓ M₁ M₂ E₁ E₂ ≤ M₁ * E₂ + M₂ * E₁ + E₁ * E₂ / 2 ^ 30 + 11 := by
+  have h := pow2_mulRescaleErr_le dyadicCfg hℓ hM₁ hM₂ hE₁0 hE₂0
+  change 0 ≤ mulRescaleErr dyadicParams ℓ M₁ M₂ E₁ E₂ ∧
+    mulRescaleErr dyadicParams ℓ M₁ M₂ E₁ E₂ ≤ M₁ * E₂ + M₂ * E₁ + E₁ * E₂ / 2 ^ 30 + (10 + 1) at h
+  rw [show (10 : ℝ) + 1 = 11 by norm_num] at h
+  exact h
+
+private theorem dyadic_ct_phase (ℓ : ℕ) (x : Fin (2 ^ 2 / 2) → ℝ) :
+    (encrypt (castPoly (q := dyadicParams.q ℓ) dyadicKey) (dyadicMask ℓ)
+      (encode (m := 2) (by decide) (dyadicParams.Δ ℓ) (fun j => (x j : ℂ)))
+      dyadicErr).phase (castPoly (q := dyadicParams.q ℓ) dyadicKey) =
+    castPoly (q := dyadicParams.q ℓ)
+      (encode (m := 2) (by decide) (dyadicParams.Δ ℓ) (fun j => (x j : ℂ)) + dyadicErr) :=
+  phase_encrypt _ _ _ _
+
+private theorem dyadic_nowrap {E : ℝ} (hE : E < 2 ^ 26) :
+    dyadicParams.Δ 0 * (1 / 2) + E < (dyadicParams.q 0 : ℝ) / 2 :=
+  pow2_nowrap dyadicCfg (by
+    norm_num [dyadicCfg]
+    linarith)
+
+private theorem dyadic_nowrap_one {E : ℝ} (hE : E < 2 ^ 26) :
+    dyadicParams.Δ 0 + E < (dyadicParams.q 0 : ℝ) / 2 := by
+  have h := pow2_nowrap dyadicCfg (m_val := 1) (E := E) (by
+    norm_num [dyadicCfg]
+    linarith)
+  change dyadicParams.Δ 0 * 1 + E < (dyadicParams.q 0 : ℝ) / 2 at h
+  linarith
+
+private noncomputable def dyadicSlots (u w : ℝ) : Fin (2 ^ 2 / 2) → ℝ :=
+  fun j => if j.val = 0 then u else w
+
+-- Non-degenerate `ckksAbs` (`k = 2`, `x = (-3 / 4, 1 / 2)`) and `ckksCompareSwap` (`k = 1`,
+-- `a = (1 / 4, -1 / 4)`, `b = (-1 / 4, 1 / 4)`) with `k₁ = 1`, `δ = 4 / 11`.
+private example :
+    let dec (ct : Ciphertext (2 ^ 2) (dyadicParams.q 0)) :=
+      decrypt (pow_ne_zero 2 two_ne_zero) (dyadicParams.Δ 0)
+        (castPoly (q := dyadicParams.q 0) dyadicKey) ct
+    let mkCt (ℓ : ℕ) (x : Fin (2 ^ 2 / 2) → ℝ) :=
+      encrypt (castPoly (q := dyadicParams.q ℓ) dyadicKey) (dyadicMask ℓ)
+        (encode (m := 2) (by decide) (dyadicParams.Δ ℓ) (fun j => (x j : ℂ))) dyadicErr
+    let yAbs := dec (ckksAbs dyadicParams dyadicRlk 2 0 (mkCt 7 (dyadicSlots (-(3 / 4)) (1 / 2))))
+    let cs := ckksCompareSwap dyadicParams dyadicRlk 1 0
+      (mkCt 7 (dyadicSlots (1 / 4) (-(1 / 4)))) (mkCt 7 (dyadicSlots (-(1 / 4)) (1 / 4)))
+    ‖yAbs ⟨0, by decide⟩ - ((3 / 4 : ℝ) : ℂ)‖ < 2 / 5 ∧
+      ‖yAbs ⟨1, by decide⟩ - ((1 / 2 : ℝ) : ℂ)‖ < 2 / 5 ∧
+      ‖dec cs.1 ⟨0, by decide⟩ - ((-(1 / 4) : ℝ) : ℂ)‖ < 1 / 5 ∧
+      ‖dec cs.2 ⟨0, by decide⟩ - ((1 / 4 : ℝ) : ℂ)‖ < 1 / 5 ∧
+      ‖dec cs.1 ⟨1, by decide⟩ - ((-(1 / 4) : ℝ) : ℂ)‖ < 1 / 5 ∧
+      ‖dec cs.2 ⟨1, by decide⟩ - ((1 / 4 : ℝ) : ℂ)‖ < 1 / 5 := by
+  intro dec mkCt yAbs cs
+  have heAbs : ckksAbsErr dyadicParams 2 0 6 < 2 ^ 12 := by
+    have hs1 := dyadic_sign_step_le (ℓ := 4) (by decide) (by norm_num : (0 : ℝ) ≤ 6) (by norm_num)
+    have hs2 := dyadic_sign_step_le (ℓ := 1) (by decide) hs1.1 (by linarith)
+    have hdl := dyadic_dropLevelsErr_le (ℓ := 1) 6 zero_le_one (by norm_num : (0 : ℝ) ≤ 6)
+      (by norm_num)
+    have hm := dyadic_mulRescaleErr_le (ℓ := 0) (by decide) zero_le_one zero_le_one hdl.1 hs2.1
+    have hprod : dropLevelsErr dyadicParams 1 6 1 6 *
+        ckksChebBSGSErr dyadicParams 1 1 1
+          (ckksChebBSGSErr dyadicParams 1 1 4 6 signStepCoeffs) signStepCoeffs ≤
+        dropLevelsErr dyadicParams 1 6 1 6 * 2 ^ 12 :=
+      mul_le_mul_of_nonneg_left (by linarith [hs2.2, hs1.2]) hdl.1
+    simp only [ckksAbsErr, ckksIterSignErr, Nat.reduceAdd, Nat.reduceMul]
+    norm_num at hdl ⊢
+    linarith [hm.2, hs2.2, hs1.2, hdl.2]
+  have heCS := dyadic_csErr_one_le (ℓ := 0) (by decide) (by norm_num : (0 : ℝ) ≤ 6) (by norm_num)
+  have hAbs := decrypt_ckksAbs_error_le dyadicParams dyadicKey dyadicRlk 1 1 0 dyadicRlk_valid
+    (mkCt 7 (dyadicSlots (-(3 / 4)) (1 / 2))) _ (dyadicSlots (-(3 / 4)) (1 / 2))
+    (dyadic_ct_phase 7 _) (fun j => by fin_cases j <;> norm_num [dyadicSlots])
+    (dyadicEncode_err_le 7 _ dyadicErr abs_dyadicErr_le)
+    (dyadic_nowrap_one (by linarith)) (δ := 4 / 11) (by norm_num)
+  have hCS := decrypt_ckksCompareSwap_error_le dyadicParams dyadicKey dyadicRlk 1 0 0
+    dyadicRlk_valid (mkCt 7 (dyadicSlots (1 / 4) (-(1 / 4))))
+    (mkCt 7 (dyadicSlots (-(1 / 4)) (1 / 4))) _ _ (dyadicSlots (1 / 4) (-(1 / 4)))
+    (dyadicSlots (-(1 / 4)) (1 / 4)) (dyadic_ct_phase 7 _) (dyadic_ct_phase 7 _)
+    (fun j => by fin_cases j <;> norm_num [dyadicSlots])
+    (fun j => by fin_cases j <;> norm_num [dyadicSlots])
+    (fun j => by fin_cases j <;> norm_num [dyadicSlots])
+    (dyadicEncode_err_le 7 _ dyadicErr abs_dyadicErr_le)
+    (dyadicEncode_err_le 7 _ dyadicErr abs_dyadicErr_le)
+    (dyadic_nowrap_one (by linarith)) (by norm_num) (δ := 4 / 11)
+  have ha0 := hAbs ⟨0, by decide⟩
+  have ha1 := hAbs ⟨1, by decide⟩
+  have hc0 := hCS ⟨0, by decide⟩
+  have hc1 := hCS ⟨1, by decide⟩
+  have hΔ : dyadicParams.Δ 0 = 2 ^ 30 := rfl
+  rw [show |dyadicSlots (-(3 / 4)) (1 / 2) ⟨0, by decide⟩| = 3 / 4 by norm_num [dyadicSlots],
+    hΔ] at ha0
+  rw [show |dyadicSlots (-(3 / 4)) (1 / 2) ⟨1, by decide⟩| = 1 / 2 by norm_num [dyadicSlots],
+    hΔ] at ha1
+  rw [show min (dyadicSlots (1 / 4) (-(1 / 4)) ⟨0, by decide⟩)
+      (dyadicSlots (-(1 / 4)) (1 / 4) ⟨0, by decide⟩) = -(1 / 4) by norm_num [dyadicSlots],
+    show max (dyadicSlots (1 / 4) (-(1 / 4)) ⟨0, by decide⟩)
+      (dyadicSlots (-(1 / 4)) (1 / 4) ⟨0, by decide⟩) = 1 / 4 by norm_num [dyadicSlots], hΔ] at hc0
+  rw [show min (dyadicSlots (1 / 4) (-(1 / 4)) ⟨1, by decide⟩)
+      (dyadicSlots (-(1 / 4)) (1 / 4) ⟨1, by decide⟩) = -(1 / 4) by norm_num [dyadicSlots],
+    show max (dyadicSlots (1 / 4) (-(1 / 4)) ⟨1, by decide⟩)
+      (dyadicSlots (-(1 / 4)) (1 / 4) ⟨1, by decide⟩) = 1 / 4 by norm_num [dyadicSlots], hΔ] at hc1
+  have hbd2 : ckksAbsErr dyadicParams 2 0 6 / (2 ^ 30 : ℝ) +
+      max (4 / 11 : ℝ) (2 / 3 * (3 / 4) ^ 2 ^ 1) < 2 / 5 := by
+    norm_num
+    linarith
+  have hbd1 : ckksCompareSwapErr dyadicParams 1 0 6 6 / (2 ^ 30 : ℝ) +
+      (1 / 2) * max (4 / 11 : ℝ) (2 / 3 * (3 / 4) ^ 2 ^ (0 + 1)) < 1 / 5 := by
+    norm_num
+    linarith
+  exact ⟨ha0.trans_lt hbd2, ha1.trans_lt hbd2, hc0.1.trans_lt hbd1, hc0.2.trans_lt hbd1,
+    hc1.1.trans_lt hbd1, hc1.2.trans_lt hbd1⟩
+
+-- Non-degenerate `ckksTournamentMax` (`r = 2`, `k = 1`, `k₁ = 1`, `δ = 4 / 11`) on 4 unsorted
+-- inputs in `[-1 / 2, 1 / 2]`, with decryption error `< 2 / 5` per slot.
+private example :
+    let dec (ct : Ciphertext (2 ^ 2) (dyadicParams.q 0)) :=
+      decrypt (pow_ne_zero 2 two_ne_zero) (dyadicParams.Δ 0)
+        (castPoly (q := dyadicParams.q 0) dyadicKey) ct
+    let mkCt (ℓ : ℕ) (x : Fin (2 ^ 2 / 2) → ℝ) :=
+      encrypt (castPoly (q := dyadicParams.q ℓ) dyadicKey) (dyadicMask ℓ)
+        (encode (m := 2) (by decide) (dyadicParams.Δ ℓ) (fun j => (x j : ℂ))) dyadicErr
+    let xs4 : Fin (BitonicSort.arity 2) → Fin (2 ^ 2 / 2) → ℝ := fun p =>
+      if p.val = 0 then dyadicSlots (-(1 / 2)) 0
+      else if p.val = 1 then dyadicSlots (1 / 4) (-(1 / 4))
+      else if p.val = 2 then dyadicSlots 0 (1 / 2) else dyadicSlots (-(1 / 4)) (1 / 4)
+    let out := dec (ckksTournamentMax dyadicParams dyadicRlk (1 + 0) 0 2
+      (Vector.ofFn fun p => mkCt (0 + 2 * (1 + 3 * (1 + 0 + 1))) (xs4 p)))
+    ‖out ⟨0, by decide⟩ - ((1 / 4 : ℝ) : ℂ)‖ < 2 / 5 ∧
+      ‖out ⟨1, by decide⟩ - ((1 / 2 : ℝ) : ℂ)‖ < 2 / 5 := by
+  intro dec mkCt xs4 out
+  have heTM : ckksTournamentMaxErr dyadicParams 1 0 2 6 < 2 ^ 19 := by
+    have h1 := dyadic_reluErr_one_le (ℓ := 7) (by decide) (by norm_num : (0 : ℝ) ≤ 12) (by norm_num)
+    have hdl1 := dyadic_dropLevelsErr_le (ℓ := 7) 7 (by norm_num : (0 : ℝ) ≤ 1 / 2)
+      (by norm_num : (0 : ℝ) ≤ 6) (by norm_num)
+    have hE1 : 0 ≤ ckksTournamentMaxErr dyadicParams 1 7 1 6 ∧
+        ckksTournamentMaxErr dyadicParams 1 7 1 6 ≤ 1910 := by
+      simp only [ckksTournamentMaxErr, Nat.reduceAdd, Nat.reduceMul]
+      refine ⟨by linarith [hdl1.1, h1.1], ?_⟩
+      norm_num at hdl1 ⊢
+      linarith [hdl1.2, h1.2]
+    have h2 := dyadic_reluErr_one_le (ℓ := 0) (by decide)
+      (by linarith [hE1.1] : 0 ≤ ckksTournamentMaxErr dyadicParams 1 7 1 6 +
+        ckksTournamentMaxErr dyadicParams 1 7 1 6) (by linarith [hE1.2])
+    have hdl2 := dyadic_dropLevelsErr_le (ℓ := 0) 7 (by norm_num : (0 : ℝ) ≤ 1 / 2) hE1.1 (by
+      norm_num
+      linarith [hE1.2])
+    rw [show ckksTournamentMaxErr dyadicParams 1 0 2 6 =
+        dropLevelsErr dyadicParams (1 / 2) 7 0 (ckksTournamentMaxErr dyadicParams 1 7 1 6) +
+          ckksReluErr dyadicParams 1 0
+            (ckksTournamentMaxErr dyadicParams 1 7 1 6 + ckksTournamentMaxErr dyadicParams 1 7 1 6)
+        from rfl]
+    norm_num at hdl2 ⊢
+    linarith [hdl2.2, h2.2, hE1.2]
+  have hTM := decrypt_ckksTournamentMax_error_le dyadicParams dyadicKey dyadicRlk 1 0 0 2
+    (fun _ => dyadicRlk_valid) (Vector.ofFn fun p => mkCt (0 + 2 * (1 + 3 * (1 + 0 + 1))) (xs4 p))
+    _ xs4
+    (fun p =>
+      (congrArg (Ciphertext.phase (castPoly dyadicKey)) (Vector.getElem_ofFn p.isLt)).trans
+        (dyadic_ct_phase (0 + 2 * (1 + 3 * (1 + 0 + 1))) (xs4 p)))
+    (fun p j => by fin_cases p <;> fin_cases j <;> norm_num [xs4, dyadicSlots])
+    (fun p => dyadicEncode_err_le (0 + 2 * (1 + 3 * (1 + 0 + 1))) _ dyadicErr abs_dyadicErr_le)
+    (dyadic_nowrap (by linarith)) (δ := 4 / 11) (fun _ => by norm_num)
+  have h0 := hTM ⟨0, by decide⟩
+  have h1 := hTM ⟨1, by decide⟩
+  have hΔ : dyadicParams.Δ 0 = 2 ^ 30 := rfl
+  have hsup (j : Fin (2 ^ 2 / 2)) (idx : Fin (BitonicSort.arity 2)) (v : ℝ)
+      (hhi : ∀ p, xs4 p j ≤ v) (hlo : v ≤ xs4 idx j) :
+      Finset.univ.sup'
+        (Finset.univ_nonempty_iff.mpr ⟨⟨0, BitonicSort.arity_eq_two_pow 2 ▸ Nat.two_pow_pos 2⟩⟩)
+        (fun p => xs4 p j) = v :=
+    le_antisymm (Finset.sup'_le _ _ fun p _ => hhi p)
+      (hlo.trans (Finset.le_sup' (f := fun p => xs4 p j) (Finset.mem_univ idx)))
+  rw [hsup ⟨0, by decide⟩ ⟨1, by decide⟩ (1 / 4)
+      (fun p => by fin_cases p <;> norm_num [xs4, dyadicSlots])
+      (by norm_num [xs4, dyadicSlots]), hΔ] at h0
+  rw [hsup ⟨1, by decide⟩ ⟨2, by decide⟩ (1 / 2)
+      (fun p => by fin_cases p <;> norm_num [xs4, dyadicSlots])
+      (by norm_num [xs4, dyadicSlots]), hΔ] at h1
+  have hbd : ckksTournamentMaxErr dyadicParams (1 + 0) 0 2 6 / (2 ^ 30 : ℝ) +
+      (2 : ℝ) * (1 / 2 * max (4 / 11 : ℝ) (2 / 3 * (3 / 4) ^ 2 ^ (0 + 1))) < 2 / 5 := by
+    norm_num
+    linarith
+  exact ⟨h0.trans_lt hbd, h1.trans_lt hbd⟩
+
+private theorem bitonicMerge_one_eval (asc : Bool) (x : Fin (BitonicSort.arity 1) → ℝ) :
+    BitonicSort.merge id 1 asc x = fun i =>
+      if i.val = 0 then (if asc then min (x ⟨0, by decide⟩) (x ⟨1, by decide⟩)
+        else max (x ⟨0, by decide⟩) (x ⟨1, by decide⟩))
+      else (if asc then max (x ⟨0, by decide⟩) (x ⟨1, by decide⟩)
+        else min (x ⟨0, by decide⟩) (x ⟨1, by decide⟩)) := by
+  have hcl := BitonicSort.compareLayer_halves id asc x
+  simp only [Function.id_comp] at hcl
+  funext i
+  fin_cases i
+  · have h := congrFun hcl.1 ⟨0, by decide⟩
+    cases asc
+    · simp only [Bool.false_eq_true, ↓reduceIte, Pi.sup_apply] at h
+      simp only [BitonicSort.merge, Bool.false_eq_true, ↓reduceIte, Function.comp_apply,
+        show (⟨0, by decide⟩ : Fin (BitonicSort.arity 1)) =
+          Fin.castAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+        show (⟨1, by decide⟩ : Fin (BitonicSort.arity 1)) =
+          Fin.natAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+        Fin.append_left]
+      exact h
+    · simp only [↓reduceIte, Pi.inf_apply] at h
+      simp only [BitonicSort.merge, ↓reduceIte, Function.comp_apply,
+        show (⟨0, by decide⟩ : Fin (BitonicSort.arity 1)) =
+          Fin.castAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+        show (⟨1, by decide⟩ : Fin (BitonicSort.arity 1)) =
+          Fin.natAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+        Fin.append_left]
+      exact h
+  · have h := congrFun hcl.2 ⟨0, by decide⟩
+    cases asc
+    · simp only [Bool.false_eq_true, ↓reduceIte, Pi.inf_apply] at h
+      simp only [BitonicSort.merge, Bool.false_eq_true, ↓reduceIte, Nat.one_ne_zero,
+        Function.comp_apply,
+        show (⟨0, by decide⟩ : Fin (BitonicSort.arity 1)) =
+          Fin.castAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+        show (⟨1, by decide⟩ : Fin (BitonicSort.arity 1)) =
+          Fin.natAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+        Fin.append_right]
+      exact h
+    · simp only [↓reduceIte, Pi.sup_apply] at h
+      simp only [BitonicSort.merge, ↓reduceIte, Nat.one_ne_zero, Function.comp_apply,
+        show (⟨0, by decide⟩ : Fin (BitonicSort.arity 1)) =
+          Fin.castAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+        show (⟨1, by decide⟩ : Fin (BitonicSort.arity 1)) =
+          Fin.natAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+        Fin.append_right]
+      exact h
+
+private theorem bitonicSort_one_eval (asc : Bool) (x : Fin (BitonicSort.arity 1) → ℝ) :
+    BitonicSort.sort id 1 asc x = fun i =>
+      if i.val = 0 then (if asc then min (x ⟨0, by decide⟩) (x ⟨1, by decide⟩)
+        else max (x ⟨0, by decide⟩) (x ⟨1, by decide⟩))
+      else (if asc then max (x ⟨0, by decide⟩) (x ⟨1, by decide⟩)
+        else min (x ⟨0, by decide⟩) (x ⟨1, by decide⟩)) := by
+  have hm := bitonicMerge_one_eval asc (Fin.append
+    (BitonicSort.sort id 0 true (x ∘ Fin.castAdd (BitonicSort.arity 0)))
+    (BitonicSort.sort id 0 false (x ∘ Fin.natAdd (BitonicSort.arity 0))))
+  simp only [BitonicSort.sort,
+    show (⟨0, by decide⟩ : Fin (BitonicSort.arity 1)) =
+      Fin.castAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+    show (⟨1, by decide⟩ : Fin (BitonicSort.arity 1)) =
+      Fin.natAdd (BitonicSort.arity 0) ⟨0, by decide⟩ from rfl,
+    Fin.append_left, Fin.append_right] at hm ⊢
+  exact hm
+
+-- Non-degenerate `ckksBitonicSort` at `r = 1, k = 1` (ascending `[1 / 4, -1 / 4]`, `< 1 / 5`) and
+-- `r = 2, k = 1` (`BitonicSort.numBitonicLayers 2 = 3`, opposing `true`/`false` recursive sorts +
+-- merge on `[1 / 4, -1 / 2, 1 / 2, -1 / 4]`, `< 3 / 5`), plus `r = 0` with universal `rlk` and
+-- `δ = 0`.
+private example :
+    let dec (ct : Ciphertext (2 ^ 2) (dyadicParams.q 0)) :=
+      decrypt (pow_ne_zero 2 two_ne_zero) (dyadicParams.Δ 0)
+        (castPoly (q := dyadicParams.q 0) dyadicKey) ct
+    let mkCt (ℓ : ℕ) (x : Fin (2 ^ 2 / 2) → ℝ) :=
+      encrypt (castPoly (q := dyadicParams.q ℓ) dyadicKey) (dyadicMask ℓ)
+        (encode (m := 2) (by decide) (dyadicParams.Δ ℓ) (fun j => (x j : ℂ))) dyadicErr
+    let xs2 : Fin (BitonicSort.arity 1) → Fin (2 ^ 2 / 2) → ℝ := fun p =>
+      if p.val = 0 then dyadicSlots (1 / 4) (-(1 / 4)) else dyadicSlots (-(1 / 4)) 0
+    let s1 := ckksBitonicSort dyadicParams dyadicRlk 1 0 1 true
+      (Vector.ofFn fun p => mkCt 7 (xs2 p))
+    ‖dec (s1.get ⟨0, by decide⟩) ⟨0, by decide⟩ - ((-(1 / 4) : ℝ) : ℂ)‖ < 1 / 5 ∧
+      ‖dec (s1.get ⟨1, by decide⟩) ⟨0, by decide⟩ - ((1 / 4 : ℝ) : ℂ)‖ < 1 / 5 ∧
+      ∀ (rlk : (k : ℕ) → KeySwitchKey (2 ^ 2) (dyadicParams.q k) (dyadicParams.ksLen k)),
+        ‖dec ((ckksBitonicSort dyadicParams rlk 0 0 0 true
+          (Vector.ofFn fun _ => mkCt 0 (dyadicSlots (1 / 4) 0))).get ⟨0, by decide⟩)
+          ⟨0, by decide⟩ - ((1 / 4 : ℝ) : ℂ)‖ < 1 / 1000 := by
+  intro dec mkCt xs2 s1
+  have he1 := dyadic_csErr_one_le (ℓ := 0) (by decide) (by norm_num : (0 : ℝ) ≤ 6) (by norm_num)
+  have hBS := decrypt_ckksBitonicSort_error_le dyadicParams dyadicKey dyadicRlk 1 0 0 1
+    (fun _ => dyadicRlk_valid) true (Vector.ofFn fun p => mkCt 7 (xs2 p)) _ xs2
+    (fun p => by
+      have hp : (Vector.ofFn fun p => mkCt 7 (xs2 p)).get p = mkCt 7 (xs2 p) :=
+        Vector.getElem_ofFn p.isLt
+      exact hp.symm ▸ dyadic_ct_phase 7 (xs2 p))
+    (fun p j => by fin_cases p <;> fin_cases j <;> norm_num [xs2, dyadicSlots])
+    (fun p => dyadicEncode_err_le 7 _ dyadicErr abs_dyadicErr_le)
+    (dyadic_nowrap (by
+      simp only [ckksBitonicSortErr, ckksBitonicMergeErr]
+      linarith))
+    (fun _ => by norm_num) (δ := 4 / 11)
+  have hsort := bitonicSort_one_eval true (fun p => xs2 p ⟨0, by decide⟩)
+  have hx0 : xs2 ⟨0, by decide⟩ ⟨0, by decide⟩ = 1 / 4 := by norm_num [xs2, dyadicSlots]
+  have hx1 : xs2 ⟨1, by decide⟩ ⟨0, by decide⟩ = -(1 / 4) := by norm_num [xs2, dyadicSlots]
+  have hbd : ckksBitonicSortErr dyadicParams (1 + 0) 0 1 6 / dyadicParams.Δ 0 +
+      (BitonicSort.numBitonicLayers 1 : ℝ) *
+        (1 / 2 * max (4 / 11 : ℝ) (2 / 3 * (3 / 4) ^ 2 ^ (0 + 1))) <
+        1 / 5 := by
+    have hΔ : dyadicParams.Δ 0 = 2 ^ 30 := rfl
+    rw [hΔ]
+    simp only [ckksBitonicSortErr, ckksBitonicMergeErr, BitonicSort.numBitonicLayers]
+    norm_num
+    linarith
+  have hs0 := hBS ⟨0, by decide⟩ ⟨0, by decide⟩
+  have hs1 := hBS ⟨1, by decide⟩ ⟨0, by decide⟩
+  rw [congrFun hsort ⟨0, by decide⟩, hx0, hx1] at hs0
+  rw [congrFun hsort ⟨1, by decide⟩, hx0, hx1] at hs1
+  have hs0' := hs0.trans_lt (by simpa [min_eq_right (by norm_num : (-(1 / 4) : ℝ) ≤ 1 / 4)]
+    using hbd)
+  have hs1' := hs1.trans_lt (by simpa [max_eq_left (by norm_num : (-(1 / 4) : ℝ) ≤ 1 / 4)]
+    using hbd)
+  dsimp only [dec, s1]
+  refine ⟨by simpa [min_eq_right (by norm_num : (-(1 / 4) : ℝ) ≤ 1 / 4)] using hs0',
+    by simpa [max_eq_left (by norm_num : (-(1 / 4) : ℝ) ≤ 1 / 4)] using hs1', fun rlk => ?_⟩
+  have h0 := decrypt_ckksBitonicSort_error_le dyadicParams dyadicKey rlk 0 0 0 0
+    (fun h => absurd rfl h) true (Vector.ofFn fun _ => mkCt 0 (dyadicSlots (1 / 4) 0)) _
+    (fun _ => dyadicSlots (1 / 4) 0)
+    (fun p => by
+      have hp : (Vector.ofFn fun _ : Fin (BitonicSort.arity 0) =>
+          mkCt 0 (dyadicSlots (1 / 4) 0)).get p = mkCt 0 (dyadicSlots (1 / 4) 0) :=
+        Vector.getElem_ofFn p.isLt
+      exact hp.symm ▸ dyadic_ct_phase 0 _)
+    (fun _ j => by fin_cases j <;> norm_num [dyadicSlots])
+    (fun _ => dyadicEncode_err_le 0 _ dyadicErr abs_dyadicErr_le)
+    (dyadic_nowrap (by norm_num [ckksBitonicSortErr])) (fun h => absurd rfl h) (δ := 0)
+    ⟨0, by decide⟩ ⟨0, by decide⟩
+  exact h0.trans_lt (by norm_num [ckksBitonicSortErr, BitonicSort.numBitonicLayers, dyadicParams])
+
+private example :
+    let dec (ct : Ciphertext (2 ^ 2) (dyadicParams.q 0)) :=
+      decrypt (pow_ne_zero 2 two_ne_zero) (dyadicParams.Δ 0)
+        (castPoly (q := dyadicParams.q 0) dyadicKey) ct
+    let mkCt (ℓ : ℕ) (x : Fin (2 ^ 2 / 2) → ℝ) :=
+      encrypt (castPoly (q := dyadicParams.q ℓ) dyadicKey) (dyadicMask ℓ)
+        (encode (m := 2) (by decide) (dyadicParams.Δ ℓ) (fun j => (x j : ℂ))) dyadicErr
+    let xs4 : Fin (BitonicSort.arity 2) → Fin (2 ^ 2 / 2) → ℝ := fun p =>
+      if p.val = 0 then dyadicSlots (1 / 4) 0 else if p.val = 1 then dyadicSlots (-(1 / 2)) 0
+      else if p.val = 2 then dyadicSlots (1 / 2) 0 else dyadicSlots (-(1 / 4)) 0
+    let s2 := ckksBitonicSort dyadicParams dyadicRlk (1 + 0) 0 2 true
+      (Vector.ofFn fun p =>
+        mkCt (0 + BitonicSort.numBitonicLayers 2 * (1 + 3 * (1 + 0 + 1))) (xs4 p))
+    ‖dec (s2.get ⟨0, by decide⟩) ⟨0, by decide⟩ - ((-(1 / 2) : ℝ) : ℂ)‖ < 3 / 5 ∧
+      ‖dec (s2.get ⟨1, by decide⟩) ⟨0, by decide⟩ - ((-(1 / 4) : ℝ) : ℂ)‖ < 3 / 5 ∧
+      ‖dec (s2.get ⟨2, by decide⟩) ⟨0, by decide⟩ - ((1 / 4 : ℝ) : ℂ)‖ < 3 / 5 ∧
+      ‖dec (s2.get ⟨3, by decide⟩) ⟨0, by decide⟩ - ((1 / 2 : ℝ) : ℂ)‖ < 3 / 5 := by
+  intro dec mkCt xs4 s2
+  have he2 : ckksBitonicSortErr dyadicParams 1 0 2 6 < 2 ^ 25 := by
+    have hL1 := dyadic_csErr_one_le (ℓ := 14) (by decide) (by norm_num : (0 : ℝ) ≤ 6) (by norm_num)
+    have hL2 := dyadic_csErr_one_le (ℓ := 7) (by decide) hL1.1 (by linarith)
+    have hL3 := dyadic_csErr_one_le (ℓ := 0) (by decide) hL2.1 (by linarith)
+    simp only [ckksBitonicSortErr, ckksBitonicMergeErr, Nat.reduceAdd, Nat.reduceMul]
+    linarith [hL3.2, hL2.2, hL1.2]
+  have hBS := decrypt_ckksBitonicSort_error_le dyadicParams dyadicKey dyadicRlk 1 0 0 2
+    (fun _ => dyadicRlk_valid) true
+    (Vector.ofFn fun p =>
+      mkCt (0 + BitonicSort.numBitonicLayers 2 * (1 + 3 * (1 + 0 + 1))) (xs4 p)) _ xs4
+    (fun p =>
+      (congrArg (Ciphertext.phase (castPoly dyadicKey)) (Vector.getElem_ofFn p.isLt)).trans
+        (dyadic_ct_phase (0 + BitonicSort.numBitonicLayers 2 * (1 + 3 * (1 + 0 + 1))) (xs4 p)))
+    (fun p j => by fin_cases p <;> fin_cases j <;> norm_num [xs4, dyadicSlots])
+    (fun p => dyadicEncode_err_le (0 + BitonicSort.numBitonicLayers 2 * (1 + 3 * (1 + 0 + 1))) _
+      dyadicErr
+      abs_dyadicErr_le)
+    (dyadic_nowrap (by linarith)) (fun _ => by norm_num) (δ := 4 / 11)
+  have hbd : ckksBitonicSortErr dyadicParams (1 + 0) 0 2 6 / dyadicParams.Δ 0 +
+      (BitonicSort.numBitonicLayers 2 : ℝ) *
+        (1 / 2 * max (4 / 11 : ℝ) (2 / 3 * (3 / 4) ^ 2 ^ (0 + 1))) <
+        3 / 5 := by
+    rw [show dyadicParams.Δ 0 = 2 ^ 30 from rfl]
+    norm_num [BitonicSort.numBitonicLayers]
+    linarith
+  have hsorted : BitonicSort.sort id 2 true (fun p => xs4 p ⟨0, by decide⟩) =
+      fun i => if i.val = 0 then -(1 / 2) else if i.val = 1 then -(1 / 4)
+        else if i.val = 2 then 1 / 4 else 1 / 2 := by
+    set x := fun p : Fin (BitonicSort.arity 2) => xs4 p ⟨0, by decide⟩
+    set w : Fin (BitonicSort.arity 2) → ℝ := fun i => if i.val = 0 then -(1 / 2)
+      else if i.val = 1 then 1 / 4 else if i.val = 2 then 1 / 2 else -(1 / 4)
+    have hw : Fin.append (BitonicSort.sort id 1 true (x ∘ Fin.castAdd (BitonicSort.arity 1)))
+        (BitonicSort.sort id 1 false (x ∘ Fin.natAdd (BitonicSort.arity 1))) = w := by
+      rw [bitonicSort_one_eval, bitonicSort_one_eval]
+      funext i
+      fin_cases i <;>
+        simp [BitonicSort.arity, Fin.append, Fin.addCases, w, x, xs4] <;> norm_num [dyadicSlots]
+    have hcl := BitonicSort.compareLayer_halves id true w
+    simp only [Function.id_comp, ↓reduceIte] at hcl
+    have hw1 : BitonicSort.compareLayer id true w = fun i : Fin (BitonicSort.arity 2) =>
+        if i.val = 0 then -(1 / 2) else if i.val = 1 then -(1 / 4)
+        else if i.val = 2 then 1 / 2 else 1 / 4 := funext fun i => by
+      have hm (j : Fin 2) : _ = min (w (Fin.castAdd 2 j)) (w (Fin.natAdd 2 j)) := congrFun hcl.1 j
+      have hM (j : Fin 2) : _ = max (w (Fin.castAdd 2 j)) (w (Fin.natAdd 2 j)) := congrFun hcl.2 j
+      fin_cases i
+      · exact (hm 0).trans (by norm_num [w, Fin.val_castAdd, Fin.val_natAdd])
+      · exact (hm 1).trans (by norm_num [w, Fin.val_castAdd, Fin.val_natAdd])
+      · exact (hM 0).trans (by norm_num [w, Fin.val_castAdd, Fin.val_natAdd])
+      · exact (hM 1).trans (by norm_num [w, Fin.val_castAdd, Fin.val_natAdd])
+    rw [BitonicSort.sort, hw, BitonicSort.merge, hw1]
+    funext i
+    rw [bitonicMerge_one_eval, bitonicMerge_one_eval]
+    fin_cases i <;> simp [BitonicSort.arity, Fin.append, Fin.addCases] <;> norm_num
+  have hcheck (i : Fin (BitonicSort.arity 2)) (v : ℝ)
+      (hv : (if i.val = 0 then -(1 / 2) else if i.val = 1 then -(1 / 4)
+        else if i.val = 2 then 1 / 4 else 1 / 2) = v) :
+      ‖dec (s2.get i) ⟨0, by decide⟩ - (v : ℂ)‖ < 3 / 5 :=
+    ((congrFun hsorted i).trans hv) ▸ (hBS i ⟨0, by decide⟩).trans_lt hbd
+  exact ⟨hcheck ⟨0, by decide⟩ (-(1 / 2)) (by norm_num),
+    hcheck ⟨1, by decide⟩ (-(1 / 4)) (by norm_num),
+    hcheck ⟨2, by decide⟩ (1 / 4) (by norm_num),
+    hcheck ⟨3, by decide⟩ (1 / 2) (by norm_num)⟩
+
+-- Homomorphic RMSNorm `ckksRmsNorm` (`m = 2`, `x = (1, 2)`, `r = 1`, `ε = 1`, `s = 1 / 4`,
+-- `s * ms = 7 / 8 ∈ [1 / 4, 2]`): active RLK and rotation keys, both slots `< 1 / 10`.
+private example :
+    let x : Fin (2 ^ 2 / 2) → ℝ := fun i => if i.val = 0 then 1 else 2
+    let ct := encrypt (castPoly (q := dyadicParams.q 5) dyadicKey) (dyadicMask 5)
+      (encode (m := 2) (by decide) (dyadicParams.Δ 5) (fun i => (x i : ℂ))) dyadicErr
+    ∀ j : Fin (2 ^ 2 / 2),
+      ‖decrypt (pow_ne_zero 2 two_ne_zero) (dyadicParams.Δ 0)
+          (castPoly (q := dyadicParams.q 0) dyadicKey)
+          (ckksRmsNorm dyadicParams dyadicRlk 1 0 (dyadicRotKeys 4) (1 / 4) 1 ct) j -
+        (rmsNorm 1 x j : ℂ)‖ < 1 / 10 := by
+  intro x ct j
+  have hsq : Real.sqrt (1 / 4 : ℝ) = 1 / 2 := (Real.sqrt_eq_iff_eq_sq (by norm_num)
+    (by norm_num)).mpr (by norm_num)
+  have hms : (∑ i : Fin (2 ^ 2 / 2), x i ^ 2) / (2 ^ 2 / 2 : ℕ) + 1 = (7 / 2 : ℝ) := by
+    change (∑ i : Fin 2, (if i.val = 0 then (1 : ℝ) else 2) ^ 2) / (2 : ℕ) + 1 = 7 / 2
+    simp only [Fin.sum_univ_two]
+    norm_num
+  have herr_bd : ckksRmsNormErr dyadicParams 1 0 (1 / 4) 2 (1 / 4) (1 / 8) 6 < 2 ^ 20 := by
+    simp only [ckksRmsNormErr, ckksInvSqrtErr, ckksWilkesLoopErr, ckksTotalSumsErr, dropLevelsErr,
+      dropErr, linCombErr, mulRescaleErr, rescaleNoise, Fin.sum_univ_one, Matrix.cons_val_zero,
+      dyadicParams, hsq]
+    norm_num
+  have hdec := decrypt_ckksRmsNorm_error_le dyadicParams (r := 1) (ℓ := 0) dyadicRlk_valid
+    (dyadicRotKeys 4) (fun _ _ => dyadicErr) (fun _ _ => isKSK_kskEncrypt _ _ _ _ _)
+    (fun _ _ _ => abs_dyadicErr_le) (1 / 4) 1 ct _ x (B := 2) (c_lo := 1 / 4) (M_b := 1 / 8)
+    (E_in := 6) (by norm_num) (fun i => by fin_cases i <;> norm_num [x])
+    (fun h => absurd h (by decide)) (by norm_num) (fun _ => hms ▸ by norm_num)
+    (fun _ => hms ▸ by norm_num) (fun _ => hms ▸ by norm_num) (phase_encrypt _ _ _ _)
+    (dyadicEncode_err_le 5 (fun i => (x i : ℂ)) dyadicErr abs_dyadicErr_le)
+    (by
+      rw [show dyadicParams.Δ 0 = 2 ^ 30 from rfl, show dyadicParams.q 0 = 2 ^ 40 from rfl, hsq]
+      linarith [show (2 : ℝ) ^ 30 * (2 * (1 / 2 * (if (1 : ℕ) = 0 then 1 else (1 / 2)⁻¹))) +
+        2 ^ 20 < ((2 ^ 40 : ℕ) : ℝ) / 2 by norm_num]) j
+  have hrms_le : |rmsNorm 1 x j| ≤ 2 := by
+    rw [rmsNorm, hms, abs_div, abs_of_nonneg (Real.sqrt_nonneg _), div_le_iff₀ (by positivity)]
+    have h1 : (1 : ℝ) ≤ Real.sqrt (7 / 2) := Real.le_sqrt_of_sq_le (by norm_num)
+    have hxj : |x j| ≤ 2 := by fin_cases j <;> norm_num [x]
+    nlinarith
+  rw [hms] at hdec
+  have hdelta : (2 : ℝ) ^ 20 / dyadicParams.Δ 0 < 1 / 100 := by
+    rw [show dyadicParams.Δ 0 = 2 ^ 30 from rfl]
+    norm_num
+  linarith [div_lt_div_of_pos_right herr_bd (dyadicParams.Δ_pos 0)]
+
+-- Homomorphic LayerNorm `ckksLayerNorm` (`m = 2`, `x = (1, 2)`, `r = 1`, `ε = 1`, `s = 1`,
+-- centered `(-1 / 2, 1 / 2)`, `var + ε = 5 / 4 ∈ [1, 2]`): both slots `< 1 / 10`.
+private example :
+    let x : Fin (2 ^ 2 / 2) → ℝ := fun i => if i.val = 0 then 1 else 2
+    let ct := encrypt (castPoly (q := dyadicParams.q 6) dyadicKey) (dyadicMask 6)
+      (encode (m := 2) (by decide) (dyadicParams.Δ 6) (fun i => (x i : ℂ))) dyadicErr
+    ∀ j : Fin (2 ^ 2 / 2),
+      ‖decrypt (pow_ne_zero 2 two_ne_zero) (dyadicParams.Δ 0)
+          (castPoly (q := dyadicParams.q 0) dyadicKey)
+          (ckksLayerNorm dyadicParams dyadicRlk 1 0 (dyadicRotKeys 6) (dyadicRotKeys 4) 1 1 ct) j -
+        (layerNorm 1 x j : ℂ)‖ < 1 / 10 := by
+  intro x ct j
+  have hmean : (∑ k : Fin (2 ^ 2 / 2), x k) / (2 ^ 2 / 2 : ℕ) = (3 / 2 : ℝ) := by
+    change (∑ k : Fin 2, if k.val = 0 then (1 : ℝ) else 2) / (2 : ℕ) = 3 / 2
+    simp only [Fin.sum_univ_two]
+    norm_num
+  have hvar : (∑ i : Fin (2 ^ 2 / 2),
+      (x i - (∑ k : Fin (2 ^ 2 / 2), x k) / (2 ^ 2 / 2 : ℕ)) ^ 2) / (2 ^ 2 / 2 : ℕ) + 1 =
+      (5 / 4 : ℝ) := by
+    rw [hmean]
+    change (∑ i : Fin 2, ((if i.val = 0 then (1 : ℝ) else 2) - 3 / 2) ^ 2) / ((2 : ℕ) : ℝ) + 1 =
+      5 / 4
+    simp only [Fin.sum_univ_two]
+    norm_num
+  have herr_bd : ckksLayerNormErr dyadicParams 1 0 1 2 1 (1 / 4) 6 < 2 ^ 24 := by
+    simp only [ckksLayerNormErr, ckksRmsNormErr, ckksInvSqrtErr, ckksWilkesLoopErr,
+      ckksTotalSumsErr, dropLevelsErr, dropErr, linCombErr, mulRescaleErr, rescaleNoise,
+      Fin.sum_univ_one, Matrix.cons_val_zero, dyadicParams, Real.sqrt_one]
+    norm_num
+  have hdec := decrypt_ckksLayerNorm_error_le dyadicParams (r := 1) (ℓ := 0) dyadicRlk_valid
+    (dyadicRotKeys 6) (fun _ _ => dyadicErr) (fun _ => isKSK_kskEncrypt _ _ _ _ _)
+    (fun _ _ => abs_dyadicErr_le) (dyadicRotKeys 4) (fun _ _ => dyadicErr)
+    (fun _ _ => isKSK_kskEncrypt _ _ _ _ _) (fun _ _ _ => abs_dyadicErr_le) 1 1 ct _ x
+    (B := 2) (c_lo := 1) (M_b := 1 / 4) (E_in := 6) (by norm_num)
+    (fun i => by fin_cases i <;> norm_num [x]) (fun h => absurd h (by decide)) (by norm_num)
+    (fun _ => hvar ▸ by norm_num) (fun _ => hvar ▸ by norm_num) (fun _ => hvar ▸ by norm_num)
+    (phase_encrypt _ _ _ _)
+    (dyadicEncode_err_le 6 (fun i => (x i : ℂ)) dyadicErr abs_dyadicErr_le)
+    (by
+      rw [show dyadicParams.Δ 0 = 2 ^ 30 from rfl, show dyadicParams.q 0 = 2 ^ 40 from rfl,
+        Real.sqrt_one]
+      linarith [show (2 : ℝ) ^ 30 * (2 * 2 * (1 * (if (1 : ℕ) = 0 then 1 else 1⁻¹))) +
+        2 ^ 24 < ((2 ^ 40 : ℕ) : ℝ) / 2 by norm_num]) j
+  have hln_le : |layerNorm 1 x j| ≤ 1 := by
+    rw [layerNorm, rmsNorm, hvar, hmean, abs_div, abs_of_nonneg (Real.sqrt_nonneg _),
+      div_le_iff₀ (by positivity)]
+    have h1 : (1 : ℝ) ≤ Real.sqrt (5 / 4) := Real.le_sqrt_of_sq_le (by norm_num)
+    have hcj : |x j - 3 / 2| ≤ 1 := by fin_cases j <;> norm_num [x]
+    nlinarith
+  rw [hvar] at hdec
+  have hdelta : (2 : ℝ) ^ 24 / dyadicParams.Δ 0 < 1 / 50 := by
+    rw [show dyadicParams.Δ 0 = 2 ^ 30 from rfl]
+    norm_num
+  linarith [div_lt_div_of_pos_right herr_bd (dyadicParams.Δ_pos 0)]
+
 end LeveledApproxWitnesses
+
+section UnitSlotApproxWitnesses
+
+private noncomputable def unitParams (q0 Δs : ℕ) : LeveledParams 1 where
+  q k := 2 ^ (q0 + Δs * k)
+  q_pos _ := by positivity
+  Δ _ := (2 : ℝ) ^ Δs
+  Δ_pos _ := by positivity
+  scale_step k := by
+    push_cast
+    rw [show q0 + Δs * (k + 1) = q0 + Δs * k + Δs by ring, pow_add (2 : ℝ) (q0 + Δs * k),
+      div_mul_eq_mul_div, eq_div_iff (by positivity)]
+    ring
+  b := 10
+  ksLen k := (q0 + 9) / 10 + (Δs + 9) / 10 * k
+  q_le_gadget k := Nat.pow_le_pow_right (by decide) (by
+    have h1 : q0 ≤ (q0 + 9) / 10 * 10 := by omega
+    have h2 : Δs * k ≤ (Δs + 9) / 10 * k * 10 := by
+      rw [mul_assoc, mul_comm k 10, ← mul_assoc]
+      exact Nat.mul_le_mul_right k (by omega)
+    nlinarith)
+  kskBound := 1
+  secretBound := 1
+  freshBound := 4
+
+private theorem unitParams_ratio (q0 Δs k : ℕ) :
+    ((unitParams q0 Δs).q k : ℝ) / ((unitParams q0 Δs).q (k + 1) : ℝ) = 1 / 2 ^ Δs := by
+  simp only [unitParams, Nat.cast_pow, Nat.cast_ofNat]
+  rw [show q0 + Δs * (k + 1) = q0 + Δs * k + Δs by ring, pow_add (2 : ℝ) (q0 + Δs * k) Δs]
+  field_simp
+
+private noncomputable def unitKey : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![1, -1]
+
+private noncomputable def unitNoise : Negacyclic ℤ (2 ^ 1) := Negacyclic.ofCoeffs ![-1, 1]
+
+private noncomputable def unitMask (q0 Δs k : ℕ) :
+    Negacyclic (ZMod ((unitParams q0 Δs).q k)) (2 ^ 1) :=
+  Negacyclic.ofCoeffs ![3, 7]
+
+private theorem abs_unitKey_le : ∀ i, |unitKey.coeffs i| ≤ (1 : ℕ) := fun i => by
+  fin_cases i <;> decide
+
+private theorem abs_unitNoise_le : ∀ i, |unitNoise.coeffs i| ≤ (1 : ℕ) := fun i => by
+  fin_cases i <;> decide
+
+private noncomputable def unitRlk (q0 Δs k : ℕ) :
+    KeySwitchKey (2 ^ 1) ((unitParams q0 Δs).q k) ((unitParams q0 Δs).ksLen k) :=
+  kskEncrypt (unitParams q0 Δs).b (castPoly unitKey) (castPoly unitKey ^ 2)
+    (fun _ => unitMask q0 Δs k) (fun _ => unitNoise)
+
+private theorem unitRlk_valid (q0 Δs : ℕ) :
+    (unitParams q0 Δs).ValidRelinKeys unitKey (unitRlk q0 Δs) :=
+  ⟨abs_unitKey_le, fun _ => ⟨fun _ => unitNoise, isKSK_kskEncrypt _ _ _ _ _,
+    fun _ => abs_unitNoise_le⟩⟩
+
+private noncomputable def unitCt (q0 Δs ℓ : ℕ) (x : ℝ) :
+    Ciphertext (2 ^ 1) ((unitParams q0 Δs).q ℓ) :=
+  encrypt (castPoly unitKey) (unitMask q0 Δs ℓ)
+    (encode (m := 1) (by decide) ((unitParams q0 Δs).Δ ℓ) (fun _ => (x : ℂ))) unitNoise
+
+private theorem norm_unitCt_err_le (q0 Δs ℓ : ℕ) (x : ℝ) (j : Fin (2 ^ 1 / 2)) :
+    ‖embedInt (pow_ne_zero 1 two_ne_zero)
+        (encode (m := 1) (by decide) ((unitParams q0 Δs).Δ ℓ) (fun _ => (x : ℂ)) + unitNoise) j -
+      ((unitParams q0 Δs).Δ ℓ : ℂ) * (x : ℂ)‖ ≤ 4 :=
+  (norm_embedInt_encode_add_sub_le_of_coeff_le (m := 1) (by decide) ((unitParams q0 Δs).Δ ℓ)
+    (fun _ => (x : ℂ)) unitNoise (B := 1)
+    (fun i => by exact_mod_cast abs_unitNoise_le i) j).trans (by norm_num)
+
+private theorem unit_sqrt_nowrap {M E : ℝ} (hM : M ≤ 2) (hE : E < 2 ^ 15) :
+    (unitParams 40 30).Δ 0 * M + E < ((unitParams 40 30).q 0 : ℝ) / 2 := by
+  simp only [unitParams, Nat.cast_pow, Nat.cast_ofNat]
+  norm_num
+  linarith
+
+private theorem unit_sig_nowrap {M E : ℝ} (hM : M ≤ 4) (hE : E < 2 ^ 10) :
+    (unitParams 28 20).Δ 0 * M + E < ((unitParams 28 20).q 0 : ℝ) / 2 := by
+  simp only [unitParams, Nat.cast_pow, Nat.cast_ofNat]
+  norm_num
+  linarith
+
+private theorem dropLevelsErr_sig_le {M : ℝ} (hM : M ≤ 1) :
+    ∀ r ℓ : ℕ, ∀ {E B : ℝ}, 0 ≤ B → E ≤ B →
+      dropLevelsErr (unitParams 28 20) M r ℓ E ≤ B * 2 ^ r + 4 * 2 ^ r
+  | 0, _, _, _, _, hEB => by
+    simp only [dropLevelsErr, pow_zero, mul_one]
+    linarith
+  | r + 1, ℓ, E, B, hB, hEB => by
+    have hd : dropErr (unitParams 28 20) (ℓ + r) M E ≤ 2 * B + 4 := by
+      simp only [dropErr, unitParams_ratio, rescaleNoise, rescaleNoiseOfBound]
+      simp only [unitParams]
+      norm_num
+      linarith
+    have hstep := dropLevelsErr_sig_le hM r ℓ (by linarith) hd
+    rw [dropLevelsErr, pow_succ]
+    have h2 : (0 : ℝ) < 2 ^ r := by positivity
+    linarith
+
+private theorem exp_neg_term_le {u d : ℝ} (hu : 0 ≤ u) (hd : 0 < d) :
+    Real.exp (-u) * u ^ 2 / 4 / (d * (1 + Real.exp (-u))) ≤ u ^ 2 / (8 * d) := by
+  have he : Real.exp (-u) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+  have hden : 0 < d * (1 + Real.exp (-u)) := mul_pos hd (by positivity)
+  rw [div_le_div_iff₀ hden (by positivity)]
+  have hnonneg : 0 ≤ u ^ 2 * d * (1 - Real.exp (-u)) :=
+    mul_nonneg (mul_nonneg (sq_nonneg u) hd.le) (sub_nonneg.mpr he)
+  linarith
+
+private theorem wit_prod_two : ∏ i : Fin 2, (1 + (1 / 4 : ℝ) ^ (2 ^ i.val)) = 85 / 64 := by
+  rw [Fin.prod_univ_two]
+  norm_num
+
+private theorem wit_sig_err_bounds {ℓ : ℕ} (hℓ : ℓ ≤ 1) :
+    0 ≤ ckksSigmoidErr (unitParams 28 20) 2 2 (1 / 2) (1 / 4) (1 / 4) ℓ 4 ∧
+      ckksSigmoidErr (unitParams 28 20) 2 2 (1 / 2) (1 / 4) (1 / 4) ℓ 4 < 2 ^ 10 := by
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hℓ with rfl | rfl <;>
+  · simp only [ckksSigmoidErr, ckksScaledSigmoidErr, ckksExpErr, repeatSquareErr, expBaseErr,
+      ckksInvErr, ckksInvLoopErr, linCombErr, mulRescaleErr, rescaleNoise, rescaleNoiseOfBound,
+      expApprox, unitParams, Fin.sum_univ_one, Matrix.cons_val_zero]
+    rw [show ∏ i : Fin (1 + 1), (1 + (1 / 4 : ℝ) ^ (2 ^ i.val)) = 85 / 64 from wit_prod_two]
+    norm_num
+
+private theorem wit_silu_err_lt :
+    ckksSiluErr (unitParams 28 20) 2 2 (1 / 2) (1 / 4) (1 / 4) 0 4 < 2 ^ 10 := by
+  have hdrop : dropLevelsErr (unitParams 28 20) (1 / 4) (2 + 2 + 3) (0 + 1) 4 ≤ 1024 :=
+    (dropLevelsErr_sig_le (by norm_num) 7 1 (by norm_num) le_rfl).trans (by norm_num)
+  obtain ⟨hsig0, hsig⟩ := wit_sig_err_bounds (ℓ := 1) le_rfl
+  unfold ckksSiluErr mulRescaleErr rescaleNoise rescaleNoiseOfBound
+  rw [unitParams_ratio 28 20 0, wit_prod_two]
+  set d := dropLevelsErr (unitParams 28 20) (1 / 4) (2 + 2 + 3) (0 + 1) 4
+  set s := ckksSigmoidErr (unitParams 28 20) 2 2 (1 / 2) (1 / 4) (1 / 4) (0 + 1) 4
+  rw [show (unitParams 28 20).Δ (0 + 1) = 2 ^ 20 from rfl,
+    show ((unitParams 28 20).ksLen (0 + 1) : ℝ) = 5 by norm_num [unitParams],
+    show ((2 ^ (unitParams 28 20).b - 1 : ℕ) : ℝ) = 1023 by norm_num [unitParams],
+    show ((unitParams 28 20).kskBound : ℝ) = 1 by norm_num [unitParams],
+    show ((unitParams 28 20).secretBound : ℝ) = 1 by norm_num [unitParams]]
+  norm_num only
+  nlinarith
+
+-- End-to-end `ckksSqrt` and `ckksInvSqrt` (`m = 1`, `r = 2`, depth `4` on `x = 3 / 4`):
+-- nonzero ternary secret, mask, noise, and RLK noise, strictly within `1 / 100`.
+private example :
+    let P := unitParams 40 30
+    let ct := unitCt 40 30 4 (3 / 4)
+    let j0 : Fin (2 ^ 1 / 2) := ⟨0, by decide⟩
+    let ys := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey) (ckksSqrt P (unitRlk 40 30) 2 0 ct) j0
+    let yi := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey) (ckksInvSqrt P (unitRlk 40 30) 2 0 ct) j0
+    ‖ys - (Real.sqrt (3 / 4) : ℂ)‖ < 1 / 100 ∧ ‖yi - ((Real.sqrt (3 / 4))⁻¹ : ℂ)‖ < 1 / 100 := by
+  intro P ct j0 ys yi
+  have hEs : ckksSqrtErr P (1 / 4) 2 0 4 < 2 ^ 15 := by
+    simp only [P, ckksSqrtErr, ckksWilkesLoopErr, mulRescaleErr, dropErr, linCombErr, rescaleNoise,
+      rescaleNoiseOfBound, unitParams, Fin.sum_univ_one, Matrix.cons_val_zero]
+    norm_num
+  have hEi : ckksInvSqrtErr P (1 / 4) 2 0 4 < 2 ^ 15 := by
+    simp only [P, ckksInvSqrtErr, ckksWilkesLoopErr, mulRescaleErr, dropErr, linCombErr,
+      rescaleNoise, rescaleNoiseOfBound, unitParams, Fin.sum_univ_one, Matrix.cons_val_zero]
+    norm_num
+  have hs_le : Real.sqrt (3 / 4) ≤ 1 := by
+    rw [← Real.sqrt_one]
+    exact Real.sqrt_le_sqrt (by norm_num)
+  have hs_inv : (Real.sqrt (3 / 4))⁻¹ ≤ 2 := by
+    have hlo : (1 / 2 : ℝ) ≤ Real.sqrt (3 / 4) :=
+      (Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 1 / 2)).symm.trans_le
+        (Real.sqrt_le_sqrt (by norm_num))
+    exact (inv_anti₀ (by norm_num) hlo).trans_eq (by norm_num)
+  have hds := decrypt_ckksSqrt_error_le P (fun _ => unitRlk_valid 40 30) ct _
+    (fun _ => 3 / 4) (M_b := 1 / 4) (fun _ => by norm_num) (by norm_num)
+    (phase_encrypt _ _ _ _) (norm_unitCt_err_le 40 30 4 _) (unit_sqrt_nowrap (by norm_num) hEs) j0
+  have hdi := decrypt_ckksInvSqrt_error_le (r := 2) (ℓ := 0) P (fun _ => unitRlk_valid 40 30)
+    ct _ (fun _ => 3 / 4) (c_lo := 3 / 4) (M_b := 1 / 4) (fun _ => by norm_num) (fun _ _ => le_rfl)
+    (fun _ _ => by norm_num) (fun _ => by norm_num) (fun _ => phase_encrypt _ _ _ _)
+    (fun _ => norm_unitCt_err_le 40 30 4 _)
+    (by
+      simp only [show ¬((2 : ℕ) = 0) by decide, ↓reduceIte]
+      exact unit_sqrt_nowrap hs_inv hEi)
+    j0 (fun h => absurd h (by decide))
+  have hpow : |(3 / 4 : ℝ) - 1| ^ (2 ^ 2) = 1 / 256 := by norm_num
+  have hΔ : P.Δ 0 = 2 ^ 30 := rfl
+  simp only [hpow, hΔ] at hds hdi
+  exact ⟨hds.trans_lt (by linarith), hdi.trans_lt (by linarith)⟩
+
+-- `ckksSqrt` and `ckksInvSqrt` `r = 0` boundary: universally quantified over arbitrary `rlk`
+-- (and, for `ckksInvSqrt`, arbitrary `s_key` and `ct_x` with `x = 9 > 2`).
+private example (rlk : (k : ℕ) →
+      KeySwitchKey (2 ^ 1) ((unitParams 40 30).q k) ((unitParams 40 30).ksLen k))
+    (s_key : Negacyclic ℤ (2 ^ 1)) (ct_x : Ciphertext (2 ^ 1) ((unitParams 40 30).q 0))
+    (j : Fin (2 ^ 1 / 2)) :
+    let P := unitParams 40 30
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+        (castPoly (q := P.q 0) unitKey) (ckksSqrt P rlk 0 0 (unitCt 40 30 0 1)) j -
+        (Real.sqrt 1 : ℂ)‖ ≤ 4 / P.Δ 0 ∧
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) s_key)
+        (ckksInvSqrt P rlk 0 0 ct_x) j - ((Real.sqrt 9)⁻¹ : ℂ)‖ ≤
+      (1 / 2) / P.Δ 0 + 8 / 3 := by
+  intro P
+  have hds := decrypt_ckksSqrt_error_le P (s_key := unitKey) (rlk := rlk)
+    (fun h => absurd rfl h) (unitCt 40 30 0 1) _ (fun _ => 1) (M_b := 0) (fun _ => by norm_num)
+    (by norm_num) (phase_encrypt _ _ _ _) (norm_unitCt_err_le 40 30 0 1)
+    (by
+      simp only [P, ckksSqrtErr, unitParams]
+      norm_num) j
+  have hdi := decrypt_ckksInvSqrt_error_le P (s_key := s_key) (rlk := rlk)
+    (fun h => absurd rfl h) ct_x 0 (fun _ => 9) (c_lo := 0) (M_b := 0) (E_in := 0)
+    (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (fun h => absurd rfl h) (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (by
+      simp only [P, ckksInvSqrtErr, unitParams]
+      norm_num) j (fun _ => by norm_num)
+  have h9 : Real.sqrt 9 = 3 :=
+    (Real.sqrt_eq_iff_eq_sq (by norm_num) (by norm_num)).mpr (by norm_num)
+  refine ⟨by simpa [ckksSqrtErr] using hds, hdi.trans_eq ?_⟩
+  simp only [ckksInvSqrtErr, h9]
+  norm_num
+
+-- End-to-end `ckksSigmoid`, `ckksTanh`, and `ckksSilu` (`m = 1`, `r_exp = 2`, `r_inv = 2`,
+-- `c = 1 / 2`, `x = 1 / 4`), strictly within `1 / 20`.
+private example :
+    let P := unitParams 28 20
+    let j0 : Fin (2 ^ 1 / 2) := ⟨0, by decide⟩
+    let ys := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey)
+      (ckksSigmoid P (unitRlk 28 20) 2 2 (1 / 2) 0 (unitCt 28 20 7 (1 / 4))) j0
+    let yt := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey)
+      (ckksTanh P (unitRlk 28 20) 2 2 (1 / 2) 0 (unitCt 28 20 7 (1 / 4))) j0
+    let yu := decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0)
+      (castPoly (q := P.q 0) unitKey)
+      (ckksSilu P (unitRlk 28 20) 2 2 (1 / 2) 0 (unitCt 28 20 8 (1 / 4))) j0
+    ‖ys - (Real.sigmoid (1 / 4) : ℂ)‖ < 1 / 20 ∧ ‖yt - (Real.tanh (1 / 4) : ℂ)‖ < 1 / 20 ∧
+      ‖yu - (silu (1 / 4) : ℂ)‖ < 1 / 20 := by
+  intro P j0 ys yt yu
+  have hEs := (wit_sig_err_bounds (ℓ := 0) (by decide)).2
+  have hEt : ckksTanhErr P 2 2 (1 / 2) (1 / 4) (1 / 4) 0 4 < 2 ^ 10 := by
+    simp only [P, ckksTanhErr, ckksScaledSigmoidErr, ckksExpErr, repeatSquareErr, expBaseErr,
+      ckksInvErr, ckksInvLoopErr, linCombErr, mulRescaleErr, rescaleNoise, rescaleNoiseOfBound,
+      expApprox, unitParams, Fin.sum_univ_one, Matrix.cons_val_zero]
+    rw [show ∏ i : Fin (1 + 1), (1 + (1 / 4 : ℝ) ^ (2 ^ i.val)) = 85 / 64 from wit_prod_two]
+    norm_num
+  have hEu := wit_silu_err_lt
+  have hM_s : |(1 / 2 : ℝ)| * ∏ i : Fin 2, (1 + (1 / 4 : ℝ) ^ (2 ^ i.val)) ≤ 1 := by
+    rw [wit_prod_two]
+    norm_num
+  have hds := decrypt_ckksSigmoid_error_le (r_exp := 2) (r_inv := 2) (ℓ := 0) P
+    (fun _ => unitRlk_valid 28 20) (1 / 2) (unitCt 28 20 7 (1 / 4)) _ (fun _ => 1 / 4)
+    (B := 1 / 4) (M_y := 1 / 4) (fun _ => phase_encrypt _ _ _ _) (fun _ _ => by norm_num)
+    (fun _ => norm_unitCt_err_le 28 20 7 _) (fun _ _ => by norm_num [expApprox])
+    (unit_sig_nowrap (by linarith) hEs) j0 (by norm_num)
+  have hdt := decrypt_ckksTanh_error_le (r_exp := 2) (r_inv := 2) (ℓ := 0) P
+    (fun _ => unitRlk_valid 28 20) (1 / 2) (unitCt 28 20 7 (1 / 4)) _ (fun _ => 1 / 4)
+    (B := 1 / 4) (M_y := 1 / 4) (fun _ => phase_encrypt _ _ _ _) (fun _ _ => by norm_num)
+    (fun _ => norm_unitCt_err_le 28 20 7 _) (fun _ _ => by norm_num [expApprox])
+    (unit_sig_nowrap (by linarith) hEt) j0 (by norm_num)
+  have hdu := decrypt_ckksSilu_error_le (r_exp := 2) (r_inv := 2) (ℓ := 0) P
+    (unitRlk_valid 28 20) (1 / 2) (unitCt 28 20 8 (1 / 4)) _ (fun _ => 1 / 4)
+    (B := 1 / 4) (M_y := 1 / 4) (phase_encrypt _ _ _ _) (fun _ => by norm_num)
+    (norm_unitCt_err_le 28 20 8 _) (fun _ _ => by norm_num [expApprox])
+    (unit_sig_nowrap (by linarith) hEu) j0 (by norm_num)
+  have ht1 : Real.exp (-(1 / 4)) * (1 / 4) ^ 2 / 4 /
+      ((1 + expApprox 2 (-(1 / 4))) * (1 + Real.exp (-(1 / 4)))) < 1 / 100 :=
+    (exp_neg_term_le (u := 1 / 4) (d := 1 + expApprox 2 (-(1 / 4))) (by norm_num)
+      (by norm_num [expApprox])).trans_lt (by norm_num [expApprox])
+  have ht2 : Real.exp (-(2 * (1 / 4))) * (2 * (1 / 4)) ^ 2 / 4 /
+      ((1 + expApprox 2 (-(2 * (1 / 4)))) * (1 + Real.exp (-(2 * (1 / 4))))) < 1 / 45 :=
+    (exp_neg_term_le (u := 2 * (1 / 4)) (d := 1 + expApprox 2 (-(2 * (1 / 4)))) (by norm_num)
+      (by norm_num [expApprox])).trans_lt (by norm_num [expApprox])
+  have ha1 : |1 - (1 / 2) * (1 + expApprox 2 (-(1 / 4)))| ^ (2 ^ 2) /
+      (1 + expApprox 2 (-(1 / 4))) < 1 / 1000 := by norm_num [expApprox]
+  have ha2 : |1 - (1 / 2) * (1 + expApprox 2 (-(2 * (1 / 4))))| ^ (2 ^ 2) /
+      (1 + expApprox 2 (-(2 * (1 / 4)))) < 2 / 1000 := by norm_num [expApprox]
+  have hΔ : P.Δ 0 = 2 ^ 20 := rfl
+  rw [hΔ] at hds hdt hdu
+  exact ⟨hds.trans_lt (by linarith), hdt.trans_lt (by linarith),
+    hdu.trans_lt (by
+      rw [abs_of_pos (by norm_num : (0 : ℝ) < 1 / 4)]
+      linarith)⟩
+
+-- `ckksSigmoid` and `ckksTanh` `r_exp = 0, r_inv = 0` boundary: universally quantified over
+-- arbitrary `rlk`, `s_key`, and `ct_x` (at `c = 1 / 2`, `x = 0`).
+private example (rlk : (k : ℕ) →
+      KeySwitchKey (2 ^ 1) ((unitParams 28 20).q k) ((unitParams 28 20).ksLen k))
+    (s_key : Negacyclic ℤ (2 ^ 1)) (ct_x : Ciphertext (2 ^ 1) ((unitParams 28 20).q 3))
+    (j : Fin (2 ^ 1 / 2)) :
+    let P := unitParams 28 20
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) s_key)
+        (ckksSigmoid P rlk 0 0 (1 / 2) 0 ct_x) j - (Real.sigmoid 0 : ℂ)‖ ≤
+      (1 / 2) / P.Δ 0 ∧
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) s_key)
+        (ckksTanh P rlk 0 0 (1 / 2) 0 ct_x) j - (Real.tanh 0 : ℂ)‖ ≤
+      1 / P.Δ 0 := by
+  intro P
+  have hds := decrypt_ckksSigmoid_error_le (r_exp := 0) (r_inv := 0) (ℓ := 0) P
+    (s_key := s_key) (rlk := rlk) (fun h => absurd rfl h) (1 / 2) ct_x 0 (fun _ => 0)
+    (B := 0) (M_y := 0) (E_in := 0) (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (by
+      simp only [P, ckksSigmoidErr, ckksScaledSigmoidErr, Finset.univ_eq_empty, Finset.prod_empty,
+        unitParams]
+      norm_num) j (by norm_num)
+  have hdt := decrypt_ckksTanh_error_le (r_exp := 0) (r_inv := 0) (ℓ := 0) P
+    (s_key := s_key) (rlk := rlk) (fun h => absurd rfl h) (1 / 2) ct_x 0 (fun _ => 0)
+    (B := 0) (M_y := 0) (E_in := 0) (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (fun h => absurd rfl h) (fun h => absurd rfl h)
+    (by
+      simp only [P, ckksTanhErr, ckksScaledSigmoidErr, Finset.univ_eq_empty, Finset.prod_empty,
+        unitParams]
+      norm_num) j (by norm_num)
+  refine ⟨hds.trans_eq ?_, hdt.trans_eq ?_⟩
+  · simp only [ckksSigmoidErr, ckksScaledSigmoidErr, expApprox]
+    norm_num
+  · simp only [ckksTanhErr, ckksScaledSigmoidErr, expApprox]
+    norm_num
+
+-- Single-slot rotation-free `ckksRmsNorm` (`ε = 1 / 4`, `s = 1`) and `ckksLayerNorm` (`ε = 1`,
+-- `s = 1`, where `layerNorm 1 x j0 = 0`), universally quantified over empty `Fin (1 - 1)` rotKeys.
+private example
+    (rk4 : Fin (1 - 1) → KeySwitchKey (2 ^ 1)
+      ((unitParams 40 30).q 4) ((unitParams 40 30).ksLen 4))
+    (rk6 : Fin (1 - 1) → KeySwitchKey (2 ^ 1)
+      ((unitParams 40 30).q 6) ((unitParams 40 30).ksLen 6)) :
+    let P := unitParams 40 30
+    let x : Fin (2 ^ 1 / 2) → ℝ := fun _ => 1
+    let j0 : Fin (2 ^ 1 / 2) := ⟨0, by decide⟩
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) unitKey)
+        (ckksRmsNorm P (unitRlk 40 30) 1 0 rk4 1 (1 / 4) (unitCt 40 30 5 1)) j0 -
+      (rmsNorm (1 / 4) x j0 : ℂ)‖ < 1 / 10 ∧
+    layerNorm 1 x j0 = 0 ∧
+    ‖decrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) (castPoly (q := P.q 0) unitKey)
+        (ckksLayerNorm P (unitRlk 40 30) 1 0 rk6 rk4 1 1 (unitCt 40 30 6 1)) j0 - 0‖ < 1 / 10 := by
+  intro P x j0
+  have hms : (∑ i : Fin (2 ^ 1 / 2), x i ^ 2) / (2 ^ 1 / 2 : ℕ) + (1 / 4 : ℝ) = 5 / 4 := by
+    simp only [x, one_pow, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
+      mul_one]
+    norm_num
+  have hvar : (∑ i : Fin (2 ^ 1 / 2),
+      (x i - (∑ k : Fin (2 ^ 1 / 2), x k) / (2 ^ 1 / 2 : ℕ)) ^ 2) / (2 ^ 1 / 2 : ℕ) + 1 =
+      (1 : ℝ) := by
+    simp only [x, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, mul_one]
+    norm_num
+  have hln0 : layerNorm 1 x j0 = 0 := by
+    simp only [layerNorm, rmsNorm, x, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul, mul_one]
+    norm_num
+  have he_rms : ckksRmsNormErr P 1 0 1 1 1 (1 / 4) 4 < 2 ^ 20 := by
+    simp only [ckksRmsNormErr, ckksInvSqrtErr, ckksWilkesLoopErr, ckksTotalSumsErr, dropLevelsErr,
+      dropErr, linCombErr, mulRescaleErr, rescaleNoise, Fin.sum_univ_one, Matrix.cons_val_zero,
+      P, unitParams, Real.sqrt_one]
+    norm_num
+  have he_ln : ckksLayerNormErr P 1 0 1 1 1 0 4 < 2 ^ 20 := by
+    simp only [ckksLayerNormErr, ckksRmsNormErr, ckksInvSqrtErr, ckksWilkesLoopErr,
+      ckksTotalSumsErr, dropLevelsErr, dropErr, linCombErr, mulRescaleErr, rescaleNoise,
+      Fin.sum_univ_one, Matrix.cons_val_zero, P, unitParams, Real.sqrt_one]
+    norm_num
+  have hdelta : (2 : ℝ) ^ 20 / P.Δ 0 < 1 / 100 := by
+    rw [show P.Δ 0 = 2 ^ 30 from rfl]
+    norm_num
+  have h1 := decrypt_ckksRmsNorm_error_le P (r := 1) (ℓ := 0) (unitRlk_valid 40 30) rk4
+    (fun i => i.elim0) (fun _ i => i.elim0) (fun _ i => i.elim0) 1 (1 / 4) (unitCt 40 30 5 1) _ x
+    (B := 1) (c_lo := 1) (M_b := 1 / 4) (E_in := 4) (by norm_num) (fun _ => by norm_num [x])
+    (fun h => absurd h (by decide)) (by norm_num) (fun _ => hms ▸ by norm_num)
+    (fun _ => hms ▸ by norm_num) (fun _ => hms ▸ by norm_num) (phase_encrypt _ _ _ _)
+    (norm_unitCt_err_le 40 30 5 1)
+    (by
+      rw [show P.Δ 0 = 2 ^ 30 from rfl, show P.q 0 = 2 ^ 40 from rfl, Real.sqrt_one]
+      linarith [show (2 : ℝ) ^ 30 * (1 * (1 * (if (1 : ℕ) = 0 then 1 else 1⁻¹))) +
+        2 ^ 20 < ((2 ^ 40 : ℕ) : ℝ) / 2 by norm_num]) j0
+  have h2 := decrypt_ckksLayerNorm_error_le P (r := 1) (ℓ := 0) (unitRlk_valid 40 30) rk6
+    (fun i => i.elim0) (fun i => i.elim0) (fun i => i.elim0) rk4 (fun i => i.elim0)
+    (fun _ i => i.elim0) (fun _ i => i.elim0) 1 1 (unitCt 40 30 6 1) _ x (B := 1) (c_lo := 1)
+    (M_b := 0) (E_in := 4) (by norm_num) (fun _ => by norm_num [x]) (fun h => absurd h (by decide))
+    (by norm_num) (fun _ => hvar ▸ by norm_num) (fun _ => hvar ▸ by norm_num)
+    (fun _ => hvar ▸ by norm_num) (phase_encrypt _ _ _ _) (norm_unitCt_err_le 40 30 6 1)
+    (by
+      rw [show P.Δ 0 = 2 ^ 30 from rfl, show P.q 0 = 2 ^ 40 from rfl, Real.sqrt_one]
+      linarith [show (2 : ℝ) ^ 30 * (2 * 1 * (1 * (if (1 : ℕ) = 0 then 1 else 1⁻¹))) +
+        2 ^ 20 < ((2 ^ 40 : ℕ) : ℝ) / 2 by norm_num]) j0
+  have hr_le : |rmsNorm (1 / 4) x j0| ≤ 1 := by
+    rw [rmsNorm, hms, abs_div, abs_of_nonneg (Real.sqrt_nonneg _), div_le_iff₀ (by positivity)]
+    simpa only [x, abs_one, one_mul] using Real.le_sqrt_of_sq_le (by norm_num : (1 : ℝ) ^ 2 ≤ 5 / 4)
+  rw [hms] at h1
+  rw [hvar, hln0, Complex.ofReal_zero] at h2
+  exact ⟨by linarith [div_lt_div_of_pos_right he_rms (P.Δ_pos 0)], hln0,
+    by linarith [div_lt_div_of_pos_right he_ln (P.Δ_pos 0)]⟩
+
+end UnitSlotApproxWitnesses
+
+section MultiKeyMatMulWitnesses
+
+open Cslib.Crypto.RLWE.MultiKey
+open Cslib.Probability
+open scoped NNReal
+
+private noncomputable def witMKParams (m : ℕ) : LeveledParams m where
+  q k := 2 ^ (50 + 30 * k)
+  q_pos _ := by positivity
+  Δ _ := (2 : ℝ) ^ 30
+  Δ_pos _ := by positivity
+  scale_step k := by
+    have hq : ((2 ^ (50 + 30 * (k + 1)) : ℕ) : ℝ) =
+        ((2 ^ (50 + 30 * k) : ℕ) : ℝ) * (2 : ℝ) ^ 30 := by
+      rw [show 50 + 30 * (k + 1) = (50 + 30 * k) + 30 by omega, pow_add]
+      push_cast
+      norm_num
+    rw [hq]
+    field_simp [show ((2 ^ (50 + 30 * k) : ℕ) : ℝ) ≠ 0 by positivity]
+  b := 1
+  ksLen k := 50 + 30 * k
+  q_le_gadget k := by simp
+  kskBound := 1
+  secretBound := 1
+  freshBound := 12
+
+private theorem witMKParams_q_div (m k : ℕ) :
+    ((witMKParams m).q k : ℝ) / ((witMKParams m).q (k + 1) : ℝ) = 1 / (2 : ℝ) ^ 30 := by
+  have h := (witMKParams m).scale_step k
+  simp only [witMKParams] at h ⊢
+  linarith
+
+private def witMKKeys {m : ℕ} (P : LeveledParams m) (ℓ : ℕ)
+    (s : Fin 2 → Negacyclic ℤ (2 ^ m)) (a : Fin (P.ksLen (ℓ + 1)) →
+      Negacyclic (ZMod (P.q (ℓ + 1))) (2 ^ m))
+    (a' : Fin (P.ksLen (ℓ + 1)) → Negacyclic (ZMod (P.q (ℓ + 1))) (2 ^ m))
+    (mask_top : Negacyclic (ZMod (P.q (ℓ + 3))) (2 ^ m))
+    (mask_mid : Negacyclic (ZMod (P.q (ℓ + 2))) (2 ^ m))
+    (r_aux e_ksk : Fin 2 → Negacyclic ℤ (2 ^ m)) : MKMatMulKeys 2 P ℓ where
+  rotTop k p := kskEncrypt P.b (castPoly (s p))
+    (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) (castPoly (s p)))
+    (fun _ => mask_top) (fun _ => e_ksk p)
+  rotMid k p := kskEncrypt P.b (castPoly (s p))
+    (galoisAutomorph (5 ^ k.val) (Odd.pow odd_five) (castPoly (s p)))
+    (fun _ => mask_mid) (fun _ => e_ksk p)
+  a' := a'
+  rks p :=
+    { bVec := fun k => ((kskEncrypt P.b (castPoly (s p)) 0 a fun _ => e_ksk p).entries k).body
+      dVec := fun k => ((kskEncrypt P.b (castPoly (r_aux p)) (castPoly (s p)) a
+        fun _ => e_ksk p).entries k).body
+      fVec := fun k => ((kskEncrypt P.b (castPoly (s p)) (castPoly (r_aux p)) a'
+        fun _ => e_ksk p).entries k).body }
+
+private theorem validMKMatMulKeys_wit {m r B_e : ℕ} (P : LeveledParams m) (ℓ : ℕ)
+    (hr : r * r = 2 ^ m / 2) (s : Fin 2 → Negacyclic ℤ (2 ^ m))
+    (a a' : Fin (P.ksLen (ℓ + 1)) → Negacyclic (ZMod (P.q (ℓ + 1))) (2 ^ m))
+    (mask_top : Negacyclic (ZMod (P.q (ℓ + 3))) (2 ^ m))
+    (mask_mid : Negacyclic (ZMod (P.q (ℓ + 2))) (2 ^ m))
+    (r_aux e_ksk : Fin 2 → Negacyclic ℤ (2 ^ m))
+    (hs : ∀ p i, |(s p).coeffs i| ≤ P.secretBound)
+    (hr_bd : ∀ p i, |(r_aux p).coeffs i| ≤ (1 : ℕ))
+    (he : ∀ p i, |(e_ksk p).coeffs i| ≤ B_e) (he_ksk : B_e ≤ P.kskBound) :
+    ValidMKMatMulKeys P ℓ hr s (witMKKeys P ℓ s a a' mask_top mask_mid r_aux e_ksk)
+      1 B_e B_e B_e where
+  secret_le _ := hs
+  rotTop_valid _ _ _ p := ⟨fun _ => e_ksk p, isKSK_kskEncrypt _ _ _ _ _,
+    fun _ i => (he p i).trans (by exact_mod_cast he_ksk)⟩
+  rotMid_valid _ _ _ p := ⟨fun _ => e_ksk p, isKSK_kskEncrypt _ _ _ _ _,
+    fun _ i => (he p i).trans (by exact_mod_cast he_ksk)⟩
+  relin_valid _ := ⟨a, r_aux, fun p _ => e_ksk p, fun p _ => e_ksk p, fun p _ => e_ksk p,
+    fun p => by
+      dsimp only [witMKKeys, IsMKRelinKey]
+      refine ⟨?_, ?_, ?_⟩ <;>
+        simpa only [kskEncrypt, Nat.cast_one, one_smul] using isKSK_kskEncrypt _ _ _ _ _,
+    hr_bd, fun p _ => he p, fun p _ => he p, fun p _ => he p⟩
+
+private def witMKS (m : ℕ) : Fin 2 → Negacyclic ℤ (2 ^ m) := ![1, -1]
+
+private def witMKMask (m q : ℕ) : Fin 2 → Negacyclic (ZMod q) (2 ^ m) :=
+  ![Negacyclic.ofCoeffs fun i => (i.val + 3 : ZMod q),
+    Negacyclic.ofCoeffs fun i => (2 * i.val + 5 : ZMod q)]
+
+private theorem abs_witMKOne_le {m : ℕ} (p : Fin 2) (i : Fin (2 ^ m)) :
+    |(witMKS m p).coeffs i| ≤ (1 : ℕ) := by
+  fin_cases p
+  · by_cases hi : i.val = 0 <;> simp [witMKS, Negacyclic.coeffs_one, hi]
+  · by_cases hi : i.val = 0 <;> simp [witMKS, Negacyclic.coeffs_neg, Negacyclic.coeffs_one, hi]
+
+private theorem witEncodeAdd_err_le {m r : ℕ} (hm : 1 ≤ m) (hr : r * r = 2 ^ m / 2)
+    (Δ : ℝ) (M : Matrix (Fin r) (Fin r) ℂ) (p : Fin 2) {E : ℝ}
+    (hE : ((2 ^ m : ℕ) : ℝ) / 2 + ((2 ^ m : ℕ) : ℝ) * 1 ≤ E) (j : Fin (2 ^ m / 2)) :
+    ‖embedInt (pow_ne_zero m two_ne_zero)
+      (encode hm Δ (matToVec M ∘ (finCongr hr).symm) + witMKS m p) j -
+      (Δ : ℂ) * matToVec M ((finCongr hr).symm j)‖ ≤ E :=
+  (norm_embedInt_encode_add_sub_le_of_coeff_le hm Δ _ (witMKS m p) (B := 1)
+    (fun i => by exact_mod_cast abs_witMKOne_le p i) j).trans hE
+
+-- W1: 2-party `2 × 2` (`m = 3, d = 8, r = 2`) non-commuting multi-key CKKS matrix multiplication
+-- (`A * B ≠ B * A`) with distinct nonzero secrets, nonzero masks and errors: proves `< 1 / 10`
+-- decryption error against `A * B` and `Q = 1` proper-coalition smudging `CloseTo` distance `< 1`.
+private example :
+    let P := witMKParams 3
+    let hr : 2 * 2 = 2 ^ 3 / 2 := rfl
+    let A : Matrix (Fin 2) (Fin 2) ℂ := ![![1, 1], ![0, 1]]
+    let B : Matrix (Fin 2) (Fin 2) ℂ := ![![1, 0], ![1, 1]]
+    let s := witMKS 3
+    let e := witMKS 3
+    let ct_A : MKCiphertext 2 (2 ^ 3) (P.q 3) :=
+      ⟨witMKMask 3 (P.q 3), castPoly (encode (m := 3) (by decide) (P.Δ 3)
+        (matToVec A ∘ (finCongr hr).symm) + e 0) + ∑ p, witMKMask 3 (P.q 3) p * castPoly (s p)⟩
+    let ct_B : MKCiphertext 2 (2 ^ 3) (P.q 3) :=
+      ⟨witMKMask 3 (P.q 3), castPoly (encode (m := 3) (by decide) (P.Δ 3)
+        (matToVec B ∘ (finCongr hr).symm) + e 1) + ∑ p, witMKMask 3 (P.q 3) p * castPoly (s p)⟩
+    let keys := witMKKeys P 0 s (fun _ => 1) (fun _ => 2) (witMKMask 3 _ 0) (witMKMask 3 _ 1) s e
+    let diags := encodeMatMulDiags (m := 3) (by decide) P 0 hr
+    let ct_C := mkMatMul P 0 hr keys diags ct_A ct_B
+    let ε : ℝ≥0 := (((2 ^ 3 * 1537041 : ℕ) : ℝ≥0) / (2 * 2 ^ 24 + 1 : ℝ≥0) : ℝ≥0)
+    A * B ≠ B * A ∧ s 0 ≠ s 1 ∧ ε < 1 ∧
+      (∀ i j : Fin 2, ‖mkCKKSDecrypt (pow_ne_zero 3 two_ne_zero) (P.Δ 0) ct_C
+        (fun p => mkPartial 1 ct_C p (castPoly (s p)) (e p))
+        (finCongr hr (finProdFinEquiv (i, j))) - (A * B) i j‖ < 1 / 10) ∧
+      CloseTo (mkMultiCombineReal 1 (2 ^ 24) (fun _ : Fin 1 => ct_C)
+          (fun p => castPoly (s p)) {0})
+        (mkMultiCombineSim 1 (2 ^ 24) (fun _ : Fin 1 => castPoly (encode (m := 3) (by decide)
+          (P.Δ 0) fun idx => matToVec (A * B) ((finCongr hr).symm idx))) {0}) ε := by
+  intro P hr A B s e ct_A ct_B keys diags ct_C ε
+  have hnc : A * B ≠ B * A := fun heq => by
+    have h00 := congrFun (congrFun heq 0) 0
+    rw [Matrix.mul_apply, Matrix.mul_apply, Fin.sum_univ_two, Fin.sum_univ_two] at h00
+    norm_num [A, B] at h00
+  have hne : s 0 ≠ s 1 := fun h => by
+    simpa [s, witMKS, Negacyclic.coeffs_neg, Negacyclic.coeffs_one] using
+      congrFun (congrArg Negacyclic.coeffs h) 0
+  have hMA : ∀ i j : Fin 2, ‖A i j‖ ≤ (1 : ℝ) := fun i j => by
+    fin_cases i <;> fin_cases j <;> norm_num [A]
+  have hMB : ∀ i j : Fin 2, ‖B i j‖ ≤ (1 : ℝ) := fun i j => by
+    fin_cases i <;> fin_cases j <;> norm_num [B]
+  have hMAB : ∀ i j : Fin 2, ‖(A * B) i j‖ ≤ (2 : ℝ) := fun i j => by
+    rw [Matrix.mul_apply, Fin.sum_univ_two]
+    fin_cases i <;> fin_cases j <;> norm_num [A, B]
+  have hE_bd : mkMatMulErr 2 P 0 2 (2 ^ 30 + 4) 1 1 1 1 1 1 12 12 4 ≤ 1537037 := by
+    dsimp only [mkMatMulErr, mkSparseDiagLinearRescaleErr, mkCKKSMulRescaleErr,
+      mkAutomorphNoiseBound, mkRelinNoiseBound, mkRescaleNoise]
+    rw [witMKParams_q_div 3 2, witMKParams_q_div 3 1, witMKParams_q_div 3 0]
+    simp only [P, witMKParams]
+    norm_num
+  have hkeys := validMKMatMulKeys_wit P 0 hr s (fun _ => 1) (fun _ => 2)
+    (witMKMask 3 _ 0) (witMKMask 3 _ 1) s e abs_witMKOne_le abs_witMKOne_le abs_witMKOne_le le_rfl
+  have hdiags : ValidMatMulDiags P 0 hr 4 diags := by
+    convert validMatMulDiags_encodeMatMulDiags (m := 3) (by decide) P 0 hr using 1
+    norm_num
+  have hdbd : MatMulDiagsBound hr (2 ^ 30 + 4) diags :=
+    matMulDiagsBound_encodeMatMulDiags (m := 3) (by decide) P 0 hr
+      (fun _ => by norm_num [P, witMKParams]) (fun _ => by norm_num [P, witMKParams])
+  have hEA := witEncodeAdd_err_le (by decide) hr (P.Δ 3) A 0 (E := 12) (by norm_num)
+  have hEB := witEncodeAdd_err_le (by decide) hr (P.Δ 3) B 1 (E := 12) (by norm_num)
+  have hdec (i j : Fin 2) : ‖mkCKKSDecrypt (pow_ne_zero 3 two_ne_zero) (P.Δ 0) ct_C
+      (fun p => mkPartial 1 ct_C p (castPoly (s p)) (e p))
+      (finCongr hr (finProdFinEquiv (i, j))) - (A * B) i j‖ < 1 / 10 :=
+    (mkCKKSDecrypt_matMul_error_le (M_A := 1) (M_B := 1) (M_AB := 2) (E_A := 12) (E_B := 12)
+      P 0 hr s keys diags hkeys hdiags (fun _ => hdbd) ct_A ct_B _ _ A B e
+      (fun _ => add_sub_cancel_right _ _) (fun _ => add_sub_cancel_right _ _) hMA hMB hMAB hEA hEB
+      abs_witMKOne_le (fun _ => by
+        rw [show (P.q 0 : ℝ) / 2 = 2 ^ 49 by
+          simp only [P, witMKParams]
+          norm_num, show P.Δ 0 = 2 ^ 30 from rfl]
+        exact (add_le_add (add_le_add le_rfl hE_bd) le_rfl).trans_lt (by norm_num)) i j).trans_lt
+      (by rw [show P.Δ 0 = 2 ^ 30 from rfl, div_lt_iff₀ (by positivity)]
+          exact (add_le_add hE_bd le_rfl).trans_lt (by norm_num))
+  have hcl := mkMatMul_multiCombine_closeTo_of_ne_univ (m := 3) (Q := 1) (B_sm := 2 ^ 24)
+    (by decide) P 0 hr s keys diags (fun _ => hkeys) (fun _ => hdiags) (fun _ _ => hdbd)
+    (fun _ => ct_A) (fun _ => ct_B) _ _ (fun _ => A) (fun _ => B) (fun _ => 1) (fun _ => 1)
+    (fun _ => 12) (fun _ => 12) (fun _ => 1537041) (fun _ => add_sub_cancel_right _ _)
+    (fun _ => add_sub_cancel_right _ _) (fun _ => hMA) (fun _ => hMB) (fun _ => hEA)
+    (fun _ => hEB) (fun _ => by
+      rw [show ((2 ^ 3 : ℕ) : ℝ) / 2 = 4 by norm_num]
+      exact (add_le_add le_rfl hE_bd).trans (by norm_num)) {0} (fun _ => by decide)
+  rw [Fin.sum_univ_one] at hcl
+  exact ⟨hnc, hne, by norm_num [ε], hdec, hcl.mono (le_of_eq (by
+    dsimp only [ε]
+    norm_num))⟩
+
+-- W2a: Boundary checks — `r = 1` (`m = 1`) rotation-free multiplication with `B_diag := 0` and
+-- arbitrary unused rotation keys (`< 1 / 10`), and `Q = 0` empty-query smudging (`C = Finset.univ`,
+-- distance `0`).
+private example
+    (badTop : Fin (2 ^ 1 / 2) → Fin 2 → KeySwitchKey (2 ^ 1) ((witMKParams 1).q 3)
+      ((witMKParams 1).ksLen 3))
+    (badMid : Fin (2 ^ 1 / 2) → Fin 2 → KeySwitchKey (2 ^ 1) ((witMKParams 1).q 2)
+      ((witMKParams 1).ksLen 2)) :
+    let P := witMKParams 1
+    let hr : 1 * 1 = 2 ^ 1 / 2 := rfl
+    let A : Matrix (Fin 1) (Fin 1) ℂ := Matrix.of fun _ _ => 3
+    let B : Matrix (Fin 1) (Fin 1) ℂ := Matrix.of fun _ _ => 2
+    let s := witMKS 1
+    let e := witMKS 1
+    let good := witMKKeys P 0 s (fun _ => 1) (fun _ => 2) 0 0 s e
+    let keys : MKMatMulKeys 2 P 0 := ⟨badTop, badMid, good.a', good.rks⟩
+    let diags := encodeMatMulDiags (m := 1) (by decide) P 0 hr
+    let ct_A : MKCiphertext 2 (2 ^ 1) (P.q 3) :=
+      ⟨witMKMask 1 (P.q 3), castPoly (encode (m := 1) (by decide) (P.Δ 3)
+        (matToVec A ∘ (finCongr hr).symm) + e 0) + ∑ p, witMKMask 1 (P.q 3) p * castPoly (s p)⟩
+    let ct_B : MKCiphertext 2 (2 ^ 1) (P.q 3) :=
+      ⟨witMKMask 1 (P.q 3), castPoly (encode (m := 1) (by decide) (P.Δ 3)
+        (matToVec B ∘ (finCongr hr).symm) + e 1) + ∑ p, witMKMask 1 (P.q 3) p * castPoly (s p)⟩
+    let ct_C := mkMatMul P 0 hr keys diags ct_A ct_B
+    (‖mkCKKSDecrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) ct_C
+        (fun p => mkPartial 1 ct_C p (castPoly (s p)) (e p))
+        (finCongr hr (finProdFinEquiv (0, 0))) - (A * B) 0 0‖ < 1 / 10) ∧
+      CloseTo (mkMultiCombineReal 1 0 (fun q : Fin 0 => mkMatMul P 0 hr keys diags
+          (Fin.elim0 q) (Fin.elim0 q)) (fun p => castPoly (s p)) Finset.univ)
+        (mkMultiCombineSim 1 0 (fun _ : Fin 0 => castPoly (encode (m := 1) (by decide) (P.Δ 0)
+          fun idx => matToVec (A * B) ((finCongr hr).symm idx))) Finset.univ) 0 := by
+  intro P hr A B s e good keys diags ct_A ct_B ct_C
+  have hrot_vac : ∀ k ∈ castDiags hr (sigmaDiags 1 ∪ tauDiags 1), k.val ≠ 0 → False := by
+    intro k hk hkz
+    simp only [castDiags, sigmaDiags, tauDiags, Finset.mem_map, Finset.mem_union,
+      Finset.mem_image, Finset.mem_univ, true_and, Equiv.coe_toEmbedding] at hk
+    obtain ⟨x, _, rfl⟩ := hk
+    exact hkz (Nat.lt_one_iff.mp x.isLt)
+  have hkeys : ValidMKMatMulKeys P 0 hr s keys 1 1 1 1 :=
+    ⟨fun _ => abs_witMKOne_le, fun k hk hkz => (hrot_vac k hk hkz).elim,
+      fun k hk hkz => (hrot_vac k hk hkz).elim,
+      (validMKMatMulKeys_wit P 0 hr s (fun _ => 1) (fun _ => 2) 0 0 s e
+        abs_witMKOne_le abs_witMKOne_le abs_witMKOne_le le_rfl).relin_valid⟩
+  have hdiags : ValidMatMulDiags P 0 hr 1 diags := by
+    convert validMatMulDiags_encodeMatMulDiags (m := 1) (by decide) P 0 hr using 1
+    norm_num
+  have hdbd : MatMulDiagsBound hr 0 diags :=
+    matMulDiagsBound_encodeMatMulDiags (m := 1) (by decide) P 0 hr
+      (fun h => absurd h (by decide)) (fun h => absurd h (by decide))
+  have hE_bd : mkMatMulErr 2 P 0 1 0 1 1 1 1 3 2 3 3 1 ≤ 95 := by
+    dsimp only [mkMatMulErr, mkSparseDiagLinearRescaleErr, mkCKKSMulRescaleErr,
+      mkAutomorphNoiseBound, mkRelinNoiseBound, mkRescaleNoise]
+    rw [witMKParams_q_div 1 2, witMKParams_q_div 1 1, witMKParams_q_div 1 0]
+    simp only [P, witMKParams]
+    norm_num
+  have h1 : ‖mkCKKSDecrypt (pow_ne_zero 1 two_ne_zero) (P.Δ 0) ct_C
+      (fun p => mkPartial 1 ct_C p (castPoly (s p)) (e p))
+      (finCongr hr (finProdFinEquiv (0, 0))) - (A * B) 0 0‖ < 1 / 10 :=
+    (mkCKKSDecrypt_matMul_error_le (M_A := 3) (M_B := 2) (M_AB := 6) (E_A := 3) (E_B := 3)
+      P 0 hr s keys diags hkeys hdiags (fun _ => hdbd) ct_A ct_B
+      (encode (m := 1) (by decide) (P.Δ 3) (matToVec A ∘ (finCongr hr).symm) + e 0)
+      (encode (m := 1) (by decide) (P.Δ 3) (matToVec B ∘ (finCongr hr).symm) + e 1)
+      A B e (fun _ => add_sub_cancel_right _ _) (fun _ => add_sub_cancel_right _ _)
+      (fun _ _ => by simp [A]) (fun _ _ => by simp [B])
+      (fun _ _ => by
+        rw [Matrix.mul_apply, Fin.sum_univ_one]
+        norm_num [A, B])
+      (witEncodeAdd_err_le (by decide) hr (P.Δ 3) A 0 (E := 3) (by norm_num))
+      (witEncodeAdd_err_le (by decide) hr (P.Δ 3) B 1 (E := 3) (by norm_num)) abs_witMKOne_le
+      (fun _ => by
+        rw [show (P.q 0 : ℝ) / 2 = 2 ^ 49 by
+          simp only [P, witMKParams]
+          norm_num, show P.Δ 0 = 2 ^ 30 from rfl]
+        exact (add_le_add (add_le_add le_rfl hE_bd) le_rfl).trans_lt (by norm_num))
+      0 0).trans_lt (by
+        rw [show P.Δ 0 = 2 ^ 30 from rfl, div_lt_iff₀ (by positivity)]
+        exact (add_le_add hE_bd le_rfl).trans_lt (by norm_num))
+  have hq0 := mkMatMul_multiCombine_closeTo_of_ne_univ (n := 2) (m := 1) (r := 1) (Q := 0)
+    (B_diag := 0) (B_r := 0) (B_b := 0) (B_d := 0) (B_f := 0) (B_sm := 0) (ε_diag := 0)
+    (by decide) P 0 hr s keys diags (fun h => (h rfl).elim) (fun h => (h rfl).elim)
+    (fun h _ => (h rfl).elim) (fun q => Fin.elim0 q) (fun q => Fin.elim0 q) (fun q => q.elim0)
+    (fun q => q.elim0) (fun _ => A) (fun _ => B) (fun q => q.elim0) (fun q => q.elim0)
+    (fun q => q.elim0) (fun q => q.elim0) (fun q => q.elim0) (fun q => q.elim0)
+    (fun q => q.elim0) (fun q => q.elim0) (fun q => q.elim0) (fun q => q.elim0)
+    (fun q => q.elim0) (fun q => q.elim0) Finset.univ (fun h => (h rfl).elim)
+  simp only [Finset.univ_eq_empty, Finset.sum_empty, ENNReal.coe_zero] at hq0
+  exact ⟨h1, hq0⟩
+
+end MultiKeyMatMulWitnesses
+
+section MaxSortNoiseWitnesses
+
+open Cslib.ForMathlib Polynomial.Chebyshev ProbabilityTheory
+open scoped NNReal
+
+private noncomputable def maxSortWitParams : LeveledParams 2 where
+  q k := 2 ^ (50 + 40 * k)
+  q_pos _ := by positivity
+  Δ _ := (2 : ℝ) ^ 40
+  Δ_pos _ := by positivity
+  scale_step k := by
+    have hpow : (2 : ℝ) ^ (50 + 40 * (k + 1)) = (2 : ℝ) ^ (50 + 40 * k) * (2 : ℝ) ^ 40 := by
+      rw [← pow_add]
+      congr 1
+    push_cast
+    rw [hpow, div_mul_eq_div_div, div_self (by positivity), one_div]
+    ring
+  b := 20
+  ksLen k := 3 + 2 * k
+  q_le_gadget k := Nat.pow_le_pow_right (by decide) (by omega)
+  kskBound := 6
+  secretBound := 6
+  freshBound := 6
+
+private def witCoin (b : Bool) : ℤ := if b then 1 else -1
+
+private noncomputable def witMaxSortCoinLaw : PMF (Negacyclic ℤ (2 ^ 2)) :=
+  (Probability.PMF.pi fun _ : Fin (2 ^ 2) => Cslib.Probability.PMF.uniformOfFintype Bool).map
+    fun ω => Negacyclic.ofCoeffs fun i => witCoin (ω i)
+
+private theorem witCoin_subgaussian :
+    HasSubgaussianMGF (fun y : Bool => (witCoin y : ℝ)) (1 ^ 2)
+      (Cslib.Probability.PMF.uniformOfFintype Bool).toMeasure := by
+  simpa only [witCoin] using Cslib.Probability.PMF.hasSubgaussianMGF_fairBoolCoin
+
+private theorem witMaxSortCoinLaw_coeff_supp_le :
+    witMaxSortCoinLaw.toOuterMeasure {e | ¬ ∀ i, |e.coeffs i| ≤ (6 : ℤ)} ≤ 0 := by
+  rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff]
+  refine Set.disjoint_left.mpr fun e he hbad => hbad fun i => ?_
+  rw [witMaxSortCoinLaw, PMF.support_map] at he
+  rcases he with ⟨ω, _, rfl⟩
+  simp only [witCoin]
+  cases ω i <;> norm_num
+
+private theorem witMaxSortCoinLaw_embed_supp_le :
+    witMaxSortCoinLaw.toOuterMeasure
+      {e | ¬ ∀ j : Fin (2 ^ 2 / 2), ‖embedInt (pow_ne_zero 2 two_ne_zero) e j‖ ≤ 24} ≤ 0 := by
+  rw [nonpos_iff_eq_zero, PMF.toOuterMeasure_apply_eq_zero_iff]
+  refine Set.disjoint_left.mpr fun e he hbad => hbad fun j => ?_
+  rw [witMaxSortCoinLaw, PMF.support_map] at he
+  rcases he with ⟨ω, _, rfl⟩
+  refine (norm_embedInt_le (pow_ne_zero 2 two_ne_zero) _ (B := 6) (fun i => ?_) j).trans
+    (by norm_num)
+  simp only [witCoin]
+  cases ω i <;> norm_num
+
+private theorem witExpNeg24_le :
+    Real.toNNReal (2 * Real.exp (-((6 + 1 : ℕ) : ℝ) ^ 2 / (2 * (1 : ℝ) ^ 2))) ≤
+      Real.toNNReal (2 * (1 / 2 : ℝ) ^ 24) :=
+  Real.toNNReal_le_toNNReal (mul_le_mul_of_nonneg_left
+    (Real.exp_le_half_pow 24 (by norm_num)) (by norm_num))
+
+private theorem witCoin_tail_lt_one (k : ℕ) (h : (k : ℝ) * (2 * (1 / 2 : ℝ) ^ 24) < 1) :
+    (k : ℝ≥0) * Real.toNNReal (2 * Real.exp (-((6 + 1 : ℕ) : ℝ) ^ 2 / (2 * (1 : ℝ) ^ 2))) <
+      1 := by
+  refine (mul_le_mul_of_nonneg_left witExpNeg24_le (Nat.cast_nonneg _)).trans_lt ?_
+  refine NNReal.coe_lt_coe.mp ?_
+  simp only [NNReal.coe_mul, NNReal.coe_natCast, NNReal.coe_one,
+    Real.coe_toNNReal _ (by positivity : (0 : ℝ) ≤ 2 * (1 / 2 : ℝ) ^ 24)]
+  exact h
+
+private noncomputable def msCfg : Pow2ErrCfg where
+  P := maxSortWitParams
+  a := 50
+  s := 40
+  maxℓ := 25
+  rn := 50
+  Emax := 2 ^ 26
+  hq _ := rfl
+  hΔ _ := rfl
+  hrn_eq := by
+    simp only [rescaleNoise, rescaleNoiseOfBound, maxSortWitParams]
+    norm_num
+  hrn0 := by norm_num
+  hks ℓ' hℓ' := by
+    simp only [maxSortWitParams]
+    have h1 : 3 + 2 * (ℓ' + 1) ≤ 55 := by omega
+    have h2 : ((3 + 2 * (ℓ' + 1) : ℕ) : ℝ) ≤ 55 := by exact_mod_cast h1
+    push_cast at h2
+    norm_num
+    linarith
+  hEmax_half := by norm_num
+  hEmax := by norm_num
+  hcap_b := by norm_num
+  hrn_cap := by norm_num
+  hs30 := by decide
+
+private theorem ms_sign_step_le {ℓ : ℕ} (hℓ : ℓ ≤ 23) {E : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ 2 ^ 22) :
+    0 ≤ ckksChebBSGSErr maxSortWitParams 1 1 ℓ E signStepCoeffs ∧
+      ckksChebBSGSErr maxSortWitParams 1 1 ℓ E signStepCoeffs ≤ (885 / 100) * E + 500 :=
+  pow2_sign_step_le msCfg (by
+    change ℓ + 2 ≤ 25
+    omega) hE0 (by
+    norm_num [msCfg]
+    linarith) (by norm_num [msCfg])
+
+private theorem ms_reluErr_one_le {ℓ : ℕ} (hℓ : ℓ ≤ 19) {E : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ 2 ^ 22) :
+    0 ≤ ckksReluErr maxSortWitParams 1 ℓ E ∧ ckksReluErr maxSortWitParams 1 ℓ E ≤ 63 * E + 4500 :=
+  pow2_reluErr_one_le msCfg (cS0 := 500) (cC0 := 450) (by
+    change ℓ + 6 ≤ 25
+    omega) hE0 (by
+    norm_num [msCfg]
+    linarith) (by norm_num [msCfg]) (by norm_num [msCfg]) (by
+    norm_num [msCfg]
+    linarith) (by
+    norm_num [msCfg]
+    linarith) (by norm_num [msCfg])
+
+private theorem ms_csErr_one_le {ℓ : ℕ} (hℓ : ℓ ≤ 19) {E : ℝ} (hE0 : 0 ≤ E) (hE : E ≤ 2 ^ 21) :
+    0 ≤ ckksCompareSwapErr maxSortWitParams 1 ℓ E E ∧
+      ckksCompareSwapErr maxSortWitParams 1 ℓ E E ≤ 127 * E + 5000 :=
+  pow2_csErr_one_le msCfg (cS0 := 500) (cC0 := 450) (cR0 := 4500) (by
+    change ℓ + 6 ≤ 25
+    omega) hE0 (by
+    norm_num [msCfg]
+    linarith) (by norm_num [msCfg]) (by norm_num [msCfg]) (by
+    norm_num [msCfg]
+    linarith) (by
+    norm_num [msCfg]
+    linarith) (by norm_num [msCfg]) (by norm_num [msCfg])
+
+private theorem ms_absErr_two_le : ckksAbsErr maxSortWitParams 2 0 26 < 2 ^ 16 := by
+  have hs1 := ms_sign_step_le (ℓ := 4) (by decide) (by norm_num : (0 : ℝ) ≤ 26) (by norm_num)
+  have hs2 := ms_sign_step_le (ℓ := 1) (by decide) hs1.1 (by linarith [hs1.2])
+  have hdl := pow2_dropLevelsErr_le msCfg (ℓ := 1) 6 zero_le_one (by norm_num : (0 : ℝ) ≤ 26)
+    (by norm_num [msCfg])
+  have hm := pow2_mulRescaleErr_le msCfg (ℓ := 0) (by decide) zero_le_one zero_le_one hdl.1 hs2.1
+  have hprod : dropLevelsErr maxSortWitParams 1 6 1 26 *
+      ckksChebBSGSErr maxSortWitParams 1 1 1
+        (ckksChebBSGSErr maxSortWitParams 1 1 4 26 signStepCoeffs) signStepCoeffs ≤
+      dropLevelsErr maxSortWitParams 1 6 1 26 * 2 ^ 16 :=
+    mul_le_mul_of_nonneg_left (by linarith [hs2.2, hs1.2]) hdl.1
+  simp only [ckksAbsErr, ckksIterSignErr, Nat.reduceAdd, Nat.reduceMul]
+  norm_num [msCfg] at hdl hm hprod ⊢
+  linarith [hm.2, hs2.2, hs1.2, hdl.2, hprod]
+
+private theorem ms_tmErr_two_le : ckksTournamentMaxErr maxSortWitParams 1 0 2 26 < 2 ^ 21 := by
+  have h1 := ms_reluErr_one_le (ℓ := 7) (by decide) (by norm_num : (0 : ℝ) ≤ 52) (by norm_num)
+  have hdl1 := pow2_dropLevelsErr_le msCfg (ℓ := 7) 7 (by norm_num : (0 : ℝ) ≤ 1 / 2)
+    (by norm_num : (0 : ℝ) ≤ 26) (by norm_num [msCfg])
+  have hE1 : 0 ≤ ckksTournamentMaxErr maxSortWitParams 1 7 1 26 ∧
+      ckksTournamentMaxErr maxSortWitParams 1 7 1 26 ≤ 13000 := by
+    simp only [ckksTournamentMaxErr, Nat.reduceAdd, Nat.reduceMul]
+    change 0 ≤ dropLevelsErr msCfg.P (1 / 2) 7 7 26 + ckksReluErr maxSortWitParams 1 7 (26 + 26) ∧
+      dropLevelsErr msCfg.P (1 / 2) 7 7 26 + ckksReluErr maxSortWitParams 1 7 (26 + 26) ≤ 13000
+    refine ⟨by linarith [hdl1.1, h1.1], ?_⟩
+    norm_num [msCfg] at hdl1 ⊢
+    linarith [hdl1.2, h1.2]
+  have h2 := ms_reluErr_one_le (ℓ := 0) (by decide)
+    (by linarith [hE1.1] : 0 ≤ ckksTournamentMaxErr maxSortWitParams 1 7 1 26 +
+      ckksTournamentMaxErr maxSortWitParams 1 7 1 26) (by linarith [hE1.2])
+  have hdl2 := pow2_dropLevelsErr_le msCfg (ℓ := 0) 7 (by norm_num : (0 : ℝ) ≤ 1 / 2) hE1.1 (by
+    norm_num [msCfg]
+    linarith [hE1.2])
+  rw [show ckksTournamentMaxErr maxSortWitParams 1 0 2 26 =
+      dropLevelsErr maxSortWitParams (1 / 2) 7 0
+        (ckksTournamentMaxErr maxSortWitParams 1 7 1 26) +
+        ckksReluErr maxSortWitParams 1 0
+          (ckksTournamentMaxErr maxSortWitParams 1 7 1 26 +
+            ckksTournamentMaxErr maxSortWitParams 1 7 1 26) from rfl]
+  norm_num [msCfg] at hdl2 ⊢
+  linarith [hdl2.2, h2.2, hE1.2]
+
+private theorem ms_bsErr_two_le : ckksBitonicSortErr maxSortWitParams 1 0 2 26 < 2 ^ 28 := by
+  have hL1 := ms_csErr_one_le (ℓ := 14) (by decide) (by norm_num : (0 : ℝ) ≤ 26) (by norm_num)
+  have hL2 := ms_csErr_one_le (ℓ := 7) (by decide) hL1.1 (by linarith [hL1.2])
+  have hL3 := ms_csErr_one_le (ℓ := 0) (by decide) hL2.1 (by linarith [hL2.2])
+  simp only [ckksBitonicSortErr, ckksBitonicMergeErr, Nat.reduceAdd, Nat.reduceMul]
+  linarith [hL3.2, hL2.2, hL1.2]
+
+private theorem ms_nowrap_one {E : ℝ} (hE : E < 2 ^ 30) :
+    maxSortWitParams.Δ 0 + E < (maxSortWitParams.q 0 : ℝ) / 2 := by
+  have h := pow2_nowrap msCfg (m_val := 1) (E := E) (by
+    norm_num [msCfg]
+    linarith)
+  change maxSortWitParams.Δ 0 * 1 + E < (maxSortWitParams.q 0 : ℝ) / 2 at h
+  linarith
+
+private theorem ms_nowrap_half {E : ℝ} (hE : E < 2 ^ 30) :
+    maxSortWitParams.Δ 0 * (1 / 2) + E < (maxSortWitParams.q 0 : ℝ) / 2 :=
+  pow2_nowrap msCfg (by
+    norm_num [msCfg]
+    linarith)
+
+private theorem bitonicSort_two_slot3 (x : Fin (BitonicSort.arity 2) → ℝ)
+    (hx : x = fun p => if p.val = 0 then (1 / 2 : ℝ) else -(1 / 2)) :
+    BitonicSort.sort id 2 true x ⟨3, by decide⟩ = 1 / 2 := by
+  set w : Fin (BitonicSort.arity 2) → ℝ :=
+    fun i => if i.val = 0 then -(1 / 2) else if i.val = 1 then 1 / 2 else -(1 / 2)
+  have hw : Fin.append (BitonicSort.sort id 1 true (x ∘ Fin.castAdd (BitonicSort.arity 1)))
+      (BitonicSort.sort id 1 false (x ∘ Fin.natAdd (BitonicSort.arity 1))) = w := by
+    rw [bitonicSort_one_eval, bitonicSort_one_eval]
+    funext i
+    fin_cases i <;> simp [BitonicSort.arity, Fin.append, Fin.addCases, w, hx]
+  have hcl := BitonicSort.compareLayer_halves id true w
+  simp only [Function.id_comp, ↓reduceIte] at hcl
+  have hw1 : BitonicSort.compareLayer id true w = fun i : Fin (BitonicSort.arity 2) =>
+      if i.val = 3 then (1 / 2 : ℝ) else -(1 / 2) := funext fun i => by
+    have hm (j : Fin 2) : _ = min (w (Fin.castAdd 2 j)) (w (Fin.natAdd 2 j)) := congrFun hcl.1 j
+    have hM (j : Fin 2) : _ = max (w (Fin.castAdd 2 j)) (w (Fin.natAdd 2 j)) := congrFun hcl.2 j
+    fin_cases i
+    · exact (hm 0).trans (by norm_num [w, Fin.val_castAdd, Fin.val_natAdd])
+    · exact (hm 1).trans (by norm_num [w, Fin.val_castAdd, Fin.val_natAdd])
+    · exact (hM 0).trans (by norm_num [w, Fin.val_castAdd, Fin.val_natAdd])
+    · exact (hM 1).trans (by norm_num [w, Fin.val_castAdd, Fin.val_natAdd])
+  rw [BitonicSort.sort, hw, BitonicSort.merge, hw1]
+  dsimp only
+  rw [show (⟨3, by decide⟩ : Fin (BitonicSort.arity 2)) =
+      Fin.natAdd (BitonicSort.arity 1) ⟨1, by decide⟩ from rfl,
+    Fin.append_right, bitonicMerge_one_eval]
+  simp only [Function.comp_apply, Fin.val_natAdd, BitonicSort.arity]
+  norm_num
+
+private theorem ms_xConst_shift_abs_le {lvl : ℕ} (p : Fin (BitonicSort.arity 2))
+    (j : Fin (2 ^ 2 / 2)) :
+    |(if p = ⟨0, by decide⟩ then dyadicSlots (-(1 / 2)) (-(1 / 2)) j +
+        ((2 ^ 40 : ℤ) : ℝ) / maxSortWitParams.Δ lvl
+      else dyadicSlots (-(1 / 2)) (-(1 / 2)) j)| ≤ 1 / 2 := by
+  rw [show maxSortWitParams.Δ lvl = 2 ^ 40 from rfl]
+  fin_cases p <;> fin_cases j <;> simp only [dyadicSlots, Fin.ext_iff] <;> norm_num
+
+private theorem ms_sup_xConst_shift_eq {lvl : ℕ}
+    (neR : (Finset.univ : Finset (Fin (BitonicSort.arity 2))).Nonempty) :
+    Finset.univ.sup' neR (fun p =>
+      if p = ⟨0, by decide⟩ then dyadicSlots (-(1 / 2)) (-(1 / 2)) ⟨0, by decide⟩ +
+        ((2 ^ 40 : ℤ) : ℝ) / maxSortWitParams.Δ lvl
+      else dyadicSlots (-(1 / 2)) (-(1 / 2)) ⟨0, by decide⟩) = 1 / 2 :=
+  le_antisymm (Finset.sup'_le _ _ fun p _ => by
+    rw [show maxSortWitParams.Δ lvl = 2 ^ 40 from rfl]
+    fin_cases p <;> simp only [dyadicSlots, Fin.ext_iff] <;> norm_num)
+    (by
+      refine le_trans ?_ (Finset.le_sup' (f := fun p : Fin (BitonicSort.arity 2) =>
+        if p = ⟨0, by decide⟩ then dyadicSlots (-(1 / 2)) (-(1 / 2)) ⟨0, by decide⟩ +
+          ((2 ^ 40 : ℤ) : ℝ) / maxSortWitParams.Δ lvl
+        else dyadicSlots (-(1 / 2)) (-(1 / 2)) ⟨0, by decide⟩) (Finset.mem_univ ⟨0, by decide⟩))
+      rw [show maxSortWitParams.Δ lvl = 2 ^ 40 from rfl]
+      norm_num [dyadicSlots])
+
+private theorem ms_sup_xConst_eq
+    (neR : (Finset.univ : Finset (Fin (BitonicSort.arity 2))).Nonempty) :
+    Finset.univ.sup' neR (fun _ => dyadicSlots (-(1 / 2)) (-(1 / 2)) ⟨0, by decide⟩) =
+      -(1 / 2) :=
+  le_antisymm (Finset.sup'_le _ _ fun _ _ => by norm_num [dyadicSlots])
+    (le_trans (by norm_num [dyadicSlots])
+      (Finset.le_sup' (f := fun _ => dyadicSlots (-(1 / 2)) (-(1 / 2)) ⟨0, by decide⟩)
+        (Finset.mem_univ ⟨0, by decide⟩)))
+
+private theorem ms_bsort_xConst_eq :
+    BitonicSort.sort id 2 true (fun _ => dyadicSlots (-(1 / 2)) (-(1 / 2)) ⟨0, by decide⟩)
+      ⟨3, by decide⟩ = -(1 / 2) := by
+  have hmem := BitonicSort.sort_perm id 2 true
+    (fun _ => dyadicSlots (-(1 / 2)) (-(1 / 2)) ⟨0, by decide⟩)
+  have h := hmem.subset (List.mem_ofFn.mpr ⟨⟨3, by decide⟩, rfl⟩)
+  rcases List.mem_ofFn.mp h with ⟨_, hq⟩
+  exact hq.symm.trans (by norm_num [dyadicSlots])
+
+private theorem ms_nowrap_half_lt {E : ℝ} (hE : E < 2 ^ 28) :
+    maxSortWitParams.Δ 0 * (1 / 2) + E < (maxSortWitParams.q 0 : ℝ) / 2 :=
+  ms_nowrap_half (hE.trans (by norm_num))
+
+private theorem ms_budget_of_err_lt {E r : ℝ} (hE : E < 2 ^ 28) (hr0 : 2 ≤ r) :
+    E / maxSortWitParams.Δ 0 +
+      r * ((1 / 2) * max (4 / 11 : ℝ) ((2 / 3) * (3 / 4) ^ (2 ^ (0 + 1)))) ≤
+      2 / 5 + (r - 2) * (1 / 5) := by
+  rw [show maxSortWitParams.Δ 0 = 2 ^ 40 from rfl]
+  norm_num
+  linarith
+
+-- W1a: `ckksAbsDecodeErrorGame` non-degenerate `m = 2`, `k = 2` (`k₁ = 1, k₂ = 1, δ = 4 / 11`):
+-- sub-Gaussian `< 1` bound (`σ = 1, B_in = 6`) and exact `= 1` shift failure (`shift = 2^40`).
+private example :
+    let x := dyadicSlots (-(3 / 4)) (1 / 2)
+    let xShift := dyadicSlots (-1) 0
+    (ckksAbsDecodeErrorGame maxSortWitParams (1 + 1) 0 witMaxSortCoinLaw witMaxSortCoinLaw
+      (fun _ => witMaxSortCoinLaw) x (2 / 5)).succProbability < 1 ∧
+      (ckksAbsDecodeErrorGame maxSortWitParams (1 + 1) 0 witMaxSortCoinLaw
+        (witMaxSortCoinLaw.map (· + (2 ^ 40 : ℤ) • (1 : Negacyclic ℤ (2 ^ 2))))
+        (fun _ => witMaxSortCoinLaw) xShift (2 / 5)).succProbability = 1 := by
+  intro x xShift
+  have he := ms_absErr_two_le
+  have hsub := succProbability_ckksAbsDecodeErrorGame_le_of_subgaussian
+    (k₁ := 1) (k₂ := 1) (ℓ := 0) maxSortWitParams 6
+    witCoin (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1
+    witCoin (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1
+    witCoin (fun _ _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1 x
+    (δ := 4 / 11) (ε_target := 2 / 5)
+    (fun _ _ => witCoin_subgaussian) (fun _ _ => witCoin_subgaussian)
+    (fun _ _ _ => witCoin_subgaussian)
+    (fun _ j => by fin_cases j <;> norm_num [x, dyadicSlots])
+    (fun _ => ms_nowrap_one (by
+      norm_num [maxSortWitParams] at he ⊢
+      linarith))
+    (fun _ => by norm_num)
+    (fun _ => by
+      simp only [show maxSortWitParams.Δ 0 = 2 ^ 40 from rfl]
+      norm_num
+      linarith)
+  have hlt1 : (ckksAbsDecodeErrorGame maxSortWitParams (1 + 1) 0 witMaxSortCoinLaw witMaxSortCoinLaw
+      (fun _ => witMaxSortCoinLaw) x (2 / 5)).succProbability < 1 := by
+    dsimp only [witMaxSortCoinLaw] at hsub ⊢
+    refine hsub.trans_lt ?_
+    simp only [show (2 : ℕ) ≠ 0 by decide, ↓reduceIte,
+      show maxSortWitParams.secretBound = 6 from rfl,
+      show maxSortWitParams.kskBound = 6 from rfl,
+      show (∑ j : Fin (1 + 3 * (1 + 1)), maxSortWitParams.ksLen (0 + 1 + j.val)) = 77 by decide]
+    rw [← add_mul, ← add_mul, ← Nat.cast_add, ← Nat.cast_add]
+    exact witCoin_tail_lt_one _ (by norm_num)
+  have heq1 := succProbability_ckksAbsDecodeErrorGame_shift_eq_one
+    (k₁ := 1) (k₂ := 1) (ℓ := 0) maxSortWitParams witMaxSortCoinLaw witMaxSortCoinLaw
+    (fun _ => witMaxSortCoinLaw) xShift (2 ^ 40) ⟨0, by decide⟩
+    (E_in := 24) (δ := 4 / 11) (ε_target := 2 / 5)
+    (fun j => by
+      rw [show maxSortWitParams.Δ (0 + 1 + 3 * (1 + 1)) = 2 ^ 40 from rfl]
+      fin_cases j <;> norm_num [xShift, dyadicSlots])
+    (ms_nowrap_one (by
+      norm_num [maxSortWitParams] at he ⊢
+      linarith))
+    (by norm_num)
+    (by
+      rw [show maxSortWitParams.Δ (0 + 1 + 3 * (1 + 1)) = 2 ^ 40 from rfl,
+        show maxSortWitParams.Δ 0 = 2 ^ 40 from rfl,
+        show ((2 ^ 2 : ℕ) : ℝ) / 2 + 24 = 26 by norm_num]
+      norm_num [xShift, dyadicSlots]
+      linarith)
+    witMaxSortCoinLaw_coeff_supp_le witMaxSortCoinLaw_embed_supp_le
+    (fun _ => witMaxSortCoinLaw_coeff_supp_le)
+  exact ⟨hlt1, heq1⟩
+
+-- W1b: `ckksCompareSwapDecodeErrorGame` non-degenerate `m = 2`, `k = 1` (`k₁ = 1, k₂ = 0`):
+-- sub-Gaussian `< 1` bound (`σ = 1, B_in = 6`) and exact `= 1` shift failure (`shift = 2^40`).
+private example :
+    let a := dyadicSlots (1 / 4) (-(1 / 4))
+    let b := dyadicSlots (-(1 / 4)) (1 / 4)
+    let aShift := dyadicSlots (-(1 / 2)) 0
+    let bShift := dyadicSlots 0 0
+    (ckksCompareSwapDecodeErrorGame maxSortWitParams (1 + 0) 0 witMaxSortCoinLaw witMaxSortCoinLaw
+      witMaxSortCoinLaw (fun _ => witMaxSortCoinLaw) a b (1 / 5)).succProbability < 1 ∧
+      (ckksCompareSwapDecodeErrorGame maxSortWitParams (1 + 0) 0 witMaxSortCoinLaw
+        (witMaxSortCoinLaw.map (· + (2 ^ 40 : ℤ) • (1 : Negacyclic ℤ (2 ^ 2)))) witMaxSortCoinLaw
+        (fun _ => witMaxSortCoinLaw) aShift bShift (1 / 5)).succProbability = 1 := by
+  intro a b aShift bShift
+  have he := ms_csErr_one_le (ℓ := 0) (by decide) (by norm_num : (0 : ℝ) ≤ 26) (by norm_num)
+  have hsub := succProbability_ckksCompareSwapDecodeErrorGame_le_of_subgaussian
+    (k₁ := 1) (k₂ := 0) (ℓ := 0) maxSortWitParams 6 6
+    witCoin (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1
+    witCoin (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1
+    witCoin (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1
+    witCoin (fun _ _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1 a b
+    (δ := 4 / 11) (ε_target := 1 / 5)
+    (fun _ _ => witCoin_subgaussian) (fun _ _ => witCoin_subgaussian)
+    (fun _ _ => witCoin_subgaussian) (fun _ _ _ => witCoin_subgaussian)
+    (fun _ j => by fin_cases j <;> norm_num [a, dyadicSlots])
+    (fun _ j => by fin_cases j <;> norm_num [b, dyadicSlots])
+    (fun _ j => by fin_cases j <;> norm_num [a, b, dyadicSlots])
+    (fun _ => ms_nowrap_one (by
+      norm_num [maxSortWitParams] at he ⊢
+      linarith [he.2]))
+    (fun _ => by norm_num)
+    (fun _ => by
+      simp only [show maxSortWitParams.Δ 0 = 2 ^ 40 from rfl]
+      norm_num
+      linarith [he.2])
+  have hlt1 : (ckksCompareSwapDecodeErrorGame maxSortWitParams (1 + 0) 0 witMaxSortCoinLaw
+      witMaxSortCoinLaw witMaxSortCoinLaw (fun _ => witMaxSortCoinLaw) a b
+      (1 / 5)).succProbability < 1 := by
+    dsimp only [witMaxSortCoinLaw] at hsub ⊢
+    refine hsub.trans_lt ?_
+    simp only [show (2 : ℕ) ≠ 0 by decide, ↓reduceIte,
+      show maxSortWitParams.secretBound = 6 from rfl,
+      show maxSortWitParams.kskBound = 6 from rfl,
+      show (∑ j : Fin (1 + 3 * (1 + 0 + 1)), maxSortWitParams.ksLen (0 + 1 + j.val)) = 77 by
+        decide]
+    exact (by
+      rw [← add_mul, ← add_mul, ← add_mul, ← Nat.cast_add, ← Nat.cast_add, ← Nat.cast_add]
+      exact witCoin_tail_lt_one _ (by norm_num))
+  have heq1 := succProbability_ckksCompareSwapDecodeErrorGame_shift_eq_one
+    (k₁ := 1) (k₂ := 0) (ℓ := 0) maxSortWitParams witMaxSortCoinLaw witMaxSortCoinLaw
+    witMaxSortCoinLaw (fun _ => witMaxSortCoinLaw) aShift bShift (2 ^ 40) ⟨0, by decide⟩
+    (E_a := 24) (E_b := 24) (δ := 4 / 11) (ε_target := 1 / 5)
+    (fun j => by
+      rw [show maxSortWitParams.Δ (0 + 1 + 3 * (1 + 0 + 1)) = 2 ^ 40 from rfl]
+      fin_cases j <;> norm_num [aShift, dyadicSlots])
+    (fun j => by fin_cases j <;> norm_num [bShift, dyadicSlots])
+    (fun j => by
+      rw [show maxSortWitParams.Δ (0 + 1 + 3 * (1 + 0 + 1)) = 2 ^ 40 from rfl]
+      fin_cases j <;> norm_num [aShift, bShift, dyadicSlots])
+    (ms_nowrap_one (by
+      norm_num [maxSortWitParams] at he ⊢
+      linarith [he.2]))
+    (by norm_num)
+    (Or.inl (by
+      rw [show maxSortWitParams.Δ (0 + 1 + 3 * (1 + 0 + 1)) = 2 ^ 40 from rfl,
+        show maxSortWitParams.Δ 0 = 2 ^ 40 from rfl,
+        show ((2 ^ 2 : ℕ) : ℝ) / 2 + 24 = 26 by norm_num]
+      norm_num [aShift, bShift, dyadicSlots]
+      linarith [he.2]))
+    witMaxSortCoinLaw_coeff_supp_le witMaxSortCoinLaw_embed_supp_le
+    witMaxSortCoinLaw_embed_supp_le (fun _ => witMaxSortCoinLaw_coeff_supp_le)
+  exact ⟨hlt1, heq1⟩
+
+-- W1c: `ckksTournamentMaxDecodeErrorGame` non-degenerate `m = 2, r = 2, k = 1`:
+-- sub-Gaussian `< 1` bound on 4 unsorted inputs and exact `= 1` shift failure at `p₀ = 0`.
+private example :
+    let xs4 : Fin (BitonicSort.arity 2) → Fin (2 ^ 2 / 2) → ℝ := fun p =>
+      if p.val = 0 then dyadicSlots (-(1 / 2)) 0
+      else if p.val = 1 then dyadicSlots (1 / 4) (-(1 / 4))
+      else if p.val = 2 then dyadicSlots 0 (1 / 2) else dyadicSlots (-(1 / 4)) (1 / 4)
+    let xConst : Fin (BitonicSort.arity 2) → Fin (2 ^ 2 / 2) → ℝ :=
+      fun _ => dyadicSlots (-(1 / 2)) (-(1 / 2))
+    let p0 : Fin (BitonicSort.arity 2) := ⟨0, by decide⟩
+    (ckksTournamentMaxDecodeErrorGame maxSortWitParams (1 + 0) 0 2 witMaxSortCoinLaw
+      (fun _ => witMaxSortCoinLaw) (fun _ => witMaxSortCoinLaw) xs4 (2 / 5)).succProbability < 1 ∧
+      (ckksTournamentMaxDecodeErrorGame maxSortWitParams (1 + 0) 0 2 witMaxSortCoinLaw
+        (Function.update (fun _ => witMaxSortCoinLaw) p0
+          (witMaxSortCoinLaw.map (· + (2 ^ 40 : ℤ) • (1 : Negacyclic ℤ (2 ^ 2)))))
+        (fun _ => witMaxSortCoinLaw) xConst (2 / 5)).succProbability = 1 := by
+  intro xs4 xConst p0
+  have he := ms_tmErr_two_le
+  have hsub := succProbability_ckksTournamentMaxDecodeErrorGame_le_of_subgaussian
+    (k₁ := 1) (k₂ := 0) (ℓ := 0) (r := 2) maxSortWitParams 6
+    witCoin (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1
+    witCoin (fun _ _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1
+    witCoin (fun _ _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1 xs4
+    (δ := 4 / 11) (ε_target := 2 / 5)
+    (fun _ _ _ => witCoin_subgaussian) (fun _ _ _ => witCoin_subgaussian)
+    (fun _ _ _ _ => witCoin_subgaussian)
+    (fun _ p j => by fin_cases p <;> fin_cases j <;> norm_num [xs4, dyadicSlots])
+    (fun _ => by
+      rw [show ((2 ^ 2 : ℕ) : ℝ) / 2 + ((2 ^ 2 : ℕ) : ℝ) * ((6 : ℕ) : ℝ) = 26 by norm_num]
+      exact ms_nowrap_half_lt (he.trans (by norm_num)))
+    (fun _ _ => by norm_num)
+    (fun _ => by
+      rw [show ((2 ^ 2 : ℕ) : ℝ) / 2 + ((2 ^ 2 : ℕ) : ℝ) * ((6 : ℕ) : ℝ) = 26 by norm_num,
+        Nat.cast_ofNat]
+      exact (ms_budget_of_err_lt (r := 2) (he.trans (by norm_num)) (by norm_num)).trans_eq
+        (by norm_num))
+  refine ⟨?_, ?_⟩
+  · dsimp only [witMaxSortCoinLaw] at hsub ⊢
+    refine hsub.trans_lt ?_
+    simp only [show (2 : ℕ) ≠ 0 by decide, ↓reduceIte, BitonicSort.arity,
+      show maxSortWitParams.secretBound = 6 from rfl, show maxSortWitParams.kskBound = 6 from rfl,
+      show (∑ j : Fin (2 * (1 + 3 * (1 + 0 + 1))), maxSortWitParams.ksLen (0 + 1 + j.val)) = 252
+        by decide]
+    rw [← add_mul, ← add_mul, ← Nat.cast_add, ← Nat.cast_add]
+    exact witCoin_tail_lt_one _ (by norm_num)
+  · refine succProbability_ckksTournamentMaxDecodeErrorGame_shift_eq_one
+      (k₁ := 1) (k₂ := 0) (ℓ := 0) (r := 2) maxSortWitParams witMaxSortCoinLaw
+      (fun _ => witMaxSortCoinLaw) (fun _ => witMaxSortCoinLaw) xConst p0 (2 ^ 40) ⟨0, by decide⟩
+      (E_in := 24) (δ := 4 / 11) (ε_target := 2 / 5) ms_xConst_shift_abs_le
+      (by
+        rw [show ((2 ^ 2 : ℕ) : ℝ) / 2 + 24 = 26 by norm_num]
+        exact ms_nowrap_half_lt (he.trans (by norm_num))) (fun _ => by norm_num)
+      (by
+        dsimp only
+        rw [ms_sup_xConst_shift_eq, ms_sup_xConst_eq, show maxSortWitParams.Δ 0 = 2 ^ 40 from rfl,
+          show ((2 ^ 2 : ℕ) : ℝ) / 2 + 24 = 26 by norm_num]
+        norm_num
+        linarith)
+      (fun _ => witMaxSortCoinLaw_coeff_supp_le) (fun _ => witMaxSortCoinLaw_embed_supp_le)
+      (fun _ => witMaxSortCoinLaw_coeff_supp_le)
+
+-- W1d: `ckksBitonicSortDecodeErrorGame` non-degenerate `m = 2, r = 2, k = 1, ascending = true`:
+-- sub-Gaussian `< 1` bound (`ε_target = 3 / 5`) on 4 unsorted inputs and exact `= 1` shift failure
+-- (`ε_target = 1 / 4`, `p₀ = 0`, `i₀ = 3`, `shift = 2 ^ 40`).
+private example :
+    let xs4 : Fin (BitonicSort.arity 2) → Fin (2 ^ 2 / 2) → ℝ := fun p =>
+      if p.val = 0 then dyadicSlots (1 / 4) 0 else if p.val = 1 then dyadicSlots (-(1 / 2)) 0
+      else if p.val = 2 then dyadicSlots (1 / 2) 0 else dyadicSlots (-(1 / 4)) 0
+    let xConst : Fin (BitonicSort.arity 2) → Fin (2 ^ 2 / 2) → ℝ :=
+      fun _ => dyadicSlots (-(1 / 2)) (-(1 / 2))
+    let p0 : Fin (BitonicSort.arity 2) := ⟨0, by decide⟩
+    (ckksBitonicSortDecodeErrorGame maxSortWitParams (1 + 0) 0 2 true witMaxSortCoinLaw
+      (fun _ => witMaxSortCoinLaw) (fun _ => witMaxSortCoinLaw) xs4 (3 / 5)).succProbability < 1 ∧
+      (ckksBitonicSortDecodeErrorGame maxSortWitParams (1 + 0) 0 2 true witMaxSortCoinLaw
+        (Function.update (fun _ => witMaxSortCoinLaw) p0
+          (witMaxSortCoinLaw.map (· + (2 ^ 40 : ℤ) • (1 : Negacyclic ℤ (2 ^ 2)))))
+        (fun _ => witMaxSortCoinLaw) xConst (1 / 4)).succProbability = 1 := by
+  intro xs4 xConst p0
+  have he := ms_bsErr_two_le
+  have hsub := succProbability_ckksBitonicSortDecodeErrorGame_le_of_subgaussian
+    (k₁ := 1) (k₂ := 0) (ℓ := 0) (r := 2) maxSortWitParams true 6
+    witCoin (fun _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1
+    witCoin (fun _ _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1
+    witCoin (fun _ _ => Cslib.Probability.PMF.uniformOfFintype Bool) 1 xs4
+    (δ := 4 / 11) (ε_target := 3 / 5)
+    (fun _ _ _ => witCoin_subgaussian) (fun _ _ _ => witCoin_subgaussian)
+    (fun _ _ _ _ => witCoin_subgaussian)
+    (fun _ p j => by fin_cases p <;> fin_cases j <;> norm_num [xs4, dyadicSlots])
+    (fun _ => by
+      rw [show ((2 ^ 2 : ℕ) : ℝ) / 2 + ((2 ^ 2 : ℕ) : ℝ) * ((6 : ℕ) : ℝ) = 26 by norm_num]
+      exact ms_nowrap_half_lt he)
+    (fun _ _ => by norm_num)
+    (fun _ => by
+      rw [show ((2 ^ 2 : ℕ) : ℝ) / 2 + ((2 ^ 2 : ℕ) : ℝ) * ((6 : ℕ) : ℝ) = 26 by norm_num,
+        show (BitonicSort.numBitonicLayers 2 : ℝ) = 3 by
+          norm_num [BitonicSort.numBitonicLayers]]
+      exact (ms_budget_of_err_lt (r := 3) he (by norm_num)).trans_eq (by norm_num))
+  refine ⟨?_, ?_⟩
+  · dsimp only [witMaxSortCoinLaw] at hsub ⊢
+    refine hsub.trans_lt ?_
+    simp only [show (2 : ℕ) ≠ 0 by decide, ↓reduceIte, BitonicSort.arity,
+      show maxSortWitParams.secretBound = 6 from rfl, show maxSortWitParams.kskBound = 6 from rfl,
+      show (∑ j : Fin (BitonicSort.numBitonicLayers 2 * (1 + 3 * (1 + 0 + 1))),
+        maxSortWitParams.ksLen (0 + 1 + j.val)) = 525 by decide]
+    rw [← add_mul, ← add_mul, ← Nat.cast_add, ← Nat.cast_add]
+    exact witCoin_tail_lt_one _ (by norm_num)
+  · refine succProbability_ckksBitonicSortDecodeErrorGame_shift_eq_one
+      (k₁ := 1) (k₂ := 0) (ℓ := 0) (r := 2) maxSortWitParams true witMaxSortCoinLaw
+      (fun _ => witMaxSortCoinLaw) (fun _ => witMaxSortCoinLaw) xConst p0 ⟨3, by decide⟩ (2 ^ 40)
+      ⟨0, by decide⟩ (E_in := 24) (δ := 4 / 11) (ε_target := 1 / 4) ms_xConst_shift_abs_le
+      (by
+        rw [show ((2 ^ 2 : ℕ) : ℝ) / 2 + 24 = 26 by norm_num]
+        exact ms_nowrap_half_lt he) (fun _ => by norm_num)
+      (by
+        dsimp only
+        have hhi := bitonicSort_two_slot3 (fun p =>
+          if p = p0 then xConst p ⟨0, by decide⟩ +
+            ((2 ^ 40 : ℤ) : ℝ) / maxSortWitParams.Δ
+              (0 + BitonicSort.numBitonicLayers 2 * (1 + 3 * (1 + 0 + 1)))
+          else xConst p ⟨0, by decide⟩) (funext fun p => by
+            rw [show maxSortWitParams.Δ
+              (0 + BitonicSort.numBitonicLayers 2 * (1 + 3 * (1 + 0 + 1))) = 2 ^ 40 from rfl]
+            fin_cases p <;> simp only [xConst, p0, dyadicSlots, Fin.ext_iff] <;> norm_num)
+        rw [hhi, ms_bsort_xConst_eq, show maxSortWitParams.Δ 0 = 2 ^ 40 from rfl,
+          show ((2 ^ 2 : ℕ) : ℝ) / 2 + 24 = 26 by norm_num, BitonicSort.numBitonicLayers]
+        norm_num
+        linarith)
+      (fun _ => witMaxSortCoinLaw_coeff_supp_le) (fun _ => witMaxSortCoinLaw_embed_supp_le)
+      (fun _ => witMaxSortCoinLaw_coeff_supp_le)
+
+-- W2: Universal `r = 0` boundary for `TournamentMax` and `BitonicSort` with unbounded secret key
+-- `PMF.pure ![100, -100, 100, -100]` (`|100| > 6 = secretBound`), arbitrary `rlkErrLaw`, `δ = 0`.
+private example (asc : Bool)
+    (rlkT : Fin (0 * (1 + 3 * (0 + 0 + 1))) → PMF (Negacyclic ℤ (2 ^ 2)))
+    (rlkB : Fin (BitonicSort.numBitonicLayers 0 * (1 + 3 * (0 + 0 + 1))) →
+      PMF (Negacyclic ℤ (2 ^ 2))) :
+    let badSec := PMF.pure (Negacyclic.ofCoeffs ![100, -100, 100, -100])
+    let x := fun _ : Fin (BitonicSort.arity 0) => dyadicSlots (1 / 4) 0
+    (ckksTournamentMaxDecodeErrorGame maxSortWitParams (0 + 0) 0 0 badSec
+      (fun _ => PMF.pure 0) rlkT x (1 / 10)).succProbability = 0 ∧
+      (ckksBitonicSortDecodeErrorGame maxSortWitParams (0 + 0) 0 0 asc badSec
+        (fun _ => PMF.pure 0) rlkB x (1 / 10)).succProbability = 0 := by
+  intro badSec x
+  have hzero : (PMF.pure (0 : Negacyclic ℤ (2 ^ 2))).toOuterMeasure
+      {e | ¬ ∀ j : Fin (2 ^ 2 / 2), ‖embedInt (pow_ne_zero 2 two_ne_zero) e j‖ ≤ 0} ≤ 0 := by
+    simp [PMF.toOuterMeasure_pure_apply]
+  have htm := succProbability_ckksTournamentMaxDecodeErrorGame_le (k₁ := 0) (k₂ := 0) (ℓ := 0)
+    (r := 0) maxSortWitParams badSec (fun _ => PMF.pure 0) rlkT x
+    (E_in := 0) (δ := 0) (ε_target := 1 / 10)
+    (fun _ _ j => by fin_cases j <;> norm_num [x, dyadicSlots])
+    (fun _ => ms_nowrap_half (by norm_num [ckksTournamentMaxErr, maxSortWitParams]))
+    (fun _ hr => absurd rfl hr)
+    (fun _ => by
+      norm_num [ckksTournamentMaxErr, maxSortWitParams])
+    0 (fun _ => 0) (fun _ => 0)
+    (fun _ hr => absurd rfl hr) (fun _ _ => hzero) (fun _ hr => absurd rfl hr)
+  have hbs := succProbability_ckksBitonicSortDecodeErrorGame_le (k₁ := 0) (k₂ := 0) (ℓ := 0)
+    (r := 0) maxSortWitParams asc badSec (fun _ => PMF.pure 0) rlkB x
+    (E_in := 0) (δ := 0) (ε_target := 1 / 10)
+    (fun _ _ j => by fin_cases j <;> norm_num [x, dyadicSlots])
+    (fun _ => ms_nowrap_half (by norm_num [ckksBitonicSortErr, maxSortWitParams]))
+    (fun _ hr => absurd rfl hr)
+    (fun _ => by
+      norm_num [ckksBitonicSortErr, BitonicSort.numBitonicLayers, maxSortWitParams])
+    0 (fun _ => 0) (fun _ => 0)
+    (fun _ hr => absurd rfl hr) (fun _ _ => hzero) (fun _ hr => absurd rfl hr)
+  simp only [show (2 : ℕ) ≠ 0 by decide, ↓reduceIte,
+    add_zero, mul_zero, Finset.sum_const_zero, nonpos_iff_eq_zero] at htm hbs
+  exact ⟨htm, hbs⟩
+
+end MaxSortNoiseWitnesses
 
 end CslibFrontierTests.Crypto.CKKS

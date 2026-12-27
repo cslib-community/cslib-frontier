@@ -31,7 +31,8 @@ with interactive Turing machine UC [Canetti2020] is claimed.
   `corruptCipher c` grows it by `O(|c|)` without an alternate wrapper protocol.
 * **Non-adaptive `mapM` rewriting:** `sendBitOTLoop`, `chooseBitOTLoop`, and `pollBitOTLoop` factor
   through `(List.range N).mapM` and are certified once via `IsOraclePPTOn.mapMWith`.
-* **Main results:** `stringOTHybrid_isReplyBounded` (under `Cslib.PolynomiallyBounded len`) and
+* **Main results:** `length_stringOTHybrid_reply_le` (explicit per-activation reply-length bound),
+  `stringOTHybrid_isReplyBounded` (under `Cslib.PolynomiallyBounded len`), and
   `stringOTHybrid_isPPT` (under `ComputableInPolyTime len encUnary encUnary`), plugging directly
   into `DynHybridProtocol.IsPPT.absorbDynHybrid`.
 
@@ -86,10 +87,6 @@ private theorem step_bound_bind {α β : Type} {lim : ℕ} {m : ProbOracleComp B
     ∃ a ∈ OracleComp.support (lowerOT lim m),
       b ∈ OracleComp.support (lowerOT lim (f a)) := by
   rw [lowerOT, ProbOracleComp.lowerWith_bind] at h; exact OracleComp.mem_supportWith_bind_iff.mp h
-
-private theorem lowerWith_map {α β : Type} (lim : ℕ) (f : α → β)
-    (m : ProbOracleComp BitOTDynSpec α) : lowerOT lim (f <$> m) = f <$> lowerOT lim m :=
-  ProbOracleComp.simulate_map _ _ _
 
 private structure StringOTRaw : Type where
   msgs : Option (OTMessages (List Bool))
@@ -404,6 +401,22 @@ private theorem step_bound_net (len : ℕ → ℕ) (p : PPTParam 2) (q : StringO
     · rw [ite_eq_right h] at hx; exact netStepOK_of (step_bound_pure hx) hack (by omega)
   | abort => exact step_bound_net_abort len p s hack hx
 
+/-- Explicit per-activation reply-length bound for `stringOTHybrid len` under lowered execution:
+every exported party or outer network reply encodes to at most
+`4 * (len p.secParam * stringOTHashInput len p.secParam) + 3 * len p.secParam + 5` bits. -/
+theorem length_stringOTHybrid_reply_le (len : ℕ → ℕ) (p : PPTParam 2)
+    (q : (Fin 2 × OTInput (List Bool)) ⊕ StringOTNetQ) (s : StringOTState)
+    {x : protocolSpec 2 (OTInput (List Bool)) (OTOutput (List Bool))
+      StringOTNetQ StringOTNetR q × StringOTState}
+    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith
+      (WordInterface.net (WordPort.dynParty Decoder.nat fotBoolPartyPort)) p.replyBound
+      (((stringOTHybrid len p.secParam p.corrupted).handle q).run s))) :
+    ((WordInterface.protocol fotFixedLenPartyPort stringOTNetPort).reply q x.1).length ≤
+      4 * (len p.secParam * stringOTHashInput len p.secParam) + 3 * len p.secParam + 5 := by
+  rcases q with qp | qn
+  · exact (step_bound_party len p qp s hx).1.trans (by omega)
+  · exact (step_bound_net len p qn s hx).1
+
 /-- Global reply-length bound for `stringOTHybrid len` whenever `len` is polynomially bounded:
 every exported party reply has length `≤ len κ + 2` and every exported outer network reply has
 length `≤ 4 * (len κ * stringOTHashInput len κ) + 3 * len κ + 5`. -/
@@ -416,11 +429,10 @@ theorem stringOTHybrid_isReplyBounded {len : ℕ → ℕ} (hlen : Cslib.Polynomi
       (encPPTParam 2) (encPPTParam 2) by realize_ppt).polyBounded_length
   have hlenP : PolyBounded (fun p : PPTParam 2 => (encPPTParam 2 p).length)
       (fun p => len p.secParam) := PolyBounded.of_polynomiallyBounded_comp hlen hsec
-  refine ⟨fun p => netReplyBound len p.secParam, ?_, fun p q s x hx => ?_⟩
-  · dsimp only [netReplyBound, stringOTHashInput]; growth_poly
-  · rcases q with qp | qn
-    · exact (step_bound_party len p qp s hx).1.trans (by dsimp only [netReplyBound]; omega)
-    · exact (step_bound_net len p qn s hx).1
+  refine ⟨fun p => netReplyBound len p.secParam, ?_, fun p q s _ hx =>
+    length_stringOTHybrid_reply_le len p q s hx⟩
+  dsimp only [netReplyBound, stringOTHashInput]
+  growth_poly
 
 /-! ### Polynomial-time helpers for codec, masking, and network queries -/
 
@@ -713,7 +725,8 @@ private theorem isOraclePPTOn_lowerWith_unitRange {α : Type} {ea : α ↪ List 
     IsOraclePPTOn (Operation := Unit) ea encUnit fun a => lowerOT (lim a)
         ((fun _ => ()) <$> rangeQueryLoop (q a) (count a)) :=
   ((isOraclePPTOn_lowerWith_rangeQuery hcount hlim hq).map
-    (ComputableInPolyTime.const ())).of_eq fun a => (lowerWith_map (lim a) _ _).symm
+    (ComputableInPolyTime.const ())).of_eq fun a =>
+      (ProbOracleComp.lowerWith_map bitOTDynIface (lim a) _ _).symm
 
 @[local fun_prop] private theorem computable_mkDynCall {α : Type} {ea : α ↪ List Bool}
     {sid : α → ℕ} {pq : α → Fin 2 × OTInput Bool} (hsid : ComputableInPolyTime sid ea encUnary)

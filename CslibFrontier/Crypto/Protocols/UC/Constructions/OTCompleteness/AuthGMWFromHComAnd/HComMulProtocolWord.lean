@@ -12,7 +12,6 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.Aut
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulProtocolWord.NetPPT
-import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
@@ -34,6 +33,9 @@ per-handler oracle-PPT realizations of `HComMulProtocolWord.NetPPT`.
 * `Cslib.Crypto.Protocols.UC.hComMulWordProtocol_isPPT`: uniform strict-PPT certification of
   `hComMulWordProtocol cap` over `(hcomMulPartyPort, HComMulSimWord.hcomMulCompNetPort)` via
   `StepPolyBounded.parFinDep` and `StepPolyBounded.isPPT_comp`.
+* `Cslib.Crypto.Protocols.UC.hComMulHybridWord_exists_steady_cert`: the reply-bound-independent
+  certificate and request-cost budget of `hComMulHybridWord cap`, for composition with other
+  subroutine protocols.
 
 ## Scope and guarantees
 
@@ -1684,6 +1686,44 @@ private theorem computable_hComMulCompBudget {cap : ℕ → ℕ}
   unfold hComMulCompBudget
   realize_ppt
 
+private theorem isCostBounded_hComMulHybridWord (cap : ℕ → ℕ) (p : PPTParam 2)
+    (req : (WordInterface.protocol hcomMulPartyPort mulNetPort).Channel × List Bool)
+    (s : HComMulHybridWordState) :
+    OracleComp.IsCostBounded mulPartyIface.requestCost
+      (((hComMulHybridWord cap p.secParam p.corrupted).handle ((WordInterface.protocol
+        hcomMulPartyPort mulNetPort).decodeQuery req.1 req.2)).run s)
+      (hComMulCompBudget cap p req.2) := by
+  rcases req with ⟨⟨⟩ | ⟨⟩, w⟩
+  · have hlen : (hcomMulPartyPort.query ((WordPort.finDecoder 2).decode (undelimit w),
+        hcomMulIn.queryDecoder.decode (dropDelimited w))).length =
+        (hcomMulPartyPort.query (hcomMulPartyPort.queryDecoder.decode w)).length := rfl
+    refine (cb_partyHandle (cap p.secParam) p.corrupted _ _ s).mono ?_
+    dsimp only [hComMulCompBudget]
+    rw [hlen]
+    omega
+  · refine (isCostBounded_of_mulStepOK (mulStepOK_netHandle (cap p.secParam) p.secParam
+      p.corrupted _ s)).mono ?_
+    dsimp only [hComMulCompBudget, mulPerQueryCost, mulExtCap, mBits]
+    omega
+
+/-- A strict-PPT certificate for `hComMulHybridWord cap` whose state growth ignores
+`PPTParam.replyBound`, with a polynomial-time per-activation request-cost budget: the caller
+premises for composing it with subroutine protocols other than `hComMulWordIdealSubs cap`. -/
+theorem hComMulHybridWord_exists_steady_cert {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ (cert : PPTCertificate (hComMulHybridWord cap) (hetMultiPartyInterface hcomMulSubPartyPort)
+        (WordInterface.protocol hcomMulPartyPort mulNetPort))
+      (budget : PPTParam 2 → List Bool → ℕ),
+      (∀ p b w, cert.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ cert.growth p w) ∧
+      ComputableInPolyTime (fun x : PPTParam 2 × List Bool => budget x.1 x.2)
+        (encProd (encPPTParam 2) encBits) encUnary ∧
+      ∀ p (req : (WordInterface.protocol hcomMulPartyPort mulNetPort).Channel × List Bool) s,
+        OracleComp.IsCostBounded (hetMultiPartyInterface hcomMulSubPartyPort).requestCost
+          (((hComMulHybridWord cap p.secParam p.corrupted).handle ((WordInterface.protocol
+            hcomMulPartyPort mulNetPort).decodeQuery req.1 req.2)).run s) (budget p req.2) :=
+  ⟨hComMulHybridWordCert hcap, hComMulCompBudget cap, fun _ _ _ => le_rfl,
+    computable_hComMulCompBudget hcap, isCostBounded_hComMulHybridWord cap⟩
+
 private theorem stepPoly_mulSub_arm {In Out NetQ NetR : Type}
     {M : Protocol 2 In Out NetQ NetR} {p : WordPort (Fin 2 × In) (Option Out)}
     {bPort : WordPort NetQ NetR}
@@ -1744,14 +1784,7 @@ theorem hComMulWordProtocol_isPPT {cap : ℕ → ℕ}
   refine isCostBounded_pkgMultiHybridWrap_handle hcomMulPartyPort hcomMulSubPartyPort
     hcomMulSubRoutedNetPort (fun j r => ⟨j, r⟩) hcomMulCompNetPort
     (hComMulHybridWord cap p.secParam p.corrupted) (hComMulCompBudget cap p req.2) req s ?_ ?_ ?_
-  · intro _
-    have hlen : (hcomMulPartyPort.query ((WordPort.finDecoder 2).decode (undelimit req.2),
-        hcomMulIn.queryDecoder.decode (dropDelimited req.2))).length =
-        (hcomMulPartyPort.query (hcomMulPartyPort.queryDecoder.decode req.2)).length := rfl
-    refine (cb_partyHandle (cap p.secParam) p.corrupted _ _ s).mono ?_
-    dsimp only [hComMulCompBudget]
-    rw [hlen]
-    omega
+  · exact fun _ => isCostBounded_hComMulHybridWord cap p (.inl (), req.2) s
   · intro nq _ _
     refine (isCostBounded_of_mulStepOK (mulStepOK_netHandle (cap p.secParam) p.secParam
       p.corrupted nq s)).mono ?_

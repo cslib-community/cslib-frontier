@@ -18,6 +18,9 @@ import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.ExtremeDurations
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.InstantaneousReaction
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.MinimalDispatchability
 import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.QuickRemoval
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseChecker
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseClosure
+import CslibFrontier.Algorithms.TemporalNetworks.Uncertainty.UpperCaseReduction
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.Checker
 import CslibFrontier.Algorithms.WordRAM.TemporalNetworks.EntryRemoval
 
@@ -29,32 +32,47 @@ register_result "hunsberger-stnu-fundamental-theorem" where
   topic := "graph algorithms"
   sources := [
     { paper := Hunsberger2016,
-      theorem := "Theorem 9, equivalence of (1) and (2)",
+      theorem := "Theorem 9",
       locator := "Section 4, p. 137; Theorem 4, p. 118, and Theorem 8, p. 130; Table 1, p. 105; \
-        Definitions 4-12, pp. 95-98, and 24-28, pp. 104-109" }
+        Definitions 4-12, pp. 95-98, and 24-28, pp. 104-109; Lemma 12, p. 124, Corollary 3 and \
+        Definitions 39 and 40, pp. 126-127" }
   ]
   theorems := [
-    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_iff_not_hasSRNLoop
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_iff_not_hasSRNLoop,
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_tfae
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.exists_isSemiReducibleDistance,
+    Cslib.Algorithms.TemporalNetworks.STNU.isSemiReducibleDistance_of_isShortestDistanceMatrix
   ]
   review := .agentReviewed
   reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
     Claude (Fable 5.2), 2026-12-22, at commit a238ee2be2707f14614391eba074add164852449, recorded \
     on #20999 \
     (https://github.com/cslib-community/cslib-frontier/pull/20999#issuecomment-7970700932). It \
-    read Hunsberger's Definitions 1, 2, 4-12, 24-28, 34-37 and 41, Table 1 and Theorems 2-4 \
-    and 7-9 in the publisher's version, and Sections 2, 4 and 5 of Cairo and Rizzi. It did not \
-    build the code or check the Lean proofs."
+    read Hunsberger's Definitions 1, 2, 4-12, 24-28, 34-37 and 41, Table 1 and Theorems 2-4 and \
+    7-9 in the publisher's version, and Sections 2, 4 and 5 of Cairo and Rizzi. It did not build \
+    the code or check the Lean proofs. A check by a non-author agent of the authoring fleet, \
+    Claude (Opus 5.6), 2026-12-26, at commit 79cf02d63e0e2ecb219ce926020e9d5f4e59fea6, recorded \
+    on #22966 \
+    (https://github.com/cslib-community/cslib-frontier/pull/22966#issuecomment-8100570305), \
+    compared conditions (3) and (4) with Theorem 9, Lemma 12, Corollary 3 and Definitions 34-40. \
+    It did not build the code or check the proofs."
   scope := "Finitely many time-points, hence finitely many contingent links, with times in any \
     linearly ordered commutative group (the source uses the reals), lower bounds above zero, and \
     lower bounds at most the upper bounds (the source has them strictly below). Activations may \
-    be contingent. Requirements are a matrix, with one bound for each ordered pair. \
-    There may be no time-points. The rules do not ask that a lower-case edge be its link's own, \
-    or that label removal end at the activation; on paths of the network both always hold. \
-    The agent reacts strictly after what it observes; instantaneous reaction is not treated. \
-    Conditions (3) and (4) of Theorem 9, on shortest semi-reducible paths, are not stated. The \
-    direction from loops to uncontrollability follows the source rule by rule, reading an \
-    upper-case edge as a bound on the contingent time-point, which implies a wait of \
-    the source's form. The converse uses \
+    be contingent. Requirements are a matrix, with one bound for each ordered pair. There may be \
+    no time-points. The rules do not ask that a lower-case edge be its link's own, or that label \
+    removal end at the activation; on paths of the network both always hold. The agent reacts \
+    strictly after what it observes; instantaneous reaction is not treated. Conditions (3) and \
+    (4) of Theorem 9 are on shortest semi-reducible paths. The source defines the matrix in (4) \
+    only for networks without semi-reducible negative loops, so here (4) also says that the \
+    matrix exists. That alone makes its diagonal 0, since the empty path counts, so the condition \
+    that no diagonal entry is negative adds nothing here; the entry stnu-controllability-checker \
+    has the version in which it is a real test. The source takes the length of the shortest loop, \
+    or infinity, on p. 125, and loops of length 0 in footnote 22. The direction from loops to \
+    uncontrollability follows the source rule by rule, reading an upper-case edge as a bound on \
+    the contingent time-point, which implies a wait of the source's form. The converse uses \
     another strategy than Theorem 8: it waits for the earliest deadline instead of halving the \
     time left, so it needs no division, and it reduces paths by an edge at most as long as the \
     one that the proof of Theorem 8 takes from the set of shortest edges. A strategy that acts as \
@@ -526,14 +544,21 @@ register_result "stnu-minimum-dispatchable-networks" where
     and recomputed the examples. It did not check the proofs. The later changes, among \
     them that the size may be infinite, were checked by another such agent at commit \
     33da6c0484adfd2cee2e7a4ab85083baa3558252 \
-    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8010421937)."
+    (https://github.com/cslib-community/cslib-frontier/pull/21519#issuecomment-8010421937). \
+    At those commits the theorem on the fewest entries also assumed that every link has a least \
+    duration strictly below its greatest. The removal of this assumption was compared with \
+    Definitions 3 and 9 and Theorem 6 of the source by another such agent, 2026-12-26, at commit \
+    af8755ce4b1bdcb85cbed04cb27dcbef697fbb59 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23043#issuecomment-8106835967). \
+    It did not build the code."
   scope := "Finitely many contingent links, positive least durations, distinct contingent \
     time-points for distinct links, and times in any linearly ordered commutative group. \
     The source leaves the distinctness implicit. Another hypothesis is not in the \
     source: there are no durations for which two time-points that no chain of links \
     joins are at a fixed distance from each other. An example in the module shows that \
-    the conclusion can fail without it. Every link has a least duration strictly below \
-    its greatest, as in the source's Definition 3; whether this is needed is left open. \
+    the conclusion can fail without it. The least and greatest \
+    duration of a link may be equal; the source's Definition 3 has the least strictly below \
+    the greatest. \
     The source's algorithm and its Theorems 5 and 6 about it are not formalized. The \
     algorithm removes edges with the help of stand-in edges and then removes those; here \
     every removal has to keep the network equivalent and dispatchable. Theorem 6 states \
@@ -570,7 +595,13 @@ register_result "stnu-entry-removal" where
     (https://github.com/cslib-community/cslib-frontier/pull/21731#issuecomment-8020537055). \
     It read Definitions 1-11, Algorithms 1-3, Lemmas 1-3, Theorems 1-6 and Corollary 1 \
     of the source, compared the statements and definitions with them, and recomputed the \
-    examples. It did not build the code or check the Lean proofs."
+    examples. It did not build the code or check the Lean proofs. \
+    At that commit the theorem on the fewest entries also assumed that every link has a least \
+    duration strictly below its greatest. The removal of this assumption was compared with \
+    Definitions 3 and 9 and Theorem 6 of the source by another such agent, 2026-12-26, at commit \
+    af8755ce4b1bdcb85cbed04cb27dcbef697fbb59 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23043#issuecomment-8106835967). \
+    It did not build the code."
   scope := "Finitely many time-points and contingent links, positive least durations, distinct \
     contingent time-points for distinct links, and times in any linearly ordered commutative \
     group, nontrivial except in the corollary on the fewest entries. The list of entries has to \
@@ -582,8 +613,8 @@ register_result "stnu-entry-removal" where
     the test first fixes the duration of its link at one value. The result is irredundant: no \
     equivalent dispatchable network is left when some of its entries are removed. Requirements \
     from a time-point to itself are not counted. It has the fewest entries among all equivalent \
-    dispatchable networks if every link has a least duration strictly below its greatest and only \
-    links fix distances. An example in the module shows that if more than links fix distances, \
+    dispatchable networks if only links fix distances. The least and greatest duration of a link \
+    may be equal. An example in the module shows that if more than links fix distances, \
     the size can depend on the order in which entries are tested. The source's Theorem 6 states a \
     minimal number of edges without the condition that only links fix distances. Equivalent \
     networks have the same links here. The source's algorithm and its theorems are not \
@@ -634,3 +665,62 @@ register_result "stnu-entry-removal-cubic-time" where
     rounds (Algorithm 2). Here they are found without such edges, one time-point after the \
     other. They are computed once, and the test of an entry uses only the first steps of the \
     paths from its start. The source's algorithms and theorems are not formalized."
+
+register_result "cairo-hunsberger-rizzi-upper-case-reduction" where
+  title := "Three rules that generate only ordinary edges decide the dynamic controllability of \
+    simple temporal networks with uncertainty (after Cairo, Hunsberger and Rizzi 2018)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoHunsbergerRizzi2018,
+      theorem := "Theorem 1 and Propositions 1 to 3",
+      locator := "Table 3, Section 2.3" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.isDynamicallyControllable_iff_isLowerConsistent
+  ]
+  corollaries := [
+    Cslib.Algorithms.TemporalNetworks.STNU.IsReduced.isDynamicallyControllable,
+    Cslib.Algorithms.TemporalNetworks.STNU.IsLowerConsistent.exists_isReduced,
+    Cslib.Algorithms.TemporalNetworks.STNU.IsDynamic.le_of_reductionEdge
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-26, at commit 91dcb6e9c40097081259f785e7504dd19f326121, \
+    recorded on #23011 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23011#issuecomment-8104091520). \
+    It compared the rules, the definitions and the theorems with Table 3, Propositions 1 to 3 and \
+    Theorem 1 of the source, and the order of rounds with Algorithm 1. It read the long proofs \
+    for structure only."
+  scope := "Finitely many time-points, instantaneous reaction, positive least durations, \
+    distinct contingent time-points for distinct links, and times in any linearly ordered \
+    commutative group (the source has the reals). Activation time-points are executable, which \
+    the source assumes without loss of generality; an example in UpperCaseReduction shows that \
+    completeness fails without it. The soundness of the rules does not need it. The equivalence \
+    combines completeness (Theorem 1) with soundness (Propositions 1 to 3). The proof of \
+    completeness constructs a strategy, where the source transforms a semi-reducible negative \
+    loop. The entry cairo-hunsberger-rizzi-checker has the source's algorithm."
+
+register_result "cairo-hunsberger-rizzi-checker" where
+  title := "An algorithm that decides the dynamic controllability of simple temporal networks with \
+    uncertainty by reducing away upper-case edges (after Cairo, Hunsberger and Rizzi 2018)"
+  topic := "graph algorithms"
+  sources := [
+    { paper := CairoHunsbergerRizzi2018, theorem := "Algorithm 1", locator := "Section 3" }
+  ]
+  theorems := [
+    Cslib.Algorithms.TemporalNetworks.STNU.reductionCheck_iff
+  ]
+  review := .agentReviewed
+  reviewNote := "Source check by a non-author agent of the authoring fleet, not a human review: \
+    Claude (Opus 5.6), 2026-12-26, at commit 74467b4ecd4628d9fb842ed08ad0653ad7705037, \
+    recorded on #23046 \
+    (https://github.com/cslib-community/cslib-frontier/pull/23046#issuecomment-8106919567). \
+    It compared the program and the statement with Sections 2 and 3 and Algorithms 1 to 3 of \
+    the source, and ran the source's pseudocode on small networks. A later check found the \
+    program and the statement unchanged at commit c5d982c788122f7e367adcf55f5a9cc05a84f578."
+  scope := "Correctness of the answers, for the hypotheses of the entry \
+    cairo-hunsberger-rizzi-upper-case-reduction, with numbered time-points and links. The \
+    program corrects the printed pseudocode, whose search for a link starts from the lower-case \
+    edge of that link too, and whose repair of the potential does not stop when there is a \
+    negative loop; the module docstring lists the differences. The nearest time-point is \
+    found by looking at all of them. The source's running time is not covered."

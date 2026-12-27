@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
+import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
 
 /-!
@@ -42,16 +43,6 @@ open MvPolynomial
 namespace Cslib.BitString
 
 variable {σ K : Type*} [Field K]
-
-private theorem mul_mem_restrictDegree_two {p q : MvPolynomial σ K}
-    (hp : p ∈ restrictDegree σ K 1) (hq : q ∈ restrictDegree σ K 1) :
-    p * q ∈ restrictDegree σ K 2 := by
-  classical
-  rw [mem_restrictDegree] at hp hq ⊢
-  intro s hs i
-  exact degreeOf_le_iff.mp ((degreeOf_mul_le i p q).trans <| Nat.add_le_add
-    (degreeOf_le_iff.mpr fun a ha => hp a ha i)
-    (degreeOf_le_iff.mpr fun b hb => hq b hb i)) s hs
 
 /-- **Aaronson–Wigderson, Lemma 4.3** [AaronsonWigderson2009]: for a finite set `Y` of points over a
 field, all but at most `|Y|` points `z` of the cube have a polynomial `u z` of degree at most two in
@@ -92,8 +83,9 @@ theorem exists_card_le_indicator_mem_restrictDegree_two [Fintype σ] (Y : Finset
     refine ⟨C (g z)⁻¹ * (multilinearExtension g * indicatorPoly z), ?_, fun y hy => ?_,
       fun _ x => ?_⟩
     · rw [C_mul']
-      exact Submodule.smul_mem _ _ <| mul_mem_restrictDegree_two
-        (multilinearExtension_mem_restrictDegree g) (indicatorPoly_mem_restrictDegree z)
+      exact Submodule.smul_mem _ _ <|
+        Cslib.ForMathlib.MvPolynomial.mul_mem_restrictDegree
+          (multilinearExtension_mem_restrictDegree g) (indicatorPoly_mem_restrictDegree z)
     · rw [map_mul, map_mul, ← hΦ g ⟨y, hy⟩, hg]
       simp
     · rw [map_mul, map_mul, eval_C, eval_multilinearExtension, eval_indicatorPoly]

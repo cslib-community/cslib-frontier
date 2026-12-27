@@ -39,18 +39,25 @@ model; no equivalence with interactive Turing machine UC [Canetti2020] is claime
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.ofDecoder`: certificate for a decoder-backed protocol
   machine.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded`: polynomial-in-request reply and state-growth bound.
+* `Cslib.Crypto.Protocols.UC.pairParam`, `Cslib.Crypto.Protocols.UC.remapPartyWord`: parameter
+  restriction and encoded party-query remapping helpers for `embedPair`.
 * `Cslib.Crypto.Protocols.UC.PPTCertificate.embedPair`: certificate for `Protocol.embedPair`.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.PPTCertificate.ofDecoder_branch`: lifts an oracle-PPT handler branch
+  over decoded state and port query to raw `encHandlerCall` wire words.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.exists_ideal`: a reply-bounded strict-PPT ideal
   functionality has a step-bounded certificate.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.embedPair`,
+  `Cslib.Crypto.Protocols.UC.StepPolyBounded.routeCorrupt_of_party`,
   `Cslib.Crypto.Protocols.UC.StepPolyBounded.routeCorrupt`,
   `Cslib.Crypto.Protocols.UC.StepPolyBounded.parFinDep`: closure under pair embedding, static
   corruption routing and finite parallel families.
 * `Cslib.Crypto.Protocols.UC.StepPolyBounded.isPPT_comp`: steady composition with a caller of
   polynomially bounded request cost.
+* `Cslib.Crypto.Protocols.UC.StepPolyBounded.execMachine_isPPT`: strict PPT of `execMachine` for a
+  step-bounded protocol and a `SteadyAdversaryAdmissible` adversary.
 * `Cslib.Crypto.Protocols.UC.HybridProtocol.IsPPT.compose_of_queryBounded`: strict-PPT composition
   of a query-bounded hybrid protocol over a constant-reply imported party port with an arbitrary
   `Protocol.IsPPT` subprotocol.
@@ -90,7 +97,10 @@ variable {n : ℕ} {ιI S In Out NetQ NetR : Type} {I : ιI → Type} {iI : Word
     StateT S (ProbOracleComp I) (protocolSpec n In Out NetQ NetR q))
   (step : ℕ → Fin n × In → S → Option Out × S)
 
-private theorem ofDecoder_branch {Q R ch : Type} [Finite ch] (port : WordPort Q R)
+/-- Lift a single oracle-PPT handler branch over decoded state and port query to raw
+`encHandlerCall` wire words using `dS` and `port.queryDecoder`, encoding the reply and next state
+back to bits. -/
+theorem PPTCertificate.ofDecoder_branch {Q R ch : Type} [Finite ch] (port : WordPort Q R)
     {f : (PPTParam n × S) × Q → FunctionOracleComp iI.Channel (R × S)}
     (hf : IsOraclePPTOn (encProd (encProd (encPPTParam n) encS) port.query)
       (encProd port.reply encS) f) :
@@ -132,13 +142,13 @@ private theorem ofDecoder_handle
       (fun _ _ => WordCodec.ofDecoder dS) x.1 (c, x.2.1.2) x.2.2)
     (by unfold encHandlerCall; realize_ppt) ?_
   rintro (⟨⟩ | ⟨⟩)
-  · refine (ofDecoder_branch dS party hstep.isOraclePPTOn).congr
+  · refine (PPTCertificate.ofDecoder_branch dS party hstep.isOraclePPTOn).congr
       fun ⟨p, ⟨_, w⟩, sw⟩ _ _ _ => congrArg (fun m => ProbOracleComp.runWith _ m _) ?_
     change _ = _ <$> ProbOracleComp.lowerWith iI p.replyBound
       ((handle p.secParam p.corrupted (.inl (party.queryDecoder.decode w))).run (dS.decode sw))
     rw [hparty]
     split_ifs <;> simp only [ProbOracleComp.lowerWith_pure, map_pure] <;> rfl
-  · exact (ofDecoder_branch dS net hnet).congr fun _ _ _ _ => rfl
+  · exact (PPTCertificate.ofDecoder_branch dS net hnet).congr fun _ _ _ _ => rfl
 
 /-- Certificate for a protocol machine with a decoder-backed state `S`, a deterministic party step
 that is silent on corrupted parties, and a network step certified by `hnet`. Every activation grows
@@ -250,6 +260,31 @@ theorem StepPolyBounded.exists_ideal {n cR : ℕ} {In Out BackQ BackR : Type}
     exact (ha _).trans (Nat.mul_le_mul (Nat.le_add_right a cR)
       (Nat.pow_le_pow_right (Nat.succ_pos _) (Nat.le_succ d)))
 
+/-- Static corruption routing preserves `StepPolyBounded` for any party port with a
+polynomial-time decoded party index, raising the coefficient by `(party.reply none).length + 1`
+and the degree by one to absorb the silent reply and the `WordPort.sum` tag bit. -/
+theorem StepPolyBounded.routeCorrupt_of_party {n c d : ℕ} {ιI In Out NetQ NetR : Type}
+    {I : ιI → Type} {iI : WordInterface I}
+    {M : ℕ → Finset (Fin n) → Machine I (protocolSpec n In Out NetQ NetR)}
+    {party : WordPort (Fin n × In) (Option Out)} {netPort : WordPort NetQ NetR}
+    {cert : PPTCertificate M iI (WordInterface.protocol party netPort)}
+    (h : StepPolyBounded cert c d)
+    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1) encBits
+      (encFinite (Fin n))) :
+    StepPolyBounded (cert.routeCorrupt hparty) (c + (party.reply none).length + 1) (d + 1) :=
+  fun p _ s _ hy =>
+    have h' := h.mono ((Nat.le_add_right c _).trans (Nat.le_succ _)) (Nat.le_succ d) p
+    routeCorrupt_step_bounds (M p.secParam p.corrupted) p.corrupted iI p.replyBound
+      party netPort
+      (fun s => ((cert.codec p.secParam p.corrupted).enc s).length)
+      (fun L => (c + (party.reply none).length + 1) * (L + 1) ^ (d + 1))
+      (fun _ => Nat.mul_lt_mul_of_pos_left
+        (Nat.pow_lt_pow_left (Nat.lt_succ_self _) d.succ_ne_zero) (Nat.succ_pos _))
+      (by simpa only [Nat.zero_add, one_pow, mul_one] using
+        (Nat.le_add_left (party.reply none).length c).trans (Nat.le_succ _)) hy
+      (fun i x _ r s' hr => h' (.inl (i, x)) s (r, s') hr)
+      (fun bq _ r s' hr => h' (.inr bq) s (r, s') hr)
+
 /-- Static corruption routing preserves `StepPolyBounded`, raising the coefficient and degree by
 one to absorb the `WordPort.sum` tag bit. -/
 theorem StepPolyBounded.routeCorrupt {n c d : ℕ} [NeZero n] {ιI In Out NetQ NetR : Type}
@@ -259,17 +294,7 @@ theorem StepPolyBounded.routeCorrupt {n c d : ℕ} [NeZero n] {ιI In Out NetQ N
     {cert : PPTCertificate M iI (WordInterface.protocol (WordPort.party inPort) netPort)}
     (h : StepPolyBounded cert c d) :
     StepPolyBounded (cert.routeCorrupt (WordPort.computable_partyIndex inPort)) (c + 1) (d + 1) :=
-  fun p _ s _ hy =>
-    have h' := h.mono (Nat.le_succ c) (Nat.le_succ d) p
-    routeCorrupt_step_bounds (M p.secParam p.corrupted) p.corrupted iI p.replyBound
-      (WordPort.party inPort) netPort
-      (fun s => ((cert.codec p.secParam p.corrupted).enc s).length)
-      (fun L => (c + 1) * (L + 1) ^ (d + 1))
-      (fun _ => Nat.mul_lt_mul_of_pos_left
-        (Nat.pow_lt_pow_left (Nat.lt_succ_self _) d.succ_ne_zero) c.succ_pos)
-      (Nat.zero_le _) hy
-      (fun i x _ r s' hr => h' (.inl (i, x)) s (r, s') hr)
-      (fun bq _ r s' hr => h' (.inr bq) s (r, s') hr)
+  h.routeCorrupt_of_party (WordPort.computable_partyIndex inPort)
 
 /-- Lift uniform `StepPolyBounded` bounds across `parFinDepCert` at twice the coefficient. -/
 theorem StepPolyBounded.parFinDep {n m c d : ℕ} {ι : Fin m → Type}
@@ -286,18 +311,9 @@ theorem StepPolyBounded.parFinDep {n m c d : ℕ} {ι : Fin m → Type}
   obtain ⟨hr, hs⟩ := h j p qj (s j) yj hyj
   rw [parFinDepCert_codec]
   let cs := fun k => (certs k).codec p.secParam p.corrupted
-  have hent : ((cs j).enc (s j)).length ≤ ((finPiCodec cs).enc s).length := by
-    change ((cs j).enc (s j)).length ≤ (encFinFn m encBits fun k => (cs k).enc (s k)).length
-    rw [length_encFinFn]
-    simp only [encBits_apply]
-    have hsj : 2 * ((cs j).enc (s j)).length + 1 ≤
-        ∑ k : Fin m, (2 * ((cs k).enc (s k)).length + 1) :=
-      Finset.single_le_sum (f := fun k => 2 * ((cs k).enc (s k)).length + 1)
-        (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
-    omega
   have h2 : c * (((iE j).request qj).length + 1) ^ d ≤
       2 * c * (((iE j).request qj).length + 1) ^ d := Nat.mul_le_mul_right _ (by omega)
-  exact ⟨hr.trans (Nat.add_le_add hent h2),
+  exact ⟨hr.trans (Nat.add_le_add (length_apply_le_finPiCodec cs s j) h2),
     (length_finPiCodec_update_le cs s j yj.2 hs).trans (by rw [Nat.mul_assoc]; exact le_rfl)⟩
 
 /-- Steady composition of a caller of polynomial request cost with a `StepPolyBounded` callee. -/
@@ -327,25 +343,56 @@ theorem StepPolyBounded.isPPT_comp {n c d : ℕ} {ιI ιJ ιE : Type} {I : ιI �
   obtain ⟨hr, hs⟩ := h p q s y hy
   exact ⟨hr.trans (Nat.add_le_add_left hrate _), hs.trans (Nat.add_le_add_left hrate _)⟩
 
+/-- Executing a `StepPolyBounded` protocol against a `SteadyAdversaryAdmissible` adversary is
+uniform strict PPT. -/
+theorem StepPolyBounded.execMachine_isPPT {n c d : ℕ} [NeZero n] {In Out NetQ NetR Q R : Type}
+    {inPort : WordPort In Out} {net : WordPort NetQ NetR} {control : WordPort Q R}
+    {φ : Protocol n In Out NetQ NetR}
+    {cert : PPTCertificate φ WordInterface.empty
+      (WordInterface.protocol (WordPort.party inPort) net)}
+    (h : StepPolyBounded cert c d) {S : ExecAdversary n In Out NetQ NetR Q R}
+    (hS : SteadyAdversaryAdmissible ((WordPort.party inPort).sum net) control S) :
+    Machine.IsPPTFamily (fun κ C => execMachine φ S κ C) WordInterface.empty
+      (WordInterface.exec (WordPort.party inPort) control) := by
+  let party := WordPort.party (n := n) inPort
+  obtain ⟨certS, hsteady⟩ := hS.steady
+  obtain ⟨b, hb, hsends⟩ := hS.sends
+  have := party.queryDecoder.computableInPolyTime.encoding_comp
+  refine h.routeCorrupt.isPPT_comp (certS.liftAdversary party) (fun p b w => hsteady p b w)
+    (fun p w => b p w + ((party.query (party.queryDecoder.decode w)).length + 1))
+    (by realize_ppt) ?_
+  rintro p ⟨⟨⟩ | ⟨⟩, w⟩ s
+  · exact ((OracleComp.IsCostBounded.query
+      (cost := (WordInterface.protocol party (party.sum net)).requestCost)
+      (Sum.inr (.inl (party.queryDecoder.decode w)))).bind fun _ => .pure _ 0).mono
+        (Nat.le_add_left _ _)
+  · exact (isCostBounded_liftRightProgram (WordInterface.net party)
+      (WordInterface.net (party.sum net)) (hsends p w s)).mono (Nat.le_add_right _ _)
+
 /-! ### Embedding two-party protocols on a pair of parties -/
 
-private def pairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) (p : PPTParam n) : PPTParam 2 :=
+/-- Restrict an `n`-party `PPTParam` to the embedded pair `{p0, p1}` via `pairCorrupt`. -/
+@[expose] def pairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) (p : PPTParam n) : PPTParam 2 :=
   ⟨p.secParam, p.replyBound, pairCorrupt p0 p1 hne p.corrupted⟩
 
-private theorem computable_pairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
+/-- `pairParam p0 p1 hne` is computable in polynomial time. -/
+theorem computable_pairParam {n : ℕ} (p0 p1 : Fin n) (hne : p0 ≠ p1) :
     ComputableInPolyTime (pairParam p0 p1 hne) (encPPTParam n) (encPPTParam 2) := by
   have hc : ComputableInPolyTime (pairCorrupt p0 p1 hne)
       (encFinite (Finset (Fin n))) (encFinite (Finset (Fin 2))) := .of_finite _
   realize_ppt [pairParam]
 
-private def remapPartyWord {n : ℕ} [NeZero n] {In Out : Type} (inPort : WordPort In Out)
+/-- Decode an `n`-party query word over `WordPort.party inPort` and re-encode it for the embedded
+two-party role returned by `pairIndex p0 p1 hne` (or `[]` outside `{p0, p1}`). -/
+@[expose] def remapPartyWord {n : ℕ} [NeZero n] {In Out : Type} (inPort : WordPort In Out)
     (p0 p1 : Fin n) (hne : p0 ≠ p1) (w : List Bool) : List Bool :=
   let q := (WordPort.party (n := n) inPort).queryDecoder.decode w
   match pairIndex p0 p1 hne q.1 with
   | some role => (WordPort.party (n := 2) inPort).query (role, q.2)
   | none => []
 
-private theorem computable_remapPartyWord {n : ℕ} [NeZero n] {In Out : Type}
+/-- `remapPartyWord` is computable in polynomial time on encoded query words. -/
+theorem computable_remapPartyWord {n : ℕ} [NeZero n] {In Out : Type}
     (inPort : WordPort In Out) (p0 p1 : Fin n) (hne : p0 ≠ p1) :
     ComputableInPolyTime (remapPartyWord inPort p0 p1 hne) encBits encBits := by
   have hdec := (WordPort.party (n := n) inPort).queryDecoder.computableInPolyTime
@@ -360,7 +407,9 @@ private theorem computable_remapPartyWord {n : ℕ} [NeZero n] {In Out : Type}
     exact ((ComputableInPolyTime.const (encIn := encBits) (encOut := encFinEnum (Fin 2)) role).prod
       ((ComputableInPolyTime.snd _ _).comp hdec)).encoding_comp
 
-private theorem length_partyQuery_two_le {n : ℕ} [NeZero n] {In Out : Type}
+/-- Encoding any two-party role `role : Fin 2` with payload `x` adds at most `2` bits over encoding
+an `n`-party index `i : Fin n` with the same payload `x`. -/
+theorem length_partyQuery_two_le {n : ℕ} [NeZero n] {In Out : Type}
     (inPort : WordPort In Out) (role : Fin 2) (i : Fin n) (x : In) :
     ((WordPort.party (n := 2) inPort).query (role, x)).length ≤
       ((WordPort.party (n := n) inPort).query (i, x)).length + 2 := by
@@ -380,7 +429,8 @@ private theorem polyBounded_comp_prod {α β : Type} {eA : α ↪ List Bool} {eB
   hg.comp (g := fun x : α × List Bool => (p x.1, f x.2))
     ((hp.comp (.fst eA encBits)).prod (hf.comp (.snd eA encBits))).polyBounded_length
 
-private theorem decode_remap_party {n : ℕ} [NeZero n] {In Out : Type}
+/-- Decoding `remapPartyWord inPort p0 p1 hne w` when the decoded party maps to `some role`. -/
+theorem decode_remap_party {n : ℕ} [NeZero n] {In Out : Type}
     (inPort : WordPort In Out) {p0 p1 : Fin n} {hne : p0 ≠ p1} {w : List Bool} {role : Fin 2}
     (hr : pairIndex p0 p1 hne ((WordPort.party (n := n) inPort).queryDecoder.decode w).1 =
       some role) :

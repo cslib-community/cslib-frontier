@@ -24,7 +24,8 @@ and it has at most `rV + 2` initial registers. `DiagonalWindowRoom` adds lengths
 `2 ^ low` literals of a lane for its slices and query words, and `diagonal_window_bounds` proves
 it for the record of every lane. Under the bit bounds, `diagonal_window_cost_le` bounds the charge
 of one record by `(wc + 1) * (2968 * (wc + 1) + 562 * G + 149 * Q)`, for `G` advice rows and `Q`
-query words.
+query words. Under the room, `length_eFreeWindowParamsBin_le_of_room` bounds the length
+of the encoded record.
 
 ## Main definitions
 
@@ -41,6 +42,8 @@ query words.
   of every lane has the room `DiagonalWindowRoom`.
 * `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.diagonal_window_cost_le`: the charge of one
   window record is linear in the advice rows and query words it reads.
+* `Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob.length_eFreeWindowParamsBin_le_of_room`:
+  the length of an encoded window record with room.
 -/
 
 public section
@@ -183,6 +186,23 @@ theorem diagonal_window_bounds (origStartRow : List ℕ)
 
 end Lane
 
+/-- Under the bit bounds `DiagonalWindowSizes rV wc x`, the shared prefix of `x` has at most
+`2 * x.w + 2 * x.wc + 12 * (wc + 1) + 9 + x.origStartRow.length * (4 * (wc + 1) + 2)` bits, and
+every number of the four advice lists has at most `wc + 1` bits. -/
+private theorem DiagonalWindowSizes.prefix_slices_le {rV wc : ℕ} {x : FreeWindowParams}
+    (h : DiagonalWindowSizes rV wc x) :
+    (freeWindowConstPrefix x.w x.n x.t x.pc x.origStartRow x.adviceLen x.R x.sz x.wc).length ≤
+        2 * x.w + 2 * x.wc + 12 * (wc + 1) + 9 + x.origStartRow.length * (4 * (wc + 1) + 2) ∧
+      ∀ z ∈ x.addrsL ++ x.valsL ++ x.addrsG ++ x.valsG, z.bits.length ≤ wc + 1 := by
+  have b {z : ℕ} (hz : z.size ≤ wc + 1) : z.bits.length ≤ wc + 1 := Nat.size_eq_bits_len z ▸ hz
+  refine ⟨freeWindowConstPrefix_length_le x.w x.n x.t x.pc x.origStartRow x.adviceLen x.R x.sz
+    x.wc (wc + 1) (b h.n_size) (b h.t_size) (b h.pc_size) (b h.adviceLen_size) (b h.R_size)
+    (b h.sz_size) fun z hz => b (h.origStartRow_size z hz), ?_⟩
+  simp only [List.mem_append]
+  rintro z (((hz | hz) | hz) | hz)
+  exacts [b (h.addrsL_size z hz), b (h.valsL_size z hz), b (h.addrsG_size z hz),
+    b (h.valsG_size z hz)]
+
 /-- **The charge of one window record.** If `x` has the bit bounds `DiagonalWindowSizes rV wc x`,
 `rV ≤ wc`, there are at most `wc + 1` sorter rows `d`, the prefix length `pref` is at most that of
 `x`, and each slice of `x` has at most as many values as addresses, then the gather charges at
@@ -200,15 +220,8 @@ theorem diagonal_window_cost_le {rV wc d pref : ℕ} {x : FreeWindowParams}
       2 * (x.addrsL.length + x.addrsG.length) := by
     simp only [List.length_append]
     omega
-  have hbits : ∀ z ∈ x.addrsL ++ x.valsL ++ x.addrsG ++ x.valsG, z.bits.length ≤ wc + 1 := by
-    simp only [List.mem_append]
-    rintro z (((hz | hz) | hz) | hz)
-    exacts [b (h.addrsL_size z hz), b (h.valsL_size z hz), b (h.addrsG_size z hz),
-      b (h.valsG_size z hz)]
+  obtain ⟨hp, hbits⟩ := h.prefix_slices_le
   have hq (z) (hz : z ∈ x.querySlice) := b (h.querySlice_size z hz)
-  have hp := freeWindowConstPrefix_length_le x.w x.n x.t x.pc x.origStartRow x.adviceLen x.R x.sz
-    x.wc (wc + 1) (b h.n_size) (b h.t_size) (b h.pc_size) (b h.adviceLen_size) (b h.R_size)
-    (b h.sz_size) fun z hz => b (h.origStartRow_size z hz)
   have hb := eFreeWindowParamsBin_length_le x le_rfl (b h.first_size) (b h.count_size)
     (b h.baseL_size) (b h.baseG_size) hlen hbits le_rfl hq
   have hticks := writeFreeWindow_ticks_le d pref x (b h.first_size) (b h.count_size)
@@ -225,5 +238,29 @@ theorem diagonal_window_cost_le {rV wc d pref : ℕ} {x : FreeWindowParams}
     Nat.mul_le_mul_right _ (by omega)
   simp only [diagonalWindowCost, WriteLocalJobLane.seedTicks]
   nlinarith only [hb, hticks, hf, hp', hd, hLG, hQ]
+
+/-- **The length of a window record with room.** If the window record `x` has the room
+`DiagonalWindowRoom rV wc low x`, it encodes in at most
+`24 * wc + 37 + (4 * wc + 6) * (rV + 2 * (2 ^ low / 4) + 4 * 2 ^ low + 26) +
+(2 * wc + 3) * 2 ^ low` bits: every number of `x` has at most `wc + 1` bits, the initial
+registers and the four advice lists hold at most `rV + 2 * (2 ^ low / 4) + 4 * 2 ^ low + 26`
+numbers, and there are at most `2 ^ low` query words. -/
+theorem length_eFreeWindowParamsBin_le_of_room {rV wc low : ℕ} {x : FreeWindowParams}
+    (h : DiagonalWindowRoom rV wc low x) :
+    (eFreeWindowParamsBin x).length ≤ 24 * wc + 37 +
+      (4 * wc + 6) * (rV + 2 * (2 ^ low / 4) + 4 * 2 ^ low + 26) + (2 * wc + 3) * 2 ^ low := by
+  have b {z : ℕ} (hz : z.size ≤ wc + 1) : z.bits.length ≤ wc + 1 := Nat.size_eq_bits_len z ▸ hz
+  obtain ⟨hp, hbits⟩ := h.prefix_slices_le
+  have hb := eFreeWindowParamsBin_length_le x le_rfl (b h.first_size) (b h.count_size)
+    (b h.baseL_size) (b h.baseG_size) le_rfl hbits h.querySlice_length
+    fun z hz => b (h.querySlice_size z hz)
+  have hm : (x.addrsL ++ x.valsL ++ x.addrsG ++ x.valsG).length ≤
+      2 * (2 ^ low / 4 + 8) + 2 * (2 * 2 ^ low + 4) := by
+    simp only [List.length_append]
+    have := h.addrsL_length; have := h.valsL_length; have := h.addrsG_length
+    have := h.valsG_length
+    omega
+  nlinarith only [hb, hp, Nat.mul_le_mul_right (4 * (wc + 1) + 2) h.origStartRow_length,
+    Nat.mul_le_mul_left (4 * (wc + 1) + 2) hm, h.w_le, h.wc_le]
 
 end Cslib.Circuits.Arithmetic.ParseTable.NativeLocalJob

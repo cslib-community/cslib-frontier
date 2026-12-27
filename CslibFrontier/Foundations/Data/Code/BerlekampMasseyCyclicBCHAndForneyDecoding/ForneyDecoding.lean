@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.PolynomialRecurrence
 public import CslibFrontier.Foundations.Algebra.Polynomial.Euclid
 public import CslibFrontier.Foundations.Data.Code.BerlekampMasseyCyclicBCHAndForneyDecoding.CyclicCodes
 
+import CslibFrontier.Foundations.Algebra.Polynomial.MonomialSums
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Ring
@@ -118,9 +119,7 @@ distinct error locators `loc : Fin n → F` starting at exponent `b`. -/
 theorem bchSyndromePrefix_coeff {n : ℕ} (loc : Fin n → F) (b r : ℕ) (w : Fin n → F)
     {j : ℕ} (hj : j < r) :
     (bchSyndromePrefix loc b r w).coeff j = ∑ i, w i * loc i ^ (b + j) := by
-  rw [bchSyndromePrefix, Polynomial.finsetSum_coeff]
-  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range,
-    ite_eq_left hj]
+  rw [bchSyndromePrefix, Cslib.ForMathlib.Polynomial.coeff_sum_range_monomial, ite_eq_left hj]
 
 /-- Syndrome polynomial `S(X) = ∑_{j < 2t} (∑_i r_i * loc_i ^ (b + j)) * X ^ j`. -/
 @[expose] noncomputable def bchSyndromePoly {n : ℕ} (loc : Fin n → F) (b t : ℕ)
@@ -444,19 +443,12 @@ theorem keyEquation_iff_mul {r : ℕ} {S Λ Ω lam omg : F[X]}
     rw [show Λ * q * S - Ω * q = (Λ * S - Ω) * q by ring]
     exact dvd_mul_of_dvd_left hkey q
 
-private theorem sum_range_monomial_eq_zero_or_natDegree_lt (N : ℕ) (f : ℕ → F) :
-    (∑ j ∈ Finset.range N, Polynomial.monomial j (f j)) = 0 ∨
-      (∑ j ∈ Finset.range N, Polynomial.monomial j (f j)).natDegree < N := by
-  refine degree_lt_coe_iff.mp ((Polynomial.degree_lt_iff_coeff_zero _ _).mpr fun k hk => ?_)
-  rw [Polynomial.finsetSum_coeff]
-  simp [Finsupp.single_apply, Nat.not_lt_of_ge hk]
-
 open Polynomial in
 /-- A prefix of `r` checks fits in `r` coefficients, including the empty prefix. -/
 theorem bchSyndromePrefix_degree_lt {n : ℕ} (loc : Fin n → F) (b r : ℕ) (w : Fin n → F) :
     (bchSyndromePrefix loc b r w).degree < ↑r := by
-  exact degree_lt_coe_iff.mpr
-    (sum_range_monomial_eq_zero_or_natDegree_lt r (fun j => ∑ i, w i * loc i ^ (b + j)))
+  exact Cslib.ForMathlib.Polynomial.degree_sum_monomial_lt (Finset.range r)
+    id _ (fun _ hj => Finset.mem_range.mp hj)
 
 private theorem bch_key_eq_mul [DecidableEq F] {n : ℕ}
     (loc : Fin n → F) (hloc_ne : ∀ i : Fin n, loc i ≠ 0) (hloc_inj : Function.Injective loc)
@@ -618,8 +610,7 @@ open Polynomial Finset in
 open Polynomial Finset in
 theorem LFSRConfig.coeff_connectionPoly (R : LFSRConfig F) (j : ℕ) :
     R.connectionPoly.coeff j = R.conn j := by
-  rw [connectionPoly, finsetSum_coeff]
-  simp only [coeff_monomial_apply, sum_ite_eq, mem_range]
+  rw [connectionPoly, Cslib.ForMathlib.Polynomial.coeff_sum_range_monomial]
   exact ite_eq_left_iff.mpr fun hj => (R.conn_eq_zero_of_gt j (by omega)).symm
 
 open Polynomial in
@@ -660,8 +651,8 @@ private theorem bmLFSR_syndrome_solves_key_eq [DecidableEq F]
   obtain ⟨_, hBM_gen, _⟩ := berlekampMasseyLFSR_generates_and_minimal syn (2 * t)
   rw [Polynomial.X_pow_dvd_iff]
   intro m hm
-  rw [Polynomial.coeff_sub, poly_coeff_mul_eq_sum_range, Polynomial.finsetSum_coeff]
-  simp only [Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
+  rw [Polynomial.coeff_sub, poly_coeff_mul_eq_sum_range,
+    Cslib.ForMathlib.Polynomial.coeff_sum_range_monomial]
   rw [Finset.sum_congr rfl fun j hj => by
     have hj_le := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
     rw [R.coeff_connectionPoly j, hS_coeff (m - j), ite_eq_left (by omega)]]
@@ -690,8 +681,8 @@ theorem berlekampMassey_eq_locator_evaluator [DecidableEq F] {n : ℕ}
   set R := berlekampMasseyLFSR syn (2 * t)
   have hΛdeg := bchErrorLocator_natDegree hloc_ne e
   have hS_coeff (j : ℕ) : S.coeff j = if j < 2 * t then syn j else 0 := by
-    simp only [S, bchSyndromePoly, bchSyndromePrefix, Polynomial.finsetSum_coeff,
-      Polynomial.coeff_monomial_apply, Finset.sum_ite_eq, Finset.mem_range]
+    simp only [S, bchSyndromePoly, bchSyndromePrefix,
+      Cslib.ForMathlib.Polynomial.coeff_sum_range_monomial]
     split_ifs with hj
     · exact (hsyn j hj).symm
     · rfl
@@ -713,8 +704,9 @@ theorem berlekampMassey_eq_locator_evaluator [DecidableEq F] {n : ℕ}
       rw [R.coeff_connectionPoly j, R.conn_eq_zero_of_gt j hj]
   obtain ⟨q, hl, hg⟩ := bch_key_eq_mul loc hloc_ne hloc_inj b t hc he
     (hlamR_deg.trans (hR_le.trans he))
-    ((sum_range_monomial_eq_zero_or_natDegree_lt R.len _).imp_right fun h =>
-      lt_of_lt_of_le h (hR_le.trans he))
+    ((degree_lt_coe_iff.mp
+      (Cslib.ForMathlib.Polynomial.degree_sum_monomial_lt (Finset.range R.len)
+        id _ (fun _ hj => Finset.mem_range.mp hj))).imp_right fun h => h.trans_le (hR_le.trans he))
     (bmLFSR_syndrome_solves_key_eq syn t S hS_coeff)
   have hwt_le_R : cyclicWordWeight e ≤ R.len :=
     (hΛdeg ▸ Polynomial.natDegree_le_of_dvd

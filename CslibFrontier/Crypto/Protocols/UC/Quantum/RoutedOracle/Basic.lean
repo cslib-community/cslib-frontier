@@ -52,7 +52,10 @@ and `CompressedRO`, the compressed database of [Zhandry2019] on wires.
 * `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.ROWires`,
   `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.roLayout`: the register of the compressed oracle.
 * `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.readStep`: a typed classical read.
-* `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.CompressedRO`: the compressed oracle.
+* `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.layoutQueryActWires`,
+  `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.layoutCompressedRO`,
+  `Cslib.Crypto.Protocols.UC.Quantum.RoutedOracle.CompressedRO`: the compressed oracle on an
+  arbitrary database layout and on `roLayout`.
 
 ## References
 
@@ -202,13 +205,36 @@ noncomputable abbrev TableRO : QMachine Empty (fun _ : Empty => Empty) OracleSpe
         fun _ => pure ((), T)
     | .read x => fun T => pure (T x, T)
 
+/-- The wires of a query gate in an activation of `layoutCompressedRO`: the lent address and
+output wires, then the database in the order of `L.dbEnum`, the order of `queryWiresEquiv`. -/
+@[expose]
+noncomputable def layoutQueryActWires {O : Type} [Wires O] (L : DBLayout O X w) :
+    Fin (a + w + Fintype.card X * (w + 1)) ↪ O ⊕ Fin (a + w) :=
+  appendEmb Function.Embedding.inr (L.dbEnum.trans Function.Embedding.inl)
+    fun _ _ => Sum.inr_ne_inl
+
 /-- The wires of the query gate in an activation: the lent address and output wires, then the
 database in the order of `dbEnum`, the order of `queryWiresEquiv`. -/
-@[expose]
-noncomputable def queryActWires :
+noncomputable abbrev queryActWires :
     Fin (a + w + Fintype.card X * (w + 1)) ↪ ROWires X w ⊕ Fin (a + w) :=
-  appendEmb Function.Embedding.inr (roLayout.dbEnum.trans Function.Embedding.inl)
-    fun _ _ => Sum.inr_ne_inl
+  layoutQueryActWires roLayout
+
+/-- The compressed oracle hosted on an arbitrary database layout `L` with private wires `O`
+(carrying the compressed database, read scratch, and optional extra private wires): no classical
+state, private wires starting in `|0⟩`, a query routed around `S` applying
+`typedQueryGate enc (routedAddr addr S)` to the lent wires and the database, and a read of `x`
+running `readStep` on register `x`. -/
+noncomputable abbrev layoutCompressedRO {O : Type} [Wires O] (L : DBLayout O X w) :
+    QMachine O (fun _ : Empty => Empty) OracleSpec.empty
+      (Port.Lend (X := X) a w) (Port.Reply V) where
+  State := Unit
+  init := pure ()
+  handle
+    | .query S => fun _ => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl
+        ⟨a + w + Fintype.card X * (w + 1), layoutQueryActWires L,
+          .unitary (typedQueryGate enc (routedAddr addr S))⟩)) fun _ => pure ((), ())
+    | .read x => fun _ =>
+        readStep enc (L.map Function.Embedding.inl) x fun v => pure (v, ())
 
 /-- **The compressed oracle**: no classical state; the typed compressed database on the register
 `ROWires X w`, `|X| (w + 1)` database wires and `w` scratch wires, starting in `|0⟩`, the empty
@@ -216,15 +242,8 @@ database. A query routed around `S` applies the typed compressed query
 `typedQueryGate enc (routedAddr addr S)` to the lent wires and the database, and a read of `x` is
 the typed read step on register `x`. -/
 noncomputable abbrev CompressedRO : QMachine (ROWires X w) (fun _ : Empty => Empty)
-    OracleSpec.empty (Port.Lend (X := X) a w) (Port.Reply V) where
-  State := Unit
-  init := pure ()
-  handle
-    | .query S => fun _ => PFunctor.FreeM.liftBind (Sum.inr (Sum.inl
-        ⟨a + w + Fintype.card X * (w + 1), queryActWires,
-          .unitary (typedQueryGate enc (routedAddr addr S))⟩)) fun _ => pure ((), ())
-    | .read x => fun _ =>
-        readStep enc (roLayout.map Function.Embedding.inl) x fun v => pure (v, ())
+    OracleSpec.empty (Port.Lend (X := X) a w) (Port.Reply V) :=
+  layoutCompressedRO V addr enc roLayout
 
 end Machines
 

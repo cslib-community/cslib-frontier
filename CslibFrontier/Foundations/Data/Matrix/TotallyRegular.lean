@@ -38,20 +38,24 @@ of characteristic zero (`Matrix.isTotallyRegular_cauchyNat`) and over `ZMod q` f
 
 * `Matrix.IsTotallyRegular`: every square submatrix is nonsingular.
 * `Matrix.cauchy`: the Cauchy matrix with nodes `x` and `y`.
+* `Cslib.ForMathlib.Matrix.scaledCauchy`: a Cauchy block with row and column scaling.
 * `Matrix.cauchyNat`: the Cauchy matrix with nodes `0, ..., N - 1` and `N, ..., 2 N - 1`.
 
 ## Main results
 
 * `Matrix.isTotallyRegular_iff_fintype`: square submatrices indexed by any finite type.
 * `Matrix.IsTotallyRegular.submatrix`, `Matrix.IsTotallyRegular.transpose`,
-  `Matrix.IsTotallyRegular.reindex`: closure properties.
+  `Matrix.IsTotallyRegular.reindex`, `Cslib.ForMathlib.Matrix.IsTotallyRegular.row_column_scale`:
+  closure properties.
 * `Matrix.IsTotallyRegular.eq_zero_of_mulVec_eq_zero`: square submatrices act injectively.
 * `Matrix.det_cauchy_ne_zero`: square Cauchy matrices are nonsingular.
 * `Matrix.isTotallyRegular_cauchy`: Cauchy matrices are totally regular.
+* `Cslib.ForMathlib.Matrix.isTotallyRegular_scaled_cauchy`: scaled blocks are totally regular.
 
 ## References
 
 * [L. G. Valiant, *Graph-theoretic arguments in low-level complexity*][Valiant1977]
+* [R. M. Roth, *Introduction to Coding Theory*, Problem 5.9][Roth2006]
 -/
 
 @[expose] public section
@@ -139,6 +143,21 @@ theorem IsTotallyRegular.eq_zero_of_mulVec_eq_zero [Fintype n] [NoZeroDivisors R
     (Subtype.val_injective.comp r.injective) Subtype.val_injective) hzero
   exact funext fun j => if hj : j ∈ cols then by simpa using congrFun hvc ⟨j, hj⟩ else hv j hj
 
+/-- Multiplying rows and columns by nonzero factors preserves total regularity. -/
+theorem _root_.Cslib.ForMathlib.Matrix.IsTotallyRegular.row_column_scale [NoZeroDivisors R]
+    (hA : A.IsTotallyRegular)
+    {a : m → R} {b : n → R} (ha : ∀ i, a i ≠ 0) (hb : ∀ j, b j ≠ 0) :
+    (Matrix.of fun i j => a i * (b j * A i j)).IsTotallyRegular := by
+  intro k f g hf hg
+  have hDet := hA k f g hf hg
+  let _ : Nontrivial R := nontrivial_of_ne _ _ hDet
+  let B : Matrix (Fin k) (Fin k) R := of fun i j => b (g j) * (A.submatrix f g) i j
+  change (Matrix.of fun i j => a (f i) * B i j).det ≠ 0
+  rw [det_mul_column, show B.det = (∏ j, b (g j)) * (A.submatrix f g).det from
+    det_mul_row (fun j => b (g j)) (A.submatrix f g)]
+  exact mul_ne_zero (Finset.prod_ne_zero_iff.mpr fun i _ => ha (f i))
+    (mul_ne_zero (Finset.prod_ne_zero_iff.mpr fun j _ => hb (g j)) hDet)
+
 end CommRing
 
 /-! ### Cauchy matrices -/
@@ -192,6 +211,43 @@ matrix. -/
 theorem isTotallyRegular_cauchy {x : m → F} {y : n → F} (hx : Function.Injective x)
     (hy : Function.Injective y) (hxy : ∀ i j, x i ≠ y j) : (cauchy x y).IsTotallyRegular :=
   fun _ r c hr hc => det_cauchy_ne_zero (hx.comp hr) (hy.comp hc) fun i j => hxy (r i) (c j)
+
+/-- The scaled Cauchy block with row scales `s` in the denominator and column scales `t`
+in the numerator, as in [Roth2006], Problem 5.9. Here the difference is column node minus
+row node, the transpose convention for `Matrix.cauchy`. -/
+@[no_expose]
+def _root_.Cslib.ForMathlib.Matrix.scaledCauchy (x : m → F) (y : n → F)
+    (s : m → F) (t : n → F) : Matrix m n F :=
+  of fun i j => t j / (s i * (y j - x i))
+
+@[simp]
+theorem _root_.Cslib.ForMathlib.Matrix.scaledCauchy_apply (x : m → F) (y : n → F)
+    (s : m → F) (t : n → F) (i : m) (j : n) :
+    Cslib.ForMathlib.Matrix.scaledCauchy x y s t i j = t j / (s i * (y j - x i)) := by
+  simp only [Cslib.ForMathlib.Matrix.scaledCauchy, of_apply]
+
+/-- Every square submatrix of a scaled Cauchy matrix is nonsingular
+[Roth2006], Problem 5.9(2). -/
+theorem _root_.Cslib.ForMathlib.Matrix.isTotallyRegular_scaled_cauchy
+    {x : m → F} {y : n → F} (hx : Function.Injective x)
+    (hy : Function.Injective y) (hxy : ∀ i j, x i ≠ y j)
+    {s : m → F} {t : n → F} (hs : ∀ i, s i ≠ 0) (ht : ∀ j, t j ≠ 0) :
+    (Cslib.ForMathlib.Matrix.scaledCauchy x y s t).IsTotallyRegular := by
+  have hC := (isTotallyRegular_cauchy (x := y) (y := x) hy hx
+    (fun j i => (hxy i j).symm)).transpose
+  convert Cslib.ForMathlib.Matrix.IsTotallyRegular.row_column_scale hC
+    (a := fun i => (s i)⁻¹) (fun i => inv_ne_zero (hs i)) ht using 1
+  ext i j
+  simp only [Cslib.ForMathlib.Matrix.scaledCauchy_apply, of_apply, transpose_apply,
+    cauchy_apply, div_eq_mul_inv]
+  rw [_root_.mul_inv_rev]
+  ac_rfl
+
+-- The asymmetric nodes fix the sign of the column-minus-row convention.
+private example :
+    Cslib.ForMathlib.Matrix.scaledCauchy (fun _ : Fin 1 => (0 : ℚ))
+      (fun _ : Fin 1 => 1) (fun _ => 2) (fun _ => 6) 0 0 = 3 := by
+  norm_num [Cslib.ForMathlib.Matrix.scaledCauchy_apply]
 
 variable (F) in
 /-- The explicit `N × N` Cauchy matrix `A i j = 1 / (i - (N + j))`, with nodes `0, ..., N - 1`
