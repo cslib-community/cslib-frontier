@@ -14,9 +14,12 @@ import CslibFrontier.Crypto.Computational.BGWBroadcastEnc
 import CslibFrontier.Crypto.Computational.Benaloh
 import CslibFrontier.Crypto.Computational.CocksIBE.Concrete
 import CslibFrontier.Crypto.Computational.OkamotoUchiyama.Concrete
+import CslibFrontier.Crypto.Game.Eval
+import CslibFrontier.Crypto.Game.Mixture
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
 import CslibFrontier.Crypto.Protocols.CatalanoFioreVC.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
@@ -581,7 +584,8 @@ theorem blum21_failure_boundaries_decide :
 `+1`-nonresidue `5`, and quadratic residue `16` modulo `21 = 3 * 7`, together with `none`
 rejection on non-unit `0`, prime factor `3`, `-1`-Jacobi residue `2`, out-of-range `21`, non-Blum
 factors `(5, 13)`, composite unrooted Blum-congruent factors `(15, 7)` and `(7, 15)` at `a = 2`,
-non-coprime factors `(3, 27)`, and malformed `msk` words. -/
+non-coprime factors `(3, 15)` at `a = 1` (non-square `45`, isolating `Nat.gcd 3 15 ≠ 1`) and
+`(3, 27)`, and malformed `msk` words. -/
 theorem extractKeyNat_21_witnesses :
     extractKeyNat 3 7 4 = some (true, 16) ∧ 16 ^ 2 % 21 = 4 ∧
     extractKeyNat 3 7 5 = some (false, 4) ∧ 4 ^ 2 % 21 = (21 - 5) % 21 ∧
@@ -593,6 +597,7 @@ theorem extractKeyNat_21_witnesses :
     extractKeyNat 5 13 4 = none ∧
     extractKeyNat 15 7 2 = none ∧
     extractKeyNat 7 15 2 = none ∧
+    extractKeyNat 3 15 1 = none ∧
     extractKeyNat 3 27 2 = none ∧
     extractKey [] 4 = none ∧
     extractKey [true] 4 = none := by
@@ -1053,11 +1058,16 @@ example :
     fun n m ct hct => (extractKeyNat_sound hext105).2.2.2 n m hct⟩
 
 /-- Positive concrete `keyGen` and `cksDecryptErrorGame` decryption-error bounds: at `n = 5` on
-Blum modulus `d437` (`19 * 23 = 437`, non-empty `keyGen` support), single-bit and word decryption
-failures are bounded by `9 / 32 < 1` and `bits.length * (9 / 32)`, and any scaling Blum generator
-`gen` satisfies `succWithin_cksDecryptErrorGame`. -/
+Blum modulus `d437` (`19 * 23 = 437`), `(publicKey 437 346, secretKey 437 true 116)` is a valid
+key pair in `keyGen` support (`116 ^ 2 % 437 = 346`), single-bit and word decryption failures are
+bounded by `9 / 32 < 1` and `bits.length * (9 / 32)`, and `cksDecryptErrorGame` on
+`fun _ => pure d437` has success probability at most `9 / 32 < 1` at `n = 5` for every
+`chooseMsg`. -/
 example :
-    (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support.Nonempty ∧
+    (publicKey 437 346, secretKey 437 true 116) ∈
+      (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support ∧
+    isValidPublicKey (publicKey 437 346) = true ∧
+    isValidSecretKey (secretKey 437 true 116) = true ∧
     (∀ keys ∈ (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support, ∀ m : Bool,
       (ProbComp.eval (encrypt 5 keys.1 m)).toOuterMeasure {ct | decrypt keys.2 ct ≠ some m} ≤
         ((9 / 32 : ℝ≥0) : ℝ≥0∞)) ∧
@@ -1065,12 +1075,24 @@ example :
       (ProbComp.eval (encryptWord 5 keys.1 bits)).toOuterMeasure
         {ct | decryptWord keys.2 ct ≠ some bits} ≤
         (bits.length : ℝ≥0∞) * ((9 / 32 : ℝ≥0) : ℝ≥0∞)) ∧
-    (∀ {gen : ℕ → ProbComp ModulusDesc},
-      (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, IsBlumModulus d.p d.q) →
-      (∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size) →
-      Game.SuccWithin (cksDecryptErrorGame gen) (fun _ (_ : Unit) _ => True)
-        (fun n _ => (9 : ℝ≥0) / 2 ^ n)) ∧
+    (∀ chooseMsg : ℕ → List Bool → ProbComp Bool,
+      (cksDecryptErrorGame (fun _ => pure d437) chooseMsg 5).succProbability ≤ (9 : ℝ≥0) / 32) ∧
     (9 : ℝ≥0) / 32 < 1 := by
+  have hmod (w m v : ℕ) (hv : v < 2 ^ w) (hm : v < m) :
+      v ∈ (ProbComp.eval (ProbComp.sampleModNat w m)).support := by
+    rw [ProbComp.eval_sampleModNat, PMF.mem_support_map_iff]
+    exact ⟨⟨v, hv⟩, Cslib.Probability.PMF.mem_support_uniformOfFintype _, Nat.mod_eq_of_lt hm⟩
+  have hsupp : (publicKey 437 346, secretKey 437 true 116) ∈
+      (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support := by
+    simp only [keyGen, sampleNontrivialUnit, d437, ProbComp.eval_bind, ProbComp.eval_pure,
+      ProbComp.eval_uniform, PMF.pure_bind, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff]
+    refine ⟨true, Cslib.Probability.PMF.mem_support_uniformOfFintype _, 116,
+      ⟨1, hmod _ _ 1 (Nat.one_lt_two_pow (by omega)) (by decide),
+       0, hmod _ _ 0 (by positivity) (by decide), ?_⟩,
+      by decide +kernel⟩
+    have hif : ((1 + 1 == 1 || 1 + 1 == 19 - 1) && (0 + 1 == 1 || 0 + 1 == 23 - 1)) = false := rfl
+    simp only [hif, Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff]
+    decide +kernel
   have hblum : ∀ d ∈ (ProbComp.eval ((fun _ => pure d437) 5)).support, IsBlumModulus d.p d.q := by
     intro d hd
     simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
@@ -1081,11 +1103,23 @@ example :
     simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at hd
     rw [hd]; dsimp [d437]; decide
   have h32 : (9 / 2 ^ 5 : ℝ≥0) = 9 / 32 := by norm_num
-  refine ⟨PMF.support_nonempty _, fun keys hkeys m => ?_, fun keys hkeys bits => ?_,
-    fun hb hs => succWithin_cksDecryptErrorGame hb hs _, by norm_num⟩
-  · simpa only [h32] using toOuterMeasure_decrypt_encrypt_keyGen_ne_le hblum hsize hkeys m
+  have herr (keys : List Bool × List Bool)
+      (hkeys : keys ∈ (ProbComp.eval (keyGen (fun _ => pure d437) 5)).support) (m : Bool) :
+      (ProbComp.eval (encrypt 5 keys.1 m)).toOuterMeasure {ct | decrypt keys.2 ct ≠ some m} ≤
+        ((9 / 32 : ℝ≥0) : ℝ≥0∞) := by
+    simpa only [h32] using toOuterMeasure_decrypt_encrypt_keyGen_ne_le hblum hsize hkeys m
+  refine ⟨hsupp, by decide +kernel, by decide +kernel, herr, fun keys hkeys bits => ?_,
+    fun chooseMsg => ?_, by norm_num⟩
   · simpa only [h32] using
       toOuterMeasure_decryptWord_encryptWord_keyGen_ne_le hblum hsize hkeys bits
+  · simp only [cksDecryptErrorGame, ProbComp.eval_bind, ProbComp.eval_pure]
+    refine Game.succProbability_bind_le_of_support _ _ fun keys hkeys =>
+      Game.succProbability_bind_le_of_support _ _ fun m _ => ?_
+    rw [show ((ProbComp.eval (encrypt 5 keys.1 m)).bind fun ct =>
+        PMF.pure (decide (decrypt keys.2 ct ≠ some m))) =
+      (ProbComp.eval (encrypt 5 keys.1 m)).map (fun ct => decide (decrypt keys.2 ct ≠ some m))
+      from rfl, Game.succProbability_map_le_iff_toOuterMeasure_le]
+    simpa only [decide_eq_true_eq] using herr keys hkeys m
 
 end Concrete
 

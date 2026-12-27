@@ -195,12 +195,22 @@ private instance (d : ModulusDesc) : NeZero (d.p * d.q) :=
 private instance (d : ModulusDesc) : Fact (1 < d.p * d.q) :=
   ⟨d.one_lt_mul⟩
 
-private theorem val_neg_unit (d : ModulusDesc) (u : (ZMod (d.p * d.q))ˣ) :
-    (-u.val).val = (d.p * d.q - u.val.val % (d.p * d.q)) % (d.p * d.q) := by
-  have : NeZero (u.val : ZMod (d.p * d.q)) := ⟨u.ne_zero⟩
-  have hpos : 0 < u.val.val := Nat.pos_of_ne_zero fun h => u.ne_zero ((ZMod.val_eq_zero _).mp h)
-  rw [ZMod.val_neg_of_ne_zero, Nat.mod_eq_of_lt u.val.val_lt,
-    Nat.mod_eq_of_lt (Nat.sub_lt (Nat.pos_of_ne_zero (NeZero.ne _)) hpos)]
+private theorem val_neg_zmod {N : ℕ} [NeZero N] (x : ZMod N) :
+    (-x).val = (N - x.val % N) % N := by
+  by_cases hx : x = 0
+  · simp only [hx, neg_zero, ZMod.val_zero, Nat.zero_mod, Nat.sub_zero, Nat.mod_self]
+  · have : NeZero x := ⟨hx⟩
+    have hpos : 0 < x.val := Nat.pos_of_ne_zero fun h => hx ((ZMod.val_eq_zero x).mp h)
+    rw [ZMod.val_neg_of_ne_zero, Nat.mod_eq_of_lt x.val_lt,
+      Nat.mod_eq_of_lt (Nat.sub_lt (Nat.pos_of_ne_zero (NeZero.ne N)) hpos)]
+
+private theorem encBool_beq_true (b : Bool) : (encBool b == [true]) = b := by
+  cases b <;> rfl
+
+private theorem val_add_two_mul_mod {N : ℕ} [NeZero N] (x : ZMod N) (r : ℕ) :
+    (x.val + 2 * r) % N = (x + 2 * (r : ZMod N)).val := by
+  rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ (Nat.pos_of_ne_zero (NeZero.ne N)))]
+  simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat, ZMod.natCast_zmod_val]
 
 attribute [local fun_prop] computableInPolyTime_powMod computableInPolyTime_isQuadResidueNat
   computableInPolyTime_modulusDesc_p computableInPolyTime_modulusDesc_q
@@ -473,7 +483,7 @@ private theorem signedSq_nat_eq (d : ModulusDesc) (usePos : Bool) (u : (ZMod (d.
   rw [hsq]
   cases usePos
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [Units.val_neg, val_neg_unit d (u ^ 2), Nat.mod_eq_of_lt (u ^ 2).val.val_lt]
+    rw [Units.val_neg, val_neg_zmod, Nat.mod_eq_of_lt (u ^ 2).val.val_lt]
   · rfl
 
 private theorem exists_nontrivial_unit_of_mem_support_sampleNontrivialUnit (d : ModulusDesc)
@@ -741,9 +751,10 @@ private theorem computableInPolyTime_isValidPublicKey :
 attribute [local fun_prop] computableInPolyTime_isValidPublicKey
 
 /-- Probabilistic Cocks 1-bit encryption under `pk = publicKey N a`: validate canonical public-key
-framing and unit-residue range via `isValidPublicKey pk`, sample two independent optional masks
-`t₁, t₂ ← sampleJacobiSign m n N`, and return `encProd encNat encNat (encryptPairNat N a t₁ t₂)`
-when both trials succeed, failing closed to `[]` on invalid keys or trial exhaustion. -/
+framing, odd non-square modulus, unit-residue range, and `+1` Jacobi symbol via
+`isValidPublicKey pk`, sample two independent optional masks `t₁, t₂ ← sampleJacobiSign m n N`, and
+return `encProd encNat encNat (encryptPairNat N a t₁ t₂)` when both trials succeed, failing closed
+to `[]` on invalid keys or trial exhaustion. -/
 @[expose] noncomputable def encrypt (n : ℕ) (pk : List Bool) (m : Bool) : ProbComp (List Bool) :=
   if isValidPublicKey pk then do
     let N := ofBits (undelimit pk)
@@ -774,9 +785,9 @@ private theorem isValidSecretKey_secretKey_unit (d : ModulusDesc) (usePos : Bool
   have hpos : 0 < r.val.val := Nat.pos_of_ne_zero fun h => r.ne_zero ((ZMod.val_eq_zero _).mp h)
   have hp_odd := Nat.odd_iff.mp (d.prime_p.odd_of_ne_two (by have := d.two_lt_p; omega))
   have hq_odd := Nat.odd_iff.mp (d.prime_q.odd_of_ne_two (by have := d.two_lt_q; omega))
-  have hbool : (encBool usePos == [true]) = usePos := by cases usePos <;> rfl
   simp only [isValidSecretKey, secretKey, encSecretKey, undelimit_encProd, dropDelimited_encProd,
-    ofBits_encNat, hbool, beq_self_eq_true, Bool.and_eq_true, decide_eq_true_eq, true_and]
+    ofBits_encNat, encBool_beq_true, beq_self_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+    true_and]
   exact ⟨⟨⟨⟨d.one_lt_mul, by rw [Nat.mul_mod, hp_odd, hq_odd]⟩, hpos⟩, r.val.val_lt⟩,
     ZMod.val_coe_unit_coprime r⟩
 
@@ -978,12 +989,14 @@ private theorem exists_jacobi_neg_of_sq_mul {p M t₀ : ℕ} (hp : p.Prime) (hp2
     jacobiSym.sq_one ((Int.gcd_natCast_natCast t p).trans hcopP), one_mul,
     jacobiSym.mod_left, ← Int.natCast_emod, htM, hjac]
 
-/-- Every odd non-square modulus `1 < N` (`N % 2 = 1`, `N.sqrt * N.sqrt ≠ N`) admits a coprime
+/-- Every odd non-square modulus `N` (`N % 2 = 1`, `N.sqrt * N.sqrt ≠ N`) admits a coprime
 residue `t < N` with `jacobiSym (t : ℤ) N = -1`. -/
 theorem exists_coprime_jacobiSym_neg_one_of_not_sq {N : ℕ}
-    (hN1 : 1 < N) (hodd : N % 2 = 1) (hnsq : N.sqrt * N.sqrt ≠ N) :
+    (hodd : N % 2 = 1) (hnsq : N.sqrt * N.sqrt ≠ N) :
     ∃ t < N, t.Coprime N ∧ jacobiSym (t : ℤ) N = -1 := by
   induction N using Nat.strongRecOn with | ind N ih =>
+  have hN1 : 1 < N := lt_of_le_of_ne (by omega) fun h =>
+    absurd (h ▸ (by decide : (1 : ℕ).sqrt * (1 : ℕ).sqrt = 1)) hnsq
   let p := N.minFac
   have hp : p.Prime := Nat.minFac_prime (Nat.ne_of_gt hN1)
   have hN : p * (N / p) = N := Nat.mul_div_cancel' (Nat.minFac_dvd N)
@@ -993,18 +1006,16 @@ theorem exists_coprime_jacobiSym_neg_one_of_not_sq {N : ℕ}
   · obtain ⟨M, hM⟩ := hpK
     rw [hM] at hN
     have hM0 : 0 < M := Nat.pos_of_ne_zero fun h0 =>
-      (Nat.zero_lt_of_lt hN1).ne (by rw [← hN, h0, mul_zero, mul_zero])
-    have hMne1 : M ≠ 1 := fun h1 => hnsq (by rw [← hN, h1, mul_one, Nat.sqrt_eq])
+      absurd (by simp only [← hN, h0, mul_zero] : N = 0) (by omega)
     have hModd : M % 2 = 1 :=
       Nat.odd_iff.mp (Nat.odd_mul.mp (Nat.odd_mul.mp (hN ▸ Nat.odd_iff.mpr hodd)).2).2
     have hMnsq : M.sqrt * M.sqrt ≠ M := fun h => hnsq (by
       rw [show N = (p * M.sqrt) * (p * M.sqrt) by linear_combination hN.symm - p * p * h,
         Nat.sqrt_eq])
     have h9 : 9 * M ≤ N := hN ▸ (mul_assoc p p M).symm ▸ Nat.mul_le_mul_right M (by nlinarith)
-    obtain ⟨t₀, ht₀, hcop₀, hjac₀⟩ := ih M (by omega) (by omega) hModd hMnsq
+    obtain ⟨t₀, ht₀, hcop₀, hjac₀⟩ := ih M (by omega) hModd hMnsq
     simpa only [hN] using exists_jacobi_neg_of_sq_mul hp hp2 hM0 ht₀ hcop₀ hjac₀
-  · have hK0 : 0 < N / p := Nat.pos_of_ne_zero fun h0 =>
-      (Nat.zero_lt_of_lt hN1).ne (by rw [← hN, h0, mul_zero])
+  · have hK0 : 0 < N / p := by nlinarith
     simpa only [hN] using
       exists_jacobi_neg_of_coprime_prime hp hp2 hK0 (hp.coprime_iff_not_dvd.mpr hpK)
 
@@ -1046,7 +1057,7 @@ theorem exists_ne_nil_mem_support_encrypt_of_isValidPublicKey {pk : List Bool}
         decide_eq_true_eq]
       exact ⟨⟨hN1, Nat.gcd_one_left N⟩, jacobiSym.one_left N⟩
     · obtain ⟨t, ht_lt, ht_cop, ht_jac⟩ :=
-        exists_coprime_jacobiSym_neg_one_of_not_sq hN1 hodd hnsq
+        exists_coprime_jacobiSym_neg_one_of_not_sq hodd hnsq
       refine ⟨t, ?_⟩
       simp only [isJacobiSign, expectedSign, ↓reduceIte, Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨⟨ht_lt, ht_cop⟩, ht_jac⟩
@@ -1082,50 +1093,32 @@ theorem encryptBitNat_eq_encryptBit_val (d : ModulusDesc) (a : ZMod (d.p * d.q))
     encryptBitNat (d.p * d.q) a.val t.val.val = (encryptBit a t).val :=
   encryptBitNat_eq_encryptBit_val_zmod a t
 
-private theorem encryptBitNat_branch_eq {N a : ℕ} [NeZero N] (usePos : Bool)
-    (ha0 : 0 < a) (haN : a < N) (u₁ u₂ : ℕ) (tUnit : (ZMod N)ˣ)
-    (ht : tUnit.val.val = if usePos then u₁ else u₂) :
-    (if (encBool usePos == [true]) then encryptBitNat N a u₁
-      else encryptBitNat N ((N - a % N) % N) u₂) =
-    (encryptBit (if usePos then (a : ZMod N) else -(a : ZMod N)) tUnit).val := by
-  have hbool : (encBool usePos == [true]) = usePos := by cases usePos <;> rfl
-  have ha : (a : ZMod N).val = a := ZMod.val_natCast_of_lt haN
-  have : NeZero (a : ZMod N) := ⟨fun h => ha0.ne' (ha.symm.trans ((ZMod.val_eq_zero _).mpr h))⟩
-  have hna : (-(a : ZMod N)).val = (N - a % N) % N := by
-    rw [ZMod.val_neg_of_ne_zero, ha, Nat.mod_eq_of_lt haN,
-      Nat.mod_eq_of_lt (Nat.sub_lt (Nat.pos_of_ne_zero (NeZero.ne N)) ha0)]
-  rw [hbool]
-  cases usePos
-  · simpa only [Bool.false_eq_true, ↓reduceIte, hna, ht] using
-      encryptBitNat_eq_encryptBit_val_zmod (-(a : ZMod N)) tUnit
-  · simpa only [↓reduceIte, ha, ht] using
-      encryptBitNat_eq_encryptBit_val_zmod (a : ZMod N) tUnit
-
-/-- Over any modulus `N` with `[NeZero N]`, `0 < a < N`, and `(r : ZMod N) ^ 2 =
-if usePos then (a : ZMod N) else -(a : ZMod N)`, every ciphertext in
+/-- Over any `N, a, r : ℕ` and `usePos : Bool` satisfying
+`(r : ZMod N) ^ 2 = if usePos then (a : ZMod N) else -(a : ZMod N)`, every ciphertext in
 `(ProbComp.eval (encrypt n (publicKey N a) m)).support` either decrypts under
 `secretKey N usePos r` to `some m` or rejects with `none` (never flipping `m` to `some (!m)`). -/
-theorem decrypt_encrypt_ne_some_not_of_sq_eq {N a r : ℕ} [NeZero N] {usePos : Bool}
-    (ha0 : 0 < a) (haN : a < N)
+theorem decrypt_encrypt_ne_some_not_of_sq_eq {N a r : ℕ} {usePos : Bool}
     (hrSq : (r : ZMod N) ^ 2 = if usePos then (a : ZMod N) else -(a : ZMod N))
     (n : ℕ) (m : Bool) {ct : List Bool}
     (hct : ct ∈ (ProbComp.eval (encrypt n (publicKey N a) m)).support) :
     decrypt (secretKey N usePos r) ct ≠ some (!m) := by
   intro hdec
-  have hct_enc := (not_not.mp (mt decrypt_eq_none_iff.mpr
-    (fun hn => Option.some_ne_none _ (hdec.symm.trans hn)))).2.1
-  have hne_nil : ct ≠ [] := fun h0 => by
-    have hlen := congrArg List.length (h0 ▸ hct_enc)
-    simp only [List.length_nil, length_encProd] at hlen
-    omega
+  have hne_nil : ct ≠ [] := by
+    rintro rfl
+    simp only [decrypt, show ([] == encProd encNat encNat (ofBits (undelimit []),
+      ofBits (dropDelimited []))) = false from rfl, Bool.and_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte, reduceCtorEq] at hdec
   unfold encrypt at hct
   split_ifs at hct with hpk
-  · simp only [publicKey, undelimit_encProd, dropDelimited_encProd, ofBits_encNat,
-      ProbComp.eval_bind, PMF.mem_support_bind_iff] at hct
+  · have hval := isValidPublicKey_eq_true_iff.mp hpk
+    simp only [publicKey, undelimit_encProd, dropDelimited_encProd, ofBits_encNat,
+      ProbComp.eval_bind, PMF.mem_support_bind_iff] at hval hct
+    obtain ⟨-, hN1, -, -, -, haN, -, -⟩ := hval
+    have : NeZero N := ⟨Nat.ne_zero_of_lt hN1⟩
     obtain ⟨t₁, ht₁, t₂, ht₂, hbody⟩ := hct
     split_ifs at hbody with hsome
-    · obtain ⟨u₁, rfl⟩ := Option.isSome_iff_exists.mp ((Bool.and_eq_true _ _).mp hsome).1
-      obtain ⟨u₂, rfl⟩ := Option.isSome_iff_exists.mp ((Bool.and_eq_true _ _).mp hsome).2
+    · obtain ⟨⟨u₁, rfl⟩, ⟨u₂, rfl⟩⟩ := ((Bool.and_eq_true _ _).mp hsome).imp
+        Option.isSome_iff_exists.mp Option.isSome_iff_exists.mp
       simp only [Option.getD_some, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hbody
       subst hbody
       let u := if usePos then u₁ else u₂
@@ -1137,19 +1130,17 @@ theorem decrypt_encrypt_ne_some_not_of_sq_eq {N a r : ℕ} [NeZero N] {usePos : 
       have ht_val : tUnit.val.val = u := by
         rw [ZMod.coe_unitOfCoprime, ZMod.val_natCast_of_lt hu.1.1]
       let targetZ : ZMod N := if usePos then (a : ZMod N) else -(a : ZMod N)
-      have hc_sel : (if (encBool usePos == [true]) then encryptBitNat N a u₁
-          else encryptBitNat N ((N - a % N) % N) u₂) = (encryptBit targetZ tUnit).val :=
-        encryptBitNat_branch_eq usePos ha0 haN u₁ u₂ tUnit ht_val
+      have hc_sel : (if usePos then encryptBitNat N a u₁
+          else encryptBitNat N ((N - a % N) % N) u₂) = (encryptBit targetZ tUnit).val := by
+        rw [← encryptBitNat_eq_encryptBit_val_zmod targetZ tUnit, ht_val]
+        cases usePos <;> simp only [targetZ, u, Bool.false_eq_true, ↓reduceIte, val_neg_zmod,
+          ZMod.val_natCast_of_lt haN]
       dsimp only [decrypt] at hdec
       simp only [secretKey, encSecretKey, encryptPairNat, undelimit_encProd, dropDelimited_encProd,
-        ofBits_encNat, hc_sel] at hdec
+        ofBits_encNat, encBool_beq_true, hc_sel] at hdec
       split_ifs at hdec with hg
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hg
-      have hs_eq : (((encryptBit targetZ tUnit).val + 2 * r) % N) =
-          (encryptBit targetZ tUnit + 2 * (r : ZMod N)).val := by
-        rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ (Nat.pos_of_ne_zero (NeZero.ne N)))]
-        simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
-          ZMod.natCast_zmod_val]
+      have hs_eq := val_add_two_mul_mod (encryptBit targetZ tUnit) r
       have hs_unit : IsUnit (1 + (r : ZMod N) * (tUnit⁻¹ : (ZMod N)ˣ)) := by
         have hu_s : IsUnit (encryptBit targetZ tUnit + 2 * (r : ZMod N)) := by
           rw [← ZMod.natCast_zmod_val (encryptBit targetZ tUnit + 2 * (r : ZMod N)), ← hs_eq,
@@ -1198,7 +1189,6 @@ theorem extractKeyNat_sound {p q a : ℕ} {usePos : Bool} {r : ℕ}
   have hodd : N % 2 = 1 := by
     dsimp only [N]
     rw [Nat.mul_mod, hp2, hq2]
-  have : NeZero N := ⟨Nat.ne_zero_of_lt hN1⟩
   have hrSq : (r : ZMod N) ^ 2 = if usePos then (a : ZMod N) else -(a : ZMod N) := by
     have hcast := congrArg (fun k : ℕ => (k : ZMod N)) hroot
     rw [ZMod.natCast_mod, Nat.cast_mul, ← pow_two] at hcast
@@ -1219,13 +1209,13 @@ theorem extractKeyNat_sound {p q a : ℕ} {usePos : Bool} {r : ℕ}
   have hr_pos : 0 < r := Nat.pos_of_ne_zero fun h0 => by
     rw [h0, Nat.coprime_zero_left] at hr_cop
     omega
-  have hbool : (encBool usePos == [true]) = usePos := by cases usePos <;> rfl
-  refine ⟨?_, ?_, hrSq, fun n m _ hct => decrypt_encrypt_ne_some_not_of_sq_eq ha0 haN hrSq n m hct⟩
+  refine ⟨?_, ?_, hrSq, decrypt_encrypt_ne_some_not_of_sq_eq hrSq⟩
   · simp only [isValidPublicKey, publicKey, undelimit_encProd, dropDelimited_encProd, ofBits_encNat,
       beq_self_eq_true, Bool.and_eq_true, decide_eq_true_eq, true_and]
     exact ⟨⟨⟨⟨⟨⟨hN1, hodd⟩, hnsq⟩, ha0⟩, haN⟩, hcopA.gcd_eq_one⟩, hjac⟩
   · simp only [isValidSecretKey, secretKey, encSecretKey, undelimit_encProd, dropDelimited_encProd,
-      ofBits_encNat, hbool, beq_self_eq_true, Bool.and_eq_true, decide_eq_true_eq, true_and]
+      ofBits_encNat, encBool_beq_true, beq_self_eq_true, Bool.and_eq_true, decide_eq_true_eq,
+      true_and]
     exact ⟨⟨⟨⟨hN1, hodd⟩, hr_pos⟩, hr_lt⟩, hr_cop.gcd_eq_one⟩
 
 private theorem closeTo_encryptBitNat_idealEncryptBit (d : ModulusDesc) (m : Bool) (n : ℕ)
@@ -1321,7 +1311,7 @@ theorem closeTo_encrypt_idealEncrypt (d : ModulusDesc) {a : (ZMod (d.p * d.q))ˣ
   have hmap := (closeTo_sampleJacobiSign_pair d m m n a.val (-a.val)).map finish
   rw [encrypt, isValidPublicKey_publicKey_unit d ha]
   simpa only [↓reduceIte, encryptPairNat, publicKey, undelimit_encProd, dropDelimited_encProd,
-    ofBits_encNat, ← val_neg_unit d a, idealEncryptPair, finish, pmf_norm, PMF.map,
+    ofBits_encNat, ← val_neg_zmod a.val, idealEncryptPair, finish, pmf_norm, PMF.map,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, Function.comp_def, Option.elim_some,
     apply_ite ProbComp.eval, ProbComp.eval_pure, ← apply_ite PMF.pure,
     ite_isSome_eq_elim_encryptPairOpt (encryptBitNat (d.p * d.q) a.val.val)
@@ -1336,7 +1326,6 @@ private theorem decrypt_branch_of_unit (d : ModulusDesc) (usePos : Bool)
     decrypt (secretKey (d.p * d.q) usePos r.val)
       (encProd encNat encNat (if usePos then ((encryptBit (a : ZMod (d.p * d.q)) t).val, other)
         else (other, (encryptBit (-(a : ZMod (d.p * d.q))) t).val))) = some m := by
-  have hpos : 0 < d.p * d.q := Nat.pos_of_ne_zero (NeZero.ne (d.p * d.q))
   have hr_unit : IsUnit r := (isUnit_pow_iff (by decide : 2 ≠ 0)).mp <| by
     rw [hr]
     cases usePos
@@ -1344,13 +1333,10 @@ private theorem decrypt_branch_of_unit (d : ModulusDesc) (usePos : Bool)
     · exact a.isUnit
   have hvsk : isValidSecretKey (secretKey (d.p * d.q) usePos r.val) = true := by
     simpa only [IsUnit.unit_spec] using isValidSecretKey_secretKey_unit d usePos hr_unit.unit
-  have hbool : (encBool usePos == [true]) = usePos := by cases usePos <;> rfl
   let target : ZMod (d.p * d.q) := if usePos then (a : ZMod (d.p * d.q)) else -a
   have hval_eq : (((encryptBit target t).val + 2 * r.val) % (d.p * d.q)) =
       (encryptBit target t + 2 * r).val := by
-    rw [← ZMod.val_natCast_of_lt (Nat.mod_lt _ hpos)]
-    simp only [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, Nat.cast_ofNat,
-      ZMod.natCast_zmod_val]
+    simpa only [ZMod.natCast_zmod_val] using val_add_two_mul_mod (encryptBit target t) r.val
   have hcop : (encryptBit target t + 2 * r).val.gcd (d.p * d.q) = 1 := by
     rw [← Nat.coprime_iff_gcd_eq_one, ← ZMod.isUnit_iff_coprime, ZMod.natCast_zmod_val,
       encryptBit_add_two_mul hr]
@@ -1361,7 +1347,7 @@ private theorem decrypt_branch_of_unit (d : ModulusDesc) (usePos : Bool)
   simp only [decrypt, hvsk, Bool.true_and]
   cases usePos <;>
     simp only [secretKey, encSecretKey, Bool.false_eq_true, ↓reduceIte, undelimit_encProd,
-      dropDelimited_encProd, ofBits_encNat, hbool, beq_self_eq_true,
+      dropDelimited_encProd, ofBits_encNat, encBool_beq_true, beq_self_eq_true,
       decide_eq_true (ZMod.val_lt _), decide_eq_true hother, Bool.and_self] <;>
     simp only [target, Bool.false_eq_true, ↓reduceIte] at hval_eq hcop hjac <;>
     simp only [hval_eq, hcop, hjac, decide_true, Bool.and_self, ↓reduceIte]
@@ -1810,7 +1796,7 @@ private theorem advantage_qrChallenge_qr_le (adversary : Encryption.Adversary)
   have hstep1 : Game.advantage
       (ProbComp.eval (qrChallenge adversary n (d.p * d.q) y.val.val usePos m st)) idealLhs ≤
       (1 / 2 ^ n : ℝ≥0) := by
-    simpa only [qrChallenge, idealLhs, pmf_norm, ← val_neg_unit d y, k, mkCT, Function.comp_def,
+    simpa only [qrChallenge, idealLhs, pmf_norm, ← val_neg_zmod y.val, k, mkCT, Function.comp_def,
       ite_isSome_eq_elim_encryptPairOpt (encryptBitNat (d.p * d.q) y.val.val)
         (encryptBitNat (d.p * d.q) (-y.val).val)
         (fun p => encProd encNat encNat (if usePos then p else (p.2, p.1))) []] using
@@ -1870,7 +1856,7 @@ private theorem advantage_qrMix_true_idealPublicKey_le {setup : ℕ → PMF Modu
   have hsgn : (if usePos then y.val.val.val else (d.p * d.q - y.val.val.val % (d.p * d.q)) %
       (d.p * d.q)) = (if usePos then y.val else -y.val : (ZMod (d.p * d.q))ˣ).val.val := by
     cases usePos
-    · simp only [Bool.false_eq_true, ↓reduceIte, Units.val_neg]; exact (val_neg_unit d y.val).symm
+    · simp only [Bool.false_eq_true, ↓reduceIte, Units.val_neg]; exact (val_neg_zmod y.val.val).symm
     · rfl
   rw [hsgn]
   peel_binds choice
@@ -1995,13 +1981,14 @@ private example :
     decryptWord sk16 (encList encBits [ctT, ctF]) = some [true, false] := by
   decide +kernel
 
-/-- Negative boundary witness at `N = 9`, `N = 21`, and `N = 105`: `isValidPublicKey` rejects
-odd-square public keys (`publicKey 9 2`) and `-1`-Jacobi public keys (`publicKey 21 2`),
+/-- Negative boundary witness at `N = 9`, `N = 21`, `N = 45`, and `N = 105`: `isValidPublicKey`
+rejects odd-square public keys (`publicKey 9 2`) and `-1`-Jacobi public keys (`publicKey 21 2`),
 `extractKey` / `extractKeyNat` reject non-units (`0`, `3`, `21`), `-1`-Jacobi residue `2`,
 non-Blum factors `(5, 13)`, composite unrooted Blum-congruent factors `(15, 7)` at `a = 2`,
-non-coprime factors `(3, 27)`, and malformed `msk`, while `decrypt` and `decryptWord` reject
-zero/prime-factor non-units, out-of-range active or unused branches, and malformed or invalid
-secret keys (including on the empty ciphertext `[]`) or malformed ciphertext framing with `none`. -/
+non-coprime factors `(3, 15)` at `a = 1` and `(3, 27)` at `a = 2`, and malformed `msk`, while
+`decrypt` and `decryptWord` reject zero/prime-factor non-units, out-of-range active or unused
+branches, and malformed or invalid secret keys (including on the empty ciphertext `[]`) or
+malformed ciphertext framing with `none`. -/
 private example :
     let msk := encProd encNat encNat (3, 7)
     let sk16 := secretKey 21 true 16
@@ -2015,6 +2002,7 @@ private example :
     extractKey (encProd encNat encNat (5, 13)) 4 = none ∧
     extractKey (encProd encNat encNat (15, 7)) 2 = none ∧
     extractKeyNat 15 7 2 = none ∧
+    extractKeyNat 3 15 1 = none ∧
     extractKeyNat 3 27 2 = none ∧
     extractKey [] 4 = none ∧
     decrypt sk2 (encProd encNat encNat (17, 1)) = none ∧
