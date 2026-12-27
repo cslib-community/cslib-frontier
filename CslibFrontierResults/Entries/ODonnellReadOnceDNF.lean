@@ -44,5 +44,6 @@ register_result "odonnell-tribes-spectral-norm" where
     Cslib.Logic.PL.exists_width_two_large_spectralNorm
   ]
   scope := "For Tribes at n = tribesSize w times w, the base-two logarithm of the spectral \
-    norm divided by n/log₂ n tends to one as w tends to infinity. For every n ≥ 2, a DNF \
-    of floor(n/2) disjoint pairs has norm at least (√(3/2))^n / 2."
+    norm divided by n/log₂ n tends to one as w tends to infinity. For every n, a DNF \
+    of floor(n/2) disjoint pairs has norm at least (√(3/2))^n / 2. At n = 0 or 1 the \
+    empty DNF has norm one."
