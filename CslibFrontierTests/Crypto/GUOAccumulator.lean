@@ -170,12 +170,17 @@ example (N g c h b : ℕ) (γ : ℤ) (hng : ¬ Nat.Coprime g N) :
 universally, preventing proof and commitment malleability. -/
 example (N g c e b k : ℕ) (γ : ℤ) (hk : 1 ≤ k) :
     guoVerifySubset N c e (b + k * N) = false ∧
+      guoVerifySubset N (c + k * N) e b = false ∧
       guoVerifyNonMem N g c e (b + k * N) γ = false ∧
       guoVerifyNonMem N g (c + k * N) e b γ = false := by
   have hle : N ≤ k * N := Nat.le_mul_of_pos_left N (by omega)
   refine ⟨Bool.eq_false_iff.mpr fun h => ?_, Bool.eq_false_iff.mpr fun h => ?_,
-    Bool.eq_false_iff.mpr fun h => ?_⟩
+    Bool.eq_false_iff.mpr fun h => ?_, Bool.eq_false_iff.mpr fun h => ?_⟩
   · obtain ⟨_, _, _, hlt, _⟩ := guoVerifySubset_eq_true_iff.mp h
+    omega
+  · obtain ⟨hN, _, _, _, hpow⟩ := guoVerifySubset_eq_true_iff.mp h
+    rw [powMod_of_ne_zero (by omega)] at hpow
+    have hlt : b ^ e % N < N := Nat.mod_lt _ (by omega)
     omega
   · obtain ⟨_, _, _, _, _, hlt, _⟩ := guoVerifyNonMem_eq_true_iff.mp h
     omega
@@ -428,6 +433,8 @@ private noncomputable def trivialBitVC : VectorCommitment Unit 2 Bool Unit Unit 
   updateOpen _ _ _ _ _ _ _ := ()
 
 -- Unconditional Strong-RSA concrete bounds (including `H` taking value `1`) and collision break.
+-- `guoFourTwoSetup` emits `(4, 2)` as a non-unit unconditional Strong-RSA fixture, so zero win
+-- probability is expected.
 example :
     let Hprime : ℕ → Bool → ℕ := fun _ b => if b then 3 else 5
     Game.SuccWithin
@@ -496,12 +503,12 @@ example :
   intro setup H
   let u : GUOParams → ℕ := fun _ => 4
   have hord : ∀ p ∈ (setup 0).support,
-      1 < p.modulus ∧ 0 < u p ∧ p.base ^ u p ≡ 1 [MOD p.modulus] ∧
+      1 < p.modulus ∧ p.base ^ u p ≡ 1 [MOD p.modulus] ∧
         Nat.Coprime (H 0 ()) (u p) := by
     intro p hp
     rw [PMF.mem_support_pure_iff] at hp
     subst hp
-    refine ⟨by decide, by decide, ?_, by decide⟩
+    refine ⟨by decide, ?_, by decide⟩
     decide
   refine ⟨?_, ?_⟩
   · exact not_succWithin_guoUniversalAccumulator_universalSoundness_of_knownOrder
