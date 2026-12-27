@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Dual
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 import Mathlib.SetTheory.Cardinal.Finite
 
 /-!
@@ -28,8 +29,7 @@ open Equiv
 private theorem sameCycle_vertex_of_step {G : Graph} (f : Perm (Dart G))
     (hs : ∀ d, (f d).vertex = d.vertex) {a b : Dart G} (h : f.SameCycle a b) :
     a.vertex = b.vertex :=
-  Perm.sameCycle_one.mp (h.map_of_semiconj (show Function.Semiconj (fun d => d.vertex) f
-    (1 : Perm ℕ) from hs))
+  ForMathlib.Equiv.Perm.apply_eq_of_sameCycle (f := fun d => d.vertex) hs h
 
 private def vertexMap {G : Graph} (f : Perm (Dart G))
     (hs : ∀ d, (f d).vertex = d.vertex) :

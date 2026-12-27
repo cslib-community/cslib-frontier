@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.FaceCounts
 public import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 import Mathlib.Data.List.GetD
 
 /-!
@@ -130,11 +131,11 @@ private theorem sameFace_side_eq {n : ℕ} (f : Perm (Fin n)) (i j : Fin n) (b c
     (h : (permutationRotation f).faceNext.SameCycle
       (permutationDartEquiv f (i, b)) (permutationDartEquiv f (j, c))) : b = c := by
   let side (d : Dart (permutationGraph f)) := ((permutationDartEquiv f).symm d).2
-  have hs : Function.Semiconj side (permutationRotation f).faceNext (1 : Perm Bool) := by
+  have hs : ∀ d, side ((permutationRotation f).faceNext d) = side d := by
     intro d
     obtain ⟨⟨k, s⟩, rfl⟩ := (permutationDartEquiv f).surjective d
-    simp only [faceNext_permutationDartEquiv, side, Equiv.symm_apply_apply, Perm.one_apply]
-  simpa only [side, Equiv.symm_apply_apply] using Perm.sameCycle_one.mp (h.map_of_semiconj hs)
+    simp only [faceNext_permutationDartEquiv, side, Equiv.symm_apply_apply]
+  simpa only [side, Equiv.symm_apply_apply] using ForMathlib.Equiv.Perm.apply_eq_of_sameCycle hs h
 
 /-- Each permutation-cycle component has equally many vertices and indexed edges, and its
 two face directions are distinct. The universal matrix Euler bound supplies equality.
@@ -177,17 +178,16 @@ theorem sameFace_permutationDartEquiv_iff {n : ℕ} (f : Perm (Fin n))
     refine ⟨sameFace_side_eq f i j b c h, ?_⟩
     let qd (d : Dart (permutationGraph f)) : Quotient (Perm.SameCycle.setoid f) :=
       Quotient.mk _ ((permutationDartEquiv f).symm d).1
-    have hq : Function.Semiconj qd (permutationRotation f).faceNext
-        (1 : Perm (Quotient (Perm.SameCycle.setoid f))) := fun d => by
+    have hq : ∀ d, qd ((permutationRotation f).faceNext d) = qd d := fun d => by
       obtain ⟨⟨k, s⟩, rfl⟩ := (permutationDartEquiv f).surjective d
-      simp only [faceNext_permutationDartEquiv, qd, Equiv.symm_apply_apply, Perm.one_apply]
+      simp only [faceNext_permutationDartEquiv, qd, Equiv.symm_apply_apply]
       apply Quotient.sound
       change f.SameCycle (if s then f.symm k else f k) k
       cases s
       · exact Perm.sameCycle_apply_left.mpr .rfl
       · simpa only [Equiv.apply_symm_apply, ↓reduceIte] using
           (Perm.SameCycle.rfl : f.SameCycle (f.symm k) (f.symm k)).apply_right
-    have hh := Perm.sameCycle_one.mp (h.map_of_semiconj hq)
+    have hh := ForMathlib.Equiv.Perm.apply_eq_of_sameCycle hq h
     exact Quotient.exact (by
       simpa only [qd, Equiv.symm_apply_apply] using
         (hh : qd (permutationDartEquiv f (i, b)) = qd (permutationDartEquiv f (j, c))))
