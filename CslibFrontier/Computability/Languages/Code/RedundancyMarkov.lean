@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Languages.Code.Redundancy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Combinatorics.Enumerative.Catalan.Basic
 import CslibFrontier.Foundations.Data.BitString.List.RankCode
+import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import Mathlib.Data.Nat.Nth
 import Mathlib.Data.Set.Finite.List
 
@@ -41,7 +42,7 @@ This module proves:
 
 The bound uses that the `n` code words `κ(0), …, κ(n - 1)` include all of `K(k, 2)` when
 `|κ(n)| = 2k + 3`, so the Catalan number `C_k` is at most `n`, together with the elementary
-estimate `16^k ≤ (4k + 1) binom(2k, k)²`.
+estimate `16^k ≤ (4k + 1) binom(2k, k)²` (`Nat.sixteen_pow_le_mul_centralBinom_sq`).
 
 ## References
 
@@ -184,27 +185,6 @@ theorem exists_prefix_flatten_markovCode (n : ℕ) (u : List Bool) :
       · rw [List.flatten_cons, List.cons_append, ← List.flatten_append, List.take_append_drop]
         simpa [ws'] using hu.trans (List.prefix_append _ _)
 
-private theorem sixteen_pow_le (k : ℕ) : 16 ^ k ≤ (4 * k + 1) * k.centralBinom ^ 2 := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    have h := Nat.succ_mul_centralBinom_succ k
-    have hpos : 0 < (k + 1) ^ 2 * (4 * k + 1) := by positivity
-    refine Nat.le_of_mul_le_mul_left ?_ hpos
-    calc (k + 1) ^ 2 * (4 * k + 1) * 16 ^ (k + 1)
-        ≤ 4 * (4 * k + 5) * (2 * k + 1) ^ 2 * 16 ^ k := by
-          have : 16 * ((k + 1) ^ 2 * (4 * k + 1)) ≤ 4 * (4 * k + 5) * (2 * k + 1) ^ 2 := by
-            ring_nf
-            omega
-          calc (k + 1) ^ 2 * (4 * k + 1) * 16 ^ (k + 1)
-              = 16 * ((k + 1) ^ 2 * (4 * k + 1)) * 16 ^ k := by ring
-            _ ≤ _ := Nat.mul_le_mul_right _ this
-      _ ≤ 4 * (4 * k + 5) * (2 * k + 1) ^ 2 * ((4 * k + 1) * k.centralBinom ^ 2) := by gcongr
-      _ = (4 * k + 1) * (4 * k + 5) * (2 * (2 * k + 1) * k.centralBinom) ^ 2 := by ring
-      _ = (k + 1) ^ 2 * (4 * k + 1) * ((4 * (k + 1) + 1) * (k + 1).centralBinom ^ 2) := by
-          rw [← h]
-          ring
-
 /-- If `C_k ≤ n`, then `16^k ≤ 4 (k + 1)³ n²` and `2^k ≤ 32 n²`. -/
 private theorem pow_le_of_catalan_le {k n : ℕ} (h : catalan k ≤ n) :
     2 ^ (4 * k) ≤ 2 ^ 2 * (k + 1) ^ 3 * n ^ 2 ∧ 2 ^ k ≤ 2 ^ 5 * n ^ 2 := by
@@ -213,7 +193,7 @@ private theorem pow_le_of_catalan_le {k n : ℕ} (h : catalan k ≤ n) :
     exact Nat.mul_le_mul_left _ h
   have h16 : 2 ^ (4 * k) ≤ 2 ^ 2 * (k + 1) ^ 3 * n ^ 2 := by
     calc 2 ^ (4 * k) = 16 ^ k := by rw [pow_mul]; norm_num
-      _ ≤ (4 * k + 1) * k.centralBinom ^ 2 := sixteen_pow_le k
+      _ ≤ (4 * k + 1) * k.centralBinom ^ 2 := Nat.sixteen_pow_le_mul_centralBinom_sq k
       _ ≤ (4 * k + 4) * ((k + 1) * n) ^ 2 := by gcongr; omega
       _ = 2 ^ 2 * (k + 1) ^ 3 * n ^ 2 := by ring
   refine ⟨h16, Nat.le_of_mul_le_mul_right (c := 8 ^ k) ?_ (by positivity)⟩

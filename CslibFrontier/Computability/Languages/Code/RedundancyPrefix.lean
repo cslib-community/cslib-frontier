@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Computability.Languages.Code.Redundancy
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import CslibFrontier.Foundations.InformationTheory.Coding.KraftMonotone
+import CslibFrontier.Foundations.InformationTheory.Coding.KraftConverse
 
 /-!
 # Prefix codes for the natural numbers with redundancy `log_r log_r n`
@@ -27,7 +27,7 @@ chapter, was not consulted), in the spirit of Elias's and Levenshtein's recursiv
 `L = ⌊log_r ·⌋` and `a = L n`, `b = L a`, `c = L b`, take the lengths
 `ℓ(n) = a + b + 2c + 4`. Grouping the indices `n` by `L n` (there are at most `r^(a+1)` of them
 with `L n = a`) three times reduces the Kraft sum `∑ r^(-ℓ(n))` to `∑ r^(-(c+1)) ≤ 1`, so
-Kraft's converse for nondecreasing lengths
+Kraft's converse
 (`Cslib.ForMathlib.InformationTheory.exists_injective_isPrefixFree_length_eq`) gives a prefix
 code `κ` with `|κ(n)| = ℓ(n)`. Its redundancy is exactly `ϱ_κ(n) = b + 2c + 3`, that is,
 `log_r log_r n + 2 log_r log_r log_r n + O(1)`.
@@ -171,7 +171,7 @@ theorem exists_isPrefixFree_tendsto_redundancy_div_logb_logb {α : Type*} [Finty
     dsimp only
     omega
   obtain ⟨κ, hinj, hpf, hlen⟩ :=
-    Cslib.ForMathlib.InformationTheory.exists_injective_isPrefixFree_length_eq hmono
+    Cslib.ForMathlib.InformationTheory.exists_injective_isPrefixFree_length_eq
       (sum_pow_length_le_one hα)
   have hred : ∀ n, redundancy κ n = Nat.log r (Nat.log r n) +
       2 * Nat.log r (Nat.log r (Nat.log r n)) + 3 := fun n => by

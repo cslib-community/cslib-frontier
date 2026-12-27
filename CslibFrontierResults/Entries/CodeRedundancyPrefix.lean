@@ -32,7 +32,7 @@ register_result "prefix-code-redundancy-log-log" where
     f ~ g, p. 590). The chapter gives no proof and cites Levenshtein ([82]), which was not \
     consulted; the proof is original: lengths ℓ(n) = a + b + 2c + 4 with a = ⌊log_r n⌋, \
     b = ⌊log_r a⌋, c = ⌊log_r b⌋ satisfy Kraft's inequality, and Kraft's converse for \
-    nondecreasing lengths (also proved here) gives the code, whose redundancy is exactly \
+    infinite codes (also proved here) gives the code, whose redundancy is exactly \
     b + 2c + 3. The hypothesis r > 1 is the source's; for r ≤ 1 no such κ exists. Only the \
     existence statement is printed; the matching optimality (no prefix code has redundancy \
     eventually below (1 - ε) log_r log_r n) is not formalized."
