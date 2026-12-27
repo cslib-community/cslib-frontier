@@ -228,7 +228,7 @@ register_result "rsh-sat-three-occurrences" where
   sources := [
     { paper := MITHardnessGroup2026SH,
       theorem := "Theorem 7.1(b) (randomized transfer framework)",
-      locator := "arXiv:2611.02650v2, `7, p. 11" }
+      locator := "arXiv:2611.02650v2, §7, p. 11" }
   ]
   theorems := [
     Cslib.Complexity.rSH.not_solvesWithErrorInPowerExpTime_threeSATThree_numVars,
@@ -237,8 +237,9 @@ register_result "rsh-sat-three-occurrences" where
   scope := "Under randomized SH, width-three 3SAT with at most three literal occurrences \
     per variable admits no bounded-error multitape solver at a fixed positive exponent \
     power below one in the occurring-variable count or the clause count. The binary CNF \
-    encoding and the width and occurrence guards are part of the language. The time bound \
-    includes seed preparation and polynomial overhead in the input length."
+    encoding and the width and occurrence guards are part of the language. The solver may err \
+    with probability at most one third on either answer. The time bound applies on every seed \
+    and includes seed preparation and polynomial overhead in the input length."
 
 register_result "rsh-planar-sat-three-occurrences" where
   title := "Randomized SH gives variable-count lower bounds for planar SAT"
