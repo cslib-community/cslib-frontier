@@ -12,6 +12,8 @@ public import CslibFrontier.Logics.Propositional.DNF.Monotone
 public import CslibFrontier.Foundations.Data.BitString.Weight
 public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Basic.Real.Basic
+import CslibFrontier.Foundations.Probability.FiniteOccupancy
+import CslibFrontier.Foundations.Analysis.BernoulliInequality
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.DescFactorialExp
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Tactic.FieldSimp
@@ -39,6 +41,7 @@ identifies a sensitive coordinate, even when other variables repeat.
 * `conditional_product` gives the joint law under conditioning on a false output.
 * `central_false_ge` and `conditional_near_ge` give explicit lower bounds.
 * `card_pattern` identifies the conditional law of the distinguished indices.
+* `conditional_sensitivity_ge` proves the sensitivity bound on the central band.
 
 ## References
 
@@ -250,7 +253,6 @@ theorem conditional_near_ge (x : BitString n) (hw : 8 ≤ w)
     _ ≤ _ := mul_le_mul (mul_le_mul_of_nonneg_left (by linarith) (by positivity))
       (hp'.trans hpow) (by positivity) (mul_nonneg (by positivity) (by linarith))
 
-
 /-- Fix exactly which rows have one false occurrence, and prescribe a set
 of allowed indices for the false variable of each of those rows. -/
 def pattern (w : ℕ) (x : BitString n) (J : Finset (Fin s)) (A : Fin s → Finset (Fin n)) :
@@ -282,7 +284,6 @@ theorem card_pattern (w : ℕ) (x : BitString n) (J : Finset (Fin s))
       field_simp
   · simp [hj]
 
-
 /-- A single false occurrence in one of the rows witnesses sensitivity to
 the corresponding variable whenever the whole formula is false. -/
 theorem isSensitiveCoord_of_near {R : Fin s → Fin w → Fin n} {x : BitString n}
@@ -302,5 +303,158 @@ theorem isSensitiveCoord_of_near {R : Fin s → Fin w → Fin n} {x : BitString 
       simp [he, hx] at ht
     rw [Function.update_of_ne hn]
     exact hk l hl
+
+
+private def falseTables (s w : ℕ) (x : BitString n) : Finset (Fin s → Fin w → Fin n) :=
+  {R : Fin s → Fin w → Fin n | (formula R).eval x = false}
+
+private noncomputable def singleProb (w : ℕ) (x : BitString n) : ℝ :=
+  (w : ℝ) * (weight x : ℝ) ^ (w - 1) / #(miss w x)
+
+private theorem near_probability (w : ℕ) (x : BitString n) (A : Finset (Fin n)) :
+    (#(near w x A) : ℝ) / #(miss w x) = #{i ∈ A | x i = false} * singleProb w x := by
+  rw [card_near, Nat.cast_mul, Nat.cast_mul, Nat.cast_pow, singleProb]
+  ring
+
+private theorem avoid_count (s : ℕ) (x : BitString n) (hm : 0 < #(miss w x))
+    (A : Finset (Fin n)) :
+    (#{R ∈ falseTables s w x | ∀ j, R j ∉ near w x A} : ℝ) =
+      #(falseTables s w x) * (1 - #{i ∈ A | x i = false} * singleProb w x) ^ s := by
+  have he : {R ∈ falseTables s w x | ∀ j, R j ∉ near w x A} =
+      Fintype.piFinset (fun _ : Fin s => miss w x \ near w x A) := by
+    ext
+    simp [falseTables, Fintype.mem_piFinset, eval_eq_false_iff, forall_and]
+  rw [he, Fintype.card_piFinset_const, card_sdiff_of_subset (near_subset_miss w x A),
+    ← near_probability, falseTables, card_false, ← card_miss w x, Nat.cast_pow,
+    Nat.cast_sub (card_le_card (near_subset_miss w x A)), Nat.cast_pow, ← mul_pow,
+    mul_sub, mul_one, mul_div_cancel₀ _ (by positivity)]
+
+private theorem avoid_pair_le (s : ℕ) (x : BitString n) (hm : 0 < #(miss w x))
+    {i k : Fin n} (hi : x i = false) (hk : x k = false) (hne : i ≠ k) :
+    (#{R ∈ falseTables s w x | (∀ j, R j ∉ near w x {i}) ∧
+      (∀ j, R j ∉ near w x {k})} : ℝ) ≤
+        #(falseTables s w x) * ((1 - singleProb w x) ^ s) ^ 2 := by
+  have hu : near w x {i, k} = near w x {i} ∪ near w x {k} := by
+    ext
+    simp only [mem_near, mem_insert, mem_singleton, mem_union, or_and_right, exists_or]
+  have hc : #{a ∈ ({i, k} : Finset (Fin n)) | x a = false} = 2 := by
+    rw [filter_insert, ite_eq_left hi, filter_singleton, ite_eq_left hk, card_pair hne]
+  have hl : (2 : ℝ) * singleProb w x ≤ 1 := by
+    have h := (div_le_one (by positivity : (0 : ℝ) < #(miss w x))).mpr
+      (Nat.cast_le.mpr (card_le_card (near_subset_miss w x {i, k})))
+    rwa [near_probability, hc, Nat.cast_ofNat] at h
+  have he := avoid_count s x hm {i, k}
+  simp only [hu, hc, Nat.cast_ofNat, mem_union, not_or, forall_and] at he
+  rw [he, pow_right_comm (1 - singleProb w x) s 2]
+  exact mul_le_mul_of_nonneg_left
+    (pow_le_pow_left₀ (sub_nonneg.mpr hl) (by nlinarith [sq_nonneg (singleProb w x)]) s)
+    (by positivity)
+
+
+private theorem occupied_mean_ge (x : BitString n) (hw : 8 ≤ w) (hn : n = w ^ 2)
+    (h : |1 - 2 * ((weight x : ℝ) / n)| * w ≤ 2) :
+    w / 648 ≤ (#{i | x i = false} : ℝ) * (1 - (1 - singleProb w x) ^ (2 ^ w : ℕ)) := by
+  let N : ℝ := #{i | x i = false}
+  let p := singleProb w x
+  let q := (1 - p) ^ (2 ^ w : ℕ)
+  have hn' : 0 < (n : ℝ) := by
+    rw [hn]
+    have : 0 < w := by omega
+    positivity
+  have hw' : (8 : ℝ) ≤ w := by exact_mod_cast hw
+  have hN : w / 324 ≤ N := by
+    unfold N
+    rw [card_filter_eq_false_eq_card_sub_weight, Fintype.card_fin,
+      Nat.cast_sub (weight_le_length x)]
+    have ha := (div_le_iff₀ hn').mp (central_pow hw h).2.1
+    have he : (n : ℝ) = (w : ℝ) ^ 2 := by exact_mod_cast hn
+    nlinarith
+  have hp : p ≤ 1 := by
+    have hpos : 0 < #{i | x i = false} := by
+      have : 0 < N := by linarith
+      unfold N at this
+      exact_mod_cast this
+    obtain ⟨i, hi⟩ := card_pos.mp hpos
+    have hl := div_le_one_of_le₀
+      (Nat.cast_le.mpr (card_le_card (near_subset_miss w x {i})) :
+        (#(near w x {i}) : ℝ) ≤ #(miss w x)) (by positivity)
+    rw [near_probability, filter_singleton, ite_eq_left (mem_filter.mp hi).2,
+      card_singleton, Nat.cast_one, one_mul] at hl
+    exact hl
+  have hb := Real.one_sub_pow_mul_one_add_mul_le_one hp (2 ^ w)
+  rw [Nat.cast_pow, Nat.cast_ofNat] at hb
+  have hl := conditional_near_ge x hw h
+  rw [near_probability, div_le_iff₀ (by positivity)] at hl
+  have hnp : w / 324 ≤ N * (2 ^ w * p) := by unfold N p; linarith
+  change _ ≤ N * (1 - q)
+  change q * (1 + (2 : ℝ) ^ w * p) ≤ 1 at hb
+  have hN0 : 0 ≤ N := by linarith
+  by_cases hq : q ≤ 1 / 2
+  · nlinarith
+  · have h1 : N * (2 ^ w * p) * q ≤ N * (1 - q) := by
+      rw [mul_assoc]
+      exact mul_le_mul_of_nonneg_left (by linarith) hN0
+    nlinarith
+
+private theorem few_sensitive (s : ℕ) (x : BitString n) (hm : 0 < #(miss w x))
+    {μ : ℝ} (hμ : μ = #{i | x i = false} * (1 - (1 - singleProb w x) ^ s)) (hp : 0 < μ) :
+    (#{R ∈ falseTables s w x | (sensitivityAt (formula R).eval x : ℝ) < μ / 2} : ℝ) * μ ≤
+      4 * #(falseTables s w x) := by
+  let E (i : Fin n) (R : Fin s → Fin w → Fin n) := ∀ j, R j ∉ near w x {i}
+  have he (i : Fin n) (hi : i ∈ ({i | x i = false} : Finset _)) :
+      (#{R ∈ falseTables s w x | E i R} : ℝ) =
+        #(falseTables s w x) * (1 - singleProb w x) ^ s := by
+    simpa only [filter_singleton, ite_eq_left (mem_filter.mp hi).2, card_singleton,
+      Nat.cast_one, one_mul] using avoid_count s x hm {i}
+  refine le_trans ?_ (card_lt_half_occupied_le (falseTables s w x) _ E he
+    (fun _ hi _ hk hne => avoid_pair_le s x hm (mem_filter.mp hi).2 (mem_filter.mp hk).2 hne)
+    hμ hp)
+  refine mul_le_mul_of_nonneg_right (Nat.cast_le.mpr (card_le_card ?_)) hp.le
+  intro R hR
+  obtain ⟨hf, hlt⟩ := mem_filter.mp hR
+  refine mem_filter.mpr ⟨hf, lt_of_le_of_lt (Nat.cast_le.mpr (card_le_card ?_)) hlt⟩
+  intro i hi
+  obtain ⟨j, hj⟩ := not_forall.mp (mem_filter.mp hi).2
+  exact mem_sensitiveCoords.mpr (isSensitiveCoord_of_near (mem_filter.mp hf).2 (not_not.mp hj))
+
+
+/-- Exercise 4.18(d). For each input in the central band, conditioned on
+a false output, with probability at least `1 − 10⁻¹⁰` at least `√n / 1296`
+coordinates are sensitive. -/
+theorem conditional_sensitivity_ge (x : BitString n) (hw : 2592 * 10 ^ 10 ≤ w)
+    (hn : n = w ^ 2) (h : |1 - 2 * ((weight x : ℝ) / n)| * w ≤ 2) :
+    1 - 1 / (10 : ℝ) ^ 10 ≤
+      (#{R : Fin (2 ^ w) → Fin w → Fin n | (formula R).eval x = false ∧
+        (w : ℝ) / 1296 ≤ sensitivityAt (formula R).eval x} : ℝ) /
+      #{R : Fin (2 ^ w) → Fin w → Fin n | (formula R).eval x = false} := by
+  have hw8 : 8 ≤ w := by omega
+  have hm : 0 < #(miss w x) := by
+    by_contra! ha
+    have hb := conditional_near_ge x hw8 h
+    rw [Nat.eq_zero_of_le_zero ha, Nat.cast_zero, div_zero] at hb
+    have : 0 < w := by omega
+    exact (not_lt_of_ge hb) (by positivity)
+  let F := falseTables (2 ^ w) w x
+  have hF : 0 < (#F : ℝ) := by
+    unfold F falseTables
+    rw [card_false, ← card_miss]
+    positivity
+  let μ : ℝ := #{i | x i = false} * (1 - (1 - singleProb w x) ^ (2 ^ w : ℕ))
+  have hμ : (w : ℝ) / 648 ≤ μ := occupied_mean_ge x hw8 hn h
+  have hw' : (2592 : ℝ) * 10 ^ 10 ≤ w := by exact_mod_cast hw
+  have hb := few_sensitive (2 ^ w) x hm (μ := μ) rfl (by linarith)
+  let P (R : Fin (2 ^ w) → Fin w → Fin n) := (sensitivityAt (formula R).eval x : ℝ) < μ / 2
+  have he : (#{R ∈ F | P R} : ℝ) + #{R ∈ F | ¬ P R} = #F := by
+    exact_mod_cast card_filter_add_card_filter_not (s := F) P
+  have hu : (#{R ∈ F | P R} : ℝ) * (4 * 10 ^ 10) ≤ 4 * #F :=
+    le_trans (mul_le_mul_of_nonneg_left (by linarith : 4 * (10 : ℝ) ^ 10 ≤ μ)
+      (by positivity)) hb
+  apply (le_div_iff₀ hF).mpr
+  refine le_trans (show (1 - 1 / (10 : ℝ) ^ 10) * #F ≤ #{R ∈ F | ¬ P R} by linarith)
+    (Nat.cast_le.mpr (card_le_card ?_))
+  intro R hR
+  obtain ⟨hf, hp⟩ := mem_filter.mp hR
+  exact mem_filter.mpr ⟨mem_univ R, (mem_filter.mp hf).2,
+    le_trans (by linarith : (w : ℝ) / 1296 ≤ μ / 2) (le_of_not_gt hp)⟩
 
 end Cslib.Logic.PL.DNF.RandomMonotone
