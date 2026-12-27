@@ -9,9 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Crypto.Protocols.UC.PairEmbed
+import CslibFrontier.Crypto.Protocols.UC.PPT.PairEmbedSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.StepBounds
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
-import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
 
 /-!
@@ -21,9 +20,10 @@ Proves that lifting a two-party dummy-adversary simulator onto any two distinct 
 `p0, p1 : Fin n` via `embedDummySim` preserves `SteadyAdversaryAdmissible` over
 `WordPort.party inPort` for every fixed `n ≥ 1` (#1212, #5293). The lifted certificate reuses the
 two-party state codec at the restricted corruption set `pairCorrupt p0 p1 hne C`, forwards outgoing
-routed network queries through a `WordInterface.PortMap` implementing `embedRoutedNetQ`, and
-answers routed party queries outside `{p0, p1}` with the silent encoded `.inl none` while keeping
-the state unchanged.
+routed network queries through a `WordInterface.PortMap` implementing `embedRoutedNetQ`, scales
+outgoing request cost by `2 * n + 1` via `isCostBounded_liftRoutedProgram`, and answers routed
+party queries outside `{p0, p1}` with the silent encoded `.inl none` while keeping the state
+unchanged.
 
 ## Main results
 
@@ -249,31 +249,6 @@ private noncomputable def embedDummySimCert (inPort : WordPort In Out)
     preserve := fun p ⟨⟨⟩, w⟩ s res hres => by
       refine hstep.preserve (pairParam p0 p1 hne p) () w s res ?_
       rwa [← embedDummySim_wordHandle_eq inPort netOut netIn p0 p1 hne cert₀.codec p w] }
-
-private theorem isCostBounded_liftRoutedProgram {α : Type} (inPort : WordPort In Out)
-    (netOut : WordPort NQ₂ NR₂) (p0 p1 : Fin n) (hne : p0 ≠ p1)
-    {prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ₂) (RoutedNetR Out NR₂)) α} {B : ℕ}
-    (h : OracleComp.IsCostBounded
-      (WordInterface.net ((WordPort.party (n := 2) inPort).sum netOut)).requestCost prog B) :
-    OracleComp.IsCostBounded
-      (WordInterface.net ((WordPort.party (n := n) inPort).sum netOut)).requestCost
-      (liftRoutedProgram p0 p1 hne prog) (B * (2 * n + 1)) := by
-  let netN := (WordPort.party (n := n) inPort).sum netOut
-  refine (h.mul_of_le (c := 2 * n + 1)
-    (cost' := Sum.elim (fun _ => 0) fun q => (netN.query (embedRoutedNetQ p0 p1 hne q)).length + 1)
-    fun q => ?_).interpret fun | .inl _ => .query _ | .inr _ => .query _
-  rcases q with _ | (⟨j, x⟩ | nq)
-  · exact Nat.zero_le _
-  · have hi : (pairEmb p0 p1 hne j).val < n := (pairEmb p0 p1 hne j).isLt
-    have hlen : (false :: encProd (encFinEnum (Fin n)) inPort.query
-        (pairEmb p0 p1 hne j, x)).length ≤
-        (false :: encProd (encFinEnum (Fin 2)) inPort.query (j, x)).length + 2 * n := by
-      enc_len [encFinEnum_fin_apply]
-    change (false :: encProd (encFinEnum (Fin n)) inPort.query
-        (pairEmb p0 p1 hne j, x)).length + 1 ≤
-      ((false :: encProd (encFinEnum (Fin 2)) inPort.query (j, x)).length + 1) * (2 * n + 1)
-    nlinarith only [hlen]
-  · exact Nat.le_mul_of_pos_right _ (Nat.succ_pos _)
 
 /-- Lifting a two-party dummy-adversary simulator onto distinct parties `p0, p1 : Fin n` via
 `embedDummySim` preserves `SteadyAdversaryAdmissible` over `WordPort.party inPort`. Outgoing

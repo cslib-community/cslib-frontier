@@ -27,6 +27,9 @@ Lifts uniform strict-PPT certificates (`Adversary.IsPPT`) and per-activation req
 
 * `Cslib.Crypto.Protocols.UC.Adversary.IsPPT.embedDummySim`: `embedDummySim p0 p1 hne` preserves
   `Adversary.IsPPT` over `WordPort.party inPort` for every fixed `n ≥ 1` and distinct `p0, p1`.
+* `Cslib.Crypto.Protocols.UC.isCostBounded_liftRoutedProgram`: lifting a two-party routed
+  network program via `liftRoutedProgram p0 p1 hne` scales `WordInterface.requestCost` by at most
+  `2 * n + 1` over `WordPort.party inPort`.
 * `Cslib.Crypto.Protocols.UC.AdversaryRequestCostBounded.embedDummySim`: `embedDummySim p0 p1 hne`
   preserves `AdversaryRequestCostBounded` over `WordPort.party inPort` for every fixed `n ≥ 1` and
   distinct `p0, p1`.
@@ -326,7 +329,7 @@ theorem Adversary.IsPPT.embedDummySim {NQ₁ NR₁ NQ₂ NR₂ : Type}
 
 /-- Lifting a two-party routed network program onto `(p0, p1)` in `Fin n` multiplies its
 `requestCost` by at most `2 * n + 1`. -/
-private theorem isCostBounded_liftRoutedProgram {NQ NR α : Type}
+theorem isCostBounded_liftRoutedProgram {NQ NR α : Type}
     (inPort : WordPort In Out) (netOut : WordPort NQ NR) (p0 p1 : Fin n) (hne : p0 ≠ p1)
     {prog : ProbOracleComp (netSpec (RoutedNetQ 2 In NQ) (RoutedNetR Out NR)) α} {B : ℕ}
     (h : OracleComp.IsCostBounded
