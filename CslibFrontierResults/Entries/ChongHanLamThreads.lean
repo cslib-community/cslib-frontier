@@ -24,9 +24,11 @@ register_result "chong-han-lam-threads-forest" where
         and runs ⌊log i⌋ phases, reports an edge set B_i of procedure Iterative-MST, so \
         that B[1, ⌊log n⌋], the union of the reports, is the minimum spanning tree",
       locator := "Journal of the ACM 48(2): the stages and their union on p. 301, what \
-        Thread i computes on p. 302, the schedule of §3.2 on pp. 303–304, the summary of \
-        the requirements at the end of the last phase on p. 307, and §5.4 with procedure \
-        Thread i on pp. 316–317" }
+        Thread i computes on p. 302, the schedule of §3.2 on pp. 303–304, the requirements \
+        R1 to R5 of §4 on pp. 305–307 with the summary of what they give at the end of the \
+        last phase on p. 307, the opening of §5 on pp. 307–308, which sets up the induction \
+        over the phases that preserves them, and §5.4 with procedure Thread i on \
+        pp. 316–317" }
   ]
   theorems := [
     Cslib.Algorithms.ChongHanLam.isStaged_report,
