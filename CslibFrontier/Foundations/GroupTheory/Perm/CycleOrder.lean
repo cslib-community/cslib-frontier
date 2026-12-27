@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
-public import Mathlib.Data.Set.Card
 public import Mathlib.Order.Bounds.Basic
+import Mathlib.Data.Set.Card
 
 /-!
 # Circular lists from classes of a linear order
@@ -76,25 +76,15 @@ private theorem reach_of_le (hS : Equivalence S) (hfin : ∀ x, {y | S x y}.Fini
       (hS.trans (hS.symm hup.1.1) hxy) (hup.2 ⟨hxy, hlt⟩) rfl
     exact ⟨k + 1, (Function.iterate_succ_apply nxt k x).trans hk⟩
 
--- Climbing reaches the largest element of the class.
-private theorem reach_top (hS : Equivalence S) (hfin : ∀ x, {y | S x y}.Finite)
-    (h : IsCyclicSucc S nxt) (x : α) :
-    ∃ t k, nxt^[k] x = t ∧ S x t ∧ ¬∃ y, S t y ∧ t < y := by
-  induction hn : {z | S x z ∧ x < z}.ncard using Nat.strong_induction_on generalizing x with
-  | _ n ih =>
-    by_cases hx : ∃ y, S x y ∧ x < y
-    · obtain ⟨t, k, hk, hxt, ht⟩ := ih _ (hn ▸ ncard_above_lt hS hfin h hx) (nxt x) rfl
-      exact ⟨t, k + 1, (Function.iterate_succ_apply nxt k x).trans hk,
-        hS.trans (h.up x hx).1.1 hxt, ht⟩
-    · exact ⟨x, 0, rfl, hS.refl x, hx⟩
-
--- Iterating the successor from an element reaches every element of its class.
+-- Iterating the successor from an element reaches every element of its class: climb to
+-- the largest element, wrap to the least, and climb again.
 private theorem reach (hS : Equivalence S) (hfin : ∀ x, {y | S x y}.Finite)
     (h : IsCyclicSucc S nxt) {x y : α} (hxy : S x y) : ∃ k, nxt^[k] x = y := by
   rcases le_or_gt x y with hle | hlt
   · exact reach_of_le hS hfin h hxy hle
-  obtain ⟨t, k, hk, hxt, ht⟩ := reach_top hS hfin h x
-  have hw := h.wrap t ht
+  obtain ⟨t, hxt, hmax⟩ := (hfin x).exists_maximal ⟨x, hS.refl x⟩
+  obtain ⟨k, hk⟩ := reach_of_le hS hfin h hxt ((le_total x t).elim id (hmax (hS.refl x)))
+  have hw := h.wrap t fun ⟨z, htz, hlt⟩ => (hmax (hS.trans hxt htz) hlt.le).not_gt hlt
   have hty : S t y := hS.trans (hS.symm hxt) hxy
   obtain ⟨k', hk'⟩ := reach_of_le hS hfin h (hS.trans (hS.symm hw.1) hty) (hw.2 hty)
   exact ⟨k' + (k + 1), by rw [Function.iterate_add_apply, Function.iterate_succ_apply', hk, hk']⟩

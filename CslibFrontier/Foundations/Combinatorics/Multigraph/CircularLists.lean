@@ -74,14 +74,14 @@ namespace IsListing
 variable {G T : Set E} {pt : δ → V} {D : Set δ} {next θ : Perm δ} {edge : δ → E}
 
 /-- **Lists from a cyclic successor.** Let finitely many entries be stored, in a linear
-order, and let `S` relate two different entries exactly when both are stored and `G`
-joins their vertices. A map that sends each entry to the next larger entry of its class,
-and the largest to the least, is a permutation, and it gives the lists for `G`. For
-`G = ∅` these are the lists of the stored entries at each vertex. -/
+order, and let `S` relate every entry to itself and two different entries exactly when
+both are stored and `G` joins their vertices. A map that sends each entry to the next
+larger entry of its class, and the largest to the least, is a permutation, and it gives
+the lists for `G`. For `G = ∅` these are the lists of the stored entries at each vertex. -/
 theorem exists_of_isCyclicSucc [LinearOrder δ] (hD : D.Finite) {S : δ → δ → Prop}
     {nxt : δ → δ} (h : CycleOrder.IsCyclicSucc S nxt)
     (hS : ∀ d d', S d d' ↔ d = d' ∨ d ∈ D ∧ d' ∈ D ∧ Joins ends G (pt d) (pt d')) :
-    ∃ next : Perm δ, (∀ d, next d = nxt d) ∧ IsListing ends G pt D next := by
+    ∃ next : Perm δ, ⇑next = nxt ∧ IsListing ends G pt D next := by
   have hJ := Joins.equivalence (ends := ends) (S := G)
   have hequiv : Equivalence S := by
     refine ⟨fun d => (hS d d).2 (.inl rfl), fun {d d'} hdd => ?_, fun {a b c} hab hbc => ?_⟩
@@ -94,7 +94,7 @@ theorem exists_of_isCyclicSucc [LinearOrder δ] (hD : D.Finite) {S : δ → δ �
   have hfin (d : δ) : {d' | S d d'}.Finite := (hD.insert d).subset fun d' hdd =>
     ((hS d d').1 hdd).elim (fun heq => .inl heq.symm) fun hmem => .inr hmem.2.1
   obtain ⟨next, rfl, hnext⟩ := h.exists_perm hequiv hfin
-  refine ⟨next, fun _ => rfl, fun d => ?_, fun {d d'} hd hd' => ?_⟩
+  refine ⟨next, rfl, fun d => ?_, fun {d d'} hd hd' => ?_⟩
   · rcases (hS _ _).1 ((hnext d (next d)).1 ⟨1, zpow_one next ▸ rfl⟩) with heq | ⟨hd, hd', -⟩
     · rw [← heq]
     · exact iff_of_true hd' hd

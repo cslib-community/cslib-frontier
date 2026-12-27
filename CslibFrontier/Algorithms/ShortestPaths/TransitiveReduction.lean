@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.ShortestPaths.DistanceMatrix
 public import Mathlib.Data.Set.Card
 public import Mathlib.GroupTheory.Perm.Cycle.Basic
 public import Mathlib.Order.Antisymmetrization
+import CslibFrontier.Foundations.GroupTheory.Perm.FiberCycles
 import CslibFrontier.Foundations.GroupTheory.Perm.SameCycle
 
 /-!
@@ -380,23 +381,9 @@ private theorem IsCyclicExpansion.ncard_le [Finite V] {hd : IsDistanceMatrix d}
 
 /-- Each class can be joined to a cycle. -/
 private theorem exists_sameCycle_iff [Finite V] (hd : IsDistanceMatrix d) : ∃ σ : Equiv.Perm V,
-    ∀ i j, σ.SameCycle i j ↔ AtFixedDistance d i j := by
-  classical
-  let q := Quotient.mk (fixedSetoid hd)
-  have hq : ∀ {i j}, q i = q j ↔ AtFixedDistance d i j := Quotient.eq
-  choose f hf using fun c => (Set.toFinite {i | q i = c}).countable.exists_cycleOn
-  have hm : ∀ i, q (f (q i) i) = q i := fun i => (hf (q i)).1.1.mapsTo (show q i = q i from rfl)
-  have hn : ∀ (n : ℕ) i, (fun i => f (q i) i)^[n] i = (f (q i) ^ n) i := fun n i => by
-    induction n generalizing i with
-    | zero => rfl
-    | succ n ih => rw [Function.iterate_succ_apply, ih, hm, pow_succ, Equiv.Perm.mul_apply]
-  obtain ⟨σ, -, hσ⟩ := ForMathlib.Equiv.Perm.exists_sameCycle_iff_of_iterate
-    (fixedSetoid hd).iseqv (f := fun i => f (q i) i) (fun i => hq.mp (hm i).symm)
-    fun i j hij => by
-      obtain ⟨n, h⟩ := ((hf (q i)).1.2 (show q i = q i from rfl)
-        (show q j = q i from (hq.mpr hij).symm)).exists_nat_pow_eq
-      exact ⟨n, (hn n i).trans h⟩
-  exact ⟨σ, hσ⟩
+    ∀ i j, σ.SameCycle i j ↔ AtFixedDistance d i j :=
+  (ForMathlib.Equiv.Perm.exists_perm_fibers (Quotient.mk (fixedSetoid hd))).imp
+    fun _ hσ i j => (hσ i j).trans Quotient.eq
 
 open Classical in
 private theorem exists_isCyclicExpansion [Finite V] (hd : IsDistanceMatrix d) :

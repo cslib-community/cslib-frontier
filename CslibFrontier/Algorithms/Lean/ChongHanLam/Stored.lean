@@ -19,7 +19,8 @@ at its other end, and a permutation `next` gives the successor in a list (`Store
 file states the two changes that one phase (`step`) makes to such lists:
 
 * the merging of step 1(a) of procedure Thread i is one exchange of successors across the
-  edges stored at both ends (`Stores.merged`), as in §3.3;
+  edges stored at both ends (`Stores.isListing_merged`), as in §3.3, when these edges
+  close no circuit;
 * the entries that survive steps 1(b) to 3, each linked to the next larger survivor of its
   merged list and the largest to the least, store the lists after the phase
   (`Stores.step`). The paper does not fix this order: it leaves the relinking to standard
@@ -37,7 +38,8 @@ No pointers, machine or time: the lists are the cycles of a permutation.
 
 ## Main results
 
-* `Cslib.Algorithms.ChongHanLam.Stores.merged`: merging by exchanging successors.
+* `Cslib.Algorithms.ChongHanLam.Stores.isListing_merged`: merging by exchanging
+  successors.
 * `Cslib.Algorithms.ChongHanLam.Stores.step`: the lists after a phase.
 
 ## References
@@ -67,14 +69,15 @@ structure IsEntries (ends : E → Sym2 V) (edge : δ → E) (pt : δ → V) (mat
 
 /-- The stored entries `D` with the successor `next` store the lists `σ`: the stored
 entries are the entries of the lists, and two of them are in one circular list exactly
-when their vertices are in one group. -/
+when their vertices are in one group. Only `σ.darts` and `σ.group` are described, not the
+live vertices and the thresholds. -/
 structure Stores (ends : E → Sym2 V) (σ : State V E W) (edge : δ → E) (pt : δ → V)
-    (mate : δ → δ) (D : Set δ) (next : Perm δ) : Prop where
+    (D : Set δ) (next : Perm δ) : Prop where
   /-- The circular lists are the groups. -/
   listing : IsListing ends σ.group pt D next
   /-- The stored entries are the entries of the lists. -/
   mem_darts (d : δ) : (edge d, pt d) ∈ σ.darts ↔ d ∈ D
-  /-- Every entry of a list is an entry. -/
+  /-- Every pair in the lists is the edge and the vertex of some entry. -/
   exists_entry {e : E} {x : V} : (e, x) ∈ σ.darts → ∃ d, edge d = e ∧ pt d = x
 
 /-- `θ` exchanges the two entries of every edge of `I` stored at both ends. -/
@@ -91,40 +94,40 @@ variable {ends : E → Sym2 V} {w : E → W} {σ : State V E W} {I : Set E} {m :
   {c' : ℕ} {edge : δ → E} {pt : δ → V} {mate : δ → δ} {D : Set δ} {next θ P : Perm δ}
 
 omit [LinearOrder W] in
-/-- The edge of an entry is stored at both ends when the entry and its mate are stored. -/
-theorem edge_mem_full (h : Stores ends σ edge pt mate D next)
-    (he : IsEntries ends edge pt mate) {d : δ} :
-    edge d ∈ full ends σ I ↔ edge d ∈ I ∧ d ∈ D ∧ mate d ∈ D := by
-  constructor
-  · rintro ⟨hI, hall⟩
-    refine ⟨hI, (h.mem_darts d).1 (hall _ ?_), (h.mem_darts (mate d)).1 ?_⟩
-    · rw [he.ends_edge]
-      exact Sym2.mem_mk_left _ _
-    · rw [he.edge_mate]
-      exact hall _ (by rw [he.ends_edge]; exact Sym2.mem_mk_right _ _)
-  · rintro ⟨hI, hd, hmd⟩
-    refine ⟨hI, fun x hx => ?_⟩
-    rw [he.ends_edge, Sym2.mem_iff] at hx
-    rcases hx with rfl | rfl
-    · exact (h.mem_darts d).2 hd
-    · have := (h.mem_darts (mate d)).2 hmd
-      rwa [he.edge_mate] at this
+/-- Finitely many entries are stored: an edge has at most two entries. -/
+theorem finite (h : Stores ends σ edge pt D next) (he : IsEntries ends edge pt mate) :
+    D.Finite := by
+  refine (σ.darts.finite_toSet.preimage' (f := fun d => (edge d, pt d)) fun p _ => ?_).subset
+    fun d hd => (h.mem_darts d).2 hd
+  rcases Set.eq_empty_or_nonempty ((fun d => (edge d, pt d)) ⁻¹' {p}) with h0 | ⟨d₀, hd₀⟩
+  · rw [h0]
+    exact Set.finite_empty
+  · exact (Set.toFinite {d₀, mate d₀}).subset fun d hd =>
+      he.eq_or_eq_mate (congrArg Prod.fst (Eq.trans hd (Eq.symm hd₀)))
 
 omit [LinearOrder W] in
-/-- **Merging lists.** Exchanging the successors of the two entries of every edge of `I`
-stored at both ends merges the lists along these edges, when none of them closes a
-circuit. -/
-theorem merged (h : Stores ends σ edge pt mate D next) (hD : D.Finite)
+-- The edge of an entry is stored at both ends when the entry and its mate are stored.
+private theorem edge_mem_full_iff (h : Stores ends σ edge pt D next)
+    (he : IsEntries ends edge pt mate) {d : δ} :
+    edge d ∈ full ends σ I ↔ edge d ∈ I ∧ d ∈ D ∧ mate d ∈ D :=
+  (mem_full_iff (he.ends_edge d)).trans <| and_congr_right fun _ =>
+    and_congr (h.mem_darts d) (he.edge_mate d ▸ h.mem_darts (mate d))
+
+omit [LinearOrder W] in
+/-- **Merging lists.** If no edge of `I` stored at both ends closes a circuit with the
+groups and the other such edges, then exchanging the successors of the two entries of
+every such edge gives the lists of the merged groups. -/
+theorem isListing_merged (h : Stores ends σ edge pt D next)
     (he : IsEntries ends edge pt mate) (hθ : IsCross I edge mate D θ)
     (forest : ∀ e ∈ full ends σ I, ∀ x y, ends e = s(x, y) →
       ¬Joins ends (σ.group ∪ full ends σ I \ {e}) x y) :
     IsListing ends (merged ends σ I) pt D (next * θ) := by
   have hcross {d : δ} (hd : θ d ≠ d) : d ∈ D ∧ mate d ∈ D ∧ edge d ∈ I :=
     not_not.1 fun hc => hd (hθ.fix hc)
-  refine h.listing.mul (θ := θ) (T := full ends σ I) (edge := edge) hD
+  refine h.listing.mul (θ := θ) (T := full ends σ I) (edge := edge) (h.finite he)
     (fun d hd => ?_) (fun d d' hd _ hedge => ?_) (fun e hfull => ?_) forest
   · have hc := hcross hd
-    refine ⟨hc.1, (h.edge_mem_full he).2 ⟨hc.2.2, hc.1, hc.2.1⟩, ?_⟩
+    refine ⟨hc.1, (h.edge_mem_full_iff he).2 ⟨hc.2.2, hc.1, hc.2.1⟩, ?_⟩
     rw [hθ.cross hc.1 hc.2.1 hc.2.2]
     exact he.ends_edge d
   · have hc := hcross hd
@@ -132,31 +135,28 @@ theorem merged (h : Stores ends σ edge pt mate D next) (hD : D.Finite)
     exact he.eq_or_eq_mate hedge
   · obtain ⟨x, hx⟩ : ∃ x, x ∈ ends e := Sym2.ind (fun a b => ⟨a, Sym2.mem_mk_left a b⟩) (ends e)
     obtain ⟨d, rfl, rfl⟩ := h.exists_entry (hfull.2 x hx)
-    have hc := (h.edge_mem_full he).1 hfull
+    have hc := (h.edge_mem_full_iff he).1 hfull
     refine ⟨d, fun heq => forest _ hfull _ _ (he.ends_edge d) ?_, rfl⟩
     rw [← hθ.cross hc.2.1 hc.2.2 hc.1, heq]
 
-variable (hm : IsListing ends (ChongHanLam.merged ends σ I) pt D P)
-include hm
-
-/-- **The lists after a phase.** The stored entries that survive the phase, each sent to
-the next larger survivor of its merged list and the largest to the least, store the lists
-after the phase. -/
-theorem step [LinearOrder δ] (h : Stores ends σ edge pt mate D next) (hD : D.Finite)
-    {D' : Set δ} {nxt : δ → δ}
-    (hD' : ∀ d, d ∈ D' ↔ d ∈ D ∧ Survives ends w σ I m (pt d) ∧
-      (edge d, pt d) ∈ truncatedList ends w σ I m c' (pt d) ∧
-      (w (edge d) : WithTop W) < newThreshold ends w σ I m c' (pt d))
+/-- **The lists after a phase.** Let `P` list the merged groups, let `D'` be the entries
+of the lists after the phase, and let `nxt` send each of them to the next larger one in
+its cycle of `P`, the largest to the least, and every other entry to itself. Then `nxt` is
+a permutation, and it stores the lists after the phase. -/
+theorem step [LinearOrder δ] (h : Stores ends σ edge pt D next) (hD : D.Finite)
+    (hm : IsListing ends (merged ends σ I) pt D P) {D' : Set δ} {nxt : δ → δ}
+    (hD' : ∀ d, d ∈ D' ↔ (edge d, pt d) ∈ (ChongHanLam.step ends w σ I m c').darts)
     (hcyc : CycleOrder.IsCyclicSucc
       (fun d d' => d = d' ∨ d ∈ D' ∧ d' ∈ D' ∧ P.SameCycle d d') nxt) :
-    ∃ next' : Perm δ, (∀ d, next' d = nxt d) ∧
-      Stores ends (ChongHanLam.step ends w σ I m c') edge pt mate D' next' := by
+    ∃ next' : Perm δ, ⇑next' = nxt ∧
+      Stores ends (ChongHanLam.step ends w σ I m c') edge pt D' next' := by
+  have hsub {d : δ} (hd : d ∈ D') : d ∈ D :=
+    (h.mem_darts d).1 (mem_darts_step.1 ((hD' d).1 hd)).1
   obtain ⟨next', hnext, hlist⟩ := IsListing.exists_of_isCyclicSucc
-    (hD.subset fun d hd => ((hD' d).1 hd).1) hcyc fun d d' =>
+    (hD.subset fun _ => hsub) hcyc fun d d' =>
     or_congr_right (and_congr_right fun hd => and_congr_right fun hd' =>
-      hm.sameCycle_iff ((hD' d).1 hd).1 ((hD' d').1 hd').1)
-  exact ⟨next', hnext, hlist,
-    fun d => mem_darts_step.trans ((and_congr_left' (h.mem_darts d)).trans (hD' d).symm),
+      hm.sameCycle_iff (hsub hd) (hsub hd'))
+  exact ⟨next', hnext, hlist, fun d => (hD' d).symm,
     fun hdart => h.exists_entry (mem_darts_step.1 hdart).1⟩
 
 end Stores
