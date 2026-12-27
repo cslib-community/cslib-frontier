@@ -18,7 +18,6 @@ import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
 import CslibFrontier.Crypto.Protocols.UC.PPT.MultiSessionSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.PairEmbedSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
-import CslibFrontier.Crypto.Protocols.UC.PPT.SwapTransport
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
@@ -199,7 +198,7 @@ theorem hCom2BitOTSimWord_isPPT {cap : ℕ → ℕ}
     (hCom2BitOTSimWord cap).IsPPT hCom2IdealNetPort hCom2BitOTRoutedNetPort :=
   isPPT_compSim_hCom2Sim (hCom2_multiHybridSim_isPPT hComBitOTRealNetPort _
     (Fin.forall_fin_two.mpr ⟨hComBitOTSimWord_isPPT hcap,
-      embedDummySim_swap_isPPT hcomIn (hComBitOTSimWord_isPPT hcap)⟩))
+      (hComBitOTSimWord_isPPT hcap).embedDummySim hcomIn (1 : Fin 2) (0 : Fin 2) (by decide)⟩))
 
 /-- `compSim (hCom2BitOTSimWord cap) A` is uniform strict PPT for every `SteadyAdversaryAdmissible`
 adversary `A` (#5293), whenever `cap` is computable in polynomial time from unary `κ` to unary

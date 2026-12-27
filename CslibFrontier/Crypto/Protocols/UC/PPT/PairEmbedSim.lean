@@ -20,8 +20,8 @@ import CslibFrontier.Tactic.RealizePPT
 Lifts uniform strict-PPT certificates (`Adversary.IsPPT`) and per-activation request-cost bounds
 (`AdversaryRequestCostBounded`) for a two-party dummy-adversary simulator through
 `Cslib.Crypto.Protocols.UC.embedDummySim` onto any pair of distinct parties `p0 ≠ p1` in `Fin n`
-(`n ≥ 1`), generalizing the two-party swap `embedDummySim_swap_isPPT` in `SwapTransport.lean` and
-reusing `pairParam`, `remapPartyWord`, and `CertifiedStep.adapt`.
+(`n ≥ 1`), including the two-party swap used in `SwapTransport.lean`, reusing `pairParam`,
+`remapPartyWord`, and `CertifiedStep.adapt`.
 
 ## Main results
 

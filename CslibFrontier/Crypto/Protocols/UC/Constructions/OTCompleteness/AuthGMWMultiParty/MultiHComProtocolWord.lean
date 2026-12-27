@@ -94,7 +94,7 @@ private theorem encMultiHComNetQ_apply {n : ℕ} (q : MultiHComNetQ n) :
     encMultiHComNetQ n q = encMultiHComNetQPayload n (multiHComNetQEquiv n q) := rfl
 
 private theorem encMultiHComCompNetQ_apply {n : ℕ} (q : MultiHComCompNetQ n) :
-    encMultiHComCompNetQ n q = encMultiHComCompNetQPayload n (multiHComCompNetQEquiv n q) := rfl
+    encMultiHComCompNetQ n q = encMultiHComCompNetQPayload n (multiNetQEquiv _ _ _ q) := rfl
 
 /-! ### Encoded-state length and growth bounds -/
 
@@ -639,25 +639,6 @@ private theorem computable_compNetBudget (n : ℕ) [NeZero n] :
     ComputableInPolyTime.length_bits.comp (hnorm.comp (.snd _ _))
   realize_ppt [compNetBudget, netBudgetOfLen, slotStride]
 
-private theorem multiHComCompNet_decode (n : ℕ) [NeZero n] (w : List Bool) :
-    (multiHComCompNetPort n).queryDecoder.decode w =
-      if w.headD false then
-        if hm : 0 < pairCount n then
-          let _ : NeZero (pairCount n) := ⟨Nat.ne_of_gt hm⟩
-          .sub ((WordPort.finDecoder (pairCount n)).decode (undelimit w.tail))
-            ((multiHComSubNetPort n).queryDecoder.decode (dropDelimited w.tail))
-        else .outer ((multiHComNetPort n).queryDecoder.decode w.tail)
-      else .outer ((multiHComNetPort n).queryDecoder.decode w.tail) := by
-  cases hw : w.head? with
-  | none =>
-    by_cases hm : 0 < pairCount n <;>
-      simp [multiHComCompNetPort, multiHComCompNetQDecoder, Decoder.mapEquiv, Decoder.map,
-        Decoder.sum, Decoder.pair, multiHComCompNetQEquiv, multiHComNetPort, hw, hm]
-  | some b =>
-    cases b <;> by_cases hm : 0 < pairCount n <;>
-      simp [multiHComCompNetPort, multiHComCompNetQDecoder, Decoder.mapEquiv, Decoder.map,
-        Decoder.sum, Decoder.pair, multiHComCompNetQEquiv, multiHComNetPort, hw, hm]
-
 private theorem multiHComCompNet_inl (n : ℕ) [NeZero n] (r : MultiHComNetR) :
     (multiHComCompNetPort n).reply (.inl r) = false :: (multiHComNetPort n).reply r := rfl
 
@@ -840,16 +821,14 @@ theorem multiHComWordProtocol_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
     (hcap : ComputableInPolyTime cap encUnary encNat) :
     (multiHComWordProtocol n cap).IsPPT (multiHComPartyPort n) (multiHComCompNetPort n) := by
   obtain ⟨_, _, _, hd⟩ := sessionRouterWord_exists_poly_cert n hcap
+  let hdec := WordPort.multiNet_decode (pairCount n) (multiHComNetPort n) (multiHComSubNetPort n)
   let a := multiHybridWrapCert (multiHComSubNetPort n) (multiHComCompNetPort n)
-    (multiHComHybridWordCert n hcap) (multiHComCompNet_inl n) (multiHComCompNet_inr n)
-    (multiHComCompNet_decode n)
+    (multiHComHybridWordCert n hcap) (multiHComCompNet_inl n) (multiHComCompNet_inr n) hdec
   have hsteady (p : PPTParam n) (b : ℕ) (w : List Bool) :
       a.growth ⟨p.secParam, b, p.corrupted⟩ w ≤ a.growth p w := by
     dsimp only [a]
-    rw [multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n)
-        (multiHComCompNet_decode n),
-      multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n)
-        (multiHComCompNet_decode n)]
+    rw [multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n) hdec,
+      multiHybridWrapCert_growth _ _ _ (multiHComCompNet_inl n) (multiHComCompNet_inr n) hdec]
     exact Nat.le_refl _
   refine hd.isPPT_comp a hsteady (compNetBudget n) (computable_compNetBudget n) fun p req s => ?_
   refine isCostBounded_multiHybridWrap_handle (multiHComPartyPort n) (multiHComSubPartyPort n)
@@ -869,7 +848,7 @@ theorem multiHComWordProtocol_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
         ((multiHComCompNetPort n).query (.sub e sq)).length := by
       change (encSum (encProd (encFinEnum (Fin n)) encHComInput) encHCom2Backdoor sq).length ≤
         (encMultiHComCompNetQ n (.sub e sq)).length
-      enc_len [encMultiHComCompNetQ_apply, multiHComCompNetQEquiv, Equiv.coe_fn_mk]
+      enc_len [encMultiHComCompNetQ_apply, multiNetQEquiv, Equiv.coe_fn_mk]
     dsimp only [compNetBudget]; rw [hq]
     have hS : 1 ≤ slotStride n p.secParam := Nat.succ_pos _
     refine le_trans ?_ (Nat.le_mul_of_pos_left _ (by omega : 0 < n + 2))

@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComWordRealize
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTHomomorphicCommitment.HCom2.BitOTWordRealize
-public import CslibFrontier.Crypto.Protocols.UC.PPT.MultiSessionSim
 import CslibFrontier.Crypto.Game.Eval
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWMultiParty.MultiHComProtocolWord
 import CslibFrontier.Crypto.Protocols.UC.PPT.LinearReplyComposition
+import CslibFrontier.Crypto.Protocols.UC.PPT.MultiSessionSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.PairEmbedSim
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
 import CslibFrontier.Tactic.Negligible
@@ -285,20 +285,6 @@ private theorem computable_multiHComPairCap_unary (n : ℕ) {cap : ℕ → ℕ}
     ComputableInPolyTime (multiHComPairCap n cap) encUnary encUnary := by
   realize_ppt [multiHComPairCap]
 
-private theorem multiHComCompNetPort_eq_multiNet (n : ℕ) [NeZero n] :
-    multiHComCompNetPort n =
-      WordPort.multiNet (pairCount n) (multiHComNetPort n) (multiHComSubNetPort n) := by
-  have heq : multiHComCompNetQEquiv n =
-      multiNetQEquiv (pairCount n) (MultiHComNetQ n)
-        (RoutedNetQ n HComInput HCom2Backdoor) :=
-    Equiv.ext fun | .outer _ => rfl | .sub _ _ => rfl
-  let dR := multiHComNetRDecoder.sum (multiHComSubNetPort n).replyDecoder
-  have hport (d : Decoder (encMultiHComCompNetQPayload n)) :
-      WordPort.ofDecoder (d.mapEquiv (multiHComCompNetQEquiv n)) dR =
-        WordPort.ofDecoder (d.mapEquiv (multiNetQEquiv (pairCount n) _ _)) dR :=
-    congrArg (fun e => WordPort.ofDecoder (d.mapEquiv e) dR) heq
-  exact hport _
-
 /-- `multiHComWordProtocolOfBitOT n cap` is uniform strict PPT over
 `(multiHComPartyPort n, multiHComOfBitOTCompNetPort n)` for every fixed `n ≥ 1` (including `n = 1`
 and `n = 2`) whenever `cap` is computable in polynomial time from unary `κ` to unary `cap κ`. -/
@@ -324,16 +310,14 @@ theorem multiHComSimWordOfBitOT_isPPT (n : ℕ) [NeZero n] {cap : ℕ → ℕ}
   have hpairCost := adversaryRequestCostBounded_hCom2BitOTSimWord (multiHComPairCap n cap)
   have hmidPPT : (multiHybridSim (In := MultiHComInput n) (Out := MultiHComOutput n)
       (NetQ := MultiHComNetQ n) (NetR := MultiHComNetR) (multiHComPairSimOfBitOT n cap)).IsPPT
-      (multiHComRealNetPort n) (multiHComOfBitOTRealNetPort n) := by
-    rw [multiHComRealNetPort, multiHComCompNetPort_eq_multiNet]
-    exact Adversary.IsPPT.multiHybridSim (multiHComPartyPort n) (multiHComNetPort n) fun e =>
+      (multiHComRealNetPort n) (multiHComOfBitOTRealNetPort n) :=
+    Adversary.IsPPT.multiHybridSim (multiHComPartyPort n) (multiHComNetPort n) fun e =>
       hpairPPT.embedDummySim hcomIn (pair0 e) (pair1 e) (pair0_ne_pair1 e)
   have hmidCost : AdversaryRequestCostBounded (multiHComRealNetPort n)
       (multiHComOfBitOTRealNetPort n)
       (multiHybridSim (In := MultiHComInput n) (Out := MultiHComOutput n)
-        (NetQ := MultiHComNetQ n) (NetR := MultiHComNetR) (multiHComPairSimOfBitOT n cap)) := by
-    rw [multiHComRealNetPort, multiHComCompNetPort_eq_multiNet]
-    exact AdversaryRequestCostBounded.multiHybridSim (multiHComPartyPort n) (multiHComNetPort n)
+        (NetQ := MultiHComNetQ n) (NetR := MultiHComNetR) (multiHComPairSimOfBitOT n cap)) :=
+    AdversaryRequestCostBounded.multiHybridSim (multiHComPartyPort n) (multiHComNetPort n)
       fun e => hpairCost.embedDummySim hcomIn (pair0 e) (pair1 e) (pair0_ne_pair1 e)
   exact hmidCost.isPPT_compSim_of_linearReply hmidPPT
     (multiHComSimWord_isPPT n (ComputableInPolyTime.unary_to_binary.comp hcap)) 2 16

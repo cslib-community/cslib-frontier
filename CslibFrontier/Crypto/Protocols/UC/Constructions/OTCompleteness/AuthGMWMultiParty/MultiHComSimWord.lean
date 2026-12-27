@@ -303,7 +303,7 @@ private theorem length_compNetQ_le_real {n : ℕ} [NeZero n] (cq : MultiHComComp
       ((multiHComRealNetPort n).query (.inr cq)).length := by
   change _ ≤ (encSum (multiHComPartyPort n).query (encMultiHComCompNetQ n) (.inr cq)).length
   cases cq <;> simp only [encSum_inr, List.length_cons, encMultiHComCompNetQ,
-    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, multiHComCompNetQEquiv,
+    Function.Embedding.trans_apply, Equiv.coe_toEmbedding, multiNetQEquiv,
     Equiv.coe_fn_mk, encSum_inl] <;> first | enc_len | omega
 
 private theorem length_checkKey_fields_le {n : ℕ} (ck : CheckKey n) :

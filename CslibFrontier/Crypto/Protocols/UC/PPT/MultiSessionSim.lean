@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Protocols.UC.MultiSessionPorts
 public import CslibFrontier.Crypto.Protocols.UC.PPT.HetMultiSession
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
 import CslibFrontier.Crypto.Protocols.UC.PPT.SteadyComposition
@@ -14,27 +15,18 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.RealizePPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Strict-PPT composition and simulator transport for homogeneous `MultiNetQ`
 
-Defines the canonical computable untagged word port `WordPort.multiNet` for homogeneous
-`m`-session composed networks `MultiNetQ m NetQ SubQ` (covering `m = 0` by decoding every word's
-tail as `.outer`, and `0 < m` via unary `WordPort.finDecoder m` with untagged `NetR ⊕ SubR`
-replies), and proves strict-PPT and request-cost closure for `composeFamily` and `multiHybridSim`
-over `WordPort.multiNet`.
-
-## Main definitions
-
-* `Cslib.Crypto.Protocols.UC.multiNetQEquiv`: sum equivalence
-  `MultiNetQ m NetQ SubQ ≃ NetQ ⊕ (Fin m × SubQ)`.
-* `Cslib.Crypto.Protocols.UC.WordPort.multiNet`: computable total `WordPort` for
-  `(MultiNetQ m NetQ SubQ, NetR ⊕ SubR)` for every `m : ℕ` (including `m = 0`).
+Proves strict-PPT and request-cost closure for `composeFamily` and `multiHybridSim` over the
+canonical computable untagged word port `WordPort.multiNet` (publicly imported from
+`MultiSessionPorts.lean`) for homogeneous `m`-session composed networks `MultiNetQ m NetQ SubQ`
+and untagged `NetR ⊕ SubR` replies, for every fixed `m : ℕ` (including `m = 0`).
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.WordPort.multiNet_decode`: explicit decoding equation matching
-  `multiHybridWrapCert`.
 * `Cslib.Crypto.Protocols.UC.composeFamily_isPPT_of_steady`: composing a steady, cost-bounded
   `MultiHybridProtocol` with any family of strict-PPT subroutine protocols yields a strict-PPT
   protocol over `WordPort.multiNet`.
@@ -56,65 +48,7 @@ namespace Cslib.Crypto.Protocols.UC
 
 open Cslib.Probability Turing.MultiTapeTM
 
-/-! ### 1. Untagged homogeneous `MultiNetQ` word port -/
-
-/-- Sum equivalence separating outer queries from session-indexed subroutine queries in
-`MultiNetQ m NetQ SubQ`. -/
-@[expose] def multiNetQEquiv (m : ℕ) (NetQ SubQ : Type) :
-    MultiNetQ m NetQ SubQ ≃ NetQ ⊕ (Fin m × SubQ) where
-  toFun
-    | .outer q => .inl q
-    | .sub j q => .inr (j, q)
-  invFun
-    | .inl q => .outer q
-    | .inr (j, q) => .sub j q
-  left_inv
-    | .outer _ => rfl
-    | .sub _ _ => rfl
-  right_inv
-    | .inl _ => rfl
-    | .inr (_, _) => rfl
-
-/-- Total computable word port for the untagged homogeneous composed network
-`(MultiNetQ m NetQ SubQ, NetR ⊕ SubR)`. When `0 < m`, `.sub` queries pair unary
-`WordPort.finDecoder m` with `subNet.queryDecoder`; when `m = 0`, the `.sub` summand is empty and
-every word's tail is decoded as an `.outer` query. -/
-@[expose] def WordPort.multiNet (m : ℕ) {NetQ NetR SubQ SubR : Type}
-    (net : WordPort NetQ NetR) (subNet : WordPort SubQ SubR) :
-    WordPort (MultiNetQ m NetQ SubQ) (NetR ⊕ SubR) :=
-  let dPayload : Decoder (encSum net.query (encProd (encFinEnum (Fin m)) subNet.query)) :=
-    if hm : 0 < m then
-      letI : NeZero m := ⟨Nat.ne_of_gt hm⟩
-      net.queryDecoder.sum ((WordPort.finDecoder m).pair subNet.queryDecoder)
-    else
-      { decode := fun w => .inl (net.queryDecoder.decode w.tail)
-        decode_enc := fun
-          | .inl q => by simp [net.queryDecoder.decode_enc]
-          | .inr ⟨j, _⟩ => absurd (Nat.lt_of_le_of_lt (Nat.zero_le _) j.isLt) hm
-        computable := by
-          obtain ⟨_, _, hA⟩ := net.queryDecoder.computable
-          exact ⟨_, _, (ComputableInDegree.inl _ _).comp
-            (hA.comp Turing.MultiTapeTM.Internal.DecoderWords.tail_degree)⟩ }
-  .ofDecoder (dPayload.mapEquiv (multiNetQEquiv m NetQ SubQ))
-    (net.replyDecoder.sum subNet.replyDecoder)
-
-/-- Explicit decoding equation for `WordPort.multiNet`, matching the `hdec` premise of
-`multiHybridWrapCert`. -/
-theorem WordPort.multiNet_decode (m : ℕ) {NetQ NetR SubQ SubR : Type}
-    (net : WordPort NetQ NetR) (subNet : WordPort SubQ SubR) (w : List Bool) :
-    (WordPort.multiNet m net subNet).queryDecoder.decode w =
-      if w.headD false then
-        if hm : 0 < m then
-          let _ : NeZero m := ⟨Nat.ne_of_gt hm⟩
-          .sub ((WordPort.finDecoder m).decode (undelimit w.tail))
-            (subNet.queryDecoder.decode (dropDelimited w.tail))
-        else .outer (net.queryDecoder.decode w.tail)
-      else .outer (net.queryDecoder.decode w.tail) := by
-  rcases w with _ | ⟨_ | _, _⟩ <;> by_cases hm : 0 < m <;>
-    simp [WordPort.multiNet, Decoder.mapEquiv, Decoder.map, Decoder.sum, Decoder.pair,
-      multiNetQEquiv, hm]
-
-/-! ### 2. Steady composition for `composeFamily` -/
+/-! ### 1. Steady composition for `composeFamily` -/
 
 /-- Composing a steady, request-cost-bounded `MultiHybridProtocol` `ρ` with any family of uniform
 strict-PPT subroutine protocols `π : Fin m → Protocol n ...` yields a uniform strict-PPT protocol
@@ -184,7 +118,7 @@ theorem composeFamily_isPPT_of_steady
     dsimp only [wBudget]
     omega
 
-/-! ### 3. Strict-PPT closure for `multiHybridSim` -/
+/-! ### 2. Strict-PPT closure for `multiHybridSim` -/
 
 section MultiHybridSim
 
@@ -225,22 +159,6 @@ private theorem adapt_multiSubNetPortMap {NQ NR α : Type}
     OracleComp.substitute_eq_interpret]
   exact congrArg (OracleComp.interpret · prog) (funext fun | .inl _ => rfl | .inr _ => rfl)
 
-/-- Typed outer pass-through query decoded from a non-subroutine routed network word. -/
-private def multiPassQuery (party : WordPort (Fin n × In) (Option Out))
-    (raw : WordPort NetQ NetR) (w : List Bool) :
-    RoutedNetQ n In (MultiNetQ m NetQ (RoutedNetQ n SubIn NQ₂)) :=
-  if w.headD false then .inr (.outer (raw.queryDecoder.decode w.tail.tail))
-  else .inl (party.queryDecoder.decode w.tail)
-
-private theorem multiPassQuery_enc (party : WordPort (Fin n × In) (Option Out))
-    (raw : WordPort NetQ NetR) (sub : WordPort (Fin n × SubIn) (Option SubOut))
-    (subNet₂ : WordPort NQ₂ NR₂) (w : List Bool) :
-    (WordPort.sum party (WordPort.multiNet m raw (WordPort.sum sub subNet₂))).query
-        (multiPassQuery (m := m) (SubIn := SubIn) (NQ₂ := NQ₂) party raw w) =
-      passQueryWord party raw w := by
-  dsimp only [multiPassQuery, passQueryWord]
-  cases w.headD false <;> rfl
-
 /-- Word-level pass-through computation for outer party and outer network queries. -/
 private def multiPassComp (party : WordPort (Fin n × In) (Option Out))
     (raw : WordPort NetQ NetR) (sub : WordPort (Fin n × SubIn) (Option SubOut))
@@ -253,51 +171,10 @@ private def multiPassComp (party : WordPort (Fin n × In) (Option Out))
     (call : WordCodec.Call n Unit) : FunctionOracleComp Unit (List Bool × List Bool) :=
   let net₂ := WordPort.sum party (WordPort.multiNet m raw (WordPort.sum sub subNet₂))
   let c := finPiCodec fun k => (d k).codec call.param.secParam call.param.corrupted
-  let q := multiPassQuery (m := m) (SubIn := SubIn) (NQ₂ := NQ₂) party raw call.request.payload
+  let q := net₂.queryDecoder.decode (passQueryWord party raw call.request.payload)
   (fun u => (outerReplyWord party raw u, c.enc (c.decode call.stateWord))) <$>
     (net₂.reply <$> ProbOracleComp.lowerWith (WordInterface.net net₂) call.param.replyBound
       (ProbOracleComp.query q))
-
-private theorem multiPassComp_ppt (party : WordPort (Fin n × In) (Option Out))
-    (raw : WordPort NetQ NetR) (sub : WordPort (Fin n × SubIn) (Option SubOut))
-    (subNet₁ : WordPort NQ₁ NR₁) (subNet₂ : WordPort NQ₂ NR₂)
-    {S : (j : Fin m) → Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
-      (RoutedNetQ n SubIn NQ₂) (RoutedNetR SubOut NR₂)}
-    (d : ∀ j : Fin m, PPTCertificate (S j) (WordInterface.net (WordPort.sum sub subNet₂))
-      (WordInterface.net (WordPort.sum sub subNet₁))) :
-    IsOraclePPTOn (Operation := Unit) (WordCodec.callEnc (ch := Unit) n) (encProd encBits encBits)
-      (multiPassComp party raw sub subNet₂ d) := by
-  let net₂ := WordPort.sum party (WordPort.multiNet m raw (WordPort.sum sub subNet₂))
-  let eC := WordCodec.callEnc (ch := Unit) n
-  have hparam := WordCodec.call_param_pt (n := n) (ch := Unit)
-  have hpay := WordCodec.call_pay_pt (n := n) (ch := Unit)
-  have hsw := WordCodec.call_sw_pt (n := n) (ch := Unit)
-  have hreq : ComputableInPolyTime (fun call : WordCodec.Call n Unit =>
-      (WordInterface.net net₂).request
-        (multiPassQuery (m := m) (SubIn := SubIn) (NQ₂ := NQ₂) party raw call.request.payload))
-      eC encBits := by
-    have heq : (fun call : WordCodec.Call n Unit => (WordInterface.net net₂).request
-          (multiPassQuery (m := m) (SubIn := SubIn) (NQ₂ := NQ₂) party raw call.request.payload)) =
-        (passQueryWord party raw ∘ fun call : WordCodec.Call n Unit => call.request.payload) :=
-      funext fun call => multiPassQuery_enc party raw sub subNet₂ call.request.payload
-    rw [heq]
-    exact (computable_passQueryWord party raw).comp hpay
-  have hq := (WordInterface.net net₂).isOraclePPTOn_lowerWith_query (input := eC)
-    (query := fun call =>
-      multiPassQuery (m := m) (SubIn := SubIn) (NQ₂ := NQ₂) party raw call.request.payload)
-    (limit := fun call => call.param.replyBound)
-    (.const (encOut := encFinite Unit) ()) hreq (by realize_ppt)
-  have hnorm := computable_finPiCodec_normalize
-    (fun k (p : PPTParam n) => (d k).codec p.secParam p.corrupted) fun k => (d k).normalize
-  have hout := computable_outerReplyWord party raw
-  have hret : ComputableInPolyTime (fun z : WordCodec.Call n Unit × List Bool =>
-      (outerReplyWord party raw z.2,
-        (finPiCodec fun k => (d k).codec z.1.param.secParam z.1.param.corrupted).enc
-          ((finPiCodec fun k => (d k).codec z.1.param.secParam z.1.param.corrupted).decode
-            z.1.stateWord)))
-      (encProd eC encBits) (encProd encBits encBits) :=
-    (hout.comp (.snd _ _)).prod (hnorm.comp ((hparam.comp (.fst _ _)).prod (hsw.comp (.fst _ _))))
-  exact hq.map_with hret
 
 /-- Word-level subroutine-session computation for session `j : Fin m`. -/
 private def multiSubComp (party : WordPort (Fin n × In) (Option Out))
@@ -323,7 +200,7 @@ private def multiSubComp (party : WordPort (Fin n × In) (Option Out))
         ((multiSubNetPortMap party raw sub subNet₂ j).adapt
           (((S j p.secParam p.corrupted).handle qj).run sj)))
 
-private theorem multiSubComp_ppt (party : WordPort (Fin n × In) (Option Out))
+private theorem multiSubStep (party : WordPort (Fin n × In) (Option Out))
     (raw : WordPort NetQ NetR) (sub : WordPort (Fin n × SubIn) (Option SubOut))
     (subNet₁ : WordPort NQ₁ NR₁) (subNet₂ : WordPort NQ₂ NR₂)
     {S : (j : Fin m) → Adversary n (RoutedNetQ n SubIn NQ₁) (RoutedNetR SubOut NR₁)
@@ -331,41 +208,23 @@ private theorem multiSubComp_ppt (party : WordPort (Fin n × In) (Option Out))
     (d : ∀ j : Fin m, PPTCertificate (S j) (WordInterface.net (WordPort.sum sub subNet₂))
       (WordInterface.net (WordPort.sum sub subNet₁)))
     (j : Fin m) :
-    IsOraclePPTOn (Operation := Unit) (WordCodec.callEnc (ch := Unit) n) (encProd encBits encBits)
-      (multiSubComp party raw sub subNet₁ subNet₂ d j) := by
-  let eC := WordCodec.callEnc (ch := Unit) n
-  let c₀ := ((WordPort.sum sub subNet₂).reply (.inl none)).length
-  let shift (p : PPTParam n) : PPTParam n := ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩
-  have hshift : ComputableInPolyTime shift (encPPTParam n) (encPPTParam n) := by
-    realize_ppt [shift]
-  have had := CertifiedStep.adapt (chOut := Unit) (d j)
-    (multiSubNetPortMap party raw sub subNet₂ j) shift hshift (fun _ => rfl) (fun _ => rfl)
+    let sub₁ := WordPort.sum sub subNet₁
+    let net₂ := WordPort.sum party (WordPort.multiNet m raw (WordPort.sum sub subNet₂))
+    let c₀ := ((WordPort.sum sub subNet₂).reply (.inl none)).length
+    CertifiedStep (d j) (WordInterface.net net₂) (chOut := Unit)
+      (fun p w => (d j).growth (p.withCap (p.replyBound + c₀)) (dropDelimited w.tail.tail))
+      (fun p _ w state =>
+        (fun out => (sub₁.reply out.1, ((d j).codec p.secParam p.corrupted).enc out.2)) <$>
+          ProbOracleComp.lowerWith (WordInterface.net net₂) p.replyBound
+            ((multiSubNetPortMap party raw sub subNet₂ j).adapt
+              (((S j p.secParam p.corrupted).handle
+                (sub₁.queryDecoder.decode (dropDelimited w.tail.tail))).run
+                (((d j).codec p.secParam p.corrupted).decode state)))) :=
+  CertifiedStep.adapt (chOut := Unit) (d j) (multiSubNetPortMap party raw sub subNet₂ j)
+    (fun p => p.withCap (p.replyBound + ((WordPort.sum sub subNet₂).reply (.inl none)).length))
+    (by realize_ppt [PPTParam.withCap]) (fun _ => rfl) (fun _ => rfl)
     (fun p => subNetPortMap_reply_fit party raw sub subNet₂ p.replyBound)
     () (fun w => dropDelimited w.tail.tail) (by realize_ppt) fun _ _ => le_rfl
-  have hparam := WordCodec.call_param_pt (n := n) (ch := Unit)
-  have hpay := WordCodec.call_pay_pt (n := n) (ch := Unit)
-  have hsw := WordCodec.call_sw_pt (n := n) (ch := Unit)
-  have hdecj : ComputableInPolyTime (fun call : WordCodec.Call n Unit =>
-      (Decoder.finFn m Decoder.bits).decode call.stateWord j) eC encBits :=
-    ComputableInPolyTime.finFn_apply'
-      ((Decoder.finFn m Decoder.bits).computableInPolyTime.comp hsw)
-      (.const (encOut := encFinEnum (Fin m)) j)
-  have harg : ComputableInPolyTime (fun call : WordCodec.Call n Unit =>
-      (call.param, ((), call.request.payload),
-        (Decoder.finFn m Decoder.bits).decode call.stateWord j))
-      eC (encHandlerCall (encPPTParam n) (encFinite Unit) encBits) :=
-    hparam.prod (((ComputableInPolyTime.const (encOut := encFinite Unit) ()).prod hpay).prod hdecj)
-  have hupd := computable_finPiUpdateWord
-    (fun k (p : PPTParam n) => (d k).codec p.secParam p.corrupted) (fun k => (d k).normalize) j
-  have hret : ComputableInPolyTime
-      (fun z : WordCodec.Call n Unit × (List Bool × List Bool) =>
-        (true :: true :: z.2.1,
-          finPiUpdateWord (fun k => (d k).codec z.1.param.secParam z.1.param.corrupted)
-            j z.1.stateWord z.2.2))
-      (encProd eC (encProd encBits encBits)) (encProd encBits encBits) := by
-    have := hupd
-    realize_ppt
-  exact (had.ppt.preprocess harg).map_with hret
 
 private theorem multiPassComp_eq (party : WordPort (Fin n × In) (Option Out))
     (raw : WordPort NetQ NetR) (sub : WordPort (Fin n × SubIn) (Option SubOut))
@@ -383,45 +242,38 @@ private theorem multiPassComp_eq (party : WordPort (Fin n × In) (Option Out))
         (WordInterface.net net₂) (WordInterface.net net₁)
         (fun κ C => finPiCodec fun k => (d k).codec κ C) p ((), w) sw := by
   intro net₁ net₂
-  let q₂ := multiPassQuery (m := m) (SubIn := SubIn) (NQ₂ := NQ₂) party raw w
-  let s := (finPiCodec fun k => (d k).codec p.secParam p.corrupted).decode sw
-  have hh : ((UC.multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
+  let c := finPiCodec fun k => (d k).codec p.secParam p.corrupted
+  let s := c.decode sw
+  have hq : ∃ q₂, passQueryWord party raw w = net₂.query q₂ ∧
+      ((UC.multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR)
         S p.secParam p.corrupted).handle (net₁.queryDecoder.decode w)).run s =
       (fun r => (outerReply r, s)) <$> ProbOracleComp.query q₂ := by
     rcases w with _ | ⟨_ | _, t⟩
-    · exact StateT.run_lift_map _ _ s
-    · exact StateT.run_lift_map _ _ s
-    · have hdec : net₁.queryDecoder.decode (true :: t) =
+    · exact ⟨.inl _, rfl, StateT.run_lift_map _ _ s⟩
+    · exact ⟨.inl _, rfl, StateT.run_lift_map _ _ s⟩
+    · refine ⟨.inr (.outer (raw.queryDecoder.decode t.tail)), rfl, ?_⟩
+      have hdec : net₁.queryDecoder.decode (true :: t) =
           .inr (.outer (raw.queryDecoder.decode t.tail)) := by
         change Sum.inr ((WordPort.multiNet m raw _).queryDecoder.decode t) = _
         rw [WordPort.multiNet_decode]
-        split_ifs with ht hm
-        · exact absurd ⟨rfl, ht, hm⟩ hnot
-        · rfl
-        · rfl
+        split_ifs with ht hm <;> first | rfl | exact absurd ⟨rfl, ht, hm⟩ hnot
       rw [hdec]
       exact StateT.run_lift_map _ _ s
+  obtain ⟨q₂, hq₂, hh⟩ := hq
   dsimp only [multiPassComp, wordHandle]
   have hq1 : (WordInterface.net net₁).decodeQuery () w = net₁.queryDecoder.decode w := rfl
-  have hlm : ProbOracleComp.lowerWith (WordInterface.net net₂) p.replyBound
-        ((fun r => (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) r, s)) <$>
-          ProbOracleComp.query q₂) =
-      (fun r => (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) r, s)) <$>
-        ProbOracleComp.lowerWith (WordInterface.net net₂) p.replyBound (ProbOracleComp.query q₂) :=
-    ProbOracleComp.lowerWith_map (WordInterface.net net₂) p.replyBound _ _
-  let c := finPiCodec fun k => (d k).codec p.secParam p.corrupted
+  rw [hq₂, net₂.queryDecoder.decode_enc, hq1, hh]
   let fR : RoutedNetR Out (NetR ⊕ RoutedNetR SubOut NR₁) ×
       ((j : Fin m) → (S j p.secParam p.corrupted).State) → List Bool × List Bool :=
     fun result => (net₁.reply result.1, c.enc result.2)
-  rw [hq1, hh]
-  refine (Functor.map_map _ _ _).trans ?_
-  refine Eq.trans ?_ (congrArg (fR <$> ·) hlm.symm)
+  refine (Functor.map_map _ _ _).trans (Eq.trans ?_
+    (congrArg (fR <$> ·) (ProbOracleComp.lowerWith_map (WordInterface.net net₂) p.replyBound
+      (fun r => (outerReply (OuterR₁ := RoutedNetR SubOut NR₁) r, s))
+      (ProbOracleComp.query q₂)).symm))
   refine Eq.trans ?_ (Functor.map_map _ _ _).symm
   refine congrArg (· <$> _) (funext fun r => Prod.ext ?_ rfl)
-  change outerReplyWord party raw
-      ((WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₂))).reply r) =
-    (WordPort.sum party (WordPort.sum raw (WordPort.sum sub subNet₁))).reply (outerReply r)
-  rw [outerReplyWord_eq party raw sub subNet₁ subNet₂, Decoder.decode_enc]
+  exact (outerReplyWord_eq party raw sub subNet₁ subNet₂ (net₂.reply r)).trans
+    (congrArg (fun x => net₁.reply (outerReply x)) (net₂.replyDecoder.decode_enc r))
 
 private theorem multiSubComp_eq (hm : 0 < m)
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
@@ -445,16 +297,15 @@ private theorem multiSubComp_eq (hm : 0 < m)
   have hdec : net₁.queryDecoder.decode (true :: true :: u) =
       .inr (.sub j ((WordPort.sum sub subNet₁).queryDecoder.decode (dropDelimited u))) := by
     change Sum.inr ((WordPort.multiNet m raw _).queryDecoder.decode (true :: u)) = _
-    rw [WordPort.multiNet_decode]
-    simp [hm, j]
+    simp [WordPort.multiNet_decode, hm, j]
   dsimp only [multiSubComp, wordHandle, WordInterface.net]
   rw [hdec]
   dsimp only [UC.multiHybridSim, pkgMultiHybridSim, pkgMultiHybridSimMachine,
     StateT.run, List.tail_cons]
   rw [← adapt_multiSubNetPortMap party raw sub subNet₂ j, WordInterface.PortMap.adapt,
     ProbOracleComp.simulate_map, ProbOracleComp.lowerWith_map, Functor.map_map, Functor.map_map]
-  refine congrArg (· <$> _) (funext fun out => Prod.ext rfl ?_)
-  exact finPiUpdateWord_eq (fun k => (d k).codec p.secParam p.corrupted) j sw out.2
+  exact congrArg (· <$> _) (funext fun out =>
+    Prod.ext rfl (finPiUpdateWord_eq (fun k => (d k).codec p.secParam p.corrupted) j sw out.2))
 
 private theorem multiHybridSim_handle_ppt
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
@@ -473,38 +324,47 @@ private theorem multiHybridSim_handle_ppt
         (WordInterface.net net₂) (WordInterface.net net₁)
         (fun κ C => finPiCodec fun k => (d k).codec κ C) x.1 x.2.1 x.2.2) := by
   intro net₁ net₂
-  have hpass := multiPassComp_ppt party raw sub subNet₁ subNet₂ d
+  let eC := WordCodec.callEnc (ch := Unit) n
+  have := WordCodec.call_param_pt (n := n) (ch := Unit)
+  have := WordCodec.call_pay_pt (n := n) (ch := Unit)
+  have := WordCodec.call_sw_pt (n := n) (ch := Unit)
+  have := computable_passQueryWord party raw
+  have := computable_outerReplyWord party raw
+  have := computable_finPiCodec_normalize
+    (fun k (p : PPTParam n) => (d k).codec p.secParam p.corrupted) fun k => (d k).normalize
+  have hpass : IsOraclePPTOn (Operation := Unit) eC (encProd encBits encBits)
+      (multiPassComp party raw sub subNet₂ d) :=
+    ((WordInterface.net net₂).isOraclePPTOn_lowerWith_decodeQuery (input := eC)
+      (ch := fun _ => ()) (word := fun c => passQueryWord party raw c.request.payload)
+      (limit := fun c => c.param.replyBound)
+      (.const ()) (by realize_ppt) (by realize_ppt)).map_with (by realize_ppt)
   by_cases hm : 0 < m
   · have : NeZero m := ⟨Nat.ne_of_gt hm⟩
-    have hpay := WordCodec.call_pay_pt (n := n) (ch := Unit)
-    have hfin := (WordPort.finDecoder m).computableInPolyTime
-    have hsub := IsOraclePPTOn.finite_cases (tagEncoding := encFinEnum (Fin m))
-      (tag := fun call : WordCodec.Call n Unit =>
-        (WordPort.finDecoder m).decode (undelimit call.request.payload.tail.tail))
-      (hfin.comp (by realize_ppt))
-      (branch := fun j call => multiSubComp party raw sub subNet₁ subNet₂ d j call)
-      fun j => multiSubComp_ppt party raw sub subNet₁ subNet₂ d j
-    have hcond : ComputableInPolyTime (fun call : WordCodec.Call n Unit =>
-        call.request.payload.headD false && call.request.payload.tail.headD false)
-        (WordCodec.callEnc (ch := Unit) n) encBool := by
-      realize_ppt
-    have hcall := IsOraclePPTOn.finite_cases (tagEncoding := encBool)
-      (tag := fun call : WordCodec.Call n Unit =>
-        call.request.payload.headD false && call.request.payload.tail.headD false)
-      hcond
-      (branch := fun b call =>
-        if b then multiSubComp party raw sub subNet₁ subNet₂ d
-          ((WordPort.finDecoder m).decode (undelimit call.request.payload.tail.tail)) call
-        else multiPassComp party raw sub subNet₂ d call)
-      (fun | true => hsub | false => hpass)
+    have := (WordPort.finDecoder m).computableInPolyTime
+    have := (Decoder.finFn m Decoder.bits).computableInPolyTime
+    have hsub := IsOraclePPTOn.finite_cases (input := eC) (output := encProd encBits encBits)
+      (tagEncoding := encFinEnum (Fin m))
+      (tag := fun c : WordCodec.Call n Unit =>
+        (WordPort.finDecoder m).decode (undelimit c.request.payload.tail.tail))
+      (by realize_ppt)
+      (branch := multiSubComp party raw sub subNet₁ subNet₂ d) fun j => by
+        have := computable_finPiUpdateWord
+          (fun k (p : PPTParam n) => (d k).codec p.secParam p.corrupted)
+          (fun k => (d k).normalize) j
+        exact ((multiSubStep party raw sub subNet₁ subNet₂ d j).ppt.preprocess
+          (prepare := fun c : WordCodec.Call n Unit =>
+            (c.param, ((), c.request.payload),
+              (Decoder.finFn m Decoder.bits).decode c.stateWord j))
+          (by realize_ppt)).map_with (by realize_ppt)
+    have hcall := IsOraclePPTOn.cond (condition := fun c : WordCodec.Call n Unit =>
+      c.request.payload.headD false && c.request.payload.tail.headD false)
+      (by realize_ppt) hsub hpass
     refine (hcall.preprocess (WordCodec.callEnc_of_handler n)).of_eq fun ⟨p, ⟨⟨⟩, w⟩, sw⟩ => ?_
     rcases w with _ | ⟨_ | _, _ | ⟨_ | _, u⟩⟩
-    case cons.true.cons.true =>
-      exact multiSubComp_eq hm party raw sub subNet₁ subNet₂ d p u sw
-    all_goals
-      exact multiPassComp_eq party raw sub subNet₁ subNet₂ d p _ sw (by simp)
-  · refine (hpass.preprocess (WordCodec.callEnc_of_handler n)).of_eq fun ⟨p, ⟨⟨⟩, w⟩, sw⟩ => ?_
-    exact multiPassComp_eq party raw sub subNet₁ subNet₂ d p w sw (fun h => hm h.2.2)
+    case cons.true.cons.true => exact multiSubComp_eq hm party raw sub subNet₁ subNet₂ d p u sw
+    all_goals exact multiPassComp_eq party raw sub subNet₁ subNet₂ d p _ sw (by simp)
+  · exact (hpass.preprocess (WordCodec.callEnc_of_handler n)).of_eq fun ⟨p, ⟨⟨⟩, w⟩, sw⟩ =>
+      multiPassComp_eq party raw sub subNet₁ subNet₂ d p w sw fun h => hm h.2.2
 
 private theorem multiHybridSim_preserve
     (party : WordPort (Fin n × In) (Option Out)) (raw : WordPort NetQ NetR)
@@ -525,7 +385,7 @@ private theorem multiHybridSim_preserve
     let c₀ := ((WordPort.sum sub subNet₂).reply (.inl none)).length
     res.2.length ≤
       ((finPiCodec fun k => (d k).codec p.secParam p.corrupted).enc s).length +
-        2 * ∑ j : Fin m, (d j).growth ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩
+        2 * ∑ j : Fin m, (d j).growth (p.withCap (p.replyBound + c₀))
           (dropDelimited w.tail.tail) := by
   intro c₀
   let c := fun k => (d k).codec p.secParam p.corrupted
@@ -535,37 +395,23 @@ private theorem multiHybridSim_preserve
       have : NeZero m := ⟨Nat.ne_of_gt hsub.2.2⟩
       let j := (WordPort.finDecoder m).decode (undelimit u)
       rw [← multiSubComp_eq hsub.2.2 party raw sub subNet₁ subNet₂ d p u] at hres
-      dsimp only [multiSubComp] at hres
-      have hmap2 {α β γ : Type} {f : α → β} {g : β → γ} {x : FunctionOracleComp Unit α} {z : γ}
-          (hz : z ∈ OracleComp.support (g <$> (f <$> x))) :
-          ∃ a ∈ OracleComp.support x, g (f a) = z := by
-        rw [Functor.map_map] at hz
-        exact OracleComp.mem_supportWith_map_iff.mp hz
-      obtain ⟨⟨rj, sj'⟩, hmem, rfl⟩ := hmap2 hres
-      have hinner := support_lowerWith_portMap_subset (multiSubNetPortMap party raw sub subNet₂ j)
-        (subNetPortMap_reply_fit party raw sub subNet₂ p.replyBound) _ hmem
-      have hsj : (c j).decode ((Decoder.finFn m Decoder.bits).decode
-          ((finPiCodec c).enc s) j) = s j :=
-        congrFun ((finPiCodec c).decode_enc s) j
-      rw [hsj] at hinner
-      have hp := (d j).preserve ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩
-        ((), dropDelimited u) (s j) ((WordPort.sum sub subNet₁).reply rj, (c j).enc sj') (by
-          dsimp only [wordHandle]
-          rw [WordCodec.decode_enc]
-          exact OracleComp.mem_supportWith_map_iff.mpr ⟨(rj, sj'), hinner, rfl⟩)
-      have hu := length_finPiCodec_update_le c s j sj' hp
-      have hsum := Finset.single_le_sum
-        (f := fun k : Fin m => (d k).growth ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩
-          (dropDelimited u)) (fun _ _ => Nat.zero_le _) (Finset.mem_univ j)
+      supp_cases hres [multiSubComp, WordInterface.net] with ⟨_, ⟨⟨rj, sj'⟩, hmem, rfl⟩, rfl⟩
+      have hdec :
+          (Decoder.finFn m Decoder.bits).decode ((finPiCodec c).enc s) j = (c j).enc (s j) :=
+        congrFun ((Decoder.finFn m Decoder.bits).decode_enc _) j
+      rw [hdec] at hmem
+      have hp := (multiSubStep party raw sub subNet₁ subNet₂ d j).preserve p () (true :: true :: u)
+        (s j) _ (OracleComp.mem_supportWith_map_iff.mpr ⟨(rj, sj'), hmem, rfl⟩)
       dsimp only [List.tail_cons]
-      rw [finPiUpdateWord_eq c j ((finPiCodec c).enc s) sj', (finPiCodec c).decode_enc s]
-      exact hu.trans (Nat.add_le_add_left (Nat.mul_le_mul_left 2 hsum) _)
+      rw [finPiUpdateWord_eq c j _ sj', (finPiCodec c).decode_enc s]
+      exact (length_finPiCodec_update_le c s j sj' hp).trans (Nat.add_le_add_left
+        (Nat.mul_le_mul_left 2 (Finset.single_le_sum
+          (f := fun k : Fin m => (d k).growth (p.withCap (p.replyBound + c₀)) (dropDelimited u))
+          (fun _ _ => Nat.zero_le _) (Finset.mem_univ j))) _)
     all_goals simp at hsub
   · rw [← multiPassComp_eq party raw sub subNet₁ subNet₂ d p w _ hsub] at hres
-    dsimp only [multiPassComp] at hres
     obtain ⟨_, _, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hres
-    simp only [WordCodec.decode_enc]
-    exact Nat.le_add_right _ _
+    simpa only [WordCodec.decode_enc] using Nat.le_add_right _ _
 
 /-- `multiHybridSim` preserves uniform strict-PPT simulators over `WordPort.multiNet` for every
 fixed session count `m : ℕ` (including `m = 0`) and party count `n : ℕ`. -/
@@ -579,32 +425,29 @@ theorem Adversary.IsPPT.multiHybridSim
     (UC.multiHybridSim (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) S).IsPPT
       (WordPort.sum party (WordPort.multiNet m raw (WordPort.sum sub subNet₂)))
       (WordPort.sum party (WordPort.multiNet m raw (WordPort.sum sub subNet₁))) := by
-  let d : ∀ j : Fin m, PPTCertificate (S j) (WordInterface.net (WordPort.sum sub subNet₂))
-      (WordInterface.net (WordPort.sum sub subNet₁)) := fun j => Classical.choice (hS j)
+  let d := fun j => Classical.choice (hS j)
   let c₀ := ((WordPort.sum sub subNet₂).reply (.inl none)).length
-  let shift (p : PPTParam n) : PPTParam n := ⟨p.secParam, p.replyBound + c₀, p.corrupted⟩
   have hprep : ComputableInPolyTime
-      (fun x : PPTParam n × List Bool => (shift x.1, dropDelimited x.2.tail.tail))
+      (fun x : PPTParam n × List Bool =>
+        (x.1.withCap (x.1.replyBound + c₀), dropDelimited x.2.tail.tail))
       (encProd (encPPTParam n) encBits) (encProd (encPPTParam n) encBits) := by
-    realize_ppt [shift]
+    realize_ppt [PPTParam.withCap]
   exact ⟨{
     codec := fun κ C => finPiCodec fun k => (d k).codec κ C
-    init := isPPTOn_finPiCodec_init
-      (fun k (p : PPTParam n) => (S k p.secParam p.corrupted).init)
-      (fun k (p : PPTParam n) => (d k).codec p.secParam p.corrupted)
-      fun k => (d k).init
+    init := isPPTOn_finPiCodec_init (fun k (p : PPTParam n) => (S k p.secParam p.corrupted).init)
+      (fun k (p : PPTParam n) => (d k).codec p.secParam p.corrupted) fun k => (d k).init
     handle := multiHybridSim_handle_ppt party raw sub subNet₁ subNet₂ d
     normalize := computable_finPiCodec_normalize
       (fun k (p : PPTParam n) => (d k).codec p.secParam p.corrupted) fun k => (d k).normalize
-    growth := fun p w => 2 * ∑ j : Fin m, (d j).growth (shift p) (dropDelimited w.tail.tail)
+    growth := fun p w =>
+      2 * ∑ j : Fin m, (d j).growth (p.withCap (p.replyBound + c₀)) (dropDelimited w.tail.tail)
     growth_poly := (PolyBounded.const 2).mul
       (PolyBounded.sum Finset.univ fun j _ => (d j).growth_poly.comp hprep.polyBounded_length)
-    preserve := fun p ⟨⟨⟩, w⟩ s res hres =>
-      multiHybridSim_preserve party raw sub subNet₁ subNet₂ d p w s res hres }⟩
+    preserve := fun p ⟨⟨⟩, w⟩ => multiHybridSim_preserve party raw sub subNet₁ subNet₂ d p w }⟩
 
 end MultiHybridSim
 
-/-! ### 4. Request-cost closure for `liftPkgMultiSubNet` and `multiHybridSim` -/
+/-! ### 3. Request-cost closure for `liftPkgMultiSubNet` and `multiHybridSim` -/
 
 /-- Lifting a session-`j` subroutine-network program through `liftPkgMultiSubNet` scales its
 `WordInterface.requestCost` by at most `k` whenever embedding any session-`j` query scales its
