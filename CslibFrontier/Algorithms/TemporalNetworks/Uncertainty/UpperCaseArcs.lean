@@ -165,10 +165,8 @@ private theorem mem_closingArcs (htgt : Function.Injective N.tgt) {k : Fin m} {p
     List.mem_map, List.mem_finRange, true_and, Prod.mk.injEq, ↓reduceIte, WithTop.coe_inj]
   grind [Function.Injective]
 
-private theorem mem_repairArcs (hA : ∀ k, ¬ N.IsContingent (N.act k)) {k : Fin m} {u v : Fin n}
-    {w : ℤ} : (u, v, w) ∈ T.repairArcs N (N.act k) ↔ v ≠ N.act k ∧
+private theorem mem_repairArcs {a u v : Fin n} {w : ℤ} : (u, v, w) ∈ T.repairArcs N a ↔ v ≠ a ∧
       (T.Has N u v w ∨ ∃ j, N.act j = u ∧ N.tgt j = v ∧ N.lower j = w) := by
-  have hA' (i j : Fin m) : N.tgt i ≠ N.act j := fun h => hA j ⟨i, h⟩
   simp only [repairArcs, List.mem_append, mem_filterMap_recordArc, mem_records, lowerRecords,
     List.mem_map, List.mem_finRange, true_and, Prod.mk.injEq, WithTop.coe_inj]
   grind
@@ -201,17 +199,17 @@ theorem lists_closingArcs (htgt : Function.Injective N.tgt) (hT : T.Represents N
     · exact .inl ⟨not_exists.mp hq, hp, hT.has h⟩
 
 /-- **The arcs of the search that repairs the potential.** -/
-theorem lists_repairArcs (hA : ∀ k, ¬ N.IsContingent (N.act k)) (hT : T.Represents N O)
-    (k : Fin m) (u : Fin n) : Lists (arcsOut (T.repairArcs N (N.act k)) u) fun v =>
-      if v = N.act k then ⊤ else min (O u v) (N.linkArc (fun j => N.lower j) u v) where
+theorem lists_repairArcs (hT : T.Represents N O) (a u : Fin n) :
+    Lists (arcsOut (T.repairArcs N a) u) fun v =>
+      if v = a then ⊤ else min (O u v) (N.linkArc (fun j => N.lower j) u v) where
   le {v w} h := by
-    obtain ⟨hv, h⟩ := (mem_repairArcs hA).mp (mem_arcsOut.mp h)
+    obtain ⟨hv, h⟩ := mem_repairArcs.mp (mem_arcsOut.mp h)
     rw [ite_eq_right hv]
     rcases h with h | ⟨j, rfl, rfl, rfl⟩
     · exact (min_le_left _ _).trans (hT.le h)
     · exact (min_le_right _ _).trans (N.linkArc_le (fun j => (N.lower j : WithTop ℤ)) j)
   mem {v w} h := by
-    refine mem_arcsOut.mpr ((mem_repairArcs hA).mpr ?_)
+    refine mem_arcsOut.mpr (mem_repairArcs.mpr ?_)
     split_ifs at h with hv
     · exact absurd h WithTop.top_ne_coe
     refine ⟨hv, ?_⟩
@@ -251,10 +249,9 @@ private theorem Represents.le_start (hT : T.Represents N O) (j : Fin m) (p : Fin
   | coe w => exact hT.le (.inr (.inr ⟨j, rfl, e⟩))
 
 /-- **One round on the tables.** They follow `STNU.shorten`. -/
-theorem Represents.shorten (hA : ∀ k, ¬ N.IsContingent (N.act k))
-    (hT : T.Represents N O) {k : Fin m} {d : Fin n → WithTop ℤ}
+theorem Represents.shorten (hT : T.Represents N O) {k : Fin m} (hka : N.act k ≠ N.tgt k)
+    {d : Fin n → WithTop ℤ}
     (hd : ∀ p, d p ≤ O p (N.tgt k)) : (T.shorten N k d).Represents N (N.shorten O k d) := by
-  have hka : N.act k ≠ N.tgt k := fun h => hA k ⟨k, h.symm⟩
   refine ⟨fun {p q w} h => ?_, fun {p q w} h => ?_⟩
   · have hle (hO : O p q ≤ w) : N.shorten O k d p q ≤ w := by
       unfold STNU.shorten
@@ -306,8 +303,8 @@ theorem Represents.shorten (hA : ∀ k, ¬ N.IsContingent (N.act k))
 
 /-- **The tables follow the checker.** The length `d p` that the search finds is also the new edge
 from `p` into the end of `k`, so the test for blocking links needs no table. -/
-theorem Represents.reduce (hA : ∀ k, ¬ N.IsContingent (N.act k)) {s : Rounds n m ℤ}
-    (hT : T.Represents N s.edge) (hs : N.IsLowerPotential s.edge (s.pot[·])) (k : Fin m) :
+theorem Represents.reduce {s : Rounds n m ℤ} (hT : T.Represents N s.edge) {k : Fin m}
+    (hka : N.act k ≠ N.tgt k) :
     let O p q := fetch finProdFinEquiv (N.reduce s k) (p, q)
     (T.shorten N k ((N.close s k)[·])).Represents N O ∧
       ∀ p, O p (N.tgt k) = (N.close s k)[p] := by
@@ -316,7 +313,7 @@ theorem Represents.reduce (hA : ∀ k, ¬ N.IsContingent (N.act k)) {s : Rounds 
     funext p q
     exact N.fetch_reduce s k p q
   rw [hO]
-  exact ⟨hT.shorten hA (close_le hs k), fun p => by simp [STNU.shorten]⟩
+  exact ⟨hT.shorten hka (N.close_le s k), fun p => by simp [STNU.shorten]⟩
 
 /-! ### The graph of a search -/
 

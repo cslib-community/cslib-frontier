@@ -211,19 +211,16 @@ theorem neg_le_neg_add_repairArc {h : Fin n → G} {a : Fin n}
       have : h v ≤ h u + w := by exact_mod_cast this
       exact_mod_cast (by grind : -h u ≤ -h v + w)
 
+omit [IsOrderedAddMonoid G] in
 /-- Without edges into `a`, the potential stays as it is. -/
-theorem repair_of_top {h : Vector G n} {a : Fin n}
-    (hh : ∀ p q, q ≠ a → ((h[q] : G) : WithTop G) ≤ (h[p] : G) + min (O p q) (N.lowerArc p q))
-    (hO : ∀ p, O p a = ⊤) : N.repair O h a = some h := by
+theorem repair_of_top {h : Vector G n} {a : Fin n} (hO : ∀ p, O p a = ⊤) :
+    N.repair O h a = some h := by
   unfold repair
   extract_lets b d h'
   have hd (v : Fin n) : d[v] = ⊤ := by
-    cases e : d[v] with
-    | top => rfl
-    | coe w =>
-      exact ((boundedSearch_spec (neg_le_neg_add_repairArc (h := (h[·])) hh) (Δ := (h[·]))
-        (R := fun _ _ => False) (fun _ h _ => h) (d₀ := .ofFn fun v => if v = a then b else ⊤)
-        fun {p w} hw => by simp [b, hO] at hw).2.1 e).elim
+    simp only [d]
+    rw [boundedSearch_of_top _ _ _ _ _ fun p => by simp [b, hO]]
+    simp [b, hO]
   have hh' : h' = h := by
     ext i hi
     have := hd ⟨i, hi⟩
@@ -338,11 +335,11 @@ theorem fetch_reduce (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) (k : Fin m)
     fetch finProdFinEquiv (N.reduce s k) (p, q) = N.shorten s.edge k ((N.close s k)[·]) p q := by
   simp only [reduce, fetch_store]
 
+omit [IsOrderedAddMonoid G] in
 /-- The search only shortens the edges into the end of the link. -/
-theorem close_le {s : Rounds n m G} (hs : N.IsLowerPotential s.edge (s.pot[·])) (k : Fin m)
-    (p : Fin n) : (N.close s k)[p] ≤ s.edge p (N.tgt k) :=
-  ((boundedSearch_spec (hs.le_closingArc k) (R := fun _ _ => True) (by simp) (by simp)).1 p).trans
-    (by simp)
+theorem close_le (N : STNU (Fin n) (Fin m) G) (s : Rounds n m G) (k : Fin m) (p : Fin n) :
+    (N.close s k)[p] ≤ s.edge p (N.tgt k) :=
+  (boundedSearch_le _ _ _ _ _ _ p).trans (by simp)
 
 /-- After the first search, the old potential can only fail for the edges into the activation. -/
 theorem le_add_min_reduce {s : Rounds n m G} (hs : N.IsLowerPotential s.edge (s.pot[·]))

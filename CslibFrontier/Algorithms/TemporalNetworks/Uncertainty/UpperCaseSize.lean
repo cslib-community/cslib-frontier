@@ -125,7 +125,7 @@ theorem small_init (hW : ∀ {p q} {v : ℤ}, N.req p q = v → -(W : ℤ) ≤ v
 /-- There is a small potential of the edges. -/
 theorem Small.exists_potential (hs : N.Small W h₀ O h) (hpot : N.IsLowerPotential O h)
     (hO : ∀ p q, O p q ≤ N.req p q) (hreq : ∀ {p q} {v : ℤ}, N.req p q = v → -(W : ℤ) ≤ v)
-    (hlow : ∀ k, 0 ≤ N.lower k) : ∃ s : Fin n → ℤ, (∀ p, 0 ≤ s p ∧ s p ≤ n * W) ∧
+    (hlow : ∀ k, -(W : ℤ) ≤ N.lower k) : ∃ s : Fin n → ℤ, (∀ p, 0 ≤ s p ∧ s p ≤ n * W) ∧
       N.IsLowerPotential (N.basicEdges O) s := by
   obtain ⟨s, h₁, h₂⟩ := exists_small_potential (W := W)
     (arc := fun p q => min (N.basicEdges O p q) (N.lowerArc p q)) (fun {p q v} hv => by
@@ -235,14 +235,14 @@ private theorem repair_bounds {O : Fin n → Fin n → WithTop ℤ} {h h' : Vect
 /-- **A round keeps the numbers small.** -/
 theorem Small.round (hs : N.Small W h₀ r.edge (r.pot[·]))
     (hr : N.IsLowerPotential r.edge (r.pot[·])) (hlow : N.lower k ≤ W)
-    (hA : ∀ k, ¬ N.IsContingent (N.act k)) {pot : Vector ℤ n}
+    (hA : ¬ N.IsContingent (N.act k)) {pot : Vector ℤ n}
     (hpot : N.repair (N.shorten r.edge k ((N.close r k)[·])) r.pot (N.act k) = some pot) :
     N.Small W h₀ (N.shorten r.edge k ((N.close r k)[·])) (pot[·]) := by
   set O' := N.shorten r.edge k ((N.close r k)[·]) with hO'
   have hle (p q) : O' p q ≤ r.edge p q := by
     simp only [hO', shorten]
     split_ifs with h₁ h₂
-    exacts [h₁ ▸ close_le hr k p, min_le_left _ _, le_rfl]
+    exacts [h₁ ▸ N.close_le r k p, min_le_left _ _, le_rfl]
   -- A potential of the new basic edges fits all old edges.
   have hold {s : Fin n → ℤ} (h : N.IsLowerPotential (N.basicEdges O') s) :
       N.IsLowerPotential r.edge s := hs.basic (IsLowerPotential.anti h fun p q => by
@@ -256,7 +256,7 @@ theorem Small.round (hs : N.Small W h₀ r.edge (r.pot[·]))
     · by_cases hqk : q = N.tgt k
       · rw [hqk, hO', shorten_tgt]
         exact (hold h).le_close hr p
-      · rw [hO', shorten_of_ne hqk fun e => hA k (e ▸ hq)]
+      · rw [hO', shorten_of_ne hqk fun e => hA (e ▸ hq)]
         exact (hold h).ordinary p q
     · simpa [basicEdges, hq] using h.ordinary p q
   obtain ⟨h₁, h₂⟩ := repair_bounds (fun p q hq => by
@@ -334,7 +334,7 @@ private theorem Tables.le_of_mem_records_shorten {T : Tables n m} {M : ℕ}
 /-- The new edges are at least `-n * W`, even before the potential is repaired. -/
 private theorem Small.neg_le_shorten (hs : N.Small W h₀ r.edge (r.pot[·]))
     (hr : N.IsLowerPotential r.edge (r.pot[·])) (hO : ∀ p q, r.edge p q ≤ N.req p q)
-    (hreq : ∀ {p q} {v : ℤ}, N.req p q = v → -(W : ℤ) ≤ v) (hlow : ∀ k, 0 ≤ N.lower k)
+    (hreq : ∀ {p q} {v : ℤ}, N.req p q = v → -(W : ℤ) ≤ v) (hlow : ∀ k, -(W : ℤ) ≤ N.lower k)
     (hk : N.lower k ≤ W) {p q : Fin n} {v : ℤ}
     (hv : N.shorten r.edge k ((N.close r k)[·]) p q = v) : -((n * W : ℕ) : ℤ) ≤ v := by
   obtain ⟨s, hs₁, hs₂⟩ := hs.exists_potential hr hO hreq hlow
@@ -383,7 +383,7 @@ variable {T : Tables n m} {i : ℕ}
 
 /-- **A round keeps what the program needs.** -/
 theorem Tracks.round (h : N.Tracks W h₀ i T r) (hW : N.Within W)
-    (hA : ∀ k, ¬ N.IsContingent (N.act k)) {pot : Vector ℤ n}
+    (hA : ¬ N.IsContingent (N.act k)) {pot : Vector ℤ n}
     (hpot : N.repair (fun p q => fetch finProdFinEquiv (N.reduce r k) (p, q)) r.pot (N.act k) =
       some pot) (todo stack : List (Fin m)) :
     N.Tracks W h₀ (i + 1) (T.shorten N k ((N.close r k)[·])) ⟨N.reduce r k, pot, todo, stack⟩ := by
@@ -391,13 +391,14 @@ theorem Tracks.round (h : N.Tracks W h₀ i T r) (hW : N.Within W)
       N.shorten r.edge k ((N.close r k)[·]) := by
     funext p q
     exact N.fetch_reduce r k p q
-  have hspec := repair_spec (hA k) (le_add_min_reduce h.pot k)
+  have hspec := repair_spec hA (le_add_min_reduce h.pot k)
   rw [hpot] at hspec
   have hU := hW.upper_le k
   have hL := hW.lower_le k
   have hL₀ := hW.lower_nonneg k
   have hW' : (W : ℤ) ≤ (i + 1) * W := le_mul_of_one_le_left (by positivity) (by omega)
-  refine ⟨(h.represents.reduce hA h.pot k).1, hspec, ?_, fun p q => ?_, fun {p q c} hc => ?_⟩
+  refine ⟨(h.represents.reduce fun e => hA ⟨k, e.symm⟩).1, hspec, ?_, fun p q => ?_,
+    fun {p q c} hc => ?_⟩
   · rw [hedge]
     refine h.small.round h.pot (by omega) hA ?_
     rw [← hpot]
@@ -408,7 +409,7 @@ theorem Tracks.round (h : N.Tracks W h₀ i T r) (hW : N.Within W)
     rw [hedge]
     unfold shorten
     split_ifs with h₁ h₂
-    exacts [h₁ ▸ close_le h.pot k p, min_le_left _ _, le_rfl]
+    exacts [h₁ ▸ N.close_le r k p, min_le_left _ _, le_rfl]
   · have := Tables.le_of_mem_records_shorten (M := (i + 1) * W) (W := W) h.represents h.pot
       (fun j => by have := hW.lower_le j; have := hW.upper_le j; push_cast; omega) hL₀ (by omega)
       hU (fun hc => by push_cast; exact h.records_le hc) hc
@@ -419,14 +420,14 @@ theorem Tracks.round (h : N.Tracks W h₀ i T r) (hW : N.Within W)
 theorem Tracks.natAbs_pot_le (h : N.Tracks W h₀ i T r) (hW : N.Within W) {H : ℕ}
     (hH : ∀ p, (h₀ p).natAbs ≤ H) (p : Fin n) : (r.pot[p]).natAbs ≤ H + n * W := by
   obtain ⟨s, h₁, h₂⟩ := h.small.exists_potential h.pot h.le
-    (fun hv => by have := hW.req hv; omega) hW.lower_nonneg
+    (fun hv => by have := hW.req hv; omega) fun k => by have := hW.lower_nonneg k; omega
   exact h.small.natAbs_le h₁ h₂ hH p
 
 /-- The lengths in the tables stay bounded. -/
 theorem Tracks.natAbs_le (h : N.Tracks W h₀ i T r) (hW : N.Within W) {p q : Fin n} {c : ℤ}
     (hc : (p, q, (c : WithTop ℤ)) ∈ T.records N) : c.natAbs ≤ (n + i + 1) * W := by
   obtain ⟨s, h₁, h₂⟩ := h.small.exists_potential h.pot h.le
-    (fun hv => by have := hW.req hv; omega) hW.lower_nonneg
+    (fun hv => by have := hW.req hv; omega) fun k => by have := hW.lower_nonneg k; omega
   have hle := ((h.small.basic h₂).ordinary p q).trans
     (add_le_add_right (h.represents.le (Tables.mem_records.mp hc)) _)
   have h₃ := neg_le_of_potential h₁ (p := p) (q := q) (v := c) (by exact_mod_cast hle)
@@ -440,7 +441,7 @@ theorem Tracks.natAbs_le (h : N.Tracks W h₀ i T r) (hW : N.Within W) {p q : Fi
 
 /-- The new lengths are bounded even before the potential is repaired. -/
 theorem Tracks.natAbs_shorten_le (h : N.Tracks W h₀ i T r) (hW : N.Within W)
-    (hA : ∀ k, ¬ N.IsContingent (N.act k)) {p q : Fin n} {c : ℤ}
+    (hka : N.act k ≠ N.tgt k) {p q : Fin n} {c : ℤ}
     (hc : (p, q, (c : WithTop ℤ)) ∈ (T.shorten N k ((N.close r k)[·])).records N) :
     c.natAbs ≤ (n + i + 2) * W := by
   have hU := hW.upper_le k
@@ -450,11 +451,11 @@ theorem Tracks.natAbs_shorten_le (h : N.Tracks W h₀ i T r) (hW : N.Within W)
   have h₄ := Tables.le_of_mem_records_shorten (M := (i + 1) * W) (W := W) h.represents h.pot
     (fun j => by have := hW.lower_le j; have := hW.upper_le j; push_cast; omega) hL₀ (by omega)
     hU (fun hc => by push_cast; exact h.records_le hc) hc
-  have hle := (h.represents.shorten hA (close_le h.pot k)).le (Tables.mem_records.mp hc)
+  have hle := (h.represents.shorten hka (N.close_le r k)).le (Tables.mem_records.mp hc)
   have h₃ : -((n * W : ℕ) : ℤ) ≤ c := by
     obtain ⟨v, hv⟩ := WithTop.ne_top_iff_exists.mp (hle.trans_lt (WithTop.coe_lt_top c)).ne
     have h₃ := h.small.neg_le_shorten h.pot h.le (fun hv => by have := hW.req hv; omega)
-      hW.lower_nonneg (by omega) hv.symm
+      (fun k => by have := hW.lower_nonneg k; omega) (by omega) hv.symm
     rw [← hv] at hle
     exact h₃.trans (by exact_mod_cast hle)
   have h₅ : (0 : ℤ) ≤ n * W := by positivity

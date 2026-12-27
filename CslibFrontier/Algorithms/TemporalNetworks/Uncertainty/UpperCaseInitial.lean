@@ -112,10 +112,19 @@ theorem le_relaxPass_iterate (hs : IsPotential A s) (hs₀ : ∀ p, s p ≤ 0) (
   | zero => exact hs₀ p
   | succ k ih => rw [Function.iterate_succ_apply']; exact le_relaxPass hs _ ih p
 
-/-- **The passes find a potential**, if there is one that is not positive. -/
-theorem relaxPass_iterate_isPotential (hs : IsPotential A s) (hs₀ : ∀ p, s p ≤ 0) :
+/-- **The passes find a potential**, if there is one. -/
+theorem relaxPass_iterate_isPotential (hs : IsPotential A s) :
     IsPotential A ((relaxPass A)^[n] 0) := by
   classical
+  -- Shift the potential below zero.
+  obtain ⟨s, hs, hs₀⟩ : ∃ s, IsPotential A s ∧ ∀ p, s p ≤ 0 := by
+    refine ⟨fun p => s p - (Finset.univ.sup fun q => (s q).toNat : ℕ), fun a ha => ?_, fun p => ?_⟩
+    · have := hs a ha
+      dsimp only at this ⊢
+      omega
+    · have : (s p).toNat ≤ _ := Finset.le_sup (f := fun q => (s q).toNat) (Finset.mem_univ p)
+      dsimp only
+      omega
   -- A potential `g` with the greatest sum.
   obtain ⟨_, ⟨g, ⟨hg, hg₀⟩, rfl⟩, hmax⟩ := Int.exists_greatest_of_bdd
     (P := fun z => ∃ g : Fin n → ℤ, (IsPotential A g ∧ ∀ p, g p ≤ 0) ∧ ∑ p, g p = z)
@@ -254,7 +263,7 @@ theorem relaxPass_iterate_spec {W : ℕ} (hW : N.Within W)
     have := hW.req hv
     omega
   obtain ⟨g, hg, hg'⟩ := (small_init (h₀ := s) hneg).exists_potential hs (fun _ _ => le_rfl) hneg
-    hW.lower_nonneg
+    fun k => by have := hW.lower_nonneg k; omega
   have hbasic : N.basicEdges N.req = N.req := by
     funext p q
     simp [basicEdges]
@@ -264,7 +273,7 @@ theorem relaxPass_iterate_spec {W : ℕ} (hW : N.Within W)
     dsimp only at this ⊢
     omega
   have hnonpos (p : Fin n) : g p - n * W ≤ 0 := by have := hg p; omega
-  refine ⟨(isPotential_iff hle hmem).mp (relaxPass_iterate_isPotential hpot hnonpos), fun p => ?_⟩
+  refine ⟨(isPotential_iff hle hmem).mp (relaxPass_iterate_isPotential hpot), fun p => ?_⟩
   have h₁ := le_relaxPass_iterate hpot hnonpos n p
   have h₂ := relaxPass_iterate_nonpos (req ++ N.lowerArcs) n p
   have h₃ := hg p
