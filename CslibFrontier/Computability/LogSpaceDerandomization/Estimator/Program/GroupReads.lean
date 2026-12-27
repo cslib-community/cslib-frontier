@@ -39,6 +39,8 @@ so the updated entry procedure at the last group is an entry operand procedure
 
 ## Main results
 
+* `groups_eq_succ`: every budget has a last group.
+* `groups_sub_one_lt`: the last group of a budget below `2 ^ s` is below `2 ^ s`.
 * `entryOperandRead_eq_updatedEntryRead`: the entry operand is the first signal of the updated
   entry of the last group.
 * `groupNeed_pred_add_le`: the need of a group pays the need of the previous group with the
@@ -72,8 +74,14 @@ position. It describes the clamped row for a scheduled group `j < groups M`. -/
   (next.position o).elim (fun _ => zeroDig) fun y => next.coordinate y ν
 
 /-- Every budget has a last group. -/
-private theorem groups_eq_succ : groups M = (groups M - 1) + 1 := by
+theorem groups_eq_succ : groups M = (groups M - 1) + 1 := by
   simp [groups]
+
+/-- The last group of a budget below `2 ^ s` is below `2 ^ s`. -/
+theorem groups_sub_one_lt {M s : ℕ} (hM : M < 2 ^ s) : groups M - 1 < 2 ^ s := by
+  have := Nat.log_le_self 2 M
+  simp only [groups, Nat.add_sub_cancel]
+  omega
 
 /-- **The entry operand is the first signal of the updated entry of the last group.** -/
 theorem firstRankOperand_eq_updatedEntry (i : ℕ) :

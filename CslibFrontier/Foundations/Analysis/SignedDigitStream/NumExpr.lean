@@ -28,10 +28,14 @@ their values only.
   `NumExpr.Valid` that they are normalized.
 * `Cslib.SignedDigitStream.NumExpr.Plain`: expressions without reciprocals whose scaled sums
   never halve the average of their summands, with a property of the leaves.
+* `Cslib.SignedDigitStream.NumExpr.bind`: substitution of expressions for the leaves.
 
 ## Main results
 
 * `Cslib.SignedDigitStream.NumExpr.abs_eval_le_one`: the values are in `[-1, 1]`.
+* `Cslib.SignedDigitStream.NumExpr.eval_bind`, `Cslib.SignedDigitStream.NumExpr.Valid.of_bind`:
+  a substitution of expressions for the leaves has the value, and the validity, of the expression
+  at their values.
 -/
 
 public section
@@ -143,6 +147,44 @@ theorem valid_halfAdd {a : ι → ℝ} {x y : NumExpr ι}
   refine ⟨hx, hy, le_rfl, ?_⟩
   rw [pow_zero, pow_one, abs_mul, abs_of_nonneg (by positivity)]
   linarith [abs_add_le (x.eval a) (y.eval a), abs_eval_le_one hx, abs_eval_le_one hy]
+
+/-- **Substitution**: the expression `f i` in place of each leaf `i`. -/
+@[expose] def bind {κ : Type u} (f : ι → NumExpr κ) : NumExpr ι → NumExpr κ
+  | leaf i => f i
+  | const p q => const p q
+  | neg x => neg (bind f x)
+  | add v r x y => add v r (bind f x) (bind f y)
+  | mul x y => mul (bind f x) (bind f y)
+  | maximum x y => maximum (bind f x) (bind f y)
+  | minimum x y => minimum (bind f x) (bind f y)
+  | recip x => recip (bind f x)
+
+variable {κ : Type u} {f : ι → NumExpr κ}
+
+/-- The value of a substitution is the value at the values of the substituted expressions. -/
+theorem eval_bind (a : κ → ℝ) (f : ι → NumExpr κ) :
+    ∀ e : NumExpr ι, (e.bind f).eval a = e.eval fun i => (f i).eval a
+  | leaf _ => rfl
+  | const _ _ => rfl
+  | neg x => by rw [bind, eval, eval, eval_bind a f x]
+  | add _ _ x y => by rw [bind, eval, eval, eval_bind a f x, eval_bind a f y]
+  | mul x y => by rw [bind, eval, eval, eval_bind a f x, eval_bind a f y]
+  | maximum x y => by rw [bind, eval, eval, eval_bind a f x, eval_bind a f y]
+  | minimum x y => by rw [bind, eval, eval, eval_bind a f x, eval_bind a f y]
+  | recip x => by rw [bind, eval, eval, eval_bind a f x]
+
+/-- A normalized substitution is normalized at the values of the substituted expressions. -/
+theorem Valid.of_bind {a : κ → ℝ} : ∀ {e : NumExpr ι}, (e.bind f).Valid a →
+    e.Valid fun i => (f i).eval a
+  | leaf _, h => abs_eval_le_one h
+  | const _ _, h => h
+  | neg x, h => of_bind (e := x) h
+  | add _ _ x y, ⟨hx, hy, hr, h⟩ => ⟨of_bind (e := x) hx, of_bind (e := y) hy, hr, by
+      rwa [eval_bind, eval_bind] at h⟩
+  | mul x y, ⟨hx, hy⟩ => ⟨of_bind (e := x) hx, of_bind (e := y) hy⟩
+  | maximum x y, ⟨hx, hy⟩ => ⟨of_bind (e := x) hx, of_bind (e := y) hy⟩
+  | minimum x y, ⟨hx, hy⟩ => ⟨of_bind (e := x) hx, of_bind (e := y) hy⟩
+  | recip x, ⟨hx, h⟩ => ⟨of_bind (e := x) hx, by rwa [eval_bind] at h⟩
 
 end NumExpr
 

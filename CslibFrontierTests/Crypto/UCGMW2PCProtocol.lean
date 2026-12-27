@@ -18,6 +18,7 @@ import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFro
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.Equiv
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.EquivCore
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulSimWord.PurePolyTime
+import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulWordOfHCom2
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComAnd.HComMulWordRealize
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.Completeness
 import CslibFrontier.Crypto.Protocols.UC.Constructions.OTCompleteness.AuthGMWFromHComMul.HComMulSound
@@ -3477,5 +3478,43 @@ private example (a b : Bool) (z : List Bool) :
     exact eval_exec_hComMulHonestEnv linCap 2 (by decide) a b z
   exact ⟨hreal, (eval_exec_hComMulWord_bothHonest linCap 2 (Finset.notMem_empty 0)
     (Finset.notMem_empty 1) (hComMulHonestEnv linCap a b) z).symm.trans hreal⟩
+
+-- External `module`-mode usability check for `HComMulWordOfHCom2` at `cap κ = κ + 2`:
+-- `hComMulWordProtocolOfHCom2 linCap` is strict PPT, concretely emulates `(fHComMulWord linCap)`
+-- over `hComMulOfHCom2RuntimeSource`, asymptotically emulates the abstract `(fHComMul linCap)`
+-- with `dummyAdversary` against a concrete strict-PPT environment and scaling sampler, and retains
+-- only the committed-AND error term when both parties are corrupted.
+private example {Q R : Type} (control : WordPort Q R)
+    (ZD : Environment 2 HComMulInput HComMulOutput HComMulOfHCom2RealQ HComMulOfHCom2RealR)
+    (κ : ℕ) (z : List Bool) :
+    let D := dummyAdversary 2 HComMulOfHCom2RealQ HComMulOfHCom2RealR
+    let Z : Environment 2 HComMulInput HComMulOutput HComMulOfHCom2RealQ HComMulOfHCom2RealR :=
+      fun _ bs => pure (bs.headD false)
+    let draw : Computational.Sampler := fun k => pure (encUnary k)
+    (hComMulWordProtocolOfHCom2 linCap).IsPPT hcomMulPartyPort hComMulOfHCom2CompNetPort ∧
+      Computational.ConcreteEmulates (hComMulOfHCom2RuntimeSource control)
+        (hComMulRuntimeTarget control) (hComMulWordProtocolOfHCom2 linCap)
+        (fHComMulWord linCap).toProtocol (fun _ b => b)
+        (fun k _ => hComMulOfHCom2Err linCap k) ∧
+      (∃ S, (hComMulTarget HComMulOfHCom2RealQ HComMulOfHCom2RealR).Eligible
+          hComMulOfHCom2RealNetPort S ∧
+        Negligible fun k => Game.advantage
+          (Computational.sampled (exec (hComMulWordProtocolOfHCom2 linCap) D ∅ Z) draw k)
+          (Computational.sampled (exec (fHComMul linCap).toProtocol S ∅ Z) draw k)) ∧
+      advantage (hComMulWordProtocolOfHCom2 linCap) (fHComMulWord linCap).toProtocol
+        D (hComMulWordSimOfHCom2 linCap) Finset.univ ZD κ z ≤
+          (mulExtCap linCap κ : ℝ≥0) * (2 : ℝ≥0)⁻¹ ^ κ := by
+  intro D Z draw
+  have hZ : Z.IsPPT hcomMulPartyPort hComMulOfHCom2RealNetPort :=
+    (show ComputableInPolyTime (fun e : EnvParam => e.aux.headD false) encEnvParam encBool by
+      realize_ppt).isOraclePPTOn.congr fun _ _ _ _ => rfl
+  have hdraw : IsPPTOn encUnary encBits draw :=
+    (show ComputableInPolyTime encUnary encUnary encBits by realize_ppt).isPPTOn
+  obtain ⟨S, w⟩ := hComMulWordOfHCom2_emulatesOn_admissible computable_linCap polyBounded_linCap
+    hComMulOfHCom2RealNetPort D hComMulOfHCom2Source_eligible_dummy
+  exact ⟨hComMulWordProtocolOfHCom2_isPPT computable_linCap,
+    hComMulWordOfHCom2_concreteEmulates computable_linCap control,
+    ⟨S, w.eligible, w.close ∅ Z ⟨hZ, trivial⟩ draw hdraw⟩,
+    advantage_hComMulWordProtocolOfHCom2_dummy_le_of_iff linCap (by simp) ZD κ z⟩
 
 end CslibFrontierTests.Crypto.HComMulWordRealizeTests

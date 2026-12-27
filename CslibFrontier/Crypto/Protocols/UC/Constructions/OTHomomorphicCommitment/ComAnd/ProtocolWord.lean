@@ -43,6 +43,8 @@ are imported privately from `ComAnd.ProtocolWord.PolyTime`.
   `WordInterface.protocol hcomAndPartyPort comAndNetPort`.
 * `Cslib.Crypto.Protocols.UC.comAndWordProtocol_isPPT`: uniform strict-PPT certificate
   (`Protocol.IsPPT`) for `comAndWordProtocol cap` over `(hcomAndPartyPort, comAndFullNetPort)`.
+* `Cslib.Crypto.Protocols.UC.comAndWordProtocol_exists_reply_bound`: reply lengths of the
+  corruption-routed `comAndWordProtocol cap` bounded by a polynomial in `κ` and the request length.
 
 ## Scope and guarantees
 
@@ -832,6 +834,189 @@ private theorem computable_comAndCompBudget {cap : ℕ → ℕ}
       (.snd (encPPTParam 2) encBits))
   dsimp only [Function.comp_def] at heLen hpLen hnLen
   realize_ppt [comAndCompBudget, slotQueryCost]
+
+/-! ### Reply lengths of the composed protocol -/
+
+/-- A caller of request cost at most `B` over a subroutine whose party replies are linear in the
+request sees only replies of length at most `8 * B`: its outcome is supported at that prefix. -/
+private theorem mem_low_of_mem_runFrom {α NQ NR : Type}
+    (σ : Machine OracleSpec.empty (protocolSpec 2 HComInput HComOutput NQ NR)) {lim L : ℕ}
+    (hσ : ∀ i x s y, y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+      ((σ.handle (.inl (i, x))).run s)) →
+      (hcomPartyPort.reply y.1).length ≤ 8 * ((hcomPartyPort.query (i, x)).length + 1))
+    {prog : ProbOracleComp HCom2PartySpec α} {B : ℕ} (h : prog.IsCostBounded subCost B)
+    (hL : 8 * B ≤ L) (s : σ.State) {x : α × σ.State}
+    (hx : x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+      (σ.runFrom (liftParty prog) s))) : x.1 ∈ OracleComp.support (low L prog) := by
+  induction h generalizing s x with
+  | pure a _ =>
+    obtain rfl := OracleComp.eq_of_mem_supportWith_pure (by exact hx)
+    exact (rfl : a = a)
+  | liftBind q cont n _ ih =>
+    cases q with
+    | inl k =>
+      change x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+        (σ.runFrom (ProbOracleComp.sample (ProbComp.unifFin k) >>= fun a =>
+          liftParty (cont a)) s)) at hx
+      rw [Machine.runFrom_bind, Machine.runFrom_sample, bind_map_left] at hx
+      obtain ⟨u, _, hu⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx
+      exact WordInterface.mem_lowerWith_bind_iff
+        (p := ProbOracleComp.sample (ProbComp.unifFin k)) |>.mpr
+          ⟨u, by simp [ProbOracleComp.lowerWith_sample], ih u (by omega) s hu⟩
+    | inr q =>
+      obtain ⟨i, inp⟩ := q
+      change x ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+        (σ.runFrom (ProbOracleComp.query (.inl (i, inp)) >>= fun a => liftParty (cont a)) s)) at hx
+      rw [Machine.runFrom_bind, Machine.runFrom_query] at hx
+      obtain ⟨y, hy, hu⟩ := WordInterface.mem_lowerWith_bind_iff.mp hx
+      dsimp only [subCost, Sum.elim_inr] at hL
+      exact WordInterface.mem_lowerWith_bind_iff (p := ProbOracleComp.query (i, inp)) |>.mpr
+        ⟨y.1, WordInterface.mem_support_lowerWith_query subIf (i, inp) y.1 L
+          ((hσ i inp s y hy).trans (by omega)), ih y.1 (by omega) y.2 hu⟩
+
+private theorem fHCom2Word_routed_reply_le (cap' : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (lim : ℕ)
+    (q : (Fin 2 × HComInput) ⊕ RoutedNetQ 2 HComInput HCom2Backdoor)
+    (s : ((fHCom2Word cap').toProtocol κ C).State) (y)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+      (((UC.corruptRouter C ((fHCom2Word cap').toProtocol κ C)).handle q).run s))) :
+    ((WordInterface.protocol hcomPartyPort (WordPort.sum hcomPartyPort hcom2BackPort)).reply q
+      y.1).length ≤ 2 * ((WordInterface.protocol hcomPartyPort
+        (WordPort.sum hcomPartyPort hcom2BackPort)).request q).length + 8 := by
+  refine (routeCorrupt_step_bounds ((fHCom2Word cap').toProtocol κ C) C WordInterface.empty lim
+    hcomPartyPort hcom2BackPort (fun _ => 0) (fun L => 2 * L + 8) (fun _ => by omega)
+    (Nat.zero_le _) hy (fun i x _ r _ hr => ⟨?_, Nat.zero_le _⟩)
+    (fun bq _ r _ hr => ⟨?_, Nat.zero_le _⟩)).1.trans_eq (Nat.zero_add _)
+  · obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hr)
+    have hx : (encHComInput x).length ≤ (hcomPartyPort.query (i, x)).length := by
+      change _ ≤ (encProd (encFinEnum (Fin 2)) encHComInput (i, x)).length
+      enc_len
+    exact (length_encHCom2WordState_reply_stepInput_le i x s).trans (by omega)
+  · obtain ⟨rfl, _⟩ := Prod.mk.inj (OracleComp.eq_of_mem_supportWith_pure hr)
+    exact (length_encHCom2WordState_reply_stepBackdoor_le bq s).trans (Nat.le_add_left _ _)
+
+private theorem mem_lower_map {α β : Type} {lim : ℕ} {f : α → β}
+    {p : ProbOracleComp OracleSpec.empty α} {y : β}
+    (h : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim (f <$> p))) :
+    ∃ a ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim p), f a = y := by
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.simulate_map] at h
+  exact OracleComp.mem_supportWith_map_iff.mp h
+
+private theorem mem_lower_runFrom_map {ιE α β : Type} {E : ιE → Type} {lim : ℕ}
+    (σ : Machine OracleSpec.empty E) {f : α → β} {p : ProbOracleComp E α} {s : σ.State}
+    {z : β × σ.State} (h : z ∈ OracleComp.support
+      (ProbOracleComp.lowerWith WordInterface.empty lim (σ.runFrom (f <$> p) s))) :
+    ∃ w ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim (σ.runFrom p s)),
+      (f w.1, w.2) = z := by
+  rw [Machine.runFrom_map] at h
+  exact mem_lower_map h
+
+/-- Reply cap of `comAndWordProtocol`: `L` majorizes the encoded extended capacity, `ℓ` the request
+length, and `cR`, `dR` the codec expansion of decoded `fHCom2Word` replies. -/
+private abbrev compReplyCap (cR dR L κ ℓ : ℕ) : ℕ :=
+  8 * L + κ + cR * (8 * ((2 * κ + 4) * slotQueryCost L + ℓ) + 1) ^ dR + 2 * ℓ + 24
+
+private theorem fHCom2Word_party_reply_le (cap' : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2)) (lim : ℕ)
+    (i : Fin 2) (x : HComInput) (s : ((fHCom2Word cap').toProtocol κ C).State) (y)
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+      (((UC.corruptRouter C ((fHCom2Word cap').toProtocol κ C)).handle (.inl (i, x))).run s))) :
+    (hcomPartyPort.reply y.1).length ≤ 8 * ((hcomPartyPort.query (i, x)).length + 1) := by
+  have h := fHCom2Word_routed_reply_le cap' κ C lim (.inl (i, x)) s y hy
+  simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, Sum.elim_inl] at h
+  exact h.trans (by omega)
+
+private theorem comAndWordProtocol_party_reply_le (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (lim : ℕ) {cR dR : ℕ} (hR : ∀ (b : ℕ) (u : List Bool), u.length ≤ b →
+      (hcomPartyPort.reply (hcomPartyPort.replyDecoder.decode u)).length ≤ cR * (b + 1) ^ dR)
+    (i : Fin 2) (x : HComAndInput) (s : (comAndWordProtocol cap κ C).State) {y}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+      (((comAndWordProtocol cap κ C).handle (.inl (i, x))).run s))) :
+    (hcomAndPartyPort.reply y.1).length ≤ compReplyCap cR dR (encNat (extCap cap κ)).length κ
+      (hcomAndPartyPort.query (i, x)).length := by
+  obtain ⟨z, hz, rfl⟩ := mem_lower_map (f := Equiv.prodAssoc _ _ _) (by exact hy)
+  have hm := mem_low_of_mem_runFrom
+    (UC.corruptRouter C ((fHCom2Word (extCap cap)).toProtocol κ C))
+    (fHCom2Word_party_reply_le (extCap cap) κ C lim) (cost_partyHandleWord cap κ C i x s.1)
+    le_rfl s.2 hz
+  have h := (bounds_partyHandleWord cap ⟨κ, _, C⟩ i x s.1 (hR _) hm).1
+  have hc := length_encNat_mono (le_extCap cap κ)
+  refine h.trans ?_
+  dsimp only [hybReplyBound, compReplyCap]
+  omega
+
+private theorem comAndWordProtocol_net_reply_le (cap : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
+    (lim : ℕ) (cR dR : ℕ) (bq : ComAndFullNetQ) (s : (comAndWordProtocol cap κ C).State) {y}
+    (hy : y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+      (((comAndWordProtocol cap κ C).handle (.inr bq)).run s))) :
+    (comAndFullNetPort.reply y.1).length ≤ compReplyCap cR dR (encNat (extCap cap κ)).length κ
+      (comAndFullNetPort.query bq).length := by
+  obtain ⟨z, hz, rfl⟩ := mem_lower_map (f := Equiv.prodAssoc _ _ _) (by exact hy)
+  let σ := UC.corruptRouter C ((fHCom2Word (extCap cap)).toProtocol κ C)
+  have hc := length_encNat_mono (le_extCap cap κ)
+  rcases bq with nq | sq
+  · rw [hybridWrap_handle_inr_inl (comAndHybridWord cap κ C) nq s.1] at hz
+    obtain ⟨w, hw, rfl⟩ := mem_lower_runFrom_map σ (by exact hz)
+    have hm := mem_low_of_mem_runFrom σ (fHCom2Word_party_reply_le (extCap cap) κ C lim)
+      (cost_netHandleWord cap κ C nq s.1) le_rfl s.2 hw
+    have h := (bounds_netHandleWord cap ⟨κ, _, C⟩ nq s.1 0 hm).1
+    refine (Nat.succ_le_succ h : (comAndNetPort.reply w.1.1).length + 1 ≤ _).trans ?_
+    dsimp only [hybReplyBound, compReplyCap]
+    omega
+  · rw [hybridWrap_handle_inr_inr (comAndHybridWord cap κ C) sq s.1] at hz
+    obtain ⟨w, hw, rfl⟩ := mem_lower_runFrom_map σ (by exact hz)
+    rw [Machine.runFrom_query] at hw
+    have h := fHCom2Word_routed_reply_le (extCap cap) κ C lim (.inr sq) s.2 w hw
+    simp only [WordInterface.protocol, WordInterface.sum, WordInterface.net, Sum.elim_inr] at h
+    have hq : (comAndFullNetPort.query (.inr sq)).length =
+      ((WordPort.sum hcomPartyPort hcom2BackPort).query sq).length + 1 := rfl
+    change ((WordPort.sum hcomPartyPort hcom2BackPort).reply w.1).length + 1 ≤ _
+    dsimp only [compReplyCap]
+    omega
+
+/-- Replies of the corruption-routed `comAndWordProtocol cap` are bounded by a fixed polynomial in
+`κ` and the request length, uniformly in the corruption set, the state, and the reply bound. They
+are not bounded in `κ` alone, since `openedLin` replies echo the queried index list. -/
+theorem comAndWordProtocol_exists_reply_bound {cap : ℕ → ℕ}
+    (hcap : ComputableInPolyTime cap encUnary encNat) :
+    ∃ c d : ℕ, ∀ (κ : ℕ) (C : Finset (Fin 2)) (lim : ℕ) q s y,
+      y ∈ OracleComp.support (ProbOracleComp.lowerWith WordInterface.empty lim
+        (((UC.routeCorrupt C (comAndWordProtocol cap κ C)).handle q).run s)) →
+      ((WordInterface.protocol hcomAndPartyPort comAndRealNetPort).reply q y.1).length ≤
+        c * (κ + ((WordInterface.protocol hcomAndPartyPort comAndRealNetPort).request
+          q).length + 1) ^ d := by
+  obtain ⟨cR, dR, hR⟩ := hcomPartyPort.exists_decodeReply_length_bound
+  obtain ⟨gE, hgE, hE⟩ := (computable_extCap hcap).polyBounded_length
+  obtain ⟨cE, dE, hcE⟩ := polynomiallyBounded_iff_le.mp hgE
+  have hG : PolynomiallyBounded fun t => compReplyCap cR dR (cE * (t + 1) ^ dE) t t := by
+    dsimp only [compReplyCap, slotQueryCost]
+    fun_prop
+  obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.mp hG
+  have hle (κ ℓ : ℕ) : compReplyCap cR dR (encNat (extCap cap κ)).length κ ℓ ≤
+      c * (κ + ℓ + 1) ^ d := by
+    refine le_trans ?_ (hcd (κ + ℓ))
+    have hL : (encNat (extCap cap κ)).length ≤ cE * (κ + ℓ + 1) ^ dE := by
+      have h := (hE κ).trans (hcE (encUnary κ).length)
+      rw [encUnary_apply, List.length_replicate] at h
+      exact h.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left (by omega) _))
+    dsimp only [compReplyCap, slotQueryCost]
+    gcongr <;> omega
+  refine ⟨c + 1, d + 1, fun κ C lim q s y hy => ?_⟩
+  refine (routeCorrupt_step_bounds (comAndWordProtocol cap κ C) C WordInterface.empty lim
+    hcomAndPartyPort comAndFullNetPort (fun _ => 0) (fun L => c * (κ + L + 1) ^ d + L)
+    (fun L => ?_) (Nat.zero_le _) hy
+    (fun i x _ r _ hr => ⟨?_, Nat.zero_le _⟩) (fun bq _ r _ hr => ⟨?_, Nat.zero_le _⟩)).1.trans ?_
+  · have := Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by omega : κ + L + 1 ≤ κ + (L + 1) + 1) d)
+    omega
+  · exact (comAndWordProtocol_party_reply_le cap κ C lim hR i x s hr).trans
+      ((hle _ _).trans (by omega))
+  · exact (comAndWordProtocol_net_reply_le cap κ C lim cR dR bq s hr).trans
+      ((hle _ _).trans (by omega))
+  · have key (ℓ : ℕ) : 0 + (c * (κ + ℓ + 1) ^ d + ℓ) ≤ (c + 1) * (κ + ℓ + 1) ^ (d + 1) := by
+      have h1 := Nat.mul_le_mul_left c
+        (Nat.pow_le_pow_right (by omega : 0 < κ + ℓ + 1) (Nat.le_add_right d 1))
+      have h2 := Nat.le_self_pow (Nat.succ_ne_zero d) (κ + ℓ + 1)
+      rw [Nat.add_one_mul]
+      exact (Nat.zero_add _).trans_le (Nat.add_le_add h1 ((by omega : ℓ ≤ κ + ℓ + 1).trans h2))
+    exact key _
 
 /-- In the composed two-party word-port UC model over `(hcomAndPartyPort, comAndFullNetPort)`,
 `comAndWordProtocol cap` is uniform strict PPT whenever `cap` is computable in polynomial time from

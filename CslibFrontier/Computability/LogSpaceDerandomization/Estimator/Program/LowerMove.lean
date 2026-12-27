@@ -42,15 +42,27 @@ registers while the move runs, so they cost a constant number of registers of th
 numbers more than the move. The tests, the port and the move are hypotheses: calls of procedures
 at numbers (`LowerIdx`).
 
+The contexts name the root rows of the tours (`CtxRoot`): `0` names the outermost root, and the
+context with the packing of a node and the frame of a row in front names the lower row of the line
+entered at that node, whose frame it is.
+A context names at most one root, so a specification of the procedures can read its root row from
+the context register (`ctxSpec`). This is the contract that the moves along lower rows must meet.
+
 ## Main definitions
 
 * `LowerIdx`: the numbers of the procedures, the primitives and the registers.
 * `pushBody`, `popBody`: enter and leave a line through the context register.
+* `CtxRoot`: the root rows that the contexts name, the contract of the moves along lower rows.
+* `ctxRoot`, `ctxSpec`: the root row of a context, and a specification at that root row.
 * `lowUpBody`, `lowBackBody`: the two directions of the move of a line along a lower row.
 
 ## Main results
 
 * `pushBody_triple`, `popBody_triple`: entering and leaving a line.
+* `CtxRoot.unique`: a context names at most one root row.
+* `ctxSpec_holdsAt`: a procedure meets `ctxSpec` if it meets the specification of each root row.
+* `ctx_step`: a step of the induction at each root row is a step of the induction for the
+  specifications at the root row of the context.
 * `lowUp_triple`: the forward move of the line.
 * `lowBack_triple`: the cursor before the move of the line, and `guardMove_back`: it is the
   predecessor check of the descent for a guarded move.
@@ -235,6 +247,148 @@ theorem popBody_triple (hnth : PrimComputes P a.nth Nums.nth)
     (by omega) (Nat.two_pow_pos s) fun _ => ⟨by simp [getD_write], getD_write_self _ _ _⟩
 
 end PushPop
+
+/-! ### The roots named by the context -/
+
+section Context
+
+variable {ρ σ : Type} (D : PositionDescent ρ σ) (B : ℕ) (lowRoot : ρ → Node → Option ρ)
+  (frame : ρ → ℕ) (root₀ : ρ)
+
+/-- **The roots named by the context register.** The procedures of the descent are the same for
+the tours of all rows, so they read the root row of the running tour from the context register
+(`CtxRb`). The outermost tour runs with the context `0` and the root `root₀`. Entering a line at
+the node `k` of the tour from `root` puts the frame `frame root'` of the lower row `root'` of that
+line, which `lowRoot root k` names, in front of the context, and then the packing of `k`
+(`pushBody`, `Turing.CounterProgram.WithCalls.Nums.cons`). The tour of the lower row then runs
+with the new context, which carries the frame of its root row right behind the node; leaving the
+line (`popBody`, then the frame) restores the old one.
+
+This is the contract that the moves along lower rows must meet: the move that a line runs between
+`pushBody` and `popBody` is the move of the tour from `lowRoot root k`. -/
+inductive CtxRoot : ℕ → ρ → Prop
+  /-- The outermost tour, with the context `0`. -/
+  | outer : CtxRoot 0 root₀
+  /-- The tour of the lower row of the line entered at the node `k` of the tour from `root`. -/
+  | push {v : ℕ} {root root' : ρ} {k : Node} : CtxRoot v root → lowRoot root k = some root' →
+      CtxRoot (Nums.cons (D.pk root B k) (Nums.cons (frame root') v)) root'
+
+variable {D B lowRoot frame root₀}
+
+/-- A context names the root `root₀` exactly if it is `0`, and otherwise the root of a lower row
+named by the context in front of which a node and the frame of that row were put. -/
+theorem ctxRoot_iff {v : ℕ} {r : ρ} : CtxRoot D B lowRoot frame root₀ v r ↔ v = 0 ∧ r = root₀ ∨
+    ∃ v' root k, v = Nums.cons (D.pk root B k) (Nums.cons (frame r) v') ∧
+      CtxRoot D B lowRoot frame root₀ v' root ∧ lowRoot root k = some r := by
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · cases h with
+    | outer => exact .inl ⟨rfl, rfl⟩
+    | push h hk => exact .inr ⟨_, _, _, rfl, h, hk⟩
+  · obtain ⟨rfl, rfl⟩ | ⟨v', root, k, rfl, h, hk⟩ := h
+    · exact .outer
+    · exact .push h hk
+
+/-- A context names at most one root, since the packings of the nodes are injective. -/
+theorem CtxRoot.unique (hB : 7 ≤ B) {v : ℕ} {r r' : ρ} (h : CtxRoot D B lowRoot frame root₀ v r)
+    (h' : CtxRoot D B lowRoot frame root₀ v r') : r = r' := by
+  induction h generalizing r' with
+  | outer =>
+    obtain ⟨-, rfl⟩ | ⟨v', root, k, hv, -⟩ := ctxRoot_iff.mp h'
+    · rfl
+    · exact absurd hv (Nums.cons_pos_lt _ _).ne
+  | push h hk ih =>
+    obtain ⟨hv, -⟩ | ⟨v', root', k', hv, h', hk'⟩ := ctxRoot_iff.mp h'
+    · exact absurd hv (Nums.cons_pos_lt _ _).ne'
+    · have h₁ := congrArg (Nums.nth 0) hv
+      have h₂ := congrArg (Nums.drop 2) hv
+      simp only [Nums.nth_zero_cons, Nums.drop_succ_cons, Nums.drop_zero] at h₁ h₂
+      subst h₂
+      obtain rfl := ih h'
+      obtain rfl := pk_injective hB h₁
+      exact Option.some_injective _ (hk.symm.trans hk')
+
+variable (D B lowRoot frame root₀) in
+open Classical in
+/-- The root row that the context `v` names, and `root₀` if it names none. -/
+noncomputable def ctxRoot (v : ℕ) : ρ :=
+  if h : ∃ r, CtxRoot D B lowRoot frame root₀ v r then h.choose else root₀
+
+/-- The root row that a context names is `ctxRoot`. -/
+theorem ctxRoot_eq (hB : 7 ≤ B) {v : ℕ} {r : ρ} (h : CtxRoot D B lowRoot frame root₀ v r) :
+    ctxRoot D B lowRoot frame root₀ v = r := by
+  have he : ∃ r, CtxRoot D B lowRoot frame root₀ v r := ⟨r, h⟩
+  rw [ctxRoot, dite_eq_left_of_eq_true (eq_true he)]
+  exact he.choose_spec.unique hB h
+
+variable (D B lowRoot frame root₀) in
+/-- **A specification at the root row that the context names**: the specification `S r v` of the
+root row `r` that the context `v` in register `ctx` names. A procedure of the descent meets it if
+it meets the specification of each root row and context (`ctxSpec_holdsAt`). -/
+noncomputable def ctxSpec (ctx : ℕ) (S : ρ → ℕ → Spec) : Spec where
+  pre p g args := ∃ r, CtxRoot D B lowRoot frame root₀ (g.getD ctx 0) r ∧
+    (S r (g.getD ctx 0)).pre p g args
+  post p g args := (S (ctxRoot D B lowRoot frame root₀ (g.getD ctx 0)) (g.getD ctx 0)).post p g args
+  need p g args := (S (ctxRoot D B lowRoot frame root₀ (g.getD ctx 0)) (g.getD ctx 0)).need p g args
+
+variable {ctx : ℕ} {S : ρ → ℕ → Spec} {P : WithCalls} {w : List Bool} {W G : ℕ}
+
+/-- A procedure meets `ctxSpec` where it meets the specification of each root row that the
+context names. -/
+theorem ctxSpec_holdsAt (hB : 7 ≤ B) {p : ℕ} {g args : List ℕ}
+    (h : ∀ r, CtxRoot D B lowRoot frame root₀ (g.getD ctx 0) r →
+      (S r (g.getD ctx 0)).HoldsAt P w W G p g args) :
+    (ctxSpec D B lowRoot frame root₀ ctx S).HoldsAt P w W G p g args := by
+  rintro ⟨r, hr, hpre⟩
+  simp only [ctxSpec, ctxRoot_eq hB hr]
+  exact h r hr hpre
+
+/-- A procedure that meets `ctxSpec` meets the specification of the root row that the context
+names. -/
+theorem holdsAt_of_ctxSpec (hB : 7 ≤ B) {p : ℕ} {g args : List ℕ} {r : ρ}
+    (h : (ctxSpec D B lowRoot frame root₀ ctx S).HoldsAt P w W G p g args)
+    (hr : CtxRoot D B lowRoot frame root₀ (g.getD ctx 0) r) :
+    (S r (g.getD ctx 0)).HoldsAt P w W G p g args := fun hpre => by
+  have h' := h ⟨r, hr, hpre⟩
+  simp only [ctxSpec, ctxRoot_eq hB hr] at h'
+  exact h'
+
+/-- **The induction at the root row of the context.** Let each procedure `q` have the
+specification `ctxSpec` of a family `fam q` whose preconditions hold only at the context `v` they
+name (`hguard`), or a specification `sel q` that is the same for every root row and context. If a
+procedure `p` meets the specification of each root row `r` and context `v` that names it whenever
+the procedures meet theirs at that root row below a measure `μ r`, then it meets `sel p` whenever
+the procedures meet theirs below the measure at the root row of the context. The measure of the
+procedures of the second kind must not depend on the root row. -/
+theorem ctx_step {β : Type*} {rel : β → β → Prop} {μ : ρ → ℕ → List ℕ → List ℕ → β}
+    {fam : ℕ → ρ → ℕ → Spec} {sel : ℕ → Spec} (hB : 7 ≤ B)
+    (hsel : ∀ q, sel q = ctxSpec D B lowRoot frame root₀ ctx (fam q) ∨
+      (∀ r v, fam q r v = sel q) ∧ ∀ r r' g args, μ r q g args = μ r' q g args)
+    (hguard : ∀ q r v g args, sel q = ctxSpec D B lowRoot frame root₀ ctx (fam q) →
+      (fam q r v).pre q g args → g.getD ctx 0 = v)
+    {p : ℕ} (hp : sel p = ctxSpec D B lowRoot frame root₀ ctx (fam p)) (g args : List ℕ)
+    (hstep : ∀ r, CtxRoot D B lowRoot frame root₀ (g.getD ctx 0) r →
+      (Spec.pick fun q => fam q r (g.getD ctx 0)).Below P w W G rel (μ r) (μ r p g args) →
+        (fam p r (g.getD ctx 0)).HoldsAt P w W G p g args)
+    (hBel : (Spec.pick sel).Below P w W G rel
+      (fun q g' args' => μ (ctxRoot D B lowRoot frame root₀ (g'.getD ctx 0)) q g' args')
+      (μ (ctxRoot D B lowRoot frame root₀ (g.getD ctx 0)) p g args)) :
+    (sel p).HoldsAt P w W G p g args := by
+  rw [hp]
+  refine ctxSpec_holdsAt hB fun r hr => hstep r hr fun q g' args' hrel => ?_
+  rw [ctxRoot_eq hB hr] at hBel
+  rw [Spec.pick_holdsAt]
+  intro hpre
+  rcases hsel q with hq | ⟨hq, hμ⟩
+  · have hv := hguard q r _ g' args' hq hpre
+    have hr' : CtxRoot D B lowRoot frame root₀ (g'.getD ctx 0) r := hv ▸ hr
+    have h := hBel q g' args' (by simpa only [ctxRoot_eq hB hr'] using hrel)
+    rw [Spec.pick_holdsAt, hq] at h
+    exact hv ▸ holdsAt_of_ctxSpec hB h hr' (hv ▸ hpre)
+  · have h := hBel q g' args' (by simpa only [hμ _ r] using hrel)
+    rw [Spec.pick_holdsAt, ← hq r (g.getD ctx 0)] at h
+    exact h hpre
+
+end Context
 
 /-! ### The move of a line -/
 
