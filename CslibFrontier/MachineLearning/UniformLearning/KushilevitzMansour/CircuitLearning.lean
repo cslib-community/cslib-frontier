@@ -62,7 +62,7 @@ open scoped Complexity.XORSAT.Dense
 
 /-- Compile selected masks and the labeled rows returned by `querySpectrum`
 into the signed parity instructions of the spectrum circuit. -/
-@[expose] def compileVotes (p : List (List Bool) × List (List Bool × Bool)) : Dense.System :=
+def compileVotes (p : List (List Bool) × List (List Bool × Bool)) : Dense.System :=
   spectrumVotes (p.1, p.2.map fun r => ⟨r.1, r.2⟩)
 
 /-- The compilation is polynomial in the masks and the returned batch. -/
@@ -125,7 +125,8 @@ variable {n d s r : ℕ}
 simultaneously accurate coefficients from the returned examples. Any postprocessing
 property proved under these two guarantees inherits the same failure bound. -/
 theorem querySpectrum_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < τ)
-    (hd : τ ^ 2 * d = 8) {m : ℕ} (hm : 44 * d ^ 2 * (n + 2) ≤ m)
+    (hlo : 5 ≤ τ ^ 2 * d) (hhi : 3 < d → τ ^ 2 * d ≤ 12)
+    {m : ℕ} (hm : 44 * d ^ 2 * (n + 2) ≤ m)
     (P : List (List Bool) × List (List Bool × Bool) → Prop)
     (hP : ∀ (L : List (List Bool)) (e : LabeledSample (BitString n) Bool m),
       IsHeavyList (fun x => signVal (f x)) τ L →
@@ -133,7 +134,7 @@ theorem querySpectrum_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < �
       P (L, List.ofFn fun j => (List.ofFn (e j).1, (e j).2))) :
     (ProbComp.eval ((querySpectrum n d m).run (membershipOracle f))).toOuterMeasure
       {p | ¬ P p} ≤ ENNReal.ofReal (1 / 10) := by
-  have hd' : 0 < d := Nat.pos_of_ne_zero fun h => by simp [h] at hd
+  have hd' : 0 < d := Nat.pos_of_ne_zero fun h => by norm_num [h] at hlo
   rw [eval_querySpectrum, PMF.toOuterMeasure_map_apply]
   refine ((PMF.uniformOfFintype _).toOuterMeasure.mono ?_).trans
     (uniform_not_accurate_prefix_le (f := fun x => signVal (f x)) (by simp) hd' hm)
@@ -141,7 +142,7 @@ theorem querySpectrum_failure_le (f : BooleanFunction n) {τ : ℝ} (hτ : 0 < �
   refine h (hP _ (examples f fun j => (ω j).1) ?_ fun S => (ha.2 S).le)
   simpa only [cast_rationalSigns] using isHeavyList_boundedBuckets
     (lt_of_lt_of_le (by positivity) hm) (rationalSigns f) (by simp) hτ
-    (by rw [hd]; norm_num) (by intro; rw [hd]; norm_num) ω
+    hlo hhi ω
     (l := (List.finRange n).reverse) (by ext; simp)
     (by simpa only [cast_rationalSigns] using ha.1)
 
@@ -160,7 +161,8 @@ private theorem runKM_failure_le (f : BooleanFunction n) (hd : 0 < d)
   have he : √(8 / (d : ℝ)) ^ 2 * d = 8 := by
     rw [Real.sq_sqrt (by positivity), div_mul_cancel₀ _ (by positivity)]
   have hpos : 0 < √(8 / (d : ℝ)) := by positivity
-  refine querySpectrum_failure_le f hpos he le_rfl
+  refine querySpectrum_failure_le f hpos (by rw [he]; norm_num) (by intro; rw [he]; norm_num)
+    le_rfl
     (fun p => P fun x => (spectrumCircuit n (compileVotes p)).eval Boolean.interpretation x 0) ?_
   rintro L e ⟨T, hp, hin, hout, hcard⟩ ha
   rw [eval_compileVotes T hp e hm']

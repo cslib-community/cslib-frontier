@@ -68,9 +68,13 @@ namespace Cslib.BitString
 
 open Logic.PL
 
-/-- The narrow approximation in Proposition 4.9 can be taken one-sided.
-Every assignment accepted by a retained term satisfies the original formula. -/
-theorem exists_dnf_one_sided_approx (φ : DNF ι) {ε : ℝ} (hε : 0 < ε) :
+/-- **A small DNF is close to a narrow one**: a function computed by a formula in disjunctive
+normal form with `s` terms is `ε`-close to one computed by a formula with at most `s` terms, each
+consistent, without repeated literals and with at most `log₂ (s / ε)` literals
+[O'Donnell, Proposition 4.9][ODonnell2014].
+Every assignment accepted by the approximation satisfies the original formula.
+The book takes `ε ∈ (0, 1]`; `0 < ε` suffices. -/
+theorem exists_dnf_hammingDist_div_le (φ : DNF ι) {ε : ℝ} (hε : 0 < ε) :
     ∃ ψ : DNF ι, ψ.length ≤ φ.length ∧
       (∀ t ∈ ψ, t.Nodup ∧ t.consistent = true ∧
         (t.length : ℝ) ≤ Real.logb 2 (φ.length / ε)) ∧
@@ -138,20 +142,6 @@ theorem exists_dnf_one_sided_approx (φ : DNF ι) {ε : ℝ} (hε : 0 < ε) :
       · rw [hs, zero_mul]; positivity
       · rw [← mul_assoc, mul_div_cancel₀ _ hs]
 
-/-- **A small DNF is close to a narrow one**: a function computed by a formula in disjunctive
-normal form with `s` terms is `ε`-close to one computed by a formula with at most `s` terms, each
-consistent, without repeated literals and with at most `log₂ (s / ε)` literals
-[O'Donnell, Proposition 4.9][ODonnell2014].
-The book takes `ε ∈ (0, 1]`; `0 < ε` suffices. -/
-theorem exists_dnf_hammingDist_div_le (φ : DNF ι) {ε : ℝ} (hε : 0 < ε) :
-    ∃ ψ : DNF ι, ψ.length ≤ φ.length ∧
-      (∀ t ∈ ψ, t.Nodup ∧ t.consistent = true ∧
-        (t.length : ℝ) ≤ Real.logb 2 (φ.length / ε)) ∧
-      (hammingDist (fun x : ι → Bool => φ.eval x) fun x => ψ.eval x : ℝ) /
-        2 ^ Fintype.card ι ≤ ε := by
-  obtain ⟨ψ, hl, hw, _, hd⟩ := exists_dnf_one_sided_approx φ hε
-  exact ⟨ψ, hl, hw, hd⟩
-
 /-- **A small CNF is close to a narrow one**: a function computed by a formula in conjunctive
 normal form with `s` clauses is `ε`-close to one computed by a formula with at most `s` clauses,
 none a tautology or with a repeated literal, and each with at most `log₂ (s / ε)` literals. The
@@ -163,7 +153,7 @@ theorem exists_cnf_hammingDist_div_le (φ : CNF ι) {ε : ℝ} (hε : 0 < ε) :
         (c.length : ℝ) ≤ Real.logb 2 (φ.length / ε)) ∧
       (hammingDist (fun x : ι → Bool => φ.eval x) fun x => ψ.eval x : ℝ) /
         2 ^ Fintype.card ι ≤ ε := by
-  obtain ⟨ψ, hlen, hwidth, hdist⟩ := exists_dnf_hammingDist_div_le φ.negate hε
+  obtain ⟨ψ, hlen, hwidth, _, hdist⟩ := exists_dnf_hammingDist_div_le φ.negate hε
   have hφ : φ.negate.length = φ.length := List.length_map _
   refine ⟨ψ.negate, by simpa [DNF.negate, hφ] using hlen, fun c hc => ?_, ?_⟩
   · obtain ⟨t, ht, rfl⟩ := List.mem_map.1 hc

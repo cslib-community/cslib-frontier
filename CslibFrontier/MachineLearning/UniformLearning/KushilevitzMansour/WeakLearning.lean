@@ -110,7 +110,8 @@ theorem weakParityCode_failure_le (f : BooleanFunction n) (hq : 1 ≤ q)
   have hd' : 0 < d := by unfold d; positivity
   rw [weakParityCode, ProbOracleComp.run_map, ProbComp.eval_map, PMF.toOuterMeasure_map_apply]
   simp_rw [← not_le]
-  refine querySpectrum_failure_le f (by positivity) hd le_rfl (fun p =>
+  refine querySpectrum_failure_le (d := d) f (by positivity : (0 : ℝ) < 1 / q)
+    (by rw [hd]; norm_num) (by intro; rw [hd]; norm_num) le_rfl (fun p =>
     uniformError f (fun x => (spectrumCircuit n (firstVotes p)).eval Boolean.interpretation x 0)
       ≤ 1 / 2 - 1 / (4 * (q : ℝ))) ?_
   rintro L e ⟨T, hp, hin, hout, _⟩ ha

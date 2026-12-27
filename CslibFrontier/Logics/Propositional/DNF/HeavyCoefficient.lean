@@ -41,7 +41,7 @@ theorem DNF.exists_heavy_fourierCoeff {ι : Type*} [Fintype ι] [DecidableEq ι]
     (φ : DNF ι) (hs : 1 ≤ s) (hlen : φ.length ≤ s) :
     ∃ S : Finset ι, 2 ^ #S ≤ 4 * s ∧
       1 / (4 * (s : ℝ)) ≤ |fourierCoeff (fun x => signVal (φ.eval x)) S| := by
-  obtain ⟨ψ, hsize, ht, himp, hd⟩ := exists_dnf_one_sided_approx φ (by norm_num : (0 : ℝ) < 1 / 4)
+  obtain ⟨ψ, hsize, ht, himp, hd⟩ := exists_dnf_hammingDist_div_le φ (by norm_num : (0 : ℝ) < 1 / 4)
   by_cases h : ψ = []
   · have hc : (fun x => ψ.eval x) = parityOn ∅ := by subst ψ; funext; simp
     rw [hc] at hd
