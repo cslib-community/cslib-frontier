@@ -29,6 +29,17 @@ register_result "chong-han-lam-list-merging" where
     Cslib.Multigraph.IsListing.mul_swap,
     Cslib.Multigraph.IsListing.mul
   ]
+  review := .agentReviewed
+  reviewNote := "Checked 2026-12-27 at commit 85933374af by a Claude agent that did not write \
+    the code, in a separate context (agent review, not human review), against ChongHanLam2001, \
+    Journal of the ACM 48(2), pp. 300, 304, 305 and 323 (https://doi.org/10.1145/375827.375847; \
+    PDF of the journal article, 27 pages, SHA-256 69d3e5fe, statements read from page images \
+    and from the extracted text), and the Lean declarations IsListing, the two registered \
+    theorems with their private lemmas, Joins, IsAcyclic and the statement of \
+    sameCycle_mul_swap_iff_of_not_sameCycle. The 6-point record is \
+    https://github.com/cslib-community/cslib-frontier/pull/23261#issuecomment-8119680472. \
+    Not checked: Tarjan and Vishkin [1985], the proofs step by step, the build, and the \
+    other files of the change. Confirmed faithful with the deviations stated in scope."
   scope := "The paper states the merge by an example, without proof, and credits the \
     technique to Tarjan and Vishkin [1985] (p. 304). Lists as cycles of a permutation: \
     no pointers, no machine and no time, so the paper's O(1) time is not covered. The \
