@@ -361,8 +361,10 @@ theorem one_le_density_fractionalPart [Finite α] {L : _root_.Language α} {m N 
 
 /-- **Theorem 3.8 (h), lower bound, source corrected** [Yu1997, §3.5, p. 81]: the printed
 `Θ(nᵏ)` for `(1/m)(L₁)` fails when `ρ_{L₁}(n) = Θ(nᵏ)` is read with the lower bound holding
-infinitely often, the reading Theorem 3.10 requires. `a (aa)*` has density at most `1`, equal to
-`1` at every odd length, so it is `Θ(1)` in that reading, but `(1/2)(a (aa)*)` is empty. -/
+infinitely often. Theorem 3.10 requires this reading, and so does the closing sentence of p. 82
+("either `ρ_R(n) = Θ(f(n))` for a polynomial `f`, or `ρ_R(n)` is of the order `2^Θ(n)`"), which
+already fails for `(aa)*` under the strict reading. `a (aa)*` has density at most `1`, equal to `1`
+at every odd length, so it is `Θ(1)` in that reading, but `(1/2)(a (aa)*)` is empty. -/
 theorem exists_isRegular_density_odd_eq_one_fractionalPart_eq_zero :
     ∃ L : _root_.Language Unit, L.IsRegular ∧ (∀ n, density L n ≤ 1) ∧
       (∀ t, density L (2 * t + 1) = 1) ∧ fractionalPart 1 2 L = 0 := by
